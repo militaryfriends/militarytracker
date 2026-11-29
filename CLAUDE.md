@@ -15,6 +15,30 @@ npm run deploy:functions
 npm run deploy:hosting            # 웹 export + hosting
 ```
 
+## 세션을 시작하면 — 연결된 맥의 저장소 먼저 최신으로 (사용자가 정한 기본값, 2026-11-29)
+
+맥(M4 `/Users/sunwoongshin/Dev` · M1 `/Users/edwardshin/Dev`)이 연결된 세션이면, 어느 맥이든 **첫 작업 전에 묻지 않고 pull 한다**
+(질문 · 조회만 하는 세션도). 사용자가 다른 맥에서 커밋 · 푸시한 것을 놓치지 않게 하려는 것이다. smiscamp 저장소와 같은 규칙.
+
+1. 그 폴더의 삭제 권한을 받아 둔다(pull 이 `.git` 잠금 파일을 지운다 — 없으면 `.lock` 이 남아 맥의 git 이 멈춘다).
+2. 저장소 루트에서 배포 키로 받아 온다:
+
+```bash
+export GIT_SSH_COMMAND="ssh -i $PWD/.git/claude_deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=$PWD/.git/known_hosts_claude"
+git fetch git@github.com:militaryfriends/militarytracker.git main
+git log --oneline main..FETCH_HEAD          # 받을 커밋 — 없으면 끝
+```
+
+3. 받을 커밋이 있으면 **fast-forward 만** — 커밋 안 된 변경(사용자 · 다른 세션 작업)은 autostash 로 지킨다:
+
+```bash
+git merge --ff-only --autostash FETCH_HEAD && git update-ref refs/remotes/origin/main main
+```
+
+   - fast-forward 가 안 되면(이 맥에 안 올린 커밋이 있음) 멈추고 사용자에게 알린다 — 마음대로 rebase · reset 하지 않는다.
+4. 작업이 끝나면 커밋 · 푸시까지 한다(다른 맥이 받을 수 있게): `git push git@github.com:militaryfriends/militarytracker.git main`.
+   `node_modules` 를 바꾸는 변경(package.json)이 들어왔으면 그 맥 터미널에서 `npm install` 하라고 알린다.
+
 ## UI 규칙 (다크 · 라이트 · 모션)
 
 - **색은 `src/theme` 의 `colors.*` 로만, 렌더 중에 읽는다.** 값은 `src/theme/palette.json` 한 곳(두 모드).
