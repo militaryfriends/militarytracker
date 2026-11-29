@@ -3,12 +3,13 @@
  * 화면 문구 · 검증은 예전 app/onboard.tsx 와 같다. 단계 번호만 바깥에서 받는다.
  */
 import {
-  ActivityIndicator, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, StyleSheet, TextInput, View,
 } from 'react-native';
+import { Text } from '../Text';
 import { colors, themed, useThemeMode } from '../../theme';
 import type { UserProfile } from '../../types';
 import { ProBadge } from '../ProLock';
-import { ROUTINES, routineExCount } from '../../data/routines';
+import { SPLIT_ROUTINES, routineExCount } from '../../data/routines';
 import { o } from './styles';
 import { PressableScale, PRESS_SCALE } from '../../ui';
 
@@ -18,7 +19,8 @@ export function StepHead({ num, total, q, desc }: { num: number; total: number; 
   useThemeMode();
   return (
     <>
-      <Text style={o.stepNum}>STEP {num} / {total}</Text>
+      {/* 화면 글자는 한국어만(브랜드 · WARNING 예외) — 'STEP' 영어 라벨을 뺐다(11/27 밤 점검, DAY → 일차와 같은 이유) */}
+      <Text style={o.stepNum} accessibilityLabel={`${total}단계 중 ${num}단계`}>{num} / {total}</Text>
       <Text style={o.q} accessibilityRole="header">{q}</Text>
       {desc ? <Text style={o.desc}>{desc}</Text> : null}
     </>
@@ -104,7 +106,7 @@ export function StepFood({ p, update, num, total }: { p: UserProfile; update: Up
   useThemeMode();
   return (
     <View>
-      <StepHead num={num} total={total} q={'식사 환경을\n알려주세요'} desc="목표 몸까지 현실적인 식단을 구성합니다." />
+      <StepHead num={num} total={total} q={'식사 환경을\n알려주세요'} desc="먹는 환경에 맞춰 식단을 짜요." />
       <Opt label="편의점 위주" on={p.food === 'convenience'} onPress={() => update('food', 'convenience')} />
       <Opt label="자취 · 직접 요리" on={p.food === 'self'} onPress={() => update('food', 'self')} />
       <Opt label="집밥" on={p.food === 'family'} onPress={() => update('food', 'family')} />
@@ -132,7 +134,7 @@ export function StepRoutine({
   onReco: () => void;
 }) {
   useThemeMode();
-  const list = [...ROUTINES].sort((a, b) => {
+  const list = [...SPLIT_ROUTINES].sort((a, b) => {
     if (recommendedId) {
       if (a.id === recommendedId) return -1;
       if (b.id === recommendedId) return 1;

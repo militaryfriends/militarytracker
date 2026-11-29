@@ -7,7 +7,8 @@
  * 거절해도 분석은 저장되고 홈의 "내 변화 프로젝트" 카드에서 이 화면으로 다시 온다.
  */
 import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../src/components/Text';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -18,6 +19,7 @@ import { useAppStore } from '../../src/stores/appStore';
 import { useOnboardDraft } from '../../src/stores/onboardDraft';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { PRODUCTS, TRIAL_DAYS } from '../../src/config/entitlements';
+import { OFFER_LABEL, waitlistOffer } from '../../src/utils/waitlistOffer';
 import { saveOnboarding, saveProfile } from '../../src/services/authService';
 import { saveAnalysis, setAnalysisDecision } from '../../src/services/bodyService';
 import { buildLocalPlan } from '../../src/utils/planner';
@@ -26,10 +28,12 @@ import { showAlert } from '../../src/utils/alert';
 import { ProjectGridCard } from '../../src/components/body/ProjectCard';
 import { ChangePreview } from '../../src/components/body/ChangePreview';
 import { analyzeBody } from '../../src/utils/bodyAnalysis';
-import type { CardProject } from '../../src/utils/projection';
+import type { CardProject, TargetAsk, TargetPlan } from '../../src/utils/projection';
+import { TargetPanel } from '../../src/components/body/TargetPanel';
 import { AccuracyMeter } from '../../src/components/onboard/StepBody';
 import { practiceLine, profileFromAnalysis } from '../../src/components/body/format';
 import { EmptyState, useSafeBack } from '../../src/components/ui';
+import { useScreenSize } from '../../src/ui/screenSize';
 
 /** 이 몸을 만드는 도구 — 프로 혜택 (서버 한도와 같은 값: 코치 하루 10회 = functions/src/quota.ts) */
 const TOOLS: { icon: keyof typeof Ionicons.glyphMap; label: string }[] = [
@@ -52,8 +56,10 @@ export default function ProjectsScreen() {
   const { setAnalysis, setPlan, setProfile } = useAppStore();
   const { pro, sub } = useEntitlement();
   const [picked, setPicked] = useState<string | null>(null);
+  // 5번째 선택지 — 내 목표로 정하기(무게 · 기간)
+  const [target, setTarget] = useState<{ plan: TargetPlan; ask: TargetAsk } | null>(null);
   const [busy, setBusy] = useState(false);
-  const { width } = useWindowDimensions();
+  const { width } = useScreenSize();
 
   // 카드 4장은 저장된 값이 아니라 입력으로 다시 계산한다(결정론적) — 옛 엔진으로 저장된 분석도 지금 카드로 보인다.
   // 서버(bodyProjectStart)도 같은 입력으로 다시 계산해 고른 카드를 만든다.
@@ -75,15 +81,22 @@ export default function ProjectsScreen() {
   }
 
   const sel = picked ?? cards.find((p) => p.recommended)?.id ?? cards[0].id;
-  const selName = (cards.find((p) => p.id === sel) ?? cards[0]).name;
+  const targetOn = sel === 'target' && !!target;
+  const curCard: CardProject = targetOn ? target!.plan.card : (cards.find((p) => p.id === sel) ?? cards[0]);
+  const selName = curCard.name;
   const splitName = splitLabel(a.input.env, a.input.days as 2 | 3 | 4 | 5 | 6, a.input.level as 1 | 2 | 3);
   const colW = Math.floor((Math.min(width, 520) - 36 - 10) / 2);
   const running = !!project && project.analysisId === a.id && project.status === 'active';
-  const trial = TRIAL_DAYS > 0 && !sub.trialUsed && !pro;
+  // 무료 체험은 앱의 스토어 결제창에서만(결제 수단 등록 뒤) — 웹에는 체험이 없다(2026-11-28 카드 없는 체험 닫음)
+  const trial = TRIAL_DAYS > 0 && !sub.trialUsed && !pro && Platform.OS !== 'web';
+  // 사전 신청(대기자) 무료 자격 — 결제 수단을 등록하면 그 기간만큼 무료(2026-11-28)
+  const wl = pro ? null : waitlistOffer(sub);
   const monthly = PRODUCTS.find((p) => p.id === 'mt_pro_monthly') ?? PRODUCTS[0];
   const yearly = PRODUCTS.find((p) => p.id === 'mt_pro_yearly');
   const priceLine = pro
     ? '구독 중이라 추가 결제 없이 시작해요'
+    : wl
+    ? `대기자 혜택 ${OFFER_LABEL[wl]} 무료 후 월 ${monthly.price.replace('₩', '')}원`
     : trial
     ? `${TRIAL_DAYS}일 무료 체험 후 월 ${monthly.price.replace('₩', '')}원`
     : `월 ${monthly.price.replace('₩', '')}원${yearly ? ` · 연 ${yearly.price.replace('₩', '')}원` : ''}`;
@@ -99,8 +112,28 @@ export default function ProjectsScreen() {
 
   function start() {
     if (!a) return;
-    if (pro) router.push(`/project/start?project=${sel}`);
-    else router.push(`/subscribe?f=body_project&project=${sel}`);
+    // 내 목표 — 방식(감량 · 증량 카드 방식) + 목표(무게 · 기간)를 함께 넘긴다
+    const q = targetOn
+      ? `project=${target!.plan.strategy}${target!.ask.kg ? `&tkg=${target!.ask.kg}` : ''}${target!.ask.months ? `&tm=${target!.ask.months}` : ''}`
+      : `project=${sel}`;
+    const go = () => {
+      if (pro) router.push(`/project/start?${q}`);
+      else router.push(`/subscribe?f=body_project&${q}`);
+    };
+    // 진행 중인 다른 프로젝트가 있으면 한 번 묻는다 — 서버는 새로 시작하면 이전 프로젝트를 '그만둠'으로 바꾼다(되돌릴 수 없다).
+    // 예전엔 '바로 시작하기' 한 번에 진행 중이던 프로젝트가 말없이 끝났다(11/27 화면 점검)
+    if (project && (project.status === 'active' || project.status === 'paused') && project.analysisId !== a.id) {
+      showAlert(
+        '진행 중인 프로젝트가 있어요',
+        `새로 시작하면 지금 하던 '${project.name} · ${project.months}개월'은 끝나고 되돌릴 수 없어요. 새 프로젝트는 처음부터 시작해요.`,
+        [
+          { text: '돌아가기', style: 'cancel' },
+          { text: '새로 시작하기', style: 'destructive', onPress: go },
+        ],
+      );
+      return;
+    }
+    go();
   }
 
   // "아니에요, 괜찮아요 운동 자세만 볼래요" — 시작 버튼 바로 아래라 잘못 눌리기 쉬워 한 번 확인한다(10/31 피드백 7-5)
@@ -119,7 +152,7 @@ export default function ProjectsScreen() {
     try {
       const d = useOnboardDraft.getState();
       // 고르고 있던 카드(없으면 추천)를 프로필에 — 프로젝트 없이도 식단 숫자가 그 카드와 같다
-      const pickedCard = cards?.find((c) => c.id === sel) ?? cards?.[0];
+      const pickedCard = targetOn ? target!.plan.card : (cards?.find((c) => c.id === sel) ?? cards?.[0]);
       const profile = profileFromAnalysis(a, d.seeded ? d.profile : useAppStore.getState().profile, pickedCard?.strategy);
       // 처음 가입 · "온보딩 처음부터 다시 하기" → 루틴도 새 입력으로. 홈에서 다시 분석 → 프로필만
       if (!user.onboardingDone || d.restart) {
@@ -170,18 +203,26 @@ export default function ProjectsScreen() {
             />
           ))}
         </View>
-        {(() => {
-          const cur = cards.find((p) => p.id === sel) ?? cards[0];
-          return <Text style={s.practice}>{practiceLine(cur.nutrition, a.input.days)} · {splitName} · 첫 달 기준</Text>;
-        })()}
+        {/* '고정'이 무슨 뜻인지 어디에도 없었다 — 감량 카드에 전부 나오는 말이라 한 번 풀어 둔다(11/27 화면 점검) */}
+        {cards.some((c) => c.keepMonths > 0) ? (
+          <Text style={s.term}>고정 = 뺀 체중을 그대로 지키는 기간이에요.</Text>
+        ) : null}
+        {!running ? (
+          <TargetPanel analysis={a} selected={targetOn} width={Math.min(width, 520) - 36}
+            onPick={(plan, ask) => { setTarget({ plan, ask }); setPicked('target'); }}
+            onClear={() => { setTarget(null); setPicked(null); }} />
+        ) : null}
+        {/* 한 줄에 다 넣으면 좁은 화면에서 마지막 글자만 다음 줄로 떨어진다("첫 달 기\n준") — 뜻이 끊기는 자리에서 두 줄로 */}
+        <Text style={s.practice}>{practiceLine(curCard.nutrition, a.input.days)}{'\n'}{splitName} · 첫 달 기준</Text>
 
         {/* 고른 카드의 달마다 몸 — 크게, 막대로 달을 바꿔 본다 */}
         {(() => {
-          const cur = cards.find((p) => p.id === sel) ?? cards[0];
+          const cur = curCard;
           return (
             <View style={{ marginTop: 16 }}>
               <ChangePreview
-                key={cur.id}
+                // 내 목표 카드는 id 가 방식(cut_fast 등)이라 위 카드와 같다 — 이름 · 기간까지 키에 넣어 달 막대가 새 기간으로 다시 잡히게
+                key={`${cur.id}:${cur.name}:${cur.months}`}
                 sex={a.input.sex}
                 title={cur.name}
                 months={cur.months}
@@ -259,7 +300,8 @@ const s = themed(() => StyleSheet.create({
   acc: { marginTop: 2, marginBottom: 14 },
   accWarn: { fontSize: 12.5, color: colors.ink, fontWeight: '700', lineHeight: 18 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 14 },
-  practice: { fontSize: 12, color: colors.mid, textAlign: 'center', marginTop: 10, fontWeight: '600' },
+  term: { fontSize: 11.5, color: colors.muted, marginTop: 8, lineHeight: 17 },
+  practice: { fontSize: 12, color: colors.mid, textAlign: 'center', marginTop: 10, fontWeight: '600', lineHeight: 18 },
   again: { alignItems: 'center', paddingVertical: 10, minHeight: 44, justifyContent: 'center' },
   againTxt: { fontSize: 12.5, color: colors.mid, fontWeight: '600', textDecorationLine: 'underline' },
   foot: {

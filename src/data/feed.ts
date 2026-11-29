@@ -12,6 +12,22 @@ const POSTERS = (mediaSnapshot as { items?: Record<string, { poster?: string }> 
 export function coverExId(item: Pick<FeedItem, 'exIds'>): string {
   return item.exIds.find((id) => !!EX_IMAGE[id] || !!POSTERS[id]?.poster) ?? item.exIds[0];
 }
+/**
+ * 카드마다 표지 종목 — 썸네일이 있는 종목 중 앞 카드가 이미 쓴 그림은 건너뛴다(같은 풀업 그림이 두 장 나오던 문제, 11/28).
+ * 쓸 수 있는 게 다 겹치면 그냥 첫 종목.
+ */
+export function uniqueCovers(items: readonly Pick<FeedItem, 'id' | 'exIds'>[]): Record<string, string> {
+  const used = new Set<string>();
+  const out: Record<string, string> = {};
+  for (const it of items) {
+    const withImg = it.exIds.filter((id) => !!EX_IMAGE[id] || !!POSTERS[id]?.poster);
+    const pick = withImg.find((id) => !used.has(id)) ?? coverExId(it);
+    used.add(pick);
+    out[it.id] = pick;
+  }
+  return out;
+}
+
 export interface FeedSection {
   h: string;
   body: string;
@@ -82,7 +98,7 @@ export const FEED: FeedItem[] = [
   },
   {
     id: 'biceps-3',
-    n: '납작한 이두 살리는 3동작',
+    n: '이두 운동 3가지',
     part: '이두',
     cnt: '3동작',
     summary: '장두·단두·상완근을 나눠 공략하면 팔 두께가 달라집니다.',
@@ -108,7 +124,7 @@ export const FEED: FeedItem[] = [
   },
   {
     id: 'lat-width',
-    n: '광배가 커지는 동작',
+    n: '광배 넓이 운동 5가지',
     part: '등',
     cnt: '5동작',
     summary: '등 너비는 수직 당기기에서 만들어집니다.',

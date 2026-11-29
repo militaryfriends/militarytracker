@@ -4,7 +4,8 @@
  * 목표 몸 비교는 다음 화면 카드 4장이 맡는다(여기서 목표 몸을 하나로 못 박지 않는다).
  */
 import { useMemo } from 'react';
-import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../src/components/Text';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -15,16 +16,17 @@ import { useOnboardDraft } from '../../src/stores/onboardDraft';
 import { AvatarView } from '../../src/components/body/AvatarView';
 import { has3D } from '../../src/components/body/avatar3d/Avatar3D';
 import { AccuracyMeter } from '../../src/components/onboard/StepBody';
-import { kg, muscleOf, pct0 } from '../../src/components/body/format';
+import { kg, muscleAmountOf, pct0 } from '../../src/components/body/format';
 import { EmptyState } from '../../src/components/ui';
 import { analyzeBody } from '../../src/utils/bodyAnalysis';
+import { useScreenSize } from '../../src/ui/screenSize';
 
 export default function CompareScreen() {
   useThemeMode();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { redo } = useLocalSearchParams<{ redo?: string }>();
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useScreenSize();
   const a = useAppStore((st) => st.analysis);
   // 카드 4장은 저장된 입력으로 다시 계산(엔진 결정론적) — 옛 분석 문서에도 같은 추천이 나온다
   const rec = useMemo(() => {
@@ -58,7 +60,7 @@ export default function CompareScreen() {
     ['체중', `${kg(a.input.weightKg)}kg`],
     [fromInbody ? '체지방률 (인바디)' : '체지방률 (추정)', `${pct0(a.comp.bfPct)}%`],
     ['제지방량', `${kg(leanKg)}kg`],
-    ['근육', muscleOf(a.cell)],
+    ['근육량', muscleAmountOf(a.cell)],
   ];
 
   return (

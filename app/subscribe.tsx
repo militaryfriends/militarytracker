@@ -1,21 +1,25 @@
 import { analyzeBody } from '../src/utils/bodyAnalysis';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View, Text, TextInput, StyleSheet, ActivityIndicator, Platform, Linking, useWindowDimensions,
+  View, TextInput, StyleSheet, ActivityIndicator, Platform, Linking, AppState,
 } from 'react-native';
+import { Text } from '../src/components/Text';
 import { useRouter, useLocalSearchParams } from 'expo-router';
+import { targetPlanOf } from '../src/components/body/TargetPanel';
 import { colors, themed, useThemeMode } from '../src/theme';
 import { Screen, TopBar, Body, SectionLabel, PrimaryBtn, useSafeBack } from '../src/components/ui';
 import { showAlert } from '../src/utils/alert';
 import { useAuthStore } from '../src/stores/authStore';
 import { useEntitlement } from '../src/hooks/useEntitlement';
-import { PRODUCTS, TRIAL_DAYS, PRO_NAME, LEGAL } from '../src/config/entitlements';
+import { PRODUCTS, TRIAL_DAYS, NO_CARD_TRIAL, PRO_NAME, LEGAL } from '../src/config/entitlements';
 import {
   purchase, restore, startTrial, redeemPromo, canPurchase, getOfferings, manageSubscriptionUrl,
+  startWaitlistOffer, finishWaitlistRedeem, openRedeemSheet,
   BillingUnavailable, PromoError, EmailUnverified, STORE_BILLING_READY,
 } from '../src/services/billingService';
 import { resendVerification } from '../src/services/authService';
-import { SUB_STATUS_LABEL } from '../src/utils/subscription';
+import { SUB_STATUS_LABEL, isProSub } from '../src/utils/subscription';
+import { OFFER_LABEL, waitlistOffer } from '../src/utils/waitlistOffer';
 import type { Subscription } from '../src/types';
 import { useAppStore } from '../src/stores/appStore';
 import { AvatarView } from '../src/components/body/AvatarView';
@@ -24,8 +28,9 @@ import { useNowBody } from '../src/components/body/nowBody';
 import { kg } from '../src/components/body/format';
 import { calcBodyStats } from '../src/utils/body';
 import { PressableScale, PRESS_SCALE } from '../src/ui';
+import { useScreenSize } from '../src/ui/screenSize';
 
-type Busy = null | 'buy' | 'trial' | 'promo' | 'restore';
+type Busy = null | 'buy' | 'trial' | 'promo' | 'restore' | 'waitlist';
 
 /** 구독하면 열리는 것 — 한 줄씩, 그 사람의 숫자로(검수 3-1). 코치 하루 10번은 서버 한도(quota.ts)와 같아야 한다 */
 const PITCH = (days?: number, kcal?: number): [string, string][] => [
@@ -39,18 +44,24 @@ export default function SubscribeScreen() {
   useThemeMode();
   const router = useRouter();
   const goBack = useSafeBack();
-  const { f, project } = useLocalSearchParams<{ f?: string; project?: string }>();
+  const { f, project, tkg, tm } = useLocalSearchParams<{ f?: string; project?: string; tkg?: string; tm?: string }>();
   const analysis = useAppStore((st) => st.analysis);
   // O8 에서 고른 프로젝트 — 위에 요약을 보여 주고, 구독이 되면 바로 프로젝트를 시작한다
   // 카드는 입력으로 다시 계산한다(프로젝트 화면 · 서버와 같은 값) — 저장된 옛 분석에도 카드 4장이 있다
   const chosen = useMemo(() => {
     if (f !== 'body_project' || !project || !analysis) return null;
     try {
+      // 내 목표(무게 · 기간)로 고른 경우 — 같은 엔진으로 그 목표 카드를 다시 만든다
+      if (tkg || tm) {
+        const plan = targetPlanOf(analysis, { ...(tkg ? { kg: Number(tkg) } : {}), ...(tm ? { months: Number(tm) } : {}) });
+        if (plan) return plan.card;
+      }
       return analyzeBody(analysis.input).projects.find((p) => p.id === project) ?? null;
     } catch {
       return null;
     }
-  }, [f, project, analysis]);
+  }, [f, project, tkg, tm, analysis]);
+  const startQ = `project=${chosen?.id ?? ''}${tkg ? `&tkg=${tkg}` : ''}${tm ? `&tm=${tm}` : ''}`;
   // 위 3D · 한 줄에 쓸 목표 — 고른 카드 → 진행 중 프로젝트 → 내가 고른(추천) 카드 순(검수 3-1)
   const profile = useAppStore((st) => st.profile);
   const weights = useAppStore((st) => st.weights);
@@ -77,7 +88,7 @@ export default function SubscribeScreen() {
   // 결제 SDK 연결 전엔 가격표·구매·복원·코드 입력을 숨긴다 (심사 거절 사유)
   const storeReady = STORE_BILLING_READY && Platform.OS !== 'web';
 
-  const { width } = useWindowDimensions();
+  const { width } = useScreenSize();
   const avW = Math.round(Math.min(150, (Math.min(width, 480) - 48) / 2));
   // 요금제는 월간 하나(₩9,900). 스토어 가격을 받으면 그 값으로 바꿔 보여 준다
   const [products, setProducts] = useState(PRODUCTS);
@@ -93,11 +104,33 @@ export default function SubscribeScreen() {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState<Busy>(null);
 
-  // 카드 없는 서버 체험은 스토어 결제가 없을 때(웹 · 키 전)만 — 앱 결제가 열리면 스토어 무료 체험이 대신한다
-  const trialAvailable = TRIAL_DAYS > 0 && !sub.trialUsed && !pro && !storeReady;
+  // 카드 없는 서버 체험은 스토어 결제가 없을 때(웹 · 키 전)만 — 앱 결제가 열리면 스토어 무료 체험이 대신한다.
+  // 2026-11-28 부터는 그것도 닫았다(NO_CARD_TRIAL) — 무료 기간도 결제 수단을 등록해야 시작한다
+  const trialAvailable = NO_CARD_TRIAL && TRIAL_DAYS > 0 && !sub.trialUsed && !pro && !storeReady;
   const pickedProduct = products.find((p) => p.id === picked) ?? products[0];
   const storeTrial = pickedProduct?.trial;
   const manageUrl = manageSubscriptionUrl(sub.source, sub.productId);
+  // 사전 신청(대기자) 무료 자격 — 스토어 결제창에서 결제 수단을 등록해야 무료 기간이 시작된다(2026-11-28)
+  const wl = pro ? null : waitlistOffer(sub);
+  const wlLabel = wl ? OFFER_LABEL[wl] : '';
+  // iOS — App Store 코드 사용 화면으로 보낸 코드. 앱으로 돌아오면 구독이 생겼는지 확인한다
+  const [redeemCode, setRedeemCode] = useState<string | null>(null);
+  const checkRef = useRef<(how: 'auto' | 'retry' | 'manual') => void>(() => {});
+  const inflight = useRef(false);
+  const alive = useRef(true);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    alive.current = true;
+    const on = Platform.OS === 'ios'
+      ? AppState.addEventListener('change', (st) => { if (st === 'active') checkRef.current('auto'); })
+      : null;
+    return () => {
+      // 화면을 떠난 뒤에 확인이 끝나 다른 화면에서 이동 · 알림이 뜨지 않게
+      alive.current = false;
+      on?.remove();
+      if (retryTimer.current) clearTimeout(retryTimer.current);
+    };
+  }, []);
 
   function fail(e: unknown, fallback: string) {
     if (e instanceof EmailUnverified) {
@@ -116,19 +149,33 @@ export default function SubscribeScreen() {
     showAlert('안내', m);
   }
 
+  /** 서버가 돌려준 새 sub 를 반영한다 */
+  function applied(next: Subscription, done: string) {
+    patchUser({ sub: next });
+    // 웹에서 휴대폰 번호로 대기자 확인만 된 경우 — 무료 기간은 앱에서 결제 수단을 등록하면 시작된다
+    const w = isProSub(next) ? null : waitlistOffer(next);
+    if (w) {
+      showAlert(
+        '대기자 명단 확인',
+        `${OFFER_LABEL[w]} 무료 혜택이 확인됐어요. iOS·Android 앱의 구독 화면에서 결제 수단을 등록하면 시작되고, 무료 기간에 해지하면 결제되지 않아요.`,
+      );
+      return;
+    }
+    if (chosen) {
+      // 결제(체험)되면 바로 맞춤형 프로젝트 진행
+      router.replace(`/project/start?${startQ}`);
+      return;
+    }
+    showAlert('완료', done, [{ text: '확인', onPress: () => router.back() }]);
+  }
+
   async function run(kind: Busy, fn: () => Promise<Subscription | null>, done: string, none?: string) {
     if (busy) return;
     setBusy(kind);
     try {
       const next = await fn();
       if (next) {
-        patchUser({ sub: next });
-        if (chosen) {
-          // 결제(체험)되면 바로 맞춤형 프로젝트 진행
-          router.replace(`/project/start?project=${chosen.id}`);
-          return;
-        }
-        showAlert('완료', done, [{ text: '확인', onPress: () => router.back() }]);
+        applied(next, done);
       } else if (none) {
         // 예전엔 복원 실패가 무반응이었다 — 버튼이 눌리지 않았다고 느낀다
         showAlert('안내', none);
@@ -139,6 +186,51 @@ export default function SubscribeScreen() {
       setBusy(null);
     }
   }
+
+  /** 대기자 무료 시작 — Android 는 결제창에서 끝, iOS 는 App Store 코드 사용 화면으로 보낸다 */
+  async function onWaitlist() {
+    if (busy) return;
+    setBusy('waitlist');
+    try {
+      const r = await startWaitlistOffer(sub);
+      if (!alive.current) return;
+      if (r.kind === 'redirected') setRedeemCode(r.code);
+      else if (r.kind === 'done') applied(r.sub, `${wlLabel} 무료 기간이 시작되었습니다.`);
+    } catch (e) {
+      fail(e, '처리하지 못했습니다. 잠시 후 다시 시도해주세요.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  /**
+   * iOS — App Store 에서 돌아왔을 때(auto) · '적용 확인'(manual). 돌아온 직후엔 반영이 늦을 수 있어
+   * auto 가 비면 4초 뒤 한 번 더 본다(retry).
+   */
+  async function checkRedeem(how: 'auto' | 'retry' | 'manual') {
+    if (!redeemCode || busy || inflight.current) return;
+    inflight.current = true;
+    setBusy('waitlist');
+    try {
+      const next = await finishWaitlistRedeem();
+      if (!alive.current) return;
+      if (next) {
+        setRedeemCode(null);
+        applied(next, `${wlLabel} 무료 기간이 시작되었습니다.`);
+      } else if (how === 'manual') {
+        showAlert('안내', 'App Store에서 코드 사용을 마친 뒤 다시 눌러주세요. 방금 마치셨다면 몇 초 뒤에 반영됩니다.');
+      } else if (how === 'auto') {
+        if (retryTimer.current) clearTimeout(retryTimer.current);
+        retryTimer.current = setTimeout(() => checkRef.current('retry'), 4000);
+      }
+    } catch (e) {
+      if (how === 'manual' && alive.current) fail(e, '구독 정보를 확인하지 못했습니다. 잠시 후 다시 눌러주세요.');
+    } finally {
+      inflight.current = false;
+      if (alive.current) setBusy(null);
+    }
+  }
+  checkRef.current = (how) => { void checkRedeem(how); };
 
   return (
     <Screen>
@@ -156,7 +248,7 @@ export default function SubscribeScreen() {
           <Text style={s.headSub}>{target.name} · {target.months}개월 · {kg(now.weightKg)}kg → {kg(target.end.weightKg)}kg</Text>
         ) : null}
         {chosen && pro ? (
-          <PrimaryBtn label="맞춤형 프로젝트 바로 시작하기" onPress={() => router.replace(`/project/start?project=${chosen.id}`)} style={{ marginTop: 14 }} />
+          <PrimaryBtn label="맞춤형 프로젝트 바로 시작하기" onPress={() => router.replace(`/project/start?${startQ}`)} style={{ marginTop: 14 }} />
         ) : null}
 
         <View style={s.pitch}>
@@ -192,10 +284,56 @@ export default function SubscribeScreen() {
         ) : null}
         {/* 체험 중은 초록 카드 대신 회색 한 줄(검수 3 #7) */}
         {pro && sub.status === 'trial' && !isAdmin ? (
-          <Text style={s.trialLine}>무료 체험 {left ?? 0}일 남음</Text>
+          <View style={s.trialWrap}>
+            <Text style={s.trialLine}>무료 체험 {left ?? 0}일 남음</Text>
+            {/* 무료 기간에도 언제든 취소할 수 있어야 한다 — 해지 길을 숨기지 않는다(대기자 혜택 문구 '언제든 취소') */}
+            {manageUrl ? (
+              <PressableScale onPress={() => Linking.openURL(manageUrl)} hitSlop={8} accessibilityRole="link">
+                <Text style={s.manageTxt}>구독 관리 · 해지</Text>
+              </PressableScale>
+            ) : null}
+          </View>
         ) : null}
 
-        {!pro && storeReady && (
+        {/* 사전 신청(대기자) 무료 자격 — 결제 수단을 등록해야 무료 기간이 시작된다(2026-11-28 대표 결정 · 문구) */}
+        {wl ? (
+          <View style={s.wlBox}>
+            <Text style={s.wlTitle}>대기자 명단에 있으시네요!</Text>
+            <Text style={s.wlTxt}>{`결제 수단을 등록하시면 ${wlLabel}이 무료로 지급됩니다. 언제든 취소하실 수 있습니다.`}</Text>
+            {!storeReady ? <Text style={s.wlSub}>결제 수단 등록은 iOS·Android 앱에서 할 수 있어요.</Text> : null}
+            {storeReady ? (
+              <>
+                <PrimaryBtn
+                  label={`${wlLabel} 무료 받기`}
+                  loading={busy === 'waitlist'}
+                  disabled={!!busy}
+                  onPress={onWaitlist}
+                  style={{ marginTop: 14 }}
+                />
+                {/* 무료 기간 뒤 가격 · 자동 결제는 버튼 가까이 꼭 적는다(스토어 심사 — Apple 3.1.2) */}
+                <Text style={s.trialNote}>
+                  {`${wlLabel} 무료 후 매월 ${pickedProduct.price} 자동 결제 · 무료 기간에 취소하면 결제되지 않습니다`}
+                </Text>
+              </>
+            ) : null}
+            {redeemCode ? (
+              <View style={s.redeemBox}>
+                <Text style={s.redeemTxt}>App Store에서 &apos;코드 사용&apos;을 마치고 돌아오시면 바로 적용됩니다.</Text>
+                <Text style={s.redeemCode} selectable>{redeemCode}</Text>
+                <View style={s.redeemRow}>
+                  <PressableScale onPress={() => checkRef.current('manual')} disabled={!!busy} hitSlop={8} accessibilityRole="button">
+                    <Text style={s.manageTxt}>적용 확인</Text>
+                  </PressableScale>
+                  <PressableScale onPress={() => { openRedeemSheet().catch(() => {}); }} hitSlop={8} accessibilityRole="button">
+                    <Text style={s.manageTxt}>코드 직접 넣기</Text>
+                  </PressableScale>
+                </View>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
+        {!pro && !wl && storeReady && (
           <>
             <SectionLabel>플랜 선택</SectionLabel>
             {products.map((p) => {
@@ -248,7 +386,7 @@ export default function SubscribeScreen() {
           </PressableScale>
         )}
 
-        {!pro && !storeReady && (
+        {!pro && !wl && !storeReady && (
           <Text style={s.comingSoon}>
             {Platform.OS === 'web'
               ? '구독 결제는 iOS·Android 앱에서 진행할 수 있습니다.'
@@ -256,10 +394,10 @@ export default function SubscribeScreen() {
           </Text>
         )}
 
-        {!pro && codeOpen && (
+        {!pro && !wl && codeOpen && (
           <>
             <SectionLabel>코드 · 대기자 명단 휴대폰 번호</SectionLabel>
-            <Text style={s.codeHint}>휴대폰 번호로 대기자 명단을 신청했다면 그 번호를 넣으면 프리미엄이 적용됩니다.</Text>
+            <Text style={s.codeHint}>휴대폰 번호로 대기자 명단을 신청하셨다면 그 번호를 넣어 주세요. 확인되면 앱에서 결제 수단을 등록하시고 무료 기간을 받으실 수 있습니다.</Text>
             <View style={s.codeRow}>
               <TextInput
                 style={s.codeInput}
@@ -335,6 +473,7 @@ const s = themed(() => StyleSheet.create({
   pitchSub: { fontSize: 13, color: colors.mid, marginTop: 4, lineHeight: 19 },
   freeLine: { fontSize: 12.5, color: colors.muted, marginTop: 14, lineHeight: 18 },
   trialLine: { fontSize: 13, color: colors.muted, textAlign: 'center', marginTop: 18 },
+  trialWrap: { alignItems: 'center' },
   activeTxt: { fontSize: 15, fontWeight: '700', color: colors.ink, marginTop: 6 },
   activeSub: { fontSize: 11.5, color: colors.muted, marginTop: 6, lineHeight: 18 },
 
@@ -386,6 +525,17 @@ const s = themed(() => StyleSheet.create({
   codeRow: { flexDirection: 'row', gap: 8 },
   trialNote: { fontSize: 12, color: colors.mid, lineHeight: 18, textAlign: 'center', marginTop: 8 },
   manageTxt: { fontSize: 13, color: colors.ink, fontWeight: '600', textDecorationLine: 'underline', marginTop: 10 },
+  wlBox: {
+    backgroundColor: colors.panel, borderRadius: 18, padding: 18, marginTop: 18,
+    borderWidth: 1, borderColor: colors.line,
+  },
+  wlTitle: { fontSize: 19, fontWeight: '800', color: colors.ink, letterSpacing: -0.3 },
+  wlTxt: { fontSize: 14, color: colors.mid, lineHeight: 21, marginTop: 8 },
+  wlSub: { fontSize: 12, color: colors.muted, lineHeight: 18, marginTop: 10 },
+  redeemBox: { marginTop: 16, paddingTop: 14, borderTopWidth: 1, borderTopColor: colors.line },
+  redeemTxt: { fontSize: 13, color: colors.mid, lineHeight: 19 },
+  redeemCode: { fontSize: 16, fontWeight: '800', color: colors.ink, letterSpacing: 1.5, marginTop: 8 },
+  redeemRow: { flexDirection: 'row', gap: 18 },
   codeHint: { fontSize: 12, color: colors.mid, lineHeight: 18, marginBottom: 8 },
   codeInput: {
     flex: 1, backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line2,

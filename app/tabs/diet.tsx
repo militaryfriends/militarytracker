@@ -1,6 +1,7 @@
 import {
-  View, Text, ScrollView, StyleSheet, ActivityIndicator,
+  View, ScrollView, StyleSheet, ActivityIndicator,
 } from 'react-native';
+import { Text } from '../../src/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../src/theme';
@@ -14,6 +15,7 @@ import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { ProLock, ProBadge } from '../../src/components/ProLock';
 import { saveProfile } from '../../src/services/authService';
 import { localDate } from '../../src/services/workoutService';
+import { TabFade } from '../../src/components/TabBar';
 
 /** 이 일수가 지나면 식단을 다시 구성하도록 권유한다 */
 const DIET_STALE_DAYS = 7;
@@ -159,7 +161,7 @@ export default function DietScreen() {
           <View style={s.calcCell}><Text style={[s.calcNum, s.calcHi]}>{st.kcal.toLocaleString()}</Text><Text style={s.calcLabel}>하루 목표</Text></View>
         </View>
         <Text style={s.tdeeTxt}>
-          유지 칼로리(TDEE) 약 {st.tdee}kcal · Mifflin-St Jeor × 활동계수 {st.activityFactor}(주 {profile.days}일) · BMI {st.bmi} ({st.bodyType})
+          유지 칼로리(TDEE) 약 {Number(st.tdee).toLocaleString('ko-KR')}kcal · Mifflin-St Jeor × 활동계수 {st.activityFactor}(주 {profile.days}일) · BMI {st.bmi} ({st.bodyType})
         </Text>
 
         <View style={s.sectionRow}>
@@ -235,6 +237,7 @@ export default function DietScreen() {
 
         <Text style={s.notice}>일반적 영양 가이드이며 의학적 조언이 아닙니다.</Text>
       </ScrollView>
+      <TabFade />
     </SafeAreaView>
   );
 }

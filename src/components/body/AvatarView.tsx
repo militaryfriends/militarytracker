@@ -9,7 +9,8 @@
  * 블러 · 가림 처리는 하지 않는다 — 결제 전에도 전부 선명하게.
  */
 import { memo, useEffect, useRef, useState } from 'react';
-import { Platform, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Text } from '../Text';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { type Coord, type Sex } from '../../utils/bodyComp';
 import { colors, themed, useThemeMode } from '../../theme';
@@ -18,7 +19,7 @@ import { Avatar3DLive, Avatar3DStill, has3D } from './avatar3d/Avatar3D';
 import { cellCoord, shapeAt, type Shape } from './avatar3d/morph';
 import { useAppStore } from '../../stores/appStore';
 
-export type AvatarBadge = '지금' | '예상' | '목표' | '시작';
+export type AvatarBadge = '지금' | '예상' | '목표' | '시작' | '다음';
 
 const FADE_MS = 600;
 

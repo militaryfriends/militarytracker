@@ -8,7 +8,8 @@
  * 온보딩에서는 AI 를 부르지 않는다.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, BackHandler, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, AppState, BackHandler, StyleSheet, View } from 'react-native';
+import { Text, keepWords } from '../../src/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -28,6 +29,7 @@ import { kg, kcal, pct0, profileFromAnalysis, signedKg } from '../../src/compone
 import { AvatarView } from '../../src/components/body/AvatarView';
 import { has3D } from '../../src/components/body/avatar3d/Avatar3D';
 import { coordOf } from '../../src/components/body/avatar3d/morph';
+import { useScreenSize } from '../../src/ui/screenSize';
 
 /** [문구, 최소 표시 ms] — 명세 O6 표 */
 const STEPS: [string, number][] = [
@@ -39,6 +41,8 @@ const STEPS: [string, number][] = [
   ['달마다 몸이 어떻게 변할지 계산하고 있어요', 1300],
   ['프로젝트 4가지를 준비하고 있어요', 700],
 ];
+/** 끝난 단계는 끝난 말로 — 체크가 붙었는데도 '…하고 있어요'로 남아 있었다(11/27 화면 점검) */
+const doneOf = (t: string) => t.replace('짜고 있어요', '짰어요').replace('하고 있어요', '했어요');
 const ENDS = STEPS.reduce<number[]>((acc, [, ms]) => [...acc, (acc[acc.length - 1] ?? 0) + ms], []);
 const TOTAL = ENDS[ENDS.length - 1];
 /** "계산이 끝났어요" 를 보여 주는 시간 */
@@ -164,7 +168,7 @@ export default function AnalysisScreen() {
   }, [elapsed, router, redo]);
 
   // 3D 몸 — 현재 체형 계산이 끝나면 지금 몸, 시뮬레이션 단계 동안 추천 프로젝트 기간만큼 달마다 변한다
-  const { height: winH } = useWindowDimensions();
+  const { height: winH } = useScreenSize();
   const body = useMemo(() => {
     if (!work) return null;
     const core = work.core;
@@ -217,7 +221,7 @@ export default function AnalysisScreen() {
           {STEPS.map(([title], i) => {
             const state = i < current ? 'done' : i === current ? 'now' : 'wait';
             return (
-              <View key={title} style={s.row} accessibilityLabel={`${title}${state === 'done' ? `, 완료, ${work.lines[i]}` : ''}`}>
+              <View key={title} style={s.row} accessibilityLabel={state === 'done' ? `${doneOf(title)}, ${work.lines[i]}` : title}>
                 <View style={s.icon}>
                   {state === 'done' ? (
                     <Animated.View entering={FadeIn.duration(180)}>
@@ -230,9 +234,9 @@ export default function AnalysisScreen() {
                   )}
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={[s.stepTxt, state === 'now' && s.stepNow, state === 'wait' && s.stepWait]}>{title}</Text>
+                  <Text style={[s.stepTxt, state === 'now' && s.stepNow, state === 'wait' && s.stepWait]}>{state === 'done' ? doneOf(title) : title}</Text>
                   {state === 'done' ? (
-                    <Animated.Text entering={FadeInDown.duration(220)} style={s.sub}>{work.lines[i]}</Animated.Text>
+                    <Animated.Text entering={FadeInDown.duration(220)} style={s.sub}>{keepWords(work.lines[i])}</Animated.Text>
                   ) : null}
                 </View>
               </View>

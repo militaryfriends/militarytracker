@@ -79,7 +79,7 @@ export interface BodyReportDoc {
   judged: Judgement;
 }
 
-export const PHASE_LABEL: Record<Phase, string> = { cut: '감량', gain: '린매스업', keep: '유지' };
+export const PHASE_LABEL: Record<Phase, string> = { cut: '감량', gain: '린매스업', keep: '고정' };
 export const LEVEL_LABEL: Record<number, string> = { 1: '입문', 2: '중급', 3: '상급' };
 export const FOOD_LABEL: Record<AnalysisInput['food'], string> = {
   convenience: '편의점', self: '자취 요리', family: '집밥', out: '외식',
@@ -112,7 +112,7 @@ export function sanitizeInput(raw: unknown): AnalysisInput {
   const d = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const sex = d.sex === 'male' || d.sex === 'female' ? d.sex : null;
   if (!sex) throw bad('sex');
-  const age = num(d.age, 10, 100);
+  const age = num(d.age, 15, 100); // 앱과 같은 범위(15세 이상, src/utils/body.ts PROFILE_RANGE)
   if (age === null) throw bad('age');
   const heightCm = num(d.heightCm, 100, 250);
   if (heightCm === null) throw bad('heightCm');

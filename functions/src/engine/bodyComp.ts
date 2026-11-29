@@ -21,7 +21,9 @@ export type Sex = 'male' | 'female';
  */
 export const GRID = {
   male: { fat: [9, 13, 17, 22, 28], mus: [17, 18.5, 20, 21.5, 23], ceil: 25, base: 18, bfMin: 8 },
-  female: { fat: [18, 22, 27, 32, 38], mus: [14, 15.25, 16.5, 17.75, 19], ceil: 21, base: 15, bfMin: 16 },
+  // 여성: 키 보정을 남성 기준(1.8m)으로 하면 키 작은 여성일수록 근육이 많게 나온다(160/58 보통 체격이 '근육질').
+  // 1.65m 기준으로 바꾼 것과 같게 근육 칸을 0.9 씩 올렸다(6.1 × 0.15, 11/27 대표 승인).
+  female: { fat: [18, 22, 27, 32, 38], mus: [14.9, 16.15, 17.4, 18.65, 19.9], ceil: 21.9, base: 15.9, bfMin: 16 },
 } as const;
 
 /** 근육 칸 표기 (M1~M5) */
@@ -108,7 +110,9 @@ export function estimateBodyComp(i: BodyInput): BodyComp {
     src = 'bmi';
     accuracy = 'basic';
   }
-  bfPct = Math.min(60, Math.max(3, bfPct));
+  // 생리적 하한(필수 지방) — 키 · 체중 공식은 아주 마른 몸에서 3%대까지 내려가 근육질 몸으로 그려졌다(11/27 전수 점검)
+  // (인바디 측정값은 그대로 받는다 — 3% · 60% 극단도 측정이면 믿는다)
+  bfPct = Math.min(60, Math.max(src === 'inbody' ? 3 : i.sex === 'male' ? 5 : 12, bfPct));
   const fmKg = (i.weightKg * bfPct) / 100;
   const ffmKg = i.weightKg - fmKg;
   return { bfPct, fmKg, ffmKg, nffmi: nffmiOf(ffmKg, i.heightCm), src, accuracy };

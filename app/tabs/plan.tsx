@@ -3,8 +3,9 @@ import { LoadingSkeleton } from '../../src/components/LoadingSkeleton';
 import { hasHydrated } from '../../src/stores/appStore';
 import { useEffect, useRef, useState } from 'react';
 import {
-  View, Text, ScrollView, StyleSheet, ActivityIndicator,
+  View, ScrollView, StyleSheet, ActivityIndicator,
 } from 'react-native';
+import { Text } from '../../src/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../src/theme';
@@ -12,7 +13,7 @@ import { showAlert } from '../../src/utils/alert';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { exById, EQUIP_LABEL, PART_LABEL } from '../../src/data/exercises';
-import { routineById } from '../../src/data/routines';
+import { addonSource, routineById } from '../../src/data/routines';
 import { nextDayIdx } from '../../src/utils/stats';
 import { savePlan } from '../../src/services/authService';
 import { generatePlan, SubscriptionRequired, QuotaExceeded } from '../../src/services/aiService';
@@ -21,9 +22,12 @@ import { buildLocalPlan } from '../../src/utils/planner';
 import ExerciseMedia from '../../src/components/ExerciseMedia';
 import { GhostBtn, Notice } from '../../src/components/ui';
 import { WorkoutSwitch } from '../../src/components/WorkoutSwitch';
-import { useTabSpace } from '../../src/components/TabBar';
+import { FADE_RISE, TabFade, useTabSpace } from '../../src/components/TabBar';
 import { FONT, PressableScale, PRESS_SCALE } from '../../src/ui';
 import { Ionicons } from '@expo/vector-icons';
+import { LibrarySection } from '../../src/components/LibrarySection';
+import { carryAddons, detachAddon } from '../../src/utils/planAddons';
+import { addonSkip } from '../../src/utils/addonFilter';
 
 const SRC_LABEL: Record<string, string> = { AI: 'AI 구성', LOCAL: '자동 구성', PRESET: '프리셋 루틴' };
 
@@ -75,9 +79,10 @@ export default function PlanScreen() {
     }
     // 재구성은 현재 플랜을 덮어쓰고 되돌릴 수 없다 — 확인을 받는다
     const label = plan?.routineId ? `현재 루틴(${routineById(plan.routineId)?.name ?? '프리셋'})` : '현재 플랜';
+    const hasAddons = !!plan?.days.some((d) => (d.addons ?? []).length > 0);
     showAlert(
       mode === 'ai' ? 'AI로 다시 구성' : '자동 재구성',
-      `${label}을 새 구성으로 바꿉니다. 이전 플랜은 되돌릴 수 없습니다. 진행할까요?`,
+      `${label}을 새 구성으로 바꿉니다. 이전 플랜은 되돌릴 수 없습니다.${hasAddons ? ' 붙여 둔 부위 집중 묶음은 새 플랜의 맞는 요일로 옮겨 드려요.' : ''} 진행할까요?`,
       [
         { text: '취소', style: 'cancel' },
         { text: '진행', onPress: () => doRegenerate(mode) },
@@ -99,9 +104,13 @@ export default function PlanScreen() {
         next = r.plan;
         if (r.fallback) fallbackReason = r.reason ?? 'AI 서버에 연결하지 못했습니다.';
       }
+      // 붙여 둔 부위 집중 묶음은 새 플랜으로 옮긴다(11/28)
+      const carried = carryAddons(plan, next, addonSource, addonSkip(profile));
+      next = carried.plan;
       await savePlan(user.uid, next);
       setPlan(next);
       setActiveDay(0);
+      if (carried.moved.length && !fallbackReason) showAlert('새 플랜으로 바꿨어요', `붙여 둔 ${carried.moved.join(' · ')}도 맞는 요일로 옮겼어요.`);
       if (fallbackReason) {
         showAlert('자동 구성으로 대체', `${fallbackReason} 자동 알고리즘으로 구성했습니다.`);
       }
@@ -111,6 +120,24 @@ export default function PlanScreen() {
       else showAlert('오류', '플랜 재생성에 실패했습니다.');
     } finally {
       setBusy(null);
+    }
+  }
+
+  /** 붙인 묶음 떼기 — 보고 있는 요일에서 */
+  async function detach(rid: string) {
+    if (!plan || !user) return;
+    if (session) {
+      showAlert('진행 중인 운동이 있습니다', '운동을 마치거나 종료한 뒤 바꿔주세요.');
+      return;
+    }
+    const idx = Math.min(activeDay, plan.days.length - 1);
+    const next = detachAddon(plan, idx, rid);
+    if (next === plan) return;
+    try {
+      await savePlan(user.uid, next);
+      setPlan(next);
+    } catch {
+      showAlert('오류', '플랜을 저장하지 못했어요.');
     }
   }
 
@@ -165,7 +192,7 @@ export default function PlanScreen() {
             onPress={() => { picked.current = true; setActiveDay(i); }}
             accessibilityRole="tab"
             accessibilityState={{ selected: activeDay === i }}
-            accessibilityLabel={`Day ${i + 1}, ${d.name}`}
+            accessibilityLabel={`${i + 1}일차, ${d.name}`}
           >
             <Text style={[s.pillNum, activeDay === i && s.pillNumActive]}>{i + 1}</Text>
             <Text style={[s.pillSub, activeDay === i && s.pillSubActive]} numberOfLines={1}>{d.name}</Text>
@@ -173,10 +200,10 @@ export default function PlanScreen() {
         ))}
       </View>
 
-      <ScrollView style={s.scroll} contentContainerStyle={[s.scrollInner, { paddingBottom: tabSpace + 8 + 54 + 28 }]} showsVerticalScrollIndicator={false}>
+      <ScrollView style={s.scroll} contentContainerStyle={[s.scrollInner, { paddingBottom: tabSpace + 8 + 54 + FADE_RISE + 8 }]} showsVerticalScrollIndicator={false}>
         <View style={s.dayHeader}>
           <View style={{ flex: 1 }}>
-            <Text style={s.dayKicker}>DAY {dayIdx + 1} / {plan.days.length}</Text>
+            <Text style={s.dayKicker}>{dayIdx + 1}일차 / {plan.days.length}일</Text>
             <Text style={s.dayName}>{day.name}</Text>
             <Text style={s.dayFocus}>{day.focus} · {day.ids.length}종목 {daySets}세트 · 약 {dayMin}분</Text>
           </View>
@@ -204,6 +231,21 @@ export default function PlanScreen() {
           );
         })}
 
+        {/* 붙인 부위 집중 묶음 — 루틴 둘러보기에서 붙인 것. 떼면 그 종목만 빠진다(11/28) */}
+        {(day.addons ?? []).map((a) => (
+          <View key={a.rid} style={s.addon}>
+            <Ionicons name="add-circle-outline" size={18} color={colors.mid} />
+            <Text style={s.addonTxt} numberOfLines={1}>{a.name} · {a.ids.length}동작 붙음</Text>
+            <PressableScale onPress={() => detach(a.rid)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`${a.name} 떼기`}>
+              <Text style={s.addonOff}>떼기</Text>
+            </PressableScale>
+          </View>
+        ))}
+        <PressableScale style={s.addMore} onPress={() => router.push('/routine?focus=1')} accessibilityRole="button">
+          <Text style={s.addMoreTxt}>+ 부위 집중 루틴 붙이기</Text>
+        </PressableScale>
+
+        <Text style={s.regenLabel}>루틴 바꾸기</Text>
         <View style={s.regenRow}>
           <GhostBtn
             label={canAI ? 'AI로 다시 구성' : 'AI로 다시 구성 · PRO'}
@@ -222,9 +264,14 @@ export default function PlanScreen() {
         </View>
         <GhostBtn label="다른 루틴 둘러보기" onPress={() => router.push('/routine')} style={{ marginTop: 10 }} />
 
+        {/* 부위별 운동 정리 — 오늘 탭에서 옮겨 왔다(11/28) */}
+        <LibrarySection />
+
         <Notice>일반적인 운동 가이드입니다. 통증이나 질환이 있다면 전문가와 상담하세요.</Notice>
       </ScrollView>
 
+      {/* 버튼 밑으로 지나가는 목록은 바탕색으로 서서히 가린다 — 버튼과 글자가 겹쳐 보이지 않게 */}
+      <TabFade extra={8 + 54} />
       {/* 지금 할 한 가지 — 떠 있는 탭 바로 위 */}
       <View style={[s.goWrap, { bottom: tabSpace + 8 }]} pointerEvents="box-none">
         <PressableScale style={s.go} onPress={() => startSession(dayIdx)} accessibilityLabel={`${day.name} 운동 시작`}>
@@ -288,5 +335,14 @@ const s = themed(() => StyleSheet.create({
   },
   goTxt: { fontSize: 16, fontWeight: '700', color: colors.onRed },
 
-  regenRow: { flexDirection: 'row', gap: 10, marginTop: 18 },
+  regenLabel: { fontSize: 12, fontWeight: '700', color: colors.muted, marginTop: 26, paddingHorizontal: 4 },
+  addon: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.panel2, borderRadius: 14,
+    paddingVertical: 12, paddingHorizontal: 14, borderWidth: 1, borderColor: colors.line, marginTop: 8,
+  },
+  addonTxt: { flex: 1, fontSize: 13, fontWeight: '600', color: colors.mid },
+  addonOff: { fontSize: 13, fontWeight: '700', color: colors.ink },
+  addMore: { minHeight: 44, justifyContent: 'center', alignItems: 'center', marginTop: 6 },
+  addMoreTxt: { fontSize: 13, fontWeight: '700', color: colors.mid },
+  regenRow: { flexDirection: 'row', gap: 10, marginTop: 10 },
 }));

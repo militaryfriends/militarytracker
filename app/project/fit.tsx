@@ -7,7 +7,8 @@
  * 고르는 즉시 위의 3D 몸이 바뀐다(저장 전 미리보기). MY 탭 '내 몸' 카드에서 연다.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../../src/components/Text';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, themed, useThemeMode } from '../../src/theme';
@@ -25,6 +26,7 @@ import { DEFAULT_YAW, joinYawGroup } from '../../src/components/body/avatar3d/st
 import { useNowBody } from '../../src/components/body/nowBody';
 import { kg, pct0 } from '../../src/components/body/format';
 import type { BodyShape, UserProfile } from '../../src/types';
+import { useScreenSize } from '../../src/ui/screenSize';
 
 type Key = keyof BodyShape;
 interface Group { key: Key; title: string; hint: string; options: readonly { label: string; v: number }[] }
@@ -32,12 +34,12 @@ interface Group { key: Key; title: string; hint: string; options: readonly { lab
 /** 고르는 칸 — 값은 모프 세기(morph.ts Shape). 가운데 '보통'이 0 */
 const GROUPS: readonly Group[] = [
   {
-    key: 'belly', title: '배', hint: '옆에서 본 모습으로 고르세요',
-    options: [{ label: '납작', v: -0.4 }, { label: '보통', v: 0 }, { label: '조금', v: 0.35 }, { label: '나옴', v: 0.7 }, { label: '많이', v: 1 }],
+    key: 'belly', title: '배', hint: '옆에서 봤을 때 나온 정도',
+    options: [{ label: '납작', v: -0.4 }, { label: '보통', v: 0 }, { label: '살짝', v: 0.35 }, { label: '나옴', v: 0.7 }, { label: '많이', v: 1 }],
   },
   {
-    key: 'lower', title: '엉덩이 · 허벅지', hint: '상체에 비해',
-    options: [{ label: '가늘게', v: -0.4 }, { label: '보통', v: 0 }, { label: '조금', v: 0.5 }, { label: '많이', v: 1 }],
+    key: 'lower', title: '엉덩이 · 허벅지', hint: '상체에 비해 굵은 정도',
+    options: [{ label: '가는 편', v: -0.4 }, { label: '보통', v: 0 }, { label: '굵은 편', v: 0.5 }, { label: '많이', v: 1 }],
   },
   {
     key: 'musBias', title: '근육이 붙은 곳', hint: '',
@@ -82,13 +84,22 @@ export default function FitScreen() {
   const router = useRouter();
   const back = useSafeBack('/tabs/my');
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
+  const { width, height } = useScreenSize();
   const user = useAuthStore((st) => st.user);
   const patchUser = useAuthStore((st) => st.patchUser);
   const profile = useAppStore((st) => st.profile);
   const setProfile = useAppStore((st) => st.setProfile);
   const now = useNowBody();
-  const [sh, setSh] = useState<BodyShape>(profile?.bodyShape ?? {});
+  const [sh, setShRaw] = useState<BodyShape>(profile?.bodyShape ?? {});
+  // 화면을 새로 열면 저장소(프로필)가 한 박자 늦게 올라온다 — 그때 고른 칸이 '보통'으로 보이고 저장 버튼이 켜지던 문제(11/27).
+  // 손대기 전이면 프로필이 올라온 값을 따라간다
+  const touched = useRef(false);
+  const setSh: typeof setShRaw = (v) => { touched.current = true; setShRaw(v); };
+  const savedKey = JSON.stringify(profile?.bodyShape ?? {});
+  useEffect(() => {
+    if (!touched.current) setShRaw(profile?.bodyShape ?? {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [savedKey]);
   const [saving, setSaving] = useState(false);
   const [view, setView] = useState<ViewKey>('q');
   // 뷰어와 같은 각도 묶음에 들어가 각도를 보낸다(손으로 돌리면 뷰어가 알아서 돈다 — 그때 버튼 표시는 그대로 둔다)

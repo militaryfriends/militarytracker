@@ -27,6 +27,7 @@ export type ColorToken = keyof typeof PALETTE.dark;
 export type Palette = Record<ColorToken, string>;
 
 // 두 모드의 키가 다르면 여기서 타입 오류가 난다
+// 포인트 색은 빨강(#D13848) — 11/26 라벤더로 바꿨다가 11/28 대표 결정으로 되돌림(바탕이 검정이라 빨강이 맞다)
 const TABLE: Record<ThemeMode, Palette> = PALETTE;
 
 export const THEME_STORAGE_KEY = 'mt-theme';

@@ -6,9 +6,11 @@
  * 모션: 켜진 탭 뒤의 판이 스프링으로 미끄러져 옮겨 가고(SPRING.snap), 새로 켜진 아이콘이 한 번 튄다. 누르면 살짝 눌린다.
  */
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
+import { Text } from './Text';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import type { Tabs } from 'expo-router';
 import { colors, themed, useThemeMode } from '../theme';
@@ -17,6 +19,7 @@ import { haptic, PressableScale, PRESS_SCALE, SPRING } from '../ui';
 type IoniconName = ComponentProps<typeof Ionicons>['name'];
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 
+// 아이콘은 앱 다른 곳과 같은 기본 세트(Ionicons) — 11/26 직접 그린 세트(TabIcons)는 작고 가늘어 11/28 대표 결정으로 되돌림
 const ITEMS: readonly { route: string; label: string; on: IoniconName; off: IoniconName }[] = [
   { route: 'home', label: '오늘', on: 'home', off: 'home-outline' },
   { route: 'plan', label: '운동', on: 'barbell', off: 'barbell-outline' },
@@ -44,7 +47,7 @@ function TabIcon({ on, name }: { on: boolean; name: IoniconName }) {
   const anim = useAnimatedStyle(() => ({ transform: [{ scale: k.value }] }));
   return (
     <Animated.View style={anim}>
-      <Ionicons name={name} size={21} color={on ? colors.ink : colors.mid} />
+      <Ionicons name={name} size={21} color={on ? colors.redText : colors.mid} />
     </Animated.View>
   );
 }
@@ -53,6 +56,26 @@ function TabIcon({ on, name }: { on: boolean; name: IoniconName }) {
 export function useTabSpace(): number {
   const insets = useSafeAreaInsets();
   return BAR_H + GAP + Math.max(insets.bottom, 12);
+}
+
+/** TabFade 가 탭 · 버튼 위로 올라오는 높이 — 스크롤 끝 여백을 이만큼 더 둔다 */
+export const FADE_RISE = 44;
+
+/**
+ * 떠 있는 탭(과 그 위 고정 버튼) 밑으로 지나가는 내용을 바탕색으로 서서히 가린다.
+ * 탭 화면의 스크롤 뒤 · 고정 버튼 앞에 둔다. extra = 탭 위에 떠 있는 버튼이 차지하는 높이.
+ * (11/27 화면 점검 — 운동 탭에서 '운동 시작' 버튼이 아래 버튼 · 안내문 글자와 겹쳐 보였다)
+ */
+export function TabFade({ extra = 0 }: { extra?: number }) {
+  useThemeMode();
+  const tabSpace = useTabSpace();
+  // 탭(또는 그 위 버튼)의 윗선에 닿기 전 FADE_RISE 만큼에서 거의 다 가린다 — 버튼 뒤로 윤곽이 비치지 않게
+  const h = tabSpace + FADE_RISE + extra;
+  return (
+    <View pointerEvents="none" style={[s.fade, { height: h }]}>
+      <LinearGradient colors={[`${colors.bg}00`, `${colors.bg}F2`, colors.bg]} locations={[0, FADE_RISE / h, 1]} style={s.fadeFill} />
+    </View>
+  );
 }
 
 export function FloatingTabBar({ state, navigateToTab, hidden }: TabBarProps & { hidden?: boolean }) {
@@ -122,7 +145,10 @@ const s = themed(() => StyleSheet.create({
     }),
   },
   item: { flex: 1, borderRadius: 25, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  blob: { position: 'absolute', left: PAD, top: PAD, bottom: PAD, borderRadius: 25, backgroundColor: colors.panel3 },
+  // 켜진 탭은 빨강(11/15 B3 · 대표 휴대폰 화면 기준, 11/28 되돌림) — 11/25 '빨강은 큰 버튼에만'으로 회색 판이 됐는데 바와 색이 같아 거의 안 보였다
+  blob: { position: 'absolute', left: PAD, top: PAD, bottom: PAD, borderRadius: 25, backgroundColor: colors.redSoft },
   label: { fontSize: 10.5, fontWeight: '600', color: colors.mid },
-  labelOn: { color: colors.ink, fontWeight: '700' },
+  labelOn: { color: colors.redText, fontWeight: '700' },
+  fade: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  fadeFill: { flex: 1 },
 }));

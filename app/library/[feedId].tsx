@@ -1,9 +1,14 @@
-import { View, Text, StyleSheet } from 'react-native';
+import { View, StyleSheet } from 'react-native';
+import { Text } from '../../src/components/Text';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { Screen, TopBar, Body, SectionLabel, EmptyState, useSafeBack } from '../../src/components/ui';
 import ExerciseMedia from '../../src/components/ExerciseMedia';
-import { coverExId, feedById } from '../../src/data/feed';
+import { FEED, feedById, uniqueCovers } from '../../src/data/feed';
+import { GUIDES } from '../../src/data/guides';
+import { GuideCard } from '../../src/components/GuideCard';
+
+const COVERS = uniqueCovers(FEED);
 import { exByIds, PART_LABEL } from '../../src/data/exercises';
 import { PressableScale, PRESS_SCALE } from '../../src/ui';
 
@@ -17,20 +22,23 @@ export default function LibraryDetailScreen() {
   if (!item) {
     return (
       <Screen>
-        <TopBar title="라이브러리" onBack={goBack} />
+        <TopBar title="부위별 운동 정리" onBack={goBack} />
         <EmptyState text="콘텐츠를 찾을 수 없습니다." />
       </Screen>
     );
   }
 
   const list = exByIds(item.exIds);
+  // 같은 부위 가이드 영상(최대 2편) — 읽고 끝나는 화면이 되지 않게(11/28)
+  const parts = item.part.split(/[·\s]+/).filter(Boolean);
+  const videos = GUIDES.filter((g) => g.tags.some((t) => parts.includes(t))).slice(0, 2);
 
   return (
     <Screen>
-      <TopBar title={item.n} meta={item.cnt} onBack={goBack} />
+      <TopBar title={item.n} meta={`${item.exIds.length}종목`} onBack={goBack} />
       <Body style={{ paddingHorizontal: 0 }}>
         <View style={s.hero}>
-          <ExerciseMedia exId={coverExId(item)} rounded={0} dim={0} style={s.heroImg} />
+          <ExerciseMedia exId={COVERS[item.id] ?? item.exIds[0]} rounded={0} dim={0} style={s.heroImg} />
           <View style={s.heroDim} />
           <View style={s.heroMeta}>
             <Text style={s.heroPart}>{item.part}</Text>
@@ -60,13 +68,24 @@ export default function LibraryDetailScreen() {
                   <ExerciseMedia exId={e.id} rounded={10} style={s.exThumb} dim={0.3} />
                   <View style={{ flex: 1 }}>
                     <Text style={s.exName}>{e.n}</Text>
-                    <Text style={s.exMeta}>{PART_LABEL[e.part]} · {e.g}</Text>
+                    {/* "이두 · 이두 전체"처럼 부위가 두 번 나오지 않게 */}
+                    <Text style={s.exMeta}>{e.g.startsWith(PART_LABEL[e.part]) ? e.g : `${PART_LABEL[e.part]} · ${e.g}`}</Text>
                   </View>
                   <Text style={s.chev}>›</Text>
                 </PressableScale>
               ))}
             </>
           )}
+
+          {videos.length > 0 && (
+            <>
+              <SectionLabel>영상으로 보기</SectionLabel>
+              {videos.map((g) => (
+                <GuideCard key={g.id} guide={g} onPress={() => router.push(`/library/guide/${g.id}`)} />
+              ))}
+            </>
+          )}
+          <View style={{ height: 24 }} />
         </View>
       </Body>
     </Screen>

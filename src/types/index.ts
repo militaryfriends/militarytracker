@@ -27,8 +27,13 @@ export interface Subscription {
   /** 무료 체험을 이미 사용했는지 — 재발급 방지 */
   trialUsed: boolean;
   updatedAt: string;
-  /** 대기자 명단 확인 — claimed(혜택 받음) · none(명단에 없음) · 없음(확인 전). 서버만 쓴다 */
-  waitlist?: 'claimed' | 'none';
+  /**
+   * 대기자 명단 확인 — 없음(확인 전) · eligible(무료 자격: 결제 수단을 등록하면 스토어 무료 기간 시작, 2026-11-28부터)
+   * · claimed(그 무료 기간을 시작함, 또는 11/28 전 방식으로 바로 받음) · none(명단에 없음). 서버만 쓴다
+   */
+  waitlist?: 'eligible' | 'claimed' | 'none';
+  /** 대기자 무료 일수(90 = 3개월, 30 = 1개월) */
+  waitlistDays?: number;
 }
 
 /**
@@ -121,6 +126,16 @@ export interface PlanDay {
   id: string;
   name: string;
   focus: string;
+  ids: string[];
+  /** 붙인 부위 집중 루틴(루틴 둘러보기 › ○○데이에 붙이기) — ids 의 끝에 들어가 있고, 떼면 그 종목만 빠진다 */
+  addons?: PlanAddon[];
+}
+
+export interface PlanAddon {
+  /** 부위 집중 루틴 id (src/data/routines.ts) */
+  rid: string;
+  name: string;
+  /** 이 묶음이 실제로 더한 종목(원래 그날에 있던 종목은 빼고) */
   ids: string[];
 }
 
@@ -243,7 +258,7 @@ export type PartVolume = Record<Part, number>;
 export type AnalysisDecision = 'pending' | 'started' | 'declined';
 
 /** 저장용 프로젝트 — 트랙은 빼고(같은 입력으로 다시 계산된다) */
-export type StoredProject = Omit<Project, 'track'> & Partial<Pick<CardProject, 'strategy' | 'fit' | 'how'>>;
+export type StoredProject = Omit<Project, 'track'> & Partial<Pick<CardProject, 'strategy' | 'fit' | 'how' | 'cutMonths' | 'keepMonths' | 'firstMonthKg'>>;
 
 /** bodyAnalyses/{id} — 온보딩 O6 결과. 재분석할 때마다 새 문서. 본인이 쓴다 */
 export interface BodyAnalysis {

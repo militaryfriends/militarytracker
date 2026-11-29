@@ -8,7 +8,8 @@
  * 숫자를 AI 가 바꿀 수 없게: 앱이 보내는 건 id 뿐이고 서버가 숫자를 정한다.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, StyleSheet, View } from 'react-native';
+import { Text } from '../../src/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -38,10 +39,13 @@ const MIN_MS = 700;
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** 끝난 단계는 끝난 말로 — 체크가 붙었는데도 '…하는 중입니다'로 남아 있었다(11/27 화면 점검) */
+const doneOf = (t: string) => t.replace('확인하는 중입니다', '확인했어요').replace('확정하는 중입니다', '확정했어요').replace('완성하는 중입니다', '완성했어요').replace('저장하는 중입니다', '저장했어요');
+
 export default function ProjectStartScreen() {
   useThemeMode();
   const router = useRouter();
-  const { project: projectRef } = useLocalSearchParams<{ project?: string }>();
+  const { project: projectRef, tkg, tm } = useLocalSearchParams<{ project?: string; tkg?: string; tm?: string }>();
   const user = useAuthStore((st) => st.user);
   const patchUser = useAuthStore((st) => st.patchUser);
   const [step, setStep] = useState(0);
@@ -86,7 +90,9 @@ export default function ProjectStartScreen() {
       setStep(1);
 
       // 2) 프로젝트 — 서버가 엔진으로 다시 계산한 값
-      const proj: BodyProject = await timed(() => startProject(a.id, ref));
+      // 내 목표(무게 · 기간) — 서버가 같은 엔진(planTarget)으로 다시 계산한다
+      const target = tkg || tm ? { ...(tkg ? { kg: Number(tkg) } : {}), ...(tm ? { months: Number(tm) } : {}) } : undefined;
+      const proj: BodyProject = await timed(() => startProject(a.id, ref, target));
       st.setProject(proj);
       st.setAnalysis({ ...useAppStore.getState().analysis!, decision: 'started' });
       haptic.tap();
@@ -148,7 +154,7 @@ export default function ProjectStartScreen() {
       haptic.error();
       setError(e instanceof Error && e.message ? e.message : '프로젝트를 시작하지 못했습니다. 잠시 후 다시 시도해주세요.');
     }
-  }, [user, projectRef, router, patchUser]);
+  }, [user, projectRef, tkg, tm, router, patchUser]);
 
   useEffect(() => {
     run();
@@ -177,7 +183,7 @@ export default function ProjectStartScreen() {
                     : <View style={s.ring} />}
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={[s.stepTxt, state === 'now' && s.stepNow, state === 'wait' && s.stepWait]}>{t}</Text>
+                  <Text style={[s.stepTxt, state === 'now' && s.stepNow, state === 'wait' && s.stepWait]}>{state === 'done' ? doneOf(t) : t}</Text>
                   {state === 'done' && lines[i] ? <Text style={s.sub}>{lines[i]}</Text> : null}
                 </View>
               </View>

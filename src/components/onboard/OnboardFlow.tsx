@@ -11,8 +11,9 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import {
-  KeyboardAvoidingView, Platform, ScrollView, Text, View,
+  KeyboardAvoidingView, Platform, ScrollView, View,
 } from 'react-native';
+import { Text } from '../Text';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useThemeMode } from '../../theme';
@@ -21,7 +22,7 @@ import { useAuthStore } from '../../stores/authStore';
 import { useAppStore } from '../../stores/appStore';
 import { useOnboardDraft, DEFAULT_PROFILE, type StepKey } from '../../stores/onboardDraft';
 import { validateField, validateProfile } from '../../utils/body';
-import { draftAccuracy, validateBodyDraft } from './draftInput';
+import { draftAccuracy, validateBodyDraft, waistWarn } from './draftInput';
 import { StepFood } from './basicSteps';
 import { StepDays, StepEquip, StepFocus, StepLevel, StepNumber, StepPlace, StepSex } from './questionSteps';
 import { StepBody, type BodyErrors } from './StepBody';
@@ -162,7 +163,7 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
 
         <ScrollView style={o.scroll} contentContainerStyle={o.scrollInner} keyboardShouldPersistTaps="handled">
           {key === 'sex' && <StepSex p={d.profile} update={d.setProfile} num={num} total={total} />}
-          {key === 'age' && numStep('age', '나이를 알려주세요', '세', '25', false)}
+          {key === 'age' && numStep('age', '나이를 알려주세요', '세', '25', false, '15세 이상부터 계산할 수 있어요.')}
           {key === 'height' && numStep('height', '키를 알려주세요', 'cm', '175', true)}
           {key === 'weight' && numStep('weight', '지금 체중을\n알려주세요', 'kg', '72', true, '아침 공복 체중이면 가장 정확해요.')}
           {key === 'body' && (
@@ -173,6 +174,7 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
               inbody={d.inbody}
               accuracy={accuracy}
               errors={bodyErr}
+              mismatch={waistWarn(d)}
               onWaist={(v) => { d.patch({ waist: v }); setBodyErr({}); }}
               onInbody={(v) => { d.patch({ inbody: v }); setBodyErr({}); }}
             />

@@ -9,8 +9,9 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet, Switch, Text, TextInput, View, useWindowDimensions,
+  ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet, Switch, TextInput, View,
 } from 'react-native';
+import { Text } from '../../src/components/Text';
 import { useRouter } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { colors, themed, useThemeMode } from '../../src/theme';
@@ -19,6 +20,7 @@ import { Screen, TopBar, Body, SectionLabel, EmptyState, useSafeBack } from '../
 import { useAuthStore } from '../../src/stores/authStore';
 import { useAppStore } from '../../src/stores/appStore';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
+import { webSwitch } from '../../src/ui/webSwitch';
 import { AvatarView } from '../../src/components/body/AvatarView';
 import { kg, pct1 } from '../../src/components/body/format';
 import { ProgressChart } from '../../src/components/body/ProgressChart';
@@ -33,12 +35,13 @@ import { localDate, saveWeight } from '../../src/services/workoutService';
 import { requestCheckinReport, SubscriptionRequired } from '../../src/services/aiService';
 import { showAlert } from '../../src/utils/alert';
 import type { BodyReportBody, Checkin, CheckinResult } from '../../src/types';
+import { useScreenSize } from '../../src/ui/screenSize';
 
 export default function CheckinScreen() {
   useThemeMode();
   const router = useRouter();
   const goBack = useSafeBack();
-  const { width } = useWindowDimensions();
+  const { width } = useScreenSize();
   const user = useAuthStore((st) => st.user);
   const project = useAppStore((st) => st.project);
   const checkins = useAppStore((st) => st.checkins);
@@ -209,7 +212,7 @@ export default function CheckinScreen() {
               <View style={s.toggle}>
                 <Text style={s.toggleTxt}>인바디 결과가 있어요</Text>
                 <Switch value={ib.on} onValueChange={(v) => setIb({ ...ib, on: v })}
-                  trackColor={{ false: colors.line2, true: colors.ink }} thumbColor={ib.on ? colors.bg : colors.mid} />
+                  trackColor={{ false: colors.line2, true: colors.ink }} thumbColor={ib.on ? colors.bg : colors.mid} {...webSwitch(colors.bg)} />
               </View>
               {ib.on ? (
                 <View style={s.row2}>

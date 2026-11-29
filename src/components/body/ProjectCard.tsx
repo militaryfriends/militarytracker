@@ -3,7 +3,8 @@
  * 예상 아바타(배지 '예상', 블러 없음) + 이름 · 기간 + 예상 체중 · 체지방률 · 허리(참고) + 목표 도달 표시 + 실천 조건.
  * 선택되면 지금 칸 → 예상 칸으로 0.6초 크로스페이드.
  */
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '../Text';
 import { colors, themed, useThemeMode } from '../../theme';
 import { PressableScale } from '../../ui';
 import type { Sex } from '../../utils/bodyComp';
@@ -143,9 +144,14 @@ export function ProjectGridCard({
         <Text style={g.name} numberOfLines={1}>{p.name}</Text>
         <Text style={g.months}>{p.months}개월 · {kg(p.end.weightKg)}kg</Text>
         <Text style={g.kcal}>하루 {p.nutrition.kcal.toLocaleString('ko-KR')}kcal</Text>
-        {p.how ? <Text style={g.how} numberOfLines={1}>{p.how}</Text> : null}
+        {p.how ? <Text style={g.how} numberOfLines={2}>{p.how}</Text> : null}
+        {/* 빠른 첫 승리 — 6개월 뒤 몸(큰 변신) 아래에 4주 뒤 변화(당장 손에 잡히는 보상) */}
+        {typeof p.firstMonthKg === 'number' && Math.abs(p.firstMonthKg) >= 0.2
+          && (p.strategy?.startsWith('cut') ? p.firstMonthKg < 0 : p.firstMonthKg > 0) ? (
+          <Text style={g.first} numberOfLines={1}>첫 달 {p.firstMonthKg > 0 ? '+' : '−'}{Math.abs(p.firstMonthKg).toFixed(1)}kg</Text>
+        ) : null}
       </View>
-      {dim && p.fit?.reason ? <Text style={g.reason} numberOfLines={2}>{p.fit.reason}</Text> : null}
+      {dim && p.fit?.reason ? <Text style={g.reason} numberOfLines={3}>{p.fit.reason}</Text> : null}
       {p.recommended ? (
         <View style={g.rec}><Text style={g.recTxt}>추천</Text></View>
       ) : null}
@@ -165,6 +171,7 @@ const g = themed(() => StyleSheet.create({
   months: { fontSize: 13, fontWeight: '700', color: colors.ink, marginTop: 4 },
   kcal: { fontSize: 12.5, color: colors.mid, marginTop: 2, fontWeight: '600' },
   how: { fontSize: 11, color: colors.muted, marginTop: 2 },
+  first: { fontSize: 11.5, color: colors.ink, marginTop: 3, fontWeight: '800' },
   reason: { fontSize: 11.5, color: colors.mid, marginTop: 6, lineHeight: 16, fontWeight: '600' },
   rec: {
     position: 'absolute', top: 10, right: 10, backgroundColor: colors.ink, borderRadius: 8,
