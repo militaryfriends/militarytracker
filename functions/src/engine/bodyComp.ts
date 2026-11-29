@@ -113,8 +113,22 @@ export function estimateBodyComp(i: BodyInput): BodyComp {
   // 생리적 하한(필수 지방) — 키 · 체중 공식은 아주 마른 몸에서 3%대까지 내려가 근육질 몸으로 그려졌다(11/27 전수 점검)
   // (인바디 측정값은 그대로 받는다 — 3% · 60% 극단도 측정이면 믿는다)
   bfPct = Math.min(60, Math.max(src === 'inbody' ? 3 : i.sex === 'male' ? 5 : 12, bfPct));
-  const fmKg = (i.weightKg * bfPct) / 100;
-  const ffmKg = i.weightKg - fmKg;
+  let fmKg = (i.weightKg * bfPct) / 100;
+  let ffmKg = i.weightKg - fmKg;
+  // 키 · 체중만으로는 '근육이 아주 많은 몸'(M5)이라고 말할 근거가 없다(11/29 전수 점검 15건 — 키 145~152 · BMI 25 여성이
+  // 키 보정 때문에 M5 로 나왔다). 근육 칸은 M4 안에서 멈추고, 넘친 몸무게는 지방 쪽으로 돌린다(체중은 그대로).
+  // 허리 · 인바디가 있으면 그 값을 믿는다.
+  if (src === 'bmi') {
+    const g = GRID[i.sex].mus;
+    const cap = g[3] + (g[4] - g[3]) * 0.45;
+    const h = i.heightCm / 100;
+    const ffmCap = (cap - 6.1 * (1.8 - h)) * h * h;
+    if (ffmKg > ffmCap) {
+      ffmKg = ffmCap;
+      fmKg = i.weightKg - ffmKg;
+      bfPct = Math.min(60, (fmKg / i.weightKg) * 100);
+    }
+  }
   return { bfPct, fmKg, ffmKg, nffmi: nffmiOf(ffmKg, i.heightCm), src, accuracy };
 }
 

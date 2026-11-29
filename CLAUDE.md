@@ -12,7 +12,7 @@
 - **운영 반영은 대표 OK 후에만**: `firebase deploy`(함수 · 규칙 · 본 사이트 hosting), `eas update` production · `eas build` · `eas submit`, `git push … main`. (`.claude/settings.json` 이 이 명령들은 항상 묻게 해 둠.) 미리보기 채널 · `claude/*` 브랜치 push 는 괜찮다.
 - 브랜드 = "데이터 기반 정직함" — 확인할 수 없는 숫자 · 과장 · 인과 주장 금지. 화면 글자는 전부 한국어(브랜드명 · AI 코치 WARNING 예외). '분석 · 스캔' 금지 → '계산'(앱은 몸을 스캔하지 않는다).
 - 엔진은 두 벌(`src/utils` = `functions/src/engine`) — 고치면 `npm run engine:sync`. 서버는 입력으로 다시 계산하므로 엔진 변경은 **함수 배포 + OTA 를 같은 날** 내야 화면과 실제 프로젝트가 맞는다.
-- 엔진 · 카드 화면을 건드리면 검증 루틴(`docs/claude-handoff.md` 4절)을 돌리고 결과 숫자를 보고에 적는다. `npm run check:overnight:real` 의 건수가 늘면 회귀다.
+- 엔진 · 카드 화면을 건드리면 검증 루틴(`docs/claude-handoff.md` 4절)을 돌리고 결과 숫자를 보고에 적는다. `npm run check:overnight:real` 은 0건이 기준(11/29) — 1건이라도 나오면 회귀다.
 - 비밀번호 · 키 · 토큰은 입력하지 않는다(로그인은 대표가). 서비스 계정 키 · `.secret.local` 내용은 출력하지 않는다.
 - 작업 단위마다 커밋하고 `claude/*` 브랜치에 push 해 둔다(작업 환경이 날아간 적이 있다).
 

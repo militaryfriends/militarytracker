@@ -35,7 +35,7 @@
 
 점검
 - `scripts/overnight-check.ts` — 몸 23,328조합 × 카드 · 내 목표 · 다음 몸 · 루틴 540개를 규칙으로 검사. `npm run check:overnight` / `npm run check:overnight:real`(BMI 18.5 이상만).
-- 현재 결과: 현실 범위 19,440조합 중 **15건**(15세 · 145~152cm · BMI 25 여성이 근육 M5) — 알고 있는 남은 것. 이 숫자가 늘면 회귀다.
+- 현재 결과(11/29): 현실 범위 19,440조합 중 **0건**. 남았던 15건(15세 · 145~152cm · BMI 25 여성이 근육 M5)은 키 · 체중만일 때 근육 칸을 M4 안에서 멈추게 해 고쳤다(`bodyComp.ts estimateBodyComp`). 1건이라도 나오면 회귀다.
 
 ## 3. 다음 할 일 (대표 결정이 필요한 순서)
 
@@ -43,14 +43,14 @@
    순서: (규칙은 이미 됨) → `npm run deploy:functions` → OTA preview 채널에서 확인 → production. **전부 대표 OK 후.**
 2. main 병합 — PR 을 만들어 선웅이형이 본다(엔진 · 규칙 · functions 가 바뀌었으니 리뷰 필수).
 3. 선웅이형 전달: main `firestore.rules` 도 `<= 4`(병합하면 해결), 엔진 보정 3가지(제지방 손실 · 여성 칸 · 칼로리 바닥).
-4. 남은 일: 여자 아바타 모델 자체(허리-골반 비율 · 자세 · 조명 — 블렌더 작업), 첫 방문 3D 지연(정지 이미지), 홈 카드 배치, 프로 잠금 UI, 위 15건.
+4. 남은 일: 여자 아바타 모델 자체(허리-골반 비율 · 자세 · 조명 — 블렌더 작업), 첫 방문 3D 지연(정지 이미지), 홈 카드 배치, 프로 잠금 UI.
 
 ## 4. 검증 루틴 (엔진이나 카드 화면을 건드렸으면 매번)
 
 ```bash
 npm run engine:sync           # src/utils → functions/src/engine 복사
 npm test                      # 동기 확인 + 예시 A~E + 단위 테스트
-npm run check:overnight:real  # 전수 점검(현실 범위) — 15건이 기준
+npm run check:overnight:real  # 전수 점검(현실 범위) — 0건이 기준
 npx tsc --noEmit              # 앱 타입
 npm --prefix functions run build   # 서버 함수 타입
 ```
