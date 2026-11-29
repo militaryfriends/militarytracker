@@ -122,8 +122,9 @@ O6~O8 은 `/project` 아래라 온보딩이 끝난 뒤에도 홈에서 다시 �
 
 ## git push (Claude 세션용)
 
-**기기 두 대(2026-11-29)** — M4 `/Users/sunwoongshin/Dev/militarytracker` · M1 `/Users/edwardshin/Dev/militarytracker`. 배포 키는 기기마다 따로
-(`.git/claude_deploy_key`, GitHub Deploy keys 이름 `claude-m4` 계열 · `claude-m1-militarytracker`). 세션을 시작하면 먼저 pull,
+**기기 두 대(2026-11-29)** — M4 `/Users/sunwoongshin/Dev/militarytracker` · M1 `/Users/edwardshin/Dev/militarytracker`. 배포 키(`.git/claude_deploy_key`)는
+**M4 키를 M1 에 복사해 두 대가 같이 쓴다**(11/29 — GitHub 웹 로그인이 2단계 인증 코드를 요구하는데 받을 수단이 없어 새 키를 등록하지 못함).
+한 대를 잃으면 GitHub Deploy keys 에서 이 키를 지워야 한다(로그인 필요). 세션을 시작하면 먼저 pull,
 기기를 떠나기 전에 커밋 · 푸시. `node_modules` 는 각 맥 터미널에서 `npm install`(Claude 셸은 리눅스라 거기서 설치하면 맥에서 안 돈다).
 
 맥의 키체인은 Claude 가 도는 리눅스 VM에서 보이지 않는다.
