@@ -9,7 +9,7 @@
  * 블러 · 가림 처리는 하지 않는다 — 결제 전에도 전부 선명하게.
  */
 import { memo, useEffect, useRef, useState } from 'react';
-import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Image, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Text } from '../Text';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { type Coord, type Sex } from '../../utils/bodyComp';
@@ -17,6 +17,7 @@ import { colors, themed, useThemeMode } from '../../theme';
 import { Skeleton } from '../../ui';
 import { Avatar3DLive, Avatar3DStill, has3D } from './avatar3d/Avatar3D';
 import { cellCoord, shapeAt, type Shape } from './avatar3d/morph';
+import { stillFor } from './avatar3d/stills';
 import { useAppStore } from '../../stores/appStore';
 
 export type AvatarBadge = '지금' | '예상' | '목표' | '시작' | '다음';
@@ -27,8 +28,13 @@ const FADE_MS = 600;
  * 3D 를 기다리는 동안 · 3D 를 못 그릴 때의 자리 — 2D 그림(프리셋 · 실루엣)은 더 이상 보여 주지 않는다(2026-11-15).
  * 느린 연결에서 2D 가 잠깐 보였다가 3D 로 바뀌는 깜빡임을 없앤다. 몸 자리만 은은하게 숨 쉰다.
  */
-const Wait = memo(function Wait({ width, height }: { width: number; height: number }) {
-  useThemeMode();
+const Wait = memo(function Wait({ width, height, sex, cell }: { width: number; height: number; sex?: Sex; cell?: string }) {
+  const mode = useThemeMode();
+  // 같은 장면으로 미리 찍은 그 칸의 몸(11/29) — 3D 가 준비되면 그 위로 서서히 바뀐다. 칸 사진이 없을 때만 회색 자리
+  const still = sex && cell ? stillFor(sex, cell, mode === 'light') : undefined;
+  if (still) {
+    return <Image source={still} style={{ width, height }} resizeMode="contain" accessibilityLabel="몸을 불러오는 중" />;
+  }
   return (
     <View style={{ width, height, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel="몸을 불러오는 중">
       <Skeleton width={Math.round(width * 0.42)} height={Math.round(height * 0.86)} radius={Math.round(width * 0.21)} style={{ opacity: 0.5 }} />
@@ -38,7 +44,7 @@ const Wait = memo(function Wait({ width, height }: { width: number; height: numb
 
 /** 한 장 (배지 없음) — 3D. 준비되기 전에는 자리 표시만 */
 const Still = memo(function Still({ sex, cell, coord, shape, width, height }: { sex: Sex; cell: string; coord?: Coord; shape?: Shape; width: number; height: number }) {
-  const wait = <Wait width={width} height={height} />;
+  const wait = <Wait width={width} height={height} sex={sex} cell={cell} />;
   if (!has3D(sex)) return wait;
   return <Avatar3DStill sex={sex} coord={coord ?? cellCoord(cell)} shape={shape} width={width} height={height} fallback={wait} />;
 });
@@ -112,12 +118,12 @@ export function AvatarView({
         <View style={[s.layer, { width, height }]}>
           <Avatar3DLive sex={sex} coord={coord ?? cellCoord(cell)} shape={shape} width={width} height={height}
             morphMs={morphMs} yawGroup={yawGroup} intro={intro}
-            fallback={<Wait width={width} height={height} />} />
+            fallback={<Wait width={width} height={height} sex={sex} cell={cell} />} />
         </View>
       ) : native3d ? (
         <View style={[s.layer, { width, height }]}>
           <Avatar3DStill sex={sex} coord={coord ?? cellCoord(cell)} shape={shape} from={fadeFrom && fadeFrom !== cell ? cellCoord(fadeFrom) : undefined}
-            width={width} height={height} fallback={<Wait width={width} height={height} />} />
+            width={width} height={height} fallback={<Wait width={width} height={height} sex={sex} cell={cell} />} />
         </View>
       ) : (
         <>
