@@ -122,6 +122,10 @@ O6~O8 은 `/project` 아래라 온보딩이 끝난 뒤에도 홈에서 다시 �
 
 ## git push (Claude 세션용)
 
+**기기 두 대(2026-11-29)** — M4 `/Users/sunwoongshin/Dev/militarytracker` · M1 `/Users/edwardshin/Dev/militarytracker`. 배포 키는 기기마다 따로
+(`.git/claude_deploy_key`, GitHub Deploy keys 이름 `claude-m4` 계열 · `claude-m1-militarytracker`). 세션을 시작하면 먼저 pull,
+기기를 떠나기 전에 커밋 · 푸시. `node_modules` 는 각 맥 터미널에서 `npm install`(Claude 셸은 리눅스라 거기서 설치하면 맥에서 안 돈다).
+
 맥의 키체인은 Claude 가 도는 리눅스 VM에서 보이지 않는다.
 대신 이 저장소 전용 **배포 키**를 `.git/claude_deploy_key` 에 두었다
 (`.git` 내부라 커밋되지 않는다). push 는 이 명령으로 한다:
@@ -146,7 +150,7 @@ VM 은 연결 폴더에서 파일을 지울 수 없어 git 이 `.lock` 파일을
   `npx expo export --platform web` → `dist` 를 tgz 로 맥에 보내 `dist/` 에 푼다(옛 dist 는 `.cache/` 로 mv — 삭제 권한 없음).
 - 배포는 맥의 Firebase MCP(`firebase_deploy only=hosting`, 로그인 pobredward@gmail.com). **먼저 project_dir 을 이 저장소로,
   active project 를 `military-tracker-96bdd` 로 바꾼다** — 기본값이 smiscamp 라 그대로 두면 다른 프로젝트에 배포된다.
-  끝나면 project_dir 을 `/Users/sunwoongshin/Dev/smiscamp` 로 되돌리고, **따로 한 번 더** active project 를 `smiscamp-bacba`
+  끝나면 project_dir 을 **그 기기의** `~/Dev/smiscamp`(M4 `/Users/sunwoongshin/Dev/smiscamp` · M1 `/Users/edwardshin/Dev/smiscamp`) 로 되돌리고, **따로 한 번 더** active project 를 `smiscamp-bacba`
   로 맞춘 뒤 `firebase_get_environment` 로 확인한다(두 값을 한 호출에 바꾸면 다른 폴더에 이 프로젝트가 남은 적이 있다).
   기본 환경은 smiscamp(2026-10-26 부터 — SMIS Mentor 이관 후 메인). 예전 기본값 smis-mentor 로 되돌리지 말 것.
 - `firebase.json` hosting 의 `site` 는 지우지 말 것 — 없으면 MCP 배포가 "no site name" 으로 실패한다.
