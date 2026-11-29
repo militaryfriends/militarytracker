@@ -1,0 +1,98 @@
+/**
+ * 관리자 탭(2026-11-29) — 관리자 계정(users.role == 'admin')에게만 아래 탭 바에 보인다.
+ * 예전에는 내 몸 › 설정 맨 아래에 숨어 있어 찾기 어려웠다. 관리자 기능은 여기에만 둔다.
+ * 관리자가 아닌 계정이 주소로 들어오면 오늘 탭으로 돌려보낸다.
+ */
+import { StyleSheet, View } from 'react-native';
+import { Redirect, useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { Text } from '../../src/components/Text';
+import { colors, themed, useThemeMode } from '../../src/theme';
+import { PressableScale, PRESS_SCALE } from '../../src/ui';
+import { Screen, TopBar, Body } from '../../src/components/ui';
+import { showAlert } from '../../src/utils/alert';
+import { useAuthStore } from '../../src/stores/authStore';
+import { requireLatestOtaNow } from '../../src/services/appConfig';
+
+type Row = { icon: React.ComponentProps<typeof Ionicons>['name']; title: string; sub: string; onPress: () => void };
+
+export default function AdminTab() {
+  useThemeMode();
+  const router = useRouter();
+  const user = useAuthStore((s) => s.user);
+  if (user && user.role !== 'admin') return <Redirect href="/tabs/home" />;
+
+  function confirmOtaNow() {
+    const uid = user?.uid;
+    if (!uid) return;
+    showAlert('코드푸시 모두 적용', '맥에서 eas update 가 다 끝났나요? 지금 앱을 쓰는 모든 사람에게 새 버전을 바로 적용합니다.', [
+      { text: '취소', style: 'cancel' },
+      {
+        text: '모두 적용',
+        onPress: () => {
+          requireLatestOtaNow(uid)
+            .then(() => showAlert('적용했습니다', '켜져 있는 앱은 곧 새 코드를 받아 다시 열립니다. 이 기기도 새 코드가 있으면 바로 다시 열립니다.'))
+            .catch(() => showAlert('저장하지 못했습니다', '네트워크를 확인하고 다시 시도해주세요.'));
+        },
+      },
+    ]);
+  }
+
+  const groups: { label: string; rows: Row[] }[] = [
+    {
+      label: '앱 배포',
+      rows: [{
+        icon: 'cloud-download-outline',
+        title: '방금 올린 코드푸시 모두 적용',
+        sub: 'eas update 가 끝난 뒤 누르면, 켜져 있는 앱까지 새 코드를 받아 저절로 다시 열립니다(운동 중이면 끝난 뒤)',
+        onPress: confirmOtaNow,
+      }],
+    },
+    {
+      label: '회원',
+      rows: [{
+        icon: 'people-outline',
+        title: '대기자 명단 등록',
+        sub: 'Tally CSV → 3개월 · 1개월 무료(결제 수단 등록 뒤) · iOS 혜택 코드',
+        onPress: () => router.push('/profile/waitlist'),
+      }],
+    },
+  ];
+
+  return (
+    <Screen>
+      <TopBar title="관리자" />
+      <Body tab>
+        <Text style={s.lead}>{user?.email ?? ''} · 관리자 계정은 구독 기능이 모두 열리고 코치 횟수 제한이 없습니다.</Text>
+        {groups.map((g) => (
+          <View key={g.label}>
+            <Text style={s.sectionLabel}>{g.label}</Text>
+            {g.rows.map((r) => (
+              <PressableScale key={r.title} scaleTo={PRESS_SCALE.card} style={s.row} onPress={r.onPress}
+                accessibilityRole="button" accessibilityLabel={r.title}>
+                <Ionicons name={r.icon} size={20} color={colors.mid} />
+                <View style={{ flex: 1 }}>
+                  <Text style={s.title}>{r.title}</Text>
+                  <Text style={s.sub}>{r.sub}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+              </PressableScale>
+            ))}
+          </View>
+        ))}
+      </Body>
+    </Screen>
+  );
+}
+
+const s = themed(() => StyleSheet.create({
+  lead: { fontSize: 12.5, color: colors.muted, lineHeight: 18, marginTop: 4 },
+  sectionLabel: { fontSize: 12, fontWeight: '700', color: colors.muted, marginBottom: 10, marginTop: 22 },
+  row: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    backgroundColor: colors.panel, borderRadius: 20, padding: 16,
+    borderWidth: 1, borderColor: colors.line, marginBottom: 12,
+  },
+  title: { fontSize: 14, fontWeight: '700', color: colors.ink },
+  sub: { fontSize: 11.5, color: colors.muted, marginTop: 4, lineHeight: 18 },
+}));

@@ -1,5 +1,5 @@
 /**
- * 떠 있는 알약 탭(B3) — 오늘 · 운동 · 코치 · 식단 · 내 몸.
+ * 떠 있는 알약 탭(B3) — 오늘 · 운동 · 코치 · 식단 · 내 몸 (+ 관리자 계정이면 관리자).
  * 화면 위에 떠 있어 내용이 그 밑으로 지나간다 → 탭 화면의 스크롤 끝에는 useTabSpace() 만큼 여백을 둔다.
  * '종목과 자세'(form)는 탭에 없고 운동 탭 안의 한 갈래다 — 그 화면에서도 '운동'이 켜진다.
  * 빨강은 지금 있는 탭 하나에만(레드 포인트 규칙).
@@ -15,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { Tabs } from 'expo-router';
 import { colors, themed, useThemeMode } from '../theme';
 import { haptic, PressableScale, PRESS_SCALE, SPRING } from '../ui';
+import { useAuthStore } from '../stores/authStore';
 
 type IoniconName = ComponentProps<typeof Ionicons>['name'];
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
@@ -27,6 +28,8 @@ const ITEMS: readonly { route: string; label: string; on: IoniconName; off: Ioni
   { route: 'diet', label: '식단', on: 'restaurant', off: 'restaurant-outline' },
   { route: 'my', label: '내 몸', on: 'body', off: 'body-outline' },
 ];
+/** 관리자 계정에게만 붙는 탭(2026-11-29) — 관리자 기능은 app/tabs/admin.tsx 에만 둔다 */
+const ADMIN_ITEM = { route: 'admin', label: '관리자', on: 'shield-checkmark', off: 'shield-checkmark-outline' } as const;
 /** 탭에 없는 화면 → 켜 둘 탭 */
 const ALIAS: Record<string, string> = { form: 'plan' };
 
@@ -81,12 +84,14 @@ export function TabFade({ extra = 0 }: { extra?: number }) {
 export function FloatingTabBar({ state, navigateToTab, hidden }: TabBarProps & { hidden?: boolean }) {
   useThemeMode();
   const insets = useSafeAreaInsets();
+  const isAdmin = useAuthStore((st) => st.user?.role === 'admin');
+  const items = isAdmin ? [...ITEMS, ADMIN_ITEM] : ITEMS;
   const cur = state.routes[state.index]?.name ?? 'home';
   const active = ALIAS[cur] ?? cur;
-  const idx = Math.max(0, ITEMS.findIndex((it) => it.route === active));
+  const idx = Math.max(0, items.findIndex((it) => it.route === active));
   // 켜진 탭 뒤의 판 — 바 너비를 재서 칸 하나의 폭 · 자리를 구한다
   const [barW, setBarW] = useState(0);
-  const slot = barW > 0 ? (barW - (PAD + 1) * 2 - ITEM_GAP * (ITEMS.length - 1)) / ITEMS.length : 0;
+  const slot = barW > 0 ? (barW - (PAD + 1) * 2 - ITEM_GAP * (items.length - 1)) / items.length : 0;
   const x = useSharedValue(0);
   const placed = useRef(false);
   useEffect(() => {
@@ -103,7 +108,7 @@ export function FloatingTabBar({ state, navigateToTab, hidden }: TabBarProps & {
     <View pointerEvents="box-none" style={[s.wrap, { bottom: Math.max(insets.bottom, 12) }]}>
       <View style={s.bar} accessibilityRole="tablist" onLayout={(e) => setBarW(e.nativeEvent.layout.width)}>
         {slot > 0 ? <Animated.View pointerEvents="none" style={[s.blob, { width: slot }, blob]} /> : null}
-        {ITEMS.map((it) => {
+        {items.map((it) => {
           const on = it.route === active;
           const route = state.routes.find((r) => r.name === it.route);
           return (

@@ -74,7 +74,7 @@ git merge --ff-only --autostash FETCH_HEAD && git update-ref refs/remotes/origin
   `accent`(= `ink`) · `onAccent` 는 옛 모노 토큰 — 고른 칩 · 끝낸 표시처럼 '빨강이 아닌 강조'에만 남아 있다.
 - **탭은 떠 있는 알약**(`src/components/TabBar.tsx`, 오늘 `home` · 운동 `plan` · 코치 `coach` · 식단 `diet` · 내 몸 `my`). 화면 위에 떠 있어 내용이 밑으로 지나간다 →
   탭 화면의 스크롤 끝에는 여백(`paddingBottom: 132`, `Body tab`, 아래 고정 버튼은 `useTabSpace()` 위)을 둔다. 운동 중 · 키보드가 떴을 때는 숨는다.
-  '종목과 자세'(`/tabs/form`)는 탭에 없고 운동 탭의 한 갈래(`WorkoutSwitch`) — 탭 바에서는 '운동'이 켜진다. 옛 주소 `/coach` 는 `/tabs/coach` 로 보낸다.
+  관리자 계정에게만 여섯째 탭 '관리자'(`admin`)가 붙는다(11/29). '종목과 자세'(`/tabs/form`)는 탭에 없고 운동 탭의 한 갈래(`WorkoutSwitch`) — 탭 바에서는 '운동'이 켜진다. 옛 주소 `/coach` 는 `/tabs/coach` 로 보낸다.
 - 홈(오늘) 맨 위는 내 몸(`body/HomeHero.tsx` — 지금 몸 + 목표 몸까지 %) + '오늘 할 일' 시트. 숫자는 MY(내 몸) 카드와 같은 계산(`useNowBody` · `progressPct`).
 - **사진 · 영상 위 글자와 막은 모드와 상관없다** — `onMedia` · `onMediaSub` · `mediaDim` · `mediaBadge` 토큰을 쓴다(`ink` 금지).
 - 모드 전환은 `toggleTheme()`(홈 토글) · `chooseTheme()`(MY › 화면). 옛 바탕 막이 240ms 동안 걷힌다(ThemeProvider).
@@ -224,7 +224,7 @@ eas update --channel production --message "무엇을 바꿨는지"     # 맥에�
   app.json 의 아이콘 · 스플래시 · 권한 · 플러그인. 이때는 `version` 을 올리고 스토어 빌드 → 옛 버전 앱에는 그 업데이트가 안 간다.
   버전을 안 올리고 네이티브가 필요한 JS 를 보내면 옛 앱이 그 모듈을 못 찾아 깨진다.
 - 스토어 · TestFlight 빌드(1.0.0 부터, production 채널)는 전부 expo-updates 가 들어 있다. 2026-10-15 이전의 옛 개발 빌드만 코드 푸시를 못 받는다.
-- **바로 적용(2026-11-25)**: `eas update` 가 끝난 뒤 관리자가 MY › 관리자 › '방금 올린 코드푸시 모두 적용' 을 누르면
+- **바로 적용(2026-11-25)**: `eas update` 가 끝난 뒤 관리자가 아래 탭 '관리자'(관리자 계정에게만 보임, `app/tabs/admin.tsx`) › '방금 올린 코드푸시 모두 적용' 을 누르면
   `appConfig/main.otaRequiredAfter` 가 지금으로 바뀌고, 켜져 있는 앱(`src/components/OtaUpdater.native.tsx`)이 실시간으로 알아채
   새 코드를 받아 '새 버전 적용 중' 을 잠깐 보이고 다시 켠다(운동 중이면 끝난 뒤). 누르지 않아도 뒤에서 받아 두었다가 30분 넘게 쉬고 돌아오면 적용.
   SMIS CAMP 앱(smiscamp)과 같은 방식이지만 **설정 문서 · 규칙은 이 앱의 Firebase(military-tracker-96bdd)에 따로** 있다 — 섞지 말 것.
@@ -273,7 +273,7 @@ npm run secrets:pull     # 금고 → 이 기기
   (Secret Manager 를 쓰면 키가 없을 때 배포 전체가 실패해서). 기간이 지난 스토어 구독은 `subStatus` 가 RevenueCat 에 다시 물어 갱신.
   RevenueCat 대시보드: entitlement `pro`, offering `default` 에 월간 패키지(상품 `mt_pro_monthly`).
 - **대기자 명단**(Tally 폼: 이름 · 이메일 · 휴대폰) — `functions/src/waitlist.ts`. 명단은 `waitlist/{sha256}` 해시만.
-  관리자 MY › 관리자 › 대기자 명단 등록(CSV 붙여넣기, 기준일 이전 90일 · 이후 30일) → `subGrant({ waitlist })`.
+  관리자 탭 › 대기자 명단 등록(CSV 붙여넣기, 기준일 이전 90일 · 이후 30일) → `subGrant({ waitlist })`.
   인증된 가입 이메일이 명단에 있으면 접속 때 `subStatus({ claim: true })` 로 자동 지급(`sub.waitlist` claimed · none).
   번호만 낸 사람은 **웹** 구독 화면 코드 칸에 번호(`subRedeemPromo` 가 번호를 알아본다). 앱에는 코드 칸을 두지 않는다(Apple 3.1.1).
 - 새 콜러블을 만들지 않고 기존 콜러블에 붙였다(새 콜러블은 공개 호출 설정을 콘솔에서 따로 켜야 해서).

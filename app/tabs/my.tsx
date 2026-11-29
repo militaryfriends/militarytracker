@@ -129,7 +129,7 @@ export default function MyScreen() {
         {/* 설정(구독 · 알림 · 화면 · 계정)은 별도 화면 — 이 탭에는 몸 · 기록만 남긴다(11/27 배치 점검) */}
         <PressableScale hitSlop={8} style={s.gear} onPress={() => router.push('/profile/settings')}
           accessibilityRole="button" accessibilityLabel="설정">
-          {user?.role === 'admin' ? <Text style={s.meta}>ADMIN</Text> : null}
+          {user?.role === 'admin' ? <Text style={s.meta}>관리자</Text> : null}
           <Ionicons name="settings-outline" size={22} color={colors.mid} />
         </PressableScale>
       </View>

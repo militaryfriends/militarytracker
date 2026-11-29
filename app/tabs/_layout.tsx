@@ -46,6 +46,8 @@ export default function TabLayout() {
         <Tabs.Screen name="coach" options={{ title: '코치' }} />
         <Tabs.Screen name="diet" options={{ title: '식단' }} />
         <Tabs.Screen name="my" options={{ title: '내 몸' }} />
+        {/* 관리자 탭 — 탭 바는 관리자 계정에게만 보여 준다(TabBar ITEMS 의 admin) */}
+        <Tabs.Screen name="admin" options={{ title: '관리자' }} />
         <Tabs.Screen name="form" options={{ title: '종목과 자세' }} />
       </Tabs>
 
