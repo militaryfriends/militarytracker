@@ -47,9 +47,13 @@ export function nextDayIdx(logs: WorkoutLog[], plan: Plan | null): number {
   const len = plan.days.length;
   // 플랜 요일에 이어지는 가장 최근 기록 — '지금 한 번만 하기'(dayIdx −1, 플랜에 없는 이름) 기록은 건너뛴다(11/28)
   for (const last of logs) {
-    let idx = last.dayIdx;
-    if (idx < 0 || idx >= len) idx = plan.days.findIndex((d) => d.name === last.dayName);
-    if (idx >= 0) return (idx + 1) % len;
+    if (last.dayIdx < 0) continue;
+    // 이름 없는 옛 기록은 번호를 믿는다
+    if (!last.dayName) return last.dayIdx < len ? (last.dayIdx + 1) % len : 0;
+    // 번호 자리의 이름이 다르면 플랜이 바뀐 것 — 이름으로 찾고, 없으면 새 플랜이니 1일차부터(11/30 검수 M1)
+    const idx = plan.days[last.dayIdx]?.name === last.dayName
+      ? last.dayIdx : plan.days.findIndex((d) => d.name === last.dayName);
+    return idx >= 0 ? (idx + 1) % len : 0;
   }
   return 0;
 }

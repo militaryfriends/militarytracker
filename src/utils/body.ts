@@ -197,14 +197,10 @@ export function calcBodyStats(
   const A = parseNum(p.age);
   if (!W || !H || !A) return null;
 
-  // 분류와 표시가 어긋나지 않게 소수 1자리로 맞춘 값으로 판정한다
-  const bmi = Math.round((W / (H / 100) ** 2) * 10) / 10;
-  const bodyType =
-    bmi < 18.5 ? '마른 체형' : bmi < 23 ? '표준 체형' : bmi < 25 ? '과체중 경계' : '과체중';
-
   const bmr = 10 * W + 6.25 * H - 5 * A + (p.sex === 'male' ? 5 : -161);
-  const factor = activityFactor(p.days);
-  const tdee = Math.round(bmr * factor);
+  let factor = activityFactor(p.days);
+  let tdee = Math.round(bmr * factor);
+  let bmiH = H;
 
   // 하루 칼로리 · 단백질은 엔진 계산기 하나(phaseNutrition)에서 — 프로젝트가 없을 때도 같은 함수 · 같은 속도.
   // (예전엔 여기서 +300 / −400 을 따로 써서 프로젝트 · 식단 · 코치 숫자가 서로 달랐다)
@@ -224,6 +220,11 @@ export function calcBodyStats(
     }, project.strategy);
     weightUsed = pt.weightKg;
     weightSrc = 'project';
+    // 유지 칼로리 · BMI 도 하루 목표와 같은 체중으로 — 체중 기록 추세로 따로 계산하면
+    // '유지 − 조정 = 목표' 줄이 계산 기준과 어긋난다(11/30 검수 S4: 기준 98kg 인데 BMI 23.2)
+    tdee = n.tdee;
+    factor = activityFactor(i.days);
+    bmiH = i.heightCm;
     kcal = n.kcal;
     protein = n.proteinG;
     tagline = `${project.strategy && pt.phase !== 'keep' ? STRATEGY[project.strategy].name : PHASE_WORD[pt.phase]} 단계 · 내 변화 프로젝트`;
@@ -234,6 +235,11 @@ export function calcBodyStats(
     protein = n.proteinG;
     tagline = st ? `${STRATEGY[st].name} (${STRATEGY[st].how})` : '유지 칼로리';
   }
+
+  // 분류와 표시가 어긋나지 않게 소수 1자리로 맞춘 값으로 판정한다
+  const bmi = Math.round((weightUsed / (bmiH / 100) ** 2) * 10) / 10;
+  const bodyType =
+    bmi < 18.5 ? '마른 체형' : bmi < 23 ? '표준 체형' : bmi < 25 ? '과체중 경계' : '과체중';
 
   const fat = Math.round((kcal * 0.25) / 9);
   const carb = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
