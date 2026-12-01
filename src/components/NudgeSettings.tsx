@@ -1,5 +1,6 @@
 /**
- * 결석 알림 설정 — 내 몸 › 설정. 세기(끔 · 순한맛 · 매운맛)와 운동 시간을 고르고, 어떤 말이 오는지 미리 본다.
+ * 운동 시간 · 결석 알림 설정 — 내 몸 › 설정. 운동하기로 한 시간(매일 같은 시간 또는 요일별)과
+ * 결석 알림 세기(끔 · 순한맛 · 매운맛)를 고르고, 어떤 말이 오는지 미리 본다.
  * 문구 · 단계는 utils/nudge.ts, 예약은 services/reminders.ts. 알림은 앱(iOS · Android)에서만 울린다.
  */
 import { useState } from 'react';
@@ -7,17 +8,23 @@ import { StyleSheet, Switch, View } from 'react-native';
 import { Text } from './Text';
 import { colors, themed, useThemeMode } from '../theme';
 import { PressableScale, Segmented } from '../ui';
-import { canNudge, scheduleSubNotices, setNudgePrefs, useNudgePrefs } from '../services/reminders';
+import { canNudge, scheduleSubNotices, scheduleWorkoutTimes, setNudgePrefs, useNudgePrefs } from '../services/reminders';
+import { useAppStore } from '../stores/appStore';
 import { useEntitlement } from '../hooks/useEntitlement';
 import { webSwitch } from '../ui/webSwitch';
 import {
-  NUDGE_HOURS, NUDGE_HOUR_LABEL, NUDGE_LEVEL_LABEL, nudgePlan, type NudgeHour, type NudgeLevel,
+  NUDGE_HOURS, NUDGE_HOUR_LABEL, NUDGE_LEVEL_LABEL, WEEK_HOUR_MAX, WEEK_HOUR_MIN, WEEK_LABEL, WEEK_ORDER,
+  defaultWeek, hourLabel, nudgePlan, weekSummary, type NudgeHour, type NudgeLevel,
 } from '../utils/nudge';
 
 const LEVELS: readonly { value: NudgeLevel; label: string }[] = (['off', 'mild', 'hot'] as const)
   .map((v) => ({ value: v, label: NUDGE_LEVEL_LABEL[v] }));
 const HOURS: readonly { value: string; label: string }[] = NUDGE_HOURS
   .map((h) => ({ value: String(h), label: NUDGE_HOUR_LABEL[h] }));
+type TimeMode = 'same' | 'week';
+const MODES: readonly { value: TimeMode; label: string }[] = [
+  { value: 'same', label: '매일 같은 시간' }, { value: 'week', label: '요일별로' },
+];
 
 export function NudgeSettings() {
   useThemeMode();
@@ -25,6 +32,23 @@ export function NudgeSettings() {
   const [open, setOpen] = useState(false);
   const plan = nudgePlan(prefs.level);
   const { sub } = useEntitlement();
+  const daysPerWeek = useAppStore((st) => st.profile?.days ?? 3);
+  const lastAt = useAppStore((st) => st.logs[0]?.createdAt ?? null);
+  const week = prefs.week;
+  const setMode = (m: TimeMode) => {
+    if (m === 'week') setNudgePrefs({ week: week ?? defaultWeek(daysPerWeek, prefs.hour) });
+    else setNudgePrefs({ week: null });
+  };
+  // 요일 한 칸 바꾸기 — hour null = 쉬는 날
+  const setDay = (d: number, hour: number | null) => {
+    if (!week) return;
+    setNudgePrefs({ week: week.map((h, i) => (i === d ? hour : h)) });
+  };
+  const toggleRemind = (on: boolean) => {
+    setNudgePrefs({ remind: on });
+    // 직접 켰을 때만 알림 권한을 묻는다
+    if (on) void scheduleWorkoutTimes(lastAt, undefined, true);
+  };
   const toggleSub = (on: boolean) => {
     setNudgePrefs({ sub: on });
     // 직접 켰을 때만 알림 권한을 묻는다
@@ -33,19 +57,73 @@ export function NudgeSettings() {
 
   return (
     <View style={s.card}>
-      <Text style={s.title}>결석 알림</Text>
+      <Text style={s.title}>운동하기로 한 시간</Text>
       <Text style={s.sub}>
-        운동을 3일 넘게 쉬면 정해 둔 시간에 불러요. 쉴수록 말이 세지고, 14일째가 마지막이에요.
+        {week ? weekSummary(week) : `매일 ${NUDGE_HOUR_LABEL[prefs.hour]}`}
       </Text>
+      <Segmented<TimeMode> label="운동 시간 정하는 방식" options={MODES} value={week ? 'week' : 'same'} onChange={setMode} />
+      {week ? (
+        <>
+          <View style={s.week}>
+            {WEEK_ORDER.map((d) => {
+              const h = week[d];
+              const on = h !== null;
+              return (
+                <View key={d} style={s.wRow}>
+                  <PressableScale style={[s.wDay, on && s.wDayOn]} onPress={() => setDay(d, on ? null : prefs.hour)}
+                    accessibilityRole="switch" accessibilityState={{ checked: on }}
+                    accessibilityLabel={`${WEEK_LABEL[d]}요일 운동`}>
+                    <Text style={[s.wDayTxt, on && s.wDayTxtOn]}>{WEEK_LABEL[d]}</Text>
+                  </PressableScale>
+                  {on ? (
+                    <View style={s.wStep}>
+                      <PressableScale style={s.wBtn} disabled={h <= WEEK_HOUR_MIN} onPress={() => setDay(d, h - 1)}
+                        accessibilityRole="button" accessibilityLabel={`${WEEK_LABEL[d]}요일 한 시간 앞으로`}>
+                        <Text style={[s.wBtnTxt, h <= WEEK_HOUR_MIN && s.wOff]}>−</Text>
+                      </PressableScale>
+                      <Text style={s.wHour}>{hourLabel(h)}</Text>
+                      <PressableScale style={s.wBtn} disabled={h >= WEEK_HOUR_MAX} onPress={() => setDay(d, h + 1)}
+                        accessibilityRole="button" accessibilityLabel={`${WEEK_LABEL[d]}요일 한 시간 뒤로`}>
+                        <Text style={[s.wBtnTxt, h >= WEEK_HOUR_MAX && s.wOff]}>+</Text>
+                      </PressableScale>
+                    </View>
+                  ) : (
+                    <Text style={s.wRest}>쉬는 날</Text>
+                  )}
+                </View>
+              );
+            })}
+          </View>
+          <View style={s.remindRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.remindTitle}>운동 시간 알림</Text>
+              <Text style={s.subHint}>정해 둔 요일과 시간에 알려 드려요. 그날 이미 운동했으면 부르지 않아요.</Text>
+            </View>
+            <Switch value={prefs.remind} onValueChange={toggleRemind} accessibilityLabel="운동 시간 알림"
+              trackColor={{ false: colors.panel3, true: colors.ink }}
+              thumbColor={prefs.remind ? colors.bg : '#FFFFFF'}
+              {...webSwitch(colors.bg)}
+              ios_backgroundColor={colors.panel3} />
+          </View>
+        </>
+      ) : (
+        <View style={{ marginTop: 10 }}>
+          <Segmented<string> label="운동하기로 한 시간" options={HOURS} value={String(prefs.hour)}
+            onChange={(h) => setNudgePrefs({ hour: Number(h) as NudgeHour })} />
+        </View>
+      )}
+
+      <View style={s.section}>
+        <Text style={s.title}>결석 알림</Text>
+        <Text style={s.sub}>
+          운동을 3일 넘게 쉬면 정해 둔 시간에 불러요. 쉴수록 말이 세지고, 14일째가 마지막이에요.{week ? ' 쉬는 날에는 부르지 않아요.' : ''}
+        </Text>
+      </View>
       <Segmented<NudgeLevel> label="알림 세기" options={LEVELS} value={prefs.level}
         onChange={(level) => setNudgePrefs({ level })} />
 
       {prefs.level !== 'off' ? (
         <>
-          <Text style={s.label}>운동하기로 한 시간</Text>
-          <Segmented<string> label="운동하기로 한 시간" options={HOURS} value={String(prefs.hour)}
-            onChange={(h) => setNudgePrefs({ hour: Number(h) as NudgeHour })} />
-
           <PressableScale style={s.more} onPress={() => setOpen((v) => !v)} accessibilityRole="button"
             accessibilityState={{ expanded: open }}>
             <Text style={s.moreTxt}>{open ? '미리 보기 접기' : '어떤 알림이 오는지 미리 보기 ›'}</Text>
@@ -96,6 +174,24 @@ const s = themed(() => StyleSheet.create({
     borderTopWidth: 1, borderTopColor: colors.line,
   },
   subHint: { fontSize: 11.5, color: colors.muted, lineHeight: 17, marginTop: 4 },
+  section: { marginTop: 16, paddingTop: 14, borderTopWidth: 1, borderTopColor: colors.line },
+  week: { marginTop: 10 },
+  wRow: { flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: 12 },
+  wDay: {
+    width: 44, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line,
+  },
+  wDayOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  wDayTxt: { fontSize: 14, fontWeight: '700', color: colors.muted },
+  wDayTxtOn: { color: colors.bg },
+  wStep: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4 },
+  wBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  wBtnTxt: { fontSize: 20, fontWeight: '600', color: colors.ink },
+  wOff: { color: colors.panel3 },
+  wHour: { minWidth: 84, textAlign: 'center', fontSize: 14, fontWeight: '700', color: colors.ink },
+  wRest: { flex: 1, textAlign: 'right', fontSize: 13, color: colors.muted, paddingRight: 12 },
+  remindRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 8, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.line },
+  remindTitle: { fontSize: 13.5, fontWeight: '700', color: colors.ink },
   more: { minHeight: 44, justifyContent: 'center', marginTop: 6 },
   moreTxt: { fontSize: 12.5, color: colors.mid, fontWeight: '700' },
   list: { borderTopWidth: 1, borderTopColor: colors.line, marginTop: 2 },

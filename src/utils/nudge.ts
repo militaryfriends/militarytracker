@@ -98,17 +98,95 @@ export function lockScreenLines(text: string, width = 18): number {
  * 마지막 운동 시각 → 알림이 울릴 시각들. 이미 지난 시각은 뺀다(now 기준 1분 뒤부터).
  * 시각은 기기 현지 시간의 hour 시 정각.
  */
-export function nudgeTimes(lastWorkoutIso: string, hour: number, now: number = Date.now()): { days: number; at: Date }[] {
+export function nudgeTimes(
+  lastWorkoutIso: string, hour: number, now: number = Date.now(), week?: WeekHours | null,
+): { days: number; at: Date }[] {
   const t = Date.parse(lastWorkoutIso);
   if (!Number.isFinite(t)) return [];
   const out: { days: number; at: Date }[] = [];
   for (const days of NUDGE_DAYS) {
     const d = new Date(t);
     d.setDate(d.getDate() + days);
-    d.setHours(hour, 0, 0, 0);
+    // 요일별 시간을 정했으면 그 요일의 시간에. 쉬는 요일은 "운동하기로 한 시간"이 아니니 부르지 않는다
+    const h = week ? week[d.getDay()] : hour;
+    if (h === null || h === undefined) continue;
+    d.setHours(h, 0, 0, 0);
     if (d.getTime() > now + 60_000) out.push({ days, at: d });
   }
   return out;
+}
+
+// ─── 요일별 운동 시간 (2026-12-01 대표 지시: "월 00시 화 00시 이런 식으로") ─────────────
+/** 일~토(Date.getDay 순서) 7칸 — 시(0~23) 또는 null(쉬는 날) */
+export type WeekHours = readonly (number | null)[];
+/** 화면 순서: 월 화 수 목 금 토 일 → getDay 값 */
+export const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
+export const WEEK_LABEL = ['일', '월', '화', '수', '목', '금', '토'] as const;
+/** 고를 수 있는 시 — 새벽 5시 ~ 밤 10시 */
+export const WEEK_HOUR_MIN = 5;
+export const WEEK_HOUR_MAX = 22;
+
+export const hourLabel = (h: number): string =>
+  h === 0 ? '밤 12시' : h < 12 ? `오전 ${h}시` : h === 12 ? '낮 12시' : `오후 ${h - 12}시`;
+
+/** 주당 운동 일수 → 처음 채워 줄 요일(월요일부터 고르게) */
+const DEFAULT_DAYS: Record<number, readonly number[]> = {
+  1: [1], 2: [1, 4], 3: [1, 3, 5], 4: [1, 2, 4, 5], 5: [1, 2, 3, 4, 5], 6: [1, 2, 3, 4, 5, 6], 7: [0, 1, 2, 3, 4, 5, 6],
+};
+export function defaultWeek(daysPerWeek: number, hour: number): (number | null)[] {
+  const on = DEFAULT_DAYS[Math.min(7, Math.max(1, Math.round(daysPerWeek) || 3))];
+  return [0, 1, 2, 3, 4, 5, 6].map((d) => (on.includes(d) ? hour : null));
+}
+
+export function isWeekHours(v: unknown): v is (number | null)[] {
+  return Array.isArray(v) && v.length === 7
+    && v.every((h) => h === null || (Number.isInteger(h) && h >= WEEK_HOUR_MIN && h <= WEEK_HOUR_MAX));
+}
+
+/** "월 · 수 · 금 오후 6시" / 시간이 다르면 "월 오전 7시 · 수 오후 6시" */
+export function weekSummary(week: WeekHours): string {
+  const on = WEEK_ORDER.filter((d) => week[d] !== null && week[d] !== undefined);
+  if (!on.length) return '운동하는 요일이 없어요';
+  const hours = new Set(on.map((d) => week[d]));
+  if (hours.size === 1) return `${on.map((d) => WEEK_LABEL[d]).join(' · ')} ${hourLabel(week[on[0]] as number)}`;
+  return on.map((d) => `${WEEK_LABEL[d]} ${hourLabel(week[d] as number)}`).join(' · ');
+}
+
+/**
+ * 운동 시간 알림이 울릴 시각 — 오늘부터 7일, 정해 둔 요일 · 시간에 한 번씩.
+ *  · 오늘 이미 운동했으면 오늘은 부르지 않는다.
+ *  · 마지막 운동 뒤 3일째부터는 결석 알림이 같은 시각에 울린다 → 겹치지 않게 여기서는 뺀다.
+ *  · 앱을 열거나 운동을 기록할 때마다 다시 예약한다(7일 넘게 안 열면 결석 알림만 남는다).
+ */
+export function workoutTimes(week: WeekHours, lastWorkoutIso: string | null, now: number = Date.now()): Date[] {
+  const last = lastWorkoutIso ? Date.parse(lastWorkoutIso) : NaN;
+  const lastDay = Number.isFinite(last) ? new Date(last) : null;
+  lastDay?.setHours(0, 0, 0, 0);
+  const out: Date[] = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(now);
+    d.setDate(d.getDate() + i);
+    const h = week[d.getDay()];
+    if (h === null || h === undefined) continue;
+    d.setHours(h, 0, 0, 0);
+    if (d.getTime() <= now + 60_000) continue;
+    if (lastDay) {
+      const day0 = new Date(d);
+      day0.setHours(0, 0, 0, 0);
+      const gap = Math.round((day0.getTime() - lastDay.getTime()) / 86_400_000);
+      if (gap === 0 || gap >= NUDGE_DAYS[0]) continue;
+    }
+    out.push(d);
+  }
+  return out;
+}
+
+/** 운동 시간 알림 문구 — 첫 알림에만 오늘 차례 이름을 넣는다(그 뒤 차례는 운동하면 바뀐다) */
+export function workoutNotice(dayName?: string): { title: string; body: string } {
+  return {
+    title: '운동하기로 한 시간이에요',
+    body: dayName ? `오늘 차례는 ${dayName}${copula(dayName)}. 첫 종목부터 시작해요.` : '첫 종목부터 시작해요. 루틴은 준비돼 있어요.',
+  };
 }
 
 export function isNudgeLevel(v: unknown): v is NudgeLevel {

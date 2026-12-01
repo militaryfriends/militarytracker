@@ -16,6 +16,7 @@ import { useAuthStore } from '../../src/stores/authStore';
 import { GUIDES, secLabel } from '../../src/data/guides';
 import { pickGuide } from '../../src/utils/guidePick';
 import { GuideCard } from '../../src/components/GuideCard';
+import { openGuide } from '../../src/utils/openGuide';
 import { exById } from '../../src/data/exercises';
 import ExerciseMedia from '../../src/components/ExerciseMedia';
 import { nextDayIdx, weekStreak, currentStreakDays, totalSets } from '../../src/utils/stats';
@@ -215,7 +216,7 @@ export default function HomeScreen() {
                 <Text style={s.secMore}>전체 보기 ›</Text>
               </PressableScale>
             </View>
-            <GuideCard guide={guide} onPress={() => router.push(`/library/guide/${guide.id}`)}
+            <GuideCard guide={guide} onPress={() => openGuide(guide)}
               kicker={picked?.part ? `${picked.part} 날 추천 · ${secLabel(guide.sec)}` : undefined} />
           </>
         ) : null}

@@ -8,6 +8,7 @@ import { colors, themed, useThemeMode } from '../../src/theme';
 import { Screen, TopBar, Body, EmptyState, useSafeBack } from '../../src/components/ui';
 import { PressableScale, PRESS_SCALE } from '../../src/ui';
 import { GUIDES, secLabel } from '../../src/data/guides';
+import { openGuide } from '../../src/utils/openGuide';
 
 export default function GuidesScreen() {
   useThemeMode();
@@ -21,7 +22,7 @@ export default function GuidesScreen() {
         <View style={s.grid}>
           {GUIDES.map((g) => (
             <PressableScale key={g.id} scaleTo={PRESS_SCALE.card} style={s.cell}
-              onPress={() => router.push(`/library/guide/${g.id}`)} accessibilityRole="button"
+              onPress={() => openGuide(g)} accessibilityRole="link"
               accessibilityLabel={`${g.title}, ${secLabel(g.sec)} 영상`}>
               <View style={s.poster}>
                 <Image source={g.poster} style={s.posterImg} resizeMode="cover" accessibilityIgnoresInvertColors />

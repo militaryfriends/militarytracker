@@ -7,7 +7,7 @@ import { useAppStore } from '../../src/stores/appStore';
 import SessionPlayer from '../../src/components/SessionPlayer';
 import SessionSummary from '../../src/components/SessionSummary';
 import { useEffect } from 'react';
-import { scheduleComeback, scheduleSubNotices, useNudgePrefs } from '../../src/services/reminders';
+import { scheduleComeback, scheduleSubNotices, scheduleWorkoutTimes, useNudgePrefs } from '../../src/services/reminders';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { nextDayIdx } from '../../src/utils/stats';
 
@@ -25,7 +25,11 @@ export default function TabLayout() {
   const nextName = useAppStore((s) => (s.plan ? s.plan.days[nextDayIdx(s.logs, s.plan)]?.name : undefined));
   useEffect(() => {
     if (lastAt) void scheduleComeback(lastAt, true, nextName);
-  }, [lastAt, nudge.level, nudge.hour, nextName]);
+  }, [lastAt, nudge.level, nudge.hour, nudge.week, nextName]);
+  // 요일별 운동 시간 알림 — 운동 기록이 없어도 예약한다(새 사용자). 권한은 설정에서 켤 때 묻는다
+  useEffect(() => {
+    void scheduleWorkoutTimes(lastAt, nextName);
+  }, [lastAt, nudge.week, nudge.remind, nextName]);
   // 무료 체험 · 해지 예약이 끝나기 전 알림 — 구독 상태나 설정이 바뀌면 다시 예약한다
   const { sub } = useEntitlement();
   useEffect(() => {

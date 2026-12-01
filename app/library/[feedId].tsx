@@ -6,6 +6,7 @@ import { Screen, TopBar, Body, SectionLabel, EmptyState, useSafeBack } from '../
 import ExerciseMedia from '../../src/components/ExerciseMedia';
 import { FEED, feedById, uniqueCovers } from '../../src/data/feed';
 import { GUIDES } from '../../src/data/guides';
+import { openGuide } from '../../src/utils/openGuide';
 import { GuideCard } from '../../src/components/GuideCard';
 
 const COVERS = uniqueCovers(FEED);
@@ -81,7 +82,7 @@ export default function LibraryDetailScreen() {
             <>
               <SectionLabel>영상으로 보기</SectionLabel>
               {videos.map((g) => (
-                <GuideCard key={g.id} guide={g} onPress={() => router.push(`/library/guide/${g.id}`)} />
+                <GuideCard key={g.id} guide={g} onPress={() => openGuide(g)} />
               ))}
             </>
           )}

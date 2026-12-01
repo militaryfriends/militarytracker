@@ -2,8 +2,9 @@
  * 오늘의 가이드 — 밀리터리프렌즈 인스타에 이미 게시한 최신 VO(보이스오버) 운동 꿀팁 릴스(2026-11-28 대표 지시).
  *  · 우리가 만든 영상만(저작권 정리가 쉬움). 가많실 시리즈 · 예전 릴스 · 운동 꿀팁이 아닌 편(수면 · 보충제 · 다이어트 상식)은 넣지 않는다.
  *  · 남의 음원 · 효과음이 섞인 편은 뺐다(11/28 점검: 카프레이즈 30일 · 할로우 홀드 30일 = 다른 크리에이터 음원, 전완근 = 레퍼런스 효과음).
- *  · 표지(9:16 한 장면)는 앱에 넣고(assets/guide), 영상은 R2 의 guide/video/{id}.mp4 (scripts/upload-guides.mjs).
- *  · 버전은 guideManifest.json — 업로드 스크립트가 쓴다. 버전이 없는 편은 아직 안 올라간 것 → 목록에 안 보인다.
+ *  · 표지(9:16 한 장면)는 앱에 넣고(assets/guide), 누르면 인스타 릴스가 열린다(2026-12-01 대표 지시: "mp4 말고 인스타 링크").
+ *    영상을 서버에 올릴 필요가 없고 조회수가 계정으로 간다. 게시물을 지우면 그 편을 여기서도 빼야 한다.
+ *  · R2 영상(guide/video/{id}.mp4 · guideManifest.json · app/library/guide/[id].tsx)은 남겨 두었지만 화면에서 쓰지 않는다.
  *  · 문구는 게시한 영상의 내용 그대로 — 영상에 없는 숫자 · 효과를 덧붙이지 않는다.
  */
 import type { ImageSourcePropType } from 'react-native';
@@ -44,10 +45,10 @@ const VERSIONS: Record<string, { video?: string; sec?: number }> = LOCAL_BASE
   ? Object.fromEntries(ALL.map((g) => [g.id, { video: 'local' }]))
   : (manifest as { items?: Record<string, { video?: string; sec?: number }> }).items ?? {};
 
-/** 영상이 올라간 편만 — 순서 = 위 목록(최신 · 대표작 먼저) */
-export const GUIDES: Guide[] = ALL
-  .filter((g) => !!VERSIONS[g.id]?.video)
-  .map((g) => ({ ...g, sec: VERSIONS[g.id]?.sec ?? g.sec }));
+/** 순서 = 위 목록(최신 · 대표작 먼저) */
+export const GUIDES: Guide[] = ALL.map((g) => ({ ...g, sec: VERSIONS[g.id]?.sec ?? g.sec }));
+
+export const guideIgUrl = (g: Pick<Guide, 'ig'>): string => `https://www.instagram.com/reel/${g.ig}/`;
 
 export const guideById = (id: string): Guide | undefined => GUIDES.find((g) => g.id === id);
 
