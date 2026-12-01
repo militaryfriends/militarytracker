@@ -69,6 +69,8 @@ export function profileFromAnalysis(
     ...(a.goal.mode === 'pick' ? { goalArchetypeId: a.goal.archetypeId } : {}),
     // 온보딩 10단계에서 고른 부위 — 빠뜨리면 루틴 보조 종목이 사라진다
     ...(base?.focus?.length ? { focus: base.focus } : {}),
+    // 온보딩에서 고른 기구 — 빠뜨리면 '덤벨만' 골라도 기본 세트로 루틴이 짜인다(11/30 검수 S1). 장소가 바뀌면 버린다
+    ...(base?.equip && base.env === i.env ? { equip: base.equip } : {}),
     ...(strategy ? { strategy } : {}),
     // 보고 맞춘 체형은 다시 계산해도 남긴다(그림 전용). 단 성별이 바뀌면 버린다 — 남자 몸에 맞춘 어깨 · 상체 값이
     // 여자 몸에 그대로 얹혀 어깨만 넓은 몸이 나왔다(11/27 대표 "여자 아바타가 안 예쁘다")
