@@ -1,6 +1,6 @@
 /**
  * 가이드 카드 — 오늘 탭 '오늘의 가이드' · 부위별 운동 정리 상세. 게시한 VO 운동 꿀팁 릴스 한 편(src/data/guides.ts).
- * 표지(9:16)를 왼쪽에 작게, 오른쪽에 제목 · 한 줄 · 길이. 누르면 영상 화면.
+ * 표지(9:16)를 왼쪽에 작게, 오른쪽에 제목 · 한 줄 · 길이. 누르면 인스타 릴스가 열린다.
  */
 import { Image, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -13,8 +13,8 @@ import { secLabel, type Guide } from '../data/guides';
 export function GuideCard({ guide, onPress, kicker }: { guide: Guide; onPress: () => void; kicker?: string }) {
   useThemeMode();
   return (
-    <PressableScale scaleTo={PRESS_SCALE.card} style={s.card} onPress={onPress} accessibilityRole="button"
-      accessibilityLabel={`${guide.title}, ${secLabel(guide.sec)} 영상`}>
+    <PressableScale scaleTo={PRESS_SCALE.card} style={s.card} onPress={onPress} accessibilityRole="link"
+      accessibilityLabel={`${guide.title}, ${secLabel(guide.sec)} 영상, 인스타그램에서 열기`}>
       <View style={s.poster}>
         <Image source={guide.poster} style={s.posterImg} resizeMode="cover" accessibilityIgnoresInvertColors />
       </View>
@@ -25,9 +25,9 @@ export function GuideCard({ guide, onPress, kicker }: { guide: Guide; onPress: (
         <View style={{ flex: 1 }} />
         <View style={s.playRow}>
           <View style={s.play}>
-            <Ionicons name="play" size={14} color={colors.bg} style={{ marginLeft: 2 }} />
+            <Ionicons name="logo-instagram" size={16} color={colors.bg} />
           </View>
-          <Text style={s.playTxt}>영상 보기</Text>
+          <Text style={s.playTxt}>인스타에서 보기</Text>
         </View>
       </View>
     </PressableScale>

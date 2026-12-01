@@ -63,3 +63,51 @@ test('결석 알림: 3일째부터 고른 시각에, 지난 시각은 빼고, 14
 test('결석 알림: 고를 수 있는 시간은 아침 7시 ~ 저녁 8시 사이', () => {
   for (const h of NUDGE_HOURS) assert.ok(h >= 7 && h <= 20);
 });
+
+// ─── 요일별 운동 시간 ───
+import { defaultWeek, isWeekHours, weekSummary, workoutNotice, workoutTimes } from '../nudge';
+
+test('요일별 시간: 주당 일수로 처음 요일을 채우고, 요약 문구를 만든다', () => {
+  assert.deepEqual(defaultWeek(3, 18), [null, 18, null, 18, null, 18, null]);
+  assert.equal(defaultWeek(5, 7).filter((h) => h !== null).length, 5);
+  assert.equal(weekSummary([null, 18, null, 18, null, 18, null]), '월 · 수 · 금 오후 6시');
+  assert.equal(weekSummary([10, 7, null, 18, null, null, null]), '월 오전 7시 · 수 오후 6시 · 일 오전 10시');
+  assert.equal(weekSummary([null, null, null, null, null, null, null]), '운동하는 요일이 없어요');
+  assert.ok(isWeekHours([null, 18, null, 18, null, 18, null]));
+  assert.ok(!isWeekHours([null, 18, null]));
+  assert.ok(!isWeekHours([null, 23, null, 18, null, 18, null]));
+});
+
+test('요일별 시간: 결석 알림은 그 요일의 시간에, 쉬는 요일은 건너뛴다', () => {
+  // 2026-11-30(월) 19시에 마지막 운동 → 3일째 목, 4일째 금, 5일째 토, 7일째 월 …
+  const last = new Date(2026, 10, 30, 19, 0, 0).toISOString();
+  const now = new Date(2026, 10, 30, 20, 0, 0).getTime();
+  const week = [null, 7, null, 18, null, 20, null]; // 월 7시 · 수 18시 · 금 20시
+  const times = nudgeTimes(last, 18, now, week);
+  assert.deepEqual(times.map((x) => x.days), [4, 7, 14]); // 금 · 월 · 월 (목 · 토 · 목은 쉬는 날)
+  assert.equal(times[0].at.getHours(), 20);
+  assert.equal(times[1].at.getHours(), 7);
+});
+
+test('운동 시간 알림: 7일 치, 오늘 운동했으면 오늘은 빼고, 결석 3일째부터는 결석 알림에 맡긴다', () => {
+  const week = [null, 18, 18, 18, 18, 18, null]; // 월~금 18시
+  const mon9 = new Date(2026, 10, 30, 9, 0, 0).getTime(); // 월 09시
+  // 기록 없음 → 월~금 5번
+  assert.equal(workoutTimes(week, null, mon9).length, 5);
+  // 오늘(월) 아침에 운동함 → 화 · 수만(목은 3일째라 결석 알림 차례)
+  const lastToday = new Date(2026, 10, 30, 8, 0, 0).toISOString();
+  const t = workoutTimes(week, lastToday, mon9);
+  assert.deepEqual(t.map((d) => d.getDate()), [1, 2]);
+  assert.ok(t.every((d) => d.getHours() === 18));
+  // 지난 시각은 뺀다 — 월 19시에 보면 오늘 18시는 없다
+  const mon19 = new Date(2026, 10, 30, 19, 0, 0).getTime();
+  assert.equal(workoutTimes(week, null, mon19)[0].getDate(), 1);
+});
+
+test('운동 시간 알림 문구: 약속 · 금지어 없이, 잠금화면 3줄 안', () => {
+  for (const p of [workoutNotice(), workoutNotice('레그데이'), workoutNotice('등')]) {
+    assert.ok(!/분석|스캔|근손실|kcal|%/.test(`${p.title} ${p.body}`));
+    assert.ok(lockScreenLines(p.body) <= 3, p.body);
+  }
+  assert.ok(workoutNotice('등').body.startsWith('오늘 차례는 등이에요.'));
+});

@@ -10,7 +10,8 @@ import { useLayoutEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
-  NUDGE_DEFAULT, isNudgeHour, isNudgeLevel, nudgePlan, nudgeTimes, type NudgeHour, type NudgeLevel,
+  NUDGE_DEFAULT, isNudgeHour, isNudgeLevel, isWeekHours, nudgePlan, nudgeTimes, workoutNotice, workoutTimes,
+  type NudgeHour, type NudgeLevel,
 } from '../utils/nudge';
 import { keepWords } from '../utils/keepWords';
 import { subNotices } from '../utils/subNotice';
@@ -36,9 +37,13 @@ function notifications(): N | null {
 
 // ─── 설정(세기 · 시간) ──────────────────────────────────────────────────────
 /** sub = 구독 알림(무료 체험 · 구독이 끝나기 전) 켬/끔 — 기본 켬 */
-export interface NudgePrefs { level: NudgeLevel; hour: NudgeHour; sub: boolean }
+/**
+ * week = 요일별 운동 시간(일~토 7칸, 시 또는 null=쉬는 날). null 이면 매일 같은 시간(hour).
+ * remind = 정해 둔 요일 · 시간에 '운동 시간' 알림 — 요일별로 정했을 때만 쓴다. 기본 끔
+ */
+export interface NudgePrefs { level: NudgeLevel; hour: NudgeHour; sub: boolean; week: (number | null)[] | null; remind: boolean }
 const KEY = 'mt-nudge';
-let prefs: NudgePrefs = { ...NUDGE_DEFAULT, sub: true };
+let prefs: NudgePrefs = { ...NUDGE_DEFAULT, sub: true, week: null, remind: false };
 const listeners = new Set<(p: NudgePrefs) => void>();
 
 export function getNudgePrefs(): NudgePrefs {
@@ -47,7 +52,7 @@ export function getNudgePrefs(): NudgePrefs {
 
 export function setNudgePrefs(next: Partial<NudgePrefs>, remember = true) {
   const merged = { ...prefs, ...next };
-  if (merged.level === prefs.level && merged.hour === prefs.hour && merged.sub === prefs.sub) return;
+  if (JSON.stringify(merged) === JSON.stringify(prefs)) return;
   prefs = merged;
   [...listeners].forEach((l) => l(prefs));
   if (remember) AsyncStorage.setItem(KEY, JSON.stringify(prefs)).catch(() => {});
@@ -57,11 +62,13 @@ export async function restoreNudgePrefs(): Promise<void> {
   try {
     const raw = await AsyncStorage.getItem(KEY);
     if (!raw) return;
-    const v = JSON.parse(raw) as { level?: unknown; hour?: unknown; sub?: unknown };
+    const v = JSON.parse(raw) as { level?: unknown; hour?: unknown; sub?: unknown; week?: unknown; remind?: unknown };
     setNudgePrefs({
       ...(isNudgeLevel(v.level) ? { level: v.level } : {}),
       ...(isNudgeHour(v.hour) ? { hour: v.hour } : {}),
       ...(typeof v.sub === 'boolean' ? { sub: v.sub } : {}),
+      ...(isWeekHours(v.week) ? { week: v.week } : {}),
+      ...(typeof v.remind === 'boolean' ? { remind: v.remind } : {}),
     }, false);
   } catch {
     /* 기본값 */
@@ -107,7 +114,7 @@ export async function scheduleComeback(lastWorkoutIso: string | null, askPermiss
       .map((x) => n.cancelScheduledNotificationAsync(x.identifier)));
     const plan = nudgePlan(prefs.level, dayName);
     if (!plan.length) return;
-    for (const { days, at } of nudgeTimes(lastWorkoutIso, prefs.hour)) {
+    for (const { days, at } of nudgeTimes(lastWorkoutIso, prefs.hour, Date.now(), prefs.week)) {
       const p = plan.find((x) => x.days === days);
       if (!p) continue;
       await n.scheduleNotificationAsync({
@@ -118,6 +125,43 @@ export async function scheduleComeback(lastWorkoutIso: string | null, askPermiss
     }
   } catch (e) {
     if (__DEV__) console.warn('[reminders]', e);
+  }
+}
+
+// ─── 운동 시간 알림(요일별) ──────────────────────────────────────────────────
+const WORKOUT_TAG = 'workout-time';
+
+/**
+ * 요일별로 정한 운동 시간에 부른다 — 오늘부터 7일 치를 예약하고, 앱을 열거나 운동을 기록할 때마다 다시 예약한다.
+ * 꺼져 있거나 요일별 시간을 안 정했으면 예약된 것을 지우기만 한다.
+ * askPermission: 설정에서 사용자가 직접 켰을 때만 true.
+ */
+export async function scheduleWorkoutTimes(lastWorkoutIso: string | null, dayName?: string, askPermission = false): Promise<void> {
+  const n = notifications();
+  if (!n) return;
+  try {
+    const on = prefs.remind && !!prefs.week;
+    let perm = await n.getPermissionsAsync();
+    if (perm.status === 'undetermined' && askPermission && on) perm = await n.requestPermissionsAsync();
+    if (perm.status !== 'granted') return;
+    if (Platform.OS === 'android') {
+      await n.setNotificationChannelAsync('reminders', { name: '운동 알림', importance: n.AndroidImportance.DEFAULT });
+    }
+    const all = await n.getAllScheduledNotificationsAsync();
+    await Promise.all(all
+      .filter((x) => (x.content.data as { tag?: string } | undefined)?.tag === WORKOUT_TAG)
+      .map((x) => n.cancelScheduledNotificationAsync(x.identifier)));
+    if (!on || !prefs.week) return;
+    const times = workoutTimes(prefs.week, lastWorkoutIso);
+    for (let i = 0; i < times.length; i++) {
+      const p = workoutNotice(i === 0 ? dayName : undefined);
+      await n.scheduleNotificationAsync({
+        content: { title: keepWords(p.title), body: keepWords(p.body), data: { tag: WORKOUT_TAG, url: '/tabs/home' } },
+        trigger: { type: n.SchedulableTriggerInputTypes.DATE, date: times[i], channelId: 'reminders' },
+      });
+    }
+  } catch (e) {
+    if (__DEV__) console.warn('[reminders:workout]', e);
   }
 }
 
