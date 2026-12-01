@@ -3,6 +3,7 @@ import { normalizeStoredAnalysis } from '../utils/bodyAnalysis';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 import {
   UserProfile, Plan, ExerciseSession, WorkoutLog, WeightRecord,
   DietPlan, LoggedExercise, SetDetail, SessionSummary, User,
@@ -454,6 +455,18 @@ export const useAppStore = create<AppState>()(
     }
   )
 );
+
+/**
+ * 웹: 같은 주소를 연 다른 창(탭)이 저장본을 바꾸면 이 창도 그걸로 다시 읽는다.
+ * 안 그러면 옛 상태를 들고 있던 창이 무엇이든 하나 바꾸는 순간 저장본 전체를 옛것으로 덮어써,
+ * 새로고침하면 방금 만든 프로젝트가 옛 프로젝트로 돌아간다(12/1 클라이언트 검수).
+ * storage 이벤트는 다른 창에서, 값이 실제로 바뀔 때만 온다 — 서로 주고받으며 도는 일은 없다.
+ */
+if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('storage', (e) => {
+    if (e.key === 'mt-app-store' && e.newValue) void useAppStore.persist.rehydrate();
+  });
+}
 
 export const hasHydrated = () => useAppStore.persist.hasHydrated();
 

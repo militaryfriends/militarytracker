@@ -1,5 +1,6 @@
 import { UserProfile, BodyStats, WeightRecord, BodyProject } from '../types';
 import { STRATEGY, expectedPoint, phaseNutrition, strategyOfGoal } from './projection';
+import { estimateBodyComp } from './bodyComp';
 
 // ─── 추세 체중 ──────────────────────────────────────────────────────────────
 /** 추세 계산에 사용할 기간과 표본 수 */
@@ -21,6 +22,11 @@ export function trendWeight(weights: WeightRecord[]): number | null {
   const cutoff = Date.now() - TREND_WINDOW_DAYS * 86_400_000;
 
   // 같은 날 여러 번 기록했으면 가장 최근 1건만 사용 (weights 는 createdAt desc 정렬)
+  // 온보딩 · 내 정보에서 체중을 새로 넣었으면 그 앞의 기록은 버린다 — 예전엔 다시 넣은 체중이 기록에 안 들어가
+  // 옛 기록 중앙값으로 계산됐다(12/1 클라이언트 검수: 98kg 로 다시 시작했는데 BMI 23.2). weights 는 최신순.
+  const reset = weights.findIndex((w) => w.src === 'profile');
+  if (reset >= 0) weights = weights.slice(0, reset + 1);
+
   const byDate = new Map<string, number>();
   for (const w of weights) {
     if (!byDate.has(w.date) && Number.isFinite(w.kg) && w.kg > 0) byDate.set(w.date, w.kg);
@@ -197,10 +203,9 @@ export function calcBodyStats(
   const A = parseNum(p.age);
   if (!W || !H || !A) return null;
 
-  const bmr = 10 * W + 6.25 * H - 5 * A + (p.sex === 'male' ? 5 : -161);
   let factor = activityFactor(p.days);
-  let tdee = Math.round(bmr * factor);
-  let bmiH = H;
+  let tdee: number;
+  let heightUsed = H;
 
   // 하루 칼로리 · 단백질은 엔진 계산기 하나(phaseNutrition)에서 — 프로젝트가 없을 때도 같은 함수 · 같은 속도.
   // (예전엔 여기서 +300 / −400 을 따로 써서 프로젝트 · 식단 · 코치 숫자가 서로 달랐다)
@@ -216,28 +221,33 @@ export function calcBodyStats(
     const pt = expectedPoint(project.track, project.trackOffset, monthIndex);
     const i = project.input;
     const n = phaseNutrition(pt.phase, {
-      sex: i.sex, age: i.age, heightCm: i.heightCm, weightKg: pt.weightKg, days: i.days, level: i.level,
+      sex: i.sex, age: i.age, heightCm: i.heightCm, weightKg: pt.weightKg, days: i.days, level: i.level, nffmi: pt.nffmi,
     }, project.strategy);
     weightUsed = pt.weightKg;
+    heightUsed = i.heightCm;
     weightSrc = 'project';
-    // 유지 칼로리 · BMI 도 하루 목표와 같은 체중으로 — 체중 기록 추세로 따로 계산하면
-    // '유지 − 조정 = 목표' 줄이 계산 기준과 어긋난다(11/30 검수 S4: 기준 98kg 인데 BMI 23.2)
-    tdee = n.tdee;
     factor = activityFactor(i.days);
-    bmiH = i.heightCm;
+    tdee = n.tdee;
     kcal = n.kcal;
     protein = n.proteinG;
     tagline = `${project.strategy && pt.phase !== 'keep' ? STRATEGY[project.strategy].name : PHASE_WORD[pt.phase]} 단계 · 내 변화 프로젝트`;
   } else {
     const st = p.strategy ?? strategyOfGoal(p.goal);
-    const n = phaseNutrition(st ? STRATEGY[st].phase : 'keep', ctx, st ?? undefined);
+    // 증량 카드는 근육이 이미 많은 몸일수록 잉여 칼로리가 작다 — 카드와 같은 숫자가 나오게 지금 몸의 근육 지수를 넣는다
+    const nffmi = st && STRATEGY[st].phase === 'gain'
+      ? estimateBodyComp({ sex: p.sex, age: A, heightCm: H, weightKg: W, ...(p.waistCm ? { waistCm: p.waistCm } : {}) }).nffmi
+      : undefined;
+    const n = phaseNutrition(st ? STRATEGY[st].phase : 'keep', { ...ctx, ...(nffmi !== undefined ? { nffmi } : {}) }, st ?? undefined);
+    tdee = n.tdee;
     kcal = n.kcal;
     protein = n.proteinG;
     tagline = st ? `${STRATEGY[st].name} (${STRATEGY[st].how})` : '유지 칼로리';
   }
 
+  // 유지 칼로리 · BMI 도 하루 목표와 같은 체중으로 — 예전엔 이 줄만 체중 기록 평균으로 계산해
+  // 목표는 98kg 기준인데 "BMI 23.2", 56kg 마른 몸이 "과체중" 으로 나왔다(12/1 클라이언트 검수).
   // 분류와 표시가 어긋나지 않게 소수 1자리로 맞춘 값으로 판정한다
-  const bmi = Math.round((weightUsed / (bmiH / 100) ** 2) * 10) / 10;
+  const bmi = Math.round((weightUsed / (heightUsed / 100) ** 2) * 10) / 10;
   const bodyType =
     bmi < 18.5 ? '마른 체형' : bmi < 23 ? '표준 체형' : bmi < 25 ? '과체중 경계' : '과체중';
 

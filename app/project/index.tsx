@@ -21,6 +21,7 @@ import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { PRODUCTS, TRIAL_DAYS } from '../../src/config/entitlements';
 import { OFFER_LABEL, waitlistOffer } from '../../src/utils/waitlistOffer';
 import { saveOnboarding, saveProfile } from '../../src/services/authService';
+import { recordProfileWeight } from '../../src/services/profileWeight';
 import { saveAnalysis, setAnalysisDecision } from '../../src/services/bodyService';
 import { buildLocalPlan } from '../../src/utils/planner';
 import { splitLabel } from '../../src/data/planTemplates';
@@ -161,10 +162,12 @@ export default function ProjectsScreen() {
         setPlan(plan);
         setProfile(profile);
         patchUser({ onboardingDone: true, profile });
+        recordProfileWeight(user.uid, profile);
       } else if (redo) {
         await saveProfile(user.uid, profile);
         setProfile(profile);
         patchUser({ profile });
+        recordProfileWeight(user.uid, profile);
       }
       const next = { ...a, decision: 'declined' as const };
       setAnalysis(next);

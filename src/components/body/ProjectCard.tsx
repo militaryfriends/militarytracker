@@ -126,7 +126,7 @@ export function ProjectGridCard({
       style={[g.card, { width }, selected && g.cardOn]}
       accessibilityRole="radio"
       accessibilityState={{ selected }}
-      accessibilityLabel={`${p.name}, ${p.months}개월, 예상 ${kg(p.end.weightKg)}kg, 하루 ${p.nutrition.kcal}킬로칼로리${p.recommended ? ', 추천' : ''}${dim && p.fit?.reason ? `, ${p.fit.reason}` : ''}`}
+      accessibilityLabel={`${p.name}, ${p.months}개월, 예상 ${kg(p.end.weightKg)}kg, 하루 ${p.nutrition.kcal}킬로칼로리${p.recommended ? ', 추천' : ''}${dim && p.fit?.reason ? `, ${p.fit.reason}` : ''}${!dim && p.fit?.note ? `, ${p.fit.note}` : ''}`}
     >
       <View style={[g.avatar, dim && g.dim]}>
         <AvatarView
@@ -152,6 +152,7 @@ export function ProjectGridCard({
         ) : null}
       </View>
       {dim && p.fit?.reason ? <Text style={g.reason} numberOfLines={3}>{p.fit.reason}</Text> : null}
+      {!dim && p.fit?.note ? <Text style={g.reason} numberOfLines={3}>{p.fit.note}</Text> : null}
       {p.recommended ? (
         <View style={g.rec}><Text style={g.recTxt}>추천</Text></View>
       ) : null}

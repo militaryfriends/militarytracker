@@ -210,6 +210,8 @@ export interface WeightRecord {
   date: string;
   kg: number;
   createdAt?: string;
+  /** 'profile' = 온보딩 · 내 정보에서 체중을 새로 넣은 기록 — 추세는 이 기록부터 다시 잰다(12/1) */
+  src?: 'profile';
 }
 
 // ─── Diet ──────────────────────────────────────────────────────────────────

@@ -116,6 +116,8 @@ export interface NutritionCtx {
   weightKg: number;
   days: number;
   level: Level;
+  /** 지금 몸의 근육 지수(NFFMI) — 주면 증량 잉여 칼로리를 이 몸에서 실제로 붙는 근육 속도로 계산한다(12/1) */
+  nffmi?: number;
 }
 
 export interface Nutrition {
@@ -144,7 +146,7 @@ export function phaseNutrition(phase: Phase, c: NutritionCtx, strategy?: Strateg
     kcal = Math.max(kcal, KCAL_FLOOR[c.sex], Math.round(bmr));
     protein = proteinKg * 2.0;
   } else if (phase === 'gain') {
-    kcal = tdee + (strategy && st?.phase === 'gain' ? gainSurplus(c.sex, c.level as Level, strategy) : (c.level === 1 ? 250 : 150));
+    kcal = tdee + (strategy && st?.phase === 'gain' ? gainSurplus(c.sex, c.level as Level, strategy, c.nffmi) : (c.level === 1 ? 250 : 150));
   }
   return { phase, kcal: Math.round(kcal / 10) * 10, proteinG: Math.round(protein), tdee };
 }
@@ -355,15 +357,25 @@ const DAYS_PER_MONTH = 30.44;
  * 증량 카드의 하루 잉여 칼로리 — 한 달에 붙는 근육(GAIN · 성별 · 경력) + 지방(fatRatio)을 만드는 데 드는 kcal 을
  * 저장 비율(SURPLUS_STORED)로 나눈 값. 150~600kcal, 10 단위. 시뮬레이션과 같은 근육 속도라 카드 숫자와 몸이 맞는다.
  */
-export function gainSurplus(sex: Sex, level: Level, strategy: Strategy): number {
+export function gainSurplus(sex: Sex, level: Level, strategy: Strategy, nffmi?: number): number {
   const st = STRATEGY[strategy];
-  const lean = GAIN[sex][level] * K * (st.leanShare ?? 1);
+  // 근육이 이미 많은 몸은 시뮬레이션처럼 근육이 더디게 붙는다(dim) — 칼로리도 같은 속도로.
+  // 예전엔 칼로리만 dim 없이 계산해 "하루 +150kcal 인데 12개월 +0.4kg" 처럼 숫자끼리 안 맞았다(12/1 클라이언트 검수).
+  const dim = nffmi === undefined ? 1 : muscleDim(sex, nffmi);
+  const lean = GAIN[sex][level] * K * (st.leanShare ?? 1) * dim;
   const kcalPerMonth = lean * LEAN_KCAL + lean * (st.fatRatio ?? 0.5) * 7700;
   const perDay = kcalPerMonth / DAYS_PER_MONTH / SURPLUS_STORED;
   // 하한: 린매스업 150 · 벌크업 250 — 근육 속도가 느린 몸(여 중급 · 상급, 남 상급)은 둘 다 150 에 걸려
-  // '천천히'와 '빠르게' 카드가 같은 칼로리로 보였다(11/27 밤 점검, 여 160/58 중급: 둘 다 2,160kcal)
-  const floor = strategy === 'bulk' ? 250 : 150;
+  // '천천히'와 '빠르게' 카드가 같은 칼로리로 보였다(11/27 밤 점검, 여 160/58 중급: 둘 다 2,160kcal).
+  // 하한도 같은 dim 을 곱한다 — 근육이 거의 안 붙는 몸에 150kcal 를 더 먹으라고 하면 그만큼 지방이 된다.
+  const floor = (strategy === 'bulk' ? 250 : 150) * dim;
   return Math.round(Math.min(600, Math.max(floor, perDay)) / 10) * 10;
+}
+
+/** 근육이 붙는 속도 배율 — 기준(base) 이하는 1, 상한(ceil)에서 0. simulate · simulateStrategy 와 같은 식 */
+export function muscleDim(sex: Sex, nffmi: number): number {
+  const g = GRID[sex];
+  return nffmi <= g.base ? 1 : Math.max(0, (g.ceil - nffmi) / (g.ceil - g.base));
 }
 
 /** 한 가지 방식으로만 months 개월 — 감량은 stopBf(기본: 체지방 하한 + 1)에 닿으면 멈추고 유지 */
@@ -439,6 +451,8 @@ export interface CardFit {
   /** 지금 몸에 맞는지 — 아니면 흐리게 + 이유 (숨기지 않는다) */
   ok: boolean;
   reason?: string;
+  /** 맞는 카드여도 함께 말할 것 — 근육이 이미 많아 증량 카드의 변화가 작을 때(12/1) */
+  note?: string;
 }
 
 /** 지금 칸 → 추천 카드 (남녀 같은 칸 기준) — F4 · F5 최대 감량, F3 근육 유지 감량, F2 · (F1 + M4 이상) 린매스업, F1 + M1~3 벌크업 */
@@ -452,6 +466,9 @@ export function recommendedStrategy(sex: Sex, start: BodyComp): Strategy {
   return 'bulk';
 }
 
+/** 근육 속도 배율이 이보다 낮으면 벌크업 카드를 흐린다 */
+const BULK_MIN_DIM = 0.25;
+
 export function strategyFit(sex: Sex, start: BodyComp, s: Strategy): CardFit {
   const { f, m } = parseCell(toCell(sex, start.bfPct, start.nffmi));
   if (s === 'cut_fast' && f <= 2) return { ok: false, reason: '체지방이 이미 낮아 빠른 감량은 근손실 위험이 커요' };
@@ -459,6 +476,8 @@ export function strategyFit(sex: Sex, start: BodyComp, s: Strategy): CardFit {
   if (s === 'cut' && (f <= 1 || (f === 2 && m <= 2))) return { ok: false, reason: '지금 체지방이 충분히 낮아요 — 근육을 채울 때예요' };
   if (s === 'leanmass' && f >= 4) return { ok: false, reason: '지금은 감량 먼저가 빠릅니다' };
   if (s === 'bulk' && f >= 3) return { ok: false, reason: '지금은 살이 더 붙기 쉬워요. 감량이나 린매스업을 권해요' };
+  // 근육이 거의 더 안 붙는 몸(상한 근처) — 더 먹은 만큼 대부분 지방이 된다. '빠르게 증량'은 이 몸에 거짓말(12/1)
+  if (s === 'bulk' && muscleDim(sex, start.nffmi) < BULK_MIN_DIM) return { ok: false, reason: '근육이 더 붙기 어려운 몸이라 더 먹으면 대부분 지방이 돼요' };
   return { ok: true };
 }
 
@@ -472,6 +491,17 @@ export interface CardProject extends Project {
   keepMonths: number;
   /** 첫 달 체중 변화(kg, 감량은 음수) — "첫 달 −2.1kg" */
   firstMonthKg: number;
+}
+
+/**
+ * 근육이 이미 많은 몸의 증량 카드 — 몇 달을 해도 체중이 거의 안 는다(84kg → 12개월 84.4kg). 목표를 부풀리지 않고
+ * 변화가 작다고 정직하게 말한다(12/1 클라이언트 검수 · 사용자 결정 "정직하게 말하기").
+ */
+export const SMALL_GAIN_KG = 1.5;
+function gainNote(isCut: boolean, dKg: number, months: number, fit: CardFit): CardFit {
+  if (isCut || !fit.ok || dKg >= SMALL_GAIN_KG) return fit;
+  const k = Math.max(0, Math.round(dKg * 10) / 10);
+  return { ...fit, note: `이미 근육량이 많은 편이라 ${months}개월에 +${k.toFixed(1)}kg 정도예요. 체중 변화는 작아요` };
 }
 
 const nutCtxOf = (ctx: ProjectCtx): NutritionCtx => ({
@@ -529,16 +559,17 @@ export function buildCards(ctx: ProjectCtx, nameFor?: (cell: string) => string):
       reachesGoal: true,
       progressPct: 100,
       recommended: sId === recEff,
-      fit: isCut && noRoom
+      fit: gainNote(isCut, pt.weightKg - first.weightKg, months, isCut && noRoom
         ? { ok: false, reason: '하루 칼로리를 더 줄일 여유가 없어요(기초대사량 아래)' }
         // 뺄 여유가 없는 몸은 '감량 먼저'가 거짓이 된다 — 체중은 두고 근육을 채우는 린매스업이 맞는 카드
         : sId === 'leanmass' && noRoom
           ? { ok: true }
         : sId === 'cut_fast' && fastSame && strategyFit(ctx.sex, ctx.start, sId).ok
           ? { ok: false, reason: '하루 칼로리를 더 줄이면 기초대사량 아래라, 근육 유지 감량과 같은 속도예요' }
-          : strategyFit(ctx.sex, ctx.start, sId),
+          : strategyFit(ctx.sex, ctx.start, sId)),
       nutrition: phaseNutrition(st.phase, {
         sex: ctx.sex, age: ctx.age, heightCm: ctx.heightCm, weightKg: first.weightKg, days: ctx.days, level: ctx.level,
+        nffmi: first.nffmi,
       }, sId),
       phases: phaseSpans(track, months),
       track,
@@ -692,6 +723,7 @@ export function planTarget(ctx: ProjectCtx, ask: TargetAsk): TargetPlan | null {
     fit: strategyFit(ctx.sex, ctx.start, strategy),
     nutrition: phaseNutrition(st.phase, {
       sex: ctx.sex, age: ctx.age, heightCm: ctx.heightCm, weightKg: first.weightKg, days: ctx.days, level: ctx.level,
+      nffmi: first.nffmi,
     }, strategy),
     phases: phaseSpans(track, endM),
     track,

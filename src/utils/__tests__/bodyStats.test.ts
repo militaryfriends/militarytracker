@@ -35,5 +35,6 @@ test('온보딩에서 고른 기구는 저장할 프로필에 남고, 장소가 
   assert.deepEqual(p.equip, ['db', 'bench']);
   assert.equal(p.allergy, '유제품');
   const moved = profileFromAnalysis(a, { ...(base as object), env: 'home' } as never, 'cut');
-  assert.equal(moved.equip, undefined);
+  // 장소가 바뀌면 예전 목록은 버리고 새 장소 기본값(헬스장 = 전부) — undefined 로 두면 merge 저장이라 서버에 예전 목록이 남는다
+  assert.deepEqual(moved.equip, ['bb', 'db', 'mc', 'cb', 'sm']);
 });

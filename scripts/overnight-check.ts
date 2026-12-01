@@ -82,7 +82,7 @@ for (const sex of SEXES) {
     if (cards.filter((p) => p.recommended).length !== 1) bad('추천 카드 수 ≠ 1', String(cards.filter((p) => p.recommended).length), input);
     {
       const lm = cards.find((p) => p.strategy === 'leanmass'); const bk = cards.find((p) => p.strategy === 'bulk');
-      if (lm && bk && lm.nutrition.kcal >= bk.nutrition.kcal) bad('린매스업 칼로리 ≥ 벌크업', `${lm.nutrition.kcal} vs ${bk.nutrition.kcal}`, input);
+      if (lm && bk && bk.fit.ok && lm.nutrition.kcal >= bk.nutrition.kcal) bad('린매스업 칼로리 ≥ 벌크업', `${lm.nutrition.kcal} vs ${bk.nutrition.kcal}`, input);
       const cf = cards.find((p) => p.strategy === 'cut_fast'); const ct = cards.find((p) => p.strategy === 'cut');
       if (cf && ct && cf.fit.ok && cf.nutrition.kcal >= ct.nutrition.kcal) bad('최대 감량(맞는 카드) 칼로리 ≥ 근육 유지 감량', `${cf.nutrition.kcal} vs ${ct.nutrition.kcal}`, input);
       // 칼로리와 몸이 맞나 — 감량 카드 첫 달 체중 감소가 하루 적자(TDEE − 칼로리)로 낼 수 있는 양보다 많으면 안 된다

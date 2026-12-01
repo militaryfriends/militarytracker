@@ -10,6 +10,7 @@ import { Screen, TopBar, Body, SectionLabel, PrimaryBtn, EmptyState } from '../.
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { savePlan, saveProfile } from '../../src/services/authService';
+import { recordProfileWeight } from '../../src/services/profileWeight';
 import { buildLocalPlan } from '../../src/utils/planner';
 import { kitSummary } from '../../src/data/equipment';
 import { EquipPicker, defaultEquip, equipFits } from '../../src/components/onboard/EquipPicker';
@@ -109,6 +110,8 @@ export default function ProfileEditScreen() {
       await saveProfile(user.uid, p);
       setProfile(p);
       patchUser({ profile: p });
+      // 체중을 고쳤으면 체중 기록에도 — 안 그러면 계산은 옛 기록 추세로 남는다
+      if (profile && Number(profile.weight) !== Number(p.weight)) recordProfileWeight(user.uid, p);
       touched.current = false;
       // 장소 · 기구가 바뀌었으면 지금 루틴을 새 기구에 맞출지 묻는다(없는 기구 종목이 루틴에 남지 않게)
       const kitChanged = profile && (profile.env !== p.env || kitSummary(profile) !== kitSummary(p));

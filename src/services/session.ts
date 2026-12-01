@@ -401,10 +401,28 @@ async function syncBody(uid: string, g: number): Promise<void> {
   }
   const { analysis, project, syncMarks } = useAppStore.getState();
   const stale = Date.now() - (syncMarks.bodyAt ?? 0) > FULL_SYNC_EVERY_MS;
+  // 앱을 켤 때(웹은 새로고침)마다 한 번은 진행 중인 프로젝트만 서버와 맞춰 본다(읽기 최대 3건).
+  // 기기 캐시가 한 번 어긋나면(같은 주소를 연 다른 창이 옛 상태로 덮어씀 등) 사흘 동안 옛 프로젝트가 남았다(12/1 클라이언트 검수).
+  if (!stale && projectCheckedFor !== uid) {
+    const p = await fetchActiveProject(uid);
+    if (g !== gen) return;
+    projectCheckedFor = uid;
+    const cur = useAppStore.getState().project;
+    if ((p?.id ?? null) === (cur?.id ?? null) && (p?.status ?? null) === (cur?.status ?? null)) return;
+    // 프로젝트가 바뀌었으면 그 프로젝트를 만든 계산(분석)도 옛것이다
+    const [a, cs] = await Promise.all([fetchLatestAnalysis(uid), p ? fetchCheckins(uid, p.id) : Promise.resolve([])]);
+    if (g !== gen) return;
+    const st = useAppStore.getState();
+    if (a && !(st.analysis?.pending && st.analysis.createdAt > a.createdAt)) st.setAnalysis(a);
+    st.setProject(p);
+    if (p) useAppStore.getState().setCheckins(cs);
+    return;
+  }
   if (!stale && (analysis || project)) return;
   if (!stale && syncMarks.bodyAt) return; // 이미 받아 봤는데 없었다
   const [a, p] = await Promise.all([fetchLatestAnalysis(uid), fetchActiveProject(uid)]);
   if (g !== gen) return;
+  projectCheckedFor = uid;
   const st = useAppStore.getState();
   // 기기에서 막 만든(아직 안 올라간) 분석은 서버 것으로 덮지 않는다
   if (a && !(st.analysis?.pending && st.analysis.createdAt > a.createdAt)) st.setAnalysis(a);
@@ -415,6 +433,9 @@ async function syncBody(uid: string, g: number): Promise<void> {
   }
   useAppStore.getState().setSyncMark('bodyAt', Date.now());
 }
+
+/** 이번 실행에서 진행 중인 프로젝트를 서버와 맞춰 본 계정 — 앱을 켤 때마다 한 번 */
+let projectCheckedFor: string | null = null;
 
 async function syncLogs(uid: string, g: number): Promise<void> {
   const { logs, syncMarks } = useAppStore.getState();

@@ -144,9 +144,11 @@ export function normalizeLog(id: string, data: Record<string, unknown>): Workout
  * queued 인 기록은 id 가 local- — 증분 동기화의 기준(latestServerCreatedAt)에서 빠지고,
  * 서버에 올라간 뒤 받으면 같은 createdAt 의 서버 것으로 바뀐다.
  */
-export async function saveWeight(userId: string, kg: number): Promise<{ record: WeightRecord; queued: boolean }> {
+export async function saveWeight(
+  userId: string, kg: number, src?: WeightRecord['src'],
+): Promise<{ record: WeightRecord; queued: boolean }> {
   const createdAt = nowIso();
-  const data: Omit<WeightRecord, 'id'> = { userId, date: localDate(), kg, createdAt };
+  const data: Omit<WeightRecord, 'id'> = { userId, date: localDate(), kg, createdAt, ...(src ? { src } : {}) };
   const id = stableDocId(userId, createdAt);
   try {
     await withTimeout(setDoc(doc(db, 'weights', id), data));

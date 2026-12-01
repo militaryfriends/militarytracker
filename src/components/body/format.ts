@@ -6,6 +6,7 @@ import { parseCell, roundTo } from '../../utils/bodyComp';
 import { legacyGoal, legacyGoalOf, muscleLabel, type Nutrition, type Phase, type Strategy } from '../../utils/projection';
 import type { BodyAnalysis, StoredProject, UserProfile } from '../../types';
 import type { AnalysisInput } from '../../utils/bodyAnalysis';
+import { GYM_KIT } from '../../data/equipment';
 
 /** 82 → '82', 71.94 → '71.9' */
 export const kg = (v: number): string => {
@@ -46,6 +47,13 @@ export const muscleOf = (cell: string): string => muscleLabel(cell);
 export const MUSCLE_AMOUNT = ['적은 편', '보통', '많은 편', '많음', '아주 많음'] as const;
 export const muscleAmountOf = (cell: string): string => MUSCLE_AMOUNT[Math.min(4, Math.max(0, parseCell(cell).m - 1))];
 
+/** 같은 장소에서 고른 목록은 그대로, 장소가 바뀌었거나 없으면 그 장소 기본값(헬스장 = 전부).
+ *  프로필은 merge 저장이라 빼 버리면 서버에 예전 장소의 목록이 남는다. */
+function equipFor(env: 'gym' | 'home', equip: string[] | undefined): { equip?: string[] } {
+  if (Array.isArray(equip)) return { equip: [...equip] };
+  return env === 'gym' ? { equip: [...GYM_KIT] } : {};
+}
+
 /**
  * 계산 → 저장할 프로필. 화면 밖 값(알레르기 · 신경 쓰이는 부위)은 base 에서.
  * strategy(고른 카드, 없으면 추천 카드)가 profile.goal · strategy 를 정한다 — 식단 · 코치 칼로리가 카드와 같아진다.
@@ -69,8 +77,9 @@ export function profileFromAnalysis(
     ...(a.goal.mode === 'pick' ? { goalArchetypeId: a.goal.archetypeId } : {}),
     // 온보딩 10단계에서 고른 부위 — 빠뜨리면 루틴 보조 종목이 사라진다
     ...(base?.focus?.length ? { focus: base.focus } : {}),
-    // 온보딩에서 고른 기구 — 빠뜨리면 '덤벨만' 골라도 기본 세트로 루틴이 짜인다(11/30 검수 S1). 장소가 바뀌면 버린다
-    ...(base?.equip && base.env === i.env ? { equip: base.equip } : {}),
+    // 온보딩 '가진 기구' — 빠뜨리면 저장이 안 돼 없는 기구 종목이 루틴에 들어간다(12/1 클라이언트 검수).
+    // 맨몸만([])도 값이다. 장소와 안 맞는 예전 목록은 버리고 헬스장이면 전부, 홈트면 묻기 전 가정으로.
+    ...equipFor(i.env, base?.env === i.env ? base?.equip : undefined),
     ...(strategy ? { strategy } : {}),
     // 보고 맞춘 체형은 다시 계산해도 남긴다(그림 전용). 단 성별이 바뀌면 버린다 — 남자 몸에 맞춘 어깨 · 상체 값이
     // 여자 몸에 그대로 얹혀 어깨만 넓은 몸이 나왔다(11/27 대표 "여자 아바타가 안 예쁘다")

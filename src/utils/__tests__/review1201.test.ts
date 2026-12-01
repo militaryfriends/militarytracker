@@ -1,0 +1,47 @@
+/**
+ * 12/1 클라이언트 검수 — 온보딩 기구 저장 · 체중 기준 · 근육 많은 몸의 증량 칼로리
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { analyzeBody } from '../bodyAnalysis';
+import { profileFromAnalysis } from '../../components/body/format';
+import { buildLocalPlan } from '../planner';
+import { calcBodyStats, trendWeight } from '../body';
+import { canDo, kitOf } from '../../data/equipment';
+import type { UserProfile, WeightRecord } from '../../types';
+
+const base = { sex: 'male', age: 30, heightCm: 175, weightKg: 70, level: 2, days: 4, food: 'self' } as const;
+const draft = (env: 'gym' | 'home', equip: string[]): UserProfile =>
+  ({ sex: 'male', age: '30', height: '175', weight: '70', goal: 'keep', env, days: 4, level: 2, food: 'self', allergy: '', equip } as unknown as UserProfile);
+
+test('온보딩에서 고른 기구가 저장할 프로필에 들어간다 — 홈 덤벨만 · 작은 헬스장', () => {
+  for (const [env, equip] of [['home', ['db']], ['home', []], ['gym', ['db', 'mc', 'sm']]] as const) {
+    const a = analyzeBody({ ...base, env, waistCm: 80 });
+    const prof = profileFromAnalysis(a, draft(env, [...equip]));
+    assert.deepEqual(prof.equip, [...equip]);
+    const kit = kitOf(prof);
+    for (const d of buildLocalPlan(prof).days) for (const id of d.ids) {
+      assert.ok(canDo(id, kit), `${env} ${JSON.stringify(equip)}: ${id}`);
+    }
+  }
+});
+
+test('장소가 바뀌면 예전 기구 목록은 버리고 새 장소 기본값', () => {
+  const a = analyzeBody({ ...base, env: 'gym', waistCm: 80 });
+  assert.deepEqual(profileFromAnalysis(a, draft('home', ['band'])).equip, ['bb', 'db', 'mc', 'cb', 'sm']);
+});
+
+test('체중을 새로 넣은 기록(src: profile) 앞의 옛 기록은 추세에서 빠진다', () => {
+  const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+  const old: WeightRecord[] = [1, 2, 3, 4, 5].map((n) => ({ userId: 'u', date: day(n), kg: 72 }));
+  assert.equal(trendWeight(old), 72);
+  assert.equal(trendWeight([{ userId: 'u', date: day(0), kg: 98, src: 'profile' }, ...old]), 98);
+});
+
+test('식단 탭 BMI · 유지 칼로리는 하루 목표와 같은 체중으로', () => {
+  const p = { ...draft('gym', ['bb']), weight: '56', height: '175' } as UserProfile;
+  const day = new Date().toISOString().slice(0, 10);
+  const st = calcBodyStats(p, [{ userId: 'u', date: day, kg: 56, src: 'profile' }, { userId: 'u', date: day, kg: 90 }]);
+  assert.ok(st);
+  assert.equal(st!.bodyType, '마른 체형');
+});

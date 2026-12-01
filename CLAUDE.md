@@ -111,6 +111,10 @@ git merge --ff-only --autostash FETCH_HEAD && git update-ref refs/remotes/origin
   자주 바뀌는 값을 users 문서에 넣지 않는다(lastLoginAt 도 12시간에 한 번).
 - **기록 · 체중은 `createdAt >` 증분**(새 것이 없어도 쿼리당 읽기 1건) + 사흘마다 전체(`syncMarks`).
   새 컬렉션을 붙일 때도 같은 방식으로. 합치기는 `src/utils/merge.ts`.
+- **진행 중인 프로젝트는 앱을 켤 때(웹은 새로고침)마다 한 번 서버와 맞춰 본다**(`syncBody` · 읽기 최대 3건, 12/1) — 기기 캐시가 어긋나면 사흘 동안 옛 프로젝트가 남았다.
+  웹은 다른 창이 저장본(`mt-app-store`)을 바꾸면 이 창도 다시 읽는다(`appStore.ts` storage 이벤트).
+- **체중 기준**: 온보딩 · 내 정보에서 체중을 넣으면 `weights` 에 `src: 'profile'` 기록이 남고(`services/profileWeight.ts`), 추세(`trendWeight`)는 그 기록부터 다시 잰다.
+  식단 탭의 유지 칼로리 · BMI 는 하루 목표와 같은 체중(프로젝트 중이면 이번 달 예상 체중)으로 계산한다.
 - **사용자가 만드는 문서 id 는 `stableDocId(uid, createdAt)`.** 재시도해도 같은 문서를 덮어써 중복이 없다 — addDoc(무작위 id) 금지.
   쓰기는 `withTimeout` 으로 감싼다(오프라인에서 SDK 의 쓰기 Promise 는 끝나지 않는다).
 - **로그아웃 · 계정 삭제는 `logoutUser` · `deleteUserAccount`.** 구독을 먼저 끊어야 권한 오류가 안 나고,
@@ -240,6 +244,7 @@ eas update --channel production --message "무엇을 바꿨는지"     # 맥에�
   쇼케이스 변형 · 위험 종목은 여전히 자동 루틴에 못 들어간다 — `src/utils/__tests__/planner.test.ts` 가 지킨다.
 - 장소를 바꾸면 equip 은 새 장소 기본값으로 바꾼다(프로필은 merge 저장이라 undefined 로는 예전 값이 안 지워진다).
 - Firestore 규칙 validProfile 에 `equip` 이 있어야 저장된다 — **규칙을 먼저 배포하고** 그 다음 코드 푸시.
+- 온보딩 · 다시 계산 경로는 `profileFromAnalysis`(format.ts)가 프로필을 새로 만든다 — 새 프로필 칸을 더하면 여기서도 넘길 것(12/1: equip 을 안 넘겨 기구가 저장 안 됐다).
 
 ## 비밀 파일 (Bitwarden)
 

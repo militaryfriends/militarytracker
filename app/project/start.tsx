@@ -24,6 +24,7 @@ import { generateDiet, generatePlan, startProject, SubscriptionRequired } from '
 import { saveOnboarding } from '../../src/services/authService';
 import { buildLocalPlan } from '../../src/utils/planner';
 import { profileFromAnalysis } from '../../src/components/body/format';
+import { recordProfileWeight } from '../../src/services/profileWeight';
 import type { BodyProject, DietPlan, Plan } from '../../src/types';
 import { STRATEGIES, type Strategy } from '../../src/utils/projection';
 
@@ -138,6 +139,7 @@ export default function ProjectStartScreen() {
       st.setPlan(plan);
       if (diet) st.setDiet(diet);
       patchUser({ onboardingDone: true, profile });
+      recordProfileWeight(user.uid, profile);
       useOnboardDraft.getState().reset();
       note(4, '첫 체크인은 4주 뒤예요');
       setStep(5);

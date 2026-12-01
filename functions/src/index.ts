@@ -473,7 +473,7 @@ async function projectDiet(acc: { uid: string; isAdmin: boolean }, projectId: un
   const month = monthsElapsed(pj.startedAt);
   const pt = expectedPoint(pj.track, pj.trackOffset, month);
   const n = phaseNutrition(pt.phase, {
-    sex: i.sex, age: i.age, heightCm: i.heightCm, weightKg: pt.weightKg, days: i.days, level: i.level,
+    sex: i.sex, age: i.age, heightCm: i.heightCm, weightKg: pt.weightKg, days: i.days, level: i.level, nffmi: pt.nffmi,
   }, pj.strategy);
   const { fat, carb } = macrosOf(n.kcal, n.proteinG);
   const targets = mealTargets(n.kcal, n.proteinG);
