@@ -45,3 +45,13 @@ test('식단 탭 BMI · 유지 칼로리는 하루 목표와 같은 체중으로
   assert.ok(st);
   assert.equal(st!.bodyType, '마른 체형');
 });
+
+test('안전 하한 — 저체중은 감량 카드를 막고, 감량은 BMI 20 아래로 계획하지 않는다(12/2)', () => {
+  const thin = analyzeBody({ sex: 'male', age: 22, heightCm: 175, weightKg: 54.2, level: 1, days: 3, env: 'gym', food: 'self' });
+  for (const p of thin.projects.filter((x) => x.strategy === 'cut' || x.strategy === 'cut_fast')) {
+    assert.equal(p.fit.block, true);
+    assert.equal(p.recommended, false);
+  }
+  const f = analyzeBody({ sex: 'female', age: 28, heightCm: 160, weightKg: 55.8, level: 1, days: 3, env: 'home', food: 'self' });
+  for (const p of f.projects) assert.ok(p.end.weightKg / 1.6 ** 2 >= 19.95, `${p.strategy} 끝 BMI ${(p.end.weightKg / 2.56).toFixed(1)}`);
+});

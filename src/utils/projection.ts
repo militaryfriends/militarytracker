@@ -379,6 +379,15 @@ export function muscleDim(sex: Sex, nffmi: number): number {
 }
 
 /** 한 가지 방식으로만 months 개월 — 감량은 stopBf(기본: 체지방 하한 + 1)에 닿으면 멈추고 유지 */
+/**
+ * 감량 체중 하한 — BMI 20(12/2 검수 · 안전 하한선). 감량 카드 · 내 목표 모두 이 체중 아래로 계획하지 않는다.
+ * 지금 BMI 가 이 근처(하한 + 0.5 미만)면 감량 카드는 막는다(흐림 + 시작 불가). 18.5 미만(저체중)은 이유 문구가 다르다.
+ */
+export const CUT_MIN_BMI = 20;
+export const UNDERWEIGHT_BMI = 18.5;
+export const cutMinKg = (heightCm: number): number => CUT_MIN_BMI * (heightCm / 100) ** 2;
+export const bmiOf = (kg: number, heightCm: number): number => kg / (heightCm / 100) ** 2;
+
 export function simulateStrategy(
   sex: Sex, heightCm: number, level: Level, start: BodyComp, strategy: Strategy, months = 18, stopBf?: number,
   /** 감량 속도(주 체중 비율) — 칼로리 바닥에 걸리면 achievableCutRate 로 낮춘 값. 없으면 방식 기본값 */
@@ -400,10 +409,12 @@ export function simulateStrategy(
     let dL = 0;
     let phase: Phase = st.phase;
     if (st.phase === 'cut') {
-      if (BF <= floor + 0.05) {
+      const minW = cutMinKg(heightCm);
+      if (BF <= floor + 0.05 || W <= minW + 0.05) {
         phase = 'keep';
       } else {
-        const dW = -W * (cutRate ?? st.cutRate ?? CUT_RATE) * WEEKS;
+        // 체중 하한(BMI CUT_MIN_BMI) 아래로는 빼지 않는다 — 정상 체중 여성이 BMI 18.7 까지 '추천' 감량이 나왔다(12/2 검수)
+        const dW = -Math.min(W * (cutRate ?? st.cutRate ?? CUT_RATE) * WEEKS, W - minW);
         // 감량하면 제지방도 일부 빠진다 — Forbes: 줄어든 체중 중 제지방 몫 = 10.4 / (10.4 + 체지방kg).
         // 근력운동 + 고단백(2.0g/kg)이면 그 절반으로 본다(LEAN_LOSS_SHARE). 입문자의 근육 증가(recomp)와 상쇄된다.
         // 살이 많은 몸일수록 몫이 작고(비만한 몸의 체중은 대부분 지방), 마른 몸일수록 크다(11/27 대표 승인 — 근육 후하게 나오던 문제).
@@ -453,6 +464,8 @@ export interface CardFit {
   reason?: string;
   /** 맞는 카드여도 함께 말할 것 — 근육이 이미 많아 증량 카드의 변화가 작을 때(12/1) */
   note?: string;
+  /** 안전 때문에 시작할 수 없다(흐림 + 시작 버튼 막음) — 저체중 · 체중 하한 근처의 감량(12/2) */
+  block?: boolean;
 }
 
 /** 지금 칸 → 추천 카드 (남녀 같은 칸 기준) — F4 · F5 최대 감량, F3 근육 유지 감량, F2 · (F1 + M4 이상) 린매스업, F1 + M1~3 벌크업 */
@@ -526,12 +539,23 @@ export function buildCards(ctx: ProjectCtx, nameFor?: (cell: string) => string):
   const fastSame = rateOf('cut_fast') <= rateOf('cut') * 1.1 + 1e-9;
   // 칼로리를 더 줄일 여유가 거의 없는 몸(주 0.1% 미만) — 감량 카드 둘 다 의미가 없다
   const noRoom = rateOf('cut') < 0.001;
-  const recEff: Strategy = noRoom && STRATEGY[rec].phase === 'cut' ? 'leanmass' : fastSame && rec === 'cut_fast' ? 'cut' : rec;
+  // 지금 체중이 감량 하한 근처(또는 저체중)면 감량 카드는 막는다 — 경고만 보고 시작할 수 있었다(12/2 검수: BMI 17.7 이 최대 감량 시작)
+  const startW = ctx.start.fmKg + ctx.start.ffmKg;
+  const startBmi = bmiOf(startW, ctx.heightCm);
+  const cutBlocked = startBmi < CUT_MIN_BMI + 0.5;
+  const cutBlock: CardFit = {
+    ok: false, block: true,
+    reason: startBmi < UNDERWEIGHT_BMI ? '지금 저체중이라 감량은 권하지 않아요' : '지금 체중에서 더 빼면 저체중에 가까워져요',
+  };
+  const recEff: Strategy = (noRoom || cutBlocked) && STRATEGY[rec].phase === 'cut' ? 'leanmass' : fastSame && rec === 'cut_fast' ? 'cut' : rec;
   return STRATEGIES.map((sId) => {
     const st = STRATEGY[sId];
     const raw = simulateStrategy(ctx.sex, ctx.heightCm, ctx.level, ctx.start, sId, 18, st.phase === 'cut' ? cutTarget : undefined,
       st.phase === 'cut' ? rateOf(sId) : undefined);
-    const hitIdx = raw.findIndex((pt) => (st.phase === 'cut' ? pt.bfPct <= Math.max(cutTarget, g.bfMin + 1) + 0.3 : pt.nffmi >= musTarget - 0.05));
+    // 감량은 체지방 목표 또는 체중 하한(그 뒤 'keep')에 닿는 달
+    const hitIdx = raw.findIndex((pt, i) => (st.phase === 'cut'
+      ? pt.bfPct <= Math.max(cutTarget, g.bfMin + 1) + 0.3 || (i > 0 && pt.phase === 'keep')
+      : pt.nffmi >= musTarget - 0.05));
     const reach = cardMonths(hitIdx < 0 ? null : hitIdx);
     const isCut = st.phase === 'cut';
     // 감량 카드: 감량 n개월 뒤는 고정(체중 그대로) — 목표 근처에서 조금씩 더 빠지거나, 목표에 못 가 계속 빠지는 일이 없게
@@ -559,10 +583,10 @@ export function buildCards(ctx: ProjectCtx, nameFor?: (cell: string) => string):
       reachesGoal: true,
       progressPct: 100,
       recommended: sId === recEff,
-      fit: gainNote(isCut, pt.weightKg - first.weightKg, months, isCut && noRoom
+      fit: gainNote(isCut, pt.weightKg - first.weightKg, months, isCut && cutBlocked ? cutBlock : isCut && noRoom
         ? { ok: false, reason: '하루 칼로리를 더 줄일 여유가 없어요(기초대사량 아래)' }
         // 뺄 여유가 없는 몸은 '감량 먼저'가 거짓이 된다 — 체중은 두고 근육을 채우는 린매스업이 맞는 카드
-        : sId === 'leanmass' && noRoom
+        : sId === 'leanmass' && (noRoom || cutBlocked)
           ? { ok: true }
         : sId === 'cut_fast' && fastSame && strategyFit(ctx.sex, ctx.start, sId).ok
           ? { ok: false, reason: '하루 칼로리를 더 줄이면 기초대사량 아래라, 근육 유지 감량과 같은 속도예요' }
@@ -695,7 +719,9 @@ export function planTarget(ctx: ProjectCtx, ask: TargetAsk): TargetPlan | null {
     const atFloor = dir === 'cut' && within.some((p) => p.phase === 'keep');
     capReason = dir === 'cut'
       ? (atFloor
-        ? `건강하게 뺄 수 있는 건 약 ${reachKg}kg(체지방 ${Math.round(floorBf)}%)까지예요`
+        ? (reachKg <= cutMinKg(ctx.heightCm) + 0.3
+          ? `건강하게 뺄 수 있는 건 약 ${reachKg}kg(BMI ${CUT_MIN_BMI})까지예요`
+          : `건강하게 뺄 수 있는 건 약 ${reachKg}kg(체지방 ${Math.round(floorBf)}%)까지예요`)
         : `${limitM}개월 안에 현실적으로 갈 수 있는 건 약 ${reachKg}kg이에요`)
       : `${limitM}개월 안에 근육 위주로 늘릴 수 있는 건 약 ${reachKg}kg이에요`;
   }
@@ -720,7 +746,9 @@ export function planTarget(ctx: ProjectCtx, ask: TargetAsk): TargetPlan | null {
     reachesGoal: !capped,
     progressPct: 100,
     recommended: false,
-    fit: strategyFit(ctx.sex, ctx.start, strategy),
+    fit: dir === 'cut' && bmiOf(w0, ctx.heightCm) < CUT_MIN_BMI + 0.5
+      ? { ok: false, block: true, reason: bmiOf(w0, ctx.heightCm) < UNDERWEIGHT_BMI ? '지금 저체중이라 감량은 권하지 않아요' : '지금 체중에서 더 빼면 저체중에 가까워져요' }
+      : strategyFit(ctx.sex, ctx.start, strategy),
     nutrition: phaseNutrition(st.phase, {
       sex: ctx.sex, age: ctx.age, heightCm: ctx.heightCm, weightKg: first.weightKg, days: ctx.days, level: ctx.level,
       nffmi: first.nffmi,

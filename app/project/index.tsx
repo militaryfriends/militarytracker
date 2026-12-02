@@ -113,6 +113,11 @@ export default function ProjectsScreen() {
 
   function start() {
     if (!a) return;
+    // 안전 하한 — 저체중 · 체중 하한 근처의 감량 카드는 시작하지 않는다(예전엔 흐린 카드도 경고만 보고 시작됐다, 12/2 검수)
+    if (curCard.fit?.block) {
+      showAlert('이 카드로는 시작할 수 없어요', `${curCard.fit.reason ?? ''}. 다른 카드를 골라 주세요.`);
+      return;
+    }
     // 내 목표 — 방식(감량 · 증량 카드 방식) + 목표(무게 · 기간)를 함께 넘긴다
     const q = targetOn
       ? `project=${target!.plan.strategy}${target!.ask.kg ? `&tkg=${target!.ask.kg}` : ''}${target!.ask.months ? `&tm=${target!.ask.months}` : ''}`
@@ -278,9 +283,9 @@ export default function ProjectsScreen() {
           </>
         ) : (
           <>
-            <PressableScale style={s.cta} onPress={start} disabled={busy}
-              accessibilityLabel={`${selName}${pro ? ' 프로젝트 바로 시작하기' : ' 프로젝트로 시작하기, 결제 후 바로 진행'}`}>
-              <Text style={s.ctaTxt}>{pro ? `${selName} 프로젝트 바로 시작하기` : `${selName}으로 시작하기`}</Text>
+            <PressableScale style={s.cta} onPress={start} disabled={busy || !!curCard.fit?.block}
+              accessibilityLabel={curCard.fit?.block ? `${selName}, 시작할 수 없음, ${curCard.fit.reason ?? ''}` : `${selName}${pro ? ' 프로젝트 바로 시작하기' : ' 프로젝트로 시작하기, 결제 후 바로 진행'}`}>
+              <Text style={s.ctaTxt}>{curCard.fit?.block ? '이 카드로는 시작할 수 없어요' : pro ? `${selName} 프로젝트 바로 시작하기` : `${selName}으로 시작하기`}</Text>
             </PressableScale>
             <Text style={s.price}>{priceLine}</Text>
             <PressableScale scaleTo={PRESS_SCALE.card} dimDisabled={false} onPress={askDecline} disabled={busy} style={s.decline} accessibilityRole="button">

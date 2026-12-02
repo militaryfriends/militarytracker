@@ -697,6 +697,9 @@ export const bodyProjectStart = onCall(
       : null;
     const p = plan ? plan.card : legacy ? core.projects.find((x) => x.recommended) : core.projects.find((x) => x.id === raw);
     if (!p) throw new HttpsError('not-found', '프로젝트를 찾을 수 없습니다.');
+    // 안전 하한 — 저체중 · 체중 하한 근처의 감량은 시작하지 않는다(앱도 막지만 서버가 다시 본다, 12/2 검수)
+    const fit = (p as { fit?: { block?: boolean; reason?: string } }).fit;
+    if (fit?.block) throw new HttpsError('failed-precondition', fit.reason ?? '이 몸에는 감량을 시작할 수 없어요.');
     const projectId = p.id;
 
     // 프로젝트가 향하는 목표 — '다음 목표(next)' 는 분석 목표와 달라 목표 체중을 그 목표로 다시 구한다
