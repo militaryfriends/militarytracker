@@ -215,6 +215,10 @@ export function calcBodyStats(
   let tagline: string;
   let weightUsed = W;
   let weightSrc: BodyStats['weightSrc'] = eff?.src ?? 'profile';
+  /** 체지방 — 허리둘레 · 인바디로 구한 값이 있을 때만(BMI 로 추정한 체지방으로는 근육형을 가려낼 수 없다) */
+  let bfPct: number | null = p.waistCm
+    ? estimateBodyComp({ sex: p.sex, age: A, heightCm: H, weightKg: W, waistCm: p.waistCm }).bfPct
+    : null;
   if (project && project.status === 'active') {
     // 서버 식단(aiDiet projectDiet)과 같은 입력 — 프로젝트 입력값 + 이번 달 예상 체중. 식단 탭 목표 = AI 끼니 합(10/31 "숫자는 한 곳에서만")
     const monthIndex = Math.floor((Date.now() - Date.parse(project.startedAt)) / (30.44 * 86_400_000));
@@ -226,6 +230,7 @@ export function calcBodyStats(
     weightUsed = pt.weightKg;
     heightUsed = i.heightCm;
     weightSrc = 'project';
+    if (project.baseline?.src !== 'bmi') bfPct = pt.bfPct;
     factor = activityFactor(i.days);
     tdee = n.tdee;
     kcal = n.kcal;
@@ -248,8 +253,12 @@ export function calcBodyStats(
   // 목표는 98kg 기준인데 "BMI 23.2", 56kg 마른 몸이 "과체중" 으로 나왔다(12/1 클라이언트 검수).
   // 분류와 표시가 어긋나지 않게 소수 1자리로 맞춘 값으로 판정한다
   const bmi = Math.round((weightUsed / (heightUsed / 100) ** 2) * 10) / 10;
+  // BMI 는 근육과 지방을 가리지 않는다 — 체지방이 낮은데 BMI 만 높은 몸을 '과체중'이라 부르지 않는다(12/2 검수: 체지방 12% 에 "과체중")
+  const lean = bfPct !== null && bfPct < (p.sex === 'male' ? 20 : 28);
   const bodyType =
-    bmi < 18.5 ? '마른 체형' : bmi < 23 ? '표준 체형' : bmi < 25 ? '과체중 경계' : '과체중';
+    bmi < 18.5 ? '마른 체형' : bmi < 23 ? '표준 체형'
+    : lean ? `근육형 · 체지방 ${Math.round(bfPct!)}%라 과체중은 아님`
+    : bmi < 25 ? '과체중 경계' : '과체중';
 
   const fat = Math.round((kcal * 0.25) / 9);
   const carb = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));

@@ -17,7 +17,7 @@ import { FOOD_FACTS } from './facts';
 import type { Intent } from './intent';
 import type { Focus } from './signals';
 
-export const PROMPT_VERSION = 'coach-2026-11-25a';
+export const PROMPT_VERSION = 'coach-2026-12-02a';
 /** 답의 첫 글자들 — 모델이 이어 쓴다. 파싱할 때 앞에 다시 붙인다. */
 export const PREFILL = '{"next":"';
 /** JSON 한 줄 뒤에 붙는 군더더기(닫는 태그 흉내 · 두 번째 답)를 끊는다. 공백만으로 된 값은 API 가 거부한다 */
@@ -557,8 +557,9 @@ export const STATIC_NUMBERS = FOOD_FACTS;
 const DATA_FOR: Record<string, string[]> = {
   diet: ['사용자', '목표', '환경', '내 변화 프로젝트'],
   progress: ['사용자', '목표', '환경', '내 변화 프로젝트'],
-  workout: ['목표', '환경', '현재 플랜', '최근 기록', '이번 주 부위별 세트'],
-  motivation: ['목표', '환경', '현재 플랜'],
+  // '오늘 할 데이' — 앱이 보내는데 여기서 빠져 코치가 최근 기록으로 차례를 짐작했다(앱은 푸시데이, 코치는 풀데이 · 12/2 검수)
+  workout: ['목표', '환경', '현재 플랜', '오늘 할 데이', '최근 기록', '이번 주 부위별 세트'],
+  motivation: ['목표', '환경', '현재 플랜', '오늘 할 데이'],
   general: ['목표', '환경'],
   app: [],
 };

@@ -41,8 +41,9 @@ const NEEDS: Record<string, ('bar' | 'bench')[]> = {
 export function kitOf(p: Pick<UserProfile, 'env' | 'equip'>): Set<string> {
   const list = Array.isArray(p.equip)
     ? p.env === 'gym'
-      // 헬스장: 고른 것(GYM_KIT 중 남긴 것) + 헬스장이면 늘 있는 것
-      ? [...p.equip.filter((k): k is Kit => (GYM_KIT as string[]).includes(k)), 'plate', 'band', 'bar', 'bench']
+      // 헬스장: 고른 것(GYM_KIT 중 남긴 것) + 헬스장이면 늘 있는 것(원판 · 턱걸이바 · 벤치).
+      // 밴드는 늘 있다고 보지 않는다 — 덤벨 · 머신만 켠 작은 헬스장에 페이스풀(케이블 · 밴드)이 들어갔다(12/2 검수)
+      ? [...p.equip.filter((k): k is Kit => (GYM_KIT as string[]).includes(k)), 'plate', 'bar', 'bench']
       : p.equip.filter((k): k is Kit => (HOME_KIT as string[]).includes(k))
     : p.env === 'gym' ? GYM_FULL : HOME_LEGACY;
   return new Set<string>(['bw', ...list]);

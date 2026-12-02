@@ -115,12 +115,13 @@ const G_PULL = (v: 'A' | 'B'): DayTemplate => ({
       S(['straightarmpull', 'cablepullover']), S(['incdbcurl', 'cablecurl'], ['cablecurl']), S(['facepull', 'reversefly'], undefined, true)],
 });
 const G_LEGDAY = (v: 'A' | 'B'): DayTemplate => ({
-  id: v === 'A' ? 'legs' : 'legsB', name: v === 'A' ? '레그데이' : '레그 B', focus: '하체 · 코어',
+  // 레그데이 A 에는 코어 종목이 없다 — 이름표만 '하체 · 코어' 였다(12/2 검수 9)
+  id: v === 'A' ? 'legs' : 'legsB', name: v === 'A' ? '레그데이' : '레그 B', focus: v === 'A' ? '하체' : '하체 · 코어',
   slots: v === 'A'
     ? [S(['backsquat', 'hacksquat'], ['goblet', 'smithsquat']), S(['rdlleg', 'hipthrust']), S(['legpress', 'hacksquat']),
       S(['legcurl', 'seatedlegcurl']), S(['legext']), S(['calfraise', 'seatedcalf'], undefined, true)]
     : [S(['hacksquat', 'frontsquat', 'smithsquat'], ['legpress', 'smithsquat']), S(['hipthrust', 'glutebridge']), S(['bulgarian', 'walkinglunge'], ['lunge']),
-      S(['lyinglegcurl', 'legcurl']), S(['seatedcalf', 'calfraise']), S(['cablecrunch', 'hanginglegraise'], ['plank'], true)],
+      S(['lyinglegcurl', 'legcurl']), S(['cablecrunch', 'hanginglegraise'], ['plank']), S(['seatedcalf', 'calfraise'], undefined, true)],
 });
 const G_UPPER = (v: 'A' | 'B'): DayTemplate => ({
   id: v === 'A' ? 'upper' : 'upperB', name: v === 'A' ? '상체' : '상체 B', focus: '가슴 · 등 · 어깨 · 팔',
@@ -134,8 +135,8 @@ const G_UPPER = (v: 'A' | 'B'): DayTemplate => ({
 const G_LOWER = (v: 'A' | 'B'): DayTemplate => ({
   id: v === 'A' ? 'lower' : 'lowerB', name: v === 'A' ? '하체' : '하체 B', focus: '하체 · 코어',
   slots: v === 'A'
-    ? [S(['backsquat', 'hacksquat'], ['goblet', 'smithsquat']), S(['rdlleg', 'hipthrust']), S(['legext']), S(['legcurl', 'seatedlegcurl']), S(['calfraise', 'seatedcalf']), S(['plank', 'cablecrunch'], undefined, true)]
-    : [S(['legpress', 'hacksquat']), S(['hipthrust', 'glutebridge']), S(['bulgarian', 'reverselunge'], ['lunge']), S(['lyinglegcurl', 'legcurl']), S(['seatedcalf', 'calfraise']), S(['hanginglegraise', 'cablecrunch'], ['legraise'], true)],
+    ? [S(['backsquat', 'hacksquat'], ['goblet', 'smithsquat']), S(['rdlleg', 'hipthrust']), S(['legext']), S(['legcurl', 'seatedlegcurl']), S(['plank', 'cablecrunch']), S(['calfraise', 'seatedcalf'], undefined, true)]
+    : [S(['legpress', 'hacksquat']), S(['hipthrust', 'glutebridge']), S(['bulgarian', 'reverselunge'], ['lunge']), S(['lyinglegcurl', 'legcurl']), S(['hanginglegraise', 'cablecrunch'], ['legraise']), S(['seatedcalf', 'calfraise'], undefined, true)],
 });
 
 // ─── 홈트 — 맨몸 · 덤벨 · 밴드 ─────────────────────────────────────────────
@@ -151,8 +152,15 @@ const H_PULL: DayTemplate = {
 };
 const H_LEGS: DayTemplate = {
   id: 'homeLegs', name: '홈 레그', focus: '하체 · 코어',
+  // '하체 · 코어' 인데 코어가 6번째(빠질 수 있는 칸)라 5종목 날엔 코어가 없었다 — 코어를 앞으로, 종아리를 빠질 수 있는 칸으로(12/2 검수 9)
   slots: [S(['dbsquat', 'goblet', 'bwsquat'], ['bwsquat', 'goblet']), S(['bulgarian', 'reverselunge'], ['lunge', 'reverselunge']), S(['rdl', 'sldl'], ['glutebridge']),
-    S(['glutebridge', 'hipthrust']), S(['calfraise']), S(['plank', 'deadbug'], undefined, true)],
+    S(['glutebridge', 'hipthrust']), S(['plank', 'deadbug']), S(['calfraise'], undefined, true)],
+};
+/** 주 4일 홈의 두 번째 하체 날 — 홈 하체와 거의 같았다(12/2 검수 9). 한 다리 · 뒤쪽 위주로 */
+const H_LEGS_B: DayTemplate = {
+  id: 'homeLegsB', name: '홈 레그 B', focus: '하체 · 코어',
+  slots: [S(['bulgarian', 'stepup'], ['reverselunge', 'stepup']), S(['sldl', 'rdl'], ['glutebridge']), S(['stepup', 'lunge'], ['lunge']),
+    S(['hipthrust', 'glutebridge']), S(['deadbug', 'plank']), S(['calfraise'], undefined, true)],
 };
 const H_UPPER: DayTemplate = {
   id: 'homeUpper', name: '홈 상체', focus: '가슴 · 등 · 어깨',
@@ -160,7 +168,7 @@ const H_UPPER: DayTemplate = {
 };
 const H_LOWER: DayTemplate = {
   id: 'homeLower', name: '홈 하체', focus: '하체 · 코어',
-  slots: [S(['goblet', 'dbsquat'], ['bwsquat']), S(['rdl', 'sldl'], ['glutebridge']), S(['reverselunge', 'stepup']), S(['glutebridge', 'hipthrust']), S(['calfraise']), S(['plank', 'deadbug'], undefined, true)],
+  slots: [S(['goblet', 'dbsquat'], ['bwsquat']), S(['rdl', 'sldl'], ['glutebridge']), S(['reverselunge', 'stepup']), S(['glutebridge', 'hipthrust']), S(['plank', 'deadbug']), S(['calfraise'], undefined, true)],
 };
 
 /** 주 N일 × 장소 × 레벨 → 데이 템플릿 */
@@ -169,7 +177,7 @@ export function splitTemplates(place: Place, days: number, level: 1 | 2 | 3): Da
   if (place === 'home') {
     if (d === 2) return [H_UPPER, H_LOWER];
     if (d === 3) return [H_PUSH, H_PULL, H_LEGS];
-    if (d === 4) return [H_UPPER, H_LOWER, H_PUSH, H_LEGS];
+    if (d === 4) return [H_UPPER, H_LOWER, H_PUSH, H_LEGS_B];
     if (d === 5) return [H_PUSH, H_PULL, H_LEGS, H_UPPER, H_LOWER];
     return [H_PUSH, H_PULL, H_LEGS, H_PUSH, H_PULL, H_LEGS];
   }
