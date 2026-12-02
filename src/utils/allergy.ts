@@ -1,0 +1,33 @@
+/**
+ * 못 먹는 음식(알레르기 · 제외) — 사용자가 쓴 낱말 + 흔한 것은 그 음식이 든 것까지 넓혀 거른다.
+ * 앱(기본 예시 식단) · 서버(AI 식단 · 코치 식단 카드)가 같은 표를 쓴다 — 엔진 복사본으로 서버에 간다(npm run engine:sync).
+ * 12/2 검수: 유제품을 제외해도 기본 식단에 그릭요거트 · 프로틴 음료, AI 식단에 버터가 들어갔다.
+ */
+export const ALLERGY_FAMILY: [RegExp, RegExp][] = [
+  [/우유|유제품|유당|락토/, /우유|밀크|요거트|요구르트|치즈|라떼|유청|웨이|카제인|버터|크림|아이스크림|프로틴\s?(쉐이크|파우더|음료|드링크)|그래놀라/],
+  [/견과|땅콩|아몬드|호두/, /견과|아몬드|땅콩|호두|캐슈|피스타치오|피넛|잣|그래놀라/],
+  [/계란|달걀|난류/, /계란|달걀|메추리알|마요/],
+  [/밀|글루텐/, /빵|식빵|면|국수|파스타|라면|우동|시리얼|또띠아|베이글|랩|그래놀라/],
+  [/갑각|새우|꽃게/, /새우|게살|꽃게|대게|랍스터|크랩/],
+  [/생선|해산물|어패/, /생선|연어|참치|고등어|새우|오징어|조개|굴|회덮밥|초밥/],
+  [/콩|대두/, /두부|두유|콩|된장|낫토/],
+  [/돼지/, /돼지|삼겹|목살|베이컨|햄|소시지|제육/],
+  [/소고기|쇠고기/, /소고기|쇠고기|불고기|스테이크|차돌/],
+];
+
+/** 사용자가 적은 알레르기 · 제외 글 → 거를 정규식. 없음이면 null */
+export function allergyRegex(raw: string | null | undefined): RegExp | null {
+  const t = (raw ?? '').trim();
+  if (!t || /^(없음|없어요|없다|x|-)$/i.test(t)) return null;
+  const words = t.split(/[·,\/\s]+/).map((w) => w.trim()).filter((w) => w.length >= 1 && w.length <= 10 && !/^(없음|등|및)$/.test(w));
+  const parts = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  for (const [key, family] of ALLERGY_FAMILY) if (key.test(t)) parts.push(family.source);
+  return parts.length ? new RegExp(parts.join('|')) : null;
+}
+
+/** "A + B + C" 메뉴에서 못 먹는 것이 든 항목을 뺀다. 남은 게 없으면 '' */
+export function dropFromMenu(menu: string, re: RegExp | null): string {
+  if (!re) return menu;
+  const parts = menu.split(/\s*[+,]\s*/).map((x) => x.trim()).filter(Boolean);
+  return parts.filter((x) => !re.test(x)).join(' + ');
+}

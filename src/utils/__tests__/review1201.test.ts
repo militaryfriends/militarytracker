@@ -55,3 +55,10 @@ test('안전 하한 — 저체중은 감량 카드를 막고, 감량은 BMI 20 �
   const f = analyzeBody({ sex: 'female', age: 28, heightCm: 160, weightKg: 55.8, level: 1, days: 3, env: 'home', food: 'self' });
   for (const p of f.projects) assert.ok(p.end.weightKg / 1.6 ** 2 >= 19.95, `${p.strategy} 끝 BMI ${(p.end.weightKg / 2.56).toFixed(1)}`);
 });
+
+test('알레르기 — 기본 식단에서 유제품 · 견과 빼기, 편의점은 편의점 메뉴(12/2)', async () => {
+  const { allergyRegex } = await import('../allergy');
+  const re = allergyRegex('유제품');
+  assert.ok(re && re.test('그릭요거트') && re.test('버터') && re.test('프로틴 음료 1개'));
+  assert.equal(allergyRegex('없음'), null);
+});

@@ -5,6 +5,7 @@
  * 순수 모듈 — Firebase 를 가져오지 않는다.
  */
 import { normalizeCheer, normalizeMeal, normalizeWarning, type CoachMeal } from '../coachMeal';
+import { allergyRegex } from '../engine/allergy';
 import type { Intent } from './intent';
 import { firstJson } from './parse';
 import { SAID_ALREADY, type Focus } from './signals';
@@ -81,26 +82,11 @@ export function stripCoach(o: CoachOut, tokens: string[]): CoachOut {
  * 못 먹는 음식 — 앱이 보낸 환경 줄("알레르기 · 못 먹는 음식 우유 · 유제품")에서 낱말을 뽑고, 흔한 것은 그 음식이 든 것까지 넓힌다.
  * 프롬프트에도 규칙이 있지만 식단 카드에 한 번이라도 섞이면 안 되므로 코드로 한 번 더 거른다.
  */
-const ALLERGY_FAMILY: [RegExp, RegExp][] = [
-  [/우유|유제품|유당|락토/, /우유|밀크|요거트|요구르트|치즈|라떼|유청|웨이|카제인|버터|크림|아이스크림|프로틴\s?(쉐이크|파우더)/],
-  [/견과|땅콩|아몬드|호두/, /견과|아몬드|땅콩|호두|캐슈|피스타치오|피넛|잣|그래놀라/],
-  [/계란|달걀|난류/, /계란|달걀|메추리알|마요/],
-  [/밀|글루텐/, /빵|식빵|면|국수|파스타|라면|우동|시리얼|또띠아|베이글/],
-  [/갑각|새우|꽃게/, /새우|게살|꽃게|대게|랍스터|크랩/],
-  [/생선|해산물|어패/, /생선|연어|참치|고등어|새우|오징어|조개|굴|회덮밥|초밥/],
-  [/콩|대두/, /두부|두유|콩|된장|낫토/],
-  [/돼지/, /돼지|삼겹|목살|베이컨|햄|소시지/],
-  [/소고기|쇠고기/, /소고기|쇠고기|불고기|스테이크|차돌/],
-];
+// 표는 앱 · 서버 공통(engine/allergy.ts — 원본 src/utils/allergy.ts)
 
 export function allergyFilter(data: string): RegExp | null {
   const m = data.match(/알레르기\s?·\s?못 먹는 음식\s*([^\n]*)/);
-  const raw = (m?.[1] ?? '').trim();
-  if (!raw || /^없음/.test(raw)) return null;
-  const words = raw.split(/[·,\/\s]+/).map((w) => w.trim()).filter((w) => w.length >= 1 && w.length <= 10);
-  const parts = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  for (const [key, family] of ALLERGY_FAMILY) if (key.test(raw)) parts.push(family.source);
-  return parts.length ? new RegExp(parts.join('|')) : null;
+  return allergyRegex((m?.[1] ?? '').trim());
 }
 
 /** 식단 카드에서 못 먹는 음식을 뺀다 — 두 가지 미만이 남으면 카드를 내지 않는다 */

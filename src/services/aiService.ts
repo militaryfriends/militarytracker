@@ -13,20 +13,42 @@ import { DANGER, splitTemplates } from '../data/planTemplates';
 import { calcBodyStats, FOOD_LABEL, goalLabel } from '../utils/body';
 import type { BodyStats } from '../types';
 import { exById, PART_LABEL } from '../data/exercises';
+import { allergyRegex, dropFromMenu } from '../utils/allergy';
 
-/** 끼니 나누기 — 서버 functions/src/bodyProject.ts 의 MEAL_SPLIT · mealTargets 와 같은 값 */
-const MEAL_SPLIT = [
-  { t: '아침', r: 0.25, m: '그릭요거트 + 그래놀라 + 바나나' },
-  { t: '점심', r: 0.35, m: '닭가슴살 샐러드 랩 + 삶은 달걀 2개' },
-  { t: '저녁', r: 0.3, m: '잡곡밥 + 구운 생선/닭다리살 + 나물 반찬' },
-  { t: '간식', r: 0.1, m: '프로틴 음료 1개 + 견과류 한 줌' },
-] as const;
+/** 끼니 나누기 — 서버 functions/src/bodyProject.ts 의 MEAL_SPLIT · mealTargets 와 같은 비율.
+ *  메뉴는 후보를 위에서부터 보고 못 먹는 음식이 없는 첫 것을 쓴다(12/2 검수: 유제품 제외인데 그릭요거트 · 프로틴 음료).
+ *  편의점(convenience)은 편의점에서 바로 사는 후보를 먼저 본다. */
+const MEAL_SPLIT: { t: string; r: number; cv: string[]; m: string[] }[] = [
+  { t: '아침', r: 0.25,
+    cv: ['편의점 삶은 달걀 2개 + 바나나 + 두유', '편의점 닭가슴살 1팩 + 바나나 + 고구마'],
+    m: ['그릭요거트 + 그래놀라 + 바나나', '삶은 달걀 2개 + 고구마 + 바나나', '현미밥 + 두부구이 + 김 + 나물', '현미밥 + 닭가슴살 + 김치'] },
+  { t: '점심', r: 0.35,
+    cv: ['편의점 닭가슴살 + 컵밥 + 샐러드', '편의점 도시락(닭 · 제육) + 샐러드', '편의점 주먹밥 2개 + 닭가슴살 1팩'],
+    m: ['닭가슴살 샐러드 랩 + 삶은 달걀 2개', '현미밥 + 닭가슴살 구이 + 샐러드', '현미밥 + 소고기 볶음 + 채소 반찬'] },
+  { t: '저녁', r: 0.3,
+    cv: ['편의점 도시락(닭) + 샐러드', '편의점 닭가슴살 + 햇반 + 샐러드'],
+    m: ['잡곡밥 + 구운 생선 + 나물 반찬', '잡곡밥 + 닭다리살 구이 + 나물 반찬', '잡곡밥 + 소고기 구이 + 채소 반찬'] },
+  { t: '간식', r: 0.1,
+    cv: ['편의점 단백질 음료 1개 + 바나나', '편의점 삶은 달걀 2개', '편의점 닭가슴살 바 + 바나나'],
+    m: ['프로틴 음료 1개 + 견과류 한 줌', '삶은 달걀 2개 + 방울토마토', '고구마 1개 + 닭가슴살 1팩', '바나나 + 방울토마토'] },
+];
+
+/** 못 먹는 음식이 없는 첫 후보 — 다 걸리면 첫 후보에서 걸리는 항목만 뺀다 */
+function pickMenu(cands: string[], re: RegExp | null): string {
+  const ok = cands.find((m) => !re || !re.test(m));
+  if (ok) return ok;
+  return dropFromMenu(cands[0], re) || '밥 + 채소 반찬 + 못 먹는 음식이 아닌 단백질 반찬';
+}
 
 /**
  * 연결 실패 때의 예시 식단 — 끼니별 숫자는 내 하루 목표(엔진 값)를 나눈 것(10/31 피드백 "숫자는 한 곳에서만":
  * 예전엔 목표와 상관없이 늘 1,950kcal 였다). 메뉴는 예시라 양은 목표에 맞춰 조절하라고 쓴다.
  */
-export function fallbackDiet(kcal?: number, protein?: number, why: 'offline' | 'noConsent' = 'offline'): DietPlan {
+export function fallbackDiet(
+  kcal?: number, protein?: number, why: 'offline' | 'noConsent' = 'offline',
+  who?: { allergy?: string; food?: UserProfile['food'] },
+): DietPlan {
+  const re = allergyRegex(who?.allergy);
   // 왜 예시 메뉴인지 사실대로 — AI 동의를 안 한 사람에게도 '연결에 실패해'라고 나왔다(11/27 화면 점검)
   const lead = why === 'noConsent'
     ? 'AI 데이터 전송에 동의하지 않아 기본 예시 메뉴를 보여 드려요.'
@@ -35,8 +57,8 @@ export function fallbackDiet(kcal?: number, protein?: number, why: 'offline' | '
     ? '내 몸 › 설정에서 동의하면 조건에 맞게 새로 구성해요.'
     : '다시 시도하면 조건에 맞게 새로 구성합니다.';
   return {
-    meals: MEAL_SPLIT.map(({ t, r, m }) => ({
-      t, m,
+    meals: MEAL_SPLIT.map(({ t, r, cv, m: list }) => ({
+      t, m: pickMenu(who?.food === 'convenience' ? [...cv, ...list] : [...list, ...cv], re),
       k: kcal && protein ? `약 ${Math.round((kcal * r) / 10) * 10}kcal · 단백질 ${Math.round(protein * r)}g` : '',
     })),
     tip: `${lead} 끼니별 숫자는 내 하루 목표를 나눈 값이라, 양을 그만큼 맞춰 드세요. ${tail}`,
@@ -205,8 +227,9 @@ export async function generateDiet(
   const st = projectId ? null : stats ?? calcBodyStats(p);
   // 실패 때 보여 줄 예시도 같은 하루 목표로(프로젝트면 호출 측 stats 가 프로젝트 단계 값)
   const target = stats ?? st;
-  if (!projectId && !st) return FALLBACK_DIET;
-  if (!(await askAiConsent())) return fallbackDiet(target?.kcal, target?.protein, 'noConsent');
+  const who = { allergy: p.allergy, food: p.food };
+  if (!projectId && !st) return fallbackDiet(undefined, undefined, 'offline', who);
+  if (!(await askAiConsent())) return fallbackDiet(target?.kcal, target?.protein, 'noConsent', who);
   try {
     const call = httpsCallable(functions, 'aiDiet', { timeout: CALL_TIMEOUT_MS });
     const res = await call(
@@ -232,7 +255,7 @@ export async function generateDiet(
     if (over) throw over;
     if (!isUnavailable(e)) console.warn('[aiDiet]', e);
   }
-  return fallbackDiet(target?.kcal, target?.protein);
+  return fallbackDiet(target?.kcal, target?.protein, 'offline', who);
 }
 
 /**

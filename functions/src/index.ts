@@ -28,6 +28,7 @@ import {
   STATUS_TEXT, STRATEGIES, checkinStatus, expectedPoint, muscleLabel, phaseNutrition, planTarget, progressPct, recalcFrom,
   type Strategy, type TargetAsk,
 } from './engine/projection';
+import { allergyRegex, dropFromMenu } from './engine/allergy';
 import {
   BodyProjectDoc, BodyReportDoc, FOOD_LABEL, Judgement, LEVEL_LABEL, MealTarget, PHASE_LABEL, ReportBody,
   docId, loadActiveProject, macrosOf, mealK, mealTargets, mergePhases, monthsElapsed, r1, sanitizeInput,
@@ -454,16 +455,28 @@ const DIET_SYSTEM = '너는 스포츠 영양 가이드 AI다. 반드시 유효�
  * 프로젝트 식단 — AI 응답은 끼니 순서대로 메뉴 글만 받는다. 끼니 이름과 칼로리·단백질 표기(k)는
  * 서버가 나눈 값으로 덮어쓴다. AI 가 숫자를 적어 와도 화면에 나가지 않는다.
  */
-function projectMeals(raw: unknown, targets: MealTarget[]): DietOut {
+function projectMeals(raw: unknown, targets: MealTarget[], avoid: RegExp | null = null): DietOut {
   const d = (raw ?? {}) as Partial<DietOut>;
   const list = Array.isArray(d.meals) ? d.meals : [];
   const meals = targets.map((t, i) => {
     const m = list[i] as unknown;
     const menu = m && typeof m === 'object' ? str((m as { m?: unknown }).m, 300).trim() : '';
-    return { t: t.t, m: menu, k: mealK(t) };
+    // 못 먹는 음식이 든 항목은 코드가 한 번 더 뺀다(12/2 검수: 유제품 제외인데 버터) — 다 빠지면 다시 만들게 한다
+    return { t: t.t, m: dropFromMenu(menu, avoid), k: mealK(t) };
   });
   if (meals.some((m) => !m.m)) throw new HttpsError('internal', 'AI 식단이 비어 있습니다.');
-  return { meals, tip: str(d.tip, 200) };
+  const tip = str(d.tip, 200);
+  return { meals, tip: avoid && avoid.test(tip) ? '' : tip };
+}
+
+/** 식단 프롬프트 공통 규칙 — 알레르기 · 식사 환경 · 단백질 양(12/2 검수) */
+function dietRules(foodLabel: string, allergy: string): string[] {
+  const out = [
+    '메뉴 양은 끼니별 단백질 목표를 실제로 채우게 구체적으로 써라(예: 닭가슴살 150g, 달걀 3개) — 목표보다 적은 양을 쓰지 마라.',
+  ];
+  if (/편의점/.test(foodLabel)) out.push('식사 환경이 편의점이다 — 조리가 필요한 메뉴는 쓰지 말고, 편의점에서 바로 사 먹을 수 있는 제품(삼각김밥 · 도시락 · 닭가슴살 · 삶은 달걀 · 샐러드 · 단백질 음료 등)만 써라.');
+  if (allergy && !/^없음/.test(allergy)) out.push(`알레르기·제외(${allergy})에 해당하는 음식과 그것이 들어간 음식(예: 유제품이면 우유 · 요거트 · 치즈 · 버터 · 크림 · 유청 프로틴)은 재료로도 절대 쓰지 마라.`);
+  return out;
 }
 
 async function projectDiet(acc: { uid: string; isAdmin: boolean }, projectId: unknown, allergy: unknown) {
@@ -484,12 +497,14 @@ async function projectDiet(acc: { uid: string; isAdmin: boolean }, projectId: un
     `끼니별 목표: ${targets.map((m) => `${m.t} ${mealK(m)}`).join(' / ')}`,
     `식사 환경: ${FOOD_LABEL[i.food]} / 알레르기·제외: ${str(allergy, 120) || '없음'}`,
     '끼니별 목표에 맞춰 한국에서 구하기 쉬운 음식으로 구성하라. 음식 이름과 양만 쓰고 칼로리·단백질 숫자는 쓰지 마라.',
+    ...dietRules(FOOD_LABEL[i.food], str(allergy, 120)),
     '출력(끼니 4개, 이 순서): {"meals":[{"t":"아침","m":"음식 구성"},{"t":"점심","m":"음식 구성"},{"t":"저녁","m":"음식 구성"},{"t":"간식","m":"음식 구성"}],"tip":"한 줄 팁"}',
   ].join('\n');
 
   const { result } = await withQuota(acc.uid, 'diet', acc.isAdmin, async () => {
+    const avoid = allergyRegex(str(allergy, 120));
     return planCall({ system: withGuard(DIET_SYSTEM), prompt, maxTokens: 1000, uid: acc.uid },
-      (raw) => projectMeals(parseJson(raw), targets));
+      (raw) => projectMeals(parseJson(raw), targets, avoid));
   });
   return { ...result, kcal: n.kcal, protein: n.proteinG, carb, fat, phase: n.phase };
 }
@@ -514,12 +529,14 @@ export const aiDiet = onCall(
       `끼니별 목표: ${targets.map((m) => `${m.t} ${mealK(m)}`).join(' / ')}`,
       `식사 환경: ${str(d.foodEnv, 30)} / 알레르기·제외: ${str(d.allergy, 120)}`,
       '끼니별 목표에 맞춰 한국에서 구하기 쉬운 음식으로 구성하라. 음식 이름과 양만 쓰고 칼로리·단백질 숫자는 쓰지 마라.',
+      ...dietRules(str(d.foodEnv, 30), str(d.allergy, 120)),
       '출력(끼니 4개, 이 순서): {"meals":[{"t":"아침","m":"음식 구성"},{"t":"점심","m":"음식 구성"},{"t":"저녁","m":"음식 구성"},{"t":"간식","m":"음식 구성"}],"tip":"한 줄 팁"}',
     ].join('\n');
 
+    const avoid = allergyRegex(str(d.allergy, 120));
     const { result } = await withQuota(acc.uid, 'diet', acc.isAdmin, async () => {
       return planCall({ system: withGuard(DIET_SYSTEM), prompt, maxTokens: 1000, uid: acc.uid },
-        (raw) => projectMeals(parseJson(raw), targets));
+        (raw) => projectMeals(parseJson(raw), targets, avoid));
     });
     return result;
   }
