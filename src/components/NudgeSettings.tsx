@@ -3,12 +3,12 @@
  * 결석 알림 세기(끔 · 순한맛 · 매운맛)를 고르고, 어떤 말이 오는지 미리 본다.
  * 문구 · 단계는 utils/nudge.ts, 예약은 services/reminders.ts. 알림은 앱(iOS · Android)에서만 울린다.
  */
-import { useState } from 'react';
-import { StyleSheet, Switch, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { AppState, Linking, StyleSheet, Switch, View } from 'react-native';
 import { Text } from './Text';
 import { colors, themed, useThemeMode } from '../theme';
 import { PressableScale, Segmented } from '../ui';
-import { canNudge, previewNotice, scheduleSubNotices, scheduleWorkoutTimes, setNudgePrefs, useNudgePrefs } from '../services/reminders';
+import { canNudge, notifPermission, previewNotice, scheduleSubNotices, scheduleWorkoutTimes, setNudgePrefs, useNudgePrefs } from '../services/reminders';
 import { useAppStore } from '../stores/appStore';
 import { useEntitlement } from '../hooks/useEntitlement';
 import { webSwitch } from '../ui/webSwitch';
@@ -44,25 +44,44 @@ export function NudgeSettings() {
     if (!week) return;
     setNudgePrefs({ week: week.map((h, i) => (i === d ? hour : h)) });
   };
+  // 폰 알림 권한 — 꺼져 있으면 맨 위에 안내 + 폰 설정 열기(앱에서 다시 켤 수 없을 때가 많다)
+  const [perm, setPerm] = useState<'granted' | 'denied' | 'unsupported'>('unsupported');
+  const refreshPerm = useCallback(() => { void notifPermission().then(setPerm); }, []);
+  useEffect(() => {
+    refreshPerm();
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') refreshPerm(); });
+    return () => sub.remove();
+  }, [refreshPerm]);
   const toggleRemind = (on: boolean) => {
     setNudgePrefs({ remind: on });
     // 직접 켰을 때만 알림 권한을 묻는다
-    if (on) void scheduleWorkoutTimes(lastAt, undefined, true);
+    if (on) void scheduleWorkoutTimes(lastAt, undefined, true).then(refreshPerm);
   };
   // 알림 미리 보기 — 10초 뒤 한 번
   const [preview, setPreview] = useState<'idle' | 'ok' | 'denied'>('idle');
   const tryPreview = async () => {
     const r = await previewNotice();
     setPreview(r === 'ok' ? 'ok' : r === 'denied' ? 'denied' : 'idle');
+    refreshPerm();
   };
   const toggleSub = (on: boolean) => {
     setNudgePrefs({ sub: on });
     // 직접 켰을 때만 알림 권한을 묻는다
-    if (on) void scheduleSubNotices(sub, true);
+    if (on) void scheduleSubNotices(sub, true).then(refreshPerm);
   };
 
   return (
     <View style={s.card}>
+      {perm === 'denied' && (
+        <View style={s.permBox}>
+          <Text style={s.permTitle}>폰에서 알림이 꺼져 있어요</Text>
+          <Text style={s.subHint}>여기서 켜도 알림이 오지 않아요. 폰 설정에서 밀리터리트래커 알림을 허용해 주세요.</Text>
+          <PressableScale onPress={() => void Linking.openSettings()} style={s.permBtn}
+            accessibilityRole="button" accessibilityLabel="폰 알림 설정 열기">
+            <Text style={s.permBtnTxt}>알림 설정 열기</Text>
+          </PressableScale>
+        </View>
+      )}
       <Text style={s.title}>운동하기로 한 시간</Text>
       <Text style={s.sub}>
         {week ? weekSummary(week) : `매일 ${NUDGE_HOUR_LABEL[prefs.hour]}`}
@@ -211,6 +230,10 @@ const s = themed(() => StyleSheet.create({
   wRest: { flex: 1, textAlign: 'right', fontSize: 13, color: colors.muted, paddingRight: 12 },
   remindRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 8, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.line },
   remindTitle: { fontSize: 13.5, fontWeight: '700', color: colors.ink },
+  permBox: { padding: 14, borderRadius: 14, backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line, marginBottom: 16 },
+  permTitle: { fontSize: 14, fontWeight: '800', color: colors.ink },
+  permBtn: { alignSelf: 'flex-start', minHeight: 44, paddingHorizontal: 16, borderRadius: 12, marginTop: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.ink },
+  permBtnTxt: { fontSize: 13, fontWeight: '800', color: colors.bg },
   previewRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 12 },
   previewBtn: {
     minHeight: 44, paddingHorizontal: 14, borderRadius: 12, alignItems: 'center', justifyContent: 'center',

@@ -35,6 +35,41 @@ function notifications(): N | null {
   return mod;
 }
 
+
+// ─── 안드로이드 채널 · 권한 (2026-12-03 대표 폰 검수) ─────────────────────────
+// 1) 채널 중요도가 DEFAULT 면 화면 위에 안 뜨고 알림창을 내려야만 보인다 → HIGH(헤즈업).
+//    안드로이드는 한 번 만든 채널의 중요도를 앱이 못 바꾼다 → 새 이름(-v2)으로 만들고 옛 채널은 지운다.
+// 2) 안드로이드 13+ 는 채널이 하나라도 있어야 알림 권한 창이 뜬다 → 권한을 묻기 전에 채널부터 만든다.
+export const CH_REMIND = 'reminders-v2';
+export const CH_SUB = 'subscription-v2';
+let channelsReady = false;
+async function ensureChannels(n: N): Promise<void> {
+  if (Platform.OS !== 'android' || channelsReady) return;
+  await n.setNotificationChannelAsync(CH_REMIND, {
+    name: '운동 알림', importance: n.AndroidImportance.HIGH, vibrationPattern: [0, 200, 120, 200],
+  });
+  await n.setNotificationChannelAsync(CH_SUB, { name: '구독 알림', importance: n.AndroidImportance.HIGH });
+  await n.deleteNotificationChannelAsync('reminders').catch(() => {});
+  await n.deleteNotificationChannelAsync('subscription').catch(() => {});
+  channelsReady = true;
+}
+
+export type NotifPerm = 'granted' | 'denied' | 'unsupported';
+/** ask=true 면 아직 물을 수 있을 때 권한 창을 띄운다(사용자가 설정에서 직접 켰을 때만) */
+async function ensurePerm(n: N, ask: boolean): Promise<NotifPerm> {
+  await ensureChannels(n);
+  let perm = await n.getPermissionsAsync();
+  if (perm.status !== 'granted' && ask && perm.canAskAgain !== false) perm = await n.requestPermissionsAsync();
+  return perm.status === 'granted' ? 'granted' : 'denied';
+}
+
+/** 지금 알림 권한 — 설정 화면에서 '알림이 꺼져 있어요' 안내에 쓴다 */
+export async function notifPermission(): Promise<NotifPerm> {
+  const n = notifications();
+  if (!n) return 'unsupported';
+  try { return await ensurePerm(n, false); } catch { return 'unsupported'; }
+}
+
 // ─── 설정(세기 · 시간) ──────────────────────────────────────────────────────
 /** sub = 구독 알림(무료 체험 · 구독이 끝나기 전) 켬/끔 — 기본 켬 */
 /**
@@ -102,12 +137,7 @@ export async function scheduleComeback(lastWorkoutIso: string | null, askPermiss
   const n = notifications();
   if (!n || !lastWorkoutIso) return;
   try {
-    let perm = await n.getPermissionsAsync();
-    if (perm.status === 'undetermined' && askPermission && prefs.level !== 'off') perm = await n.requestPermissionsAsync();
-    if (perm.status !== 'granted') return;
-    if (Platform.OS === 'android') {
-      await n.setNotificationChannelAsync('reminders', { name: '운동 알림', importance: n.AndroidImportance.DEFAULT });
-    }
+    if (await ensurePerm(n, askPermission && prefs.level !== 'off') !== 'granted') return;
     const all = await n.getAllScheduledNotificationsAsync();
     await Promise.all(all
       .filter((x) => (x.content.data as { tag?: string } | undefined)?.tag === TAG)
@@ -120,7 +150,7 @@ export async function scheduleComeback(lastWorkoutIso: string | null, askPermiss
       await n.scheduleNotificationAsync({
         // 알림 글자는 OS 가 그린다 — 단어 중간 줄바꿈을 여기서 막는다(src/components/Text 와 같은 방법)
         content: { title: keepWords(p.title), body: keepWords(p.body), data: { tag: TAG, url: '/tabs/home' } },
-        trigger: { type: n.SchedulableTriggerInputTypes.DATE, date: at, channelId: 'reminders' },
+        trigger: { type: n.SchedulableTriggerInputTypes.DATE, date: at, channelId: CH_REMIND },
       });
     }
   } catch (e) {
@@ -141,12 +171,7 @@ export async function scheduleWorkoutTimes(lastWorkoutIso: string | null, dayNam
   if (!n) return;
   try {
     const on = prefs.remind && !!prefs.week;
-    let perm = await n.getPermissionsAsync();
-    if (perm.status === 'undetermined' && askPermission && on) perm = await n.requestPermissionsAsync();
-    if (perm.status !== 'granted') return;
-    if (Platform.OS === 'android') {
-      await n.setNotificationChannelAsync('reminders', { name: '운동 알림', importance: n.AndroidImportance.DEFAULT });
-    }
+    if (await ensurePerm(n, askPermission && on) !== 'granted') return;
     const all = await n.getAllScheduledNotificationsAsync();
     await Promise.all(all
       .filter((x) => (x.content.data as { tag?: string } | undefined)?.tag === WORKOUT_TAG)
@@ -157,7 +182,7 @@ export async function scheduleWorkoutTimes(lastWorkoutIso: string | null, dayNam
       const p = workoutNotice(i === 0 ? dayName : undefined);
       await n.scheduleNotificationAsync({
         content: { title: keepWords(p.title), body: keepWords(p.body), data: { tag: WORKOUT_TAG, url: '/tabs/home' } },
-        trigger: { type: n.SchedulableTriggerInputTypes.DATE, date: times[i], channelId: 'reminders' },
+        trigger: { type: n.SchedulableTriggerInputTypes.DATE, date: times[i], channelId: CH_REMIND },
       });
     }
   } catch (e) {
@@ -173,16 +198,11 @@ export async function previewNotice(dayName?: string): Promise<'ok' | 'denied' |
   const n = notifications();
   if (!n) return 'unsupported';
   try {
-    let perm = await n.getPermissionsAsync();
-    if (perm.status !== 'granted' && perm.canAskAgain !== false) perm = await n.requestPermissionsAsync();
-    if (perm.status !== 'granted') return 'denied';
-    if (Platform.OS === 'android') {
-      await n.setNotificationChannelAsync('reminders', { name: '운동 알림', importance: n.AndroidImportance.DEFAULT });
-    }
+    if (await ensurePerm(n, true) !== 'granted') return 'denied';
     const p = workoutNotice(dayName);
     await n.scheduleNotificationAsync({
       content: { title: keepWords(p.title), body: keepWords(p.body), data: { tag: 'preview', url: '/tabs/home' } },
-      trigger: { type: n.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 10, channelId: 'reminders' },
+      trigger: { type: n.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 10, channelId: CH_REMIND },
     });
     return 'ok';
   } catch (e) {
@@ -203,12 +223,7 @@ export async function scheduleSubNotices(sub: Subscription | null | undefined, a
   const n = notifications();
   if (!n) return;
   try {
-    let perm = await n.getPermissionsAsync();
-    if (perm.status === 'undetermined' && askPermission && prefs.sub) perm = await n.requestPermissionsAsync();
-    if (perm.status !== 'granted') return;
-    if (Platform.OS === 'android') {
-      await n.setNotificationChannelAsync('subscription', { name: '구독 알림', importance: n.AndroidImportance.DEFAULT });
-    }
+    if (await ensurePerm(n, askPermission && prefs.sub) !== 'granted') return;
     const all = await n.getAllScheduledNotificationsAsync();
     await Promise.all(all
       .filter((x) => (x.content.data as { tag?: string } | undefined)?.tag === SUB_TAG)
@@ -217,7 +232,7 @@ export async function scheduleSubNotices(sub: Subscription | null | undefined, a
     for (const p of subNotices(sub)) {
       await n.scheduleNotificationAsync({
         content: { title: keepWords(p.title), body: keepWords(p.body), data: { tag: SUB_TAG, url: '/profile/settings' } },
-        trigger: { type: n.SchedulableTriggerInputTypes.DATE, date: p.at, channelId: 'subscription' },
+        trigger: { type: n.SchedulableTriggerInputTypes.DATE, date: p.at, channelId: CH_SUB },
       });
     }
   } catch (e) {
