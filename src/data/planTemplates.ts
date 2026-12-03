@@ -77,7 +77,7 @@ const G_LEGS: DayTemplate = {
 const G_SHOULDERS: DayTemplate = {
   id: 'shoulders', name: '어깨', focus: '프레스 · 측면 · 후면',
   slots: [
-    S(['dbshoulderpress', 'ohp', 'shoulderpressmc', 'smithshoulderpress'], ['shoulderpressmc', 'dbshoulderpress']),
+    S(['dbshoulderpress', 'ohp', 'smithshoulderpress'], ['smithshoulderpress', 'dbshoulderpress']),
     S(['latraise', 'onearmlatraise']),
     S(['cablelatraise', 'leaninglatraise'], ['cablelatraise']),
     S(['reardeltfly', 'cablereardelt', 'bentoverraise']),
@@ -101,9 +101,9 @@ const G_ARMS: DayTemplate = {
 const G_PUSH = (v: 'A' | 'B'): DayTemplate => ({
   id: v === 'A' ? 'push' : 'pushB', name: v === 'A' ? '푸시데이' : '푸시 B', focus: '가슴 · 어깨 · 삼두',
   slots: v === 'A'
-    ? [S(['bench', 'smithbench'], ['dbbench', 'chestpressmc']), S(['incdbpress', 'inclinebench']), S(['dbshoulderpress', 'ohp', 'shoulderpressmc'], ['shoulderpressmc', 'dbshoulderpress']),
+    ? [S(['bench', 'smithbench'], ['dbbench', 'chestpressmc']), S(['incdbpress', 'inclinebench']), S(['dbshoulderpress', 'ohp', 'smithshoulderpress'], ['smithshoulderpress', 'dbshoulderpress']),
       S(['latraise', 'cablelatraise']), S(['pushdown', 'ropepushdown']), S(['ohext', 'ohropeext'], undefined, true)]
-    : [S(['inclinebench', 'incdbpress'], ['incdbpress']), S(['chestpressmc', 'dbbench']), S(['ohp', 'shoulderpressmc', 'dbshoulderpress'], ['shoulderpressmc']),
+    : [S(['inclinebench', 'incdbpress'], ['incdbpress']), S(['chestpressmc', 'dbbench']), S(['ohp', 'smithshoulderpress', 'dbshoulderpress'], ['smithshoulderpress']),
       S(['cablelatraise', 'latraise']), S(['skullcrusher', 'ohropeext'], ['ropepushdown']), S(['pecdeck', 'crossover'], undefined, true)],
 });
 const G_PULL = (v: 'A' | 'B'): DayTemplate => ({
@@ -127,7 +127,7 @@ const G_UPPER = (v: 'A' | 'B'): DayTemplate => ({
   id: v === 'A' ? 'upper' : 'upperB', name: v === 'A' ? '상체' : '상체 B', focus: '가슴 · 등 · 어깨 · 팔',
   slots: v === 'A'
     // 하루 5종목이면 6번째가 빠진다 — 상체 A 는 삼두, 상체 B 는 이두를 5번째에 둬서 한 주에 팔 둘 다 들어가게
-    ? [S(['bench', 'smithbench'], ['dbbench', 'chestpressmc']), S(['bbrow', 'tbarrow'], ['chestsupportedrow']), S(['dbshoulderpress', 'ohp', 'shoulderpressmc'], ['shoulderpressmc']),
+    ? [S(['bench', 'smithbench'], ['dbbench', 'chestpressmc']), S(['bbrow', 'tbarrow'], ['chestsupportedrow']), S(['dbshoulderpress', 'ohp', 'smithshoulderpress'], ['smithshoulderpress']),
       S(['latpull', 'pullup'], ['latpull']), S(['pushdown', 'ropepushdown']), S(['bbcurl', 'dbcurl'])]
     : [S(['incdbpress', 'inclinebench']), S(['cablerow', 'chestsupportedrow']), S(['latraise', 'cablelatraise']),
       S(['pullup', 'latpull'], ['latpull', 'closelatpull']), S(['hammercurl', 'incdbcurl']), S(['ohext', 'ohropeext'])],

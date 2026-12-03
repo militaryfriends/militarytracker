@@ -1,5 +1,5 @@
 /**
- * 운동 종목 DB — 181종 (2026-11-01 숄더프레스 머신 추가 · 기본 종목 난이도 3→2: 바벨로우 · 풀업 · 바벨 스쿼트 · 데드리프트 · 가슴 딥스)
+ * 운동 종목 DB — 180종 (2026-12-03 숄더프레스 머신은 영상이 없어 뺌 · 기본 종목 난이도 3→2: 바벨로우 · 풀업 · 바벨 스쿼트 · 데드리프트 · 가슴 딥스)
  * 가슴 30 · 등 30 · 하체 30 · 어깨 30 · 이두 15 · 삼두 15 · 복근 30
  *
  * 필드
@@ -174,7 +174,6 @@ export const EX: Exercise[] = [
   { id: 'uprow',              n: '업라이트로우',           part: 'shoulders', g: '측면삼각·승모', eq: ['bb', 'db'], pl: ['gym', 'home'], s: 3, r: '10-12', rest: 60, lv: 2, ppl: 'push' },
   { id: 'facepullsh',         n: '페이스풀 (어깨)',        part: 'shoulders', g: '후면삼각', eq: ['cb', 'band'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 75, lv: 1, ppl: 'push' },
   { id: 'smithshoulderpress', n: '스미스머신 숄더프레스',  part: 'shoulders', g: '전면삼각', eq: ['sm'],         pl: ['gym'],         s: 3, r: '8-12',  rest: 90, lv: 1, ppl: 'push' },
-  { id: 'shoulderpressmc', n: '숄더프레스 머신',        part: 'shoulders', g: '전면삼각', eq: ['mc'],         pl: ['gym'],         s: 3, r: '8-12',  rest: 90, lv: 1, ppl: 'push' },
   { id: 'landminepress',      n: '랜드마인 프레스',        part: 'shoulders', g: '전면삼각', eq: ['bb'],         pl: ['gym'],         s: 3, r: '10-12', rest: 75, lv: 2, ppl: 'push' },
   { id: 'platefrontraise',    n: '플레이트 프론트레이즈',  part: 'shoulders', g: '전면삼각', eq: ['plate'],         pl: ['gym'],         s: 3, r: '12-15', rest: 75, lv: 1, ppl: 'push' },
   { id: 'sixwayraise',        n: '6웨이 레이즈',           part: 'shoulders', g: '삼각근 전체', eq: ['db'],      pl: ['gym', 'home'], s: 3, r: '8-10',  rest: 60, lv: 2, ppl: 'push' },
@@ -265,6 +264,8 @@ export const EX: Exercise[] = [
  * 할로우락 자리는 할로우홀드, 다이아몬드 푸시업(삼두)은 가슴 다이아몬드 푸시업 영상을 같이 쓴다.
  */
 const RETIRED: Exercise[] = [
+  // 2026-12-03 영상 원본 없음(Twice 클립에 머신 숄더프레스가 없다) — 영상이 생기면 EX 로 되돌린다
+  { id: 'shoulderpressmc', n: '숄더프레스 머신',        part: 'shoulders', g: '전면삼각', eq: ['mc'],         pl: ['gym'],         s: 3, r: '8-12',  rest: 90, lv: 1, ppl: 'push' },
   { id: 'curl21s',           n: '21s 컬',            part: 'biceps', g: '이두 전체', eq: ['bb'],        pl: ['gym'],         s: 3, r: '21',    rest: 75, lv: 2, ppl: 'pull' },
   { id: 'dragcurl',          n: '드래그컬',          part: 'biceps', g: '이두 장두',  eq: ['bb'],        pl: ['gym'],         s: 3, r: '10-12', rest: 60, lv: 2, ppl: 'pull' },
   { id: 'zottman',           n: '조트만컬',          part: 'biceps', g: '이두·전완',  eq: ['db'],        pl: ['gym', 'home'], s: 3, r: '10-12', rest: 60, lv: 2, ppl: 'pull' },
