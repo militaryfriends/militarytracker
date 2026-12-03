@@ -1,4 +1,4 @@
-import { avatar3DError } from '../../src/components/body/avatar3d/Avatar3D';
+import { avatar3DError, avatar3DTiming } from '../../src/components/body/avatar3d/Avatar3D';
 import { RemeasureNote } from '../../src/components/body/RemeasureNote';
 import { useEffect, useRef, useState } from 'react';
 import { TabFade } from '../../src/components/TabBar';
@@ -281,6 +281,7 @@ export default function MyScreen() {
 
         <Text style={s.notice}>통증·부상·질환 관련 판단은 의료 전문가와 상의하세요.</Text>
         {avatar3DError() ? <Text style={s.notice} selectable>3D 표시 꺼짐 · {avatar3DError()}</Text> : null}
+        {user?.role === 'admin' && avatar3DTiming() ? <Text style={s.notice} selectable>3D 준비 · {avatar3DTiming()}</Text> : null}
 
       </ScrollView>
       </KeyboardAvoidingView>

@@ -21,6 +21,7 @@ export function preload3D(sex: Sex): void {
 }
 /** 앱 전용 진단(Avatar3D.tsx) — 웹은 없음 */
 export const avatar3DError = (): string | null => null;
+export const avatar3DTiming = (): string | null => null;
 
 export function Avatar3DStill({ sex, coord, shape, width, height, fallback }: {
   sex: Sex; coord: Coord;

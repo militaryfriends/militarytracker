@@ -183,6 +183,42 @@ const three = (): THREE => require('three');
 
 const models = new Map<Sex, Promise<Loaded>>();
 
+/**
+ * 양자화(Int16 · Int8 정규화) 정점을 한 번만 Float32 로 펴 둔다 (2026-12-03 '3D 2초 버퍼').
+ * three 는 WebGL2 에서 모프 10개를 텍스처로 묶을 때 정점마다 getX/getY/getZ 를 부르는데, 정규화 속성은 부를 때마다
+ * 나눗셈(denormalize)을 한다 — 몸 1.9만 정점 × 모프 10 × 위치 · 노멀 = 백만 번 넘게. 이 일을 **3D 화면을 열 때마다**
+ * (GL 뷰 = 렌더러가 새로 생길 때마다) 다시 했다. 미리 Float32 로 바꿔 두면 그냥 배열 읽기가 된다.
+ * 값은 getX 가 돌려주던 것과 똑같아 그려지는 몸은 같다. 메모리는 정점 데이터만큼 늘어난다(약 3MB).
+ */
+function dequantize(T: THREE, root: import('three').Object3D) {
+  const flat = (a: import('three').BufferAttribute | import('three').InterleavedBufferAttribute) => {
+    if (!a.normalized && a.array instanceof Float32Array) return a;
+    const n = a.count, k = a.itemSize, out = new Float32Array(n * k);
+    for (let i = 0; i < n; i++) {
+      out[i * k] = a.getX(i);
+      if (k > 1) out[i * k + 1] = a.getY(i);
+      if (k > 2) out[i * k + 2] = a.getZ(i);
+      if (k > 3) out[i * k + 3] = a.getW(i);
+    }
+    return new T.BufferAttribute(out, k);
+  };
+  root.traverse((o) => {
+    const g = (o as import('three').Mesh).geometry as import('three').BufferGeometry | undefined;
+    if (!g) return;
+    for (const name of ['position', 'normal']) {
+      const a = g.getAttribute(name);
+      if (a) g.setAttribute(name, flat(a));
+    }
+    for (const name of Object.keys(g.morphAttributes)) {
+      g.morphAttributes[name] = g.morphAttributes[name].map((a) => flat(a) as import('three').BufferAttribute);
+    }
+  });
+}
+
+/** 3D 가 뜨기까지 걸린 시간(초, 단계별) — 관리자 MY 탭에 작게 보인다. 폰마다 어디서 느린지 재려고 둔다 */
+let lastTiming: string | null = null;
+export const avatar3DTiming = () => lastTiming;
+
 export function loadModel(sex: Sex): Promise<Loaded> {
   let p = models.get(sex);
   if (!p) {
@@ -196,6 +232,7 @@ export function loadModel(sex: Sex): Promise<Loaded> {
       const { File } = require('expo-file-system') as typeof import('expo-file-system');
       const buf = await new File(asset.localUri ?? asset.uri).arrayBuffer();
       const gltf = await new GLTFLoader().parseAsync(buf, '');
+      dequantize(T, gltf.scene);
       const src = TEX_SRC[sex] ?? {};
       const [normal, ao, cloth] = await Promise.all([
         nativeTexture(T, src.normal, false), nativeTexture(T, src.ao, false), nativeTexture(T, src.cloth, true),
@@ -222,8 +259,10 @@ export async function attach(
   gl: ExpoWebGLRenderingContext,
   opts: { sex: Sex; coord: Coord; shape?: Shape; yaw?: number; intro?: boolean; onYaw?: (y: number) => void; breathe?: boolean },
 ): Promise<NativeView> {
+  const t0 = Date.now();
   await glStage('context');
   const m = await loadModel(opts.sex);
+  const tModel = Date.now();
   const { T } = m;
   await glStage('model');
   const w = gl.drawingBufferWidth;
@@ -239,12 +278,20 @@ export async function attach(
   r.setSize(w, h, false);
   const st = buildStage(m, w / h);
   await glStage('renderer');
+  const tRenderer = Date.now();
   let dead = false;
+  let first = true;
   const drv = makeDriver(st, morphFor(opts.sex, opts.coord, opts.shape), {
     draw: () => {
       if (dead) return;
       r.render(st.scene, st.camera);
       gl.endFrameEXP();
+      if (first) {
+        first = false;
+        const s = (a: number, b: number) => ((b - a) / 1000).toFixed(2);
+        const now = Date.now();
+        lastTiming = `${s(t0, now)}초 (모델 ${s(t0, tModel)} · 렌더러 ${s(tModel, tRenderer)} · 첫 그림 ${s(tRenderer, now)})`;
+      }
     },
     yaw: opts.yaw, intro: opts.intro, onYaw: opts.onYaw, breathe: opts.breathe,
   });

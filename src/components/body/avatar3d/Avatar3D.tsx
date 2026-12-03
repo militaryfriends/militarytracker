@@ -10,7 +10,7 @@ import { useReducedMotion } from 'react-native-reanimated';
 import type { ExpoWebGLRenderingContext, GLView as GLViewType } from 'expo-gl';
 import type { Coord, Sex } from '../../../utils/bodyComp';
 import { attach, glGuard, glGuardOk, loadModel, markBroken, native3D, type NativeView } from './engine.native';
-export { avatar3DError } from './engine.native';
+export { avatar3DError, avatar3DTiming } from './engine.native';
 import { joinYawGroup } from './stage';
 import { shapeKey, type Shape } from './morph';
 import { useThemeMode } from '../../../theme/tokens';
