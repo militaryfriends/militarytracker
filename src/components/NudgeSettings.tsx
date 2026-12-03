@@ -8,7 +8,7 @@ import { StyleSheet, Switch, View } from 'react-native';
 import { Text } from './Text';
 import { colors, themed, useThemeMode } from '../theme';
 import { PressableScale, Segmented } from '../ui';
-import { canNudge, scheduleSubNotices, scheduleWorkoutTimes, setNudgePrefs, useNudgePrefs } from '../services/reminders';
+import { canNudge, previewNotice, scheduleSubNotices, scheduleWorkoutTimes, setNudgePrefs, useNudgePrefs } from '../services/reminders';
 import { useAppStore } from '../stores/appStore';
 import { useEntitlement } from '../hooks/useEntitlement';
 import { webSwitch } from '../ui/webSwitch';
@@ -48,6 +48,12 @@ export function NudgeSettings() {
     setNudgePrefs({ remind: on });
     // 직접 켰을 때만 알림 권한을 묻는다
     if (on) void scheduleWorkoutTimes(lastAt, undefined, true);
+  };
+  // 알림 미리 보기 — 10초 뒤 한 번
+  const [preview, setPreview] = useState<'idle' | 'ok' | 'denied'>('idle');
+  const tryPreview = async () => {
+    const r = await previewNotice();
+    setPreview(r === 'ok' ? 'ok' : r === 'denied' ? 'denied' : 'idle');
   };
   const toggleSub = (on: boolean) => {
     setNudgePrefs({ sub: on });
@@ -110,6 +116,19 @@ export function NudgeSettings() {
         <View style={{ marginTop: 10 }}>
           <Segmented<string> label="운동하기로 한 시간" options={HOURS} value={String(prefs.hour)}
             onChange={(h) => setNudgePrefs({ hour: Number(h) as NudgeHour })} />
+        </View>
+      )}
+      {canNudge() && (
+        <View style={s.previewRow}>
+          <PressableScale onPress={() => void tryPreview()} style={s.previewBtn}
+            accessibilityRole="button" accessibilityLabel="알림 미리 보기">
+            <Text style={s.previewTxt}>알림 미리 보기</Text>
+          </PressableScale>
+          <Text style={[s.subHint, { flex: 1, marginTop: 0 }]}>
+            {preview === 'ok' ? '10초 뒤에 알림이 와요. 홈 화면으로 나가서 기다려 보세요.'
+              : preview === 'denied' ? '알림이 꺼져 있어요. 폰 설정 › 알림에서 밀리터리트래커를 켜 주세요.'
+              : '실제로 어떻게 오는지 10초 뒤에 한 번 보내 드려요.'}
+          </Text>
         </View>
       )}
 
@@ -192,6 +211,12 @@ const s = themed(() => StyleSheet.create({
   wRest: { flex: 1, textAlign: 'right', fontSize: 13, color: colors.muted, paddingRight: 12 },
   remindRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 8, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.line },
   remindTitle: { fontSize: 13.5, fontWeight: '700', color: colors.ink },
+  previewRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 12 },
+  previewBtn: {
+    minHeight: 44, paddingHorizontal: 14, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line,
+  },
+  previewTxt: { fontSize: 13, fontWeight: '700', color: colors.ink },
   more: { minHeight: 44, justifyContent: 'center', marginTop: 6 },
   moreTxt: { fontSize: 12.5, color: colors.mid, fontWeight: '700' },
   list: { borderTopWidth: 1, borderTopColor: colors.line, marginTop: 2 },
