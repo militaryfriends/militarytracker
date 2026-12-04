@@ -9,6 +9,7 @@
  *   health    커스텀 토큰을 만들 권한이 있는지(배포 확인용 — 토큰은 돌려주지 않는다)
  * 비밀값을 로그인 때마다 바꾸지 않는다: 바꾸려면 보관함에 다시 써야 하고 그때 생체 확인 창이 한 번 더 뜬다.
  * 얼굴 · 지문을 새로 등록하면 OS 가 보관함의 값을 못 읽게 만들어 등록이 저절로 무효가 된다.
+ * 비밀번호를 바꾸면 그 전에 등록한 기기는 로그인 때 끊긴다(tokensValidAfterTime).
  *
  * 콜러블을 새로 만들지 않고 subStatus 의 bio 인자로 붙인다(새 콜러블은 공개 호출 설정을 콘솔에서 따로 켜야 한다 — CLAUDE.md).
  * login 은 로그인 전에 부르므로 인증 없이 받는다: 비밀값이 256비트라 맞히기는 불가능하고, 틀린 시도가 쌓이면 등록을 지운다.
@@ -60,12 +61,28 @@ export async function handleBio(req: CallableRequest<{ bio?: BioRequest }>): Pro
     if (!deviceId || typeof b.secret !== 'string' || !SECRET.test(b.secret)) throw denied();
     const ref = db.collection(COL).doc(deviceId);
     const snap = await ref.get();
-    const d = snap.data() as { uid?: string; hash?: string; fails?: number } | undefined;
+    const d = snap.data() as { uid?: string; hash?: string; fails?: number; registeredAt?: number } | undefined;
     if (!d?.uid || !d.hash) throw denied();
     if (!same(sha(b.secret), Buffer.from(d.hash, 'hex'))) {
       const fails = (d.fails ?? 0) + 1;
       if (fails >= MAX_FAILS) await ref.delete(); else await ref.update({ fails });
       logger.warn('bio login: 비밀값 불일치', { deviceId, fails });
+      throw denied();
+    }
+    // 비밀번호를 바꾸면(재설정 포함) Firebase 가 그 계정의 로그인 유효 시각을 새로 찍는다 — 그 전에 등록한 기기는 끊는다.
+    // 비밀번호가 새서 남이 자기 기기를 등록해 뒀더라도, 주인이 비밀번호를 바꾸면 그 등록은 더 못 쓴다.
+    try {
+      const u = await getAuth().getUser(d.uid);
+      const validAfter = Date.parse(u.tokensValidAfterTime ?? '');
+      if (u.disabled || (Number.isFinite(validAfter) && validAfter > (d.registeredAt ?? 0) + 5000)) {
+        await ref.delete();
+        logger.info('bio login: 비밀번호가 바뀐 뒤라 등록을 지움', { deviceId });
+        throw denied();
+      }
+    } catch (e) {
+      if (e instanceof HttpsError) throw e;
+      // 계정이 없어졌다
+      await ref.delete().catch(() => {});
       throw denied();
     }
     let token: string;
@@ -94,7 +111,7 @@ export async function handleBio(req: CallableRequest<{ bio?: BioRequest }>): Pro
     }
     const secret = randomBytes(32).toString('hex');
     await db.collection(COL).doc(deviceId).set({
-      uid, hash: sha(secret).toString('hex'), fails: 0,
+      uid, hash: sha(secret).toString('hex'), fails: 0, registeredAt: Date.now(),
       label: typeof b.label === 'string' ? b.label.slice(0, 40) : '',
       platform: b.platform === 'ios' || b.platform === 'android' ? b.platform : '',
       createdAt: FieldValue.serverTimestamp(), lastUsedAt: FieldValue.serverTimestamp(),
