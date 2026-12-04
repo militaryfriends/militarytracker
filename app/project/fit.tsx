@@ -58,8 +58,8 @@ export default function FitScreen() {
   const insets = useSafeAreaInsets();
   const { width, height } = useScreenSize();
   const user = useAuthStore((st) => st.user);
-  // 사진으로 맞추기 — 지금은 웹 관리자 시험판만(12/4)
-  const canPhoto = photoFit.available && user?.role === 'admin';
+  // 사진으로 맞추기 — 웹에서 모두에게(12/4 밤 결정: 스토어 출시 전이라 먼저 열고 써 보며 다듬는다). 앱은 다음 빌드부터
+  const canPhoto = photoFit.available;
   const patchUser = useAuthStore((st) => st.patchUser);
   const profile = useAppStore((st) => st.profile);
   const setProfile = useAppStore((st) => st.setProfile);
@@ -158,8 +158,8 @@ export default function FitScreen() {
         {canPhoto && !changed ? (
           <PressableScale style={s.tip} accessibilityRole="button"
             onPress={() => { touched.current = false; router.push('/project/photo-fit'); }}>
-            <Text style={s.tipTitle}>사진으로 내 몸 맞추기 · 관리자 시험판</Text>
-            <Text style={s.tipSub}>정면 · 옆 사진 두 장으로 배 · 하체 · 골반 막대를 대신 맞춰요. 사진은 이 기기 안에서만 씁니다 ›</Text>
+            <Text style={s.tipTitle}>사진으로 내 몸 맞추기 · 시험 중</Text>
+            <Text style={s.tipSub}>정면 · 옆 사진 두 장으로 배 · 하체 · 골반 막대를 대신 맞춰요. 사진은 이 기기 안에서만 쓰고 올리지 않습니다 ›</Text>
           </PressableScale>
         ) : null}
         {GROUPS.map((g) => {

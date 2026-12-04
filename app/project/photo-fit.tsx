@@ -1,6 +1,7 @@
 /**
  * 사진으로 내 몸 맞추기 — 정면 · 옆 사진 두 장으로 3D 몸의 체형 축(배 · 하체 · 골반)을 대신 맞춘다.
- * 지금은 **웹 관리자 시험판**만(2026-12-04). 실제 사람 사진으로 정확도를 재기 전이라 모두에게 열지 않는다.
+ * **웹에서 모두에게 연다**(2026-12-04 밤 결정 — 스토어 출시 전이라 먼저 열고 써 보며 다듬는다). 앱(iOS · Android)은 사진 모듈이 든 다음 빌드부터.
+ * 실제 사람 사진으로 정확도를 잰 적이 없다 — 화면에 '시험 중'이라고 적고, 결과는 사용자가 겹쳐 보고 확인한 뒤에만 저장한다.
  *
  *  · 사진은 이 브라우저 안에서만 처리한다 — 올리지 않고, 저장하지 않는다(src/services/photoFit/index.web.ts).
  *  · 바꾸는 것은 그림(profile.bodyShape)뿐이다. 체지방 · 칼로리 · 기간은 엔진이 정한 그대로다.
@@ -93,8 +94,7 @@ export default function PhotoFitScreen() {
     [now, result],
   );
 
-  const allowed = photoFit.available && user?.role === 'admin';
-  if (!allowed) {
+  if (!photoFit.available) {
     return (
       <Screen>
         <TopBar title="사진으로 내 몸 맞추기" onBack={back} />
@@ -210,6 +210,7 @@ export default function PhotoFitScreen() {
       <TopBar title="사진으로 내 몸 맞추기" onBack={back} />
       <ScrollView style={s.scroll} contentContainerStyle={s.inner} showsVerticalScrollIndicator={false}>
         <Text style={s.lead}>정면과 옆, 사진 두 장으로 3D 몸의 배 · 하체 · 골반을 맞춥니다. 사진은 이 기기 안에서만 쓰고, 올리거나 저장하지 않아요.</Text>
+        <Text style={s.beta}>아직 시험 중인 기능이에요. 결과가 내 몸과 다르면 저장하지 말고 막대로 직접 맞춰 주세요.</Text>
 
         <View style={s.tiles}>
           {SLOTS.map(({ kind, title, pose }) => {
@@ -307,6 +308,7 @@ const s = themed(() => StyleSheet.create({
   scroll: { flex: 1 },
   inner: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 28 },
   lead: { fontSize: 13.5, color: colors.mid, lineHeight: 20 },
+  beta: { fontSize: 12, color: colors.muted, lineHeight: 18, marginTop: 6 },
   tiles: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 16 },
   tile: {
     borderRadius: 14, overflow: 'hidden', backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line2,
