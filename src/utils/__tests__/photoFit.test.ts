@@ -153,3 +153,17 @@ test('사진 맞추기: 옷이 덮은 곳을 알면 헐렁한 반바지에 덜 �
   assert.ok(blind.waistCm - w0 > 3, `옷을 모르면 크게 읽는다 ${(blind.waistCm - w0).toFixed(1)}`);
   assert.ok(Math.abs(aware.waistCm - w0) < 2.5, `옷을 알면 ${(aware.waistCm - w0).toFixed(1)}`);
 });
+
+test('웹뷰가 보낸 결과는 모양 · 범위가 맞을 때만 받는다', async () => {
+  const { parsePhotoFitMessage } = await import('../../components/body/photoFitHost');
+  assert.deepEqual(parsePhotoFitMessage('{"type":"back"}'), { type: 'back' });
+  assert.deepEqual(parsePhotoFitMessage('{"type":"recalc","waistCm":74.4}'), { type: 'recalc', waistCm: 74 });
+  assert.deepEqual(
+    parsePhotoFitMessage('{"type":"save","shape":{"belly":0,"lower":0.3,"musBias":0,"shoulder":0.4,"pelvis":0.35}}'),
+    { type: 'save', shape: { belly: 0, lower: 0.3, musBias: 0, shoulder: 0.4, pelvis: 0.35 } },
+  );
+  for (const bad of ['', 'x', '{"type":"save"}', '{"type":"save","shape":{"belly":9,"lower":0,"musBias":0,"shoulder":0,"pelvis":0}}',
+    '{"type":"save","shape":{"belly":"1","lower":0,"musBias":0,"shoulder":0,"pelvis":0}}', '{"type":"recalc","waistCm":900}', '{"type":"sub"}']) {
+    assert.equal(parsePhotoFitMessage(bad), null, bad);
+  }
+});

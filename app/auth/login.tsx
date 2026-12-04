@@ -36,6 +36,7 @@ import { hideSplash, splashUp } from '../../src/components/brand/splash';
 import { AuthField } from '../../src/components/auth/AuthField';
 import { D } from '../../src/components/auth/palette';
 import { FONT, PressableScale, haptic } from '../../src/ui';
+import { BioError, bioLogin, bioName, bioOwner, bioSupport, markLogin, maskEmail, type BioKind } from '../../src/services/biometric';
 
 /** 이 실행에서 인트로를 이미 봤는지 — 두 번째부터는 짧게 */
 let introSeen = false;
@@ -91,6 +92,15 @@ export default function LoginScreen() {
   const startAt = init.at;
   const [ready, setReady] = useState(startAt >= init.T.up.d);
   const pwRef = useRef<TextInputInstance>(null);
+  // 이 기기에 생체 로그인을 켜 둔 계정이 있으면 버튼을 보인다(1.1.0 빌드부터 — 모듈이 없으면 안 보인다)
+  const [bio, setBio] = useState<{ kind: BioKind; email: string } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    Promise.all([bioSupport(), bioOwner()]).then(([sup, owner]) => {
+      if (alive && sup.login && owner) setBio({ kind: sup.kind, email: owner.email });
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
 
   const clock = useSharedValue(startAt);
   const shake = useSharedValue(0);
@@ -185,6 +195,7 @@ export default function LoginScreen() {
     setPhase('loading');
     try {
       await signInWithEmail(email.trim(), password);
+      markLogin(true);
       // 고리가 한 바퀴 완성되고 화면이 걷힌다 — 이동은 라우팅 가드가 한다
       setPhase('success');
       haptic.success();
@@ -192,6 +203,24 @@ export default function LoginScreen() {
     } catch (e: any) {
       setPhase('idle');
       fail(errorMessage(e?.code ?? ''));
+    }
+  }
+
+  async function handleBio() {
+    if (phase !== 'idle') return;
+    setMsg('');
+    setPhase('loading');
+    try {
+      await bioLogin();
+      markLogin(false);
+      setPhase('success');
+      haptic.success();
+      out.value = withDelay(420, withTiming(1, { duration: 520, easing: Easing.in(Easing.cubic) }));
+    } catch (e) {
+      setPhase('idle');
+      // 등록이 무효가 됐으면 버튼을 내린다
+      if (e instanceof BioError && e.code === 'changed') setBio(null);
+      fail(e instanceof BioError ? e.message : '로그인에 실패했습니다. 비밀번호로 로그인해 주세요.');
     }
   }
 
@@ -309,6 +338,15 @@ export default function LoginScreen() {
                 )}
               </PressableScale>
             </Rise>
+            {bio ? (
+              <Rise clock={clock} T={T} i={4}>
+                <PressableScale style={styles.bioBtn} onPress={handleBio} disabled={busy}
+                  accessibilityLabel={`${bioName(bio.kind)}로 로그인, ${bio.email}`}>
+                  <Ionicons name={bio.kind === 'face' ? 'scan-outline' : 'finger-print-outline'} size={19} color={D.ink} />
+                  <Text style={styles.bioTxt} numberOfLines={1}>{bioName(bio.kind)}로 로그인 · {maskEmail(bio.email)}</Text>
+                </PressableScale>
+              </Rise>
+            ) : null}
             <Rise clock={clock} T={T} i={4} style={styles.center}>
               <PressableScale haptic={false} scaleTo={0.97} onPress={handleReset} style={styles.textBtn}>
                 <Text style={styles.resetTxt}>비밀번호를 잊으셨나요?</Text>
@@ -352,6 +390,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
   },
   btnBusy: { opacity: 0.85 },
+  bioBtn: {
+    marginTop: 10, height: 50, borderRadius: 12, borderWidth: 1, borderColor: D.line, paddingHorizontal: 14,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+  },
+  bioTxt: { color: D.ink, fontSize: 14.5, fontWeight: '600', flexShrink: 1 },
   btnTxt: { color: D.bg, fontSize: 16, fontWeight: '700', letterSpacing: 0.3 },
   center: { alignItems: 'center', marginTop: 4 },
   textBtn: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },

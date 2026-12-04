@@ -21,7 +21,9 @@
       "bundleIdentifier": "com.militaryfriends.militarytracker",
       "userInterfaceStyle": "automatic",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSCameraUsageDescription": "사진으로 내 몸 맞추기에서 정면 · 옆 사진을 찍을 때 카메라를 사용합니다. 사진은 기기 안에서만 처리되고 저장되거나 전송되지 않습니다.",
+        "NSFaceIDUsageDescription": "저장된 로그인 정보로 빠르게 로그인하고 앱 잠금을 푸는 데 Face ID를 사용합니다."
       }
     },
     "android": {
@@ -72,13 +74,26 @@
             "extraProguardRules": "-keep class expo.modules.gl.** { *; }"
           }
         }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "저장된 로그인 정보로 빠르게 로그인하고 앱 잠금을 푸는 데 Face ID를 사용합니다."
+        }
+      ],
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": "저장된 로그인 정보로 빠르게 로그인하고 앱 잠금을 푸는 데 Face ID를 사용합니다.",
+          "configureAndroidBackup": true
+        }
       ]
     ],
     "experiments": {
       "typedRoutes": false
     },
     "extra": {
-      "nativeRev": 2,
+      "nativeRev": 3,
       "router": {},
       "eas": {
         "projectId": "cfaeff49-5bc0-49a6-9a8b-34f6d040b3f4"

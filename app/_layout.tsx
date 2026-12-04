@@ -16,6 +16,7 @@ import MobileFrame from '../src/components/MobileFrame';
 import { BootCurtain } from '../src/components/brand/BootCurtain';
 import { OtaUpdater } from '../src/components/OtaUpdater';
 import { AlertHost } from '../src/components/AlertHost';
+import { BioGate } from '../src/components/BioGate';
 import { preload3D } from '../src/components/body/avatar3d/Avatar3D';
 import { hideSplash, holdSplash } from '../src/components/brand/splash';
 
@@ -130,6 +131,8 @@ export default function RootLayout() {
   useEffect(() => {
     if (!isInitialized) return;
     const root = segments[0];
+    // 앱 안 웹뷰가 여는 화면(/embed) — 로그인과 무관하게 그대로 둔다(서버를 읽거나 쓰지 않는 화면만 둔다)
+    if (root === 'embed') return;
 
     if (!user) {
       if (root !== 'auth') router.replace('/auth/login');
@@ -165,11 +168,13 @@ export default function RootLayout() {
         <Stack.Screen name="profile" />
         <Stack.Screen name="coach" />
         <Stack.Screen name="project" />
+        <Stack.Screen name="embed" />
         <Stack.Screen name="subscribe" options={{ presentation: 'modal' }} />
       </Stack>
       </MobileFrame>
       <ConfettiLayer />
       <OtaUpdater />
+      <BioGate />
       <AlertHost />
       {boot && ready && user ? <BootCurtain onDone={() => setBoot(false)} /> : null}
     </ThemeProvider>

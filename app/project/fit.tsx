@@ -29,6 +29,7 @@ import { kg, pct0 } from '../../src/components/body/format';
 import type { BodyShape, UserProfile } from '../../src/types';
 import { SHAPE_GROUPS, SHAPE_STEP, fullShape, shapeName, type ShapeKey } from '../../src/components/body/shapeAxes';
 import { photoFit } from '../../src/services/photoFit';
+import { photoFitNative } from '../../src/components/body/PhotoFitWebView';
 import { useScreenSize } from '../../src/ui/screenSize';
 
 type Key = ShapeKey;
@@ -58,8 +59,8 @@ export default function FitScreen() {
   const insets = useSafeAreaInsets();
   const { width, height } = useScreenSize();
   const user = useAuthStore((st) => st.user);
-  // 사진으로 맞추기 — 웹에서 모두에게(12/4 밤 결정: 스토어 출시 전이라 먼저 열고 써 보며 다듬는다). 앱은 다음 빌드부터
-  const canPhoto = photoFit.available;
+  // 사진으로 맞추기 — 웹은 바로, 앱은 웹뷰가 든 1.1.0 빌드부터(12/4)
+  const canPhoto = photoFit.available || photoFitNative;
   const patchUser = useAuthStore((st) => st.patchUser);
   const profile = useAppStore((st) => st.profile);
   const setProfile = useAppStore((st) => st.setProfile);

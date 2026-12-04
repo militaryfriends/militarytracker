@@ -16,6 +16,7 @@ import {
 import { syncStore } from './revenuecat';
 import { claimByEmail, claimByPhone, importWaitlist, isPhone, normPhone } from './waitlist';
 import { assignOfferCode, importOfferCodes, offerCodeStats } from './offerCodes';
+import { deleteBioDevices, handleBio, type BioRequest } from './biometric';
 
 /** index.ts 의 setGlobalOptions 가 먼저 돌지만, 순서에 기대지 않도록 명시한다 */
 const REGION = 'asia-northeast3';
@@ -47,7 +48,9 @@ const kstDay = (): string =>
   new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
 // ─── 현재 상태 ─────────────────────────────────────────────────────────────
-export const subStatus = onCall(opts, async (req: CallableRequest<{ claim?: boolean; offerCode?: boolean }>) => {
+export const subStatus = onCall(opts, async (req: CallableRequest<{ claim?: boolean; offerCode?: boolean; bio?: BioRequest }>) => {
+  // 생체 로그인 — 로그인 전에도 불러야 해서 인증 확인보다 앞에 둔다(biometric.ts. 콜러블을 새로 만들지 않는 이유는 아래 offerCode 와 같다)
+  if (req.data?.bio) return handleBio(req);
   const uid = requireAuth(req);
   const acc = await loadAccount(uid, hasAdminClaim(req));
 
@@ -345,6 +348,7 @@ export const accountDelete = onCall({ ...opts, timeoutSeconds: 120 }, async (req
     ['bodyAnalyses', 'bodyProjects', 'checkins', 'bodyReports', 'aiReports']
       .map((c) => deleteByQuery(db.collection(c).where('userId', '==', uid)))
   )).reduce((a, b) => a + b, 0);
+  await deleteBioDevices(uid);
   await db.collection('promoAttempts').doc(uid).delete();
   await db.collection('aiCost').doc(uid).delete();
   await db.collection('coachState').doc(uid).delete();

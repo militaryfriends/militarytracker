@@ -22,6 +22,10 @@ import { ProBadge } from '../../src/components/ProLock';
 import { SUB_STATUS_LABEL } from '../../src/utils/subscription';
 import { PRO_NAME } from '../../src/config/entitlements';
 import { manageSubscriptionUrl } from '../../src/services/billingService';
+import {
+  BioError, appLockOn, bioConfirm, bioName, bioOwner, bioSupport, disableBioLogin, enableBioLogin, forgetBioLocal, setAppLock,
+  type BioSupport,
+} from '../../src/services/biometric';
 
 const THEME_OPTIONS = [
   { value: 'system', label: '시스템' },
@@ -88,9 +92,13 @@ export default function SettingsScreen() {
           text: '삭제',
           style: 'destructive',
           onPress: async () => {
+            // 되돌릴 수 없는 일 — 생체 인증이 되는 기기면 본인인지 한 번 더 본다(1.1.0 빌드부터)
+            const sup = await bioSupport();
+            if (sup.ok && !(await bioConfirm('계정 삭제 확인'))) return;
             try {
               // 서버(Admin SDK)가 지운다 — 재로그인 요구 없음
               await deleteUserAccount();
+              await forgetBioLocal();
               resetAll();
               router.replace('/auth/login');
             } catch {
@@ -171,6 +179,8 @@ export default function SettingsScreen() {
           </View>
         </View>
 
+        <SecurityRows />
+
         {/* AI 데이터 */}
         <Text style={s.sectionLabel}>AI 데이터</Text>
         <View style={s.card}>
@@ -198,6 +208,84 @@ export default function SettingsScreen() {
         </PressableScale>
       </Body>
     </Screen>
+  );
+}
+
+/**
+ * 보안 — 생체 로그인 · 앱 잠금(1.1.0 빌드부터, 앱 전용). 얼굴 · 지문이 등록된 기기에서만 보인다.
+ * 생체 로그인은 강한 생체 인증(지문 · Face ID)이 있는 기기만. 로그아웃해도 등록은 남는다.
+ */
+function SecurityRows() {
+  useThemeMode();
+  const uid = useAuthStore((st) => st.user?.uid);
+  const [sup, setSup] = useState<BioSupport | null>(null);
+  const [loginOn, setLoginOn] = useState(false);
+  const [lockOn, setLockOn] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    Promise.all([bioSupport(), bioOwner(), appLockOn()]).then(([a, owner, lock]) => {
+      if (!alive) return;
+      setSup(a);
+      setLoginOn(!!owner && owner.uid === uid);
+      setLockOn(lock);
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [uid]);
+  if (!sup?.ok) return null;
+  const name = bioName(sup.kind);
+
+  async function toggleLogin(v: boolean) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (v) await enableBioLogin(); else await disableBioLogin();
+      setLoginOn(v);
+    } catch (e) {
+      if (!(e instanceof BioError && e.code === 'cancel')) showAlert(v ? '켜지 못했어요' : '끄지 못했어요', e instanceof BioError ? e.message : '잠시 후 다시 해 주세요.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function toggleLock(v: boolean) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      // 켤 때도 끌 때도 본인 확인 — 남이 몰래 끄지 못하게
+      if (!(await bioConfirm(v ? '앱 잠금을 켭니다' : '앱 잠금을 끕니다'))) return;
+      await setAppLock(v);
+      setLockOn(v);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const sw = (value: boolean, onValueChange: (v: boolean) => void, label: string) => (
+    <Switch value={value} onValueChange={onValueChange} disabled={busy}
+      trackColor={{ false: colors.panel3, true: colors.ink }} thumbColor={value ? colors.bg : '#FFFFFF'}
+      {...webSwitch(colors.bg)} ios_backgroundColor={colors.panel3} accessibilityLabel={label} />
+  );
+  return (
+    <>
+      <Text style={s.sectionLabel}>보안</Text>
+      <View style={s.card}>
+        {sup.login ? (
+          <View style={[s.setRow, { marginTop: 0 }]}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.setTitle}>{name}로 로그인</Text>
+              <Text style={s.setSub}>로그아웃한 뒤 비밀번호 없이 다시 들어와요. 얼굴 · 지문 정보는 기기에만 있고 앱이나 서버로 오지 않습니다.</Text>
+            </View>
+            {sw(loginOn, toggleLogin, `${name}로 로그인`)}
+          </View>
+        ) : null}
+        <View style={[s.setRow, !sup.login && { marginTop: 0 }]}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.setTitle}>앱 잠금</Text>
+            <Text style={s.setSub}>앱을 열 때와 5분 넘게 나갔다 돌아올 때 {name}로 확인해요. 운동 중에는 묻지 않습니다.</Text>
+          </View>
+          {sw(lockOn, toggleLock, '앱 잠금')}
+        </View>
+      </View>
+    </>
   );
 }
 
