@@ -139,7 +139,7 @@ export default function ProjectStartScreen() {
       st.setPlan(plan);
       if (diet) st.setDiet(diet);
       patchUser({ onboardingDone: true, profile });
-      recordProfileWeight(user.uid, profile);
+      recordProfileWeight(user.uid, profile, a.createdAt);
       useOnboardDraft.getState().reset();
       note(4, '첫 체크인은 4주 뒤예요');
       setStep(5);

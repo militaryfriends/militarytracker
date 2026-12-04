@@ -22,6 +22,8 @@ export interface SigWeight {
   date: string;
   kg: number;
   createdAt?: string;
+  /** 'profile' = 온보딩 · 내 정보에서 체중을 새로 넣은 기록 — 추세는 여기서부터 다시 잰다(앱 trendWeight 와 같게) */
+  src?: string;
 }
 
 export interface SigProject {
@@ -236,10 +238,14 @@ export function computeSignals(i: SignalInput): SignalResult {
     : sinceBase >= 28 ? '지금 체크인하면 엔진이 계획을 다시 계산합니다' : `${28 - sinceBase}일 뒤 체크인 때 엔진이 계획을 다시 계산합니다`;
 
   // ── 체중 ──
-  const ws = i.weights
-    .map((w) => ({ t: tOf(w), kg: Number(w.kg) }))
+  const wsAll = i.weights
+    .map((w) => ({ t: tOf(w), kg: Number(w.kg), reset: w.src === 'profile' }))
     .filter((w) => Number.isFinite(w.t) && w.kg > 25 && w.kg < 300)
     .sort((a, b) => a.t - b.t);
+  // 체중을 새로 넣은 기록(온보딩 다시 · 내 정보 수정)이 있으면 그 앞 기록은 추세에 쓰지 않는다 —
+  // 72 → 98 로 고쳐 넣은 것을 "주 +8kg 으로 너무 빠르게 느는 중" 으로 읽지 않게(12/4 재검토)
+  const resetAt = wsAll.map((w) => w.reset).lastIndexOf(true);
+  const ws = resetAt >= 0 ? wsAll.slice(resetAt) : wsAll;
   const latest = ws.length ? ws[ws.length - 1] : null;
   /** 이번 달 계획 속도(kg/주) — 프로젝트가 있을 때만 */
   const planWk = i.project ? expectedWeeklyGain(i.project, i.now) : null;

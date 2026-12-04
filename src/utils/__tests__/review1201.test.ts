@@ -62,3 +62,18 @@ test('알레르기 — 기본 식단에서 유제품 · 견과 빼기, 편의점
   assert.ok(re && re.test('그릭요거트') && re.test('버터') && re.test('프로틴 음료 1개'));
   assert.equal(allergyRegex('없음'), null);
 });
+
+test('허리로 잰 몸의 근육 상한은 서서히 걸린다 — 허리 1cm 에 체지방이 튀지 않는다(12/4)', async () => {
+  const { estimateBodyComp } = await import('../bodyComp');
+  for (const [sex, heightCm, weightKg] of [['male', 175, 95], ['male', 180, 100], ['female', 162, 78]] as const) {
+    let prev: number | null = null;
+    for (let waistCm = 70; waistCm <= 120; waistCm++) {
+      const bf = estimateBodyComp({ sex, age: 30, heightCm, weightKg, waistCm }).bfPct;
+      if (prev !== null) {
+        assert.ok(bf >= prev - 1e-9, `${sex} ${weightKg}kg 허리 ${waistCm}: 체지방이 줄었다`);
+        assert.ok(bf - prev < 1.6, `${sex} ${weightKg}kg 허리 ${waistCm}: ${prev.toFixed(1)} → ${bf.toFixed(1)}`);
+      }
+      prev = bf;
+    }
+  }
+});

@@ -118,15 +118,19 @@ export function estimateBodyComp(i: BodyInput): BodyComp {
   // 키 · 체중만으로는 '근육이 아주 많은 몸'(M5)이라고 말할 근거가 없다(11/29 전수 점검 15건 — 키 145~152 · BMI 25 여성이
   // 키 보정 때문에 M5 로 나왔다). 근육 칸은 M4 안에서 멈추고, 넘친 몸무게는 지방 쪽으로 돌린다(체중은 그대로).
   // 허리 · 인바디가 있으면 그 값을 믿는다.
-  // 허리로 잰 몸도 체지방이 많으면(F4 중심 이상) 같은 상한 — 비만한 몸의 제지방에는 근육이 아닌 몫(수분 · 장기)이 커서
+  // 허리로 잰 몸도 체지방이 많으면 같은 상한을 **서서히** 건다 — 비만한 몸의 제지방에는 근육이 아닌 몫(수분 · 장기)이 커서
   // 운동을 처음 하는 비만한 사람이 "근육량 아주 많음" + 근육 큰 아바타로 나왔다(12/2 검수 7).
-  if (src === 'bmi' || (src === 'rfm' && bfPct >= GRID[i.sex].fat[3])) {
+  // 세기 t: 체지방 F4 중심에서 0 → F5 중심에서 1. (12/2 에는 F4 중심에서 한 번에 걸어, 허리 1~2cm 차이로 체지방이
+  // 몇 %p 씩 튀고 체지방 22% 남짓의 근육 많은 몸까지 깎였다 — 12/4 재검토에서 고침.) 키 · 체중만일 때는 t = 1.
+  const fatG = GRID[i.sex].fat;
+  const t = src === 'bmi' ? 1 : src === 'rfm' ? Math.min(1, Math.max(0, (bfPct - fatG[3]) / (fatG[4] - fatG[3]))) : 0;
+  if (t > 0) {
     const g = GRID[i.sex].mus;
     const cap = g[3] + (g[4] - g[3]) * 0.45;
     const h = i.heightCm / 100;
     const ffmCap = (cap - 6.1 * (1.8 - h)) * h * h;
     if (ffmKg > ffmCap) {
-      ffmKg = ffmCap;
+      ffmKg -= t * (ffmKg - ffmCap);
       fmKg = i.weightKg - ffmKg;
       bfPct = Math.min(60, (fmKg / i.weightKg) * 100);
     }

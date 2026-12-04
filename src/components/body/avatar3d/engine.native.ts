@@ -209,8 +209,9 @@ function dequantize(T: THREE, root: import('three').Object3D) {
       const a = g.getAttribute(name);
       if (a) g.setAttribute(name, flat(a));
     }
-    for (const name of Object.keys(g.morphAttributes)) {
-      g.morphAttributes[name] = g.morphAttributes[name].map((a) => flat(a) as import('three').BufferAttribute);
+    const morphs = g.morphAttributes as Record<string, Parameters<typeof flat>[0][]>;
+    for (const name of Object.keys(morphs)) {
+      morphs[name] = morphs[name].map((a) => flat(a));
     }
   });
 }

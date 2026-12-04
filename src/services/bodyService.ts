@@ -9,7 +9,7 @@
  * 쓰기는 withTimeout — 오프라인이면 8초 뒤 queued 로 돌려주고 SDK 큐가 연결되면 올린다.
  */
 import {
-  collection, doc, getDoc, getDocs, limit as fsLimit, orderBy, query, setDoc, updateDoc, where,
+  collection, doc, getDoc, getDocsFromServer, limit as fsLimit, orderBy, query, setDoc, updateDoc, where,
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { SaveTimeout, withTimeout } from './workoutService';
@@ -57,8 +57,10 @@ export async function setAnalysisDecision(id: string, decision: AnalysisDecision
 }
 
 /** 가장 최근 분석 1건 (새 기기 · 재설치) */
+// 아래 세 조회는 서버 답만 믿는다(getDocsFromServer) — 오프라인에서 getDocs 는 실패 대신 '빈 결과'를 돌려줘,
+// 앱을 켤 때마다 프로젝트를 서버와 맞춰 보는 syncBody 가 지하 · 비행기 모드에서 진행 중인 프로젝트를 기기에서 지울 수 있었다(12/4 재검토).
 export async function fetchLatestAnalysis(uid: string): Promise<BodyAnalysis | null> {
-  const snap = await getDocs(query(
+  const snap = await getDocsFromServer(query(
     collection(db, 'bodyAnalyses'), where('userId', '==', uid), orderBy('createdAt', 'desc'), fsLimit(1),
   ));
   const d = snap.docs[0];
@@ -67,7 +69,7 @@ export async function fetchLatestAnalysis(uid: string): Promise<BodyAnalysis | n
 
 /** 진행 중(또는 멈춘) 프로젝트 — 가장 최근 시작한 것 */
 export async function fetchActiveProject(uid: string): Promise<BodyProject | null> {
-  const snap = await getDocs(query(
+  const snap = await getDocsFromServer(query(
     collection(db, 'bodyProjects'), where('userId', '==', uid), orderBy('startedAt', 'desc'), fsLimit(3),
   ));
   const hit = snap.docs.find((d) => ['active', 'paused'].includes((d.data() as BodyProject).status));
@@ -75,7 +77,7 @@ export async function fetchActiveProject(uid: string): Promise<BodyProject | nul
 }
 
 export async function fetchCheckins(uid: string, projectId: string): Promise<Checkin[]> {
-  const snap = await getDocs(query(
+  const snap = await getDocsFromServer(query(
     collection(db, 'checkins'), where('userId', '==', uid), orderBy('createdAt', 'desc'), fsLimit(24),
   ));
   return snap.docs

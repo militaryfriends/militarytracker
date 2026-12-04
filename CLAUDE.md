@@ -113,6 +113,7 @@ git merge --ff-only --autostash FETCH_HEAD && git update-ref refs/remotes/origin
   새 컬렉션을 붙일 때도 같은 방식으로. 합치기는 `src/utils/merge.ts`.
 - **진행 중인 프로젝트는 앱을 켤 때(웹은 새로고침)마다 한 번 서버와 맞춰 본다**(`syncBody` · 읽기 최대 3건, 12/1) — 기기 캐시가 어긋나면 사흘 동안 옛 프로젝트가 남았다.
   웹은 다른 창이 저장본(`mt-app-store`)을 바꾸면 이 창도 다시 읽는다(`appStore.ts` storage 이벤트).
+  **서버 답으로 기기 값을 덮어쓰는 조회는 `getDocsFromServer`** — 오프라인에서 `getDocs` 는 실패가 아니라 빈 결과를 줘서, 그대로 믿으면 기기 값이 지워진다(12/4 `bodyService`).
 - **체중 기준**: 온보딩 · 내 정보에서 체중을 넣으면 `weights` 에 `src: 'profile'` 기록이 남고(`services/profileWeight.ts`), 추세(`trendWeight`)는 그 기록부터 다시 잰다.
   식단 탭의 유지 칼로리 · BMI 는 하루 목표와 같은 체중(프로젝트 중이면 이번 달 예상 체중)으로 계산한다.
 - **사용자가 만드는 문서 id 는 `stableDocId(uid, createdAt)`.** 재시도해도 같은 문서를 덮어써 중복이 없다 — addDoc(무작위 id) 금지.

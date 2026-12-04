@@ -167,12 +167,12 @@ export default function ProjectsScreen() {
         setPlan(plan);
         setProfile(profile);
         patchUser({ onboardingDone: true, profile });
-        recordProfileWeight(user.uid, profile);
+        recordProfileWeight(user.uid, profile, a.createdAt);
       } else if (redo) {
         await saveProfile(user.uid, profile);
         setProfile(profile);
         patchUser({ profile });
-        recordProfileWeight(user.uid, profile);
+        recordProfileWeight(user.uid, profile, a.createdAt);
       }
       const next = { ...a, decision: 'declined' as const };
       setAnalysis(next);

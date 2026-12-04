@@ -52,7 +52,8 @@ export async function loadSignals(uid: string, exNames: Record<string, string>, 
     });
     const weights: SigWeight[] = weightsS.docs.map((d) => {
       const x = d.data();
-      return { date: String(x.date ?? ''), kg: num(x.kg), createdAt: typeof x.createdAt === 'string' ? x.createdAt : undefined };
+      return { date: String(x.date ?? ''), kg: num(x.kg), createdAt: typeof x.createdAt === 'string' ? x.createdAt : undefined,
+        ...(x.src === 'profile' ? { src: 'profile' } : {}) };
     });
     const active = projS.docs.find((d) => d.get('status') === 'active');
     let project: SigProject | null = null;
