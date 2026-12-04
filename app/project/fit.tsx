@@ -59,7 +59,7 @@ export default function FitScreen() {
   const insets = useSafeAreaInsets();
   const { width, height } = useScreenSize();
   const user = useAuthStore((st) => st.user);
-  // 사진으로 맞추기 — 웹은 바로, 앱은 웹뷰가 든 1.1.0 빌드부터(12/4)
+  // 사진으로 맞추기 — 웹은 바로, 앱은 웹뷰가 든 1.1.1 빌드부터(12/4)
   const canPhoto = photoFit.available || photoFitNative;
   const patchUser = useAuthStore((st) => st.patchUser);
   const profile = useAppStore((st) => st.profile);

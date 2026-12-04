@@ -1,5 +1,5 @@
 /**
- * 생체 인증(Face ID · 지문) — 생체 로그인 · 앱 잠금 · 민감 작업 확인 (2026-12-04, 1.1.0 빌드부터).
+ * 생체 인증(Face ID · 지문) — 생체 로그인 · 앱 잠금 · 민감 작업 확인 (2026-12-04, 1.1.1 빌드부터).
  *
  * 얼굴 · 지문 정보는 앱이 받지 않는다. 기기가 맞다/아니다만 알려 준다.
  *  · 생체 로그인: 서버가 준 비밀값을 '생체 확인이 있어야 읽히는' 보관함에 넣어 두고, 로그아웃 뒤에 그 값으로
@@ -7,7 +7,7 @@
  *    저절로 무효가 된다 — 그때는 비밀번호로 한 번 로그인해 다시 켠다. 로그아웃해도 등록은 남는다.
  *  · 앱 잠금: 기기 안에서만(서버 없음). 켜면 앱을 열 때와 5분 넘게 나갔다 올 때 묻는다. 기본은 꺼짐.
  *
- * 네이티브 모듈(expo-local-authentication · expo-secure-store)은 1.1.0 빌드부터 들어 있다.
+ * 네이티브 모듈(expo-local-authentication · expo-secure-store)은 1.1.1 빌드부터 들어 있다.
  * 옛 빌드 · 웹 · Expo Go 에서는 모듈이 없거나 못 써서 전부 '지원 안 함'으로 답한다(버튼 · 카드가 숨는다) — 코드 푸시가 먼저 가도 안 깨진다.
  */
 import { Platform } from 'react-native';
@@ -15,14 +15,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { httpsCallable } from 'firebase/functions';
 import { signInWithCustomToken } from 'firebase/auth';
 import { auth, functions } from './firebase';
-import { nativeRev, NATIVE_REV_110 } from '../utils/nativeBuild';
+import { nativeRev, NATIVE_REV_BIO } from '../utils/nativeBuild';
 
 type LA = typeof import('expo-local-authentication');
 type SS = typeof import('expo-secure-store');
 let la: LA | null = null;
 let ss: SS | null = null;
-// 1.1.0 빌드(nativeRev 3)부터 — 옛 빌드는 모듈이 없다
-if (Platform.OS !== 'web' && nativeRev() >= NATIVE_REV_110) {
+// 1.1.1 빌드(nativeRev 3)부터 — 옛 빌드는 모듈이 없다
+if (Platform.OS !== 'web' && nativeRev() >= NATIVE_REV_BIO) {
   try { la = require('expo-local-authentication') as LA; } catch { la = null; }
   try { ss = require('expo-secure-store') as SS; } catch { ss = null; }
 }

@@ -339,11 +339,15 @@ node scripts/coach-eval/run-live.cjs --tag <이름> --judge   # 실제 모델 �
 - **Anthropic 키 로컬 사본은 `functions/.secret.local`**(`ANTHROPIC_API_KEY=…` 한 줄, gitignore). 평가 · 에뮬레이터가 읽는다.
   서버 비밀값은 그 파일에서 넣는다: `grep ^ANTHROPIC_API_KEY= functions/.secret.local | cut -d= -f2- | npx firebase-tools functions:secrets:set ANTHROPIC_API_KEY --data-file -` → 함수 재배포.
 
-## 생체 인증 · 앱 안 웹뷰 (2026-12-04, nativeRev 3 빌드부터)
+## 생체 인증 · 앱 안 웹뷰 (2026-12-04, 1.1.1 = nativeRev 3 빌드부터)
 
 - **네이티브 모듈 3개가 새로 들어갔다**: `expo-local-authentication` · `expo-secure-store` · `react-native-webview`. app.json `extra.nativeRev` 3.
-  이 모듈을 쓰는 코드는 **`nativeRev() >= NATIVE_REV_110`(`src/utils/nativeBuild.ts`)일 때만 모듈을 불러온다** — 같은 1.1.0 인 옛 빌드(nativeRev 2)도
-  같은 코드 푸시를 받는데, 파일 맨 위에서 `import 'react-native-webview'` 를 하면 켜지다 죽는다. 새 네이티브 모듈을 더할 때도 같은 방식으로.
+  **이 모듈이 든 빌드는 1.1.1 부터**(1.1.0 은 12/4 에 두 스토어 모두 승인 · 출시 대기 상태여서 그대로 두고, 새 기능은 1.1.1 로 심사).
+  이 모듈을 쓰는 코드는 **`nativeRev() >= NATIVE_REV_BIO`(`src/utils/nativeBuild.ts`)일 때만 모듈을 불러온다** — 1.1.0 빌드(nativeRev 2)에도
+  같은 코드를 코드 푸시로 보내는데, 파일 맨 위에서 `import 'react-native-webview'` 를 하면 켜지다 죽는다. 새 네이티브 모듈을 더할 때도 같은 방식으로.
+- **코드 푸시는 버전마다 따로 나간다**(`runtimeVersion` = 앱 버전). main(app.json 1.1.1)에서 `eas update` 를 돌리면 1.1.1 앱만 받는다.
+  1.1.0 앱에 보내려면 **`ota/1.1.0` 브랜치**(main 과 같은 코드, app.json 버전만 1.1.0)에서 돌린다: `git checkout ota/1.1.0 && git merge main`(버전 줄은 1.1.0 유지) → `eas update --channel production …` → `git checkout main`.
+  1.1.0 사용자가 다 1.1.1 로 넘어가면 이 브랜치는 버린다.
 - **생체 로그인**(`src/services/biometric.ts` · 서버 `functions/src/biometric.ts`): 서버가 만든 비밀값을 생체 확인이 있어야 읽히는 보관함에 두고,
   로그아웃 뒤 그 값으로 커스텀 토큰을 받는다. 서버는 해시만(`biometricDevices`, 계정당 5대). **새 콜러블이 아니라 `subStatus({ bio })`**(공개 호출 설정 문제).
   커스텀 토큰에는 함수 서비스 계정(`…-compute@developer`)의 **서비스 계정 토큰 생성자** 역할이 필요하다(12/4 콘솔에서 자기 자신에게 부여).

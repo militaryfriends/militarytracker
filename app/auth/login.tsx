@@ -92,7 +92,7 @@ export default function LoginScreen() {
   const startAt = init.at;
   const [ready, setReady] = useState(startAt >= init.T.up.d);
   const pwRef = useRef<TextInputInstance>(null);
-  // 이 기기에 생체 로그인을 켜 둔 계정이 있으면 버튼을 보인다(1.1.0 빌드부터 — 모듈이 없으면 안 보인다)
+  // 이 기기에 생체 로그인을 켜 둔 계정이 있으면 버튼을 보인다(1.1.1 빌드부터 — 모듈이 없으면 안 보인다)
   const [bio, setBio] = useState<{ kind: BioKind; email: string } | null>(null);
   useEffect(() => {
     let alive = true;

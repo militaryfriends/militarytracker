@@ -92,7 +92,7 @@ export default function SettingsScreen() {
           text: '삭제',
           style: 'destructive',
           onPress: async () => {
-            // 되돌릴 수 없는 일 — 생체 인증이 되는 기기면 본인인지 한 번 더 본다(1.1.0 빌드부터)
+            // 되돌릴 수 없는 일 — 생체 인증이 되는 기기면 본인인지 한 번 더 본다(1.1.1 빌드부터)
             const sup = await bioSupport();
             if (sup.ok && !(await bioConfirm('계정 삭제 확인'))) return;
             try {
@@ -212,7 +212,7 @@ export default function SettingsScreen() {
 }
 
 /**
- * 보안 — 생체 로그인 · 앱 잠금(1.1.0 빌드부터, 앱 전용). 얼굴 · 지문이 등록된 기기에서만 보인다.
+ * 보안 — 생체 로그인 · 앱 잠금(1.1.1 빌드부터, 앱 전용). 얼굴 · 지문이 등록된 기기에서만 보인다.
  * 생체 로그인은 강한 생체 인증(지문 · Face ID)이 있는 기기만. 로그아웃해도 등록은 남는다.
  */
 function SecurityRows() {
