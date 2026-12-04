@@ -245,7 +245,16 @@ export interface PhotoProfile {
   pit: number;
   /** 가랑이 높이 짐작(키 대비) — 윤곽에서 틈이 닫히는 곳. 허벅지가 붙은 몸은 실제보다 낮게 나오므로 풀이의 출발점으로만 쓴다 */
   crotch0: number;
+  /**
+   * 높이마다 잰 폭 · 두께 가운데 옷이 덮은 비율(0~1) — 분리 모델이 옷과 살을 가려 줄 때만.
+   * 옷은 몸보다 크다(헐렁한 반바지는 허리를 9cm 크게 읽게 했다). 살이 보이는 줄이 충분하면 옷이 덮은 줄은 덜 믿는다.
+   */
+  clothF?: Float64Array;
+  clothS?: Float64Array;
+  /** none = 옷 정보 없음 · 거의 맨몸 / partial = 일부만 덮임(덮인 줄을 덜 믿는다) / full = 거의 다 덮임(가려 믿을 줄이 없다 — 그대로 풀고 알린다) */
+  cloth: ClothMode;
 }
+export type ClothMode = 'none' | 'partial' | 'full';
 export const PROFILE_N = 400;
 
 /** 촘촘한 윤곽에서 높이 t 의 값(사이는 직선으로) */
@@ -277,23 +286,49 @@ export function checkFront(front: Mask): MaskAnchors & { crotch: number; pit: nu
   return { ...an, crotch: an.crotch, pit: an.pit };
 }
 
-export function photoProfile(front: Mask, side: Mask): PhotoProfile {
+/** [a, b) 구간에서 옷인 칸 수(소수 경계는 칸으로 어림) */
+function clothIn(c: Mask, y: number, a: number, b: number): number {
+  const row = Math.min(c.h - 1, Math.max(0, Math.round(y))) * c.w;
+  let n = 0;
+  for (let x = Math.max(0, Math.round(a)); x < Math.min(c.w, Math.round(b)); x++) if (c.a[row + x] >= 0.5) n++;
+  return n;
+}
+
+export function photoProfile(front: Mask, side: Mask, cloth: { front?: Mask | null; side?: Mask | null } = {}): PhotoProfile {
   const an = checkFront(front);
   const H = an.floor - an.top;
   const hipRun = runsOf(front, an.crotch - 0.03 * H).find(([a, b]) => a <= an.cx && an.cx <= b);
   const half = hipRun ? Math.max(an.cx - hipRun[0], hipRun[1] - an.cx) * 1.12 : H * 0.2;
   const f = new Float64Array(PROFILE_N).fill(NaN), s = new Float64Array(PROFILE_N).fill(NaN);
+  const cf = cloth.front && cloth.front.w === front.w && cloth.front.h === front.h ? cloth.front : null;
+  const cs = cloth.side && cloth.side.w === side.w && cloth.side.h === side.h ? cloth.side : null;
+  const clothF = new Float64Array(PROFILE_N), clothS = new Float64Array(PROFILE_N);
   for (let i = 0; i < PROFILE_N; i++) {
-    const t = i / (PROFILE_N - 1);
-    let w = 0;
-    for (const [a, b] of runsOf(front, an.floor - 0.5 - t * (H - 1))) if (Math.abs((a + b) / 2 - an.cx) <= half) w += b - a;
-    if (w > 0) f[i] = w / H;
+    const t = i / (PROFILE_N - 1), y = an.floor - 0.5 - t * (H - 1);
+    let w = 0, c = 0;
+    for (const [a, b] of runsOf(front, y)) if (Math.abs((a + b) / 2 - an.cx) <= half) { w += b - a; if (cf) c += clothIn(cf, y, a, b); }
+    if (w > 0) { f[i] = w / H; clothF[i] = Math.min(1, c / w); }
   }
   const sb = maskBox(side);
   const Hs = sb.floor - sb.top;
   for (let i = 0; i < PROFILE_N; i++) {
-    const e = extent(side, sb.floor - 0.5 - (i / (PROFILE_N - 1)) * (Hs - 1));
-    if (e) s[i] = (e[1] - e[0]) / Hs;
+    const y = sb.floor - 0.5 - (i / (PROFILE_N - 1)) * (Hs - 1);
+    const e = extent(side, y);
+    if (e) { s[i] = (e[1] - e[0]) / Hs; if (cs) clothS[i] = Math.min(1, clothIn(cs, y, e[0], e[1]) / Math.max(1, e[1] - e[0])); }
   }
-  return { front: f, side: s, pit: (an.floor - an.pit) / H, crotch0: (an.floor - an.crotch) / H };
+  // 옷 가장자리(허리 밴드 · 밑단)는 바로 옆 줄까지 부풀린다 — 옷이 덮은 범위를 위아래로 키의 1.5% 넓혀 본다
+  const spread = (c: Float64Array) => {
+    const k = Math.round(0.015 * PROFILE_N), o = new Float64Array(PROFILE_N);
+    for (let i = 0; i < PROFILE_N; i++) { let m = 0; for (let j = Math.max(0, i - k); j <= Math.min(PROFILE_N - 1, i + k); j++) if (c[j] > m) m = c[j]; o[i] = m; }
+    c.set(o);
+  };
+  if (cf) spread(clothF);
+  if (cs) spread(clothS);
+  const pit = (an.floor - an.pit) / H;
+  // 재는 구간(무릎 위쯤 ~ 겨드랑이)에서 옷이 덮은 줄의 비율로 방식을 정한다
+  let rows = 0, covered = 0;
+  if (cf) for (let i = Math.round(0.15 * PROFILE_N); i < pit * PROFILE_N; i++) { rows++; if (clothF[i] > 0.5) covered++; }
+  const share = rows ? covered / rows : 0;
+  const mode: ClothMode = share < 0.08 ? 'none' : share > 0.8 ? 'full' : 'partial';
+  return { front: f, side: s, pit, crotch0: (an.floor - an.crotch) / H, cloth: mode, ...(cf ? { clothF, ...(cs ? { clothS } : {}) } : {}) };
 }

@@ -119,3 +119,37 @@ test('자세 점: 발끝 아래 · 몸 바깥의 얼룩을 지운다(머리 위�
   assert.equal(conf[60 * w + 2], 0);      // 몸 바깥
   assert.equal(conf[60 * w + 45], 1);
 });
+
+test('사진 맞추기: 옷이 덮은 곳을 알면 헐렁한 반바지에 덜 속는다', () => {
+  const mesh = load('male');
+  const truth = { f: 3, m: 3, belly: 0.1, lower: 0, pelvis: 0 };
+  const pos = posed(mesh, morphOf(mesh, truth));
+  const cam = { yaw: 0, dist: 1.6, height: 0.55 };
+  const front = renderMask(mesh, armsOut(mesh, pos, 35), 'front', cam, 300);
+  const side = renderMask(mesh, pos, 'side', cam, 300, { noArms: true });
+  // 반바지: 키의 28~58% 높이를 좌우 · 앞뒤로 부풀리고(가운데 틈은 그대로) 그 범위를 '옷'으로 표시
+  const baggy = (m: typeof front) => {
+    const a = new Float32Array(m.a), c = new Float32Array(m.a.length);
+    let top = -1, bot = -1;
+    for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (m.a[y * m.w + x] >= 0.5) { if (top < 0) top = y; bot = y; }
+    const H = bot - top, pad = Math.round(0.018 * H);
+    for (let y = Math.round(bot - 0.58 * H); y <= Math.round(bot - 0.28 * H); y++) {
+      let x0 = -1, x1 = -1;
+      for (let x = 0; x < m.w; x++) if (m.a[y * m.w + x] >= 0.5) { if (x0 < 0) x0 = x; x1 = x; }
+      if (x0 < 0) continue;
+      for (let x = x0 - pad; x <= x1 + pad; x++) {
+        if (x < x0 || x > x1) a[y * m.w + x] = 1;
+        if (a[y * m.w + x] >= 0.5) c[y * m.w + x] = 1;
+      }
+    }
+    return { mask: { w: m.w, h: m.h, a }, cloth: { w: m.w, h: m.h, a: c } };
+  };
+  const bf = baggy(front), bs = baggy(side);
+  const base = { sex: 'male' as const, coord: { f: 3, m: 3 }, bfPct: 17, heightCm: 175, front: bf.mask, side: bs.mask };
+  const w0 = waistCm(mesh, pos, 175);
+  const blind = runPhotoFit(mesh, base), aware = runPhotoFit(mesh, { ...base, clothFront: bf.cloth, clothSide: bs.cloth });
+  assert.equal(blind.cloth, 'none');
+  assert.equal(aware.cloth, 'partial');
+  assert.ok(blind.waistCm - w0 > 3, `옷을 모르면 크게 읽는다 ${(blind.waistCm - w0).toFixed(1)}`);
+  assert.ok(Math.abs(aware.waistCm - w0) < 2.5, `옷을 알면 ${(aware.waistCm - w0).toFixed(1)}`);
+});

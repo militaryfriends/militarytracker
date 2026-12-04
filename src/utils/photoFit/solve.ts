@@ -8,7 +8,7 @@
  */
 import { morphFor, type Shape } from '../../components/body/avatar3d/morph';
 import { posed, type FitMesh, type FitMorphKey } from './mesh';
-import { makeScratch, modelProfile, N_ROWS, rowFrac, sampleProfile, type Camera, type Features, type PhotoProfile, type ProfileScratch } from './features';
+import { makeScratch, modelProfile, N_ROWS, PROFILE_N, rowFrac, sampleProfile, type Camera, type Features, type PhotoProfile, type ProfileScratch } from './features';
 
 export interface FitParams {
   /** 살 좌표 1~6 (5 너머는 고도 체지방) · 근육 좌표 1~5 */
@@ -92,21 +92,35 @@ const weightOf = (r: number) => (Math.abs(r) <= HUBER ? 1 : Math.sqrt(HUBER / Ma
  */
 const CROTCH_PRIOR = 0.15;
 const CROTCH_FLOOR = 1.5;
-const N_RES = N_ROWS * 2 + 2;
+/**
+ * 옷이 덮은 줄을 덜 믿는 정도 — 다 덮인 줄의 무게는 1 − CLOTH_TRUST_CUT. 살이 보이는 줄이 섞여 있을 때만(cloth = partial).
+ * 그러면 엉덩이 · 허벅지 줄이 약해져 하체 · 골반 축이 떠다닐 수 있어, 그때만 '보통'(0) 쪽으로 약하게 당긴다.
+ */
+const CLOTH_TRUST_CUT = 0.97;
+const SHAPE_PRIOR = 0.004;
+const N_RES = N_ROWS * 2 + 4;
+const clothAt = (p: Float64Array | undefined, t: number) => (p ? p[Math.min(PROFILE_N - 1, Math.max(0, Math.round(t * (PROFILE_N - 1))))] : 0);
 
 /** 모델 − 사진. 사진은 "모델의 줄이 사진에서는 어느 높이인가"(구간별로 늘려 맞춤)에서 읽는다 */
-function residuals(ev: Evaluator, p: FitParams, target: PhotoProfile, out: Float64Array): void {
+function residuals(ev: Evaluator, p: FitParams, target: PhotoProfile, out: Float64Array, wsum?: Float64Array): void {
   const f = ev.features(p);
   const pf = { crotch: p.crotch, pit: target.pit };
   for (let r = 0; r < N_ROWS; r++) {
     const t = rowFrac(r, pf);
     const a = f.front[r] - sampleProfile(target.front, t);
     const b = f.side[r] - sampleProfile(target.side, t);
-    out[r] = Number.isFinite(a) ? a : 0;
-    out[N_ROWS + r] = Number.isFinite(b) ? b : 0;
+    const partial = target.cloth === 'partial';
+    const wa = partial ? 1 - CLOTH_TRUST_CUT * clothAt(target.clothF, t) : 1;
+    const wb = partial ? 1 - CLOTH_TRUST_CUT * clothAt(target.clothS ?? target.clothF, t) : 1;
+    out[r] = Number.isFinite(a) ? a * wa : 0;
+    out[N_ROWS + r] = Number.isFinite(b) ? b * wb : 0;
+    if (wsum) { wsum[r] = Number.isFinite(a) ? wa : 0; wsum[N_ROWS + r] = Number.isFinite(b) ? wb : 0; }
   }
   out[N_ROWS * 2] = CROTCH_PRIOR * (p.crotch - f.fracs.crotch);
   out[N_ROWS * 2 + 1] = CROTCH_FLOOR * Math.max(0, target.crotch0 - p.crotch);
+  const prior = target.cloth === 'partial' ? SHAPE_PRIOR : 0;
+  out[N_ROWS * 2 + 2] = prior * p.lower;
+  out[N_ROWS * 2 + 3] = prior * p.pelvis;
 }
 
 function solveLinear(A: number[][], b: number[]): number[] | null {
@@ -194,9 +208,10 @@ export function fit(mesh: FitMesh, target: PhotoProfile, opt: FitOptions = {}): 
     total += res.it;
     if (!best || res.cost < best.cost) best = res;
   }
-  const r = new Float64Array(N_RES);
-  residuals(ev, best!.p, target, r);
-  let ss = 0;
-  for (let i = 0; i < N_ROWS * 2; i++) ss += r[i] ** 2;
-  return { params: best!.p, rmsPct: Math.sqrt(ss / (N_ROWS * 2)) * 100, rows: N_ROWS * 2, iterations: total };
+  const r = new Float64Array(N_RES), w = new Float64Array(N_ROWS * 2);
+  residuals(ev, best!.p, target, r, w);
+  // 덜 믿은 줄은 판정에서도 그만큼만 센다(옷이 덮은 줄이 안 맞는 건 당연하다)
+  let ss = 0, ws = 0;
+  for (let i = 0; i < N_ROWS * 2; i++) { ss += r[i] ** 2; ws += w[i] ** 2; }
+  return { params: best!.p, rmsPct: Math.sqrt(ss / Math.max(1e-9, ws)) * 100, rows: N_ROWS * 2, iterations: total };
 }

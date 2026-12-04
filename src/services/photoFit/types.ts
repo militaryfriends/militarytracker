@@ -8,6 +8,8 @@ export type PhotoKind = 'front' | 'side';
 /** 사진 한 장에서 따낸 것 — 사진 자체는 기기 밖으로 나가지 않고, 저장하지도 않는다 */
 export interface Segmented {
   mask: Mask;
+  /** 옷이 덮은 곳(마스크와 같은 크기, 0~1) — 분리 모델이 가려 주면 */
+  cloth?: Mask;
   /** 화면에 보여 줄 잘라낸 사진(메모리 안의 주소 — 화면을 떠나면 버린다) */
   cropUrl: string;
   /** 자세 점을 찾아 사람 범위를 잘랐는가 — 못 찾았으면 발밑 얼룩을 못 걸렀을 수 있다 */

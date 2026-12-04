@@ -47,7 +47,7 @@ if (!fs.existsSync(lab)) { console.error('.cache/fitlab.js 가 없습니다 — 
   await page.goto('http://fitlab.test/');
   await page.addScriptTag({ url: 'http://fitlab.test/fitlab.js' });
 
-  const out = await page.evaluate(async ({ N, SEED, wantShots }) => {
+  const out = await page.evaluate(async ({ N, SEED, wantShots, noCloth }) => {
     const L = globalThis.fitlab;
     let seed = SEED >>> 0;
     const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -81,11 +81,11 @@ if (!fs.existsSync(lab)) { console.error('.cache/fitlab.js 가 없습니다 — 
           const t0 = performance.now();
           const a = await L.segment(fb, 'front'), b = await L.segment(sb, 'side');
           const t1 = performance.now();
-          const r = L.runPhotoFit(bare, { sex, coord, bfPct: 20, heightCm: hCm, front: a.mask, side: b.mask });
+          const r = L.runPhotoFit(bare, { sex, coord, bfPct: 20, heightCm: hCm, front: a.mask, side: b.mask, ...(noCloth ? {} : { clothFront: a.cloth, clothSide: b.cloth }) });
           const t2 = performance.now();
           const bx = L.maskBounds(a.mask);
           Object.assign(row, {
-            ok: true, quality: r.quality, rms: r.rmsPct, waist: r.waistCm, free: r.free, shape: r.shape, pinned: r.pinned,
+            ok: true, cloth: r.cloth, quality: r.quality, rms: r.rmsPct, waist: r.waistCm, free: r.free, shape: r.shape, pinned: r.pinned,
             hints: [a.hint, b.hint].filter(Boolean), noPose: !a.pose || !b.pose,
             segMs: t1 - t0, fitMs: t2 - t1, personPx: bx ? bx.y1 - bx.y0 : 0, maskH: a.mask.h,
           });
@@ -100,7 +100,7 @@ if (!fs.existsSync(lab)) { console.error('.cache/fitlab.js 가 없습니다 — 
       }
     }
     return { rows, shots };
-  }, { N, SEED, wantShots: !!SHOTS });
+  }, { N, SEED, wantShots: !!SHOTS, noCloth: !!process.env.NO_CLOTH });
   await br.close();
 
   if (SHOTS) {
@@ -120,6 +120,7 @@ if (!fs.existsSync(lab)) { console.error('.cache/fitlab.js 가 없습니다 — 
     console.log(`  허리: 평균 오차 ${mean(dW.map(Math.abs)).toFixed(1)}cm · 90% ${p90(dW.map(Math.abs)).toFixed(1)}cm · 치우침 ${mean(dW) >= 0 ? '+' : ''}${mean(dW).toFixed(1)}cm`);
     console.log(`  살 좌표: 평균 오차 ${mean(ok.map((r) => Math.abs(r.free.f - r.t.f))).toFixed(2)}칸 · 치우침 ${mean(ok.map((r) => r.free.f - r.t.f)).toFixed(2)}칸    근육: ${mean(ok.map((r) => Math.abs(r.free.m - r.t.m))).toFixed(2)}칸`);
     console.log(`  그림 축(묶은 풀이, 그려진 값): 배 ${mean(ok.map((r) => Math.abs(r.pinned.belly - r.t.belly))).toFixed(2)} · 하체 ${mean(ok.map((r) => Math.abs(r.pinned.lower - r.t.lower))).toFixed(2)} · 골반 ${mean(ok.map((r) => Math.abs(r.pinned.pelvis - r.t.pelvis))).toFixed(2)}`);
+    console.log(`  옷 다루기: 없음 ${ok.filter((r) => r.cloth === 'none').length} · 일부 ${ok.filter((r) => r.cloth === 'partial').length} · 전부 ${ok.filter((r) => r.cloth === 'full').length}`);
     console.log(`  귀띔이 붙은 사진 묶음 ${ok.filter((r) => r.hints.length).length}개(돌아섬 · 팔 내림으로 읽음 — 여기서는 전부 잘못 읽은 것) · 자세 점 못 찾음 ${ok.filter((r) => r.noPose).length}개`);
     console.log(`  윤곽 속 사람 키 ${Math.round(mean(ok.map((r) => r.personPx)))}px / ${ok[0].maskH}px   분리 ${Math.round(mean(ok.map((r) => r.segMs)))}ms(두 장) · 풀이 ${Math.round(mean(ok.map((r) => r.fitMs)))}ms`);
   }

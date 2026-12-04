@@ -63,15 +63,20 @@ const canvasOf = (w: number, h: number) => {
   return c;
 };
 
-/** 사람일 확률(= 1 − 배경일 확률) */
-function personConf(seg: SegmenterLike, img: HTMLCanvasElement): { conf: Float32Array; w: number; h: number } {
+/** selfie_multiclass 의 갈래: 0 배경 · 1 머리카락 · 2 몸 피부 · 3 얼굴 피부 · 4 옷 · 5 그 밖(소지품) */
+const CLASS_CLOTHES = 4;
+
+/** 사람일 확률(= 1 − 배경일 확률) · 옷일 확률 */
+function personConf(seg: SegmenterLike, img: HTMLCanvasElement, wantCloth = false): { conf: Float32Array; cloth: Float32Array | null; w: number; h: number } {
   const res = seg.segment(img);
   const bg = res.confidenceMasks?.[0];
   if (!bg) { res.close?.(); throw new Error('사진을 읽지 못했어요. 다른 사진으로 해 보세요.'); }
   const src = bg.getAsFloat32Array();
   const conf = new Float32Array(src.length);
   for (let i = 0; i < src.length; i++) conf[i] = 1 - src[i];
-  const out = { conf, w: bg.width, h: bg.height };
+  const cm = wantCloth ? res.confidenceMasks?.[CLASS_CLOTHES] : undefined;
+  const cloth = cm && cm.width === bg.width && cm.height === bg.height ? new Float32Array(cm.getAsFloat32Array()) : null;
+  const out = { conf, cloth, w: bg.width, h: bg.height };
   res.close?.();
   return out;
 }
@@ -137,7 +142,7 @@ export async function segment(photo: Blob, kind: PhotoKind): Promise<Segmented> 
   g.fillRect(0, 0, CROP, CROP);
   g.imageSmoothingQuality = 'high';
   g.drawImage(src, cx - side / 2, cy - side / 2, side, side, 0, 0, CROP, CROP);
-  const b = personConf(seg, crop);
+  const b = personConf(seg, crop, true);
   if (read) {
     // 원본 픽셀 → 잘라낸 그림의 칸
     const q = b.w / side, ox = cx - side / 2, oy = cy - side / 2;
@@ -147,7 +152,10 @@ export async function segment(photo: Blob, kind: PhotoKind): Promise<Segmented> 
   if (!maskBounds(mask)) throw new Error(`${WHO[kind]} 사진에서 사람을 찾지 못했어요.`);
 
   const blob = await new Promise<Blob | null>((ok) => crop.toBlob(ok, 'image/jpeg', 0.85));
-  return { mask, cropUrl: blob ? URL.createObjectURL(blob) : '', pose: !!read, hint: read?.hint };
+  return {
+    mask, cropUrl: blob ? URL.createObjectURL(blob) : '', pose: !!read, hint: read?.hint,
+    ...(b.cloth ? { cloth: { w: b.w, h: b.h, a: b.cloth } } : {}),
+  };
 }
 
 /** 마스크의 경계(0.5 를 지나는 칸)를 색으로 칠한다 */

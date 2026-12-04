@@ -151,6 +151,7 @@ export default function PhotoFitScreen() {
       await paint();
       const r = runPhotoFit(mesh, {
         sex: now.sex, coord: now.coord, bfPct: now.bfPct, heightCm, front: front.mask, side: side.mask, stored: profile.bodyShape,
+        clothFront: front.cloth, clothSide: side.cloth,
       });
       // 저장될 3D 몸(엔진 좌표 + 맞춘 축)의 윤곽을 사진 위에
       const extra = { shoulder: r.shape.shoulder, musBias: r.shape.musBias };
@@ -271,6 +272,11 @@ export default function PhotoFitScreen() {
                 </View>
               ))}
             </View>
+            {result.cloth === 'partial' ? (
+              <Text style={s.note}>옷이 덮은 곳은 옷이 몸보다 크게 나와서 덜 반영했어요. 그 부분(보통 엉덩이 · 허벅지)은 저장한 뒤 막대로 맞춰 주세요.</Text>
+            ) : result.cloth === 'full' ? (
+              <Text style={s.note}>옷 위로 읽었어요. 옷이 헐렁하면 그만큼 몸이 크게 나옵니다. 몸에 붙는 옷이나 운동복 차림으로 찍으면 더 잘 맞아요.</Text>
+            ) : null}
             {result.leanKept ? <Text style={s.note}>지금은 살이 적은 몸이라 배 · 하체는 그대로 두고 골반만 맞췄어요.</Text> : null}
             <Text style={s.note}>어깨와 근육이 붙은 곳은 사진으로 맞추지 않아요. 저장한 뒤 막대로 직접 맞출 수 있습니다.</Text>
 
@@ -282,7 +288,9 @@ export default function PhotoFitScreen() {
                     ? `넣어 둔 허리 ${waistSaved}cm 와 비슷해요.`
                     : waistSaved !== null
                       ? `넣어 둔 허리는 ${waistSaved}cm 예요. 사진에서 어림한 값이라 옷 두께만큼 크게 나올 수 있어요. 줄자로 다시 재 보는 걸 권해요.`
-                      : '사진에서 어림한 값이라 옷이 헐렁하면 그만큼 크게 나와요. 줄자로 잰 값이 더 정확합니다. 허리둘레를 넣으면 체지방 · 칼로리를 다시 계산해요.'}
+                      : result.cloth === 'full'
+                        ? '옷 위로 어림한 값이라 옷이 헐렁하면 그만큼 크게 나와요. 줄자로 잰 값이 더 정확합니다. 허리둘레를 넣으면 체지방 · 칼로리를 다시 계산해요.'
+                        : '사진에서 어림한 값이에요. 줄자로 잰 값이 더 정확합니다. 허리둘레를 넣으면 체지방 · 칼로리를 다시 계산해요.'}
                 </Text>
                 {!waistClose ? (
                   <GhostBtn label={`허리 ${waist}cm 로 다시 계산하기`} onPress={() => recalcWithWaist(waist)} style={{ marginTop: 10 }} />

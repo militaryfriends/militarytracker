@@ -11,7 +11,7 @@
 import type { Coord, Sex } from '../bodyComp';
 import { xlFor } from '../../components/body/avatar3d/morph';
 import type { BodyShape } from '../../types';
-import { frontAnchors, photoProfile, type Mask, type PhotoProfile } from './features';
+import { frontAnchors, photoProfile, type ClothMode, type Mask, type PhotoProfile } from './features';
 import { posed, type FitMesh } from './mesh';
 import { fit, morphOf, type FitParams } from './solve';
 import { waistCm } from './waist';
@@ -30,6 +30,8 @@ export interface PhotoFitResult {
   fatGap: number;
   /** 살이 적은 몸이라 배 · 하체 축을 그대로 둔 경우 */
   leanKept: boolean;
+  /** 옷을 어떻게 다뤘나 — partial: 옷이 덮은 곳은 덜 반영 / full: 옷 위로 그대로 읽음(헐렁하면 그만큼 크게 나온다) */
+  cloth: ClothMode;
   /** 그리기 확인용 — 묶은 풀이 값(카메라 포함) */
   pinned: FitParams;
   free: FitParams;
@@ -63,9 +65,12 @@ export function runPhotoFit(mesh: FitMesh, input: {
   side: Mask;
   /** 지금 저장된 체형 — 어깨 · 근육 분포를 그대로 두고 맞춘다 */
   stored?: BodyShape | null;
+  /** 옷이 덮은 곳(마스크와 같은 크기) — 분리 모델이 옷과 살을 가려 줄 때 */
+  clothFront?: Mask | null;
+  clothSide?: Mask | null;
 }): PhotoFitResult {
   if (looksFront(input.side)) throw new Error('옆 사진 자리에 정면 사진이 들어간 것 같아요. 몸을 옆으로 돌려 찍은 사진을 넣어 주세요.');
-  const profile = photoProfile(input.front, input.side);
+  const profile = photoProfile(input.front, input.side, { front: input.clothFront, side: input.clothSide });
   const extra = { shoulder: input.stored?.shoulder ?? 0, musBias: input.stored?.musBias ?? 0 };
 
   const free = fit(mesh, profile, { extra });
@@ -100,6 +105,7 @@ export function runPhotoFit(mesh: FitMesh, input: {
     rmsPct: free.rmsPct,
     fatGap: free.params.f - fPinned,
     leanKept: lean,
+    cloth: profile.cloth,
     pinned: pinned.params,
     free: free.params,
     profile,
