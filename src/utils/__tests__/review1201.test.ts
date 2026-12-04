@@ -77,3 +77,24 @@ test('허리로 잰 몸의 근육 상한은 서서히 걸린다 — 허리 1cm �
     }
   }
 });
+
+test('뺄 여유가 5kg 안쪽인 정상 체중은 감량이 아니라 린매스업을 추천한다 — 감량 카드는 그대로 고를 수 있다(12/4)', () => {
+  // 12/2 검수의 그 몸: 여 160cm 55.8kg(BMI 21.8) — 하한(BMI 20 = 51.2kg)까지 4.6kg
+  const f = analyzeBody({ sex: 'female', age: 28, heightCm: 160, weightKg: 55.8, level: 1, days: 3, env: 'home', food: 'self' });
+  assert.equal(f.cell[1], '3', `칸 ${f.cell}`);
+  assert.deepEqual(f.projects.filter((p) => p.recommended).map((p) => p.strategy), ['leanmass']);
+  const cut = f.projects.find((p) => p.strategy === 'cut')!;
+  assert.equal(cut.fit.block ?? false, false);
+  // 같은 칸이어도 뺄 것이 넉넉하면 예전처럼 근육 유지 감량
+  const g = analyzeBody({ sex: 'female', age: 28, heightCm: 160, weightKg: 59.5, level: 1, days: 3, env: 'home', food: 'self' });
+  if (g.cell[1] === '3') assert.deepEqual(g.projects.filter((p) => p.recommended).map((p) => p.strategy), ['cut']);
+  // 남성도 같은 규칙: 175cm 65.5kg(BMI 21.4, 하한 61.3kg 까지 4.2kg)
+  const m = analyzeBody({ sex: 'male', age: 24, heightCm: 175, weightKg: 65.5, level: 1, days: 3, env: 'gym', food: 'self', waistCm: 80 });
+  if (m.cell[1] === '3') assert.deepEqual(m.projects.filter((p) => p.recommended).map((p) => p.strategy), ['leanmass']);
+  // 추천은 항상 한 장, 그리고 맞는 카드(ok)다
+  for (const a of [f, g, m]) {
+    const rec = a.projects.filter((p) => p.recommended);
+    assert.equal(rec.length, 1);
+    assert.equal(rec[0].fit.ok, true, `${a.cell} 추천 ${rec[0].strategy}: ${rec[0].fit.reason ?? ''}`);
+  }
+});

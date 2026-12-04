@@ -480,6 +480,18 @@ export function recommendedStrategy(sex: Sex, start: BodyComp): Strategy {
   return 'bulk';
 }
 
+/**
+ * 뺄 수 있는 양(지금 체중 − 감량 하한 체중)이 이보다 적으면 '근육 유지 감량'을 추천하지 않는다(12/4).
+ * F3(남 17% · 여 27%)는 정상 범위라, 정상 체중인 사람은 몇 kg 빼면 하한(BMI 20)에 닿아 감량이 금방 끝난다 —
+ * 그 몸에 필요한 건 살을 더 빼는 게 아니라 근육을 채우는 쪽이다(BMI 21.8 여성에게 감량이 '추천'으로 뜨던 문제).
+ * 감량 카드는 그대로 고를 수 있다. F4 이상은 체지방이 높아 여유가 작아도 감량 추천을 둔다.
+ */
+export const CUT_REC_MIN_ROOM_KG = 5;
+export function lowCutRoom(sex: Sex, start: BodyComp, heightCm: number): boolean {
+  const { f } = parseCell(toCell(sex, start.bfPct, start.nffmi));
+  return f === 3 && start.fmKg + start.ffmKg - cutMinKg(heightCm) < CUT_REC_MIN_ROOM_KG;
+}
+
 /** 근육 속도 배율이 이보다 낮으면 벌크업 카드를 흐린다 */
 const BULK_MIN_DIM = 0.25;
 
@@ -548,7 +560,8 @@ export function buildCards(ctx: ProjectCtx, nameFor?: (cell: string) => string):
     ok: false, block: true,
     reason: startBmi < UNDERWEIGHT_BMI ? '지금 저체중이라 감량은 권하지 않아요' : '지금 체중에서 더 빼면 저체중에 가까워져요',
   };
-  const recEff: Strategy = (noRoom || cutBlocked) && STRATEGY[rec].phase === 'cut' ? 'leanmass' : fastSame && rec === 'cut_fast' ? 'cut' : rec;
+  const recEff: Strategy = (noRoom || cutBlocked || lowCutRoom(ctx.sex, ctx.start, ctx.heightCm)) && STRATEGY[rec].phase === 'cut' ? 'leanmass'
+    : fastSame && rec === 'cut_fast' ? 'cut' : rec;
   return STRATEGIES.map((sId) => {
     const st = STRATEGY[sId];
     const raw = simulateStrategy(ctx.sex, ctx.heightCm, ctx.level, ctx.start, sId, 18, st.phase === 'cut' ? cutTarget : undefined,
@@ -648,7 +661,7 @@ export function planTarget(ctx: ProjectCtx, ask: TargetAsk): TargetPlan | null {
   // 방향: 무게를 줬으면 무게로, 날짜만이면 지금 몸의 추천 방향
   const dir: 'cut' | 'gain' | 'same' = askKg !== null
     ? (Math.abs(askKg - w0) < 0.5 ? 'same' : askKg < w0 ? 'cut' : 'gain')
-    : (STRATEGY[rec].phase === 'cut' ? 'cut' : 'gain');
+    : (STRATEGY[rec].phase === 'cut' && !lowCutRoom(ctx.sex, ctx.start, ctx.heightCm) ? 'cut' : 'gain');
   if (dir === 'same') return null;
   // 무게를 정했으면 체지방 하한까지 갈 수 있다. 날짜만 정했으면 '최대 감량' 카드와 같은 목표(F2 칸 가운데, 남 13% · 여 22%)에서 멈춘다
   // — 날짜만으로 하한(남 9%)까지 내려가면 비만 입문자가 6개월 만에 대회 직전 몸이 되는 숫자가 나왔다(11/27 밤 점검)
