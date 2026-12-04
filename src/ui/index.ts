@@ -1,5 +1,6 @@
 export { PressableScale } from './PressableScale';
 export { Segmented } from './Segmented';
+export { Slider, snapValue, type SliderMark } from './Slider';
 export { CheckBox } from './CheckBox';
 export { ProgressRing } from './ProgressRing';
 export { Skeleton } from './Skeleton';

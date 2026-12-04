@@ -63,6 +63,12 @@ export function morphFor(sex: Sex, c: Coord, shape: Shape = {}): Morph {
   const b = BASE[sex];
   const f = clamp(c.f, 1, 5);
   const m = clamp(c.m, 1, 5);
+  // 고도 체지방은 살 좌표가 끝(5)까지 갔을 때만 — 그 전에는 fat_up 이 그린다
+  const xl = f >= 5 ? clamp(shape.xl ?? 0, 0, 1) : 0;
+  // fat_xl 은 이미 배를 크게 내민다 — 배 집중을 그대로 더하면 배 끝이 뾰족해지고(여) 허리띠가 막대처럼 튀어나온다(남).
+  // 고도 체지방일수록 배 집중을 덜 먹인다(xl 1 에서 1/4). 12/4 축 끝값 검수 시트에서 확인.
+  const bellyRaw = clamp(shape.belly ?? 0, -0.5, 1);
+  const belly = bellyRaw > 0 ? bellyRaw * (1 - 0.75 * xl) : bellyRaw;
   return {
     fat_up: f > b.f ? Math.pow((f - b.f) / (5 - b.f), FAT_CURVE[sex]) : 0,
     fat_down: f < b.f ? (b.f - f) / (b.f - 1) : 0,
@@ -70,13 +76,12 @@ export function morphFor(sex: Sex, c: Coord, shape: Shape = {}): Morph {
     mus_down: m < b.m ? (b.m - m) / (b.m - 1) : 0,
     // 배가 나오면 복근 칸도 묻힌다
     soft: 1 - (1 - softFor(sex, f, m)) * (1 - 0.9 * clamp(shape.belly ?? 0, 0, 1)),
-    belly: clamp(shape.belly ?? 0, -0.5, 1),
+    belly,
     lower: clamp(shape.lower ?? 0, -0.5, 1),
     mus_bias: clamp(shape.musBias ?? 0, -1, 1),
     shoulder: clamp(shape.shoulder ?? 0, -1, 1),
     pelvis: clamp(shape.pelvis ?? 0, -1, 1),
-    // 고도 체지방은 살 좌표가 끝(5)까지 갔을 때만 — 그 전에는 fat_up 이 그린다
-    fat_xl: f >= 5 ? clamp(shape.xl ?? 0, 0, 1) : 0,
+    fat_xl: xl,
   };
 }
 

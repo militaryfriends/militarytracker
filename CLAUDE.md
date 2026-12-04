@@ -150,6 +150,7 @@ O6~O8 은 `/project` 아래라 온보딩이 끝난 뒤에도 홈에서 다시 �
   `morph.ts` `Shape` · `morphFor(sex, c, shape)`, `AvatarView shape` prop. 값 0 이면 예전 그림 그대로.
   **내 몸 맞추기(2026-11-15)** `/project/fit`(MY › 내 몸 카드의 '내 몸과 다른가요? 맞추기'): 배 · 엉덩이/허벅지 · 근육이 붙은 곳 · 어깨 · 골반을 보고 골라
   `profile.bodyShape`(다섯 축 전부 숫자로 — saveProfile 이 merge 라 축을 빼면 서버에 옛 값이 남는다)에 저장. **그림 전용 — 엔진 숫자에는 안 들어간다.**
+  **12/4: 칸 대신 막대**(`src/ui/Slider.tsx` — 눈금 = 예전 칸 값, 사이 값도 0.05 단위로. 가로로 끌 때만 잡고 세로는 스크롤에 넘긴다). 고도 체지방(xl)일수록 배 집중은 덜 먹인다(`morphFor` — 배 끝이 뾰족해지고 남성 허리띠가 튀어나와서).
   사용자 자신의 몸을 그리는 `AvatarView` 에는 `own`(+ 있으면 `bfPct`)을 준다 → `morph.ts shapeAt()` 이 좌표에 맞게 입힌다
   (배 · 하체 살은 살이 빠지면 같이 줄고, 어깨 · 골반 · 근육 분포는 그대로, 지도 끝 너머 체지방은 `bfPct` 에서). 목표 체형 카드(StepGoal)처럼 남의 몸에는 주지 않는다.
   `firestore.rules validProfile` 에 `bodyShape` 가 있다 — **이 기능이 든 앱을 내보내기 전에 규칙을 먼저 배포**(안 하면 프로필 저장 전체가 거절된다).
