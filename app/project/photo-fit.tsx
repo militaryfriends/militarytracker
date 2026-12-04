@@ -211,7 +211,7 @@ export default function PhotoFitScreen() {
       <TopBar title="사진으로 내 몸 맞추기" onBack={back} />
       <ScrollView style={s.scroll} contentContainerStyle={s.inner} showsVerticalScrollIndicator={false}>
         <Text style={s.lead}>정면과 옆, 사진 두 장으로 3D 몸의 배 · 하체 · 골반을 맞춥니다. 사진은 이 기기 안에서만 쓰고, 올리거나 저장하지 않아요.</Text>
-        <Text style={s.beta}>아직 시험 중인 기능이에요. 결과가 내 몸과 다르면 저장하지 말고 막대로 직접 맞춰 주세요.</Text>
+        <Text style={s.beta}>아직 시험 중인 기능이에요. 결과가 내 몸과 다르면 저장하지 말고 막대로 직접 맞춰 주세요. 처음 한 번은 사진을 읽는 도구(약 40MB)를 내려받아요 — 와이파이를 권해요.</Text>
 
         <View style={s.tiles}>
           {SLOTS.map(({ kind, title, pose }) => {

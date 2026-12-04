@@ -22,6 +22,8 @@ const MODEL = 'https://storage.googleapis.com/mediapipe-models/image_segmenter/s
 
 /** 사진 전체를 볼 때의 긴 변 · 잘라낸 사람 그림의 한 변(px) */
 const FULL_MAX = 1024;
+/** 들고 있는 원본의 긴 변 한도 — 사람만 잘라 512px 로 다시 보므로 이 정도면 남는다 */
+const SRC_MAX = 2048;
 const CROP = 512;
 /** 사람 네모 둘레에 두는 여백(네모 대비) */
 const PAD = 1.14;
@@ -81,20 +83,34 @@ function personConf(seg: SegmenterLike, img: HTMLCanvasElement, wantCloth = fals
   return out;
 }
 
+/** 사진을 캔버스로 — 긴 변 SRC_MAX 까지만(휴대폰의 4,800만 화소 사진은 그대로 올리면 캔버스 한도를 넘는다) */
 async function decode(photo: Blob): Promise<HTMLCanvasElement> {
-  let bmp: ImageBitmap;
+  let bmp: ImageBitmap | HTMLImageElement;
+  let url = '';
   try {
-    // 휴대폰 사진의 회전 정보를 적용해서 읽는다
-    bmp = await createImageBitmap(photo, { imageOrientation: 'from-image' });
+    try {
+      // 휴대폰 사진의 회전 정보를 적용해서 읽는다
+      bmp = await createImageBitmap(photo, { imageOrientation: 'from-image' });
+    } catch {
+      // 옵션을 모르는 브라우저 — <img> 로 읽는다(요즘 브라우저는 회전 정보를 알아서 적용한다)
+      url = URL.createObjectURL(photo);
+      const img = new Image();
+      await new Promise<void>((ok, no) => { img.onload = () => ok(); img.onerror = () => no(new Error('decode')); img.src = url; });
+      bmp = img;
+    }
   } catch {
+    if (url) URL.revokeObjectURL(url);
     throw new Error('사진 파일을 열지 못했어요. JPG · PNG 사진으로 해 보세요.');
   }
-  const k = Math.min(1, FULL_MAX / Math.max(bmp.width, bmp.height));
-  // 원본 크기도 들고 있는다(잘라낼 때 원본에서 잘라야 선명하다)
-  const full = canvasOf(bmp.width, bmp.height);
-  full.getContext('2d')!.drawImage(bmp, 0, 0);
-  bmp.close();
-  (full as HTMLCanvasElement & { _k?: number })._k = k;
+  const w0 = bmp instanceof HTMLImageElement ? bmp.naturalWidth : bmp.width, h0 = bmp instanceof HTMLImageElement ? bmp.naturalHeight : bmp.height;
+  const q = Math.min(1, SRC_MAX / Math.max(w0, h0));
+  const full = canvasOf(Math.max(1, Math.round(w0 * q)), Math.max(1, Math.round(h0 * q)));
+  const g = full.getContext('2d')!;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(bmp, 0, 0, full.width, full.height);
+  if (bmp instanceof HTMLImageElement) URL.revokeObjectURL(url); else bmp.close();
+  // 사진 전체를 볼 때 줄이는 배율
+  (full as HTMLCanvasElement & { _k?: number })._k = Math.min(1, FULL_MAX / Math.max(full.width, full.height));
   return full;
 }
 
@@ -124,6 +140,10 @@ export async function segment(photo: Blob, kind: PhotoKind): Promise<Segmented> 
   const box = maskBounds(first);
   if (!box || (box.y1 - box.y0) < a.h * 0.25) {
     throw new Error(`${WHO[kind]} 사진에서 사람을 찾지 못했어요. 머리부터 발끝까지 나오게, 조금 더 가까이에서 찍어 주세요.`);
+  }
+  // 서 있는 사람은 세로로 길다 — 가로가 더 길면 사진이 누웠거나 서 있는 자세가 아니다
+  if ((box.x1 - box.x0) * sx > (box.y1 - box.y0) * sy * 1.15) {
+    throw new Error(`${WHO[kind]} 사진 속 몸이 옆으로 누워 있어요. 똑바로 서서, 세로로 찍은 사진을 넣어 주세요.`);
   }
   const edge = touchesEdge(first);
   // 자세 점으로 아래를 잘랐으면 잘린 선이 그림 끝일 수 있다 — 그때는 발끝 점이 그림 안에 있는지로 본다
