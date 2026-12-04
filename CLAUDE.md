@@ -151,7 +151,7 @@ O6~O8 은 `/project` 아래라 온보딩이 끝난 뒤에도 홈에서 다시 �
   **내 몸 맞추기(2026-11-15)** `/project/fit`(MY › 내 몸 카드의 '내 몸과 다른가요? 맞추기'): 배 · 엉덩이/허벅지 · 근육이 붙은 곳 · 어깨 · 골반을 보고 골라
   `profile.bodyShape`(다섯 축 전부 숫자로 — saveProfile 이 merge 라 축을 빼면 서버에 옛 값이 남는다)에 저장. **그림 전용 — 엔진 숫자에는 안 들어간다.**
   **12/4: 칸 대신 막대**(`src/ui/Slider.tsx` — 눈금 = 예전 칸 값, 사이 값도 0.05 단위로. 가로로 끌 때만 잡고 세로는 스크롤에 넘긴다). 고도 체지방(xl)일수록 배 집중은 덜 먹인다(`morphFor` — 배 끝이 뾰족해지고 남성 허리띠가 튀어나와서).
-  **12/4: 사진으로 내 몸 맞추기(웹에서 모두에게 · '시험 중' 표시, 앱은 사진 모듈이 든 다음 빌드부터)** — `app/project/photo-fit.tsx`. 정면 · 옆 사진 두 장 → 브라우저 안에서 윤곽(MediaPipe, `src/services/photoFit/`) → 3D 몸을 윤곽에 맞춰(`src/utils/photoFit/`) 배 · 하체 · 골반 막대 값을 정한다. **그림만 바꾼다**: 체지방 · 칼로리는 엔진 그대로, 허리는 "약 N cm"로 보여 주고 사용자가 '내 몸 다시 계산'의 허리 칸에서 확인해야 바뀐다. 사진은 올리지도 저장하지도 않는다. '분석 · 스캔 · 측정'이라는 말은 쓰지 않는다(맞추기 · 어림). 합성 검증만 했고 실제 사람 사진 정확도는 아직 모른다(스토어 출시 전이라 먼저 열었다) — 스토어에 내기 전에 `scripts/body-fit-eval/README.md` 3절을.
+  **12/4: 사진으로 내 몸 맞추기(웹은 바로 · 앱은 웹뷰가 든 nativeRev 3 빌드부터, '시험 중' 표시)** — `app/project/photo-fit.tsx`. 정면 · 옆 사진 두 장 → 브라우저 안에서 윤곽(MediaPipe, `src/services/photoFit/`) → 3D 몸을 윤곽에 맞춰(`src/utils/photoFit/`) 배 · 하체 · 골반 막대 값을 정한다. **그림만 바꾼다**: 체지방 · 칼로리는 엔진 그대로, 허리는 "약 N cm"로 보여 주고 사용자가 '내 몸 다시 계산'의 허리 칸에서 확인해야 바뀐다. 사진은 올리지도 저장하지도 않는다. '분석 · 스캔 · 측정'이라는 말은 쓰지 않는다(맞추기 · 어림). 합성 검증만 했고 실제 사람 사진 정확도는 아직 모른다(스토어 출시 전이라 먼저 열었다) — 스토어에 내기 전에 `scripts/body-fit-eval/README.md` 3절을.
   사용자 자신의 몸을 그리는 `AvatarView` 에는 `own`(+ 있으면 `bfPct`)을 준다 → `morph.ts shapeAt()` 이 좌표에 맞게 입힌다
   (배 · 하체 살은 살이 빠지면 같이 줄고, 어깨 · 골반 · 근육 분포는 그대로, 지도 끝 너머 체지방은 `bfPct` 에서). 목표 체형 카드(StepGoal)처럼 남의 몸에는 주지 않는다.
   `firestore.rules validProfile` 에 `bodyShape` 가 있다 — **이 기능이 든 앱을 내보내기 전에 규칙을 먼저 배포**(안 하면 프로필 저장 전체가 거절된다).
@@ -338,6 +338,23 @@ node scripts/coach-eval/run-live.cjs --tag <이름> --judge   # 실제 모델 �
 심사 모델도 틀린다(같은 프롬프트로 ±0.2). 2026-11-11 기준 g판 23.8/25 · 코드 검사 91% · 답 1개 약 3.6원.
 - **Anthropic 키 로컬 사본은 `functions/.secret.local`**(`ANTHROPIC_API_KEY=…` 한 줄, gitignore). 평가 · 에뮬레이터가 읽는다.
   서버 비밀값은 그 파일에서 넣는다: `grep ^ANTHROPIC_API_KEY= functions/.secret.local | cut -d= -f2- | npx firebase-tools functions:secrets:set ANTHROPIC_API_KEY --data-file -` → 함수 재배포.
+
+## 생체 인증 · 앱 안 웹뷰 (2026-12-04, nativeRev 3 빌드부터)
+
+- **네이티브 모듈 3개가 새로 들어갔다**: `expo-local-authentication` · `expo-secure-store` · `react-native-webview`. app.json `extra.nativeRev` 3.
+  이 모듈을 쓰는 코드는 **`nativeRev() >= NATIVE_REV_110`(`src/utils/nativeBuild.ts`)일 때만 모듈을 불러온다** — 같은 1.1.0 인 옛 빌드(nativeRev 2)도
+  같은 코드 푸시를 받는데, 파일 맨 위에서 `import 'react-native-webview'` 를 하면 켜지다 죽는다. 새 네이티브 모듈을 더할 때도 같은 방식으로.
+- **생체 로그인**(`src/services/biometric.ts` · 서버 `functions/src/biometric.ts`): 서버가 만든 비밀값을 생체 확인이 있어야 읽히는 보관함에 두고,
+  로그아웃 뒤 그 값으로 커스텀 토큰을 받는다. 서버는 해시만(`biometricDevices`, 계정당 5대). **새 콜러블이 아니라 `subStatus({ bio })`**(공개 호출 설정 문제).
+  커스텀 토큰에는 함수 서비스 계정(`…-compute@developer`)의 **서비스 계정 토큰 생성자** 역할이 필요하다(12/4 콘솔에서 자기 자신에게 부여).
+  확인: `curl -X POST …/subStatus -d '{"data":{"bio":{"action":"health"}}}'` → `{"ok":true}`.
+  얼굴 · 지문을 새로 등록하면 OS 가 보관함 값을 무효로 만든다(다시 켜야 함). 로그아웃해도 등록은 남고, 계정 삭제가 지운다. 비밀값은 로그인 때마다 바꾸지 않는다(바꾸면 생체 창이 두 번 뜬다).
+- **앱 잠금**(기본 꺼짐, 기기 안에서만): `src/components/BioGate.native.tsx` — 켤 때(자동 로그인)와 5분 넘게 나갔다 올 때. 방금 직접 로그인했거나 `/routine`(운동 중)이면 안 묻는다.
+- 안내는 비밀번호 로그인 직후 한 번(켜기 · 나중에 90일 · 다시 보지 않기), 설정 › 보안에서 언제든. 계정 삭제 전에 생체 확인.
+- **앱의 사진으로 내 몸 맞추기 = 웹뷰**: 운영 웹의 `/embed/photo-fit`(로그인 없이 열리고 서버를 읽거나 쓰지 않는다)을 웹뷰로 열어 같은 화면(`PhotoFitFlow`)을 돌린다.
+  몸 정보는 주소가 아니라 `window.__MT_PF` 로 넣고, 결과는 메시지로 받아 **앱이** 저장한다(`photoFitHost.ts` — 받은 값은 모양 · 범위를 다시 본다).
+  **웹(hosting)을 배포해야 앱의 이 화면도 바뀐다.** `/embed` 아래에는 로그인 없이 보여도 되는 화면만 둔다(라우팅 가드가 통과시킨다).
+- 패스키 · 소셜 로그인은 넣지 않았다(패스키는 도메인을 먼저 정해야 한다). 검토: claude.ai 프로젝트 `claude/militarytracker-biometric-plan.md`.
 
 ## 스토어 심사 대비 (2026-11-16)
 
