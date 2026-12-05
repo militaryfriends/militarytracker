@@ -5,17 +5,20 @@
  *  · 웹: app/+html.tsx 의 word-break: keep-all 이 띄어쓰기에서만 자른다.
  *  · 네이티브(iOS · Android): keepWords 가 글자 사이에 보이지 않는 '단어 잇기' 문자를 넣는다.
  *    Android 에는 keep-all 옵션이 없어서 두 플랫폼에 다 통하는 방법은 이것뿐이다.
+ * 다국어: 글자가 통째로 영어 사전(src/i18n)에 있으면 여기서 바꾼다 — 화면 코드는 한국어 그대로 둔다.
  * Reanimated 의 Animated.Text 처럼 이 부품을 못 쓰는 곳은 글자에 keepWords() 를 직접 씌운다.
  */
 import type { ComponentProps, ReactNode } from 'react';
 import { Platform, Text as RNText } from 'react-native';
 import { keepWords as glue } from '../utils/keepWords';
+import { tr } from '../i18n';
 
 /** 네이티브에서만 문자를 넣는다(웹은 CSS) */
 export const keepWords = (s: string): string => (Platform.OS === 'web' ? s : glue(s));
 
+// 글자가 통째로 사전에 있으면 고른 언어로 바꿔 그린다(src/i18n) — 그다음 한국어 줄바꿈 처리
 function fix(c: ReactNode): ReactNode {
-  if (typeof c === 'string') return keepWords(c);
+  if (typeof c === 'string') return keepWords(tr(c));
   if (Array.isArray(c)) return c.map(fix);
   return c;
 }

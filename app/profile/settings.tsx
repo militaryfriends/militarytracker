@@ -13,6 +13,7 @@ import { Screen, TopBar, Body, useSafeBack } from '../../src/components/ui';
 import { showAlert } from '../../src/utils/alert';
 import { webSwitch } from '../../src/ui/webSwitch';
 import { NudgeSettings } from '../../src/components/NudgeSettings';
+import { LanguagePicker } from '../../src/components/LanguagePicker';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { logoutUser, deleteUserAccount } from '../../src/services/session';
@@ -148,6 +149,8 @@ export default function SettingsScreen() {
         {/* 화면 · 진동 */}
         <Text style={s.sectionLabel}>화면</Text>
         <View style={s.card}>
+          <LanguagePicker bare />
+          <View style={s.gap} />
           <Text style={s.setTitle}>모드</Text>
           <Segmented<ThemePref>
             label="화면 모드"
@@ -329,6 +332,7 @@ const s = themed(() => StyleSheet.create({
     borderWidth: 1, borderColor: colors.line, marginBottom: 4,
   },
   setTitle: { fontSize: 14, fontWeight: '700', color: colors.ink, marginBottom: 10 },
+  gap: { height: 18 },
   setHint: { fontSize: 11.5, color: colors.muted, marginTop: 8 },
   setRow: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
