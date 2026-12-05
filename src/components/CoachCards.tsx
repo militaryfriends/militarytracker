@@ -7,9 +7,10 @@ import { Text } from './Text';
 import { colors, themed, useThemeMode } from '../theme';
 import { FONT } from '../ui';
 import type { CoachMeal } from '../services/aiService';
-import { t } from '../i18n';
+import { t, getLang, tr } from '../i18n';
 
-const fmtQty = (q: number, u: string) => `${Number.isInteger(q) ? q : q.toFixed(1)}${u}`;
+// 단위는 서버 안에서 한국어(개 · 장 · 스쿱 · 큰술) — 영어면 바꾸고 숫자와 띄운다
+const fmtQty = (q: number, u: string) => `${Number.isInteger(q) ? q : q.toFixed(1)}${getLang() === 'en' && u !== 'g' && u !== 'ml' ? ' ' : ''}${tr(u)}`;
 
 export function MealCard({ meal }: { meal: CoachMeal }) {
   useThemeMode();

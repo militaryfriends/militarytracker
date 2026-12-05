@@ -15,14 +15,28 @@ export const ALLERGY_FAMILY: [RegExp, RegExp][] = [
   [/소고기|쇠고기/, /소고기|쇠고기|불고기|스테이크|차돌/],
 ];
 
+/** 영어로 적은 경우(2026-12-05 다국어 — 한국에 사는 영어 사용자). 영어 식단 · 코치 카드 음식 이름도 거른다 */
+export const ALLERGY_FAMILY_EN: [RegExp, RegExp][] = [
+  [/dairy|milk|lactose/i, /milk|yogh?urt|cheese|latte|whey|casein|butter|cream|ice cream|protein (shake|powder|drink)|granola|우유|요거트|치즈|버터|유청/],
+  [/nut|peanut|almond|walnut/i, /nut|almond|peanut|walnut|cashew|pistachio|pine nut|granola|견과|아몬드|땅콩|호두/],
+  [/\beggs?\b/i, /\beggs?\b|mayo|계란|달걀/],
+  [/wheat|gluten/i, /bread|toast|noodle|pasta|ramen|ramyeon|udon|cereal|tortilla|bagel|wrap|granola|빵|면|라면/],
+  [/shellfish|shrimp|crab|prawn/i, /shrimp|prawn|crab|lobster|새우|게살|꽃게/],
+  [/fish|seafood/i, /fish|salmon|tuna|mackerel|shrimp|squid|clam|oyster|sushi|생선|연어|참치/],
+  [/\bsoy|soybean/i, /tofu|soy|edamame|doenjang|natto|두부|두유/],
+  [/pork/i, /pork|bacon|ham\b|sausage|samgyeopsal|jeyuk|돼지|삼겹|베이컨|햄/],
+  [/beef/i, /beef|bulgogi|steak|소고기|불고기/],
+];
+const EN_STOP = /^(and|or|no|none|the|a|an|nothing|n\/a)$/i;
+
 /** 사용자가 적은 알레르기 · 제외 글 → 거를 정규식. 없음이면 null */
 export function allergyRegex(raw: string | null | undefined): RegExp | null {
   const t = (raw ?? '').trim();
-  if (!t || /^(없음|없어요|없다|x|-)$/i.test(t)) return null;
-  const words = t.split(/[·,\/\s]+/).map((w) => w.trim()).filter((w) => w.length >= 1 && w.length <= 10 && !/^(없음|등|및)$/.test(w));
+  if (!t || /^(없음|없어요|없다|x|-|none|no|nothing|n\/a)$/i.test(t)) return null;
+  const words = t.split(/[·,\/\s]+/).map((w) => w.trim()).filter((w) => w.length >= 1 && w.length <= 10 && !/^(없음|등|및)$/.test(w) && !EN_STOP.test(w));
   const parts = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  for (const [key, family] of ALLERGY_FAMILY) if (key.test(t)) parts.push(family.source);
-  return parts.length ? new RegExp(parts.join('|')) : null;
+  for (const [key, family] of [...ALLERGY_FAMILY, ...ALLERGY_FAMILY_EN]) if (key.test(t)) parts.push(family.source);
+  return parts.length ? new RegExp(parts.join('|'), 'i') : null;
 }
 
 /** "A + B + C" 메뉴에서 못 먹는 것이 든 항목을 뺀다. 남은 게 없으면 '' */

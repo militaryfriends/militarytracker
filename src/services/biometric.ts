@@ -16,7 +16,7 @@ import { httpsCallable } from 'firebase/functions';
 import { signInWithCustomToken } from 'firebase/auth';
 import { auth, functions } from './firebase';
 import { nativeRev, NATIVE_REV_BIO } from '../utils/nativeBuild';
-import { t } from '../i18n';
+import { t, tr } from '../i18n';
 
 type LA = typeof import('expo-local-authentication');
 type SS = typeof import('expo-secure-store');
@@ -75,7 +75,7 @@ export const resetBioSupport = (): void => { supportCache = null; };
 export async function bioConfirm(reason: string): Promise<boolean> {
   if (!la) return false;
   try {
-    const r = await la.authenticateAsync({ promptMessage: reason, cancelLabel: '취소', fallbackLabel: '기기 암호 사용' });
+    const r = await la.authenticateAsync({ promptMessage: tr(reason), cancelLabel: tr('취소'), fallbackLabel: tr('기기 암호 사용') });
     return r.success;
   } catch {
     return false;

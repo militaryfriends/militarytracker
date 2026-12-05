@@ -1,4 +1,4 @@
-import { t as tx } from '../i18n';
+import { t as tx, tr } from '../i18n';
 /**
  * 결석 알림 — 운동을 3일 넘게 빼먹으면 정해 둔 운동 시간에 부르고, 쉴수록 말이 세진다(2026-11-27 대표 지시).
  * 여기는 '언제 · 무슨 말'만 정한다(순수 함수 — 단위 테스트 대상). 실제 예약은 services/reminders.ts.
@@ -71,7 +71,8 @@ export function nudgePlan(level: NudgeLevel, dayName?: string): Nudge[] {
   return NUDGE_DAYS.map((days) => {
     const [title, text, withDay] = table[days];
     const line = dayName && withDay ? withDay(dayName) : text;
-    return { days, title, body: `${line}\n“${LINES[days]}”` };
+    // 알림 글은 앱의 Text 를 지나지 않는다 — 조각마다 고른 언어로(src/i18n)
+    return { days, title: tr(title), body: `${tr(line)}\n“${tr(LINES[days])}”` };
   });
 }
 

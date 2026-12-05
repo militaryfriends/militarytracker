@@ -78,6 +78,8 @@ const FOODS: Food[] = [
 const UNITS = ['g', 'ml', '개', '장', '스쿱', '큰술'] as const;
 const MEAL_NAMES = ['아침', '점심', '저녁', '간식', '운동 전', '운동 후'];
 
+import { FOOD_KEYS_EN, MEAL_EN, UNIT_EN } from './coach/en';
+
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 const num = (v: unknown): number => {
   const n = Number(v);
@@ -86,7 +88,11 @@ const num = (v: unknown): number => {
 
 function lookup(name: string): Food | undefined {
   const n = name.replace(/\s+/g, '');
-  return FOODS.find((f) => f.keys.some((k) => n.includes(k.replace(/\s+/g, ''))));
+  const hit = FOODS.find((f) => f.keys.some((k) => n.includes(k.replace(/\s+/g, ''))));
+  if (hit) return hit;
+  // 영어 답(2026-12-05 다국어) — 영어 이름으로도 같은 표를 찾는다(coach/en.ts FOOD_KEYS_EN)
+  const lower = ` ${name.toLowerCase().replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ')} `;
+  return FOODS.find((f) => (FOOD_KEYS_EN[f.keys[0]] ?? []).some((k) => lower.includes(` ${k} `) || lower.includes(` ${k}s `)));
 }
 
 /** 표의 단위로 바꾼 양. 바꿀 수 없으면 NaN */
@@ -101,10 +107,12 @@ function toFoodUnits(f: Food, q: number, u: string): number {
 export function normalizeItem(raw: unknown): MealItem | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
-  const n = String(r.n ?? '').trim().slice(0, 24);
+  const n = String(r.n ?? '').trim().slice(0, 40);
   const q = num(r.q);
   const u0 = String(r.u ?? '').trim();
-  const u = (UNITS as readonly string[]).includes(u0) ? u0 : 'g';
+  // 영어 단위(pc · slice · scoop · tbsp)는 서버 안에서는 한국어 단위로 — 앱이 화면에서 다시 바꿔 보여 준다
+  const u1 = UNIT_EN[u0.toLowerCase()] ?? u0;
+  const u = (UNITS as readonly string[]).includes(u1) ? u1 : 'g';
   if (!n || !Number.isFinite(q) || q <= 0) return null;
   const qty = clamp(Math.round(q * 10) / 10, 0.5, 2000);
   const f = lookup(n);
@@ -134,7 +142,8 @@ export function normalizeMeal(raw: unknown, dayKcal?: number): CoachMeal | null 
     .filter((x): x is MealItem => !!x);
   if (!items.length) return null;
   const t0 = String(r.t ?? '').trim();
-  const t = MEAL_NAMES.includes(t0) ? t0 : '식단';
+  const t1 = MEAL_EN[t0.toLowerCase()] ?? t0;
+  const t = MEAL_NAMES.includes(t1) ? t1 : '식단';
   const kcal = items.reduce((a, b) => a + b.kcal, 0);
   const p = items.reduce((a, b) => a + b.p, 0);
   // 비율은 실제 합계 / 하루 목표로 다시 낸다 — AI 가 적은 % 는 쓰지 않는다

@@ -14,7 +14,7 @@ import { calcBodyStats, FOOD_LABEL, goalLabel } from '../utils/body';
 import type { BodyStats } from '../types';
 import { exById, PART_LABEL } from '../data/exercises';
 import { allergyRegex, dropFromMenu } from '../utils/allergy';
-import { t as tx } from '../i18n';
+import { t as tx, getLang } from '../i18n';
 
 /** 끼니 나누기 — 서버 functions/src/bodyProject.ts 의 MEAL_SPLIT · mealTargets 와 같은 비율.
  *  메뉴는 후보를 위에서부터 보고 못 먹는 음식이 없는 첫 것을 쓴다(12/2 검수: 유제품 제외인데 그릭요거트 · 프로틴 음료).
@@ -201,6 +201,8 @@ export async function generatePlan(p: UserProfile, opts?: { projectId?: string }
       slots: templateSlots(p),
       focus: p.focus ?? [],
       ...(opts?.projectId ? { projectId: opts.projectId } : {}),
+      // 답 언어(2026-12-05 다국어) — 서버가 글만 그 언어로 쓴다
+      lang: getLang(),
     });
     const plan = planFromAI(res.data, p);
     if (plan) return { plan: conformToTemplates(plan, p), fallback: false };
@@ -244,8 +246,9 @@ export async function generateDiet(
             fat: st.fat,
             foodEnv: FOOD_LABEL[p.food],
             allergy: p.allergy || '없음',
+            lang: getLang(),
           }
-        : { projectId, allergy: p.allergy || '없음' },
+        : { projectId, allergy: p.allergy || '없음', lang: getLang() },
     );
     const j = normalizeDiet(res.data);
     if (j) return { ...j, src: 'AI', createdAt: new Date().toISOString() };
@@ -355,7 +358,7 @@ export async function askCoach(
   if (!(await askAiConsent())) throw new AiConsentDeclined();
   try {
     const call = httpsCallable(functions, 'aiCoach', { timeout: CALL_TIMEOUT_MS });
-    const res = await call({ messages: messages.slice(-20).map(toWire), context, dayKcal, exNames });
+    const res = await call({ messages: messages.slice(-20).map(toWire), context, dayKcal, exNames, lang: getLang() });
     const d = res.data as CoachReply;
     if (d?.reply) return { reply: d.reply, meal: d.meal ?? null, warning: d.warning ?? null, cheer: d.cheer ?? null, next: d.next ?? null, quota: d.quota };
     throw new AIUnavailable();
@@ -404,7 +407,7 @@ export async function requestCheckinReport(checkinId: string): Promise<CheckinRe
     // AI 전송에 동의하지 않으면 서버가 판정 · 재계산만 하고 템플릿 리포트를 준다(AI 호출 없음)
     const noAi = !(await askAiConsent());
     const call = httpsCallable(functions, 'bodyCheckinReport', { timeout: REPORT_TIMEOUT_MS });
-    const res = await call(noAi ? { checkinId, noAi: true } : { checkinId });
+    const res = await call(noAi ? { checkinId, noAi: true, lang: getLang() } : { checkinId, lang: getLang() });
     const r = normalizeCheckinResult(res.data);
     if (!r) throw new Error('리포트를 받지 못했습니다. 잠시 후 다시 시도해주세요.');
     return r;
