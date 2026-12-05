@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AppState, Platform, StyleSheet, View } from 'react-native';
 import { Text } from '../src/components/Text';
-import { Stack, useRouter, useSegments } from 'expo-router';
+import { Stack, usePathname, useRouter, useSegments } from 'expo-router';
 import * as Font from 'expo-font';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -19,6 +19,7 @@ import { AlertHost } from '../src/components/AlertHost';
 import { BioGate } from '../src/components/BioGate';
 import { preload3D } from '../src/components/body/avatar3d/Avatar3D';
 import { hideSplash, holdSplash } from '../src/components/brand/splash';
+import { clearReturnTo, restoreLangPref, useLang, useLangStore } from '../src/i18n';
 
 /**
  * 화면을 그리다 오류가 나면 — 빈 화면 · 앱 종료 대신 무슨 오류인지 보여 주고 다시 시도하게 한다(expo-router 가 이 이름을 찾는다).
@@ -70,7 +71,7 @@ export default function RootLayout() {
   const ready = isInitialized && prefsReady;
 
   useEffect(() => {
-    Promise.allSettled([restoreThemePref(), restoreHaptics(), restoreNudgePrefs()]).finally(() => setPrefsReady(true));
+    Promise.allSettled([restoreThemePref(), restoreHaptics(), restoreNudgePrefs(), restoreLangPref()]).finally(() => setPrefsReady(true));
     // 숫자 글꼴 — 기다리지 않는다 (불러오기 전엔 시스템 글꼴). 파일 맨 위에서 부르면 웹 정적 렌더링이 깨진다
     Font.loadAsync(FONT_ASSETS).catch(() => {});
   }, []);
@@ -80,6 +81,22 @@ export default function RootLayout() {
     if (!prefsReady || Platform.OS !== 'web' || typeof document === 'undefined') return;
     requestAnimationFrame(() => document.documentElement.classList.remove('mt-wait'));
   }, [prefsReady]);
+
+  // ─── 언어 — 바꾸면 화면을 새로 만든다(아래 Stack 의 key). 고른 화면(설정 등)으로 돌아간다 ───
+  const lang = useLang();
+  const returnTo = useLangStore((st) => st.returnTo);
+  const pathname = usePathname();
+  useEffect(() => {
+    if (!returnTo) return;
+    const to = returnTo;
+    clearReturnTo();
+    // 새로 만든 화면이 홈으로 자리 잡은 뒤에 연다(라우팅 가드가 먼저 돈다)
+    const tm = setTimeout(() => {
+      if (pathname !== to) router.push(to as never);
+    }, 120);
+    return () => clearTimeout(tm);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lang]);
 
   // ─── 운동 영상 매니페스트 — 로그인과 무관하게 매 실행 갱신 ───────────────
   useEffect(() => {
@@ -156,7 +173,7 @@ export default function RootLayout() {
     <SafeAreaProvider>
     <ThemeProvider>
       <MobileFrame>
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
+      <Stack key={lang} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
         <Stack.Screen name="index" />
         <Stack.Screen name="auth" />
         <Stack.Screen name="onboard" />

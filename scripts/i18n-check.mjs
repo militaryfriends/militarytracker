@@ -1,0 +1,158 @@
+#!/usr/bin/env node
+/**
+ * 다국어 검사(src/i18n) — 앱 코드의 한국어 글자를 TypeScript 구문 트리로 뽑아 영어 사전과 맞춰 본다.
+ *
+ *   npm run i18n:check            요약 + 빠진 것 목록(앞 60개)
+ *   npm run i18n:check -- --json  scripts/i18n/report.json 으로 전부
+ *   npm run i18n:check -- --strict  빠진 것이 하나라도 있으면 실패(배포 전)
+ *
+ * 종류
+ *  · plain   : 글자 하나(문자열 · JSX 글자) — 영어 사전에 같은 열쇠가 있어야 한다(Text 가 통째로 바꾼다)
+ *  · t       : t('…') / plural('…') 의 첫 인자 — 사전에 있어야 한다
+ *  · compose : 값이 끼는 글자(`…${x}…`, <Text>하루 {kcal}kcal</Text>) — 코드를 t('하루 {kcal}kcal', …) 로 바꿔야 한다
+ *  · attr    : Text 를 안 지나는 자리(placeholder · accessibilityLabel …)의 글자 — t() 로 감싸야 한다
+ * 건너뛰는 것: 주석, console.*, import, 줄 끝의 `// i18n-skip`, 파일 맨 위의 `/* i18n-skip-file *\/`, 영어 금지어 검사는 따로(아래).
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const ts = require('typescript');
+
+const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const DIRS = ['app', 'src'];
+const SKIP_DIR = /(__tests__|node_modules|src\/i18n)/;
+const KO = /[가-힣]/;
+const ATTRS = new Set(['placeholder', 'accessibilityLabel', 'accessibilityHint', 'aria-label', 'alt']);
+const args = new Set(process.argv.slice(2));
+
+// 영어 사전 — src/i18n/en/*.json 을 합친다(열쇠 = 한국어 원문)
+function loadEn() {
+  const dict = new Map();
+  const dups = [];
+  const dir = path.join(ROOT, 'src/i18n/en');
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json')).sort()) {
+    const obj = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+    for (const [k, v] of Object.entries(obj)) {
+      if (dict.has(k) && dict.get(k) !== v) dups.push(`${f}: ${k}`);
+      dict.set(k, v);
+    }
+  }
+  return { dict, dups };
+}
+
+function walk(dir, out) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (SKIP_DIR.test(p)) continue;
+    if (e.isDirectory()) walk(p, out);
+    else if (/\.(tsx?|jsx?)$/.test(e.name) && !/\.d\.ts$/.test(e.name)) out.push(p);
+  }
+  return out;
+}
+
+const items = [];
+function add(kind, file, sf, node, text) {
+  const { line } = sf.getLineAndCharacterOfPosition(node.getStart());
+  const lineText = sf.text.split('\n')[line] ?? '';
+  if (/i18n-skip/.test(lineText)) return;
+  items.push({ kind, file: path.relative(ROOT, file), line: line + 1, text });
+}
+
+function inConsoleOrImport(node) {
+  for (let p = node.parent; p; p = p.parent) {
+    if (ts.isImportDeclaration(p) || ts.isExportDeclaration(p)) return true;
+    if (ts.isCallExpression(p)) {
+      const e = p.expression.getText();
+      if (/^console\./.test(e)) return true;
+    }
+  }
+  return false;
+}
+
+function calleeName(node) {
+  const p = node.parent;
+  if (p && ts.isCallExpression(p) && p.arguments[0] === node) {
+    const e = p.expression;
+    if (ts.isIdentifier(e)) return e.text;
+  }
+  return null;
+}
+
+function attrName(node) {
+  let p = node.parent;
+  if (p && ts.isJsxExpression(p)) p = p.parent;
+  if (p && ts.isJsxAttribute(p)) return p.name.getText();
+  return null;
+}
+
+for (const file of DIRS.flatMap((d) => walk(path.join(ROOT, d), []))) {
+  const src = fs.readFileSync(file, 'utf8');
+  if (!KO.test(src) || /i18n-skip-file/.test(src.slice(0, 400))) continue;
+  const sf = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true, file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  const visit = (n) => {
+    if ((ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) && KO.test(n.text) && !inConsoleOrImport(n)) {
+      // 객체 열쇠 자리는 글자가 아니다
+      if (n.parent && ts.isPropertyAssignment(n.parent) && n.parent.name === n) { /* 열쇠 */ }
+      else {
+        const fn = calleeName(n);
+        const at = attrName(n);
+        if (fn === 't' || fn === 'plural') add('t', file, sf, n, n.text);
+        else if (at && ATTRS.has(at)) add('attr', file, sf, n, n.text);
+        else add('plain', file, sf, n, n.text);
+      }
+    } else if (ts.isTemplateExpression(n) && KO.test(n.getText()) && !inConsoleOrImport(n)) {
+      add('compose', file, sf, n, n.getText().slice(1, -1));
+    } else if (ts.isJsxText(n) && KO.test(n.text)) {
+      const sib = n.parent && 'children' in n.parent ? n.parent.children : [];
+      const mixed = sib.some((c) => ts.isJsxExpression(c) && c.expression && !ts.isStringLiteral(c.expression));
+      const text = n.text.replace(/\s+/g, ' ').trim();
+      add(mixed ? 'compose' : 'plain', file, sf, n, text);
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+}
+
+const { dict, dups } = loadEn();
+const norm = (s) => s.trim();
+const needs = items.filter((i) => i.kind === 'plain' || i.kind === 't');
+const missing = needs.filter((i) => !dict.has(i.text) && !dict.has(norm(i.text)));
+const compose = items.filter((i) => i.kind === 'compose');
+const attr = items.filter((i) => i.kind === 'attr');
+
+// 영어 금지어 — 브랜드 규칙('분석 · 스캔 · 측정' 금지, 효과 약속 금지)의 영어판
+const BANNED = /\b(analy[sz]\w*|scan\w*|measur\w*|diagnos\w*|guarantee\w*|in just \d+)/i;
+const banned = [...dict].filter(([, v]) => BANNED.test(v)).map(([k, v]) => ({ ko: k, en: v }));
+
+const uniq = (arr) => [...new Map(arr.map((i) => [i.text, i])).values()];
+const report = {
+  total: items.length,
+  dict: dict.size,
+  missing: uniq(missing),
+  compose,
+  attr,
+  dups,
+  banned,
+};
+
+const byFile = (arr) => {
+  const m = new Map();
+  for (const i of arr) m.set(i.file, (m.get(i.file) ?? 0) + 1);
+  return [...m].sort((a, b) => b[1] - a[1]);
+};
+
+console.log(`한국어 글자 ${items.length}곳 · 영어 사전 ${dict.size}개`);
+console.log(`  사전에 없음 ${report.missing.length}개(서로 다른 글자) · 값이 끼어 t() 로 바꿀 곳 ${compose.length} · t() 로 감쌀 속성 ${attr.length}`);
+if (dups.length) console.log(`  사전 겹침 ${dups.length}: ${dups.slice(0, 5).join(' | ')}`);
+if (banned.length) console.log(`  영어 금지어 ${banned.length}: ${banned.slice(0, 5).map((b) => b.en).join(' | ')}`);
+if (args.has('--json')) {
+  fs.mkdirSync(path.join(ROOT, 'scripts/i18n'), { recursive: true });
+  fs.writeFileSync(path.join(ROOT, 'scripts/i18n/report.json'), JSON.stringify(report, null, 1));
+  console.log('  → scripts/i18n/report.json');
+} else {
+  console.log('\n파일별(빠짐 + 바꿀 곳):');
+  for (const [f, n] of byFile([...missing, ...compose, ...attr]).slice(0, 25)) console.log(`  ${n}\t${f}`);
+}
+if (args.has('--strict') && (report.missing.length || compose.length || attr.length || banned.length)) process.exit(1);

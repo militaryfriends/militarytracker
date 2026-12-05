@@ -1,0 +1,146 @@
+/**
+ * 다국어(2026-12-05) — 한국어 · 영어. 대상: 한국에 사는 영어 사용자(음식 · 기구 · 단위는 그대로, 글자만 바꾼다).
+ *
+ * 원리 — 한국어 문장이 열쇠다(gettext 방식).
+ *  · 화면 글자는 전부 `src/components/Text` 를 지난다 → Text 가 글자가 통째로 사전에 있으면 그 언어로 바꿔 그린다.
+ *    그래서 `<Text>다시 시도</Text>` · `title="설정"`(결국 Text 로 그려짐) · 알림 창 글자는 코드를 안 고쳐도 바뀐다.
+ *  · 값이 끼는 문장은 `t('하루 {kcal}kcal', { kcal })` — 사전에도 '{kcal}' 자리를 그대로 둔다.
+ *  · Text 를 안 지나는 글자(입력칸 placeholder · accessibilityLabel · 네이티브 Alert · 공유 글)는 `t()` 로 감싼다.
+ *  · 사전에 없으면 한국어 그대로 보인다(빈칸 · 열쇠 이름이 보이지 않게). 빠진 것은 `npm run i18n:check` 가 찾는다.
+ *  · 한국어 문장을 고치면 영어 사전의 열쇠도 같이 고친다(안 고치면 그 자리만 한국어로 돌아간다 — 검사가 잡는다).
+ *
+ * 언어 정하기: 사용자가 고른 값(기기 저장) → 기기 언어(ko 로 시작하면 한국어, 아니면 영어).
+ * 언어를 바꾸면 루트가 화면을 다시 만들고(지금 화면으로 돌아온다) — app/_layout.tsx.
+ * 서버(AI)에는 요청마다 `lang` 을 실어 보낸다(프로필에 저장하지 않는다 — 규칙 변경 없음).
+ */
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
+import { create } from 'zustand';
+import { EN } from './en';
+
+export type Lang = 'ko' | 'en';
+export type LangPref = 'system' | Lang;
+export const LANGS: readonly Lang[] = ['ko', 'en'];
+/** 언어 고르기 칸에 쓰는 이름 — 각 언어 그대로 적는다(번역하지 않는다) */
+export const LANG_NAME: Record<Lang, string> = { ko: '한국어', en: 'English' };
+
+const STORAGE_KEY = 'mt-lang';
+
+/** 기기 언어 — expo-localization 없이(네이티브 모듈 추가 없음) Hermes · 브라우저의 Intl 로 읽는다 */
+export function deviceLang(): Lang {
+  let tag = '';
+  try {
+    if (Platform.OS === 'web' && typeof navigator !== 'undefined') tag = navigator.language || '';
+    if (!tag) tag = Intl.DateTimeFormat().resolvedOptions().locale || '';
+  } catch {
+    tag = '';
+  }
+  // 읽지 못하면 한국어(지금까지의 기본)
+  if (!tag) return 'ko';
+  return tag.toLowerCase().startsWith('ko') ? 'ko' : 'en';
+}
+
+interface LangState {
+  pref: LangPref;
+  lang: Lang;
+  /** 언어를 바꾼 뒤 돌아갈 화면(루트가 화면을 다시 만든 다음 연다) */
+  returnTo: string | null;
+}
+
+export const useLangStore = create<LangState>(() => ({ pref: 'system', lang: deviceLang(), returnTo: null }));
+
+/** 지금 언어 — 렌더 밖(서비스 · 알림 예약)에서 읽을 때 */
+export const getLang = (): Lang => useLangStore.getState().lang;
+
+/** 컴포넌트에서 — 언어가 바뀌면 다시 그린다 */
+export const useLang = (): Lang => useLangStore((s) => s.lang);
+
+export async function restoreLangPref(): Promise<Lang> {
+  let v: string | null = null;
+  try {
+    v = await AsyncStorage.getItem(STORAGE_KEY);
+  } catch {
+    /* 저장소 실패 — 기기 언어 */
+  }
+  const pref: LangPref = v === 'ko' || v === 'en' ? v : 'system';
+  const lang = pref === 'system' ? deviceLang() : pref;
+  useLangStore.setState({ pref, lang });
+  syncHtmlLang(lang);
+  return lang;
+}
+
+/** 언어 고르기 — returnTo: 다시 만든 뒤 열 화면(보통 지금 화면 경로) */
+export function chooseLang(pref: LangPref, returnTo?: string | null): void {
+  const lang = pref === 'system' ? deviceLang() : pref;
+  const prev = useLangStore.getState().lang;
+  useLangStore.setState({ pref, lang, returnTo: lang !== prev ? returnTo ?? null : null });
+  AsyncStorage.setItem(STORAGE_KEY, pref).catch(() => {});
+  syncHtmlLang(lang);
+}
+
+export const clearReturnTo = () => useLangStore.setState({ returnTo: null });
+
+function syncHtmlLang(lang: Lang) {
+  if (Platform.OS === 'web' && typeof document !== 'undefined') document.documentElement.lang = lang;
+}
+
+// ─── 번역 ───────────────────────────────────────────────────────────────
+
+export type Vars = Record<string, string | number | null | undefined>;
+
+function fill(s: string, vars?: Vars): string {
+  if (!vars) return s;
+  return s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars && vars[k] != null ? String(vars[k]) : m));
+}
+
+/** 사전에서 찾기 — 앞뒤 공백 · 줄바꿈은 살린 채 가운데 글자로 찾는다 */
+function lookup(ko: string): string | undefined {
+  const hit = EN[ko];
+  if (hit !== undefined) return hit;
+  const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(ko);
+  if (m && (m[1] || m[3])) {
+    const core = EN[m[2]];
+    if (core !== undefined) return m[1] + core + m[3];
+  }
+  return undefined;
+}
+
+/** 값이 끼는 문장 · Text 를 안 지나는 글자 */
+export function t(ko: string, vars?: Vars): string {
+  if (useLangStore.getState().lang === 'ko') return fill(ko, vars);
+  return fill(lookup(ko) ?? ko, vars);
+}
+
+/** Text 가 쓰는 것 — 통째로 사전에 있을 때만 바꾼다(없으면 그대로) */
+export function tr(s: string): string {
+  if (useLangStore.getState().lang === 'ko' || !s || !/[가-힣]/.test(s)) return s;
+  return lookup(s) ?? s;
+}
+
+/** 영어 단수/복수 — en('{n} set', '{n} sets', n). 한국어에선 첫 문장(한국어) 그대로 */
+export function plural(ko: string, one: string, many: string, n: number): string {
+  if (useLangStore.getState().lang === 'ko') return fill(ko, { n });
+  return fill(n === 1 ? one : many, { n });
+}
+
+// ─── 날짜 · 숫자 ─────────────────────────────────────────────────────────
+
+const LOCALE: Record<Lang, string> = { ko: 'ko-KR', en: 'en-US' };
+export const locale = (): string => LOCALE[getLang()];
+
+export function fmtNum(n: number, digits?: number): string {
+  try {
+    return n.toLocaleString(locale(), digits === undefined ? undefined : { maximumFractionDigits: digits });
+  } catch {
+    return String(n);
+  }
+}
+
+export function fmtDate(d: Date | string | number, opts: Intl.DateTimeFormatOptions): string {
+  const date = d instanceof Date ? d : new Date(d);
+  try {
+    return date.toLocaleDateString(locale(), opts);
+  } catch {
+    return date.toDateString();
+  }
+}

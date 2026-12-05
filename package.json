@@ -69,7 +69,8 @@
     "coach:catalog": "node scripts/gen-coach-catalog.cjs",
     "secrets:status": "node scripts/bw-sync.mjs status",
     "secrets:push": "node scripts/bw-sync.mjs push",
-    "secrets:pull": "node scripts/bw-sync.mjs pull"
+    "secrets:pull": "node scripts/bw-sync.mjs pull",
+    "i18n:check": "node scripts/i18n-check.mjs"
   },
   "private": true
 }
