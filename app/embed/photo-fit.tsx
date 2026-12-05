@@ -10,6 +10,7 @@ import { Screen, EmptyState } from '../../src/components/ui';
 import { PhotoFitFlow } from '../../src/components/body/PhotoFitFlow';
 import { photoFit } from '../../src/services/photoFit';
 import type { PhotoFitMessage, PhotoFitParams } from '../../src/components/body/photoFitHost';
+import { useLangStore } from '../../src/i18n';
 
 type Host = { __MT_PF?: PhotoFitParams; ReactNativeWebView?: { postMessage: (s: string) => void } };
 const host = (): Host => (typeof window === 'undefined' ? {} : (window as unknown as Host));
@@ -22,6 +23,8 @@ export default function PhotoFitEmbed() {
   useEffect(() => {
     const got = host().__MT_PF ?? null;
     if (got) chooseTheme(got.theme === 'light' ? 'light' : 'dark');
+    // 앱이 고른 언어로 — 저장하지 않고 이 화면에만
+    if (got?.lang === 'en' || got?.lang === 'ko') useLangStore.setState({ lang: got.lang });
     setP(got);
     setLooked(true);
   }, []);

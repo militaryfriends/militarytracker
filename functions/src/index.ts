@@ -34,7 +34,8 @@ import {
   docId, loadActiveProject, macrosOf, mealK, mealTargets, mergePhases, monthsElapsed, r1, sanitizeInput,
   signed, templateReport, timelineText, validateReport,
 } from './bodyProject';
-import { injuryReply, routeTurn, SAFETY_REPLY } from './coach/intent';
+import { routeTurn, safetyReply } from './coach/intent';
+import { langOf, type Lang } from './coach/en';
 import { loadSignals, loadSaid, markSaid, cleanExNames, signalsText } from './coach/context';
 import { pickFocus, statusFor } from './coach/signals';
 import { runCoach } from './coach/answer';
@@ -274,6 +275,8 @@ interface PlanReq {
     goal: string; env: string; days: number; level: number; strategy?: string;
   };
   catalog: string;
+  /** 답 언어(2026-12-05 다국어) */
+  lang?: string;
   /** 진행 중인 내 변화 프로젝트 — 있으면 프로필 숫자 대신 프로젝트에 저장된 입력을 쓴다 */
   projectId?: string;
   /** 정석 템플릿의 데이 · 슬롯(슬롯마다 후보 id) — 있으면 AI 는 슬롯 안에서만 고른다(앱 conformToTemplates 와 같은 구조) */
@@ -367,6 +370,7 @@ export const aiPlan = onCall(
     const projectId = req.data?.projectId;
     // 유료 기능 — 앱의 잠금 UI 를 우회해도 여기서 끊긴다
     const acc = await requirePro(req, projectId != null ? 'body_project' : 'ai_plan');
+    const en = langOf(req.data?.lang) === 'en';
     const catalog = sanitizeCatalog(req.data?.catalog);
     if (!catalog) throw new HttpsError('invalid-argument', '요청 정보가 부족합니다.');
 
@@ -409,6 +413,8 @@ export const aiPlan = onCall(
         `운동 정보(id|이름|부위|난이도):`,
         catalog,
         '',
+        // 데이 이름 · 부위는 템플릿 그대로(앱이 화면에서 바꾼다), 이유 한 문장만 영어
+        ...(en ? ['reason 은 자연스러운 영어 한 문장으로 써라. name · focus 는 위 템플릿 그대로(한국어).'] : []),
         '출력 형식(JSON만, 데이는 위 순서 그대로, ids 는 슬롯 순서대로):',
         '{"days":[{"id":"d1","name":"가슴","focus":"가슴","ids":["bench","..."]}],"reason":"이 구성으로 고른 이유 한 문장(고른 종목 기준)"}',
       ].join('\n')
@@ -421,6 +427,7 @@ export const aiPlan = onCall(
         `운동 목록(id|이름|부위|난이도):`,
         catalog,
         '',
+        ...(en ? ['name · focus · reason 은 자연스러운 영어로 써라(예: "Push day", "Chest · shoulders · triceps").'] : []),
         '출력 형식(JSON만):',
         '{"days":[{"id":"push","name":"푸시데이","focus":"가슴·어깨·삼두","ids":["bench","..."]}],"reason":"이 분할을 추천한 이유 한 문장"}',
       ].join('\n');
@@ -438,6 +445,8 @@ export const aiPlan = onCall(
 // ─── 2. 식단 ────────────────────────────────────────────────────────────────
 interface DietReq {
   bodyType: string; goal: string;
+  /** 답 언어(2026-12-05 다국어) */
+  lang?: string;
   kcal: number; protein: number; carb: number; fat: number;
   foodEnv: string; allergy: string;
   /** 진행 중인 내 변화 프로젝트 — 있으면 칼로리·단백질을 서버가 단계에 맞춰 정한다 */
@@ -469,6 +478,13 @@ function projectMeals(raw: unknown, targets: MealTarget[], avoid: RegExp | null 
   return { meals, tip: avoid && avoid.test(tip) ? '' : tip };
 }
 
+/** 영어 답(2026-12-05 다국어) — 음식은 한국 그대로, 글만 영어. 끼니 이름(t)은 서버가 덮어쓴다 */
+function dietLang(lang: Lang): string[] {
+  return lang === 'en'
+    ? ['m(음식 구성)과 tip 은 자연스러운 영어로 써라. 한국 음식은 영어로 풀어 쓴다(예: kimbap (Korean rice roll), 2 boiled eggs). t 는 위 예시 그대로 한국어.']
+    : [];
+}
+
 /** 식단 프롬프트 공통 규칙 — 알레르기 · 식사 환경 · 단백질 양(12/2 검수) */
 function dietRules(foodLabel: string, allergy: string): string[] {
   const out = [
@@ -479,7 +495,7 @@ function dietRules(foodLabel: string, allergy: string): string[] {
   return out;
 }
 
-async function projectDiet(acc: { uid: string; isAdmin: boolean }, projectId: unknown, allergy: unknown) {
+async function projectDiet(acc: { uid: string; isAdmin: boolean }, projectId: unknown, allergy: unknown, lang: Lang = 'ko') {
   const { data: pj } = await loadActiveProject(acc.uid, projectId);
   const i = pj.input;
   // 지금 개월의 예측 체중 · 단계로 계산한다 — 감량이 진행되면 칼로리도 따라 내려간다
@@ -498,6 +514,7 @@ async function projectDiet(acc: { uid: string; isAdmin: boolean }, projectId: un
     `식사 환경: ${FOOD_LABEL[i.food]} / 알레르기·제외: ${str(allergy, 120) || '없음'}`,
     '끼니별 목표에 맞춰 한국에서 구하기 쉬운 음식으로 구성하라. 음식 이름과 양만 쓰고 칼로리·단백질 숫자는 쓰지 마라.',
     ...dietRules(FOOD_LABEL[i.food], str(allergy, 120)),
+    ...dietLang(lang),
     '출력(끼니 4개, 이 순서): {"meals":[{"t":"아침","m":"음식 구성"},{"t":"점심","m":"음식 구성"},{"t":"저녁","m":"음식 구성"},{"t":"간식","m":"음식 구성"}],"tip":"한 줄 팁"}',
   ].join('\n');
 
@@ -516,7 +533,7 @@ export const aiDiet = onCall(
     const acc = await requirePro(req, projectId != null ? 'body_project' : 'ai_diet');
     const d = req.data;
     if (!d) throw new HttpsError('invalid-argument', '요청 정보가 부족합니다.');
-    if (projectId != null) return projectDiet(acc, projectId, d.allergy);
+    if (projectId != null) return projectDiet(acc, projectId, d.allergy, langOf(d.lang));
 
     // 하루 목표는 앱 엔진 값(calcBodyStats = phaseNutrition) — 끼니별 숫자도 서버가 나눈다. AI 는 메뉴만(프로젝트 식단과 같은 방식)
     const kcal = Math.min(6000, Math.max(1000, int(d.kcal, 2000)));
@@ -530,6 +547,7 @@ export const aiDiet = onCall(
       `식사 환경: ${str(d.foodEnv, 30)} / 알레르기·제외: ${str(d.allergy, 120)}`,
       '끼니별 목표에 맞춰 한국에서 구하기 쉬운 음식으로 구성하라. 음식 이름과 양만 쓰고 칼로리·단백질 숫자는 쓰지 마라.',
       ...dietRules(str(d.foodEnv, 30), str(d.allergy, 120)),
+      ...dietLang(langOf(d.lang)),
       '출력(끼니 4개, 이 순서): {"meals":[{"t":"아침","m":"음식 구성"},{"t":"점심","m":"음식 구성"},{"t":"저녁","m":"음식 구성"},{"t":"간식","m":"음식 구성"}],"tip":"한 줄 팁"}',
     ].join('\n');
 
@@ -550,6 +568,8 @@ interface CoachReq {
   dayKcal?: number;
   /** 최근 운동 종목 id → 이름 (기록 갱신 신호의 이름표, 글자만) */
   exNames?: Record<string, string>;
+  /** 답 언어 — 'en' 이면 영어(2026-12-05 다국어) */
+  lang?: string;
 }
 
 /** 최근 턴부터 예산 안에 들어오는 만큼만 남긴다 */
@@ -585,6 +605,8 @@ export const aiCoach = onCall(
   { secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 60, memory: '256MiB' },
   async (req: CallableRequest<CoachReq>) => {
     const acc = await requirePro(req, 'ai_coach');
+    // 답 언어(2026-12-05 다국어) — 앱이 고른 언어. 프롬프트 본체는 한국어 그대로, 답만 영어(coach/en.ts)
+    const lang: Lang = langOf(req.data?.lang);
 
     const context = str(req.data?.context, COACH_CONTEXT_MAX).trim();
     const messages = trimMessages(req.data?.messages, COACH_INPUT_BUDGET - context.length);
@@ -595,7 +617,7 @@ export const aiCoach = onCall(
     // ① 의도 — 응급 · 부상은 AI 없이 고정 안내(한도도 쓰지 않는다)
     const routed = routeTurn(question, messages.slice(0, last).filter((m) => m.role === 'user').map((m) => m.content));
     if (routed.intent === 'emergency' || routed.intent === 'injury') {
-      const s = routed.intent === 'injury' ? injuryReply(question) : SAFETY_REPLY[routed.intent];
+      const s = safetyReply(routed.intent, question, lang);
       logger.info('coach', { uid: acc.uid, intent: routed.intent, safety: true, v: PROMPT_VERSION });
       return { reply: s.text, meal: null, warning: s.warning, cheer: null, next: null };
     }
@@ -612,7 +634,8 @@ export const aiCoach = onCall(
       content: buildTurn({
         intent: routed.intent, injury: routed.injury, status: statusFor(routed.intent, sig, focus), focus, win, data: context,
         know: knowFor(routed.intent, question, context), step: stepFor(routed.intent, sig, context), warn,
-        question: question.replace(/<\/?(question|focus|aside|win|status|data|intent|injury)>/g, ''),
+        question: question.replace(/<\/?(question|focus|aside|win|status|data|intent|injury|lang)>/g, ''),
+        lang,
       }),
     };
 
@@ -638,7 +661,7 @@ export const aiCoach = onCall(
       acc.uid, 'coach', acc.isAdmin,
       async () => {
         const r = await runCoach({
-          call, messages, allowed, dayKcal: dk, intent: routed.intent, focus, win, data: context, warnTarget: warn,
+          call, messages, allowed, dayKcal: dk, intent: routed.intent, focus, win, data: context, warnTarget: warn, lang,
           cheer: { question, phase: sig?.phase, nearGoal: !!sig?.progress && sig.progress.pct >= 0.75 && sig.progress.onPlan },
         });
         retried = r.retried;
@@ -778,6 +801,8 @@ interface ReportReq {
   checkinId: string;
   /** AI 데이터 전송 미동의 — 템플릿 리포트만 */
   noAi?: boolean;
+  /** 답 언어(2026-12-05 다국어) */
+  lang?: string;
 }
 
 const REPORT_SYSTEM = [
@@ -985,7 +1010,9 @@ export const bodyCheckinReport = onCall(
         ? `운동: 최근 4주 ${w.sessions}회 / 최근 2주 볼륨 ${w.vol14}kg, 그 전 2주 ${w.volPrev14}kg`
         : '운동 기록: 확인하지 못함',
     ].join('\n');
-    const prompt = `<data>\n${data}\n</data>\n\n위 기록으로 이번 체크인 리포트를 써라.\n출력 형식(JSON만):\n${REPORT_FORMAT}`;
+    // 답 언어(2026-12-05 다국어) — 형식 · 숫자는 그대로, 글만 영어
+    const langLine = langOf(req.data?.lang) === 'en' ? '\n글(문장 값)은 모두 자연스러운 영어로 써라. 키 이름과 숫자는 그대로.' : '';
+    const prompt = `<data>\n${data}\n</data>\n\n위 기록으로 이번 체크인 리포트를 써라.${langLine}\n출력 형식(JSON만):\n${REPORT_FORMAT}`;
 
     let body: ReportBody | null = null;
     let usedModel = MODEL_FAST;

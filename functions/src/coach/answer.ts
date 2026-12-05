@@ -11,6 +11,7 @@ import { firstJson } from './parse';
 import { SAID_ALREADY, type Focus } from './signals';
 import { checkText, stripSentences } from './validate';
 import { warnLine } from './know';
+import { CHEERS_EN, FALLBACK_REPLY_EN, MEAL_ONLY_REPLY_EN, RETRY_LANG_EN, warnLineEn, type Lang } from './en';
 
 export interface CoachOut {
   reply: string;
@@ -35,7 +36,7 @@ export function cleanNext(raw: unknown): string | null {
 }
 
 /** 모델 답(JSON) → 글 · 식단 카드 · 경고 · 응원 · 다음 행동. 깨진 JSON 을 회원에게 보여 주지 않는다(null → 실패 처리) */
-export function parseCoach(raw: string, dayKcal?: number): CoachOut | null {
+export function parseCoach(raw: string, dayKcal?: number, lang: Lang = 'ko'): CoachOut | null {
   // `{"next":"` 로 시작시켰는데 null 을 쓴 경우
   const fixed = raw.replace(/^\s*\{"next":"null\s*,\s*"text"/, '{"next":null,"text"');
   const d = firstJson(fixed);
@@ -43,7 +44,7 @@ export function parseCoach(raw: string, dayKcal?: number): CoachOut | null {
     const reply = clip(d.text, 1200).trim();
     const meal = normalizeMeal(d.meal, dayKcal);
     if (reply || meal) {
-      return { reply: reply || '식단을 구성했습니다.', meal, warning: normalizeWarning(d.warning), cheer: normalizeCheer(d.cheer), next: cleanNext(d.next) };
+      return { reply: reply || (lang === 'en' ? MEAL_ONLY_REPLY_EN : '식단을 구성했습니다.'), meal, warning: normalizeWarning(d.warning), cheer: normalizeCheer(d.cheer), next: cleanNext(d.next) };
     }
     return null;
   }
@@ -69,13 +70,13 @@ export function checkCoach(o: CoachOut, allowed: number[]) {
 
 export const FALLBACK_REPLY = '이 질문은 기록을 조금 더 보고 답드리겠습니다. 질문을 조금 더 구체적으로 해 주세요.';
 
-export function stripCoach(o: CoachOut, tokens: string[]): CoachOut {
+export function stripCoach(o: CoachOut, tokens: string[], lang: Lang = 'ko'): CoachOut {
   const f = (t: string | null) => {
     if (!t) return t;
     const s = stripSentences(t, tokens);
     return s.length >= 4 ? s : null;
   };
-  return { ...o, reply: f(o.reply) || FALLBACK_REPLY, warning: f(o.warning), cheer: f(o.cheer), next: f(o.next) };
+  return { ...o, reply: f(o.reply) || (lang === 'en' ? FALLBACK_REPLY_EN : FALLBACK_REPLY), warning: f(o.warning), cheer: f(o.cheer), next: f(o.next) };
 }
 
 /**
@@ -117,17 +118,19 @@ export interface CheerCtx {
  * 응원 줄 고르기. 순서: 목표 근접(데이터가 받칠 때만) → 기록 갱신 · 연속 달성(운동 질문) → 승인 문장 → 모델이 쓴 응원.
  * "목표까지 얼마 안 남았습니다" 는 근거가 없으면 절대 쓰지 않는다.
  */
-export function pickCheer(out: CoachOut, o: { intent: Intent; win: Focus['win']; cheer?: CheerCtx }): string | null {
+export function pickCheer(out: CoachOut, o: { intent: Intent; win: Focus['win']; cheer?: CheerCtx; lang?: Lang }): string | null {
   const q = o.cheer?.question ?? '';
-  const hard = o.intent === 'motivation' || /힘들|힘드|어렵|어려워|지쳤|지쳐|지치|버겁|하기\s?싫/.test(q);
-  if (o.cheer?.nearGoal && (hard || o.intent === 'progress')) return CHEERS.near;
-  if (o.win?.where === 'cheer') return o.win.say;
+  const C = o.lang === 'en' ? CHEERS_EN : CHEERS;
+  const hard = o.intent === 'motivation' || /힘들|힘드|어렵|어려워|지쳤|지쳐|지치|버겁|하기\s?싫/.test(q)
+    || /\b(hard|tough|tired|exhausted|struggl\w*|don'?t want to)\b/i.test(q);
+  if (o.cheer?.nearGoal && (hard || o.intent === 'progress')) return C.near;
+  if (o.win?.where === 'cheer') return o.lang === 'en' ? o.win.sayEn ?? o.win.say : o.win.say;
   if (o.intent === 'app' || o.intent === 'general') return out.cheer;
-  if (hard) return CHEERS.hard;
-  if (o.intent === 'diet' && out.meal && o.cheer?.phase === 'gain') return CHEERS.eat;
-  if (o.intent === 'diet' && /치팅|폭식|과식|많이\s?먹|다시\s?시작/.test(q)) return CHEERS.body;
+  if (hard) return C.hard;
+  if (o.intent === 'diet' && out.meal && o.cheer?.phase === 'gain') return C.eat;
+  if (o.intent === 'diet' && (/치팅|폭식|과식|많이\s?먹|다시\s?시작/.test(q) || /\b(cheat|binge|overate|overeat\w*|ate too much|start(ing)? over)\b/i.test(q))) return C.body;
   // 운동 처방을 준 답(모델이 응원 줄을 붙였다는 것이 처방을 줬다는 표시)
-  if (o.intent === 'workout' && out.cheer) return CHEERS.body;
+  if (o.intent === 'workout' && out.cheer) return C.body;
   return out.cheer;
 }
 
@@ -140,17 +143,18 @@ export function pickCheer(out: CoachOut, o: { intent: Intent; win: Focus['win'];
 export function finishCoach(
   src: CoachOut, o: {
     intent: Intent; focus: Focus['focus']; win: Focus['win']; data?: string; dayKcal?: number;
-    cheer?: CheerCtx; warnTarget?: string | null;
+    cheer?: CheerCtx; warnTarget?: string | null; lang?: Lang;
   },
 ): CoachOut {
+  const en = o.lang === 'en';
   const out = o.data ? dropAllergens(src, o.data, o.dayKcal) : src;
   let { reply, next, warning } = out;
   // 감량 중 탄산 · 야식 · 매일 술을 물으면 승인 경고 문형 — 모델이 안 썼으면 코드가 채운다
-  if (o.warnTarget && !(warning && /무조건 피하세요/.test(warning))) warning = warnLine(o.warnTarget);
+  if (o.warnTarget && !(warning && (en ? /no matter what/i : /무조건 피하세요/).test(warning))) warning = en ? warnLineEn(o.warnTarget) : warnLine(o.warnTarget);
   if (o.intent === 'app') next = null;
   // 모델이 이미 같은 말을 했으면 또 붙이지 않는다(<aside> 를 보여 주면 가끔 제 글에도 쓴다)
-  if (o.focus?.mode === 'mention' && reply !== FALLBACK_REPLY && !SAID_ALREADY[o.focus.key]?.test(reply)) {
-    reply = `${reply.trimEnd()} ${o.focus.say}`;
+  if (o.focus?.mode === 'mention' && reply !== FALLBACK_REPLY && reply !== FALLBACK_REPLY_EN && (en || !SAID_ALREADY[o.focus.key]?.test(reply))) {
+    reply = `${reply.trimEnd()} ${en ? o.focus.sayEn ?? o.focus.say : o.focus.say}`;
   }
   const cheer = pickCheer(out, o);
   return { ...out, reply, cheer, next, warning };
@@ -174,15 +178,17 @@ export async function runCoach(o: {
   cheer?: CheerCtx;
   /** 승인 경고 문형을 쓸 대상(know.warnFor) */
   warnTarget?: string | null;
+  /** 답 언어(2026-12-05 다국어) */
+  lang?: Lang;
 }): Promise<{ out: CoachOut | null; raw: string; retried: boolean; stripped: boolean }> {
   let raw = await o.call(o.messages);
-  let out = raw ? parseCoach(raw, o.dayKcal) : null;
+  let out = raw ? parseCoach(raw, o.dayKcal, o.lang) : null;
   let retried = false;
   if (!out) {
     // 형식이 깨진 답 — 한 번 더 받아 본다(같은 입력, 캐시가 살아 있어 싸다)
     retried = true;
     const again = await o.call(o.messages).catch(() => '');
-    out = again ? parseCoach(again, o.dayKcal) : null;
+    out = again ? parseCoach(again, o.dayKcal, o.lang) : null;
     if (!out) return { out: null, raw, retried, stripped: false };
     raw = again;
   }
@@ -193,9 +199,9 @@ export async function runCoach(o: {
     const raw2 = await o.call([...o.messages, { role: 'assistant', content: raw }, {
       role: 'user',
       content: `규칙 위반: ${chk.tokens.join(', ')} — 자료(<data> · <status> · <focus> · <food_facts>)에 없는 숫자이거나 금지된 표현이다. `
-        + '그 부분을 빼거나 자료의 숫자로 바꿔서, 같은 JSON 형식으로 답 전체를 다시 써라.',
+        + '그 부분을 빼거나 자료의 숫자로 바꿔서, 같은 JSON 형식으로 답 전체를 다시 써라.' + (o.lang === 'en' ? RETRY_LANG_EN : ''),
     }]).catch(() => '');
-    const out2 = raw2 ? parseCoach(raw2, o.dayKcal) : null;
+    const out2 = raw2 ? parseCoach(raw2, o.dayKcal, o.lang) : null;
     if (out2) {
       const chk2 = checkCoach(out2, o.allowed);
       // 다시 쓴 답이 더 나을 때만 바꾼다
@@ -206,7 +212,7 @@ export async function runCoach(o: {
     }
     if (!chk.ok) {
       stripped = true;
-      out = stripCoach(out, chk.tokens);
+      out = stripCoach(out, chk.tokens, o.lang);
     }
   }
   return { out: finishCoach(out, o), raw, retried, stripped };

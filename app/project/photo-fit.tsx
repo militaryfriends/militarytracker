@@ -20,6 +20,7 @@ import { PhotoFitFlow } from '../../src/components/body/PhotoFitFlow';
 import { PhotoFitWebView, photoFitNative } from '../../src/components/body/PhotoFitWebView';
 import { photoFit } from '../../src/services/photoFit';
 import type { BodyShape, UserProfile } from '../../src/types';
+import { getLang } from '../../src/i18n';
 
 export default function PhotoFitScreen() {
   const mode = useThemeMode();
@@ -80,7 +81,7 @@ export default function PhotoFitScreen() {
       <PhotoFitWebView
         params={{
           sex: now.sex, cell: now.cell, coord: now.coord, bfPct: now.bfPct, heightCm,
-          stored: profile.bodyShape ?? null, waistSaved: profile.waistCm ?? null, theme: mode === 'light' ? 'light' : 'dark',
+          stored: profile.bodyShape ?? null, waistSaved: profile.waistCm ?? null, theme: mode === 'light' ? 'light' : 'dark', lang: getLang(),
         }}
         onMessage={(m) => {
           if (m.type === 'back') back();

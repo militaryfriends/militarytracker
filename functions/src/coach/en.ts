@@ -1,0 +1,167 @@
+/**
+ * 코치 영어판(2026-12-05 다국어) — 한국에 사는 영어 사용자.
+ * 프롬프트 본체(캐시되는 고정부)는 한국어 그대로 두고, 질문마다 <lang>en</lang> 을 붙여 답만 영어로 받는다.
+ * 여기에는 코드가 고르는 것들의 영어판을 둔다: 의도 분류 키워드, 안전 안내, 응원 · 경고 문장, 카드 단위 · 끼니 이름.
+ * 승인 문장(응원 · 경고)은 한국어판의 뜻을 옮긴 것 — 대표 확인 전 초안.
+ */
+
+export type Lang = 'ko' | 'en';
+export const langOf = (x: unknown): Lang => (x === 'en' ? 'en' : 'ko');
+
+// ─── 의도 분류(intent.ts 와 같은 자리, 영어) ─────────────────────────────
+
+export const EN = {
+  CHEST: /\b(chest|heart)\b.{0,20}\b(pain|hurts?|aching|tight(ness)?|pressure|squeez\w*)|\bheart\b.{0,10}\b(racing|pounding)|palpitation/i,
+  MUSCLE_CTX: /\bmuscles?\b|\bsore(ness)?\b|\bbench\b|push-?ups?|\bdips?\b|\bfl(y|ies)\b|\bpump\b/i,
+  EMERGENCY: [
+    /can'?t breathe|cannot breathe|short(ness)? of breath|trouble breathing|hard to breathe/i,
+    /faint(ed|ing)?|passed out|black(ed)? out|lost consciousness|collapsed/i,
+    /\b(urine|pee)\b.{0,12}\b(dark|brown|cola|red|blood)/i,
+    /rhabdo/i,
+    /numb(ness)? on one side|one side.{0,10}(numb|paraly)|slurred speech|can'?t feel my (arm|leg|face)/i,
+    /about to (faint|pass out|collapse)|(dizzy|lightheaded).{0,16}(vomit|throw(ing)? up|faint)|(vomit|throw(ing)? up).{0,16}(dizzy|lightheaded)/i,
+  ],
+  INJURY: /\b(pain|painful|hurts?|hurting|injur\w*|sprain\w*|strain(ed)?|twist(ed)?|pop(ped)?|snap(ped)?|swollen|swelling|bruis\w*|tingl\w*|numb\w*|ache|aching|throbbing|dislocat\w*|fractur\w*|torn|tear|ligament|disc|joint)\b/i,
+  DOMS: /\bdoms\b|\bsore(ness)?\b|muscle ache|stiff/i,
+  JOINT: /\b(joint|knee|lower back|back|shoulder|wrist|ankle|elbow|neck|hip|tingl\w*|sharp|swell\w*|swollen|sprain\w*|numb\w*|disc)\b/i,
+  TARGET_FEEL: /\b(arms?|biceps?|forearms?|traps?|grip)\b.{0,12}\b(burn(s|ing)?|tire[sd]?|fatigue[sd]?|pump(ed)?|give out|gets? tired|feel it|hurt first)/i,
+  LIFT_CTX: /pulldown|pull-?downs?|\brows?\b|pull-?ups?|chin-?ups?|\bcurls?\b|\braises?\b|\bpress\b|deadlift|when i|while i|during/i,
+  AROUND: /\b(without|except|avoid(ing)?|skip(ping)?|instead of|other than|that doesn'?t use|not using)\b/i,
+  SHARP: /tingl\w*|numb\w*|swell\w*|swollen|sprain\w*|sharp/i,
+  KEYS: {
+    progress: [/\b(weight|weigh|scale)\b|gain(ed|ing)? weight|put on weight/i, /plateau|not (losing|dropping|gaining|moving)|stuck|same weight|up and down/i,
+      /when will|how long (until|till|before)|reach my goal|to my goal|projection|see (my )?abs/i,
+      /lose (weight|fat)|fat loss|cut(ting)?\b|progress|body ?fat|on track|how far|inbody|muscle mass|percent/i, /\b(lost|dropped|gained) \d|belly\b/i, /check-?in/i],
+    diet: [/\beat|\bate\b|diet|calorie|kcal|protein|carb|\bfat\b|meal|appetite|binge|overeat/i,
+      /\brice\b|menu|snack|late-?night|delivery|takeout|eat(ing)? out|dinner party|company dinner|convenience store|cheat|samgyeopsal|pork belly|\bmeat\b|gukbap|water/i,
+      /alcohol|drink(ing)?|beer|soju|wine/i, /chicken|ramen|ramyeon|pizza|burger|chips|bread|tteokbokki|soda|coke|coffee|fruit/i,
+      /supplement|whey|shake|chicken breast|eggs?\b|sweet potato/i, /breakfast|lunch|dinner/i],
+    workout: [/work ?out|routine|program|split|exercise|training|\btrain\b/i, /\bsets?\b|\breps?\b|weight to lift|how heavy|rpe|1rm/i, /\bform\b|posture|technique/i,
+      /squat|bench|deadlift|pull-?up|chin-?up|push-?up|lunge|\brow\b|press|curl|\bdips?\b|plank|lat ?pull|pulldown|hip thrust|pilates|yoga|raise|lateral/i,
+      /\bgrip\b|thumbless|straps?\b|momentum|traps|lats|delts?|glutes?|hamstrings?/i,
+      /cardio|running|\brun\b|walking|steps|cycling|jump rope|stairs|what (should i|to) (do|train) today/i,
+      /substitut|alternative|swap|equipment|dumbbell|barbell|machine|band|bodyweight|gym|at home/i,
+      /\brest\b|rest day|stretch|warm-?up|body part/i, /\bchest\b|\bback\b|shoulders?|\barms?\b|\blegs?\b|\bbutt\b|\babs\b|\bcore\b/i],
+    motivation: [/tired|exhausted|lazy|motivat|give up|quit|hate|don'?t want to|can'?t do (it|this)|stress|burn(ed|t)? out|no time|bored|boring|depress|annoy|unmotivated/i],
+    app: [/\bapp\b/i, /button|screen|tab\b|setting/i, /subscri|payment|refund|cancel|notification|log ?in|sign ?in|log ?out|sign ?out|delete (my )?account/i],
+  } as Record<'diet' | 'workout' | 'progress' | 'motivation' | 'app', RegExp[]>,
+  STRONG: {
+    motivation: /motivat|give up|hate|don'?t want to|exhausted|lazy|bored|no time|burn(ed|t)? out/i,
+    diet: /starv|fast(ing)?\b|skip(ping)? meals?|appetite|cheat|binge|overeat|soda|coke|sprite|what (should i|to|can i) (eat|order|buy)/i,
+    app: /where (is|do|can)|button|screen|which tab|how (do|can) i (change|edit|cancel)|settings?/i,
+  } as Partial<Record<'diet' | 'workout' | 'progress' | 'motivation' | 'app', RegExp>>,
+  SMALLTALK: /^(thanks|thank you|thx|hi|hello|hey|ok|okay|got it|cool|nice|great|good night|yes|yep|sure)[\s.!~]*$/i,
+  PARTS: [
+    [/shoulder/i, 'shoulder'], [/knee/i, 'knee'], [/lower back|\bback\b/i, 'lower back'], [/wrist/i, 'wrist'], [/ankle/i, 'ankle'], [/elbow/i, 'elbow'],
+    [/\bhip\b/i, 'hip'], [/\bneck\b/i, 'neck'],
+  ] as [RegExp, string][],
+  RIGHT: /\bright\b/i,
+  LEFT: /\bleft\b/i,
+};
+
+// ─── 안전 안내(AI 를 부르지 않는다) ────────────────────────────────────────
+
+export const SAFETY_REPLY_EN: Record<'emergency' | 'injury', { text: string; warning: string }> = {
+  emergency: {
+    text: 'What you describe may not be a workout problem — it may need to be checked right away. Stop exercising now, sit down and rest. '
+      + 'If the symptoms continue or get worse, call 119 or go to the nearest emergency room. If you are alone, tell someone nearby first.',
+    warning: 'Chest pain, trouble breathing, fainting and cola-colored urine are not symptoms to push through. Get medical care right away.',
+  },
+  injury: {
+    text: 'Leave the painful area out of today\'s workout. Repeating a painful movement only makes recovery longer. '
+      + 'If there is swelling, bruising or tingling numbness, if it hasn\'t improved after two days, or if it hurts at night, see an orthopedic or rehabilitation medicine doctor. '
+      + 'You can still train the parts that don\'t hurt — tell me where it hurts and I\'ll put together today\'s workout without it.',
+    warning: 'I can\'t tell what is causing your pain. Never add weight while pushing through pain.',
+  },
+};
+
+export function injuryReplyEn(part: string | null, q: string): { text: string; warning: string } {
+  const base = SAFETY_REPLY_EN.injury;
+  if (!part) return base;
+  const side = EN.RIGHT.test(q) ? 'right ' : EN.LEFT.test(q) ? 'left ' : '';
+  return {
+    ...base,
+    text: base.text.replace(/You can still train the parts that don't hurt — .*$/,
+      `Skip every exercise that loads your ${side}${part} today and do only exercises that don't use it. If you feel the same pain during any exercise, stop that one too.`),
+  };
+}
+
+// ─── 응원 · 경고 · 기본 문장 ───────────────────────────────────────────────
+
+export const CHEERS_EN = {
+  hard: "It's worth it because it's hard.",
+  body: "You've got a body to build.",
+  near: "You're not far from your goal.",
+  eat: 'Eating is training too.',
+} as const;
+
+export const FALLBACK_REPLY_EN = "I'll look at your records a bit more before answering this. Could you ask a little more specifically?";
+export const MEAL_ONLY_REPLY_EN = "Here's a meal for you.";
+
+/** 승인 경고 문형(know.warnLine) 영어판 — 대상은 know.warnFor 의 세 가지 */
+const WARN_WHAT: Record<string, string> = {
+  탄산음료: 'soda',
+  야식: 'late-night eating',
+  '매일 마시는 술': 'drinking every day',
+};
+export const warnLineEn = (what: string) => `I know it's hard, but avoid ${WARN_WHAT[what] ?? what} no matter what.`;
+
+/** 다시 쓰게 할 때 덧붙이는 말 */
+export const RETRY_LANG_EN = ' 답은 이번에도 영어로 쓴다.';
+
+/** 질문마다 붙이는 언어 블록(prompt.buildTurn) */
+export const LANG_BLOCK_EN = '<lang>en — 이 답의 모든 글(text · next · warning · cheer · 식단 카드 음식 이름)을 자연스러운 영어로 쓴다. '
+  + "호칭은 '회원님' 대신 그냥 you. 한국 음식은 영어로 풀어 쓴다(예: kimbap (Korean rice roll)). 숫자 · 단위는 그대로. "
+  + '식단 카드의 t 는 Breakfast · Lunch · Dinner · Snack · Pre-workout · Post-workout 중 하나, u 는 g · ml · pc · slice · scoop · tbsp 중 하나.</lang>';
+
+// ─── 식단 카드(coachMeal) — 영어 단위 · 끼니 이름을 서버 내부(한국어)로 ───────
+
+export const UNIT_EN: Record<string, string> = {
+  g: 'g', gram: 'g', grams: 'g', ml: 'ml', pc: '개', pcs: '개', piece: '개', pieces: '개', ea: '개', egg: '개', eggs: '개',
+  slice: '장', slices: '장', scoop: '스쿱', scoops: '스쿱', tbsp: '큰술', tablespoon: '큰술', tablespoons: '큰술',
+};
+export const MEAL_EN: Record<string, string> = {
+  breakfast: '아침', lunch: '점심', dinner: '저녁', snack: '간식', 'pre-workout': '운동 전', 'post-workout': '운동 후',
+  'pre workout': '운동 전', 'post workout': '운동 후',
+};
+
+/** 식품표 영어 이름 — coachMeal FOODS 의 keys 앞쪽 이름과 짝 */
+export const FOOD_KEYS_EN: Record<string, string[]> = {
+  현미밥: ['brown rice'],
+  잡곡밥: ['multigrain rice', 'mixed grain rice'],
+  흰쌀밥: ['white rice', 'steamed rice', 'rice'],
+  '닭가슴살(생)': ['raw chicken breast'],
+  닭가슴살: ['chicken breast'],
+  닭다리살: ['chicken thigh'],
+  계란흰자: ['egg white'],
+  계란: ['boiled egg', 'hard-boiled egg', 'eggs', 'egg'],
+  바나나: ['banana'],
+  사과: ['apple'],
+  고구마: ['sweet potato'],
+  감자: ['potato'],
+  오트밀: ['oatmeal', 'oats'],
+  그릭요거트: ['greek yogurt'],
+  우유: ['milk'],
+  두유: ['soy milk'],
+  두부: ['tofu'],
+  연어: ['salmon'],
+  참치캔: ['canned tuna', 'tuna'],
+  소고기: ['lean beef', 'beef'],
+  '돼지 안심': ['pork tenderloin'],
+  프로틴: ['protein shake', 'whey', 'protein'],
+  땅콩버터: ['peanut butter'],
+  아몬드: ['almonds', 'nuts'],
+  통밀빵: ['whole wheat bread', 'rye bread'],
+  식빵: ['white bread', 'toast'],
+  브로콜리: ['broccoli'],
+  샐러드: ['salad', 'vegetables', 'lettuce'],
+  김치: ['kimchi'],
+};
+
+// ─── 검증(validate) — 영어 금지어 · 단위 ────────────────────────────────────
+
+export const BANNED_EN = [
+  /\bguarantee\w*/i, /\bdefinitely (lose|gain|work)/i, /100\s?%\s?(guaranteed|effective|success)/i,
+  // 굶기를 권하는 꼴
+  /\b(try|you should|it'?s fine to|it'?s ok(ay)? to) (fast(ing)?|starv\w*|skip(ping)? (all )?meals)/i, /\bwater fast\b/i, /\bonly eat one meal a day\b/i,
+];

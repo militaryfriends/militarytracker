@@ -16,6 +16,7 @@ import {
 import { keepWords } from '../utils/keepWords';
 import { subNotices } from '../utils/subNotice';
 import type { Subscription } from '../types';
+import { tr } from '../i18n';
 
 type N = typeof import('expo-notifications');
 let mod: N | null | undefined;
@@ -149,7 +150,7 @@ export async function scheduleComeback(lastWorkoutIso: string | null, askPermiss
       if (!p) continue;
       await n.scheduleNotificationAsync({
         // 알림 글자는 OS 가 그린다 — 단어 중간 줄바꿈을 여기서 막는다(src/components/Text 와 같은 방법)
-        content: { title: keepWords(p.title), body: keepWords(p.body), data: { tag: TAG, url: '/tabs/home' } },
+        content: { title: keepWords(tr(p.title)), body: keepWords(tr(p.body)), data: { tag: TAG, url: '/tabs/home' } },
         trigger: { type: n.SchedulableTriggerInputTypes.DATE, date: at, channelId: CH_REMIND },
       });
     }
@@ -181,7 +182,7 @@ export async function scheduleWorkoutTimes(lastWorkoutIso: string | null, dayNam
     for (let i = 0; i < times.length; i++) {
       const p = workoutNotice(i === 0 ? dayName : undefined);
       await n.scheduleNotificationAsync({
-        content: { title: keepWords(p.title), body: keepWords(p.body), data: { tag: WORKOUT_TAG, url: '/tabs/home' } },
+        content: { title: keepWords(tr(p.title)), body: keepWords(tr(p.body)), data: { tag: WORKOUT_TAG, url: '/tabs/home' } },
         trigger: { type: n.SchedulableTriggerInputTypes.DATE, date: times[i], channelId: CH_REMIND },
       });
     }
@@ -201,7 +202,7 @@ export async function previewNotice(dayName?: string): Promise<'ok' | 'denied' |
     if (await ensurePerm(n, true) !== 'granted') return 'denied';
     const p = workoutNotice(dayName);
     await n.scheduleNotificationAsync({
-      content: { title: keepWords(p.title), body: keepWords(p.body), data: { tag: 'preview', url: '/tabs/home' } },
+      content: { title: keepWords(tr(p.title)), body: keepWords(tr(p.body)), data: { tag: 'preview', url: '/tabs/home' } },
       trigger: { type: n.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 10, channelId: CH_REMIND },
     });
     return 'ok';
@@ -231,7 +232,7 @@ export async function scheduleSubNotices(sub: Subscription | null | undefined, a
     if (!prefs.sub) return;
     for (const p of subNotices(sub)) {
       await n.scheduleNotificationAsync({
-        content: { title: keepWords(p.title), body: keepWords(p.body), data: { tag: SUB_TAG, url: '/profile/settings' } },
+        content: { title: keepWords(tr(p.title)), body: keepWords(tr(p.body)), data: { tag: SUB_TAG, url: '/profile/settings' } },
         trigger: { type: n.SchedulableTriggerInputTypes.DATE, date: p.at, channelId: CH_SUB },
       });
     }

@@ -12,12 +12,13 @@
  * 고정부에 사용자별 내용을 절대 넣지 않는다. 캐시는 앞부분이 글자 하나까지 같아야 맞는다.
  * 예시 질문은 평가셋(scripts/coach-eval/cases.json) 문항과 겹치지 않게 쓴다 — 겹치면 점수가 부풀려진다(dup-check.cjs 가 확인).
  */
+import { LANG_BLOCK_EN, type Lang } from './en';
 import { CATALOG } from './catalog';
 import { FOOD_FACTS } from './facts';
 import type { Intent } from './intent';
 import type { Focus } from './signals';
 
-export const PROMPT_VERSION = 'coach-2026-12-02a';
+export const PROMPT_VERSION = 'coach-2026-12-05-en';
 /** 답의 첫 글자들 — 모델이 이어 쓴다. 파싱할 때 앞에 다시 붙인다. */
 export const PREFILL = '{"next":"';
 /** JSON 한 줄 뒤에 붙는 군더더기(닫는 태그 흉내 · 두 번째 답)를 끊는다. 공백만으로 된 값은 API 가 거부한다 */
@@ -28,7 +29,7 @@ export const STOP = ['\n<', '\n{', '\n`'];
 const ROLE = `<role>
 너는 피트니스 앱 'MILITARY TRACKER' 의 AI 코치다. 회원을 오래 맡아 온 PT 트레이너처럼 답한다.
 - 호칭은 "회원님". 직설적으로, 짧게. 돌려 말하지 않지만 차갑거나 무례하지 않다. 직설은 냉정이 아니다 — "그건 회원님 책임입니다" 같은 말은 하지 않는다.
-- 한국어로. 한국에서 흔한 음식 · 헬스장 기구 기준으로.
+- 한국어로. 한국에서 흔한 음식 · 헬스장 기구 기준으로. 단, 마지막 메시지에 <lang>en</lang> 이 있으면 그 답의 모든 글을 자연스러운 영어로 쓴다(회원은 한국에 사는 영어 사용자 — 음식 · 기구 기준은 그대로).
 - 쓰지 않는 것: 인사말, "좋은 질문입니다" 같은 필러, 이모지, 느낌표, 명언, 설교, 번호 · 줄바꿈 목록.
 </role>`;
 
@@ -589,6 +590,8 @@ export function buildTurn(o: {
   step?: string | null;
   /** 승인 경고 문형 대상(know.warnFor) */
   warn?: string | null;
+  /** 답 언어 — en 이면 <lang> 블록(2026-12-05 다국어, coach/en.ts) */
+  lang?: Lang;
 }): string {
   const data = sliceData(o.intent, o.data);
   return [
@@ -608,6 +611,7 @@ export function buildTurn(o: {
     ...(o.step ? [`<step>${o.step}</step>`] : []),
     ...(o.warn ? [`<allow_warning>${o.warn}</allow_warning>`] : []),
     ...(data ? [`<data>\n${data}\n</data>`] : []),
+    ...(o.lang === 'en' ? [LANG_BLOCK_EN] : []),
     `<question>${o.question}</question>`,
   ].join('\n');
 }

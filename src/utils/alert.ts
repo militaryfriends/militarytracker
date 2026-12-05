@@ -1,6 +1,6 @@
 import { Alert, Platform } from 'react-native';
 import { hostAlert } from '../components/AlertHost';
-import { t } from '../i18n';
+import { t, tr } from '../i18n';
 
 export interface AlertButton {
   text?: string;
@@ -12,7 +12,11 @@ export interface AlertButton {
  * React Native 의 Alert.alert 는 웹에서 아무 동작도 하지 않는다.
  * 웹에서는 window.alert / window.confirm 으로 대체한다.
  */
-export function showAlert(title: string, message?: string, buttons?: AlertButton[]): void {
+export function showAlert(title0: string, message0?: string, buttons0?: AlertButton[]): void {
+  // 네이티브 Alert · window.* 는 앱의 Text 를 지나지 않는다 — 여기서 고른 언어로 바꾼다(src/i18n, 통째로 사전에 있는 글자만)
+  const title = tr(title0);
+  const message = message0 === undefined ? undefined : tr(message0);
+  const buttons = buttons0?.map((b) => (b.text ? { ...b, text: tr(b.text) } : b));
   if (Platform.OS !== 'web') {
     Alert.alert(title, message, buttons);
     return;

@@ -35,7 +35,7 @@ import {
   askCoach, AIUnavailable, AiConsentDeclined, SubscriptionRequired, QuotaExceeded, CoachQuota, CoachMessage,
 } from '../../src/services/aiService';
 import { PressableScale } from '../../src/ui';
-import { t } from '../../src/i18n';
+import { t, tr } from '../../src/i18n';
 
 /** 처음 화면의 빠른 질문 — 누르면 바로 보낸다 */
 const QUICK = ['내 하루 칼로리 얼마야?', '지금 뭐 먹어야 해?', '운동 후에 뭐 먹을까?', '오늘 운동 뭐 하지?'];
@@ -124,7 +124,7 @@ export default function CoachScreen() {
       const exNames: Record<string, string> = {};
       for (const l of logs.slice(0, 12)) for (const e of l.exercises) {
         const n = exById(e.id)?.n;
-        if (n) exNames[e.id] = n;
+        if (n) exNames[e.id] = tr(n);
       }
       const { reply, meal, warning, cheer, next, quota: q } = await askCoach(
         [...chat, { role: 'user', content: text }], context(), st?.kcal, exNames,
