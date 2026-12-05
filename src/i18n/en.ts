@@ -9,5 +9,6 @@
  */
 import UI from './en/ui.json';
 import DATA from './en/data.json';
+import FORM from './en/form.json';
 
-export const EN: Record<string, string> = { ...(UI as Record<string, string>), ...(DATA as Record<string, string>) };
+export const EN: Record<string, string> = { ...(UI as Record<string, string>), ...(DATA as Record<string, string>), ...(FORM as Record<string, string>) };
