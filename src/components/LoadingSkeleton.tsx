@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import { colors, themed, useThemeMode } from '../theme';
 import { useReducedMotion } from 'react-native-reanimated';
+import { t } from '../i18n';
 
 export function LoadingSkeleton() {
   useThemeMode();
@@ -18,7 +19,7 @@ export function LoadingSkeleton() {
     return () => loop.stop();
   }, [a, reduce]);
   return (
-    <Animated.View style={[s.wrap, { opacity: a }]} accessibilityLabel="불러오는 중" accessibilityRole="progressbar">
+    <Animated.View style={[s.wrap, { opacity: a }]} accessibilityLabel={t('불러오는 중')} accessibilityRole="progressbar">
       <View style={s.row}>
         <View style={s.avatar} />
         <View style={{ flex: 1, gap: 10, paddingTop: 30 }}>

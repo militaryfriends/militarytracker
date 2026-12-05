@@ -9,6 +9,7 @@
  *    효과를 약속하는 말 대신 어디에 관여하는지만 쓴다.
  */
 import { Exercise, exByIds, Place } from './exercises';
+import { t } from '../i18n';
 
 export interface RoutineDay {
   id: string;
@@ -455,7 +456,7 @@ for (const r of ROUTINES) {
   if (r.kind !== 'focus') continue;
   const ex = r.days.flatMap((d) => exByIds(d.exIds));
   r.level = Math.max(1, ...ex.map((e) => e.lv)) as 1 | 2 | 3;
-  if (r.days.length === 1) r.subtitle = `${r.days[0].exIds.length}동작 · 주 1~2회`;
+  if (r.days.length === 1) r.subtitle = t('{length}동작 · 주 1~2회', { length: r.days[0].exIds.length });
 }
 
 export const LEVEL_LABEL: Record<1 | 2 | 3, string> = { 1: '입문', 2: '중급', 3: '상급' };

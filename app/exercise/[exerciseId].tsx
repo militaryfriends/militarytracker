@@ -14,6 +14,7 @@ import { useAuthStore } from '../../src/stores/authStore';
 import { prescription, repsText } from '../../src/utils/prescription';
 import { lastRecordOf, personalBest, e1rm, fmtSetDetail } from '../../src/utils/stats';
 import { PressableScale, PRESS_SCALE } from '../../src/ui';
+import { t } from '../../src/i18n';
 
 export default function ExerciseDetailScreen() {
   useThemeMode();
@@ -79,7 +80,7 @@ export default function ExerciseDetailScreen() {
           <View style={s.rirBox}>
             <View style={s.rirHead}>
               <Text style={s.rirLabel}>강도</Text>
-              <Text style={s.rirRange}>세트마다 {rx.rir}회 여유</Text>
+              <Text style={s.rirRange}>{t('세트마다 {rir}회 여유', { rir: rx.rir })}</Text>
             </View>
             <Text style={s.rirNote}>{rir.note}</Text>
           </View>
@@ -97,7 +98,7 @@ export default function ExerciseDetailScreen() {
               <Text style={s.pbLabel}>개인 기록</Text>
               <Text style={s.pbVal}>
                 {pb.w > 0 ? `${pb.w}kg × ${pb.r}` : fmtSetDetail(pb)}
-                {pb.w > 0 ? <Text style={s.pbEst}>  ·  추정 1RM {Math.round(e1rm(pb.w, pb.r))}kg</Text> : null}
+                {pb.w > 0 ? <Text style={s.pbEst}>{'  '}{t('·  추정 1RM {e1rm}kg', { e1rm: Math.round(e1rm(pb.w, pb.r)) })}</Text> : null}
               </Text>
             </View>
           )}
@@ -105,8 +106,8 @@ export default function ExerciseDetailScreen() {
           {last && (
             <View style={s.lastBox}>
               <Text style={s.lastTxt}>
-                최근 기록 · <Text style={s.lastHi}>{last.sets}세트</Text>
-                {last.volume > 0 ? <Text style={s.lastHi}>  총 {last.volume.toLocaleString('ko-KR')}kg</Text> : null}
+                최근 기록 · <Text style={s.lastHi}>{t('{sets}세트', { sets: last.sets })}</Text>
+                {last.volume > 0 ? <Text style={s.lastHi}>{'  '}{t('총 {n}kg', { n: last.volume.toLocaleString('ko-KR') })}</Text> : null}
               </Text>
             </View>
           )}

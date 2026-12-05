@@ -7,6 +7,7 @@
  * 반복 범위는 종목 DB 값 그대로(종목 성격에 맞춘 값).
  */
 import type { Exercise } from '../data/exercises';
+import { t } from '../i18n';
 
 export type Lv = 1 | 2 | 3;
 
@@ -24,10 +25,10 @@ export function prescription(e: Exercise, level: Lv = 2): Rx {
 }
 
 /** "4세트 × 6-10회" — 시간 종목(초)은 '회'를 붙이지 않는다 */
-export const repsText = (r: string) => (/[초회]$/.test(r) ? r : `${r}회`);
-export const rxText = (rx: Rx) => `${rx.sets}세트 × ${repsText(rx.reps)}`;
+export const repsText = (r: string) => (/[초회]$/.test(r) ? r : t('{r}회', { r }));
+export const rxText = (rx: Rx) => t('{sets}세트 × {repsText}', { sets: rx.sets, repsText: repsText(rx.reps) });
 /** RIR 을 풀어 쓴 안내 — "마지막 세트도 2회 더 할 수 있을 때 멈추기" */
-export const rirText = (rx: Rx) => `세트마다 ${rx.rir}회 정도 여유를 남기는 무게`;
+export const rirText = (rx: Rx) => t('세트마다 {rir}회 정도 여유를 남기는 무게', { rir: rx.rir });
 
 /** 한 세션 예상 시간(분) — 운동 탭과 같은 공식: 세트 수 × 2.4분, 5분 단위, 최소 10분 */
 export function sessionMinutes(exs: readonly Exercise[], level: Lv = 2): number {

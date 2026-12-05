@@ -9,6 +9,7 @@ import { Screen, TopBar, Body, EmptyState, useSafeBack } from '../../src/compone
 import { PressableScale, PRESS_SCALE } from '../../src/ui';
 import { GUIDES, secLabel } from '../../src/data/guides';
 import { openGuide } from '../../src/utils/openGuide';
+import { t } from '../../src/i18n';
 
 export default function GuidesScreen() {
   useThemeMode();
@@ -16,14 +17,14 @@ export default function GuidesScreen() {
   const goBack = useSafeBack();
   return (
     <Screen>
-      <TopBar title="가이드 전체" meta={`${GUIDES.length}편`} onBack={goBack} />
+      <TopBar title="가이드 전체" meta={t('{length}편', { length: GUIDES.length })} onBack={goBack} />
       <Body>
         {GUIDES.length === 0 ? <EmptyState text="영상을 준비하고 있어요." /> : null}
         <View style={s.grid}>
           {GUIDES.map((g) => (
             <PressableScale key={g.id} scaleTo={PRESS_SCALE.card} style={s.cell}
               onPress={() => openGuide(g)} accessibilityRole="link"
-              accessibilityLabel={`${g.title}, ${secLabel(g.sec)} 영상`}>
+              accessibilityLabel={t('{title}, {secLabel} 영상', { title: g.title, secLabel: secLabel(g.sec) })}>
               <View style={s.poster}>
                 <Image source={g.poster} style={s.posterImg} resizeMode="cover" accessibilityIgnoresInvertColors />
               </View>

@@ -35,6 +35,7 @@ import {
   askCoach, AIUnavailable, AiConsentDeclined, SubscriptionRequired, QuotaExceeded, CoachQuota, CoachMessage,
 } from '../../src/services/aiService';
 import { PressableScale } from '../../src/ui';
+import { t } from '../../src/i18n';
 
 /** 처음 화면의 빠른 질문 — 누르면 바로 보낸다 */
 const QUICK = ['내 하루 칼로리 얼마야?', '지금 뭐 먹어야 해?', '운동 후에 뭐 먹을까?', '오늘 운동 뭐 하지?'];
@@ -81,27 +82,27 @@ export default function CoachScreen() {
       ? plan.days.map((d) => `${d.name}: ${d.ids.map((id) => exById(id)?.n ?? '').join(', ')}`).join(' / ')
       : '없음';
     const logTxt = logs.length
-      ? logs.slice(0, 3).map((l) => `${l.date} ${l.dayName} ${l.totalSets}세트`).join('; ')
+      ? logs.slice(0, 3).map((l) => t('{date} {dayName} {totalSets}세트', { date: l.date, dayName: l.dayName, totalSets: l.totalSets })).join('; ')
       : '기록 없음';
     const body = st
-      ? `BMI ${st.bmi} (${st.bodyType}), 계산 체중 ${st.weightUsed}kg, 유지 칼로리 ${st.tdee}kcal, `
-        + `하루 목표 ${st.kcal}kcal (유지 ${st.kcal - st.tdee >= 0 ? '+' : '−'} ${Math.abs(st.kcal - st.tdee)}), 단백질 ${st.protein}g · 탄수 ${st.carb}g · 지방 ${st.fat}g`
+      ? t('BMI {bmi} ({bodyType}), 계산 체중 {weightUsed}kg, 유지 칼로리 {tdee}kcal, ', { bmi: st.bmi, bodyType: st.bodyType, weightUsed: st.weightUsed, tdee: st.tdee })
+        + t('하루 목표 {n}kcal (유지 {v} {v2}), 단백질 {protein}g · 탄수 {carb}g · 지방 {fat}g', { n: st.kcal, v: st.kcal - st.tdee >= 0 ? '+' : '−', v2: Math.abs(st.kcal - st.tdee), protein: st.protein, carb: st.carb, fat: st.fat })
       : '신체 정보 없음';
     return [
-      `사용자: ${profile?.sex === 'male' ? '남' : '여'} ${profile?.age ?? '-'}세, ${profile?.height ?? '-'}cm/${profile?.weight ?? '-'}kg, ${body}`,
-      `목표: ${profile ? goalLabel(profile, useAppStore.getState().project) : '-'}`,
-      ...(profile ? [`환경: ${profile.env === 'home' ? '집(홈트)' : '헬스장'}, 주 ${profile.days}회, 경력 ${LEVEL_LABEL[profile.level]}, `
-        + `식사 ${FOOD_LABEL[profile.food]}, 알레르기 · 못 먹는 음식 ${profile.allergy?.trim() || '없음'}`] : []),
-      `현재 플랜: ${planTxt}`,
+      t('사용자: {v} {v2}세, {v3}cm/{v4}kg, {body}', { v: profile?.sex === 'male' ? '남' : '여', v2: profile?.age ?? '-', v3: profile?.height ?? '-', v4: profile?.weight ?? '-', body }),
+      t('목표: {v}', { v: profile ? goalLabel(profile, useAppStore.getState().project) : '-' }),
+      ...(profile ? [t('환경: {v}, 주 {days}회, 경력 {LEVEL_LABEL}, ', { v: profile.env === 'home' ? '집(홈트)' : '헬스장', days: profile.days, LEVEL_LABEL: LEVEL_LABEL[profile.level] })
+        + t('식사 {FOOD_LABEL}, 알레르기 · 못 먹는 음식 {v}', { FOOD_LABEL: FOOD_LABEL[profile.food], v: profile.allergy?.trim() || '없음' })] : []),
+      t('현재 플랜: {planTxt}', { planTxt }),
       // 오늘 할 데이 — "어깨가 아픈데 오늘 가슴?" 에 오늘이 등 데이라는 걸 답에 쓰게(검수 4)
-      ...(plan?.days.length ? [`오늘 할 데이: ${plan.days[nextDayIdx(logs, plan)]?.name ?? '-'} (${(plan.days[nextDayIdx(logs, plan)]?.ids ?? []).length}종목)`] : []),
-      `최근 기록: ${logTxt}`,
-      `이번 주 부위별 세트: ${PART_ORDER.map((p) => `${PART_LABEL[p]} ${vol[p]}`).join(', ')}`,
+      ...(plan?.days.length ? [t('오늘 할 데이: {v} ({length}종목)', { v: plan.days[nextDayIdx(logs, plan)]?.name ?? '-', length: (plan.days[nextDayIdx(logs, plan)]?.ids ?? []).length })] : []),
+      t('최근 기록: {logTxt}', { logTxt }),
+      t('이번 주 부위별 세트: {join}', { join: PART_ORDER.map((p) => `${PART_LABEL[p]} ${vol[p]}`).join(', ') }),
       // 내 변화 프로젝트 요약 한 단락 — 숫자는 엔진 값(서버 프롬프트 규칙: 바꾸거나 새로 만들지 않는다)
       ...(bodyProject && bodyProject.status === 'active'
-        ? [`내 변화 프로젝트: ${bodyProject.name}(${bodyProject.months}개월, ${bodyProject.startedAt.slice(0, 10)} 시작). `
-          + `목표 ${bodyProject.goal.name} 체지방 ${Math.round(bodyProject.goal.bfPct)}%, 예상 끝 체중 ${Math.round(bodyProject.end.weightKg * 10) / 10}kg. `
-          + `단계: ${bodyProject.phases.map((x) => `${x.from}~${x.to}개월 ${x.phase === 'cut' ? '감량' : x.phase === 'gain' ? '린매스업' : '유지'}`).join(', ')}.`]
+        ? [t('내 변화 프로젝트: {name}({months}개월, {slice} 시작). ', { name: bodyProject.name, months: bodyProject.months, slice: bodyProject.startedAt.slice(0, 10) })
+          + t('목표 {name} 체지방 {bfPct}%, 예상 끝 체중 {v}kg. ', { name: bodyProject.goal.name, bfPct: Math.round(bodyProject.goal.bfPct), v: Math.round(bodyProject.end.weightKg * 10) / 10 })
+          + t('단계: {join}.', { join: bodyProject.phases.map((x) => t('{from}~{to}개월 {v}', { from: x.from, to: x.to, v: x.phase === 'cut' ? '감량' : x.phase === 'gain' ? '린매스업' : '유지' })).join(', ') })]
         : []),
     ].join('\n');
   }, [profile, weights, logs, plan, bodyProject]);
@@ -141,7 +142,7 @@ export default function CoachScreen() {
         if (!preset) setInput(text);
         addChat({
           role: 'assistant',
-          content: `오늘 코치 대화 ${e.limit}회를 모두 사용했습니다. 내일 다시 채워집니다.${preset ? '' : ' 입력한 질문은 칸에 남겨 뒀어요.'}`,
+          content: t('오늘 코치 대화 {limit}회를 모두 사용했습니다. 내일 다시 채워집니다.{v}', { limit: e.limit, v: preset ? '' : ' 입력한 질문은 칸에 남겨 뒀어요.' }),
         });
         return;
       }
@@ -200,7 +201,7 @@ export default function CoachScreen() {
     ? '제한 없음'
     : undefined;
   // 남은 질문 수는 입력칸 바로 위에 — 갑자기 '다 썼어요'가 뜨지 않게(검수 4)
-  const leftLabel = canCoach && quota && !quota.unlimited && !isAdmin ? `남은 질문 ${quota.remaining}/${quota.limit}` : null;
+  const leftLabel = canCoach && quota && !quota.unlimited && !isAdmin ? t('남은 질문 {remaining}/{limit}', { remaining: quota.remaining, limit: quota.limit }) : null;
 
   return (
     <Screen>
@@ -208,7 +209,7 @@ export default function CoachScreen() {
         title="코치"
         meta={quotaLabel}
         right={chat.length ? (
-          <PressableScale onPress={clearChat} hitSlop={10} accessibilityRole="button" accessibilityLabel="대화 지우기">
+          <PressableScale onPress={clearChat} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('대화 지우기')}>
             <Text style={s.clearTxt}>지우기</Text>
           </PressableScale>
         ) : undefined}
@@ -236,7 +237,7 @@ export default function CoachScreen() {
                   {item.meal ? <MealCard meal={item.meal} /> : null}
                   {item.warning ? <WarningCard text={item.warning} /> : null}
                   {item.next ? (
-                    <View style={s.next} accessibilityLabel={`다음 행동: ${item.next}`}>
+                    <View style={s.next} accessibilityLabel={t('다음 행동: {next}', { next: item.next })}>
                       <Text style={s.nextLbl}>다음 행동</Text>
                       <Text style={s.nextTxt}>{item.next}</Text>
                     </View>
@@ -247,7 +248,7 @@ export default function CoachScreen() {
                       <Text style={s.reportTxt}>신고함</Text>
                     ) : (
                       <PressableScale haptic={false} hitSlop={8} style={s.reportBtn} onPress={() => report(item, index)}
-                        accessibilityRole="button" accessibilityLabel="이 AI 답변 신고">
+                        accessibilityRole="button" accessibilityLabel={t('이 AI 답변 신고')}>
                         <Text style={s.reportTxt}>신고</Text>
                       </PressableScale>
                     )
@@ -288,14 +289,14 @@ export default function CoachScreen() {
               editable={!coachEmpty && !chatBusy}
               multiline
               maxLength={1000}
-              accessibilityLabel="코치에게 질문"
+              accessibilityLabel={t('코치에게 질문')}
             />
             <PressableScale dimDisabled={false}
               style={[s.send, (coachEmpty || !input.trim() || chatBusy) && s.sendOff]}
               onPress={() => send()}
               disabled={coachEmpty || !input.trim() || chatBusy}
               accessibilityRole="button"
-              accessibilityLabel="보내기"
+              accessibilityLabel={t('보내기')}
               accessibilityState={{ disabled: coachEmpty || !input.trim() || chatBusy }}
             >
               <Ionicons name="arrow-up" size={20} color={coachEmpty || !input.trim() || chatBusy ? colors.muted : colors.bg} />

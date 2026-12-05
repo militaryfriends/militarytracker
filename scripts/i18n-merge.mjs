@@ -31,6 +31,8 @@ if (cmd === 'pick') {
   const dict = fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, 'utf8')) : {};
   let n = 0;
   const seen = new Set();
+  const skipPath = path.join(ROOT, 'scripts/i18n-skip.json');
+  const skip = new Set(fs.existsSync(skipPath) ? JSON.parse(fs.readFileSync(skipPath, 'utf8')) : []);
   for (const l of lines) {
     const tab = l.indexOf('\t');
     const idx = Number(l.slice(0, tab));
@@ -38,11 +40,12 @@ if (cmd === 'pick') {
     if (!(idx in ko)) { console.error(`번호 ${idx} 없음`); process.exit(1); }
     if (seen.has(idx)) { console.error(`번호 ${idx} 두 번`); process.exit(1); }
     seen.add(idx);
-    if (en === '=' ) continue; // '=' 는 번역하지 않음(한국어 그대로)
+    if (en === '=') { skip.add(ko[idx]); continue; } // '=' 는 번역하지 않음(한국어 그대로) — 건너뛰기 목록에
     dict[ko[idx]] = en;
     n++;
   }
   const miss = ko.map((_, i) => i).filter((i) => !seen.has(i));
   fs.writeFileSync(p, JSON.stringify(dict, null, 1) + '\n');
+  fs.writeFileSync(skipPath, JSON.stringify([...skip].sort(), null, 1) + '\n');
   console.log(`${n}개 합침 → ${path.relative(ROOT, p)} (사전 ${Object.keys(dict).length})${miss.length ? ` · 빠진 번호 ${miss.join(',')}` : ''}`);
 }

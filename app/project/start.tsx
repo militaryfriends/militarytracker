@@ -27,6 +27,7 @@ import { profileFromAnalysis } from '../../src/components/body/format';
 import { recordProfileWeight } from '../../src/services/profileWeight';
 import type { BodyProject, DietPlan, Plan } from '../../src/types';
 import { STRATEGIES, type Strategy } from '../../src/utils/projection';
+import { t as tx } from '../../src/i18n';
 
 const STEPS = [
   '계산 결과를 확인하는 중입니다',
@@ -97,7 +98,7 @@ export default function ProjectStartScreen() {
       st.setProject(proj);
       st.setAnalysis({ ...useAppStore.getState().analysis!, decision: 'started' });
       haptic.tap();
-      note(1, `${proj.name} · ${proj.months}개월`);
+      note(1, tx('{name} · {months}개월', { name: proj.name, months: proj.months }));
       setStep(2);
 
       const d = useOnboardDraft.getState();
@@ -110,7 +111,7 @@ export default function ProjectStartScreen() {
       try {
         const r = await timed(() => generatePlan(profile, { projectId: proj.id }));
         plan = r.plan;
-        planNote = r.fallback ? '자동 구성으로 시작 — 운동 탭에서 다시 시도할 수 있어요' : `${plan.days.length}개 데이 구성 완료`;
+        planNote = r.fallback ? '자동 구성으로 시작 — 운동 탭에서 다시 시도할 수 있어요' : tx('{length}개 데이 구성 완료', { length: plan.days.length });
       } catch (e) {
         if (e instanceof SubscriptionRequired) throw e;
         plan = d.localPlan ?? buildLocalPlan(profile);
@@ -129,8 +130,8 @@ export default function ProjectStartScreen() {
       }
       haptic.tap();
       note(3, diet?.target
-        ? `하루 ${diet.target.kcal.toLocaleString('ko-KR')}kcal · 단백질 ${diet.target.protein}g`
-        : `하루 ${proj.nutrition.kcal.toLocaleString('ko-KR')}kcal · 단백질 ${proj.nutrition.proteinG}g`);
+        ? tx('하루 {n}kcal · 단백질 {protein}g', { n: diet.target.kcal.toLocaleString('ko-KR'), protein: diet.target.protein })
+        : tx('하루 {n}kcal · 단백질 {proteinG}g', { n: proj.nutrition.kcal.toLocaleString('ko-KR'), proteinG: proj.nutrition.proteinG }));
       setStep(4);
 
       // 5) 저장 — 온보딩 중이었다면 여기서 끝난다
@@ -196,7 +197,7 @@ export default function ProjectStartScreen() {
         {error ? (
           <View style={s.err}>
             <Text style={s.errTxt} accessibilityRole="alert">{error}</Text>
-            <PressableScale style={s.retry} onPress={run} accessibilityLabel="다시 시도">
+            <PressableScale style={s.retry} onPress={run} accessibilityLabel={tx('다시 시도')}>
               <Text style={s.retryTxt}>다시 시도</Text>
             </PressableScale>
             <PressableScale haptic={false} style={s.later}

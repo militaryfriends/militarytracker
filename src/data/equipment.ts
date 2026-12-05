@@ -8,6 +8,7 @@
  */
 import { exById, type Equip, type Place } from './exercises';
 import type { UserProfile } from '../types';
+import { t } from '../i18n';
 
 /** 가진 것으로 고를 수 있는 기구 — 맨몸(bw)은 늘 있다 */
 export type Kit = Exclude<Equip, 'bw'> | 'bar' | 'bench';
@@ -62,7 +63,7 @@ export function kitSummary(p: Pick<UserProfile, 'env' | 'equip'>): string {
   if (!Array.isArray(p.equip)) return p.env === 'gym' ? '일반 헬스장' : '덤벨 · 밴드 · 턱걸이바 · 벤치';
   if (p.env === 'gym') {
     const missing = GYM_KIT.filter((k) => !p.equip!.includes(k));
-    return missing.length ? `${missing.map((k) => KIT_LABEL[k]).join(' · ')} 없음` : '일반 헬스장';
+    return missing.length ? t('{join} 없음', { join: missing.map((k) => KIT_LABEL[k]).join(' · ') }) : '일반 헬스장';
   }
   const has = HOME_KIT.filter((k) => p.equip!.includes(k));
   return has.length ? has.map((k) => KIT_LABEL[k]).join(' · ') : '맨몸만';

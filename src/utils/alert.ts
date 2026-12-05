@@ -1,5 +1,6 @@
 import { Alert, Platform } from 'react-native';
 import { hostAlert } from '../components/AlertHost';
+import { t } from '../i18n';
 
 export interface AlertButton {
   text?: string;
@@ -33,7 +34,7 @@ export function showAlert(title: string, message?: string, buttons?: AlertButton
   // 취소 + 실행 구조는 confirm 으로 매핑
   const cancel = list.find((b) => b.style === 'cancel');
   const confirmBtn = list.find((b) => b.style !== 'cancel') ?? list[list.length - 1];
-  const label = confirmBtn.text ? `\n\n[확인] ${confirmBtn.text}` : '';
+  const label = confirmBtn.text ? t('\n\n[확인] {text}', { text: confirmBtn.text }) : '';
 
   if (window.confirm(body + label)) confirmBtn.onPress?.();
   else cancel?.onPress?.();

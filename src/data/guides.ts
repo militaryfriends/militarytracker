@@ -10,6 +10,7 @@
 import type { ImageSourcePropType } from 'react-native';
 import manifest from './guideManifest.json';
 import { MEDIA_BASE } from './media';
+import { t } from '../i18n';
 
 export interface Guide {
   id: string;
@@ -57,4 +58,4 @@ export function guideVideoUrl(id: string): string | null {
   return v ? `${LOCAL_BASE ?? MEDIA_BASE}/guide/video/${encodeURIComponent(id)}.mp4?v=${encodeURIComponent(v)}` : null;
 }
 
-export const secLabel = (sec: number) => (sec >= 60 ? `${Math.floor(sec / 60)}분${sec % 60 ? ` ${sec % 60}초` : ''}` : `${sec}초`);
+export const secLabel = (sec: number) => (sec >= 60 ? t('{v}분{v2}', { v: Math.floor(sec / 60), v2: sec % 60 ? t(' {v}초', { v: sec % 60 }) : '' }) : t('{sec}초', { sec }));

@@ -27,6 +27,7 @@ import {
   BioError, appLockOn, bioConfirm, bioName, bioOwner, bioSupport, disableBioLogin, enableBioLogin, forgetBioLocal, setAppLock,
   type BioSupport,
 } from '../../src/services/biometric';
+import { t } from '../../src/i18n';
 
 const THEME_OPTIONS = [
   { value: 'system', label: '시스템' },
@@ -62,7 +63,7 @@ export default function SettingsScreen() {
       // 아직 서버에 못 올린 기록이 있다 — 로그아웃해도 기기에 남지만, 알고 나가게 한다
       showAlert(
         '동기화되지 않은 기록',
-        `서버에 아직 올라가지 않은 운동 기록 ${pendingCount}건이 있습니다. 다시 로그인하면 자동으로 올라갑니다. 로그아웃할까요?`,
+        t('서버에 아직 올라가지 않은 운동 기록 {pendingCount}건이 있습니다. 다시 로그인하면 자동으로 올라갑니다. 로그아웃할까요?', { pendingCount }),
         [{ text: '취소', style: 'cancel' }, { text: '로그아웃', onPress: doLogout }]
       );
       return;
@@ -75,7 +76,7 @@ export default function SettingsScreen() {
     const running = bodyProject?.status === 'active';
     showAlert(
       '온보딩 다시 하기',
-      `원하는 체형부터 다시 골라요. 끝까지 진행하면 루틴이 새로 정해지고, 운동 기록과 체중 기록은 그대로 남아요.${running ? ' 새 프로젝트를 시작하면 지금 진행 중인 프로젝트는 끝나요.' : ''}`,
+      t('원하는 체형부터 다시 골라요. 끝까지 진행하면 루틴이 새로 정해지고, 운동 기록과 체중 기록은 그대로 남아요.{v}', { v: running ? ' 새 프로젝트를 시작하면 지금 진행 중인 프로젝트는 끝나요.' : '' }),
       [
         { text: '취소', style: 'cancel' },
         { text: '처음부터 하기', onPress: () => router.push('/project/new?restart=1') },
@@ -125,7 +126,7 @@ export default function SettingsScreen() {
             </View>
             <Text style={s.subSub}>
               {pro
-                ? `${SUB_STATUS_LABEL[sub.status]}${left !== null ? ` · ${left}일 남음` : ''}`
+                ? t('{SUB_STATUS_LABEL}{v}', { SUB_STATUS_LABEL: SUB_STATUS_LABEL[sub.status], v: left !== null ? t(' · {left}일 남음', { left }) : '' })
                 : 'AI 개인화 · 식단 · 루틴 추천은 구독 기능입니다'}
             </Text>
           </View>
@@ -133,10 +134,10 @@ export default function SettingsScreen() {
         </PressableScale>
         {manageUrl ? (
           <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => Linking.openURL(manageUrl)}
-            accessibilityRole="link" accessibilityLabel="구독 관리 · 해지">
+            accessibilityRole="link" accessibilityLabel={t('구독 관리 · 해지')}>
             <View style={{ flex: 1 }}>
               <Text style={s.subTitle}>구독 관리 · 해지</Text>
-              <Text style={s.subSub}>{sub.source === 'ios' ? 'App Store' : 'Google Play'} 구독 화면에서 해지 · 결제 수단을 바꿉니다</Text>
+              <Text style={s.subSub}>{t('{v} 구독 화면에서 해지 · 결제 수단을 바꿉니다', { v: sub.source === 'ios' ? 'App Store' : 'Google Play' })}</Text>
             </View>
             <Text style={s.subChev}>›</Text>
           </PressableScale>
@@ -177,7 +178,7 @@ export default function SettingsScreen() {
               thumbColor={hapticsOn ? colors.bg : '#FFFFFF'}
               {...webSwitch(colors.bg)}
               ios_backgroundColor={colors.panel3}
-              accessibilityLabel="누를 때 진동"
+              accessibilityLabel={t('누를 때 진동')}
             />
           </View>
         </View>
@@ -193,7 +194,7 @@ export default function SettingsScreen() {
         {/* 계정 */}
         <Text style={s.sectionLabel}>계정</Text>
         <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={restartOnboarding} accessibilityRole="button"
-          accessibilityLabel="온보딩 처음부터 다시 하기">
+          accessibilityLabel={t('온보딩 처음부터 다시 하기')}>
           <View style={{ flex: 1 }}>
             <Text style={s.subTitle}>온보딩 처음부터 다시 하기</Text>
             <Text style={s.subSub}>성별 · 키부터 몸 계산 · 프로젝트까지 다시 해요</Text>
@@ -274,16 +275,16 @@ function SecurityRows() {
         {sup.login ? (
           <View style={[s.setRow, { marginTop: 0 }]}>
             <View style={{ flex: 1 }}>
-              <Text style={s.setTitle}>{name}로 로그인</Text>
+              <Text style={s.setTitle}>{t('{name}로 로그인', { name })}</Text>
               <Text style={s.setSub}>로그아웃한 뒤 비밀번호 없이 다시 들어와요. 얼굴 · 지문 정보는 기기에만 있고 앱이나 서버로 오지 않습니다.</Text>
             </View>
-            {sw(loginOn, toggleLogin, `${name}로 로그인`)}
+            {sw(loginOn, toggleLogin, t('{name}로 로그인', { name }))}
           </View>
         ) : null}
         <View style={[s.setRow, !sup.login && { marginTop: 0 }]}>
           <View style={{ flex: 1 }}>
             <Text style={s.setTitle}>앱 잠금</Text>
-            <Text style={s.setSub}>앱을 열 때와 5분 넘게 나갔다 돌아올 때 {name}로 확인해요. 운동 중에는 묻지 않습니다.</Text>
+            <Text style={s.setSub}>{t('앱을 열 때와 5분 넘게 나갔다 돌아올 때 {name}로 확인해요. 운동 중에는 묻지 않습니다.', { name })}</Text>
           </View>
           {sw(lockOn, toggleLock, '앱 잠금')}
         </View>
@@ -315,7 +316,7 @@ function AiConsentRow() {
         thumbColor={on ? colors.bg : '#FFFFFF'}
         {...webSwitch(colors.bg)}
         ios_backgroundColor={colors.panel3}
-        accessibilityLabel="AI 기능 데이터 전송 동의"
+        accessibilityLabel={t('AI 기능 데이터 전송 동의')}
       />
     </View>
   );

@@ -15,6 +15,7 @@ import type { Mask } from '../../utils/photoFit/features';
 import { cleanMask, maskBounds, touchesEdge } from '../../utils/photoFit/photoMask';
 import { clipConf, readPose, type Lm, type PoseRead } from '../../utils/photoFit/pose';
 import type { PhotoKind, Segmented } from './types';
+import { t } from '../../i18n';
 
 const VISION = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0';
 const POSE_MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task';
@@ -139,17 +140,17 @@ export async function segment(photo: Blob, kind: PhotoKind): Promise<Segmented> 
   const first = cleanMask(a.conf, a.w, a.h);
   const box = maskBounds(first);
   if (!box || (box.y1 - box.y0) < a.h * 0.25) {
-    throw new Error(`${WHO[kind]} 사진에서 사람을 찾지 못했어요. 머리부터 발끝까지 나오게, 조금 더 가까이에서 찍어 주세요.`);
+    throw new Error(t('{WHO} 사진에서 사람을 찾지 못했어요. 머리부터 발끝까지 나오게, 조금 더 가까이에서 찍어 주세요.', { WHO: WHO[kind] }));
   }
   // 서 있는 사람은 세로로 길다 — 가로가 더 길면 사진이 누웠거나 서 있는 자세가 아니다
   if ((box.x1 - box.x0) * sx > (box.y1 - box.y0) * sy * 1.15) {
-    throw new Error(`${WHO[kind]} 사진 속 몸이 옆으로 누워 있어요. 똑바로 서서, 세로로 찍은 사진을 넣어 주세요.`);
+    throw new Error(t('{WHO} 사진 속 몸이 옆으로 누워 있어요. 똑바로 서서, 세로로 찍은 사진을 넣어 주세요.', { WHO: WHO[kind] }));
   }
   const edge = touchesEdge(first);
   // 자세 점으로 아래를 잘랐으면 잘린 선이 그림 끝일 수 있다 — 그때는 발끝 점이 그림 안에 있는지로 본다
   const feetCut = read ? read.clip.bottom >= src.height : edge.bottom;
   if (edge.top || feetCut) {
-    throw new Error(`${WHO[kind]} 사진에서 ${edge.top ? '머리' : '발'}가 잘렸어요. 머리부터 발끝까지 다 나오게 찍어 주세요.`);
+    throw new Error(t('{WHO} 사진에서 {v}가 잘렸어요. 머리부터 발끝까지 다 나오게 찍어 주세요.', { WHO: WHO[kind], v: edge.top ? '머리' : '발' }));
   }
 
   // 2) 사람 자리만 정사각형으로 잘라 다시 — 원본에서 자른다
@@ -169,7 +170,7 @@ export async function segment(photo: Blob, kind: PhotoKind): Promise<Segmented> 
     clipConf(b.conf, b.w, b.h, { left: (read.clip.left - ox) * q, right: (read.clip.right - ox) * q, bottom: (read.clip.bottom - oy) * (b.h / side) });
   }
   const mask = cleanMask(b.conf, b.w, b.h);
-  if (!maskBounds(mask)) throw new Error(`${WHO[kind]} 사진에서 사람을 찾지 못했어요.`);
+  if (!maskBounds(mask)) throw new Error(t('{WHO} 사진에서 사람을 찾지 못했어요.', { WHO: WHO[kind] }));
 
   const blob = await new Promise<Blob | null>((ok) => crop.toBlob(ok, 'image/jpeg', 0.85));
   return {

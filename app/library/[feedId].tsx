@@ -12,6 +12,7 @@ import { GuideCard } from '../../src/components/GuideCard';
 const COVERS = uniqueCovers(FEED);
 import { exByIds, PART_LABEL } from '../../src/data/exercises';
 import { PressableScale, PRESS_SCALE } from '../../src/ui';
+import { t as tx } from '../../src/i18n';
 
 export default function LibraryDetailScreen() {
   useThemeMode();
@@ -36,7 +37,7 @@ export default function LibraryDetailScreen() {
 
   return (
     <Screen>
-      <TopBar title={item.n} meta={`${item.exIds.length}종목`} onBack={goBack} />
+      <TopBar title={item.n} meta={tx('{length}종목', { length: item.exIds.length })} onBack={goBack} />
       <Body style={{ paddingHorizontal: 0 }}>
         <View style={s.hero}>
           <ExerciseMedia exId={COVERS[item.id] ?? item.exIds[0]} rounded={0} dim={0} style={s.heroImg} />
@@ -59,7 +60,7 @@ export default function LibraryDetailScreen() {
 
           {list.length > 0 && (
             <>
-              <SectionLabel>연관 종목 {list.length}개</SectionLabel>
+              <SectionLabel>{tx('연관 종목 {length}개', { length: list.length })}</SectionLabel>
               {list.map((e) => (
                 <PressableScale scaleTo={PRESS_SCALE.card}
                   key={e.id}

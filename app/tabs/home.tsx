@@ -26,6 +26,7 @@ import { calcBodyStats } from '../../src/utils/body';
 import { localDate } from '../../src/services/workoutService';
 import { useScreenSize } from '../../src/ui/screenSize';
 import { TabFade } from '../../src/components/TabBar';
+import { t } from '../../src/i18n';
 
 const DOW = ['월', '화', '수', '목', '금', '토', '일'];
 
@@ -85,14 +86,14 @@ export default function HomeScreen() {
     // '최근'이 언제인지 날짜를 붙인다 — 바로 위 이번 주 0세트와 어긋나 보이지 않게(검수 5)
     // 오늘 이미 운동했으면 '오늘은 ○○ 차례'라고 또 시키지 않는다 — 방금 끝냈는데 다음 날 루틴을 오늘 하라고 읽혔다(11/27 화면 점검)
     ? lastLog.date === todayStr
-      ? `오늘 ${lastLog.dayName}에서 ${lastLog.totalSets}세트를 했어요. 다음은 ${day.name} 차례예요.`
-      : `${Number(lastLog.date.slice(5, 7))}/${Number(lastLog.date.slice(8, 10))} ${lastLog.dayName}에서 ${lastLog.totalSets}세트를 했어요. 오늘은 ${day.name} 차례예요.`
+      ? t('오늘 {dayName}에서 {totalSets}세트를 했어요. 다음은 {name} 차례예요.', { dayName: lastLog.dayName, totalSets: lastLog.totalSets, name: day.name })
+      : t('{n}/{n2} {dayName}에서 {totalSets}세트를 했어요. 오늘은 {name} 차례예요.', { n: Number(lastLog.date.slice(5, 7)), n2: Number(lastLog.date.slice(8, 10)), dayName: lastLog.dayName, totalSets: lastLog.totalSets, name: day.name })
     : (() => {
       const first = day.ids.map((id) => exById(id)).find(Boolean);
       const rx = first ? prescription(first, (profile?.level ?? 2) as 1 | 2 | 3) : null;
       return rx
-        ? `오늘은 ${day.name}입니다. 첫 종목 ${first!.n}은 ${rxText(rx)} — 세트마다 ${rx.rir}회쯤 여유가 남는 무게로 시작하세요.`
-        : `오늘은 ${day.name}입니다.`;
+        ? t('오늘은 {name}입니다. 첫 종목 {n}은 {rxText} — 세트마다 {rir}회쯤 여유가 남는 무게로 시작하세요.', { name: day.name, n: first!.n, rxText: rxText(rx), rir: rx.rir })
+        : t('오늘은 {name}입니다.', { name: day.name });
     })();
 
   // 오늘 할 일 — 운동 한 줄 + 식단 · 체중 (한 일은 흰 체크, 지금 할 것 하나만 빨강)
@@ -117,7 +118,7 @@ export default function HomeScreen() {
         <View style={s.titleBox}>
           <Text style={s.date}>{dateLine}</Text>
           <Text style={s.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} accessibilityRole="header">
-            {workoutDone ? `${weekday}, 오늘 운동 끝` : `${weekday}, ${day.name}`}
+            {workoutDone ? t('{weekday}, 오늘 운동 끝', { weekday }) : `${weekday}, ${day.name}`}
           </Text>
         </View>
         <ThemeToggle />
@@ -137,7 +138,7 @@ export default function HomeScreen() {
           {/* 운동 칸 — 썸네일 · 이름 · 버튼, 그 아래에 몇 일차 · 부위를 같은 칸 안에 둔다(칸 밖에 떠 있던 한 줄, 11/27 배치 점검) */}
           <View style={s.mainBox}>
             <View style={s.mainRow}>
-              <PressableScale onPress={() => router.push(`/exercise/${day.ids[0]}`)} accessibilityLabel="첫 종목 자세 보기">
+              <PressableScale onPress={() => router.push(`/exercise/${day.ids[0]}`)} accessibilityLabel={t('첫 종목 자세 보기')}>
                 <ExerciseMedia exId={day.ids[0]} rounded={13} style={s.mainThumb} dim={0.2} />
                 {workoutDone ? (
                   <View style={[s.tick, s.tickOn, s.thumbTick]}>
@@ -149,29 +150,29 @@ export default function HomeScreen() {
                 {/* 끝낸 날은 '오늘 한 운동'을 보여 준다 — 예전엔 다음 날 루틴 이름 아래에 '오늘 3세트 완료'가 붙어 무엇을 끝냈는지 헷갈렸다 */}
                 <Text style={s.mainName} numberOfLines={1}>{workoutDone && doneName ? doneName : day.name}</Text>
                 <Text style={s.mainSub} numberOfLines={1}>
-                  {workoutDone ? `오늘 ${todaySets}세트 완료` : `${day.ids.length}종목 ${daySets}세트 · 약 ${dayMin}분`}
+                  {workoutDone ? t('오늘 {todaySets}세트 완료', { todaySets }) : t('{length}종목 {daySets}세트 · 약 {dayMin}분', { length: day.ids.length, daySets, dayMin })}
                 </Text>
               </View>
               <PressableScale
                 style={[s.go, workoutDone && s.goDone]}
                 onPress={() => startSession(dayIdx)}
-                accessibilityLabel={workoutDone ? `다음 운동 ${day.name} 미리 하기` : `${day.name} 운동 시작`}
+                accessibilityLabel={workoutDone ? t('다음 운동 {name} 미리 하기', { name: day.name }) : t('{name} 운동 시작', { name: day.name })}
               >
                 {workoutDone ? null : <Ionicons name="play" size={15} color={colors.onRed} />}
                 <Text style={[s.goTxt, workoutDone && s.goDoneTxt]}>{workoutDone ? '다음 운동' : '시작'}</Text>
               </PressableScale>
             </View>
             <Text style={s.focus} numberOfLines={1}>
-              {workoutDone ? `다음 차례 · ${day.name} · ${day.focus}` : `${dayIdx + 1}일차 / ${plan.days.length}일 · ${day.focus}`}
+              {workoutDone ? t('다음 차례 · {name} · {focus}', { name: day.name, focus: day.focus }) : t('{v}일차 / {length}일 · {focus}', { v: dayIdx + 1, length: plan.days.length, focus: day.focus })}
             </Text>
           </View>
 
           {/* 체크되는 일(운동 · 체중)을 먼저, 식단은 체크가 아니라 보러 가는 줄이라 아이콘으로 구분한다 — '2 / 2 완료'인데 빈 동그라미가 남던 문제 */}
           <TodayRow done={weighed} title="체중 기록" onPress={() => router.push('/tabs/my?weigh=1')}
-            sub={lastW ? `최근 ${lastW.kg}kg · ${lastW.date.slice(5).replace('-', '월 ')}일` : '기록하면 지금 몸이 바로 바뀌어요'} />
+            sub={lastW ? t('최근 {kg}kg · {m}월 {d}일', { kg: lastW.kg, m: Number(lastW.date.slice(5, 7)), d: Number(lastW.date.slice(8, 10)) }) : '기록하면 지금 몸이 바로 바뀌어요'} />
           <View style={s.sep} />
           <TodayRow icon="restaurant-outline" title="오늘 식단" onPress={() => router.push('/tabs/diet')}
-            sub={stats ? `하루 ${stats.kcal.toLocaleString()}kcal · 단백질 ${stats.protein}g` : '끼니별 식단 보기'} />
+            sub={stats ? t('하루 {n}kcal · 단백질 {protein}g', { n: stats.kcal.toLocaleString(), protein: stats.protein }) : '끼니별 식단 보기'} />
         </View>
 
         {/* 이번 주 — 탭하면 운동 기록으로 */}
@@ -179,12 +180,12 @@ export default function HomeScreen() {
           style={s.card}
           onPress={() => router.push('/history')}
           accessibilityRole="button"
-          accessibilityLabel="이번 주 운동 현황, 운동 기록 보기"
+          accessibilityLabel={t('이번 주 운동 현황, 운동 기록 보기')}
         >
           <View style={s.weekRow}>
             <View style={s.weekBox}>
               <Text style={s.weekK}>이번 주</Text>
-              <Text style={s.weekV}>{weekDone} / {weekGoal}일</Text>
+              <Text style={s.weekV}>{t('{weekDone} / {weekGoal}일', { weekDone, weekGoal })}</Text>
             </View>
             <View style={s.streakRow}>
               {DOW.map((d, i) => (
@@ -194,9 +195,7 @@ export default function HomeScreen() {
               ))}
             </View>
           </View>
-          <Text style={s.weekNote}>
-            {weekSets}세트{streakDays > 1 ? ` · ${streakDays}일 연속` : ''}{weekDone >= weekGoal ? ' · 이번 주 목표 달성' : ''} · 기록 보기 ›
-          </Text>
+          <Text style={s.weekNote}>{t('{weekSets}세트{v}{v2} · 기록 보기 ›', { weekSets, v: streakDays > 1 ? t(' · {streakDays}일 연속', { streakDays }) : '', v2: weekDone >= weekGoal ? ' · 이번 주 목표 달성' : '' })}</Text>
         </PressableScale>
 
         {/* 오늘의 팁 — 유료 'AI 코치' 와 이름을 겹치지 않는다 */}
@@ -212,12 +211,12 @@ export default function HomeScreen() {
             <View style={s.secRow}>
               <Text style={s.secTitle}>오늘의 가이드</Text>
               <PressableScale onPress={() => router.push('/library/guides')} accessibilityRole="button"
-                accessibilityLabel="가이드 영상 전체 보기" hitSlop={10}>
+                accessibilityLabel={t('가이드 영상 전체 보기')} hitSlop={10}>
                 <Text style={s.secMore}>전체 보기 ›</Text>
               </PressableScale>
             </View>
             <GuideCard guide={guide} onPress={() => openGuide(guide)}
-              kicker={picked?.part ? `${picked.part} 날 추천 · ${secLabel(guide.sec)}` : undefined} />
+              kicker={picked?.part ? t('{part} 날 추천 · {secLabel}', { part: picked.part, secLabel: secLabel(guide.sec) }) : undefined} />
           </>
         ) : null}
       </ScrollView>
@@ -233,7 +232,7 @@ function TodayRow({ done = false, icon, title, sub, onPress }: {
   useThemeMode();
   return (
     <PressableScale scaleTo={PRESS_SCALE.card} style={s.todayRow} onPress={onPress} accessibilityRole="button"
-      accessibilityLabel={`${title}, ${sub}${done ? ', 완료' : ''}`}>
+      accessibilityLabel={t('{title}, {sub}{v}', { title, sub, v: done ? ', 완료' : '' })}>
       {icon ? (
         <View style={s.rowIcon}><Ionicons name={icon} size={19} color={colors.mid} /></View>
       ) : (

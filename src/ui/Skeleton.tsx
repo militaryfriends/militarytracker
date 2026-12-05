@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import type { DimensionValue, StyleProp, ViewStyle } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { colors, useThemeMode } from '../theme/tokens';
+import { t } from '../i18n';
 
 export function Skeleton({
   height, width = '100%', radius = 16, style,
@@ -17,7 +18,7 @@ export function Skeleton({
   const anim = useAnimatedStyle(() => ({ opacity: o.value }));
   return (
     <Animated.View
-      accessibilityLabel="불러오는 중"
+      accessibilityLabel={t('불러오는 중')}
       style={[{ height, width, borderRadius: radius, backgroundColor: colors.panel3 }, style, anim]}
     />
   );

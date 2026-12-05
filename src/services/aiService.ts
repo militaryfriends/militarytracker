@@ -14,6 +14,7 @@ import { calcBodyStats, FOOD_LABEL, goalLabel } from '../utils/body';
 import type { BodyStats } from '../types';
 import { exById, PART_LABEL } from '../data/exercises';
 import { allergyRegex, dropFromMenu } from '../utils/allergy';
+import { t as tx } from '../i18n';
 
 /** 끼니 나누기 — 서버 functions/src/bodyProject.ts 의 MEAL_SPLIT · mealTargets 와 같은 비율.
  *  메뉴는 후보를 위에서부터 보고 못 먹는 음식이 없는 첫 것을 쓴다(12/2 검수: 유제품 제외인데 그릭요거트 · 프로틴 음료).
@@ -59,9 +60,9 @@ export function fallbackDiet(
   return {
     meals: MEAL_SPLIT.map(({ t, r, cv, m: list }) => ({
       t, m: pickMenu(who?.food === 'convenience' ? [...cv, ...list] : [...list, ...cv], re),
-      k: kcal && protein ? `약 ${Math.round((kcal * r) / 10) * 10}kcal · 단백질 ${Math.round(protein * r)}g` : '',
+      k: kcal && protein ? tx('약 {v}kcal · 단백질 {v2}g', { v: Math.round((kcal * r) / 10) * 10, v2: Math.round(protein * r) }) : '',
     })),
-    tip: `${lead} 끼니별 숫자는 내 하루 목표를 나눈 값이라, 양을 그만큼 맞춰 드세요. ${tail}`,
+    tip: tx('{lead} 끼니별 숫자는 내 하루 목표를 나눈 값이라, 양을 그만큼 맞춰 드세요. {tail}', { lead, tail }),
     src: 'LOCAL',
   };
 }
@@ -338,9 +339,9 @@ const toWire = (m: CoachMessage) => ({
   role: m.role,
   content: [
     m.content,
-    m.meal ? `[제안한 ${m.meal.t}: ${m.meal.items.map(fmtQ).join(', ')} · ${m.meal.kcal}kcal]` : '',
-    m.warning ? `[경고: ${m.warning}]` : '',
-    m.next ? `[다음 행동으로 제안: ${m.next}]` : '',
+    m.meal ? tx('[제안한 {t}: {join} · {n}kcal]', { t: m.meal.t, join: m.meal.items.map(fmtQ).join(', '), n: m.meal.kcal }) : '',
+    m.warning ? tx('[경고: {warning}]', { warning: m.warning }) : '',
+    m.next ? tx('[다음 행동으로 제안: {next}]', { next: m.next }) : '',
   ].filter(Boolean).join('\n'),
 });
 

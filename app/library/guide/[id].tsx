@@ -13,6 +13,7 @@ import { Text } from '../../../src/components/Text';
 import { useSafeBack } from '../../../src/components/ui';
 import { PressableScale } from '../../../src/ui';
 import { GUIDES, guideById, guideVideoUrl } from '../../../src/data/guides';
+import { t } from '../../../src/i18n';
 
 export default function GuidePlayerScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -50,7 +51,7 @@ export default function GuidePlayerScreen() {
       ) : null}
       <SafeAreaView style={s.overlay} pointerEvents="box-none">
         <View style={s.top} pointerEvents="box-none">
-          <PressableScale style={s.back} onPress={goBack} accessibilityRole="button" accessibilityLabel="뒤로">
+          <PressableScale style={s.back} onPress={goBack} accessibilityRole="button" accessibilityLabel={t('뒤로')}>
             <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
           </PressableScale>
           <Text style={s.title} numberOfLines={1}>{guide?.title ?? '가이드'}</Text>
@@ -62,7 +63,7 @@ export default function GuidePlayerScreen() {
         ) : null}
         {needTap ? (
           <View style={s.center} pointerEvents="box-none">
-            <PressableScale style={s.bigPlay} onPress={() => player.play()} accessibilityRole="button" accessibilityLabel="재생">
+            <PressableScale style={s.bigPlay} onPress={() => player.play()} accessibilityRole="button" accessibilityLabel={t('재생')}>
               <Ionicons name="play" size={34} color="#000000" style={{ marginLeft: 4 }} />
             </PressableScale>
           </View>
@@ -70,7 +71,7 @@ export default function GuidePlayerScreen() {
         {ended && next && next.id !== guide?.id ? (
           <View style={s.bottom} pointerEvents="box-none">
             <PressableScale style={s.next} onPress={() => router.replace(`/library/guide/${next.id}`)}
-              accessibilityRole="button" accessibilityLabel={`다음 가이드, ${next.title}`}>
+              accessibilityRole="button" accessibilityLabel={t('다음 가이드, {title}', { title: next.title })}>
               <Text style={s.nextK}>다음 가이드</Text>
               <Text style={s.nextT} numberOfLines={1}>{next.title} ›</Text>
             </PressableScale>

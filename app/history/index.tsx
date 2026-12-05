@@ -13,6 +13,7 @@ import {
   fmtDateKo, fmtDuration, fmtVolume, fmtSetDetail, totalSets, totalVolume,
 } from '../../src/utils/stats';
 import { PressableScale, PRESS_SCALE } from '../../src/ui';
+import { t } from '../../src/i18n';
 
 export default function HistoryScreen() {
   const mode = useThemeMode();
@@ -31,7 +32,7 @@ export default function HistoryScreen() {
       map.set(key, [...(map.get(key) ?? []), l]);
     });
     return [...map.entries()].map(([key, data]) => ({
-      title: `${Number(key.slice(5, 7))}월`,
+      title: t('{n}월', { n: Number(key.slice(5, 7)) }),
       key,
       data,
     }));
@@ -97,7 +98,7 @@ export default function HistoryScreen() {
               }}
               accessibilityRole="button"
               accessibilityState={{ expanded: open }}
-              accessibilityLabel={`${fmtDateKo(item.date)} ${item.dayName || '운동'} ${item.totalSets}세트`}
+              accessibilityLabel={t('{fmtDateKo} {v} {totalSets}세트', { fmtDateKo: fmtDateKo(item.date), v: item.dayName || '운동', totalSets: item.totalSets })}
             >
               <View style={s.cardHead}>
                 <View style={{ flex: 1 }}>
@@ -108,9 +109,9 @@ export default function HistoryScreen() {
                   <Text style={s.dayName}>{item.dayName || '운동'}</Text>
                 </View>
                 <View style={s.cardStats}>
-                  <Text style={s.statMain}>{item.totalSets}세트</Text>
+                  <Text style={s.statMain}>{t('{totalSets}세트', { totalSets: item.totalSets })}</Text>
                   <Text style={s.statSub}>
-                    {item.totalVolume > 0 ? `볼륨 ${fmtVolume(item.totalVolume)}` : '—'}
+                    {item.totalVolume > 0 ? t('볼륨 {fmtVolume}', { fmtVolume: fmtVolume(item.totalVolume) }) : '—'}
                     {item.durationSec > 0 ? ` · ${fmtDuration(item.durationSec)}` : ''}
                   </Text>
                 </View>
@@ -130,14 +131,12 @@ export default function HistoryScreen() {
                       >
                         <View style={{ flex: 1 }}>
                           <Text style={s.exName}>{e?.n ?? x.id}</Text>
-                          <Text style={s.exPart}>
-                            {e ? PART_LABEL[e.part] : ''} · {x.sets}세트
-                          </Text>
+                          <Text style={s.exPart}>{t('{v} · {sets}세트', { v: e ? PART_LABEL[e.part] : '', sets: x.sets })}</Text>
                         </View>
                         <Text style={s.exSets} numberOfLines={2}>
                           {x.detail?.length
                             ? x.detail.map(fmtSetDetail).join('  ')
-                            : `${x.sets}세트`}
+                            : t('{sets}세트', { sets: x.sets })}
                         </Text>
                       </PressableScale>
                     );

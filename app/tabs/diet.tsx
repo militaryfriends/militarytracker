@@ -16,6 +16,7 @@ import { ProLock, ProBadge } from '../../src/components/ProLock';
 import { saveProfile } from '../../src/services/authService';
 import { localDate } from '../../src/services/workoutService';
 import { TabFade } from '../../src/components/TabBar';
+import { t } from '../../src/i18n';
 
 /** 이 일수가 지나면 식단을 다시 구성하도록 권유한다 */
 const DIET_STALE_DAYS = 7;
@@ -80,7 +81,7 @@ export default function DietScreen() {
       await saveProfile(user.uid, next);
       setProfile(next);
       patchUser({ profile: next });
-      showAlert('기준 체중 갱신', `${eff.trend}kg으로 갱신했습니다. 목표 칼로리가 다시 계산됩니다.`);
+      showAlert('기준 체중 갱신', t('{trend}kg으로 갱신했습니다. 목표 칼로리가 다시 계산됩니다.', { trend: eff.trend }));
     } catch {
       showAlert('오류', '저장에 실패했습니다. 잠시 후 다시 시도해주세요.');
     }
@@ -95,9 +96,7 @@ export default function DietScreen() {
     return (
       <SafeAreaView style={s.root} edges={['top']}>
         <View style={s.empty}>
-          <Text style={s.emptyTxt}>
-            신체 정보가 필요합니다.{'\n'}내 정보를 입력하면 목표 칼로리를 계산합니다.
-          </Text>
+          <Text style={s.emptyTxt}>{t('신체 정보가 필요합니다.\n내 정보를 입력하면 목표 칼로리를 계산합니다.')}</Text>
           <PressableScale style={s.emptyBtn} onPress={() => router.push('/profile/edit')}>
             <Text style={s.emptyBtnTxt}>내 정보 입력</Text>
           </PressableScale>
@@ -118,14 +117,12 @@ export default function DietScreen() {
         <PressableScale scaleTo={PRESS_SCALE.card} style={s.basisCard} onPress={() => router.push('/profile/edit')}>
           <View style={{ flex: 1 }}>
             <Text style={s.basisLabel}>계산 기준</Text>
-            <Text style={s.basisMain}>
-              {st.weightUsed}kg · {profile.height}cm · {profile.age}세 · {goalLabel(profile, bodyProject)}
-            </Text>
+            <Text style={s.basisMain}>{t('{weightUsed}kg · {height}cm · {age}세 · {goalLabel}', { weightUsed: st.weightUsed, height: profile.height, age: profile.age, goalLabel: goalLabel(profile, bodyProject) })}</Text>
             <Text style={s.basisSub}>
               {st.weightSrc === 'project'
                 ? '내 변화 프로젝트의 이번 달 예상 체중 기준 — 단계가 바뀌면 칼로리도 따라 바뀌어요'
                 : st.weightSrc === 'trend'
-                ? `최근 체중 기록의 추세값 · 기준 ${eff?.baseline}kg`
+                ? t('최근 체중 기록의 추세값 · 기준 {baseline}kg', { baseline: eff?.baseline })
                 : '내 정보에 저장된 기준 체중'}
             </Text>
           </View>
@@ -136,8 +133,7 @@ export default function DietScreen() {
         {eff?.shouldUpdate && (
           <View style={s.driftBox}>
             <Text style={s.driftTxt}>
-              최근 추세 <Text style={s.driftHi}>{eff.trend}kg</Text> 로 기준({eff.baseline}kg)과
-              {' '}{Math.abs(eff.drift)}kg 차이가 납니다.
+              {t('최근 추세 {trend}kg 로 기준({baseline}kg)과 {drift}kg 차이가 납니다.', { trend: eff.trend, baseline: eff.baseline, drift: Math.abs(eff.drift) })}
             </Text>
             <PressableScale style={s.driftBtn} onPress={applyTrendWeight}>
               <Text style={s.driftBtnTxt}>기준 체중 갱신</Text>
@@ -153,32 +149,24 @@ export default function DietScreen() {
           <MacroCard value={`${st.fat}`} unit="g" label="지방" />
         </View>
         {/* 계산 근거 — 감이 아니라 계산으로: 유지 칼로리 ± 목표 조정 = 하루 목표 */}
-        <View style={s.calcRow} accessible accessibilityLabel={`유지 칼로리 ${st.tdee}, 조정 ${st.kcal - st.tdee}, 하루 목표 ${st.kcal}킬로칼로리`}>
+        <View style={s.calcRow} accessible accessibilityLabel={t('유지 칼로리 {tdee}, 조정 {v}, 하루 목표 {n}킬로칼로리', { tdee: st.tdee, v: st.kcal - st.tdee, n: st.kcal })}>
           <View style={s.calcCell}><Text style={s.calcNum}>{st.tdee.toLocaleString()}</Text><Text style={s.calcLabel}>유지 칼로리</Text></View>
           <Text style={s.calcOp}>{st.kcal - st.tdee >= 0 ? '+' : '−'}</Text>
           <View style={s.calcCell}><Text style={s.calcNum}>{Math.abs(st.kcal - st.tdee).toLocaleString()}</Text><Text style={s.calcLabel}>{st.kcal - st.tdee >= 0 ? '증량 조정' : '감량 조정'}</Text></View>
           <Text style={s.calcOp}>=</Text>
           <View style={s.calcCell}><Text style={[s.calcNum, s.calcHi]}>{st.kcal.toLocaleString()}</Text><Text style={s.calcLabel}>하루 목표</Text></View>
         </View>
-        <Text style={s.tdeeTxt}>
-          유지 칼로리(TDEE) 약 {Number(st.tdee).toLocaleString('ko-KR')}kcal · Mifflin-St Jeor × 활동계수 {st.activityFactor}(주 {profile.days}일) · BMI {st.bmi} ({st.bodyType})
-        </Text>
+        <Text style={s.tdeeTxt}>{t('유지 칼로리(TDEE) 약 {n}kcal · Mifflin-St Jeor × 활동계수 {activityFactor}(주 {days}일) · BMI {bmi} ({bodyType})', { n: Number(st.tdee).toLocaleString('ko-KR'), activityFactor: st.activityFactor, days: profile.days, bmi: st.bmi, bodyType: st.bodyType })}</Text>
 
         <View style={s.sectionRow}>
           <Text style={s.sectionLabel}>하루 식단</Text>
           {!canDiet && <ProBadge style={{ marginBottom: 12 }} />}
-          <Text style={s.sectionSub}>
-            {FOOD_LABEL[profile.food]} 기준
-            {diet?.src === 'AI' ? ' · AI 구성' : ''}
-            {age !== null ? ` · ${age === 0 ? '오늘' : `${age}일 전`} 구성` : ''}
-          </Text>
+          <Text style={s.sectionSub}>{t('{FOOD_LABEL} 기준 {v} {v2}', { FOOD_LABEL: FOOD_LABEL[profile.food], v: diet?.src === 'AI' ? ' · AI 구성' : '', v2: age !== null ? t(' · {v} 구성', { v: age === 0 ? '오늘' : t('{age}일 전', { age }) }) : '' })}</Text>
         </View>
 
         {stale && (
           <View style={s.staleBox}>
-            <Text style={s.staleTxt}>
-              {age}일 전에 만든 식단입니다. 체중이나 목표가 바뀌었다면 다시 구성하세요.
-            </Text>
+            <Text style={s.staleTxt}>{t('{age}일 전에 만든 식단입니다. 체중이나 목표가 바뀌었다면 다시 구성하세요.', { age })}</Text>
           </View>
         )}
 
@@ -199,14 +187,12 @@ export default function DietScreen() {
           </>
         ) : canDiet ? (
           <View style={s.emptyMeal}>
-            <Text style={s.emptyMealTxt}>
-              체형 · 목표 · 식사 환경에 맞는{'\n'}하루 식단을 구성합니다.
-            </Text>
+            <Text style={s.emptyMealTxt}>{t('체형 · 목표 · 식사 환경에 맞는\n하루 식단을 구성합니다.')}</Text>
           </View>
         ) : (
           <ProLock
             feature="ai_diet"
-            desc={`목표 ${st.kcal}kcal · 단백질 ${st.protein}g 에 맞춰 ${FOOD_LABEL[profile.food]} 기준 하루 식단을 구성합니다.`}
+            desc={t('목표 {n}kcal · 단백질 {protein}g 에 맞춰 {FOOD_LABEL} 기준 하루 식단을 구성합니다.', { n: st.kcal, protein: st.protein, FOOD_LABEL: FOOD_LABEL[profile.food] })}
           />
         )}
 

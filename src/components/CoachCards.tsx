@@ -7,6 +7,7 @@ import { Text } from './Text';
 import { colors, themed, useThemeMode } from '../theme';
 import { FONT } from '../ui';
 import type { CoachMeal } from '../services/aiService';
+import { t } from '../i18n';
 
 const fmtQty = (q: number, u: string) => `${Number.isInteger(q) ? q : q.toFixed(1)}${u}`;
 
@@ -14,10 +15,10 @@ export function MealCard({ meal }: { meal: CoachMeal }) {
   useThemeMode();
   const approx = meal.items.some((i) => i.approx);
   return (
-    <View style={s.card} accessible accessibilityLabel={`${meal.t} 식단 ${meal.kcal}킬로칼로리, 단백질 ${meal.p}그램`}>
+    <View style={s.card} accessible accessibilityLabel={t('{t} 식단 {n}킬로칼로리, 단백질 {p}그램', { t: meal.t, n: meal.kcal, p: meal.p })}>
       <View style={s.head}>
-        <Text style={s.title}>{meal.t} 식단</Text>
-        {meal.dayKcal ? <Text style={s.pct}>목표의 {meal.pct}%</Text> : null}
+        <Text style={s.title}>{t('{t} 식단', { t: meal.t })}</Text>
+        {meal.dayKcal ? <Text style={s.pct}>{t('목표의 {pct}%', { pct: meal.pct })}</Text> : null}
       </View>
       {meal.items.map((i, k) => (
         <View key={`${i.n}-${k}`} style={s.row}>
@@ -30,10 +31,10 @@ export function MealCard({ meal }: { meal: CoachMeal }) {
       </View>
       <View style={s.total}>
         <Text style={s.totalLabel}>합계</Text>
-        <Text style={s.totalNum}>{meal.kcal.toLocaleString()}kcal · 단백질 {meal.p}g</Text>
+        <Text style={s.totalNum}>{t('{n}kcal · 단백질 {p}g', { n: meal.kcal.toLocaleString(), p: meal.p })}</Text>
       </View>
       <Text style={s.note}>
-        {meal.dayKcal ? `하루 목표 ${meal.dayKcal.toLocaleString()}kcal 기준 · ` : ''}
+        {meal.dayKcal ? t('하루 목표 {n}kcal 기준 · ', { n: meal.dayKcal.toLocaleString() }) : ''}
         {approx ? '일부 음식은 근사치' : '식품성분표 기준 근사치'}
       </Text>
     </View>
@@ -43,7 +44,7 @@ export function MealCard({ meal }: { meal: CoachMeal }) {
 export function WarningCard({ text }: { text: string }) {
   useThemeMode();
   return (
-    <View style={s.warn} accessible accessibilityRole="alert" accessibilityLabel={`경고. ${text}`}>
+    <View style={s.warn} accessible accessibilityRole="alert" accessibilityLabel={t('경고. {text}', { text })}>
       <Text style={s.warnTag}>WARNING</Text>
       <Text style={s.warnTxt}>{text}</Text>
     </View>

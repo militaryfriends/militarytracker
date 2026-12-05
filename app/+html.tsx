@@ -2,6 +2,7 @@ import { ScrollViewStyleReset, useServerDocumentContext } from 'expo-router/html
 import type { PropsWithChildren } from 'react';
 import PALETTE from '../src/theme/palette.json';
 
+/* i18n-skip-file — 웹 HTML 셸(스타일 · 스크립트 글). 화면 글자가 없다 */
 /**
  * 웹 전용 HTML 셸. 네이티브 빌드에는 포함되지 않는다.
  * 모바일 뷰포트 고정, 라이트 · 다크 바탕, 바운스 스크롤 차단.

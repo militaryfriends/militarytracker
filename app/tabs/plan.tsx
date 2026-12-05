@@ -28,6 +28,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LibrarySection } from '../../src/components/LibrarySection';
 import { carryAddons, detachAddon } from '../../src/utils/planAddons';
 import { addonSkip } from '../../src/utils/addonFilter';
+import { t } from '../../src/i18n';
 
 const SRC_LABEL: Record<string, string> = { AI: 'AI 구성', LOCAL: '자동 구성', PRESET: '프리셋 루틴' };
 
@@ -78,11 +79,11 @@ export default function PlanScreen() {
       return;
     }
     // 재구성은 현재 플랜을 덮어쓰고 되돌릴 수 없다 — 확인을 받는다
-    const label = plan?.routineId ? `현재 루틴(${routineById(plan.routineId)?.name ?? '프리셋'})` : '현재 플랜';
+    const label = plan?.routineId ? t('현재 루틴({v})', { v: routineById(plan.routineId)?.name ?? '프리셋' }) : '현재 플랜';
     const hasAddons = !!plan?.days.some((d) => (d.addons ?? []).length > 0);
     showAlert(
       mode === 'ai' ? 'AI로 다시 구성' : '자동 재구성',
-      `${label}을 새 구성으로 바꿉니다. 이전 플랜은 되돌릴 수 없습니다.${hasAddons ? ' 붙여 둔 부위 집중 묶음은 새 플랜의 맞는 요일로 옮겨 드려요.' : ''} 진행할까요?`,
+      t('{label}을 새 구성으로 바꿉니다. 이전 플랜은 되돌릴 수 없습니다.{v} 진행할까요?', { label, v: hasAddons ? ' 붙여 둔 부위 집중 묶음은 새 플랜의 맞는 요일로 옮겨 드려요.' : '' }),
       [
         { text: '취소', style: 'cancel' },
         { text: '진행', onPress: () => doRegenerate(mode) },
@@ -110,13 +111,13 @@ export default function PlanScreen() {
       await savePlan(user.uid, next);
       setPlan(next);
       setActiveDay(0);
-      if (carried.moved.length && !fallbackReason) showAlert('새 플랜으로 바꿨어요', `붙여 둔 ${carried.moved.join(' · ')}도 맞는 요일로 옮겼어요.`);
+      if (carried.moved.length && !fallbackReason) showAlert('새 플랜으로 바꿨어요', t('붙여 둔 {join}도 맞는 요일로 옮겼어요.', { join: carried.moved.join(' · ') }));
       if (fallbackReason) {
-        showAlert('자동 구성으로 대체', `${fallbackReason} 자동 알고리즘으로 구성했습니다.`);
+        showAlert('자동 구성으로 대체', t('{fallbackReason} 자동 알고리즘으로 구성했습니다.', { fallbackReason }));
       }
     } catch (e) {
       if (e instanceof SubscriptionRequired) router.push('/subscribe?f=ai_plan');
-      else if (e instanceof QuotaExceeded) showAlert('오늘 한도 초과', `${e.message} 자동 재구성은 계속 이용할 수 있습니다.`);
+      else if (e instanceof QuotaExceeded) showAlert('오늘 한도 초과', t('{message} 자동 재구성은 계속 이용할 수 있습니다.', { message: e.message }));
       else showAlert('오류', '플랜 재생성에 실패했습니다.');
     } finally {
       setBusy(null);
@@ -156,7 +157,7 @@ export default function PlanScreen() {
     return (
       <SafeAreaView style={s.root} edges={['top']}>
         <View style={s.empty}>
-          <Text style={s.emptyTxt}>플랜이 없습니다.{'\n'}루틴을 선택해 시작하세요.</Text>
+          <Text style={s.emptyTxt}>{t('플랜이 없습니다.\n루틴을 선택해 시작하세요.')}</Text>
           <PressableScale style={s.emptyBtn} onPress={() => router.push('/routine')}>
             <Text style={s.emptyBtnTxt}>루틴 라이브러리</Text>
           </PressableScale>
@@ -177,7 +178,7 @@ export default function PlanScreen() {
         <Text style={s.title} accessibilityRole="header">운동</Text>
         <PressableScale hitSlop={8} style={s.topLink}
           onPress={() => (routine ? router.push(`/routine/${routine.id}`) : router.push('/routine'))}
-          accessibilityRole="button" accessibilityLabel={routine ? `${routine.name} 루틴 보기` : '루틴 둘러보기'}>
+          accessibilityRole="button" accessibilityLabel={routine ? t('{name} 루틴 보기', { name: routine.name }) : '루틴 둘러보기'}>
           <Text style={s.topLinkTxt} numberOfLines={1}>{routine ? routine.name : SRC_LABEL[plan.planSrc] ?? '맞춤 구성'} ›</Text>
         </PressableScale>
       </View>
@@ -192,7 +193,7 @@ export default function PlanScreen() {
             onPress={() => { picked.current = true; setActiveDay(i); }}
             accessibilityRole="tab"
             accessibilityState={{ selected: activeDay === i }}
-            accessibilityLabel={`${i + 1}일차, ${d.name}`}
+            accessibilityLabel={t('{v}일차, {name}', { v: i + 1, name: d.name })}
           >
             <Text style={[s.pillNum, activeDay === i && s.pillNumActive]}>{i + 1}</Text>
             <Text style={[s.pillSub, activeDay === i && s.pillSubActive]} numberOfLines={1}>{d.name}</Text>
@@ -203,9 +204,9 @@ export default function PlanScreen() {
       <ScrollView style={s.scroll} contentContainerStyle={[s.scrollInner, { paddingBottom: tabSpace + 8 + 54 + FADE_RISE + 8 }]} showsVerticalScrollIndicator={false}>
         <View style={s.dayHeader}>
           <View style={{ flex: 1 }}>
-            <Text style={s.dayKicker}>{dayIdx + 1}일차 / {plan.days.length}일</Text>
+            <Text style={s.dayKicker}>{t('{v}일차 / {length}일', { v: dayIdx + 1, length: plan.days.length })}</Text>
             <Text style={s.dayName}>{day.name}</Text>
-            <Text style={s.dayFocus}>{day.focus} · {day.ids.length}종목 {daySets}세트 · 약 {dayMin}분</Text>
+            <Text style={s.dayFocus}>{t('{focus} · {length}종목 {daySets}세트 · 약 {dayMin}분', { focus: day.focus, length: day.ids.length, daySets, dayMin })}</Text>
           </View>
         </View>
 
@@ -235,8 +236,8 @@ export default function PlanScreen() {
         {(day.addons ?? []).map((a) => (
           <View key={a.rid} style={s.addon}>
             <Ionicons name="add-circle-outline" size={18} color={colors.mid} />
-            <Text style={s.addonTxt} numberOfLines={1}>{a.name} · {a.ids.length}동작 붙음</Text>
-            <PressableScale onPress={() => detach(a.rid)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`${a.name} 떼기`}>
+            <Text style={s.addonTxt} numberOfLines={1}>{t('{name} · {length}동작 붙음', { name: a.name, length: a.ids.length })}</Text>
+            <PressableScale onPress={() => detach(a.rid)} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('{name} 떼기', { name: a.name })}>
               <Text style={s.addonOff}>떼기</Text>
             </PressableScale>
           </View>
@@ -274,9 +275,9 @@ export default function PlanScreen() {
       <TabFade extra={8 + 54} />
       {/* 지금 할 한 가지 — 떠 있는 탭 바로 위 */}
       <View style={[s.goWrap, { bottom: tabSpace + 8 }]} pointerEvents="box-none">
-        <PressableScale style={s.go} onPress={() => startSession(dayIdx)} accessibilityLabel={`${day.name} 운동 시작`}>
+        <PressableScale style={s.go} onPress={() => startSession(dayIdx)} accessibilityLabel={t('{name} 운동 시작', { name: day.name })}>
           <Ionicons name="play" size={17} color={colors.onRed} />
-          <Text style={s.goTxt}>{day.name} 운동 시작</Text>
+          <Text style={s.goTxt}>{t('{name} 운동 시작', { name: day.name })}</Text>
         </PressableScale>
       </View>
     </SafeAreaView>

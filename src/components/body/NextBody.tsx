@@ -18,6 +18,7 @@ import type { BodyProject } from '../../types';
 import { AvatarView } from './AvatarView';
 import { coordOf } from './avatar3d/morph';
 import { kg, pct0 } from './format';
+import { t } from '../../i18n';
 
 export function nextCardOf(project: BodyProject): CardProject | null {
   const i = project.input;
@@ -52,18 +53,18 @@ export function NextBody({ project, monthIndex, width }: { project: BodyProject;
   const last = monthIndex >= project.months - 1;
   const avW = Math.min(120, Math.round(width * 0.32));
   return (
-    <View style={s.box} accessibilityLabel={`다음 몸. 지금 프로젝트가 끝나면 ${next.name} ${next.months}개월, 예상 ${kg(next.end.weightKg)}kg`}>
+    <View style={s.box} accessibilityLabel={t('다음 몸. 지금 프로젝트가 끝나면 {name} {months}개월, 예상 {kg}kg', { name: next.name, months: next.months, kg: kg(next.end.weightKg) })}>
       <View style={{ width: avW }}>
         <AvatarView sex={sex} cell={next.end.cell} coord={coordOf(sex, next.end.bfPct, next.end.nffmi)} own bfPct={next.end.bfPct}
-          width={avW} badge="다음" label={`다음 몸, ${kg(next.end.weightKg)}kg, 체지방 ${pct0(next.end.bfPct)}%`} />
+          width={avW} badge="다음" label={t('다음 몸, {kg}kg, 체지방 {pct0}%', { kg: kg(next.end.weightKg), pct0: pct0(next.end.bfPct) })} />
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={s.kicker}>{last ? '이제 다음 몸으로' : '이 프로젝트가 끝나면'}</Text>
-        <Text style={s.title} numberOfLines={2}>{next.name} · {next.months}개월</Text>
-        <Text style={s.sub}>{kg(project.end.weightKg)}kg → {kg(next.end.weightKg)}kg · 체지방 {pct0(next.end.bfPct)}%</Text>
+        <Text style={s.title} numberOfLines={2}>{t('{name} · {months}개월', { name: next.name, months: next.months })}</Text>
+        <Text style={s.sub}>{t('{kg}kg → {kg2}kg · 체지방 {pct0}%', { kg: kg(project.end.weightKg), kg2: kg(next.end.weightKg), pct0: pct0(next.end.bfPct) })}</Text>
         {next.how ? <Text style={s.how} numberOfLines={2}>{next.how}</Text> : null}
         {last ? (
-          <PressableScale style={s.cta} onPress={() => router.push('/project/new?restart=1')} accessibilityRole="button" accessibilityLabel="다음 몸 시작하기">
+          <PressableScale style={s.cta} onPress={() => router.push('/project/new?restart=1')} accessibilityRole="button" accessibilityLabel={t('다음 몸 시작하기')}>
             <Text style={s.ctaTxt}>다음 몸 시작하기</Text>
           </PressableScale>
         ) : (

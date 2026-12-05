@@ -19,6 +19,7 @@ import { Avatar3DLive, Avatar3DStill, has3D } from './avatar3d/Avatar3D';
 import { cellCoord, shapeAt, type Shape } from './avatar3d/morph';
 import { stillFor } from './avatar3d/stills';
 import { useAppStore } from '../../stores/appStore';
+import { t as tx } from '../../i18n';
 
 export type AvatarBadge = '지금' | '예상' | '목표' | '시작' | '다음';
 
@@ -33,10 +34,10 @@ const Wait = memo(function Wait({ width, height, sex, cell }: { width: number; h
   // 같은 장면으로 미리 찍은 그 칸의 몸(11/29) — 3D 가 준비되면 그 위로 서서히 바뀐다. 칸 사진이 없을 때만 회색 자리
   const still = sex && cell ? stillFor(sex, cell, mode === 'light') : undefined;
   if (still) {
-    return <Image source={still} style={{ width, height }} resizeMode="contain" accessibilityLabel="몸을 불러오는 중" />;
+    return <Image source={still} style={{ width, height }} resizeMode="contain" accessibilityLabel={tx('몸을 불러오는 중')} />;
   }
   return (
-    <View style={{ width, height, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel="몸을 불러오는 중">
+    <View style={{ width, height, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={tx('몸을 불러오는 중')}>
       <Skeleton width={Math.round(width * 0.42)} height={Math.round(height * 0.86)} radius={Math.round(width * 0.21)} style={{ opacity: 0.5 }} />
     </View>
   );
@@ -112,7 +113,7 @@ export function AvatarView({
       style={[{ width, height: small && badge ? height + 16 : height }, style]}
       accessible
       accessibilityRole="image"
-      accessibilityLabel={label ?? `${badge ?? ''} 아바타`.trim()}
+      accessibilityLabel={label ?? tx('{v} 아바타', { v: badge ?? '' }).trim()}
     >
       {is3dLive ? (
         <View style={[s.layer, { width, height }]}>

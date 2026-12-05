@@ -5,12 +5,13 @@ import { useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../theme';
 import { Feature, FEATURE_LABEL, FEATURE_DESC } from '../config/entitlements';
 import { PressableScale } from '../ui';
+import { t as tx } from '../i18n';
 
 /** 목록·헤더 옆에 붙이는 작은 구독 표식 — 화면 글자는 한국어(11/27 대표 규칙)라 'PRO' 대신 '구독' */
 export function ProBadge({ style }: { style?: StyleProp<ViewStyle> }) {
   useThemeMode();
   return (
-    <View style={[s.badge, style]} accessibilityLabel="구독 기능">
+    <View style={[s.badge, style]} accessibilityLabel={tx('구독 기능')}>
       <Text style={s.badgeTxt}>구독</Text>
     </View>
   );

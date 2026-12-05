@@ -7,6 +7,7 @@
 import { Platform } from 'react-native';
 import { REVENUECAT } from '../config/revenuecat';
 import { WAITLIST_TAGS } from '../utils/waitlistOffer';
+import { t as tx } from '../i18n';
 
 export interface StorePackage { id: string; productId: string; price: string; raw: unknown; /** 무료 체험 기간(예: '1개월') — 없으면 체험 없음 */ trial?: string }
 
@@ -79,7 +80,7 @@ function normalOption(product: RcPackage['product']): Opt | null {
 
 const UNIT: Record<string, string> = { DAY: '일', WEEK: '주', MONTH: '개월', YEAR: '년' };
 /** '1주' 대신 '7일' — 체험 안내 문구가 일 단위(무료 체험 7일, 10/31 결정) */
-const span = (n: number, unit: string) => (unit === 'WEEK' ? `${n * 7}일` : `${n}${UNIT[unit] ?? ''}`);
+const span = (n: number, unit: string) => (unit === 'WEEK' ? tx('{v}일', { v: n * 7 }) : `${n}${UNIT[unit] ?? ''}`);
 
 /** 스토어 상품의 무료 체험 기간 — iOS 는 introPrice(가격 0), Android 는 (실제로 살) 옵션의 무료 단계 */
 function trialOf(p: { introPrice?: { price: number; periodUnit: string; periodNumberOfUnits: number } | null;

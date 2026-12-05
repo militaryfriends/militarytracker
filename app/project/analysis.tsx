@@ -30,6 +30,7 @@ import { AvatarView } from '../../src/components/body/AvatarView';
 import { has3D } from '../../src/components/body/avatar3d/Avatar3D';
 import { coordOf } from '../../src/components/body/avatar3d/morph';
 import { useScreenSize } from '../../src/ui/screenSize';
+import { t as tx } from '../../src/i18n';
 
 /** [문구, 최소 표시 ms] — 명세 O6 표 */
 const STEPS: [string, number][] = [
@@ -51,23 +52,23 @@ const DONE_HOLD = 800;
 /** 단계마다 보여 줄 실제 계산값 한 줄 */
 function stepLines(core: AnalysisCore): string[] {
   const i = core.input;
-  const body = [`키 ${kg(i.heightCm)}cm`, `체중 ${kg(i.weightKg)}kg`];
-  if (i.waistCm) body.push(`허리 ${kg(i.waistCm)}cm`);
-  if (i.inbody) body.push(`인바디 ${pct0(i.inbody.bfPct)}%`);
+  const body = [tx('키 {kg}cm', { kg: kg(i.heightCm) }), tx('체중 {kg}kg', { kg: kg(i.weightKg) })];
+  if (i.waistCm) body.push(tx('허리 {kg}cm', { kg: kg(i.waistCm) }));
+  if (i.inbody) body.push(tx('인바디 {pct0}%', { pct0: pct0(i.inbody.bfPct) }));
   const comp = core.comp.src === 'inbody'
-    ? `체지방률 ${pct0(core.comp.bfPct)}% (인바디)`
-    : `추정 체지방률 약 ${pct0(core.comp.bfPct)}%`;
-  const fat = Math.abs(core.gap.fatKg) < 0.05 ? '체지방 유지' : `체지방 ${signedKg(core.gap.fatKg)}`;
-  const lean = core.gap.leanKg < 0.05 ? (core.gap.muscleAhead ? '근육은 이미 목표 이상' : '제지방 유지') : `제지방 ${signedKg(core.gap.leanKg)}`;
+    ? tx('체지방률 {pct0}% (인바디)', { pct0: pct0(core.comp.bfPct) })
+    : tx('추정 체지방률 약 {pct0}%', { pct0: pct0(core.comp.bfPct) });
+  const fat = Math.abs(core.gap.fatKg) < 0.05 ? '체지방 유지' : tx('체지방 {signedKg}', { signedKg: signedKg(core.gap.fatKg) });
+  const lean = core.gap.leanKg < 0.05 ? (core.gap.muscleAhead ? '근육은 이미 목표 이상' : '제지방 유지') : tx('제지방 {signedKg}', { signedKg: signedKg(core.gap.leanKg) });
   const rec = core.projects.find((p) => p.recommended) ?? core.projects[0];
   return [
     body.join(' · '),
     comp,
-    `추천 ${rec.name} · ${fat} · ${lean}`,
+    tx('추천 {name} · {fat} · {lean}', { name: rec.name, fat, lean }),
     // 루틴 화면과 같은 분할 이름(정석 템플릿)
-    `주 ${i.days}회 · ${splitLabel(i.env, i.days, i.level as 1 | 2 | 3)}`,
-    `${rec.name} 기준 하루 ${kcal(rec.nutrition.kcal)} · 단백질 ${rec.nutrition.proteinG}g`,
-    `${rec.months}개월 변화 계산 완료`,
+    tx('주 {days}회 · {splitLabel}', { days: i.days, splitLabel: splitLabel(i.env, i.days, i.level as 1 | 2 | 3) }),
+    tx('{name} 기준 하루 {n} · 단백질 {proteinG}g', { name: rec.name, n: kcal(rec.nutrition.kcal), proteinG: rec.nutrition.proteinG }),
+    tx('{months}개월 변화 계산 완료', { months: rec.months }),
     `최대 감량 · 근육 유지 감량 · 린매스업 · 벌크업`,
   ];
 }
@@ -188,7 +189,7 @@ export default function AnalysisScreen() {
       month,
       cell: pt.cell,
       coord: month === 0 ? core.coord : coordOf(sex, pt.bfPct, pt.nffmi),
-      line: month === 0 ? `지금 몸 · 체지방 약 ${pct0(core.comp.bfPct)}%` : `${month}개월 뒤 예상 몸 · ${kg(pt.weightKg)}kg · 체지방 ${pct0(pt.bfPct)}%`,
+      line: month === 0 ? tx('지금 몸 · 체지방 약 {pct0}%', { pct0: pct0(core.comp.bfPct) }) : tx('{month}개월 뒤 예상 몸 · {kg}kg · 체지방 {pct0}%', { month, kg: kg(pt.weightKg), pct0: pct0(pt.bfPct) }),
     };
   }, [work, current, elapsed]);
   const avH = Math.min(240, winH - 600);

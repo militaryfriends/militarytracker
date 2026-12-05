@@ -29,13 +29,14 @@ import { kg } from '../src/components/body/format';
 import { calcBodyStats } from '../src/utils/body';
 import { PressableScale, PRESS_SCALE } from '../src/ui';
 import { useScreenSize } from '../src/ui/screenSize';
+import { t } from '../src/i18n';
 
 type Busy = null | 'buy' | 'trial' | 'promo' | 'restore' | 'waitlist';
 
 /** 구독하면 열리는 것 — 한 줄씩, 그 사람의 숫자로(검수 3-1). 코치 하루 10번은 서버 한도(quota.ts)와 같아야 한다 */
 const PITCH = (days?: number, kcal?: number): [string, string][] => [
-  ['매일 할 운동', `내 몸 · 장소 · 주 ${days ?? 3}일에 맞춘 분할과 세트`],
-  ['매일 먹을 것', kcal ? `하루 ${kcal.toLocaleString('ko-KR')}kcal을 끼니마다 g 단위로` : '하루 칼로리를 끼니마다 g 단위로'],
+  ['매일 할 운동', t('내 몸 · 장소 · 주 {v}일에 맞춘 분할과 세트', { v: days ?? 3 })],
+  ['매일 먹을 것', kcal ? t('하루 {n}kcal을 끼니마다 g 단위로', { n: kcal.toLocaleString('ko-KR') }) : '하루 칼로리를 끼니마다 g 단위로'],
   ['물어보면 답하는 코치', '내 기록을 보고, 하루 10번'],
   ['4주마다 체크인', '체중을 넣으면 지금 몸이 바뀝니다'],
 ];
@@ -134,7 +135,7 @@ export default function SubscribeScreen() {
 
   function fail(e: unknown, fallback: string) {
     if (e instanceof EmailUnverified) {
-      showAlert('이메일 인증 필요', `${e.message}\n인증 후 앱으로 돌아와 다시 눌러주세요.`, [
+      showAlert('이메일 인증 필요', t('{message}\n인증 후 앱으로 돌아와 다시 눌러주세요.', { message: e.message }), [
         { text: '닫기', style: 'cancel' },
         {
           text: '인증 메일 다시 보내기',
@@ -157,7 +158,7 @@ export default function SubscribeScreen() {
     if (w) {
       showAlert(
         '대기자 명단 확인',
-        `${OFFER_LABEL[w]} 무료 혜택이 확인됐어요. iOS·Android 앱의 구독 화면에서 결제 수단을 등록하면 시작되고, 무료 기간에 해지하면 결제되지 않아요.`,
+        t('{OFFER_LABEL} 무료 혜택이 확인됐어요. iOS·Android 앱의 구독 화면에서 결제 수단을 등록하면 시작되고, 무료 기간에 해지하면 결제되지 않아요.', { OFFER_LABEL: OFFER_LABEL[w] }),
       );
       return;
     }
@@ -195,7 +196,7 @@ export default function SubscribeScreen() {
       const r = await startWaitlistOffer(sub);
       if (!alive.current) return;
       if (r.kind === 'redirected') setRedeemCode(r.code);
-      else if (r.kind === 'done') applied(r.sub, `${wlLabel} 무료 기간이 시작되었습니다.`);
+      else if (r.kind === 'done') applied(r.sub, t('{wlLabel} 무료 기간이 시작되었습니다.', { wlLabel }));
     } catch (e) {
       fail(e, '처리하지 못했습니다. 잠시 후 다시 시도해주세요.');
     } finally {
@@ -216,7 +217,7 @@ export default function SubscribeScreen() {
       if (!alive.current) return;
       if (next) {
         setRedeemCode(null);
-        applied(next, `${wlLabel} 무료 기간이 시작되었습니다.`);
+        applied(next, t('{wlLabel} 무료 기간이 시작되었습니다.', { wlLabel }));
       } else if (how === 'manual') {
         showAlert('안내', 'App Store에서 코드 사용을 마친 뒤 다시 눌러주세요. 방금 마치셨다면 몇 초 뒤에 반영됩니다.');
       } else if (how === 'auto') {
@@ -245,7 +246,7 @@ export default function SubscribeScreen() {
         ) : null}
         <Text style={s.headline}>이 몸까지, 가는 길을 엽니다.</Text>
         {target && now ? (
-          <Text style={s.headSub}>{target.name} · {target.months}개월 · {kg(now.weightKg)}kg → {kg(target.end.weightKg)}kg</Text>
+          <Text style={s.headSub}>{t('{name} · {months}개월 · {kg}kg → {kg2}kg', { name: target.name, months: target.months, kg: kg(now.weightKg), kg2: kg(target.end.weightKg) })}</Text>
         ) : null}
         {chosen && pro ? (
           <PrimaryBtn label="맞춤형 프로젝트 바로 시작하기" onPress={() => router.replace(`/project/start?${startQ}`)} style={{ marginTop: 14 }} />
@@ -267,7 +268,7 @@ export default function SubscribeScreen() {
             <Text style={s.activeTxt}>
               {isAdmin && sub.status === 'none'
                 ? '모든 기능을 제한 없이 사용합니다.'
-                : left !== null ? `${left}일 남았습니다.` : '이용 기간에 제한이 없습니다.'}
+                : left !== null ? t('{left}일 남았습니다.', { left }) : '이용 기간에 제한이 없습니다.'}
             </Text>
             {sub.status === 'canceled' && (
               <Text style={s.activeSub}>해지가 예약되어 있어도 남은 기간은 그대로 사용합니다.</Text>
@@ -285,7 +286,7 @@ export default function SubscribeScreen() {
         {/* 체험 중은 초록 카드 대신 회색 한 줄(검수 3 #7) */}
         {pro && sub.status === 'trial' && !isAdmin ? (
           <View style={s.trialWrap}>
-            <Text style={s.trialLine}>무료 체험 {left ?? 0}일 남음</Text>
+            <Text style={s.trialLine}>{t('무료 체험 {v}일 남음', { v: left ?? 0 })}</Text>
             {/* 무료 기간에도 언제든 취소할 수 있어야 한다 — 해지 길을 숨기지 않는다(대기자 혜택 문구 '언제든 취소') */}
             {manageUrl ? (
               <PressableScale onPress={() => Linking.openURL(manageUrl)} hitSlop={8} accessibilityRole="link">
@@ -299,12 +300,12 @@ export default function SubscribeScreen() {
         {wl ? (
           <View style={s.wlBox}>
             <Text style={s.wlTitle}>대기자 명단에 있으시네요!</Text>
-            <Text style={s.wlTxt}>{`결제 수단을 등록하시면 ${wlLabel}이 무료로 지급됩니다. 언제든 취소하실 수 있습니다.`}</Text>
+            <Text style={s.wlTxt}>{t('결제 수단을 등록하시면 {wlLabel}이 무료로 지급됩니다. 언제든 취소하실 수 있습니다.', { wlLabel })}</Text>
             {!storeReady ? <Text style={s.wlSub}>결제 수단 등록은 iOS·Android 앱에서 할 수 있어요.</Text> : null}
             {storeReady ? (
               <>
                 <PrimaryBtn
-                  label={`${wlLabel} 무료 받기`}
+                  label={t('{wlLabel} 무료 받기', { wlLabel })}
                   loading={busy === 'waitlist'}
                   disabled={!!busy}
                   onPress={onWaitlist}
@@ -312,7 +313,7 @@ export default function SubscribeScreen() {
                 />
                 {/* 무료 기간 뒤 가격 · 자동 결제는 버튼 가까이 꼭 적는다(스토어 심사 — Apple 3.1.2) */}
                 <Text style={s.trialNote}>
-                  {`${wlLabel} 무료 후 매월 ${pickedProduct.price} 자동 결제 · 무료 기간에 취소하면 결제되지 않습니다`}
+                  {t('{wlLabel} 무료 후 매월 {price} 자동 결제 · 무료 기간에 취소하면 결제되지 않습니다', { wlLabel, price: pickedProduct.price })}
                 </Text>
               </>
             ) : null}
@@ -359,16 +360,16 @@ export default function SubscribeScreen() {
             })}
 
             <PrimaryBtn
-              label={storeTrial ? `${storeTrial} 무료로 시작하기` : `월 ${pickedProduct.price.replace('₩', '')}원으로 시작하기`}
+              label={storeTrial ? t('{storeTrial} 무료로 시작하기', { storeTrial }) : t('월 {replace}원으로 시작하기', { replace: pickedProduct.price.replace('₩', '') })}
               loading={busy === 'buy'}
               disabled={!!busy || !canPurchase()}
-              onPress={() => run('buy', () => purchase(picked), storeTrial ? `${storeTrial} 무료 체험이 시작되었습니다.` : '구독이 시작되었습니다.')}
+              onPress={() => run('buy', () => purchase(picked), storeTrial ? t('{storeTrial} 무료 체험이 시작되었습니다.', { storeTrial }) : '구독이 시작되었습니다.')}
               style={{ marginTop: 6 }}
             />
             <Text style={s.trialNote}>
               {storeTrial
-                ? `처음 구독하면 ${storeTrial} 무료, 이후 매월 ${pickedProduct.price} 자동 결제 · 체험 중 해지하면 결제되지 않습니다`
-                : `매월 ${pickedProduct.price} 자동 결제 · 언제든 해지할 수 있습니다`}
+                ? t('처음 구독하면 {storeTrial} 무료, 이후 매월 {price} 자동 결제 · 체험 중 해지하면 결제되지 않습니다', { storeTrial, price: pickedProduct.price })
+                : t('매월 {price} 자동 결제 · 언제든 해지할 수 있습니다', { price: pickedProduct.price })}
             </Text>
           </>
         )}
@@ -377,12 +378,12 @@ export default function SubscribeScreen() {
           <PressableScale dimDisabled={false}
             style={[s.trialBtn, !storeReady && s.trialBtnPrimary]}
             disabled={!!busy}
-            onPress={() => run('trial', startTrial, `${TRIAL_DAYS}일 무료 체험이 시작되었습니다.`)}
+            onPress={() => run('trial', startTrial, t('{TRIAL_DAYS}일 무료 체험이 시작되었습니다.', { TRIAL_DAYS }))}
             accessibilityRole="button"
           >
             {busy === 'trial'
               ? <ActivityIndicator color={storeReady ? colors.ink : colors.bg} />
-              : <Text style={[s.trialTxt, !storeReady && s.trialTxtPrimary]}>{chosen ? `${TRIAL_DAYS}일 무료로 프로젝트 시작하기` : `${TRIAL_DAYS}일 무료로 먼저 써보기`}</Text>}
+              : <Text style={[s.trialTxt, !storeReady && s.trialTxtPrimary]}>{chosen ? t('{TRIAL_DAYS}일 무료로 프로젝트 시작하기', { TRIAL_DAYS }) : t('{TRIAL_DAYS}일 무료로 먼저 써보기', { TRIAL_DAYS })}</Text>}
           </PressableScale>
         )}
 
@@ -401,13 +402,13 @@ export default function SubscribeScreen() {
             <View style={s.codeRow}>
               <TextInput
                 style={s.codeInput}
-                placeholder="코드 또는 010-0000-0000"
+                placeholder={t('코드 또는 010-0000-0000')}
                 placeholderTextColor={colors.placeholder}
                 value={code}
                 onChangeText={setCode}
                 autoCapitalize="characters"
                 autoCorrect={false}
-                accessibilityLabel="프로모션 코드 또는 휴대폰 번호"
+                accessibilityLabel={t('프로모션 코드 또는 휴대폰 번호')}
               />
               <PressableScale dimDisabled={false}
                 style={[s.codeBtn, !code.trim() && s.codeBtnOff]}

@@ -17,6 +17,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { create } from 'zustand';
 import { EN } from './en';
+import { EN_PATTERNS } from './patterns';
 
 export type Lang = 'ko' | 'en';
 export type LangPref = 'system' | Lang;
@@ -90,16 +91,29 @@ export type Vars = Record<string, string | number | null | undefined>;
 
 function fill(s: string, vars?: Vars): string {
   if (!vars) return s;
-  return s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars && vars[k] != null ? String(vars[k]) : m));
+  // 끼는 값이 한국어 데이터(종목 이름 · 루틴 날 이름 …)면 그것도 사전에서 바꾼다
+  return s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars && vars[k] != null ? tr(String(vars[k])) : m));
 }
 
-/** 사전에서 찾기 — 앞뒤 공백 · 줄바꿈은 살린 채 가운데 글자로 찾는다 */
-function lookup(ko: string): string | undefined {
+/** 사전 → 패턴 순으로 찾기(앞뒤 공백 없는 글자) */
+function find(ko: string, depth = 0): string | undefined {
   const hit = EN[ko];
+  if (hit !== undefined) return hit;
+  if (depth > 2) return undefined;
+  for (const [re, en] of EN_PATTERNS) {
+    const m = re.exec(ko);
+    if (m) return en.replace(/\{(\d)\}/g, (_, i: string) => find(m[Number(i)], depth + 1) ?? m[Number(i)]);
+  }
+  return undefined;
+}
+
+/** 앞뒤 공백 · 줄바꿈은 살린 채 가운데 글자로 찾는다 */
+function lookup(ko: string): string | undefined {
+  const hit = find(ko);
   if (hit !== undefined) return hit;
   const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(ko);
   if (m && (m[1] || m[3])) {
-    const core = EN[m[2]];
+    const core = find(m[2]);
     if (core !== undefined) return m[1] + core + m[3];
   }
   return undefined;

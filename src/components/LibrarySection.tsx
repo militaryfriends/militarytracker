@@ -10,6 +10,7 @@ import { colors, themed, useThemeMode } from '../theme';
 import { PressableScale, PRESS_SCALE } from '../ui';
 import ExerciseMedia from './ExerciseMedia';
 import { FEED, uniqueCovers } from '../data/feed';
+import { t } from '../i18n';
 
 const COVERS = uniqueCovers(FEED);
 
@@ -20,18 +21,18 @@ export function LibrarySection() {
     <View style={s.wrap}>
       <View style={s.secRow}>
         <Text style={s.secTitle}>부위별 운동 정리</Text>
-        <Text style={s.secMeta}>{FEED.length}개</Text>
+        <Text style={s.secMeta}>{t('{length}개', { length: FEED.length })}</Text>
       </View>
       <View style={s.grid}>
         {FEED.map((f) => (
           <PressableScale scaleTo={PRESS_SCALE.card} key={f.id} style={s.gridCard}
             onPress={() => router.push(`/library/${f.id}`)} accessibilityRole="button"
-            accessibilityLabel={`${f.n}, ${f.part}, ${f.exIds.length}종목`}>
+            accessibilityLabel={t('{n}, {part}, {length}종목', { n: f.n, part: f.part, length: f.exIds.length })}>
             <View style={s.gridThumb}>
               <ExerciseMedia exId={COVERS[f.id]} rounded={0} dim={0} style={s.gridThumbImg} />
               <View style={s.gridThumbOverlay} />
               <View style={s.gridBadge}>
-                <Text style={s.gridBadgeTxt}>{f.exIds.length}종목</Text>
+                <Text style={s.gridBadgeTxt}>{t('{length}종목', { length: f.exIds.length })}</Text>
               </View>
             </View>
             <Text style={s.gridName} numberOfLines={2}>{f.n}</Text>

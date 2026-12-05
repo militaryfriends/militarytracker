@@ -17,6 +17,7 @@ import { AvatarView } from '../body/AvatarView';
 import { StepHead } from './basicSteps';
 import { o } from './styles';
 import { useScreenSize } from '../../ui/screenSize';
+import { t } from '../../i18n';
 
 export function StepGoal({
   sex, pick, num, total, onPick, onAuto, onHabit,
@@ -61,14 +62,14 @@ export function StepGoal({
               style={[s.card, wide ? s.cardWide : { width: colW }, on && s.cardOn]}
               accessibilityRole="radio"
               accessibilityState={{ selected: on }}
-              accessibilityLabel={`${a.name}, ${a.line}, 체지방률 약 ${a.bfPct}%`}
+              accessibilityLabel={t('{name}, {line}, 체지방률 약 {bfPct}%', { name: a.name, line: a.line, bfPct: a.bfPct })}
               accessibilityHint={on ? '한 번 더 누르면 크게 봅니다' : undefined}
             >
               <AvatarView sex={sex} cell={a.cell} width={wide ? 48 : Math.min(76, colW * 0.5)} style={wide ? undefined : s.avatar} />
               <View style={wide ? s.wideTxt : s.txt}>
                 <Text style={s.name}>{a.name}</Text>
                 <Text style={s.line} numberOfLines={2}>{a.line}</Text>
-                <Text style={s.bf}>체지방률 약 {a.bfPct}%</Text>
+                <Text style={s.bf}>{t('체지방률 약 {bfPct}%', { bfPct: a.bfPct })}</Text>
               </View>
               {on ? (
                 <View style={s.check}>
@@ -90,7 +91,7 @@ export function StepGoal({
       ) : null}
 
       <Modal visible={!!preview} transparent animationType="fade" onRequestClose={() => setPreview(null)}>
-        <Pressable style={s.scrim} onPress={() => setPreview(null)} accessibilityRole="button" accessibilityLabel="닫기">
+        <Pressable style={s.scrim} onPress={() => setPreview(null)} accessibilityRole="button" accessibilityLabel={t('닫기')}>
           {preview ? (
             <View style={s.sheet}>
               {/* 3D 를 돌리는 손가락이 바깥(닫기)으로 새지 않게 아바타가 터치를 가져간다 */}
@@ -98,7 +99,7 @@ export function StepGoal({
                 <AvatarView sex={sex} cell={preview.cell} width={Math.min(260, width - 80)} badge="목표" live intro />
               </View>
               <Text style={s.sheetName}>{preview.name}</Text>
-              <Text style={s.sheetLine}>{preview.line} · 체지방률 약 {preview.bfPct}%</Text>
+              <Text style={s.sheetLine}>{t('{line} · 체지방률 약 {bfPct}%', { line: preview.line, bfPct: preview.bfPct })}</Text>
               <Text style={s.sheetHint}>{has3D(sex) ? '좌우로 밀어 돌려 보기 · 바깥을 누르면 닫혀요' : '눌러서 닫기'}</Text>
             </View>
           ) : null}
