@@ -2,6 +2,7 @@
  * 유산소 기구 영상 — 앱에 같이 들어 있는 4초 반복 클립(assets/cardio, 1280×1280).
  * 종목 영상(ExerciseMedia)은 R2 에서 받지만, 유산소 3개는 작아서(합 1.8MB) 앱에 넣었다 — 오프라인에서도 보인다.
  */
+import { useEffect } from 'react';
 import { View, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import type { CardioMachine } from '../data/cardio';
@@ -21,9 +22,15 @@ export default function CardioMedia({ machine, rounded = 16, dim = 0, style }: {
     p.muted = true;
     p.play();
   });
+  // 웹은 첫 play() 가 로드 전에 불려 멈춰 있을 수 있다 — 준비되면 다시
+  useEffect(() => {
+    try { player.play(); } catch { /* 다음 렌더에서 */ }
+    const sub = player.addListener('statusChange', ({ status }) => { if (status === 'readyToPlay') player.play(); });
+    return () => sub.remove();
+  }, [player]);
   return (
     <View style={[s.wrap, { borderRadius: rounded }, style]}>
-      <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} playsInline />
+      <VideoView player={player} style={s.fill} contentFit="cover" nativeControls={false} playsInline />
       {dim > 0 && <View style={[StyleSheet.absoluteFill, { backgroundColor: `rgba(0,0,0,${dim})` }]} pointerEvents="none" />}
     </View>
   );
@@ -31,4 +38,6 @@ export default function CardioMedia({ machine, rounded = 16, dim = 0, style }: {
 
 const s = StyleSheet.create({
   wrap: { overflow: 'hidden', backgroundColor: colors.panel2 },
+  // 웹 <video> 는 absoluteFill 만으로는 원본 크기(1280)로 커진다 — 너비 · 높이를 같이 준다(ExerciseMedia 와 같음)
+  fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' },
 });
