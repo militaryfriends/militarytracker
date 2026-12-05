@@ -31,7 +31,9 @@ const clip = (x: unknown, max: number) => (typeof x === 'string' ? x : '').slice
 /** 할 일 한 줄 — 모델이 앞뒤에 붙인 따옴표 · 괄호 · 기호를 뗀다. 비었으면 null */
 export function cleanNext(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
-  const s = raw.replace(/\s+/g, ' ').replace(/^[\s"'“”‘’`.,+\-–—:;()[\]{}]+/, '').replace(/[\s"'“”‘’`,;:([{]+$/, '').slice(0, 80);
+  const s0 = raw.replace(/\s+/g, ' ').replace(/^[\s"'“”‘’`.,+\-–—:;()[\]{}]+/, '').replace(/[\s"'“”‘’`,;:([{]+$/, '');
+  // 영어는 같은 말이 길다 — 120자까지, 넘으면 단어에서 자른다(한국어는 80자 안이 대부분)
+  const s = s0.length <= 120 ? s0 : s0.slice(0, 120).replace(/\s+\S*$/, '');
   return s.length >= 3 && !/^(null|없음|none)$/i.test(s) ? s : null;
 }
 
