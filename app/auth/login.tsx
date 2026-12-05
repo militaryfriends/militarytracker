@@ -37,7 +37,7 @@ import { AuthField } from '../../src/components/auth/AuthField';
 import { D } from '../../src/components/auth/palette';
 import { FONT, PressableScale, haptic } from '../../src/ui';
 import { BioError, bioLogin, bioName, bioOwner, bioSupport, markLogin, maskEmail, type BioKind } from '../../src/services/biometric';
-import { t } from '../../src/i18n';
+import { t, chooseLang, useLang } from '../../src/i18n';
 
 /** 이 실행에서 인트로를 이미 봤는지 — 두 번째부터는 짧게 */
 let introSeen = false;
@@ -73,6 +73,7 @@ const errorMessage = (code: string) =>
 export default function LoginScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const lang = useLang();
   const frame = useSafeAreaFrame();
   const reduce = useReducedMotion();
 
@@ -255,6 +256,16 @@ export default function LoginScreen() {
   return (
     <View style={styles.root} onLayout={onRootLayout}>
       <StatusBar style="light" />
+      {/* 언어 바꾸기(2026-12-05 다국어) — 휴대폰 언어와 다르게 쓰고 싶은 사람이 가입 전에 바꿀 수 있게. 지금 아닌 언어 이름을 그 언어로 보인다 */}
+      <Pressable
+        style={[styles.langBtn, { top: insets.top + 10 }]}
+        hitSlop={12}
+        onPress={() => chooseLang(lang === 'en' ? 'ko' : 'en', '/auth/login')}
+        accessibilityRole="button"
+        accessibilityLabel={lang === 'en' ? '한국어로 보기' : 'View in English'} // i18n-skip — 언어 이름은 그 언어로
+      >
+        <Text style={styles.langTxt}>{lang === 'en' ? '한국어' : 'English'}</Text>{/* i18n-skip */}
+      </Pressable>
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
           contentContainerStyle={[styles.scroll, { paddingTop: headerTop, paddingBottom: insets.bottom + 16 }]}
@@ -375,6 +386,8 @@ export default function LoginScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: D.bg, overflow: 'hidden' },
+  langBtn: { position: 'absolute', right: 18, zIndex: 5, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(244,244,245,0.18)' },
+  langTxt: { color: D.mid, fontSize: 12.5, fontWeight: '600' },
   fill: { flex: 1 },
   scroll: { flexGrow: 1, paddingHorizontal: 24 },
   header: { alignItems: 'center' },

@@ -26,7 +26,7 @@ import { calcBodyStats } from '../../src/utils/body';
 import { localDate } from '../../src/services/workoutService';
 import { useScreenSize } from '../../src/ui/screenSize';
 import { TabFade } from '../../src/components/TabBar';
-import { t } from '../../src/i18n';
+import { fmtDate, t, tr } from '../../src/i18n';
 
 const DOW = ['월', '화', '수', '목', '금', '토', '일'];
 
@@ -107,10 +107,10 @@ export default function HomeScreen() {
   const weighed = !!lastW && lastW.date >= weekAgo;
   const doneCount = (workoutDone ? 1 : 0) + (weighed ? 1 : 0);
   const stats = calcBodyStats(profile, weights, project);
-  const weekday = new Date().toLocaleDateString('ko-KR', { weekday: 'long' });
+  const weekday = fmtDate(new Date(), { weekday: 'long' });
   const picked = pickGuide(GUIDES, `${day.name} ${day.focus}`);
   const guide = picked?.guide;
-  const dateLine = new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' });
+  const dateLine = fmtDate(new Date(), { month: 'long', day: 'numeric' });
 
   return (
     <SafeAreaView style={s.root} edges={['top']}>
@@ -118,7 +118,7 @@ export default function HomeScreen() {
         <View style={s.titleBox}>
           <Text style={s.date}>{dateLine}</Text>
           <Text style={s.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} accessibilityRole="header">
-            {workoutDone ? t('{weekday}, 오늘 운동 끝', { weekday }) : `${weekday}, ${day.name}`}
+            {workoutDone ? t('{weekday}, 오늘 운동 끝', { weekday }) : `${weekday}, ${tr(day.name)}`}
           </Text>
         </View>
         <ThemeToggle />

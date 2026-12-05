@@ -10,7 +10,7 @@ import { useAppStore } from '../stores/appStore';
 import { exForLog, PART_LABEL } from '../data/exercises';
 import { fmtVolume, fmtSetDetail } from '../utils/stats';
 import { useScreenSize } from '../ui/screenSize';
-import { t as tx } from '../i18n';
+import { t as tx, fmtDate } from '../i18n';
 
 /** 큰 숫자 칸용 — '35분 12초'는 칸 폭을 넘어 두 줄로 꺾인다. 1분 넘으면 분만 */
 const fmtStatTime = (sec: number): string => (sec >= 60 ? tx('{v}분', { v: Math.round(sec / 60) }) : tx('{sec}초', { sec }));
@@ -51,7 +51,7 @@ function SummaryBody() {
       <Animated.View style={[{ flex: 1 }, riseAnim]}>
       <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
         <View style={s.topRow}>
-          <Text style={s.eyebrow}>{tx('{toLocaleDateString} · 운동 완료', { toLocaleDateString: new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }) })}</Text>
+          <Text style={s.eyebrow}>{tx('{toLocaleDateString} · 운동 완료', { toLocaleDateString: fmtDate(new Date(), { month: 'long', day: 'numeric', weekday: 'long' }) })}</Text>
           <PressableScale hitSlop={12} onPress={() => setSummary(null)} accessibilityRole="button" accessibilityLabel={tx('닫고 오늘 화면으로')}>
             <Text style={s.close}>닫기</Text>
           </PressableScale>
