@@ -1,6 +1,6 @@
 /**
  * 유산소 레시피 (2026-12-05 대표: "천계 · 인클라인 인터벌을 체중 감량 루틴으로, 감량 목표면 추천").
- * 수치는 우리 릴스 '천국의 계단 vs 인클라인'(게시본, 사실 검수 stair/qa/FACT_REPORT_v1.md)에서 그대로 가져왔다.
+ * 수치는 우리 릴스 '천국의 계단 vs 인클라인'(사실 검수 stair/qa/FACT_REPORT_v1.md) · '러닝 vs 줄넘기'(rope/최종_v2/검수_v1.md)에서 그대로 가져왔다.
  *  · 인클라인 경사 12 · 시속 4.8 · 30분 = Wong 등 2025(IJES 18(6)) 레시피, ACSM 보행식으로 80kg 약 345kcal(계산값)
  *  · 천국의 계단 속도 6 · 30분 = Compendium 2024 02065(9.3 MET), 80kg 약 390kcal(계산값)
  *  · 속도 6 은 기구마다 분당 계단 수가 다르다(Matrix 약 48 · StairMaster 약 60) → 화면에 같이 쓴다
@@ -86,6 +86,40 @@ export const CARDIO_ROUTINES: CardioRoutine[] = [
     kcal80: 340,
     basis: 'Compendium 9.3 MET(오르기) + 숨 고르기는 속도 비례 추정 · 80kg 계산값',
     note: '속도 6 ≈ 분당 약 50~60계단(기구마다 다름)',
+  },
+  // 러닝머신 인터벌 — 릴스 '러닝 vs 줄넘기'(rope/최종_v2, 검수표 "5·8·11·8·5, 5·5·10·5·5분, 쉬운 옵션 9") 그대로.
+  // 칼로리: ACSM 보행식(시속 5) + 달리기식(시속 8 · 11) × 80kg = 47.3 + 120.7 + 160.7 ≈ 330
+  {
+    id: 'cardio_treadmill_interval',
+    name: '러닝머신 인터벌 30분',
+    machine: 'treadmill',
+    desc: '걷기로 데우고, 가운데 10분만 빠르게 뛴다. 다시 걸으며 내려온다.',
+    steps: [
+      { min: 5, set: '시속 5', label: '걷기' },
+      { min: 5, set: '시속 8', label: '가볍게 뛰기' },
+      { min: 10, set: '시속 11', label: '빠르게 뛰기' },
+      { min: 5, set: '시속 8', label: '가볍게 뛰기' },
+      { min: 5, set: '시속 5', label: '걷기' },
+    ],
+    kcal80: 330,
+    basis: 'ACSM 보행 · 달리기식 · 80kg · 30분 계산값',
+    note: '시속 11이 힘들면 가운데 10분을 시속 9로',
+  },
+  {
+    id: 'cardio_treadmill_easy',
+    name: '러닝머신 인터벌 · 쉬운 판',
+    machine: 'treadmill',
+    desc: '가운데 10분을 시속 9로 낮춘 판. 뛰는 게 아직 버거울 때.',
+    steps: [
+      { min: 5, set: '시속 5', label: '걷기' },
+      { min: 5, set: '시속 8', label: '가볍게 뛰기' },
+      { min: 10, set: '시속 9', label: '뛰기' },
+      { min: 5, set: '시속 8', label: '가볍게 뛰기' },
+      { min: 5, set: '시속 5', label: '걷기' },
+    ],
+    kcal80: 300,
+    basis: 'ACSM 보행 · 달리기식 · 80kg · 30분 계산값',
+    easy: true,
   },
 ];
 
