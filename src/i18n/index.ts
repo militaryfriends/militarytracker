@@ -13,9 +13,18 @@
  * 언어를 바꾸면 루트가 화면을 다시 만들고(지금 화면으로 돌아온다) — app/_layout.tsx.
  * 서버(AI)에는 요청마다 `lang` 을 실어 보낸다(프로필에 저장하지 않는다 — 규칙 변경 없음).
  */
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Platform } from 'react-native';
 import { create } from 'zustand';
+// react-native · AsyncStorage 는 맨 위에서 가져오지 않는다 — 엔진 · 유틸 단위 테스트(node)가 이 파일을 거쳐 간다
+type Storage = { getItem(k: string): Promise<string | null>; setItem(k: string, v: string): Promise<void> };
+const storage = (): Storage | null => {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return (require('@react-native-async-storage/async-storage') as { default: Storage }).default;
+  } catch {
+    return null;
+  }
+};
+const isWeb = () => typeof document !== 'undefined' && typeof window !== 'undefined';
 import { EN } from './en';
 import { EN_PATTERNS } from './patterns';
 
@@ -29,9 +38,12 @@ const STORAGE_KEY = 'mt-lang';
 
 /** 기기 언어 — expo-localization 없이(네이티브 모듈 추가 없음) Hermes · 브라우저의 Intl 로 읽는다 */
 export function deviceLang(): Lang {
+  // 단위 테스트(scripts/test.mjs)는 한국어로 고정
+  const forced = typeof process !== 'undefined' ? process.env?.MT_LANG : undefined;
+  if (forced === 'ko' || forced === 'en') return forced;
   let tag = '';
   try {
-    if (Platform.OS === 'web' && typeof navigator !== 'undefined') tag = navigator.language || '';
+    if (isWeb() && typeof navigator !== 'undefined') tag = navigator.language || '';
     if (!tag) tag = Intl.DateTimeFormat().resolvedOptions().locale || '';
   } catch {
     tag = '';
@@ -59,7 +71,7 @@ export const useLang = (): Lang => useLangStore((s) => s.lang);
 export async function restoreLangPref(): Promise<Lang> {
   let v: string | null = null;
   try {
-    v = await AsyncStorage.getItem(STORAGE_KEY);
+    v = (await storage()?.getItem(STORAGE_KEY)) ?? null;
   } catch {
     /* 저장소 실패 — 기기 언어 */
   }
@@ -75,14 +87,14 @@ export function chooseLang(pref: LangPref, returnTo?: string | null): void {
   const lang = pref === 'system' ? deviceLang() : pref;
   const prev = useLangStore.getState().lang;
   useLangStore.setState({ pref, lang, returnTo: lang !== prev ? returnTo ?? null : null });
-  AsyncStorage.setItem(STORAGE_KEY, pref).catch(() => {});
+  storage()?.setItem(STORAGE_KEY, pref).catch(() => {});
   syncHtmlLang(lang);
 }
 
 export const clearReturnTo = () => useLangStore.setState({ returnTo: null });
 
 function syncHtmlLang(lang: Lang) {
-  if (Platform.OS === 'web' && typeof document !== 'undefined') document.documentElement.lang = lang;
+  if (isWeb()) document.documentElement.lang = lang;
 }
 
 // ─── 번역 ───────────────────────────────────────────────────────────────
