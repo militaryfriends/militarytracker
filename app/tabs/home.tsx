@@ -16,6 +16,8 @@ import { useAuthStore } from '../../src/stores/authStore';
 import { GUIDES, secLabel } from '../../src/data/guides';
 import { pickGuide } from '../../src/utils/guidePick';
 import { GuideCard } from '../../src/components/GuideCard';
+import { CARDIO_DAY_IDX } from '../../src/data/cardio';
+import { cardioRec } from '../../src/utils/cardioRec';
 import { openGuide } from '../../src/utils/openGuide';
 import { exById } from '../../src/data/exercises';
 import ExerciseMedia from '../../src/components/ExerciseMedia';
@@ -111,6 +113,10 @@ export default function HomeScreen() {
   const picked = pickGuide(GUIDES, `${day.name} ${day.focus}`);
   const guide = picked?.guide;
   const dateLine = fmtDate(new Date(), { month: 'long', day: 'numeric' });
+  // 감량 방식이면 유산소 한 줄(2026-12-05) — 체크 칸 수(2)는 그대로, 보러 가는 줄
+  const cRec = cardioRec(profile);
+  const cardioToday = logs.filter((l) => l.date === todayStr && l.dayIdx === CARDIO_DAY_IDX)
+    .reduce((a, l) => a + l.durationSec, 0);
 
   return (
     <SafeAreaView style={s.root} edges={['top']}>
@@ -171,6 +177,14 @@ export default function HomeScreen() {
           <TodayRow done={weighed} title="체중 기록" onPress={() => router.push('/tabs/my?weigh=1')}
             sub={lastW ? t('최근 {kg}kg · {m}월 {d}일', { kg: lastW.kg, m: Number(lastW.date.slice(5, 7)), d: Number(lastW.date.slice(8, 10)) }) : '기록하면 지금 몸이 바로 바뀌어요'} />
           <View style={s.sep} />
+          {cRec ? (
+            <>
+              <TodayRow icon={cardioToday > 0 ? 'checkmark-circle' : 'walk-outline'} title={`유산소 · ${cRec.routine.name}`}
+                onPress={() => router.push(`/routine/cardio/${cRec.routine.id}`)}
+                sub={cardioToday > 0 ? `오늘 ${Math.max(1, Math.round(cardioToday / 60))}분 완료` : `내 감량 계획엔 ${cRec.perWeek} · 근력 운동 뒤나 쉬는 날에`} />
+              <View style={s.sep} />
+            </>
+          ) : null}
           <TodayRow icon="restaurant-outline" title="오늘 식단" onPress={() => router.push('/tabs/diet')}
             sub={stats ? t('하루 {n}kcal · 단백질 {protein}g', { n: stats.kcal.toLocaleString(), protein: stats.protein }) : '끼니별 식단 보기'} />
         </View>

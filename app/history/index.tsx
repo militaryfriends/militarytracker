@@ -8,6 +8,7 @@ import { Screen, TopBar, EmptyState, useSafeBack } from '../../src/components/ui
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { exForLog, PART_LABEL } from '../../src/data/exercises';
+import { CARDIO_DAY_IDX, cardioById } from '../../src/data/cardio';
 import { WorkoutLog } from '../../src/types';
 import {
   fmtDateKo, fmtDuration, fmtVolume, fmtSetDetail, totalSets, totalVolume,
@@ -89,6 +90,9 @@ export default function HistoryScreen() {
           const id = item.id ?? `${item.date}-${item.createdAt}`;
           const open = openId === id;
           const done = item.exercises.filter((x) => x.sets > 0);
+          // 유산소(2026-12-05)는 세트 대신 분
+          const cardio = item.dayIdx === CARDIO_DAY_IDX;
+          const mins = Math.max(1, Math.round(item.durationSec / 60));
           return (
             <PressableScale scaleTo={PRESS_SCALE.card}
               style={[s.card, open && s.cardOpen]}
@@ -98,7 +102,9 @@ export default function HistoryScreen() {
               }}
               accessibilityRole="button"
               accessibilityState={{ expanded: open }}
-              accessibilityLabel={t('{fmtDateKo} {v} {totalSets}세트', { fmtDateKo: fmtDateKo(item.date), v: item.dayName || '운동', totalSets: item.totalSets })}
+              accessibilityLabel={cardio
+                ? t('{fmtDateKo} {v} 유산소 {mins}분', { fmtDateKo: fmtDateKo(item.date), v: item.dayName || '운동', mins })
+                : t('{fmtDateKo} {v} {totalSets}세트', { fmtDateKo: fmtDateKo(item.date), v: item.dayName || '운동', totalSets: item.totalSets })}
             >
               <View style={s.cardHead}>
                 <View style={{ flex: 1 }}>
@@ -109,10 +115,10 @@ export default function HistoryScreen() {
                   <Text style={s.dayName}>{item.dayName || '운동'}</Text>
                 </View>
                 <View style={s.cardStats}>
-                  <Text style={s.statMain}>{t('{totalSets}세트', { totalSets: item.totalSets })}</Text>
+                  <Text style={s.statMain}>{cardio ? t('{mins}분', { mins }) : t('{totalSets}세트', { totalSets: item.totalSets })}</Text>
                   <Text style={s.statSub}>
-                    {item.totalVolume > 0 ? t('볼륨 {fmtVolume}', { fmtVolume: fmtVolume(item.totalVolume) }) : '—'}
-                    {item.durationSec > 0 ? ` · ${fmtDuration(item.durationSec)}` : ''}
+                    {cardio ? '유산소' : item.totalVolume > 0 ? t('볼륨 {fmtVolume}', { fmtVolume: fmtVolume(item.totalVolume) }) : '—'}
+                    {!cardio && item.durationSec > 0 ? ` · ${fmtDuration(item.durationSec)}` : ''}
                   </Text>
                 </View>
                 <Text style={[s.chev, open && s.chevOpen]}>›</Text>
@@ -122,6 +128,19 @@ export default function HistoryScreen() {
                 <View style={s.detail}>
                   {done.length === 0 && <Text style={s.noDetail}>기록된 세트가 없습니다.</Text>}
                   {done.map((x, i) => {
+                    const cr = cardio ? cardioById(x.id) : undefined;
+                    if (cardio) {
+                      return (
+                        <PressableScale scaleTo={PRESS_SCALE.card} key={`${x.id}-${i}`} style={s.exRow}
+                          onPress={() => cr && router.push(`/routine/cardio/${x.id}`)}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={s.exName}>{cr?.name ?? item.dayName}</Text>
+                            <Text style={s.exPart}>유산소 · {mins}분</Text>
+                          </View>
+                          <Text style={s.exSets} numberOfLines={2}>{cr ? cr.steps.map((st) => `${st.set} ${st.min}분`).join('  ') : ''}</Text>
+                        </PressableScale>
+                      );
+                    }
                     const e = exForLog(x.id);
                     return (
                       <PressableScale scaleTo={PRESS_SCALE.card}

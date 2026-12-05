@@ -1,0 +1,254 @@
+/**
+ * 유산소 루틴 화면 (2026-12-05) — 기구 영상 · 구간별 설정 · 구간 타이머 · 끝나면 운동 기록에 저장.
+ *  · 타이머는 시작 시각 기준(백그라운드에 갔다 와도 맞다). 구간이 바뀌면 진동.
+ *  · 기록: dayIdx -2(유산소), 세트 0, 시간만. 1분 안 되면 저장하지 않는다.
+ *  · 칼로리는 '참고 · 계산값' 범위로만 — 하루 목표 · 예상 몸 계산에는 안 들어간다.
+ */
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { View, StyleSheet } from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Text } from '../../../src/components/Text';
+import { Screen, TopBar, Body, useSafeBack } from '../../../src/components/ui';
+import CardioMedia from '../../../src/components/CardioMedia';
+import { colors, themed, useThemeMode } from '../../../src/theme';
+import { PressableScale, haptic } from '../../../src/ui';
+import { CARDIO_DAY_IDX, MACHINE_LABEL, cardioById, cardioKcalRange, cardioMinutes } from '../../../src/data/cardio';
+import { useAppStore } from '../../../src/stores/appStore';
+import { useAuthStore } from '../../../src/stores/authStore';
+import { persistLog } from '../../../src/services/sync';
+import { localDate } from '../../../src/services/workoutService';
+import { showAlert } from '../../../src/utils/alert';
+import { cardioRec } from '../../../src/utils/cardioRec';
+
+const mmss = (sec: number) => {
+  const s = Math.max(0, Math.round(sec));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
+export default function CardioScreen() {
+  useThemeMode();
+  const router = useRouter();
+  const goBack = useSafeBack('/routine');
+  const { cardioId } = useLocalSearchParams<{ cardioId: string }>();
+  const c = cardioById(String(cardioId ?? ''));
+  const profile = useAppStore((s) => s.profile);
+  const user = useAuthStore((s) => s.user);
+  const rec = cardioRec(profile);
+
+  // 타이머: 쌓인 시간(ms) + 지금 돌고 있으면 시작 시각
+  const [acc, setAcc] = useState(0);
+  const [runFrom, setRunFrom] = useState<number | null>(null);
+  const [now, setNow] = useState(Date.now());
+  const [saving, setSaving] = useState(false);
+  const [done, setDone] = useState<null | { min: number; saved: boolean }>(null);
+  const started = acc > 0 || runFrom != null;
+
+  useEffect(() => {
+    if (runFrom == null) return;
+    const t = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(t);
+  }, [runFrom]);
+
+  const elapsed = (acc + (runFrom != null ? now - runFrom : 0)) / 1000;
+  const bounds = useMemo(() => {
+    let t = 0;
+    return (c?.steps ?? []).map((st) => { const a = t; t += st.min * 60; return [a, t] as const; });
+  }, [c]);
+  const total = bounds.length ? bounds[bounds.length - 1][1] : 0;
+  const idx = Math.max(0, bounds.findIndex(([, b]) => elapsed < b));
+  const finished = total > 0 && elapsed >= total;
+  const segIdx = finished ? bounds.length - 1 : idx;
+
+  // 구간이 바뀌면 진동, 다 끝나면 성공 진동 + 멈춤
+  const lastSeg = useRef(0);
+  useEffect(() => {
+    if (!started) { lastSeg.current = 0; return; }
+    if (finished && runFrom != null) {
+      haptic.success();
+      setAcc(total * 1000);
+      setRunFrom(null);
+      return;
+    }
+    if (segIdx !== lastSeg.current) { lastSeg.current = segIdx; haptic.warn(); }
+  }, [segIdx, finished, started, runFrom, total]);
+
+  if (!c) {
+    return (
+      <Screen>
+        <TopBar title="유산소" onBack={goBack} />
+        <Body><Text style={s.missing}>이 루틴을 찾을 수 없어요.</Text></Body>
+      </Screen>
+    );
+  }
+
+  const w = parseFloat(String(profile?.weight ?? ''));
+  const [k1, k2] = cardioKcalRange(c, Number.isFinite(w) ? w : null);
+  const seg = c.steps[segIdx];
+  const segLeft = bounds[segIdx] ? bounds[segIdx][1] - elapsed : 0;
+
+  const toggle = () => {
+    haptic.tap();
+    if (runFrom != null) { setAcc((a) => a + Date.now() - runFrom); setRunFrom(null); }
+    else { const t = Date.now(); setNow(t); setRunFrom(t); }
+  };
+
+  const save = async () => {
+    if (!user || saving) return;
+    const sec = Math.round(Math.min(elapsed, total));
+    if (sec < 60) {
+      showAlert('1분이 안 됐어요', '기록하지 않고 닫을까요?', [
+        { text: '계속하기', style: 'cancel' },
+        { text: '닫기', style: 'destructive', onPress: () => goBack() },
+      ]);
+      return;
+    }
+    setAcc(sec * 1000); setRunFrom(null);
+    setSaving(true);
+    const start = new Date(Date.now() - sec * 1000);
+    const saved = await persistLog(user.uid, {
+      userId: user.uid,
+      date: localDate(start),
+      dayIdx: CARDIO_DAY_IDX,
+      dayName: c.name.slice(0, 40),
+      exercises: [{ id: c.id, sets: 1, volume: 0 }],
+      totalSets: 0,
+      totalVolume: 0,
+      durationSec: sec,
+      createdAt: new Date().toISOString(),
+    });
+    setSaving(false);
+    haptic.success();
+    setDone({ min: Math.round(sec / 60), saved });
+  };
+
+  const askFinish = () => {
+    if (finished) { void save(); return; }
+    showAlert('여기까지 할까요?', `${mmss(elapsed)} 했어요. 한 만큼 기록돼요.`, [
+      { text: '계속하기', style: 'cancel' },
+      { text: '기록하고 끝내기', onPress: () => { void save(); } },
+    ]);
+  };
+
+  return (
+    <Screen>
+      <TopBar title={c.name} onBack={goBack} />
+      <Body>
+        <CardioMedia machine={c.machine} rounded={18} style={s.media} />
+
+        <Text style={s.machine}>{MACHINE_LABEL[c.machine]} · {cardioMinutes(c)}분</Text>
+        <Text style={s.desc}>{c.desc}</Text>
+        {rec?.routine.id === c.id && (
+          <View style={s.recBox}>
+            <Text style={s.recTitle}>내 감량 계획엔 {rec.perWeek}</Text>
+            <Text style={s.recWhy}>{rec.why}</Text>
+          </View>
+        )}
+
+        {/* 타이머 */}
+        <View style={s.timer}>
+          {done ? (
+            <>
+              <Text style={s.timerBig}>{done.min}분 완료</Text>
+              <Text style={s.timerSub}>{done.saved ? '운동 기록에 저장했어요' : '폰에 보관했어요 · 연결되면 올라가요'}</Text>
+              <PressableScale style={s.btnMain} onPress={() => router.replace('/history' as never)}
+                accessibilityRole="button" accessibilityLabel="운동 기록 보기">
+                <Text style={s.btnMainTxt}>운동 기록 보기</Text>
+              </PressableScale>
+            </>
+          ) : (
+            <>
+              <Text style={s.segLabel}>
+                {c.steps.length > 1 ? `${segIdx + 1}/${c.steps.length} · ${seg.label ?? ''}` : '설정'}
+              </Text>
+              <Text style={s.segSet}>{seg.set}</Text>
+              <Text style={s.timerBig} accessibilityLabel={`남은 시간 ${mmss(started ? segLeft : seg.min * 60)}`}>
+                {mmss(started ? segLeft : seg.min * 60)}
+              </Text>
+              <View style={s.bar}>
+                <View style={[s.barFill, { width: `${total ? Math.min(100, (elapsed / total) * 100) : 0}%` }]} />
+              </View>
+              <Text style={s.timerSub}>전체 {mmss(elapsed)} / {mmss(total)}</Text>
+              <View style={s.btnRow}>
+                {!finished && (
+                  <PressableScale style={[s.btnMain, { flex: 1 }]} onPress={toggle}
+                    accessibilityRole="button" accessibilityLabel={runFrom != null ? '일시 정지' : '시작'}>
+                    <Text style={s.btnMainTxt}>{runFrom != null ? '일시 정지' : started ? '이어서' : '시작'}</Text>
+                  </PressableScale>
+                )}
+                {started && (
+                  <PressableScale style={[finished ? s.btnMain : s.btnGhost, { flex: 1 }]} onPress={askFinish} disabled={saving}
+                    accessibilityRole="button" accessibilityLabel="끝내고 기록">
+                    <Text style={finished ? s.btnMainTxt : s.btnGhostTxt}>{saving ? '저장 중…' : '끝내고 기록'}</Text>
+                  </PressableScale>
+                )}
+              </View>
+            </>
+          )}
+        </View>
+
+        {/* 구간 */}
+        <Text style={s.secTitle}>기구에 이렇게 넣어요</Text>
+        {c.steps.map((st, i) => (
+          <View key={i} style={[s.step, started && !done && i === segIdx && s.stepOn]}>
+            <Text style={s.stepMin}>{st.min}분</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={s.stepSet}>{st.set}</Text>
+              {st.label ? <Text style={s.stepLabel}>{st.label}</Text> : null}
+            </View>
+          </View>
+        ))}
+        {c.note ? <Text style={s.note}>{c.note}</Text> : null}
+
+        <View style={s.kcal}>
+          <Text style={s.kcalNum}>약 {k1}~{k2}kcal</Text>
+          <Text style={s.kcalSub}>참고 · 계산값. {c.basis}. 내 체중으로 다시 쟀고, 하루 목표 칼로리에는 넣지 않아요.</Text>
+        </View>
+        <View style={{ height: 32 }} />
+      </Body>
+    </Screen>
+  );
+}
+
+const s = themed(() => StyleSheet.create({
+  missing: { fontSize: 14, color: colors.muted, marginTop: 40, textAlign: 'center' },
+  media: { width: '100%', aspectRatio: 1, marginTop: 6 },
+  machine: { fontSize: 12, fontWeight: '700', color: colors.muted, marginTop: 16 },
+  desc: { fontSize: 14, color: colors.ink, lineHeight: 21, marginTop: 6 },
+  recBox: { marginTop: 12, padding: 12, borderRadius: 12, backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line },
+  recTitle: { fontSize: 13, fontWeight: '800', color: colors.ink },
+  recWhy: { fontSize: 12, color: colors.mid, marginTop: 3, lineHeight: 18 },
+  timer: {
+    marginTop: 18, padding: 18, borderRadius: 18, backgroundColor: colors.panel,
+    borderWidth: 1, borderColor: colors.line, alignItems: 'center',
+  },
+  segLabel: { fontSize: 12, fontWeight: '700', color: colors.muted },
+  segSet: { fontSize: 20, fontWeight: '800', color: colors.ink, marginTop: 6 },
+  timerBig: { fontSize: 48, fontWeight: '800', color: colors.ink, marginTop: 6, fontVariant: ['tabular-nums'] },
+  timerSub: { fontSize: 12, color: colors.muted, marginTop: 6 },
+  bar: { alignSelf: 'stretch', height: 6, borderRadius: 3, backgroundColor: colors.panel3, marginTop: 14, overflow: 'hidden' },
+  barFill: { height: 6, borderRadius: 3, backgroundColor: colors.ink },
+  btnRow: { flexDirection: 'row', gap: 10, alignSelf: 'stretch', marginTop: 16 },
+  btnMain: {
+    minHeight: 50, borderRadius: 14, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: colors.ink, paddingHorizontal: 18, marginTop: 0,
+  },
+  btnMainTxt: { fontSize: 15, fontWeight: '800', color: colors.bg },
+  btnGhost: {
+    minHeight: 50, borderRadius: 14, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line2,
+  },
+  btnGhostTxt: { fontSize: 15, fontWeight: '700', color: colors.ink },
+  secTitle: { fontSize: 15, fontWeight: '800', color: colors.ink, marginTop: 24, marginBottom: 10 },
+  step: {
+    flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14, borderRadius: 14,
+    backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line, marginBottom: 8,
+  },
+  stepOn: { borderColor: colors.ink },
+  stepMin: { fontSize: 15, fontWeight: '800', color: colors.ink, width: 44 },
+  stepSet: { fontSize: 14, fontWeight: '700', color: colors.ink },
+  stepLabel: { fontSize: 12, color: colors.muted, marginTop: 2 },
+  note: { fontSize: 12, color: colors.mid, lineHeight: 18, marginTop: 4 },
+  kcal: { marginTop: 18, padding: 14, borderRadius: 14, backgroundColor: colors.panel2 },
+  kcalNum: { fontSize: 15, fontWeight: '800', color: colors.ink },
+  kcalSub: { fontSize: 11.5, color: colors.muted, lineHeight: 17, marginTop: 4 },
+}));
