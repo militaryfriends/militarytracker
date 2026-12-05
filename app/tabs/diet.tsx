@@ -109,7 +109,7 @@ export default function DietScreen() {
     <SafeAreaView style={s.root} edges={['top']}>
       <View style={s.topbar}>
         <Text style={s.title}>식단</Text>
-        <Text style={s.meta}>{st.tagline}</Text>
+        <Text style={s.meta} numberOfLines={1}>{st.tagline}</Text>
       </View>
 
       <ScrollView style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false}>
@@ -248,7 +248,8 @@ const s = themed(() => StyleSheet.create({
     paddingHorizontal: 20, paddingTop: 14, paddingBottom: 8,
   },
   title: { fontSize: 24, fontWeight: '800', color: colors.ink, letterSpacing: -0.5 },
-  meta: { fontSize: 10, color: colors.muted, letterSpacing: 1 },
+  // 영어는 목표 이름이 길다 — 한 줄로 줄이고 제목과 겹치지 않게
+  meta: { fontSize: 10, color: colors.muted, letterSpacing: 1, flexShrink: 1, marginLeft: 12, textAlign: 'right' },
   scroll: { flex: 1 },
   scrollInner: { paddingHorizontal: 16, paddingBottom: 132 },
   empty: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, gap: 16 },

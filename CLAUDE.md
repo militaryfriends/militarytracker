@@ -10,7 +10,7 @@
 
 절대 규칙
 - **운영 반영은 대표 OK 후에만**: `firebase deploy`(함수 · 규칙 · 본 사이트 hosting), `eas update` production · `eas build` · `eas submit`, `git push … main`. (`.claude/settings.json` 이 이 명령들은 항상 묻게 해 둠.) 미리보기 채널 · `claude/*` 브랜치 push 는 괜찮다.
-- 브랜드 = "데이터 기반 정직함" — 확인할 수 없는 숫자 · 과장 · 인과 주장 금지. 화면 글자는 전부 한국어(브랜드명 · AI 코치 WARNING 예외). '분석 · 스캔' 금지 → '계산'(앱은 몸을 스캔하지 않는다).
+- 브랜드 = "데이터 기반 정직함" — 확인할 수 없는 숫자 · 과장 · 인과 주장 금지. 화면 글자는 한국어가 원본 — 영어는 사전으로 바꿔 보인다(12/5 다국어, 아래 '다국어' 절). '분석 · 스캔' 금지 → '계산'(앱은 몸을 스캔하지 않는다). 영어도 analyze · scan · diagnose · guarantee 금지.
 - 엔진은 두 벌(`src/utils` = `functions/src/engine`) — 고치면 `npm run engine:sync`. 서버는 입력으로 다시 계산하므로 엔진 변경은 **함수 배포 + OTA 를 같은 날** 내야 화면과 실제 프로젝트가 맞는다.
 - 엔진 · 카드 화면을 건드리면 검증 루틴(`docs/claude-handoff.md` 4절)을 돌리고 결과 숫자를 보고에 적는다. `npm run check:overnight:real` 은 0건이 기준(11/29) — 1건이라도 나오면 회귀다.
 - 비밀번호 · 키 · 토큰은 입력하지 않는다(로그인은 대표가). 서비스 계정 키 · `.secret.local` 내용은 출력하지 않는다.
@@ -101,6 +101,26 @@ git merge --ff-only --autostash FETCH_HEAD && git update-ref refs/remotes/origin
 - 숫자 글꼴은 `FONT.num`(Barlow Condensed). 본문은 시스템 글꼴.
 - 웹: 정적 HTML 은 다크로 미리 그려진다. 라이트인 사람은 `app/+html.tsx` 스크립트가 화면을 가려 뒀다가 루트 레이아웃이 연다.
   `Font.loadAsync` 같은 클라이언트 전용 호출을 파일 맨 위에 두면 웹 정적 렌더링이 깨진다 — effect 안에서.
+
+## 다국어 — 한국어 · 영어 (2026-12-05)
+
+대상은 한국에 사는 영어 사용자 — 음식 · 기구 · 단위(kg · kcal)는 그대로, 글자만 바꾼다. 기획 · 결정: claude.ai 프로젝트 `claude/militarytracker-i18n-plan.md`.
+
+- **한국어 문장이 열쇠**(`src/i18n/index.ts`, 사전 `src/i18n/en/{ui,data,form}.json`). `src/components/Text` 가 글자가 사전에 통째로 있으면 바꿔 그린다 —
+  `<Text>다시 시도</Text>` 는 코드를 안 고쳐도 영어가 된다. 사전에 없으면 한국어 그대로 보인다.
+- 값이 끼는 문장은 `t('하루 {kcal}kcal', { kcal })`(끼는 값이 한국어 데이터 — 종목 · 요일 이름 — 면 그것도 사전에서 바꾼다). 단수/복수는 `plural`, 날짜 · 숫자는 `fmtDate` · `fmtNum`.
+  **Text 를 안 지나는 글자**(placeholder · accessibilityLabel · 네이티브 Alert · 알림 · Face ID 문구 · `Animated.Text`)는 `t()` / `tr()` 로 감싼다.
+- **`t()` 를 파일 맨 위(모듈이 읽힐 때)에서 부르지 않는다** — 그 순간 언어에 묶인다. 렌더 중에.
+- 엔진(`src/utils` = 서버 복사본)에는 t() 가 없다 — 엔진이 만드는 문장은 `src/i18n/patterns.ts` 정규식으로 바꾼다. 엔진 문장을 바꾸면 패턴도.
+- **글자를 더하거나 고치면 `npm run i18n:check`** — 빠진 사전 · t() 로 바꿀 곳 · 영어 금지어를 찾는다(기준 0). 일부러 안 바꾸는 글자는 줄 끝 `// i18n-skip` 또는 `scripts/i18n-skip.json`.
+  여러 개를 한꺼번에 번역할 때는 `node scripts/i18n-merge.mjs pick|merge`(번호 붙인 묶음, `scripts/i18n/` 은 gitignore).
+- 언어 고르기: 설정 › 화면 '언어 · Language'(기기 설정 / 한국어 / English) · 로그인 화면 오른쪽 위. 고른 값은 기기에(`mt-lang`), 없으면 기기 언어(ko 로 시작하면 한국어).
+  바꾸면 루트 `<Stack key={lang}>` 이 화면을 다시 만들고 보던 화면으로 돌아온다. 단위 테스트는 `MT_LANG=ko` 고정(scripts/test.mjs).
+- **서버(AI)**: 앱이 요청마다 `lang` 을 보낸다(aiCoach · aiPlan · aiDiet · bodyCheckinReport — 프로필에 저장 안 함). 코치 고정부(캐시)는 한국어 그대로,
+  턴마다 `LANG_BLOCK_EN` 을 붙여 영어로 답하게 한다. 코드가 고르는 문장(안전 안내 · 응원 · 경고 · 신호 `sayEn`)은 `functions/src/coach/en.ts`.
+  영어 의도 분류도 같은 파일(EN 정규식). 식단 카드 음식 이름 · 단위는 서버가 한국어로 맞추고 앱이 tr() 로 보인다. 영어 확인: `node scripts/coach-eval/run-en.cjs`.
+- 웹뷰(사진으로 내 몸 맞추기)는 `lang` 을 `window.__MT_PF` 로 받는다 — hosting 배포가 있어야 앱의 그 화면도 영어.
+- 아직 한국어: iOS 권한 문구 · 앱 이름(네이티브 — 새 빌드), 스토어 등록정보 · 약관 · 개인정보처리방침 본문, 운동 영상 속 말.
 
 ## Firebase 읽기 · 쓰기 (`src/services/session.ts`)
 

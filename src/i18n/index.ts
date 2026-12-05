@@ -116,6 +116,17 @@ function find(ko: string, depth = 0): string | undefined {
     const m = re.exec(ko);
     if (m) return en.replace(/\{(\d)\}/g, (_, i: string) => find(m[Number(i)], depth + 1) ?? m[Number(i)]);
   }
+  // 이어 붙인 글자('가슴 · 등', '바벨/덤벨', '토요일, 하체') — 조각마다 찾는다. 하나라도 바뀌면 그것으로
+  if (/ · |\/|, /.test(ko)) {
+    let hit2 = false;
+    const out = ko.split(/( · |\/|, )/).map((seg) => {
+      if (seg === ' · ' || seg === '/' || seg === ', ' || !/[가-힣]/.test(seg)) return seg;
+      const en = find(seg, depth + 1);
+      if (en !== undefined) hit2 = true;
+      return en ?? seg;
+    });
+    if (hit2) return out.join('');
+  }
   return undefined;
 }
 

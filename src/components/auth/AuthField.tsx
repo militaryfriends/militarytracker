@@ -8,6 +8,7 @@ import type { TextInputInstance } from 'react-native';
 import Animated, { Easing, interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { D, FIELD } from './palette';
+import { tr } from '../../i18n';
 
 type Props = Omit<TextInputProps, 'style' | 'placeholder' | 'secureTextEntry'> & {
   label: string;
@@ -42,13 +43,13 @@ export const AuthField = forwardRef<TextInputInstance, Props>(function AuthField
 
   return (
     <Animated.View style={[styles.box, boxStyle]}>
-      <Animated.Text style={[styles.label, labelStyle]} numberOfLines={1}>{label}</Animated.Text>
+      <Animated.Text style={[styles.label, labelStyle]} numberOfLines={1}>{tr(label)}</Animated.Text>
       <TextInput
         ref={ref}
         {...rest}
         value={value}
         secureTextEntry={secure && !shown}
-        accessibilityLabel={label}
+        accessibilityLabel={tr(label)}
         selectionColor={D.ink}
         cursorColor={D.ink}
         keyboardAppearance="dark"

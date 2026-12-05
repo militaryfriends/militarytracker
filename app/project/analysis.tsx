@@ -30,7 +30,7 @@ import { AvatarView } from '../../src/components/body/AvatarView';
 import { has3D } from '../../src/components/body/avatar3d/Avatar3D';
 import { coordOf } from '../../src/components/body/avatar3d/morph';
 import { useScreenSize } from '../../src/ui/screenSize';
-import { t as tx } from '../../src/i18n';
+import { t as tx, tr } from '../../src/i18n';
 
 /** [문구, 최소 표시 ms] — 명세 O6 표 */
 const STEPS: [string, number][] = [
@@ -237,7 +237,7 @@ export default function AnalysisScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={[s.stepTxt, state === 'now' && s.stepNow, state === 'wait' && s.stepWait]}>{state === 'done' ? doneOf(title) : title}</Text>
                   {state === 'done' ? (
-                    <Animated.Text entering={FadeInDown.duration(220)} style={s.sub}>{keepWords(work.lines[i])}</Animated.Text>
+                    <Animated.Text entering={FadeInDown.duration(220)} style={s.sub}>{keepWords(tr(work.lines[i]))}</Animated.Text>
                   ) : null}
                 </View>
               </View>

@@ -1532,5 +1532,17 @@
  "개": "pc",
  "장": "slice",
  "스쿱": "scoop",
- "큰술": "tbsp"
+ "큰술": "tbsp",
+ "입력한 신체 정보를 확인했어요": "Checked the body info you entered",
+ "지금 체지방 · 근육량을 계산했어요": "Calculated your current body fat and muscle mass",
+ "4가지 목표 몸을 계산했어요": "Calculated 4 goal bodies",
+ "경력 · 장소에 맞춰 루틴을 짰어요": "Built routines for your experience and place",
+ "하루 칼로리 · 단백질을 계산했어요": "Calculated daily calories and protein",
+ "달마다 몸이 어떻게 변할지 계산했어요": "Calculated how your body will change month by month",
+ "프로젝트 4가지를 준비했어요": "Prepared 4 projects",
+ "계산 결과를 확인했어요": "Checked your results",
+ "프로젝트를 확정했어요": "Confirmed your project",
+ "프로젝트 루틴을 완성했어요": "Finished your project routine",
+ "단계별 식단을 완성했어요": "Finished your diet for each stage",
+ "프로젝트를 저장했어요": "Saved your project"
 }

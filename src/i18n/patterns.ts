@@ -20,4 +20,6 @@ export const EN_PATTERNS: readonly [RegExp, string][] = [
   [/^([\d.]+)kg 만들기$/, 'Reach {1} kg'],
   [/^(\d+)개월 안에$/, 'Within {1} months'],
   [/^(감량|근육 채우기) 먼저 → (감량|근육 채우기) 순서가 가장 빠릅니다$/, '{1} first, then {2} — fastest order'],
+  // 이름 (설명) — 목표 방식 표기 등(src/utils/body.ts tagline)
+  [/^([^()]+) \(([^()]+)\)$/, '{1} ({2})'],
 ];
