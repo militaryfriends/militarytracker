@@ -346,7 +346,8 @@ node scripts/coach-eval/run-live.cjs --tag <이름> --judge   # 실제 모델 �
   이 모듈을 쓰는 코드는 **`nativeRev() >= NATIVE_REV_BIO`(`src/utils/nativeBuild.ts`)일 때만 모듈을 불러온다** — 1.1.0 빌드(nativeRev 2)에도
   같은 코드를 코드 푸시로 보내는데, 파일 맨 위에서 `import 'react-native-webview'` 를 하면 켜지다 죽는다. 새 네이티브 모듈을 더할 때도 같은 방식으로.
 - **코드 푸시는 버전마다 따로 나간다**(`runtimeVersion` = 앱 버전). main(app.json 1.1.1)에서 `eas update` 를 돌리면 1.1.1 앱만 받는다.
-  1.1.0 앱에 보내려면 **`ota/1.1.0` 브랜치**(main 과 같은 코드, app.json 버전만 1.1.0)에서 돌린다: `git checkout ota/1.1.0 && git merge main`(버전 줄은 1.1.0 유지) → `eas update --channel production …` → `git checkout main`.
+  1.1.0 앱에 보내려면 **`ota/1.1.0` 브랜치**(main 과 같은 코드, app.json 버전만 1.1.0)에서 돌린다: main 에 넣은 커밋을 **골라 넣는다** — `git checkout ota/1.1.0 && git cherry-pick <커밋>` → `eas update --channel production …` → `git checkout main`.
+  `git merge main` 은 쓰지 말 것: 빨리 감기로 버전 1.1.1 커밋까지 따라 들어와 1.1.1 앱에 나간다(12/5 실수할 뻔함). 보내기 전에 `grep '"version"' app.json` 이 1.1.0 인지 본다.
   1.1.0 사용자가 다 1.1.1 로 넘어가면 이 브랜치는 버린다.
 - **생체 로그인**(`src/services/biometric.ts` · 서버 `functions/src/biometric.ts`): 서버가 만든 비밀값을 생체 확인이 있어야 읽히는 보관함에 두고,
   로그아웃 뒤 그 값으로 커스텀 토큰을 받는다. 서버는 해시만(`biometricDevices`, 계정당 5대). **새 콜러블이 아니라 `subStatus({ bio })`**(공개 호출 설정 문제).
