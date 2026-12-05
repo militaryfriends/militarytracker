@@ -13,6 +13,11 @@ export default function ProjectLayout() {
       <Stack.Screen name="analysis" options={{ gestureEnabled: false, animation: 'fade' }} />
       <Stack.Screen name="start" options={{ gestureEnabled: false, animation: 'fade' }} />
       <Stack.Screen name="compare" options={{ animation: 'fade' }} />
+      {/* 내 몸 맞추기 — 막대 · 3D 몸을 가로로 끌다 iOS 밀어서 뒤로 가기에 걸려 나가지던 문제(12/5).
+          JS 터치(PanResponder)로는 네이티브 뒤로 가기 제스처를 못 막는다 → 이 화면은 제스처를 끄고 위 '뒤로'로만 나간다
+          (저장 안 한 채 나갈 때 묻는 확인도 그래야 거친다). 사진 맞추기도 단계가 있는 흐름이라 같게 */}
+      <Stack.Screen name="fit" options={{ gestureEnabled: false }} />
+      <Stack.Screen name="photo-fit" options={{ gestureEnabled: false }} />
     </Stack>
   );
 }
