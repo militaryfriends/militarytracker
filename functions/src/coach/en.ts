@@ -29,9 +29,9 @@ export const EN = {
   AROUND: /\b(without|except|avoid(ing)?|skip(ping)?|instead of|other than|that doesn'?t use|not using)\b/i,
   SHARP: /tingl\w*|numb\w*|swell\w*|swollen|sprain\w*|sharp/i,
   KEYS: {
-    progress: [/\b(weight|weigh|scale)\b|gain(ed|ing)? weight|put on weight/i, /plateau|not (losing|dropping|gaining|moving)|stuck|same weight|up and down/i,
+    progress: [/\b(weight|weigh|scale)\b|gain(ed|ing)? weight|put on weight|\b(gaining|losing|dropping)\b.{0,12}\b(too )?(fast|slow(ly)?|quick(ly)?)\b/i, /plateau|not (losing|dropping|gaining|moving)|stuck|same weight|up and down/i,
       /when will|how long (until|till|before)|reach my goal|to my goal|projection|see (my )?abs/i,
-      /lose (weight|fat)|fat loss|cut(ting)?\b|progress|body ?fat|on track|how far|inbody|muscle mass|percent/i, /\b(lost|dropped|gained) \d|belly\b/i, /check-?in/i],
+      /lose (weight|fat)|fat loss|cut(ting)?\b|progress|body ?fat|on track|how far|inbody|muscle mass|percent/i, /\b(lost|dropped|gained) \d|belly\b/i, /check[- ]?in/i],
     diet: [/\beat|\bate\b|diet|calorie|kcal|protein|carb|\bfat\b|meal|appetite|binge|overeat/i,
       /\brice\b|menu|snack|late-?night|delivery|takeout|eat(ing)? out|dinner party|company dinner|convenience store|cheat|samgyeopsal|pork belly|\bmeat\b|gukbap|water/i,
       /alcohol|drink(ing)?|beer|soju|wine/i, /chicken|ramen|ramyeon|pizza|burger|chips|bread|tteokbokki|soda|coke|coffee|fruit/i,
@@ -42,12 +42,12 @@ export const EN = {
       /cardio|running|\brun\b|walking|steps|cycling|jump rope|stairs|what (should i|to) (do|train) today/i,
       /substitut|alternative|swap|equipment|dumbbell|barbell|machine|band|bodyweight|gym|at home/i,
       /\brest\b|rest day|stretch|warm-?up|body part/i, /\bchest\b|\bback\b|shoulders?|\barms?\b|\blegs?\b|\bbutt\b|\babs\b|\bcore\b/i],
-    motivation: [/tired|exhausted|lazy|motivat|give up|quit|hate|don'?t want to|can'?t do (it|this)|stress|burn(ed|t)? out|no time|bored|boring|depress|annoy|unmotivated/i],
+    motivation: [/tired|exhausted|lazy|motivat|give up|quit|hate|don'?t want to|don'?t feel like|not in the mood|can'?t be bothered|can'?t do (it|this)|stress|burn(ed|t)? out|no time|bored|boring|depress|annoy|unmotivated|haven'?t (worked out|been to the gym|trained)/i],
     app: [/\bapp\b/i, /button|screen|tab\b|setting/i, /subscri|payment|refund|cancel|notification|log ?in|sign ?in|log ?out|sign ?out|delete (my )?account/i],
   } as Record<'diet' | 'workout' | 'progress' | 'motivation' | 'app', RegExp[]>,
   STRONG: {
-    motivation: /motivat|give up|hate|don'?t want to|exhausted|lazy|bored|no time|burn(ed|t)? out/i,
-    diet: /starv|fast(ing)?\b|skip(ping)? meals?|appetite|cheat|binge|overeat|soda|coke|sprite|what (should i|to|can i) (eat|order|buy)/i,
+    motivation: /motivat|give up|hate|don'?t want to|don'?t feel like|not in the mood|exhausted|lazy|bored|no time|burn(ed|t)? out/i,
+    diet: /starv|\bfasting\b|intermittent fast|skip(ping)? meals?|appetite|cheat|binge|overeat|soda|coke|sprite|what (should i|to|can i) (eat|order|buy)/i,
     app: /where (is|do|can)|button|screen|which tab|how (do|can) i (change|edit|cancel)|settings?/i,
   } as Partial<Record<'diet' | 'workout' | 'progress' | 'motivation' | 'app', RegExp>>,
   SMALLTALK: /^(thanks|thank you|thx|hi|hello|hey|ok|okay|got it|cool|nice|great|good night|yes|yep|sure)[\s.!~]*$/i,
@@ -112,7 +112,8 @@ export const RETRY_LANG_EN = ' 답은 이번에도 영어로 쓴다.';
 /** 질문마다 붙이는 언어 블록(prompt.buildTurn) */
 export const LANG_BLOCK_EN = '<lang>en — 이 답의 모든 글(text · next · warning · cheer · 식단 카드 음식 이름)을 자연스러운 영어로 쓴다. '
   + "호칭은 '회원님' 대신 그냥 you. 한국 음식은 영어로 풀어 쓴다(예: kimbap (Korean rice roll)). 숫자 · 단위는 그대로. "
-  + '식단 카드의 t 는 Breakfast · Lunch · Dinner · Snack · Pre-workout · Post-workout 중 하나, u 는 g · ml · pc · slice · scoop · tbsp 중 하나.</lang>';
+  + '식단 카드의 t 는 Breakfast · Lunch · Dinner · Snack · Pre-workout · Post-workout 중 하나, u 는 g · ml · pc · slice · scoop · tbsp 중 하나. '
+  + '앱 화면 이름은 영어판 이름으로: 오늘=Today, 운동=Workout, 코치=Coach, 식단=Diet, 내 몸=My Body, 설정=Settings(내 몸 탭 오른쪽 위 톱니), 구독 관리 · 해지=Manage or cancel subscription, 내 변화 프로젝트=My change project, 체크인=Check-in, 내 몸 맞추기=Fit my body.</lang>';
 
 // ─── 식단 카드(coachMeal) — 영어 단위 · 끼니 이름을 서버 내부(한국어)로 ───────
 
