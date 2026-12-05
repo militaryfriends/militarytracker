@@ -64,5 +64,6 @@ rmSync(OUT, { recursive: true, force: true });
 const tests = walk(join(ROOT, 'src'));
 tests.forEach(emit);
 const files = tests.map((t) => join(OUT, relative(ROOT, t)).replace(/\.ts$/, '.mjs'));
-const r = spawnSync(process.execPath, ['--test', ...files], { stdio: 'inherit' });
+// 문구 테스트는 한국어 원문 기준 — 기기 언어(여기선 node 의 en-US)를 따르지 않게(src/i18n deviceLang)
+const r = spawnSync(process.execPath, ['--test', ...files], { stdio: 'inherit', env: { ...process.env, MT_LANG: 'ko' } });
 process.exit(r.status ?? 1);

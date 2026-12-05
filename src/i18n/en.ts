@@ -8,5 +8,6 @@
  * 고칠 때: JSON 을 직접 고치거나 scripts/i18n-merge.mjs 로 번호 목록을 합친다.
  */
 import UI from './en/ui.json';
+import DATA from './en/data.json';
 
-export const EN: Record<string, string> = { ...(UI as Record<string, string>) };
+export const EN: Record<string, string> = { ...(UI as Record<string, string>), ...(DATA as Record<string, string>) };
