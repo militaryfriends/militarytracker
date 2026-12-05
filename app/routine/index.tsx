@@ -3,6 +3,7 @@
  *  · 맨 위 검색: 부위 · 종목 · 루틴 이름(utils/routineSearch).
  *  · 분할 루틴(메인): 일주일 플랜을 통째로 바꾸는 루틴 — 5분할 · 푸시풀레그 · 상하체 · 3분할 · 4분할 · 전신 · 홈트.
  *  · 부위 집중: 운동하는 날 끝에 붙이거나 한 번만 하는 2~5동작 — 등 · 가슴 · 어깨 · 팔 · 하체 · 코어 · 홈트 · 조건 묶음으로 가로 줄.
+ *  · 체중 감량 · 유산소(2026-12-05): 인클라인 · 천국의 계단 구간 타이머(src/data/cardio.ts). 감량 방식이면 맨 위로.
  */
 import { useMemo, useState } from 'react';
 import { View, StyleSheet, ScrollView, TextInput } from 'react-native';
@@ -21,6 +22,9 @@ import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { ProBadge } from '../../src/components/ProLock';
 import { PressableScale, PRESS_SCALE } from '../../src/ui';
 import { t as tx } from '../../src/i18n';
+import CardioMedia from '../../src/components/CardioMedia';
+import { CARDIO_ROUTINES, MACHINE_LABEL, cardioMinutes, type CardioRoutine } from '../../src/data/cardio';
+import { cardioRec } from '../../src/utils/cardioRec';
 
 /** 루틴마다 대표 종목 하나 — 앞 루틴이 이미 쓴 종목이면 그다음(카드마다 다른 그림) */
 /** 분할 루틴 보여 주는 순서 — 많이 찾는 것부터(5분할 · 푸시풀레그 · 상하체 · 3분할 …) */
@@ -66,6 +70,24 @@ export default function RoutineListScreen() {
   // 검색 중이거나 운동 탭의 '+ 부위 집중 루틴 붙이기'로 들어왔으면 부위 집중을 먼저
   const focusFirst = searching || focusParam === '1';
   const lv = (profile?.level ?? 2) as 1 | 2 | 3;
+  // 감량 방식(최대 감량 · 근육 유지 감량)이면 유산소를 맨 위에, 추천 하나에 표시
+  const rec = cardioRec(profile);
+  const cardio = useMemo(() => {
+    const t = q.trim().replace(/\s+/g, '');
+    if (!t) return CARDIO_ROUTINES;
+    return CARDIO_ROUTINES.filter((c) => [c.name, MACHINE_LABEL[c.machine], '유산소 체중감량 다이어트 걷기 계단 러닝머신 인터벌 천계']
+      .some((x) => x.replace(/\s+/g, '').includes(t)));
+  }, [q]);
+  const cardioSection = cardio.length > 0 ? (
+    <>
+      <SectionHead title="체중 감량 · 유산소" desc={rec ? `내 감량 계획엔 ${rec.perWeek} · 근력 운동 뒤나 쉬는 날에` : '근력 운동 뒤나 쉬는 날에, 기구 설정 그대로 따라 해요'} />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.row} style={[s.rowScroll, { marginBottom: 6 }]}>
+        {cardio.map((c) => (
+          <CardioCard key={c.id} c={c} recommended={rec?.routine.id === c.id} onPress={() => router.push(`/routine/cardio/${c.id}`)} />
+        ))}
+      </ScrollView>
+    </>
+  ) : null;
 
   const splitSection = splits.length > 0 ? (
     <>
@@ -134,11 +156,13 @@ export default function RoutineListScreen() {
           </PressableScale>
         )}
 
-        {searching && !splits.length && !focus.length ? (
+        {searching && !splits.length && !focus.length && !cardio.length ? (
           <Text style={s.empty}>{tx('“{trim}”에 맞는 루틴이 없어요. 부위나 종목 이름으로 찾아 보세요.', { trim: q.trim() })}</Text>
         ) : null}
 
-        {focusFirst ? <>{focusSection}{splitSection}</> : <>{splitSection}{focusSection}</>}
+        {focusFirst ? <>{focusSection}{splitSection}{cardioSection}</>
+          : rec ? <>{cardioSection}{splitSection}{focusSection}</>
+          : <>{splitSection}{focusSection}{cardioSection}</>}
         <View style={{ height: 24 }} />
       </Body>
     </Screen>
@@ -211,7 +235,25 @@ function FocusCard({ r, lv, attached, grid, onPress }: { r: Routine; lv: 1 | 2 |
   );
 }
 
+function CardioCard({ c, recommended, onPress }: { c: CardioRoutine; recommended: boolean; onPress: () => void }) {
+  useThemeMode();
+  const sets = [...new Set(c.steps.map((x) => x.set))].join(' ↔ ');
+  return (
+    <PressableScale scaleTo={PRESS_SCALE.card} style={s.fCard} onPress={onPress}
+      accessibilityRole="button" accessibilityLabel={`${c.name}, ${cardioMinutes(c)}분, ${sets}${recommended ? ', 추천' : ''}`}>
+      <View style={s.fThumb}>
+        <CardioMedia machine={c.machine} rounded={0} style={s.fThumbImg} />
+        {recommended ? <View style={s.cRec}><Text style={s.cRecTxt}>추천</Text></View> : null}
+      </View>
+      <Text style={s.fName} numberOfLines={2}>{c.name}</Text>
+      <Text style={s.fMeta} numberOfLines={2}>{cardioMinutes(c)}분 · {sets}</Text>
+    </PressableScale>
+  );
+}
+
 const s = themed(() => StyleSheet.create({
+  cRec: { position: 'absolute', top: 6, left: 6, backgroundColor: colors.ink, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
+  cRecTxt: { fontSize: 10, fontWeight: '800', color: colors.bg },
   search: {
     flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.panel, borderRadius: 14,
     paddingHorizontal: 14, height: 46, borderWidth: 1, borderColor: colors.line, marginTop: 6,

@@ -29,6 +29,7 @@ import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { useKeyboardInset, useKeyboardOpen } from '../../src/hooks/useKeyboardInset';
 import { useTabSpace } from '../../src/components/TabBar';
 import { LEVEL_LABEL, PART_LABEL, PART_ORDER, exById } from '../../src/data/exercises';
+import { cardioById } from '../../src/data/cardio';
 import { calcBodyStats, FOOD_LABEL, goalLabel } from '../../src/utils/body';
 import { setsByPart } from '../../src/utils/stats';
 import {
@@ -123,7 +124,7 @@ export default function CoachScreen() {
       // 최근 기록의 종목 이름표 — 서버가 "기록 갱신" 을 이름으로 말하게
       const exNames: Record<string, string> = {};
       for (const l of logs.slice(0, 12)) for (const e of l.exercises) {
-        const n = exById(e.id)?.n;
+        const n = exById(e.id)?.n ?? cardioById(e.id)?.name;
         if (n) exNames[e.id] = tr(n);
       }
       const { reply, meal, warning, cheer, next, quota: q } = await askCoach(
