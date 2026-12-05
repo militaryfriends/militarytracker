@@ -11,6 +11,7 @@ import { useOnboardDraft } from '../../stores/onboardDraft';
 import { belowFloor } from '../../utils/bodyAnalysis';
 import { pct1 } from './format';
 import { useNowBody } from './nowBody';
+import { t } from '../../i18n';
 
 export function RemeasureNote() {
   useThemeMode();
@@ -22,8 +23,8 @@ export function RemeasureNote() {
     router.push('/project/new');
   };
   return (
-    <PressableScale onPress={go} style={s.box} accessibilityRole="button" accessibilityLabel="허리둘레 다시 넣기">
-      <Text style={s.title}>체지방 {pct1(now.bfPct)}%는 대회 직전 보디빌더 수준이에요</Text>
+    <PressableScale onPress={go} style={s.box} accessibilityRole="button" accessibilityLabel={t('허리둘레 다시 넣기')}>
+      <Text style={s.title}>{t('체지방 {pct1}%는 대회 직전 보디빌더 수준이에요', { pct1: pct1(now.bfPct) })}</Text>
       <Text style={s.sub}>허리를 작게 넣으면 이렇게 나와요. 배꼽 높이에서 다시 재 보세요 ›</Text>
     </PressableScale>
   );

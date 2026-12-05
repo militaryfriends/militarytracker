@@ -10,6 +10,7 @@ import { EQUIP_LABEL, LEVEL_LABEL, PART_LABEL } from '../../../src/data/exercise
 import { useAppStore } from '../../../src/stores/appStore';
 import { showAlert } from '../../../src/utils/alert';
 import { PressableScale, PRESS_SCALE } from '../../../src/ui';
+import { t } from '../../../src/i18n';
 
 export default function RoutineDayScreen() {
   useThemeMode();
@@ -53,7 +54,7 @@ export default function RoutineDayScreen() {
         <View style={s.statRow}>
           <Stat value={`${list.length}`} label="종목" />
           <Stat value={`${totalSets}`} label="총 세트" />
-          <Stat value={`${estMin}분`} label="예상 시간" />
+          <Stat value={t('{estMin}분', { estMin })} label="예상 시간" />
         </View>
 
         {planDayIdx >= 0 && (

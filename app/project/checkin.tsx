@@ -36,6 +36,7 @@ import { requestCheckinReport, SubscriptionRequired } from '../../src/services/a
 import { showAlert } from '../../src/utils/alert';
 import type { BodyReportBody, Checkin, CheckinResult } from '../../src/types';
 import { useScreenSize } from '../../src/ui/screenSize';
+import { t as tx } from '../../src/i18n';
 
 export default function CheckinScreen() {
   useThemeMode();
@@ -161,11 +162,11 @@ export default function CheckinScreen() {
 
   return (
     <Screen>
-      <TopBar title="내 변화 프로젝트" meta={`${now.week}주차`} onBack={goBack} />
+      <TopBar title="내 변화 프로젝트" meta={tx('{week}주차', { week: now.week })} onBack={goBack} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Body>
           <Text style={s.name}>{project.name}</Text>
-          <Text style={s.meta}>{project.months}개월 프로젝트 · {now.days}일째</Text>
+          <Text style={s.meta}>{tx('{months}개월 프로젝트 · {days}일째', { months: project.months, days: now.days })}</Text>
 
           <View style={s.trio}>
             {[
@@ -203,12 +204,12 @@ export default function CheckinScreen() {
             </Animated.View>
           ) : due ? (
             <View style={s.form}>
-              <SectionLabel>{`${checkins.length + 1}번째 체크인`}</SectionLabel>
+              <SectionLabel>{tx('{v}번째 체크인', { v: checkins.length + 1 })}</SectionLabel>
               <Text style={s.label}>체중 (kg)</Text>
-              <TextInput style={s.input} keyboardType="decimal-pad" value={w} onChangeText={setW} accessibilityLabel="체중 (kg)" />
+              <TextInput style={s.input} keyboardType="decimal-pad" value={w} onChangeText={setW} accessibilityLabel={tx('체중 (kg)')} />
               <Text style={s.label}>허리둘레 (cm) · 선택</Text>
               <TextInput style={s.input} keyboardType="decimal-pad" value={waist} onChangeText={setWaist}
-                placeholder="그래프로만 기록해요" placeholderTextColor={colors.placeholder} accessibilityLabel="허리둘레 (cm)" />
+                placeholder={tx('그래프로만 기록해요')} placeholderTextColor={colors.placeholder} accessibilityLabel={tx('허리둘레 (cm)')} />
               <View style={s.toggle}>
                 <Text style={s.toggleTxt}>인바디 결과가 있어요</Text>
                 <Switch value={ib.on} onValueChange={(v) => setIb({ ...ib, on: v })}
@@ -217,22 +218,22 @@ export default function CheckinScreen() {
               {ib.on ? (
                 <View style={s.row2}>
                   <TextInput style={[s.input, s.flex]} keyboardType="decimal-pad" value={ib.bf} onChangeText={(v) => setIb({ ...ib, bf: v })}
-                    placeholder="체지방률 %" placeholderTextColor={colors.placeholder} accessibilityLabel="체지방률 (%)" />
+                    placeholder={tx('체지방률 %')} placeholderTextColor={colors.placeholder} accessibilityLabel={tx('체지방률 (%)')} />
                   <TextInput style={[s.input, s.flex]} keyboardType="decimal-pad" value={ib.smm} onChangeText={(v) => setIb({ ...ib, smm: v })}
-                    placeholder="골격근량 kg" placeholderTextColor={colors.placeholder} accessibilityLabel="골격근량 (kg)" />
+                    placeholder={tx('골격근량 kg')} placeholderTextColor={colors.placeholder} accessibilityLabel={tx('골격근량 (kg)')} />
                   <TextInput style={[s.input, s.flex]} value={ib.date} onChangeText={(v) => setIb({ ...ib, date: v })} maxLength={10}
-                    placeholder="YYYY-MM-DD" placeholderTextColor={colors.placeholder} accessibilityLabel="측정일" />
+                    placeholder="YYYY-MM-DD" placeholderTextColor={colors.placeholder} accessibilityLabel={tx('측정일')} />
                 </View>
               ) : null}
               {err ? <Text style={s.err} accessibilityRole="alert">{err}</Text> : null}
-              <PressableScale style={[s.cta, { marginTop: 16 }]} onPress={submit} disabled={busy} accessibilityLabel="체크인하기">
+              <PressableScale style={[s.cta, { marginTop: 16 }]} onPress={submit} disabled={busy} accessibilityLabel={tx('체크인하기')}>
                 {busy ? <ActivityIndicator color={colors.onRed} /> : <Text style={s.ctaTxt}>체크인하기</Text>}
               </PressableScale>
               {busy ? <Text style={s.wait}>예측과 비교하고 리포트를 쓰는 중이에요</Text> : null}
             </View>
           ) : (
             <View style={s.next}>
-              <Text style={s.nextBig}>다음 체크인까지 D-{now.dueIn}</Text>
+              <Text style={s.nextBig}>{tx('다음 체크인까지 D-{dueIn}', { dueIn: now.dueIn })}</Text>
               <Text style={s.nextTxt}>그동안 주에 한 번 체중을 기록하면 "지금" 몸이 따라 바뀌어요.</Text>
             </View>
           )}
@@ -242,8 +243,8 @@ export default function CheckinScreen() {
               <SectionLabel>체크인 기록</SectionLabel>
               {checkins.map((c) => (
                 <View key={c.id} style={s.histRow}>
-                  <Text style={s.histDate}>{c.monthIndex}개월 · {c.date.slice(5).replace('-', '/')}</Text>
-                  <Text style={s.histNum}>{kg(c.weightKg)}kg · 체지방 {pct1(c.comp.bfPct)}%</Text>
+                  <Text style={s.histDate}>{tx('{monthIndex}개월 · {replace}', { monthIndex: c.monthIndex, replace: c.date.slice(5).replace('-', '/') })}</Text>
+                  <Text style={s.histNum}>{tx('{kg}kg · 체지방 {pct1}%', { kg: kg(c.weightKg), pct1: pct1(c.comp.bfPct) })}</Text>
                   <Text style={s.histStatus}>{STATUS_TEXT[c.status]}</Text>
                 </View>
               ))}
@@ -254,10 +255,7 @@ export default function CheckinScreen() {
             <View style={s.last}>
               <SectionLabel>지난 체크인</SectionLabel>
               <Text style={s.status}>{STATUS_TEXT[now.latest.status]}</Text>
-              <Text style={s.lastNum}>
-                예상 진행 {Math.round(now.latest.expectedProgressPct)}% · 실제 {Math.round(now.latest.measuredProgressPct)}%
-                {' · '}체지방 {pct1(now.latest.comp.bfPct)}%
-              </Text>
+              <Text style={s.lastNum}>{tx('예상 진행 {expectedProgressPct}% · 실제 {measuredProgressPct}%  · 체지방 {pct1}%', { expectedProgressPct: Math.round(now.latest.expectedProgressPct), measuredProgressPct: Math.round(now.latest.measuredProgressPct), pct1: pct1(now.latest.comp.bfPct) })}</Text>
               {report ? <ReportBody r={report} statusText={STATUS_TEXT[now.latest.status]} /> : null}
             </View>
           ) : null}
@@ -273,12 +271,12 @@ function ResultCard({ r }: { r: CheckinResult & { cellChanged: boolean } }) {
     <View style={s.result}>
       {r.cellChanged ? <Text style={s.changed}>한 단계 변했어요</Text> : null}
       <Text style={s.status}>{STATUS_TEXT[r.status]}</Text>
-      <Text style={s.lastNum}>예상 진행 {Math.round(r.expectedProgressPct)}% · 실제 {Math.round(r.measuredProgressPct)}%</Text>
+      <Text style={s.lastNum}>{tx('예상 진행 {expectedProgressPct}% · 실제 {measuredProgressPct}%', { expectedProgressPct: Math.round(r.expectedProgressPct), measuredProgressPct: Math.round(r.measuredProgressPct) })}</Text>
       {r.recalculated ? (
         <Text style={s.recalc}>
           {r.recalculated.delayMonths > 0
-            ? `완료 예상이 ${r.recalculated.delayMonths}개월 늦어졌어요 (전체 ${r.recalculated.months}개월)`
-            : `완료 예상을 지금 몸 기준으로 다시 계산했어요 (전체 ${r.recalculated.months}개월)`}
+            ? tx('완료 예상이 {delayMonths}개월 늦어졌어요 (전체 {months}개월)', { delayMonths: r.recalculated.delayMonths, months: r.recalculated.months })
+            : tx('완료 예상을 지금 몸 기준으로 다시 계산했어요 (전체 {months}개월)', { months: r.recalculated.months })}
         </Text>
       ) : null}
       <ReportBody r={r.report} statusText={STATUS_TEXT[r.status]} />

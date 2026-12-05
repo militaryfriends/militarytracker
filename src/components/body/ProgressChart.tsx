@@ -10,6 +10,7 @@ import Svg, { Circle, Line, Path, Rect, Text as SvgText } from 'react-native-svg
 import { colors, themed, useThemeMode } from '../../theme';
 import type { BodyProject, Checkin, WeightRecord } from '../../types';
 import { PHASE_LABEL, kg } from './format';
+import { t as tx } from '../../i18n';
 
 const H = 180;
 const PAD = { l: 34, r: 10, t: 22, b: 22 };
@@ -63,7 +64,7 @@ export function ProgressChart({ project, checkins, weights }: {
       </View>
       <View onLayout={onLayout} style={{ height: H }}
         accessible accessibilityRole="image"
-        accessibilityLabel={`체중 그래프. 시작 ${kg(project.input.weightKg)}kg, 지금 ${kg(lastActual.kg)}kg, ${months}개월 뒤 예상 ${kg(expected[months].kg)}kg`}>
+        accessibilityLabel={tx('체중 그래프. 시작 {kg}kg, 지금 {kg2}kg, {months}개월 뒤 예상 {kg3}kg', { kg: kg(project.input.weightKg), kg2: kg(lastActual.kg), months, kg3: kg(expected[months].kg) })}>
         {w > 0 ? (
           <Svg width={w} height={H}>
             {/* 단계 띠 — 번갈아 옅게 */}
@@ -89,7 +90,7 @@ export function ProgressChart({ project, checkins, weights }: {
             ))}
             <Line x1={PAD.l} x2={PAD.l + iw} y1={PAD.t + ih} y2={PAD.t + ih} stroke={colors.line2} strokeWidth={1} />
             <SvgText x={PAD.l} y={H - 6} fontSize={10} fill={colors.muted}>시작</SvgText>
-            <SvgText x={PAD.l + iw} y={H - 6} fontSize={10} fill={colors.muted} textAnchor="end">{months}개월</SvgText>
+            <SvgText x={PAD.l + iw} y={H - 6} fontSize={10} fill={colors.muted} textAnchor="end">{tx('{months}개월', { months })}</SvgText>
             {/* 오늘 */}
             <Line x1={x(nowM)} x2={x(nowM)} y1={PAD.t} y2={PAD.t + ih} stroke={colors.line2} strokeWidth={1} strokeDasharray="2 3" />
             <Path d={path(expected)} stroke={colors.mid} strokeWidth={2} fill="none" strokeDasharray="5 4" />

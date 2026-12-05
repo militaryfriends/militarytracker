@@ -13,6 +13,7 @@ import { Screen, TopBar, Body } from '../../src/components/ui';
 import { showAlert } from '../../src/utils/alert';
 import { useAuthStore } from '../../src/stores/authStore';
 import { requireLatestOtaNow } from '../../src/services/appConfig';
+import { t } from '../../src/i18n';
 
 type Row = { icon: React.ComponentProps<typeof Ionicons>['name']; title: string; sub: string; onPress: () => void };
 
@@ -63,7 +64,7 @@ export default function AdminTab() {
     <Screen>
       <TopBar title="관리자" />
       <Body tab>
-        <Text style={s.lead}>{user?.email ?? ''} · 관리자 계정은 구독 기능이 모두 열리고 코치 횟수 제한이 없습니다.</Text>
+        <Text style={s.lead}>{t('{v} · 관리자 계정은 구독 기능이 모두 열리고 코치 횟수 제한이 없습니다.', { v: user?.email ?? '' })}</Text>
         {groups.map((g) => (
           <View key={g.label}>
             <Text style={s.sectionLabel}>{g.label}</Text>

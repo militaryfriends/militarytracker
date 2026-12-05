@@ -12,6 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SPRING } from '../ui/motion';
 import { toggleTheme } from './ThemeProvider';
 import { colors, getThemeMode, useThemeMode } from './tokens';
+import { t as tx } from '../i18n';
 
 const SIZE = 34;
 const SUN = '#F59E0B';
@@ -57,7 +58,7 @@ export function ThemeToggle() {
     <Pressable
       accessibilityRole="switch"
       accessibilityState={{ checked: isDark }}
-      accessibilityLabel="다크 모드"
+      accessibilityLabel={tx('다크 모드')}
       hitSlop={6}
       onPressIn={() => {
         press.value = withTiming(0.84, { duration: 80 });

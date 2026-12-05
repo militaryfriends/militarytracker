@@ -18,6 +18,7 @@ import { useAuthStore } from '../../src/stores/authStore';
 import { showAlert } from '../../src/utils/alert';
 import { PressableScale } from '../../src/ui';
 import { OFFER_LABEL, parseOfferCodes, type WaitlistOffer } from '../../src/utils/waitlistOffer';
+import { t } from '../../src/i18n';
 
 type Stats = Record<WaitlistOffer, { free: number; assigned: number }>;
 
@@ -120,12 +121,12 @@ export default function WaitlistAdmin() {
         skipped += d.skipped ?? 0;
         sent += chunk.length;
       }
-      showAlert('완료', `${OFFER_LABEL[offer]} 코드 ${added}개 등록 · ${skipped}개는 이미 있음`);
+      showAlert('완료', t('{OFFER_LABEL} 코드 {added}개 등록 · {skipped}개는 이미 있음', { OFFER_LABEL: OFFER_LABEL[offer], added, skipped }));
       setCodeText('');
       loadStats();
     } catch (e) {
-      const done = sent ? `\n(앞의 ${sent}개는 등록됨 — 같은 목록을 다시 넣으면 나머지만 들어갑니다)` : '';
-      showAlert('실패', `${(e as Error)?.message || '등록하지 못했습니다.'}${done}`);
+      const done = sent ? t('\n(앞의 {sent}개는 등록됨 — 같은 목록을 다시 넣으면 나머지만 들어갑니다)', { sent }) : '';
+      showAlert('실패', t('{v}{done}', { v: (e as Error)?.message || '등록하지 못했습니다.', done }));
     } finally {
       setBusy(false);
     }
@@ -138,7 +139,7 @@ export default function WaitlistAdmin() {
       const call = httpsCallable(functions, 'subGrant', { timeout: 60_000 });
       const res = await call({ waitlist: parsed.rows });
       const d = res.data as { added?: number; skipped?: number };
-      showAlert('완료', `${d.added ?? 0}명 등록 · ${d.skipped ?? 0}줄 건너뜀`);
+      showAlert('완료', t('{v}명 등록 · {v2}줄 건너뜀', { v: d.added ?? 0, v2: d.skipped ?? 0 }));
       setCsv('');
     } catch (e) {
       showAlert('실패', (e as Error)?.message || '등록하지 못했습니다.');
@@ -160,14 +161,14 @@ export default function WaitlistAdmin() {
           </Text>
           <SectionLabel>기준일 (이날까지 신청 = 3개월 무료, 이후 = 1개월 무료)</SectionLabel>
           <TextInput style={s.input} value={cutoff} onChangeText={setCutoff} placeholder="YYYY-MM-DD"
-            placeholderTextColor={colors.placeholder} autoCapitalize="none" accessibilityLabel="기준일" />
+            placeholderTextColor={colors.placeholder} autoCapitalize="none" accessibilityLabel={t('기준일')} />
           <SectionLabel>CSV</SectionLabel>
           <TextInput style={[s.input, s.area]} value={csv} onChangeText={setCsv} multiline
-            placeholder={'Submitted at,이름,이메일,휴대폰 번호\n…'} placeholderTextColor={colors.placeholder}
-            autoCapitalize="none" autoCorrect={false} accessibilityLabel="CSV 붙여 넣기" />
+            placeholder={t('Submitted at,이름,이메일,휴대폰 번호\n…')} placeholderTextColor={colors.placeholder}
+            autoCapitalize="none" autoCorrect={false} accessibilityLabel={t('CSV 붙여 넣기')} />
           <View style={s.sum}>
             <Text style={s.sumTxt}>
-              {parsed.rows.length ? `${parsed.rows.length}명 · 3개월 ${parsed.long} · 1개월 ${parsed.short}` : '읽은 줄 없음'}
+              {parsed.rows.length ? t('{length}명 · 3개월 {long} · 1개월 {short}', { length: parsed.rows.length, long: parsed.long, short: parsed.short }) : '읽은 줄 없음'}
             </Text>
           </View>
           <PrimaryBtn label="명단 등록" loading={busy} disabled={!parsed.rows.length || busy} onPress={upload} />
@@ -182,18 +183,18 @@ export default function WaitlistAdmin() {
             {(['m3', 'm1'] as const).map((k) => (
               <PressableScale key={k} haptic="select" onPress={() => setOffer(k)} style={[s.chip, offer === k && s.chipOn]}
                 accessibilityRole="button" accessibilityState={{ selected: offer === k }}>
-                <Text style={[s.chipTxt, offer === k && s.chipTxtOn]}>{OFFER_LABEL[k]} 무료</Text>
+                <Text style={[s.chipTxt, offer === k && s.chipTxtOn]}>{t('{OFFER_LABEL} 무료', { OFFER_LABEL: OFFER_LABEL[k] })}</Text>
               </PressableScale>
             ))}
           </View>
           <TextInput style={s.input} value={codeExpires} onChangeText={setCodeExpires}
-            placeholder="코드 만료일 YYYY-MM-DD (콘솔에서 정한 날, 모르면 비움)" placeholderTextColor={colors.placeholder}
-            autoCapitalize="none" accessibilityLabel="코드 만료일" />
+            placeholder={t('코드 만료일 YYYY-MM-DD (콘솔에서 정한 날, 모르면 비움)')} placeholderTextColor={colors.placeholder}
+            autoCapitalize="none" accessibilityLabel={t('코드 만료일')} />
           <TextInput style={[s.input, s.area]} value={codeText} onChangeText={setCodeText} multiline
-            placeholder={'코드 목록 (한 줄에 하나, CSV 그대로도 됩니다)'} placeholderTextColor={colors.placeholder}
-            autoCapitalize="characters" autoCorrect={false} accessibilityLabel="오퍼 코드 붙여 넣기" />
+            placeholder={t('코드 목록 (한 줄에 하나, CSV 그대로도 됩니다)')} placeholderTextColor={colors.placeholder}
+            autoCapitalize="characters" autoCorrect={false} accessibilityLabel={t('오퍼 코드 붙여 넣기')} />
           <View style={s.sum}>
-            <Text style={s.sumTxt}>{codes.length ? `${OFFER_LABEL[offer]} 무료 코드 ${codes.length}개` : '읽은 코드 없음'}</Text>
+            <Text style={s.sumTxt}>{codes.length ? t('{OFFER_LABEL} 무료 코드 {length}개', { OFFER_LABEL: OFFER_LABEL[offer], length: codes.length }) : '읽은 코드 없음'}</Text>
           </View>
           <PrimaryBtn label="코드 등록" loading={busy} disabled={!codes.length || busy} onPress={uploadCodes} />
           <PressableScale onPress={loadStats} hitSlop={8} accessibilityRole="button" style={s.statsBtn}>
@@ -201,7 +202,7 @@ export default function WaitlistAdmin() {
           </PressableScale>
           {stats ? (
             <Text style={s.statsTxt}>
-              {`3개월 무료: 남음 ${stats.m3.free} · 나감 ${stats.m3.assigned}\n1개월 무료: 남음 ${stats.m1.free} · 나감 ${stats.m1.assigned}`}
+              {t('3개월 무료: 남음 {free} · 나감 {assigned}\n1개월 무료: 남음 {free2} · 나감 {assigned2}', { free: stats.m3.free, assigned: stats.m3.assigned, free2: stats.m1.free, assigned2: stats.m1.assigned })}
             </Text>
           ) : null}
         </Body>

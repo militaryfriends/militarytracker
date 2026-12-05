@@ -9,6 +9,7 @@ import { useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../theme';
 import { useTabSpace } from './TabBar';
 import { PressableScale } from '../ui';
+import { t } from '../i18n';
 
 export function Screen({ children }: { children: ReactNode }) {
   useThemeMode();
@@ -43,7 +44,7 @@ export function TopBar({
           hitSlop={12}
           style={s.backWrap}
           accessibilityRole="button"
-          accessibilityLabel={`뒤로, ${title}`}
+          accessibilityLabel={t('뒤로, {title}', { title })}
         >
           <Text style={s.back}>←</Text>
           <Text style={s.backTitle} numberOfLines={1} maxFontSizeMultiplier={1.4}>{title}</Text>

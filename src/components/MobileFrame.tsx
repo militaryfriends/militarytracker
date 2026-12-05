@@ -4,6 +4,7 @@ import { Text } from './Text';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { colors, themed, useThemeMode } from '../theme';
 import { FrameSizeContext } from '../ui/screenSize';
+import { t } from '../i18n';
 
 /**
  * 프레임 안에서 쓸 가짜 세이프에리어. 웹은 env(safe-area-inset-*) 가 0 이라
@@ -35,13 +36,8 @@ export default function MobileFrame({ children }: { children: ReactNode }) {
     <View style={s.page}>
       <View style={s.side}>
         <Text style={s.brand}>MILITARY TRACKER</Text>
-        <Text style={s.tagline}>
-          자세 가이드를 보며{'\n'}기록하는 트레이닝 앱
-        </Text>
-        <Text style={s.note}>
-          앱 출시 전 미리보기입니다.{'\n'}
-          실제 기기에서는 화면 전체로 표시됩니다.
-        </Text>
+        <Text style={s.tagline}>{t('자세 가이드를 보며\n기록하는 트레이닝 앱')}</Text>
+        <Text style={s.note}>{t('앱 출시 전 미리보기입니다.\n 실제 기기에서는 화면 전체로 표시됩니다.')}</Text>
       </View>
 
       <View style={[s.frame, { width: FRAME_W, height: frameH }]}>

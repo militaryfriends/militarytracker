@@ -20,6 +20,7 @@ import { kg, muscleAmountOf, pct0 } from '../../src/components/body/format';
 import { EmptyState } from '../../src/components/ui';
 import { analyzeBody } from '../../src/utils/bodyAnalysis';
 import { useScreenSize } from '../../src/ui/screenSize';
+import { t } from '../../src/i18n';
 
 export default function CompareScreen() {
   useThemeMode();
@@ -71,7 +72,7 @@ export default function CompareScreen() {
 
         <Animated.View entering={FadeInDown.duration(320)} style={s.hero}>
           <AvatarView sex={sex} cell={a.cell} coord={a.coord} own bfPct={a.comp.bfPct} width={Math.max(150, avW)} badge="지금" live intro
-            label={`지금 내 몸, ${kg(a.input.weightKg)}kg, 체지방 ${pct0(a.comp.bfPct)}%`} />
+            label={t('지금 내 몸, {kg}kg, 체지방 {pct0}%', { kg: kg(a.input.weightKg), pct0: pct0(a.comp.bfPct) })} />
           {has3D(sex) ? <Text style={s.spin}>좌우로 밀어 돌려 보세요</Text> : null}
         </Animated.View>
 
@@ -86,7 +87,7 @@ export default function CompareScreen() {
 
         <Animated.View entering={FadeInDown.delay(220).duration(320)} style={s.rec}>
           <Text style={s.recLabel}>추천 프로젝트</Text>
-          <Text style={s.recName}>{rec.name} · {rec.months}개월</Text>
+          <Text style={s.recName}>{t('{name} · {months}개월', { name: rec.name, months: rec.months })}</Text>
           <Text style={s.recHow}>{rec.how}</Text>
           <Text style={s.recSub}>다음 화면에서 목표 몸 4가지를 비교하고 고를 수 있어요.</Text>
         </Animated.View>
@@ -102,7 +103,7 @@ export default function CompareScreen() {
       </ScrollView>
 
       <View style={[s.foot, { paddingBottom: Math.max(insets.bottom, 16) }]}>
-        <PressableScale style={s.cta} onPress={() => router.push(redo ? '/project?redo=1' : '/project')} accessibilityLabel="목표 몸 4가지 보기">
+        <PressableScale style={s.cta} onPress={() => router.push(redo ? '/project?redo=1' : '/project')} accessibilityLabel={t('목표 몸 4가지 보기')}>
           <Text style={s.ctaTxt}>목표 몸 4가지 보기</Text>
         </PressableScale>
       </View>

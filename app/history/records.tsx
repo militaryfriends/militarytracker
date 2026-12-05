@@ -11,6 +11,7 @@ import { EX, Part, PART_LABEL, PART_ORDER } from '../../src/data/exercises';
 import { personalBest, e1rm, setScore, fmtDateKo, fmtSetDetail } from '../../src/utils/stats';
 import { WorkoutLog, SetDetail, UserStats } from '../../src/types';
 import { PressableScale, PRESS_SCALE } from '../../src/ui';
+import { t } from '../../src/i18n';
 
 interface RecordRow {
   id: string;
@@ -83,7 +84,7 @@ export default function RecordsScreen() {
 
   return (
     <Screen>
-      <TopBar title="개인 기록" meta={`${rows.length}종목`} onBack={goBack} />
+      <TopBar title="개인 기록" meta={t('{length}종목', { length: rows.length })} onBack={goBack} />
 
       <View style={s.pillWrap}>
         {(['전체' as const, ...parts]).map((item) => (
@@ -126,7 +127,7 @@ export default function RecordsScreen() {
             </View>
             <View style={s.right}>
               <Text style={s.best}>{item.best.w > 0 ? `${item.best.w}kg × ${item.best.r}` : fmtSetDetail(item.best)}</Text>
-              <Text style={s.est}>{item.best.w > 0 ? `추정 1RM ${item.est1rm}kg` : '맨몸 · 최고 기록'}</Text>
+              <Text style={s.est}>{item.best.w > 0 ? t('추정 1RM {est1rm}kg', { est1rm: item.est1rm }) : '맨몸 · 최고 기록'}</Text>
             </View>
           </PressableScale>
         )}

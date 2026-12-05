@@ -12,6 +12,7 @@ import { ProBadge } from '../ProLock';
 import { SPLIT_ROUTINES, routineExCount } from '../../data/routines';
 import { o } from './styles';
 import { PressableScale, PRESS_SCALE } from '../../ui';
+import { t } from '../../i18n';
 
 export type Update = <K extends keyof UserProfile>(k: K, v: UserProfile[K]) => void;
 
@@ -20,7 +21,7 @@ export function StepHead({ num, total, q, desc }: { num: number; total: number; 
   return (
     <>
       {/* 화면 글자는 한국어만(브랜드 · WARNING 예외) — 'STEP' 영어 라벨을 뺐다(11/27 밤 점검, DAY → 일차와 같은 이유) */}
-      <Text style={o.stepNum} accessibilityLabel={`${total}단계 중 ${num}단계`}>{num} / {total}</Text>
+      <Text style={o.stepNum} accessibilityLabel={t('{total}단계 중 {num}단계', { total, num })}>{num} / {total}</Text>
       <Text style={o.q} accessibilityRole="header">{q}</Text>
       {desc ? <Text style={o.desc}>{desc}</Text> : null}
     </>
@@ -54,18 +55,18 @@ export function StepBasic({ p, update, num, total }: { p: UserProfile; update: U
 
       <Text style={o.label}>나이</Text>
       <TextInput style={o.input} placeholder="25" placeholderTextColor={colors.muted} keyboardType="numeric" value={p.age}
-        onChangeText={(v) => update('age', v)} accessibilityLabel="나이" />
+        onChangeText={(v) => update('age', v)} accessibilityLabel={t('나이')} />
 
       <View style={o.grid2}>
         <View style={{ flex: 1 }}>
           <Text style={o.label}>키 (cm)</Text>
           <TextInput style={o.input} placeholder="175" placeholderTextColor={colors.muted} keyboardType="decimal-pad" value={p.height}
-            onChangeText={(v) => update('height', v)} accessibilityLabel="키 (cm)" />
+            onChangeText={(v) => update('height', v)} accessibilityLabel={t('키 (cm)')} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={o.label}>몸무게 (kg)</Text>
           <TextInput style={o.input} placeholder="72" placeholderTextColor={colors.muted} keyboardType="decimal-pad" value={p.weight}
-            onChangeText={(v) => update('weight', v)} accessibilityLabel="몸무게 (kg)" />
+            onChangeText={(v) => update('weight', v)} accessibilityLabel={t('몸무게 (kg)')} />
         </View>
       </View>
     </View>
@@ -88,7 +89,7 @@ export function StepEnv({ p, update, num, total }: { p: UserProfile; update: Upd
         {([2, 3, 4, 5, 6] as const).map((d) => (
           <PressableScale haptic="select" key={d} style={[o.chip, p.days === d && o.chipOn]} onPress={() => update('days', d)}
             accessibilityRole="radio" accessibilityState={{ selected: p.days === d }}>
-            <Text style={[o.chipTxt, p.days === d && o.chipOnTxt]}>주 {d}일</Text>
+            <Text style={[o.chipTxt, p.days === d && o.chipOnTxt]}>{t('주 {d}일', { d })}</Text>
           </PressableScale>
         ))}
       </View>
@@ -112,8 +113,8 @@ export function StepFood({ p, update, num, total }: { p: UserProfile; update: Up
       <Opt label="집밥" on={p.food === 'family'} onPress={() => update('food', 'family')} />
       <Opt label="외식이 잦음" on={p.food === 'out'} onPress={() => update('food', 'out')} />
       <Text style={o.label}>알레르기 · 제외할 음식 (선택)</Text>
-      <TextInput style={o.input} placeholder="예: 유제품, 갑각류" placeholderTextColor={colors.muted} value={p.allergy}
-        onChangeText={(v) => update('allergy', v)} accessibilityLabel="알레르기 · 제외할 음식" />
+      <TextInput style={o.input} placeholder={t('예: 유제품, 갑각류')} placeholderTextColor={colors.muted} value={p.allergy}
+        onChangeText={(v) => update('allergy', v)} accessibilityLabel={t('알레르기 · 제외할 음식')} />
     </View>
   );
 }
@@ -192,9 +193,9 @@ export function StepRoutine({
           </View>
           <Text style={r.rSub}>{x.subtitle}</Text>
           <View style={r.rMetaRow}>
-            <Text style={r.rMeta}>{x.days.length}개 데이</Text>
+            <Text style={r.rMeta}>{t('{length}개 데이', { length: x.days.length })}</Text>
             <Text style={r.rDot}>·</Text>
-            <Text style={r.rMeta}>{routineExCount(x)}종목</Text>
+            <Text style={r.rMeta}>{t('{routineExCount}종목', { routineExCount: routineExCount(x) })}</Text>
             <Text style={r.rDot}>·</Text>
             <Text style={r.rMeta}>{x.place.includes('home') ? '홈트 가능' : '헬스장'}</Text>
           </View>

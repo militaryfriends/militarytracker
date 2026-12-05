@@ -23,6 +23,7 @@ import { saveProfile } from '../../src/services/authService';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { calcBodyStats, effectiveWeight, validateField } from '../../src/utils/body';
 import { weekDates, setsByPart, weakestPart, totalSets, totalVolume, currentStreakDays, fmtDuration, fmtVolume } from '../../src/utils/stats';
+import { t as tx } from '../../src/i18n';
 
 export default function MyScreen() {
   useThemeMode();
@@ -89,7 +90,7 @@ export default function MyScreen() {
     // 온보딩·내 정보와 같은 범위 규칙을 쓴다
     const err = validateField('weight', weightInput);
     if (err) {
-      showAlert('입력 확인', `${err} (예: 72.5)`);
+      showAlert('입력 확인', tx('{err} (예: 72.5)', { err }));
       return;
     }
     const kg = Math.round(parseFloat(weightInput.replace(',', '.')) * 10) / 10;
@@ -116,7 +117,7 @@ export default function MyScreen() {
       await saveProfile(user.uid, next);
       setProfile(next);
       patchUser({ profile: next });
-      showAlert('기준 체중 갱신', `${eff.trend}kg으로 갱신했습니다.`);
+      showAlert('기준 체중 갱신', tx('{trend}kg으로 갱신했습니다.', { trend: eff.trend }));
     } catch {
       showAlert('오류', '저장에 실패했습니다.');
     }
@@ -128,7 +129,7 @@ export default function MyScreen() {
         <Text style={s.title} accessibilityRole="header">내 몸</Text>
         {/* 설정(구독 · 알림 · 화면 · 계정)은 별도 화면 — 이 탭에는 몸 · 기록만 남긴다(11/27 배치 점검) */}
         <PressableScale hitSlop={8} style={s.gear} onPress={() => router.push('/profile/settings')}
-          accessibilityRole="button" accessibilityLabel="설정">
+          accessibilityRole="button" accessibilityLabel={tx('설정')}>
           {user?.role === 'admin' ? <Text style={s.meta}>관리자</Text> : null}
           <Ionicons name="settings-outline" size={22} color={colors.mid} />
         </PressableScale>
@@ -141,16 +142,16 @@ export default function MyScreen() {
 
         {/* Summary */}
         <View style={s.summaryRow}>
-          <Summary value={`${weekSets}`} label="이번 주 세트" delta={lastSets || weekSets ? `지난주 ${signed(weekSets - lastSets)}` : undefined} />
-          <Summary value={fmtVolume(weekVolume)} label="주간 볼륨" delta={volPct != null ? `지난주 ${signed(volPct)}%` : undefined} />
-          <Summary value={`${streakDays}일`} label="연속 기록" />
+          <Summary value={`${weekSets}`} label="이번 주 세트" delta={lastSets || weekSets ? tx('지난주 {signed}', { signed: signed(weekSets - lastSets) }) : undefined} />
+          <Summary value={fmtVolume(weekVolume)} label="주간 볼륨" delta={volPct != null ? tx('지난주 {signed}%', { signed: signed(volPct) }) : undefined} />
+          <Summary value={tx('{streakDays}일', { streakDays })} label="연속 기록" />
         </View>
 
         {/* 빠른 진입 */}
         <View style={s.menuRow}>
           <PressableScale style={s.menuBtn} onPress={() => router.push('/history')} accessibilityRole="button">
             <Text style={s.menuTitle}>운동 기록</Text>
-            <Text style={s.menuSub}>{Math.max(user?.stats?.totalLogs ?? 0, logs.length)}회 누적{pendingCount ? ` · 대기 ${pendingCount}` : ''}</Text>
+            <Text style={s.menuSub}>{tx('{v}회 누적{v2}', { v: Math.max(user?.stats?.totalLogs ?? 0, logs.length), v2: pendingCount ? tx(' · 대기 {pendingCount}', { pendingCount }) : '' })}</Text>
           </PressableScale>
           <PressableScale style={s.menuBtn} onPress={() => router.push('/history/records')}>
             <Text style={s.menuTitle}>개인 기록</Text>
@@ -187,7 +188,7 @@ export default function MyScreen() {
                 })}
               </View>
               {wDelta != null ? (
-                <Text style={s.subMeta}>체중 지난주 평균 대비 {wDelta > 0 ? `+${wDelta}` : wDelta < 0 ? `−${Math.abs(wDelta)}` : '±0'}kg (이번 주 {Math.round(wNow! * 10) / 10}kg)</Text>
+                <Text style={s.subMeta}>{tx('체중 지난주 평균 대비 {v}kg (이번 주 {v2}kg)', { v: wDelta > 0 ? `+${wDelta}` : wDelta < 0 ? `−${Math.abs(wDelta)}` : '±0', v2: Math.round(wNow! * 10) / 10 })}</Text>
               ) : null}
               {weakest && (
                 <View style={s.weakRow}>
@@ -197,7 +198,7 @@ export default function MyScreen() {
                 </View>
               )}
               {avgDuration > 0 && (
-                <Text style={s.subMeta}>평균 운동 시간 {fmtDuration(avgDuration)}</Text>
+                <Text style={s.subMeta}>{tx('평균 운동 시간 {fmtDuration}', { fmtDuration: fmtDuration(avgDuration) })}</Text>
               )}
             </>
           ) : (
@@ -239,14 +240,14 @@ export default function MyScreen() {
             <TextInput
               ref={weightRef}
               style={s.weightInput}
-              placeholder="오늘 체중 (kg)"
+              placeholder={tx('오늘 체중 (kg)')}
               placeholderTextColor={colors.placeholder}
               keyboardType="decimal-pad"
               value={weightInput}
               onChangeText={setWeightInput}
               onSubmitEditing={handleSaveWeight}
               returnKeyType="done"
-              accessibilityLabel="오늘 체중"
+              accessibilityLabel={tx('오늘 체중')}
             />
             <PressableScale dimDisabled={false}
               style={[s.weightBtn, (!weightInput.trim() || saving) && s.weightBtnOff]}
@@ -271,17 +272,17 @@ export default function MyScreen() {
           </PressableScale>
         ) : null}
         <PressableScale scaleTo={PRESS_SCALE.card} style={[s.subRow, pro && s.gapTop]} onPress={() => router.push('/profile/settings')}
-          accessibilityRole="button" accessibilityLabel="설정 — 구독, 알림, 화면, 계정">
+          accessibilityRole="button" accessibilityLabel={tx('설정 — 구독, 알림, 화면, 계정')}>
           <View style={{ flex: 1 }}>
             <Text style={s.subTitle}>설정</Text>
-            <Text style={s.subSub}>{pro ? '구독 · ' : ''}알림 · 화면 · AI 데이터 · 계정</Text>
+            <Text style={s.subSub}>{tx('{v}알림 · 화면 · AI 데이터 · 계정', { v: pro ? '구독 · ' : '' })}</Text>
           </View>
           <Text style={s.subChev}>›</Text>
         </PressableScale>
 
         <Text style={s.notice}>통증·부상·질환 관련 판단은 의료 전문가와 상의하세요.</Text>
-        {avatar3DError() ? <Text style={s.notice} selectable>3D 표시 꺼짐 · {avatar3DError()}</Text> : null}
-        {user?.role === 'admin' && avatar3DTiming() ? <Text style={s.notice} selectable>3D 준비 · {avatar3DTiming()}</Text> : null}
+        {avatar3DError() ? <Text style={s.notice} selectable>{tx('3D 표시 꺼짐 · {avatar3DError}', { avatar3DError: avatar3DError() })}</Text> : null}
+        {user?.role === 'admin' && avatar3DTiming() ? <Text style={s.notice} selectable>{tx('3D 준비 · {avatar3DTiming}', { avatar3DTiming: avatar3DTiming() })}</Text> : null}
 
       </ScrollView>
       </KeyboardAvoidingView>

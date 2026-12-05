@@ -26,6 +26,7 @@ import { kg, pct0 } from './format';
 import { NextBody, nextCardOf } from './NextBody';
 import type { AvatarBadge } from './AvatarView';
 import { useScreenSize } from '../../ui/screenSize';
+import { t as tx } from '../../i18n';
 
 type View3 = 'now' | 'morph' | 'both' | 'goal';
 const VIEWS = [
@@ -111,10 +112,10 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
           {view === 'morph' && !reduce ? (() => {
             const steps: { badge: AvatarBadge; when: string; body: typeof nowBody; w: number; bf: number }[] = [
               { badge: '지금', when: '지금', body: nowBody, w: nowKg, bf: now.nowComp.bfPct },
-              { badge: '예상', when: `${project.months}개월 뒤`, body: goalBody, w: project.end.weightKg, bf: project.end.bfPct },
+              { badge: '예상', when: tx('{months}개월 뒤', { months: project.months }), body: goalBody, w: project.end.weightKg, bf: project.end.bfPct },
             ];
             if (next) steps.push({
-              badge: '다음', when: `${project.months + next.months}개월 뒤`,
+              badge: '다음', when: tx('{v}개월 뒤', { v: project.months + next.months }),
               body: { cell: next.end.cell, coord: coordOf(sex, next.end.bfPct, next.end.nffmi), own: true, bfPct: next.end.bfPct },
               w: next.end.weightKg, bf: next.end.bfPct,
             });
@@ -122,17 +123,17 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
             return (
               <View style={s.col}>
                 <AvatarView sex={sex} {...cur.body} width={one} badge={cur.badge} live morphMs={MORPH_MS}
-                  label={`바뀌는 몸: ${steps.map((x) => `${x.when} ${kg(x.w)}kg 체지방 ${pct0(x.bf)}%`).join(', ')}`} />
+                  label={tx('바뀌는 몸: {join}', { join: steps.map((x) => tx('{when} {kg}kg 체지방 {pct0}%', { when: x.when, kg: kg(x.w), pct0: pct0(x.bf) })).join(', ') })} />
                 <View style={s.morphRow}>
                   {steps.map((x, k) => (
                     <View key={x.when} style={[s.morphCell, k === stage && s.morphCellOn]}>
                       <Text style={[s.morphWhen, k === stage && s.morphOn]}>{x.when}</Text>
                       <Text style={[s.morphTxt, k === stage && s.morphOn]} numberOfLines={1}>{kg(x.w)}kg</Text>
-                      <Text style={[s.morphSub, k === stage && s.morphOn]} numberOfLines={1}>체지방 {pct0(x.bf)}%</Text>
+                      <Text style={[s.morphSub, k === stage && s.morphOn]} numberOfLines={1}>{tx('체지방 {pct0}%', { pct0: pct0(x.bf) })}</Text>
                     </View>
                   ))}
                 </View>
-                {next ? <Text style={s.morphNote}>다음 몸 = 이 프로젝트 뒤 {next.name} {next.months}개월</Text> : null}
+                {next ? <Text style={s.morphNote}>{tx('다음 몸 = 이 프로젝트 뒤 {name} {months}개월', { name: next.name, months: next.months })}</Text> : null}
               </View>
             );
           })() : view === 'both' || view === 'morph' ? (
@@ -151,8 +152,8 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
               <AvatarView sex={sex} {...(view === 'now' ? nowBody : goalBody)} width={one} badge={view === 'now' ? '지금' : '예상'} live morphMs={420} />
               <Text style={s.colTxt}>
                 {view === 'now'
-                  ? `지금 ${kg(nowKg)}kg · 체지방 ${pct0(now.nowComp.bfPct)}%`
-                  : `${project.months}개월 뒤 예상 ${kg(project.end.weightKg)}kg · 체지방 ${pct0(project.end.bfPct)}%`}
+                  ? tx('지금 {kg}kg · 체지방 {pct0}%', { kg: kg(nowKg), pct0: pct0(now.nowComp.bfPct) })
+                  : tx('{months}개월 뒤 예상 {kg}kg · 체지방 {pct0}%', { months: project.months, kg: kg(project.end.weightKg), pct0: pct0(project.end.bfPct) })}
               </Text>
             </View>
           )}
@@ -163,13 +164,13 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
         </View>
 
         <View style={s.proj}>
-          <Text style={s.projName} numberOfLines={1}>{project.name} · {project.months}개월</Text>
-          <Text style={s.projSub}>{stopped ? '멈춤 · 다시 구독하면 이어서' : `${Math.min(now.week, totalWeeks)}주차 / 전체 ${totalWeeks}주`}</Text>
-          <View style={s.bar} accessibilityLabel={`목표 몸까지 ${bodyPct}%, 지금 날짜의 예상 ${expPct}%`}>
+          <Text style={s.projName} numberOfLines={1}>{tx('{name} · {months}개월', { name: project.name, months: project.months })}</Text>
+          <Text style={s.projSub}>{stopped ? '멈춤 · 다시 구독하면 이어서' : tx('{week}주차 / 전체 {totalWeeks}주', { week: Math.min(now.week, totalWeeks), totalWeeks })}</Text>
+          <View style={s.bar} accessibilityLabel={tx('목표 몸까지 {bodyPct}%, 지금 날짜의 예상 {expPct}%', { bodyPct, expPct })}>
             <View style={[s.barFill, { width: `${Math.max(3, bodyPct)}%` }]} />
             <View style={[s.barTick, { left: `${Math.min(99, expPct)}%` }]} />
           </View>
-          <Text style={s.barTxt}>목표 몸까지 {bodyPct}% · 예상 {expPct}%</Text>
+          <Text style={s.barTxt}>{tx('목표 몸까지 {bodyPct}% · 예상 {expPct}%', { bodyPct, expPct })}</Text>
           <View style={s.kgRow}>
             {[['시작', project.input.weightKg], ['지금', nowKg], ['예상', project.end.weightKg]].map(([k, v]) => (
               <View key={k as string} style={s.kgCell}>
@@ -186,7 +187,7 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
           </PressableScale>
         ) : null}
         <View style={s.btnRow}>
-          <Btn title="진행률 보기" sub={`${bodyPct}% · 그래프`} onPress={() => router.push('/project/checkin')} />
+          <Btn title="진행률 보기" sub={tx('{bodyPct}% · 그래프', { bodyPct })} onPress={() => router.push('/project/checkin')} />
           <Btn title="체크인" sub={now.dueIn <= 0 ? '오늘' : `D-${now.dueIn}`} onPress={() => router.push('/project/checkin')} />
           <Btn title="체중 기록" sub={weighDue ? '이번 주 아직' : '오늘 몸무게'} onPress={onWeigh} />
         </View>
@@ -207,14 +208,14 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
         <View style={s.stage}>
           <View style={s.col}>
             <AvatarView sex={sex} cell={free.cell} coord={free.coord} own bfPct={free.bf} width={Math.round(Math.min(220, inner * 0.62))} badge="지금" live />
-            <Text style={s.colTxt}>{kg(free.kg)}kg · 체지방 약 {pct0(free.bf)}%</Text>
+            <Text style={s.colTxt}>{tx('{kg}kg · 체지방 약 {pct0}%', { kg: kg(free.kg), pct0: pct0(free.bf) })}</Text>
           </View>
         </View>
         {has3D(sex) ? <FitLink /> : null}
-        <PressableScale style={s.cta} onPress={() => router.push('/project')} accessibilityLabel="프로젝트 4가지 보기">
+        <PressableScale style={s.cta} onPress={() => router.push('/project')} accessibilityLabel={tx('프로젝트 4가지 보기')}>
           <Text style={s.ctaTxt}>프로젝트 4가지 보기</Text>
         </PressableScale>
-        <Text style={s.ctaSub}>{free.rec.recommended ? '추천' : '내가 고른 카드'} · {free.rec.name} {free.rec.months}개월</Text>
+        <Text style={s.ctaSub}>{tx('{v} · {name} {months}개월', { v: free.rec.recommended ? '추천' : '내가 고른 카드', name: free.rec.name, months: free.rec.months })}</Text>
       </View>
     );
   }
@@ -224,7 +225,7 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
       <Text style={s.label}>지금 내 몸</Text>
       <Text style={s.projName}>아직 계산하지 않았어요</Text>
       <Text style={s.projSub}>키 · 체중 · 허리로 지금 몸을 3D 로 만들고 목표 몸 4가지를 계산해요.</Text>
-      <PressableScale style={s.cta} onPress={() => router.push('/project/new')} accessibilityLabel="내 몸 계산하기">
+      <PressableScale style={s.cta} onPress={() => router.push('/project/new')} accessibilityLabel={tx('내 몸 계산하기')}>
         <Text style={s.ctaTxt}>내 몸 계산하기</Text>
       </PressableScale>
     </View>

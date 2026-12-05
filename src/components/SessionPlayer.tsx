@@ -23,6 +23,7 @@ import { fmtClock, fmtSetDetail, lastSetsOf, prIdsIn } from '../utils/stats';
 import ExerciseMedia from './ExerciseMedia';
 import { ProgressRing } from '../ui/ProgressRing';
 import { useScreenSize } from '../ui/screenSize';
+import { t as tx } from '../i18n';
 
 /** 휴식 종료 알림 — 네이티브는 진동, 웹은 지원 브라우저에서만 */
 function buzz() {
@@ -66,7 +67,7 @@ function SetCheck({ done, now, label, onPress, onLongPress }: {
     <PressableScale haptic={false} scaleTo={PRESS_SCALE.small}
       onPress={onPress} onLongPress={onLongPress}
       accessibilityRole="checkbox" accessibilityState={{ checked: done }}
-      accessibilityLabel={label} accessibilityHint="길게 누르면 세트를 삭제합니다">
+      accessibilityLabel={label} accessibilityHint={tx('길게 누르면 세트를 삭제합니다')}>
       <Animated.View style={[s.ck, done && s.ckDone, now && s.ckNow, anim]}>
         {done || now
           ? <Ionicons name="checkmark" size={18} color={(StyleSheet.flatten([s.ckTxt, done && s.ckTxtDone, now && s.ckTxtNow])?.color as string)} />
@@ -269,7 +270,7 @@ export default function SessionPlayer() {
     const st = cur.sets[si];
     if (cur.sets.length <= 1) return;
     if (!st.w.trim() && !st.r.trim() && !st.done) { removeSet(si); return; }
-    showAlert('세트 삭제', `${si + 1}세트를 삭제할까요?`, [
+    showAlert('세트 삭제', tx('{v}세트를 삭제할까요?', { v: si + 1 }), [
       { text: '취소', style: 'cancel' },
       { text: '삭제', style: 'destructive', onPress: () => removeSet(si) },
     ]);
@@ -315,7 +316,7 @@ export default function SessionPlayer() {
   function askFinish() {
     const left = (session?.data ?? []).reduce((n, x) => n + x.sets.filter((t) => !t.done).length, 0);
     if (left === 0) { void handleFinish(); return; }
-    showAlert('여기까지 하고 끝낼까요?', `아직 ${left}세트가 남았어요. 완료한 세트는 저장돼요.`, [
+    showAlert('여기까지 하고 끝낼까요?', tx('아직 {left}세트가 남았어요. 완료한 세트는 저장돼요.', { left }), [
       { text: '계속하기', style: 'cancel' },
       { text: '저장하고 끝내기', onPress: () => { void handleFinish(); } },
     ]);
@@ -362,7 +363,7 @@ export default function SessionPlayer() {
           disabled={!anyRecorded}
           hitSlop={8}
           accessibilityRole="button"
-          accessibilityLabel="운동 완료하고 저장"
+          accessibilityLabel={tx('운동 완료하고 저장')}
         >
           {saving ? <ActivityIndicator color={colors.ink} size="small" /> : <Text style={s.finishTxt}>완료</Text>}
         </PressableScale>
@@ -378,9 +379,9 @@ export default function SessionPlayer() {
             <Animated.View style={[s.mediaMeta, metaAnim]} pointerEvents={up ? 'none' : 'box-none'}>
               <View style={{ flex: 1 }} pointerEvents="none">
                 <Text style={s.exName} numberOfLines={1}>{e?.n ?? ''}</Text>
-                <Text style={s.exPart} numberOfLines={1}>{e && rx ? `${PART_LABEL[e.part]} · ${rxText(rx)} · 세트마다 ${rx.rir}회 여유` : ''}</Text>
+                <Text style={s.exPart} numberOfLines={1}>{e && rx ? tx('{PART_LABEL} · {rxText} · 세트마다 {rir}회 여유', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(rx), rir: rx.rir }) : ''}</Text>
               </View>
-              <PressableScale onPress={() => setPicker('swap')} hitSlop={10} accessibilityLabel="종목 교체" style={s.swapBtn}>
+              <PressableScale onPress={() => setPicker('swap')} hitSlop={10} accessibilityLabel={tx('종목 교체')} style={s.swapBtn}>
                 <Text style={s.swapLink}>종목 교체</Text>
               </PressableScale>
             </Animated.View>
@@ -391,7 +392,7 @@ export default function SessionPlayer() {
             <Text style={s.compactName} numberOfLines={1}>{e?.n ?? ''}</Text>
             <Text style={s.compactSub} numberOfLines={1}>{e && rx ? `${PART_LABEL[e.part]} · ${rxText(rx)}` : ''}</Text>
           </View>
-          <PressableScale onPress={() => settle(0)} hitSlop={10} accessibilityLabel="영상 다시 펼치기" style={s.compactBtn}>
+          <PressableScale onPress={() => settle(0)} hitSlop={10} accessibilityLabel={tx('영상 다시 펼치기')} style={s.compactBtn}>
             <Text style={s.compactBtnTxt}>영상 보기</Text>
           </PressableScale>
         </Animated.View>
@@ -413,7 +414,7 @@ export default function SessionPlayer() {
               style={[s.filmCell, active && s.filmCellActive, done && !active && s.filmCellDone]}
               onPress={() => goToEx(i)}
               accessibilityRole="button"
-              accessibilityLabel={`${i + 1}번 ${info?.n ?? ''}${done ? ', 완료' : ''}`}
+              accessibilityLabel={tx('{v}번 {v2}{v3}', { v: i + 1, v2: info?.n ?? '', v3: done ? ', 완료' : '' })}
               accessibilityState={{ selected: active }}
             >
               <Text style={[s.filmNum, active && s.filmNumActive]}>{i + 1}</Text>
@@ -424,7 +425,7 @@ export default function SessionPlayer() {
             </PressableScale>
           );
         })}
-        <PressableScale style={[s.filmCell, s.filmAdd]} onPress={() => setPicker('add')} accessibilityRole="button" accessibilityLabel="종목 추가">
+        <PressableScale style={[s.filmCell, s.filmAdd]} onPress={() => setPicker('add')} accessibilityRole="button" accessibilityLabel={tx('종목 추가')}>
           <Text style={s.filmAddTxt}>＋</Text>
           <Text style={s.filmAddLabel}>종목 추가</Text>
         </PressableScale>
@@ -447,18 +448,18 @@ export default function SessionPlayer() {
                   <ProgressRing size={52} stroke={5} color={colors.ink} progress={restTotal.current ? rest / restTotal.current : 0} animate={false} />
                 </View>
                 <View>
-                  <Text style={s.restLabel}>다음 {Math.min(completedSets + 1, cur.sets.length)}세트</Text>
+                  <Text style={s.restLabel}>{tx('다음 {v}세트', { v: Math.min(completedSets + 1, cur.sets.length) })}</Text>
                   <Text style={s.restTime} maxFontSizeMultiplier={1.2}>{fmtClock(rest)}</Text>
                 </View>
               </View>
               <View style={s.restBtns}>
-                <PressableScale style={s.skipBtn} onPress={() => (rest > 15 ? startRest(rest - 15) : stopRest())} accessibilityRole="button" accessibilityLabel="휴식 15초 줄이기">
+                <PressableScale style={s.skipBtn} onPress={() => (rest > 15 ? startRest(rest - 15) : stopRest())} accessibilityRole="button" accessibilityLabel={tx('휴식 15초 줄이기')}>
                   <Text style={s.skipTxt}>−15초</Text>
                 </PressableScale>
-                <PressableScale style={s.skipBtn} onPress={() => startRest(rest + 15)} accessibilityRole="button" accessibilityLabel="휴식 15초 늘리기">
+                <PressableScale style={s.skipBtn} onPress={() => startRest(rest + 15)} accessibilityRole="button" accessibilityLabel={tx('휴식 15초 늘리기')}>
                   <Text style={s.skipTxt}>+15초</Text>
                 </PressableScale>
-                <PressableScale style={s.skipBtn} onPress={stopRest} accessibilityRole="button" accessibilityLabel="휴식 건너뛰기">
+                <PressableScale style={s.skipBtn} onPress={stopRest} accessibilityRole="button" accessibilityLabel={tx('휴식 건너뛰기')}>
                   <Text style={s.skipTxt}>건너뛰기</Text>
                 </PressableScale>
               </View>
@@ -469,7 +470,7 @@ export default function SessionPlayer() {
                 <Text style={s.restLabel}>세트</Text>
                 <Text style={s.restTime} maxFontSizeMultiplier={1.2}>{completedSets}/{cur.sets.length}</Text>
               </View>
-              <Text style={s.restHint}>세트를 완료하면 {rx?.rest ?? 75}초 휴식이 시작됩니다</Text>
+              <Text style={s.restHint}>{tx('세트를 완료하면 {v}초 휴식이 시작됩니다', { v: rx?.rest ?? 75 })}</Text>
             </>
           )}
         </View>
@@ -515,7 +516,7 @@ export default function SessionPlayer() {
                   returnKeyType="next"
                   blurOnSubmit={false}
                   onSubmitEditing={() => focusNext(si, 'w')}
-                  accessibilityLabel={`${si + 1}세트 무게`}
+                  accessibilityLabel={tx('{v}세트 무게', { v: si + 1 })}
                 />
                 <Text style={s.setX}>×</Text>
                 <TextInput
@@ -530,9 +531,9 @@ export default function SessionPlayer() {
                   returnKeyType={isLastRow ? 'done' : 'next'}
                   blurOnSubmit={isLastRow}
                   onSubmitEditing={() => { if (!isLastRow) focusNext(si, 'r'); }}
-                  accessibilityLabel={`${si + 1}세트 횟수`}
+                  accessibilityLabel={tx('{v}세트 횟수', { v: si + 1 })}
                 />
-                <SetCheck done={st.done} now={now} label={`${si + 1}세트 완료`} onPress={() => handleToggle(si)} onLongPress={() => handleRemove(si)} />
+                <SetCheck done={st.done} now={now} label={tx('{v}세트 완료', { v: si + 1 })} onPress={() => handleToggle(si)} onLongPress={() => handleRemove(si)} />
               </View>
             );
           })}
@@ -547,7 +548,7 @@ export default function SessionPlayer() {
             disabled={session.exIdx === 0}
             onPress={() => moveEx(-1)}
             accessibilityRole="button"
-            accessibilityLabel="이전 종목"
+            accessibilityLabel={tx('이전 종목')}
             accessibilityState={{ disabled: session.exIdx === 0 }}
           >
             <Text style={s.navGhostTxt}>← 이전</Text>
@@ -562,7 +563,7 @@ export default function SessionPlayer() {
             </PressableScale>
           ) : (
             // 이 종목의 세트가 남았으면 빨강은 '지금 할 세트' 하나 — 다 끝냈을 때만 '다음'이 빨강이 된다
-            <PressableScale style={[s.navBtn, completedSets >= cur.sets.length ? s.navSolid : s.navNext]} onPress={() => moveEx(1)} accessibilityRole="button" accessibilityLabel="다음 종목">
+            <PressableScale style={[s.navBtn, completedSets >= cur.sets.length ? s.navSolid : s.navNext]} onPress={() => moveEx(1)} accessibilityRole="button" accessibilityLabel={tx('다음 종목')}>
               <Text style={completedSets >= cur.sets.length ? s.navSolidTxt : s.navNextTxt}>다음 →</Text>
             </PressableScale>
           )}
@@ -622,7 +623,7 @@ function ExercisePicker({
         <View style={{ flex: 1 }}>
           <Text style={p.title}>{mode === 'swap' ? '종목 교체' : '종목 추가'}</Text>
           <Text style={p.sub}>
-            {mode === 'swap' && cur ? `${cur.n} → 다른 종목으로` : '세션 맨 뒤에 추가됩니다'}
+            {mode === 'swap' && cur ? tx('{n} → 다른 종목으로', { n: cur.n }) : '세션 맨 뒤에 추가됩니다'}
           </Text>
         </View>
         <PressableScale style={p.close} onPress={onClose}>
@@ -632,7 +633,7 @@ function ExercisePicker({
 
       <TextInput
         style={p.search}
-        placeholder="종목 검색"
+        placeholder={tx('종목 검색')}
         placeholderTextColor={colors.muted}
         value={q}
         onChangeText={setQ}
@@ -642,9 +643,7 @@ function ExercisePicker({
       {cur && (
         <View style={p.filterRow}>
           <PressableScale haptic="select" style={[p.chip, sameOnly && p.chipOn]} onPress={() => setSameOnly(true)}>
-            <Text style={[p.chipTxt, sameOnly && p.chipTxtOn]}>
-              같은 부위 ({PART_LABEL[cur.part]})
-            </Text>
+            <Text style={[p.chipTxt, sameOnly && p.chipTxtOn]}>{tx('같은 부위 ({PART_LABEL})', { PART_LABEL: PART_LABEL[cur.part] })}</Text>
           </PressableScale>
           <PressableScale haptic="select" style={[p.chip, !sameOnly && p.chipOn]} onPress={() => setSameOnly(false)}>
             <Text style={[p.chipTxt, !sameOnly && p.chipTxtOn]}>전체</Text>

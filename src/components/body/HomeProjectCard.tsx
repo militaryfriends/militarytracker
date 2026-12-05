@@ -22,6 +22,7 @@ import { kg, pct1 } from './format';
 import { coordOf } from './avatar3d/morph';
 import { analyzeBody } from '../../utils/bodyAnalysis';
 import { expectedPoint, progressPct } from '../../utils/projection';
+import { t } from '../../i18n';
 
 export function HomeProjectCard() {
   useThemeMode();
@@ -72,12 +73,12 @@ export function HomeProjectCard() {
       expectedPoint(project.track, project.trackOffset, Math.floor(now.days / 30.44)), project.goal));
     return (
       <PressableScale style={s.card} scaleTo={PRESS_SCALE.card} onPress={() => router.push('/project/checkin')}
-        accessibilityLabel={`내 변화 프로젝트, ${project.name}, ${now.week}주차, 목표 몸까지 ${bodyPct}%`}>
+        accessibilityLabel={t('내 변화 프로젝트, {name}, {week}주차, 목표 몸까지 {bodyPct}%', { name: project.name, week: now.week, bodyPct })}>
         <Text style={s.label}>내 변화 프로젝트</Text>
         {fresh ? <Text style={s.fresh}>프로젝트가 시작되었습니다</Text> : null}
         <Text style={s.name} numberOfLines={1}>{project.name}</Text>
         <Text style={s.sub}>
-          {stopped ? '멈춤 · 다시 구독하면 이어서' : `${now.week}주차 · ${now.dueIn <= 0 ? '체크인할 때예요' : `다음 체크인 D-${now.dueIn}`}`}
+          {stopped ? '멈춤 · 다시 구독하면 이어서' : t('{week}주차 · {v}', { week: now.week, v: now.dueIn <= 0 ? '체크인할 때예요' : t('다음 체크인 D-{dueIn}', { dueIn: now.dueIn }) })}
         </Text>
         <View style={s.pair}>
           <AvatarView sex={sex} cell={now.nowCell} coord={coordOf(sex, now.nowComp.bfPct, now.nowComp.nffmi)} own bfPct={now.nowComp.bfPct} width={AV} badge="지금" />
@@ -88,8 +89,8 @@ export function HomeProjectCard() {
           <View style={[s.barFill, { width: `${Math.max(3, bodyPct)}%` }]} />
         </View>
         <View style={s.barRow}>
-          <Text style={s.small}>목표 몸까지 {bodyPct}% (예상 {expPct}%) · {project.months}개월 중 {Math.min(project.months, Math.floor(now.days / 30.44))}개월</Text>
-          <Text style={s.small}>예상 {kg(project.end.weightKg)}kg · 체지방 {pct1(project.end.bfPct)}%</Text>
+          <Text style={s.small}>{t('목표 몸까지 {bodyPct}% (예상 {expPct}%) · {months}개월 중 {months2}개월', { bodyPct, expPct, months: project.months, months2: Math.min(project.months, Math.floor(now.days / 30.44)) })}</Text>
+          <Text style={s.small}>{t('예상 {kg}kg · 체지방 {pct1}%', { kg: kg(project.end.weightKg), pct1: pct1(project.end.bfPct) })}</Text>
         </View>
       </PressableScale>
     );
@@ -98,10 +99,10 @@ export function HomeProjectCard() {
   if (analysis && freeNow && rec) {
     return (
       <PressableScale style={s.card} scaleTo={PRESS_SCALE.card} onPress={() => router.push('/project')}
-        accessibilityLabel={`내 변화 프로젝트, 추천 ${rec.name} ${rec.months}개월, 프로젝트 4가지 보기`}>
+        accessibilityLabel={t('내 변화 프로젝트, 추천 {name} {months}개월, 프로젝트 4가지 보기', { name: rec.name, months: rec.months })}>
         <Text style={s.label}>내 변화 프로젝트</Text>
         <Text style={s.name} numberOfLines={1}>{rec.recommended ? '추천' : '내가 고른 카드'} · {rec.name}</Text>
-        <Text style={s.sub}>{rec.months}개월 · {kg(rec.end.weightKg)}kg · 체지방 {pct1(rec.end.bfPct)}%</Text>
+        <Text style={s.sub}>{t('{months}개월 · {kg}kg · 체지방 {pct1}%', { months: rec.months, kg: kg(rec.end.weightKg), pct1: pct1(rec.end.bfPct) })}</Text>
         <View style={s.pair}>
           <AvatarView sex={analysis.input.sex} cell={freeNow.cell} coord={freeNow.coord} own width={AV} badge="지금" />
           <Ionicons name="arrow-forward" size={16} color={colors.muted} />
@@ -114,7 +115,7 @@ export function HomeProjectCard() {
 
   return (
     <PressableScale style={s.card} scaleTo={PRESS_SCALE.card} onPress={() => router.push('/project/new')}
-      accessibilityLabel="내 몸 계산하기, 지금 몸과 목표 몸 4가지를 계산해요">
+      accessibilityLabel={t('내 몸 계산하기, 지금 몸과 목표 몸 4가지를 계산해요')}>
       <Text style={s.label}>내 변화 프로젝트</Text>
       <Text style={s.name}>내 몸 계산하기</Text>
       <Text style={s.sub}>키 · 체중 · 허리로 지금 몸을 3D 로 만들고, 목표 몸 4가지와 걸리는 기간을 계산해요</Text>

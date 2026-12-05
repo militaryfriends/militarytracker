@@ -19,6 +19,7 @@ import { savePlan } from '../../../src/services/authService';
 import { useAppStore } from '../../../src/stores/appStore';
 import { useAuthStore } from '../../../src/stores/authStore';
 import { PressableScale, PRESS_SCALE } from '../../../src/ui';
+import { t } from '../../../src/i18n';
 
 export default function RoutineDetailScreen() {
   useThemeMode();
@@ -48,7 +49,7 @@ export default function RoutineDetailScreen() {
     if (!routine) return;
     if (!plan) { void apply(); return; }
     const hasAddons = plan.days.some((d) => (d.addons ?? []).length > 0);
-    showAlert('플랜을 바꿀까요?', `지금 플랜이 ${routine.name}(주 ${routine.daysPerWeek}일)으로 바뀌어요.${hasAddons ? ' 붙여 둔 부위 집중 묶음은 새 플랜의 맞는 요일로 옮겨 드려요.' : ''}`, [
+    showAlert('플랜을 바꿀까요?', t('지금 플랜이 {name}(주 {daysPerWeek}일)으로 바뀌어요.{v}', { name: routine.name, daysPerWeek: routine.daysPerWeek, v: hasAddons ? ' 붙여 둔 부위 집중 묶음은 새 플랜의 맞는 요일로 옮겨 드려요.' : '' }), [
       { text: '취소', style: 'cancel' },
       { text: '바꾸기', onPress: () => { void apply(); } },
     ]);
@@ -64,7 +65,7 @@ export default function RoutineDetailScreen() {
       const { plan: next, moved } = carryAddons(plan, fresh, addonSource, addonSkip(useAppStore.getState().profile));
       await savePlan(user.uid, next);
       setPlan(next);
-      showAlert('적용 완료', `${routine.name} 루틴이 내 플랜으로 설정되었습니다.${moved.length ? ` 붙여 둔 ${moved.join(' · ')}도 옮겼어요.` : ''}`);
+      showAlert('적용 완료', t('{name} 루틴이 내 플랜으로 설정되었습니다.{v}', { name: routine.name, v: moved.length ? t(' 붙여 둔 {join}도 옮겼어요.', { join: moved.join(' · ') }) : '' }));
     } catch {
       showAlert('오류', '루틴 적용에 실패했습니다.');
     } finally {
@@ -79,8 +80,8 @@ export default function RoutineDetailScreen() {
       <Screen>
         <TopBar title={routine.name} onBack={() => router.back()} />
         <Body>
-          <Text style={s.kicker}>부위 집중 · {routine.group}</Text>
-          <Text style={s.subtitle}>{list.length}동작 · 약 {sessionMinutes(list, (useAppStore.getState().profile?.level ?? 2) as 1 | 2 | 3)}분 · {LEVEL_LABEL[routine.level]} · 주 1~2회</Text>
+          <Text style={s.kicker}>{t('부위 집중 · {group}', { group: routine.group })}</Text>
+          <Text style={s.subtitle}>{t('{length}동작 · 약 {sessionMinutes}분 · {LEVEL_LABEL} · 주 1~2회', { length: list.length, sessionMinutes: sessionMinutes(list, (useAppStore.getState().profile?.level ?? 2) as 1 | 2 | 3), LEVEL_LABEL: LEVEL_LABEL[routine.level] })}</Text>
           <Text style={s.desc}>{routine.desc}</Text>
           {routine.days.length > 1 ? (
             <View style={{ marginTop: 14 }}>
@@ -88,10 +89,10 @@ export default function RoutineDetailScreen() {
                 value={String(dayPick)} onChange={(v) => setDayPick(Number(v))} />
             </View>
           ) : null}
-          <SectionLabel>{list.length}동작</SectionLabel>
+          <SectionLabel>{t('{length}동작', { length: list.length })}</SectionLabel>
           {list.map((e, i) => (
             <PressableScale key={e.id} scaleTo={PRESS_SCALE.card} style={s.exRow} onPress={() => router.push(`/exercise/${e.id}`)}
-              accessibilityRole="button" accessibilityLabel={`${i + 1}번째, ${e.n}`}>
+              accessibilityRole="button" accessibilityLabel={t('{v}번째, {n}', { v: i + 1, n: e.n })}>
               <Text style={s.exNum}>{i + 1}</Text>
               <ExerciseMedia exId={e.id} rounded={10} style={s.exThumb} dim={0.3} />
               <View style={{ flex: 1 }}>
@@ -118,9 +119,9 @@ export default function RoutineDetailScreen() {
         <Text style={s.desc}>{routine.desc}</Text>
 
         <View style={s.statRow}>
-          <Stat value={`주 ${routine.daysPerWeek}일`} label="빈도" />
-          <Stat value={`${routine.days.length}개`} label="데이" />
-          <Stat value={`${routineExCount(routine)}종목`} label="총 종목" />
+          <Stat value={t('주 {daysPerWeek}일', { daysPerWeek: routine.daysPerWeek })} label="빈도" />
+          <Stat value={t('{length}개', { length: routine.days.length })} label="데이" />
+          <Stat value={t('{routineExCount}종목', { routineExCount: routineExCount(routine) })} label="총 종목" />
         </View>
 
         <SectionLabel>데이 구성</SectionLabel>
@@ -136,7 +137,7 @@ export default function RoutineDetailScreen() {
                 <View style={s.dayNumBox}><Text style={s.dayNum}>{i + 1}</Text></View>
                 <View style={{ flex: 1 }}>
                   <Text style={s.dayName}>{d.name}</Text>
-                  <Text style={s.dayFocus}>{d.focus} · {list.length}종목</Text>
+                  <Text style={s.dayFocus}>{t('{focus} · {length}종목', { focus: d.focus, length: list.length })}</Text>
                 </View>
                 <Text style={s.chev}>›</Text>
               </View>

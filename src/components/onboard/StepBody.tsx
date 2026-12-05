@@ -15,6 +15,7 @@ import { parseNum } from '../../utils/body';
 import type { InbodyDraft } from '../../stores/onboardDraft';
 import { StepHead } from './basicSteps';
 import { o } from './styles';
+import { t } from '../../i18n';
 
 export interface BodyErrors {
   waist?: string | null;
@@ -33,7 +34,7 @@ export function AccuracyMeter({ accuracy, compact = false }: { accuracy: Accurac
   if (compact) {
     // 결과 화면용 한 줄 — "정확도 ●●○ 좋음"
     return (
-      <View style={m.compact} accessibilityRole="text" accessibilityLabel={`정확도 ${ACCURACY_LABEL[accuracy]}`}>
+      <View style={m.compact} accessibilityRole="text" accessibilityLabel={t('정확도 {ACCURACY_LABEL}', { ACCURACY_LABEL: ACCURACY_LABEL[accuracy] })}>
         <Text style={m.compactLabel}>정확도</Text>
         {[1, 2, 3].map((i) => <View key={i} style={[m.dot, i <= n && m.dotOn]} />)}
         <Text style={m.compactValue}>{ACCURACY_LABEL[accuracy]}</Text>
@@ -41,7 +42,7 @@ export function AccuracyMeter({ accuracy, compact = false }: { accuracy: Accurac
     );
   }
   return (
-    <View style={m.row} accessibilityRole="text" accessibilityLabel={`정확도 ${ACCURACY_LABEL[accuracy]}`}>
+    <View style={m.row} accessibilityRole="text" accessibilityLabel={t('정확도 {ACCURACY_LABEL}', { ACCURACY_LABEL: ACCURACY_LABEL[accuracy] })}>
       <Text style={m.label}>정확도</Text>
       <View style={m.bars}>
         {[1, 2, 3].map((i) => <Bar key={i} on={i <= n} />)}
@@ -97,8 +98,8 @@ export function StepBody({
       </View>
       <TextInput
         style={[o.input, errors.waist && o.inputErr]}
-        placeholder="예: 84" placeholderTextColor={colors.muted} keyboardType="decimal-pad"
-        value={waist} onChangeText={onWaist} accessibilityLabel="허리둘레 (cm)"
+        placeholder={t('예: 84')} placeholderTextColor={colors.muted} keyboardType="decimal-pad"
+        value={waist} onChangeText={onWaist} accessibilityLabel={t('허리둘레 (cm)')}
       />
       {errors.waist ? <Text style={o.err}>{errors.waist}</Text> : <Text style={s.hint}>배꼽 높이에서, 숨을 내쉬고, 줄자가 파고들지 않게 재요. 바지 사이즈와 달라요.</Text>}
       {!errors.waist && mismatch ? <Text style={o.warn} accessibilityLiveRegion="polite">{mismatch}</Text> : null}
@@ -118,7 +119,7 @@ export function StepBody({
           trackColor={{ false: colors.line2, true: colors.ink }}
           thumbColor={inbody.on ? colors.bg : colors.mid}
           {...webSwitch(colors.bg)}
-          accessibilityLabel="인바디 결과가 있어요"
+          accessibilityLabel={t('인바디 결과가 있어요')}
         />
       </View>
 
@@ -129,13 +130,13 @@ export function StepBody({
               <Text style={o.label}>체지방률 (%)</Text>
               <TextInput style={[o.input, errors.bf && o.inputErr]} placeholder="22.5" placeholderTextColor={colors.muted}
                 keyboardType="decimal-pad" value={inbody.bf} onChangeText={(v) => onInbody({ ...inbody, bf: v })}
-                accessibilityLabel="체지방률 (%)" />
+                accessibilityLabel={t('체지방률 (%)')} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={o.label}>골격근량 (kg)</Text>
               <TextInput style={[o.input, errors.smm && o.inputErr]} placeholder="32.1" placeholderTextColor={colors.muted}
                 keyboardType="decimal-pad" value={inbody.smm} onChangeText={(v) => onInbody({ ...inbody, smm: v })}
-                accessibilityLabel="골격근량 (kg)" />
+                accessibilityLabel={t('골격근량 (kg)')} />
             </View>
           </View>
           {errors.bf ? <Text style={o.err}>{errors.bf}</Text> : null}
@@ -143,27 +144,27 @@ export function StepBody({
           <Text style={o.label}>측정일</Text>
           <TextInput style={[o.input, errors.date && o.inputErr]} placeholder="YYYY-MM-DD" placeholderTextColor={colors.muted}
             keyboardType="numbers-and-punctuation" value={inbody.date} onChangeText={(v) => onInbody({ ...inbody, date: v })}
-            maxLength={10} accessibilityLabel="측정일 (YYYY-MM-DD)" />
+            maxLength={10} accessibilityLabel={t('측정일 (YYYY-MM-DD)')} />
           {errors.date ? <Text style={o.err}>{errors.date}</Text> : errors.stale ? <Text style={o.warn}>오래된 결과는 정확도가 떨어져요</Text> : null}
         </View>
       ) : null}
 
       <Modal visible={guide} transparent animationType="slide" onRequestClose={() => setGuide(false)}>
-        <Pressable style={s.scrim} onPress={() => setGuide(false)} accessibilityRole="button" accessibilityLabel="닫기" />
+        <Pressable style={s.scrim} onPress={() => setGuide(false)} accessibilityRole="button" accessibilityLabel={t('닫기')} />
         <View style={s.sheet}>
           <Text style={s.sheetTitle}>허리둘레 재는 법</Text>
           <Text style={s.sheetTxt}>배꼽 높이에서, 숨을 편하게 내쉬고, 줄자가 파고들지 않게 잽니다.</Text>
           <Text style={[o.label, { marginTop: 18 }]}>줄자가 없으면 — 바지 허리 사이즈(인치) × 2.54</Text>
           <View style={s.inchRow}>
-            <TextInput style={[o.input, { flex: 1 }]} placeholder="예: 32" placeholderTextColor={colors.muted}
-              keyboardType="decimal-pad" value={inch} onChangeText={setInch} accessibilityLabel="바지 허리 사이즈 (인치)" />
+            <TextInput style={[o.input, { flex: 1 }]} placeholder={t('예: 32')} placeholderTextColor={colors.muted}
+              keyboardType="decimal-pad" value={inch} onChangeText={setInch} accessibilityLabel={t('바지 허리 사이즈 (인치)')} />
             <PressableScale dimDisabled={false}
               style={[s.inchBtn, !(inchCm > 0) && o.btnOff]}
               disabled={!(inchCm > 0)}
               onPress={() => { onWaist(String(Math.round(inchCm * 10) / 10)); setGuide(false); setInch(''); }}
               accessibilityRole="button"
             >
-              <Text style={s.inchBtnTxt}>{inchCm > 0 ? `${Math.round(inchCm * 10) / 10}cm 넣기` : 'cm 로 바꾸기'}</Text>
+              <Text style={s.inchBtnTxt}>{inchCm > 0 ? t('{v}cm 넣기', { v: Math.round(inchCm * 10) / 10 }) : 'cm 로 바꾸기'}</Text>
             </PressableScale>
           </View>
           <Text style={[s.hint, { marginTop: 8 }]}>바지 사이즈는 실제 배꼽 둘레보다 작게 나오는 경우가 많아요. 줄자가 더 정확해요.</Text>

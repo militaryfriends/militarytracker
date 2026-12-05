@@ -12,6 +12,7 @@ import { colors, themed, useThemeMode } from '../../theme';
 import { GhostBtn } from '../ui';
 import { nativeRev, NATIVE_REV_BIO } from '../../utils/nativeBuild';
 import { PHOTO_FIT_URL, parsePhotoFitMessage, type PhotoFitHostProps } from './photoFitHost';
+import { t } from '../../i18n';
 
 /**
  * 웹뷰 모듈이 든 빌드인가. **모듈은 든 빌드에서만 불러온다** — react-native-webview 는 불러오는 순간 네이티브 모듈을 찾아서,
@@ -65,7 +66,7 @@ export function PhotoFitWebView({ params, onMessage }: PhotoFitHostProps) {
       ) : null}
       {state === 'error' ? (
         <View style={[s.cover, { backgroundColor: colors.bg }]}>
-          <Text style={s.txt}>화면을 불러오지 못했어요.{'\n'}연결을 확인하고 다시 해 주세요.</Text>
+          <Text style={s.txt}>{t('화면을 불러오지 못했어요.\n연결을 확인하고 다시 해 주세요.')}</Text>
           <GhostBtn label="다시 불러오기" onPress={() => { setState('loading'); setRound((r) => r + 1); }} style={{ marginTop: 16, alignSelf: 'center', paddingHorizontal: 28 }} />
           <GhostBtn label="돌아가기" onPress={() => onMessage({ type: 'back' })} style={{ marginTop: 10, alignSelf: 'center', paddingHorizontal: 28 }} />
         </View>

@@ -15,6 +15,7 @@ import { useMediaItems, useMediaEntry } from '../../src/stores/mediaStore';
 import ExerciseMedia from '../../src/components/ExerciseMedia';
 import { PressableScale, PRESS_SCALE } from '../../src/ui';
 import { TabFade } from '../../src/components/TabBar';
+import { t } from '../../src/i18n';
 
 type Filter = Part | '전체' | '영상';
 
@@ -65,16 +66,16 @@ export default function FormScreen() {
       <View style={s.searchWrap}>
         <TextInput
           style={s.search}
-          placeholder="종목 검색 (예: 벤치, 광배)"
+          placeholder={t('종목 검색 (예: 벤치, 광배)')}
           placeholderTextColor={colors.placeholder}
           value={q}
           onChangeText={setQ}
           autoCorrect={false}
           returnKeyType="search"
-          accessibilityLabel="종목 검색"
+          accessibilityLabel={t('종목 검색')}
         />
         {q.length > 0 && (
-          <PressableScale style={s.clear} onPress={() => setQ('')} hitSlop={10} accessibilityRole="button" accessibilityLabel="검색어 지우기">
+          <PressableScale style={s.clear} onPress={() => setQ('')} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('검색어 지우기')}>
             <Text style={s.clearTxt}>✕</Text>
           </PressableScale>
         )}
@@ -131,7 +132,7 @@ const Card = memo(function Card({ ex, onPress }: { ex: Exercise; onPress: (id: s
         {/* 회색 한 톤 글자 한 줄(검수 3 — 컬러 칩 · 기호를 뺐다) */}
         {video || form ? (
           <Text style={s.metaLine} numberOfLines={1}>
-            {[video ? '영상' : null, form ? `실수 ${form.w.length} · 포인트 ${form.c.length}` : null].filter(Boolean).join(' · ')}
+            {[video ? '영상' : null, form ? t('실수 {length} · 포인트 {length2}', { length: form.w.length, length2: form.c.length }) : null].filter(Boolean).join(' · ')}
           </Text>
         ) : null}
       </View>

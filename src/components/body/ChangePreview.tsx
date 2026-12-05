@@ -14,6 +14,7 @@ import { AvatarView } from './AvatarView';
 import { has3D } from './avatar3d/Avatar3D';
 import { coordOf, lerpCoord } from './avatar3d/morph';
 import { kg, pct1 } from './format';
+import { t } from '../../i18n';
 
 const PLAY_MS = 2200;
 
@@ -87,12 +88,12 @@ export function ChangePreview({
       <View style={s.row}>
         <AvatarView sex={sex} cell={pt.cell} coord={pt.coord} own bfPct={pt.bfPct} width={avW} live morphMs={220}
           badge={month === 0 ? '지금' : '예상'}
-          label={`${month === 0 ? '지금' : `${month}개월 뒤 예상`} 몸, ${kg(pt.weightKg)}kg, 체지방 ${pct1(pt.bfPct)}%`} />
+          label={t('{v} 몸, {kg}kg, 체지방 {pct1}%', { v: month === 0 ? '지금' : t('{month}개월 뒤 예상', { month }), kg: kg(pt.weightKg), pct1: pct1(pt.bfPct) })} />
         <View style={s.info}>
           <Text style={s.title} numberOfLines={2}>{title}</Text>
-          <Text style={s.when}>{month === 0 ? '지금' : `${month}개월 뒤`}</Text>
+          <Text style={s.when}>{month === 0 ? '지금' : t('{month}개월 뒤', { month })}</Text>
           <Text style={s.num}>{kg(pt.weightKg)}kg</Text>
-          <Text style={s.bf}>체지방 {pct1(pt.bfPct)}%</Text>
+          <Text style={s.bf}>{t('체지방 {pct1}%', { pct1: pct1(pt.bfPct) })}</Text>
           <Text style={s.hint}>{has3D(sex) ? '몸을 좌우로 밀면 돌아가요\n아래 막대로 달을 바꿔 보세요' : '아래 막대로 달을 바꿔 보세요'}</Text>
         </View>
       </View>
@@ -106,8 +107,8 @@ export function ChangePreview({
         onResponderMove={seek}
         accessible
         accessibilityRole="adjustable"
-        accessibilityLabel="개월 선택"
-        accessibilityValue={{ min: 0, max: months, now: month, text: month === 0 ? '지금' : `${month}개월 뒤` }}
+        accessibilityLabel={t('개월 선택')}
+        accessibilityValue={{ min: 0, max: months, now: month, text: month === 0 ? '지금' : t('{month}개월 뒤', { month }) }}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
         onAccessibilityAction={(e) => {
           playing.current = false;
@@ -121,7 +122,7 @@ export function ChangePreview({
       </View>
       <View style={s.ends} pointerEvents="none">
         <Text style={s.endTxt}>지금</Text>
-        <Text style={s.endTxt}>{months}개월</Text>
+        <Text style={s.endTxt}>{t('{months}개월', { months })}</Text>
       </View>
     </View>
   );

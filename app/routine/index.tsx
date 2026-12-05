@@ -20,6 +20,7 @@ import { useAppStore } from '../../src/stores/appStore';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { ProBadge } from '../../src/components/ProLock';
 import { PressableScale, PRESS_SCALE } from '../../src/ui';
+import { t as tx } from '../../src/i18n';
 
 /** 루틴마다 대표 종목 하나 — 앞 루틴이 이미 쓴 종목이면 그다음(카드마다 다른 그림) */
 /** 분할 루틴 보여 주는 순서 — 많이 찾는 것부터(5분할 · 푸시풀레그 · 상하체 · 3분할 …) */
@@ -113,14 +114,14 @@ export default function RoutineListScreen() {
           <TextInput
             value={q}
             onChangeText={setQ}
-            placeholder="부위 · 종목으로 찾기 (예: 삼두, 덤벨)"
+            placeholder={tx('부위 · 종목으로 찾기 (예: 삼두, 덤벨)')}
             placeholderTextColor={colors.muted}
             style={s.searchInput}
             returnKeyType="search"
-            accessibilityLabel="루틴 검색"
+            accessibilityLabel={tx('루틴 검색')}
           />
           {searching ? (
-            <PressableScale onPress={() => setQ('')} hitSlop={10} accessibilityRole="button" accessibilityLabel="검색어 지우기">
+            <PressableScale onPress={() => setQ('')} hitSlop={10} accessibilityRole="button" accessibilityLabel={tx('검색어 지우기')}>
               <Ionicons name="close-circle" size={18} color={colors.muted} />
             </PressableScale>
           ) : null}
@@ -134,7 +135,7 @@ export default function RoutineListScreen() {
         )}
 
         {searching && !splits.length && !focus.length ? (
-          <Text style={s.empty}>“{q.trim()}”에 맞는 루틴이 없어요. 부위나 종목 이름으로 찾아 보세요.</Text>
+          <Text style={s.empty}>{tx('“{trim}”에 맞는 루틴이 없어요. 부위나 종목 이름으로 찾아 보세요.', { trim: q.trim() })}</Text>
         ) : null}
 
         {focusFirst ? <>{focusSection}{splitSection}</> : <>{splitSection}{focusSection}</>}
@@ -181,7 +182,7 @@ function SplitCard({ r, current, recommended, onPress }: { r: Routine; current: 
         {r.tags.map((t) => (
           <View key={t} style={s.tag}><Text style={s.tagTxt}>{t}</Text></View>
         ))}
-        <View style={s.tag}><Text style={s.tagTxt}>{routineExCount(r)}종목</Text></View>
+        <View style={s.tag}><Text style={s.tagTxt}>{tx('{routineExCount}종목', { routineExCount: routineExCount(r) })}</Text></View>
       </View>
     </PressableScale>
   );
@@ -195,7 +196,7 @@ function FocusCard({ r, lv, attached, grid, onPress }: { r: Routine; lv: 1 | 2 |
   const home = r.place.length === 1 && r.place[0] === 'home';
   return (
     <PressableScale scaleTo={PRESS_SCALE.card} style={grid ? s.fGrid : s.fCard} onPress={onPress}
-      accessibilityRole="button" accessibilityLabel={`${r.name}, ${ex.length}동작, ${LEVEL_LABEL[r.level]}${attached ? ', 붙어 있음' : ''}`}>
+      accessibilityRole="button" accessibilityLabel={tx('{name}, {length}동작, {LEVEL_LABEL}{v}', { name: r.name, length: ex.length, LEVEL_LABEL: LEVEL_LABEL[r.level], v: attached ? ', 붙어 있음' : '' })}>
       <View style={s.fThumb}>
         {cover ? <ExerciseMedia exId={cover} rounded={0} dim={0.1} style={s.fThumbImg} /> : null}
         {attached ? (
@@ -204,7 +205,7 @@ function FocusCard({ r, lv, attached, grid, onPress }: { r: Routine; lv: 1 | 2 |
       </View>
       <Text style={s.fName} numberOfLines={2}>{r.name}</Text>
       <Text style={s.fMeta}>
-        {r.days.length > 1 ? `${r.days.length}세션` : `${ex.length}동작 · 약 ${sessionMinutes(ex, lv)}분`} · {LEVEL_LABEL[r.level]}{home ? ' · 집' : ''}
+        {r.days.length > 1 ? tx('{length}세션', { length: r.days.length }) : tx('{length}동작 · 약 {sessionMinutes}분', { length: ex.length, sessionMinutes: sessionMinutes(ex, lv) })} · {LEVEL_LABEL[r.level]}{home ? ' · 집' : ''}
       </Text>
     </PressableScale>
   );

@@ -35,6 +35,7 @@ import { OFFER_LABEL, waitlistOffer } from '../utils/waitlistOffer';
 import { showAlert } from '../utils/alert';
 import { latestServerCreatedAt, mergeByCreatedAt, replaceWithFresh, userSignature } from '../utils/merge';
 import type { User } from '../types';
+import { t } from '../i18n';
 
 /** 기기에 들고 있는 개수 — appStore partialize 와 같다 */
 const LOGS_KEEP = 60;
@@ -267,10 +268,10 @@ function greet(u: User) {
         if (w) {
           showAlert(
             '대기자 명단에 있으시네요!',
-            `결제 수단을 등록하시면 ${OFFER_LABEL[w]}이 무료로 지급됩니다. 언제든 취소하실 수 있습니다.`,
+            t('결제 수단을 등록하시면 {OFFER_LABEL}이 무료로 지급됩니다. 언제든 취소하실 수 있습니다.', { OFFER_LABEL: OFFER_LABEL[w] }),
             [
               { text: '나중에', style: 'cancel' },
-              { text: `${OFFER_LABEL[w]} 무료 받기`, onPress: () => router.push('/subscribe') },
+              { text: t('{OFFER_LABEL} 무료 받기', { OFFER_LABEL: OFFER_LABEL[w] }), onPress: () => router.push('/subscribe') },
             ],
           );
         } else if (next.waitlist === 'claimed') {

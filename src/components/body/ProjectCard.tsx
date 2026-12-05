@@ -12,6 +12,7 @@ import type { StoredProject } from '../../types';
 import { AvatarView } from './AvatarView';
 import { coordOf } from './avatar3d/morph';
 import { kg, pct1, practiceLine, reachLine } from './format';
+import { t } from '../../i18n';
 
 export function ProjectCard({
   sex, project, fromCell, selected, onPress, days, compact = false,
@@ -38,15 +39,15 @@ export function ProjectCard({
         width={compact ? 64 : 92}
         badge="예상"
         fadeFrom={selected && !compact ? fromCell : null}
-        label={`예상 몸, ${kg(p.end.weightKg)}kg, 체지방 ${pct1(p.end.bfPct)}%`}
+        label={t('예상 몸, {kg}kg, 체지방 {pct1}%', { kg: kg(p.end.weightKg), pct1: pct1(p.end.bfPct) })}
       />
       <View style={s.info}>
         <View style={s.head}>
           <Text style={s.name} numberOfLines={2}>{p.name}</Text>
         </View>
-        <View style={s.monthPill}><Text style={s.monthTxt}>{p.months}개월</Text></View>
-        <Text style={s.num}>{kg(p.end.weightKg)}kg · 체지방 {pct1(p.end.bfPct)}%</Text>
-        {p.end.waistCm ? <Text style={s.waist}>허리 약 {Math.round(p.end.waistCm)}cm (참고)</Text> : null}
+        <View style={s.monthPill}><Text style={s.monthTxt}>{t('{months}개월', { months: p.months })}</Text></View>
+        <Text style={s.num}>{t('{kg}kg · 체지방 {pct1}%', { kg: kg(p.end.weightKg), pct1: pct1(p.end.bfPct) })}</Text>
+        {p.end.waistCm ? <Text style={s.waist}>{t('허리 약 {waistCm}cm (참고)', { waistCm: Math.round(p.end.waistCm) })}</Text> : null}
         <Text style={[s.reach, p.reachesGoal && s.reachOn]}>{reachLine(p)}</Text>
         {!compact ? <Text style={s.practice}>{practiceLine(p.nutrition, days)}</Text> : null}
         {!compact && days <= 2 ? <Text style={s.faster}>주 3회 이상이면 더 빨라져요</Text> : null}
@@ -65,7 +66,7 @@ export function ProjectCard({
       style={[s.card, selected && s.cardOn, compact && s.cardCompact]}
       accessibilityRole="radio"
       accessibilityState={{ selected }}
-      accessibilityLabel={`${p.name}, ${p.months}개월, 예상 ${kg(p.end.weightKg)}kg 체지방 ${pct1(p.end.bfPct)}%, ${reachLine(p)}${p.recommended ? ', 추천' : ''}`}
+      accessibilityLabel={t('{name}, {months}개월, 예상 {kg}kg 체지방 {pct1}%, {reachLine}{v}', { name: p.name, months: p.months, kg: kg(p.end.weightKg), pct1: pct1(p.end.bfPct), reachLine: reachLine(p), v: p.recommended ? ', 추천' : '' })}
     >
       {body}
     </PressableScale>
@@ -126,7 +127,7 @@ export function ProjectGridCard({
       style={[g.card, { width }, selected && g.cardOn]}
       accessibilityRole="radio"
       accessibilityState={{ selected }}
-      accessibilityLabel={`${p.name}, ${p.months}개월, 예상 ${kg(p.end.weightKg)}kg, 하루 ${p.nutrition.kcal}킬로칼로리${p.recommended ? ', 추천' : ''}${dim && p.fit?.reason ? `, ${p.fit.reason}` : ''}${!dim && p.fit?.note ? `, ${p.fit.note}` : ''}`}
+      accessibilityLabel={t('{name}, {months}개월, 예상 {kg}kg, 하루 {n}킬로칼로리{v}{v2}{v3}', { name: p.name, months: p.months, kg: kg(p.end.weightKg), n: p.nutrition.kcal, v: p.recommended ? ', 추천' : '', v2: dim && p.fit?.reason ? `, ${p.fit.reason}` : '', v3: !dim && p.fit?.note ? `, ${p.fit.note}` : '' })}
     >
       <View style={[g.avatar, dim && g.dim]}>
         <AvatarView
@@ -137,18 +138,18 @@ export function ProjectGridCard({
           bfPct={p.end.bfPct}
           width={avatarW}
           badge="예상"
-          label={`예상 몸, ${kg(p.end.weightKg)}kg, 체지방 ${pct1(p.end.bfPct)}%`}
+          label={t('예상 몸, {kg}kg, 체지방 {pct1}%', { kg: kg(p.end.weightKg), pct1: pct1(p.end.bfPct) })}
         />
       </View>
       <View style={dim ? g.dim : undefined}>
         <Text style={g.name} numberOfLines={1}>{p.name}</Text>
-        <Text style={g.months}>{p.months}개월 · {kg(p.end.weightKg)}kg</Text>
-        <Text style={g.kcal}>하루 {p.nutrition.kcal.toLocaleString('ko-KR')}kcal</Text>
+        <Text style={g.months}>{t('{months}개월 · {kg}kg', { months: p.months, kg: kg(p.end.weightKg) })}</Text>
+        <Text style={g.kcal}>{t('하루 {n}kcal', { n: p.nutrition.kcal.toLocaleString('ko-KR') })}</Text>
         {p.how ? <Text style={g.how} numberOfLines={2}>{p.how}</Text> : null}
         {/* 빠른 첫 승리 — 6개월 뒤 몸(큰 변신) 아래에 4주 뒤 변화(당장 손에 잡히는 보상) */}
         {typeof p.firstMonthKg === 'number' && Math.abs(p.firstMonthKg) >= 0.2
           && (p.strategy?.startsWith('cut') ? p.firstMonthKg < 0 : p.firstMonthKg > 0) ? (
-          <Text style={g.first} numberOfLines={1}>첫 달 {p.firstMonthKg > 0 ? '+' : '−'}{Math.abs(p.firstMonthKg).toFixed(1)}kg</Text>
+          <Text style={g.first} numberOfLines={1}>{t('첫 달 {v}{n}kg', { v: p.firstMonthKg > 0 ? '+' : '−', n: Math.abs(p.firstMonthKg).toFixed(1) })}</Text>
         ) : null}
       </View>
       {dim && p.fit?.reason ? <Text style={g.reason} numberOfLines={3}>{p.fit.reason}</Text> : null}

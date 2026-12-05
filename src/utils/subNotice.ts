@@ -16,6 +16,7 @@
  *  · 이미 지난 시각은 뺀다(now 기준 1분 뒤부터). 시각은 기기 현지 시간.
  */
 import type { Subscription } from '../types';
+import { t as tx } from '../i18n';
 
 export interface SubNotice {
   key: string;
@@ -34,7 +35,7 @@ export function deadlineLabel(d: Date): string {
   const m = d.getMinutes();
   const ampm = h < 12 ? '오전' : '오후';
   const h12 = h % 12 === 0 ? 12 : h % 12;
-  return `${d.getMonth() + 1}월 ${d.getDate()}일 ${ampm} ${h12}시${m ? ` ${m}분` : ''}`;
+  return tx('{v}월 {getDate}일 {ampm} {h12}시{v2}', { v: d.getMonth() + 1, getDate: d.getDate(), ampm, h12, v2: m ? tx(' {m}분', { m }) : '' });
 }
 
 const noonOf = (t: number, daysBefore: number) => {
@@ -57,7 +58,7 @@ export function subNotices(sub: Subscription | null | undefined, now: number = D
   if (sub.status === 'trial') {
     const deadline = end - DAY;
     const label = deadlineLabel(new Date(deadline));
-    const body = `${label}까지 해지하지 않으면 구독이 이어지고 결제돼요. 해지는 설정 › 구독 관리에서.`;
+    const body = tx('{label}까지 해지하지 않으면 구독이 이어지고 결제돼요. 해지는 설정 › 구독 관리에서.', { label });
     if (end - now > 9 * DAY) {
       push({ key: 'trial-7', at: noonOf(deadline, 7), title: '무료 체험이 일주일 남았어요', body }, deadline);
     }
@@ -76,13 +77,13 @@ export function subNotices(sub: Subscription | null | undefined, now: number = D
   }
 
   // 해지 예약 — 남은 기간이 끝나면 무료 플랜
-  const endLabel = `${new Date(end).getMonth() + 1}월 ${new Date(end).getDate()}일`;
+  const endLabel = tx('{v}월 {getDate}일', { v: new Date(end).getMonth() + 1, getDate: new Date(end).getDate() });
   for (const d of [3, 1]) {
     push({
       key: `canceled-${d}`,
       at: noonOf(end, d),
-      title: d === 1 ? '구독이 내일 끝나요' : `구독이 ${KO_DAYS[d]} 뒤 끝나요`,
-      body: `${endLabel}부터 무료 플랜이에요. 기록은 그대로 남아요.`,
+      title: d === 1 ? '구독이 내일 끝나요' : tx('구독이 {KO_DAYS} 뒤 끝나요', { KO_DAYS: KO_DAYS[d] }),
+      body: tx('{endLabel}부터 무료 플랜이에요. 기록은 그대로 남아요.', { endLabel }),
     }, end);
   }
   return out;

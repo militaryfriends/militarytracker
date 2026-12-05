@@ -22,6 +22,7 @@ import { carryAddons } from '../../src/utils/planAddons';
 import { addonSkip } from '../../src/utils/addonFilter';
 import { addonSource } from '../../src/data/routines';
 import { useOnboardDraft } from '../../src/stores/onboardDraft';
+import { t } from '../../src/i18n';
 
 export default function ProfileEditScreen() {
   useThemeMode();
@@ -116,7 +117,7 @@ export default function ProfileEditScreen() {
       // 장소 · 기구가 바뀌었으면 지금 루틴을 새 기구에 맞출지 묻는다(없는 기구 종목이 루틴에 남지 않게)
       const kitChanged = profile && (profile.env !== p.env || kitSummary(profile) !== kitSummary(p));
       if (kitChanged && plan) {
-        showAlert('루틴도 바꿀까요?', `${kitSummary(p)} 기준으로 운동 루틴을 다시 짭니다. 지금 루틴은 되돌릴 수 없어요.${plan.days.some((d) => (d.addons ?? []).length) ? ' 붙여 둔 부위 집중 묶음은 새 기구로 할 수 있는 것만 옮겨요.' : ''}`, [
+        showAlert('루틴도 바꿀까요?', t('{kitSummary} 기준으로 운동 루틴을 다시 짭니다. 지금 루틴은 되돌릴 수 없어요.{v}', { kitSummary: kitSummary(p), v: plan.days.some((d) => (d.addons ?? []).length) ? ' 붙여 둔 부위 집중 묶음은 새 기구로 할 수 있는 것만 옮겨요.' : '' }), [
           { text: '나중에', style: 'cancel', onPress: () => router.back() },
           {
             text: '다시 짜기',
@@ -168,12 +169,10 @@ export default function ProfileEditScreen() {
 
           {st && (
             <View style={s.calcBox}>
-              <Text style={s.calcTxt}>
-                BMI {st.bmi} · {st.bodyType} · 목표 {Number(st.kcal).toLocaleString('ko-KR')}kcal · 단백질 {st.protein}g
-              </Text>
+              <Text style={s.calcTxt}>{t('BMI {bmi} · {bodyType} · 목표 {n}kcal · 단백질 {protein}g', { bmi: st.bmi, bodyType: st.bodyType, n: Number(st.kcal).toLocaleString('ko-KR'), protein: st.protein })}</Text>
               <Text style={s.calcSub}>
                 {eff?.src === 'trend'
-                  ? `최근 체중 기록의 추세값 ${eff.trend}kg 으로 계산했습니다. 위 몸무게는 기준값입니다.`
+                  ? t('최근 체중 기록의 추세값 {trend}kg 으로 계산했습니다. 위 몸무게는 기준값입니다.', { trend: eff.trend })
                   : '저장하면 식단 목표치가 이 값으로 갱신됩니다.'}
               </Text>
             </View>
@@ -195,14 +194,14 @@ export default function ProfileEditScreen() {
               return { ...rest, goal: 'habit' };
             })} />
           {bodyProject?.status === 'active' ? (
-            <Text style={s.projNote}>진행 중인 프로젝트({bodyProject.name})가 있어 하루 칼로리는 프로젝트 단계 값을 씁니다.</Text>
+            <Text style={s.projNote}>{t('진행 중인 프로젝트({name})가 있어 하루 칼로리는 프로젝트 단계 값을 씁니다.', { name: bodyProject.name })}</Text>
           ) : null}
 
           {/* 검수 1-2 — 허리 · 인바디는 몸 숫자 전체(지금 몸 · 목표 · 칼로리)를 바꾸므로 여기서 칸만 고치지 않고 '내 몸 다시 계산'의 그 단계로 */}
           <SectionLabel>허리둘레 · 인바디</SectionLabel>
           <PressableScale haptic="select" style={s.opt} onPress={remeasure} accessibilityRole="button">
             <View style={{ flex: 1 }}>
-              <Text style={s.optTxt}>{p.waistCm ? `허리 ${p.waistCm}cm` : '허리둘레 없음'}</Text>
+              <Text style={s.optTxt}>{p.waistCm ? t('허리 {waistCm}cm', { waistCm: p.waistCm }) : '허리둘레 없음'}</Text>
               <Text style={s.optSub}>다시 넣으면 지금 몸 · 목표 · 칼로리를 다시 계산해요</Text>
             </View>
             <Text style={s.optDot}>›</Text>
@@ -221,7 +220,7 @@ export default function ProfileEditScreen() {
           <View style={[s.chipRow, { flexWrap: 'nowrap' }]}>
             {([2, 3, 4, 5, 6] as const).map((d) => (
               <PressableScale haptic="select" key={d} style={[s.chip, { flex: 1, paddingHorizontal: 0, alignItems: 'center' }, p.days === d && s.chipOn]} onPress={() => update('days', d)}>
-                <Text style={[s.chipTxt, p.days === d && s.chipOnTxt]} numberOfLines={1} maxFontSizeMultiplier={1.2}>주 {d}일</Text>
+                <Text style={[s.chipTxt, p.days === d && s.chipOnTxt]} numberOfLines={1} maxFontSizeMultiplier={1.2}>{t('주 {d}일', { d })}</Text>
               </PressableScale>
             ))}
           </View>
@@ -252,7 +251,7 @@ export default function ProfileEditScreen() {
           <Text style={s.label}>알레르기 · 제외할 음식</Text>
           <TextInput
             style={s.input}
-            placeholder="예: 유제품, 갑각류"
+            placeholder={t('예: 유제품, 갑각류')}
             placeholderTextColor={colors.muted}
             value={p.allergy}
             onChangeText={(v) => update('allergy', v)}

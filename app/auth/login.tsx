@@ -37,6 +37,7 @@ import { AuthField } from '../../src/components/auth/AuthField';
 import { D } from '../../src/components/auth/palette';
 import { FONT, PressableScale, haptic } from '../../src/ui';
 import { BioError, bioLogin, bioName, bioOwner, bioSupport, markLogin, maskEmail, type BioKind } from '../../src/services/biometric';
+import { t } from '../../src/i18n';
 
 /** 이 실행에서 인트로를 이미 봤는지 — 두 번째부터는 짧게 */
 let introSeen = false;
@@ -234,7 +235,7 @@ export default function LoginScreen() {
     setResetting(true);
     try {
       await resetPassword(target);
-      showAlert('메일 발송', `${target}으로 비밀번호 재설정 링크를 보냈습니다.\n메일함을 확인해주세요.`);
+      showAlert('메일 발송', t('{target}으로 비밀번호 재설정 링크를 보냈습니다.\n메일함을 확인해주세요.', { target }));
     } catch (e: any) {
       showAlert(
         '발송 실패',
@@ -264,7 +265,7 @@ export default function LoginScreen() {
           <View style={styles.header}>
             <View style={styles.logoSlot}>
               <Animated.View style={[styles.logoBig, logoStyle]}>
-                <Pressable onPress={replay} accessibilityRole="button" accessibilityLabel="인트로 다시 보기">
+                <Pressable onPress={replay} accessibilityRole="button" accessibilityLabel={t('인트로 다시 보기')}>
                   <BrandMark
                     key={run}
                     size={BIG}
@@ -281,7 +282,7 @@ export default function LoginScreen() {
               <Animated.Text style={[styles.word, trackStyle]} numberOfLines={1}>MILITARY TRACKER</Animated.Text>
             </Animated.View>
             <Rise clock={clock} T={T} i={0}>
-              <Text style={styles.sub}>자세 가이드를 보며 기록하는{'\n'}가장 단순한 트레이닝 앱</Text>
+              <Text style={styles.sub}>{t('자세 가이드를 보며 기록하는\n가장 단순한 트레이닝 앱')}</Text>
             </Rise>
           </View>
 
@@ -323,7 +324,7 @@ export default function LoginScreen() {
                 style={[styles.btn, phase === 'loading' && styles.btnBusy]}
                 onPress={handleLogin}
                 disabled={phase === 'success'}
-                accessibilityLabel="로그인"
+                accessibilityLabel={t('로그인')}
                 accessibilityState={{ busy }}
               >
                 {phase === 'loading' ? (
@@ -341,9 +342,9 @@ export default function LoginScreen() {
             {bio ? (
               <Rise clock={clock} T={T} i={4}>
                 <PressableScale style={styles.bioBtn} onPress={handleBio} disabled={busy}
-                  accessibilityLabel={`${bioName(bio.kind)}로 로그인, ${bio.email}`}>
+                  accessibilityLabel={t('{bioName}로 로그인, {email}', { bioName: bioName(bio.kind), email: bio.email })}>
                   <Ionicons name={bio.kind === 'face' ? 'scan-outline' : 'finger-print-outline'} size={19} color={D.ink} />
-                  <Text style={styles.bioTxt} numberOfLines={1}>{bioName(bio.kind)}로 로그인 · {maskEmail(bio.email)}</Text>
+                  <Text style={styles.bioTxt} numberOfLines={1}>{t('{bioName}로 로그인 · {maskEmail}', { bioName: bioName(bio.kind), maskEmail: maskEmail(bio.email) })}</Text>
                 </PressableScale>
               </Rise>
             ) : null}
@@ -366,7 +367,7 @@ export default function LoginScreen() {
       </KeyboardAvoidingView>
 
       {!ready ? (
-        <Pressable style={StyleSheet.absoluteFill} onPress={skip} accessibilityRole="button" accessibilityLabel="인트로 건너뛰기" />
+        <Pressable style={StyleSheet.absoluteFill} onPress={skip} accessibilityRole="button" accessibilityLabel={t('인트로 건너뛰기')} />
       ) : null}
     </View>
   );

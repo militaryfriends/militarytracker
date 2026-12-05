@@ -30,6 +30,7 @@ import { o } from './styles';
 import { equipFits } from './EquipPicker';
 import { preload3D } from '../body/avatar3d/Avatar3D';
 import { PressableScale } from '../../ui';
+import { t as tx } from '../../i18n';
 
 const BODY_PATH: StepKey[] = ['sex', 'age', 'height', 'weight', 'body', 'level', 'place', 'equip', 'days', 'food', 'focus'];
 /** 계산 · 결과까지 합친 전체 단계 수(진행 막대 · STEP n / 13) */
@@ -153,7 +154,7 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
         <View
           style={o.progRow}
           accessibilityRole="progressbar"
-          accessibilityLabel={`${num}단계, 전체 ${total}단계`}
+          accessibilityLabel={tx('{num}단계, 전체 {total}단계', { num, total })}
           accessibilityValue={{ min: 1, max: total, now: num }}
         >
           {Array.from({ length: total }).map((_, i) => (

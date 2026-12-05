@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 /**
  * 자세 점(MediaPipe Pose Landmarker, 33점)으로 사진을 미리 거르고, 사람이 있을 수 있는 범위를 정한다.
  *
@@ -43,7 +44,7 @@ export function readPose(kind: 'front' | 'side', lm: readonly Lm[]): PoseRead | 
   const nose = lm[I.nose];
   const none: PoseRead['clip'] = { left: -Infinity, right: Infinity, bottom: Infinity };
   if (nose.v < 0.5 || feet.length < 2) {
-    return { error: `${who} 사진에서 ${nose.v < 0.5 ? '얼굴' : '발'}이 잘 보이지 않아요. 머리부터 발끝까지 다 나오게 찍어 주세요.`, clip: none, heightPx: 0 };
+    return { error: t('{who} 사진에서 {v}이 잘 보이지 않아요. 머리부터 발끝까지 다 나오게 찍어 주세요.', { who, v: nose.v < 0.5 ? '얼굴' : '발' }), clip: none, heightPx: 0 };
   }
   const feetY = Math.max(...feet.map((p) => p.y));
   // 코에서 발끝까지는 키의 약 90%

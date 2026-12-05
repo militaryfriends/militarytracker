@@ -1,3 +1,4 @@
+import { t as tx } from '../i18n';
 /**
  * 결석 알림 — 운동을 3일 넘게 빼먹으면 정해 둔 운동 시간에 부르고, 쉴수록 말이 세진다(2026-11-27 대표 지시).
  * 여기는 '언제 · 무슨 말'만 정한다(순수 함수 — 단위 테스트 대상). 실제 예약은 services/reminders.ts.
@@ -36,7 +37,7 @@ function copula(word: string): string {
 // 잠금화면은 본문을 4줄쯤에서 자른다 — 작은 폰(한 줄 18자)에서도 3줄 안에 들어가게 쓴다(테스트: fitsLockScreen).
 // [제목, 본문, 오늘 할 운동 이름을 넣을 때의 본문(3일째만)]
 const MILD: Record<number, [string, string, ((day: string) => string)?]> = {
-  3: ['사흘 쉬었어요', '첫 종목만 해도 루틴이 다시 이어져요.', (d) => `오늘 차례는 ${d}${copula(d)}. 첫 종목만 해도 루틴이 이어져요.`],
+  3: ['사흘 쉬었어요', '첫 종목만 해도 루틴이 다시 이어져요.', (d) => tx('오늘 차례는 {d}{copula}. 첫 종목만 해도 루틴이 이어져요.', { d, copula: copula(d) })],
   4: ['나흘째예요', '준비 운동 5분만 하고 나서 정해도 돼요.'],
   5: ['닷새째 비어 있어요', '계획은 그대로예요. 오늘 이어서 하면 돼요.'],
   7: ['일주일이 지났어요', '처음부터가 아니라 이어서예요. 가볍게 한 세션만 해요.'],
@@ -45,7 +46,7 @@ const MILD: Record<number, [string, string, ((day: string) => string)?]> = {
 };
 
 const HOT: Record<number, [string, string, ((day: string) => string)?]> = {
-  3: ['회원님, 사흘째입니다', '운동하기로 한 시간입니다. 오늘은 나오십니까?', (d) => `오늘 차례는 ${d}입니다. 나오십니까?`],
+  3: ['회원님, 사흘째입니다', '운동하기로 한 시간입니다. 오늘은 나오십니까?', (d) => tx('오늘 차례는 {d}입니다. 나오십니까?', { d })],
   4: ['회원님, 나흘째입니다', '핑계는 접수하지 않습니다. 첫 종목만 하고 가십시오.'],
   5: ['닷새째 결석입니다', '기구는 그대로인데 회원님만 안 보입니다.'],
   7: ['일주일 무단결석', '목표 몸은 회원님이 정했습니다. 저는 기다리는 중입니다.'],
@@ -127,7 +128,7 @@ export const WEEK_HOUR_MIN = 5;
 export const WEEK_HOUR_MAX = 22;
 
 export const hourLabel = (h: number): string =>
-  h === 0 ? '밤 12시' : h < 12 ? `오전 ${h}시` : h === 12 ? '낮 12시' : `오후 ${h - 12}시`;
+  h === 0 ? '밤 12시' : h < 12 ? tx('오전 {h}시', { h }) : h === 12 ? '낮 12시' : tx('오후 {v}시', { v: h - 12 });
 
 /** 주당 운동 일수 → 처음 채워 줄 요일(월요일부터 고르게) */
 const DEFAULT_DAYS: Record<number, readonly number[]> = {
@@ -185,7 +186,7 @@ export function workoutTimes(week: WeekHours, lastWorkoutIso: string | null, now
 export function workoutNotice(dayName?: string): { title: string; body: string } {
   return {
     title: '운동하기로 한 시간이에요',
-    body: dayName ? `오늘 차례는 ${dayName}${copula(dayName)}. 첫 종목부터 시작해요.` : '첫 종목부터 시작해요. 루틴은 준비돼 있어요.',
+    body: dayName ? tx('오늘 차례는 {dayName}{copula}. 첫 종목부터 시작해요.', { dayName, copula: copula(dayName) }) : '첫 종목부터 시작해요. 루틴은 준비돼 있어요.',
   };
 }
 

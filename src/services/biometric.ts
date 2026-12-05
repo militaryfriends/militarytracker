@@ -16,6 +16,7 @@ import { httpsCallable } from 'firebase/functions';
 import { signInWithCustomToken } from 'firebase/auth';
 import { auth, functions } from './firebase';
 import { nativeRev, NATIVE_REV_BIO } from '../utils/nativeBuild';
+import { t } from '../i18n';
 
 type LA = typeof import('expo-local-authentication');
 type SS = typeof import('expo-secure-store');
@@ -126,7 +127,7 @@ export async function enableBioLogin(): Promise<void> {
   const user = auth.currentUser;
   if (!sup.login || !ss || !user) throw new BioError('unsupported', '이 기기에서는 생체 로그인을 쓸 수 없어요.');
   // iOS 는 새 값을 넣을 때 묻지 않는다 — 본인 확인을 한 번 거친다
-  if (Platform.OS === 'ios' && !(await bioConfirm(`${bioName(sup.kind)}로 로그인을 켭니다`))) throw new BioError('cancel', '취소했어요.');
+  if (Platform.OS === 'ios' && !(await bioConfirm(t('{bioName}로 로그인을 켭니다', { bioName: bioName(sup.kind) })))) throw new BioError('cancel', '취소했어요.');
   const id = await deviceId();
   let secret: unknown;
   try {

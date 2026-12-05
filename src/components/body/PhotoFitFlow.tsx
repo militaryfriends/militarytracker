@@ -32,6 +32,7 @@ import { checkFront } from '../../utils/photoFit/features';
 import { HINT_TEXT } from '../../utils/photoFit/pose';
 import { looksFront } from '../../utils/photoFit/run';
 import { useScreenSize } from '../../ui/screenSize';
+import { t as tx } from '../../i18n';
 
 interface Slot { busy: boolean; seg: Segmented | null; shown: string; error: string | null }
 const EMPTY: Slot = { busy: false, seg: null, shown: '', error: null };
@@ -189,14 +190,14 @@ export function PhotoFitFlow({ now, heightCm, stored, waistSaved, onBack: back, 
               <View key={kind} style={{ width: tile }}>
                 <PressableScale style={[s.tile, { width: tile, height: tile }, sl.error && s.tileErr]} onPress={() => choose(kind)}
                   disabled={sl.busy || fitting} accessibilityRole="button"
-                  accessibilityLabel={`${title} 사진 ${sl.seg ? '다시 고르기' : '고르기'}`}>
+                  accessibilityLabel={tx('{title} 사진 {v}', { title, v: sl.seg ? '다시 고르기' : '고르기' })}>
                   {sl.shown ? (
                     <Image source={{ uri: sl.shown }} style={{ width: tile, height: tile }} resizeMode="cover" accessibilityIgnoresInvertColors />
                   ) : sl.busy ? (
                     <View style={s.tileIn}><ActivityIndicator color={colors.mid} /><Text style={s.tileSub}>윤곽을 읽는 중</Text></View>
                   ) : (
                     <View style={s.tileIn}>
-                      <Text style={s.tileTitle}>{title} 사진</Text>
+                      <Text style={s.tileTitle}>{tx('{title} 사진', { title })}</Text>
                       <Text style={s.tileSub}>{pose}</Text>
                       <Text style={s.tilePick}>사진 고르기</Text>
                     </View>
@@ -205,7 +206,7 @@ export function PhotoFitFlow({ now, heightCm, stored, waistSaved, onBack: back, 
                 {sl.error ? <Text style={s.err} accessibilityLiveRegion="polite">{sl.error}</Text>
                   : sl.seg ? (
                     <>
-                      <Text style={s.tileCap}>{title} · 눌러서 다시 고르기</Text>
+                      <Text style={s.tileCap}>{tx('{title} · 눌러서 다시 고르기', { title })}</Text>
                       {sl.seg.hint && HINT_TEXT[kind][sl.seg.hint] ? <Text style={s.tileHint}>{HINT_TEXT[kind][sl.seg.hint]}</Text> : null}
                     </>
                   ) : null}
@@ -251,18 +252,18 @@ export function PhotoFitFlow({ now, heightCm, stored, waistSaved, onBack: back, 
 
             {waist !== null ? (
               <View style={s.waist}>
-                <Text style={s.waistTitle}>사진으로 본 허리둘레 약 {waist}cm</Text>
+                <Text style={s.waistTitle}>{tx('사진으로 본 허리둘레 약 {waist}cm', { waist })}</Text>
                 <Text style={s.waistSub}>
                   {waistClose
-                    ? `넣어 둔 허리 ${waistSaved}cm 와 비슷해요.`
+                    ? tx('넣어 둔 허리 {waistSaved}cm 와 비슷해요.', { waistSaved })
                     : waistSaved !== null
-                      ? `넣어 둔 허리는 ${waistSaved}cm 예요. 사진에서 어림한 값이라 옷 두께만큼 크게 나올 수 있어요. 줄자로 다시 재 보는 걸 권해요.`
+                      ? tx('넣어 둔 허리는 {waistSaved}cm 예요. 사진에서 어림한 값이라 옷 두께만큼 크게 나올 수 있어요. 줄자로 다시 재 보는 걸 권해요.', { waistSaved })
                       : result.cloth === 'full'
                         ? '옷 위로 어림한 값이라 옷이 헐렁하면 그만큼 크게 나와요. 줄자로 잰 값이 더 정확합니다. 허리둘레를 넣으면 체지방 · 칼로리를 다시 계산해요.'
                         : '사진에서 어림한 값이에요. 줄자로 잰 값이 더 정확합니다. 허리둘레를 넣으면 체지방 · 칼로리를 다시 계산해요.'}
                 </Text>
                 {!waistClose ? (
-                  <GhostBtn label={`허리 ${waist}cm 로 다시 계산하기`} onPress={() => onRecalc(waist)} style={{ marginTop: 10 }} />
+                  <GhostBtn label={tx('허리 {waist}cm 로 다시 계산하기', { waist })} onPress={() => onRecalc(waist)} style={{ marginTop: 10 }} />
                 ) : null}
               </View>
             ) : null}

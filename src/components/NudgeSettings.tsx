@@ -16,6 +16,7 @@ import {
   NUDGE_HOURS, NUDGE_HOUR_LABEL, NUDGE_LEVEL_LABEL, WEEK_HOUR_MAX, WEEK_HOUR_MIN, WEEK_LABEL, WEEK_ORDER,
   defaultWeek, hourLabel, nudgePlan, weekSummary, type NudgeHour, type NudgeLevel,
 } from '../utils/nudge';
+import { t } from '../i18n';
 
 const LEVELS: readonly { value: NudgeLevel; label: string }[] = (['off', 'mild', 'hot'] as const)
   .map((v) => ({ value: v, label: NUDGE_LEVEL_LABEL[v] }));
@@ -77,14 +78,14 @@ export function NudgeSettings() {
           <Text style={s.permTitle}>폰에서 알림이 꺼져 있어요</Text>
           <Text style={s.subHint}>여기서 켜도 알림이 오지 않아요. 폰 설정에서 밀리터리트래커 알림을 허용해 주세요.</Text>
           <PressableScale onPress={() => void Linking.openSettings()} style={s.permBtn}
-            accessibilityRole="button" accessibilityLabel="폰 알림 설정 열기">
+            accessibilityRole="button" accessibilityLabel={t('폰 알림 설정 열기')}>
             <Text style={s.permBtnTxt}>알림 설정 열기</Text>
           </PressableScale>
         </View>
       )}
       <Text style={s.title}>운동하기로 한 시간</Text>
       <Text style={s.sub}>
-        {week ? weekSummary(week) : `매일 ${NUDGE_HOUR_LABEL[prefs.hour]}`}
+        {week ? weekSummary(week) : t('매일 {NUDGE_HOUR_LABEL}', { NUDGE_HOUR_LABEL: NUDGE_HOUR_LABEL[prefs.hour] })}
       </Text>
       <Segmented<TimeMode> label="운동 시간 정하는 방식" options={MODES} value={week ? 'week' : 'same'} onChange={setMode} />
       {week ? (
@@ -97,18 +98,18 @@ export function NudgeSettings() {
                 <View key={d} style={s.wRow}>
                   <PressableScale style={[s.wDay, on && s.wDayOn]} onPress={() => setDay(d, on ? null : prefs.hour)}
                     accessibilityRole="switch" accessibilityState={{ checked: on }}
-                    accessibilityLabel={`${WEEK_LABEL[d]}요일 운동`}>
+                    accessibilityLabel={t('{WEEK_LABEL}요일 운동', { WEEK_LABEL: WEEK_LABEL[d] })}>
                     <Text style={[s.wDayTxt, on && s.wDayTxtOn]}>{WEEK_LABEL[d]}</Text>
                   </PressableScale>
                   {on ? (
                     <View style={s.wStep}>
                       <PressableScale style={s.wBtn} disabled={h <= WEEK_HOUR_MIN} onPress={() => setDay(d, h - 1)}
-                        accessibilityRole="button" accessibilityLabel={`${WEEK_LABEL[d]}요일 한 시간 앞으로`}>
+                        accessibilityRole="button" accessibilityLabel={t('{WEEK_LABEL}요일 한 시간 앞으로', { WEEK_LABEL: WEEK_LABEL[d] })}>
                         <Text style={[s.wBtnTxt, h <= WEEK_HOUR_MIN && s.wOff]}>−</Text>
                       </PressableScale>
                       <Text style={s.wHour}>{hourLabel(h)}</Text>
                       <PressableScale style={s.wBtn} disabled={h >= WEEK_HOUR_MAX} onPress={() => setDay(d, h + 1)}
-                        accessibilityRole="button" accessibilityLabel={`${WEEK_LABEL[d]}요일 한 시간 뒤로`}>
+                        accessibilityRole="button" accessibilityLabel={t('{WEEK_LABEL}요일 한 시간 뒤로', { WEEK_LABEL: WEEK_LABEL[d] })}>
                         <Text style={[s.wBtnTxt, h >= WEEK_HOUR_MAX && s.wOff]}>+</Text>
                       </PressableScale>
                     </View>
@@ -124,7 +125,7 @@ export function NudgeSettings() {
               <Text style={s.remindTitle}>운동 시간 알림</Text>
               <Text style={s.subHint}>정해 둔 요일과 시간에 알려 드려요. 그날 이미 운동했으면 부르지 않아요.</Text>
             </View>
-            <Switch value={prefs.remind} onValueChange={toggleRemind} accessibilityLabel="운동 시간 알림"
+            <Switch value={prefs.remind} onValueChange={toggleRemind} accessibilityLabel={t('운동 시간 알림')}
               trackColor={{ false: colors.panel3, true: colors.ink }}
               thumbColor={prefs.remind ? colors.bg : '#FFFFFF'}
               {...webSwitch(colors.bg)}
@@ -140,7 +141,7 @@ export function NudgeSettings() {
       {canNudge() && (
         <View style={s.previewRow}>
           <PressableScale onPress={() => void tryPreview()} style={s.previewBtn}
-            accessibilityRole="button" accessibilityLabel="알림 미리 보기">
+            accessibilityRole="button" accessibilityLabel={t('알림 미리 보기')}>
             <Text style={s.previewTxt}>알림 미리 보기</Text>
           </PressableScale>
           <Text style={[s.subHint, { flex: 1, marginTop: 0 }]}>
@@ -153,9 +154,7 @@ export function NudgeSettings() {
 
       <View style={s.section}>
         <Text style={s.title}>결석 알림</Text>
-        <Text style={s.sub}>
-          운동을 3일 넘게 쉬면 정해 둔 시간에 불러요. 쉴수록 말이 세지고, 14일째가 마지막이에요.{week ? ' 쉬는 날에는 부르지 않아요.' : ''}
-        </Text>
+        <Text style={s.sub}>{t('운동을 3일 넘게 쉬면 정해 둔 시간에 불러요. 쉴수록 말이 세지고, 14일째가 마지막이에요.{v}', { v: week ? ' 쉬는 날에는 부르지 않아요.' : '' })}</Text>
       </View>
       <Segmented<NudgeLevel> label="알림 세기" options={LEVELS} value={prefs.level}
         onChange={(level) => setNudgePrefs({ level })} />
@@ -170,7 +169,7 @@ export function NudgeSettings() {
             <View style={s.list}>
               {plan.map((n) => (
                 <View key={n.days} style={s.row}>
-                  <Text style={s.day}>{n.days}일째</Text>
+                  <Text style={s.day}>{t('{days}일째', { days: n.days })}</Text>
                   <View style={{ flex: 1 }}>
                     <Text style={s.rowTitle}>{n.title}</Text>
                     <Text style={s.rowBody}>{n.body}</Text>
@@ -188,7 +187,7 @@ export function NudgeSettings() {
           <Text style={s.title}>구독 알림</Text>
           <Text style={s.subHint}>무료 체험은 해지 마감 이틀 전과 마감 직전에, 해지한 구독은 끝나기 사흘 전과 하루 전에 알려 드려요.</Text>
         </View>
-        <Switch value={prefs.sub} onValueChange={toggleSub} accessibilityLabel="구독 알림"
+        <Switch value={prefs.sub} onValueChange={toggleSub} accessibilityLabel={t('구독 알림')}
           trackColor={{ false: colors.panel3, true: colors.ink }}
           thumbColor={prefs.sub ? colors.bg : '#FFFFFF'}
           {...webSwitch(colors.bg)}

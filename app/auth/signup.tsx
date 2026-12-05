@@ -20,6 +20,7 @@ import { BrandMark } from '../../src/components/brand/BrandMark';
 import { AuthField } from '../../src/components/auth/AuthField';
 import { D } from '../../src/components/auth/palette';
 import { FONT, PressableScale, haptic } from '../../src/ui';
+import { t } from '../../src/i18n';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const enter = (i: number) => FadeInDown.duration(420).delay(60 * i);
@@ -145,7 +146,7 @@ export default function SignupScreen() {
                 style={styles.btn}
                 onPress={handleSignup}
                 disabled={loading || !allAgreed}
-                accessibilityLabel="가입하기"
+                accessibilityLabel={t('가입하기')}
                 accessibilityState={{ disabled: loading || !allAgreed, busy: loading }}
               >
                 {loading ? <ActivityIndicator color={D.bg} /> : <Text style={styles.btnTxt}>가입하기</Text>}
@@ -180,7 +181,7 @@ function Consent({ on, onToggle, label, url }: { on: boolean; onToggle: () => vo
         <Text style={[styles.box, on && styles.boxOn]}>{on ? '✓' : ''}</Text>
         <Text style={styles.consentTxt}>{label}</Text>
       </Pressable>
-      <Pressable onPress={() => Linking.openURL(url)} hitSlop={10} accessibilityRole="link" accessibilityLabel={`${label} 내용 보기`}>
+      <Pressable onPress={() => Linking.openURL(url)} hitSlop={10} accessibilityRole="link" accessibilityLabel={t('{label} 내용 보기', { label })}>
         <Text style={styles.consentLink}>보기</Text>
       </Pressable>
     </View>

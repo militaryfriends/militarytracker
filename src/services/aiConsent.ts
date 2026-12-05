@@ -8,6 +8,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { auth } from './firebase';
 import { showAlert } from '../utils/alert';
+import { t } from '../i18n';
 
 const KEY = (uid: string) => `mt-ai-consent:${uid}`;
 const memo = new Map<string, boolean>();
@@ -15,11 +16,7 @@ let declinedAt = 0;
 let pending: Promise<boolean> | null = null;
 
 export const AI_CONSENT_TEXT =
-  'AI 플랜 · 식단 · 코치 · 체크인 리포트를 만들 때 아래 정보가 Anthropic(미국, AI 서비스 제공사)으로 전송됩니다.\n\n' +
-  '· 성별 · 나이 · 키 · 체중 · 체지방(추정) · 목표\n' +
-  '· 운동 기록 요약 · 식사 환경 · 알레르기\n' +
-  '· 코치에게 보낸 질문과 대화\n\n' +
-  '이메일 · 닉네임은 보내지 않으며, 전송된 정보는 답을 만드는 데에만 쓰입니다. 동의하지 않으면 AI 없이 기본 구성으로 이용할 수 있습니다.';
+  t('AI 플랜 · 식단 · 코치 · 체크인 리포트를 만들 때 아래 정보가 Anthropic(미국, AI 서비스 제공사)으로 전송됩니다.\n\n· 성별 · 나이 · 키 · 체중 · 체지방(추정) · 목표\n· 운동 기록 요약 · 식사 환경 · 알레르기\n· 코치에게 보낸 질문과 대화\n\n이메일 · 닉네임은 보내지 않으며, 전송된 정보는 답을 만드는 데에만 쓰입니다. 동의하지 않으면 AI 없이 기본 구성으로 이용할 수 있습니다.');
 
 /** 이미 동의했는지(묻지 않고) */
 export async function hasAiConsent(): Promise<boolean> {

@@ -1,6 +1,7 @@
 import { exForLog, Part, PART_ORDER } from '../data/exercises';
 import { Plan, WorkoutLog, PartVolume, SetDetail, UserStats } from '../types';
 import { localDate } from '../services/workoutService';
+import { t } from '../i18n';
 
 // ─── 주간 계산 (월요일 시작) ───────────────────────────────────────────────
 export function mondayOf(d: Date = new Date()): Date {
@@ -205,7 +206,7 @@ export function nextStats(prev: UserStats | null | undefined, log: WorkoutLog, p
 export const fmtDuration = (sec: number): string => {
   const m = Math.floor(sec / 60);
   const s = sec % 60;
-  return m > 0 ? `${m}분 ${s}초` : `${s}초`;
+  return m > 0 ? t('{m}분 {s}초', { m, s }) : t('{s}초', { s });
 };
 
 export const fmtClock = (sec: number): string =>
@@ -215,12 +216,12 @@ export const fmtVolume = (kg: number): string =>
   kg >= 1000 ? `${(kg / 1000).toFixed(1)}t` : `${Math.round(kg)}kg`;
 
 export const fmtSetDetail = (d: SetDetail): string =>
-  d.w > 0 ? `${d.w}×${d.r}` : `${d.r}회`;
+  d.w > 0 ? `${d.w}×${d.r}` : t('{r}회', { r: d.r });
 
 /** 'YYYY-MM-DD' → '9월 19일 (토)' */
 export function fmtDateKo(date: string): string {
   const d = new Date(`${date}T00:00:00`);
   if (!date || Number.isNaN(d.getTime())) return '';
   const dow = ['일', '월', '화', '수', '목', '금', '토'][d.getDay()];
-  return `${d.getMonth() + 1}월 ${d.getDate()}일 (${dow})`;
+  return t('{v}월 {getDate}일 ({dow})', { v: d.getMonth() + 1, getDate: d.getDate(), dow });
 }

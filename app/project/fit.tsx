@@ -31,6 +31,7 @@ import { SHAPE_GROUPS, SHAPE_STEP, fullShape, shapeName, type ShapeKey } from '.
 import { photoFit } from '../../src/services/photoFit';
 import { photoFitNative } from '../../src/components/body/PhotoFitWebView';
 import { useScreenSize } from '../../src/ui/screenSize';
+import { t } from '../../src/i18n';
 
 type Key = ShapeKey;
 const STEP = SHAPE_STEP;
@@ -140,14 +141,14 @@ export default function FitScreen() {
     <Screen>
       <TopBar title="내 몸 맞추기" onBack={handleBack}
         right={anySet ? (
-          <PressableScale onPress={() => setSh({})} hitSlop={10} accessibilityRole="button" accessibilityLabel="전부 보통으로 되돌리기">
+          <PressableScale onPress={() => setSh({})} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('전부 보통으로 되돌리기')}>
             <Text style={s.reset}>전부 보통으로</Text>
           </PressableScale>
         ) : undefined} />
       <View style={s.stage}>
         <AvatarView sex={now.sex} cell={now.cell} coord={now.coord} shape={preview} width={avW} badge="지금" live morphMs={sliding ? 60 : 260} yawGroup={YAW_GROUP}
-          label={`지금 내 몸 미리보기, ${kg(now.weightKg)}kg, 체지방 약 ${pct0(now.bfPct)}%`} />
-        <Text style={s.stageTxt}>{kg(now.weightKg)}kg · 체지방 약 {pct0(now.bfPct)}%</Text>
+          label={t('지금 내 몸 미리보기, {kg}kg, 체지방 약 {pct0}%', { kg: kg(now.weightKg), pct0: pct0(now.bfPct) })} />
+        <Text style={s.stageTxt}>{t('{kg}kg · 체지방 약 {pct0}%', { kg: kg(now.weightKg), pct0: pct0(now.bfPct) })}</Text>
         {has3D(now.sex) ? (
           <View style={s.views}>
             <Segmented<ViewKey> options={VIEWS} value={view} onChange={turn} label="보는 각도" />

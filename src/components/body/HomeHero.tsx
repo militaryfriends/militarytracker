@@ -21,12 +21,13 @@ import { AvatarView } from './AvatarView';
 import { useNowBody } from './nowBody';
 import { projectNow } from './progress';
 import { kg, pct1 } from './format';
+import { t } from '../../i18n';
 
 const ACC: Record<Accuracy, string> = { high: '높음', good: '좋음', basic: '기본' };
 const signed = (v: number, d = 1) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(d)}`;
 
 /** 시작 대비 변화 — 숫자만 있으면 무엇과 견준 값인지 알 수 없어 말을 붙인다(11/27 배치 점검) */
-const fromStart = (v: number, unit: string) => (Math.abs(v) < 0.05 ? '시작과 같음' : `시작 대비 ${signed(v)}${unit}`);
+const fromStart = (v: number, unit: string) => (Math.abs(v) < 0.05 ? '시작과 같음' : t('시작 대비 {signed}{unit}', { signed: signed(v), unit }));
 
 function Row({ label, value, unit, note }: { label: string; value: string; unit: string; note?: string }) {
   useThemeMode();
@@ -78,7 +79,7 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
       <View style={s.blank}>
         <Text style={s.blankTitle}>내 몸을 3D 로 만들어 보세요</Text>
         <Text style={s.blankSub}>키 · 체중 · 허리로 지금 몸을 만들고, 목표 몸 4가지와 걸리는 기간을 계산해요.</Text>
-        <PressableScale style={s.cta} onPress={() => router.push('/project/new')} accessibilityLabel="내 몸 계산하기">
+        <PressableScale style={s.cta} onPress={() => router.push('/project/new')} accessibilityLabel={t('내 몸 계산하기')}>
           <Text style={s.ctaTxt}>내 몸 계산하기</Text>
         </PressableScale>
       </View>
@@ -86,12 +87,12 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
   }
 
   const avatar = (
-    <PressableScale onPress={() => router.push('/tabs/my')} accessibilityLabel="내 몸 자세히 보기" style={s.avatar}>
+    <PressableScale onPress={() => router.push('/tabs/my')} accessibilityLabel={t('내 몸 자세히 보기')} style={s.avatar}>
       <AvatarView sex={now.sex} cell={now.cell} coord={now.coord} own bfPct={now.bfPct} width={avatarW}
-        label={`지금 내 몸, ${kg(now.weightKg)}kg, 체지방 ${pct1(now.bfPct)}%`} />
+        label={t('지금 내 몸, {kg}kg, 체지방 {pct1}%', { kg: kg(now.weightKg), pct1: pct1(now.bfPct) })} />
       <View style={s.chip}>
         <Text style={s.chipOn}>지금</Text>
-        <Text style={s.chipTxt}>추정 · 정확도 {ACC[now.accuracy]}</Text>
+        <Text style={s.chipTxt}>{t('추정 · 정확도 {ACC}', { ACC: ACC[now.accuracy] })}</Text>
       </View>
     </PressableScale>
   );
@@ -109,21 +110,21 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
             <Text style={s.pct}>{Math.max(0, prog.body)}</Text>
             <Text style={s.pctUnit}>%</Text>
           </View>
-          <View style={s.bar} accessibilityLabel={`목표 몸까지 ${prog.body}%, 지금 날짜의 예상 ${prog.exp}%`}>
+          <View style={s.bar} accessibilityLabel={t('목표 몸까지 {body}%, 지금 날짜의 예상 {exp}%', { body: prog.body, exp: prog.exp })}>
             <View style={[s.barFill, { width: `${Math.min(100, Math.max(3, prog.body))}%` }]} />
             <View style={[s.barTick, { left: `${Math.min(99, Math.max(0, prog.exp))}%` }]} />
           </View>
           <Text style={s.note}>
             {stopped ? '멈춤 · 다시 구독하면 이어서'
-              : `${prog.week}주차 / ${prog.totalWeeks}주${diff === 0 ? '' : ` · 예상보다 ${Math.abs(diff)}%p ${diff > 0 ? '앞' : '뒤'}`}`}
+              : t('{week}주차 / {totalWeeks}주{v}', { week: prog.week, totalWeeks: prog.totalWeeks, v: diff === 0 ? '' : t(' · 예상보다 {diff}%p {v}', { diff: Math.abs(diff), v: diff > 0 ? '앞' : '뒤' }) })}
           </Text>
           <View style={s.rows}>
             <Row label="체중" value={kg(now.weightKg)} unit="kg" note={fromStart(now.weightKg - project.input.weightKg, 'kg')} />
             <Row label="체지방" value={pct1(now.bfPct)} unit="%" note={fromStart(now.bfPct - startBf, '%p')} />
           </View>
           <PressableScale style={s.link} onPress={() => router.push('/project/checkin')}
-            accessibilityLabel={prog.dueIn <= 0 ? '체크인하기' : `진행률 보기, 다음 체크인 ${prog.dueIn}일 뒤`}>
-            <Text style={s.linkTxt}>{prog.dueIn <= 0 ? '체크인할 때예요' : `진행률 · 체크인 D-${prog.dueIn}`}</Text>
+            accessibilityLabel={prog.dueIn <= 0 ? '체크인하기' : t('진행률 보기, 다음 체크인 {dueIn}일 뒤', { dueIn: prog.dueIn })}>
+            <Text style={s.linkTxt}>{prog.dueIn <= 0 ? '체크인할 때예요' : t('진행률 · 체크인 D-{dueIn}', { dueIn: prog.dueIn })}</Text>
             <Ionicons name="chevron-forward" size={15} color={colors.muted} />
           </PressableScale>
         </View>
@@ -142,8 +143,8 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
         </View>
         {rec ? (
           <>
-            <Text style={[s.note, { marginTop: 12 }]}>{rec.recommended ? '추천' : '내가 고른 카드'} · {rec.name} {rec.months}개월{'\n'}예상 {kg(rec.end.weightKg)}kg · 체지방 {pct1(rec.end.bfPct)}%</Text>
-            <PressableScale style={s.ghost} onPress={() => router.push('/project')} accessibilityLabel="목표 몸 4가지 보기">
+            <Text style={[s.note, { marginTop: 12 }]}>{t('{v} · {name} {months}개월\n예상 {kg}kg · 체지방 {pct1}%', { v: rec.recommended ? '추천' : '내가 고른 카드', name: rec.name, months: rec.months, kg: kg(rec.end.weightKg), pct1: pct1(rec.end.bfPct) })}</Text>
+            <PressableScale style={s.ghost} onPress={() => router.push('/project')} accessibilityLabel={t('목표 몸 4가지 보기')}>
               <Text style={s.ghostTxt}>목표 몸 4가지 보기</Text>
             </PressableScale>
           </>

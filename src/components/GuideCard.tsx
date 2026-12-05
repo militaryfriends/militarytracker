@@ -8,18 +8,19 @@ import { Text } from './Text';
 import { colors, themed, useThemeMode } from '../theme';
 import { PressableScale, PRESS_SCALE } from '../ui';
 import { secLabel, type Guide } from '../data/guides';
+import { t } from '../i18n';
 
 /** kicker: 머리글 — 없으면 '영상 · 길이'. 오늘 운동에 맞춰 골랐으면 '하체 날 추천 · 길이' */
 export function GuideCard({ guide, onPress, kicker }: { guide: Guide; onPress: () => void; kicker?: string }) {
   useThemeMode();
   return (
     <PressableScale scaleTo={PRESS_SCALE.card} style={s.card} onPress={onPress} accessibilityRole="link"
-      accessibilityLabel={`${guide.title}, ${secLabel(guide.sec)} 영상, 인스타그램에서 열기`}>
+      accessibilityLabel={t('{title}, {secLabel} 영상, 인스타그램에서 열기', { title: guide.title, secLabel: secLabel(guide.sec) })}>
       <View style={s.poster}>
         <Image source={guide.poster} style={s.posterImg} resizeMode="cover" accessibilityIgnoresInvertColors />
       </View>
       <View style={s.info}>
-        <Text style={s.kicker}>{kicker ?? `영상 · ${secLabel(guide.sec)}`}</Text>
+        <Text style={s.kicker}>{kicker ?? t('영상 · {secLabel}', { secLabel: secLabel(guide.sec) })}</Text>
         <Text style={s.title} numberOfLines={2}>{guide.title}</Text>
         {guide.hook ? <Text style={s.hook} numberOfLines={2}>{guide.hook}</Text> : null}
         <View style={{ flex: 1 }} />

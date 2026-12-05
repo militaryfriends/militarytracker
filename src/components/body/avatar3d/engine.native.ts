@@ -16,6 +16,7 @@ import type { Coord, Sex } from '../../../utils/bodyComp';
 import { MODEL_SEXES, morphFor, type Shape } from './morph';
 import { buildStage, makeDriver, prepareModel, styleRenderer, texSetup, type Loaded, type THREE } from './stage';
 import { ensureTextDecoder } from './textDecoder';
+import { t as tx } from '../../../i18n';
 
 const MODEL_SRC: Partial<Record<Sex, number>> = {
   male: require('../../../../assets/avatar/avatar_m_native.glb'),
@@ -134,7 +135,7 @@ export function glGuard(): Promise<boolean> {
           if (st !== 'off') await AsyncStorage.setItem(GUARD_KEY, `off:${GUARD_REV}:${n}`);
           const at = (await AsyncStorage.getItem(STAGE_KEY).catch(() => null)) ?? '?';
           const c = nativeConst();
-          markBroken(new Error(`${GUARD_MSG} (단계 ${at} · ${c.deviceName ?? '?'} · OS ${c.systemVersion ?? '?'} · 빌드 ${NATIVE_REV})`));
+          markBroken(new Error(tx('{GUARD_MSG} (단계 {at} · {v} · OS {v2} · 빌드 {NATIVE_REV})', { GUARD_MSG, at, v: c.deviceName ?? '?', v2: c.systemVersion ?? '?', NATIVE_REV })));
           return false;
         }
         await AsyncStorage.setItem(GUARD_KEY, `trying:${GUARD_REV}:${n + 1}`);
@@ -291,7 +292,7 @@ export async function attach(
         first = false;
         const s = (a: number, b: number) => ((b - a) / 1000).toFixed(2);
         const now = Date.now();
-        lastTiming = `${s(t0, now)}초 (모델 ${s(t0, tModel)} · 렌더러 ${s(tModel, tRenderer)} · 첫 그림 ${s(tRenderer, now)})`;
+        lastTiming = tx('{s}초 (모델 {s2} · 렌더러 {s3} · 첫 그림 {s4})', { s: s(t0, now), s2: s(t0, tModel), s3: s(tModel, tRenderer), s4: s(tRenderer, now) });
       }
     },
     yaw: opts.yaw, intro: opts.intro, onYaw: opts.onYaw, breathe: opts.breathe,

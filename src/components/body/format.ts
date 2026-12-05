@@ -7,6 +7,7 @@ import { legacyGoal, legacyGoalOf, muscleLabel, type Nutrition, type Phase, type
 import type { BodyAnalysis, StoredProject, UserProfile } from '../../types';
 import type { AnalysisInput } from '../../utils/bodyAnalysis';
 import { GYM_KIT } from '../../data/equipment';
+import { t } from '../../i18n';
 
 /** 82 → '82', 71.94 → '71.9' */
 export const kg = (v: number): string => {
@@ -27,16 +28,16 @@ export const PHASE_LABEL: Record<Phase, string> = { cut: '감량', gain: '린매
 /** "목표 체형 도달" · "목표 체형 거의 도달 (83%)" · "목표의 70% 지점" — 다음 목표 프로젝트는 "다음 목표…" */
 export function reachLine(p: StoredProject): string {
   const who = p.kind === 'next' ? '다음 목표' : '목표 체형';
-  if (p.reachesGoal) return `${who} 도달`;
+  if (p.reachesGoal) return t('{who} 도달', { who });
   const n = Math.round(p.progressPct);
   // 아바타 칸은 목표 칸에 들어왔지만 도달 판정 전 — 숫자를 함께 쓴다
-  if (p.end.cell === p.goal.cell) return `${who} 거의 도달 (${n}%)`;
-  return `${p.kind === 'next' ? '다음 목표' : '목표'}의 ${n}% 지점`;
+  if (p.end.cell === p.goal.cell) return t('{who} 거의 도달 ({n}%)', { who, n });
+  return t('{v}의 {n}% 지점', { v: p.kind === 'next' ? '다음 목표' : '목표', n });
 }
 
 /** 실천 조건 한 줄 — "주 4회 · 하루 2,330kcal · 단백질 164g" */
 export const practiceLine = (n: Nutrition, days: number): string =>
-  `주 ${days}회 · 하루 ${kcal(n.kcal)} · 단백질 ${n.proteinG}g`;
+  t('주 {days}회 · 하루 {n} · 단백질 {proteinG}g', { days, n: kcal(n.kcal), proteinG: n.proteinG });
 
 export const muscleOf = (cell: string): string => muscleLabel(cell);
 /**

@@ -17,6 +17,7 @@ import {
   LOCK_AFTER_MS, appLockOn, bioConfirm, bioName, bioSupport, enableBioLogin, offerLater, offerNever, resetBioSupport,
   setAppLock, shouldOfferBio, takeManualLogin, takePasswordLogin, BioError,
 } from '../services/biometric';
+import { t as tx } from '../i18n';
 
 export function BioGate() {
   const uid = useAuthStore((s) => s.user?.uid);
@@ -78,7 +79,7 @@ export function BioGate() {
       if (!(await shouldOfferBio(uid))) return;
       const sup = await bioSupport();
       const n = bioName(sup.kind);
-      showAlert(`${n}로 로그인`, `다음부터 비밀번호 없이 ${n}로 로그인할 수 있어요. 얼굴 · 지문 정보는 기기에만 있고 앱이나 서버로 오지 않습니다.`, [
+      showAlert(tx('{n}로 로그인', { n }), tx('다음부터 비밀번호 없이 {n}로 로그인할 수 있어요. 얼굴 · 지문 정보는 기기에만 있고 앱이나 서버로 오지 않습니다.', { n }), [
         { text: '다시 보지 않기', onPress: () => { offerNever(); } },
         { text: '나중에', style: 'cancel', onPress: () => { offerLater(); } },
         {
@@ -86,7 +87,7 @@ export function BioGate() {
           onPress: async () => {
             try {
               await enableBioLogin();
-              showAlert('켰어요', `다음 로그인부터 ${n}를 쓸 수 있어요. 설정에서 언제든 끌 수 있습니다.`);
+              showAlert('켰어요', tx('다음 로그인부터 {n}를 쓸 수 있어요. 설정에서 언제든 끌 수 있습니다.', { n }));
             } catch (e) {
               if (e instanceof BioError && e.code === 'cancel') { offerLater(); return; }
               showAlert('켜지 못했어요', e instanceof BioError ? e.message : '잠시 후 설정에서 다시 해 주세요.');
@@ -100,10 +101,10 @@ export function BioGate() {
 
   if (!locked || !uid) return null;
   return (
-    <View style={styles.cover} accessibilityViewIsModal accessibilityLabel="앱 잠금">
+    <View style={styles.cover} accessibilityViewIsModal accessibilityLabel={tx('앱 잠금')}>
       <Text style={styles.title}>잠겨 있어요</Text>
-      <Text style={styles.sub}>{name}로 열어 주세요.</Text>
-      <PressableScale style={styles.btn} onPress={unlock} accessibilityRole="button" accessibilityLabel="잠금 해제">
+      <Text style={styles.sub}>{tx('{name}로 열어 주세요.', { name })}</Text>
+      <PressableScale style={styles.btn} onPress={unlock} accessibilityRole="button" accessibilityLabel={tx('잠금 해제')}>
         <Text style={styles.btnTxt}>잠금 해제</Text>
       </PressableScale>
     </View>

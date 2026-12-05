@@ -12,6 +12,7 @@ import { Opt, StepHead, type Update } from './basicSteps';
 import { o } from './styles';
 import { EquipPicker, defaultEquip, equipFits } from './EquipPicker';
 import { PressableScale } from '../../ui';
+import { t as tx } from '../../i18n';
 
 export function StepSex({ p, update, num, total }: { p: UserProfile; update: Update; num: number; total: number }) {
   useThemeMode();
@@ -114,7 +115,7 @@ export function StepDays({ p, update, num, total }: { p: UserProfile; update: Up
         {([2, 3, 4, 5, 6] as const).map((d) => (
           <PressableScale haptic="select" key={d} style={[o.chip, { flex: 1, paddingHorizontal: 0, alignItems: 'center' }, p.days === d && o.chipOn]} onPress={() => update('days', d)}
             accessibilityRole="radio" accessibilityState={{ selected: p.days === d }}>
-            <Text style={[o.chipTxt, p.days === d && o.chipOnTxt]} numberOfLines={1} maxFontSizeMultiplier={1.2}>주 {d}일</Text>
+            <Text style={[o.chipTxt, p.days === d && o.chipOnTxt]} numberOfLines={1} maxFontSizeMultiplier={1.2}>{tx('주 {d}일', { d })}</Text>
           </PressableScale>
         ))}
       </View>

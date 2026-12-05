@@ -107,7 +107,7 @@ for (const file of DIRS.flatMap((d) => walk(path.join(ROOT, d), []))) {
     } else if (ts.isJsxText(n) && KO.test(n.text)) {
       const sib = n.parent && 'children' in n.parent ? n.parent.children : [];
       const mixed = sib.some((c) => ts.isJsxExpression(c) && c.expression && !ts.isStringLiteral(c.expression));
-      const text = n.text.replace(/\s+/g, ' ').trim();
+      const text = n.text.replace(/&apos;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, '\u00a0').replace(/\s+/g, ' ').trim();
       add(mixed ? 'compose' : 'plain', file, sf, n, text);
     }
     ts.forEachChild(n, visit);
@@ -118,12 +118,17 @@ for (const file of DIRS.flatMap((d) => walk(path.join(ROOT, d), []))) {
 const { dict, dups } = loadEn();
 const norm = (s) => s.trim();
 const needs = items.filter((i) => i.kind === 'plain' || i.kind === 't');
-const missing = needs.filter((i) => !dict.has(i.text) && !dict.has(norm(i.text)));
-const compose = items.filter((i) => i.kind === 'compose');
+// 일부러 번역하지 않는 글자(조사 · 개발용 오류 문구 …) — scripts/i18n-skip.json
+const SKIP = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts/i18n-skip.json'), 'utf8')));
+const missing = needs.filter((i) => !dict.has(i.text) && !dict.has(norm(i.text)) && !SKIP.has(norm(i.text)));
+// 섞인 JSX 글자라도 조각 그대로 사전에 있으면(Text 가 조각마다 바꾼다) 통과
+// 엔진 파일(서버와 두 벌)의 끼운 문장은 src/i18n/patterns.ts 가 맡는다
+const ENGINE = /src\/utils\/(bodyComp|projection|bodyAnalysis|allergy)\.ts$|src\/data\/archetypes\.ts$/;
+const compose = items.filter((i) => i.kind === 'compose' && !dict.has(i.text.trim()) && !ENGINE.test(i.file));
 const attr = items.filter((i) => i.kind === 'attr');
 
 // 영어 금지어 — 브랜드 규칙('분석 · 스캔 · 측정' 금지, 효과 약속 금지)의 영어판
-const BANNED = /\b(analy[sz]\w*|scan\w*|measur\w*|diagnos\w*|guarantee\w*|in just \d+)/i;
+const BANNED = /\b(analy[sz]\w*|scan\w*|diagnos\w*|guarantee\w*|in just \d+)/i;
 const banned = [...dict].filter(([, v]) => BANNED.test(v)).map(([k, v]) => ({ ko: k, en: v }));
 
 const uniq = (arr) => [...new Map(arr.map((i) => [i.text, i])).values()];

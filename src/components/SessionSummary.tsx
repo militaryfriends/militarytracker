@@ -10,9 +10,10 @@ import { useAppStore } from '../stores/appStore';
 import { exForLog, PART_LABEL } from '../data/exercises';
 import { fmtVolume, fmtSetDetail } from '../utils/stats';
 import { useScreenSize } from '../ui/screenSize';
+import { t as tx } from '../i18n';
 
 /** 큰 숫자 칸용 — '35분 12초'는 칸 폭을 넘어 두 줄로 꺾인다. 1분 넘으면 분만 */
-const fmtStatTime = (sec: number): string => (sec >= 60 ? `${Math.round(sec / 60)}분` : `${sec}초`);
+const fmtStatTime = (sec: number): string => (sec >= 60 ? tx('{v}분', { v: Math.round(sec / 60) }) : tx('{sec}초', { sec }));
 
 /** 운동 완료 직후 오버레이 — 그날의 결과와 기록 갱신을 보여준다 */
 export default function SessionSummary() {
@@ -50,12 +51,12 @@ function SummaryBody() {
       <Animated.View style={[{ flex: 1 }, riseAnim]}>
       <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
         <View style={s.topRow}>
-          <Text style={s.eyebrow}>{new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' })} · 운동 완료</Text>
-          <PressableScale hitSlop={12} onPress={() => setSummary(null)} accessibilityRole="button" accessibilityLabel="닫고 오늘 화면으로">
+          <Text style={s.eyebrow}>{tx('{toLocaleDateString} · 운동 완료', { toLocaleDateString: new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }) })}</Text>
+          <PressableScale hitSlop={12} onPress={() => setSummary(null)} accessibilityRole="button" accessibilityLabel={tx('닫고 오늘 화면으로')}>
             <Text style={s.close}>닫기</Text>
           </PressableScale>
         </View>
-        <Text style={s.title}>{summary.dayName} 끝.</Text>
+        <Text style={s.title}>{tx('{dayName} 끝.', { dayName: summary.dayName })}</Text>
 
         {!summary.saved && (
           <View style={s.warn}>
@@ -73,7 +74,7 @@ function SummaryBody() {
 
         {summary.prIds.length > 0 && (
           <View style={s.prBox}>
-            <Text style={s.prTitle}>개인 최고 기록 {summary.prIds.length}건</Text>
+            <Text style={s.prTitle}>{tx('개인 최고 기록 {length}건', { length: summary.prIds.length })}</Text>
             {summary.prIds.map((id) => {
               const ex = summary.exercises.find((x) => x.id === id);
               return (
@@ -97,10 +98,7 @@ function SummaryBody() {
                   {e?.n ?? x.id}
                   {isPr ? <Text style={s.prTag}>  최고</Text> : null}
                 </Text>
-                <Text style={s.exMeta}>
-                  {e ? PART_LABEL[e.part] : ''} · {x.sets}세트
-                  {x.volume > 0 ? ` · 볼륨 ${fmtVolume(x.volume)}` : ''}
-                </Text>
+                <Text style={s.exMeta}>{tx('{v} · {sets}세트 {v2}', { v: e ? PART_LABEL[e.part] : '', sets: x.sets, v2: x.volume > 0 ? tx(' · 볼륨 {fmtVolume}', { fmtVolume: fmtVolume(x.volume) }) : '' })}</Text>
               </View>
               <Text style={s.exSets} numberOfLines={2}>
                 {(x.detail ?? []).map(fmtSetDetail).join('  ')}
@@ -110,7 +108,7 @@ function SummaryBody() {
         })}
 
         {skipped > 0 && (
-          <Text style={s.skipped}>건너뛴 종목 {skipped}개</Text>
+          <Text style={s.skipped}>{tx('건너뛴 종목 {skipped}개', { skipped })}</Text>
         )}
       </ScrollView>
 

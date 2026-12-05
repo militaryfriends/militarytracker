@@ -1,6 +1,7 @@
 import { UserProfile, BodyStats, WeightRecord, BodyProject } from '../types';
 import { STRATEGY, expectedPoint, phaseNutrition, strategyOfGoal } from './projection';
 import { estimateBodyComp } from './bodyComp';
+import { t as tx } from '../i18n';
 
 // ─── 추세 체중 ──────────────────────────────────────────────────────────────
 /** 추세 계산에 사용할 기간과 표본 수 */
@@ -109,8 +110,8 @@ export const parseNum = (v: string | number): number => {
 export function validateField(field: ProfileField, v: string | number): string | null {
   const r = PROFILE_RANGE[field];
   const n = parseNum(v);
-  if (!Number.isFinite(n)) return `${r.label}를 숫자로 입력해주세요.`;
-  if (n < r.min || n > r.max) return `${r.label}는 ${r.min}~${r.max}${r.unit} 사이로 입력해주세요.`;
+  if (!Number.isFinite(n)) return tx('{label}를 숫자로 입력해주세요.', { label: r.label });
+  if (n < r.min || n > r.max) return tx('{label}는 {min}~{max}{unit} 사이로 입력해주세요.', { label: r.label, min: r.min, max: r.max, unit: r.unit });
   return null;
 }
 
@@ -130,7 +131,7 @@ export function validateWaist(v: string, heightCm: number): string | null {
   const n = parseNum(v);
   if (!Number.isFinite(n) || n < 50 || n > 200) return '허리둘레를 다시 확인해주세요 (cm 단위)';
   if (heightCm > 0 && n < heightCm * 0.36) {
-    return `키 ${Math.round(heightCm)}cm 에 비해 너무 작아요. 바지 사이즈가 아니라 배꼽 높이에서 줄자로 잰 둘레를 넣어주세요.`;
+    return tx('키 {heightCm}cm 에 비해 너무 작아요. 바지 사이즈가 아니라 배꼽 높이에서 줄자로 잰 둘레를 넣어주세요.', { heightCm: Math.round(heightCm) });
   }
   if (heightCm > 0 && n > heightCm * 0.85) return '허리둘레를 다시 확인해주세요 (cm 단위)';
   return null;
@@ -235,7 +236,7 @@ export function calcBodyStats(
     tdee = n.tdee;
     kcal = n.kcal;
     protein = n.proteinG;
-    tagline = `${project.strategy && pt.phase !== 'keep' ? STRATEGY[project.strategy].name : PHASE_WORD[pt.phase]} 단계 · 내 변화 프로젝트`;
+    tagline = tx('{v} 단계 · 내 변화 프로젝트', { v: project.strategy && pt.phase !== 'keep' ? STRATEGY[project.strategy].name : PHASE_WORD[pt.phase] });
   } else {
     const st = p.strategy ?? strategyOfGoal(p.goal);
     // 증량 카드는 근육이 이미 많은 몸일수록 잉여 칼로리가 작다 — 카드와 같은 숫자가 나오게 지금 몸의 근육 지수를 넣는다
@@ -257,7 +258,7 @@ export function calcBodyStats(
   const lean = bfPct !== null && bfPct < (p.sex === 'male' ? 20 : 28);
   const bodyType =
     bmi < 18.5 ? '마른 체형' : bmi < 23 ? '표준 체형'
-    : lean ? `근육형 · 체지방 ${Math.round(bfPct!)}%라 과체중은 아님`
+    : lean ? tx('근육형 · 체지방 {bfPct}%라 과체중은 아님', { bfPct: Math.round(bfPct!) })
     : bmi < 25 ? '과체중 경계' : '과체중';
 
   const fat = Math.round((kcal * 0.25) / 9);

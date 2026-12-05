@@ -4,6 +4,7 @@ import { DANGER, LUMBAR, WEEKLY_ONCE, allSlotIds, splitLabel, splitTemplates, ty
 import mediaSnapshot from '../data/mediaManifest.json';
 import { routineById } from '../data/routines';
 import { FocusPart, Plan, PlanDay, UserProfile } from '../types';
+import { t as tx } from '../i18n';
 
 // ─── 시드 난수 (재생성 시마다 다른 구성) ───────────────────────────────────
 function mulberry32(seed: number) {
@@ -161,8 +162,8 @@ export function buildLocalPlan(p: UserProfile, seed?: number): Plan {
     planSrc: 'LOCAL',
     planReason:
       p.goal === 'habit'
-        ? `습관 형성 목표 — ${splitLabel(p.env, p.days, level)} 구성을 하루 3종목으로 짧게 줄였습니다.`
-        : `${p.env === 'home' ? '홈트' : '헬스장'} 주 ${p.days}일 · ${splitLabel(p.env, p.days, level)} 정석 구성입니다.`,
+        ? tx('습관 형성 목표 — {splitLabel} 구성을 하루 3종목으로 짧게 줄였습니다.', { splitLabel: splitLabel(p.env, p.days, level) })
+        : tx('{v} 주 {days}일 · {splitLabel} 정석 구성입니다.', { v: p.env === 'home' ? '홈트' : '헬스장', days: p.days, splitLabel: splitLabel(p.env, p.days, level) }),
   };
 }
 
@@ -239,7 +240,7 @@ export function planFromAI(
     routineId: null,
     days,
     planSrc: 'AI',
-    planReason: str(j.reason, 200) || `주 ${fallbackProfile.days}일 목표에 맞춘 AI 구성입니다.`,
+    planReason: str(j.reason, 200) || tx('주 {days}일 목표에 맞춘 AI 구성입니다.', { days: fallbackProfile.days }),
   };
 }
 

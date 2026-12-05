@@ -22,6 +22,7 @@ import { savePlan } from '../services/authService';
 import { useAppStore } from '../stores/appStore';
 import { useAuthStore } from '../stores/authStore';
 import { addonSource, type Routine, type RoutineDay } from '../data/routines';
+import { t } from '../i18n';
 
 /** 붙인 뒤 그날 종목이 이보다 많으면 한 번 묻는다 */
 const MANY = 10;
@@ -73,16 +74,16 @@ export function FocusActions({ routine, day }: { routine: Routine; day: RoutineD
     const target = plan.days[pick];
     const next = attachAddon(plan, pick, src, skip);
     if (next === plan) {
-      showAlert('붙일 종목이 없어요', `${target.name}에 같은 동작이 이미 있거나, 지금 장소 · 기구로 할 수 없는 종목이에요.`);
+      showAlert('붙일 종목이 없어요', t('{name}에 같은 동작이 이미 있거나, 지금 장소 · 기구로 할 수 없는 종목이에요.', { name: target.name }));
       return;
     }
     const added = next.days[pick].addons?.find((a) => a.rid === rid)?.ids.length ?? 0;
     const left = src.ids.length - added;
     const total = next.days[pick].ids.length;
-    const title = `${target.name} 끝에 ${eulReul(src.name)} 붙였어요`;
-    const msg = `${added}동작이 더해져 그날은 ${total}종목이에요.${left > 0 ? ` 이미 있거나 비슷한 동작 · 지금 기구로 못 하는 동작 ${left}개는 뺐어요.` : ''}`;
+    const title = t('{name} 끝에 {eulReul} 붙였어요', { name: target.name, eulReul: eulReul(src.name) });
+    const msg = t('{added}동작이 더해져 그날은 {total}종목이에요.{v}', { added, total, v: left > 0 ? t(' 이미 있거나 비슷한 동작 · 지금 기구로 못 하는 동작 {left}개는 뺐어요.', { left }) : '' });
     if (total > MANY) {
-      showAlert(`${iGa(target.name)} ${total}종목이 돼요`, '그날 운동이 꽤 길어져요. 그래도 붙일까요?', [
+      showAlert(t('{iGa} {total}종목이 돼요', { iGa: iGa(target.name), total }), '그날 운동이 꽤 길어져요. 그래도 붙일까요?', [
         { text: '취소', style: 'cancel' },
         { text: '붙이기', onPress: () => { void save(next, title, msg); } },
       ]);
@@ -93,7 +94,7 @@ export function FocusActions({ routine, day }: { routine: Routine; day: RoutineD
 
   function detach() {
     if (!plan || attached < 0 || busyGuard()) return;
-    void save(detachAddon(plan, attached, rid), `${plan.days[attached].name}에서 뗐어요`);
+    void save(detachAddon(plan, attached, rid), t('{name}에서 뗐어요', { name: plan.days[attached].name }));
   }
 
   function now() {
@@ -120,8 +121,8 @@ export function FocusActions({ routine, day }: { routine: Routine; day: RoutineD
       {plan && attached >= 0 ? (
         <View style={[s.attached, nowFirst && { marginTop: 16 }]}>
           <Ionicons name="checkmark-circle" size={18} color={colors.ink} />
-          <Text style={s.attachedTxt}>{plan.days[attached].name} 끝에 붙어 있어요</Text>
-          <PressableScale onPress={detach} disabled={busy} hitSlop={10} accessibilityRole="button" accessibilityLabel="떼기">
+          <Text style={s.attachedTxt}>{t('{name} 끝에 붙어 있어요', { name: plan.days[attached].name })}</Text>
+          <PressableScale onPress={detach} disabled={busy} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('떼기')}>
             <Text style={s.detach}>떼기</Text>
           </PressableScale>
         </View>
@@ -135,15 +136,15 @@ export function FocusActions({ routine, day }: { routine: Routine; day: RoutineD
                 <View style={[s.radio, pick === i && s.radioOn]} />
                 <View style={{ flex: 1 }}>
                   <Text style={s.dayName}>{d.name}</Text>
-                  <Text style={s.dayFocus} numberOfLines={1}>{d.focus} · {d.ids.length}종목</Text>
+                  <Text style={s.dayFocus} numberOfLines={1}>{t('{focus} · {length}종목', { focus: d.focus, length: d.ids.length })}</Text>
                 </View>
               </PressableScale>
             ))}
           </View>
           {nowFirst ? (
-            <GhostBtn label={`${plan.days[pick]?.name ?? ''}에 붙이기`} onPress={attach} loading={busy} />
+            <GhostBtn label={t('{v}에 붙이기', { v: plan.days[pick]?.name ?? '' })} onPress={attach} loading={busy} />
           ) : (
-            <PrimaryBtn label={`${plan.days[pick]?.name ?? ''}에 붙이기`} onPress={attach} loading={busy} />
+            <PrimaryBtn label={t('{v}에 붙이기', { v: plan.days[pick]?.name ?? '' })} onPress={attach} loading={busy} />
           )}
           <Text style={s.hint}>요일 수와 순서는 그대로예요. 그날 운동 끝에 더해지고, 운동 탭에서 언제든 뗄 수 있어요.</Text>
         </View>

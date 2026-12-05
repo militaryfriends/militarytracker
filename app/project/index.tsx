@@ -35,6 +35,7 @@ import { AccuracyMeter } from '../../src/components/onboard/StepBody';
 import { practiceLine, profileFromAnalysis } from '../../src/components/body/format';
 import { EmptyState, useSafeBack } from '../../src/components/ui';
 import { useScreenSize } from '../../src/ui/screenSize';
+import { t as tx } from '../../src/i18n';
 
 /** 이 몸을 만드는 도구 — 프로 혜택 (서버 한도와 같은 값: 코치 하루 10회 = functions/src/quota.ts) */
 const TOOLS: { icon: keyof typeof Ionicons.glyphMap; label: string }[] = [
@@ -97,10 +98,10 @@ export default function ProjectsScreen() {
   const priceLine = pro
     ? '구독 중이라 추가 결제 없이 시작해요'
     : wl
-    ? `대기자 혜택 ${OFFER_LABEL[wl]} 무료 후 월 ${monthly.price.replace('₩', '')}원`
+    ? tx('대기자 혜택 {OFFER_LABEL} 무료 후 월 {replace}원', { OFFER_LABEL: OFFER_LABEL[wl], replace: monthly.price.replace('₩', '') })
     : trial
-    ? `${TRIAL_DAYS}일 무료 체험 후 월 ${monthly.price.replace('₩', '')}원`
-    : `월 ${monthly.price.replace('₩', '')}원${yearly ? ` · 연 ${yearly.price.replace('₩', '')}원` : ''}`;
+    ? tx('{TRIAL_DAYS}일 무료 체험 후 월 {replace}원', { TRIAL_DAYS, replace: monthly.price.replace('₩', '') })
+    : tx('월 {replace}원{v}', { replace: monthly.price.replace('₩', ''), v: yearly ? tx(' · 연 {replace}원', { replace: yearly.price.replace('₩', '') }) : '' });
 
   // 허리둘레를 넣으러 O3 로 — 입력 흐름이 스택에 있으면 그 화면까지 닫고, 없으면 새로 연다
   function addWaist() {
@@ -115,7 +116,7 @@ export default function ProjectsScreen() {
     if (!a) return;
     // 안전 하한 — 저체중 · 체중 하한 근처의 감량 카드는 시작하지 않는다(예전엔 흐린 카드도 경고만 보고 시작됐다, 12/2 검수)
     if (curCard.fit?.block) {
-      showAlert('이 카드로는 시작할 수 없어요', `${curCard.fit.reason ?? ''}. 다른 카드를 골라 주세요.`);
+      showAlert('이 카드로는 시작할 수 없어요', tx('{v}. 다른 카드를 골라 주세요.', { v: curCard.fit.reason ?? '' }));
       return;
     }
     // 내 목표 — 방식(감량 · 증량 카드 방식) + 목표(무게 · 기간)를 함께 넘긴다
@@ -131,7 +132,7 @@ export default function ProjectsScreen() {
     if (project && (project.status === 'active' || project.status === 'paused') && project.analysisId !== a.id) {
       showAlert(
         '진행 중인 프로젝트가 있어요',
-        `새로 시작하면 지금 하던 '${project.name} · ${project.months}개월'은 끝나고 되돌릴 수 없어요. 새 프로젝트는 처음부터 시작해요.`,
+        tx('새로 시작하면 지금 하던 \'{name} · {months}개월\'은 끝나고 되돌릴 수 없어요. 새 프로젝트는 처음부터 시작해요.', { name: project.name, months: project.months }),
         [
           { text: '돌아가기', style: 'cancel' },
           { text: '새로 시작하기', style: 'destructive', onPress: go },
@@ -191,7 +192,7 @@ export default function ProjectsScreen() {
     <SafeAreaView style={s.root} edges={['top']}>
       <ScrollView contentContainerStyle={s.inner} showsVerticalScrollIndicator={false}>
         {user?.onboardingDone ? (
-          <PressableScale onPress={goBack} hitSlop={12} style={s.back} accessibilityRole="button" accessibilityLabel="뒤로">
+          <PressableScale onPress={goBack} hitSlop={12} style={s.back} accessibilityRole="button" accessibilityLabel={tx('뒤로')}>
             <Text style={s.backTxt}>←</Text>
           </PressableScale>
         ) : null}
@@ -221,7 +222,7 @@ export default function ProjectsScreen() {
             onClear={() => { setTarget(null); setPicked(null); }} />
         ) : null}
         {/* 한 줄에 다 넣으면 좁은 화면에서 마지막 글자만 다음 줄로 떨어진다("첫 달 기\n준") — 뜻이 끊기는 자리에서 두 줄로 */}
-        <Text style={s.practice}>{practiceLine(curCard.nutrition, a.input.days)}{'\n'}{splitName} · 첫 달 기준</Text>
+        <Text style={s.practice}>{tx('{practiceLine}\n{splitName} · 첫 달 기준', { practiceLine: practiceLine(curCard.nutrition, a.input.days), splitName })}</Text>
 
         {/* 고른 카드의 달마다 몸 — 크게, 막대로 달을 바꿔 본다 */}
         {(() => {
@@ -277,15 +278,15 @@ export default function ProjectsScreen() {
         {running ? (
           <>
             <Text style={s.lead}>진행 중인 프로젝트예요</Text>
-            <PressableScale style={s.cta} onPress={() => router.replace('/project/checkin')} accessibilityLabel="진행 상황 보기">
+            <PressableScale style={s.cta} onPress={() => router.replace('/project/checkin')} accessibilityLabel={tx('진행 상황 보기')}>
               <Text style={s.ctaTxt}>진행 상황 보기</Text>
             </PressableScale>
           </>
         ) : (
           <>
             <PressableScale style={s.cta} onPress={start} disabled={busy || !!curCard.fit?.block}
-              accessibilityLabel={curCard.fit?.block ? `${selName}, 시작할 수 없음, ${curCard.fit.reason ?? ''}` : `${selName}${pro ? ' 프로젝트 바로 시작하기' : ' 프로젝트로 시작하기, 결제 후 바로 진행'}`}>
-              <Text style={s.ctaTxt}>{curCard.fit?.block ? '이 카드로는 시작할 수 없어요' : pro ? `${selName} 프로젝트 바로 시작하기` : `${selName}으로 시작하기`}</Text>
+              accessibilityLabel={curCard.fit?.block ? tx('{selName}, 시작할 수 없음, {v}', { selName, v: curCard.fit.reason ?? '' }) : tx('{selName}{v}', { selName, v: pro ? ' 프로젝트 바로 시작하기' : ' 프로젝트로 시작하기, 결제 후 바로 진행' })}>
+              <Text style={s.ctaTxt}>{curCard.fit?.block ? '이 카드로는 시작할 수 없어요' : pro ? tx('{selName} 프로젝트 바로 시작하기', { selName }) : tx('{selName}으로 시작하기', { selName })}</Text>
             </PressableScale>
             <Text style={s.price}>{priceLine}</Text>
             <PressableScale scaleTo={PRESS_SCALE.card} dimDisabled={false} onPress={askDecline} disabled={busy} style={s.decline} accessibilityRole="button">
