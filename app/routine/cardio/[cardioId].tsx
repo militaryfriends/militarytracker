@@ -19,6 +19,7 @@ import { persistLog } from '../../../src/services/sync';
 import { localDate } from '../../../src/services/workoutService';
 import { showAlert } from '../../../src/utils/alert';
 import { cardioRec } from '../../../src/utils/cardioRec';
+import { t as tx } from '../../../src/i18n';
 
 const mmss = (sec: number) => {
   const s = Math.max(0, Math.round(sec));
@@ -93,7 +94,16 @@ export default function CardioScreen() {
   };
 
   const save = async () => {
-    if (!user || saving) return;
+    if (saving) return;
+    // 가입 없이 둘러보는 중 — 타이머는 그대로 쓰고, 기록은 계정이 있어야 남는다
+    if (!user) {
+      setRunFrom(null);
+      showAlert('수고했어요', '운동 기록을 남기려면 계정이 필요해요.', [
+        { text: '닫기', style: 'cancel', onPress: () => goBack() },
+        { text: '가입하기', onPress: () => router.push('/auth/signup') },
+      ]);
+      return;
+    }
     const sec = Math.round(Math.min(elapsed, total));
     if (sec < 60) {
       showAlert('1분이 안 됐어요', '기록하지 않고 닫을까요?', [
@@ -123,7 +133,7 @@ export default function CardioScreen() {
 
   const askFinish = () => {
     if (finished) { void save(); return; }
-    showAlert('여기까지 할까요?', `${mmss(elapsed)} 했어요. 한 만큼 기록돼요.`, [
+    showAlert('여기까지 할까요?', tx('{mmss} 했어요. 한 만큼 기록돼요.', { mmss: mmss(elapsed) }), [
       { text: '계속하기', style: 'cancel' },
       { text: '기록하고 끝내기', onPress: () => { void save(); } },
     ]);
@@ -135,11 +145,11 @@ export default function CardioScreen() {
       <Body>
         <CardioMedia machine={c.machine} rounded={18} style={s.media} />
 
-        <Text style={s.machine}>{MACHINE_LABEL[c.machine]} · {cardioMinutes(c)}분</Text>
+        <Text style={s.machine}>{tx('{MACHINE_LABEL} · {cardioMinutes}분', { MACHINE_LABEL: MACHINE_LABEL[c.machine], cardioMinutes: cardioMinutes(c) })}</Text>
         <Text style={s.desc}>{c.desc}</Text>
         {rec?.routine.id === c.id && (
           <View style={s.recBox}>
-            <Text style={s.recTitle}>내 감량 계획엔 {rec.perWeek}</Text>
+            <Text style={s.recTitle}>{tx('내 감량 계획엔 {perWeek}', { perWeek: rec.perWeek })}</Text>
             <Text style={s.recWhy}>{rec.why}</Text>
           </View>
         )}
@@ -148,10 +158,10 @@ export default function CardioScreen() {
         <View style={s.timer}>
           {done ? (
             <>
-              <Text style={s.timerBig}>{done.min}분 완료</Text>
+              <Text style={s.timerBig}>{tx('{min}분 완료', { min: done.min })}</Text>
               <Text style={s.timerSub}>{done.saved ? '운동 기록에 저장했어요' : '폰에 보관했어요 · 연결되면 올라가요'}</Text>
               <PressableScale style={s.btnMain} onPress={() => router.replace('/history' as never)}
-                accessibilityRole="button" accessibilityLabel="운동 기록 보기">
+                accessibilityRole="button" accessibilityLabel={tx('운동 기록 보기')}>
                 <Text style={s.btnMainTxt}>운동 기록 보기</Text>
               </PressableScale>
             </>
@@ -161,13 +171,13 @@ export default function CardioScreen() {
                 {c.steps.length > 1 ? `${segIdx + 1}/${c.steps.length} · ${seg.label ?? ''}` : '설정'}
               </Text>
               <Text style={s.segSet}>{seg.set}</Text>
-              <Text style={s.timerBig} accessibilityLabel={`남은 시간 ${mmss(started ? segLeft : seg.min * 60)}`}>
+              <Text style={s.timerBig} accessibilityLabel={tx('남은 시간 {mmss}', { mmss: mmss(started ? segLeft : seg.min * 60) })}>
                 {mmss(started ? segLeft : seg.min * 60)}
               </Text>
               <View style={s.bar}>
                 <View style={[s.barFill, { width: `${total ? Math.min(100, (elapsed / total) * 100) : 0}%` }]} />
               </View>
-              <Text style={s.timerSub}>전체 {mmss(elapsed)} / {mmss(total)}</Text>
+              <Text style={s.timerSub}>{tx('전체 {mmss} / {mmss2}', { mmss: mmss(elapsed), mmss2: mmss(total) })}</Text>
               <View style={s.btnRow}>
                 {!finished && (
                   <PressableScale style={[s.btnMain, { flex: 1 }]} onPress={toggle}
@@ -177,7 +187,7 @@ export default function CardioScreen() {
                 )}
                 {started && (
                   <PressableScale style={[finished ? s.btnMain : s.btnGhost, { flex: 1 }]} onPress={askFinish} disabled={saving}
-                    accessibilityRole="button" accessibilityLabel="끝내고 기록">
+                    accessibilityRole="button" accessibilityLabel={tx('끝내고 기록')}>
                     <Text style={finished ? s.btnMainTxt : s.btnGhostTxt}>{saving ? '저장 중…' : '끝내고 기록'}</Text>
                   </PressableScale>
                 )}
@@ -190,7 +200,7 @@ export default function CardioScreen() {
         <Text style={s.secTitle}>기구에 이렇게 넣어요</Text>
         {c.steps.map((st, i) => (
           <View key={i} style={[s.step, started && !done && i === segIdx && s.stepOn]}>
-            <Text style={s.stepMin}>{st.min}분</Text>
+            <Text style={s.stepMin}>{tx('{min}분', { min: st.min })}</Text>
             <View style={{ flex: 1 }}>
               <Text style={s.stepSet}>{st.set}</Text>
               {st.label ? <Text style={s.stepLabel}>{st.label}</Text> : null}
@@ -200,8 +210,8 @@ export default function CardioScreen() {
         {c.note ? <Text style={s.note}>{c.note}</Text> : null}
 
         <View style={s.kcal}>
-          <Text style={s.kcalNum}>약 {k1}~{k2}kcal</Text>
-          <Text style={s.kcalSub}>참고 · 계산값. {c.basis}. 내 체중으로 다시 쟀고, 하루 목표 칼로리에는 넣지 않아요.</Text>
+          <Text style={s.kcalNum}>{tx('약 {k1}~{k2}kcal', { k1, k2 })}</Text>
+          <Text style={s.kcalSub}>{tx('참고 · 계산값. {basis}. 내 체중으로 다시 쟀고, 하루 목표 칼로리에는 넣지 않아요.', { basis: c.basis })}</Text>
         </View>
         <View style={{ height: 32 }} />
       </Body>

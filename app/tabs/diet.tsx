@@ -15,6 +15,7 @@ import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { ProLock, ProBadge } from '../../src/components/ProLock';
 import { saveProfile } from '../../src/services/authService';
 import { localDate } from '../../src/services/workoutService';
+import { SourcesLink } from '../../src/components/SourcesLink';
 import { TabFade } from '../../src/components/TabBar';
 import { t } from '../../src/i18n';
 
@@ -128,6 +129,7 @@ export default function DietScreen() {
           </View>
           <Text style={s.basisChev}>›</Text>
         </PressableScale>
+        <SourcesLink style={{ marginTop: -4, marginBottom: 8 }} />
 
         {/* 기준 체중과 추세가 벌어졌을 때만 */}
         {eff?.shouldUpdate && (

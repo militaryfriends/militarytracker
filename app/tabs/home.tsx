@@ -179,9 +179,9 @@ export default function HomeScreen() {
           <View style={s.sep} />
           {cRec ? (
             <>
-              <TodayRow icon={cardioToday > 0 ? 'checkmark-circle' : 'walk-outline'} title={`유산소 · ${cRec.routine.name}`}
+              <TodayRow icon={cardioToday > 0 ? 'checkmark-circle' : 'walk-outline'} title={t('유산소 · {name}', { name: cRec.routine.name })}
                 onPress={() => router.push(`/routine/cardio/${cRec.routine.id}`)}
-                sub={cardioToday > 0 ? `오늘 ${Math.max(1, Math.round(cardioToday / 60))}분 완료` : `내 감량 계획엔 ${cRec.perWeek} · 근력 운동 뒤나 쉬는 날에`} />
+                sub={cardioToday > 0 ? t('오늘 {v}분 완료', { v: Math.max(1, Math.round(cardioToday / 60)) }) : t('내 감량 계획엔 {perWeek} · 근력 운동 뒤나 쉬는 날에', { perWeek: cRec.perWeek })} />
               <View style={s.sep} />
             </>
           ) : null}

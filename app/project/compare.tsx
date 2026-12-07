@@ -3,6 +3,7 @@
  * 지금 몸 하나를 크게(손으로 돌리는 3D) 보여 주고, 숫자 4칸 + 추천 프로젝트 한 줄 → 목표 몸 4가지(/project).
  * 목표 몸 비교는 다음 화면 카드 4장이 맡는다(여기서 목표 몸을 하나로 못 박지 않는다).
  */
+import { SourcesLink } from '../../src/components/SourcesLink';
 import { useMemo } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../src/components/Text';
@@ -100,6 +101,7 @@ export default function CompareScreen() {
             </PressableScale>
           ) : null}
         </View>
+        <SourcesLink style={{ alignSelf: 'center', marginTop: 10 }} />
       </ScrollView>
 
       <View style={[s.foot, { paddingBottom: Math.max(insets.bottom, 16) }]}>

@@ -191,6 +191,16 @@ export default function SettingsScreen() {
           <AiConsentRow />
         </View>
 
+        {/* 정보 — 계산 근거 · 출처(Apple 1.4.1) */}
+        <Text style={s.sectionLabel}>정보</Text>
+        <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => router.push('/sources' as never)} accessibilityRole="button">
+          <View style={{ flex: 1 }}>
+            <Text style={s.subTitle}>계산 근거 · 출처</Text>
+            <Text style={s.subSub}>칼로리 · 단백질 · 체지방 · 예상 변화가 나오는 식과 연구</Text>
+          </View>
+          <Text style={s.subChev}>›</Text>
+        </PressableScale>
+
         {/* 계정 */}
         <Text style={s.sectionLabel}>계정</Text>
         <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={restartOnboarding} accessibilityRole="button"

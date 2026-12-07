@@ -53,6 +53,9 @@ const eb = StyleSheet.create({
 // 첫 화면이 스플래시와 같은 장면을 그려 둘 때까지 스플래시를 잡아둔다 — 걷는 쪽은 그 화면 (src/components/brand/splash.ts)
 holdSplash();
 
+/** 로그인 없이 열리는 화면 — 계정과 상관없는 둘러보기만(서버를 쓰지 않는다). 새 공개 화면은 여기에 */
+const PUBLIC_ROOTS = ['browse', 'routine', 'exercise', 'sources'];
+
 export default function RootLayout() {
   useThemeMode();
   const user = useAuthStore((s) => s.user);
@@ -152,7 +155,8 @@ export default function RootLayout() {
     if (root === 'embed') return;
 
     if (!user) {
-      if (root !== 'auth') router.replace('/auth/login');
+      // 가입 없이 둘러보기(Apple 5.1.1(v), 12/7) — 운동 루틴 · 종목과 자세 · 계산 근거만 로그인 없이 연다
+      if (root !== 'auth' && !PUBLIC_ROOTS.includes(root ?? '')) router.replace('/auth/login');
       return;
     }
     if (!user.onboardingDone) {
@@ -162,7 +166,7 @@ export default function RootLayout() {
     }
     // 로그인 + 온보딩 완료 상태에서 진입점/인증/온보딩 화면에 있으면 홈으로
     // (웹 뒤로가기로 /onboard 에 다시 들어와 프로필·플랜을 덮어쓰는 경로를 막는다)
-    if (root === undefined || root === 'auth' || root === 'onboard') {
+    if (root === undefined || root === 'auth' || root === 'onboard' || root === 'browse') {
       router.replace('/tabs/home');
     }
   }, [user, isInitialized, segments]);
@@ -186,6 +190,8 @@ export default function RootLayout() {
         <Stack.Screen name="coach" />
         <Stack.Screen name="project" />
         <Stack.Screen name="embed" />
+        <Stack.Screen name="browse" />
+        <Stack.Screen name="sources" />
         <Stack.Screen name="subscribe" options={{ presentation: 'modal' }} />
       </Stack>
       </MobileFrame>

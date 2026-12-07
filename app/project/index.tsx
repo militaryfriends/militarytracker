@@ -6,6 +6,7 @@
  * 결제 버튼 바로 위에 프로 혜택을 "이 몸을 만드는 도구"로 나열한다.
  * 거절해도 분석은 저장되고 홈의 "내 변화 프로젝트" 카드에서 이 화면으로 다시 온다.
  */
+import { SourcesLink } from '../../src/components/SourcesLink';
 import { useMemo, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../src/components/Text';
@@ -268,6 +269,7 @@ export default function ProjectsScreen() {
           </>
         ) : null}
         <Text style={s.notice}>목표 몸은 입력값과 보수적인 변화 속도로 계산한 예상이에요. 결과는 개인마다 다르고, 운동 · 식단 실천에 따라 달라져요.</Text>
+        <SourcesLink style={{ alignSelf: 'center' }} />
 
         <PressableScale onPress={() => router.push(redo ? '/project/compare?redo=1' : '/project/compare')} style={s.again} accessibilityRole="button">
           <Text style={s.againTxt}>지금 내 몸 다시 보기</Text>

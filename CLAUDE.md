@@ -389,6 +389,14 @@ node scripts/coach-eval/run-live.cjs --tag <이름> --judge   # 실제 모델 �
 - **AI 답변 신고**(Google Play 생성형 AI 정책) — 코치 답 아래 '신고' → `aiReports`(본인 생성만, 관리자만 읽음, 계정 삭제 때 삭제).
 - 최소 나이 14세(`body.ts` FIELD_RANGE, 약관 · 개인정보처리방침과 같게).
 - iOS 무료 체험 문구는 체험 자격이 있을 때만(`storeIap.native.ts` `checkTrialOrIntroductoryPriceEligibility`).
+- **12/7 iOS 1.1.1 거절 3건 대응**:
+  - 5.1.1(v) 가입 없이 둘러보기 — 로그인 화면 '가입 없이 둘러보기' → `/browse`(운동 루틴 `/routine` · 종목과 자세 `/browse/form` · 계산 근거 `/sources`).
+    라우팅 가드 `PUBLIC_ROOTS`(app/_layout.tsx)에 있는 화면만 로그인 없이 열린다 — **새 공개 화면은 서버를 쓰지 않는 것만** 넣는다.
+    둘러보기 중 '내 플랜으로' · 기록 저장은 가입 안내(`GuestJoin`), 종목 목록은 `src/components/FormLibrary`(운동 탭과 같이 씀).
+  - 1.4.1 계산 근거 · 출처 — `src/data/sources.ts` 한 곳(식 · 논문 링크) → `/sources`. 숫자가 나오는 화면에 `SourcesLink`(식단 · 내 몸 · 계산 결과 · 프로젝트 카드 · 설정 › 정보).
+    **엔진 식(칼로리 · 단백질 · 체지방 · 속도 · BMI 기준)을 바꾸면 sources.ts 도 같이.**
+  - 2.1(b) 결제 오류 — 스토어 오류는 `storeMsg`(billingService)가 한국어 안내 + RevenueCat 코드(예: `(STORE_PROBLEM)`)로 보여 준다. 상품 목록은 한 번 더 받아 보고,
+    이미 산 구독(PRODUCT_ALREADY_PURCHASED · RECEIPT_ALREADY_IN_USE)은 복원으로 잇는다. 심사 계정은 iPad · 한국 스토어였고 RevenueCat 에 구매 기록 없이 실패했다(원인 미확정).
 
 ## AI 코치 식단 카드 · WARNING
 

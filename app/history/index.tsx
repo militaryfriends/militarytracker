@@ -135,9 +135,9 @@ export default function HistoryScreen() {
                           onPress={() => cr && router.push(`/routine/cardio/${x.id}`)}>
                           <View style={{ flex: 1 }}>
                             <Text style={s.exName}>{cr?.name ?? item.dayName}</Text>
-                            <Text style={s.exPart}>유산소 · {mins}분</Text>
+                            <Text style={s.exPart}>{t('유산소 · {mins}분', { mins })}</Text>
                           </View>
-                          <Text style={s.exSets} numberOfLines={2}>{cr ? cr.steps.map((st) => `${st.set} ${st.min}분`).join('  ') : ''}</Text>
+                          <Text style={s.exSets} numberOfLines={2}>{cr ? cr.steps.map((st) => t('{set} {min}분', { set: st.set, min: st.min })).join('  ') : ''}</Text>
                         </PressableScale>
                       );
                     }
