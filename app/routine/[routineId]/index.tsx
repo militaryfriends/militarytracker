@@ -102,7 +102,7 @@ export default function RoutineDetailScreen() {
               <Text style={s.chev}>›</Text>
             </PressableScale>
           ))}
-          <FocusActions routine={routine} day={day} />
+          {user ? <FocusActions routine={routine} day={day} /> : <GuestJoin />}
         </Body>
       </Screen>
     );
@@ -156,7 +156,9 @@ export default function RoutineDetailScreen() {
           );
         })}
 
-        {isOnboard ? (
+        {!user ? (
+          <GuestJoin />
+        ) : isOnboard ? (
           <PrimaryBtn label="이 루틴으로 시작하기" onPress={() => router.replace('/tabs/home')} style={{ marginTop: 8 }} />
         ) : (
           <PrimaryBtn
@@ -169,6 +171,17 @@ export default function RoutineDetailScreen() {
         )}
       </Body>
     </Screen>
+  );
+}
+
+/** 가입 없이 둘러보는 중 — 루틴을 내 플랜으로 쓰려면 계정이 필요하다(Apple 5.1.1(v): 둘러보기는 자유, 저장은 가입 뒤) */
+function GuestJoin() {
+  const router = useRouter();
+  return (
+    <View style={{ marginTop: 8 }}>
+      <PrimaryBtn label="가입하고 이 루틴으로 시작" onPress={() => router.push('/auth/signup')} />
+      <Text style={{ fontSize: 12, color: colors.muted, textAlign: 'center', marginTop: 8 }}>내 플랜에 넣고 기록을 저장하려면 계정이 필요해요.</Text>
+    </View>
   );
 }
 

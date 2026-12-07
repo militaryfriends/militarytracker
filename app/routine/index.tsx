@@ -80,7 +80,7 @@ export default function RoutineListScreen() {
   }, [q]);
   const cardioSection = cardio.length > 0 ? (
     <>
-      <SectionHead title="체중 감량 · 유산소" desc={rec ? `내 감량 계획엔 ${rec.perWeek} · 근력 운동 뒤나 쉬는 날에` : '근력 운동 뒤나 쉬는 날에, 기구 설정 그대로 따라 해요'} />
+      <SectionHead title="체중 감량 · 유산소" desc={rec ? tx('내 감량 계획엔 {perWeek} · 근력 운동 뒤나 쉬는 날에', { perWeek: rec.perWeek }) : '근력 운동 뒤나 쉬는 날에, 기구 설정 그대로 따라 해요'} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.row} style={[s.rowScroll, { marginBottom: 6 }]}>
         {cardio.map((c) => (
           <CardioCard key={c.id} c={c} recommended={rec?.routine.id === c.id} onPress={() => router.push(`/routine/cardio/${c.id}`)} />
@@ -149,7 +149,8 @@ export default function RoutineListScreen() {
           ) : null}
         </View>
 
-        {!canReco && !searching && (
+        {/* 가입 없이 둘러보는 중엔 구독 안내를 띄우지 않는다(내 조건이 없다) */}
+        {!canReco && !searching && !!profile && (
           <PressableScale style={s.recoLock} onPress={() => router.push('/subscribe?f=routine_reco')}>
             <Text style={s.recoLockTxt}>내 조건에 맞는 루틴 추천받기</Text>
             <ProBadge />
@@ -240,13 +241,13 @@ function CardioCard({ c, recommended, onPress }: { c: CardioRoutine; recommended
   const sets = [...new Set(c.steps.map((x) => x.set))].join(' ↔ ');
   return (
     <PressableScale scaleTo={PRESS_SCALE.card} style={s.fCard} onPress={onPress}
-      accessibilityRole="button" accessibilityLabel={`${c.name}, ${cardioMinutes(c)}분, ${sets}${recommended ? ', 추천' : ''}`}>
+      accessibilityRole="button" accessibilityLabel={tx('{name}, {cardioMinutes}분, {sets}{v}', { name: c.name, cardioMinutes: cardioMinutes(c), sets, v: recommended ? ', 추천' : '' })}>
       <View style={s.fThumb}>
         <CardioMedia machine={c.machine} rounded={0} style={s.fThumbImg} />
         {recommended ? <View style={s.cRec}><Text style={s.cRecTxt}>추천</Text></View> : null}
       </View>
       <Text style={s.fName} numberOfLines={2}>{c.name}</Text>
-      <Text style={s.fMeta} numberOfLines={2}>{cardioMinutes(c)}분 · {sets}</Text>
+      <Text style={s.fMeta} numberOfLines={2}>{tx('{cardioMinutes}분 · {sets}', { cardioMinutes: cardioMinutes(c), sets })}</Text>
     </PressableScale>
   );
 }

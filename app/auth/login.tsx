@@ -374,6 +374,13 @@ export default function LoginScreen() {
               <Text style={styles.link}>회원가입</Text>
             </PressableScale>
           </Rise>
+          {/* 가입 없이 둘러보기 — 운동 루틴 · 종목과 자세 · 계산 근거(Apple 5.1.1(v), 12/7) */}
+          <Rise clock={clock} T={T} i={5}>
+            <PressableScale haptic="select" scaleTo={0.97} onPress={() => router.push('/browse' as never)} style={styles.browseBtn} disabled={busy}
+              accessibilityRole="button">
+              <Text style={styles.browseTxt}>가입 없이 둘러보기</Text>
+            </PressableScale>
+          </Rise>
         </ScrollView>
       </KeyboardAvoidingView>
 
@@ -416,4 +423,9 @@ const styles = StyleSheet.create({
   footer: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 24 },
   footerTxt: { color: D.muted, fontSize: 13.5 },
   link: { color: D.ink, fontWeight: '700', fontSize: 13.5 },
+  browseBtn: {
+    marginTop: 8, height: 48, borderRadius: 24, borderWidth: 1, borderColor: D.line,
+    alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18,
+  },
+  browseTxt: { color: D.ink, fontSize: 14.5, fontWeight: '600' },
 });

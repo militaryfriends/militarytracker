@@ -52,6 +52,35 @@ const msg = (e: unknown, fallback: string): string => {
   return typeof m === 'string' && m.trim() ? m : fallback;
 };
 
+/**
+ * 스토어(RevenueCat) 오류 → 한국어 안내 + 오류 코드(12/7 Apple 2.1(b) 심사 — 어떤 오류였는지 화면에서 알 수 있게).
+ * RevenueCat 오류는 readableErrorCode(예: STORE_PROBLEM)를 갖는다. 모르는 오류는 fallback + 코드.
+ */
+type RcErr = { code?: string | number; readableErrorCode?: string; message?: string; underlyingErrorMessage?: string };
+const STORE_MSG: Record<string, string> = {
+  STORE_PROBLEM: 'App Store 연결이 잠시 불안정합니다. 잠시 후 다시 시도해 주세요.',
+  NETWORK_ERROR: '인터넷 연결을 확인한 뒤 다시 시도해 주세요.',
+  OFFLINE_CONNECTION_ERROR: '인터넷 연결을 확인한 뒤 다시 시도해 주세요.',
+  PRODUCT_NOT_AVAILABLE_FOR_PURCHASE: 'App Store에서 이 상품을 아직 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.',
+  CONFIGURATION_ERROR: 'App Store에서 상품 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.',
+  PURCHASE_NOT_ALLOWED: '이 기기에서는 구매가 허용되어 있지 않습니다. 설정 › 스크린 타임의 구입 제한을 확인해 주세요.',
+  PURCHASE_INVALID: '결제 정보를 확인하지 못했습니다. App Store 계정을 확인한 뒤 다시 시도해 주세요.',
+  INELIGIBLE_ERROR: '이 계정은 이 혜택을 받을 수 없습니다.',
+  PAYMENT_PENDING_ERROR: '결제 승인을 기다리고 있습니다. 승인되면 자동으로 적용됩니다.',
+};
+export function storeMsg(e: unknown, fallback: string): string {
+  const r = (e ?? {}) as RcErr;
+  const code = typeof r.readableErrorCode === 'string' ? r.readableErrorCode : '';
+  const base = (code && STORE_MSG[code]) || fallback;
+  return code ? `${base} (${code})` : base;
+}
+const storeCode = (e: unknown): string => {
+  const c = (e as RcErr | null)?.readableErrorCode;
+  return typeof c === 'string' ? c : '';
+};
+/** 이미 산 구독 · 다른 계정에 묶인 영수증 — 오류가 아니라 '구매 복원' 으로 이어 간다 */
+const ALREADY = new Set(['PRODUCT_ALREADY_PURCHASED', 'RECEIPT_ALREADY_IN_USE']);
+
 /** 스토어에서 받아온 상품 목록(가격은 스토어 값). 결제 SDK 가 없거나 못 받으면 기본값 */
 export async function getOfferings(): Promise<SubProduct[]> {
   if (!canPurchase()) return [...PRODUCTS];
@@ -137,14 +166,27 @@ export async function purchase(productId: string): Promise<Subscription | null> 
     );
   }
   const uid = uidOrThrow();
-  if (!packages.length) packages = await loadPackages(uid);
+  // 상품 목록은 한 번 더 받아 본다(첫 시도가 App Store 응답 지연으로 비었을 수 있다)
+  for (let i = 0; i < 2 && !packages.length; i++) {
+    try {
+      packages = await loadPackages(uid);
+    } catch (e) {
+      if (i === 1) throw new BillingUnavailable(storeMsg(e, '구독 상품을 불러오지 못했습니다. 잠시 후 다시 시도해주세요.'));
+      await new Promise((res) => setTimeout(res, 1200));
+    }
+  }
   const pkg = packages.find((k) => k.productId === productId || k.productId.startsWith(`${productId}:`)) ?? packages[0];
   if (!pkg) throw new BillingUnavailable('구독 상품을 불러오지 못했습니다. 잠시 후 다시 시도해주세요.');
   let r: 'done' | 'cancelled';
   try {
     r = await buyPackage(uid, pkg);
   } catch (e) {
-    throw new BillingUnavailable(msg(e, '결제를 완료하지 못했습니다.'));
+    // 이미 구독 중인 App Store 계정 — 복원으로 이 계정에 붙인다
+    if (ALREADY.has(storeCode(e))) {
+      try { await restoreStore(uid); } catch { /* 아래 서버 확인이 답한다 */ }
+      return applyStore();
+    }
+    throw new BillingUnavailable(storeMsg(e, '결제를 완료하지 못했습니다.'));
   }
   if (r === 'cancelled') return null;
   return applyStore();
@@ -158,7 +200,7 @@ export async function restore(): Promise<Subscription | null> {
   try {
     await restoreStore(uidOrThrow());
   } catch (e) {
-    throw new BillingUnavailable(msg(e, '스토어에서 구매 내역을 불러오지 못했습니다.'));
+    throw new BillingUnavailable(storeMsg(e, '스토어에서 구매 내역을 불러오지 못했습니다.'));
   }
   return applyStore();
 }
