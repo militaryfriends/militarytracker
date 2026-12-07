@@ -264,10 +264,10 @@ export default function SubscribeScreen() {
 
         {pro && (sub.status !== 'trial' || isAdmin) ? (
           <View style={s.activeBox}>
-            <Text style={s.activeLabel}>{isAdmin && sub.status === 'none' ? '관리자 계정' : SUB_STATUS_LABEL[sub.status]}</Text>
+            <Text style={s.activeLabel}>{isAdmin && !isProSub(sub) ? '관리자 계정' : SUB_STATUS_LABEL[sub.status]}</Text>
             <Text style={s.activeTxt}>
-              {isAdmin && sub.status === 'none'
-                ? '모든 기능을 제한 없이 사용합니다.'
+              {isAdmin && !isProSub(sub)
+                ? '모든 기능을 제한 없이 사용합니다. 결제 시험은 일반 계정으로 해 주세요.'
                 : left !== null ? t('{left}일 남았습니다.', { left }) : '이용 기간에 제한이 없습니다.'}
             </Text>
             {sub.status === 'canceled' && (
