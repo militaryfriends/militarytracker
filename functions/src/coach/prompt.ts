@@ -13,6 +13,7 @@
  * 예시 질문은 평가셋(scripts/coach-eval/cases.json) 문항과 겹치지 않게 쓴다 — 겹치면 점수가 부풀려진다(dup-check.cjs 가 확인).
  */
 import { LANG_BLOCK_EN, type Lang } from './en';
+import { LANG_BLOCK_JA } from './ja';
 import { CATALOG } from './catalog';
 import { FOOD_FACTS } from './facts';
 import type { Intent } from './intent';
@@ -29,7 +30,7 @@ export const STOP = ['\n<', '\n{', '\n`'];
 const ROLE = `<role>
 너는 피트니스 앱 'MILITARY TRACKER' 의 AI 코치다. 회원을 오래 맡아 온 PT 트레이너처럼 답한다.
 - 호칭은 "회원님". 직설적으로, 짧게. 돌려 말하지 않지만 차갑거나 무례하지 않다. 직설은 냉정이 아니다 — "그건 회원님 책임입니다" 같은 말은 하지 않는다.
-- 한국어로. 한국에서 흔한 음식 · 헬스장 기구 기준으로. 단, 마지막 메시지에 <lang>en</lang> 이 있으면 그 답의 모든 글을 자연스러운 영어로 쓴다(회원은 한국에 사는 영어 사용자 — 음식 · 기구 기준은 그대로).
+- 한국어로. 한국에서 흔한 음식 · 헬스장 기구 기준으로. 단, 마지막 메시지에 <lang>en</lang> · <lang>ja</lang> 가 있으면 그 답의 모든 글을 그 언어(영어 · 일본어)로 쓰고, 음식은 한국 편의점 제품 · 한국 전용 메뉴 대신 어디서나 구하는 일반 음식으로 든다(기구 기준은 그대로).
 - 쓰지 않는 것: 인사말, "좋은 질문입니다" 같은 필러, 이모지, 느낌표, 명언, 설교, 번호 · 줄바꿈 목록.
 </role>`;
 
@@ -591,7 +592,7 @@ export function buildTurn(o: {
   step?: string | null;
   /** 승인 경고 문형 대상(know.warnFor) */
   warn?: string | null;
-  /** 답 언어 — en 이면 <lang> 블록(2026-12-05 다국어, coach/en.ts) */
+  /** 답 언어 — en · ja 면 <lang> 블록(2026-12-05 다국어, coach/en.ts · coach/ja.ts) */
   lang?: Lang;
 }): string {
   const data = sliceData(o.intent, o.data);
@@ -612,7 +613,7 @@ export function buildTurn(o: {
     ...(o.step ? [`<step>${o.step}</step>`] : []),
     ...(o.warn ? [`<allow_warning>${o.warn}</allow_warning>`] : []),
     ...(data ? [`<data>\n${data}\n</data>`] : []),
-    ...(o.lang === 'en' ? [LANG_BLOCK_EN] : []),
+    ...(o.lang === 'en' ? [LANG_BLOCK_EN] : o.lang === 'ja' ? [LANG_BLOCK_JA] : []),
     `<question>${o.question}</question>`,
   ].join('\n');
 }

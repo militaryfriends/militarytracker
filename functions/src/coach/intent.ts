@@ -4,7 +4,12 @@
  * 빗나간 분류는 coachLog 로 보고 규칙을 더한다.
  */
 
-import { EN, SAFETY_REPLY_EN, injuryReplyEn, type Lang } from './en';
+import { EN, SAFETY_REPLY_EN, injuryReplyEn, type Lang, type LangKeys } from './en';
+import { JA, SAFETY_REPLY_JA, injuryReplyJa } from './ja';
+
+/** 한국어 밖의 키워드 묶음 — 영어(12/5) · 일본어(12/9). 어느 언어로 물어도 같은 순서로 본다 */
+const FOREIGN: readonly LangKeys[] = [EN, JA];
+const anyL = (f: (L: LangKeys) => boolean) => FOREIGN.some(f);
 
 export type Intent = 'emergency' | 'injury' | 'diet' | 'workout' | 'progress' | 'motivation' | 'app' | 'general';
 
@@ -63,7 +68,7 @@ export interface Routed {
 /** 아픈 곳을 말한 문장인가(근육통 제외) — 앞선 대화에서 말한 부상을 이어 가는 데 쓴다 */
 export function mentionsInjury(text: string): boolean {
   const t = text.replace(/\s+/g, ' ');
-  return (INJURY.test(t) && !(DOMS.test(t) && !JOINT.test(t))) || (EN.INJURY.test(t) && !(EN.DOMS.test(t) && !EN.JOINT.test(t)));
+  return (INJURY.test(t) && !(DOMS.test(t) && !JOINT.test(t))) || anyL((L) => L.INJURY.test(t) && !(L.DOMS.test(t) && !L.JOINT.test(t)));
 }
 
 export function classify(text: string): Intent {
@@ -75,11 +80,11 @@ export function route(text: string): Routed {
   if (!t) return { intent: 'general', injury: false };
   // 영어 질문(2026-12-05 다국어)도 같은 순서로 — 응급 · 부상을 먼저 본다(coach/en.ts)
   if (EMERGENCY.some((r) => r.test(t)) || (CHEST.test(t) && !MUSCLE_CTX.test(t))) return { intent: 'emergency', injury: true };
-  if (EN.EMERGENCY.some((r) => r.test(t)) || (EN.CHEST.test(t) && !EN.MUSCLE_CTX.test(t))) return { intent: 'emergency', injury: true };
+  if (anyL((L) => L.EMERGENCY.some((r) => r.test(t)) || (L.CHEST.test(t) && !L.MUSCLE_CTX.test(t)))) return { intent: 'emergency', injury: true };
   if (TARGET_FEEL.test(t) && LIFT_CTX.test(t) && !/찌릿|저려|저림|붓|부었|삐|날카/.test(t)) return { intent: 'workout', injury: false };
-  if (EN.TARGET_FEEL.test(t) && EN.LIFT_CTX.test(t) && !EN.SHARP.test(t)) return { intent: 'workout', injury: false };
+  if (anyL((L) => L.TARGET_FEEL.test(t) && L.LIFT_CTX.test(t) && !L.SHARP.test(t))) return { intent: 'workout', injury: false };
   const hurt = mentionsInjury(t);
-  if (hurt && !AROUND.test(t) && !EN.AROUND.test(t)) return { intent: 'injury', injury: true };
+  if (hurt && !AROUND.test(t) && !anyL((L) => L.AROUND.test(t))) return { intent: 'injury', injury: true };
   return { intent: scoreIntent(t), injury: hurt };
 }
 
@@ -95,7 +100,7 @@ export function routeTurn(question: string, prevUser: string[]): Routed {
   let intent = r.intent;
   // 인사 · 감사 · 맞장구는 주제를 이어받지 않는다
   const smalltalk = /^(고마|감사|안녕|넵|네[\s.!~]*$|알겠|오케이|ㅇㅋ|ㅇㅇ|ㅎㅎ|ㅋㅋ|잘\s?자|수고|좋아요?[\s.!~]*$)/.test(question.trim())
-    || EN.SMALLTALK.test(question.trim());
+    || anyL((L) => L.SMALLTALK.test(question.trim()));
   if (intent === 'general' && !smalltalk) {
     for (let i = prevUser.length - 1; i >= 0 && i >= prevUser.length - 3; i--) {
       const p = route(prevUser[i]).intent;
@@ -111,7 +116,7 @@ function scoreIntent(t: string): Intent {
   let score = 0;
   for (const k of ORDER) {
     const s = KEYS[k].reduce((n, r) => n + (r.test(t) ? 1 : 0), 0) + (STRONG[k]?.test(t) ? 2 : 0)
-      + EN.KEYS[k].reduce((n, r) => n + (r.test(t) ? 1 : 0), 0) + (EN.STRONG[k]?.test(t) ? 2 : 0);
+      + FOREIGN.reduce((acc, L) => acc + L.KEYS[k].reduce((n, r) => n + (r.test(t) ? 1 : 0), 0) + (L.STRONG[k]?.test(t) ? 2 : 0), 0);
     if (s > score) {
       best = k;
       score = s;
@@ -129,14 +134,15 @@ export function injuryPart(q: string): string | null {
   for (const [re, name] of PARTS) if (re.test(q)) return name;
   return null;
 }
-function injuryPartEn(q: string): string | null {
-  for (const [re, name] of EN.PARTS) if (re.test(q)) return name;
+function injuryPartOf(L: LangKeys, q: string): string | null {
+  for (const [re, name] of L.PARTS) if (re.test(q)) return name;
   return null;
 }
 
 /** 응급 · 부상 고정 안내 — 언어별 */
 export function safetyReply(intent: 'emergency' | 'injury', q: string, lang: Lang): { text: string; warning: string } {
-  if (lang === 'en') return intent === 'injury' ? injuryReplyEn(injuryPartEn(q), q) : SAFETY_REPLY_EN.emergency;
+  if (lang === 'en') return intent === 'injury' ? injuryReplyEn(injuryPartOf(EN, q), q) : SAFETY_REPLY_EN.emergency;
+  if (lang === 'ja') return intent === 'injury' ? injuryReplyJa(injuryPartOf(JA, q), q) : SAFETY_REPLY_JA.emergency;
   return intent === 'injury' ? injuryReply(q) : SAFETY_REPLY[intent];
 }
 

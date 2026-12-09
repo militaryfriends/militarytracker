@@ -17,6 +17,7 @@ export function LanguagePicker({ bare }: { bare?: boolean }) {
     { value: 'system', label: t('기기 설정 ({lang})', { lang: LANG_NAME[deviceLang()] }) },
     { value: 'ko', label: LANG_NAME.ko },
     { value: 'en', label: LANG_NAME.en },
+    { value: 'ja', label: LANG_NAME.ja },
   ] as const satisfies readonly { value: LangPref; label: string }[];
   return (
     <View style={bare ? undefined : s.card}>

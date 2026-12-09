@@ -1,16 +1,25 @@
 /**
- * 코치 영어판(2026-12-05 다국어) — 한국에 사는 영어 사용자.
+ * 코치 영어판(2026-12-05 다국어). 12/9 부터 음식은 일반 음식(한국 편의점 · 한국 전용 메뉴 제외 — ja.ts 와 같은 규칙).
  * 프롬프트 본체(캐시되는 고정부)는 한국어 그대로 두고, 질문마다 <lang>en</lang> 을 붙여 답만 영어로 받는다.
  * 여기에는 코드가 고르는 것들의 영어판을 둔다: 의도 분류 키워드, 안전 안내, 응원 · 경고 문장, 카드 단위 · 끼니 이름.
  * 승인 문장(응원 · 경고)은 한국어판의 뜻을 옮긴 것 — 대표 확인 전 초안.
  */
 
-export type Lang = 'ko' | 'en';
-export const langOf = (x: unknown): Lang => (x === 'en' ? 'en' : 'ko');
+export type Lang = 'ko' | 'en' | 'ja';
+export const langOf = (x: unknown): Lang => (x === 'en' || x === 'ja' ? x : 'ko');
+
+/** 언어별 의도 분류 키워드 묶음 — EN(여기) · JA(coach/ja.ts)가 같은 모양 */
+export interface LangKeys {
+  CHEST: RegExp; MUSCLE_CTX: RegExp; EMERGENCY: RegExp[]; INJURY: RegExp; DOMS: RegExp; JOINT: RegExp;
+  TARGET_FEEL: RegExp; LIFT_CTX: RegExp; AROUND: RegExp; SHARP: RegExp;
+  KEYS: Record<'diet' | 'workout' | 'progress' | 'motivation' | 'app', RegExp[]>;
+  STRONG: Partial<Record<'diet' | 'workout' | 'progress' | 'motivation' | 'app', RegExp>>;
+  SMALLTALK: RegExp; PARTS: [RegExp, string][]; RIGHT: RegExp; LEFT: RegExp;
+}
 
 // ─── 의도 분류(intent.ts 와 같은 자리, 영어) ─────────────────────────────
 
-export const EN = {
+export const EN: LangKeys = {
   CHEST: /\b(chest|heart)\b.{0,20}\b(pain|hurts?|aching|tight(ness)?|pressure|squeez\w*)|\bheart\b.{0,10}\b(racing|pounding)|palpitation/i,
   MUSCLE_CTX: /\bmuscles?\b|\bsore(ness)?\b|\bbench\b|push-?ups?|\bdips?\b|\bfl(y|ies)\b|\bpump\b/i,
   EMERGENCY: [
@@ -111,7 +120,9 @@ export const RETRY_LANG_EN = ' 답은 이번에도 영어로 쓴다.';
 
 /** 질문마다 붙이는 언어 블록(prompt.buildTurn) */
 export const LANG_BLOCK_EN = '<lang>en — 이 답의 모든 글(text · next · warning · cheer · 식단 카드 음식 이름)을 자연스러운 영어로 쓴다. '
-  + "호칭은 '회원님' 대신 그냥 you. 한국 음식은 영어로 풀어 쓴다(예: kimbap (Korean rice roll)). 숫자 · 단위는 그대로. "
+  + "호칭은 '회원님' 대신 그냥 you. 숫자 · 단위는 그대로. "
+  // 12/9 대표 — 한국 시장은 한국어만. 영어 · 일본어 회원에게는 한국 편의점 제품 · 한국 전용 메뉴를 권하지 않는다
+  + '음식은 한국 편의점 제품 · 브랜드나 한국에서만 먹는 메뉴(kimbap · jeyuk · gukbap · 햇반 등)를 쓰지 말고 어디서나 구하는 일반 음식(chicken breast · eggs · Greek yogurt · rice · oats · tofu · fish · fruit 등)으로 든다. '
   + '식단 카드의 t 는 Breakfast · Lunch · Dinner · Snack · Pre-workout · Post-workout 중 하나, u 는 g · ml · pc · slice · scoop · tbsp 중 하나. '
   + '앱 화면 이름은 영어판 이름으로: 오늘=Today, 운동=Workout, 코치=Coach, 식단=Diet, 내 몸=My Body, 설정=Settings(내 몸 탭 오른쪽 위 톱니), 구독 관리 · 해지=Manage or cancel subscription, 내 변화 프로젝트=My change project, 체크인=Check-in, 내 몸 맞추기=Fit my body.</lang>';
 

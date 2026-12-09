@@ -370,7 +370,9 @@ export const aiPlan = onCall(
     const projectId = req.data?.projectId;
     // 유료 기능 — 앱의 잠금 UI 를 우회해도 여기서 끊긴다
     const acc = await requirePro(req, projectId != null ? 'body_project' : 'ai_plan');
-    const en = langOf(req.data?.lang) === 'en';
+    const planLang = langOf(req.data?.lang);
+    const en = planLang === 'en';
+    const ja = planLang === 'ja';
     const catalog = sanitizeCatalog(req.data?.catalog);
     if (!catalog) throw new HttpsError('invalid-argument', '요청 정보가 부족합니다.');
 
@@ -415,6 +417,7 @@ export const aiPlan = onCall(
         '',
         // 데이 이름 · 부위는 템플릿 그대로(앱이 화면에서 바꾼다), 이유 한 문장만 영어
         ...(en ? ['reason 은 자연스러운 영어 한 문장으로 써라. name · focus 는 위 템플릿 그대로(한국어).'] : []),
+        ...(ja ? ['reason 은 자연스러운 일본어(です・ます체) 한 문장으로 써라. name · focus 는 위 템플릿 그대로(한국어).'] : []),
         '출력 형식(JSON만, 데이는 위 순서 그대로, ids 는 슬롯 순서대로):',
         '{"days":[{"id":"d1","name":"가슴","focus":"가슴","ids":["bench","..."]}],"reason":"이 구성으로 고른 이유 한 문장(고른 종목 기준)"}',
       ].join('\n')
@@ -428,6 +431,7 @@ export const aiPlan = onCall(
         catalog,
         '',
         ...(en ? ['name · focus · reason 은 자연스러운 영어로 써라(예: "Push day", "Chest · shoulders · triceps").'] : []),
+        ...(ja ? ['name · focus · reason 은 자연스러운 일본어로 써라(예: "プッシュデイ", "胸・肩・上腕三頭筋").'] : []),
         '출력 형식(JSON만):',
         '{"days":[{"id":"push","name":"푸시데이","focus":"가슴·어깨·삼두","ids":["bench","..."]}],"reason":"이 분할을 추천한 이유 한 문장"}',
       ].join('\n');
@@ -478,19 +482,33 @@ function projectMeals(raw: unknown, targets: MealTarget[], avoid: RegExp | null 
   return { meals, tip: avoid && avoid.test(tip) ? '' : tip };
 }
 
-/** 영어 답(2026-12-05 다국어) — 음식은 한국 그대로, 글만 영어. 끼니 이름(t)은 서버가 덮어쓴다 */
+/**
+ * 답 언어(2026-12-05 영어 · 12-09 일본어). 끼니 이름(t)은 서버가 덮어쓴다.
+ * 12/9 대표 — 한국 시장은 한국어만: 영어 · 일본어는 한국 편의점 제품 · 한국 전용 메뉴 대신 어디서나 구하는 일반 음식.
+ */
 function dietLang(lang: Lang): string[] {
-  return lang === 'en'
-    ? ['m(음식 구성)과 tip 은 자연스러운 영어로 써라. 한국 음식은 영어로 풀어 쓴다(예: kimbap (Korean rice roll), 2 boiled eggs). t 는 위 예시 그대로 한국어.']
-    : [];
+  if (lang === 'en') return ['m(음식 구성)과 tip 은 자연스러운 영어로 써라(예: 150g chicken breast, 2 boiled eggs). t 는 위 예시 그대로 한국어.'];
+  if (lang === 'ja') return ['m(음식 구성)과 tip 은 자연스러운 일본어(です・ます체)로 써라(예: 鶏むね肉150g、ゆで卵2個). 「分析」「スキャン」 같은 말은 쓰지 마라. t 는 위 예시 그대로 한국어.'];
+  return [];
+}
+
+/** 어디서 구하는 음식으로 짤지 — 한국어는 한국 음식, 그 밖은 일반 음식(한국 편의점 · 한국 전용 메뉴 금지) */
+function dietSource(lang: Lang): string {
+  return lang === 'ko'
+    ? '끼니별 목표에 맞춰 한국에서 구하기 쉬운 음식으로 구성하라. 음식 이름과 양만 쓰고 칼로리·단백질 숫자는 쓰지 마라.'
+    : '끼니별 목표에 맞춰 어느 나라 마트에서나 구하기 쉬운 일반 음식(닭가슴살 · 달걀 · 그릭요거트 · 밥 · 오트밀 · 두부 · 생선 · 과일 · 채소 등)으로 구성하라. 김밥 · 제육 · 국밥 · 햇반 같은 한국 전용 메뉴나 한국 편의점 제품 · 브랜드는 쓰지 마라. 음식 이름과 양만 쓰고 칼로리·단백질 숫자는 쓰지 마라.';
 }
 
 /** 식단 프롬프트 공통 규칙 — 알레르기 · 식사 환경 · 단백질 양(12/2 검수) */
-function dietRules(foodLabel: string, allergy: string): string[] {
+function dietRules(foodLabel: string, allergy: string, lang: Lang = 'ko'): string[] {
   const out = [
     '메뉴 양은 끼니별 단백질 목표를 실제로 채우게 구체적으로 써라(예: 닭가슴살 150g, 달걀 3개) — 목표보다 적은 양을 쓰지 마라.',
   ];
-  if (/편의점/.test(foodLabel)) out.push('식사 환경이 편의점이다 — 조리가 필요한 메뉴는 쓰지 말고, 편의점에서 바로 사 먹을 수 있는 제품(삼각김밥 · 도시락 · 닭가슴살 · 삶은 달걀 · 샐러드 · 단백질 음료 등)만 써라.');
+  if (/편의점/.test(foodLabel)) {
+    out.push(lang === 'ko'
+      ? '식사 환경이 편의점이다 — 조리가 필요한 메뉴는 쓰지 말고, 편의점에서 바로 사 먹을 수 있는 제품(삼각김밥 · 도시락 · 닭가슴살 · 삶은 달걀 · 샐러드 · 단백질 음료 등)만 써라.'
+      : '식사 환경이 편의점 · 바로 사 먹는 음식이다 — 조리가 필요한 메뉴는 쓰지 말고, 어느 나라 편의점 · 마트에서나 바로 사는 일반 식품(삶은 달걀 · 조리된 닭가슴살 · 샐러드 · 요거트 · 샌드위치 · 바나나 · 단백질 음료 등)만 써라. 특정 나라 편의점 브랜드 · 제품 이름은 쓰지 마라.');
+  }
   if (allergy && !/^없음/.test(allergy)) out.push(`알레르기·제외(${allergy})에 해당하는 음식과 그것이 들어간 음식(예: 유제품이면 우유 · 요거트 · 치즈 · 버터 · 크림 · 유청 프로틴)은 재료로도 절대 쓰지 마라.`);
   return out;
 }
@@ -512,8 +530,8 @@ async function projectDiet(acc: { uid: string; isAdmin: boolean }, projectId: un
     `하루 ${n.kcal}kcal / 단백질 ${n.proteinG}g / 탄수 ${carb}g / 지방 ${fat}g`,
     `끼니별 목표: ${targets.map((m) => `${m.t} ${mealK(m)}`).join(' / ')}`,
     `식사 환경: ${FOOD_LABEL[i.food]} / 알레르기·제외: ${str(allergy, 120) || '없음'}`,
-    '끼니별 목표에 맞춰 한국에서 구하기 쉬운 음식으로 구성하라. 음식 이름과 양만 쓰고 칼로리·단백질 숫자는 쓰지 마라.',
-    ...dietRules(FOOD_LABEL[i.food], str(allergy, 120)),
+    dietSource(lang),
+    ...dietRules(FOOD_LABEL[i.food], str(allergy, 120), lang),
     ...dietLang(lang),
     '출력(끼니 4개, 이 순서): {"meals":[{"t":"아침","m":"음식 구성"},{"t":"점심","m":"음식 구성"},{"t":"저녁","m":"음식 구성"},{"t":"간식","m":"음식 구성"}],"tip":"한 줄 팁"}',
   ].join('\n');
@@ -545,8 +563,8 @@ export const aiDiet = onCall(
       `하루 ${kcal}kcal / 단백질 ${protein}g / 탄수 ${carb}g / 지방 ${fat}g`,
       `끼니별 목표: ${targets.map((m) => `${m.t} ${mealK(m)}`).join(' / ')}`,
       `식사 환경: ${str(d.foodEnv, 30)} / 알레르기·제외: ${str(d.allergy, 120)}`,
-      '끼니별 목표에 맞춰 한국에서 구하기 쉬운 음식으로 구성하라. 음식 이름과 양만 쓰고 칼로리·단백질 숫자는 쓰지 마라.',
-      ...dietRules(str(d.foodEnv, 30), str(d.allergy, 120)),
+      dietSource(langOf(d.lang)),
+      ...dietRules(str(d.foodEnv, 30), str(d.allergy, 120), langOf(d.lang)),
       ...dietLang(langOf(d.lang)),
       '출력(끼니 4개, 이 순서): {"meals":[{"t":"아침","m":"음식 구성"},{"t":"점심","m":"음식 구성"},{"t":"저녁","m":"음식 구성"},{"t":"간식","m":"음식 구성"}],"tip":"한 줄 팁"}',
     ].join('\n');
@@ -568,7 +586,7 @@ interface CoachReq {
   dayKcal?: number;
   /** 최근 운동 종목 id → 이름 (기록 갱신 신호의 이름표, 글자만) */
   exNames?: Record<string, string>;
-  /** 답 언어 — 'en' 이면 영어(2026-12-05 다국어) */
+  /** 답 언어 — 'en' 이면 영어(2026-12-05), 'ja' 면 일본어(12-09) */
   lang?: string;
 }
 
@@ -1011,7 +1029,9 @@ export const bodyCheckinReport = onCall(
         : '운동 기록: 확인하지 못함',
     ].join('\n');
     // 답 언어(2026-12-05 다국어) — 형식 · 숫자는 그대로, 글만 영어
-    const langLine = langOf(req.data?.lang) === 'en' ? '\n글(문장 값)은 모두 자연스러운 영어로 써라. 키 이름과 숫자는 그대로.' : '';
+    const rLang = langOf(req.data?.lang);
+    const langLine = rLang === 'en' ? '\n글(문장 값)은 모두 자연스러운 영어로 써라. 키 이름과 숫자는 그대로.'
+      : rLang === 'ja' ? '\n글(문장 값)은 모두 자연스러운 일본어(です・ます체)로 써라. 「分析」「スキャン」 같은 말은 쓰지 마라. 키 이름과 숫자는 그대로.' : '';
     const prompt = `<data>\n${data}\n</data>\n\n위 기록으로 이번 체크인 리포트를 써라.${langLine}\n출력 형식(JSON만):\n${REPORT_FORMAT}`;
 
     let body: ReportBody | null = null;

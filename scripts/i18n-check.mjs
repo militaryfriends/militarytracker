@@ -16,11 +16,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const ts = require('typescript');
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+// fileURLToPath — Windows 에서 URL pathname('/C:/…')을 그대로 쓰면 'C:\\C:\\…' 가 된다
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const slash = (p) => p.split(path.sep).join('/');
 const DIRS = ['app', 'src'];
 const SKIP_DIR = /(__tests__|node_modules|src\/i18n)/;
 const KO = /[가-힣]/;
@@ -45,7 +48,7 @@ function loadEn() {
 function walk(dir, out) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
-    if (SKIP_DIR.test(p)) continue;
+    if (SKIP_DIR.test(slash(p))) continue;
     if (e.isDirectory()) walk(p, out);
     else if (/\.(tsx?|jsx?)$/.test(e.name) && !/\.d\.ts$/.test(e.name)) out.push(p);
   }
@@ -57,7 +60,7 @@ function add(kind, file, sf, node, text) {
   const { line } = sf.getLineAndCharacterOfPosition(node.getStart());
   const lineText = sf.text.split('\n')[line] ?? '';
   if (/i18n-skip/.test(lineText)) return;
-  items.push({ kind, file: path.relative(ROOT, file), line: line + 1, text });
+  items.push({ kind, file: slash(path.relative(ROOT, file)), line: line + 1, text });
 }
 
 function inConsoleOrImport(node) {
@@ -152,6 +155,24 @@ console.log(`한국어 글자 ${items.length}곳 · 영어 사전 ${dict.size}�
 console.log(`  사전에 없음 ${report.missing.length}개(서로 다른 글자) · 값이 끼어 t() 로 바꿀 곳 ${compose.length} · t() 로 감쌀 속성 ${attr.length}`);
 if (dups.length) console.log(`  사전 겹침 ${dups.length}: ${dups.slice(0, 5).join(' | ')}`);
 if (banned.length) console.log(`  영어 금지어 ${banned.length}: ${banned.slice(0, 5).map((b) => b.en).join(' | ')}`);
+// 일본어 사전(2026-12-09) — 영어 사전과 같은 열쇠 · 빈 값 없음 · {자리} 같음 · 금지어(分析 · スキャン · 解析)
+const jaDir = path.join(ROOT, 'src/i18n/ja');
+const ja = new Map();
+if (fs.existsSync(jaDir)) {
+  for (const f of fs.readdirSync(jaDir).filter((x) => x.endsWith('.json')).sort()) {
+    for (const [k, v] of Object.entries(JSON.parse(fs.readFileSync(path.join(jaDir, f), 'utf8')))) ja.set(k, v);
+  }
+}
+const ph = (x) => (x.match(/\{\w+\}/g) || []).sort().join(',');
+const jaMissing = [...dict.keys()].filter((k) => !ja.has(k) || !String(ja.get(k)).trim());
+// 영어도 한국어 조사 자리({eulReul} · {copula} …)는 뺀다 — 영어 값의 자리와 같으면 된다
+const jaPh = [...ja].filter(([k, v]) => dict.has(k) && ph(v) !== ph(dict.get(k)) && ph(v) !== ph(k)).map(([k]) => k);
+const jaBanned = [...ja].filter(([, v]) => /分析|スキャン|解析|保証/.test(v)).map(([k, v]) => `${k} → ${v}`);
+report.ja = { size: ja.size, missing: jaMissing, placeholder: jaPh, banned: jaBanned };
+console.log(`일본어 사전 ${ja.size}개 · 빠짐 ${jaMissing.length} · 자리 불일치 ${jaPh.length} · 금지어 ${jaBanned.length}`);
+if (jaMissing.length) console.log(`  일본어 빠짐: ${jaMissing.slice(0, 8).join(' | ')}`);
+if (jaPh.length) console.log(`  자리 불일치: ${jaPh.slice(0, 8).join(' | ')}`);
+if (jaBanned.length) console.log(`  일본어 금지어: ${jaBanned.slice(0, 5).join(' | ')}`);
 if (args.has('--json')) {
   fs.mkdirSync(path.join(ROOT, 'scripts/i18n'), { recursive: true });
   fs.writeFileSync(path.join(ROOT, 'scripts/i18n/report.json'), JSON.stringify(report, null, 1));
@@ -160,4 +181,4 @@ if (args.has('--json')) {
   console.log('\n파일별(빠짐 + 바꿀 곳):');
   for (const [f, n] of byFile([...missing, ...compose, ...attr]).slice(0, 25)) console.log(`  ${n}\t${f}`);
 }
-if (args.has('--strict') && (report.missing.length || compose.length || attr.length || banned.length)) process.exit(1);
+if (args.has('--strict') && (report.missing.length || compose.length || attr.length || banned.length || jaMissing.length || jaPh.length || jaBanned.length)) process.exit(1);

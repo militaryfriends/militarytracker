@@ -27,15 +27,30 @@ export const ALLERGY_FAMILY_EN: [RegExp, RegExp][] = [
   [/pork/i, /pork|bacon|ham\b|sausage|samgyeopsal|jeyuk|돼지|삼겹|베이컨|햄/],
   [/beef/i, /beef|bulgogi|steak|소고기|불고기/],
 ];
+/**
+ * 일본어(2026-12-09) — 일본어로 적었거나, 한국어 칩으로 골랐어도 일본어 식단 · 코치 카드가 나오니
+ * 열쇠는 한국어 · 일본어 둘 다 보고, 거르는 쪽은 일본어 음식 이름.
+ */
+export const ALLERGY_FAMILY_JA: [RegExp, RegExp][] = [
+  [/우유|유제품|유당|락토|乳製品|牛乳|乳糖/, /牛乳|ミルク|ヨーグルト|チーズ|ラテ|ホエイ|カゼイン|バター|クリーム|アイス|プロテイン|グラノーラ/],
+  [/견과|땅콩|아몬드|호두|ナッツ|ピーナッツ|落花生|アーモンド|くるみ|クルミ/, /ナッツ|アーモンド|ピーナッツ|落花生|くるみ|クルミ|カシュー|ピスタチオ|グラノーラ/],
+  [/계란|달걀|난류|卵|たまご|タマゴ/, /卵|たまご|タマゴ|マヨ/],
+  [/밀|글루텐|小麦|グルテン/, /パン|トースト|麺|うどん|パスタ|ラーメン|そば|シリアル|トルティーヤ|ベーグル|ラップ|グラノーラ/],
+  [/갑각|새우|꽃게|甲殻|えび|エビ|海老|かに|カニ|蟹/, /えび|エビ|海老|かに|カニ|蟹|ロブスター/],
+  [/생선|해산물|어패|魚|魚介|海鮮/, /魚|鮭|サーモン|ツナ|まぐろ|マグロ|さば|サバ|えび|エビ|いか|イカ|貝|牡蠣|寿司|刺身/],
+  [/콩|대두|大豆/, /豆腐|豆乳|大豆|納豆|味噌|みそ|枝豆/],
+  [/돼지|豚/, /豚|ベーコン|ハム|ソーセージ/],
+  [/소고기|쇠고기|牛肉/, /牛肉|ステーキ|ビーフ/],
+];
 const EN_STOP = /^(and|or|no|none|the|a|an|nothing|n\/a)$/i;
 
 /** 사용자가 적은 알레르기 · 제외 글 → 거를 정규식. 없음이면 null */
 export function allergyRegex(raw: string | null | undefined): RegExp | null {
   const t = (raw ?? '').trim();
-  if (!t || /^(없음|없어요|없다|x|-|none|no|nothing|n\/a)$/i.test(t)) return null;
-  const words = t.split(/[·,\/\s]+/).map((w) => w.trim()).filter((w) => w.length >= 1 && w.length <= 10 && !/^(없음|등|및)$/.test(w) && !EN_STOP.test(w));
+  if (!t || /^(없음|없어요|없다|x|-|none|no|nothing|n\/a|なし|特になし|ありません)$/i.test(t)) return null;
+  const words = t.split(/[·,、\/\s]+/).map((w) => w.trim()).filter((w) => w.length >= 1 && w.length <= 10 && !/^(없음|등|및|なし|など)$/.test(w) && !EN_STOP.test(w));
   const parts = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  for (const [key, family] of [...ALLERGY_FAMILY, ...ALLERGY_FAMILY_EN]) if (key.test(t)) parts.push(family.source);
+  for (const [key, family] of [...ALLERGY_FAMILY, ...ALLERGY_FAMILY_EN, ...ALLERGY_FAMILY_JA]) if (key.test(t)) parts.push(family.source);
   return parts.length ? new RegExp(parts.join('|'), 'i') : null;
 }
 

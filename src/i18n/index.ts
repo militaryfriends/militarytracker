@@ -1,5 +1,6 @@
 /**
  * 다국어(2026-12-05) — 한국어 · 영어. 대상: 한국에 사는 영어 사용자(음식 · 기구 · 단위는 그대로, 글자만 바꾼다).
+ * 일본어(2026-12-09) — ja 사전(src/i18n/ja) · JA_PATTERNS. 한국 편의점 · 한국 전용 메뉴 추천은 한국어에서만(isKoreaMarket) — 일본어 · 영어는 어디서나 구하는 음식.
  *
  * 원리 — 한국어 문장이 열쇠다(gettext 방식).
  *  · 화면 글자는 전부 `src/components/Text` 를 지난다 → Text 가 글자가 통째로 사전에 있으면 그 언어로 바꿔 그린다.
@@ -9,7 +10,7 @@
  *  · 사전에 없으면 한국어 그대로 보인다(빈칸 · 열쇠 이름이 보이지 않게). 빠진 것은 `npm run i18n:check` 가 찾는다.
  *  · 한국어 문장을 고치면 영어 사전의 열쇠도 같이 고친다(안 고치면 그 자리만 한국어로 돌아간다 — 검사가 잡는다).
  *
- * 언어 정하기: 사용자가 고른 값(기기 저장) → 기기 언어(ko 로 시작하면 한국어, 아니면 영어).
+ * 언어 정하기: 사용자가 고른 값(기기 저장) → 기기 언어(ko 로 시작하면 한국어, ja 면 일본어, 아니면 영어).
  * 언어를 바꾸면 루트가 화면을 다시 만들고(지금 화면으로 돌아온다) — app/_layout.tsx.
  * 서버(AI)에는 요청마다 `lang` 을 실어 보낸다(프로필에 저장하지 않는다 — 규칙 변경 없음).
  */
@@ -26,21 +27,27 @@ const storage = (): Storage | null => {
 };
 const isWeb = () => typeof document !== 'undefined' && typeof window !== 'undefined';
 import { EN } from './en';
-import { EN_PATTERNS } from './patterns';
+import { JA } from './ja';
+import { EN_PATTERNS, JA_PATTERNS } from './patterns';
 
-export type Lang = 'ko' | 'en';
+export type Lang = 'ko' | 'en' | 'ja';
 export type LangPref = 'system' | Lang;
-export const LANGS: readonly Lang[] = ['ko', 'en'];
+export const LANGS: readonly Lang[] = ['ko', 'en', 'ja'];
 /** 언어 고르기 칸에 쓰는 이름 — 각 언어 그대로 적는다(번역하지 않는다) */
-export const LANG_NAME: Record<Lang, string> = { ko: '한국어', en: 'English' };
+export const LANG_NAME: Record<Lang, string> = { ko: '한국어', en: 'English', ja: '日本語' };
 
 const STORAGE_KEY = 'mt-lang';
+
+export const isLang = (v: unknown): v is Lang => v === 'ko' || v === 'en' || v === 'ja';
+
+/** 한국 시장(한국어)인지 — 한국 편의점 · 한국 전용 메뉴 추천은 한국어에서만 보인다(일본어 · 영어는 어디서나 구하는 음식, 2026-12-09 대표) */
+export const isKoreaMarket = (lang: Lang = getLang()): boolean => lang === 'ko';
 
 /** 기기 언어 — expo-localization 없이(네이티브 모듈 추가 없음) Hermes · 브라우저의 Intl 로 읽는다 */
 export function deviceLang(): Lang {
   // 단위 테스트(scripts/test.mjs)는 한국어로 고정
   const forced = typeof process !== 'undefined' ? process.env?.MT_LANG : undefined;
-  if (forced === 'ko' || forced === 'en') return forced;
+  if (forced === 'ko' || forced === 'en' || forced === 'ja') return forced;
   let tag = '';
   try {
     if (isWeb() && typeof navigator !== 'undefined') tag = navigator.language || '';
@@ -50,7 +57,10 @@ export function deviceLang(): Lang {
   }
   // 읽지 못하면 한국어(지금까지의 기본)
   if (!tag) return 'ko';
-  return tag.toLowerCase().startsWith('ko') ? 'ko' : 'en';
+  const low = tag.toLowerCase();
+  if (low.startsWith('ko')) return 'ko';
+  if (low.startsWith('ja')) return 'ja';
+  return 'en';
 }
 
 interface LangState {
@@ -83,10 +93,10 @@ export async function restoreLangPref(): Promise<Lang> {
   } catch {
     /* 저장소 실패 — 기기 언어 */
   }
-  const pref: LangPref = v === 'ko' || v === 'en' ? v : 'system';
+  const pref: LangPref = isLang(v) ? v : 'system';
   const lang = pref === 'system' ? deviceLang() : pref;
   // 저장값이 있으면(기기 설정 'system' 포함) 고른 적이 있는 것
-  const chosen = !readable || v === 'ko' || v === 'en' || v === 'system';
+  const chosen = !readable || isLang(v) || v === 'system';
   useLangStore.setState({ pref, lang, chosen });
   syncHtmlLang(lang);
   return lang;
@@ -117,20 +127,25 @@ function fill(s: string, vars?: Vars): string {
   return s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars && vars[k] != null ? tr(String(vars[k])) : m));
 }
 
+/** 지금 언어의 사전 · 패턴(한국어면 쓰지 않는다) */
+const DICT: Record<Exclude<Lang, 'ko'>, Record<string, string>> = { en: EN, ja: JA };
+const PATTERNS: Record<Exclude<Lang, 'ko'>, readonly [RegExp, string][]> = { en: EN_PATTERNS, ja: JA_PATTERNS };
+const curLang = (): Exclude<Lang, 'ko'> => { const l = useLangStore.getState().lang; return l === 'ko' ? 'en' : l; };
+
 /** 사전 → 패턴 순으로 찾기(앞뒤 공백 없는 글자) */
 function find(ko: string, depth = 0): string | undefined {
-  const hit = EN[ko];
+  const hit = DICT[curLang()][ko];
   if (hit !== undefined) return hit;
   if (depth > 2) return undefined;
-  for (const [re, en] of EN_PATTERNS) {
+  for (const [re, en] of PATTERNS[curLang()]) {
     const m = re.exec(ko);
     if (m) return en.replace(/\{(\d)\}/g, (_, i: string) => find(m[Number(i)], depth + 1) ?? m[Number(i)]);
   }
-  // 이어 붙인 글자('가슴 · 등', '바벨/덤벨', '토요일, 하체') — 조각마다 찾는다. 하나라도 바뀌면 그것으로
-  if (/ · |\/|, | ↔ /.test(ko)) {
+  // 이어 붙인 글자('가슴 · 등', '바벨/덤벨', '토요일, 하체', 메뉴 '밥 + 채소') — 조각마다 찾는다. 하나라도 바뀌면 그것으로
+  if (/ · |\/|, | ↔ | \+ /.test(ko)) {
     let hit2 = false;
-    const out = ko.split(/( · |\/|, | ↔ )/).map((seg) => {
-      if (seg === ' · ' || seg === '/' || seg === ', ' || seg === ' ↔ ' || !/[가-힣]/.test(seg)) return seg;
+    const out = ko.split(/( · |\/|, | ↔ | \+ )/).map((seg) => {
+      if (seg === ' · ' || seg === '/' || seg === ', ' || seg === ' ↔ ' || seg === ' + ' || !/[가-힣]/.test(seg)) return seg;
       const en = find(seg, depth + 1);
       if (en !== undefined) hit2 = true;
       return en ?? seg;
@@ -164,15 +179,17 @@ export function tr(s: string): string {
   return lookup(s) ?? s;
 }
 
-/** 영어 단수/복수 — en('{n} set', '{n} sets', n). 한국어에선 첫 문장(한국어) 그대로 */
+/** 영어 단수/복수 — en('{n} set', '{n} sets', n). 한국어에선 첫 문장(한국어) 그대로, 일본어는 한국어 문장을 사전에서(단복수 없음) */
 export function plural(ko: string, one: string, many: string, n: number): string {
-  if (useLangStore.getState().lang === 'ko') return fill(ko, { n });
+  const l = useLangStore.getState().lang;
+  if (l === 'ko') return fill(ko, { n });
+  if (l === 'ja') return t(ko, { n });
   return fill(n === 1 ? one : many, { n });
 }
 
 // ─── 날짜 · 숫자 ─────────────────────────────────────────────────────────
 
-const LOCALE: Record<Lang, string> = { ko: 'ko-KR', en: 'en-US' };
+const LOCALE: Record<Lang, string> = { ko: 'ko-KR', en: 'en-US', ja: 'ja-JP' };
 export const locale = (): string => LOCALE[getLang()];
 
 export function fmtNum(n: number, digits?: number): string {
