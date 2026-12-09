@@ -143,6 +143,7 @@ export const EX: Exercise[] = [
   { id: 'walkinglunge',  n: '워킹런지',                 part: 'legs', g: '대퇴사두·둔근', eq: ['bw', 'db'], pl: ['gym', 'home'], s: 3, r: '12-16', rest: 90, lv: 2, ppl: 'legs' },
   { id: 'reverselunge',  n: '리버스런지',               part: 'legs', g: '둔근',      eq: ['bw', 'db'], pl: ['gym', 'home'], s: 3, r: '10-12', rest: 75, lv: 1, ppl: 'legs' },
   { id: 'sidelunge',     n: '사이드런지',               part: 'legs', g: '내전근',    eq: ['bw', 'db'], pl: ['gym', 'home'], s: 3, r: '10-12', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'hipadduction',  n: '힙 어덕션 머신',           part: 'legs', g: '내전근',    eq: ['mc'],       pl: ['gym'],         s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'legs' },
   { id: 'stepup',        n: '스텝업',                   part: 'legs', g: '둔근',      eq: ['bw', 'db'], pl: ['gym', 'home'], s: 3, r: '10-12', rest: 75, lv: 1, ppl: 'legs' },
   { id: 'hipthrust',     n: '힙쓰러스트',               part: 'legs', g: '둔근',      eq: ['bb', 'db'], pl: ['gym', 'home'], s: 4, r: '10-12', rest: 90, lv: 2, ppl: 'legs' },
   { id: 'glutebridge',   n: '글루트 브릿지',            part: 'legs', g: '둔근',      eq: ['bw', 'bb'],       pl: ['gym', 'home'], s: 3, r: '15-20', rest: 75, lv: 1, ppl: 'legs' },
@@ -194,7 +195,8 @@ export const EX: Exercise[] = [
   { id: 'bbcurl',            n: '바벨컬',            part: 'biceps', g: '이두 전체', eq: ['bb'],        pl: ['gym'],         s: 3, r: '8-12',  rest: 75, lv: 1, ppl: 'pull' },
   { id: 'dbcurl',            n: '덤벨컬',            part: 'biceps', g: '이두 전체', eq: ['db'],        pl: ['gym', 'home'], s: 3, r: '10-12', rest: 60, lv: 1, ppl: 'pull' },
   { id: 'hammercurl',        n: '해머컬',            part: 'biceps', g: '상완근',    eq: ['db'],        pl: ['gym', 'home'], s: 3, r: '10-12', rest: 60, lv: 1, ppl: 'pull' },
-  { id: 'preachercurl',      n: '프리처컬',          part: 'biceps', g: '이두 단두',  eq: ['bb', 'db'],  pl: ['gym'],         s: 3, r: '10-12', rest: 60, lv: 2, ppl: 'pull' },
+  { id: 'preachercurl',      n: '프리처컬',          part: 'biceps', g: '이두 단두',  eq: ['bb'],  pl: ['gym'],         s: 3, r: '10-12', rest: 60, lv: 2, ppl: 'pull' },
+  { id: 'dbpreachercurl',    n: '덤벨 프리처컬',     part: 'biceps', g: '이두 단두',  eq: ['db'],        pl: ['gym'],         s: 3, r: '10-12', rest: 60, lv: 1, ppl: 'pull' },
   { id: 'concentrationcurl', n: '컨센트레이션컬',    part: 'biceps', g: '이두 피크',  eq: ['db'],        pl: ['gym', 'home'], s: 3, r: '10-12', rest: 60, lv: 1, ppl: 'pull' },
   { id: 'cablecurl',         n: '케이블컬',          part: 'biceps', g: '이두 전체', eq: ['cb'],        pl: ['gym'],         s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'pull' },
   { id: 'incdbcurl',         n: '인클라인 덤벨컬',   part: 'biceps', g: '이두 장두',  eq: ['db'],        pl: ['gym', 'home'], s: 3, r: '10-12', rest: 60, lv: 2, ppl: 'pull' },
@@ -234,9 +236,9 @@ export const EX: Exercise[] = [
   { id: 'cablecrunch',      n: '케이블 크런치',     part: 'abs', g: '상복부',     eq: ['cb'],         pl: ['gym'],         s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'core' },
   { id: 'abwheel',          n: '앱휠 롤아웃',       part: 'abs', g: '코어 전체',  eq: ['bw'],         pl: ['gym', 'home'], s: 3, r: '8-12',  rest: 75, lv: 3, ppl: 'core' },
   { id: 'seatedknee',       n: '시티드 니턱',       part: 'abs', g: '하복부',     eq: ['bw'],         pl: ['gym', 'home'], s: 3, r: '15-20', rest: 60, lv: 1, ppl: 'core' },
+  { id: 'dbsidebend',       n: '덤벨 사이드 벤드',  part: 'abs', g: '복사근',     eq: ['db'],         pl: ['gym', 'home'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'core' },
   { id: 'heeltouch',        n: '힐터치',            part: 'abs', g: '복사근',     eq: ['bw'],         pl: ['gym', 'home'], s: 3, r: '20-30', rest: 60, lv: 1, ppl: 'core' },
   { id: 'flutterkick',      n: '플러터킥',          part: 'abs', g: '하복부',     eq: ['bw'],         pl: ['gym', 'home'], s: 3, r: '20-30', rest: 60, lv: 1, ppl: 'core' },
-  { id: 'woodchop',         n: '우드찹',            part: 'abs', g: '복사근',     eq: ['db', 'band'], pl: ['gym', 'home'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'core' },
   { id: 'pallofpress',      n: '팔로프 프레스',     part: 'abs', g: '안티로테이션', eq: ['cb', 'band'], pl: ['gym', 'home'], s: 3, r: '10-12', rest: 60, lv: 2, ppl: 'core' },
   { id: 'cablewoodchop',    n: '케이블 우드찹',     part: 'abs', g: '복사근',     eq: ['cb'],         pl: ['gym'],         s: 3, r: '12-15', rest: 60, lv: 2, ppl: 'core' },
   // ─── 2026-11-28 Twice 새 클립으로 자리를 만든 종목(맨 뒤에 붙여 부위별 번호를 밀지 않는다) ───
@@ -264,6 +266,8 @@ export const EX: Exercise[] = [
  * 할로우락 자리는 할로우홀드, 다이아몬드 푸시업(삼두)은 가슴 다이아몬드 푸시업 영상을 같이 쓴다.
  */
 const RETIRED: Exercise[] = [
+  // 2026-12-09 최종 수정본에도 영상 없음 — 영상이 생기면 EX 로 되돌린다
+  { id: 'woodchop',         n: '우드찹',            part: 'abs', g: '복사근',     eq: ['db', 'band'], pl: ['gym', 'home'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'core' },
   // 2026-12-03 영상 원본 없음(Twice 클립에 머신 숄더프레스가 없다) — 영상이 생기면 EX 로 되돌린다
   { id: 'shoulderpressmc', n: '숄더프레스 머신',        part: 'shoulders', g: '전면삼각', eq: ['mc'],         pl: ['gym'],         s: 3, r: '8-12',  rest: 90, lv: 1, ppl: 'push' },
   { id: 'curl21s',           n: '21s 컬',            part: 'biceps', g: '이두 전체', eq: ['bb'],        pl: ['gym'],         s: 3, r: '21',    rest: 75, lv: 2, ppl: 'pull' },
