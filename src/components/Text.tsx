@@ -23,6 +23,7 @@ function fix(c: ReactNode): ReactNode {
   return c;
 }
 
-export function Text({ children, ...rest }: ComponentProps<typeof RNText>) {
-  return <RNText {...rest}>{fix(children)}</RNText>;
+/** noTr: 사전으로 바꾸지 않는다 — 두 언어를 나란히 보이는 언어 고르기 화면처럼 글자가 이미 그 언어일 때 */
+export function Text({ children, noTr, ...rest }: ComponentProps<typeof RNText> & { noTr?: boolean }) {
+  return <RNText {...rest}>{noTr ? (typeof children === 'string' ? keepWords(children) : children) : fix(children)}</RNText>;
 }
