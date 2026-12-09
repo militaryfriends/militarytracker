@@ -79,6 +79,7 @@ const UNITS = ['g', 'ml', '개', '장', '스쿱', '큰술'] as const;
 const MEAL_NAMES = ['아침', '점심', '저녁', '간식', '운동 전', '운동 후'];
 
 import { FOOD_KEYS_EN, MEAL_EN, UNIT_EN } from './coach/en';
+import { FOOD_KEYS_JA, MEAL_JA, UNIT_JA } from './coach/ja';
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 const num = (v: unknown): number => {
@@ -92,7 +93,10 @@ function lookup(name: string): Food | undefined {
   if (hit) return hit;
   // 영어 답(2026-12-05 다국어) — 영어 이름으로도 같은 표를 찾는다(coach/en.ts FOOD_KEYS_EN)
   const lower = ` ${name.toLowerCase().replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ')} `;
-  return FOODS.find((f) => (FOOD_KEYS_EN[f.keys[0]] ?? []).some((k) => lower.includes(` ${k} `) || lower.includes(` ${k}s `)));
+  const en = FOODS.find((f) => (FOOD_KEYS_EN[f.keys[0]] ?? []).some((k) => lower.includes(` ${k} `) || lower.includes(` ${k}s `)));
+  if (en) return en;
+  // 일본어 답(2026-12-09) — 일본어 이름으로도 같은 표를 찾는다(coach/ja.ts FOOD_KEYS_JA)
+  return FOODS.find((f) => (FOOD_KEYS_JA[f.keys[0]] ?? []).some((k) => n.includes(k)));
 }
 
 /** 표의 단위로 바꾼 양. 바꿀 수 없으면 NaN */
@@ -111,7 +115,7 @@ export function normalizeItem(raw: unknown): MealItem | null {
   const q = num(r.q);
   const u0 = String(r.u ?? '').trim();
   // 영어 단위(pc · slice · scoop · tbsp)는 서버 안에서는 한국어 단위로 — 앱이 화면에서 다시 바꿔 보여 준다
-  const u1 = UNIT_EN[u0.toLowerCase()] ?? u0;
+  const u1 = UNIT_EN[u0.toLowerCase()] ?? UNIT_JA[u0] ?? u0;
   const u = (UNITS as readonly string[]).includes(u1) ? u1 : 'g';
   if (!n || !Number.isFinite(q) || q <= 0) return null;
   const qty = clamp(Math.round(q * 10) / 10, 0.5, 2000);
@@ -142,7 +146,7 @@ export function normalizeMeal(raw: unknown, dayKcal?: number): CoachMeal | null 
     .filter((x): x is MealItem => !!x);
   if (!items.length) return null;
   const t0 = String(r.t ?? '').trim();
-  const t1 = MEAL_EN[t0.toLowerCase()] ?? t0;
+  const t1 = MEAL_EN[t0.toLowerCase()] ?? MEAL_JA[t0] ?? t0;
   const t = MEAL_NAMES.includes(t1) ? t1 : '식단';
   const kcal = items.reduce((a, b) => a + b.kcal, 0);
   const p = items.reduce((a, b) => a + b.p, 0);

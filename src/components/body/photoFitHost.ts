@@ -20,7 +20,7 @@ export interface PhotoFitParams {
   waistSaved: number | null;
   theme: 'dark' | 'light';
   /** 앱에서 고른 언어(2026-12-05 다국어) — 웹뷰는 기기 언어가 아니라 이 값으로 그린다 */
-  lang?: 'ko' | 'en';
+  lang?: 'ko' | 'en' | 'ja';
 }
 
 export type PhotoFitMessage =
