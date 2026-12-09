@@ -88,6 +88,8 @@ export default function RootLayout() {
   // ─── 언어 — 바꾸면 화면을 새로 만든다(아래 Stack 의 key). 고른 화면(설정 등)으로 돌아간다 ───
   const lang = useLang();
   const returnTo = useLangStore((st) => st.returnTo);
+  // 이 기기에서 언어를 고른 적이 없으면 로그인 · 온보딩보다 먼저 언어 고르기(/language, 12/9)
+  const langChosen = useLangStore((st) => st.chosen);
   const pathname = usePathname();
   useEffect(() => {
     if (!returnTo) return;
@@ -148,28 +150,39 @@ export default function RootLayout() {
   }, [ready, boot, user]);
 
   // ─── 라우팅 가드 ────────────────────────────────────────────────────────
+  // 저장된 언어를 읽기 전에는 정하지 않는다 — 로그인 화면이 먼저 스플래시를 걷고 언어 화면으로 바뀌지 않게
   useEffect(() => {
-    if (!isInitialized) return;
+    if (!ready) return;
     const root = segments[0];
     // 앱 안 웹뷰가 여는 화면(/embed) — 로그인과 무관하게 그대로 둔다(서버를 읽거나 쓰지 않는 화면만 둔다)
     if (root === 'embed') return;
 
     if (!user) {
       // 가입 없이 둘러보기(Apple 5.1.1(v), 12/7) — 운동 루틴 · 종목과 자세 · 계산 근거만 로그인 없이 연다
-      if (root !== 'auth' && !PUBLIC_ROOTS.includes(root ?? '')) router.replace('/auth/login');
+      if (PUBLIC_ROOTS.includes(root ?? '')) return;
+      if (!langChosen) {
+        if (root !== 'language') router.replace('/language' as never);
+        return;
+      }
+      // 로그인 화면 오른쪽 위 언어 버튼이 여는 언어 화면은 그대로 둔다
+      if (root !== 'auth' && root !== 'language') router.replace('/auth/login');
       return;
     }
     if (!user.onboardingDone) {
+      if (!langChosen) {
+        if (root !== 'language') router.replace('/language' as never);
+        return;
+      }
       // 온보딩 중에 구독 화면 · 내 변화 프로젝트(분석 O6~O8, 시작)를 띄울 수 있어야 하므로 예외로 둔다
       if (root !== 'onboard' && root !== 'subscribe' && root !== 'project') router.replace('/onboard');
       return;
     }
     // 로그인 + 온보딩 완료 상태에서 진입점/인증/온보딩 화면에 있으면 홈으로
     // (웹 뒤로가기로 /onboard 에 다시 들어와 프로필·플랜을 덮어쓰는 경로를 막는다)
-    if (root === undefined || root === 'auth' || root === 'onboard' || root === 'browse') {
+    if (root === undefined || root === 'auth' || root === 'onboard' || root === 'browse' || root === 'language') {
       router.replace('/tabs/home');
     }
-  }, [user, isInitialized, segments]);
+  }, [user, ready, segments, langChosen]);
 
   // 상태 표시줄 · 전환 막은 ThemeProvider 가 맡는다 (여기서 구독하면 테마를 바꿀 때 앱 전체가 한꺼번에 다시 그려진다)
   return (
@@ -179,6 +192,7 @@ export default function RootLayout() {
       <MobileFrame>
       <Stack key={lang} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
         <Stack.Screen name="index" />
+        <Stack.Screen name="language" />
         <Stack.Screen name="auth" />
         <Stack.Screen name="onboard" />
         <Stack.Screen name="tabs" />

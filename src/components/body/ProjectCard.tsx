@@ -140,9 +140,13 @@ export function ProjectGridCard({
           badge="예상"
           label={t('예상 몸, {kg}kg, 체지방 {pct1}%', { kg: kg(p.end.weightKg), pct1: pct1(p.end.bfPct) })}
         />
+        {/* 추천 배지는 몸 아래 가운데 — 카드 위쪽에 두면 영어처럼 긴 말에서 '예상' 배지와 겹쳤다(12/9) */}
+        {p.recommended ? (
+          <View style={g.recWrap} pointerEvents="none"><View style={g.rec}><Text style={g.recTxt}>추천</Text></View></View>
+        ) : null}
       </View>
       <View style={dim ? g.dim : undefined}>
-        <Text style={g.name} numberOfLines={1}>{p.name}</Text>
+        <Text style={g.name} numberOfLines={2}>{p.name}</Text>
         <Text style={g.months}>{t('{months}개월 · {kg}kg', { months: p.months, kg: kg(p.end.weightKg) })}</Text>
         <Text style={g.kcal}>{t('하루 {n}kcal', { n: p.nutrition.kcal.toLocaleString('ko-KR') })}</Text>
         {p.how ? <Text style={g.how} numberOfLines={2}>{p.how}</Text> : null}
@@ -152,11 +156,8 @@ export function ProjectGridCard({
           <Text style={g.first} numberOfLines={1}>{t('첫 달 {v}{n}kg', { v: p.firstMonthKg > 0 ? '+' : '−', n: Math.abs(p.firstMonthKg).toFixed(1) })}</Text>
         ) : null}
       </View>
-      {dim && p.fit?.reason ? <Text style={g.reason} numberOfLines={3}>{p.fit.reason}</Text> : null}
-      {!dim && p.fit?.note ? <Text style={g.reason} numberOfLines={3}>{p.fit.note}</Text> : null}
-      {p.recommended ? (
-        <View style={g.rec}><Text style={g.recTxt}>추천</Text></View>
-      ) : null}
+      {dim && p.fit?.reason ? <Text style={g.reason} numberOfLines={4}>{p.fit.reason}</Text> : null}
+      {!dim && p.fit?.note ? <Text style={g.reason} numberOfLines={4}>{p.fit.note}</Text> : null}
     </PressableScale>
   );
 }
@@ -175,9 +176,7 @@ const g = themed(() => StyleSheet.create({
   how: { fontSize: 11, color: colors.muted, marginTop: 2 },
   first: { fontSize: 11.5, color: colors.ink, marginTop: 3, fontWeight: '800' },
   reason: { fontSize: 11.5, color: colors.mid, marginTop: 6, lineHeight: 16, fontWeight: '600' },
-  rec: {
-    position: 'absolute', top: 10, right: 10, backgroundColor: colors.ink, borderRadius: 8,
-    paddingHorizontal: 8, paddingVertical: 3,
-  },
+  recWrap: { position: 'absolute', left: 0, right: 0, bottom: 2, alignItems: 'center' },
+  rec: { backgroundColor: colors.ink, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 },
   recTxt: { fontSize: 10.5, fontWeight: '800', color: colors.bg, letterSpacing: 0.5 },
 }));

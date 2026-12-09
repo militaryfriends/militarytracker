@@ -58,9 +58,11 @@ interface LangState {
   lang: Lang;
   /** 언어를 바꾼 뒤 돌아갈 화면(루트가 화면을 다시 만든 다음 연다) */
   returnTo: string | null;
+  /** 이 기기에서 언어를 한 번이라도 골랐는지 — 아니면 로그인 · 온보딩 전에 언어 고르기 화면(/language, 12/9) */
+  chosen: boolean;
 }
 
-export const useLangStore = create<LangState>(() => ({ pref: 'system', lang: deviceLang(), returnTo: null }));
+export const useLangStore = create<LangState>(() => ({ pref: 'system', lang: deviceLang(), returnTo: null, chosen: false }));
 
 /** 지금 언어 — 렌더 밖(서비스 · 알림 예약)에서 읽을 때 */
 export const getLang = (): Lang => useLangStore.getState().lang;
@@ -70,14 +72,22 @@ export const useLang = (): Lang => useLangStore((s) => s.lang);
 
 export async function restoreLangPref(): Promise<Lang> {
   let v: string | null = null;
+  // 저장소를 못 읽으면(없거나 실패) 언어 고르기 화면을 띄우지 않는다 — 매번 묻게 되지 않게
+  let readable = false;
   try {
-    v = (await storage()?.getItem(STORAGE_KEY)) ?? null;
+    const st = storage();
+    if (st) {
+      v = (await st.getItem(STORAGE_KEY)) ?? null;
+      readable = true;
+    }
   } catch {
     /* 저장소 실패 — 기기 언어 */
   }
   const pref: LangPref = v === 'ko' || v === 'en' ? v : 'system';
   const lang = pref === 'system' ? deviceLang() : pref;
-  useLangStore.setState({ pref, lang });
+  // 저장값이 있으면(기기 설정 'system' 포함) 고른 적이 있는 것
+  const chosen = !readable || v === 'ko' || v === 'en' || v === 'system';
+  useLangStore.setState({ pref, lang, chosen });
   syncHtmlLang(lang);
   return lang;
 }
@@ -86,7 +96,7 @@ export async function restoreLangPref(): Promise<Lang> {
 export function chooseLang(pref: LangPref, returnTo?: string | null): void {
   const lang = pref === 'system' ? deviceLang() : pref;
   const prev = useLangStore.getState().lang;
-  useLangStore.setState({ pref, lang, returnTo: lang !== prev ? returnTo ?? null : null });
+  useLangStore.setState({ pref, lang, returnTo: lang !== prev ? returnTo ?? null : null, chosen: true });
   storage()?.setItem(STORAGE_KEY, pref).catch(() => {});
   syncHtmlLang(lang);
 }
@@ -117,10 +127,10 @@ function find(ko: string, depth = 0): string | undefined {
     if (m) return en.replace(/\{(\d)\}/g, (_, i: string) => find(m[Number(i)], depth + 1) ?? m[Number(i)]);
   }
   // 이어 붙인 글자('가슴 · 등', '바벨/덤벨', '토요일, 하체') — 조각마다 찾는다. 하나라도 바뀌면 그것으로
-  if (/ · |\/|, /.test(ko)) {
+  if (/ · |\/|, | ↔ /.test(ko)) {
     let hit2 = false;
-    const out = ko.split(/( · |\/|, )/).map((seg) => {
-      if (seg === ' · ' || seg === '/' || seg === ', ' || !/[가-힣]/.test(seg)) return seg;
+    const out = ko.split(/( · |\/|, | ↔ )/).map((seg) => {
+      if (seg === ' · ' || seg === '/' || seg === ', ' || seg === ' ↔ ' || !/[가-힣]/.test(seg)) return seg;
       const en = find(seg, depth + 1);
       if (en !== undefined) hit2 = true;
       return en ?? seg;

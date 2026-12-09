@@ -20,6 +20,10 @@ export const EN_PATTERNS: readonly [RegExp, string][] = [
   [/^([\d.]+)kg 만들기$/, 'Reach {1} kg'],
   [/^(\d+)개월 안에$/, 'Within {1} months'],
   [/^(감량|근육 채우기) 먼저 → (감량|근육 채우기) 순서가 가장 빠릅니다$/, '{1} first, then {2} — fastest order'],
+  // 유산소 기구 값(src/data/cardio.ts) — '30분 · 속도 6 ↔ 속도 4' 같은 이어 붙인 조각마다
+  [/^속도 ([\d.]+)$/, 'Speed {1}'],
+  [/^시속 ([\d.]+)$/, '{1} km/h'],
+  [/^경사 ([\d.]+)$/, 'Incline {1}'],
   // 이름 (설명) — 목표 방식 표기 등(src/utils/body.ts tagline)
   [/^([^()]+) \(([^()]+)\)$/, '{1} ({2})'],
 ];
