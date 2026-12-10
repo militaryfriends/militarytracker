@@ -9,7 +9,11 @@ import { colors, partTint, themed, useThemeMode } from '../theme';
 import { exById, PART_LABEL } from '../data/exercises';
 import { videoSource, posterSource } from '../data/media';
 import { useMediaEntry } from '../stores/mediaStore';
+import { startPosterWarm } from '../stores/mediaWarm';
 import { Silhouette } from './body/Silhouette';
+
+// 썸네일을 미리 받아 둔다(한 번만) — src/stores/mediaWarm.ts
+startPosterWarm();
 
 interface Props {
   exId: string;
@@ -79,7 +83,7 @@ function VideoMedia({
         playsInline
         onFirstFrameRender={() => setReady(true)}
       />
-      {!ready && poster && <Image source={poster} style={s.fill} resizeMode="cover" />}
+      {!ready && poster && <Image source={poster} style={s.fill} resizeMode="cover" fadeDuration={0} />}
       {dim > 0 && <View style={[s.fill, { backgroundColor: `rgba(0,0,0,${dim})` }]} pointerEvents="none" />}
       <Overlay ex={ex} badge={badge} badgeColor={badgeColor} showLabel={showLabel} />
     </View>
@@ -99,7 +103,7 @@ function StaticMedia({
     <View style={[s.wrap, { borderRadius: rounded }, style]}>
       {imageSrc ? (
         <>
-          <Image source={imageSrc} style={s.fill} resizeMode="cover" />
+          <Image source={imageSrc} style={s.fill} resizeMode="cover" fadeDuration={0} />
           {dim > 0 && <View style={[s.fill, { backgroundColor: `rgba(0,0,0,${dim})` }]} pointerEvents="none" />}
         </>
       ) : (

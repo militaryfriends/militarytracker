@@ -35,7 +35,7 @@ npm run media:upload -- back         # 인코딩 · 업로드 · 매니페스트
 ## R2 버킷 `militarytracker` (Cloudflare 계정 militaryfriends.official)
 
 앱은 R2 에서 영상을 읽는다(2026-10-13 전환, 가슴 30개 이전). R2 는 내려받기(이그레스) 요금이 없다.
-공개 주소는 `src/data/media.ts` 의 `MEDIA_BASE` 한 줄 — 지금은 r2.dev, **출시 전에 커스텀 도메인으로**(아래 6).
+공개 주소는 `src/data/media.ts` 의 `MEDIA_BASE` 한 줄 — `https://media.militaryfriends.co.kr`(2026-12-10 연결, 아래 6). 옛 r2.dev 주소는 옛 빌드용으로 켜 둔다.
 
 ```bash
 npm run media:r2 -- check     # 키 확인 · 공개 주소 · CORS

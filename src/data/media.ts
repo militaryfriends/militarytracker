@@ -19,11 +19,11 @@ import type { ImageSourcePropType } from 'react-native';
 import type { VideoSource } from 'expo-video';
 
 /**
- * R2 공개 주소. 지금은 r2.dev(Cloudflare 가 개발용으로 안내 · 속도 제한 있음).
- * 출시 전에 커스텀 도메인(예: https://media.militaryfriends.co.kr)으로 바꾼다 — 이 한 줄만 고치면 된다.
+ * R2 공개 주소 — 커스텀 도메인(Cloudflare CDN 캐시 · 속도 제한 없음, 2026-12-10 연결).
+ * 옛 주소 r2.dev(pub-3b0808a706984f0cb9b60a16a47334c5.r2.dev)는 이미 설치된 옛 빌드가 읽으므로 끄지 않는다.
  * (scripts/upload-videos.mjs · media-r2.mjs 가 이 줄을 읽는다 — 형식 유지)
  */
-export const MEDIA_BASE = 'https://pub-3b0808a706984f0cb9b60a16a47334c5.r2.dev';
+export const MEDIA_BASE = 'https://media.militaryfriends.co.kr';
 
 // rev 는 버전(숫자 문자열). 매니페스트가 오염돼도 URL 에 임의 쿼리가 붙지 않게 인코딩한다
 const objectUrl = (path: string, rev?: string): string =>

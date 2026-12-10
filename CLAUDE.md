@@ -408,7 +408,7 @@ node scripts/coach-eval/run-live.cjs --tag <이름> --judge   # 실제 모델 �
 
 영상은 앱에 넣지 않는다. 버킷에 올리고 앱은 실행 시 `exercise/manifest.json` 을 읽는다 —
 영상 추가에 앱 업데이트가 필요 없다. **저장소는 Cloudflare R2(`militarytracker`)** — 옛 GCS 버킷은 옛 빌드용으로 남겨 둔다.
-공개 주소는 `src/data/media.ts` 의 `MEDIA_BASE` 한 줄. 지금은 r2.dev(개발용 · 속도 제한) — **출시 전에 커스텀 도메인으로**
+공개 주소는 `src/data/media.ts` 의 `MEDIA_BASE` 한 줄. `https://media.militaryfriends.co.kr`(2026-12-10 커스텀 도메인 연결 · 옛 r2.dev 는 옛 빌드용으로 켜 둠)
 (media/README.md "R2 버킷" 6).
 
 ```bash
