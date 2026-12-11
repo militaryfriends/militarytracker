@@ -74,6 +74,10 @@ function VideoMedia({
   const player = useVideoPlayer(src, (p) => {
     p.loop = true;
     p.muted = true;
+    // 처음 여는 영상이 1초 넘게 썸네일로 멈춰 있던 것(12/11) — 안드로이드 기본은 영상 2초 분량을 받아야 재생을 시작한다.
+    // 클립이 3~6초라 절반 가까이 받을 때까지 기다린 셈. 0.3초 분량이면 시작한다(받는 속도가 재생보다 훨씬 빨라 끊김 없음).
+    // iOS 도 끊김 방지 대기를 끄고 바로 시작. (두 번째부터는 기기에 저장된 파일이라 원래 빨랐다)
+    p.bufferOptions = { minBufferForPlayback: 0.3, waitsToMinimizeStalling: false };
     p.play();
   });
 
