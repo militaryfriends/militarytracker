@@ -7,13 +7,16 @@ import { useVideoPlayer, VideoView, VideoSource } from 'expo-video';
 import { LinearGradient } from 'expo-linear-gradient';
 import { colors, partTint, themed, useThemeMode } from '../theme';
 import { exById, PART_LABEL } from '../data/exercises';
-import { videoSource, posterSource } from '../data/media';
-import { useMediaEntry } from '../stores/mediaStore';
+import { posterSource } from '../data/media';
+import { useMediaEntry, useMediaStore } from '../stores/mediaStore';
 import { startPosterWarm } from '../stores/mediaWarm';
+import { playableVideoSource, saveVideo, startVideoCache } from '../stores/videoCache';
 import { Silhouette } from './body/Silhouette';
 
 // 썸네일을 미리 받아 둔다(한 번만) — src/stores/mediaWarm.ts
 startPosterWarm();
+// 내 플랜 종목 영상을 기기에 받아 둔다(한 번만) — src/stores/videoCache.ts
+startVideoCache();
 
 interface Props {
   exId: string;
@@ -38,7 +41,7 @@ export default function ExerciseMedia(props: Props) {
   useThemeMode();
   const entry = useMediaEntry(props.exId);
   const poster = posterSource(props.exId, entry);
-  const src = props.autoPlay && entry?.video ? videoSource(props.exId, entry.video) : null;
+  const src = props.autoPlay && entry?.video ? playableVideoSource(props.exId, entry.video) : null;
 
   // key: 종목이 바뀌면 플레이어를 새로 만든다. iOS 의 player.replace() 는
   // 메인 스레드에서 동기로 로드해 화면이 멈출 수 있다.
@@ -81,7 +84,12 @@ function VideoMedia({
         nativeControls={false}
         // 아이폰 웹(사파리 · 인앱 브라우저)은 playsinline 이 없으면 자동 재생을 막거나 전체 화면으로 띄운다
         playsInline
-        onFirstFrameRender={() => setReady(true)}
+        onFirstFrameRender={() => {
+          setReady(true);
+          // 한 번 본 영상은 기기에 받아 둔다 — 다음엔 네트워크를 기다리지 않는다
+          const rev = useMediaStore.getState().manifest.items[exId]?.video;
+          if (rev) saveVideo(exId, rev);
+        }}
       />
       {!ready && poster && <Image source={poster} style={s.fill} resizeMode="cover" fadeDuration={0} />}
       {dim > 0 && <View style={[s.fill, { backgroundColor: `rgba(0,0,0,${dim})` }]} pointerEvents="none" />}
