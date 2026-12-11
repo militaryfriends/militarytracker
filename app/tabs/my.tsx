@@ -1,4 +1,5 @@
 import { avatar3DError, avatar3DTiming } from '../../src/components/body/avatar3d/Avatar3D';
+import { videoTiming } from '../../src/components/ExerciseMedia';
 import { RemeasureNote } from '../../src/components/body/RemeasureNote';
 import { useEffect, useRef, useState } from 'react';
 import { SourcesLink } from '../../src/components/SourcesLink';
@@ -285,6 +286,7 @@ export default function MyScreen() {
         <SourcesLink style={{ alignSelf: 'center', marginTop: -8, marginBottom: 12 }} />
         {avatar3DError() ? <Text style={s.notice} selectable>{tx('3D 표시 꺼짐 · {avatar3DError}', { avatar3DError: avatar3DError() })}</Text> : null}
         {user?.role === 'admin' && avatar3DTiming() ? <Text style={s.notice} selectable>{tx('3D 준비 · {avatar3DTiming}', { avatar3DTiming: avatar3DTiming() })}</Text> : null}
+        {user?.role === 'admin' && videoTiming() ? <Text style={s.notice} selectable>{`영상 첫 화면 · ${videoTiming()}`}</Text> : null}
 
       </ScrollView>
       </KeyboardAvoidingView>
