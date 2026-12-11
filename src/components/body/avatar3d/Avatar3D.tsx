@@ -67,9 +67,12 @@ function GLBody({
   const group = useRef<ReturnType<typeof joinYawGroup> | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const fade = useRef(new Animated.Value(0)).current;
+  // 자리 표시(같은 자세 사진)는 3D 가 다 나타난 뒤에 치운다 — 준비되자마자 치우면 3D 가 투명에서 올라오는 0.25초 동안 빈칸이었다(12/11)
+  const [covered, setCovered] = useState(false);
   useEffect(() => {
-    if (state === 'ready') Animated.timing(fade, { toValue: 1, duration: 250, useNativeDriver: true }).start();
+    if (state === 'ready') Animated.timing(fade, { toValue: 1, duration: 250, useNativeDriver: true }).start(() => setCovered(true));
   }, [state, fade]);
+  const mountedAt = useRef(Date.now()).current;
   // 이 기기에서 3D 를 띄워도 되는지(지난 실행에서 3D 때문에 꺼지지 않았는지) 확인한 뒤에만 GL 뷰를 만든다
   const [allowed, setAllowed] = useState(false);
   useEffect(() => {
@@ -120,7 +123,7 @@ function GLBody({
       view.current = null;
       group.current?.leave();
       group.current = joinYawGroup(yawGroup, {}, (y) => view.current?.setYaw(y));
-      const v = await attach(gl, { sex, coord: from ?? coordRef.current, shape: shapeRef.current, intro, onYaw: group.current.emit, breathe: interactive && !reduce });
+      const v = await attach(gl, { sex, coord: from ?? coordRef.current, shape: shapeRef.current, intro, onYaw: group.current.emit, breathe: interactive && !reduce, mountedAt });
       if (!alive.current) return v.dispose();
       view.current = v;
       // 이전 칸에서 시작하면(프로젝트 카드 선택) 지금 좌표로 변해 간다
@@ -156,7 +159,7 @@ function GLBody({
   const GL = GLView;
   return (
     <View style={{ width: w, height: h }} {...(interactive ? pan.panHandlers : null)}>
-      {state !== 'ready' ? <View style={StyleSheet.absoluteFill} pointerEvents="none">{fallback}</View> : null}
+      {!covered ? <View style={StyleSheet.absoluteFill} pointerEvents="none">{fallback}</View> : null}
       {/* 준비되면 0.25초 동안 서서히 — 자리 표시에서 몸으로 툭 바뀌지 않게(검수 2) */}
       <Animated.View style={{ opacity: fade }}>
         <GL key={`${w}x${h}|${mode}`} style={{ width: w, height: h, backgroundColor: 'transparent' }} onContextCreate={onContextCreate} msaaSamples={4} />

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   View, Image, StyleSheet, StyleProp, ViewStyle, ImageSourcePropType,
 } from 'react-native';
@@ -30,6 +30,13 @@ interface Props {
   dim?: number;
 }
 
+// 관리자 진단(12/11): 화면이 생긴 뒤 영상 첫 프레임까지 · 기기 파일이었는지 — 내 몸 탭 맨 아래 줄
+let lastVideoTiming: string | null = null;
+function noteVideoTiming(ms: number, local: boolean) {
+  lastVideoTiming = `${(ms / 1000).toFixed(2)}초 (${local ? '기기 파일' : '인터넷'})`;
+}
+export const videoTiming = () => lastVideoTiming;
+
 /**
  * 영상 → 썸네일 → 플레이스홀더 순으로 폴백.
  *
@@ -60,6 +67,7 @@ function VideoMedia({
   // 첫 프레임이 그려질 때까지 썸네일로 덮어 둔다 — 영상을 받는 동안 검은 화면 방지.
   // 오프라인이라 영상을 못 받으면 썸네일이 그대로 남는다.
   const [ready, setReady] = useState(false);
+  const mountedAt = useRef(Date.now()).current;
 
   const player = useVideoPlayer(src, (p) => {
     p.loop = true;
@@ -86,6 +94,7 @@ function VideoMedia({
         playsInline
         onFirstFrameRender={() => {
           setReady(true);
+          noteVideoTiming(Date.now() - mountedAt, String((src as { uri?: string } | null)?.uri ?? '').startsWith('file:'));
           // 한 번 본 영상은 기기에 받아 둔다 — 다음엔 네트워크를 기다리지 않는다
           const rev = useMediaStore.getState().manifest.items[exId]?.video;
           if (rev) saveVideo(exId, rev);
