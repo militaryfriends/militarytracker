@@ -4,8 +4,9 @@
  *  · Live: 좌우로 밀어 돌리기(세로로 밀면 화면 스크롤) · 관성 · 같은 그룹끼리 같이 돌기.
  *  · GL 이 안 되거나(expo-gl 이 없는 옛 빌드 포함) 그리다 오류가 나면 fallback(2D)으로 — 그 뒤로는 계속 2D.
  */
-import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Animated, PanResponder, StyleSheet, View } from 'react-native';
+import { Component, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Animated, AppState, PanResponder, StyleSheet, View } from 'react-native';
+import { NavigationContext } from 'expo-router/react-navigation';
 import { useReducedMotion } from 'react-native-reanimated';
 import type { ExpoWebGLRenderingContext, GLView as GLViewType } from 'expo-gl';
 import type { Coord, Sex } from '../../../utils/bodyComp';
@@ -90,6 +91,22 @@ function GLBody({
       view.current = null;
     };
   }, []);
+
+  // 탭을 갔다 오거나 앱으로 돌아오면 바로 다시 그린다 — 정지 아바타는 한 번만 그려서,
+  // 안드로이드가 숨긴 화면을 비우면 다음 변화가 올 때까지 빈칸이었다(12/11 녹화 0.3~0.5초)
+  const nav = useContext(NavigationContext);
+  useEffect(() => {
+    const redraw = () => {
+      view.current?.redraw();
+      setTimeout(() => view.current?.redraw(), 120); // 화면이 다시 붙는 게 한 박자 늦는 기기 대비
+    };
+    const offFocus = nav?.addListener('focus', redraw);
+    const app = AppState.addEventListener('change', (s) => { if (s === 'active') redraw(); });
+    return () => {
+      offFocus?.();
+      app.remove();
+    };
+  }, [nav]);
 
   useEffect(() => {
     view.current?.setCoord(coord, morphMs, shapeRef.current);

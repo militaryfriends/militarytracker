@@ -253,6 +253,8 @@ export interface NativeView {
   grab(): void;
   drag(dx: number): void;
   release(): void;
+  /** 한 번 다시 그린다 — 탭을 갔다 오면 안드로이드가 그려 둔 화면을 비워 정지 아바타가 빈칸으로 남던 것(12/11 녹화) */
+  redraw(): void;
   dispose(): void;
 }
 
@@ -305,6 +307,7 @@ export async function attach(
     grab: () => drv.grab(),
     drag: (dx) => drv.drag(dx),
     release: () => drv.release(),
+    redraw: () => drv.kick(),
     dispose() {
       dead = true;
       drv.dispose();
