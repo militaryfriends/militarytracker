@@ -48,8 +48,7 @@ const kstDay = (): string =>
   new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
 // ─── 현재 상태 ─────────────────────────────────────────────────────────────
-// minInstances 1(12/13): 앱을 켤 때 · 생체 로그인 · 대기자 확인에 쓰여 서버 깨우기(2~4초)를 없앤다
-export const subStatus = onCall({ ...opts, minInstances: 1 }, async (req: CallableRequest<{ claim?: boolean; offerCode?: boolean; bio?: BioRequest }>) => {
+export const subStatus = onCall(opts, async (req: CallableRequest<{ claim?: boolean; offerCode?: boolean; bio?: BioRequest }>) => {
   // 생체 로그인 — 로그인 전에도 불러야 해서 인증 확인보다 앞에 둔다(biometric.ts. 콜러블을 새로 만들지 않는 이유는 아래 offerCode 와 같다)
   if (req.data?.bio) return handleBio(req);
   const uid = requireAuth(req);
