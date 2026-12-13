@@ -13,6 +13,12 @@
  *  · 휴대폰: 웹 "코드 입력" 칸에 번호를 넣으면 subRedeemPromo 가 여기로 넘긴다(시도 횟수 제한 공유)
  * 한 항목은 한 계정만, 한 계정은 한 번만 받는다.
  * 명단 넣기: 관리자가 subGrant({ waitlist: [{ email?, phone?, days }] }) (앱 MY › 설정 › 관리자 · 대기자 명단).
+ *
+ * 혜택 기간 정하기(12/13 대표 요청 — 관리자가 앱에서 실시간으로): serverConfig/waitlist.mode
+ *  · 'date'(기본) — 명단에 적힌 기간(기준일까지 신청 3개월 · 이후 1개월, 한 명 추가는 고른 기간)
+ *  · 'm3' · 'm1' — 모두 3개월 · 모두 1개월
+ * 바꾸면 아직 '무료 받기'를 안 누른 확인된 계정(sub.waitlist 'eligible')의 waitlistDays 를 바로 고쳐 쓴다 —
+ * 앱은 users 문서를 실시간 구독하니 화면 · 결제창 혜택이 바로 바뀐다. 스토어 무료 기간을 이미 시작한 사람('claimed')은 못 바꾼다.
  */
 import { createHash } from 'crypto';
 import { HttpsError } from 'firebase-functions/v2/https';
@@ -31,6 +37,14 @@ export function normPhone(v: unknown): string {
 }
 export const isPhone = (v: string): boolean => /^01[016789][0-9]{7,8}$/.test(v);
 const isEmail = (v: string): boolean => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v) && v.length <= 200;
+
+export type WaitlistMode = 'date' | 'm3' | 'm1';
+const MODE_DAYS: Record<'m3' | 'm1', number> = { m3: 90, m1: 30 };
+const modeIn = (v: unknown): WaitlistMode => (v === 'm3' || v === 'm1' ? v : 'date');
+const listDays = (v: unknown): number => Math.min(MAX_WAITLIST_DAYS, Math.max(1, Math.round(Number(v ?? 90)) || 90));
+/** 지금 방식으로 이 사람이 받을 일수 — listed 는 명단에 적힌 일수 */
+const effectiveDays = (mode: WaitlistMode, listed: unknown): number => (mode === 'date' ? listDays(listed) : MODE_DAYS[mode]);
+const cfgRef = () => db.collection('serverConfig').doc('waitlist');
 
 const key = (kind: 'email' | 'phone', v: string) =>
   createHash('sha256').update(`${SALT}${kind}:${v}`).digest('hex');
@@ -76,7 +90,7 @@ async function claim(uid: string, kind: 'email' | 'phone', value: string): Promi
   const ref = db.collection('waitlist').doc(key(kind, value));
   const userRef = db.collection('users').doc(uid);
   const out = await db.runTransaction(async (tx) => {
-    const [w, u] = await Promise.all([tx.get(ref), tx.get(userRef)]);
+    const [w, u, cfg] = await Promise.all([tx.get(ref), tx.get(userRef), tx.get(cfgRef())]);
     if (!w.exists) return null;
     const d = w.data() as { days?: number; claimedBy?: string; row?: string };
     // 같은 신청 줄의 다른 항목(이메일 ↔ 번호) — 같이 묶어, 다른 계정이 나머지 항목으로 또 받지 못하게 한다
@@ -90,7 +104,7 @@ async function claim(uid: string, kind: 'email' | 'phone', value: string): Promi
     }
     const taken = [w, ...sibs].map((s) => (s.data() as { claimedBy?: string } | undefined)?.claimedBy).find((c) => c && c !== uid);
     if (taken) throw new HttpsError('already-exists', '이미 다른 계정에서 받은 혜택입니다.');
-    const days = Math.min(MAX_WAITLIST_DAYS, Math.max(1, Math.round(Number(d.days ?? 90))));
+    const days = effectiveDays(modeIn(cfg.data()?.mode), d.days);
     const at = new Date().toISOString();
     const next: Subscription = { ...cur, updatedAt: at, waitlist: 'eligible', waitlistDays: days };
     tx.set(userRef, { sub: next }, { merge: true });
@@ -134,4 +148,49 @@ export async function claimByEmail(uid: string, email: unknown, verified: boolea
 /** 코드 칸에 넣은 휴대폰 번호 (subRedeemPromo) */
 export async function claimByPhone(uid: string, phone: string): Promise<Subscription | null> {
   return claim(uid, 'phone', phone);
+}
+
+/** 관리자 화면 — 지금 방식과 사람 수(명단 항목 · 확인됨(무료 받기 전) · 스토어 무료 기간 시작) */
+export async function waitlistInfo(): Promise<{ mode: WaitlistMode; listed: number; eligible: number; claimed: number }> {
+  const [cfg, listed, eligible, claimed] = await Promise.all([
+    cfgRef().get(),
+    db.collection('waitlist').count().get(),
+    db.collection('users').where('sub.waitlist', '==', 'eligible').count().get(),
+    db.collection('users').where('sub.waitlist', '==', 'claimed').count().get(),
+  ]);
+  return {
+    mode: modeIn(cfg.data()?.mode),
+    listed: listed.data().count,
+    eligible: eligible.data().count,
+    claimed: claimed.data().count,
+  };
+}
+
+/**
+ * 혜택 기간 방식 바꾸기 — 확인됨(무료 받기 전) 계정의 waitlistDays 를 새 방식으로 고쳐 쓴다.
+ * '명단 기준'으로 돌아가면 그 사람이 받은 명단 항목(claimedBy)에 적힌 일수로 되돌린다.
+ */
+export async function setWaitlistMode(raw: unknown, by: string): Promise<{ mode: WaitlistMode; updated: number }> {
+  if (raw !== 'date' && raw !== 'm3' && raw !== 'm1') throw new HttpsError('invalid-argument', '방식을 골라 주세요.');
+  const mode: WaitlistMode = raw;
+  await cfgRef().set({ mode, modeAt: new Date().toISOString(), modeBy: by }, { merge: true });
+  const users = await db.collection('users').where('sub.waitlist', '==', 'eligible').get();
+  let updated = 0;
+  for (let i = 0; i < users.docs.length; i += 50) {
+    const part = users.docs.slice(i, i + 50);
+    const listed = mode === 'date'
+      ? await Promise.all(part.map((u) => db.collection('waitlist').where('claimedBy', '==', u.id).limit(1).get()))
+      : [];
+    const batch = db.batch();
+    part.forEach((u, k) => {
+      const days = effectiveDays(mode, mode === 'date' ? listed[k].docs[0]?.data()?.days : undefined);
+      const cur = Number(u.data()?.sub?.waitlistDays);
+      if (cur === days) return;
+      // sub 의 그 칸만 고친다 — 다른 칸(그새 바뀐 구독 값)을 옛 값으로 덮지 않게
+      batch.set(u.ref, { sub: { waitlistDays: days, updatedAt: new Date().toISOString() } }, { merge: true });
+      updated++;
+    });
+    await batch.commit();
+  }
+  return { mode, updated };
 }

@@ -306,6 +306,8 @@ npm run secrets:pull     # 금고 → 이 기기
   RevenueCat 대시보드: entitlement `pro`, offering `default` 에 월간 패키지(상품 `mt_pro_monthly`).
 - **대기자 명단**(Tally 폼: 이름 · 이메일 · 휴대폰) — `functions/src/waitlist.ts`. 명단은 `waitlist/{sha256}` 해시만.
   관리자 탭 › 대기자 명단 등록(CSV 붙여넣기, 기준일 이전 90일 · 이후 30일) → `subGrant({ waitlist })`.
+  **12/13: 관리자가 앱에서 실시간으로** — 같은 화면 맨 위 '혜택 기간'(신청일 기준 · 모두 3개월 · 모두 1개월, `serverConfig/waitlist.mode`, `subGrant({ waitlistMode })`)과 '한 명 추가'.
+  방식을 바꾸면 '무료 받기' 전인 확인된 계정(`sub.waitlist` eligible)의 `waitlistDays` 를 서버가 바로 고쳐 쓴다(앱이 users 문서를 구독해 화면 · 결제창이 바로 바뀜). iOS 는 이미 묶인 코드가 옛 기간이면 버리고 새 기간 코드를 묶는다. 무료 기간을 시작한 사람(claimed)은 못 바꾼다.
   인증된 가입 이메일이 명단에 있으면 접속 때 `subStatus({ claim: true })` 로 자동 지급(`sub.waitlist` claimed · none).
   번호만 낸 사람은 **웹** 구독 화면 코드 칸에 번호(`subRedeemPromo` 가 번호를 알아본다). 앱에는 코드 칸을 두지 않는다(Apple 3.1.1).
 - 새 콜러블을 만들지 않고 기존 콜러블에 붙였다(새 콜러블은 공개 호출 설정을 콘솔에서 따로 켜야 해서).
