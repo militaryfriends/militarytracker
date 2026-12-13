@@ -20,6 +20,7 @@ import { BioGate } from '../src/components/BioGate';
 import { preload3D } from '../src/components/body/avatar3d/Avatar3D';
 import { hideSplash, holdSplash } from '../src/components/brand/splash';
 import { clearReturnTo, restoreLangPref, useLang, useLangStore } from '../src/i18n';
+import { restoreIntro, useIntroStore } from '../src/stores/introStore';
 
 /**
  * 화면을 그리다 오류가 나면 — 빈 화면 · 앱 종료 대신 무슨 오류인지 보여 주고 다시 시도하게 한다(expo-router 가 이 이름을 찾는다).
@@ -74,7 +75,7 @@ export default function RootLayout() {
   const ready = isInitialized && prefsReady;
 
   useEffect(() => {
-    Promise.allSettled([restoreThemePref(), restoreHaptics(), restoreNudgePrefs(), restoreLangPref()]).finally(() => setPrefsReady(true));
+    Promise.allSettled([restoreThemePref(), restoreHaptics(), restoreNudgePrefs(), restoreLangPref(), restoreIntro()]).finally(() => setPrefsReady(true));
     // 숫자 글꼴 — 기다리지 않는다 (불러오기 전엔 시스템 글꼴). 파일 맨 위에서 부르면 웹 정적 렌더링이 깨진다
     Font.loadAsync(FONT_ASSETS).catch(() => {});
   }, []);
@@ -90,6 +91,8 @@ export default function RootLayout() {
   const returnTo = useLangStore((st) => st.returnTo);
   // 이 기기에서 언어를 고른 적이 없으면 로그인 · 온보딩보다 먼저 언어 고르기(/language, 12/9)
   const langChosen = useLangStore((st) => st.chosen);
+  // 첫 실행 인트로(app/intro.tsx) — 이 기기에서 아직 안 봤으면 언어 다음 · 가입 앞에 한 번(12/14)
+  const introSeen = useIntroStore((st) => st.seen);
   const pathname = usePathname();
   useEffect(() => {
     if (!returnTo) return;
@@ -164,8 +167,13 @@ export default function RootLayout() {
         if (root !== 'language') router.replace('/language' as never);
         return;
       }
+      // 처음 켠 기기 — 가입 앞에 인트로 한 번. 다 보면(몸을 고르거나 '이미 계정이 있어요') 인트로가 가입 · 로그인으로 보낸다
+      if (introSeen === false) {
+        if (root !== 'intro' && root !== 'language') router.replace('/intro' as never);
+        return;
+      }
       // 로그인 화면 오른쪽 위 언어 버튼이 여는 언어 화면은 그대로 둔다
-      if (root !== 'auth' && root !== 'language') router.replace('/auth/login');
+      if (root !== 'auth' && root !== 'language' && root !== 'intro') router.replace('/auth/login');
       return;
     }
     if (!user.onboardingDone) {
@@ -179,10 +187,10 @@ export default function RootLayout() {
     }
     // 로그인 + 온보딩 완료 상태에서 진입점/인증/온보딩 화면에 있으면 홈으로
     // (웹 뒤로가기로 /onboard 에 다시 들어와 프로필·플랜을 덮어쓰는 경로를 막는다)
-    if (root === undefined || root === 'auth' || root === 'onboard' || root === 'browse' || root === 'language') {
+    if (root === undefined || root === 'auth' || root === 'onboard' || root === 'browse' || root === 'language' || root === 'intro') {
       router.replace('/tabs/home');
     }
-  }, [user, ready, segments, langChosen]);
+  }, [user, ready, segments, langChosen, introSeen]);
 
   // 상태 표시줄 · 전환 막은 ThemeProvider 가 맡는다 (여기서 구독하면 테마를 바꿀 때 앱 전체가 한꺼번에 다시 그려진다)
   return (
@@ -193,6 +201,7 @@ export default function RootLayout() {
       <Stack key={lang} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
         <Stack.Screen name="index" />
         <Stack.Screen name="language" />
+        <Stack.Screen name="intro" options={{ animation: 'fade' }} />
         <Stack.Screen name="auth" />
         <Stack.Screen name="onboard" />
         <Stack.Screen name="tabs" />

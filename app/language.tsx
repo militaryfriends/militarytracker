@@ -21,6 +21,7 @@ import { PressableScale, haptic } from '../src/ui';
 import { useRouter } from 'expo-router';
 import { chooseLang, deviceLang, getLang, LANG_NAME, LANGS, useLangStore, type Lang } from '../src/i18n';
 import { useAuthStore } from '../src/stores/authStore';
+import { useIntroStore } from '../src/stores/introStore';
 
 // 이 화면 글자 — 고른 언어로 바로 보인다(번역 사전 대신 여기 세 벌)
 const COPY: Record<Lang, { title: string; sub: string; device: string; go: string }> = {
@@ -86,7 +87,7 @@ export default function LanguageScreen() {
           const same = sel === getLang();
           chooseLang(sel);
           // 언어가 바뀌면 루트가 화면을 새로 만들고 가드가 보낸다. 같은 언어면 여기서 다음 화면으로
-          if (same) router.replace((user ? '/onboard' : '/auth/login') as never);
+          if (same) router.replace((user ? '/onboard' : useIntroStore.getState().seen === false ? '/intro' : '/auth/login') as never);
         }}
         accessibilityRole="button"
         accessibilityLabel={c.go}
