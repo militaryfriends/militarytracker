@@ -14,7 +14,7 @@ import {
   isProSub, normalizeSub, Subscription,
 } from './entitlement';
 import { syncStore } from './revenuecat';
-import { claimByEmail, claimByPhone, importWaitlist, isPhone, normPhone } from './waitlist';
+import { claimByEmail, claimByPhone, importWaitlist, isPhone, normPhone, setWaitlistMode, waitlistInfo } from './waitlist';
 import { assignOfferCode, importOfferCodes, offerCodeStats } from './offerCodes';
 import { deleteBioDevices, handleBio, type BioRequest } from './biometric';
 
@@ -253,6 +253,7 @@ export const subGrant = onCall(
   { ...opts, timeoutSeconds: 30 },
   async (req: CallableRequest<{
     uid?: string; days?: number | null; note?: string; waitlist?: unknown; offerCodes?: unknown; offerCodeStats?: boolean;
+    waitlistInfo?: boolean; waitlistMode?: unknown;
   }>) => {
     const caller = requireAuth(req);
     const me = await loadAccount(caller, hasAdminClaim(req));
@@ -271,6 +272,13 @@ export const subGrant = onCall(
       return r;
     }
     if (req.data?.offerCodeStats === true) return offerCodeStats();
+    // 대기자 혜택 기간 방식(명단 기준 · 모두 3개월 · 모두 1개월) — 관리자 앱 화면에서 실시간으로
+    if (req.data?.waitlistInfo === true) return waitlistInfo();
+    if (req.data?.waitlistMode !== undefined) {
+      const r = await setWaitlistMode(req.data.waitlistMode, caller);
+      logger.info('waitlist mode', { by: caller, ...r });
+      return r;
+    }
 
     const target = String(req.data?.uid ?? '').trim();
     if (!target || target.length > 128) throw new HttpsError('invalid-argument', '대상 uid 가 필요합니다.');

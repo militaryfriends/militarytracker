@@ -68,13 +68,15 @@ export async function assignOfferCode(uid: string, sub: Subscription): Promise<{
   const want = offerOf(sub.waitlistDays);
   const lockRef = db.collection(LOCKS).doc(uid);
 
-  // 이미 묶인 코드 — 아직 쓸 수 있으면 그대로, 만료됐으면 만료로 돌리고 새로 묶는다
+  // 이미 묶인 코드 — 아직 쓸 수 있으면 그대로, 만료됐으면 만료로 돌리고 새로 묶는다.
+  // 관리자가 그 사이 혜택 기간(3개월 ↔ 1개월)을 바꿨으면 옛 코드는 버리고(다른 사람에게 다시 주지 않는다 —
+  // 이미 써 버렸을 수 있어서) 새 기간의 코드를 묶는다(12/13 waitlist.ts setWaitlistMode)
   let stale = '';
   const lock = await lockRef.get();
   if (lock.exists) {
     const code = String(lock.data()?.code ?? '');
     const c = code ? await db.collection(COL).doc(code).get() : null;
-    if (c?.exists && !isExpired(c.data())) {
+    if (c?.exists && !isExpired(c.data()) && offerIn(c.data()?.offer) === want) {
       return { code, url: redeemUrl(code), offer: offerIn(c.data()?.offer) };
     }
     if (c?.exists) await c.ref.update({ pool: `${offerIn(c.data()?.offer)}:expired` });
