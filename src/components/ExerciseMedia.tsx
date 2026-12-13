@@ -10,7 +10,7 @@ import { exById, PART_LABEL } from '../data/exercises';
 import { posterSource } from '../data/media';
 import { useMediaEntry, useMediaStore } from '../stores/mediaStore';
 import { startPosterWarm } from '../stores/mediaWarm';
-import { playableVideoSource, saveVideo, startVideoCache } from '../stores/videoCache';
+import { hintVideo, playableVideoSource, saveVideo, startVideoCache } from '../stores/videoCache';
 import { Silhouette } from './body/Silhouette';
 
 // 썸네일을 미리 받아 둔다(한 번만) — src/stores/mediaWarm.ts
@@ -28,12 +28,14 @@ interface Props {
   badgeColor?: string;
   showLabel?: boolean;
   dim?: number;
+  /** 썸네일이 보이면 영상도 미리 받아 둔다(누를 것 같은 곳만 — 루틴 상세 · 종목 바꾸기 · 관련 종목) */
+  prefetch?: boolean;
 }
 
 // 관리자 진단(12/11): 화면이 생긴 뒤 영상 첫 프레임까지 · 기기 파일이었는지 — 내 몸 탭 맨 아래 줄
 let lastVideoTiming: string | null = null;
 function noteVideoTiming(ms: number, local: boolean) {
-  lastVideoTiming = `${(ms / 1000).toFixed(2)}초 (${local ? '기기 파일' : '인터넷'})`;
+  lastVideoTiming = `${(ms / 1000).toFixed(2)}초 (${local ? '기기 파일' : '인터넷'})`; // i18n-skip — 관리자 진단
 }
 export const videoTiming = () => lastVideoTiming;
 
@@ -108,9 +110,10 @@ function VideoMedia({
 }
 
 function StaticMedia({
-  exId, poster, rounded = 16, style, badge, badgeColor, showLabel, dim = 0.35,
+  exId, poster, rounded = 16, style, badge, badgeColor, showLabel, dim = 0.35, prefetch,
 }: Props & { poster: ImageSourcePropType | null }) {
   useThemeMode();
+  useEffect(() => { if (prefetch) hintVideo(exId); }, [prefetch, exId]);
   const ex = exById(exId);
   const imageSrc = poster;
   const [ph, setPh] = useState(0);

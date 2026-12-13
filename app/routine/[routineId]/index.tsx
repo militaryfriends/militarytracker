@@ -94,7 +94,7 @@ export default function RoutineDetailScreen() {
             <PressableScale key={e.id} scaleTo={PRESS_SCALE.card} style={s.exRow} onPress={() => router.push(`/exercise/${e.id}`)}
               accessibilityRole="button" accessibilityLabel={t('{v}번째, {n}', { v: i + 1, n: e.n })}>
               <Text style={s.exNum}>{i + 1}</Text>
-              <ExerciseMedia exId={e.id} rounded={10} style={s.exThumb} dim={0.3} />
+              <ExerciseMedia exId={e.id} rounded={10} style={s.exThumb} dim={0.3} prefetch />
               <View style={{ flex: 1 }}>
                 <Text style={s.exName}>{e.n}</Text>
                 <Text style={s.exMeta}>{e.g.startsWith(PART_LABEL[e.part]) ? e.g : `${PART_LABEL[e.part]} · ${e.g}`}</Text>
@@ -144,7 +144,7 @@ export default function RoutineDetailScreen() {
 
               <View style={s.thumbRow}>
                 {list.slice(0, 4).map((e) => (
-                  <ExerciseMedia key={e.id} exId={e.id} rounded={10} style={s.thumb} dim={0.3} />
+                  <ExerciseMedia key={e.id} exId={e.id} rounded={10} style={s.thumb} dim={0.3} prefetch />
                 ))}
                 {list.length > 4 && (
                   <View style={[s.thumb, s.more]}>

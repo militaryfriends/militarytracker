@@ -62,6 +62,8 @@ export async function importWaitlist(rows: unknown): Promise<{ added: number; sk
     added++;
   }
   if (n) await batch.commit();
+  // 명단을 넣은 시각 — 그 전에 가입해 '명단에 없음'으로 확인된 계정도 다음 접속 때 다시 본다(claimByEmail)
+  if (added) await db.collection('serverConfig').doc('waitlist').set({ importedAt: new Date().toISOString() }, { merge: true });
   return { added, skipped };
 }
 
@@ -100,16 +102,32 @@ async function claim(uid: string, kind: 'email' | 'phone', value: string): Promi
   return out.sub;
 }
 
-/** 인증된 이메일로 자동 확인 (subStatus). 한 계정에 한 번만 명단을 본다 */
+/**
+ * 인증된 이메일로 자동 확인 (subStatus).
+ * '명단에 없음(none)'으로 확인된 계정도 그 뒤에 명단이 새로 들어왔으면 한 번 더 본다(12/13 — 출시 직전까지 대기자가
+ * 늘어 명단을 여러 번 넣는데, 먼저 가입한 사람이 이메일로는 영영 못 받던 문제). 확인한 시각은 waitlistChecks/{uid}.
+ */
 export async function claimByEmail(uid: string, email: unknown, verified: boolean, cur: Subscription): Promise<Subscription | null> {
-  if (cur.waitlist) return null;
+  if (cur.waitlist === 'eligible' || cur.waitlist === 'claimed') return null;
   const e = normEmail(email);
   if (!verified || !isEmail(e)) return null;
+  const checkRef = db.collection('waitlistChecks').doc(uid);
+  if (cur.waitlist === 'none') {
+    const [cfg, chk] = await Promise.all([db.collection('serverConfig').doc('waitlist').get(), checkRef.get()]);
+    const importedAt = String(cfg.data()?.importedAt ?? '');
+    const checkedAt = String(chk.data()?.at ?? '');
+    // 마지막 확인 뒤에 들어온 명단이 없으면 볼 것이 없다
+    if (!importedAt || (checkedAt && importedAt <= checkedAt)) return null;
+  }
   const sub = await claim(uid, 'email', e);
   if (sub) return sub;
-  // 명단에 없음 — 다시 보지 않게 표시만 (번호로는 나중에 받을 수 있다).
+  // 명단에 없음 — 표시만(번호로는 나중에 받을 수 있고, 새 명단이 들어오면 다시 본다).
   // sub.waitlist 한 칸만 쓴다 — 예전엔 읽어 둔 sub 전체를 다시 써서, 그 사이 바뀐 구독 값을 옛 값으로 덮을 수 있었다
-  await db.collection('users').doc(uid).set({ sub: { waitlist: 'none' } }, { merge: true });
+  const at = new Date().toISOString();
+  await Promise.all([
+    cur.waitlist === 'none' ? Promise.resolve() : db.collection('users').doc(uid).set({ sub: { waitlist: 'none' } }, { merge: true }),
+    checkRef.set({ at }),
+  ]);
   return null;
 }
 

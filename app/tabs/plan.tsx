@@ -220,7 +220,7 @@ export default function PlanScreen() {
               style={s.exCard}
               onPress={() => router.push(`/exercise/${id}`)}
             >
-              <ExerciseMedia exId={id} rounded={12} style={s.exThumb} dim={0.3} />
+              <ExerciseMedia exId={id} rounded={12} style={s.exThumb} dim={0.3} prefetch />
               <View style={s.exInfo}>
                 <Text style={s.exName}>{e.n}</Text>
                 <Text style={s.exPart}>

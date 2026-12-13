@@ -1708,5 +1708,14 @@
  "견과류 한 줌": "A handful of nuts",
  "단백질 음료 1개": "1 protein drink",
  "운동 전": "Pre-workout",
- "운동 후": "Post-workout"
+ "운동 후": "Post-workout",
+ "아직 인증 전이에요": "You haven't verified yet",
+ "받은 메일함(스팸함 포함)의 인증 메일에서 링크를 누른 뒤 다시 눌러 주세요.": "Tap the link in the verification email in your inbox (check spam too), then try again.",
+ "인증 완료": "Verified",
+ "이메일 인증이 확인됐어요. 이 이메일은 대기자 명단에 없어요 — 다른 이메일로 신청하셨다면 웹 구독 화면에서 신청한 휴대폰 번호를 넣어 주세요.": "Your email is verified. This email isn't on the waitlist — if you signed up with a different email, enter the phone number you used on the web subscription page.",
+ "확인하지 못했어요. 잠시 후 다시 시도해 주세요.": "Couldn't check. Please try again shortly.",
+ "사전 신청하셨나요?": "Did you join the waitlist?",
+ "신청할 때 쓴 이메일로 가입하고 인증하면 대기자 무료 혜택이 확인돼요. 구독하기 전에 먼저 인증해 주세요.": "Sign up with the email you used for the waitlist and verify it to unlock your free waitlist offer. Please verify before you subscribe.",
+ "확인 중…": "Checking…",
+ "인증했어요": "I've verified"
 }

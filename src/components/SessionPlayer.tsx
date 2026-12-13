@@ -671,7 +671,7 @@ function PickerRow({ ex, onPick }: { ex: Exercise; onPick: () => void }) {
   useThemeMode();
   return (
     <PressableScale style={p.row} scaleTo={PRESS_SCALE.card} onPress={onPick}>
-      <ExerciseMedia exId={ex.id} rounded={10} style={p.thumb} dim={0.3} />
+      <ExerciseMedia exId={ex.id} rounded={10} style={p.thumb} dim={0.3} prefetch />
       <View style={{ flex: 1 }}>
         <Text style={p.name}>{ex.n}</Text>
         <Text style={p.meta}>{PART_LABEL[ex.part]} · {ex.g} · {repsText(ex.r)}</Text>

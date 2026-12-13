@@ -620,7 +620,8 @@ function trimMessages(incoming: unknown, budget: number): AnthropicMessage[] {
 }
 
 export const aiCoach = onCall(
-  { secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 60, memory: '256MiB' },
+  // minInstances 1(12/13, 대표 '돈 들어도 지연 없게'): 첫 호출의 서버 깨우기(2~4초)를 없앤다 — 한 대 상시 대기 월 1만원 남짓
+  { secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 60, memory: '256MiB', minInstances: 1 },
   async (req: CallableRequest<CoachReq>) => {
     const acc = await requirePro(req, 'ai_coach');
     // 답 언어(2026-12-05 다국어) — 앱이 고른 언어. 프롬프트 본체는 한국어 그대로, 답만 영어(coach/en.ts)
@@ -729,7 +730,8 @@ function sanitizeTarget(raw: unknown): TargetAsk | null {
  */
 export const bodyProjectStart = onCall(
   // invoker 'public': 앱(로그인 사용자)이 부를 수 있게 — 인증 · 구독은 안에서 확인한다.
-  { timeoutSeconds: 30, memory: '256MiB', invoker: 'public' },
+  // minInstances 1(12/13): 결제 직후 '프로젝트 시작'이 서버 깨우기로 늦지 않게
+  { timeoutSeconds: 30, memory: '256MiB', invoker: 'public', minInstances: 1 },
   async (req: CallableRequest<ProjectStartReq>) => {
     const acc = await requirePro(req, 'body_project');
     const uid = acc.uid;

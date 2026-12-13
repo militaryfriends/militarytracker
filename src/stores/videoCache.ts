@@ -112,6 +112,22 @@ export function saveVideo(id: string, rev: string) {
   void pump();
 }
 
+// ─── 곧 볼 것 같은 종목 미리 받기(12/13) ─────────────────────────────────────
+/**
+ * 루틴 상세 · 운동 중 종목 바꾸기 · 관련 종목처럼 '누를 것 같은' 썸네일이 보이면 그 영상도 받아 둔다.
+ * 종목 목록 전체를 넘겨보는 화면(종목과 자세)에서는 부르지 않는다 — 셀룰러에서 수십 MB 를 받지 않게.
+ * 한 번 실행에 최대 HINT_CAP 편(한 편 평균 0.7MB).
+ */
+const HINT_CAP = 60;
+let hinted = 0;
+export function hintVideo(id: string) {
+  if (hinted >= HINT_CAP || !init()) return;
+  const rev = useMediaStore.getState().manifest.items[id]?.video;
+  if (!rev || queued.has(`${id}@${rev}`) || localUri(id, rev)) return;
+  hinted++;
+  saveVideo(id, rev);
+}
+
 // ─── 내 플랜 종목 미리 받기 ───────────────────────────────────────────────
 /** 앱 켜는 일 · 썸네일 미리 받기(1.5초 뒤)가 먼저 지나가게 */
 const PLAN_DELAY_MS = 5000;

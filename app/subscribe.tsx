@@ -15,9 +15,10 @@ import { PRODUCTS, TRIAL_DAYS, NO_CARD_TRIAL, PRO_NAME, LEGAL } from '../src/con
 import {
   purchase, restore, startTrial, redeemPromo, canPurchase, getOfferings, manageSubscriptionUrl,
   startWaitlistOffer, finishWaitlistRedeem, openRedeemSheet,
-  BillingUnavailable, PromoError, EmailUnverified, STORE_BILLING_READY,
+  BillingUnavailable, PromoError, EmailUnverified, STORE_BILLING_READY, refreshSub,
 } from '../src/services/billingService';
-import { resendVerification } from '../src/services/authService';
+import { refreshIdToken, resendVerification } from '../src/services/authService';
+import { auth } from '../src/services/firebase';
 import { SUB_STATUS_LABEL, isProSub } from '../src/utils/subscription';
 import { OFFER_LABEL, waitlistOffer } from '../src/utils/waitlistOffer';
 import type { Subscription } from '../src/types';
@@ -296,6 +297,11 @@ export default function SubscribeScreen() {
           </View>
         ) : null}
 
+        {/* 이메일 인증 전 — 대기자 명단은 인증된 가입 이메일로만 확인된다. 모른 채 일반 구독을 하면 대기자 무료 기간을 놓친다(12/13) */}
+        {!pro && !wl && sub.waitlist !== 'claimed' && auth.currentUser && !auth.currentUser.emailVerified ? (
+          <UnverifiedHint onVerified={(next) => patchUser({ sub: next })} />
+        ) : null}
+
         {/* 사전 신청(대기자) 무료 자격 — 결제 수단을 등록해야 무료 기간이 시작된다(2026-11-28 대표 결정 · 문구) */}
         {wl ? (
           <View style={s.wlBox}>
@@ -452,6 +458,52 @@ export default function SubscribeScreen() {
         </View>
       </Body>
     </Screen>
+  );
+}
+
+/** 이메일 인증 전 안내 — 사전 신청(대기자)한 사람이 가입 이메일을 인증하면 혜택이 확인된다 */
+function UnverifiedHint({ onVerified }: { onVerified: (sub: Subscription) => void }) {
+  useThemeMode();
+  const [busy, setBusy] = useState(false);
+  const check = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const ok = await refreshIdToken();
+      if (!ok) {
+        showAlert('아직 인증 전이에요', '받은 메일함(스팸함 포함)의 인증 메일에서 링크를 누른 뒤 다시 눌러 주세요.');
+        return;
+      }
+      const next = await refreshSub({ claim: true });
+      if (next) onVerified(next);
+      if (!waitlistOffer(next ?? undefined) && next?.waitlist !== 'claimed') {
+        showAlert('인증 완료', '이메일 인증이 확인됐어요. 이 이메일은 대기자 명단에 없어요 — 다른 이메일로 신청하셨다면 웹 구독 화면에서 신청한 휴대폰 번호를 넣어 주세요.');
+      }
+    } catch {
+      showAlert('안내', '확인하지 못했어요. 잠시 후 다시 시도해 주세요.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={s.wlBox}>
+      <Text style={s.wlTitle}>사전 신청하셨나요?</Text>
+      <Text style={s.wlTxt}>신청할 때 쓴 이메일로 가입하고 인증하면 대기자 무료 혜택이 확인돼요. 구독하기 전에 먼저 인증해 주세요.</Text>
+      <View style={[s.redeemRow, { marginTop: 12 }]}>
+        <PressableScale onPress={check} disabled={busy} hitSlop={8} accessibilityRole="button">
+          <Text style={s.manageTxt}>{busy ? '확인 중…' : '인증했어요'}</Text>
+        </PressableScale>
+        <PressableScale
+          onPress={() => resendVerification()
+            .then(() => showAlert('발송 완료', '받은 메일함(스팸함 포함)을 확인해주세요.'))
+            .catch(() => showAlert('발송 실패', '잠시 후 다시 시도해주세요.'))}
+          hitSlop={8}
+          accessibilityRole="button"
+        >
+          <Text style={s.manageTxt}>인증 메일 다시 보내기</Text>
+        </PressableScale>
+      </View>
+    </View>
   );
 }
 
