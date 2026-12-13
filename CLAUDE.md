@@ -85,6 +85,10 @@ git merge --ff-only --autostash FETCH_HEAD && git update-ref refs/remotes/origin
   바탕은 단색 `D.bg` — 노이즈 · 그레인을 깔지 않는다(먼지처럼 보여 뺐다).
 - 로고 이미지 · 앱 아이콘 · 스플래시 · 파비콘은 `python3 scripts/brand-assets.py` 가 원본 2개(`media/brand/`)에서 만든다.
   직접 그리지 말 것. 로고를 바꾸면 스크립트를 다시 돌리고, 출력된 고리 위치를 `geometry.ts` 에 맞춘다. 아이콘 · 스플래시는 새 빌드부터 바뀐다.
+- **첫 실행 인트로(12/14, `app/intro.tsx`)**: 이 기기에서 처음 켠 로그아웃 상태면 언어 고르기 다음 · 가입 앞에 한 번(기기 저장 `mt-intro-v1`, `src/stores/introStore.ts`, 라우팅 가드).
+  두 몸에 조명 → '환영합니다.' → 지금 몸 → 목표 몸(실제 3D, 준비 전엔 칸 사진) → '몸 만들 준비, 되셨나요?'(강조 빨강) → '시작할 몸을 골라 주세요'.
+  고른 몸 = 성별 답 → 가입 화면, 온보딩이 성별을 채우고 나이부터(`takeIntroSex`). '이미 계정이 있어요' → 로그인. 건너뛰기 = 마지막 장면으로. 동작 줄이기면 마지막 장면만. 소리는 없고 진동만.
+  글자는 언어별로 화면 안에(noTr). 기획 시제품(claude.ai 아티팩트)과 다른 점은 파일 머리말에.
 - **스플래시 → 첫 화면은 한 장면으로 잇는다** (`src/components/brand/splash.ts`). 스플래시는 테마와 상관없이 검정 + 흰 로고 한 벌,
   로고 자리 · 크기는 `geometry.ts` 의 `SPLASH_FRAME`(= app.json `imageWidth`, 안드로이드 192dp 원 안). 스플래시를 걷는 쪽은 다음 화면이다 —
   로그아웃이면 로그인 화면이 같은 장면을 그린 뒤 걷고 `HANDOFF` 시간표로 인트로를 잇는다, 로그인 상태면 루트의 `BootCurtain` 이

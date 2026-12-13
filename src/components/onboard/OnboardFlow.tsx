@@ -21,6 +21,7 @@ import { showAlert } from '../../utils/alert';
 import { useAuthStore } from '../../stores/authStore';
 import { useAppStore } from '../../stores/appStore';
 import { useOnboardDraft, DEFAULT_PROFILE, type StepKey } from '../../stores/onboardDraft';
+import { takeIntroSex } from '../../stores/introStore';
 import { validateField, validateProfile } from '../../utils/body';
 import { draftAccuracy, validateBodyDraft, waistWarn } from './draftInput';
 import { StepFood } from './basicSteps';
@@ -67,7 +68,10 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
         resume,
       });
     } else {
-      st.reset({ restart: mode === 'restart', resume });
+      // 첫 실행 인트로 끝에서 고른 몸(성별) — 첫 질문을 채우고 다음 질문(나이)부터(12/14, app/intro.tsx). 뒤로 가면 바꿀 수 있다
+      const introSex = mode === 'first' ? takeIntroSex() : null;
+      st.reset({ restart: mode === 'restart', resume, ...(introSex ? { profile: { ...DEFAULT_PROFILE, sex: introSex } } : {}) });
+      if (introSex && !resume) setIdx(1);
     }
     // 화면이 열릴 때 한 번만 — 프로필이 바뀌었다고 입력 중인 값을 덮어쓰지 않는다
     // eslint-disable-next-line react-hooks/exhaustive-deps
