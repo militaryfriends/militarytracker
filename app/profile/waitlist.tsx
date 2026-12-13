@@ -6,8 +6,10 @@
  *  · iOS 는 App Store 일회용 오퍼 코드를 아래 칸으로 넣어 둔다 — 대기자가 '무료 받기'를 누르면 한 명에 하나씩 나간다.
  *  · Android 는 Play Console 개발자 지정 혜택(태그 waitlist-3m · waitlist-1m)이라 여기서 넣을 것이 없다.
  *  설정 순서: docs/대기자-혜택-스토어-설정.md
+ * 12/13: 맨 위에서 혜택 기간 방식(신청일 기준 · 모두 3개월 · 모두 1개월)을 실시간으로 바꾸고, 한 명씩도 넣는다.
+ *  바꾸면 '무료 받기'를 아직 안 누른 확인된 사람에게 바로 적용된다(서버 waitlist.ts setWaitlistMode).
  */
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, TextInput, StyleSheet } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { httpsCallable } from 'firebase/functions';
@@ -21,6 +23,8 @@ import { OFFER_LABEL, parseOfferCodes, type WaitlistOffer } from '../../src/util
 import { t } from '../../src/i18n';
 
 type Stats = Record<WaitlistOffer, { free: number; assigned: number }>;
+type Mode = 'date' | 'm3' | 'm1';
+interface Info { mode: Mode; listed: number; eligible: number; claimed: number }
 
 interface Row { email?: string; phone?: string; days: number }
 
@@ -88,6 +92,75 @@ export default function WaitlistAdmin() {
   const [codeText, setCodeText] = useState('');
   const codes = useMemo(() => parseOfferCodes(codeText), [codeText]);
   const [stats, setStats] = useState<Stats | null>(null);
+  // 혜택 기간 방식 · 사람 수
+  const [info, setInfo] = useState<Info | null>(null);
+  // 한 명 추가
+  const [oneEmail, setOneEmail] = useState('');
+  const [onePhone, setOnePhone] = useState('');
+  const [oneOffer, setOneOffer] = useState<WaitlistOffer>('m3');
+
+  const loadInfo = useCallback(async () => {
+    try {
+      const call = httpsCallable(functions, 'subGrant', { timeout: 30_000 });
+      const res = await call({ waitlistInfo: true });
+      setInfo(res.data as Info);
+    } catch {
+      setInfo(null);
+    }
+  }, []);
+  useEffect(() => { if (isAdmin) loadInfo(); }, [isAdmin, loadInfo]);
+
+  function modeLabel(m: Mode): string {
+    return m === 'date' ? t('신청일 기준') : m === 'm3' ? t('모두 3개월') : t('모두 1개월');
+  }
+
+  function askMode(m: Mode) {
+    if (busy || info?.mode === m) return;
+    const who = info ? t('지금 확인된 {n}명(무료 받기 전)에게 바로 적용됩니다. 이미 무료 기간을 시작한 사람은 그대로입니다.', { n: info.eligible }) : '';
+    showAlert(t('혜택 기간을 \'{v}\'(으)로 바꿀까요?', { v: modeLabel(m) }), who, [
+      { text: t('취소'), style: 'cancel' },
+      { text: t('바꾸기'), onPress: () => { setMode(m); } },
+    ]);
+  }
+
+  async function setMode(m: Mode) {
+    setBusy(true);
+    try {
+      const call = httpsCallable(functions, 'subGrant', { timeout: 60_000 });
+      const res = await call({ waitlistMode: m });
+      const d = res.data as { updated?: number };
+      showAlert('완료', t('\'{v}\'(으)로 바꿨어요 · {n}명 기간 변경', { v: modeLabel(m), n: d.updated ?? 0 }));
+      loadInfo();
+    } catch (e) {
+      showAlert('실패', (e as Error)?.message || '바꾸지 못했습니다.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function addOne() {
+    const email = oneEmail.trim();
+    const phone = onePhone.trim();
+    if ((!email && !phone) || busy) return;
+    setBusy(true);
+    try {
+      const call = httpsCallable(functions, 'subGrant', { timeout: 30_000 });
+      const res = await call({ waitlist: [{ ...(email ? { email } : {}), ...(phone ? { phone } : {}), days: oneOffer === 'm3' ? 90 : 30 }] });
+      const d = res.data as { added?: number };
+      if (!d.added) {
+        showAlert('안내', '이메일 또는 휴대폰 번호 형식을 확인해 주세요.');
+      } else {
+        showAlert('완료', t('{v} 추가했어요 ({o} 무료)', { v: email || phone, o: OFFER_LABEL[oneOffer] }));
+        setOneEmail('');
+        setOnePhone('');
+        loadInfo();
+      }
+    } catch (e) {
+      showAlert('실패', (e as Error)?.message || '추가하지 못했습니다.');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function loadStats() {
     try {
@@ -141,6 +214,7 @@ export default function WaitlistAdmin() {
       const d = res.data as { added?: number; skipped?: number };
       showAlert('완료', t('{v}명 등록 · {v2}줄 건너뜀', { v: d.added ?? 0, v2: d.skipped ?? 0 }));
       setCsv('');
+      loadInfo();
     } catch (e) {
       showAlert('실패', (e as Error)?.message || '등록하지 못했습니다.');
     } finally {
@@ -159,6 +233,43 @@ export default function WaitlistAdmin() {
             Tally 응답을 CSV 로 내려받아 그대로 붙여 넣으세요. 이메일 · 휴대폰 번호는 서버에 해시로만 저장됩니다.
             명단에 있는 사람은 결제 수단을 등록하면 무료 기간을 받고, 무료 기간이 끝나면 월 구독으로 자동 결제됩니다(그 전에 언제든 취소).
           </Text>
+          <SectionLabel>혜택 기간</SectionLabel>
+          <View style={s.chips}>
+            {(['date', 'm3', 'm1'] as const).map((m) => (
+              <PressableScale key={m} haptic="select" onPress={() => askMode(m)} disabled={busy || !info} dimDisabled={!info}
+                style={[s.chip, info?.mode === m && s.chipOn]} accessibilityRole="button" accessibilityState={{ selected: info?.mode === m }}>
+                <Text style={[s.chipTxt, info?.mode === m && s.chipTxtOn]}>{modeLabel(m)}</Text>
+              </PressableScale>
+            ))}
+          </View>
+          <Text style={s.lead}>
+            {info
+              ? t('명단 {listed}개 · 확인됨(무료 받기 전) {eligible}명 · 무료 기간 시작 {claimed}명', { listed: info.listed, eligible: info.eligible, claimed: info.claimed })
+              : '불러오는 중…'}
+            {'\n'}
+            {info?.mode === 'date'
+              ? '신청일 기준: 아래 기준일까지 신청 = 3개월, 이후 = 1개월(한 명 추가는 고른 기간).'
+              : '모두 같은 기간으로 줍니다. 명단에 적힌 기간은 남아 있어 \'신청일 기준\'으로 돌리면 다시 쓰입니다.'}
+          </Text>
+
+          <SectionLabel>한 명 추가</SectionLabel>
+          <TextInput style={s.input} value={oneEmail} onChangeText={setOneEmail} placeholder={t('이메일 (사전 신청 때 쓴 것)')}
+            placeholderTextColor={colors.placeholder} autoCapitalize="none" autoCorrect={false} keyboardType="email-address"
+            accessibilityLabel={t('이메일')} />
+          <TextInput style={s.input} value={onePhone} onChangeText={setOnePhone} placeholder={t('휴대폰 번호 (선택)')}
+            placeholderTextColor={colors.placeholder} keyboardType="phone-pad" accessibilityLabel={t('휴대폰 번호')} />
+          <View style={s.chips}>
+            {(['m3', 'm1'] as const).map((k) => (
+              <PressableScale key={k} haptic="select" onPress={() => setOneOffer(k)} style={[s.chip, oneOffer === k && s.chipOn]}
+                accessibilityRole="button" accessibilityState={{ selected: oneOffer === k }}>
+                <Text style={[s.chipTxt, oneOffer === k && s.chipTxtOn]}>{t('{OFFER_LABEL} 무료', { OFFER_LABEL: OFFER_LABEL[k] })}</Text>
+              </PressableScale>
+            ))}
+          </View>
+          <PrimaryBtn label="추가" loading={busy} disabled={(!oneEmail.trim() && !onePhone.trim()) || busy} onPress={addOne} />
+
+          <View style={s.gap} />
+          <SectionLabel>CSV 한꺼번에</SectionLabel>
           <SectionLabel>기준일 (이날까지 신청 = 3개월 무료, 이후 = 1개월 무료)</SectionLabel>
           <TextInput style={s.input} value={cutoff} onChangeText={setCutoff} placeholder="YYYY-MM-DD"
             placeholderTextColor={colors.placeholder} autoCapitalize="none" accessibilityLabel={t('기준일')} />
