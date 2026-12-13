@@ -194,9 +194,9 @@ O6~O8 은 `/project` 아래라 온보딩이 끝난 뒤에도 홈에서 다시 �
   Cloud Run 콘솔에서 그 서비스의 보안 탭 → "공개 액세스 허용" 을 한 번 켜야 한다(기존 함수 업데이트는 영향 없음).
   배포 뒤 `curl -X POST …/함수 -d '{"data":{}}'` 가 401(로그인 필요)인지 확인할 것 — 403 이면 그 상태다.
 - **서버 깨워 두기(12/13, `functions/src/warm.ts` `warmCallables`)**: 5분마다 사람이 기다리는 콜러블 6개를 두드려 첫 요청 지연(1.7~2.1초)을 없앤다 — 상시 대기(minInstances) 3대 월 약 5만원 대신 사실상 0원.
-  배포 계정(pobredward)에 **Cloud Scheduler 권한이 없어** 예약 작업은 소유자 계정(militaryfriends)이 콘솔에서 직접 만들었다(`firebase-schedule-warmCallables-asia-northeast3`, `*/5 * * * *` Asia/Seoul,
-  대상 warmcallables Cloud Run 주소 + OIDC 기본 compute 계정). 그래서 함수 배포가 **함수는 다 올라가도 '실패'로 끝난다**(예약 작업 갱신 단계) — 소유자가 pobredward 에 'Cloud Scheduler 관리자' 역할을 주면 사라진다.
-  확인: 로그에 warmcallables 요청이 5분마다 · 각 콜러블 curl 이 0.2~0.4초.
+  예약 작업 `firebase-schedule-warmCallables-asia-northeast3`(`*/5 * * * *` Asia/Seoul). 확인: 로그에 warmcallables 요청이 5분마다 · 각 콜러블 curl 이 0.2~0.4초.
+- **배포 계정 권한(12/13)**: pobredward 는 '편집자'만 있어서 Cloud Run 서비스의 호출 권한(`run.services.setIamPolicy`)을 못 바꿨다 — 새 콜러블 403 · 예약 함수 배포 실패의 원인.
+  12/13 소유자 계정으로 pobredward 에 **'Cloud Run 관리자'** 를 더했다 → 위 '공개 액세스 허용' 수동 단계는 이제 필요 없을 것(다음 새 콜러블 때 401 확인으로 검증).
 
 ## git push (Claude 세션용)
 
