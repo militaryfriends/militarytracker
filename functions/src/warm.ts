@@ -15,7 +15,8 @@ import * as logger from 'firebase-functions/logger';
 const WARM = ['subStatus', 'subApplyReceipt', 'aiCoach', 'aiPlan', 'aiDiet', 'bodyProjectStart'];
 
 export const warmCallables = onSchedule(
-  { schedule: 'every 5 minutes', timeZone: 'Asia/Seoul', region: 'asia-northeast3', memory: '128MiB', timeoutSeconds: 30, retryCount: 0 },
+  // 256MiB: 함수 전체 묶음을 읽어 128MiB 는 시작하다 넘친다(12/13 배포 실패)
+  { schedule: 'every 5 minutes', timeZone: 'Asia/Seoul', region: 'asia-northeast3', memory: '256MiB', timeoutSeconds: 30, retryCount: 0 },
   async () => {
     const project = process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT || 'military-tracker-96bdd';
     const base = `https://asia-northeast3-${project}.cloudfunctions.net`;
