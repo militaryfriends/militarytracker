@@ -141,7 +141,7 @@ export default function ExerciseDetailScreen() {
                     accessibilityRole="button"
                     accessibilityLabel={r.n}
                   >
-                    <ExerciseMedia exId={r.id} rounded={12} style={s.relThumb} dim={0.35} />
+                    <ExerciseMedia exId={r.id} rounded={12} style={s.relThumb} dim={0.35} prefetch />
                     <Text style={s.relName} numberOfLines={2}>{r.n}</Text>
                   </PressableScale>
                 ))}

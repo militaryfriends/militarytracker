@@ -24,7 +24,9 @@ import {
   normalizeUser, ensureUserDoc, touchLastLogin, fetchPlan, logout, deleteAccount,
 } from './authService';
 import { getWorkoutLogs, getWorkoutLogsSince, getWeights, getWeightsSince } from './workoutService';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { refreshSub, syncWaitlistIfEligible } from './billingService';
+import { refreshIdToken } from './authService';
 import { logOutStore } from './storeIap';
 import { flushPendingLogs, mergePendingIntoLogs } from './sync';
 import { fetchActiveProject, fetchCheckins, fetchLatestAnalysis, saveAnalysis } from './bodyService';
@@ -257,9 +259,48 @@ function greet(u: User) {
     touchLastLogin(u.uid).catch(() => {});
   }
   const sub = u.sub;
-  // 대기자 명단 — 인증된 가입 이메일이 명단에 있으면 서버가 무료 자격을 건다(계정당 한 번 확인).
+  // 대기자 명단 — 인증된 가입 이메일이 명단에 있으면 서버가 무료 자격을 건다.
   // 무료 기간은 결제 수단을 등록하면 시작된다(2026-11-28 대표 결정 · 문구) — 알림에서 바로 구독 화면으로
-  if (!sub?.waitlist && auth.currentUser?.uid === u.uid && auth.currentUser.emailVerified) {
+  if (sub?.waitlist !== 'eligible' && sub?.waitlist !== 'claimed' && auth.currentUser?.uid === u.uid) {
+    void checkWaitlist(u, sub);
+    return;
+  }
+  if (sub?.waitlist === 'eligible') syncWaitlist(u.uid);
+  expireIfDue(u);
+}
+
+/** 만료됐는데 pro 로 남은 구독 정리 */
+function expireIfDue(u: User) {
+  const sub = u.sub;
+  if (sub && sub.tier === 'pro' && !isProSub(sub) && sub.status !== 'expired') {
+    // 서버가 정리하면 새 sub 가 구독으로 들어온다. 콜러블 응답도 바로 반영한다.
+    refreshSub()
+      .then((next) => {
+        if (next && useAuthStore.getState().user?.uid === u.uid) useAuthStore.getState().patchUser({ sub: next });
+      })
+      .catch(() => {});
+  }
+}
+
+/** '명단에 없음'으로 확인된 계정은 하루 한 번만 다시 묻는다(그 사이 새 명단이 들어왔는지는 서버가 안다) */
+const WAITLIST_RECHECK_MS = 24 * 60 * 60 * 1000;
+const wlKey = (uid: string) => `mt-wl-check:${uid}`;
+
+/**
+ * 대기자 확인(12/13 보강)
+ *  · 이메일 인증을 가입 뒤에 했으면 기기의 로그인 정보가 옛 값(미인증)이라 확인을 건너뛰었다 → 인증 전이면 새로 받아 본다.
+ *  · 명단을 넣기 전에 가입한 사람은 '명단에 없음'으로 끝났다 → 하루 한 번 다시 묻는다(서버가 새 명단이 없으면 바로 끝낸다).
+ */
+async function checkWaitlist(u: User, sub: User['sub']) {
+  try {
+    if (sub?.waitlist === 'none') {
+      const last = Number(await AsyncStorage.getItem(wlKey(u.uid)).catch(() => null)) || 0;
+      if (Date.now() - last < WAITLIST_RECHECK_MS) { expireIfDue(u); return; }
+    }
+    let verified = auth.currentUser?.emailVerified === true;
+    if (!verified) verified = await refreshIdToken();
+    if (!verified || auth.currentUser?.uid !== u.uid) { expireIfDue(u); return; }
+    if (sub?.waitlist === 'none') AsyncStorage.setItem(wlKey(u.uid), String(Date.now())).catch(() => {});
     refreshSub({ claim: true })
       .then((next) => {
         if (!next || useAuthStore.getState().user?.uid !== u.uid) return;
@@ -279,16 +320,8 @@ function greet(u: User) {
         }
       })
       .catch(() => {});
-    return;
-  }
-  if (sub?.waitlist === 'eligible') syncWaitlist(u.uid);
-  if (sub && sub.tier === 'pro' && !isProSub(sub) && sub.status !== 'expired') {
-    // 서버가 정리하면 새 sub 가 구독으로 들어온다. 콜러블 응답도 바로 반영한다.
-    refreshSub()
-      .then((next) => {
-        if (next && useAuthStore.getState().user?.uid === u.uid) useAuthStore.getState().patchUser({ sub: next });
-      })
-      .catch(() => {});
+  } catch {
+    // 확인 실패 — 다음 접속 때 다시
   }
 }
 

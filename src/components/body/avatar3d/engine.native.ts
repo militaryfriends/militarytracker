@@ -296,7 +296,7 @@ export async function attach(
         const now = Date.now();
         lastTiming = tx('{s}초 (모델 {s2} · 렌더러 {s3} · 첫 그림 {s4})', { s: s(t0, now), s2: s(t0, tModel), s3: s(tModel, tRenderer), s4: s(tRenderer, now) });
         // 화면이 생긴 뒤 GL 화면을 받기까지(위 숫자에 안 잡히던 앞 구간, 12/11)
-        if (opts.mountedAt) lastTiming += ` · GL 화면 준비 ${s(opts.mountedAt, t0)}`;
+        if (opts.mountedAt) lastTiming += ` · GL 화면 준비 ${s(opts.mountedAt, t0)}`; // i18n-skip — 관리자 진단
       }
     },
     yaw: opts.yaw, intro: opts.intro, onYaw: opts.onYaw, breathe: opts.breathe,

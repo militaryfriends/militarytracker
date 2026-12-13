@@ -81,7 +81,7 @@ export default function RoutineDayScreen() {
             style={s.exCard}
             onPress={() => router.push(`/exercise/${e.id}`)}
           >
-            <ExerciseMedia exId={e.id} rounded={12} style={s.exThumb} dim={0.3} />
+            <ExerciseMedia exId={e.id} rounded={12} style={s.exThumb} dim={0.3} prefetch />
             <View style={s.exInfo}>
               <Text style={s.exOrder}>{String(i + 1).padStart(2, '0')}</Text>
               <Text style={s.exName}>{e.n}</Text>
