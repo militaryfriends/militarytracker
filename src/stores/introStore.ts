@@ -1,0 +1,51 @@
+/**
+ * 첫 실행 인트로(app/intro.tsx)를 이 기기에서 봤는지 · 인트로 끝에서 고른 몸(성별).
+ * 기기에만 둔다(AsyncStorage 'mt-intro-v1'). 고른 성별은 가입 뒤 온보딩 첫 질문(성별)을 채우고 지운다.
+ */
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { create } from 'zustand';
+import type { Sex } from '../utils/bodyComp';
+
+const KEY = 'mt-intro-v1';
+
+interface IntroState {
+  /** null = 아직 읽지 않음(라우팅 가드는 기다린다) */
+  seen: boolean | null;
+  sex: Sex | null;
+}
+
+export const useIntroStore = create<IntroState>(() => ({ seen: null, sex: null }));
+
+const isSex = (v: unknown): v is Sex => v === 'male' || v === 'female';
+
+export async function restoreIntro(): Promise<void> {
+  try {
+    const raw = await AsyncStorage.getItem(KEY);
+    const v = raw ? (JSON.parse(raw) as { seen?: unknown; sex?: unknown }) : null;
+    useIntroStore.setState({ seen: v?.seen === true, sex: isSex(v?.sex) ? v.sex : null });
+  } catch {
+    // 저장소를 못 읽으면 인트로를 건너뛴다 — 매번 다시 보이는 것보다 낫다
+    useIntroStore.setState({ seen: true, sex: null });
+  }
+}
+
+function save(s: IntroState) {
+  AsyncStorage.setItem(KEY, JSON.stringify({ seen: s.seen === true, sex: s.sex })).catch(() => {});
+}
+
+/** 인트로 끝 — 고른 몸(없으면 null: '이미 계정이 있어요') */
+export function finishIntro(sex: Sex | null): void {
+  const next = { seen: true, sex };
+  useIntroStore.setState(next);
+  save(next);
+}
+
+/** 온보딩이 첫 질문을 채울 때 한 번 읽고 지운다 */
+export function takeIntroSex(): Sex | null {
+  const { sex } = useIntroStore.getState();
+  if (!sex) return null;
+  const next = { seen: true, sex: null };
+  useIntroStore.setState(next);
+  save(next);
+  return sex;
+}
