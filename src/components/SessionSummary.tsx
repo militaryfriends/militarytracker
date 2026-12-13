@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { View, ScrollView, StyleSheet } from 'react-native';
 import { Text } from './Text';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
@@ -11,6 +11,8 @@ import { exForLog, PART_LABEL } from '../data/exercises';
 import { fmtVolume, fmtSetDetail } from '../utils/stats';
 import { useScreenSize } from '../ui/screenSize';
 import { t as tx, fmtDate } from '../i18n';
+import { useAuthStore } from '../stores/authStore';
+import { healthHeart, type HealthHeart } from '../services/health';
 
 /** 큰 숫자 칸용 — '35분 12초'는 칸 폭을 넘어 두 줄로 꺾인다. 1분 넘으면 분만 */
 const fmtStatTime = (sec: number): string => (sec >= 60 ? tx('{v}분', { v: Math.round(sec / 60) }) : tx('{sec}초', { sec }));
@@ -38,6 +40,7 @@ function SummaryBody() {
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const heart = useWorkoutHeart(summary?.endedAt, summary?.durationSec);
   const bgAnim = useAnimatedStyle(() => ({ opacity: bg.value }));
   const riseAnim = useAnimatedStyle(() => ({ opacity: rise.value, transform: [{ translateY: (1 - rise.value) * 28 }] }));
 
@@ -71,6 +74,9 @@ function SummaryBody() {
           <Stat value={summary.totalVolume} format={fmtVolume} unit="총 볼륨" />
           <Stat value={summary.durationSec} format={fmtStatTime} unit="소요 시간" />
         </View>
+        {heart ? (
+          <Text style={s.heart}>{tx('운동 중 심박 평균 {avg} · 최고 {max} bpm', { avg: heart.avg, max: heart.max })}</Text>
+        ) : null}
 
         {summary.prIds.length > 0 && (
           <View style={s.prBox}>
@@ -136,6 +142,26 @@ function SummaryBody() {
   );
 }
 
+/**
+ * 워치를 차고 했으면 건강 앱에 그 시간의 심박이 있다(건강 앱 연동을 켠 사람만).
+ * 워치 → 휴대폰 동기화가 늦을 수 있어 없으면 20초 뒤 한 번 더 본다.
+ */
+function useWorkoutHeart(endedAt?: string, durationSec?: number): HealthHeart | null {
+  const uid = useAuthStore((st) => st.user?.uid);
+  const [heart, setHeart] = useState<HealthHeart | null>(null);
+  useEffect(() => {
+    const end = endedAt ? new Date(endedAt) : null;
+    if (!uid || !end || !Number.isFinite(end.getTime()) || !durationSec) return;
+    const start = new Date(end.getTime() - durationSec * 1000);
+    let alive = true;
+    const look = () => healthHeart(uid, start, end).then((h) => { if (alive && h) setHeart(h); return h; });
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    look().then((h) => { if (!h && alive) retry = setTimeout(look, 20_000); });
+    return () => { alive = false; clearTimeout(retry); };
+  }, [uid, endedAt, durationSec]);
+  return heart;
+}
+
 function Stat({ value, format, unit }: { value: number; format: (v: number) => string; unit: string }) {
   useThemeMode();
   return (
@@ -147,6 +173,7 @@ function Stat({ value, format, unit }: { value: number; format: (v: number) => s
 }
 
 const s = themed(() => StyleSheet.create({
+  heart: { fontSize: 12.5, color: colors.muted, marginTop: 10 },
   root: {
     position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
     backgroundColor: colors.bg, zIndex: 50,

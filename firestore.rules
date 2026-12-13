@@ -177,7 +177,7 @@ service cloud.firestore {
     function validWeight(d) {
       return d.keys().hasOnly(['userId', 'date', 'kg', 'createdAt', 'src'])
         && isDate(d.date)
-        && (!('src' in d) || d.src == 'profile')
+        && (!('src' in d) || d.src in ['profile', 'health'])
         && d.kg is number && d.kg > 0 && d.kg < 500
         && (!('createdAt' in d) || isIso(d.createdAt));
     }

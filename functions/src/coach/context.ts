@@ -50,7 +50,8 @@ export async function loadSignals(uid: string, exNames: Record<string, string>, 
         })),
       };
     });
-    const weights: SigWeight[] = weightsS.docs.map((d) => {
+    // 건강 앱(Apple 건강 · Health Connect)에서 가져온 체중은 AI(외부 회사)에 보내지 않는다 — Apple 5.1.3 · Health Connect 정책(12/14)
+    const weights: SigWeight[] = weightsS.docs.filter((d) => d.get('src') !== 'health').map((d) => {
       const x = d.data();
       return { date: String(x.date ?? ''), kg: num(x.kg), createdAt: typeof x.createdAt === 'string' ? x.createdAt : undefined,
         ...(x.src === 'profile' ? { src: 'profile' } : {}) };

@@ -19,6 +19,7 @@ import { saveStats } from './authService';
 import { useAppStore } from '../stores/appStore';
 import { useAuthStore } from '../stores/authStore';
 import { nextStats } from '../utils/stats';
+import { exportWorkout } from './health';
 
 /** 저장 성공 후 stats 갱신 — 실패해도 로그는 이미 저장돼 있으니 조용히 넘긴다 */
 async function bumpStats(uid: string, saved: WorkoutLog): Promise<void> {
@@ -36,6 +37,8 @@ async function bumpStats(uid: string, saved: WorkoutLog): Promise<void> {
  */
 export async function persistLog(uid: string, log: Omit<WorkoutLog, 'id'>): Promise<boolean> {
   const { addLog, queuePending, dropPending } = useAppStore.getState();
+  // 건강 앱에 보내기 — 서버 저장과 따로(오프라인이어도 기기 안에서 된다), 기다리지 않는다
+  exportWorkout(uid, log).catch(() => {});
   try {
     const saved = await saveWorkoutLog(log);
     dropPending(log.createdAt);

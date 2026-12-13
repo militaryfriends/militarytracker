@@ -76,8 +76,10 @@ export default function CoachScreen() {
   const [quota, setQuota] = useState<CoachQuota | null>(null);
   const coachEmpty = !!quota && !quota.unlimited && quota.remaining <= 0;
 
+  // 건강 앱에서 가져온 체중은 AI(외부 회사)에 보내는 계산에 넣지 않는다 — Apple 5.1.3 · Health Connect 정책(12/14)
+  const aiWeights = useMemo(() => weights.filter((w) => w.src !== 'health'), [weights]);
   const context = useCallback((): string => {
-    const st = calcBodyStats(profile, weights, bodyProject);
+    const st = calcBodyStats(profile, aiWeights, bodyProject);
     const vol = setsByPart(logs, { weekOnly: true });
     const planTxt = plan
       ? plan.days.map((d) => `${d.name}: ${d.ids.map((id) => exById(id)?.n ?? '').join(', ')}`).join(' / ')
@@ -106,7 +108,7 @@ export default function CoachScreen() {
           + t('단계: {join}.', { join: bodyProject.phases.map((x) => t('{from}~{to}개월 {v}', { from: x.from, to: x.to, v: x.phase === 'cut' ? '감량' : x.phase === 'gain' ? '린매스업' : '유지' })).join(', ') })]
         : []),
     ].join('\n');
-  }, [profile, weights, logs, plan, bodyProject]);
+  }, [profile, aiWeights, logs, plan, bodyProject]);
 
   async function send(preset?: string) {
     const text = (preset ?? input).trim();
@@ -120,7 +122,7 @@ export default function CoachScreen() {
     addChat({ role: 'user', content: text });
     setChatBusy(true);
     try {
-      const st = calcBodyStats(profile, weights, bodyProject);
+      const st = calcBodyStats(profile, aiWeights, bodyProject);
       // 최근 기록의 종목 이름표 — 서버가 "기록 갱신" 을 이름으로 말하게
       const exNames: Record<string, string> = {};
       for (const l of logs.slice(0, 12)) for (const e of l.exercises) {

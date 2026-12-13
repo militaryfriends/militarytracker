@@ -385,6 +385,18 @@ node scripts/coach-eval/run-live.cjs --tag <이름> --judge   # 실제 모델 �
   **웹(hosting)을 배포해야 앱의 이 화면도 바뀐다.** `/embed` 아래에는 로그인 없이 보여도 되는 화면만 둔다(라우팅 가드가 통과시킨다).
 - 패스키 · 소셜 로그인은 넣지 않았다(패스키는 도메인을 먼저 정해야 한다). 검토: claude.ai 프로젝트 `claude/militarytracker-biometric-plan.md`.
 
+## 건강 앱 연동 — 스마트워치 (2026-12-14, 1.1.2 = nativeRev 4 빌드부터)
+
+- 워치를 직접 붙이지 않고 **Apple 건강(HealthKit) · Health Connect 하나로** 받는다 — Apple Watch · 갤럭시 워치 · 가민 · 핏빗 · 스마트 체중계가 다 여기에 기록을 쌓는다.
+  모듈 `@kingstinct/react-native-healthkit`(+ nitro-modules) · `react-native-health-connect` 5.2.0(6.x 는 RN 0.89 필요). 안드로이드 minSdk 26.
+- 코드 `src/services/health/` — `impl.ios.ts` · `impl.android.ts` · `impl.ts`(웹 · 빈 자리), 모듈은 **`nativeRev() >= NATIVE_REV_HEALTH`(4)일 때만 require**. 화면 `app/profile/health.tsx`(설정 › 연결, 옛 빌드 · 웹에선 안 보임).
+- 가져오기: **체중**(하루 한 건, `weights` 에 `src: 'health'`, createdAt = 잰 시각, 문서 id = stableDocId → 중복 없음, 앱 켤 때 `refreshData` 끝에서) · 오늘 걸음 · 활동 칼로리(화면만) · 운동 중 심박(완료 화면, 저장 안 함).
+  보내기: 끝낸 운동(`persistLog` 에서 `exportWorkout`, 근력 / 유산소 기구별 종류).
+- **건강 앱에서 온 정보는 AI(Anthropic)에 보내지 않는다**(Apple 5.1.3 · Health Connect 정책) — 서버 `coach/context.ts` 가 `src: 'health'` 체중을 빼고, 앱 코치 화면도 `aiWeights` 로 계산. 새 AI 호출에 체중을 넣을 때도 거른다. 광고 · 판매 금지. 개인정보처리방침 1절 `#health`.
+- `firestore.rules validWeight` 가 `src in ['profile','health']` — **규칙을 먼저 배포**.
+- Health Connect 권한 창의 '개인정보처리방침' 신호는 `plugins/withHealthRationale.js` 가 만든 작은 화면이 받아 방침(`/privacy#health`)을 연다(app.json 에서 health-connect 플러그인보다 **앞**에).
+- 스토어: Play Console 앱 콘텐츠 › 건강 앱 선언 + Health Connect 데이터 유형 신청, ASC 앱 개인정보(건강 · 피트니스) · HealthKit 기능. 실제 기기 확인은 TestFlight · 내부 테스트에서만(Expo Go 불가).
+
 ## 스토어 심사 대비 (2026-11-16)
 
 - **AI 데이터 전송 동의**(Apple 5.1.2(i)) — `src/services/aiConsent.ts` `askAiConsent()`. AI 플랜 · 식단 · 코치 · 체크인 리포트가 서버를 부르기 전에

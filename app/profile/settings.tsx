@@ -28,6 +28,7 @@ import {
   type BioSupport,
 } from '../../src/services/biometric';
 import { t } from '../../src/i18n';
+import { healthKind, useHealthStore } from '../../src/services/health';
 
 const THEME_OPTIONS = [
   { value: 'system', label: '시스템' },
@@ -183,6 +184,8 @@ export default function SettingsScreen() {
           </View>
         </View>
 
+        <HealthRow />
+
         <SecurityRows />
 
         {/* AI 데이터 */}
@@ -299,6 +302,28 @@ function SecurityRows() {
           {sw(lockOn, toggleLock, '앱 잠금')}
         </View>
       </View>
+    </>
+  );
+}
+
+/** 연결 — 건강 앱(1.1.2 빌드부터, 앱 전용). 옛 빌드 · 웹에서는 안 보인다 */
+function HealthRow() {
+  useThemeMode();
+  const router = useRouter();
+  const uid = useAuthStore((st) => st.user?.uid);
+  const on = useHealthStore((st) => !!uid && st.on && st.uid === uid);
+  if (!healthKind) return null;
+  const name = healthKind === 'apple' ? 'Apple 건강' : 'Health Connect'; // i18n-skip
+  return (
+    <>
+      <Text style={s.sectionLabel}>연결</Text>
+      <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => router.push('/profile/health')} accessibilityRole="button">
+        <View style={{ flex: 1 }}>
+          <Text style={s.subTitle}>{on ? t('{name} · 연결됨', { name }) : name}</Text>
+          <Text style={s.subSub}>워치 · 체중계 기록 가져오기 · 끝낸 운동 보내기</Text>
+        </View>
+        <Text style={s.subChev}>›</Text>
+      </PressableScale>
     </>
   );
 }

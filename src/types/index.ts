@@ -201,6 +201,8 @@ export interface SessionSummary {
   /** 개인 기록을 갱신한 종목 id 목록 */
   prIds: string[];
   saved: boolean;
+  /** 끝난 시각(로그 createdAt) — 건강 앱에서 운동 중 심박을 찾을 때 */
+  endedAt?: string;
 }
 
 // ─── Weight ────────────────────────────────────────────────────────────────
@@ -210,8 +212,9 @@ export interface WeightRecord {
   date: string;
   kg: number;
   createdAt?: string;
-  /** 'profile' = 온보딩 · 내 정보에서 체중을 새로 넣은 기록 — 추세는 이 기록부터 다시 잰다(12/1) */
-  src?: 'profile';
+  /** 'profile' = 온보딩 · 내 정보에서 체중을 새로 넣은 기록 — 추세는 이 기록부터 다시 잰다(12/1)
+   *  'health' = 건강 앱(Apple 건강 · Health Connect)에서 가져온 기록(12/14, createdAt = 잰 시각) */
+  src?: 'profile' | 'health';
 }
 
 // ─── Diet ──────────────────────────────────────────────────────────────────

@@ -29,6 +29,7 @@ import { refreshSub, syncWaitlistIfEligible } from './billingService';
 import { refreshIdToken } from './authService';
 import { logOutStore } from './storeIap';
 import { flushPendingLogs, mergePendingIntoLogs } from './sync';
+import { syncHealthWeights } from './health';
 import { fetchActiveProject, fetchCheckins, fetchLatestAnalysis, saveAnalysis } from './bodyService';
 import { useAuthStore } from '../stores/authStore';
 import { useAppStore, waitForHydration } from '../stores/appStore';
@@ -412,6 +413,8 @@ export function refreshData(uid: string, opts: { force?: boolean } = {}): Promis
     // 지난번에 서버 저장이 실패한 운동 기록 — 목록에 보이게 하고 다시 올린다
     mergePendingIntoLogs(uid);
     flushPendingLogs(uid).catch(() => {});
+    // 건강 앱 체중(켜 둔 사람만) — 서버 체중을 받은 뒤에 해야 이미 있는 것을 다시 쓰지 않는다
+    syncHealthWeights(uid).catch(() => {});
   })();
   return entry.done;
 }

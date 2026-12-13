@@ -309,6 +309,7 @@ export default function SessionPlayer() {
       exercises: log.exercises,
       prIds: [...new Set(prIds)],
       saved,
+      endedAt: log.createdAt,
     });
   }
 
