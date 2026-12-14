@@ -38,7 +38,7 @@ import { routeTurn, safetyReply, injuryNote } from './coach/intent';
 import { langOf, type Lang } from './coach/en';
 import { loadSignals, loadSaid, markSaid, cleanExNames, signalsText, loadMemory, saveMemory } from './coach/context';
 import { pickFocus, statusFor, kstDate } from './coach/signals';
-import { memoryText, shownNotes } from './coach/memory';
+import { memoryInjury, memoryText, shownNotes } from './coach/memory';
 import { runCoach } from './coach/answer';
 import { knowFor, stepFor, warnFor } from './coach/know';
 import { systemFor, buildTurn, STOP, PROMPT_VERSION, STATIC_NUMBERS } from './coach/prompt';
@@ -669,7 +669,9 @@ export const aiCoach = onCall(
     messages[last] = {
       role: 'user',
       content: buildTurn({
-        intent: routed.intent, injury: routed.injury, status: statusFor(routed.intent, sig, focus, question), focus, win, data: context,
+        // 코치 메모에 아픈 곳이 있으면 운동 · 의욕 답에도 <injury>(그 부위 종목 제외)
+        intent: routed.intent, injury: routed.injury || ((routed.intent === 'workout' || routed.intent === 'motivation') && memoryInjury(shown)),
+        status: statusFor(routed.intent, sig, focus, question), focus, win, data: context,
         know: knowFor(routed.intent, question, context), step: stepFor(routed.intent, sig, context), warn,
         question: question.replace(/<\/?(question|focus|aside|win|status|data|intent|injury|lang|memory)>/g, ''),
         lang, memory,

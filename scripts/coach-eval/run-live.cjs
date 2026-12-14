@@ -24,7 +24,7 @@ const { allowedNumbers, checkText } = require('../../functions/lib/coach/validat
 const { runCoach } = require('../../functions/lib/coach/answer');
 const { knowFor, stepFor, warnFor } = require('../../functions/lib/coach/know');
 const { CHEERS } = require('../../functions/lib/coach/answer');
-const { memoryText, shownNotes, mergeNotes } = require('../../functions/lib/coach/memory');
+const { memoryText, shownNotes, mergeNotes, memoryInjury } = require('../../functions/lib/coach/memory');
 const { P } = require('./personas.cjs');
 const cases = require('./cases.json');
 
@@ -117,7 +117,7 @@ function prepare(c) {
   const step = stepFor(r.intent, sig, p.data);
   const warn = warnFor(r.intent, sig.phase, c.q);
   const cheer = { question: c.q, phase: sig.phase, nearGoal: !!sig.progress && sig.progress.pct >= 0.75 && sig.progress.onPlan };
-  const turn = buildTurn({ intent: r.intent, injury, status, focus: fw.focus, win: fw.win, data: p.data, question: c.q, know, step, warn, memory });
+  const turn = buildTurn({ intent: r.intent, injury: injury || ((r.intent === 'workout' || r.intent === 'motivation') && !!memory && memoryInjury(shownNotes(notes))), status, focus: fw.focus, win: fw.win, data: p.data, question: c.q, know, step, warn, memory });
   const dk = Number((p.data.match(/하루 목표 ([\d,]+)\s?kcal/) ?? [])[1]?.replace(/,/g, '')) || undefined;
   return { p, r, sig, sigText, status, know, step, warn, cheer, memory, notes, ...fw, injury, dk, messages: [...hist, { role: 'user', content: turn }] };
 }

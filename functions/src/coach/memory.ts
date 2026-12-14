@@ -9,6 +9,8 @@
  * 누가 적나: 모델이 답과 함께 remember(0~2줄) · forget(번호)를 낸다 — 같은 호출이라 비용이 거의 없다.
  * 부상 고정 안내(AI 없음)는 서버가 아픈 부위를 직접 적는다. 순수 부분(정리 · 합치기 · 블록)과 Firestore 부분을 나눴다.
  */
+import { mentionsInjury } from './intent';
+
 export interface Note {
   /** 회원이 말한 사실 한 줄 */
   t: string;
@@ -102,6 +104,13 @@ export function mergeNotes(
   if (!changed) return null;
   return { notes: next.slice(-MEMORY_MAX), added };
 }
+
+/**
+ * 메모에 아픈 곳 · 수술 · 못 하는 동작이 있나 — 있으면 운동 답에 <injury> 를 붙인다(12/15 평가: 메모의 "어깨가 아파 머리 위로
+ * 미는 동작을 못 함" 이 있는데 오버헤드 프레스를 "이번 주 뒷부분에" 권했다). 회원이 나았다고 하면 모델이 forget 한다.
+ */
+export const memoryInjury = (shown: Note[]): boolean =>
+  shown.some((n) => mentionsInjury(n.t) || /수술|부상|재활|통증|못\s?(함|해|한다)/.test(n.t));
 
 /** 프롬프트 블록에 넣을 메모(최근 것, 오래된 것부터) */
 export const shownNotes = (notes: Note[]): Note[] => notes.slice(-MEMORY_PROMPT);
