@@ -75,8 +75,10 @@ export function mergeNotes(
   let changed = false;
   const rem = (Array.isArray(remember) ? remember : []).slice(0, 2).map(cleanNote).filter((x): x is string => !!x);
   if (Array.isArray(forget)) {
+    // 번호는 1부터인데 모델이 가끔 0부터 센다 — 0 이 있으면 모두 0부터로 본다
+    const base = forget.some((x) => x === 0) ? 0 : 1;
     const drop = new Set(
-      forget.filter((x): x is number => Number.isInteger(x) && x >= 1 && x <= shown.length).map((x) => shown[x - 1])
+      forget.filter((x): x is number => Number.isInteger(x) && x >= base && x - base < shown.length).map((x) => shown[x - base])
         // 지우면서 같은 말을 다시 적으면(모델이 가끔 그런다) 아무 일도 없던 것으로 — 원래 줄을 그대로 둔다
         .filter((d) => !rem.some((t) => overlap(t, d.t) >= SAME || overlap(d.t, t) >= SAME)),
     );

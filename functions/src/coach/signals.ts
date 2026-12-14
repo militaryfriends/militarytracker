@@ -618,7 +618,10 @@ const STATUS_FOR: Record<string, StatusGroup[]> = {
 /** 몸 구성을 묻는 말 — 어느 질문 종류든 체성분 · 근력 줄을 준다(12/14: 인바디 질문에 자료가 한 줄도 없었다) */
 export const BODY_Q = /인바디|근육량|골격근|체지방|허리\s?둘레|허리가|근손실|근육(이|도)?\s?(빠|줄|없어|녹)|\binbody\b|muscle mass|body ?fat|los(e|ing) muscle|waist|インボディ|筋肉量|骨格筋|体脂肪|ウエスト|筋肉が(落ち|減)/i;
 
-/** 질문에 나온 종목의 추이 줄(최대 2개) — 없으면 최근 종목 3개 */
+/** 무게 · 기록을 묻는 말 — 이때만 종목을 짚지 않아도 최근 종목 추이를 준다(12/15 평가: "어깨 운동 추천" 에 벤치 정체를 끌어왔다) */
+const LIFT_Q = /무게|kg|킬로|중량|올려|올리|증량|기록|정체|안\s?늘|그대로|세트|반복|횟수|몇\s?(개|회|번)|진도|늘리|weight|heavier|reps?\b|sets?\b|plateau|重量|回数|停滞/i;
+
+/** 질문에 나온 종목의 추이 줄(최대 2개) — 없으면 무게 · 기록을 물을 때만 최근 종목 3개 */
 function pickTrends(lines: StatusLine[], question: string): StatusLine[] {
   const q = question.replace(/\s+/g, '').toLowerCase();
   const words = question.toLowerCase().split(/[\s,.?!~·]+/).map((w) => w.replace(/(은|는|이|가|을|를|도|만|에서|으로|로|랑|하고|할때|할\s?때)$/, '')).filter((w) => w.length >= 2);
@@ -626,7 +629,7 @@ function pickTrends(lines: StatusLine[], question: string): StatusLine[] {
     const n = (l.ex ?? '').replace(/\s+/g, '').toLowerCase();
     return n && (q.includes(n) || words.some((w) => n.includes(w)));
   });
-  return (hit.length ? hit.slice(0, 2) : lines.slice(0, 3));
+  return hit.length ? hit.slice(0, 2) : LIFT_Q.test(question) ? lines.slice(0, 3) : [];
 }
 
 export function statusFor(intent: string, r: SignalResult | null, focus: Focus['focus'] = null, question = ''): string[] {

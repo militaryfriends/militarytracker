@@ -36,6 +36,8 @@ ok('메모: 지우면서 같은 말을 다시 적으면 그대로', () => {
   assert.strictEqual(mem.mergeNotes(notes, notes, ['평일은 점심시간 40분만 운동 가능'], [2], '2026-12-14'), null);
   const r = mem.mergeNotes(notes, notes, [], [1], '2026-12-14');
   assert.deepStrictEqual(r.notes.map((x) => x.t), ['평일은 점심시간 40분만 운동 가능']);
+  const r0 = mem.mergeNotes(notes, notes, [], [0], '2026-12-14');
+  assert.deepStrictEqual(r0.notes.map((x) => x.t), ['평일은 점심시간 40분만 운동 가능'], '0부터 센 번호');
 });
 ok('메모: 최대 개수', () => {
   const notes = Array.from({ length: mem.MEMORY_MAX }, (_, i) => ({ t: `사실 번호 ${i}`, at: '2026-12-01' }));
@@ -71,6 +73,8 @@ ok('현황 고르기: 질문에 나온 종목 · 몸 구성 질문', () => {
   const r = sig.computeSignals(P.P12.sig);
   const w = sig.statusFor('workout', r, null, '벤치 무게 언제 올려요?');
   assert.deepStrictEqual(w.filter((x) => /\(목표 \d/.test(x)).map((x) => x.split('(')[0]), ['벤치프레스']);
+  assert.ok(!sig.statusFor('workout', r, null, '어깨 운동 추천해 주세요').some((x) => /\(목표 \d/.test(x)), '무게를 묻지 않으면 추이 없음');
+  assert.strictEqual(sig.statusFor('workout', r, null, '무게가 안 늘어요').filter((x) => /\(목표 \d/.test(x)).length, 3);
   const d = sig.statusFor('diet', r, null, '근손실 안 오게 뭐 먹어요?');
   assert.ok(d.some((x) => /체지방률/.test(x)) && d.some((x) => /근력/.test(x)));
   assert.ok(!sig.statusFor('diet', r, null, '저녁 뭐 먹어요?').some((x) => /체지방률/.test(x)));
