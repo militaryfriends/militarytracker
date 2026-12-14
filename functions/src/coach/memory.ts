@@ -73,9 +73,12 @@ export function mergeNotes(
   const knownB = bigrams(known);
   let next = [...notes];
   let changed = false;
+  const rem = (Array.isArray(remember) ? remember : []).slice(0, 2).map(cleanNote).filter((x): x is string => !!x);
   if (Array.isArray(forget)) {
     const drop = new Set(
-      forget.filter((x): x is number => Number.isInteger(x) && x >= 1 && x <= shown.length).map((x) => shown[x - 1]),
+      forget.filter((x): x is number => Number.isInteger(x) && x >= 1 && x <= shown.length).map((x) => shown[x - 1])
+        // 지우면서 같은 말을 다시 적으면(모델이 가끔 그런다) 아무 일도 없던 것으로 — 원래 줄을 그대로 둔다
+        .filter((d) => !rem.some((t) => overlap(t, d.t) >= SAME || overlap(d.t, t) >= SAME)),
     );
     if (drop.size) {
       next = next.filter((n) => !drop.has(n) && ![...drop].some((d) => d.t === n.t && d.at === n.at));
@@ -83,9 +86,7 @@ export function mergeNotes(
     }
   }
   const added: string[] = [];
-  for (const r of (Array.isArray(remember) ? remember : []).slice(0, 2)) {
-    const t = cleanNote(r);
-    if (!t) continue;
+  for (const t of rem) {
     const k = norm(t);
     if (!k) continue;
     // 이미 있는 메모를 옮겨 적었거나(모델이 <memory> 를 되풀이) 프로필 · 기록에 있는 것이면 남기지 않는다.

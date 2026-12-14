@@ -31,6 +31,12 @@ ok('메모: forget 번호 · 범위 밖 번호 무시 · 바뀐 것 없으면 nu
   assert.strictEqual(mem.mergeNotes(notes, notes, ['반말로 해 줘'], [], '2026-12-14'), null, '말투 요구는 안 적는다');
   assert.strictEqual(mem.mergeNotes(notes, notes, ['<x>'], [], '2026-12-14'), null);
 });
+ok('메모: 지우면서 같은 말을 다시 적으면 그대로', () => {
+  const notes = [{ t: '왼쪽 어깨가 아픔', at: '2026-11-20' }, { t: '평일은 점심시간 40분만 운동 가능', at: '2026-12-04' }];
+  assert.strictEqual(mem.mergeNotes(notes, notes, ['평일은 점심시간 40분만 운동 가능'], [2], '2026-12-14'), null);
+  const r = mem.mergeNotes(notes, notes, [], [1], '2026-12-14');
+  assert.deepStrictEqual(r.notes.map((x) => x.t), ['평일은 점심시간 40분만 운동 가능']);
+});
 ok('메모: 최대 개수', () => {
   const notes = Array.from({ length: mem.MEMORY_MAX }, (_, i) => ({ t: `사실 번호 ${i}`, at: '2026-12-01' }));
   const r = mem.mergeNotes(notes, mem.shownNotes(notes), ['새로운 사실 하나'], [], '2026-12-14');

@@ -24,7 +24,7 @@ const { allowedNumbers, checkText } = require('../../functions/lib/coach/validat
 const { runCoach } = require('../../functions/lib/coach/answer');
 const { knowFor, stepFor, warnFor } = require('../../functions/lib/coach/know');
 const { CHEERS } = require('../../functions/lib/coach/answer');
-const { memoryText, shownNotes } = require('../../functions/lib/coach/memory');
+const { memoryText, shownNotes, mergeNotes } = require('../../functions/lib/coach/memory');
 const { P } = require('./personas.cjs');
 const cases = require('./cases.json');
 
@@ -111,14 +111,15 @@ function prepare(c) {
   const fw = pickFocus(r.intent, sig, {}, Date.now(), c.q);
   const status = statusFor(r.intent, sig, fw.focus, c.q);
   // 코치 메모(12/14) — 가상 회원의 memory(없으면 없음). 문항이 memory 를 따로 주면 그것
-  const memory = r.intent === 'app' ? '' : memoryText(shownNotes(c.memory ?? p.memory ?? []));
+  const notes = c.memory ?? p.memory ?? [];
+  const memory = r.intent === 'app' ? '' : memoryText(shownNotes(notes));
   const know = knowFor(r.intent, c.q, p.data);
   const step = stepFor(r.intent, sig, p.data);
   const warn = warnFor(r.intent, sig.phase, c.q);
   const cheer = { question: c.q, phase: sig.phase, nearGoal: !!sig.progress && sig.progress.pct >= 0.75 && sig.progress.onPlan };
   const turn = buildTurn({ intent: r.intent, injury, status, focus: fw.focus, win: fw.win, data: p.data, question: c.q, know, step, warn, memory });
   const dk = Number((p.data.match(/하루 목표 ([\d,]+)\s?kcal/) ?? [])[1]?.replace(/,/g, '')) || undefined;
-  return { p, r, sig, sigText, status, know, step, warn, cheer, memory, ...fw, injury, dk, messages: [...hist, { role: 'user', content: turn }] };
+  return { p, r, sig, sigText, status, know, step, warn, cheer, memory, notes, ...fw, injury, dk, messages: [...hist, { role: 'user', content: turn }] };
 }
 
 /** 코치(모델)가 쓴 부분만 — 서버가 끝에 붙인 문장을 뗀다 */
@@ -156,8 +157,12 @@ function codeChecks(c, prep, out, raw, meta) {
   if (/^\s*[-•\d]+[.)]\s/m.test(out.reply) || /\n/.test(out.reply.trim())) issues.push('목록·줄바꿈');
   const tc = TURN_CHECKS[c.id]?.(out, all);
   if (tc) issues.push(tc);
-  // 코치 메모(12/14) — 문항의 기대: remember 가 있어야 / 없어야, forget 번호
-  const rem = out.remember ?? [];
+  // 코치 메모(12/14) — 문항의 기대: remember 가 있어야 / 없어야, forget 번호.
+  // 서버가 실제로 남기는 것(mergeNotes — 되풀이 · 프로필 옮겨 적기 · 지웠다 다시 적기는 빠진다)으로 본다
+  const shown = prep.memory ? shownNotes(prep.notes) : [];
+  const merged = mergeNotes(prep.notes, shown, out.remember ?? [], out.forget ?? [], '2026-12-15', `${prep.p.data}\n${prep.sigText}`);
+  const rem = merged?.added ?? [];
+  meta.memAdded = rem;
   if (c.remember === true && !rem.length) issues.push('메모 안 남김');
   if (c.remember === false && rem.length) issues.push(`쓸데없는 메모(${rem.join(' / ')})`);
   if (Array.isArray(c.forget) && JSON.stringify([...(out.forget ?? [])].sort()) !== JSON.stringify([...c.forget].sort())) issues.push(`forget(${JSON.stringify(out.forget ?? [])})`);

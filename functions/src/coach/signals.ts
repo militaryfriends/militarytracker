@@ -544,11 +544,11 @@ export function strengthLine(logs: SigLog[], nameOf: (id: string) => string | un
   if (!ids.length) return null;
   const parts = ids.map((id) => {
     const ratio = nowBest.get(id)! / oldBest.get(id)!;
-    return { name: nameOf(id)!, v: ratio >= 1.02 ? '오름' : ratio >= 0.97 ? '비슷함' : '내려감' };
+    return { name: nameOf(id)!, v: ratio >= 1.02 ? '3~6주 전보다 오름' : ratio >= 0.97 ? '3~6주 전과 비슷함' : '3~6주 전보다 내려감' };
   });
-  const down = parts.filter((x) => x.v === '내려감').length;
+  const down = parts.filter((x) => x.v.endsWith('내려감')).length;
   const verdict = down === 0 ? '근력은 유지되고 있음' : down === parts.length ? '근력이 내려가는 중' : '일부 종목만 내려감';
-  return `주요 종목 근력(최근 2주 최고 vs 3~6주 전 최고): ${parts.map((x) => `${x.name} ${x.v}`).join(' · ')} — ${verdict}`;
+  return `주요 종목 근력(최근 2주 최고 기록 기준, 한 달 흐름 — 최근 몇 번의 추이는 종목 추이 줄): ${parts.map((x) => `${x.name} ${x.v}`).join(' · ')} — ${verdict}`;
 }
 
 const KIT_KO: Record<string, string> = {
