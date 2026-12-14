@@ -208,6 +208,34 @@ service cloud.firestore {
     // ── aiReports ─────────────────────────────────────────────────────────
     // AI 코치 답변 신고 (Google Play 생성형 AI 정책 — 앱 안 신고). 본인이 만들기만 하고 고치지 못한다.
     // 관리자만 읽는다. 계정 삭제(accountDelete)가 함께 지운다.
+    // 의견 · 오류 보내기(12/14 지인 테스트) — 본인이 쓰기만, 관리자만 읽고 상태 · 메모를 고친다. 사진은 따로(문서 1MiB 아래)
+    match /feedback/{fbId} {
+      allow create: if ownsIncoming()
+                    && request.resource.data.keys().hasOnly(['userId', 'email', 'name', 'kind', 'text', 'photos', 'where', 'app', 'createdAt', 'status'])
+                    && request.resource.data.kind in ['bug', 'ux', 'idea', 'etc']
+                    && request.resource.data.text is string && request.resource.data.text.size() <= 2000
+                    && request.resource.data.photos is int && request.resource.data.photos >= 0 && request.resource.data.photos <= 4
+                    && request.resource.data.email is string && request.resource.data.email.size() <= 120
+                    && request.resource.data.name is string && request.resource.data.name.size() <= 60
+                    && request.resource.data.where is string && request.resource.data.where.size() <= 80
+                    && request.resource.data.app is map && request.resource.data.app.size() <= 10
+                    && request.resource.data.createdAt is string && request.resource.data.createdAt.size() <= 40
+                    && request.resource.data.status == 'new';
+      allow read, delete: if isAdmin();
+      allow update: if isAdmin()
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'note', 'updatedAt', 'updatedBy']);
+    }
+    match /feedbackPhotos/{photoId} {
+      allow create: if ownsIncoming()
+                    && request.resource.data.keys().hasOnly(['userId', 'feedbackId', 'n', 'data', 'createdAt'])
+                    && request.resource.data.feedbackId is string && request.resource.data.feedbackId.size() <= 80
+                    && photoId == request.resource.data.feedbackId + '_' + string(request.resource.data.n)
+                    && request.resource.data.n is int && request.resource.data.n >= 0 && request.resource.data.n < 4
+                    && request.resource.data.data is string && request.resource.data.data.size() <= 700000
+                    && request.resource.data.createdAt is string && request.resource.data.createdAt.size() <= 40;
+      allow read, delete: if isAdmin();
+    }
+
     match /aiReports/{reportId} {
       allow create: if ownsIncoming()
                     && request.resource.data.keys().hasOnly(['userId', 'reply', 'question', 'reason', 'createdAt'])

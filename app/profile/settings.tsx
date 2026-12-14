@@ -145,6 +145,16 @@ export default function SettingsScreen() {
           </PressableScale>
         ) : null}
 
+        {/* 의견 · 오류 보내기(12/14 지인 테스트) — 글 · 사진이 관리자 탭 › 테스터 의견으로 */}
+        <Text style={s.sectionLabel}>의견</Text>
+        <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => router.push('/profile/feedback?from=settings')} accessibilityRole="button">
+          <View style={{ flex: 1 }}>
+            <Text style={s.subTitle}>의견 · 오류 보내기</Text>
+            <Text style={s.subSub}>이상하거나 불편한 점을 사진과 함께 알려 주세요</Text>
+          </View>
+          <Text style={s.subChev}>›</Text>
+        </PressableScale>
+
         {/* 결석 알림 — 쉴수록 세지는 알림(11/27) */}
         <Text style={s.sectionLabel}>알림</Text>
         <NudgeSettings />

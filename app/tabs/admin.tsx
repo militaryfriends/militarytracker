@@ -56,6 +56,11 @@ export default function AdminTab() {
         title: '대기자 명단 등록',
         sub: 'Tally CSV → 3개월 · 1개월 무료(결제 수단 등록 뒤) · iOS 혜택 코드',
         onPress: () => router.push('/profile/waitlist'),
+      }, {
+        icon: 'chatbubble-ellipses-outline',
+        title: '테스터 의견',
+        sub: '의견 · 오류 보내기로 들어온 글 · 사진 · 기기 정보 — 상태(새 의견 · 확인함 · 고침)와 메모',
+        onPress: () => router.push('/profile/feedback-admin'),
       }],
     },
   ];

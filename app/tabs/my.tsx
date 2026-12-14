@@ -130,6 +130,11 @@ export default function MyScreen() {
       <View style={s.topbar}>
         <Text style={s.title} accessibilityRole="header">내 몸</Text>
         {/* 설정(구독 · 알림 · 화면 · 계정)은 별도 화면 — 이 탭에는 몸 · 기록만 남긴다(11/27 배치 점검) */}
+        {/* 의견 · 오류 보내기(12/14 지인 테스트) — 테스트가 끝나면 설정 안의 줄만 남기고 이 버튼은 뺀다 */}
+        <PressableScale hitSlop={8} style={s.fb} onPress={() => router.push('/profile/feedback?from=my')}
+          accessibilityRole="button" accessibilityLabel={tx('의견 · 오류 보내기')}>
+          <Ionicons name="chatbubble-ellipses-outline" size={21} color={colors.mid} />
+        </PressableScale>
         <PressableScale hitSlop={8} style={s.gear} onPress={() => router.push('/profile/settings')}
           accessibilityRole="button" accessibilityLabel={tx('설정')}>
           {user?.role === 'admin' ? <Text style={s.meta}>관리자</Text> : null}
@@ -314,6 +319,7 @@ const s = themed(() => StyleSheet.create({
   },
   title: { fontSize: 24, fontWeight: '800', color: colors.ink, letterSpacing: -0.5 },
   meta: { fontSize: 10, color: colors.muted, letterSpacing: 1 },
+  fb: { minHeight: 44, minWidth: 40, alignItems: 'center', justifyContent: 'center', marginLeft: 'auto' },
   gear: { minHeight: 44, minWidth: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 },
   scroll: { flex: 1 },
   scrollInner: { paddingHorizontal: 16, paddingBottom: 132 },

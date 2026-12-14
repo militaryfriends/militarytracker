@@ -407,6 +407,15 @@ node scripts/coach-eval/run-live.cjs --tag <이름> --judge   # 실제 모델 �
 - Health Connect 권한 창의 '개인정보처리방침' 신호는 `plugins/withHealthRationale.js` 가 만든 작은 화면이 받아 방침(`/privacy#health`)을 연다(app.json 에서 health-connect 플러그인보다 **앞**에).
 - 스토어: Play Console 앱 콘텐츠 › 건강 앱 선언 + Health Connect 데이터 유형 신청, ASC 앱 개인정보(건강 · 피트니스) · HealthKit 기능. 실제 기기 확인은 TestFlight · 내부 테스트에서만(Expo Go 불가).
 
+## 의견 · 오류 보내기 — 지인 테스트 (2026-12-14)
+
+- 테스터 화면 `app/profile/feedback.tsx` — 들어오는 곳: 내 몸 탭 오른쪽 위 말풍선(`?from=my`, 테스트가 끝나면 이 버튼만 뺀다) · 설정 맨 위 '의견'. 종류(오류 · 불편 · 제안 · 기타) · 글(2,000자) · 사진 최대 4장.
+- 관리자 화면 `app/profile/feedback-admin.tsx`(관리자 탭 › 테스터 의견) — 상태(새 의견 · 확인함 · 고침) 거르기, 카드를 펼치면 사진 · 앱 정보 · 메모, 상태 · 메모는 바로 저장.
+- 저장 `src/services/feedback.ts`: `feedback/{id}`(본문 + `app` = 플랫폼 · OS · 기기 · 버전 · 코드 푸시 id · nativeRev, `appInfo.ts`/`.native.ts`) · `feedbackPhotos/{id}_{n}`(긴 변 1280px JPEG data URL ≤ 700KB).
+  **Storage 가 아니라 Firestore** — RN 의 firebase JS SDK Blob 업로드가 기기에 따라 깨져서. 규칙: 본인 생성만 · 관리자만 읽기 · 관리자는 status · note 만 고침. 계정 삭제가 둘 다 지운다(`accountDelete`).
+- 사진 고르기: 웹은 `<input type=file>`, 앱은 **웹뷰(nativeRev ≥ 3) 안의 `<input type=file>`**(`components/feedback/PhotoPicker.native.tsx`) — 1.1.x 빌드에 사진 고르기 네이티브 모듈이 없어서. 줄이기는 `shrink.ts` 한 벌(웹 · 웹뷰 같은 코드). 1.1.0(nativeRev 2)은 글만.
+- 아이폰 사진 고르기 창의 '사진 찍기'는 카메라 권한 문구(`NSCameraUsageDescription`, 지금은 사진으로 내 몸 맞추기 설명)를 쓴다 — 다음 빌드 때 문구에 의견 보내기도 넣을 것.
+
 ## 스토어 심사 대비 (2026-11-16)
 
 - **AI 데이터 전송 동의**(Apple 5.1.2(i)) — `src/services/aiConsent.ts` `askAiConsent()`. AI 플랜 · 식단 · 코치 · 체크인 리포트가 서버를 부르기 전에
