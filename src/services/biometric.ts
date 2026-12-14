@@ -42,6 +42,12 @@ const K_OFFER = 'mt-bio-offer';
 const K_LOCK = 'mt-app-lock';
 const LATER_MS = 90 * 24 * 60 * 60 * 1000;
 
+/**
+ * 지문 · Face ID 로그인 — 12/14 대표 결정으로 뺐다. false 면 로그인 버튼 · "켤까요?" 안내 · 설정 항목이 전부 숨는다.
+ * 앱 잠금 · 계정 삭제 전 확인은 그대로다(로그인이 아니다). 되살리려면 true.
+ */
+const BIO_LOGIN: boolean = false;
+
 export interface BioSupport { ok: boolean; kind: BioKind; /** 생체 로그인까지 되는지(강한 생체 인증 + 보관함) */ login: boolean }
 const NONE: BioSupport = { ok: false, kind: 'bio', login: false };
 
@@ -59,7 +65,7 @@ export function bioSupport(): Promise<BioSupport> {
           : types.includes(T.FINGERPRINT) && !types.includes(T.FACIAL_RECOGNITION) ? 'finger'
           : Platform.OS === 'ios' && types.includes(T.FACIAL_RECOGNITION) ? 'face' : 'bio';
         // 보관함은 강한 생체 인증(안드로이드 Class 3 — 지문 · 3D 얼굴)만 받는다. 카메라 얼굴 인식만 있는 기기는 잠금만 된다
-        const login = !!ss && (await Promise.resolve(ss.canUseBiometricAuthentication()).catch(() => false));
+        const login = BIO_LOGIN && !!ss && (await Promise.resolve(ss.canUseBiometricAuthentication()).catch(() => false));
         return { ok: true, kind, login };
       } catch {
         return NONE;
