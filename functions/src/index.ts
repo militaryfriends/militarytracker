@@ -62,15 +62,19 @@ export { warmCallables } from './warm';
 //             Haiku 로 내리면 호출당 원가가 절반 이하가 된다.
 // 2026-10-26: 플랜 · 식단 · 리포트도 먼저 Haiku(약 1/3 가격) — 숫자는 엔진이 정하고 AI 는 구성 · 문장만 고르므로
 // 충분하다. 형식이 틀린 답이 오면 그때만 Sonnet 으로 다시 부른다(planCall).
-const MODEL_PLANNING = 'claude-sonnet-4-5';
+// 12/14: Sonnet 4.5 는 2026-11-30 은퇴(404) — 형식이 틀렸을 때 다시 부르는 큰 모델을 Sonnet 5.5 로
+const MODEL_PLANNING = 'claude-sonnet-5-5';
 const MODEL_CHAT = 'claude-haiku-4-5-20251001';
 const MODEL_FAST = MODEL_CHAT;
 /** AI 코치 대화 모델 — 바꾸면 평가(scripts/coach-eval, --model)로 먼저 비교하고 PRICE 에 가격을 넣는다 */
-const MODEL_COACH = MODEL_CHAT;
+// 12/14: 코치를 Haiku 5.5(low · thinking 끔 · JSON 스키마)로 — 평가 154문항(심사 Sonnet 5.5): 4.5 20.82 → 5.5 21.04 / 25,
+// 코드 검사 둘 다 90%, 답 1개 원가 3.1원 → 0.3원. 요청 모양은 coach/model.ts coachRequest
+const MODEL_COACH = 'claude-haiku-5-5';
 /** 원가 기록용 가격(USD / 100만 토큰) · 환율 — 대략값, 한도 판단에만 쓴다 */
 const PRICE: Record<string, { in: number; out: number }> = {
   [MODEL_CHAT]: { in: 1, out: 5 },
-  [MODEL_PLANNING]: { in: 3, out: 15 },
+  [MODEL_COACH]: { in: 0.1, out: 0.5 },
+  [MODEL_PLANNING]: { in: 2, out: 10 },
 };
 const KRW_PER_USD = 1400;
 const API_URL = 'https://api.anthropic.com/v1/messages';
@@ -144,6 +148,8 @@ async function callAnthropic(opts: {
           .map((text) => ({ type: 'text', text, cache_control: { type: 'ephemeral' } })),
         messages: opts.messages,
         ...(opts.stop?.length ? { stop_sequences: opts.stop } : {}),
+        // Sonnet · Opus 5.x 는 thinking 이 기본으로 켜진다 — 끄려면 'between_tools'('disabled' 는 400). 코치처럼 extra 에 thinking 이 있으면 그것대로
+        ...(/claude-(sonnet|opus)-5/.test(opts.model) && !(opts.extra && 'thinking' in opts.extra) ? { thinking: { type: 'between_tools' } } : {}),
         ...(opts.extra ?? {}),
       }),
       signal: controller.signal,

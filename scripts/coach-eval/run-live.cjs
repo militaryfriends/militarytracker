@@ -31,7 +31,9 @@ const { systemFor, SYSTEM_PARTS, buildTurn, PROMPT_VERSION } = prompt;
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
 const has = (k) => process.argv.includes(k);
 const MODEL = arg('--model') || 'claude-haiku-4-5-20251001';
-const JUDGE = 'claude-sonnet-4-5';
+// Sonnet 4.5 는 2026-11-30 은퇴 — 5.5 는 thinking 을 'between_tools' 로 꺼야 한다(disabled 는 400)
+const JUDGE = 'claude-sonnet-5-5';
+const JUDGE_EXTRA = { thinking: { type: 'between_tools' } };
 const CONC = Number(arg('--conc')) || 5;
 const BUDGET = (Number(arg('--budget')) || 1e9) * 1000;
 /** 서버(index.ts)와 같게 — 답을 "{" 로 시작시켜 JSON 을 강제한다 */
@@ -281,7 +283,7 @@ async function main() {
     const issues = codeChecks(c, prep, out, raw, meta);
     let judge = null;
     if (has('--judge') && out?.reply) {
-      try { judge = parse((await api(JUDGE, JUDGE_SYS, [{ role: 'user', content: judgeInput(c, prep, out) }], 300)).text); } catch { /* 건너뜀 */ }
+      try { judge = parse((await api(JUDGE, JUDGE_SYS, [{ role: 'user', content: judgeInput(c, prep, out) }], 400, null, JUDGE_EXTRA)).text); } catch { /* 건너뜀 */ }
     }
     return { id: c.id, persona: c.persona, intent: c.intent, routed: prep.r.intent, q: c.q, focus: prep.focus ? `${prep.focus.key}:${prep.focus.mode}` : null, win: prep.win ? `${prep.win.key}:${prep.win.where}` : null, out: out ?? { raw: raw.slice(0, 600) }, raw: raw.slice(0, 1500), issues, judge, usage };
   }

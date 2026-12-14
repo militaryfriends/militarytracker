@@ -318,7 +318,9 @@ npm run secrets:pull     # 금고 → 이 기기
 
 ## AI 원가 (2026-10-26)
 
-- 모델: 코치 Haiku 4.5, 플랜 · 식단 · 리포트도 **Haiku 먼저 → 형식이 틀리면 Sonnet 4.5 로 한 번 더**(`planCall`).
+- 모델(12/14): 코치 **Haiku 5.5**(low · thinking 끔 · JSON 스키마), 플랜 · 식단 · 리포트는 **Haiku 4.5 먼저 → 형식이 틀리면 Sonnet 5.5 로 한 번 더**(`planCall`).
+  Sonnet 4.5 는 2026-11-30 은퇴(404) — 모델 은퇴일은 platform.claude.com/docs/en/about-claude/model-deprecations 에서 확인. Sonnet · Opus 5.x 의 thinking 끄기는 `between_tools`(callAnthropic 이 자동으로), Haiku 5.5 는 `disabled`.
+  **12/14 Anthropic 키 교체**: 옛 키가 폐기돼 AI 전부 401 이었다. 비밀값을 새로 넣은 뒤엔 함수 소스가 바뀌어야 재배포가 새 버전에 묶인다. 맥의 Node 26 에서 firebase CLI 가 죽으면 `npx -y node@22 /opt/homebrew/lib/node_modules/firebase-tools/lib/bin/firebase.js …`.
   숫자는 엔진이 정하고 AI 는 구성 · 문장만 고르므로 Haiku 로 충분하다는 판단 — 품질이 떨어지면 여기부터 본다.
 - 시스템 프롬프트는 `cache_control` 로 캐시(최소 길이 미만이면 API 가 무시). 코치가 보내는 대화는 최근 12턴 · 6,000자까지.
 - 한도(`quota.ts`): 코치 하루 10 · 플랜 하루 2 · 식단 하루 3 · 리포트 월 2. 호출마다 원가(원)를 `aiCost/{uid}`
@@ -346,6 +348,7 @@ npm run secrets:pull     # 금고 → 이 기기
 - **모델별 요청 방식은 `coach/model.ts`**(`coachRequest`, 서버 모델 상수 `MODEL_COACH`). Haiku 5.5 이후는 프리필을 400 으로 거절한다 →
   JSON 스키마(structured outputs) + thinking 끔(켜 두면 생각 토큰이 max_tokens 를 먹어 글 없이 끝난다). 평가: `--model claude-haiku-5-5 [--effort low|medium]`.
   2026-11-13 비교(170문항): Haiku 4.5 23.7/25 · 답 1개 3.8원, Haiku 5.5(low) 23.3/25 · 0.3원 — 5.5 는 식단 · 진행에서 현황을 끌어오는 버릇이 남음.
+  2026-12-14 재비교(154문항, 심사 Sonnet 5.5 — 4.5 심사보다 짜다): Haiku 4.5 20.82 · 3.1원, **Haiku 5.5(low) 21.04 · 0.3원**, 코드 검사 둘 다 90% → 5.5 로 바꿈. 평가 스크립트 심사 모델도 Sonnet 5.5.
 - **밀프 말투(2026-11-12 가이드)**: 경고는 "회원님, 불편하시겠지만 ○○은 무조건 피하세요."(`know.warnFor` · `warnLine`, 감량 중 탄산 · 야식 · 매일 술은
   서버가 `<allow_warning>` 을 붙이고 모델이 안 쓰면 채움), 응원 줄은 승인 문장 4개 중 서버가 고름(`answer.pickCheer`) —
   "목표까지 얼마 안 남았습니다" 는 프로젝트 75% 이상 + 계획 범위 안일 때만. 운동 철학(통제 가능한 무게 · 썸리스/풀그립)은 `know.ts` FACTS.
