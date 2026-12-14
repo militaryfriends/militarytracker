@@ -37,6 +37,7 @@ import { AuthField } from '../../src/components/auth/AuthField';
 import { D } from '../../src/components/auth/palette';
 import { FONT, PressableScale, haptic } from '../../src/ui';
 import { BioError, bioLogin, bioName, bioOwner, bioSupport, markLogin, maskEmail, type BioKind } from '../../src/services/biometric';
+import { euRoOf } from '../../src/utils/josa';
 import { t, useLang, LANG_NAME } from '../../src/i18n';
 
 /** 이 실행에서 인트로를 이미 봤는지 — 두 번째부터는 짧게 */
@@ -354,9 +355,9 @@ export default function LoginScreen() {
             {bio ? (
               <Rise clock={clock} T={T} i={4}>
                 <PressableScale style={styles.bioBtn} onPress={handleBio} disabled={busy}
-                  accessibilityLabel={t('{bioName}로 로그인, {email}', { bioName: bioName(bio.kind), email: bio.email })}>
+                  accessibilityLabel={t('{bioName}{v} 로그인, {email}', { bioName: bioName(bio.kind), v: euRoOf(bioName(bio.kind)), email: bio.email })}>
                   <Ionicons name={bio.kind === 'face' ? 'scan-outline' : 'finger-print-outline'} size={19} color={D.ink} />
-                  <Text style={styles.bioTxt} numberOfLines={1}>{t('{bioName}로 로그인 · {maskEmail}', { bioName: bioName(bio.kind), maskEmail: maskEmail(bio.email) })}</Text>
+                  <Text style={styles.bioTxt} numberOfLines={1}>{t('{bioName}{v} 로그인 · {maskEmail}', { bioName: bioName(bio.kind), v: euRoOf(bioName(bio.kind)), maskEmail: maskEmail(bio.email) })}</Text>
                 </PressableScale>
               </Rise>
             ) : null}
