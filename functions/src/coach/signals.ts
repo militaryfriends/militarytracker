@@ -441,7 +441,7 @@ export function repRange(r: string | undefined): [number, number] | null {
   return lo > 0 && hi >= lo ? [lo, hi] : null;
 }
 
-/** 한 번의 세트 기록 — 세트별(detail)이 없으면 최고 세트 하나 */
+/** 한 번의 세트 기록 — 세트별(detail)이 없으면 최고 세트 하나(옛 기록) */
 function setsOf(ex: SigLog['exercises'][number]): { w: number; r: number }[] {
   const raw = ex.sets?.length ? ex.sets : ex.best ? [ex.best] : [];
   return raw.filter((x) => Number.isFinite(x.w) && Number.isFinite(x.r) && x.r > 0 && x.w >= 0).slice(0, 10);
@@ -466,7 +466,7 @@ export function liftTrends(logs: SigLog[], nameOf: (id: string) => string | unde
   const recent = [...logs].filter((l) => /^\d{4}-\d{2}-\d{2}$/.test(l.date) && todayN - dayNum(l.date) <= 56)
     .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
   const order: string[] = [];
-  const hist = new Map<string, { date: string; sets: { w: number; r: number }[] }[]>();
+  const hist = new Map<string, { date: string; sets: { w: number; r: number }[]; best: boolean }[]>();
   for (const l of recent) {
     for (const ex of l.exercises) {
       const sets = setsOf(ex);
@@ -476,7 +476,7 @@ export function liftTrends(logs: SigLog[], nameOf: (id: string) => string | unde
         order.push(ex.id);
       }
       const h = hist.get(ex.id)!;
-      if (h.length < 3) h.push({ date: l.date, sets });
+      if (h.length < 3) h.push({ date: l.date, sets, best: !ex.sets?.length });
     }
   }
   const out: { name: string; t: string }[] = [];
@@ -486,7 +486,8 @@ export function liftTrends(logs: SigLog[], nameOf: (id: string) => string | unde
     const meta = EX_META[id];
     const range = repRange(meta?.[2]);
     const goal = range ? `목표 ${range[0] === range[1] ? range[0] : `${range[0]}~${range[1]}`}회${meta?.[1] ? ` × ${meta[1]}세트` : ''}` : '';
-    const line = h.map((x) => `${md(x.date)} ${fmtSession(x.sets)}`).join(' → ');
+    // 세트별 기록이 없는 날(옛 기록)은 최고 세트 하나만 안다 — "모든 세트" 판정을 하지 않는다
+    const line = h.map((x) => `${md(x.date)} ${x.best ? `최고 세트 ${x.sets[0].w > 0 ? `${x.sets[0].w}kg × ` : ''}${x.sets[0].r}회` : fmtSession(x.sets)}`).join(' → ');
     const last = h[h.length - 1];
     const top = Math.max(...last.sets.map((x) => x.w));
     const atTop = last.sets.filter((x) => x.w === top).map((x) => x.r);
@@ -498,12 +499,14 @@ export function liftTrends(logs: SigLog[], nameOf: (id: string) => string | unde
       const sum = (a: number[]) => a.reduce((n, x) => n + x, 0);
       const pAt = prev.sets.filter((x) => x.w === pTop).map((x) => x.r);
       const bw = top === 0;
-      if (range && atTop.length && atTop.every((r) => r >= range[1])) {
+      if (range && last.best && atTop[0] >= range[1]) {
+        verdict = '최고 세트가 목표 상한에 닿음 — 다른 세트도 닿으면 무게를 올릴 때';
+      } else if (range && atTop.length && atTop.every((r) => r >= range[1])) {
         verdict = bw ? '모든 세트에서 목표 상한을 채움 — 더 어려운 변형이나 느린 속도로 강도를 올릴 때' : '모든 세트에서 목표 상한을 채움 — 다음 운동에서 무게를 한 단계 올릴 때';
       } else if (top > pTop) {
         verdict = range && Math.min(...atTop) < range[0]
           ? '지난번보다 무게를 올림 — 목표 하한보다 적은 세트가 있어 이 무게에서 반복부터 채울 것'
-          : '지난번보다 무게를 올림';
+          : '지난번보다 무게를 올림 — 새 무게에서 목표 상한까지 반복을 쌓는 중(잘 가고 있음)';
       } else if (top < pTop) {
         verdict = '지난번보다 무게가 내려감';
       } else if (sum(atTop) > sum(pAt)) {
@@ -619,17 +622,23 @@ const STATUS_FOR: Record<string, StatusGroup[]> = {
 export const BODY_Q = /인바디|근육량|골격근|체지방|허리\s?둘레|허리가|근손실|근육(이|도)?\s?(빠|줄|없어|녹)|\binbody\b|muscle mass|body ?fat|los(e|ing) muscle|waist|インボディ|筋肉量|骨格筋|体脂肪|ウエスト|筋肉が(落ち|減)/i;
 
 /** 무게 · 기록을 묻는 말 — 이때만 종목을 짚지 않아도 최근 종목 추이를 준다(12/15 평가: "어깨 운동 추천" 에 벤치 정체를 끌어왔다) */
-const LIFT_Q = /무게|kg|킬로|중량|올려|올리|증량|기록|정체|안\s?늘|그대로|세트|반복|횟수|몇\s?(개|회|번)|진도|늘리|weight|heavier|reps?\b|sets?\b|plateau|重量|回数|停滞/i;
+const LIFT_Q = /무게|kg|킬로|중량|올려|올리|증량|기록|정체|안\s?늘|그대로|세트|반복|횟수|몇\s?(개|회|번)|진도|늘리|루틴|프로그램|분할|바꿔야|weight|heavier|reps?\b|sets?\b|plateau|routine|重量|回数|停滞|ルーティン/i;
+/** 자세 · 그립 질문 — 무게를 같이 묻지 않으면 추이를 주지 않는다(자세 팁에 무게 처방을 얹었다) */
+const FORM_Q = /자세|폼|그립|자극|호흡|각도|form|grip|フォーム/i;
+/** 종목 이름(서버 종목표) — 질문에 기록 없는 종목이 나오면 다른 종목 추이를 대신 주지 않는다 */
+const ALL_NAMES = Object.values(EX_META).map((m) => m[0].replace(/\s+/g, '').toLowerCase());
 
 /** 질문에 나온 종목의 추이 줄(최대 2개) — 없으면 무게 · 기록을 물을 때만 최근 종목 3개 */
 function pickTrends(lines: StatusLine[], question: string): StatusLine[] {
   const q = question.replace(/\s+/g, '').toLowerCase();
   const words = question.toLowerCase().split(/[\s,.?!~·]+/).map((w) => w.replace(/(은|는|이|가|을|를|도|만|에서|으로|로|랑|하고|할때|할\s?때)$/, '')).filter((w) => w.length >= 2);
-  const hit = lines.filter((l) => {
-    const n = (l.ex ?? '').replace(/\s+/g, '').toLowerCase();
-    return n && (q.includes(n) || words.some((w) => n.includes(w)));
-  });
-  return hit.length ? hit.slice(0, 2) : LIFT_Q.test(question) ? lines.slice(0, 3) : [];
+  const named = (n: string) => !!n && (q.includes(n) || words.some((w) => n.includes(w)));
+  if (FORM_Q.test(question) && !LIFT_Q.test(question)) return [];
+  const hit = lines.filter((l) => named((l.ex ?? '').replace(/\s+/g, '').toLowerCase()));
+  if (hit.length) return hit.slice(0, 2);
+  // "데드 무게 올리고 싶어요" 인데 데드리프트 기록이 없으면 — 스쿼트 · 벤치 추이를 대신 주지 않는다(모델이 그쪽으로 샌다)
+  if (ALL_NAMES.some(named)) return [];
+  return LIFT_Q.test(question) ? lines.slice(0, 3) : [];
 }
 
 export function statusFor(intent: string, r: SignalResult | null, focus: Focus['focus'] = null, question = ''): string[] {
