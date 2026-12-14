@@ -33,11 +33,13 @@ const JOINT = /관절|무릎|허리|어깨|손목|발목|팔꿈치|목이|목\s|
 const KEYS: Record<'diet' | 'workout' | 'progress' | 'motivation' | 'app', RegExp[]> = {
   progress: [/체중|몸무게|살이|살\s?찌|찌는|쪘/, /안\s?빠|안\s?늘|안\s?줄|정체|그대로|들쑥날쑥/, /언제쯤|언제\s?(빠|되|목표|보일|도달)|목표까지|예상|복근\s?보/,
     /살\s?(빼|뺄)|빼고\s?싶|감량|진행|체지방률?|속도|잘하고\s?있|퍼센트|몇\s?%|어디쯤|얼마나\s?왔|인바디|근육량/, /빠졌|빠지|늘었|늘어|줄었|배만\s?나|배가\s?나/, /체크인/],
-  diet: [/먹|식단|칼로리|kcal|단백질|탄수|지방|식사|끼니|식욕|폭식|과식/, /밥|메뉴|간식|야식|배달|외식|회식|편의점|치팅|약속|삼겹살|고기|국밥|수분|물\s?(하루|얼마|몇)/, /술|음주|맥주|소주/, /치킨|라면|피자|햄버거|과자|빵|떡볶이|탄산|콜라|커피|과일/,
-    /보충제|프로틴|쉐이크|닭가슴살|계란|고구마/, /아침|점심|저녁/],
+  diet: [/먹|식단|칼로리|kcal|단백질|탄수|지방|식사|끼니|식욕|폭식|과식/, /밥|메뉴|간식|야식|배달|외식|회식|편의점|치팅|약속|삼겹살|고기|국밥|수분|물\s?(하루|얼마|몇)/, /(?<!수)술|음주|맥주|소주/, /치킨|라면|피자|햄버거|과자|빵|떡볶이|탄산|콜라|커피|과일/,
+    /보충제|프로틴|쉐이크|닭가슴살|계란|고구마|우유|유제품|두유|소화/, /아침|점심|저녁/],
   workout: [/운동|루틴|프로그램|분할/, /세트|반복|횟수|중량|무게|RPE|1RM/i, /자세|폼/, /스쿼트|벤치|데드|풀업|턱걸이|푸시업|팔굽|런지|로우|프레스|컬|딥스|플랭크|랫풀|풀다운|힙\s?쓰러스트|필라테스|요가|레이즈|사레레|레터럴/,
     /그립|엄지|썸리스|스트랩|반동|승모|광배|삼각근|둔근|햄스트링/,
-    /유산소|러닝|달리기|걷기|걸음|사이클|줄넘기|계단|철봉|오늘\s?(뭐|무슨)\s?(해|운동)/, /대체|기구|덤벨|바벨|머신|밴드|맨몸|헬스장|홈트/, /휴식|쉬는\s?날|근육통|알\s?배|스트레칭|워밍업|부위/, /가슴|등\s|어깨|팔|하체|엉덩이|복근|코어/],
+    /유산소|러닝|달리기|걷기|걸음|사이클|줄넘기|계단|철봉|오늘\s?(뭐|무슨)\s?(해|운동)/,
+    // 다른 운동(12/14: "토요일 아침에 축구해요" 가 '아침' 때문에 식단으로 갔다)
+    /축구|풋살|농구|야구|수영|등산|테니스|배드민턴|클라이밍|복싱|주짓수|골프|자전거|마라톤/, /대체|기구|덤벨|바벨|머신|밴드|맨몸|헬스장|홈트/, /휴식|쉬는\s?날|근육통|알\s?배|스트레칭|워밍업|부위/, /가슴|등\s|어깨|팔|하체|엉덩이|복근|코어/],
   motivation: [/힘들|귀찮|의욕|포기|싫|지쳤|지친|자신\s?없|못\s?하겠|스트레스|게을|게으|작심삼일|동기|우울|짜증|멘탈|재미\s?없|시간이\s?없|때려치|그만두|피곤|지겹/],
   app: [/앱|어플/, /버튼|화면|메뉴\s?(가|에)/, /구독|결제|환불|해지|알림|설정|로그인|로그아웃|탈퇴|지우는|삭제/],
 };
@@ -65,9 +67,13 @@ export interface Routed {
   injury: boolean;
 }
 
+/** 먹은 뒤 배 · 속이 아프다는 말 — 다친 게 아니라 식단 이야기다(12/14: "우유 마시면 배가 아파요" 가 부상 안내로 갔다) */
+const GUT = /(배|속|위|장)(가|이|도)?\s?(아파|아프|아픔|불편|더부룩|쓰려|쓰리)|소화|복통|설사|체했/;
+const FOOD_CTX = /먹|마시|마셔|음식|우유|유제품|밀가루|커피|단백질|쉐이크|프로틴|식사|끼니/;
 /** 아픈 곳을 말한 문장인가(근육통 제외) — 앞선 대화에서 말한 부상을 이어 가는 데 쓴다 */
 export function mentionsInjury(text: string): boolean {
   const t = text.replace(/\s+/g, ' ');
+  if (GUT.test(t) && FOOD_CTX.test(t) && !JOINT.test(t)) return false;
   return (INJURY.test(t) && !(DOMS.test(t) && !JOINT.test(t))) || anyL((L) => L.INJURY.test(t) && !(L.DOMS.test(t) && !L.JOINT.test(t)));
 }
 
@@ -137,6 +143,31 @@ export function injuryPart(q: string): string | null {
 function injuryPartOf(L: LangKeys, q: string): string | null {
   for (const [re, name] of L.PARTS) if (re.test(q)) return name;
   return null;
+}
+
+/**
+ * 부상 고정 안내(AI 없음)를 낸 턴의 코치 메모 한 줄 — 다음 대화에서 그 부위를 빼게(coach/memory.ts, 12/14).
+ * 부위를 모르면 null(무엇을 기억할지 모르는 메모는 남기지 않는다).
+ */
+export function injuryNote(q: string, lang: Lang): string | null {
+  if (lang === 'en') {
+    const part = injuryPartOf(EN, q);
+    if (!part) return null;
+    const side = EN.RIGHT.test(q) ? 'right ' : EN.LEFT.test(q) ? 'left ' : '';
+    return `Said their ${side}${part} hurts`;
+  }
+  if (lang === 'ja') {
+    const part = injuryPartOf(JA, q);
+    if (!part) return null;
+    const side = JA.RIGHT.test(q) ? '右' : JA.LEFT.test(q) ? '左' : '';
+    return `${side}${part}が痛いと話した`;
+  }
+  const part = injuryPart(q);
+  if (!part) return null;
+  const side = /오른/.test(q) ? '오른쪽 ' : /왼/.test(q) ? '왼쪽 ' : '';
+  const c = part.charCodeAt(part.length - 1);
+  const josa = c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 !== 0 ? '이' : '가';
+  return `${side}${part}${josa} 아프다고 함`;
 }
 
 /** 응급 · 부상 고정 안내 — 언어별 */

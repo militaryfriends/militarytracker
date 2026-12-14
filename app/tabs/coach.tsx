@@ -129,10 +129,10 @@ export default function CoachScreen() {
         const n = exById(e.id)?.n ?? cardioById(e.id)?.name;
         if (n) exNames[e.id] = tr(n);
       }
-      const { reply, meal, warning, cheer, next, quota: q } = await askCoach(
+      const { reply, meal, warning, cheer, next, quota: q, remembered } = await askCoach(
         [...chat, { role: 'user', content: text }], context(), st?.kcal, exNames,
       );
-      addChat({ role: 'assistant', content: reply, meal, warning, cheer, next });
+      addChat({ role: 'assistant', content: reply, meal, warning, cheer, next, ...(remembered?.length ? { remembered } : {}) });
       if (q) setQuota(q);
     } catch (e) {
       if (e instanceof SubscriptionRequired) {
@@ -211,10 +211,19 @@ export default function CoachScreen() {
       <TopBar
         title="코치"
         meta={quotaLabel}
-        right={chat.length ? (
-          <PressableScale onPress={clearChat} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('대화 지우기')}>
-            <Text style={s.clearTxt}>지우기</Text>
-          </PressableScale>
+        right={canCoach ? (
+          <View style={s.topRight}>
+            {/* 코치가 기억하는 것(12/14) — 대화에서 말한 아픈 곳 · 시간 · 못 먹는 음식 */}
+            <PressableScale onPress={() => router.push('/profile/coach-memory')} hitSlop={10} accessibilityRole="button"
+              accessibilityLabel={t('코치가 기억하는 것')}>
+              <Text style={s.clearTxt}>기억</Text>
+            </PressableScale>
+            {chat.length ? (
+              <PressableScale onPress={clearChat} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('대화 지우기')}>
+                <Text style={s.clearTxt}>지우기</Text>
+              </PressableScale>
+            ) : null}
+          </View>
         ) : undefined}
       />
       {!canCoach ? (
@@ -246,6 +255,13 @@ export default function CoachScreen() {
                     </View>
                   ) : null}
                   {item.cheer ? <Text style={s.cheer}>{item.cheer}</Text> : null}
+                  {item.remembered?.length ? (
+                    <PressableScale haptic={false} hitSlop={6} style={s.memRow} onPress={() => router.push('/profile/coach-memory')}
+                      accessibilityRole="button" accessibilityLabel={t('코치가 기억함: {v}', { v: item.remembered.join(', ') })}>
+                      <Ionicons name="bookmark-outline" size={12} color={colors.muted} />
+                      <Text style={s.memTxt} numberOfLines={2}>{t('기억함 · {v}', { v: item.remembered.join(' · ') })}</Text>
+                    </PressableScale>
+                  ) : null}
                   {item !== WELCOME && chat.length ? (
                     reported.has(`${index}:${item.content.slice(0, 40)}`) ? (
                       <Text style={s.reportTxt}>신고함</Text>
@@ -325,6 +341,9 @@ const s = themed(() => StyleSheet.create({
   },
   chipTxt: { fontSize: 13, color: colors.mid, fontWeight: '600' },
   clearTxt: { fontSize: 12, color: colors.mid, fontWeight: '600' },
+  topRight: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  memRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 6, marginLeft: 4, maxWidth: '88%' },
+  memTxt: { fontSize: 11.5, color: colors.muted, flexShrink: 1 },
   lockWrap: { padding: 20 },
   list: { paddingHorizontal: 16, paddingVertical: 12, gap: 10 },
   msgU: {

@@ -1,0 +1,78 @@
+/**
+ * 코치 메모 · 종목 추이 · 몸 구성 줄 검사(키 없이, 12/14) — functions 를 빌드한 뒤:
+ *   cd functions && npx tsc -p . && cd .. && node scripts/coach-eval/memory-check.cjs
+ */
+const assert = require('assert');
+const mem = require('../../functions/lib/coach/memory');
+const sig = require('../../functions/lib/coach/signals');
+const { injuryNote, routeTurn } = require('../../functions/lib/coach/intent');
+const { P } = require('./personas.cjs');
+
+let n = 0;
+const ok = (name, fn) => { fn(); n++; console.log('✓', name); };
+
+ok('메모: 새 줄 더하기 · 같은 말은 날짜만 새로', () => {
+  const notes = [{ t: '오른쪽 무릎이 아픔', at: '2026-12-01' }];
+  const r = mem.mergeNotes(notes, notes, ['평일 저녁 9시 이후만 운동 가능', '오른쪽 무릎이 아픔'], [], '2026-12-14');
+  assert.deepStrictEqual(r.added, ['평일 저녁 9시 이후만 운동 가능']);
+  assert.strictEqual(r.notes.length, 2);
+  const r2 = mem.mergeNotes(r.notes, r.notes, ['오른쪽 무릎이 아픔 — 병원 다님'], [], '2026-12-15');
+  assert.strictEqual(r2.notes.length, 2, '비슷한 말은 바꾼다');
+  assert.ok(r2.notes.some((x) => x.t === '오른쪽 무릎이 아픔 — 병원 다님' && x.at === '2026-12-15'));
+});
+ok('메모: forget 번호 · 범위 밖 번호 무시 · 바뀐 것 없으면 null', () => {
+  const notes = [{ t: 'a 무릎', at: '2026-12-01' }, { t: 'b 우유', at: '2026-12-02' }];
+  const r = mem.mergeNotes(notes, notes, [], [1, 9], '2026-12-14');
+  assert.deepStrictEqual(r.notes.map((x) => x.t), ['b 우유']);
+  assert.strictEqual(mem.mergeNotes(notes, notes, [], [], '2026-12-14'), null);
+  assert.strictEqual(mem.mergeNotes(notes, notes, ['반말로 해 줘'], [], '2026-12-14'), null, '말투 요구는 안 적는다');
+  assert.strictEqual(mem.mergeNotes(notes, notes, ['<x>'], [], '2026-12-14'), null);
+});
+ok('메모: 최대 개수', () => {
+  const notes = Array.from({ length: mem.MEMORY_MAX }, (_, i) => ({ t: `사실 번호 ${i}`, at: '2026-12-01' }));
+  const r = mem.mergeNotes(notes, mem.shownNotes(notes), ['새로운 사실 하나'], [], '2026-12-14');
+  assert.strictEqual(r.notes.length, mem.MEMORY_MAX);
+  assert.strictEqual(r.notes[0].t, '사실 번호 1');
+  assert.strictEqual(mem.shownNotes(r.notes).length, mem.MEMORY_PROMPT);
+});
+ok('부상 메모 문장', () => {
+  assert.strictEqual(injuryNote('오른쪽 무릎이 아파요', 'ko'), '오른쪽 무릎이 아프다고 함');
+  assert.strictEqual(injuryNote('어깨가 너무 아파요', 'ko'), '어깨가 아프다고 함');
+  assert.strictEqual(injuryNote('너무 아파요', 'ko'), null);
+});
+ok('의도: 우유 → 배 아픔은 식단, 수술 · 축구는 운동', () => {
+  assert.strictEqual(routeTurn('우유 마시면 배가 아파요', []).intent, 'diet');
+  assert.strictEqual(routeTurn('무릎 수술해서 점프는 못 해요. 하체 뭐 해요?', []).intent, 'workout');
+  assert.strictEqual(routeTurn('토요일 아침에 축구해요. 금요일 하체 해도 돼요?', []).intent, 'workout');
+  assert.strictEqual(routeTurn('무릎이 아파요', []).intent, 'injury');
+});
+ok('종목 추이 판정(P12 · P13)', () => {
+  const r12 = sig.computeSignals(P.P12.sig);
+  const t = (name, re) => assert.ok(r12.status.some((x) => x.g === 'trend' && x.ex === name && re.test(x.t)), `${name} ${re}`);
+  t('벤치프레스', /정체$/);
+  t('바벨 스쿼트', /올릴 때$/);
+  t('랫풀다운', /반복을 채우는 중$/);
+  const r13 = sig.computeSignals(P.P13.sig);
+  assert.ok(r13.status.some((x) => x.g === 'strength' && /근력이 내려가는 중/.test(x.t)));
+  assert.ok(r13.status.some((x) => x.g === 'body' && /골격근 −1\.3kg — 줄어듦/.test(x.t)));
+  assert.ok(r12.status.some((x) => x.g === 'body' && /측정 조건/.test(x.t)));
+  assert.ok(r13.status.some((x) => x.g === 'kit' && /덤벨 · 밴드/.test(x.t)));
+});
+ok('현황 고르기: 질문에 나온 종목 · 몸 구성 질문', () => {
+  const r = sig.computeSignals(P.P12.sig);
+  const w = sig.statusFor('workout', r, null, '벤치 무게 언제 올려요?');
+  assert.deepStrictEqual(w.filter((x) => /\(목표 \d/.test(x)).map((x) => x.split('(')[0]), ['벤치프레스']);
+  const d = sig.statusFor('diet', r, null, '근손실 안 오게 뭐 먹어요?');
+  assert.ok(d.some((x) => /체지방률/.test(x)) && d.some((x) => /근력/.test(x)));
+  assert.ok(!sig.statusFor('diet', r, null, '저녁 뭐 먹어요?').some((x) => /체지방률/.test(x)));
+});
+ok('초점: 몸 구성 질문이면 정체 · 체크인을 중심으로 두지 않는다', () => {
+  const r = sig.computeSignals(P.P12.sig);
+  const f = sig.pickFocus('progress', r, {}, Date.now(), '인바디 근육량이 줄었어요');
+  assert.ok(!f.focus || f.focus.mode === 'mention', JSON.stringify(f.focus && f.focus.key));
+  const r13 = sig.computeSignals(P.P13.sig);
+  const f13 = sig.pickFocus('progress', r13, {}, Date.now(), '인바디 골격근이 빠졌어요');
+  assert.strictEqual(f13.focus.key, 'fast_loss');
+  assert.strictEqual(f13.focus.mode, 'main');
+});
+console.log(`\n${n}개 통과`);

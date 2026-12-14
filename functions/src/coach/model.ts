@@ -38,8 +38,11 @@ export const COACH_SCHEMA = {
     },
     warning: { type: ['string', 'null'] },
     cheer: { type: ['string', 'null'] },
+    // 코치 메모(12/14, coach/memory.ts) — 회원이 말한 오래가는 사실 · 지울 메모 번호
+    remember: { type: 'array', items: { type: 'string' } },
+    forget: { type: 'array', items: { type: 'integer' } },
   },
-  required: ['next', 'text', 'meal', 'warning', 'cheer'],
+  required: ['next', 'text', 'meal', 'warning', 'cheer', 'remember', 'forget'],
   additionalProperties: false,
 } as const;
 

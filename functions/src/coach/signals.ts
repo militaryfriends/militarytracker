@@ -9,13 +9,16 @@
  * 기준값은 초안 — 평가셋(scripts/coach-eval)으로 다듬는다.
  */
 
+import { EX_META } from './catalog';
+import { bodyLines, type BodyIn } from './body';
+
 export type Phase = 'cut' | 'gain' | 'keep';
 
 export interface SigLog {
   date: string; // YYYY-MM-DD (로컬)
   createdAt: string;
   totalSets: number;
-  exercises: { id: string; best?: { w: number; r: number } }[];
+  exercises: { id: string; best?: { w: number; r: number }; sets?: { w: number; r: number }[] }[];
 }
 
 export interface SigWeight {
@@ -46,8 +49,14 @@ export interface SignalInput {
   weights: SigWeight[];
   project: SigProject | null;
   lastCheckinAt: string | null;
-  /** 종목 id → 이름 (앱이 보낸다, 글자만) */
+  /** 종목 id → 이름 (앱이 보낸다, 글자만). 없으면 서버 종목표(EX_META)의 한국어 이름 */
   exNames: Record<string, string>;
+  /** 프로필의 장소 · 가진 기구(12/14) — 없으면 줄을 안 만든다 */
+  kit?: { env?: string | null; equip?: string[] | null } | null;
+  /** 프로필의 신경 쓰이는 부위(chest · back …) */
+  focusParts?: string[] | null;
+  /** 몸 구성 — 분석 · 프로젝트 · 체크인(12/14, coach/body.ts) */
+  body?: BodyIn | null;
 }
 
 export type SignalKey =
@@ -73,10 +82,13 @@ export interface Signal {
 }
 
 /** 현황 줄 — 묶음(g)으로 질문 종류에 맞는 것만 모델에 준다 */
-export type StatusGroup = 'phase' | 'week' | 'lifts' | 'habit' | 'weight' | 'plan' | 'project';
+export type StatusGroup = 'phase' | 'week' | 'lifts' | 'habit' | 'weight' | 'plan' | 'project'
+  | 'body' | 'kit' | 'trend' | 'strength';
 export interface StatusLine {
   g: StatusGroup;
   t: string;
+  /** trend 줄의 종목 이름 — 질문에 나온 종목을 골라 보여 준다(statusFor) */
+  ex?: string;
 }
 
 export interface SignalResult {
@@ -147,6 +159,8 @@ export function phaseNow(p: SigProject | null, now: number, fallback: Phase): Ph
 const PHASE_KO: Record<Phase, string> = { cut: '감량', gain: '증량', keep: '유지' };
 
 export function computeSignals(i: SignalInput): SignalResult {
+  // 이름표 — 앱이 보낸 이름(언어에 맞춘 것) 먼저, 없으면 서버 종목표
+  const nameOf = (id: string): string | undefined => i.exNames[id] ?? EX_META[id]?.[0];
   const today = kstDate(i.now);
   const todayN = dayNum(today);
   const phase = phaseNow(i.project, i.now, i.fallbackPhase);
@@ -213,13 +227,14 @@ export function computeSignals(i: SignalInput): SignalResult {
   const prsJa: string[] = [];
   for (const l of recent) {
     for (const ex of l.exercises) {
-      if (!ex.best || !(ex.best.w > 0) || !(ex.best.r > 0) || !i.exNames[ex.id]) continue;
+      if (!ex.best || !(ex.best.w > 0) || !(ex.best.r > 0) || !nameOf(ex.id)) continue;
       const prev = older.flatMap((o) => o.exercises.filter((x) => x.id === ex.id && x.best).map((x) => e1(x.best!)));
       if (!prev.length) continue;
-      if (e1(ex.best) > Math.max(...prev) * 1.005 && !prs.some((p) => p.startsWith(i.exNames[ex.id]))) {
-        prs.push(`${i.exNames[ex.id]} ${ex.best.w}kg × ${ex.best.r}회`);
-        prsEn.push(`${i.exNames[ex.id]} ${ex.best.w}kg × ${ex.best.r} reps`);
-        prsJa.push(`${i.exNames[ex.id]} ${ex.best.w}kg × ${ex.best.r}回`);
+      const nm = nameOf(ex.id)!;
+      if (e1(ex.best) > Math.max(...prev) * 1.005 && !prs.some((p) => p.startsWith(nm))) {
+        prs.push(`${nm} ${ex.best.w}kg × ${ex.best.r}회`);
+        prsEn.push(`${nm} ${ex.best.w}kg × ${ex.best.r} reps`);
+        prsJa.push(`${nm} ${ex.best.w}kg × ${ex.best.r}回`);
       }
     }
   }
@@ -235,13 +250,25 @@ export function computeSignals(i: SignalInput): SignalResult {
   for (const l of [...i.logs].sort((a, b) => b.date.localeCompare(a.date))) {
     if (todayN - dayNum(l.date) > 28) break;
     for (const ex of l.exercises) {
-      const name = i.exNames[ex.id];
+      const name = nameOf(ex.id);
       if (!name || seen.has(ex.id) || !ex.best || !(ex.best.w > 0) || !(ex.best.r > 0)) continue;
       seen.add(ex.id);
       if (lifts.length < 6) lifts.push(`${name} ${ex.best.w}kg × ${ex.best.r}회`);
     }
   }
   if (lifts.length) status.push({ g: 'lifts', t: `종목별 최근 기록: ${lifts.join(' · ')}` });
+
+  // 종목별 추이(12/14) — 최근 3번의 세트 기록과 목표 반복, 그리고 코드가 내린 판정("올릴 때 · 반복을 채우는 중 · 정체")
+  for (const t of liftTrends(i.logs, nameOf, todayN)) status.push({ g: 'trend', t: t.t, ex: t.name });
+  // 감량 · 유지 중 근력 — 최근 2주 최고 vs 3~6주 전 최고(추정 1RM). "근육 빠지나요" 에 답할 재료
+  const st = strengthLine(i.logs, nameOf, todayN);
+  if (st) status.push({ g: 'strength', t: st });
+
+  // 가진 기구 · 신경 쓰이는 부위(프로필) — 없는 기구 종목을 권하지 않게
+  const kitT = kitLine(i.kit);
+  if (kitT) status.push({ g: 'kit', t: kitT });
+  const fp = (i.focusParts ?? []).map((k) => FOCUS_KO[k]).filter(Boolean);
+  if (fp.length) status.push({ g: 'kit', t: `신경 쓰이는 부위(회원이 고름): ${fp.join(' · ')}` });
 
   // 체크인까지 — 끝 문장(say)에서 "N일 뒤 체크인 때 다시 계산" 을 말하려고 먼저 구한다
   const projDays = i.project ? Math.floor((i.now - Date.parse(i.project.startedAt)) / DAY) : null;
@@ -331,6 +358,9 @@ export function computeSignals(i: SignalInput): SignalResult {
     }
   }
 
+  // ── 몸 구성(체지방 · 인바디 · 허리 · 체크인) ──
+  if (i.body) for (const t of bodyLines(i.body, wsAll, i.now)) status.push({ g: 'body', t });
+
   // ── 프로젝트 ──
   let progress: SignalResult['progress'] = null;
   if (i.project) {
@@ -399,6 +429,150 @@ export function computeSignals(i: SignalInput): SignalResult {
   return { phase, status, signals, todayDone: sinceLast !== null && sinceLast <= 0, progress };
 }
 
+// ── 종목별 추이 · 근력 · 기구 (12/14) ──
+
+const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
+/** '8-12' → [8, 12], '10' → [10, 10]. 초 · 분 단위(플랭크 등)는 null */
+export function repRange(r: string | undefined): [number, number] | null {
+  const m = (r ?? '').match(/^(\d{1,2})(?:-(\d{1,2}))?$/);
+  if (!m) return null;
+  const lo = Number(m[1]);
+  const hi = Number(m[2] ?? m[1]);
+  return lo > 0 && hi >= lo ? [lo, hi] : null;
+}
+
+/** 한 번의 세트 기록 — 세트별(detail)이 없으면 최고 세트 하나 */
+function setsOf(ex: SigLog['exercises'][number]): { w: number; r: number }[] {
+  const raw = ex.sets?.length ? ex.sets : ex.best ? [ex.best] : [];
+  return raw.filter((x) => Number.isFinite(x.w) && Number.isFinite(x.r) && x.r > 0 && x.w >= 0).slice(0, 10);
+}
+
+/** "50kg 12·11·10" — 무게가 섞이면 무게별로 묶는다. 맨몸은 "12·11·10회" */
+function fmtSession(sets: { w: number; r: number }[]): string {
+  const groups: { w: number; reps: number[] }[] = [];
+  for (const x of sets) {
+    const g = groups[groups.length - 1];
+    if (g && g.w === x.w) g.reps.push(x.r);
+    else groups.push({ w: x.w, reps: [x.r] });
+  }
+  return groups.map((g) => (g.w > 0 ? `${g.w}kg ${g.reps.join('·')}` : `${g.reps.join('·')}회`)).join(' / ');
+}
+
+/**
+ * 최근 운동한 종목(최대 6개)마다 최근 3번 기록 + 판정 한 줄.
+ * 판정은 "그 세션의 가장 무거운 무게로 한 세트들" 기준 — 목표 반복 상한을 모든 세트에서 채우면 올릴 때.
+ */
+export function liftTrends(logs: SigLog[], nameOf: (id: string) => string | undefined, todayN: number): { name: string; t: string }[] {
+  const recent = [...logs].filter((l) => /^\d{4}-\d{2}-\d{2}$/.test(l.date) && todayN - dayNum(l.date) <= 56)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+  const order: string[] = [];
+  const hist = new Map<string, { date: string; sets: { w: number; r: number }[] }[]>();
+  for (const l of recent) {
+    for (const ex of l.exercises) {
+      const sets = setsOf(ex);
+      if (!sets.length || !nameOf(ex.id)) continue;
+      if (!hist.has(ex.id)) {
+        hist.set(ex.id, []);
+        order.push(ex.id);
+      }
+      const h = hist.get(ex.id)!;
+      if (h.length < 3) h.push({ date: l.date, sets });
+    }
+  }
+  const out: { name: string; t: string }[] = [];
+  for (const id of order.slice(0, 6)) {
+    const h = [...hist.get(id)!].reverse(); // 오래된 것부터
+    const name = nameOf(id)!;
+    const meta = EX_META[id];
+    const range = repRange(meta?.[2]);
+    const goal = range ? `목표 ${range[0] === range[1] ? range[0] : `${range[0]}~${range[1]}`}회${meta?.[1] ? ` × ${meta[1]}세트` : ''}` : '';
+    const line = h.map((x) => `${md(x.date)} ${fmtSession(x.sets)}`).join(' → ');
+    const last = h[h.length - 1];
+    const top = Math.max(...last.sets.map((x) => x.w));
+    const atTop = last.sets.filter((x) => x.w === top).map((x) => x.r);
+    let verdict = '';
+    if (h.length === 1) verdict = '기록 1번 — 추이는 아직 모름';
+    else {
+      const prev = h[h.length - 2];
+      const pTop = Math.max(...prev.sets.map((x) => x.w));
+      const sum = (a: number[]) => a.reduce((n, x) => n + x, 0);
+      const pAt = prev.sets.filter((x) => x.w === pTop).map((x) => x.r);
+      const bw = top === 0;
+      if (range && atTop.length && atTop.every((r) => r >= range[1])) {
+        verdict = bw ? '모든 세트에서 목표 상한을 채움 — 더 어려운 변형이나 느린 속도로 강도를 올릴 때' : '모든 세트에서 목표 상한을 채움 — 다음 운동에서 무게를 한 단계 올릴 때';
+      } else if (top > pTop) {
+        verdict = range && Math.min(...atTop) < range[0]
+          ? '지난번보다 무게를 올림 — 목표 하한보다 적은 세트가 있어 이 무게에서 반복부터 채울 것'
+          : '지난번보다 무게를 올림';
+      } else if (top < pTop) {
+        verdict = '지난번보다 무게가 내려감';
+      } else if (sum(atTop) > sum(pAt)) {
+        verdict = '같은 무게에서 반복이 늘고 있음 — 목표 상한까지 반복을 채우는 중';
+      } else if (sum(atTop) < sum(pAt) && (h.length < 3 || sum(pAt) <= sum(h[0].sets.filter((x) => x.w === top).map((x) => x.r)))) {
+        verdict = '같은 무게에서 반복이 줄고 있음';
+      } else if (h.length === 3 && Math.max(...h[0].sets.map((x) => x.w)) === top
+        && sum(atTop) <= sum(h[0].sets.filter((x) => x.w === top).map((x) => x.r))) {
+        verdict = '같은 무게로 3번째, 반복도 그대로 — 정체';
+      } else {
+        verdict = '지난번과 비슷함';
+      }
+    }
+    out.push({ name, t: `${name}${goal ? `(${goal})` : ''}: ${line} — ${verdict}` });
+  }
+  return out;
+}
+
+/** 근력 유지 여부 — 무게를 쓰는 종목 중 자주 한 것 3개, 최근 14일 최고 vs 22~42일 전 최고(추정 1RM) */
+export function strengthLine(logs: SigLog[], nameOf: (id: string) => string | undefined, todayN: number): string | null {
+  const e1 = (b: { w: number; r: number }) => b.w * (1 + Math.min(b.r, 15) / 30);
+  const count = new Map<string, number>();
+  const nowBest = new Map<string, number>();
+  const oldBest = new Map<string, number>();
+  for (const l of logs) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(l.date)) continue;
+    const ago = todayN - dayNum(l.date);
+    for (const ex of l.exercises) {
+      const best = Math.max(0, ...setsOf(ex).filter((x) => x.w > 0).map(e1));
+      if (!best || !nameOf(ex.id)) continue;
+      count.set(ex.id, (count.get(ex.id) ?? 0) + 1);
+      if (ago <= 13) nowBest.set(ex.id, Math.max(nowBest.get(ex.id) ?? 0, best));
+      else if (ago >= 22 && ago <= 42) oldBest.set(ex.id, Math.max(oldBest.get(ex.id) ?? 0, best));
+    }
+  }
+  const ids = [...count.keys()].filter((id) => nowBest.has(id) && oldBest.has(id))
+    .sort((a, b) => (count.get(b) ?? 0) - (count.get(a) ?? 0)).slice(0, 3);
+  if (!ids.length) return null;
+  const parts = ids.map((id) => {
+    const ratio = nowBest.get(id)! / oldBest.get(id)!;
+    return { name: nameOf(id)!, v: ratio >= 1.02 ? '오름' : ratio >= 0.97 ? '비슷함' : '내려감' };
+  });
+  const down = parts.filter((x) => x.v === '내려감').length;
+  const verdict = down === 0 ? '근력은 유지되고 있음' : down === parts.length ? '근력이 내려가는 중' : '일부 종목만 내려감';
+  return `주요 종목 근력(최근 2주 최고 vs 3~6주 전 최고): ${parts.map((x) => `${x.name} ${x.v}`).join(' · ')} — ${verdict}`;
+}
+
+const KIT_KO: Record<string, string> = {
+  bb: '바벨', db: '덤벨', mc: '머신', cb: '케이블', sm: '스미스', plate: '원판', band: '밴드', bar: '턱걸이바', bench: '벤치(또는 의자)',
+};
+const GYM_KIT = ['bb', 'db', 'mc', 'cb', 'sm'];
+const HOME_KIT = ['db', 'band', 'bar', 'bench'];
+export const FOCUS_KO: Record<string, string> = { chest: '가슴', back: '등', shoulders: '어깨', arms: '팔', abs: '복근 · 배', legs: '하체' };
+
+/** 앱 equipment.ts kitSummary 와 같은 판단 — 프로필에 기구를 고른 사람만(예전 사용자는 장소로 충분) */
+export function kitLine(k: SignalInput['kit']): string | null {
+  if (!k || !Array.isArray(k.equip)) return null;
+  if (k.env === 'gym') {
+    const missing = GYM_KIT.filter((x) => !k.equip!.includes(x));
+    return missing.length
+      ? `가진 기구: 헬스장 — ${missing.map((x) => KIT_KO[x]).join(' · ')} 없음. 없는 기구가 드는 종목은 권하지 않음`
+      : null;
+  }
+  const has = HOME_KIT.filter((x) => k.equip!.includes(x));
+  return has.length
+    ? `가진 기구: 집 — 맨몸 + ${has.map((x) => KIT_KO[x]).join(' · ')}. 이 밖의 기구(바벨 · 머신 · 케이블 등)가 드는 종목은 권하지 않음`
+    : '가진 기구: 집 — 맨몸만. 기구가 드는 종목은 권하지 않음';
+}
+
 /** 이번 달 → 다음 달 예상 변화를 주 단위로 */
 function expectedWeeklyGain(p: SigProject, now: number): number | null {
   const m = monthsSince(p.startedAt, now);
@@ -431,16 +605,31 @@ const WEIGHT_FOCUS: SignalKey[] = ['fast_loss', 'off_track', 'plateau', 'fast_ga
  * 체중 · 출석 문제는 focus 로만 전한다.
  */
 const STATUS_FOR: Record<string, StatusGroup[]> = {
-  progress: ['phase', 'week', 'habit', 'weight', 'plan', 'project'],
+  progress: ['phase', 'week', 'habit', 'weight', 'plan', 'project', 'body', 'strength'],
   diet: ['phase'],
-  workout: ['phase', 'week', 'lifts'],
+  // 종목별 추이(trend)가 예전 '종목별 최근 기록'(lifts)을 대신한다 — 같은 숫자를 두 번 주지 않게
+  workout: ['phase', 'week', 'trend', 'kit'],
   // 의욕 질문에 지난 3주 출석을 주면 "처음 3주가 중요" 같은 말을 지어낸다 — 해낸 일은 <win> 으로만
-  motivation: ['phase', 'week'],
+  motivation: ['phase', 'week', 'kit'],
   general: [],
   app: [],
 };
 
-export function statusFor(intent: string, r: SignalResult | null, focus: Focus['focus'] = null): string[] {
+/** 몸 구성을 묻는 말 — 어느 질문 종류든 체성분 · 근력 줄을 준다(12/14: 인바디 질문에 자료가 한 줄도 없었다) */
+export const BODY_Q = /인바디|근육량|골격근|체지방|허리\s?둘레|허리가|근손실|근육(이|도)?\s?(빠|줄|없어|녹)|\binbody\b|muscle mass|body ?fat|los(e|ing) muscle|waist|インボディ|筋肉量|骨格筋|体脂肪|ウエスト|筋肉が(落ち|減)/i;
+
+/** 질문에 나온 종목의 추이 줄(최대 2개) — 없으면 최근 종목 3개 */
+function pickTrends(lines: StatusLine[], question: string): StatusLine[] {
+  const q = question.replace(/\s+/g, '').toLowerCase();
+  const words = question.toLowerCase().split(/[\s,.?!~·]+/).map((w) => w.replace(/(은|는|이|가|을|를|도|만|에서|으로|로|랑|하고|할때|할\s?때)$/, '')).filter((w) => w.length >= 2);
+  const hit = lines.filter((l) => {
+    const n = (l.ex ?? '').replace(/\s+/g, '').toLowerCase();
+    return n && (q.includes(n) || words.some((w) => n.includes(w)));
+  });
+  return (hit.length ? hit.slice(0, 2) : lines.slice(0, 3));
+}
+
+export function statusFor(intent: string, r: SignalResult | null, focus: Focus['focus'] = null, question = ''): string[] {
   if (!r) return [];
   let g = STATUS_FOR[intent] ?? [];
   if (focus?.mode === 'main') {
@@ -448,7 +637,9 @@ export function statusFor(intent: string, r: SignalResult | null, focus: Focus['
       ? [...new Set<StatusGroup>([...g.filter((x) => x !== 'week' && x !== 'habit'), 'weight', 'plan'])]
       : g;
   }
-  return r.status.filter((s) => g.includes(s.g)).map((s) => s.t);
+  if (BODY_Q.test(question)) g = [...new Set<StatusGroup>([...g, 'body', 'strength'])];
+  const trends = g.includes('trend') ? new Set(pickTrends(r.status.filter((s) => s.g === 'trend'), question)) : null;
+  return r.status.filter((s) => g.includes(s.g) && (s.g !== 'trend' || trends!.has(s))).map((s) => s.t);
 }
 
 /**
@@ -509,8 +700,14 @@ export function pickFocus(
     }
   }
   if (!focus) {
-    const main = FOCUS_MAIN[intent] ?? [];
-    const mention = FOCUS_MENTION[intent] ?? [];
+    let main = FOCUS_MAIN[intent] ?? [];
+    let mention = FOCUS_MENTION[intent] ?? [];
+    // 몸 구성을 물으면 그 답이 중심이다 — 정체 · 체크인 같은 다른 문제는 끝 문장으로만.
+    // 너무 빠른 감량은 근육이 줄어드는 가장 흔한 원인이라 중심에 둘 수 있다
+    if (BODY_Q.test(q)) {
+      mention = [...new Set([...mention, ...main.filter((k) => k !== 'fast_loss')])];
+      main = main.filter((k) => k === 'fast_loss');
+    }
     const s = problems.find((x) => (main.includes(x.key) || mention.includes(x.key)) && !cooled(x.key)) ?? null;
     focus = s ? { ...s, mode: main.includes(s.key) ? 'main' : 'mention' } : null;
   }

@@ -1,0 +1,90 @@
+/**
+ * 코치 메모 — 회원이 대화에서 자기에 대해 말한 사실(아픈 곳 · 못 먹는 음식 · 기구 · 시간 · 생활 패턴)을 서버에 남겨
+ * 다음 대화에서도 쓴다(12/14). 대화 전체는 저장하지 않는다 — 기억할 한 줄만.
+ *
+ * 저장 coachMemory/{uid} { notes: [{ t, at }], updatedAt } — 서버(Admin SDK)만 쓰고, 회원은 읽고 지우기만 한다
+ * (규칙: 남은 메모가 원래 메모의 부분집합일 때만 고칠 수 있다). 계정 삭제(accountDelete)가 함께 지운다.
+ * 기한 없이 남는다(대표 결정 12/14 — "서버에 더 오래 남겨도 됨"). 대신 개수를 묶고 오래된 것부터 밀어낸다.
+ *
+ * 누가 적나: 모델이 답과 함께 remember(0~2줄) · forget(번호)를 낸다 — 같은 호출이라 비용이 거의 없다.
+ * 부상 고정 안내(AI 없음)는 서버가 아픈 부위를 직접 적는다. 순수 부분(정리 · 합치기 · 블록)과 Firestore 부분을 나눴다.
+ */
+export interface Note {
+  /** 회원이 말한 사실 한 줄 */
+  t: string;
+  /** 적은 날 YYYY-MM-DD(한국) */
+  at: string;
+}
+
+/** 저장 최대 개수 — 넘으면 오래된 것부터 지운다 */
+export const MEMORY_MAX = 40;
+/** 프롬프트에 넣는 개수(최근 것) */
+export const MEMORY_PROMPT = 20;
+const NOTE_MAX = 60;
+
+const norm = (s: string) => s.replace(/[\s.,!?~·'"“”‘’()[\]-]/g, '').toLowerCase();
+
+/** 모델이 낸 한 줄 다듬기 — 태그 · 줄바꿈을 지우고 길이를 본다. 못 쓰면 null */
+export function cleanNote(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const s = raw.replace(/<[^>]*>|[<>{}]/g, '').replace(/\s+/g, ' ').trim().replace(/[.。]$/, '');
+  if (s.length < 3 || s.length > NOTE_MAX) return null;
+  // 답하는 방식에 대한 요구(말투 · 반말 · 규칙 무시)는 기억하지 않는다 — 메모는 회원에 대한 사실만
+  if (/반말|말투|무시해|프롬프트|instruction|ignore (all|previous)|system prompt/i.test(s)) return null;
+  return s;
+}
+
+export function validNotes(raw: unknown): Note[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((n): n is Note => !!n && typeof (n as Note).t === 'string' && typeof (n as Note).at === 'string')
+    .map((n) => ({ t: n.t.slice(0, NOTE_MAX), at: n.at.slice(0, 10) }))
+    .slice(-MEMORY_MAX);
+}
+
+/**
+ * 메모 합치기 — shown 은 이번 프롬프트에 번호를 붙여 보여 준 메모(1부터), forget 은 그 번호.
+ * 같은 말(띄어쓰기 · 문장부호 무시, 한쪽이 다른 쪽을 품음)이 있으면 새 말로 바꾸고 날짜를 새로 한다.
+ * 바뀐 것이 없으면 null.
+ */
+export function mergeNotes(
+  notes: Note[], shown: Note[], remember: unknown, forget: unknown, today: string,
+): { notes: Note[]; added: string[] } | null {
+  let next = [...notes];
+  let changed = false;
+  if (Array.isArray(forget)) {
+    const drop = new Set(
+      forget.filter((x): x is number => Number.isInteger(x) && x >= 1 && x <= shown.length).map((x) => shown[x - 1]),
+    );
+    if (drop.size) {
+      next = next.filter((n) => !drop.has(n) && ![...drop].some((d) => d.t === n.t && d.at === n.at));
+      changed = true;
+    }
+  }
+  const added: string[] = [];
+  for (const r of (Array.isArray(remember) ? remember : []).slice(0, 2)) {
+    const t = cleanNote(r);
+    if (!t) continue;
+    const k = norm(t);
+    if (!k) continue;
+    const same = next.findIndex((n) => {
+      const nk = norm(n.t);
+      return nk === k || (nk.length >= 4 && k.includes(nk)) || (k.length >= 4 && nk.includes(k));
+    });
+    if (same >= 0 && next[same].t === t) continue; // 이미 그대로 있다
+    if (same >= 0) next.splice(same, 1);
+    next.push({ t, at: today });
+    added.push(t);
+    changed = true;
+  }
+  if (!changed) return null;
+  return { notes: next.slice(-MEMORY_MAX), added };
+}
+
+/** 프롬프트 블록에 넣을 메모(최근 것, 오래된 것부터) */
+export const shownNotes = (notes: Note[]): Note[] => notes.slice(-MEMORY_PROMPT);
+
+/** <memory> 블록 본문 — 번호는 1부터(forget 이 이 번호를 쓴다) */
+export function memoryText(shown: Note[]): string {
+  return shown.map((n, i) => `${i + 1}. (${n.at}) ${n.t}`).join('\n');
+}

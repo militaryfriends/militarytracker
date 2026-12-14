@@ -10,13 +10,15 @@ import { auth } from './firebase';
 import { showAlert } from '../utils/alert';
 import { t } from '../i18n';
 
-const KEY = (uid: string) => `mt-ai-consent:${uid}`;
+// v2(12/14): 보내는 항목이 늘었다(인바디 · 허리 · 종목별 기록 · 가진 기구 · 코치 메모) — 예전에 동의한 사람에게도 한 번 다시 묻는다
+const KEY = (uid: string) => `mt-ai-consent-v2:${uid}`;
 const memo = new Map<string, boolean>();
 let declinedAt = 0;
 let pending: Promise<boolean> | null = null;
 
-export const AI_CONSENT_TEXT =
-  t('AI 플랜 · 식단 · 코치 · 체크인 리포트를 만들 때 아래 정보가 Anthropic(미국, AI 서비스 제공사)으로 전송됩니다.\n\n· 성별 · 나이 · 키 · 체중 · 체지방(추정) · 목표\n· 운동 기록 요약 · 식사 환경 · 알레르기\n· 코치에게 보낸 질문과 대화\n\n이메일 · 닉네임은 보내지 않으며, 전송된 정보는 답을 만드는 데에만 쓰입니다. 동의하지 않으면 AI 없이 기본 구성으로 이용할 수 있습니다.');
+/** 동의 안내 글 — 렌더 때 부른다(파일 맨 위에서 t() 를 부르면 그때 언어에 묶인다) */
+export const aiConsentText = () =>
+  t('AI 플랜 · 식단 · 코치 · 체크인 리포트를 만들 때 아래 정보가 Anthropic(미국, AI 서비스 제공사)으로 전송됩니다.\n\n· 성별 · 나이 · 키 · 체중 · 목표\n· 체지방(추정) · 허리둘레 · 입력한 인바디(체지방률 · 골격근량)\n· 운동 기록 요약(종목별 무게 · 횟수) · 가진 기구 · 식사 환경 · 알레르기\n· 코치에게 보낸 질문과 대화, 코치가 기억한 내용\n\n이메일 · 닉네임은 보내지 않으며, 전송된 정보는 답을 만드는 데에만 쓰입니다. 동의하지 않으면 AI 없이 기본 구성으로 이용할 수 있습니다.');
 
 /** 이미 동의했는지(묻지 않고) */
 export async function hasAiConsent(): Promise<boolean> {
@@ -36,7 +38,7 @@ export async function askAiConsent(): Promise<boolean> {
   const uid = auth.currentUser?.uid;
   if (!uid) return false;
   pending = new Promise<boolean>((resolve) => {
-    showAlert('AI 기능 데이터 전송 동의', AI_CONSENT_TEXT, [
+    showAlert('AI 기능 데이터 전송 동의', aiConsentText(), [
       { text: '동의하지 않음', style: 'cancel', onPress: () => { declinedAt = Date.now(); resolve(false); } },
       {
         text: '동의',

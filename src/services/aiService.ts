@@ -329,6 +329,8 @@ export interface CoachMessage {
   cheer?: string | null;
   /** 다음 행동 한 가지 (서버 코치 2026-11-11~) */
   next?: string | null;
+  /** 이번 답에서 코치가 새로 기억한 것(12/14 코치 메모) — 답 아래 작게 보인다 */
+  remembered?: string[] | null;
 }
 
 /** 남은 코치 대화 횟수 — 서버가 계산해서 내려 준다 (앱은 표시만) */
@@ -346,6 +348,7 @@ export interface CoachReply {
   cheer?: string | null;
   next?: string | null;
   quota?: CoachQuota;
+  remembered?: string[] | null;
 }
 
 const fmtQ = (i: CoachMealItem) => `${i.n} ${i.q}${i.u}`;
@@ -373,7 +376,8 @@ export async function askCoach(
     const call = httpsCallable(functions, 'aiCoach', { timeout: CALL_TIMEOUT_MS });
     const res = await call({ messages: messages.slice(-20).map(toWire), context, dayKcal, exNames, lang: getLang() });
     const d = res.data as CoachReply;
-    if (d?.reply) return { reply: d.reply, meal: d.meal ?? null, warning: d.warning ?? null, cheer: d.cheer ?? null, next: d.next ?? null, quota: d.quota };
+    const remembered = Array.isArray(d?.remembered) ? d.remembered.filter((x): x is string => typeof x === 'string').slice(0, 3) : null;
+    if (d?.reply) return { reply: d.reply, meal: d.meal ?? null, warning: d.warning ?? null, cheer: d.cheer ?? null, next: d.next ?? null, quota: d.quota, remembered };
     throw new AIUnavailable();
   } catch (e) {
     const need = asSubRequired(e);

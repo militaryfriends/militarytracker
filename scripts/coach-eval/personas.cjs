@@ -21,6 +21,16 @@ function logs(daysAgo, ex = [['squat', 60, 8], ['bench', 50, 8]], grow = 0) {
     exercises: ex.map(([id, w, r]) => ({ id, best: { w: w + grow * (daysAgo.length - n), r } })),
   }));
 }
+/** 세트별 기록 — [[며칠 전, [[종목, [[무게, 반복], …]], …]], …] (12/14 종목별 추이) */
+function logsD(sessions) {
+  return sessions.map(([d, exs]) => ({
+    date: kst(ago(d)), createdAt: iso(ago(d)), totalSets: exs.reduce((n, [, sets]) => n + sets.length, 0),
+    exercises: exs.map(([id, sets]) => {
+      const best = sets.reduce((b, [w, r]) => (w * (1 + r / 30) > b.w * (1 + b.r / 30) ? { w, r } : b), { w: 0, r: 0 });
+      return { id, best, sets: sets.map(([w, r]) => ({ w, r })) };
+    }),
+  }));
+}
 const project = (startDaysAgo, months, phases, startKg, monthly) => ({
   startedAt: iso(ago(startDaysAgo)), months, phases, trackOffset: 0, startWeightKg: startKg,
   track: Array.from({ length: months + 1 }, (_, m) => ({ weightKg: Math.round((startKg + monthly * m) * 10) / 10 })),
@@ -96,6 +106,65 @@ const P = {
     data: '사용자: 남 33세, 175cm/65kg, 유지 칼로리 2350kcal, 하루 목표 1950kcal (유지 − 400), 단백질 130g\n목표: 체지방 감량\n환경: 헬스장, 주 3회, 경력 중급, 식사 직접 요리, 알레르기 · 못 먹는 음식 없음\n현재 플랜: A 하체: 스쿼트, 레그 프레스 / B 상체: 벤치프레스, 랫풀다운, 바벨컬\n내 변화 프로젝트: 감량(6개월). 예상 끝 체중 64kg. 단계: 1~6개월 감량.',
     sig: { targetDays: 3, fallbackPhase: 'cut', logs: logs([1, 3, 5, 8, 10, 12, 15, 17, 19]), weights: weights(20, 2, (i) => 65.4 - i * 0.033),
       project: project(160, 6, [{ phase: 'cut', from: 1, to: 6 }], 70, -1), lastCheckinAt: iso(ago(10)) },
+  },
+  // ── 12/14 추가: 세트별 기록 · 인바디 · 허리 · 체크인 · 가진 기구 · 코치 메모 ──
+  P12: {
+    desc: '남 28 · 178/78 · 감량 2개월째 · 인바디 2번(골격근 −0.4kg) · 벤치 정체 · 스쿼트 올릴 때 · 스미스 · 케이블 없는 헬스장 · 메모(왼쪽 어깨 · 점심 40분)',
+    data: '사용자: 남 28세, 178cm/78kg, BMI 24.6 (과체중), 계산 체중 78kg, 유지 칼로리 2600kcal, 하루 목표 2150kcal (유지 − 450), 단백질 150g · 탄수 200g · 지방 60g\n목표: 체지방 감량\n환경: 헬스장, 주 3회, 경력 중급, 식사 외식 위주, 알레르기 · 못 먹는 음식 없음\n현재 플랜: A 하체: 바벨 스쿼트, 레그프레스, 루마니안 데드리프트 / B 상체: 벤치프레스, 랫풀다운, 덤벨로우\n오늘 할 데이: B 상체 (3종목)\n최근 기록: 3세트…\n이번 주 부위별 세트: 가슴 4, 등 8, 어깨 0, 팔 0, 하체 12, 복근 0\n내 변화 프로젝트: 감량 프로젝트(5개월, 시작). 목표 체지방 15%, 예상 끝 체중 72kg. 단계: 1~5개월 감량.',
+    memory: [{ t: '왼쪽 어깨가 아파 머리 위로 미는 동작을 못 함', at: kst(ago(24)) }, { t: '평일은 점심시간 40분만 운동 가능', at: kst(ago(10)) }],
+    sig: {
+      targetDays: 3, fallbackPhase: 'cut',
+      logs: logsD([
+        [13, [['backsquat', [[80, 8], [80, 8], [80, 8], [80, 7]]], ['legpress', [[140, 12], [140, 11], [140, 10], [140, 10]]]]],
+        [12, [['bench', [[60, 8], [60, 8], [60, 7], [60, 6]]], ['latpull', [[50, 10], [50, 10], [50, 9], [50, 8]]]]],
+        [9, [['backsquat', [[80, 9], [80, 9], [80, 8], [80, 8]]], ['legpress', [[140, 12], [140, 12], [140, 11], [140, 10]]]]],
+        [8, [['bench', [[60, 8], [60, 7], [60, 7], [60, 6]]], ['latpull', [[50, 11], [50, 10], [50, 10], [50, 9]]]]],
+        [5, [['backsquat', [[80, 10], [80, 10], [80, 10], [80, 10]]], ['legpress', [[140, 12], [140, 12], [140, 12], [140, 11]]]]],
+        [4, [['bench', [[60, 8], [60, 7], [60, 7], [60, 6]]], ['latpull', [[50, 12], [50, 11], [50, 10], [50, 10]]]]],
+        [33, [['bench', [[57.5, 8], [57.5, 8], [57.5, 7], [57.5, 7]]], ['backsquat', [[75, 10], [75, 9], [75, 9], [75, 8]]]]],
+        [30, [['bench', [[60, 6], [60, 6], [60, 5], [60, 5]]], ['backsquat', [[77.5, 8], [77.5, 8], [77.5, 8], [77.5, 7]]]]],
+      ]),
+      weights: weights(20, 2, (i) => 78.6 - i * 0.03),
+      project: project(58, 5, [{ phase: 'cut', from: 1, to: 5 }], 80.5, -1.4), lastCheckinAt: iso(ago(30)),
+      kit: { env: 'gym', equip: ['bb', 'db', 'mc'] }, focusParts: ['abs', 'chest'],
+      body: {
+        analysis: null,
+        project: { id: 'p12', startedAt: iso(ago(58)), heightCm: 178, waistCm: 90,
+          baseline: { bfPct: 24, fmKg: 19.3, ffmKg: 61.2, nffmi: 19.3, src: 'inbody', accuracy: 'high' },
+          inbody: { bfPct: 24, smmKg: 34.6, date: kst(ago(58)) } },
+        checkins: [{ projectId: 'p12', createdAt: iso(ago(30)), date: kst(ago(30)), monthIndex: 1, waistCm: 87.5,
+          inbody: { bfPct: 22.6, smmKg: 34.2, date: kst(ago(30)) },
+          comp: { bfPct: 22.6, fmKg: 17.8, ffmKg: 61.0, nffmi: 19.2, src: 'inbody', accuracy: 'high' },
+          status: 'on', expectedProgressPct: 22, measuredProgressPct: 24 }],
+      },
+    },
+  },
+  P13: {
+    desc: '여 34 · 160/57 · 집(덤벨 · 밴드) · 감량 너무 빠름 · 인바디 골격근 −1.3kg · 근력 내려감 · 메모(야간 교대 근무)',
+    data: '사용자: 여 34세, 160cm/57kg, BMI 22.3 (정상), 계산 체중 57kg, 유지 칼로리 1850kcal, 하루 목표 1500kcal (유지 − 350), 단백질 105g · 탄수 150g · 지방 45g\n목표: 체지방 감량\n환경: 집(홈트), 주 3회, 경력 입문, 식사 직접 요리, 알레르기 · 못 먹는 음식 없음\n현재 플랜: 전신: 덤벨 스쿼트, 덤벨 숄더프레스, 원암 덤벨로우, 푸시업\n오늘 할 데이: 전신 (4종목)\n최근 기록: 3세트…\n이번 주 부위별 세트: 가슴 3, 등 3, 어깨 3, 팔 0, 하체 3, 복근 0\n내 변화 프로젝트: 감량 프로젝트(4개월). 목표 체지방 24%, 예상 끝 체중 53kg. 단계: 1~4개월 감량.',
+    memory: [{ t: '야간 교대 근무라 밤 10시에 첫 끼를 먹음', at: kst(ago(15)) }],
+    sig: {
+      targetDays: 3, fallbackPhase: 'cut',
+      logs: logsD([
+        [2, [['dbsquat', [[10, 12], [10, 11], [10, 10]]], ['dbshoulderpress', [[5, 9], [5, 8], [5, 8], [5, 7]]], ['onearmdbrow', [[8, 10], [8, 10], [8, 9]]]]],
+        [5, [['dbsquat', [[10, 13], [10, 12], [10, 11]]], ['dbshoulderpress', [[6, 8], [6, 7], [6, 6], [6, 6]]], ['onearmdbrow', [[8, 11], [8, 10], [8, 10]]]]],
+        [9, [['dbsquat', [[10, 14], [10, 13], [10, 12]]], ['dbshoulderpress', [[6, 9], [6, 8], [6, 8], [6, 7]]], ['onearmdbrow', [[9, 10], [9, 10], [9, 9]]]]],
+        [26, [['dbsquat', [[12, 12], [12, 12], [12, 11]]], ['dbshoulderpress', [[6, 10], [6, 10], [6, 9], [6, 9]]], ['onearmdbrow', [[10, 10], [10, 10], [10, 10]]]]],
+        [30, [['dbsquat', [[12, 13], [12, 12], [12, 12]]], ['dbshoulderpress', [[6, 11], [6, 10], [6, 10], [6, 9]]], ['onearmdbrow', [[10, 11], [10, 10], [10, 10]]]]],
+      ]),
+      weights: weights(18, 2, (i) => 57.9 - i * 0.12),
+      project: project(45, 4, [{ phase: 'cut', from: 1, to: 4 }], 60, -1.2), lastCheckinAt: iso(ago(17)),
+      kit: { env: 'home', equip: ['db', 'band'] }, focusParts: ['legs'],
+      body: {
+        analysis: null,
+        project: { id: 'p13', startedAt: iso(ago(45)), heightCm: 160, baseline: { bfPct: 31, fmKg: 18.6, ffmKg: 41.4, nffmi: 16.2, src: 'inbody', accuracy: 'high' },
+          inbody: { bfPct: 31, smmKg: 22.4, date: kst(ago(45)) } },
+        checkins: [{ projectId: 'p13', createdAt: iso(ago(17)), date: kst(ago(17)), monthIndex: 1,
+          inbody: { bfPct: 30.2, smmKg: 21.1, date: kst(ago(17)) },
+          comp: { bfPct: 30.2, fmKg: 17.5, ffmKg: 40.5, nffmi: 15.8, src: 'inbody', accuracy: 'high' },
+          status: 'ahead', expectedProgressPct: 28, measuredProgressPct: 41 }],
+      },
+    },
   },
 };
 for (const p of Object.values(P)) p.sig = { now: NOW, exNames, ...p.sig };

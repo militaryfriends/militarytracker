@@ -25,7 +25,13 @@ export interface CoachOut {
   warning: string | null;
   cheer: string | null;
   next: string | null;
+  /** 코치 메모에 더할 것 · 지울 번호 — 회원에게는 보내지 않는다(서버가 저장 후 뗀다, coach/memory.ts) */
+  remember?: string[];
+  forget?: number[];
 }
+
+const strList = (x: unknown) => (Array.isArray(x) ? x.filter((v): v is string => typeof v === 'string').slice(0, 2) : []);
+const intList = (x: unknown) => (Array.isArray(x) ? x.filter((v): v is number => Number.isInteger(v)).slice(0, 5) : []);
 
 export interface Msg {
   role: 'user' | 'assistant';
@@ -52,7 +58,10 @@ export function parseCoach(raw: string, dayKcal?: number, lang: Lang = 'ko'): Co
     const reply = clip(d.text, 1200).trim();
     const meal = normalizeMeal(d.meal, dayKcal);
     if (reply || meal) {
-      return { reply: reply || mealOnly(lang), meal, warning: normalizeWarning(d.warning), cheer: normalizeCheer(d.cheer), next: cleanNext(d.next) };
+      return {
+        reply: reply || mealOnly(lang), meal, warning: normalizeWarning(d.warning), cheer: normalizeCheer(d.cheer), next: cleanNext(d.next),
+        remember: strList(d.remember), forget: intList(d.forget),
+      };
     }
     return null;
   }

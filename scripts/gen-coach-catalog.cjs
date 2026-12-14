@@ -23,10 +23,15 @@ for (const part of PART_ORDER) {
   const names = (l) => [...new Set(l.map((e) => clean(e.n)))].join(', ');
   lines.push(`[${PART_LABEL[part]}] 맨몸: ${names(bw) || '-'} / 집(덤벨 · 밴드): ${names(home) || '-'} / 헬스장: ${names(gym) || '-'}`);
 }
+// 종목 id → [이름, 세트, 목표 반복] — 서버가 기록(id)을 이름 · 처방과 함께 읽는다(12/14 종목별 추이). 상급 종목도 넣는다
+const meta = Object.fromEntries(EX.map((e) => [e.id, [clean(e.n), e.s, e.r]]));
 const body = `/**
  * 생성 파일 — 고치지 말 것. scripts/gen-coach-catalog.cjs 가 src/data/exercises.ts 에서 만든다.
  */
 export const CATALOG = ${JSON.stringify(lines.join('\n'))};
+
+/** 종목 id → [이름, 세트, 목표 반복(예: '8-12')] */
+export const EX_META: Record<string, [string, number, string]> = ${JSON.stringify(meta)};
 `;
 fs.writeFileSync(path.join(__dirname, '../functions/src/coach/catalog.ts'), body);
 console.log(lines.join('\n'));

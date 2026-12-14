@@ -360,6 +360,7 @@ export const accountDelete = onCall({ ...opts, timeoutSeconds: 120 }, async (req
   await db.collection('promoAttempts').doc(uid).delete();
   await db.collection('aiCost').doc(uid).delete();
   await db.collection('coachState').doc(uid).delete();
+  await db.collection('coachMemory').doc(uid).delete();
   await db.collection('waitlistChecks').doc(uid).delete();
   await db.collection('plans').doc(uid).delete();
   await db.collection('users').doc(uid).delete();

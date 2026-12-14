@@ -34,10 +34,11 @@ import {
   docId, loadActiveProject, macrosOf, mealK, mealTargets, mergePhases, monthsElapsed, r1, sanitizeInput,
   signed, templateReport, timelineText, validateReport,
 } from './bodyProject';
-import { routeTurn, safetyReply } from './coach/intent';
+import { routeTurn, safetyReply, injuryNote } from './coach/intent';
 import { langOf, type Lang } from './coach/en';
-import { loadSignals, loadSaid, markSaid, cleanExNames, signalsText } from './coach/context';
-import { pickFocus, statusFor } from './coach/signals';
+import { loadSignals, loadSaid, markSaid, cleanExNames, signalsText, loadMemory, saveMemory } from './coach/context';
+import { pickFocus, statusFor, kstDate } from './coach/signals';
+import { memoryText, shownNotes } from './coach/memory';
 import { runCoach } from './coach/answer';
 import { knowFor, stepFor, warnFor } from './coach/know';
 import { systemFor, buildTurn, STOP, PROMPT_VERSION, STATIC_NUMBERS } from './coach/prompt';
@@ -643,15 +644,24 @@ export const aiCoach = onCall(
 
     // ① 의도 — 응급 · 부상은 AI 없이 고정 안내(한도도 쓰지 않는다)
     const routed = routeTurn(question, messages.slice(0, last).filter((m) => m.role === 'user').map((m) => m.content));
+    const today = kstDate(Date.now());
     if (routed.intent === 'emergency' || routed.intent === 'injury') {
       const s = safetyReply(routed.intent, question, lang);
-      logger.info('coach', { uid: acc.uid, intent: routed.intent, safety: true, v: PROMPT_VERSION });
-      return { reply: s.text, meal: null, warning: s.warning, cheer: null, next: null };
+      // 아픈 부위는 코치 메모에 남긴다 — 다음 대화에서 그 부위를 빼게(AI 를 안 부르니 서버가 직접)
+      const note = routed.intent === 'injury' ? injuryNote(question, lang) : null;
+      const remembered = note ? await saveMemory(acc.uid, await loadMemory(acc.uid), [], [note], [], today) : [];
+      logger.info('coach', { uid: acc.uid, intent: routed.intent, safety: true, mem: remembered.length, v: PROMPT_VERSION });
+      return { reply: s.text, meal: null, warning: s.warning, cheer: null, next: null, remembered };
     }
 
     // ② 서버가 기록을 직접 읽어 현황 · 신호를 계산하고, 이번 답에서 꺼낼 것까지 고른다(판단은 코드가)
-    const [sig, said] = await Promise.all([loadSignals(acc.uid, cleanExNames(req.data?.exNames)), loadSaid(acc.uid)]);
+    const [sig, said, notes] = await Promise.all([
+      loadSignals(acc.uid, cleanExNames(req.data?.exNames)), loadSaid(acc.uid), loadMemory(acc.uid),
+    ]);
     const { focus, win } = pickFocus(routed.intent, sig, said, Date.now(), question);
+    // 코치 메모 — 앱 사용법 질문에는 주지 않는다(쓸 일이 없다)
+    const shown = routed.intent === 'app' ? [] : shownNotes(notes);
+    const memory = memoryText(shown);
 
     // ③ 가변부는 마지막 user 턴 — 고정부(systemFor: 공통 + 질문 종류별 묶음)는 모두에게 같아 캐시된다.
     // 앱이 만든 사용자 데이터는 system 이 아니라 user 턴의 <data> — 클라이언트가 규칙을 덧쓸 수 없다.
@@ -659,16 +669,16 @@ export const aiCoach = onCall(
     messages[last] = {
       role: 'user',
       content: buildTurn({
-        intent: routed.intent, injury: routed.injury, status: statusFor(routed.intent, sig, focus), focus, win, data: context,
+        intent: routed.intent, injury: routed.injury, status: statusFor(routed.intent, sig, focus, question), focus, win, data: context,
         know: knowFor(routed.intent, question, context), step: stepFor(routed.intent, sig, context), warn,
-        question: question.replace(/<\/?(question|focus|aside|win|status|data|intent|injury|lang)>/g, ''),
-        lang,
+        question: question.replace(/<\/?(question|focus|aside|win|status|data|intent|injury|lang|memory)>/g, ''),
+        lang, memory,
       }),
     };
 
     const dayKcal = Math.round(Number(req.data?.dayKcal));
     const dk = dayKcal > 800 && dayKcal < 6000 ? dayKcal : undefined;
-    const allowed = allowedNumbers(context, sig ? signalsText(sig) : '', STATIC_NUMBERS, dk, ...messages.map((m) => m.content));
+    const allowed = allowedNumbers(context, sig ? signalsText(sig) : '', STATIC_NUMBERS, dk, memory, ...messages.map((m) => m.content));
     // 형식 강제는 모델별로(coach/model.ts): Haiku 4.5 는 답을 PREFILL 로 시작시키고, 5.x 는 JSON 스키마(structured outputs)
     const mreq = coachRequest(MODEL_COACH);
     const call = async (msgs: AnthropicMessage[]) => {
@@ -698,12 +708,17 @@ export const aiCoach = onCall(
       (r) => !r || !r.reply
     );
     // 꺼낸 신호 · 성과를 적어 둔다 — 다음 답에서 같은 말을 되풀이하지 않게(진행 질문은 예외, signals.pickFocus)
-    await Promise.all([focus ? markSaid(acc.uid, focus.key) : null, win ? markSaid(acc.uid, win.key) : null]);
+    // 코치 메모 — 모델이 낸 remember · forget 을 반영(회원에게는 새로 적은 줄만 알린다)
+    const [remembered] = await Promise.all([
+      saveMemory(acc.uid, notes, shown, result!.remember, result!.forget, today),
+      focus ? markSaid(acc.uid, focus.key) : null, win ? markSaid(acc.uid, win.key) : null,
+    ]);
     logger.info('coach', {
       uid: acc.uid, intent: routed.intent, injury: routed.injury, signals: sig?.signals.map((x) => x.key) ?? null,
-      focus: focus ? `${focus.key}:${focus.mode}` : null, win: win ? `${win.key}:${win.where}` : null, retried, stripped, v: PROMPT_VERSION,
+      focus: focus ? `${focus.key}:${focus.mode}` : null, win: win ? `${win.key}:${win.where}` : null, retried, stripped,
+      mem: { has: notes.length, add: remembered.length, forget: result!.forget?.length ?? 0 }, v: PROMPT_VERSION,
     });
-    return { reply: result!.reply, meal: result!.meal, warning: result!.warning, cheer: result!.cheer, next: result!.next, quota };
+    return { reply: result!.reply, meal: result!.meal, warning: result!.warning, cheer: result!.cheer, next: result!.next, quota, remembered };
   }
 );
 

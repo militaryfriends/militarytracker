@@ -204,6 +204,13 @@ export default function SettingsScreen() {
         <View style={s.card}>
           <AiConsentRow />
         </View>
+        <PressableScale scaleTo={PRESS_SCALE.card} style={[s.subRow, { marginTop: 12 }]} onPress={() => router.push('/profile/coach-memory')} accessibilityRole="button">
+          <View style={{ flex: 1 }}>
+            <Text style={s.subTitle}>코치가 기억하는 것</Text>
+            <Text style={s.subSub}>코치 대화에서 말한 아픈 곳 · 운동 시간 등 — 보고 지울 수 있어요</Text>
+          </View>
+          <Text style={s.subChev}>›</Text>
+        </PressableScale>
 
         {/* 정보 — 계산 근거 · 출처(Apple 1.4.1) */}
         <Text style={s.sectionLabel}>정보</Text>

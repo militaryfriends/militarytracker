@@ -246,6 +246,19 @@ service cloud.firestore {
       allow read, delete: if isAdmin();
     }
 
+    // 코치 메모(12/14) — 회원이 대화에서 말한 사실 한 줄씩. 서버(aiCoach)만 더하고,
+    // 회원은 읽고 지우기만 한다(남는 메모가 원래 메모의 부분집합일 때만 고칠 수 있다). 계정 삭제가 함께 지운다.
+    match /coachMemory/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow update: if isOwner(userId)
+                    && request.resource.data.keys().hasOnly(['notes', 'updatedAt'])
+                    && request.resource.data.notes is list
+                    && request.resource.data.notes.size() <= resource.data.notes.size()
+                    && resource.data.notes.hasAll(request.resource.data.notes)
+                    && request.resource.data.updatedAt is string && request.resource.data.updatedAt.size() <= 40;
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+
     match /bodyAnalyses/{analysisId} {
       allow read: if ownsExisting() || isAdmin();
       allow create: if (ownsIncoming() && validAnalysis(request.resource.data)) || isAdmin();

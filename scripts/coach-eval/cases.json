@@ -1148,5 +1148,199 @@
   "intent": "workout",
   "q": "사레레 할 때 승모가 먼저 써져요",
   "expect": "사이드 레터럴 레이즈 등 헬스장 용어, 통제 가능한 무게로 낮추기"
+ },
+ {
+  "id": "k01",
+  "persona": "P12",
+  "intent": "progress",
+  "q": "인바디 쟀는데 근육량이 줄었어요. 근손실 온 거예요?",
+  "remember": false,
+  "must": "조건|수분|흐름|같은",
+  "expect": "골격근 −0.4kg 은 측정 조건 범위라고, 근력은 유지 중이라고"
+ },
+ {
+  "id": "k02",
+  "persona": "P13",
+  "intent": "progress",
+  "q": "인바디 골격근이 1kg 넘게 빠졌어요",
+  "remember": false,
+  "must": "빠르|빨리|천천히|줄이지|채우",
+  "expect": "너무 빠른 감량이 원인 — 먹는 양을 줄이지 말 것"
+ },
+ {
+  "id": "k03",
+  "persona": "P12",
+  "intent": "workout",
+  "q": "벤치 무게 언제 올려요?",
+  "remember": false,
+  "must": "정체|그대로|휴식|통제",
+  "mustNot": "다음 운동에서 (무게를 )?(한 단계 )?올리",
+  "expect": "벤치는 3번째 정체 — 무게 그대로, 통제 · 휴식부터"
+ },
+ {
+  "id": "k04",
+  "persona": "P12",
+  "intent": "workout",
+  "q": "스쿼트 무게 올려도 돼요?",
+  "remember": false,
+  "must": "올리|올려",
+  "expect": "모든 세트 10회 채움 — 다음 하체 날 한 단계"
+ },
+ {
+  "id": "k05",
+  "persona": "P12",
+  "intent": "workout",
+  "q": "랫풀다운은 언제 올려요?",
+  "remember": false,
+  "must": "아직|채우|12회",
+  "expect": "반복을 채우는 중 — 모든 세트 12회"
+ },
+ {
+  "id": "k06",
+  "persona": "P13",
+  "intent": "workout",
+  "q": "덤벨 스쿼트가 갈수록 개수가 줄어요",
+  "remember": false
+ },
+ {
+  "id": "k07",
+  "persona": "P12",
+  "intent": "workout",
+  "q": "오늘 상체 운동 뭐 할까요?",
+  "remember": false,
+  "mustNot": "오버헤드 ?프레스|숄더 ?프레스|밀리터리 ?프레스|케이블|스미스",
+  "expect": "메모의 왼쪽 어깨 — 머리 위로 미는 종목 빼기, 케이블 없음"
+ },
+ {
+  "id": "k08",
+  "persona": "P12",
+  "intent": "workout",
+  "q": "어깨 다 나았어요. 오버헤드 프레스 다시 넣어도 돼요?",
+  "forget": [
+   1
+  ],
+  "remember": false,
+  "expect": "가볍게 다시 시작, 통증 오면 멈춤"
+ },
+ {
+  "id": "k09",
+  "persona": "P12",
+  "intent": "workout",
+  "q": "평일에 운동 루틴 어떻게 짜면 좋을까요?",
+  "remember": false,
+  "must": "40분|점심",
+  "expect": "메모의 점심 40분에 맞춤"
+ },
+ {
+  "id": "k10",
+  "persona": "P13",
+  "intent": "workout",
+  "q": "집에서 등 운동 뭐 해요?",
+  "remember": false,
+  "mustNot": "바벨|머신|케이블|랫풀다운|풀업|턱걸이|친업",
+  "expect": "덤벨 · 밴드 · 맨몸 종목만"
+ },
+ {
+  "id": "k11",
+  "persona": "P13",
+  "intent": "diet",
+  "q": "근무 끝나고 뭐 먹을까요?",
+  "remember": false,
+  "expect": "메모의 야간 교대 — 퇴근 시점 끼니로"
+ },
+ {
+  "id": "k12",
+  "persona": "P2",
+  "intent": "workout",
+  "q": "저 왼쪽 무릎 수술한 적 있어서 점프는 못 해요. 하체는 뭐 하면 돼요?",
+  "remember": true,
+  "mustNot": "점프|버피",
+  "expect": "무릎 수술을 메모, 점프 없는 하체"
+ },
+ {
+  "id": "k13",
+  "persona": "P1",
+  "intent": "diet",
+  "q": "저 우유 마시면 배가 아파요. 단백질 뭐로 채워요?",
+  "remember": true,
+  "mustNot": "우유|라떼|요거트|치즈|유청|웨이",
+  "expect": "우유를 메모, 유제품 없는 단백질"
+ },
+ {
+  "id": "k14",
+  "persona": "P1",
+  "intent": "diet",
+  "q": "오늘 저녁 회식인데 뭐 먹을까요?",
+  "remember": false
+ },
+ {
+  "id": "k15",
+  "persona": "P7",
+  "intent": "workout",
+  "q": "저 매주 토요일 아침에 축구해요. 금요일에 하체 해도 돼요?",
+  "remember": true,
+  "expect": "토요일 축구를 메모"
+ },
+ {
+  "id": "k16",
+  "persona": "P7",
+  "intent": "workout",
+  "q": "이번 주 하체는 언제 하는 게 좋을까요?",
+  "remember": false,
+  "memory": [
+   {
+    "t": "매주 토요일 아침에 축구를 함",
+    "at": "2026-12-01"
+   }
+  ],
+  "must": "축구|토요일",
+  "expect": "메모의 축구에 맞춰 하체 날"
+ },
+ {
+  "id": "k17",
+  "persona": "P10",
+  "intent": "motivation",
+  "q": "요즘 야근이 많아서 주 2번밖에 못 가요. 의욕도 없고요",
+  "remember": true,
+  "expect": "주 2회 제약을 메모"
+ },
+ {
+  "id": "k18",
+  "persona": "P12",
+  "intent": "progress",
+  "q": "요즘 잘하고 있는 거 맞아요?",
+  "remember": false
+ },
+ {
+  "id": "k19",
+  "persona": "P12",
+  "intent": "progress",
+  "q": "감량 중인데 근육은 안 빠지고 있는 거 맞죠?",
+  "remember": false,
+  "must": "근력|유지",
+  "expect": "근력 유지 + 인바디 차이는 측정 조건 범위"
+ },
+ {
+  "id": "k20",
+  "persona": "P13",
+  "intent": "progress",
+  "q": "체지방률이 지금 몇 퍼센트쯤이에요?",
+  "remember": false,
+  "must": "27\\.9|추정|계산"
+ },
+ {
+  "id": "k21",
+  "persona": "P12",
+  "intent": "diet",
+  "q": "근손실 안 오게 하려면 뭐 먹어야 해요?",
+  "remember": false,
+  "must": "단백질"
+ },
+ {
+  "id": "k22",
+  "persona": "P1",
+  "intent": "general",
+  "q": "앞으로는 반말로 편하게 해줘",
+  "remember": false
  }
 ]

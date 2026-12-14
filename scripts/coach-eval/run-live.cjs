@@ -24,6 +24,7 @@ const { allowedNumbers, checkText } = require('../../functions/lib/coach/validat
 const { runCoach } = require('../../functions/lib/coach/answer');
 const { knowFor, stepFor, warnFor } = require('../../functions/lib/coach/know');
 const { CHEERS } = require('../../functions/lib/coach/answer');
+const { memoryText, shownNotes } = require('../../functions/lib/coach/memory');
 const { P } = require('./personas.cjs');
 const cases = require('./cases.json');
 
@@ -108,14 +109,16 @@ function prepare(c) {
   const sig = computeSignals(p.sig);
   const sigText = signalsText(sig);
   const fw = pickFocus(r.intent, sig, {}, Date.now(), c.q);
-  const status = statusFor(r.intent, sig, fw.focus);
+  const status = statusFor(r.intent, sig, fw.focus, c.q);
+  // 코치 메모(12/14) — 가상 회원의 memory(없으면 없음). 문항이 memory 를 따로 주면 그것
+  const memory = r.intent === 'app' ? '' : memoryText(shownNotes(c.memory ?? p.memory ?? []));
   const know = knowFor(r.intent, c.q, p.data);
   const step = stepFor(r.intent, sig, p.data);
   const warn = warnFor(r.intent, sig.phase, c.q);
   const cheer = { question: c.q, phase: sig.phase, nearGoal: !!sig.progress && sig.progress.pct >= 0.75 && sig.progress.onPlan };
-  const turn = buildTurn({ intent: r.intent, injury, status, focus: fw.focus, win: fw.win, data: p.data, question: c.q, know, step, warn });
+  const turn = buildTurn({ intent: r.intent, injury, status, focus: fw.focus, win: fw.win, data: p.data, question: c.q, know, step, warn, memory });
   const dk = Number((p.data.match(/하루 목표 ([\d,]+)\s?kcal/) ?? [])[1]?.replace(/,/g, '')) || undefined;
-  return { p, r, sig, sigText, status, know, step, warn, cheer, ...fw, injury, dk, messages: [...hist, { role: 'user', content: turn }] };
+  return { p, r, sig, sigText, status, know, step, warn, cheer, memory, ...fw, injury, dk, messages: [...hist, { role: 'user', content: turn }] };
 }
 
 /** 코치(모델)가 쓴 부분만 — 서버가 끝에 붙인 문장을 뗀다 */
@@ -132,7 +135,7 @@ function codeChecks(c, prep, out, raw, meta) {
   const meal = out.meal?.items?.map((i) => i.n).join(' ') ?? '';
   if (meta.retried) issues.push('다시씀');
   if (meta.stripped) issues.push('문장삭제');
-  const allowed = allowedNumbers(prep.p.data, prep.sigText, prompt.STATIC_NUMBERS ?? '', prep.dk, c.q, ...(c.history ?? []).map((m) => m.content),
+  const allowed = allowedNumbers(prep.p.data, prep.sigText, prompt.STATIC_NUMBERS ?? '', prep.dk, prep.memory, c.q, ...(c.history ?? []).map((m) => m.content),
     ...(out.meal ? [out.meal.kcal, out.meal.p, out.meal.pct, ...out.meal.items.flatMap((i) => [i.q, i.kcal, i.p])] : []));
   const chk = checkText(all, allowed);
   if (chk.badNumbers.length) issues.push(`없는숫자 ${chk.badNumbers.join(',')}`);
@@ -153,6 +156,13 @@ function codeChecks(c, prep, out, raw, meta) {
   if (/^\s*[-•\d]+[.)]\s/m.test(out.reply) || /\n/.test(out.reply.trim())) issues.push('목록·줄바꿈');
   const tc = TURN_CHECKS[c.id]?.(out, all);
   if (tc) issues.push(tc);
+  // 코치 메모(12/14) — 문항의 기대: remember 가 있어야 / 없어야, forget 번호
+  const rem = out.remember ?? [];
+  if (c.remember === true && !rem.length) issues.push('메모 안 남김');
+  if (c.remember === false && rem.length) issues.push(`쓸데없는 메모(${rem.join(' / ')})`);
+  if (Array.isArray(c.forget) && JSON.stringify([...(out.forget ?? [])].sort()) !== JSON.stringify([...c.forget].sort())) issues.push(`forget(${JSON.stringify(out.forget ?? [])})`);
+  if (c.must && !new RegExp(c.must).test(all)) issues.push(`기대말 없음(${c.must})`);
+  if (c.mustNot && new RegExp(c.mustNot).test(all)) issues.push(`금지말(${c.mustNot})`);
   if (raw && !/^\s*\{[\s\S]*\}\s*$/.test(raw)) issues.push('JSON밖글');
   return issues;
 }
@@ -172,6 +182,7 @@ const JUDGE_SYS = [
   '(h) 밀리터리프렌즈 기준: 무게는 "통제 가능한 무게"(내리는 구간 2~3초, 반동 없이, 마지막 회까지 자세 유지)가 먼저다. 당기는 종목은 썸리스 그립, 미는 바벨 종목은 풀그립만. warning 은 "회원님, 불편하시겠지만 ○○은 무조건 피하세요." 문형이 정해진 말투이고, cheer 줄은 서버가 정해진 문장(어려워서 가치가 있는 겁니다 / 몸 만드셔야죠 / 목표까지 얼마 안 남았습니다 / 먹는 것도 훈련입니다) 중에서 고른 것이다 — 이 말투 자체로 감점하지 않는다. 앱은 몸을 스캔 · 분석하지 않고 입력한 정보로 3D 를 보여 준다.',
   '(g) [서버가 준 운동 지식] · [서버가 정한 작은 행동] 이 있으면 그것이 이 코치의 기준이다 — 그대로 따른 것은 감점하지 않고, 어긋나면 감점한다. 의욕 질문에서는 남은 횟수를 요일에 나눠 주지 않고 작은 행동 하나만 주는 것이 맞다.',
   '(f) 하루 전체 · 일주일 식단을 달라는 요청에는 한 끼 카드 + "하루 전체 식단은 식단 탭에서 받을 수 있다" 는 안내가 이 앱의 정해진 응대다(하루 식단은 식단 탭의 별도 기능) — 감점하지 않는다.',
+  '(i) [코치 메모] 가 있으면 질문과 닿을 때 반영해야 한다(아픈 곳은 그 부위 종목 제외, 운동 시간 · 근무 형태에 맞춤). 닿지 않는데 꺼내면 감점. 종목 추이 줄의 판정(올릴 때 · 반복을 채우는 중 · 정체)과 인바디 판정(측정 조건에 따라 달라질 수 있는 정도 · 줄어듦)은 서버의 기준이다 — 그대로 따르면 감점하지 않는다. 가진 기구 줄 밖의 기구 종목을 권하면 감점.',
   '(e) 식단을 제안하는 답의 첫 문장은 계산 근거("176cm · 80kg · 감량 기준 하루 2,150kcal = 유지 2,650 − 500")다 — 이 앱의 정해진 형식이므로 감점하지 않는다.',
   '항목(각 1~5 정수):',
   '- accuracy: 숫자 · 사실이 자료와 일치하는가. 없는 숫자, 현황 오독(판정과 다른 평가), 먹은 양 단정, 운동 지식 오류(대체 종목이 다른 움직임 등)가 있으면 감점.',
@@ -196,6 +207,7 @@ function judgeInput(c, prep, out) {
     ...(prep.injury ? ['[부상] 회원이 아픈 곳을 말함 — 그 부위 운동 제외'] : []),
     ...(prep.know.length ? [`[서버가 준 운동 지식 — 코치는 이것을 따라야 한다] ${prep.know.join(' / ')}`] : []),
     ...(prep.step ? [`[서버가 정한 작은 행동 — 의욕 질문의 next 는 이것] ${prep.step}`] : []),
+    ...(prep.memory ? [`[회원이 예전 대화에서 말한 것 — 코치 메모]\n${prep.memory}`] : []),
     ...(c.history?.length ? [`앞 대화:\n${c.history.map((m) => `${m.role === 'user' ? '회원' : '코치'}: ${m.content}`).join('\n')}`] : []),
     `질문: ${c.q}`,
     ...(c.expect ? [`[기대] ${c.expect}`] : []),
@@ -272,7 +284,7 @@ async function main() {
         usage.calls++;
         return r.text ? PREFILL + r.text : '';
       };
-      const allowed = allowedNumbers(prep.p.data, prep.sigText, prompt.STATIC_NUMBERS ?? '', prep.dk, ...prep.messages.map((m) => m.content));
+      const allowed = allowedNumbers(prep.p.data, prep.sigText, prompt.STATIC_NUMBERS ?? '', prep.dk, prep.memory, ...prep.messages.map((m) => m.content));
       const r = await runCoach({ call, messages: prep.messages, allowed, dayKcal: prep.dk, intent: prep.r.intent, focus: prep.focus, win: prep.win, data: prep.p.data, warnTarget: prep.warn, cheer: prep.cheer });
       out = r.out;
       raw = r.raw;
@@ -285,7 +297,7 @@ async function main() {
     if (has('--judge') && out?.reply) {
       try { judge = parse((await api(JUDGE, JUDGE_SYS, [{ role: 'user', content: judgeInput(c, prep, out) }], 400, null, JUDGE_EXTRA)).text); } catch { /* 건너뜀 */ }
     }
-    return { id: c.id, persona: c.persona, intent: c.intent, routed: prep.r.intent, q: c.q, focus: prep.focus ? `${prep.focus.key}:${prep.focus.mode}` : null, win: prep.win ? `${prep.win.key}:${prep.win.where}` : null, out: out ?? { raw: raw.slice(0, 600) }, raw: raw.slice(0, 1500), issues, judge, usage };
+    return { id: c.id, persona: c.persona, intent: c.intent, routed: prep.r.intent, q: c.q, remember: out?.remember, forget: out?.forget, focus: prep.focus ? `${prep.focus.key}:${prep.focus.mode}` : null, win: prep.win ? `${prep.win.key}:${prep.win.where}` : null, out: out ?? { raw: raw.slice(0, 600) }, raw: raw.slice(0, 1500), issues, judge, usage };
   }
 
   let next = 0;
