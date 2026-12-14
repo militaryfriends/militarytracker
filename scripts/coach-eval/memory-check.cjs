@@ -11,14 +11,17 @@ const { P } = require('./personas.cjs');
 let n = 0;
 const ok = (name, fn) => { fn(); n++; console.log('✓', name); };
 
-ok('메모: 새 줄 더하기 · 같은 말은 날짜만 새로', () => {
+ok('메모: 새 줄 더하기 · 이미 있는 말 · 프로필에 있는 말은 안 남긴다', () => {
   const notes = [{ t: '오른쪽 무릎이 아픔', at: '2026-12-01' }];
   const r = mem.mergeNotes(notes, notes, ['평일 저녁 9시 이후만 운동 가능', '오른쪽 무릎이 아픔'], [], '2026-12-14');
   assert.deepStrictEqual(r.added, ['평일 저녁 9시 이후만 운동 가능']);
   assert.strictEqual(r.notes.length, 2);
-  const r2 = mem.mergeNotes(r.notes, r.notes, ['오른쪽 무릎이 아픔 — 병원 다님'], [], '2026-12-15');
-  assert.strictEqual(r2.notes.length, 2, '비슷한 말은 바꾼다');
-  assert.ok(r2.notes.some((x) => x.t === '오른쪽 무릎이 아픔 — 병원 다님' && x.at === '2026-12-15'));
+  assert.strictEqual(mem.mergeNotes(r.notes, r.notes, ['오른쪽 무릎이 아픔 — 병원 다님'], [], '2026-12-15'), null, '되풀이는 그대로');
+  assert.strictEqual(mem.mergeNotes(r.notes, r.notes, ['평일은 저녁 9시 이후에만 운동 가능함'], [], '2026-12-15'), null, '비슷한 말');
+  assert.strictEqual(mem.mergeNotes([], [], ['식사는 외식 위주'], [], '2026-12-15', '환경: 헬스장, 주 3회, 경력 중급, 식사 외식 위주'), null, '<data> 옮겨 적기');
+  // 바뀐 내용은 forget + remember 로
+  const r3 = mem.mergeNotes(r.notes, r.notes, ['오른쪽 무릎 수술 날짜가 잡힘'], [1], '2026-12-16');
+  assert.deepStrictEqual(r3.notes.map((x) => x.t), ['평일 저녁 9시 이후만 운동 가능', '오른쪽 무릎 수술 날짜가 잡힘']);
 });
 ok('메모: forget 번호 · 범위 밖 번호 무시 · 바뀐 것 없으면 null', () => {
   const notes = [{ t: 'a 무릎', at: '2026-12-01' }, { t: 'b 우유', at: '2026-12-02' }];

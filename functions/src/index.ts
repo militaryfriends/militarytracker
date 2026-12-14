@@ -710,7 +710,7 @@ export const aiCoach = onCall(
     // 꺼낸 신호 · 성과를 적어 둔다 — 다음 답에서 같은 말을 되풀이하지 않게(진행 질문은 예외, signals.pickFocus)
     // 코치 메모 — 모델이 낸 remember · forget 을 반영(회원에게는 새로 적은 줄만 알린다)
     const [remembered] = await Promise.all([
-      saveMemory(acc.uid, notes, shown, result!.remember, result!.forget, today),
+      saveMemory(acc.uid, notes, shown, result!.remember, result!.forget, today, `${context}\n${sig ? signalsText(sig) : ''}`),
       focus ? markSaid(acc.uid, focus.key) : null, win ? markSaid(acc.uid, win.key) : null,
     ]);
     logger.info('coach', {

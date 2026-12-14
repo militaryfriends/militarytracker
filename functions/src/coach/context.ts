@@ -161,9 +161,9 @@ export async function loadMemory(uid: string): Promise<Note[]> {
 
 /** 이번 답의 remember · forget 을 반영해 저장한다. 실패해도 답은 나간다. 새로 적은 줄을 돌려준다 */
 export async function saveMemory(
-  uid: string, notes: Note[], shown: Note[], remember: unknown, forget: unknown, today: string,
+  uid: string, notes: Note[], shown: Note[], remember: unknown, forget: unknown, today: string, known = '',
 ): Promise<string[]> {
-  const m = mergeNotes(notes, shown, remember, forget, today);
+  const m = mergeNotes(notes, shown, remember, forget, today, known);
   if (!m) return [];
   try {
     await db.collection('coachMemory').doc(uid).set({ notes: m.notes, updatedAt: new Date().toISOString() });

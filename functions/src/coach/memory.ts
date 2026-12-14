@@ -22,7 +22,25 @@ export const MEMORY_MAX = 40;
 export const MEMORY_PROMPT = 20;
 const NOTE_MAX = 60;
 
-const norm = (s: string) => s.replace(/[\s.,!?~·'"“”‘’()[\]-]/g, '').toLowerCase();
+const norm = (s: string) => s.replace(/[\s.,!?~·'"“”‘’()[\]—–-]/g, '').toLowerCase();
+/** 두 글자 묶음 — 비슷한 말인지 보는 데 쓴다 */
+const bigrams = (s: string): Set<string> => {
+  const k = norm(s);
+  const out = new Set<string>();
+  for (let i = 0; i < k.length - 1; i++) out.add(k.slice(i, i + 2));
+  return out;
+};
+/** a 의 두 글자 묶음 중 b 에 있는 비율(0~1) */
+export function overlap(a: string, b: Set<string> | string): number {
+  const A = bigrams(a);
+  const B = typeof b === 'string' ? bigrams(b) : b;
+  if (!A.size) return 0;
+  let hit = 0;
+  for (const x of A) if (B.has(x)) hit++;
+  return hit / A.size;
+}
+/** 이만큼 겹치면 같은 말로 본다 */
+const SAME = 0.6;
 
 /** 모델이 낸 한 줄 다듬기 — 태그 · 줄바꿈을 지우고 길이를 본다. 못 쓰면 null */
 export function cleanNote(raw: unknown): string | null {
@@ -49,7 +67,10 @@ export function validNotes(raw: unknown): Note[] {
  */
 export function mergeNotes(
   notes: Note[], shown: Note[], remember: unknown, forget: unknown, today: string,
+  /** 앱 · 서버가 이미 아는 글(<data> · <status>) — 여기서 옮겨 적은 줄은 메모로 남기지 않는다 */
+  known = '',
 ): { notes: Note[]; added: string[] } | null {
+  const knownB = bigrams(known);
   let next = [...notes];
   let changed = false;
   if (Array.isArray(forget)) {
@@ -67,12 +88,10 @@ export function mergeNotes(
     if (!t) continue;
     const k = norm(t);
     if (!k) continue;
-    const same = next.findIndex((n) => {
-      const nk = norm(n.t);
-      return nk === k || (nk.length >= 4 && k.includes(nk)) || (k.length >= 4 && nk.includes(k));
-    });
-    if (same >= 0 && next[same].t === t) continue; // 이미 그대로 있다
-    if (same >= 0) next.splice(same, 1);
+    // 이미 있는 메모를 옮겨 적었거나(모델이 <memory> 를 되풀이) 프로필 · 기록에 있는 것이면 남기지 않는다.
+    // 내용이 바뀐 것은 모델이 forget 으로 지우고 새로 쓴다 — 여기서 몰래 바꾸면 '기억함' 줄이 답마다 뜬다
+    if (next.some((n) => { const nk = norm(n.t); return nk === k || overlap(t, n.t) >= SAME || overlap(n.t, t) >= SAME || (nk.length >= 4 && k.includes(nk)); })) continue;
+    if (knownB.size && overlap(t, knownB) >= SAME) continue;
     next.push({ t, at: today });
     added.push(t);
     changed = true;

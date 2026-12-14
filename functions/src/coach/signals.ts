@@ -512,7 +512,7 @@ export function liftTrends(logs: SigLog[], nameOf: (id: string) => string | unde
         verdict = '같은 무게에서 반복이 줄고 있음';
       } else if (h.length === 3 && Math.max(...h[0].sets.map((x) => x.w)) === top
         && sum(atTop) <= sum(h[0].sets.filter((x) => x.w === top).map((x) => x.r))) {
-        verdict = '같은 무게로 3번째, 반복도 그대로 — 정체';
+        verdict = `같은 무게 · 같은 반복으로 3번 연속(${md(h[0].date)}~${md(last.date)}) — 정체`;
       } else {
         verdict = '지난번과 비슷함';
       }
