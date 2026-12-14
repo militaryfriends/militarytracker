@@ -290,7 +290,7 @@ async function main() {
         return r.text ? PREFILL + r.text : '';
       };
       const allowed = allowedNumbers(prep.p.data, prep.sigText, prompt.STATIC_NUMBERS ?? '', prep.dk, prep.memory, ...prep.messages.map((m) => m.content));
-      const r = await runCoach({ call, messages: prep.messages, allowed, dayKcal: prep.dk, intent: prep.r.intent, focus: prep.focus, win: prep.win, data: prep.p.data, warnTarget: prep.warn, cheer: prep.cheer });
+      const r = await runCoach({ call, messages: prep.messages, allowed, dayKcal: prep.dk, intent: prep.r.intent, focus: prep.focus, win: prep.win, data: prep.p.data, warnTarget: prep.warn, cheer: prep.cheer, memory: prep.memory });
       out = r.out;
       raw = r.raw;
       meta = { retried: r.retried, stripped: r.stripped };

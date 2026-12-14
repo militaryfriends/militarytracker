@@ -700,7 +700,7 @@ export const aiCoach = onCall(
       acc.uid, 'coach', acc.isAdmin,
       async () => {
         const r = await runCoach({
-          call, messages, allowed, dayKcal: dk, intent: routed.intent, focus, win, data: context, warnTarget: warn, lang,
+          call, messages, allowed, dayKcal: dk, intent: routed.intent, focus, win, data: context, warnTarget: warn, lang, memory,
           cheer: { question, phase: sig?.phase, nearGoal: !!sig?.progress && sig.progress.pct >= 0.75 && sig.progress.onPlan },
         });
         retried = r.retried;

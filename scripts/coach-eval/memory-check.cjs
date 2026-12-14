@@ -88,4 +88,11 @@ ok('초점: 몸 구성 질문이면 정체 · 체크인을 중심으로 두지 �
   assert.strictEqual(f13.focus.key, 'fast_loss');
   assert.strictEqual(f13.focus.mode, 'main');
 });
+ok('메모의 못 먹는 음식 → 식단 카드에서 거름', () => {
+  const { memoryFoods, allergyFilter } = require('../../functions/lib/coach/answer');
+  assert.strictEqual(memoryFoods('1. (x) 우유를 마시면 배가 아픔\n2. (x) 평일 점심 40분\n3. (x) 땅콩 알레르기 있음'), '우유 · 땅콩');
+  assert.strictEqual(memoryFoods('1. (x) 우유 좋아함'), '');
+  const re = allergyFilter('환경: 헬스장, 알레르기 · 못 먹는 음식 없음', '1. (x) 우유를 마시면 배가 아픔');
+  assert.ok(re.test('프로틴 쉐이크') && re.test('그릭요거트') && !re.test('두부'));
+});
 console.log(`\n${n}개 통과`);

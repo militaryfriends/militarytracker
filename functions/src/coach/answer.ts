@@ -5,7 +5,7 @@
  * 순수 모듈 — Firebase 를 가져오지 않는다.
  */
 import { normalizeCheer, normalizeMeal, normalizeWarning, type CoachMeal } from '../coachMeal';
-import { allergyRegex } from '../engine/allergy';
+import { allergyRegex, ALLERGY_FAMILY } from '../engine/allergy';
 import type { Intent } from './intent';
 import { firstJson } from './parse';
 import { SAID_ALREADY, type Focus } from './signals';
@@ -102,14 +102,37 @@ export function stripCoach(o: CoachOut, tokens: string[], lang: Lang = 'ko'): Co
  */
 // 표는 앱 · 서버 공통(engine/allergy.ts — 원본 src/utils/allergy.ts)
 
-export function allergyFilter(data: string): RegExp | null {
+export function allergyFilter(data: string, memory = ''): RegExp | null {
   const m = data.match(/알레르기\s?·\s?못 먹는 음식\s*([^\n]*)/);
-  return allergyRegex((m?.[1] ?? '').trim());
+  const own = (m?.[1] ?? '').trim();
+  const fromMemory = memoryFoods(memory);
+  const words = [own && !/^(없음|없어요|none|なし)$/i.test(own) ? own : '', fromMemory].filter(Boolean).join(' · ');
+  return allergyRegex(words);
+}
+
+/**
+ * 코치 메모에서 못 먹는 음식(12/15) — "우유를 마시면 배가 아픔" 처럼 회원이 대화에서 말한 것도 식단 카드에서 거른다.
+ * 메모 줄의 아무 낱말이나 거르면 안 되므로("배가" · "아픔") 표(ALLERGY_FAMILY)의 음식 이름만 뽑는다.
+ */
+export function memoryFoods(memory: string): string {
+  const out: string[] = [];
+  for (const line of memory.split('\n')) {
+    if (!/못\s?먹|안\s?먹|알레르기|배가?\s?아프|배가?\s?아픔|탈이|탈\s?나|안\s?맞|두드러기|소화가?\s?안|가려|체해|안\s?받/.test(line)) continue;
+    // 찾은 이름은 지우고 다음 줄을 본다 — "땅콩" 이 견과로 잡힌 뒤 "콩"(두부 · 두유)으로 또 잡히지 않게
+    let rest = line;
+    for (const [key] of ALLERGY_FAMILY) {
+      const m = rest.match(key);
+      if (!m || !m[0].trim()) continue;
+      if (!out.includes(m[0].trim())) out.push(m[0].trim());
+      rest = rest.replace(m[0], ' ');
+    }
+  }
+  return out.join(' · ');
 }
 
 /** 식단 카드에서 못 먹는 음식을 뺀다 — 두 가지 미만이 남으면 카드를 내지 않는다 */
-export function dropAllergens(out: CoachOut, data: string, dayKcal?: number): CoachOut {
-  const re = out.meal ? allergyFilter(data) : null;
+export function dropAllergens(out: CoachOut, data: string, dayKcal?: number, memory = ''): CoachOut {
+  const re = out.meal ? allergyFilter(data, memory) : null;
   if (!re || !out.meal) return out;
   const items = out.meal.items.filter((i) => !re.test(i.n));
   if (items.length === out.meal.items.length) return out;
@@ -167,11 +190,13 @@ export function finishCoach(
   src: CoachOut, o: {
     intent: Intent; focus: Focus['focus']; win: Focus['win']; data?: string; dayKcal?: number;
     cheer?: CheerCtx; warnTarget?: string | null; lang?: Lang;
+    /** 코치 메모(번호 붙은 줄) — 못 먹는 음식을 카드에서 거른다 */
+    memory?: string;
   },
 ): CoachOut {
   const en = o.lang === 'en';
   const ja = o.lang === 'ja';
-  const out = o.data ? dropAllergens(src, o.data, o.dayKcal) : src;
+  const out = o.data ? dropAllergens(src, o.data, o.dayKcal, o.memory) : src;
   let { reply, next, warning } = out;
   // 감량 중 탄산 · 야식 · 매일 술을 물으면 승인 경고 문형 — 모델이 안 썼으면 코드가 채운다
   if (o.warnTarget && !(warning && (en ? /no matter what/i : ja ? WARN_LINE_JA : /무조건 피하세요/).test(warning))) {
@@ -209,6 +234,8 @@ export async function runCoach(o: {
   warnTarget?: string | null;
   /** 답 언어(2026-12-05 다국어) */
   lang?: Lang;
+  /** 코치 메모(coach/memory.memoryText) */
+  memory?: string;
 }): Promise<{ out: CoachOut | null; raw: string; retried: boolean; stripped: boolean }> {
   let raw = await o.call(o.messages);
   let out = raw ? parseCoach(raw, o.dayKcal, o.lang) : null;
