@@ -15,7 +15,7 @@ import { PressableScale, Segmented } from '../../ui';
 import { useAppStore } from '../../stores/appStore';
 import { useEntitlement } from '../../hooks/useEntitlement';
 import { cellWithHysteresis, updateComp } from '../../utils/bodyComp';
-import { trendWeight } from '../../utils/body';
+import { lastKnownWeight } from '../../utils/body';
 import { analyzeBody } from '../../utils/bodyAnalysis';
 import { expectedPoint, progressPct } from '../../utils/projection';
 import { AvatarView } from './AvatarView';
@@ -74,7 +74,7 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
   const free = useMemo(() => {
     if (!analysis) return null;
     const after = weights.filter((w) => (w.createdAt ?? w.date) > analysis.createdAt);
-    const tw = trendWeight(after);
+    const tw = lastKnownWeight(after);
     const c = tw ? updateComp(analysis.comp, analysis.input.heightCm, tw) : analysis.comp;
     const cards = analyzeBody(analysis.input).projects;
     return {

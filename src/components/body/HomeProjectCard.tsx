@@ -15,7 +15,7 @@ import { PressableScale, PRESS_SCALE } from '../../ui';
 import { useAppStore } from '../../stores/appStore';
 import { useEntitlement } from '../../hooks/useEntitlement';
 import { cellWithHysteresis, updateComp } from '../../utils/bodyComp';
-import { trendWeight } from '../../utils/body';
+import { lastKnownWeight } from '../../utils/body';
 import { AvatarView } from './AvatarView';
 import { projectNow } from './progress';
 import { kg, pct1 } from './format';
@@ -43,7 +43,7 @@ export function HomeProjectCard() {
   const freeNow = useMemo(() => {
     if (!analysis) return null;
     const after = weights.filter((w) => (w.createdAt ?? w.date) > analysis.createdAt);
-    const tw = trendWeight(after);
+    const tw = lastKnownWeight(after);
     if (!tw) return { cell: analysis.cell, coord: analysis.coord, kg: analysis.input.weightKg };
     const c = updateComp(analysis.comp, analysis.input.heightCm, tw);
     return {

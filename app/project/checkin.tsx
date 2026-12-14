@@ -75,7 +75,7 @@ export default function CheckinScreen() {
   useEffect(() => {
     if (!project || w) return;
     const t = trendWeight(weights);
-    setW(String(t ?? now?.latest?.weightKg ?? project.input.weightKg));
+    setW(String(t ?? now?.loggedKg ?? now?.latest?.weightKg ?? project.input.weightKg));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project]);
 

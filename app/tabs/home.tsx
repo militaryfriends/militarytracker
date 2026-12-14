@@ -25,6 +25,7 @@ import { nextDayIdx, weekStreak, currentStreakDays, totalSets } from '../../src/
 import { HomeHero } from '../../src/components/body/HomeHero';
 import { FONT, PressableScale, PRESS_SCALE } from '../../src/ui';
 import { calcBodyStats } from '../../src/utils/body';
+import { eunNeunOf } from '../../src/utils/josa';
 import { localDate } from '../../src/services/workoutService';
 import { useScreenSize } from '../../src/ui/screenSize';
 import { TabFade } from '../../src/components/TabBar';
@@ -94,7 +95,7 @@ export default function HomeScreen() {
       const first = day.ids.map((id) => exById(id)).find(Boolean);
       const rx = first ? prescription(first, (profile?.level ?? 2) as 1 | 2 | 3) : null;
       return rx
-        ? t('오늘은 {name}입니다. 첫 종목 {n}은 {rxText} — 세트마다 {rir}회쯤 여유가 남는 무게로 시작하세요.', { name: day.name, n: first!.n, rxText: rxText(rx), rir: rx.rir })
+        ? t('오늘은 {name}입니다. 첫 종목 {n}{eun} {rxText} — 세트마다 {rir}회쯤 여유가 남는 무게로 시작하세요.', { name: day.name, n: first!.n, eun: eunNeunOf(first!.n), rxText: rxText(rx), rir: rx.rir })
         : t('오늘은 {name}입니다.', { name: day.name });
     })();
 

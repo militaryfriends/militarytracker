@@ -13,6 +13,16 @@ import { exById } from '../data/exercises';
 import { localDate } from '../services/workoutService';
 import { bestSet } from '../utils/stats';
 import type { CoachMessage } from '../services/aiService';
+import type { InbodyDraft } from './onboardDraft';
+
+/** 처음 가입 질문의 답 — 몇 번째 질문까지 왔는지(idx)와 함께 */
+export interface OnboardSave {
+  at: number;
+  idx: number;
+  profile: UserProfile;
+  waist: string;
+  inbody: InbodyDraft;
+}
 
 export interface SessionState {
   dayIdx: number;
@@ -75,6 +85,9 @@ interface AppState {
   /** 이 프로젝트의 체크인 — 최신이 앞 */
   checkins: Checkin[];
 
+  /** 처음 가입 질문에 답하던 것 — 도중에 앱이 꺼져도 이어서 하게(끝나면 null) */
+  onboardSave: OnboardSave | null;
+
   /**
    * 마지막으로 기록·체중을 "통째로" 받은 시각(epoch ms). 그 사이에는 기기 캐시보다 새 것만 받는다
    * (session.ts). 다른 기기에서 늦게 올라온 옛 날짜 기록은 통째로 받을 때 맞춰진다.
@@ -128,6 +141,7 @@ interface AppState {
   setAnalysis: (a: BodyAnalysis | null) => void;
   setProject: (p: BodyProject | null) => void;
   setCheckins: (list: Checkin[]) => void;
+  setOnboardSave: (s: OnboardSave | null) => void;
 
   resetAll: () => void;
 }
@@ -190,6 +204,7 @@ export const useAppStore = create<AppState>()(
       analysis: null,
       project: null,
       checkins: [],
+      onboardSave: null,
       syncMarks: NO_SYNC,
 
       setOwner: (uid) => {
@@ -199,7 +214,7 @@ export const useAppStore = create<AppState>()(
           set({
             cachedUser: null, profile: null, plan: null, logs: [], weights: [],
             session: null, summary: null, diet: null, chat: [], syncMarks: NO_SYNC,
-            analysis: null, project: null, checkins: [],
+            analysis: null, project: null, checkins: [], onboardSave: null,
           });
         }
         set({ ownerUid: uid });
@@ -327,15 +342,17 @@ export const useAppStore = create<AppState>()(
         const target = exById(newId);
         if (!s || !target) return;
         if (s.data.some((x, i) => x.id === newId && i !== s.exIdx)) return; // 중복 방지
-        const data = s.data.map((ex, ei) => {
-          if (ei !== s.exIdx) return ex;
-          const keep = ex.sets.length || prescription(target, (get().profile?.level ?? 2) as 1 | 2 | 3).sets;
-          return {
-            id: newId,
-            sets: Array.from({ length: keep }, () => ({ w: '', r: '', done: false })),
-          };
-        });
-        set({ session: { ...s, data } });
+        const cur = s.data[s.exIdx];
+        // 이미 끝낸 세트는 원래 종목의 기록으로 남기고, 남은 세트만 새 종목으로 잇는다
+        // (12/14 검수: 2세트를 하고 바꾸면 그 2세트가 말없이 지워졌다)
+        const done = cur.sets.filter((st) => st.done);
+        const total = cur.sets.length || prescription(target, (get().profile?.level ?? 2) as 1 | 2 | 3).sets;
+        const next: ExerciseSession = {
+          id: newId,
+          sets: Array.from({ length: Math.max(1, total - done.length) }, () => ({ w: '', r: '', done: false })),
+        };
+        const data = s.data.flatMap((ex, ei) => (ei !== s.exIdx ? [ex] : done.length ? [{ ...ex, sets: done }, next] : [next]));
+        set({ session: { ...s, data, exIdx: done.length ? s.exIdx + 1 : s.exIdx } });
       },
 
       appendExercise: (newId) => {
@@ -405,6 +422,7 @@ export const useAppStore = create<AppState>()(
         checkins: p && s.project?.id === p.id ? s.checkins : [],
       })),
       setCheckins: (list) => set({ checkins: list.slice(0, 12) }),
+      setOnboardSave: (onboardSave) => set({ onboardSave }),
 
       // 로그아웃. pendingLogs 는 userId 가 붙어 있으니 남긴다 — 다시 로그인하면 올라간다.
       resetAll: () =>
@@ -414,7 +432,7 @@ export const useAppStore = create<AppState>()(
           logs: [], weights: [],
           diet: null, dietLoading: false,
           chat: [], chatBusy: false,
-          analysis: null, project: null, checkins: [],
+          analysis: null, project: null, checkins: [], onboardSave: null,
           syncMarks: NO_SYNC,
         }),
     }),
@@ -439,6 +457,7 @@ export const useAppStore = create<AppState>()(
         analysis: s.analysis,
         project: s.project,
         checkins: s.checkins,
+        onboardSave: s.onboardSave,
       }),
       version: 3,
       migrate: (persisted, version) => {

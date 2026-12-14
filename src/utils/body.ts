@@ -2,6 +2,7 @@ import { UserProfile, BodyStats, WeightRecord, BodyProject } from '../types';
 import { STRATEGY, expectedPoint, phaseNutrition, strategyOfGoal } from './projection';
 import { estimateBodyComp } from './bodyComp';
 import { t as tx } from '../i18n';
+import { eulReulOf, eunNeunOf } from './josa';
 
 // ─── 추세 체중 ──────────────────────────────────────────────────────────────
 /** 추세 계산에 사용할 기간과 표본 수 */
@@ -45,6 +46,20 @@ export function trendWeight(weights: WeightRecord[]): number | null {
   const mid = Math.floor(sorted.length / 2);
   const median = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
   return Math.round(median * 10) / 10;
+}
+
+/**
+ * 마지막으로 아는 체중 — 최근 2주 기록이 있으면 추세, 없으면 남아 있는 마지막 기록.
+ * 시작(마지막 체크인) 뒤의 기록만 넘긴다. 예전엔 2주 동안 안 재면 추세가 없다고 시작 체중으로 돌아가
+ * 3kg 을 뺀 사람에게 '시작과 같음 0%' 가 나왔다(12/14 검수).
+ */
+export function lastKnownWeight(after: WeightRecord[]): number | null {
+  const tw = trendWeight(after);
+  if (tw !== null) return tw;
+  const last = after
+    .filter((w) => Number.isFinite(w.kg) && w.kg > 0)
+    .sort((a, b) => (b.createdAt ?? b.date).localeCompare(a.createdAt ?? a.date))[0];
+  return last ? Math.round(last.kg * 10) / 10 : null;
 }
 
 export interface EffectiveWeight {
@@ -110,8 +125,8 @@ export const parseNum = (v: string | number): number => {
 export function validateField(field: ProfileField, v: string | number): string | null {
   const r = PROFILE_RANGE[field];
   const n = parseNum(v);
-  if (!Number.isFinite(n)) return tx('{label}를 숫자로 입력해주세요.', { label: r.label });
-  if (n < r.min || n > r.max) return tx('{label}는 {min}~{max}{unit} 사이로 입력해주세요.', { label: r.label, min: r.min, max: r.max, unit: r.unit });
+  if (!Number.isFinite(n)) return tx('{label}{eul} 숫자로 입력해주세요.', { label: r.label, eul: eulReulOf(r.label) });
+  if (n < r.min || n > r.max) return tx('{label}{eun} {min}~{max}{unit} 사이로 입력해주세요.', { label: r.label, eun: eunNeunOf(r.label), min: r.min, max: r.max, unit: r.unit });
   return null;
 }
 
