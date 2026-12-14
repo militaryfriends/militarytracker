@@ -290,7 +290,7 @@ function SecurityRows() {
           <View style={[s.setRow, { marginTop: 0 }]}>
             <View style={{ flex: 1 }}>
               <Text style={s.setTitle}>{t('{name}{v} 로그인', { name, v: euRoOf(name) })}</Text>
-              <Text style={s.setSub}>로그아웃한 뒤 비밀번호 없이 다시 들어와요. 얼굴 · 지문 정보는 기기에만 있고 앱이나 서버로 오지 않습니다.</Text>
+              <Text style={s.setSub}>로그아웃한 뒤 비밀번호 없이 다시 들어와요. 일주일 넘게 안 들어왔을 때도 한 번 확인합니다. 얼굴 · 지문 정보는 기기에만 있고 앱이나 서버로 오지 않습니다.</Text>
             </View>
             {sw(loginOn, toggleLogin, t('{name}{v} 로그인', { name, v: euRoOf(name) }))}
           </View>

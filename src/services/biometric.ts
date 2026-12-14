@@ -17,6 +17,7 @@ import { signInWithCustomToken } from 'firebase/auth';
 import { auth, functions } from './firebase';
 import { nativeRev, NATIVE_REV_BIO } from '../utils/nativeBuild';
 import { t, tr } from '../i18n';
+import { awayTooLong } from '../utils/bioAway';
 import { euRoOf } from '../utils/josa';
 
 type LA = typeof import('expo-local-authentication');
@@ -223,6 +224,16 @@ export async function setAppLock(on: boolean): Promise<void> {
 }
 /** 나갔다 돌아왔을 때 다시 묻는 기준 */
 export const LOCK_AFTER_MS = 5 * 60 * 1000;
+
+// ─── 일주일 넘게 안 들어온 계정(12/14) ─────────────────────────────────────
+/** 마지막으로 앱을 쓴 시각 */
+const K_SEEN = 'mt-bio-seen';
+export const markSeen = (): Promise<void> => AsyncStorage.setItem(K_SEEN, String(Date.now())).catch(() => {});
+/** 이 기기에 지문 · Face ID 로그인을 켠 계정이 일주일 넘게 안 들어왔는가 */
+export async function bioAway(uid: string): Promise<boolean> {
+  if ((await bioOwner())?.uid !== uid) return false;
+  return awayTooLong(await AsyncStorage.getItem(K_SEEN).catch(() => null), Date.now());
+}
 
 // ─── 방금 직접 로그인했는지(이번 실행) — 안내 · 잠금이 쓴다 ─────────────────
 let passwordLogin = false;
