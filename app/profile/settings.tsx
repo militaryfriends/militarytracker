@@ -27,6 +27,7 @@ import {
   BioError, appLockOn, bioConfirm, bioName, bioOwner, bioSupport, disableBioLogin, enableBioLogin, forgetBioLocal, setAppLock,
   type BioSupport,
 } from '../../src/services/biometric';
+import { euRoOf } from '../../src/utils/josa';
 import { t } from '../../src/i18n';
 import { healthKind, useHealthStore } from '../../src/services/health';
 
@@ -297,7 +298,7 @@ function SecurityRows() {
         <View style={[s.setRow, !sup.login && { marginTop: 0 }]}>
           <View style={{ flex: 1 }}>
             <Text style={s.setTitle}>앱 잠금</Text>
-            <Text style={s.setSub}>{t('앱을 열 때와 5분 넘게 나갔다 돌아올 때 {name}로 확인해요. 운동 중에는 묻지 않습니다.', { name })}</Text>
+            <Text style={s.setSub}>{t('앱을 열 때와 5분 넘게 나갔다 돌아올 때 {name}{v} 확인해요. 운동 중에는 묻지 않습니다.', { name, v: euRoOf(name) })}</Text>
           </View>
           {sw(lockOn, toggleLock, '앱 잠금')}
         </View>

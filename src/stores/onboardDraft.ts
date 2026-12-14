@@ -1,5 +1,5 @@
 /**
- * 온보딩 입력 중인 값 — 기기에 저장하지 않는다(앱을 다시 켜면 처음부터).
+ * 온보딩 입력 중인 값. 처음 가입 질문(mode 'first')의 답은 기기에도 남겨(appStore.onboardSave) 앱이 꺼져도 이어서 한다(12/14).
  * 화면이 나뉘어 있어서(O1~O5 · O6 분석 · O7 비교) 한곳에 모아 둔다.
  * O7 의 "허리둘레를 넣으면 더 정확해져요" 는 resume='body' 로 O3 에 돌아간다.
  */
@@ -7,6 +7,7 @@ import { create } from 'zustand';
 import type { Plan, UserProfile } from '../types';
 import type { GoalPick } from '../utils/bodyAnalysis';
 import { localDate } from '../services/workoutService';
+import { useAppStore } from './appStore';
 
 export type StepKey = 'sex' | 'age' | 'height' | 'weight' | 'body' | 'level' | 'place' | 'equip' | 'days' | 'food' | 'focus';
 
@@ -62,5 +63,9 @@ export const useOnboardDraft = create<DraftState>()((set) => ({
   ...empty(),
   patch: (p) => set(p),
   setProfile: (k, v) => set((s) => ({ profile: { ...s.profile, [k]: v } })),
-  reset: (seed) => set({ ...empty(), ...seed, seeded: true }),
+  reset: (seed) => {
+    set({ ...empty(), ...seed, seeded: true });
+    // 씨앗 없이 비우는 것 = 온보딩이 끝났다
+    if (!seed) useAppStore.getState().setOnboardSave(null);
+  },
 }));

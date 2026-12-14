@@ -6,7 +6,7 @@
  * 체크인은 시작일부터 4주(28일)마다, 7일 늦게까지 받는다.
  */
 import { cellWithHysteresis, toCell, updateComp, type BodyComp } from '../../utils/bodyComp';
-import { trendWeight } from '../../utils/body';
+import { lastKnownWeight } from '../../utils/body';
 import type { BodyProject, Checkin, WeightRecord } from '../../types';
 
 export const CHECKIN_EVERY_DAYS = 28;
@@ -28,6 +28,8 @@ export interface ProjectNow {
   nowComp: BodyComp;
   nowCell: string;
   latest: Checkin | null;
+  /** 마지막 체크인(또는 시작) 뒤에 잰 체중 — 없으면 null */
+  loggedKg: number | null;
 }
 
 export function projectNow(p: BodyProject, checkins: readonly Checkin[], weights: readonly WeightRecord[], now = Date.now()): ProjectNow {
@@ -42,7 +44,7 @@ export function projectNow(p: BodyProject, checkins: readonly Checkin[], weights
   // 마지막 체크인(또는 시작) 뒤의 체중 기록만 반영
   const since = latest?.createdAt ?? p.startedAt;
   const after = weights.filter((w) => (w.createdAt ?? `${w.date}T23:59:59`) > since);
-  const tw = trendWeight(after as WeightRecord[]);
+  const tw = lastKnownWeight(after as WeightRecord[]);
   const nowComp = tw ? updateComp(prevComp, p.input.heightCm, tw) : prevComp;
   const nowCell = tw ? cellWithHysteresis(sex, nowComp.bfPct, nowComp.nffmi, prevCell) : prevCell;
 
@@ -56,5 +58,6 @@ export function projectNow(p: BodyProject, checkins: readonly Checkin[], weights
     nowComp,
     nowCell,
     latest,
+    loggedKg: tw,
   };
 }

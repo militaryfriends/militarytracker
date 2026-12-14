@@ -36,6 +36,8 @@ import { t as tx } from '../../i18n';
 const BODY_PATH: StepKey[] = ['sex', 'age', 'height', 'weight', 'body', 'level', 'place', 'equip', 'days', 'food', 'focus'];
 /** 계산 · 결과까지 합친 전체 단계 수(진행 막대 · STEP n / 13) */
 const TOTAL_STEPS = 13;
+/** 이보다 오래된 답은 이어 쓰지 않는다 — 체중이 달라졌을 수 있다 */
+const SAVE_TTL_MS = 7 * 86_400_000;
 
 export type FlowMode = 'first' | 'redo' | 'restart';
 
@@ -68,6 +70,14 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
         resume,
       });
     } else {
+      // 답하다가 앱이 꺼졌으면 그 질문부터 이어서
+      const saved = mode === 'first' ? useAppStore.getState().onboardSave : null;
+      if (saved && Date.now() - saved.at < SAVE_TTL_MS) {
+        st.reset({ profile: { ...DEFAULT_PROFILE, ...saved.profile }, waist: saved.waist, resume });
+        st.patch({ inbody: saved.inbody });
+        setIdx(Math.max(0, Math.min(BODY_PATH.length - 1, saved.idx)));
+        return;
+      }
       // 첫 실행 인트로 끝에서 고른 몸(성별) — 첫 질문을 채우고 다음 질문(나이)부터(12/14, app/intro.tsx). 뒤로 가면 바꿀 수 있다
       const introSex = mode === 'first' ? takeIntroSex() : null;
       st.reset({ restart: mode === 'restart', resume, ...(introSex ? { profile: { ...DEFAULT_PROFILE, sex: introSex } } : {}) });
@@ -76,6 +86,13 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
     // 화면이 열릴 때 한 번만 — 프로필이 바뀌었다고 입력 중인 값을 덮어쓰지 않는다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // 처음 가입이면 답할 때마다 기기에 남긴다
+  const saving = mode === 'first' && d.seeded && !user?.onboardingDone;
+  useEffect(() => {
+    if (!saving) return;
+    useAppStore.getState().setOnboardSave({ at: Date.now(), idx, profile: d.profile, waist: d.waist, inbody: d.inbody });
+  }, [saving, idx, d.profile, d.waist, d.inbody]);
 
   const path = BODY_PATH;
   const key = path[Math.min(idx, path.length - 1)];

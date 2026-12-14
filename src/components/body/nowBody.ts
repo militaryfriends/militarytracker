@@ -5,7 +5,7 @@
 import { useMemo } from 'react';
 import { useAppStore } from '../../stores/appStore';
 import { cellWithHysteresis, updateComp, type Accuracy, type Coord, type Sex } from '../../utils/bodyComp';
-import { trendWeight } from '../../utils/body';
+import { lastKnownWeight } from '../../utils/body';
 import { coordOf } from './avatar3d/morph';
 import { projectNow } from './progress';
 
@@ -35,7 +35,7 @@ export function useNowBody(): NowBody | null {
     if (!analysis) return null;
     const sex = analysis.input.sex;
     const after = weights.filter((w) => (w.createdAt ?? w.date) > analysis.createdAt);
-    const tw = trendWeight(after);
+    const tw = lastKnownWeight(after);
     const c = tw ? updateComp(analysis.comp, analysis.input.heightCm, tw) : analysis.comp;
     return {
       sex,

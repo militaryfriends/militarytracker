@@ -18,6 +18,7 @@ import {
   setAppLock, shouldOfferBio, takeManualLogin, takePasswordLogin, BioError,
 } from '../services/biometric';
 import { t as tx } from '../i18n';
+import { euRoOf } from '../utils/josa';
 
 export function BioGate() {
   const uid = useAuthStore((s) => s.user?.uid);
@@ -103,7 +104,7 @@ export function BioGate() {
   return (
     <View style={styles.cover} accessibilityViewIsModal accessibilityLabel={tx('앱 잠금')}>
       <Text style={styles.title}>잠겨 있어요</Text>
-      <Text style={styles.sub}>{tx('{name}로 열어 주세요.', { name })}</Text>
+      <Text style={styles.sub}>{tx('{name}{v} 열어 주세요.', { name, v: euRoOf(name) })}</Text>
       <PressableScale style={styles.btn} onPress={unlock} accessibilityRole="button" accessibilityLabel={tx('잠금 해제')}>
         <Text style={styles.btnTxt}>잠금 해제</Text>
       </PressableScale>
