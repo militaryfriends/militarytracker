@@ -44,6 +44,7 @@ import { systemFor, buildTurn, STOP, PROMPT_VERSION, STATIC_NUMBERS } from './co
 import { coachRequest } from './coach/model';
 import { allowedNumbers } from './coach/validate';
 
+// 12/14 키 교체(옛 키 폐기로 AI 전부 401) — 비밀값을 새로 넣으면 소스가 바뀌어야 재배포가 새 버전에 묶인다(같으면 'No changes')
 const ANTHROPIC_API_KEY = defineSecret('ANTHROPIC_API_KEY');
 
 // 아래 export 보다 먼저 실행되어야 sub*/account* 콜러블도 이 옵션을 받는다.
