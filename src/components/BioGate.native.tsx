@@ -18,7 +18,7 @@ import {
   setAppLock, shouldOfferBio, takeManualLogin, takePasswordLogin, BioError,
 } from '../services/biometric';
 import { t as tx } from '../i18n';
-import { euRoOf } from '../utils/josa';
+import { euRoOf, eulReulOf } from '../utils/josa';
 
 export function BioGate() {
   const uid = useAuthStore((s) => s.user?.uid);
@@ -80,7 +80,7 @@ export function BioGate() {
       if (!(await shouldOfferBio(uid))) return;
       const sup = await bioSupport();
       const n = bioName(sup.kind);
-      showAlert(tx('{n}로 로그인', { n }), tx('다음부터 비밀번호 없이 {n}로 로그인할 수 있어요. 얼굴 · 지문 정보는 기기에만 있고 앱이나 서버로 오지 않습니다.', { n }), [
+      showAlert(tx('{n}{v} 로그인', { n, v: euRoOf(n) }), tx('다음부터 비밀번호 없이 {n}{v} 로그인할 수 있어요. 얼굴 · 지문 정보는 기기에만 있고 앱이나 서버로 오지 않습니다.', { n, v: euRoOf(n) }), [
         { text: '다시 보지 않기', onPress: () => { offerNever(); } },
         { text: '나중에', style: 'cancel', onPress: () => { offerLater(); } },
         {
@@ -88,7 +88,7 @@ export function BioGate() {
           onPress: async () => {
             try {
               await enableBioLogin();
-              showAlert('켰어요', tx('다음 로그인부터 {n}를 쓸 수 있어요. 설정에서 언제든 끌 수 있습니다.', { n }));
+              showAlert('켰어요', tx('다음 로그인부터 {n}{v} 쓸 수 있어요. 설정에서 언제든 끌 수 있습니다.', { n, v: eulReulOf(n) }));
             } catch (e) {
               if (e instanceof BioError && e.code === 'cancel') { offerLater(); return; }
               showAlert('켜지 못했어요', e instanceof BioError ? e.message : '잠시 후 설정에서 다시 해 주세요.');
