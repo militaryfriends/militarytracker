@@ -1,18 +1,19 @@
 /**
  * O3 현재 체형 상세 — 키·체중만 = 정확도 기본, + 허리 = 좋음, + 인바디 = 높음.
+ * 12/15: 첫머리에 카드 3장(인바디 있어요 / 허리 잴게요 / 줄자가 없어요)으로 길을 고르고, 고른 길의 칸만 보인다.
+ * '줄자가 없어요'는 경고 없이 넘어가고 결과 화면(/project/compare)에서 내 몸 맞추기가 펼쳐진다. 엔진은 그대로.
  * 입력이 늘 때마다 정확도 미터가 한 칸씩 차오른다(입력할수록 정확해진다는 걸 눈으로 보이게).
- * 허리는 권장(건너뛸 수 있다), 인바디는 토글(기본 꺼짐).
  */
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Switch, TextInput, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Text } from '../Text';
-import { webSwitch } from '../../ui/webSwitch';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { colors, themed, useThemeMode } from '../../theme';
-import { SPRING, haptic, PressableScale } from '../../ui';
+import { SPRING, haptic, PressableScale, PRESS_SCALE } from '../../ui';
 import { ACCURACY_LABEL, type Accuracy } from '../../utils/bodyComp';
 import { parseNum } from '../../utils/body';
-import type { InbodyDraft } from '../../stores/onboardDraft';
+import type { BodyWay, InbodyDraft } from '../../stores/onboardDraft';
+import { canNudge, scheduleWaistReminder } from '../../services/reminders';
 import { StepHead } from './basicSteps';
 import { o } from './styles';
 import { t } from '../../i18n';
@@ -27,6 +28,13 @@ export interface BodyErrors {
 }
 
 const LEVEL: Record<Accuracy, number> = { basic: 1, good: 2, high: 3 };
+
+/** 카드 3장(12/15 클라이언트 요청 — 허리 화면에서 막히는 사람이 많아서 첫머리에 고르게). 세 번째는 경고 없이 넘어간다 */
+const WAYS: { key: BodyWay; title: string; sub: string }[] = [
+  { key: 'inbody', title: '인바디 결과가 있어요', sub: '가장 정확해요 · 체지방률 · 골격근량을 넣어요' },
+  { key: 'waist', title: '허리를 잴게요', sub: '줄자 하나면 30초 · 키 · 체중만보다 정확해요' },
+  { key: 'none', title: '줄자가 없어요 — 일단 키 · 체중으로 시작', sub: '결과 화면에서 3D 몸을 내 몸과 비슷하게 맞춰요' },
+];
 
 export function AccuracyMeter({ accuracy, compact = false }: { accuracy: Accuracy; compact?: boolean }) {
   useThemeMode();
@@ -67,7 +75,7 @@ function Bar({ on }: { on: boolean }) {
 }
 
 export function StepBody({
-  num, total, waist, inbody, accuracy, errors, onWaist, onInbody, mismatch,
+  num, total, waist, inbody, accuracy, errors, onWaist, onInbody, mismatch, way, onWay,
 }: {
   num: number;
   total: number;
@@ -79,51 +87,90 @@ export function StepBody({
   errors: BodyErrors;
   onWaist: (v: string) => void;
   onInbody: (v: InbodyDraft) => void;
+  /** 고른 길(카드 3장, 12/15) — null 이면 아직 */
+  way: BodyWay | null;
+  onWay: (w: BodyWay) => void;
 }) {
   useThemeMode();
   const [guide, setGuide] = useState(false);
   const [inch, setInch] = useState('');
+  const [remind, setRemind] = useState<'idle' | 'ok' | 'denied'>('idle');
   const inchCm = parseNum(inch) * 2.54;
+
+  async function askRemind() {
+    haptic.select();
+    const r = await scheduleWaistReminder();
+    setRemind(r === 'ok' ? 'ok' : 'denied');
+  }
+
+  // 알림을 못 보내는 곳(웹 · 옛 빌드)에서는 버튼을 숨긴다
+  const remindBtn = canNudge() ? (
+    remind === 'ok' ? (
+      <Text style={s.remindOk} accessibilityLiveRegion="polite">{t('내일 아침 8시에 알려 드릴게요.')}</Text>
+    ) : (
+      <PressableScale style={s.remind} onPress={askRemind} accessibilityRole="button">
+        <Text style={s.remindTxt}>내일 아침 공복에 허리 재라고 알려 주기</Text>
+        {remind === 'denied' ? <Text style={s.remindSub}>알림이 꺼져 있어요. 휴대폰 설정에서 켜 주세요.</Text> : null}
+      </PressableScale>
+    )
+  ) : null;
 
   return (
     <View>
-      <StepHead num={num} total={total} q={'지금 몸을 조금 더\n정확하게 알려주세요'} />
-      <AccuracyMeter accuracy={accuracy} />
+      <StepHead num={num} total={total} q={'지금 몸을 어떻게\n알려주실래요?'} desc="하나를 골라 주세요. 나중에 내 정보에서 언제든 바꿀 수 있어요." />
 
-      <View style={s.labelRow}>
-        <Text style={o.label}>허리둘레 (cm) · 권장</Text>
-        <PressableScale onPress={() => setGuide(true)} hitSlop={10} accessibilityRole="button">
-          <Text style={s.link}>재는 법</Text>
-        </PressableScale>
+      <View style={s.ways}>
+        {WAYS.map((w) => {
+          const on = way === w.key;
+          return (
+            <PressableScale key={w.key} haptic="select" scaleTo={PRESS_SCALE.card} style={[s.way, on && s.wayOn]} onPress={() => onWay(w.key)}
+              accessibilityRole="radio" accessibilityState={{ selected: on }}>
+              <View style={{ flex: 1 }}>
+                <Text style={[s.wayTitle, on && s.wayTitleOn]}>{w.title}</Text>
+                <Text style={s.waySub}>{w.sub}</Text>
+              </View>
+              <View style={[s.radio, on && s.radioOn]}>{on ? <View style={s.radioDot} /> : null}</View>
+            </PressableScale>
+          );
+        })}
       </View>
-      <TextInput
-        style={[o.input, errors.waist && o.inputErr]}
-        placeholder={t('예: 84')} placeholderTextColor={colors.muted} keyboardType="decimal-pad"
-        value={waist} onChangeText={onWaist} accessibilityLabel={t('허리둘레 (cm)')}
-      />
-      {errors.waist ? <Text style={o.err}>{errors.waist}</Text> : <Text style={s.hint}>배꼽 높이에서, 숨을 내쉬고, 줄자가 파고들지 않게 재요. 바지 사이즈와 달라요.</Text>}
-      {!errors.waist && mismatch ? <Text style={o.warn} accessibilityLiveRegion="polite">{mismatch}</Text> : null}
-      {/* 11/23 체형 추정 오차 보완 2 — 허리가 없으면 키 · 체중만으로 추정해 근육형 · 복부형 오차가 커진다 */}
-      {!errors.waist && !waist.trim() && !inbody.on ? (
-        <Text style={o.warn}>허리를 비우면 키·체중만으로 추정해요. 근육이 많은 몸은 체지방이 높게, 배가 나온 몸은 낮게 나올 수 있어요.</Text>
+
+      {way ? <AccuracyMeter accuracy={accuracy} /> : null}
+
+      {way === 'waist' ? (
+        <View>
+          <View style={s.labelRow}>
+            <Text style={o.label}>허리둘레 (cm)</Text>
+            <PressableScale onPress={() => setGuide(true)} hitSlop={10} accessibilityRole="button">
+              <Text style={s.link}>재는 법</Text>
+            </PressableScale>
+          </View>
+          <TextInput
+            style={[o.input, errors.waist && o.inputErr]}
+            placeholder={t('예: 84')} placeholderTextColor={colors.muted} keyboardType="decimal-pad"
+            value={waist} onChangeText={onWaist} accessibilityLabel={t('허리둘레 (cm)')}
+          />
+          {errors.waist ? <Text style={o.err}>{errors.waist}</Text> : <Text style={s.hint}>배꼽 높이에서, 숨을 내쉬고, 줄자가 파고들지 않게 재요. 바지 사이즈와 달라요.</Text>}
+          {!errors.waist && mismatch ? <Text style={o.warn} accessibilityLiveRegion="polite">{mismatch}</Text> : null}
+          {!waist.trim() ? (
+            <>
+              <Text style={s.hint}>지금 줄자가 없으면 비워 두고 넘어가도 돼요 — 키 · 체중으로 먼저 계산해요.</Text>
+              {remindBtn}
+            </>
+          ) : null}
+        </View>
       ) : null}
 
-      <View style={s.toggle}>
-        <View style={{ flex: 1 }}>
-          <Text style={s.toggleTitle}>인바디 결과가 있어요</Text>
-          <Text style={s.toggleSub}>있으면 예측이 훨씬 정확해져요</Text>
+      {way === 'none' ? (
+        <View>
+          <Text style={s.noneTxt}>
+            키 · 체중으로 먼저 계산해요. 다음 화면에서 3D 몸을 거울 속 내 몸과 비슷하게 맞출 수 있어요(그림만 바뀌고 숫자는 그대로예요).
+          </Text>
+          {remindBtn}
         </View>
-        <Switch
-          value={inbody.on}
-          onValueChange={(v) => { haptic.select(); onInbody({ ...inbody, on: v }); }}
-          trackColor={{ false: colors.line2, true: colors.ink }}
-          thumbColor={inbody.on ? colors.bg : colors.mid}
-          {...webSwitch(colors.bg)}
-          accessibilityLabel={t('인바디 결과가 있어요')}
-        />
-      </View>
+      ) : null}
 
-      {inbody.on ? (
+      {way === 'inbody' ? (
         <View>
           <View style={o.grid2}>
             <View style={{ flex: 1 }}>
@@ -154,7 +201,9 @@ export function StepBody({
         <View style={s.sheet}>
           <Text style={s.sheetTitle}>허리둘레 재는 법</Text>
           <Text style={s.sheetTxt}>배꼽 높이에서, 숨을 편하게 내쉬고, 줄자가 파고들지 않게 잽니다.</Text>
-          <Text style={[o.label, { marginTop: 18 }]}>줄자가 없으면 — 바지 허리 사이즈(인치) × 2.54</Text>
+          <Text style={[o.label, { marginTop: 18 }]}>줄자가 없으면 — 끈이나 충전 케이블로</Text>
+          <Text style={s.sheetTxt}>배꼽 높이로 한 바퀴 감아 겹치는 곳을 손가락으로 잡고, 펴서 자로 재요. 자가 없으면 A4 용지 긴 변(29.7cm)으로 몇 번인지 세면 돼요.</Text>
+          <Text style={[o.label, { marginTop: 18 }]}>바지 허리 사이즈(인치) × 2.54</Text>
           <View style={s.inchRow}>
             <TextInput style={[o.input, { flex: 1 }]} placeholder={t('예: 32')} placeholderTextColor={colors.muted}
               keyboardType="decimal-pad" value={inch} onChangeText={setInch} accessibilityLabel={t('바지 허리 사이즈 (인치)')} />
@@ -198,12 +247,23 @@ const s = themed(() => StyleSheet.create({
   labelRow: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
   link: { fontSize: 12, color: colors.mid, fontWeight: '700', textDecorationLine: 'underline', marginBottom: 6 },
   hint: { fontSize: 11.5, color: colors.muted, marginTop: 6, lineHeight: 17 },
-  toggle: {
-    flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 22,
-    backgroundColor: colors.panel, borderRadius: 14, padding: 14, borderWidth: 1, borderColor: colors.line,
+  ways: { gap: 10, marginTop: 4, marginBottom: 18 },
+  way: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.panel, borderRadius: 20,
+    paddingVertical: 16, paddingHorizontal: 16, borderWidth: 1, borderColor: colors.line,
   },
-  toggleTitle: { fontSize: 14.5, fontWeight: '700', color: colors.ink },
-  toggleSub: { fontSize: 11.5, color: colors.muted, marginTop: 3 },
+  wayOn: { borderColor: colors.ink, backgroundColor: colors.panel2 },
+  wayTitle: { fontSize: 15, fontWeight: '700', color: colors.mid },
+  wayTitleOn: { color: colors.ink },
+  waySub: { fontSize: 12, color: colors.muted, marginTop: 4, lineHeight: 17 },
+  radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: colors.line2, alignItems: 'center', justifyContent: 'center' },
+  radioOn: { borderColor: colors.ink },
+  radioDot: { width: 11, height: 11, borderRadius: 6, backgroundColor: colors.ink },
+  noneTxt: { fontSize: 13, color: colors.mid, lineHeight: 20, marginTop: 14 },
+  remind: { marginTop: 14, borderRadius: 14, paddingVertical: 12, paddingHorizontal: 14, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.panel },
+  remindTxt: { fontSize: 13, fontWeight: '700', color: colors.ink },
+  remindSub: { fontSize: 11.5, color: colors.muted, marginTop: 4 },
+  remindOk: { fontSize: 12.5, color: colors.mid, marginTop: 14, fontWeight: '600' },
   scrim: { flex: 1, backgroundColor: colors.scrim },
   sheet: {
     backgroundColor: colors.panel, borderTopLeftRadius: 22, borderTopRightRadius: 22,

@@ -240,3 +240,37 @@ export async function scheduleSubNotices(sub: Subscription | null | undefined, a
     if (__DEV__) console.warn('[reminders:sub]', e);
   }
 }
+
+// ─── 허리 재기 알림(온보딩 '줄자가 없어요', 12/15) ────────────────────────────
+const WAIST_TAG = 'waist';
+
+/**
+ * 내일 아침 8시에 한 번 — "아침 공복에 허리를 재 보세요". 사용자가 버튼을 눌렀을 때만(권한도 그때 묻는다).
+ * 같은 알림이 이미 있으면 바꿔 단다.
+ */
+export async function scheduleWaistReminder(): Promise<'ok' | 'denied' | 'unsupported'> {
+  const n = notifications();
+  if (!n) return 'unsupported';
+  try {
+    if (await ensurePerm(n, true) !== 'granted') return 'denied';
+    const all = await n.getAllScheduledNotificationsAsync();
+    await Promise.all(all
+      .filter((x) => (x.content.data as { tag?: string } | undefined)?.tag === WAIST_TAG)
+      .map((x) => n.cancelScheduledNotificationAsync(x.identifier)));
+    const at = new Date();
+    at.setDate(at.getDate() + 1);
+    at.setHours(8, 0, 0, 0);
+    await n.scheduleNotificationAsync({
+      content: {
+        title: keepWords(tr('아침 공복, 허리 잴 시간이에요')),
+        body: keepWords(tr('배꼽 높이에서 숨을 내쉬고 재요. 내 몸 › 내 정보 › 허리둘레에 넣으면 숫자가 더 정확해져요.')),
+        data: { tag: WAIST_TAG, url: '/profile/edit' },
+      },
+      trigger: { type: n.SchedulableTriggerInputTypes.DATE, date: at, channelId: CH_REMIND },
+    });
+    return 'ok';
+  } catch (e) {
+    if (__DEV__) console.warn('[reminders]', e);
+    return 'unsupported';
+  }
+}

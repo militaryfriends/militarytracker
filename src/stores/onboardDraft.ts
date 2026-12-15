@@ -11,6 +11,9 @@ import { useAppStore } from './appStore';
 
 export type StepKey = 'sex' | 'age' | 'height' | 'weight' | 'body' | 'level' | 'place' | 'equip' | 'days' | 'food' | 'focus';
 
+/** 현재 체형 단계에서 고른 길(12/15 — 카드 3장): 인바디 · 허리 재기 · 둘 다 없음(키 · 체중으로 시작, 결과에서 그림으로 맞추기) */
+export type BodyWay = 'inbody' | 'waist' | 'none';
+
 export interface InbodyDraft {
   on: boolean;
   bf: string;
@@ -29,6 +32,8 @@ interface DraftState {
   profile: UserProfile;
   waist: string;
   inbody: InbodyDraft;
+  /** 현재 체형 단계 카드 — null 이면 아직 안 고름. 'none' 이면 결과 화면에서 내 몸 맞추기를 펼쳐 둔다 */
+  bodyWay: BodyWay | null;
   /** O2 선택 — null 이면 아직 */
   pick: GoalPick | null;
   /** "체형보다 운동 습관이 먼저예요" — O3 · O6~O8 을 건너뛰고 기존 루틴 선택으로 */
@@ -44,13 +49,14 @@ interface DraftState {
 
   patch: (p: Partial<Omit<DraftState, 'patch' | 'reset' | 'setProfile'>>) => void;
   setProfile: <K extends keyof UserProfile>(k: K, v: UserProfile[K]) => void;
-  reset: (seed?: Partial<Pick<DraftState, 'profile' | 'waist' | 'pick' | 'restart' | 'resume'>>) => void;
+  reset: (seed?: Partial<Pick<DraftState, 'profile' | 'waist' | 'pick' | 'restart' | 'resume' | 'bodyWay'>>) => void;
 }
 
 const empty = () => ({
   profile: DEFAULT_PROFILE,
   waist: '',
   inbody: { on: false, bf: '', smm: '', date: localDate() },
+  bodyWay: null,
   pick: null,
   habit: false,
   resume: null,

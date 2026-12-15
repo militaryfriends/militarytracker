@@ -20,7 +20,7 @@ import { useThemeMode } from '../../theme';
 import { showAlert } from '../../utils/alert';
 import { useAuthStore } from '../../stores/authStore';
 import { useAppStore } from '../../stores/appStore';
-import { useOnboardDraft, DEFAULT_PROFILE, type StepKey } from '../../stores/onboardDraft';
+import { useOnboardDraft, DEFAULT_PROFILE, type BodyWay, type StepKey } from '../../stores/onboardDraft';
 import { takeIntroSex } from '../../stores/introStore';
 import { validateField, validateProfile } from '../../utils/body';
 import { draftAccuracy, validateBodyDraft, waistWarn } from './draftInput';
@@ -119,6 +119,14 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
   }, [warm, sex]);
 
   const accuracy = useMemo(() => draftAccuracy(d), [d]);
+  // 현재 체형 카드 — 고른 적 없으면 넣어 둔 값(예전 초안 · 다시 계산)에서 짐작
+  const way: BodyWay | null = d.bodyWay ?? (d.inbody.on ? 'inbody' : d.waist.trim() ? 'waist' : null);
+  function pickWay(w: BodyWay) {
+    setBodyErr({});
+    if (w === 'inbody') d.patch({ bodyWay: w, inbody: { ...d.inbody, on: true } });
+    else if (w === 'waist') d.patch({ bodyWay: w, inbody: { ...d.inbody, on: false } });
+    else d.patch({ bodyWay: w, waist: '', inbody: { ...d.inbody, on: false } });
+  }
 
   function go(delta: number) {
     setBodyErr({});
@@ -142,6 +150,8 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
         return;
       }
       setBodyErr({});
+      // 허리를 고르고 비워 둔 채 넘기면 '줄자가 없어요'와 같다 — 결과 화면에서 내 몸 맞추기를 펼친다
+      if (way === 'waist' && !d.waist.trim()) d.patch({ bodyWay: 'none' });
     }
     if (key === 'focus') {
       const err = validateProfile(d.profile);
@@ -159,6 +169,8 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
   const canNext = key === 'age' || key === 'height' || key === 'weight' ? !!String(d.profile[key]).trim()
     // 홈트는 기구를 하나라도(맨몸만 포함) 골라야 다음
     : key === 'equip' ? d.profile.env === 'gym' || equipFits('home', d.profile.equip)
+    // 현재 체형은 카드 하나를 골라야 다음(세 번째 '줄자가 없어요'가 건너뛰기 역할)
+    : key === 'body' ? way !== null
     : true;
   const isLastInput = key === 'focus';
   const num = idx + 1;
@@ -199,6 +211,8 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
               mismatch={waistWarn(d)}
               onWaist={(v) => { d.patch({ waist: v }); setBodyErr({}); }}
               onInbody={(v) => { d.patch({ inbody: v }); setBodyErr({}); }}
+              way={way}
+              onWay={pickWay}
             />
           )}
           {key === 'level' && <StepLevel p={d.profile} update={d.setProfile} num={num} total={total} />}
@@ -223,7 +237,7 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
             accessibilityRole="button"
             accessibilityState={{ disabled: !canNext }}
           >
-            <Text style={o.nextTxt}>{isLastInput ? '내 몸 계산하기' : key === 'body' && !d.waist.trim() && !d.inbody.on ? '건너뛰기' : '다음'}</Text>
+            <Text style={o.nextTxt}>{isLastInput ? '내 몸 계산하기' : key === 'body' && way === 'waist' && !d.waist.trim() ? '건너뛰기' : '다음'}</Text>
           </PressableScale>
         </View>
       </KeyboardAvoidingView>
