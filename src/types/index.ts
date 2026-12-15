@@ -34,6 +34,10 @@ export interface Subscription {
   waitlist?: 'eligible' | 'claimed' | 'none';
   /** 대기자 무료 일수(90 = 3개월, 30 = 1개월) */
   waitlistDays?: number;
+  /** 요금제 — 'max' 면 맥스(₩19,900), 없으면 프리미엄(유료일 때). 서버만 쓴다(12/15) */
+  plan?: 'max';
+  /** 이 시각까지는 맥스(지인 테스터 · 대기자 무료 기간) */
+  maxUntil?: string;
 }
 
 /**

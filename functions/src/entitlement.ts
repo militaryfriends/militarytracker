@@ -15,7 +15,7 @@ import { HttpsError, CallableRequest } from 'firebase-functions/v2/https';
 if (!getApps().length) initializeApp();
 export const db = getFirestore();
 
-export type Feature = 'ai_plan' | 'ai_coach' | 'ai_diet' | 'routine_reco' | 'body_project';
+export type Feature = 'ai_plan' | 'ai_coach' | 'ai_diet' | 'routine_reco' | 'body_project' | 'photo_meal';
 
 export const FEATURE_LABEL: Record<Feature, string> = {
   ai_plan: 'AI 개인화 플랜',
@@ -23,7 +23,17 @@ export const FEATURE_LABEL: Record<Feature, string> = {
   ai_diet: 'AI 식단',
   routine_reco: '루틴 추천',
   body_project: '내 변화 프로젝트',
+  photo_meal: '사진으로 기록',
 };
+
+/**
+ * 요금제(12/15 클라 결정): 무료 · 프리미엄 ₩9,900(`mt_pro_monthly` — 예전 '프로' 그대로) · 맥스 ₩19,900(`mt_max_monthly`).
+ * tier 는 예전처럼 'pro'(= 유료) 하나로 두고, 맥스는 sub.plan === 'max' 로 얹는다 — 옛 앱은 plan 을 몰라도 유료 기능이 그대로 돈다.
+ * 맥스 전용 기능 사본: src/config/entitlements.ts MAX_FEATURES.
+ */
+export const MAX_FEATURES: readonly Feature[] = ['photo_meal'];
+/** 맥스 스토어 상품 · RevenueCat 권한 */
+export const MAX_PRODUCT = 'mt_max_monthly';
 
 export type PlanTier = 'free' | 'pro';
 export type SubStatus = 'none' | 'trial' | 'active' | 'grace' | 'expired' | 'canceled';
@@ -45,6 +55,10 @@ export interface Subscription {
   waitlist?: 'eligible' | 'claimed' | 'none';
   /** 대기자 무료 일수(명단 값 — 90 = 3개월, 30 = 1개월) */
   waitlistDays?: number;
+  /** 요금제 — 'max' 면 맥스, 없으면 프리미엄(유료일 때). 12/15 */
+  plan?: 'max';
+  /** 이 시각까지는 상품과 상관없이 맥스(지인 테스터 · 대기자 무료 기간 — 대표 12/15 "테스터는 맥스") */
+  maxUntil?: string;
 }
 
 /** 형식이 깨진 expiresAt 에 쓰는 "이미 만료" 값 */
@@ -88,7 +102,16 @@ export function normalizeSub(raw: unknown): Subscription {
     ...(d.waitlist === 'eligible' || d.waitlist === 'claimed' || d.waitlist === 'none' ? { waitlist: d.waitlist } : {}),
     ...(typeof d.waitlistDays === 'number' && Number.isFinite(d.waitlistDays) && d.waitlistDays > 0
       ? { waitlistDays: Math.round(d.waitlistDays) } : {}),
+    ...(d.plan === 'max' ? { plan: 'max' as const } : {}),
+    ...(typeof d.maxUntil === 'string' && Number.isFinite(Date.parse(d.maxUntil)) ? { maxUntil: d.maxUntil } : {}),
   };
+}
+
+/** 지금 맥스인가 — 유료이면서 plan 이 max 이거나, 맥스 기간(maxUntil) 안 */
+export function isMaxSub(sub: Subscription | null | undefined, now = Date.now()): boolean {
+  if (!isProSub(sub, now)) return false;
+  if (sub!.plan === 'max') return true;
+  return !!sub!.maxUntil && Date.parse(sub!.maxUntil) > now;
 }
 
 export function isProSub(sub: Subscription | null | undefined, now = Date.now()): boolean {
@@ -103,6 +126,8 @@ export interface Account {
   sub: Subscription;
   isAdmin: boolean;
   pro: boolean;
+  /** 맥스(관리자 포함) — 코치 하루 30회 · 사진으로 기록 */
+  max: boolean;
 }
 
 /** 커스텀 클레임 admin — 보안 규칙(isAdmin)과 같은 기준으로 본다 */
@@ -122,7 +147,7 @@ export async function loadAccount(uid: string, adminClaim = false): Promise<Acco
   const data = snap.exists ? snap.data() : undefined;
   const sub = normalizeSub(data?.sub);
   const isAdmin = adminClaim || data?.role === 'admin';
-  return { sub, isAdmin, pro: isAdmin || isProSub(sub) };
+  return { sub, isAdmin, pro: isAdmin || isProSub(sub), max: isAdmin || isMaxSub(sub) };
 }
 
 /** '코치' → '코치는', '플랜' → '플랜은' — 받침 유무로 조사를 고른다 (앱 subscribe.tsx 의 eun 과 같은 규칙) */
@@ -139,11 +164,12 @@ function eun(word: string): string {
 export async function requirePro(req: CallableRequest, feature: Feature): Promise<Account & { uid: string }> {
   const uid = requireAuth(req);
   const acc = await loadAccount(uid, hasAdminClaim(req));
-  if (acc.pro) return { ...acc, uid };
+  const needMax = MAX_FEATURES.includes(feature);
+  if (needMax ? acc.max : acc.pro) return { ...acc, uid };
   throw new HttpsError(
     'permission-denied',
-    `${eun(FEATURE_LABEL[feature])} 구독 기능입니다.`,
-    { reason: 'subscription_required', feature }
+    needMax ? `${eun(FEATURE_LABEL[feature])} 맥스 요금제 기능입니다.` : `${eun(FEATURE_LABEL[feature])} 구독 기능입니다.`,
+    { reason: 'subscription_required', feature, plan: needMax ? 'max' : 'premium' }
   );
 }
 

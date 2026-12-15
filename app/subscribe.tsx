@@ -11,7 +11,7 @@ import { Screen, TopBar, Body, SectionLabel, PrimaryBtn, useSafeBack } from '../
 import { showAlert } from '../src/utils/alert';
 import { useAuthStore } from '../src/stores/authStore';
 import { useEntitlement } from '../src/hooks/useEntitlement';
-import { PRODUCTS, TRIAL_DAYS, NO_CARD_TRIAL, PRO_NAME, LEGAL } from '../src/config/entitlements';
+import { PRODUCTS, TRIAL_DAYS, NO_CARD_TRIAL, PRO_NAME, LEGAL, MAX_PRODUCT, COACH_PER_DAY, type SubProduct } from '../src/config/entitlements';
 import {
   purchase, restore, startTrial, redeemPromo, canPurchase, getOfferings, manageSubscriptionUrl,
   startWaitlistOffer, finishWaitlistRedeem, openRedeemSheet,
@@ -34,19 +34,89 @@ import { t } from '../src/i18n';
 
 type Busy = null | 'buy' | 'trial' | 'promo' | 'restore' | 'waitlist';
 
-/** 구독하면 열리는 것 — 한 줄씩, 그 사람의 숫자로(검수 3-1). 코치 하루 10번은 서버 한도(quota.ts)와 같아야 한다 */
+/** 구독하면 열리는 것 — 한 줄씩, 그 사람의 숫자로(검수 3-1). 코치 횟수는 서버 한도(quota.ts)와 같아야 한다 */
 const PITCH = (days?: number, kcal?: number): [string, string][] => [
   ['매일 할 운동', t('내 몸 · 장소 · 주 {v}일에 맞춘 분할과 세트', { v: days ?? 3 })],
   ['매일 먹을 것', kcal ? t('하루 {n}kcal을 끼니마다 g 단위로', { n: kcal.toLocaleString('ko-KR') }) : '하루 칼로리를 끼니마다 g 단위로'],
-  ['물어보면 답하는 코치', '내 기록을 보고, 하루 10번'],
+  ['물어보면 답하는 코치', t('내 기록을 보고, 하루 {a}번(맥스 {b}번)', { a: COACH_PER_DAY.premium, b: COACH_PER_DAY.max })],
   ['4주마다 체크인', '체중을 넣으면 지금 몸이 바뀝니다'],
 ];
+
+type Col = 'free' | 'premium' | 'max';
+/**
+ * 요금제 비교표(12/15 클라 요청 — 결제 화면엔 세 개 나란히). 무료 · 프리미엄 · 맥스 칸, 고른 칸이 밝아진다.
+ * 칸 값: true = 됨, false = 안 됨, 글자 = 그 값. 코치 횟수는 서버 한도와 같게(COACH_PER_DAY).
+ */
+const ROWS = (): [string, [boolean | string, boolean | string, boolean | string]][] => [
+  ['종목별 자세 영상 · 정석 루틴', [true, true, true]],
+  ['운동 · 체중 기록', [true, true, true]],
+  ['내 변화 프로젝트(예상 몸 · 4주 체크인)', [false, true, true]],
+  ['맞춤 운동 플랜 · AI 식단', [false, true, true]],
+  ['AI 코치', [false, t('하루 {n}회', { n: COACH_PER_DAY.premium }), t('하루 {n}회', { n: COACH_PER_DAY.max })]],
+  ['사진으로 칼로리 추정', [false, false, true]],
+];
+
+function PlanTable({ products, picked, current, onPick, selectable }: {
+  products: SubProduct[];
+  picked: string;
+  /** 지금 쓰는 요금제 — '지금' 표시 */
+  current: Col;
+  onPick: (id: string) => void;
+  /** 결제할 수 있을 때만 칸을 고를 수 있다 */
+  selectable: boolean;
+}) {
+  useThemeMode();
+  const prem = products.find((p) => p.id !== MAX_PRODUCT) ?? PRODUCTS[0];
+  const max = products.find((p) => p.id === MAX_PRODUCT) ?? PRODUCTS[1];
+  const cols: { key: Col; name: string; price: string; id?: string; off?: boolean }[] = [
+    { key: 'free', name: '무료', price: '₩0' },
+    { key: 'premium', name: '프리미엄', price: prem.price, id: prem.id, off: prem.unavailable },
+    { key: 'max', name: '맥스', price: max.price, id: max.id, off: max.unavailable },
+  ];
+  const on = (c: (typeof cols)[number]) => !!c.id && c.id === picked;
+  const pick = (c: (typeof cols)[number]) => {
+    if (!selectable || !c.id || c.off || c.key === current) return;
+    onPick(c.id);
+  };
+  return (
+    <View style={s.table} accessibilityRole="none">
+      <View style={s.tRow}>
+        <View style={s.tLabelCell} />
+        {cols.map((c) => (
+          <PressableScale key={c.key} haptic="select" dimDisabled={false} disabled={!selectable || !c.id || c.off || c.key === current}
+            style={[s.tHead, on(c) && s.tColOn]} onPress={() => pick(c)}
+            accessibilityRole="button" accessibilityState={{ selected: on(c), disabled: !c.id || !!c.off }}
+            accessibilityLabel={t('{name} {price}', { name: c.name, price: c.price })}>
+            <Text style={[s.tName, on(c) && s.tNameOn]}>{c.name}</Text>
+            <Text style={[s.tPrice, on(c) && s.tNameOn]} numberOfLines={1} adjustsFontSizeToFit>{c.price}</Text>
+            <Text style={s.tPer}>{c.key === 'free' ? ' ' : c.off ? '준비 중' : '/월'}</Text>
+            {c.key === current ? <Text style={s.tNow}>지금</Text> : null}
+          </PressableScale>
+        ))}
+      </View>
+      {ROWS().map(([label, vals]) => (
+        <View key={label} style={s.tRow}>
+          <View style={s.tLabelCell}><Text style={s.tLabel}>{label}</Text></View>
+          {vals.map((v, i) => (
+            <PressableScale key={i} haptic={false} scaleTo={1} dimDisabled={false} disabled={!selectable || !cols[i].id}
+              style={[s.tCell, on(cols[i]) && s.tColOn]} onPress={() => pick(cols[i])} accessibilityRole="text">
+              {v === true ? <Text style={[s.tYes, on(cols[i]) && s.tNameOn]}>✓</Text>
+                : v === false ? <Text style={s.tNo}>–</Text>
+                : <Text style={[s.tVal, on(cols[i]) && s.tNameOn]}>{v}</Text>}
+            </PressableScale>
+          ))}
+        </View>
+      ))}
+      <Text style={s.tFoot}>사진 칼로리는 사진으로 어림한 추정값이에요. 먹은 양 · 조리법에 따라 실제와 다를 수 있어요.</Text>
+    </View>
+  );
+}
 
 export default function SubscribeScreen() {
   useThemeMode();
   const router = useRouter();
   const goBack = useSafeBack();
-  const { f, project, tkg, tm } = useLocalSearchParams<{ f?: string; project?: string; tkg?: string; tm?: string }>();
+  const { f, project, tkg, tm, plan: planQ } = useLocalSearchParams<{ f?: string; project?: string; tkg?: string; tm?: string; plan?: string }>();
   const analysis = useAppStore((st) => st.analysis);
   // O8 에서 고른 프로젝트 — 위에 요약을 보여 주고, 구독이 되면 바로 프로젝트를 시작한다
   // 카드는 입력으로 다시 계산한다(프로젝트 화면 · 서버와 같은 값) — 저장된 옛 분석에도 카드 4장이 있다
@@ -86,21 +156,32 @@ export default function SubscribeScreen() {
   const dayKcal = calcBodyStats(profile, weights, bodyProject)?.kcal ?? chosen?.nutrition.kcal;
   const patchUser = useAuthStore((s) => s.patchUser);
   const isAdmin = useAuthStore((s) => s.user?.role === 'admin');
-  const { sub, pro, left } = useEntitlement();
+  const { sub, pro, max, plan, left } = useEntitlement();
+  // 프리미엄(스토어 구독)에서 맥스로 올리기 — 결제창 · 가격표를 그대로 쓰되 맥스만 고를 수 있다
+  const upgrade = pro && !max && !isAdmin;
   // 결제 SDK 연결 전엔 가격표·구매·복원·코드 입력을 숨긴다 (심사 거절 사유)
   const storeReady = STORE_BILLING_READY && Platform.OS !== 'web';
 
   const { width } = useScreenSize();
   const avW = Math.round(Math.min(150, (Math.min(width, 480) - 48) / 2));
   // 요금제는 월간 하나(₩9,900). 스토어 가격을 받으면 그 값으로 바꿔 보여 준다
-  const [products, setProducts] = useState(PRODUCTS);
-  const [picked, setPicked] = useState(PRODUCTS.find((p) => p.best)?.id ?? PRODUCTS[0].id);
+  const [products, setProducts] = useState<SubProduct[]>([...PRODUCTS]);
+  // 처음 고른 칸: 사진 기록에서 왔거나 ?plan=max · 프리미엄 사용자(올리기)면 맥스, 아니면 '추천' 칸
+  const [picked, setPicked] = useState(
+    f === 'photo_meal' || planQ === 'max' || (pro && !max) ? MAX_PRODUCT
+      : planQ === 'premium' ? PRODUCTS[0].id : (PRODUCTS.find((p) => p.best)?.id ?? PRODUCTS[0].id),
+  );
   useEffect(() => {
-    if (!storeReady || pro) return;
+    if (!storeReady || max) return;
     let alive = true;
-    getOfferings().then((list) => { if (alive) setProducts(list); }).catch(() => {});
+    getOfferings().then((list) => {
+      if (!alive) return;
+      setProducts(list);
+      // 고른 상품이 스토어에 아직 없으면(맥스 콘솔 등록 전) 살 수 있는 칸으로
+      setPicked((cur) => (list.find((p) => p.id === cur && !p.unavailable) ? cur : (list.find((p) => !p.unavailable)?.id ?? cur)));
+    }).catch(() => {});
     return () => { alive = false; };
-  }, [storeReady, pro]);
+  }, [storeReady, max]);
   // 코드 · 대기자 휴대폰 번호 입력은 웹에서만 (앱 안의 자체 잠금 해제 수단은 스토어 정책 위반)
   const codeOpen = Platform.OS === 'web';
   const [code, setCode] = useState('');
@@ -110,7 +191,11 @@ export default function SubscribeScreen() {
   // 2026-11-28 부터는 그것도 닫았다(NO_CARD_TRIAL) — 무료 기간도 결제 수단을 등록해야 시작한다
   const trialAvailable = NO_CARD_TRIAL && TRIAL_DAYS > 0 && !sub.trialUsed && !pro && !storeReady;
   const pickedProduct = products.find((p) => p.id === picked) ?? products[0];
-  const storeTrial = pickedProduct?.trial;
+  const pickedName = pickedProduct.id === MAX_PRODUCT ? '맥스' : '프리미엄';
+  // 올리기는 체험이 없다(이미 구독 중)
+  const storeTrial = upgrade ? undefined : pickedProduct?.trial;
+  // 대기자 무료 기간은 프리미엄 상품으로 받고, 그 기간 동안은 맥스를 쓴다(서버 maxUntil) — 무료 뒤 가격은 프리미엄 값
+  const premiumProduct = products.find((p) => p.id !== MAX_PRODUCT) ?? PRODUCTS[0];
   const manageUrl = manageSubscriptionUrl(sub.source, sub.productId);
   // 사전 신청(대기자) 무료 자격 — 스토어 결제창에서 결제 수단을 등록해야 무료 기간이 시작된다(2026-11-28)
   const wl = pro ? null : waitlistOffer(sub);
@@ -261,11 +346,14 @@ export default function SubscribeScreen() {
             </View>
           ))}
         </View>
-        <Text style={s.freeLine}>구독 없이도: 정석 루틴 · 세트 기록 · 종목별 자세 영상</Text>
+
+        {/* 요금제 세 칸 나란히(12/15) — 결제할 수 있으면 칸을 눌러 고른다 */}
+        <PlanTable products={products} picked={picked} current={isAdmin ? 'max' : plan}
+          onPick={setPicked} selectable={storeReady && !wl && (!pro || upgrade)} />
 
         {pro && (sub.status !== 'trial' || isAdmin) ? (
           <View style={s.activeBox}>
-            <Text style={s.activeLabel}>{isAdmin && !isProSub(sub) ? '관리자 계정' : SUB_STATUS_LABEL[sub.status]}</Text>
+            <Text style={s.activeLabel}>{isAdmin && !isProSub(sub) ? '관리자 계정' : t('{plan} · {status}', { plan: max ? '맥스' : '프리미엄', status: SUB_STATUS_LABEL[sub.status] })}</Text>
             <Text style={s.activeTxt}>
               {isAdmin && !isProSub(sub)
                 ? '모든 기능을 제한 없이 사용합니다. 결제 시험은 일반 계정으로 해 주세요.'
@@ -306,7 +394,7 @@ export default function SubscribeScreen() {
         {wl ? (
           <View style={s.wlBox}>
             <Text style={s.wlTitle}>대기자 명단에 있으시네요!</Text>
-            <Text style={s.wlTxt}>{t('결제 수단을 등록하시면 {wlLabel}이 무료로 지급됩니다. 언제든 취소하실 수 있습니다.', { wlLabel })}</Text>
+            <Text style={s.wlTxt}>{t('결제 수단을 등록하시면 {wlLabel} 맥스가 무료로 지급됩니다. 언제든 취소하실 수 있습니다.', { wlLabel })}</Text>
             {!storeReady ? <Text style={s.wlSub}>결제 수단 등록은 iOS·Android 앱에서 할 수 있어요.</Text> : null}
             {storeReady ? (
               <>
@@ -319,7 +407,7 @@ export default function SubscribeScreen() {
                 />
                 {/* 무료 기간 뒤 가격 · 자동 결제는 버튼 가까이 꼭 적는다(스토어 심사 — Apple 3.1.2) */}
                 <Text style={s.trialNote}>
-                  {t('{wlLabel} 무료 후 매월 {price} 자동 결제 · 무료 기간에 취소하면 결제되지 않습니다', { wlLabel, price: pickedProduct.price })}
+                  {t('{wlLabel} 맥스 무료 후 프리미엄 매월 {price} 자동 결제 · 무료 기간에 취소하면 결제되지 않습니다', { wlLabel, price: premiumProduct.price })}
                 </Text>
               </>
             ) : null}
@@ -340,40 +428,24 @@ export default function SubscribeScreen() {
           </View>
         ) : null}
 
-        {!pro && !wl && storeReady && (
+        {((!pro && !wl) || upgrade) && storeReady && (
           <>
-            <SectionLabel>플랜 선택</SectionLabel>
-            {products.map((p) => {
-              const on = picked === p.id;
-              return (
-                <PressableScale scaleTo={PRESS_SCALE.card}
-                  key={p.id}
-                  style={[s.plan, on && s.planOn]}
-                  onPress={() => setPicked(p.id)}
-                >
-                  <View style={{ flex: 1 }}>
-                    <View style={s.planHead}>
-                      <Text style={[s.planLabel, on && s.planLabelOn]}>{p.label}</Text>
-                      {p.best && <View style={s.bestTag}><Text style={s.bestTxt}>추천</Text></View>}
-                    </View>
-                    {p.note ? <Text style={s.planNote}>{p.note}</Text> : null}
-                  </View>
-                  <Text style={[s.planPrice, on && s.planPriceOn]}>
-                    {p.price}<Text style={s.planPeriod}>{p.period}</Text>
-                  </Text>
-                </PressableScale>
-              );
-            })}
-
             <PrimaryBtn
-              label={storeTrial ? t('{storeTrial} 무료로 시작하기', { storeTrial }) : t('월 {replace}원으로 시작하기', { replace: pickedProduct.price.replace('₩', '') })}
+              label={upgrade
+                ? t('맥스로 올리기 · 월 {price}', { price: pickedProduct.price })
+                : storeTrial ? t('{name} {storeTrial} 무료로 시작하기', { name: pickedName, storeTrial })
+                : t('{name} 월 {price}으로 시작하기', { name: pickedName, price: pickedProduct.price })}
               loading={busy === 'buy'}
-              disabled={!!busy || !canPurchase()}
-              onPress={() => run('buy', () => purchase(picked), storeTrial ? t('{storeTrial} 무료 체험이 시작되었습니다.', { storeTrial }) : '구독이 시작되었습니다.')}
-              style={{ marginTop: 6 }}
+              disabled={!!busy || !canPurchase() || !!pickedProduct.unavailable || (upgrade && pickedProduct.id !== MAX_PRODUCT)}
+              onPress={() => run('buy',
+                () => purchase(picked, upgrade ? { upgradeFrom: sub.source === 'android' || sub.source === 'ios' ? sub.productId : null } : undefined),
+                upgrade ? '맥스로 바뀌었습니다.' : storeTrial ? t('{storeTrial} 무료 체험이 시작되었습니다.', { storeTrial }) : '구독이 시작되었습니다.')}
+              style={{ marginTop: 14 }}
             />
             <Text style={s.trialNote}>
-              {storeTrial
+              {upgrade
+                ? t('지금 구독이 바로 맥스로 바뀌고, 매월 {price} 자동 결제 · 남은 기간 요금은 스토어가 계산합니다', { price: pickedProduct.price })
+                : storeTrial
                 ? t('처음 구독하면 {storeTrial} 무료, 이후 매월 {price} 자동 결제 · 체험 중 해지하면 결제되지 않습니다', { storeTrial, price: pickedProduct.price })
                 : t('매월 {price} 자동 결제 · 언제든 해지할 수 있습니다', { price: pickedProduct.price })}
             </Text>
@@ -550,6 +622,22 @@ const s = themed(() => StyleSheet.create({
   },
   freeTxt: { fontSize: 12.5, color: colors.mid, lineHeight: 19 },
 
+  table: { marginTop: 22, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 12 },
+  tRow: { flexDirection: 'row', alignItems: 'stretch' },
+  tLabelCell: { flex: 1.25, justifyContent: 'center', paddingVertical: 10, paddingRight: 6, borderBottomWidth: 1, borderBottomColor: colors.line },
+  tLabel: { fontSize: 12.5, color: colors.mid, lineHeight: 17 },
+  tHead: { flex: 1, alignItems: 'center', paddingTop: 10, paddingBottom: 8, borderTopLeftRadius: 14, borderTopRightRadius: 14 },
+  tColOn: { backgroundColor: colors.panel2 },
+  tName: { fontSize: 13, fontWeight: '800', color: colors.mid },
+  tNameOn: { color: colors.ink },
+  tPrice: { fontSize: 15, fontWeight: '800', color: colors.mid, marginTop: 4, letterSpacing: -0.3 },
+  tPer: { fontSize: 10.5, color: colors.muted, marginTop: 1 },
+  tNow: { fontSize: 10, fontWeight: '800', color: colors.mid, marginTop: 4 },
+  tCell: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.line },
+  tYes: { fontSize: 15, fontWeight: '800', color: colors.mid },
+  tNo: { fontSize: 14, color: colors.muted },
+  tVal: { fontSize: 11.5, fontWeight: '700', color: colors.mid, textAlign: 'center' },
+  tFoot: { fontSize: 11, color: colors.muted, marginTop: 10, lineHeight: 16 },
   plan: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
     backgroundColor: colors.panel, borderRadius: 16, padding: 16,

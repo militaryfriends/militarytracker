@@ -59,8 +59,22 @@ export function normalizeSub(raw: unknown): Subscription {
     ...(d.waitlist === 'eligible' || d.waitlist === 'claimed' || d.waitlist === 'none' ? { waitlist: d.waitlist } : {}),
     ...(typeof d.waitlistDays === 'number' && Number.isFinite(d.waitlistDays) && d.waitlistDays > 0
       ? { waitlistDays: Math.round(d.waitlistDays) } : {}),
+    ...(d.plan === 'max' ? { plan: 'max' as const } : {}),
+    ...(typeof d.maxUntil === 'string' && Number.isFinite(Date.parse(d.maxUntil)) ? { maxUntil: d.maxUntil } : {}),
   };
 }
+
+/** 지금 맥스인가 — 서버 isMaxSub 와 같은 규칙(유료 + plan max 또는 맥스 기간 안) */
+export function isMaxSub(sub: Subscription | null | undefined, now = Date.now()): boolean {
+  if (!isProSub(sub, now)) return false;
+  if (sub!.plan === 'max') return true;
+  return !!sub!.maxUntil && Date.parse(sub!.maxUntil) > now;
+}
+
+/** 요금제 이름 — 무료 · 프리미엄 · 맥스 */
+export type PlanName = 'free' | 'premium' | 'max';
+export const planOf = (sub: Subscription | null | undefined, now = Date.now()): PlanName =>
+  isMaxSub(sub, now) ? 'max' : isProSub(sub, now) ? 'premium' : 'free';
 
 /** 남은 일수 — 0 이하이거나 무기한이면 null */
 export function daysLeft(sub: Subscription | null | undefined, now = Date.now()): number | null {

@@ -107,7 +107,7 @@ function asSubRequired(e: unknown): SubscriptionRequired | null {
 }
 
 /** 한도 종류 — functions/src/quota.ts 의 QuotaKind 와 같은 값 */
-export type QuotaKind = 'coach' | 'plan' | 'diet' | 'report';
+export type QuotaKind = 'coach' | 'plan' | 'diet' | 'report' | 'photo';
 
 /** AI 사용 한도를 다 썼다 — 코치·플랜·식단(하루), 체크인 리포트(월). kind 로 구분한다 */
 export class QuotaExceeded extends Error {
@@ -130,7 +130,8 @@ function asQuotaExceeded(e: unknown): QuotaExceeded | null {
   const kind: QuotaKind | null = d?.reason === 'coach_quota_exceeded' ? 'coach'
     : d?.reason === 'plan_quota_exceeded' ? 'plan'
     : d?.reason === 'diet_quota_exceeded' ? 'diet'
-    : d?.reason === 'report_quota_exceeded' ? 'report' : null;
+    : d?.reason === 'report_quota_exceeded' ? 'report'
+    : d?.reason === 'photo_quota_exceeded' ? 'photo' : null;
   if (!kind) return null;
   return new QuotaExceeded(err.message || 'AI 사용 한도를 모두 사용했습니다.', Number(d?.limit) || 0, kind);
 }

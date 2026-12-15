@@ -18,10 +18,12 @@
 import { HttpsError } from 'firebase-functions/v2/https';
 import { db } from './entitlement';
 
-export type QuotaKind = 'coach' | 'plan' | 'diet' | 'report';
+export type QuotaKind = 'coach' | 'plan' | 'diet' | 'report' | 'photo';
 
 interface QuotaRule {
   limit: number;
+  /** 맥스 요금제 한도(12/15) — 없으면 limit 그대로 */
+  maxLimit?: number;
   /** month = 한국 시간 기준 달, day = 한국 시간 기준 날 */
   period: 'month' | 'day';
   /** 앱이 판별하는 details.reason — 코치는 기존 값을 유지한다 */
@@ -30,7 +32,10 @@ interface QuotaRule {
 }
 
 export const QUOTA: Record<QuotaKind, QuotaRule> = {
-  coach: { limit: 10, period: 'day', reason: 'coach_quota_exceeded', label: '오늘의 코치 대화' },
+  // 프리미엄 하루 10 · 맥스 하루 30(12/15 클라 결정 — "한 달 30" 은 하루 1번꼴이라 하루 기준으로)
+  coach: { limit: 10, maxLimit: 30, period: 'day', reason: 'coach_quota_exceeded', label: '오늘의 코치 대화' },
+  // 사진으로 기록(맥스 전용) — 사진 한 장 원가는 코치 답과 비슷(1원 안쪽 어림, 실측 전)
+  photo: { limit: 0, maxLimit: 10, period: 'day', reason: 'photo_quota_exceeded', label: '오늘의 사진 기록' },
   plan: { limit: 2, period: 'day', reason: 'plan_quota_exceeded', label: '오늘의 AI 플랜 생성' },
   diet: { limit: 3, period: 'day', reason: 'diet_quota_exceeded', label: '오늘의 AI 식단 생성' },
   // 체크인은 4주마다라 달력 한 달에 두 번 들 수 있다. 다 써도 체크인은 템플릿 리포트로 끝난다(aiReport)
@@ -42,6 +47,8 @@ export const QUOTA: Record<QuotaKind, QuotaRule> = {
  * (구독료 9,900원 · 남는 돈 약 7,650원보다 원가가 커지지 않게). 원가는 aiCost/{uid} — index.ts addCost.
  */
 export const AI_MONTHLY_CAP_WON = 5000;
+/** 맥스(₩19,900)는 상한도 두 배 */
+export const AI_MONTHLY_CAP_WON_MAX = 10000;
 export const COACH_OVER_BUDGET = 3;
 
 /** 앱과 공유하는 값 — 코치 화면이 남은 횟수를 표시한다 (하루 기준) */
@@ -79,25 +86,29 @@ function readUsage(data: FirebaseFirestore.DocumentData | undefined, kind: Quota
   return raw.period === periodKey(rule.period) ? Math.max(0, Number(raw.count) || 0) : 0;
 }
 
+const limitOf = (kind: QuotaKind, max: boolean) => (max && QUOTA[kind].maxLimit != null ? QUOTA[kind].maxLimit! : QUOTA[kind].limit);
 const unlimited = (kind: QuotaKind): Quota => ({
-  used: 0, limit: QUOTA[kind].limit, remaining: QUOTA[kind].limit, unlimited: true,
+  used: 0, limit: limitOf(kind, true), remaining: limitOf(kind, true), unlimited: true,
 });
 
 /**
  * AI 를 부르기 *전에* 자리를 선점한다. 한도를 넘었으면 resource-exhausted 로 끊는다.
  * 트랜잭션이라 동시에 100개를 보내도 100번째 이후는 전부 막힌다.
  */
-export async function consumeQuota(uid: string, kind: QuotaKind, isAdmin: boolean): Promise<Quota> {
+export async function consumeQuota(uid: string, kind: QuotaKind, isAdmin: boolean, max = false): Promise<Quota> {
   if (isAdmin) return unlimited(kind);
   const rule = QUOTA[kind];
+  const base = limitOf(kind, max);
   const ref = db.collection('users').doc(uid);
 
   const costRef = db.collection('aiCost').doc(uid);
   return db.runTransaction(async (tx) => {
-    const [snap, cost] = await Promise.all([tx.get(ref), kind === 'coach' ? tx.get(costRef) : Promise.resolve(null)]);
+    const capped = kind === 'coach' || kind === 'photo';
+    const [snap, cost] = await Promise.all([tx.get(ref), capped ? tx.get(costRef) : Promise.resolve(null)]);
     const used = readUsage(snap.data(), kind);
     const spent = Number(cost?.data()?.[periodKey('month')] ?? 0);
-    const limit = kind === 'coach' && spent >= AI_MONTHLY_CAP_WON ? COACH_OVER_BUDGET : rule.limit;
+    const cap = max ? AI_MONTHLY_CAP_WON_MAX : AI_MONTHLY_CAP_WON;
+    const limit = capped && spent >= cap ? Math.min(base, COACH_OVER_BUDGET) : base;
     if (used >= limit) {
       throw new HttpsError(
         'resource-exhausted',

@@ -260,9 +260,9 @@ const int = (v: unknown, fallback = 0): number => {
  */
 async function withQuota<T>(
   uid: string, kind: QuotaKind, isAdmin: boolean,
-  work: () => Promise<T>, isEmpty: (r: T) => boolean = () => false
+  work: () => Promise<T>, isEmpty: (r: T) => boolean = () => false, max = false,
 ): Promise<{ result: T; quota: Quota }> {
-  const quota = await consumeQuota(uid, kind, isAdmin);
+  const quota = await consumeQuota(uid, kind, isAdmin, max);
   let result: T;
   try {
     result = await work();
@@ -707,7 +707,8 @@ export const aiCoach = onCall(
         stripped = r.stripped;
         return r.out;
       },
-      (r) => !r || !r.reply
+      (r) => !r || !r.reply,
+      acc.max,
     );
     // 꺼낸 신호 · 성과를 적어 둔다 — 다음 답에서 같은 말을 되풀이하지 않게(진행 질문은 예외, signals.pickFocus)
     // 코치 메모 — 모델이 낸 remember · forget 을 반영(회원에게는 새로 적은 줄만 알린다)

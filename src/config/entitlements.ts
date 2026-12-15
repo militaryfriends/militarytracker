@@ -17,7 +17,9 @@ export type Feature =
   /** 내 조건에 맞는 루틴 자동 추천 */
   | 'routine_reco'
   /** 내 변화 프로젝트 — 목표 체형까지의 맞춤 루틴·단계별 식단·4주 체크인 리포트 */
-  | 'body_project';
+  | 'body_project'
+  /** 사진으로 기록 — 음식 사진으로 칼로리 추정(맥스 전용, 12/15) */
+  | 'photo_meal';
 
 /**
  * 유료 기능 목록. 여기서 빼면 즉시 무료가 된다(서버도 같이 고칠 것).
@@ -33,9 +35,22 @@ export const PRO_FEATURES: readonly Feature[] = [
   'ai_diet',
   'routine_reco',
   'body_project',
+  'photo_meal',
 ];
 
+/**
+ * 맥스(₩19,900)만 쓰는 기능 — 서버 entitlement.ts MAX_FEATURES 와 같게(12/15 요금제 3단).
+ * 프리미엄(₩9,900)은 PRO_FEATURES 중 이것을 뺀 나머지 + 코치 하루 10회, 맥스는 전부 + 코치 하루 30회.
+ */
+export const MAX_FEATURES: readonly Feature[] = ['photo_meal'];
+export const isMaxFeature = (f: Feature): boolean => MAX_FEATURES.includes(f);
+
 export const isProFeature = (f: Feature): boolean => PRO_FEATURES.includes(f);
+
+/** 코치 하루 한도 — 서버 quota.ts 와 같은 값 */
+export const COACH_PER_DAY = { premium: 10, max: 30 } as const;
+/** 사진으로 기록 하루 한도(맥스) */
+export const PHOTO_PER_DAY = 10;
 
 export const FEATURE_LABEL: Record<Feature, string> = {
   ai_plan: 'AI 개인화 플랜',
@@ -43,14 +58,16 @@ export const FEATURE_LABEL: Record<Feature, string> = {
   ai_diet: 'AI 식단',
   routine_reco: '루틴 추천',
   body_project: '내 변화 프로젝트',
+  photo_meal: '사진으로 기록',
 };
 
 export const FEATURE_DESC: Record<Feature, string> = {
   ai_plan: '신체 정보·목표·환경을 반영해 분할과 종목을 직접 구성합니다.',
-  ai_coach: '내 기록을 읽고 답하는 코치에게 하루 10회까지 물어봅니다.',
+  ai_coach: '내 기록을 읽고 답하는 코치에게 물어봅니다(프리미엄 하루 10회 · 맥스 하루 30회).',
   ai_diet: '목표 칼로리와 식사 환경에 맞춘 하루 식단을 구성합니다.',
   routine_reco: '정석 루틴 중 지금 조건에 가장 맞는 것을 골라 줍니다.',
   body_project: '목표 몸까지의 맞춤 루틴·단계별 식단·4주 체크인을 진행합니다.',
+  photo_meal: '먹은 음식을 찍으면 칼로리 · 단백질을 추정해 오늘 기록에 넣습니다.',
 };
 
 /** 잠금 화면에서 "무료로도 됩니다" 를 보여 주기 위한 목록 */
@@ -74,11 +91,16 @@ export interface SubProduct {
   best?: boolean;
   /** 스토어 무료 체험 기간(예: '1개월') — 스토어에서 받아온 값, 없으면 체험 없음 */
   trial?: string;
+  /** 스토어에 아직 없는 상품(콘솔에 올리기 전) — 사지 못하게 '준비 중' */
+  unavailable?: boolean;
 }
 
 export const PRODUCTS: readonly SubProduct[] = [
-  { id: 'mt_pro_monthly', label: '월간', price: '₩9,900', period: '/월', best: true },
+  { id: 'mt_pro_monthly', label: '프리미엄', price: '₩9,900', period: '/월' },
+  { id: 'mt_max_monthly', label: '맥스', price: '₩19,900', period: '/월', best: true },
 ];
+/** 맥스 상품 id — 서버 entitlement.ts MAX_PRODUCT */
+export const MAX_PRODUCT = 'mt_max_monthly';
 
 /** 무료 체험 일수. 0 이면 체험 없음 */
 export const TRIAL_DAYS = 7;

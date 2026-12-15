@@ -7,14 +7,18 @@
 import { useCallback, useMemo } from 'react';
 import { useRouter } from 'expo-router';
 import { useAuthStore } from '../stores/authStore';
-import { isProSub, normalizeSub, daysLeft } from '../utils/subscription';
-import { Feature, isProFeature } from '../config/entitlements';
+import { isMaxSub, isProSub, normalizeSub, daysLeft, type PlanName } from '../utils/subscription';
+import { Feature, isMaxFeature, isProFeature } from '../config/entitlements';
 import type { Subscription } from '../types';
 
 export interface Entitlement {
   sub: Subscription;
-  /** 지금 PRO 인가 (admin 계정은 항상 통과) */
+  /** 지금 유료(프리미엄 · 맥스)인가 (admin 계정은 항상 통과) */
   pro: boolean;
+  /** 지금 맥스인가 (admin 포함) */
+  max: boolean;
+  /** 무료 · 프리미엄 · 맥스 */
+  plan: PlanName;
   /** 이 기능을 쓸 수 있는가 */
   can: (f: Feature) => boolean;
   /** 남은 구독 일수 — 무기한이면 null */
@@ -24,9 +28,11 @@ export interface Entitlement {
 export function useEntitlement(): Entitlement {
   const user = useAuthStore((s) => s.user);
   const sub = useMemo(() => normalizeSub(user?.sub), [user?.sub]);
-  const pro = user?.role === 'admin' || isProSub(sub);
-  const can = useCallback((f: Feature) => pro || !isProFeature(f), [pro]);
-  return { sub, pro, can, left: daysLeft(sub) };
+  const admin = user?.role === 'admin';
+  const pro = admin || isProSub(sub);
+  const max = admin || isMaxSub(sub);
+  const can = useCallback((f: Feature) => (isMaxFeature(f) ? max : pro || !isProFeature(f)), [pro, max]);
+  return { sub, pro, max, plan: max ? 'max' : pro ? 'premium' : 'free', can, left: daysLeft(sub) };
 }
 
 /**

@@ -38,7 +38,7 @@ import { EmptyState, useSafeBack } from '../../src/components/ui';
 import { useScreenSize } from '../../src/ui/screenSize';
 import { t as tx } from '../../src/i18n';
 
-/** 이 몸을 만드는 도구 — 프로 혜택 (서버 한도와 같은 값: 코치 하루 10회 = functions/src/quota.ts) */
+/** 이 몸을 만드는 도구 — 프리미엄 혜택 (서버 한도와 같은 값: 코치 하루 10회 = functions/src/quota.ts, 맥스는 30회) */
 const TOOLS: { icon: keyof typeof Ionicons.glyphMap; label: string }[] = [
   { icon: 'barbell-outline', label: '맞춤 루틴' },
   { icon: 'restaurant-outline', label: '단계별 식단' },

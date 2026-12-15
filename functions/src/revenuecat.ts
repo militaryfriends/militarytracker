@@ -7,9 +7,14 @@
  */
 import * as logger from 'firebase-functions/logger';
 import { HttpsError } from 'firebase-functions/v2/https';
-import { db, normalizeSub, Subscription, writeSub, logGrant } from './entitlement';
+import { db, normalizeSub, Subscription, writeSub, logGrant, MAX_PRODUCT } from './entitlement';
 
+/**
+ * RevenueCat 권한: 'pro' = 유료(프리미엄 · 맥스 두 상품 모두 붙인다), 'max' = 맥스 상품만(12/15 요금제 3단).
+ * 대시보드에 'max' 권한이 아직 없어도 상품 id(mt_max_monthly)로 맥스를 알아본다.
+ */
 const ENTITLEMENT = 'pro';
+const ENTITLEMENT_MAX = 'max';
 const API = 'https://api.revenuecat.com/v1/subscribers/';
 
 let cachedKey: { v: string; at: number } | null = null;
@@ -47,8 +52,12 @@ export async function syncStore(uid: string): Promise<{ sub: Subscription; chang
   const body = (await res.json()) as {
     subscriber?: { entitlements?: Record<string, RcEntitlement>; subscriptions?: Record<string, RcSub> };
   };
-  const ent = body.subscriber?.entitlements?.[ENTITLEMENT];
+  const ents = body.subscriber?.entitlements ?? {};
+  const liveEnt = (e?: RcEntitlement) => !!e?.product_identifier && (!e.expires_date || Date.parse(e.expires_date) > Date.now());
+  // 맥스가 살아 있으면 맥스 먼저(프리미엄 → 맥스로 올린 직후 두 권한이 겹칠 수 있다)
+  const ent = liveEnt(ents[ENTITLEMENT_MAX]) ? ents[ENTITLEMENT_MAX] : ents[ENTITLEMENT];
   if (!ent?.product_identifier) return { sub: cur, changed: false };
+  const isMax = ent === ents[ENTITLEMENT_MAX] || ent.product_identifier === MAX_PRODUCT;
 
   const rs = body.subscriber?.subscriptions?.[ent.product_identifier] ?? {};
   const expires = ent.expires_date ?? rs.expires_date ?? null;
@@ -65,6 +74,10 @@ export async function syncStore(uid: string): Promise<{ sub: Subscription; chang
   // 대기자 무료 자격(eligible)은 스토어 구독이 생기면 다 쓴 것 — 대기자 혜택(오퍼 코드 · 개발자 지정 혜택)으로
   // 무료 기간을 시작했든 일반 구독을 했든, 결제 수단이 등록된 구독이 됐다(waitlist.ts)
   const waitlist = live && cur.waitlist === 'eligible' ? 'claimed' as const : cur.waitlist;
+  // 대기자(지인 테스터) 무료 기간은 맥스로 — 무료 기간을 시작한 그때부터 명단 일수만큼(대표 12/15)
+  const maxUntil = waitlist === 'claimed' && cur.waitlist === 'eligible'
+    ? new Date(Date.now() + (cur.waitlistDays ?? 90) * 86_400_000).toISOString()
+    : cur.maxUntil;
   const next = {
     tier: live ? 'pro' as const : 'free' as const,
     status,
@@ -74,13 +87,16 @@ export async function syncStore(uid: string): Promise<{ sub: Subscription; chang
     trialUsed: cur.trialUsed,
     ...(waitlist ? { waitlist } : {}),
     ...(cur.waitlistDays ? { waitlistDays: cur.waitlistDays } : {}),
+    ...(live && isMax ? { plan: 'max' as const } : {}),
+    ...(maxUntil ? { maxUntil } : {}),
   };
   const same = cur.tier === next.tier && cur.status === next.status && cur.expiresAt === next.expiresAt
-    && cur.source === next.source && cur.productId === next.productId && cur.waitlist === waitlist;
+    && cur.source === next.source && cur.productId === next.productId && cur.waitlist === waitlist
+    && cur.plan === next.plan && cur.maxUntil === next.maxUntil;
   if (same) return { sub: cur, changed: false };
   const sub = await writeSub(uid, next);
   await logGrant(uid, 'store', {
-    status, expires, product: ent.product_identifier, store: rs.store ?? null,
+    status, expires, product: ent.product_identifier, store: rs.store ?? null, plan: next.plan ?? 'premium',
     ...(waitlist !== cur.waitlist ? { waitlist } : {}),
   });
   return { sub, changed: true };

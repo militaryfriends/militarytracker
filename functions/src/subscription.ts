@@ -213,6 +213,8 @@ export const subRedeemPromo = onCall(
       if (!codeSnap.exists) throw new HttpsError('failed-precondition', PROMO_FAIL);
       const c = codeSnap.data() as {
         days?: number; maxUses?: number; uses?: number; active?: boolean; validUntil?: string;
+        /** 'max' 면 맥스 코드(12/15). 없으면 프리미엄 */
+        plan?: string;
       };
       if (c.active === false) throw new HttpsError('failed-precondition', PROMO_FAIL);
       if (c.validUntil && Date.parse(c.validUntil) < Date.now()) {
@@ -235,6 +237,10 @@ export const subRedeemPromo = onCall(
         productId: code,
         trialUsed: current.trialUsed,
         updatedAt: new Date().toISOString(),
+        ...(c.plan === 'max' || current.plan === 'max' ? { plan: 'max' as const } : {}),
+        ...(current.waitlist ? { waitlist: current.waitlist } : {}),
+        ...(current.waitlistDays ? { waitlistDays: current.waitlistDays } : {}),
+        ...(current.maxUntil ? { maxUntil: current.maxUntil } : {}),
       };
 
       tx.set(userRef, { sub: next }, { merge: true });
@@ -254,6 +260,8 @@ export const subGrant = onCall(
   async (req: CallableRequest<{
     uid?: string; days?: number | null; note?: string; waitlist?: unknown; offerCodes?: unknown; offerCodeStats?: boolean;
     waitlistInfo?: boolean; waitlistMode?: unknown;
+    /** 지급 요금제 — 'premium' 이 아니면 맥스(12/15: 관리자 지급은 대개 테스터 · 클라 계정이라 기본 맥스) */
+    plan?: unknown;
   }>) => {
     const caller = requireAuth(req);
     const me = await loadAccount(caller, hasAdminClaim(req));
@@ -297,7 +305,8 @@ export const subGrant = onCall(
     }
 
     const current = normalizeSub(targetSnap.data()?.sub);
-    await logGrant(target, 'admin_grant', { by: caller, days, note: String(req.data?.note ?? '').slice(0, 200) });
+    const plan = req.data?.plan === 'premium' ? 'premium' : 'max';
+    await logGrant(target, 'admin_grant', { by: caller, days, plan, note: String(req.data?.note ?? '').slice(0, 200) });
     const sub = await writeSub(target, {
       tier: 'pro',
       status: 'active',
@@ -305,8 +314,11 @@ export const subGrant = onCall(
       source: 'admin',
       productId: null,
       trialUsed: current.trialUsed,
+      ...(plan === 'max' ? { plan: 'max' as const } : {}),
+      ...(current.waitlist ? { waitlist: current.waitlist } : {}),
+      ...(current.waitlistDays ? { waitlistDays: current.waitlistDays } : {}),
     });
-    logger.info('subGrant', { by: caller, target, days });
+    logger.info('subGrant', { by: caller, target, days, plan });
     return { sub, pro: true };
   }
 );

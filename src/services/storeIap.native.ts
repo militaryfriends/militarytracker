@@ -92,15 +92,22 @@ function trialOf(p: { introPrice?: { price: number; periodUnit: string; periodNu
   return f ? span(f.value, f.unit) : undefined;
 }
 
-export async function buyPackage(uid: string, pkg: StorePackage): Promise<'done' | 'cancelled'> {
+/**
+ * oldProductId — 지금 스토어 구독(프리미엄)에서 맥스로 올릴 때(12/15). iOS 는 같은 구독 그룹이면 애플이 알아서 바꿔 준다.
+ * Android 는 바꿀 옛 상품을 알려 줘야 한다 — 없으면 구독이 두 개가 된다(남은 기간은 일할 계산해 바로 맥스).
+ */
+export async function buyPackage(uid: string, pkg: StorePackage, oldProductId?: string | null): Promise<'done' | 'cancelled'> {
   const p = await ensure(uid);
   const k = pkg.raw as RcPackage;
   try {
     // Android 에서 기본 옵션이 대기자 전용 혜택으로 잡혔으면 일반 옵션을 직접 산다(normalOption)
     const def = k.product.defaultOption;
     const pick = Platform.OS === 'android' && def && isWaitlistOpt(def) ? normalOption(k.product) : null;
-    if (pick) await p.purchaseSubscriptionOption(pick);
-    else await p.purchasePackage(k);
+    const change = Platform.OS === 'android' && oldProductId
+      ? { oldProductIdentifier: oldProductId.split(':')[0], replacementMode: p.STORE_REPLACEMENT_MODE.CHARGE_PRORATED_PRICE }
+      : null;
+    if (pick) await p.purchaseSubscriptionOption(pick, change);
+    else await p.purchasePackage(k, null, change);
     return 'done';
   } catch (e) {
     if ((e as { userCancelled?: boolean })?.userCancelled) return 'cancelled';

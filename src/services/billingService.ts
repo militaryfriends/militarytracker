@@ -93,7 +93,8 @@ export async function getOfferings(): Promise<SubProduct[]> {
   if (!packages.length) return [...PRODUCTS];
   return PRODUCTS.map((p) => {
     const hit = packages.find((k) => k.productId === p.id || k.productId.startsWith(`${p.id}:`));
-    return hit ? { ...p, price: hit.price, trial: hit.trial } : p;
+    // 스토어에 아직 없는 상품(맥스를 콘솔에 올리기 전) — 화면에서 '준비 중'으로, 사지 못하게
+    return hit ? { ...p, price: hit.price, trial: hit.trial } : { ...p, unavailable: true };
   });
 }
 
@@ -157,7 +158,7 @@ export function canPurchase(): boolean {
   return STORE_BILLING_READY;
 }
 
-export async function purchase(productId: string): Promise<Subscription | null> {
+export async function purchase(productId: string, opts?: { upgradeFrom?: string | null }): Promise<Subscription | null> {
   if (!canPurchase()) {
     throw new BillingUnavailable(
       Platform.OS === 'web'
@@ -175,11 +176,12 @@ export async function purchase(productId: string): Promise<Subscription | null> 
       await new Promise((res) => setTimeout(res, 1200));
     }
   }
-  const pkg = packages.find((k) => k.productId === productId || k.productId.startsWith(`${productId}:`)) ?? packages[0];
-  if (!pkg) throw new BillingUnavailable('구독 상품을 불러오지 못했습니다. 잠시 후 다시 시도해주세요.');
+  // 고른 상품만 산다 — 예전엔 못 찾으면 첫 상품을 샀다(요금제가 둘이 된 뒤로는 맥스를 눌렀는데 프리미엄이 결제될 수 있다)
+  const pkg = packages.find((k) => k.productId === productId || k.productId.startsWith(`${productId}:`));
+  if (!pkg) throw new BillingUnavailable('이 요금제를 스토어에서 불러오지 못했습니다. 잠시 후 다시 시도해주세요.');
   let r: 'done' | 'cancelled';
   try {
-    r = await buyPackage(uid, pkg);
+    r = await buyPackage(uid, pkg, opts?.upgradeFrom);
   } catch (e) {
     // 이미 구독 중인 App Store 계정 — 복원으로 이 계정에 붙인다
     if (ALREADY.has(storeCode(e))) {

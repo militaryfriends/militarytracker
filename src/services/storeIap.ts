@@ -5,7 +5,7 @@ export interface StorePackage { id: string; productId: string; price: string; ra
 
 export const storeIapReady = (): boolean => false;
 export async function loadPackages(_uid: string): Promise<StorePackage[]> { return []; }
-export async function buyPackage(_uid: string, _pkg: StorePackage): Promise<'done' | 'cancelled'> {
+export async function buyPackage(_uid: string, _pkg: StorePackage, _old?: string | null): Promise<'done' | 'cancelled'> {
   throw new Error('구독은 앱에서만 결제할 수 있습니다.');
 }
 export async function restoreStore(_uid: string): Promise<void> {}
