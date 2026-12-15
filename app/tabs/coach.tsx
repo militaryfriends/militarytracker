@@ -6,13 +6,13 @@
  * 여기서는 inverted FlatList + KeyboardAvoidingView 로 메신저처럼 동작한다.
  * 안드로이드는 edge-to-edge 라 창이 줄지 않아, 키보드 높이만큼 직접 띄운다(useKeyboardInset).
  */
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View, TextInput, StyleSheet, FlatList,
   KeyboardAvoidingView, Platform, ActivityIndicator,
 } from 'react-native';
 import { Text } from '../../src/components/Text';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { nextDayIdx } from '../../src/utils/stats';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -72,6 +72,14 @@ export default function CoachScreen() {
   const canCoach = can('ai_coach');
 
   const [input, setInput] = useState('');
+  // 활용법 화면의 예시 질문 — 입력칸에 채우기만 한다(보내는 건 사용자)
+  const { ask } = useLocalSearchParams<{ ask?: string }>();
+  useEffect(() => {
+    if (typeof ask === 'string' && ask.trim()) {
+      setInput(t(ask).slice(0, 1000));
+      router.setParams({ ask: undefined } as never);
+    }
+  }, [ask, router]);
   // 남은 코치 대화 횟수 — 서버가 응답에 실어 준다. 실제 차단도 서버가 한다.
   const [quota, setQuota] = useState<CoachQuota | null>(null);
   const coachEmpty = !!quota && !quota.unlimited && quota.remaining <= 0;
@@ -211,8 +219,13 @@ export default function CoachScreen() {
       <TopBar
         title="코치"
         meta={quotaLabel}
-        right={canCoach ? (
+        right={(
           <View style={s.topRight}>
+            <PressableScale onPress={() => router.push('/profile/coach-guide')} hitSlop={10} accessibilityRole="button"
+              accessibilityLabel={t('AI 코치 활용법')}>
+              <Text style={s.clearTxt}>활용법</Text>
+            </PressableScale>
+            {canCoach ? (<>
             {/* 코치가 기억하는 것(12/14) — 대화에서 말한 아픈 곳 · 시간 · 못 먹는 음식 */}
             <PressableScale onPress={() => router.push('/profile/coach-memory')} hitSlop={10} accessibilityRole="button"
               accessibilityLabel={t('코치가 기억하는 것')}>
@@ -223,8 +236,9 @@ export default function CoachScreen() {
                 <Text style={s.clearTxt}>지우기</Text>
               </PressableScale>
             ) : null}
+            </>) : null}
           </View>
-        ) : undefined}
+        )}
       />
       {!canCoach ? (
         <View style={s.lockWrap}><ProLock feature="ai_coach" /></View>
