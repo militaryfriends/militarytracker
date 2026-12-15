@@ -297,6 +297,20 @@ npm run secrets:pull     # 금고 → 이 기기
   `eas submit` 설정은 eas.json(iOS ascAppId, Android 내부 테스트 초안).
   RevenueCat Android 앱 · Play 구독 링크(`billingService.ts`)도 이 패키지를 쓴다.
 
+## 요금제 3단 · 사진으로 기록 · 온보딩 카드 (2026-12-15, 브랜치 claude/tiers — 아직 main 아님)
+
+- **무료 · 프리미엄(₩9,900 `mt_pro_monthly`) · 맥스(₩19,900 `mt_max_monthly`)**. 운동 · 체중 기록은 무조건 무료(대표 12/15).
+  `sub.tier: 'pro'` = 유료(옛 앱 호환 그대로), 맥스는 `sub.plan: 'max'` 또는 `sub.maxUntil`(대기자 3개월 = 맥스, `syncStore` 가 eligible → claimed 때 넣는다).
+  판정 `isMaxSub`(앱 `src/utils/subscription.ts` · 서버 `functions/src/entitlement.ts` 두 벌), 맥스 기능 `MAX_FEATURES = ['photo_meal']`(`requirePro` 가 max 를 본다).
+  RevenueCat: entitlement `pro` 는 두 상품 모두, `max` 는 맥스 상품만(서버는 상품 id 로도 맥스를 알아본다). 안드로이드 올리기는 `buyPackage(…, oldProductId)` → `CHARGE_PRORATED_PRICE`, iOS 는 같은 구독 그룹 안에서 스토어가 바꾼다.
+  한도(`quota.ts` `maxLimit`): 코치 하루 10 / 맥스 30, 사진 0 / 맥스 10, 원가 상한 5,000 / 맥스 10,000원. 결제 화면(`app/subscribe.tsx`)은 세 칸 표. 스토어에 맥스 상품이 없으면 '준비 중'.
+- **사진으로 기록(맥스)** — `app/meal.tsx`(식단 탭 '사진으로 기록') → `aiCoach({ photo })` 갈래(`functions/src/photoMeal.ts`, 새 콜러블 아님). AI(Haiku 5.5 · JSON 스키마)는 음식 이름 · 양만, 숫자는 요리표(`DISHES`) → 식품표(coachMeal `FOODS`) → 둘 다 없을 때만 AI 의 100g 당 어림값(approx). 합계는 범위(lo~hi) + '추정' 배지.
+  확인 카드에서 양은 앱이 k1 · p1 로 다시 곱하고, 이름을 고치면 `aiCoach({ mealLookup })`(AI 없음 · 한도 없음). 음식이 안 보인 사진은 한도를 돌려준다. **사진은 저장하지 않는다**(서버도). 사진 전송 동의는 따로(`askPhotoConsent`, AI 동의 v2 와 별개).
+  기록은 `meals`(stableDocId, 규칙 `validMeal`, 인덱스 userId+createdAt, 계정 삭제가 지움) · 앱 캐시 `appStore.meals` · 식단 탭 '오늘 먹은 것'. 요리표 숫자는 어림값 — 밀프 검수 대상. 사진 고르기는 의견 보내기와 같은 웹뷰 고르기(nativeRev ≥ 3).
+- **온보딩 현재 체형 = 카드 3장**(인바디 / 허리 / 줄자 없어요, `draft.bodyWay`). 세 번째는 경고 없이 넘어가고 결과 화면(`/project/compare`)에 내 몸 맞추기 막대가 펼쳐진다(값은 초안 프로필 bodyShape → profileFromAnalysis 가 저장). 엔진은 그대로. '내일 아침 공복에 허리 재기' 로컬 알림(`scheduleWaistReminder`, 다음 날 8시).
+- AI 코치 활용법 `app/profile/coach-guide.tsx`(코치 탭 '활용법') — 코치가 읽는 자료(context.ts)를 바꾸면 '코치가 보는 것'도 고친다.
+- 배포 순서: **규칙(meals) → 함수 → hosting(개인정보처리방침 사진 항목) → 코드 푸시**. 스토어 맥스 상품 · RevenueCat 설정은 대표가.
+
 ## 구독 · 결제 · 대기자 (2026-10-26)
 
 - **요금**: 프리미엄 월 ₩9,900 하나(`mt_pro_monthly`). 앱에 스토어 결제가 열리면 **스토어 무료 체험**(상품의 도입 혜택, 카드 등록 후
