@@ -1,0 +1,164 @@
+/**
+ * 사진으로 기록(맥스, 2026-12-15) — 사진 → 서버(aiCoach 의 photo 갈래)가 음식 · 양을 어림하고 숫자는 표로 계산 → 확인 카드 → meals 저장.
+ *
+ * 사진은 이 요청 안에서만 쓰고 어디에도 저장하지 않는다(서버도). 기록에는 고른 음식 · 양 · 칼로리만 남는다.
+ * 사진을 Anthropic 으로 보내기 전에 따로 한 번 동의를 받는다(askPhotoConsent — AI 동의 v2 와 별개라 기존 사용자에게 다시 묻지 않는다).
+ */
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { httpsCallable, FunctionsError } from 'firebase/functions';
+import { collection, deleteDoc, doc, getDocsFromServer, limit as fsLimit, orderBy, query, setDoc, where } from 'firebase/firestore';
+import { auth, db, functions } from './firebase';
+import { localDate, withTimeout, SaveTimeout } from './workoutService';
+import { stableDocId } from '../utils/merge';
+import { showAlert } from '../utils/alert';
+import { t } from '../i18n';
+import type { MealEntryItem, MealRecord } from '../types';
+import { QuotaExceeded, SubscriptionRequired } from './aiService';
+
+export interface PhotoResult {
+  food: boolean;
+  items: MealEntryItem[];
+  kcal: number;
+  p: number;
+  lo: number;
+  hi: number;
+}
+
+const TIMEOUT_MS = 45_000;
+
+// ─── 사진 전송 동의 ────────────────────────────────────────────────────────
+const KEY = (uid: string) => `mt-photo-consent-v1:${uid}`;
+
+export const photoConsentText = () =>
+  t('고른 음식 사진이 Anthropic(미국, AI 서비스 제공사)으로 전송되어 음식 이름과 양을 어림하는 데에만 쓰입니다.\n\n사진은 저장하지 않으며, 기록에는 확인한 음식 · 양 · 칼로리만 남습니다. 칼로리는 사진으로 어림한 추정값이에요.');
+
+export async function askPhotoConsent(): Promise<boolean> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) return false;
+  if ((await AsyncStorage.getItem(KEY(uid)).catch(() => null)) === 'yes') return true;
+  return new Promise<boolean>((resolve) => {
+    showAlert('사진 전송 동의', photoConsentText(), [
+      { text: '동의하지 않음', style: 'cancel', onPress: () => resolve(false) },
+      {
+        text: '동의',
+        onPress: () => {
+          AsyncStorage.setItem(KEY(uid), 'yes').catch(() => {});
+          resolve(true);
+        },
+      },
+    ]);
+  });
+}
+
+// ─── 서버 ──────────────────────────────────────────────────────────────────
+function rethrow(e: unknown): never {
+  const err = e as FunctionsError;
+  const d = err?.details as { reason?: string; feature?: string; limit?: number } | undefined;
+  if (err?.code === 'functions/permission-denied' && d?.reason === 'subscription_required') {
+    throw new SubscriptionRequired(err.message, d.feature ?? 'photo_meal');
+  }
+  if (err?.code === 'functions/resource-exhausted') {
+    throw new QuotaExceeded(err.message || t('오늘 사진 기록을 모두 사용했어요.'), Number(d?.limit) || 0, 'photo');
+  }
+  if (err?.code === 'functions/invalid-argument' && err.message) throw new Error(err.message);
+  throw new Error(t('사진을 읽지 못했어요. 잠시 후 다시 해 주세요.'));
+}
+
+function cleanResult(d: unknown): PhotoResult {
+  const r = (d ?? {}) as Partial<PhotoResult>;
+  const items = Array.isArray(r.items) ? r.items.filter((i) => i && typeof i.n === 'string' && Number.isFinite(i.kcal)) : [];
+  return {
+    food: r.food === true && items.length > 0, items,
+    kcal: Number(r.kcal) || 0, p: Number(r.p) || 0, lo: Number(r.lo) || 0, hi: Number(r.hi) || 0,
+  };
+}
+
+/** 사진(data URL) → 음식 · 양 · 칼로리(추정) */
+export async function recognizePhoto(dataUrl: string): Promise<PhotoResult> {
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(dataUrl);
+  if (!m) throw new Error(t('사진을 읽지 못했어요. 다른 사진으로 다시 해 주세요.'));
+  try {
+    const call = httpsCallable(functions, 'aiCoach', { timeout: TIMEOUT_MS });
+    const res = await call({ photo: { type: m[1], data: m[2] } });
+    return cleanResult((res.data as { photo?: unknown })?.photo);
+  } catch (e) {
+    rethrow(e);
+  }
+}
+
+/** 이름 · 양을 고친 항목을 표로 다시 계산(AI 없음 · 한도 안 씀) */
+export async function relookupItems(items: MealEntryItem[]): Promise<PhotoResult> {
+  try {
+    const call = httpsCallable(functions, 'aiCoach', { timeout: 15_000 });
+    const res = await call({ mealLookup: items.map(({ n, q, u, k1, p1, sure }) => ({ n, q, u, k1, p1, sure })) });
+    return cleanResult((res.data as { photo?: unknown })?.photo);
+  } catch (e) {
+    rethrow(e);
+  }
+}
+
+// ─── 계산(양만 바꿀 때는 서버 없이) ────────────────────────────────────────
+const SPREAD = { high: 0.15, mid: 0.25, low: 0.35 } as const;
+
+export function withQty(i: MealEntryItem, q: number): MealEntryItem {
+  return { ...i, q, kcal: Math.round(q * i.k1), p: Math.round(q * i.p1) };
+}
+
+export function sumItems(items: MealEntryItem[]): Pick<PhotoResult, 'kcal' | 'p' | 'lo' | 'hi'> {
+  const kcal = items.reduce((a, b) => a + b.kcal, 0);
+  const p = items.reduce((a, b) => a + b.p, 0);
+  const w = items.reduce((a, b) => a + b.kcal * SPREAD[b.sure ?? 'mid'] * (b.approx ? 1.3 : 1), 0);
+  return { kcal, p, lo: Math.max(0, Math.round((kcal - w) / 10) * 10), hi: Math.round((kcal + w) / 10) * 10 };
+}
+
+/** 지금 시각으로 끼니 이름 */
+export function mealOfNow(d = new Date()): string {
+  const h = d.getHours() + d.getMinutes() / 60;
+  if (h >= 5 && h < 10.5) return '아침';
+  if (h >= 10.5 && h < 15) return '점심';
+  if (h >= 17 && h < 21) return '저녁';
+  return '간식';
+}
+
+export const MEAL_SLOTS = ['아침', '점심', '저녁', '간식'] as const;
+
+// ─── 저장 ──────────────────────────────────────────────────────────────────
+export async function saveMeal(
+  userId: string, t0: string, items: MealEntryItem[], src: MealRecord['src'] = 'photo',
+): Promise<{ record: MealRecord; queued: boolean }> {
+  const createdAt = new Date().toISOString();
+  const sum = sumItems(items);
+  const clean = items.map(({ n, q, u, kcal, p, k1, p1, approx, sure }) => ({
+    n, q, u, kcal, p, k1, p1, ...(approx ? { approx: true } : {}), ...(sure ? { sure } : {}),
+  }));
+  const record: MealRecord = { userId, date: localDate(), createdAt, t: t0, items: clean, ...sum, src };
+  const id = stableDocId(userId, createdAt);
+  try {
+    await withTimeout(setDoc(doc(db, 'meals', id), record));
+    return { record: { id, ...record }, queued: false };
+  } catch (e) {
+    if (e instanceof SaveTimeout) return { record: { id, ...record }, queued: true };
+    throw e;
+  }
+}
+
+export async function deleteMeal(m: MealRecord): Promise<void> {
+  await withTimeout(deleteDoc(doc(db, 'meals', m.id ?? stableDocId(m.userId, m.createdAt))));
+}
+
+/**
+ * 최근 기록(서버) — 식단 탭을 열 때 기기 캐시와 맞춘다. 서버 답으로 기기 값을 덮으므로 getDocsFromServer
+ * (오프라인에서 getDocs 는 빈 결과를 줘 기기 기록이 지워진다). 아직 안 올라간 기록(서버 최신보다 새 것)은 남긴다.
+ */
+export async function syncMeals(userId: string, cached: MealRecord[], limitCount = 60): Promise<MealRecord[] | null> {
+  try {
+    const q = query(collection(db, 'meals'), where('userId', '==', userId), orderBy('createdAt', 'desc'), fsLimit(limitCount));
+    const snap = await getDocsFromServer(q);
+    const fresh = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MealRecord, 'id'>) }));
+    const newest = fresh[0]?.createdAt ?? '';
+    const pending = cached.filter((c) => c.userId === userId && c.createdAt > newest);
+    return [...pending, ...fresh];
+  } catch {
+    return null;
+  }
+}

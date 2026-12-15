@@ -210,6 +210,38 @@ export interface SessionSummary {
 }
 
 // ─── Weight ────────────────────────────────────────────────────────────────
+/** 먹은 것 한 항목(사진으로 기록 — 숫자는 서버 표가 정한 것, functions/src/photoMeal.ts) */
+export interface MealEntryItem {
+  n: string;
+  q: number;
+  u: string;
+  kcal: number;
+  p: number;
+  /** 단위 1 당 kcal · 단백질 — 양을 고치면 다시 곱한다 */
+  k1: number;
+  p1: number;
+  /** 표에 없어 AI 어림값을 쓴 항목 */
+  approx?: boolean;
+  sure?: 'high' | 'mid' | 'low';
+}
+
+/** 먹은 것 기록(meals, 12/15) — 사진은 저장하지 않는다 */
+export interface MealRecord {
+  id?: string;
+  userId: string;
+  date: string;
+  createdAt: string;
+  /** 끼니 — 아침 · 점심 · 저녁 · 간식 */
+  t: string;
+  items: MealEntryItem[];
+  kcal: number;
+  p: number;
+  /** 사진으로 양을 어림한 범위 */
+  lo?: number;
+  hi?: number;
+  src: 'photo' | 'manual';
+}
+
 export interface WeightRecord {
   id?: string;
   userId: string;

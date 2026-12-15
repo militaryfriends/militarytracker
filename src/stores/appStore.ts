@@ -5,7 +5,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import {
-  UserProfile, Plan, ExerciseSession, WorkoutLog, WeightRecord,
+  UserProfile, Plan, ExerciseSession, WorkoutLog, WeightRecord, MealRecord,
   DietPlan, LoggedExercise, SetDetail, SessionSummary, User,
   BodyAnalysis, BodyProject, Checkin,
 } from '../types';
@@ -71,6 +71,8 @@ interface AppState {
 
   logs: WorkoutLog[];
   weights: WeightRecord[];
+  /** 먹은 것(사진으로 기록, 12/15) — 최근 2주 */
+  meals: MealRecord[];
 
   diet: DietPlan | null;
   dietLoading: boolean;
@@ -128,6 +130,9 @@ interface AppState {
   setLogs: (logs: WorkoutLog[]) => void;
   addWeight: (w: WeightRecord) => void;
   setWeights: (ws: WeightRecord[]) => void;
+  addMeal: (m: MealRecord) => void;
+  removeMeal: (createdAt: string) => void;
+  setMeals: (ms: MealRecord[]) => void;
 
   setSyncMark: (key: keyof SyncMarks, at: number) => void;
 
@@ -197,6 +202,7 @@ export const useAppStore = create<AppState>()(
       pendingLogs: [],
       logs: [],
       weights: [],
+      meals: [],
       diet: null,
       dietLoading: false,
       chat: [],
@@ -212,7 +218,7 @@ export const useAppStore = create<AppState>()(
         // pendingLogs 는 로그마다 userId 가 있어 남겨 둔다 — 그 계정이 다시 로그인하면 올라간다.
         if (uid && get().ownerUid && get().ownerUid !== uid) {
           set({
-            cachedUser: null, profile: null, plan: null, logs: [], weights: [],
+            cachedUser: null, profile: null, plan: null, logs: [], weights: [], meals: [],
             session: null, summary: null, diet: null, chat: [], syncMarks: NO_SYNC,
             analysis: null, project: null, checkins: [], onboardSave: null,
           });
@@ -405,6 +411,9 @@ export const useAppStore = create<AppState>()(
       addWeight: (w) =>
         set((s) => ({ weights: [w, ...s.weights.filter((x) => !w.createdAt || x.createdAt !== w.createdAt)] })),
       setWeights: (ws) => set({ weights: ws }),
+      addMeal: (m) => set((s) => ({ meals: [m, ...s.meals.filter((x) => x.createdAt !== m.createdAt)].slice(0, 80) })),
+      removeMeal: (createdAt) => set((s) => ({ meals: s.meals.filter((x) => x.createdAt !== createdAt) })),
+      setMeals: (ms) => set({ meals: ms }),
       setSyncMark: (key, at) => set((s) => ({ syncMarks: { ...s.syncMarks, [key]: at } })),
 
       setDiet: (d) => set({ diet: d }),
@@ -429,7 +438,7 @@ export const useAppStore = create<AppState>()(
         set({
           ownerUid: null, cachedUser: null, profile: null, plan: null,
           session: null, summary: null,
-          logs: [], weights: [],
+          logs: [], weights: [], meals: [],
           diet: null, dietLoading: false,
           chat: [], chatBusy: false,
           analysis: null, project: null, checkins: [], onboardSave: null,
@@ -449,6 +458,7 @@ export const useAppStore = create<AppState>()(
         plan: s.plan,
         logs: s.logs.slice(0, 60),
         weights: s.weights.slice(0, 30),
+        meals: s.meals.slice(0, 60),
         session: s.session,
         pendingLogs: s.pendingLogs,
         diet: s.diet,

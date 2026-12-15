@@ -99,6 +99,11 @@ function lookup(name: string): Food | undefined {
   return FOODS.find((f) => (FOOD_KEYS_JA[f.keys[0]] ?? []).some((k) => n.includes(k)));
 }
 
+/** 식품표 찾기(사진으로 기록 — photoMeal.ts 가 요리표 다음에 쓴다) */
+export function lookupFood(name: string): { unit: string; kcal: number; p: number; grams?: number } | undefined {
+  return lookup(name);
+}
+
 /** 표의 단위로 바꾼 양. 바꿀 수 없으면 NaN */
 function toFoodUnits(f: Food, q: number, u: string): number {
   if (u === f.unit) return q;

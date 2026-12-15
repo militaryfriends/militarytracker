@@ -2,9 +2,13 @@
 import { FEEDBACK_PHOTO_MAX } from '../../services/feedback';
 import { shrinkPhoto } from './shrink';
 
+/** 고르기 화면 글자 — 웹은 창을 바로 열어 쓰지 않는다(앱 웹뷰와 같은 모양) */
+export interface PickOpts { label?: string; hint?: string }
+
 export function usePhotoPicker() {
   const available = typeof document !== 'undefined';
-  function pick(max: number): Promise<string[]> {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  function pick(max: number, _o?: PickOpts): Promise<string[]> {
     return new Promise((resolve) => {
       const input = document.createElement('input');
       input.type = 'file';

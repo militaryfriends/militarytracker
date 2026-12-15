@@ -55,10 +55,13 @@ document.getElementById('f').onchange = async function (e) {
 </script></body></html>`;
 }
 
+/** 고르기 화면 글자(사진으로 기록 등 다른 곳에서 쓸 때) — 렌더 중에 t() 로 만든 값 */
+export interface PickOpts { label?: string; hint?: string }
+
 export function usePhotoPicker() {
   const mode = useThemeMode();
   const insets = useSafeAreaInsets();
-  const [open, setOpen] = useState<{ max: number } | null>(null);
+  const [open, setOpen] = useState<{ max: number; o?: PickOpts } | null>(null);
   const got = useRef<string[]>([]);
   const resolver = useRef<((v: string[]) => void) | null>(null);
 
@@ -69,11 +72,11 @@ export function usePhotoPicker() {
     r?.(got.current);
   }
 
-  function pick(max: number): Promise<string[]> {
+  function pick(max: number, o?: PickOpts): Promise<string[]> {
     got.current = [];
     return new Promise((resolve) => {
       resolver.current = resolve;
-      setOpen({ max });
+      setOpen({ max, o });
     });
   }
 
@@ -84,10 +87,10 @@ export function usePhotoPicker() {
           source={{ html: html({
             max: open.max,
             dark: mode === 'dark',
-            pick: t('사진 고르기 (최대 {n}장)', { n: open.max }),
+            pick: open.o?.label ?? t('사진 고르기 (최대 {n}장)', { n: open.max }),
             cancel: t('취소'),
             busy: t('사진을 줄이는 중…'),
-            hint: t('화면을 찍은 사진(스크린샷)이 가장 도움이 돼요.'),
+            hint: open.o?.hint ?? t('화면을 찍은 사진(스크린샷)이 가장 도움이 돼요.'),
           }) }}
           originWhitelist={['about:blank', 'about:srcdoc']}
           onShouldStartLoadWithRequest={(req) => req.url === 'about:blank' || req.url.startsWith('about:') || req.url.startsWith('data:')}

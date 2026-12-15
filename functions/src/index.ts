@@ -43,6 +43,9 @@ import { runCoach } from './coach/answer';
 import { knowFor, stepFor, warnFor } from './coach/know';
 import { systemFor, buildTurn, STOP, PROMPT_VERSION, STATIC_NUMBERS } from './coach/prompt';
 import { coachRequest } from './coach/model';
+import {
+  PHOTO_SCHEMA, PHOTO_SYSTEM, PHOTO_MAX_B64, PHOTO_TYPES, normalizePhoto, relookupItem, sumPhoto, type PhotoItem,
+} from './photoMeal';
 import { allowedNumbers } from './coach/validate';
 
 // 12/14 키 교체(옛 키 폐기로 AI 전부 401) — 비밀값을 새로 넣으면 소스가 바뀌어야 재배포가 새 버전에 묶인다(같으면 'No changes')
@@ -93,6 +96,14 @@ interface AnthropicMessage {
   role: 'user' | 'assistant';
   content: string;
 }
+/** 사진을 함께 보내는 턴(사진으로 기록) */
+type ContentBlock =
+  | { type: 'text'; text: string }
+  | { type: 'image'; source: { type: 'base64'; media_type: string; data: string } };
+interface AnthropicRichMessage {
+  role: 'user' | 'assistant';
+  content: string | ContentBlock[];
+}
 
 /**
  * Anthropic 워크스페이스 ID — 워크스페이스에 묶이지 않은 키(조직 단위 키)는 요청마다 `anthropic-workspace-id` 헤더가
@@ -117,7 +128,7 @@ async function anthropicWorkspace(): Promise<string | null> {
 async function callAnthropic(opts: {
   /** 여러 덩어리면 덩어리마다 캐시 지점을 둔다(앞 덩어리만 같아도 그만큼은 캐시에서 읽는다) */
   system: string | string[];
-  messages: AnthropicMessage[];
+  messages: (AnthropicMessage | AnthropicRichMessage)[];
   maxTokens: number;
   apiKey: string;
   model: string;
@@ -597,6 +608,67 @@ interface CoachReq {
   exNames?: Record<string, string>;
   /** 답 언어 — 'en' 이면 영어(2026-12-05), 'ja' 면 일본어(12-09) */
   lang?: string;
+  /** 사진으로 기록(맥스, 12/15) — 있으면 코치 대화 대신 사진 속 음식 · 양을 어림한다 */
+  photo?: { data?: unknown; type?: unknown };
+  /** 사진으로 기록 확인 카드에서 이름 · 양을 고친 항목 — AI 없이 표로 다시 계산 */
+  mealLookup?: unknown[];
+}
+
+/**
+ * 사진으로 기록 — aiCoach 에 붙인 갈래(새 콜러블은 공개 호출 설정을 따로 켜야 해서).
+ * 맥스만(requirePro 'photo_meal'), 한도 'photo'(하루 10장). 음식이 안 보이면 한도를 돌려준다.
+ */
+async function photoMeal(req: CallableRequest<CoachReq>) {
+  const acc = await requirePro(req, 'photo_meal');
+
+  // 고친 항목 다시 계산 — AI 를 부르지 않으니 한도도 안 쓴다
+  if (Array.isArray(req.data?.mealLookup)) {
+    const items = req.data.mealLookup.slice(0, 12).map(relookupItem).filter((x): x is PhotoItem => !!x);
+    return { photo: { food: items.length > 0, items, ...sumPhoto(items) } };
+  }
+
+  const type = String(req.data?.photo?.type ?? '');
+  const data = typeof req.data?.photo?.data === 'string' ? req.data.photo.data.replace(/^data:[^,]*,/, '') : '';
+  if (!PHOTO_TYPES.includes(type) || !data || data.length > PHOTO_MAX_B64 || !/^[A-Za-z0-9+/=\s]+$/.test(data.slice(0, 200))) {
+    throw new HttpsError('invalid-argument', '사진을 읽지 못했습니다. 다른 사진으로 다시 해 주세요.');
+  }
+
+  const { result, quota } = await withQuota(
+    acc.uid, 'photo', acc.isAdmin,
+    async () => {
+      const out = await callAnthropic({
+        system: PHOTO_SYSTEM,
+        messages: [{
+          role: 'user',
+          content: [
+            { type: 'image', source: { type: 'base64', media_type: type, data } },
+            { type: 'text', text: '이 사진의 음식과 양을 적어 주세요.' },
+          ],
+        }],
+        maxTokens: 700,
+        extra: {
+          thinking: { type: 'disabled' },
+          output_config: { effort: 'low', format: { type: 'json_schema', schema: PHOTO_SCHEMA } },
+        },
+        apiKey: ANTHROPIC_API_KEY.value(), model: MODEL_COACH, uid: acc.uid,
+      });
+      try {
+        return normalizePhoto(JSON.parse(out));
+      } catch {
+        logger.warn('photoMeal parse', { uid: acc.uid, head: out.slice(0, 120) });
+        return null;
+      }
+    },
+    (r) => !r,
+    acc.max,
+  );
+  // 음식이 안 보인 사진은 한 장으로 치지 않는다
+  if (!result!.food) await refundQuota(acc.uid, 'photo', quota);
+  logger.info('photoMeal', {
+    uid: acc.uid, food: result!.food, n: result!.items.length, kcal: result!.kcal,
+    approx: result!.items.filter((i) => i.approx).length, kb: Math.round((data.length * 3) / 4 / 1024),
+  });
+  return { photo: result, ...(result!.food ? { quota } : {}) };
 }
 
 /** 최근 턴부터 예산 안에 들어오는 만큼만 남긴다 */
@@ -632,6 +704,7 @@ export const aiCoach = onCall(
   // 첫 호출 지연은 warm.ts(5분마다 깨우기)로 막는다
   { secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 60, memory: '256MiB' },
   async (req: CallableRequest<CoachReq>) => {
+    if (req.data?.photo || req.data?.mealLookup) return photoMeal(req);
     const acc = await requirePro(req, 'ai_coach');
     // 답 언어(2026-12-05 다국어) — 앱이 고른 언어. 프롬프트 본체는 한국어 그대로, 답만 영어(coach/en.ts)
     const lang: Lang = langOf(req.data?.lang);

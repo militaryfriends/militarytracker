@@ -1,9 +1,11 @@
+import { useCallback } from 'react';
 import {
   View, ScrollView, StyleSheet, ActivityIndicator,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { Text } from '../../src/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { FONT, PressableScale, PRESS_SCALE } from '../../src/ui';
 import { showAlert } from '../../src/utils/alert';
@@ -17,7 +19,9 @@ import { saveProfile } from '../../src/services/authService';
 import { localDate } from '../../src/services/workoutService';
 import { SourcesLink } from '../../src/components/SourcesLink';
 import { TabFade } from '../../src/components/TabBar';
-import { t } from '../../src/i18n';
+import { t, tr } from '../../src/i18n';
+import { deleteMeal, syncMeals } from '../../src/services/mealService';
+import type { MealRecord } from '../../src/types';
 
 /** 이 일수가 지나면 식단을 다시 구성하도록 권유한다 */
 const DIET_STALE_DAYS = 7;
@@ -47,6 +51,36 @@ export default function DietScreen() {
   const { can } = useEntitlement();
   // 목표 칼로리·매크로는 계속 무료다. 구독으로 열리는 건 '하루 식단 구성'.
   const canDiet = can('ai_diet');
+  // 사진으로 기록(맥스, 12/15) — 오늘 먹은 것
+  const canPhoto = can('photo_meal');
+  const meals = useAppStore((s) => s.meals);
+  const setMeals = useAppStore((s) => s.setMeals);
+  const removeMeal = useAppStore((s) => s.removeMeal);
+  const today = localDate();
+  const todayMeals = meals.filter((m) => m.date === today && m.userId === user?.uid);
+  const eaten = todayMeals.reduce((a, m) => a + m.kcal, 0);
+  const eatenP = todayMeals.reduce((a, m) => a + m.p, 0);
+
+  useFocusEffect(useCallback(() => {
+    const uid = user?.uid;
+    if (!uid) return;
+    let live = true;
+    void syncMeals(uid, useAppStore.getState().meals).then((ms) => { if (live && ms) setMeals(ms); });
+    return () => { live = false; };
+  }, [user?.uid, setMeals]));
+
+  function askDelete(m: MealRecord) {
+    showAlert('이 기록을 지울까요?', t('{t} · {n}kcal', { t: m.t, n: m.kcal }), [
+      { text: '취소', style: 'cancel' },
+      {
+        text: '지우기', style: 'destructive',
+        onPress: () => {
+          removeMeal(m.createdAt);
+          deleteMeal(m).catch(() => showAlert('지우지 못했어요', '연결을 확인하고 다시 해 주세요.'));
+        },
+      },
+    ]);
+  }
 
   const st = calcBodyStats(profile, weights, bodyProject);
   const eff = effectiveWeight(profile, weights);
@@ -160,6 +194,43 @@ export default function DietScreen() {
         </View>
         <Text style={s.tdeeTxt}>{t('유지 칼로리(TDEE) 약 {n}kcal · Mifflin-St Jeor × 활동계수 {activityFactor}(주 {days}일) · BMI {bmi} ({bodyType})', { n: Number(st.tdee).toLocaleString('ko-KR'), activityFactor: st.activityFactor, days: profile.days, bmi: st.bmi, bodyType: st.bodyType })}</Text>
 
+        {/* 오늘 먹은 것 — 사진으로 기록(맥스). 숫자는 서버 표로 계산한 추정값 */}
+        <View style={s.sectionRow}>
+          <Text style={s.sectionLabel}>오늘 먹은 것</Text>
+          {!canPhoto && <ProBadge style={{ marginBottom: 12 }} label="맥스" />}
+        </View>
+        {todayMeals.length > 0 && (
+          <View style={s.eatCard}>
+            <View style={s.eatHead}>
+              <Text style={s.eatNum}>{eaten.toLocaleString()}<Text style={s.eatOf}>{t(' / {n}kcal', { n: st.kcal.toLocaleString() })}</Text></Text>
+              <View style={s.estBadge}><Text style={s.estTxt}>추정</Text></View>
+            </View>
+            <Text style={s.eatSub}>
+              {eaten <= st.kcal
+                ? t('목표까지 약 {n}kcal 남았어요 · 단백질 {p}g / {pt}g', { n: (st.kcal - eaten).toLocaleString(), p: eatenP, pt: st.protein })
+                : t('목표보다 약 {n}kcal 더 먹었어요 · 단백질 {p}g / {pt}g', { n: (eaten - st.kcal).toLocaleString(), p: eatenP, pt: st.protein })}
+            </Text>
+            <View style={s.eatBar}><View style={[s.eatFill, { width: `${Math.min(100, Math.round((eaten / Math.max(1, st.kcal)) * 100))}%` }]} /></View>
+            {todayMeals.map((m) => (
+              <PressableScale key={m.createdAt} scaleTo={PRESS_SCALE.card} style={s.eatRow} onLongPress={() => askDelete(m)} onPress={() => askDelete(m)}
+                accessibilityRole="button" accessibilityHint={t('누르면 지울 수 있어요')}>
+                <Text style={s.eatT}>{m.t}</Text>
+                <Text style={s.eatItems} numberOfLines={1}>{m.items.map((i) => tr(i.n)).join(', ')}</Text>
+                <Text style={s.eatK}>{t('{n}kcal', { n: m.kcal.toLocaleString() })}</Text>
+              </PressableScale>
+            ))}
+          </View>
+        )}
+        <PressableScale scaleTo={PRESS_SCALE.card} style={s.photoBtn} onPress={() => router.push(canPhoto ? '/meal' : '/subscribe?f=photo_meal')}
+          accessibilityRole="button">
+          <Ionicons name="camera-outline" size={20} color={colors.ink} />
+          <View style={{ flex: 1 }}>
+            <Text style={s.linkTitle}>사진으로 기록</Text>
+            <Text style={s.linkSub}>{canPhoto ? t('찍으면 음식 · 양을 어림해 칼로리를 추정해요') : t('맥스 요금제 — 찍으면 칼로리를 추정해 기록해요')}</Text>
+          </View>
+          <Text style={s.basisChev}>›</Text>
+        </PressableScale>
+
         <View style={s.sectionRow}>
           <Text style={s.sectionLabel}>하루 식단</Text>
           {!canDiet && <ProBadge style={{ marginBottom: 12 }} />}
@@ -245,6 +316,23 @@ function MacroCard({ value, unit, label }: { value: string; unit: string; label:
 
 const s = themed(() => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
+  eatCard: { borderRadius: 22, padding: 16, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line, marginBottom: 10 },
+  eatHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  eatNum: { fontFamily: FONT.num, fontSize: 30, color: colors.ink },
+  eatOf: { fontFamily: FONT.num, fontSize: 18, color: colors.muted },
+  estBadge: { borderWidth: 1, borderColor: colors.line, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
+  estTxt: { fontSize: 10.5, fontWeight: '700', color: colors.mid },
+  eatSub: { fontSize: 12, color: colors.mid, marginTop: 2 },
+  eatBar: { height: 6, borderRadius: 3, backgroundColor: colors.panel2, marginTop: 10, marginBottom: 6, overflow: 'hidden' },
+  eatFill: { height: 6, borderRadius: 3, backgroundColor: colors.ink },
+  eatRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
+  eatT: { fontSize: 12, fontWeight: '700', color: colors.muted, width: 34 },
+  eatItems: { flex: 1, fontSize: 13.5, color: colors.ink },
+  eatK: { fontFamily: FONT.num, fontSize: 15, color: colors.ink },
+  photoBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 20, paddingVertical: 14, paddingHorizontal: 16,
+    backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line, marginBottom: 22,
+  },
   topbar: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
     paddingHorizontal: 20, paddingTop: 14, paddingBottom: 8,

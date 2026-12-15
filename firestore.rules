@@ -189,6 +189,29 @@ service cloud.firestore {
       allow delete: if ownsExisting() || isAdmin();
     }
 
+    // ── meals ─────────────────────────────────────────────────────────────
+    // 먹은 것 기록(12/15 — 사진으로 기록 · 맥스). 숫자는 서버가 표로 계산해 준 것을 앱이 그대로 저장한다
+    // (본인 기록이라 서버가 다시 믿을 일은 없다 — 키 · 크기 · 형식만 막는다). 사진은 저장하지 않는다.
+    function validMeal(d) {
+      return d.keys().hasOnly(['userId', 'date', 'createdAt', 't', 'items', 'kcal', 'p', 'lo', 'hi', 'src'])
+        && isDate(d.date)
+        && isIso(d.createdAt)
+        && d.t is string && d.t.size() <= 10
+        && d.items is list && d.items.size() >= 1 && d.items.size() <= 12
+        && d.kcal is number && d.kcal >= 0 && d.kcal < 20000
+        && d.p is number && d.p >= 0 && d.p < 2000
+        && (!('lo' in d) || (d.lo is number && d.lo >= 0 && d.lo < 20000))
+        && (!('hi' in d) || (d.hi is number && d.hi >= 0 && d.hi < 30000))
+        && d.src in ['photo', 'manual'];
+    }
+
+    match /meals/{mealId} {
+      allow read: if ownsExisting() || isAdmin();
+      allow create: if ownsIncoming() && validMeal(request.resource.data);
+      allow update: if ownsExisting() && ownsIncoming() && validMeal(request.resource.data);
+      allow delete: if ownsExisting() || isAdmin();
+    }
+
     // ── bodyAnalyses ──────────────────────────────────────────────────────
     // 온보딩 분석 결과(재분석마다 새 문서). 본인이 쓰지만 서버(projectStart)는 여기 적힌 계산 결과를
     // 믿지 않고 input · goal 만 꺼내 엔진으로 다시 계산한다 — 그래서 여기선 키 · 크기 · 형식만 막는다.
