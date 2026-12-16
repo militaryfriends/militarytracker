@@ -206,10 +206,19 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
     return () => clearTimeout(tm);
   }, [idx, reduce]);
 
-  // 새 질문이 보이게 아래로
+  // 새 질문이 보이게 — 보통은 맨 아래로. 지금 질문(말풍선 + 입력)이 화면보다 길면 질문 말풍선이 맨 위에 오게 멈춘다
+  // (끝까지 내리면 질문이 위로 잘려 위아래로 스크롤해야 했다, 12/17)
+  const block = useRef({ y: 0, h: 0 });
+  const viewH = useRef(0);
+  const reveal = (animated: boolean) => {
+    const { y, h } = block.current;
+    if (viewH.current > 0 && h > viewH.current - 8) scroll.current?.scrollTo({ y: Math.max(0, y - 4), animated });
+    else scroll.current?.scrollToEnd({ animated });
+  };
   useEffect(() => {
-    const tm = setTimeout(() => scroll.current?.scrollToEnd({ animated: !reduce }), typing ? 60 : 120);
+    const tm = setTimeout(() => reveal(!reduce), typing ? 60 : 160);
     return () => clearTimeout(tm);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idx, typing, reduce]);
 
   // 3D 모델을 미리 읽어 둔다 — 기본 정보가 끝난 '지금 몸' 질문부터, 화면 전환이 끝난 뒤
@@ -415,7 +424,8 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
           <Text style={c.pct}>{pct}%</Text>
         </View>
 
-        <ScrollView ref={scroll} style={o.scroll} contentContainerStyle={c.chat} keyboardShouldPersistTaps="handled">
+        <ScrollView ref={scroll} style={o.scroll} contentContainerStyle={c.chat} keyboardShouldPersistTaps="handled"
+          onLayout={(e) => { viewH.current = e.nativeEvent.layout.height; }}>
           {done.map((k, i) => (
             <View key={k}>
               <CoachBubble text={ASK[k]?.q ?? ''} />
@@ -424,7 +434,13 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
             </View>
           ))}
 
-          <View key={`ask-${key}`}>
+          <View key={`ask-${key}`} onLayout={(e) => {
+            const { y, height } = e.nativeEvent.layout;
+            const grew = height > block.current.h + 4;
+            block.current = { y, h: height };
+            // 고른 답으로 입력이 펼쳐지면(허리 칸 · 작은 헬스장 기구) 그만큼 따라 내린다
+            if (grew && !typing) reveal(!reduce);
+          }}>
             {typing ? <Typing /> : (
               <Animated.View entering={reduce ? undefined : FadeInDown.duration(260)}>
                 <CoachBubble text={ask?.q ?? ''} sub={ask?.desc} />
@@ -521,7 +537,7 @@ const c = themed(() => StyleSheet.create({
   answer: { maxWidth: '78%', backgroundColor: colors.ink, borderRadius: 18, borderTopRightRadius: 6, paddingHorizontal: 14, paddingVertical: 10 },
   answerTxt: { fontSize: 14.5, lineHeight: 20, color: colors.bg, fontWeight: '600' },
   pencil: { width: 30, height: 30, borderRadius: 15, borderWidth: 1, borderColor: colors.line2, alignItems: 'center', justifyContent: 'center' },
-  sheet: { marginTop: 12, backgroundColor: colors.panel, borderRadius: 20, borderWidth: 1, borderColor: colors.line, padding: 14 },
+  sheet: { marginTop: 10, backgroundColor: colors.panel, borderRadius: 20, borderWidth: 1, borderColor: colors.line, padding: 12 },
   next: { borderRadius: 27, height: 54, paddingVertical: 0, justifyContent: 'center' },
   choiceMain: { height: 52, borderRadius: 26, backgroundColor: colors.ink, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
   choiceMainTxt: { fontSize: 15.5, fontWeight: '700', color: colors.bg },

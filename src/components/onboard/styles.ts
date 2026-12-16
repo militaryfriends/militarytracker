@@ -37,6 +37,8 @@ export const o = themed(() => StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.line2,
     borderRadius: 10, padding: 15, marginBottom: 9, flex: 1,
   },
+  /** 채팅 온보딩 — 한 화면에 다 보이게 조금 촘촘히(12/17) */
+  optChat: { paddingVertical: 11, paddingHorizontal: 13, marginBottom: 7 },
   optOn: { borderColor: colors.ink, backgroundColor: colors.panel2 },
   optTxt: { fontSize: 15, color: colors.mid },
   optTxtOn: { color: colors.ink, fontWeight: '600' },

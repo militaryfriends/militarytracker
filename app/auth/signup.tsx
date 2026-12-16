@@ -13,9 +13,10 @@ import { StatusBar } from 'expo-status-bar';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated';
 import { signUpWithEmail } from '../../src/services/authService';
+import { redeemPromo } from '../../src/services/billingService';
+import { INVITE_CODE_IN_APP, LEGAL } from '../../src/config/entitlements';
 import { useAuthStore } from '../../src/stores/authStore';
 import { showAlert } from '../../src/utils/alert';
-import { LEGAL } from '../../src/config/entitlements';
 import { BrandMark } from '../../src/components/brand/BrandMark';
 import { AuthField } from '../../src/components/auth/AuthField';
 import { SocialButtons, useSocialSupport } from '../../src/components/auth/SocialButtons';
@@ -35,6 +36,9 @@ export default function SignupScreen() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  // 초대 코드(지인 테스트 · INVITE_CODE_IN_APP) — 가입하면서 바로 적용한다. 지인 대부분이 코드를 받아 오니 칸을 처음부터 펼쳐 둔다
+  const [codeOpen, setCodeOpen] = useState(true);
+  const [code, setCode] = useState('');
   // 건강(신체) 정보는 민감정보라 별도 동의가 필요하다 — 셋 다 필수
   const [agree, setAgree] = useState({ terms: false, privacy: false, health: false });
   const allAgreed = agree.terms && agree.privacy && agree.health;
@@ -70,6 +74,16 @@ export default function SignupScreen() {
       // 구독(session.ts)이 문서를 받기 전에 온보딩으로 확실히 넘긴다 — 같은 값이 곧 구독으로도 들어온다
       useAuthStore.getState().setUser(u);
       haptic.success();
+      // 초대 코드 — 계정이 생긴 뒤에 서버가 확인한다. 틀려도 가입은 그대로(홈의 '초대 코드가 있나요?'에서 다시 넣을 수 있다)
+      const c = code.trim();
+      if (INVITE_CODE_IN_APP && c) {
+        redeemPromo(c)
+          .then((sub) => {
+            useAuthStore.getState().patchUser({ sub });
+            showAlert('초대 코드 적용', '맥스를 무료로 쓰실 수 있어요. 쓰다가 불편한 점은 설정 › 의견에서 마음껏 남겨 주세요.');
+          })
+          .catch((e: unknown) => showAlert('초대 코드', t("{msg} 가입은 완료됐어요 — 홈의 '초대 코드가 있나요?'에서 다시 넣을 수 있어요.", { msg: e instanceof Error ? e.message : t('코드를 확인하지 못했습니다.') })));
+      }
     } catch (e: any) {
       haptic.error();
       const msg =
@@ -93,12 +107,12 @@ export default function SignupScreen() {
       <StatusBar style="light" />
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
-          contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 28, paddingBottom: insets.bottom + 16 }]}
+          contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 8 }]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
           <Animated.View entering={enter(0)} style={styles.header}>
-            <BrandMark size={88} still={reduce} glintDelay={900} />
+            <BrandMark size={56} still={reduce} glintDelay={900} />
             <Text style={styles.word}>MILITARY TRACKER</Text>
             <Text style={styles.sub}>계정을 만들고 시작하세요</Text>
           </Animated.View>
@@ -130,6 +144,19 @@ export default function SignupScreen() {
                 error={!!confirmPassword && confirmPassword !== password}
                 autoComplete="new-password" textContentType="newPassword" returnKeyType="done" />
             </Animated.View>
+
+            {INVITE_CODE_IN_APP ? (
+              codeOpen ? (
+                <Animated.View entering={enter(0)}>
+                  <AuthField label="초대 코드 (선택)" value={code} onChangeText={(v) => setCode(v.toUpperCase())}
+                    autoCapitalize="characters" autoCorrect={false} maxLength={40} returnKeyType="done" />
+                </Animated.View>
+              ) : (
+                <Pressable onPress={() => { haptic.select(); setCodeOpen(true); }} style={styles.codeLink} hitSlop={6} accessibilityRole="button">
+                  <Text style={styles.codeLinkTxt}>초대 코드가 있어요</Text>
+                </Pressable>
+              )
+            ) : null}
 
             <Animated.View entering={enter(5)} style={styles.agreeBox}>
               <Pressable
@@ -204,20 +231,22 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   scroll: { flexGrow: 1, paddingHorizontal: 24 },
   header: { alignItems: 'center' },
-  word: { marginTop: 12, fontFamily: FONT.numSemi, fontSize: 20, lineHeight: 24, color: D.ink, letterSpacing: 20 * 0.24, paddingLeft: 20 * 0.24 },
-  sub: { marginTop: 8, fontSize: 13, color: D.muted },
-  form: { marginTop: 28, gap: 12 },
+  word: { marginTop: 8, fontFamily: FONT.numSemi, fontSize: 20, lineHeight: 24, color: D.ink, letterSpacing: 20 * 0.24, paddingLeft: 20 * 0.24 },
+  sub: { marginTop: 4, fontSize: 13, color: D.muted },
+  form: { marginTop: 20, gap: 10 },
+  codeLink: { alignSelf: 'flex-start', minHeight: 32, justifyContent: 'center' },
+  codeLinkTxt: { fontSize: 13, color: D.mid, textDecorationLine: 'underline' },
   socialBox: { marginTop: 24 },
   orRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 18, marginBottom: -12 },
   orLine: { flex: 1, height: 1, backgroundColor: D.line },
   orTxt: { fontSize: 12.5, color: D.muted },
   agreeBox: {
-    marginTop: 8, backgroundColor: D.panel, borderRadius: 12,
-    borderWidth: 1, borderColor: D.line, padding: 12, gap: 2,
+    marginTop: 2, backgroundColor: D.panel, borderRadius: 12,
+    borderWidth: 1, borderColor: D.line, paddingHorizontal: 12, paddingVertical: 4, gap: 0,
   },
-  agreeAll: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: D.line, marginBottom: 4, minHeight: 44 },
+  agreeAll: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: D.line, marginBottom: 2, minHeight: 42 },
   agreeAllTxt: { fontSize: 14, fontWeight: '700', color: D.ink },
-  consentRow: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
+  consentRow: { flexDirection: 'row', alignItems: 'center', minHeight: 38 },
   consentMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
   consentTxt: { fontSize: 13, color: D.mid, flexShrink: 1 },
   consentLink: { fontSize: 12, color: D.muted, textDecorationLine: 'underline', paddingHorizontal: 4 },
@@ -228,7 +257,7 @@ const styles = StyleSheet.create({
   boxOn: { backgroundColor: D.ink, borderColor: D.ink },
   btn: { marginTop: 8, height: 54, borderRadius: 12, backgroundColor: D.ink, alignItems: 'center', justifyContent: 'center' },
   btnTxt: { color: D.bg, fontSize: 16, fontWeight: '700', letterSpacing: 0.3 },
-  footer: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 24 },
+  footer: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 12 },
   footerTxt: { color: D.muted, fontSize: 13.5 },
   textBtn: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
   link: { color: D.ink, fontWeight: '700', fontSize: 13.5 },
