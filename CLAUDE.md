@@ -314,6 +314,10 @@ npm run secrets:pull     # 금고 → 이 기기
 
 ## 필라이즈 벤치마크 반영 (2026-12-16, 브랜치 claude/growth — claude/tiers 위, 아직 main 아님)
 
+**12/16 밤 결정: 내일(12/17) 지인 배포는 승인된 1.1.2 그대로 — 추가 심사 없음, 소셜 로그인은 다음 빌드.** 그래서 코드 푸시용 브랜치 `claude/ota-1.1.2` = claude/growth 에서 app.json 만 main 것(1.1.2 · nativeRev 4)으로 되돌린 것.
+1.1.2 앱에서는 nativeRev 5 기능(구글 · 애플 버튼, 건강 앱 새 권한, 별점 창)이 저절로 숨고 나머지(슬라이드 · 채팅 온보딩 · 가이드 · 연간 토글 · 말투 · 별명 검색)가 돈다.
+1.1.3 빌드를 낼 때는 claude/growth 의 app.json(1.1.3 · nativeRev 5 · 소셜 플러그인 · 새 권한)을 쓴다.
+
 기획 · 결정: claude.ai 프로젝트 `claude/militarytracker-pillyze-benchmark.md`(대표 OK). **app.json 1.1.3 · nativeRev 5** — 새 네이티브 모듈은 `NATIVE_REV_SOCIAL`(5) 일 때만 불러온다.
 - **로그아웃 첫 화면 = 기능 슬라이드 `app/welcome.tsx`**(인트로는 처음 한 번 그대로). 6장(1장은 실제 3D, 숫자는 '예시'), 4초 자동 넘김, 아래 고정: 소셜 버튼 · 이메일로 시작하기 · 로그인 · 둘러보기. 라우팅 가드 · 로그아웃 · 계정 삭제가 `/welcome` 으로 보낸다.
 - **구글 · 애플 로그인** `src/services/socialAuth.ts` · 버튼 `src/components/auth/SocialButtons.tsx`(welcome · 로그인 · 가입, 소셜 전 약관 동의 시트 — 기기에 한 번). 값은 `src/config/social.ts` — **비어 있으면 버튼이 숨는다**. 사람이 할 일(같은 파일 머리말): Firebase Auth 에서 Google · Apple 사용 설정, Google Cloud 에 iOS · Android OAuth 클라이언트, **app.json google-signin `iosUrlScheme` 을 진짜 역방향 클라이언트 ID 로(빌드 전)**, Apple 'OAuth 코드 흐름 구성'(계정 삭제 때 토큰 끊기 `revokeApple`, 애플 5.1.1(v)). 웹은 구글 팝업만(`googleOnWeb`).
