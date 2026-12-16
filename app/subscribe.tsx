@@ -11,7 +11,7 @@ import { Screen, TopBar, Body, SectionLabel, PrimaryBtn, useSafeBack } from '../
 import { showAlert } from '../src/utils/alert';
 import { useAuthStore } from '../src/stores/authStore';
 import { useEntitlement } from '../src/hooks/useEntitlement';
-import { PRODUCTS, YEARLY_PRODUCTS, TRIAL_DAYS, NO_CARD_TRIAL, PRO_NAME, LEGAL, COACH_PER_DAY, isMaxProduct, type SubProduct } from '../src/config/entitlements';
+import { INVITE_CODE_IN_APP, PRODUCTS, YEARLY_PRODUCTS, TRIAL_DAYS, NO_CARD_TRIAL, PRO_NAME, LEGAL, COACH_PER_DAY, isMaxProduct, type SubProduct } from '../src/config/entitlements';
 import { COFFEE_KRW, yearlyMath } from '../src/utils/pricing';
 import {
   purchase, restore, startTrial, redeemPromo, canPurchase, getOfferings, manageSubscriptionUrl,
@@ -200,7 +200,8 @@ export default function SubscribeScreen() {
     return () => { alive = false; };
   }, [storeReady, max]);
   // 코드 · 대기자 휴대폰 번호 입력은 웹에서만 (앱 안의 자체 잠금 해제 수단은 스토어 정책 위반)
-  const codeOpen = Platform.OS === 'web';
+  // 12/16 지인 배포: 앱에서도 초대 코드 칸을 연다(INVITE_CODE_IN_APP — 1.1.3 심사 전에 끈다)
+  const codeOpen = Platform.OS === 'web' || INVITE_CODE_IN_APP;
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState<Busy>(null);
 
@@ -537,12 +538,14 @@ export default function SubscribeScreen() {
 
         {!pro && !wl && codeOpen && (
           <>
-            <SectionLabel>코드 · 대기자 명단 휴대폰 번호</SectionLabel>
-            <Text style={s.codeHint}>휴대폰 번호로 대기자 명단을 신청하셨다면 그 번호를 넣어 주세요. 확인되면 앱에서 결제 수단을 등록하시고 무료 기간을 받으실 수 있습니다.</Text>
+            <SectionLabel>{Platform.OS === 'web' ? '코드 · 대기자 명단 휴대폰 번호' : '초대 코드'}</SectionLabel>
+            <Text style={s.codeHint}>{Platform.OS === 'web'
+              ? '휴대폰 번호로 대기자 명단을 신청하셨다면 그 번호를 넣어 주세요. 확인되면 앱에서 결제 수단을 등록하시고 무료 기간을 받으실 수 있습니다.'
+              : '초대 코드를 받으셨다면 넣어 주세요. 결제 수단 등록 없이 바로 시작돼요.'}</Text>
             <View style={s.codeRow}>
               <TextInput
                 style={s.codeInput}
-                placeholder={t('코드 또는 010-0000-0000')}
+                placeholder={Platform.OS === 'web' ? t('코드 또는 010-0000-0000') : t('초대 코드')}
                 placeholderTextColor={colors.placeholder}
                 value={code}
                 onChangeText={setCode}
@@ -553,7 +556,7 @@ export default function SubscribeScreen() {
               <PressableScale dimDisabled={false}
                 style={[s.codeBtn, !code.trim() && s.codeBtnOff]}
                 disabled={!!busy || !code.trim()}
-                onPress={() => run('promo', () => redeemPromo(code), '프리미엄이 적용되었습니다.')}
+                onPress={() => run('promo', () => redeemPromo(code), '코드가 적용되었습니다. 쓰다가 불편한 점은 설정 › 의견에서 마음껏 남겨 주세요.')}
                 accessibilityRole="button"
                 accessibilityState={{ disabled: !!busy || !code.trim() }}
               >

@@ -162,6 +162,8 @@ export default function RootLayout() {
     const root = segments[0];
     // 앱 안 웹뷰가 여는 화면(/embed) — 로그인과 무관하게 그대로 둔다(서버를 읽거나 쓰지 않는 화면만 둔다)
     if (root === 'embed') return;
+    // 다운로드 링크 페이지(/app, 12/16 지인 배포) — 로그인 · 온보딩과 상관없이 그대로 둔다(서버를 쓰지 않는다)
+    if (root === 'app') return;
 
     if (!user) {
       // 가입 없이 둘러보기(Apple 5.1.1(v), 12/7) — 운동 루틴 · 종목과 자세 · 계산 근거만 로그인 없이 연다
@@ -206,6 +208,7 @@ export default function RootLayout() {
         <Stack.Screen name="language" />
         <Stack.Screen name="intro" options={{ animation: 'fade' }} />
         <Stack.Screen name="welcome" options={{ animation: 'fade' }} />
+        <Stack.Screen name="app" />
         <Stack.Screen name="auth" options={{ animation: 'fade' }} />
         <Stack.Screen name="onboard" />
         <Stack.Screen name="tabs" />
