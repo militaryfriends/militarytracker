@@ -2146,5 +2146,10 @@
  "불편한 점 · 오류 · 바라는 점, 사소한 것도 마음껏 남겨 주세요.": "Anything inconvenient, bugs, wishes — even small things, tell us anytime.",
  "의견 보내기": "Send feedback",
  "3일 동안 숨기기": "Hide for 3 days",
- "건강 앱을 연결하면 체중을 대신 채워 드려요.": "Connect your health app and I'll fill in your weight."
+ "건강 앱을 연결하면 체중을 대신 채워 드려요.": "Connect your health app and I'll fill in your weight.",
+ "초대 코드 (선택)": "Invite code (optional)",
+ "초대 코드가 있어요": "I have an invite code",
+ "초대 코드 적용": "Invite code applied",
+ "맥스를 무료로 쓰실 수 있어요. 쓰다가 불편한 점은 설정 › 의견에서 마음껏 남겨 주세요.": "You can use Max for free. If anything feels off, tell us anytime in Settings › Feedback.",
+ "{msg} 가입은 완료됐어요 — 홈의 '초대 코드가 있나요?'에서 다시 넣을 수 있어요.": "{msg} Your account is ready — you can enter the code again from 'Have an invite code?' on Home."
 }

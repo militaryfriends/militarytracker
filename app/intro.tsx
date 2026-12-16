@@ -18,31 +18,19 @@ import { useRouter } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Text } from '../src/components/Text';
 import { D } from '../src/components/auth/palette';
 import { hideSplash } from '../src/components/brand/splash';
 import { preload3D } from '../src/components/body/avatar3d/Avatar3D';
 import { COPY, HAPTICS, SOUNDS, T, ZOOM, introHello, introVersion, type IntroVersion } from '../src/components/intro/timeline';
 import { openIntroSound, type IntroSound } from '../src/components/intro/sound';
+import { INTRO_ART, REF_H, SceneEdge, sceneFrame, zoomOrigin } from '../src/components/intro/endScene';
 import { PressableScale, haptic } from '../src/ui';
 import { getLang } from '../src/i18n';
 import { finishIntro } from '../src/stores/introStore';
 import type { Sex } from '../src/utils/bodyComp';
 
-const ART: Record<IntroVersion, { video: number; end: number; male: number; female: number }> = {
-  base: {
-    video: require('../assets/intro/intro_base.mp4'), end: require('../assets/intro/intro_base_end.jpg'),
-    male: require('../assets/intro/intro_base_end_m.jpg'), female: require('../assets/intro/intro_base_end_f.jpg'),
-  },
-  ny: {
-    video: require('../assets/intro/intro_ny.mp4'), end: require('../assets/intro/intro_ny_end.jpg'),
-    male: require('../assets/intro/intro_ny_end_m.jpg'), female: require('../assets/intro/intro_ny_end_f.jpg'),
-  },
-};
-/** 그림을 그린 기준 화면(390×844) — 영상은 1080×2340 */
-const REF_H = 844;
-const VIDEO_RATIO = 1080 / 2340;
+const ART = INTRO_ART;
 /** 화면 시각이 멈추는 곳(글자가 다 앉은 뒤) */
 const REST = T.end + 1;
 
@@ -215,10 +203,7 @@ export default function IntroScreen() {
   }
 
   // 자리 — 화면 높이에 맞춘 한 배율(k). 넓은 화면(SE · 아이패드)은 양옆을 어둠으로 풀고, 긴 화면은 양옆이 조금 잘린다
-  const h = size.h - Math.max(0, insets.bottom - 34); // 안드로이드 버튼식 하단 바만큼 올린다
-  const k = h / REF_H;
-  const vw = h * VIDEO_RATIO;
-  const x0 = (size.w - vw) / 2;
+  const { h, k, vw, x0 } = sceneFrame(size.w, size.h, insets.bottom); // 슬라이드(welcome)가 같은 식으로 같은 자리를 잇는다
   const L = Math.max(24, x0 + 24 * k);
   const cw = size.w - 2 * L;
   const f = Math.min(k, cw / 342); // 글자 배율 — 폭이 좁은 폴드에서 제목이 안 잘리게
@@ -230,7 +215,6 @@ export default function IntroScreen() {
   const sStill = useAnimatedStyle(() => ({ opacity: still.value }));
   const sPick = useAnimatedStyle(() => ({ opacity: ramp(u.value, 0, T.pickDim) }));
   const sScene = useAnimatedStyle(() => ({ transform: [{ scale: 1 + zoom * glide(u.value / T.zoomDur) }] }));
-  const sDark = useAnimatedStyle(() => ({ opacity: ramp(u.value, T.fade[0], T.fade[1]) }));
   const sLabel = useAnimatedStyle(() => ({ opacity: ramp(t.value, T.label[0], T.label[1]) * (1 - ramp(u.value, 1.05, 1.4)) }));
   const sSkip = useAnimatedStyle(() => ({ opacity: ramp(t.value, T.skipIn[0], T.skipIn[1]) * (1 - ramp(t.value, T.skipOut[0], T.skipOut[1])) }));
   const sHello = useAnimatedStyle(() => {
@@ -261,7 +245,7 @@ export default function IntroScreen() {
       <Animated.View style={[StyleSheet.absoluteFill, sAll]}>
         {/* 몸 장면 */}
         <Animated.View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden
-          style={[full, { left: x0, transformOrigin: sex === 'female' ? '100% 50%' : '0% 50%' }, sScene]}>
+          style={[full, { left: x0, transformOrigin: zoomOrigin(sex) }, sScene]}>
           {reduce ? null : (
             <VideoView player={player} style={full} contentFit="cover" nativeControls={false} playsInline surfaceType="textureView" />
           )}
@@ -270,21 +254,9 @@ export default function IntroScreen() {
           {(['male', 'female'] as const).map((w) => (
             <Animated.View key={w} style={[full, sex === w ? sPick : s.hidden]}><Image source={art[w]} style={full} fadeDuration={0} /></Animated.View>
           ))}
-          {x0 > 1 ? (
-            <Svg width={vw + 6} height={h + 2} style={s.edge}>
-              <Defs>
-                <LinearGradient id="edge" x1="0" y1="0" x2="1" y2="0">
-                  <Stop offset="0.015" stopColor={D.bg} stopOpacity="1" />
-                  <Stop offset="0.1" stopColor={D.bg} stopOpacity="0" />
-                  <Stop offset="0.9" stopColor={D.bg} stopOpacity="0" />
-                  <Stop offset="0.985" stopColor={D.bg} stopOpacity="1" />
-                </LinearGradient>
-              </Defs>
-              <Rect x={0} y={0} width={vw + 6} height={h + 2} fill="url(#edge)" />
-            </Svg>
-          ) : null}
+          {x0 > 1 ? <SceneEdge vw={vw} h={h} /> : null}
         </Animated.View>
-        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: D.bg }, sDark]} />
+        {/* 예전엔 여기서 화면 전체를 어둡게 덮고 넘어갔다 — 이제는 고른 몸을 그대로 둔 채 슬라이드가 같은 장면을 잇는다(12/17) */}
 
         {/* 글자 */}
         <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: L, top: 60 * k + dy }, sLabel]}>

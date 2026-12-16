@@ -4,7 +4,7 @@
  * '줄자가 없어요'는 경고 없이 넘어가고 결과 화면(/project/compare)에서 내 몸 맞추기가 펼쳐진다. 엔진은 그대로.
  * 입력이 늘 때마다 정확도 미터가 한 칸씩 차오른다(입력할수록 정확해진다는 걸 눈으로 보이게).
  */
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { Modal, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Text } from '../Text';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
@@ -14,7 +14,7 @@ import { ACCURACY_LABEL, type Accuracy } from '../../utils/bodyComp';
 import { parseNum } from '../../utils/body';
 import type { BodyWay, InbodyDraft } from '../../stores/onboardDraft';
 import { canNudge, scheduleWaistReminder } from '../../services/reminders';
-import { StepHead } from './basicSteps';
+import { ChatMode, StepHead } from './basicSteps';
 import { o } from './styles';
 import { t } from '../../i18n';
 
@@ -115,19 +115,21 @@ export function StepBody({
     )
   ) : null;
 
+  const chat = useContext(ChatMode);
   return (
     <View>
       <StepHead num={num} total={total} q={'지금 몸을 어떻게\n알려주실래요?'} desc="하나를 골라 주세요. 나중에 내 정보에서 언제든 바꿀 수 있어요." />
 
-      <View style={s.ways}>
+      <View style={[s.ways, chat && s.waysChat]}>
         {WAYS.map((w) => {
           const on = way === w.key;
           return (
-            <PressableScale key={w.key} haptic="select" scaleTo={PRESS_SCALE.card} style={[s.way, on && s.wayOn]} onPress={() => onWay(w.key)}
+            <PressableScale key={w.key} haptic="select" scaleTo={PRESS_SCALE.card} style={[s.way, chat && s.wayChat, on && s.wayOn]} onPress={() => onWay(w.key)}
               accessibilityRole="radio" accessibilityState={{ selected: on }}>
               <View style={{ flex: 1 }}>
                 <Text style={[s.wayTitle, on && s.wayTitleOn]}>{w.title}</Text>
-                <Text style={s.waySub}>{w.sub}</Text>
+                {/* 채팅 온보딩: 하나를 고르면 나머지 설명은 접는다 — 한 화면에 다 보이게(12/17) */}
+                {!chat || !way || on ? <Text style={s.waySub}>{w.sub}</Text> : null}
               </View>
               <View style={[s.radio, on && s.radioOn]}>{on ? <View style={s.radioDot} /> : null}</View>
             </PressableScale>
@@ -253,6 +255,8 @@ const s = themed(() => StyleSheet.create({
     paddingVertical: 16, paddingHorizontal: 16, borderWidth: 1, borderColor: colors.line,
   },
   wayOn: { borderColor: colors.ink, backgroundColor: colors.panel2 },
+  waysChat: { gap: 8, marginTop: 0, marginBottom: 10 },
+  wayChat: { paddingVertical: 11, paddingHorizontal: 14, borderRadius: 16 },
   wayTitle: { fontSize: 15, fontWeight: '700', color: colors.mid },
   wayTitleOn: { color: colors.ink },
   waySub: { fontSize: 12, color: colors.muted, marginTop: 4, lineHeight: 17 },

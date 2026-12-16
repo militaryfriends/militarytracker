@@ -36,8 +36,9 @@ export function StepHead({ num, total, q, desc }: { num: number; total: number; 
 
 export function Opt({ label, sub, on, onPress }: { label: string; sub?: string; on: boolean; onPress: () => void }) {
   useThemeMode();
+  const chat = useContext(ChatMode);
   return (
-    <PressableScale haptic="select" style={[o.opt, on && o.optOn]} onPress={onPress}
+    <PressableScale haptic="select" style={[o.opt, chat && o.optChat, on && o.optOn]} onPress={onPress}
       accessibilityRole="radio" accessibilityState={{ selected: on }}>
       <View style={{ flex: 1 }}>
         <Text style={[o.optTxt, on && o.optTxtOn]}>{label}</Text>
