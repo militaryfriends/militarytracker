@@ -1,13 +1,13 @@
 /**
  * 첫 실행 인트로 v2 — 설치 후 한 번(언어 고르기 다음, 가입 앞). v1(12/14)의 자리 · 흐름은 그대로, 보이는 장면만 새로 만들었다(12/15 대표 확정).
- *  빛 한 줄기가 지나가면 지금 몸 → 예상 몸. 트레이너가 한 문장을 묻고, 성별을 고르면 '환영합니다.' 뒤 가입 화면으로.
+ *  빛 한 줄기가 지나가면 지금 몸 → 예상 몸. 트레이너가 한 문장을 묻고, 성별을 고르면 '환영합니다.' 뒤 기능 슬라이드(welcome) → 가입.
  *  · 몸 장면 = 미리 찍은 영상(앱 아바타 파일 그대로 · 조명만 다름). 글자 · 버튼 · 소리 · 진동은 앱이 직접 — 시간표는 src/components/intro/timeline.ts 한 곳.
  *  · 고른 뒤 장면은 영상 없이 사진 한 장(안 고른 쪽이 어두운 그림)을 겹치고 천천히 다가간다.
  *  · 마지막 장면 = 첫 질문. 고른 성별은 온보딩이 이어받는다(introStore). '이미 계정이 있어요' → 로그인.
  *  · 새해판: 폰 날짜가 2027-01-01 ~ 01-07 이면 2026 → 2027 숫자가 함께 바뀐다(introVersion). 지나면 저절로 기본판.
  *  · 건너뛰기 · 앱을 나갔다 옴 · 도중에 영상 오류 = 마지막 장면으로. 동작 줄이기 · 영상이 1.5초 안에 안 뜸 = 처음부터 사진(소리 · 진동 없음).
  *  · 영상이 끝나면 같은 그림의 사진으로 덮는다 — 고르기 화면이 영상의 마지막 프레임에 기대지 않게.
- *  · 고른 뒤 한 번 더 누르면 바로 가입 화면.
+ *  · 고른 뒤 한 번 더 누르면 바로 기능 슬라이드.
  *  · 3D 엔진 · 모델은 영상이 끝나고 고르기를 기다리는 동안 데운다 — 영상 중에는 아무것도 안 돌린다.
  * 언제 보이나: 로그아웃 상태 · 이 기기에서 아직 안 봤을 때만(라우팅 가드, src/stores/introStore.ts).
  */
@@ -180,7 +180,7 @@ export default function IntroScreen() {
       clearTimeout(late);
       subs.forEach((s) => s.remove());
       away.remove();
-      setTimeout(snd.release, 2600); // 고를 때 난 소리가 가입 화면으로 넘어가며 끝까지 울린다
+      setTimeout(snd.release, 2600); // 고를 때 난 소리가 다음 화면으로 넘어가며 끝까지 울린다
     };
     // 한 번만 — 다시 그려져도 시간표를 새로 시작하지 않는다
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -194,8 +194,9 @@ export default function IntroScreen() {
       if (left) return;
       left = true;
       clear();
-      router.replace(s ? '/auth/signup' : '/auth/login');
-      if (s) setTimeout(() => { preload3D(s); preload3D(s === 'male' ? 'female' : 'male'); }, 500); // 빨리 골라 못 데웠으면 가입 화면에서
+      // 몸을 고르면 기능 슬라이드(app/welcome.tsx) → '이메일로 시작하기'가 가입으로(12/16). '이미 계정이 있어요'는 바로 로그인
+      router.replace(s ? ('/welcome' as never) : '/auth/login');
+      if (s) setTimeout(() => { preload3D(s); preload3D(s === 'male' ? 'female' : 'male'); }, 500); // 빨리 골라 못 데웠으면 기능 슬라이드 · 가입 화면에서
     };
     picked.current = { at: Date.now(), go };
     finishIntro(s);
