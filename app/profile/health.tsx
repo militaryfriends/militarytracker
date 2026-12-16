@@ -13,8 +13,8 @@ import { Screen, TopBar, Body, PrimaryBtn, GhostBtn, useSafeBack } from '../../s
 import { showAlert } from '../../src/utils/alert';
 import { useAuthStore } from '../../src/stores/authStore';
 import {
-  connectHealth, disconnectHealth, healthAvailable, healthKind, healthToday, openHealthSettings, setHealthOpt,
-  syncHealthWeights, useHealthStore, type HealthAvail, type HealthToday,
+  connectHealth, disconnectHealth, healthAvailable, healthKind, healthDays, healthToday, openHealthSettings, setHealthOpt,
+  syncHealthWeights, useHealthStore, type HealthAvail, type HealthDays, type HealthToday,
 } from '../../src/services/health';
 import { fmtNum, plural, t } from '../../src/i18n';
 
@@ -30,15 +30,20 @@ export default function HealthScreen() {
   const name = apple ? 'Apple 건강' : 'Health Connect'; // i18n-skip
   const [avail, setAvail] = useState<HealthAvail | null>(null);
   const [today, setToday] = useState<HealthToday | null>(null);
+  const [days, setDays] = useState<HealthDays | null>(null);
   const [busy, setBusy] = useState<'connect' | 'pull' | null>(null);
 
   useEffect(() => {
     healthAvailable().then(setAvail).catch(() => setAvail('no'));
   }, []);
   useEffect(() => {
-    if (!on) return setToday(null);
+    if (!on) {
+      setDays(null);
+      return setToday(null);
+    }
     let alive = true;
     healthToday(uid).then((v) => alive && setToday(v));
+    healthDays(uid).then((v) => alive && setDays(v));
     return () => { alive = false; };
   }, [on, uid]);
 
@@ -50,6 +55,7 @@ export default function HealthScreen() {
       if (r === 'ok') {
         haptic.success();
         healthToday(uid).then(setToday);
+        healthDays(uid).then(setDays);
       } else if (r === 'install' || r === 'update') {
         setAvail(r);
       } else if (r === 'denied') {
@@ -140,6 +146,14 @@ export default function HealthScreen() {
                 <Stat label="오늘 걸음" value={today.steps != null ? fmtNum(today.steps) : '—'} />
                 <View style={s.vr} />
                 <Stat label="활동 칼로리" value={today.activeKcal != null ? fmtNum(today.activeKcal) : '—'} unit="kcal" />
+              </View>
+            ) : null}
+            {/* 최근 30일 · 어젯밤 — 화면에만(저장 · AI 전송 안 함) */}
+            {days ? (
+              <View style={s.today}>
+                <Stat label="30일 하루 평균 걸음" value={days.stepsAvg != null ? fmtNum(days.stepsAvg) : '—'} />
+                <View style={s.vr} />
+                <Stat label="어젯밤 잠" value={days.sleepMin != null ? t('{h}시간 {m}분', { h: Math.floor(days.sleepMin / 60), m: days.sleepMin % 60 }) : '—'} />
               </View>
             ) : null}
 
