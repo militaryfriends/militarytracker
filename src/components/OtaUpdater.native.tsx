@@ -76,9 +76,14 @@ export function OtaUpdater() {
       return inflight.current;
     };
 
+    // 이 필수 시각에 대해 '받을 게 없음'을 이미 확인했으면 다시 묻지 않는다 — 서버(otaNudge)가 설정 문서를 20초마다 건드리므로,
+    // 관리자 버튼을 코드푸시보다 늦게 눌러 최신 코드도 '필수 시각보다 오래됨'이 되면 20초마다 확인 요청을 보내게 된다
+    let doneFor: number | null = null;
     const onRequiredChange = async () => {
-      if (!isRequired()) return;
+      if (!isRequired() || doneFor === requiredAfter.current) return;
+      const at = requiredAfter.current;
       if (await fetchIfAny(true)) void apply(true);
+      else doneFor = at;
     };
 
     // 필수 코드푸시 시각 — 실시간 (로그인 전에도 읽을 수 있게 규칙이 공개 읽기)
