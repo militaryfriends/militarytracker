@@ -2104,5 +2104,17 @@
  "코치가 입력 중": "Coach is typing",
  "이 이메일로 가입한 계정이 있어요. 이메일과 비밀번호로 로그인해 주세요.": "An account with this email already exists. Please sign in with your email and password.",
  "이 로그인 방법은 아직 준비 중이에요. 이메일로 시작해 주세요.": "This sign-in method isn't ready yet. Please start with email.",
- "팝업이 막혀 있어요. 브라우저에서 팝업을 허용해 주세요.": "Pop-ups are blocked. Please allow pop-ups in your browser."
+ "팝업이 막혀 있어요. 브라우저에서 팝업을 허용해 주세요.": "Pop-ups are blocked. Please allow pop-ups in your browser.",
+ "계정이 없어요": "No account found",
+ "이 이메일로 가입한 계정이 없어요. 먼저 앱에서 가입해 달라고 해 주세요.": "No account is registered with this email. Ask them to sign up in the app first.",
+ "맥스 주기": "Give Max",
+ "{who}에게 맥스 {label}을 줄까요? 결제 없이 바로 시작되고 끝나면 무료로 돌아갑니다.": "Give {who} Max for {label}? It starts right away with no payment and returns to free when it ends.",
+ "주기": "Give",
+ "계정을 찾지 못했습니다.": "Couldn't find the account.",
+ "{email}에 맥스 {label}을 줬어요. 앱을 다시 열면 바로 보여요.": "Gave Max for {label} to {email}. It shows up when they reopen the app.",
+ "주지 못했습니다.": "Couldn't give it.",
+ "지인 테스터 — 바로 맥스 주기": "Testers — give Max now",
+ "가입한 계정 이메일을 넣으면 그 계정에 맥스를 바로 줍니다. 결제 수단 등록이 필요 없고, 기간이 끝나면 저절로 무료로 돌아갑니다(자동 결제 없음).": "Enter the email of a registered account to give it Max right away. No payment method needed, and it returns to free when the period ends (no auto-renewal).",
+ "가입한 계정 이메일": "Registered account email",
+ "이 계정에 맥스 주기": "Give Max to this account"
 }
