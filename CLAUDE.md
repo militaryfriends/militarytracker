@@ -311,6 +311,19 @@ npm run secrets:pull     # 금고 → 이 기기
 - AI 코치 활용법 `app/profile/coach-guide.tsx`(코치 탭 '활용법') — 코치가 읽는 자료(context.ts)를 바꾸면 '코치가 보는 것'도 고친다.
 - 배포 순서: **규칙(meals) → 함수 → hosting(개인정보처리방침 사진 항목) → 코드 푸시**. 스토어 맥스 상품 · RevenueCat 설정은 대표가.
 
+## 필라이즈 벤치마크 반영 (2026-12-16, 브랜치 claude/growth — claude/tiers 위, 아직 main 아님)
+
+기획 · 결정: claude.ai 프로젝트 `claude/militarytracker-pillyze-benchmark.md`(대표 OK). **app.json 1.1.3 · nativeRev 5** — 새 네이티브 모듈은 `NATIVE_REV_SOCIAL`(5) 일 때만 불러온다.
+- **로그아웃 첫 화면 = 기능 슬라이드 `app/welcome.tsx`**(인트로는 처음 한 번 그대로). 6장(1장은 실제 3D, 숫자는 '예시'), 4초 자동 넘김, 아래 고정: 소셜 버튼 · 이메일로 시작하기 · 로그인 · 둘러보기. 라우팅 가드 · 로그아웃 · 계정 삭제가 `/welcome` 으로 보낸다.
+- **구글 · 애플 로그인** `src/services/socialAuth.ts` · 버튼 `src/components/auth/SocialButtons.tsx`(welcome · 로그인 · 가입, 소셜 전 약관 동의 시트 — 기기에 한 번). 값은 `src/config/social.ts` — **비어 있으면 버튼이 숨는다**. 사람이 할 일(같은 파일 머리말): Firebase Auth 에서 Google · Apple 사용 설정, Google Cloud 에 iOS · Android OAuth 클라이언트, **app.json google-signin `iosUrlScheme` 을 진짜 역방향 클라이언트 ID 로(빌드 전)**, Apple 'OAuth 코드 흐름 구성'(계정 삭제 때 토큰 끊기 `revokeApple`, 애플 5.1.1(v)). 웹은 구글 팝업만(`googleOnWeb`).
+- **채팅 온보딩** `OnboardFlow.tsx` — (건강 앱 연결) → 기본 정보 한 장(StepBasic) → 지금 몸 → 경력 → 장소 → 기구 → 일수 → 식사 → 부위 → (처음 가입만) 코치 말투. 각 질문의 입력은 예전 Step* 그대로, `ChatMode` 로 머리글만 숨긴다. 코치 말은 미리 쓴 문장(AI 0회). 이어 하기는 `onboardSave.key`(질문 이름).
+- **건강 앱** `profile()`(체중 · 1.1.3 권한부터 키 · 체지방 · 생일 · 성별) · `days()`(30일 평균 걸음 · 어젯밤 잠). 온보딩이 미리 채우고 사용자가 확인. 1.1.3 새 권한: iOS 키 · 체지방 · 안정 심박 · 수면 · 생일 · 성별 · 운동 읽기, Android READ_HEIGHT · BODY_FAT · SLEEP · EXERCISE · RESTING_HEART_RATE(**Play Console Health Connect 데이터 유형 추가 신청**).
+- **첫 진입 가이드** `src/stores/guideStore.ts`(본 것 · 건너뛴 날, 대상 위치 `useGuideTarget`) · `src/components/CoachMarks.tsx`(겹 안내 · OnceTip · ScreenTip). 홈 3단계(오늘 할 일 · 식단 탭 · 코치 탭), 식단 · 코치 · 내 몸 한 번 팁, 설정 › 화면 '안내 다시 보기'.
+- **연간 결제** `mt_pro_yearly` ₩79,000 · `mt_max_yearly` ₩159,000(`YEARLY_PRODUCTS`). 결제 화면 [연간 · 월간] 토글(스토어에 연간이 없으면 숨김), 월 · 하루 환산은 `src/utils/pricing.ts`(내림, 원화일 때만). 맥스 판정은 `isMaxProduct`(앱 · 서버 두 벌) — 상품 id 를 더하면 둘 다.
+- **코치 말투** 기기 저장 `src/stores/coachTone.ts` → aiCoach `tone`. 서버 `functions/src/coach/tone.ts`: 가변부 `<tone>`(기본 말투면 없음), 서버가 붙이는 문장은 반말이면 `casualKo`(새 존댓말 문장을 더하면 `node scripts/coach-eval/tone-check.cjs`). 안전 안내는 늘 존댓말. 프로필이 아니라 기기 — 규칙 배포 없이 열린다.
+- 종목 별명 검색 `src/data/exerciseAlias.ts` · 운동 3번 뒤 '밀프 어때요?'(`src/services/rating.ts`, expo-store-review, 1.1.3부터).
+- 배포: 함수(맥스 판정 · 말투) → 코드 푸시. 규칙 변경 없음. 맥에서 **`npm install`**(새 패키지 4개) 뒤 빌드.
+
 ## 구독 · 결제 · 대기자 (2026-10-26)
 
 - **요금**: 프리미엄 월 ₩9,900 하나(`mt_pro_monthly`). 앱에 스토어 결제가 열리면 **스토어 무료 체험**(상품의 도입 혜택, 카드 등록 후
