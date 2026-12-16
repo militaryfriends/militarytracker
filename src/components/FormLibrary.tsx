@@ -1,4 +1,5 @@
 import { memo, useCallback, useMemo, useState } from 'react';
+import { aliasTargets } from '../data/exerciseAlias';
 import {
   View, TextInput, StyleSheet, FlatList,
 } from 'react-native';
@@ -42,10 +43,13 @@ export function FormLibrary({ guest = false }: { guest?: boolean }) {
   const list = useMemo(() => {
     // 공백을 무시하고 비교 — "벤치 프레스" 로 "벤치프레스" 를 찾는다
     const keyword = q.replace(/\s+/g, '');
+    // 줄임말 · 영어 별명(12/16) — '사레레', '데드', 'ohp' 로도 찾는다
+    const alias = aliasTargets(keyword);
     return EX.filter((e) => {
       if (filter === '영상' && !media[e.id]?.video) return false;
       if (filter !== '전체' && filter !== '영상' && e.part !== filter) return false;
-      if (keyword && !(e.n.replace(/\s+/g, '').includes(keyword) || e.g.replace(/\s+/g, '').includes(keyword))) return false;
+      const name = e.n.replace(/\s+/g, '');
+      if (keyword && !(name.includes(keyword) || e.g.replace(/\s+/g, '').includes(keyword) || alias.some((x) => name.includes(x)))) return false;
       return true;
     });
   }, [filter, q, media]);
@@ -78,7 +82,7 @@ export function FormLibrary({ guest = false }: { guest?: boolean }) {
       <View style={s.searchWrap}>
         <TextInput
           style={s.search}
-          placeholder={t('종목 검색 (예: 벤치, 광배)')}
+          placeholder={t('종목 검색 (예: 벤치, 사레레, 데드)')}
           placeholderTextColor={colors.placeholder}
           value={q}
           onChangeText={setQ}
