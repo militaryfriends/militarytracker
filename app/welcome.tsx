@@ -22,7 +22,7 @@ import { SocialButtons, useSocialSupport } from '../src/components/auth/SocialBu
 import { FONT, PressableScale, haptic } from '../src/ui';
 import { LANG_NAME, t, useLang } from '../src/i18n';
 
-type Slide = { title: string; sub: string; art: (w: number) => React.ReactNode };
+type Slide = { title: string; sub: string; art: (w: number, h: number) => React.ReactNode };
 
 const AUTO_MS = 4000;
 
@@ -38,11 +38,13 @@ export default function WelcomeScreen() {
   const social = !!sup && (sup.apple || sup.google);
   const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
+  // 가로 넘김 안의 장은 높이가 저절로 늘지 않는다 — 넘김 칸 높이를 재서 장마다 준다(그림이 가운데에 오게)
+  const [pagerH, setPagerH] = useState(0);
   const paused = useRef(!!reduce);
   const ref = useRef<ScrollViewInstance>(null);
 
   const slides: Slide[] = [
-    { title: '지금 몸에서 목표 몸까지\n3D로 미리 봐요', sub: '키 · 체중 · 허리로 계산한 내 몸이 그대로 그려져요.', art: (w) => <ArtBody w={w} /> },
+    { title: '지금 몸에서 목표 몸까지\n3D로 미리 봐요', sub: '키 · 체중 · 허리로 계산한 내 몸이 그대로 그려져요.', art: (w, h) => <ArtBody w={w} h={h} /> },
     { title: '칼로리 · 단백질은\n근거 있는 식으로 계산해요', sub: '어떤 식과 연구를 썼는지 앱 안에서 볼 수 있어요.', art: (w) => <ArtProject w={w} /> },
     { title: '종목마다 자세 영상,\n세트는 한 번에 기록', sub: '지금 할 세트만 보고 따라 하면 돼요.', art: (w) => <ArtSession w={w} /> },
     { title: '내 기록을 읽고\n답하는 AI 코치', sub: '운동 · 체중 · 식단 기록을 보고 다음 할 일을 알려 줘요.', art: (w) => <ArtCoach w={w} /> },
@@ -98,13 +100,14 @@ export default function WelcomeScreen() {
         onScrollBeginDrag={() => { paused.current = true; }}
         onMomentumScrollEnd={onEnd}
         style={s.pager}
+        onLayout={(e) => setPagerH(e.nativeEvent.layout.height)}
         contentContainerStyle={{ alignItems: 'stretch' }}
       >
         {slides.map((sl, i) => (
-          <View key={i} style={[s.slide, { width: W }]}>
+          <View key={i} style={[s.slide, { width: W }, pagerH ? { height: pagerH } : null]}>
             <Text style={s.title} accessibilityRole="header">{sl.title}</Text>
             <Text style={s.sub}>{sl.sub}</Text>
-            <View style={s.artBox}>{Math.abs(i - page) <= 1 ? sl.art(artW) : null}</View>
+            <View style={s.artBox}>{Math.abs(i - page) <= 1 ? sl.art(artW, Math.max(200, pagerH - 140)) : null}</View>
           </View>
         ))}
       </ScrollView>
@@ -151,7 +154,7 @@ function Example() {
 }
 
 /** 1장 — 진짜 3D 몸이 지금 → 목표로 바뀌었다 돌아온다 */
-function ArtBody({ w }: { w: number }) {
+function ArtBody({ w, h }: { w: number; h: number }) {
   const [to, setTo] = useState(false);
   const reduce = useReducedMotion();
   useEffect(() => {
@@ -159,7 +162,7 @@ function ArtBody({ w }: { w: number }) {
     const id = setInterval(() => setTo((v) => !v), 2400);
     return () => clearInterval(id);
   }, [reduce]);
-  const aw = Math.min(150, Math.round(w * 0.46));
+  const aw = Math.max(110, Math.min(210, Math.round(w * 0.62), Math.floor((h - 50) / 1.5)));
   return (
     <View style={{ width: w, alignItems: 'center' }}>
       <AvatarView sex="male" cell={to ? 'F2M4' : 'F4M2'} coord={to ? { f: 1.8, m: 4 } : { f: 3.8, m: 2.2 }} width={aw} live morphMs={1100}
