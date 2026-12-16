@@ -26,6 +26,29 @@ export interface HealthHeart {
   max: number;
 }
 
+/**
+ * 온보딩을 미리 채울 값(12/16) — 없으면 null. 키 · 체지방 · 생일 · 성별은 1.1.3 빌드(nativeRev 5)의 권한부터.
+ * 안드로이드(Health Connect)는 생일 · 성별이 없다.
+ */
+export interface HealthProfile {
+  weight: { kg: number; at: string } | null;
+  heightCm: number | null;
+  birthYear: number | null;
+  sex: 'male' | 'female' | null;
+  /** 체중계 · 인바디 앱이 남긴 체지방률 */
+  bodyFat: { pct: number; at: string } | null;
+}
+
+/** 최근 생활 — 화면 카드용(저장 · AI 전송 안 함) */
+export interface HealthDays {
+  /** 걸음이 있는 날의 하루 평균(최근 30일) */
+  stepsAvg: number | null;
+  /** 걸음이 기록된 날 수 */
+  stepDays: number;
+  /** 어젯밤 잠(분) — 1.1.3 권한부터 */
+  sleepMin: number | null;
+}
+
 /** strength = 근력 · walk = 인클라인 걷기 · stair = 천국의 계단 · run = 트레드밀 */
 export type WorkoutKind = 'strength' | 'walk' | 'stair' | 'run';
 
@@ -38,6 +61,8 @@ export interface HealthImpl {
   weightsSince(since: Date): Promise<HealthWeight[]>;
   today(): Promise<HealthToday>;
   heartRate(start: Date, end: Date): Promise<HealthHeart | null>;
+  profile(): Promise<HealthProfile>;
+  days(): Promise<HealthDays>;
   /** 끝낸 운동 한 번을 기록한다 */
   saveWorkout(kind: WorkoutKind, start: Date, end: Date, title: string): Promise<boolean>;
   /** 권한을 바꾸는 곳(iOS 는 건강 앱 안이라 열 수 없어 false) */

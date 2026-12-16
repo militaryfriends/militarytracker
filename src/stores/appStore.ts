@@ -19,6 +19,8 @@ import type { InbodyDraft } from './onboardDraft';
 export interface OnboardSave {
   at: number;
   idx: number;
+  /** 답하던 질문(12/16 채팅 온보딩부터) — 질문 순서가 바뀌어도 같은 질문에서 이어 간다 */
+  key?: string;
   profile: UserProfile;
   waist: string;
   inbody: InbodyDraft;

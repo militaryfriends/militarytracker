@@ -19,9 +19,9 @@ import { mergeByCreatedAt, stableDocId } from '../../utils/merge';
 import { CARDIO_DAY_IDX, cardioById } from '../../data/cardio';
 import type { WeightRecord, WorkoutLog } from '../../types';
 import { impl } from './impl';
-import type { HealthAvail, HealthHeart, HealthToday, WorkoutKind } from './types';
+import type { HealthAvail, HealthDays, HealthHeart, HealthProfile, HealthToday, WorkoutKind } from './types';
 
-export type { HealthAvail, HealthHeart, HealthToday } from './types';
+export type { HealthAvail, HealthDays, HealthHeart, HealthProfile, HealthToday } from './types';
 
 const KEY = 'mt-health';
 /** 처음 연결하면 지난 30일 체중을 가져온다 */
@@ -175,6 +175,30 @@ export async function healthToday(uid: string | null | undefined): Promise<Healt
   try {
     const t = await impl.today();
     return t.steps == null && t.activeKcal == null ? null : t;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 온보딩 미리 채우기(12/16) — 연결돼 있을 때만. 화면에 보여 주고 사용자가 확인해야 프로필에 들어간다.
+ * AI 에는 보내지 않는다(12/14 결정 — 프로필 칸으로 들어간 뒤에는 사용자가 확인한 값이다).
+ */
+export async function healthProfile(uid: string | null | undefined): Promise<HealthProfile | null> {
+  if (!healthOn(uid)) return null;
+  try {
+    return await impl.profile();
+  } catch {
+    return null;
+  }
+}
+
+/** 최근 30일 걸음 · 어젯밤 잠 — 화면 카드만(저장 · AI 전송 안 함) */
+export async function healthDays(uid: string | null | undefined): Promise<HealthDays | null> {
+  if (!healthOn(uid)) return null;
+  try {
+    const d = await impl.days();
+    return d.stepsAvg == null && d.sleepMin == null ? null : d;
   } catch {
     return null;
   }

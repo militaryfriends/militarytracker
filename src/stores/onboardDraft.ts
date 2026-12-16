@@ -9,7 +9,7 @@ import type { GoalPick } from '../utils/bodyAnalysis';
 import { localDate } from '../services/workoutService';
 import { useAppStore } from './appStore';
 
-export type StepKey = 'sex' | 'age' | 'height' | 'weight' | 'body' | 'level' | 'place' | 'equip' | 'days' | 'food' | 'focus';
+export type StepKey = 'health' | 'basic' | 'sex' | 'age' | 'height' | 'weight' | 'body' | 'level' | 'place' | 'equip' | 'days' | 'food' | 'focus';
 
 /** 현재 체형 단계에서 고른 길(12/15 — 카드 3장): 인바디 · 허리 재기 · 둘 다 없음(키 · 체중으로 시작, 결과에서 그림으로 맞추기) */
 export type BodyWay = 'inbody' | 'waist' | 'none';

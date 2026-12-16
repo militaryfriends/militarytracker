@@ -1,22 +1,27 @@
 /**
- * 온보딩 — 질문 하나에 화면 하나(2026-11-01, 대표 피드백 10/31 1절의 12단계). 세 곳이 같은 흐름을 쓴다.
+ * 온보딩 — '밀프 코치'와 대화하듯 묻는다(12/16 채팅 온보딩, 필라이즈 벤치마크 2절). 세 곳이 같은 흐름을 쓴다.
  *  first   = 처음 가입
  *  redo    = 홈 "내 몸 계산하기" — 저장된 프로필로 채움
  *  restart = 마이 "온보딩 처음부터 다시 하기" — 거절해도 처음 가입처럼 루틴을 새로 정한다(draft.restart)
  *
- *  1 성별 → 2 나이 → 3 키 → 4 체중 → 5 허리 · 인바디(선택) → 6 운동 경력 → 7 운동 장소 → 8 가진 기구(11/25) → 9 주 운동 일수 → 10 식사 환경
- *  → 11 신경 쓰이는 부위(선택) → 12 계산 중(/project/analysis) → 13 지금 내 몸(3D) → 프로젝트 카드 4장(/project)
- *  '원하는 체형' 고르기는 없다 — 목표는 결과를 본 뒤 카드에서 고른다. 온보딩에서는 AI 를 부르지 않는다.
- *  예전 습관 경로(목표 단계의 "습관이 먼저")는 카드 화면의 "운동 자세만 볼래요"가 대신한다.
+ *  (건강 앱 연결 — 앱 · 처음 가입 · 아직 안 켰을 때만) → 기본 정보(성별 · 나이 · 키 · 체중 한 장) → 지금 몸(카드 3장) → 운동 경력
+ *  → 장소 → 가진 기구 → 주 운동 일수 → 식사 환경 → 신경 쓰이는 부위 → 계산 중(/project/analysis) → 지금 내 몸 → 프로젝트 카드
+ *
+ *  · 묻는 것 · 입력 범위 · 검증 · 이어 하기 · 엔진은 예전(질문 하나에 화면 하나)과 같고 껍데기만 대화다. 각 질문의 입력 칸은 예전 Step* 를 그대로 쓴다(ChatMode 로 머리글만 숨김).
+ *  · 코치 말은 미리 쓴 문장을 답에 따라 고른다 — AI 호출 0회(온보딩 원칙 그대로).
+ *  · 위 가운데 진행 고리(답한 질문 ÷ 전체). 답 말풍선의 연필을 누르면 그 질문으로 돌아가고, 고친 뒤에는 하던 질문으로 돌아온다.
+ *  · 코치가 말하기 전 '…' 를 0.6초(동작 줄이기면 바로).
+ *  '원하는 체형' 고르기는 없다 — 목표는 결과를 본 뒤 카드에서 고른다.
  */
-import { useEffect, useMemo, useState } from 'react';
-import {
-  KeyboardAvoidingView, Platform, ScrollView, View,
-} from 'react-native';
-import { Text } from '../Text';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { useThemeMode } from '../../theme';
+import { Ionicons } from '@expo/vector-icons';
+import Animated, { FadeIn, FadeInDown, useReducedMotion } from 'react-native-reanimated';
+import { Text } from '../Text';
+import { colors, themed, useThemeMode } from '../../theme';
 import { showAlert } from '../../utils/alert';
 import { useAuthStore } from '../../stores/authStore';
 import { useAppStore } from '../../stores/appStore';
@@ -24,39 +29,109 @@ import { useOnboardDraft, DEFAULT_PROFILE, type BodyWay, type StepKey } from '..
 import { takeIntroSex } from '../../stores/introStore';
 import { validateField, validateProfile } from '../../utils/body';
 import { draftAccuracy, validateBodyDraft, waistWarn } from './draftInput';
-import { StepFood } from './basicSteps';
-import { StepDays, StepEquip, StepFocus, StepLevel, StepNumber, StepPlace, StepSex } from './questionSteps';
+import { ChatMode, StepBasic, StepFood } from './basicSteps';
+import { StepDays, StepEquip, StepFocus, StepLevel, StepPlace } from './questionSteps';
 import { StepBody, type BodyErrors } from './StepBody';
 import { o } from './styles';
 import { equipFits } from './EquipPicker';
 import { preload3D } from '../body/avatar3d/Avatar3D';
-import { PressableScale } from '../../ui';
+import { PressableScale, ProgressRing, haptic } from '../../ui';
 import { t as tx } from '../../i18n';
+import { kitSummary } from '../../data/equipment';
+import { connectHealth, healthKind, healthOn, healthProfile } from '../../services/health';
+import type { UserProfile } from '../../types';
 
-const BODY_PATH: StepKey[] = ['sex', 'age', 'height', 'weight', 'body', 'level', 'place', 'equip', 'days', 'food', 'focus'];
-/** 계산 · 결과까지 합친 전체 단계 수(진행 막대 · STEP n / 13) */
-const TOTAL_STEPS = 13;
+const BASE_PATH: StepKey[] = ['basic', 'body', 'level', 'place', 'equip', 'days', 'food', 'focus'];
 /** 이보다 오래된 답은 이어 쓰지 않는다 — 체중이 달라졌을 수 있다 */
 const SAVE_TTL_MS = 7 * 86_400_000;
+const TYPING_MS = 600;
 
 export type FlowMode = 'first' | 'redo' | 'restart';
+
+/** 코치가 묻는 말 — 예전 각 단계의 질문 · 설명과 같은 문장 */
+const ASK: Partial<Record<StepKey, { q: string; desc?: string }>> = {
+  health: { q: '건강 앱을 연결하면 키 · 체중을 대신 채워 드려요.', desc: '연결하지 않아도 직접 넣으면 돼요.' },
+  basic: { q: '기본 정보부터 확인할게요.', desc: '지금 몸을 계산하는 기준이 됩니다.' },
+  body: { q: '지금 몸을 어떻게 알려주실래요?', desc: '하나를 골라 주세요. 나중에 내 정보에서 언제든 바꿀 수 있어요.' },
+  level: { q: '운동 경력이 어느 정도인가요?', desc: '경력에 맞춰 세트 수와 강도가 달라져요.' },
+  place: { q: '어디서 운동하나요?' },
+  equip: { q: '가진 기구를 알려 주세요.', desc: '없는 기구가 필요한 운동은 루틴에 넣지 않아요.' },
+  days: { q: '일주일에 며칠 운동할 수 있나요?', desc: '무리 없이 지킬 수 있는 날짜로 골라 주세요.' },
+  food: { q: '평소 어떻게 드세요?', desc: '먹는 환경에 맞춰 식단을 짜요.' },
+  focus: { q: '특히 신경 쓰이는 부위가 있나요?', desc: '선택 사항이에요. 루틴에 그 부위 보조 종목을 하나씩 더해요.' },
+};
+
+const LEVEL = ['입문', '중급', '상급'];
+const FOOD: Record<UserProfile['food'], string> = { convenience: '편의점 위주', self: '자취 · 직접 요리', family: '집밥', out: '외식이 잦음' };
+const FOCUS_LABEL: Record<string, string> = { chest: '가슴', back: '등', shoulders: '어깨', arms: '팔', abs: '복근 · 뱃살', legs: '하체 · 엉덩이' };
+
+type DraftView = ReturnType<typeof useOnboardDraft.getState>;
+
+/** 답 말풍선 — 고른 것을 한 줄로 */
+function answerOf(key: StepKey, d: DraftView, healthNote: string | null): string {
+  const p = d.profile;
+  switch (key) {
+    case 'health': return healthNote ? '연결했어요' : '직접 입력할게요';
+    case 'basic': return tx('{sex} · {age}세 · {height}cm · {weight}kg', { sex: tx(p.sex === 'male' ? '남성' : '여성'), age: p.age, height: p.height, weight: p.weight });
+    case 'body': {
+      if (d.bodyWay === 'inbody' || (!d.bodyWay && d.inbody.on)) {
+        return d.inbody.bf ? tx('인바디 · 체지방 {bf}%', { bf: d.inbody.bf }) : '인바디 결과가 있어요';
+      }
+      if (d.waist.trim()) return tx('허리 {waist}cm', { waist: d.waist.trim() });
+      return '줄자가 없어요';
+    }
+    case 'level': return LEVEL[(p.level || 1) - 1] ?? '입문';
+    case 'place': return p.env === 'gym' ? '헬스장' : '홈트레이닝';
+    case 'equip': return kitSummary(p);
+    case 'days': return tx('주 {d}일', { d: p.days });
+    case 'food': return p.allergy?.trim() ? tx('{food} · 빼고 싶은 것 {allergy}', { food: tx(FOOD[p.food]), allergy: p.allergy.trim() }) : FOOD[p.food];
+    case 'focus': return p.focus?.length ? p.focus.map((f) => tx(FOCUS_LABEL[f] ?? f)).join(' · ') : '없어요';
+    default: return '';
+  }
+}
+
+/** 답한 뒤 코치 한 줄 — 앱이 실제로 하는 일만 말한다 */
+function reactOf(key: StepKey, d: DraftView, healthNote: string | null): string | null {
+  const p = d.profile;
+  switch (key) {
+    case 'health': return healthNote ?? '좋아요, 직접 넣어 주세요.';
+    case 'basic': return '좋아요. 이 숫자로 지금 몸을 계산할게요.';
+    case 'body':
+      if (d.bodyWay === 'inbody' || (!d.bodyWay && d.inbody.on)) return '인바디 숫자로 계산하면 가장 정확해요.';
+      if (d.waist.trim()) return '허리가 있으면 체지방을 더 정확히 계산해요.';
+      return '괜찮아요. 결과 화면에서 3D 몸을 보고 직접 맞출 수 있어요.';
+    case 'level': return '경력에 맞춰 세트 수와 강도를 정할게요.';
+    case 'place': return p.env === 'gym' ? '헬스장 기구로 루틴을 짤게요.' : '집에서 할 수 있는 종목으로 짤게요.';
+    case 'days': return tx('주 {d}일에 맞춰 루틴을 나눌게요.', { d: p.days });
+    case 'food': return '먹는 환경에 맞는 메뉴로 식단을 짤게요.';
+    default: return null;
+  }
+}
 
 export function OnboardFlow({ mode }: { mode: FlowMode }) {
   useThemeMode();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { user, patchUser } = useAuthStore();
-  const { setProfile, setPlan } = useAppStore();
+  const reduce = useReducedMotion();
+  const user = useAuthStore((st) => st.user);
   const savedProfile = useAppStore((s) => s.profile);
   const d = useOnboardDraft();
+  // 건강 앱 연결 질문 — 앱 · 처음 가입 · 아직 안 켰을 때만(켜져 있으면 바로 채운다)
+  const [askHealth] = useState(() => mode === 'first' && !!healthKind && !healthOn(user?.uid));
+  const path = useMemo<StepKey[]>(() => (askHealth ? ['health', ...BASE_PATH] : BASE_PATH), [askHealth]);
   const [idx, setIdx] = useState(0);
+  /** 연필로 돌아갔을 때 돌아올 자리 */
+  const [far, setFar] = useState(0);
   const [bodyErr, setBodyErr] = useState<BodyErrors>({});
-  const [loading, setLoading] = useState<string | null>(null);
+  const [numErr, setNumErr] = useState<string | null>(null);
+  const [typing, setTyping] = useState(!reduce);
+  const [healthNote, setHealthNote] = useState<string | null>(null);
+  const [healthBusy, setHealthBusy] = useState(false);
+  const scroll = useRef<ScrollViewInstance>(null);
 
   // 처음 열 때 한 번 채운다 — 다시 분석이면 저장된 프로필에서. O7 에서 돌아온 거면(resume) 입력 그대로
   useEffect(() => {
     const st = useOnboardDraft.getState();
-    // O7 에서 돌아온 것(입력 중이던 초안)은 그대로. 홈 · MY 의 '허리 다시 재기'는 초안이 없으니 채우고 그 단계로
     if (st.resume && st.seeded) return;
     const resume = st.resume;
     if (mode === 'first' && st.seeded) return;
@@ -64,7 +139,6 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
       st.reset({
         profile: { ...DEFAULT_PROFILE, ...savedProfile, goal: savedProfile.goal === 'habit' ? 'muscle' : savedProfile.goal },
         waist: savedProfile.waistCm ? String(savedProfile.waistCm) : '',
-        // 처음부터 다시 하기는 목표를 새로 고른다
         pick: null,
         restart: mode === 'restart',
         resume,
@@ -75,51 +149,67 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
       if (saved && Date.now() - saved.at < SAVE_TTL_MS) {
         st.reset({ profile: { ...DEFAULT_PROFILE, ...saved.profile }, waist: saved.waist, resume });
         st.patch({ inbody: saved.inbody });
-        setIdx(Math.max(0, Math.min(BODY_PATH.length - 1, saved.idx)));
+        const at = saved.key ? path.indexOf(saved.key as StepKey) : -1;
+        const i = at >= 0 ? at : Math.min(path.length - 1, path.indexOf('basic'));
+        setIdx(i);
+        setFar(i);
         return;
       }
-      // 첫 실행 인트로 끝에서 고른 몸(성별) — 첫 질문을 채우고 다음 질문(나이)부터(12/14, app/intro.tsx). 뒤로 가면 바꿀 수 있다
+      // 첫 실행 인트로 끝에서 고른 몸(성별)은 기본 정보 칸에 미리 넣는다(12/14, app/intro.tsx)
       const introSex = mode === 'first' ? takeIntroSex() : null;
       st.reset({ restart: mode === 'restart', resume, ...(introSex ? { profile: { ...DEFAULT_PROFILE, sex: introSex } } : {}) });
-      if (introSex && !resume) setIdx(1);
+      // 이미 켜 둔 건강 앱이 있으면 묻지 않고 채운다
+      if (mode === 'first' && healthOn(user?.uid)) fillFromHealth(false).catch(() => {});
     }
-    // 화면이 열릴 때 한 번만 — 프로필이 바뀌었다고 입력 중인 값을 덮어쓰지 않는다
+    // 화면이 열릴 때 한 번만
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const key = path[Math.min(idx, path.length - 1)];
 
   // 처음 가입이면 답할 때마다 기기에 남긴다
   const saving = mode === 'first' && d.seeded && !user?.onboardingDone;
   useEffect(() => {
     if (!saving) return;
-    useAppStore.getState().setOnboardSave({ at: Date.now(), idx, profile: d.profile, waist: d.waist, inbody: d.inbody });
-  }, [saving, idx, d.profile, d.waist, d.inbody]);
+    useAppStore.getState().setOnboardSave({ at: Date.now(), idx, key, profile: d.profile, waist: d.waist, inbody: d.inbody });
+  }, [saving, idx, key, d.profile, d.waist, d.inbody]);
 
-  const path = BODY_PATH;
-  const key = path[Math.min(idx, path.length - 1)];
-  const total = TOTAL_STEPS;
-  const [numErr, setNumErr] = useState<string | null>(null);
-
-  // O7 "허리둘레를 넣으면 더 정확해져요" → O3 로 돌아온다
+  // O7 "허리둘레를 넣으면 더 정확해져요" → 지금 몸 질문으로 돌아온다
   useEffect(() => {
     if (!d.resume) return;
-    const i = path.indexOf(d.resume);
-    if (i >= 0) setIdx(i);
+    const r = d.resume === 'sex' || d.resume === 'age' || d.resume === 'height' || d.resume === 'weight' ? 'basic' : d.resume;
+    const i = path.indexOf(r);
+    if (i >= 0) {
+      setIdx(i);
+      setFar((f) => Math.max(f, i));
+    }
     d.patch({ resume: null });
   }, [d.resume, path, d]);
 
-  // 3D 모델을 미리 읽어 둔다 — 숫자 입력(키패드)이 끝난 '현재 체형' 단계부터, 화면 전환이 끝난 뒤.
-  // 첫 3D 표시(glb 파싱 · 텍스처)가 계산 화면에서 JS 를 몇 초 붙잡던 것(10/31 피드백 1절 "계산 21초")을 미리 치운다.
+  // 코치가 말하기 전 '…' — 질문이 바뀔 때마다
+  useEffect(() => {
+    if (reduce) return;
+    setTyping(true);
+    const tm = setTimeout(() => setTyping(false), TYPING_MS);
+    return () => clearTimeout(tm);
+  }, [idx, reduce]);
+
+  // 새 질문이 보이게 아래로
+  useEffect(() => {
+    const tm = setTimeout(() => scroll.current?.scrollToEnd({ animated: !reduce }), typing ? 60 : 120);
+    return () => clearTimeout(tm);
+  }, [idx, typing, reduce]);
+
+  // 3D 모델을 미리 읽어 둔다 — 기본 정보가 끝난 '지금 몸' 질문부터, 화면 전환이 끝난 뒤
   const sex = d.profile.sex;
   const warm = idx >= path.indexOf('body');
   useEffect(() => {
     if (!warm || !sex) return;
-    // RN 0.88 에서 InteractionManager 가 빠졌다 — 화면 전환 애니메이션(약 350ms)이 끝난 뒤에
-    const t = setTimeout(() => preload3D(sex), 450);
-    return () => clearTimeout(t);
+    const tm = setTimeout(() => preload3D(sex), 450);
+    return () => clearTimeout(tm);
   }, [warm, sex]);
 
   const accuracy = useMemo(() => draftAccuracy(d), [d]);
-  // 현재 체형 카드 — 고른 적 없으면 넣어 둔 값(예전 초안 · 다시 계산)에서 짐작
   const way: BodyWay | null = d.bodyWay ?? (d.inbody.on ? 'inbody' : d.waist.trim() ? 'waist' : null);
   function pickWay(w: BodyWay) {
     setBodyErr({});
@@ -128,19 +218,93 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
     else d.patch({ bodyWay: w, waist: '', inbody: { ...d.inbody, on: false } });
   }
 
-  function go(delta: number) {
+  /** 건강 앱 값으로 기본 정보를 미리 채운다 — 화면에서 확인해야 넘어간다 */
+  async function fillFromHealth(say: boolean): Promise<void> {
+    const hp = await healthProfile(useAuthStore.getState().user?.uid);
+    if (!hp) {
+      if (say) setHealthNote('가져올 기록이 없었어요. 직접 넣어 주세요.');
+      return;
+    }
+    const st = useOnboardDraft.getState();
+    const got: string[] = [];
+    if (hp.sex) st.setProfile('sex', hp.sex);
+    if (hp.birthYear) {
+      const age = new Date().getFullYear() - hp.birthYear;
+      if (age >= 14 && age <= 90) st.setProfile('age', String(age));
+    }
+    if (hp.heightCm) {
+      const h = Math.round(hp.heightCm * 10) / 10;
+      st.setProfile('height', String(h));
+      got.push(tx('키 {h}cm', { h }));
+    }
+    // 1년 안의 체중만 — 오래된 값은 지금 몸과 다를 수 있다
+    if (hp.weight && Date.now() - Date.parse(hp.weight.at) < 365 * 86_400_000) {
+      const w = Math.round(hp.weight.kg * 10) / 10;
+      st.setProfile('weight', String(w));
+      got.push(tx('체중 {w}kg', { w }));
+    }
+    if (say) {
+      setHealthNote(got.length
+        ? tx('{got}을 가져왔어요. 다음 칸에서 맞는지 확인해 주세요.', { got: got.join(' · ') })
+        : '연결했어요. 키 · 체중 기록은 없어서 직접 넣어 주세요.');
+    }
+  }
+
+  async function onHealth(connect: boolean) {
+    if (healthBusy) return;
+    if (!connect) {
+      setHealthNote(null);
+      advance();
+      return;
+    }
+    const uid = user?.uid;
+    if (!uid) return advance();
+    setHealthBusy(true);
+    try {
+      const r = await connectHealth(uid);
+      if (r === 'ok') {
+        haptic.success();
+        await fillFromHealth(true);
+      } else {
+        setHealthNote(r === 'install' || r === 'update'
+          ? 'Health Connect를 먼저 설치하거나 업데이트해야 해요. 지금은 직접 넣어 주세요.'
+          : '연결하지 않았어요. 직접 넣어 주세요. 나중에 설정 › 연결에서 켤 수 있어요.');
+      }
+    } finally {
+      setHealthBusy(false);
+      advance();
+    }
+  }
+
+  function advance() {
     setBodyErr({});
     setNumErr(null);
-    setIdx((v) => Math.max(0, Math.min(path.length - 1, v + delta)));
+    // 연필로 돌아왔으면 하던 질문으로. 장소를 고쳤으면 기구는 다시 묻는다
+    let n = far > idx ? far : idx + 1;
+    if (key === 'place' && far > idx) n = path.indexOf('equip');
+    n = Math.min(path.length - 1, n);
+    setFar((f) => Math.max(f, n));
+    setIdx(n);
+  }
+
+  function edit(i: number) {
+    haptic.select();
+    setBodyErr({});
+    setNumErr(null);
+    setFar((f) => Math.max(f, idx));
+    setIdx(i);
   }
 
   function next() {
-    // 빈 값만 보면 '1.75', '800', '-5' 가 통과해 BMI 235102 같은 값이 화면에 나간다
-    if (key === 'age' || key === 'height' || key === 'weight') {
-      const err = validateField(key, d.profile[key]);
-      if (err) {
-        setNumErr(err);
-        return;
+    if (key === 'basic') {
+      // 빈 값만 보면 '1.75', '800', '-5' 가 통과해 BMI 235102 같은 값이 화면에 나간다
+      for (const k of ['age', 'height', 'weight'] as const) {
+        const err = validateField(k, d.profile[k]);
+        if (err) {
+          setNumErr(err);
+          haptic.warn();
+          return;
+        }
       }
     }
     if (key === 'body') {
@@ -163,84 +327,190 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
       router.push(mode === 'first' ? '/project/analysis' : '/project/analysis?redo=1');
       return;
     }
-    go(1);
+    haptic.tap();
+    advance();
   }
 
-  const canNext = key === 'age' || key === 'height' || key === 'weight' ? !!String(d.profile[key]).trim()
-    // 홈트는 기구를 하나라도(맨몸만 포함) 골라야 다음
+  const canNext = key === 'basic' ? !!(d.profile.age.trim() && d.profile.height.trim() && d.profile.weight.trim())
     : key === 'equip' ? d.profile.env === 'gym' || equipFits('home', d.profile.equip)
-    // 현재 체형은 카드 하나를 골라야 다음(세 번째 '줄자가 없어요'가 건너뛰기 역할)
     : key === 'body' ? way !== null
     : true;
-  const isLastInput = key === 'focus';
+  const isLast = key === 'focus';
+  // 진행 = 답한 질문 ÷ (질문 + 계산 · 결과 두 장면)
+  const total = path.length + 2;
+  const pct = Math.round((idx / total) * 100);
   const num = idx + 1;
-  const numStep = (k: 'age' | 'height' | 'weight', q: string, unit: string, ph: string, decimal: boolean, desc?: string) => (
-    <StepNumber num={num} total={total} q={q} desc={desc} unit={unit} placeholder={ph} decimal={decimal}
-      value={String(d.profile[k] ?? '')} error={numErr}
-      onChange={(v) => { d.setProfile(k, v); setNumErr(null); }} onSubmit={next} />
-  );
+
+  const sheet = (k: StepKey) => {
+    switch (k) {
+      case 'health':
+        return (
+          <View style={{ gap: 10 }}>
+            <PressableScale style={c.choiceMain} onPress={() => onHealth(true)} disabled={healthBusy} accessibilityRole="button">
+              <Ionicons name="heart-outline" size={18} color={colors.bg} />
+              <Text style={c.choiceMainTxt}>{healthBusy ? '연결하는 중…' : '건강 앱 연결하기'}</Text>
+            </PressableScale>
+            <PressableScale style={c.choice} onPress={() => onHealth(false)} disabled={healthBusy} accessibilityRole="button">
+              <Text style={c.choiceTxt}>직접 입력할게요</Text>
+            </PressableScale>
+          </View>
+        );
+      case 'basic':
+        return (
+          <>
+            <StepBasic p={d.profile} update={(kk, v) => { d.setProfile(kk, v); setNumErr(null); }} num={num} total={total} />
+            {numErr ? <Text style={o.err}>{numErr}</Text> : null}
+          </>
+        );
+      case 'body':
+        return (
+          <StepBody num={num} total={total} waist={d.waist} inbody={d.inbody} accuracy={accuracy} errors={bodyErr} mismatch={waistWarn(d)}
+            onWaist={(v) => { d.patch({ waist: v }); setBodyErr({}); }} onInbody={(v) => { d.patch({ inbody: v }); setBodyErr({}); }}
+            way={way} onWay={pickWay} />
+        );
+      case 'level': return <StepLevel p={d.profile} update={d.setProfile} num={num} total={total} />;
+      case 'place': return <StepPlace p={d.profile} update={d.setProfile} num={num} total={total} />;
+      case 'equip': return <StepEquip p={d.profile} update={d.setProfile} num={num} total={total} onNext={next} />;
+      case 'days': return <StepDays p={d.profile} update={d.setProfile} num={num} total={total} />;
+      case 'food': return <StepFood p={d.profile} update={d.setProfile} num={num} total={total} />;
+      case 'focus': return <StepFocus p={d.profile} update={d.setProfile} num={num} total={total} />;
+      default: return null;
+    }
+  };
+
+  const ask = ASK[key];
+  const done = path.slice(0, idx);
+  // 연필로 돌아간 동안에도 뒤의 답은 그대로 보인다(고치는 질문만 아래에 열린다)
+  const later = far > idx ? path.slice(idx + 1, far) : [];
 
   return (
     <SafeAreaView style={o.root} edges={['top']}>
-      {/* 안드로이드도 키패드만큼 줄인다 — 줄이지 않으면 키패드가 '다음' 버튼을 가린다(10/31 녹화 0:01) */}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <View
-          style={o.progRow}
-          accessibilityRole="progressbar"
-          accessibilityLabel={tx('{num}단계, 전체 {total}단계', { num, total })}
-          accessibilityValue={{ min: 1, max: total, now: num }}
-        >
-          {Array.from({ length: total }).map((_, i) => (
-            <View key={i} style={[o.progBar, i <= idx && o.progOn]} />
-          ))}
+        <View style={c.head}>
+          {idx > 0 || mode !== 'first' ? (
+            <PressableScale style={c.close} hitSlop={10} accessibilityRole="button" accessibilityLabel={tx(idx > 0 ? '이전 질문' : '닫기')}
+              onPress={() => (idx > 0 ? edit(idx - 1) : router.back())}>
+              <Ionicons name={idx > 0 ? 'chevron-back' : 'close'} size={22} color={colors.mid} />
+            </PressableScale>
+          ) : <View style={c.close} />}
+          <View style={c.ringBox} accessibilityRole="progressbar" accessibilityLabel={tx('{pct}% 진행', { pct })}
+            accessibilityValue={{ min: 0, max: 100, now: pct }}>
+            <ProgressRing size={52} stroke={4} progress={idx / total} color={colors.red} />
+            <View style={c.ringIn}><Text style={c.coachMark}>밀프</Text></View>
+          </View>
+          <Text style={c.pct}>{pct}%</Text>
         </View>
 
-        <ScrollView style={o.scroll} contentContainerStyle={o.scrollInner} keyboardShouldPersistTaps="handled">
-          {key === 'sex' && <StepSex p={d.profile} update={d.setProfile} num={num} total={total} />}
-          {key === 'age' && numStep('age', '나이를 알려주세요', '세', '25', false, '15세 이상부터 계산할 수 있어요.')}
-          {key === 'height' && numStep('height', '키를 알려주세요', 'cm', '175', true)}
-          {key === 'weight' && numStep('weight', '지금 체중을\n알려주세요', 'kg', '72', true, '아침 공복 체중이면 가장 정확해요.')}
-          {key === 'body' && (
-            <StepBody
-              num={num}
-              total={total}
-              waist={d.waist}
-              inbody={d.inbody}
-              accuracy={accuracy}
-              errors={bodyErr}
-              mismatch={waistWarn(d)}
-              onWaist={(v) => { d.patch({ waist: v }); setBodyErr({}); }}
-              onInbody={(v) => { d.patch({ inbody: v }); setBodyErr({}); }}
-              way={way}
-              onWay={pickWay}
-            />
-          )}
-          {key === 'level' && <StepLevel p={d.profile} update={d.setProfile} num={num} total={total} />}
-          {key === 'place' && <StepPlace p={d.profile} update={d.setProfile} num={num} total={total} />}
-          {key === 'equip' && <StepEquip p={d.profile} update={d.setProfile} num={num} total={total} onNext={next} />}
-          {key === 'days' && <StepDays p={d.profile} update={d.setProfile} num={num} total={total} />}
-          {key === 'food' && <StepFood p={d.profile} update={d.setProfile} num={num} total={total} />}
-          {key === 'focus' && <StepFocus p={d.profile} update={d.setProfile} num={num} total={total} />}
+        <ScrollView ref={scroll} style={o.scroll} contentContainerStyle={c.chat} keyboardShouldPersistTaps="handled">
+          {done.map((k, i) => (
+            <View key={k}>
+              <CoachBubble text={ASK[k]?.q ?? ''} />
+              <AnswerBubble text={answerOf(k, d, healthNote)} onEdit={k === 'health' ? undefined : () => edit(i)} />
+              {reactOf(k, d, healthNote) ? <CoachBubble text={reactOf(k, d, healthNote)!} small /> : null}
+            </View>
+          ))}
+
+          <View key={`ask-${key}`}>
+            {typing ? <Typing /> : (
+              <Animated.View entering={reduce ? undefined : FadeInDown.duration(260)}>
+                <CoachBubble text={ask?.q ?? ''} sub={ask?.desc} />
+                <View style={c.sheet}>
+                  <ChatMode.Provider value>{sheet(key)}</ChatMode.Provider>
+                </View>
+              </Animated.View>
+            )}
+          </View>
+
+          {later.map((k) => (
+            <View key={`later-${k}`} style={{ opacity: 0.45 }}>
+              <CoachBubble text={ASK[k]?.q ?? ''} />
+              <AnswerBubble text={answerOf(k, d, healthNote)} />
+            </View>
+          ))}
         </ScrollView>
 
-        <View style={[o.foot, { paddingBottom: Math.max(insets.bottom, 18) }]}>
-          {idx > 0 || mode !== 'first' ? (
-            <PressableScale style={o.backBtn} accessibilityRole="button"
-              onPress={() => (idx > 0 ? go(-1) : router.back())}>
-              <Text style={o.backTxt}>{idx > 0 ? '이전' : '닫기'}</Text>
+        {key === 'health' ? null : (
+          <View style={[o.foot, { paddingBottom: Math.max(insets.bottom, 18) }]}>
+            <PressableScale dimDisabled={false} style={[o.nextBtn, c.next, !canNext && o.btnOff]} disabled={!canNext || typing} onPress={next}
+              accessibilityRole="button" accessibilityState={{ disabled: !canNext }}>
+              <Text style={o.nextTxt}>
+                {isLast ? '내 몸 계산하기'
+                  : far > idx ? '고쳤어요'
+                  : key === 'basic' ? '맞아요'
+                  : key === 'body' && way === 'waist' && !d.waist.trim() ? '건너뛰기'
+                  : '다음'}
+              </Text>
             </PressableScale>
-          ) : null}
-          <PressableScale dimDisabled={false}
-            style={[o.nextBtn, !canNext && o.btnOff]}
-            disabled={!canNext}
-            onPress={next}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !canNext }}
-          >
-            <Text style={o.nextTxt}>{isLastInput ? '내 몸 계산하기' : key === 'body' && way === 'waist' && !d.waist.trim() ? '건너뛰기' : '다음'}</Text>
-          </PressableScale>
-        </View>
+          </View>
+        )}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
+
+function CoachBubble({ text, sub, small }: { text: string; sub?: string; small?: boolean }) {
+  useThemeMode();
+  return (
+    <View style={c.coachRow}>
+      <View style={[c.coachBubble, small && c.coachSmall]}>
+        <Text style={c.coachTxt}>{text}</Text>
+        {sub ? <Text style={c.coachSub}>{sub}</Text> : null}
+      </View>
+    </View>
+  );
+}
+
+function AnswerBubble({ text, onEdit }: { text: string; onEdit?: () => void }) {
+  useThemeMode();
+  return (
+    <View style={c.answerRow}>
+      {onEdit ? (
+        <PressableScale onPress={onEdit} hitSlop={10} style={c.pencil} accessibilityRole="button" accessibilityLabel={tx('{text} 고치기', { text: tx(text) })}>
+          <Ionicons name="pencil" size={14} color={colors.muted} />
+        </PressableScale>
+      ) : null}
+      <View style={c.answer}><Text style={c.answerTxt}>{text}</Text></View>
+    </View>
+  );
+}
+
+function Typing() {
+  useThemeMode();
+  return (
+    <Animated.View entering={FadeIn.duration(120)} style={c.coachRow} accessibilityLabel={tx('코치가 입력 중')}>
+      <View style={[c.coachBubble, c.typing]}>
+        <Text style={c.dots}>• • •</Text>
+      </View>
+    </Animated.View>
+  );
+}
+
+const c = themed(() => StyleSheet.create({
+  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 6 },
+  close: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  ringBox: { width: 52, height: 52, alignItems: 'center', justifyContent: 'center' },
+  ringIn: { position: 'absolute', width: 40, height: 40, borderRadius: 20, backgroundColor: colors.panel2, alignItems: 'center', justifyContent: 'center' },
+  coachMark: { fontSize: 11.5, fontWeight: '800', color: colors.ink },
+  pct: { width: 40, textAlign: 'right', fontSize: 12.5, fontWeight: '700', color: colors.muted },
+  chat: { paddingHorizontal: 18, paddingTop: 8, paddingBottom: 24, gap: 2 },
+  coachRow: { flexDirection: 'row', marginTop: 8 },
+  coachBubble: {
+    maxWidth: '88%', backgroundColor: colors.panel2, borderRadius: 18, borderTopLeftRadius: 6,
+    paddingHorizontal: 14, paddingVertical: 11,
+  },
+  coachSmall: { paddingVertical: 9 },
+  coachTxt: { fontSize: 15.5, lineHeight: 22, color: colors.ink, fontWeight: '600' },
+  coachSub: { marginTop: 4, fontSize: 13, lineHeight: 18, color: colors.muted },
+  typing: { paddingVertical: 9 },
+  dots: { fontSize: 14, letterSpacing: 2, color: colors.muted },
+  answerRow: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 8, marginTop: 8 },
+  answer: { maxWidth: '78%', backgroundColor: colors.ink, borderRadius: 18, borderTopRightRadius: 6, paddingHorizontal: 14, paddingVertical: 10 },
+  answerTxt: { fontSize: 14.5, lineHeight: 20, color: colors.bg, fontWeight: '600' },
+  pencil: { width: 30, height: 30, borderRadius: 15, borderWidth: 1, borderColor: colors.line2, alignItems: 'center', justifyContent: 'center' },
+  sheet: { marginTop: 12, backgroundColor: colors.panel, borderRadius: 20, borderWidth: 1, borderColor: colors.line, padding: 14 },
+  next: { borderRadius: 27, height: 54, paddingVertical: 0, justifyContent: 'center' },
+  choiceMain: { height: 52, borderRadius: 26, backgroundColor: colors.ink, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
+  choiceMainTxt: { fontSize: 15.5, fontWeight: '700', color: colors.bg },
+  choice: { height: 48, borderRadius: 24, borderWidth: 1, borderColor: colors.line2, alignItems: 'center', justifyContent: 'center' },
+  choiceTxt: { fontSize: 14.5, fontWeight: '600', color: colors.mid },
+}));

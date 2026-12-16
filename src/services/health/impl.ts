@@ -8,6 +8,8 @@ export const impl: HealthImpl = {
   weightsSince: async () => [],
   today: async () => ({ steps: null, activeKcal: null }),
   heartRate: async () => null,
+  profile: async () => ({ weight: null, heightCm: null, birthYear: null, sex: null, bodyFat: null }),
+  days: async () => ({ stepsAvg: null, stepDays: 0, sleepMin: null }),
   saveWorkout: async () => false,
   openSettings: () => false,
 };

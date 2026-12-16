@@ -3,8 +3,8 @@
  * 모듈은 nativeRev 4(1.1.2) 빌드부터 들어 있다 — 그때만 불러온다.
  * Health Connect 는 Android 14 부터 시스템에 들어 있고, 그 아래는 Play 스토어 앱을 깔아야 한다.
  */
-import { nativeRev, NATIVE_REV_HEALTH } from '../../utils/nativeBuild';
-import type { HealthImpl, HealthAvail, WorkoutKind } from './types';
+import { nativeRev, NATIVE_REV_HEALTH, NATIVE_REV_SOCIAL } from '../../utils/nativeBuild';
+import type { HealthDays, HealthImpl, HealthAvail, HealthProfile, WorkoutKind } from './types';
 
 type HC = typeof import('react-native-health-connect');
 let HC: HC | null = null;
@@ -25,6 +25,15 @@ const PERMS = [
   { accessType: 'read', recordType: 'HeartRate' },
   { accessType: 'write', recordType: 'ExerciseSession' },
 ] as const;
+// 1.1.3(nativeRev 5)부터 — app.json 권한 · Play Console Health Connect 데이터 유형 신청과 함께
+const MORE = [
+  { accessType: 'read', recordType: 'Height' },
+  { accessType: 'read', recordType: 'BodyFat' },
+  { accessType: 'read', recordType: 'SleepSession' },
+  { accessType: 'read', recordType: 'ExerciseSession' },
+  { accessType: 'read', recordType: 'RestingHeartRate' },
+] as const;
+const more = () => nativeRev() >= NATIVE_REV_SOCIAL;
 
 let ready: Promise<boolean> | null = null;
 function init(): Promise<boolean> {
@@ -65,7 +74,7 @@ export const impl: HealthImpl = {
 
   async connect() {
     if (!HC || !(await init())) return false;
-    const got = await HC.requestPermission([...PERMS]);
+    const got = await HC.requestPermission(more() ? [...PERMS, ...MORE] : [...PERMS]);
     return got.length > 0;
   },
 
@@ -90,6 +99,57 @@ export const impl: HealthImpl = {
     ]);
     const n = (v?: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null);
     return { steps: n(steps?.COUNT_TOTAL), activeKcal: n(kcal?.ACTIVE_CALORIES_TOTAL?.inKilocalories) };
+  },
+
+  async profile() {
+    const out: HealthProfile = { weight: null, heightCm: null, birthYear: null, sex: null, bodyFat: null };
+    if (!HC || !(await init())) return out;
+    const last = async <T extends 'Weight' | 'Height' | 'BodyFat'>(type: T, years: number) => {
+      const r = await HC!.readRecords(type, {
+        timeRangeFilter: between(new Date(Date.now() - years * 365 * 86_400_000), new Date()),
+        ascendingOrder: false,
+        pageSize: 1,
+      }).catch(() => null);
+      return r?.records[0] ?? null;
+    };
+    const w = await last('Weight', 1);
+    if (w && Number.isFinite(w.weight.inKilograms)) out.weight = { kg: w.weight.inKilograms, at: new Date(w.time).toISOString() };
+    if (!more()) return out;
+    const h = await last('Height', 5);
+    const m = (h?.height as unknown as { inMeters?: number } | undefined)?.inMeters;
+    if (m && m > 0.8) out.heightCm = m * 100;
+    const f = await last('BodyFat', 1);
+    if (f && Number.isFinite(f.percentage) && f.percentage > 0) out.bodyFat = { pct: f.percentage, at: new Date(f.time).toISOString() };
+    return out;
+  },
+
+  async days() {
+    const out: HealthDays = { stepsAvg: null, stepDays: 0, sleepMin: null };
+    if (!HC || !(await init())) return out;
+    const from = new Date(startOfToday().getTime() - 30 * 86_400_000);
+    const rows = await HC.aggregateGroupByPeriod({
+      recordType: 'Steps', timeRangeFilter: between(from, startOfToday()), timeRangeSlicer: { period: 'DAYS', length: 1 },
+    }).catch(() => []);
+    const vals = rows.map((r) => r.result.COUNT_TOTAL ?? 0).filter((v) => Number.isFinite(v) && v > 0);
+    if (vals.length) {
+      out.stepDays = vals.length;
+      out.stepsAvg = Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
+    }
+    if (more()) {
+      const s0 = new Date(startOfToday().getTime() - 6 * 3_600_000);
+      const sl = await HC.readRecords('SleepSession', { timeRangeFilter: between(s0, new Date()), pageSize: 20 }).catch(() => null);
+      // 단계가 있으면 깬 구간(1 깸 · 3 침대 밖 · 7 침대에서 깸)을 빼고, 없으면 세션 길이
+      const ms = (sl?.records ?? []).reduce((a, r) => {
+        const st = r.stages ?? [];
+        if (st.length) {
+          return a + st.filter((x) => x.stage !== 1 && x.stage !== 3 && x.stage !== 7)
+            .reduce((b, x) => b + Math.max(0, Date.parse(x.endTime) - Date.parse(x.startTime)), 0);
+        }
+        return a + Math.max(0, Date.parse(r.endTime) - Date.parse(r.startTime));
+      }, 0);
+      if (ms > 30 * 60_000) out.sleepMin = Math.round(ms / 60_000);
+    }
+    return out;
   },
 
   async heartRate(start, end) {

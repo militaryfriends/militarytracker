@@ -2,6 +2,7 @@
  * 온보딩에서 예전 그대로 쓰는 단계 — O1 기본 정보 · O4 환경·경력 · O5 식사 환경 · (습관 경로) 루틴 선택.
  * 화면 문구 · 검증은 예전 app/onboard.tsx 와 같다. 단계 번호만 바깥에서 받는다.
  */
+import { createContext, useContext } from 'react';
 import {
   ActivityIndicator, StyleSheet, TextInput, View,
 } from 'react-native';
@@ -16,8 +17,13 @@ import { t } from '../../i18n';
 
 export type Update = <K extends keyof UserProfile>(k: K, v: UserProfile[K]) => void;
 
+/** 채팅 온보딩(12/16) — 질문은 코치 말풍선이 말하니 단계 머리글(번호 · 질문)을 숨긴다 */
+export const ChatMode = createContext(false);
+
 export function StepHead({ num, total, q, desc }: { num: number; total: number; q: string; desc?: string }) {
   useThemeMode();
+  const chat = useContext(ChatMode);
+  if (chat) return null;
   return (
     <>
       {/* 화면 글자는 한국어만(브랜드 · WARNING 예외) — 'STEP' 영어 라벨을 뺐다(11/27 밤 점검, DAY → 일차와 같은 이유) */}
