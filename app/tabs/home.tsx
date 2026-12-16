@@ -3,6 +3,7 @@ import { LoadingSkeleton } from '../../src/components/LoadingSkeleton';
 import { hasHydrated } from '../../src/stores/appStore';
 import { RemeasureNote } from '../../src/components/body/RemeasureNote';
 import { WaitlistNote } from '../../src/components/WaitlistNote';
+import { InviteCard, TesterCard } from '../../src/components/InviteCode';
 import {
   View, ScrollView, StyleSheet, ActivityIndicator, type StyleProp, type ViewStyle,
 } from 'react-native';
@@ -138,6 +139,8 @@ export default function HomeScreen() {
         <HomeHero avatarW={Math.round(Math.min(168, (Math.min(width, 480) - 40) * 0.44))} />
         <RemeasureNote />
         <WaitlistNote />
+        <TesterCard />
+        <InviteCard />
 
         {logs.length === 0 ? <FirstWorkoutTip /> : null}
 
