@@ -165,8 +165,11 @@ function ArtBody({ w, h }: { w: number; h: number }) {
   const aw = Math.max(110, Math.min(210, Math.round(w * 0.62), Math.floor((h - 50) / 1.5)));
   return (
     <View style={{ width: w, alignItems: 'center' }}>
-      <AvatarView sex="male" cell={to ? 'F2M4' : 'F4M2'} coord={to ? { f: 1.8, m: 4 } : { f: 3.8, m: 2.2 }} width={aw} live morphMs={1100}
-        label={t(to ? '목표 몸' : '지금 몸')} />
+      {/* 손으로 돌리기는 끈다 — 몸을 잡고 옆으로 밀면 장이 안 넘어간다(돌리기가 손가락을 가져가서) */}
+      <View pointerEvents="none">
+        <AvatarView sex="male" cell={to ? 'F2M4' : 'F4M2'} coord={to ? { f: 1.8, m: 4 } : { f: 3.8, m: 2.2 }} width={aw} live morphMs={1100}
+          label={t(to ? '목표 몸' : '지금 몸')} />
+      </View>
       <View style={s.bodyTags}>
         <Text style={[s.bodyTag, !to && s.bodyTagOn]}>지금</Text>
         <Ionicons name="arrow-forward" size={14} color={D.muted} />
