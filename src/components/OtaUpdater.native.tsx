@@ -27,7 +27,7 @@ export function OtaUpdater() {
   const [applying, setApplying] = useState(false);
   const requiredAfter = useRef<number | null>(null);
   const fetched = useRef(false);
-  const busy = useRef(false);
+  const inflight = useRef<Promise<boolean> | null>(null);
   const lastCheck = useRef(0);
   const bgAt = useRef<number | null>(null);
   const pendingRequired = useRef(false);
@@ -52,24 +52,28 @@ export function OtaUpdater() {
     };
     applyRef.current = (show) => { void apply(show); };
 
-    /** 새 코드푸시가 있으면 받아 둔다 — 받았으면 true */
+    /** 새 코드푸시가 있으면 받아 둔다 — 받았으면 true.
+     *  받는 중에 또 부르면 같은 받기를 기다린다 — 예전엔 '받는 중'이면 바로 false 를 돌려줘서, 새로 깐 앱이 켤 때 받기를 시작한 뒤
+     *  설정 문서(필수 적용)가 도착하면 적용을 놓쳤다(12/16 — 첫 실행이 끝까지 옛 코드). */
     const fetchIfAny = async (force: boolean): Promise<boolean> => {
       if (fetched.current) return true;
-      if (busy.current) return false;
+      if (inflight.current) return inflight.current;
       if (!force && Date.now() - lastCheck.current < CHECK_GAP_MS) return false;
-      busy.current = true;
       lastCheck.current = Date.now();
-      try {
-        const r = await Updates.checkForUpdateAsync();
-        if (!r.isAvailable) return false;
-        const f = await Updates.fetchUpdateAsync();
-        fetched.current = f.isNew || fetched.current;
-        return fetched.current;
-      } catch {
-        return false;
-      } finally {
-        busy.current = false;
-      }
+      inflight.current = (async () => {
+        try {
+          const r = await Updates.checkForUpdateAsync();
+          if (!r.isAvailable) return false;
+          const f = await Updates.fetchUpdateAsync();
+          fetched.current = f.isNew || fetched.current;
+          return fetched.current;
+        } catch {
+          return false;
+        } finally {
+          inflight.current = null;
+        }
+      })();
+      return inflight.current;
     };
 
     const onRequiredChange = async () => {
@@ -84,7 +88,8 @@ export function OtaUpdater() {
       void onRequiredChange();
     }, () => {});
 
-    void fetchIfAny(true);
+    // 켤 때 받아 둔다 — 다 받았을 때 필수 적용이면 바로 다시 켠다(설정 문서가 받기보다 먼저 와 있었어도)
+    void fetchIfAny(true).then((ok) => { if (ok && isRequired()) void apply(true); });
 
     const sub = AppState.addEventListener('change', (st) => {
       if (st === 'background') { bgAt.current = Date.now(); return; }

@@ -265,6 +265,9 @@ eas update --channel production --message "무엇을 바꿨는지"     # 맥에�
   새 코드를 받아 '새 버전 적용 중' 을 잠깐 보이고 다시 켠다(운동 중이면 끝난 뒤). 누르지 않아도 뒤에서 받아 두었다가 30분 넘게 쉬고 돌아오면 적용.
   SMIS CAMP 앱(smiscamp)과 같은 방식이지만 **설정 문서 · 규칙은 이 앱의 Firebase(military-tracker-96bdd)에 따로** 있다 — 섞지 말 것.
   이 기능 자체도 코드푸시로 들어가므로, 처음 한 번은 예전처럼 껐다 켜야 깔린다.
+  **새로 깐 앱(12/16)**: 첫 실행은 항상 스토어 빌드 안의 옛 코드다. 1.1.2 빌드의 OtaUpdater 는 켤 때 받는 중에 설정 문서가 오면 적용을 놓쳐서(고침: 받기를 한 번만 하고 끝나면 다시 본다)
+  첫 실행이 끝까지 옛 코드였다 — 서버 예약 함수 `otaNudge`(`functions/src/otaNudge.ts`)가 appConfig/main.updatedAt 을 20초마다 건드려 옛 OtaUpdater 도 받기가 끝나면 다시 켜게 한다.
+  2027-02-01 에 저절로 멈춘다(NUDGE_UNTIL) — 1.1.3 이 퍼지면 함수째 지운다. 관리자 버튼이 눌려 있어야(otaRequiredAfter 가 그 앱 코드보다 새것) 동작한다.
 - `eas update` 는 **맥에 체크아웃된 코드**를 보낸다 — 보내기 전에 브랜치(main)와 `git status` 를 확인한다. 모델(.glb) · 이미지도 같이 올라간다.
 - 웹은 지금처럼 Firebase Hosting 배포(코드 푸시와 별개).
 

@@ -60,6 +60,7 @@ export {
   subStatus, subStartTrial, subRedeemPromo, subGrant, subApplyReceipt, accountDelete,
 } from './subscription';
 export { warmCallables } from './warm';
+export { otaNudge } from './otaNudge';
 
 // 기능마다 성격이 달라 모델을 나눈다.
 //  플랜·식단: 한 번에 유효한 JSON 을 만들어야 해서 정확도가 중요하고 호출이 드물다.
