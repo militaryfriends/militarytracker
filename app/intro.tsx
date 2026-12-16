@@ -1,295 +1,365 @@
 /**
- * 첫 실행 인트로 — 설치 후 한 번(언어 고르기 다음, 가입 앞). 기획: claude.ai 아티팩트 '밀리터리트래커 첫 실행 인트로'(4.5초 시제품)를
- * 앱에 맞게 고친 것(12/14):
- *  · 로그인 뒤가 아니라 가입 앞 — "몸 만들 준비, 되셨나요?" 가 가입할 이유가 되게.
- *  · '소리 켜고 / 무음' 고르는 화면 없음 — 바로 시작. 소리는 아직 없고 진동만(진동 끔 설정을 따른다).
- *  · 마지막 장면 = 첫 질문. 두 몸 중 하나를 누르면 그게 성별 답(온보딩이 이어받아 첫 질문을 건너뛴다).
- *  · 강조색은 앱 포인트 빨강(라벤더 아님). 남자 시작 몸은 살이 있는 몸(F4M2) — 바뀌는 게 보이게.
- *  · 3D 는 실제 앱 아바타(AvatarView live, 기본 3/4 각도 — 등을 보이며 도는 등장은 두 몸이 뒤돌아 선 것처럼 보여 뺐다). 준비 전에는 같은 칸의 미리 찍은 사진이 자리를 지킨다 — 3D 가 안 되는 기기도 같은 장면.
- *    인트로가 도는 동안 3D 엔진 · 모델이 데워져서 온보딩 3D 가 기다리지 않는다.
- *
- * 시간표(ms): 0 검정 → 200 왼쪽 조명(남) → 520 오른쪽 조명(여) → 850 '환영합니다.' → 1000 건너뛰기 →
- *   1500 지금 몸 → 목표 몸(1.15초, 진동 틱) → 2250 '몸 만들 준비, 되셨나요?' → 2700 변신 끝(빨간 테두리 번쩍 · 진동) →
- *   3300 '시작할 몸을 골라 주세요'(여기서 멈춰 기다림).
- * 건너뛰기 = 마지막 장면으로 바로. 동작 줄이기 = 처음부터 마지막 장면(서서히 나타남, 진동 없음).
- * 언제: 로그아웃 상태 · 이 기기에서 아직 안 봤을 때만(라우팅 가드, src/stores/introStore.ts). 온보딩을 끝낸 계정은 보지 않는다.
+ * 첫 실행 인트로 v2 — 설치 후 한 번(언어 고르기 다음, 가입 앞). v1(12/14)의 자리 · 흐름은 그대로, 보이는 장면만 새로 만들었다(12/15 대표 확정).
+ *  빛 한 줄기가 지나가면 지금 몸 → 예상 몸. 트레이너가 한 문장을 묻고, 성별을 고르면 '환영합니다.' 뒤 가입 화면으로.
+ *  · 몸 장면 = 미리 찍은 영상(앱 아바타 파일 그대로 · 조명만 다름). 글자 · 버튼 · 소리 · 진동은 앱이 직접 — 시간표는 src/components/intro/timeline.ts 한 곳.
+ *  · 고른 뒤 장면은 영상 없이 사진 한 장(안 고른 쪽이 어두운 그림)을 겹치고 천천히 다가간다.
+ *  · 마지막 장면 = 첫 질문. 고른 성별은 온보딩이 이어받는다(introStore). '이미 계정이 있어요' → 로그인.
+ *  · 새해판: 폰 날짜가 2027-01-01 ~ 01-07 이면 2026 → 2027 숫자가 함께 바뀐다(introVersion). 지나면 저절로 기본판.
+ *  · 건너뛰기 · 앱을 나갔다 옴 · 도중에 영상 오류 = 마지막 장면으로. 동작 줄이기 · 영상이 1.5초 안에 안 뜸 = 처음부터 사진(소리 · 진동 없음).
+ *  · 영상이 끝나면 같은 그림의 사진으로 덮는다 — 고르기 화면이 영상의 마지막 프레임에 기대지 않게.
+ *  · 고른 뒤 한 번 더 누르면 바로 가입 화면.
+ *  · 3D 엔진 · 모델은 영상이 끝나고 고르기를 기다리는 동안 데운다 — 영상 중에는 아무것도 안 돌린다.
+ * 언제 보이나: 로그아웃 상태 · 이 기기에서 아직 안 봤을 때만(라우팅 가드, src/stores/introStore.ts).
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { AppState, Image, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
+import { useVideoPlayer, VideoView } from 'expo-video';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
-import Svg, { Defs, Ellipse, LinearGradient, Polygon, RadialGradient, Stop } from 'react-native-svg';
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Text } from '../src/components/Text';
 import { D } from '../src/components/auth/palette';
 import { hideSplash } from '../src/components/brand/splash';
-import { AvatarView } from '../src/components/body/AvatarView';
+import { preload3D } from '../src/components/body/avatar3d/Avatar3D';
+import { COPY, HAPTICS, SOUNDS, T, ZOOM, introVersion, type IntroVersion } from '../src/components/intro/timeline';
+import { openIntroSound, type IntroSound } from '../src/components/intro/sound';
 import { PressableScale, haptic } from '../src/ui';
-import { getLang, type Lang } from '../src/i18n';
+import { getLang } from '../src/i18n';
 import { finishIntro } from '../src/stores/introStore';
-import type { Coord, Sex } from '../src/utils/bodyComp';
+import type { Sex } from '../src/utils/bodyComp';
 
-// 이 화면 글자 — 언어별로 직접(강조 한 글자를 끼워야 해서 사전을 거치지 않는다, noTr)
-const COPY: Record<Lang, {
-  welcome: string; pre: string; em: string; post: string; choose: string; sub: string;
-  male: string; female: string; skip: string; have: string;
-}> = {
-  ko: { // i18n-skip — 이 화면은 사전을 거치지 않는다(noTr)
-    welcome: '환영합니다.', pre: '', em: '몸', post: ' 만들 준비,\n되셨나요?', // i18n-skip
-    choose: '시작할 몸을 골라 주세요', sub: '몇 가지만 답하면 지금 몸과 예상 몸을 3D로 보여 드려요.', // i18n-skip
-    male: '남성', female: '여성', skip: '건너뛰기', have: '이미 계정이 있어요', // i18n-skip
+const ART: Record<IntroVersion, { video: number; end: number; male: number; female: number }> = {
+  base: {
+    video: require('../assets/intro/intro_base.mp4'), end: require('../assets/intro/intro_base_end.jpg'),
+    male: require('../assets/intro/intro_base_end_m.jpg'), female: require('../assets/intro/intro_base_end_f.jpg'),
   },
-  en: {
-    welcome: 'Welcome.', pre: 'Ready to build\nyour ', em: 'body', post: '?',
-    choose: 'Pick the body to start with', sub: 'Answer a few questions to see your body now and your projected body in 3D.',
-    male: 'Male', female: 'Female', skip: 'Skip', have: 'I already have an account',
-  },
-  ja: {
-    welcome: 'ようこそ。', pre: '', em: '体', post: 'づくりの準備は\nできましたか？',
-    choose: 'はじめる体を選んでください', sub: 'いくつか答えるだけで、今の体と予想の体を3Dで見られます。',
-    male: '男性', female: '女性', skip: 'スキップ', have: 'アカウントをお持ちの方',
+  ny: {
+    video: require('../assets/intro/intro_ny.mp4'), end: require('../assets/intro/intro_ny_end.jpg'),
+    male: require('../assets/intro/intro_ny_end_m.jpg'), female: require('../assets/intro/intro_ny_end_f.jpg'),
   },
 };
+/** 그림을 그린 기준 화면(390×844) — 영상은 1080×2340 */
+const REF_H = 844;
+const VIDEO_RATIO = 1080 / 2340;
+/** 화면 시각이 멈추는 곳(글자가 다 앉은 뒤) */
+const REST = T.end + 1;
 
-// 지금 몸 → 목표 몸 (엔진 좌표 — 칸은 미리 찍은 사진용)
-const BODIES: Record<Sex, { from: Coord; fromCell: string; to: Coord; toCell: string }> = {
-  male: { from: { f: 3.8, m: 2.2 }, fromCell: 'F4M2', to: { f: 1.8, m: 4 }, toCell: 'F2M4' },
-  female: { from: { f: 3.6, m: 2.2 }, fromCell: 'F4M2', to: { f: 2, m: 3.2 }, toCell: 'F2M3' },
-};
+const clamp01 = (x: number) => { 'worklet'; return Math.min(1, Math.max(0, x)); };
+const ramp = (t: number, a: number, b: number) => { 'worklet'; const x = clamp01((t - a) / (b - a)); return x * x * (3 - 2 * x); };
+const settle = (x: number) => { 'worklet'; return 1 - (1 - clamp01(x)) ** 3; };
+const glide = (x: number) => { 'worklet'; const c = clamp01(x); return c * c * c * (c * (c * 6 - 15) + 10); };
 
-const T = { lightL: 200, lightR: 520, welcome: 850, skip: 1000, morph: 1500, ready: 2250, impact: 2700, choose: 3300 } as const;
-const MORPH_MS = 1150;
-const TICKS = [1620, 1800, 1960, 2100, 2230, 2350];
-const ease = Easing.bezier(0.22, 1, 0.36, 1);
-
-type Phase = 'play' | 'choose';
-
-/** 조명 — 위에서 내려오는 빛줄기 + 바닥에 고인 빛 */
-function Spot({ w, h }: { w: number; h: number }) {
-  const cx = w / 2;
-  return (
-    <Svg width={w} height={h} style={StyleSheet.absoluteFill} pointerEvents="none">
-      <Defs>
-        <LinearGradient id="beam" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0.16" />
-          <Stop offset="0.7" stopColor="#FFFFFF" stopOpacity="0.05" />
-          <Stop offset="1" stopColor="#FFFFFF" stopOpacity="0" />
-        </LinearGradient>
-        <RadialGradient id="pool" cx="50%" cy="50%" rx="50%" ry="50%">
-          <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0.20" />
-          <Stop offset="1" stopColor="#FFFFFF" stopOpacity="0" />
-        </RadialGradient>
-      </Defs>
-      <Polygon points={`${cx - w * 0.08},0 ${cx + w * 0.08},0 ${cx + w * 0.5},${h * 0.92} ${cx - w * 0.5},${h * 0.92}`} fill="url(#beam)" />
-      <Ellipse cx={cx} cy={h * 0.93} rx={w * 0.48} ry={h * 0.05} fill="url(#pool)" />
-    </Svg>
-  );
+/** 아래에서 올라와 앉는 조각. t = 장면 시각(초), u = 고른 뒤 시각(초) — 고르면 gone 초 동안 사라진다 */
+function Rise({ t, u, at, out, gone = [0.02, 0.2], rise, style, children }: {
+  t: SharedValue<number>; u: SharedValue<number>; at: number; out?: number; gone?: readonly [number, number]; rise: number;
+  style?: StyleProp<ViewStyle>; children: ReactNode;
+}) {
+  const a = useAnimatedStyle(() => {
+    const p = (t.value - at) / T.lineDur;
+    const left = out === undefined ? 1 : 1 - ramp(t.value, out, out + 0.22);
+    return { opacity: clamp01(p / 0.6) * left * (1 - ramp(u.value, gone[0], gone[1])), transform: [{ translateY: rise * (1 - settle(p)) }] };
+  });
+  return <Animated.View style={[style, a]}>{children}</Animated.View>;
 }
 
 export default function IntroScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const reduce = useReducedMotion();
-  const { width: winW, height: winH } = useWindowDimensions();
-  const c = COPY[getLang()];
-  const W = Math.min(winW || 390, 430);
-  // 위(제목) · 아래(고르기) 자리를 빼고 남는 높이에 맞춘다 — 작은 화면(SE)에서 아래 '이미 계정이 있어요'가 잘리지 않게
-  const fitH = (winH || 844) - insets.top - insets.bottom - 410;
-  const avW = Math.max(96, Math.min(176, Math.floor((W - 40) / 2) - 4, Math.floor(fitH / 1.18 / 1.5)));
-  const avH = Math.round(avW * 1.5);
-  const stageH = Math.round(avH * 1.18);
+  const copy = COPY[getLang()];
+  const [ver] = useState(() => introVersion(new Date()));
+  const art = ART[ver];
+  const script = copy[ver];
 
-  const [phase, setPhase] = useState<Phase>('play');
-  const [morphed, setMorphed] = useState(false);
+  const [size, setSize] = useState({ w: 390, h: REF_H });
+  const [phase, setPhase] = useState<'play' | 'choose' | 'picked'>('play');
+  const [sex, setSex] = useState<Sex | null>(null);
   const [skipOn, setSkipOn] = useState(false);
+
+  const t = useSharedValue(0); // 장면 시각(초)
+  const u = useSharedValue(0); // 고른 뒤 시각(초)
+  const all = useSharedValue(1); // 사진으로 시작할 때 전체가 서서히
+  const still = useSharedValue(0); // 마지막 장면 사진(건너뛰기 · 영상 실패)
+
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const done = useRef(false);
+  const fired = useRef(new Set<string>()); // 이미 낸 소리 · 진동 — 시각을 다시 맞춰도 두 번 나지 않게
+  const sound = useRef<IntroSound | null>(null);
+  const started = useRef(false);
+  const over = useRef(false); // 영상 구간이 끝났다(고르기로 넘어감)
+  const picked = useRef<{ at: number; go: () => void } | null>(null);
 
-  const litL = useSharedValue(0);
-  const litR = useSharedValue(0);
-  const welcome = useSharedValue(0);
-  const ready = useSharedValue(0);
-  const flash = useSharedValue(0);
-  const bump = useSharedValue(1);
-  const choose = useSharedValue(0);
-  const all = useSharedValue(reduce ? 0 : 1);
+  const player = useVideoPlayer(reduce ? null : art.video, (p) => {
+    p.loop = false;
+    p.muted = true;
+    p.audioMixingMode = 'mixWithOthers'; // 듣던 음악을 끊지 않는다
+    p.play();
+  });
 
-  const clear = () => {
-    timers.current.forEach(clearTimeout);
-    timers.current = [];
-  };
+  const clear = () => { timers.current.forEach(clearTimeout); timers.current = []; };
 
-  /** 마지막 장면으로 — 건너뛰기 · 동작 줄이기 */
-  const toEnd = useCallback((fade: boolean) => {
-    clear();
-    const d = fade ? 420 : 260;
-    litL.value = withTiming(1, { duration: d });
-    litR.value = withTiming(1, { duration: d });
-    welcome.value = withTiming(0, { duration: d });
-    ready.value = withTiming(1, { duration: d });
-    choose.value = withTiming(1, { duration: d });
-    all.value = withTiming(1, { duration: d });
-    setMorphed(true);
+  const toChoose = useCallback((videoLeft = 0) => {
+    over.current = true;
     setSkipOn(false);
     setPhase('choose');
-  }, [litL, litR, welcome, ready, choose, all]);
+    if (videoLeft) timers.current.push(setTimeout(() => { still.value = withTiming(1, { duration: 200 }); }, videoLeft * 1000));
+    // 온보딩 3D 가 기다리지 않게 지금 데운다 — 버튼이 다 올라온 뒤, 하나씩
+    timers.current.push(setTimeout(() => preload3D('male'), 900), setTimeout(() => preload3D('female'), 1800));
+  }, [still]);
 
+  /** 마지막 장면으로. photo = 처음부터 사진(동작 줄이기 · 영상 실패), 아니면 건너뛰기 */
+  const toEnd = useCallback((photo: boolean) => {
+    if (over.current) return;
+    clear();
+    sound.current?.stop();
+    if (photo) {
+      t.value = REST;
+      still.value = 1;
+      all.value = 0;
+      all.value = withTiming(1, { duration: 420 });
+    } else {
+      t.value = withTiming(REST, { duration: 320 });
+      still.value = withTiming(1, { duration: 260 });
+    }
+    toChoose();
+  }, [t, still, all, toChoose]);
+
+  // 시간표 — 영상이 실제로 돌기 시작한 순간에 맞춘다
   useEffect(() => {
     if (reduce) {
       toEnd(true);
       return clear;
     }
-    const at = (ms: number, fn: () => void) => timers.current.push(setTimeout(fn, ms));
-    at(T.lightL, () => { litL.value = withTiming(1, { duration: 260, easing: ease }); haptic.set(); });
-    at(T.lightR, () => { litR.value = withTiming(1, { duration: 260, easing: ease }); haptic.set(); });
-    at(T.welcome, () => { welcome.value = withTiming(1, { duration: 420, easing: ease }); });
-    at(T.skip, () => setSkipOn(true));
-    at(T.morph, () => setMorphed(true));
-    TICKS.forEach((ms) => at(ms, () => haptic.select()));
-    // 앞 글자가 다 사라진 뒤에 다음 글자 — 같이 겹치면 두 줄이 엉켜 보인다
-    at(T.ready - 220, () => { welcome.value = withTiming(0, { duration: 200 }); });
-    at(T.ready, () => { ready.value = withTiming(1, { duration: 420, easing: ease }); });
-    at(T.impact, () => {
-      haptic.success();
-      flash.value = withSequence(withTiming(1, { duration: 90 }), withTiming(0, { duration: 520 }));
-      bump.value = withSequence(withTiming(1.015, { duration: 90 }), withTiming(1, { duration: 360, easing: ease }));
+    const snd = openIntroSound();
+    sound.current = snd;
+    /** 지금 영상 시각 기준으로 남은 일들을 (다시) 건다. 글자는 있던 자리에서 이어 간다 — 뒤로 튀지 않게 */
+    const run = (from: number) => {
+      clear();
+      t.value = withTiming(REST, { duration: (REST - from) * 1000, easing: Easing.linear });
+      const at = (sec: number, fn: () => void) => { if (sec >= from) timers.current.push(setTimeout(fn, (sec - from) * 1000)); };
+      const once = (key: string, fn: () => void) => () => { if (!fired.current.has(key)) { fired.current.add(key); fn(); } };
+      SOUNDS.forEach(([n, sec]) => at(sec, once(n, () => snd.play(n))));
+      HAPTICS.forEach(([sec, k]) => at(sec, once(`h${sec}`, () => haptic[k]())));
+      at(Math.max(from, T.skipIn[0]), () => setSkipOn(true));
+      at(T.ready, () => toChoose(T.end + 0.1 - T.ready));
+    };
+    const begin = () => {
+      if (started.current || over.current) return;
+      started.current = true;
+      const from = Math.max(0, player.currentTime || 0);
+      t.value = from;
+      run(from);
+      // 첫 실행은 폰이 바쁘다 — 빛이 들어오기 전에 한 번 확인해 어긋났으면 맞춘다
+      timers.current.push(setTimeout(() => {
+        const now = player.currentTime;
+        if (!over.current && Math.abs(now - t.value) > 0.06) run(now);
+      }, 1150));
+    };
+    const fail = () => { if (!started.current) toEnd(true); };
+    const subs = [
+      player.addListener('playingChange', ({ isPlaying }) => {
+        if (isPlaying) begin();
+        snd.quiet(); // 영상이 시작 · 멈출 때마다 expo-video 가 오디오 방식을 바꿔 놓는다 → 무음 스위치를 따르는 방식으로 되돌린다
+        setTimeout(snd.quiet, 80);
+      }),
+      player.addListener('statusChange', ({ status }) => {
+        if (status === 'readyToPlay' && !started.current && !over.current) player.play();
+        else if (status === 'error') { if (over.current) still.value = 1; else toEnd(!started.current); }
+      }),
+    ];
+    if (player.playing) begin();
+    const late = setTimeout(fail, T.videoTimeout * 1000);
+    const away = AppState.addEventListener('change', (s) => {
+      if (s === 'active') return;
+      if (over.current) still.value = 1; // 안드로이드는 돌아왔을 때 멈춘 영상이 검을 수 있다
+      else toEnd(false);
     });
-    at(T.choose, () => {
-      haptic.select();
-      choose.value = withTiming(1, { duration: 480, easing: ease });
-      setSkipOn(false);
-      setPhase('choose');
-    });
-    return clear;
+    return () => {
+      clear();
+      clearTimeout(late);
+      subs.forEach((s) => s.remove());
+      away.remove();
+      setTimeout(snd.release, 2600); // 고를 때 난 소리가 가입 화면으로 넘어가며 끝까지 울린다
+    };
     // 한 번만 — 다시 그려져도 시간표를 새로 시작하지 않는다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function pick(sex: Sex | null) {
-    if (done.current) return;
-    done.current = true;
+  function pick(s: Sex | null) {
+    if (picked.current) return;
     clear();
-    finishIntro(sex);
-    if (sex) {
-      haptic.tap();
-      router.replace('/auth/signup');
-    } else {
-      router.replace('/auth/login');
+    let left = false;
+    const go = () => {
+      if (left) return;
+      left = true;
+      clear();
+      router.replace(s ? '/auth/signup' : '/auth/login');
+      if (s) setTimeout(() => { preload3D(s); preload3D(s === 'male' ? 'female' : 'male'); }, 500); // 빨리 골라 못 데웠으면 가입 화면에서
+    };
+    picked.current = { at: Date.now(), go };
+    finishIntro(s);
+    if (!s) {
+      all.value = withTiming(0, { duration: 200 });
+      timers.current.push(setTimeout(go, 210));
+      return;
     }
+    setSex(s);
+    setPhase('picked');
+    const snd = sound.current;
+    if (snd) snd.play('pick');
+    u.value = withTiming(T.fade[1], { duration: T.fade[1] * 1000, easing: Easing.linear });
+    timers.current.push(setTimeout(go, T.fade[1] * 1000));
   }
 
-  const sAll = useAnimatedStyle(() => ({ opacity: all.value, transform: [{ scale: bump.value }] }));
-  const sL = useAnimatedStyle(() => ({ opacity: 0.08 + 0.92 * litL.value }));
-  const sR = useAnimatedStyle(() => ({ opacity: 0.08 + 0.92 * litR.value }));
-  const sSpotL = useAnimatedStyle(() => ({ opacity: litL.value }));
-  const sSpotR = useAnimatedStyle(() => ({ opacity: litR.value }));
-  const sWelcome = useAnimatedStyle(() => ({ opacity: welcome.value, transform: [{ translateY: (1 - welcome.value) * 8 }] }));
-  const sReady = useAnimatedStyle(() => ({ opacity: ready.value, transform: [{ translateY: (1 - ready.value) * 8 }] }));
-  const sLabel = useAnimatedStyle(() => ({ opacity: Math.max(welcome.value, ready.value) * 0.9 }));
-  const sFlash = useAnimatedStyle(() => ({ opacity: flash.value }));
-  const sChoose = useAnimatedStyle(() => ({ opacity: choose.value, transform: [{ translateY: (1 - choose.value) * 14 }] }));
+  // 자리 — 화면 높이에 맞춘 한 배율(k). 넓은 화면(SE · 아이패드)은 양옆을 어둠으로 풀고, 긴 화면은 양옆이 조금 잘린다
+  const h = size.h - Math.max(0, insets.bottom - 34); // 안드로이드 버튼식 하단 바만큼 올린다
+  const k = h / REF_H;
+  const vw = h * VIDEO_RATIO;
+  const x0 = (size.w - vw) / 2;
+  const L = Math.max(24, x0 + 24 * k);
+  const cw = size.w - 2 * L;
+  const f = Math.min(k, cw / 342); // 글자 배율 — 폭이 좁은 폴드에서 제목이 안 잘리게
+  const dy = Math.max(0, insets.top - 60 * k);
+  const pillH = Math.max(48, 52 * k);
+  const zoom = reduce ? 0 : ZOOM[ver];
 
-  const body = (sex: Sex, style: object) => {
-    const b = BODIES[sex];
-    return (
-      <View style={{ width: avW, height: stageH, alignItems: 'center', justifyContent: 'flex-end' }}>
-        <Animated.View style={[StyleSheet.absoluteFill, sex === 'male' ? sSpotL : sSpotR]} pointerEvents="none">
-          <Spot w={avW} h={stageH} />
-        </Animated.View>
-        <Animated.View style={style}>
-          <AvatarView sex={sex} cell={morphed ? b.toCell : b.fromCell} coord={morphed ? b.to : b.from} width={avW}
-            live morphMs={MORPH_MS} label={sex === 'male' ? c.male : c.female} />
-        </Animated.View>
-        {phase === 'choose' ? (
-          <PressableScale style={StyleSheet.absoluteFill} onPress={() => pick(sex)} haptic="select"
-            accessibilityRole="button" accessibilityLabel={sex === 'male' ? c.male : c.female} />
-        ) : null}
-      </View>
-    );
-  };
+  const sAll = useAnimatedStyle(() => ({ opacity: all.value }));
+  const sStill = useAnimatedStyle(() => ({ opacity: still.value }));
+  const sPick = useAnimatedStyle(() => ({ opacity: ramp(u.value, 0, T.pickDim) }));
+  const sScene = useAnimatedStyle(() => ({ transform: [{ scale: 1 + zoom * glide(u.value / T.zoomDur) }] }));
+  const sDark = useAnimatedStyle(() => ({ opacity: ramp(u.value, T.fade[0], T.fade[1]) }));
+  const sLabel = useAnimatedStyle(() => ({ opacity: ramp(t.value, T.label[0], T.label[1]) * (1 - ramp(u.value, 1.05, 1.4)) }));
+  const sSkip = useAnimatedStyle(() => ({ opacity: ramp(t.value, T.skipIn[0], T.skipIn[1]) * (1 - ramp(t.value, T.skipOut[0], T.skipOut[1])) }));
+  const sHello = useAnimatedStyle(() => {
+    const p = (u.value - T.hello) / T.lineDur;
+    return { opacity: clamp01(p / 0.6) * (1 - ramp(u.value, 1.2, 1.55)), transform: [{ translateY: T.lineRise * k * (1 - settle(p)) }] };
+  });
+
+  const full = { position: 'absolute', left: 0, top: 0, width: vw, height: h } as const;
+  const title = [s.title, { fontSize: 32 * f, lineHeight: 40 * k, letterSpacing: -0.5 * f }];
+  const line = (i: number) => ({ position: 'absolute', left: L, top: (84 + 40 * i) * k + dy, flexDirection: 'row' }) as const;
+  const choosing = phase === 'choose';
+  const button = (which: Sex, at: number, left: number) => (
+    <Rise key={which} t={t} u={u} at={at} rise={18 * k} gone={sex === which ? [0.1, 0.34] : [0, 0.16]}
+      style={{ position: 'absolute', left, top: 753 * k - pillH / 2, width: cw / 2 - 5, height: pillH }}>
+      <PressableScale onPress={() => pick(which)} haptic="tap" style={[s.pill, { borderRadius: pillH / 2 }]} accessibilityRole="button" accessibilityLabel={copy[which]}>
+        <Text noTr maxFontSizeMultiplier={1.2} style={[s.pillTxt, { fontSize: 16 * f }]}>{copy[which]}</Text>
+      </PressableScale>
+    </Rise>
+  );
 
   return (
-    <View style={[s.root, { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 16 }]}
-      onLayout={() => requestAnimationFrame(() => requestAnimationFrame(hideSplash))}>
+    <View style={s.root} onLayout={(e) => {
+      const { width, height } = e.nativeEvent.layout;
+      setSize((p) => (p.w === width && p.h === height ? p : { w: width, h: height }));
+      requestAnimationFrame(() => requestAnimationFrame(hideSplash));
+    }}>
       <StatusBar style="light" />
-      <Animated.View style={[s.fill, sAll]}>
-        <View style={s.top}>
-          {skipOn ? (
-            <PressableScale onPress={() => toEnd(false)} haptic="select" style={s.skip} accessibilityRole="button" accessibilityLabel={c.skip}>
-              <Text noTr style={s.skipTxt}>{c.skip}</Text>
-            </PressableScale>
-          ) : <View style={s.skipGap} />}
-        </View>
-
-        <View style={s.head}>
-          <Animated.View style={sLabel}><Text noTr style={s.label}>MILITARY TRACKER</Text></Animated.View>
-          <View style={s.titleBox}>
-            <Animated.View style={[s.titleLayer, sWelcome]}>
-              <Text noTr style={s.title}>{c.welcome}</Text>
-            </Animated.View>
-            <Animated.View style={[s.titleLayer, sReady]}>
-              <Text noTr style={s.title} accessibilityRole="header">
-                {c.pre}<Text noTr style={s.em}>{c.em}</Text>{c.post}
-              </Text>
-            </Animated.View>
-          </View>
-        </View>
-
-        <View style={s.fill} />
-
-        <View style={s.stage}>
-          {body('male', sL)}
-          {body('female', sR)}
-        </View>
-
-        {/* 남는 높이를 위 · 아래로 나눠 몸을 가운데에 — 큰 화면에서 제목 밑이 휑하지 않게 */}
-        <View style={s.fillHalf} />
-
-        <Animated.View style={[s.bottom, sChoose]} pointerEvents={phase === 'choose' ? 'auto' : 'none'}>
-          <Text noTr style={s.choose}>{c.choose}</Text>
-          <View style={s.row}>
-            {(['male', 'female'] as const).map((sex) => (
-              <PressableScale key={sex} onPress={() => pick(sex)} haptic="select" style={s.pill}
-                accessibilityRole="button" accessibilityLabel={sex === 'male' ? c.male : c.female}>
-                <Text noTr style={s.pillTxt}>{sex === 'male' ? c.male : c.female}</Text>
-              </PressableScale>
-            ))}
-          </View>
-          <Text noTr style={s.sub}>{c.sub}</Text>
-          <PressableScale onPress={() => pick(null)} haptic="select" style={s.have} hitSlop={8} accessibilityRole="button">
-            <Text noTr style={s.haveTxt}>{c.have}</Text>
-          </PressableScale>
+      <Animated.View style={[StyleSheet.absoluteFill, sAll]}>
+        {/* 몸 장면 */}
+        <Animated.View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden
+          style={[full, { left: x0, transformOrigin: sex === 'female' ? '100% 50%' : '0% 50%' }, sScene]}>
+          {reduce ? null : (
+            <VideoView player={player} style={full} contentFit="cover" nativeControls={false} playsInline surfaceType="textureView" />
+          )}
+          <Animated.View style={[full, sStill]}><Image source={art.end} style={full} fadeDuration={0} /></Animated.View>
+          {/* 두 장 다 미리 읽어 둔다 — 누른 순간 바로 바뀌게 */}
+          {(['male', 'female'] as const).map((w) => (
+            <Animated.View key={w} style={[full, sex === w ? sPick : s.hidden]}><Image source={art[w]} style={full} fadeDuration={0} /></Animated.View>
+          ))}
+          {x0 > 1 ? (
+            <Svg width={vw + 6} height={h + 2} style={s.edge}>
+              <Defs>
+                <LinearGradient id="edge" x1="0" y1="0" x2="1" y2="0">
+                  <Stop offset="0.015" stopColor={D.bg} stopOpacity="1" />
+                  <Stop offset="0.1" stopColor={D.bg} stopOpacity="0" />
+                  <Stop offset="0.9" stopColor={D.bg} stopOpacity="0" />
+                  <Stop offset="0.985" stopColor={D.bg} stopOpacity="1" />
+                </LinearGradient>
+              </Defs>
+              <Rect x={0} y={0} width={vw + 6} height={h + 2} fill="url(#edge)" />
+            </Svg>
+          ) : null}
         </Animated.View>
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: D.bg }, sDark]} />
+
+        {/* 글자 */}
+        <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: L, top: 60 * k + dy }, sLabel]}>
+          <Text noTr allowFontScaling={false} style={[s.label, { fontSize: 11 * f, letterSpacing: 3 * f, lineHeight: 16 * k }]}>MILITARY TRACKER</Text>
+        </Animated.View>
+        <View pointerEvents="none" style={StyleSheet.absoluteFill} accessible={phase !== 'picked'} accessibilityRole="header"
+          accessibilityLabel={script.lines.map((r) => r.map((x) => x.s).join('')).join(' ')}>
+          {script.open ? (
+            <Rise t={t} u={u} at={script.open.at} out={script.open.out} rise={T.lineRise * k} style={line(0)}>
+              <Text noTr allowFontScaling={false} style={title}>{script.open.s}</Text>
+            </Rise>
+          ) : null}
+          {script.lines.map((row, i) => (
+            <View key={i} style={line(i)}>
+              {row.map((x) => (
+                <Rise key={x.s} t={t} u={u} at={x.at} rise={T.lineRise * k}>
+                  <Text noTr allowFontScaling={false} style={[title, x.red && s.red]}>{x.s.replace(/ /g, ' ')}</Text>
+                </Rise>
+              ))}
+            </View>
+          ))}
+        </View>
+        {sex ? (
+          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, sHello]} accessibilityLiveRegion="polite">
+            {script.hello.map((x, i) => (
+              <View key={x} style={line(i)}><Text noTr allowFontScaling={false} style={title}>{x}</Text></View>
+            ))}
+          </Animated.View>
+        ) : null}
+
+        {/* 고르기 — 몸을 눌러도 고른다 */}
+        <View style={StyleSheet.absoluteFill} pointerEvents={choosing ? 'box-none' : 'none'}>
+          {choosing ? (['male', 'female'] as const).map((w, i) => (
+            <Pressable key={w} onPress={() => { haptic.tap(); pick(w); }} accessible={false}
+              style={{ position: 'absolute', left: x0 + (vw / 2) * i, top: 150 * k, width: vw / 2, height: 530 * k }} />
+          )) : null}
+          <Rise t={t} u={u} at={T.ask} rise={14 * k} style={[s.center, { top: 694 * k }]}>
+            <Text noTr maxFontSizeMultiplier={1.2} style={[s.ask, { fontSize: 17 * f, lineHeight: 24 * k }]}>{copy.ask}</Text>
+          </Rise>
+          {button('male', T.male, L)}
+          {button('female', T.female, L + cw / 2 + 5)}
+          <Rise t={t} u={u} at={T.have} rise={14 * k} style={[s.center, { top: Math.max(802 * k - 20, 753 * k + pillH / 2 + 2) }]}>
+            <PressableScale onPress={() => pick(null)} haptic="select" style={s.have} accessibilityRole="button">
+              <Text noTr maxFontSizeMultiplier={1.2} style={[s.haveTxt, { fontSize: Math.max(12, 13.5 * f) }]}>{copy.have}</Text>
+            </PressableScale>
+          </Rise>
+        </View>
+
+        {phase !== 'picked' ? (
+          <Animated.View pointerEvents={skipOn ? 'auto' : 'none'} accessibilityElementsHidden={!skipOn} importantForAccessibility={skipOn ? 'auto' : 'no-hide-descendants'} style={[{ position: 'absolute', right: L - 12, top: 68 * k + dy - 22 }, sSkip]}>
+            <PressableScale onPress={() => toEnd(false)} haptic="select" style={s.skip} accessibilityRole="button" accessibilityLabel={copy.skip}>
+              <Text noTr maxFontSizeMultiplier={1.2} style={[s.skipTxt, { fontSize: Math.max(11, 13 * f) }]}>{copy.skip}</Text>
+            </PressableScale>
+          </Animated.View>
+        ) : null}
       </Animated.View>
-      {/* 변신 끝 — 빨간 테두리가 한 번 번쩍 */}
-      <Animated.View style={[StyleSheet.absoluteFill, s.flash, sFlash]} pointerEvents="none" />
+      {/* 고른 뒤 한 번 더 누르면 바로 넘어간다(두 번 빠르게 누른 것은 빼고) */}
+      {phase === 'picked' ? (
+        <Pressable style={StyleSheet.absoluteFill} accessible={false} onPress={() => { const p = picked.current; if (p && Date.now() - p.at > 250) p.go(); }} />
+      ) : null}
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: D.bg },
-  fill: { flex: 1 },
-  fillHalf: { flex: 0.6 },
-  top: { height: 36, alignItems: 'flex-end', paddingHorizontal: 16 },
-  skip: { paddingHorizontal: 14, height: 32, borderRadius: 16, backgroundColor: 'rgba(244,244,245,0.08)', justifyContent: 'center' },
-  skipTxt: { fontSize: 13, fontWeight: '600', color: D.mid },
-  skipGap: { height: 32 },
-  head: { paddingHorizontal: 24, marginTop: 18 },
-  label: { fontSize: 11, letterSpacing: 3, color: D.muted, fontWeight: '700' },
-  titleBox: { marginTop: 10, minHeight: 84 },
-  titleLayer: { position: 'absolute', left: 0, right: 0, top: 0 },
-  title: { fontSize: 32, lineHeight: 40, fontWeight: '800', color: D.ink, letterSpacing: -0.5 },
-  em: { color: D.red },
-  stage: { flexDirection: 'row', justifyContent: 'center', gap: 8 },
-  bottom: { paddingHorizontal: 24, paddingTop: 14 },
-  choose: { fontSize: 17, fontWeight: '700', color: D.ink, textAlign: 'center' },
-  row: { flexDirection: 'row', gap: 10, marginTop: 14 },
-  pill: { flex: 1, height: 54, borderRadius: 27, backgroundColor: D.ink, alignItems: 'center', justifyContent: 'center' },
-  pillTxt: { fontSize: 16, fontWeight: '700', color: D.bg },
-  sub: { marginTop: 12, fontSize: 12.5, lineHeight: 18, color: D.muted, textAlign: 'center' },
-  have: { alignSelf: 'center', marginTop: 10, paddingVertical: 6 },
-  haveTxt: { fontSize: 13.5, color: D.mid, fontWeight: '600', textDecorationLine: 'underline' },
-  flash: { borderWidth: 2, borderColor: D.red, borderRadius: 4 },
+  root: { flex: 1, backgroundColor: D.bg, overflow: 'hidden' },
+  hidden: { opacity: 0 },
+  edge: { position: 'absolute', left: -3, top: -1 }, // 영상 끝 1px 이 새지 않게 조금 넓게
+  label: { color: D.muted, fontWeight: '700' },
+  title: { fontWeight: '800', color: D.ink },
+  red: { color: D.red },
+  center: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  ask: { fontWeight: '700', color: D.ink, textAlign: 'center' },
+  pill: { flex: 1, backgroundColor: D.ink, alignItems: 'center', justifyContent: 'center' },
+  pillTxt: { fontWeight: '700', color: D.bg },
+  skip: { height: 44, paddingHorizontal: 12, justifyContent: 'center' },
+  skipTxt: { fontWeight: '600', color: D.mid },
+  have: { height: 40, paddingHorizontal: 12, justifyContent: 'center' },
+  haveTxt: { color: D.mid, fontWeight: '600', textDecorationLine: 'underline' },
 });
