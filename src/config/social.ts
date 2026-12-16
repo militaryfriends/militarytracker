@@ -1,0 +1,21 @@
+/**
+ * 구글 · 애플 로그인 설정(12/16, 1.1.3 = nativeRev 5 빌드부터). 공개 값이라 커밋해도 된다.
+ * 비어 있으면 그 버튼이 숨는다 — 콘솔 설정을 끝내고 값을 넣은 뒤 코드 푸시하면 열린다.
+ *
+ * 사람이 할 일(한 번):
+ *  1. Firebase 콘솔 › Authentication › 로그인 방법 › Google 사용 설정 → '웹 SDK 구성'의 웹 클라이언트 ID → googleWebClientId
+ *  2. Google Cloud 콘솔(같은 프로젝트) › 사용자 인증 정보 › OAuth 클라이언트 ID 만들기
+ *     · iOS: 번들 ID com.militaryfriends.militarytracker → 클라이언트 ID → googleIosClientId,
+ *       그 '역방향 클라이언트 ID'(com.googleusercontent.apps.…) → app.json google-signin 플러그인 iosUrlScheme(빌드 전에)
+ *     · Android: 패키지 com.militaryfriends.militarytracker + Play 앱 서명 키의 SHA-1(Play Console › 앱 무결성) — 값은 여기 안 넣는다
+ *  3. Firebase 콘솔 › Authentication › Apple 사용 설정(앱만이면 서비스 ID 없이 저장 가능).
+ *     계정 삭제 때 애플 토큰을 끊으려면(애플 심사 5.1.1(v)) 같은 화면의 'OAuth 코드 흐름 구성'에 팀 ID · 키 ID · 개인 키(.p8, Sign in with Apple 사용)를 넣는다.
+ *     Apple Developer › Identifiers › 이 앱 › Sign in with Apple 사용(eas build 가 자동으로 켜 주기도 한다).
+ */
+export const SOCIAL = {
+  googleWebClientId: '',
+  googleIosClientId: '',
+  /** 웹(Firebase 팝업)에서 구글 로그인 — Google 사용 설정만 하면 된다 */
+  googleOnWeb: false,
+  apple: true,
+} as const;

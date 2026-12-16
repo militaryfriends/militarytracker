@@ -1,0 +1,311 @@
+/**
+ * 로그아웃 첫 화면 — 기능 슬라이드 6장 + 아래 고정 시작 버튼(12/16, 필라이즈 벤치마크 1절).
+ *  · 처음 켠 기기는 인트로(app/intro.tsx)가 먼저 한 번, 그 뒤로(로그아웃 · 다시 켬)는 이 화면이 첫 화면.
+ *  · 슬라이드 그림은 실제 화면을 줄인 예시(숫자는 '예시' 표시) — 1장만 진짜 3D 몸이 바뀐다.
+ *  · 4초마다 저절로 넘어가고, 손으로 넘기면 멈춘다. 동작 줄이기면 저절로 안 넘긴다.
+ *  · 아래: 사실만 적은 칩 · [Apple로 계속하기] [Google로 계속하기](1.1.3 빌드부터 · 설정이 있을 때만) · 이메일로 시작하기 ·
+ *    이미 계정이 있어요 · 가입 없이 둘러보기(애플 5.1.1(v)).
+ * 테마와 상관없이 항상 다크. 스플래시를 이어받는다(첫 화면이면 여기서 걷는다).
+ */
+import { useEffect, useRef, useState } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { useReducedMotion } from 'react-native-reanimated';
+import { Text } from '../src/components/Text';
+import { D } from '../src/components/auth/palette';
+import { hideSplash } from '../src/components/brand/splash';
+import { AvatarView } from '../src/components/body/AvatarView';
+import { SocialButtons, useSocialSupport } from '../src/components/auth/SocialButtons';
+import { FONT, PressableScale, haptic } from '../src/ui';
+import { LANG_NAME, t, useLang } from '../src/i18n';
+
+type Slide = { title: string; sub: string; art: (w: number) => React.ReactNode };
+
+const AUTO_MS = 4000;
+
+export default function WelcomeScreen() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const lang = useLang();
+  const reduce = useReducedMotion();
+  const { width: winW } = useWindowDimensions();
+  const W = Math.min(winW || 390, 520);
+  const artW = Math.min(W - 48, 340);
+  const sup = useSocialSupport();
+  const social = !!sup && (sup.apple || sup.google);
+  const [page, setPage] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const paused = useRef(!!reduce);
+  const ref = useRef<ScrollViewInstance>(null);
+
+  const slides: Slide[] = [
+    { title: '지금 몸에서 목표 몸까지\n3D로 미리 봐요', sub: '키 · 체중 · 허리로 계산한 내 몸이 그대로 그려져요.', art: (w) => <ArtBody w={w} /> },
+    { title: '칼로리 · 단백질은\n근거 있는 식으로 계산해요', sub: '어떤 식과 연구를 썼는지 앱 안에서 볼 수 있어요.', art: (w) => <ArtProject w={w} /> },
+    { title: '종목마다 자세 영상,\n세트는 한 번에 기록', sub: '지금 할 세트만 보고 따라 하면 돼요.', art: (w) => <ArtSession w={w} /> },
+    { title: '내 기록을 읽고\n답하는 AI 코치', sub: '운동 · 체중 · 식단 기록을 보고 다음 할 일을 알려 줘요.', art: (w) => <ArtCoach w={w} /> },
+    { title: '찍으면 칼로리를\n추정해 기록해요', sub: '음식과 양을 확인하면 범위로 기록돼요.', art: (w) => <ArtMeal w={w} /> },
+    // 건강 앱 연동은 앱에만 있다
+    ...(Platform.OS === 'web' ? [] : [{ title: '워치 · 체중계 기록도\n알아서 가져와요', sub: 'Apple 건강 · Health Connect에 쌓인 기록을 읽어요.', art: (w: number) => <ArtHealth w={w} /> }]),
+  ];
+
+  // 저절로 넘기기 — 손으로 넘기면 멈춘다
+  useEffect(() => {
+    if (reduce) return;
+    const id = setInterval(() => {
+      if (paused.current) return;
+      setPage((p) => {
+        const next = (p + 1) % slides.length;
+        ref.current?.scrollTo({ x: next * W, animated: true });
+        return next;
+      });
+    }, AUTO_MS);
+    return () => clearInterval(id);
+  }, [reduce, W, slides.length]);
+
+  const onEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const p = Math.round(e.nativeEvent.contentOffset.x / W);
+    if (p !== page) haptic.select();
+    setPage(p);
+  };
+
+  const go = (to: string) => {
+    if (busy) return;
+    haptic.tap();
+    router.push(to as never);
+  };
+
+  return (
+    <View style={[s.root, { paddingTop: insets.top + 10 }]} onLayout={() => requestAnimationFrame(() => requestAnimationFrame(hideSplash))}>
+      <StatusBar style="light" />
+      <View style={s.top}>
+        <Text noTr style={s.brand}>MILITARY TRACKER</Text>
+        <Pressable style={s.langBtn} hitSlop={12} onPress={() => router.push('/language' as never)} accessibilityRole="button"
+          accessibilityLabel={`${LANG_NAME[lang]} · Language`} // i18n-skip — 언어 이름은 그 언어로
+        >
+          <Ionicons name="globe-outline" size={13} color={D.mid} />
+          <Text noTr style={s.langTxt}>{LANG_NAME[lang]}</Text>
+        </Pressable>
+      </View>
+
+      <ScrollView
+        ref={ref}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        onScrollBeginDrag={() => { paused.current = true; }}
+        onMomentumScrollEnd={onEnd}
+        style={s.pager}
+        contentContainerStyle={{ alignItems: 'stretch' }}
+      >
+        {slides.map((sl, i) => (
+          <View key={i} style={[s.slide, { width: W }]}>
+            <Text style={s.title} accessibilityRole="header">{sl.title}</Text>
+            <Text style={s.sub}>{sl.sub}</Text>
+            <View style={s.artBox}>{Math.abs(i - page) <= 1 ? sl.art(artW) : null}</View>
+          </View>
+        ))}
+      </ScrollView>
+
+      <View style={s.dots} accessibilityLabel={t('{n}번째 장 / {total}', { n: page + 1, total: slides.length })}>
+        {slides.map((_, i) => <View key={i} style={[s.dot, i === page && s.dotOn]} />)}
+      </View>
+
+      <View style={[s.bottom, { paddingBottom: insets.bottom + 12 }]}>
+        <View style={s.chip}>
+          <Ionicons name="checkmark-circle" size={14} color={D.mid} />
+          <Text style={s.chipTxt}>운동 · 체중 기록은 무료예요</Text>
+        </View>
+        <SocialButtons sup={sup} onBusy={setBusy} />
+        <PressableScale style={[s.email, social ? s.emailGhost : s.emailMain]} onPress={() => go('/auth/signup')} disabled={busy}
+          accessibilityRole="button" accessibilityLabel={t('이메일로 시작하기')}>
+          <Ionicons name="mail-outline" size={18} color={social ? D.ink : D.bg} />
+          <Text style={[s.emailTxt, { color: social ? D.ink : D.bg }]}>이메일로 시작하기</Text>
+        </PressableScale>
+        <View style={s.links}>
+          <PressableScale onPress={() => go('/auth/login')} haptic="select" hitSlop={8} style={s.linkBtn} accessibilityRole="button">
+            <Text style={s.linkTxt}>이미 계정이 있어요 · 로그인</Text>
+          </PressableScale>
+          <Text noTr style={s.sep}>|</Text>
+          <PressableScale onPress={() => go('/browse')} haptic="select" hitSlop={8} style={s.linkBtn} accessibilityRole="button">
+            <Text style={s.linkTxt}>가입 없이 둘러보기</Text>
+          </PressableScale>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+// ─── 슬라이드 그림 — 실제 화면을 줄인 예시 ──────────────────────────────
+
+function Frame({ w, children }: { w: number; children: React.ReactNode }) {
+  return <View style={[s.frame, { width: w }]}>{children}</View>;
+}
+
+function Example() {
+  return (
+    <View style={s.example}><Text style={s.exampleTxt}>예시</Text></View>
+  );
+}
+
+/** 1장 — 진짜 3D 몸이 지금 → 목표로 바뀌었다 돌아온다 */
+function ArtBody({ w }: { w: number }) {
+  const [to, setTo] = useState(false);
+  const reduce = useReducedMotion();
+  useEffect(() => {
+    if (reduce) return;
+    const id = setInterval(() => setTo((v) => !v), 2400);
+    return () => clearInterval(id);
+  }, [reduce]);
+  const aw = Math.min(150, Math.round(w * 0.46));
+  return (
+    <View style={{ width: w, alignItems: 'center' }}>
+      <AvatarView sex="male" cell={to ? 'F2M4' : 'F4M2'} coord={to ? { f: 1.8, m: 4 } : { f: 3.8, m: 2.2 }} width={aw} live morphMs={1100}
+        label={t(to ? '목표 몸' : '지금 몸')} />
+      <View style={s.bodyTags}>
+        <Text style={[s.bodyTag, !to && s.bodyTagOn]}>지금</Text>
+        <Ionicons name="arrow-forward" size={14} color={D.muted} />
+        <Text style={[s.bodyTag, to && s.bodyTagOn]}>목표</Text>
+      </View>
+    </View>
+  );
+}
+
+function ArtProject({ w }: { w: number }) {
+  return (
+    <Frame w={w}>
+      <View style={s.rowBetween}><Text style={s.cardLabel}>하루 목표</Text><Example /></View>
+      <View style={s.bigRow}>
+        <View><Text noTr style={s.big}>2,150</Text><Text style={s.unit}>kcal</Text></View>
+        <View><Text noTr style={s.big}>130</Text><Text style={s.unit}>단백질 g</Text></View>
+      </View>
+      <View style={s.bar}><View style={[s.barFill, { width: '62%' }]} /></View>
+      <Text style={s.small}>감량 단계 · 주 -0.4kg 속도</Text>
+      <View style={s.srcChip}><Ionicons name="document-text-outline" size={13} color={D.mid} /><Text style={s.srcTxt}>계산 근거</Text></View>
+    </Frame>
+  );
+}
+
+function ArtSession({ w }: { w: number }) {
+  const sets = [{ n: 1, done: true }, { n: 2, done: true }, { n: 3, now: true }, { n: 4 }];
+  return (
+    <Frame w={w}>
+      <View style={s.video}><Ionicons name="play" size={28} color="rgba(255,255,255,0.85)" /></View>
+      <View style={s.rowBetween}><Text style={s.cardTitle}>벤치프레스</Text><Example /></View>
+      {sets.map((x) => (
+        <View key={x.n} style={[s.setRow, x.now && s.setNow]}>
+          <Text style={[s.setTxt, x.now && { color: '#FFFFFF' }]}>{t('{n}세트', { n: x.n })}</Text>
+          <Text noTr style={[s.setTxt, x.now && { color: '#FFFFFF' }]}>60kg × 10</Text>
+          {x.done ? <Ionicons name="checkmark" size={16} color={D.ink} /> : <View style={{ width: 16 }} />}
+        </View>
+      ))}
+    </Frame>
+  );
+}
+
+function ArtCoach({ w }: { w: number }) {
+  return (
+    <Frame w={w}>
+      <View style={s.rowBetween}><Text style={s.cardTitle}>코치</Text><Example /></View>
+      <View style={[s.bubble, s.me]}><Text style={s.meTxt}>벤치 무게 언제 올려요?</Text></View>
+      <View style={[s.bubble, s.coach]}>
+        <Text style={s.coachTxt}>지난 3번 모두 목표 10회를 채우셨어요. 다음엔 가장 작은 단위로 한 단계 올려 보세요.</Text>
+      </View>
+      <View style={[s.bubble, s.me]}><Text style={s.meTxt}>오늘 저녁은 뭐 먹을까요?</Text></View>
+    </Frame>
+  );
+}
+
+function ArtMeal({ w }: { w: number }) {
+  return (
+    <Frame w={w}>
+      <View style={s.photo}><Ionicons name="camera-outline" size={30} color={D.muted} /></View>
+      <View style={s.rowBetween}><Text style={s.cardTitle}>제육덮밥 1인분</Text><View style={s.est}><Text style={s.estTxt}>추정</Text></View></View>
+      <Text noTr style={s.mealKcal}>750~900 kcal</Text>
+      <Text style={s.small}>양을 고치면 숫자도 다시 계산해요</Text>
+    </Frame>
+  );
+}
+
+function ArtHealth({ w }: { w: number }) {
+  const rows: { icon: React.ComponentProps<typeof Ionicons>['name']; k: string; v: string }[] = [
+    { icon: 'walk-outline', k: '걸음', v: '하루 평균 6,800보' },
+    { icon: 'scale-outline', k: '체중', v: '72.4kg' },
+    { icon: 'moon-outline', k: '수면', v: '7시간 10분' },
+    { icon: 'barbell-outline', k: '운동', v: '러닝 30분' },
+  ];
+  return (
+    <Frame w={w}>
+      <View style={s.rowBetween}><Text style={s.cardTitle}>건강 앱에서 가져옴</Text><Example /></View>
+      {rows.map((r) => (
+        <View key={r.k} style={s.hRow}>
+          <Ionicons name={r.icon} size={18} color={D.mid} />
+          <Text style={s.hKey}>{r.k}</Text>
+          <Text style={s.hVal}>{r.v}</Text>
+        </View>
+      ))}
+    </Frame>
+  );
+}
+
+const s = StyleSheet.create({
+  root: { flex: 1, backgroundColor: D.bg },
+  top: { height: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 22 },
+  brand: { fontSize: 11, letterSpacing: 3, color: D.muted, fontWeight: '700' },
+  langBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(244,244,245,0.18)' },
+  langTxt: { color: D.mid, fontSize: 12.5, fontWeight: '600' },
+  pager: { flex: 1 },
+  slide: { paddingHorizontal: 24, paddingTop: 18 },
+  title: { fontSize: 27, lineHeight: 35, fontWeight: '800', color: D.ink, letterSpacing: -0.4 },
+  sub: { marginTop: 10, fontSize: 14, lineHeight: 20, color: D.muted },
+  artBox: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 12 },
+  dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, paddingVertical: 8 },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: D.line2 },
+  dotOn: { width: 18, backgroundColor: D.ink },
+  bottom: { paddingHorizontal: 22, gap: 10 },
+  chip: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, height: 30, borderRadius: 15, backgroundColor: D.panel2 },
+  chipTxt: { fontSize: 12.5, color: D.mid, fontWeight: '600' },
+  email: { height: 54, borderRadius: 27, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  emailMain: { backgroundColor: D.ink },
+  emailGhost: { borderWidth: 1, borderColor: D.line2 },
+  emailTxt: { fontSize: 16, fontWeight: '700' },
+  links: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 },
+  linkBtn: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 4 },
+  linkTxt: { color: D.mid, fontSize: 13, fontWeight: '600' },
+  sep: { color: D.line2, fontSize: 12 },
+  frame: { backgroundColor: D.panel, borderRadius: 24, borderWidth: 1, borderColor: D.line, padding: 16, gap: 10 },
+  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  example: { paddingHorizontal: 8, height: 22, borderRadius: 11, borderWidth: 1, borderColor: D.line2, justifyContent: 'center' },
+  exampleTxt: { fontSize: 11, color: D.muted, fontWeight: '700' },
+  cardLabel: { fontSize: 13, color: D.muted, fontWeight: '600' },
+  cardTitle: { fontSize: 16, color: D.ink, fontWeight: '700' },
+  bigRow: { flexDirection: 'row', gap: 28 },
+  big: { fontFamily: FONT.num, fontSize: 40, lineHeight: 44, color: D.ink },
+  unit: { fontSize: 12, color: D.muted },
+  bar: { height: 8, borderRadius: 4, backgroundColor: D.panel3, overflow: 'hidden' },
+  barFill: { height: 8, borderRadius: 4, backgroundColor: D.red },
+  small: { fontSize: 12.5, color: D.muted },
+  srcChip: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, height: 28, borderRadius: 14, backgroundColor: D.panel2 },
+  srcTxt: { fontSize: 12.5, color: D.mid, fontWeight: '600' },
+  video: { height: 110, borderRadius: 16, backgroundColor: '#1d1d22', alignItems: 'center', justifyContent: 'center' },
+  setRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 36, paddingHorizontal: 12, borderRadius: 12, backgroundColor: D.panel2 },
+  setNow: { backgroundColor: D.red },
+  setTxt: { fontSize: 13.5, color: D.mid, fontWeight: '600' },
+  bubble: { maxWidth: '86%', paddingHorizontal: 12, paddingVertical: 9, borderRadius: 16 },
+  me: { alignSelf: 'flex-end', backgroundColor: D.panel3, borderBottomRightRadius: 4 },
+  coach: { alignSelf: 'flex-start', backgroundColor: D.panel2, borderBottomLeftRadius: 4, borderWidth: 1, borderColor: D.line },
+  meTxt: { fontSize: 13.5, color: D.ink },
+  coachTxt: { fontSize: 13.5, color: D.ink, lineHeight: 19 },
+  photo: { height: 120, borderRadius: 16, backgroundColor: D.panel2, alignItems: 'center', justifyContent: 'center' },
+  est: { paddingHorizontal: 8, height: 22, borderRadius: 11, backgroundColor: D.redSoft, justifyContent: 'center' },
+  estTxt: { fontSize: 11, color: D.redText, fontWeight: '700' },
+  mealKcal: { fontFamily: FONT.num, fontSize: 34, lineHeight: 38, color: D.ink },
+  hRow: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 40, borderBottomWidth: 1, borderBottomColor: D.line },
+  hKey: { fontSize: 14, color: D.muted, width: 44 },
+  hVal: { fontSize: 14.5, color: D.ink, fontWeight: '600' },
+  bodyTags: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6 },
+  bodyTag: { fontSize: 13, color: D.muted, fontWeight: '600' },
+  bodyTagOn: { color: D.ink },
+});

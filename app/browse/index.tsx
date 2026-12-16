@@ -23,7 +23,7 @@ const ITEMS: { title: string; sub: string; icon: Icon; to: string }[] = [
 export default function BrowseScreen() {
   useThemeMode();
   const router = useRouter();
-  const goBack = useSafeBack('/auth/login');
+  const goBack = useSafeBack('/welcome');
   const user = useAuthStore((st) => st.user);
 
   return (

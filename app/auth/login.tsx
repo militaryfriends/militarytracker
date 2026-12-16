@@ -34,6 +34,7 @@ import { HANDOFF, INTRO, easeInOutQuart, easeOutQuart, seg, type Timeline } from
 import { SPLASH_DY, SPLASH_FRAME } from '../../src/components/brand/geometry';
 import { hideSplash, splashUp } from '../../src/components/brand/splash';
 import { AuthField } from '../../src/components/auth/AuthField';
+import { SocialButtons, useSocialSupport } from '../../src/components/auth/SocialButtons';
 import { D } from '../../src/components/auth/palette';
 import { FONT, PressableScale, haptic } from '../../src/ui';
 import { BioError, bioLogin, bioName, bioOwner, bioSupport, markLogin, maskEmail, type BioKind } from '../../src/services/biometric';
@@ -97,6 +98,7 @@ export default function LoginScreen() {
   const pwRef = useRef<TextInputInstance>(null);
   // 이 기기에 생체 로그인을 켜 둔 계정이 있으면 버튼을 보인다(1.1.1 빌드부터 — 모듈이 없으면 안 보인다)
   const [bio, setBio] = useState<{ kind: BioKind; email: string } | null>(null);
+  const social = useSocialSupport() ?? { apple: false, google: false };
   useEffect(() => {
     let alive = true;
     Promise.all([bioSupport(), bioOwner()]).then(([sup, owner]) => {
@@ -366,6 +368,13 @@ export default function LoginScreen() {
                 <Text style={styles.resetTxt}>비밀번호를 잊으셨나요?</Text>
               </PressableScale>
             </Rise>
+            {/* 구글 · 애플(1.1.3 빌드부터 · 설정이 있을 때만) */}
+            {social.apple || social.google ? (
+              <Rise clock={clock} T={T} i={4}>
+                <View style={styles.orRow}><View style={styles.orLine} /><Text style={styles.orTxt}>또는</Text><View style={styles.orLine} /></View>
+                <SocialButtons sup={social} />
+              </Rise>
+            ) : null}
           </Animated.View>
 
           <View style={styles.fill} />
@@ -397,6 +406,9 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: D.bg, overflow: 'hidden' },
   langBtn: { position: 'absolute', right: 18, zIndex: 5, flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(244,244,245,0.18)' },
   langTxt: { color: D.mid, fontSize: 12.5, fontWeight: '600' },
+  orRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6, marginBottom: 12 },
+  orLine: { flex: 1, height: 1, backgroundColor: D.line },
+  orTxt: { fontSize: 12.5, color: D.muted },
   fill: { flex: 1 },
   scroll: { flexGrow: 1, paddingHorizontal: 24 },
   header: { alignItems: 'center' },

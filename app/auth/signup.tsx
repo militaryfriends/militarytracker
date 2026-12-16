@@ -18,6 +18,7 @@ import { showAlert } from '../../src/utils/alert';
 import { LEGAL } from '../../src/config/entitlements';
 import { BrandMark } from '../../src/components/brand/BrandMark';
 import { AuthField } from '../../src/components/auth/AuthField';
+import { SocialButtons, useSocialSupport } from '../../src/components/auth/SocialButtons';
 import { D } from '../../src/components/auth/palette';
 import { FONT, PressableScale, haptic } from '../../src/ui';
 import { t } from '../../src/i18n';
@@ -37,6 +38,7 @@ export default function SignupScreen() {
   // 건강(신체) 정보는 민감정보라 별도 동의가 필요하다 — 셋 다 필수
   const [agree, setAgree] = useState({ terms: false, privacy: false, health: false });
   const allAgreed = agree.terms && agree.privacy && agree.health;
+  const social = useSocialSupport() ?? { apple: false, google: false };
   const emailRef = useRef<TextInputInstance>(null);
   const pwRef = useRef<TextInputInstance>(null);
   const pw2Ref = useRef<TextInputInstance>(null);
@@ -99,6 +101,13 @@ export default function SignupScreen() {
             <Text style={styles.sub}>계정을 만들고 시작하세요</Text>
           </Animated.View>
 
+          {/* 구글 · 애플로 바로(1.1.3 빌드부터 · 설정이 있을 때만) — 입력칸 없이 끝난다 */}
+          {social.apple || social.google ? (
+            <Animated.View entering={enter(1)} style={styles.socialBox}>
+              <SocialButtons sup={social} />
+              <View style={styles.orRow}><View style={styles.orLine} /><Text style={styles.orTxt}>또는 이메일로 가입</Text><View style={styles.orLine} /></View>
+            </Animated.View>
+          ) : null}
           <View style={styles.form}>
             <Animated.View entering={enter(1)}>
               <AuthField label="닉네임" value={displayName} onChangeText={setDisplayName} maxLength={20}
@@ -196,6 +205,10 @@ const styles = StyleSheet.create({
   word: { marginTop: 12, fontFamily: FONT.numSemi, fontSize: 20, lineHeight: 24, color: D.ink, letterSpacing: 20 * 0.24, paddingLeft: 20 * 0.24 },
   sub: { marginTop: 8, fontSize: 13, color: D.muted },
   form: { marginTop: 28, gap: 12 },
+  socialBox: { marginTop: 24 },
+  orRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 18, marginBottom: -12 },
+  orLine: { flex: 1, height: 1, backgroundColor: D.line },
+  orTxt: { fontSize: 12.5, color: D.muted },
   agreeBox: {
     marginTop: 8, backgroundColor: D.panel, borderRadius: 12,
     borderWidth: 1, borderColor: D.line, padding: 12, gap: 2,

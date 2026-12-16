@@ -56,7 +56,7 @@ export interface User {
   email: string | null;
   displayName: string | null;
   photoURL: string | null;
-  authProvider: 'email' | 'google';
+  authProvider: 'email' | 'google' | 'apple';
   /** 'admin' 인 계정은 보안 규칙에서 전체 권한을 가진다 */
   role: Role;
   onboardingDone: boolean;

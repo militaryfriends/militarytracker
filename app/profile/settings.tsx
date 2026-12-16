@@ -4,6 +4,7 @@
  * 예전엔 내 몸 탭 아래로 9개 묶음이 이어져 로그아웃까지 화면 여러 장을 내려야 했다.
  */
 import { useEffect, useState } from 'react';
+import { revokeApple, SocialCancel } from '../../src/services/socialAuth';
 import { Linking, StyleSheet, Switch, View } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { useRouter } from 'expo-router';
@@ -59,7 +60,7 @@ export default function SettingsScreen() {
         return;
       }
       resetAll();
-      router.replace('/auth/login');
+      router.replace('/welcome' as never);
     };
     if (pendingCount > 0) {
       // 아직 서버에 못 올린 기록이 있다 — 로그아웃해도 기기에 남지만, 알고 나가게 한다
@@ -99,12 +100,18 @@ export default function SettingsScreen() {
             // 되돌릴 수 없는 일 — 생체 인증이 되는 기기면 본인인지 한 번 더 본다(1.1.1 빌드부터)
             const sup = await bioSupport();
             if (sup.ok && !(await bioConfirm('계정 삭제 확인'))) return;
+            // 애플로 가입한 계정이면 애플 창으로 확인받아 애플 쪽 연결도 끊는다(애플 심사 5.1.1(v)). 창을 닫으면 멈춘다
+            try {
+              await revokeApple();
+            } catch (e) {
+              if (e instanceof SocialCancel) return;
+            }
             try {
               // 서버(Admin SDK)가 지운다 — 재로그인 요구 없음
               await deleteUserAccount();
               await forgetBioLocal();
               resetAll();
-              router.replace('/auth/login');
+              router.replace('/welcome' as never);
             } catch {
               showAlert('삭제 실패', '계정 삭제에 실패했습니다. 네트워크를 확인하고 잠시 후 다시 시도해주세요.');
             }

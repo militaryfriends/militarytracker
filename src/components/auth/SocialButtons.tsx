@@ -1,0 +1,170 @@
+/**
+ * 'Apple로 계속하기' · 'Google로 계속하기' 버튼 묶음(12/16) — 기능 슬라이드 · 로그인 · 가입 화면이 같이 쓴다.
+ * 이 기기 · 빌드에서 안 되는 버튼은 숨는다(socialSupport). 아무것도 안 되면 아무것도 그리지 않는다.
+ * 누르면: 이 기기에서 처음이면 약관 동의 시트 → 소셜 로그인. 화면 이동은 세션 · 라우팅 가드가 한다.
+ * 항상 다크(로그인 화면 팔레트).
+ */
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Linking, Modal, Pressable, StyleSheet, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Text } from '../Text';
+import { D } from './palette';
+import { PressableScale, haptic } from '../../ui';
+import { t } from '../../i18n';
+import { LEGAL } from '../../config/entitlements';
+import { showAlert } from '../../utils/alert';
+import { signInWithSocial, socialMessage, socialSupport, SocialCancel, type SocialKind } from '../../services/socialAuth';
+
+const CONSENT_KEY = 'mt-social-consent-v1';
+
+/** 이 기기 · 빌드에서 보일 소셜 버튼 — 화면이 '또는' 줄 같은 것을 함께 숨길 때 */
+export function useSocialSupport(): Record<SocialKind, boolean> | null {
+  const [sup, setSup] = useState<Record<SocialKind, boolean> | null>(null);
+  useEffect(() => {
+    let alive = true;
+    socialSupport().then((v) => { if (alive) setSup(v); }).catch(() => { if (alive) setSup({ apple: false, google: false }); });
+    return () => { alive = false; };
+  }, []);
+  return sup;
+}
+
+export function SocialButtons({ sup, onBusy }: { sup: Record<SocialKind, boolean> | null; onBusy?: (busy: boolean) => void }) {
+  const [busy, setBusy] = useState<SocialKind | null>(null);
+  const [ask, setAsk] = useState<SocialKind | null>(null);
+  if (!sup || (!sup.apple && !sup.google)) return null;
+
+  const go = async (kind: SocialKind) => {
+    setBusy(kind);
+    onBusy?.(true);
+    try {
+      await signInWithSocial(kind);
+      haptic.success();
+    } catch (e) {
+      if (!(e instanceof SocialCancel)) {
+        haptic.error();
+        showAlert('로그인 실패', socialMessage(e));
+      }
+    } finally {
+      setBusy(null);
+      onBusy?.(false);
+    }
+  };
+
+  const press = async (kind: SocialKind) => {
+    if (busy) return;
+    haptic.tap();
+    const agreed = await AsyncStorage.getItem(CONSENT_KEY).catch(() => null);
+    if (agreed) go(kind);
+    else setAsk(kind);
+  };
+
+  return (
+    <View style={s.wrap}>
+      {sup.apple ? (
+        <PressableScale style={[s.btn, s.apple]} onPress={() => press('apple')} disabled={!!busy}
+          accessibilityRole="button" accessibilityLabel={t('Apple로 계속하기')}>
+          {busy === 'apple' ? <ActivityIndicator color={D.bg} /> : (
+            <>
+              <Ionicons name="logo-apple" size={20} color={D.bg} />
+              <Text style={[s.txt, { color: D.bg }]}>Apple로 계속하기</Text>
+            </>
+          )}
+        </PressableScale>
+      ) : null}
+      {sup.google ? (
+        <PressableScale style={[s.btn, s.google]} onPress={() => press('google')} disabled={!!busy}
+          accessibilityRole="button" accessibilityLabel={t('Google로 계속하기')}>
+          {busy === 'google' ? <ActivityIndicator color={D.ink} /> : (
+            <>
+              <Ionicons name="logo-google" size={18} color={D.ink} />
+              <Text style={[s.txt, { color: D.ink }]}>Google로 계속하기</Text>
+            </>
+          )}
+        </PressableScale>
+      ) : null}
+      <ConsentSheet
+        open={ask !== null}
+        onClose={() => setAsk(null)}
+        onAgree={() => {
+          const kind = ask;
+          setAsk(null);
+          AsyncStorage.setItem(CONSENT_KEY, new Date().toISOString()).catch(() => {});
+          if (kind) go(kind);
+        }}
+      />
+    </View>
+  );
+}
+
+/** 소셜 로그인 전 약관 동의 — 이메일 가입 화면과 같은 세 항목(모두 필수) */
+function ConsentSheet({ open, onClose, onAgree }: { open: boolean; onClose: () => void; onAgree: () => void }) {
+  const insets = useSafeAreaInsets();
+  const [a, setA] = useState({ terms: false, privacy: false, health: false });
+  const all = a.terms && a.privacy && a.health;
+  useEffect(() => { if (open) setA({ terms: false, privacy: false, health: false }); }, [open]);
+  return (
+    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+      <Pressable style={s.dim} onPress={onClose} accessibilityLabel={t('닫기')} />
+      <View style={[s.sheet, { paddingBottom: insets.bottom + 16 }]}>
+        <View style={s.grab} />
+        <Text style={s.title}>시작하기 전에 확인해 주세요</Text>
+        <Text style={s.sub}>처음이면 가입되고, 이미 계정이 있으면 로그인돼요.</Text>
+        <Pressable style={s.allRow} onPress={() => { haptic.select(); const v = !all; setA({ terms: v, privacy: v, health: v }); }}
+          accessibilityRole="checkbox" accessibilityState={{ checked: all }}>
+          <Text style={[s.box, all && s.boxOn]}>{all ? '✓' : ''}</Text>
+          <Text style={s.allTxt}>모두 동의합니다</Text>
+        </Pressable>
+        <Row on={a.terms} onToggle={() => setA((x) => ({ ...x, terms: !x.terms }))} label="[필수] 만 14세 이상 · 이용약관 동의" url={LEGAL.terms} />
+        <Row on={a.privacy} onToggle={() => setA((x) => ({ ...x, privacy: !x.privacy }))} label="[필수] 개인정보 수집·이용 동의" url={LEGAL.privacy} />
+        <Row on={a.health} onToggle={() => setA((x) => ({ ...x, health: !x.health }))} label="[필수] 건강정보(신체·운동 기록) 수집·이용 동의" url={LEGAL.privacy} />
+        <PressableScale style={[s.go, !all && { opacity: 0.4 }]} onPress={onAgree} disabled={!all} dimDisabled={false}
+          accessibilityRole="button" accessibilityLabel={t('동의하고 계속하기')}>
+          <Text style={s.goTxt}>동의하고 계속하기</Text>
+        </PressableScale>
+      </View>
+    </Modal>
+  );
+}
+
+function Row({ on, onToggle, label, url }: { on: boolean; onToggle: () => void; label: string; url: string }) {
+  return (
+    <View style={s.row}>
+      <Pressable style={s.rowMain} onPress={() => { haptic.select(); onToggle(); }} accessibilityRole="checkbox"
+        accessibilityState={{ checked: on }} accessibilityLabel={t(label)}>
+        <Text style={[s.box, on && s.boxOn]}>{on ? '✓' : ''}</Text>
+        <Text style={s.rowTxt}>{label}</Text>
+      </Pressable>
+      <Pressable onPress={() => Linking.openURL(url)} hitSlop={10} accessibilityRole="link">
+        <Text style={s.link}>보기</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  wrap: { gap: 10 },
+  btn: { height: 54, borderRadius: 27, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  apple: { backgroundColor: D.ink },
+  google: { backgroundColor: D.panel2, borderWidth: 1, borderColor: D.line2 },
+  txt: { fontSize: 16, fontWeight: '700' },
+  dim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
+  sheet: { backgroundColor: D.panel, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 22, paddingTop: 10 },
+  grab: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: D.line2, marginBottom: 14 },
+  title: { fontSize: 19, fontWeight: '800', color: D.ink },
+  sub: { marginTop: 6, fontSize: 13.5, color: D.muted, lineHeight: 19 },
+  allRow: { marginTop: 16, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, borderBottomWidth: 1, borderBottomColor: D.line },
+  allTxt: { fontSize: 15, fontWeight: '700', color: D.ink },
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
+  rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
+  rowTxt: { fontSize: 13.5, color: D.mid, flexShrink: 1 },
+  link: { fontSize: 12, color: D.muted, textDecorationLine: 'underline', paddingHorizontal: 4 },
+  box: {
+    width: 22, height: 22, borderRadius: 6, borderWidth: 1, borderColor: D.line2,
+    color: D.bg, fontSize: 14, fontWeight: '800', textAlign: 'center', lineHeight: 21, overflow: 'hidden',
+  },
+  boxOn: { backgroundColor: D.ink, borderColor: D.ink },
+  go: { marginTop: 16, height: 54, borderRadius: 27, backgroundColor: D.red, alignItems: 'center', justifyContent: 'center' },
+  goTxt: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
+});

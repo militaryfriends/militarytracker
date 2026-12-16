@@ -87,7 +87,7 @@ export default function LanguageScreen() {
           const same = sel === getLang();
           chooseLang(sel);
           // 언어가 바뀌면 루트가 화면을 새로 만들고 가드가 보낸다. 같은 언어면 여기서 다음 화면으로
-          if (same) router.replace((user ? '/onboard' : useIntroStore.getState().seen === false ? '/intro' : '/auth/login') as never);
+          if (same) router.replace((user ? '/onboard' : useIntroStore.getState().seen === false ? '/intro' : '/welcome') as never);
         }}
         accessibilityRole="button"
         accessibilityLabel={c.go}

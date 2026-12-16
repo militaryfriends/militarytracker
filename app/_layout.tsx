@@ -173,8 +173,8 @@ export default function RootLayout() {
         if (root !== 'intro' && root !== 'language') router.replace('/intro' as never);
         return;
       }
-      // 로그인 화면 오른쪽 위 언어 버튼이 여는 언어 화면은 그대로 둔다
-      if (root !== 'auth' && root !== 'language' && root !== 'intro') router.replace('/auth/login');
+      // 로그아웃 첫 화면 = 기능 슬라이드(app/welcome.tsx, 12/16). 로그인 · 가입 · 언어 화면은 그대로 둔다
+      if (root !== 'auth' && root !== 'language' && root !== 'intro' && root !== 'welcome') router.replace('/welcome' as never);
       return;
     }
     if (!user.onboardingDone) {
@@ -188,7 +188,7 @@ export default function RootLayout() {
     }
     // 로그인 + 온보딩 완료 상태에서 진입점/인증/온보딩 화면에 있으면 홈으로
     // (웹 뒤로가기로 /onboard 에 다시 들어와 프로필·플랜을 덮어쓰는 경로를 막는다)
-    if (root === undefined || root === 'auth' || root === 'onboard' || root === 'browse' || root === 'language' || root === 'intro') {
+    if (root === undefined || root === 'auth' || root === 'onboard' || root === 'browse' || root === 'language' || root === 'intro' || root === 'welcome') {
       router.replace('/tabs/home');
     }
   }, [user, ready, segments, langChosen, introSeen]);
@@ -203,6 +203,7 @@ export default function RootLayout() {
         <Stack.Screen name="index" />
         <Stack.Screen name="language" />
         <Stack.Screen name="intro" options={{ animation: 'fade' }} />
+        <Stack.Screen name="welcome" options={{ animation: 'fade' }} />
         <Stack.Screen name="auth" />
         <Stack.Screen name="onboard" />
         <Stack.Screen name="tabs" />
