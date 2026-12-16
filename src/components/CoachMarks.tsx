@@ -1,0 +1,128 @@
+/**
+ * 겹 안내(첫 진입 가이드, 12/16) — 화면을 어둡게 덮고 대상 하나만 밝게, 손가락 + 말풍선, '다음 1/3 · 건너뛰기'.
+ * 대상 자리는 화면이 useGuideTarget(id) 로 알려 둔다(src/stores/guideStore.ts). 자리를 모르는 단계는 말풍선만 가운데에.
+ * 동작 줄이기면 손가락이 멈춰 있다.
+ */
+import { useEffect, useState } from 'react';
+import { Modal, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
+import { Text } from './Text';
+import { colors, themed, useThemeMode } from '../theme';
+import { PressableScale, haptic } from '../ui';
+import { t } from '../i18n';
+import { markGuide, useGuideDue, useGuideStore, type GuideKey } from '../stores/guideStore';
+
+export type MarkStep = { target: string; title: string; body?: string };
+
+const PAD = 6;
+const DIM = 'rgba(0,0,0,0.62)';
+
+export function CoachMarks({ steps, onDone, onSkip }: { steps: MarkStep[]; onDone: () => void; onSkip: () => void }) {
+  useThemeMode();
+  const reduce = useReducedMotion();
+  const { width: W, height: H } = useWindowDimensions();
+  const [i, setI] = useState(0);
+  const step = steps[i];
+  const r = useGuideStore((s) => (step ? s.targets[step.target] : undefined));
+  const bob = useSharedValue(0);
+  useEffect(() => {
+    if (reduce) return;
+    bob.value = withRepeat(withSequence(withTiming(-8, { duration: 420 }), withTiming(0, { duration: 420 })), -1);
+  }, [reduce, bob]);
+  const finger = useAnimatedStyle(() => ({ transform: [{ translateY: bob.value }] }));
+  if (!step) return null;
+
+  const last = i === steps.length - 1;
+  const next = () => {
+    haptic.select();
+    if (last) onDone();
+    else setI(i + 1);
+  };
+
+  // 화면 밖(스크롤 아래)에 있으면 자리 없이 가운데 말풍선만
+  const seen = r && r.y >= 0 && r.y + r.h <= H;
+  const hole = r && seen ? { x: r.x - PAD, y: r.y - PAD, w: r.w + PAD * 2, h: r.h + PAD * 2 } : null;
+  // 대상이 화면 아래쪽이면 말풍선을 위에
+  const below = hole ? hole.y + hole.h / 2 < H * 0.55 : true;
+  const bubbleTop = hole ? (below ? hole.y + hole.h + 44 : undefined) : H * 0.38;
+  const bubbleBottom = hole && !below ? H - hole.y + 44 : undefined;
+
+  return (
+    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={onSkip}>
+      <View style={StyleSheet.absoluteFill} accessibilityViewIsModal>
+        {hole ? (
+          <>
+            <View style={[s.dim, { left: 0, top: 0, width: W, height: Math.max(0, hole.y) }]} />
+            <View style={[s.dim, { left: 0, top: hole.y + hole.h, width: W, height: Math.max(0, H - hole.y - hole.h) }]} />
+            <View style={[s.dim, { left: 0, top: hole.y, width: Math.max(0, hole.x), height: hole.h }]} />
+            <View style={[s.dim, { left: hole.x + hole.w, top: hole.y, width: Math.max(0, W - hole.x - hole.w), height: hole.h }]} />
+            <View pointerEvents="none" style={[s.ring, { left: hole.x, top: hole.y, width: hole.w, height: hole.h }]} />
+            <Animated.View pointerEvents="none"
+              style={[s.finger, finger, { left: hole.x + hole.w / 2 - 14, top: below ? hole.y + hole.h - 6 : hole.y - 30 }]}>
+              <Ionicons name="hand-left" size={28} color="#FFFFFF" style={below ? undefined : { transform: [{ rotate: '180deg' }] }} />
+            </Animated.View>
+          </>
+        ) : <View style={[s.dim, StyleSheet.absoluteFill]} />}
+
+        <Animated.View key={i} entering={reduce ? undefined : FadeIn.duration(180)}
+          style={[s.bubble, { top: bubbleTop, bottom: bubbleBottom }]}>
+          <Text style={s.title}>{step.title}</Text>
+          {step.body ? <Text style={s.body}>{step.body}</Text> : null}
+          <View style={s.row}>
+            <PressableScale onPress={() => { haptic.select(); onSkip(); }} hitSlop={8} style={s.skip} accessibilityRole="button">
+              <Text style={s.skipTxt}>건너뛰기</Text>
+            </PressableScale>
+            <PressableScale onPress={next} style={s.next} accessibilityRole="button"
+              accessibilityLabel={last ? t('알겠어요') : t('다음, {i} / {n}', { i: i + 1, n: steps.length })}>
+              <Text style={s.nextTxt}>{last ? '알겠어요' : t('다음 {i}/{n}', { i: i + 1, n: steps.length })}</Text>
+            </PressableScale>
+          </View>
+        </Animated.View>
+      </View>
+    </Modal>
+  );
+}
+
+/** 화면 안 한 번짜리 팁 — 닫으면 다시 안 뜬다 */
+export function OnceTip({ text, onClose }: { text: string; onClose: () => void }) {
+  useThemeMode();
+  return (
+    <Animated.View entering={FadeIn.duration(200)} style={s.tip}>
+      <Ionicons name="bulb-outline" size={16} color={colors.ink} />
+      <Text style={s.tipTxt}>{text}</Text>
+      <PressableScale onPress={() => { haptic.select(); onClose(); }} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('안내 닫기')}>
+        <Ionicons name="close" size={18} color={colors.muted} />
+      </PressableScale>
+    </Animated.View>
+  );
+}
+
+const s = themed(() => StyleSheet.create({
+  dim: { position: 'absolute', backgroundColor: DIM },
+  ring: { position: 'absolute', borderRadius: 18, borderWidth: 2, borderColor: '#FFFFFF' },
+  finger: { position: 'absolute' },
+  bubble: {
+    position: 'absolute', left: 20, right: 20, backgroundColor: colors.panel, borderRadius: 22,
+    padding: 18, borderWidth: 1, borderColor: colors.line,
+  },
+  title: { fontSize: 16.5, fontWeight: '800', color: colors.ink, lineHeight: 23 },
+  body: { marginTop: 6, fontSize: 13.5, color: colors.mid, lineHeight: 19 },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14 },
+  skip: { minHeight: 40, justifyContent: 'center' },
+  skipTxt: { fontSize: 13.5, color: colors.muted, fontWeight: '600' },
+  next: { height: 42, paddingHorizontal: 18, borderRadius: 21, backgroundColor: colors.ink, justifyContent: 'center' },
+  nextTxt: { fontSize: 14, fontWeight: '700', color: colors.bg },
+  tip: {
+    flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.panel2, borderRadius: 16,
+    paddingHorizontal: 14, paddingVertical: 12, marginBottom: 12, borderWidth: 1, borderColor: colors.line,
+  },
+  tipTxt: { flex: 1, fontSize: 13.5, color: colors.ink, lineHeight: 19 },
+}));
+
+/** 화면마다 처음 한 번 — 이 기기에서 봤으면 · 오늘 건너뛰었으면 안 뜬다 */
+export function ScreenTip({ k, text }: { k: GuideKey; text: string }) {
+  const due = useGuideDue(k);
+  if (!due) return null;
+  return <OnceTip text={text} onClose={() => markGuide(k)} />;
+}

@@ -6,6 +6,7 @@
  * 여기서는 inverted FlatList + KeyboardAvoidingView 로 메신저처럼 동작한다.
  * 안드로이드는 edge-to-edge 라 창이 줄지 않아, 키보드 높이만큼 직접 띄운다(useKeyboardInset).
  */
+import { ScreenTip } from '../../src/components/CoachMarks';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View, TextInput, StyleSheet, FlatList,
@@ -291,6 +292,9 @@ export default function CoachScreen() {
             }
           />
           {!chat.length && !coachEmpty ? (
+            <View style={s.tipWrap}><ScreenTip k="coach" text="아래 질문을 누르면 바로 물어봐요. 내 운동 · 체중 기록을 읽고 답해요." /></View>
+          ) : null}
+          {!chat.length && !coachEmpty ? (
             <View style={s.quick}>
               {QUICK.map((q) => (
                 <PressableScale haptic="select" dimDisabled={false} key={q} style={s.chip} onPress={() => send(q)}
@@ -348,6 +352,7 @@ export default function CoachScreen() {
 const s = themed(() => StyleSheet.create({
   reportBtn: { alignSelf: 'flex-start', paddingVertical: 2 },
   reportTxt: { fontSize: 12, color: colors.mid, marginTop: 6, marginLeft: 4 },
+  tipWrap: { paddingHorizontal: 16 },
   quick: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, paddingBottom: 10 },
   chip: {
     borderWidth: 1, borderColor: colors.line2, backgroundColor: colors.panel,

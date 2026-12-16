@@ -4,8 +4,11 @@ import { hasHydrated } from '../../src/stores/appStore';
 import { RemeasureNote } from '../../src/components/body/RemeasureNote';
 import { WaitlistNote } from '../../src/components/WaitlistNote';
 import {
-  View, ScrollView, StyleSheet, ActivityIndicator,
+  View, ScrollView, StyleSheet, ActivityIndicator, type StyleProp, type ViewStyle,
 } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { CoachMarks, OnceTip } from '../../src/components/CoachMarks';
+import { markGuide, skipGuides, useGuideDue, useGuideStore, useGuideTarget } from '../../src/stores/guideStore';
 import { Text } from '../../src/components/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -136,8 +139,10 @@ export default function HomeScreen() {
         <RemeasureNote />
         <WaitlistNote />
 
+        {logs.length === 0 ? <FirstWorkoutTip /> : null}
+
         {/* 오늘 할 일 */}
-        <View style={s.sheet}>
+        <GuideBox id="home-today" style={s.sheet}>
           <View style={s.sheetHead}>
             <Text style={s.sheetTitle} accessibilityRole="header">오늘 할 일</Text>
             <Text style={s.sheetMeta}><Text style={s.sheetNum}>{doneCount}</Text> / 2 완료</Text>
@@ -188,7 +193,7 @@ export default function HomeScreen() {
           ) : null}
           <TodayRow icon="restaurant-outline" title="오늘 식단" onPress={() => router.push('/tabs/diet')}
             sub={stats ? t('하루 {n}kcal · 단백질 {protein}g', { n: stats.kcal.toLocaleString(), protein: stats.protein }) : '끼니별 식단 보기'} />
-        </View>
+        </GuideBox>
 
         {/* 이번 주 — 탭하면 운동 기록으로 */}
         <PressableScale scaleTo={PRESS_SCALE.card}
@@ -236,8 +241,47 @@ export default function HomeScreen() {
         ) : null}
       </ScrollView>
       <TabFade />
+      <HomeGuide />
     </SafeAreaView>
   );
+}
+
+/** 안내 대상 상자 — 첫 진입 가이드가 이 자리를 밝힌다 */
+function GuideBox({ id, style, children }: { id: string; style: StyleProp<ViewStyle>; children: ReactNode }) {
+  const g = useGuideTarget(id);
+  return <View ref={g.ref} onLayout={g.onLayout} style={style} collapsable={false}>{children}</View>;
+}
+
+/** 홈 첫 진입 — 3단계 겹 안내(오늘 할 일 · 식단 탭 · 코치 탭), 이 기기에서 한 번 */
+function HomeGuide() {
+  const due = useGuideDue('home');
+  const ready = useGuideStore((st) => !!st.targets['home-today'] && !!st.targets['tab-diet'] && !!st.targets['tab-coach']);
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    if (!due || !ready) return;
+    // 화면이 다 그려지고 3D 가 자리 잡은 뒤에
+    const tm = setTimeout(() => setShow(true), 900);
+    return () => clearTimeout(tm);
+  }, [due, ready]);
+  if (!show || !due) return null;
+  return (
+    <CoachMarks
+      steps={[
+        { target: 'home-today', title: '오늘 운동은 여기서 시작해요', body: "'시작'을 누르면 자세 영상과 함께 세트를 하나씩 안내해요." },
+        { target: 'tab-diet', title: '먹은 것을 남기면 남은 칼로리를 계산해요', body: '하루 목표와 끼니별 예시도 여기 있어요.' },
+        { target: 'tab-coach', title: '내 기록을 읽고 답하는 코치예요', body: '무엇을 물어보면 좋은지 활용법도 있어요.' },
+      ]}
+      onDone={() => { setShow(false); markGuide('home'); }}
+      onSkip={() => { setShow(false); skipGuides('home'); }}
+    />
+  );
+}
+
+/** 첫 기록 전까지 — 무엇부터 할지 한 줄 */
+function FirstWorkoutTip() {
+  const due = useGuideDue('firstWorkout');
+  if (!due) return null;
+  return <OnceTip text="첫 운동을 시작해 볼까요? 아래 '시작'을 누르면 바로 시작해요." onClose={() => markGuide('firstWorkout')} />;
 }
 
 /** done = 체크되는 일, icon = 체크가 아니라 보러 가는 줄 */

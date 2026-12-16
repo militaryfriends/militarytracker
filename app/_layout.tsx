@@ -22,6 +22,7 @@ import { preload3D } from '../src/components/body/avatar3d/Avatar3D';
 import { hideSplash, holdSplash } from '../src/components/brand/splash';
 import { clearReturnTo, restoreLangPref, useLang, useLangStore } from '../src/i18n';
 import { restoreIntro, useIntroStore } from '../src/stores/introStore';
+import { restoreGuide } from '../src/stores/guideStore';
 
 /**
  * 화면을 그리다 오류가 나면 — 빈 화면 · 앱 종료 대신 무슨 오류인지 보여 주고 다시 시도하게 한다(expo-router 가 이 이름을 찾는다).
@@ -76,7 +77,7 @@ export default function RootLayout() {
   const ready = isInitialized && prefsReady;
 
   useEffect(() => {
-    Promise.allSettled([restoreThemePref(), restoreHaptics(), restoreNudgePrefs(), restoreLangPref(), restoreHealth(), restoreIntro()]).finally(() => setPrefsReady(true));
+    Promise.allSettled([restoreThemePref(), restoreHaptics(), restoreNudgePrefs(), restoreLangPref(), restoreHealth(), restoreIntro(), restoreGuide()]).finally(() => setPrefsReady(true));
     // 숫자 글꼴 — 기다리지 않는다 (불러오기 전엔 시스템 글꼴). 파일 맨 위에서 부르면 웹 정적 렌더링이 깨진다
     Font.loadAsync(FONT_ASSETS).catch(() => {});
   }, []);

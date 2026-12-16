@@ -3,6 +3,8 @@
  * 내 몸 탭에는 몸 · 기록만 남기고, 가끔 만지는 것(구독 · 알림 · 화면 · AI 동의 · 계정)을 여기로 모았다.
  * 예전엔 내 몸 탭 아래로 9개 묶음이 이어져 로그아웃까지 화면 여러 장을 내려야 했다.
  */
+import { Ionicons } from '@expo/vector-icons';
+import { resetGuides } from '../../src/stores/guideStore';
 import { useEffect, useState } from 'react';
 import { revokeApple, SocialCancel } from '../../src/services/socialAuth';
 import { Linking, StyleSheet, Switch, View } from 'react-native';
@@ -200,6 +202,14 @@ export default function SettingsScreen() {
               accessibilityLabel={t('누를 때 진동')}
             />
           </View>
+          <PressableScale style={s.setRow} onPress={() => { resetGuides(); haptic.success(); showAlert('안내를 다시 보여 드려요', '홈 · 식단 · 코치 · 내 몸 화면에 처음 안내가 다시 떠요.'); }}
+            accessibilityRole="button">
+            <View style={{ flex: 1 }}>
+              <Text style={s.setTitle}>안내 다시 보기</Text>
+              <Text style={s.setSub}>처음 들어왔을 때 보던 화면 안내를 다시 띄워요.</Text>
+            </View>
+            <Ionicons name="refresh" size={18} color={colors.mid} />
+          </PressableScale>
         </View>
 
         <HealthRow />

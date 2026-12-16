@@ -1,4 +1,5 @@
 import { avatar3DError, avatar3DTiming } from '../../src/components/body/avatar3d/Avatar3D';
+import { ScreenTip } from '../../src/components/CoachMarks';
 import { videoTiming } from '../../src/components/ExerciseMedia';
 import { RemeasureNote } from '../../src/components/body/RemeasureNote';
 import { useEffect, useRef, useState } from 'react';
@@ -144,6 +145,7 @@ export default function MyScreen() {
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView ref={scrollRef} style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <ScreenTip k="my" text="3D 몸은 손가락으로 돌려 볼 수 있어요. 내 몸과 다르면 '맞추기'에서 고쳐요." />
         <RemeasureNote />
         <MyBodyCard onWeigh={goWeigh} />
 

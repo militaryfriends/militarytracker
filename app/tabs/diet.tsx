@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { ScreenTip } from '../../src/components/CoachMarks';
 import {
   View, ScrollView, StyleSheet, ActivityIndicator,
 } from 'react-native';
@@ -148,6 +149,7 @@ export default function DietScreen() {
       </View>
 
       <ScrollView style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false}>
+        <ScreenTip k="diet" text="맨 위 카드를 누르면 이 숫자를 어떻게 계산했는지 볼 수 있어요." />
         {/* 계산 근거 — 숫자의 출처와 수정 경로 */}
         <PressableScale scaleTo={PRESS_SCALE.card} style={s.basisCard} onPress={() => router.push('/profile/edit')}>
           <View style={{ flex: 1 }}>
