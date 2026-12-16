@@ -11,7 +11,8 @@ import { Screen, TopBar, Body, SectionLabel, PrimaryBtn, useSafeBack } from '../
 import { showAlert } from '../src/utils/alert';
 import { useAuthStore } from '../src/stores/authStore';
 import { useEntitlement } from '../src/hooks/useEntitlement';
-import { PRODUCTS, TRIAL_DAYS, NO_CARD_TRIAL, PRO_NAME, LEGAL, MAX_PRODUCT, COACH_PER_DAY, type SubProduct } from '../src/config/entitlements';
+import { PRODUCTS, YEARLY_PRODUCTS, TRIAL_DAYS, NO_CARD_TRIAL, PRO_NAME, LEGAL, COACH_PER_DAY, isMaxProduct, type SubProduct } from '../src/config/entitlements';
+import { COFFEE_KRW, yearlyMath } from '../src/utils/pricing';
 import {
   purchase, restore, startTrial, redeemPromo, canPurchase, getOfferings, manageSubscriptionUrl,
   startWaitlistOffer, finishWaitlistRedeem, openRedeemSheet,
@@ -30,7 +31,7 @@ import { kg } from '../src/components/body/format';
 import { calcBodyStats } from '../src/utils/body';
 import { PressableScale, PRESS_SCALE } from '../src/ui';
 import { useScreenSize } from '../src/ui/screenSize';
-import { t } from '../src/i18n';
+import { fmtNum, t } from '../src/i18n';
 
 type Busy = null | 'buy' | 'trial' | 'promo' | 'restore' | 'waitlist';
 
@@ -66,12 +67,17 @@ function PlanTable({ products, picked, current, onPick, selectable }: {
   selectable: boolean;
 }) {
   useThemeMode();
-  const prem = products.find((p) => p.id !== MAX_PRODUCT) ?? PRODUCTS[0];
-  const max = products.find((p) => p.id === MAX_PRODUCT) ?? PRODUCTS[1];
+  const prem = products.find((p) => !isMaxProduct(p.id)) ?? PRODUCTS[0];
+  const max = products.find((p) => isMaxProduct(p.id)) ?? PRODUCTS[1];
+  // 연간이면 칸에는 월 환산(크게)을, 아래 작게 '연 결제'
+  const shown = (p: SubProduct) => {
+    if (!p.yearly) return p.price;
+    return p.currency === 'KRW' && p.amount ? `₩${fmtNum(Math.floor(p.amount / 12))}` : p.price;
+  };
   const cols: { key: Col; name: string; price: string; id?: string; off?: boolean }[] = [
     { key: 'free', name: '무료', price: '₩0' },
-    { key: 'premium', name: '프리미엄', price: prem.price, id: prem.id, off: prem.unavailable },
-    { key: 'max', name: '맥스', price: max.price, id: max.id, off: max.unavailable },
+    { key: 'premium', name: '프리미엄', price: shown(prem), id: prem.id, off: prem.unavailable },
+    { key: 'max', name: '맥스', price: shown(max), id: max.id, off: max.unavailable },
   ];
   const on = (c: (typeof cols)[number]) => !!c.id && c.id === picked;
   const pick = (c: (typeof cols)[number]) => {
@@ -89,7 +95,7 @@ function PlanTable({ products, picked, current, onPick, selectable }: {
             accessibilityLabel={t('{name} {price}', { name: c.name, price: c.price })}>
             <Text style={[s.tName, on(c) && s.tNameOn]}>{c.name}</Text>
             <Text style={[s.tPrice, on(c) && s.tNameOn]} numberOfLines={1} adjustsFontSizeToFit>{c.price}</Text>
-            <Text style={s.tPer}>{c.key === 'free' ? ' ' : c.off ? '준비 중' : '/월'}</Text>
+            <Text style={s.tPer}>{c.key === 'free' ? ' ' : c.off ? '준비 중' : prem.yearly && prem.currency === 'KRW' ? '/월 · 연 결제' : prem.yearly ? '/년' : '/월'}</Text>
             {c.key === current ? <Text style={s.tNow}>지금</Text> : null}
           </PressableScale>
         ))}
@@ -165,20 +171,31 @@ export default function SubscribeScreen() {
   const { width } = useScreenSize();
   const avW = Math.round(Math.min(150, (Math.min(width, 480) - 48) / 2));
   // 요금제는 월간 하나(₩9,900). 스토어 가격을 받으면 그 값으로 바꿔 보여 준다
-  const [products, setProducts] = useState<SubProduct[]>([...PRODUCTS]);
-  // 처음 고른 칸: 사진 기록에서 왔거나 ?plan=max · 프리미엄 사용자(올리기)면 맥스, 아니면 '추천' 칸
-  const [picked, setPicked] = useState(
-    f === 'photo_meal' || planQ === 'max' || (pro && !max) ? MAX_PRODUCT
-      : planQ === 'premium' ? PRODUCTS[0].id : (PRODUCTS.find((p) => p.best)?.id ?? PRODUCTS[0].id),
+  const [products, setProducts] = useState<SubProduct[]>([...PRODUCTS, ...YEARLY_PRODUCTS]);
+  // 처음 고른 칸: 사진 기록에서 왔거나 ?plan=max · 프리미엄 사용자(올리기)면 맥스, 아니면 '추천' 칸(맥스)
+  const [tier, setTier] = useState<'premium' | 'max'>(
+    f === 'photo_meal' || planQ === 'max' || (pro && !max) ? 'max'
+      : planQ === 'premium' ? 'premium' : (PRODUCTS.find((p) => p.best) && isMaxProduct(PRODUCTS.find((p) => p.best)!.id) ? 'max' : 'premium'),
   );
+  // 연간 · 월간 토글(12/16) — 연간이 기본. 스토어에 연간 상품이 하나도 없으면 토글을 숨기고 월간만
+  const [yearlyPick, setYearlyPick] = useState(true);
+  const yearlyOpen = !storeReady || products.some((p) => p.yearly && !p.unavailable);
+  const yearly = yearlyOpen && yearlyPick;
+  const listOf = (y: boolean) => products.filter((p) => !!p.yearly === y);
+  const list = listOf(yearly);
+  const monthlyList = listOf(false);
+  const productOf = (lst: SubProduct[], tr: 'premium' | 'max') => lst.find((p) => isMaxProduct(p.id) === (tr === 'max')) ?? lst[0];
+  const picked = productOf(list, tier).id;
+  const setPicked = (id: string) => setTier(isMaxProduct(id) ? 'max' : 'premium');
   useEffect(() => {
     if (!storeReady || max) return;
     let alive = true;
     getOfferings().then((list) => {
       if (!alive) return;
       setProducts(list);
-      // 고른 상품이 스토어에 아직 없으면(맥스 콘솔 등록 전) 살 수 있는 칸으로
-      setPicked((cur) => (list.find((p) => p.id === cur && !p.unavailable) ? cur : (list.find((p) => !p.unavailable)?.id ?? cur)));
+      // 고른 칸이 스토어에 아직 없으면(맥스 콘솔 등록 전) 살 수 있는 칸으로
+      const live = list.filter((p) => !p.unavailable);
+      setTier((cur) => (live.some((p) => isMaxProduct(p.id) === (cur === 'max')) ? cur : live[0] && isMaxProduct(live[0].id) ? 'max' : cur === 'max' && !live.length ? cur : 'premium'));
     }).catch(() => {});
     return () => { alive = false; };
   }, [storeReady, max]);
@@ -190,12 +207,24 @@ export default function SubscribeScreen() {
   // 카드 없는 서버 체험은 스토어 결제가 없을 때(웹 · 키 전)만 — 앱 결제가 열리면 스토어 무료 체험이 대신한다.
   // 2026-11-28 부터는 그것도 닫았다(NO_CARD_TRIAL) — 무료 기간도 결제 수단을 등록해야 시작한다
   const trialAvailable = NO_CARD_TRIAL && TRIAL_DAYS > 0 && !sub.trialUsed && !pro && !storeReady;
-  const pickedProduct = products.find((p) => p.id === picked) ?? products[0];
-  const pickedName = pickedProduct.id === MAX_PRODUCT ? '맥스' : '프리미엄';
+  const pickedProduct = productOf(list, tier);
+  const pickedName = isMaxProduct(pickedProduct.id) ? '맥스' : '프리미엄';
+  // 연간 환산 — 원화일 때만(다른 통화면 숫자를 나눠 보이지 않는다)
+  const ym = pickedProduct.yearly && pickedProduct.currency === 'KRW' && pickedProduct.amount
+    ? yearlyMath(pickedProduct.amount, productOf(monthlyList, tier).amount ?? 0) : null;
+  const per = pickedProduct.yearly ? '연' : '월';
+  const bestSave = (() => {
+    const pcts = (['premium', 'max'] as const).map((tr) => {
+      const y = productOf(listOf(true), tr);
+      const m = productOf(monthlyList, tr);
+      return y?.currency === 'KRW' && y.amount && m?.amount ? yearlyMath(y.amount, m.amount)?.savePct ?? 0 : 0;
+    });
+    return Math.max(...pcts);
+  })();
   // 올리기는 체험이 없다(이미 구독 중)
   const storeTrial = upgrade ? undefined : pickedProduct?.trial;
   // 대기자 무료 기간은 프리미엄 상품으로 받고, 그 기간 동안은 맥스를 쓴다(서버 maxUntil) — 무료 뒤 가격은 프리미엄 값
-  const premiumProduct = products.find((p) => p.id !== MAX_PRODUCT) ?? PRODUCTS[0];
+  const premiumProduct = productOf(monthlyList, 'premium') ?? PRODUCTS[0];
   const manageUrl = manageSubscriptionUrl(sub.source, sub.productId);
   // 사전 신청(대기자) 무료 자격 — 스토어 결제창에서 결제 수단을 등록해야 무료 기간이 시작된다(2026-11-28)
   const wl = pro ? null : waitlistOffer(sub);
@@ -348,8 +377,35 @@ export default function SubscribeScreen() {
         </View>
 
         {/* 요금제 세 칸 나란히(12/15) — 결제할 수 있으면 칸을 눌러 고른다 */}
-        <PlanTable products={products} picked={picked} current={isAdmin ? 'max' : plan}
+        {yearlyOpen && !wl ? (
+          <View style={s.periodRow} accessibilityRole="radiogroup">
+            {([true, false] as const).map((y) => (
+              <PressableScale key={String(y)} haptic="select" style={[s.periodBtn, yearly === y && s.periodOn]} onPress={() => setYearlyPick(y)}
+                accessibilityRole="radio" accessibilityState={{ selected: yearly === y }}>
+                <Text style={[s.periodTxt, yearly === y && s.periodTxtOn]}>{y ? '연간' : '월간'}</Text>
+                {y && bestSave > 0 ? <Text style={[s.periodSave, yearly === y && s.periodTxtOn]}>{t('최대 {n}% 절약', { n: bestSave })}</Text> : null}
+              </PressableScale>
+            ))}
+          </View>
+        ) : null}
+        <PlanTable products={wl ? monthlyList : list} picked={picked} current={isAdmin ? 'max' : plan}
           onPick={setPicked} selectable={storeReady && !wl && (!pro || upgrade)} />
+        {ym && !wl && (!pro || upgrade) ? (
+          <View style={s.yearBox}>
+            <View style={s.dayPill}>
+              <Text style={s.dayPillTxt}>
+                {ym.perDay < COFFEE_KRW
+                  ? t('{name} 하루 약 {n}원 · 커피 한 잔보다 적어요', { name: pickedName, n: fmtNum(ym.perDay) })
+                  : t('{name} 하루 약 {n}원', { name: pickedName, n: fmtNum(ym.perDay) })}
+              </Text>
+            </View>
+            <Text style={s.yearSub}>
+              {t('연 {price} 한 번 결제 · 월간({m}원 × 12)보다 {save}원 절약', {
+                price: pickedProduct.price, m: fmtNum(productOf(monthlyList, tier).amount ?? 0), save: fmtNum(ym.save),
+              })}
+            </Text>
+          </View>
+        ) : null}
 
         {pro && (sub.status !== 'trial' || isAdmin) ? (
           <View style={s.activeBox}>
@@ -432,11 +488,11 @@ export default function SubscribeScreen() {
           <>
             <PrimaryBtn
               label={upgrade
-                ? t('맥스로 올리기 · 월 {price}', { price: pickedProduct.price })
+                ? t('맥스로 올리기 · {per} {price}', { per, price: pickedProduct.price })
                 : storeTrial ? t('{name} {storeTrial} 무료로 시작하기', { name: pickedName, storeTrial })
-                : t('{name} 월 {price}으로 시작하기', { name: pickedName, price: pickedProduct.price })}
+                : t('{name} {per} {price}으로 시작하기', { name: pickedName, per, price: pickedProduct.price })}
               loading={busy === 'buy'}
-              disabled={!!busy || !canPurchase() || !!pickedProduct.unavailable || (upgrade && pickedProduct.id !== MAX_PRODUCT)}
+              disabled={!!busy || !canPurchase() || !!pickedProduct.unavailable || (upgrade && !isMaxProduct(pickedProduct.id))}
               onPress={() => run('buy',
                 () => purchase(picked, upgrade ? { upgradeFrom: sub.source === 'android' || sub.source === 'ios' ? sub.productId : null } : undefined),
                 upgrade ? '맥스로 바뀌었습니다.' : storeTrial ? t('{storeTrial} 무료 체험이 시작되었습니다.', { storeTrial }) : '구독이 시작되었습니다.')}
@@ -444,7 +500,13 @@ export default function SubscribeScreen() {
             />
             <Text style={s.trialNote}>
               {upgrade
-                ? t('지금 구독이 바로 맥스로 바뀌고, 매월 {price} 자동 결제 · 남은 기간 요금은 스토어가 계산합니다', { price: pickedProduct.price })
+                ? (pickedProduct.yearly
+                  ? t('지금 구독이 바로 맥스로 바뀌고, 1년마다 {price} 자동 결제 · 남은 기간 요금은 스토어가 계산합니다', { price: pickedProduct.price })
+                  : t('지금 구독이 바로 맥스로 바뀌고, 매월 {price} 자동 결제 · 남은 기간 요금은 스토어가 계산합니다', { price: pickedProduct.price }))
+                : pickedProduct.yearly
+                ? (storeTrial
+                  ? t('처음 구독하면 {storeTrial} 무료, 이후 1년마다 {price} 자동 결제 · 체험 중 해지하면 결제되지 않습니다', { storeTrial, price: pickedProduct.price })
+                  : t('1년마다 {price} 자동 결제 · 언제든 해지할 수 있고, 해지해도 남은 기간은 쓸 수 있습니다', { price: pickedProduct.price }))
                 : storeTrial
                 ? t('처음 구독하면 {storeTrial} 무료, 이후 매월 {price} 자동 결제 · 체험 중 해지하면 결제되지 않습니다', { storeTrial, price: pickedProduct.price })
                 : t('매월 {price} 자동 결제 · 언제든 해지할 수 있습니다', { price: pickedProduct.price })}
@@ -623,6 +685,16 @@ const s = themed(() => StyleSheet.create({
   freeTxt: { fontSize: 12.5, color: colors.mid, lineHeight: 19 },
 
   table: { marginTop: 22, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 12 },
+  periodRow: { flexDirection: 'row', gap: 6, marginTop: 22, padding: 4, borderRadius: 26, backgroundColor: colors.panel2 },
+  periodBtn: { flex: 1, minHeight: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', paddingVertical: 6 },
+  periodOn: { backgroundColor: colors.ink },
+  periodTxt: { fontSize: 14.5, fontWeight: '700', color: colors.mid },
+  periodTxtOn: { color: colors.bg },
+  periodSave: { fontSize: 11.5, fontWeight: '600', color: colors.muted, marginTop: 1 },
+  yearBox: { marginTop: 12, alignItems: 'center', gap: 6 },
+  dayPill: { paddingHorizontal: 14, minHeight: 32, borderRadius: 16, backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line2, justifyContent: 'center' },
+  dayPillTxt: { fontSize: 13.5, fontWeight: '700', color: colors.ink },
+  yearSub: { fontSize: 12.5, color: colors.muted, textAlign: 'center' },
   tRow: { flexDirection: 'row', alignItems: 'stretch' },
   tLabelCell: { flex: 1.25, justifyContent: 'center', paddingVertical: 10, paddingRight: 6, borderBottomWidth: 1, borderBottomColor: colors.line },
   tLabel: { fontSize: 12.5, color: colors.mid, lineHeight: 17 },

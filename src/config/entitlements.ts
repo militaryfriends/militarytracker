@@ -93,14 +93,32 @@ export interface SubProduct {
   trial?: string;
   /** 스토어에 아직 없는 상품(콘솔에 올리기 전) — 사지 못하게 '준비 중' */
   unavailable?: boolean;
+  /** 숫자 가격 — 월 환산 · 하루 환산 계산용(원화일 때만 화면에 쓴다) */
+  amount?: number;
+  /** 통화(스토어 값) — 'KRW' 가 아니면 환산 문구를 숨긴다 */
+  currency?: string;
+  /** 연간 상품 */
+  yearly?: boolean;
 }
 
 export const PRODUCTS: readonly SubProduct[] = [
-  { id: 'mt_pro_monthly', label: '프리미엄', price: '₩9,900', period: '/월' },
-  { id: 'mt_max_monthly', label: '맥스', price: '₩19,900', period: '/월', best: true },
+  { id: 'mt_pro_monthly', label: '프리미엄', price: '₩9,900', period: '/월', amount: 9900, currency: 'KRW' },
+  { id: 'mt_max_monthly', label: '맥스', price: '₩19,900', period: '/월', best: true, amount: 19900, currency: 'KRW' },
+];
+/**
+ * 연간 상품(12/16, 필라이즈 벤치마크 4절 — 대표 OK). 스토어(App Store 같은 구독 그룹 · Play 새 구독)와 RevenueCat
+ * offering 'default' 에 연간 패키지로 올리면 결제 화면 위 [연간 · 월간] 토글이 열린다(스토어에 없으면 '준비 중').
+ */
+export const YEARLY_PRODUCTS: readonly SubProduct[] = [
+  { id: 'mt_pro_yearly', label: '프리미엄', price: '₩79,000', period: '/년', amount: 79000, currency: 'KRW', yearly: true },
+  { id: 'mt_max_yearly', label: '맥스', price: '₩159,000', period: '/년', best: true, amount: 159000, currency: 'KRW', yearly: true },
 ];
 /** 맥스 상품 id — 서버 entitlement.ts MAX_PRODUCT */
 export const MAX_PRODUCT = 'mt_max_monthly';
+/** 맥스 상품(월간 · 연간) — 서버 entitlement.ts MAX_PRODUCTS 와 같게 */
+export const MAX_PRODUCTS: readonly string[] = ['mt_max_monthly', 'mt_max_yearly'];
+/** 'mt_max_yearly' · 'mt_max_monthly:p1m'(Play 기본 요금제) 모두 맥스 */
+export const isMaxProduct = (id?: string | null): boolean => !!id && MAX_PRODUCTS.includes(id.split(':')[0]);
 
 /** 무료 체험 일수. 0 이면 체험 없음 */
 export const TRIAL_DAYS = 7;

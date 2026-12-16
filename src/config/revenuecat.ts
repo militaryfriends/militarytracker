@@ -5,7 +5,8 @@
  *
  * 대시보드 설정 (같은 이름이어야 한다):
  *   Entitlement  identifier "pro"
- *   Offering     "default" (current) 에 월간 패키지 하나 — 상품 id mt_pro_monthly (₩9,900)
+ *   Offering     "default" (current) 에 패키지 — 월간 mt_pro_monthly (₩9,900) · mt_max_monthly (₩19,900),
+ *                연간(12/16) mt_pro_yearly (₩79,000) · mt_max_yearly (₩159,000). 'max' 권한은 맥스 두 상품에.
  */
 export const REVENUECAT = {
   ios: 'appl_yxQuCJzryXlufZMGjgNgRDnTgbq',

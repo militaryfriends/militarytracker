@@ -7,7 +7,7 @@
  */
 import * as logger from 'firebase-functions/logger';
 import { HttpsError } from 'firebase-functions/v2/https';
-import { db, normalizeSub, Subscription, writeSub, logGrant, MAX_PRODUCT } from './entitlement';
+import { db, normalizeSub, Subscription, writeSub, logGrant, isMaxProduct } from './entitlement';
 
 /**
  * RevenueCat 권한: 'pro' = 유료(프리미엄 · 맥스 두 상품 모두 붙인다), 'max' = 맥스 상품만(12/15 요금제 3단).
@@ -57,7 +57,7 @@ export async function syncStore(uid: string): Promise<{ sub: Subscription; chang
   // 맥스가 살아 있으면 맥스 먼저(프리미엄 → 맥스로 올린 직후 두 권한이 겹칠 수 있다)
   const ent = liveEnt(ents[ENTITLEMENT_MAX]) ? ents[ENTITLEMENT_MAX] : ents[ENTITLEMENT];
   if (!ent?.product_identifier) return { sub: cur, changed: false };
-  const isMax = ent === ents[ENTITLEMENT_MAX] || ent.product_identifier === MAX_PRODUCT;
+  const isMax = ent === ents[ENTITLEMENT_MAX] || isMaxProduct(ent.product_identifier);
 
   const rs = body.subscriber?.subscriptions?.[ent.product_identifier] ?? {};
   const expires = ent.expires_date ?? rs.expires_date ?? null;

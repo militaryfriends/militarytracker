@@ -9,7 +9,7 @@ import { REVENUECAT } from '../config/revenuecat';
 import { WAITLIST_TAGS } from '../utils/waitlistOffer';
 import { t as tx } from '../i18n';
 
-export interface StorePackage { id: string; productId: string; price: string; raw: unknown; /** 무료 체험 기간(예: '1개월') — 없으면 체험 없음 */ trial?: string }
+export interface StorePackage { id: string; productId: string; price: string; raw: unknown; /** 무료 체험 기간(예: '1개월') — 없으면 체험 없음 */ trial?: string; /** 숫자 가격 · 통화(연간 환산용) */ amount?: number; currency?: string }
 
 type RC = typeof import('react-native-purchases').default;
 let rc: RC | null = null;
@@ -53,6 +53,8 @@ export async function loadPackages(uid: string): Promise<StorePackage[]> {
     id: k.identifier,
     productId: k.product.identifier,
     price: k.product.priceString,
+    amount: k.product.price,
+    currency: k.product.currencyCode,
     raw: k,
     trial: eligible && !eligible[k.product.identifier]
       ? undefined

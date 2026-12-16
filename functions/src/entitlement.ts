@@ -34,6 +34,10 @@ export const FEATURE_LABEL: Record<Feature, string> = {
 export const MAX_FEATURES: readonly Feature[] = ['photo_meal'];
 /** 맥스 스토어 상품 · RevenueCat 권한 */
 export const MAX_PRODUCT = 'mt_max_monthly';
+/** 맥스 상품(월간 · 연간 12/16) — 앱 src/config/entitlements.ts MAX_PRODUCTS 와 같게 */
+export const MAX_PRODUCTS: readonly string[] = ['mt_max_monthly', 'mt_max_yearly'];
+/** 'mt_max_yearly' · 'mt_max_monthly:p1m'(Play 기본 요금제) 모두 맥스 */
+export const isMaxProduct = (id?: string | null): boolean => !!id && MAX_PRODUCTS.includes(id.split(':')[0]);
 
 export type PlanTier = 'free' | 'pro';
 export type SubStatus = 'none' | 'trial' | 'active' | 'grace' | 'expired' | 'canceled';

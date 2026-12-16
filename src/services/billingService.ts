@@ -20,7 +20,7 @@ import { functions } from './firebase';
 import { refreshIdToken } from './authService';
 import type { Subscription } from '../types';
 import { isProSub, normalizeSub } from '../utils/subscription';
-import { PRODUCTS, SubProduct } from '../config/entitlements';
+import { PRODUCTS, YEARLY_PRODUCTS, SubProduct } from '../config/entitlements';
 import { auth } from './firebase';
 import {
   storeIapReady, loadPackages, buyPackage, restoreStore, buyWaitlistOffer, syncStorePurchases, presentRedeemSheet, StorePackage,
@@ -83,18 +83,22 @@ const ALREADY = new Set(['PRODUCT_ALREADY_PURCHASED', 'RECEIPT_ALREADY_IN_USE'])
 
 /** 스토어에서 받아온 상품 목록(가격은 스토어 값). 결제 SDK 가 없거나 못 받으면 기본값 */
 export async function getOfferings(): Promise<SubProduct[]> {
-  if (!canPurchase()) return [...PRODUCTS];
+  // 월간 + 연간(12/16). 연간이 스토어에 없으면 '준비 중' — 화면이 토글을 숨긴다
+  const all = [...PRODUCTS, ...YEARLY_PRODUCTS];
+  if (!canPurchase()) return all;
   try {
     packages = await loadPackages(uidOrThrow());
   } catch (e) {
     console.warn('[billing] offerings', e);
-    return [...PRODUCTS];
+    return all;
   }
-  if (!packages.length) return [...PRODUCTS];
-  return PRODUCTS.map((p) => {
+  if (!packages.length) return all;
+  return all.map((p) => {
     const hit = packages.find((k) => k.productId === p.id || k.productId.startsWith(`${p.id}:`));
     // 스토어에 아직 없는 상품(맥스를 콘솔에 올리기 전) — 화면에서 '준비 중'으로, 사지 못하게
-    return hit ? { ...p, price: hit.price, trial: hit.trial } : { ...p, unavailable: true };
+    return hit
+      ? { ...p, price: hit.price, trial: hit.trial, amount: hit.amount ?? p.amount, currency: hit.currency ?? p.currency }
+      : { ...p, unavailable: true };
   });
 }
 
