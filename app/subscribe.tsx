@@ -179,7 +179,8 @@ export default function SubscribeScreen() {
   );
   // 연간 · 월간 토글(12/16) — 연간이 기본. 스토어에 연간 상품이 하나도 없으면 토글을 숨기고 월간만
   const [yearlyPick, setYearlyPick] = useState(true);
-  const yearlyOpen = !storeReady || products.some((p) => p.yearly && !p.unavailable);
+  // 연간은 스토어에 연간 상품이 실제로 있을 때만 — 웹 · 스토어 전에는 없는 가격을 기본으로 보이던 것(12/16)
+  const yearlyOpen = storeReady && products.some((p) => p.yearly && !p.unavailable);
   const yearly = yearlyOpen && yearlyPick;
   const listOf = (y: boolean) => products.filter((p) => !!p.yearly === y);
   const list = listOf(yearly);

@@ -18,7 +18,7 @@ import { D } from '../src/components/auth/palette';
 import { BrandMark } from '../src/components/brand/BrandMark';
 import { hideSplash } from '../src/components/brand/splash';
 import { PressableScale, haptic } from '../src/ui';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { chooseLang, deviceLang, getLang, LANG_NAME, LANGS, useLangStore, type Lang } from '../src/i18n';
 import { useAuthStore } from '../src/stores/authStore';
 import { useIntroStore } from '../src/stores/introStore';
@@ -34,6 +34,7 @@ export default function LanguageScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const user = useAuthStore((st) => st.user);
+  const { back } = useLocalSearchParams<{ back?: string }>();
   const [device] = useState(deviceLang);
   // 이미 고른 적이 있으면(로그인 화면 언어 버튼으로 다시 연 것) 지금 언어에서 시작
   const [sel, setSel] = useState<Lang>(() => (useLangStore.getState().chosen ? getLang() : device));
@@ -85,9 +86,14 @@ export default function LanguageScreen() {
         onPress={() => {
           haptic.tap();
           const same = sel === getLang();
-          chooseLang(sel);
-          // 언어가 바뀌면 루트가 화면을 새로 만들고 가드가 보낸다. 같은 언어면 여기서 다음 화면으로
-          if (same) router.replace((user ? '/onboard' : useIntroStore.getState().seen === false ? '/intro' : '/welcome') as never);
+          // 기능 슬라이드 · 로그인에서 열었으면(back) 그 화면으로 돌아간다 — 예전엔 같은 언어를 고르면 기능 슬라이드를 하나 더 쌓았다(12/16)
+          const ret = typeof back === 'string' && back.startsWith('/') ? back : null;
+          chooseLang(sel, ret);
+          // 언어가 바뀌면 루트가 화면을 새로 만들고 가드가 보낸다(ret 이 있으면 그 화면을 다시 연다). 같은 언어면 여기서 다음 화면으로
+          if (same) {
+            if (back && router.canGoBack()) router.back();
+            else router.replace((user ? '/onboard' : useIntroStore.getState().seen === false ? '/intro' : '/welcome') as never);
+          }
         }}
         accessibilityRole="button"
         accessibilityLabel={c.go}

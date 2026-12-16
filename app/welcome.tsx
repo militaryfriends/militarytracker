@@ -21,6 +21,7 @@ import { AvatarView } from '../src/components/body/AvatarView';
 import { SocialButtons, useSocialSupport } from '../src/components/auth/SocialButtons';
 import { FONT, PressableScale, haptic } from '../src/ui';
 import { LANG_NAME, t, useLang } from '../src/i18n';
+import { useIntroStore } from '../src/stores/introStore';
 
 type Slide = { title: string; sub: string; art: (w: number, h: number) => React.ReactNode };
 
@@ -84,7 +85,7 @@ export default function WelcomeScreen() {
       <StatusBar style="light" />
       <View style={s.top}>
         <Text noTr style={s.brand}>MILITARY TRACKER</Text>
-        <Pressable style={s.langBtn} hitSlop={12} onPress={() => router.push('/language' as never)} accessibilityRole="button"
+        <Pressable style={s.langBtn} hitSlop={12} onPress={() => router.push('/language?back=1' as never)} accessibilityRole="button"
           accessibilityLabel={`${LANG_NAME[lang]} · Language`} // i18n-skip — 언어 이름은 그 언어로
         >
           <Ionicons name="globe-outline" size={13} color={D.mid} />
@@ -157,6 +158,8 @@ function Example() {
 function ArtBody({ w, h }: { w: number; h: number }) {
   const [to, setTo] = useState(false);
   const reduce = useReducedMotion();
+  // 인트로에서 고른 몸을 그대로 보여 준다(여성을 골랐는데 남성 몸이 나오지 않게). 안 골랐으면 남성
+  const sex = useIntroStore((st) => st.sex) ?? 'male';
   useEffect(() => {
     if (reduce) return;
     const id = setInterval(() => setTo((v) => !v), 2400);
@@ -167,7 +170,7 @@ function ArtBody({ w, h }: { w: number; h: number }) {
     <View style={{ width: w, alignItems: 'center' }}>
       {/* 손으로 돌리기는 끈다 — 몸을 잡고 옆으로 밀면 장이 안 넘어간다(돌리기가 손가락을 가져가서) */}
       <View pointerEvents="none">
-        <AvatarView sex="male" cell={to ? 'F2M4' : 'F4M2'} coord={to ? { f: 1.8, m: 4 } : { f: 3.8, m: 2.2 }} width={aw} live morphMs={1100}
+        <AvatarView sex={sex} cell={to ? 'F2M4' : 'F4M2'} coord={to ? { f: 1.8, m: 4 } : { f: 3.8, m: 2.2 }} width={aw} live morphMs={1100}
           label={t(to ? '목표 몸' : '지금 몸')} />
       </View>
       <View style={s.bodyTags}>

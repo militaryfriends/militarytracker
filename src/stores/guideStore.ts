@@ -4,7 +4,7 @@
  *  · '건너뛰기'를 누르면 그 날은 안내를 더 띄우지 않는다(연달아 뜨면 괴롭다).
  *  · 대상 위치: 화면이 useGuideTarget(id) 로 자리를 알려 주면(measureInWindow) 겹 안내(CoachMarks)가 그 자리를 밝힌다.
  */
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import type { ViewInstance } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
@@ -69,9 +69,22 @@ export function resetGuides(): void {
   save();
 }
 
+/** 대상마다 다시 재는 함수 — 스크롤해도 onLayout 은 다시 안 불린다(자리가 낡는다). 안내를 띄우기 직전에 다시 잰다 */
+const measurers = new Map<string, () => void>();
+export function remeasureGuide(id: string): void {
+  measurers.get(id)?.();
+}
+
 /** 안내 대상이 자기 자리를 알린다 — <View ref={ref} onLayout={onLayout}> */
 export function useGuideTarget(id: string) {
   const ref = useRef<ViewInstance>(null);
+  useEffect(() => {
+    const fn = () => onLayout();
+    measurers.set(id, fn);
+    return () => {
+      if (measurers.get(id) === fn) measurers.delete(id);
+    };
+  });
   const onLayout = useCallback(() => {
     // 레이아웃이 끝난 다음 프레임에 잰다(스크롤 · 탭 전환 중의 값을 피한다)
     requestAnimationFrame(() => {

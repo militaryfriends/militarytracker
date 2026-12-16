@@ -11,7 +11,7 @@ import { Text } from './Text';
 import { colors, themed, useThemeMode } from '../theme';
 import { PressableScale, haptic } from '../ui';
 import { t } from '../i18n';
-import { markGuide, useGuideDue, useGuideStore, type GuideKey } from '../stores/guideStore';
+import { markGuide, remeasureGuide, useGuideDue, useGuideStore, type GuideKey } from '../stores/guideStore';
 
 export type MarkStep = { target: string; title: string; body?: string };
 
@@ -31,6 +31,11 @@ export function CoachMarks({ steps, onDone, onSkip }: { steps: MarkStep[]; onDon
     bob.value = withRepeat(withSequence(withTiming(-8, { duration: 420 }), withTiming(0, { duration: 420 })), -1);
   }, [reduce, bob]);
   const finger = useAnimatedStyle(() => ({ transform: [{ translateY: bob.value }] }));
+  // 단계가 바뀔 때마다 대상 자리를 다시 잰다(그 사이 스크롤 · 카드가 사라지며 자리가 바뀐다)
+  const target = step?.target;
+  useEffect(() => {
+    if (target) remeasureGuide(target);
+  }, [target]);
   if (!step) return null;
 
   const last = i === steps.length - 1;
@@ -40,9 +45,12 @@ export function CoachMarks({ steps, onDone, onSkip }: { steps: MarkStep[]; onDon
     else setI(i + 1);
   };
 
-  // 화면 밖(스크롤 아래)에 있으면 자리 없이 가운데 말풍선만
-  const seen = r && r.y >= 0 && r.y + r.h <= H;
-  const hole = r && seen ? { x: r.x - PAD, y: r.y - PAD, w: r.w + PAD * 2, h: r.h + PAD * 2 } : null;
+  // 보이는 만큼만 밝힌다 — 예전엔 대상이 화면보다 조금만 길어도(홈 '오늘 할 일' 시트) 밝히지 않고 가운데 말풍선만 떴다(12/16).
+  // 큰 대상은 위쪽 40% 만(말풍선 자리가 남게). 보이는 부분이 거의 없으면 가운데 말풍선만
+  const top = r ? Math.max(r.y, 0) : 0;
+  const bottom = r ? Math.min(r.y + r.h, H, top + H * 0.4) : 0;
+  const seen = !!r && bottom - top >= 48;
+  const hole = r && seen ? { x: r.x - PAD, y: top - PAD, w: r.w + PAD * 2, h: bottom - top + PAD * 2 } : null;
   // 대상이 화면 아래쪽이면 말풍선을 위에
   const below = hole ? hole.y + hole.h / 2 < H * 0.55 : true;
   const bubbleTop = hole ? (below ? hole.y + hole.h + 44 : undefined) : H * 0.38;

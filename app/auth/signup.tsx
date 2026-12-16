@@ -10,7 +10,7 @@ import { Text } from '../../src/components/Text';
 import type { TextInputInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated';
 import { signUpWithEmail } from '../../src/services/authService';
 import { useAuthStore } from '../../src/stores/authStore';
@@ -84,7 +84,9 @@ export default function SignupScreen() {
     }
   }
 
-  const toLogin = () => (router.canGoBack() ? router.back() : router.replace('/auth/login'));
+  // 로그인 화면에서 왔으면 뒤로, 아니면(기능 슬라이드 · 둘러보기에서 옴) 로그인으로 바꾼다 — 예전엔 뒤로 가서 슬라이드로 돌아갔다(12/16)
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const toLogin = () => (from === 'login' && router.canGoBack() ? router.back() : router.replace('/auth/login'));
 
   return (
     <View style={styles.root}>

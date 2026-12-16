@@ -27,6 +27,7 @@ import { useAuthStore } from '../../stores/authStore';
 import { useAppStore } from '../../stores/appStore';
 import { useOnboardDraft, DEFAULT_PROFILE, type BodyWay, type StepKey } from '../../stores/onboardDraft';
 import { takeIntroSex } from '../../stores/introStore';
+import { nativeRev, NATIVE_REV_SOCIAL } from '../../utils/nativeBuild';
 import { validateField, validateProfile } from '../../utils/body';
 import { draftAccuracy, validateBodyDraft, waistWarn } from './draftInput';
 import { ChatMode, StepBasic, StepFood } from './basicSteps';
@@ -52,7 +53,8 @@ export type FlowMode = 'first' | 'redo' | 'restart';
 
 /** 코치가 묻는 말 — 예전 각 단계의 질문 · 설명과 같은 문장 */
 const ASK: Partial<Record<StepKey, { q: string; desc?: string }>> = {
-  health: { q: '건강 앱을 연결하면 키 · 체중을 대신 채워 드려요.', desc: '연결하지 않아도 직접 넣으면 돼요.' },
+  // 키 · 성별 · 생일은 1.1.3(nativeRev 5) 권한부터 — 1.1.2 는 체중만 읽는다(약속한 걸 못 채우지 않게)
+  health: { q: nativeRev() >= NATIVE_REV_SOCIAL ? '건강 앱을 연결하면 키 · 체중을 대신 채워 드려요.' : '건강 앱을 연결하면 체중을 대신 채워 드려요.', desc: '연결하지 않아도 직접 넣으면 돼요.' },
   basic: { q: '기본 정보부터 확인할게요.', desc: '지금 몸을 계산하는 기준이 됩니다.' },
   body: { q: '지금 몸을 어떻게 알려주실래요?', desc: '하나를 골라 주세요. 나중에 내 정보에서 언제든 바꿀 수 있어요.' },
   level: { q: '운동 경력이 어느 정도인가요?', desc: '경력에 맞춰 세트 수와 강도가 달라져요.' },

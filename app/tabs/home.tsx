@@ -5,11 +5,11 @@ import { RemeasureNote } from '../../src/components/body/RemeasureNote';
 import { WaitlistNote } from '../../src/components/WaitlistNote';
 import { InviteCard, TesterCard } from '../../src/components/InviteCode';
 import {
-  View, ScrollView, StyleSheet, ActivityIndicator, type StyleProp, type ViewStyle,
+  View, ScrollView, StyleSheet, ActivityIndicator, type ScrollViewInstance, type StyleProp, type ViewStyle,
 } from 'react-native';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CoachMarks, OnceTip } from '../../src/components/CoachMarks';
-import { markGuide, skipGuides, useGuideDue, useGuideStore, useGuideTarget } from '../../src/stores/guideStore';
+import { markGuide, remeasureGuide, skipGuides, useGuideDue, useGuideStore, useGuideTarget } from '../../src/stores/guideStore';
 import { Text } from '../../src/components/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -40,6 +40,8 @@ const DOW = ['월', '화', '수', '목', '금', '토', '일'];
 export default function HomeScreen() {
   useThemeMode();
   const router = useRouter();
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const todayY = useRef(0);
   const plan = useAppStore((s) => s.plan);
   const profile = useAppStore((s) => s.profile);
   const logs = useAppStore((s) => s.logs);
@@ -135,7 +137,7 @@ export default function HomeScreen() {
         <ThemeToggle />
       </View>
 
-      <ScrollView style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scrollRef} style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false}>
         <HomeHero avatarW={Math.round(Math.min(168, (Math.min(width, 480) - 40) * 0.44))} />
         <RemeasureNote />
         <WaitlistNote />
@@ -145,7 +147,7 @@ export default function HomeScreen() {
         {logs.length === 0 ? <FirstWorkoutTip /> : null}
 
         {/* 오늘 할 일 */}
-        <GuideBox id="home-today" style={s.sheet}>
+        <GuideBox id="home-today" style={s.sheet} onY={(y) => { todayY.current = y; }}>
           <View style={s.sheetHead}>
             <Text style={s.sheetTitle} accessibilityRole="header">오늘 할 일</Text>
             <Text style={s.sheetMeta}><Text style={s.sheetNum}>{doneCount}</Text> / 2 완료</Text>
@@ -244,27 +246,44 @@ export default function HomeScreen() {
         ) : null}
       </ScrollView>
       <TabFade />
-      <HomeGuide />
+      {/* 안내 전에 '오늘 할 일'이 위쪽에 오게 내린다 — 3D 몸 · 카드 아래라 작은 폰에선 화면 밖이었다(12/16) */}
+      <HomeGuide reveal={() => scrollRef.current?.scrollTo({ y: Math.max(0, todayY.current - 110), animated: false })} />
     </SafeAreaView>
   );
 }
 
 /** 안내 대상 상자 — 첫 진입 가이드가 이 자리를 밝힌다 */
-function GuideBox({ id, style, children }: { id: string; style: StyleProp<ViewStyle>; children: ReactNode }) {
+function GuideBox({ id, style, onY, children }: { id: string; style: StyleProp<ViewStyle>; onY?: (y: number) => void; children: ReactNode }) {
   const g = useGuideTarget(id);
-  return <View ref={g.ref} onLayout={g.onLayout} style={style} collapsable={false}>{children}</View>;
+  return (
+    <View ref={g.ref} onLayout={(e) => { onY?.(e.nativeEvent.layout.y); g.onLayout(); }} style={style} collapsable={false}>
+      {children}
+    </View>
+  );
 }
 
 /** 홈 첫 진입 — 3단계 겹 안내(오늘 할 일 · 식단 탭 · 코치 탭), 이 기기에서 한 번 */
-function HomeGuide() {
+function HomeGuide({ reveal }: { reveal: () => void }) {
   const due = useGuideDue('home');
   const ready = useGuideStore((st) => !!st.targets['home-today'] && !!st.targets['tab-diet'] && !!st.targets['tab-coach']);
   const [show, setShow] = useState(false);
   useEffect(() => {
     if (!due || !ready) return;
-    // 화면이 다 그려지고 3D 가 자리 잡은 뒤에
-    const tm = setTimeout(() => setShow(true), 900);
-    return () => clearTimeout(tm);
+    // 화면이 다 그려지고 3D 가 자리 잡은 뒤에 — 대상을 화면 위쪽으로 내리고, 자리를 다시 잰 다음 띄운다
+    let tm2: ReturnType<typeof setTimeout> | undefined;
+    const tm = setTimeout(() => {
+      reveal();
+      tm2 = setTimeout(() => {
+        remeasureGuide('home-today');
+        setShow(true);
+      }, 250);
+    }, 900);
+    return () => {
+      clearTimeout(tm);
+      if (tm2) clearTimeout(tm2);
+    };
+    // reveal 은 렌더마다 새로 만들어진다 — 의존에 넣으면 타이머가 계속 다시 걸린다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [due, ready]);
   if (!show || !due) return null;
   return (
