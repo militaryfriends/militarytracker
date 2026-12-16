@@ -263,7 +263,7 @@ export default function LoginScreen() {
       <Pressable
         style={[styles.langBtn, { top: insets.top + 10 }]}
         hitSlop={12}
-        onPress={() => router.push('/language' as never)}
+        onPress={() => router.push('/language?back=%2Fauth%2Flogin' as never)}
         accessibilityRole="button"
         accessibilityLabel={`${LANG_NAME[lang]} · Language`} // i18n-skip — 언어 이름은 그 언어로
       >
@@ -381,7 +381,7 @@ export default function LoginScreen() {
 
           <Rise clock={clock} T={T} i={5} style={styles.footer}>
             <Text style={styles.footerTxt}>계정이 없으신가요?</Text>
-            <PressableScale haptic="select" scaleTo={0.97} onPress={() => router.push('/auth/signup')} style={styles.textBtn} disabled={busy}>
+            <PressableScale haptic="select" scaleTo={0.97} onPress={() => router.push('/auth/signup?from=login' as never)} style={styles.textBtn} disabled={busy}>
               <Text style={styles.link}>회원가입</Text>
             </PressableScale>
           </Rise>
