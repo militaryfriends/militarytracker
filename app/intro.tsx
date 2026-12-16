@@ -4,7 +4,7 @@
  *  · 몸 장면 = 미리 찍은 영상(앱 아바타 파일 그대로 · 조명만 다름). 글자 · 버튼 · 소리 · 진동은 앱이 직접 — 시간표는 src/components/intro/timeline.ts 한 곳.
  *  · 고른 뒤 장면은 영상 없이 사진 한 장(안 고른 쪽이 어두운 그림)을 겹치고 천천히 다가간다.
  *  · 마지막 장면 = 첫 질문. 고른 성별은 온보딩이 이어받는다(introStore). '이미 계정이 있어요' → 로그인.
- *  · 새해판: 폰 날짜가 2027-01-01 ~ 01-07 이면 2026 → 2027 숫자가 함께 바뀐다(introVersion). 지나면 저절로 기본판.
+ *  · 새해판: 폰 날짜가 2026-12-16 ~ 2027-01-07 이면 2026 → 2027 숫자가 함께 바뀐다(introVersion, 12/16 대표 — 지금부터). '새해 복' 인사는 1/1 부터(introHello). 지나면 저절로 기본판.
  *  · 건너뛰기 · 앱을 나갔다 옴 · 도중에 영상 오류 = 마지막 장면으로. 동작 줄이기 · 영상이 1.5초 안에 안 뜸 = 처음부터 사진(소리 · 진동 없음).
  *  · 영상이 끝나면 같은 그림의 사진으로 덮는다 — 고르기 화면이 영상의 마지막 프레임에 기대지 않게.
  *  · 고른 뒤 한 번 더 누르면 바로 기능 슬라이드.
@@ -23,7 +23,7 @@ import { Text } from '../src/components/Text';
 import { D } from '../src/components/auth/palette';
 import { hideSplash } from '../src/components/brand/splash';
 import { preload3D } from '../src/components/body/avatar3d/Avatar3D';
-import { COPY, HAPTICS, SOUNDS, T, ZOOM, introVersion, type IntroVersion } from '../src/components/intro/timeline';
+import { COPY, HAPTICS, SOUNDS, T, ZOOM, introHello, introVersion, type IntroVersion } from '../src/components/intro/timeline';
 import { openIntroSound, type IntroSound } from '../src/components/intro/sound';
 import { PressableScale, haptic } from '../src/ui';
 import { getLang } from '../src/i18n';
@@ -72,6 +72,7 @@ export default function IntroScreen() {
   const [ver] = useState(() => introVersion(new Date()));
   const art = ART[ver];
   const script = copy[ver];
+  const [hello] = useState(() => introHello(copy, ver, new Date()));
 
   const [size, setSize] = useState({ w: 390, h: REF_H });
   const [phase, setPhase] = useState<'play' | 'choose' | 'picked'>('play');
@@ -195,7 +196,7 @@ export default function IntroScreen() {
       left = true;
       clear();
       // 몸을 고르면 기능 슬라이드(app/welcome.tsx) → '이메일로 시작하기'가 가입으로(12/16). '이미 계정이 있어요'는 바로 로그인
-      router.replace(s ? ('/welcome' as never) : '/auth/login');
+      router.replace(s ? ('/welcome?from=intro' as never) : '/auth/login');
       if (s) setTimeout(() => { preload3D(s); preload3D(s === 'male' ? 'female' : 'male'); }, 500); // 빨리 골라 못 데웠으면 기능 슬라이드 · 가입 화면에서
     };
     picked.current = { at: Date.now(), go };
@@ -308,7 +309,7 @@ export default function IntroScreen() {
         </View>
         {sex ? (
           <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, sHello]} accessibilityLiveRegion="polite">
-            {script.hello.map((x, i) => (
+            {hello.map((x, i) => (
               <View key={x} style={line(i)}><Text noTr allowFontScaling={false} style={title}>{x}</Text></View>
             ))}
           </Animated.View>

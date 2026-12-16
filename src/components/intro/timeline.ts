@@ -67,12 +67,20 @@ export const COPY: Record<Lang, Copy> = {
   },
 };
 
-const NEW_YEAR = { from: '2027-01-01', to: '2027-01-07' } as const;
+// 12/16 대표: 새해판을 지금부터 바로 — 지인 배포(12/17)부터 1/7 까지. '새해 복' 인사는 1/1 부터(greet)
+const NEW_YEAR = { from: '2026-12-16', greet: '2027-01-01', to: '2027-01-07' } as const;
 
-/** 폰 날짜가 2027-01-01 ~ 01-07 이면 새해판, 그 밖(날짜를 못 읽을 때 포함)은 기본판 — 기간이 끝나면 업데이트 없이 돌아온다 */
+const dayOf = (now: Date) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+/** 폰 날짜가 새해판 기간이면 새해판, 그 밖(날짜를 못 읽을 때 포함)은 기본판 — 기간이 끝나면 업데이트 없이 돌아온다 */
 export function introVersion(now: Date): IntroVersion {
-  const y = now.getFullYear();
-  if (!Number.isFinite(y)) return 'base';
-  const day = `${y}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  if (!Number.isFinite(now.getFullYear())) return 'base';
+  const day = dayOf(now);
   return day >= NEW_YEAR.from && day <= NEW_YEAR.to ? 'ny' : 'base';
+}
+
+/** 마지막 인사 — 새해판이라도 1/1 전에는 '새해 복 많이 받으세요' 대신 기본 인사 */
+export function introHello(copy: Copy, ver: IntroVersion, now: Date): string[] {
+  if (ver === 'ny' && dayOf(now) < NEW_YEAR.greet) return copy.base.hello;
+  return copy[ver].hello;
 }

@@ -88,7 +88,7 @@ git merge --ff-only --autostash FETCH_HEAD && git update-ref refs/remotes/origin
 - **첫 실행 인트로 v2(12/15, `app/intro.tsx`)**: 이 기기에서 처음 켠 로그아웃 상태면 언어 고르기 다음 · 가입 앞에 한 번(기기 저장 `mt-intro-v1`, `src/stores/introStore.ts`, 라우팅 가드).
   빛 한 줄기가 지나가며 지금 몸 → 예상 몸(미리 찍은 영상 `assets/intro/*.mp4`, 앱 아바타 그대로) → '회원님, 몸 만드실 준비 되셨나요?' → '성별을 골라 주세요' → 고르면 '환영합니다.' → 기능 슬라이드(`app/welcome.tsx`, 12/16) → 가입 화면.
   글자 · 시각 · 소리 · 진동 · 새해판 날짜는 `src/components/intro/timeline.ts` 한 곳. 고른 성별은 온보딩이 이어받아 나이부터(`takeIntroSex`). '이미 계정이 있어요' → 로그인.
-  **새해판**: 폰 날짜 2027-01-01 ~ 01-07 이면 2026 → 2027 숫자와 문구가 바뀐다(`introVersion`) — 지나면 저절로 기본판, 심사 메모에 한 줄 적는다.
+  **새해판**: 폰 날짜 2026-12-16 ~ 2027-01-07 이면 2026 → 2027 숫자와 문구가 바뀐다(`introVersion`, 12/16 대표 '지금부터 바로') — '새해 복 많이 받으세요'는 1/1 부터, 그 전엔 '환영합니다.'(`introHello`). 지나면 저절로 기본판, 심사 메모에 한 줄 적는다.
   건너뛰기 · 앱을 나갔다 옴 = 마지막 장면, 동작 줄이기 · 영상 실패 = 사진. 소리는 `expo-audio`(무음 스위치를 따름, 새 빌드부터) — 없는 빌드에서는 소리 없이 돈다(`src/components/intro/sound.ts`).
 - **스플래시 → 첫 화면은 한 장면으로 잇는다** (`src/components/brand/splash.ts`). 스플래시는 테마와 상관없이 검정 + 흰 로고 한 벌,
   로고 자리 · 크기는 `geometry.ts` 의 `SPLASH_FRAME`(= app.json `imageWidth`, 안드로이드 192dp 원 안). 스플래시를 걷는 쪽은 다음 화면이다 —

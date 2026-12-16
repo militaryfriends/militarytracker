@@ -3,6 +3,8 @@
  *  · 처음 켠 기기는 인트로(app/intro.tsx)가 먼저 한 번, 그 뒤로(로그아웃 · 다시 켬)는 이 화면이 첫 화면.
  *  · 슬라이드 그림은 실제 화면을 줄인 예시(숫자는 '예시' 표시) — 1장만 진짜 3D 몸이 바뀐다.
  *  · 4초마다 저절로 넘어가고, 손으로 넘기면 멈춘다. 동작 줄이기면 저절로 안 넘긴다.
+ *  · 인트로에서 넘어오면(?from=intro) 이어지는 장면 — 인트로가 고른 몸으로 다가가 어두워진 뒤, 여기서는 같은 몸(같은 성별 · 목표 몸)이
+ *    가까이에서 뒤로 물러나며 자리를 잡고, 글자 → 아래 버튼 순서로 올라온다(ENTER_MS). 첫 장은 조금 더 오래 보여 준다.
  *  · 아래: 사실만 적은 칩 · [Apple로 계속하기] [Google로 계속하기](1.1.3 빌드부터 · 설정이 있을 때만) · 이메일로 시작하기 ·
  *    이미 계정이 있어요 · 가입 없이 둘러보기(애플 5.1.1(v)).
  * 테마와 상관없이 항상 다크. 스플래시를 이어받는다(첫 화면이면 여기서 걷는다).
@@ -10,10 +12,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useReducedMotion } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { Text } from '../src/components/Text';
 import { D } from '../src/components/auth/palette';
 import { hideSplash } from '../src/components/brand/splash';
@@ -26,6 +28,16 @@ import { useIntroStore } from '../src/stores/introStore';
 type Slide = { title: string; sub: string; art: (w: number, h: number) => React.ReactNode };
 
 const AUTO_MS = 4000;
+/** 인트로에서 넘어올 때 — 몸이 물러나는 시간 · 첫 장을 더 보여 주는 시간 */
+const ENTER_MS = 1700;
+/** 이어 들어왔을 때 저절로 넘기기를 늦게 시작한다 — 첫 장(내 몸 지금 ↔ 목표)이 한 바퀴 돌 시간(첫 넘김 ≈ 6.5초) */
+const FIRST_HOLD_MS = 1200;
+
+/** 0~1 사이 구간 a~b 를 0~1 로 */
+function seg(v: number, a: number, b: number): number {
+  'worklet';
+  return Math.min(1, Math.max(0, (v - a) / (b - a)));
+}
 
 export default function WelcomeScreen() {
   const router = useRouter();
@@ -43,9 +55,25 @@ export default function WelcomeScreen() {
   const [pagerH, setPagerH] = useState(0);
   const paused = useRef(!!reduce);
   const ref = useRef<ScrollViewInstance>(null);
+  // 인트로에서 이어 들어왔는지 — 들어오는 장면(enter 0 → 1)
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const [fromIntro] = useState(() => from === 'intro' && !reduce);
+  const enter = useSharedValue(fromIntro ? 0 : 1);
+  const [autoOn, setAutoOn] = useState(!fromIntro);
+  useEffect(() => {
+    if (!fromIntro) return;
+    enter.value = withTiming(1, { duration: ENTER_MS, easing: Easing.inOut(Easing.cubic) });
+    const tm = setTimeout(() => setAutoOn(true), ENTER_MS + FIRST_HOLD_MS);
+    return () => clearTimeout(tm);
+  }, [fromIntro, enter]);
+  const sTop = useAnimatedStyle(() => ({ opacity: seg(enter.value, 0.55, 0.9) }));
+  const sBottom = useAnimatedStyle(() => {
+    const p = seg(enter.value, 0.7, 1);
+    return { opacity: p, transform: [{ translateY: 14 * (1 - p) }] };
+  });
 
   const slides: Slide[] = [
-    { title: '지금 몸에서 목표 몸까지\n3D로 미리 봐요', sub: '키 · 체중 · 허리로 계산한 내 몸이 그대로 그려져요.', art: (w, h) => <ArtBody w={w} h={h} /> },
+    { title: '지금 몸에서 목표 몸까지\n3D로 미리 봐요', sub: '키 · 체중 · 허리로 계산한 내 몸이 그대로 그려져요.', art: (w, h) => <ArtBody w={w} h={h} enter={enter} fromIntro={fromIntro} /> },
     { title: '칼로리 · 단백질은\n근거 있는 식으로 계산해요', sub: '어떤 식과 연구를 썼는지 앱 안에서 볼 수 있어요.', art: (w) => <ArtProject w={w} /> },
     { title: '종목마다 자세 영상,\n세트는 한 번에 기록', sub: '지금 할 세트만 보고 따라 하면 돼요.', art: (w) => <ArtSession w={w} /> },
     { title: '내 기록을 읽고\n답하는 AI 코치', sub: '운동 · 체중 · 식단 기록을 보고 다음 할 일을 알려 줘요.', art: (w) => <ArtCoach w={w} /> },
@@ -56,7 +84,7 @@ export default function WelcomeScreen() {
 
   // 저절로 넘기기 — 손으로 넘기면 멈춘다
   useEffect(() => {
-    if (reduce) return;
+    if (reduce || !autoOn) return;
     const id = setInterval(() => {
       if (paused.current) return;
       setPage((p) => {
@@ -66,7 +94,7 @@ export default function WelcomeScreen() {
       });
     }, AUTO_MS);
     return () => clearInterval(id);
-  }, [reduce, W, slides.length]);
+  }, [reduce, autoOn, W, slides.length]);
 
   const onEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const p = Math.round(e.nativeEvent.contentOffset.x / W);
@@ -83,7 +111,7 @@ export default function WelcomeScreen() {
   return (
     <View style={[s.root, { paddingTop: insets.top + 10 }]} onLayout={() => requestAnimationFrame(() => requestAnimationFrame(hideSplash))}>
       <StatusBar style="light" />
-      <View style={s.top}>
+      <Animated.View style={[s.top, sTop]}>
         <Text noTr style={s.brand}>MILITARY TRACKER</Text>
         <Pressable style={s.langBtn} hitSlop={12} onPress={() => router.push('/language?back=1' as never)} accessibilityRole="button"
           accessibilityLabel={`${LANG_NAME[lang]} · Language`} // i18n-skip — 언어 이름은 그 언어로
@@ -91,7 +119,7 @@ export default function WelcomeScreen() {
           <Ionicons name="globe-outline" size={13} color={D.mid} />
           <Text noTr style={s.langTxt}>{LANG_NAME[lang]}</Text>
         </Pressable>
-      </View>
+      </Animated.View>
 
       <ScrollView
         ref={ref}
@@ -106,18 +134,20 @@ export default function WelcomeScreen() {
       >
         {slides.map((sl, i) => (
           <View key={i} style={[s.slide, { width: W }, pagerH ? { height: pagerH } : null]}>
-            <Text style={s.title} accessibilityRole="header">{sl.title}</Text>
-            <Text style={s.sub}>{sl.sub}</Text>
+            <Rise enter={enter} on={i === 0}>
+              <Text style={s.title} accessibilityRole="header">{sl.title}</Text>
+              <Text style={s.sub}>{sl.sub}</Text>
+            </Rise>
             <View style={s.artBox}>{Math.abs(i - page) <= 1 ? sl.art(artW, Math.max(200, pagerH - 140)) : null}</View>
           </View>
         ))}
       </ScrollView>
 
-      <View style={s.dots} accessibilityLabel={t('{n}번째 장 / {total}', { n: page + 1, total: slides.length })}>
+      <Animated.View style={[s.dots, sTop]} accessibilityLabel={t('{n}번째 장 / {total}', { n: page + 1, total: slides.length })}>
         {slides.map((_, i) => <View key={i} style={[s.dot, i === page && s.dotOn]} />)}
-      </View>
+      </Animated.View>
 
-      <View style={[s.bottom, { paddingBottom: insets.bottom + 12 }]}>
+      <Animated.View style={[s.bottom, { paddingBottom: insets.bottom + 12 }, sBottom]}>
         <View style={s.chip}>
           <Ionicons name="checkmark-circle" size={14} color={D.mid} />
           <Text style={s.chipTxt}>운동 · 체중 기록은 무료예요</Text>
@@ -137,9 +167,19 @@ export default function WelcomeScreen() {
             <Text style={s.linkTxt}>가입 없이 둘러보기</Text>
           </PressableScale>
         </View>
-      </View>
+      </Animated.View>
     </View>
   );
+}
+
+/** 첫 장 글자 — 인트로에서 넘어오면 몸이 물러난 뒤 올라온다 */
+function Rise({ enter, on, children }: { enter: SharedValue<number>; on: boolean; children: React.ReactNode }) {
+  const st = useAnimatedStyle(() => {
+    if (!on) return {};
+    const p = seg(enter.value, 0.5, 0.88);
+    return { opacity: p, transform: [{ translateY: 16 * (1 - p) }] };
+  });
+  return <Animated.View style={st}>{children}</Animated.View>;
 }
 
 // ─── 슬라이드 그림 — 실제 화면을 줄인 예시 ──────────────────────────────
@@ -155,29 +195,42 @@ function Example() {
 }
 
 /** 1장 — 진짜 3D 몸이 지금 → 목표로 바뀌었다 돌아온다 */
-function ArtBody({ w, h }: { w: number; h: number }) {
-  const [to, setTo] = useState(false);
+function ArtBody({ w, h, enter, fromIntro }: { w: number; h: number; enter: SharedValue<number>; fromIntro: boolean }) {
+  // 인트로는 고른 '예상 몸'에 다가가며 끝난다 — 이어 들어왔으면 같은 목표 몸에서 시작한다
+  const [to, setTo] = useState(fromIntro);
+  // 인트로가 끝난 자리(고른 몸 쪽 — 남성 왼쪽 · 여성 오른쪽, 크게)에서 가운데 제자리로 물러난다 — 다가가기를 거꾸로 이어 받는 장면
+  const side = (useIntroStore.getState().sex === 'female' ? 1 : -1) * w * 0.3;
+  const sBody = useAnimatedStyle(() => {
+    const q = 1 - enter.value;
+    return { opacity: seg(enter.value, 0, 0.3), transform: [{ translateX: side * q }, { scale: 1 + 0.6 * q }] };
+  });
   const reduce = useReducedMotion();
   // 인트로에서 고른 몸을 그대로 보여 준다(여성을 골랐는데 남성 몸이 나오지 않게). 안 골랐으면 남성
   const sex = useIntroStore((st) => st.sex) ?? 'male';
+  const sTags = useAnimatedStyle(() => ({ opacity: seg(enter.value, 0.5, 0.9) }));
   useEffect(() => {
     if (reduce) return;
-    const id = setInterval(() => setTo((v) => !v), 2400);
-    return () => clearInterval(id);
-  }, [reduce]);
+    // 이어 들어왔으면 몸이 자리를 잡은 뒤부터 바꾼다
+    let id: ReturnType<typeof setInterval> | undefined;
+    const tm = setTimeout(() => { id = setInterval(() => setTo((v) => !v), 2400); }, fromIntro ? ENTER_MS : 0);
+    return () => {
+      clearTimeout(tm);
+      if (id) clearInterval(id);
+    };
+  }, [reduce, fromIntro]);
   const aw = Math.max(110, Math.min(210, Math.round(w * 0.62), Math.floor((h - 50) / 1.5)));
   return (
     <View style={{ width: w, alignItems: 'center' }}>
       {/* 손으로 돌리기는 끈다 — 몸을 잡고 옆으로 밀면 장이 안 넘어간다(돌리기가 손가락을 가져가서) */}
-      <View pointerEvents="none">
+      <Animated.View pointerEvents="none" style={sBody}>
         <AvatarView sex={sex} cell={to ? 'F2M4' : 'F4M2'} coord={to ? { f: 1.8, m: 4 } : { f: 3.8, m: 2.2 }} width={aw} live morphMs={1100}
           label={t(to ? '목표 몸' : '지금 몸')} />
-      </View>
-      <View style={s.bodyTags}>
+      </Animated.View>
+      <Animated.View style={[s.bodyTags, sTags]}>
         <Text style={[s.bodyTag, !to && s.bodyTagOn]}>지금</Text>
         <Ionicons name="arrow-forward" size={14} color={D.muted} />
         <Text style={[s.bodyTag, to && s.bodyTagOn]}>목표</Text>
-      </View>
+      </Animated.View>
     </View>
   );
 }

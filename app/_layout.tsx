@@ -22,6 +22,7 @@ import { preload3D } from '../src/components/body/avatar3d/Avatar3D';
 import { hideSplash, holdSplash } from '../src/components/brand/splash';
 import { clearReturnTo, restoreLangPref, useLang, useLangStore } from '../src/i18n';
 import { restoreIntro, useIntroStore } from '../src/stores/introStore';
+import { D } from '../src/components/auth/palette';
 import { restoreGuide } from '../src/stores/guideStore';
 import { restoreCoachTone } from '../src/stores/coachTone';
 
@@ -205,11 +206,12 @@ export default function RootLayout() {
       <MobileFrame>
       <Stack key={lang} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
         <Stack.Screen name="index" />
-        <Stack.Screen name="language" />
-        <Stack.Screen name="intro" options={{ animation: 'fade' }} />
-        <Stack.Screen name="welcome" options={{ animation: 'fade' }} />
+        {/* 로그아웃 화면들은 테마와 상관없이 늘 어둡다 — 바탕도 어둡게 둬야 인트로 → 슬라이드 · 로그인으로 넘어갈 때(라이트 모드) 흰 화면이 번쩍이지 않는다 */}
+        <Stack.Screen name="language" options={{ contentStyle: { backgroundColor: D.bg } }} />
+        <Stack.Screen name="intro" options={{ animation: 'fade', contentStyle: { backgroundColor: D.bg } }} />
+        <Stack.Screen name="welcome" options={{ animation: 'fade', contentStyle: { backgroundColor: D.bg } }} />
         <Stack.Screen name="app" />
-        <Stack.Screen name="auth" options={{ animation: 'fade' }} />
+        <Stack.Screen name="auth" options={{ animation: 'fade', contentStyle: { backgroundColor: D.bg } }} />
         <Stack.Screen name="onboard" />
         <Stack.Screen name="tabs" />
         <Stack.Screen name="routine" />
