@@ -15,7 +15,8 @@ import { Text } from '../../src/components/Text';
 import { httpsCallable } from 'firebase/functions';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { Screen, TopBar, Body, SectionLabel, PrimaryBtn, useSafeBack, EmptyState } from '../../src/components/ui';
-import { functions } from '../../src/services/firebase';
+import { collection, getDocs, limit, query, where } from 'firebase/firestore';
+import { db, functions } from '../../src/services/firebase';
 import { useAuthStore } from '../../src/stores/authStore';
 import { showAlert } from '../../src/utils/alert';
 import { PressableScale } from '../../src/ui';
@@ -138,6 +139,51 @@ export default function WaitlistAdmin() {
     }
   }
 
+  // 지인 테스터 — 가입한 계정에 바로 맥스(서버 subGrant 의 관리자 지급, 12/16). 이메일로 계정을 찾는다(규칙: 관리자만 users 목록 조회)
+  const [testerEmail, setTesterEmail] = useState('');
+  const [testerDays, setTesterDays] = useState<90 | 30>(90);
+  async function findUid(email: string): Promise<{ uid: string; name: string | null } | null> {
+    // 가입 화면은 친 그대로 저장한다 — 친 대로 · 소문자 둘 다 찾는다
+    const raw = testerEmail.trim();
+    const q = query(collection(db, 'users'), where('email', 'in', [...new Set([raw, email])]), limit(1));
+    const snap = await getDocs(q);
+    const d = snap.docs[0];
+    return d ? { uid: d.id, name: (d.data().displayName as string | null) ?? null } : null;
+  }
+  function askTester() {
+    const email = testerEmail.trim().toLowerCase();
+    if (!email || busy) return;
+    setBusy(true);
+    findUid(email).then((hit) => {
+      setBusy(false);
+      if (!hit) {
+        showAlert('계정이 없어요', '이 이메일로 가입한 계정이 없어요. 먼저 앱에서 가입해 달라고 해 주세요.');
+        return;
+      }
+      const label = testerDays === 90 ? '3개월' : '1개월';
+      showAlert('맥스 주기', t('{who}에게 맥스 {label}을 줄까요? 결제 없이 바로 시작되고 끝나면 무료로 돌아갑니다.', { who: hit.name ? `${hit.name}(${email})` : email, label }), [
+        { text: '취소', style: 'cancel' },
+        { text: '주기', onPress: () => grantTester(hit.uid, email, label) },
+      ]);
+    }).catch((e) => {
+      setBusy(false);
+      showAlert('실패', (e as Error)?.message || '계정을 찾지 못했습니다.');
+    });
+  }
+  async function grantTester(uid: string, email: string, label: string) {
+    setBusy(true);
+    try {
+      const call = httpsCallable(functions, 'subGrant', { timeout: 30_000 });
+      await call({ uid, days: testerDays, plan: 'max', note: '지인 테스터' }); // i18n-skip — 서버 기록용 메모
+      showAlert('완료', t('{email}에 맥스 {label}을 줬어요. 앱을 다시 열면 바로 보여요.', { email, label }));
+      setTesterEmail('');
+    } catch (e) {
+      showAlert('실패', (e as Error)?.message || '주지 못했습니다.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function addOne() {
     const email = oneEmail.trim();
     const phone = onePhone.trim();
@@ -233,6 +279,23 @@ export default function WaitlistAdmin() {
             Tally 응답을 CSV 로 내려받아 그대로 붙여 넣으세요. 이메일 · 휴대폰 번호는 서버에 해시로만 저장됩니다.
             명단에 있는 사람은 결제 수단을 등록하면 무료 기간을 받고, 무료 기간이 끝나면 월 구독으로 자동 결제됩니다(그 전에 언제든 취소).
           </Text>
+          <SectionLabel>지인 테스터 — 바로 맥스 주기</SectionLabel>
+          <Text style={s.lead}>
+            가입한 계정 이메일을 넣으면 그 계정에 맥스를 바로 줍니다. 결제 수단 등록이 필요 없고, 기간이 끝나면 저절로 무료로 돌아갑니다(자동 결제 없음).
+          </Text>
+          <TextInput style={s.input} value={testerEmail} onChangeText={setTesterEmail} placeholder={t('가입한 계정 이메일')}
+            placeholderTextColor={colors.placeholder} autoCapitalize="none" autoCorrect={false} keyboardType="email-address"
+            accessibilityLabel={t('가입한 계정 이메일')} />
+          <View style={s.chips}>
+            {([90, 30] as const).map((d) => (
+              <PressableScale key={d} haptic="select" onPress={() => setTesterDays(d)} style={[s.chip, testerDays === d && s.chipOn]}
+                accessibilityRole="button" accessibilityState={{ selected: testerDays === d }}>
+                <Text style={[s.chipTxt, testerDays === d && s.chipTxtOn]}>{d === 90 ? '3개월' : '1개월'}</Text>
+              </PressableScale>
+            ))}
+          </View>
+          <PrimaryBtn label="이 계정에 맥스 주기" loading={busy} disabled={busy || !testerEmail.trim()} onPress={askTester} />
+
           <SectionLabel>혜택 기간</SectionLabel>
           <View style={s.chips}>
             {(['date', 'm3', 'm1'] as const).map((m) => (
