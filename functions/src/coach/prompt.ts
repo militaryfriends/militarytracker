@@ -19,7 +19,7 @@ import { FOOD_FACTS } from './facts';
 import type { Intent } from './intent';
 import type { Focus } from './signals';
 
-export const PROMPT_VERSION = 'coach-2026-12-15-mem';
+export const PROMPT_VERSION = 'coach-2026-12-16-tone';
 /** 답의 첫 글자들 — 모델이 이어 쓴다. 파싱할 때 앞에 다시 붙인다. */
 export const PREFILL = '{"next":"';
 /** JSON 한 줄 뒤에 붙는 군더더기(닫는 태그 흉내 · 두 번째 답)를 끊는다. 공백만으로 된 값은 API 가 거부한다 */
@@ -621,6 +621,8 @@ export function buildTurn(o: {
   lang?: Lang;
   /** 코치 메모(coach/memory.memoryText) — 번호 붙은 줄 */
   memory?: string;
+  /** 말투 한 줄(coach/tone.toneBlock) — 기본 말투면 없음 */
+  tone?: string | null;
 }): string {
   const data = sliceData(o.intent, o.data);
   return [
@@ -642,6 +644,7 @@ export function buildTurn(o: {
     ...(o.memory ? [`<memory>\n${o.memory.replace(/<\/?memory>/g, '')}\n</memory>`] : []),
     ...(data ? [`<data>\n${data}\n</data>`] : []),
     ...(o.lang === 'en' ? [LANG_BLOCK_EN] : o.lang === 'ja' ? [LANG_BLOCK_JA] : []),
+    ...(o.tone ? [o.tone] : []),
     `<question>${o.question}</question>`,
   ].join('\n');
 }

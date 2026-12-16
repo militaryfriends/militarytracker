@@ -226,6 +226,10 @@ export default function CoachScreen() {
               accessibilityLabel={t('AI 코치 활용법')}>
               <Text style={s.clearTxt}>활용법</Text>
             </PressableScale>
+            <PressableScale onPress={() => router.push('/profile/coach-tone' as never)} hitSlop={10} accessibilityRole="button"
+              accessibilityLabel={t('코치 말투')}>
+              <Text style={s.clearTxt}>말투</Text>
+            </PressableScale>
             {canCoach ? (<>
             {/* 코치가 기억하는 것(12/14) — 대화에서 말한 아픈 곳 · 시간 · 못 먹는 음식 */}
             <PressableScale onPress={() => router.push('/profile/coach-memory')} hitSlop={10} accessibilityRole="button"

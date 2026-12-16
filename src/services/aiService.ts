@@ -3,6 +3,7 @@
  * 앱 번들에는 Anthropic API 키가 들어가지 않는다.
  * 함수가 아직 배포되지 않았거나 호출에 실패하면 로컬 폴백으로 조용히 전환된다.
  */
+import { coachTone } from '../stores/coachTone';
 import { useAppStore } from '../stores/appStore';
 import { httpsCallable, FunctionsError } from 'firebase/functions';
 import { functions } from './firebase';
@@ -375,7 +376,7 @@ export async function askCoach(
   if (!(await askAiConsent())) throw new AiConsentDeclined();
   try {
     const call = httpsCallable(functions, 'aiCoach', { timeout: CALL_TIMEOUT_MS });
-    const res = await call({ messages: messages.slice(-20).map(toWire), context, dayKcal, exNames, lang: getLang() });
+    const res = await call({ messages: messages.slice(-20).map(toWire), context, dayKcal, exNames, lang: getLang(), tone: coachTone() });
     const d = res.data as CoachReply;
     const remembered = Array.isArray(d?.remembered) ? d.remembered.filter((x): x is string => typeof x === 'string').slice(0, 3) : null;
     if (d?.reply) return { reply: d.reply, meal: d.meal ?? null, warning: d.warning ?? null, cheer: d.cheer ?? null, next: d.next ?? null, quota: d.quota, remembered };

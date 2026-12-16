@@ -40,6 +40,8 @@ import { t as tx } from '../../i18n';
 import { kitSummary } from '../../data/equipment';
 import { connectHealth, healthKind, healthOn, healthProfile } from '../../services/health';
 import type { UserProfile } from '../../types';
+import { TonePicker } from '../TonePicker';
+import { coachTone, setCoachTone, type CoachTone } from '../../stores/coachTone';
 
 const BASE_PATH: StepKey[] = ['basic', 'body', 'level', 'place', 'equip', 'days', 'food', 'focus'];
 /** 이보다 오래된 답은 이어 쓰지 않는다 — 체중이 달라졌을 수 있다 */
@@ -59,6 +61,7 @@ const ASK: Partial<Record<StepKey, { q: string; desc?: string }>> = {
   days: { q: '일주일에 며칠 운동할 수 있나요?', desc: '무리 없이 지킬 수 있는 날짜로 골라 주세요.' },
   food: { q: '평소 어떻게 드세요?', desc: '먹는 환경에 맞춰 식단을 짜요.' },
   focus: { q: '특히 신경 쓰이는 부위가 있나요?', desc: '선택 사항이에요. 루틴에 그 부위 보조 종목을 하나씩 더해요.' },
+  tone: { q: '마지막으로, 제가 어떻게 말하면 편하세요?' },
 };
 
 const LEVEL = ['입문', '중급', '상급'];
@@ -86,6 +89,10 @@ function answerOf(key: StepKey, d: DraftView, healthNote: string | null): string
     case 'days': return tx('주 {d}일', { d: p.days });
     case 'food': return p.allergy?.trim() ? tx('{food} · 빼고 싶은 것 {allergy}', { food: tx(FOOD[p.food]), allergy: p.allergy.trim() }) : FOOD[p.food];
     case 'focus': return p.focus?.length ? p.focus.map((f) => tx(FOCUS_LABEL[f] ?? f)).join(' · ') : '없어요';
+    case 'tone': {
+      const tn = coachTone();
+      return tx('{form} · {len}', { form: tx(tn.form === 'casual' ? '반말' : '존댓말'), len: tx(tn.len === 'short' ? '짧게' : '자세히') });
+    }
     default: return '';
   }
 }
@@ -104,6 +111,7 @@ function reactOf(key: StepKey, d: DraftView, healthNote: string | null): string 
     case 'place': return p.env === 'gym' ? '헬스장 기구로 루틴을 짤게요.' : '집에서 할 수 있는 종목으로 짤게요.';
     case 'days': return tx('주 {d}일에 맞춰 루틴을 나눌게요.', { d: p.days });
     case 'food': return '먹는 환경에 맞는 메뉴로 식단을 짤게요.';
+    case 'focus': return '좋아요. 거의 다 왔어요.';
     default: return null;
   }
 }
@@ -118,7 +126,9 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
   const d = useOnboardDraft();
   // 건강 앱 연결 질문 — 앱 · 처음 가입 · 아직 안 켰을 때만(켜져 있으면 바로 채운다)
   const [askHealth] = useState(() => mode === 'first' && !!healthKind && !healthOn(user?.uid));
-  const path = useMemo<StepKey[]>(() => (askHealth ? ['health', ...BASE_PATH] : BASE_PATH), [askHealth]);
+  // 처음 가입이면 마지막에 코치 말투를 묻는다(12/16) — 다시 계산 · 처음부터 다시 하기에서는 묻지 않는다(코치 탭 › 말투)
+  const path = useMemo<StepKey[]>(() => [...(askHealth ? ['health' as const] : []), ...BASE_PATH, ...(mode === 'first' ? ['tone' as const] : [])], [askHealth, mode]);
+  const [tone, setTone] = useState<CoachTone>(() => coachTone());
   const [idx, setIdx] = useState(0);
   /** 연필로 돌아갔을 때 돌아올 자리 */
   const [far, setFar] = useState(0);
@@ -317,7 +327,8 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
       // 허리를 고르고 비워 둔 채 넘기면 '줄자가 없어요'와 같다 — 결과 화면에서 내 몸 맞추기를 펼친다
       if (way === 'waist' && !d.waist.trim()) d.patch({ bodyWay: 'none' });
     }
-    if (key === 'focus') {
+    if (key === 'tone') setCoachTone(tone);
+    if (idx === path.length - 1) {
       const err = validateProfile(d.profile);
       if (err) {
         showAlert('입력 확인', err);
@@ -335,7 +346,7 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
     : key === 'equip' ? d.profile.env === 'gym' || equipFits('home', d.profile.equip)
     : key === 'body' ? way !== null
     : true;
-  const isLast = key === 'focus';
+  const isLast = idx === path.length - 1;
   // 진행 = 답한 질문 ÷ (질문 + 계산 · 결과 두 장면)
   const total = path.length + 2;
   const pct = Math.round((idx / total) * 100);
@@ -374,6 +385,7 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
       case 'days': return <StepDays p={d.profile} update={d.setProfile} num={num} total={total} />;
       case 'food': return <StepFood p={d.profile} update={d.setProfile} num={num} total={total} />;
       case 'focus': return <StepFocus p={d.profile} update={d.setProfile} num={num} total={total} />;
+      case 'tone': return <TonePicker value={tone} onChange={setTone} />;
       default: return null;
     }
   };

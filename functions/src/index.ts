@@ -36,6 +36,7 @@ import {
 } from './bodyProject';
 import { routeTurn, safetyReply, injuryNote } from './coach/intent';
 import { langOf, type Lang } from './coach/en';
+import { toneBlock, toneOf } from './coach/tone';
 import { loadSignals, loadSaid, markSaid, cleanExNames, signalsText, loadMemory, saveMemory } from './coach/context';
 import { pickFocus, statusFor, kstDate } from './coach/signals';
 import { memoryInjury, memoryText, shownNotes } from './coach/memory';
@@ -608,6 +609,8 @@ interface CoachReq {
   exNames?: Record<string, string>;
   /** 답 언어 — 'en' 이면 영어(2026-12-05), 'ja' 면 일본어(12-09) */
   lang?: string;
+  /** 말투(12/16) — { form: 'formal'|'casual', len: 'short'|'long' }, 기기에 저장된 값 */
+  tone?: unknown;
   /** 사진으로 기록(맥스, 12/15) — 있으면 코치 대화 대신 사진 속 음식 · 양을 어림한다 */
   photo?: { data?: unknown; type?: unknown };
   /** 사진으로 기록 확인 카드에서 이름 · 양을 고친 항목 — AI 없이 표로 다시 계산 */
@@ -708,6 +711,7 @@ export const aiCoach = onCall(
     const acc = await requirePro(req, 'ai_coach');
     // 답 언어(2026-12-05 다국어) — 앱이 고른 언어. 프롬프트 본체는 한국어 그대로, 답만 영어(coach/en.ts)
     const lang: Lang = langOf(req.data?.lang);
+    const tone = toneOf(req.data?.tone);
 
     const context = str(req.data?.context, COACH_CONTEXT_MAX).trim();
     const messages = trimMessages(req.data?.messages, COACH_INPUT_BUDGET - context.length);
@@ -746,8 +750,8 @@ export const aiCoach = onCall(
         intent: routed.intent, injury: routed.injury || ((routed.intent === 'workout' || routed.intent === 'motivation') && memoryInjury(shown)),
         status: statusFor(routed.intent, sig, focus, question), focus, win, data: context,
         know: knowFor(routed.intent, question, context), step: stepFor(routed.intent, sig, context), warn,
-        question: question.replace(/<\/?(question|focus|aside|win|status|data|intent|injury|lang|memory)>/g, ''),
-        lang, memory,
+        question: question.replace(/<\/?(question|focus|aside|win|status|data|intent|injury|lang|memory|tone)>/g, ''),
+        lang, memory, tone: toneBlock(tone, lang),
       }),
     };
 
@@ -773,7 +777,7 @@ export const aiCoach = onCall(
       acc.uid, 'coach', acc.isAdmin,
       async () => {
         const r = await runCoach({
-          call, messages, allowed, dayKcal: dk, intent: routed.intent, focus, win, data: context, warnTarget: warn, lang, memory,
+          call, messages, allowed, dayKcal: dk, intent: routed.intent, focus, win, data: context, warnTarget: warn, lang, memory, tone,
           cheer: { question, phase: sig?.phase, nearGoal: !!sig?.progress && sig.progress.pct >= 0.75 && sig.progress.onPlan },
         });
         retried = r.retried;
@@ -792,6 +796,7 @@ export const aiCoach = onCall(
     logger.info('coach', {
       uid: acc.uid, intent: routed.intent, injury: routed.injury, signals: sig?.signals.map((x) => x.key) ?? null,
       focus: focus ? `${focus.key}:${focus.mode}` : null, win: win ? `${win.key}:${win.where}` : null, retried, stripped,
+      tone: `${tone.form}/${tone.len}`,
       mem: { has: notes.length, add: remembered.length, forget: result!.forget?.length ?? 0 }, v: PROMPT_VERSION,
     });
     return { reply: result!.reply, meal: result!.meal, warning: result!.warning, cheer: result!.cheer, next: result!.next, quota, remembered };

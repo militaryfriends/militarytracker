@@ -11,6 +11,7 @@ import { firstJson } from './parse';
 import { SAID_ALREADY, type Focus } from './signals';
 import { checkText, stripSentences } from './validate';
 import { warnLine } from './know';
+import { toneSay, type CoachTone } from './tone';
 import { CHEERS_EN, FALLBACK_REPLY_EN, MEAL_ONLY_REPLY_EN, RETRY_LANG_EN, warnLineEn, type Lang } from './en';
 import { CHEERS_JA, FALLBACK_REPLY_JA, MEAL_ONLY_REPLY_JA, RETRY_LANG_JA, WARN_LINE_JA, warnLineJa } from './ja';
 
@@ -192,6 +193,8 @@ export function finishCoach(
     cheer?: CheerCtx; warnTarget?: string | null; lang?: Lang;
     /** 코치 메모(번호 붙은 줄) — 못 먹는 음식을 카드에서 거른다 */
     memory?: string;
+    /** 말투(12/16) — 반말이면 서버가 붙이는 문장도 반말로 */
+    tone?: CoachTone;
   },
 ): CoachOut {
   const en = o.lang === 'en';
@@ -199,8 +202,8 @@ export function finishCoach(
   const out = o.data ? dropAllergens(src, o.data, o.dayKcal, o.memory) : src;
   let { reply, next, warning } = out;
   // 감량 중 탄산 · 야식 · 매일 술을 물으면 승인 경고 문형 — 모델이 안 썼으면 코드가 채운다
-  if (o.warnTarget && !(warning && (en ? /no matter what/i : ja ? WARN_LINE_JA : /무조건 피하세요/).test(warning))) {
-    warning = en ? warnLineEn(o.warnTarget) : ja ? warnLineJa(o.warnTarget) : warnLine(o.warnTarget);
+  if (o.warnTarget && !(warning && (en ? /no matter what/i : ja ? WARN_LINE_JA : /무조건 피(하세요|해)/).test(warning))) {
+    warning = en ? warnLineEn(o.warnTarget) : ja ? warnLineJa(o.warnTarget) : toneSay(warnLine(o.warnTarget), o.tone);
   }
   if (o.intent === 'app') next = null;
   // 모델이 이미 같은 말을 했으면 또 붙이지 않는다(<aside> 를 보여 주면 가끔 제 글에도 쓴다)
@@ -208,9 +211,11 @@ export function finishCoach(
   const say = en ? o.focus?.sayEn ?? o.focus?.say : ja ? o.focus?.sayJa : o.focus?.say;
   if (o.focus?.mode === 'mention' && say && reply !== FALLBACK_REPLY && reply !== FALLBACK_REPLY_EN && reply !== FALLBACK_REPLY_JA
     && (en || ja || !SAID_ALREADY[o.focus.key]?.test(reply))) {
-    reply = ja ? `${reply.trimEnd()}${say}` : `${reply.trimEnd()} ${say}`;
+    reply = ja ? `${reply.trimEnd()}${say}` : `${reply.trimEnd()} ${toneSay(say, o.tone, o.lang)}`;
   }
-  const cheer = pickCheer(out, o);
+  const picked = pickCheer(out, o);
+  // 서버가 고른 응원 문장(승인 문장 · 성과)만 바꾼다 — 모델이 쓴 응원은 이미 그 말투
+  const cheer = picked && picked !== out.cheer ? toneSay(picked, o.tone, o.lang) : picked;
   return { ...out, reply, cheer, next, warning };
 }
 
@@ -236,6 +241,8 @@ export async function runCoach(o: {
   lang?: Lang;
   /** 코치 메모(coach/memory.memoryText) */
   memory?: string;
+  /** 말투(12/16) */
+  tone?: CoachTone;
 }): Promise<{ out: CoachOut | null; raw: string; retried: boolean; stripped: boolean }> {
   let raw = await o.call(o.messages);
   let out = raw ? parseCoach(raw, o.dayKcal, o.lang) : null;
