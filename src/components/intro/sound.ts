@@ -10,8 +10,8 @@ import type { SoundName } from './timeline';
 
 const FILES: Record<SoundName, number> = {
   light: require('../../../assets/intro/light.m4a'),
-  air: require('../../../assets/intro/air.m4a'),
-  note: require('../../../assets/intro/note.m4a'),
+  beats: require('../../../assets/intro/beats.m4a'),
+  step: require('../../../assets/intro/step.m4a'),
   pick: require('../../../assets/intro/pick.m4a'),
 };
 
