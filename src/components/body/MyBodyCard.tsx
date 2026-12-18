@@ -1,6 +1,6 @@
 /**
  * MY 탭 맨 위 — 내 몸 3D(대표 피드백 10/31 6절).
- *  · 프로젝트 진행 중: [지금 | 지금 vs 예상 | 예상] 토글 + 프로젝트 이름 · 진행 막대 · 진행률 / 체크인 D-day / 체중 기록 버튼
+ *  · 프로젝트 진행 중: 지금 · 예상 나란히(12/18 선웅 님 노션 — 토글 없앰) + 프로젝트 이름 · 진행 막대 · 진행률 / 다음 체크인 'n일 뒤' / 체중 기록 버튼
  *  · 계산만 있음: 지금 내 몸 + "프로젝트 4가지 보기"
  *  · 계산 없음: 내 몸 계산하기
  * "지금" 몸은 마지막 체크인(또는 계산) 뒤의 체중 기록으로 바뀐다(홈 카드와 같은 규칙).
@@ -11,7 +11,7 @@ import { StyleSheet, View } from 'react-native';
 import { Text } from '../Text';
 import { useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../theme';
-import { PressableScale, Segmented } from '../../ui';
+import { PressableScale } from '../../ui';
 import { useAppStore } from '../../stores/appStore';
 import { useEntitlement } from '../../hooks/useEntitlement';
 import { cellWithHysteresis, updateComp } from '../../utils/bodyComp';
@@ -29,12 +29,6 @@ import { useScreenSize } from '../../ui/screenSize';
 import { t as tx } from '../../i18n';
 
 type View3 = 'now' | 'morph' | 'both' | 'goal';
-const VIEWS = [
-  { value: 'now', label: '지금' },
-  { value: 'morph', label: '변신' },
-  { value: 'both', label: '나란히' },
-  { value: 'goal', label: '예상' },
-] as const satisfies readonly { value: View3; label: string }[];
 
 /** 변신 — 큰 몸 하나가 지금 ↔ 예상을 오간다. 나란히 놓으면 작은 차이가 안 읽혀서(2026-11-28 대표 "동기부여는 받아야") 같은 자리에서 바뀌게 보여 준다. 숫자 · 몸은 엔진 값 그대로 */
 const MORPH_MS = 1100;
@@ -60,7 +54,7 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
   const checkins = useAppStore((st) => st.checkins);
   const weights = useAppStore((st) => st.weights);
   const { pro } = useEntitlement();
-  const [view, setView] = useState<View3>('morph');
+  const view = 'both' as View3;   // 12/18: '나란히' 하나만(지금 · 변신 · 예상 버튼 없앰). 다른 보기 코드는 다시 켤 때를 위해 둔다
   const reduce = useReducedMotion();
   const next = useMemo(() => (project ? nextCardOf(project) : null), [project]);
   const stage = useMorphLoop(view === 'morph', next ? 3 : 2);
@@ -159,9 +153,6 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
           )}
         </View>
         {has3D(sex) ? <FitLink /> : null}
-        <View style={{ marginTop: 12 }}>
-          <Segmented<View3> options={VIEWS} value={view} onChange={setView} label="내 몸 보기" />
-        </View>
 
         <View style={s.proj}>
           <Text style={s.projName} numberOfLines={1}>{tx('{name} · {months}개월', { name: project.name, months: project.months })}</Text>
@@ -188,7 +179,7 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
         ) : null}
         <View style={s.btnRow}>
           <Btn title="진행률 보기" sub={tx('{bodyPct}% · 그래프', { bodyPct })} onPress={() => router.push('/project/checkin')} />
-          <Btn title="체크인" sub={now.dueIn <= 0 ? '오늘' : `D-${now.dueIn}`} onPress={() => router.push('/project/checkin')} />
+          <Btn title={now.dueIn <= 0 ? '체크인' : '다음 체크인'} sub={now.dueIn <= 0 ? '오늘 할 차례' : tx('{dueIn}일 뒤', { dueIn: now.dueIn })} onPress={() => router.push('/project/checkin')} />
           <Btn title="체중 기록" sub={weighDue ? '이번 주 아직' : '오늘 몸무게'} onPress={onWeigh} />
         </View>
         {/* 다음 몸 — 프로젝트가 끝나는 날이 구독이 끝나는 날이 되지 않게(11/27) */}

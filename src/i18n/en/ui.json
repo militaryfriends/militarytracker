@@ -2151,5 +2151,8 @@
  "초대 코드가 있어요": "I have an invite code",
  "초대 코드 적용": "Invite code applied",
  "맥스를 무료로 쓰실 수 있어요. 쓰다가 불편한 점은 설정 › 의견에서 마음껏 남겨 주세요.": "You can use Max for free. If anything feels off, tell us anytime in Settings › Feedback.",
- "{msg} 가입은 완료됐어요 — 홈의 '초대 코드가 있나요?'에서 다시 넣을 수 있어요.": "{msg} Your account is ready — you can enter the code again from 'Have an invite code?' on Home."
+ "{msg} 가입은 완료됐어요 — 홈의 '초대 코드가 있나요?'에서 다시 넣을 수 있어요.": "{msg} Your account is ready — you can enter the code again from 'Have an invite code?' on Home.",
+ "{dueIn}일 뒤": "in {dueIn} days",
+ "오늘 할 차례": "Due today",
+ "다음 체크인": "Next check-in"
 }
