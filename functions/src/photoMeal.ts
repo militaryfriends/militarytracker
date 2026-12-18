@@ -18,7 +18,7 @@ interface Dish {
   ml?: boolean;
 }
 
-// 앞에서부터 먼저 맞는 것 — 긴 이름(김치볶음밥 · 갈비탕)을 짧은 이름(볶음밥 · 갈비)보다 앞에
+// 찾기는 bestKey(이름 끝에 가까운 열쇠말 → 긴 열쇠말). 표 순서는 이제 결과에 상관없다
 const DISHES: Dish[] = [
   { keys: ['김치찌개'], kcal: 55, p: 4 },
   { keys: ['된장찌개'], kcal: 45, p: 3.5 },
@@ -87,9 +87,31 @@ const DISHES: Dish[] = [
 const PIECE_UNITS = ['개', '조각', '줄', '장', '스쿱', '큰술'];
 export const PHOTO_UNITS = ['g', 'ml', ...PIECE_UNITS] as const;
 
-function findDish(name: string): Dish | undefined {
+/**
+ * 요리표 찾기 — 이름 안에 든 열쇠말 중 '이름 끝에 가장 가깝게 끝나는 것', 같으면 '가장 긴 것'(12/19).
+ * 한국어 음식 이름은 뒤가 본체라(치킨버거 = 버거, 참치김밥 = 김밥, 회오리감자 = 감자) 표 순서로 먼저 맞는 것을 고르던 방식은
+ * 치킨버거 → 치킨, 회오리감자 → 회 처럼 엉뚱한 줄을 골랐다. 김치볶음밥은 '김치볶음밥 · 볶음밥 · 밥'이 모두 끝에서 끝나 가장 긴 줄이 이긴다.
+ */
+export function bestKey<T extends { keys: readonly string[] }>(rows: readonly T[], name: string): T | undefined {
   const n = name.replace(/\s+/g, '');
-  return DISHES.find((d) => d.keys.some((k) => n.includes(k.replace(/\s+/g, ''))));
+  let best: T | undefined;
+  let bestEnd = -1;
+  let bestLen = -1;
+  for (const r of rows) {
+    for (const k0 of r.keys) {
+      const k = k0.replace(/\s+/g, '');
+      if (!k) continue;
+      const at = n.lastIndexOf(k);
+      if (at < 0) continue;
+      const end = at + k.length;
+      if (end > bestEnd || (end === bestEnd && k.length > bestLen)) { best = r; bestEnd = end; bestLen = k.length; }
+    }
+  }
+  return best;
+}
+
+function findDish(name: string): Dish | undefined {
+  return bestKey(DISHES, name);
 }
 
 export interface PhotoItem {

@@ -3,7 +3,7 @@ import { LoadingSkeleton } from '../../src/components/LoadingSkeleton';
 import { hasHydrated } from '../../src/stores/appStore';
 import { useEffect, useRef, useState } from 'react';
 import {
-  View, ScrollView, StyleSheet, ActivityIndicator,
+  View, ScrollView, StyleSheet, ActivityIndicator, Modal,
 } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,6 +16,7 @@ import { exById, EQUIP_LABEL, PART_LABEL } from '../../src/data/exercises';
 import { addonSource, routineById } from '../../src/data/routines';
 import { nextDayIdx } from '../../src/utils/stats';
 import { savePlan } from '../../src/services/authService';
+import type { Plan } from '../../src/types';
 import { generatePlan, SubscriptionRequired, QuotaExceeded } from '../../src/services/aiService';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { buildLocalPlan } from '../../src/utils/planner';
@@ -26,7 +27,8 @@ import { FADE_RISE, TabFade, useTabSpace } from '../../src/components/TabBar';
 import { FONT, PressableScale, PRESS_SCALE } from '../../src/ui';
 import { Ionicons } from '@expo/vector-icons';
 import { LibrarySection } from '../../src/components/LibrarySection';
-import { carryAddons, detachAddon } from '../../src/utils/planAddons';
+import { addExercise, carryAddons, detachAddon, removeExercise } from '../../src/utils/planAddons';
+import { ExercisePicker } from '../../src/components/SessionPlayer';
 import { addonSkip } from '../../src/utils/addonFilter';
 import { t } from '../../src/i18n';
 
@@ -122,6 +124,30 @@ export default function PlanScreen() {
     } finally {
       setBusy(null);
     }
+  }
+
+  /** 종목 하나 빼기 · 더하기 — 보고 있는 요일에서(12/18 선웅 님 노션: 루틴 종목 수를 사용자가 정한다) */
+  const [adding, setAdding] = useState(false);
+  async function editDay(make: (idx: number) => Plan) {
+    if (!plan || !user) return;
+    if (session) {
+      showAlert('진행 중인 운동이 있습니다', '운동을 마치거나 종료한 뒤 바꿔주세요.');
+      return;
+    }
+    const next = make(Math.min(activeDay, plan.days.length - 1));
+    if (next === plan) return;
+    try {
+      await savePlan(user.uid, next);
+      setPlan(next);
+    } catch {
+      showAlert('오류', '플랜을 저장하지 못했어요.');
+    }
+  }
+  function askRemove(at: number, name: string) {
+    showAlert(t('{name} 빼기', { name }), '이 요일 루틴에서 뺍니다. 아래 \'+ 종목 추가\'로 다시 넣을 수 있어요.', [
+      { text: '취소', style: 'cancel' },
+      { text: '빼기', style: 'destructive', onPress: () => { void editDay((idx) => removeExercise(plan!, idx, at)); } },
+    ]);
   }
 
   /** 붙인 묶음 떼기 — 보고 있는 요일에서 */
@@ -228,9 +254,18 @@ export default function PlanScreen() {
                 </Text>
               </View>
               <Text style={s.exRx}>{rx.sets} × {repsText(rx.reps)}</Text>
+              {day.ids.length > 1 ? (
+                <PressableScale onPress={() => askRemove(i, e.n)} hitSlop={10} style={s.exDel}
+                  accessibilityRole="button" accessibilityLabel={t('{name} 빼기', { name: e.n })}>
+                  <Ionicons name="remove-circle-outline" size={22} color={colors.muted} />
+                </PressableScale>
+              ) : null}
             </PressableScale>
           );
         })}
+        <PressableScale style={s.addMore} onPress={() => (session ? showAlert('진행 중인 운동이 있습니다', '운동을 마치거나 종료한 뒤 바꿔주세요.') : setAdding(true))} accessibilityRole="button">
+          <Text style={s.addMoreTxt}>+ 종목 추가</Text>
+        </PressableScale>
 
         {/* 붙인 부위 집중 묶음 — 루틴 둘러보기에서 붙인 것. 떼면 그 종목만 빠진다(11/28) */}
         {(day.addons ?? []).map((a) => (
@@ -270,6 +305,20 @@ export default function PlanScreen() {
 
         <Notice>일반적인 운동 가이드입니다. 통증이나 질환이 있다면 전문가와 상담하세요.</Notice>
       </ScrollView>
+
+      <Modal visible={adding} animationType="slide" onRequestClose={() => setAdding(false)}>
+        {adding ? (
+          <ExercisePicker
+            mode="add"
+            currentId={day.ids[0] ?? ''}
+            usedKey={day.ids.join(',')}
+            place={profile?.env ?? 'gym'}
+            sub={t('{name}에 추가됩니다', { name: day.name })}
+            onClose={() => setAdding(false)}
+            onPick={(id) => { setAdding(false); void editDay((idx) => addExercise(plan, idx, id)); }}
+          />
+        ) : null}
+      </Modal>
 
       {/* 버튼 밑으로 지나가는 목록은 바탕색으로 서서히 가린다 — 버튼과 글자가 겹쳐 보이지 않게 */}
       <TabFade extra={8 + 54} />
@@ -328,6 +377,7 @@ const s = themed(() => StyleSheet.create({
   exName: { fontSize: 15, fontWeight: '600', color: colors.ink },
   exPart: { fontSize: 12, color: colors.mid, marginTop: 2 },
   exRx: { fontFamily: FONT.num, fontSize: 19, color: colors.mid },
+  exDel: { minWidth: 32, minHeight: 44, alignItems: 'flex-end', justifyContent: 'center' },
 
   goWrap: { position: 'absolute', left: 20, right: 20, alignItems: 'center' },
   go: {
