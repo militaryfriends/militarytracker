@@ -2154,5 +2154,8 @@
  "{msg} 가입은 완료됐어요 — 홈의 '초대 코드가 있나요?'에서 다시 넣을 수 있어요.": "{msg} Your account is ready — you can enter the code again from 'Have an invite code?' on Home.",
  "{dueIn}일 뒤": "in {dueIn} days",
  "오늘 할 차례": "Due today",
- "다음 체크인": "Next check-in"
+ "다음 체크인": "Next check-in",
+ "휴식 {t} · 다음 {v}세트": "Rest {t} · next: set {v}",
+ "세트 {a}/{b}": "Sets {a}/{b}",
+ "{PART_LABEL} (지금)": "{PART_LABEL} (current)"
 }
