@@ -120,3 +120,27 @@ export function carryAddons(
   }
   return { plan, moved };
 }
+
+/**
+ * 종목 하나 빼기(12/18 선웅 님 노션 — 루틴 종목 수를 사용자가 바꾼다). 붙인 묶음의 종목이면 그 묶음 목록에서도 빼고, 비면 묶음째 없앤다.
+ * 그날 마지막 한 종목은 못 뺀다.
+ */
+export function removeExercise(plan: Plan, dayIdx: number, at: number): Plan {
+  const day = plan.days[dayIdx];
+  if (!day || day.ids.length <= 1 || at < 0 || at >= day.ids.length) return plan;
+  const id = day.ids[at];
+  const next: PlanDay = { ...day, ids: day.ids.filter((_, i) => i !== at) };
+  if (day.addons) next.addons = day.addons.map((a) => ({ ...a, ids: a.ids.filter((x) => x !== id) })).filter((a) => a.ids.length > 0);
+  return { ...plan, days: plan.days.map((d, i) => (i === dayIdx ? next : d)) };
+}
+
+/** 종목 하나 더하기 — 붙인 묶음 앞(그날 본 종목의 끝)에 넣는다. 이미 있는 종목이면 그대로 */
+export function addExercise(plan: Plan, dayIdx: number, id: string): Plan {
+  const day = plan.days[dayIdx];
+  if (!day || day.ids.includes(id)) return plan;
+  const fromAddon = new Set((day.addons ?? []).flatMap((a) => a.ids));
+  let k = day.ids.length;
+  while (k > 0 && fromAddon.has(day.ids[k - 1])) k--;
+  const next: PlanDay = { ...day, ids: [...day.ids.slice(0, k), id, ...day.ids.slice(k)] };
+  return { ...plan, days: plan.days.map((d, i) => (i === dayIdx ? next : d)) };
+}

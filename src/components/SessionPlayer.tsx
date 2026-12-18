@@ -627,8 +627,8 @@ export default function SessionPlayer() {
 }
 
 // ─── 종목 선택 시트 ─────────────────────────────────────────────────────────
-function ExercisePicker({
-  mode, currentId, usedKey, place, onClose, onPick,
+export function ExercisePicker({
+  mode, currentId, usedKey, place, onClose, onPick, sub,
 }: {
   mode: 'swap' | 'add';
   currentId: string;
@@ -637,6 +637,8 @@ function ExercisePicker({
   place: 'gym' | 'home';
   onClose: () => void;
   onPick: (id: string) => void;
+  /** 머리 아래 한 줄(없으면 운동 화면 문구) — 루틴 탭은 '이 요일에 추가됩니다' */
+  sub?: string;
 }) {
   useThemeMode();
   const insets = useSafeAreaInsets();
@@ -661,7 +663,7 @@ function ExercisePicker({
         <View style={{ flex: 1 }}>
           <Text style={p.title}>{mode === 'swap' ? '종목 교체' : '종목 추가'}</Text>
           <Text style={p.sub}>
-            {mode === 'swap' && cur ? tx('{n} → 다른 종목으로', { n: cur.n }) : '세션 맨 뒤에 추가됩니다'}
+            {sub ?? (mode === 'swap' && cur ? tx('{n} → 다른 종목으로', { n: cur.n }) : '세션 맨 뒤에 추가됩니다')}
           </Text>
         </View>
         <PressableScale style={p.close} onPress={onClose}>

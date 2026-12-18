@@ -2157,5 +2157,10 @@
  "다음 체크인": "Next check-in",
  "휴식 {t} · 다음 {v}세트": "Rest {t} · next: set {v}",
  "세트 {a}/{b}": "Sets {a}/{b}",
- "{PART_LABEL} (지금)": "{PART_LABEL} (current)"
+ "{PART_LABEL} (지금)": "{PART_LABEL} (current)",
+ "{name} 빼기": "Remove {name}",
+ "이 요일 루틴에서 뺍니다. 아래 '+ 종목 추가'로 다시 넣을 수 있어요.": "Removes it from this day. You can add it back with '+ Add exercise' below.",
+ "+ 종목 추가": "+ Add exercise",
+ "빼기": "Remove",
+ "{name}에 추가됩니다": "Will be added to {name}"
 }
