@@ -1,118 +1,19 @@
 /**
  * 사진으로 기록(맥스, 2026-12-15) — 음식 사진에서 음식 이름 · 양만 AI 가 고르고, 숫자는 서버 표가 정한다.
  *
- * 코치 식단 카드와 같은 원칙: AI 는 "무엇이 얼마나" 만. kcal · 단백질은 요리표(아래 DISHES) → 식품표(coachMeal FOODS)
- * 순으로 찾아 계산하고, 두 표 어디에도 없는 음식만 AI 가 적은 100g 당 어림값을 쓰고 approx 표시.
+ * 코치 식단 카드와 같은 원칙: AI 는 "무엇이 얼마나" 만. kcal · 단백질은 음식표(foodDb.ts — 식약처 식품영양성분 DB 로 만든
+ * 일반 이름 2만여 개 + 브랜드 메뉴 · 상품 20만여 개, 12/19) → 식품표(coachMeal FOODS) 순으로 찾아 계산하고,
+ * 어디에도 없는 음식만 AI 가 적은 100g 당 어림값을 쓰고 approx 표시.
  * 사진만 보고 양을 어림하므로 합계는 범위(lo ~ hi)로 함께 준다 — 화면은 '추정' 배지를 단다.
- * 사진은 저장하지 않는다(요청 안에서만 쓰고 버린다). 표의 숫자는 1인분 대표값 어림 — 밀프 검수 대상.
+ * 사진은 저장하지 않는다(요청 안에서만 쓰고 버린다).
  */
-import { lookupFood } from './coachMeal';
-
-/** 요리 — 100g(ml) 당 kcal · 단백질 g. piece 가 있으면 그 단위 1 의 무게(g) */
-interface Dish {
-  keys: string[];
-  kcal: number;
-  p: number;
-  piece?: { u: string; g: number };
-  /** 마실 것(ml) */
-  ml?: boolean;
-}
-
-// 찾기는 bestKey(이름 끝에 가까운 열쇠말 → 긴 열쇠말). 표 순서는 이제 결과에 상관없다
-const DISHES: Dish[] = [
-  { keys: ['김치찌개'], kcal: 55, p: 4 },
-  { keys: ['된장찌개'], kcal: 45, p: 3.5 },
-  { keys: ['순두부찌개', '순두부'], kcal: 60, p: 4.5 },
-  { keys: ['부대찌개'], kcal: 110, p: 5.5 },
-  { keys: ['미역국'], kcal: 25, p: 2 },
-  { keys: ['갈비탕'], kcal: 70, p: 6 },
-  { keys: ['설렁탕', '곰탕'], kcal: 55, p: 5 },
-  { keys: ['육개장'], kcal: 55, p: 4.5 },
-  { keys: ['삼계탕'], kcal: 120, p: 11 },
-  { keys: ['감자탕', '뼈해장국'], kcal: 95, p: 7 },
-  { keys: ['마라탕'], kcal: 90, p: 5 },
-  { keys: ['국밥', '순대국', '돼지국밥'], kcal: 75, p: 5 },
-  { keys: ['김치볶음밥'], kcal: 170, p: 4.5 },
-  { keys: ['볶음밥'], kcal: 180, p: 5 },
-  { keys: ['비빔밥'], kcal: 150, p: 5 },
-  { keys: ['덮밥'], kcal: 160, p: 6 },
-  { keys: ['카레'], kcal: 140, p: 3.5 },
-  { keys: ['김밥'], kcal: 145, p: 4.5, piece: { u: '줄', g: 230 } },
-  { keys: ['초밥'], kcal: 150, p: 7, piece: { u: '개', g: 30 } },
-  { keys: ['제육볶음', '제육'], kcal: 200, p: 14 },
-  { keys: ['불고기'], kcal: 165, p: 14 },
-  { keys: ['닭갈비'], kcal: 160, p: 13 },
-  { keys: ['오징어볶음'], kcal: 120, p: 12 },
-  { keys: ['삼겹살'], kcal: 330, p: 17 },
-  { keys: ['목살'], kcal: 260, p: 18 },
-  { keys: ['갈비'], kcal: 280, p: 17 },
-  { keys: ['족발'], kcal: 220, p: 20 },
-  { keys: ['보쌈', '수육'], kcal: 250, p: 18 },
-  { keys: ['돈까스', '돈가스', '카츠'], kcal: 280, p: 13 },
-  { keys: ['탕수육'], kcal: 230, p: 9 },
-  { keys: ['샐러드'], kcal: 100, p: 6 },
-  { keys: ['양념치킨'], kcal: 300, p: 15, piece: { u: '조각', g: 90 } },
-  { keys: ['후라이드', '프라이드', '치킨'], kcal: 290, p: 17, piece: { u: '조각', g: 90 } },
-  { keys: ['떡볶이'], kcal: 160, p: 3 },
-  { keys: ['순대'], kcal: 230, p: 9 },
-  { keys: ['튀김'], kcal: 280, p: 6, piece: { u: '개', g: 40 } },
-  { keys: ['라면', '라멘'], kcal: 100, p: 2, piece: { u: '개', g: 500 } },
-  { keys: ['짜장면', '자장면'], kcal: 120, p: 4 },
-  { keys: ['짬뽕'], kcal: 80, p: 4.5 },
-  { keys: ['냉면'], kcal: 100, p: 3.5 },
-  { keys: ['칼국수'], kcal: 85, p: 3.5 },
-  { keys: ['쌀국수'], kcal: 70, p: 4 },
-  { keys: ['우동'], kcal: 85, p: 3 },
-  { keys: ['파스타', '스파게티'], kcal: 160, p: 5.5 },
-  { keys: ['피자'], kcal: 270, p: 11, piece: { u: '조각', g: 120 } },
-  { keys: ['햄버거', '버거'], kcal: 250, p: 12, piece: { u: '개', g: 220 } },
-  { keys: ['샌드위치'], kcal: 230, p: 10, piece: { u: '개', g: 200 } },
-  { keys: ['만두'], kcal: 210, p: 8, piece: { u: '개', g: 30 } },
-  { keys: ['계란후라이', '달걀프라이', '계란프라이'], kcal: 196, p: 13.6, piece: { u: '개', g: 46 } },
-  { keys: ['계란말이'], kcal: 160, p: 11 },
-  { keys: ['회', '생선회'], kcal: 120, p: 20 },
-  { keys: ['떡'], kcal: 220, p: 4 },
-  { keys: ['케이크'], kcal: 330, p: 5, piece: { u: '조각', g: 100 } },
-  { keys: ['도넛'], kcal: 420, p: 5, piece: { u: '개', g: 60 } },
-  { keys: ['과자', '칩'], kcal: 520, p: 6 },
-  { keys: ['빵'], kcal: 280, p: 8 },
-  { keys: ['아메리카노', '블랙커피'], kcal: 2, p: 0.1, ml: true },
-  { keys: ['라떼'], kcal: 50, p: 2.7, ml: true },
-  { keys: ['제로콜라', '제로 콜라', '제로사이다'], kcal: 0, p: 0, ml: true },
-  { keys: ['콜라', '사이다', '탄산음료'], kcal: 43, p: 0, ml: true },
-  { keys: ['맥주'], kcal: 43, p: 0.4, ml: true },
-  { keys: ['소주'], kcal: 110, p: 0, ml: true },
-];
+import { isFoodsExact, lookupFoodTail as lookupFood } from './coachMeal';
+import { findFood } from './foodDb';
 
 const PIECE_UNITS = ['개', '조각', '줄', '장', '스쿱', '큰술'];
 export const PHOTO_UNITS = ['g', 'ml', ...PIECE_UNITS] as const;
-
-/**
- * 요리표 찾기 — 이름 안에 든 열쇠말 중 '이름 끝에 가장 가깝게 끝나는 것', 같으면 '가장 긴 것'(12/19).
- * 한국어 음식 이름은 뒤가 본체라(치킨버거 = 버거, 참치김밥 = 김밥, 회오리감자 = 감자) 표 순서로 먼저 맞는 것을 고르던 방식은
- * 치킨버거 → 치킨, 회오리감자 → 회 처럼 엉뚱한 줄을 골랐다. 김치볶음밥은 '김치볶음밥 · 볶음밥 · 밥'이 모두 끝에서 끝나 가장 긴 줄이 이긴다.
- */
-export function bestKey<T extends { keys: readonly string[] }>(rows: readonly T[], name: string): T | undefined {
-  const n = name.replace(/\s+/g, '');
-  let best: T | undefined;
-  let bestEnd = -1;
-  let bestLen = -1;
-  for (const r of rows) {
-    for (const k0 of r.keys) {
-      const k = k0.replace(/\s+/g, '');
-      if (!k) continue;
-      const at = n.lastIndexOf(k);
-      if (at < 0) continue;
-      const end = at + k.length;
-      if (end > bestEnd || (end === bestEnd && k.length > bestLen)) { best = r; bestEnd = end; bestLen = k.length; }
-    }
-  }
-  return best;
-}
-
-function findDish(name: string): Dish | undefined {
-  return bestKey(DISHES, name);
-}
+/** 식품표(coachMeal)가 맡는 단위 — 보충제 스쿱 · 땅콩버터 큰술 · 빵 장은 그 표의 1 단위 값 그대로 */
+const FOOD_TABLE_UNITS = ['스쿱', '큰술', '장'];
 
 export interface PhotoItem {
   n: string;
@@ -143,19 +44,43 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
 /** 단위 1 당 값 — 표에서 찾고, 없으면 AI 의 100g 당 어림값(fallback). 못 정하면 null */
-function perUnit(n: string, u: string, fallback?: { kcal100: number; p100: number }): { k1: number; p1: number; approx?: boolean } | null {
-  const d = findDish(n);
+/** 음식표에서 찾되, 이 단위로 쓰면 안 되는 줄은 버린다 — 마른 면을 g 로(라면 500g × 마른 면 값),
+ *  이름 끝만 맞은 마실 것을 g 로(첵스초코 40g → 초코 라떼) */
+function dbFor(n: string, u: string) {
+  const d = findFood(n);
+  if (!d) return undefined;
+  // 이름이 식품표 열쇠와 딱 같으면 식품표가 낫다 — 피넛버터 g → 땅콩버터(식품표), 음식표 이름 끝 '버터' 아님
+  if (!d.exact && isFoodsExact(n)) return undefined;
+  // 마른 면 상품을 g 로(삶은 그릇 무게) — 이름 끝 일반 이름(신라면 → 라면, 불닭볶음면 → 볶음면: 삶은 값)으로
+  if (d.dry && (u === 'g' || u === 'ml')) return findFood(n, { tailOnly: true });
+  if (!d.exact && d.ml && u === 'g') return undefined;
+  // 마실 것으로 적었는데(ml) 표의 줄이 기름진 먹을 것이면 이름만 같은 다른 것(말차그린 음료 ↔ 초콜릿 과자 '말차그린')
+  if (u === 'ml' && !d.ml && d.kcal > 250 && !/(유|오일|기름|소스|시럽|꿀|드레싱|청|잼|버터|마요|케첩|크림)$/.test(n.replace(/\s+/g, ''))) return undefined;
+  return d;
+}
+
+/** 오트밀 · 귀리 큰 그릇 — 식품표는 마른 귀리(1g 3.8kcal)라 익힌 한 그릇(250g)에 쓰면 3~5배가 된다. 120g 넘으면 AI 어림으로 */
+const COOKED_GRAIN = /(오트밀|귀리|오트)(?!.*(가루|분말|바|쿠키|우유|밀크|음료|라떼))/;
+
+function perUnit(n: string, u: string, fallback?: { kcal100: number; p100: number }, q = 0): { k1: number; p1: number; approx?: boolean } | null {
+  if (u === 'g' && q > 120 && fallback && COOKED_GRAIN.test(n.replace(/\s+/g, '')) && !findFood(n)?.exact) {
+    return { k1: clamp(fallback.kcal100, 0, 900) / 100, p1: clamp(fallback.p100, 0, 90) / 100, approx: true };
+  }
+  const f = lookupFood(n, u);
+  if (f && f.unit === u && FOOD_TABLE_UNITS.includes(u)) return { k1: f.kcal, p1: f.p };
+  const d = dbFor(n, u);
   if (d) {
     if (u === 'g' || u === 'ml') return { k1: d.kcal / 100, p1: d.p / 100 };
-    if (d.piece) return { k1: (d.kcal * d.piece.g) / 100, p1: (d.p * d.piece.g) / 100 };
+    if (d.exact && d.piece && d.piece.u === u) return { k1: (d.kcal * d.piece.g) / 100, p1: (d.p * d.piece.g) / 100 };
+    // 음식표의 100g 값 × 식품표의 1개 무게(계란 · 바나나 · 사과)
+    if (f && f.unit === u && f.grams) return { k1: (d.kcal * f.grams) / 100, p1: (d.p * f.grams) / 100 };
   }
-  const f = lookupFood(n);
   if (f) {
     if (u === f.unit) return { k1: f.kcal, p1: f.p };
     if (f.grams && (u === 'g' || u === 'ml')) return { k1: f.kcal / f.grams, p1: f.p / f.grams };
     if ((f.unit === 'g' || f.unit === 'ml') && (u === 'g' || u === 'ml')) return { k1: f.kcal, p1: f.p };
   }
-  // 표에 없는 음식(브랜드 메뉴 등) — AI 의 100g 당 어림값. 개 · 조각 단위면 무게를 모르니 g 로만 받는다(normalizePhotoItem 이 맞춤)
+  // 표에 없는 음식 — AI 의 100g 당 어림값. 개 · 조각 단위면 무게를 모르니 g 로만 받는다(normalizePhotoItem 이 맞춤)
   if (fallback && (u === 'g' || u === 'ml')) {
     return { k1: clamp(fallback.kcal100, 0, 900) / 100, p1: clamp(fallback.p100, 0, 90) / 100, approx: true };
   }
@@ -163,17 +88,22 @@ function perUnit(n: string, u: string, fallback?: { kcal100: number; p100: numbe
 }
 
 /** 이 이름 · 단위에 맞는 단위 — 조각 단위가 표에 없으면 g 로 */
-function unitFor(n: string, u0: string, gEstimate: number): { u: string; q?: number } {
+function unitFor(n: string, u0: string, gEstimate: number): { u: string; q?: number; aiOnly?: boolean } {
   const u = (PHOTO_UNITS as readonly string[]).includes(u0) ? u0 : 'g';
   if (u === 'g' || u === 'ml') {
-    const d = findDish(n);
-    return { u: d?.ml ? 'ml' : u };
+    const d = findFood(n);
+    return { u: d?.exact && d.ml ? 'ml' : u };
   }
-  const d = findDish(n);
-  if (d?.piece) return { u: d.piece.u };
-  const f = lookupFood(n);
+  const f = lookupFood(n, u);
+  if (f && f.unit === u && FOOD_TABLE_UNITS.includes(u)) return { u };
+  const d = findFood(n);
+  // 표의 조각 단위는 AI 단위와 같을 때만 — 다르면(김밥 8조각 ↔ 표 '줄', 토스트 2조각 ↔ 표 '개') 개수를 그대로 옮기면 몇 배가 된다
+  if (d?.exact && d.piece && d.piece.u === u) return { u };
   if (f && f.unit === u) return { u };
-  if (f && f.grams && f.unit !== 'g' && f.unit !== 'ml') return { u: f.unit };
+  // 마실 것을 '1개'로 적었으면 AI 의 무게 어림을 ml 로(메가커피 아이스아메리카노 1개)
+  if (d?.ml && Number.isFinite(gEstimate)) return { u: 'ml', q: gEstimate };
+  // 1개 무게를 모르는 라면 상품 — AI 의 g 어림이 마른 면(110g)인지 끓인 그릇(500g)인지 몰라 표 값을 쓰지 않는다
+  if (d?.dry) return { u: 'g', q: gEstimate, aiOnly: true };
   // 개수 단위를 모르는 음식 — AI 가 같이 적은 g 어림으로
   return { u: 'g', q: gEstimate };
 }
@@ -185,13 +115,16 @@ export function normalizePhotoItem(raw: unknown): PhotoItem | null {
   const q0 = Number(r.q);
   const g = Number(r.g);
   if (!n || !Number.isFinite(q0) || q0 <= 0) return null;
-  const { u, q: qOverride } = unitFor(n, String(r.u ?? '').trim(), Number.isFinite(g) && g > 0 ? g : NaN);
+  const { u, q: qOverride, aiOnly } = unitFor(n, String(r.u ?? '').trim(), Number.isFinite(g) && g > 0 ? g : NaN);
   const qRaw = qOverride ?? q0;
   if (!Number.isFinite(qRaw) || qRaw <= 0) return null;
   const q = u === 'g' || u === 'ml' ? clamp(Math.round(qRaw / 5) * 5 || 5, 5, 3000) : clamp(Math.round(qRaw * 2) / 2 || 0.5, 0.5, 40);
   const kcal100 = Number(r.kcal100);
   const p100 = Number(r.p100);
-  const per = perUnit(n, u, Number.isFinite(kcal100) ? { kcal100, p100: Number.isFinite(p100) ? p100 : 0 } : undefined);
+  const fb = Number.isFinite(kcal100) ? { kcal100, p100: Number.isFinite(p100) ? p100 : 0 } : undefined;
+  const per = aiOnly
+    ? fb && { k1: clamp(fb.kcal100, 0, 900) / 100, p1: clamp(fb.p100, 0, 90) / 100, approx: true as const }
+    : perUnit(n, u, fb, q);
   if (!per) return null;
   const sure = r.sure === 'high' || r.sure === 'low' ? r.sure : 'mid';
   return {
@@ -278,7 +211,7 @@ export const PHOTO_SYSTEM = `너는 음식 사진을 보고 "무엇이 얼마나
 규칙
 - food: 사진에 먹을 것(음식 · 음료)이 보이면 true. 사람 · 풍경 · 글자만 있으면 false 에 items 는 [].
 - items: 보이는 음식마다 하나(최대 8개). 한 그릇에 담긴 요리는 요리 하나로(김치찌개를 김치 · 두부 · 돼지고기로 나누지 않는다). 반찬은 따로.
-- n: 한국어로, 흔히 부르는 이름. 포장지 · 간판에 브랜드나 메뉴 이름이 읽히면 그 이름(예: "맥도날드 빅맥"). 짐작으로 브랜드를 지어내지 않는다.
+- n: 한국어로, 흔히 부르는 이름. 포장지 · 간판에 브랜드나 메뉴 이름이 읽히면 그 이름(예: "맥도날드 빅맥"), 편의점 · 마트 상품은 포장지의 상품 이름 그대로. 짐작으로 브랜드를 지어내지 않는다.
 - q · u: 사진에 보이는 양. u 는 g · ml(마실 것) · 개 · 조각 · 줄(김밥) · 장 · 스쿱 · 큰술. 셀 수 있으면 개수(치킨 3조각, 김밥 1줄, 계란 2개), 아니면 g.
   그릇 크기 · 수저 · 손을 기준으로 어림한다. 보통 1인분: 공기밥 210g, 찌개 · 국 1그릇 400g, 면 요리 1그릇 600g, 볶음 · 구이 반찬 1인분 200g.
 - g: 그 양의 무게(g) 어림 — u 가 g 면 q 와 같게.

@@ -66,7 +66,7 @@ const FOODS: Food[] = [
   { keys: ['소고기', '우둔', '홍두깨'], unit: 'g', kcal: 1.3, p: 0.22 },
   { keys: ['돼지 안심', '돼지안심', '안심'], unit: 'g', kcal: 1.2, p: 0.21 },
   { keys: ['프로틴', '단백질 쉐이크', '쉐이크', '웨이'], unit: '스쿱', kcal: 120, p: 24, grams: 30 },
-  { keys: ['땅콩버터'], unit: '큰술', kcal: 94, p: 4, grams: 16 },
+  { keys: ['땅콩버터', '피넛버터', '피넛 버터'], unit: '큰술', kcal: 94, p: 4, grams: 16 },
   { keys: ['아몬드', '견과'], unit: 'g', kcal: 5.79, p: 0.21 },
   { keys: ['통밀빵', '호밀빵'], unit: '장', kcal: 90, p: 4, grams: 35 },
   { keys: ['식빵'], unit: '장', kcal: 95, p: 3, grams: 35 },
@@ -102,6 +102,36 @@ function lookup(name: string): Food | undefined {
 /** 식품표 찾기(사진으로 기록 — photoMeal.ts 가 요리표 다음에 쓴다) */
 export function lookupFood(name: string): { unit: string; kcal: number; p: number; grams?: number } | undefined {
   return lookup(name);
+}
+
+/**
+ * 사진 기록용 식품표 찾기(12/19) — 한국어 이름은 식품표 이름이 '끝'에 올 때만 맞는다.
+ * 이름 안 어디든 맞추면 서브웨이 → 웨이(단백질 1스쿱), 프로틴바 → 프로틴 스쿱, 계란빵 → 계란 1개 50g 같은 오답이 난다.
+ * 한글이 없는 이름(영어 · 일본어 답)은 원래 찾기 그대로.
+ */
+export function lookupFoodTail(name: string, u?: string): { unit: string; kcal: number; p: number; grams?: number } | undefined {
+  const n = name.replace(/\s+/g, '');
+  if (!/[가-힣]/.test(n)) return lookup(name);
+  const names = n.length > 2 && n.endsWith('살') ? [n, n.slice(0, -1)] : [n]; // 우둔살 = 우둔
+  // 말린 것(말린 고구마 · 건바나나)은 이름이 딱 맞을 때만 — 이름 끝 생것 값으로 계산하면 3~5배 적게 나온다
+  const dried = /^(말린|마른|반건조|건조|건(?!강|더기))/.test(n);
+  const powder = /파우더|가루|분말/.test(n);
+  return FOODS.find((f) => {
+    // 단백질 가루 1스쿱 줄은 AI 단위가 스쿱일 때만(이름에 파우더 · 가루가 있으면 g 도) —
+    // 프로틴 쉐이크 500ml · 딸기 쉐이크 1개 · 서브웨이(…웨이)를 가루 값(1g 4kcal)으로 계산하면 몇 배가 된다(12/19 독립 검수)
+    if (f.unit === '스쿱' && u !== undefined && u !== '스쿱' && !(powder && u === 'g')) return false;
+    return f.keys.some((k0) => {
+      const k = k0.replace(/\s+/g, '');
+      // 앞말은 2자 이하일 때만(삶은 · 생) — 소고기안심 → 돼지 '안심', 오버나이트오트밀 → 마른 귀리 같은 오답 막기. 스쿱으로 적은 단백질은 앞말 상관없이
+      return names.some((x) => x === k || (!dried && x.endsWith(k) && (x.length - k.length <= 2 || (f.unit === '스쿱' && u === '스쿱'))));
+    });
+  });
+}
+
+/** 이름이 식품표 열쇠와 딱 같은가(피넛버터 · 땅콩버터) — 같으면 음식표의 이름 끝 맞춤보다 식품표가 낫다 */
+export function isFoodsExact(name: string): boolean {
+  const n = name.replace(/\s+/g, '');
+  return FOODS.some((f) => f.keys.some((k) => k.replace(/\s+/g, '') === n));
 }
 
 /** 표의 단위로 바꾼 양. 바꿀 수 없으면 NaN */
