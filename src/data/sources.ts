@@ -66,4 +66,12 @@ export const SOURCES: SourceItem[] = [
       { cite: 'WHO Expert Consultation. Lancet. 2004;363(9403):157-163.', url: 'https://doi.org/10.1016/S0140-6736(03)15268-3' },
     ],
   },
+  {
+    // 2026-12-19 — 사진으로 기록이 공식 음식표(functions/data/foodDb.json.gz)로 계산한다. 자료 이용 조건: 출처 표시
+    what: '음식 사진 칼로리 · 단백질',
+    how: '사진 속 음식 이름을 식품의약품안전처 식품영양성분 데이터베이스(음식 · 가공식품 · 원재료성 식품)에서 찾아 100g당 값으로 계산합니다. 표에 없는 음식은 AI 어림값이며 화면에 따로 표시합니다.',
+    refs: [
+      { cite: '식품의약품안전처. 식품영양성분 데이터베이스.', url: 'https://various.foodsafetykorea.go.kr/nutrient/' },
+    ],
+  },
 ];
