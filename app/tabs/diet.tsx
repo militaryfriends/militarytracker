@@ -208,7 +208,6 @@ export default function DietScreen() {
         {/* 오늘 먹은 것 — 사진으로 기록(맥스). 숫자는 서버 표로 계산한 추정값 */}
         <View style={s.sectionRow}>
           <Text style={s.sectionLabel}>오늘 먹은 것</Text>
-          {!canPhoto && <ProBadge style={{ marginBottom: 12 }} label="맥스" />}
         </View>
         {todayMeals.length > 0 && (
           <View style={s.eatCard}>
@@ -253,12 +252,22 @@ export default function DietScreen() {
             })}
           </View>
         )}
-        <PressableScale scaleTo={PRESS_SCALE.card} style={s.photoBtn} onPress={() => router.push(canPhoto ? '/meal' : '/subscribe?f=photo_meal')}
+        <PressableScale scaleTo={PRESS_SCALE.card} style={[s.photoBtn, { marginBottom: 10 }]} onPress={() => router.push(canPhoto ? '/meal' : '/subscribe?f=photo_meal')}
           accessibilityRole="button">
           <Ionicons name="camera-outline" size={20} color={colors.ink} />
           <View style={{ flex: 1 }}>
             <Text style={s.linkTitle}>사진으로 기록</Text>
             <Text style={s.linkSub}>{canPhoto ? t('찍으면 음식 · 양을 어림해 칼로리를 추정해요') : t('맥스 요금제 — 찍으면 칼로리를 추정해 기록해요')}</Text>
+          </View>
+          <Text style={s.basisChev}>›</Text>
+        </PressableScale>
+
+        {/* 식사 가이드(12/21) — 집밥 · 자취 · 편의점 · 프랜차이즈 · 식당에서 이번 끼니에 뭘 얼마나. 고른 조합은 그대로 기록된다 */}
+        <PressableScale scaleTo={PRESS_SCALE.card} style={s.photoBtn} onPress={() => router.push('/eat')} accessibilityRole="button">
+          <Ionicons name="restaurant-outline" size={20} color={colors.ink} />
+          <View style={{ flex: 1 }}>
+            <Text style={s.linkTitle}>어디서 먹어요?</Text>
+            <Text style={s.linkSub}>{t('집밥 · 편의점 · 프랜차이즈에서 내 기준에 맞는 조합을 골라 기록해요')}</Text>
           </View>
           <Text style={s.basisChev}>›</Text>
         </PressableScale>

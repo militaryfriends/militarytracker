@@ -241,6 +241,7 @@ export default function RootLayout() {
         <Stack.Screen name="browse" />
         <Stack.Screen name="sources" />
         <Stack.Screen name="meal" />
+        <Stack.Screen name="eat" />
         <Stack.Screen name="subscribe" options={{ presentation: 'modal' }} />
       </Stack>
       </MobileFrame>
