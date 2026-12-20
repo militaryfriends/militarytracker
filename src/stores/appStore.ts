@@ -10,7 +10,7 @@ import {
   BodyAnalysis, BodyProject, Checkin,
 } from '../types';
 import { exById } from '../data/exercises';
-import { mergeRest, nudgePlan, prefsOf, restFor, validRest, withRest, withoutRest, REST_FALLBACK, type RestByUser } from '../utils/restPref';
+import { mergeRest, nudgePlan, prefsOf, rememberedRest, restFor, validRest, withRest, withoutRest, REST_FALLBACK, type RestByUser } from '../utils/restPref';
 import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
 import { localDate } from '../services/workoutService';
 import { bestSet } from '../utils/stats';
@@ -45,7 +45,7 @@ export interface SessionState {
    * 지금(마지막) 휴식이 어느 종목의 몇 초짜리인지(12/21) — ±15초를 누르면 이 종목의 휴식으로 기억한다.
    * 옛 저장본에는 없다(그때는 지금 보는 종목으로 본다).
    */
-  restOf?: { id: string; sec: number } | null;
+  restOf?: { id: string; sec: number; start?: number } | null;
   /**
    * '완료'를 처음 누른 시각(ISO, 12/21) — 기록의 createdAt(= 문서 id)으로 쓴다. 저장 중 앱이 꺼져
    * 복구된 세션을 다시 완료해도 같은 문서를 덮어써 같은 운동이 두 번 기록되지 않는다.
@@ -513,7 +513,7 @@ export const useAppStore = create<AppState>()(
           session: {
             ...s, data, lastActiveAt: Date.now(),
             restEndsAt: justDone ? Date.now() + restSec * 1000 : s.restEndsAt,
-            restOf: justDone ? { id: exId, sec: restSec } : s.restOf,
+            restOf: justDone ? { id: exId, sec: restSec, start: restSec } : s.restOf,
           },
         });
       },
@@ -562,11 +562,19 @@ export const useAppStore = create<AppState>()(
         const base = id ? exById(id)?.rest ?? REST_FALLBACK : REST_FALLBACK;
         const planned = of?.sec ?? (id ? restFor(prefsOf(get().restByUser, uid), id, base) : base);
         const plan = nudgePlan(left, planned, delta);
-        // 건너뛰기와 같다 — 기억은 바꾸지 않는다
-        if (!plan) { set({ session: { ...s, restEndsAt: null } }); return; }
+        // 건너뛰기와 같다 — 이번 휴식에서 줄여 온 것은 '건너뛰려던 것'으로 보고, 기억을 이 휴식이 시작할 때 값으로 되돌린다
+        if (!plan) {
+          const start = of && validRest(of.start) ? of.start : null;
+          set({
+            session: { ...s, restEndsAt: null },
+            ...(id && uid && start != null ? { restByUser: withRest(get().restByUser, uid, id, start, base) } : {}),
+          });
+          return;
+        }
         set({
-          session: { ...s, restEndsAt: Date.now() + plan.left * 1000, ...(id ? { restOf: { id, sec: plan.planned } } : {}) },
-          ...(id && uid ? { restByUser: withRest(get().restByUser, uid, id, plan.planned, base) } : {}),
+          session: { ...s, restEndsAt: Date.now() + plan.left * 1000, ...(id ? { restOf: { id, sec: plan.planned, start: of?.start ?? planned } } : {}) },
+          // 기억은 권장값의 절반까지만 내려간다(rememberedRest) — 이번 휴식의 남은 시간은 위에서 그대로 줄었다
+          ...(id && uid ? { restByUser: withRest(get().restByUser, uid, id, rememberedRest(plan.planned, base), base) } : {}),
         });
       },
 
