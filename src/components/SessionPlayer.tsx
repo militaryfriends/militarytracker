@@ -21,8 +21,11 @@ import { persistLog } from '../services/sync';
 import { useCountdown, useElapsed } from '../hooks/useCountdown';
 import { useKeyboardInset } from '../hooks/useKeyboardInset';
 import { bestSet, fmtClock, fmtSetDetail, lastSetsOf, personalBest, prIdsIn, setScore } from '../utils/stats';
+import { isSuggestOff, offerToday, suggestNext, WEIGHT_STEP } from '../utils/progression';
+import { exerciseHistory, HISTORY_MIN } from '../utils/exHistory';
 import type { SetDetail } from '../types';
 import ExerciseMedia from './ExerciseMedia';
+import ExHistoryPanel from './ExHistoryPanel';
 import { cancelRestAlert, scheduleRestAlert } from '../services/reminders';
 import { ProgressRing } from '../ui/ProgressRing';
 import { useScreenSize } from '../ui/screenSize';
@@ -114,6 +117,9 @@ export default function SessionPlayer() {
   const toggleSet = useAppStore((s) => s.toggleSet);
   const addSet = useAppStore((s) => s.addSet);
   const removeSet = useAppStore((s) => s.removeSet);
+  // 증량 제안(12/21) — [적용]은 아직 안 한 세트의 무게만 바꾸고, 닫으면 이번 운동에서는 그 종목에 다시 안 뜬다
+  const applyWeight = useAppStore((s) => s.applyWeight);
+  const hideSuggest = useAppStore((s) => s.hideSuggest);
   const goToEx = useAppStore((s) => s.goToEx);
   const moveEx = useAppStore((s) => s.moveEx);
   const stopRest = useAppStore((s) => s.stopRest);
@@ -140,6 +146,12 @@ export default function SessionPlayer() {
   const [livePr, setLivePr] = useState<{ ex: string; si: number; prev: SetDetail; now: SetDetail } | null>(null);
   const prTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (prTimer.current) clearTimeout(prTimer.current); }, []);
+  // 종목별 지난 기록(12/21) — '지난 기록' 줄을 누르면 최근 6일이 펼쳐진다. 기기에 있는 기록(logs)만 쓴다.
+  // 펼친 종목의 id 를 들고 있어, 다른 종목으로 넘어가면 접힌 채로 시작한다
+  const [histOpen, setHistOpen] = useState<string | null>(null);
+  const curExId = session?.data[session.exIdx]?.id ?? '';
+  const history = useMemo(() => exerciseHistory(logs, curExId), [logs, curExId]);
+  const upBeforeHist = useRef<boolean | null>(null);
   const wasResting = useRef(false);
   // 키패드가 뜨면 영상을 작게 — 고정 영상 + 키패드에 세트 칸이 눌려 안 보이지 않게
   const [kb, setKb] = useState(false);
@@ -323,6 +335,25 @@ export default function SessionPlayer() {
   // 이 종목의 휴식 — 권장값(baseRest)과 내가 맞춰 둔 값(myRest). 다르면 되돌리기를 보인다
   const baseRest = rx?.rest ?? REST_FALLBACK;
   const myRest = restFor(prefsOf(restByUser, ownerUid), cur.id, baseRest);
+  // 증량 제안 — 지난번 이 종목을 같은 무게로, 모든 세트에서 목표 횟수까지 채웠을 때만(src/utils/progression.ts).
+  // 제안일 뿐 — [적용]을 누르기 전에는 아무것도 바꾸지 않는다
+  const sug = rx && last ? suggestNext(last.detail, rx.reps) : null;
+  const showSug = !!sug && !isSuggestOff(session.suggestOff, cur.id) && offerToday(sug, cur.sets);
+  // 지난 기록 펼치기 — 기록이 2일 이상일 때만 누를 수 있다(그보다 적으면 예전 한 줄 그대로)
+  const canHist = history.length >= HISTORY_MIN;
+  const histShown = canHist && histOpen === cur.id;
+  /** 펼칠 때 시트를 올려 자리를 만들고(영상은 작은 칸으로), 접으면 펼치기 전 자리로 돌아간다 — 키패드와 같은 방식 */
+  function toggleHist() {
+    if (histShown) {
+      setHistOpen(null);
+      if (upBeforeHist.current === false) settle(0, 0, true);
+      upBeforeHist.current = null;
+      return;
+    }
+    upBeforeHist.current = upRef.current;
+    settle(1, 0, true);
+    setHistOpen(cur.id);
+  }
 
   /**
    * ✓ — 빈 칸은 지난 기록(placeholder)으로 채우고 완료한다.
@@ -484,6 +515,16 @@ export default function SessionPlayer() {
       { text: '종료', style: 'destructive', onPress: handleFinish },
     ]);
   }
+
+  // '지난 기록' 한 줄 — 누를 수 있을 때(기록 2일 이상)도, 아닐 때도 같은 글자
+  const lastLine = last ? (
+    <Text style={s.lastTxt} numberOfLines={1}>
+      지난 기록 <Text style={s.lastDate}>{last.date.slice(5)}</Text>{'  '}
+      <Text style={s.lastSets}>{last.detail.map(fmtSetDetail).join('  ')}</Text>
+    </Text>
+  ) : (
+    <Text style={s.lastEmpty}>이 종목의 첫 기록입니다</Text>
+  );
 
   return (
     <Animated.View style={[s.root, rootAnim]}>
@@ -656,16 +697,35 @@ export default function SessionPlayer() {
                 : tx('세트 {a}/{b}', { a: completedSets, b: cur.sets.length })}
             </Text>
           ) : null}
-          <View style={s.lastRow}>
-            {last ? (
-              <Text style={s.lastTxt} numberOfLines={1}>
-                지난 기록 <Text style={s.lastDate}>{last.date.slice(5)}</Text>{'  '}
-                <Text style={s.lastSets}>{last.detail.map(fmtSetDetail).join('  ')}</Text>
+          {canHist && !kb ? (
+            // 지난 기록이 2일 이상이면 이 줄을 눌러 최근 기록(막대 + 날짜별 한 줄)을 아래에 펼친다(12/21).
+            // 줄 높이는 예전과 같고(38), 누르는 자리는 아래 여백까지(hitSlop) 44pt 를 넘긴다
+            <PressableScale haptic="select" scaleTo={PRESS_SCALE.card} style={s.lastRow} hitSlop={{ top: 4, bottom: 8 }}
+              onPress={toggleHist} accessibilityRole="button" accessibilityState={{ expanded: histShown }}
+              accessibilityHint={histShown ? tx('지난 기록 접기') : tx('지난 기록 보기')}>
+              {lastLine}
+              <Ionicons name={histShown ? 'chevron-up' : 'chevron-down'} size={16} color={colors.mid} />
+            </PressableScale>
+          ) : (
+            <View style={s.lastRow}>{lastLine}</View>
+          )}
+          {histShown && !kb ? <ExHistoryPanel days={history} /> : null}
+          {/* 증량 제안 — 누르기 전에는 아무것도 바꾸지 않는다. 키패드가 떠 있을 땐 자리가 없어 숨긴다 */}
+          {sug && showSug && !kb ? (
+            <View style={s.sugBox}>
+              <Text style={s.sugTxt}>
+                {tx('지난번 {w}kg × {r}회를 모두 채웠어요. 오늘은 {next}kg 어때요?', { w: sug.from, r: sug.reps, next: sug.to })}
               </Text>
-            ) : (
-              <Text style={s.lastEmpty}>이 종목의 첫 기록입니다</Text>
-            )}
-          </View>
+              <PressableScale haptic="select" style={s.sugBtn} onPress={() => applyWeight(sug.to)}
+                accessibilityRole="button" accessibilityLabel={tx('남은 세트 무게를 {next}kg으로 바꾸기', { next: sug.to })}>
+                <Text style={s.sugBtnTxt}>적용</Text>
+              </PressableScale>
+              <PressableScale style={s.sugClose} onPress={() => hideSuggest(cur.id)}
+                accessibilityRole="button" accessibilityLabel={tx('제안 닫기')}>
+                <Ionicons name="close" size={16} color={colors.mid} />
+              </PressableScale>
+            </View>
+          ) : null}
           <Text style={s.sheetTitle}>세트 기록 · 체크를 길게 눌러 삭제</Text>
           {cur.sets.map((st, si) => {
             const ref = last?.detail[si];
@@ -723,9 +783,19 @@ export default function SessionPlayer() {
               </View>
             );
           })}
-          <PressableScale style={s.addSet} onPress={onAddSet} accessibilityRole="button">
-            <Text style={s.addSetTxt}>+ 세트 추가</Text>
-          </PressableScale>
+          {/* 세트 추가 · 지우기 — 지우기는 길게 누르기에만 있어 찾기 어려웠다(12/21). 맨 아래 세트를 지우고,
+              값이 있거나 완료한 세트면 길게 누르기와 같은 확인 창을 거친다(handleRemove). 세트가 하나뿐이면 안 보인다 */}
+          <View style={s.setTools}>
+            <PressableScale style={s.addSet} onPress={onAddSet} accessibilityRole="button">
+              <Text style={s.addSetTxt}>+ 세트 추가</Text>
+            </PressableScale>
+            {cur.sets.length > 1 ? (
+              <PressableScale style={s.addSet} onPress={() => handleRemove(cur.sets.length - 1)}
+                accessibilityRole="button" accessibilityLabel={tx('마지막 세트 삭제')}>
+                <Text style={s.addSetTxt}>− 마지막 세트 삭제</Text>
+              </PressableScale>
+            ) : null}
+          </View>
         </ScrollView>
 
         {/* 키패드가 떠 있을 때 — 고르고 있는 칸을 ±(무게 2.5kg · 횟수 1회). 이전/다음 줄 자리라 키패드 바로 위에 붙는다 */}
@@ -734,13 +804,14 @@ export default function SessionPlayer() {
             <Text style={s.stepLabel} numberOfLines={1}>
               {focusCell.f === 'w' ? tx('{v}세트 무게', { v: focusCell.si + 1 }) : tx('{v}세트 횟수', { v: focusCell.si + 1 })}
             </Text>
-            <PressableScale haptic="select" style={s.stepBtn} onPress={() => bump(focusCell.si, focusCell.f, focusCell.f === 'w' ? -2.5 : -1)}
+            {/* 무게 걸음은 증량 제안과 같은 값(WEIGHT_STEP = 2.5kg) — 바꾸면 아래 접근성 문구의 '2.5kg'도 같이 */}
+            <PressableScale haptic="select" style={s.stepBtn} onPress={() => bump(focusCell.si, focusCell.f, focusCell.f === 'w' ? -WEIGHT_STEP : -1)}
               accessibilityRole="button" accessibilityLabel={focusCell.f === 'w' ? tx('무게 2.5kg 줄이기') : tx('횟수 1회 줄이기')}>
-              <Text style={s.stepTxt}>{focusCell.f === 'w' ? '−2.5' : '−1'}</Text>
+              <Text style={s.stepTxt}>{focusCell.f === 'w' ? `−${WEIGHT_STEP}` : '−1'}</Text>
             </PressableScale>
-            <PressableScale haptic="select" style={s.stepBtn} onPress={() => bump(focusCell.si, focusCell.f, focusCell.f === 'w' ? 2.5 : 1)}
+            <PressableScale haptic="select" style={s.stepBtn} onPress={() => bump(focusCell.si, focusCell.f, focusCell.f === 'w' ? WEIGHT_STEP : 1)}
               accessibilityRole="button" accessibilityLabel={focusCell.f === 'w' ? tx('무게 2.5kg 늘리기') : tx('횟수 1회 늘리기')}>
-              <Text style={s.stepTxt}>{focusCell.f === 'w' ? '+2.5' : '+1'}</Text>
+              <Text style={s.stepTxt}>{focusCell.f === 'w' ? `+${WEIGHT_STEP}` : '+1'}</Text>
             </PressableScale>
           </View>
         ) : null}
@@ -927,14 +998,29 @@ const s = themed(() => StyleSheet.create({
   exPart: { fontSize: 12, color: colors.onMediaSub, marginTop: 3 },
   swapBtn: { borderWidth: 1, borderColor: colors.onMediaSub, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 7 },
   kbName: { fontSize: 13, fontWeight: '800', color: colors.ink, fontVariant: ['tabular-nums'] },
+  // 지난 기록 줄 — 기록이 2일 이상이면 오른쪽에 펼침 화살표가 붙고, 누르면 바로 아래에 ExHistoryPanel 이 펼쳐진다
   lastRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
     backgroundColor: colors.panel2, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10,
     borderWidth: 1, borderColor: colors.line,
   },
-  lastTxt: { fontSize: 12, color: colors.muted, textAlign: 'center' },
+  lastTxt: { flex: 1, minWidth: 0, fontSize: 12, color: colors.muted, textAlign: 'center' },
   lastDate: { color: colors.mid },
   lastSets: { color: colors.ink, fontWeight: '700' },
-  lastEmpty: { fontSize: 12, color: colors.muted, textAlign: 'center' },
+  lastEmpty: { flex: 1, fontSize: 12, color: colors.muted, textAlign: 'center' },
+  // 증량 제안 — 글 한 줄(길면 두 줄) + [적용] + 닫기. 빨강은 쓰지 않는다(지금 할 세트 · 큰 버튼에만)
+  sugBox: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: colors.panel2, borderRadius: 12, borderWidth: 1, borderColor: colors.line2,
+    paddingLeft: 14, paddingRight: 2, paddingVertical: 4,
+  },
+  sugTxt: { flex: 1, minWidth: 0, fontSize: 12.5, lineHeight: 18, color: colors.ink, paddingVertical: 4 },
+  sugBtn: {
+    minHeight: 44, minWidth: 56, paddingHorizontal: 14, borderRadius: 22,
+    borderWidth: 1, borderColor: colors.line2, alignItems: 'center', justifyContent: 'center',
+  },
+  sugBtnTxt: { fontSize: 13, fontWeight: '700', color: colors.ink },
+  sugClose: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
 
   // 가로 스크롤러: ScrollView 기본값이 flexShrink:1 이라 형제에 눌려 잘린다
   filmScroll: { flexGrow: 0, flexShrink: 0 },
@@ -1028,7 +1114,8 @@ const s = themed(() => StyleSheet.create({
   ckTxt: { fontSize: 16, color: colors.muted },
   ckDot: { width: 10, height: 10, borderRadius: 5, borderWidth: 1.5, borderColor: colors.muted },
   ckTxtDone: { color: colors.bg, fontWeight: '700' },
-  addSet: { paddingVertical: 10, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  setTools: { flexDirection: 'row', alignItems: 'center' },
+  addSet: { flex: 1, paddingVertical: 10, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   prLine: { fontSize: 12, fontWeight: '700', color: colors.ink, textAlign: 'right', paddingRight: 52, marginTop: 4 },
   stepRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 6 },
   stepLabel: { flex: 1, fontSize: 12, color: colors.muted },

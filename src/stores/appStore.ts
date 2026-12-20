@@ -12,6 +12,7 @@ import {
 import { exById } from '../data/exercises';
 import { mergeRest, nudgePlan, prefsOf, rememberedRest, restFor, validRest, withRest, withoutRest, REST_FALLBACK, type RestByUser } from '../utils/restPref';
 import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
+import { withOpenWeight, withSuggestOff } from '../utils/progression';
 import { localDate } from '../services/workoutService';
 import { bestSet } from '../utils/stats';
 import { applySalvage, mergeLateHydration, salvagePersisted } from '../utils/storeRecovery';
@@ -51,6 +52,11 @@ export interface SessionState {
    * 복구된 세션을 다시 완료해도 같은 문서를 덮어써 같은 운동이 두 번 기록되지 않는다.
    */
   finishingAt?: string;
+  /**
+   * 증량 제안을 닫았거나 적용한 종목 id(12/21) — 이번 운동에서는 그 종목에 다시 띄우지 않는다.
+   * 기기에만 있다(운동 기록 · 서버 문서에는 들어가지 않는다). 옛 저장본에는 없다.
+   */
+  suggestOff?: string[];
 }
 
 /** 중단된 세션을 복구할 최대 시간 — 이보다 오래되면 기록만 남기고 닫는다 */
@@ -147,6 +153,13 @@ interface AppState {
   toggleSet: (si: number) => void;
   addSet: () => void;
   removeSet: (si: number) => void;
+  /**
+   * 증량 제안 [적용](12/21) — 지금 종목의 아직 완료하지 않은 세트 무게만 kg 으로 바꾼다(완료한 세트 · 횟수는 그대로).
+   * 이번 운동에서는 그 종목에 제안을 다시 띄우지 않는다
+   */
+  applyWeight: (kg: number) => void;
+  /** 증량 제안 닫기 — 이번 운동에서는 이 종목에 다시 띄우지 않는다(세트는 건드리지 않는다) */
+  hideSuggest: (exId: string) => void;
   startRest: (sec: number) => void;
   stopRest: () => void;
   /** 진행 중인 휴식에 ±초 — left 는 화면에 보이는 남은 초. 남은 시간을 바꾸고, 그 종목의 휴식으로 기억한다 */
@@ -537,6 +550,20 @@ export const useAppStore = create<AppState>()(
             : ex
         );
         set({ session: { ...s, data } });
+      },
+
+      applyWeight: (kg) => {
+        const s = get().session;
+        const cur = s?.data[s.exIdx];
+        if (!s || !cur) return;
+        const data = s.data.map((ex, ei) => (ei === s.exIdx ? { ...ex, sets: withOpenWeight(ex.sets, kg) } : ex));
+        set({ session: { ...s, data, lastActiveAt: Date.now(), suggestOff: withSuggestOff(s.suggestOff, cur.id) } });
+      },
+
+      hideSuggest: (exId) => {
+        const s = get().session;
+        if (!s) return;
+        set({ session: { ...s, suggestOff: withSuggestOff(s.suggestOff, exId) } });
       },
 
       startRest: (sec) => {
