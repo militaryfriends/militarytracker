@@ -28,13 +28,13 @@ import { projectNow } from '../../src/components/body/progress';
 import { coordOf } from '../../src/components/body/avatar3d/morph';
 import { cellWithHysteresis, toCoord, updateComp } from '../../src/utils/bodyComp';
 import { STATUS_TEXT, checkinStatus, expectedPoint, progressPct } from '../../src/utils/projection';
-import { checkInbodyDate, parseNum, trendWeight, validateBodyFat, validateField, validateSmm, validateWaist } from '../../src/utils/body';
+import { checkInbodyDate, parseNum, trendWeight, validateBodyFat, validateField, validateSmm, validateWaist, weightJump } from '../../src/utils/body';
 import { stableDocId } from '../../src/utils/merge';
 import { fetchActiveProject, fetchCheckins, fetchReport, saveCheckin } from '../../src/services/bodyService';
 import { localDate, saveWeight } from '../../src/services/workoutService';
 import { requestCheckinReport, SubscriptionRequired } from '../../src/services/aiService';
 import { showAlert } from '../../src/utils/alert';
-import type { BodyReportBody, Checkin, CheckinResult } from '../../src/types';
+import type { BodyReportBody, Checkin, CheckinResult, WeightRecord } from '../../src/types';
 import { useScreenSize } from '../../src/ui/screenSize';
 import { t as tx } from '../../src/i18n';
 
@@ -57,11 +57,15 @@ export default function CheckinScreen() {
   const [ib, setIb] = useState({ on: false, bf: '', smm: '', date: localDate() });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // 저장은 됐는데 리포트 요청이 실패한 체크인의 시각 — 다시 누르면 같은 문서로 판정만 다시 받는다(12/21 검수 S2-1: 새 문서가 쌓였다)
+  const [pendingAt, setPendingAt] = useState<string | null>(null);
+  // 서버 체크인 목록을 받기 전엔 폼을 띄우지 않는다 — 다른 기기에서 이미 한 체크인을 또 할 수 있었다(12/21 검수 S2-5)
+  const [loaded, setLoaded] = useState(false);
 
   // 체크인 목록 · 마지막 리포트 — 화면을 열 때 한 번
   useEffect(() => {
     if (!user || !project) return;
-    fetchCheckins(user.uid, project.id).then(setCheckins).catch(() => {});
+    fetchCheckins(user.uid, project.id).then(setCheckins).catch(() => {}).finally(() => setLoaded(true));
   }, [user, project, setCheckins]);
 
   const now = useMemo(() => (project ? projectNow(project, checkins, weights) : null), [project, checkins, weights]);
@@ -90,11 +94,14 @@ export default function CheckinScreen() {
 
   const sex = project.input.sex;
   const colW = Math.min(110, (Math.min(width, 480) - 32 - 24) / 3);
-  const due = now.dueIn <= 0;
+  const due = now.dueIn <= 0 && !now.ended;
+  // 서버 판정을 받은 체크인만 — 리포트 요청이 실패해 남은 체크인은 기록 · 개수에 넣지 않는다
+  const judgedList = checkins.filter((c) => !!c.reportId);
+  const totalWeeks = Math.max(1, Math.round((project.months * 30.44) / 7));
   const baseCell = project.track[0]?.cell ?? now.prevCell;
   const endCell = project.end.cell;
 
-  async function submit() {
+  async function submit(confirmed = false) {
     if (!user || !project || !now || busy) return;
     const wErr = validateField('weight', w);
     const waErr = waist.trim() ? validateWaist(waist, project.input.heightCm) : null;
@@ -108,6 +115,21 @@ export default function CheckinScreen() {
       return;
     }
     setErr(null);
+    // 직전 기록과 너무 다르면 한 번 되묻는다(12/21 검수 S1-3 — 64→46kg 오타가 '계획대로'로 판정되고 고칠 길이 없었다)
+    if (!confirmed) {
+      const prevRec: WeightRecord = {
+        userId: user.uid, kg: now.latest?.weightKg ?? project.input.weightKg,
+        date: (now.latest?.createdAt ?? project.startedAt).slice(0, 10), createdAt: now.latest?.createdAt ?? project.startedAt,
+      };
+      const jump = weightJump(parseNum(w), [...weights, prevRec]);
+      if (jump) {
+        showAlert(tx('{kg}kg이 맞나요?', { kg: kg(parseNum(w)) }), tx('직전 기록({date})은 {kg}kg이에요.', { date: jump.lastDate.slice(5).replace('-', '/'), kg: kg(jump.lastKg) }), [
+          { text: '다시 입력', style: 'cancel' },
+          { text: '맞아요', onPress: () => { submit(true); } },
+        ]);
+        return;
+      }
+    }
     setBusy(true);
     try {
       const weightKg = parseNum(w);
@@ -118,7 +140,7 @@ export default function CheckinScreen() {
       const base = { bfPct: project.baseline.bfPct, nffmi: project.baseline.nffmi };
       const exp = progressPct(sex, base, expectedPoint(project.track, project.trackOffset, now.nextMonthIndex), project.goal);
       const meas = progressPct(sex, base, comp, project.goal);
-      const createdAt = new Date().toISOString();
+      const createdAt = pendingAt ?? new Date().toISOString();
       const c: Checkin = {
         id: stableDocId(user.uid, createdAt),
         userId: user.uid,
@@ -137,9 +159,11 @@ export default function CheckinScreen() {
         status: checkinStatus(meas, exp),
       };
       await saveCheckin(c);
-      // 체크인 체중은 체중 기록에도 남긴다(추세 · 칼로리 계산이 같이 따라온다)
-      saveWeight(user.uid, weightKg).then(({ record }) => addWeight(record)).catch(() => {});
+      // 체크인 체중은 체중 기록에도 남긴다(추세 · 칼로리 계산이 같이 따라온다) — 다시 시도할 땐 이미 남겼다
+      if (!pendingAt) saveWeight(user.uid, weightKg).then(({ record }) => addWeight(record)).catch(() => {});
+      setPendingAt(createdAt);
       const r = await requestCheckinReport(c.id);
+      setPendingAt(null);
       const judged: Checkin = {
         ...c, status: r.status, expectedProgressPct: r.expectedProgressPct, measuredProgressPct: r.measuredProgressPct, reportId: r.reportId,
       };
@@ -162,7 +186,7 @@ export default function CheckinScreen() {
 
   return (
     <Screen>
-      <TopBar title="내 변화 프로젝트" meta={tx('{week}주차', { week: now.week })} onBack={goBack} />
+      <TopBar title="내 변화 프로젝트" meta={tx('{week}주차', { week: Math.min(now.week, totalWeeks) })} onBack={goBack} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Body>
           <Text style={s.name}>{project.name}</Text>
@@ -202,9 +226,11 @@ export default function CheckinScreen() {
             <Animated.View entering={FadeInDown.duration(300)}>
               <ResultCard r={result} />
             </Animated.View>
+          ) : due && !loaded ? (
+            <ActivityIndicator style={{ marginTop: 24 }} color={colors.muted} />
           ) : due ? (
             <View style={s.form}>
-              <SectionLabel>{tx('{v}번째 체크인', { v: checkins.length + 1 })}</SectionLabel>
+              <SectionLabel>{tx('{v}번째 체크인', { v: judgedList.length + 1 })}</SectionLabel>
               <Text style={s.label}>체중 (kg)</Text>
               <TextInput style={s.input} keyboardType="decimal-pad" value={w} onChangeText={setW} accessibilityLabel={tx('체중 (kg)')} />
               <Text style={s.label}>허리둘레 (cm) · 선택</Text>
@@ -226,10 +252,16 @@ export default function CheckinScreen() {
                 </View>
               ) : null}
               {err ? <Text style={s.err} accessibilityRole="alert">{err}</Text> : null}
-              <PressableScale style={[s.cta, { marginTop: 16 }]} onPress={submit} disabled={busy} accessibilityLabel={tx('체크인하기')}>
+              <PressableScale style={[s.cta, { marginTop: 16 }]} onPress={() => submit()} disabled={busy} accessibilityLabel={tx('체크인하기')}>
                 {busy ? <ActivityIndicator color={colors.onRed} /> : <Text style={s.ctaTxt}>체크인하기</Text>}
               </PressableScale>
               {busy ? <Text style={s.wait}>예측과 비교하고 리포트를 쓰는 중이에요</Text> : null}
+            </View>
+          ) : now.ended ? (
+            // 기간이 끝나면 체크인을 더 띄우지 않는다(12/21 검수 S1-2 · S3-7 — 끝난 뒤에도 끝없이 '체크인할 때')
+            <View style={s.next}>
+              <Text style={s.nextBig}>프로젝트 기간이 끝났어요</Text>
+              <Text style={s.nextTxt}>이 프로젝트의 체크인은 여기까지예요. 내 몸 탭의 '다음 몸'에서 이어 갈 수 있어요.</Text>
             </View>
           ) : (
             <View style={s.next}>
@@ -238,10 +270,10 @@ export default function CheckinScreen() {
             </View>
           )}
 
-          {checkins.length > 1 ? (
+          {judgedList.length > 1 ? (
             <View style={s.last}>
               <SectionLabel>체크인 기록</SectionLabel>
-              {checkins.map((c) => (
+              {judgedList.map((c) => (
                 <View key={c.id} style={s.histRow}>
                   <Text style={s.histDate}>{tx('{monthIndex}개월 · {replace}', { monthIndex: c.monthIndex, replace: c.date.slice(5).replace('-', '/') })}</Text>
                   <Text style={s.histNum}>{tx('{kg}kg · 체지방 {pct1}%', { kg: kg(c.weightKg), pct1: pct1(c.comp.bfPct) })}</Text>

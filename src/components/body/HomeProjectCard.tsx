@@ -78,7 +78,7 @@ export function HomeProjectCard() {
         {fresh ? <Text style={s.fresh}>프로젝트가 시작되었습니다</Text> : null}
         <Text style={s.name} numberOfLines={1}>{project.name}</Text>
         <Text style={s.sub}>
-          {stopped ? '멈춤 · 다시 구독하면 이어서' : t('{week}주차 · {v}', { week: now.week, v: now.dueIn <= 0 ? '체크인할 때예요' : t('다음 체크인 D-{dueIn}', { dueIn: now.dueIn }) })}
+          {stopped ? '멈춤 · 다시 구독하면 이어서' : t('{week}주차 · {v}', { week: Math.min(now.week, Math.max(1, Math.round((project.months * 30.44) / 7))), v: now.ended ? '프로젝트 기간이 끝났어요' : now.dueIn <= 0 ? '체크인할 때예요' : t('다음 체크인 D-{dueIn}', { dueIn: now.dueIn }) })}
         </Text>
         <View style={s.pair}>
           <AvatarView sex={sex} cell={now.nowCell} coord={coordOf(sex, now.nowComp.bfPct, now.nowComp.nffmi)} own bfPct={now.nowComp.bfPct} width={AV} badge="지금" />

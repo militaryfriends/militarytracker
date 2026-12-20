@@ -65,7 +65,7 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
     const exp = Math.round(progressPct(sex, project.baseline,
       expectedPoint(project.track, project.trackOffset, Math.floor(n.days / 30.44)), project.goal));
     const totalWeeks = Math.max(1, Math.round((project.months * 30.44) / 7));
-    return { body, exp, week: Math.min(n.week, totalWeeks), totalWeeks, dueIn: n.dueIn };
+    return { body, exp, week: Math.min(n.week, totalWeeks), totalWeeks, dueIn: n.dueIn, ended: n.ended };
   }, [running, project, checkins, weights]);
 
   const rec = useMemo(() => {
@@ -123,8 +123,9 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
             <Row label="체지방" value={pct1(now.bfPct)} unit="%" note={fromStart(now.bfPct - startBf, '%p')} />
           </View>
           <PressableScale style={s.link} onPress={() => router.push('/project/checkin')}
-            accessibilityLabel={prog.dueIn <= 0 ? '체크인하기' : t('진행률 보기, 다음 체크인 {dueIn}일 뒤', { dueIn: prog.dueIn })}>
-            <Text style={s.linkTxt}>{prog.dueIn <= 0 ? '체크인할 때예요' : t('진행률 · 체크인 D-{dueIn}', { dueIn: prog.dueIn })}</Text>
+            accessibilityLabel={prog.ended ? '프로젝트 기간이 끝났어요' : prog.dueIn <= 0 ? '체크인하기' : t('진행률 보기, 다음 체크인 {dueIn}일 뒤', { dueIn: prog.dueIn })}>
+            {/* 기간이 끝나면 체크인 안내 대신(12/21 검수 S1-2 · S3-7) */}
+            <Text style={s.linkTxt}>{prog.ended ? '프로젝트 기간이 끝났어요' : prog.dueIn <= 0 ? '체크인할 때예요' : t('진행률 · 체크인 D-{dueIn}', { dueIn: prog.dueIn })}</Text>
             <Ionicons name="chevron-forward" size={15} color={colors.muted} />
           </PressableScale>
         </View>

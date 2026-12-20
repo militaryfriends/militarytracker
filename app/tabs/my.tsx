@@ -24,7 +24,7 @@ import { PART_LABEL, PART_ORDER } from '../../src/data/exercises';
 import { saveWeight } from '../../src/services/workoutService';
 import { saveProfile } from '../../src/services/authService';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
-import { calcBodyStats, effectiveWeight, validateField } from '../../src/utils/body';
+import { calcBodyStats, effectiveWeight, validateField, weightJump } from '../../src/utils/body';
 import { weekDates, setsByPart, weakestPart, totalSets, totalVolume, currentStreakDays, fmtDuration, fmtVolume } from '../../src/utils/stats';
 import { t as tx } from '../../src/i18n';
 
@@ -88,7 +88,7 @@ export default function MyScreen() {
     ? Math.round(logs.reduce((a, l) => a + l.durationSec, 0) / logs.length)
     : 0;
 
-  async function handleSaveWeight() {
+  async function handleSaveWeight(confirmed = false) {
     if (!user || saving) return;
     // 온보딩·내 정보와 같은 범위 규칙을 쓴다
     const err = validateField('weight', weightInput);
@@ -97,6 +97,15 @@ export default function MyScreen() {
       return;
     }
     const kg = Math.round(parseFloat(weightInput.replace(',', '.')) * 10) / 10;
+    // 직전 기록과 너무 다르면 한 번 되묻는다 — 45 ↔ 54 오타가 확인 없이 추세 · 아바타 · 칼로리를 끌고 갔다(12/21 검수 S2-2)
+    const jump = confirmed ? null : weightJump(kg, weights);
+    if (jump) {
+      showAlert(tx('{kg}kg이 맞나요?', { kg }), tx('직전 기록({date})은 {kg}kg이에요.', { date: jump.lastDate.slice(5).replace('-', '/'), kg: jump.lastKg }), [
+        { text: '다시 입력', style: 'cancel' },
+        { text: '맞아요', onPress: () => { handleSaveWeight(true); } },
+      ]);
+      return;
+    }
     setSaving(true);
     try {
       const { record, queued } = await saveWeight(user.uid, kg);
@@ -234,11 +243,13 @@ export default function MyScreen() {
           {eff?.trend != null && (
             <View style={s.trendRow}>
               <Text style={s.trendTxt}>
-                최근 추세 <Text style={s.trendHi}>{eff.trend}kg</Text>
+                {/* 2주 넘게 안 재면 마지막 기록(12/21 검수 S1-4 — 예전엔 이 줄이 사라지고 칼로리가 옛 프로필 체중으로 돌아갔다) */}
+                {eff.fromLast ? '마지막 기록' : '최근 추세'} <Text style={s.trendHi}>{eff.trend}kg</Text>
                 {'  ·  '}기준 {eff.baseline}kg
                 {eff.drift !== 0 ? `  (${eff.drift > 0 ? '+' : ''}${eff.drift})` : ''}
               </Text>
-              {eff.shouldUpdate && (
+              {/* 프로젝트 중엔 칼로리가 이번 달 예상 체중으로 계산돼 기준을 바꿔도 숫자가 그대로다 — 버튼을 숨긴다(12/21 검수 S3-5) */}
+              {eff.shouldUpdate && bodyProject?.status !== 'active' && (
                 <PressableScale style={s.trendBtn} onPress={applyTrendWeight}>
                   <Text style={s.trendBtnTxt}>기준 갱신</Text>
                 </PressableScale>
@@ -254,13 +265,13 @@ export default function MyScreen() {
               keyboardType="decimal-pad"
               value={weightInput}
               onChangeText={setWeightInput}
-              onSubmitEditing={handleSaveWeight}
+              onSubmitEditing={() => handleSaveWeight()}
               returnKeyType="done"
               accessibilityLabel={tx('오늘 체중')}
             />
             <PressableScale dimDisabled={false}
               style={[s.weightBtn, (!weightInput.trim() || saving) && s.weightBtnOff]}
-              onPress={handleSaveWeight}
+              onPress={() => handleSaveWeight()}
               disabled={!weightInput.trim() || saving}
               accessibilityRole="button"
               accessibilityState={{ disabled: !weightInput.trim() || saving }}
