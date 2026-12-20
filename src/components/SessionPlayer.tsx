@@ -28,6 +28,7 @@ import { ProgressRing } from '../ui/ProgressRing';
 import { useScreenSize } from '../ui/screenSize';
 import { t as tx, tr } from '../i18n';
 import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
+import { prefsOf, restFor, REST_FALLBACK, REST_STEP } from '../utils/restPref';
 
 /** 휴식 종료 알림 — 네이티브는 진동, 웹은 지원 브라우저에서만 */
 function buzz() {
@@ -116,7 +117,11 @@ export default function SessionPlayer() {
   const goToEx = useAppStore((s) => s.goToEx);
   const moveEx = useAppStore((s) => s.moveEx);
   const stopRest = useAppStore((s) => s.stopRest);
-  const startRest = useAppStore((s) => s.startRest);
+  // 휴식 ±15초는 그 종목의 휴식으로 기억한다(12/21) — 기기에만, 계정별로
+  const nudgeRest = useAppStore((s) => s.nudgeRest);
+  const resetRest = useAppStore((s) => s.resetRest);
+  const restByUser = useAppStore((s) => s.restByUser);
+  const ownerUid = useAppStore((s) => s.ownerUid);
   const buildLog = useAppStore((s) => s.buildLog);
   const closeSession = useAppStore((s) => s.closeSession);
   const clearSession = useAppStore((s) => s.clearSession);
@@ -315,6 +320,9 @@ export default function SessionPlayer() {
   const last = lastSetsOf(logs, cur.id);
   const usedKey = session.data.map((x) => x.id).join(',');
   const rx = e ? prescription(e, lv) : null;
+  // 이 종목의 휴식 — 권장값(baseRest)과 내가 맞춰 둔 값(myRest). 다르면 되돌리기를 보인다
+  const baseRest = rx?.rest ?? REST_FALLBACK;
+  const myRest = restFor(prefsOf(restByUser, ownerUid), cur.id, baseRest);
 
   /**
    * ✓ — 빈 칸은 지난 기록(placeholder)으로 채우고 완료한다.
@@ -601,10 +609,10 @@ export default function SessionPlayer() {
                 </View>
               </View>
               <View style={s.restBtns}>
-                <PressableScale style={s.skipBtn} onPress={() => (rest > 15 ? startRest(rest - 15) : stopRest())} accessibilityRole="button" accessibilityLabel={tx('휴식 15초 줄이기')}>
+                <PressableScale style={s.skipBtn} onPress={() => nudgeRest(-REST_STEP, rest)} accessibilityRole="button" accessibilityLabel={tx('휴식 15초 줄이기')}>
                   <Text style={s.skipTxt}>−15초</Text>
                 </PressableScale>
-                <PressableScale style={s.skipBtn} onPress={() => startRest(rest + 15)} accessibilityRole="button" accessibilityLabel={tx('휴식 15초 늘리기')}>
+                <PressableScale style={s.skipBtn} onPress={() => nudgeRest(REST_STEP, rest)} accessibilityRole="button" accessibilityLabel={tx('휴식 15초 늘리기')}>
                   <Text style={s.skipTxt}>+15초</Text>
                 </PressableScale>
                 <PressableScale style={s.skipBtn} onPress={stopRest} accessibilityRole="button" accessibilityLabel={tx('휴식 건너뛰기')}>
@@ -618,7 +626,16 @@ export default function SessionPlayer() {
                 <Text style={s.restLabel}>세트</Text>
                 <Text style={s.restTime} maxFontSizeMultiplier={1.2}>{completedSets}/{cur.sets.length}</Text>
               </View>
-              <Text style={s.restHint}>{tx('세트를 완료하면 {v}초 휴식이 시작됩니다', { v: rx?.rest ?? 75 })}</Text>
+              {myRest !== baseRest ? (
+                // ±15초로 맞춰 둔 종목 — 지금 값과 권장값을 같이 보이고, 누르면 권장값으로 돌아간다. 칸 높이는 그대로(68)
+                <PressableScale haptic="select" style={s.restMine} onPress={() => resetRest(cur.id)} accessibilityRole="button"
+                  accessibilityLabel={tx('휴식을 권장 {v}초로 되돌리기', { v: baseRest })}>
+                  <Text style={s.restHint} numberOfLines={1}>{tx('내가 맞춘 휴식 {v}초', { v: myRest })}</Text>
+                  <Text style={s.restBack} numberOfLines={1}>{tx('권장 {v}초로 되돌리기', { v: baseRest })}</Text>
+                </PressableScale>
+              ) : (
+                <Text style={s.restHint}>{tx('세트를 완료하면 {v}초 휴식이 시작됩니다', { v: baseRest })}</Text>
+              )}
             </>
           )}
         </View>
@@ -970,6 +987,9 @@ const s = themed(() => StyleSheet.create({
   // 1초마다 바뀌는 숫자 — 고정폭 숫자로 폭이 흔들리지 않게(12/21 UX 5-3, 폰트에 tnum 이 있는지는 기기 확인)
   restTime: { fontFamily: FONT.num, fontSize: 30, lineHeight: 32, color: colors.ink, fontVariant: ['tabular-nums'] },
   restHint: { fontSize: 11, color: colors.muted, flexShrink: 1, textAlign: 'right' },
+  // 내가 맞춘 휴식 + 되돌리기 — 두 줄을 한 번에 누른다(44pt), 칸 높이(68)를 넘지 않는다
+  restMine: { flexShrink: 1, minHeight: 44, justifyContent: 'center', alignItems: 'flex-end', paddingLeft: 8 },
+  restBack: { fontSize: 12, fontWeight: '600', color: colors.ink, marginTop: 3, textDecorationLine: 'underline' },
   restBtns: { flexDirection: 'row', gap: 5, flexShrink: 1 },
   skipBtn: {
     borderWidth: 1, borderColor: colors.line2, borderRadius: 22, minHeight: 44,

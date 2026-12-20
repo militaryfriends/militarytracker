@@ -11,7 +11,7 @@ import { colors, themed, useThemeMode } from '../../theme';
 import { nativeRev, NATIVE_REV_BIO } from '../../utils/nativeBuild';
 import { FEEDBACK_PHOTO_MAX } from '../../services/feedback';
 import { t } from '../../i18n';
-import { SHRINK_SRC } from './shrink';
+import { SHRINK_SRC, isPickFail, type PickFail, type PickReport } from './shrink';
 
 let WebView: typeof WebViewType | null = null;
 if (nativeRev() >= NATIVE_REV_BIO) {
@@ -47,8 +47,9 @@ document.getElementById('f').onchange = async function (e) {
   document.getElementById('pick').style.opacity = 0.4;
   document.getElementById('msg').textContent = ${JSON.stringify(o.busy)};
   for (var i = 0; i < files.length; i++) {
-    var d = await mtShrink(files[i], ${FEEDBACK_PHOTO_MAX});
-    if (d) post({ type: 'photo', data: d });
+    var r = await mtShrinkR(files[i], ${FEEDBACK_PHOTO_MAX});
+    if (r.d) post({ type: 'photo', data: r.d });
+    else post({ type: 'fail', why: r.why });
   }
   post({ type: 'done' });
 };
@@ -63,22 +64,28 @@ export function usePhotoPicker() {
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState<{ max: number; o?: PickOpts } | null>(null);
   const got = useRef<string[]>([]);
-  const resolver = useRef<((v: string[]) => void) | null>(null);
+  // 고르긴 했는데 웹뷰 안에서 줄이지 못한 사진의 까닭(12/21) — 예전엔 말없이 닫혀 고른 쪽 화면에 아무 반응이 없었다
+  const failed = useRef<PickFail[]>([]);
+  const resolver = useRef<((v: PickReport) => void) | null>(null);
 
   function close() {
     const r = resolver.current;
     resolver.current = null;
     setOpen(null);
-    r?.(got.current);
+    r?.({ photos: got.current, failed: failed.current });
   }
 
-  function pick(max: number, o?: PickOpts): Promise<string[]> {
+  /** 고른 사진 + 못 읽은 사진의 까닭(취소는 둘 다 빈다) */
+  function pickReport(max: number, o?: PickOpts): Promise<PickReport> {
     got.current = [];
+    failed.current = [];
     return new Promise((resolve) => {
       resolver.current = resolve;
       setOpen({ max, o });
     });
   }
+  /** 쓸 수 있는 사진만 — 못 읽은 사진을 알려야 하는 화면은 pickReport 를 쓴다 */
+  const pick = (max: number, o?: PickOpts): Promise<string[]> => pickReport(max, o).then((r) => r.photos);
 
   const element = WebView && open ? (
     <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
@@ -96,9 +103,12 @@ export function usePhotoPicker() {
           onShouldStartLoadWithRequest={(req) => req.url === 'about:blank' || req.url.startsWith('about:') || req.url.startsWith('data:')}
           onMessage={(e) => {
             try {
-              const m = JSON.parse(e.nativeEvent.data) as { type: string; data?: string };
-              if (m.type === 'photo' && typeof m.data === 'string' && m.data.startsWith('data:image/') && m.data.length <= FEEDBACK_PHOTO_MAX) {
-                got.current = [...got.current, m.data];
+              const m = JSON.parse(e.nativeEvent.data) as { type: string; data?: string; why?: unknown };
+              if (m.type === 'photo') {
+                if (typeof m.data === 'string' && m.data.startsWith('data:image/') && m.data.length <= FEEDBACK_PHOTO_MAX) got.current = [...got.current, m.data];
+                else failed.current = [...failed.current, 'draw'];
+              } else if (m.type === 'fail') {
+                failed.current = [...failed.current, isPickFail(m.why) ? m.why : 'draw'];
               } else if (m.type === 'done') {
                 close();
               }
@@ -113,7 +123,7 @@ export function usePhotoPicker() {
     </Modal>
   ) : null;
 
-  return { available: WebView !== null, pick, element };
+  return { available: WebView !== null, pick, pickReport, element };
 }
 
 const s = themed(() => StyleSheet.create({

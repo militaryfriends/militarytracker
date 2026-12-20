@@ -10,6 +10,7 @@ import {
   BodyAnalysis, BodyProject, Checkin,
 } from '../types';
 import { exById } from '../data/exercises';
+import { mergeRest, nudgePlan, prefsOf, restFor, validRest, withRest, withoutRest, REST_FALLBACK, type RestByUser } from '../utils/restPref';
 import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
 import { localDate } from '../services/workoutService';
 import { bestSet } from '../utils/stats';
@@ -40,6 +41,11 @@ export interface SessionState {
   lastActiveAt?: number;
   /** epoch ms — 휴식 종료 시각. 타임스탬프 기반이라 백그라운드에서도 정확 */
   restEndsAt: number | null;
+  /**
+   * 지금(마지막) 휴식이 어느 종목의 몇 초짜리인지(12/21) — ±15초를 누르면 이 종목의 휴식으로 기억한다.
+   * 옛 저장본에는 없다(그때는 지금 보는 종목으로 본다).
+   */
+  restOf?: { id: string; sec: number } | null;
   /**
    * '완료'를 처음 누른 시각(ISO, 12/21) — 기록의 createdAt(= 문서 id)으로 쓴다. 저장 중 앱이 꺼져
    * 복구된 세션을 다시 완료해도 같은 문서를 덮어써 같은 운동이 두 번 기록되지 않는다.
@@ -73,6 +79,11 @@ interface AppState {
   ownerUid: string | null;
   /** 마지막으로 서버에서 받은 사용자 문서 — 오프라인 재시작 시 온보딩 여부·프로필을 복원한다 */
   cachedUser: User | null;
+  /**
+   * 내가 맞춘 휴식(12/21) — 계정 uid → 종목 id → 초. 운동 중 ±15초로 바꾼 값을 기억해 다음 세트 · 다음 운동에서 그 값으로 시작한다.
+   * 기기에만 둔다(서버 문서에 쓰지 않는다). 계정별로 나눠 두어 로그아웃 · 계정 바뀜에도 지우지 않는다 — 남의 값은 읽지 않는다(prefsOf).
+   */
+  restByUser: RestByUser;
 
   profile: UserProfile | null;
   plan: Plan | null;
@@ -138,6 +149,10 @@ interface AppState {
   removeSet: (si: number) => void;
   startRest: (sec: number) => void;
   stopRest: () => void;
+  /** 진행 중인 휴식에 ±초 — left 는 화면에 보이는 남은 초. 남은 시간을 바꾸고, 그 종목의 휴식으로 기억한다 */
+  nudgeRest: (delta: number, left: number) => void;
+  /** 이 종목의 휴식을 권장값으로 되돌린다(기억을 지운다) */
+  resetRest: (exId: string) => void;
   goToEx: (exIdx: number) => void;
   moveEx: (delta: number) => void;
   swapExercise: (newId: string) => void;
@@ -355,6 +370,8 @@ function partializeState(s: AppState) {
   return {
     ownerUid: s.ownerUid,
     cachedUser: s.cachedUser,
+    // 내가 맞춘 휴식 — 계정별(uid 열쇠)이라 로그아웃 · 계정 바뀜에도 남긴다
+    restByUser: s.restByUser,
     profile: s.profile,
     plan: s.plan,
     planDirtyAt: s.planDirtyAt,
@@ -380,6 +397,7 @@ export const useAppStore = create<AppState>()(
     (set, get) => ({
       ownerUid: null,
       cachedUser: null,
+      restByUser: {},
       profile: null,
       plan: null,
       planDirtyAt: null,
@@ -403,6 +421,7 @@ export const useAppStore = create<AppState>()(
       setOwner: (uid) => {
         // 다른 계정이 로그인하면 기기에 남은 이전 사용자 데이터를 폐기한다.
         // pendingLogs 는 로그마다 userId 가 있어 남겨 둔다 — 그 계정이 다시 로그인하면 올라간다.
+        // restByUser(내가 맞춘 휴식)도 uid 열쇠라 남긴다 — 새 계정은 자기 칸만 읽는다.
         if (uid && get().ownerUid && get().ownerUid !== uid) {
           set({
             cachedUser: null, profile: null, plan: null, planDirtyAt: null, logs: [], weights: [], meals: [],
@@ -486,12 +505,15 @@ export const useAppStore = create<AppState>()(
             ? { ...ex, sets: ex.sets.map((st, i) => (i === si ? { ...st, done: !st.done } : st)) }
             : ex
         );
-        const restSec = exById(s.data[s.exIdx].id)?.rest ?? 75;
+        // 휴식 — 이 종목에 내가 맞춰 둔 값이 있으면 그 값, 없으면 권장값(12/21)
+        const exId = s.data[s.exIdx].id;
+        const restSec = restFor(prefsOf(get().restByUser, get().ownerUid), exId, exById(exId)?.rest ?? REST_FALLBACK);
         // 체크를 풀 때는 진행 중인 휴식을 건드리지 않는다
         set({
           session: {
             ...s, data, lastActiveAt: Date.now(),
             restEndsAt: justDone ? Date.now() + restSec * 1000 : s.restEndsAt,
+            restOf: justDone ? { id: exId, sec: restSec } : s.restOf,
           },
         });
       },
@@ -527,6 +549,31 @@ export const useAppStore = create<AppState>()(
         const s = get().session;
         if (!s) return;
         set({ session: { ...s, restEndsAt: null } });
+      },
+
+      // ±15초(12/21) — 남은 시간은 예전과 똑같이 바뀌고(남은 시간보다 많이 줄이면 건너뛰기), 바꾼 길이를 그 종목의 휴식으로 기억한다
+      nudgeRest: (delta, left) => {
+        const s = get().session;
+        if (!s) return;
+        const uid = get().ownerUid;
+        // 이 휴식을 시작한 종목 — 옛 저장본에서 이어 온 세션(restOf 없음 · 모양이 다름)은 지금 보는 종목으로 본다
+        const of = s.restOf && typeof s.restOf.id === 'string' && validRest(s.restOf.sec) ? s.restOf : null;
+        const id = of?.id ?? s.data[s.exIdx]?.id;
+        const base = id ? exById(id)?.rest ?? REST_FALLBACK : REST_FALLBACK;
+        const planned = of?.sec ?? (id ? restFor(prefsOf(get().restByUser, uid), id, base) : base);
+        const plan = nudgePlan(left, planned, delta);
+        // 건너뛰기와 같다 — 기억은 바꾸지 않는다
+        if (!plan) { set({ session: { ...s, restEndsAt: null } }); return; }
+        set({
+          session: { ...s, restEndsAt: Date.now() + plan.left * 1000, ...(id ? { restOf: { id, sec: plan.planned } } : {}) },
+          ...(id && uid ? { restByUser: withRest(get().restByUser, uid, id, plan.planned, base) } : {}),
+        });
+      },
+
+      resetRest: (exId) => {
+        const uid = get().ownerUid;
+        if (!uid) return;
+        set({ restByUser: withoutRest(get().restByUser, uid, exId) });
       },
 
       goToEx: (exIdx) => {
@@ -651,6 +698,7 @@ export const useAppStore = create<AppState>()(
       setOnboardSave: (onboardSave) => set({ onboardSave }),
 
       // 로그아웃. pendingLogs 는 userId 가 붙어 있으니 남긴다 — 다시 로그인하면 올라간다.
+      // restByUser(내가 맞춘 휴식)도 uid 열쇠라 남긴다 — 같은 계정으로 다시 들어오면 그대로, 다른 계정은 자기 칸만 읽는다.
       resetAll: () =>
         set({
           ownerUid: null, cachedUser: null, profile: null, plan: null, planDirtyAt: null,
@@ -676,6 +724,8 @@ export const useAppStore = create<AppState>()(
         firstMergeDone = true;
         if (!late) return { ...current, ...(persisted as Partial<AppState>) };
         const { state, droppedSession } = mergeLateHydration(persisted as Partial<AppState> | undefined, current);
+        // 내가 맞춘 휴식은 계정 · 종목마다 합친다(그 사이 바꾼 값이 이긴다) — 앞 계정의 저장본이어도 그 계정 칸은 남긴다
+        state.restByUser = mergeRest((persisted as Partial<AppState> | undefined)?.restByUser, current.restByUser);
         // 저장본의 진행 중 운동이 그 사이 시작한 운동에 밀렸다 — 입력한 세트가 있으면 기록 대기열로(pruneSession 과 같은 처리)
         const uid = state.ownerUid;
         if (droppedSession && uid) {
