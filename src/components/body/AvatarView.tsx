@@ -34,7 +34,8 @@ const Wait = memo(function Wait({ width, height, sex, cell }: { width: number; h
   // 같은 장면으로 미리 찍은 그 칸의 몸(11/29) — 3D 가 준비되면 그 위로 서서히 바뀐다. 칸 사진이 없을 때만 회색 자리
   const still = sex && cell ? stillFor(sex, cell, mode === 'light') : undefined;
   if (still) {
-    return <Image source={still} style={{ width, height }} resizeMode="contain" accessibilityLabel={tx('몸을 불러오는 중')} />;
+    // fadeDuration 0 — 안드로이드는 이미지가 기본 0.3초에 걸쳐 나타난다. 자리 표시가 늦게 뜨면 3D 를 기다리는 빈칸이 그만큼 길어 보인다
+    return <Image source={still} style={{ width, height }} resizeMode="contain" fadeDuration={0} accessibilityLabel={tx('몸을 불러오는 중')} />;
   }
   return (
     <View style={{ width, height, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={tx('몸을 불러오는 중')}>

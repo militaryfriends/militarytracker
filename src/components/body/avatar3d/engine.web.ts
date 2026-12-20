@@ -57,16 +57,26 @@ export function loadModel(sex: Sex): Promise<Loaded> {
   let p = models.get(sex);
   if (!p) {
     p = (async () => {
-      const { T, GLTFLoader, Meshopt } = await loadThree();
       const asset = Asset.fromModule(MODEL_SRC[sex]!);
+      const src = TEX_SRC[sex] ?? {};
+      // three(약 0.6MB)를 다 받은 뒤에야 모델을 요청하던 것을 같이 받는다(12/21) — 모델 · 텍스처가 three 를 기다리지 않는다
+      const early: Promise<ArrayBuffer | null> = typeof fetch === 'function'
+        ? fetch(asset.uri).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null)
+        : Promise.resolve(null);
+      if (typeof Image === 'function') {
+        for (const mod of [src.normal, src.ao, src.cloth]) {
+          if (mod) new Image().src = Asset.fromModule(mod).uri; // 브라우저 캐시에 미리 — 아래 TextureLoader 가 바로 꺼내 쓴다
+        }
+      }
+      const { T, GLTFLoader, Meshopt } = await loadThree();
       const loader = new GLTFLoader();
       loader.setMeshoptDecoder(Meshopt as never);
-      const src = TEX_SRC[sex] ?? {};
       const tl = new T.TextureLoader();
       const tex = (mod: number | undefined, color: boolean) =>
         mod ? tl.loadAsync(Asset.fromModule(mod).uri).then((t) => texSetup(T, t, color)).catch(() => null) : Promise.resolve(null);
+      const glb = early.then((buf) => (buf ? loader.parseAsync(buf, '') : loader.loadAsync(asset.uri)));
       const [gltf, normal, ao, cloth] = await Promise.all([
-        loader.loadAsync(asset.uri), tex(src.normal, false), tex(src.ao, false), tex(src.cloth, true),
+        glb, tex(src.normal, false), tex(src.ao, false), tex(src.cloth, true),
       ]);
       return prepareModel(T, gltf.scene, { normal, ao, cloth });
     })();

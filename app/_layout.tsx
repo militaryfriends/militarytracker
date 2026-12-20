@@ -8,6 +8,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { onAuthChange } from '../src/services/authService';
 import { startSession, signedOut, endSession, resumeSession } from '../src/services/session';
 import { useAuthStore } from '../src/stores/authStore';
+import { useAppStore } from '../src/stores/appStore';
 import { useMediaStore } from '../src/stores/mediaStore';
 import { ThemeProvider, colors, restoreThemePref, useThemeMode } from '../src/theme';
 import { restoreNudgePrefs } from '../src/services/reminders';
@@ -64,8 +65,10 @@ const PUBLIC_ROOTS = ['browse', 'routine', 'exercise', 'sources'];
 export default function RootLayout() {
   useThemeMode();
   const user = useAuthStore((s) => s.user);
-  // 로그인이 확인되면 곧바로 3D 모델을 받아 둔다 — 홈의 몸이 2초 비어 있던 것(검수 2)
-  const mySex = user?.profile?.sex;
+  // 3D 모델을 미리 읽어 둔다 — 홈의 몸이 2초 비어 있던 것(검수 2).
+  // 로그인 확인(네트워크)을 기다리지 않고, 기기에 저장된 지난 프로필의 성별로 스플래시 동안 먼저 읽는다(12/21 '아바타가 늦게 뜬다')
+  const savedSex = useAppStore((st) => st.profile?.sex);
+  const mySex = user?.profile?.sex ?? savedSex;
   useEffect(() => {
     if (mySex) preload3D(mySex);
   }, [mySex]);

@@ -35,6 +35,33 @@ export interface Stage {
   height: number;
   /** 이 뷰어의 몸 재질(복사본) — 모프에 따라 노멀맵 세기를 바꾼다 */
   bodyMats: THREE_NS.MeshStandardMaterial[];
+  /** 모프를 CPU 에서 섞어 올리는 메시(굽기) — 없으면 GPU 모프(예전 방식) */
+  baked?: Baked[];
+}
+
+/**
+ * 굽기(2026-12-21 '아바타가 늦게 뜬다') — 모프를 GPU 가 아니라 여기서 섞어 보통 메시로 올린다.
+ * three 는 **렌더러(= GL 화면)마다** 모프 10개를 실수 텍스처 한 장(몸 1.9만 정점 기준 약 6MB)으로 다시 만든다:
+ * 정점마다 함수를 불러 값을 옮기는 일을 150만 번, 3D 화면을 열 때마다. 굽기는 그 텍스처가 아예 없다 —
+ * 쓰는 모프(보통 3~5개)만 `기본 + Σ 변위 × 세기` 로 한 번 더해 올리고, 셰이더에서도 모프 코드가 빠진다.
+ * 위치 · 노멀 모두 세기에 대해 1차식이고 노멀 정규화는 셰이더가 하므로 GPU 모프와 **같은 몸**이 그려진다
+ * (검증: scripts/avatar-review/bake-check — 같은 좌표를 두 방식으로 그려 픽셀 비교).
+ * 몸이 계속 바뀌는 화면(맞추기 슬라이더)은 매번 다시 더해야 해서 GPU 모프가 낫다 → 그런 화면은 굽지 않는다.
+ */
+export interface Baked {
+  /** 기본 위치 · 노멀 */
+  base: Float32Array;
+  baseN: Float32Array | null;
+  /** 모프 번호 → 변위 */
+  dPos: (Float32Array | null)[];
+  dNor: (Float32Array | null)[];
+  dict: Record<string, number>;
+  /** GPU 로 올라가는 배열(이 뷰어 것) */
+  pos: THREE_NS.BufferAttribute;
+  nor: THREE_NS.BufferAttribute | null;
+  /** 마지막으로 구운 세기 — 같으면 다시 굽지 않는다 */
+  last: Float32Array;
+  fresh: boolean;
 }
 
 const isCloth = (mesh: THREE_NS.Mesh) => /cloth/i.test(mesh.name) || /cloth/i.test(mesh.geometry.name);
@@ -99,6 +126,60 @@ export function modelBox(T: THREE, root: THREE_NS.Object3D): THREE_NS.Box3 {
   return box;
 }
 
+/**
+ * 양자화(Int16 · Int8 정규화) · 끼워 넣은(interleaved) 정점 속성을 Float32 로 편다.
+ * 값은 three 의 getX(denormalize)와 비트까지 같다 — 정점마다 getX 를 부르지 않고 배열을 바로 읽어서 빠를 뿐이다
+ * (Hermes 는 JIT 가 없어 함수 호출 백만 번이 수백 ms 다). 모르는 배열 종류면 getX 로 돌아간다.
+ */
+export function toFloat32(T: THREE, a: THREE_NS.BufferAttribute | THREE_NS.InterleavedBufferAttribute): THREE_NS.BufferAttribute {
+  const il = (a as THREE_NS.InterleavedBufferAttribute).isInterleavedBufferAttribute === true;
+  if (!il && !a.normalized && a.array instanceof Float32Array) return a as THREE_NS.BufferAttribute;
+  const n = a.count;
+  const k = a.itemSize;
+  const out = new Float32Array(n * k);
+  const src = (il ? (a as THREE_NS.InterleavedBufferAttribute).data.array : a.array) as ArrayLike<number>;
+  const stride = il ? (a as THREE_NS.InterleavedBufferAttribute).data.stride : k;
+  const off = il ? (a as THREE_NS.InterleavedBufferAttribute).offset : 0;
+  // three MathUtils.denormalize 와 같은 식
+  let div = 0;
+  let signed = false;
+  if (!a.normalized) div = 1;
+  else if (src instanceof Int16Array) { div = 32767; signed = true; }
+  else if (src instanceof Int8Array) { div = 127; signed = true; }
+  else if (src instanceof Uint16Array) div = 65535;
+  else if (src instanceof Uint8Array) div = 255;
+  else if (src instanceof Int32Array) { div = 2147483647; signed = true; }
+  else if (src instanceof Uint32Array) div = 4294967295;
+  else if (src instanceof Float32Array) div = 1;
+  if (div === 0) {
+    for (let i = 0; i < n; i++) {
+      out[i * k] = a.getX(i);
+      if (k > 1) out[i * k + 1] = a.getY(i);
+      if (k > 2) out[i * k + 2] = a.getZ(i);
+      if (k > 3) out[i * k + 3] = a.getW(i);
+    }
+  } else if (div === 1) {
+    for (let i = 0, o = 0; i < n; i++) {
+      const b = i * stride + off;
+      for (let j = 0; j < k; j++) out[o++] = src[b + j];
+    }
+  } else if (signed) {
+    for (let i = 0, o = 0; i < n; i++) {
+      const b = i * stride + off;
+      for (let j = 0; j < k; j++) {
+        const v = src[b + j] / div;
+        out[o++] = v < -1 ? -1 : v;
+      }
+    }
+  } else {
+    for (let i = 0, o = 0; i < n; i++) {
+      const b = i * stride + off;
+      for (let j = 0; j < k; j++) out[o++] = src[b + j] / div;
+    }
+  }
+  return new T.BufferAttribute(out, k);
+}
+
 /** 텍스처 공통 설정 — glTF UV(위가 0)라 뒤집지 않는다 */
 export function texSetup(T: THREE, t: THREE_NS.Texture, color: boolean): THREE_NS.Texture {
   t.flipY = false;
@@ -108,7 +189,7 @@ export function texSetup(T: THREE, t: THREE_NS.Texture, color: boolean): THREE_N
   return t;
 }
 
-export function buildStage(m: Loaded, aspect: number): Stage {
+export function buildStage(m: Loaded, aspect: number, opts: { bake?: boolean } = {}): Stage {
   const { T } = m;
   const scene = new T.Scene();
   // 광고 렌더와 맞춘 스튜디오 조명: 위에서 내리는 스폿(가슴 · 배에 빛, 다리로 갈수록 어두워짐) + 뒤 테두리 빛 둘.
@@ -148,7 +229,90 @@ export function buildStage(m: Loaded, aspect: number): Stage {
   scene.add(pivot);
   const camera = new T.PerspectiveCamera(FOV, aspect, 0.1, 50);
   frame(camera, m.height, aspect);
-  return { scene, camera, pivot, meshes, height: m.height, bodyMats };
+  const baked = opts.bake ? bakeMeshes(T, meshes) : undefined;
+  return { scene, camera, pivot, meshes: baked ? [] : meshes, height: m.height, bodyMats, baked };
+}
+
+/** 모프 메시를 '굽는 메시'로 바꾼다 — 하나라도 못 바꾸면(모르는 속성 꼴) 전부 그대로 두고 GPU 모프로 간다 */
+function bakeMeshes(T: THREE, meshes: THREE_NS.Mesh[]): Baked[] | undefined {
+  try {
+    const plan = meshes.map((mesh) => {
+      const src = mesh.geometry;
+      const dict = mesh.morphTargetDictionary;
+      const p0 = src.getAttribute('position');
+      if (!dict || !p0 || src.morphTargetsRelative !== true) throw new Error('bake: shape');
+      const base = toFloat32(T, p0).array as Float32Array;
+      const n0 = src.getAttribute('normal');
+      const baseN = n0 ? (toFloat32(T, n0).array as Float32Array) : null;
+      const flat = (list: (THREE_NS.BufferAttribute | THREE_NS.InterleavedBufferAttribute)[] | undefined, len: number) =>
+        (list ?? []).map((a) => {
+          const arr = toFloat32(T, a).array as Float32Array;
+          if (arr.length !== len) throw new Error('bake: size');
+          return arr;
+        });
+      const dPos = flat(src.morphAttributes.position, base.length);
+      const dNor = baseN ? flat(src.morphAttributes.normal, baseN.length) : [];
+      const count = Math.max(dPos.length, dNor.length);
+      return { mesh, src, dict, base, baseN, dPos, dNor, count };
+    });
+    return plan.map(({ mesh, src, dict, base, baseN, dPos, dNor, count }) => {
+      const g = new T.BufferGeometry();
+      g.name = src.name;
+      g.setIndex(src.index);
+      for (const name of Object.keys(src.attributes)) {
+        if (name !== 'position' && name !== 'normal') g.setAttribute(name, src.getAttribute(name));
+      }
+      for (const grp of src.groups) g.addGroup(grp.start, grp.count, grp.materialIndex);
+      const pos = new T.BufferAttribute(new Float32Array(base), 3);
+      pos.setUsage(T.DynamicDrawUsage);
+      g.setAttribute('position', pos);
+      let nor: THREE_NS.BufferAttribute | null = null;
+      if (baseN) {
+        nor = new T.BufferAttribute(new Float32Array(baseN), 3);
+        nor.setUsage(T.DynamicDrawUsage);
+        g.setAttribute('normal', nor);
+      }
+      mesh.geometry = g;
+      // 모프 없는 보통 메시 — three 가 모프 텍스처 · 모프 셰이더를 만들지 않는다
+      (mesh as { morphTargetInfluences?: number[] }).morphTargetInfluences = undefined;
+      (mesh as { morphTargetDictionary?: Record<string, number> }).morphTargetDictionary = undefined;
+      const fill = <A,>(list: A[]): (A | null)[] => Array.from({ length: count }, (_v, i) => list[i] ?? null);
+      return { base, baseN, dPos: fill(dPos), dNor: fill(dNor), dict, pos, nor, last: new Float32Array(count), fresh: true };
+    });
+  } catch {
+    return undefined;
+  }
+}
+
+/** 구운 메시에 모프 세기를 먹인다 — 세기가 그대로면 아무것도 안 한다(돌리기 · 숨쉬기 프레임) */
+function bakeInto(b: Baked, mo: Morph) {
+  const last = b.last;
+  const w = new Float32Array(last.length);
+  let same = !b.fresh;
+  for (const k of Object.keys(mo) as MorphKey[]) {
+    const i = b.dict[k];
+    if (i === undefined || i >= w.length) continue;
+    w[i] = mo[k];
+  }
+  for (let i = 0; i < w.length && same; i++) if (w[i] !== last[i]) same = false;
+  if (same) return;
+  last.set(w);
+  b.fresh = false;
+  const pos = b.pos.array as Float32Array;
+  pos.set(b.base);
+  const nor = b.nor ? (b.nor.array as Float32Array) : null;
+  if (nor && b.baseN) nor.set(b.baseN);
+  const len = pos.length;
+  for (let i = 0; i < w.length; i++) {
+    const wi = w[i];
+    if (wi === 0) continue;
+    const dp = b.dPos[i];
+    if (dp) for (let j = 0; j < len; j++) pos[j] += dp[j] * wi;
+    const dn = b.dNor[i];
+    if (nor && dn) for (let j = 0; j < len; j++) nor[j] += dn[j] * wi;
+  }
+  b.pos.needsUpdate = true;
+  if (b.nor) b.nor.needsUpdate = true;
 }
 
 export function frame(camera: THREE_NS.PerspectiveCamera, h: number, aspect: number) {
@@ -164,6 +328,7 @@ export function frame(camera: THREE_NS.PerspectiveCamera, h: number, aspect: num
 }
 
 export function applyMorph(st: Stage, mo: Morph) {
+  if (st.baked) for (const b of st.baked) bakeInto(b, mo);
   for (const mesh of st.meshes) {
     const dict = mesh.morphTargetDictionary;
     const inf = mesh.morphTargetInfluences;
