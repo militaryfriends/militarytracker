@@ -3,8 +3,12 @@ import assert from 'node:assert/strict';
 import raw from '../../data/eatGuide.json';
 import { reusedQty, toItem, toMealItems, toStaple, type EatData, type Part } from '../eatGuide';
 import {
-  cleanEntry, dayBefore, frequentItems, nameKey, recentItems, reuseStep, sameSlotYesterday, toReused, REUSE_MAX,
+  cleanEntry, dayBefore, frequentItems, hasReusable, nameKey, recentItems, reuseAddMult, reuseName, reuseRowId, reuseStep, reuseStepSize,
+  sameSlotYesterday, toReused, REUSE_MAX,
 } from '../mealReuse';
+import { useLangStore } from '../../i18n';
+import { EN } from '../../i18n/en';
+import { JA } from '../../i18n/ja';
 import type { MealEntryItem, MealRecord } from '../../types';
 
 const data = raw as unknown as EatData;
@@ -225,4 +229,181 @@ test('트레이의 ± — 무게는 10%씩 5g 단위, 세는 단위는 반 개�
   assert.equal(reuseStep(gimbap, 0.5, -1), 0);
   // 올렸다 내리면 처음 양(배수 1) — 기록 그대로 저장된다
   assert.equal(reuseStep(gimbap, reuseStep(gimbap, 1, 1), -1), 1);
+});
+
+// ─── 12/21 검수 3차 — S3-4 · S3-5 · S3-6 ─────────────────────────────────
+
+test('S3-4 트레이의 ± — 걸음이 기록의 양 기준으로 고정이라, 누른 만큼 되돌리면 처음 양(배수 1)으로 돌아온다', () => {
+  const rice = { q: 210, u: 'g' };
+  // 예전: 210g → + → 230g → − → 205g(지금 양의 10% = 25g). 지금: 210g
+  const up = reuseStep(rice, 1, 1);
+  assert.equal(reusedQty(rice, up), 230);
+  const back = reuseStep(rice, up, -1);
+  assert.equal(reusedQty(rice, back), 210);
+  assert.equal(back, 1);
+  // 여러 번 올렸다 같은 횟수만큼 내리면 처음으로, 반대 순서도
+  for (const n of [1, 2, 3, 5, 8]) {
+    let m = 1;
+    for (let i = 0; i < n; i++) m = reuseStep(rice, m, 1);
+    assert.equal(reusedQty(rice, m), 210 + 20 * n);
+    for (let i = 0; i < n; i++) m = reuseStep(rice, m, -1);
+    assert.equal(m, 1);
+  }
+  for (const n of [1, 3, 5]) {
+    let m = 1;
+    for (let i = 0; i < n; i++) m = reuseStep(rice, m, -1);
+    assert.equal(reusedQty(rice, m), 210 - 20 * n);
+    for (let i = 0; i < n; i++) m = reuseStep(rice, m, 1);
+    assert.equal(m, 1);
+  }
+  // 걸음은 기록에 적힌 양의 10%(5g 단위, 최소 5g) — 지금 양이 얼마든 같다
+  assert.equal(reuseStepSize({ q: 210, u: 'g' }), 20);
+  assert.equal(reuseStepSize({ q: 600, u: 'g' }), 60);
+  assert.equal(reuseStepSize({ q: 355, u: 'ml' }), 35);
+  assert.equal(reuseStepSize({ q: 30, u: 'g' }), 5);
+  assert.equal(reuseStepSize({ q: 12, u: 'g' }), 5);
+  assert.equal(reuseStepSize({ q: 3, u: '조각' }), 0.5);
+  // 0 이하로 내려가면 뺀다(0)
+  let m = 1;
+  const seen: number[] = [];
+  for (let i = 0; i < 20 && m > 0; i++) { m = reuseStep(rice, m, -1); if (m > 0) seen.push(reusedQty(rice, m)); }
+  assert.deepEqual(seen, [190, 170, 150, 130, 110, 90, 70, 50, 30, 10]);
+  assert.equal(m, 0);
+});
+
+test('S3-4 트레이의 ± — 처음 양으로 돌아오면 기록 그대로 저장된다(양이 정수가 아닌 기록 · 세는 단위도)', () => {
+  // 단위당 값이 딱 떨어지지 않는 기록 — 올렸다 내린 뒤에도 칼로리를 다시 곱하지 않는다
+  const odd: MealEntryItem = { n: '수제 그래놀라', q: 62.5, u: 'g', kcal: 271, p: 6, k1: 4.5123, p1: 0.0987, approx: true, sure: 'low' };
+  const it = toReused(odd);
+  const up = reuseStep(odd, 1, 1);
+  assert.notEqual(up, 1);
+  assert.equal(reuseStep(odd, up, -1), 1);
+  assert.deepEqual(toMealItems([{ it, q: reuseStep(odd, up, -1) }]), [odd]);
+  // 올린 채로 저장하면 기록의 단위당 값으로 곱한다(추정 표시는 그대로)
+  const more = toMealItems([{ it, q: up }])[0];
+  assert.deepEqual([more.q, more.u, more.k1, more.p1, more.approx, more.sure], [reusedQty(odd, up), 'g', 4.5123, 0.0987, true, 'low']);
+  assert.equal(more.kcal, Math.round(more.q * 4.5123));
+
+  const chicken: MealEntryItem = { n: '후라이드 치킨', q: 3, u: '조각', kcal: 747, p: 60, k1: 249, p1: 20.1, sure: 'mid' };
+  let m = 1;
+  for (let i = 0; i < 4; i++) m = reuseStep(chicken, m, 1);
+  assert.equal(reusedQty(chicken, m), 5);
+  for (let i = 0; i < 4; i++) m = reuseStep(chicken, m, -1);
+  assert.equal(m, 1);
+  assert.deepEqual(toMealItems([{ it: toReused(chicken), q: m }]), [chicken]);
+});
+
+/** 화면(app/eat.tsx)의 트레이 담기를 그대로 옮긴 것 — 같은 줄이면 양을 더하고, 아니면 새 줄 */
+interface Row { id: string; rec: MealEntryItem; q: number }
+function putReused(cur: Row[], rec: MealEntryItem, qty = 1): Row[] {
+  const id = reuseRowId(rec);
+  const i = cur.findIndex((r) => r.id === id);
+  if (i >= 0) return cur.map((r, j) => (j === i ? { ...r, q: r.q + reuseAddMult(r.rec, rec, qty) } : r));
+  return [...cur, { id, rec, q: qty }];
+}
+const saveRows = (rows: Row[]) => rows.flatMap((r) => toMealItems([{ it: toReused(r.rec), q: r.q }]));
+
+test('S3-5 트레이 — 이름 · 단위가 같아도 단위당 값이 다른 기록은 한 줄로 합치지 않는다(각자 자기 값으로 저장)', () => {
+  // 표 값 '밥 210g'(100g당 143kcal)과 사진 어림 '밥 150g'(100g당 160kcal)
+  const table: MealEntryItem = { n: '밥', q: 210, u: 'g', kcal: 300, p: 6, k1: 1.43, p1: 0.027, sure: 'high' };
+  const photo: MealEntryItem = { n: '밥', q: 150, u: 'g', kcal: 240, p: 5, k1: 1.6, p1: 0.033, approx: true, sure: 'low' };
+  assert.notEqual(reuseRowId(table), reuseRowId(photo));
+  const rows = putReused(putReused([], table), photo);
+  assert.equal(rows.length, 2);
+  // 저장: 두 줄이 각자 기록 그대로 — 예전에는 360g 전체가 앞 기록의 단위당 값(1.43)으로 계산돼 515kcal 한 줄이 됐다
+  assert.deepEqual(saveRows(rows), [table, photo]);
+  assert.equal(saveRows(rows).reduce((a, i) => a + i.kcal, 0), 540);
+  // 담는 순서를 바꿔도 각자의 값
+  assert.deepEqual(saveRows(putReused(putReused([], photo), table)), [photo, table]);
+  // 단백질 값만 달라도, 추정 표시만 달라도 다른 줄이다
+  assert.notEqual(reuseRowId(table), reuseRowId({ ...table, p1: 0.03 }));
+  assert.notEqual(reuseRowId(table), reuseRowId({ ...table, approx: true }));
+  assert.notEqual(reuseRowId(table), reuseRowId({ ...table, sure: 'mid' }));
+  // 단위가 다르면 물론 다른 줄
+  assert.notEqual(reuseRowId(table), reuseRowId({ ...table, u: '공기' }));
+});
+
+test('S3-5 트레이 — 단위당 값까지 같은 기록은 지금처럼 한 줄로, 양으로 더한다(150g + 210g = 360g)', () => {
+  const a: MealEntryItem = { n: '현미밥', q: 150, u: 'g', kcal: 258, p: 5, k1: 1.719, p1: 0.031, sure: 'high' };
+  const b: MealEntryItem = { n: '현미밥', q: 210, u: 'g', kcal: 361, p: 7, k1: 1.719, p1: 0.031, sure: 'high' };
+  assert.equal(reuseRowId(a), reuseRowId(b));
+  const rows = putReused(putReused([], a), b);
+  assert.equal(rows.length, 1);
+  assert.equal(reusedQty(rows[0].rec, rows[0].q), 360);
+  assert.deepEqual(saveRows(rows), [{ n: '현미밥', q: 360, u: 'g', kcal: Math.round(360 * 1.719), p: Math.round(360 * 0.031), k1: 1.719, p1: 0.031, sure: 'high' }]);
+  // 같은 기록을 한 번 더 담으면 두 배
+  const twice = putReused(putReused([], a), a);
+  assert.equal(reusedQty(twice[0].rec, twice[0].q), 300);
+  // 세는 단위도 같다 — 김밥 1줄 + 1줄 = 2줄
+  const gimbap: MealEntryItem = { n: '김밥', q: 1, u: '줄', kcal: 485, p: 14, k1: 485, p1: 14, sure: 'mid' };
+  assert.deepEqual(saveRows(putReused(putReused([], gimbap), gimbap)).map((i) => [i.q, i.u, i.kcal, i.p]), [[2, '줄', 970, 28]]);
+  // 양이 0 인 깨진 줄에 더할 때는 배수 그대로(0 으로 나누지 않는다)
+  assert.equal(reuseAddMult({ q: 0 }, { q: 210 }, 1), 1);
+});
+
+test('S3-5 저장되는 기록 모양 — 줄을 나눠도 항목의 칸(양 · kcal · 단백질 · 단위당 값 · 추정 표시)은 그대로다', () => {
+  const table: MealEntryItem = { n: '밥', q: 210, u: 'g', kcal: 300, p: 6, k1: 1.43, p1: 0.027, sure: 'high' };
+  const photo: MealEntryItem = { n: '밥', q: 150, u: 'g', kcal: 240, p: 5, k1: 1.6, p1: 0.033, approx: true, sure: 'low' };
+  const saved = saveRows(putReused(putReused([], table), photo));
+  assert.deepEqual(saved.map((i) => Object.keys(i).sort()), [
+    ['k1', 'kcal', 'n', 'p', 'p1', 'q', 'sure', 'u'],
+    ['approx', 'k1', 'kcal', 'n', 'p', 'p1', 'q', 'sure', 'u'],
+  ]);
+  // 다시 읽어도(cleanEntry) 같은 값 — 다음에 '최근'에서 또 담을 수 있다
+  assert.deepEqual(saved.map(cleanEntry), [table, photo]);
+});
+
+const withLang = (lang: 'ko' | 'en' | 'ja', fn: () => void) => {
+  const prev = useLangStore.getState().lang;
+  useLangStore.setState({ lang });
+  try { fn(); } finally { useLangStore.setState({ lang: prev }); }
+};
+
+test('S3-6 다시 담는 음식의 이름 — 목록 · 카드 · 트레이가 같은 규칙(사전에 통째로 있는 이름만 고른 언어로)', () => {
+  const staple: MealEntryItem = { n: '즉석밥', q: 210, u: 'g', kcal: 277, p: 4, k1: 1.319, p1: 0.018, sure: 'high' };
+  const brand: MealEntryItem = { n: '서브웨이 에그마요', q: 1, u: '개', kcal: 416, p: 17, k1: 416, p1: 17, sure: 'high' };
+  const custom: MealEntryItem = { n: '엄마표 김치볶음밥', q: 1, u: '개', kcal: 520, p: 12, k1: 520, p1: 12, sure: 'high' };
+  assert.ok(EN['즉석밥'] && JA['즉석밥']);
+  withLang('ko', () => {
+    assert.equal(reuseName(staple), '즉석밥');
+    assert.equal(reuseName(brand), '서브웨이 에그마요');
+  });
+  withLang('en', () => {
+    assert.equal(reuseName(staple), EN['즉석밥']);
+    // 사전에 없는 이름(브랜드 메뉴 · 직접 넣은 이름)은 기록에 적힌 그대로
+    assert.equal(reuseName(brand), '서브웨이 에그마요');
+    assert.equal(reuseName(custom), '엄마표 김치볶음밥');
+    // 목록에 나오는 줄(recentItems)과 트레이에 담긴 줄은 같은 기록을 들고 있다 — 이름도 같게 나온다
+    const row = recentItems([meal('2026-12-20', '점심', [staple, brand])]);
+    assert.deepEqual(row.map((r) => reuseName(r.it.rec)), [EN['즉석밥'], '서브웨이 에그마요']);
+    // 저장하는 이름은 언어와 상관없이 기록 그대로(한국어 원문) — 번역된 이름을 기록에 적지 않는다
+    assert.deepEqual(relog(row), [staple, brand]);
+  });
+  withLang('ja', () => {
+    assert.equal(reuseName(staple), JA['즉석밥']);
+    assert.equal(reuseName(custom), '엄마표 김치볶음밥');
+    assert.deepEqual(relog(recentItems([meal('2026-12-20', '점심', [staple])])), [staple]);
+  });
+});
+
+test('다시 담을 기록이 있는가 — 식단 탭의 바로 가기가 보이는 조건 = 식사 가이드에 "최근" 탭이 생기는 조건', () => {
+  const mine = meal('2026-12-20', '점심', [item('현미밥', 210, 'g', 361, 7)]);
+  const other = { ...meal('2026-12-20', '점심', [item('라면', 1, '개', 500, 10)]), userId: 'u2' };
+  const emptyMeal = meal('2026-12-20', '저녁', []);
+  const brokenMeal = meal('2026-12-20', '저녁', [item('', 1, '개', 100), item('양 없음', 0, 'g', 100)]);
+  const noItems = { ...meal('2026-12-20', '저녁', []), items: undefined as unknown as MealEntryItem[] };
+  assert.equal(hasReusable([], 'u1'), false);
+  assert.equal(hasReusable([mine], 'u1'), true);
+  // 남의 기록(다른 계정)만 있으면 없다
+  assert.equal(hasReusable([other], 'u1'), false);
+  assert.equal(hasReusable([other, mine], 'u1'), true);
+  // 담을 수 있는 항목이 하나도 없는 기록만 있으면 없다
+  assert.equal(hasReusable([emptyMeal, brokenMeal, noItems], 'u1'), false);
+  // 로그인 전
+  assert.equal(hasReusable([mine], null), false);
+  assert.equal(hasReusable([mine], undefined), false);
+  // 화면(app/eat.tsx)의 조건과 같다 — 내 기록으로 recentItems 가 한 줄이라도 나오는가
+  for (const set of [[], [mine], [other], [other, mine], [emptyMeal, brokenMeal, noItems], [brokenMeal, mine]]) {
+    assert.equal(hasReusable(set, 'u1'), recentItems(set.filter((m) => m.userId === 'u1')).length > 0);
+  }
 });

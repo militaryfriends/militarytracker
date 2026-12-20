@@ -183,6 +183,8 @@ export async function logoutUser(): Promise<void> {
 
 /** 계정 삭제 — 구독을 먼저 끊는다. 안 끊으면 서버가 지운 문서를 "없음"으로 보고 다시 만들 수 있다 */
 export async function deleteUserAccount(): Promise<void> {
+  // 지우는 계정 — 삭제가 끝나면 auth.currentUser 가 없어 미리 적어 둔다
+  const uid = auth.currentUser?.uid ?? null;
   endSession();
   try {
     await deleteAccount();
@@ -190,6 +192,9 @@ export async function deleteUserAccount(): Promise<void> {
     if (auth.currentUser) void startSession(auth.currentUser);
     throw e;
   }
+  // 삭제가 끝났을 때만 — 이 계정이 기억해 둔 휴식(기기에만 있다)도 지운다(12/21 검수 S3-3).
+  // 로그아웃 · 계정 전환(resetAll · setOwner)에서는 남긴다 — 다시 들어오면 그대로여야 한다.
+  if (uid) useAppStore.getState().forgetRestOf(uid);
 }
 
 // ─── 사용자 문서 구독 ─────────────────────────────────────────────────────

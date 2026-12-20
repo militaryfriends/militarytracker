@@ -10,7 +10,7 @@ import {
   BodyAnalysis, BodyProject, Checkin,
 } from '../types';
 import { exById } from '../data/exercises';
-import { mergeRest, nudgePlan, prefsOf, rememberedRest, restFor, validRest, withRest, withoutRest, REST_FALLBACK, type RestByUser } from '../utils/restPref';
+import { mergeRest, nudgePlan, prefsOf, rememberedRest, restFor, validRest, withRest, withoutRest, withoutUser, REST_FALLBACK, type RestByUser } from '../utils/restPref';
 import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
 import { withOpenWeight, withSuggestOff } from '../utils/progression';
 import { localDate } from '../services/workoutService';
@@ -73,9 +73,14 @@ export interface SyncMarks {
   weightsFullAt: number;
   /** 내 변화 프로젝트(분석 · 프로젝트 · 체크인)를 서버에서 마지막으로 받은 시각 — 저장본에 없으면 0 */
   bodyAt?: number;
+  /**
+   * 식사 기록(meals)을 서버에서 마지막으로 읽는 데 성공한 시각(12/21) — 식단 탭이 5분 안에는 다시 읽지 않는다(utils/mealRefetch.ts).
+   * 저장본에 없으면 읽은 적이 없는 것. 로그아웃 · 계정 전환 때 기록과 함께 비워진다(NO_SYNC).
+   */
+  mealsAt?: number;
 }
 
-const NO_SYNC: SyncMarks = { logsFullAt: 0, weightsFullAt: 0, bodyAt: 0 };
+const NO_SYNC: SyncMarks = { logsFullAt: 0, weightsFullAt: 0, bodyAt: 0, mealsAt: 0 };
 
 /** 서버에 못 올린 식사 기록 작업(12/21) — save = 저장, del = 지우기. 문서 id 는 stableDocId(userId, createdAt) */
 export interface PendingMeal { op: 'save' | 'del'; m: MealRecord }
@@ -166,6 +171,8 @@ interface AppState {
   nudgeRest: (delta: number, left: number) => void;
   /** 이 종목의 휴식을 권장값으로 되돌린다(기억을 지운다) */
   resetRest: (exId: string) => void;
+  /** 이 계정이 기억해 둔 휴식을 기기에서 통째로 지운다 — 계정 삭제가 끝났을 때만(로그아웃 · 계정 전환에는 남긴다) */
+  forgetRestOf: (uid: string) => void;
   goToEx: (exIdx: number) => void;
   moveEx: (delta: number) => void;
   swapExercise: (newId: string) => void;
@@ -609,6 +616,11 @@ export const useAppStore = create<AppState>()(
         const uid = get().ownerUid;
         if (!uid) return;
         set({ restByUser: withoutRest(get().restByUser, uid, exId) });
+      },
+
+      forgetRestOf: (uid) => {
+        if (!uid) return;
+        set({ restByUser: withoutUser(get().restByUser, uid) });
       },
 
       goToEx: (exIdx) => {
