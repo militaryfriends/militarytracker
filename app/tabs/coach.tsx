@@ -13,7 +13,7 @@ import {
   KeyboardAvoidingView, Platform, ActivityIndicator,
 } from 'react-native';
 import { Text } from '../../src/components/Text';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { nextDayIdx } from '../../src/utils/stats';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -38,9 +38,9 @@ import {
 } from '../../src/services/aiService';
 import { PressableScale } from '../../src/ui';
 import { t, tr } from '../../src/i18n';
-
-/** 처음 화면의 빠른 질문 — 누르면 바로 보낸다 */
-const QUICK = ['내 하루 칼로리 얼마야?', '지금 뭐 먹어야 해?', '운동 후에 뭐 먹을까?', '오늘 운동 뭐 하지?'];
+import { coachChips } from '../../src/utils/coachChips';
+import { projectNow } from '../../src/components/body/progress';
+import { localDate } from '../../src/services/workoutService';
 
 /** 대화 한 줄 — pending 은 답을 기다리는 자리(저장하지 않는다) */
 type Row = CoachMessage & { pending?: boolean };
@@ -58,12 +58,16 @@ export default function CoachScreen() {
   const insets = useSafeAreaInsets();
   const kb = useKeyboardInset();
   const isAdmin = useAuthStore((s) => s.user?.role === 'admin');
+  const uid = useAuthStore((s) => s.user?.uid);
   const profile = useAppStore((s) => s.profile);
   const plan = useAppStore((s) => s.plan);
   const logs = useAppStore((s) => s.logs);
   const weights = useAppStore((s) => s.weights);
   // 진행 중인 내 변화 프로젝트가 있으면 칼로리 · 단백질은 지금 단계 값(엔진)
   const bodyProject = useAppStore((s) => s.project);
+  // 빠른 질문을 고를 때만 본다 — 코치에게 보내지 않는다
+  const meals = useAppStore((s) => s.meals);
+  const checkins = useAppStore((s) => s.checkins);
   const chat = useAppStore((s) => s.chat);
   const chatBusy = useAppStore((s) => s.chatBusy);
   const addChat = useAppStore((s) => s.addChat);
@@ -87,6 +91,27 @@ export default function CoachScreen() {
 
   // 건강 앱에서 가져온 체중은 AI(외부 회사)에 보내는 계산에 넣지 않는다 — Apple 5.1.3 · Health Connect 정책(12/14)
   const aiWeights = useMemo(() => weights.filter((w) => w.src !== 'health'), [weights]);
+
+  // 처음 화면의 빠른 질문 — 누르면 바로 보낸다. 기기에 있는 상태(오늘 운동 · 오늘 먹은 것 · 체크인 날)만 보고 고른다(12/21, utils/coachChips.ts).
+  // 서버를 읽지 않는다. 시각 · 날짜가 바뀌는 것은 탭에 들어올 때 다시 본다(seenAt)
+  const [seenAt, setSeenAt] = useState(() => Date.now());
+  useFocusEffect(useCallback(() => { setSeenAt(Date.now()); }, []));
+  const quick = useMemo(() => {
+    const now = new Date(seenAt);
+    const today = localDate(now);
+    const eatenToday = meals.filter((m) => m.date === today && m.userId === uid);
+    const st = calcBodyStats(profile, aiWeights, bodyProject);
+    // 체크인 날 — 홈 카드와 같은 계산(progress.ts). 멈춘 프로젝트 · 기간이 끝난 프로젝트는 보지 않는다
+    const proj = bodyProject && bodyProject.status === 'active' ? projectNow(bodyProject, checkins, aiWeights, seenAt) : null;
+    return coachChips({
+      workoutDone: logs.some((l) => l.date === today),
+      mealCount: eatenToday.length,
+      eaten: eatenToday.reduce((a, m) => a + m.kcal, 0),
+      target: st ? Number(st.kcal) : null,
+      hour: now.getHours(),
+      checkinDueIn: proj && !proj.ended ? proj.dueIn : null,
+    });
+  }, [seenAt, meals, uid, profile, aiWeights, bodyProject, checkins, logs]);
   const context = useCallback((): string => {
     const st = calcBodyStats(profile, aiWeights, bodyProject);
     const vol = setsByPart(logs, { weekOnly: true });
@@ -300,7 +325,7 @@ export default function CoachScreen() {
           ) : null}
           {!chat.length && !coachEmpty ? (
             <View style={s.quick}>
-              {QUICK.map((q) => (
+              {quick.map((q) => (
                 <PressableScale haptic="select" dimDisabled={false} key={q} style={s.chip} onPress={() => send(q)}
                   disabled={chatBusy} accessibilityRole="button" accessibilityLabel={q}>
                   <Text style={s.chipTxt}>{q}</Text>
