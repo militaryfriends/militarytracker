@@ -1,8 +1,8 @@
-import { prescription, repsText, rxText } from '../utils/prescription';
+import { prescription, rxText } from '../utils/prescription';
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View, TextInput, StyleSheet, ScrollView, FlatList,
+  View, TextInput, StyleSheet, ScrollView,
   Vibration, Platform, ActivityIndicator, KeyboardAvoidingView, Keyboard, PanResponder,
 } from 'react-native';
 import { Text } from './Text';
@@ -16,11 +16,13 @@ import { FONT, PressableScale, PRESS_SCALE, SPRING, haptic } from '../ui';
 import { showAlert } from '../utils/alert';
 import { useAppStore } from '../stores/appStore';
 import { useAuthStore } from '../stores/authStore';
-import { exById, exFilter, Exercise, PART_LABEL } from '../data/exercises';
+import { exById, PART_LABEL } from '../data/exercises';
 import { persistLog } from '../services/sync';
 import { useCountdown, useElapsed } from '../hooks/useCountdown';
 import { fmtClock, fmtSetDetail, lastSetsOf, prIdsIn } from '../utils/stats';
 import ExerciseMedia from './ExerciseMedia';
+import { ExercisePicker } from './ExercisePicker';
+import { cancelRestAlert, scheduleRestAlert } from '../services/reminders';
 import { ProgressRing } from '../ui/ProgressRing';
 import { useScreenSize } from '../ui/screenSize';
 import { t as tx } from '../i18n';
@@ -100,6 +102,7 @@ export default function SessionPlayer() {
   const setSummary = useAppStore((s) => s.setSummary);
   const swapExercise = useAppStore((s) => s.swapExercise);
   const appendExercise = useAppStore((s) => s.appendExercise);
+  const reorderEx = useAppStore((s) => s.reorderEx);
 
   const rest = useCountdown(session?.restEndsAt ?? null);
   const elapsed = useElapsed(session?.startedAt ?? null);
@@ -222,6 +225,24 @@ export default function SessionPlayer() {
     }
   }, [rest]);
 
+  // 휴식 끝 알림 — 쉬는 동안 다른 앱(유튜브 · 넷플릭스 · 웹)을 보고 있어도 끝나는 순간 위에 뜨고 떤다(12/20).
+  // 휴식 시각이 바뀔 때마다(시작 · ±15초 · 건너뛰기) 다시 예약하고, 운동이 끝나면 지운다
+  const restEndsAt = session?.restEndsAt ?? null;
+  const restNext = (() => {
+    if (!session || !restEndsAt) return '';
+    const ex = session.data[session.exIdx];
+    const left = ex ? ex.sets.findIndex((st) => !st.done) : -1;
+    const name = ex ? exById(ex.id)?.n ?? '' : '';
+    return left >= 0 ? tx('다음: {name} {v}세트', { name, v: left + 1 }) : tx('다음 종목으로 넘어가요');
+  })();
+  useEffect(() => {
+    if (restEndsAt && restEndsAt > Date.now()) void scheduleRestAlert(restEndsAt, restNext);
+    else void cancelRestAlert();
+    // restNext 는 휴식이 시작될 때의 글자면 된다 — 세트 입력마다 다시 예약하지 않는다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restEndsAt]);
+  useEffect(() => () => { void cancelRestAlert(); }, []);
+
   if (!session) return null;
 
   const cur = session.data[session.exIdx];
@@ -240,6 +261,20 @@ export default function SessionPlayer() {
    * ✓ — 빈 칸은 지난 기록(placeholder)으로 채우고 완료한다.
    * placeholder 만 보고 ✓ 를 누르면 예전엔 세트가 조용히 버려졌다(저장 시 빈 세트 제외).
    */
+  /** 종목 칸을 길게 누르면 순서 바꾸기(12/20) — 앞으로 · 뒤로 한 칸(안드로이드 알림 창은 버튼이 셋까지라 둘만) */
+  function askMove(i: number) {
+    if (!session) return;
+    const n = session.data.length;
+    const name = exById(session.data[i].id)?.n ?? '';
+    haptic.select();
+    const opts: { text: string; style?: 'cancel'; onPress?: () => void }[] = [];
+    if (i > 0) opts.push({ text: '앞으로 한 칸', onPress: () => reorderEx(i, i - 1) });
+    if (i < n - 1) opts.push({ text: '뒤로 한 칸', onPress: () => reorderEx(i, i + 1) });
+    if (!opts.length) return;
+    opts.push({ text: '취소', style: 'cancel' });
+    showAlert(tx('{name} 순서 바꾸기', { name }), '이번 운동에서만 바뀌어요. 루틴 순서는 운동 탭 › 편집에서 바꿔요.', opts);
+  }
+
   function handleToggle(si: number) {
     const st = cur.sets[si];
     if (!st.done) {
@@ -414,6 +449,8 @@ export default function SessionPlayer() {
               key={`${ex.id}-${i}`}
               style={[s.filmCell, active && s.filmCellActive, done && !active && s.filmCellDone]}
               onPress={() => goToEx(i)}
+              onLongPress={() => askMove(i)}
+              delayLongPress={350}
               accessibilityRole="button"
               accessibilityLabel={tx('{v}번 {v2}{v3}', { v: i + 1, v2: info?.n ?? '', v3: done ? ', 완료' : '' })}
               accessibilityState={{ selected: active }}
@@ -590,98 +627,6 @@ export default function SessionPlayer() {
   );
 }
 
-// ─── 종목 선택 시트 ─────────────────────────────────────────────────────────
-function ExercisePicker({
-  mode, currentId, usedKey, place, onClose, onPick,
-}: {
-  mode: 'swap' | 'add';
-  currentId: string;
-  /** 세션에 있는 종목 id 를 ','로 이은 문자열 — 배열을 넘기면 매 렌더 새 참조라 메모가 무효다 */
-  usedKey: string;
-  place: 'gym' | 'home';
-  onClose: () => void;
-  onPick: (id: string) => void;
-}) {
-  useThemeMode();
-  const insets = useSafeAreaInsets();
-  const cur = exById(currentId);
-  const [sameOnly, setSameOnly] = useState(mode === 'swap');
-  const [q, setQ] = useState('');
-
-  const list = useMemo(() => {
-    const used = new Set(usedKey.split(',').filter(Boolean));
-    // 공백을 무시하고 비교 — "벤치 프레스" 로 "벤치프레스" 를 찾는다
-    const keyword = q.replace(/\s+/g, '');
-    return exFilter({ place, ...(sameOnly && cur ? { part: cur.part } : {}) })
-      // 이미 세션에 들어있는 종목은 제외 — 중복되면 기록이 뭉개진다
-      .filter((x) => (mode === 'swap' ? x.id !== currentId : true) && !used.has(x.id))
-      .filter((x) => !keyword || x.n.replace(/\s+/g, '').includes(keyword) || x.g.replace(/\s+/g, '').includes(keyword));
-  }, [place, sameOnly, cur, q, usedKey, mode, currentId]);
-
-  return (
-    <View style={[p.root, { paddingTop: insets.top + 16 }]}>
-      <View style={p.head}>
-        <View style={{ flex: 1 }}>
-          <Text style={p.title}>{mode === 'swap' ? '종목 교체' : '종목 추가'}</Text>
-          <Text style={p.sub}>
-            {mode === 'swap' && cur ? tx('{n} → 다른 종목으로', { n: cur.n }) : '세션 맨 뒤에 추가됩니다'}
-          </Text>
-        </View>
-        <PressableScale style={p.close} onPress={onClose}>
-          <Ionicons name="close" size={18} color={colors.mid} />
-        </PressableScale>
-      </View>
-
-      <TextInput
-        style={p.search}
-        placeholder={tx('종목 검색')}
-        placeholderTextColor={colors.muted}
-        value={q}
-        onChangeText={setQ}
-        autoCorrect={false}
-      />
-
-      {cur && (
-        <View style={p.filterRow}>
-          <PressableScale haptic="select" style={[p.chip, sameOnly && p.chipOn]} onPress={() => setSameOnly(true)}>
-            <Text style={[p.chipTxt, sameOnly && p.chipTxtOn]}>{tx('같은 부위 ({PART_LABEL})', { PART_LABEL: PART_LABEL[cur.part] })}</Text>
-          </PressableScale>
-          <PressableScale haptic="select" style={[p.chip, !sameOnly && p.chipOn]} onPress={() => setSameOnly(false)}>
-            <Text style={[p.chipTxt, !sameOnly && p.chipTxtOn]}>전체</Text>
-          </PressableScale>
-        </View>
-      )}
-
-      <FlatList
-        data={list}
-        keyExtractor={(x) => x.id}
-        contentContainerStyle={p.listInner}
-        showsVerticalScrollIndicator={false}
-        initialNumToRender={12}
-        maxToRenderPerBatch={12}
-        windowSize={7}
-        keyboardShouldPersistTaps="handled"
-        ListEmptyComponent={<Text style={p.empty}>조건에 맞는 종목이 없습니다.</Text>}
-        renderItem={({ item }) => <PickerRow ex={item} onPick={() => onPick(item.id)} />}
-      />
-    </View>
-  );
-}
-
-function PickerRow({ ex, onPick }: { ex: Exercise; onPick: () => void }) {
-  useThemeMode();
-  return (
-    <PressableScale style={p.row} scaleTo={PRESS_SCALE.card} onPress={onPick}>
-      <ExerciseMedia exId={ex.id} rounded={10} style={p.thumb} dim={0.3} prefetch />
-      <View style={{ flex: 1 }}>
-        <Text style={p.name}>{ex.n}</Text>
-        <Text style={p.meta}>{PART_LABEL[ex.part]} · {ex.g} · {repsText(ex.r)}</Text>
-      </View>
-      <Text style={p.pick}>선택</Text>
-    </PressableScale>
-  );
-}
-
 const s = themed(() => StyleSheet.create({
   root: {
     position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
@@ -826,45 +771,4 @@ const s = themed(() => StyleSheet.create({
   navNext: { borderWidth: 1, borderColor: colors.line2, backgroundColor: colors.panel2 },
   navNextTxt: { color: colors.ink, fontSize: 16, fontWeight: '700' },
   navSolidTxt: { color: colors.onRed, fontSize: 16, fontWeight: '700' },
-}));
-
-const p = themed(() => StyleSheet.create({
-  root: {
-    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-    backgroundColor: colors.bg, zIndex: 60,
-  },
-  head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, gap: 12 },
-  title: { fontSize: 20, fontWeight: '800', color: colors.ink },
-  sub: { fontSize: 12, color: colors.muted, marginTop: 3 },
-  close: {
-    width: 36, height: 36, borderRadius: 18,
-    backgroundColor: colors.panel2, alignItems: 'center', justifyContent: 'center',
-  },
-  closeTxt: { fontSize: 15, color: colors.mid },
-  search: {
-    marginHorizontal: 20, marginTop: 14,
-    backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line2,
-    borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11,
-    fontSize: 14, color: colors.ink,
-  },
-  filterRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 20, marginTop: 12 },
-  chip: {
-    backgroundColor: colors.panel2, borderRadius: 20,
-    paddingHorizontal: 14, paddingVertical: 8,
-    borderWidth: 1, borderColor: colors.line,
-  },
-  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
-  chipTxt: { fontSize: 12, fontWeight: '600', color: colors.muted },
-  chipTxtOn: { color: colors.bg },
-  listInner: { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 40 },
-  empty: { color: colors.muted, fontSize: 13, textAlign: 'center', marginTop: 30 },
-  row: {
-    flexDirection: 'row', alignItems: 'center', gap: 12,
-    backgroundColor: colors.panel, borderRadius: 14, padding: 10,
-    borderWidth: 1, borderColor: colors.line, marginBottom: 8,
-  },
-  thumb: { width: 48, height: 48 },
-  name: { fontSize: 14, fontWeight: '600', color: colors.ink },
-  meta: { fontSize: 10.5, color: colors.muted, marginTop: 2 },
-  pick: { fontSize: 12, color: colors.mid, fontWeight: '700' },
 }));

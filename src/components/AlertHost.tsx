@@ -51,7 +51,7 @@ export function AlertHost() {
               {buttons.map((b, i) => {
                 const main = b.style !== 'cancel' && i === buttons.length - 1;
                 return (
-                  <PressableScale key={`${b.text}-${i}`} style={[s.btn, main && s.btnMain, buttons.length > 2 && { flex: 0 }]}
+                  <PressableScale key={`${b.text}-${i}`} style={[s.btn, main && s.btnMain, buttons.length > 2 && s.btnCol]}
                     onPress={() => close(b)} accessibilityRole="button">
                     <Text style={[s.btnTxt, main && s.btnMainTxt, b.style === 'destructive' && !main && { color: colors.redText }]}>
                       {b.text ?? '확인'}
@@ -74,6 +74,8 @@ const s = themed(() => StyleSheet.create({
   msg: { fontSize: 13.5, color: colors.mid, lineHeight: 20, marginTop: 10 },
   row: { flexDirection: 'row', gap: 8, marginTop: 20 },
   btn: { flex: 1, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line2 },
+  // 버튼이 셋 이상이면 세로로 — 웹에서 flex:0 이 flexBasis 0% 가 돼 높이가 0 으로 눌려 글자가 겹쳤다(12/20)
+  btnCol: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', alignSelf: 'stretch' },
   btnMain: { backgroundColor: colors.ink, borderColor: colors.ink },
   btnTxt: { fontSize: 14.5, fontWeight: '700', color: colors.mid },
   btnMainTxt: { color: colors.bg },

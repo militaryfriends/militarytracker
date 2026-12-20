@@ -3,7 +3,7 @@ import { LoadingSkeleton } from '../../src/components/LoadingSkeleton';
 import { hasHydrated } from '../../src/stores/appStore';
 import { useEffect, useRef, useState } from 'react';
 import {
-  View, ScrollView, StyleSheet, ActivityIndicator,
+  View, ScrollView, StyleSheet, ActivityIndicator, Modal,
 } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -23,12 +23,15 @@ import ExerciseMedia from '../../src/components/ExerciseMedia';
 import { GhostBtn, Notice } from '../../src/components/ui';
 import { WorkoutSwitch } from '../../src/components/WorkoutSwitch';
 import { FADE_RISE, TabFade, useTabSpace } from '../../src/components/TabBar';
-import { FONT, PressableScale, PRESS_SCALE } from '../../src/ui';
+import { FONT, PressableScale, PRESS_SCALE, haptic } from '../../src/ui';
 import { Ionicons } from '@expo/vector-icons';
 import { LibrarySection } from '../../src/components/LibrarySection';
 import { carryAddons, detachAddon } from '../../src/utils/planAddons';
 import { addonSkip } from '../../src/utils/addonFilter';
 import { t } from '../../src/i18n';
+import { ExercisePicker } from '../../src/components/ExercisePicker';
+import { addToDay, moveInDay, removeFromDay } from '../../src/utils/planEdit';
+import type { Plan } from '../../src/types';
 
 const SRC_LABEL: Record<string, string> = { AI: 'AI 구성', LOCAL: '자동 구성', PRESET: '프리셋 루틴' };
 
@@ -53,6 +56,10 @@ export default function PlanScreen() {
     if (plan && !picked.current) setActiveDay(nextDayIdx(logs, plan));
   }, [plan, logs]);
   const [busy, setBusy] = useState<'ai' | 'local' | null>(null);
+  // 그날 루틴 직접 고치기(12/20) — 편집 = 순서 바꾸기 · 빼기, 종목 추가는 편집 밖에서도
+  const [editing, setEditing] = useState(false);
+  const [adding, setAdding] = useState(false);
+  useEffect(() => { setEditing(false); }, [activeDay]);
   // '자동 재구성'(결정형 알고리즘)은 무료다 — 구독 없이도 플랜을 새로 짤 수 있어야 한다
   const { can } = useEntitlement();
   const canAI = can('ai_plan');
@@ -122,6 +129,16 @@ export default function PlanScreen() {
     } finally {
       setBusy(null);
     }
+  }
+
+  /** 그날 루틴을 바꾼다 — 화면은 바로, 서버 저장은 뒤에서(오프라인이면 끝나지 않으니 기다리지 않는다) */
+  function editDay(fn: (p: Plan, idx: number) => Plan) {
+    if (!plan || !user) return;
+    const idx = Math.min(activeDay, plan.days.length - 1);
+    const next = fn(plan, idx);
+    if (next === plan) return;
+    setPlan(next);
+    savePlan(user.uid, next).catch(() => showAlert('저장하지 못했어요', '인터넷 연결을 확인한 뒤 다시 고쳐 주세요. 이 기기에는 바뀐 대로 보여요.'));
   }
 
   /** 붙인 묶음 떼기 — 보고 있는 요일에서 */
@@ -208,12 +225,43 @@ export default function PlanScreen() {
             <Text style={s.dayName}>{day.name}</Text>
             <Text style={s.dayFocus}>{t('{focus} · {length}종목 {daySets}세트 · 약 {dayMin}분', { focus: day.focus, length: day.ids.length, daySets, dayMin })}</Text>
           </View>
+          <PressableScale haptic="select" style={[s.editBtn, editing && s.editBtnOn]} onPress={() => setEditing((v) => !v)}
+            accessibilityRole="button" accessibilityState={{ selected: editing }} accessibilityLabel={editing ? '편집 끝내기' : '순서 바꾸기 · 종목 빼기'}>
+            <Ionicons name={editing ? 'checkmark' : 'swap-vertical'} size={15} color={editing ? colors.bg : colors.ink} />
+            <Text style={[s.editTxt, editing && s.editTxtOn]}>{editing ? '완료' : '편집'}</Text>
+          </PressableScale>
         </View>
+        {editing ? <Text style={s.editHint}>화살표로 순서를 바꾸고, 빼기로 오늘 루틴에서 뺄 수 있어요. 다음 운동부터 이 순서로 시작해요.</Text> : null}
 
         {day.ids.map((id, i) => {
           const e = exById(id);
           if (!e) return null;
           const rx = prescription(e, lv);
+          if (editing) {
+            const first = i === 0;
+            const lastOne = i === day.ids.length - 1;
+            return (
+              <View key={`${id}-${i}`} style={s.exCard}>
+                <Text style={s.editNum}>{i + 1}</Text>
+                <View style={s.exInfo}>
+                  <Text style={s.exName} numberOfLines={1}>{e.n}</Text>
+                  <Text style={s.exPart}>{rx.sets} × {repsText(rx.reps)}</Text>
+                </View>
+                <PressableScale haptic="select" style={[s.arrow, first && s.arrowOff]} disabled={first} dimDisabled={false}
+                  onPress={() => editDay((p, d) => moveInDay(p, d, i, -1))} accessibilityLabel={t('{n} 위로', { n: e.n })}>
+                  <Ionicons name="chevron-up" size={18} color={first ? colors.line2 : colors.ink} />
+                </PressableScale>
+                <PressableScale haptic="select" style={[s.arrow, lastOne && s.arrowOff]} disabled={lastOne} dimDisabled={false}
+                  onPress={() => editDay((p, d) => moveInDay(p, d, i, 1))} accessibilityLabel={t('{n} 아래로', { n: e.n })}>
+                  <Ionicons name="chevron-down" size={18} color={lastOne ? colors.line2 : colors.ink} />
+                </PressableScale>
+                <PressableScale style={s.arrow} disabled={day.ids.length <= 1}
+                  onPress={() => { haptic.tap(); editDay((p, d) => removeFromDay(p, d, i)); }} accessibilityLabel={t('{n} 빼기', { n: e.n })}>
+                  <Ionicons name="remove-circle-outline" size={19} color={colors.mid} />
+                </PressableScale>
+              </View>
+            );
+          }
           return (
             <PressableScale scaleTo={PRESS_SCALE.card}
               key={`${id}-${i}`}
@@ -231,6 +279,12 @@ export default function PlanScreen() {
             </PressableScale>
           );
         })}
+
+        {/* 종목 직접 넣기 — 그날 루틴 맨 뒤에(운동 중 '종목 추가'와 같은 고르기 화면) */}
+        <PressableScale style={s.addEx} onPress={() => setAdding(true)} accessibilityRole="button">
+          <Ionicons name="add" size={18} color={colors.ink} />
+          <Text style={s.addExTxt}>종목 추가</Text>
+        </PressableScale>
 
         {/* 붙인 부위 집중 묶음 — 루틴 둘러보기에서 붙인 것. 떼면 그 종목만 빠진다(11/28) */}
         {(day.addons ?? []).map((a) => (
@@ -270,6 +324,20 @@ export default function PlanScreen() {
 
         <Notice>일반적인 운동 가이드입니다. 통증이나 질환이 있다면 전문가와 상담하세요.</Notice>
       </ScrollView>
+
+      <Modal visible={adding} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => setAdding(false)}>
+        <ExercisePicker
+          mode="plan"
+          usedKey={day.ids.join(',')}
+          place={profile?.env ?? 'gym'}
+          onClose={() => setAdding(false)}
+          onPick={(id) => {
+            editDay((p, d) => addToDay(p, d, id));
+            haptic.success();
+            setAdding(false);
+          }}
+        />
+      </Modal>
 
       {/* 버튼 밑으로 지나가는 목록은 바탕색으로 서서히 가린다 — 버튼과 글자가 겹쳐 보이지 않게 */}
       <TabFade extra={8 + 54} />
@@ -314,7 +382,23 @@ const s = themed(() => StyleSheet.create({
   scroll: { flex: 1 },
   // 아래에 떠 있는 시작 버튼 + 탭만큼 비운다
   scrollInner: { paddingHorizontal: 16, paddingBottom: 200 },
-  dayHeader: { marginBottom: 10, paddingHorizontal: 4 },
+  dayHeader: { marginBottom: 10, paddingHorizontal: 4, flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
+  editBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 5, height: 36, paddingHorizontal: 13, borderRadius: 18,
+    borderWidth: 1, borderColor: colors.line2, backgroundColor: colors.panel2, marginBottom: 2,
+  },
+  editBtnOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  editTxt: { fontSize: 13, fontWeight: '700', color: colors.ink },
+  editTxtOn: { color: colors.bg },
+  editHint: { fontSize: 12, color: colors.muted, lineHeight: 17, paddingHorizontal: 4, marginBottom: 8 },
+  editNum: { fontFamily: FONT.num, fontSize: 20, color: colors.muted, width: 24, textAlign: 'center' },
+  arrow: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.panel2 },
+  arrowOff: { backgroundColor: 'transparent' },
+  addEx: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 48, marginTop: 6,
+    borderRadius: 14, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.line2,
+  },
+  addExTxt: { fontSize: 14, fontWeight: '700', color: colors.ink },
   dayKicker: { fontFamily: FONT.num, fontSize: 15, color: colors.muted, letterSpacing: 0.3 },
   dayName: { fontSize: 34, fontWeight: '800', color: colors.ink, letterSpacing: -1.2, lineHeight: 40 },
   dayFocus: { fontSize: 13, color: colors.mid, marginTop: 4 },
