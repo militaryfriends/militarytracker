@@ -3,7 +3,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isSuggestOff, offerToday, repTarget, suggestNext, withOpenWeight, withSuggestOff, WEIGHT_STEP } from '../progression';
+import { isSuggestOff, offerToday, repTarget, suggestNext, withOpenWeight, withSuggestOff, WEIGHT_STEP, stepFor, MAX_JUMP } from '../progression';
 import { EX } from '../../data/exercises';
 import type { SetDetail, SetRecord } from '../../types';
 
@@ -28,7 +28,7 @@ test('제안 — 같은 무게로 모든 세트가 목표(범위의 위쪽 값) 
   assert.deepEqual(suggestNext(sets(40, 21, 21), '21'), { from: 40, to: 42.5, reps: 21 });
   // 소수 무게도 한 걸음(부동소수 꼬리 없이)
   assert.deepEqual(suggestNext(sets(62.5, 8, 8), '5-8'), { from: 62.5, to: 65, reps: 8 });
-  assert.equal(suggestNext(sets(7.5, 15, 15), '12-15')?.to, 10);
+  assert.equal(suggestNext(sets(27.5, 15, 15), '12-15')?.to, 30);
   // 걸음은 키패드 위 ± 줄과 같은 값
   assert.equal(WEIGHT_STEP, 2.5);
 });
@@ -54,7 +54,7 @@ test('제안 안 함 — 맨몸(무게 0) · 시간 종목 · 목표를 못 읽�
   // 맨몸 — 횟수를 다 채워도 무게를 제안하지 않는다
   assert.equal(suggestNext(sets(0, 20, 20, 20), '12-20'), null);
   // 맨몸 종목에 무게를 실었으면(중량 풀업) 무게 종목처럼 본다
-  assert.deepEqual(suggestNext(sets(10, 10, 10), '5-10'), { from: 10, to: 12.5, reps: 10 });
+  assert.deepEqual(suggestNext(sets(40, 10, 10), '5-10'), { from: 40, to: 42.5, reps: 10 });
   // 시간 종목(초)
   assert.equal(suggestNext(sets(10, 60, 60), '30-60초'), null);
   assert.equal(suggestNext(sets(60, 10, 10), ''), null);
@@ -70,7 +70,7 @@ test('제안 안 함 — 맨몸(무게 0) · 시간 종목 · 목표를 못 읽�
 test('다른 단위(lb) — 그 단위의 걸음을 넘기면 그만큼 올린다(앱은 지금 kg 하나)', () => {
   assert.deepEqual(suggestNext(sets(135, 8, 8, 8), '5-8', { step: 5 }), { from: 135, to: 140, reps: 8 });
   // 덤벨처럼 걸음이 다른 기구
-  assert.equal(suggestNext(sets(12, 12, 12), '8-12', { step: 2 })?.to, 14);
+  assert.equal(suggestNext(sets(24, 12, 12), '8-12', { step: 2 })?.to, 26);
   // 이상한 걸음은 제안하지 않는다
   for (const step of [0, -5, Number.NaN, Number.POSITIVE_INFINITY]) assert.equal(suggestNext(sets(60, 10, 10), '6-10', { step }), null);
 });
@@ -132,4 +132,31 @@ test('제안 닫기 — 이번 운동에서 그 종목만, 저장본이 옛 형�
   const list = ['bench'];
   withSuggestOff(list, 'squat');
   assert.deepEqual(list, ['bench']);
+});
+
+test('12/21 독립 검수 — 가벼운 무게 · 머신 걸음 · 덜 한 날 · 손으로 친 칸', () => {
+  // 올림 폭이 지난 무게의 12.5% 를 넘으면 제안하지 않는다(5kg 사이드 레터럴에 +2.5kg 는 +50%)
+  assert.equal(suggestNext(sets(5, 15, 15, 15), '12-15'), null);
+  assert.equal(suggestNext(sets(17.5, 12, 12), '8-12'), null);
+  assert.equal(suggestNext(sets(20, 12, 12), '8-12')?.to, 22.5);
+  assert.equal(MAX_JUMP, 0.125);
+  // 머신 · 케이블로만 하는 종목은 5kg 걸음 — 40kg 부터 제안한다
+  assert.equal(stepFor(['cb', 'mc']), 5);
+  assert.equal(stepFor(['mc']), 5);
+  assert.equal(stepFor(['bb']), 2.5);
+  assert.equal(stepFor(['db', 'mc']), 2.5);
+  assert.equal(stepFor(undefined), 2.5);
+  assert.equal(stepFor([]), 2.5);
+  assert.equal(suggestNext(sets(60, 10, 10, 10), '6-10', { step: stepFor(['cb', 'mc']) })?.to, 65);
+  assert.equal(suggestNext(sets(35, 10, 10, 10), '6-10', { step: stepFor(['mc']) }), null);
+  // 지난번에 계획한 세트 수만큼 하지 않았으면 '모두 채웠다'고 하지 않는다
+  assert.equal(suggestNext(sets(60, 10, 10), '6-10', { minSets: 4 }), null);
+  assert.ok(suggestNext(sets(60, 10, 10, 10, 10), '6-10', { minSets: 4 }));
+  assert.ok(suggestNext(sets(60, 10, 10), '6-10', { minSets: 1 }));
+  // [적용] — 손으로 다른 무게를 쳐 둔 칸은 그대로, 비어 있거나 지난번 무게와 같은 칸만 바꾼다
+  const today = [
+    { w: '60', r: '10', done: true }, { w: '', r: '', done: false }, { w: '60', r: '', done: false }, { w: '55', r: '', done: false },
+  ];
+  assert.deepEqual(withOpenWeight(today, 62.5, 60).map((x) => x.w), ['60', '62.5', '62.5', '55']);
+  assert.deepEqual(withOpenWeight(today, 62.5).map((x) => x.w), ['60', '62.5', '62.5', '62.5']);
 });

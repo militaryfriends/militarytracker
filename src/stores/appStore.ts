@@ -162,7 +162,7 @@ interface AppState {
    * 증량 제안 [적용](12/21) — 지금 종목의 아직 완료하지 않은 세트 무게만 kg 으로 바꾼다(완료한 세트 · 횟수는 그대로).
    * 이번 운동에서는 그 종목에 제안을 다시 띄우지 않는다
    */
-  applyWeight: (kg: number) => void;
+  applyWeight: (kg: number, from?: number) => void;
   /** 증량 제안 닫기 — 이번 운동에서는 이 종목에 다시 띄우지 않는다(세트는 건드리지 않는다) */
   hideSuggest: (exId: string) => void;
   startRest: (sec: number) => void;
@@ -559,11 +559,11 @@ export const useAppStore = create<AppState>()(
         set({ session: { ...s, data } });
       },
 
-      applyWeight: (kg) => {
+      applyWeight: (kg, from) => {
         const s = get().session;
         const cur = s?.data[s.exIdx];
         if (!s || !cur) return;
-        const data = s.data.map((ex, ei) => (ei === s.exIdx ? { ...ex, sets: withOpenWeight(ex.sets, kg) } : ex));
+        const data = s.data.map((ex, ei) => (ei === s.exIdx ? { ...ex, sets: withOpenWeight(ex.sets, kg, from) } : ex));
         set({ session: { ...s, data, lastActiveAt: Date.now(), suggestOff: withSuggestOff(s.suggestOff, cur.id) } });
       },
 

@@ -15,6 +15,17 @@ import type { SetDetail, SetRecord } from '../types';
  * 앱의 무게 단위는 kg 하나다. 다른 단위가 생기면 suggestNext 의 step 으로 그 단위의 걸음을 넘긴다.
  */
 export const WEIGHT_STEP = 2.5;
+/** 머신 · 케이블(무게 핀)은 한 칸이 보통 5kg — 2.5kg 를 권하면 기구에 없는 무게가 나온다(12/21 독립 검수) */
+export const STACK_STEP = 5;
+/** 한 번에 올리자고 하는 폭의 한도 — 지난 무게의 12.5%. 5kg 덤벨에 +2.5kg(50%) 같은 제안을 막는다 */
+export const MAX_JUMP = 0.125;
+
+/** 종목의 기구로 걸음을 고른다 — 머신 · 케이블로만 하는 종목은 5kg, 바벨 · 덤벨 · 스미스 · 원판이 끼면 2.5kg */
+export function stepFor(eq: readonly string[] | null | undefined): number {
+  if (!Array.isArray(eq) || eq.length === 0) return WEIGHT_STEP;
+  const stackOnly = eq.every((x) => x === 'mc' || x === 'cb');
+  return stackOnly ? STACK_STEP : WEIGHT_STEP;
+}
 /** 세트 칸 입력 상한(appStore 의 MAX_INPUT 과 같다) — 이 위로는 제안하지 않는다 */
 const MAX_WEIGHT = 1000;
 const EPS = 1e-6;
@@ -63,12 +74,14 @@ const validSet = (d: unknown): d is SetDetail =>
 export function suggestNext(
   lastSets: readonly SetDetail[] | null | undefined,
   target: string | number | null | undefined,
-  opts: { step?: number } = {},
+  opts: { step?: number; minSets?: number; maxJump?: number } = {},
 ): Suggestion | null {
   const goal = repTarget(target);
   // 시간 종목(초)은 '횟수를 채웠다'고 말하기 애매해 제안하지 않는다
   if (!goal || goal.timed) return null;
-  if (!Array.isArray(lastSets) || lastSets.length < 2 || !lastSets.every(validSet)) return null;
+  // 지난번에 계획한 세트 수(minSets)만큼은 해야 '모두 채웠다'고 말한다 — 4세트 계획에 2세트만 하고 끝낸 날은 제안하지 않는다
+  const need = Math.max(2, Number.isFinite(opts.minSets) ? Math.floor(opts.minSets as number) : 2);
+  if (!Array.isArray(lastSets) || lastSets.length < need || !lastSets.every(validSet)) return null;
   // Array.isArray 는 readonly 배열을 any[] 로 좁힌다 — 타입을 되돌려 둔다
   const sets: readonly SetDetail[] = lastSets;
   const from = sets[0].w;
@@ -78,6 +91,8 @@ export function suggestNext(
   if (!sets.every((d) => d.r >= goal.top)) return null;
   const step = opts.step ?? WEIGHT_STEP;
   if (!(Number.isFinite(step) && step > 0)) return null;
+  // 가벼운 무게에 큰 걸음은 권하지 않는다(5kg → 7.5kg 는 +50%)
+  if (step / from > (opts.maxJump ?? MAX_JUMP) + EPS) return null;
   const to = round2(from + step);
   if (to > MAX_WEIGHT) return null;
   // reps — 지난번 모든 세트가 실제로 채운 횟수(가장 적게 한 세트). 목표보다 많이 했으면 화면의 '지난 기록'과 같은 숫자가 나온다
@@ -99,10 +114,16 @@ export function offerToday(s: Suggestion, today: readonly SetRecord[]): boolean 
  * [적용] — 아직 완료하지 않은 세트의 무게만 바꾼다. 완료한 세트(무게 · 횟수 · 체크)와 안 한 세트의 횟수는 그대로.
  * 새 배열을 돌려준다(원본은 건드리지 않는다). 무게가 이상하면(0 이하 · 상한 초과 · 숫자 아님) 아무것도 바꾸지 않는다.
  */
-export function withOpenWeight<T extends SetRecord>(sets: readonly T[], kg: number): T[] {
+export function withOpenWeight<T extends SetRecord>(sets: readonly T[], kg: number, from?: number): T[] {
   if (!(Number.isFinite(kg) && kg > 0 && kg <= MAX_WEIGHT)) return [...sets];
   const w = String(round2(kg));
-  return sets.map((st) => (st.done ? st : { ...st, w }));
+  return sets.map((st) => {
+    if (st.done) return st;
+    // 손으로 다른 무게를 쳐 둔 칸은 그대로 둔다 — 비어 있거나 지난번 무게(from)와 같은 칸만 바꾼다(12/21 독립 검수)
+    const cur = num(st.w);
+    if (from != null && cur > 0 && Math.abs(cur - from) > EPS) return st;
+    return { ...st, w };
+  });
 }
 
 /** 제안을 닫은(또는 적용한) 종목 목록에 더한다 — 저장본이 옛 형식 · 깨진 모양이어도 문자열 목록으로 */

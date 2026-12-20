@@ -21,7 +21,7 @@ import { persistLog } from '../services/sync';
 import { useCountdown, useElapsed } from '../hooks/useCountdown';
 import { useKeyboardInset } from '../hooks/useKeyboardInset';
 import { bestSet, fmtClock, fmtSetDetail, lastSetsOf, personalBest, prIdsIn, setScore } from '../utils/stats';
-import { isSuggestOff, offerToday, suggestNext, WEIGHT_STEP } from '../utils/progression';
+import { isSuggestOff, offerToday, repTarget, stepFor, suggestNext, WEIGHT_STEP } from '../utils/progression';
 import { exerciseHistory, HISTORY_MIN } from '../utils/exHistory';
 import type { SetDetail } from '../types';
 import ExerciseMedia from './ExerciseMedia';
@@ -337,10 +337,12 @@ export default function SessionPlayer() {
   const myRest = restFor(prefsOf(restByUser, ownerUid), cur.id, baseRest);
   // 증량 제안 — 지난번 이 종목을 같은 무게로, 모든 세트에서 목표 횟수까지 채웠을 때만(src/utils/progression.ts).
   // 제안일 뿐 — [적용]을 누르기 전에는 아무것도 바꾸지 않는다
-  const sug = rx && last ? suggestNext(last.detail, rx.reps) : null;
+  // 걸음은 기구로(머신 · 케이블 5kg, 그 밖 2.5kg), 지난번에 계획한 세트 수만큼 했을 때만, 올림 폭이 지난 무게의 12.5% 안일 때만
+  const sug = rx && last ? suggestNext(last.detail, rx.reps, { step: stepFor(e?.eq), minSets: rx.sets }) : null;
   const showSug = !!sug && !isSuggestOff(session.suggestOff, cur.id) && offerToday(sug, cur.sets);
   // 지난 기록 펼치기 — 기록이 2일 이상일 때만 누를 수 있다(그보다 적으면 예전 한 줄 그대로)
-  const canHist = history.length >= HISTORY_MIN;
+  // 시간 종목(플랭크 등)은 초를 '회'로 읽게 되어 펼치지 않는다 — 예전 한 줄 그대로
+  const canHist = history.length >= HISTORY_MIN && !(rx && repTarget(rx.reps)?.timed);
   const histShown = canHist && histOpen === cur.id;
   /** 펼칠 때 시트를 올려 자리를 만들고(영상은 작은 칸으로), 접으면 펼치기 전 자리로 돌아간다 — 키패드와 같은 방식 */
   function toggleHist() {
@@ -716,7 +718,7 @@ export default function SessionPlayer() {
               <Text style={s.sugTxt}>
                 {tx('지난번 {w}kg × {r}회를 모두 채웠어요. 오늘은 {next}kg 어때요?', { w: sug.from, r: sug.reps, next: sug.to })}
               </Text>
-              <PressableScale haptic="select" style={s.sugBtn} onPress={() => applyWeight(sug.to)}
+              <PressableScale haptic="select" style={s.sugBtn} onPress={() => applyWeight(sug.to, sug.from)}
                 accessibilityRole="button" accessibilityLabel={tx('남은 세트 무게를 {next}kg으로 바꾸기', { next: sug.to })}>
                 <Text style={s.sugBtnTxt}>적용</Text>
               </PressableScale>
@@ -790,9 +792,9 @@ export default function SessionPlayer() {
               <Text style={s.addSetTxt}>+ 세트 추가</Text>
             </PressableScale>
             {cur.sets.length > 1 ? (
-              <PressableScale style={s.addSet} onPress={() => handleRemove(cur.sets.length - 1)}
+              <PressableScale style={s.delSet} onPress={() => handleRemove(cur.sets.length - 1)}
                 accessibilityRole="button" accessibilityLabel={tx('마지막 세트 삭제')}>
-                <Text style={s.addSetTxt}>− 마지막 세트 삭제</Text>
+                <Text style={s.delSetTxt}>− 마지막 세트 삭제</Text>
               </PressableScale>
             ) : null}
           </View>
@@ -1125,6 +1127,9 @@ const s = themed(() => StyleSheet.create({
   },
   stepTxt: { fontFamily: FONT.num, fontSize: 20, color: colors.ink, fontVariant: ['tabular-nums'] },
   addSetTxt: { fontSize: 12.5, color: colors.muted, fontWeight: '600' },
+  // 지우기는 오른쪽 끝에 제 폭만큼만 — '+ 세트 추가'가 줄의 대부분을 그대로 쓴다(예전 자리의 오른쪽 절반을 잘못 누르지 않게)
+  delSet: { paddingVertical: 10, paddingHorizontal: 12, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  delSetTxt: { fontSize: 12, color: colors.muted, fontWeight: '500' },
 
   navRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
   navBtn: { flex: 1, borderRadius: 27, minHeight: 54, paddingVertical: 14, alignItems: 'center', justifyContent: 'center' },
