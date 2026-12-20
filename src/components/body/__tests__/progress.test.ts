@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkinSchedule } from '../progress';
+import { MAX_MONTH_INDEX, checkinOverCap, checkinSchedule, elapsedMonths } from '../progress';
 import { analyzeBody } from '../../../utils/bodyAnalysis';
 import { checkinStatus, expectedPoint, progressPct } from '../../../utils/projection';
 
@@ -51,6 +51,79 @@ test('옛 체크인(개월이 1칸 앞선 값)이 있어도 기간 중간에 끝
 
 test('monthIndex 는 서버 상한 36 을 넘지 않는다', () => {
   assert.equal(checkinSchedule(S, iso(at(1200)), 36, 40, at(1300)).nextMonthIndex, 36);
+});
+
+// 12/21 5차 · 통10 — 재계산으로 36개월을 넘긴 프로젝트: 37개월째부터 서버가 36개월 지점의 예상값과 견준다.
+// 서버 · 규칙의 상한을 올리기 전까지 그 구간의 체크인은 판정을 화면에 내지 않는다(overCap · checkinOverCap).
+
+test('통10 — 36개월까지는 판정을 보이고, 37개월째부터는 내지 않는다(overCap)', () => {
+  assert.equal(MAX_MONTH_INDEX, 36);
+  // 36개월 = 1096일 근처. 반올림 경계는 36.5개월 = 1111.06일
+  const m36 = checkinSchedule(S, iso(at(1064)), 35, 40, at(1092));
+  assert.deepEqual([m36.nextMonthIndex, m36.overCap], [36, false]);
+  const edge = checkinSchedule(S, iso(at(1064)), 35, 40, at(1111));
+  assert.deepEqual([edge.nextMonthIndex, edge.overCap], [36, false]);
+  // 1112일째 = 36.53개월 → 실제 37개월째. 저장되는 개월은 36에서 멈추지만 판정은 내지 않는다
+  const m37 = checkinSchedule(S, iso(at(1092)), 36, 40, at(1112));
+  assert.deepEqual([m37.nextMonthIndex, m37.overCap], [36, true]);
+  const m40 = checkinSchedule(S, iso(at(1200)), 36, 40, at(1218));
+  assert.deepEqual([m40.nextMonthIndex, m40.overCap], [36, true]);
+  // 보통 프로젝트(12개월)는 해당 없음
+  assert.equal(checkinSchedule(S, null, 0, 12, at(28)).overCap, false);
+  assert.equal(checkinSchedule(S, iso(at(336)), 11, 12, at(364)).overCap, false);
+});
+
+test('통10 — 저장된 체크인도 같은 기준: 36개월을 넘긴 시점에 한 체크인만 판정을 가린다', () => {
+  assert.equal(checkinOverCap(S, iso(at(28))), false);
+  assert.equal(checkinOverCap(S, iso(at(1092))), false);
+  assert.equal(checkinOverCap(S, iso(at(1111, 23))), false);
+  assert.equal(checkinOverCap(S, iso(at(1112, 0))), true);
+  assert.equal(checkinOverCap(S, iso(at(1218))), true);
+  // 다음 체크인의 overCap 과 저장된 체크인의 판단이 어긋나지 않는다(같은 날이면 같은 답)
+  for (const day of [1000, 1092, 1110, 1111, 1112, 1113, 1140, 1218, 1500]) {
+    assert.equal(checkinOverCap(S, iso(at(day))), checkinSchedule(S, null, 0, 60, at(day)).overCap, `${day}일째`);
+  }
+  // 읽을 수 없는 시각은 가리지 않는다(예전처럼 보인다)
+  assert.equal(checkinOverCap(S, ''), false);
+  assert.equal(checkinOverCap('', iso(at(1218))), false);
+  assert.equal(checkinOverCap('아님', '아님'), false);
+});
+
+test('통10 — 실제 지난 개월은 36에서 멈추지 않는다(기록 줄의 "몇 개월")', () => {
+  assert.equal(elapsedMonths(S, at(0)), 1);
+  assert.equal(elapsedMonths(S, at(28)), 1);
+  assert.equal(elapsedMonths(S, at(60)), 2);
+  assert.equal(elapsedMonths(S, at(1092)), 36);
+  assert.equal(elapsedMonths(S, at(1126)), 37);
+  assert.equal(elapsedMonths(S, at(1218)), 40);
+  // 36개월 안에서는 체크인에 저장되는 개월(nextMonthIndex)과 같다
+  for (const day of [1, 14, 28, 45, 46, 200, 364, 730, 1092, 1111]) {
+    assert.equal(elapsedMonths(S, at(day)), checkinSchedule(S, null, 0, 60, at(day)).nextMonthIndex, `${day}일째`);
+  }
+  assert.equal(elapsedMonths('', at(10)), null);
+  assert.equal(elapsedMonths(S, Number.NaN), null);
+});
+
+test('통10 — 왜 가리는가: 36개월 지점의 예상값으로 견주면, 계획보다 느린 몸이 "계획대로"로 나온다', () => {
+  const inp = { ...base, ...CASES[0] } as unknown as Parameters<typeof analyzeBody>[0];
+  const a = analyzeBody(inp);
+  const card = a.projects.filter((p) => p.fit.ok)[0];
+  const pct = (i: number) => progressPct(inp.sex, a.comp, card.track[i], card.goal);
+  // 두 달 사이 예상 진행률이 10%p 넘게 오르는 구간(i → i+2)을 찾는다
+  const i = card.track.findIndex((_, k) => k + 2 < card.track.length && pct(k + 2) - pct(k) > 10);
+  assert.ok(i >= 0, '두 달에 10%p 넘게 오르는 구간이 있어야 한다');
+  // 재계산으로 (36 − i)개월째부터 이 트랙을 받은 프로젝트: 36개월째 = 트랙 i 번째, 실제 38개월째 = i + 2 번째
+  const offset = MAX_MONTH_INDEX - i;
+  const capped = progressPct(inp.sex, a.comp, expectedPoint(card.track, offset, MAX_MONTH_INDEX), card.goal);
+  const real = progressPct(inp.sex, a.comp, expectedPoint(card.track, offset, 38), card.goal);
+  assert.equal(capped, pct(i));
+  assert.equal(real, pct(i + 2));
+  // 38개월째에 아직 36개월 지점에 있는 몸: 서버(36에서 멈춘 개월)는 '계획대로', 실제 개월로 견주면 '느려요'
+  const measured = capped;
+  assert.equal(checkinStatus(measured, capped), 'on');
+  assert.equal(checkinStatus(measured, real), 'behind');
+  // 이 시점의 체크인은 화면에서 판정을 가린다
+  assert.equal(checkinSchedule(S, null, 0, 38, at(Math.round(38 * 30.44))).overCap, true);
 });
 
 // 계획 트랙을 정확히 따라가는 몸이 28일마다 체크인할 때 — 서버와 같은 식(정수 개월 예상)으로 판정해 '느려요'가 없어야 한다.

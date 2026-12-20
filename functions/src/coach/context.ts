@@ -105,7 +105,11 @@ export async function loadSignals(uid: string, exNames: Record<string, string>, 
         };
       }
     }
-    const lastCheckinAt = chkS.docs[0]?.get('createdAt') ?? null;
+    // 다음 체크인 날은 앱 홈 카드와 같은 체크인으로 센다(12/21) — 진행 중인 프로젝트의 것 · 서버 판정(reportId)을 받은 것 중 가장 최근.
+    // 예전엔 가장 최근 체크인 문서를 그대로 썼다(지난 프로젝트의 것 · 리포트 요청이 실패해 남은 것도 셌다)
+    const lastJudged = active
+      ? chk.find((c) => c.projectId === active.id && typeof c.reportId === 'string' && !!c.reportId && typeof c.createdAt === 'string')
+      : undefined;
     const str = (a: unknown): string[] | null => (Array.isArray(a) ? a.filter((x): x is string => typeof x === 'string').slice(0, 12) : null);
 
     return computeSignals({
@@ -115,7 +119,8 @@ export async function loadSignals(uid: string, exNames: Record<string, string>, 
       logs,
       weights,
       project,
-      lastCheckinAt: typeof lastCheckinAt === 'string' ? lastCheckinAt : null,
+      lastCheckinAt: lastJudged ? String(lastJudged.createdAt) : null,
+      lastCheckinMonth: lastJudged ? num(lastJudged.monthIndex) || 0 : 0,
       exNames,
       kit: { env: typeof profile.env === 'string' ? profile.env : null, equip: str(profile.equip) },
       focusParts: str(profile.focus),

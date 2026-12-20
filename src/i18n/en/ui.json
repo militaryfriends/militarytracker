@@ -2373,5 +2373,9 @@
  "최근 먹은 것 다시 담기": "Add recent foods again",
  "오늘 운동 기록 어땠어?": "How did today's workout log look?",
  "오늘 많이 먹었는데 어떡하지?": "I ate a lot today. What now?",
- "요즘 잘하고 있어?": "Am I doing well lately?"
+ "요즘 잘하고 있어?": "Am I doing well lately?",
+ "{n}개월이 넘은 구간은 예상 진행과 비교하지 않아요. 기록은 그대로 남아요.": "Past {n} months, we don't compare with the projected progress. Your records stay as they are.",
+ "완료 예상을 지금 몸 기준으로 다시 계산했어요": "Recalculated your expected finish from your current body",
+ "기록을 저장하는 중이에요": "Saving your record",
+ "비교 없음": "Not compared"
 }

@@ -3,7 +3,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { barScale, barValue, exerciseHistory, HISTORY_MAX, HISTORY_MIN, isWeighted } from '../exHistory';
+import { barScale, barValue, dayTotalKind, exerciseHistory, HISTORY_MAX, HISTORY_MIN, isBodyweightDay, isWeighted } from '../exHistory';
 import type { LoggedExercise, SetDetail, WorkoutLog } from '../../types';
 
 const ex = (id: string, detail?: SetDetail[]): LoggedExercise => ({
@@ -87,13 +87,55 @@ test('맨몸 종목 — 볼륨은 0, 가장 많이 한 세트와 횟수 합으�
   assert.equal(isWeighted(h), false);
   // 막대 값은 횟수
   assert.deepEqual(h.map((d) => barValue(d, isWeighted(h))), [20, 17]);
-  // 무게를 실은 날이 하루라도 있으면 무게 종목으로 본다(중량 풀업) — 맨몸으로 한 날의 막대는 0
+  // 무게를 실은 날이 하루라도 있으면 무게 종목으로 본다(중량 풀업) — 맨몸으로 한 날은 막대를 비운다(아래 S3-4 시험)
   const mixed = exerciseHistory([
     log('2026-12-19', [ex('pullup', [{ w: 10, r: 6 }])]),
     log('2026-12-16', [ex('pullup', [{ w: 0, r: 12 }])]),
   ], 'pullup');
   assert.equal(isWeighted(mixed), true);
-  assert.deepEqual(mixed.map((d) => barValue(d, true)), [10, 0]);
+  assert.deepEqual(mixed.map((d) => barValue(d, true)), [10, null]);
+});
+
+test('맨몸 날 · 중량 날이 섞인 종목(S3-4) — 맨몸으로 한 날은 그 줄만 횟수 합, 막대는 비운다(0kg 막대 · "볼륨 0kg" 없음)', () => {
+  const h = exerciseHistory([
+    log('2026-12-19', [ex('pullup', [{ w: 10, r: 6 }, { w: 10, r: 5 }])]),
+    log('2026-12-16', [ex('pullup', [{ w: 0, r: 12 }, { w: 0, r: 10 }])]),
+    log('2026-12-12', [ex('pullup', [{ w: 5, r: 8 }, { w: 0, r: 9 }])]),
+    log('2026-12-09', [ex('pullup', [{ w: 0, r: 11 }])]),
+  ], 'pullup');
+  const weighted = isWeighted(h);
+  assert.equal(weighted, true);
+  // 그날 세트가 전부 맨몸인 날만 맨몸 날 — 무게 세트가 하나라도 있으면(12/12) 무게 날
+  assert.deepEqual(h.map((d) => isBodyweightDay(d, weighted)), [false, true, false, true]);
+  // 막대: 맨몸 날은 값이 없다(그리지 않는다) — 0 이 아니다
+  assert.deepEqual(h.map((d) => barValue(d, weighted)), [10, null, 5, null]);
+  // 막대 높이: 빈 날은 0 이고, 나머지 막대의 비율은 그대로(10kg = 1, 5kg = 0.5)
+  assert.deepEqual(barScale(h.map((d) => barValue(d, weighted))), [1, 0, 0.5, 0]);
+  // 줄: 무게 날은 볼륨, 맨몸 날은 횟수 합
+  assert.deepEqual(h.map((d) => dayTotalKind(d, weighted)), ['volume', 'reps', 'volume', 'reps']);
+  assert.deepEqual(h.map((d) => d.reps), [11, 22, 17, 11]);
+  assert.deepEqual(h.map((d) => d.volume), [110, 0, 40, 0]);
+  // 그날 가장 무거운 세트 칸: 맨몸 날은 가장 많이 한 횟수(12회 · 11회)
+  assert.deepEqual(h[1].top, { w: 0, r: 12 });
+  assert.deepEqual(h[3].top, { w: 0, r: 11 });
+});
+
+test('섞이지 않은 종목은 그대로 — 무게 종목은 전부 볼륨 · 무게 막대, 맨몸 종목은 전부 횟수 합 · 횟수 막대', () => {
+  const bench = exerciseHistory([
+    log('2026-12-19', [ex('bench', [{ w: 62.5, r: 8 }])]),
+    log('2026-12-16', [ex('bench', [{ w: 60, r: 10 }])]),
+  ], 'bench');
+  assert.deepEqual(bench.map((d) => isBodyweightDay(d, isWeighted(bench))), [false, false]);
+  assert.deepEqual(bench.map((d) => barValue(d, isWeighted(bench))), [62.5, 60]);
+  assert.deepEqual(bench.map((d) => dayTotalKind(d, isWeighted(bench))), ['volume', 'volume']);
+  const pushup = exerciseHistory([
+    log('2026-12-19', [ex('pushup', [{ w: 0, r: 20 }])]),
+    log('2026-12-16', [ex('pushup', [{ w: 0, r: 17 }])]),
+  ], 'pushup');
+  // 맨몸 종목은 '맨몸 날'로 따로 치지 않는다 — 막대가 횟수라 비울 이유가 없다
+  assert.deepEqual(pushup.map((d) => isBodyweightDay(d, isWeighted(pushup))), [false, false]);
+  assert.deepEqual(pushup.map((d) => barValue(d, isWeighted(pushup))), [20, 17]);
+  assert.deepEqual(pushup.map((d) => dayTotalKind(d, isWeighted(pushup))), ['reps', 'reps']);
 });
 
 test('단위 — 기록된 숫자 그대로(kg), 볼륨은 저장되는 값과 같은 반올림', () => {
@@ -124,4 +166,5 @@ test('막대 높이 — 0 을 바닥으로 한 비율 그대로(차이를 키워
   assert.deepEqual(barScale([0, 0]), [0, 0]);
   assert.deepEqual(barScale([]), []);
   assert.deepEqual(barScale([Number.NaN, -5, 10]), [0, 0, 1]);
+  assert.deepEqual(barScale([null, 10, null]), [0, 1, 0]);
 });

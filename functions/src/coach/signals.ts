@@ -11,6 +11,7 @@
 
 import { EX_META } from './catalog';
 import { bodyLines, type BodyIn } from './body';
+import { checkinDue } from './checkin';
 
 export type Phase = 'cut' | 'gain' | 'keep';
 
@@ -48,7 +49,10 @@ export interface SignalInput {
   logs: SigLog[];
   weights: SigWeight[];
   project: SigProject | null;
+  /** 진행 중인 프로젝트에서 서버 판정(reportId)을 받은 마지막 체크인의 시각 — 앱 홈 카드가 세는 것과 같은 체크인(context.ts) */
   lastCheckinAt: string | null;
+  /** 그 체크인의 개월(monthIndex) — 마지막 달 체크인을 했는지(기간 끝) 볼 때 쓴다. 없으면 0 */
+  lastCheckinMonth?: number;
   /** 종목 id → 이름 (앱이 보낸다, 글자만). 없으면 서버 종목표(EX_META)의 한국어 이름 */
   exNames: Record<string, string>;
   /** 프로필의 장소 · 가진 기구(12/14) — 없으면 줄을 안 만든다 */
@@ -270,19 +274,22 @@ export function computeSignals(i: SignalInput): SignalResult {
   const fp = (i.focusParts ?? []).map((k) => FOCUS_KO[k]).filter(Boolean);
   if (fp.length) status.push({ g: 'kit', t: `신경 쓰이는 부위(회원이 고름): ${fp.join(' · ')}` });
 
-  // 체크인까지 — 끝 문장(say)에서 "N일 뒤 체크인 때 다시 계산" 을 말하려고 먼저 구한다
-  const projDays = i.project ? Math.floor((i.now - Date.parse(i.project.startedAt)) / DAY) : null;
-  const lastC = i.lastCheckinAt ? Math.floor((i.now - Date.parse(i.lastCheckinAt)) / DAY) : null;
-  const sinceBase = projDays === null ? null : lastC ?? projDays;
-  const recalc = sinceBase === null
+  // 체크인까지 — 끝 문장(say)에서 "N일 뒤 체크인 때 다시 계산" 을 말하려고 먼저 구한다.
+  // 앱 홈 카드와 같은 계산(coach/checkin.ts, 12/21) — 예전엔 '마지막 체크인 뒤 24시간 × 28번'으로 세어 홈은 "체크인할 때예요"인데 코치는 "2일 남음"이라고 했다
+  const chk = i.project
+    ? checkinDue(i.project.startedAt, i.lastCheckinAt, i.lastCheckinMonth ?? 0, i.project.months, i.now)
+    : null;
+  /** 다음 체크인까지 남은 날(0 이하 = 지금 할 때) — 프로젝트가 없거나 기간의 체크인이 끝났으면 null */
+  const dueIn = chk && !chk.ended ? chk.dueIn : null;
+  const recalc = dueIn === null
     ? '먹는 것을 일주일만 빠짐없이 기록해 보면 원인이 보입니다'
-    : sinceBase >= 28 ? '지금 체크인하면 엔진이 계획을 다시 계산합니다' : `${28 - sinceBase}일 뒤 체크인 때 엔진이 계획을 다시 계산합니다`;
-  const recalcEn = sinceBase === null
+    : dueIn <= 0 ? '지금 체크인하면 엔진이 계획을 다시 계산합니다' : `${dueIn}일 뒤 체크인 때 엔진이 계획을 다시 계산합니다`;
+  const recalcEn = dueIn === null
     ? 'log everything you eat for just one week and the cause will show'
-    : sinceBase >= 28 ? 'check in now and the engine will recalculate your plan' : `the engine will recalculate your plan at your check-in in ${28 - sinceBase} days`;
-  const recalcJa = sinceBase === null
+    : dueIn <= 0 ? 'check in now and the engine will recalculate your plan' : `the engine will recalculate your plan at your check-in in ${dueIn} days`;
+  const recalcJa = dueIn === null
     ? '食べたものを1週間だけ漏れなく記録すると原因が見えてきます'
-    : sinceBase >= 28 ? '今チェックインするとエンジンが計画を計算し直します' : `${28 - sinceBase}日後のチェックインでエンジンが計画を計算し直します`;
+    : dueIn <= 0 ? '今チェックインするとエンジンが計画を計算し直します' : `${dueIn}日後のチェックインでエンジンが計画を計算し直します`;
 
   // ── 체중 ──
   const wsAll = i.weights
@@ -365,7 +372,8 @@ export function computeSignals(i: SignalInput): SignalResult {
   let progress: SignalResult['progress'] = null;
   if (i.project) {
     const p = i.project;
-    const days = projDays ?? 0;
+    // 시작 후 지난 날 — 앱의 체크인 화면('N일째')과 같은 달력 날짜 기준(coach/checkin.ts)
+    const days = chk?.days ?? 0;
     const m = monthsSince(p.startedAt, i.now);
     const left = Math.max(0, Math.round(p.months - m));
     status.push({ g: 'project', t: `프로젝트: ${days}일째 · 전체 ${p.months}개월 중 ${Math.min(p.months, Math.floor(m) + 1)}개월째 · 끝까지 약 ${left}개월` });
@@ -410,18 +418,22 @@ export function computeSignals(i: SignalInput): SignalResult {
         }
       }
     }
-    // 체크인 — "N일 전" 만 주면 모델이 "N일 뒤" 로 읽는다. 다음 체크인까지 남은 날을 직접 적는다
-    const since = sinceBase ?? days;
-    const due = since >= 28;
-    status.push({ g: 'project', t: due
-      ? `4주 체크인: 지금 할 때가 됨(${lastC === null ? '아직 한 번도 안 함' : `마지막 체크인 ${lastC}일 전`})`
-      : `4주 체크인: 다음 체크인까지 ${28 - since}일 남음` });
-    if (due) {
-      signals.push({ key: 'checkin_due', priority: 40, text: '4주 체크인을 할 때가 됨',
-        action: '홈의 프로젝트 카드에서 체크인하는 것을 next 로 — 체크인하면 예상 트랙과 칼로리가 다시 계산된다',
-        say: '참고로 4주 체크인을 할 때가 됐습니다 — 홈의 프로젝트 카드에서 할 수 있습니다.',
-        sayEn: "By the way, it's time for your 4-week check-in — you can do it from the project card on Home.",
-        sayJa: 'ちなみに4週間のチェックインの時期です。ホームのプロジェクトカードからできます。' });
+    // 체크인 — "N일 전" 만 주면 모델이 "N일 뒤" 로 읽는다. 다음 체크인까지 남은 날을 직접 적는다(앱 홈 카드와 같은 값)
+    if (chk?.ended) {
+      // 앱도 기간이 끝나면 체크인을 더 띄우지 않는다('프로젝트 기간이 끝났어요') — 코치도 체크인을 권하지 않는다
+      status.push({ g: 'project', t: '4주 체크인: 프로젝트 기간이 끝나 이 프로젝트의 체크인은 더 없음' });
+    } else if (chk) {
+      const due = chk.dueIn <= 0;
+      status.push({ g: 'project', t: due
+        ? `4주 체크인: 지금 할 때가 됨(${chk.sinceLast === null ? '아직 한 번도 안 함' : `마지막 체크인 ${chk.sinceLast}일 전`})`
+        : `4주 체크인: 다음 체크인까지 ${chk.dueIn}일 남음` });
+      if (due) {
+        signals.push({ key: 'checkin_due', priority: 40, text: '4주 체크인을 할 때가 됨',
+          action: '홈의 프로젝트 카드에서 체크인하는 것을 next 로 — 체크인하면 예상 트랙과 칼로리가 다시 계산된다',
+          say: '참고로 4주 체크인을 할 때가 됐습니다 — 홈의 프로젝트 카드에서 할 수 있습니다.',
+          sayEn: "By the way, it's time for your 4-week check-in — you can do it from the project card on Home.",
+          sayJa: 'ちなみに4週間のチェックインの時期です。ホームのプロジェクトカードからできます。' });
+      }
     }
   }
 

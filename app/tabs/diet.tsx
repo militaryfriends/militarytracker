@@ -1,6 +1,6 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
-  View, ScrollView, StyleSheet, ActivityIndicator, AppState,
+  View, ScrollView, StyleSheet, ActivityIndicator, AppState, RefreshControl,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '../../src/components/Text';
@@ -23,12 +23,17 @@ import { t, tr } from '../../src/i18n';
 import { syncMeals } from '../../src/services/mealService';
 import { flushPendingMeals, pendingMealMarks, removeMealEverywhere } from '../../src/services/mealSync';
 import { hasAiConsent } from '../../src/services/aiConsent';
-import { shouldRefetch } from '../../src/utils/mealRefetch';
+import { oneAtATime, shouldRefetch, type RefetchResult } from '../../src/utils/mealRefetch';
 import { hasReusable } from '../../src/utils/mealReuse';
 import type { MealRecord } from '../../src/types';
 
 /** 이 일수가 지나면 식단을 다시 구성하도록 권유한다 */
 const DIET_STALE_DAYS = 7;
+/**
+ * 당겨서 새로고침 표시가 도는 최대 시간 — 서버 읽기(getDocsFromServer)에는 제한 시간이 없어, 연결이 물려 답이 안 오면
+ * 표시가 끝없이 돈다. 대기열 올리기(최대 8초) + 읽기를 넉넉히 덮는 값. 넘으면 표시를 멈추고 못 읽었다고 알린다(읽기는 뒤에서 이어진다).
+ */
+const REFRESH_MAX_MS = 12_000;
 
 const daysSince = (iso?: string): number | null => {
   if (!iso) return null;
@@ -68,38 +73,65 @@ export default function DietScreen() {
   // 다시 담을 기록이 있을 때만 '최근 먹은 것 다시 담기'를 보인다 — 식사 가이드에 '최근' 탭이 생기는 조건과 같다
   const canReuse = useMemo(() => hasReusable(meals, user?.uid), [meals, user?.uid]);
 
+  // 당겨서 새로고침(12/21 5차) — 5분을 기다리지 않고 바로 서버를 읽는다(다른 기기에서 한 기록 · 지우기를 바로 보려고)
+  const [refreshing, setRefreshing] = useState(false);
+  /** 지금 화면(포커스 중)의 읽기 — 화면을 떠나면 비운다. 탭 포커스 · 앱 복귀 · 당겨서 새로고침이 이 하나를 같이 쓴다 */
+  const syncRef = useRef<((force?: boolean) => Promise<RefetchResult>) | null>(null);
+
   useFocusEffect(useCallback(() => {
     const uid = user?.uid;
     if (!uid) return;
     let live = true;
-    let busy = false;
-    const sync = () => {
-      if (busy) return;
-      busy = true;
+    // 한 번에 하나만 읽는다(utils/mealRefetch.ts oneAtATime) — 읽는 중에 또 부르면 그 읽기의 결과를 같이 받는다
+    const sync = oneAtATime(async (force) => {
       // 기기 대기열(오프라인 저장 · 지우기)은 탭을 열 때마다 올린다(12/21) — 서버를 읽는 일이 아니다
-      void flushPendingMeals(uid)
-        .catch(() => {})
-        .then(() => {
-          const st = useAppStore.getState();
-          // 마지막으로 읽은 지 5분이 안 됐으면 서버를 다시 읽지 않는다(예전엔 탭을 열 때마다 최대 60건).
-          // 이 기기의 기록 · 지우기는 스토어에 바로 들어가 있다. 다른 기기의 것은 5분 뒤 · 날짜가 바뀐 뒤 읽을 때 맞춰진다(utils/mealRefetch.ts)
-          if (!shouldRefetch(st.syncMarks.mealsAt, Date.now(), { sameAccount: st.ownerUid === uid })) return null;
-          return syncMeals(uid, st.meals, 60, pendingMealMarks(uid));
-        })
-        .then((ms) => {
-          // 건너뛰었거나 읽지 못했으면(null) 마지막 읽은 시각을 갱신하지 않는다 — 다음에 탭을 열 때 다시 읽는다
-          if (!live || !ms) return;
-          setMeals(ms);
-          useAppStore.getState().setSyncMark('mealsAt', Date.now());
-        })
-        .catch(() => {})
-        .then(() => { busy = false; });
-    };
-    sync();
+      await flushPendingMeals(uid).catch(() => {});
+      const st = useAppStore.getState();
+      // 마지막으로 읽은 지 5분이 안 됐으면 서버를 다시 읽지 않는다(예전엔 탭을 열 때마다 최대 60건).
+      // 이 기기의 기록 · 지우기는 스토어에 바로 들어가 있다. 다른 기기의 것은 5분 뒤 · 날짜가 바뀐 뒤 읽을 때,
+      // 또는 당겨서 새로고침(force)했을 때 맞춰진다(utils/mealRefetch.ts)
+      if (!shouldRefetch(st.syncMarks.mealsAt, Date.now(), { sameAccount: st.ownerUid === uid, force })) return 'skipped';
+      const ms = await syncMeals(uid, st.meals, 60, pendingMealMarks(uid));
+      // 읽지 못했으면(null) 마지막 읽은 시각을 갱신하지 않는다 — 다음에 탭을 열 때 다시 읽는다
+      if (!ms) return 'failed';
+      // 답이 오기 전에 화면을 떠났으면 버린다(마지막 읽은 시각도 그대로 — 다음에 다시 읽는다)
+      if (!live) return 'left';
+      setMeals(ms);
+      useAppStore.getState().setSyncMark('mealsAt', Date.now());
+      return 'read';
+    });
+    syncRef.current = sync;
+    void sync();
     // 식단 탭을 띄워 둔 채 앱을 나갔다 돌아오면 탭 포커스가 다시 오지 않는다 — 오래(5분 넘게) 있다 돌아왔으면 그때 읽는다
-    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') sync(); });
-    return () => { live = false; sub.remove(); };
+    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') void sync(); });
+    return () => {
+      live = false;
+      sub.remove();
+      if (syncRef.current === sync) syncRef.current = null;
+      // 화면을 떠나면 새로고침 표시도 내린다 — 돌아왔을 때 돌고 있지 않게
+      setRefreshing(false);
+    };
   }, [user?.uid, setMeals]));
+
+  const onRefresh = useCallback(() => {
+    const sync = syncRef.current;
+    if (!sync) return;
+    setRefreshing(true);
+    let done = false;
+    // 표시는 성공 · 실패 · 시간 초과 어느 쪽이든 한 번은 반드시 멈춘다
+    const finish = (ok: boolean) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      // 그 사이 화면을 떠났으면(다른 탭 · 로그아웃) 아무것도 띄우지 않는다 — 표시는 떠날 때 이미 내렸다
+      if (syncRef.current !== sync) return;
+      setRefreshing(false);
+      if (!ok) showAlert('불러오지 못했어요', '연결을 확인하고 다시 해 주세요.');
+    };
+    const timer = setTimeout(() => finish(false), REFRESH_MAX_MS);
+    // oneAtATime 이 주는 약속은 거절되지 않는다(실패는 'failed') — 읽는 중이었으면 겹쳐 읽지 않고 그 결과를 쓴다
+    void sync(true).then((r) => finish(r === 'read'));
+  }, []);
 
   function askDelete(m: MealRecord) {
     showAlert('이 기록을 지울까요?', t('{t} · {n}kcal', { t: m.t, n: m.kcal }), [
@@ -183,7 +215,11 @@ export default function DietScreen() {
         <Text style={s.meta} numberOfLines={1}>{st.tagline}</Text>
       </View>
 
-      <ScrollView style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false}>
+      <ScrollView style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false}
+        refreshControl={(
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.mid}
+            colors={[colors.mid]} progressBackgroundColor={colors.panel} />
+        )}>
         {/* 계산 근거 — 숫자의 출처와 수정 경로 */}
         <PressableScale scaleTo={PRESS_SCALE.card} style={s.basisCard} onPress={() => router.push('/profile/edit')}>
           <View style={{ flex: 1 }}>
