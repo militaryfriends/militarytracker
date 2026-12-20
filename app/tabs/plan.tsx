@@ -26,11 +26,11 @@ import { FADE_RISE, TabFade, useTabSpace } from '../../src/components/TabBar';
 import { FONT, PressableScale, PRESS_SCALE, haptic } from '../../src/ui';
 import { Ionicons } from '@expo/vector-icons';
 import { LibrarySection } from '../../src/components/LibrarySection';
-import { carryAddons, detachAddon } from '../../src/utils/planAddons';
+import { addExercise, carryAddons, detachAddon, removeExercise } from '../../src/utils/planAddons';
 import { addonSkip } from '../../src/utils/addonFilter';
 import { t } from '../../src/i18n';
-import { ExercisePicker } from '../../src/components/ExercisePicker';
-import { addToDay, moveInDay, removeFromDay } from '../../src/utils/planEdit';
+import { ExercisePicker } from '../../src/components/SessionPlayer';
+import { moveInDay } from '../../src/utils/planEdit';
 import type { Plan } from '../../src/types';
 
 const SRC_LABEL: Record<string, string> = { AI: 'AI 구성', LOCAL: '자동 구성', PRESET: '프리셋 루틴' };
@@ -256,7 +256,7 @@ export default function PlanScreen() {
                   <Ionicons name="chevron-down" size={18} color={lastOne ? colors.line2 : colors.ink} />
                 </PressableScale>
                 <PressableScale style={s.arrow} disabled={day.ids.length <= 1}
-                  onPress={() => { haptic.tap(); editDay((p, d) => removeFromDay(p, d, i)); }} accessibilityLabel={t('{n} 빼기', { n: e.n })}>
+                  onPress={() => { haptic.tap(); editDay((p, d) => removeExercise(p, d, i)); }} accessibilityLabel={t('{n} 빼기', { n: e.n })}>
                   <Ionicons name="remove-circle-outline" size={19} color={colors.mid} />
                 </PressableScale>
               </View>
@@ -327,12 +327,14 @@ export default function PlanScreen() {
 
       <Modal visible={adding} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => setAdding(false)}>
         <ExercisePicker
-          mode="plan"
+          mode="add"
+          currentId={day.ids[0] ?? ''}
+          sub={t('{name}에 추가됩니다', { name: day.name })}
           usedKey={day.ids.join(',')}
           place={profile?.env ?? 'gym'}
           onClose={() => setAdding(false)}
           onPick={(id) => {
-            editDay((p, d) => addToDay(p, d, id));
+            editDay((p, d) => addExercise(p, d, id));
             haptic.success();
             setAdding(false);
           }}

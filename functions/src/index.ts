@@ -706,7 +706,8 @@ function trimMessages(incoming: unknown, budget: number): AnthropicMessage[] {
 
 export const aiCoach = onCall(
   // 첫 호출 지연은 warm.ts(5분마다 깨우기)로 막는다
-  { secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 60, memory: '256MiB' },
+  // 512MiB(12/19): 사진으로 기록의 공식 음식표(foodDb.json.gz)를 처음 읽을 때 +45MB 정도 쓴다 — 256MiB 는 여유가 적다
+  { secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 60, memory: '512MiB' },
   async (req: CallableRequest<CoachReq>) => {
     if (req.data?.photo || req.data?.mealLookup) return photoMeal(req);
     const acc = await requirePro(req, 'ai_coach');

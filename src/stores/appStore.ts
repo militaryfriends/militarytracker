@@ -356,10 +356,13 @@ export const useAppStore = create<AppState>()(
         // 이미 끝낸 세트는 원래 종목의 기록으로 남기고, 남은 세트만 새 종목으로 잇는다
         // (12/14 검수: 2세트를 하고 바꾸면 그 2세트가 말없이 지워졌다)
         const done = cur.sets.filter((st) => st.done);
-        const total = cur.sets.length || prescription(target, (get().profile?.level ?? 2) as 1 | 2 | 3).sets;
+        const rxSets = prescription(target, (get().profile?.level ?? 2) as 1 | 2 | 3).sets;
+        const total = cur.sets.length || rxSets;
+        // 다른 부위로 바꾸면(12/18 다른 계열 교체) 남은 세트가 아니라 새 종목의 세트 수로 시작한다
+        const otherPart = exById(cur.id)?.part !== target.part;
         const next: ExerciseSession = {
           id: newId,
-          sets: Array.from({ length: Math.max(1, total - done.length) }, () => ({ w: '', r: '', done: false })),
+          sets: Array.from({ length: otherPart ? rxSets : Math.max(1, total - done.length) }, () => ({ w: '', r: '', done: false })),
         };
         const data = s.data.flatMap((ex, ei) => (ei !== s.exIdx ? [ex] : done.length ? [{ ...ex, sets: done }, next] : [next]));
         set({ session: { ...s, data, exIdx: done.length ? s.exIdx + 1 : s.exIdx } });

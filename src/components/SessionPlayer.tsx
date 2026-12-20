@@ -1,12 +1,12 @@
-import { prescription, rxText } from '../utils/prescription';
+import { prescription, repsText, rxText } from '../utils/prescription';
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View, TextInput, StyleSheet, ScrollView,
+  View, TextInput, StyleSheet, ScrollView, FlatList,
   Vibration, Platform, ActivityIndicator, KeyboardAvoidingView, Keyboard, PanResponder,
 } from 'react-native';
 import { Text } from './Text';
-import type { TextInputInstance } from 'react-native';
+import type { ScrollViewInstance, TextInputInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
   Extrapolation, cancelAnimation, interpolate, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming,
@@ -16,12 +16,12 @@ import { FONT, PressableScale, PRESS_SCALE, SPRING, haptic } from '../ui';
 import { showAlert } from '../utils/alert';
 import { useAppStore } from '../stores/appStore';
 import { useAuthStore } from '../stores/authStore';
-import { exById, PART_LABEL } from '../data/exercises';
+import { exById, exFilter, Exercise, Part, PART_LABEL, PART_ORDER } from '../data/exercises';
 import { persistLog } from '../services/sync';
 import { useCountdown, useElapsed } from '../hooks/useCountdown';
+import { useKeyboardInset } from '../hooks/useKeyboardInset';
 import { fmtClock, fmtSetDetail, lastSetsOf, prIdsIn } from '../utils/stats';
 import ExerciseMedia from './ExerciseMedia';
-import { ExercisePicker } from './ExercisePicker';
 import { cancelRestAlert, scheduleRestAlert } from '../services/reminders';
 import { ProgressRing } from '../ui/ProgressRing';
 import { useScreenSize } from '../ui/screenSize';
@@ -116,8 +116,13 @@ export default function SessionPlayer() {
     const b = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKb(false));
     return () => { a.remove(); b.remove(); };
   }, []);
+  // 안드로이드는 창이 줄지 않아(edge-to-edge) 키보드 높이만큼 시트 아래를 직접 띄운다. iOS 는 0(KeyboardAvoidingView 가 맡음)
+  const kbInset = useKeyboardInset();
   // 무게 → 횟수 → 다음 세트 무게로 키보드 '다음' 이 이동하도록
   const inputRefs = useRef<Record<string, TextInputInstance | null>>({});
+  // 누른 세트 줄이 키패드 위에 보이게 — 줄마다 세트 목록 안 위치를 기억해 두고 그 줄로 스크롤한다
+  const setsRef = useRef<ScrollViewInstance>(null);
+  const rowY = useRef<Record<number, number>>({});
 
   // 원형 휴식 타이머의 전체 길이 — 휴식이 시작될 때(+15초로 늘리면 그만큼) 잡는다
   const restTotal = useRef(0);
@@ -135,12 +140,12 @@ export default function SessionPlayer() {
   const travel = useRef(1); // 다 올렸을 때 시트 윗변이 움직이는 거리(px)
   const [up, setUp] = useState(false);
   const upRef = useRef(false);
-  const settle = useRef((to: 0 | 1, velocity = 0) => {
+  const settle = useRef((to: 0 | 1, velocity = 0, quiet = false) => {
     posJs.current = to;
     pos.value = withSpring(to, { ...SPRING.snap, velocity });
     if (upRef.current !== (to === 1)) {
       upRef.current = to === 1;
-      haptic.select();
+      if (!quiet) haptic.select();
       setUp(to === 1);
     }
   }).current;
@@ -209,6 +214,26 @@ export default function SessionPlayer() {
     // 손잡이 막대 — 끄는 동안 살짝 넓어진다
     transform: [{ scaleX: interpolate(Math.abs(pos.value - Math.round(pos.value)), [0, 0.5], [1, 1.35], Extrapolation.CLAMP) }],
   }));
+
+  /**
+   * 키패드가 뜨면(12/18 선웅 님 노션 — iOS 에서 키패드가 세트 칸을 덮음) 시트를 올려 영상을 왼쪽 작은 칸으로 접고,
+   * 종목 줄 · 휴식 칸 · 이전/다음은 숨긴다(아래 kb 분기). 키패드가 내려가면 원래 자리로.
+   */
+  const upBeforeKb = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (kb) {
+      if (upBeforeKb.current === null) upBeforeKb.current = upRef.current;
+      settle(1, 0, true);
+    } else if (upBeforeKb.current !== null) {
+      if (!upBeforeKb.current) settle(0, 0, true);
+      upBeforeKb.current = null;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kb]);
+  const showRow = (si: number) => {
+    // 키패드가 올라오는 동안(약 0.25초)은 칸 크기가 바뀌므로 다 올라온 뒤에 맞춘다
+    setTimeout(() => setsRef.current?.scrollTo({ y: Math.max(0, (rowY.current[si] ?? 0) - 36), animated: true }), 280);
+  };
 
   if (rest > 0 && (!wasResting.current || rest > restTotal.current)) restTotal.current = rest;
 
@@ -437,7 +462,7 @@ export default function SessionPlayer() {
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        style={s.filmScroll}
+        style={[s.filmScroll, kb && s.gone]}
         contentContainerStyle={s.filmContent}
       >
         {session.data.map((ex, i) => {
@@ -469,9 +494,9 @@ export default function SessionPlayer() {
         </PressableScale>
       </ScrollView>
 
-      <View style={[s.sheet, { paddingBottom: Math.max(insets.bottom, 12) + 4 }]}>
+      <View style={[s.sheet, kb && s.sheetKb, { paddingBottom: kb ? 8 + kbInset : Math.max(insets.bottom, 12) + 4 }]}>
         {/* 끄는 자리 — 손잡이 + 휴식 칸. 세로로 끌면 시트가 따라오고, 손잡이는 눌러도 오르내린다 */}
-        <View {...sheetPan.panHandlers} style={s.dragZone}>
+        <View {...sheetPan.panHandlers} style={[s.dragZone, kb && s.gone]}>
           <PressableScale haptic={false} scaleTo={1} style={s.grabZone} onPress={() => settle(up ? 0 : 1)}
             accessibilityLabel={up ? '세트 칸 내리기 — 영상 펼치기' : '세트 칸 올리기 — 영상 접기'}>
             <Animated.View style={[s.grab, grabAnim]} />
@@ -515,12 +540,20 @@ export default function SessionPlayer() {
         </View>
 
         <ScrollView
+          ref={setsRef}
           style={s.setsScroll}
           contentContainerStyle={s.setsContainer}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {kb ? <Text style={s.kbName} numberOfLines={1}>{e?.n ?? ''}{rx ? ` · ${rxText(rx)}` : ''}</Text> : null}
+          {/* 키패드가 떠 있을 땐 휴식 칸을 숨기니 남은 휴식 · 세트 수를 한 줄로(종목 이름은 위 작은 칸에 있다) */}
+          {kb ? (
+            <Text style={s.kbName} numberOfLines={1}>
+              {rest > 0
+                ? tx('휴식 {t} · 다음 {v}세트', { t: fmtClock(rest), v: Math.min(completedSets + 1, cur.sets.length) })
+                : tx('세트 {a}/{b}', { a: completedSets, b: cur.sets.length })}
+            </Text>
+          ) : null}
           <View style={s.lastRow}>
             {last ? (
               <Text style={s.lastTxt} numberOfLines={1}>
@@ -540,7 +573,7 @@ export default function SessionPlayer() {
             const now = si === cur.sets.findIndex((x) => !x.done);
             const isLastRow = si === cur.sets.length - 1;
             return (
-              <View key={si} style={[s.setRow, now && s.setRowNow]}>
+              <View key={si} style={[s.setRow, now && s.setRowNow]} onLayout={(ev) => { rowY.current[si] = ev.nativeEvent.layout.y; }}>
                 <Text style={[s.setNum, st.done && s.setNumDone, now && s.setNumNow]} maxFontSizeMultiplier={1.3}>{si + 1}</Text>
                 <TextInput
                   ref={(r) => { inputRefs.current[`${si}-w`] = r; }}
@@ -554,6 +587,7 @@ export default function SessionPlayer() {
                   returnKeyType="next"
                   blurOnSubmit={false}
                   onSubmitEditing={() => focusNext(si, 'w')}
+                  onFocus={() => showRow(si)}
                   accessibilityLabel={tx('{v}세트 무게', { v: si + 1 })}
                 />
                 <Text style={s.setX}>×</Text>
@@ -569,6 +603,7 @@ export default function SessionPlayer() {
                   returnKeyType={isLastRow ? 'done' : 'next'}
                   blurOnSubmit={isLastRow}
                   onSubmitEditing={() => { if (!isLastRow) focusNext(si, 'r'); }}
+                  onFocus={() => showRow(si)}
                   accessibilityLabel={tx('{v}세트 횟수', { v: si + 1 })}
                 />
                 <SetCheck done={st.done} now={now} label={tx('{v}세트 완료', { v: si + 1 })} onPress={() => handleToggle(si)} onLongPress={() => handleRemove(si)} />
@@ -580,7 +615,7 @@ export default function SessionPlayer() {
           </PressableScale>
         </ScrollView>
 
-        <View style={s.navRow}>
+        <View style={[s.navRow, kb && s.gone]}>
           <PressableScale
             style={[s.navBtn, s.navGhost]}
             disabled={session.exIdx === 0}
@@ -624,6 +659,103 @@ export default function SessionPlayer() {
         />
       )}
     </Animated.View>
+  );
+}
+
+// ─── 종목 선택 시트 ─────────────────────────────────────────────────────────
+export function ExercisePicker({
+  mode, currentId, usedKey, place, onClose, onPick, sub,
+}: {
+  mode: 'swap' | 'add';
+  currentId: string;
+  /** 세션에 있는 종목 id 를 ','로 이은 문자열 — 배열을 넘기면 매 렌더 새 참조라 메모가 무효다 */
+  usedKey: string;
+  place: 'gym' | 'home';
+  onClose: () => void;
+  onPick: (id: string) => void;
+  /** 머리 아래 한 줄(없으면 운동 화면 문구) — 루틴 탭은 '이 요일에 추가됩니다' */
+  sub?: string;
+}) {
+  useThemeMode();
+  const insets = useSafeAreaInsets();
+  const cur = exById(currentId);
+  // 부위 칸 — 교체는 지금 부위로 시작하고, 다른 부위(다른 계열)로 바로 넘어갈 수 있다(12/18 선웅 님 노션). 추가는 전체로 시작
+  const [part, setPart] = useState<Part | 'all'>(mode === 'swap' && cur ? cur.part : 'all');
+  const [q, setQ] = useState('');
+
+  const list = useMemo(() => {
+    const used = new Set(usedKey.split(',').filter(Boolean));
+    // 공백을 무시하고 비교 — "벤치 프레스" 로 "벤치프레스" 를 찾는다
+    const keyword = q.replace(/\s+/g, '');
+    return exFilter({ place, ...(part !== 'all' ? { part } : {}) })
+      // 이미 세션에 들어있는 종목은 제외 — 중복되면 기록이 뭉개진다
+      .filter((x) => (mode === 'swap' ? x.id !== currentId : true) && !used.has(x.id))
+      .filter((x) => !keyword || x.n.replace(/\s+/g, '').includes(keyword) || x.g.replace(/\s+/g, '').includes(keyword));
+  }, [place, part, q, usedKey, mode, currentId]);
+
+  return (
+    <View style={[p.root, { paddingTop: insets.top + 16 }]}>
+      <View style={p.head}>
+        <View style={{ flex: 1 }}>
+          <Text style={p.title}>{mode === 'swap' ? '종목 교체' : '종목 추가'}</Text>
+          <Text style={p.sub}>
+            {sub ?? (mode === 'swap' && cur ? tx('{n} → 다른 종목으로', { n: cur.n }) : '세션 맨 뒤에 추가됩니다')}
+          </Text>
+        </View>
+        <PressableScale style={p.close} onPress={onClose}>
+          <Ionicons name="close" size={18} color={colors.mid} />
+        </PressableScale>
+      </View>
+
+      <TextInput
+        style={p.search}
+        placeholder={tx('종목 검색')}
+        placeholderTextColor={colors.muted}
+        value={q}
+        onChangeText={setQ}
+        autoCorrect={false}
+      />
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={p.filterScroll} contentContainerStyle={p.filterRow} keyboardShouldPersistTaps="handled">
+        {(['all', ...(cur ? [cur.part] : []), ...PART_ORDER.filter((x) => x !== cur?.part)] as (Part | 'all')[]).map((k) => {
+          const on = part === k;
+          const label = k === 'all' ? tx('전체') : k === cur?.part && mode === 'swap' ? tx('{PART_LABEL} (지금)', { PART_LABEL: PART_LABEL[k] }) : PART_LABEL[k];
+          return (
+            <PressableScale key={k} haptic="select" style={[p.chip, on && p.chipOn]} onPress={() => setPart(k)}
+              accessibilityRole="button" accessibilityState={{ selected: on }}>
+              <Text style={[p.chipTxt, on && p.chipTxtOn]}>{label}</Text>
+            </PressableScale>
+          );
+        })}
+      </ScrollView>
+
+      <FlatList
+        data={list}
+        keyExtractor={(x) => x.id}
+        contentContainerStyle={p.listInner}
+        showsVerticalScrollIndicator={false}
+        initialNumToRender={12}
+        maxToRenderPerBatch={12}
+        windowSize={7}
+        keyboardShouldPersistTaps="handled"
+        ListEmptyComponent={<Text style={p.empty}>조건에 맞는 종목이 없습니다.</Text>}
+        renderItem={({ item }) => <PickerRow ex={item} onPick={() => onPick(item.id)} />}
+      />
+    </View>
+  );
+}
+
+function PickerRow({ ex, onPick }: { ex: Exercise; onPick: () => void }) {
+  useThemeMode();
+  return (
+    <PressableScale style={p.row} scaleTo={PRESS_SCALE.card} onPress={onPick}>
+      <ExerciseMedia exId={ex.id} rounded={10} style={p.thumb} dim={0.3} prefetch />
+      <View style={{ flex: 1 }}>
+        <Text style={p.name}>{ex.n}</Text>
+        <Text style={p.meta}>{PART_LABEL[ex.part]} · {ex.g} · {repsText(ex.r)}</Text>
+      </View>
+      <Text style={p.pick}>선택</Text>
+    </PressableScale>
   );
 }
 
@@ -732,6 +864,8 @@ const s = themed(() => StyleSheet.create({
   skipTxt: { fontSize: 13, fontWeight: '600', color: colors.ink },
 
   setsScroll: { flex: 1 },
+  gone: { display: 'none' },
+  sheetKb: { minHeight: 0 },
   setsContainer: { gap: 8, paddingBottom: 12 },
   setRow: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 16, paddingVertical: 2 },
   setRowNow: { backgroundColor: colors.panel2 },
@@ -771,4 +905,46 @@ const s = themed(() => StyleSheet.create({
   navNext: { borderWidth: 1, borderColor: colors.line2, backgroundColor: colors.panel2 },
   navNextTxt: { color: colors.ink, fontSize: 16, fontWeight: '700' },
   navSolidTxt: { color: colors.onRed, fontSize: 16, fontWeight: '700' },
+}));
+
+const p = themed(() => StyleSheet.create({
+  root: {
+    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+    backgroundColor: colors.bg, zIndex: 60,
+  },
+  head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, gap: 12 },
+  title: { fontSize: 20, fontWeight: '800', color: colors.ink },
+  sub: { fontSize: 12, color: colors.muted, marginTop: 3 },
+  close: {
+    width: 36, height: 36, borderRadius: 18,
+    backgroundColor: colors.panel2, alignItems: 'center', justifyContent: 'center',
+  },
+  closeTxt: { fontSize: 15, color: colors.mid },
+  search: {
+    marginHorizontal: 20, marginTop: 14,
+    backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line2,
+    borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11,
+    fontSize: 14, color: colors.ink,
+  },
+  filterScroll: { flexGrow: 0, flexShrink: 0, marginTop: 12 },
+  filterRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 20 },
+  chip: {
+    backgroundColor: colors.panel2, borderRadius: 20,
+    paddingHorizontal: 14, paddingVertical: 8,
+    borderWidth: 1, borderColor: colors.line,
+  },
+  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  chipTxt: { fontSize: 12, fontWeight: '600', color: colors.muted },
+  chipTxtOn: { color: colors.bg },
+  listInner: { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 40 },
+  empty: { color: colors.muted, fontSize: 13, textAlign: 'center', marginTop: 30 },
+  row: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    backgroundColor: colors.panel, borderRadius: 14, padding: 10,
+    borderWidth: 1, borderColor: colors.line, marginBottom: 8,
+  },
+  thumb: { width: 48, height: 48 },
+  name: { fontSize: 14, fontWeight: '600', color: colors.ink },
+  meta: { fontSize: 10.5, color: colors.muted, marginTop: 2 },
+  pick: { fontSize: 12, color: colors.mid, fontWeight: '700' },
 }));

@@ -2168,5 +2168,19 @@
  "{name} 순서 바꾸기": "Reorder {name}",
  "이번 운동에서만 바뀌어요. 루틴 순서는 운동 탭 › 편집에서 바꿔요.": "Only for this workout. Change your routine order in Workout › Edit.",
  "휴식 끝 알림": "Rest timer",
- "휴식 끝 — 다음 세트 시작!": "Rest's over — next set!"
+ "휴식 끝 — 다음 세트 시작!": "Rest's over — next set!",
+ "음식 사진 칼로리 · 단백질": "Food photo calories · protein",
+ "사진 속 음식 이름을 식품의약품안전처 식품영양성분 데이터베이스(음식 · 가공식품 · 원재료성 식품)에서 찾아 100g당 값으로 계산합니다. 표에 없는 음식은 AI 어림값이며 화면에 따로 표시합니다.": "We look up the foods in your photo in the Korean Ministry of Food and Drug Safety Food Nutrient Database (dishes · processed foods · raw ingredients) and calculate from per-100 g values. Foods not in the database use an AI estimate, marked as such on screen.",
+ "식품의약품안전처. 식품영양성분 데이터베이스.": "Ministry of Food and Drug Safety (Korea). Food Nutrient Database.",
+ "{dueIn}일 뒤": "in {dueIn} days",
+ "오늘 할 차례": "Due today",
+ "다음 체크인": "Next check-in",
+ "휴식 {t} · 다음 {v}세트": "Rest {t} · next: set {v}",
+ "세트 {a}/{b}": "Sets {a}/{b}",
+ "{PART_LABEL} (지금)": "{PART_LABEL} (current)",
+ "{name} 빼기": "Remove {name}",
+ "이 요일 루틴에서 뺍니다. 아래 '+ 종목 추가'로 다시 넣을 수 있어요.": "Removes it from this day. You can add it back with '+ Add exercise' below.",
+ "+ 종목 추가": "+ Add exercise",
+ "빼기": "Remove",
+ "{name}에 추가됩니다": "Will be added to {name}"
 }
