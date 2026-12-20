@@ -166,6 +166,18 @@ test('집밥 · 자취 · 편의점 — 밥 양으로 기준에 맞춘다', () =
   const big = fitSet(set, data.staples, gain, 'gain')!;
   assert.ok(big.kcal > small.kcal);
   assert.ok(big.parts[0].q >= small.parts[0].q);
+  // 삼각김밥은 통째로만(1 · 2개), 즉석밥은 반 단위
+  for (const c of guideSets(data.sets.cvs, data.staples, cut, 'cut')) {
+    for (const x of c.parts) if (/삼각김밥/.test(x.it.n)) assert.ok(x.q === 1 || x.q === 2, `${c.title} 삼각김밥 ${x.q}`);
+  }
+  for (const c of guideSets(data.sets.solo, data.staples, cut, 'cut')) {
+    for (const x of c.parts) if (x.it.n === '즉석밥') assert.equal((x.q * 2) % 1, 0);
+  }
+  // 간식 · 집밥에도 조합이 있다(감량 중 간식 기준은 작다 — 기준 안에 드는 것이 하나는 있어야 한다)
+  const snackHome = guideSets(data.sets.home, data.staples, mealBudget(1710, 120, '간식', 0, 'cut'), 'cut');
+  if (show) snackHome.forEach((c) => console.log('  집밥 간식', line(c)));
+  assert.ok(snackHome.length >= 3);
+  assert.equal(snackHome[0].over, 0);
   // 간식에는 가벼운 조합만
   const snack = guideSets(data.sets.solo, data.staples, mealBudget(2000, 140, '간식'), 'keep');
   assert.ok(snack.length >= 1 && snack.every((c) => c.kcal < 700));

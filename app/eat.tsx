@@ -77,10 +77,13 @@ function amount(it: EatItem): string {
 /** 조합 안의 한 줄 — "현미밥 3/4공기 158g" · "티렉스버거" · "교촌오리지날 150g" */
 function partText({ it, q }: Part): string {
   if (isStaple(it)) {
-    const unit = /^1(.+)$/.exec(it.label)?.[1];
-    const frac = FRAC[String(q)];
+    // 표기가 '1공기' · '2개'처럼 세는 말이면 그 말로(반 공기 · 3개), 'g'면 무게만
+    const m = /^(\d+)([^\d\s]+)$/.exec(it.label);
     const grams = `${num(it.g * q)}${unitOf(it)}`;
-    return unit && frac && !/^\d/.test(unit) ? `${tr(it.n)} ${frac}${unit} · ${grams}` : `${tr(it.n)} ${grams}`;
+    if (!m || /^(g|ml)$/i.test(m[2])) return `${tr(it.n)} ${grams}`;
+    const n = Number(m[1]) * q;
+    const count = Number.isInteger(n) ? String(n) : FRAC[String(n)];
+    return count ? `${tr(it.n)} ${count}${m[2]} · ${grams}` : `${tr(it.n)} ${grams}`;
   }
   if (byWeight(it)) return `${it.n} ${num(it.g * q)}${unitOf(it)}`;
   return q === 1 ? it.n : `${it.n} ×${q}`;
@@ -300,6 +303,7 @@ export default function EatScreen() {
         {where !== 'brand' && where !== 'dish' && where !== 'find' && (
           <>
             {sets.map((c, i) => card(c, `set${i}`, ''))}
+            {sets.length === 0 ? <Text style={s.empty}>{t('이 끼니에 맞는 조합이 없어요. 아래 재료에서 골라 담아 주세요.')}</Text> : null}
             <Text style={s.h}>재료를 직접 고르기</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
               {STAPLE_GROUPS.map(([g, label]) => (
@@ -442,7 +446,8 @@ export default function EatScreen() {
             </ScrollView>
             {dishes.map((d) => row(
               d.it, d.it.n, '', d.quarters ? d.quarters / 4 : 1,
-              d.quarters ? t('4분의 {q}만 먹으면 {n}kcal · {p}', { q: d.quarters, n: num(d.kcal), p: protein(d.p) }) : undefined,
+              d.quarters === 2 ? t('절반만 먹으면 {n}kcal · {p}', { n: num(d.kcal), p: protein(d.p) })
+                : d.quarters ? t('4분의 {q}만 먹으면 {n}kcal · {p}', { q: d.quarters, n: num(d.kcal), p: protein(d.p) }) : undefined,
             ))}
             <Text style={s.note}>{t('식품의약품안전처 식품영양성분 데이터베이스(외식 1인분) 값이에요.')}</Text>
           </>

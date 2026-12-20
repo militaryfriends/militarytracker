@@ -264,7 +264,7 @@ export function guideBrand(brand: { c: BrandCat; items: EatItem[] }, b: Budget, 
     picks.push(combo(tags[i], withExtras(m), b));
   });
   // 겹쳐서 3개가 안 되면 순위대로 채운다
-  for (const m of ranked) {
+  for (const m of [...pool, ...ranked]) {
     if (picks.length >= 3) break;
     if (seen.has(m.n)) continue;
     seen.add(m.n);
@@ -314,8 +314,8 @@ export const toStaple = (key: string, r: RawStaple): Staple => ({
   key, n: r[0], kcal: r[1], p: r[2], g: r[3], label: r[4], grp: r[5], k: 'm', per100: false, whole: false, ml: (r[6] ?? '').includes('l'), mfds: false,
 });
 
-/** 밥처럼 양으로 맞추는 재료의 배수 후보 */
-const FLEX = [0.5, 0.75, 1, 1.25, 1.5, 2];
+/** 양으로 맞추는 재료의 배수 후보 — 1 = 덜 수 있는 것(밥 · 고구마), 2 = 통째로만(삼각김밥), 3 = 반 단위(즉석밥 · 식빵) */
+const FLEX: Record<number, number[]> = { 1: [0.5, 0.75, 1, 1.25, 1.5, 2], 2: [1, 2], 3: [0.5, 1, 1.5, 2] };
 
 /**
  * 조합 하나를 이번 끼니 기준에 맞춘다 — 늘이고 줄일 재료(밥 · 고구마 · 빵)의 양만 바꾼다.
@@ -323,19 +323,20 @@ const FLEX = [0.5, 0.75, 1, 1.25, 1.5, 2];
  */
 export function fitSet(set: RawSet, staples: Record<string, RawStaple>, b: Budget, goal: Goal): Combo | null {
   const [title, , its] = set;
-  const parts: (Part & { flex: boolean })[] = [];
+  const parts: (Part & { flex: number })[] = [];
   for (const [key, q, flex] of its) {
     const r = staples[key];
     if (!r) return null;
-    parts.push({ it: toStaple(key, r), q, flex: !!flex });
+    parts.push({ it: toStaple(key, r), q, flex: flex ?? 0 });
   }
   const cap = b.kcal * TOL[goal];
   const fixed = sumParts(parts.filter((x) => !x.flex)).kcal;
   const flexParts = parts.filter((x) => x.flex);
   if (flexParts.length) {
     const per = sumParts(flexParts).kcal;
-    let f = FLEX[0];
-    for (const c of FLEX) if (fixed + per * c <= cap) f = c;
+    const steps = FLEX[flexParts[0].flex] ?? FLEX[1];
+    let f = steps[0];
+    for (const c of steps) if (fixed + per * c <= cap) f = c;
     for (const x of flexParts) x.q = x.q * f;
   }
   return combo('set', parts.map(({ it, q }) => ({ it, q })), b, title);

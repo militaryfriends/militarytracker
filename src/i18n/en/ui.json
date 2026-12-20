@@ -2335,5 +2335,7 @@
  "AI가 내 정보에 맞춰 루틴을 짜는 중이에요": "AI is building a routine from your info",
  "루틴을 새로 짜지 못했어요. 지금 루틴은 그대로예요.": "Couldn't build a new routine. Your current routine is unchanged.",
  "체크인은 저장했어요. 리포트를 받지 못했어요.": "Check-in saved, but the report didn't come through.",
- "체크인을 저장하지 못했어요.": "Couldn't save your check-in."
+ "체크인을 저장하지 못했어요.": "Couldn't save your check-in.",
+ "절반만 먹으면 {n}kcal · {p}": "Eating half is {n} kcal · {p}",
+ "이 끼니에 맞는 조합이 없어요. 아래 재료에서 골라 담아 주세요.": "No combination fits this meal. Pick from the ingredients below."
 }
