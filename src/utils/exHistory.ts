@@ -7,6 +7,7 @@
  *  · 볼륨: Σ(무게 × 횟수) — 기록에 저장되는 값과 같은 계산(종목 · 기록마다 반올림). 맨몸은 0 이라 화면은 횟수 합을 보인다
  *  · 세트별 수치(detail)가 없는 옛 기록은 건너뛴다 — 가장 무거운 세트를 알 수 없다
  *  · 무게 단위는 기록된 그대로(kg) — 바꾸지 않는다
+ *  · 무게를 싣는 날과 맨몸인 날이 섞인 종목(중량 풀업 등): 맨몸으로 한 날은 그 줄만 횟수 합으로 보이고 막대는 비운다(12/21 S3-4)
  *
  * 순수 함수만 둔다 — npm test 로 돈다.
  */
@@ -76,16 +77,31 @@ export function exerciseHistory(logs: readonly LogLike[] | null | undefined, exI
 /** 무게를 한 번이라도 실은 종목인가 — 아니면(맨몸) 그래프 · 줄이 횟수 기준으로 바뀐다 */
 export const isWeighted = (days: readonly HistoryDay[]): boolean => days.some((d) => d.top.w > 0);
 
-/** 그래프 막대의 값 — 무게 종목은 가장 무거운 세트의 무게, 맨몸은 그 세트의 횟수 */
-export const barValue = (d: HistoryDay, weighted: boolean): number => (weighted ? d.top.w : d.top.r);
+/**
+ * 무게 종목인데 그날은 맨몸으로만 했다(중량 풀업을 맨몸으로 한 날 — 12/21 S3-4).
+ * top 은 그날 가장 무거운 세트라, 그 무게가 0 이면 그날 세트는 전부 맨몸이다.
+ * 예전엔 이런 날도 무게 기준으로 그려 '0kg 막대'와 "볼륨 0kg"이 보였다 — 0kg 을 든 것이 아니라 무게를 안 실은 것이다.
+ */
+export const isBodyweightDay = (d: HistoryDay, weighted: boolean): boolean => weighted && !(d.top.w > 0);
+
+/**
+ * 그래프 막대의 값 — 무게 종목은 가장 무거운 세트의 무게, 맨몸 종목은 그 세트의 횟수.
+ * 무게 종목을 맨몸으로 한 날은 null — 막대를 그리지 않는다(kg 막대 사이에 횟수 막대를 섞지도 않는다).
+ */
+export const barValue = (d: HistoryDay, weighted: boolean): number | null =>
+  (weighted ? (isBodyweightDay(d, weighted) ? null : d.top.w) : d.top.r);
+
+/** 줄 오른쪽 값 — 'volume' = 그날 볼륨(kg), 'reps' = 그날 횟수 합(맨몸 종목 · 무게 종목을 맨몸으로 한 날) */
+export const dayTotalKind = (d: HistoryDay, weighted: boolean): 'volume' | 'reps' =>
+  (weighted && !isBodyweightDay(d, weighted) ? 'volume' : 'reps');
 
 /**
  * 막대 높이(0~1) — 가장 큰 값이 1, 나머지는 0 을 바닥으로 한 비율 그대로.
  * 바닥을 올려 차이를 키워 보이게 하지 않는다(60 → 62.5kg 은 막대로도 딱 그만큼만 높아진다) — 숫자는 막대 위에 적는다.
- * 0 이하 · 숫자가 아닌 값은 0.
+ * 0 이하 · 숫자가 아닌 값 · null(막대를 비우는 날)은 0 — 다른 막대의 비율을 바꾸지 않는다.
  */
-export function barScale(values: readonly number[]): number[] {
-  const vals = values.map((v) => (Number.isFinite(v) && v > 0 ? v : 0));
+export function barScale(values: readonly (number | null)[]): number[] {
+  const vals = values.map((v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0));
   const max = Math.max(0, ...vals);
   if (max <= 0) return vals.map(() => 0);
   return vals.map((v) => v / max);
