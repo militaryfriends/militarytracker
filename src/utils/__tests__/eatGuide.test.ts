@@ -212,6 +212,43 @@ test('기록으로 — 12개까지, 무게 재료는 g 로, 메뉴는 개로, �
   assert.equal(sumParts([{ it: st, q: 2 }]).kcal, st.kcal * 2);
 });
 
+test('12/21 표 검증 — 원자료가 말이 안 되는 줄 · 틀린 분류가 추천에 오르지 않는다', () => {
+  // 물리적으로 불가능한 값은 표에 없다
+  for (const b of data.brands) {
+    for (const r of b.i) {
+      const it = toItem(r);
+      if (!(it.g > 0) || !(it.kcal > 0)) continue;
+      const dens = it.kcal / it.g;
+      assert.ok(dens <= 9.2, `${b.n} ${it.n}: ${dens.toFixed(1)}kcal/g`);
+      if (it.k === 'm' || it.k === 's') assert.ok(dens <= 5, `${b.n} ${it.n}: 식사 메뉴가 ${dens.toFixed(1)}kcal/g`);
+      if (it.p != null) assert.ok(it.p * 4 <= it.kcal * 1.3, `${b.n} ${it.n}: 단백질 ${it.p}g 이 열량 ${it.kcal} 보다 많다`);
+    }
+  }
+  assert.ok(!data.brands.some((b) => b.n === '피자파는집'), '중량이 틀린 브랜드는 뺀다');
+  const find = (bn: string, re: RegExp) => brand(bn).items.filter((it) => re.test(it.n));
+  assert.ok(find('커피에반하다', /^크로크무슈$/).every((it) => it.p == null), '원자료 단백질이 이상하면 비운다');
+  assert.ok(find('버거킹', /아포가토/).every((it) => it.k === 't'), '아이스크림은 디저트');
+  assert.ok(find('샐러디', /^\(베이스\)/).every((it) => it.k === 'b'), '베이스 재료는 메인이 아니다');
+  assert.ok(find('샐러디', /^치즈 오믈렛$|^올리브오일 치아바타$/).every((it) => it.k === 's'));
+  assert.ok(find('롯데리아', /라이스버거/).every((it) => it.k === 'm'), '버거는 메인');
+  assert.ok(find('맥도날드', /스낵랩/).every((it) => it.k === 's'));
+  assert.equal(find('맥도날드', /^감자튀김$|^치킨너겟$/).length, 0, '공식 메뉴와 겹치는 옛 줄은 없다');
+  // 피자집의 윙 · 텐더가 '추천 메인' 1등으로 올라오지 않는다
+  const lunch = mealBudget(1710, 120, '점심', 0, 'cut');
+  for (const n of ['지정환피자', '피자알볼로', '봉수아피자', '피자스쿨', '고피자']) {
+    const g = guideBrand(brand(n), lunch, 'cut');
+    for (const c of g.picks) assert.ok(!/윙|봉|텐더|스틱/.test(c.parts[0].it.n), `${n}: ${line(c)}`);
+    if (show) console.log(`\n[${n}]\n` + g.picks.map(line).join('\n'));
+  }
+  // 서브웨이 아침 메뉴는 점심 추천에 없다
+  const sub = guideBrand(brand('서브웨이'), lunch, 'cut');
+  for (const c of sub.picks) assert.ok(!/에그 ?& ?치즈/.test(c.parts[0].it.n), line(c));
+  if (show) for (const n of ['커피에반하다', '오르새피자', '샐러디', '버거킹', '버거리']) {
+    const g = guideBrand(brand(n), lunch, 'cut');
+    console.log(`\n[${n}]${g.noProtein ? ' (열량만)' : ''}\n` + g.picks.map(line).join('\n'));
+  }
+});
+
 test('찾기 — 띄어쓰기를 무시한다', () => {
   const b = brand('맥도날드');
   assert.ok(searchItems(b.items, '빅 맥').some((x) => x.n.includes('빅맥')));

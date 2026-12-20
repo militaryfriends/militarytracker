@@ -187,7 +187,7 @@ const FRIES = /감자튀김|후렌치\s*후라이|프라이|포테이토|포테�
 const REGULAR = /미디엄|\(R\)|레귤러|\bR\b/i;
 const SUGAR_COLA = /콜라/;
 const ZERO = /제로|zero/i;
-const MORNING = /모닝|머핀|크루아상위치|핫케익|에그번/;
+const MORNING = /모닝|머핀|크루아상위치|핫케익|에그번|에그 ?& ?치즈/;
 
 /** 여러 크기 가운데 '보통' 하나 — 이름에 미디엄 · R 이 있으면 그것, 없으면 kcal 가운데 것 */
 function regularOf(xs: EatItem[]): EatItem | undefined {
