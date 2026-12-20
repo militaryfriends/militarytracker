@@ -3,7 +3,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { shouldRefetch, MEAL_REFETCH_MS } from '../mealRefetch';
+import { oneAtATime, shouldRefetch, MEAL_REFETCH_MS, type RefetchResult } from '../mealRefetch';
 
 /** 기기 현지 시각 → epoch ms (시험이 시간대에 따라 달라지지 않게 현지 달력으로 만든다) */
 const at = (y: number, mo: number, d: number, h = 12, mi = 0, s = 0) => new Date(y, mo - 1, d, h, mi, s).getTime();
@@ -91,4 +91,148 @@ test('읽기에 실패하면 시각을 갱신하지 않는다 — 부르는 쪽�
   // 성공 뒤에는 5분 동안 읽지 않는다
   assert.equal(visit(t0 + 60_000, 'ok'), false);
   assert.equal(visit(t0 + 20_000 + 5 * MIN, 'ok'), true);
+});
+
+// ── 한 번에 하나만 읽기(12/21 5차 — 당겨서 새로고침) ──────────────────────────────────────────────
+
+/** 손으로 끝내는 읽기 — 부른 순서대로 쌓이고, 시험이 원하는 때에 결과를 준다 */
+function fakeRun() {
+  const calls: { force: boolean; done: (r: RefetchResult) => void; fail: (e: unknown) => void }[] = [];
+  const run = (force: boolean) => new Promise<RefetchResult>((done, fail) => { calls.push({ force, done, fail }); });
+  return { calls, run };
+}
+/** 밀린 마이크로태스크를 다 돌린다 */
+const settle = () => new Promise<void>((r) => setTimeout(r, 0));
+
+test('읽는 중에 또 부르면 새로 읽지 않고 그 결과를 같이 받는다(탭 포커스 + 앱 복귀)', async () => {
+  const { calls, run } = fakeRun();
+  const sync = oneAtATime(run);
+  const a = sync();
+  const b = sync();
+  const c = sync(false);
+  await settle();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].force, false);
+  calls[0].done('read');
+  assert.deepEqual(await Promise.all([a, b, c]), ['read', 'read', 'read']);
+  // 끝난 뒤에는 다시 읽을 수 있다
+  const d = sync();
+  await settle();
+  assert.equal(calls.length, 2);
+  calls[1].done('skipped');
+  assert.equal(await d, 'skipped');
+});
+
+test('당겨서 새로고침 — 읽는 중이 아니면 바로 force 로 읽는다', async () => {
+  const { calls, run } = fakeRun();
+  const sync = oneAtATime(run);
+  const a = sync(true);
+  await settle();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].force, true);
+  calls[0].done('read');
+  assert.equal(await a, 'read');
+});
+
+test('당겨서 새로고침 — 자동 읽기가 서버를 실제로 읽는 중이었으면 겹쳐 읽지 않는다(그 결과를 쓴다)', async () => {
+  const { calls, run } = fakeRun();
+  const sync = oneAtATime(run);
+  const auto = sync();
+  const pull = sync(true);
+  await settle();
+  assert.equal(calls.length, 1);
+  calls[0].done('read');
+  assert.deepEqual(await Promise.all([auto, pull]), ['read', 'read']);
+  await settle();
+  // 두 번째 읽기는 없다
+  assert.equal(calls.length, 1);
+});
+
+test('당겨서 새로고침 — 자동 읽기가 건너뛰었으면(5분 안) 이어서 한 번만 force 로 읽는다. 여러 번 당겨도 한 번', async () => {
+  const { calls, run } = fakeRun();
+  const sync = oneAtATime(run);
+  const auto = sync();
+  const pull1 = sync(true);
+  const pull2 = sync(true);
+  await settle();
+  assert.equal(calls.length, 1);
+  calls[0].done('skipped');
+  assert.equal(await auto, 'skipped');
+  await settle();
+  // 이어진 읽기는 하나뿐이고 force 다 — 동시에 도는 읽기는 언제나 하나
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].force, true);
+  // 이어진 읽기가 도는 동안 또 불러도(자동 · 직접) 새로 읽지 않는다
+  const auto2 = sync();
+  const pull3 = sync(true);
+  await settle();
+  assert.equal(calls.length, 2);
+  calls[1].done('read');
+  assert.deepEqual(await Promise.all([pull1, pull2, auto2, pull3]), ['read', 'read', 'read', 'read']);
+  assert.equal(calls.length, 2);
+});
+
+test('당겨서 새로고침 — 자동 읽기가 실패했으면 이어서 다시 읽고, 화면을 떠난 읽기(left)면 다시 읽지 않는다', async () => {
+  const one = fakeRun();
+  const sync = oneAtATime(one.run);
+  void sync();
+  const pull = sync(true);
+  await settle();
+  one.calls[0].done('failed');
+  await settle();
+  assert.equal(one.calls.length, 2);
+  one.calls[1].done('failed');
+  // 이어진 읽기도 실패 — 결과가 그대로 온다(표시를 멈추고 알릴 수 있게)
+  assert.equal(await pull, 'failed');
+
+  const two = fakeRun();
+  const sync2 = oneAtATime(two.run);
+  void sync2();
+  const pull2 = sync2(true);
+  await settle();
+  two.calls[0].done('left');
+  assert.equal(await pull2, 'left');
+  await settle();
+  assert.equal(two.calls.length, 1);
+});
+
+test('읽기가 던져도 약속은 거절되지 않는다 — 결과는 failed, 다음 읽기도 막히지 않는다(새로고침 표시가 멈추지 않는 일이 없게)', async () => {
+  const { calls, run } = fakeRun();
+  const sync = oneAtATime(run);
+  const a = sync(true);
+  const b = sync();
+  await settle();
+  calls[0].fail(new Error('network'));
+  assert.deepEqual(await Promise.all([a, b]), ['failed', 'failed']);
+  // 곧바로(await 없이) 던지는 run 도 같다
+  const boom = oneAtATime(() => { throw new Error('sync throw'); });
+  assert.equal(await boom(true), 'failed');
+  assert.equal(await boom(), 'failed');
+  // 실패 뒤 다시 부르면 새로 읽는다
+  const c = sync();
+  await settle();
+  assert.equal(calls.length, 2);
+  calls[1].done('read');
+  assert.equal(await c, 'read');
+});
+
+test('화면 흐름 그대로 — 5분 안이라 자동은 건너뛰지만, 당기면 force 로 읽고 마지막 읽은 시각을 새로 적는다', async () => {
+  let mark = at(2026, 12, 21, 12, 0);
+  let now = mark + MIN;
+  let reads = 0;
+  const sync = oneAtATime(async (force) => {
+    if (!shouldRefetch(mark, now, { force })) return 'skipped';
+    reads++;
+    mark = now;
+    return 'read';
+  });
+  assert.equal(await sync(), 'skipped');
+  assert.equal(reads, 0);
+  assert.equal(await sync(true), 'read');
+  assert.equal(reads, 1);
+  assert.equal(mark, now);
+  // 새로고침 직후 자동 읽기는 다시 건너뛴다
+  now += 30_000;
+  assert.equal(await sync(), 'skipped');
+  assert.equal(reads, 1);
 });

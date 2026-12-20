@@ -14,8 +14,10 @@
  *  · 5분이 지났다(앱이 백그라운드에 오래 있다 돌아왔을 때도 이 조건으로 읽는다)
  *  · 날짜가 바뀌었다(자정을 넘겼다 — '오늘 먹은 것'이 새 날로 넘어간다)
  *  · 기기 시계가 뒤로 갔다
- *  · 사용자가 직접 새로고침했다(force)
+ *  · 사용자가 직접 새로고침했다(force) — 식단 탭을 당겨서 새로고침(12/21 5차)
  * 읽기에 실패하면 마지막 읽은 시각을 갱신하지 않는다(부르는 쪽 — app/tabs/diet.tsx). 다음에 탭을 열 때 다시 읽는다.
+ *
+ * 읽기는 한 번에 하나만(oneAtATime) — 탭 포커스 · 앱 복귀 · 당겨서 새로고침이 겹쳐도 서버를 두 번 겹쳐 읽지 않는다.
  *
  * 순수 함수만 둔다 — npm test 로 돈다.
  */
@@ -51,4 +53,45 @@ export function shouldRefetch(lastAt: number | null | undefined, now: number, op
   if (now < lastAt) return true;
   if (now - lastAt >= ttlMs) return true;
   return dayNo(lastAt) !== dayNo(now);
+}
+
+/**
+ * 한 번 읽기의 결과.
+ *  · read = 서버를 읽어 화면에 넣었다
+ *  · skipped = 읽을 때가 아니라 건너뛰었다(5분 안)
+ *  · failed = 읽지 못했다(연결 등)
+ *  · left = 답이 오기 전에 화면을 떠났다 — 답을 버렸다(그 사이 다른 화면에서 한 기록을 덮지 않게)
+ */
+export type RefetchResult = 'read' | 'skipped' | 'failed' | 'left';
+
+/**
+ * 읽기를 한 번에 하나만 돌린다 — 돌려받은 함수를 부르면:
+ *  · 읽는 중이 아니면 run(force) 를 시작한다
+ *  · 읽는 중이면 새로 시작하지 않고 그 읽기의 결과를 같이 받는다(겹쳐 읽지 않는다)
+ *  · 직접 새로고침(force)인데 읽는 중이면: 그 읽기가 서버를 실제로 읽었으면(read) 그것으로 충분하다.
+ *    건너뛰었거나(skipped) 실패했으면(failed) 이어서 딱 한 번 force 로 읽는다 — 새로고침이 여러 번 겹쳐도 한 번.
+ *    이미 force 로 읽는 중이면 그 결과를 같이 받는다.
+ * run 이 던져도 결과는 'failed' 로 온다 — 부르는 쪽의 표시(새로고침 표시)가 멈추지 않는 일이 없게, 돌려주는 약속은 거절되지 않는다.
+ */
+export function oneAtATime(run: (force: boolean) => Promise<RefetchResult>): (force?: boolean) => Promise<RefetchResult> {
+  let flight: Promise<RefetchResult> | null = null;
+  let flightForced = false;
+  let queued: Promise<RefetchResult> | null = null;
+  const start = (force: boolean): Promise<RefetchResult> => {
+    const p: Promise<RefetchResult> = Promise.resolve().then(() => run(force)).catch((): RefetchResult => 'failed');
+    flight = p;
+    flightForced = force;
+    void p.then(() => { if (flight === p) flight = null; });
+    return p;
+  };
+  return (force = false) => {
+    if (!flight) return start(force);
+    if (!force || flightForced) return flight;
+    if (!queued) {
+      const next: Promise<RefetchResult> = flight.then((r) => (r === 'skipped' || r === 'failed' ? start(true) : r));
+      queued = next;
+      void next.then(() => { if (queued === next) queued = null; });
+    }
+    return queued;
+  };
 }
