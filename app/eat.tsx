@@ -8,6 +8,7 @@ import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useRouter } from 'expo-router';
 import { Text } from '../src/components/Text';
 import { colors, themed, useThemeMode } from '../src/theme';
 import { FONT, PressableScale, haptic } from '../src/ui';
@@ -16,6 +17,8 @@ import { showAlert } from '../src/utils/alert';
 import { useAuthStore } from '../src/stores/authStore';
 import { useAppStore } from '../src/stores/appStore';
 import { calcBodyStats } from '../src/utils/body';
+import { useEntitlement } from '../src/hooks/useEntitlement';
+import { EAT_GUIDE_LOG_FEATURE } from '../src/config/entitlements';
 import { localDate } from '../src/services/workoutService';
 import { saveMeal, mealOfNow, MEAL_SLOTS } from '../src/services/mealService';
 import { flushPendingMeals, queueMealSave } from '../src/services/mealSync';
@@ -94,6 +97,8 @@ export default function EatScreen() {
   useThemeMode();
   const insets = useSafeAreaInsets();
   const goBack = useSafeBack('/tabs/diet');
+  const router = useRouter();
+  const { can } = useEntitlement();
   const user = useAuthStore((s) => s.user);
   const profile = useAppStore((s) => s.profile);
   const weights = useAppStore((s) => s.weights);
@@ -198,6 +203,11 @@ export default function EatScreen() {
 
   async function record() {
     if (!user || saving || !tray.length) return;
+    // 기록을 요금제에 묶었을 때만(지금은 누구나) — 보기 · 담기는 그대로 된다
+    if (EAT_GUIDE_LOG_FEATURE && !can(EAT_GUIDE_LOG_FEATURE)) {
+      router.push(`/subscribe?f=${EAT_GUIDE_LOG_FEATURE}` as never);
+      return;
+    }
     setSaving(true);
     try {
       const items = tray.flatMap((r) => toMealItems([{ it: r.it, q: r.q }], r.prefix)).slice(0, 12);
