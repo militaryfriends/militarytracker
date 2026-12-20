@@ -6,6 +6,8 @@
  *    리포트를 쓴다. 예상보다 빠름/정상/느림(±10%p), 두 번 연속 느리면 완료 예상을 다시 계산해 몇 개월 늦어졌는지 알린다.
  *  · 허리는 체지방률로 환산하지 않는다 — 기록만 한다.
  *  · 구독이 끝나면 프로젝트는 멈춘다(데이터는 그대로, 다시 구독하면 지금 실측값에서 이어서).
+ *  · 36개월을 넘긴 시점의 체크인(재계산으로 기간이 길어진 프로젝트)은 판정 · 예상 진행률 · 리포트를 보이지 않고 기록만 보인다
+ *    (12/21 5차 · 통10 — 서버가 36개월 지점의 예상값과 견줘 판정이 틀릴 수 있다. progress.ts checkinOverCap).
  */
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -24,7 +26,7 @@ import { webSwitch } from '../../src/ui/webSwitch';
 import { AvatarView } from '../../src/components/body/AvatarView';
 import { kg, pct1 } from '../../src/components/body/format';
 import { ProgressChart } from '../../src/components/body/ProgressChart';
-import { projectNow } from '../../src/components/body/progress';
+import { MAX_MONTH_INDEX, checkinOverCap, elapsedMonths, projectNow } from '../../src/components/body/progress';
 import { coordOf } from '../../src/components/body/avatar3d/morph';
 import { cellWithHysteresis, toCoord, updateComp } from '../../src/utils/bodyComp';
 import { STATUS_TEXT, checkinStatus, expectedPoint, progressPct } from '../../src/utils/projection';
@@ -51,7 +53,7 @@ export default function CheckinScreen() {
   const { pro } = useEntitlement();
 
   const [report, setReport] = useState<BodyReportBody | null>(null);
-  const [result, setResult] = useState<(CheckinResult & { cellChanged: boolean }) | null>(null);
+  const [result, setResult] = useState<(CheckinResult & { cellChanged: boolean; noVerdict: boolean }) | null>(null);
   const [w, setW] = useState('');
   const [waist, setWaist] = useState('');
   const [ib, setIb] = useState({ on: false, bf: '', smm: '', date: localDate() });
@@ -174,7 +176,8 @@ export default function CheckinScreen() {
       };
       setCheckins([judged, ...checkins.filter((x) => x.id !== c.id)]);
       setReport(r.report);
-      setResult({ ...r, cellChanged: cell !== now.prevCell });
+      // 36개월을 넘긴 시점의 체크인은 서버 판정을 화면에 내지 않는다(통10 — 서버가 36개월 지점의 예상값과 견준다)
+      setResult({ ...r, cellChanged: cell !== now.prevCell, noVerdict: checkinOverCap(project.startedAt, createdAt) });
       haptic.success();
       if (r.recalculated) fetchActiveProject(user.uid).then((p) => p && setProject(p)).catch(() => {});
     } catch (e) {
@@ -236,6 +239,8 @@ export default function CheckinScreen() {
           ) : due ? (
             <View style={s.form}>
               <SectionLabel>{tx('{v}번째 체크인', { v: judgedList.length + 1 })}</SectionLabel>
+              {/* 36개월을 넘긴 구간 — 예상과 견주지 않는다는 것을 체크인 전에 알린다(통10) */}
+              {now.overCap ? <Text style={s.nextTxt}>{tx(OVER_CAP_TXT, { n: MAX_MONTH_INDEX })}</Text> : null}
               <Text style={s.label}>체중 (kg)</Text>
               <TextInput style={s.input} keyboardType="decimal-pad" value={w} onChangeText={setW} accessibilityLabel={tx('체중 (kg)')} />
               <Text style={s.label}>허리둘레 (cm) · 선택</Text>
@@ -266,7 +271,7 @@ export default function CheckinScreen() {
               <PressableScale style={[s.cta, { marginTop: 16 }]} onPress={() => submit()} disabled={busy} accessibilityLabel={fail ? tx('다시 시도') : tx('체크인하기')}>
                 {busy ? <ActivityIndicator color={colors.onRed} /> : <Text style={s.ctaTxt}>{fail ? '다시 시도' : '체크인하기'}</Text>}
               </PressableScale>
-              {busy ? <Text style={s.wait}>예측과 비교하고 리포트를 쓰는 중이에요</Text> : null}
+              {busy ? <Text style={s.wait}>{now.overCap ? '기록을 저장하는 중이에요' : '예측과 비교하고 리포트를 쓰는 중이에요'}</Text> : null}
             </View>
           ) : now.ended ? (
             // 기간이 끝나면 체크인을 더 띄우지 않는다(12/21 검수 S1-2 · S3-7 — 끝난 뒤에도 끝없이 '체크인할 때')
@@ -284,17 +289,30 @@ export default function CheckinScreen() {
           {judgedList.length > 1 ? (
             <View style={s.last}>
               <SectionLabel>체크인 기록</SectionLabel>
-              {judgedList.map((c) => (
-                <View key={c.id} style={s.histRow}>
-                  <Text style={s.histDate}>{tx('{monthIndex}개월 · {replace}', { monthIndex: c.monthIndex, replace: c.date.slice(5).replace('-', '/') })}</Text>
-                  <Text style={s.histNum}>{tx('{kg}kg · 체지방 {pct1}%', { kg: kg(c.weightKg), pct1: pct1(c.comp.bfPct) })}</Text>
-                  <Text style={s.histStatus}>{STATUS_TEXT[c.status]}</Text>
-                </View>
-              ))}
+              {judgedList.map((c) => {
+                // 36개월을 넘긴 시점의 체크인 — 저장된 개월은 36에서 멈춰 있어 실제 개월을 보이고, 판정 대신 '비교 없음'(통10)
+                const over = checkinOverCap(project.startedAt, c.createdAt);
+                const month = over ? elapsedMonths(project.startedAt, Date.parse(c.createdAt)) ?? c.monthIndex : c.monthIndex;
+                return (
+                  <View key={c.id} style={s.histRow}>
+                    <Text style={s.histDate}>{tx('{monthIndex}개월 · {replace}', { monthIndex: month, replace: c.date.slice(5).replace('-', '/') })}</Text>
+                    <Text style={s.histNum}>{tx('{kg}kg · 체지방 {pct1}%', { kg: kg(c.weightKg), pct1: pct1(c.comp.bfPct) })}</Text>
+                    <Text style={s.histStatus}>{over ? '비교 없음' : STATUS_TEXT[c.status]}</Text>
+                  </View>
+                );
+              })}
             </View>
           ) : null}
 
-          {now.latest && !result ? (
+          {now.latest && !result && checkinOverCap(project.startedAt, now.latest.createdAt) ? (
+            // 36개월을 넘긴 시점의 체크인 — 판정 · 예상 진행률 · 리포트 없이 기록만(통10)
+            <View style={s.last}>
+              <SectionLabel>지난 체크인</SectionLabel>
+              <Text style={s.status}>기록했어요</Text>
+              <Text style={s.lastNum}>{tx('{kg}kg · 체지방 {pct1}%', { kg: kg(now.latest.weightKg), pct1: pct1(now.latest.comp.bfPct) })}</Text>
+              <Text style={s.nextTxt}>{tx(OVER_CAP_TXT, { n: MAX_MONTH_INDEX })}</Text>
+            </View>
+          ) : now.latest && !result ? (
             <View style={s.last}>
               <SectionLabel>지난 체크인</SectionLabel>
               <Text style={s.status}>{STATUS_TEXT[now.latest.status]}</Text>
@@ -308,8 +326,22 @@ export default function CheckinScreen() {
   );
 }
 
-function ResultCard({ r }: { r: CheckinResult & { cellChanged: boolean } }) {
+/** 36개월을 넘긴 구간의 체크인에 판정 대신 보이는 글(통10) — {n} = 서버가 판정할 수 있는 마지막 개월 */
+const OVER_CAP_TXT = '{n}개월이 넘은 구간은 예상 진행과 비교하지 않아요. 기록은 그대로 남아요.';
+
+function ResultCard({ r }: { r: CheckinResult & { cellChanged: boolean; noVerdict: boolean } }) {
   useThemeMode();
+  if (r.noVerdict) {
+    // 판정 문구 · 예상 진행률 · 리포트(판정으로 쓴 글)를 내지 않는다. 재계산됐으면 그 사실만 — 개월 수는 36개월 기준으로 세어 틀릴 수 있다
+    return (
+      <View style={s.result}>
+        {r.cellChanged ? <Text style={s.changed}>한 단계 변했어요</Text> : null}
+        <Text style={s.status}>기록했어요</Text>
+        <Text style={s.nextTxt}>{tx(OVER_CAP_TXT, { n: MAX_MONTH_INDEX })}</Text>
+        {r.recalculated ? <Text style={s.recalc}>완료 예상을 지금 몸 기준으로 다시 계산했어요</Text> : null}
+      </View>
+    );
+  }
   return (
     <View style={s.result}>
       {r.cellChanged ? <Text style={s.changed}>한 단계 변했어요</Text> : null}
