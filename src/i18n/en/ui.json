@@ -2337,5 +2337,7 @@
  "체크인은 저장했어요. 리포트를 받지 못했어요.": "Check-in saved, but the report didn't come through.",
  "체크인을 저장하지 못했어요.": "Couldn't save your check-in.",
  "절반만 먹으면 {n}kcal · {p}": "Eating half is {n} kcal · {p}",
- "이 끼니에 맞는 조합이 없어요. 아래 재료에서 골라 담아 주세요.": "No combination fits this meal. Pick from the ingredients below."
+ "이 끼니에 맞는 조합이 없어요. 아래 재료에서 골라 담아 주세요.": "No combination fits this meal. Pick from the ingredients below.",
+ "찌개 · 탕 · 구이 값에는 공깃밥이 들어 있지 않아요. 같이 먹는 밥은 여기서 더해 주세요.": "Stews, soups and grilled dishes don't include a bowl of rice. Add the rice you eat with them here.",
+ "반 공기면 {n}kcal": "Half a bowl is {n}kcal"
 }
