@@ -18,6 +18,7 @@ import { useAuthStore } from '../src/stores/authStore';
 import { useAppStore } from '../src/stores/appStore';
 import { useEntitlement } from '../src/hooks/useEntitlement';
 import { usePhotoPicker } from '../src/components/feedback/PhotoPicker';
+import { pickFailText } from '../src/components/feedback/shrink';
 import { QuotaExceeded, SubscriptionRequired } from '../src/services/aiService';
 import {
   askPhotoConsent, recognizePhoto, relookupItems, saveMeal, sumItems, withQty, mealOfNow, MEAL_SLOTS,
@@ -85,6 +86,8 @@ export default function MealPhotoScreen() {
   };
   const [slot, setSlot] = useState<string>(mealOfNow());
   const [saving, setSaving] = useState(false);
+  /** 고른 사진을 못 읽었을 때 화면에 보일 한 줄(12/21) — 다시 고르면 지운다 */
+  const [pickErr, setPickErr] = useState<string | null>(null);
   /** 이름을 표로 다시 계산 중인 줄(_k) */
   const [looking, setLooking] = useState<number[]>([]);
   const inflight = useRef(new Map<number, { name: string; p: Promise<void> }>());
@@ -96,11 +99,20 @@ export default function MealPhotoScreen() {
     // '다른 사진으로'가 실패해도 고쳐 둔 확인 카드는 그대로 둔다(12/21 S3-3)
     const back = step === 'confirm';
     const prevPhoto = photo;
-    const got = await picker.pick(1, {
+    setPickErr(null);
+    const { photos: got, failed } = await picker.pickReport(1, {
       label: t('사진 찍기 · 고르기'),
       hint: t('음식이 다 보이게, 위에서 찍은 사진이 가장 잘 맞아요.'),
     });
-    if (!got.length) return;
+    if (!got.length) {
+      // 고르긴 했는데 사진을 줄이지 · 열지 못했다 — 예전엔 아무 반응 없이 끝났다(윈도우 웹에서 아이폰 HEIC 파일 등).
+      // 고르지 않고 닫은 것(failed 없음)은 그대로 조용히 둔다. 보던 화면 · 고쳐 둔 확인 카드는 그대로다
+      if (failed.length) {
+        haptic.warn();
+        setPickErr(pickFailText(failed[0]));
+      }
+      return;
+    }
     setPhoto(got[0]);
     setStep('busy');
     try {
@@ -258,6 +270,7 @@ export default function MealPhotoScreen() {
                 <Tip icon="restaurant-outline" text={t('수저나 손이 같이 보이면 양을 더 잘 맞춰요')} />
                 <Tip icon="layers-outline" text={t('여러 접시면 한 장에 다 나오게')} />
               </View>
+              {pickErr ? <PickNotice text={pickErr} /> : null}
               {picker.available ? (
                 <PrimaryBtn label="사진 찍기 · 고르기" onPress={pick} style={s.cta} />
               ) : (
@@ -277,6 +290,7 @@ export default function MealPhotoScreen() {
           {step === 'none' && (
             <>
               <Text style={s.lead}>{t('사진에서 음식을 찾지 못했어요. 음식이 잘 보이게 다시 찍어 주세요.')}</Text>
+              {pickErr ? <PickNotice text={pickErr} /> : null}
               <PrimaryBtn label="다시 고르기" onPress={pick} style={s.cta} />
             </>
           )}
@@ -376,6 +390,7 @@ export default function MealPhotoScreen() {
               {/* 이름 계산 중엔 누를 수 없게 — 눌러도 save 가 조회를 기다리지만, 바뀌는 숫자를 보고 누르게(S1-2) */}
               <PrimaryBtn label={looking.length ? '계산 중…' : '기록하기'} loading={saving}
                 disabled={looking.length > 0 || !items.some((x) => (x._d ?? x.n).trim())} onPress={save} style={s.cta} />
+              {pickErr ? <PickNotice text={pickErr} /> : null}
               <GhostBtn label="다른 사진으로" onPress={pick} style={{ marginTop: 10 }} />
             </>
           )}
@@ -383,6 +398,17 @@ export default function MealPhotoScreen() {
       </KeyboardAvoidingView>
       {picker.element}
     </Screen>
+  );
+}
+
+/** 고른 사진을 못 읽었다 — 무엇이 안 됐고 어떻게 하면 되는지 한 줄. 바로 아래 버튼으로 다시 고른다 */
+function PickNotice({ text }: { text: string }) {
+  useThemeMode();
+  return (
+    <View style={s.pickErr} accessibilityRole="alert" accessibilityLiveRegion="polite">
+      <Ionicons name="alert-circle-outline" size={18} color={colors.ink} />
+      <Text style={s.pickErrTxt}>{text}</Text>
+    </View>
   );
 }
 
@@ -404,6 +430,11 @@ const s = themed(() => StyleSheet.create({
   tip: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   tipTxt: { fontSize: 13, color: colors.ink },
   cta: { marginTop: 24 },
+  pickErr: {
+    flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 16, padding: 12, borderRadius: 14,
+    borderWidth: 1, borderColor: colors.line2, backgroundColor: colors.panel2,
+  },
+  pickErrTxt: { flex: 1, fontSize: 13, color: colors.ink, lineHeight: 20 },
   note: { fontSize: 11.5, color: colors.muted, lineHeight: 18, marginTop: 12 },
   busy: { alignItems: 'center', gap: 12, paddingVertical: 32 },
   busyTxt: { fontSize: 13, color: colors.mid },
