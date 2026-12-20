@@ -28,7 +28,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { refreshSub, syncWaitlistIfEligible } from './billingService';
 import { refreshIdToken } from './authService';
 import { logOutStore } from './storeIap';
-import { flushPendingLogs, mergePendingIntoLogs } from './sync';
+import { flushPendingLogs, mergePendingIntoLogs, reconcileServerPlan } from './sync';
+import { flushPendingMeals } from './mealSync';
 import { syncHealthWeights } from './health';
 import { fetchActiveProject, fetchCheckins, fetchLatestAnalysis, saveAnalysis } from './bodyService';
 import { useAuthStore } from '../stores/authStore';
@@ -53,6 +54,10 @@ const LAST_LOGIN_EVERY_MS = 12 * 60 * 60 * 1000;
 const FIRST_SNAPSHOT_TIMEOUT_MS = 8_000;
 /** 서버가 "문서 없음"이라 해도 가입 화면의 setDoc 이 곧 도착할 수 있다 — 그만큼 기다렸다가 만든다 */
 const ENSURE_DELAY_MS = 1_500;
+/** 가입한 지 이 안이면 서버 답 없이 열 때 온보딩부터(12/21 — 새 소셜 가입자가 빈 홈으로 가던 것) */
+const NEW_ACCOUNT_MS = 10 * 60 * 1000;
+/** 기기에 플랜이 없는데 서버 플랜 읽기가 실패하면 이 간격으로 다시 읽는다(12/21) */
+const PLAN_RETRY_MS = [5_000, 15_000, 30_000, 60_000];
 
 interface Live {
   gen: number;
@@ -65,6 +70,8 @@ interface Live {
   seenDoc: boolean;
   /** 첫 확정 문서를 받고 할 일(lastLoginAt · 구독 정리)을 했다 */
   greeted: boolean;
+  /** 서버가 '사용자 문서 없음'을 확인했다 = 온보딩 전 계정(12/21) */
+  serverMissing: boolean;
   fallback: ReturnType<typeof setTimeout> | null;
   ensureTimer: ReturnType<typeof setTimeout> | null;
 }
@@ -102,7 +109,7 @@ export async function startSession(fu: FirebaseUser): Promise<void> {
   mergePendingIntoLogs(fu.uid);
 
   live = {
-    gen: g, uid: fu.uid, fu, unsub: null, dead: false, seenDoc: false, greeted: false,
+    gen: g, uid: fu.uid, fu, unsub: null, dead: false, seenDoc: false, greeted: false, serverMissing: false,
     fallback: null, ensureTimer: null,
   };
   if (!useAuthStore.getState().isInitialized || useAuthStore.getState().user?.uid !== fu.uid) {
@@ -116,6 +123,8 @@ export async function startSession(fu: FirebaseUser): Promise<void> {
 export function endSession(): void {
   gen++;
   useAuthStore.getState().setPlanChecked(false);
+  useAuthStore.getState().setPlanError(false);
+  clearPlanRetry();
   stopListener();
   live = null;
   lastRefreshAt = 0;
@@ -138,8 +147,12 @@ export function resumeSession(): void {
   const l = live;
   if (!l || auth.currentUser?.uid !== l.uid) return;
   if (l.dead) listen(l);
+  // 12/21 문서 만들기가 실패했던 새 계정 — 돌아오면 다시 만든다(만든 문서는 구독으로 들어와 온보딩이 이어진다)
+  if (l.serverMissing && !l.seenDoc) scheduleEnsure(l);
   flushPendingLogs(l.uid).catch(() => {});
-  void refreshData(l.uid);
+  flushPendingMeals(l.uid).catch(() => {});
+  // 플랜을 아직 못 받았으면 기다리지 않고 바로 다시 읽는다
+  void refreshData(l.uid, { force: !useAuthStore.getState().planChecked });
   syncWaitlist(l.uid);
 }
 
@@ -208,6 +221,7 @@ function listen(l: Live) {
           console.warn('[session] 사용자 문서가 사라졌습니다');
           return;
         }
+        l.serverMissing = true;
         scheduleEnsure(l);
         return;
       }
@@ -286,6 +300,8 @@ function expireIfDue(u: User) {
 /** '명단에 없음'으로 확인된 계정은 하루 한 번만 다시 묻는다(그 사이 새 명단이 들어왔는지는 서버가 안다) */
 const WAITLIST_RECHECK_MS = 24 * 60 * 60 * 1000;
 const wlKey = (uid: string) => `mt-wl-check:${uid}`;
+/** '대기자 명단에 있으시네요!' 창을 이 기기에서 이미 보였다(12/21 — 로그인마다 뜨던 결제 유도 창은 한 번만, 그 뒤엔 홈 안내만) */
+const wlOfferKey = (uid: string) => `mt-wl-offer-shown:${uid}`;
 
 /**
  * 대기자 확인(12/13 보강)
@@ -303,11 +319,14 @@ async function checkWaitlist(u: User, sub: User['sub']) {
     if (!verified || auth.currentUser?.uid !== u.uid) { expireIfDue(u); return; }
     if (sub?.waitlist === 'none') AsyncStorage.setItem(wlKey(u.uid), String(Date.now())).catch(() => {});
     refreshSub({ claim: true })
-      .then((next) => {
+      .then(async (next) => {
         if (!next || useAuthStore.getState().user?.uid !== u.uid) return;
         useAuthStore.getState().patchUser({ sub: next });
         const w = isProSub(next) ? null : waitlistOffer(next);
         if (w) {
+          if (await AsyncStorage.getItem(wlOfferKey(u.uid)).catch(() => null)) return;
+          if (useAuthStore.getState().user?.uid !== u.uid) return;
+          AsyncStorage.setItem(wlOfferKey(u.uid), String(Date.now())).catch(() => {});
           showAlert(
             '대기자 명단에 있으시네요!',
             t('결제 수단을 등록하시면 {OFFER_LABEL}이 무료로 지급됩니다. 언제든 취소하실 수 있습니다.', { OFFER_LABEL: OFFER_LABEL[w] }),
@@ -343,7 +362,9 @@ function scheduleEnsure(l: Live) {
 
 /**
  * 서버 답 없이 연다 — 기기 캐시가 있으면 그것, 없으면 최소 정보.
- * 캐시가 없으면 온보딩 여부를 알 수 없으므로 완료로 보고 홈(플랜 없음 화면)으로 보낸다.
+ * 캐시가 없으면 온보딩 여부를 알 수 없으므로 완료로 보고 홈으로 보낸다.
+ * 단 서버가 '문서 없음'을 확인했거나 방금 가입한 계정이면 온보딩부터(12/21 — 새 소셜 가입자가 문서 만들기에 실패하면
+ * 온보딩을 건너뛰고 빈 홈으로 갔다). 문서가 나중에 오면 구독이 고친다.
  */
 function openWithoutServer(g: number) {
   if (!isCurrent(g) || !live) return;
@@ -355,6 +376,8 @@ function openWithoutServer(g: number) {
   }
   const cached = useAppStore.getState().cachedUser;
   const now = new Date().toISOString();
+  const created = Date.parse(fu.metadata?.creationTime ?? '');
+  const fresh = live.serverMissing || (Number.isFinite(created) && Date.now() - created < NEW_ACCOUNT_MS);
   setUser(
     cached && cached.uid === fu.uid
       ? cached
@@ -365,7 +388,7 @@ function openWithoutServer(g: number) {
           photoURL: fu.photoURL,
           authProvider: 'email',
           role: 'user',
-          onboardingDone: true,
+          onboardingDone: !fresh,
           profile: null,
           createdAt: now,
           lastLoginAt: now,
@@ -400,23 +423,58 @@ export function refreshData(uid: string, opts: { force?: boolean } = {}): Promis
         syncBody(uid, g),
       ]);
       if (g !== gen) return;
-      if (planR.status === 'fulfilled') useAppStore.getState().setPlan(planR.value);
+      const auth0 = useAuthStore.getState();
+      if (planR.status === 'fulfilled') {
+        // 12/21 기기에서 고친 플랜이 아직 서버에 없으면 서버 옛 플랜으로 덮지 않는다(sync.ts)
+        reconcileServerPlan(uid, planR.value);
+        clearPlanRetry();
+        auth0.setPlanError(false);
+        auth0.setPlanChecked(true);
+      } else if (useAppStore.getState().plan) {
+        // 기기에 플랜이 있으면 그걸 보인다 — '플랜 없음'으로 보일 일이 없다
+        auth0.setPlanChecked(true);
+      } else {
+        // 12/21 실패를 '플랜 없음'으로 보이면 루틴을 골라 서버 플랜을 덮어쓴다 — 확인 전 상태로 두고 다시 읽는다
+        console.warn('[session] 플랜을 읽지 못했습니다', planR.reason);
+        auth0.setPlanError(true);
+        schedulePlanRetry(uid, g);
+      }
       if (planR.status === 'fulfilled' || logsR.status === 'fulfilled' || weightsR.status === 'fulfilled') {
         lastRefreshAt = Date.now();
       }
     } finally {
       if (spinner) useAuthStore.getState().setHydrating(false);
-      if (g === gen) useAuthStore.getState().setPlanChecked(true);
       if (refreshing === entry) refreshing = null;
     }
     if (g !== gen) return;
     // 지난번에 서버 저장이 실패한 운동 기록 — 목록에 보이게 하고 다시 올린다
     mergePendingIntoLogs(uid);
     flushPendingLogs(uid).catch(() => {});
+    // 오프라인에서 적은 식사 기록 · 지우기도 같이 올린다(12/21)
+    flushPendingMeals(uid).catch(() => {});
     // 건강 앱 체중(켜 둔 사람만) — 서버 체중을 받은 뒤에 해야 이미 있는 것을 다시 쓰지 않는다
     syncHealthWeights(uid).catch(() => {});
   })();
   return entry.done;
+}
+
+let planRetryTimer: ReturnType<typeof setTimeout> | null = null;
+let planRetryN = 0;
+function clearPlanRetry() {
+  if (planRetryTimer) clearTimeout(planRetryTimer);
+  planRetryTimer = null;
+  planRetryN = 0;
+}
+/** 플랜 읽기 재시도 — 5 · 15 · 30초, 그 뒤 1분마다. 포그라운드 복귀(resumeSession)도 바로 다시 읽는다 */
+function schedulePlanRetry(uid: string, g: number) {
+  if (planRetryTimer) clearTimeout(planRetryTimer);
+  const wait = PLAN_RETRY_MS[Math.min(planRetryN, PLAN_RETRY_MS.length - 1)];
+  planRetryN++;
+  planRetryTimer = setTimeout(() => {
+    planRetryTimer = null;
+    if (g !== gen || useAuthStore.getState().planChecked) return;
+    void refreshData(uid, { force: true });
+  }, wait);
 }
 
 /**
@@ -445,7 +503,9 @@ async function syncBody(uid: string, g: number): Promise<void> {
     if (g !== gen) return;
     projectCheckedFor = uid;
     const cur = useAppStore.getState().project;
-    if ((p?.id ?? null) === (cur?.id ?? null) && (p?.status ?? null) === (cur?.status ?? null)) return;
+    // 다른 기기에서 체크인했으면(마지막 체크인 · 기간이 다름) 같은 프로젝트여도 다시 받는다(12/21 내 몸 검수 S2-5)
+    if ((p?.id ?? null) === (cur?.id ?? null) && (p?.status ?? null) === (cur?.status ?? null)
+      && (p?.lastCheckinId ?? null) === (cur?.lastCheckinId ?? null) && (p?.months ?? null) === (cur?.months ?? null)) return;
     // 프로젝트가 바뀌었으면 그 프로젝트를 만든 계산(분석)도 옛것이다
     const [a, cs] = await Promise.all([fetchLatestAnalysis(uid), p ? fetchCheckins(uid, p.id) : Promise.resolve([])]);
     if (g !== gen) return;

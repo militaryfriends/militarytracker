@@ -1,5 +1,6 @@
 import { prescription, rxText } from '../../src/utils/prescription';
 import { LoadingSkeleton } from '../../src/components/LoadingSkeleton';
+import { PlanRetry } from '../../src/components/PlanRetry';
 import { hasHydrated } from '../../src/stores/appStore';
 import { RemeasureNote } from '../../src/components/body/RemeasureNote';
 import { WaitlistNote } from '../../src/components/WaitlistNote';
@@ -28,7 +29,9 @@ import ExerciseMedia from '../../src/components/ExerciseMedia';
 import { nextDayIdx, weekStreak, currentStreakDays, totalSets } from '../../src/utils/stats';
 import { HomeHero } from '../../src/components/body/HomeHero';
 import { FONT, PressableScale, PRESS_SCALE } from '../../src/ui';
-import { calcBodyStats } from '../../src/utils/body';
+import { calcBodyStats, weighedThisWeek } from '../../src/utils/body';
+import { uploadLocalWeights } from '../../src/services/bodyService';
+import { mergeByCreatedAt } from '../../src/utils/merge';
 import { eunNeunOf } from '../../src/utils/josa';
 import { localDate } from '../../src/services/workoutService';
 import { useScreenSize } from '../../src/ui/screenSize';
@@ -50,12 +53,33 @@ export default function HomeScreen() {
   const { width } = useScreenSize();
   const startSession = useAppStore((s) => s.startSession);
   const hydrating = useAuthStore((s) => s.hydrating);
+  const uid = useAuthStore((s) => s.user?.uid);
+
+  // 오프라인에서 저장하고 앱을 꺼 기기에만 남은 체중을 다시 올린다(12/21 검수 system S1 체중) — 앱을 켜면 처음 보는 탭이 홈이다
+  const hasLocalWeight = weights.some((w) => w.id?.startsWith('local-'));
+  useEffect(() => {
+    if (!uid || !hasLocalWeight) return;
+    uploadLocalWeights(uid, useAppStore.getState().weights).then((up) => {
+      if (!up.length) return;
+      const st = useAppStore.getState();
+      st.setWeights(mergeByCreatedAt(up, st.weights, Math.max(30, st.weights.length)));
+    }).catch(() => {});
+  }, [uid, hasLocalWeight]);
 
   // 월 = 0 … 일 = 6 (이번 주 칸과 같은 순서)
   const todayDow = (new Date().getDay() + 6) % 7;
 
   const planChecked = useAuthStore((st) => st.planChecked);
   const loading = !plan && (hydrating || !planChecked || !hasHydrated());
+  // 서버에서 플랜을 못 읽었다(12/21) — 자리 표시만 끝없이 보이지 않게 알리고 다시 읽게 한다
+  const planError = useAuthStore((st) => st.planError);
+  if (loading && planError && !hydrating) {
+    return (
+      <SafeAreaView style={s.root} edges={['top']}>
+        <PlanRetry uid={useAuthStore.getState().user?.uid} />
+      </SafeAreaView>
+    );
+  }
   if (loading) {
     // 로그인 직후 플랜이 오기 전에 "플랜 없음" 을 보이면 루틴을 골라 기존 플랜을 덮어쓰게 된다 — 빈 상태 대신 자리 표시(검수 2)
     return (
@@ -111,9 +135,9 @@ export default function HomeScreen() {
   const dayMin = Math.max(10, Math.round((daySets * 2.4) / 5) * 5);
   const workoutDone = todaySets > 0;
   const doneName = logs.find((l) => l.date === todayStr && l.totalSets > 0)?.dayName;
-  const weekAgo = localDate(new Date(Date.now() - 6 * 86_400_000));
   const lastW = weights.reduce<(typeof weights)[number] | null>((a, w) => (!a || w.date > a.date ? w : a), null);
-  const weighed = !!lastW && lastW.date >= weekAgo;
+  // 내 몸 카드와 같은 판정(12/21 검수 S3-1)
+  const weighed = weighedThisWeek(weights);
   const doneCount = (workoutDone ? 1 : 0) + (weighed ? 1 : 0);
   const stats = calcBodyStats(profile, weights, project);
   const weekday = fmtDate(new Date(), { weekday: 'long' });

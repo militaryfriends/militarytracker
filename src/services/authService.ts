@@ -14,6 +14,7 @@ import { auth, db, functions } from './firebase';
 import { User, UserProfile, Plan, UserStats } from '../types';
 import { normalizePlan } from '../utils/planner';
 import { normalizeSub } from '../utils/subscription';
+import { withTimeout, SaveTimeout } from './workoutService';
 
 const nowIso = () => new Date().toISOString();
 
@@ -49,7 +50,13 @@ export async function signUpWithEmail(
   // 문서를 먼저 만든다 — 세션(session.ts)이 이 문서를 구독하기 시작하므로
   // updateProfile(네트워크) 뒤로 미루면 "문서 없음" 창이 넓어진다.
   const userData = baseUserDoc({ email, displayName, authProvider: 'email' });
-  await setDoc(doc(db, 'users', credential.user.uid), userData);
+  // 12/21 연결이 끊기면 setDoc 이 재접속까지 기다려 가입 버튼이 안 멈췄다 — 8초만 기다리고,
+  // 넘기면 문서는 SDK 큐 · 세션(ensureUserDoc)이 마저 만들게 두고 가입을 진행한다.
+  try {
+    await withTimeout(setDoc(doc(db, 'users', credential.user.uid), userData));
+  } catch (e) {
+    if (!(e instanceof SaveTimeout)) throw e;
+  }
   await updateProfile(credential.user, { displayName }).catch(() => {});
   // 무료 체험은 이메일 인증을 요구한다(서버). 발송 실패는 가입을 막지 않는다.
   sendEmailVerification(credential.user).catch(() => {});
@@ -184,20 +191,22 @@ export async function saveOnboarding(
   const batch = writeBatch(db);
   batch.set(doc(db, 'users', uid), { profile, onboardingDone: true }, { merge: true });
   batch.set(doc(db, 'plans', uid), { ...plan, updatedAt: nowIso() });
-  await batch.commit();
+  // 12/21 오프라인이면 커밋이 재접속까지 안 끝나 화면 스피너가 영원히 돌았다 — 8초 상한(SaveTimeout)
+  await withTimeout(batch.commit());
 }
 
 export async function savePlan(uid: string, plan: Plan): Promise<void> {
-  await setDoc(doc(db, 'plans', uid), { ...plan, updatedAt: nowIso() }, { merge: false });
+  await withTimeout(setDoc(doc(db, 'plans', uid), { ...plan, updatedAt: nowIso() }, { merge: false }));
 }
 
 /** 개인 기록 요약 저장 — 운동 로그 저장 직후 호출. 실패해도 로그 자체는 이미 저장돼 있다. */
 export async function saveStats(uid: string, stats: UserStats): Promise<void> {
-  await setDoc(doc(db, 'users', uid), { stats }, { merge: true });
+  // 12/21 상한 — 운동 '완료'가 stats 쓰기를 기다리다 멈추지 않게(sync.ts bumpStats)
+  await withTimeout(setDoc(doc(db, 'users', uid), { stats }, { merge: true }));
 }
 
 export async function saveProfile(uid: string, profile: UserProfile): Promise<void> {
-  await setDoc(doc(db, 'users', uid), { profile }, { merge: true });
+  await withTimeout(setDoc(doc(db, 'users', uid), { profile }, { merge: true }));
 }
 
 export async function fetchPlan(uid: string): Promise<Plan | null> {

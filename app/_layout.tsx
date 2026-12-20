@@ -11,7 +11,7 @@ import { useAuthStore } from '../src/stores/authStore';
 import { useAppStore } from '../src/stores/appStore';
 import { useMediaStore } from '../src/stores/mediaStore';
 import { ThemeProvider, colors, restoreThemePref, useThemeMode } from '../src/theme';
-import { restoreNudgePrefs } from '../src/services/reminders';
+import { onNotificationTap, restoreNudgePrefs } from '../src/services/reminders';
 import { restoreHealth } from '../src/services/health';
 import { ConfettiLayer, FONT_ASSETS, restoreHaptics, PressableScale } from '../src/ui';
 import MobileFrame from '../src/components/MobileFrame';
@@ -201,6 +201,19 @@ export default function RootLayout() {
     }
   }, [user, ready, segments, langChosen, introSeen]);
 
+  // ─── 알림을 눌러 열면 그 알림이 가리키는 화면으로(12/21) — 로그인 · 온보딩이 끝난 뒤에만, 라우팅 가드가 자리 잡은 다음 ───
+  const signedInDone = ready && !!user?.onboardingDone;
+  useEffect(() => {
+    if (!signedInDone) return;
+    let tm: ReturnType<typeof setTimeout> | undefined;
+    const off = onNotificationTap((url) => {
+      if (tm) clearTimeout(tm);
+      tm = setTimeout(() => router.push(url as never), 300);
+    });
+    return () => { off(); if (tm) clearTimeout(tm); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signedInDone]);
+
   // 상태 표시줄 · 전환 막은 ThemeProvider 가 맡는다 (여기서 구독하면 테마를 바꿀 때 앱 전체가 한꺼번에 다시 그려진다)
   return (
     <GestureHandlerRootView style={styles.fill}>
@@ -215,7 +228,7 @@ export default function RootLayout() {
         <Stack.Screen name="welcome" options={{ animation: 'fade', contentStyle: { backgroundColor: D.bg } }} />
         <Stack.Screen name="app" />
         <Stack.Screen name="auth" options={{ animation: 'fade', contentStyle: { backgroundColor: D.bg } }} />
-        <Stack.Screen name="onboard" />
+        <Stack.Screen name="onboard" options={{ gestureEnabled: false }} />
         <Stack.Screen name="tabs" />
         <Stack.Screen name="routine" />
         <Stack.Screen name="exercise" />
