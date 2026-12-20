@@ -395,7 +395,9 @@ export default function EatScreen() {
             {guide.sauceLight.length > 0 ? (
               <>
                 <Text style={s.fact}>{t('가벼운 소스 {v}', { v: guide.sauceLight.map((x) => `${x.n} ${num(x.kcal)}`).join(' · ') })}</Text>
-                <Text style={s.fact}>{t('무거운 소스 {v}', { v: guide.sauceHeavy.map((x) => `${x.n} ${num(x.kcal)}`).join(' · ') })}</Text>
+                {guide.sauceHeavy.length > 0 ? (
+                  <Text style={s.fact}>{t('무거운 소스 {v}', { v: guide.sauceHeavy.map((x) => `${x.n} ${num(x.kcal)}`).join(' · ') })}</Text>
+                ) : null}
               </>
             ) : null}
 
