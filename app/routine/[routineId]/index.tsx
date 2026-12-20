@@ -16,6 +16,7 @@ import { PART_LABEL } from '../../../src/data/exercises';
 import { exByIds } from '../../../src/data/exercises';
 import { planFromRoutine } from '../../../src/utils/planner';
 import { savePlan } from '../../../src/services/authService';
+import { commitPlan } from '../../../src/services/sync';
 import { useAppStore } from '../../../src/stores/appStore';
 import { useAuthStore } from '../../../src/stores/authStore';
 import { PressableScale, PRESS_SCALE } from '../../../src/ui';
@@ -63,8 +64,13 @@ export default function RoutineDetailScreen() {
       if (!fresh) throw new Error('invalid');
       // 붙여 둔 부위 집중 묶음은 새 플랜으로 옮긴다
       const { plan: next, moved } = carryAddons(plan, fresh, addonSource, addonSkip(useAppStore.getState().profile));
-      await savePlan(user.uid, next);
-      setPlan(next);
+      if (useAppStore.getState().plan) {
+        // 12/21 화면 먼저 · 서버는 뒤에서 — 오프라인이어도 기기에 남고 연결되면 올라간다
+        if ((await commitPlan(user.uid, () => next)) === 'rejected') throw new Error('rejected');
+      } else {
+        await savePlan(user.uid, next);
+        setPlan(next);
+      }
       showAlert('적용 완료', t('{name} 루틴이 내 플랜으로 설정되었습니다.{v}', { name: routine.name, v: moved.length ? t(' 붙여 둔 {join}도 옮겼어요.', { join: moved.join(' · ') }) : '' }));
     } catch {
       showAlert('오류', '루틴 적용에 실패했습니다.');

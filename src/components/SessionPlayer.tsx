@@ -3,7 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, TextInput, StyleSheet, ScrollView, FlatList,
-  Vibration, Platform, ActivityIndicator, KeyboardAvoidingView, Keyboard, PanResponder,
+  Vibration, Platform, ActivityIndicator, KeyboardAvoidingView, Keyboard, PanResponder, BackHandler,
 } from 'react-native';
 import { Text } from './Text';
 import type { ScrollViewInstance, TextInputInstance } from 'react-native';
@@ -25,7 +25,8 @@ import ExerciseMedia from './ExerciseMedia';
 import { cancelRestAlert, scheduleRestAlert } from '../services/reminders';
 import { ProgressRing } from '../ui/ProgressRing';
 import { useScreenSize } from '../ui/screenSize';
-import { t as tx } from '../i18n';
+import { t as tx, tr } from '../i18n';
+import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
 
 /** 휴식 종료 알림 — 네이티브는 진동, 웹은 지원 브라우저에서만 */
 function buzz() {
@@ -79,6 +80,19 @@ function SetCheck({ done, now, label, onPress, onLongPress }: {
   );
 }
 
+/**
+ * 머리줄의 'n / N · 경과 시간' — 1초마다 다시 그리는 건 이 한 줄뿐(12/21 시스템 검수 9: 운동 화면 전체가 1초마다 다시 그려졌다)
+ */
+function ElapsedClock({ startedAt, idx, count }: { startedAt: number; idx: number; count: number }) {
+  useThemeMode();
+  const elapsed = useElapsed(startedAt);
+  return (
+    <Text style={s.headerProgress} maxFontSizeMultiplier={1.3}>
+      {idx + 1} / {count} · {fmtClock(elapsed)}
+    </Text>
+  );
+}
+
 export default function SessionPlayer() {
   useThemeMode();
   const insets = useSafeAreaInsets();
@@ -103,9 +117,9 @@ export default function SessionPlayer() {
   const swapExercise = useAppStore((s) => s.swapExercise);
   const appendExercise = useAppStore((s) => s.appendExercise);
   const reorderEx = useAppStore((s) => s.reorderEx);
+  const markFinishing = useAppStore((s) => s.markFinishing);
 
   const rest = useCountdown(session?.restEndsAt ?? null);
-  const elapsed = useElapsed(session?.startedAt ?? null);
   const [picker, setPicker] = useState<'swap' | 'add' | null>(null);
   const [saving, setSaving] = useState(false);
   const wasResting = useRef(false);
@@ -257,7 +271,7 @@ export default function SessionPlayer() {
     if (!session || !restEndsAt) return '';
     const ex = session.data[session.exIdx];
     const left = ex ? ex.sets.findIndex((st) => !st.done) : -1;
-    const name = ex ? exById(ex.id)?.n ?? '' : '';
+    const name = ex ? tr(exById(ex.id)?.n ?? '') : '';
     return left >= 0 ? tx('다음: {name} {v}세트', { name, v: left + 1 }) : tx('다음 종목으로 넘어가요');
   })();
   useEffect(() => {
@@ -267,6 +281,13 @@ export default function SessionPlayer() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restEndsAt]);
   useEffect(() => () => { void cancelRestAlert(); }, []);
+
+  // 안드로이드 뒤로 가기는 고르기 시트부터 닫는다(12/21 — 시트가 아니라 탭 이동 · 앱 나가기가 됐다)
+  useEffect(() => {
+    if (!picker) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { setPicker(null); return true; });
+    return () => sub.remove();
+  }, [picker]);
 
   if (!session) return null;
 
@@ -290,7 +311,7 @@ export default function SessionPlayer() {
   function askMove(i: number) {
     if (!session) return;
     const n = session.data.length;
-    const name = exById(session.data[i].id)?.n ?? '';
+    const name = tr(exById(session.data[i].id)?.n ?? '');
     haptic.select();
     const opts: { text: string; style?: 'cancel'; onPress?: () => void }[] = [];
     if (i > 0) opts.push({ text: '앞으로 한 칸', onPress: () => reorderEx(i, i - 1) });
@@ -336,6 +357,15 @@ export default function SessionPlayer() {
     ]);
   }
 
+  // 상한(12/21) — 서버가 기록 한 건에 종목 30 · 세트 500까지만 받는다. 넘기면 그날 기록이 통째로 거절됐다
+  function onAddSet() {
+    if (cur.sets.length >= MAX_SETS_PER_EX) {
+      showAlert('세트 추가', tx('한 종목에 세트는 {v}개까지 넣을 수 있어요.', { v: MAX_SETS_PER_EX }));
+      return;
+    }
+    addSet();
+  }
+
   function focusNext(si: number, field: 'w' | 'r') {
     const key = field === 'w' ? `${si}-r` : `${si + 1}-w`;
     inputRefs.current[key]?.focus();
@@ -343,11 +373,11 @@ export default function SessionPlayer() {
 
   async function handleFinish() {
     if (!user || saving) return;
-    const log = buildLog(user.uid);
-    if (!log) return;
+    const draft = buildLog(user.uid);
+    if (!draft) return;
 
     // 기록이 하나도 없으면 로그를 남기지 않고 그냥 닫는다
-    if (log.totalSets === 0) {
+    if (draft.totalSets === 0) {
       showAlert('운동 취소', '기록된 세트가 없습니다. 이 운동을 저장하지 않고 닫을까요?', [
         { text: '계속하기', style: 'cancel' },
         { text: '저장 없이 닫기', style: 'destructive', onPress: () => clearSession() },
@@ -355,6 +385,10 @@ export default function SessionPlayer() {
       return;
     }
 
+    // 완료 시각을 세션에 먼저 남긴다(기기에 저장됨) — 저장 중 앱이 꺼져 복구된 세션을 다시 완료해도
+    // 같은 createdAt = 같은 문서(stableDocId)라 같은 운동이 두 번 기록되지 않는다(12/21 검수 5)
+    markFinishing();
+    const log = buildLog(user.uid) ?? draft;
     setSaving(true);
     const prIds = prIdsIn(log, logs, user.stats);
     // 오프라인이면 8초 안에 돌아온다 — 기기에 보관되고 다음 기회에 올라간다
@@ -399,7 +433,8 @@ export default function SessionPlayer() {
 
   return (
     <Animated.View style={[s.root, rootAnim]}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      {/* 저장하는 동안(최대 8초)은 입력을 막는다 — 로그는 이미 만들어져 그 사이 친 세트는 버려졌다(12/21) */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} pointerEvents={saving ? 'none' : 'auto'}>
       <View style={[s.header, { paddingTop: insets.top + 12 }]}>
         <PressableScale
           style={s.closeBtn}
@@ -413,9 +448,7 @@ export default function SessionPlayer() {
         </PressableScale>
         <View style={s.headerCenter}>
           <Text style={s.headerDay} maxFontSizeMultiplier={1.3}>{session.dayName}</Text>
-          <Text style={s.headerProgress} maxFontSizeMultiplier={1.3}>
-            {session.exIdx + 1} / {session.data.length} · {fmtClock(elapsed)}
-          </Text>
+          <ElapsedClock startedAt={session.startedAt} idx={session.exIdx} count={session.data.length} />
         </View>
         {/* 마지막 종목이 아니어도 언제든 끝낼 수 있게 — 예전엔 ✕ 가 유일한 완료 경로였다 */}
         <PressableScale
@@ -488,7 +521,13 @@ export default function SessionPlayer() {
             </PressableScale>
           );
         })}
-        <PressableScale style={[s.filmCell, s.filmAdd]} onPress={() => setPicker('add')} accessibilityRole="button" accessibilityLabel={tx('종목 추가')}>
+        <PressableScale style={[s.filmCell, s.filmAdd]} onPress={() => {
+          if (session.data.length >= LOG_MAX_EX) {
+            showAlert('종목 추가', tx('한 번 운동에 종목은 {v}개까지 넣을 수 있어요.', { v: LOG_MAX_EX }));
+            return;
+          }
+          setPicker('add');
+        }} accessibilityRole="button" accessibilityLabel={tx('종목 추가')}>
           <Text style={s.filmAddTxt}>＋</Text>
           <Text style={s.filmAddLabel}>종목 추가</Text>
         </PressableScale>
@@ -610,7 +649,7 @@ export default function SessionPlayer() {
               </View>
             );
           })}
-          <PressableScale style={s.addSet} onPress={addSet} accessibilityRole="button">
+          <PressableScale style={s.addSet} onPress={onAddSet} accessibilityRole="button">
             <Text style={s.addSetTxt}>+ 세트 추가</Text>
           </PressableScale>
         </ScrollView>

@@ -13,11 +13,11 @@
  *  · 코치가 말하기 전 '…' 를 0.6초(동작 줄이기면 바로).
  *  '원하는 체형' 고르기는 없다 — 목표는 결과를 본 뒤 카드에서 고른다.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import type { ScrollViewInstance } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeIn, FadeInDown, useReducedMotion } from 'react-native-reanimated';
 import { Text } from '../Text';
@@ -140,13 +140,23 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
   const [healthNote, setHealthNote] = useState<string | null>(null);
   const [healthBusy, setHealthBusy] = useState(false);
   const scroll = useRef<ScrollViewInstance>(null);
+  const pushedAt = useRef(0);
 
   // 처음 열 때 한 번 채운다 — 다시 분석이면 저장된 프로필에서. O7 에서 돌아온 거면(resume) 입력 그대로
   useEffect(() => {
     const st = useOnboardDraft.getState();
     if (st.resume && st.seeded) return;
     const resume = st.resume;
-    if (mode === 'first' && st.seeded) return;
+    if (mode === 'first' && st.seeded) {
+      // 뒤로 가기로 화면이 다시 열렸으면(답은 초안에 그대로) 하던 질문 자리로 — 1번부터 다시 넘기지 않게(12/21 온보딩 검수 S3-1)
+      const saved = useAppStore.getState().onboardSave;
+      const at = saved?.key ? path.indexOf(saved.key as StepKey) : -1;
+      if (at > 0) {
+        setIdx(at);
+        setFar(at);
+      }
+      return;
+    }
     if (mode !== 'first' && savedProfile) {
       st.reset({
         profile: { ...DEFAULT_PROFILE, ...savedProfile, goal: savedProfile.goal === 'habit' ? 'muscle' : savedProfile.goal },
@@ -160,7 +170,7 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
       const saved = mode === 'first' ? useAppStore.getState().onboardSave : null;
       if (saved && Date.now() - saved.at < SAVE_TTL_MS) {
         st.reset({ profile: { ...DEFAULT_PROFILE, ...saved.profile }, waist: saved.waist, resume });
-        st.patch({ inbody: saved.inbody });
+        st.patch({ inbody: saved.inbody, bodyWay: saved.bodyWay ?? null });
         const at = saved.key ? path.indexOf(saved.key as StepKey) : -1;
         const i = at >= 0 ? at : Math.min(path.length - 1, path.indexOf('basic'));
         setIdx(i);
@@ -183,8 +193,8 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
   const saving = mode === 'first' && d.seeded && !user?.onboardingDone;
   useEffect(() => {
     if (!saving) return;
-    useAppStore.getState().setOnboardSave({ at: Date.now(), idx, key, profile: d.profile, waist: d.waist, inbody: d.inbody });
-  }, [saving, idx, key, d.profile, d.waist, d.inbody]);
+    useAppStore.getState().setOnboardSave({ at: Date.now(), idx, key, profile: d.profile, waist: d.waist, inbody: d.inbody, bodyWay: d.bodyWay ?? null });
+  }, [saving, idx, key, d.profile, d.waist, d.inbody, d.bodyWay]);
 
   // O7 "허리둘레를 넣으면 더 정확해져요" → 지금 몸 질문으로 돌아온다
   useEffect(() => {
@@ -308,6 +318,19 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
     setIdx(n);
   }
 
+  // 안드로이드 뒤로 가기 = 이전 질문(12/21) — 화면 밖(기능 슬라이드)으로 나갔다가 1번 질문부터 다시 시작됐다
+  const backRef = useRef<() => boolean>(() => false);
+  backRef.current = () => {
+    if (idx <= 0) return false;
+    edit(idx - 1);
+    return true;
+  };
+  // 이 화면이 앞에 있을 때만 — 위에 계산 · 결과 화면이 쌓여 있으면 그 화면의 뒤로 가기를 가로채지 않는다
+  useFocusEffect(useCallback(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => backRef.current());
+    return () => sub.remove();
+  }, []));
+
   function edit(i: number) {
     haptic.select();
     setBodyErr({});
@@ -345,6 +368,9 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
         showAlert('입력 확인', err);
         return;
       }
+      // 빠르게 두 번 누르면 계산 화면이 두 장 쌓이고 분석이 두 건 저장됐다(12/21) — 잠깐 막는다
+      if (Date.now() - pushedAt.current < 1500) return;
+      pushedAt.current = Date.now();
       // 가입한 사용자(redo · restart)는 redo=1 — 뒤로 가기 · 빈 화면 처리가 홈 기준이 된다
       router.push(mode === 'first' ? '/project/analysis' : '/project/analysis?redo=1');
       return;

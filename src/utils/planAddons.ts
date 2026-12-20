@@ -13,6 +13,12 @@ export interface AddonSource {
   attach: readonly string[];
 }
 
+/**
+ * 하루 종목 상한(12/21) — 서버 규칙이 운동 기록 한 건에 종목 30개까지만 받는다(firestore.rules validLog).
+ * 넘기면 그날 운동 기록이 통째로 거절됐다. 저장 때 나눠 담기도 하지만(logSplit), 루틴에서부터 넘지 않게 막는다.
+ */
+export const MAX_DAY_EX = 30;
+
 /** 요일 이름에 부위가 직접 안 써 있을 때 보는 말(팔 날 · 레그데이 · 풀데이 …) */
 const ALIAS: Record<string, string[]> = {
   이두: ['팔'], 삼두: ['팔'], 하체: ['레그', '다리'], 등: ['풀', '당기'], 가슴: ['푸시', '미는'], 어깨: ['숄더'], 코어: ['복근'],
@@ -72,6 +78,7 @@ export function attachAddon(plan: Plan, dayIdx: number, src: AddonSource, skip?:
   const add: string[] = [];
   for (const id of src.ids) {
     const now = [...day.ids, ...add];
+    if (now.length >= MAX_DAY_EX) break; // 12/21 하루 상한(서버 기록 규칙 30종목)
     if (hasSimilar(now, id) || skip?.(id, now)) continue;
     add.push(id);
   }
@@ -113,7 +120,12 @@ export function carryAddons(
   const moved: string[] = [];
   for (const d of oldPlan?.days ?? []) {
     for (const a of d.addons ?? []) {
-      const src = sources(a.rid) ?? { rid: a.rid, name: a.name, ids: a.ids, attach: [] };
+      // 12/21 사용자가 묶음에서 뺀 종목은 옮길 때 되살리지 않는다 — 옛 묶음에 남아 있던 것과,
+      // 그날 이미 있어(같은 동작 포함) 붙일 때 건너뛴 것만. 뺀 종목은 그날 목록에서도 빠져 있다(removeExercise)
+      const found = sources(a.rid);
+      const src = found
+        ? { ...found, ids: found.ids.filter((id) => a.ids.includes(id) || hasSimilar(d.ids, id)) }
+        : { rid: a.rid, name: a.name, ids: a.ids, attach: [] };
       const next = attachAddon(plan, suggestDay(plan, src), src, skip);
       if (next !== plan) { plan = next; moved.push(src.name); }
     }
@@ -137,7 +149,7 @@ export function removeExercise(plan: Plan, dayIdx: number, at: number): Plan {
 /** 종목 하나 더하기 — 붙인 묶음 앞(그날 본 종목의 끝)에 넣는다. 이미 있는 종목이면 그대로 */
 export function addExercise(plan: Plan, dayIdx: number, id: string): Plan {
   const day = plan.days[dayIdx];
-  if (!day || day.ids.includes(id)) return plan;
+  if (!day || day.ids.includes(id) || day.ids.length >= MAX_DAY_EX) return plan;
   const fromAddon = new Set((day.addons ?? []).flatMap((a) => a.ids));
   let k = day.ids.length;
   while (k > 0 && fromAddon.has(day.ids[k - 1])) k--;

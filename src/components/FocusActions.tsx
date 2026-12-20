@@ -18,7 +18,7 @@ import { showAlert } from '../utils/alert';
 import { eulReul, iGa } from '../utils/josa';
 import { attachAddon, attachedDay, detachAddon, suggestDay } from '../utils/planAddons';
 import { addonSkip } from '../utils/addonFilter';
-import { savePlan } from '../services/authService';
+import { commitPlan } from '../services/sync';
 import { useAppStore } from '../stores/appStore';
 import { useAuthStore } from '../stores/authStore';
 import { addonSource, type Routine, type RoutineDay } from '../data/routines';
@@ -59,8 +59,9 @@ export function FocusActions({ routine, day }: { routine: Routine; day: RoutineD
     if (!user) return;
     setBusy(true);
     try {
-      await savePlan(user.uid, next);
-      setPlan(next);
+      // 12/21 화면 먼저 · 서버는 뒤에서(sync.commitPlan) — 오프라인이어도 기기에 남고 연결되면 올라간다
+      const r = await commitPlan(user.uid, () => next);
+      if (r === 'rejected') throw new Error('rejected');
       showAlert(title, msg);
     } catch {
       showAlert('오류', '플랜을 저장하지 못했어요. 연결을 확인해 주세요.');

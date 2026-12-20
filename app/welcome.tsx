@@ -116,8 +116,11 @@ export default function WelcomeScreen() {
     setPage(p);
   };
 
+  // 빠르게 두 번 누르면 가입 화면이 두 장 쌓였다(12/21) — 잠깐 막는다
+  const wentAt = useRef(0);
   const go = (to: string) => {
-    if (busy) return;
+    if (busy || Date.now() - wentAt.current < 1000) return;
+    wentAt.current = Date.now();
     haptic.tap();
     router.push(to as never);
   };
