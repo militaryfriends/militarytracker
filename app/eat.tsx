@@ -143,6 +143,7 @@ export default function EatScreen() {
     [data, where, budget, goal],
   );
   const staples = useMemo(() => Object.entries(data.staples).map(([k, r]) => toStaple(k, r)), [data]);
+  const riceStaple = useMemo(() => staples.find((x) => x.key === 'rice'), [staples]);
   const dishes = useMemo(
     () => rankDishes(data.dishes.filter((d) => d[4] === group).map(toItem), budget, goal),
     [data, group, budget, goal],
@@ -394,7 +395,9 @@ export default function EatScreen() {
             {guide.sauceLight.length > 0 ? (
               <>
                 <Text style={s.fact}>{t('가벼운 소스 {v}', { v: guide.sauceLight.map((x) => `${x.n} ${num(x.kcal)}`).join(' · ') })}</Text>
-                <Text style={s.fact}>{t('무거운 소스 {v}', { v: guide.sauceHeavy.map((x) => `${x.n} ${num(x.kcal)}`).join(' · ') })}</Text>
+                {guide.sauceHeavy.length > 0 ? (
+                  <Text style={s.fact}>{t('무거운 소스 {v}', { v: guide.sauceHeavy.map((x) => `${x.n} ${num(x.kcal)}`).join(' · ') })}</Text>
+                ) : null}
               </>
             ) : null}
 
@@ -454,6 +457,13 @@ export default function EatScreen() {
                 </PressableScale>
               ))}
             </ScrollView>
+            {/* 찌개 · 구이는 메뉴만의 값 — 같이 먹는 밥을 바로 더하게 */}
+            {(group === 'ksoup' || group === 'kmeat') && riceStaple ? (
+              <>
+                <Text style={s.note}>{t('찌개 · 탕 · 구이 값에는 공깃밥이 들어 있지 않아요. 같이 먹는 밥은 여기서 더해 주세요.')}</Text>
+                {row(riceStaple, 'dish-rice', '', 1, t('반 공기면 {n}kcal', { n: num(Math.round(riceStaple.kcal / 2)) }))}
+              </>
+            ) : null}
             {dishes.map((d) => row(
               d.it, d.it.n, '', d.quarters ? d.quarters / 4 : 1,
               d.quarters === 2 ? t('절반만 먹으면 {n}kcal · {p}', { n: num(d.kcal), p: protein(d.p) })

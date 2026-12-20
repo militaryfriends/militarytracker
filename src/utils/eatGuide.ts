@@ -270,6 +270,13 @@ export function guideBrand(brand: { c: BrandCat; items: EatItem[] }, b: Budget, 
     seen.add(m.n);
     picks.push(combo(noProtein ? 'fit' : 'dense', withExtras(m), b));
   }
+  // '가장 가볍게'는 셋 중 실제로 가장 가벼울 때만 붙인다 — 아니면 사실인 꼬리표로(지정환피자: 712kcal 에 '가장 가볍게'가 붙었다, 12/21)
+  const minKcal = Math.min(...picks.map((x) => x.kcal));
+  const maxP = Math.max(...picks.map((x) => x.p ?? 0));
+  for (const x of picks) {
+    if (x.tag !== 'light' || x.kcal <= minKcal) continue;
+    x.tag = noProtein ? 'fit' : (x.p ?? 0) >= maxP && !picks.some((y) => y.tag === 'protein') ? 'protein' : 'dense';
+  }
 
   const byKcal = mains.slice().sort((x, y) => x.kcal - y.kcal);
   const light = byKcal.slice(0, 3);
@@ -304,7 +311,15 @@ export function guideBrand(brand: { c: BrandCat; items: EatItem[] }, b: Budget, 
     return [{ k, light: xs.slice(0, 3), heavy: xs.slice(-3).reverse() }];
   });
 
-  return { picks, light, heavy, sauceLight, sauceHeavy, breads, addOn, zeroSwap, shares, noProtein, extremes };
+  // 소스가 하나뿐이면 '가벼운 · 무거운' 비교가 안 된다 — 보여 주지 않는다(버거킹: 같은 소스가 양쪽에 나왔다)
+  const sauceShown = realSauces.length >= 2;
+  const heavyNames = new Set(sauceLight.map((x) => x.n));
+  return {
+    picks, light, heavy,
+    sauceLight: sauceShown ? sauceLight : [],
+    sauceHeavy: sauceShown ? sauceHeavy.filter((x) => !heavyNames.has(x.n)) : [],
+    breads, addOn, zeroSwap, shares, noProtein, extremes,
+  };
 }
 
 // ─── 집밥 · 자취 · 편의점 ────────────────────────────────────────────────────

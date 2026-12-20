@@ -240,6 +240,14 @@ test('12/21 표 검증 — 원자료가 말이 안 되는 줄 · 틀린 분류�
     for (const c of g.picks) assert.ok(!/윙|봉|텐더|스틱/.test(c.parts[0].it.n), `${n}: ${line(c)}`);
     if (show) console.log(`\n[${n}]\n` + g.picks.map(line).join('\n'));
   }
+  // 꼬리표가 사실과 맞는다 — '가장 가볍게'는 셋 중 가장 가벼운 것에만, 소스 비교는 둘 이상일 때만
+  for (const br of data.brands) {
+    const g = guideBrand({ c: br.c, items: br.i.map(toItem) }, lunch, 'cut');
+    const minK = Math.min(...g.picks.map((x) => x.kcal));
+    for (const c of g.picks) if (c.tag === 'light') assert.equal(c.kcal, minK, `${br.n}: ${line(c)}`);
+    assert.ok(!g.sauceLight.some((x) => g.sauceHeavy.some((y) => y.n === x.n)), `${br.n}: 같은 소스가 가벼운 · 무거운 양쪽에`);
+  }
+  assert.ok(find('커피에반하다', /^꿀과실차/).every((it) => it.k === 'd'), '차는 음료');
   // 서브웨이 아침 메뉴는 점심 추천에 없다
   const sub = guideBrand(brand('서브웨이'), lunch, 'cut');
   for (const c of sub.picks) assert.ok(!/에그 ?& ?치즈/.test(c.parts[0].it.n), line(c));
