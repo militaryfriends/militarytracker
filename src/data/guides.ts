@@ -30,7 +30,7 @@ const ALL: Guide[] = [
   { id: 'bench5', title: '벤치프레스 5단계', hook: '바를 잡기 전에 절반이 결정됩니다', tags: ['가슴', '삼두'], sec: 40, ig: 'DgRuj6XqZUJ', poster: require('../../assets/guide/bench5.jpg') },
   { id: 'squat-rom', title: '스쿼트 가동범위', hook: '가동범위, 중요할까요?', tags: ['하체'], sec: 72, ig: 'DgFToT_qnp9', poster: require('../../assets/guide/squat-rom.jpg') },
   { id: 'pull-day', title: '풀데이 루틴', hook: '', tags: ['등', '이두'], sec: 42, ig: 'Dfjgd1iKyJe', poster: require('../../assets/guide/pull-day.jpg') },
-  { id: 'tri-oh', title: '삼두의 비밀', hook: '삼두 키우고 싶으면', tags: ['삼두', '팔'], sec: 60, ig: 'DgRMjTsKdpr', poster: require('../../assets/guide/tri-oh.jpg') },
+  // 'tri-oh' 삼두의 비밀(DgRMjTsKdpr) — 12/20 인스타에서 게시물이 내려가 '게시물을 볼 수 없음' → 인스타 앱이 다른 릴스를 띄웠다. 다시 올리면 새 코드로 되살린다
   { id: 'bench-vs-db', title: '바벨 100kg vs 덤벨 50kg', hook: '바벨 100kg은 올라가는데', tags: ['가슴'], sec: 88, ig: 'DgBxj6RKAGm', poster: require('../../assets/guide/bench-vs-db.jpg') },
   { id: 'cable', title: '케이블 머신은 왜 다를까', hook: '같은 40인데 왜 무게가 다를까?', tags: ['상식'], sec: 80, ig: 'Df9QdgmKlw1', poster: require('../../assets/guide/cable.jpg') },
   { id: 'pushup-30', title: '푸시업 30일', hook: '매일 하면 몸에 무슨 일이 일어날까요?', tags: ['가슴', '맨몸'], sec: 69, ig: 'DgG07DGK0NU', poster: require('../../assets/guide/pushup-30.jpg') },
