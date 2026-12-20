@@ -17,10 +17,17 @@ import { exByIds } from '../../../src/data/exercises';
 import { planFromRoutine } from '../../../src/utils/planner';
 import { savePlan } from '../../../src/services/authService';
 import { commitPlan } from '../../../src/services/sync';
+import { refreshData } from '../../../src/services/session';
 import { useAppStore } from '../../../src/stores/appStore';
 import { useAuthStore } from '../../../src/stores/authStore';
 import { PressableScale, PRESS_SCALE } from '../../../src/ui';
 import { t } from '../../../src/i18n';
+
+/** 서버 플랜 읽기가 끝났다(있든 없든 확인됨) — 읽기 실패 중이면 false */
+function planKnown(): boolean {
+  const a = useAuthStore.getState();
+  return a.planChecked && !a.planError;
+}
 
 export default function RoutineDetailScreen() {
   useThemeMode();
@@ -48,8 +55,10 @@ export default function RoutineDetailScreen() {
   /** 분할 루틴은 플랜 전체를 바꾼다 — 한 번 묻는다 */
   function confirmApply() {
     if (!routine) return;
-    if (!plan) { void apply(); return; }
-    const hasAddons = plan.days.some((d) => (d.addons ?? []).length > 0);
+    // 화면이 그려질 때가 아니라 지금 플랜 — 다시 읽기로 방금 받은 플랜이 있으면 묻는다
+    const cur = useAppStore.getState().plan;
+    if (!cur) { void apply(); return; }
+    const hasAddons = cur.days.some((d) => (d.addons ?? []).length > 0);
     showAlert('플랜을 바꿀까요?', t('지금 플랜이 {name}(주 {daysPerWeek}일)으로 바뀌어요.{v}', { name: routine.name, daysPerWeek: routine.daysPerWeek, v: hasAddons ? ' 붙여 둔 부위 집중 묶음은 새 플랜의 맞는 요일로 옮겨 드려요.' : '' }), [
       { text: '취소', style: 'cancel' },
       { text: '바꾸기', onPress: () => { void apply(); } },
@@ -62,8 +71,25 @@ export default function RoutineDetailScreen() {
     try {
       const fresh = planFromRoutine(routine.id);
       if (!fresh) throw new Error('invalid');
+      let cur = useAppStore.getState().plan;
+      // 12/21 통합 검수 2 S2-3 — 서버 플랜을 아직 못 읽었으면(읽기 실패 · 확인 전) 기존 플랜이 있는지 모른다.
+      // 그 상태로 저장하면 읽지 못했을 뿐인 서버 플랜을 묻지도 않고 덮는다 — 먼저 다시 읽어 보고, 그래도 모르면 저장하지 않는다.
+      if (!cur && !planKnown()) {
+        await refreshData(user.uid, { force: true }).catch(() => {});
+        cur = useAppStore.getState().plan;
+        if (cur) {
+          // 서버에 플랜이 있었다 — 바꿀지 묻는다
+          setApplying(false);
+          confirmApply();
+          return;
+        }
+        if (!planKnown()) {
+          showAlert('플랜을 불러오지 못했어요', '지금 플랜을 확인하지 못해 바꾸지 않았어요. 연결을 확인하고 다시 해 주세요.');
+          return;
+        }
+      }
       // 붙여 둔 부위 집중 묶음은 새 플랜으로 옮긴다
-      const { plan: next, moved } = carryAddons(plan, fresh, addonSource, addonSkip(useAppStore.getState().profile));
+      const { plan: next, moved } = carryAddons(cur, fresh, addonSource, addonSkip(useAppStore.getState().profile));
       if (useAppStore.getState().plan) {
         // 12/21 화면 먼저 · 서버는 뒤에서 — 오프라인이어도 기기에 남고 연결되면 올라간다
         if ((await commitPlan(user.uid, () => next)) === 'rejected') throw new Error('rejected');

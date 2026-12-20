@@ -13,6 +13,7 @@ import { exById } from '../data/exercises';
 import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
 import { localDate } from '../services/workoutService';
 import { bestSet } from '../utils/stats';
+import { applySalvage, mergeLateHydration, salvagePersisted } from '../utils/storeRecovery';
 import type { CoachMessage } from '../services/aiService';
 import type { InbodyDraft } from './onboardDraft';
 
@@ -164,6 +165,8 @@ interface AppState {
   /** 같은 기록(createdAt)의 이전 대기는 새 것으로 바꾼다 — 저장 대기 중에 지우면 지우기만 남는다 */
   queueMealOp: (op: PendingMeal) => void;
   dropMealOp: (createdAt: string) => void;
+  /** 이 작업(객체 그대로)이 아직 대기열에 있을 때만 뺀다 — 올리는 사이 같은 끼니가 '지우기'로 바뀌었으면 그 지우기는 남긴다(12/21 통합 검수 2 S3-1) */
+  dropMealJob: (job: PendingMeal) => void;
 
   setSyncMark: (key: keyof SyncMarks, at: number) => void;
 
@@ -222,17 +225,36 @@ function logFromSession(s: SessionState, userId: string): Omit<WorkoutLog, 'id'>
   };
 }
 
-// ─── 기기 저장본 복원 실패 대비(12/21 시스템 검수 3) ─────────────────────────
+// ─── 기기 저장본 복원 실패 대비(12/21 시스템 검수 3 · 통합 검수 2 S2-1 · S2-2) ─────────────
 // zustand persist 는 복원 중 오류(읽기 · JSON · migrate · 복원 콜백)가 나면 끝 신호를 안 보낸다 → 로고에서 영원히 멈췄다.
-// 깨진 저장본은 지우지 않고 BROKEN_KEY 로 옮겨 두고(문의 때 꺼내 볼 수 있게), 못 올린 운동 · 식사 대기열만 꺼내 살린 뒤 새로 연다.
+// 깨진 저장본은 지우지 않고 BROKEN_KEY 로 옮겨 두고(문의 때 꺼내 볼 수 있게), 기기에만 있는 것을 꺼내 살린 뒤 새로 연다.
+//
+// 쓰기 막기(S2-1): 복원이 끝나기(또는 오류 뒤 살리기가 끝나기) 전에는 저장본에 쓰지 않는다. 예전엔 6초 포기 뒤
+// 앱이 빈 상태로 set 할 때마다 그 빈 상태(대기열 · 세션 없음)를 저장본 위에 바로 써, 그 틈에 앱이 죽으면 대기열이 영구 유실됐다.
+// 막혀 있던 쓰기는 풀릴 때 '그때 값'이 아니라 '지금 상태'를 쓴다(늦은 복원 합치기 결과가 들어간다).
+// 복원이 끝내 안 끝나면(저장소가 아예 멈춤) 그 실행 동안은 저장하지 않는다 — 멀쩡할지 모르는 저장본을 빈 상태로 덮는 것보다 낫다.
 const STORE_KEY = 'mt-app-store';
 const BROKEN_KEY = `${STORE_KEY}.broken`;
+const STORE_VERSION = 3;
 /** 이만큼 지나도 복원이 안 끝나면 지금 상태로 연다(마지막 안전망) */
 const HYDRATION_LIMIT_MS = 6_000;
 let hydrationGaveUp = false;
 const gaveUpListeners = new Set<() => void>();
 /** 깨진 원본을 옮기는 동안 새 상태로 덮어쓰지 않게 쓰기를 잠깐 막는다 */
 let writeGate: Promise<unknown> = Promise.resolve();
+/** 저장본을 읽어 합친 뒤(또는 오류 뒤 살리기를 끝낸 뒤)에만 쓴다 */
+let hydrationSettled = false;
+let settleHydration: () => void = () => {};
+const hydrationSettledP = new Promise<void>((resolve) => {
+  settleHydration = () => {
+    hydrationSettled = true;
+    resolve();
+  };
+});
+/** 첫 복원 합치기가 끝났는가 — 포기 뒤 늦게 끝난 첫 복원만 합치기로(웹 다른 창 다시 읽기는 기본 병합) */
+let firstMergeDone = false;
+/** 복원 오류 때 한 번은 다시 읽어 본다(일시 입출력 오류) */
+let hydrationRetried = false;
 
 function keepBroken(raw: string): Promise<void> {
   return AsyncStorage.setItem(BROKEN_KEY, raw).catch(() => {});
@@ -253,6 +275,11 @@ function safeJSONStorage<S>(): PersistStorage<S> {
       }
     },
     setItem: async (name, value) => {
+      if (!hydrationSettled) {
+        await hydrationSettledP;
+        // 기다린 사이 상태가 바뀌었다(늦은 복원 합치기 포함) — 그때 값이 아니라 지금 값을 쓴다
+        value = { state: partializeState(useAppStore.getState()), version: STORE_VERSION } as unknown as StorageValue<S>;
+      }
       await writeGate.catch(() => {});
       await AsyncStorage.setItem(name, JSON.stringify(value));
     },
@@ -267,34 +294,85 @@ function giveUpHydration() {
   gaveUpListeners.clear();
 }
 
-/** 복원이 오류로 끝났다 — 원본을 옮겨 두고 대기열만 살린 뒤 연다 */
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** 저장본 다시 읽기 간격 — 못 읽으면 쓰기를 막은 채 이만큼 기다렸다 다시(마지막 간격으로 계속, 약 5분까지) */
+const SALVAGE_RETRY_MS = [0, 1_000, 3_000, 15_000];
+const SALVAGE_MAX_TRIES = 22;
+
+/**
+ * 복원이 오류로 끝났다 — 한 번은 다시 읽어 보고(일시 오류), 그래도 안 되면 원본을 옮겨 두고 기기에만 있는 것을 살린 뒤 연다.
+ * 저장본을 아예 못 읽으면(읽기 자체가 실패) 쓰기를 막은 채 다시 읽어 본다 — 읽기 전에 새 상태로 덮으면 전부 잃는다.
+ */
 function onHydrationError(e: unknown) {
   console.warn('[appStore] 기기 저장본 복원 실패', e);
+  if (!hydrationRetried) {
+    hydrationRetried = true;
+    setTimeout(() => { void useAppStore.persist.rehydrate().catch(() => onHydrationError(e)); }, 300);
+    return;
+  }
   const salvage = (async () => {
-    const raw = await AsyncStorage.getItem(STORE_KEY).catch(() => null);
-    if (raw == null) return;
-    await keepBroken(raw);
-    try {
-      const st = (JSON.parse(raw) as { state?: { pendingLogs?: unknown; pendingMeals?: unknown } })?.state;
-      const ok = (x: unknown) => !!x && typeof x === 'object';
-      const logs = Array.isArray(st?.pendingLogs)
-        ? st.pendingLogs.filter((l) => ok(l) && typeof (l as { userId?: unknown }).userId === 'string' && typeof (l as { createdAt?: unknown }).createdAt === 'string')
-        : [];
-      const meals = Array.isArray(st?.pendingMeals)
-        ? st.pendingMeals.filter((p) => ok(p) && ok((p as { m?: unknown }).m) && typeof (p as { m: { createdAt?: unknown } }).m.createdAt === 'string')
-        : [];
-      if (logs.length || meals.length) {
-        useAppStore.setState((s) => ({
-          pendingLogs: [...s.pendingLogs, ...(logs as AppState['pendingLogs'])],
-          pendingMeals: [...s.pendingMeals, ...(meals as AppState['pendingMeals'])],
-        }));
-      }
-    } catch {
-      /* 원본은 BROKEN_KEY 에 남아 있다 */
+    // getItem 이 던지면 '저장본 없음'(null)과 구별한다 — 없음이면 쓸 것이 없고, 실패면 덮으면 안 된다
+    let raw: string | null | undefined;
+    for (let i = 0; i < SALVAGE_MAX_TRIES && raw === undefined; i++) {
+      await sleep(SALVAGE_RETRY_MS[Math.min(i, SALVAGE_RETRY_MS.length - 1)]);
+      raw = await AsyncStorage.getItem(STORE_KEY).catch(() => undefined);
+      // 첫 번째 실패 뒤엔 앱을 열어 둔다(쓰기는 계속 막힌다) — 로고에서 멈추지 않게
+      if (raw === undefined && i === 0) giveUpHydration();
     }
+    if (raw === undefined) {
+      console.warn('[appStore] 기기 저장본을 끝내 읽지 못해 이번 실행은 저장하지 않습니다');
+      return false;
+    }
+    if (raw == null) return true;
+    await keepBroken(raw);
+    const s = salvagePersisted(raw);
+    if (!s) return true; // JSON 이 깨졌다 — 원본은 BROKEN_KEY 에 남아 있다
+    try {
+      useAppStore.setState((cur) => applySalvage(cur, s));
+    } catch (err) {
+      console.warn('[appStore] 살린 기록을 넣지 못했습니다', err);
+    }
+    // 살린 세션 · 몸 계산이 옛 형식이면 여기서 걸러진다(onRehydrateStorage 와 같은 처리)
+    try {
+      useAppStore.getState().pruneSession();
+    } catch {
+      useAppStore.setState({ session: null });
+    }
+    try {
+      const a = useAppStore.getState().analysis;
+      if (a) useAppStore.getState().setAnalysis(a);
+    } catch {
+      useAppStore.setState({ analysis: null });
+    }
+    return true;
   })();
   writeGate = salvage;
-  void salvage.finally(giveUpHydration);
+  void salvage.then((ok) => { if (ok) settleHydration(); }).finally(giveUpHydration);
+}
+
+/** 기기에 남길 칸 — 유실되면 안 되는 것(session/pendingLogs)과, 오프라인 재시작 때 화면을 채울 캐시 */
+function partializeState(s: AppState) {
+  return {
+    ownerUid: s.ownerUid,
+    cachedUser: s.cachedUser,
+    profile: s.profile,
+    plan: s.plan,
+    planDirtyAt: s.planDirtyAt,
+    logs: s.logs.slice(0, 60),
+    weights: s.weights.slice(0, 30),
+    meals: s.meals.slice(0, 60),
+    // 식사 대기열은 기록마다 userId 가 있어 로그아웃 · 계정 바뀜에도 남긴다(pendingLogs 와 같다)
+    pendingMeals: s.pendingMeals,
+    session: s.session,
+    pendingLogs: s.pendingLogs,
+    diet: s.diet,
+    chat: s.chat,
+    syncMarks: s.syncMarks,
+    analysis: s.analysis,
+    project: s.project,
+    checkins: s.checkins,
+    onboardSave: s.onboardSave,
+  };
 }
 
 export const useAppStore = create<AppState>()(
@@ -521,7 +599,8 @@ export const useAppStore = create<AppState>()(
         const uid = get().ownerUid;
         const log = uid ? logFromSession(s, uid) : null;
         if (log && log.totalSets > 0) {
-          set((st) => ({ session: null, pendingLogs: [...st.pendingLogs, log] }));
+          // 같은 시각(완료 저장 중 앱이 꺼져 이미 대기열에 있는 기록)이면 바꿔 넣는다 — 두 번 들어가면 stats 가 두 번 더해졌다(12/21 통합 검수 2 S3-3)
+          set((st) => ({ session: null, pendingLogs: [...st.pendingLogs.filter((l) => l.createdAt !== log.createdAt), log] }));
         } else {
           set({ session: null });
         }
@@ -550,6 +629,7 @@ export const useAppStore = create<AppState>()(
         pendingMeals: [...s.pendingMeals.filter((x) => x.m.createdAt !== op.m.createdAt), op],
       })),
       dropMealOp: (createdAt) => set((s) => ({ pendingMeals: s.pendingMeals.filter((x) => x.m.createdAt !== createdAt) })),
+      dropMealJob: (job) => set((s) => ({ pendingMeals: s.pendingMeals.filter((x) => x !== job) })),
       setSyncMark: (key, at) => set((s) => ({ syncMarks: { ...s.syncMarks, [key]: at } })),
 
       setDiet: (d) => set({ diet: d }),
@@ -588,28 +668,27 @@ export const useAppStore = create<AppState>()(
       // 유실되면 안 되는 것(session/pendingLogs)과, 오프라인 재시작 때 화면을 채울
       // 캐시(cachedUser/profile/plan/logs/weights)를 기기에 남긴다.
       // 캐시는 서버 응답이 오면 덮어쓴다 — 원본은 언제나 서버다.
-      partialize: (s) => ({
-        ownerUid: s.ownerUid,
-        cachedUser: s.cachedUser,
-        profile: s.profile,
-        plan: s.plan,
-        planDirtyAt: s.planDirtyAt,
-        logs: s.logs.slice(0, 60),
-        weights: s.weights.slice(0, 30),
-        meals: s.meals.slice(0, 60),
-        // 식사 대기열은 기록마다 userId 가 있어 로그아웃 · 계정 바뀜에도 남긴다(pendingLogs 와 같다)
-        pendingMeals: s.pendingMeals,
-        session: s.session,
-        pendingLogs: s.pendingLogs,
-        diet: s.diet,
-        chat: s.chat,
-        syncMarks: s.syncMarks,
-        analysis: s.analysis,
-        project: s.project,
-        checkins: s.checkins,
-        onboardSave: s.onboardSave,
-      }),
-      version: 3,
+      partialize: partializeState,
+      version: STORE_VERSION,
+      // 12/21 통합 검수 2 S2-1 — 6초 포기 뒤 늦게 끝난 첫 복원은 그 사이 상태와 합친다(대기열 · 플랜 표시 · 세션을 덮지 않게)
+      merge: (persisted, current) => {
+        const late = hydrationGaveUp && !firstMergeDone;
+        firstMergeDone = true;
+        if (!late) return { ...current, ...(persisted as Partial<AppState>) };
+        const { state, droppedSession } = mergeLateHydration(persisted as Partial<AppState> | undefined, current);
+        // 저장본의 진행 중 운동이 그 사이 시작한 운동에 밀렸다 — 입력한 세트가 있으면 기록 대기열로(pruneSession 과 같은 처리)
+        const uid = state.ownerUid;
+        if (droppedSession && uid) {
+          try {
+            const log = logFromSession(droppedSession, uid);
+            if (log.totalSets > 0 && !state.pendingLogs.some((l) => l.createdAt === log.createdAt)) {
+              state.pendingLogs = [...state.pendingLogs, log];
+            }
+          } catch { /* 옛 형식 세션 — 원본은 저장본에 그대로 있다가 다음 쓰기에 바뀐다 */ }
+        }
+        console.warn('[appStore] 늦게 끝난 복원을 지금 상태와 합쳤습니다');
+        return state;
+      },
       migrate: (persisted, version) => {
         // v1 에는 ownerUid·pendingLogs 가 없었다 — 소유자 불명이므로 폐기한다
         if (version < 2) return { ownerUid: null, session: null, pendingLogs: [], diet: null, chat: [] };
@@ -635,6 +714,8 @@ export const useAppStore = create<AppState>()(
           writeGate = AsyncStorage.getItem(STORE_KEY).then((raw) => (raw ? keepBroken(raw) : undefined)).catch(() => {});
           useAppStore.setState((s) => ({ analysis: null, syncMarks: { ...s.syncMarks, bodyAt: 0 } }));
         }
+        // 저장본을 읽어 합쳤다 — 이제부터 쓴다(막혀 있던 쓰기는 지금 상태로 한 번에 들어간다)
+        settleHydration();
       },
     }
   )

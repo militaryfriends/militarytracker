@@ -17,6 +17,7 @@ import { Plan, WorkoutLog } from '../types';
 import { saveWorkoutLog, findLogByCreatedAt, SaveTimeout } from './workoutService';
 import { savePlan, saveStats } from './authService';
 import { splitLogForRules } from '../utils/logSplit';
+import { decidePlanReconcile } from '../utils/serverTruth';
 import { useAppStore } from '../stores/appStore';
 import { useAuthStore } from '../stores/authStore';
 import { nextStats } from '../utils/stats';
@@ -164,13 +165,20 @@ async function uploadPlan(uid: string, plan: Plan, at: string): Promise<PersistR
  * 서버에서 받은 플랜과 기기 플랜을 맞춘다 — session.ts refreshData 가 setPlan(서버본) 대신 부른다.
  * 기기에서 고친 것이 아직 확인 안 됐고(planDirtyAt), 서버본이 그보다 옛것(updatedAt 이 더 이르거나 없음)이면
  * 기기본을 지키고 다시 올린다. 서버본이 같거나 더 새것이면(다른 기기에서 고침 · 이미 올라감) 서버본을 받는다.
+ * 12/21 통합 검수 2 S1-1 — '같거나 새것'은 서버가 확인한 답(confirmed)일 때만 믿는다. 오프라인 getDoc 은 캐시에
+ * 내 대기 쓰기를 얹어 답해, 올라가지도 않은 수정을 '서버본'으로 보고 표시를 지웠다(그 뒤 앱이 꺼지면 다음 실행에 되돌아갔다).
+ * 판단은 utils/serverTruth.ts decidePlanReconcile(테스트 있음).
  */
-export function reconcileServerPlan(uid: string, server: Plan | null): void {
+export function reconcileServerPlan(uid: string, server: Plan | null, confirmed = true): void {
   const { plan, planDirtyAt, setPlan, clearPlanDirty } = useAppStore.getState();
-  if (planDirtyAt && plan && !(server?.updatedAt && server.updatedAt >= planDirtyAt)) {
+  const act = decidePlanReconcile({
+    dirtyAt: planDirtyAt, hasLocal: !!plan, serverExists: !!server, serverUpdatedAt: server?.updatedAt, confirmed,
+  });
+  if (act === 'keepLocalAndUpload' && plan && planDirtyAt) {
     void uploadPlan(uid, plan, planDirtyAt);
     return;
   }
+  if (act === 'keepLocal') return;
   if (planDirtyAt) clearPlanDirty();
   setPlan(server);
 }

@@ -22,6 +22,8 @@ export function queueMealSave(m: MealRecord): void {
  */
 export async function removeMealEverywhere(m: MealRecord): Promise<'done' | 'queued'> {
   const { removeMeal, addMeal, queueMealOp, dropMealOp } = useAppStore.getState();
+  // 아직 서버에 못 올린(저장 대기 중) 끼니인가 — 지우기 전에 본다
+  const wasPendingSave = useAppStore.getState().pendingMeals.some((x) => x.op === 'save' && x.m.createdAt === m.createdAt);
   removeMeal(m.createdAt);
   try {
     await deleteMeal(m);
@@ -32,6 +34,12 @@ export async function removeMealEverywhere(m: MealRecord): Promise<'done' | 'que
       // 저장 대기 중이던 기록이면 그 저장은 지우기로 바뀐다(같은 createdAt 은 하나만 남는다)
       queueMealOp({ op: 'del', m });
       return 'queued';
+    }
+    // 12/21 통합 검수 2 S3-2 — 저장 대기 중이던 끼니는 서버에 문서가 없어 지우기가 permission-denied 로 온다.
+    // SDK 는 쓰기를 순서대로 보내므로(저장 → 지우기), 거절됐다면 저장도 서버에 없다 — 지운 것과 같다(flushPendingMeals 와 같은 판단)
+    if (wasPendingSave && permanent(e)) {
+      dropMealOp(m.createdAt);
+      return 'done';
     }
     addMeal(m);
     throw e;
@@ -53,17 +61,19 @@ export async function flushPendingMeals(uid: string): Promise<void> {
   try {
     const mine = useAppStore.getState().pendingMeals.filter((x) => x.m.userId === uid);
     for (const job of mine) {
-      const { dropMealOp } = useAppStore.getState();
+      // 12/21 통합 검수 2 S3-1 — 올리는 사이(느린 연결) 같은 끼니가 지워져 대기열이 '지우기'로 바뀌었으면, 이 저장의 성공이
+      // 그 지우기를 빼면 안 된다(재접속 전 앱이 꺼지면 지운 끼니가 되살아났다). 처리한 작업 객체 그대로일 때만 뺀다.
+      const { dropMealJob } = useAppStore.getState();
       try {
         if (job.op === 'save') await writeMeal(job.m);
         else await deleteMeal(job.m);
-        dropMealOp(job.m.createdAt);
+        dropMealJob(job);
       } catch (e) {
         if (e instanceof SaveTimeout) break;
         // 지우기의 permission-denied = 서버에 없는 문서(저장이 끝내 안 올라간 기록) — 지운 것과 같다
         if (permanent(e)) {
           if (job.op === 'save') console.warn('[flushPendingMeals] dropped', (e as FirestoreError)?.code);
-          dropMealOp(job.m.createdAt);
+          dropMealJob(job);
           continue;
         }
         break; // 그 밖(네트워크 등) — 다음 기회에

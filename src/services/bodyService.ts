@@ -115,7 +115,14 @@ export async function uploadLocalWeights(uid: string, weights: readonly WeightRe
     try {
       await withTimeout(setDoc(doc(db, 'weights', id), clean(data)));
       done.push({ ...data, id });
-    } catch {
+    } catch (e) {
+      // 12/21 통합 검수 2 S3-7 — 규칙이 거절한 한 건 때문에 뒤의 체중까지 매번 막혔다. 다시 해도 같은 거절은 건너뛴다
+      // (그 한 건은 기기에 local- 로 남는다 — 지우지 않는다). 오프라인 · 그 밖의 오류는 거기서 멈추고 다음에 다시.
+      const code = (e as { code?: unknown })?.code;
+      if (!(e instanceof SaveTimeout) && (code === 'permission-denied' || code === 'invalid-argument')) {
+        console.warn('[uploadLocalWeights] rejected', code);
+        continue;
+      }
       break;
     }
   }

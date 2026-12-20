@@ -13,6 +13,7 @@ import { httpsCallable } from 'firebase/functions';
 import { auth, db, functions } from './firebase';
 import { User, UserProfile, Plan, UserStats } from '../types';
 import { normalizePlan } from '../utils/planner';
+import { isServerConfirmed } from '../utils/serverTruth';
 import { normalizeSub } from '../utils/subscription';
 import { withTimeout, SaveTimeout } from './workoutService';
 
@@ -209,10 +210,21 @@ export async function saveProfile(uid: string, profile: UserProfile): Promise<vo
   await withTimeout(setDoc(doc(db, 'users', uid), { profile }, { merge: true }));
 }
 
-export async function fetchPlan(uid: string): Promise<Plan | null> {
+/** 서버에서 읽은 플랜 — confirmed 가 false 면 기기 캐시(오프라인) 답이거나 내 대기 쓰기가 얹힌 답이다 */
+export interface FetchedPlan {
+  plan: Plan | null;
+  confirmed: boolean;
+}
+
+/**
+ * 플랜 읽기. getDoc 은 오프라인이면 캐시로 바로 답한다(앱이 느려지지 않는다) — 대신 그 답에는 아직 안 올라간 내 쓰기가
+ * 얹혀 있을 수 있어, '서버에 올라갔다'는 판단(planDirtyAt 지우기)엔 confirmed 를 같이 본다(12/21 통합 검수 2 S1-1, sync.ts).
+ */
+export async function fetchPlan(uid: string): Promise<FetchedPlan> {
   const snap = await getDoc(doc(db, 'plans', uid));
-  if (!snap.exists()) return null;
-  return normalizePlan(snap.data() as Plan);
+  const confirmed = isServerConfirmed(snap.metadata);
+  if (!snap.exists()) return { plan: null, confirmed };
+  return { plan: normalizePlan(snap.data() as Plan), confirmed };
 }
 
 export function onAuthChange(callback: (user: FirebaseUser | null) => void) {

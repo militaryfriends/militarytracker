@@ -31,7 +31,7 @@ import { logOutStore } from './storeIap';
 import { flushPendingLogs, mergePendingIntoLogs, reconcileServerPlan } from './sync';
 import { flushPendingMeals } from './mealSync';
 import { syncHealthWeights } from './health';
-import { fetchActiveProject, fetchCheckins, fetchLatestAnalysis, saveAnalysis } from './bodyService';
+import { fetchActiveProject, fetchCheckins, fetchLatestAnalysis, saveAnalysis, uploadLocalWeights } from './bodyService';
 import { useAuthStore } from '../stores/authStore';
 import { useAppStore, waitForHydration } from '../stores/appStore';
 import { isProSub } from '../utils/subscription';
@@ -426,7 +426,7 @@ export function refreshData(uid: string, opts: { force?: boolean } = {}): Promis
       const auth0 = useAuthStore.getState();
       if (planR.status === 'fulfilled') {
         // 12/21 기기에서 고친 플랜이 아직 서버에 없으면 서버 옛 플랜으로 덮지 않는다(sync.ts)
-        reconcileServerPlan(uid, planR.value);
+        reconcileServerPlan(uid, planR.value.plan, planR.value.confirmed);
         clearPlanRetry();
         auth0.setPlanError(false);
         auth0.setPlanChecked(true);
@@ -452,10 +452,23 @@ export function refreshData(uid: string, opts: { force?: boolean } = {}): Promis
     flushPendingLogs(uid).catch(() => {});
     // 오프라인에서 적은 식사 기록 · 지우기도 같이 올린다(12/21)
     flushPendingMeals(uid).catch(() => {});
+    // 오프라인에서 적어 기기에만 남은 체중(local-)도 — 홈 화면이 켜질 때만 올려, 켤 때 오프라인이면 그 실행 내내 다시 안 올렸다(12/21 통합 검수 2 S3-7)
+    uploadPendingWeights(uid, g);
     // 건강 앱 체중(켜 둔 사람만) — 서버 체중을 받은 뒤에 해야 이미 있는 것을 다시 쓰지 않는다
     syncHealthWeights(uid).catch(() => {});
   })();
   return entry.done;
+}
+
+/** 기기에만 있는 체중(local-)을 올리고 진짜 id 로 바꾼다 — 홈의 같은 일과 겹쳐도 같은 문서(stableDocId)를 덮을 뿐이다 */
+function uploadPendingWeights(uid: string, g: number): void {
+  const ws = useAppStore.getState().weights;
+  if (!ws.some((w) => w.userId === uid && w.id?.startsWith('local-'))) return;
+  uploadLocalWeights(uid, ws).then((up) => {
+    if (!up.length || g !== gen) return;
+    const st = useAppStore.getState();
+    st.setWeights(mergeByCreatedAt(up, st.weights, Math.max(WEIGHTS_KEEP, st.weights.length)));
+  }).catch(() => {});
 }
 
 let planRetryTimer: ReturnType<typeof setTimeout> | null = null;
