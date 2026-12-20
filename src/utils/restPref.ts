@@ -54,6 +54,15 @@ export function nudgePlan(leftSec: number, plannedSec: number, delta: number): {
   return { left: leftSec + delta, planned: nudgedRest(plannedSec, delta) };
 }
 
+/**
+ * 기억해 둘 값(12/21 검수) — 이번 휴식은 마음대로 줄여도, 다음 휴식의 시작값으로 기억하는 것은 권장값의 절반(15초 단위 올림)까지만.
+ * −15초를 '조금 건너뛰기'로 여러 번 눌러도 다음 세트가 15초 휴식으로 시작하지 않게 한다. 늘리는 쪽은 그대로.
+ */
+export function rememberedRest(plannedSec: number, baseSec: number): number {
+  const floor = Math.max(REST_MIN, Math.ceil(baseSec / 2 / REST_STEP) * REST_STEP);
+  return Math.max(plannedSec, floor);
+}
+
 /** 모양이 맞는 값만 남긴 사본(계정 하나) */
 const cleanPrefs = (prefs: RestPrefs): RestPrefs => {
   const out: RestPrefs = {};

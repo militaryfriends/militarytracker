@@ -1,8 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  mergeRest, nudgePlan, nudgedRest, prefsOf, restFor, validRest, withRest, withoutRest, REST_MAX, REST_MIN,
-} from '../restPref';
+  mergeRest, nudgePlan, nudgedRest, prefsOf, restFor, validRest, withRest, withoutRest, REST_MAX, REST_MIN, rememberedRest } from '../restPref';
 
 test('휴식 — 기억한 값이 없으면 권장값, 있으면 그 값', () => {
   assert.equal(restFor({}, 'bench', 120), 120);
@@ -89,4 +88,12 @@ test('저장본 합치기 — 계정 · 종목마다 나중 값이 이기고, �
   assert.deepEqual(mergeRest(saved, undefined), saved);
   assert.deepEqual(mergeRest('broken', { u1: { bench: 'x', curl: 75 }, u2: 7, u4: {} }), { u1: { curl: 75 } });
   assert.deepEqual(mergeRest(null, null), {});
+});
+
+test('rememberedRest — 기억은 권장값의 절반 아래로 내려가지 않는다(늘리는 쪽은 그대로)', () => {
+  assert.equal(rememberedRest(15, 90), 45);
+  assert.equal(rememberedRest(60, 90), 60);
+  assert.equal(rememberedRest(120, 90), 120);
+  assert.equal(rememberedRest(15, 75), 45);
+  assert.equal(rememberedRest(15, 30), 15);
 });
