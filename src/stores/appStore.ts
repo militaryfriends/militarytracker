@@ -288,6 +288,12 @@ const hydrationSettledP = new Promise<void>((resolve) => {
 });
 /** 첫 복원 합치기가 끝났는가 — 포기 뒤 늦게 끝난 첫 복원만 합치기로(웹 다른 창 다시 읽기는 기본 병합) */
 let firstMergeDone = false;
+/**
+ * 저장본 버전이 달라 migrate 를 거쳤다(12/21 통합 검수 S2-1) — persist 는 이때 합친 상태를 **한 번 쓰고 그 쓰기를 기다린 다음에야**
+ * 복원 끝 신호(onRehydrateStorage)를 보낸다. 그 쓰기까지 '복원이 끝날 때까지' 기다리게 하면 서로 기다려 영영 안 끝난다
+ * (로고 6초 + 그 실행 내내 기기 저장이 안 됨). 그래서 합치기 뒤의 그 첫 쓰기 한 번은 기다리지 않고 바로 쓴다.
+ */
+let migrateWritePending = false;
 /** 복원 오류 때 한 번은 다시 읽어 본다(일시 입출력 오류) */
 let hydrationRetried = false;
 
@@ -310,7 +316,10 @@ function safeJSONStorage<S>(): PersistStorage<S> {
       }
     },
     setItem: async (name, value) => {
-      if (!hydrationSettled) {
+      if (!hydrationSettled && migrateWritePending && firstMergeDone) {
+        // migrate 뒤 persist 가 합친 상태를 쓰는 것 — 저장본과 이미 합쳐진 값이라 바로 써도 된다(위 migrateWritePending 설명)
+        migrateWritePending = false;
+      } else if (!hydrationSettled) {
         await hydrationSettledP;
         // 기다린 사이 상태가 바뀌었다(늦은 복원 합치기 포함) — 그때 값이 아니라 지금 값을 쓴다
         value = { state: partializeState(useAppStore.getState()), version: STORE_VERSION } as unknown as StorageValue<S>;
@@ -787,6 +796,7 @@ export const useAppStore = create<AppState>()(
         return state;
       },
       migrate: (persisted, version) => {
+        migrateWritePending = true;
         // v1 에는 ownerUid·pendingLogs 가 없었다 — 소유자 불명이므로 폐기한다
         if (version < 2) return { ownerUid: null, session: null, pendingLogs: [], diet: null, chat: [] };
         // v2 → v3: 캐시 필드가 추가됐을 뿐이라 그대로 쓴다.
