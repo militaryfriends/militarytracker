@@ -1,7 +1,8 @@
 /**
  * 생체 인증의 두 가지 자동 동작(앱 전용, 1.1.1 빌드부터 — src/services/biometric.ts).
  *  · 앱 잠금: 설정에서 켠 사람만. 앱을 켰을 때(자동 로그인)와 5분 넘게 나갔다 돌아왔을 때 화면을 가리고 묻는다.
- *    방금 직접 로그인했거나 운동 중(/routine)이면 묻지 않는다. 기기에서 생체 인증이 사라졌으면 잠금을 끈다(갇히지 않게).
+ *    방금 직접 로그인했거나 운동 중이면 묻지 않는다 — 운동 중 = /routine 화면(유산소 타이머 등), 또는 최근에 세트를 건드렸거나
+ *    휴식 타이머가 도는 운동 세션 · 방금 끝낸 결과 화면(utils/appLockExempt.ts). 기기에서 생체 인증이 사라졌으면 잠금을 끈다(갇히지 않게).
  *  · 생체 로그인 안내: 비밀번호로 로그인한 직후 한 번 — [켜기] [나중에](90일 뒤 한 번 더) [다시 보지 않기].
  * 가림막은 로그인 화면처럼 항상 다크(D 팔레트).
  */
@@ -20,6 +21,7 @@ import {
 } from '../services/biometric';
 import { t as tx } from '../i18n';
 import { euRoOf, eulReulOf } from '../utils/josa';
+import { lockExempt } from '../utils/appLockExempt';
 
 export function BioGate() {
   const uid = useAuthStore((s) => s.user?.uid);
@@ -68,9 +70,11 @@ export function BioGate() {
       if (st !== 'active') return;
       const away = leftAt.current ? Date.now() - leftAt.current : 0;
       leftAt.current = null;
-      // 운동 중 · 운동 결과 화면에서는 잠그지 않는다(12/21 — 쉬는 동안 다른 앱을 보고 오면 세트마다 잠금이 떴다)
+      // 운동 중 · 운동 결과 화면에서는 잠그지 않는다(12/21 — 쉬는 동안 다른 앱을 보고 오면 세트마다 잠금이 떴다).
+      // 단 세션이 남아 있기만 한 것은 운동 중이 아니다(12/21 5차 · 통11 — 시작만 해 두고 방치하면 최대 12시간 잠금이 안 걸렸다):
+      // 최근(30분 안)에 세트를 건드렸거나 휴식 타이머가 돌 때, 방금 끝낸 결과 화면일 때만(utils/appLockExempt.ts)
       const app = useAppStore.getState();
-      if (!useAuthStore.getState().user || away < LOCK_AFTER_MS || path.current.startsWith('/routine') || app.session || app.summary) return;
+      if (!useAuthStore.getState().user || away < LOCK_AFTER_MS || path.current.startsWith('/routine') || lockExempt(app.session, app.summary, Date.now())) return;
       appLockOn().then((on) => { if (on) { setLocked(true); unlock(); } });
     });
     return () => sub.remove();

@@ -38,6 +38,7 @@ import { isProSub } from '../utils/subscription';
 import { OFFER_LABEL, waitlistOffer } from '../utils/waitlistOffer';
 import { showAlert } from '../utils/alert';
 import { latestServerCreatedAt, mergeByCreatedAt, replaceWithFresh, userSignature } from '../utils/merge';
+import { isRecentAccount, onboardFirst, onboardedKey } from '../utils/newAccount';
 import type { User } from '../types';
 import { t } from '../i18n';
 
@@ -54,8 +55,6 @@ const LAST_LOGIN_EVERY_MS = 12 * 60 * 60 * 1000;
 const FIRST_SNAPSHOT_TIMEOUT_MS = 8_000;
 /** 서버가 "문서 없음"이라 해도 가입 화면의 setDoc 이 곧 도착할 수 있다 — 그만큼 기다렸다가 만든다 */
 const ENSURE_DELAY_MS = 1_500;
-/** 가입한 지 이 안이면 서버 답 없이 열 때 온보딩부터(12/21 — 새 소셜 가입자가 빈 홈으로 가던 것) */
-const NEW_ACCOUNT_MS = 10 * 60 * 1000;
 /** 기기에 플랜이 없는데 서버 플랜 읽기가 실패하면 이 간격으로 다시 읽는다(12/21) */
 const PLAN_RETRY_MS = [5_000, 15_000, 30_000, 60_000];
 
@@ -72,6 +71,8 @@ interface Live {
   greeted: boolean;
   /** 서버가 '사용자 문서 없음'을 확인했다 = 온보딩 전 계정(12/21) */
   serverMissing: boolean;
+  /** 이 기기에서 이 계정이 온보딩을 끝낸 것을 본 적이 있다(12/21 5차 · 통14, utils/newAccount.ts) — 방금 가입한 계정을 서버 답 없이 열 때만 쓴다 */
+  onboardedHere: boolean;
   fallback: ReturnType<typeof setTimeout> | null;
   ensureTimer: ReturnType<typeof setTimeout> | null;
 }
@@ -108,9 +109,17 @@ export async function startSession(fu: FirebaseUser): Promise<void> {
   // 아직 못 올린 운동 기록을 목록에 먼저 보인다
   mergePendingIntoLogs(fu.uid);
 
+  // 방금 가입한 계정인데 기기에 사용자 문서가 없다(로그아웃했다 다시 들어옴) — 서버 답이 늦으면 온보딩부터 열린다.
+  // 이 기기에서 온보딩을 끝낸 것을 본 적이 있는지 먼저 읽어 둔다(12/21 5차 · 통14). 그 밖의 계정은 읽지 않는다
+  let onboardedHere = false;
+  if (!(cached && cached.uid === fu.uid) && isRecentAccount(fu.metadata?.creationTime, Date.now())) {
+    onboardedHere = (await AsyncStorage.getItem(onboardedKey(fu.uid)).catch(() => null)) === '1';
+    if (g !== gen) return;
+  }
+
   live = {
     gen: g, uid: fu.uid, fu, unsub: null, dead: false, seenDoc: false, greeted: false, serverMissing: false,
-    fallback: null, ensureTimer: null,
+    onboardedHere, fallback: null, ensureTimer: null,
   };
   if (!useAuthStore.getState().isInitialized || useAuthStore.getState().user?.uid !== fu.uid) {
     live.fallback = setTimeout(() => openWithoutServer(g), FIRST_SNAPSHOT_TIMEOUT_MS);
@@ -195,6 +204,8 @@ export async function deleteUserAccount(): Promise<void> {
   // 삭제가 끝났을 때만 — 이 계정이 기억해 둔 휴식(기기에만 있다)도 지운다(12/21 검수 S3-3).
   // 로그아웃 · 계정 전환(resetAll · setOwner)에서는 남긴다 — 다시 들어오면 그대로여야 한다.
   if (uid) useAppStore.getState().forgetRestOf(uid);
+  // '온보딩을 끝냈다'는 기기 표시도 같이 지운다(12/21 5차 · 통14)
+  if (uid) forgetOnboarded(uid);
 }
 
 // ─── 사용자 문서 구독 ─────────────────────────────────────────────────────
@@ -238,6 +249,11 @@ function listen(l: Live) {
       if (l.fallback) { clearTimeout(l.fallback); l.fallback = null; }
       const u = normalizeUser(l.uid, data);
       applyUser(u);
+      // '온보딩을 끝냈다'를 기기에 적어 둔다(12/21 5차 · 통14). 이 표시는 방금 가입한 계정을 열 때만 읽으므로,
+      // 적는 것도 방금 가입한 계정일 때만(그 밖의 계정은 저장소를 건드리지 않는다).
+      // 아직 서버에 안 올라간 내 쓰기(온보딩 완료 직후)도 적는다 — 기기 캐시(cachedUser)가 같은 문서를 믿는 것과 같고,
+      // 서버가 확인해 줄 때는 내용이 같아 알림이 다시 오지 않는다. 쓰기가 거절되면 되돌아간 문서가 와서 지운다
+      if (isRecentAccount(l.fu.metadata?.creationTime, Date.now())) rememberOnboarded(l.uid, u.onboardingDone === true);
       if (!l.greeted && !snap.metadata.hasPendingWrites) {
         l.greeted = true;
         greet(u);
@@ -252,6 +268,25 @@ function listen(l: Live) {
       openWithoutServer(g);
     }
   );
+}
+
+/** 마지막으로 기기에 적은 값 — 같은 값이면 다시 쓰지 않는다(문서 알림마다 저장소를 건드리지 않게) */
+let onboardedMemo: { uid: string; done: boolean } | null = null;
+
+/**
+ * 이 기기에서 이 계정이 온보딩을 끝냈는지를 기기에 적어 둔다(12/21 5차 · 통14, utils/newAccount.ts).
+ * appStore 가 아니라 계정별 열쇠로 따로 둔다 — 로그아웃(resetAll)해도 남아야 다시 로그인할 때 쓸 수 있다.
+ * 온보딩 전인 문서가 오면 지운다(완료 쓰기가 서버에서 거절돼 되돌아간 경우 등). 저장 실패는 무시한다(표시가 없으면 예전 동작).
+ */
+function rememberOnboarded(uid: string, done: boolean) {
+  if (onboardedMemo?.uid === uid && onboardedMemo.done === done) return;
+  onboardedMemo = { uid, done };
+  (done ? AsyncStorage.setItem(onboardedKey(uid), '1') : AsyncStorage.removeItem(onboardedKey(uid))).catch(() => {});
+}
+
+function forgetOnboarded(uid: string) {
+  if (onboardedMemo?.uid === uid) onboardedMemo = null;
+  AsyncStorage.removeItem(onboardedKey(uid)).catch(() => {});
 }
 
 /** 화면에 보이는 값과 다를 때만 바꾼다 (lastLoginAt 만 바뀐 알림은 다시 그리지 않는다) */
@@ -370,6 +405,8 @@ function scheduleEnsure(l: Live) {
  * 캐시가 없으면 온보딩 여부를 알 수 없으므로 완료로 보고 홈으로 보낸다.
  * 단 서버가 '문서 없음'을 확인했거나 방금 가입한 계정이면 온보딩부터(12/21 — 새 소셜 가입자가 문서 만들기에 실패하면
  * 온보딩을 건너뛰고 빈 홈으로 갔다). 문서가 나중에 오면 구독이 고친다.
+ * 방금 가입한 계정이어도 이 기기에서 온보딩을 끝낸 것을 본 적이 있으면 홈으로(12/21 5차 · 통14 — 가입 10분 안에
+ * 로그아웃했다 다시 들어오면 문서가 올 때까지 온보딩이 다시 열렸다). 판단은 utils/newAccount.ts.
  */
 function openWithoutServer(g: number) {
   if (!isCurrent(g) || !live) return;
@@ -381,8 +418,10 @@ function openWithoutServer(g: number) {
   }
   const cached = useAppStore.getState().cachedUser;
   const now = new Date().toISOString();
-  const created = Date.parse(fu.metadata?.creationTime ?? '');
-  const fresh = live.serverMissing || (Number.isFinite(created) && Date.now() - created < NEW_ACCOUNT_MS);
+  const fresh = onboardFirst(
+    { serverMissing: live.serverMissing, creationTime: fu.metadata?.creationTime, onboardedHere: live.onboardedHere },
+    Date.now(),
+  );
   setUser(
     cached && cached.uid === fu.uid
       ? cached
