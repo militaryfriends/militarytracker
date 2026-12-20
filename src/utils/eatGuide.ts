@@ -179,6 +179,8 @@ export interface BrandGuide {
   shares: { it: EatItem; grams: number; kcal: number; p: number | null; eighths: number | null }[];
   /** 단백질 값이 없는 브랜드(열량만 공개) */
   noProtein: boolean;
+  /** 종류별(사이드 · 음료 · 디저트) 가벼운 3 · 무거운 3 — 그 종류가 6개 이상일 때만 */
+  extremes: { k: 's' | 'd' | 't'; light: EatItem[]; heavy: EatItem[] }[];
 }
 
 const FRIES = /감자튀김|후렌치\s*후라이|프라이|포테이토|포테이트/;
@@ -296,7 +298,13 @@ export function guideBrand(brand: { c: BrandCat; items: EatItem[] }, b: Budget, 
   const shares = uniqByName(shared.slice().sort((x, y) => density(y) - density(x) || x.kcal / x.g - y.kcal / y.g))
     .slice(0, 5).map((it) => shareOf(it, b)).filter((x): x is NonNullable<typeof x> => !!x);
 
-  return { picks, light, heavy, sauceLight, sauceHeavy, breads, addOn, zeroSwap, shares, noProtein };
+  const extremes = (['s', 'd', 't'] as const).flatMap((k) => {
+    const xs = uniqByName(items.filter((it) => it.k === k && !it.per100 && !it.whole)).sort((x, y) => x.kcal - y.kcal);
+    if (xs.length < 6 || xs[xs.length - 1].kcal <= xs[0].kcal) return [];
+    return [{ k, light: xs.slice(0, 3), heavy: xs.slice(-3).reverse() }];
+  });
+
+  return { picks, light, heavy, sauceLight, sauceHeavy, breads, addOn, zeroSwap, shares, noProtein, extremes };
 }
 
 // ─── 집밥 · 자취 · 편의점 ────────────────────────────────────────────────────

@@ -361,7 +361,7 @@ export default function EatScreen() {
               </>
             )}
 
-            {(guide.addOn || guide.zeroSwap || guide.breads.length > 0 || guide.sauceLight.length > 0) && <Text style={s.h}>알고 고르기</Text>}
+            {(guide.addOn || guide.zeroSwap || guide.breads.length > 0 || guide.sauceLight.length > 0 || guide.extremes.length > 0) && <Text style={s.h}>알고 고르기</Text>}
             {guide.addOn ? (
               <Text style={s.fact}>
                 {guide.addOn.drink
@@ -383,6 +383,16 @@ export default function EatScreen() {
                 <Text style={s.fact}>{t('무거운 소스 {v}', { v: guide.sauceHeavy.map((x) => `${x.n} ${num(x.kcal)}`).join(' · ') })}</Text>
               </>
             ) : null}
+
+            {guide.extremes.map((x) => {
+              const k = x.k === 's' ? tr('사이드') : x.k === 'd' ? tr('음료') : brand.c === 'bakery' ? tr('빵 · 디저트') : tr('디저트');
+              return (
+                <View key={x.k}>
+                  <Text style={s.fact}>{t('{k} 가벼운 순 — {v}', { k, v: x.light.map((it) => `${it.n} ${num(it.kcal)}`).join(' · ') })}</Text>
+                  <Text style={s.fact}>{t('{k} 무거운 순 — {v}', { k, v: x.heavy.map((it) => `${it.n} ${num(it.kcal)}`).join(' · ') })}</Text>
+                </View>
+              );
+            })}
 
             {guide.heavy.length > 0 && (
               <>

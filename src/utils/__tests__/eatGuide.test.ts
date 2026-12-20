@@ -117,6 +117,20 @@ test('치킨 · 피자 — 나눠 먹는 메뉴는 이번 끼니 기준에 맞�
   assert.equal(s.kcal, 600);
 });
 
+test('카페 · 베이커리 — 음료 · 디저트의 가벼운 것과 무거운 것', () => {
+  const bud = mealBudget(1900, 150, '간식', 0, 'cut');
+  const sb = guideBrand(brand('스타벅스'), bud, 'cut');
+  const d = sb.extremes.find((x) => x.k === 'd')!;
+  if (show) console.log('스타벅스 음료', d.light.map((x) => `${x.n} ${x.kcal}`).join(' / '), '|', d.heavy.map((x) => `${x.n} ${x.kcal}`).join(' / '));
+  assert.equal(d.light.length, 3);
+  assert.ok(d.heavy[0].kcal > d.light[2].kcal);
+  assert.ok(d.heavy[0].kcal >= d.heavy[1].kcal && d.light[0].kcal <= d.light[1].kcal);
+  const pb = guideBrand(brand('파리바게뜨'), bud, 'cut');
+  assert.ok(pb.extremes.some((x) => x.k === 't'));
+  // 종류가 6개 미만이면 만들지 않는다(가벼운 3과 무거운 3이 겹치지 않게)
+  assert.equal(guideBrand(brand('맘스터치'), bud, 'cut').extremes.some((x) => x.k === 's'), false);
+});
+
 test('한솥 — 단백질이 없는 표는 열량만으로 고르고 그렇게 알린다', () => {
   const g = guideBrand(brand('한솥도시락'), mealBudget(2000, 150, '점심', 0, 'cut'), 'cut');
   if (show) g.picks.forEach((c) => console.log('  한솥', line(c)));
