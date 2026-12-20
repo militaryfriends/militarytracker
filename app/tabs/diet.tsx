@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import {
   View, ScrollView, StyleSheet, ActivityIndicator,
 } from 'react-native';
@@ -20,7 +20,9 @@ import { localDate } from '../../src/services/workoutService';
 import { SourcesLink } from '../../src/components/SourcesLink';
 import { TabFade } from '../../src/components/TabBar';
 import { t, tr } from '../../src/i18n';
-import { deleteMeal, syncMeals } from '../../src/services/mealService';
+import { syncMeals } from '../../src/services/mealService';
+import { flushPendingMeals, pendingMealMarks, removeMealEverywhere } from '../../src/services/mealSync';
+import { hasAiConsent } from '../../src/services/aiConsent';
 import type { MealRecord } from '../../src/types';
 
 /** 이 일수가 지나면 식단을 다시 구성하도록 권유한다 */
@@ -55,7 +57,8 @@ export default function DietScreen() {
   const canPhoto = can('photo_meal');
   const meals = useAppStore((s) => s.meals);
   const setMeals = useAppStore((s) => s.setMeals);
-  const removeMeal = useAppStore((s) => s.removeMeal);
+  // 누르면 그 끼니의 음식별 양 · kcal · 단백질을 펼친다(12/21 — 누르자마자 삭제 확인창이 뜨던 것)
+  const [open, setOpen] = useState<string | null>(null);
   const today = localDate();
   const todayMeals = meals.filter((m) => m.date === today && m.userId === user?.uid);
   const eaten = todayMeals.reduce((a, m) => a + m.kcal, 0);
@@ -65,7 +68,11 @@ export default function DietScreen() {
     const uid = user?.uid;
     if (!uid) return;
     let live = true;
-    void syncMeals(uid, useAppStore.getState().meals).then((ms) => { if (live && ms) setMeals(ms); });
+    // 기기 대기열(오프라인 저장 · 지우기)을 먼저 올리고 서버와 맞춘다(12/21)
+    void flushPendingMeals(uid)
+      .catch(() => {})
+      .then(() => syncMeals(uid, useAppStore.getState().meals, 60, pendingMealMarks(uid)))
+      .then((ms) => { if (live && ms) setMeals(ms); });
     return () => { live = false; };
   }, [user?.uid, setMeals]));
 
@@ -75,8 +82,10 @@ export default function DietScreen() {
       {
         text: '지우기', style: 'destructive',
         onPress: () => {
-          removeMeal(m.createdAt);
-          deleteMeal(m).catch(() => showAlert('지우지 못했어요', '연결을 확인하고 다시 해 주세요.'));
+          setOpen(null);
+          removeMealEverywhere(m)
+            .then((r) => { if (r === 'queued') showAlert('지웠어요', '연결이 돌아오면 서버에서도 지워요.'); })
+            .catch(() => showAlert('지우지 못했어요', '잠시 후 다시 해 주세요.'));
         },
       },
     ]);
@@ -98,6 +107,8 @@ export default function DietScreen() {
       // 진행 중인 프로젝트가 있으면 서버가 지금 단계의 칼로리 · 끼니별 숫자를 정한다
       const next = await generateDiet(profile, st ?? undefined, bodyProject?.status === 'active' ? { projectId: bodyProject.id } : undefined);
       if (next.src === 'AI' || !diet) setDiet({ ...next, createdAt: new Date().toISOString() });
+      // AI 동의를 거절한 경우는 연결 문제가 아니다(12/21 검수 S3-10)
+      else if (!(await hasAiConsent())) showAlert('AI 동의가 필요해요', '내 몸 › 설정에서 동의하면 조건에 맞게 새로 구성해요.');
       else showAlert('연결 실패', '식단을 새로 구성하지 못했습니다. 기존 식단을 유지합니다.');
     } catch (e) {
       // 화면을 띄워 둔 사이에 구독이 끝난 경우
@@ -197,7 +208,6 @@ export default function DietScreen() {
         {/* 오늘 먹은 것 — 사진으로 기록(맥스). 숫자는 서버 표로 계산한 추정값 */}
         <View style={s.sectionRow}>
           <Text style={s.sectionLabel}>오늘 먹은 것</Text>
-          {!canPhoto && <ProBadge style={{ marginBottom: 12 }} label="맥스" />}
         </View>
         {todayMeals.length > 0 && (
           <View style={s.eatCard}>
@@ -211,22 +221,53 @@ export default function DietScreen() {
                 : t('목표보다 약 {n}kcal 더 먹었어요 · 단백질 {p}g / {pt}g', { n: (eaten - st.kcal).toLocaleString(), p: eatenP, pt: st.protein })}
             </Text>
             <View style={s.eatBar}><View style={[s.eatFill, { width: `${Math.min(100, Math.round((eaten / Math.max(1, st.kcal)) * 100))}%` }]} /></View>
-            {todayMeals.map((m) => (
-              <PressableScale key={m.createdAt} scaleTo={PRESS_SCALE.card} style={s.eatRow} onLongPress={() => askDelete(m)} onPress={() => askDelete(m)}
-                accessibilityRole="button" accessibilityHint={t('누르면 지울 수 있어요')}>
-                <Text style={s.eatT}>{m.t}</Text>
-                <Text style={s.eatItems} numberOfLines={1}>{m.items.map((i) => tr(i.n)).join(', ')}</Text>
-                <Text style={s.eatK}>{t('{n}kcal', { n: m.kcal.toLocaleString() })}</Text>
-              </PressableScale>
-            ))}
+            {todayMeals.map((m) => {
+              const on = open === m.createdAt;
+              return (
+                <View key={m.createdAt}>
+                  <PressableScale scaleTo={PRESS_SCALE.card} style={s.eatRow} onPress={() => setOpen(on ? null : m.createdAt)}
+                    accessibilityRole="button" accessibilityState={{ expanded: on }} accessibilityHint={t('누르면 음식별 양과 칼로리를 볼 수 있어요')}>
+                    <Text style={s.eatT}>{m.t}</Text>
+                    <Text style={s.eatItems} numberOfLines={1}>{m.items.map((i) => tr(i.n)).join(', ')}</Text>
+                    <Text style={s.eatK}>{t('{n}kcal', { n: m.kcal.toLocaleString() })}</Text>
+                    <Ionicons name={on ? 'chevron-up' : 'chevron-down'} size={14} color={colors.muted} />
+                  </PressableScale>
+                  {on && (
+                    <View style={s.eatDetail}>
+                      {m.items.map((i, j) => (
+                        <View key={j} style={s.eatItemRow}>
+                          <Text style={s.eatItemName} numberOfLines={1}>{tr(i.n)}</Text>
+                          <Text style={s.eatItemQty}>{`${Number.isInteger(i.q) ? i.q : i.q.toFixed(1)}${tr(i.u)}`}</Text>
+                          <Text style={s.eatItemNum}>{t('{kcal}kcal · 단백질 {p}g', { kcal: i.kcal, p: i.p })}</Text>
+                        </View>
+                      ))}
+                      <PressableScale style={s.eatDel} onPress={() => askDelete(m)} accessibilityRole="button" accessibilityLabel={t('이 기록 지우기')}>
+                        <Ionicons name="trash-outline" size={14} color={colors.muted} />
+                        <Text style={s.eatDelTxt}>이 기록 지우기</Text>
+                      </PressableScale>
+                    </View>
+                  )}
+                </View>
+              );
+            })}
           </View>
         )}
-        <PressableScale scaleTo={PRESS_SCALE.card} style={s.photoBtn} onPress={() => router.push(canPhoto ? '/meal' : '/subscribe?f=photo_meal')}
+        <PressableScale scaleTo={PRESS_SCALE.card} style={[s.photoBtn, { marginBottom: 10 }]} onPress={() => router.push(canPhoto ? '/meal' : '/subscribe?f=photo_meal')}
           accessibilityRole="button">
           <Ionicons name="camera-outline" size={20} color={colors.ink} />
           <View style={{ flex: 1 }}>
             <Text style={s.linkTitle}>사진으로 기록</Text>
             <Text style={s.linkSub}>{canPhoto ? t('찍으면 음식 · 양을 어림해 칼로리를 추정해요') : t('맥스 요금제 — 찍으면 칼로리를 추정해 기록해요')}</Text>
+          </View>
+          <Text style={s.basisChev}>›</Text>
+        </PressableScale>
+
+        {/* 식사 가이드(12/21) — 집밥 · 자취 · 편의점 · 프랜차이즈 · 식당에서 이번 끼니에 뭘 얼마나. 고른 조합은 그대로 기록된다 */}
+        <PressableScale scaleTo={PRESS_SCALE.card} style={s.photoBtn} onPress={() => router.push('/eat')} accessibilityRole="button">
+          <Ionicons name="restaurant-outline" size={20} color={colors.ink} />
+          <View style={{ flex: 1 }}>
+            <Text style={s.linkTitle}>어디서 먹어요?</Text>
+            <Text style={s.linkSub}>{t('집밥 · 편의점 · 프랜차이즈에서 내 기준에 맞는 조합을 골라 기록해요')}</Text>
           </View>
           <Text style={s.basisChev}>›</Text>
         </PressableScale>
@@ -329,6 +370,13 @@ const s = themed(() => StyleSheet.create({
   eatT: { fontSize: 12, fontWeight: '700', color: colors.muted, width: 34 },
   eatItems: { flex: 1, fontSize: 13.5, color: colors.ink },
   eatK: { fontFamily: FONT.num, fontSize: 15, color: colors.ink },
+  eatDetail: { paddingLeft: 44, paddingBottom: 10, gap: 6 },
+  eatItemRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  eatItemName: { flex: 1, fontSize: 12.5, color: colors.mid },
+  eatItemQty: { fontFamily: FONT.num, fontSize: 13, color: colors.mid },
+  eatItemNum: { fontSize: 11.5, color: colors.muted },
+  eatDel: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginTop: 4, paddingVertical: 6 },
+  eatDelTxt: { fontSize: 12, color: colors.muted, fontWeight: '600' },
   photoBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 20, paddingVertical: 14, paddingHorizontal: 16,
     backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line, marginBottom: 22,

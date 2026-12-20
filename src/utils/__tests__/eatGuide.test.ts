@@ -1,0 +1,219 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import raw from '../../data/eatGuide.json';
+import {
+  density, dishRow, fitSet, goalOf, guideBrand, guideSets, mealBudget, rankDishes, rankMains, searchItems, shareOf, sumParts,
+  toItem, toMealItems, toStaple, SLOT_SHARE,
+  type EatData, type EatItem, type Budget, type Combo,
+} from '../eatGuide';
+
+const data = raw as unknown as EatData;
+const brand = (n: string) => {
+  const b = data.brands.find((x) => x.n === n);
+  assert.ok(b, `${n} 이 데이터에 있어야 한다`);
+  return { n: b.n, c: b.c, items: b.i.map(toItem) };
+};
+const show = process.env.EAT_PREVIEW === '1';
+const line = (c: Combo) => `${c.parts.map((x) => `${x.it.n}${x.q !== 1 ? `×${x.q}` : ''}`).join(' + ')} = ${c.kcal}kcal · ${c.p ?? '?'}g${c.over ? ` (+${c.over})` : ''} [${c.tag}]`;
+
+test('끼니 몫의 합은 1', () => {
+  assert.equal(Math.round(Object.values(SLOT_SHARE).reduce((a, n) => a + n, 0) * 100), 100);
+});
+
+test('방향 — 목표 kcal 과 유지 kcal 로 가른다', () => {
+  assert.equal(goalOf(1800, 2300), 'cut');
+  assert.equal(goalOf(2600, 2300), 'gain');
+  assert.equal(goalOf(2300, 2330), 'keep');
+  assert.equal(goalOf(0, 0), 'keep');
+});
+
+test('이번 끼니 기준 — 남은 양이 적으면 줄이고, 증량은 줄이지 않는다', () => {
+  assert.deepEqual(mealBudget(2000, 140, '점심'), { slot: '점심', kcal: 700, p: 49, capped: false, full: false });
+  const capped = mealBudget(2000, 140, '저녁', 1600, 'cut');
+  assert.equal(capped.kcal, 400);
+  assert.equal(capped.capped, true);
+  const full = mealBudget(2000, 140, '저녁', 2100, 'cut');
+  assert.equal(full.full, true);
+  assert.equal(full.kcal, 300);
+  assert.equal(mealBudget(3000, 180, '저녁', 2800, 'gain').kcal, 900);
+  // 남은 양이 아주 적어도 끼니 몫의 절반 밑으로는 내리지 않는다(추천이 비지 않게)
+  assert.equal(mealBudget(2000, 140, '점심', 1900, 'cut').kcal, 350);
+});
+
+test('데이터 — 값이 말이 되는 범위', () => {
+  assert.ok(data.brands.length >= 100);
+  for (const b of data.brands) {
+    assert.ok(b.i.length >= 12, `${b.n} 메뉴 수`);
+    for (const r of b.i) {
+      assert.ok(typeof r[0] === 'string' && r[0].length > 0);
+      assert.ok(r[1] >= 0 && r[1] < 8000, `${b.n} ${r[0]} kcal ${r[1]}`);
+      assert.ok(r[2] === null || (r[2] >= 0 && r[2] < 700), `${b.n} ${r[0]} 단백질 ${r[2]}`);
+      // 단백질 4kcal/g — 단백질 열량이 전체 열량보다 크게 넘으면 표가 틀린 것(반올림 여유 30%)
+      if (r[2] != null && r[1] > 50) assert.ok(r[2] * 4 <= r[1] * 1.3, `${b.n} ${r[0]} 단백질 ${r[2]}g 이 ${r[1]}kcal 에 비해 많다`);
+    }
+  }
+  for (const k of Object.keys(data.staples)) assert.ok(data.staples[k][1] >= 0);
+  for (const kind of ['home', 'solo', 'cvs'] as const) {
+    for (const s of data.sets[kind]) for (const [key] of s[2]) assert.ok(data.staples[key], `${kind} 조합의 재료 ${key}`);
+  }
+});
+
+test('롯데리아 감량 — 기준 안에서 단백질 많은 버거가 먼저, 세트로 더하면 얼마인지 계산된다', () => {
+  const b = brand('롯데리아');
+  const bud = mealBudget(1900, 150, '점심', 0, 'cut');
+  const g = guideBrand(b, bud, 'cut');
+  if (show) { console.log('롯데리아 감량', bud.kcal); g.picks.forEach((c) => console.log('  ', line(c))); console.log('  가벼운', g.light.map((x) => `${x.n} ${x.kcal}`).join(' / '), '| 무거운', g.heavy.map((x) => `${x.n} ${x.kcal}`).join(' / ')); console.log('  addOn', g.addOn && `${g.addOn.side.n}+${g.addOn.drink?.n} +${g.addOn.kcal}`, 'zero', g.zeroSwap && g.zeroSwap.save); }
+  assert.ok(g.picks.length >= 2);
+  assert.ok(g.picks[0].kcal <= bud.kcal, '첫 추천은 기준 안');
+  const ranked = rankMains(b.items, bud, 'cut');
+  assert.ok(density(ranked[0]) >= density(ranked[1]) || ranked[1].kcal > bud.kcal);
+  assert.equal(g.heavy[0].kcal >= g.heavy[1].kcal, true);
+});
+
+test('맥도날드 — 감자튀김 + 콜라 더하기 · 제로로 바꾸기가 표 값으로 나온다', () => {
+  const b = brand('맥도날드');
+  const bud = mealBudget(2000, 150, '점심', 0, 'cut');
+  const g = guideBrand(b, bud, 'cut');
+  if (show) { console.log('맥도날드 감량', bud.kcal); g.picks.forEach((c) => console.log('  ', line(c))); console.log('  addOn', g.addOn && `${g.addOn.side.n}+${g.addOn.drink?.n} +${g.addOn.kcal}`, 'zero', g.zeroSwap && `${g.zeroSwap.from.n}→${g.zeroSwap.to.n} -${g.zeroSwap.save}`); }
+  assert.ok(g.addOn && g.addOn.drink, '감자튀김 + 콜라');
+  assert.equal(g.addOn!.kcal, g.addOn!.side.kcal + g.addOn!.drink!.kcal);
+  assert.ok(g.picks.every((c) => !/모닝|머핀/.test(c.parts[0].it.n)), '점심에 아침 메뉴를 권하지 않는다');
+  assert.ok(g.zeroSwap && g.zeroSwap.save > 0);
+  assert.ok(g.picks[0].parts.some((x) => x.it.k === 'd' && x.it.kcal <= 5), '추천 조합의 음료는 0kcal');
+});
+
+test('서브웨이 감량 — 메인 + 가벼운 소스, 빵 차이 · 무거운 소스가 표로 나온다', () => {
+  const b = brand('서브웨이');
+  const bud = mealBudget(1800, 140, '점심', 0, 'cut');
+  const g = guideBrand(b, bud, 'cut');
+  if (show) { console.log('서브웨이 감량', bud.kcal); g.picks.forEach((c) => console.log('  ', line(c))); console.log('  소스 가벼운', g.sauceLight.map((x) => `${x.n} ${x.kcal}`).join(' / '), '| 무거운', g.sauceHeavy.map((x) => `${x.n} ${x.kcal}`).join(' / ')); console.log('  빵', g.breads.map((x) => `${x.it.n} ${x.delta >= 0 ? '+' : ''}${x.delta}`).join(' / ')); }
+  assert.ok(g.picks[0].kcal <= bud.kcal);
+  assert.ok(g.sauceLight[0].kcal <= g.sauceHeavy[0].kcal);
+  assert.ok(g.sauceHeavy[0].kcal >= 100, '마요네즈 · 랜치 같은 무거운 소스');
+  assert.ok(g.breads.length >= 3);
+  assert.ok(g.picks[0].parts.length >= 2, '소스가 같이 들어간다');
+  assert.ok(!/샐러드/.test(g.picks[0].parts[0].it.n) && g.picks[0].parts[0].it.kcal >= bud.kcal * 0.3, '첫 추천은 한 끼가 되는 샌드위치');
+  assert.ok(g.picks.some((c) => /샐러드/.test(c.parts[0].it.n)), '샐러드도 하나 보인다');
+  const gain = guideBrand(b, mealBudget(3000, 180, '점심', 0, 'gain'), 'gain');
+  if (show) gain.picks.forEach((c) => console.log('  증량', line(c)));
+  assert.ok((gain.picks[0].p ?? 0) >= (g.picks[0].p ?? 0));
+});
+
+test('치킨 · 피자 — 나눠 먹는 메뉴는 이번 끼니 기준에 맞는 양(g)으로', () => {
+  const bud = mealBudget(2000, 150, '저녁', 0, 'cut');
+  for (const n of ['교촌치킨', '도미노피자', '굽네치킨']) {
+    const g = guideBrand(brand(n), bud, 'cut');
+    if (show) console.log(n, bud.kcal, g.shares.map((x) => `${x.it.n}: ${x.eighths ? `${x.eighths}/8판 ` : ''}${x.grams}g ${x.kcal}kcal ${x.p}g`).join(' | '));
+    assert.ok(g.shares.length >= 1, n);
+    for (const x of g.shares) {
+      assert.ok(x.grams > 0);
+      if (x.eighths == null) assert.ok(x.kcal <= bud.kcal * 1.02 || x.grams === 50, `${n} ${x.it.n} ${x.kcal}`);
+    }
+  }
+  const whole: EatItem = { n: '피자', kcal: 2400, p: 100, g: 960, k: 'm', per100: false, whole: true, ml: false, mfds: false };
+  const s = shareOf(whole, { slot: '저녁', kcal: 600, p: 40, capped: false, full: false })!;
+  assert.equal(s.eighths, 2);
+  assert.equal(s.grams, 240);
+  assert.equal(s.kcal, 600);
+});
+
+test('카페 · 베이커리 — 음료 · 디저트의 가벼운 것과 무거운 것', () => {
+  const bud = mealBudget(1900, 150, '간식', 0, 'cut');
+  const sb = guideBrand(brand('스타벅스'), bud, 'cut');
+  const d = sb.extremes.find((x) => x.k === 'd')!;
+  if (show) console.log('스타벅스 음료', d.light.map((x) => `${x.n} ${x.kcal}`).join(' / '), '|', d.heavy.map((x) => `${x.n} ${x.kcal}`).join(' / '));
+  assert.equal(d.light.length, 3);
+  assert.ok(d.heavy[0].kcal > d.light[2].kcal);
+  assert.ok(d.heavy[0].kcal >= d.heavy[1].kcal && d.light[0].kcal <= d.light[1].kcal);
+  const pb = guideBrand(brand('파리바게뜨'), bud, 'cut');
+  assert.ok(pb.extremes.some((x) => x.k === 't'));
+  // 종류가 6개 미만이면 만들지 않는다(가벼운 3과 무거운 3이 겹치지 않게)
+  assert.equal(guideBrand(brand('맘스터치'), bud, 'cut').extremes.some((x) => x.k === 's'), false);
+});
+
+test('한솥 — 단백질이 없는 표는 열량만으로 고르고 그렇게 알린다', () => {
+  const g = guideBrand(brand('한솥도시락'), mealBudget(2000, 150, '점심', 0, 'cut'), 'cut');
+  if (show) g.picks.forEach((c) => console.log('  한솥', line(c)));
+  assert.equal(g.noProtein, true);
+  assert.equal(g.picks[0].p, null);
+});
+
+test('모든 브랜드 — 추천이 비지 않고 계산이 깨지지 않는다', () => {
+  for (const goal of ['cut', 'keep', 'gain'] as const) {
+    for (const rb of data.brands) {
+      const b = { c: rb.c, items: rb.i.map(toItem) };
+      const bud = mealBudget(goal === 'gain' ? 3000 : 1900, 150, '점심', 0, goal);
+      const g = guideBrand(b, bud, goal);
+      assert.ok(g.picks.length + g.shares.length + g.light.length > 0 || rb.c === 'cafe' || rb.c === 'bakery', `${rb.n} ${goal}`);
+      for (const c of g.picks) assert.ok(Number.isFinite(c.kcal) && c.kcal > 0, `${rb.n} ${goal} ${c.kcal}`);
+    }
+  }
+});
+
+test('집밥 · 자취 · 편의점 — 밥 양으로 기준에 맞춘다', () => {
+  const cut = mealBudget(1800, 140, '저녁', 0, 'cut');
+  const gain = mealBudget(3200, 180, '저녁', 0, 'gain');
+  for (const kind of ['home', 'solo', 'cvs'] as const) {
+    const a = guideSets(data.sets[kind], data.staples, cut, 'cut');
+    const z = guideSets(data.sets[kind], data.staples, gain, 'gain');
+    if (show) { console.log(kind, '감량', cut.kcal); a.forEach((c) => console.log('  ', c.title, '—', line(c))); console.log(kind, '증량', gain.kcal); z.slice(0, 3).forEach((c) => console.log('  ', c.title, '—', line(c))); }
+    assert.ok(a.length >= 3);
+    assert.ok(a[0].kcal <= cut.kcal, `${kind} 첫 조합은 기준 안`);
+  }
+  // 같은 조합이 증량 기준에서는 밥이 늘어난다
+  const set = data.sets.home[0];
+  const small = fitSet(set, data.staples, cut, 'cut')!;
+  const big = fitSet(set, data.staples, gain, 'gain')!;
+  assert.ok(big.kcal > small.kcal);
+  assert.ok(big.parts[0].q >= small.parts[0].q);
+  // 삼각김밥은 통째로만(1 · 2개), 즉석밥은 반 단위
+  for (const c of guideSets(data.sets.cvs, data.staples, cut, 'cut')) {
+    for (const x of c.parts) if (/삼각김밥/.test(x.it.n)) assert.ok(x.q === 1 || x.q === 2, `${c.title} 삼각김밥 ${x.q}`);
+  }
+  for (const c of guideSets(data.sets.solo, data.staples, cut, 'cut')) {
+    for (const x of c.parts) if (x.it.n === '즉석밥') assert.equal((x.q * 2) % 1, 0);
+  }
+  // 간식 · 집밥에도 조합이 있다(감량 중 간식 기준은 작다 — 기준 안에 드는 것이 하나는 있어야 한다)
+  const snackHome = guideSets(data.sets.home, data.staples, mealBudget(1710, 120, '간식', 0, 'cut'), 'cut');
+  if (show) snackHome.forEach((c) => console.log('  집밥 간식', line(c)));
+  assert.ok(snackHome.length >= 3);
+  assert.equal(snackHome[0].over, 0);
+  // 간식에는 가벼운 조합만
+  const snack = guideSets(data.sets.solo, data.staples, mealBudget(2000, 140, '간식'), 'keep');
+  assert.ok(snack.length >= 1 && snack.every((c) => c.kcal < 700));
+});
+
+test('식당 — 넘치면 4분의 몇만 먹으면 되는지', () => {
+  const bud: Budget = { slot: '점심', kcal: 700, p: 50, capped: false, full: false };
+  const jj = data.dishes.map(toItem).find((x) => x.n === '짜장면')!;
+  const r = dishRow(jj, bud, 'cut');
+  assert.equal(r.fits, false);
+  assert.equal(r.quarters, 3);
+  assert.equal(r.kcal, Math.round((jj.kcal * 3) / 4));
+  const ranked = rankDishes(data.dishes.map(toItem), bud, 'cut');
+  if (show) console.log('식당 700', ranked.slice(0, 8).map((x) => `${x.it.n} ${x.it.kcal}/${x.it.p}`).join(' | '), '…', ranked.slice(-4).map((x) => `${x.it.n} ${x.it.kcal} → ${x.quarters}/4 ${x.kcal}`).join(' | '));
+  assert.equal(ranked[0].fits, true);
+  assert.ok(ranked.findIndex((x) => !x.fits) > 10);
+});
+
+test('기록으로 — 12개까지, 무게 재료는 g 로, 메뉴는 개로, 합이 조합과 같다', () => {
+  const b = brand('서브웨이');
+  const g = guideBrand(b, mealBudget(1800, 140, '점심', 0, 'cut'), 'cut');
+  const items = toMealItems(g.picks[0].parts, '서브웨이');
+  assert.ok(items.length >= 1 && items.length <= 12);
+  assert.ok(items.every((i) => i.u === '개' && i.n.startsWith('서브웨이 ')));
+  assert.ok(Math.abs(items.reduce((a, i) => a + i.kcal, 0) - g.picks[0].kcal) <= items.length);
+  const home = fitSet(data.sets.home[0], data.staples, mealBudget(2000, 140, '저녁'), 'keep')!;
+  const hi = toMealItems(home.parts);
+  assert.ok(hi.every((i) => i.u === 'g' || i.u === 'ml'));
+  assert.ok(Math.abs(hi.reduce((a, i) => a + i.kcal, 0) - home.kcal) <= hi.length * 2);
+  const st = toStaple('rice', data.staples.rice);
+  assert.equal(toMealItems([{ it: st, q: 0.5 }])[0].q, Math.round(st.g / 2));
+  assert.equal(sumParts([{ it: st, q: 2 }]).kcal, st.kcal * 2);
+});
+
+test('찾기 — 띄어쓰기를 무시한다', () => {
+  const b = brand('맥도날드');
+  assert.ok(searchItems(b.items, '빅 맥').some((x) => x.n.includes('빅맥')));
+  assert.equal(searchItems(b.items, '없는메뉴이름').length, 0);
+});

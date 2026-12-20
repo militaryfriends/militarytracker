@@ -50,6 +50,17 @@ export function Opt({ label, sub, on, onPress }: { label: string; sub?: string; 
 }
 
 // ─── O1 기본 정보 ──────────────────────────────────────────────────────────
+/**
+ * 입력 다듬기(12/21) — 서버 규칙이 나이 4자 · 키 · 체중 6자까지만 받아, '175.555' 같은 긴 소수는 마지막 저장이
+ * 거절되고 "연결을 확인" 안내만 반복됐다. 나이는 정수 3자리, 키 · 체중은 정수 3자리 + 소수 한 자리까지.
+ */
+const intOnly = (v: string) => v.replace(/[^0-9]/g, '').slice(0, 3);
+function oneDecimal(v: string): string {
+  const [i = '', ...rest] = v.replace(',', '.').replace(/[^0-9.]/g, '').split('.');
+  const head = i.slice(0, 3);
+  return rest.length ? `${head}.${rest.join('').slice(0, 1)}` : head;
+}
+
 export function StepBasic({ p, update, num, total }: { p: UserProfile; update: Update; num: number; total: number }) {
   useThemeMode();
   return (
@@ -62,18 +73,18 @@ export function StepBasic({ p, update, num, total }: { p: UserProfile; update: U
 
       <Text style={o.label}>나이</Text>
       <TextInput style={o.input} placeholder="25" placeholderTextColor={colors.muted} keyboardType="numeric" value={p.age}
-        onChangeText={(v) => update('age', v)} accessibilityLabel={t('나이')} />
+        onChangeText={(v) => update('age', intOnly(v))} accessibilityLabel={t('나이')} />
 
       <View style={o.grid2}>
         <View style={{ flex: 1 }}>
           <Text style={o.label}>키 (cm)</Text>
           <TextInput style={o.input} placeholder="175" placeholderTextColor={colors.muted} keyboardType="decimal-pad" value={p.height}
-            onChangeText={(v) => update('height', v)} accessibilityLabel={t('키 (cm)')} />
+            onChangeText={(v) => update('height', oneDecimal(v))} accessibilityLabel={t('키 (cm)')} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={o.label}>몸무게 (kg)</Text>
           <TextInput style={o.input} placeholder="72" placeholderTextColor={colors.muted} keyboardType="decimal-pad" value={p.weight}
-            onChangeText={(v) => update('weight', v)} accessibilityLabel={t('몸무게 (kg)')} />
+            onChangeText={(v) => update('weight', oneDecimal(v))} accessibilityLabel={t('몸무게 (kg)')} />
         </View>
       </View>
     </View>

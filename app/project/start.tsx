@@ -22,6 +22,7 @@ import { useOnboardDraft } from '../../src/stores/onboardDraft';
 import { saveAnalysis } from '../../src/services/bodyService';
 import { generateDiet, generatePlan, startProject, SubscriptionRequired } from '../../src/services/aiService';
 import { saveOnboarding } from '../../src/services/authService';
+import { SaveTimeout } from '../../src/services/workoutService';
 import { buildLocalPlan } from '../../src/utils/planner';
 import { profileFromAnalysis } from '../../src/components/body/format';
 import { recordProfileWeight } from '../../src/services/profileWeight';
@@ -55,6 +56,11 @@ export default function ProjectStartScreen() {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const running = useRef(false);
+  /**
+   * 5단계(저장)까지 만든 것 — 저장만 실패했으면 '다시 시도'는 저장만 다시 한다(12/21). 처음부터 다시 돌면
+   * 루틴(AI) · 식단(AI)을 또 불러 사용량을 쓰고 시간이 걸렸다.
+   */
+  const ready = useRef<{ profile: ReturnType<typeof profileFromAnalysis>; plan: Plan; diet: DietPlan | null; createdAt: string } | null>(null);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => !error);
@@ -65,12 +71,38 @@ export default function ProjectStartScreen() {
     if (running.current || !user) return;
     running.current = true;
     setError(null);
-    setStep(0);
-    setLines([]);
+    // 저장만 다시 할 때는 앞 단계 표시(체크 · 설명)를 그대로 둔다
+    if (!ready.current) {
+      setStep(0);
+      setLines([]);
+    }
     const st = useAppStore.getState();
     const a = st.analysis;
     const ref = (STRATEGIES as readonly string[]).includes(projectRef ?? '') ? (projectRef as Strategy) : null;
     const note = (i: number, t: string) => setLines((l) => { const n = [...l]; n[i] = t; return n; });
+    // 5) 저장 — 온보딩 중이었다면 여기서 끝난다
+    const finish = async (r: NonNullable<typeof ready.current>) => {
+      try {
+        await timed(() => saveOnboarding(user.uid, r.profile, r.plan));
+      } catch (e) {
+        // 12/21 오프라인이면 여기서 끝없이 돌았다 — 이제 8초 뒤 SaveTimeout. 영어 오류문 대신 사실대로
+        if (e instanceof SaveTimeout) throw new Error(tx('인터넷 연결이 끊겨 저장하지 못했어요. 연결되면 다시 시도해 주세요.'));
+        throw new Error(tx('저장에 실패했습니다. 연결을 확인하고 다시 시도해주세요.'));
+      }
+      ready.current = null;
+      st.setProfile(r.profile);
+      st.setPlan(r.plan);
+      if (r.diet) st.setDiet(r.diet);
+      patchUser({ onboardingDone: true, profile: r.profile });
+      recordProfileWeight(user.uid, r.profile, r.createdAt);
+      useOnboardDraft.getState().reset();
+      note(4, '첫 체크인은 4주 뒤예요');
+      setStep(5);
+      setDone(true);
+      haptic.success();
+      await wait(1100);
+      router.replace('/tabs/home');
+    };
     const timed = async <T,>(fn: () => Promise<T>): Promise<T> => {
       const t0 = Date.now();
       const r = await fn();
@@ -78,6 +110,12 @@ export default function ProjectStartScreen() {
       return r;
     };
     try {
+      if (ready.current) {
+        // 앞 단계는 끝났고 저장만 실패했다 — 저장만 다시
+        setStep(4);
+        await finish(ready.current);
+        return;
+      }
       if (!a || !ref) throw new Error('선택한 프로젝트를 찾지 못했습니다. 프로젝트 화면에서 다시 골라주세요.');
 
       // 1) 분석 문서가 서버에 있어야 서버가 다시 계산할 수 있다
@@ -134,20 +172,8 @@ export default function ProjectStartScreen() {
         : tx('하루 {n}kcal · 단백질 {proteinG}g', { n: proj.nutrition.kcal.toLocaleString('ko-KR'), proteinG: proj.nutrition.proteinG }));
       setStep(4);
 
-      // 5) 저장 — 온보딩 중이었다면 여기서 끝난다
-      await timed(() => saveOnboarding(user.uid, profile, plan));
-      st.setProfile(profile);
-      st.setPlan(plan);
-      if (diet) st.setDiet(diet);
-      patchUser({ onboardingDone: true, profile });
-      recordProfileWeight(user.uid, profile, a.createdAt);
-      useOnboardDraft.getState().reset();
-      note(4, '첫 체크인은 4주 뒤예요');
-      setStep(5);
-      setDone(true);
-      haptic.success();
-      await wait(1100);
-      router.replace('/tabs/home');
+      ready.current = { profile, plan, diet, createdAt: a.createdAt };
+      await finish(ready.current);
     } catch (e) {
       running.current = false;
       if (e instanceof SubscriptionRequired) {

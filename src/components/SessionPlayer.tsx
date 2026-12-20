@@ -3,7 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, TextInput, StyleSheet, ScrollView, FlatList,
-  Vibration, Platform, ActivityIndicator, KeyboardAvoidingView, Keyboard, PanResponder,
+  Vibration, Platform, ActivityIndicator, KeyboardAvoidingView, Keyboard, PanResponder, BackHandler,
 } from 'react-native';
 import { Text } from './Text';
 import type { ScrollViewInstance, TextInputInstance } from 'react-native';
@@ -20,11 +20,14 @@ import { exById, exFilter, Exercise, Part, PART_LABEL, PART_ORDER } from '../dat
 import { persistLog } from '../services/sync';
 import { useCountdown, useElapsed } from '../hooks/useCountdown';
 import { useKeyboardInset } from '../hooks/useKeyboardInset';
-import { fmtClock, fmtSetDetail, lastSetsOf, prIdsIn } from '../utils/stats';
+import { bestSet, fmtClock, fmtSetDetail, lastSetsOf, personalBest, prIdsIn, setScore } from '../utils/stats';
+import type { SetDetail } from '../types';
 import ExerciseMedia from './ExerciseMedia';
+import { cancelRestAlert, scheduleRestAlert } from '../services/reminders';
 import { ProgressRing } from '../ui/ProgressRing';
 import { useScreenSize } from '../ui/screenSize';
-import { t as tx } from '../i18n';
+import { t as tx, tr } from '../i18n';
+import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
 
 /** 휴식 종료 알림 — 네이티브는 진동, 웹은 지원 브라우저에서만 */
 function buzz() {
@@ -34,6 +37,12 @@ function buzz() {
   }
   const nav = (globalThis as { navigator?: { vibrate?: (p: number[]) => void } }).navigator;
   try { nav?.vibrate?.([220, 120, 220]); } catch { /* unsupported */ }
+}
+
+/** 세트 칸 글자 → 숫자('62,5' 도 받음, 음수 · 이상값은 0) — 저장(appStore num)과 같은 읽기 */
+function toNum(v: string): number {
+  const n = parseFloat(String(v).replace(',', '.'));
+  return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
 /** 접었을 때 영상 줄의 높이 · 작은 영상 칸 */
@@ -78,6 +87,19 @@ function SetCheck({ done, now, label, onPress, onLongPress }: {
   );
 }
 
+/**
+ * 머리줄의 'n / N · 경과 시간' — 1초마다 다시 그리는 건 이 한 줄뿐(12/21 시스템 검수 9: 운동 화면 전체가 1초마다 다시 그려졌다)
+ */
+function ElapsedClock({ startedAt, idx, count }: { startedAt: number; idx: number; count: number }) {
+  useThemeMode();
+  const elapsed = useElapsed(startedAt);
+  return (
+    <Text style={s.headerProgress} maxFontSizeMultiplier={1.3}>
+      {idx + 1} / {count} · {fmtClock(elapsed)}
+    </Text>
+  );
+}
+
 export default function SessionPlayer() {
   useThemeMode();
   const insets = useSafeAreaInsets();
@@ -101,11 +123,18 @@ export default function SessionPlayer() {
   const setSummary = useAppStore((s) => s.setSummary);
   const swapExercise = useAppStore((s) => s.swapExercise);
   const appendExercise = useAppStore((s) => s.appendExercise);
+  const reorderEx = useAppStore((s) => s.reorderEx);
+  const markFinishing = useAppStore((s) => s.markFinishing);
 
   const rest = useCountdown(session?.restEndsAt ?? null);
-  const elapsed = useElapsed(session?.startedAt ?? null);
   const [picker, setPicker] = useState<'swap' | 'add' | null>(null);
   const [saving, setSaving] = useState(false);
+  // 키패드가 떠 있는 칸 — 키패드 위 ± 줄(무게 ±2.5kg · 횟수 ±1)이 이 칸을 고친다(12/21 UX: Strong·Hevy '빠른 입력')
+  const [focusCell, setFocusCell] = useState<{ si: number; f: 'w' | 'r' } | null>(null);
+  // ✓ 한 순간 개인 기록이면 그 세트 아래 한 줄(12/21 UX: Hevy Live PR) — 이미 들고 있는 기록으로만 비교, 서버 호출 없음
+  const [livePr, setLivePr] = useState<{ ex: string; si: number; prev: SetDetail; now: SetDetail } | null>(null);
+  const prTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (prTimer.current) clearTimeout(prTimer.current); }, []);
   const wasResting = useRef(false);
   // 키패드가 뜨면 영상을 작게 — 고정 영상 + 키패드에 세트 칸이 눌려 안 보이지 않게
   const [kb, setKb] = useState(false);
@@ -248,6 +277,31 @@ export default function SessionPlayer() {
     }
   }, [rest]);
 
+  // 휴식 끝 알림 — 쉬는 동안 다른 앱(유튜브 · 넷플릭스 · 웹)을 보고 있어도 끝나는 순간 위에 뜨고 떤다(12/20).
+  // 휴식 시각이 바뀔 때마다(시작 · ±15초 · 건너뛰기) 다시 예약하고, 운동이 끝나면 지운다
+  const restEndsAt = session?.restEndsAt ?? null;
+  const restNext = (() => {
+    if (!session || !restEndsAt) return '';
+    const ex = session.data[session.exIdx];
+    const left = ex ? ex.sets.findIndex((st) => !st.done) : -1;
+    const name = ex ? tr(exById(ex.id)?.n ?? '') : '';
+    return left >= 0 ? tx('다음: {name} {v}세트', { name, v: left + 1 }) : tx('다음 종목으로 넘어가요');
+  })();
+  useEffect(() => {
+    if (restEndsAt && restEndsAt > Date.now()) void scheduleRestAlert(restEndsAt, restNext);
+    else void cancelRestAlert();
+    // restNext 는 휴식이 시작될 때의 글자면 된다 — 세트 입력마다 다시 예약하지 않는다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restEndsAt]);
+  useEffect(() => () => { void cancelRestAlert(); }, []);
+
+  // 안드로이드 뒤로 가기는 고르기 시트부터 닫는다(12/21 — 시트가 아니라 탭 이동 · 앱 나가기가 됐다)
+  useEffect(() => {
+    if (!picker) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { setPicker(null); return true; });
+    return () => sub.remove();
+  }, [picker]);
+
   if (!session) return null;
 
   const cur = session.data[session.exIdx];
@@ -266,6 +320,20 @@ export default function SessionPlayer() {
    * ✓ — 빈 칸은 지난 기록(placeholder)으로 채우고 완료한다.
    * placeholder 만 보고 ✓ 를 누르면 예전엔 세트가 조용히 버려졌다(저장 시 빈 세트 제외).
    */
+  /** 종목 칸을 길게 누르면 순서 바꾸기(12/20) — 앞으로 · 뒤로 한 칸(안드로이드 알림 창은 버튼이 셋까지라 둘만) */
+  function askMove(i: number) {
+    if (!session) return;
+    const n = session.data.length;
+    const name = tr(exById(session.data[i].id)?.n ?? '');
+    haptic.select();
+    const opts: { text: string; style?: 'cancel'; onPress?: () => void }[] = [];
+    if (i > 0) opts.push({ text: '앞으로 한 칸', onPress: () => reorderEx(i, i - 1) });
+    if (i < n - 1) opts.push({ text: '뒤로 한 칸', onPress: () => reorderEx(i, i + 1) });
+    if (!opts.length) return;
+    opts.push({ text: '취소', style: 'cancel' });
+    showAlert(tx('{name} 순서 바꾸기', { name }), '이번 운동에서만 바뀌어요. 루틴 순서는 운동 탭 › 편집에서 바꿔요.', opts);
+  }
+
   function handleToggle(si: number) {
     const st = cur.sets[si];
     if (!st.done) {
@@ -285,8 +353,23 @@ export default function SessionPlayer() {
         showAlert('세트 입력', '무게 또는 횟수를 입력한 뒤 완료할 수 있습니다.');
         return;
       }
-      haptic.set();
+      // 개인 기록 — 지난 기록(이 기기 로그 + 서버 요약 stats.pr)과 이번 운동에서 앞서 끝낸 세트 중 최고를 넘으면.
+      // 처음 하는 종목은 비교 대상이 없으니 띄우지 않는다
+      const nowSet: SetDetail = { w: toNum(w), r: toNum(r) };
+      const hist = personalBest(logs, cur.id, user?.stats);
+      const before = hist
+        ? bestSet([hist, ...cur.sets.filter((t, i) => i !== si && t.done).map((t) => ({ w: toNum(t.w), r: toNum(t.r) }))])
+        : undefined;
+      if (before && setScore(nowSet) > setScore(before)) {
+        haptic.success();
+        setLivePr({ ex: cur.id, si, prev: before, now: nowSet });
+        if (prTimer.current) clearTimeout(prTimer.current);
+        prTimer.current = setTimeout(() => setLivePr(null), 4000);
+      } else {
+        haptic.set();
+      }
     } else {
+      if (livePr && livePr.ex === cur.id && livePr.si === si) setLivePr(null);
       haptic.tap();
     }
     toggleSet(si);
@@ -302,6 +385,33 @@ export default function SessionPlayer() {
     ]);
   }
 
+  // 상한(12/21) — 서버가 기록 한 건에 종목 30 · 세트 500까지만 받는다. 넘기면 그날 기록이 통째로 거절됐다
+  function onAddSet() {
+    if (cur.sets.length >= MAX_SETS_PER_EX) {
+      showAlert('세트 추가', tx('한 종목에 세트는 {v}개까지 넣을 수 있어요.', { v: MAX_SETS_PER_EX }));
+      return;
+    }
+    addSet();
+  }
+
+  /**
+   * 키패드 위 ± — 칸이 비었으면 흐리게 보이는 값(지난 기록 · 앞 세트)에서 시작한다.
+   * 무게는 원판 한 쌍 2.5kg, 횟수는 1회. 0 아래로는 내려가지 않는다
+   */
+  function bump(si: number, f: 'w' | 'r', d: number) {
+    const st = cur.sets[si];
+    if (!st) return;
+    const ref = last?.detail[si];
+    const prev = si > 0 ? cur.sets[si - 1] : null;
+    let base = toNum(st[f]);
+    if (!st[f].trim()) {
+      const fromRef = ref ? (f === 'w' ? ref.w : ref.r) : 0;
+      base = fromRef > 0 ? fromRef : prev?.done ? toNum(prev[f]) : 0;
+    }
+    const next = Math.max(0, Math.round((base + d) * 100) / 100);
+    setVal(si, f, next > 0 ? String(next) : '');
+  }
+
   function focusNext(si: number, field: 'w' | 'r') {
     const key = field === 'w' ? `${si}-r` : `${si + 1}-w`;
     inputRefs.current[key]?.focus();
@@ -309,11 +419,11 @@ export default function SessionPlayer() {
 
   async function handleFinish() {
     if (!user || saving) return;
-    const log = buildLog(user.uid);
-    if (!log) return;
+    const draft = buildLog(user.uid);
+    if (!draft) return;
 
     // 기록이 하나도 없으면 로그를 남기지 않고 그냥 닫는다
-    if (log.totalSets === 0) {
+    if (draft.totalSets === 0) {
       showAlert('운동 취소', '기록된 세트가 없습니다. 이 운동을 저장하지 않고 닫을까요?', [
         { text: '계속하기', style: 'cancel' },
         { text: '저장 없이 닫기', style: 'destructive', onPress: () => clearSession() },
@@ -321,6 +431,10 @@ export default function SessionPlayer() {
       return;
     }
 
+    // 완료 시각을 세션에 먼저 남긴다(기기에 저장됨) — 저장 중 앱이 꺼져 복구된 세션을 다시 완료해도
+    // 같은 createdAt = 같은 문서(stableDocId)라 같은 운동이 두 번 기록되지 않는다(12/21 검수 5)
+    markFinishing();
+    const log = buildLog(user.uid) ?? draft;
     setSaving(true);
     const prIds = prIdsIn(log, logs, user.stats);
     // 오프라인이면 8초 안에 돌아온다 — 기기에 보관되고 다음 기회에 올라간다
@@ -365,7 +479,8 @@ export default function SessionPlayer() {
 
   return (
     <Animated.View style={[s.root, rootAnim]}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      {/* 저장하는 동안(최대 8초)은 입력을 막는다 — 로그는 이미 만들어져 그 사이 친 세트는 버려졌다(12/21) */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} pointerEvents={saving ? 'none' : 'auto'}>
       <View style={[s.header, { paddingTop: insets.top + 12 }]}>
         <PressableScale
           style={s.closeBtn}
@@ -379,9 +494,7 @@ export default function SessionPlayer() {
         </PressableScale>
         <View style={s.headerCenter}>
           <Text style={s.headerDay} maxFontSizeMultiplier={1.3}>{session.dayName}</Text>
-          <Text style={s.headerProgress} maxFontSizeMultiplier={1.3}>
-            {session.exIdx + 1} / {session.data.length} · {fmtClock(elapsed)}
-          </Text>
+          <ElapsedClock startedAt={session.startedAt} idx={session.exIdx} count={session.data.length} />
         </View>
         {/* 마지막 종목이 아니어도 언제든 끝낼 수 있게 — 예전엔 ✕ 가 유일한 완료 경로였다 */}
         <PressableScale
@@ -440,6 +553,8 @@ export default function SessionPlayer() {
               key={`${ex.id}-${i}`}
               style={[s.filmCell, active && s.filmCellActive, done && !active && s.filmCellDone]}
               onPress={() => goToEx(i)}
+              onLongPress={() => askMove(i)}
+              delayLongPress={350}
               accessibilityRole="button"
               accessibilityLabel={tx('{v}번 {v2}{v3}', { v: i + 1, v2: info?.n ?? '', v3: done ? ', 완료' : '' })}
               accessibilityState={{ selected: active }}
@@ -452,7 +567,13 @@ export default function SessionPlayer() {
             </PressableScale>
           );
         })}
-        <PressableScale style={[s.filmCell, s.filmAdd]} onPress={() => setPicker('add')} accessibilityRole="button" accessibilityLabel={tx('종목 추가')}>
+        <PressableScale style={[s.filmCell, s.filmAdd]} onPress={() => {
+          if (session.data.length >= LOG_MAX_EX) {
+            showAlert('종목 추가', tx('한 번 운동에 종목은 {v}개까지 넣을 수 있어요.', { v: LOG_MAX_EX }));
+            return;
+          }
+          setPicker('add');
+        }} accessibilityRole="button" accessibilityLabel={tx('종목 추가')}>
           <Text style={s.filmAddTxt}>＋</Text>
           <Text style={s.filmAddLabel}>종목 추가</Text>
         </PressableScale>
@@ -536,8 +657,10 @@ export default function SessionPlayer() {
             // 지금 할 세트(아직 안 한 첫 줄) 하나만 빨강 — 끝낸 줄은 흰 체크
             const now = si === cur.sets.findIndex((x) => !x.done);
             const isLastRow = si === cur.sets.length - 1;
+            const prHere = livePr && livePr.ex === cur.id && livePr.si === si && st.done ? livePr : null;
             return (
-              <View key={si} style={[s.setRow, now && s.setRowNow]} onLayout={(ev) => { rowY.current[si] = ev.nativeEvent.layout.y; }}>
+              <View key={si} onLayout={(ev) => { rowY.current[si] = ev.nativeEvent.layout.y; }}>
+              <View style={[s.setRow, now && s.setRowNow]}>
                 <Text style={[s.setNum, st.done && s.setNumDone, now && s.setNumNow]} maxFontSizeMultiplier={1.3}>{si + 1}</Text>
                 <TextInput
                   ref={(r) => { inputRefs.current[`${si}-w`] = r; }}
@@ -551,7 +674,8 @@ export default function SessionPlayer() {
                   returnKeyType="next"
                   blurOnSubmit={false}
                   onSubmitEditing={() => focusNext(si, 'w')}
-                  onFocus={() => showRow(si)}
+                  onFocus={() => { setFocusCell({ si, f: 'w' }); showRow(si); }}
+                  onBlur={() => setFocusCell((c) => (c && c.si === si && c.f === 'w' ? null : c))}
                   accessibilityLabel={tx('{v}세트 무게', { v: si + 1 })}
                 />
                 <Text style={s.setX}>×</Text>
@@ -567,17 +691,42 @@ export default function SessionPlayer() {
                   returnKeyType={isLastRow ? 'done' : 'next'}
                   blurOnSubmit={isLastRow}
                   onSubmitEditing={() => { if (!isLastRow) focusNext(si, 'r'); }}
-                  onFocus={() => showRow(si)}
+                  onFocus={() => { setFocusCell({ si, f: 'r' }); showRow(si); }}
+                  onBlur={() => setFocusCell((c) => (c && c.si === si && c.f === 'r' ? null : c))}
                   accessibilityLabel={tx('{v}세트 횟수', { v: si + 1 })}
                 />
                 <SetCheck done={st.done} now={now} label={tx('{v}세트 완료', { v: si + 1 })} onPress={() => handleToggle(si)} onLongPress={() => handleRemove(si)} />
               </View>
+              {/* 개인 기록 — 숫자 비교만(폭죽 · 빨강 없음), 4초 뒤 사라진다 */}
+              {prHere ? (
+                <Text style={s.prLine} accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.3}>
+                  {tx('최고 기록 · {a} → {b}', { a: fmtSetDetail(prHere.prev), b: fmtSetDetail(prHere.now) })}
+                </Text>
+              ) : null}
+              </View>
             );
           })}
-          <PressableScale style={s.addSet} onPress={addSet} accessibilityRole="button">
+          <PressableScale style={s.addSet} onPress={onAddSet} accessibilityRole="button">
             <Text style={s.addSetTxt}>+ 세트 추가</Text>
           </PressableScale>
         </ScrollView>
+
+        {/* 키패드가 떠 있을 때 — 고르고 있는 칸을 ±(무게 2.5kg · 횟수 1회). 이전/다음 줄 자리라 키패드 바로 위에 붙는다 */}
+        {kb && focusCell && cur.sets[focusCell.si] ? (
+          <View style={s.stepRow}>
+            <Text style={s.stepLabel} numberOfLines={1}>
+              {focusCell.f === 'w' ? tx('{v}세트 무게', { v: focusCell.si + 1 }) : tx('{v}세트 횟수', { v: focusCell.si + 1 })}
+            </Text>
+            <PressableScale haptic="select" style={s.stepBtn} onPress={() => bump(focusCell.si, focusCell.f, focusCell.f === 'w' ? -2.5 : -1)}
+              accessibilityRole="button" accessibilityLabel={focusCell.f === 'w' ? tx('무게 2.5kg 줄이기') : tx('횟수 1회 줄이기')}>
+              <Text style={s.stepTxt}>{focusCell.f === 'w' ? '−2.5' : '−1'}</Text>
+            </PressableScale>
+            <PressableScale haptic="select" style={s.stepBtn} onPress={() => bump(focusCell.si, focusCell.f, focusCell.f === 'w' ? 2.5 : 1)}
+              accessibilityRole="button" accessibilityLabel={focusCell.f === 'w' ? tx('무게 2.5kg 늘리기') : tx('횟수 1회 늘리기')}>
+              <Text style={s.stepTxt}>{focusCell.f === 'w' ? '+2.5' : '+1'}</Text>
+            </PressableScale>
+          </View>
+        ) : null}
 
         <View style={[s.navRow, kb && s.gone]}>
           <PressableScale
@@ -666,7 +815,7 @@ export function ExercisePicker({
             {sub ?? (mode === 'swap' && cur ? tx('{n} → 다른 종목으로', { n: cur.n }) : '세션 맨 뒤에 추가됩니다')}
           </Text>
         </View>
-        <PressableScale style={p.close} onPress={onClose}>
+        <PressableScale style={p.close} onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel={tx('닫기')}>
           <Ionicons name="close" size={18} color={colors.mid} />
         </PressableScale>
       </View>
@@ -739,7 +888,7 @@ const s = themed(() => StyleSheet.create({
   closeTxt: { fontSize: 16, color: colors.mid },
   headerCenter: { alignItems: 'center', flex: 1 },
   headerDay: { fontSize: 13, fontWeight: '700', color: colors.ink },
-  headerProgress: { fontSize: 11, color: colors.muted, marginTop: 2 },
+  headerProgress: { fontSize: 11, color: colors.muted, marginTop: 2, fontVariant: ['tabular-nums'] },
   finishBtn: {
     minWidth: 56, height: 44, borderRadius: 22, paddingHorizontal: 14,
     borderWidth: 1, borderColor: colors.line2, backgroundColor: colors.panel2,
@@ -760,7 +909,7 @@ const s = themed(() => StyleSheet.create({
   exName: { fontSize: 19, fontWeight: '800', color: colors.onMedia, letterSpacing: -0.3 },
   exPart: { fontSize: 12, color: colors.onMediaSub, marginTop: 3 },
   swapBtn: { borderWidth: 1, borderColor: colors.onMediaSub, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 7 },
-  kbName: { fontSize: 13, fontWeight: '800', color: colors.ink },
+  kbName: { fontSize: 13, fontWeight: '800', color: colors.ink, fontVariant: ['tabular-nums'] },
   lastRow: {
     backgroundColor: colors.panel2, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10,
     borderWidth: 1, borderColor: colors.line,
@@ -818,7 +967,8 @@ const s = themed(() => StyleSheet.create({
   restLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   ringWrap: { width: 52, height: 52 },
   restLabel: { fontSize: 12, color: colors.muted },
-  restTime: { fontFamily: FONT.num, fontSize: 30, lineHeight: 32, color: colors.ink },
+  // 1초마다 바뀌는 숫자 — 고정폭 숫자로 폭이 흔들리지 않게(12/21 UX 5-3, 폰트에 tnum 이 있는지는 기기 확인)
+  restTime: { fontFamily: FONT.num, fontSize: 30, lineHeight: 32, color: colors.ink, fontVariant: ['tabular-nums'] },
   restHint: { fontSize: 11, color: colors.muted, flexShrink: 1, textAlign: 'right' },
   restBtns: { flexDirection: 'row', gap: 5, flexShrink: 1 },
   skipBtn: {
@@ -858,7 +1008,15 @@ const s = themed(() => StyleSheet.create({
   ckTxt: { fontSize: 16, color: colors.muted },
   ckDot: { width: 10, height: 10, borderRadius: 5, borderWidth: 1.5, borderColor: colors.muted },
   ckTxtDone: { color: colors.bg, fontWeight: '700' },
-  addSet: { paddingVertical: 10, alignItems: 'center' },
+  addSet: { paddingVertical: 10, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  prLine: { fontSize: 12, fontWeight: '700', color: colors.ink, textAlign: 'right', paddingRight: 52, marginTop: 4 },
+  stepRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 6 },
+  stepLabel: { flex: 1, fontSize: 12, color: colors.muted },
+  stepBtn: {
+    minWidth: 72, minHeight: 44, borderRadius: 22, borderWidth: 1, borderColor: colors.line2,
+    backgroundColor: colors.panel2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12,
+  },
+  stepTxt: { fontFamily: FONT.num, fontSize: 20, color: colors.ink, fontVariant: ['tabular-nums'] },
   addSetTxt: { fontSize: 12.5, color: colors.muted, fontWeight: '600' },
 
   navRow: { flexDirection: 'row', gap: 10, marginTop: 4 },

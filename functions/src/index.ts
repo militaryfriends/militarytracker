@@ -1033,7 +1033,13 @@ async function judgeCheckin(uid: string, checkinId: string, reportId: string, no
     const inbodyBf = c.inbody == null
       ? undefined
       : fieldNum((c.inbody as { bfPct?: unknown }).bfPct, 3, 60, '인바디 체지방률은 3~60% 사이로 입력해주세요.');
-    const monthIndex = Math.round(fieldNum(c.monthIndex, 0, 36, '체크인 개월이 올바르지 않습니다.'));
+    // 앱이 보낸 개월을 그대로 믿지 않는다 — 시작일로 다시 세고, 1개월 안쪽 차이면 앱 값을 쓴다(12/21 내 몸 검수 S1-6:
+    // 체크인을 건너뛰면 앱이 센 '몇 번째 체크인'과 실제 지난 달이 어긋나 예상값이 한 달씩 밀렸다)
+    const askedMonth = Math.round(fieldNum(c.monthIndex, 0, 36, '체크인 개월이 올바르지 않습니다.'));
+    const elapsedMonth = Math.max(0, (Date.now() - Date.parse(pj.startedAt)) / (30.44 * 86_400_000));
+    const monthIndex = Number.isFinite(elapsedMonth) && Math.abs(askedMonth - elapsedMonth) > 1
+      ? Math.min(36, Math.max(1, Math.round(elapsedMonth)))
+      : askedMonth;
 
     const prevComp = prev?.comp ?? pj.baseline;
     const prevCell = prev?.cell ?? toCell(i.sex, pj.baseline.bfPct, pj.baseline.nffmi);

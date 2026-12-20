@@ -62,13 +62,59 @@ export function lastKnownWeight(after: WeightRecord[]): number | null {
   return last ? Math.round(last.kg * 10) / 10 : null;
 }
 
+// ─── 체중 입력 되묻기 (12/21 검수 S1-3 · S2-2) ─────────────────────────────
+// 45 ↔ 54 같은 오타가 확인 없이 들어가 추세 · 체크인 판정이 틀렸다. 아래를 넘는 차이만 "맞나요?" 한 번 묻는다(막지는 않는다).
+/** 하루 출렁임(수분 · 식사 · 측정 시각)은 1~2kg — 그 위로 여유를 둔 고정 폭 */
+export const WEIGHT_CONFIRM_BASE_KG = 3;
+/** 큰 몸은 하루 출렁임도 크다 — 직전 체중의 5% */
+export const WEIGHT_CONFIRM_BASE_PCT = 0.05;
+/** 시간이 지나면 진짜 변화가 쌓인다 — 빠른 감량 상한(주당 체중의 약 1%)만큼 주마다 넓힌다 */
+export const WEIGHT_CONFIRM_WEEKLY_PCT = 0.01;
+
+export interface WeightJump {
+  /** 직전 기록 체중 */
+  lastKg: number;
+  /** 직전 기록 날짜 YYYY-MM-DD */
+  lastDate: string;
+}
+
+/**
+ * 새 체중이 직전 기록과 너무 다르면 그 기록을 돌려준다(되묻기용), 아니면 null.
+ * 허용 폭 = max(3kg, 직전 × 5%) + 직전 × 1% × 지난 주 수.
+ */
+export function weightJump(input: number, weights: readonly WeightRecord[], now = Date.now()): WeightJump | null {
+  if (!Number.isFinite(input) || input <= 0) return null;
+  const last = weights
+    .filter((w) => Number.isFinite(w.kg) && w.kg > 0)
+    .sort((a, b) => (b.createdAt ?? b.date).localeCompare(a.createdAt ?? a.date))[0];
+  if (!last) return null;
+  const at = Date.parse(last.createdAt ?? `${last.date}T12:00:00`);
+  const weeks = Number.isFinite(at) ? Math.max(0, (now - at) / (7 * 86_400_000)) : 0;
+  const allow = Math.max(WEIGHT_CONFIRM_BASE_KG, last.kg * WEIGHT_CONFIRM_BASE_PCT) + last.kg * WEIGHT_CONFIRM_WEEKLY_PCT * weeks;
+  return Math.abs(input - last.kg) > allow ? { lastKg: Math.round(last.kg * 10) / 10, lastDate: last.date } : null;
+}
+
+/** 로컬 날짜 YYYY-MM-DD (workoutService.localDate 와 같은 식 — 여기선 firebase 를 끌어오지 않으려고 따로 둔다) */
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/**
+ * 이번 주(오늘 포함 최근 7일, 로컬 달력) 안에 체중 기록이 있나 — 홈 '오늘 할 일'과 내 몸 안내가 같은 판정을 쓴다.
+ * 예전엔 홈은 로컬 6일 전, 내 몸은 UTC 7일 전으로 따로 세서 같은 기록에 한쪽만 '했음'이었다(12/21 검수 S3-1).
+ */
+export function weighedThisWeek(weights: readonly WeightRecord[], now = Date.now()): boolean {
+  const from = ymd(new Date(now - 6 * 86_400_000));
+  return weights.some((w) => w.date >= from);
+}
+
 export interface EffectiveWeight {
   /** 실제 계산에 쓰인 체중 */
   kg: number;
   /** trend = 최근 기록 기반, profile = 온보딩/프로필에 저장된 기준 체중 */
   src: 'trend' | 'profile';
-  /** 추세 체중 (기록이 없으면 null) */
+  /** 추세 체중 (기록이 없으면 null) — 최근 2주 기록이 없으면 마지막 기록(fromLast) */
   trend: number | null;
+  /** 최근 2주 기록이 없어 마지막 기록을 쓴 경우 true */
+  fromLast: boolean;
   /** 프로필에 저장된 기준 체중 */
   baseline: number;
   /** 기준과 추세의 차이 — 양수면 추세가 더 무겁다 */
@@ -85,7 +131,10 @@ export function effectiveWeight(
   const baseline = Number(profile.weight);
   if (!baseline) return null;
 
-  const trend = trendWeight(weights);
+  // 2주 안 재도 옛 프로필 체중으로 돌아가지 않게 마지막 기록을 쓴다 — 홈 · 내 몸 아바타(lastKnownWeight)와 같은 체중(12/21 검수 S1-4).
+  // 프로필에서 체중을 다시 넣으면 그 기록(src 'profile')이 가장 최근이라 그대로 기준이 된다.
+  const recent = trendWeight(weights);
+  const trend = lastKnownWeight(weights);
   const kg = trend ?? baseline;
   const drift = trend !== null ? Math.round((trend - baseline) * 10) / 10 : 0;
 
@@ -93,6 +142,7 @@ export function effectiveWeight(
     kg,
     src: trend !== null ? 'trend' : 'profile',
     trend,
+    fromLast: recent === null && trend !== null,
     baseline,
     drift,
     shouldUpdate: trend !== null && Math.abs(drift) >= WEIGHT_DRIFT_THRESHOLD,

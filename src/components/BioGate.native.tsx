@@ -12,6 +12,7 @@ import { Text } from './Text';
 import { D } from './auth/palette';
 import { PressableScale } from '../ui';
 import { useAuthStore } from '../stores/authStore';
+import { useAppStore } from '../stores/appStore';
 import { showAlert } from '../utils/alert';
 import {
   LOCK_AFTER_MS, appLockOn, bioConfirm, bioName, bioSupport, enableBioLogin, offerLater, offerNever, resetBioSupport,
@@ -67,7 +68,9 @@ export function BioGate() {
       if (st !== 'active') return;
       const away = leftAt.current ? Date.now() - leftAt.current : 0;
       leftAt.current = null;
-      if (!useAuthStore.getState().user || away < LOCK_AFTER_MS || path.current.startsWith('/routine')) return;
+      // 운동 중 · 운동 결과 화면에서는 잠그지 않는다(12/21 — 쉬는 동안 다른 앱을 보고 오면 세트마다 잠금이 떴다)
+      const app = useAppStore.getState();
+      if (!useAuthStore.getState().user || away < LOCK_AFTER_MS || path.current.startsWith('/routine') || app.session || app.summary) return;
       appLockOn().then((on) => { if (on) { setLocked(true); unlock(); } });
     });
     return () => sub.remove();

@@ -9,7 +9,8 @@ import { showAlert } from '../../src/utils/alert';
 import { Screen, TopBar, Body, SectionLabel, PrimaryBtn, EmptyState } from '../../src/components/ui';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
-import { savePlan, saveProfile } from '../../src/services/authService';
+import { saveProfile } from '../../src/services/authService';
+import { commitPlan } from '../../src/services/sync';
 import { recordProfileWeight } from '../../src/services/profileWeight';
 import { buildLocalPlan } from '../../src/utils/planner';
 import { kitSummary } from '../../src/data/equipment';
@@ -125,8 +126,7 @@ export default function ProfileEditScreen() {
               try {
                 // 붙여 둔 부위 집중 묶음은 새 기구로 할 수 있는 것만 새 루틴으로 옮긴다
                 const next = carryAddons(plan, buildLocalPlan(p, Date.now()), addonSource, addonSkip(p)).plan;
-                await savePlan(user.uid, next);
-                setPlan(next);
+                if ((await commitPlan(user.uid, () => next)) === 'rejected') throw new Error('rejected');
               } catch {
                 showAlert('오류', '루틴을 바꾸지 못했어요. 운동 탭에서 다시 구성해 주세요.');
               }

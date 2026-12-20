@@ -26,9 +26,11 @@ function notifications(): N | null {
   try {
     mod = require('expo-notifications') as N;
     mod.setNotificationHandler({
-      handleNotification: async () => ({
-        shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false,
-      }),
+      // 휴식 끝 알림은 앱을 보고 있을 때는 띄우지 않는다 — 화면 안에서 진동 · 휴식 칸이 알려 준다(아래 scheduleRestAlert)
+      handleNotification: async (nt) => {
+        const rest = (nt.request.content.data as { tag?: string } | undefined)?.tag === REST_TAG;
+        return { shouldShowBanner: !rest, shouldShowList: !rest, shouldPlaySound: false, shouldSetBadge: false };
+      },
     });
   } catch {
     mod = null;
@@ -43,13 +45,19 @@ function notifications(): N | null {
 // 2) 안드로이드 13+ 는 채널이 하나라도 있어야 알림 권한 창이 뜬다 → 권한을 묻기 전에 채널부터 만든다.
 export const CH_REMIND = 'reminders-v2';
 export const CH_SUB = 'subscription-v2';
+/** 휴식 끝 — 화면 위에 뜨고(HIGH) 길게 두 번 떤다 */
+export const CH_REST = 'rest-v1';
 let channelsReady = false;
 async function ensureChannels(n: N): Promise<void> {
   if (Platform.OS !== 'android' || channelsReady) return;
   await n.setNotificationChannelAsync(CH_REMIND, {
-    name: '운동 알림', importance: n.AndroidImportance.HIGH, vibrationPattern: [0, 200, 120, 200],
+    name: tr('운동 알림'), importance: n.AndroidImportance.HIGH, vibrationPattern: [0, 200, 120, 200],
   });
-  await n.setNotificationChannelAsync(CH_SUB, { name: '구독 알림', importance: n.AndroidImportance.HIGH });
+  await n.setNotificationChannelAsync(CH_SUB, { name: tr('구독 알림'), importance: n.AndroidImportance.HIGH });
+  await n.setNotificationChannelAsync(CH_REST, {
+    name: tr('휴식 끝 알림'), importance: n.AndroidImportance.HIGH, vibrationPattern: [0, 450, 180, 450], sound: 'default',
+    lockscreenVisibility: n.AndroidNotificationVisibility.PUBLIC,
+  });
   await n.deleteNotificationChannelAsync('reminders').catch(() => {});
   await n.deleteNotificationChannelAsync('subscription').catch(() => {});
   channelsReady = true;
@@ -131,10 +139,24 @@ export const canNudge = (): boolean => notifications() !== null;
 const TAG = 'comeback';
 
 /**
+ * 같은 종류(태그) 예약은 한 줄로 — 12/21 설정 화면과 탭 레이아웃이 동시에 '지우고 7일 치 예약'을 돌려
+ * 둘 다 '예약된 것 없음'을 보고 같은 알림이 두 벌 예약됐다. 앞 실행이 끝난 뒤에 다음 실행이 지우고 다시 단다.
+ */
+const chains = new Map<string, Promise<unknown>>();
+function serial<T>(tag: string, run: () => Promise<T>): Promise<T> {
+  const next = (chains.get(tag) ?? Promise.resolve()).catch(() => {}).then(run);
+  chains.set(tag, next);
+  return next;
+}
+
+/**
  * 마지막 운동 기준으로 결석 알림을 다시 예약한다. 세기가 '끔'이면 예약된 것을 지우기만 한다.
  * dayName: 다음에 할 운동 이름(첫 알림에 넣는다).
  */
-export async function scheduleComeback(lastWorkoutIso: string | null, askPermission: boolean, dayName?: string): Promise<void> {
+export function scheduleComeback(lastWorkoutIso: string | null, askPermission: boolean, dayName?: string): Promise<void> {
+  return serial(TAG, () => scheduleComebackNow(lastWorkoutIso, askPermission, dayName));
+}
+async function scheduleComebackNow(lastWorkoutIso: string | null, askPermission: boolean, dayName?: string): Promise<void> {
   const n = notifications();
   if (!n || !lastWorkoutIso) return;
   try {
@@ -167,7 +189,10 @@ const WORKOUT_TAG = 'workout-time';
  * 꺼져 있거나 요일별 시간을 안 정했으면 예약된 것을 지우기만 한다.
  * askPermission: 설정에서 사용자가 직접 켰을 때만 true.
  */
-export async function scheduleWorkoutTimes(lastWorkoutIso: string | null, dayName?: string, askPermission = false): Promise<void> {
+export function scheduleWorkoutTimes(lastWorkoutIso: string | null, dayName?: string, askPermission = false): Promise<void> {
+  return serial(WORKOUT_TAG, () => scheduleWorkoutTimesNow(lastWorkoutIso, dayName, askPermission));
+}
+async function scheduleWorkoutTimesNow(lastWorkoutIso: string | null, dayName?: string, askPermission = false): Promise<void> {
   const n = notifications();
   if (!n) return;
   try {
@@ -220,7 +245,10 @@ const SUB_TAG = 'sub';
  * 권한은 여기서 묻지 않는다 — 결석 알림 흐름(첫 운동 뒤)이나 설정에서 켤 때 묻는다.
  * askPermission: 설정에서 사용자가 직접 켰을 때만 true.
  */
-export async function scheduleSubNotices(sub: Subscription | null | undefined, askPermission = false): Promise<void> {
+export function scheduleSubNotices(sub: Subscription | null | undefined, askPermission = false): Promise<void> {
+  return serial(SUB_TAG, () => scheduleSubNoticesNow(sub, askPermission));
+}
+async function scheduleSubNoticesNow(sub: Subscription | null | undefined, askPermission = false): Promise<void> {
   const n = notifications();
   if (!n) return;
   try {
@@ -248,7 +276,10 @@ const WAIST_TAG = 'waist';
  * 내일 아침 8시에 한 번 — "아침 공복에 허리를 재 보세요". 사용자가 버튼을 눌렀을 때만(권한도 그때 묻는다).
  * 같은 알림이 이미 있으면 바꿔 단다.
  */
-export async function scheduleWaistReminder(): Promise<'ok' | 'denied' | 'unsupported'> {
+export function scheduleWaistReminder(): Promise<'ok' | 'denied' | 'unsupported'> {
+  return serial(WAIST_TAG, scheduleWaistReminderNow);
+}
+async function scheduleWaistReminderNow(): Promise<'ok' | 'denied' | 'unsupported'> {
   const n = notifications();
   if (!n) return 'unsupported';
   try {
@@ -273,4 +304,78 @@ export async function scheduleWaistReminder(): Promise<'ok' | 'denied' | 'unsupp
     if (__DEV__) console.warn('[reminders]', e);
     return 'unsupported';
   }
+}
+
+
+// ─── 휴식 끝 알림(12/20 대표) ────────────────────────────────────────────────
+// 쉬는 동안 유튜브 · 넷플릭스 · 웹을 보다가도 바로 다음 세트를 시작하게 — 휴식이 끝나는 시각에 로컬 알림을 예약한다.
+// 앱을 보고 있으면 띄우지 않는다(핸들러). 휴식을 줄이거나 늘리거나 건너뛰면 다시 예약 · 취소한다.
+// 권한은 처음 휴식이 시작될 때 한 번 묻는다(그때가 왜 필요한지 가장 잘 보이는 때). 거절하면 다시 묻지 않는다.
+const REST_TAG = 'rest-end';
+const REST_ID = 'mt-rest-end';
+const REST_ASKED = 'mt-rest-notif-asked';
+let restSeq = 0;
+
+export async function cancelRestAlert(): Promise<void> {
+  restSeq++;
+  const n = notifications();
+  if (!n) return;
+  await n.cancelScheduledNotificationAsync(REST_ID).catch(() => {});
+  await n.dismissNotificationAsync(REST_ID).catch(() => {});
+}
+
+/** endsAt(epoch ms)에 '휴식 끝' 알림. body = 다음에 할 것(예: '벤치프레스 3세트') */
+export async function scheduleRestAlert(endsAt: number, body: string): Promise<void> {
+  const seq = ++restSeq;
+  const n = notifications();
+  if (!n) return;
+  try {
+    await n.cancelScheduledNotificationAsync(REST_ID).catch(() => {});
+    await n.dismissNotificationAsync(REST_ID).catch(() => {});
+    const seconds = Math.round((endsAt - Date.now()) / 1000);
+    if (seconds < 3) return;
+    await ensureChannels(n);
+    let perm = await n.getPermissionsAsync();
+    if (perm.status !== 'granted' && perm.canAskAgain !== false && !(await AsyncStorage.getItem(REST_ASKED))) {
+      await AsyncStorage.setItem(REST_ASKED, '1').catch(() => {});
+      perm = await n.requestPermissionsAsync();
+    }
+    if (perm.status !== 'granted' || seq !== restSeq) return; // 묻는 사이에 휴식이 바뀌었으면 새 예약에 맡긴다
+    const left = Math.round((endsAt - Date.now()) / 1000);
+    if (left < 2) return;
+    await n.scheduleNotificationAsync({
+      identifier: REST_ID,
+      content: {
+        title: keepWords(tr('휴식 끝 — 다음 세트 시작!')),
+        body: keepWords(body),
+        sound: 'default',
+        data: { tag: REST_TAG },
+        ...(Platform.OS === 'android' ? { vibrate: [0, 450, 180, 450], priority: n.AndroidNotificationPriority.MAX } : { interruptionLevel: 'active' as const }),
+      },
+      trigger: { type: n.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: left, channelId: CH_REST },
+    });
+  } catch (e) {
+    if (__DEV__) console.warn('[reminders:rest]', e);
+  }
+}
+
+// ─── 알림을 눌러 열기(12/21 시스템 검수 7) ────────────────────────────────────
+// 예약할 때 data.url 을 넣었지만 받는 곳이 없어, '무료 체험이 곧 끝나요'를 눌러도 설정이 아니라 마지막 화면이 열렸다.
+const TAP_ROUTES = ['/tabs/home', '/profile/settings', '/profile/edit'];
+type Response = import('expo-notifications').NotificationResponse;
+
+/** 알림을 눌렀을 때(앱이 꺼져 있다 켜진 경우 포함) 허용한 화면이면 go(url). 돌려준 함수로 끊는다 */
+export function onNotificationTap(go: (url: string) => void): () => void {
+  const n = notifications();
+  if (!n) return () => {};
+  const handle = (r: Response | null) => {
+    if (!r) return;
+    const url = (r.notification.request.content.data as { url?: unknown } | undefined)?.url;
+    // 같은 응답을 두 번 처리하지 않게 — 꺼진 앱을 연 응답은 마지막 응답으로 남아 있다
+    try { n.clearLastNotificationResponse(); } catch { /* 옛 빌드 */ }
+    if (typeof url === 'string' && TAP_ROUTES.includes(url)) go(url);
+  };
+  const sub = n.addNotificationResponseReceivedListener(handle);
+  try { handle(n.getLastNotificationResponse()); } catch { /* 옛 빌드 */ }
+  return () => sub.remove();
 }

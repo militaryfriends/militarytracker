@@ -126,6 +126,13 @@ export const isMaxProduct = (id?: string | null): boolean => !!id && MAX_PRODUCT
  * 1.1.3 심사 전에 false 로 두고 코드 푸시하면 앱 안 칸이 모두 숨는다(웹 구독 화면 칸은 그대로).
  */
 export const INVITE_CODE_IN_APP = true;
+
+/**
+ * 식사 가이드('어디서 먹어요?')에서 고른 조합을 **기록**하는 것을 어느 요금제에 둘지(12/21, 대표 결정 대기).
+ * null = 누구나. 가이드는 앱에 든 표만 쓰고 서버를 부르지 않아 비용이 없다 — 그래서 우선 열어 뒀다.
+ * 묶으려면 Feature 를 적는다(예: 'photo_meal' = 맥스). 보기는 언제나 누구나다.
+ */
+export const EAT_GUIDE_LOG_FEATURE: Feature | null = null;
 /** 지인 초대 코드 — 링크 페이지(/app?code=…)와 안내 문구에 쓴다. 서버 promoCodes/{코드} 가 실제 혜택을 정한다 */
 export const FRIEND_CODE = 'MTFRIENDS';
 

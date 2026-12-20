@@ -13,9 +13,11 @@
  * (예전 버전이 무작위 id 로 남긴 대기 기록 때문에 재시도 전 createdAt 확인은 남겨 둔다 — 대기 기록당 읽기 1건)
  */
 import { FirestoreError } from 'firebase/firestore';
-import { WorkoutLog } from '../types';
+import { Plan, WorkoutLog } from '../types';
 import { saveWorkoutLog, findLogByCreatedAt, SaveTimeout } from './workoutService';
-import { saveStats } from './authService';
+import { savePlan, saveStats } from './authService';
+import { splitLogForRules } from '../utils/logSplit';
+import { decidePlanReconcile } from '../utils/serverTruth';
 import { useAppStore } from '../stores/appStore';
 import { useAuthStore } from '../stores/authStore';
 import { nextStats } from '../utils/stats';
@@ -31,35 +33,69 @@ async function bumpStats(uid: string, saved: WorkoutLog): Promise<void> {
   await saveStats(uid, stats).catch(() => {});
 }
 
-/**
- * 로그 하나를 서버에 올리고 스토어에 반영한다.
- * 반환값 false = 아직 못 올렸고 pendingLogs 에 남아 있다.
- */
-export async function persistLog(uid: string, log: Omit<WorkoutLog, 'id'>): Promise<boolean> {
+type PersistResult = 'saved' | 'queued' | 'rejected';
+
+/** 규칙 거부 · 잘못된 값 — 다시 올려도 같다 */
+const isRejected = (e: unknown) => {
+  if (e instanceof SaveTimeout) return false;
+  const code = (e as FirestoreError)?.code;
+  return code === 'permission-denied' || code === 'invalid-argument';
+};
+
+/** 이 실행에서 서버가 거절한 기록(createdAt) — 기기 대기열엔 남기되 같은 실행에서는 다시 올리지 않는다 */
+const rejectedThisRun = new Set<string>();
+
+/** 기록 한 건(규칙 크기 안) 올리기 */
+async function persistOne(uid: string, log: Omit<WorkoutLog, 'id'>): Promise<PersistResult> {
   const { addLog, queuePending, dropPending } = useAppStore.getState();
-  // 건강 앱에 보내기 — 서버 저장과 따로(오프라인이어도 기기 안에서 된다), 기다리지 않는다
-  exportWorkout(uid, log).catch(() => {});
   try {
     const saved = await saveWorkoutLog(log);
     dropPending(log.createdAt);
     addLog(saved);
-    await bumpStats(uid, saved);
-    return true;
+    // stats 는 실패해도 되는 값 — 기다리지 않는다(연결이 끊기면 '완료'가 여기서 멈췄다, 12/21 시스템 검수 5)
+    bumpStats(uid, saved).catch(() => {});
+    return 'saved';
   } catch (e) {
-    if (!(e instanceof SaveTimeout)) {
-      const code = (e as FirestoreError)?.code;
-      // 규칙 거부 등 영구 실패는 다시 시도해도 같다 — 대기열에 두면 뒤의 정상 로그까지 막는다
-      if (code === 'permission-denied' || code === 'invalid-argument') {
-        console.warn('[persistLog] dropped', code);
-        dropPending(log.createdAt);
-        return false;
-      }
-    }
+    // 12/21 규칙에 걸린 기록도 버리지 않는다 — 예전엔 대기열에서 지우고 기기 목록에도 안 넣어 그날 운동이 통째로 사라졌는데
+    // 화면은 "기기에만 기록했습니다"라고 했다. 이제 거절돼도 기기 대기열 · 목록에 남고 다음 실행에 다시 올린다.
     queuePending(log);
     // 화면에는 바로 보이게 — 동기화 전 표시용 임시 id
     addLog({ ...log, id: `local-${log.createdAt}` });
-    return false;
+    if (isRejected(e)) {
+      console.warn('[persistLog] rejected', (e as FirestoreError)?.code);
+      rejectedThisRun.add(log.createdAt);
+      return 'rejected';
+    }
+    return 'queued';
   }
+}
+
+/**
+ * 서버 규칙(종목 30 · 세트 500) 안으로 나눠서 올린다(logSplit). 나눌 땐 조각들을 먼저 대기열에 넣어 둔다 —
+ * 첫 조각은 원래 기록과 같은 createdAt 이라 그 자리를 바꾸고, 중간에 앱이 꺼져도 남은 조각이 기기에 있다.
+ */
+async function persistParts(uid: string, log: Omit<WorkoutLog, 'id'>): Promise<PersistResult> {
+  const parts = splitLogForRules(log);
+  if (parts.length === 1 && parts[0] === log) return persistOne(uid, log);
+  const { queuePending } = useAppStore.getState();
+  parts.forEach((p) => queuePending(p));
+  let out: PersistResult = 'saved';
+  for (const p of parts) {
+    const r = await persistOne(uid, p);
+    if (r === 'queued') return 'queued'; // 오프라인 — 남은 조각은 대기열에서 다음 기회에
+    if (r === 'rejected') out = 'rejected';
+  }
+  return out;
+}
+
+/**
+ * 로그 하나를 서버에 올리고 스토어에 반영한다.
+ * 반환값 false = 아직 못 올렸고 pendingLogs 에 남아 있다(기기에는 보관 — 다음 기회에 다시 올린다).
+ */
+export async function persistLog(uid: string, log: Omit<WorkoutLog, 'id'>): Promise<boolean> {
+  // 건강 앱에 보내기 — 서버 저장과 따로(오프라인이어도 기기 안에서 된다), 기다리지 않는다
+  exportWorkout(uid, log).catch(() => {});
+  return (await persistParts(uid, log)) === 'saved';
 }
 
 let flushing = false;
@@ -71,6 +107,7 @@ export async function flushPendingLogs(uid: string): Promise<void> {
   try {
     const pending = useAppStore.getState().pendingLogs.filter((l) => l.userId === uid);
     for (const log of pending) {
+      if (rejectedThisRun.has(log.createdAt)) continue;
       const { addLog, dropPending } = useAppStore.getState();
       // 이미 서버에 있으면(타임아웃 뒤 SDK 큐가 커밋 · 예전 버전의 무작위 id) 그걸로 대체
       const existing = await findLogByCreatedAt(uid, log.createdAt).catch(() => null);
@@ -80,14 +117,70 @@ export async function flushPendingLogs(uid: string): Promise<void> {
         await bumpStats(uid, existing);
         continue;
       }
-      const ok = await persistLog(uid, log);
-      if (!ok && useAppStore.getState().pendingLogs.some((l) => l.createdAt === log.createdAt)) {
-        break; // 아직 오프라인 — 다음 기회에
-      }
+      exportWorkout(uid, log).catch(() => {});
+      // 거절된 것은 건너뛰고 다음 기록으로 — 오프라인일 때만 멈춘다
+      if ((await persistParts(uid, log)) === 'queued') break; // 아직 오프라인 — 다음 기회에
     }
   } finally {
     flushing = false;
   }
+}
+
+// ─── 플랜 저장(12/21 운동 검수 2 · 3 · 4) ─────────────────────────────────
+/**
+ * 플랜 바꾸기 — 화면 먼저, 서버 저장은 뒤에서. 운동 탭의 편집 · 종목 추가 · 떼기 · 재구성이 모두 이 길로 간다.
+ *  · fn 은 스토어의 '지금' 플랜에 적용한다 — 저장을 기다리는 사이 다른 편집이 있어도 서로 덮지 않는다.
+ *  · 저장이 끝나도 들고 있던 옛 플랜을 다시 넣지 않는다(예전 떼기 · 재구성은 저장 뒤 setPlan 이라 그 사이 편집이 사라졌다).
+ *  · 기기에 '아직 서버에 없음'(planDirtyAt)을 남겨, 오프라인에서 고치고 앱을 꺼도 다음 실행에 서버 옛 플랜으로 안 돌아간다.
+ * 돌려주는 값: saved 서버 확인 · queued 연결 안 됨(기기에 남김, 연결되면 올라감) · rejected 서버가 거절 · same 바뀐 것 없음
+ */
+export async function commitPlan(uid: string, fn: (p: Plan) => Plan): Promise<PersistResult | 'same'> {
+  const st = useAppStore.getState();
+  const cur = st.plan;
+  if (!cur) return 'same';
+  const next = fn(cur);
+  if (next === cur) return 'same';
+  const at = new Date().toISOString();
+  st.setPlanLocal(next, at);
+  return uploadPlan(uid, next, at);
+}
+
+/** 기기 플랜을 서버에 올린다 — 성공하면 그 시각의 '아직 서버에 없음' 표시를 지운다 */
+async function uploadPlan(uid: string, plan: Plan, at: string): Promise<PersistResult> {
+  try {
+    await savePlan(uid, plan);
+    useAppStore.getState().clearPlanDirty(at);
+    return 'saved';
+  } catch (e) {
+    if (isRejected(e)) {
+      // 다시 올려도 같다 — 표시를 지워 다음 동기화 때 서버본을 받는다(무한 재시도 방지)
+      useAppStore.getState().clearPlanDirty(at);
+      return 'rejected';
+    }
+    return 'queued';
+  }
+}
+
+/**
+ * 서버에서 받은 플랜과 기기 플랜을 맞춘다 — session.ts refreshData 가 setPlan(서버본) 대신 부른다.
+ * 기기에서 고친 것이 아직 확인 안 됐고(planDirtyAt), 서버본이 그보다 옛것(updatedAt 이 더 이르거나 없음)이면
+ * 기기본을 지키고 다시 올린다. 서버본이 같거나 더 새것이면(다른 기기에서 고침 · 이미 올라감) 서버본을 받는다.
+ * 12/21 통합 검수 2 S1-1 — '같거나 새것'은 서버가 확인한 답(confirmed)일 때만 믿는다. 오프라인 getDoc 은 캐시에
+ * 내 대기 쓰기를 얹어 답해, 올라가지도 않은 수정을 '서버본'으로 보고 표시를 지웠다(그 뒤 앱이 꺼지면 다음 실행에 되돌아갔다).
+ * 판단은 utils/serverTruth.ts decidePlanReconcile(테스트 있음).
+ */
+export function reconcileServerPlan(uid: string, server: Plan | null, confirmed = true): void {
+  const { plan, planDirtyAt, setPlan, clearPlanDirty } = useAppStore.getState();
+  const act = decidePlanReconcile({
+    dirtyAt: planDirtyAt, hasLocal: !!plan, serverExists: !!server, serverUpdatedAt: server?.updatedAt, confirmed,
+  });
+  if (act === 'keepLocalAndUpload' && plan && planDirtyAt) {
+    void uploadPlan(uid, plan, planDirtyAt);
+    return;
+  }
+  if (act === 'keepLocal') return;
+  if (planDirtyAt) clearPlanDirty();
+  setPlan(server);
 }
 
 /** 서버 로그 목록에 아직 못 올린 로컬 로그를 합친다(재시작 후 기록 화면에서 사라지지 않게) */

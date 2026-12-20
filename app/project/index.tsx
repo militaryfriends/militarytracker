@@ -8,7 +8,7 @@
  */
 import { SourcesLink } from '../../src/components/SourcesLink';
 import { useMemo, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -22,6 +22,7 @@ import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { PRODUCTS, TRIAL_DAYS } from '../../src/config/entitlements';
 import { OFFER_LABEL, waitlistOffer } from '../../src/utils/waitlistOffer';
 import { saveOnboarding, saveProfile } from '../../src/services/authService';
+import { SaveTimeout } from '../../src/services/workoutService';
 import { recordProfileWeight } from '../../src/services/profileWeight';
 import { saveAnalysis, setAnalysisDecision } from '../../src/services/bodyService';
 import { buildLocalPlan } from '../../src/utils/planner';
@@ -182,8 +183,10 @@ export default function ProjectsScreen() {
       else setAnalysisDecision(a.id, 'declined').catch(() => {});
       useOnboardDraft.getState().reset();
       router.replace('/tabs/form');
-    } catch {
-      showAlert('오류', '저장에 실패했습니다. 연결을 확인하고 다시 시도해주세요.');
+    } catch (e) {
+      // 12/21 오프라인이면 저장이 끝나지 않아 화면이 멈췄다 — 이제 8초 뒤 SaveTimeout. 버튼을 풀고 다시 누르게 한다
+      if (e instanceof SaveTimeout) showAlert('저장하지 못했어요', '인터넷 연결이 끊겨 저장하지 못했어요. 연결되면 다시 시도해 주세요.');
+      else showAlert('오류', '저장에 실패했습니다. 연결을 확인하고 다시 시도해주세요.');
     } finally {
       setBusy(false);
     }
@@ -292,7 +295,8 @@ export default function ProjectsScreen() {
             </PressableScale>
             <Text style={s.price}>{priceLine}</Text>
             <PressableScale scaleTo={PRESS_SCALE.card} dimDisabled={false} onPress={askDecline} disabled={busy} style={s.decline} accessibilityRole="button">
-              <Text style={s.declineTxt}>아니에요, 괜찮아요 운동 자세만 볼래요</Text>
+              {/* 저장하는 동안 눌린 걸 보인다(12/21 — 아무 반응이 없어 멈춘 것처럼 보였다) */}
+              {busy ? <ActivityIndicator size="small" color={colors.mid} /> : <Text style={s.declineTxt}>아니에요, 괜찮아요 운동 자세만 볼래요</Text>}
             </PressableScale>
           </>
         )}

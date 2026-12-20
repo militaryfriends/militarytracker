@@ -42,7 +42,11 @@ export function ProgressChart({ project, checkins, weights }: {
       .sort((a, b) => a.t - b.t)
       .map((r) => ({ m: Math.min(months, (r.t - start) / MONTH), kg: r.kg })),
   ];
-  const marks = checkins.map((c) => ({ m: Math.min(months, c.monthIndex), kg: c.weightKg }));
+  // 체크인 점은 실제 체크인 시각에 — monthIndex(정수 개월)에 찍으면 같은 체중이 실선과 다른 자리에 두 번 보였다(12/21 검수 S3-3).
+  // 서버 판정을 못 받은 체크인은 빼고
+  const marks = checkins
+    .filter((c) => !!c.reportId)
+    .map((c) => ({ m: Math.min(months, Math.max(0, (Date.parse(c.createdAt) - start) / MONTH)), kg: c.weightKg }));
 
   const all = [...expected, ...actual, ...marks].map((p) => p.kg);
   const lo = Math.floor(Math.min(...all) - 1);

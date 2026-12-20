@@ -27,7 +27,8 @@ export function InviteCard() {
   useThemeMode();
   const { pro } = useEntitlement();
   const [open, setOpen] = useState(false);
-  if (!INVITE_CODE_IN_APP || pro) return null;
+  // 코드를 넣어 구독이 열려도 시트가 닫히기 전에는 사라지지 않는다(12/21 — 완료 안내가 보이기 전에 통째로 없어졌다)
+  if (!INVITE_CODE_IN_APP || (pro && !open)) return null;
   return (
     <>
       <PressableScale onPress={() => { haptic.tap(); setOpen(true); }} style={s.card} accessibilityRole="button"

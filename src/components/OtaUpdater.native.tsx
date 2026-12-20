@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Modal, StyleSheet, View } from 'react-native';
 import { Text } from './Text';
 import * as Updates from 'expo-updates';
+import { usePathname } from 'expo-router';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../services/firebase';
 import { APP_CONFIG_PATH } from '../services/appConfig';
@@ -31,7 +32,11 @@ export function OtaUpdater() {
   const lastCheck = useRef(0);
   const bgAt = useRef<number | null>(null);
   const pendingRequired = useRef(false);
-  const inSession = useAppStore((st) => !!st.session);
+  // 12/21 운동 결과 화면(summary)을 보는 중에도 미룬다 — 끝내자마자 다시 켜져 결과 · PR 화면이 사라졌다
+  const inSession = useAppStore((st) => !!st.session || !!st.summary);
+  const pathname = usePathname();
+  const pathRef = useRef(pathname);
+  pathRef.current = pathname;
   const applyRef = useRef<(show: boolean) => void>(() => {});
 
   useEffect(() => {
@@ -42,7 +47,8 @@ export function OtaUpdater() {
 
     const apply = async (show: boolean) => {
       // 운동 중이면 끝날 때까지 미룬다
-      if (useAppStore.getState().session) { pendingRequired.current = true; return; }
+      const st = useAppStore.getState();
+      if (st.session || st.summary) { pendingRequired.current = true; return; }
       if (show) setApplying(true);
       try {
         await Updates.reloadAsync();
@@ -87,11 +93,16 @@ export function OtaUpdater() {
     };
 
     // 필수 코드푸시 시각 — 실시간 (로그인 전에도 읽을 수 있게 규칙이 공개 읽기)
-    const unsub = onSnapshot(doc(db, ...APP_CONFIG_PATH), (snap) => {
-      const v = snap.get('otaRequiredAfter') as { toMillis?: () => number } | undefined;
-      requiredAfter.current = typeof v?.toMillis === 'function' ? v.toMillis() : null;
-      void onRequiredChange();
-    }, () => {});
+    // 12/21 오류로 끊기면 다음에 앞으로 올 때 다시 붙인다(예전엔 그 실행 동안 필수 코드푸시를 못 알아챘다)
+    let unsub: (() => void) | null = null;
+    const listenConfig = () => {
+      unsub = onSnapshot(doc(db, ...APP_CONFIG_PATH), (snap) => {
+        const v = snap.get('otaRequiredAfter') as { toMillis?: () => number } | undefined;
+        requiredAfter.current = typeof v?.toMillis === 'function' ? v.toMillis() : null;
+        void onRequiredChange();
+      }, () => { unsub = null; });
+    };
+    listenConfig();
 
     // 켤 때 받아 둔다 — 다 받았을 때 필수 적용이면 바로 다시 켠다(설정 문서가 받기보다 먼저 와 있었어도)
     void fetchIfAny(true).then((ok) => { if (ok && isRequired()) void apply(true); });
@@ -99,17 +110,22 @@ export function OtaUpdater() {
     const sub = AppState.addEventListener('change', (st) => {
       if (st === 'background') { bgAt.current = Date.now(); return; }
       if (st !== 'active') return;
+      if (!unsub) listenConfig();
       const away = bgAt.current ? Date.now() - bgAt.current : 0;
       bgAt.current = null;
       void (async () => {
         const ok = await fetchIfAny(isRequired());
         if (!ok) return;
         if (isRequired()) void apply(true);
-        else if (away >= RESUME_APPLY_MS) void apply(false);
+        // 필수가 아니면 탭 첫 화면에 있을 때만 — 쓰던 폼(내 정보 수정 · 코치 입력)을 말없이 날리지 않게(12/21)
+        else if (away >= RESUME_APPLY_MS && pathRef.current.startsWith('/tabs')) {
+          const a = useAppStore.getState();
+          if (!a.session && !a.summary) void apply(false);
+        }
       })();
     });
 
-    return () => { unsub(); sub.remove(); };
+    return () => { unsub?.(); sub.remove(); };
   }, []);
 
   // 운동 중이라 미뤄 둔 필수 적용 — 운동이 끝나면 바로
