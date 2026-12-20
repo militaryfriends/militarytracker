@@ -1,6 +1,6 @@
 import { prescription, repsText, rxText } from '../utils/prescription';
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, TextInput, StyleSheet, ScrollView, FlatList,
   Vibration, Platform, ActivityIndicator, KeyboardAvoidingView, Keyboard, PanResponder, BackHandler,
@@ -104,7 +104,81 @@ function ElapsedClock({ startedAt, idx, count }: { startedAt: number; idx: numbe
   );
 }
 
-export default function SessionPlayer() {
+/**
+ * 남은 휴식(초)과 이번 휴식의 전체 길이 — 시계는 맨 아래 SessionPlayer 에서 한 번만 돌고, 이 값을 읽는 두 곳
+ * (휴식 칸 RestBox · 키패드 위 한 줄 KbRestLine)만 1초마다 다시 그린다(12/21 시스템 검수 9 — 휴식 중엔 화면 전체가 다시 그려졌다)
+ */
+const RestCtx = createContext<{ rest: number; total: number }>({ rest: 0, total: 0 });
+
+/** 휴식 칸 — 쉬는 동안은 원형 타이머 · 남은 시간 · ±15초 · 건너뛰기, 아닐 땐 세트 수와 휴식 안내. 그림은 예전 그대로 */
+function RestBox({ completedSets, setCount, exId, baseRest, myRest, onNudge, onSkip, onReset }: {
+  completedSets: number; setCount: number; exId: string; baseRest: number; myRest: number;
+  onNudge: (delta: number, left: number) => void; onSkip: () => void; onReset: (exId: string) => void;
+}) {
+  useThemeMode();
+  const { rest, total } = useContext(RestCtx);
+  return (
+    <View style={[s.restBox, rest > 0 && s.restBoxOn]}>
+      {rest > 0 ? (
+        <>
+          <View style={s.restLeft}>
+            <View style={s.ringWrap}>
+              <ProgressRing size={52} stroke={5} color={colors.ink} progress={total ? rest / total : 0} animate={false} />
+            </View>
+            <View>
+              <Text style={s.restLabel}>{tx('다음 {v}세트', { v: Math.min(completedSets + 1, setCount) })}</Text>
+              <Text style={s.restTime} maxFontSizeMultiplier={1.2}>{fmtClock(rest)}</Text>
+            </View>
+          </View>
+          <View style={s.restBtns}>
+            <PressableScale style={s.skipBtn} onPress={() => onNudge(-REST_STEP, rest)} accessibilityRole="button" accessibilityLabel={tx('휴식 15초 줄이기')}>
+              <Text style={s.skipTxt}>−15초</Text>
+            </PressableScale>
+            <PressableScale style={s.skipBtn} onPress={() => onNudge(REST_STEP, rest)} accessibilityRole="button" accessibilityLabel={tx('휴식 15초 늘리기')}>
+              <Text style={s.skipTxt}>+15초</Text>
+            </PressableScale>
+            <PressableScale style={s.skipBtn} onPress={onSkip} accessibilityRole="button" accessibilityLabel={tx('휴식 건너뛰기')}>
+              <Text style={s.skipTxt}>건너뛰기</Text>
+            </PressableScale>
+          </View>
+        </>
+      ) : (
+        <>
+          <View style={s.restLeft}>
+            <Text style={s.restLabel}>세트</Text>
+            <Text style={s.restTime} maxFontSizeMultiplier={1.2}>{completedSets}/{setCount}</Text>
+          </View>
+          {myRest !== baseRest ? (
+            // ±15초로 맞춰 둔 종목 — 지금 값과 권장값을 같이 보이고, 누르면 권장값으로 돌아간다. 칸 높이는 그대로(68)
+            <PressableScale haptic="select" style={s.restMine} onPress={() => onReset(exId)} accessibilityRole="button"
+              accessibilityLabel={tx('휴식을 권장 {v}초로 되돌리기', { v: baseRest })}>
+              <Text style={s.restHint} numberOfLines={1}>{tx('내가 맞춘 휴식 {v}초', { v: myRest })}</Text>
+              <Text style={s.restBack} numberOfLines={1}>{tx('권장 {v}초로 되돌리기', { v: baseRest })}</Text>
+            </PressableScale>
+          ) : (
+            <Text style={s.restHint}>{tx('세트를 완료하면 {v}초 휴식이 시작됩니다', { v: baseRest })}</Text>
+          )}
+        </>
+      )}
+    </View>
+  );
+}
+
+/** 키패드가 떠 있을 때 세트 목록 맨 위 한 줄 — 남은 휴식(쉬는 중) 또는 세트 수 */
+function KbRestLine({ completedSets, setCount }: { completedSets: number; setCount: number }) {
+  useThemeMode();
+  const { rest } = useContext(RestCtx);
+  return (
+    <Text style={s.kbName} numberOfLines={1}>
+      {rest > 0
+        ? tx('휴식 {t} · 다음 {v}세트', { t: fmtClock(rest), v: Math.min(completedSets + 1, setCount) })
+        : tx('세트 {a}/{b}', { a: completedSets, b: setCount })}
+    </Text>
+  );
+}
+
+/** 운동 화면 본문 — 1초마다 바뀌는 값(경과 시간 · 남은 휴식)은 여기서 읽지 않는다. 그래서 세트 표 · 종목 탭 · 지난 기록은 값이 바뀔 때만 다시 그린다 */
+const SessionBody = memo(function SessionBody() {
   useThemeMode();
   const insets = useSafeAreaInsets();
   const { width: winW, height: winH } = useScreenSize();
@@ -137,7 +211,6 @@ export default function SessionPlayer() {
   const reorderEx = useAppStore((s) => s.reorderEx);
   const markFinishing = useAppStore((s) => s.markFinishing);
 
-  const rest = useCountdown(session?.restEndsAt ?? null);
   const [picker, setPicker] = useState<'swap' | 'add' | null>(null);
   const [saving, setSaving] = useState(false);
   // 키패드가 떠 있는 칸 — 키패드 위 ± 줄(무게 ±2.5kg · 횟수 ±1)이 이 칸을 고친다(12/21 UX: Strong·Hevy '빠른 입력')
@@ -152,7 +225,6 @@ export default function SessionPlayer() {
   const curExId = session?.data[session.exIdx]?.id ?? '';
   const history = useMemo(() => exerciseHistory(logs, curExId), [logs, curExId]);
   const upBeforeHist = useRef<boolean | null>(null);
-  const wasResting = useRef(false);
   // 키패드가 뜨면 영상을 작게 — 고정 영상 + 키패드에 세트 칸이 눌려 안 보이지 않게
   const [kb, setKb] = useState(false);
   useEffect(() => {
@@ -168,8 +240,6 @@ export default function SessionPlayer() {
   const setsRef = useRef<ScrollViewInstance>(null);
   const rowY = useRef<Record<number, number>>({});
 
-  // 원형 휴식 타이머의 전체 길이 — 휴식이 시작될 때(+15초로 늘리면 그만큼) 잡는다
-  const restTotal = useRef(0);
   /**
    * 시트 올리기 — 손가락을 따라 움직이고, 놓으면 가까운 자리(영상 펼침 0 · 세트 칸 올림 1)로 스프링처럼 붙는다.
    *  · 끌 수 있는 자리: 영상, 손잡이, 휴식 칸(시트 윗부분 전체). 손잡이는 눌러도 오르내린다.
@@ -278,21 +348,6 @@ export default function SessionPlayer() {
     // 키패드가 올라오는 동안(약 0.25초)은 칸 크기가 바뀌므로 다 올라온 뒤에 맞춘다
     setTimeout(() => setsRef.current?.scrollTo({ y: Math.max(0, (rowY.current[si] ?? 0) - 36), animated: true }), 280);
   };
-
-  if (rest > 0 && (!wasResting.current || rest > restTotal.current)) restTotal.current = rest;
-
-  // 휴식이 끝나는 순간 알린다
-  useEffect(() => {
-    if (rest > 0) {
-      wasResting.current = true;
-      if (rest <= 3) haptic.select(); // 마지막 3초
-      return;
-    }
-    if (wasResting.current) {
-      wasResting.current = false;
-      buzz();
-    }
-  }, [rest]);
 
   // 휴식 끝 알림 — 쉬는 동안 다른 앱(유튜브 · 넷플릭스 · 웹)을 보고 있어도 끝나는 순간 위에 뜨고 떤다(12/20).
   // 휴식 시각이 바뀔 때마다(시작 · ±15초 · 건너뛰기) 다시 예약하고, 운동이 끝나면 지운다
@@ -639,49 +694,8 @@ export default function SessionPlayer() {
           </PressableScale>
 
         {/* 휴식 슬롯은 항상 같은 높이로 자리를 잡는다 — 마운트/언마운트되면 방금 누른 ✓ 가 손가락 아래서 밀린다 */}
-        <View style={[s.restBox, rest > 0 && s.restBoxOn]}>
-          {rest > 0 ? (
-            <>
-              <View style={s.restLeft}>
-                <View style={s.ringWrap}>
-                  <ProgressRing size={52} stroke={5} color={colors.ink} progress={restTotal.current ? rest / restTotal.current : 0} animate={false} />
-                </View>
-                <View>
-                  <Text style={s.restLabel}>{tx('다음 {v}세트', { v: Math.min(completedSets + 1, cur.sets.length) })}</Text>
-                  <Text style={s.restTime} maxFontSizeMultiplier={1.2}>{fmtClock(rest)}</Text>
-                </View>
-              </View>
-              <View style={s.restBtns}>
-                <PressableScale style={s.skipBtn} onPress={() => nudgeRest(-REST_STEP, rest)} accessibilityRole="button" accessibilityLabel={tx('휴식 15초 줄이기')}>
-                  <Text style={s.skipTxt}>−15초</Text>
-                </PressableScale>
-                <PressableScale style={s.skipBtn} onPress={() => nudgeRest(REST_STEP, rest)} accessibilityRole="button" accessibilityLabel={tx('휴식 15초 늘리기')}>
-                  <Text style={s.skipTxt}>+15초</Text>
-                </PressableScale>
-                <PressableScale style={s.skipBtn} onPress={stopRest} accessibilityRole="button" accessibilityLabel={tx('휴식 건너뛰기')}>
-                  <Text style={s.skipTxt}>건너뛰기</Text>
-                </PressableScale>
-              </View>
-            </>
-          ) : (
-            <>
-              <View style={s.restLeft}>
-                <Text style={s.restLabel}>세트</Text>
-                <Text style={s.restTime} maxFontSizeMultiplier={1.2}>{completedSets}/{cur.sets.length}</Text>
-              </View>
-              {myRest !== baseRest ? (
-                // ±15초로 맞춰 둔 종목 — 지금 값과 권장값을 같이 보이고, 누르면 권장값으로 돌아간다. 칸 높이는 그대로(68)
-                <PressableScale haptic="select" style={s.restMine} onPress={() => resetRest(cur.id)} accessibilityRole="button"
-                  accessibilityLabel={tx('휴식을 권장 {v}초로 되돌리기', { v: baseRest })}>
-                  <Text style={s.restHint} numberOfLines={1}>{tx('내가 맞춘 휴식 {v}초', { v: myRest })}</Text>
-                  <Text style={s.restBack} numberOfLines={1}>{tx('권장 {v}초로 되돌리기', { v: baseRest })}</Text>
-                </PressableScale>
-              ) : (
-                <Text style={s.restHint}>{tx('세트를 완료하면 {v}초 휴식이 시작됩니다', { v: baseRest })}</Text>
-              )}
-            </>
-          )}
-        </View>
+        <RestBox completedSets={completedSets} setCount={cur.sets.length} exId={cur.id} baseRest={baseRest} myRest={myRest}
+          onNudge={nudgeRest} onSkip={stopRest} onReset={resetRest} />
         </View>
 
         <ScrollView
@@ -692,13 +706,7 @@ export default function SessionPlayer() {
           showsVerticalScrollIndicator={false}
         >
           {/* 키패드가 떠 있을 땐 휴식 칸을 숨기니 남은 휴식 · 세트 수를 한 줄로(종목 이름은 위 작은 칸에 있다) */}
-          {kb ? (
-            <Text style={s.kbName} numberOfLines={1}>
-              {rest > 0
-                ? tx('휴식 {t} · 다음 {v}세트', { t: fmtClock(rest), v: Math.min(completedSets + 1, cur.sets.length) })
-                : tx('세트 {a}/{b}', { a: completedSets, b: cur.sets.length })}
-            </Text>
-          ) : null}
+          {kb ? <KbRestLine completedSets={completedSets} setCount={cur.sets.length} /> : null}
           {canHist && !kb ? (
             // 지난 기록이 2일 이상이면 이 줄을 눌러 최근 기록(막대 + 날짜별 한 줄)을 아래에 펼친다(12/21).
             // 줄 높이는 예전과 같고(38), 누르는 자리는 아래 여백까지(hitSlop) 44pt 를 넘긴다
@@ -862,6 +870,40 @@ export default function SessionPlayer() {
         />
       )}
     </Animated.View>
+  );
+});
+
+/**
+ * 운동 화면 — 휴식 시계(남은 초)는 여기서만 돈다. 1초마다 다시 그려지는 건 이 껍데기와 RestCtx 를 읽는 두 곳뿐이고,
+ * 본문(SessionBody)은 memo 라 따라 그려지지 않는다. 시계 · 마지막 3초 톡 · 끝나는 순간 진동은 예전 코드 그대로 옮겼다
+ */
+export default function SessionPlayer() {
+  const restEndsAt = useAppStore((s) => s.session?.restEndsAt ?? null);
+  const rest = useCountdown(restEndsAt);
+  const wasResting = useRef(false);
+  // 원형 휴식 타이머의 전체 길이 — 휴식이 시작될 때(+15초로 늘리면 그만큼) 잡는다
+  const restTotal = useRef(0);
+  if (rest > 0 && (!wasResting.current || rest > restTotal.current)) restTotal.current = rest;
+
+  // 휴식이 끝나는 순간 알린다
+  useEffect(() => {
+    if (rest > 0) {
+      wasResting.current = true;
+      if (rest <= 3) haptic.select(); // 마지막 3초
+      return;
+    }
+    if (wasResting.current) {
+      wasResting.current = false;
+      buzz();
+    }
+  }, [rest]);
+
+  const total = restTotal.current;
+  const value = useMemo(() => ({ rest, total }), [rest, total]);
+  return (
+    <RestCtx.Provider value={value}>
+      <SessionBody />
+    </RestCtx.Provider>
   );
 }
 

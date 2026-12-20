@@ -53,7 +53,8 @@ export default function RoutineListScreen() {
   useThemeMode();
   const router = useRouter();
   const goBack = useSafeBack();
-  const { profile, plan } = useAppStore();
+  const profile = useAppStore((st) => st.profile);
+  const plan = useAppStore((st) => st.plan);
   const [q, setQ] = useState('');
   const { focus: focusParam } = useLocalSearchParams<{ focus?: string }>();
 

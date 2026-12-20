@@ -34,8 +34,11 @@ export default function RoutineDetailScreen() {
   const { routineId, onboard } = useLocalSearchParams<{ routineId: string; onboard?: string }>();
   const router = useRouter();
   const goBack = useSafeBack();
-  const { user } = useAuthStore();
-  const { plan, setPlan } = useAppStore();
+  const user = useAuthStore((st) => st.user);
+  const plan = useAppStore((st) => st.plan);
+  const setPlan = useAppStore((st) => st.setPlan);
+  // '약 n분'에 쓰는 레벨 — 화면에 그리는 값이라 구독한다(스토어를 통째로 받던 때는 우연히 최신이었다, 12/21 독립 검수)
+  const level = useAppStore((st) => st.profile?.level ?? 2);
   const [applying, setApplying] = useState(false);
   const [dayPick, setDayPick] = useState(0);
 
@@ -113,7 +116,7 @@ export default function RoutineDetailScreen() {
         <TopBar title={routine.name} onBack={() => router.back()} />
         <Body>
           <Text style={s.kicker}>{t('부위 집중 · {group}', { group: routine.group })}</Text>
-          <Text style={s.subtitle}>{t('{length}동작 · 약 {sessionMinutes}분 · {LEVEL_LABEL} · 주 1~2회', { length: list.length, sessionMinutes: sessionMinutes(list, (useAppStore.getState().profile?.level ?? 2) as 1 | 2 | 3), LEVEL_LABEL: LEVEL_LABEL[routine.level] })}</Text>
+          <Text style={s.subtitle}>{t('{length}동작 · 약 {sessionMinutes}분 · {LEVEL_LABEL} · 주 1~2회', { length: list.length, sessionMinutes: sessionMinutes(list, level as 1 | 2 | 3), LEVEL_LABEL: LEVEL_LABEL[routine.level] })}</Text>
           <Text style={s.desc}>{routine.desc}</Text>
           {routine.days.length > 1 ? (
             <View style={{ marginTop: 14 }}>

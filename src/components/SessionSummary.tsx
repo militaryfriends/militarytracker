@@ -76,7 +76,8 @@ function SummaryBody() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { width: winW } = useScreenSize();
-  const { summary, setSummary } = useAppStore();
+  const summary = useAppStore((st) => st.summary);
+  const setSummary = useAppStore((st) => st.setSummary);
   // 등장: 바탕이 먼저 덮이고, 내용이 아래에서 살짝 올라온다. 저장됐으면 제목 근처에서 폭죽(+ success 진동)
   const bg = useSharedValue(0);
   const rise = useSharedValue(0);
