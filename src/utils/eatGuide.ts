@@ -410,12 +410,37 @@ export function rankDishes(items: EatItem[], b: Budget, goal: Goal): DishRow[] {
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
 /**
+ * 지난 기록에서 다시 담는 항목(12/21 '최근' 탭) — 기록에 적힌 이름 · 양 · 단위 · 단위당 값(k1 · p1) · 추정 표시를 그대로 들고 다닌다.
+ * 만드는 곳은 mealReuse.ts. kcal · p 는 기록의 양(rec.q) 기준이고, 담은 배수(Part.q)가 1 이면 기록과 같은 양이다.
+ */
+export interface Reused extends EatItem { rec: MealEntryItem }
+
+/** 다시 담은 항목의 양 = 기록의 양 × 배수 — 무게(g · ml)는 1 단위, 세는 단위(개 · 조각 · 줄 …)는 반 단위(기록 화면과 같은 규칙) */
+export function reusedQty(rec: Pick<MealEntryItem, 'q' | 'u'>, mult: number): number {
+  const raw = rec.q * mult;
+  return rec.u === 'g' || rec.u === 'ml' ? Math.max(1, Math.round(raw)) : Math.max(0.5, Math.round(raw * 2) / 2);
+}
+
+/**
  * 조합 → 식사 기록 항목(최대 12개). 무게로 재는 것(g · ml)은 무게로, 메뉴 하나는 '개'로 적는다.
- * prefix = 브랜드 이름(메뉴 이름 앞에 붙여 나중에 알아보게).
+ * prefix = 브랜드 이름(메뉴 이름 앞에 붙여 나중에 알아보게). 지난 기록에서 다시 담은 것(Reused)은 기록에 적힌 대로 옮긴다.
  */
 export function toMealItems(parts: Part[], prefix = ''): MealEntryItem[] {
   const out: MealEntryItem[] = [];
   for (const { it, q } of parts.slice(0, 12)) {
+    const rec = (it as Partial<Reused>).rec;
+    if (rec) {
+      // 지난 기록에서 다시 담은 것 — 이름에 브랜드가 이미 들어 있어 prefix 를 또 붙이지 않고, 표에서 다시 찾지 않는다.
+      // 양을 안 바꿨으면 기록 그대로, 바꿨으면 기록의 단위당 값으로 다시 곱한다(mealService.withQty 와 같은 식). 추정 표시도 기록대로
+      const qq = q === 1 ? rec.q : reusedQty(rec, q);
+      const same = qq === rec.q;
+      out.push({
+        n: rec.n, q: qq, u: rec.u,
+        kcal: same ? rec.kcal : Math.round(qq * rec.k1), p: same ? rec.p : Math.round(qq * rec.p1),
+        k1: rec.k1, p1: rec.p1, ...(rec.approx ? { approx: true } : {}), ...(rec.sure ? { sure: rec.sure } : {}),
+      });
+      continue;
+    }
     const name = `${prefix ? `${prefix} ` : ''}${it.n}`.slice(0, 40);
     const p = it.p ?? 0;
     // 반 개 단위가 아닌 양(식당 메뉴의 3/4 등)은 무게로 적는다 — '0.75개'는 기록 화면이 다루지 않는다
