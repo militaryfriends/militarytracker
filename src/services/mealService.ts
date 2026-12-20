@@ -24,7 +24,8 @@ export interface PhotoResult {
   hi: number;
 }
 
-const TIMEOUT_MS = 45_000;
+// 서버 AI 대기(55초)보다 짧으면 앱은 실패로 보이는데 서버는 한도를 깎는다 — 함수 제한(60초) 안에서 더 기다린다(12/21 S3-7)
+const TIMEOUT_MS = 58_000;
 
 // ─── 사진 전송 동의 ────────────────────────────────────────────────────────
 const KEY = (uid: string) => `mt-photo-consent-v1:${uid}`;
@@ -57,10 +58,15 @@ function rethrow(e: unknown): never {
   if (err?.code === 'functions/permission-denied' && d?.reason === 'subscription_required') {
     throw new SubscriptionRequired(err.message, d.feature ?? 'photo_meal');
   }
+  // 서버 문구(한국어 고정)를 그대로 띄우지 않는다 — 영 · 일 화면에 한국어가 섞이고, 원가 상한으로 줄어든 장수는 limit 에만 있다(12/21)
   if (err?.code === 'functions/resource-exhausted') {
-    throw new QuotaExceeded(err.message || t('오늘 사진 기록을 모두 사용했어요.'), Number(d?.limit) || 0, 'photo');
+    const limit = Number(d?.limit) || 0;
+    throw new QuotaExceeded(
+      limit ? t('오늘 사진 기록 {n}장을 모두 썼어요. 내일 다시 쓸 수 있어요.', { n: limit }) : t('오늘 사진 기록을 모두 사용했어요.'),
+      limit, 'photo',
+    );
   }
-  if (err?.code === 'functions/invalid-argument' && err.message) throw new Error(err.message);
+  if (err?.code === 'functions/invalid-argument') throw new Error(t('사진을 읽지 못했어요. 다른 사진으로 다시 해 주세요.'));
   throw new Error(t('사진을 읽지 못했어요. 잠시 후 다시 해 주세요.'));
 }
 
@@ -134,12 +140,19 @@ export async function saveMeal(
   const record: MealRecord = { userId, date: localDate(), createdAt, t: t0, items: clean, ...sum, src };
   const id = stableDocId(userId, createdAt);
   try {
-    await withTimeout(setDoc(doc(db, 'meals', id), record));
+    await writeMeal(record);
     return { record: { id, ...record }, queued: false };
   } catch (e) {
+    // queued 면 부른 쪽이 mealSync.queueMealSave 로 기기 대기열에 넣는다(12/21 — SDK 큐는 메모리라 앱을 닫으면 사라졌다)
     if (e instanceof SaveTimeout) return { record: { id, ...record }, queued: true };
     throw e;
   }
+}
+
+/** 한 끼 문서 쓰기 — 같은 createdAt 이면 같은 문서라 다시 올려도 중복이 없다. 실패 · 타임아웃(SaveTimeout)은 던진다 */
+export async function writeMeal(m: MealRecord): Promise<void> {
+  const { id, ...body } = m;
+  await withTimeout(setDoc(doc(db, 'meals', id ?? stableDocId(m.userId, m.createdAt)), body));
 }
 
 export async function deleteMeal(m: MealRecord): Promise<void> {
@@ -148,16 +161,24 @@ export async function deleteMeal(m: MealRecord): Promise<void> {
 
 /**
  * 최근 기록(서버) — 식단 탭을 열 때 기기 캐시와 맞춘다. 서버 답으로 기기 값을 덮으므로 getDocsFromServer
- * (오프라인에서 getDocs 는 빈 결과를 줘 기기 기록이 지워진다). 아직 안 올라간 기록(서버 최신보다 새 것)은 남긴다.
+ * (오프라인에서 getDocs 는 빈 결과를 줘 기기 기록이 지워진다). 아직 안 올라간 기록은 남긴다:
+ * 기기 대기열(pending.saves)에 있는 것 + 서버 최신보다 새 것(이번 실행의 SDK 큐). 지우기 대기(pending.dels)는 서버 답에서 뺀다(12/21).
  */
-export async function syncMeals(userId: string, cached: MealRecord[], limitCount = 60): Promise<MealRecord[] | null> {
+export async function syncMeals(
+  userId: string, cached: MealRecord[], limitCount = 60,
+  pendingMarks: { saves: Set<string>; dels: Set<string> } = { saves: new Set(), dels: new Set() },
+): Promise<MealRecord[] | null> {
   try {
     const q = query(collection(db, 'meals'), where('userId', '==', userId), orderBy('createdAt', 'desc'), fsLimit(limitCount));
     const snap = await getDocsFromServer(q);
-    const fresh = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MealRecord, 'id'>) }));
+    const fresh = snap.docs
+      .map((d) => ({ id: d.id, ...(d.data() as Omit<MealRecord, 'id'>) }))
+      .filter((f) => !pendingMarks.dels.has(f.createdAt));
     const newest = fresh[0]?.createdAt ?? '';
-    const pending = cached.filter((c) => c.userId === userId && c.createdAt > newest);
-    return [...pending, ...fresh];
+    const have = new Set(fresh.map((f) => f.createdAt));
+    const pending = cached.filter((c) => c.userId === userId && !have.has(c.createdAt) && !pendingMarks.dels.has(c.createdAt)
+      && (pendingMarks.saves.has(c.createdAt) || c.createdAt > newest));
+    return [...pending, ...fresh].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
   } catch {
     return null;
   }
