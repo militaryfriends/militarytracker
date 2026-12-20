@@ -49,7 +49,9 @@ export default function CheckinScreen() {
   const project = useAppStore((st) => st.project);
   const checkins = useAppStore((st) => st.checkins);
   const weights = useAppStore((st) => st.weights);
-  const { setCheckins, setProject, addWeight } = useAppStore();
+  const setCheckins = useAppStore((st) => st.setCheckins);
+  const setProject = useAppStore((st) => st.setProject);
+  const addWeight = useAppStore((st) => st.addWeight);
   const { pro } = useEntitlement();
 
   const [report, setReport] = useState<BodyReportBody | null>(null);

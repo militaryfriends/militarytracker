@@ -57,7 +57,9 @@ export default function ProjectsScreen() {
   const patchUser = useAuthStore((st) => st.patchUser);
   const a = useAppStore((st) => st.analysis);
   const project = useAppStore((st) => st.project);
-  const { setAnalysis, setPlan, setProfile } = useAppStore();
+  const setAnalysis = useAppStore((st) => st.setAnalysis);
+  const setPlan = useAppStore((st) => st.setPlan);
+  const setProfile = useAppStore((st) => st.setProfile);
   const { pro, sub } = useEntitlement();
   const [picked, setPicked] = useState<string | null>(null);
   // 5번째 선택지 — 내 목표로 정하기(무게 · 기간)
