@@ -117,6 +117,8 @@ interface AppState {
   moveEx: (delta: number) => void;
   swapExercise: (newId: string) => void;
   appendExercise: (newId: string) => boolean;
+  /** 운동 중 종목 순서 바꾸기 — from 번째를 to 자리로. 지금 하던 종목은 그대로 지금 종목으로 남는다 */
+  reorderEx: (from: number, to: number) => void;
   /** 저장할 로그를 만들어 반환. 세션은 아직 지우지 않는다 */
   buildLog: (userId: string) => Omit<WorkoutLog, 'id'> | null;
   /** 저장이 끝난 뒤 세션을 닫는다 */
@@ -374,6 +376,16 @@ export const useAppStore = create<AppState>()(
         ];
         set({ session: { ...s, data, exIdx: data.length - 1 } });
         return true;
+      },
+
+      reorderEx: (from, to) => {
+        const s = get().session;
+        if (!s || from === to || from < 0 || to < 0 || from >= s.data.length || to >= s.data.length) return;
+        const curItem = s.data[s.exIdx];
+        const data = [...s.data];
+        const [x] = data.splice(from, 1);
+        data.splice(to, 0, x);
+        set({ session: { ...s, data, exIdx: Math.max(0, data.indexOf(curItem)) } });
       },
 
       buildLog: (userId) => {

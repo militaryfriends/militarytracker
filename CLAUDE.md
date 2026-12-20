@@ -102,6 +102,9 @@ git merge --ff-only --autostash FETCH_HEAD && git update-ref refs/remotes/origin
   놓으면 스프링으로 붙는다(빠르게 튕기면 그 방향, 멈췄다 놓으면 절반 기준). 영상은 같은 플레이어가 작은 칸으로 줄어든다(다시 만들지 않는다).
   끄는 자리 안의 버튼은 그대로 눌린다(세로로 움직일 때만 시트가 가져감). 웹은 그 자리에 `touchAction: 'none'` 이 있어야 터치로 끌린다.
   화면은 아래에서 올라오고, 완료 화면은 숫자가 차오르며 폭죽(`celebrate`), 탭 바는 판이 미끄러진다 — 새 화면도 이 문법(`src/ui/motion.ts`)으로.
+- **운동 탭 그날 루틴 직접 고치기(12/20)**: Day 를 누른 화면에 '종목 추가'(운동 중 '종목 추가'와 같은 고르기 시트 `src/components/ExercisePicker.tsx`, mode 'plan') · '편집'(↑ ↓ 순서 · 빼기, 하나는 남는다). 계산은 `src/utils/planEdit.ts`(붙인 묶음 addons 의 종목을 빼면 묶음 목록에서도 뺀다) — 화면은 바로, `savePlan` 은 뒤에서(실패하면 알림). 규칙 · 새 칸 없음(ids 만 바뀜).
+  운동 중에는 아래 종목 칸을 **길게 누르면** 앞으로 · 뒤로 한 칸(`reorderEx`, 이번 운동에서만 — 안드로이드 알림 창은 버튼 셋까지라 둘만).
+- **휴식 끝 알림(12/20)**: 휴식이 시작 · 바뀔 때 끝나는 시각에 로컬 알림을 예약(`scheduleRestAlert` · `cancelRestAlert`, `src/services/reminders.ts`) — 유튜브 · 넷플릭스를 보다가도 위에 뜨고 떤다. 안드로이드 채널 `rest-v1`(HIGH · 진동), 앱을 보고 있으면 띄우지 않는다(알림 핸들러가 tag `rest-end` 를 거른다 — 화면 안 진동이 대신). 권한은 처음 휴식이 시작될 때 한 번(`mt-rest-notif-asked`).
 - 장식으로 계속 도는 애니메이션은 `useReducedMotion()` 이면 멈춘다. 휴식 고리처럼 정보인 것은 움직인다.
 - 숫자 글꼴은 `FONT.num`(Barlow Condensed). 본문은 시스템 글꼴.
 - 웹: 정적 HTML 은 다크로 미리 그려진다. 라이트인 사람은 `app/+html.tsx` 스크립트가 화면을 가려 뒀다가 루트 레이아웃이 연다.

@@ -26,9 +26,11 @@ function notifications(): N | null {
   try {
     mod = require('expo-notifications') as N;
     mod.setNotificationHandler({
-      handleNotification: async () => ({
-        shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false,
-      }),
+      // 휴식 끝 알림은 앱을 보고 있을 때는 띄우지 않는다 — 화면 안에서 진동 · 휴식 칸이 알려 준다(아래 scheduleRestAlert)
+      handleNotification: async (nt) => {
+        const rest = (nt.request.content.data as { tag?: string } | undefined)?.tag === REST_TAG;
+        return { shouldShowBanner: !rest, shouldShowList: !rest, shouldPlaySound: false, shouldSetBadge: false };
+      },
     });
   } catch {
     mod = null;
@@ -43,6 +45,8 @@ function notifications(): N | null {
 // 2) 안드로이드 13+ 는 채널이 하나라도 있어야 알림 권한 창이 뜬다 → 권한을 묻기 전에 채널부터 만든다.
 export const CH_REMIND = 'reminders-v2';
 export const CH_SUB = 'subscription-v2';
+/** 휴식 끝 — 화면 위에 뜨고(HIGH) 길게 두 번 떤다 */
+export const CH_REST = 'rest-v1';
 let channelsReady = false;
 async function ensureChannels(n: N): Promise<void> {
   if (Platform.OS !== 'android' || channelsReady) return;
@@ -50,6 +54,10 @@ async function ensureChannels(n: N): Promise<void> {
     name: '운동 알림', importance: n.AndroidImportance.HIGH, vibrationPattern: [0, 200, 120, 200],
   });
   await n.setNotificationChannelAsync(CH_SUB, { name: '구독 알림', importance: n.AndroidImportance.HIGH });
+  await n.setNotificationChannelAsync(CH_REST, {
+    name: '휴식 끝 알림', importance: n.AndroidImportance.HIGH, vibrationPattern: [0, 450, 180, 450], sound: 'default',
+    lockscreenVisibility: n.AndroidNotificationVisibility.PUBLIC,
+  });
   await n.deleteNotificationChannelAsync('reminders').catch(() => {});
   await n.deleteNotificationChannelAsync('subscription').catch(() => {});
   channelsReady = true;
@@ -272,5 +280,58 @@ export async function scheduleWaistReminder(): Promise<'ok' | 'denied' | 'unsupp
   } catch (e) {
     if (__DEV__) console.warn('[reminders]', e);
     return 'unsupported';
+  }
+}
+
+
+// ─── 휴식 끝 알림(12/20 대표) ────────────────────────────────────────────────
+// 쉬는 동안 유튜브 · 넷플릭스 · 웹을 보다가도 바로 다음 세트를 시작하게 — 휴식이 끝나는 시각에 로컬 알림을 예약한다.
+// 앱을 보고 있으면 띄우지 않는다(핸들러). 휴식을 줄이거나 늘리거나 건너뛰면 다시 예약 · 취소한다.
+// 권한은 처음 휴식이 시작될 때 한 번 묻는다(그때가 왜 필요한지 가장 잘 보이는 때). 거절하면 다시 묻지 않는다.
+const REST_TAG = 'rest-end';
+const REST_ID = 'mt-rest-end';
+const REST_ASKED = 'mt-rest-notif-asked';
+let restSeq = 0;
+
+export async function cancelRestAlert(): Promise<void> {
+  restSeq++;
+  const n = notifications();
+  if (!n) return;
+  await n.cancelScheduledNotificationAsync(REST_ID).catch(() => {});
+  await n.dismissNotificationAsync(REST_ID).catch(() => {});
+}
+
+/** endsAt(epoch ms)에 '휴식 끝' 알림. body = 다음에 할 것(예: '벤치프레스 3세트') */
+export async function scheduleRestAlert(endsAt: number, body: string): Promise<void> {
+  const seq = ++restSeq;
+  const n = notifications();
+  if (!n) return;
+  try {
+    await n.cancelScheduledNotificationAsync(REST_ID).catch(() => {});
+    await n.dismissNotificationAsync(REST_ID).catch(() => {});
+    const seconds = Math.round((endsAt - Date.now()) / 1000);
+    if (seconds < 3) return;
+    await ensureChannels(n);
+    let perm = await n.getPermissionsAsync();
+    if (perm.status !== 'granted' && perm.canAskAgain !== false && !(await AsyncStorage.getItem(REST_ASKED))) {
+      await AsyncStorage.setItem(REST_ASKED, '1').catch(() => {});
+      perm = await n.requestPermissionsAsync();
+    }
+    if (perm.status !== 'granted' || seq !== restSeq) return; // 묻는 사이에 휴식이 바뀌었으면 새 예약에 맡긴다
+    const left = Math.round((endsAt - Date.now()) / 1000);
+    if (left < 2) return;
+    await n.scheduleNotificationAsync({
+      identifier: REST_ID,
+      content: {
+        title: keepWords(tr('휴식 끝 — 다음 세트 시작!')),
+        body: keepWords(body),
+        sound: 'default',
+        data: { tag: REST_TAG },
+        ...(Platform.OS === 'android' ? { vibrate: [0, 450, 180, 450], priority: n.AndroidNotificationPriority.MAX } : { interruptionLevel: 'active' as const }),
+      },
+      trigger: { type: n.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: left, channelId: CH_REST },
+    });
+  } catch (e) {
+    if (__DEV__) console.warn('[reminders:rest]', e);
   }
 }

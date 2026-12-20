@@ -2151,5 +2151,22 @@
  "초대 코드가 있어요": "I have an invite code",
  "초대 코드 적용": "Invite code applied",
  "맥스를 무료로 쓰실 수 있어요. 쓰다가 불편한 점은 설정 › 의견에서 마음껏 남겨 주세요.": "You can use Max for free. If anything feels off, tell us anytime in Settings › Feedback.",
- "{msg} 가입은 완료됐어요 — 홈의 '초대 코드가 있나요?'에서 다시 넣을 수 있어요.": "{msg} Your account is ready — you can enter the code again from 'Have an invite code?' on Home."
+ "{msg} 가입은 완료됐어요 — 홈의 '초대 코드가 있나요?'에서 다시 넣을 수 있어요.": "{msg} Your account is ready — you can enter the code again from 'Have an invite code?' on Home.",
+ "인터넷 연결을 확인한 뒤 다시 고쳐 주세요. 이 기기에는 바뀐 대로 보여요.": "Check your internet connection and edit again. This device shows your changes.",
+ "편집 끝내기": "Done editing",
+ "순서 바꾸기 · 종목 빼기": "Reorder · remove exercises",
+ "편집": "Edit",
+ "화살표로 순서를 바꾸고, 빼기로 오늘 루틴에서 뺄 수 있어요. 다음 운동부터 이 순서로 시작해요.": "Use the arrows to reorder and remove to take an exercise out of this day. Your next workout starts in this order.",
+ "{n} 위로": "Move {n} up",
+ "{n} 아래로": "Move {n} down",
+ "{n} 빼기": "Remove {n}",
+ "이 날 루틴 맨 뒤에 들어가요 · 순서는 편집에서 바꿔요": "Added to the end of this day · reorder in Edit",
+ "다음: {name} {v}세트": "Next: {name} set {v}",
+ "다음 종목으로 넘어가요": "On to the next exercise",
+ "앞으로 한 칸": "Move left",
+ "뒤로 한 칸": "Move right",
+ "{name} 순서 바꾸기": "Reorder {name}",
+ "이번 운동에서만 바뀌어요. 루틴 순서는 운동 탭 › 편집에서 바꿔요.": "Only for this workout. Change your routine order in Workout › Edit.",
+ "휴식 끝 알림": "Rest timer",
+ "휴식 끝 — 다음 세트 시작!": "Rest's over — next set!"
 }
