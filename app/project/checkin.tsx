@@ -59,6 +59,8 @@ export default function CheckinScreen() {
   const [err, setErr] = useState<string | null>(null);
   // 저장은 됐는데 리포트 요청이 실패한 체크인의 시각 — 다시 누르면 같은 문서로 판정만 다시 받는다(12/21 검수 S2-1: 새 문서가 쌓였다)
   const [pendingAt, setPendingAt] = useState<string | null>(null);
+  // 실패는 경고창 대신 버튼 위 한 줄 + 버튼이 '다시 시도'로(12/21 UX 4-2) — saved: 체크인 문서는 이미 저장됐는지
+  const [fail, setFail] = useState<{ saved: boolean; msg: string } | null>(null);
   // 서버 체크인 목록을 받기 전엔 폼을 띄우지 않는다 — 다른 기기에서 이미 한 체크인을 또 할 수 있었다(12/21 검수 S2-5)
   const [loaded, setLoaded] = useState(false);
 
@@ -131,6 +133,8 @@ export default function CheckinScreen() {
       }
     }
     setBusy(true);
+    setFail(null);
+    let saved = !!pendingAt;
     try {
       const weightKg = parseNum(w);
       const inbody = ib.on ? { bfPct: parseNum(ib.bf), smmKg: parseNum(ib.smm), date: ib.date } : undefined;
@@ -159,6 +163,7 @@ export default function CheckinScreen() {
         status: checkinStatus(meas, exp),
       };
       await saveCheckin(c);
+      saved = true;
       // 체크인 체중은 체중 기록에도 남긴다(추세 · 칼로리 계산이 같이 따라온다) — 다시 시도할 땐 이미 남겼다
       if (!pendingAt) saveWeight(user.uid, weightKg).then(({ record }) => addWeight(record)).catch(() => {});
       setPendingAt(createdAt);
@@ -178,7 +183,7 @@ export default function CheckinScreen() {
         return;
       }
       haptic.error();
-      showAlert('체크인 실패', e instanceof Error && e.message ? e.message : '잠시 후 다시 시도해주세요.');
+      setFail({ saved, msg: e instanceof Error && e.message ? e.message : '잠시 후 다시 시도해주세요.' });
     } finally {
       setBusy(false);
     }
@@ -252,8 +257,14 @@ export default function CheckinScreen() {
                 </View>
               ) : null}
               {err ? <Text style={s.err} accessibilityRole="alert">{err}</Text> : null}
-              <PressableScale style={[s.cta, { marginTop: 16 }]} onPress={() => submit()} disabled={busy} accessibilityLabel={tx('체크인하기')}>
-                {busy ? <ActivityIndicator color={colors.onRed} /> : <Text style={s.ctaTxt}>체크인하기</Text>}
+              {fail && !busy ? (
+                <View accessibilityRole="alert">
+                  <Text style={s.err}>{fail.saved ? '체크인은 저장했어요. 리포트를 받지 못했어요.' : '체크인을 저장하지 못했어요.'}</Text>
+                  <Text style={s.failMsg}>{fail.msg}</Text>
+                </View>
+              ) : null}
+              <PressableScale style={[s.cta, { marginTop: 16 }]} onPress={() => submit()} disabled={busy} accessibilityLabel={fail ? tx('다시 시도') : tx('체크인하기')}>
+                {busy ? <ActivityIndicator color={colors.onRed} /> : <Text style={s.ctaTxt}>{fail ? '다시 시도' : '체크인하기'}</Text>}
               </PressableScale>
               {busy ? <Text style={s.wait}>예측과 비교하고 리포트를 쓰는 중이에요</Text> : null}
             </View>
@@ -359,6 +370,7 @@ const s = themed(() => StyleSheet.create({
   flex: { flex: 1, fontSize: 13, paddingHorizontal: 10 },
   err: { fontSize: 12.5, color: colors.wrong, marginTop: 10 },
   wait: { fontSize: 12, color: colors.muted, textAlign: 'center', marginTop: 8 },
+  failMsg: { fontSize: 12, color: colors.muted, marginTop: 4 },
   cta: { backgroundColor: colors.red, borderRadius: 26, paddingVertical: 15, alignItems: 'center', minHeight: 50, justifyContent: 'center' },
   ctaTxt: { color: colors.onRed, fontSize: 15, fontWeight: '800' },
   next: { marginTop: 14, backgroundColor: colors.panel, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.line },

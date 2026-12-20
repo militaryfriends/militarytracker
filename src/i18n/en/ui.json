@@ -2322,5 +2322,18 @@
  "60개까지 보여 드려요. 이름을 더 길게 넣어 보세요.": "Showing up to 60. Try a longer name.",
  "표에 없는 음식 직접 입력": "Enter food not in the tables",
  "포장 뒷면 영양성분표의 숫자를 그대로 넣으면 가장 정확해요. 단백질은 비워 둬도 돼요.": "Copying the numbers from the nutrition label on the package is the most accurate. You can leave protein empty.",
- "지금 플랜을 확인하지 못해 바꾸지 않았어요. 연결을 확인하고 다시 해 주세요.": "We couldn't check your current plan, so nothing was changed. Please check your connection and try again."
+ "지금 플랜을 확인하지 못해 바꾸지 않았어요. 연결을 확인하고 다시 해 주세요.": "We couldn't check your current plan, so nothing was changed. Please check your connection and try again.",
+ "빵 · 디저트": "Bread & desserts",
+ "{k} 가벼운 순 — {v}": "{k}, lightest — {v}",
+ "{k} 무거운 순 — {v}": "{k}, heaviest — {v}",
+ "무게 2.5kg 줄이기": "Decrease weight by 2.5kg",
+ "무게 2.5kg 늘리기": "Increase weight by 2.5kg",
+ "횟수 1회 줄이기": "Decrease reps by 1",
+ "횟수 1회 늘리기": "Increase reps by 1",
+ "최고 기록 · {a} → {b}": "New best · {a} → {b}",
+ "이번 주 운동한 날": "Workout days this week",
+ "AI가 내 정보에 맞춰 루틴을 짜는 중이에요": "AI is building a routine from your info",
+ "루틴을 새로 짜지 못했어요. 지금 루틴은 그대로예요.": "Couldn't build a new routine. Your current routine is unchanged.",
+ "체크인은 저장했어요. 리포트를 받지 못했어요.": "Check-in saved, but the report didn't come through.",
+ "체크인을 저장하지 못했어요.": "Couldn't save your check-in."
 }

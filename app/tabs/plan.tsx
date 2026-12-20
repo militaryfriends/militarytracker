@@ -56,6 +56,8 @@ export default function PlanScreen() {
     if (plan && !picked.current) setActiveDay(nextDayIdx(logs, plan));
   }, [plan, logs]);
   const [busy, setBusy] = useState<'ai' | 'local' | null>(null);
+  // 다시 구성이 실패한 방식 — 경고창 대신 버튼 아래에 '다시 시도'(12/21 UX 4-2: 모달은 닫으면 재시도 길이 사라진다)
+  const [regenFail, setRegenFail] = useState<'ai' | 'local' | null>(null);
   // 그날 루틴 직접 고치기(12/20) — 편집 = 순서 바꾸기 · 빼기, 종목 추가는 편집 밖에서도
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -101,6 +103,7 @@ export default function PlanScreen() {
   async function doRegenerate(mode: 'ai' | 'local') {
     if (!profile || !user) return;
     setBusy(mode);
+    setRegenFail(null);
     try {
       // 로컬 생성은 매번 다른 시드를 사용해 같은 결과가 반복되지 않는다
       let next = buildLocalPlan(profile, Date.now());
@@ -128,7 +131,7 @@ export default function PlanScreen() {
     } catch (e) {
       if (e instanceof SubscriptionRequired) router.push('/subscribe?f=ai_plan');
       else if (e instanceof QuotaExceeded) showAlert('오늘 한도 초과', t('{message} 자동 재구성은 계속 이용할 수 있습니다.', { message: e.message }));
-      else showAlert('오류', '플랜 재생성에 실패했습니다.');
+      else { haptic.error(); setRegenFail(mode); }
     } finally {
       setBusy(null);
     }
@@ -338,6 +341,16 @@ export default function PlanScreen() {
             style={{ flex: 1 }}
           />
         </View>
+        {/* AI 구성은 수 초 걸린다 — 스피너만 돌지 않게 지금 하는 일을 한 줄로(진행률 % 는 없다) */}
+        {busy === 'ai' ? <Text style={s.regenNote} accessibilityLiveRegion="polite">AI가 내 정보에 맞춰 루틴을 짜는 중이에요</Text> : null}
+        {regenFail && !busy ? (
+          <View style={s.regenFail}>
+            <Text style={[s.regenNote, { flex: 1, textAlign: 'left', marginTop: 0 }]} accessibilityRole="alert">루틴을 새로 짜지 못했어요. 지금 루틴은 그대로예요.</Text>
+            <PressableScale style={s.regenRetry} onPress={() => { void doRegenerate(regenFail); }} accessibilityRole="button" accessibilityLabel={t('다시 시도')}>
+              <Text style={s.regenRetryTxt}>다시 시도</Text>
+            </PressableScale>
+          </View>
+        ) : null}
         <GhostBtn label="다른 루틴 둘러보기" onPress={() => router.push('/routine')} style={{ marginTop: 10 }} />
 
         {/* 부위별 운동 정리 — 오늘 탭에서 옮겨 왔다(11/28) */}
@@ -453,4 +466,11 @@ const s = themed(() => StyleSheet.create({
   addMore: { minHeight: 44, justifyContent: 'center', alignItems: 'center', marginTop: 6 },
   addMoreTxt: { fontSize: 13, fontWeight: '700', color: colors.mid },
   regenRow: { flexDirection: 'row', gap: 10, marginTop: 10 },
+  regenNote: { fontSize: 12, color: colors.muted, textAlign: 'center', marginTop: 8 },
+  regenFail: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8, paddingHorizontal: 4 },
+  regenRetry: {
+    minHeight: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, borderColor: colors.line2,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  regenRetryTxt: { fontSize: 13, fontWeight: '700', color: colors.ink },
 }));

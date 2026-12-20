@@ -25,7 +25,7 @@ import { saveWeight } from '../../src/services/workoutService';
 import { saveProfile } from '../../src/services/authService';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { calcBodyStats, effectiveWeight, validateField, weightJump } from '../../src/utils/body';
-import { weekDates, setsByPart, weakestPart, totalSets, totalVolume, currentStreakDays, fmtDuration, fmtVolume } from '../../src/utils/stats';
+import { weekDates, weekStreak, setsByPart, weakestPart, totalSets, totalVolume, currentStreakDays, fmtDuration, fmtVolume } from '../../src/utils/stats';
 import { t as tx } from '../../src/i18n';
 
 export default function MyScreen() {
@@ -84,6 +84,8 @@ export default function MyScreen() {
   const wLast = avg(lastWk);
   const wDelta = wNow != null && wLast != null ? Math.round((wNow - wLast) * 10) / 10 : null;
   const streakDays = currentStreakDays(logs);
+  // 연속이 2일 미만이면 '연속 0일' 대신 이번 주 운동한 날 — 끊긴 연속을 보여 주면 다음 참여가 준다(12/21 UX 3-2, JCR 2023)
+  const weekDays = weekStreak(logs).filter(Boolean).length;
   const avgDuration = logs.length
     ? Math.round(logs.reduce((a, l) => a + l.durationSec, 0) / logs.length)
     : 0;
@@ -162,7 +164,9 @@ export default function MyScreen() {
         <View style={s.summaryRow}>
           <Summary value={`${weekSets}`} label="이번 주 세트" delta={lastSets || weekSets ? tx('지난주 {signed}', { signed: signed(weekSets - lastSets) }) : undefined} />
           <Summary value={fmtVolume(weekVolume)} label="주간 볼륨" delta={volPct != null ? tx('지난주 {signed}%', { signed: signed(volPct) }) : undefined} />
-          <Summary value={tx('{streakDays}일', { streakDays })} label="연속 기록" />
+          {streakDays >= 2
+            ? <Summary value={tx('{streakDays}일', { streakDays })} label="연속 기록" />
+            : <Summary value={tx('{v}일', { v: weekDays })} label="이번 주 운동한 날" />}
         </View>
 
         {/* 빠른 진입 */}
@@ -250,7 +254,7 @@ export default function MyScreen() {
               </Text>
               {/* 프로젝트 중엔 칼로리가 이번 달 예상 체중으로 계산돼 기준을 바꿔도 숫자가 그대로다 — 버튼을 숨긴다(12/21 검수 S3-5) */}
               {eff.shouldUpdate && bodyProject?.status !== 'active' && (
-                <PressableScale style={s.trendBtn} onPress={applyTrendWeight}>
+                <PressableScale style={s.trendBtn} onPress={applyTrendWeight} hitSlop={10} accessibilityRole="button">
                   <Text style={s.trendBtnTxt}>기준 갱신</Text>
                 </PressableScale>
               )}
@@ -407,7 +411,7 @@ const s = themed(() => StyleSheet.create({
   },
   weightBtn: {
     backgroundColor: colors.red, borderRadius: 26,
-    paddingHorizontal: 18, paddingVertical: 11, alignItems: 'center',
+    paddingHorizontal: 18, paddingVertical: 11, alignItems: 'center', justifyContent: 'center', minHeight: 44,
   },
   weightBtnOff: { opacity: 0.4 },
   weightBtnTxt: { color: colors.onRed, fontSize: 13, fontWeight: '700' },

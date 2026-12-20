@@ -281,7 +281,7 @@ const s = themed(() => StyleSheet.create({
   kgCell: { flex: 1, alignItems: 'center' },
   kgK: { fontSize: 11, color: colors.muted, fontWeight: '700' },
   kgV: { fontSize: 15, color: colors.ink, fontWeight: '800', marginTop: 2 },
-  nudge: { marginTop: 12, backgroundColor: colors.panel2, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 12, borderWidth: 1, borderColor: colors.line2 },
+  nudge: { marginTop: 12, minHeight: 44, justifyContent: 'center', backgroundColor: colors.panel2, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 12, borderWidth: 1, borderColor: colors.line2 },
   nudgeTxt: { fontSize: 12.5, color: colors.ink, fontWeight: '700', lineHeight: 18 },
   btn: {
     flex: 1, backgroundColor: colors.panel2, borderRadius: 12, paddingVertical: 11, alignItems: 'center',

@@ -318,12 +318,12 @@ export default function MealPhotoScreen() {
                   </View>
                   <View style={s.rowBottom}>
                     <View style={s.stepper}>
-                      <PressableScale haptic="select" hitSlop={6} style={s.stepBtn} onPress={() => setQty(it._k, it.q - stepOf(it))}
+                      <PressableScale haptic="select" hitSlop={8} style={s.stepBtn} onPress={() => setQty(it._k, it.q - stepOf(it))}
                         accessibilityRole="button" accessibilityLabel={t('양 줄이기')}>
                         <Ionicons name="remove" size={16} color={colors.ink} />
                       </PressableScale>
                       <Text style={s.qty}>{fmtQ(it.q)}{tr(it.u)}</Text>
-                      <PressableScale haptic="select" hitSlop={6} style={s.stepBtn} onPress={() => setQty(it._k, it.q + stepOf(it))}
+                      <PressableScale haptic="select" hitSlop={8} style={s.stepBtn} onPress={() => setQty(it._k, it.q + stepOf(it))}
                         accessibilityRole="button" accessibilityLabel={t('양 늘리기')}>
                         <Ionicons name="add" size={16} color={colors.ink} />
                       </PressableScale>
