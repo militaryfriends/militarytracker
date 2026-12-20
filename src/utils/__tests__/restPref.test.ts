@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  mergeRest, nudgePlan, nudgedRest, prefsOf, restFor, validRest, withRest, withoutRest, REST_MAX, REST_MIN, rememberedRest } from '../restPref';
+  mergeRest, nudgePlan, nudgedRest, prefsOf, restFor, validRest, withRest, withoutRest, withoutUser, REST_MAX, REST_MIN, rememberedRest } from '../restPref';
 
 test('휴식 — 기억한 값이 없으면 권장값, 있으면 그 값', () => {
   assert.equal(restFor({}, 'bench', 120), 120);
@@ -96,4 +96,26 @@ test('rememberedRest — 기억은 권장값의 절반 아래로 내려가지 �
   assert.equal(rememberedRest(120, 90), 120);
   assert.equal(rememberedRest(15, 75), 45);
   assert.equal(rememberedRest(15, 30), 15);
+});
+
+test('withoutUser — 계정 삭제: 그 계정 칸만 통째로 지우고 다른 계정 · 원래 객체는 그대로', () => {
+  const all = { u1: { bench: 150, curl: 75 }, u2: { bench: 90 } };
+  assert.deepEqual(withoutUser(all, 'u1'), { u2: { bench: 90 } });
+  // 원래 객체는 건드리지 않는다(새 객체를 돌려준다)
+  assert.deepEqual(all, { u1: { bench: 150, curl: 75 }, u2: { bench: 90 } });
+  assert.notEqual(withoutUser(all, 'u1'), all);
+  // 지운 뒤에는 그 계정으로 다시 들어와도 권장값에서 시작한다
+  assert.equal(restFor(prefsOf(withoutUser(all, 'u1'), 'u1'), 'bench', 120), 120);
+  assert.equal(restFor(prefsOf(withoutUser(all, 'u1'), 'u2'), 'bench', 120), 90);
+  // 마지막 계정이면 빈 것, 없는 계정이면 그대로
+  assert.deepEqual(withoutUser({ u1: { bench: 150 } }, 'u1'), {});
+  assert.deepEqual(withoutUser(all, 'nobody'), all);
+  // uid 를 모르면(로그인 정보가 이미 없다) 아무것도 지우지 않는다
+  assert.deepEqual(withoutUser(all, null), all);
+  assert.deepEqual(withoutUser(all, undefined), all);
+  assert.deepEqual(withoutUser(all, ''), all);
+  // 저장본이 깨졌어도 죽지 않고, 깨진 칸은 버린다
+  assert.deepEqual(withoutUser(undefined, 'u1'), {});
+  assert.deepEqual(withoutUser('broken', 'u1'), {});
+  assert.deepEqual(withoutUser({ u1: { bench: 150 }, u2: 'broken', u3: { curl: 75 } }, 'u1'), { u3: { curl: 75 } });
 });

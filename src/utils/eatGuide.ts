@@ -459,6 +459,19 @@ export function toMealItems(parts: Part[], prefix = ''): MealEntryItem[] {
   return out;
 }
 
+/** 식사 가이드의 탭 — 주소로도 받는다('/eat?tab=recent'). 'recent' 는 지난 기록이 있을 때만 화면에 생긴다 */
+export const EAT_TABS = ['recent', 'home', 'solo', 'cvs', 'brand', 'dish', 'find'] as const;
+export type EatTab = (typeof EAT_TABS)[number];
+
+/**
+ * 주소의 tab 값 → 처음 열 탭(12/21 식단 탭의 '최근 먹은 것 다시 담기'). 값이 없거나 모르는 값이면 집밥(지금까지의 기본).
+ * 같은 열쇠가 두 번 오면 배열로 온다 — 첫 값을 쓴다.
+ */
+export function eatTabOf(raw: unknown): EatTab {
+  const v: unknown = Array.isArray(raw) ? raw[0] : raw;
+  return typeof v === 'string' && (EAT_TABS as readonly string[]).includes(v) ? (v as EatTab) : 'home';
+}
+
 /** 이름 찾기 — 띄어쓰기 · 대소문자를 무시한 포함 검색 */
 export function searchItems<T extends { n: string }>(items: T[], query: string, limit = 60): T[] {
   const q = query.replace(/\s+/g, '').toLowerCase();

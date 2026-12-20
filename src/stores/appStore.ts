@@ -10,8 +10,9 @@ import {
   BodyAnalysis, BodyProject, Checkin,
 } from '../types';
 import { exById } from '../data/exercises';
-import { mergeRest, nudgePlan, prefsOf, rememberedRest, restFor, validRest, withRest, withoutRest, REST_FALLBACK, type RestByUser } from '../utils/restPref';
+import { mergeRest, nudgePlan, prefsOf, rememberedRest, restFor, validRest, withRest, withoutRest, withoutUser, REST_FALLBACK, type RestByUser } from '../utils/restPref';
 import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
+import { withOpenWeight, withSuggestOff } from '../utils/progression';
 import { localDate } from '../services/workoutService';
 import { bestSet } from '../utils/stats';
 import { applySalvage, mergeLateHydration, salvagePersisted } from '../utils/storeRecovery';
@@ -51,6 +52,11 @@ export interface SessionState {
    * 복구된 세션을 다시 완료해도 같은 문서를 덮어써 같은 운동이 두 번 기록되지 않는다.
    */
   finishingAt?: string;
+  /**
+   * 증량 제안을 닫았거나 적용한 종목 id(12/21) — 이번 운동에서는 그 종목에 다시 띄우지 않는다.
+   * 기기에만 있다(운동 기록 · 서버 문서에는 들어가지 않는다). 옛 저장본에는 없다.
+   */
+  suggestOff?: string[];
 }
 
 /** 중단된 세션을 복구할 최대 시간 — 이보다 오래되면 기록만 남기고 닫는다 */
@@ -67,9 +73,14 @@ export interface SyncMarks {
   weightsFullAt: number;
   /** 내 변화 프로젝트(분석 · 프로젝트 · 체크인)를 서버에서 마지막으로 받은 시각 — 저장본에 없으면 0 */
   bodyAt?: number;
+  /**
+   * 식사 기록(meals)을 서버에서 마지막으로 읽는 데 성공한 시각(12/21) — 식단 탭이 5분 안에는 다시 읽지 않는다(utils/mealRefetch.ts).
+   * 저장본에 없으면 읽은 적이 없는 것. 로그아웃 · 계정 전환 때 기록과 함께 비워진다(NO_SYNC).
+   */
+  mealsAt?: number;
 }
 
-const NO_SYNC: SyncMarks = { logsFullAt: 0, weightsFullAt: 0, bodyAt: 0 };
+const NO_SYNC: SyncMarks = { logsFullAt: 0, weightsFullAt: 0, bodyAt: 0, mealsAt: 0 };
 
 /** 서버에 못 올린 식사 기록 작업(12/21) — save = 저장, del = 지우기. 문서 id 는 stableDocId(userId, createdAt) */
 export interface PendingMeal { op: 'save' | 'del'; m: MealRecord }
@@ -147,12 +158,21 @@ interface AppState {
   toggleSet: (si: number) => void;
   addSet: () => void;
   removeSet: (si: number) => void;
+  /**
+   * 증량 제안 [적용](12/21) — 지금 종목의 아직 완료하지 않은 세트 무게만 kg 으로 바꾼다(완료한 세트 · 횟수는 그대로).
+   * 이번 운동에서는 그 종목에 제안을 다시 띄우지 않는다
+   */
+  applyWeight: (kg: number, from?: number) => void;
+  /** 증량 제안 닫기 — 이번 운동에서는 이 종목에 다시 띄우지 않는다(세트는 건드리지 않는다) */
+  hideSuggest: (exId: string) => void;
   startRest: (sec: number) => void;
   stopRest: () => void;
   /** 진행 중인 휴식에 ±초 — left 는 화면에 보이는 남은 초. 남은 시간을 바꾸고, 그 종목의 휴식으로 기억한다 */
   nudgeRest: (delta: number, left: number) => void;
   /** 이 종목의 휴식을 권장값으로 되돌린다(기억을 지운다) */
   resetRest: (exId: string) => void;
+  /** 이 계정이 기억해 둔 휴식을 기기에서 통째로 지운다 — 계정 삭제가 끝났을 때만(로그아웃 · 계정 전환에는 남긴다) */
+  forgetRestOf: (uid: string) => void;
   goToEx: (exIdx: number) => void;
   moveEx: (delta: number) => void;
   swapExercise: (newId: string) => void;
@@ -539,6 +559,20 @@ export const useAppStore = create<AppState>()(
         set({ session: { ...s, data } });
       },
 
+      applyWeight: (kg, from) => {
+        const s = get().session;
+        const cur = s?.data[s.exIdx];
+        if (!s || !cur) return;
+        const data = s.data.map((ex, ei) => (ei === s.exIdx ? { ...ex, sets: withOpenWeight(ex.sets, kg, from) } : ex));
+        set({ session: { ...s, data, lastActiveAt: Date.now(), suggestOff: withSuggestOff(s.suggestOff, cur.id) } });
+      },
+
+      hideSuggest: (exId) => {
+        const s = get().session;
+        if (!s) return;
+        set({ session: { ...s, suggestOff: withSuggestOff(s.suggestOff, exId) } });
+      },
+
       startRest: (sec) => {
         const s = get().session;
         if (!s) return;
@@ -582,6 +616,11 @@ export const useAppStore = create<AppState>()(
         const uid = get().ownerUid;
         if (!uid) return;
         set({ restByUser: withoutRest(get().restByUser, uid, exId) });
+      },
+
+      forgetRestOf: (uid) => {
+        if (!uid) return;
+        set({ restByUser: withoutUser(get().restByUser, uid) });
       },
 
       goToEx: (exIdx) => {

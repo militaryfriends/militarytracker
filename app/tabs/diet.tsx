@@ -1,6 +1,6 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
-  View, ScrollView, StyleSheet, ActivityIndicator,
+  View, ScrollView, StyleSheet, ActivityIndicator, AppState,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '../../src/components/Text';
@@ -23,6 +23,8 @@ import { t, tr } from '../../src/i18n';
 import { syncMeals } from '../../src/services/mealService';
 import { flushPendingMeals, pendingMealMarks, removeMealEverywhere } from '../../src/services/mealSync';
 import { hasAiConsent } from '../../src/services/aiConsent';
+import { shouldRefetch } from '../../src/utils/mealRefetch';
+import { hasReusable } from '../../src/utils/mealReuse';
 import type { MealRecord } from '../../src/types';
 
 /** 이 일수가 지나면 식단을 다시 구성하도록 권유한다 */
@@ -63,17 +65,40 @@ export default function DietScreen() {
   const todayMeals = meals.filter((m) => m.date === today && m.userId === user?.uid);
   const eaten = todayMeals.reduce((a, m) => a + m.kcal, 0);
   const eatenP = todayMeals.reduce((a, m) => a + m.p, 0);
+  // 다시 담을 기록이 있을 때만 '최근 먹은 것 다시 담기'를 보인다 — 식사 가이드에 '최근' 탭이 생기는 조건과 같다
+  const canReuse = useMemo(() => hasReusable(meals, user?.uid), [meals, user?.uid]);
 
   useFocusEffect(useCallback(() => {
     const uid = user?.uid;
     if (!uid) return;
     let live = true;
-    // 기기 대기열(오프라인 저장 · 지우기)을 먼저 올리고 서버와 맞춘다(12/21)
-    void flushPendingMeals(uid)
-      .catch(() => {})
-      .then(() => syncMeals(uid, useAppStore.getState().meals, 60, pendingMealMarks(uid)))
-      .then((ms) => { if (live && ms) setMeals(ms); });
-    return () => { live = false; };
+    let busy = false;
+    const sync = () => {
+      if (busy) return;
+      busy = true;
+      // 기기 대기열(오프라인 저장 · 지우기)은 탭을 열 때마다 올린다(12/21) — 서버를 읽는 일이 아니다
+      void flushPendingMeals(uid)
+        .catch(() => {})
+        .then(() => {
+          const st = useAppStore.getState();
+          // 마지막으로 읽은 지 5분이 안 됐으면 서버를 다시 읽지 않는다(예전엔 탭을 열 때마다 최대 60건).
+          // 이 기기의 기록 · 지우기는 스토어에 바로 들어가 있다. 다른 기기의 것은 5분 뒤 · 날짜가 바뀐 뒤 읽을 때 맞춰진다(utils/mealRefetch.ts)
+          if (!shouldRefetch(st.syncMarks.mealsAt, Date.now(), { sameAccount: st.ownerUid === uid })) return null;
+          return syncMeals(uid, st.meals, 60, pendingMealMarks(uid));
+        })
+        .then((ms) => {
+          // 건너뛰었거나 읽지 못했으면(null) 마지막 읽은 시각을 갱신하지 않는다 — 다음에 탭을 열 때 다시 읽는다
+          if (!live || !ms) return;
+          setMeals(ms);
+          useAppStore.getState().setSyncMark('mealsAt', Date.now());
+        })
+        .catch(() => {})
+        .then(() => { busy = false; });
+    };
+    sync();
+    // 식단 탭을 띄워 둔 채 앱을 나갔다 돌아오면 탭 포커스가 다시 오지 않는다 — 오래(5분 넘게) 있다 돌아왔으면 그때 읽는다
+    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') sync(); });
+    return () => { live = false; sub.remove(); };
   }, [user?.uid, setMeals]));
 
   function askDelete(m: MealRecord) {
@@ -263,7 +288,7 @@ export default function DietScreen() {
         </PressableScale>
 
         {/* 식사 가이드(12/21) — 집밥 · 자취 · 편의점 · 프랜차이즈 · 식당에서 이번 끼니에 뭘 얼마나. 고른 조합은 그대로 기록된다 */}
-        <PressableScale scaleTo={PRESS_SCALE.card} style={s.photoBtn} onPress={() => router.push('/eat')} accessibilityRole="button">
+        <PressableScale scaleTo={PRESS_SCALE.card} style={[s.photoBtn, canReuse && s.photoBtnJoined]} onPress={() => router.push('/eat')} accessibilityRole="button">
           <Ionicons name="restaurant-outline" size={20} color={colors.ink} />
           <View style={{ flex: 1 }}>
             <Text style={s.linkTitle}>어디서 먹어요?</Text>
@@ -271,6 +296,14 @@ export default function DietScreen() {
           </View>
           <Text style={s.basisChev}>›</Text>
         </PressableScale>
+        {/* 지난 기록이 있을 때만 — 식사 가이드의 '최근' 탭으로 바로 간다(12/21). 기록이 없으면 줄 자체가 없다 */}
+        {canReuse ? (
+          <PressableScale haptic="select" style={s.reuseLink} onPress={() => router.push('/eat?tab=recent' as never)} accessibilityRole="button">
+            <Ionicons name="time-outline" size={15} color={colors.muted} />
+            <Text style={s.reuseTxt}>최근 먹은 것 다시 담기</Text>
+            <Text style={s.reuseChev}>›</Text>
+          </PressableScale>
+        ) : null}
 
         <View style={s.sectionRow}>
           <Text style={s.sectionLabel}>하루 식단</Text>
@@ -381,6 +414,11 @@ const s = themed(() => StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 20, paddingVertical: 14, paddingHorizontal: 16,
     backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line, marginBottom: 22,
   },
+  // '최근 먹은 것 다시 담기' 줄이 바로 아래 붙을 때 — 카드 아래 여백은 그 줄(44pt)이 대신한다
+  photoBtnJoined: { marginBottom: 0 },
+  reuseLink: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', minHeight: 44, paddingHorizontal: 16, marginBottom: 8 },
+  reuseTxt: { fontSize: 12.5, color: colors.mid, fontWeight: '600' },
+  reuseChev: { fontSize: 15, color: colors.muted },
   topbar: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
     paddingHorizontal: 20, paddingTop: 14, paddingBottom: 8,

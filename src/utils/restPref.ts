@@ -94,6 +94,16 @@ export function withoutRest(all: unknown, uid: string, exId: string): RestByUser
 }
 
 /**
+ * 이 계정의 기억을 통째로 지운 사본 — 계정 삭제가 끝났을 때만 쓴다(12/21 검수 S3-3).
+ * 로그아웃 · 계정 전환에는 쓰지 않는다(다시 들어오면 그대로여야 한다). 다른 계정 칸은 그대로 둔다.
+ */
+export function withoutUser(all: unknown, uid: string | null | undefined): RestByUser {
+  const out: RestByUser = {};
+  if (isObj(all)) for (const [k, v] of Object.entries(all)) if (k !== uid && isObj(v)) out[k] = v as RestPrefs;
+  return out;
+}
+
+/**
  * 두 저장본을 합친다 — 계정 · 종목마다 newer 가 이긴다(늦게 끝난 저장본 복원을 그 사이 바꾼 값과 합칠 때).
  * 모양이 깨진 칸은 버린다.
  */

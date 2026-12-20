@@ -4,12 +4,13 @@
  * 숫자는 전부 번들 표(src/data/eatGuide.json) 값 — 식약처 식품영양성분 DB · 브랜드 공식 영양성분표 · 앱 음식표.
  * 계산은 src/utils/eatGuide.ts(순수 함수). 서버를 쓰지 않아 요금제와 무관하게 열린다.
  * '최근' 탭(12/21) — 지난 기록이 있을 때만 맨 앞에. 어제 같은 끼니 · 자주 먹은 것 · 최근에 먹은 것을 기록에 적힌 값 그대로 다시 담는다(src/utils/mealReuse.ts).
+ * 처음 열 탭은 주소로 받는다 — '/eat?tab=recent'(식단 탭의 '최근 먹은 것 다시 담기'). 값이 없으면 집밥.
  */
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Text } from '../src/components/Text';
 import { colors, themed, useThemeMode } from '../src/theme';
 import { FONT, PressableScale, haptic } from '../src/ui';
@@ -24,13 +25,15 @@ import { localDate } from '../src/services/workoutService';
 import { saveMeal, mealOfNow, MEAL_SLOTS } from '../src/services/mealService';
 import { flushPendingMeals, queueMealSave } from '../src/services/mealSync';
 import {
-  goalOf, guideBrand, guideSets, mealBudget, rankDishes, reusedQty, searchItems, toItem, toMealItems, toStaple,
-  type BrandCat, type Combo, type EatData, type EatItem, type Part, type Reused, type Slot, type Staple,
+  eatTabOf, goalOf, guideBrand, guideSets, mealBudget, rankDishes, reusedQty, searchItems, toItem, toMealItems, toStaple,
+  type BrandCat, type Combo, type EatData, type EatItem, type EatTab, type Part, type Reused, type Slot, type Staple,
 } from '../src/utils/eatGuide';
-import { frequentItems, recentItems, reuseStep, sameSlotYesterday, REUSE_MAX, type ReuseRow } from '../src/utils/mealReuse';
+import {
+  frequentItems, recentItems, reuseAddMult, reuseName, reuseRowId, reuseStep, sameSlotYesterday, REUSE_MAX, type ReuseRow,
+} from '../src/utils/mealReuse';
 import { t, tr } from '../src/i18n';
 
-type Where = 'recent' | 'home' | 'solo' | 'cvs' | 'brand' | 'dish' | 'find';
+type Where = EatTab;
 interface TrayRow { id: string; it: EatItem; q: number; step: number; prefix: string }
 
 const WHERE: [Where, string][] = [['home', '집밥'], ['solo', '자취'], ['cvs', '편의점'], ['brand', '프랜차이즈'], ['dish', '식당'], ['find', '찾기 · 직접 입력']];
@@ -79,7 +82,11 @@ const stepOf = (it: EatItem) => (isStaple(it) ? 0.25 : it.whole ? 0.125 : 0.5);
 /** 기록의 양 표기 — "210g" · "1.5개" · "2조각"(식단 탭 기록 목록과 같은 모양) */
 const qtyText = (q: number, u: string) => (u === 'g' || u === 'ml' ? `${num(q)}${u}` : `${Number.isInteger(q) ? q : q.toFixed(1)}${tr(u)}`);
 
-const rowId = (it: EatItem, prefix: string) => (isReused(it) ? `re|${it.rec.n}|${it.rec.u}` : `${prefix}|${it.n}|${isStaple(it) ? it.key : ''}`);
+/** 화면에 보이는 이름 — '최근' 목록 · 트레이 · 담기 버튼이 같은 규칙을 쓴다. 재료표 이름 · 다시 담은 것은 사전에 있으면 고른 언어로 */
+const shownName = (it: EatItem) => (isReused(it) ? reuseName(it.rec) : isStaple(it) ? tr(it.n) : it.n);
+
+// 다시 담은 것은 단위당 값 · 추정 표시까지 같아야 같은 줄이다(reuseRowId) — 값이 다른 기록을 한 줄로 합치면 더한 몫이 앞 기록의 값으로 저장된다
+const rowId = (it: EatItem, prefix: string) => (isReused(it) ? reuseRowId(it.rec) : `${prefix}|${it.n}|${isStaple(it) ? it.key : ''}`);
 /** 트레이에 한 줄 담기 — 이미 있으면 양을 더한다. 가짓수(12)가 찼으면 null */
 function put(cur: TrayRow[], it: EatItem, qty: number, prefix: string): TrayRow[] | null {
   const id = rowId(it, prefix);
@@ -87,7 +94,7 @@ function put(cur: TrayRow[], it: EatItem, qty: number, prefix: string): TrayRow[
   if (i >= 0) {
     const had = cur[i].it;
     // 다시 담은 것끼리는 양으로 더한다(어제 150g 에 최근 210g 을 더하면 360g) — 배수만 더하면 앞 기록의 양이 한 번 더 들어간다
-    const inc = isReused(it) && isReused(had) && had.rec.q > 0 ? (qty * it.rec.q) / had.rec.q : qty;
+    const inc = isReused(it) && isReused(had) ? reuseAddMult(had.rec, it.rec, qty) : qty;
     return cur.map((r, j) => (j === i ? { ...r, q: r.q + inc } : r));
   }
   if (cur.length >= REUSE_MAX) return null;
@@ -132,7 +139,9 @@ export default function EatScreen() {
   // 표는 화면을 열 때 읽는다(앱 시작을 무겁게 하지 않게)
   const data = useMemo(() => require('../src/data/eatGuide.json') as EatData, []);
   const [slot, setSlot] = useState<Slot>(() => mealOfNow() as Slot);
-  const [where, setWhere] = useState<Where>('home');
+  // 처음 열 탭 — 주소로 받는다('/eat?tab=recent' · 식단 탭의 '최근 먹은 것 다시 담기'). 없으면 집밥
+  const { tab } = useLocalSearchParams<{ tab?: string }>();
+  const [where, setWhere] = useState<Where>(() => eatTabOf(tab));
   const [cat, setCat] = useState<BrandCat | 'all'>('all');
   const [brandName, setBrandName] = useState<string | null>(null);
   const [kind, setKind] = useState('m');
@@ -241,7 +250,7 @@ export default function EatScreen() {
   const addCombo = (c: Combo, prefix = '') => c.parts.forEach((x) => add(x.it, x.q, prefix));
   const bump = (id: string, d: number) => setTray((cur) => cur.flatMap((r) => {
     if (r.id !== id) return [r];
-    // 다시 담은 것은 기록의 단위로 오르내린다(g 는 10%씩 5g 단위, 개 · 조각은 반 개씩)
+    // 다시 담은 것은 기록의 단위로 오르내린다(g 는 기록 양의 10%씩 5g 단위, 개 · 조각은 반 개씩 — 걸음이 고정이라 누른 만큼 되돌아온다)
     const next = isReused(r.it) ? reuseStep(r.it.rec, r.q, d > 0 ? 1 : -1) : Math.round((r.q + d * r.step) * 1000) / 1000;
     return next > 0 ? [{ ...r, q: next }] : [];
   }));
@@ -286,14 +295,14 @@ export default function EatScreen() {
   const row = (it: EatItem, key: string, prefix: string, qty = 1, hint?: string, title?: string) => (
     <View key={key} style={s.item}>
       <View style={{ flex: 1 }}>
-        <Text style={s.itemName}>{title ?? (isStaple(it) ? `${tr(it.n)} ${it.label}` : it.n)}</Text>
+        <Text style={s.itemName}>{title ?? (isStaple(it) ? `${tr(it.n)} ${it.label}` : shownName(it))}</Text>
         <Text style={s.itemSub}>
           {[amount(it), `${num(it.kcal)}kcal`, protein(it.p)].filter(Boolean).join(' · ')}
         </Text>
         {hint ? <Text style={s.itemHint}>{hint}</Text> : null}
       </View>
       <PressableScale haptic={false} onPress={() => add(it, qty, prefix)} style={s.plus} hitSlop={8}
-        accessibilityRole="button" accessibilityLabel={t('{n} 담기', { n: it.n })}>
+        accessibilityRole="button" accessibilityLabel={t('{n} 담기', { n: shownName(it) })}>
         <Ionicons name="add" size={20} color={colors.ink} />
       </PressableScale>
     </View>
@@ -365,7 +374,7 @@ export default function EatScreen() {
             {yesterday ? (
               <View style={s.card}>
                 <Text style={s.cardTitle}>{t('어제 {m}에 먹은 것', { m: tr(slot) })}</Text>
-                {yesterday.items.map((it, i) => <Text key={i} style={s.part}>{`${tr(it.n)} ${qtyText(it.rec.q, it.rec.u)}`}</Text>)}
+                {yesterday.items.map((it, i) => <Text key={i} style={s.part}>{`${reuseName(it.rec)} ${qtyText(it.rec.q, it.rec.u)}`}</Text>)}
                 {yesterday.more > 0 ? <Text style={s.cardMore}>{t('한 끼에 12가지까지 담아요. 나머지 {n}가지는 빠져요.', { n: yesterday.more })}</Text> : null}
                 <View style={s.cardFoot}>
                   <Text style={s.cardNum}>
@@ -584,7 +593,7 @@ export default function EatScreen() {
             <ScrollView style={s.trayList} keyboardShouldPersistTaps="handled">
               {tray.map((r) => (
                 <View key={r.id} style={s.trayRow}>
-                  <Text style={s.trayName} numberOfLines={1}>{isStaple(r.it) || isReused(r.it) ? tr(r.it.n) : r.it.n}</Text>
+                  <Text style={s.trayName} numberOfLines={1}>{shownName(r.it)}</Text>
                   <PressableScale haptic="select" onPress={() => bump(r.id, -1)} style={s.stepBtn} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('줄이기')}>
                     <Ionicons name="remove" size={16} color={colors.ink} />
                   </PressableScale>

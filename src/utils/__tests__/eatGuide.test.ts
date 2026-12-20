@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import raw from '../../data/eatGuide.json';
 import {
   density, dishRow, fitSet, goalOf, guideBrand, guideSets, mealBudget, rankDishes, rankMains, searchItems, shareOf, sumParts,
-  toItem, toMealItems, toStaple, SLOT_SHARE,
+  toItem, toMealItems, toStaple, SLOT_SHARE, eatTabOf, EAT_TABS,
   type EatData, type EatItem, type Budget, type Combo,
 } from '../eatGuide';
 
@@ -261,4 +261,24 @@ test('찾기 — 띄어쓰기를 무시한다', () => {
   const b = brand('맥도날드');
   assert.ok(searchItems(b.items, '빅 맥').some((x) => x.n.includes('빅맥')));
   assert.equal(searchItems(b.items, '없는메뉴이름').length, 0);
+});
+
+test("처음 열 탭 — 주소의 tab 값('/eat?tab=recent'). 없거나 모르는 값이면 집밥", () => {
+  assert.deepEqual([...EAT_TABS], ['recent', 'home', 'solo', 'cvs', 'brand', 'dish', 'find']);
+  for (const tab of EAT_TABS) assert.equal(eatTabOf(tab), tab);
+  assert.equal(eatTabOf('recent'), 'recent');
+  // 값이 없다 — 지금까지의 기본(집밥)
+  assert.equal(eatTabOf(undefined), 'home');
+  assert.equal(eatTabOf(null), 'home');
+  assert.equal(eatTabOf(''), 'home');
+  // 모르는 값 · 대소문자가 다른 값 · 글자가 아닌 값
+  assert.equal(eatTabOf('최근'), 'home');
+  assert.equal(eatTabOf('Recent'), 'home');
+  assert.equal(eatTabOf('recent '), 'home');
+  assert.equal(eatTabOf(3), 'home');
+  assert.equal(eatTabOf({ tab: 'recent' }), 'home');
+  // 같은 열쇠가 두 번 오면 배열 — 첫 값
+  assert.equal(eatTabOf(['recent', 'cvs']), 'recent');
+  assert.equal(eatTabOf(['nope', 'cvs']), 'home');
+  assert.equal(eatTabOf([]), 'home');
 });

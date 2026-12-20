@@ -2358,5 +2358,20 @@
  "사진을 줄이다가 문제가 생겼어요. 다른 사진으로 다시 골라 주세요.": "Something went wrong while shrinking the photo. Please choose a different photo.",
  "휴식을 권장 {v}초로 되돌리기": "Reset rest to the recommended {v} seconds",
  "내가 맞춘 휴식 {v}초": "My rest: {v}s",
- "권장 {v}초로 되돌리기": "Reset to recommended {v}s"
+ "권장 {v}초로 되돌리기": "Reset to recommended {v}s",
+ "지난번 {w}kg × {r}회를 모두 채웠어요. 오늘은 {next}kg 어때요?": "Last time you hit {w}kg × {r} reps on every set. How about {next}kg today?",
+ "남은 세트 무게를 {next}kg으로 바꾸기": "Set the remaining sets to {next}kg",
+ "적용": "Apply",
+ "제안 닫기": "Dismiss suggestion",
+ "지난 기록 보기": "Show past logs",
+ "지난 기록 접기": "Hide past logs",
+ "가장 무거운 세트": "Heaviest set",
+ "가장 많이 한 세트": "Most reps in a set",
+ "총 {n}회": "{n} reps total",
+ "− 마지막 세트 삭제": "− Delete last set",
+ "마지막 세트 삭제": "Delete last set",
+ "최근 먹은 것 다시 담기": "Add recent foods again",
+ "오늘 운동 기록 어땠어?": "How did today's workout log look?",
+ "오늘 많이 먹었는데 어떡하지?": "I ate a lot today. What now?",
+ "요즘 잘하고 있어?": "Am I doing well lately?"
 }
