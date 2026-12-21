@@ -1,4 +1,4 @@
-import { prescription, repsText, rxText } from '../utils/prescription';
+import { prescription, repsText, rxText, targetReps } from '../utils/prescription';
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -314,10 +314,11 @@ export default function SessionPlayer() {
         if (prev.w.trim()) { w = prev.w.trim(); setVal(si, 'w', w); }
         if (prev.r.trim()) { r = prev.r.trim(); setVal(si, 'r', r); }
       }
+      // 아무것도 안 넣었으면 처방 횟수(첫 숫자)로 바로 완료 — 무게 · 횟수는 운동 중이든 끝난 세트든 언제든 고칠 수 있다(12/21).
+      // 예전엔 '무게 또는 횟수를 입력한 뒤 완료할 수 있습니다' 창이 떠 숫자부터 쳐야 했다
       if (!w && !r) {
-        haptic.error();
-        showAlert('세트 입력', '무게 또는 횟수를 입력한 뒤 완료할 수 있습니다.');
-        return;
+        const tr = targetReps(rx?.reps ?? e?.r ?? '');
+        if (tr) { r = tr; setVal(si, 'r', r); }
       }
       haptic.set();
     } else {
@@ -594,7 +595,7 @@ export default function SessionPlayer() {
                 <TextInput
                   ref={(r) => { inputRefs.current[`${si}-r`] = r; }}
                   style={[s.setInput, st.done && s.setInputDone]}
-                  placeholder={ref ? String(ref.r) : carry?.r.trim() ? carry.r.trim() : '회'}
+                  placeholder={ref ? String(ref.r) : carry?.r.trim() ? carry.r.trim() : targetReps(rx?.reps ?? '') || '회'}
                   placeholderTextColor={colors.placeholder}
                   keyboardType="numeric"
                   value={st.r}

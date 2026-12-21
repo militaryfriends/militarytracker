@@ -24,6 +24,9 @@ export function prescription(e: Exercise, level: Lv = 2): Rx {
   return { sets, reps: e.r, rir, rest: e.rest };
 }
 
+/** 처방 횟수의 첫 숫자 — '10-12' → '10', '30-60초' → '30'. 아무것도 안 넣고 ✓ 를 누르면 이 값으로 기록한다(12/21) */
+export const targetReps = (r: string): string => r.match(/\d+/)?.[0] ?? '';
+
 /** "4세트 × 6-10회" — 시간 종목(초)은 '회'를 붙이지 않는다 */
 export const repsText = (r: string) => (/[초회]$/.test(r) ? r : t('{r}회', { r }));
 export const rxText = (rx: Rx) => t('{sets}세트 × {repsText}', { sets: rx.sets, repsText: repsText(rx.reps) });

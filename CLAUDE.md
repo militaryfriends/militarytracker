@@ -105,6 +105,7 @@ git merge --ff-only --autostash FETCH_HEAD && git update-ref refs/remotes/origin
 - **운동 탭 그날 루틴 직접 고치기(12/20)**: Day 를 누른 화면에 '종목 추가'(운동 중 '종목 추가'와 같은 고르기 시트 `src/components/ExercisePicker.tsx`, mode 'plan') · '편집'(↑ ↓ 순서 · 빼기, 하나는 남는다). 계산은 `src/utils/planEdit.ts`(붙인 묶음 addons 의 종목을 빼면 묶음 목록에서도 뺀다) — 화면은 바로, `savePlan` 은 뒤에서(실패하면 알림). 규칙 · 새 칸 없음(ids 만 바뀜).
   운동 중에는 아래 종목 칸을 **길게 누르면** 앞으로 · 뒤로 한 칸(`reorderEx`, 이번 운동에서만 — 안드로이드 알림 창은 버튼 셋까지라 둘만).
 - **휴식 끝 알림(12/20)**: 휴식이 시작 · 바뀔 때 끝나는 시각에 로컬 알림을 예약(`scheduleRestAlert` · `cancelRestAlert`, `src/services/reminders.ts`) — 유튜브 · 넷플릭스를 보다가도 위에 뜨고 떤다. 안드로이드 채널 `rest-v1`(HIGH · 진동), 앱을 보고 있으면 띄우지 않는다(알림 핸들러가 tag `rest-end` 를 거른다 — 화면 안 진동이 대신). 권한은 처음 휴식이 시작될 때 한 번(`mt-rest-notif-asked`).
+- **빈 세트 ✓(12/21)**: 무게 · 횟수를 안 넣고 ✓ 를 눌러도 막지 않는다 — 지난 기록 → 앞 세트 값 → 처방 횟수 첫 숫자(`targetReps`, 무게는 빈 칸=맨몸 표기) 순으로 채워 완료. 숫자는 운동 중 · 끝낸 세트에서도 언제든 고친다.
 - 장식으로 계속 도는 애니메이션은 `useReducedMotion()` 이면 멈춘다. 휴식 고리처럼 정보인 것은 움직인다.
 - 숫자 글꼴은 `FONT.num`(Barlow Condensed). 본문은 시스템 글꼴.
 - 웹: 정적 HTML 은 다크로 미리 그려진다. 라이트인 사람은 `app/+html.tsx` 스크립트가 화면을 가려 뒀다가 루트 레이아웃이 연다.
