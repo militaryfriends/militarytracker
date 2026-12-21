@@ -140,7 +140,8 @@ test('기준 숫자는 엔진 상수에서 — 최대 감량 속도(주 1%), 최
 });
 
 test('과제의 그 경우 — 4주에 110 → 100.5kg 은 어떤 계획이든 너무 빠르다', () => {
-  for (const s of STRATEGIES) assert.equal(lossPace(110, at(0), 100.5, at(28), s)!.tooFast, true, s);
+  // 감량 계획에서만 '너무 빠름' — 증량 계획(린매스업 · 벌크업)에서 빠진 것은 방향이 거꾸로일 뿐이라 원래 판정을 둔다(독립 검수 7회차 S2-1)
+  for (const s of STRATEGIES) assert.equal(lossPace(110, at(0), 100.5, at(28), s)!.tooFast, STRATEGY[s].phase === 'cut', s);
   assert.equal(lossPace(110, at(0), 100.5, at(28), null)!.tooFast, true);
 });
 
@@ -152,7 +153,7 @@ test('빠른 감량 사례 여러 개', () => {
     ['최대 감량 계획 주 1.6% — 뚜렷이 넘음', 80, 74.8, 28, 'cut_fast', true],
     ['근육 유지 감량 계획에 주 1.25%(80 → 76kg)', 80, 76, 28, 'cut', true],
     ['근육 유지 감량 계획에 주 0.9%', 80, 77.1, 28, 'cut', false],
-    ['린매스업인데 4주에 4kg 빠짐', 70, 66, 28, 'leanmass', true],
+    ['린매스업인데 4주에 4kg 빠짐 — 증량 계획은 너무 빠른 감량으로 보지 않는다', 70, 66, 28, 'leanmass', false],
     ['체중이 늘었다 — 빠름 아님', 70, 72, 28, 'bulk', false],
     ['7일 만에 2kg — 21일보다 짧게 보지 않는다(주 0.83%)', 80, 78, 7, 'cut', false],
     ['56일(체크인 하나 건너뜀) 동안 110 → 100.5 — 주 1.08%, 최대 감량 계획이면 넘지 않음', 110, 100.5, 56, 'cut_fast', false],

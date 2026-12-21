@@ -893,7 +893,10 @@ export function lossPace(prevKg: number, prevAt: string, kg: number, at: string,
   const days = Math.max(PACE_MIN_DAYS, (b - a) / 86_400_000);
   const weeklyPct = (prevKg - kg) / prevKg / (days / 7);
   const limitPct = fastLossLimit(strategy);
-  return { weeklyPct, limitPct, tooFast: weeklyPct > limitPct + 1e-9 };
+  // 증량 계획(린매스업 · 벌크업)에서 체중이 빠진 것은 '너무 빠른 감량'이 아니다 — 방향이 거꾸로일 뿐이라 원래 판정(느려요)을 그대로 둔다(12/21 독립 검수 7회차 S2-1).
+  // 방식을 모르면 예전처럼 속도만 본다
+  const losing = !strategy || STRATEGY[strategy]?.phase === 'cut';
+  return { weeklyPct, limitPct, tooFast: losing && weeklyPct > limitPct + 1e-9 };
 }
 
 export const TOO_FAST_TEXT = '속도가 너무 빨라요';
