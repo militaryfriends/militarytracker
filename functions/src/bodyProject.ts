@@ -276,6 +276,37 @@ export const TOO_FAST_REPORT: ReportBody = {
 };
 
 /** AI 를 못 쓸 때(한도 · 장애 · 형식 오류) — 숫자를 지어내지 않는 고정 문구 */
+/**
+ * 고정 안내의 영어 · 일본어 글 — 앱 1.1.3 은 한국어 글을 화면에서 옮기지만(ui.json 과 같은 문장), 그 전 버전은 서버가 준 글을 그대로 보여 준다.
+ * 응답에만 쓴다(저장되는 리포트 문서는 한국어 그대로). 12/21 독립 검수 7회차 S3-1.
+ */
+const TOO_FAST_REPORT_L10N: Record<'en' | 'ja', Pick<ReportBody, 'headline' | 'wins' | 'adjust' | 'nextFocus'>> = {
+  en: {
+    headline: "You're losing too fast. Let's slow down a little",
+    wins: ['You kept up with your check-ins, so we could check your pace.'],
+    adjust: [
+      "Eat your full daily calorie target. If you've been eating less than the target, eat a little more.",
+      'Check that you weighed yourself under the usual conditions (morning, before eating) and that the number you entered is right.',
+    ],
+    nextFocus: 'For the next 4 weeks, slow down a little and focus on keeping your muscle with strength training and protein.',
+  },
+  ja: {
+    headline: 'ペースが速すぎます。少しゆっくりにしましょう',
+    wins: ['チェックインを欠かさず記録しました。おかげでペースを確認できました。'],
+    adjust: [
+      '1日の目標カロリーをしっかり摂ってください。目標より少なく食べていたなら、食べる量を少し増やしましょう。',
+      'いつもと同じ条件（朝の空腹時）で測ったか、入力した数字が正しいか一度確認してください。',
+    ],
+    nextFocus: '次の4週間はペースを少し落とし、筋トレとたんぱく質で筋肉を守ることに集中しましょう。',
+  },
+};
+
+/** 너무 빠른 감량 고정 안내 — 답 언어에 맞춘 글(한국어면 저장된 것 그대로) */
+export function tooFastReportFor(lang: string, base: ReportBody): ReportBody {
+  const l = lang === 'en' || lang === 'ja' ? TOO_FAST_REPORT_L10N[lang] : null;
+  return l ? { ...base, headline: l.headline, wins: [...l.wins], adjust: [...l.adjust], nextFocus: l.nextFocus } : base;
+}
+
 export function templateReport(status: CheckinStatus, recalculated: boolean, tooFast = false): ReportBody {
   if (tooFast) return { ...TOO_FAST_REPORT, wins: [...TOO_FAST_REPORT.wins], adjust: [...TOO_FAST_REPORT.adjust] };
   if (status === 'ahead') {

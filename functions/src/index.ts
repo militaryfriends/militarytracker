@@ -32,7 +32,7 @@ import { allergyRegex, dropFromMenu } from './engine/allergy';
 import {
   BodyProjectDoc, BodyReportDoc, FOOD_LABEL, Judgement, LEVEL_LABEL, MealTarget, PHASE_LABEL, ReportBody,
   docId, loadActiveProject, macrosOf, mealK, mealTargets, mergePhases, monthsElapsed, r1, sanitizeInput,
-  signed, templateReport, timelineText, validateReport,
+  signed, templateReport, tooFastReportFor, timelineText, validateReport,
 } from './bodyProject';
 import { routeTurn, safetyReply, injuryNote } from './coach/intent';
 import { langOf, type Lang } from './coach/en';
@@ -1131,7 +1131,10 @@ export const bodyCheckinReport = onCall(
     // 회원이 AI 데이터 전송에 동의하지 않았다 — 판정 · 재계산 + 템플릿 리포트만(AI 호출 · 한도 없음)
     if (req.data?.noAi === true) return toCheckinResult(reportId, report);
     // 너무 빠른 감량은 AI 글 대신 고정 안내(TOO_FAST_REPORT) — 모델이 '잘하고 있어요'를 섞지 않게(12/21 대표 결정, 한도도 쓰지 않는다)
-    if (report.judged.tooFast) return toCheckinResult(reportId, report);
+    if (report.judged.tooFast) {
+      // 영어 · 일본어 사용자는 그 언어의 고정 글로(응답만 — 문서는 그대로). 예전 앱은 서버 글을 그대로 보여 준다
+      return toCheckinResult(reportId, { ...report, report: tooFastReportFor(langOf(req.data?.lang), report.report) });
+    }
 
     const j = report.judged;
     const w = await workoutSummary(uid);
