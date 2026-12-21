@@ -21,7 +21,7 @@ import { useAppStore } from '../../src/stores/appStore';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { ProBadge } from '../../src/components/ProLock';
 import { PressableScale, PRESS_SCALE } from '../../src/ui';
-import { t as tx } from '../../src/i18n';
+import { t as tx, tr } from '../../src/i18n';
 import CardioMedia from '../../src/components/CardioMedia';
 import { CARDIO_ROUTINES, MACHINE_LABEL, cardioMinutes, type CardioRoutine } from '../../src/data/cardio';
 import { cardioRec } from '../../src/utils/cardioRec';
@@ -186,7 +186,7 @@ function SplitCard({ r, current, recommended, onPress }: { r: Routine; current: 
   const cover = coverOf.get(r.id);
   return (
     <PressableScale scaleTo={PRESS_SCALE.card} style={[s.card, current && s.cardCurrent]} onPress={onPress}
-      accessibilityRole="button" accessibilityLabel={`${r.name}, ${r.subtitle}`}>
+      accessibilityRole="button" accessibilityLabel={`${tr(r.name)}, ${tr(r.subtitle)}`}>
       <View style={s.head}>
         {cover ? <ExerciseMedia exId={cover} rounded={14} style={s.cover} dim={0.15} /> : (
           <View style={s.shortBox}><Text style={s.short}>{r.short}</Text></View>
@@ -222,7 +222,7 @@ function FocusCard({ r, lv, attached, grid, onPress }: { r: Routine; lv: 1 | 2 |
   const home = r.place.length === 1 && r.place[0] === 'home';
   return (
     <PressableScale scaleTo={PRESS_SCALE.card} style={grid ? s.fGrid : s.fCard} onPress={onPress}
-      accessibilityRole="button" accessibilityLabel={tx('{name}, {length}동작, {LEVEL_LABEL}{v}', { name: r.name, length: ex.length, LEVEL_LABEL: LEVEL_LABEL[r.level], v: attached ? ', 붙어 있음' : '' })}>
+      accessibilityRole="button" accessibilityLabel={tx('{name}, {length}동작, {LEVEL_LABEL}{v}', { name: tr(r.name), length: ex.length, LEVEL_LABEL: tr(LEVEL_LABEL[r.level]), v: attached ? tr(', 붙어 있음') : '' })}>
       <View style={s.fThumb}>
         {cover ? <ExerciseMedia exId={cover} rounded={0} dim={0.1} style={s.fThumbImg} /> : null}
         {attached ? (
@@ -239,10 +239,10 @@ function FocusCard({ r, lv, attached, grid, onPress }: { r: Routine; lv: 1 | 2 |
 
 function CardioCard({ c, recommended, onPress }: { c: CardioRoutine; recommended: boolean; onPress: () => void }) {
   useThemeMode();
-  const sets = [...new Set(c.steps.map((x) => x.set))].join(' ↔ ');
+  const sets = [...new Set(c.steps.map((x) => tr(x.set)))].join(' ↔ ');
   return (
     <PressableScale scaleTo={PRESS_SCALE.card} style={s.fCard} onPress={onPress}
-      accessibilityRole="button" accessibilityLabel={tx('{name}, {cardioMinutes}분, {sets}{v}', { name: c.name, cardioMinutes: cardioMinutes(c), sets, v: recommended ? ', 추천' : '' })}>
+      accessibilityRole="button" accessibilityLabel={tx('{name}, {cardioMinutes}분, {sets}{v}', { name: tr(c.name), cardioMinutes: cardioMinutes(c), sets, v: recommended ? tr(', 추천') : '' })}>
       <View style={s.fThumb}>
         <CardioMedia machine={c.machine} rounded={0} style={s.fThumbImg} />
         {recommended ? <View style={s.cRec}><Text style={s.cRecTxt}>추천</Text></View> : null}

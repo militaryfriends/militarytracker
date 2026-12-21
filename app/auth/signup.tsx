@@ -22,7 +22,8 @@ import { AuthField } from '../../src/components/auth/AuthField';
 import { SocialButtons, useSocialSupport } from '../../src/components/auth/SocialButtons';
 import { D } from '../../src/components/auth/palette';
 import { FONT, PressableScale, haptic } from '../../src/ui';
-import { t } from '../../src/i18n';
+import { t, tr } from '../../src/i18n';
+import { useKeyboardInset } from '../../src/hooks/useKeyboardInset';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const enter = (i: number) => FadeInDown.duration(420).delay(60 * i);
@@ -30,6 +31,9 @@ const enter = (i: number) => FadeInDown.duration(420).delay(60 * i);
 export default function SignupScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  // 안드로이드는 edge-to-edge 라 키보드가 떠도 창이 줄지 않는다 — 키보드 높이(내비게이션 바 포함)만큼 아래 여백을 줘야
+  // 키보드를 띄운 채로 동의 칸 · 가입 버튼까지 밀어 올릴 수 있다(12/22 실기기 r01pre S3-6). iOS 는 KeyboardAvoidingView 가 맡아 0
+  const kb = useKeyboardInset();
   const reduce = useReducedMotion();
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
@@ -121,7 +125,7 @@ export default function SignupScreen() {
       <StatusBar style="light" />
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
-          contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 8 }]}
+          contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 16, paddingBottom: (kb || insets.bottom) + 8 }]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
@@ -228,12 +232,12 @@ function Consent({ on, onToggle, label, url }: { on: boolean; onToggle: () => vo
         onPress={() => { haptic.select(); onToggle(); }}
         accessibilityRole="checkbox"
         accessibilityState={{ checked: on }}
-        accessibilityLabel={label}
+        accessibilityLabel={tr(label)}
       >
         <Text style={[styles.box, on && styles.boxOn]}>{on ? '✓' : ''}</Text>
         <Text style={styles.consentTxt}>{label}</Text>
       </Pressable>
-      <Pressable onPress={() => Linking.openURL(url)} hitSlop={10} accessibilityRole="link" accessibilityLabel={t('{label} 내용 보기', { label })}>
+      <Pressable onPress={() => Linking.openURL(url)} hitSlop={10} accessibilityRole="link" accessibilityLabel={t('{label} 내용 보기', { label: tr(label) })}>
         <Text style={styles.consentLink}>보기</Text>
       </Pressable>
     </View>

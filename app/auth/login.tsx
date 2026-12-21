@@ -40,6 +40,7 @@ import { FONT, PressableScale, haptic } from '../../src/ui';
 import { BioError, bioLogin, bioName, bioOwner, bioSupport, markLogin, maskEmail, type BioKind } from '../../src/services/biometric';
 import { euRoOf } from '../../src/utils/josa';
 import { t, useLang, LANG_NAME } from '../../src/i18n';
+import { useKeyboardInset } from '../../src/hooks/useKeyboardInset';
 
 /** 이 실행에서 인트로를 이미 봤는지 — 두 번째부터는 짧게 */
 let introSeen = false;
@@ -75,6 +76,8 @@ const errorMessage = (code: string) =>
 export default function LoginScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  // 안드로이드 키보드 높이(내비게이션 바 포함) — 창이 줄지 않으니 그만큼 아래 여백을 줘 버튼까지 밀어 올릴 수 있게(가입 화면과 같은 문제, r01pre S3-6)
+  const kb = useKeyboardInset();
   const lang = useLang();
   const frame = useSafeAreaFrame();
   const reduce = useReducedMotion();
@@ -272,7 +275,7 @@ export default function LoginScreen() {
       </Pressable>
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
-          contentContainerStyle={[styles.scroll, { paddingTop: headerTop, paddingBottom: insets.bottom + 16 }]}
+          contentContainerStyle={[styles.scroll, { paddingTop: headerTop, paddingBottom: (kb || insets.bottom) + 16 }]}
           keyboardShouldPersistTaps="handled"
           scrollEnabled={ready}
           showsVerticalScrollIndicator={false}

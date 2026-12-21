@@ -17,7 +17,7 @@ import { useMediaItems, useMediaEntry } from '../stores/mediaStore';
 import ExerciseMedia from './ExerciseMedia';
 import { PressableScale, PRESS_SCALE } from '../ui';
 import { TabFade } from './TabBar';
-import { t } from '../i18n';
+import { t, tr } from '../i18n';
 
 type Filter = Part | '전체' | '영상';
 
@@ -105,7 +105,7 @@ export function FormLibrary({ guest = false }: { guest?: boolean }) {
             onPress={() => setFilter(f.key)}
             accessibilityRole="radio"
             accessibilityState={{ selected: filter === f.key }}
-            accessibilityLabel={f.label}
+            accessibilityLabel={tr(f.label)}
           >
             <Text style={[s.pillTxt, filter === f.key && s.pillTxtActive]}>{f.label}</Text>
           </PressableScale>

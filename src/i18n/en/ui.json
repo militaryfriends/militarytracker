@@ -2463,5 +2463,8 @@
  "이 기기의 코치 대화가 모두 지워지고 되돌릴 수 없어요. 코치가 기억하는 것은 그대로예요.": "All coach messages on this device will be deleted and can't be restored. What the coach remembers stays.",
  "인터넷 연결을 확인하고 다시 보내 주세요.": "Check your internet connection and resend.",
  "답이 너무 오래 걸려 기다리지 못했어요.": "The reply took too long, so we stopped waiting.",
- "코치가 답을 만들지 못했어요. 잠시 뒤 다시 보내 주세요.": "The coach couldn't put together a reply. Please resend in a moment."
+ "코치가 답을 만들지 못했어요. 잠시 뒤 다시 보내 주세요.": "The coach couldn't put together a reply. Please resend in a moment.",
+ "{mmss} 했어요. 가입 없이 둘러보는 중이라 기록은 남지 않아요.": "You did {mmss}. You're browsing without an account, so this won't be saved to your log.",
+ "끝내기": "Finish",
+ "가입 없이 둘러보는 중이라 타이머만 돌아가요. 기록은 가입한 뒤부터 남아요.": "You're browsing without an account, so only the timer runs. Your workouts are logged once you sign up."
 }

@@ -5,7 +5,9 @@
  *   이미 쓰고 있는 사람(온보딩 끝남)에게는 띄우지 않는다. 설정 › 화면 · 로그인 화면 오른쪽 위에서 고르면 다시 묻지 않는다.
  * · 기기 언어를 미리 골라 둔다. 고르는 동안 이 화면 글자만 그 언어로 바뀌고(앱 전체는 '계속'을 누를 때),
  *   그래서 글자는 사전을 거치지 않는다(Text noTr — 두 언어를 여기 직접 적는다).
- * · 누르면 chooseLang → 언어가 바뀌면 루트가 화면을 새로 만들고, 가드가 로그인(또는 온보딩)으로 보낸다. 여기서 이동하지 않는다.
+ * · 누르면 chooseLang → 언어가 바뀌면 루트가 화면을 새로 만든다. 가드는 이 화면을 그대로 두므로(언어 버튼으로 일부러 연 화면),
+ *   다음 화면을 returnTo 로 넘기고 루트(app/_layout.tsx)가 다시 만든 뒤 데려간다 — 열어 준 화면이 있으면 뒤로, 없으면(첫 실행) 다음 화면으로 교체.
+ *   예전엔 returnTo 없이 가드만 믿어서 '계속'을 두 번 눌러야 넘어갔다(12/22 실기기 r01pre S2-1).
  * · 로그인 화면처럼 테마와 상관없이 항상 다크(D). 앱을 막 켰으면 스플래시를 이 화면이 걷는다.
  */
 import { useState } from 'react';
@@ -88,11 +90,12 @@ export default function LanguageScreen() {
           const same = sel === getLang();
           // 기능 슬라이드 · 로그인에서 열었으면(back) 그 화면으로 돌아간다 — 예전엔 같은 언어를 고르면 기능 슬라이드를 하나 더 쌓았다(12/16)
           const ret = typeof back === 'string' && back.startsWith('/') ? back : null;
-          chooseLang(sel, ret);
-          // 언어가 바뀌면 루트가 화면을 새로 만들고 가드가 보낸다(ret 이 있으면 그 화면을 다시 연다). 같은 언어면 여기서 다음 화면으로
+          const next = user ? '/onboard' : useIntroStore.getState().seen === false ? '/intro' : '/welcome';
+          // 언어가 바뀌면 루트가 화면을 새로 만든 뒤 returnTo 로 데려간다(열어 준 화면이 있으면 뒤로). 같은 언어면 여기서 바로
+          chooseLang(sel, ret ?? next);
           if (same) {
             if (back && router.canGoBack()) router.back();
-            else router.replace((user ? '/onboard' : useIntroStore.getState().seen === false ? '/intro' : '/welcome') as never);
+            else router.replace(next as never);
           }
         }}
         accessibilityRole="button"

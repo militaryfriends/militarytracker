@@ -30,8 +30,18 @@ export const rxText = (rx: Rx) => t('{sets}세트 × {repsText}', { sets: rx.set
 /** RIR 을 풀어 쓴 안내 — "마지막 세트도 2회 더 할 수 있을 때 멈추기" */
 export const rirText = (rx: Rx) => t('세트마다 {rir}회 정도 여유를 남기는 무게', { rir: rx.rir });
 
-/** 한 세션 예상 시간(분) — 운동 탭과 같은 공식: 세트 수 × 2.4분, 5분 단위, 최소 10분 */
+/** 세트 하나 하는 데 드는 시간(초) — 종목 휴식은 세션 화면 휴식 타이머가 실제로 재는 값(e.rest) */
+export const SET_WORK_SEC = 40;
+
+/**
+ * 한 세션 예상 시간(분) — 세트마다 수행 ~40초 + 그 종목 권장 휴식(루틴 하루 화면 `app/routine/[routineId]/[dayId].tsx` 와 같은 식), 5분 단위, 최소 10분.
+ * 예전 '세트 수 × 2.4분'은 휴식이 짧은 종목을 길게 잡아 '짧게 20분' 루틴이 '약 30분'으로 보였다(12/22 실기기 r01pre S1) —
+ * 같은 루틴의 하루 화면은 휴식을 넣어 22분으로 셌다. 세션 화면이 실제로 돌리는 휴식 값으로 센다.
+ */
 export function sessionMinutes(exs: readonly Exercise[], level: Lv = 2): number {
-  const sets = exs.reduce((a, e) => a + prescription(e, level).sets, 0);
-  return Math.max(10, Math.round((sets * 2.4) / 5) * 5);
+  const sec = exs.reduce((a, e) => {
+    const rx = prescription(e, level);
+    return a + rx.sets * (rx.rest + SET_WORK_SEC);
+  }, 0);
+  return Math.max(10, Math.round(sec / 60 / 5) * 5);
 }

@@ -105,8 +105,16 @@ export default function RootLayout() {
     if (!returnTo) return;
     const to = returnTo;
     clearReturnTo();
+    // 언어 고르기 화면(/language)에서 바꿨으면 그 화면을 남기지 않는다 — 열어 준 화면(기능 슬라이드 · 로그인)이 있으면 뒤로, 첫 실행이면 다음 화면으로 교체.
+    // 예전엔 가드가 /language 를 예외로 둬서 다시 만든 언어 화면에 그대로 머물렀다('계속' 두 번, 12/22 r01pre S2-1)
+    const fromPicker = pathname === '/language';
     // 새로 만든 화면이 홈으로 자리 잡은 뒤에 연다(라우팅 가드가 먼저 돈다)
     const tm = setTimeout(() => {
+      if (fromPicker) {
+        if (router.canGoBack()) router.back();
+        else router.replace(to as never);
+        return;
+      }
       if (pathname !== to) router.push(to as never);
     }, 120);
     return () => clearTimeout(tm);
