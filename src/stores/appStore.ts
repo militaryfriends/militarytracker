@@ -880,6 +880,16 @@ if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.addE
 export const hasHydrated = () => useAppStore.persist.hasHydrated() || hydrationGaveUp;
 
 /**
+ * 이 계정이 종목마다 맞춰 둔 휴식(구독) — '약 N분'(sessionMinutes)을 휴식 타이머와 같은 값으로 세려고(12/22).
+ * 두 값을 따로 구독하고 렌더 중에 고른다(선택자에서 새 객체를 만들면 매번 다시 그린다).
+ */
+export function useRestPrefs() {
+  const all = useAppStore((s) => s.restByUser);
+  const uid = useAppStore((s) => s.ownerUid);
+  return prefsOf(all, uid);
+}
+
+/**
  * persist 복원이 끝날 때까지 기다린다 — onAuthChange 가 저장된 세션·대기열을 읽기 전에 호출.
  * 12/21 복원이 오류로 끝나거나(끝 신호 없음) HYDRATION_LIMIT_MS 를 넘으면 기다리지 않는다 — 로고에서 멈추지 않게.
  */

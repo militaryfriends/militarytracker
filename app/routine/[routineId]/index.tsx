@@ -18,7 +18,7 @@ import { planFromRoutine } from '../../../src/utils/planner';
 import { replacePlan } from '../../../src/services/sync';
 import { withDeadline } from '../../../src/utils/deadline';
 import { refreshData } from '../../../src/services/session';
-import { useAppStore } from '../../../src/stores/appStore';
+import { useAppStore, useRestPrefs } from '../../../src/stores/appStore';
 import { useAuthStore } from '../../../src/stores/authStore';
 import { PressableScale, PRESS_SCALE } from '../../../src/ui';
 import { t, tr } from '../../../src/i18n';
@@ -38,6 +38,8 @@ export default function RoutineDetailScreen() {
   const plan = useAppStore((st) => st.plan);
   // '약 n분'에 쓰는 레벨 — 화면에 그리는 값이라 구독한다(스토어를 통째로 받던 때는 우연히 최신이었다, 12/21 독립 검수)
   const level = useAppStore((st) => st.profile?.level ?? 2);
+  // '약 N분' — 운동 화면 휴식 타이머와 같은 휴식(내가 맞춰 둔 값)으로 센다(12/22)
+  const restPrefs = useRestPrefs();
   const [applying, setApplying] = useState(false);
   const [dayPick, setDayPick] = useState(0);
 
@@ -114,7 +116,7 @@ export default function RoutineDetailScreen() {
         <TopBar title={routine.name} onBack={() => router.back()} />
         <Body>
           <Text style={s.kicker}>{t('부위 집중 · {group}', { group: routine.group })}</Text>
-          <Text style={s.subtitle}>{t('{length}동작 · 약 {sessionMinutes}분 · {LEVEL_LABEL} · 주 1~2회', { length: list.length, sessionMinutes: sessionMinutes(list, level as 1 | 2 | 3), LEVEL_LABEL: LEVEL_LABEL[routine.level] })}</Text>
+          <Text style={s.subtitle}>{t('{length}동작 · 약 {sessionMinutes}분 · {LEVEL_LABEL} · 주 1~2회', { length: list.length, sessionMinutes: sessionMinutes(list, level as 1 | 2 | 3, restPrefs), LEVEL_LABEL: LEVEL_LABEL[routine.level] })}</Text>
           <Text style={s.desc}>{routine.desc}</Text>
           {routine.days.length > 1 ? (
             <View style={{ marginTop: 14 }}>

@@ -1,4 +1,4 @@
-import { prescription, repsText } from '../../src/utils/prescription';
+import { prescription, repsText, sessionMinutes } from '../../src/utils/prescription';
 import { LoadingSkeleton } from '../../src/components/LoadingSkeleton';
 import { PlanRetry } from '../../src/components/PlanRetry';
 import { hasHydrated } from '../../src/stores/appStore';
@@ -11,9 +11,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { showAlert } from '../../src/utils/alert';
-import { useAppStore } from '../../src/stores/appStore';
+import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
-import { exById, EQUIP_LABEL, PART_LABEL } from '../../src/data/exercises';
+import { exById, exByIds, EQUIP_LABEL, PART_LABEL } from '../../src/data/exercises';
 import { addonSource, routineById } from '../../src/data/routines';
 import { nextDayIdx } from '../../src/utils/stats';
 import { commitPlan } from '../../src/services/sync';
@@ -64,6 +64,8 @@ export default function PlanScreen() {
   const plan = useAppStore((s) => s.plan);
   const profile = useAppStore((s) => s.profile);
   const lv = (profile?.level ?? 2) as 1 | 2 | 3;
+  // '약 N분' — 운동 화면 휴식 타이머와 같은 휴식(내가 맞춰 둔 값)으로 센다
+  const restPrefs = useRestPrefs();
   const session = useAppStore((s) => s.session);
   const startSession = useAppStore((s) => s.startSession);
   // 처음 열면 오늘 할 날(다음 차례)이 골라져 있다 — 홈의 '오늘 할 일'과 같은 날
@@ -233,7 +235,8 @@ export default function PlanScreen() {
   const day = plan.days[dayIdx];
   const routine = plan.routineId ? routineById(plan.routineId) : null;
   const daySets = day.ids.reduce((a, id) => { const e = exById(id); return a + (e ? prescription(e, lv).sets : 0); }, 0);
-  const dayMin = Math.max(10, Math.round((daySets * 2.4) / 5) * 5);
+  // 예전 '세트 × 2.4분'은 루틴 카드 · 하루 화면과 달랐다(12/22) — 한 곳(sessionMinutes)에서 센다
+  const dayMin = sessionMinutes(exByIds(day.ids), lv, restPrefs);
 
   return (
     <SafeAreaView style={s.root} edges={['top']}>
