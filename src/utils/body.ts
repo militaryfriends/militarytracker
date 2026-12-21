@@ -167,8 +167,13 @@ export const PROFILE_RANGE = {
 export type ProfileField = keyof typeof PROFILE_RANGE;
 
 /** '62,5' → 62.5, '72kg' → NaN (단위는 붙이지 않게 한다) */
+// 10진 숫자 표기만(부호 · 소수점 · 쉼표 소수점) — Number() 는 '0x48'(=72) · '1e2' · '0b11' 도 숫자로 읽어 칸 검사를 통과했다(12/21 전수 테스트)
+const DECIMAL = /^[+-]?(\d+([.,]\d*)?|[.,]\d+)$/;
 export const parseNum = (v: string | number): number => {
-  const n = Number(String(v).trim().replace(',', '.'));
+  if (typeof v === 'number') return Number.isFinite(v) ? v : NaN;
+  const s = String(v).trim();
+  if (s !== '' && !DECIMAL.test(s)) return NaN; // 빈 칸은 예전처럼 0(Number('') = 0) — 부르는 곳들이 0 으로 '없음'을 가린다
+  const n = Number(s.replace(',', '.'));
   return Number.isFinite(n) ? n : NaN;
 };
 

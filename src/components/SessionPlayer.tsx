@@ -644,7 +644,7 @@ const SessionBody = memo(function SessionBody() {
             <Animated.View style={[s.mediaMeta, metaAnim]} pointerEvents={up ? 'none' : 'box-none'}>
               <View style={{ flex: 1 }} pointerEvents="none">
                 <Text style={s.exName} numberOfLines={1}>{e?.n ?? ''}</Text>
-                <Text style={s.exPart} numberOfLines={1}>{e && rx ? tx('{PART_LABEL} · {rxText} · 세트마다 {rir}회 여유', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(rx), rir: rx.rir }) : ''}</Text>
+                <Text style={s.exPart} numberOfLines={2}>{e && rx ? tx('{PART_LABEL} · {rxText} · 세트마다 {rir}회 여유', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(rx), rir: rx.rir }) : ''}</Text>
               </View>
               <PressableScale onPress={() => setPicker('swap')} hitSlop={10} accessibilityLabel={tx('종목 교체')} style={s.swapBtn}>
                 <Text style={s.swapLink}>종목 교체</Text>

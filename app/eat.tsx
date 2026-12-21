@@ -335,7 +335,11 @@ export default function EatScreen() {
           <Text style={s.addBtnTxt}>담기</Text>
         </PressableScale>
       </View>
-      {c.over > 0 ? <Text style={s.overTxt}>{t('기준보다 {n}kcal 많아요', { n: num(c.over) })}</Text> : null}
+      {c.over > 0 ? (
+        <Text style={s.overTxt}>
+          {goal === 'cut' ? t('기준보다 {n}kcal 많아요 · 다른 끼니에서 그만큼 줄여 맞춰요', { n: num(c.over) }) : t('기준보다 {n}kcal 많아요', { n: num(c.over) })}
+        </Text>
+      ) : null}
     </View>
   );
 
@@ -469,9 +473,13 @@ export default function EatScreen() {
                 <Text style={s.h}>나눠 먹는 메뉴 — 이번 끼니 양</Text>
                 {guide.shares.map((x) => row(
                   x.it, `sh${x.it.n}`, brand.n, x.it.whole ? (x.eighths ?? 1) / 8 : x.grams / x.it.g,
-                  x.eighths
-                    ? t('8조각 중 {e}조각({g}g)이면 {n}kcal · {p}', { e: x.eighths, g: num(x.grams), n: num(x.kcal), p: protein(x.p) })
-                    : t('{g}g이면 {n}kcal · {p}', { g: num(x.grams), n: num(x.kcal), p: protein(x.p) }),
+                  [
+                    x.eighths
+                      ? t('8조각 중 {e}조각({g}g)이면 {n}kcal · {p}', { e: x.eighths, g: num(x.grams), n: num(x.kcal), p: protein(x.p) })
+                      : t('{g}g이면 {n}kcal · {p}', { g: num(x.grams), n: num(x.kcal), p: protein(x.p) }),
+                    // 가장 작은 양도 기준을 넘을 때 — 남긴 하나에만 붙는다(eatGuide shares.over)
+                    x.over ? t('기준보다 {n}kcal 많아요', { n: num(x.over) }) : '',
+                  ].filter(Boolean).join(' · '),
                 ))}
               </>
             )}

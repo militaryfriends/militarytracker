@@ -370,7 +370,7 @@ export default function CoachScreen() {
           <View style={[s.inRow, { paddingBottom: 8 }, leftLabel ? { paddingTop: 4 } : null]}>
             <TextInput
               style={[s.input, coachEmpty && s.inputOff]}
-              placeholder={coachEmpty ? '오늘 질문을 다 썼어요 · 내일 다시 채워집니다' : '코치에게 질문하기'}
+              placeholder={coachEmpty ? t('오늘 질문을 다 썼어요 · 내일 다시 채워집니다') : t('코치에게 질문하기')}
               placeholderTextColor={colors.placeholder}
               value={input}
               onChangeText={setInput}

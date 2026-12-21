@@ -11,7 +11,7 @@ import { colors, themed, useThemeMode } from '../../theme';
 import type { BodyProject, Checkin, WeightRecord } from '../../types';
 import { PHASE_LABEL, kg } from './format';
 import { expectedKgAt } from './progress';
-import { t as tx } from '../../i18n';
+import { t as tx, tr } from '../../i18n';
 
 const H = 180;
 const PAD = { l: 34, r: 10, t: 22, b: 22 };
@@ -84,7 +84,7 @@ export function ProgressChart({ project, checkins, weights }: {
               const x1 = x(Math.min(months, ph.to));
               return x1 - x0 > 44 ? (
                 <SvgText key={`t-${ph.from}`} x={x0 + 4} y={PAD.t - 6} fontSize={10} fontWeight="700" fill={colors.muted}>
-                  {PHASE_LABEL[ph.phase]}
+                  {tr(PHASE_LABEL[ph.phase])}
                 </SvgText>
               ) : null;
             })}
@@ -92,7 +92,7 @@ export function ProgressChart({ project, checkins, weights }: {
               <SvgText key={t} x={PAD.l - 6} y={y(t) + 3.5} fontSize={10} fill={colors.muted} textAnchor="end">{t}</SvgText>
             ))}
             <Line x1={PAD.l} x2={PAD.l + iw} y1={PAD.t + ih} y2={PAD.t + ih} stroke={colors.line2} strokeWidth={1} />
-            <SvgText x={PAD.l} y={H - 6} fontSize={10} fill={colors.muted}>시작</SvgText>
+            <SvgText x={PAD.l} y={H - 6} fontSize={10} fill={colors.muted}>{tx('시작')}</SvgText>
             <SvgText x={PAD.l + iw} y={H - 6} fontSize={10} fill={colors.muted} textAnchor="end">{tx('{months}개월', { months })}</SvgText>
             {/* 오늘 */}
             <Line x1={x(nowM)} x2={x(nowM)} y1={PAD.t} y2={PAD.t + ih} stroke={colors.line2} strokeWidth={1} strokeDasharray="2 3" />

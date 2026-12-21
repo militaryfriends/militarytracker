@@ -296,7 +296,7 @@ export default function DietScreen() {
         {todayMeals.length > 0 && (
           <View style={s.eatCard}>
             <View style={s.eatHead}>
-              <Text style={s.eatNum}>{eaten.toLocaleString()}<Text style={s.eatOf}>{t(' / {n}kcal', { n: st.kcal.toLocaleString() })}</Text></Text>
+              <Text style={[s.eatNum, { flexShrink: 1 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>{eaten.toLocaleString()}<Text style={s.eatOf}>{t(' / {n}kcal', { n: st.kcal.toLocaleString() })}</Text></Text>
               <View style={s.estBadge}><Text style={s.estTxt}>추정</Text></View>
             </View>
             <Text style={s.eatSub}>
@@ -312,7 +312,7 @@ export default function DietScreen() {
                   <PressableScale scaleTo={PRESS_SCALE.card} style={s.eatRow} onPress={() => setOpen(on ? null : m.createdAt)}
                     accessibilityRole="button" accessibilityState={{ expanded: on }} accessibilityHint={t('누르면 음식별 양과 칼로리를 볼 수 있어요')}>
                     <Text style={s.eatT}>{m.t}</Text>
-                    <Text style={s.eatItems} numberOfLines={1}>{m.items.map((i) => tr(i.n)).join(', ')}</Text>
+                    <Text style={s.eatItems} numberOfLines={2}>{m.items.map((i) => tr(i.n)).join(', ')}</Text>
                     <Text style={s.eatK}>{t('{n}kcal', { n: m.kcal.toLocaleString() })}</Text>
                     <Ionicons name={on ? 'chevron-up' : 'chevron-down'} size={14} color={colors.muted} />
                   </PressableScale>
@@ -320,7 +320,7 @@ export default function DietScreen() {
                     <View style={s.eatDetail}>
                       {m.items.map((i, j) => (
                         <View key={j} style={s.eatItemRow}>
-                          <Text style={s.eatItemName} numberOfLines={1}>{tr(i.n)}</Text>
+                          <Text style={s.eatItemName} numberOfLines={2}>{tr(i.n)}</Text>
                           <Text style={s.eatItemQty}>{`${Number.isInteger(i.q) ? i.q : i.q.toFixed(1)}${tr(i.u)}`}</Text>
                           <Text style={s.eatItemNum}>{t('{kcal}kcal · 단백질 {p}g', { kcal: i.kcal, p: i.p })}</Text>
                         </View>
