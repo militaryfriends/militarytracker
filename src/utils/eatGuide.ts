@@ -322,9 +322,10 @@ export function guideBrand(brand: { c: BrandCat; items: EatItem[] }, b: Budget, 
     .slice(0, 5).map((it) => shareOf(it, b)).filter((x): x is NonNullable<typeof x> => !!x);
   // 가장 작은 양(한 조각 · 50g)도 끼니 기준을 35% 넘게 넘는 메뉴는 '이번 끼니 양'에서 뺀다(피자 1/8 조각 505kcal 에 기준 300kcal, 12/21).
   // 다 빠지고 권할 것도 없으면 가장 가벼운 하나만 남긴다 — 화면이 '기준보다 n kcal 많아요'를 붙인다(over).
-  const shareOk = shareAll.filter((x) => !(b.kcal > 0 && x.kcal > b.kcal * 1.35));
+  // 감량 목표에서만 — 증량 · 유지는 예전 그대로(독립 검수 7C S2-1)
+  const shareOk = goal === 'cut' ? shareAll.filter((x) => !(b.kcal > 0 && x.kcal > b.kcal * 1.35)) : shareAll;
   const shares = (shareOk.length || picks.length || !shareAll.length ? shareOk : [shareAll.slice().sort((x, y) => x.kcal - y.kcal)[0]])
-    .map((x) => ({ ...x, over: Math.max(0, x.kcal - b.kcal) }));
+    .map((x) => ({ ...x, over: goal === 'cut' ? Math.max(0, x.kcal - b.kcal) : 0 }));
 
   const extremes = (['s', 'd', 't'] as const).flatMap((k) => {
     const xs = uniqByName(items.filter((it) => it.k === k && !it.per100 && !it.whole)).sort((x, y) => x.kcal - y.kcal);
