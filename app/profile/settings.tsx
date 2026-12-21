@@ -5,7 +5,7 @@
  */
 import { Ionicons } from '@expo/vector-icons';
 import { resetGuides } from '../../src/stores/guideStore';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { revokeApple, SocialCancel } from '../../src/services/socialAuth';
 import { Linking, StyleSheet, Switch, View } from 'react-native';
 import { Text } from '../../src/components/Text';
@@ -20,6 +20,8 @@ import { LanguagePicker } from '../../src/components/LanguagePicker';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { logoutUser, deleteUserAccount } from '../../src/services/session';
+import { discardHeldLogs, retryHeldLogs } from '../../src/services/sync';
+import { heldOf, waitingCount } from '../../src/utils/pendingHold';
 import { askAiConsent, hasAiConsent, revokeAiConsent } from '../../src/services/aiConsent';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { ProBadge } from '../../src/components/ProLock';
@@ -48,7 +50,8 @@ export default function SettingsScreen() {
   const goBack = useSafeBack('/tabs/my');
   const user = useAuthStore((s) => s.user);
   const bodyProject = useAppStore((s) => s.project);
-  const pendingCount = useAppStore((s) => s.pendingLogs.filter((l) => l.userId === user?.uid).length);
+  // 자동으로 다시 올라갈 기록만 센다 — 여러 번 거절돼 보류된 기록은 '다시 로그인하면 올라간다'가 사실이 아니다(아래 HeldLogsRow)
+  const pendingCount = useAppStore((s) => waitingCount(s.pendingLogs, s.pendingRejects, user?.uid));
   const resetAll = useAppStore((s) => s.resetAll);
   const { pro, sub, left } = useEntitlement();
   const manageUrl = manageSubscriptionUrl(sub.source, sub.productId);
@@ -239,6 +242,8 @@ export default function SettingsScreen() {
           <Text style={s.subChev}>›</Text>
         </PressableScale>
 
+        <HeldLogsRow />
+
         {/* 계정 */}
         <Text style={s.sectionLabel}>계정</Text>
         <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={restartOnboarding} accessibilityRole="button"
@@ -363,6 +368,79 @@ function HealthRow() {
   );
 }
 
+/**
+ * 올리지 못한 운동 기록(12/21 7회차 A · 통9) — 서버가 여러 번 거절해 자동 재시도에서 뺀 기록이 있을 때만 보인다.
+ * 기록은 코드가 스스로 지우지 않는다: '다시 시도'는 한 번 더 올려 보고, '기기에서 지우기'는 확인 창을 거친 뒤에만.
+ */
+function HeldLogsRow() {
+  useThemeMode();
+  const uid = useAuthStore((st) => st.user?.uid);
+  const pendingLogs = useAppStore((st) => st.pendingLogs);
+  const rejects = useAppStore((st) => st.pendingRejects);
+  const held = useMemo(() => heldOf(pendingLogs, rejects, uid), [pendingLogs, rejects, uid]);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  if (!uid || !held.length) return null;
+  const n = held.length;
+  const dates = [...new Set(held.map((l) => l.date))].sort().map((d) => d.slice(5).replace('-', '/')).join(' · ');
+
+  async function retry() {
+    if (!uid || busy) return;
+    setBusy(true);
+    setNote(null);
+    try {
+      const r = await retryHeldLogs(uid);
+      if (r.left === 0) { haptic.success(); setNote(t('모두 올렸어요.')); }
+      else if (r.offline) setNote(t('인터넷에 연결되지 않아 올리지 못했어요. 연결된 뒤 다시 시도해 주세요.'));
+      else setNote(t('서버가 이번에도 받지 않았어요. 기록은 이 기기에 그대로 있어요.'));
+    } catch {
+      setNote(t('올리지 못했어요. 잠시 후 다시 시도해 주세요.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function askDiscard() {
+    showAlert(
+      '기기에서 지울까요?',
+      t('서버에 올라가지 않은 운동 기록 {n}건을 이 기기에서 지워요. 지우면 되돌릴 수 없어요.', { n }),
+      [
+        { text: '취소', style: 'cancel' },
+        {
+          text: '지우기',
+          style: 'destructive',
+          onPress: () => {
+            if (!uid) return;
+            discardHeldLogs(uid);
+            setNote(null);
+          },
+        },
+      ],
+    );
+  }
+
+  return (
+    <>
+      <Text style={s.sectionLabel}>운동 기록</Text>
+      <View style={s.card}>
+        <Text style={s.setTitle}>{t('올리지 못한 기록 {n}건', { n })}</Text>
+        <Text style={s.setSub}>{t('서버가 여러 번 받지 않아 자동으로 다시 올리지 않아요. 기록은 이 기기에 남아 있어요. ({dates})', { dates })}</Text>
+        {note ? <Text style={s.heldNote} accessibilityLiveRegion="polite">{note}</Text> : null}
+        <View style={s.heldRow}>
+          <PressableScale style={[s.heldBtn, s.heldGhost]} onPress={askDiscard} disabled={busy} accessibilityRole="button"
+            accessibilityLabel={t('올리지 못한 기록 기기에서 지우기')}>
+            <Text style={s.heldGhostTxt}>기기에서 지우기</Text>
+          </PressableScale>
+          <PressableScale style={[s.heldBtn, s.heldMain]} onPress={() => { void retry(); }} disabled={busy} accessibilityRole="button"
+            accessibilityLabel={t('올리지 못한 기록 다시 시도')}>
+            <Text style={s.heldMainTxt}>{busy ? '올리는 중…' : '다시 시도'}</Text>
+          </PressableScale>
+        </View>
+      </View>
+    </>
+  );
+}
+
 /** AI 데이터 전송 동의 — 켜면 동의 안내, 끄면 철회(다음 AI 사용 때 다시 묻는다) */
 function AiConsentRow() {
   useThemeMode();
@@ -422,6 +500,13 @@ const s = themed(() => StyleSheet.create({
   subSub: { fontSize: 11.5, color: colors.muted, marginTop: 4, lineHeight: 18 },
   subChev: { fontSize: 20, color: colors.muted },
 
+  heldNote: { fontSize: 12, color: colors.mid, lineHeight: 18, marginTop: 10 },
+  heldRow: { flexDirection: 'row', gap: 10, marginTop: 14 },
+  heldBtn: { flex: 1, minHeight: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
+  heldGhost: { borderWidth: 1, borderColor: colors.line2 },
+  heldGhostTxt: { fontSize: 13, fontWeight: '600', color: colors.mid },
+  heldMain: { backgroundColor: colors.accent },
+  heldMainTxt: { fontSize: 13, fontWeight: '700', color: colors.onAccent },
   logoutBtn: {
     borderWidth: 1, borderColor: colors.line2, marginTop: 22,
     borderRadius: 14, paddingVertical: 14, alignItems: 'center',

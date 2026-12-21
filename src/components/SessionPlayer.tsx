@@ -552,13 +552,20 @@ const SessionBody = memo(function SessionBody() {
   // 맨 위 '완료'는 손이 쉽게 닿는 자리다 — 세트가 남았으면 한 번 묻는다(15세트 중 3세트만 하고 눌러도 바로 저장 · 종료됐다, 11/27 화면 점검)
   function askFinish() {
     const left = (session?.data ?? []).reduce((n, x) => n + x.sets.filter((t) => !t.done).length, 0);
-    if (left === 0) { void handleFinish(); return; }
+    // 남은 세트가 없거나, 완료한 세트가 하나도 없으면(= handleFinish 가 '저장 없이 닫기'를 묻는다) 바로
+    if (left === 0 || !anyRecorded) { void handleFinish(); return; }
     showAlert('여기까지 하고 끝낼까요?', tx('아직 {left}세트가 남았어요. 완료한 세트는 저장돼요.', { left }), [
       { text: '계속하기', style: 'cancel' },
       { text: '저장하고 끝내기', onPress: () => { void handleFinish(); } },
     ]);
   }
 
+  /**
+   * ✕ = 나가기(12/21 7회차 A · U20 — 끝내기 버튼 셋이 헷갈렸다). 역할을 나눈다:
+   *  · 위 '완료' · 마지막 종목의 아래 버튼 = 저장하고 끝내기(둘 다 askFinish — 세트가 남았으면 한 번 묻는다)
+   *  · ✕ = 나가기 — 완료한 세트가 있으면 [계속하기] [저장하고 끝내기] [저장하지 않고 나가기] 중에서 고른다.
+   *    예전엔 ✕ 의 빨간 '종료'가 실제로는 저장이었다. 저장하지 않고 나가기는 확인을 한 번 더 받는다(실수로 기록을 잃지 않게).
+   */
   function handleClose() {
     if (!anyRecorded) {
       showAlert('운동 종료', '기록된 세트가 없습니다. 저장하지 않고 닫을까요?', [
@@ -567,9 +574,21 @@ const SessionBody = memo(function SessionBody() {
       ]);
       return;
     }
-    showAlert('운동 종료', '완료한 세트는 저장됩니다.', [
+    const n = (session?.data ?? []).reduce((a, x) => a + x.sets.filter((t) => t.done).length, 0);
+    // 순서: 저장이 맨 끝 — 안드로이드는 오른쪽(긍정) 자리, 웹 창(AlertHost)은 끝 버튼을 주 버튼으로 그린다.
+    // '저장하지 않고 나가기'는 어느 창에서 골라도 한 번 더 묻는다(askDiscard)
+    showAlert('운동 나가기', tx('완료한 세트가 {n}개 있어요. 저장하고 끝낼까요?', { n }), [
+      { text: '계속하기', style: 'cancel' },
+      { text: '저장하지 않고 나가기', style: 'destructive', onPress: () => askDiscard(n) },
+      { text: '저장하고 끝내기', onPress: () => { void handleFinish(); } },
+    ]);
+  }
+
+  /** 저장하지 않고 나가기 — 한 번 더 묻는다. 기본(취소)은 운동 화면에 남는 것 */
+  function askDiscard(n: number) {
+    showAlert('저장하지 않고 나갈까요?', tx('완료한 {n}세트가 기록되지 않아요. 되돌릴 수 없어요.', { n }), [
       { text: '취소', style: 'cancel' },
-      { text: '종료', style: 'destructive', onPress: handleFinish },
+      { text: '저장하지 않고 나가기', style: 'destructive', onPress: () => clearSession() },
     ]);
   }
 
@@ -594,7 +613,7 @@ const SessionBody = memo(function SessionBody() {
           disabled={saving}
           hitSlop={8}
           accessibilityRole="button"
-          accessibilityLabel={anyRecorded ? '운동 종료하고 저장' : '운동 취소'}
+          accessibilityLabel={anyRecorded ? tx('운동 나가기') : tx('운동 취소')}
         >
           <Ionicons name="close" size={20} color={colors.mid} />
         </PressableScale>
@@ -838,11 +857,13 @@ const SessionBody = memo(function SessionBody() {
             <Text style={s.navGhostTxt}>← 이전</Text>
           </PressableScale>
           {isLast ? (
-            <PressableScale style={[s.navBtn, s.navSolid]} onPress={handleFinish}>
+            // 위 '완료'와 같은 길(askFinish) — 세트가 남았으면 한 번 묻는다(예전엔 이 버튼만 묻지 않고 바로 저장했다, 12/21 7회차 A · U20)
+            <PressableScale style={[s.navBtn, s.navSolid]} onPress={askFinish} disabled={saving}
+              accessibilityRole="button" accessibilityLabel={doneAll ? tx('운동 완료') : tx('저장하고 끝내기')}>
               {saving ? (
                 <ActivityIndicator color={colors.onRed} />
               ) : (
-                <Text style={s.navSolidTxt}>{doneAll ? '운동 완료' : '저장하고 종료'}</Text>
+                <Text style={s.navSolidTxt}>{doneAll ? '운동 완료' : '저장하고 끝내기'}</Text>
               )}
             </PressableScale>
           ) : (

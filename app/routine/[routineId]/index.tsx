@@ -15,8 +15,8 @@ import { Segmented } from '../../../src/ui';
 import { PART_LABEL } from '../../../src/data/exercises';
 import { exByIds } from '../../../src/data/exercises';
 import { planFromRoutine } from '../../../src/utils/planner';
-import { savePlan } from '../../../src/services/authService';
-import { commitPlan } from '../../../src/services/sync';
+import { replacePlan } from '../../../src/services/sync';
+import { withDeadline } from '../../../src/utils/deadline';
 import { refreshData } from '../../../src/services/session';
 import { useAppStore } from '../../../src/stores/appStore';
 import { useAuthStore } from '../../../src/stores/authStore';
@@ -36,7 +36,6 @@ export default function RoutineDetailScreen() {
   const goBack = useSafeBack();
   const user = useAuthStore((st) => st.user);
   const plan = useAppStore((st) => st.plan);
-  const setPlan = useAppStore((st) => st.setPlan);
   // '약 n분'에 쓰는 레벨 — 화면에 그리는 값이라 구독한다(스토어를 통째로 받던 때는 우연히 최신이었다, 12/21 독립 검수)
   const level = useAppStore((st) => st.profile?.level ?? 2);
   const [applying, setApplying] = useState(false);
@@ -78,7 +77,8 @@ export default function RoutineDetailScreen() {
       // 12/21 통합 검수 2 S2-3 — 서버 플랜을 아직 못 읽었으면(읽기 실패 · 확인 전) 기존 플랜이 있는지 모른다.
       // 그 상태로 저장하면 읽지 못했을 뿐인 서버 플랜을 묻지도 않고 덮는다 — 먼저 다시 읽어 보고, 그래도 모르면 저장하지 않는다.
       if (!cur && !planKnown()) {
-        await refreshData(user.uid, { force: true }).catch(() => {});
+        // 오프라인이면 다시 읽기가 끝나지 않을 수 있다 — 10초까지만 기다린다(12/21 7회차 A · 운3). 못 읽으면 아래에서 '불러오지 못했어요'
+        await withDeadline(refreshData(user.uid, { force: true }), 10_000);
         cur = useAppStore.getState().plan;
         if (cur) {
           // 서버에 플랜이 있었다 — 바꿀지 묻는다
@@ -93,13 +93,11 @@ export default function RoutineDetailScreen() {
       }
       // 붙여 둔 부위 집중 묶음은 새 플랜으로 옮긴다
       const { plan: next, moved } = carryAddons(cur, fresh, addonSource, addonSkip(useAppStore.getState().profile));
-      if (useAppStore.getState().plan) {
-        // 12/21 화면 먼저 · 서버는 뒤에서 — 오프라인이어도 기기에 남고 연결되면 올라간다
-        if ((await commitPlan(user.uid, () => next)) === 'rejected') throw new Error('rejected');
-      } else {
-        await savePlan(user.uid, next);
-        setPlan(next);
-      }
+      // 12/21 화면 먼저 · 서버는 뒤에서 — 오프라인이어도 기기에 남고 연결되면 올라간다.
+      // 7회차: 저장(최대 8초)을 기다리지 않는다 · 기기에 플랜이 없던 계정도 같은 길(예전엔 오프라인이면 8초 뒤 '적용에 실패'만 떴다)
+      void replacePlan(user.uid, next).then((r) => {
+        if (r === 'rejected') showAlert('저장하지 못했어요', '서버가 이 루틴을 받지 않았어요. 다음에 앱을 열면 서버의 루틴으로 돌아가요.');
+      }).catch(() => {});
       showAlert('적용 완료', t('{name} 루틴이 내 플랜으로 설정되었습니다.{v}', { name: routine.name, v: moved.length ? t(' 붙여 둔 {join}도 옮겼어요.', { join: moved.join(' · ') }) : '' }));
     } catch {
       showAlert('오류', '루틴 적용에 실패했습니다.');

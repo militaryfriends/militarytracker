@@ -12,6 +12,7 @@ import {
 import { exById } from '../data/exercises';
 import { mergeRest, nudgePlan, prefsOf, rememberedRest, restFor, validRest, withRest, withoutRest, withoutUser, REST_FALLBACK, type RestByUser } from '../utils/restPref';
 import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
+import { markReject, normMarks, unmark, type RejectMarks } from '../utils/pendingHold';
 import { withOpenWeight, withSuggestOff } from '../utils/progression';
 import { localDate } from '../services/workoutService';
 import { bestSet } from '../utils/stats';
@@ -109,6 +110,11 @@ interface AppState {
   summary: SessionSummary | null;
   /** 서버 저장에 실패해 재시도를 기다리는 로그 — 기기에 함께 보존된다 */
   pendingLogs: Omit<WorkoutLog, 'id'>[];
+  /**
+   * 서버가 거절한(권한 · 형식) 대기 기록의 거절 횟수 — createdAt 열쇠(12/21 7회차 A · 통9, utils/pendingHold.ts).
+   * 기록 객체에 칸을 더하지 않는다(그 객체가 그대로 서버 문서가 된다). 옛 저장본엔 없다 → 빈 표. 기기에만.
+   */
+  pendingRejects: RejectMarks;
 
   logs: WorkoutLog[];
   weights: WeightRecord[];
@@ -189,6 +195,10 @@ interface AppState {
 
   queuePending: (log: Omit<WorkoutLog, 'id'>) => void;
   dropPending: (createdAt: string) => void;
+  /** 서버가 이 기록을 거절했다(실행마다 한 번) — HOLD_AFTER 번이면 보류(자동 재시도에서 빠짐) */
+  markRejected: (createdAt: string) => void;
+  /** 사용자가 확인하고 누른 '기기에서 지우기'만 부른다 — 대기열 · 거절 표시 · 목록의 기기 사본(local-)을 지운다 */
+  discardPending: (createdAts: string[]) => void;
 
   addLog: (log: WorkoutLog) => void;
   setLogs: (logs: WorkoutLog[]) => void;
@@ -411,6 +421,7 @@ function partializeState(s: AppState) {
     pendingMeals: s.pendingMeals,
     session: s.session,
     pendingLogs: s.pendingLogs,
+    pendingRejects: s.pendingRejects,
     diet: s.diet,
     chat: s.chat,
     syncMarks: s.syncMarks,
@@ -433,6 +444,7 @@ export const useAppStore = create<AppState>()(
       session: null,
       summary: null,
       pendingLogs: [],
+      pendingRejects: {},
       logs: [],
       weights: [],
       meals: [],
@@ -717,7 +729,20 @@ export const useAppStore = create<AppState>()(
             : { pendingLogs: [...s.pendingLogs, log] }
         )),
       dropPending: (createdAt) =>
-        set((s) => ({ pendingLogs: s.pendingLogs.filter((l) => l.createdAt !== createdAt) })),
+        set((s) => ({
+          pendingLogs: s.pendingLogs.filter((l) => l.createdAt !== createdAt),
+          ...(createdAt in normMarks(s.pendingRejects) ? { pendingRejects: unmark(s.pendingRejects, [createdAt]) } : {}),
+        })),
+      markRejected: (createdAt) => set((s) => ({ pendingRejects: markReject(s.pendingRejects, createdAt, new Date().toISOString()) })),
+      discardPending: (createdAts) => {
+        const gone = new Set(createdAts);
+        set((s) => ({
+          pendingLogs: s.pendingLogs.filter((l) => !gone.has(l.createdAt)),
+          pendingRejects: unmark(s.pendingRejects, createdAts),
+          // 서버에 있는 기록(진짜 id)은 건드리지 않는다 — 기기 사본만
+          logs: s.logs.filter((l) => !(gone.has(l.createdAt) && l.id === `local-${l.createdAt}`)),
+        }));
+      },
 
       addLog: (log) =>
         set((s) => ({ logs: [log, ...s.logs.filter((l) => l.createdAt !== log.createdAt)] })),
@@ -782,6 +807,8 @@ export const useAppStore = create<AppState>()(
         const { state, droppedSession } = mergeLateHydration(persisted as Partial<AppState> | undefined, current);
         // 내가 맞춘 휴식은 계정 · 종목마다 합친다(그 사이 바꾼 값이 이긴다) — 앞 계정의 저장본이어도 그 계정 칸은 남긴다
         state.restByUser = mergeRest((persisted as Partial<AppState> | undefined)?.restByUser, current.restByUser);
+        // 거절 횟수도 기록마다 합친다(그 사이 센 것이 이긴다) — 줄어들면 몇 번 더 다시 올릴 뿐이라 안전한 쪽
+        state.pendingRejects = { ...normMarks((persisted as Partial<AppState> | undefined)?.pendingRejects), ...normMarks(current.pendingRejects) };
         // 저장본의 진행 중 운동이 그 사이 시작한 운동에 밀렸다 — 입력한 세트가 있으면 기록 대기열로(pruneSession 과 같은 처리)
         const uid = state.ownerUid;
         if (droppedSession && uid) {

@@ -5,7 +5,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } fro
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../theme';
-import { CountUpText, DURATION, EASE, FONT, PressableScale, celebrate } from '../ui';
+import { CountUpText, DURATION, EASE, FONT, PressableScale, celebrate, haptic } from '../ui';
 import { useAppStore } from '../stores/appStore';
 import { exForLog, PART_LABEL } from '../data/exercises';
 import { fmtVolume, fmtSetDetail } from '../utils/stats';
@@ -14,6 +14,9 @@ import { t as tx, fmtDate } from '../i18n';
 import { useAuthStore } from '../stores/authStore';
 import { healthHeart, type HealthHeart } from '../services/health';
 import { answerRating, shouldAskRating } from '../services/rating';
+import { useAppLocked } from '../stores/lockStore';
+import { flushPendingLogs } from '../services/sync';
+import { withDeadline } from '../utils/deadline';
 
 /** 큰 숫자 칸용 — '35분 12초'는 칸 폭을 넘어 두 줄로 꺾인다. 1분 넘으면 분만 */
 const fmtStatTime = (sec: number): string => (sec >= 60 ? tx('{v}분', { v: Math.round(sec / 60) }) : tx('{sec}초', { sec }));
@@ -44,13 +47,15 @@ function RateAsk({ onClose }: { onClose: () => void }) {
   useThemeMode();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  // 앱 잠금 가림막 위로 뜨지 않게 — 잠긴 동안 숨었다가 풀리면 다시(12/21 7회차 A · 시14)
+  const locked = useAppLocked();
   const pick = (a: 'good' | 'meh' | 'later') => {
     answerRating(a);
     onClose();
     if (a === 'meh') router.push('/profile/feedback?from=rate' as never);
   };
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={() => pick('later')} statusBarTranslucent>
+    <Modal visible={!locked} transparent animationType="slide" onRequestClose={() => pick('later')} statusBarTranslucent>
       <Pressable style={s.rateDim} onPress={() => pick('later')} accessibilityLabel={tx('나중에')} />
       <View style={[s.rateSheet, { paddingBottom: insets.bottom + 18 }]}>
         <Text style={s.rateTitle}>밀프, 써 보니 어때요?</Text>
@@ -68,6 +73,54 @@ function RateAsk({ onClose }: { onClose: () => void }) {
         </PressableScale>
       </View>
     </Modal>
+  );
+}
+
+/**
+ * 서버에 못 올린 운동 — 그 자리에서 '지금 다시 올리기'(12/21 7회차 A · U7). 예전엔 "연결되면 다시 시도해주세요"라고만 하고
+ * 누를 곳이 없었다(다시 올리기는 앱을 다시 열거나 돌아올 때만 저절로). 기록은 이미 기기 대기열에 있어 잃을 일은 없다.
+ * 올라가면 이 칸이 사라진다. 기다림은 20초까지(오프라인에서 끝없이 돌지 않게).
+ */
+function UnsavedNote() {
+  useThemeMode();
+  const uid = useAuthStore((st) => st.user?.uid);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  async function retry() {
+    const sum = useAppStore.getState().summary;
+    if (!uid || !sum || busy) return;
+    setBusy(true);
+    setNote(null);
+    await withDeadline(flushPendingLogs(uid), 20_000);
+    setBusy(false);
+    const st = useAppStore.getState();
+    // 나눠 담은 조각(createdAt +1ms…)까지 이 운동으로 본다
+    const t0 = Date.parse(sum.endedAt ?? '');
+    const mine = st.pendingLogs.filter((l) => {
+      if (l.userId !== uid) return false;
+      if (l.createdAt === sum.endedAt) return true;
+      const d = Date.parse(l.createdAt) - t0;
+      return Number.isFinite(d) && d >= 1 && d <= 64;
+    });
+    if (!mine.length) {
+      haptic.success();
+      if (st.summary === sum) st.setSummary({ ...sum, saved: true });
+      return;
+    }
+    const refused = mine.some((l) => l.createdAt in (st.pendingRejects ?? {}));
+    setNote(refused
+      ? tx('서버가 이 기록을 받지 않았어요. 기록은 이 기기에 있어요.')
+      : tx('아직 연결되지 않았어요. 기록은 이 기기에 있고, 연결되면 저절로 올라가요.'));
+  }
+  return (
+    <View style={s.warn}>
+      <Text style={s.warnTxt}>서버에 올리지 못해 이 기기에 보관했어요. 연결되면 저절로 올라가요.</Text>
+      {note ? <Text style={[s.warnTxt, { marginTop: 6, color: colors.mid }]} accessibilityLiveRegion="polite">{note}</Text> : null}
+      <PressableScale style={s.warnBtn} onPress={() => { void retry(); }} disabled={busy} accessibilityRole="button"
+        accessibilityLabel={tx('지금 다시 올리기')}>
+        <Text style={s.warnBtnTxt}>{busy ? tx('올리는 중…') : tx('지금 다시 올리기')}</Text>
+      </PressableScale>
+    </View>
   );
 }
 
@@ -109,13 +162,7 @@ function SummaryBody() {
         </View>
         <Text style={s.title}>{tx('{dayName} 끝.', { dayName: summary.dayName })}</Text>
 
-        {!summary.saved && (
-          <View style={s.warn}>
-            <Text style={s.warnTxt}>
-              서버 저장에 실패해 기기에만 기록했습니다. 연결되면 다시 시도해주세요.
-            </Text>
-          </View>
-        )}
+        {!summary.saved && <UnsavedNote />}
 
         <View style={s.statRow}>
           <Stat value={summary.totalSets} format={String} unit="세트" />
@@ -249,6 +296,11 @@ const s = themed(() => StyleSheet.create({
     borderWidth: 1, borderColor: colors.wrongLine, marginTop: 16,
   },
   warnTxt: { fontSize: 12.5, color: colors.ink, lineHeight: 19 },
+  warnBtn: {
+    alignSelf: 'flex-start', minHeight: 44, marginTop: 10, paddingHorizontal: 16, borderRadius: 22,
+    borderWidth: 1, borderColor: colors.wrongLine, alignItems: 'center', justifyContent: 'center',
+  },
+  warnBtnTxt: { fontSize: 13, fontWeight: '700', color: colors.ink },
 
   statRow: { flexDirection: 'row', gap: 8, marginTop: 22 },
   stat: {

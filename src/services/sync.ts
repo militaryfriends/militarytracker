@@ -16,7 +16,8 @@ import { FirestoreError } from 'firebase/firestore';
 import { Plan, WorkoutLog } from '../types';
 import { saveWorkoutLog, findLogByCreatedAt, SaveTimeout } from './workoutService';
 import { savePlan, saveStats } from './authService';
-import { splitLogForRules } from '../utils/logSplit';
+import { isSplitPart, splitLogForRules } from '../utils/logSplit';
+import { heldOf, isHeld } from '../utils/pendingHold';
 import { decidePlanReconcile } from '../utils/serverTruth';
 import { useAppStore } from '../stores/appStore';
 import { useAuthStore } from '../stores/authStore';
@@ -27,8 +28,10 @@ import { exportWorkout } from './health';
 async function bumpStats(uid: string, saved: WorkoutLog): Promise<void> {
   const { user, patchUser } = useAuthStore.getState();
   if (!user || user.uid !== uid) return;
-  const past = useAppStore.getState().logs.filter((l) => l.createdAt !== saved.createdAt);
-  const stats = nextStats(user.stats, saved, past);
+  const { logs, pendingLogs } = useAppStore.getState();
+  const past = logs.filter((l) => l.createdAt !== saved.createdAt);
+  // 나눠 담은 기록(종목 30 · 세트 500 초과)의 이어진 조각은 운동 횟수에 더하지 않는다 — 한 번 운동은 한 번(12/21 통합 검수 S3-2)
+  const stats = nextStats(user.stats, saved, past, { countLog: !isSplitPart(saved, [...logs, ...pendingLogs]) });
   patchUser({ stats });
   await saveStats(uid, stats).catch(() => {});
 }
@@ -63,6 +66,8 @@ async function persistOne(uid: string, log: Omit<WorkoutLog, 'id'>): Promise<Per
     addLog({ ...log, id: `local-${log.createdAt}` });
     if (isRejected(e)) {
       console.warn('[persistLog] rejected', (e as FirestoreError)?.code);
+      // 거절 횟수는 실행마다 한 번만 센다 — 여러 번 거절되면 '보류'(자동 재시도에서 빠짐, 설정에서 다시 시도 · 지우기, 12/21 통9)
+      if (!rejectedThisRun.has(log.createdAt)) useAppStore.getState().markRejected(log.createdAt);
       rejectedThisRun.add(log.createdAt);
       return 'rejected';
     }
@@ -98,32 +103,64 @@ export async function persistLog(uid: string, log: Omit<WorkoutLog, 'id'>): Prom
   return (await persistParts(uid, log)) === 'saved';
 }
 
-let flushing = false;
+/** 대기 기록 한 건 올리기 — 이미 서버에 있으면(타임아웃 뒤 SDK 큐가 커밋 · 예전 버전의 무작위 id) 그걸로 대체 */
+async function uploadPending(uid: string, log: Omit<WorkoutLog, 'id'>): Promise<PersistResult> {
+  const { addLog, dropPending } = useAppStore.getState();
+  const existing = await findLogByCreatedAt(uid, log.createdAt).catch(() => null);
+  if (existing) {
+    dropPending(log.createdAt);
+    addLog(existing);
+    await bumpStats(uid, existing);
+    return 'saved';
+  }
+  exportWorkout(uid, log).catch(() => {});
+  return persistParts(uid, log);
+}
+
+/** 지금 도는 올리기(한 번에 하나) — 겹쳐 부르면 같은 약속을 돌려준다(다 끝난 뒤의 상태를 보게) */
+let flushing: Promise<void> | null = null;
 
 /** 대기 중인 로그를 순서대로 올린다. 앱 시작·포그라운드 복귀·저장 직후에 부른다 */
-export async function flushPendingLogs(uid: string): Promise<void> {
-  if (flushing) return;
-  flushing = true;
-  try {
-    const pending = useAppStore.getState().pendingLogs.filter((l) => l.userId === uid);
+export function flushPendingLogs(uid: string): Promise<void> {
+  if (flushing) return flushing;
+  flushing = (async () => {
+    const { pendingLogs, pendingRejects } = useAppStore.getState();
+    const pending = pendingLogs.filter((l) => l.userId === uid);
     for (const log of pending) {
       if (rejectedThisRun.has(log.createdAt)) continue;
-      const { addLog, dropPending } = useAppStore.getState();
-      // 이미 서버에 있으면(타임아웃 뒤 SDK 큐가 커밋 · 예전 버전의 무작위 id) 그걸로 대체
-      const existing = await findLogByCreatedAt(uid, log.createdAt).catch(() => null);
-      if (existing) {
-        dropPending(log.createdAt);
-        addLog(existing);
-        await bumpStats(uid, existing);
-        continue;
-      }
-      exportWorkout(uid, log).catch(() => {});
+      // 여러 번 거절돼 보류된 기록은 자동으로 다시 올리지 않는다(설정 › 올리지 못한 기록에서 사용자가)
+      if (isHeld(pendingRejects, log.createdAt)) continue;
       // 거절된 것은 건너뛰고 다음 기록으로 — 오프라인일 때만 멈춘다
-      if ((await persistParts(uid, log)) === 'queued') break; // 아직 오프라인 — 다음 기회에
+      if ((await uploadPending(uid, log)) === 'queued') break; // 아직 오프라인 — 다음 기회에
     }
-  } finally {
-    flushing = false;
+  })().finally(() => { flushing = null; });
+  return flushing;
+}
+
+/**
+ * 보류된 기록을 지금 한 번 더 올린다 — 설정의 '다시 시도'(사용자가 누름). 보류 표시는 지우지 않는다:
+ * 올라가면 대기열과 함께 사라지고, 또 거절되면 그대로 보류로 남는다(자동 재시도가 다시 시작되지 않게).
+ * 돌려주는 값: 남은 보류 수 · 연결이 안 돼 못 해 본 것이 있었는지
+ */
+export async function retryHeldLogs(uid: string): Promise<{ left: number; offline: boolean }> {
+  if (flushing) await flushing.catch(() => {});
+  let offline = false;
+  const held = heldOf(useAppStore.getState().pendingLogs, useAppStore.getState().pendingRejects, uid);
+  for (const log of held) {
+    rejectedThisRun.delete(log.createdAt);
+    const r = await uploadPending(uid, log);
+    if (r === 'queued') { offline = true; break; }
   }
+  const { pendingLogs, pendingRejects } = useAppStore.getState();
+  return { left: heldOf(pendingLogs, pendingRejects, uid).length, offline };
+}
+
+/** 보류된 기록을 기기에서 지운다 — 설정에서 사용자가 확인 창의 '지우기'를 눌렀을 때만 부른다. 지운 수 */
+export function discardHeldLogs(uid: string): number {
+  const { pendingLogs, pendingRejects, discardPending } = useAppStore.getState();
+  const held = heldOf(pendingLogs, pendingRejects, uid).map((l) => l.createdAt);
+  if (held.length) discardPending(held);
+  return held.length;
 }
 
 // ─── 플랜 저장(12/21 운동 검수 2 · 3 · 4) ─────────────────────────────────
@@ -142,6 +179,16 @@ export async function commitPlan(uid: string, fn: (p: Plan) => Plan): Promise<Pe
   if (next === cur) return 'same';
   const at = new Date().toISOString();
   st.setPlanLocal(next, at);
+  return uploadPlan(uid, next, at);
+}
+
+/**
+ * 플랜을 통째로 바꾼다 — 기기에 플랜이 없을 때도(루틴 적용, 12/21 7회차 A · 운3). commitPlan 과 같은 길:
+ * 화면(스토어)은 부르는 순간 바뀌고, 저장은 뒤에서 — 예전엔 플랜이 없으면 저장(오프라인 8초 → 실패)을 기다린 뒤에야 바꿨다.
+ */
+export function replacePlan(uid: string, next: Plan): Promise<PersistResult> {
+  const at = new Date().toISOString();
+  useAppStore.getState().setPlanLocal(next, at);
   return uploadPlan(uid, next, at);
 }
 

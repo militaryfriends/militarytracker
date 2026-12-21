@@ -36,7 +36,7 @@ import { setsByPart } from '../../src/utils/stats';
 import {
   askCoach, AIUnavailable, AiConsentDeclined, SubscriptionRequired, QuotaExceeded, CoachQuota, CoachMessage,
 } from '../../src/services/aiService';
-import { PressableScale } from '../../src/ui';
+import { PressableScale, haptic } from '../../src/ui';
 import { t, tr } from '../../src/i18n';
 import { coachChips } from '../../src/utils/coachChips';
 import { projectNow } from '../../src/components/body/progress';
@@ -144,6 +144,9 @@ export default function CoachScreen() {
     ].join('\n');
   }, [profile, aiWeights, logs, plan, bodyProject]);
 
+  // 답을 못 받은 이유(이번 화면에서) — 다시 보내기 줄에 쓴다. 앱을 다시 켜면 없다(그때는 일반 문구)
+  const [failWhy, setFailWhy] = useState<string | null>(null);
+
   async function send(preset?: string) {
     const text = (preset ?? input).trim();
     if (!text || chatBusy) return;
@@ -154,6 +157,25 @@ export default function CoachScreen() {
     if (coachEmpty) return;
     if (!preset) setInput('');
     addChat({ role: 'user', content: text });
+    await askNow(text, [...chat, { role: 'user', content: text }], preset);
+  }
+
+  /**
+   * 답을 못 받은 마지막 질문을 다시 보낸다(12/21 7회차 A · U7) — 같은 질문 말풍선을 또 쌓지 않는다.
+   * 예전엔 실패하면 '오류가 발생했습니다' 말풍선만 대화에 남고(다음 질문 때 AI 에게도 그 말이 갔다) 질문을 다시 쳐야 했다.
+   */
+  async function resend() {
+    const last = chat[chat.length - 1];
+    if (!last || last.role !== 'user' || chatBusy || coachEmpty) return;
+    if (!canCoach) {
+      router.push('/subscribe?f=ai_coach');
+      return;
+    }
+    await askNow(last.content, chat, last.content);
+  }
+
+  async function askNow(text: string, history: CoachMessage[], preset?: string) {
+    setFailWhy(null);
     setChatBusy(true);
     try {
       const st = calcBodyStats(profile, aiWeights, bodyProject);
@@ -164,7 +186,7 @@ export default function CoachScreen() {
         if (n) exNames[e.id] = tr(n);
       }
       const { reply, meal, warning, cheer, next, quota: q, remembered } = await askCoach(
-        [...chat, { role: 'user', content: text }], context(), st?.kcal, exNames,
+        history, context(), st?.kcal, exNames,
       );
       addChat({ role: 'assistant', content: reply, meal, warning, cheer, next, ...(remembered?.length ? { remembered } : {}) });
       if (q) setQuota(q);
@@ -187,12 +209,11 @@ export default function CoachScreen() {
         addChat({ role: 'assistant', content: 'AI 코치는 질문과 기록 요약을 AI 서비스(Anthropic)로 보내야 답할 수 있어요. 다시 보내면 동의 안내가 나옵니다.' });
         return;
       }
-      addChat({
-        role: 'assistant',
-        content: e instanceof AIUnavailable
-          ? 'AI 코치 서버에 연결하지 못했습니다. 잠시 후 다시 시도해주세요.'
-          : '오류가 발생했습니다. 다시 시도해주세요.',
-      });
+      // 실패 말풍선을 대화에 남기지 않는다 — 질문은 그대로 두고 그 아래 '다시 보내기' 줄(답이 없는 마지막 질문이면 늘 보인다)
+      haptic.error();
+      setFailWhy(e instanceof AIUnavailable
+        ? t('AI 코치 서버에 연결하지 못했어요.')
+        : t('답을 받지 못했어요.'));
     } finally {
       setChatBusy(false);
     }
@@ -237,6 +258,8 @@ export default function CoachScreen() {
     : isAdmin || quota?.unlimited
     ? '제한 없음'
     : undefined;
+  // 마지막이 내 질문인데 답이 없다(실패 · 기다리다 앱이 꺼짐) — 다시 보내기 줄
+  const unanswered = canCoach && !chatBusy && chat.length > 0 && chat[chat.length - 1].role === 'user';
   // 남은 질문 수는 입력칸 바로 위에 — 갑자기 '다 썼어요'가 뜨지 않게(검수 4)
   const leftLabel = canCoach && quota && !quota.unlimited && !isAdmin ? t('남은 질문 {remaining}/{limit}', { remaining: quota.remaining, limit: quota.limit }) : null;
 
@@ -331,6 +354,16 @@ export default function CoachScreen() {
                   <Text style={s.chipTxt}>{q}</Text>
                 </PressableScale>
               ))}
+            </View>
+          ) : null}
+          {/* 답을 못 받은 마지막 질문 — 그 자리에서 다시 보내기(같은 질문을 다시 치지 않게, 12/21 7회차 A · U7) */}
+          {unanswered ? (
+            <View style={s.failRow}>
+              <Text style={s.failTxt} accessibilityRole="alert">{failWhy ?? t('답을 받지 못했어요.')}</Text>
+              <PressableScale style={s.failBtn} onPress={() => { void resend(); }} disabled={coachEmpty}
+                accessibilityRole="button" accessibilityLabel={t('질문 다시 보내기')}>
+                <Text style={s.failBtnTxt}>다시 보내기</Text>
+              </PressableScale>
             </View>
           ) : null}
           {leftLabel ? <Text style={s.left}>{leftLabel}</Text> : null}
@@ -428,6 +461,13 @@ const s = themed(() => StyleSheet.create({
     ...(Platform.OS === 'web' ? { outlineWidth: 0 } : null),
   },
   left: { fontSize: 11.5, color: colors.muted, paddingHorizontal: 22, paddingTop: 8 },
+  failRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 18, paddingTop: 8 },
+  failTxt: { flex: 1, fontSize: 12.5, color: colors.mid, lineHeight: 18 },
+  failBtn: {
+    minHeight: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, borderColor: colors.line2,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  failBtnTxt: { fontSize: 13, fontWeight: '700', color: colors.ink },
   inputOff: { opacity: 0.5 },
   send: {
     width: 52, height: 52, borderRadius: 26, backgroundColor: colors.ink,

@@ -185,7 +185,11 @@ export function prIdsIn(
 }
 
 /** 로그 저장 후 users.stats 갱신값 — 오래된 PR 과 누적치를 최근 로그 밖에서도 유지한다 */
-export function nextStats(prev: UserStats | null | undefined, log: WorkoutLog, past: WorkoutLog[]): UserStats {
+export function nextStats(
+  prev: UserStats | null | undefined, log: WorkoutLog, past: WorkoutLog[],
+  /** countLog false = 나눠 담은 기록의 이어진 조각(logSplit.isSplitPart) — 운동 횟수는 더하지 않는다(12/21 통합 검수 S3-2) */
+  opts: { countLog?: boolean } = {},
+): UserStats {
   const pr = { ...(prev?.pr ?? {}) };
   for (const x of log.exercises) {
     if (!x.best || setScore(x.best) <= 0) continue;
@@ -197,7 +201,7 @@ export function nextStats(prev: UserStats | null | undefined, log: WorkoutLog, p
   const baseVol = prev?.totalVolume ?? past.reduce((a, l) => a + l.totalVolume, 0);
   return {
     pr,
-    totalLogs: baseLogs + 1,
+    totalLogs: baseLogs + (opts.countLog === false ? 0 : 1),
     totalVolume: baseVol + log.totalVolume,
   };
 }
