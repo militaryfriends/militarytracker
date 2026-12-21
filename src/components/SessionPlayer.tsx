@@ -213,6 +213,8 @@ const SessionBody = memo(function SessionBody() {
 
   const [picker, setPicker] = useState<'swap' | 'add' | null>(null);
   const [saving, setSaving] = useState(false);
+  // 같은 순간 두 번 눌린 '저장하고 끝내기' — saving(상태)은 같은 틱의 두 번째 호출을 못 막아 서버 합계가 두 번 올랐다(12/21 전수 테스트 S2-7)
+  const finishingRef = useRef(false);
   // 키패드가 떠 있는 칸 — 키패드 위 ± 줄(무게 ±2.5kg · 횟수 ±1)이 이 칸을 고친다(12/21 UX: Strong·Hevy '빠른 입력')
   const [focusCell, setFocusCell] = useState<{ si: number; f: 'w' | 'r' } | null>(null);
   // ✓ 한 순간 개인 기록이면 그 세트 아래 한 줄(12/21 UX: Hevy Live PR) — 이미 들고 있는 기록으로만 비교, 서버 호출 없음
@@ -514,7 +516,7 @@ const SessionBody = memo(function SessionBody() {
   }
 
   async function handleFinish() {
-    if (!user || saving) return;
+    if (!user || saving || finishingRef.current) return;
     const draft = buildLog(user.uid);
     if (!draft) return;
 
@@ -529,12 +531,14 @@ const SessionBody = memo(function SessionBody() {
 
     // 완료 시각을 세션에 먼저 남긴다(기기에 저장됨) — 저장 중 앱이 꺼져 복구된 세션을 다시 완료해도
     // 같은 createdAt = 같은 문서(stableDocId)라 같은 운동이 두 번 기록되지 않는다(12/21 검수 5)
+    finishingRef.current = true;
     markFinishing();
     const log = buildLog(user.uid) ?? draft;
     setSaving(true);
     const prIds = prIdsIn(log, logs, user.stats);
     // 오프라인이면 8초 안에 돌아온다 — 기기에 보관되고 다음 기회에 올라간다
-    const saved = await persistLog(user.uid, log);
+    let saved: Awaited<ReturnType<typeof persistLog>>;
+    try { saved = await persistLog(user.uid, log); } finally { finishingRef.current = false; }
     setSaving(false);
     closeSession();
     setSummary({

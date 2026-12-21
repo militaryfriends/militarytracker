@@ -95,8 +95,10 @@ export default function MyScreen() {
     ? Math.round(logs.reduce((a, l) => a + l.durationSec, 0) / logs.length)
     : 0;
 
+  // 같은 순간 두 번 눌린 '기록' — saving(상태)은 같은 틱의 두 번째 호출을 못 막아 1ms 차이로 2건이 저장됐다(12/21 전수 테스트 S2-8)
+  const savingRef = useRef(false);
   async function handleSaveWeight(confirmed = false) {
-    if (!user || saving) return;
+    if (!user || saving || savingRef.current) return;
     // 온보딩·내 정보와 같은 범위 규칙을 쓴다
     const err = validateField('weight', weightInput);
     if (err) {
@@ -114,6 +116,7 @@ export default function MyScreen() {
       ]);
       return;
     }
+    savingRef.current = true;
     setSaving(true);
     try {
       const { record, queued } = await saveWeight(user.uid, kg);
@@ -126,6 +129,7 @@ export default function MyScreen() {
     } catch {
       showAlert('오류', '체중 저장에 실패했습니다.');
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }
