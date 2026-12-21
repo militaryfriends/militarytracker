@@ -36,6 +36,8 @@ const PAIRS = [
   ['ink', 'bg', 7], ['ink', 'panel', 7], ['ink', 'panel3', 7],
   ['mid', 'bg', 4.5], ['mid', 'panel', 4.5], ['mid', 'panel2', 4.5],
   ['muted', 'bg', 4.5], ['muted', 'panel', 4.5], ['muted', 'panel2', 4.5],
+  // 휴식 중 칸(panel3) 위 '다음 n세트' · '세트' 같은 보조 글자(12/21 7회차 A · U3 — 다크 4.38 이었다)
+  ['muted', 'panel3', 4.5],
   ['onAccent', 'accent', 4.5], ['onAccentSub', 'accent', 3],
   ['good', 'panel', 4.5], ['good', 'goodBg', 4.5],
   ['wrong', 'panel', 4.5], ['wrong', 'wrongBg', 4.5],

@@ -26,17 +26,17 @@ import { webSwitch } from '../../src/ui/webSwitch';
 import { AvatarView } from '../../src/components/body/AvatarView';
 import { kg, pct1 } from '../../src/components/body/format';
 import { ProgressChart } from '../../src/components/body/ProgressChart';
-import { MAX_MONTH_INDEX, checkinOverCap, elapsedMonths, projectNow } from '../../src/components/body/progress';
+import { MAX_MONTH_INDEX, TOO_FAST_GUIDE, checkinOverCap, checkinTooFast, elapsedMonths, paceAt, projectNow } from '../../src/components/body/progress';
 import { coordOf } from '../../src/components/body/avatar3d/morph';
 import { cellWithHysteresis, toCoord, updateComp } from '../../src/utils/bodyComp';
-import { STATUS_TEXT, checkinStatus, expectedPoint, progressPct } from '../../src/utils/projection';
+import { STATUS_TEXT, TOO_FAST_TEXT, checkinStatus, expectedPoint, progressPct } from '../../src/utils/projection';
 import { checkInbodyDate, parseNum, trendWeight, validateBodyFat, validateField, validateSmm, validateWaist, weightJump } from '../../src/utils/body';
 import { stableDocId } from '../../src/utils/merge';
 import { fetchActiveProject, fetchCheckins, fetchReport, saveCheckin } from '../../src/services/bodyService';
 import { localDate, saveWeight } from '../../src/services/workoutService';
 import { requestCheckinReport, SubscriptionRequired } from '../../src/services/aiService';
 import { showAlert } from '../../src/utils/alert';
-import type { BodyReportBody, Checkin, CheckinResult, WeightRecord } from '../../src/types';
+import type { BodyReport, BodyReportBody, Checkin, CheckinResult, WeightRecord } from '../../src/types';
 import { useScreenSize } from '../../src/ui/screenSize';
 import { t as tx } from '../../src/i18n';
 
@@ -54,15 +54,18 @@ export default function CheckinScreen() {
   const addWeight = useAppStore((st) => st.addWeight);
   const { pro } = useEntitlement();
 
-  const [report, setReport] = useState<BodyReportBody | null>(null);
-  const [result, setResult] = useState<(CheckinResult & { cellChanged: boolean; noVerdict: boolean }) | null>(null);
+  const [report, setReport] = useState<BodyReport | null>(null);
+  const [result, setResult] = useState<(CheckinResult & { cellChanged: boolean; noVerdict: boolean; fast: boolean }) | null>(null);
   const [w, setW] = useState('');
   const [waist, setWaist] = useState('');
   const [ib, setIb] = useState({ on: false, bf: '', smm: '', date: localDate() });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  // 저장은 됐는데 리포트 요청이 실패한 체크인의 시각 — 다시 누르면 같은 문서로 판정만 다시 받는다(12/21 검수 S2-1: 새 문서가 쌓였다)
+  // 저장은 됐는데 리포트 요청이 실패한 체크인의 시각 — 다시 누르면 같은 문서로 판정만 다시 받는다(12/21 검수 S2-1: 새 문서가 쌓였다).
+  // 화면을 나갔다 와도 이어 쓴다(7차 새7) — 아래 effect 가 서버 목록에서 판정 없는 이번 칸의 체크인을 찾아 채운다.
+  // pendingKg: 그 체크인에 넣었던 체중 — 다시 시도할 때 숫자를 바꾸면 체중 기록도 새로 남긴다
   const [pendingAt, setPendingAt] = useState<string | null>(null);
+  const [pendingKg, setPendingKg] = useState<number | null>(null);
   // 실패는 경고창 대신 버튼 위 한 줄 + 버튼이 '다시 시도'로(12/21 UX 4-2) — saved: 체크인 문서는 이미 저장됐는지
   const [fail, setFail] = useState<{ saved: boolean; msg: string } | null>(null);
   // 서버 체크인 목록을 받기 전엔 폼을 띄우지 않는다 — 다른 기기에서 이미 한 체크인을 또 할 수 있었다(12/21 검수 S2-5)
@@ -78,8 +81,25 @@ export default function CheckinScreen() {
   const lastReportId = now?.latest?.reportId ?? null;
   useEffect(() => {
     if (!lastReportId) return;
-    fetchReport(lastReportId).then((r) => r && setReport(r.report)).catch(() => {});
+    fetchReport(lastReportId).then((r) => r && setReport(r)).catch(() => {});
   }, [lastReportId]);
+
+  // 판정을 못 받고 남은 체크인(리포트 요청 실패 뒤 화면을 나간 경우) — 마지막 판정 뒤에 저장된 것이 있으면 그 문서로 이어 쓴다(7차 새7).
+  // 예전엔 다시 들어와 제출하면 새 문서가 하나 더 생겨, 판정 없는 체크인이 쌓이고 서버 코치가 읽는 최근 기록에 끼었다
+  const orphan = useMemo(() => {
+    if (!project || !loaded) return null;
+    const since = now?.latest?.createdAt ?? project.startedAt;
+    return checkins
+      .filter((c) => c.projectId === project.id && !c.reportId && c.createdAt > since)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0] ?? null;
+  }, [project, checkins, loaded, now?.latest?.createdAt]);
+  useEffect(() => {
+    if (!orphan || pendingAt || result) return;
+    setPendingAt(orphan.createdAt);
+    setPendingKg(orphan.weightKg);
+    setW(String(orphan.weightKg));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orphan]);
 
   // 체중은 추세값(없으면 직전 체크인 · 시작 체중)으로 미리 채운다
   useEffect(() => {
@@ -123,13 +143,20 @@ export default function CheckinScreen() {
     setErr(null);
     // 직전 기록과 너무 다르면 한 번 되묻는다(12/21 검수 S1-3 — 64→46kg 오타가 '계획대로'로 판정되고 고칠 길이 없었다)
     if (!confirmed) {
+      const prevAt = now.latest?.createdAt ?? project.startedAt;
+      // 날짜는 기기 달력으로 — 아침 체크인이 UTC 로는 전날이라 '직전 기록(전날)'로 보였다(7차 새8)
+      const prevDate = Number.isFinite(Date.parse(prevAt)) ? localDate(new Date(prevAt)) : prevAt.slice(0, 10);
       const prevRec: WeightRecord = {
-        userId: user.uid, kg: now.latest?.weightKg ?? project.input.weightKg,
-        date: (now.latest?.createdAt ?? project.startedAt).slice(0, 10), createdAt: now.latest?.createdAt ?? project.startedAt,
+        userId: user.uid, kg: now.latest?.weightKg ?? project.input.weightKg, date: prevDate, createdAt: prevAt,
       };
       const jump = weightJump(parseNum(w), [...weights, prevRec]);
-      if (jump) {
-        showAlert(tx('{kg}kg이 맞나요?', { kg: kg(parseNum(w)) }), tx('직전 기록({date})은 {kg}kg이에요.', { date: jump.lastDate.slice(5).replace('-', '/'), kg: kg(jump.lastKg) }), [
+      // 오타 폭은 넘지 않아도 너무 빠른 감량(엔진 기준)이면 저장 전에 한 번 확인한다(12/21 대표 결정 · 몸3)
+      const fast = !jump && paceAt(project, checkins, parseNum(w), new Date().toISOString())?.tooFast === true;
+      if (jump || fast) {
+        const body = jump
+          ? tx('직전 기록({date})은 {kg}kg이에요.', { date: jump.lastDate.slice(5).replace('-', '/'), kg: kg(jump.lastKg) })
+          : tx('직전 기록({date}) {kg}kg에서 짧은 기간에 많이 줄었어요. 숫자가 맞는지 확인해 주세요.', { date: prevDate.slice(5).replace('-', '/'), kg: kg(prevRec.kg) });
+        showAlert(tx('{kg}kg이 맞나요?', { kg: kg(parseNum(w)) }), body, [
           { text: '다시 입력', style: 'cancel' },
           { text: '맞아요', onPress: () => { submit(true); } },
         ]);
@@ -168,18 +195,22 @@ export default function CheckinScreen() {
       };
       await saveCheckin(c);
       saved = true;
-      // 체크인 체중은 체중 기록에도 남긴다(추세 · 칼로리 계산이 같이 따라온다) — 다시 시도할 땐 이미 남겼다
-      if (!pendingAt) saveWeight(user.uid, weightKg).then(({ record }) => addWeight(record)).catch(() => {});
+      // 체크인 체중은 체중 기록에도 남긴다(추세 · 칼로리 계산이 같이 따라온다) — 다시 시도할 땐 이미 남겼다(숫자를 고쳤으면 고친 값을 새로)
+      if (!pendingAt || pendingKg !== weightKg) saveWeight(user.uid, weightKg).then(({ record }) => addWeight(record)).catch(() => {});
       setPendingAt(createdAt);
+      setPendingKg(weightKg);
       const r = await requestCheckinReport(c.id);
       setPendingAt(null);
+      setPendingKg(null);
       const judged: Checkin = {
         ...c, status: r.status, expectedProgressPct: r.expectedProgressPct, measuredProgressPct: r.measuredProgressPct, reportId: r.reportId,
       };
       setCheckins([judged, ...checkins.filter((x) => x.id !== c.id)]);
-      setReport(r.report);
+      setReport(null);
       // 36개월을 넘긴 시점의 체크인은 서버 판정을 화면에 내지 않는다(통10 — 서버가 36개월 지점의 예상값과 견준다)
-      setResult({ ...r, cellChanged: cell !== now.prevCell, noVerdict: checkinOverCap(project.startedAt, createdAt) });
+      // 너무 빠른 감량 — 서버 값(새 서버), 없으면 앱이 같은 엔진 식으로(12/21 대표 결정)
+      const fast = checkinTooFast(project, checkins, judged, r.tooFast);
+      setResult({ ...r, cellChanged: cell !== now.prevCell, noVerdict: checkinOverCap(project.startedAt, createdAt), fast });
       haptic.success();
       if (r.recalculated) fetchActiveProject(user.uid).then((p) => p && setProject(p)).catch(() => {});
     } catch (e) {
@@ -279,7 +310,13 @@ export default function CheckinScreen() {
             // 기간이 끝나면 체크인을 더 띄우지 않는다(12/21 검수 S1-2 · S3-7 — 끝난 뒤에도 끝없이 '체크인할 때')
             <View style={s.next}>
               <Text style={s.nextBig}>프로젝트 기간이 끝났어요</Text>
-              <Text style={s.nextTxt}>이 프로젝트의 체크인은 여기까지예요. 내 몸 탭의 '다음 몸'에서 이어 갈 수 있어요.</Text>
+              <Text style={s.nextTxt}>이 프로젝트의 체크인은 여기까지예요. 아래 그래프와 체크인 기록에서 결과를 볼 수 있어요.</Text>
+              {/* 다음 단계로 — 지금 몸으로 프로젝트 4가지를 다시 본다(몸18, 12/21 7회차 B2). 서버 상태는 바꾸지 않는다 —
+                  새로 시작할 때 프로젝트 화면이 '진행 중인 프로젝트가 있어요'로 한 번 묻는다 */}
+              <PressableScale style={[s.cta, { marginTop: 14 }]} onPress={() => router.push('/project')} accessibilityRole="button"
+                accessibilityLabel={tx('새 프로젝트 고르기')}>
+                <Text style={s.ctaTxt}>새 프로젝트 고르기</Text>
+              </PressableScale>
             </View>
           ) : (
             <View style={s.next}>
@@ -299,7 +336,7 @@ export default function CheckinScreen() {
                   <View key={c.id} style={s.histRow}>
                     <Text style={s.histDate}>{tx('{monthIndex}개월 · {replace}', { monthIndex: month, replace: c.date.slice(5).replace('-', '/') })}</Text>
                     <Text style={s.histNum}>{tx('{kg}kg · 체지방 {pct1}%', { kg: kg(c.weightKg), pct1: pct1(c.comp.bfPct) })}</Text>
-                    <Text style={s.histStatus}>{over ? '비교 없음' : STATUS_TEXT[c.status]}</Text>
+                    <Text style={s.histStatus}>{over ? '비교 없음' : checkinTooFast(project, judgedList, c) ? TOO_FAST_TEXT : STATUS_TEXT[c.status]}</Text>
                   </View>
                 );
               })}
@@ -314,14 +351,21 @@ export default function CheckinScreen() {
               <Text style={s.lastNum}>{tx('{kg}kg · 체지방 {pct1}%', { kg: kg(now.latest.weightKg), pct1: pct1(now.latest.comp.bfPct) })}</Text>
               <Text style={s.nextTxt}>{tx(OVER_CAP_TXT, { n: MAX_MONTH_INDEX })}</Text>
             </View>
-          ) : now.latest && !result ? (
-            <View style={s.last}>
-              <SectionLabel>지난 체크인</SectionLabel>
-              <Text style={s.status}>{STATUS_TEXT[now.latest.status]}</Text>
-              <Text style={s.lastNum}>{tx('예상 진행 {expectedProgressPct}% · 실제 {measuredProgressPct}%  · 체지방 {pct1}%', { expectedProgressPct: Math.round(now.latest.expectedProgressPct), measuredProgressPct: Math.round(now.latest.measuredProgressPct), pct1: pct1(now.latest.comp.bfPct) })}</Text>
-              {report ? <ReportBody r={report} statusText={STATUS_TEXT[now.latest.status]} /> : null}
-            </View>
-          ) : null}
+          ) : now.latest && !result ? (() => {
+            // 너무 빠른 감량이었으면 상태 문구 대신 '속도가 너무 빨라요', 그 판정이 없는 옛 리포트(칭찬일 수 있다)는 앱의 안내로(12/21)
+            const rep = report && report.checkinId === now.latest.id ? report : null;
+            const fast = checkinTooFast(project, judgedList, now.latest, rep?.judged?.tooFast);
+            const statusText = fast ? TOO_FAST_TEXT : STATUS_TEXT[now.latest.status];
+            const body = fast && rep?.judged?.tooFast !== true ? TOO_FAST_GUIDE : rep?.report ?? null;
+            return (
+              <View style={s.last}>
+                <SectionLabel>지난 체크인</SectionLabel>
+                <Text style={s.status}>{statusText}</Text>
+                <Text style={s.lastNum}>{tx('예상 진행 {expectedProgressPct}% · 실제 {measuredProgressPct}%  · 체지방 {pct1}%', { expectedProgressPct: Math.round(now.latest.expectedProgressPct), measuredProgressPct: Math.round(now.latest.measuredProgressPct), pct1: pct1(now.latest.comp.bfPct) })}</Text>
+                {body ? <ReportBody r={body} statusText={statusText} /> : null}
+              </View>
+            );
+          })() : null}
         </Body>
       </KeyboardAvoidingView>
     </Screen>
@@ -331,7 +375,7 @@ export default function CheckinScreen() {
 /** 36개월을 넘긴 구간의 체크인에 판정 대신 보이는 글(통10) — {n} = 서버가 판정할 수 있는 마지막 개월 */
 const OVER_CAP_TXT = '{n}개월이 넘은 구간은 예상 진행과 비교하지 않아요. 기록은 그대로 남아요.';
 
-function ResultCard({ r }: { r: CheckinResult & { cellChanged: boolean; noVerdict: boolean } }) {
+function ResultCard({ r }: { r: CheckinResult & { cellChanged: boolean; noVerdict: boolean; fast: boolean } }) {
   useThemeMode();
   if (r.noVerdict) {
     // 판정 문구 · 예상 진행률 · 리포트(판정으로 쓴 글)를 내지 않는다. 재계산됐으면 그 사실만 — 개월 수는 36개월 기준으로 세어 틀릴 수 있다
@@ -344,10 +388,11 @@ function ResultCard({ r }: { r: CheckinResult & { cellChanged: boolean; noVerdic
       </View>
     );
   }
+  const statusText = r.fast ? TOO_FAST_TEXT : STATUS_TEXT[r.status];
   return (
     <View style={s.result}>
       {r.cellChanged ? <Text style={s.changed}>한 단계 변했어요</Text> : null}
-      <Text style={s.status}>{STATUS_TEXT[r.status]}</Text>
+      <Text style={s.status}>{statusText}</Text>
       <Text style={s.lastNum}>{tx('예상 진행 {expectedProgressPct}% · 실제 {measuredProgressPct}%', { expectedProgressPct: Math.round(r.expectedProgressPct), measuredProgressPct: Math.round(r.measuredProgressPct) })}</Text>
       {r.recalculated ? (
         <Text style={s.recalc}>
@@ -356,7 +401,8 @@ function ResultCard({ r }: { r: CheckinResult & { cellChanged: boolean; noVerdic
             : tx('완료 예상을 지금 몸 기준으로 다시 계산했어요 (전체 {months}개월)', { months: r.recalculated.months })}
         </Text>
       ) : null}
-      <ReportBody r={r.report} statusText={STATUS_TEXT[r.status]} />
+      {/* 너무 빠른 감량인데 서버가 그 판정을 모르면(예전 서버) 서버 글(칭찬일 수 있다) 대신 앱의 안내 */}
+      <ReportBody r={r.fast && r.tooFast !== true ? TOO_FAST_GUIDE : r.report} statusText={statusText} />
     </View>
   );
 }

@@ -163,7 +163,9 @@ export default function ProjectsScreen() {
     try {
       const d = useOnboardDraft.getState();
       // 고르고 있던 카드(없으면 추천)를 프로필에 — 프로젝트 없이도 식단 숫자가 그 카드와 같다
-      const pickedCard = targetOn ? target!.plan.card : (cards?.find((c) => c.id === sel) ?? cards?.[0]);
+      const picked0 = targetOn ? target!.plan.card : (cards?.find((c) => c.id === sel) ?? cards?.[0]);
+      // 시작할 수 없는 카드(저체중 감량 · 15~17세 최대 감량)는 프로필 방식으로도 남기지 않는다 — 추천 카드로
+      const pickedCard = picked0?.fit?.block ? (cards?.find((c) => c.recommended) ?? cards?.[0]) : picked0;
       const profile = profileFromAnalysis(a, d.seeded ? d.profile : useAppStore.getState().profile, pickedCard?.strategy);
       // 처음 가입 · "온보딩 처음부터 다시 하기" → 루틴도 새 입력으로. 홈에서 다시 분석 → 프로필만
       if (!user.onboardingDone || d.restart) {

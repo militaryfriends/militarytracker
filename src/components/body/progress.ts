@@ -7,7 +7,8 @@
  */
 import { cellWithHysteresis, toCell, updateComp, type BodyComp } from '../../utils/bodyComp';
 import { lastKnownWeight } from '../../utils/body';
-import type { BodyProject, Checkin, WeightRecord } from '../../types';
+import { lossPace, type LossPace } from '../../utils/projection';
+import type { BodyProject, BodyReportBody, Checkin, WeightRecord } from '../../types';
 
 export const CHECKIN_EVERY_DAYS = 28;
 /** 마지막 체크인과 다음 체크인 사이 최소 간격 — 늦게 한 체크인 바로 뒤에 또 뜨지 않게(12/21 검수 S1-1) */
@@ -147,4 +148,60 @@ export function projectNow(p: BodyProject, checkins: readonly Checkin[], weights
     latest,
     loggedKg: tw,
   };
+}
+
+// ─── 너무 빠른 감량 (12/21 대표 결정) ───────────────────────────────────────
+/**
+ * 이 체크인(또는 지금 넣으려는 체중)이 너무 빠른 감량인가 — 직전 판정 체크인(없으면 프로젝트 시작)과 견준다.
+ * 서버(bodyCheckinReport judgeCheckin)와 같은 엔진 함수(lossPace)·같은 직전 값이라 서버를 배포하기 전에도 앱 화면은 같은 판정을 낸다.
+ * judged: 서버 판정(reportId)을 받은 체크인(순서 상관없음). at 보다 앞선 것 중 가장 늦은 것이 '직전'.
+ */
+export function paceAt(p: BodyProject, judged: readonly Checkin[], kg: number, at: string): LossPace | null {
+  const prev = judged
+    .filter((c) => !!c.reportId && c.createdAt < at && c.createdAt >= p.startedAt)
+    .sort((x, y) => y.createdAt.localeCompare(x.createdAt))[0];
+  return lossPace(prev?.weightKg ?? p.input.weightKg, prev?.createdAt ?? p.startedAt, kg, at, p.strategy ?? null);
+}
+
+/** 판정받은 체크인 c 가 너무 빠른 감량이었나 — 서버 값이 있으면 그것, 없으면 앱이 같은 식으로 */
+export const checkinTooFast = (p: BodyProject, judged: readonly Checkin[], c: Checkin, server?: boolean): boolean =>
+  server ?? paceAt(p, judged, c.weightKg, c.createdAt)?.tooFast === true;
+
+/**
+ * 너무 빠를 때 보이는 안내 — 서버 TOO_FAST_REPORT(functions/src/bodyProject.ts)와 같은 글.
+ * 서버가 이 판정을 모르는 예전 버전이면(리포트가 칭찬일 수 있다) 서버 글 대신 이것을 보인다.
+ */
+export const TOO_FAST_GUIDE: BodyReportBody = {
+  headline: '속도가 너무 빨라요. 조금 늦춰요',
+  wins: ['체크인을 거르지 않고 기록을 남겼어요. 덕분에 속도를 확인할 수 있었어요.'],
+  adjust: [
+    '하루 목표 칼로리를 다 채워 주세요. 목표보다 덜 먹고 있었다면 먹는 양을 조금 늘려요.',
+    '체중을 평소와 같은 조건(아침 공복)에서 쟀는지, 입력한 숫자가 맞는지 한 번 확인해 주세요.',
+  ],
+  nextFocus: '다음 4주는 속도를 조금 늦추고, 근력 운동과 단백질로 근육을 지키는 데 집중해요.',
+  planChange: 'none',
+};
+
+/**
+ * 그 달의 '예상' 체중(7차 새5) — 그 달에 쓰이던 예상선에서 읽는다.
+ * 재계산하면 서버가 옛 트랙을 trackHistory 에 남긴다({offset: 그 트랙이 시작한 달, track}). 예전엔 재계산 전 달을 모두
+ * 새 트랙 첫 값으로 그려 0 → 1개월에 뚝 떨어지고 그 뒤가 평평한 계단이 됐다.
+ * 0개월은 시작 체중. 옛 프로젝트(기록 없음)는 예전처럼 새 트랙 값으로 둔다.
+ */
+export function expectedKgAt(
+  p: Pick<BodyProject, 'input' | 'track' | 'trackOffset' | 'trackHistory'>, m: number,
+): number {
+  if (m === 0) return p.input.weightKg;
+  const pick = (track: readonly { weightKg: number }[], offset: number) =>
+    track[Math.max(0, Math.min(track.length - 1, m - offset))]?.weightKg;
+  if (m < p.trackOffset) {
+    // 그 달에 쓰이던 트랙 = 시작 달이 m 이하인 것 중 가장 늦은 것
+    const old = [...(p.trackHistory ?? [])]
+      .filter((h) => Array.isArray(h?.track) && h.track.length && Number.isFinite(h.offset) && h.offset <= m)
+      .sort((a, b) => a.offset - b.offset)
+      .pop();
+    const v = old ? pick(old.track, old.offset) : undefined;
+    if (typeof v === 'number' && Number.isFinite(v)) return v;
+  }
+  return pick(p.track, p.trackOffset) ?? p.input.weightKg;
 }

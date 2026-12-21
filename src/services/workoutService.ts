@@ -2,6 +2,8 @@ import {
   collection,
   doc,
   setDoc,
+  updateDoc,
+  deleteDoc,
   query,
   where,
   orderBy,
@@ -163,6 +165,37 @@ export async function saveWeight(
     return { record: { id, ...data }, queued: false };
   } catch (e) {
     if (e instanceof SaveTimeout) return { record: { id: `local-${createdAt}`, ...data }, queued: true };
+    throw e;
+  }
+}
+
+/**
+ * 체중 기록 고치기 · 지우기(몸8, 12/21 7회차 B2) — 사용자가 직접 누르고(지우기는 확인 창) 부른다.
+ * 문서 모양은 그대로(kg 칸만 바꾼다 — firestore.rules validWeight · 본인 update · delete 허용).
+ * - 아직 안 올라간 기록(local-): 고치기는 기기 값만(다음 uploadLocalWeights 가 바뀐 값으로 같은 문서 id 에 올린다).
+ *   지우기는 SDK 큐에 남았을 수 있는 처음 쓰기를 같은 문서 id 로 지워 둔다(실패해도 기기에서는 지운다).
+ * - 서버 기록: 저장과 같은 8초 — 넘기면 queued(SDK 큐에 남아 연결되면 반영, 앱을 완전히 끄기 전까지).
+ */
+export async function updateWeight(uid: string, w: WeightRecord, kg: number): Promise<{ queued: boolean }> {
+  if (!w.id || w.id.startsWith('local-')) return { queued: true };
+  try {
+    await withTimeout(updateDoc(doc(db, 'weights', w.id), { kg }));
+    return { queued: false };
+  } catch (e) {
+    if (e instanceof SaveTimeout) return { queued: true };
+    throw e;
+  }
+}
+
+export async function deleteWeight(uid: string, w: WeightRecord): Promise<{ queued: boolean }> {
+  const local = !w.id || w.id.startsWith('local-');
+  const id = local ? (w.createdAt ? stableDocId(uid, w.createdAt) : null) : w.id!;
+  if (!id) return { queued: true };
+  try {
+    await withTimeout(deleteDoc(doc(db, 'weights', id)));
+    return { queued: false };
+  } catch (e) {
+    if (e instanceof SaveTimeout || local) return { queued: true };
     throw e;
   }
 }

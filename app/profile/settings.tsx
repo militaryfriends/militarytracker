@@ -5,7 +5,7 @@
  */
 import { Ionicons } from '@expo/vector-icons';
 import { resetGuides } from '../../src/stores/guideStore';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { revokeApple, SocialCancel } from '../../src/services/socialAuth';
 import { Linking, StyleSheet, Switch, View } from 'react-native';
 import { Text } from '../../src/components/Text';
@@ -20,6 +20,10 @@ import { LanguagePicker } from '../../src/components/LanguagePicker';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { logoutUser, deleteUserAccount } from '../../src/services/session';
+import { pushBeforeLogout } from '../../src/services/logoutSync';
+import { allSynced, unsyncedOf } from '../../src/utils/unsynced';
+import { discardHeldLogs, retryHeldLogs } from '../../src/services/sync';
+import { heldOf } from '../../src/utils/pendingHold';
 import { askAiConsent, hasAiConsent, revokeAiConsent } from '../../src/services/aiConsent';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { ProBadge } from '../../src/components/ProLock';
@@ -48,12 +52,15 @@ export default function SettingsScreen() {
   const goBack = useSafeBack('/tabs/my');
   const user = useAuthStore((s) => s.user);
   const bodyProject = useAppStore((s) => s.project);
-  const pendingCount = useAppStore((s) => s.pendingLogs.filter((l) => l.userId === user?.uid).length);
   const resetAll = useAppStore((s) => s.resetAll);
   const { pro, sub, left } = useEntitlement();
   const manageUrl = manageSubscriptionUrl(sub.source, sub.productId);
 
-  function handleLogout() {
+  // 로그아웃 전에 못 올린 것을 먼저 올려 보는 중(최대 약 9초)
+  const [leaving, setLeaving] = useState(false);
+
+  async function handleLogout() {
+    if (leaving) return;
     const doLogout = async () => {
       try {
         await logoutUser();
@@ -64,16 +71,39 @@ export default function SettingsScreen() {
       resetAll();
       router.replace('/welcome' as never);
     };
-    if (pendingCount > 0) {
-      // 아직 서버에 못 올린 기록이 있다 — 로그아웃해도 기기에 남지만, 알고 나가게 한다
-      showAlert(
-        '동기화되지 않은 기록',
-        t('서버에 아직 올라가지 않은 운동 기록 {pendingCount}건이 있습니다. 다시 로그인하면 자동으로 올라갑니다. 로그아웃할까요?', { pendingCount }),
-        [{ text: '취소', style: 'cancel' }, { text: '로그아웃', onPress: doLogout }]
-      );
-      return;
+    const uid = user?.uid;
+    if (!uid) { void doLogout(); return; }
+    // 7차 새1 — 운동 기록만 세던 경고를 넓혔다. 먼저 올려 보고, 남은 것을 센다.
+    // 체중(오프라인 입력) · 고친 루틴 · 저장 안 된 내 몸 계산은 로그아웃하면 이 기기에서 지워진다 — 조용히 버리지 않고 알린다
+    let rest = unsyncedOf(useAppStore.getState(), uid);
+    if (!allSynced(rest)) {
+      setLeaving(true);
+      try {
+        rest = await pushBeforeLogout(uid);
+      } catch {
+        rest = unsyncedOf(useAppStore.getState(), uid);
+      } finally {
+        setLeaving(false);
+      }
     }
-    doLogout();
+    if (allSynced(rest)) { void doLogout(); return; }
+    const lost = [
+      rest.weights > 0 ? t('체중 기록 {n}건', { n: rest.weights }) : null,
+      rest.plan ? t('고친 루틴') : null,
+      rest.analysis ? t('내 몸 계산 결과') : null,
+    ].filter(Boolean).join(', ');
+    const kept = [
+      rest.logs > 0 ? t('운동 기록 {n}건', { n: rest.logs }) : null,
+      rest.meals > 0 ? t('식단 기록 {n}건', { n: rest.meals }) : null,
+    ].filter(Boolean).join(', ');
+    const lines = [
+      lost ? t('아직 서버에 올라가지 않았어요: {lost}. 지금 로그아웃하면 이 기기에서 지워져요. 인터넷에 연결한 뒤 다시 시도해 주세요.', { lost }) : '',
+      kept ? t('기기에 남아 있다가 다시 로그인하면 자동으로 올라가요: {kept}.', { kept }) : '',
+    ].filter(Boolean).join('\n\n');
+    showAlert('동기화되지 않은 기록', lines, [
+      { text: '취소', style: 'cancel' },
+      { text: lost ? '그래도 로그아웃' : '로그아웃', style: lost ? 'destructive' : 'default', onPress: () => { void doLogout(); } },
+    ]);
   }
 
   // 가입할 때와 같은 흐름을 처음부터 — 중간에 닫으면 아무것도 바뀌지 않는다
@@ -239,6 +269,8 @@ export default function SettingsScreen() {
           <Text style={s.subChev}>›</Text>
         </PressableScale>
 
+        <HeldLogsRow />
+
         {/* 계정 */}
         <Text style={s.sectionLabel}>계정</Text>
         <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={restartOnboarding} accessibilityRole="button"
@@ -252,8 +284,8 @@ export default function SettingsScreen() {
 
         {/* 관리자 기능은 아래 탭 '관리자'로 옮겼다(11/29) */}
 
-        <PressableScale style={s.logoutBtn} onPress={handleLogout} accessibilityRole="button">
-          <Text style={s.logoutTxt}>로그아웃</Text>
+        <PressableScale style={s.logoutBtn} onPress={() => { void handleLogout(); }} disabled={leaving} accessibilityRole="button">
+          <Text style={s.logoutTxt}>{leaving ? '기록을 올리는 중…' : '로그아웃'}</Text>
         </PressableScale>
         <PressableScale style={s.deleteBtn} onPress={confirmDelete} accessibilityRole="button">
           <Text style={s.deleteTxt}>계정 삭제</Text>
@@ -363,6 +395,79 @@ function HealthRow() {
   );
 }
 
+/**
+ * 올리지 못한 운동 기록(12/21 7회차 A · 통9) — 서버가 여러 번 거절해 자동 재시도에서 뺀 기록이 있을 때만 보인다.
+ * 기록은 코드가 스스로 지우지 않는다: '다시 시도'는 한 번 더 올려 보고, '기기에서 지우기'는 확인 창을 거친 뒤에만.
+ */
+function HeldLogsRow() {
+  useThemeMode();
+  const uid = useAuthStore((st) => st.user?.uid);
+  const pendingLogs = useAppStore((st) => st.pendingLogs);
+  const rejects = useAppStore((st) => st.pendingRejects);
+  const held = useMemo(() => heldOf(pendingLogs, rejects, uid), [pendingLogs, rejects, uid]);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  if (!uid || !held.length) return null;
+  const n = held.length;
+  const dates = [...new Set(held.map((l) => l.date))].sort().map((d) => d.slice(5).replace('-', '/')).join(' · ');
+
+  async function retry() {
+    if (!uid || busy) return;
+    setBusy(true);
+    setNote(null);
+    try {
+      const r = await retryHeldLogs(uid);
+      if (r.left === 0) { haptic.success(); setNote(t('모두 올렸어요.')); }
+      else if (r.offline) setNote(t('인터넷에 연결되지 않아 올리지 못했어요. 연결된 뒤 다시 시도해 주세요.'));
+      else setNote(t('서버가 이번에도 받지 않았어요. 기록은 이 기기에 그대로 있어요.'));
+    } catch {
+      setNote(t('올리지 못했어요. 잠시 후 다시 시도해 주세요.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function askDiscard() {
+    showAlert(
+      '기기에서 지울까요?',
+      t('서버에 올라가지 않은 운동 기록 {n}건을 이 기기에서 지워요. 지우면 되돌릴 수 없어요.', { n }),
+      [
+        { text: '취소', style: 'cancel' },
+        {
+          text: '지우기',
+          style: 'destructive',
+          onPress: () => {
+            if (!uid) return;
+            discardHeldLogs(uid);
+            setNote(null);
+          },
+        },
+      ],
+    );
+  }
+
+  return (
+    <>
+      <Text style={s.sectionLabel}>운동 기록</Text>
+      <View style={s.card}>
+        <Text style={s.setTitle}>{t('올리지 못한 기록 {n}건', { n })}</Text>
+        <Text style={s.setSub}>{t('서버가 여러 번 받지 않아 자동으로 다시 올리지 않아요. 기록은 이 기기에 남아 있어요. ({dates})', { dates })}</Text>
+        {note ? <Text style={s.heldNote} accessibilityLiveRegion="polite">{note}</Text> : null}
+        <View style={s.heldRow}>
+          <PressableScale style={[s.heldBtn, s.heldGhost]} onPress={askDiscard} disabled={busy} accessibilityRole="button"
+            accessibilityLabel={t('올리지 못한 기록 기기에서 지우기')}>
+            <Text style={s.heldGhostTxt}>기기에서 지우기</Text>
+          </PressableScale>
+          <PressableScale style={[s.heldBtn, s.heldMain]} onPress={() => { void retry(); }} disabled={busy} accessibilityRole="button"
+            accessibilityLabel={t('올리지 못한 기록 다시 시도')}>
+            <Text style={s.heldMainTxt}>{busy ? '올리는 중…' : '다시 시도'}</Text>
+          </PressableScale>
+        </View>
+      </View>
+    </>
+  );
+}
+
 /** AI 데이터 전송 동의 — 켜면 동의 안내, 끄면 철회(다음 AI 사용 때 다시 묻는다) */
 function AiConsentRow() {
   useThemeMode();
@@ -422,6 +527,13 @@ const s = themed(() => StyleSheet.create({
   subSub: { fontSize: 11.5, color: colors.muted, marginTop: 4, lineHeight: 18 },
   subChev: { fontSize: 20, color: colors.muted },
 
+  heldNote: { fontSize: 12, color: colors.mid, lineHeight: 18, marginTop: 10 },
+  heldRow: { flexDirection: 'row', gap: 10, marginTop: 14 },
+  heldBtn: { flex: 1, minHeight: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
+  heldGhost: { borderWidth: 1, borderColor: colors.line2 },
+  heldGhostTxt: { fontSize: 13, fontWeight: '600', color: colors.mid },
+  heldMain: { backgroundColor: colors.accent },
+  heldMainTxt: { fontSize: 13, fontWeight: '700', color: colors.onAccent },
   logoutBtn: {
     borderWidth: 1, borderColor: colors.line2, marginTop: 22,
     borderRadius: 14, paddingVertical: 14, alignItems: 'center',

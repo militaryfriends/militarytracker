@@ -71,7 +71,7 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
   const rec = useMemo(() => {
     if (!analysis || running) return null;
     const cards = analyzeBody(analysis.input).projects;
-    return cards.find((c) => c.strategy === chosen) ?? cards.find((c) => c.recommended) ?? cards[0];
+    return cards.find((c) => c.strategy === chosen && !c.fit?.block) ?? cards.find((c) => c.recommended) ?? cards[0];
   }, [analysis, running, chosen]);
 
   if (!now) {

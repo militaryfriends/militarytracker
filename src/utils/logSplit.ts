@@ -51,3 +51,26 @@ export function splitLogForRules(log: Log): Log[] {
     createdAt: i === 0 || !Number.isFinite(t0) ? log.createdAt : new Date(t0 + i).toISOString(),
   }));
 }
+
+/** 한 기록을 나눌 때 나올 수 있는 조각 수의 넉넉한 상한(종목 30칸 · 종목당 세트 50 → 실제로는 몇 조각) */
+const MAX_PARTS = 64;
+
+/**
+ * 나눠 담은 기록의 두 번째 이후 조각인가(12/21 7회차 A · 통합 검수 S3-2).
+ * 조각은 운동 시간이 0이고 createdAt 이 첫 조각보다 1~(조각 수)ms 뒤다 — 같은 사용자 · 같은 날 · 같은 요일의
+ * 기록이 그 자리에 있으면 이어진 조각이다. 개인 기록 요약의 운동 횟수를 조각마다 한 번씩 더 세던 것을 막는다.
+ * known: 기기가 아는 기록(목록 + 대기열). 순수 함수.
+ */
+export function isSplitPart(
+  log: Pick<WorkoutLog, 'userId' | 'date' | 'dayIdx' | 'durationSec' | 'createdAt'>,
+  known: readonly Pick<WorkoutLog, 'userId' | 'date' | 'dayIdx' | 'createdAt'>[],
+): boolean {
+  if (log.durationSec !== 0) return false;
+  const t = Date.parse(log.createdAt);
+  if (!Number.isFinite(t)) return false;
+  return known.some((k) => {
+    if (k.userId !== log.userId || k.date !== log.date || k.dayIdx !== log.dayIdx) return false;
+    const d = t - Date.parse(k.createdAt);
+    return d >= 1 && d <= MAX_PARTS;
+  });
+}

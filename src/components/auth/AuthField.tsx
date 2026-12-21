@@ -63,7 +63,7 @@ export const AuthField = forwardRef<TextInputInstance, Props>(function AuthField
           hitSlop={4}
           style={styles.eye}
           accessibilityRole="button"
-          accessibilityLabel={shown ? '비밀번호 숨기기' : '비밀번호 보기'}
+          accessibilityLabel={shown ? tr('비밀번호 숨기기') : tr('비밀번호 보기')}
         >
           <Ionicons name={shown ? 'eye-outline' : 'eye-off-outline'} size={20} color={D.muted} />
         </Pressable>

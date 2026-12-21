@@ -307,6 +307,29 @@ async function scheduleWaistReminderNow(): Promise<'ok' | 'denied' | 'unsupporte
 }
 
 
+// ─── 계정이 떠날 때(7차 새4) ─────────────────────────────────────────────────
+/**
+ * 로그아웃 · 계정 삭제 · 세션 만료 — 이 계정 때문에 예약해 둔 알림(결석 · 운동 시간 · 구독 마감 · 허리 · 미리보기 · 휴식 끝)을 지운다.
+ * 예전엔 로그아웃해도 남아, 나간 사람(또는 같은 폰의 다음 사람)에게 "3일째 쉬었어요" · 구독 마감 알림이 울렸다.
+ * 설정(세기 · 시간)은 기기에 그대로 둔다 — 다시 로그인하면 첫 기록 · 구독 확인 때 다시 예약된다(scheduleComeback 등).
+ * 태그 없는 알림(이 앱이 단 것이 아닌 것)은 건드리지 않는다.
+ */
+export async function cancelAccountNotices(): Promise<void> {
+  // 휴식 끝 태그는 아래에서 선언된다 — 모듈을 읽을 때가 아니라 부를 때 모은다
+  const tags = new Set<string>([TAG, WORKOUT_TAG, SUB_TAG, WAIST_TAG, 'preview', REST_TAG]);
+  restSeq++;
+  const n = notifications();
+  if (!n) return;
+  try {
+    const all = await n.getAllScheduledNotificationsAsync();
+    await Promise.all(all
+      .filter((x) => tags.has(String((x.content.data as { tag?: string } | undefined)?.tag ?? '')))
+      .map((x) => n.cancelScheduledNotificationAsync(x.identifier).catch(() => {})));
+  } catch (e) {
+    if (__DEV__) console.warn('[reminders]', e);
+  }
+}
+
 // ─── 휴식 끝 알림(12/20 대표) ────────────────────────────────────────────────
 // 쉬는 동안 유튜브 · 넷플릭스 · 웹을 보다가도 바로 다음 세트를 시작하게 — 휴식이 끝나는 시각에 로컬 알림을 예약한다.
 // 앱을 보고 있으면 띄우지 않는다(핸들러). 휴식을 줄이거나 늘리거나 건너뛰면 다시 예약 · 취소한다.

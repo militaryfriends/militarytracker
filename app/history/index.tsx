@@ -15,6 +15,7 @@ import {
 } from '../../src/utils/stats';
 import { PressableScale, PRESS_SCALE } from '../../src/ui';
 import { t } from '../../src/i18n';
+import { isHeld } from '../../src/utils/pendingHold';
 
 export default function HistoryScreen() {
   const mode = useThemeMode();
@@ -22,6 +23,8 @@ export default function HistoryScreen() {
   const router = useRouter();
   const goBack = useSafeBack();
   const logs = useAppStore((s) => s.logs);
+  // 서버가 여러 번 거절해 보류된 기록(12/21 통9) — '동기화 대기'가 아니라 '올리지 못함'(설정에서 다시 시도 · 지우기)
+  const rejects = useAppStore((s) => s.pendingRejects);
   const stats = useAuthStore((s) => s.user?.stats);
   const [openId, setOpenId] = useState<string | null>(null);
 
@@ -78,7 +81,7 @@ export default function HistoryScreen() {
       <SectionList
         sections={sections}
         // 모드가 바뀌면 줄도 다시 그린다 (renderItem 안에서 색을 읽는다)
-        extraData={`${mode}:${openId}`}
+        extraData={`${mode}:${openId}:${Object.keys(rejects ?? {}).length}`}
         keyExtractor={(l, i) => l.id ?? `${l.date}-${i}`}
         contentContainerStyle={[s.listInner, { paddingBottom: 40 + insets.bottom }]}
         showsVerticalScrollIndicator={false}
@@ -110,7 +113,9 @@ export default function HistoryScreen() {
                 <View style={{ flex: 1 }}>
                   <Text style={s.date}>
                     {fmtDateKo(item.date)}
-                    {item.id?.startsWith('local-') ? <Text style={s.pendingTag}>  · 동기화 대기</Text> : null}
+                    {item.id?.startsWith('local-')
+                      ? <Text style={s.pendingTag}>{'  '}{isHeld(rejects, item.createdAt) ? t('· 올리지 못함') : t('· 동기화 대기')}</Text>
+                      : null}
                   </Text>
                   <Text style={s.dayName}>{item.dayName || '운동'}</Text>
                 </View>

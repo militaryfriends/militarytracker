@@ -22,6 +22,7 @@ import {
 import { t as tx } from '../i18n';
 import { euRoOf, eulReulOf } from '../utils/josa';
 import { lockExempt } from '../utils/appLockExempt';
+import { setAppLocked } from '../stores/lockStore';
 
 export function BioGate() {
   const uid = useAuthStore((s) => s.user?.uid);
@@ -107,7 +108,12 @@ export function BioGate() {
     return () => clearTimeout(t);
   }, [uid, onboarded]);
 
-  if (!locked || !uid) return null;
+  // 가림막이 떠 있는 동안 다른 RN Modal(별점 질문 · 종목 추가 · 첫 안내)은 숨는다 — 일반 View 인 가림막 위로 떠서 보이고 눌렸다(12/21 7회차 A · 시14)
+  const covering = locked && !!uid;
+  useEffect(() => { setAppLocked(covering); }, [covering]);
+  useEffect(() => () => setAppLocked(false), []);
+
+  if (!covering) return null;
   return (
     <View style={styles.cover} accessibilityViewIsModal accessibilityLabel={tx('앱 잠금')}>
       <Text style={styles.title}>잠겨 있어요</Text>

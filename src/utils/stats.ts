@@ -45,6 +45,23 @@ export function currentStreakDays(logs: WorkoutLog[]): number {
 // ─── 다음 운동 데이 ────────────────────────────────────────────────────────
 export function nextDayIdx(logs: WorkoutLog[], plan: Plan | null): number {
   if (!plan?.days.length) return 0;
+  return skipEmptyDay(plan, nextDayRaw(logs, plan));
+}
+
+/**
+ * 종목이 0개인 요일은 건너뛴다(7차 새2) — 예전 앱에서 묶음을 떼어 빈 날이 서버에 남은 사람도 홈 '시작'이 먹통이 되지 않게.
+ * 모든 요일이 비었으면 그대로 둔다(화면이 '플랜 없음'처럼 다룬다).
+ */
+function skipEmptyDay(plan: Plan, idx: number): number {
+  const len = plan.days.length;
+  for (let k = 0; k < len; k++) {
+    const i = (idx + k) % len;
+    if ((plan.days[i]?.ids?.length ?? 0) > 0) return i;
+  }
+  return idx;
+}
+
+function nextDayRaw(logs: WorkoutLog[], plan: Plan): number {
   const len = plan.days.length;
   // 플랜 요일에 이어지는 가장 최근 기록 — '지금 한 번만 하기'(dayIdx −1, 플랜에 없는 이름) 기록은 건너뛴다(11/28)
   for (const last of logs) {
@@ -185,7 +202,11 @@ export function prIdsIn(
 }
 
 /** 로그 저장 후 users.stats 갱신값 — 오래된 PR 과 누적치를 최근 로그 밖에서도 유지한다 */
-export function nextStats(prev: UserStats | null | undefined, log: WorkoutLog, past: WorkoutLog[]): UserStats {
+export function nextStats(
+  prev: UserStats | null | undefined, log: WorkoutLog, past: WorkoutLog[],
+  /** countLog false = 나눠 담은 기록의 이어진 조각(logSplit.isSplitPart) — 운동 횟수는 더하지 않는다(12/21 통합 검수 S3-2) */
+  opts: { countLog?: boolean } = {},
+): UserStats {
   const pr = { ...(prev?.pr ?? {}) };
   for (const x of log.exercises) {
     if (!x.best || setScore(x.best) <= 0) continue;
@@ -197,7 +218,7 @@ export function nextStats(prev: UserStats | null | undefined, log: WorkoutLog, p
   const baseVol = prev?.totalVolume ?? past.reduce((a, l) => a + l.totalVolume, 0);
   return {
     pr,
-    totalLogs: baseLogs + 1,
+    totalLogs: baseLogs + (opts.countLog === false ? 0 : 1),
     totalVolume: baseVol + log.totalVolume,
   };
 }

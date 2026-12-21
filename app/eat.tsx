@@ -22,7 +22,7 @@ import { calcBodyStats } from '../src/utils/body';
 import { useEntitlement } from '../src/hooks/useEntitlement';
 import { EAT_GUIDE_LOG_FEATURE } from '../src/config/entitlements';
 import { localDate } from '../src/services/workoutService';
-import { saveMeal, mealOfNow, MEAL_SLOTS } from '../src/services/mealService';
+import { saveMeal, mealOfNow, sumItems, MEAL_SLOTS } from '../src/services/mealService';
 import { flushPendingMeals, queueMealSave } from '../src/services/mealSync';
 import {
   eatTabOf, goalOf, guideBrand, guideSets, mealBudget, rankDishes, reusedQty, searchItems, toItem, toMealItems, toStaple,
@@ -68,6 +68,10 @@ const BRAND_NOTE: Record<string, string> = {
   서브웨이: '15cm 샌드위치 값은 위트 빵 + 채소 + 고기 기준이에요. 치즈 · 소스는 빠져 있어 조합에 따로 더했어요. 랩은 치즈 · 소스가 든 값이에요.',
   샐러디: '공식 표에 드레싱이 포함됐는지 적혀 있지 않아요.',
   한솥도시락: '공식 표에 열량만 있어요. 단백질을 알 수 없어 열량으로만 골랐어요.',
+};
+/** 감량 중 서브웨이는 조합에 치즈를 넣지 않는다(eatGuide withExtras) — 안내도 그 동작대로(12/21 7회차 B2) */
+const BRAND_NOTE_CUT: Record<string, string> = {
+  서브웨이: '15cm 샌드위치 값은 위트 빵 + 채소 + 고기 기준이에요. 치즈 · 소스는 빠져 있어요. 감량 중이라 조합에는 소스만 더하고 치즈는 넣지 않았어요. 랩은 치즈 · 소스가 든 값이에요.',
 };
 // i18n-skip — 양 표기(반 공기 · 3/4개)는 한국어 재료 이름에 붙는 말이라 번역하지 않는다
 const FRAC: Record<string, string> = { '0.25': '1/4', '0.5': '1/2', '0.75': '3/4', '1': '1', '1.25': '1과 1/4', '1.5': '1과 1/2', '2': '2' }; // i18n-skip
@@ -262,9 +266,15 @@ export default function EatScreen() {
       router.push(`/subscribe?f=${EAT_GUIDE_LOG_FEATURE}` as never);
       return;
     }
+    const items = tray.flatMap((r) => toMealItems([{ it: r.it, q: r.q }], r.prefix)).slice(0, 12);
+    // 서버가 받는 한 끼 범위(칼로리 2만 · 단백질 2천 미만)를 넘으면 저장 전에 이유를 말한다(7차 새10) — 예전엔 '형식' 오류만 떴다
+    const sum = sumItems(items);
+    if (sum.kcal >= 20000 || sum.p >= 2000) {
+      showAlert('한 끼로 기록하기엔 너무 커요', t('지금 담은 것은 {kcal}kcal예요. 양을 줄이거나 여러 끼로 나눠 기록해 주세요.', { kcal: Math.round(sum.kcal).toLocaleString() }));
+      return;
+    }
     setSaving(true);
     try {
-      const items = tray.flatMap((r) => toMealItems([{ it: r.it, q: r.q }], r.prefix)).slice(0, 12);
       const { record: rec, queued } = await saveMeal(user.uid, slot, items, 'manual');
       addMeal(rec);
       haptic.success();
@@ -352,6 +362,9 @@ export default function EatScreen() {
             {!st ? t('신체 정보가 없어 영양성분표 1일 기준(2,000kcal)으로 보여 드려요.')
               : budget.full ? t('오늘 기준을 이미 채웠어요. 가볍게 고르는 쪽으로 보여 드려요.')
                 : budget.capped ? t('오늘 남은 {n}kcal에 맞춰 줄였어요.', { n: num(dayKcal - eaten) })
+                  // 단백질이 없는 브랜드(한솥)는 실제로 열량 순으로 고른다(rankMains) — 위 문구도 그대로(12/21 7회차 B2)
+                  : guide?.noProtein ? (goal === 'gain' ? t('이 브랜드는 단백질 정보가 없어요 — 기준 안에서 열량이 넉넉한 순으로 보여 드려요.')
+                    : t('이 브랜드는 단백질 정보가 없어요 — 기준 안에서 열량이 낮은 순으로 보여 드려요.'))
                   : goal === 'cut' ? t('감량 중 — 기준 안에서 단백질이 많은 순으로 보여 드려요.')
                     : goal === 'gain' ? t('증량 중 — 단백질 합이 많은 순으로, 기준은 넉넉히 잡았어요.')
                       : t('유지 — 기준 안에서 단백질이 많은 순으로 보여 드려요.')}
@@ -445,7 +458,8 @@ export default function EatScreen() {
               <Text style={s.backTxt}>브랜드 목록</Text>
             </PressableScale>
             <Text style={s.brandTitle}>{brand.n}</Text>
-            {BRAND_NOTE[brand.n] ? <Text style={s.note}>{BRAND_NOTE[brand.n]}</Text> : null}
+            {(goal === 'cut' && BRAND_NOTE_CUT[brand.n]) || BRAND_NOTE[brand.n]
+              ? <Text style={s.note}>{(goal === 'cut' && BRAND_NOTE_CUT[brand.n]) || BRAND_NOTE[brand.n]}</Text> : null}
 
             {guide.picks.length > 0 && <Text style={s.h}>이번 끼니엔 이렇게</Text>}
             {guide.picks.map((c, i) => card(c, `pick${i}`, brand.n))}

@@ -24,7 +24,7 @@ import {
   askPhotoConsent, recognizePhoto, relookupItems, saveMeal, sumItems, withQty, mealOfNow, MEAL_SLOTS,
 } from '../src/services/mealService';
 import { flushPendingMeals, queueMealSave } from '../src/services/mealSync';
-import { PHOTO_PER_DAY } from '../src/config/entitlements';
+import { PHOTO_PER_DAY, PHOTO_PER_DAY_OVER_BUDGET } from '../src/config/entitlements';
 import type { MealEntryItem } from '../src/types';
 import { t, tr } from '../src/i18n';
 
@@ -276,7 +276,7 @@ export default function MealPhotoScreen() {
               ) : (
                 <Text style={s.note}>{t('이 버전의 앱에서는 사진을 고를 수 없어요. 앱을 최신 버전으로 업데이트해 주세요.')}</Text>
               )}
-              <Text style={s.note}>{t('맥스 요금제 — 하루 {n}장까지. 음식이 안 보인 사진은 세지 않아요.', { n: PHOTO_PER_DAY })}</Text>
+              <Text style={s.note}>{t('맥스 요금제 — 하루 {n}장까지예요. 이번 달 AI 사용량이 많으면 남은 날은 하루 {low}장으로 줄어요. 음식이 안 보인 사진은 세지 않아요.', { n: PHOTO_PER_DAY, low: PHOTO_PER_DAY_OVER_BUDGET })}</Text>
             </>
           )}
 

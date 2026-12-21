@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, ScrollView, StyleSheet, ActivityIndicator, AppState, RefreshControl,
 } from 'react-native';
@@ -41,6 +41,26 @@ const daysSince = (iso?: string): number | null => {
   if (!Number.isFinite(d)) return null;
   return Math.floor((Date.now() - d) / 86_400_000);
 };
+
+/**
+ * 식단 AI 를 기다리는 동안의 한 줄 — 10초가 넘으면 무엇이 일어날지 알린다(U6, 12/21 7회차 B2 — 운동 탭 RegenNote 와 같은 방식, 진행률 % 없음).
+ * AI 가 답하지 않으면 generateDiet 는 자동 구성(LOCAL)을 돌려준다 — 식단이 있으면 그대로 두고, 없으면 자동 구성을 보인다(genDiet).
+ */
+function DietWaitNote({ hasDiet }: { hasDiet: boolean }) {
+  useThemeMode();
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    const tm = setTimeout(() => setLong(true), 10_000);
+    return () => clearTimeout(tm);
+  }, []);
+  return (
+    <Text style={s.dietNote} accessibilityLiveRegion="polite">
+      {!long ? t('AI가 내 목표에 맞춰 식단을 짜는 중이에요')
+        : hasDiet ? t('조금 오래 걸리고 있어요. AI가 답하지 않으면 지금 식단을 그대로 둬요.')
+          : t('조금 오래 걸리고 있어요. AI가 답하지 않으면 자동 구성으로 보여 드려요.')}
+    </Text>
+  );
+}
 
 export default function DietScreen() {
   useThemeMode();
@@ -153,6 +173,8 @@ export default function DietScreen() {
   const age = daysSince(diet?.createdAt);
   const stale = age !== null && age >= DIET_STALE_DAYS;
 
+  /** 식단 AI 실패 뒤 버튼 아래 한 줄 — 경고창을 닫아도 무엇이 일어났고 어떻게 다시 하는지 남긴다(U7, 12/21 7회차 B2) */
+  const [dietFail, setDietFail] = useState<string | null>(null);
   async function genDiet() {
     if (!profile || dietLoading) return;
     if (!canDiet) {
@@ -160,18 +182,19 @@ export default function DietScreen() {
       return;
     }
     setDietLoading(true);
+    setDietFail(null);
     try {
       // 진행 중인 프로젝트가 있으면 서버가 지금 단계의 칼로리 · 끼니별 숫자를 정한다
       const next = await generateDiet(profile, st ?? undefined, bodyProject?.status === 'active' ? { projectId: bodyProject.id } : undefined);
       if (next.src === 'AI' || !diet) setDiet({ ...next, createdAt: new Date().toISOString() });
       // AI 동의를 거절한 경우는 연결 문제가 아니다(12/21 검수 S3-10)
       else if (!(await hasAiConsent())) showAlert('AI 동의가 필요해요', '내 몸 › 설정에서 동의하면 조건에 맞게 새로 구성해요.');
-      else showAlert('연결 실패', '식단을 새로 구성하지 못했습니다. 기존 식단을 유지합니다.');
+      else { showAlert('연결 실패', '식단을 새로 구성하지 못했습니다. 기존 식단을 유지합니다.'); setDietFail(t('새로 구성하지 못해 지금 식단을 그대로 뒀어요. 연결을 확인하고 다시 구성을 눌러 주세요.')); }
     } catch (e) {
       // 화면을 띄워 둔 사이에 구독이 끝난 경우
       if (e instanceof SubscriptionRequired) router.push('/subscribe?f=ai_diet');
       else if (e instanceof QuotaExceeded) showAlert('오늘 한도 초과', e.message);
-      else showAlert('오류', '식단을 구성하지 못했습니다. 잠시 후 다시 시도해주세요.');
+      else { showAlert('오류', '식단을 구성하지 못했습니다. 잠시 후 다시 시도해주세요.'); setDietFail(t('식단을 구성하지 못했어요. 잠시 후 위 버튼으로 다시 해 주세요.')); }
     } finally {
       setDietLoading(false);
     }
@@ -237,8 +260,8 @@ export default function DietScreen() {
         </PressableScale>
         <SourcesLink style={{ marginTop: -4, marginBottom: 8 }} />
 
-        {/* 기준 체중과 추세가 벌어졌을 때만 */}
-        {eff?.shouldUpdate && (
+        {/* 기준 체중과 추세가 벌어졌을 때만. 프로젝트 예상 체중으로 계산 중이면 갱신해도 칼로리가 안 바뀌어 숨긴다(몸16, 내 몸 탭과 같게) */}
+        {eff?.shouldUpdate && st.weightSrc !== 'project' && (
           <View style={s.driftBox}>
             <Text style={s.driftTxt}>
               {t('최근 추세 {trend}kg 로 기준({baseline}kg)과 {drift}kg 차이가 납니다.', { trend: eff.trend, baseline: eff.baseline, drift: Math.abs(eff.drift) })}
@@ -394,6 +417,8 @@ export default function DietScreen() {
             )}
           </PressableScale>
         )}
+        {(canDiet || diet) && dietLoading ? <DietWaitNote hasDiet={!!diet} /> : null}
+        {(canDiet || diet) && !dietLoading && dietFail ? <Text style={s.dietNote} accessibilityLiveRegion="polite">{dietFail}</Text> : null}
 
         {/* 막다른 길 방지 — 다음 행동 */}
         <PressableScale scaleTo={PRESS_SCALE.card} style={s.linkRow} onPress={() => router.push('/tabs/coach')} accessibilityRole="button">
@@ -414,7 +439,7 @@ export default function DietScreen() {
 function MacroCard({ value, unit, label }: { value: string; unit: string; label: string }) {
   useThemeMode();
   return (
-    <View style={s.mbox} accessible accessibilityLabel={`${label} ${value}${unit}`}>
+    <View style={s.mbox} accessible accessibilityLabel={`${tr(label)} ${value}${unit}`}>
       {/* 4열 타일에서 '2713kcal' 이 단어 중간에서 줄바꿈되던 것 — 한 줄로 고정하고 폭에 맞춰 줄인다 */}
       <Text style={s.mboxVal} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
         {value}<Text style={s.mboxUnit}>{unit}</Text>
@@ -550,6 +575,7 @@ const s = themed(() => StyleSheet.create({
   },
   emptyMealTxt: { color: colors.muted, fontSize: 14, textAlign: 'center', lineHeight: 22 },
 
+  dietNote: { fontSize: 12, color: colors.mid, textAlign: 'center', marginTop: 8, lineHeight: 18 },
   genBtn: { backgroundColor: colors.red, borderRadius: 26, paddingVertical: 15, alignItems: 'center' },
   genGhost: { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.line2 },
   genOff: { opacity: 0.4 },

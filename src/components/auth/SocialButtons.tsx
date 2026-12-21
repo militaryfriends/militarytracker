@@ -1,12 +1,11 @@
 /**
  * 'Apple로 계속하기' · 'Google로 계속하기' 버튼 묶음(12/16) — 기능 슬라이드 · 로그인 · 가입 화면이 같이 쓴다.
  * 이 기기 · 빌드에서 안 되는 버튼은 숨는다(socialSupport). 아무것도 안 되면 아무것도 그리지 않는다.
- * 누르면: 이 기기에서 처음이면 약관 동의 시트 → 소셜 로그인. 화면 이동은 세션 · 라우팅 가드가 한다.
+ * 누르면: 이 기기에서 처음이거나 로그아웃 뒤면 약관 동의 시트 → 소셜 로그인. 화면 이동은 세션 · 라우팅 가드가 한다.
  * 항상 다크(로그인 화면 팔레트).
  */
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Modal, Pressable, StyleSheet, View } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '../Text';
@@ -15,9 +14,9 @@ import { PressableScale, haptic } from '../../ui';
 import { t } from '../../i18n';
 import { LEGAL } from '../../config/entitlements';
 import { showAlert } from '../../utils/alert';
+import { hasSocialConsent, saveSocialConsent } from '../../services/socialConsent';
 import { signInWithSocial, socialMessage, socialSupport, SocialCancel, type SocialKind } from '../../services/socialAuth';
 
-const CONSENT_KEY = 'mt-social-consent-v1';
 
 /** 이 기기 · 빌드에서 보일 소셜 버튼 — 화면이 '또는' 줄 같은 것을 함께 숨길 때 */
 export function useSocialSupport(): Record<SocialKind, boolean> | null {
@@ -55,7 +54,8 @@ export function SocialButtons({ sup, onBusy }: { sup: Record<SocialKind, boolean
   const press = async (kind: SocialKind) => {
     if (busy) return;
     haptic.tap();
-    const agreed = await AsyncStorage.getItem(CONSENT_KEY).catch(() => null);
+    // 동의 기록은 로그아웃 · 탈퇴 때 지운다(온10) — 다른 사람이 같은 폰으로 가입하면 시트를 다시 본다
+    const agreed = await hasSocialConsent();
     if (agreed) go(kind);
     else setAsk(kind);
   };
@@ -90,7 +90,7 @@ export function SocialButtons({ sup, onBusy }: { sup: Record<SocialKind, boolean
         onAgree={() => {
           const kind = ask;
           setAsk(null);
-          AsyncStorage.setItem(CONSENT_KEY, new Date().toISOString()).catch(() => {});
+          saveSocialConsent();
           if (kind) go(kind);
         }}
       />

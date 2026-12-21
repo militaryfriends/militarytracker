@@ -16,7 +16,7 @@ import { PrimaryBtn, GhostBtn } from './ui';
 import { PressableScale } from '../ui';
 import { showAlert } from '../utils/alert';
 import { eulReul, iGa } from '../utils/josa';
-import { attachAddon, attachedDay, detachAddon, suggestDay } from '../utils/planAddons';
+import { attachAddon, attachedDay, detachAddon, detachEmpties, suggestDay } from '../utils/planAddons';
 import { addonSkip } from '../utils/addonFilter';
 import { commitPlan } from '../services/sync';
 import { useAppStore } from '../stores/appStore';
@@ -36,7 +36,6 @@ export function FocusActions({ routine, day }: { routine: Routine; day: RoutineD
   const session = useAppStore((s) => s.session);
   const setPlan = useAppStore((s) => s.setPlan);
   const startCustom = useAppStore((s) => s.startCustom);
-  const [busy, setBusy] = useState(false);
 
   // 여러 세션이 있는 루틴(코어 A · B)은 세션마다 따로 붙인다
   const rid = routine.days.length > 1 ? `${routine.id}/${day.id}` : routine.id;
@@ -55,19 +54,16 @@ export function FocusActions({ routine, day }: { routine: Routine; day: RoutineD
     return false;
   }
 
-  async function save(next: NonNullable<typeof plan>, title: string, msg?: string) {
+  function save(next: NonNullable<typeof plan>, title: string, msg?: string) {
     if (!user) return;
-    setBusy(true);
-    try {
-      // 12/21 화면 먼저 · 서버는 뒤에서(sync.commitPlan) — 오프라인이어도 기기에 남고 연결되면 올라간다
-      const r = await commitPlan(user.uid, () => next);
-      if (r === 'rejected') throw new Error('rejected');
-      showAlert(title, msg);
-    } catch {
-      showAlert('오류', '플랜을 저장하지 못했어요. 연결을 확인해 주세요.');
-    } finally {
-      setBusy(false);
-    }
+    // 12/21 화면 먼저 · 서버는 뒤에서(sync.commitPlan) — 오프라인이어도 기기에 남고 연결되면 올라간다.
+    // 7회차: 저장(최대 8초)을 기다리지 않는다 — 오프라인에서 버튼이 8초씩 돌았다. 플랜은 commitPlan 을 부르는 순간 바뀐다.
+    const done = commitPlan(user.uid, () => next);
+    showAlert(title, msg);
+    void done.then((r) => {
+      // 서버가 거절했을 때만 알린다(오프라인은 기기에 남아 연결되면 올라간다)
+      if (r === 'rejected') showAlert('저장하지 못했어요', '서버가 이 변경을 받지 않았어요. 다음에 앱을 열면 서버의 루틴으로 돌아가요.');
+    }).catch(() => {});
   }
 
   function attach() {
@@ -95,6 +91,10 @@ export function FocusActions({ routine, day }: { routine: Routine; day: RoutineD
 
   function detach() {
     if (!plan || attached < 0 || busyGuard()) return;
+    if (detachEmpties(plan, attached, rid)) {
+      showAlert('그날 남는 종목이 없어서 뗄 수 없어요', t('{name}에는 이 묶음 종목만 남아 있어요. 운동 탭에서 \'+ 종목 추가\'로 다른 종목을 먼저 넣은 뒤 떼 주세요.', { name: plan.days[attached].name }));
+      return;
+    }
     void save(detachAddon(plan, attached, rid), t('{name}에서 뗐어요', { name: plan.days[attached].name }));
   }
 
@@ -123,7 +123,7 @@ export function FocusActions({ routine, day }: { routine: Routine; day: RoutineD
         <View style={[s.attached, nowFirst && { marginTop: 16 }]}>
           <Ionicons name="checkmark-circle" size={18} color={colors.ink} />
           <Text style={s.attachedTxt}>{t('{name} 끝에 붙어 있어요', { name: plan.days[attached].name })}</Text>
-          <PressableScale onPress={detach} disabled={busy} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('떼기')}>
+          <PressableScale onPress={detach} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('떼기')}>
             <Text style={s.detach}>떼기</Text>
           </PressableScale>
         </View>
@@ -143,9 +143,9 @@ export function FocusActions({ routine, day }: { routine: Routine; day: RoutineD
             ))}
           </View>
           {nowFirst ? (
-            <GhostBtn label={t('{v}에 붙이기', { v: plan.days[pick]?.name ?? '' })} onPress={attach} loading={busy} />
+            <GhostBtn label={t('{v}에 붙이기', { v: plan.days[pick]?.name ?? '' })} onPress={attach} />
           ) : (
-            <PrimaryBtn label={t('{v}에 붙이기', { v: plan.days[pick]?.name ?? '' })} onPress={attach} loading={busy} />
+            <PrimaryBtn label={t('{v}에 붙이기', { v: plan.days[pick]?.name ?? '' })} onPress={attach} />
           )}
           <Text style={s.hint}>요일 수와 순서는 그대로예요. 그날 운동 끝에 더해지고, 운동 탭에서 언제든 뗄 수 있어요.</Text>
         </View>

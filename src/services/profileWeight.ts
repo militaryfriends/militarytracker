@@ -5,12 +5,12 @@
  * 지금 계산에 쓰는 체중과 같으면 남기지 않는다. 실패해도 저장 흐름을 막지 않는다(기다리지 않는다).
  */
 import { useAppStore } from '../stores/appStore';
-import { effectiveWeight } from '../utils/body';
+import { effectiveWeight, parseNum } from '../utils/body';
 import { saveWeight } from './workoutService';
 import type { UserProfile } from '../types';
 
 export function recordProfileWeight(uid: string, profile: Pick<UserProfile, 'weight'>, enteredAt?: string): void {
-  const kg = Math.round(Number(profile.weight) * 10) / 10;
+  const kg = Math.round(parseNum(profile.weight ?? '') * 10) / 10;
   if (!Number.isFinite(kg) || kg <= 0) return;
   const st = useAppStore.getState();
   const mine = st.weights.filter((w) => w.userId === uid);

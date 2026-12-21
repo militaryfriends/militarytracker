@@ -91,11 +91,22 @@ export function attachAddon(plan: Plan, dayIdx: number, src: AddonSource, skip?:
   return { ...plan, days: plan.days.map((d, i) => (i === dayIdx ? next : d)) };
 }
 
-/** 묶음을 뗀다 — 그 묶음이 더한 종목만 빠진다 */
+/**
+ * 떼면 그날 종목이 하나도 안 남는가(7차 새2) — 본 종목을 모두 빼고 묶음 종목만 남은 날.
+ * 그대로 떼면 빈 날이 서버에도 저장돼 홈 '시작'이 먹통이 되고 다음 날로 안 넘어갔다.
+ */
+export function detachEmpties(plan: Plan, dayIdx: number, rid: string): boolean {
+  const day = plan.days[dayIdx];
+  const addon = day?.addons?.find((a) => a.rid === rid);
+  if (!day || !addon) return false;
+  return day.ids.every((id) => addon.ids.includes(id));
+}
+
+/** 묶음을 뗀다 — 그 묶음이 더한 종목만 빠진다. 떼면 그날이 비게 되면 바꾸지 않는다(detachEmpties) */
 export function detachAddon(plan: Plan, dayIdx: number, rid: string): Plan {
   const day = plan.days[dayIdx];
   const addon = day?.addons?.find((a) => a.rid === rid);
-  if (!day || !addon) return plan;
+  if (!day || !addon || detachEmpties(plan, dayIdx, rid)) return plan;
   const rest = (day.addons ?? []).filter((a) => a.rid !== rid);
   const next: PlanDay = { ...day, ids: day.ids.filter((id) => !addon.ids.includes(id)) };
   if (rest.length) next.addons = rest;

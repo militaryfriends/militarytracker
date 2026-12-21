@@ -181,7 +181,7 @@ export default function CardioScreen() {
               <View style={s.btnRow}>
                 {!finished && (
                   <PressableScale style={[s.btnMain, { flex: 1 }]} onPress={toggle}
-                    accessibilityRole="button" accessibilityLabel={runFrom != null ? '일시 정지' : '시작'}>
+                    accessibilityRole="button" accessibilityLabel={runFrom != null ? tx('일시 정지') : tx('시작')}>
                     <Text style={s.btnMainTxt}>{runFrom != null ? '일시 정지' : started ? '이어서' : '시작'}</Text>
                   </PressableScale>
                 )}
@@ -234,7 +234,8 @@ const s = themed(() => StyleSheet.create({
   segLabel: { fontSize: 12, fontWeight: '700', color: colors.muted },
   segSet: { fontSize: 20, fontWeight: '800', color: colors.ink, marginTop: 6 },
   timerBig: { fontSize: 48, fontWeight: '800', color: colors.ink, marginTop: 6, fontVariant: ['tabular-nums'] },
-  timerSub: { fontSize: 12, color: colors.muted, marginTop: 6 },
+  // '전체 mm:ss / mm:ss' 가 1초마다 바뀐다 — 숫자 폭 고정(12/21 7회차 A · U3)
+  timerSub: { fontSize: 12, color: colors.muted, marginTop: 6, fontVariant: ['tabular-nums'] },
   bar: { alignSelf: 'stretch', height: 6, borderRadius: 3, backgroundColor: colors.panel3, marginTop: 14, overflow: 'hidden' },
   barFill: { height: 6, borderRadius: 3, backgroundColor: colors.ink },
   btnRow: { flexDirection: 'row', gap: 10, alignSelf: 'stretch', marginTop: 16 },

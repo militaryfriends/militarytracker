@@ -12,6 +12,7 @@ import { colors, themed, useThemeMode } from '../theme';
 import { PressableScale, haptic } from '../ui';
 import { t } from '../i18n';
 import { markGuide, remeasureGuide, useGuideDue, useGuideStore, type GuideKey } from '../stores/guideStore';
+import { useAppLocked } from '../stores/lockStore';
 
 export type MarkStep = { target: string; title: string; body?: string };
 
@@ -25,6 +26,8 @@ export function CoachMarks({ steps, onDone, onSkip }: { steps: MarkStep[]; onDon
   const [i, setI] = useState(0);
   const step = steps[i];
   const r = useGuideStore((s) => (step ? s.targets[step.target] : undefined));
+  // 앱 잠금 가림막 위로 뜨지 않게(12/21 7회차 A · 시14)
+  const locked = useAppLocked();
   const bob = useSharedValue(0);
   useEffect(() => {
     if (reduce) return;
@@ -57,7 +60,7 @@ export function CoachMarks({ steps, onDone, onSkip }: { steps: MarkStep[]; onDon
   const bubbleBottom = hole && !below ? H - hole.y + 44 : undefined;
 
   return (
-    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={onSkip}>
+    <Modal visible={!locked} transparent animationType="fade" statusBarTranslucent onRequestClose={onSkip}>
       <View style={StyleSheet.absoluteFill} accessibilityViewIsModal>
         {hole ? (
           <>
