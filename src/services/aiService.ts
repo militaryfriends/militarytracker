@@ -85,7 +85,31 @@ export const FALLBACK_DIET: DietPlan = fallbackDiet();
 /** AI 데이터 전송에 동의하지 않음 — 코치는 이 경우 안내 문장을 보여 준다 */
 export class AiConsentDeclined extends Error {}
 
-export class AIUnavailable extends Error {}
+/**
+ * 답을 받지 못함. why 는 화면 문구를 고르는 데만 쓴다(12/21 코치 흐름 S3 — 늘 '서버에 연결하지 못했어요' 였다):
+ *  offline = 기기가 서버에 닿지 못함 · timeout = 기다리다 끊음 · server = 서버가 실패 · 빈 답을 돌려줌
+ */
+export type AiFailWhy = 'offline' | 'timeout' | 'server';
+export class AIUnavailable extends Error {
+  readonly why: AiFailWhy;
+  constructor(message?: string, why: AiFailWhy = 'server') {
+    super(message);
+    this.why = why;
+  }
+}
+
+/** 실패한 콜러블이 어느 쪽인가 — SDK 는 fetch 자체가 실패하면 code 'internal' · message 'internal' 을 준다(서버가 던진 internal 은 서버 문구) */
+function failWhy(e: unknown): AiFailWhy {
+  const err = e as FunctionsError;
+  if (err?.code === 'functions/deadline-exceeded') return 'timeout';
+  const offlineWeb = typeof navigator !== 'undefined' && (navigator as { onLine?: boolean }).onLine === false;
+  if (offlineWeb || (err?.code === 'functions/internal' && err.message === 'internal')) return 'offline';
+  return 'server';
+}
+
+/** 코치 요청 id(12/21) — 질문마다 새로, '다시 보내기'는 실패한 그 id 를 다시 쓴다. 서버가 같은 id 면 한도를 쓰지 않고 저장된 답을 준다 */
+export const newCoachReqId = (): string =>
+  `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
 
 /**
  * 서버가 구독을 요구했다. 화면 게이트를 우회했거나 대기 중에 구독이 끝난 경우.
@@ -146,7 +170,7 @@ const CALL_TIMEOUT_MS = 40_000;
 const REPORT_TIMEOUT_MS = 90_000;
 /**
  * 코치는 서버 함수 한도(60초)보다 오래 기다린다 — 40초에 포기하면 서버는 답을 만들고 횟수를 깎는데 앱은 실패로 보여
- * '다시 보내기'에서 또 깎였다(12/21 코치 검수 S1-1). 서버 쪽 마감 · 요청 id 는 aiCoach 배포 때.
+ * '다시 보내기'에서 또 깎였다(12/21 코치 검수 S1-1). 서버는 45초 마감 · 요청 id(reqId)로 같은 질문을 다시 깎지 않는다(aiCoach 배포 뒤).
  */
 const COACH_TIMEOUT_MS = 65_000;
 
@@ -338,6 +362,10 @@ export interface CoachMessage {
   next?: string | null;
   /** 이번 답에서 코치가 새로 기억한 것(12/14 코치 메모) — 답 아래 작게 보인다 */
   remembered?: string[] | null;
+  /** 내 질문의 요청 id(12/21) — 기기에만 둔다(서버로는 reqId 로 따로). 앱을 껐다 켠 뒤 '다시 보내기'도 같은 id */
+  reqId?: string;
+  /** 앱이 붙인 안내(한도 소진 · 동의 거절, 12/21) — AI 답이 아니다: 신고 버튼 없음 · 서버로 보내지 않음 */
+  notice?: boolean;
 }
 
 /** 남은 코치 대화 횟수 — 서버가 계산해서 내려 준다 (앱은 표시만) */
@@ -377,22 +405,27 @@ export async function askCoach(
   dayKcal?: number,
   /** 최근 운동 종목 id → 이름 — 서버의 기록 갱신 신호 이름표 */
   exNames?: Record<string, string>,
+  /** 요청 id — 같은 id 를 다시 보내면 서버가 저장된 답을 준다(한도 안 씀). 옛 서버는 무시한다 */
+  reqId?: string,
 ): Promise<CoachReply> {
   if (!(await askAiConsent())) throw new AiConsentDeclined();
   try {
     const call = httpsCallable(functions, 'aiCoach', { timeout: COACH_TIMEOUT_MS });
-    const res = await call({ messages: messages.slice(-20).map(toWire), context, dayKcal, exNames, lang: getLang(), tone: coachTone() });
+    // 앱이 붙인 안내 말풍선은 코치가 한 말이 아니다 — 보내지 않는다
+    const wire = messages.filter((m) => !m.notice).slice(-20).map(toWire);
+    const res = await call({ messages: wire, context, dayKcal, exNames, lang: getLang(), tone: coachTone(), ...(reqId ? { reqId } : {}) });
     const d = res.data as CoachReply;
     const remembered = Array.isArray(d?.remembered) ? d.remembered.filter((x): x is string => typeof x === 'string').slice(0, 3) : null;
     if (d?.reply) return { reply: d.reply, meal: d.meal ?? null, warning: d.warning ?? null, cheer: d.cheer ?? null, next: d.next ?? null, quota: d.quota, remembered };
-    throw new AIUnavailable();
+    throw new AIUnavailable(undefined, 'server');
   } catch (e) {
+    if (e instanceof AIUnavailable) throw e;
     const need = asSubRequired(e);
     if (need) throw need;
     const over = asQuotaExceeded(e);
     if (over) throw over;
     if (!isUnavailable(e)) console.warn('[aiCoach]', e);
-    throw new AIUnavailable('코치 연결에 실패했습니다. 잠시 후 다시 시도해주세요.');
+    throw new AIUnavailable('코치 연결에 실패했습니다. 잠시 후 다시 시도해주세요.', failWhy(e));
   }
 }
 

@@ -1965,7 +1965,7 @@
  "누르면 코치 입력칸에 채워져요.": "Tap to fill the coach's input box.",
  "더 잘 쓰는 법": "Getting more out of it",
  "코치가 하지 않는 것": "What the coach doesn't do",
- "병을 진단하거나 약을 정해 주지 않아요. 통증이 계속되면 병원에 가 보세요. 가슴 통증 · 호흡 곤란 같은 응급 상황이면 바로 119에 연락하세요.": "It doesn't identify illnesses or prescribe medicine. If pain continues, see a doctor. In an emergency like chest pain or trouble breathing, call 119 right away.",
+ "병이 무엇인지 가려 주거나 약을 정해 주지 않아요. 통증이 계속되면 병원에 가 보세요. 가슴 통증 · 호흡 곤란 같은 응급 상황이면 바로 119에 연락하세요.": "It doesn't identify illnesses or prescribe medicine. If pain continues, see a doctor. In an emergency like chest pain or trouble breathing, call 119 right away.",
  "프리미엄은 하루 {a}번, 맥스는 하루 {b}번 물어볼 수 있어요. 매일 자정(한국 시간)에 다시 채워져요.": "Premium: {a} questions a day, Max: {b} a day. Resets every day at midnight (Korea time).",
  "활용법": "How to use",
  "또는": "or",
@@ -2458,5 +2458,10 @@
  "맥스 요금제 — 하루 10장까지(이번 달 AI 사용량이 많으면 하루 3장)": "Max plan — up to 10 photos a day (3 a day if your AI use this month is high)",
  "아직 {n}세트가 남았어요. 완료한 세트는 저장돼요.": "{n} sets left. Completed sets will be saved.",
  "전신 (맨몸)": "Full body (bodyweight)",
- "기준보다 {n}kcal 많아요 · 다른 끼니에서 그만큼 줄여 맞춰요": "{n} kcal over your meal target · trim the same amount from another meal"
+ "기준보다 {n}kcal 많아요 · 다른 끼니에서 그만큼 줄여 맞춰요": "{n} kcal over your meal target · trim the same amount from another meal",
+ "대화를 지울까요?": "Clear this conversation?",
+ "이 기기의 코치 대화가 모두 지워지고 되돌릴 수 없어요. 코치가 기억하는 것은 그대로예요.": "All coach messages on this device will be deleted and can't be restored. What the coach remembers stays.",
+ "인터넷 연결을 확인하고 다시 보내 주세요.": "Check your internet connection and resend.",
+ "답이 너무 오래 걸려 기다리지 못했어요.": "The reply took too long, so we stopped waiting.",
+ "코치가 답을 만들지 못했어요. 잠시 뒤 다시 보내 주세요.": "The coach couldn't put together a reply. Please resend in a moment."
 }

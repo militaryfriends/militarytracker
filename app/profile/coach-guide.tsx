@@ -87,7 +87,7 @@ export default function CoachGuideScreen() {
 
         <SectionLabel style={s.sec}>코치가 하지 않는 것</SectionLabel>
         <View style={s.card}>
-          <Text style={s.liTxt}>병을 진단하거나 약을 정해 주지 않아요. 통증이 계속되면 병원에 가 보세요. 가슴 통증 · 호흡 곤란 같은 응급 상황이면 바로 119에 연락하세요.</Text>
+          <Text style={s.liTxt}>병이 무엇인지 가려 주거나 약을 정해 주지 않아요. 통증이 계속되면 병원에 가 보세요. 가슴 통증 · 호흡 곤란 같은 응급 상황이면 바로 119에 연락하세요.</Text>
         </View>
 
         <Text style={s.quota}>

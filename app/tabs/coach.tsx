@@ -7,7 +7,7 @@
  * 안드로이드는 edge-to-edge 라 창이 줄지 않아, 키보드 높이만큼 직접 띄운다(useKeyboardInset).
  */
 import { ScreenTip } from '../../src/components/CoachMarks';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, TextInput, StyleSheet, FlatList,
   KeyboardAvoidingView, Platform, ActivityIndicator,
@@ -34,7 +34,7 @@ import { cardioById } from '../../src/data/cardio';
 import { calcBodyStats, FOOD_LABEL, goalLabel } from '../../src/utils/body';
 import { setsByPart } from '../../src/utils/stats';
 import {
-  askCoach, AIUnavailable, AiConsentDeclined, SubscriptionRequired, QuotaExceeded, CoachQuota, CoachMessage,
+  askCoach, AIUnavailable, AiConsentDeclined, SubscriptionRequired, QuotaExceeded, CoachQuota, CoachMessage, newCoachReqId,
 } from '../../src/services/aiService';
 import { PressableScale, haptic } from '../../src/ui';
 import { t, tr } from '../../src/i18n';
@@ -87,7 +87,9 @@ export default function CoachScreen() {
   }, [ask, router]);
   // 남은 코치 대화 횟수 — 서버가 응답에 실어 준다. 실제 차단도 서버가 한다.
   // 받은 날(한국 날짜)을 같이 둔다 — 밤에 다 쓰고 앱을 켜 둔 채 다음 날 돌아오면 잠긴 채였다(12/21 코치 검수 S2-1). 날이 바뀌면 서버 판단에 맡긴다
-  const [quotaState, setQuotaState] = useState<{ q: CoachQuota; day: string } | null>(null);
+  // 기기에 남긴다(appStore.coachQuota, 12/21 코치 흐름 S3) — 앱을 다시 켜도 다 쓴 날이면 입력칸이 잠겨 보인다. 값은 늘 서버가 준 것
+  const quotaState = useAppStore((s) => s.coachQuota);
+  const setQuotaState = useAppStore((s) => s.setCoachQuota);
   const kstDay = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
   const setQuota = (q: CoachQuota | null) => setQuotaState(q ? { q, day: kstDay() } : null);
   const quota = quotaState && quotaState.day === kstDay() ? quotaState.q : null;
@@ -151,17 +153,32 @@ export default function CoachScreen() {
   // 답을 못 받은 이유(이번 화면에서) — 다시 보내기 줄에 쓴다. 앱을 다시 켜면 없다(그때는 일반 문구)
   const [failWhy, setFailWhy] = useState<string | null>(null);
 
+  /**
+   * 보내기 잠금(12/21 코치 흐름 S1) — chatBusy 는 다시 그린 뒤에야 바뀌어, 같은 순간 두 번 누르면 둘 다 통과해
+   * 같은 질문이 두 번 가고 2회 깎였다. ref 는 바로 바뀐다(9c1a108 '저장하고 끝내기' 잠금과 같은 방식).
+   */
+  const sendLock = useRef(false);
+  /** 요청 id 가 없던 옛 질문(업데이트 전 대화)을 다시 보낼 때 쓴 id — 거듭 '다시 보내기' 해도 같은 id */
+  const orphanReq = useRef<{ content: string; id: string } | null>(null);
+
   async function send(preset?: string) {
     const text = (preset ?? input).trim();
-    if (!text || chatBusy) return;
+    if (!text || chatBusy || sendLock.current) return;
     if (!canCoach) {
       router.push('/subscribe?f=ai_coach');
       return;
     }
     if (coachEmpty) return;
-    if (!preset) setInput('');
-    addChat({ role: 'user', content: text });
-    await askNow(text, [...chat, { role: 'user', content: text }], preset);
+    sendLock.current = true;
+    try {
+      if (!preset) setInput('');
+      // 질문마다 새 요청 id — 질문 말풍선에 같이 두어 앱을 껐다 켠 뒤의 '다시 보내기'도 같은 id 를 쓴다(12/21 S2)
+      const reqId = newCoachReqId();
+      addChat({ role: 'user', content: text, reqId });
+      await askNow(text, [...chat, { role: 'user', content: text, reqId }], preset, reqId);
+    } finally {
+      sendLock.current = false;
+    }
   }
 
   /**
@@ -170,15 +187,34 @@ export default function CoachScreen() {
    */
   async function resend() {
     const last = chat[chat.length - 1];
-    if (!last || last.role !== 'user' || chatBusy || coachEmpty) return;
+    if (!last || last.role !== 'user' || chatBusy || coachEmpty || sendLock.current) return;
     if (!canCoach) {
       router.push('/subscribe?f=ai_coach');
       return;
     }
-    await askNow(last.content, chat, last.content);
+    sendLock.current = true;
+    try {
+      // 실패한 그 요청의 id 그대로 — 서버가 이미 답을 만들었으면 한도를 쓰지 않고 그 답을 준다
+      let reqId = last.reqId;
+      if (!reqId) {
+        if (orphanReq.current?.content !== last.content) orphanReq.current = { content: last.content, id: newCoachReqId() };
+        reqId = orphanReq.current.id;
+      }
+      await askNow(last.content, chat, last.content, reqId);
+    } finally {
+      sendLock.current = false;
+    }
   }
 
-  async function askNow(text: string, history: CoachMessage[], preset?: string) {
+  /** 대화 지우기 — 되돌릴 수 없으니 묻는다(12/21 코치 흐름 S2, 기억 화면 '모두 지우기'와 같은 꼴) */
+  function confirmClear() {
+    showAlert('대화를 지울까요?', '이 기기의 코치 대화가 모두 지워지고 되돌릴 수 없어요. 코치가 기억하는 것은 그대로예요.', [
+      { text: '취소', style: 'cancel' },
+      { text: '지우기', style: 'destructive', onPress: () => clearChat() },
+    ]);
+  }
+
+  async function askNow(text: string, history: CoachMessage[], preset?: string, reqId?: string) {
     // 보낸 계정 — 답을 기다리는 사이 로그아웃 · 계정 삭제 · 계정 바꾸기가 되면 늦게 온 답을 버린다(다음 계정 대화에 남던 것, 12/21 코치 검수 S1-3)
     const askedBy = useAuthStore.getState().user?.uid;
     const sameUser = () => !!askedBy && useAuthStore.getState().user?.uid === askedBy;
@@ -193,7 +229,7 @@ export default function CoachScreen() {
         if (n) exNames[e.id] = tr(n);
       }
       const { reply, meal, warning, cheer, next, quota: q, remembered } = await askCoach(
-        history, context(), st?.kcal, exNames,
+        history, context(), st?.kcal, exNames, reqId,
       );
       if (!sameUser()) return;
       addChat({ role: 'assistant', content: reply, meal, warning, cheer, next, ...(remembered?.length ? { remembered } : {}) });
@@ -209,20 +245,25 @@ export default function CoachScreen() {
         // 쓰던 질문은 버리지 않는다 — 내일 그대로 보낼 수 있게 칸에 돌려 둔다(검수 4)
         if (!preset) setInput(text);
         addChat({
-          role: 'assistant',
+          role: 'assistant', notice: true,
           content: t('오늘 코치 대화 {limit}회를 모두 사용했습니다. 내일 다시 채워집니다.{v}', { limit: e.limit, v: preset ? '' : ' 입력한 질문은 칸에 남겨 뒀어요.' }),
         });
         return;
       }
       if (e instanceof AiConsentDeclined) {
-        addChat({ role: 'assistant', content: 'AI 코치는 질문과 기록 요약을 AI 서비스(Anthropic)로 보내야 답할 수 있어요. 다시 보내면 동의 안내가 나옵니다.' });
+        addChat({ role: 'assistant', notice: true, content: 'AI 코치는 질문과 기록 요약을 AI 서비스(Anthropic)로 보내야 답할 수 있어요. 다시 보내면 동의 안내가 나옵니다.' });
         return;
       }
       // 실패 말풍선을 대화에 남기지 않는다 — 질문은 그대로 두고 그 아래 '다시 보내기' 줄(답이 없는 마지막 질문이면 늘 보인다)
       haptic.error();
-      setFailWhy(e instanceof AIUnavailable
-        ? t('AI 코치 서버에 연결하지 못했어요.')
-        : t('답을 받지 못했어요.'));
+      // 원인별 문구(12/21 코치 흐름 S3) — 예전엔 빈 답 · 서버 오류도 늘 '연결하지 못했어요'였다
+      setFailWhy(!(e instanceof AIUnavailable)
+        ? t('답을 받지 못했어요.')
+        : e.why === 'offline'
+        ? t('인터넷 연결을 확인하고 다시 보내 주세요.')
+        : e.why === 'timeout'
+        ? t('답이 너무 오래 걸려 기다리지 못했어요.')
+        : t('코치가 답을 만들지 못했어요. 잠시 뒤 다시 보내 주세요.'));
     } finally {
       setChatBusy(false);
     }
@@ -293,8 +334,9 @@ export default function CoachScreen() {
               accessibilityLabel={t('코치가 기억하는 것')}>
               <Text style={s.clearTxt}>기억</Text>
             </PressableScale>
-            {chat.length ? (
-              <PressableScale onPress={clearChat} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('대화 지우기')}>
+            {/* 답을 기다리는 중에는 숨긴다 — 그때 지우면 질문은 사라지고 늦게 온 답만 홀로 남았다 */}
+            {chat.length && !chatBusy ? (
+              <PressableScale onPress={confirmClear} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('대화 지우기')}>
                 <Text style={s.clearTxt}>지우기</Text>
               </PressableScale>
             ) : null}
@@ -338,7 +380,7 @@ export default function CoachScreen() {
                       <Text style={s.memTxt} numberOfLines={2}>{t('기억함 · {v}', { v: item.remembered.join(' · ') })}</Text>
                     </PressableScale>
                   ) : null}
-                  {item !== WELCOME && chat.length ? (
+                  {item !== WELCOME && !item.notice && chat.length ? (
                     reported.has(`${index}:${item.content.slice(0, 40)}`) ? (
                       <Text style={s.reportTxt}>신고함</Text>
                     ) : (
@@ -470,10 +512,11 @@ const s = themed(() => StyleSheet.create({
     ...(Platform.OS === 'web' ? { outlineWidth: 0 } : null),
   },
   left: { fontSize: 11.5, color: colors.muted, paddingHorizontal: 22, paddingTop: 8 },
-  failRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 18, paddingTop: 8 },
-  failTxt: { flex: 1, fontSize: 12.5, color: colors.mid, lineHeight: 18 },
+  // 줄이 모자라면 버튼이 다음 줄로(12/21 일본어 'もう一度送る' 가 375 폭에서 화면 밖으로 나가던 것)
+  failRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, paddingHorizontal: 18, paddingTop: 8 },
+  failTxt: { flexGrow: 1, flexShrink: 1, flexBasis: 160, minWidth: 0, fontSize: 12.5, color: colors.mid, lineHeight: 18 },
   failBtn: {
-    minHeight: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, borderColor: colors.line2,
+    flexShrink: 0, minHeight: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, borderColor: colors.line2,
     alignItems: 'center', justifyContent: 'center',
   },
   failBtnTxt: { fontSize: 13, fontWeight: '700', color: colors.ink },

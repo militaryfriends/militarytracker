@@ -37,10 +37,14 @@ import {
 import { routeTurn, safetyReply, injuryNote } from './coach/intent';
 import { langOf, type Lang } from './coach/en';
 import { toneBlock, toneOf } from './coach/tone';
-import { loadSignals, loadSaid, markSaid, cleanExNames, signalsText, loadMemory, saveMemory } from './coach/context';
+import {
+  loadSignals, loadSaid, markSaid, cleanExNames, signalsText, loadMemory, saveMemory,
+  claimRequest, waitRequest, finishRequest, dropRequest,
+} from './coach/context';
+import { COACH_DEADLINE_MS, coachBudget, questionKey, reqIdOf } from './coach/request';
 import { pickFocus, statusFor, kstDate } from './coach/signals';
 import { memoryInjury, memoryText, shownNotes } from './coach/memory';
-import { runCoach } from './coach/answer';
+import { isFallbackReply, runCoach } from './coach/answer';
 import { knowFor, stepFor, warnFor } from './coach/know';
 import { systemFor, buildTurn, STOP, PROMPT_VERSION, STATIC_NUMBERS } from './coach/prompt';
 import { coachRequest } from './coach/model';
@@ -140,10 +144,12 @@ async function callAnthropic(opts: {
   stop?: string[];
   /** 요청 본문에 더할 것(코치: 모델별 thinking · output_config — coach/model.ts) */
   extra?: Record<string, unknown>;
+  /** 이 호출을 끊는 시간(ms) — 없으면 55초. 코치는 전체 마감까지 남은 시간을 넘긴다(12/21 코치 검수 S1-1) */
+  timeoutMs?: number;
 }): Promise<string> {
   const workspace = await anthropicWorkspace();
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 55_000);
+  const timeout = setTimeout(() => controller.abort(), Math.max(1_000, Math.min(55_000, opts.timeoutMs ?? 55_000)));
 
   try {
     const res = await fetch(API_URL, {
@@ -618,6 +624,11 @@ interface CoachReq {
   photo?: { data?: unknown; type?: unknown };
   /** 사진으로 기록 확인 카드에서 이름 · 양을 고친 항목 — AI 없이 표로 다시 계산 */
   mealLookup?: unknown[];
+  /**
+   * 요청 id(12/21, 선택) — 앱이 질문마다 만들고 '다시 보내기'는 실패한 그 id 를 다시 쓴다.
+   * 같은 id · 같은 질문이 10분 안에 다시 오면 한도를 쓰지 않고 저장된 답을 준다(coach/request.ts). 없으면(옛 앱) 예전 그대로.
+   */
+  reqId?: unknown;
 }
 
 /**
@@ -635,7 +646,7 @@ async function photoMeal(req: CallableRequest<CoachReq>) {
 
   const type = String(req.data?.photo?.type ?? '');
   const data = typeof req.data?.photo?.data === 'string' ? req.data.photo.data.replace(/^data:[^,]*,/, '') : '';
-  if (!PHOTO_TYPES.includes(type) || !data || data.length > PHOTO_MAX_B64 || !/^[A-Za-z0-9+/=\s]+$/.test(data.slice(0, 200))) {
+  if (!PHOTO_TYPES.includes(type) || !data || data.length > PHOTO_MAX_B64 || !/^[A-Za-z0-9+/=\s]+$/.test(data)) {
     throw new HttpsError('invalid-argument', '사진을 읽지 못했습니다. 다른 사진으로 다시 해 주세요.');
   }
 
@@ -684,7 +695,8 @@ function trimMessages(incoming: unknown, budget: number): AnthropicMessage[] {
     .slice(-COACH_TURNS_MAX)
     .map((m) => ({
       role: (m as { role?: string }).role === 'assistant' ? 'assistant' as const : 'user' as const,
-      content: str((m as { content?: unknown }).content, 4000).trim(),
+      // 꺾쇠 태그는 모든 턴에서 지운다 — 질문 · 앞 대화에 <data> · <rules> 같은 태그를 넣어 서버 블록을 흉내 내지 못하게(12/21 S3-6)
+      content: str((m as { content?: unknown }).content, 4000).replace(/<\/?[a-z_]+>/gi, '').trim(),
     }))
     .filter((m) => m.content);
 
@@ -711,6 +723,8 @@ export const aiCoach = onCall(
   // 512MiB(12/19): 사진으로 기록의 공식 음식표(foodDb.json.gz)를 처음 읽을 때 +45MB 정도 쓴다 — 256MiB 는 여유가 적다
   { secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 60, memory: '512MiB' },
   async (req: CallableRequest<CoachReq>) => {
+    // 전체 마감(12/21 S1-1) — AI 호출은 이 예산 안에서만, 다시 쓰기는 남은 시간이 있을 때만(coach/request.ts)
+    const budget = coachBudget(Date.now());
     if (req.data?.photo || req.data?.mealLookup) return photoMeal(req);
     const acc = await requirePro(req, 'ai_coach');
     // 답 언어(2026-12-05 다국어) — 앱이 고른 언어. 프롬프트 본체는 한국어 그대로, 답만 영어(coach/en.ts)
@@ -735,75 +749,111 @@ export const aiCoach = onCall(
       return { reply: s.text, meal: null, warning: s.warning, cheer: null, next: null, remembered };
     }
 
-    // ② 서버가 기록을 직접 읽어 현황 · 신호를 계산하고, 이번 답에서 꺼낼 것까지 고른다(판단은 코드가)
-    const [sig, said, notes] = await Promise.all([
-      loadSignals(acc.uid, cleanExNames(req.data?.exNames)), loadSaid(acc.uid), loadMemory(acc.uid),
-    ]);
-    const { focus, win } = pickFocus(routed.intent, sig, said, Date.now(), question);
-    // 코치 메모 — 앱 사용법 질문에는 주지 않는다(쓸 일이 없다)
-    const shown = routed.intent === 'app' ? [] : shownNotes(notes);
-    const memory = memoryText(shown);
+    // 요청 id — 같은 요청의 답이 이미 있으면 한도를 쓰지 않고 그것을, 만드는 중이면 기다린다(12/21 S1-1 · '다시 보내기' 이중 차감)
+    const reqId = reqIdOf(req.data?.reqId);
+    const qKey = reqId ? questionKey(question) : '';
+    if (reqId) {
+      let st = await claimRequest(acc.uid, reqId, qKey);
+      if (st.kind === 'busy') {
+        st = await waitRequest(acc.uid, reqId, qKey, Date.now() + Math.max(0, budget.left() - 5_000));
+        if (st.kind === 'busy') throw new HttpsError('unavailable', '앞서 보낸 질문의 답을 만드는 중입니다. 잠시 뒤 다시 보내 주세요.');
+        if (st.kind === 'new') st = await claimRequest(acc.uid, reqId, qKey);
+      }
+      if (st.kind === 'replay') {
+        logger.info('coach', { uid: acc.uid, replayed: true, v: PROMPT_VERSION });
+        return { ...st.out, replayed: true };
+      }
+      if (st.kind === 'busy') throw new HttpsError('unavailable', '앞서 보낸 질문의 답을 만드는 중입니다. 잠시 뒤 다시 보내 주세요.');
+    }
+    try {
+      // ② 서버가 기록을 직접 읽어 현황 · 신호를 계산하고, 이번 답에서 꺼낼 것까지 고른다(판단은 코드가)
+      const [sig, said, notes] = await Promise.all([
+        loadSignals(acc.uid, cleanExNames(req.data?.exNames)), loadSaid(acc.uid), loadMemory(acc.uid),
+      ]);
+      const { focus, win } = pickFocus(routed.intent, sig, said, Date.now(), question);
+      // 코치 메모 — 앱 사용법 질문에는 주지 않는다(쓸 일이 없다)
+      const shown = routed.intent === 'app' ? [] : shownNotes(notes);
+      const memory = memoryText(shown);
 
-    // ③ 가변부는 마지막 user 턴 — 고정부(systemFor: 공통 + 질문 종류별 묶음)는 모두에게 같아 캐시된다.
-    // 앱이 만든 사용자 데이터는 system 이 아니라 user 턴의 <data> — 클라이언트가 규칙을 덧쓸 수 없다.
-    const warn = warnFor(routed.intent, sig?.phase, question);
-    messages[last] = {
-      role: 'user',
-      content: buildTurn({
-        // 코치 메모에 아픈 곳이 있으면 운동 · 의욕 답에도 <injury>(그 부위 종목 제외)
-        intent: routed.intent, injury: routed.injury || ((routed.intent === 'workout' || routed.intent === 'motivation') && memoryInjury(shown)),
-        status: statusFor(routed.intent, sig, focus, question), focus, win, data: context,
-        know: knowFor(routed.intent, question, context), step: stepFor(routed.intent, sig, context), warn,
-        question: question.replace(/<\/?(question|focus|aside|win|status|data|intent|injury|lang|memory|tone)>/g, ''),
-        lang, memory, tone: toneBlock(tone, lang),
-      }),
-    };
+      // ③ 가변부는 마지막 user 턴 — 고정부(systemFor: 공통 + 질문 종류별 묶음)는 모두에게 같아 캐시된다.
+      // 앱이 만든 사용자 데이터는 system 이 아니라 user 턴의 <data> — 클라이언트가 규칙을 덧쓸 수 없다.
+      const warn = warnFor(routed.intent, sig?.phase, question);
+      messages[last] = {
+        role: 'user',
+        content: buildTurn({
+          // 코치 메모에 아픈 곳이 있으면 운동 · 의욕 답에도 <injury>(그 부위 종목 제외)
+          intent: routed.intent, injury: routed.injury || ((routed.intent === 'workout' || routed.intent === 'motivation') && memoryInjury(shown)),
+          status: statusFor(routed.intent, sig, focus, question), focus, win, data: context,
+          know: knowFor(routed.intent, question, context), step: stepFor(routed.intent, sig, context), warn,
+          question: question.replace(/<\/?[a-z_]+>/gi, ''),
+          lang, memory, tone: toneBlock(tone, lang),
+        }),
+      };
 
-    const dayKcal = Math.round(Number(req.data?.dayKcal));
-    const dk = dayKcal > 800 && dayKcal < 6000 ? dayKcal : undefined;
-    const allowed = allowedNumbers(context, sig ? signalsText(sig) : '', STATIC_NUMBERS, dk, memory, ...messages.map((m) => m.content));
-    // 형식 강제는 모델별로(coach/model.ts): Haiku 4.5 는 답을 PREFILL 로 시작시키고, 5.x 는 JSON 스키마(structured outputs)
-    const mreq = coachRequest(MODEL_COACH);
-    const call = async (msgs: AnthropicMessage[]) => {
-      const out = await callAnthropic({
-        system: systemFor(routed.intent),
-        messages: mreq.prefill ? [...msgs, { role: 'assistant', content: mreq.prefill }] : msgs,
-        maxTokens: 900, stop: STOP, extra: mreq.body,
-        apiKey: ANTHROPIC_API_KEY.value(), model: MODEL_COACH, uid: acc.uid,
-      });
-      return out ? mreq.prefill + out : '';
-    };
-    let retried = false;
-    let stripped = false;
-
-    // ④ 읽기 → 검증(자료에 없는 숫자 · 금지어면 한 번 다시, 그래도면 그 문장 삭제) → 마무리 — coach/answer.ts
-    const { result, quota } = await withQuota(
-      acc.uid, 'coach', acc.isAdmin,
-      async () => {
-        const r = await runCoach({
-          call, messages, allowed, dayKcal: dk, intent: routed.intent, focus, win, data: context, warnTarget: warn, lang, memory, tone,
-          cheer: { question, phase: sig?.phase, nearGoal: !!sig?.progress && sig.progress.pct >= 0.75 && sig.progress.onPlan },
+      const dayKcal = Math.round(Number(req.data?.dayKcal));
+      const dk = dayKcal > 800 && dayKcal < 6000 ? dayKcal : undefined;
+      const allowed = allowedNumbers(context, sig ? signalsText(sig) : '', STATIC_NUMBERS, dk, memory, ...messages.map((m) => m.content));
+      // 형식 강제는 모델별로(coach/model.ts): Haiku 4.5 는 답을 PREFILL 로 시작시키고, 5.x 는 JSON 스키마(structured outputs)
+      const mreq = coachRequest(MODEL_COACH);
+      const call = async (msgs: AnthropicMessage[]) => {
+        // 마감이 지났으면 부르지 않는다(첫 호출이면 실패 → 환불, 다시 쓰기면 지금 답을 다듬어 낸다)
+        if (budget.left() < 1_500) throw new HttpsError('deadline-exceeded', 'AI 응답 시간이 지났습니다.');
+        const out = await callAnthropic({
+          system: systemFor(routed.intent),
+          messages: mreq.prefill ? [...msgs, { role: 'assistant', content: mreq.prefill }] : msgs,
+          maxTokens: 900, stop: STOP, extra: mreq.body,
+          apiKey: ANTHROPIC_API_KEY.value(), model: MODEL_COACH, uid: acc.uid,
+          timeoutMs: budget.left(),
         });
-        retried = r.retried;
-        stripped = r.stripped;
-        return r.out;
-      },
-      (r) => !r || !r.reply,
-      acc.max,
-    );
-    // 꺼낸 신호 · 성과를 적어 둔다 — 다음 답에서 같은 말을 되풀이하지 않게(진행 질문은 예외, signals.pickFocus)
-    // 코치 메모 — 모델이 낸 remember · forget 을 반영(회원에게는 새로 적은 줄만 알린다)
-    const [remembered] = await Promise.all([
-      saveMemory(acc.uid, notes, shown, result!.remember, result!.forget, today, `${context}\n${sig ? signalsText(sig) : ''}`),
-      focus ? markSaid(acc.uid, focus.key) : null, win ? markSaid(acc.uid, win.key) : null,
-    ]);
-    logger.info('coach', {
-      uid: acc.uid, intent: routed.intent, injury: routed.injury, signals: sig?.signals.map((x) => x.key) ?? null,
-      focus: focus ? `${focus.key}:${focus.mode}` : null, win: win ? `${win.key}:${win.where}` : null, retried, stripped,
-      tone: `${tone.form}/${tone.len}`,
-      mem: { has: notes.length, add: remembered.length, forget: result!.forget?.length ?? 0 }, v: PROMPT_VERSION,
-    });
-    return { reply: result!.reply, meal: result!.meal, warning: result!.warning, cheer: result!.cheer, next: result!.next, quota, remembered };
+        return out ? mreq.prefill + out : '';
+      };
+      let retried = false;
+      let stripped = false;
+
+      // ④ 읽기 → 검증(자료에 없는 숫자 · 금지어면 한 번 다시, 그래도면 그 문장 삭제) → 마무리 — coach/answer.ts
+      const { result, quota } = await withQuota(
+        acc.uid, 'coach', acc.isAdmin,
+        async () => {
+          const r = await runCoach({
+            call, messages, allowed, dayKcal: dk, intent: routed.intent, focus, win, data: context, warnTarget: warn, lang, memory, tone,
+            canRetry: budget.canRetry,
+            cheer: { question, phase: sig?.phase, nearGoal: !!sig?.progress && sig.progress.pct >= 0.75 && sig.progress.onPlan },
+          });
+          retried = r.retried;
+          stripped = r.stripped;
+          return r.out;
+        },
+        (r) => !r || !r.reply,
+        acc.max,
+      );
+      // 다듬다 다 지워 고정 문장만 남은 답(식단 카드도 없음)은 한 번으로 치지 않는다(12/21 S2-4) — 답은 그대로 보여 준다
+      const empty = isFallbackReply(result!.reply) && !result!.meal;
+      let q = quota;
+      if (empty) {
+        await refundQuota(acc.uid, 'coach', quota);
+        if (!quota.unlimited) q = { ...quota, used: Math.max(0, quota.used - 1), remaining: Math.min(quota.limit, quota.remaining + 1) };
+      }
+      // 꺼낸 신호 · 성과를 적어 둔다 — 다음 답에서 같은 말을 되풀이하지 않게(진행 질문은 예외, signals.pickFocus)
+      // 고정 문장 답에는 focus 문장이 붙지 않으므로(finishCoach) 꺼낸 것으로 적지 않는다
+      // 코치 메모 — 모델이 낸 remember · forget 을 반영(회원에게는 새로 적은 줄만 알린다)
+      const [remembered] = await Promise.all([
+        saveMemory(acc.uid, notes, shown, result!.remember, result!.forget, today, `${context}\n${sig ? signalsText(sig) : ''}`),
+        focus && !empty ? markSaid(acc.uid, focus.key) : null, win ? markSaid(acc.uid, win.key) : null,
+      ]);
+      logger.info('coach', {
+        uid: acc.uid, intent: routed.intent, injury: routed.injury, signals: sig?.signals.map((x) => x.key) ?? null,
+        focus: focus ? `${focus.key}:${focus.mode}` : null, win: win ? `${win.key}:${win.where}` : null, retried, stripped,
+        tone: `${tone.form}/${tone.len}`,
+        mem: { has: notes.length, add: remembered.length, forget: result!.forget?.length ?? 0 }, empty, ms: COACH_DEADLINE_MS - budget.left(), v: PROMPT_VERSION,
+      });
+      const resp = { reply: result!.reply, meal: result!.meal, warning: result!.warning, cheer: result!.cheer, next: result!.next, quota: q, remembered };
+      if (reqId) await finishRequest(acc.uid, reqId, qKey, resp);
+      return resp;
+    } catch (e) {
+      // 실패하면 '만드는 중' 표시를 지운다 — 다시 보내면 평소대로(한도는 withQuota 가 이미 돌려줬다)
+      if (reqId) await dropRequest(acc.uid, reqId);
+      throw e;
+    }
   }
 );
 

@@ -88,6 +88,10 @@ export function checkCoach(o: CoachOut, allowed: number[]) {
 
 export const FALLBACK_REPLY = '이 질문은 기록을 조금 더 보고 답드리겠습니다. 질문을 조금 더 구체적으로 해 주세요.';
 
+/** 다듬다 다 지워 남은 고정 문장인가(언어별) — 식단 카드도 없으면 한도를 돌려준다(12/21 S2-4) */
+export const isFallbackReply = (reply: string | null | undefined): boolean =>
+  reply === FALLBACK_REPLY || reply === FALLBACK_REPLY_EN || reply === FALLBACK_REPLY_JA;
+
 export function stripCoach(o: CoachOut, tokens: string[], lang: Lang = 'ko'): CoachOut {
   const f = (t: string | null) => {
     if (!t) return t;
@@ -243,11 +247,18 @@ export async function runCoach(o: {
   memory?: string;
   /** 말투(12/16) */
   tone?: CoachTone;
+  /**
+   * 다시 쓰기 호출을 해도 되나(12/21 S1-1 서버 마감) — false 면 형식이 깨진 답은 실패(환불), 규칙 위반은 그 문장을 지워 낸다.
+   * 없으면 늘 true(평가 스크립트 · 예전 동작).
+   */
+  canRetry?: () => boolean;
 }): Promise<{ out: CoachOut | null; raw: string; retried: boolean; stripped: boolean }> {
+  const canRetry = o.canRetry ?? (() => true);
   let raw = await o.call(o.messages);
   let out = raw ? parseCoach(raw, o.dayKcal, o.lang) : null;
   let retried = false;
   if (!out) {
+    if (!canRetry()) return { out: null, raw, retried, stripped: false };
     // 형식이 깨진 답 — 한 번 더 받아 본다(같은 입력, 캐시가 살아 있어 싸다)
     retried = true;
     const again = await o.call(o.messages).catch(() => '');
@@ -257,7 +268,7 @@ export async function runCoach(o: {
   }
   let stripped = false;
   let chk = checkCoach(out, o.allowed);
-  if (!chk.ok) {
+  if (!chk.ok && canRetry()) {
     retried = true;
     const raw2 = await o.call([...o.messages, { role: 'assistant', content: raw }, {
       role: 'user',
@@ -273,10 +284,10 @@ export async function runCoach(o: {
         chk = chk2;
       }
     }
-    if (!chk.ok) {
-      stripped = true;
-      out = stripCoach(out, chk.tokens, o.lang);
-    }
+  }
+  if (!chk.ok) {
+    stripped = true;
+    out = stripCoach(out, chk.tokens, o.lang);
   }
   return { out: finishCoach(out, o), raw, retried, stripped };
 }
