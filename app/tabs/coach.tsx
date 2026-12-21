@@ -73,7 +73,7 @@ export default function CoachScreen() {
   const addChat = useAppStore((s) => s.addChat);
   const setChatBusy = useAppStore((s) => s.setChatBusy);
   const clearChat = useAppStore((s) => s.clearChat);
-  const { can } = useEntitlement();
+  const { can, plan: subPlan } = useEntitlement();
   const canCoach = can('ai_coach');
 
   const [input, setInput] = useState('');
@@ -91,8 +91,9 @@ export default function CoachScreen() {
   const quotaState = useAppStore((s) => s.coachQuota);
   const setQuotaState = useAppStore((s) => s.setCoachQuota);
   const kstDay = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
-  const setQuota = (q: CoachQuota | null) => setQuotaState(q ? { q, day: kstDay() } : null);
-  const quota = quotaState && quotaState.day === kstDay() ? quotaState.q : null;
+  // 받은 요금제도 같이 — 프리미엄 한도를 다 쓰고 맥스로 올리면 자정까지 잠겨 있던 것(12/22 독립 검수 S2-1)
+  const setQuota = (q: CoachQuota | null) => setQuotaState(q ? { q, day: kstDay(), plan: subPlan } : null);
+  const quota = quotaState && quotaState.day === kstDay() && (!quotaState.plan || quotaState.plan === subPlan) ? quotaState.q : null;
   const coachEmpty = !!quota && !quota.unlimited && quota.remaining <= 0;
 
   // 건강 앱에서 가져온 체중은 AI(외부 회사)에 보내는 계산에 넣지 않는다 — Apple 5.1.3 · Health Connect 정책(12/14)

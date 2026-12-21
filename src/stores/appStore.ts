@@ -132,7 +132,7 @@ interface AppState {
    * 서버가 마지막으로 알려 준 코치 남은 횟수와 그 한국 날짜(12/21) — 기기에 남겨 앱을 다시 켜도 '다 쓴 상태'가 보이게.
    * 표시용일 뿐 차단은 서버가 한다. 날이 바뀌면 화면이 무시한다(coach.tsx). 저장본에 없으면 null(옛 저장본 그대로).
    */
-  coachQuota: { q: CoachQuota; day: string } | null;
+  coachQuota: { q: CoachQuota; day: string; plan?: string } | null;
 
   /** 내 변화 프로젝트 — 마지막 분석(O6 결과). 거절해도 남아 홈 카드에서 다시 본다 */
   analysis: BodyAnalysis | null;
@@ -226,7 +226,7 @@ interface AppState {
   addChat: (msg: CoachMessage) => void;
   clearChat: () => void;
   setChatBusy: (v: boolean) => void;
-  setCoachQuota: (v: { q: CoachQuota; day: string } | null) => void;
+  setCoachQuota: (v: { q: CoachQuota; day: string; plan?: string } | null) => void;
 
   setAnalysis: (a: BodyAnalysis | null) => void;
   setProject: (p: BodyProject | null) => void;

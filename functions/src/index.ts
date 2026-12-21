@@ -757,6 +757,8 @@ export const aiCoach = onCall(
       if (st.kind === 'busy') {
         st = await waitRequest(acc.uid, reqId, qKey, Date.now() + Math.max(0, budget.left() - 5_000));
         if (st.kind === 'busy') throw new HttpsError('unavailable', '앞서 보낸 질문의 답을 만드는 중입니다. 잠시 뒤 다시 보내 주세요.');
+        // 기다리다 시간이 거의 다 갔으면 새로 AI 를 부르지 않는다 — 몇 초 남기고 시작한 호출은 거의 실패하고 한도만 흔든다(12/22 독립 검수 S2-3)
+        if (st.kind === 'new' && budget.left() < 20_000) throw new HttpsError('unavailable', '앞서 보낸 질문의 답을 만드는 중입니다. 잠시 뒤 다시 보내 주세요.');
         if (st.kind === 'new') st = await claimRequest(acc.uid, reqId, qKey);
       }
       if (st.kind === 'replay') {
