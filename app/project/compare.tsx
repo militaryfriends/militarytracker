@@ -4,7 +4,7 @@
  * 목표 몸 비교는 다음 화면 카드 4장이 맡는다(여기서 목표 몸을 하나로 못 박지 않는다).
  */
 import { SourcesLink } from '../../src/components/SourcesLink';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -30,6 +30,8 @@ import { t } from '../../src/i18n';
 export default function CompareScreen() {
   useThemeMode();
   const router = useRouter();
+  // 빠르게 두 번 누르면 같은 화면이 두 번 쌓였다 — 1.5초 안의 두 번째는 무시(온7, 온보딩 '내 몸 계산하기'와 같은 방식)
+  const pushedAt = useRef(0);
   const insets = useSafeAreaInsets();
   const { redo } = useLocalSearchParams<{ redo?: string }>();
   const { width, height } = useScreenSize();
@@ -153,7 +155,7 @@ export default function CompareScreen() {
       </ScrollView>
 
       <View style={[s.foot, { paddingBottom: Math.max(insets.bottom, 16) }]}>
-        <PressableScale style={s.cta} onPress={() => router.push(redo ? '/project?redo=1' : '/project')} accessibilityLabel={t('목표 몸 4가지 보기')}>
+        <PressableScale style={s.cta} onPress={() => { if (Date.now() - pushedAt.current < 1500) return; pushedAt.current = Date.now(); router.push(redo ? '/project?redo=1' : '/project'); }} accessibilityLabel={t('목표 몸 4가지 보기')}>
           <Text style={s.ctaTxt}>목표 몸 4가지 보기</Text>
         </PressableScale>
       </View>

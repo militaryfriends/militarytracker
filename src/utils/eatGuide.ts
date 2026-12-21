@@ -277,6 +277,12 @@ export function guideBrand(brand: { c: BrandCat; items: EatItem[] }, b: Budget, 
     if (x.tag !== 'light' || x.kcal <= minKcal) continue;
     x.tag = noProtein ? 'fit' : (x.p ?? 0) >= maxP && !picks.some((y) => y.tag === 'protein') ? 'protein' : 'dense';
   }
+  // '열량 대비 단백질 많음'은 셋 중(가장 가볍게 칸 빼고) 실제로 그 비율이 가장 높을 때만 — 채워 넣은 칸 · 바꿔 붙인 칸에
+  // 기본값으로 붙던 것을 사실인 꼬리표('기준 안')로, 기준도 넘으면 꼬리표 없이(12/21 7회차 B2, 검증 보고 5번)
+  const topDense = Math.max(0, ...picks.filter((x) => x.tag !== 'light').map((x) => density(x)));
+  for (const x of picks) {
+    if (x.tag === 'dense' && density(x) < topDense - 1e-9) x.tag = x.kcal <= cap ? 'fit' : 'set';
+  }
 
   const byKcal = mains.slice().sort((x, y) => x.kcal - y.kcal);
   const light = byKcal.slice(0, 3);

@@ -51,6 +51,8 @@ export const isProFeature = (f: Feature): boolean => PRO_FEATURES.includes(f);
 export const COACH_PER_DAY = { premium: 10, max: 30 } as const;
 /** 사진으로 기록 하루 한도(맥스) */
 export const PHOTO_PER_DAY = 10;
+/** 이번 달 AI 원가 상한(계정당)에 닿으면 줄어드는 하루 한도 — 서버 quota.ts COACH_OVER_BUDGET 과 같은 값(식13) */
+export const PHOTO_PER_DAY_OVER_BUDGET = 3;
 
 export const FEATURE_LABEL: Record<Feature, string> = {
   ai_plan: 'AI 개인화 플랜',

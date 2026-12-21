@@ -33,6 +33,15 @@
   {"name": "벌크업 · 체중이 늘었다", "prevKg": 70, "kg": 72, "days": 28, "strategy": "bulk", "tooFast": false},
   {"name": "7일 만에 2kg — 21일보다 짧게 보지 않는다", "prevKg": 80, "kg": 78, "days": 7, "strategy": "cut", "tooFast": false},
   {"name": "한 번 건너뛰고 56일 · 최대 감량 계획 110 → 100.5kg", "prevKg": 110, "kg": 100.5, "days": 56, "strategy": "cut_fast", "tooFast": false},
-  {"name": "옛 프로젝트(방식 없음) · 4주에 90 → 85kg", "prevKg": 90, "kg": 85, "days": 28, "strategy": null, "tooFast": true}
+  {"name": "옛 프로젝트(방식 없음) · 4주에 90 → 85kg", "prevKg": 90, "kg": 85, "days": 28, "strategy": null, "tooFast": true},
+  {"name": "최대 감량 계획 · 주 1.2%(4주에 100 → 95.2kg) — 계획 속도 안, 빠르지 않음(7회차 B2)", "prevKg": 100, "kg": 95.2, "days": 28, "strategy": "cut_fast", "tooFast": false},
+  {"name": "근육 유지 감량 계획 · 주 1.2%(4주에 100 → 95.2kg) — 빠름(7회차 B2)", "prevKg": 100, "kg": 95.2, "days": 28, "strategy": "cut", "tooFast": true}
+ ],
+ "coachPaceAbout": "서버 코치 신호(coach/signals.ts fast_loss)도 같은 기준(엔진 fastLossLimit)을 쓰는지 — 21일 동안 매일 체중, 시작 100kg 에서 주 weeklyPct% 씩 줄어든 기록. fastLoss = 코치가 '너무 빠름'을 내야 하는지.",
+ "coachPace": [
+  {"name": "코치 · 최대 감량 계획 · 주 1.2% — '너무 빠름' 아님(앱 체크인과 같음)", "strategy": "cut_fast", "weeklyPct": 1.2, "fastLoss": false},
+  {"name": "코치 · 근육 유지 감량 계획 · 주 1.2% — '너무 빠름'", "strategy": "cut", "weeklyPct": 1.2, "fastLoss": true},
+  {"name": "코치 · 최대 감량 계획 · 주 1.8% — '너무 빠름'", "strategy": "cut_fast", "weeklyPct": 1.8, "fastLoss": true},
+  {"name": "코치 · 방식 없는 옛 프로젝트 · 주 1.2% — 예전처럼 주 1% 기준", "strategy": null, "weeklyPct": 1.2, "fastLoss": true}
  ]
 }

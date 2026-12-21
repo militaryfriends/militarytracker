@@ -12,6 +12,7 @@
 import { EX_META } from './catalog';
 import { bodyLines, type BodyIn } from './body';
 import { checkinDue } from './checkin';
+import { fastLossLimit } from '../engine/projection';
 
 export type Phase = 'cut' | 'gain' | 'keep';
 
@@ -38,6 +39,8 @@ export interface SigProject {
   track: { weightKg: number }[];
   trackOffset: number;
   startWeightKg: number;
+  /** 프로젝트의 계획 방식(cut_fast · cut …) — '너무 빠름' 기준을 앱 체크인과 같게(fastLossLimit). 없으면 주 1% */
+  strategy?: string | null;
 }
 
 export interface SignalInput {
@@ -46,6 +49,8 @@ export interface SignalInput {
   targetDays: number;
   /** 프로젝트가 없을 때의 방향 — profile.strategy / goal 에서 */
   fallbackPhase: Phase;
+  /** 프로젝트가 없을 때의 계획 방식(profile.strategy) — '너무 빠름' 기준용. 없으면 주 1% */
+  fallbackStrategy?: string | null;
   logs: SigLog[];
   weights: SigWeight[];
   project: SigProject | null;
@@ -326,7 +331,9 @@ export function computeSignals(i: SignalInput): SignalResult {
       const long = span >= 13;
       // 추세 판정을 코드가 붙인다 — 숫자만 주면 모델이 "느리다 · 잘 가고 있다" 를 지어낸다
       let verdict = '아직 판정하기엔 기록 기간이 짧음';
-      if (long && phase === 'cut' && wk < -0.01 * latest.kg) {
+      // 기준은 앱 체크인 · 리포트와 같은 엔진 함수(주 1%, 최대 감량 계획은 1.5%) — 12/21 7회차 B2
+      const fastLim = fastLossLimit(i.project?.strategy ?? i.fallbackStrategy ?? null);
+      if (long && phase === 'cut' && wk < -fastLim * latest.kg) {
         verdict = '너무 빠름';
         tooFast = true;
         signals.push({ key: 'fast_loss', priority: 90,

@@ -310,7 +310,13 @@ export default function CheckinScreen() {
             // 기간이 끝나면 체크인을 더 띄우지 않는다(12/21 검수 S1-2 · S3-7 — 끝난 뒤에도 끝없이 '체크인할 때')
             <View style={s.next}>
               <Text style={s.nextBig}>프로젝트 기간이 끝났어요</Text>
-              <Text style={s.nextTxt}>이 프로젝트의 체크인은 여기까지예요. 내 몸 탭의 '다음 몸'에서 이어 갈 수 있어요.</Text>
+              <Text style={s.nextTxt}>이 프로젝트의 체크인은 여기까지예요. 아래 그래프와 체크인 기록에서 결과를 볼 수 있어요.</Text>
+              {/* 다음 단계로 — 지금 몸으로 프로젝트 4가지를 다시 본다(몸18, 12/21 7회차 B2). 서버 상태는 바꾸지 않는다 —
+                  새로 시작할 때 프로젝트 화면이 '진행 중인 프로젝트가 있어요'로 한 번 묻는다 */}
+              <PressableScale style={[s.cta, { marginTop: 14 }]} onPress={() => router.push('/project')} accessibilityRole="button"
+                accessibilityLabel={tx('새 프로젝트 고르기')}>
+                <Text style={s.ctaTxt}>새 프로젝트 고르기</Text>
+              </PressableScale>
             </View>
           ) : (
             <View style={s.next}>

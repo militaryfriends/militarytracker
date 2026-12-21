@@ -18,6 +18,7 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../services/firebase';
 import { APP_CONFIG_PATH } from '../services/appConfig';
 import { useAppStore } from '../stores/appStore';
+import { deferOtaOn } from '../utils/otaDefer';
 import { colors, themed, useThemeMode } from '../theme';
 
 const RESUME_APPLY_MS = 30 * 60 * 1000;
@@ -46,9 +47,9 @@ export function OtaUpdater() {
     const isRequired = () => requiredAfter.current !== null && runningAt > 0 && runningAt < requiredAfter.current;
 
     const apply = async (show: boolean) => {
-      // 운동 중이면 끝날 때까지 미룬다
+      // 운동 중이면 끝날 때까지 미룬다 — 첫 실행 흐름(인트로 · 가입 · 온보딩) 중에도 그 화면을 벗어날 때까지(온9, 12/21 7회차 B2)
       const st = useAppStore.getState();
-      if (st.session || st.summary) { pendingRequired.current = true; return; }
+      if (st.session || st.summary || deferOtaOn(pathRef.current)) { pendingRequired.current = true; return; }
       if (show) setApplying(true);
       try {
         await Updates.reloadAsync();
@@ -128,13 +129,14 @@ export function OtaUpdater() {
     return () => { unsub?.(); sub.remove(); };
   }, []);
 
-  // 운동 중이라 미뤄 둔 필수 적용 — 운동이 끝나면 바로
+  // 운동 중 · 첫 실행 흐름이라 미뤄 둔 필수 적용 — 운동이 끝나거나 그 화면들을 벗어나면 바로
+  const deferPath = deferOtaOn(pathname);
   useEffect(() => {
-    if (!inSession && pendingRequired.current) {
+    if (!inSession && !deferPath && pendingRequired.current) {
       pendingRequired.current = false;
       applyRef.current(true);
     }
-  }, [inSession]);
+  }, [inSession, deferPath]);
 
   return (
     <Modal visible={applying} transparent animationType="fade" statusBarTranslucent onRequestClose={() => {}}>

@@ -71,5 +71,27 @@ for (const st of ['ahead', 'on', 'behind']) {
   check(!praise.test(all) && r.adjust.length >= 2, `너무 빠름 · 상태 ${st} — 리포트가 칭찬하지 않고 속도 조절 안내`, all);
 }
 
+// ④ 코치 신호도 같은 기준(7회차 B2) — 최대 감량 계획 사용자에게 코치만 '너무 빠름'이라고 하지 않는지
+const { fastLossLimit } = require('../../functions/lib/engine/projection');
+check(fastLossLimit('cut_fast') === lossPace(100, isoD(0), 99, isoD(28), 'cut_fast').limitPct
+  && fastLossLimit('cut') === lossPace(100, isoD(0), 99, isoD(28), 'cut').limitPct, '코치 · 리포트가 같은 기준 함수(fastLossLimit)');
+for (const c of table.coachPace) {
+  const now = at(21, 9);
+  const weights = Array.from({ length: 22 }, (_, k) => {
+    const t = at(k, 9);
+    return { date: iso(t).slice(0, 10), createdAt: iso(t), kg: 100 * (1 - (c.weeklyPct / 100) * (k / 7)) };
+  });
+  const r = computeSignals({
+    now, targetDays: 3, fallbackPhase: 'cut', logs: [], weights, exNames: {},
+    project: {
+      startedAt, months: 6, phases: [{ phase: 'cut', from: 1, to: 6 }], trackOffset: 0, startWeightKg: 100,
+      track: Array.from({ length: 7 }, (_, m) => ({ weightKg: 100 - 3 * m })), strategy: c.strategy,
+    },
+    lastCheckinAt: null,
+  });
+  const got = r.signals.some((x) => x.key === 'fast_loss');
+  check(got === c.fastLoss, c.name, `기대 ${c.fastLoss} · 실제 ${got}`);
+}
+
 console.log(fail ? `\n실패 ${fail}건` : '\n모두 통과');
 process.exit(fail ? 1 : 0);

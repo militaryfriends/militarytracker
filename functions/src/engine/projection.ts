@@ -855,7 +855,7 @@ export const STATUS_TEXT: Record<CheckinStatus, string> = {
 /**
  * 체크인 사이 체중이 너무 빨리 빠졌으면 '계획대로 · 잘하고 있어요' 대신 '속도가 너무 빨라요 → 조금 늦추자'로 바꾼다.
  * 기준 = 엔진이 계획하는 가장 빠른 감량 속도(STRATEGY.cut_fast.cutRate, 주 체중의 1%) — 새 숫자를 만들지 않았다.
- * 서버 코치(functions/src/coach/signals.ts '너무 빠름')도 같은 주 1% 를 쓴다.
+ * 서버 코치(functions/src/coach/signals.ts '너무 빠름')도 같은 기준(fastLossLimit)을 쓴다.
  * 최대 감량 계획은 계획 자체가 주 1% 라서, 1% 를 그대로 쓰면 계획대로 가는 사람도 걸린다 → 그 계획 속도(1%)에
  * 근육 유지 감량 속도(CUT_RATE 0.5%)만큼 더 넘을 때(주 1.5%) — '계획 속도를 뚜렷이 넘으면'.
  * 기간은 체크인 최소 간격(21일)보다 짧게 보지 않는다 — 며칠 사이 수분 출렁임을 속도로 읽지 않게.
@@ -866,6 +866,14 @@ export const FAST_LOSS_WEEKLY = STRATEGY.cut_fast.cutRate ?? 0.01;
 export const FAST_LOSS_WEEKLY_FOR_FAST_PLAN = FAST_LOSS_WEEKLY + CUT_RATE;
 /** 속도를 재는 최소 기간(일) — 체크인 최소 간격과 같은 값(progress.ts · coach/checkin.ts CHECKIN_MIN_GAP_DAYS) */
 export const PACE_MIN_DAYS = 21;
+
+/**
+ * '너무 빠른 감량' 기준(주당 체중 비율) — 계획 방식별. 앱 체크인 · 서버 리포트(lossPace)와 서버 코치 신호(coach/signals.ts)가
+ * 이 함수 하나를 같이 쓴다(12/21 7회차 B2 — 예전엔 코치만 최대 감량에도 1% 를 썼다).
+ */
+export function fastLossLimit(strategy?: Strategy | string | null): number {
+  return strategy === 'cut_fast' ? FAST_LOSS_WEEKLY_FOR_FAST_PLAN : FAST_LOSS_WEEKLY;
+}
 
 export interface LossPace {
   /** 주당 감량 비율(직전 체중 대비, 늘었으면 음수) */
@@ -885,7 +893,7 @@ export function lossPace(prevKg: number, prevAt: string, kg: number, at: string,
   if (!(prevKg > 0) || !(kg > 0) || !Number.isFinite(a) || !Number.isFinite(b) || b < a) return null;
   const days = Math.max(PACE_MIN_DAYS, (b - a) / 86_400_000);
   const weeklyPct = (prevKg - kg) / prevKg / (days / 7);
-  const limitPct = strategy === 'cut_fast' ? FAST_LOSS_WEEKLY_FOR_FAST_PLAN : FAST_LOSS_WEEKLY;
+  const limitPct = fastLossLimit(strategy);
   return { weeklyPct, limitPct, tooFast: weeklyPct > limitPct + 1e-9 };
 }
 

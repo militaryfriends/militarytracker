@@ -47,7 +47,10 @@ export default function SignupScreen() {
   const pwRef = useRef<TextInputInstance>(null);
   const pw2Ref = useRef<TextInputInstance>(null);
 
+  // 빠르게 두 번 누르면 loading(state)이 다음 그림 전이라 두 번째도 지나갔다 — 바로 바뀌는 ref 로 막는다(온7, 12/21 7회차 B2)
+  const busyRef = useRef(false);
   async function handleSignup() {
+    if (busyRef.current) return;
     if (!displayName.trim() || !email.trim() || !password || !confirmPassword) {
       showAlert('입력 오류', '모든 항목을 입력해주세요.');
       return;
@@ -68,6 +71,7 @@ export default function SignupScreen() {
       showAlert('비밀번호 오류', '비밀번호는 6자 이상이어야 합니다.');
       return;
     }
+    busyRef.current = true;
     setLoading(true);
     try {
       const u = await signUpWithEmail(email.trim(), password, displayName.trim());
@@ -91,9 +95,19 @@ export default function SignupScreen() {
           ? '이미 사용 중인 이메일입니다.'
           : e.code === 'auth/invalid-email'
           ? '올바른 이메일 형식이 아닙니다.'
+          // 로그인 화면처럼 원인을 나눠 알린다(온8, 12/21 7회차 B2)
+          : e.code === 'auth/network-request-failed'
+          ? '네트워크 연결을 확인해주세요.'
+          : e.code === 'auth/too-many-requests'
+          ? '시도가 너무 많습니다. 잠시 후 다시 시도해주세요.'
+          : e.code === 'auth/weak-password'
+          ? '비밀번호가 너무 쉬워요. 다른 비밀번호로 해 주세요.'
+          : e.code === 'auth/operation-not-allowed'
+          ? '이 가입 방법은 아직 준비 중이에요.'
           : '회원가입에 실패했습니다. 다시 시도해주세요.';
       showAlert('회원가입 실패', msg);
     } finally {
+      busyRef.current = false;
       setLoading(false);
     }
   }

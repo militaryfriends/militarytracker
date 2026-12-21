@@ -102,6 +102,7 @@ export async function loadSignals(uid: string, exNames: Record<string, string>, 
           track: p.track.map((t: { weightKg?: unknown }) => ({ weightKg: num(t?.weightKg) })),
           trackOffset: num(p.trackOffset) || 0,
           startWeightKg: num(p.input?.weightKg),
+          strategy: typeof p.strategy === 'string' ? p.strategy : null,
         };
       }
     }
@@ -116,6 +117,7 @@ export async function loadSignals(uid: string, exNames: Record<string, string>, 
       now,
       targetDays: planDays || num(profile.days) || 3,
       fallbackPhase,
+      fallbackStrategy: typeof profile.strategy === 'string' ? profile.strategy : null,
       logs,
       weights,
       project,

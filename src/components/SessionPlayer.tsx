@@ -29,7 +29,7 @@ import ExHistoryPanel from './ExHistoryPanel';
 import { cancelRestAlert, scheduleRestAlert } from '../services/reminders';
 import { ProgressRing } from '../ui/ProgressRing';
 import { useScreenSize } from '../ui/screenSize';
-import { t as tx, tr } from '../i18n';
+import { plural, t as tx, tr } from '../i18n';
 import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
 import { prefsOf, restFor, REST_FALLBACK, REST_STEP } from '../utils/restPref';
 
@@ -554,7 +554,7 @@ const SessionBody = memo(function SessionBody() {
     const left = (session?.data ?? []).reduce((n, x) => n + x.sets.filter((t) => !t.done).length, 0);
     // 남은 세트가 없거나, 완료한 세트가 하나도 없으면(= handleFinish 가 '저장 없이 닫기'를 묻는다) 바로
     if (left === 0 || !anyRecorded) { void handleFinish(); return; }
-    showAlert('여기까지 하고 끝낼까요?', tx('아직 {left}세트가 남았어요. 완료한 세트는 저장돼요.', { left }), [
+    showAlert('여기까지 하고 끝낼까요?', plural('아직 {n}세트가 남았어요. 완료한 세트는 저장돼요.', '{n} set left. Completed sets will be saved.', '{n} sets left. Completed sets will be saved.', left), [
       { text: '계속하기', style: 'cancel' },
       { text: '저장하고 끝내기', onPress: () => { void handleFinish(); } },
     ]);
