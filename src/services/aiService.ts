@@ -144,6 +144,11 @@ const CALL_TIMEOUT_MS = 40_000;
  * 다시 요청하면 한도를 쓰지 않고 저장된 리포트를 돌려준다.
  */
 const REPORT_TIMEOUT_MS = 90_000;
+/**
+ * 코치는 서버 함수 한도(60초)보다 오래 기다린다 — 40초에 포기하면 서버는 답을 만들고 횟수를 깎는데 앱은 실패로 보여
+ * '다시 보내기'에서 또 깎였다(12/21 코치 검수 S1-1). 서버 쪽 마감 · 요청 id 는 aiCoach 배포 때.
+ */
+const COACH_TIMEOUT_MS = 65_000;
 
 /**
  * 폴백이 없는 콜러블(프로젝트 시작 · 체크인 리포트)의 실패를 화면에 보여 줄 문장으로.
@@ -375,7 +380,7 @@ export async function askCoach(
 ): Promise<CoachReply> {
   if (!(await askAiConsent())) throw new AiConsentDeclined();
   try {
-    const call = httpsCallable(functions, 'aiCoach', { timeout: CALL_TIMEOUT_MS });
+    const call = httpsCallable(functions, 'aiCoach', { timeout: COACH_TIMEOUT_MS });
     const res = await call({ messages: messages.slice(-20).map(toWire), context, dayKcal, exNames, lang: getLang(), tone: coachTone() });
     const d = res.data as CoachReply;
     const remembered = Array.isArray(d?.remembered) ? d.remembered.filter((x): x is string => typeof x === 'string').slice(0, 3) : null;

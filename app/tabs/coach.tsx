@@ -86,7 +86,11 @@ export default function CoachScreen() {
     }
   }, [ask, router]);
   // 남은 코치 대화 횟수 — 서버가 응답에 실어 준다. 실제 차단도 서버가 한다.
-  const [quota, setQuota] = useState<CoachQuota | null>(null);
+  // 받은 날(한국 날짜)을 같이 둔다 — 밤에 다 쓰고 앱을 켜 둔 채 다음 날 돌아오면 잠긴 채였다(12/21 코치 검수 S2-1). 날이 바뀌면 서버 판단에 맡긴다
+  const [quotaState, setQuotaState] = useState<{ q: CoachQuota; day: string } | null>(null);
+  const kstDay = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+  const setQuota = (q: CoachQuota | null) => setQuotaState(q ? { q, day: kstDay() } : null);
+  const quota = quotaState && quotaState.day === kstDay() ? quotaState.q : null;
   const coachEmpty = !!quota && !quota.unlimited && quota.remaining <= 0;
 
   // 건강 앱에서 가져온 체중은 AI(외부 회사)에 보내는 계산에 넣지 않는다 — Apple 5.1.3 · Health Connect 정책(12/14)
@@ -175,6 +179,9 @@ export default function CoachScreen() {
   }
 
   async function askNow(text: string, history: CoachMessage[], preset?: string) {
+    // 보낸 계정 — 답을 기다리는 사이 로그아웃 · 계정 삭제 · 계정 바꾸기가 되면 늦게 온 답을 버린다(다음 계정 대화에 남던 것, 12/21 코치 검수 S1-3)
+    const askedBy = useAuthStore.getState().user?.uid;
+    const sameUser = () => !!askedBy && useAuthStore.getState().user?.uid === askedBy;
     setFailWhy(null);
     setChatBusy(true);
     try {
@@ -188,9 +195,11 @@ export default function CoachScreen() {
       const { reply, meal, warning, cheer, next, quota: q, remembered } = await askCoach(
         history, context(), st?.kcal, exNames,
       );
+      if (!sameUser()) return;
       addChat({ role: 'assistant', content: reply, meal, warning, cheer, next, ...(remembered?.length ? { remembered } : {}) });
       if (q) setQuota(q);
     } catch (e) {
+      if (!sameUser()) return;
       if (e instanceof SubscriptionRequired) {
         router.push('/subscribe?f=ai_coach');
         return;
