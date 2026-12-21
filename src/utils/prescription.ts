@@ -8,6 +8,7 @@
  */
 import type { Exercise } from '../data/exercises';
 import { t } from '../i18n';
+import { restFor } from './restPref';
 
 export type Lv = 1 | 2 | 3;
 
@@ -30,18 +31,30 @@ export const rxText = (rx: Rx) => t('{sets}세트 × {repsText}', { sets: rx.set
 /** RIR 을 풀어 쓴 안내 — "마지막 세트도 2회 더 할 수 있을 때 멈추기" */
 export const rirText = (rx: Rx) => t('세트마다 {rir}회 정도 여유를 남기는 무게', { rir: rx.rir });
 
-/** 세트 하나 하는 데 드는 시간(초) — 종목 휴식은 세션 화면 휴식 타이머가 실제로 재는 값(e.rest) */
+/** 세트 하나 하는 데 드는 시간(초) — 휴식은 따로(아래 restFor) */
 export const SET_WORK_SEC = 40;
 
 /**
- * 한 세션 예상 시간(분) — 세트마다 수행 ~40초 + 그 종목 권장 휴식(루틴 하루 화면 `app/routine/[routineId]/[dayId].tsx` 와 같은 식), 5분 단위, 최소 10분.
- * 예전 '세트 수 × 2.4분'은 휴식이 짧은 종목을 길게 잡아 '짧게 20분' 루틴이 '약 30분'으로 보였다(12/22 실기기 r01pre S1) —
- * 같은 루틴의 하루 화면은 휴식을 넣어 22분으로 셌다. 세션 화면이 실제로 돌리는 휴식 값으로 센다.
+ * 운동 시간 예상 — 앱의 '약 N분'은 전부 여기서 센다(12/22: 홈 '오늘 할 일' · 운동 탭은 '세트 × 2.4분', 루틴 카드는
+ * '세트 × (40초 + 휴식)', 루틴 하루 화면은 같은 식인데 5분 단위가 아니어서, 같은 운동이 화면마다 다른 분으로 보였다).
+ *
+ * 식: 세트마다 수행 40초 + 그 세트 뒤 휴식. 휴식은 운동 화면 휴식 타이머가 실제로 세는 값과 같다 —
+ * 이 계정이 그 종목에 ±15초로 맞춰 둔 값(restPrefs, appStore.restByUser)이 있으면 그 값, 없으면 종목 권장 휴식(e.rest).
+ * 세트 수는 운동을 시작할 때 만들어지는 세트 수(prescription — 레벨별)와 같다. 붙인 묶음(부위 집중 루틴)은 그날 ids 안에
+ * 이미 들어 있어 따로 더하지 않는다. 유산소는 타이머가 단계 시간 합을 그대로 세므로 cardioMinutes(src/data/cardio.ts)를 쓴다.
+ * 끝낸 운동의 '걸린 시간'(실측 durationSec)은 여기서 세지 않는다.
  */
-export function sessionMinutes(exs: readonly Exercise[], level: Lv = 2): number {
-  const sec = exs.reduce((a, e) => {
+export function sessionSeconds(exs: readonly Exercise[], level: Lv = 2, restPrefs?: unknown): number {
+  return exs.reduce((a, e) => {
     const rx = prescription(e, level);
-    return a + rx.sets * (rx.rest + SET_WORK_SEC);
+    return a + rx.sets * (restFor(restPrefs, e.id, rx.rest) + SET_WORK_SEC);
   }, 0);
-  return Math.max(10, Math.round(sec / 60 / 5) * 5);
+}
+
+/** 초 → '약 N분' 의 N — 5분 단위, 최소 10분 */
+export const roundMinutes = (sec: number): number => Math.max(10, Math.round(sec / 60 / 5) * 5);
+
+/** 한 세션 예상 시간(분) — 홈 · 운동 탭 · 루틴 카드 · 루틴 상세 · 루틴 하루 화면이 모두 이 값을 보인다 */
+export function sessionMinutes(exs: readonly Exercise[], level: Lv = 2, restPrefs?: unknown): number {
+  return roundMinutes(sessionSeconds(exs, level, restPrefs));
 }

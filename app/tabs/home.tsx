@@ -1,4 +1,4 @@
-import { prescription, rxText } from '../../src/utils/prescription';
+import { prescription, rxText, sessionMinutes } from '../../src/utils/prescription';
 import { LoadingSkeleton } from '../../src/components/LoadingSkeleton';
 import { PlanRetry } from '../../src/components/PlanRetry';
 import { hasHydrated } from '../../src/stores/appStore';
@@ -16,7 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { ThemeToggle, colors, themed, useThemeMode } from '../../src/theme';
-import { useAppStore } from '../../src/stores/appStore';
+import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { GUIDES, secLabel } from '../../src/data/guides';
 import { pickGuide } from '../../src/utils/guidePick';
@@ -24,7 +24,7 @@ import { GuideCard } from '../../src/components/GuideCard';
 import { CARDIO_DAY_IDX } from '../../src/data/cardio';
 import { cardioRec } from '../../src/utils/cardioRec';
 import { openGuide } from '../../src/utils/openGuide';
-import { exById } from '../../src/data/exercises';
+import { exById, exByIds } from '../../src/data/exercises';
 import ExerciseMedia from '../../src/components/ExerciseMedia';
 import { nextDayIdx, weekStreak, currentStreakDays, totalSets } from '../../src/utils/stats';
 import { HomeHero } from '../../src/components/body/HomeHero';
@@ -48,6 +48,8 @@ export default function HomeScreen() {
   const plan = useAppStore((s) => s.plan);
   const profile = useAppStore((s) => s.profile);
   const logs = useAppStore((s) => s.logs);
+  // '약 N분' — 운동 화면 휴식 타이머와 같은 휴식(내가 맞춰 둔 값)으로 센다
+  const restPrefs = useRestPrefs();
   const weights = useAppStore((s) => s.weights);
   const project = useAppStore((s) => s.project);
   const { width } = useScreenSize();
@@ -132,7 +134,8 @@ export default function HomeScreen() {
   // 오늘 할 일 — 운동 한 줄 + 식단 · 체중 (한 일은 흰 체크, 지금 할 것 하나만 빨강)
   const lv = (profile?.level ?? 2) as 1 | 2 | 3;
   const daySets = day.ids.reduce((a, id) => { const e = exById(id); return a + (e ? prescription(e, lv).sets : 0); }, 0);
-  const dayMin = Math.max(10, Math.round((daySets * 2.4) / 5) * 5);
+  // 예전 '세트 × 2.4분'은 루틴 카드 · 하루 화면 · 운동 탭과 달랐다(12/22) — 한 곳(sessionMinutes)에서 센다
+  const dayMin = sessionMinutes(exByIds(day.ids), lv, restPrefs);
   const workoutDone = todaySets > 0;
   const doneName = logs.find((l) => l.date === todayStr && l.totalSets > 0)?.dayName;
   const lastW = weights.reduce<(typeof weights)[number] | null>((a, w) => (!a || w.date > a.date ? w : a), null);
