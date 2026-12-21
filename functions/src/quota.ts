@@ -60,6 +60,8 @@ export interface Quota {
   remaining: number;
   /** 관리자는 한도가 없다 */
   unlimited?: boolean;
+  /** 차감한 기간(YYYY-MM-DD · YYYY-MM) — 환불은 같은 기간일 때만(자정을 넘긴 실패가 새 날 횟수를 깎지 않게, 12/21 S3-10) */
+  period?: string;
 }
 
 /**
@@ -118,7 +120,7 @@ export async function consumeQuota(uid: string, kind: QuotaKind, isAdmin: boolea
     }
     const count = used + 1;
     tx.set(ref, { usage: { [kind]: { period: periodKey(rule.period), count } } }, { merge: true });
-    return { used: count, limit, remaining: limit - count };
+    return { used: count, limit, remaining: limit - count, period: periodKey(rule.period) };
   });
 }
 
@@ -126,6 +128,7 @@ export async function consumeQuota(uid: string, kind: QuotaKind, isAdmin: boolea
 export async function refundQuota(uid: string, kind: QuotaKind, quota: Quota): Promise<void> {
   if (quota.unlimited) return;
   const rule = QUOTA[kind];
+  if (quota.period && quota.period !== periodKey(rule.period)) return;
   const ref = db.collection('users').doc(uid);
   try {
     await db.runTransaction(async (tx) => {

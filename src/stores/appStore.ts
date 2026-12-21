@@ -17,7 +17,7 @@ import { withOpenWeight, withSuggestOff } from '../utils/progression';
 import { localDate } from '../services/workoutService';
 import { bestSet } from '../utils/stats';
 import { applySalvage, mergeLateHydration, salvagePersisted } from '../utils/storeRecovery';
-import type { CoachMessage } from '../services/aiService';
+import type { CoachMessage, CoachQuota } from '../services/aiService';
 import type { InbodyDraft } from './onboardDraft';
 
 /** 처음 가입 질문의 답 — 몇 번째 질문까지 왔는지(idx)와 함께 */
@@ -128,6 +128,11 @@ interface AppState {
 
   chat: CoachMessage[];
   chatBusy: boolean;
+  /**
+   * 서버가 마지막으로 알려 준 코치 남은 횟수와 그 한국 날짜(12/21) — 기기에 남겨 앱을 다시 켜도 '다 쓴 상태'가 보이게.
+   * 표시용일 뿐 차단은 서버가 한다. 날이 바뀌면 화면이 무시한다(coach.tsx). 저장본에 없으면 null(옛 저장본 그대로).
+   */
+  coachQuota: { q: CoachQuota; day: string; plan?: string } | null;
 
   /** 내 변화 프로젝트 — 마지막 분석(O6 결과). 거절해도 남아 홈 카드에서 다시 본다 */
   analysis: BodyAnalysis | null;
@@ -221,6 +226,7 @@ interface AppState {
   addChat: (msg: CoachMessage) => void;
   clearChat: () => void;
   setChatBusy: (v: boolean) => void;
+  setCoachQuota: (v: { q: CoachQuota; day: string; plan?: string } | null) => void;
 
   setAnalysis: (a: BodyAnalysis | null) => void;
   setProject: (p: BodyProject | null) => void;
@@ -424,6 +430,7 @@ function partializeState(s: AppState) {
     pendingRejects: s.pendingRejects,
     diet: s.diet,
     chat: s.chat,
+    coachQuota: s.coachQuota,
     syncMarks: s.syncMarks,
     analysis: s.analysis,
     project: s.project,
@@ -453,6 +460,7 @@ export const useAppStore = create<AppState>()(
       dietLoading: false,
       chat: [],
       chatBusy: false,
+      coachQuota: null,
       analysis: null,
       project: null,
       checkins: [],
@@ -466,7 +474,7 @@ export const useAppStore = create<AppState>()(
         if (uid && get().ownerUid && get().ownerUid !== uid) {
           set({
             cachedUser: null, profile: null, plan: null, planDirtyAt: null, logs: [], weights: [], meals: [],
-            session: null, summary: null, diet: null, chat: [], syncMarks: NO_SYNC,
+            session: null, summary: null, diet: null, chat: [], coachQuota: null, syncMarks: NO_SYNC,
             analysis: null, project: null, checkins: [], onboardSave: null,
           });
         }
@@ -766,6 +774,7 @@ export const useAppStore = create<AppState>()(
       addChat: (msg) => set((s) => ({ chat: [...s.chat, msg].slice(-CHAT_KEEP) })),
       clearChat: () => set({ chat: [] }),
       setChatBusy: (v) => set({ chatBusy: v }),
+      setCoachQuota: (coachQuota) => set({ coachQuota }),
 
       // 예전 엔진으로 저장된 분석(허리 범위 검사 전)은 지금 엔진 값으로 — 화면마다 몸 숫자가 달라지지 않게(검수 1-1)
       setAnalysis: (a) => set({ analysis: a ? normalizeStoredAnalysis(a) : a }),
@@ -786,7 +795,7 @@ export const useAppStore = create<AppState>()(
           session: null, summary: null,
           logs: [], weights: [], meals: [],
           diet: null, dietLoading: false,
-          chat: [], chatBusy: false,
+          chat: [], chatBusy: false, coachQuota: null,
           analysis: null, project: null, checkins: [], onboardSave: null,
           syncMarks: NO_SYNC,
         }),

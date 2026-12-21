@@ -177,6 +177,12 @@ export function safetyReply(intent: 'emergency' | 'injury', q: string, lang: Lan
   return intent === 'injury' ? injuryReply(q) : SAFETY_REPLY[intent];
 }
 
+/** 을/를 — 받침에 맞춘다(앱 src/utils/josa.ts eulReulOf 와 같은 규칙, 서버는 앱 코드를 가져오지 못해 한 줄 복사). "무릎를" 이던 것(12/21 코치 흐름 S3) */
+export const eulReulOf = (w: string): string => {
+  const c = w.trim().charCodeAt(w.trim().length - 1);
+  return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 !== 0 ? '을' : '를';
+};
+
 /** 부상 안내 — 부위를 이미 말했으면 그 부위로 끝맺는다(검수 4: "오른쪽 어깨"라고 했는데 "어느 부위인지" 되묻던 것) */
 export function injuryReply(q: string): { text: string; warning: string } {
   const part = injuryPart(q);
@@ -186,7 +192,7 @@ export function injuryReply(q: string): { text: string; warning: string } {
   return {
     ...base,
     text: base.text.replace(/아프지 않은 부위 운동은 해도 됩니다 — 어느 부위인지 알려 주시면 그 부위를 뺀 오늘 운동을 짜 드릴게요\.$/,
-      `${side}${part}에 힘이 실리는 종목은 오늘 전부 빼고, ${part}를 쓰지 않는 종목만 하세요. 할 때 조금이라도 같은 통증이 오면 그 종목도 멈춥니다.`),
+      `${side}${part}에 힘이 실리는 종목은 오늘 전부 빼고, ${part}${eulReulOf(part)} 쓰지 않는 종목만 하세요. 할 때 조금이라도 같은 통증이 오면 그 종목도 멈춥니다.`),
   };
 }
 
