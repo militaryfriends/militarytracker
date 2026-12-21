@@ -8,13 +8,16 @@ import { colors, themed, useThemeMode } from '../src/theme';
 import { Screen, TopBar, Body, useSafeBack } from '../src/components/ui';
 import { PressableScale, PRESS_SCALE } from '../src/ui';
 import { SOURCES } from '../src/data/sources';
-import { t } from '../src/i18n';
+import { t, tr } from '../src/i18n';
+import { ThemeStatusBar } from '../src/components/ThemeStatusBar';
 
 export default function SourcesScreen() {
   useThemeMode();
   const goBack = useSafeBack();
   return (
     <Screen>
+      {/* 둘러보기에서 열면 늘 다크인 기능 슬라이드 위에 쌓인다 — 상태 표시줄은 이 모드를 따른다(r01pre S3-1) */}
+      <ThemeStatusBar />
       <TopBar title="계산 근거 · 출처" onBack={goBack} />
       <Body>
         <Text style={s.lead}>
@@ -31,7 +34,7 @@ export default function SourcesScreen() {
                 style={s.ref}
                 onPress={() => { Linking.openURL(r.url).catch(() => {}); }}
                 accessibilityRole="link"
-                accessibilityLabel={t('출처 열기: {cite}', { cite: r.cite })}
+                accessibilityLabel={t('출처 열기: {cite}', { cite: tr(r.cite) })}
               >
                 <Text style={s.cite}>{r.cite}</Text>
                 <Text style={s.url} numberOfLines={1}>{r.url.replace(/^https:\/\//, '')}</Text>

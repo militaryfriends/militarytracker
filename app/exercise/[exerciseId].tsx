@@ -14,7 +14,7 @@ import { useAuthStore } from '../../src/stores/authStore';
 import { prescription, repsText } from '../../src/utils/prescription';
 import { lastRecordOf, personalBest, e1rm, fmtSetDetail } from '../../src/utils/stats';
 import { PressableScale, PRESS_SCALE } from '../../src/ui';
-import { t } from '../../src/i18n';
+import { t, tr } from '../../src/i18n';
 
 export default function ExerciseDetailScreen() {
   useThemeMode();
@@ -139,7 +139,7 @@ export default function ExerciseDetailScreen() {
                     // push 를 반복하면 스택이 무한히 쌓인다 — 같은 화면은 교체한다
                     onPress={() => router.replace(`/exercise/${r.id}`)}
                     accessibilityRole="button"
-                    accessibilityLabel={r.n}
+                    accessibilityLabel={tr(r.n)}
                   >
                     <ExerciseMedia exId={r.id} rounded={12} style={s.relThumb} dim={0.35} prefetch />
                     <Text style={s.relName} numberOfLines={2}>{r.n}</Text>

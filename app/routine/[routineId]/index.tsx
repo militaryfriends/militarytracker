@@ -21,7 +21,7 @@ import { refreshData } from '../../../src/services/session';
 import { useAppStore } from '../../../src/stores/appStore';
 import { useAuthStore } from '../../../src/stores/authStore';
 import { PressableScale, PRESS_SCALE } from '../../../src/ui';
-import { t } from '../../../src/i18n';
+import { t, tr } from '../../../src/i18n';
 
 /** 서버 플랜 읽기가 끝났다(있든 없든 확인됨) — 읽기 실패 중이면 false */
 function planKnown(): boolean {
@@ -125,7 +125,7 @@ export default function RoutineDetailScreen() {
           <SectionLabel>{t('{length}동작', { length: list.length })}</SectionLabel>
           {list.map((e, i) => (
             <PressableScale key={e.id} scaleTo={PRESS_SCALE.card} style={s.exRow} onPress={() => router.push(`/exercise/${e.id}`)}
-              accessibilityRole="button" accessibilityLabel={t('{v}번째, {n}', { v: i + 1, n: e.n })}>
+              accessibilityRole="button" accessibilityLabel={t('{v}번째, {n}', { v: i + 1, n: tr(e.n) })}>
               <Text style={s.exNum}>{i + 1}</Text>
               <ExerciseMedia exId={e.id} rounded={10} style={s.exThumb} dim={0.3} prefetch />
               <View style={{ flex: 1 }}>
