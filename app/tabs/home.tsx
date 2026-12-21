@@ -313,7 +313,8 @@ function HomeGuide({ reveal }: { reveal: () => void }) {
   return (
     <CoachMarks
       steps={[
-        { target: 'home-today', title: '오늘 운동은 여기서 시작해요', body: "'시작'을 누르면 자세 영상과 함께 세트를 하나씩 안내해요." },
+        // 카드 테두리에 딱 맞게 — s.sheet 의 모서리(28), 바깥 여백 0(12/21 실기기: 테두리가 카드 밖에 뜨고 모서리가 안 맞던 것)
+        { target: 'home-today', title: '오늘 운동은 여기서 시작해요', body: "'시작'을 누르면 자세 영상과 함께 세트를 하나씩 안내해요.", radius: 28, pad: 0 },
         { target: 'tab-diet', title: '먹은 것을 남기면 남은 칼로리를 계산해요', body: '하루 목표와 끼니별 예시도 여기 있어요.' },
         { target: 'tab-coach', title: '내 기록을 읽고 답하는 코치예요', body: '무엇을 물어보면 좋은지 활용법도 있어요.' },
       ]}
