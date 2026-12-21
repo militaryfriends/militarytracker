@@ -237,8 +237,8 @@ export default function DietScreen() {
         </PressableScale>
         <SourcesLink style={{ marginTop: -4, marginBottom: 8 }} />
 
-        {/* 기준 체중과 추세가 벌어졌을 때만 */}
-        {eff?.shouldUpdate && (
+        {/* 기준 체중과 추세가 벌어졌을 때만. 프로젝트 예상 체중으로 계산 중이면 갱신해도 칼로리가 안 바뀌어 숨긴다(몸16, 내 몸 탭과 같게) */}
+        {eff?.shouldUpdate && st.weightSrc !== 'project' && (
           <View style={s.driftBox}>
             <Text style={s.driftTxt}>
               {t('최근 추세 {trend}kg 로 기준({baseline}kg)과 {drift}kg 차이가 납니다.', { trend: eff.trend, baseline: eff.baseline, drift: Math.abs(eff.drift) })}
@@ -414,7 +414,7 @@ export default function DietScreen() {
 function MacroCard({ value, unit, label }: { value: string; unit: string; label: string }) {
   useThemeMode();
   return (
-    <View style={s.mbox} accessible accessibilityLabel={`${label} ${value}${unit}`}>
+    <View style={s.mbox} accessible accessibilityLabel={`${tr(label)} ${value}${unit}`}>
       {/* 4열 타일에서 '2713kcal' 이 단어 중간에서 줄바꿈되던 것 — 한 줄로 고정하고 폭에 맞춰 줄인다 */}
       <Text style={s.mboxVal} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
         {value}<Text style={s.mboxUnit}>{unit}</Text>

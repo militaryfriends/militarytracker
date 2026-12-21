@@ -10,9 +10,14 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkinSchedule, CHECKIN_EVERY_DAYS, CHECKIN_MIN_GAP_DAYS } from '../progress';
+import { checkinSchedule, paceAt, TOO_FAST_GUIDE, CHECKIN_EVERY_DAYS, CHECKIN_MIN_GAP_DAYS } from '../progress';
 import * as server from '../../../../functions/src/coach/checkin';
+import { lossPace as appPace, PACE_MIN_DAYS, type Strategy } from '../../../utils/projection';
+import { lossPace as serverPace } from '../../../../functions/src/engine/projection';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import table from '../../../../scripts/coach-eval/checkin-cases.json';
+import type { BodyProject, Checkin } from '../../../types';
 
 interface Case {
   name: string;
@@ -124,4 +129,50 @@ test('서버: 시작일을 읽을 수 없으면 값을 내지 않고, 개월을 
   // 읽을 수 없는 체크인 시각은 체크인이 없는 것으로
   const d = server.checkinDue(startedAt, '아님', 3, 12, Date.parse('2026-12-20T14:00:00.000Z'));
   assert.deepEqual(d, { days: 19, dueIn: 9, ended: false, sinceLast: null });
+});
+
+// ─── 너무 빠른 감량(12/21 대표 결정) — 같은 표로 앱 · 서버 ─────────────────────────
+interface PaceCase { name: string; prevKg: number; kg: number; days: number; strategy: Strategy | null; tooFast: boolean }
+const P = (table as unknown as { pace: PaceCase[] }).pace;
+const day0 = Date.UTC(2026, 11, 1, 0);
+const isoAt = (d: number) => new Date(day0 + d * 86_400_000).toISOString();
+
+test('빠른 감량 표 — 앱 엔진 · 서버 엔진 복사본이 둘 다 기대값을 낸다', () => {
+  assert.ok(P.length >= 10);
+  assert.equal(PACE_MIN_DAYS, CHECKIN_MIN_GAP_DAYS);
+  for (const c of P) {
+    const a = appPace(c.prevKg, isoAt(0), c.kg, isoAt(c.days), c.strategy);
+    const b = serverPace(c.prevKg, isoAt(0), c.kg, isoAt(c.days), c.strategy);
+    assert.equal(a?.tooFast, c.tooFast, `앱: ${c.name}`);
+    assert.equal(b?.tooFast, c.tooFast, `서버: ${c.name}`);
+  }
+});
+
+test('빠른 감량 표 — 체크인 화면(paceAt)도 직전 판정 체크인 · 시작 체중으로 같은 답', () => {
+  for (const c of P) {
+    const project = { startedAt: isoAt(-100), input: { weightKg: 999 }, strategy: c.strategy ?? undefined } as unknown as BodyProject;
+    // 직전 판정 체크인이 있는 경우(판정 없는 것 · 더 옛것은 건너뛴다)
+    const judged = [
+      { createdAt: isoAt(-50), weightKg: 500, reportId: 'r1' },
+      { createdAt: isoAt(0), weightKg: c.prevKg, reportId: 'r2' },
+      { createdAt: isoAt(1), weightKg: 1, reportId: null },
+    ] as unknown as Checkin[];
+    assert.equal(paceAt(project, judged, c.kg, isoAt(c.days))?.tooFast, c.tooFast, `직전 체크인: ${c.name}`);
+    // 첫 체크인 — 시작 체중 · 시작 시각
+    const first = { startedAt: isoAt(0), input: { weightKg: c.prevKg }, strategy: c.strategy ?? undefined } as unknown as BodyProject;
+    assert.equal(paceAt(first, [], c.kg, isoAt(c.days))?.tooFast, c.tooFast, `첫 체크인: ${c.name}`);
+  }
+});
+
+test('너무 빠를 때 앱 안내 글 = 서버 TOO_FAST_REPORT 글(서버 파일은 firebase 를 끌어와 여기서 못 불러 글자로 대조 — 칭찬 여부는 checkin-check.cjs 가 빌드된 서버로 본다)', () => {
+  const src = readFileSync(join(process.cwd(), 'functions', 'src', 'bodyProject.ts'), 'utf8');
+  const block = src.slice(src.indexOf('export const TOO_FAST_REPORT'), src.indexOf('};', src.indexOf('export const TOO_FAST_REPORT')));
+  for (const line of [TOO_FAST_GUIDE.headline, ...TOO_FAST_GUIDE.wins, ...TOO_FAST_GUIDE.adjust, TOO_FAST_GUIDE.nextFocus]) {
+    assert.ok(block.includes(`'${line}'`), `서버 글에 없음: ${line}`);
+  }
+  const all = [TOO_FAST_GUIDE.headline, ...TOO_FAST_GUIDE.wins, ...TOO_FAST_GUIDE.adjust, TOO_FAST_GUIDE.nextFocus].join(' ');
+  assert.ok(!/잘하고|잘 맞고|계획대로|예상보다 빠르게|앞서/.test(all));
+  assert.ok(TOO_FAST_GUIDE.adjust.some((x) => x.includes('먹는 양을 조금 늘려요')));
+  assert.ok(TOO_FAST_GUIDE.adjust.some((x) => x.includes('숫자가 맞는지')));
+  assert.ok(!/진단|분석|스캔|보장/.test(all));
 });

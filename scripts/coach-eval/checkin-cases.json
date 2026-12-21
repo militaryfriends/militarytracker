@@ -19,5 +19,20 @@
   { "name": "6개월 프로젝트 · 체크인 없이 210일째 — 아직 끝이 아니다", "months": 6, "last": null, "now": [210, 9], "want": { "days": 210, "dueIn": -182, "ended": false } },
   { "name": "6개월 프로젝트 · 체크인 없이 220일째 — 기간 + 4주가 지나 끝", "months": 6, "last": null, "now": [220, 9], "want": { "days": 220, "dueIn": -192, "ended": true } },
   { "name": "15개월 프로젝트 · 13번째(364일째) 체크인 다음 날 — 매일 뜨지 않는다", "months": 15, "last": [364, 9, 12], "now": [365, 9], "want": { "days": 365, "dueIn": 27, "ended": false } }
+ ],
+ "paceAbout": "너무 빠른 감량(12/21 대표 결정) — 엔진 lossPace(앱 src/utils/projection.ts = 서버 functions/src/engine/projection.ts 복사본)와 서버 리포트(templateReport)가 같이 쓰는 표. prevKg = 직전 판정 체크인(없으면 시작) 체중, days = 그 뒤 지난 날, tooFast = 기대값(주 체중 1% 초과, 최대 감량 계획은 1.5% 초과, 21일보다 짧게 보지 않음).",
+ "pace": [
+  {"name": "과제의 그 경우 — 최대 감량 계획 · 4주에 110 → 100.5kg", "prevKg": 110, "kg": 100.5, "days": 28, "strategy": "cut_fast", "tooFast": true},
+  {"name": "근육 유지 감량 계획 · 4주에 110 → 100.5kg", "prevKg": 110, "kg": 100.5, "days": 28, "strategy": "cut", "tooFast": true},
+  {"name": "최대 감량 계획 그대로(주 1%) · 80 → 76.8kg", "prevKg": 80, "kg": 76.8, "days": 28, "strategy": "cut_fast", "tooFast": false},
+  {"name": "최대 감량 계획 · 주 1.3%(수분 1kg 더) — 뚜렷이 넘지 않음", "prevKg": 80, "kg": 75.8, "days": 28, "strategy": "cut_fast", "tooFast": false},
+  {"name": "최대 감량 계획 · 주 1.6% — 뚜렷이 넘음", "prevKg": 80, "kg": 74.8, "days": 28, "strategy": "cut_fast", "tooFast": true},
+  {"name": "근육 유지 감량 계획 · 주 1.25%", "prevKg": 80, "kg": 76, "days": 28, "strategy": "cut", "tooFast": true},
+  {"name": "근육 유지 감량 계획 · 주 0.9% — 칭찬해도 되는 속도", "prevKg": 80, "kg": 77.1, "days": 28, "strategy": "cut", "tooFast": false},
+  {"name": "린매스업인데 4주에 4kg 빠짐", "prevKg": 70, "kg": 66, "days": 28, "strategy": "leanmass", "tooFast": true},
+  {"name": "벌크업 · 체중이 늘었다", "prevKg": 70, "kg": 72, "days": 28, "strategy": "bulk", "tooFast": false},
+  {"name": "7일 만에 2kg — 21일보다 짧게 보지 않는다", "prevKg": 80, "kg": 78, "days": 7, "strategy": "cut", "tooFast": false},
+  {"name": "한 번 건너뛰고 56일 · 최대 감량 계획 110 → 100.5kg", "prevKg": 110, "kg": 100.5, "days": 56, "strategy": "cut_fast", "tooFast": false},
+  {"name": "옛 프로젝트(방식 없음) · 4주에 90 → 85kg", "prevKg": 90, "kg": 85, "days": 28, "strategy": null, "tooFast": true}
  ]
 }

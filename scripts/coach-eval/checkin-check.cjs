@@ -55,5 +55,21 @@ check(line(r).includes('더 없음') && !due(r), '기간 + 4주가 지남 — �
 r = computeSignals({ now: at(40, 9), targetDays: 3, fallbackPhase: 'keep', logs: [], weights: [], exNames: {}, project: null, lastCheckinAt: null });
 check(line(r) === '(줄 없음)' && !due(r), '프로젝트 없음 — 체크인 줄 · 신호 없음', line(r));
 
+// ③ 너무 빠른 감량(12/21 대표 결정) — 빌드된 엔진 복사본 · 리포트 템플릿이 같은 표의 답을 내는지
+const { lossPace } = require('../../functions/lib/engine/projection');
+const { templateReport } = require('../../functions/lib/bodyProject');
+const d0 = Date.UTC(2026, 11, 1, 0);
+const isoD = (d) => new Date(d0 + d * 86_400_000).toISOString();
+for (const c of table.pace) {
+  const got = lossPace(c.prevKg, isoD(0), c.kg, isoD(c.days), c.strategy);
+  check(!!got && got.tooFast === c.tooFast, `빠른 감량: ${c.name}`, `기대 ${c.tooFast} · 실제 ${JSON.stringify(got)}`);
+}
+const praise = /잘하고|잘 맞고|계획대로|예상보다 빠르게|앞서/;
+for (const st of ['ahead', 'on', 'behind']) {
+  const r = templateReport(st, false, true);
+  const all = [r.headline, ...r.wins, ...r.adjust, r.nextFocus].join(' ');
+  check(!praise.test(all) && r.adjust.length >= 2, `너무 빠름 · 상태 ${st} — 리포트가 칭찬하지 않고 속도 조절 안내`, all);
+}
+
 console.log(fail ? `\n실패 ${fail}건` : '\n모두 통과');
 process.exit(fail ? 1 : 0);

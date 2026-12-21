@@ -1,5 +1,5 @@
 import { UserProfile, BodyStats, WeightRecord, BodyProject } from '../types';
-import { STRATEGY, expectedPoint, phaseNutrition, strategyOfGoal } from './projection';
+import { STRATEGY, expectedPoint, phaseNutrition, strategyOfGoal, youngForFastCut, type Strategy } from './projection';
 import { estimateBodyComp } from './bodyComp';
 import { t as tx } from '../i18n';
 import { eulReulOf, eunNeunOf } from './josa';
@@ -128,7 +128,8 @@ export function effectiveWeight(
   weights: WeightRecord[] = []
 ): EffectiveWeight | null {
   if (!profile) return null;
-  const baseline = Number(profile.weight);
+  // '72,5'(쉼표 소수점 키보드)도 읽는다 — Number 는 NaN 이라 그 뒤 체중 기록이 계산에 영영 안 들어갔다(7차 새3)
+  const baseline = parseNum(profile.weight ?? '');
   if (!baseline) return null;
 
   // 2주 안 재도 옛 프로필 체중으로 돌아가지 않게 마지막 기록을 쓴다 — 홈 · 내 몸 아바타(lastKnownWeight)와 같은 체중(12/21 검수 S1-4).
@@ -170,6 +171,22 @@ export const parseNum = (v: string | number): number => {
   const n = Number(String(v).trim().replace(',', '.'));
   return Number.isFinite(n) ? n : NaN;
 };
+
+/**
+ * 저장 직전 숫자 칸 정리(7차 새3) — '72,5' · ' 72.5 ' 를 '72.5' 로. 숫자가 아닌 칸은 그대로 둔다(검사가 막는다).
+ * 서버(aiPlan 의 int() = Number) · 체중 기록 · 칼로리 계산이 모두 같은 숫자를 읽게 한다. 칸 모양(문자열)은 그대로.
+ */
+export function normalizeProfileNums<T extends { age?: string; height?: string; weight?: string }>(p: T): T {
+  let out = p;
+  for (const k of ['age', 'height', 'weight'] as const) {
+    const v = p[k];
+    if (typeof v !== 'string') continue;
+    const n = parseNum(v);
+    if (!Number.isFinite(n) || String(n) === v) continue;
+    out = { ...out, [k]: String(n) };
+  }
+  return out;
+}
 
 /** 범위 안이면 null, 아니면 사용자에게 보여줄 메시지 */
 export function validateField(field: ProfileField, v: string | number): string | null {
@@ -303,7 +320,9 @@ export function calcBodyStats(
     protein = n.proteinG;
     tagline = tx('{v} 단계 · 내 변화 프로젝트', { v: project.strategy && pt.phase !== 'keep' ? STRATEGY[project.strategy].name : PHASE_WORD[pt.phase] });
   } else {
-    const st = p.strategy ?? strategyOfGoal(p.goal);
+    const st0: Strategy | null = p.strategy ?? strategyOfGoal(p.goal);
+    // 만 15~17세는 '최대 감량' 속도로 계산하지 않는다 — 예전에 저장된 방식이어도 근육 유지 감량 숫자로(12/21 대표 결정, 저장값은 그대로 둔다)
+    const st: Strategy | null = st0 === 'cut_fast' && youngForFastCut(A) ? 'cut' : st0;
     // 증량 카드는 근육이 이미 많은 몸일수록 잉여 칼로리가 작다 — 카드와 같은 숫자가 나오게 지금 몸의 근육 지수를 넣는다
     const nffmi = st && STRATEGY[st].phase === 'gain'
       ? estimateBodyComp({ sex: p.sex, age: A, heightCm: H, weightKg: W, ...(p.waistCm ? { waistCm: p.waistCm } : {}) }).nffmi

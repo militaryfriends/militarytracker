@@ -171,7 +171,7 @@ export function StepRoutine({
         onPress={onAI}
         disabled={!!loading}
         accessibilityRole="button"
-        accessibilityLabel={canAI ? 'AI 맞춤 구성' : 'AI 맞춤 구성, 구독 기능'}
+        accessibilityLabel={canAI ? t('AI 맞춤 구성') : t('AI 맞춤 구성, 구독 기능')}
       >
         {loading === 'ai' ? (
           <ActivityIndicator color={canAI ? colors.bg : colors.ink} />

@@ -30,6 +30,7 @@ import { refreshIdToken } from './authService';
 import { logOutStore } from './storeIap';
 import { flushPendingLogs, mergePendingIntoLogs, reconcileServerPlan } from './sync';
 import { flushPendingMeals } from './mealSync';
+import { cancelAccountNotices } from './reminders';
 import { syncHealthWeights } from './health';
 import { fetchActiveProject, fetchCheckins, fetchLatestAnalysis, saveAnalysis, uploadLocalWeights } from './bodyService';
 import { useAuthStore } from '../stores/authStore';
@@ -148,6 +149,8 @@ export async function signedOut(): Promise<void> {
   if (g !== gen) return; // 그 사이 다시 로그인했다
   useAuthStore.getState().setUser(null);
   useAppStore.getState().resetAll();
+  // 로그아웃 · 계정 삭제 · 만료 모두 이 길로 온다 — 나간 계정의 예약 알림을 지운다(7차 새4)
+  void cancelAccountNotices();
   useAuthStore.getState().setInitialized(true);
 }
 
@@ -188,6 +191,8 @@ export async function logoutUser(): Promise<void> {
     if (auth.currentUser) void startSession(auth.currentUser);
     throw e;
   }
+  // 나간 계정의 예약 알림을 지운다(7차 새4) — signedOut 도 지우지만, 그쪽은 저장본 복원을 기다린 뒤라 여기서 먼저
+  await cancelAccountNotices();
 }
 
 /** 계정 삭제 — 구독을 먼저 끊는다. 안 끊으면 서버가 지운 문서를 "없음"으로 보고 다시 만들 수 있다 */
@@ -204,6 +209,8 @@ export async function deleteUserAccount(): Promise<void> {
   // 삭제가 끝났을 때만 — 이 계정이 기억해 둔 휴식(기기에만 있다)도 지운다(12/21 검수 S3-3).
   // 로그아웃 · 계정 전환(resetAll · setOwner)에서는 남긴다 — 다시 들어오면 그대로여야 한다.
   if (uid) useAppStore.getState().forgetRestOf(uid);
+  // 지운 계정의 예약 알림(결석 · 구독 마감 등)도 지운다(7차 새4)
+  await cancelAccountNotices();
   // '온보딩을 끝냈다'는 기기 표시도 같이 지운다(12/21 5차 · 통14)
   if (uid) forgetOnboarded(uid);
 }

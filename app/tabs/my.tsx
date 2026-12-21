@@ -26,7 +26,7 @@ import { saveProfile } from '../../src/services/authService';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { calcBodyStats, effectiveWeight, validateField, weightJump } from '../../src/utils/body';
 import { weekDates, weekStreak, setsByPart, weakestPart, totalSets, totalVolume, currentStreakDays, fmtDuration, fmtVolume } from '../../src/utils/stats';
-import { t as tx } from '../../src/i18n';
+import { plural, t as tx } from '../../src/i18n';
 
 export default function MyScreen() {
   useThemeMode();
@@ -165,8 +165,8 @@ export default function MyScreen() {
           <Summary value={`${weekSets}`} label="이번 주 세트" delta={lastSets || weekSets ? tx('지난주 {signed}', { signed: signed(weekSets - lastSets) }) : undefined} />
           <Summary value={fmtVolume(weekVolume)} label="주간 볼륨" delta={volPct != null ? tx('지난주 {signed}%', { signed: signed(volPct) }) : undefined} />
           {streakDays >= 2
-            ? <Summary value={tx('{streakDays}일', { streakDays })} label="연속 기록" />
-            : <Summary value={tx('{v}일', { v: weekDays })} label="이번 주 운동한 날" />}
+            ? <Summary value={plural('{n}일', '{n} day', '{n} days', streakDays)} label="연속 기록" />
+            : <Summary value={plural('{n}일', '{n} day', '{n} days', weekDays)} label="이번 주 운동한 날" />}
         </View>
 
         {/* 빠른 진입 */}

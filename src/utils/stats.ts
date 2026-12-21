@@ -45,6 +45,23 @@ export function currentStreakDays(logs: WorkoutLog[]): number {
 // ─── 다음 운동 데이 ────────────────────────────────────────────────────────
 export function nextDayIdx(logs: WorkoutLog[], plan: Plan | null): number {
   if (!plan?.days.length) return 0;
+  return skipEmptyDay(plan, nextDayRaw(logs, plan));
+}
+
+/**
+ * 종목이 0개인 요일은 건너뛴다(7차 새2) — 예전 앱에서 묶음을 떼어 빈 날이 서버에 남은 사람도 홈 '시작'이 먹통이 되지 않게.
+ * 모든 요일이 비었으면 그대로 둔다(화면이 '플랜 없음'처럼 다룬다).
+ */
+function skipEmptyDay(plan: Plan, idx: number): number {
+  const len = plan.days.length;
+  for (let k = 0; k < len; k++) {
+    const i = (idx + k) % len;
+    if ((plan.days[i]?.ids?.length ?? 0) > 0) return i;
+  }
+  return idx;
+}
+
+function nextDayRaw(logs: WorkoutLog[], plan: Plan): number {
   const len = plan.days.length;
   // 플랜 요일에 이어지는 가장 최근 기록 — '지금 한 번만 하기'(dayIdx −1, 플랜에 없는 이름) 기록은 건너뛴다(11/28)
   for (const last of logs) {

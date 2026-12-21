@@ -21,6 +21,7 @@ import { PhotoFitWebView, photoFitNative } from '../../src/components/body/Photo
 import { photoFit } from '../../src/services/photoFit';
 import type { BodyShape, UserProfile } from '../../src/types';
 import { getLang } from '../../src/i18n';
+import { parseNum } from '../../src/utils/body';
 
 export default function PhotoFitScreen() {
   const mode = useThemeMode();
@@ -49,7 +50,8 @@ export default function PhotoFitScreen() {
       </Screen>
     );
   }
-  const heightCm = Number(profile.height);
+  // 쉼표 소수점('175,5')도 읽는다(7차 새3)
+  const heightCm = parseNum(profile.height ?? '');
 
   async function save(shape: Required<BodyShape>) {
     if (!user || !profile) return;

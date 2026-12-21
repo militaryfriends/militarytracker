@@ -463,5 +463,6 @@ function normalizeCheckinResult(raw: unknown): CheckinResult | null {
       ? { delayMonths: rc.delayMonths, months: rc.months }
       : null,
     fallback: d.fallback === true,
+    ...(typeof d.tooFast === 'boolean' ? { tooFast: d.tooFast } : {}),
   };
 }

@@ -20,8 +20,10 @@ import { LanguagePicker } from '../../src/components/LanguagePicker';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { logoutUser, deleteUserAccount } from '../../src/services/session';
+import { pushBeforeLogout } from '../../src/services/logoutSync';
+import { allSynced, unsyncedOf } from '../../src/utils/unsynced';
 import { discardHeldLogs, retryHeldLogs } from '../../src/services/sync';
-import { heldOf, waitingCount } from '../../src/utils/pendingHold';
+import { heldOf } from '../../src/utils/pendingHold';
 import { askAiConsent, hasAiConsent, revokeAiConsent } from '../../src/services/aiConsent';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { ProBadge } from '../../src/components/ProLock';
@@ -50,13 +52,15 @@ export default function SettingsScreen() {
   const goBack = useSafeBack('/tabs/my');
   const user = useAuthStore((s) => s.user);
   const bodyProject = useAppStore((s) => s.project);
-  // 자동으로 다시 올라갈 기록만 센다 — 여러 번 거절돼 보류된 기록은 '다시 로그인하면 올라간다'가 사실이 아니다(아래 HeldLogsRow)
-  const pendingCount = useAppStore((s) => waitingCount(s.pendingLogs, s.pendingRejects, user?.uid));
   const resetAll = useAppStore((s) => s.resetAll);
   const { pro, sub, left } = useEntitlement();
   const manageUrl = manageSubscriptionUrl(sub.source, sub.productId);
 
-  function handleLogout() {
+  // 로그아웃 전에 못 올린 것을 먼저 올려 보는 중(최대 약 9초)
+  const [leaving, setLeaving] = useState(false);
+
+  async function handleLogout() {
+    if (leaving) return;
     const doLogout = async () => {
       try {
         await logoutUser();
@@ -67,16 +71,39 @@ export default function SettingsScreen() {
       resetAll();
       router.replace('/welcome' as never);
     };
-    if (pendingCount > 0) {
-      // 아직 서버에 못 올린 기록이 있다 — 로그아웃해도 기기에 남지만, 알고 나가게 한다
-      showAlert(
-        '동기화되지 않은 기록',
-        t('서버에 아직 올라가지 않은 운동 기록 {pendingCount}건이 있습니다. 다시 로그인하면 자동으로 올라갑니다. 로그아웃할까요?', { pendingCount }),
-        [{ text: '취소', style: 'cancel' }, { text: '로그아웃', onPress: doLogout }]
-      );
-      return;
+    const uid = user?.uid;
+    if (!uid) { void doLogout(); return; }
+    // 7차 새1 — 운동 기록만 세던 경고를 넓혔다. 먼저 올려 보고, 남은 것을 센다.
+    // 체중(오프라인 입력) · 고친 루틴 · 저장 안 된 내 몸 계산은 로그아웃하면 이 기기에서 지워진다 — 조용히 버리지 않고 알린다
+    let rest = unsyncedOf(useAppStore.getState(), uid);
+    if (!allSynced(rest)) {
+      setLeaving(true);
+      try {
+        rest = await pushBeforeLogout(uid);
+      } catch {
+        rest = unsyncedOf(useAppStore.getState(), uid);
+      } finally {
+        setLeaving(false);
+      }
     }
-    doLogout();
+    if (allSynced(rest)) { void doLogout(); return; }
+    const lost = [
+      rest.weights > 0 ? t('체중 기록 {n}건', { n: rest.weights }) : null,
+      rest.plan ? t('고친 루틴') : null,
+      rest.analysis ? t('내 몸 계산 결과') : null,
+    ].filter(Boolean).join(', ');
+    const kept = [
+      rest.logs > 0 ? t('운동 기록 {n}건', { n: rest.logs }) : null,
+      rest.meals > 0 ? t('식단 기록 {n}건', { n: rest.meals }) : null,
+    ].filter(Boolean).join(', ');
+    const lines = [
+      lost ? t('아직 서버에 올라가지 않았어요: {lost}. 지금 로그아웃하면 이 기기에서 지워져요. 인터넷에 연결한 뒤 다시 시도해 주세요.', { lost }) : '',
+      kept ? t('기기에 남아 있다가 다시 로그인하면 자동으로 올라가요: {kept}.', { kept }) : '',
+    ].filter(Boolean).join('\n\n');
+    showAlert('동기화되지 않은 기록', lines, [
+      { text: '취소', style: 'cancel' },
+      { text: lost ? '그래도 로그아웃' : '로그아웃', style: lost ? 'destructive' : 'default', onPress: () => { void doLogout(); } },
+    ]);
   }
 
   // 가입할 때와 같은 흐름을 처음부터 — 중간에 닫으면 아무것도 바뀌지 않는다
@@ -257,8 +284,8 @@ export default function SettingsScreen() {
 
         {/* 관리자 기능은 아래 탭 '관리자'로 옮겼다(11/29) */}
 
-        <PressableScale style={s.logoutBtn} onPress={handleLogout} accessibilityRole="button">
-          <Text style={s.logoutTxt}>로그아웃</Text>
+        <PressableScale style={s.logoutBtn} onPress={() => { void handleLogout(); }} disabled={leaving} accessibilityRole="button">
+          <Text style={s.logoutTxt}>{leaving ? '기록을 올리는 중…' : '로그아웃'}</Text>
         </PressableScale>
         <PressableScale style={s.deleteBtn} onPress={confirmDelete} accessibilityRole="button">
           <Text style={s.deleteTxt}>계정 삭제</Text>

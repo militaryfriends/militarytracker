@@ -192,6 +192,13 @@ export function replacePlan(uid: string, next: Plan): Promise<PersistResult> {
   return uploadPlan(uid, next, at);
 }
 
+/** 오프라인에서 고친 플랜(planDirtyAt)이 남아 있으면 지금 올려 본다 — 로그아웃 전(7차 새1). 없으면 'none' */
+export function flushDirtyPlan(uid: string): Promise<PersistResult | 'none'> {
+  const { plan, planDirtyAt } = useAppStore.getState();
+  if (!plan || !planDirtyAt) return Promise.resolve('none');
+  return uploadPlan(uid, plan, planDirtyAt);
+}
+
 /** 기기 플랜을 서버에 올린다 — 성공하면 그 시각의 '아직 서버에 없음' 표시를 지운다 */
 async function uploadPlan(uid: string, plan: Plan, at: string): Promise<PersistResult> {
   try {

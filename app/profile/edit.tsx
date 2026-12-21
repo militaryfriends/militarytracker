@@ -15,9 +15,9 @@ import { recordProfileWeight } from '../../src/services/profileWeight';
 import { buildLocalPlan } from '../../src/utils/planner';
 import { kitSummary } from '../../src/data/equipment';
 import { EquipPicker, defaultEquip, equipFits } from '../../src/components/onboard/EquipPicker';
-import { calcBodyStats, effectiveWeight, validateProfile } from '../../src/utils/body';
+import { calcBodyStats, effectiveWeight, normalizeProfileNums, parseNum, validateProfile } from '../../src/utils/body';
 import { UserProfile } from '../../src/types';
-import { STRATEGIES, STRATEGY, legacyGoalOf, strategyOfGoal } from '../../src/utils/projection';
+import { STRATEGIES, STRATEGY, YOUTH_FAST_CUT_REASON, legacyGoalOf, strategyOfGoal, youngForFastCut } from '../../src/utils/projection';
 import { PressableScale } from '../../src/ui';
 import { carryAddons } from '../../src/utils/planAddons';
 import { addonSkip } from '../../src/utils/addonFilter';
@@ -108,12 +108,14 @@ export default function ProfileEditScreen() {
     const problem = fieldError ?? equipError;
     if (problem) { showAlert('입력 확인', problem); return; }
     setSaving(true);
+    // '72,5' 같은 쉼표 소수점은 '72.5' 로 저장한다(7차 새3)
+    const np = normalizeProfileNums(p);
     try {
-      await saveProfile(user.uid, p);
-      setProfile(p);
-      patchUser({ profile: p });
+      await saveProfile(user.uid, np);
+      setProfile(np);
+      patchUser({ profile: np });
       // 체중을 고쳤으면 체중 기록에도 — 안 그러면 계산은 옛 기록 추세로 남는다
-      if (profile && Number(profile.weight) !== Number(p.weight)) recordProfileWeight(user.uid, p);
+      if (profile && parseNum(profile.weight ?? '') !== parseNum(np.weight ?? '')) recordProfileWeight(user.uid, np);
       touched.current = false;
       // 장소 · 기구가 바뀌었으면 지금 루틴을 새 기구에 맞출지 묻는다(없는 기구 종목이 루틴에 남지 않게)
       const kitChanged = profile && (profile.env !== p.env || kitSummary(profile) !== kitSummary(p));
@@ -182,8 +184,11 @@ export default function ProfileEditScreen() {
           {/* 프로젝트 카드 4장과 같은 이름 · 같은 계산기(10/31 피드백 2절) — 진행 중인 프로젝트가 있으면 칼로리는 프로젝트 단계가 정한다 */}
           {STRATEGIES.map((sid) => {
             const cur = p.strategy ?? strategyOfGoal(p.goal);
+            // 만 15~17세는 '최대 감량'을 고를 수 없다 — 숨기지 않고 흐림 + 이유(12/21 대표 결정). 예전에 저장된 값은 그대로 두고 계산만 근육 유지 감량으로
+            const locked = sid === 'cut_fast' && youngForFastCut(parseNum(p.age));
             return (
-              <Opt key={sid} label={STRATEGY[sid].name} sub={STRATEGY[sid].how} on={p.goal !== 'habit' && cur === sid}
+              <Opt key={sid} label={STRATEGY[sid].name} sub={locked ? YOUTH_FAST_CUT_REASON : STRATEGY[sid].how}
+                on={p.goal !== 'habit' && cur === sid && !locked} disabled={locked}
                 onPress={() => editP((prev) => (prev ? { ...prev, strategy: sid, goal: legacyGoalOf(sid) } : prev))} />
             );
           })}
@@ -294,10 +299,11 @@ function Field({
   );
 }
 
-function Opt({ label, sub, on, onPress }: { label: string; sub?: string; on: boolean; onPress: () => void }) {
+function Opt({ label, sub, on, onPress, disabled }: { label: string; sub?: string; on: boolean; onPress: () => void; disabled?: boolean }) {
   useThemeMode();
   return (
-    <PressableScale haptic="select" style={[s.opt, on && s.optOn]} onPress={onPress}>
+    <PressableScale haptic="select" style={[s.opt, on && s.optOn]} onPress={onPress} disabled={disabled}
+      accessibilityState={{ selected: on, disabled: !!disabled }}>
       <View style={{ flex: 1 }}>
         <Text style={[s.optTxt, on && s.optTxtOn]}>{label}</Text>
         {sub ? <Text style={s.optSub}>{sub}</Text> : null}

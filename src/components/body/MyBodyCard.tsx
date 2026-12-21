@@ -76,7 +76,7 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
       coord: tw ? coordOf(analysis.input.sex, c.bfPct, c.nffmi) : analysis.coord,
       kg: tw ?? analysis.input.weightKg,
       bf: c.bfPct,
-      rec: cards.find((x) => x.strategy === chosen) ?? cards.find((x) => x.recommended) ?? cards[0],
+      rec: cards.find((x) => x.strategy === chosen && !x.fit?.block) ?? cards.find((x) => x.recommended) ?? cards[0],
     };
   }, [analysis, weights, chosen]);
 
@@ -231,7 +231,7 @@ function FitLink() {
     <View style={s.fitRow}>
       <Text style={s.hint}>좌우로 밀어 돌려 보세요</Text>
       <PressableScale hitSlop={10} onPress={() => router.push('/project/fit')} accessibilityRole="button"
-        accessibilityLabel={fitted ? '내 몸 다시 맞추기' : '내 몸과 다르면 맞추기'}>
+        accessibilityLabel={fitted ? tx('내 몸 다시 맞추기') : tx('내 몸과 다르면 맞추기')}>
         <Text style={s.fitTxt}>{fitted ? '내 몸 다시 맞추기 ›' : '내 몸과 다른가요? 맞추기 ›'}</Text>
       </PressableScale>
     </View>

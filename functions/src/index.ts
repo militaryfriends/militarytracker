@@ -25,8 +25,8 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { analyzeBody } from './engine/bodyAnalysis';
 import { cellWithHysteresis, targetBody, toCell, toCoord, updateComp } from './engine/bodyComp';
 import {
-  STATUS_TEXT, STRATEGIES, checkinStatus, expectedPoint, muscleLabel, phaseNutrition, planTarget, progressPct, recalcFrom,
-  type Strategy, type TargetAsk,
+  STATUS_TEXT, STRATEGIES, TOO_FAST_TEXT, checkinStatus, expectedPoint, lossPace, muscleLabel, phaseNutrition, planTarget, progressPct, recalcFrom,
+  youngForFastCut, type Strategy, type TargetAsk,
 } from './engine/projection';
 import { allergyRegex, dropFromMenu } from './engine/allergy';
 import {
@@ -413,11 +413,13 @@ export const aiPlan = onCall(
         muscle: '린매스업', cut: '근육 유지 감량', habit: '운동 습관 만들기',
         cut_fast: '최대 감량', leanmass: '린매스업', bulk: '벌크업',
       };
+      // 만 15~17세는 '최대 감량'으로 짜지 않는다 — 예전에 저장된 방식이어도 근육 유지 감량으로(12/21 대표 결정)
+      const goalKey = p.strategy === 'cut_fast' && youngForFastCut(int(p.age, 25)) ? 'cut' : p.strategy;
       days = Math.min(6, Math.max(2, int(p.days, 3)));
       perDay = p.goal === 'habit' ? 3 : 5;
       head = [
         `사용자: ${p.sex === 'male' ? '남' : '여'} ${int(p.age, 25)}세 / ${int(p.height, 170)}cm ${int(p.weight, 70)}kg`,
-        `목표: ${(p.goal !== 'habit' && typeof p.strategy === 'string' && goalMap[p.strategy]) || goalMap[p.goal] || '린매스업'} / 환경: ${p.env === 'gym' ? '헬스장' : '홈트'} / 주 ${days}일 / 수준: ${LEVEL_LABEL[int(p.level, 1)] ?? '입문'}`,
+        `목표: ${(p.goal !== 'habit' && typeof goalKey === 'string' && goalMap[goalKey]) || goalMap[p.goal] || '린매스업'} / 환경: ${p.env === 'gym' ? '헬스장' : '홈트'} / 주 ${days}일 / 수준: ${LEVEL_LABEL[int(p.level, 1)] ?? '입문'}`,
       ];
     }
 
@@ -948,6 +950,8 @@ const toCheckinResult = (reportId: string, r: BodyReportDoc) => ({
   measuredProgressPct: r.judged.measuredProgressPct,
   recalculated: r.judged.recalculated,
   fallback: r.fallback,
+  // 너무 빠른 감량(12/21) — 앱은 상태 문구 대신 '속도가 너무 빨라요'. 예전 리포트에는 없다
+  tooFast: r.judged.tooFast === true,
 });
 
 const fieldNum = (v: unknown, min: number, max: number, msg: string): number => {
@@ -1019,11 +1023,13 @@ async function judgeCheckin(uid: string, checkinId: string, reportId: string, no
       .filter((d) => typeof d.reportId === 'string' && d.createdAt >= pj.startedAt && d.createdAt < created)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     let prev: Judgement | null = null;
+    let prevAt: string | null = null;
     for (const e of earlier.slice(0, 3)) {
       const s = await tx.get(db.collection('bodyReports').doc(e.reportId as string));
       const j = (s.data() as BodyReportDoc | undefined)?.judged;
       if (s.get('userId') === uid && j?.comp) {
         prev = j;
+        prevAt = e.createdAt;
         break;
       }
     }
@@ -1050,6 +1056,10 @@ async function judgeCheckin(uid: string, checkinId: string, reportId: string, no
     const expected = progressPct(i.sex, base, expectedPoint(pj.track, pj.trackOffset, monthIndex), pj.goal);
     const measured = progressPct(i.sex, base, { bfPct: comp.bfPct, nffmi: comp.nffmi }, pj.goal);
     const status = checkinStatus(measured, expected);
+    // 너무 빠른 감량(12/21 대표 결정) — 직전 판정 체크인(없으면 시작)부터의 주당 감량이 엔진 기준을 넘으면 칭찬하지 않는다.
+    // 앱 체크인 화면도 같은 엔진 함수(lossPace)로 같은 값을 낸다
+    const pace = lossPace(prev?.weightKg ?? i.weightKg, prevAt ?? pj.startedAt, weightKg, created || now, pj.strategy);
+    const tooFast = pace?.tooFast === true;
 
     // 두 번 연속 뒤처지면 지금 실측에서 다시 계산한다(몰래 바꾸지 않고 몇 개월 늦어졌는지 알린다).
     // 재계산한 체크인 다음부터는 새 트랙 기준으로 다시 두 번을 센다.
@@ -1077,6 +1087,7 @@ async function judgeCheckin(uid: string, checkinId: string, reportId: string, no
       prevWeightKg: prev?.weightKg ?? i.weightKg,
       monthIndex,
       recalculated,
+      tooFast,
     };
     const report: BodyReportDoc = {
       userId: uid,
@@ -1084,7 +1095,7 @@ async function judgeCheckin(uid: string, checkinId: string, reportId: string, no
       checkinId,
       createdAt: now,
       model: 'template',
-      report: templateReport(status, recalculated !== null),
+      report: templateReport(status, recalculated !== null, tooFast),
       fallback: true,
       judged,
     };
@@ -1119,6 +1130,8 @@ export const bodyCheckinReport = onCall(
     if (!report.fallback) return toCheckinResult(reportId, report);
     // 회원이 AI 데이터 전송에 동의하지 않았다 — 판정 · 재계산 + 템플릿 리포트만(AI 호출 · 한도 없음)
     if (req.data?.noAi === true) return toCheckinResult(reportId, report);
+    // 너무 빠른 감량은 AI 글 대신 고정 안내(TOO_FAST_REPORT) — 모델이 '잘하고 있어요'를 섞지 않게(12/21 대표 결정, 한도도 쓰지 않는다)
+    if (report.judged.tooFast) return toCheckinResult(reportId, report);
 
     const j = report.judged;
     const w = await workoutSummary(uid);
@@ -1133,7 +1146,7 @@ export const bodyCheckinReport = onCall(
       `목표 체형: ${pj.goal.name}`,
       `현재 단계: ${PHASE_LABEL[phaseNow]}`,
       `진행률: 예상 ${Math.round(j.expectedProgressPct)}% / 실측 ${Math.round(j.measuredProgressPct)}%`,
-      `판정: ${STATUS_TEXT[j.status]}`,
+      `판정: ${j.tooFast ? TOO_FAST_TEXT : STATUS_TEXT[j.status]}`,
       `체중: ${r1(j.weightKg)}kg (직전 대비 ${signed(j.weightKg - j.prevWeightKg, 'kg')}, 시작 대비 ${signed(j.weightKg - startW, 'kg')})`,
       `체지방률(추정): ${r1(j.comp.bfPct)}% (시작 ${r1(pj.baseline.bfPct)}%)`,
       recalcLine,

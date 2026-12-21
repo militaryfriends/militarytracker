@@ -16,7 +16,7 @@ import { PrimaryBtn, GhostBtn } from './ui';
 import { PressableScale } from '../ui';
 import { showAlert } from '../utils/alert';
 import { eulReul, iGa } from '../utils/josa';
-import { attachAddon, attachedDay, detachAddon, suggestDay } from '../utils/planAddons';
+import { attachAddon, attachedDay, detachAddon, detachEmpties, suggestDay } from '../utils/planAddons';
 import { addonSkip } from '../utils/addonFilter';
 import { commitPlan } from '../services/sync';
 import { useAppStore } from '../stores/appStore';
@@ -91,6 +91,10 @@ export function FocusActions({ routine, day }: { routine: Routine; day: RoutineD
 
   function detach() {
     if (!plan || attached < 0 || busyGuard()) return;
+    if (detachEmpties(plan, attached, rid)) {
+      showAlert('그날 남는 종목이 없어서 뗄 수 없어요', t('{name}에는 이 묶음 종목만 남아 있어요. 운동 탭에서 \'+ 종목 추가\'로 다른 종목을 먼저 넣은 뒤 떼 주세요.', { name: plan.days[attached].name }));
+      return;
+    }
     void save(detachAddon(plan, attached, rid), t('{name}에서 뗐어요', { name: plan.days[attached].name }));
   }
 

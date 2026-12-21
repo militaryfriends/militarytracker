@@ -132,9 +132,11 @@ export default function SubscribeScreen() {
       // 내 목표(무게 · 기간)로 고른 경우 — 같은 엔진으로 그 목표 카드를 다시 만든다
       if (tkg || tm) {
         const plan = targetPlanOf(analysis, { ...(tkg ? { kg: Number(tkg) } : {}), ...(tm ? { months: Number(tm) } : {}) });
-        if (plan) return plan.card;
+        if (plan) return plan.card.fit?.block ? null : plan.card;
       }
-      return analyzeBody(analysis.input).projects.find((p) => p.id === project) ?? null;
+      // 시작할 수 없는 카드(저체중 감량 · 15~17세 최대 감량)는 결제 뒤 바로 시작하지 않는다 — 서버도 거절한다
+      const c = analyzeBody(analysis.input).projects.find((p) => p.id === project) ?? null;
+      return c?.fit?.block ? null : c;
     } catch {
       return null;
     }
@@ -153,7 +155,7 @@ export default function SubscribeScreen() {
     if (!analysis) return null;
     try {
       const cards = analyzeBody(analysis.input).projects;
-      const c = cards.find((x) => x.strategy === profile?.strategy) ?? cards.find((x) => x.recommended) ?? cards[0];
+      const c = cards.find((x) => x.strategy === profile?.strategy && !x.fit?.block) ?? cards.find((x) => x.recommended) ?? cards[0];
       return c ? { name: c.name, months: c.months, end: c.end } : null;
     } catch {
       return null;

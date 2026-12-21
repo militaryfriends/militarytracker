@@ -28,7 +28,7 @@ import { FADE_RISE, TabFade, useTabSpace } from '../../src/components/TabBar';
 import { FONT, PressableScale, PRESS_SCALE, haptic } from '../../src/ui';
 import { Ionicons } from '@expo/vector-icons';
 import { LibrarySection } from '../../src/components/LibrarySection';
-import { addExercise, carryAddons, detachAddon, removeExercise, MAX_DAY_EX } from '../../src/utils/planAddons';
+import { addExercise, carryAddons, detachAddon, detachEmpties, removeExercise, MAX_DAY_EX } from '../../src/utils/planAddons';
 import { addonSkip } from '../../src/utils/addonFilter';
 import { t, tr } from '../../src/i18n';
 import { ExercisePicker } from '../../src/components/SessionPlayer';
@@ -184,6 +184,11 @@ export default function PlanScreen() {
     if (!plan || !user) return;
     if (session) {
       showAlert('진행 중인 운동이 있습니다', '운동을 마치거나 종료한 뒤 바꿔주세요.');
+      return;
+    }
+    // 떼면 그날이 비는 경우(7차 새2) — 빈 날을 만들지 않고 이유를 말한다
+    if (detachEmpties(plan, Math.min(activeDay, plan.days.length - 1), rid)) {
+      showAlert('그날 남는 종목이 없어서 뗄 수 없어요', '이 묶음 종목만 남아 있어요. 아래 \'+ 종목 추가\'로 다른 종목을 먼저 넣은 뒤 떼 주세요.');
       return;
     }
     // 화면 먼저, 저장은 뒤에서(12/21 검수 3 · 4) — 저장을 기다리면 오프라인에서 눌러도 반응이 없었고, 그 사이 편집이 사라졌다

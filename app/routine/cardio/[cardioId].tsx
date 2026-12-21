@@ -181,7 +181,7 @@ export default function CardioScreen() {
               <View style={s.btnRow}>
                 {!finished && (
                   <PressableScale style={[s.btnMain, { flex: 1 }]} onPress={toggle}
-                    accessibilityRole="button" accessibilityLabel={runFrom != null ? '일시 정지' : '시작'}>
+                    accessibilityRole="button" accessibilityLabel={runFrom != null ? tx('일시 정지') : tx('시작')}>
                     <Text style={s.btnMainTxt}>{runFrom != null ? '일시 정지' : started ? '이어서' : '시작'}</Text>
                   </PressableScale>
                 )}

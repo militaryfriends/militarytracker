@@ -10,6 +10,7 @@ import Svg, { Circle, Line, Path, Rect, Text as SvgText } from 'react-native-svg
 import { colors, themed, useThemeMode } from '../../theme';
 import type { BodyProject, Checkin, WeightRecord } from '../../types';
 import { PHASE_LABEL, kg } from './format';
+import { expectedKgAt } from './progress';
 import { t as tx } from '../../i18n';
 
 const H = 180;
@@ -29,10 +30,8 @@ export function ProgressChart({ project, checkins, weights }: {
   const nowM = Math.min(months, Math.max(0, (Date.now() - start) / MONTH));
 
   // 예상: 시작부터 끝까지 달마다 (trackOffset 이후는 재계산된 트랙)
-  const expected = Array.from({ length: months + 1 }, (_, m) => {
-    const i = Math.max(0, Math.min(project.track.length - 1, m - project.trackOffset));
-    return { m, kg: m === 0 ? project.input.weightKg : project.track[i].weightKg };
-  });
+  // 재계산 전 달은 그때의 예상선(trackHistory)에서 — 계단이 생기지 않게(7차 새5)
+  const expected = Array.from({ length: months + 1 }, (_, m) => ({ m, kg: expectedKgAt(project, m) }));
   // 실제: 시작 체중 + 시작 뒤 체중 기록 + 체크인
   const actual = [
     { m: 0, kg: project.input.weightKg },

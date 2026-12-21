@@ -22,7 +22,7 @@ import { calcBodyStats } from '../src/utils/body';
 import { useEntitlement } from '../src/hooks/useEntitlement';
 import { EAT_GUIDE_LOG_FEATURE } from '../src/config/entitlements';
 import { localDate } from '../src/services/workoutService';
-import { saveMeal, mealOfNow, MEAL_SLOTS } from '../src/services/mealService';
+import { saveMeal, mealOfNow, sumItems, MEAL_SLOTS } from '../src/services/mealService';
 import { flushPendingMeals, queueMealSave } from '../src/services/mealSync';
 import {
   eatTabOf, goalOf, guideBrand, guideSets, mealBudget, rankDishes, reusedQty, searchItems, toItem, toMealItems, toStaple,
@@ -262,9 +262,15 @@ export default function EatScreen() {
       router.push(`/subscribe?f=${EAT_GUIDE_LOG_FEATURE}` as never);
       return;
     }
+    const items = tray.flatMap((r) => toMealItems([{ it: r.it, q: r.q }], r.prefix)).slice(0, 12);
+    // 서버가 받는 한 끼 범위(칼로리 2만 · 단백질 2천 미만)를 넘으면 저장 전에 이유를 말한다(7차 새10) — 예전엔 '형식' 오류만 떴다
+    const sum = sumItems(items);
+    if (sum.kcal >= 20000 || sum.p >= 2000) {
+      showAlert('한 끼로 기록하기엔 너무 커요', t('지금 담은 것은 {kcal}kcal예요. 양을 줄이거나 여러 끼로 나눠 기록해 주세요.', { kcal: Math.round(sum.kcal).toLocaleString() }));
+      return;
+    }
     setSaving(true);
     try {
-      const items = tray.flatMap((r) => toMealItems([{ it: r.it, q: r.q }], r.prefix)).slice(0, 12);
       const { record: rec, queued } = await saveMeal(user.uid, slot, items, 'manual');
       addMeal(rec);
       haptic.success();
