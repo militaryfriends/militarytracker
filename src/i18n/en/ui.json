@@ -2456,5 +2456,7 @@
  "고칠 체중 (kg)": "Corrected weight (kg)",
  "결과 보기": "See results",
  "맥스 요금제 — 하루 10장까지(이번 달 AI 사용량이 많으면 하루 3장)": "Max plan — up to 10 photos a day (3 a day if your AI use this month is high)",
- "아직 {n}세트가 남았어요. 완료한 세트는 저장돼요.": "{n} sets left. Completed sets will be saved."
+ "아직 {n}세트가 남았어요. 완료한 세트는 저장돼요.": "{n} sets left. Completed sets will be saved.",
+ "전신 (맨몸)": "Full body (bodyweight)",
+ "기준보다 {n}kcal 많아요 · 다른 끼니에서 그만큼 줄여 맞춰요": "{n} kcal over your meal target · trim the same amount from another meal"
 }

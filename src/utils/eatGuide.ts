@@ -176,7 +176,7 @@ export interface BrandGuide {
   /** 단 음료를 0kcal 음료로 바꾸면 줄어드는 kcal */
   zeroSwap: { from: EatItem; to: EatItem; save: number } | null;
   /** 나눠 먹는 메뉴(한 판 · 한 마리 · 100g 값) — 이번 끼니 기준이면 몇 g 인가 */
-  shares: { it: EatItem; grams: number; kcal: number; p: number | null; eighths: number | null }[];
+  shares: { it: EatItem; grams: number; kcal: number; p: number | null; eighths: number | null; over?: number }[];
   /** 단백질 값이 없는 브랜드(열량만 공개) */
   noProtein: boolean;
   /** 종류별(사이드 · 음료 · 디저트) 가벼운 3 · 무거운 3 — 그 종류가 6개 이상일 때만 */
@@ -246,14 +246,24 @@ export function guideBrand(brand: { c: BrandCat; items: EatItem[] }, b: Budget, 
 
   // 서브웨이: 샌드위치를 먼저 보이고, 샐러드는 세 번째 자리에 따로(같은 재료의 샐러드가 늘 더 가벼워 1 · 2등을 다 차지한다)
   const salad = (it: EatItem) => c === 'sandwich' && /샐러드/.test(it.n);
-  const firstPool = (inCap.length ? inCap : ranked).filter((it) => !salad(it));
-  const pool = firstPool.length ? firstPool : (inCap.length ? inCap : ranked);
+  // 감량: 같이 고르는 것(소스 · 음료)까지 더해 끼니 기준 안에 드는 것만 권한다. 하나도 없으면 가장 가벼운 하나만
+  // ('기준보다 n kcal 많아요' 안내와 함께) — 기준을 넘는 메뉴를 2 · 3번째 칸에 채우던 것(12/21 전수 테스트: 아침 300kcal 에 505kcal)
+  const cutFit = goal === 'cut' ? ranked.filter((it) => sumParts(withExtras(it)).kcal <= b.kcal) : [];
+  const cutClosest = goal === 'cut' && !cutFit.length
+    ? mains.slice().sort((x, y) => sumParts(withExtras(x)).kcal - sumParts(withExtras(y)).kcal).slice(0, 1) : [];
+  const capPool = goal === 'cut' ? (cutFit.length ? cutFit : cutClosest) : inCap.length ? inCap : ranked;
+  const firstPool = capPool.filter((it) => !salad(it));
+  const pool = firstPool.length ? firstPool : capPool;
   const best = pool[0];
   const mostP = pool.slice().sort((x, y) => (y.p ?? 0) - (x.p ?? 0))[0];
   const byKcalSized = (sized.length >= 3 ? sized : mains).slice().sort((x, y) => x.kcal - y.kcal);
-  const lightOne = c === 'sandwich'
+  const lightAny = c === 'sandwich'
     ? (inCap.length ? inCap : ranked).find(salad) ?? byKcalSized[0]
     : byKcalSized.find((it) => density(it) >= 3) ?? byKcalSized[0];
+  // 감량에서 '가볍게' 칸도 기준 안의 것으로(기준 안 후보 중 가장 가벼운 것)
+  const lightOne = goal === 'cut' && lightAny && !capPool.includes(lightAny)
+    ? capPool.slice().sort((x, y) => x.kcal - y.kcal)[0]
+    : lightAny;
   const tags: Combo['tag'][] = noProtein ? ['fit', 'fit', 'light'] : goal === 'gain' ? ['protein', 'dense', 'light'] : ['dense', 'protein', 'light'];
   const order = goal === 'gain' ? [mostP, best, lightOne] : [best, mostP, lightOne];
   const picks: Combo[] = [];
@@ -264,7 +274,7 @@ export function guideBrand(brand: { c: BrandCat; items: EatItem[] }, b: Budget, 
     picks.push(combo(tags[i], withExtras(m), b));
   });
   // 겹쳐서 3개가 안 되면 순위대로 채운다
-  for (const m of [...pool, ...ranked]) {
+  for (const m of goal === 'cut' ? pool : [...pool, ...ranked]) {
     if (picks.length >= 3) break;
     if (seen.has(m.n)) continue;
     seen.add(m.n);
@@ -308,8 +318,13 @@ export function guideBrand(brand: { c: BrandCat; items: EatItem[] }, b: Budget, 
 
   // 나눠 먹는 메뉴(치킨 · 피자) — g 당 단백질이 많은 순으로 5
   const shared = items.filter((it) => it.k === 'm' && (it.per100 || it.whole) && it.kcal > 0 && it.g > 0);
-  const shares = uniqByName(shared.slice().sort((x, y) => density(y) - density(x) || x.kcal / x.g - y.kcal / y.g))
+  const shareAll = uniqByName(shared.slice().sort((x, y) => density(y) - density(x) || x.kcal / x.g - y.kcal / y.g))
     .slice(0, 5).map((it) => shareOf(it, b)).filter((x): x is NonNullable<typeof x> => !!x);
+  // 가장 작은 양(한 조각 · 50g)도 끼니 기준을 35% 넘게 넘는 메뉴는 '이번 끼니 양'에서 뺀다(피자 1/8 조각 505kcal 에 기준 300kcal, 12/21).
+  // 다 빠지고 권할 것도 없으면 가장 가벼운 하나만 남긴다 — 화면이 '기준보다 n kcal 많아요'를 붙인다(over).
+  const shareOk = shareAll.filter((x) => !(b.kcal > 0 && x.kcal > b.kcal * 1.35));
+  const shares = (shareOk.length || picks.length || !shareAll.length ? shareOk : [shareAll.slice().sort((x, y) => x.kcal - y.kcal)[0]])
+    .map((x) => ({ ...x, over: Math.max(0, x.kcal - b.kcal) }));
 
   const extremes = (['s', 'd', 't'] as const).flatMap((k) => {
     const xs = uniqByName(items.filter((it) => it.k === k && !it.per100 && !it.whole)).sort((x, y) => x.kcal - y.kcal);
@@ -371,7 +386,13 @@ export function guideSets(sets: RawSet[], staples: Record<string, RawStaple>, b:
     .map((s) => ({ s, c: fitSet(s, staples, b, goal) }))
     .filter((x): x is { s: RawSet; c: Combo } => !!x.c);
   // 간식 기준(작음)에는 밥 끼니 조합이 맞지 않는다 — 가벼운 조합만. 아침은 둘 다(가벼운 것 먼저)
-  const pool = b.slot === '간식' ? rows.filter((x) => x.s[1] === 'l') : rows;
+  const slotPool = b.slot === '간식' ? rows.filter((x) => x.s[1] === 'l') : rows;
+  // 감량: 양을 반까지 줄여도 기준을 10% 넘게 넘는 조합(닭가슴살 현미밥 430kcal / 아침 300kcal, 12/21)은 빼고,
+  // 다 빠지면 가장 덜 넘는 하나만 — 카드가 '기준보다 n kcal 많아요'를 붙인다
+  // (간식처럼 기준이 작은 끼니(250kcal 미만)는 빼지 않는다 — 넘쳐도 수십 kcal 이고, 빼면 고를 것이 1~2개만 남는다)
+  const tooBig = (x: { c: Combo }) => goal === 'cut' && b.kcal >= 250 && x.c.over > b.kcal * 0.1;
+  const okRows = slotPool.filter((x) => !tooBig(x));
+  const pool = goal !== 'cut' || okRows.length || !slotPool.length ? okRows : [slotPool.slice().sort((x, y) => x.c.over - y.c.over)[0]];
   return pool
     .sort((x, y) => {
       const fx = x.c.kcal <= cap ? 0 : 1;

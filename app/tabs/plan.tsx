@@ -259,7 +259,7 @@ export default function PlanScreen() {
             accessibilityLabel={t('{v}일차, {name}', { v: i + 1, name: d.name })}
           >
             <Text style={[s.pillNum, activeDay === i && s.pillNumActive]}>{i + 1}</Text>
-            <Text style={[s.pillSub, activeDay === i && s.pillSubActive]} numberOfLines={1}>{d.name}</Text>
+            <Text style={[s.pillSub, activeDay === i && s.pillSubActive]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{d.name}</Text>
           </PressableScale>
         ))}
       </View>
@@ -290,7 +290,7 @@ export default function PlanScreen() {
               <View key={`${id}-${i}`} style={s.exCard}>
                 <Text style={s.editNum}>{i + 1}</Text>
                 <View style={s.exInfo}>
-                  <Text style={s.exName} numberOfLines={1}>{e.n}</Text>
+                  <Text style={s.exName} numberOfLines={2}>{e.n}</Text>
                   <Text style={s.exPart}>{rx.sets} × {repsText(rx.reps)}</Text>
                 </View>
                 <PressableScale haptic="select" hitSlop={2} style={[s.arrow, first && s.arrowOff]} disabled={first} dimDisabled={false}

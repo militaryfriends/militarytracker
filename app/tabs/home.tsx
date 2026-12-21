@@ -190,7 +190,7 @@ export default function HomeScreen() {
               <View style={s.mainTxt}>
                 {/* 끝낸 날은 '오늘 한 운동'을 보여 준다 — 예전엔 다음 날 루틴 이름 아래에 '오늘 3세트 완료'가 붙어 무엇을 끝냈는지 헷갈렸다 */}
                 <Text style={s.mainName} numberOfLines={1}>{workoutDone && doneName ? doneName : day.name}</Text>
-                <Text style={s.mainSub} numberOfLines={1}>
+                <Text style={s.mainSub} numberOfLines={2}>
                   {workoutDone ? t('오늘 {todaySets}세트 완료', { todaySets }) : t('{length}종목 {daySets}세트 · 약 {dayMin}분', { length: day.ids.length, daySets, dayMin })}
                 </Text>
               </View>
