@@ -505,13 +505,15 @@ export function lowCutRoom(sex: Sex, start: BodyComp, heightCm: number): boolean
 /** 근육 속도 배율이 이보다 낮으면 벌크업 카드를 흐린다 */
 const BULK_MIN_DIM = 0.25;
 
-export function strategyFit(sex: Sex, start: BodyComp, s: Strategy): CardFit {
+export function strategyFit(sex: Sex, start: BodyComp, s: Strategy, heightCm?: number): CardFit {
   const { f, m } = parseCell(toCell(sex, start.bfPct, start.nffmi));
+  // 저체중(BMI 18.5 미만)에게 '감량을 권해요'는 틀린 말 — 체지방률만 보고 막던 것(12/22 실기기 S1, 150cm · 40kg 여성)
+  const under = !!heightCm && bmiOf(start.fmKg + start.ffmKg, heightCm) < 18.5;
   if (s === 'cut_fast' && f <= 2) return { ok: false, reason: '체지방이 이미 낮아 빠른 감량은 근손실 위험이 커요' };
   // 마른 몸(F2 · 근육 M1~M2)이 더 빼면 더 마른 몸이 된다
   if (s === 'cut' && (f <= 1 || (f === 2 && m <= 2))) return { ok: false, reason: '지금 체지방이 충분히 낮아요 — 근육을 채울 때예요' };
   if (s === 'leanmass' && f >= 4) return { ok: false, reason: '지금은 감량 먼저가 빠릅니다' };
-  if (s === 'bulk' && f >= 3) return { ok: false, reason: '지금은 살이 더 붙기 쉬워요. 감량이나 린매스업을 권해요' };
+  if (s === 'bulk' && f >= 3 && !under) return { ok: false, reason: '지금은 살이 더 붙기 쉬워요. 감량이나 린매스업을 권해요' };
   // 근육이 거의 더 안 붙는 몸(상한 근처) — 더 먹은 만큼 대부분 지방이 된다. '빠르게 증량'은 이 몸에 거짓말(12/1)
   if (s === 'bulk' && muscleDim(sex, start.nffmi) < BULK_MIN_DIM) return { ok: false, reason: '근육이 더 붙기 어려운 몸이라 더 먹으면 대부분 지방이 돼요' };
   return { ok: true };
@@ -616,9 +618,9 @@ export function buildCards(ctx: ProjectCtx, nameFor?: (cell: string) => string):
         // 뺄 여유가 없는 몸은 '감량 먼저'가 거짓이 된다 — 체중은 두고 근육을 채우는 린매스업이 맞는 카드
         : sId === 'leanmass' && (noRoom || cutBlocked)
           ? { ok: true }
-        : sId === 'cut_fast' && fastSame && strategyFit(ctx.sex, ctx.start, sId).ok
+        : sId === 'cut_fast' && fastSame && strategyFit(ctx.sex, ctx.start, sId, ctx.heightCm).ok
           ? { ok: false, reason: '하루 칼로리를 더 줄이면 기초대사량 아래라, 근육 유지 감량과 같은 속도예요' }
-          : strategyFit(ctx.sex, ctx.start, sId)),
+          : strategyFit(ctx.sex, ctx.start, sId, ctx.heightCm)),
       nutrition: phaseNutrition(st.phase, {
         sex: ctx.sex, age: ctx.age, heightCm: ctx.heightCm, weightKg: first.weightKg, days: ctx.days, level: ctx.level,
         nffmi: first.nffmi,
@@ -779,7 +781,7 @@ export function planTarget(ctx: ProjectCtx, ask: TargetAsk): TargetPlan | null {
     fit: dir === 'cut' && bmiOf(w0, ctx.heightCm) < CUT_MIN_BMI + 0.5
       ? { ok: false, block: true, reason: bmiOf(w0, ctx.heightCm) < UNDERWEIGHT_BMI ? '지금 저체중이라 감량은 권하지 않아요' : '지금 체중에서 더 빼면 저체중에 가까워져요' }
       : strategy === 'cut_fast' && youngForFastCut(ctx.age) ? youthBlock()
-      : strategyFit(ctx.sex, ctx.start, strategy),
+      : strategyFit(ctx.sex, ctx.start, strategy, ctx.heightCm),
     nutrition: phaseNutrition(st.phase, {
       sex: ctx.sex, age: ctx.age, heightCm: ctx.heightCm, weightKg: first.weightKg, days: ctx.days, level: ctx.level,
       nffmi: first.nffmi,
