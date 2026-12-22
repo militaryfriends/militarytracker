@@ -21,7 +21,8 @@ const heightOf = (d: DraftLike) => parseNum(d.profile.height);
 
 export function validateBodyDraft(d: DraftLike): BodyErrors {
   const e: BodyErrors = {};
-  if (d.waist.trim()) e.waist = validateWaist(d.waist, heightOf(d));
+  // 인바디를 골랐으면 허리 칸은 안 보인다 — 남아 있는 예전 허리가 키와 안 맞아도 막지 않는다(안 보이는 오류에 갇히던 것, 12/22 실기기 r04). 계산은 waistOk 가 범위 밖 허리를 버린다
+  if (d.waist.trim() && !d.inbody.on) e.waist = validateWaist(d.waist, heightOf(d));
   if (d.inbody.on) {
     e.bf = validateBodyFat(d.inbody.bf);
     e.smm = validateSmm(d.inbody.smm, parseNum(d.profile.weight));
