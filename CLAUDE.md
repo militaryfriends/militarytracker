@@ -105,6 +105,7 @@ git merge --ff-only --autostash FETCH_HEAD && git update-ref refs/remotes/origin
 - **운동 탭 그날 루틴 직접 고치기(12/20)**: Day 를 누른 화면에 '종목 추가'(운동 중 '종목 추가'와 같은 고르기 시트 `src/components/ExercisePicker.tsx`, mode 'plan') · '편집'(↑ ↓ 순서 · 빼기, 하나는 남는다). 계산은 `src/utils/planEdit.ts`(붙인 묶음 addons 의 종목을 빼면 묶음 목록에서도 뺀다) — 화면은 바로, `savePlan` 은 뒤에서(실패하면 알림). 규칙 · 새 칸 없음(ids 만 바뀜).
   운동 중에는 아래 종목 칸을 **길게 누르면** 앞으로 · 뒤로 한 칸(`reorderEx`, 이번 운동에서만 — 안드로이드 알림 창은 버튼 셋까지라 둘만).
 - **휴식 끝 알림(12/20)**: 휴식이 시작 · 바뀔 때 끝나는 시각에 로컬 알림을 예약(`scheduleRestAlert` · `cancelRestAlert`, `src/services/reminders.ts`) — 유튜브 · 넷플릭스를 보다가도 위에 뜨고 떤다. 안드로이드 채널 `rest-v1`(HIGH · 진동), 앱을 보고 있으면 띄우지 않는다(알림 핸들러가 tag `rest-end` 를 거른다 — 화면 안 진동이 대신). 권한은 처음 휴식이 시작될 때 한 번(`mt-rest-notif-asked`).
+- **스토어 최신 버전 알림(12/22)**: 관리자 탭 › '스토어 최신 버전 알림'(`app/profile/app-version.tsx`)에 iOS · 안드로이드 공개 버전을 넣으면 `appConfig/main.storeIos · storeAndroid · storeForce` 에 저장 → 깔린 빌드 버전(`Updates.runtimeVersion`, 정책 appVersion)이 더 낮은 앱에 `StoreUpdate` 창이 실시간으로 뜨고 버튼이 스토어 앱으로 보낸다. 운동 중이면 끝난 뒤. `storeForce` 면 닫기 없음, 아니면 '나중에' 후 다시 켜거나 30분 뒤 돌아오면 다시. 규칙(appConfig 쓰기 키)도 같이 바뀌었다.
 - **빈 세트 ✓(12/21)**: 무게 · 횟수를 안 넣고 ✓ 를 눌러도 막지 않는다 — 지난 기록 → 앞 세트 값 → 처방 횟수 첫 숫자(`targetReps`, 무게는 빈 칸=맨몸 표기) 순으로 채워 완료. 숫자는 운동 중 · 끝낸 세트에서도 언제든 고친다.
 - 장식으로 계속 도는 애니메이션은 `useReducedMotion()` 이면 멈춘다. 휴식 고리처럼 정보인 것은 움직인다.
 - 숫자 글꼴은 `FONT.num`(Barlow Condensed). 본문은 시스템 글꼴.

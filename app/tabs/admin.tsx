@@ -47,6 +47,11 @@ export default function AdminTab() {
         title: '방금 올린 코드푸시 모두 적용',
         sub: 'eas update 가 끝난 뒤 누르면, 켜져 있는 앱까지 새 코드를 받아 저절로 다시 열립니다(운동 중이면 끝난 뒤)',
         onPress: confirmOtaNow,
+      }, {
+        icon: 'arrow-up-circle-outline',
+        title: '스토어 최신 버전 알림',
+        sub: '스토어에 새 버전이 공개되면 버전 번호를 넣어요 — 낮은 버전을 쓰는 사람에게 업데이트 창이 뜨고 스토어로 바로 가요',
+        onPress: () => router.push('/profile/app-version'),
       }],
     },
     {

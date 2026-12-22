@@ -335,11 +335,15 @@ service cloud.firestore {
     }
 
     // ── appConfig/main ────────────────────────────────────────────────────
-    // 필수 코드푸시 시각(otaRequiredAfter) — 앱이 로그인 전에도 구독하므로 공개 읽기. 관리자만 쓴다.
+    // 필수 코드푸시 시각(otaRequiredAfter) · 스토어 최신 버전(storeIos · storeAndroid · storeForce, 12/22)
+    // — 앱이 로그인 전에도 구독하므로 공개 읽기. 관리자만 쓴다.
     match /appConfig/{docId} {
       allow read: if docId == 'main';
       allow write: if isAdmin() && docId == 'main'
-                   && request.resource.data.keys().hasOnly(['otaRequiredAfter', 'updatedAt', 'updatedBy']);
+                   && request.resource.data.keys().hasOnly(['otaRequiredAfter', 'updatedAt', 'updatedBy', 'storeIos', 'storeAndroid', 'storeForce'])
+                   && (!('storeIos' in request.resource.data) || request.resource.data.storeIos is string)
+                   && (!('storeAndroid' in request.resource.data) || request.resource.data.storeAndroid is string)
+                   && (!('storeForce' in request.resource.data) || request.resource.data.storeForce is bool);
     }
 
     // ── 구독 관련 컬렉션 ──────────────────────────────────────────────────
