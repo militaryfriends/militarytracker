@@ -479,6 +479,19 @@ export const FAST_CUT_MIN_AGE = 18;
 export const youngForFastCut = (age: number): boolean => Number.isFinite(age) && age > 0 && age < FAST_CUT_MIN_AGE;
 export const YOUTH_FAST_CUT_REASON = '성장기에는 빠른 감량을 권하지 않아요';
 const youthBlock = (): CardFit => ({ ok: false, block: true, reason: YOUTH_FAST_CUT_REASON });
+/**
+ * 성장기 + 살이 붙기 쉬운 몸(F3 이상, 저체중 아님)의 '벌크업'도 같은 방식으로 막는다(12/22 실기기 S2 — 16세 체지방 33% 에게
+ * 벌크업 시작 버튼이 열렸다). 최대 감량과 짝인 '빠른 증량' 쪽 끝 카드라, 성장기에 체지방을 더 올리는 길은 고르지 않게 한다.
+ * 린매스업(천천히 증량)은 어른과 같은 규칙(흐림 + 이유, 시작은 열림) — 극단 카드 둘만 막는다.
+ */
+export const YOUTH_BULK_REASON = '성장기에 살이 더 붙기 쉬운 몸이라 벌크업은 권하지 않아요';
+export function youthBulkBlocked(sex: Sex, start: BodyComp, age: number, heightCm?: number): boolean {
+  if (!youngForFastCut(age)) return false;
+  const { f } = parseCell(toCell(sex, start.bfPct, start.nffmi));
+  const under = !!heightCm && bmiOf(start.fmKg + start.ffmKg, heightCm) < UNDERWEIGHT_BMI;
+  return f >= 3 && !under;
+}
+const youthBulkBlock = (): CardFit => ({ ok: false, block: true, reason: YOUTH_BULK_REASON });
 
 /** 지금 칸 → 추천 카드 (남녀 같은 칸 기준) — F4 · F5 최대 감량, F3 근육 유지 감량, F2 · (F1 + M4 이상) 린매스업, F1 + M1~3 벌크업 */
 export function recommendedStrategy(sex: Sex, start: BodyComp): Strategy {
@@ -514,6 +527,8 @@ export function strategyFit(sex: Sex, start: BodyComp, s: Strategy, heightCm?: n
   // 마른 몸(F2 · 근육 M1~M2)이 더 빼면 더 마른 몸이 된다
   if (s === 'cut' && (f <= 1 || (f === 2 && m <= 2))) return { ok: false, reason: '지금 체지방이 충분히 낮아요 — 근육을 채울 때예요' };
   if (s === 'leanmass' && f >= 4) return { ok: false, reason: '지금은 감량 먼저가 빠릅니다' };
+  // F4 이상은 린매스업 카드도 '감량 먼저'라고 하므로, 여기서 린매스업을 권하면 같은 화면에서 서로 다른 말이 된다(12/22 실기기)
+  if (s === 'bulk' && f >= 4 && !under) return { ok: false, reason: '지금은 살이 더 붙기 쉬워요. 감량을 먼저 권해요' };
   if (s === 'bulk' && f >= 3 && !under) return { ok: false, reason: '지금은 살이 더 붙기 쉬워요. 감량이나 린매스업을 권해요' };
   // 근육이 거의 더 안 붙는 몸(상한 근처) — 더 먹은 만큼 대부분 지방이 된다. '빠르게 증량'은 이 몸에 거짓말(12/1)
   if (s === 'bulk' && muscleDim(sex, start.nffmi) < BULK_MIN_DIM) return { ok: false, reason: '근육이 더 붙기 어려운 몸이라 더 먹으면 대부분 지방이 돼요' };
@@ -533,14 +548,23 @@ export interface CardProject extends Project {
 }
 
 /**
- * 근육이 이미 많은 몸의 증량 카드 — 몇 달을 해도 체중이 거의 안 는다(84kg → 12개월 84.4kg). 목표를 부풀리지 않고
- * 변화가 작다고 정직하게 말한다(12/1 클라이언트 검수 · 사용자 결정 "정직하게 말하기").
+ * 증량 카드의 체중 변화가 작을 때 — 목표를 부풀리지 않고 변화가 작다고 정직하게 말한다(12/1 클라이언트 검수 · 사용자 결정 "정직하게 말하기").
+ * 이유는 엔진이 실제로 느리게 잡은 까닭만 말한다(12/22 실기기 S2 — 근육 '적은 편' 몸에 '이미 근육이 많은 편이라'가 붙었다):
+ *  · 근육 칸 M3 이상(결과 화면 근육량 '많은 편' 이상, 같은 칸 판정) → 근육이 많아 더디게 붙는다(muscleDim)
+ *  · 그 밖에 경력 중급 · 상급 → 경력이 쌓일수록 근육이 붙는 속도가 느리다(GAIN 표: 성별 × 경력)
+ *  · 둘 다 아니면 이유 없이 숫자만
  */
 export const SMALL_GAIN_KG = 1.5;
-function gainNote(isCut: boolean, dKg: number, months: number, fit: CardFit): CardFit {
+export type GainWhy = 'muscle' | 'level' | null;
+export const gainWhyOf = (sex: Sex, start: BodyComp, level: Level): GainWhy =>
+  parseCell(toCell(sex, start.bfPct, start.nffmi)).m >= 3 ? 'muscle' : level >= 2 ? 'level' : null;
+function gainNote(isCut: boolean, dKg: number, months: number, fit: CardFit, why: GainWhy = 'muscle'): CardFit {
   if (isCut || !fit.ok || dKg >= SMALL_GAIN_KG) return fit;
-  const k = Math.max(0, Math.round(dKg * 10) / 10);
-  return { ...fit, note: `이미 근육량이 많은 편이라 ${months}개월에 +${k.toFixed(1)}kg 정도예요. 체중 변화는 작아요` };
+  const k = Math.max(0, Math.round(dKg * 10) / 10).toFixed(1);
+  const note = why === 'muscle' ? `이미 근육량이 많은 편이라 ${months}개월에 +${k}kg 정도예요. 체중 변화는 작아요`
+    : why === 'level' ? `운동 경력이 쌓일수록 근육이 천천히 붙어서 ${months}개월에 +${k}kg 정도예요. 체중 변화는 작아요`
+    : `${months}개월에 +${k}kg 정도예요. 체중 변화는 작아요`;
+  return { ...fit, note };
 }
 
 const nutCtxOf = (ctx: ProjectCtx): NutritionCtx => ({
@@ -574,6 +598,8 @@ export function buildCards(ctx: ProjectCtx, nameFor?: (cell: string) => string):
     reason: startBmi < UNDERWEIGHT_BMI ? '지금 저체중이라 감량은 권하지 않아요' : '지금 체중에서 더 빼면 저체중에 가까워져요',
   };
   const young = youngForFastCut(ctx.age);
+  const youthBulk = youthBulkBlocked(ctx.sex, ctx.start, ctx.age, ctx.heightCm);
+  const why = gainWhyOf(ctx.sex, ctx.start, ctx.level);
   const recEff: Strategy = (noRoom || cutBlocked || lowCutRoom(ctx.sex, ctx.start, ctx.heightCm)) && STRATEGY[rec].phase === 'cut' ? 'leanmass'
     // 성장기는 최대 감량을 절대 1순위로 내지 않는다 — 근육 유지 감량으로(12/21 대표 결정)
     : (fastSame || young) && rec === 'cut_fast' ? 'cut' : rec;
@@ -614,6 +640,7 @@ export function buildCards(ctx: ProjectCtx, nameFor?: (cell: string) => string):
       recommended: sId === recEff,
       fit: gainNote(isCut, pt.weightKg - first.weightKg, months, isCut && cutBlocked ? cutBlock
         : sId === 'cut_fast' && young ? youthBlock()
+        : sId === 'bulk' && youthBulk ? youthBulkBlock()
         : isCut && noRoom
         ? { ok: false, reason: '하루 칼로리를 더 줄일 여유가 없어요(기초대사량 아래)' }
         // 뺄 여유가 없는 몸은 '감량 먼저'가 거짓이 된다 — 체중은 두고 근육을 채우는 린매스업이 맞는 카드
@@ -621,7 +648,7 @@ export function buildCards(ctx: ProjectCtx, nameFor?: (cell: string) => string):
           ? { ok: true }
         : sId === 'cut_fast' && fastSame && strategyFit(ctx.sex, ctx.start, sId, ctx.heightCm).ok
           ? { ok: false, reason: '하루 칼로리를 더 줄이면 기초대사량 아래라, 근육 유지 감량과 같은 속도예요' }
-          : strategyFit(ctx.sex, ctx.start, sId, ctx.heightCm)),
+          : strategyFit(ctx.sex, ctx.start, sId, ctx.heightCm), why),
       nutrition: phaseNutrition(st.phase, {
         sex: ctx.sex, age: ctx.age, heightCm: ctx.heightCm, weightKg: first.weightKg, days: ctx.days, level: ctx.level,
         nffmi: first.nffmi,
@@ -782,6 +809,7 @@ export function planTarget(ctx: ProjectCtx, ask: TargetAsk): TargetPlan | null {
     fit: dir === 'cut' && bmiOf(w0, ctx.heightCm) < CUT_MIN_BMI + 0.5
       ? { ok: false, block: true, reason: bmiOf(w0, ctx.heightCm) < UNDERWEIGHT_BMI ? '지금 저체중이라 감량은 권하지 않아요' : '지금 체중에서 더 빼면 저체중에 가까워져요' }
       : strategy === 'cut_fast' && youngForFastCut(ctx.age) ? youthBlock()
+      : strategy === 'bulk' && youthBulkBlocked(ctx.sex, ctx.start, ctx.age, ctx.heightCm) ? youthBulkBlock()
       : strategyFit(ctx.sex, ctx.start, strategy, ctx.heightCm),
     nutrition: phaseNutrition(st.phase, {
       sex: ctx.sex, age: ctx.age, heightCm: ctx.heightCm, weightKg: first.weightKg, days: ctx.days, level: ctx.level,

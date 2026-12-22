@@ -21,6 +21,7 @@ import { useOnboardDraft } from '../../src/stores/onboardDraft';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { PRODUCTS, TRIAL_DAYS } from '../../src/config/entitlements';
 import { OFFER_LABEL, waitlistOffer } from '../../src/utils/waitlistOffer';
+import { proStartLine } from '../../src/utils/proStartLine';
 import { saveOnboarding, saveProfile } from '../../src/services/authService';
 import { SaveTimeout } from '../../src/services/workoutService';
 import { recordProfileWeight } from '../../src/services/profileWeight';
@@ -61,6 +62,7 @@ export default function ProjectsScreen() {
   const setPlan = useAppStore((st) => st.setPlan);
   const setProfile = useAppStore((st) => st.setProfile);
   const { pro, sub } = useEntitlement();
+  const isAdmin = user?.role === 'admin';
   const [picked, setPicked] = useState<string | null>(null);
   // 5번째 선택지 — 내 목표로 정하기(무게 · 기간)
   const [target, setTarget] = useState<{ plan: TargetPlan; ask: TargetAsk } | null>(null);
@@ -99,8 +101,9 @@ export default function ProjectsScreen() {
   const wl = pro ? null : waitlistOffer(sub);
   const monthly = PRODUCTS.find((p) => p.id === 'mt_pro_monthly') ?? PRODUCTS[0];
   const yearly = PRODUCTS.find((p) => p.id === 'mt_pro_yearly');
+  // 관리자는 구독이 만료여도 권한이 열린다 — 그땐 '구독 중이라'가 아니라 관리자라서라고 말한다(표시만, 12/22 실기기)
   const priceLine = pro
-    ? '구독 중이라 추가 결제 없이 시작해요'
+    ? proStartLine(sub, isAdmin)
     : wl
     ? tx('대기자 혜택 {OFFER_LABEL} 무료 후 월 {replace}원', { OFFER_LABEL: OFFER_LABEL[wl], replace: monthly.price.replace('₩', '') })
     : trial
