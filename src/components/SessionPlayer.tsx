@@ -33,6 +33,7 @@ import { plural, t as tx, tr } from '../i18n';
 import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
 import { prefsOf, restFor, REST_FALLBACK, REST_STEP } from '../utils/restPref';
 import { sessionBackAction } from '../utils/sessionBack';
+import { usePathname } from 'expo-router';
 
 /** 휴식 종료 알림 — 네이티브는 진동, 웹은 지원 브라우저에서만 */
 function buzz() {
@@ -381,9 +382,14 @@ const SessionBody = memo(function SessionBody() {
   const closeRef = useRef<() => void>(() => {});
   const backState = useRef({ picker: false, saving: false });
   backState.current = { picker: !!picker, saving };
+  // 탭 화면 위에 다른 화면(알림으로 연 설정 등)이 떠 있으면 그 화면이 뒤로 가기를 받게 — 운동 나가기 창을 띄우지 않는다(12/22 검수 S3-1)
+  const pathname = usePathname();
+  const onTabs = useRef(true);
+  onTabs.current = pathname.startsWith('/tabs');
   useEffect(() => {
     if (!session) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!onTabs.current) return false;
       const act = sessionBackAction(backState.current);
       if (act === 'closePicker') setPicker(null);
       else if (act === 'askClose') closeRef.current();
