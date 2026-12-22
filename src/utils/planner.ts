@@ -5,6 +5,8 @@ import mediaSnapshot from '../data/mediaManifest.json';
 import { routineById } from '../data/routines';
 import { FocusPart, Plan, PlanDay, UserProfile } from '../types';
 import { t as tx } from '../i18n';
+// 같은 종목뿐 아니라 사실상 같은 동작(다이아몬드 푸시업 · 다이아몬드 푸시업(삼두) 등)도 그날 하나만(12/22 실기기 r04)
+import { hasSimilar } from './planAddons';
 
 // ─── 시드 난수 (재생성 시마다 다른 구성) ───────────────────────────────────
 function mulberry32(seed: number) {
@@ -98,7 +100,7 @@ function templateDays(templates: DayTemplate[], o: TplOpts): PlanDay[] {
     // 주 3일을 골랐는데 2일만 나옴). 맨몸 종목으로 채우고, 원래 종목이 하나도 없던 날은 '맨몸 전신' 날로 바꾼다.
     if (o.place === 'home' && ids.length < 3) {
       const empty = ids.length === 0;
-      const fill = (empty ? BW_FULL_DAY : BW_FILL).filter((id) => !ids.includes(id) && (!o.kit || canDo(id, o.kit)) && !(LUMBAR.has(id) && lumbar));
+      const fill = (empty ? BW_FULL_DAY : BW_FILL).filter((id) => !hasSimilar(ids, id) && (!o.kit || canDo(id, o.kit)) && !(LUMBAR.has(id) && lumbar));
       for (const id of fill) {
         if (ids.length >= Math.min(o.perDay, empty ? 5 : 4)) break;
         ids.push(id);
@@ -133,7 +135,7 @@ function fillShortDays(days: PlanDay[], templates: DayTemplate[], o: TplOpts): P
     const order = empty ? ['legs', 'chest', 'back', 'abs'] : [...dayParts.filter((x) => !has(x)), ...dayParts.filter(has), 'abs'];
     const okBw = (id: string) => {
       const e = exById(id);
-      return !!e && !ids.includes(id) && e.pl.includes(o.place) && !DANGER.has(id) && canDo(id, o.kit!)
+      return !!e && !hasSimilar(ids, id) && e.pl.includes(o.place) && !DANGER.has(id) && canDo(id, o.kit!)
         && e.lv <= Math.min(o.level, 2) && !(LUMBAR.has(id) && lumbar);
     };
     for (let guard = 0; ids.length < need && guard < 4; guard++) {
@@ -185,7 +187,7 @@ function addFocus(days: PlanDay[], focus: FocusPart[] | undefined, place: Place,
     if (!day) continue;
     const pick = (place === 'home' ? spec.home : spec.gym)
       // 입문(레벨 1)에게 상급(lv3) 보조 종목은 붙이지 않는다 — 케이블 없는 헬스장 + 복부에 행잉 레그레이즈가 들어갔다(12/21 전수 테스트)
-      .find((id) => !day.ids.includes(id) && exById(id)?.pl.includes(place) && (!kit || canDo(id, kit)) && !(level === 1 && (exById(id)?.lv ?? 1) >= 3));
+      .find((id) => !hasSimilar(day.ids, id) && exById(id)?.pl.includes(place) && (!kit || canDo(id, kit)) && !(level === 1 && (exById(id)?.lv ?? 1) >= 3));
     if (pick) day.ids.push(pick);
   }
   return out;
