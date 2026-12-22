@@ -2466,5 +2466,11 @@
  "코치가 답을 만들지 못했어요. 잠시 뒤 다시 보내 주세요.": "The coach couldn't put together a reply. Please resend in a moment.",
  "{mmss} 했어요. 가입 없이 둘러보는 중이라 기록은 남지 않아요.": "You did {mmss}. You're browsing without an account, so this won't be saved to your log.",
  "끝내기": "Finish",
- "가입 없이 둘러보는 중이라 타이머만 돌아가요. 기록은 가입한 뒤부터 남아요.": "You're browsing without an account, so only the timer runs. Your workouts are logged once you sign up."
+ "가입 없이 둘러보는 중이라 타이머만 돌아가요. 기록은 가입한 뒤부터 남아요.": "You're browsing without an account, so only the timer runs. Your workouts are logged once you sign up.",
+ "성장기에 살이 더 붙기 쉬운 몸이라 벌크업은 권하지 않아요": "You're still growing and your body puts on fat easily right now, so a bulk isn't recommended",
+ "지금은 살이 더 붙기 쉬워요. 감량을 먼저 권해요": "You'd put on fat easily right now. We recommend a cut first",
+ "관리자 계정이라 결제 없이 시작해요": "This is an admin account, so you start without paying",
+ "몸무게나 성별이 바뀌어서 예전 허리 {cm}cm 는 비웠어요. 지금 다시 재서 넣어 주세요.": "Your weight or sex changed, so we cleared your old waist ({cm} cm). Please measure again and enter it.",
+ "지난번에 고른 기구가 그대로 골라져 있어요. 지금과 다르면 바꿔 주세요.": "The equipment you picked last time is still selected. Change it if it's different now.",
+ "빼고 싶은 음식은 지난번에 적은 값이에요. 지금도 맞는지 확인해 주세요.": "The foods to avoid are what you entered last time. Check they're still right."
 }

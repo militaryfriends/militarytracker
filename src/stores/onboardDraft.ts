@@ -28,6 +28,18 @@ export const DEFAULT_PROFILE: UserProfile = {
   food: 'convenience', allergy: '',
 };
 
+/**
+ * 다시 하기 · 다시 계산(저장된 프로필로 채운 흐름)이 처음 채운 값 — 사용자가 그대로 넘기면 예전 값으로 계산되는 것을 막는 데 쓴다(12/22 실기기 S2).
+ * 몸 치수(허리)는 체중 · 성별이 바뀌면 비우고 예전 값을 알려 준다, 기구 · 빼고 싶은 음식은 그대로 두고 '지난번 값'이라고 알려 준다.
+ */
+export interface PrevValues {
+  sex: UserProfile['sex'];
+  weight: string;
+  waist: string;
+  equip: string[] | null;
+  allergy: string;
+}
+
 interface DraftState {
   profile: UserProfile;
   waist: string;
@@ -46,10 +58,14 @@ interface DraftState {
   localPlan: Plan | null;
   /** 마이 탭 "온보딩 처음부터 다시 하기" — 가입한 사용자지만 거절해도 처음 가입처럼 루틴을 새로 정한다 */
   restart: boolean;
+  /** 저장된 프로필로 채웠을 때의 값(처음 가입이면 null) */
+  prev: PrevValues | null;
+  /** 체중 · 성별이 바뀌어 비운 예전 허리 값 — 허리 칸 아래에 '예전 값'으로 보인다 */
+  oldWaist: string | null;
 
   patch: (p: Partial<Omit<DraftState, 'patch' | 'reset' | 'setProfile'>>) => void;
   setProfile: <K extends keyof UserProfile>(k: K, v: UserProfile[K]) => void;
-  reset: (seed?: Partial<Pick<DraftState, 'profile' | 'waist' | 'pick' | 'restart' | 'resume' | 'bodyWay'>>) => void;
+  reset: (seed?: Partial<Pick<DraftState, 'profile' | 'waist' | 'pick' | 'restart' | 'resume' | 'bodyWay' | 'prev'>>) => void;
 }
 
 const empty = () => ({
@@ -63,6 +79,8 @@ const empty = () => ({
   seeded: false,
   localPlan: null,
   restart: false,
+  prev: null as PrevValues | null,
+  oldWaist: null as string | null,
 });
 
 export const useOnboardDraft = create<DraftState>()((set) => ({

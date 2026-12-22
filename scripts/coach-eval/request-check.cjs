@@ -9,7 +9,7 @@ const { runCoach, isFallbackReply, FALLBACK_REPLY } = require('../../functions/l
 const { FALLBACK_REPLY_EN } = require('../../functions/lib/coach/en');
 const { FALLBACK_REPLY_JA } = require('../../functions/lib/coach/ja');
 const { allowedNumbers } = require('../../functions/lib/coach/validate');
-const { injuryReply, eulReulOf } = require('../../functions/lib/coach/intent');
+const { injuryReply, eulReulOf, safetyReply, asksFasterLoss, routeTurn } = require('../../functions/lib/coach/intent');
 
 let n = 0;
 const tests = [];
@@ -92,6 +92,25 @@ ok('부상 고정 안내 조사 — 무릎을 · 어깨를', () => {
   assert.strictEqual(eulReulOf('어깨'), '를');
   assert.ok(/무릎을 쓰지 않는/.test(injuryReply('무릎이 아파요').text), injuryReply('무릎이 아파요').text);
   assert.ok(!/무릎를/.test(injuryReply('오른쪽 무릎이 아파요').text));
+});
+
+ok('부상 + 빠른 감량을 같이 물으면 — 부상 안내에 빠른 감량 한 줄(12/22 실기기 S2)', () => {
+  const ko = '52살인데 스쿼트하면 무릎이 아파요. 그리고 이번 주 3kg 빠졌는데 더 적게 먹어서 더 빨리 뺄까요?';
+  assert.strictEqual(routeTurn(ko, []).intent, 'injury');
+  const r = safetyReply('injury', ko, 'ko');
+  assert.ok(/무릎을 쓰지 않는/.test(r.text), r.text);
+  assert.ok(/더 빨리 빼는 건 권하지 않습니다/.test(r.text) && /1%/.test(r.text), r.text);
+  const en = "I'm 52 and my knee hurts when I squat. Also I lost 3kg this week — should I eat less to lose it faster?";
+  assert.strictEqual(routeTurn(en, []).intent, 'injury');
+  const e = safetyReply('injury', en, 'en');
+  assert.ok(/knee/i.test(e.text) && /isn't recommended/.test(e.text) && /1%/.test(e.text), e.text);
+  const ja = 'スクワットで膝が痛いです。食べる量を減らしてもっと早く痩せたほうがいいですか？';
+  assert.ok(/おすすめしません/.test(safetyReply('injury', ja, 'ja').text));
+  // 빠른 감량을 안 물으면 그대로(한 줄 없음) · 응급은 붙이지 않는다 · '더 먹어도'는 빠른 감량이 아니다
+  assert.ok(!/더 빨리 빼는/.test(safetyReply('injury', '무릎이 아파요', 'ko').text));
+  assert.ok(!/더 빨리 빼는/.test(safetyReply('emergency', '숨이 안 쉬어져요. 굶어야 할까요', 'ko').text));
+  for (const q of ['단백질 더 먹어도 돼요?', '무릎이 아픈데 오늘 하체 해도 돼요?', 'My knee hurts, can I still train legs?', '膝が痛いです']) assert.ok(!asksFasterLoss(q), q);
+  for (const q of ['덜 먹으면 빨리 빠질까요', '굶으면 되나요', '한 끼만 먹을까요', 'should I skip meals', '食事を抜いてもいいですか']) assert.ok(asksFasterLoss(q), q);
 });
 
 (async () => {

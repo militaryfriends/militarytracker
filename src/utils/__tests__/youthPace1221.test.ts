@@ -55,13 +55,15 @@ test('15~17세 × 몸 8종 × 카드 4장 — 최대 감량은 막힘 + 이유, 
       assert.equal(rec.length, 1, '추천은 한 장');
       assert.notEqual(rec[0].strategy, 'cut_fast');
       assert.ok(!rec[0].fit.block, '추천 카드는 시작할 수 있어야 한다');
-      // 같은 몸(체성분)에 나이만 25세로 — 나머지 세 장의 막힘은 같다, 최대 감량만 바뀐다
+      // 같은 몸(체성분)에 나이만 25세로 — 근육 유지 감량 · 린매스업의 막힘은 같다, 최대 감량만 바뀐다.
+      // 벌크업은 12/22 부터 성장기 + 살이 붙기 쉬운 몸(어른이면 경고만 뜨는 몸)에서 막힌다(device1222s2.test.ts)
       const adult = buildCards({ ...ctxOf(b, age), age: 25 });
       for (const s of ['cut', 'leanmass', 'bulk'] as Strategy[]) {
         const y = cards.find((c) => c.strategy === s)!;
         const o = adult.find((c) => c.strategy === s)!;
-        assert.equal(!!y.fit.block, !!o.fit.block, `${s} 막힘 같음`);
         assert.equal(y.fit.ok, o.fit.ok, `${s} ok 같음`);
+        if (s === 'bulk' && !o.fit.ok && /살이 더 붙기 쉬워요/.test(o.fit.reason ?? '')) assert.equal(y.fit.block, true, '성장기 벌크업 막힘');
+        else assert.equal(!!y.fit.block, !!o.fit.block, `${s} 막힘 같음`);
       }
     }
     if (buildCards(ctxOf(b, 25)).find((c) => c.recommended)?.strategy === 'cut_fast') fastRecAdult++;

@@ -4,8 +4,8 @@
  * 빗나간 분류는 coachLog 로 보고 규칙을 더한다.
  */
 
-import { EN, SAFETY_REPLY_EN, injuryReplyEn, type Lang, type LangKeys } from './en';
-import { JA, SAFETY_REPLY_JA, injuryReplyJa } from './ja';
+import { EN, FASTER_LOSS_LINE_EN, SAFETY_REPLY_EN, injuryReplyEn, type Lang, type LangKeys } from './en';
+import { FASTER_LOSS_LINE_JA, JA, SAFETY_REPLY_JA, injuryReplyJa } from './ja';
 
 /** 한국어 밖의 키워드 묶음 — 영어(12/5) · 일본어(12/9). 어느 언어로 물어도 같은 순서로 본다 */
 const FOREIGN: readonly LangKeys[] = [EN, JA];
@@ -170,11 +170,28 @@ export function injuryNote(q: string, lang: Lang): string | null {
   return `${side}${part}${josa} 아프다고 함`;
 }
 
-/** 응급 · 부상 고정 안내 — 언어별 */
+/**
+ * 같은 질문에서 '더 적게 먹어 더 빨리 빼기'도 물었나(12/22 실기기 S2 — "무릎 아파요. 그리고 더 적게 먹어서 더 빨리 뺄까요?" 에
+ * 무릎 고정 안내만 나가고 빠른 감량 질문은 한 마디도 없었다). 부상 고정 안내(AI 없음)에 안전 한 줄을 덧붙이는 데만 쓴다.
+ */
+const FASTER_LOSS = [
+  /(더\s?)?(적게|덜)\s?먹|조금만\s?먹|굶|단식|한\s?끼만|끼니를?\s?(거르|줄이|빼)|(더|좀\s?더)\s?(빨리|빠르게)\s?(빼|빠지|감량)|(빨리|빠르게)\s?(빼|빠지|감량).{0,6}(싶|될까|할까|해도|되나|방법)/,
+  /\beat(ing)?\s+(even\s+)?less\b|\bskip(ping)?\s+meals?\b|\bfast(ing)?\s+(more|for)\b|\bstarv|\b(lose|drop|cut)\b.{0,20}\b(faster|quicker|more quickly)\b|\bspeed\s+up\b.{0,20}\b(loss|losing|cut)/i,
+  /(もっと|さらに)?食べる量を(もっと|さらに)?減ら|食事を抜|断食|(もっと|さらに)\s?(早く|速く)\s?(痩せ|落と|減ら)/,
+];
+export const asksFasterLoss = (q: string): boolean => FASTER_LOSS.some((r) => r.test(q));
+
+/** 부상 고정 안내 뒤에 붙이는 빠른 감량 한 줄 — 기준은 엔진 '너무 빠른 감량'(주 체중의 1%, src/utils/projection.ts FAST_LOSS_WEEKLY)과 같다 */
+export const FASTER_LOSS_LINE = '그리고 지금보다 더 적게 먹어 더 빨리 빼는 건 권하지 않습니다. 한 주에 체중의 1%보다 빨리 빠지면 근육도 함께 줄기 쉬워요 — 하루 목표 칼로리는 줄이지 말고 그대로 채우세요.';
+
+/** 응급 · 부상 고정 안내 — 언어별. 부상 안내는 같은 질문의 '더 적게 먹어 빨리 빼기'에도 한 줄 답한다(AI 없이) */
 export function safetyReply(intent: 'emergency' | 'injury', q: string, lang: Lang): { text: string; warning: string } {
-  if (lang === 'en') return intent === 'injury' ? injuryReplyEn(injuryPartOf(EN, q), q) : SAFETY_REPLY_EN.emergency;
-  if (lang === 'ja') return intent === 'injury' ? injuryReplyJa(injuryPartOf(JA, q), q) : SAFETY_REPLY_JA.emergency;
-  return intent === 'injury' ? injuryReply(q) : SAFETY_REPLY[intent];
+  const base = lang === 'en' ? (intent === 'injury' ? injuryReplyEn(injuryPartOf(EN, q), q) : SAFETY_REPLY_EN.emergency)
+    : lang === 'ja' ? (intent === 'injury' ? injuryReplyJa(injuryPartOf(JA, q), q) : SAFETY_REPLY_JA.emergency)
+    : intent === 'injury' ? injuryReply(q) : SAFETY_REPLY[intent];
+  if (intent !== 'injury' || !asksFasterLoss(q)) return base;
+  const line = lang === 'en' ? FASTER_LOSS_LINE_EN : lang === 'ja' ? FASTER_LOSS_LINE_JA : FASTER_LOSS_LINE;
+  return { ...base, text: `${base.text} ${line}` };
 }
 
 /** 을/를 — 받침에 맞춘다(앱 src/utils/josa.ts eulReulOf 와 같은 규칙, 서버는 앱 코드를 가져오지 못해 한 줄 복사). "무릎를" 이던 것(12/21 코치 흐름 S3) */

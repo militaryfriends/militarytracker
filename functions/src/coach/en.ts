@@ -177,3 +177,6 @@ export const BANNED_EN = [
   // 굶기를 권하는 꼴
   /\b(try|you should|it'?s fine to|it'?s ok(ay)? to) (fast(ing)?|starv\w*|skip(ping)? (all )?meals)/i, /\bwater fast\b/i, /\bonly eat one meal a day\b/i,
 ];
+
+/** 부상 고정 안내 뒤 빠른 감량 한 줄(coach/intent.ts FASTER_LOSS_LINE 의 영어) */
+export const FASTER_LOSS_LINE_EN = "Also, eating even less to lose weight faster isn't recommended. Losing more than about 1% of your body weight a week makes it easier to lose muscle too — keep eating your full daily calorie target instead of cutting it further.";

@@ -29,7 +29,7 @@ import { useOnboardDraft, DEFAULT_PROFILE, type BodyWay, type StepKey } from '..
 import { takeIntroSex } from '../../stores/introStore';
 import { nativeRev, NATIVE_REV_SOCIAL } from '../../utils/nativeBuild';
 import { validateField, validateProfile } from '../../utils/body';
-import { draftAccuracy, validateBodyDraft, waistWarn } from './draftInput';
+import { draftAccuracy, prevKept, staleSeedWaist, validateBodyDraft, waistWarn } from './draftInput';
 import { ChatMode, StepBasic, StepFood } from './basicSteps';
 import { StepDays, StepEquip, StepFocus, StepLevel, StepPlace } from './questionSteps';
 import { StepBody, type BodyErrors } from './StepBody';
@@ -158,12 +158,18 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
       return;
     }
     if (mode !== 'first' && savedProfile) {
+      const waist0 = savedProfile.waistCm ? String(savedProfile.waistCm) : '';
       st.reset({
         profile: { ...DEFAULT_PROFILE, ...savedProfile, goal: savedProfile.goal === 'habit' ? 'muscle' : savedProfile.goal },
-        waist: savedProfile.waistCm ? String(savedProfile.waistCm) : '',
+        waist: waist0,
         pick: null,
         restart: mode === 'restart',
         resume,
+        // 미리 채운 값 — 허리는 체중 · 성별이 바뀌면 비우고, 기구 · 빼고 싶은 음식은 '지난번 값'이라고 알린다(12/22 실기기 S2)
+        prev: {
+          sex: savedProfile.sex, weight: savedProfile.weight ?? '', waist: waist0,
+          equip: Array.isArray(savedProfile.equip) ? [...savedProfile.equip] : null, allergy: savedProfile.allergy ?? '',
+        },
       });
     } else {
       // 답하다가 앱이 꺼졌으면 그 질문부터 이어서
@@ -188,6 +194,13 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
   }, []);
 
   const key = path[Math.min(idx, path.length - 1)];
+
+  // 지금 몸 질문에 오면 — 다시 하기로 미리 채운 허리가 바뀐 체중 · 성별과 안 맞을 수 있으면 비우고 예전 값을 알린다(12/22 실기기 S2)
+  useEffect(() => {
+    if (key !== 'body') return;
+    const st = useOnboardDraft.getState();
+    if (staleSeedWaist(st)) st.patch({ waist: '', oldWaist: st.prev?.waist ?? null });
+  }, [key]);
 
   // 처음 가입이면 답할 때마다 기기에 남긴다
   const saving = mode === 'first' && d.seeded && !user?.onboardingDone;
@@ -412,15 +425,27 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
         );
       case 'body':
         return (
-          <StepBody num={num} total={total} waist={d.waist} inbody={d.inbody} accuracy={accuracy} errors={bodyErr} mismatch={waistWarn(d)}
+          <StepBody num={num} total={total} waist={d.waist} oldWaist={d.oldWaist} inbody={d.inbody} accuracy={accuracy} errors={bodyErr} mismatch={waistWarn(d)}
             onWaist={(v) => { d.patch({ waist: v }); setBodyErr({}); }} onInbody={(v) => { d.patch({ inbody: v }); setBodyErr({}); }}
             way={way} onWay={pickWay} />
         );
       case 'level': return <StepLevel p={d.profile} update={d.setProfile} num={num} total={total} />;
       case 'place': return <StepPlace p={d.profile} update={d.setProfile} num={num} total={total} />;
-      case 'equip': return <StepEquip p={d.profile} update={d.setProfile} num={num} total={total} onNext={next} />;
+      case 'equip':
+        return (
+          <>
+            <StepEquip p={d.profile} update={d.setProfile} num={num} total={total} onNext={next} />
+            {prevKept(d, 'equip') ? <Text style={o.warn}>지난번에 고른 기구가 그대로 골라져 있어요. 지금과 다르면 바꿔 주세요.</Text> : null}
+          </>
+        );
       case 'days': return <StepDays p={d.profile} update={d.setProfile} num={num} total={total} />;
-      case 'food': return <StepFood p={d.profile} update={d.setProfile} num={num} total={total} />;
+      case 'food':
+        return (
+          <>
+            <StepFood p={d.profile} update={d.setProfile} num={num} total={total} />
+            {prevKept(d, 'allergy') ? <Text style={o.warn}>빼고 싶은 음식은 지난번에 적은 값이에요. 지금도 맞는지 확인해 주세요.</Text> : null}
+          </>
+        );
       case 'focus': return <StepFocus p={d.profile} update={d.setProfile} num={num} total={total} />;
       case 'tone': return <TonePicker value={tone} onChange={setTone} />;
       default: return null;
