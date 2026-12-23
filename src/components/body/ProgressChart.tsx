@@ -1,5 +1,5 @@
 /**
- * 진행률 그래프 — 예상 체중(점선) vs 실제 체중(점 · 실선), 단계(감량 · 린매스업 · 유지) 띠, 오늘 선.
+ * 진행률 그래프 — 예상 체중(점선) vs 실제 체중(점 · 실선), 단계(감량 · 린매스업/벌크업 · 유지) 띠, 오늘 선.
  * 대표 피드백 10/31 5절 "진행률 보기(체크인 기록과 단계 그래프)". 축은 하나(체중 kg) — 체지방은 아래 표가 맡는다.
  * 색만으로 구분하지 않는다: 예상 = 점선, 실제 = 실선 + 점, 체크인 = 큰 점. 범례를 늘 붙인다.
  */
@@ -9,7 +9,7 @@ import { Text } from '../Text';
 import Svg, { Circle, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { colors, themed, useThemeMode } from '../../theme';
 import type { BodyProject, Checkin, WeightRecord } from '../../types';
-import { PHASE_LABEL, kg } from './format';
+import { phaseLabel, kg } from './format';
 import { expectedKgAt } from './progress';
 import { t as tx, tr } from '../../i18n';
 
@@ -84,7 +84,7 @@ export function ProgressChart({ project, checkins, weights }: {
               const x1 = x(Math.min(months, ph.to));
               return x1 - x0 > 44 ? (
                 <SvgText key={`t-${ph.from}`} x={x0 + 4} y={PAD.t - 6} fontSize={10} fontWeight="700" fill={colors.muted}>
-                  {tr(PHASE_LABEL[ph.phase])}
+                  {tr(phaseLabel(ph.phase, project.strategy))}
                 </SvgText>
               ) : null;
             })}
