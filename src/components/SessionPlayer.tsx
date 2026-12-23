@@ -137,6 +137,9 @@ function RestBox({ completedSets, setCount, exId, baseRest, myRest, nextLabel, o
   const { width: winW } = useScreenSize();
   // 좁은 폰(360 이하 · 폴드 커버 화면) · 글자 크게 설정에서는 고리를 뺀다 — 고리까지 넣으면 '건너뛰기'가 칸 밖으로 나간다(12/24 대표 폰)
   const ring = restRingFits(winW, PixelRatio.getFontScale());
+  // 320 폭(작은 폰)에서는 버튼 여백도 줄인다 — 글자가 '−15…' 로 잘렸다(12/24 독립 검수)
+  const skipBtn = winW < 350 ? [s.skipBtn, s.skipBtnTight] : s.skipBtn;
+  const skipTxt = winW < 350 ? [s.skipTxt, s.skipTxtTight] : s.skipTxt;
   return (
     <View style={[s.restBox, rest > 0 && s.restBoxOn]}>
       {rest > 0 ? (
@@ -153,14 +156,14 @@ function RestBox({ completedSets, setCount, exId, baseRest, myRest, nextLabel, o
             </View>
           </View>
           <View style={s.restBtns}>
-            <PressableScale style={s.skipBtn} onPress={() => onNudge(-REST_STEP, rest)} accessibilityRole="button" accessibilityLabel={tx('휴식 15초 줄이기')}>
-              <Text style={s.skipTxt} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.15}>−15초</Text>
+            <PressableScale style={skipBtn} onPress={() => onNudge(-REST_STEP, rest)} accessibilityRole="button" accessibilityLabel={tx('휴식 15초 줄이기')}>
+              <Text style={skipTxt} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.15}>−15초</Text>
             </PressableScale>
-            <PressableScale style={s.skipBtn} onPress={() => onNudge(REST_STEP, rest)} accessibilityRole="button" accessibilityLabel={tx('휴식 15초 늘리기')}>
-              <Text style={s.skipTxt} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.15}>+15초</Text>
+            <PressableScale style={skipBtn} onPress={() => onNudge(REST_STEP, rest)} accessibilityRole="button" accessibilityLabel={tx('휴식 15초 늘리기')}>
+              <Text style={skipTxt} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.15}>+15초</Text>
             </PressableScale>
-            <PressableScale style={s.skipBtn} onPress={onSkip} accessibilityRole="button" accessibilityLabel={tx('휴식 건너뛰기')}>
-              <Text style={s.skipTxt} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.15}>건너뛰기</Text>
+            <PressableScale style={skipBtn} onPress={onSkip} accessibilityRole="button" accessibilityLabel={tx('휴식 건너뛰기')}>
+              <Text style={skipTxt} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.15}>건너뛰기</Text>
             </PressableScale>
           </View>
         </>
@@ -195,13 +198,17 @@ function PadRestBar({ completedSets, setCount, nextLabel, onNudge, onSkip }: {
 }) {
   useThemeMode();
   const { rest, total } = useContext(RestCtx);
+  // 좁은 폰(350 미만)은 고리를 뺀다 — '다음 1세트'가 "다음…" 으로 잘렸다(12/24 화면 검사, 320 폭). 남은 시간은 숫자로 본다
+  const { width: winW } = useScreenSize();
   return (
     <View style={[s.padRest, rest > 0 && s.padRestOn]}>
       {rest > 0 ? (
         <>
-          <View style={s.padRestRing}>
-            <ProgressRing size={28} stroke={3.5} color={colors.ink} progress={total ? rest / total : 0} animate={false} />
-          </View>
+          {winW >= 350 ? (
+            <View style={s.padRestRing}>
+              <ProgressRing size={28} stroke={3.5} color={colors.ink} progress={total ? rest / total : 0} animate={false} />
+            </View>
+          ) : null}
           <Text noTr style={s.padRestTime} maxFontSizeMultiplier={1.2}
             accessibilityLabel={[fmtClock(rest), nextLabel].join(' · ')}>{fmtClock(rest)}</Text>
           <Text noTr style={s.padRestLabel} numberOfLines={1}>{nextLabel}</Text>
@@ -367,6 +374,8 @@ const SessionBody = memo(function SessionBody() {
   // 숫자판이 떴는데 영상 자리가 너무 좁으면(작은 폰) 영상을 작은 칸으로 접는다 — 아래 effect
   const padSmall = kb && rawMedia < PAD_MIN_MEDIA;
   const mediaSize = Math.max(PAD_MIN_MEDIA, rawMedia);
+  // 영상이 작으면(작은 폰 320x640 에서 180 쯤) 겹친 칸에 '종목 교체' 버튼까지 두면 제목 자리가 65 뿐이라 잘렸다 — 버튼을 영상 오른쪽 위로 올린다
+  const metaTight = mediaSize < 220;
   travel.current = Math.max(1, mediaSize - COMPACT_H);
   const thumbK = THUMB / mediaSize;
   const boxAnim = useAnimatedStyle(() => ({
@@ -413,6 +422,14 @@ const SessionBody = memo(function SessionBody() {
     // 숫자판이 뜨며 칸 크기가 바뀐 다음 프레임에 맞춘다
     setTimeout(() => setsRef.current?.scrollTo({ y: Math.max(0, (rowY.current[si] ?? 0) - 36), animated: true }), 60);
   };
+  // 종목이 바뀌면 세트 목록을 그 종목의 '다음에 할 줄'로 — 앞 종목에서 내려 둔 스크롤이 남아, 큰 버튼은 '1세트 기록하기'인데
+  // 1세트 줄이 가려져 있었다(12/24 독립 검수)
+  useEffect(() => {
+    const ex = useAppStore.getState().session?.data.find((d) => d.id === curExId);
+    const n = ex ? ex.sets.findIndex((x) => !x.done) : 0;
+    const t = setTimeout(() => setsRef.current?.scrollTo({ y: n > 0 ? Math.max(0, (rowY.current[n] ?? 0) - 36) : 0, animated: false }), 80);
+    return () => clearTimeout(t);
+  }, [curExId]);
   // 숫자판 동작은 렌더마다 최신 함수로 — 뒤로 가기 · 웹 키보드가 부른다
   const padApi = useRef<{ key: (k: PadKey) => void; next: () => void; done: () => void; close: () => void }>({
     key: () => {}, next: () => {}, done: () => {}, close: () => {},
@@ -890,12 +907,21 @@ const SessionBody = memo(function SessionBody() {
           {!kb ? (
             <Animated.View style={[s.mediaMeta, metaAnim]} pointerEvents={up ? 'none' : 'box-none'}>
               <View style={{ flex: 1 }} pointerEvents="none">
-                <Text style={s.exName} numberOfLines={1}>{e?.n ?? ''}</Text>
+                <Text style={s.exName} numberOfLines={2}>{e?.n ?? ''}</Text>
                 <Text style={s.exPart} numberOfLines={2}>{!e || !rx ? '' : timed
                   ? tx('{PART_LABEL} · {rxText} · 자세가 무너지기 전까지', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(rx) })
                   : tx('{PART_LABEL} · {rxText} · 세트마다 {rir}회 여유', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(rx), rir: rx.rir })}</Text>
               </View>
-              <PressableScale onPress={() => setPicker('swap')} hitSlop={10} accessibilityLabel={tx('종목 교체')} style={s.swapBtn}>
+              {metaTight ? null : (
+                <PressableScale onPress={() => setPicker('swap')} hitSlop={10} accessibilityLabel={tx('종목 교체')} style={s.swapBtn}>
+                  <Text style={s.swapLink}>종목 교체</Text>
+                </PressableScale>
+              )}
+            </Animated.View>
+          ) : null}
+          {!kb && metaTight ? (
+            <Animated.View style={[s.swapTop, metaAnim]} pointerEvents={up ? 'none' : 'box-none'}>
+              <PressableScale onPress={() => setPicker('swap')} hitSlop={10} accessibilityLabel={tx('종목 교체')} style={[s.swapBtn, s.swapBtnOnVideo]}>
                 <Text style={s.swapLink}>종목 교체</Text>
               </PressableScale>
             </Animated.View>
@@ -903,7 +929,7 @@ const SessionBody = memo(function SessionBody() {
         </Animated.View>
         <Animated.View style={[s.compact, compactAnim]} pointerEvents={up ? 'auto' : 'none'}>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={s.compactName} numberOfLines={1}>{e?.n ?? ''}</Text>
+            <Text style={s.compactName} numberOfLines={2}>{e?.n ?? ''}</Text>
             <Text style={s.compactSub} numberOfLines={1}>{e && rx ? `${PART_LABEL[e.part]} · ${rxText(rx)}` : ''}</Text>
           </View>
           <PressableScale onPress={() => settle(0)} hitSlop={10} accessibilityLabel={tx('영상 다시 펼치기')} style={s.compactBtn}>
@@ -1085,6 +1111,7 @@ const SessionBody = memo(function SessionBody() {
           padCell.keys ? (
             <SetPad field={padCell.f} steps={padSteps(padCell.f, timed, stepFor(e?.eq))}
               setDone={cur.sets[padCell.si].done} lastCell={!nextCell(padCell.si, padCell.f, cur.sets.length, showW)}
+              nextFirst={padCell.f === 'w' && !(cur.sets[padCell.si].r || hintOf(padCell.si, 'r'))}
               onKey={padKey} onStep={padStepBy} onNext={padNext} onDone={padDone} onClose={closePad} />
           ) : (
             <SetWheel cellKey={`${cur.id}:${padCell.si}:${padCell.f}`}
@@ -1093,6 +1120,7 @@ const SessionBody = memo(function SessionBody() {
               value={toNum(cur.sets[padCell.si][padCell.f] || hintOf(padCell.si, padCell.f))}
               spec={wheelSpec(padCell.f, timed, e?.eq)}
               setDone={cur.sets[padCell.si].done} lastCell={!nextCell(padCell.si, padCell.f, cur.sets.length, showW)}
+              nextFirst={padCell.f === 'w' && !(cur.sets[padCell.si].r || hintOf(padCell.si, 'r'))}
               onChange={wheelSet} onKeys={showKeys} onNext={padNext} onDone={padDone} onClose={closePad} />
           )
         ) : null}
@@ -1332,6 +1360,8 @@ const s = themed(() => StyleSheet.create({
   exName: { fontSize: 19, fontWeight: '800', color: colors.onMedia, letterSpacing: -0.3 },
   exPart: { fontSize: 12, color: colors.onMediaSub, marginTop: 3 },
   swapBtn: { borderWidth: 1, borderColor: colors.onMediaSub, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 7 },
+  swapTop: { position: 'absolute', top: 10, right: 10 },
+  swapBtnOnVideo: { backgroundColor: colors.mediaDim },
   kbName: { fontSize: 13, fontWeight: '800', color: colors.ink, fontVariant: ['tabular-nums'] },
   // 지난 기록 줄 — 기록이 2일 이상이면 오른쪽에 펼침 화살표가 붙고, 누르면 바로 아래에 ExHistoryPanel 이 펼쳐진다
   lastRow: {
@@ -1360,8 +1390,9 @@ const s = themed(() => StyleSheet.create({
   // 가로 스크롤러: ScrollView 기본값이 flexShrink:1 이라 형제에 눌려 잘린다
   filmScroll: { flexGrow: 0, flexShrink: 0 },
   filmContent: { paddingHorizontal: 16, paddingVertical: 8, gap: 8 },
+  // 폭은 글자에 맞춘다(80~108) — 80 고정이면 긴 낱말이 가운데서 잘렸다("체스트서포티 / 드 로우", 12/24 독립 검수)
   filmCell: {
-    width: 80, borderRadius: 12, padding: 10,
+    minWidth: 80, maxWidth: 108, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 8,
     backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line,
     alignItems: 'center',
   },
@@ -1389,7 +1420,7 @@ const s = themed(() => StyleSheet.create({
   grabZone: { height: 32, alignItems: 'center', justifyContent: 'center' },
   grab: { width: 44, height: 5, borderRadius: 3, backgroundColor: colors.line2 },
   compact: { position: 'absolute', left: 16 + THUMB + 12, right: 16, top: 8, height: THUMB, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  compactName: { fontSize: 18, fontWeight: '800', color: colors.ink, letterSpacing: -0.3 },
+  compactName: { fontSize: 18, lineHeight: 22, fontWeight: '800', color: colors.ink, letterSpacing: -0.3 },
   compactSub: { fontSize: 12.5, color: colors.mid, marginTop: 2 },
   compactBtn: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1, borderColor: colors.line2, justifyContent: 'center' },
   compactBtnTxt: { fontSize: 13, fontWeight: '600', color: colors.ink },
@@ -1417,6 +1448,8 @@ const s = themed(() => StyleSheet.create({
     borderWidth: 1, borderColor: colors.line2, borderRadius: 22, minHeight: 44,
     paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center', flexShrink: 1, minWidth: 0,
   },
+  skipBtnTight: { paddingHorizontal: 6 },
+  skipTxtTight: { fontSize: 12 },
   skipTxt: { fontSize: 13, fontWeight: '600', color: colors.ink },
   // 숫자판 위 휴식 줄 — 쉬든 안 쉬든 같은 높이(40)
   padRest: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, marginBottom: 6, paddingHorizontal: 4 },

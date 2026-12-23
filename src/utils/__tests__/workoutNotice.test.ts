@@ -159,3 +159,22 @@ test('휴식 칸 — 좁은 폰에서는 고리를 빼서 버튼이 칸 밖으�
   assert.equal((src.match(/adjustsFontSizeToFit minimumFontScale=\{0\.8\} maxFontSizeMultiplier=\{1\.15\}/g) ?? []).length, 3);
   assert.match(src, /restBtns: \{ flexDirection: 'row', gap: 5, flex: 1, minWidth: 0, justifyContent: 'flex-end' \}/);
 });
+
+test('12/24 독립 검수가 잡은 것 — 굴림자의 빨간 버튼, 종목이 바뀔 때 목록 위치', () => {
+  const wheel = readFileSync('src/components/session/SetWheel.tsx', 'utf8');
+  // 횟수가 비었으면 빨간 버튼은 '다음' 하나다(세트 완료가 주인공이 아니다)
+  assert.match(wheel, /\{nextFirst && !lastCell && !setDone \? \(/);
+  const src = readFileSync('src/components/SessionPlayer.tsx', 'utf8');
+  assert.match(src, /nextFirst=\{padCell\.f === 'w' && !\(cur\.sets\[padCell\.si\]\.r \|\| hintOf\(padCell\.si, 'r'\)\)\}/);
+  // 영상이 작으면 '종목 교체'는 영상 오른쪽 위로(제목이 잘리지 않게)
+  assert.match(src, /const metaTight = mediaSize < 220;/);
+  assert.match(src, /\{!kb && metaTight \? \(\s*<Animated\.View style=\{\[s\.swapTop, metaAnim\]\}/);
+  // 숫자판도 같다
+  assert.match(readFileSync('src/components/session/SetPad.tsx', 'utf8'), /\{nextFirst && !lastCell && !setDone \? \(/);
+  assert.equal((src.match(/nextFirst=\{padCell\.f === 'w'/g) ?? []).length, 2);
+  // 종목이 바뀌면 그 종목의 다음에 할 줄로
+  assert.match(src, /const n = ex \? ex\.sets\.findIndex\(\(x\) => !x\.done\) : 0;[\s\S]{0,260}\}, \[curExId\]\);/);
+  // 아주 좁은 폭에서는 휴식 버튼 여백을 줄인다
+  assert.match(src, /const skipBtn = winW < 350 \? \[s\.skipBtn, s\.skipBtnTight\] : s\.skipBtn;/);
+  assert.equal((src.match(/<PressableScale style=\{skipBtn\}/g) ?? []).length, 3);
+});
