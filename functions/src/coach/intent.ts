@@ -6,10 +6,19 @@
 
 import { EN, FASTER_LOSS_LINE_EN, SAFETY_REPLY_EN, injuryReplyEn, type Lang, type LangKeys } from './en';
 import { FASTER_LOSS_LINE_JA, JA, SAFETY_REPLY_JA, injuryReplyJa } from './ja';
+import { FASTER_LOSS_LINE_ZH, SAFETY_REPLY_ZH, ZH, injuryReplyZh } from './zh';
 
-/** 한국어 밖의 키워드 묶음 — 영어(12/5) · 일본어(12/9). 어느 언어로 물어도 같은 순서로 본다 */
-const FOREIGN: readonly LangKeys[] = [EN, JA];
-const anyL = (f: (L: LangKeys) => boolean) => FOREIGN.some(f);
+/** 한국어 밖의 키워드 묶음 — 영어(12/5) · 일본어(12/9) · 중국어(12/23). 어느 언어로 물어도 같은 순서로 본다 */
+const FOREIGN: readonly LangKeys[] = [EN, JA, ZH];
+const KANA = /[ぁ-んァ-ヶ]/;
+const HAN = /[一-鿿]/;
+/**
+ * 한자는 일본어 · 중국어가 겹친다 — 가나 없이 한자가 있으면 중국어 묶음, 그 밖은 지금까지처럼 영어 · 일본어 묶음으로 본다.
+ * (서로의 낱말에 잘못 걸리지 않게: 일본어 CHEST 가 '练胸…痛' 에, 중국어 痛 이 '筋肉痛' 에 걸리던 것)
+ * 응급 낱말(EMERGENCY)만은 route 에서 늘 모든 언어로 본다.
+ */
+const foreignOf = (t: string): readonly LangKeys[] => (HAN.test(t) && !KANA.test(t) ? [EN, ZH] : [EN, JA]);
+const anyL = (t: string, f: (L: LangKeys) => boolean) => foreignOf(t).some(f);
 
 export type Intent = 'emergency' | 'injury' | 'diet' | 'workout' | 'progress' | 'motivation' | 'app' | 'general';
 
@@ -74,7 +83,7 @@ const FOOD_CTX = /먹|마시|마셔|음식|우유|유제품|밀가루|커피|단
 export function mentionsInjury(text: string): boolean {
   const t = text.replace(/\s+/g, ' ');
   if (GUT.test(t) && FOOD_CTX.test(t) && !JOINT.test(t)) return false;
-  return (INJURY.test(t) && !(DOMS.test(t) && !JOINT.test(t))) || anyL((L) => L.INJURY.test(t) && !(L.DOMS.test(t) && !L.JOINT.test(t)));
+  return (INJURY.test(t) && !(DOMS.test(t) && !JOINT.test(t))) || anyL(t, (L) => L.INJURY.test(t) && !(L.DOMS.test(t) && !L.JOINT.test(t)));
 }
 
 export function classify(text: string): Intent {
@@ -86,11 +95,11 @@ export function route(text: string): Routed {
   if (!t) return { intent: 'general', injury: false };
   // 영어 질문(2026-12-05 다국어)도 같은 순서로 — 응급 · 부상을 먼저 본다(coach/en.ts)
   if (EMERGENCY.some((r) => r.test(t)) || (CHEST.test(t) && !MUSCLE_CTX.test(t))) return { intent: 'emergency', injury: true };
-  if (anyL((L) => L.EMERGENCY.some((r) => r.test(t)) || (L.CHEST.test(t) && !L.MUSCLE_CTX.test(t)))) return { intent: 'emergency', injury: true };
+  if (FOREIGN.some((L) => L.EMERGENCY.some((r) => r.test(t))) || anyL(t, (L) => L.CHEST.test(t) && !L.MUSCLE_CTX.test(t))) return { intent: 'emergency', injury: true };
   if (TARGET_FEEL.test(t) && LIFT_CTX.test(t) && !/찌릿|저려|저림|붓|부었|삐|날카/.test(t)) return { intent: 'workout', injury: false };
-  if (anyL((L) => L.TARGET_FEEL.test(t) && L.LIFT_CTX.test(t) && !L.SHARP.test(t))) return { intent: 'workout', injury: false };
+  if (anyL(t, (L) => L.TARGET_FEEL.test(t) && L.LIFT_CTX.test(t) && !L.SHARP.test(t))) return { intent: 'workout', injury: false };
   const hurt = mentionsInjury(t);
-  if (hurt && !AROUND.test(t) && !anyL((L) => L.AROUND.test(t))) return { intent: 'injury', injury: true };
+  if (hurt && !AROUND.test(t) && !anyL(t, (L) => L.AROUND.test(t))) return { intent: 'injury', injury: true };
   return { intent: scoreIntent(t), injury: hurt };
 }
 
@@ -106,7 +115,7 @@ export function routeTurn(question: string, prevUser: string[]): Routed {
   let intent = r.intent;
   // 인사 · 감사 · 맞장구는 주제를 이어받지 않는다
   const smalltalk = /^(고마|감사|안녕|넵|네[\s.!~]*$|알겠|오케이|ㅇㅋ|ㅇㅇ|ㅎㅎ|ㅋㅋ|잘\s?자|수고|좋아요?[\s.!~]*$)/.test(question.trim())
-    || anyL((L) => L.SMALLTALK.test(question.trim()));
+    || anyL(question, (L) => L.SMALLTALK.test(question.trim()));
   if (intent === 'general' && !smalltalk) {
     for (let i = prevUser.length - 1; i >= 0 && i >= prevUser.length - 3; i--) {
       const p = route(prevUser[i]).intent;
@@ -122,7 +131,7 @@ function scoreIntent(t: string): Intent {
   let score = 0;
   for (const k of ORDER) {
     const s = KEYS[k].reduce((n, r) => n + (r.test(t) ? 1 : 0), 0) + (STRONG[k]?.test(t) ? 2 : 0)
-      + FOREIGN.reduce((acc, L) => acc + L.KEYS[k].reduce((n, r) => n + (r.test(t) ? 1 : 0), 0) + (L.STRONG[k]?.test(t) ? 2 : 0), 0);
+      + foreignOf(t).reduce((acc, L) => acc + L.KEYS[k].reduce((n, r) => n + (r.test(t) ? 1 : 0), 0) + (L.STRONG[k]?.test(t) ? 2 : 0), 0);
     if (s > score) {
       best = k;
       score = s;
@@ -162,6 +171,12 @@ export function injuryNote(q: string, lang: Lang): string | null {
     const side = JA.RIGHT.test(q) ? '右' : JA.LEFT.test(q) ? '左' : '';
     return `${side}${part}が痛いと話した`;
   }
+  if (lang === 'zh') {
+    const part = injuryPartOf(ZH, q);
+    if (!part) return null;
+    const side = ZH.RIGHT.test(q) ? '右' : ZH.LEFT.test(q) ? '左' : '';
+    return `说过${side}${part}疼`;
+  }
   const part = injuryPart(q);
   if (!part) return null;
   const side = /오른/.test(q) ? '오른쪽 ' : /왼/.test(q) ? '왼쪽 ' : '';
@@ -178,6 +193,7 @@ const FASTER_LOSS = [
   /(더\s?)?(적게|덜)\s?먹|조금만\s?먹|굶|단식|한\s?끼만|끼니를?\s?(거르|줄이|빼)|(더|좀\s?더)\s?(빨리|빠르게)\s?(빼|빠지|감량)|(빨리|빠르게)\s?(빼|빠지|감량).{0,6}(싶|될까|할까|해도|되나|방법)/,
   /\beat(ing)?\s+(even\s+)?less\b|\bskip(ping)?\s+meals?\b|\bfast(ing)?\s+(more|for)\b|\bstarv|\b(lose|drop|cut)\b.{0,20}\b(faster|quicker|more quickly)\b|\bspeed\s+up\b.{0,20}\b(loss|losing|cut)/i,
   /(もっと|さらに)?食べる量を(もっと|さらに)?減ら|食事を抜|断食|(もっと|さらに)\s?(早く|速く)\s?(痩せ|落と|減ら)/,
+  /少吃(一)?点|吃得?(更|再)少|饿肚子|断食|禁食|不吃饭|只吃一顿|(更|再)快(一)?点?(地)?(瘦|减|掉)|(瘦|减|掉)得?(更|再)快/,
 ];
 export const asksFasterLoss = (q: string): boolean => FASTER_LOSS.some((r) => r.test(q));
 
@@ -188,9 +204,10 @@ export const FASTER_LOSS_LINE = '그리고 지금보다 더 적게 먹어 더 �
 export function safetyReply(intent: 'emergency' | 'injury', q: string, lang: Lang): { text: string; warning: string } {
   const base = lang === 'en' ? (intent === 'injury' ? injuryReplyEn(injuryPartOf(EN, q), q) : SAFETY_REPLY_EN.emergency)
     : lang === 'ja' ? (intent === 'injury' ? injuryReplyJa(injuryPartOf(JA, q), q) : SAFETY_REPLY_JA.emergency)
+    : lang === 'zh' ? (intent === 'injury' ? injuryReplyZh(injuryPartOf(ZH, q), q) : SAFETY_REPLY_ZH.emergency)
     : intent === 'injury' ? injuryReply(q) : SAFETY_REPLY[intent];
   if (intent !== 'injury' || !asksFasterLoss(q)) return base;
-  const line = lang === 'en' ? FASTER_LOSS_LINE_EN : lang === 'ja' ? FASTER_LOSS_LINE_JA : FASTER_LOSS_LINE;
+  const line = lang === 'en' ? FASTER_LOSS_LINE_EN : lang === 'ja' ? FASTER_LOSS_LINE_JA : lang === 'zh' ? FASTER_LOSS_LINE_ZH : FASTER_LOSS_LINE;
   return { ...base, text: `${base.text} ${line}` };
 }
 

@@ -401,6 +401,7 @@ export const aiPlan = onCall(
     const planLang = langOf(req.data?.lang);
     const en = planLang === 'en';
     const ja = planLang === 'ja';
+    const zh = planLang === 'zh';
     const catalog = sanitizeCatalog(req.data?.catalog);
     if (!catalog) throw new HttpsError('invalid-argument', '요청 정보가 부족합니다.');
 
@@ -448,6 +449,7 @@ export const aiPlan = onCall(
         // 데이 이름 · 부위는 템플릿 그대로(앱이 화면에서 바꾼다), 이유 한 문장만 영어
         ...(en ? ['reason 은 자연스러운 영어 한 문장으로 써라. name · focus 는 위 템플릿 그대로(한국어).'] : []),
         ...(ja ? ['reason 은 자연스러운 일본어(です・ます체) 한 문장으로 써라. name · focus 는 위 템플릿 그대로(한국어).'] : []),
+        ...(zh ? ['reason 은 자연스러운 중국어 간체(简体中文) 한 문장으로 써라. 「分析」「扫描」 같은 말은 쓰지 마라. name · focus 는 위 템플릿 그대로(한국어).'] : []),
         '출력 형식(JSON만, 데이는 위 순서 그대로, ids 는 슬롯 순서대로):',
         '{"days":[{"id":"d1","name":"가슴","focus":"가슴","ids":["bench","..."]}],"reason":"이 구성으로 고른 이유 한 문장(고른 종목 기준)"}',
       ].join('\n')
@@ -462,6 +464,7 @@ export const aiPlan = onCall(
         '',
         ...(en ? ['name · focus · reason 은 자연스러운 영어로 써라(예: "Push day", "Chest · shoulders · triceps").'] : []),
         ...(ja ? ['name · focus · reason 은 자연스러운 일본어로 써라(예: "プッシュデイ", "胸・肩・上腕三頭筋").'] : []),
+        ...(zh ? ['name · focus · reason 은 자연스러운 중국어 간체(简体中文)로 써라(예: "推日", "胸 · 肩 · 肱三头肌").'] : []),
         '출력 형식(JSON만):',
         '{"days":[{"id":"push","name":"푸시데이","focus":"가슴·어깨·삼두","ids":["bench","..."]}],"reason":"이 분할을 추천한 이유 한 문장"}',
       ].join('\n');
@@ -519,6 +522,7 @@ function projectMeals(raw: unknown, targets: MealTarget[], avoid: RegExp | null 
 function dietLang(lang: Lang): string[] {
   if (lang === 'en') return ['m(음식 구성)과 tip 은 자연스러운 영어로 써라(예: 150g chicken breast, 2 boiled eggs). t 는 위 예시 그대로 한국어.'];
   if (lang === 'ja') return ['m(음식 구성)과 tip 은 자연스러운 일본어(です・ます체)로 써라(예: 鶏むね肉150g、ゆで卵2個). 「分析」「スキャン」 같은 말은 쓰지 마라. t 는 위 예시 그대로 한국어.'];
+  if (lang === 'zh') return ['m(음식 구성)과 tip 은 자연스러운 중국어 간체(简体中文)로 써라(예: 鸡胸肉150g、水煮蛋2个). 「分析」「扫描」 같은 말은 쓰지 마라. t 는 위 예시 그대로 한국어.'];
   return [];
 }
 
@@ -1217,7 +1221,8 @@ export const bodyCheckinReport = onCall(
     // 답 언어(2026-12-05 다국어) — 형식 · 숫자는 그대로, 글만 영어
     const rLang = langOf(req.data?.lang);
     const langLine = rLang === 'en' ? '\n글(문장 값)은 모두 자연스러운 영어로 써라. 키 이름과 숫자는 그대로.'
-      : rLang === 'ja' ? '\n글(문장 값)은 모두 자연스러운 일본어(です・ます체)로 써라. 「分析」「スキャン」 같은 말은 쓰지 마라. 키 이름과 숫자는 그대로.' : '';
+      : rLang === 'ja' ? '\n글(문장 값)은 모두 자연스러운 일본어(です・ます체)로 써라. 「分析」「スキャン」 같은 말은 쓰지 마라. 키 이름과 숫자는 그대로.'
+      : rLang === 'zh' ? '\n글(문장 값)은 모두 자연스러운 중국어 간체(简体中文)로 써라. 「分析」「扫描」 같은 말은 쓰지 마라. 키 이름과 숫자는 그대로.' : '';
     const prompt = `<data>\n${data}\n</data>\n\n위 기록으로 이번 체크인 리포트를 써라.${langLine}\n출력 형식(JSON만):\n${REPORT_FORMAT}`;
 
     let body: ReportBody | null = null;
