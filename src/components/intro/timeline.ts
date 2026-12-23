@@ -80,15 +80,15 @@ export const COPY: Record<Lang, Copy> = {
       hello: ['あけまして', 'おめでとうございます'],
     },
   },
-  // 중국어 간체(12/23) — 영어판과 같은 박자: 첫 줄 0.7, 강조('身材')와 물음은 멈춰 서는 순간
+  // 중국어 간체(12/23) — 영어판과 같은 박자: 첫 줄은 별이 모이는 동안, 강조('身材')와 물음은 두 사람이 선 바로 뒤(12/24 인트로 v7 B 시각으로 맞춤)
   zh: {
     skip: '跳过', ask: '请选择性别', male: '男性', female: '女性', have: '我已有账号',
     base: {
-      lines: [[{ s: '准备好打造', at: 0.7 }], [{ s: '你的', at: 1.1 }, { s: '身材', at: ASK_AT, red: true }, { s: '了吗？', at: ASK_AT }]],
+      lines: [[{ s: '准备好打造', at: HELLO_AT }], [{ s: '你的', at: LINE2_AT }, { s: '身材', at: ASK_AT, red: true }, { s: '了吗？', at: ASK_AT }]],
       hello: ['欢迎。'],
     },
     ny: {
-      lines: [[{ s: '准备好打造', at: 0.7 }], [{ s: '2027年的', at: ASK_AT }, { s: '身材', at: ASK_AT, red: true }, { s: '了吗？', at: ASK_AT }]],
+      lines: [[{ s: '准备好打造', at: HELLO_AT }], [{ s: '2027年的', at: ASK_AT }, { s: '身材', at: ASK_AT, red: true }, { s: '了吗？', at: ASK_AT }]],
       hello: ['新年快乐。'],
     },
   },
