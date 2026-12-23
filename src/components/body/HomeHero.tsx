@@ -112,7 +112,7 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
     // 구독이 끝나 멈춘 프로젝트는 체크인이 안 된다 — 맨 아래 줄도 '다시 시작하기'(12/24: 위는 '멈춤'인데 아래는 '체크인 D-27'이었다)
     const due = !stopped && prog.dueIn <= 0 && !prog.ended;
     const goNext = !stopped && !due && (prog.ended || (prog.reached && prog.nextReady));
-    const linkTxt = stopped ? '다시 시작하기' : due ? '체크인할 때예요'
+    const linkTxt = stopped ? '이어서 하기' : due ? '체크인할 때예요'
       : goNext ? (prog.reached ? '다음 몸 보기' : '지금 몸으로 다시 계산')
         : t('진행률 · 체크인 D-{dueIn}', { dueIn: prog.dueIn });
     return (

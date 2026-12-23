@@ -2653,7 +2653,9 @@
  "받기": "Claim",
  "완주 보상(구독 {v} 무료)은 체크인을 {need}번 이상 했을 때 드려요. 이번엔 {have}번이었어요.": "The completion reward ({v} of subscription free) needs {need} or more check-ins. This time you did {have}.",
  "식단은 이 몸을 지키는 칼로리로 바뀌었어요 · 하루 {n}kcal": "Your diet has switched to calories that hold this body · {n} kcal a day",
- "구독이 끝나 체크인과 진행률이 멈췄어요. 루틴과 기록은 그대로 쓸 수 있고, 다시 구독하면 지금 몸에서 이어서 계산해요.": "Your subscription ended, so check-ins and progress are paused. Your routine and logs still work, and if you resubscribe we pick up from your current body.",
  "체크인 {need}번을 채우고 끝까지 하면 구독 {v} 무료 · 지금 {have}번": "Finish with {need} check-ins and get {v} of subscription free · {have} so far",
- "{name} · {pct}%까지 왔어요. 이어서 {kg}kg까지 가요.": "{name} · you're {pct}% of the way. Continue to {kg}kg."
+ "구독이 끝나 체크인 · 진행률 · AI 코치 · AI 식단이 멈췄어요. 지금 루틴과 기록은 그대로 쓸 수 있고, 다시 구독하면 여기서 이어 가요.": "Your subscription ended, so check-ins, progress, the AI coach and AI diet are paused. Your current routine and logs still work, and if you resubscribe you continue from here.",
+ "이어서 하기": "Continue",
+ "{pct}%까지 왔어요. 이어서 가요.": "You're {pct}% of the way. Let's continue.",
+ "{name} · {kg}kg → {kg2}kg": "{name} · {kg}kg → {kg2}kg"
 }

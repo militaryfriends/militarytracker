@@ -308,9 +308,9 @@ export default function CheckinScreen() {
           {!pro ? (
             <View style={s.paused}>
               <Text style={s.pausedTitle}>프로젝트가 멈춰 있어요</Text>
-              <Text style={s.pausedTxt}>구독이 끝나 체크인과 진행률이 멈췄어요. 루틴과 기록은 그대로 쓸 수 있고, 다시 구독하면 지금 몸에서 이어서 계산해요.</Text>
+              <Text style={s.pausedTxt}>구독이 끝나 체크인 · 진행률 · AI 코치 · AI 식단이 멈췄어요. 지금 루틴과 기록은 그대로 쓸 수 있고, 다시 구독하면 여기서 이어 가요.</Text>
               <PressableScale style={s.cta} onPress={() => router.push('/subscribe?f=body_project')}>
-                <Text style={s.ctaTxt}>다시 시작하기</Text>
+                <Text style={s.ctaTxt}>이어서 하기</Text>
               </PressableScale>
             </View>
           ) : result ? (
@@ -359,12 +359,13 @@ export default function CheckinScreen() {
           ) : now.ended ? null : (
             // 기간이 끝나면 체크인을 더 띄우지 않는다(12/21 검수 S1-2 · S3-7) — 끝난 뒤 안내는 바로 아래 카드
             <View style={s.next}>
-              {now.reached ? <Text style={s.doneKicker}>목표 몸 도착</Text> : null}
-              <Text style={s.nextBig}>{tx('다음 체크인까지 D-{dueIn}', { dueIn: now.dueIn })}</Text>
+              {/* 도착했으면 큰 제목은 도착 — 예전엔 작은 딱지뿐이고 큰 글자는 'D-27'이었다(12/24 재검수) */}
+              <Text style={s.nextBig}>{now.reached ? '목표 몸에 도착했어요' : tx('다음 체크인까지 D-{dueIn}', { dueIn: now.dueIn })}</Text>
               <Text style={s.nextTxt}>{now.reached && !now.nextReady
                 ? '남은 기간은 이 몸을 지키는 구간이에요. 주에 한 번 체중을 기록해 주세요.'
                 : '그동안 주에 한 번 체중을 기록하면 "지금" 몸이 따라 바뀌어요.'}</Text>
               {/* 도착한 뒤 식단 숫자가 왜 올랐는지 한 줄 — 홈 · 식단 탭은 말없이 유지 칼로리로 바뀐다(12/24 검수) */}
+              {now.reached ? <Text style={s.nextTxt}>{tx('다음 체크인까지 D-{dueIn}', { dueIn: now.dueIn })}</Text> : null}
               {keepKcal ? <Text style={s.nextTxt}>{tx('식단은 이 몸을 지키는 칼로리로 바뀌었어요 · 하루 {n}kcal', { n: keepKcal.toLocaleString() })}</Text> : null}
               {reward && !reward.given && reward.why === 'running' ? (
                 <Text style={s.rewardHint}>{tx('체크인 {need}번을 채우고 끝까지 하면 구독 {v} 무료 · 지금 {have}번', { need: reward.need, v: rewardText(reward.days), have: Math.min(reward.have, reward.need) })}</Text>
@@ -425,8 +426,8 @@ export default function CheckinScreen() {
               <Text style={s.lastNum}>{tx('{kg}kg · 체지방 {pct1}%', { kg: kg(now.latest.weightKg), pct1: pct1(now.latest.comp.bfPct) })}</Text>
               <Text style={s.nextTxt}>{tx(OVER_CAP_TXT, { n: MAX_MONTH_INDEX })}</Text>
             </View>
-          // 못 닿고 기간이 끝났으면 옛 체크인의 칭찬('계획대로 가고 있어요')을 결과 아래에 남기지 않는다(12/24 검수) — 기록 줄은 위에 그대로
-          ) : now.latest && !result && !(now.ended && !now.reached) ? (() => {
+          // 못 닿고 기간이 끝났거나 구독이 끝나 멈췄으면 옛 리포트(칭찬 · '다음 체크인까지 지켜 주세요')를 아래에 남기지 않는다(12/24 검수) — 기록 줄은 위에 그대로
+          ) : now.latest && !result && pro && !(now.ended && !now.reached) ? (() => {
             // 너무 빠른 감량이었으면 상태 문구 대신 '속도가 너무 빨라요', 그 판정이 없는 옛 리포트(칭찬일 수 있다)는 앱의 안내로(12/21)
             const rep = report && report.checkinId === now.latest.id ? report : null;
             const fast = checkinTooFast(project, judgedList, now.latest, rep?.judged?.tooFast);

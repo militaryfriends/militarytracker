@@ -181,7 +181,7 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
           <Btn title="진행률 보기" sub={tx('{bodyPct}% · 그래프', { bodyPct })} onPress={() => router.push('/project/checkin')} />
           {/* 구독이 끝나 멈춘 프로젝트는 체크인이 안 된다 — '다음 체크인 27일 뒤' 대신 다시 시작하기(12/24 검수) */}
           {stopped ? (
-            <Btn title="다시 시작하기" sub="구독" onPress={() => router.push(pro ? '/project/checkin' : '/subscribe')} />
+            <Btn title="이어서 하기" sub="구독" onPress={() => router.push(pro ? '/project/checkin' : '/subscribe')} />
           ) : (
             <Btn title={now.ended ? '결과 보기' : now.dueIn <= 0 ? '체크인' : '다음 체크인'} sub={now.ended ? '기간 끝' : now.dueIn <= 0 ? '오늘 할 차례' : tx('{dueIn}일 뒤', { dueIn: now.dueIn })} onPress={() => router.push('/project/checkin')} />
           )}

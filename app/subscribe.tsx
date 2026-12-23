@@ -374,10 +374,11 @@ export default function SubscribeScreen() {
             <AvatarView sex={now.sex} cell={target.end.cell} coord={coordOf(now.sex, target.end.bfPct, target.end.nffmi)} width={avW} badge="예상" />
           </View>
         ) : null}
-        <Text style={s.headline}>이 몸까지, 가는 길을 엽니다.</Text>
+        {/* 멈춘 프로젝트로 돌아온 사람에게는 어디까지 왔는지가 제목(12/24 재검수: 작은 회색 줄이라 안 읽혔다) */}
+        <Text style={s.headline}>{resumePct && !pro ? t('{pct}%까지 왔어요. 이어서 가요.', { pct: resumePct }) : '이 몸까지, 가는 길을 엽니다.'}</Text>
         {target && now ? (
           <Text style={s.headSub}>{resumePct && !pro
-            ? t('{name} · {pct}%까지 왔어요. 이어서 {kg}kg까지 가요.', { name: target.name, pct: resumePct, kg: kg(target.end.weightKg) })
+            ? t('{name} · {kg}kg → {kg2}kg', { name: target.name, kg: kg(now.weightKg), kg2: kg(target.end.weightKg) })
             : t('{name} · {months}개월 · {kg}kg → {kg2}kg', { name: target.name, months: target.months, kg: kg(now.weightKg), kg2: kg(target.end.weightKg) })}</Text>
         ) : null}
         {chosen && pro ? (
