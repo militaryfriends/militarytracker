@@ -88,3 +88,19 @@ test('알림 버튼이 붙어 있다 — 휴식 끝 알림 · 운동 중 표시 
   // [세트 완료]는 화면의 ✓ 와 같은 길(handleToggle)로 간다 — 따로 기록하는 길을 만들지 않는다
   assert.match(sp, /if \(nxt && nxt\.oneTap\) handleToggle\(nxt\.si\)/);
 });
+
+test('3분 무응답 알림 — 휴식 끝 알림과 따로 예약하고, 제 시간에 끝난 휴식에는 남긴다', () => {
+  const rem = readFileSync('src/services/reminders.ts', 'utf8');
+  assert.match(rem, /export const REST_NUDGE_SEC = 180;/);
+  assert.match(rem, /const NUDGE_ID = 'mt-rest-nudge';/);
+  // 휴식 끝 시각 + 3분에 한 번
+  assert.match(rem, /seconds: left \+ REST_NUDGE_SEC/);
+  // 새 휴식을 예약할 때는 앞 휴식의 것을 지운다
+  assert.match(rem, /await dropNudge\(n\);\s*const seconds = /);
+  // 건너뛰기 · 운동 종료(keepNudge 없음)에는 같이 지운다
+  assert.match(rem, /if \(!o\?\.keepNudge\) await dropNudge\(n\);/);
+  const sp = readFileSync('src/components/SessionPlayer.tsx', 'utf8');
+  assert.match(sp, /cancelRestAlert\(\{ keepNudge: ended \}\)/);
+  // 앱으로 돌아오면 필요 없다
+  assert.match(sp, /void cancelRestNudge\(\)/);
+});

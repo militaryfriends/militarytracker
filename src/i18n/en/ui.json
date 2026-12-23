@@ -2635,5 +2635,6 @@
  "+30초": "+30s",
  "운동 중 표시": "Workout in progress",
  "휴식 중 · {t}에 끝나요": "Resting · ends at {t}",
- "운동 중 · 다음 세트 차례": "Workout · next set"
+ "운동 중 · 다음 세트 차례": "Workout · next set",
+ "휴식이 끝나고 3분이 지났어요": "3 minutes since your rest ended"
 }

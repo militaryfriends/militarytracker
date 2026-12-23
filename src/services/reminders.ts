@@ -344,14 +344,30 @@ export async function cancelAccountNotices(): Promise<void> {
 const REST_TAG = 'rest-end';
 const REST_ID = 'mt-rest-end';
 const REST_ASKED = 'mt-rest-notif-asked';
+// 휴식이 끝난 뒤에도 반응이 없으면(다음 세트 기록 · 앱으로 돌아오기) 한 번 더 알린다(12/23 통화: "3분 정도 반응 없으면")
+const NUDGE_ID = 'mt-rest-nudge';
+export const REST_NUDGE_SEC = 180;
 let restSeq = 0;
 
-export async function cancelRestAlert(): Promise<void> {
+/** keepNudge — 휴식이 제 시간에 끝나 지우는 것이면 '3분 무응답' 알림은 남긴다(건너뛰기 · 운동 종료면 같이 지운다) */
+export async function cancelRestAlert(o?: { keepNudge?: boolean }): Promise<void> {
   restSeq++;
   const n = notifications();
   if (!n) return;
   await n.cancelScheduledNotificationAsync(REST_ID).catch(() => {});
   await n.dismissNotificationAsync(REST_ID).catch(() => {});
+  if (!o?.keepNudge) await dropNudge(n);
+}
+
+async function dropNudge(n: N): Promise<void> {
+  await n.cancelScheduledNotificationAsync(NUDGE_ID).catch(() => {});
+  await n.dismissNotificationAsync(NUDGE_ID).catch(() => {});
+}
+
+/** 앱으로 돌아왔다 — '3분 무응답' 알림은 필요 없다 */
+export async function cancelRestNudge(): Promise<void> {
+  const n = notifications();
+  if (n) await dropNudge(n);
 }
 
 /**
@@ -365,6 +381,7 @@ export async function scheduleRestAlert(endsAt: number, body: string, oneTap = f
   try {
     await n.cancelScheduledNotificationAsync(REST_ID).catch(() => {});
     await n.dismissNotificationAsync(REST_ID).catch(() => {});
+    await dropNudge(n);
     const seconds = Math.round((endsAt - Date.now()) / 1000);
     if (seconds < 3) return;
     await ensureChannels(n);
@@ -389,6 +406,20 @@ export async function scheduleRestAlert(endsAt: number, body: string, oneTap = f
         ...(Platform.OS === 'android' ? { vibrate: [0, 450, 180, 450], priority: n.AndroidNotificationPriority.MAX } : { interruptionLevel: 'active' as const }),
       },
       trigger: { type: n.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: left, channelId: CH_REST },
+    });
+    if (seq !== restSeq) return;
+    // 3분 무응답 — 다음 세트를 기록하거나(새 휴식이 다시 예약한다) 앱으로 돌아오면 지워진다
+    await n.scheduleNotificationAsync({
+      identifier: NUDGE_ID,
+      content: {
+        title: keepWords(tr('휴식이 끝나고 3분이 지났어요')),
+        body: keepWords(body),
+        sound: 'default',
+        data: { tag: REST_TAG },
+        ...(cats ? { categoryIdentifier: oneTap ? CAT_SET : CAT_MORE } : {}),
+        ...(Platform.OS === 'android' ? { priority: n.AndroidNotificationPriority.HIGH } : { interruptionLevel: 'active' as const }),
+      },
+      trigger: { type: n.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: left + REST_NUDGE_SEC, channelId: CH_REST },
     });
   } catch (e) {
     if (__DEV__) console.warn('[reminders:rest]', e);

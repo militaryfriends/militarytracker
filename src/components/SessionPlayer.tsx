@@ -26,7 +26,7 @@ import type { SetDetail } from '../types';
 import ExerciseMedia from './ExerciseMedia';
 import ExHistoryPanel from './ExHistoryPanel';
 import {
-  cancelRestAlert, clearWorkoutNotice, NOTICE_MORE_SEC, onWorkoutAction, scheduleRestAlert, showWorkoutNotice, type WorkoutAction,
+  cancelRestAlert, cancelRestNudge, clearWorkoutNotice, NOTICE_MORE_SEC, onWorkoutAction, scheduleRestAlert, showWorkoutNotice, type WorkoutAction,
 } from '../services/reminders';
 import { clockAt, moreRest, nextSet, setLine } from '../utils/workoutNotice';
 import { ProgressRing } from '../ui/ProgressRing';
@@ -423,9 +423,15 @@ const SessionBody = memo(function SessionBody() {
   })();
   // 알림에 쓰는 다음 세트 한 줄과 '버튼 한 번으로 기록되는가' — 아래(값을 아는 자리)에서 렌더마다 채운다
   const noticeRef = useRef({ body: '', oneTap: false });
+  const prevRestEnd = useRef<number | null>(null);
   useEffect(() => {
     if (restEndsAt && restEndsAt > Date.now()) void scheduleRestAlert(restEndsAt, noticeRef.current.body || restNext, noticeRef.current.oneTap);
-    else void cancelRestAlert();
+    else {
+      // 휴식이 제 시간에 끝나 지워진 것이면 '3분 무응답' 알림은 남긴다 — 건너뛰기로 지운 것이면 같이 지운다
+      const ended = !!prevRestEnd.current && prevRestEnd.current <= Date.now() + 1500;
+      void cancelRestAlert({ keepNudge: ended });
+    }
+    prevRestEnd.current = restEndsAt;
     // 글자는 휴식이 시작될 때의 것이면 된다 — 세트 입력마다 다시 예약하지 않는다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restEndsAt]);
@@ -439,7 +445,7 @@ const SessionBody = memo(function SessionBody() {
   useEffect(() => {
     const sub = AppState.addEventListener('change', (st) => {
       if (st === 'background') liveRef.current();
-      else if (st === 'active') void clearWorkoutNotice();
+      else if (st === 'active') { void clearWorkoutNotice(); void cancelRestNudge(); }
     });
     return () => { sub.remove(); void clearWorkoutNotice(); };
   }, []);
