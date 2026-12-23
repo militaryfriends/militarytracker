@@ -4,7 +4,7 @@
  */
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Image, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '../src/components/Text';
 import { colors, themed, useThemeMode } from '../src/theme';
@@ -82,7 +82,9 @@ export default function MealPhotoScreen() {
     itemsRef.current = fn(itemsRef.current);
     setItems(itemsRef.current);
   };
-  const [slot, setSlot] = useState<string>(mealOfNow());
+  // 식단 탭 기록 칸에서 고른 끼니 · 보고 있는 날을 받는다(12/23, '/meal?slot=저녁&date=2026-12-22') — 없으면 지금 끼니 · 오늘
+  const { slot: slotParam, date: dateParam } = useLocalSearchParams<{ slot?: string; date?: string }>();
+  const [slot, setSlot] = useState<string>((MEAL_SLOTS as readonly string[]).includes(slotParam ?? '') ? (slotParam as string) : mealOfNow());
   const [saving, setSaving] = useState(false);
   /** 고른 사진을 못 읽었을 때 화면에 보일 한 줄(12/21) — 다시 고르면 지운다 */
   const [pickErr, setPickErr] = useState<string | null>(null);
@@ -219,7 +221,7 @@ export default function MealPhotoScreen() {
         showAlert('칼로리를 모르는 음식이 있어요', '칼로리를 넣거나 그 음식을 빼 주세요.');
         return;
       }
-      const { record, queued } = await saveMeal(user.uid, slot, keep);
+      const { record, queued } = await saveMeal(user.uid, slot, keep, 'photo', dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : undefined);
       addMeal(record);
       haptic.success();
       if (queued) {

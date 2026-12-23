@@ -22,6 +22,7 @@ import { calcBodyStats } from '../src/utils/body';
 import { useEntitlement } from '../src/hooks/useEntitlement';
 import { EAT_GUIDE_LOG_FEATURE } from '../src/config/entitlements';
 import { localDate } from '../src/services/workoutService';
+import { fmtDateKo } from '../src/utils/stats';
 import { saveMeal, mealOfNow, sumItems, MEAL_SLOTS } from '../src/services/mealService';
 import { flushPendingMeals, queueMealSave } from '../src/services/mealSync';
 import {
@@ -111,6 +112,12 @@ function amount(it: EatItem): string {
   if (it.whole) return t('전체 {g}g', { g: num(it.g) });
   return it.g > 0 ? `${num(it.g)}${unitOf(it)}` : '';
 }
+/** 담은 것의 재료 양 — 세는 말이 있으면 그 말로("3/4공기 · 158g"), 없으면 무게만 */
+function stapleQty(it: Staple, q: number): string {
+  const full = partText({ it, q });
+  const name = `${tr(it.n)} `;
+  return full.startsWith(name) ? full.slice(name.length) : full;
+}
 /** 조합 안의 한 줄 — "현미밥 3/4공기 158g" · "티렉스버거" · "교촌오리지날 150g" */
 function partText({ it, q }: Part): string {
   if (isStaple(it)) {
@@ -142,9 +149,10 @@ export default function EatScreen() {
 
   // 표는 화면을 열 때 읽는다(앱 시작을 무겁게 하지 않게)
   const data = useMemo(() => require('../src/data/eatGuide.json') as EatData, []);
-  const [slot, setSlot] = useState<Slot>(() => mealOfNow() as Slot);
-  // 처음 열 탭 — 주소로 받는다('/eat?tab=recent' · 식단 탭의 '최근 먹은 것 다시 담기'). 없으면 집밥
-  const { tab } = useLocalSearchParams<{ tab?: string }>();
+  // 처음 열 탭 — 주소로 받는다('/eat?tab=recent' · 식단 탭의 '최근 먹은 것'). 없으면 집밥.
+  // 끼니 · 날짜도 주소로 받는다(12/23) — 식단 탭 기록 칸에서 고른 끼니 · 보고 있는 날에 담는다('/eat?slot=저녁&date=2026-12-22')
+  const { tab, slot: slotParam, date: dateParam } = useLocalSearchParams<{ tab?: string; slot?: string; date?: string }>();
+  const [slot, setSlot] = useState<Slot>(() => ((MEAL_SLOTS as readonly string[]).includes(slotParam ?? '') ? slotParam : mealOfNow()) as Slot);
   const [where, setWhere] = useState<Where>(() => eatTabOf(tab));
   const [cat, setCat] = useState<BrandCat | 'all'>('all');
   const [brandName, setBrandName] = useState<string | null>(null);
@@ -152,6 +160,9 @@ export default function EatScreen() {
   const [group, setGroup] = useState('ksoup');
   const [sGroup, setSGroup] = useState('p');
   const [q, setQ] = useState('');
+  // 재료 찾기(집밥 · 자취 · 편의점) · 식당 메뉴 순서(12/23) — 종류 칸을 넘기며 찾지 않게
+  const [sq, setSq] = useState('');
+  const [abc, setAbc] = useState(false);
   const [tray, setTray] = useState<TrayRow[]>([]);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -166,7 +177,9 @@ export default function EatScreen() {
   const dayP = st ? Number(st.protein) : 55;
   const goal = st ? goalOf(dayKcal, Number(st.tdee)) : 'keep';
   const today = localDate();
-  const eaten = meals.filter((m) => m.date === today && m.userId === user?.uid).reduce((a, m) => a + m.kcal, 0);
+  // 담을 날 — 지난 날만(앞날은 오늘로). 그날 먹은 양으로 이번 끼니 기준을 잡는다
+  const logDate = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) && dateParam <= today ? dateParam : today;
+  const eaten = meals.filter((m) => m.date === logDate && m.userId === user?.uid).reduce((a, m) => a + m.kcal, 0);
   const budget = useMemo(() => mealBudget(dayKcal, dayP, slot, eaten, goal), [dayKcal, dayP, slot, eaten, goal]);
 
   // 지난 기록에서 다시 담기 — 스토어에 이미 있는 내 기록만 본다(서버를 새로 읽지 않는다)
@@ -191,10 +204,19 @@ export default function EatScreen() {
   );
   const staples = useMemo(() => Object.entries(data.staples).map(([k, r]) => toStaple(k, r)), [data]);
   const riceStaple = useMemo(() => staples.find((x) => x.key === 'rice'), [staples]);
-  const dishes = useMemo(
-    () => rankDishes(data.dishes.filter((d) => d[4] === group).map(toItem), budget, goal),
-    [data, group, budget, goal],
-  );
+  const dishes = useMemo(() => {
+    // 찾는 글자가 있으면 종류(국 · 면 …)를 가리지 않고 식당 메뉴 전체에서 찾는다
+    const k = q.replace(/\s+/g, '').toLowerCase();
+    const pool = where === 'dish' && k ? data.dishes.filter((d) => d[0].replace(/\s+/g, '').toLowerCase().includes(k)) : data.dishes.filter((d) => d[4] === group);
+    const ranked = rankDishes(pool.map(toItem), budget, goal);
+    return abc ? [...ranked].sort((a, b) => a.it.n.localeCompare(b.it.n, 'ko')) : ranked;
+  }, [data, group, budget, goal, q, where, abc]);
+  const stapleList = useMemo(() => {
+    const k = sq.replace(/\s+/g, '').toLowerCase();
+    if (!k) return staples.filter((x) => x.grp === sGroup);
+    return staples.filter((x) => tr(x.n).replace(/\s+/g, '').toLowerCase().includes(k) || x.n.replace(/\s+/g, '').toLowerCase().includes(k))
+      .sort((a, b) => a.n.localeCompare(b.n, 'ko'));
+  }, [staples, sGroup, sq]);
 
   // 전체 찾기 — 재료 · 식당 메뉴 · 브랜드 메뉴를 한 번에(찾기 탭을 열 때 한 번 만든다)
   const index = useMemo(() => {
@@ -251,7 +273,8 @@ export default function EatScreen() {
     add({ n: name.slice(0, 30), kcal, p: cP === '' ? null : Number(cP), g: 0, k: 'm', per100: false, whole: false, ml: false, mfds: false }, 1);
     setCName(''); setCKcal(''); setCP('');
   }
-  const addCombo = (c: Combo, prefix = '') => c.parts.forEach((x) => add(x.it, x.q, prefix));
+  // 조합을 담으면 담은 것을 바로 펼친다(12/23) — 실제 먹은 양 · 가짓수에 맞게 − + 로 고치라고(0 이 되면 빠진다)
+  const addCombo = (c: Combo, prefix = '') => { c.parts.forEach((x) => add(x.it, x.q, prefix)); setOpen(true); };
   const bump = (id: string, d: number) => setTray((cur) => cur.flatMap((r) => {
     if (r.id !== id) return [r];
     // 다시 담은 것은 기록의 단위로 오르내린다(g 는 기록 양의 10%씩 5g 단위, 개 · 조각은 반 개씩 — 걸음이 고정이라 누른 만큼 되돌아온다)
@@ -275,7 +298,7 @@ export default function EatScreen() {
     }
     setSaving(true);
     try {
-      const { record: rec, queued } = await saveMeal(user.uid, slot, items, 'manual');
+      const { record: rec, queued } = await saveMeal(user.uid, slot, items, 'manual', logDate);
       addMeal(rec);
       haptic.success();
       if (queued) {
@@ -294,7 +317,7 @@ export default function EatScreen() {
     }
   }
 
-  const pick = (w: Where) => { setWhere(w); setBrandName(null); setQ(''); };
+  const pick = (w: Where) => { setWhere(w); setBrandName(null); setQ(''); setSq(''); };
   const brandList = useMemo(() => {
     const xs = data.brands.filter((b) => cat === 'all' || b.c === cat);
     return searchItems(xs, q, 200);
@@ -349,6 +372,7 @@ export default function EatScreen() {
       <ScrollView contentContainerStyle={[s.body, { paddingBottom: 140 + insets.bottom }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {/* 이번 끼니 기준 */}
         <View style={s.budget}>
+          {logDate !== today ? <Text style={s.pastNote}>{t('{d} 기록에 담아요', { d: fmtDateKo(logDate) })}</Text> : null}
           <View style={s.slots}>
             {MEAL_SLOTS.map((m) => (
               <PressableScale key={m} haptic="select" onPress={() => setSlot(m)} style={[s.slot, slot === m && s.slotOn]}
@@ -419,14 +443,19 @@ export default function EatScreen() {
             {sets.map((c, i) => card(c, `set${i}`, ''))}
             {sets.length === 0 ? <Text style={s.empty}>{t('이 끼니에 맞는 조합이 없어요. 아래 재료에서 골라 담아 주세요.')}</Text> : null}
             <Text style={s.h}>재료를 직접 고르기</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
-              {STAPLE_GROUPS.map(([g, label]) => (
-                <PressableScale key={g} haptic="select" onPress={() => setSGroup(g)} style={[s.chipSm, sGroup === g && s.chipOn]} accessibilityRole="button">
-                  <Text style={[s.chipSmTxt, sGroup === g && s.chipTxtOn]}>{label}</Text>
-                </PressableScale>
-              ))}
-            </ScrollView>
-            {staples.filter((x) => x.grp === sGroup).map((x) => row(x, x.key, ''))}
+            <TextInput value={sq} onChangeText={setSq} placeholder={t('재료 찾기 — 밥, 계란, 김치')} placeholderTextColor={colors.placeholder}
+              style={[s.search, { marginBottom: 10 }]} returnKeyType="search" autoCorrect={false} />
+            {sq.trim() ? null : (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
+                {STAPLE_GROUPS.map(([g, label]) => (
+                  <PressableScale key={g} haptic="select" onPress={() => setSGroup(g)} style={[s.chipSm, sGroup === g && s.chipOn]} accessibilityRole="button">
+                    <Text style={[s.chipSmTxt, sGroup === g && s.chipTxtOn]}>{label}</Text>
+                  </PressableScale>
+                ))}
+              </ScrollView>
+            )}
+            {stapleList.map((x) => row(x, x.key, ''))}
+            {sq.trim() && stapleList.length === 0 ? <Text style={s.empty}>{t("재료표에 없어요. 위 '찾기 · 직접 입력'에서 찾거나 칼로리를 직접 넣어 주세요.")}</Text> : null}
             <Text style={s.note}>{t('재료 값은 사진 기록과 같은 앱 음식표예요. 조리법 · 제품에 따라 달라질 수 있어요.')}</Text>
           </>
         )}
@@ -558,15 +587,28 @@ export default function EatScreen() {
         {/* 일반 식당 */}
         {where === 'dish' && (
           <>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
-              {DISH_GROUPS.map(([g, label]) => (
-                <PressableScale key={g} haptic="select" onPress={() => setGroup(g)} style={[s.chipSm, group === g && s.chipOn]} accessibilityRole="button">
-                  <Text style={[s.chipSmTxt, group === g && s.chipTxtOn]}>{label}</Text>
+            {/* 메뉴 찾기 · 순서(12/23) — 종류 칸을 넘기며 찾지 않게. 글자를 넣으면 식당 메뉴 전체에서 찾는다 */}
+            <TextInput value={q} onChangeText={setQ} placeholder={t('식당 메뉴 찾기 — 김치찌개, 돈까스')} placeholderTextColor={colors.placeholder}
+              style={[s.search, { marginBottom: 10 }]} returnKeyType="search" autoCorrect={false} />
+            {q.trim() ? null : (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
+                {DISH_GROUPS.map(([g, label]) => (
+                  <PressableScale key={g} haptic="select" onPress={() => setGroup(g)} style={[s.chipSm, group === g && s.chipOn]} accessibilityRole="button">
+                    <Text style={[s.chipSmTxt, group === g && s.chipTxtOn]}>{label}</Text>
+                  </PressableScale>
+                ))}
+              </ScrollView>
+            )}
+            <View style={s.sortRow}>
+              {([[false, '기준에 맞는 순'], [true, '가나다순']] as [boolean, string][]).map(([v, label]) => (
+                <PressableScale key={label} haptic="select" onPress={() => setAbc(v)} style={[s.sortBtn, abc === v && s.sortOn]}
+                  accessibilityRole="button" accessibilityState={{ selected: abc === v }}>
+                  <Text style={[s.sortTxt, abc === v && s.sortTxtOn]}>{label}</Text>
                 </PressableScale>
               ))}
-            </ScrollView>
+            </View>
             {/* 찌개 · 구이는 메뉴만의 값 — 같이 먹는 밥을 바로 더하게 */}
-            {(group === 'ksoup' || group === 'kmeat') && riceStaple ? (
+            {(q.trim() || group === 'ksoup' || group === 'kmeat') && riceStaple ? (
               <>
                 <Text style={s.note}>{t('찌개 · 탕 · 구이 값에는 공깃밥이 들어 있지 않아요. 같이 먹는 밥은 여기서 더해 주세요.')}</Text>
                 {row(riceStaple, 'dish-rice', '', 1, t('반 공기면 {n}kcal', { n: num(Math.round(riceStaple.kcal / 2)) }))}
@@ -577,6 +619,7 @@ export default function EatScreen() {
               d.quarters === 2 ? t('절반만 먹으면 {n}kcal · {p}', { n: num(d.kcal), p: protein(d.p) })
                 : d.quarters ? t('4분의 {q}만 먹으면 {n}kcal · {p}', { q: d.quarters, n: num(d.kcal), p: protein(d.p) }) : undefined,
             ))}
+            {q.trim() && dishes.length === 0 ? <Text style={s.empty}>{t("식당 메뉴 표에 없어요. '찾기 · 직접 입력'에서 브랜드 메뉴까지 찾아볼 수 있어요.")}</Text> : null}
             <Text style={s.note}>{t('식품의약품안전처 식품영양성분 데이터베이스(외식 1인분) 값이에요.')}</Text>
           </>
         )}
@@ -620,13 +663,14 @@ export default function EatScreen() {
                     <Ionicons name="remove" size={16} color={colors.ink} />
                   </PressableScale>
                   <Text style={s.trayQty}>
-                    {isReused(r.it) ? qtyText(reusedQty(r.it.rec, r.q), r.it.rec.u) : byWeight(r.it) ? `${num(r.it.g * r.q)}${unitOf(r.it)}` : `×${r.q}`}
+                    {isReused(r.it) ? qtyText(reusedQty(r.it.rec, r.q), r.it.rec.u) : isStaple(r.it) ? stapleQty(r.it, r.q) : byWeight(r.it) ? `${num(r.it.g * r.q)}${unitOf(r.it)}` : `×${r.q}`}
                   </Text>
                   <PressableScale haptic="select" onPress={() => bump(r.id, 1)} style={s.stepBtn} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('늘리기')}>
                     <Ionicons name="add" size={16} color={colors.ink} />
                   </PressableScale>
                 </View>
               ))}
+              <Text style={s.trayHint}>{t('먹은 만큼 − + 로 맞춰 주세요. 0까지 줄이면 빠져요.')}</Text>
               <PressableScale haptic="select" onPress={() => { setTray([]); setOpen(false); }} style={s.clear} accessibilityRole="button">
                 <Text style={s.clearTxt}>모두 빼기</Text>
               </PressableScale>
@@ -708,8 +752,15 @@ const s = themed(() => StyleSheet.create({
   },
   trayList: { maxHeight: 260, marginBottom: 8 },
   trayRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
+  trayHint: { fontSize: 11.5, color: colors.muted, marginTop: 6 },
+  sortRow: { flexDirection: 'row', gap: 6, marginBottom: 6 },
+  sortBtn: { minHeight: 32, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1, borderColor: colors.line2, alignItems: 'center', justifyContent: 'center' },
+  sortOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  sortTxt: { fontSize: 12, fontWeight: '700', color: colors.mid },
+  sortTxtOn: { color: colors.bg },
+  pastNote: { fontSize: 12, fontWeight: '700', color: colors.ink, marginBottom: 8 },
   trayName: { flex: 1, fontSize: 13.5, color: colors.ink },
-  trayQty: { fontFamily: FONT.num, fontSize: 14, color: colors.ink, minWidth: 56, textAlign: 'center' },
+  trayQty: { fontFamily: FONT.num, fontSize: 13.5, color: colors.ink, minWidth: 104, textAlign: 'center' },
   stepBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line },
   clear: { alignSelf: 'flex-start', paddingVertical: 8 },
   clearTxt: { fontSize: 12.5, color: colors.muted, fontWeight: '600' },

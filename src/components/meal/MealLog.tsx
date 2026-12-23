@@ -35,12 +35,14 @@ export function shiftDate(date: string, delta: number): string {
 }
 const slotOf = (tt: string): string => ((MEAL_SLOTS as readonly string[]).includes(tt) ? tt : '간식');
 
-export function MealLog({ uid, date, onDate, canPhoto, plan }: {
+export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse }: {
   uid: string;
   date: string;
   onDate: (d: string) => void;
   canPhoto: boolean;
   plan: DietPlan | null;
+  /** 다시 담을 지난 기록이 있는지 — 있을 때만 '최근 먹은 것'을 보인다 */
+  canReuse?: boolean;
 }) {
   useThemeMode();
   const router = useRouter();
@@ -50,7 +52,7 @@ export function MealLog({ uid, date, onDate, canPhoto, plan }: {
   const isToday = date === today;
   const [slot, setSlot] = useState<string>(() => mealOfNow());
   const [text, setText] = useState('');
-  const [busy, setBusy] = useState<'text' | 'photo' | null>(null);
+  const [busy, setBusy] = useState<'text' | null>(null);
   const [draft, setDraft] = useState<MealDraft | null>(null);
   const [editing, setEditing] = useState<MealRecord | null>(null);
   const [saving, setSaving] = useState(false);
@@ -63,6 +65,9 @@ export function MealLog({ uid, date, onDate, canPhoto, plan }: {
   const bySlot = (sl: string) => dayMeals.filter((m) => slotOf(m.t) === sl);
 
   const close = () => { setDraft(null); setEditing(null); };
+
+  // 사진 기록 · 식사 가이드 화면에 넘기는 자리 — 여기서 고른 끼니와 보고 있는 날에 담긴다
+  const dest = `slot=${encodeURIComponent(slot)}&date=${date}`;
 
   async function submitText(src?: string, toSlot?: string) {
     const names = splitFoods(src ?? text);
@@ -82,7 +87,7 @@ export function MealLog({ uid, date, onDate, canPhoto, plan }: {
   /** 사진으로 기록 — 찍기 · 확인 · 한도 안내는 사진 기록 화면(app/meal.tsx)이 맡는다. 맥스가 아니면 구독 안내로 */
   function takePhoto() {
     if (busy) return;
-    router.push(canPhoto ? '/meal' : '/subscribe?f=photo_meal');
+    router.push((canPhoto ? `/meal?${dest}` : '/subscribe?f=photo_meal') as never);
   }
 
   async function save(sl: string, items: MealEntryItem[]) {
@@ -177,15 +182,27 @@ export function MealLog({ uid, date, onDate, canPhoto, plan }: {
           ) : (
             <PressableScale style={s.iconBtn} onPress={() => void takePhoto()} disabled={!!busy} accessibilityRole="button"
               accessibilityLabel={canPhoto ? t('사진으로 기록') : t('사진으로 기록 — 맥스 요금제')}>
-              {busy === 'photo' ? <ActivityIndicator size="small" color={colors.ink} /> : <Ionicons name="camera-outline" size={20} color={colors.ink} />}
+              <Ionicons name="camera-outline" size={20} color={colors.ink} />
             </PressableScale>
           )}
         </View>
         <Text style={s.hint}>
-          {busy === 'photo' ? t('음식과 양을 어림하는 중…')
-            : canPhoto ? '쉼표로 여러 개를 한 번에. 사진이 편하면 카메라를 눌러요. 숫자는 추정값이에요.'
+          {canPhoto ? '쉼표로 여러 개를 한 번에. 사진이 편하면 카메라를 눌러요. 숫자는 추정값이에요.'
             : '쉼표로 여러 개를 한 번에. 카메라(사진으로 기록)는 맥스 요금제예요. 숫자는 추정값이에요.'}
         </Text>
+        {/* 적기 어려울 때 — 메뉴에서 골라 담기(식사 가이드, 12/21) · 지난 기록 다시 담기. 위에서 고른 끼니 · 보고 있는 날에 담긴다 */}
+        <View style={s.pickRow}>
+          <PressableScale haptic="select" style={s.pickBtn} onPress={() => router.push(`/eat?${dest}` as never)} accessibilityRole="button">
+            <Ionicons name="restaurant-outline" size={15} color={colors.ink} />
+            <Text style={s.pickTxt} numberOfLines={1}>어디서 먹어요? · 골라 담기</Text>
+          </PressableScale>
+          {canReuse ? (
+            <PressableScale haptic="select" style={s.pickBtn} onPress={() => router.push(`/eat?tab=recent&${dest}` as never)} accessibilityRole="button">
+              <Ionicons name="time-outline" size={15} color={colors.ink} />
+              <Text style={s.pickTxt} numberOfLines={1}>최근 먹은 것</Text>
+            </PressableScale>
+          ) : null}
+        </View>
       </View>
 
       {/* 끼니별 기록 */}
@@ -257,6 +274,9 @@ const s = themed(() => StyleSheet.create({
   iconBtn: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line2 },
   sendBtn: { backgroundColor: colors.ink, borderColor: colors.ink },
   hint: { fontSize: 11, color: colors.muted, marginTop: 8, lineHeight: 16 },
+  pickRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  pickBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 38, paddingHorizontal: 12, borderRadius: 19, borderWidth: 1, borderColor: colors.line2 },
+  pickTxt: { fontSize: 12.5, fontWeight: '700', color: colors.ink },
 
   slotCard: { borderRadius: 20, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line, marginBottom: 8 },
   slotHead: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 34 },

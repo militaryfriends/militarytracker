@@ -2612,5 +2612,13 @@
  "푸시 · 풀 · 레그 × 2 + 코어": "Push · Pull · Legs × 2 + Core",
  "어디서 먹어요? · 골라 담기": "Where are you eating? · Pick & log",
  "최근 먹은 것": "Recently eaten",
- "세트 기록 · 완료 칸을 길게 눌러 삭제": "Set log · long-press Done to delete"
+ "세트 기록 · 완료 칸을 길게 눌러 삭제": "Set log · long-press Done to delete",
+ "재료 찾기 — 밥, 계란, 김치": "Find an ingredient — rice, egg, kimchi",
+ "재료표에 없어요. 위 '찾기 · 직접 입력'에서 찾거나 칼로리를 직접 넣어 주세요.": "Not in the ingredient table. Try 'Search · Enter manually' above, or enter the calories yourself.",
+ "식당 메뉴 찾기 — 김치찌개, 돈까스": "Find a restaurant dish — kimchi stew, pork cutlet",
+ "기준에 맞는 순": "Best fit first",
+ "가나다순": "A–Z",
+ "식당 메뉴 표에 없어요. '찾기 · 직접 입력'에서 브랜드 메뉴까지 찾아볼 수 있어요.": "Not in the restaurant table. 'Search · Enter manually' also covers brand menus.",
+ "먹은 만큼 − + 로 맞춰 주세요. 0까지 줄이면 빠져요.": "Adjust to what you ate with − +. Reduce to 0 to remove.",
+ "{d} 기록에 담아요": "Logging to {d}"
 }

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, ScrollView, StyleSheet, KeyboardAvoidingView, Platform, AppState, RefreshControl,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { Text } from '../../src/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -268,20 +267,7 @@ export default function DietScreen() {
           <Text style={s.sectionLabel}>식단 기록</Text>
           <Text style={s.sectionSub}>글로 적거나 사진으로 · 누르면 고쳐요</Text>
         </View>
-        {user ? <MealLog uid={user.uid} date={date} onDate={setDate} canPhoto={canPhoto} plan={diet} /> : null}
-        {/* 메뉴에서 골라 담기 — 식사 가이드(12/21)와 최근 기록. 적기 어려울 때(집밥 양 · 프랜차이즈 메뉴)는 여기서 고른다 */}
-        <View style={s.pickRow}>
-          <PressableScale haptic="select" style={s.pickBtn} onPress={() => router.push('/eat')} accessibilityRole="button">
-            <Ionicons name="restaurant-outline" size={15} color={colors.ink} />
-            <Text style={s.pickTxt} numberOfLines={1}>어디서 먹어요? · 골라 담기</Text>
-          </PressableScale>
-          {canReuse ? (
-            <PressableScale haptic="select" style={s.pickBtn} onPress={() => router.push('/eat?tab=recent' as never)} accessibilityRole="button">
-              <Ionicons name="time-outline" size={15} color={colors.ink} />
-              <Text style={s.pickTxt} numberOfLines={1}>최근 먹은 것</Text>
-            </PressableScale>
-          ) : null}
-        </View>
+        {user ? <MealLog uid={user.uid} date={date} onDate={setDate} canPhoto={canPhoto} plan={diet} canReuse={canReuse} /> : null}
 
         {/* 내 식단 — 평소 먹을 끼니. 직접 적고 고친다. AI 로 채우기는 구독 */}
         <View style={s.sectionRow}>
@@ -363,9 +349,6 @@ const s = themed(() => StyleSheet.create({
   },
   linkTitle: { fontSize: 13.5, fontWeight: '700', color: colors.ink },
   dietNote: { fontSize: 12, color: colors.mid, textAlign: 'center', marginTop: 8, lineHeight: 18 },
-  pickRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10, marginBottom: 6 },
-  pickBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: colors.line2, backgroundColor: colors.panel },
-  pickTxt: { fontSize: 12.5, fontWeight: '700', color: colors.ink },
   linkSub: { fontSize: 11, color: colors.muted, marginTop: 3 },
 
   notice: { fontSize: 10.5, color: colors.muted, lineHeight: 16, textAlign: 'center', marginTop: 14 },
