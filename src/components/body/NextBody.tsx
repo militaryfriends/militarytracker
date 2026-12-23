@@ -4,7 +4,9 @@
  *  · 감량 프로젝트 → 다음은 증량 카드 중 맞는 것(대개 린매스업)
  *  · 증량 프로젝트 → 끝난 몸 기준 추천 카드
  * 숫자는 엔진(buildCards)이 끝난 몸을 시작점으로 다시 낸 값 — 지어낸 값이 없다.
- * 마지막 한 달이 되면 "다음 몸 시작하기" 버튼이 나온다(지금 몸으로 다시 계산 → 카드 4장).
+ * 다음 몸으로 넘어갈 때(ready — 기간 끝 · 마지막 달 · 목표 몸 도착 뒤 남은 고정 구간 없음, progress.ts nextReady)가 되면
+ * "다음 몸 시작하기" 버튼이 나온다(지금 몸으로 다시 계산 → 카드 4장).
+ * 목표 몸에 닿았으면(from) 계획한 끝 몸이 아니라 실제 지금 몸에서 계산한다 — 목표보다 더 간 사람도 자기 몸에서 이어진다(12/23 실사용 검수).
  */
 import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -20,10 +22,19 @@ import { coordOf } from './avatar3d/morph';
 import { kg, pct0 } from './format';
 import { t } from '../../i18n';
 
-export function nextCardOf(project: BodyProject): CardProject | null {
+/** 다음 몸을 계산할 시작 몸 — 없으면 프로젝트의 계획한 끝 몸 */
+export interface NextFrom {
+  weightKg: number;
+  bfPct: number;
+}
+
+/** 다음 몸으로 가는 길 — 지금 몸으로 다시 계산(저장된 값으로 채운 입력 → 지금 내 몸 → 목표 몸 4가지) */
+export const NEXT_BODY_ROUTE = '/project/new?restart=1';
+
+export function nextCardOf(project: BodyProject, from?: NextFrom | null): CardProject | null {
   const i = project.input;
-  const w = project.end.weightKg;
-  const bf = project.end.bfPct;
+  const w = from?.weightKg ?? project.end.weightKg;
+  const bf = from?.bfPct ?? project.end.bfPct;
   if (!(w > 0) || !(bf > 0)) return null;
   const fm = (w * bf) / 100;
   const ffm = w - fm;
@@ -44,31 +55,49 @@ export function nextCardOf(project: BodyProject): CardProject | null {
   return cards.find((c) => c.recommended) ?? null;
 }
 
-export function NextBody({ project, monthIndex, width }: { project: BodyProject; monthIndex: number; width: number }) {
+interface Props {
+  project: BodyProject;
+  width: number;
+  /** 다음 몸으로 넘어갈 때다(progress.ts nextReady) — 버튼이 나온다 */
+  ready: boolean;
+  /** 목표 몸에 닿았다 — 남은 고정 구간 안내로 바뀐다 */
+  reached?: boolean;
+  /** 실제 지금 몸 — 주면 여기서 다음 몸을 계산한다(목표 몸에 닿은 뒤) */
+  from?: NextFrom | null;
+  /** 버튼 없이 그림 · 숫자만(체크인 화면은 아래에 큰 버튼을 따로 둔다) */
+  bare?: boolean;
+}
+
+export function NextBody({ project, width, ready, reached, from, bare }: Props) {
   useThemeMode();
   const router = useRouter();
-  const next = useMemo(() => nextCardOf(project), [project]);
+  const fromKg = from?.weightKg;
+  const fromBf = from?.bfPct;
+  const next = useMemo(
+    () => nextCardOf(project, fromKg && fromBf ? { weightKg: fromKg, bfPct: fromBf } : null),
+    [project, fromKg, fromBf],
+  );
   if (!next) return null;
   const sex = project.input.sex;
-  const last = monthIndex >= project.months - 1;
+  const startKg = fromKg ?? project.end.weightKg;
   const avW = Math.min(120, Math.round(width * 0.32));
   return (
-    <View style={s.box} accessibilityLabel={t('다음 몸. 지금 프로젝트가 끝나면 {name} {months}개월, 예상 {kg}kg', { name: next.name, months: next.months, kg: kg(next.end.weightKg) })}>
+    <View style={[s.box, bare && s.bare]} accessibilityLabel={t('다음 몸. 지금 프로젝트가 끝나면 {name} {months}개월, 예상 {kg}kg', { name: next.name, months: next.months, kg: kg(next.end.weightKg) })}>
       <View style={{ width: avW }}>
         <AvatarView sex={sex} cell={next.end.cell} coord={coordOf(sex, next.end.bfPct, next.end.nffmi)} own bfPct={next.end.bfPct}
           width={avW} badge="다음" label={t('다음 몸, {kg}kg, 체지방 {pct0}%', { kg: kg(next.end.weightKg), pct0: pct0(next.end.bfPct) })} />
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={s.kicker}>{last ? '이제 다음 몸으로' : '이 프로젝트가 끝나면'}</Text>
+        <Text style={s.kicker}>{ready ? '이제 다음 몸으로' : reached ? '고정 구간이 끝나면' : '이 프로젝트가 끝나면'}</Text>
         <Text style={s.title} numberOfLines={2}>{t('{name} · {months}개월', { name: next.name, months: next.months })}</Text>
-        <Text style={s.sub}>{t('{kg}kg → {kg2}kg · 체지방 {pct0}%', { kg: kg(project.end.weightKg), kg2: kg(next.end.weightKg), pct0: pct0(next.end.bfPct) })}</Text>
+        <Text style={s.sub}>{t('{kg}kg → {kg2}kg · 체지방 {pct0}%', { kg: kg(startKg), kg2: kg(next.end.weightKg), pct0: pct0(next.end.bfPct) })}</Text>
         {next.how ? <Text style={s.how} numberOfLines={2}>{next.how}</Text> : null}
-        {last ? (
-          <PressableScale style={s.cta} onPress={() => router.push('/project/new?restart=1')} accessibilityRole="button" accessibilityLabel={t('다음 몸 시작하기')}>
+        {bare ? null : ready ? (
+          <PressableScale style={s.cta} onPress={() => router.push(NEXT_BODY_ROUTE)} accessibilityRole="button" accessibilityLabel={t('다음 몸 시작하기')}>
             <Text style={s.ctaTxt}>다음 몸 시작하기</Text>
           </PressableScale>
         ) : (
-          <Text style={s.note}>마지막 달에 지금 몸으로 다시 계산해서 이어 갈 수 있어요.</Text>
+          <Text style={s.note}>{reached ? '남은 기간은 지금 몸을 지키고, 그 뒤 지금 몸으로 다시 계산해서 이어 가요.' : '마지막 달에 지금 몸으로 다시 계산해서 이어 갈 수 있어요.'}</Text>
         )}
       </View>
     </View>
@@ -80,11 +109,13 @@ const s = themed(() => StyleSheet.create({
     flexDirection: 'row', gap: 12, alignItems: 'center', marginTop: 14, padding: 12,
     borderRadius: 16, backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line,
   },
+  bare: { marginTop: 12, padding: 0, backgroundColor: 'transparent', borderWidth: 0 },
   kicker: { fontSize: 11.5, color: colors.redText, fontWeight: '700' },
   title: { fontSize: 15, fontWeight: '800', color: colors.ink, marginTop: 3 },
   sub: { fontSize: 12.5, color: colors.mid, marginTop: 3, fontWeight: '600' },
   how: { fontSize: 11, color: colors.muted, marginTop: 2 },
   note: { fontSize: 11.5, color: colors.muted, marginTop: 8, lineHeight: 16 },
-  cta: { marginTop: 10, alignSelf: 'flex-start', backgroundColor: colors.red, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
-  ctaTxt: { fontSize: 13, fontWeight: '800', color: colors.onRed },
+  // 누르는 자리는 44 이상(예전 33 — 손가락으로 누르기 작았다)
+  cta: { marginTop: 10, alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', backgroundColor: colors.red, borderRadius: 999, paddingHorizontal: 18 },
+  ctaTxt: { fontSize: 13.5, fontWeight: '800', color: colors.onRed },
 }));

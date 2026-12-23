@@ -61,11 +61,15 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
     if (!running || !project) return null;
     const n = projectNow(project, checkins, weights);
     const sex = project.input.sex;
-    const body = Math.round(progressPct(sex, project.baseline, n.nowComp, project.goal));
+    // 목표 몸에 닿았으면 100(progress.ts shownPct) — 계획대로 와도 99% 에서 멈추던 것(12/23 실사용 검수)
+    const body = n.pct;
     const exp = Math.round(progressPct(sex, project.baseline,
       expectedPoint(project.track, project.trackOffset, Math.floor(n.days / 30.44)), project.goal));
     const totalWeeks = Math.max(1, Math.round((project.months * 30.44) / 7));
-    return { body, exp, week: Math.min(n.week, totalWeeks), totalWeeks, dueIn: n.dueIn, ended: n.ended };
+    return {
+      body, exp, week: Math.min(n.week, totalWeeks), totalWeeks, dueIn: n.dueIn, ended: n.ended,
+      reached: n.reached, nextReady: n.nextReady,
+    };
   }, [running, project, checkins, weights]);
 
   const rec = useMemo(() => {
@@ -101,11 +105,19 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
     const stopped = project.status === 'paused' || !pro;
     const diff = prog.body - prog.exp;
     const startBf = project.baseline.bfPct;
+    const weeks = t('{week}주차 / {totalWeeks}주', { week: prog.week, totalWeeks: prog.totalWeeks });
+    // 맨 아래 한 줄 = 다음에 할 일 하나. 체크인할 때면 그것이 먼저.
+    // 기간이 끝났거나 목표 몸에 닿아 넘어갈 때면(남은 고정 구간 없음) 다음 몸으로 — 못 닿고 끝났으면 지금 몸으로 다시 계산
+    const due = prog.dueIn <= 0 && !prog.ended;
+    const goNext = !due && (prog.ended || (prog.reached && prog.nextReady));
+    const linkTxt = due ? '체크인할 때예요'
+      : goNext ? (prog.reached ? '다음 몸 보기' : '지금 몸으로 다시 계산')
+        : t('진행률 · 체크인 D-{dueIn}', { dueIn: prog.dueIn });
     return (
       <View style={s.wrap}>
         {avatar}
         <View style={s.info}>
-          <Text style={s.kicker}>목표 몸까지</Text>
+          <Text style={[s.kicker, prog.reached && s.kickerDone]}>{prog.reached ? '목표 몸 도착' : '목표 몸까지'}</Text>
           <View style={s.pctRow}>
             <Text style={s.pct}>{Math.max(0, prog.body)}</Text>
             <Text style={s.pctUnit}>%</Text>
@@ -116,16 +128,18 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
           </View>
           <Text style={s.note}>
             {stopped ? '멈춤 · 다시 구독하면 이어서'
-              : t('{week}주차 / {totalWeeks}주{v}', { week: prog.week, totalWeeks: prog.totalWeeks, v: diff === 0 ? '' : t(' · 예상보다 {diff}%p {v}', { diff: Math.abs(diff), v: diff > 0 ? '앞' : '뒤' }) })}
+              : prog.ended ? (prog.reached ? t('{totalWeeks}주 프로젝트 완료', { totalWeeks: prog.totalWeeks }) : t('{totalWeeks}주 프로젝트 기간 끝', { totalWeeks: prog.totalWeeks }))
+                : prog.reached ? (prog.nextReady ? weeks : t('{weeks} · 이제 이 몸을 지켜요', { weeks }))
+                  : t('{week}주차 / {totalWeeks}주{v}', { week: prog.week, totalWeeks: prog.totalWeeks, v: diff === 0 ? '' : t(' · 예상보다 {diff}%p {v}', { diff: Math.abs(diff), v: diff > 0 ? '앞' : '뒤' }) })}
           </Text>
           <View style={s.rows}>
             <Row label="체중" value={kg(now.weightKg)} unit="kg" note={fromStart(now.weightKg - project.input.weightKg, 'kg')} />
             <Row label="체지방" value={pct1(now.bfPct)} unit="%" note={fromStart(now.bfPct - startBf, '%p')} />
           </View>
           <PressableScale style={s.link} onPress={() => router.push('/project/checkin')}
-            accessibilityLabel={prog.ended ? '프로젝트 기간이 끝났어요' : prog.dueIn <= 0 ? '체크인하기' : t('진행률 보기, 다음 체크인 {dueIn}일 뒤', { dueIn: prog.dueIn })}>
-            {/* 기간이 끝나면 체크인 안내 대신(12/21 검수 S1-2 · S3-7) */}
-            <Text style={s.linkTxt}>{prog.ended ? '프로젝트 기간이 끝났어요' : prog.dueIn <= 0 ? '체크인할 때예요' : t('진행률 · 체크인 D-{dueIn}', { dueIn: prog.dueIn })}</Text>
+            accessibilityLabel={due ? '체크인하기' : goNext ? linkTxt : t('진행률 보기, 다음 체크인 {dueIn}일 뒤', { dueIn: prog.dueIn })}>
+            {/* 기간이 끝나면 체크인 안내 대신 다음 몸으로(12/21 검수 S1-2 · S3-7 → 12/23: '끝났어요'만 있고 다음 할 일이 없었다) */}
+            <Text style={[s.linkTxt, goNext && s.linkGo]}>{linkTxt}</Text>
             <Ionicons name="chevron-forward" size={15} color={colors.muted} />
           </PressableScale>
         </View>
@@ -166,6 +180,7 @@ const s = themed(() => StyleSheet.create({
   chipTxt: { fontSize: 12, fontWeight: '600', color: colors.mid },
   info: { flex: 1, minWidth: 0, paddingTop: 38 },
   kicker: { fontSize: 13, fontWeight: '600', color: colors.mid },
+  kickerDone: { color: colors.redText, fontWeight: '800' },
   pctRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 2 },
   pct: { fontFamily: FONT.num, fontSize: 80, lineHeight: 82, color: colors.ink, letterSpacing: -1 },
   pctUnit: { fontFamily: FONT.num, fontSize: 30, lineHeight: 50, color: colors.mid },
@@ -187,6 +202,7 @@ const s = themed(() => StyleSheet.create({
     minHeight: 44, borderTopWidth: 1, borderTopColor: colors.line, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
   },
   linkTxt: { fontSize: 13, fontWeight: '600', color: colors.ink },
+  linkGo: { color: colors.redText, fontWeight: '800' },
   ghost: {
     marginTop: 12, minHeight: 46, borderRadius: 23, borderWidth: 1, borderColor: colors.line2, alignItems: 'center', justifyContent: 'center',
   },

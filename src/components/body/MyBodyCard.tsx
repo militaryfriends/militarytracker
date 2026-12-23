@@ -89,7 +89,8 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
     const nowKg = now.nowComp.ffmKg + now.nowComp.fmKg;
     // 진행 막대 = 몸 변화(지금 몸이 목표 몸까지 온 비율) — 체중을 기록하면 지금 몸과 함께 움직인다(10/31 피드백 8절 2).
     // 눈금 = 이 날짜의 예상 진행률(기간 기준)
-    const bodyPct = Math.round(progressPct(sex, project.baseline, now.nowComp, project.goal));
+    // 목표 몸에 닿았으면 100(progress.ts shownPct) — 계획대로 와도 99% 에서 멈추던 것(12/23 실사용 검수)
+    const bodyPct = now.pct;
     const expPct = Math.round(progressPct(sex, project.baseline,
       expectedPoint(project.track, project.trackOffset, Math.floor(now.days / 30.44)), project.goal));
     const stopped = project.status === 'paused' || !pro;
@@ -160,7 +161,7 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
             <View style={[s.barFill, { width: `${Math.max(3, bodyPct)}%` }]} />
             <View style={[s.barTick, { left: `${Math.min(99, expPct)}%` }]} />
           </View>
-          <Text style={s.barTxt}>{tx('목표 몸까지 {bodyPct}% · 예상 {expPct}%', { bodyPct, expPct })}</Text>
+          <Text style={[s.barTxt, now.reached && s.barDone]}>{now.reached ? '목표 몸 도착 · 100%' : tx('목표 몸까지 {bodyPct}% · 예상 {expPct}%', { bodyPct, expPct })}</Text>
           <View style={s.kgRow}>
             {[['시작', project.input.weightKg], ['지금', nowKg], ['예상', project.end.weightKg]].map(([k, v]) => (
               <View key={k as string} style={s.kgCell}>
@@ -183,8 +184,8 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
         </View>
         {/* 다음 몸 — 프로젝트가 끝나는 날이 구독이 끝나는 날이 되지 않게(11/27) */}
         {!stopped ? (
-          <NextBody project={project} width={inner}
-            monthIndex={Math.floor((Date.now() - Date.parse(project.startedAt)) / (30.44 * 86_400_000))} />
+          <NextBody project={project} width={inner} ready={now.nextReady} reached={now.reached}
+            from={now.reached ? { weightKg: nowKg, bfPct: now.nowComp.bfPct } : null} />
         ) : null}
       </View>
     );
@@ -275,6 +276,7 @@ const s = themed(() => StyleSheet.create({
   bar: { height: 8, borderRadius: 4, backgroundColor: colors.panel3, marginTop: 10, overflow: 'hidden' },
   barTick: { position: 'absolute', top: 0, bottom: 0, width: 2, marginLeft: -1, backgroundColor: colors.mid },
   barTxt: { fontSize: 11.5, color: colors.muted, marginTop: 5, fontWeight: '600' },
+  barDone: { color: colors.redText, fontWeight: '800' },
   barFill: { height: 6, borderRadius: 3, backgroundColor: colors.ink },
   btnRow: { flexDirection: 'row', gap: 8, marginTop: 14 },
   kgRow: { flexDirection: 'row', marginTop: 12, gap: 8 },

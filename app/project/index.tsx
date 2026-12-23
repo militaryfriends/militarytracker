@@ -17,6 +17,7 @@ import { colors, themed, useThemeMode } from '../../src/theme';
 import { PressableScale, PRESS_SCALE } from '../../src/ui';
 import { useAuthStore } from '../../src/stores/authStore';
 import { useAppStore } from '../../src/stores/appStore';
+import { projectNow } from '../../src/components/body/progress';
 import { useOnboardDraft } from '../../src/stores/onboardDraft';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { PRODUCTS, TRIAL_DAYS, listPriceOf } from '../../src/config/entitlements';
@@ -140,7 +141,10 @@ export default function ProjectsScreen() {
     };
     // 진행 중인 다른 프로젝트가 있으면 한 번 묻는다 — 서버는 새로 시작하면 이전 프로젝트를 '그만둠'으로 바꾼다(되돌릴 수 없다).
     // 예전엔 '바로 시작하기' 한 번에 진행 중이던 프로젝트가 말없이 끝났다(11/27 화면 점검)
-    if (project && (project.status === 'active' || project.status === 'paused') && project.analysisId !== a.id) {
+    // 기간이 끝난 프로젝트면 묻지 않는다 — '지금 하던 프로젝트는 끝나고 되돌릴 수 없어요'는 이미 끝난 프로젝트엔 틀린 말이다(12/23 실사용 검수)
+    const st = useAppStore.getState();
+    const over = !!project && projectNow(project, st.checkins, st.weights).ended;
+    if (project && (project.status === 'active' || project.status === 'paused') && project.analysisId !== a.id && !over) {
       showAlert(
         '진행 중인 프로젝트가 있어요',
         tx('새로 시작하면 지금 하던 \'{name} · {months}개월\'은 끝나고 되돌릴 수 없어요. 새 프로젝트는 처음부터 시작해요.', { name: project.name, months: project.months }),

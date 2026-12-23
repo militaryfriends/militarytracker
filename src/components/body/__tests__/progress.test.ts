@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_MONTH_INDEX, checkinOverCap, checkinSchedule, elapsedMonths } from '../progress';
+import { MAX_MONTH_INDEX, checkinOverCap, checkinSchedule, elapsedMonths, goalReached, keepAhead, shownPct } from '../progress';
+import { updateComp } from '../../../utils/bodyComp';
 import { analyzeBody } from '../../../utils/bodyAnalysis';
 import { checkinStatus, expectedPoint, progressPct } from '../../../utils/projection';
 
@@ -166,4 +167,84 @@ test('계획대로 가는 사람은 어떤 카드 · 어느 체크인에서도 "
       }
     }
   }
+});
+
+// ─── 12/23 실사용 검수 — 목표 몸 도착(100%) ───────────────────────────────
+// 화면에서 9개월을 끝까지 돌려 본 사람(여 27세 162cm 64kg 허리 80)과 나머지 유형 — 카드마다 계획 체중을 그대로 따라간다
+type In = Parameters<typeof analyzeBody>[0];
+const PEOPLE = [
+  { sex: 'female', age: 27, heightCm: 162, weightKg: 64, waistCm: 80, level: 1, days: 3, env: 'gym', food: 'convenience' },
+  { sex: 'male', age: 35, heightCm: 175, weightKg: 92, waistCm: 100, level: 1, days: 3, env: 'gym', food: 'convenience' },
+  { sex: 'male', age: 23, heightCm: 178, weightKg: 58, waistCm: 71, level: 1, days: 4, env: 'gym', food: 'convenience' },
+  { sex: 'female', age: 25, heightCm: 165, weightKg: 50, waistCm: 64, level: 2, days: 3, env: 'home', food: 'convenience' },
+] as unknown as In[];
+const pt = (bfPct: number, nffmi: number, kgv: number) => ({ bfPct, nffmi, fmKg: (kgv * bfPct) / 100, ffmKg: kgv - (kgv * bfPct) / 100 });
+
+test('계획한 체중을 그대로 따라가면 어떤 유형 · 어떤 카드든 끝에 100% — 예전엔 99% · 80% · 40% 에서 끝났다', () => {
+  for (const inp of PEOPLE) {
+    const a = analyzeBody(inp);
+    for (const card of a.projects.filter((p) => p.fit.ok)) {
+      const proj = { baseline: a.comp, goal: card.goal, input: inp, end: card.end };
+      // 체크인이 하는 계산 그대로 — 달마다 계획 체중(0.1kg 반올림)을 넣어 체성분을 잇는다
+      let comp = a.comp;
+      let hit = -1;
+      for (let m = 1; m <= card.months; m++) {
+        comp = updateComp(comp, inp.heightCm, Math.round(card.track[m].weightKg * 10) / 10);
+        if (hit < 0 && goalReached(proj, comp)) hit = m;
+      }
+      assert.ok(hit > 0, `${inp.weightKg}kg ${card.name}: 계획대로 왔는데 끝까지 도착 판정이 없다`);
+      assert.ok(hit >= card.months - 6, `${inp.weightKg}kg ${card.name}: ${hit}개월째 도착 — 너무 이르다(${card.months}개월 계획)`);
+      assert.equal(shownPct(proj, comp), 100);
+    }
+  }
+});
+
+test('시작 · 중간은 도착이 아니고 엔진 값 그대로(99 까지), 목표보다 더 가도 100% 아래로 내려가지 않는다', () => {
+  const inp = PEOPLE[0];
+  const a = analyzeBody(inp);
+  const card = a.projects.find((p) => p.recommended)!;
+  const proj = { baseline: a.comp, goal: card.goal, input: inp, end: card.end };
+  assert.equal(goalReached(proj, a.comp), false);
+  assert.equal(shownPct(proj, a.comp), 0);
+  const mid = updateComp(a.comp, inp.heightCm, card.track[2].weightKg);
+  assert.equal(goalReached(proj, mid), false);
+  assert.equal(shownPct(proj, mid), Math.round(progressPct(inp.sex, a.comp, mid, card.goal)));
+  // 목표 체중보다 1.6kg 더 빠진 몸 — 엔진 거리로는 100 아래로 내려가지만 화면은 도착
+  const over = updateComp(a.comp, inp.heightCm, card.end.weightKg - 1.6);
+  assert.ok(progressPct(inp.sex, a.comp, over, card.goal) < 99.5);
+  assert.equal(shownPct(proj, over), 100);
+});
+
+test('인바디로 잰 몸은 체중이 아니라 잰 체지방 · 근육으로 도착을 본다', () => {
+  const inp = PEOPLE[0];
+  const a = analyzeBody(inp);
+  const card = a.projects.find((p) => p.recommended)!;
+  const proj = { baseline: a.comp, goal: card.goal, input: inp, end: card.end };
+  const kgEnd = card.end.weightKg;
+  // 계획 체중에는 왔는데 잰 체지방이 목표보다 3%p 높다 — 체중만 넣었으면 도착, 인바디로 잰 값이면 아직
+  const fat = pt(card.goal.bfPct + 3, card.goal.nffmi - 0.5, kgEnd);
+  assert.equal(goalReached(proj, fat), true);
+  assert.equal(goalReached(proj, fat, true), false);
+  // 잰 체지방이 목표 안(0.3%p)이면 도착
+  assert.equal(goalReached(proj, pt(card.goal.bfPct + 0.2, card.goal.nffmi, kgEnd + 0.4), true), true);
+});
+
+test('증량 카드 — 근육(nFFMI)이 닿거나 계획 체중에 닿으면 도착', () => {
+  const inp = PEOPLE[2];
+  const a = analyzeBody(inp);
+  const card = a.projects.filter((p) => p.fit.ok).find((p) => p.goal.nffmi > a.comp.nffmi + 0.05);
+  assert.ok(card, '마른 남자에게 근육을 붙이는 카드가 있어야 한다');
+  const proj = { baseline: a.comp, goal: card!.goal, input: inp, end: card!.end };
+  assert.equal(goalReached(proj, a.comp), false);
+  assert.equal(goalReached(proj, pt(card!.goal.bfPct + 1, card!.goal.nffmi, card!.end.weightKg - 2), true), true);
+  assert.equal(goalReached(proj, pt(card!.goal.bfPct, card!.goal.nffmi - 0.3, card!.end.weightKg - 2)), false);
+  assert.equal(goalReached(proj, pt(card!.goal.bfPct, card!.goal.nffmi - 0.3, card!.end.weightKg)), true);
+});
+
+test('남은 고정 구간 — 감량 5개월 뒤 고정 6~9개월인 계획', () => {
+  const p = { phases: [{ phase: 'cut' as const, from: 1, to: 5 }, { phase: 'keep' as const, from: 6, to: 9 }] };
+  assert.equal(keepAhead(p, 6), true);
+  assert.equal(keepAhead(p, 9), true);
+  assert.equal(keepAhead(p, 10), false);
+  assert.equal(keepAhead({ phases: [{ phase: 'gain' as const, from: 1, to: 12 }] }, 3), false);
 });
