@@ -469,6 +469,30 @@ export interface CardFit {
   block?: boolean;
 }
 
+// ─── 성장기(만 15~17세) — '최대 감량' 막기 (2026-12-21 대표 결정) ─────────────────
+/**
+ * 이 나이 아래는 '최대 감량'(주 체중의 약 1%) 카드를 추천하지도, 고르게 하지도 않는다. 카드는 숨기지 않고 흐림 + 이유 한 줄.
+ * 나이는 앱이 원래 쓰는 값(입력한 만 나이, 정수) 그대로 — 18 이 되면(내 정보 · 다시 계산에서 나이를 고치면) 풀린다.
+ * 이미 진행 중인 프로젝트는 건드리지 않는다(새로 고르거나 다시 계산할 때부터). 나이를 모르면(0 · 빈 값) 막지 않는다.
+ */
+export const FAST_CUT_MIN_AGE = 18;
+export const youngForFastCut = (age: number): boolean => Number.isFinite(age) && age > 0 && age < FAST_CUT_MIN_AGE;
+export const YOUTH_FAST_CUT_REASON = '성장기에는 빠른 감량을 권하지 않아요';
+const youthBlock = (): CardFit => ({ ok: false, block: true, reason: YOUTH_FAST_CUT_REASON });
+/**
+ * 성장기 + 살이 붙기 쉬운 몸(F3 이상, 저체중 아님)의 '벌크업'도 같은 방식으로 막는다(12/22 실기기 S2 — 16세 체지방 33% 에게
+ * 벌크업 시작 버튼이 열렸다). 최대 감량과 짝인 '빠른 증량' 쪽 끝 카드라, 성장기에 체지방을 더 올리는 길은 고르지 않게 한다.
+ * 린매스업(천천히 증량)은 어른과 같은 규칙(흐림 + 이유, 시작은 열림) — 극단 카드 둘만 막는다.
+ */
+export const YOUTH_BULK_REASON = '성장기에 살이 더 붙기 쉬운 몸이라 벌크업은 권하지 않아요';
+export function youthBulkBlocked(sex: Sex, start: BodyComp, age: number, heightCm?: number): boolean {
+  if (!youngForFastCut(age)) return false;
+  const { f } = parseCell(toCell(sex, start.bfPct, start.nffmi));
+  const under = !!heightCm && bmiOf(start.fmKg + start.ffmKg, heightCm) < UNDERWEIGHT_BMI;
+  return f >= 3 && !under;
+}
+const youthBulkBlock = (): CardFit => ({ ok: false, block: true, reason: YOUTH_BULK_REASON });
+
 /** 지금 칸 → 추천 카드 (남녀 같은 칸 기준) — F4 · F5 최대 감량, F3 근육 유지 감량, F2 · (F1 + M4 이상) 린매스업, F1 + M1~3 벌크업 */
 export function recommendedStrategy(sex: Sex, start: BodyComp): Strategy {
   const { f, m } = parseCell(toCell(sex, start.bfPct, start.nffmi));
@@ -495,13 +519,17 @@ export function lowCutRoom(sex: Sex, start: BodyComp, heightCm: number): boolean
 /** 근육 속도 배율이 이보다 낮으면 벌크업 카드를 흐린다 */
 const BULK_MIN_DIM = 0.25;
 
-export function strategyFit(sex: Sex, start: BodyComp, s: Strategy): CardFit {
+export function strategyFit(sex: Sex, start: BodyComp, s: Strategy, heightCm?: number): CardFit {
   const { f, m } = parseCell(toCell(sex, start.bfPct, start.nffmi));
+  // 저체중(BMI 18.5 미만)에게 '감량을 권해요'는 틀린 말 — 체지방률만 보고 막던 것(12/22 실기기 S1, 150cm · 40kg 여성)
+  const under = !!heightCm && bmiOf(start.fmKg + start.ffmKg, heightCm) < 18.5;
   if (s === 'cut_fast' && f <= 2) return { ok: false, reason: '체지방이 이미 낮아 빠른 감량은 근손실 위험이 커요' };
   // 마른 몸(F2 · 근육 M1~M2)이 더 빼면 더 마른 몸이 된다
   if (s === 'cut' && (f <= 1 || (f === 2 && m <= 2))) return { ok: false, reason: '지금 체지방이 충분히 낮아요 — 근육을 채울 때예요' };
   if (s === 'leanmass' && f >= 4) return { ok: false, reason: '지금은 감량 먼저가 빠릅니다' };
-  if (s === 'bulk' && f >= 3) return { ok: false, reason: '지금은 살이 더 붙기 쉬워요. 감량이나 린매스업을 권해요' };
+  // F4 이상은 린매스업 카드도 '감량 먼저'라고 하므로, 여기서 린매스업을 권하면 같은 화면에서 서로 다른 말이 된다(12/22 실기기)
+  if (s === 'bulk' && f >= 4 && !under) return { ok: false, reason: '지금은 살이 더 붙기 쉬워요. 감량을 먼저 권해요' };
+  if (s === 'bulk' && f >= 3 && !under) return { ok: false, reason: '지금은 살이 더 붙기 쉬워요. 감량이나 린매스업을 권해요' };
   // 근육이 거의 더 안 붙는 몸(상한 근처) — 더 먹은 만큼 대부분 지방이 된다. '빠르게 증량'은 이 몸에 거짓말(12/1)
   if (s === 'bulk' && muscleDim(sex, start.nffmi) < BULK_MIN_DIM) return { ok: false, reason: '근육이 더 붙기 어려운 몸이라 더 먹으면 대부분 지방이 돼요' };
   return { ok: true };
@@ -520,14 +548,23 @@ export interface CardProject extends Project {
 }
 
 /**
- * 근육이 이미 많은 몸의 증량 카드 — 몇 달을 해도 체중이 거의 안 는다(84kg → 12개월 84.4kg). 목표를 부풀리지 않고
- * 변화가 작다고 정직하게 말한다(12/1 클라이언트 검수 · 사용자 결정 "정직하게 말하기").
+ * 증량 카드의 체중 변화가 작을 때 — 목표를 부풀리지 않고 변화가 작다고 정직하게 말한다(12/1 클라이언트 검수 · 사용자 결정 "정직하게 말하기").
+ * 이유는 엔진이 실제로 느리게 잡은 까닭만 말한다(12/22 실기기 S2 — 근육 '적은 편' 몸에 '이미 근육이 많은 편이라'가 붙었다):
+ *  · 근육 칸 M3 이상(결과 화면 근육량 '많은 편' 이상, 같은 칸 판정) → 근육이 많아 더디게 붙는다(muscleDim)
+ *  · 그 밖에 경력 중급 · 상급 → 경력이 쌓일수록 근육이 붙는 속도가 느리다(GAIN 표: 성별 × 경력)
+ *  · 둘 다 아니면 이유 없이 숫자만
  */
 export const SMALL_GAIN_KG = 1.5;
-function gainNote(isCut: boolean, dKg: number, months: number, fit: CardFit): CardFit {
+export type GainWhy = 'muscle' | 'level' | null;
+export const gainWhyOf = (sex: Sex, start: BodyComp, level: Level): GainWhy =>
+  parseCell(toCell(sex, start.bfPct, start.nffmi)).m >= 3 ? 'muscle' : level >= 2 ? 'level' : null;
+function gainNote(isCut: boolean, dKg: number, months: number, fit: CardFit, why: GainWhy = 'muscle'): CardFit {
   if (isCut || !fit.ok || dKg >= SMALL_GAIN_KG) return fit;
-  const k = Math.max(0, Math.round(dKg * 10) / 10);
-  return { ...fit, note: `이미 근육량이 많은 편이라 ${months}개월에 +${k.toFixed(1)}kg 정도예요. 체중 변화는 작아요` };
+  const k = Math.max(0, Math.round(dKg * 10) / 10).toFixed(1);
+  const note = why === 'muscle' ? `이미 근육량이 많은 편이라 ${months}개월에 +${k}kg 정도예요. 체중 변화는 작아요`
+    : why === 'level' ? `운동 경력이 쌓일수록 근육이 천천히 붙어서 ${months}개월에 +${k}kg 정도예요. 체중 변화는 작아요`
+    : `${months}개월에 +${k}kg 정도예요. 체중 변화는 작아요`;
+  return { ...fit, note };
 }
 
 const nutCtxOf = (ctx: ProjectCtx): NutritionCtx => ({
@@ -560,8 +597,12 @@ export function buildCards(ctx: ProjectCtx, nameFor?: (cell: string) => string):
     ok: false, block: true,
     reason: startBmi < UNDERWEIGHT_BMI ? '지금 저체중이라 감량은 권하지 않아요' : '지금 체중에서 더 빼면 저체중에 가까워져요',
   };
+  const young = youngForFastCut(ctx.age);
+  const youthBulk = youthBulkBlocked(ctx.sex, ctx.start, ctx.age, ctx.heightCm);
+  const why = gainWhyOf(ctx.sex, ctx.start, ctx.level);
   const recEff: Strategy = (noRoom || cutBlocked || lowCutRoom(ctx.sex, ctx.start, ctx.heightCm)) && STRATEGY[rec].phase === 'cut' ? 'leanmass'
-    : fastSame && rec === 'cut_fast' ? 'cut' : rec;
+    // 성장기는 최대 감량을 절대 1순위로 내지 않는다 — 근육 유지 감량으로(12/21 대표 결정)
+    : (fastSame || young) && rec === 'cut_fast' ? 'cut' : rec;
   return STRATEGIES.map((sId) => {
     const st = STRATEGY[sId];
     const raw = simulateStrategy(ctx.sex, ctx.heightCm, ctx.level, ctx.start, sId, 18, st.phase === 'cut' ? cutTarget : undefined,
@@ -597,14 +638,17 @@ export function buildCards(ctx: ProjectCtx, nameFor?: (cell: string) => string):
       reachesGoal: true,
       progressPct: 100,
       recommended: sId === recEff,
-      fit: gainNote(isCut, pt.weightKg - first.weightKg, months, isCut && cutBlocked ? cutBlock : isCut && noRoom
+      fit: gainNote(isCut, pt.weightKg - first.weightKg, months, isCut && cutBlocked ? cutBlock
+        : sId === 'cut_fast' && young ? youthBlock()
+        : sId === 'bulk' && youthBulk ? youthBulkBlock()
+        : isCut && noRoom
         ? { ok: false, reason: '하루 칼로리를 더 줄일 여유가 없어요(기초대사량 아래)' }
         // 뺄 여유가 없는 몸은 '감량 먼저'가 거짓이 된다 — 체중은 두고 근육을 채우는 린매스업이 맞는 카드
         : sId === 'leanmass' && (noRoom || cutBlocked)
           ? { ok: true }
-        : sId === 'cut_fast' && fastSame && strategyFit(ctx.sex, ctx.start, sId).ok
+        : sId === 'cut_fast' && fastSame && strategyFit(ctx.sex, ctx.start, sId, ctx.heightCm).ok
           ? { ok: false, reason: '하루 칼로리를 더 줄이면 기초대사량 아래라, 근육 유지 감량과 같은 속도예요' }
-          : strategyFit(ctx.sex, ctx.start, sId)),
+          : strategyFit(ctx.sex, ctx.start, sId, ctx.heightCm), why),
       nutrition: phaseNutrition(st.phase, {
         sex: ctx.sex, age: ctx.age, heightCm: ctx.heightCm, weightKg: first.weightKg, days: ctx.days, level: ctx.level,
         nffmi: first.nffmi,
@@ -672,6 +716,8 @@ export function planTarget(ctx: ProjectCtx, ask: TargetAsk): TargetPlan | null {
   const sim = (s: Strategy, stop?: number) => simulateStrategy(ctx.sex, ctx.heightCm, ctx.level, ctx.start, s, TARGET_MAX_MONTHS, stop,
     STRATEGY[s].phase === 'cut' ? achievableCutRate(nctx, s) : undefined);
   let strategy: Strategy = dir === 'cut' ? (STRATEGY[rec].phase === 'cut' ? rec : 'cut') : (rec === 'bulk' ? 'bulk' : 'leanmass');
+  // 성장기는 내 목표도 최대 감량 속도로 내지 않는다 — 근육 유지 감량 속도로(12/21 대표 결정)
+  if (strategy === 'cut_fast' && youngForFastCut(ctx.age)) strategy = 'cut';
   // 날짜가 넉넉하면 천천히 — 근육 유지 감량으로도 그날까지 닿으면 그쪽(덜 배고프고 근육이 덜 빠진다, 기간도 날짜를 채운다).
   // 예전엔 '12개월 안에'가 최대 감량으로 8개월 만에 끝났다(11/27)
   if (dir === 'cut' && strategy === 'cut_fast' && ask.months) {
@@ -762,7 +808,9 @@ export function planTarget(ctx: ProjectCtx, ask: TargetAsk): TargetPlan | null {
     recommended: false,
     fit: dir === 'cut' && bmiOf(w0, ctx.heightCm) < CUT_MIN_BMI + 0.5
       ? { ok: false, block: true, reason: bmiOf(w0, ctx.heightCm) < UNDERWEIGHT_BMI ? '지금 저체중이라 감량은 권하지 않아요' : '지금 체중에서 더 빼면 저체중에 가까워져요' }
-      : strategyFit(ctx.sex, ctx.start, strategy),
+      : strategy === 'cut_fast' && youngForFastCut(ctx.age) ? youthBlock()
+      : strategy === 'bulk' && youthBulkBlocked(ctx.sex, ctx.start, ctx.age, ctx.heightCm) ? youthBulkBlock()
+      : strategyFit(ctx.sex, ctx.start, strategy, ctx.heightCm),
     nutrition: phaseNutrition(st.phase, {
       sex: ctx.sex, age: ctx.age, heightCm: ctx.heightCm, weightKg: first.weightKg, days: ctx.days, level: ctx.level,
       nffmi: first.nffmi,
@@ -832,6 +880,57 @@ export const STATUS_TEXT: Record<CheckinStatus, string> = {
   on: '계획대로 가고 있어요',
   behind: '예상보다 조금 느려요',
 };
+
+// ─── 너무 빠른 감량 (2026-12-21 대표 결정) ─────────────────────────────────
+/**
+ * 체크인 사이 체중이 너무 빨리 빠졌으면 '계획대로 · 잘하고 있어요' 대신 '속도가 너무 빨라요 → 조금 늦추자'로 바꾼다.
+ * 기준 = 엔진이 계획하는 가장 빠른 감량 속도(STRATEGY.cut_fast.cutRate, 주 체중의 1%) — 새 숫자를 만들지 않았다.
+ * 서버 코치(functions/src/coach/signals.ts '너무 빠름')도 같은 기준(fastLossLimit)을 쓴다.
+ * 최대 감량 계획은 계획 자체가 주 1% 라서, 1% 를 그대로 쓰면 계획대로 가는 사람도 걸린다 → 그 계획 속도(1%)에
+ * 근육 유지 감량 속도(CUT_RATE 0.5%)만큼 더 넘을 때(주 1.5%) — '계획 속도를 뚜렷이 넘으면'.
+ * 기간은 체크인 최소 간격(21일)보다 짧게 보지 않는다 — 며칠 사이 수분 출렁임을 속도로 읽지 않게.
+ * 앱(체크인 화면)과 서버(bodyCheckinReport)가 이 함수 하나를 같이 쓴다(엔진 복사본).
+ */
+export const FAST_LOSS_WEEKLY = STRATEGY.cut_fast.cutRate ?? 0.01;
+/** 최대 감량 계획의 '뚜렷이 넘음' — 계획 속도 + 근육 유지 감량 속도 */
+export const FAST_LOSS_WEEKLY_FOR_FAST_PLAN = FAST_LOSS_WEEKLY + CUT_RATE;
+/** 속도를 재는 최소 기간(일) — 체크인 최소 간격과 같은 값(progress.ts · coach/checkin.ts CHECKIN_MIN_GAP_DAYS) */
+export const PACE_MIN_DAYS = 21;
+
+/**
+ * '너무 빠른 감량' 기준(주당 체중 비율) — 계획 방식별. 앱 체크인 · 서버 리포트(lossPace)와 서버 코치 신호(coach/signals.ts)가
+ * 이 함수 하나를 같이 쓴다(12/21 7회차 B2 — 예전엔 코치만 최대 감량에도 1% 를 썼다).
+ */
+export function fastLossLimit(strategy?: Strategy | string | null): number {
+  return strategy === 'cut_fast' ? FAST_LOSS_WEEKLY_FOR_FAST_PLAN : FAST_LOSS_WEEKLY;
+}
+
+export interface LossPace {
+  /** 주당 감량 비율(직전 체중 대비, 늘었으면 음수) */
+  weeklyPct: number;
+  /** 기준 주당 비율 */
+  limitPct: number;
+  tooFast: boolean;
+}
+
+/**
+ * prevKg · prevAt = 직전 판정 체크인의 체중 · 시각(없으면 프로젝트 시작 체중 · 시각), kg · at = 이번 체중 · 시각(ISO).
+ * 시각을 읽을 수 없거나 체중이 이상하면 null(판정하지 않는다).
+ */
+export function lossPace(prevKg: number, prevAt: string, kg: number, at: string, strategy?: Strategy | null): LossPace | null {
+  const a = Date.parse(prevAt);
+  const b = Date.parse(at);
+  if (!(prevKg > 0) || !(kg > 0) || !Number.isFinite(a) || !Number.isFinite(b) || b < a) return null;
+  const days = Math.max(PACE_MIN_DAYS, (b - a) / 86_400_000);
+  const weeklyPct = (prevKg - kg) / prevKg / (days / 7);
+  const limitPct = fastLossLimit(strategy);
+  // 증량 계획(린매스업 · 벌크업)에서 체중이 빠진 것은 '너무 빠른 감량'이 아니다 — 방향이 거꾸로일 뿐이라 원래 판정(느려요)을 그대로 둔다(12/21 독립 검수 7회차 S2-1).
+  // 방식을 모르면 예전처럼 속도만 본다
+  const losing = !strategy || STRATEGY[strategy]?.phase === 'cut';
+  return { weeklyPct, limitPct, tooFast: losing && weeklyPct > limitPct + 1e-9 };
+}
+
+export const TOO_FAST_TEXT = '속도가 너무 빨라요';
 
 /** 저장된 트랙에서 monthIndex 개월째 예측값 (트랙은 offset 개월째부터 시작) */
 export function expectedPoint(track: readonly MonthPoint[], offset: number, monthIndex: number): MonthPoint {

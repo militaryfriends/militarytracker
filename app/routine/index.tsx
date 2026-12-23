@@ -17,11 +17,11 @@ import { FOCUS_GROUPS, FOCUS_ROUTINES, LEVEL_LABEL, ROUTINES, SPLIT_ROUTINES, re
 import { exByIds } from '../../src/data/exercises';
 import { sessionMinutes } from '../../src/utils/prescription';
 import { searchRoutines } from '../../src/utils/routineSearch';
-import { useAppStore } from '../../src/stores/appStore';
+import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { ProBadge } from '../../src/components/ProLock';
 import { PressableScale, PRESS_SCALE } from '../../src/ui';
-import { t as tx } from '../../src/i18n';
+import { t as tx, tr } from '../../src/i18n';
 import CardioMedia from '../../src/components/CardioMedia';
 import { CARDIO_ROUTINES, MACHINE_LABEL, cardioMinutes, type CardioRoutine } from '../../src/data/cardio';
 import { cardioRec } from '../../src/utils/cardioRec';
@@ -53,7 +53,8 @@ export default function RoutineListScreen() {
   useThemeMode();
   const router = useRouter();
   const goBack = useSafeBack();
-  const { profile, plan } = useAppStore();
+  const profile = useAppStore((st) => st.profile);
+  const plan = useAppStore((st) => st.plan);
   const [q, setQ] = useState('');
   const { focus: focusParam } = useLocalSearchParams<{ focus?: string }>();
 
@@ -185,7 +186,7 @@ function SplitCard({ r, current, recommended, onPress }: { r: Routine; current: 
   const cover = coverOf.get(r.id);
   return (
     <PressableScale scaleTo={PRESS_SCALE.card} style={[s.card, current && s.cardCurrent]} onPress={onPress}
-      accessibilityRole="button" accessibilityLabel={`${r.name}, ${r.subtitle}`}>
+      accessibilityRole="button" accessibilityLabel={`${tr(r.name)}, ${tr(r.subtitle)}`}>
       <View style={s.head}>
         {cover ? <ExerciseMedia exId={cover} rounded={14} style={s.cover} dim={0.15} /> : (
           <View style={s.shortBox}><Text style={s.short}>{r.short}</Text></View>
@@ -218,10 +219,12 @@ function FocusCard({ r, lv, attached, grid, onPress }: { r: Routine; lv: 1 | 2 |
   // 대표 그림은 그 루틴의 첫 종목(무엇을 하는지 보이게 — 카드끼리 겹쳐도 괜찮다)
   const cover = r.days[0]?.exIds[0];
   const ex = exByIds(r.days[0]?.exIds ?? []);
+  // '약 N분' — 운동 화면 휴식 타이머와 같은 휴식(내가 맞춰 둔 값)으로 센다(12/22)
+  const restPrefs = useRestPrefs();
   const home = r.place.length === 1 && r.place[0] === 'home';
   return (
     <PressableScale scaleTo={PRESS_SCALE.card} style={grid ? s.fGrid : s.fCard} onPress={onPress}
-      accessibilityRole="button" accessibilityLabel={tx('{name}, {length}동작, {LEVEL_LABEL}{v}', { name: r.name, length: ex.length, LEVEL_LABEL: LEVEL_LABEL[r.level], v: attached ? ', 붙어 있음' : '' })}>
+      accessibilityRole="button" accessibilityLabel={tx('{name}, {length}동작, {LEVEL_LABEL}{v}', { name: tr(r.name), length: ex.length, LEVEL_LABEL: tr(LEVEL_LABEL[r.level]), v: attached ? tr(', 붙어 있음') : '' })}>
       <View style={s.fThumb}>
         {cover ? <ExerciseMedia exId={cover} rounded={0} dim={0.1} style={s.fThumbImg} /> : null}
         {attached ? (
@@ -230,7 +233,7 @@ function FocusCard({ r, lv, attached, grid, onPress }: { r: Routine; lv: 1 | 2 |
       </View>
       <Text style={s.fName} numberOfLines={2}>{r.name}</Text>
       <Text style={s.fMeta}>
-        {r.days.length > 1 ? tx('{length}세션', { length: r.days.length }) : tx('{length}동작 · 약 {sessionMinutes}분', { length: ex.length, sessionMinutes: sessionMinutes(ex, lv) })} · {LEVEL_LABEL[r.level]}{home ? ' · 집' : ''}
+        {r.days.length > 1 ? tx('{length}세션', { length: r.days.length }) : tx('{length}동작 · 약 {sessionMinutes}분', { length: ex.length, sessionMinutes: sessionMinutes(ex, lv, restPrefs) })} · {LEVEL_LABEL[r.level]}{home ? ' · 집' : ''}
       </Text>
     </PressableScale>
   );
@@ -238,10 +241,10 @@ function FocusCard({ r, lv, attached, grid, onPress }: { r: Routine; lv: 1 | 2 |
 
 function CardioCard({ c, recommended, onPress }: { c: CardioRoutine; recommended: boolean; onPress: () => void }) {
   useThemeMode();
-  const sets = [...new Set(c.steps.map((x) => x.set))].join(' ↔ ');
+  const sets = [...new Set(c.steps.map((x) => tr(x.set)))].join(' ↔ ');
   return (
     <PressableScale scaleTo={PRESS_SCALE.card} style={s.fCard} onPress={onPress}
-      accessibilityRole="button" accessibilityLabel={tx('{name}, {cardioMinutes}분, {sets}{v}', { name: c.name, cardioMinutes: cardioMinutes(c), sets, v: recommended ? ', 추천' : '' })}>
+      accessibilityRole="button" accessibilityLabel={tx('{name}, {cardioMinutes}분, {sets}{v}', { name: tr(c.name), cardioMinutes: cardioMinutes(c), sets, v: recommended ? tr(', 추천') : '' })}>
       <View style={s.fThumb}>
         <CardioMedia machine={c.machine} rounded={0} style={s.fThumbImg} />
         {recommended ? <View style={s.cRec}><Text style={s.cRecTxt}>추천</Text></View> : null}

@@ -6,7 +6,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildLocalPlan, conformToTemplates, planFromAI, FOCUS_EXTRA, BW_FILL, BW_FULL_DAY } from '../planner';
+import { buildLocalPlan, conformToTemplates, planFromAI, FOCUS_EXTRA, BW_FILL, BW_FULL_DAY, BW_BY_PART } from '../planner';
 import { allSlotIds, DANGER } from '../../data/planTemplates';
 import { canDo, kitOf } from '../../data/equipment';
 import { exById } from '../../data/exercises';
@@ -27,6 +27,8 @@ function allowedFor(env: 'gym' | 'home'): Set<string> {
   for (const f of FOCUS) for (const id of FOCUS_EXTRA[f][env]) s.add(id);
   // 맨몸만 홈트에서 빈 날을 채우는 맨몸 종목(11/27) — 기구가 없어 슬롯이 비었을 때만 들어간다
   if (env === 'home') for (const id of [...BW_FILL, ...BW_FULL_DAY]) s.add(id);
+  // 기구가 모자라 하루 최소 종목에 못 미치는 날을 채우는 부위별 맨몸 종목(12/21) — 그때만 들어간다
+  for (const ids of Object.values(BW_BY_PART)) for (const id of ids) if (exById(id)?.pl.includes(env)) s.add(id);
   return s;
 }
 

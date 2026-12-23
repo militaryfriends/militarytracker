@@ -22,7 +22,8 @@ import { AuthField } from '../../src/components/auth/AuthField';
 import { SocialButtons, useSocialSupport } from '../../src/components/auth/SocialButtons';
 import { D } from '../../src/components/auth/palette';
 import { FONT, PressableScale, haptic } from '../../src/ui';
-import { t } from '../../src/i18n';
+import { t, tr } from '../../src/i18n';
+import { useKeyboardInset } from '../../src/hooks/useKeyboardInset';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const enter = (i: number) => FadeInDown.duration(420).delay(60 * i);
@@ -30,6 +31,9 @@ const enter = (i: number) => FadeInDown.duration(420).delay(60 * i);
 export default function SignupScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  // 안드로이드는 edge-to-edge 라 키보드가 떠도 창이 줄지 않는다 — 키보드 높이(내비게이션 바 포함)만큼 아래 여백을 줘야
+  // 키보드를 띄운 채로 동의 칸 · 가입 버튼까지 밀어 올릴 수 있다(12/22 실기기 r01pre S3-6). iOS 는 KeyboardAvoidingView 가 맡아 0
+  const kb = useKeyboardInset();
   const reduce = useReducedMotion();
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
@@ -47,7 +51,10 @@ export default function SignupScreen() {
   const pwRef = useRef<TextInputInstance>(null);
   const pw2Ref = useRef<TextInputInstance>(null);
 
+  // 빠르게 두 번 누르면 loading(state)이 다음 그림 전이라 두 번째도 지나갔다 — 바로 바뀌는 ref 로 막는다(온7, 12/21 7회차 B2)
+  const busyRef = useRef(false);
   async function handleSignup() {
+    if (busyRef.current) return;
     if (!displayName.trim() || !email.trim() || !password || !confirmPassword) {
       showAlert('입력 오류', '모든 항목을 입력해주세요.');
       return;
@@ -68,6 +75,7 @@ export default function SignupScreen() {
       showAlert('비밀번호 오류', '비밀번호는 6자 이상이어야 합니다.');
       return;
     }
+    busyRef.current = true;
     setLoading(true);
     try {
       const u = await signUpWithEmail(email.trim(), password, displayName.trim());
@@ -91,9 +99,19 @@ export default function SignupScreen() {
           ? '이미 사용 중인 이메일입니다.'
           : e.code === 'auth/invalid-email'
           ? '올바른 이메일 형식이 아닙니다.'
+          // 로그인 화면처럼 원인을 나눠 알린다(온8, 12/21 7회차 B2)
+          : e.code === 'auth/network-request-failed'
+          ? '네트워크 연결을 확인해주세요.'
+          : e.code === 'auth/too-many-requests'
+          ? '시도가 너무 많습니다. 잠시 후 다시 시도해주세요.'
+          : e.code === 'auth/weak-password'
+          ? '비밀번호가 너무 쉬워요. 다른 비밀번호로 해 주세요.'
+          : e.code === 'auth/operation-not-allowed'
+          ? '이 가입 방법은 아직 준비 중이에요.'
           : '회원가입에 실패했습니다. 다시 시도해주세요.';
       showAlert('회원가입 실패', msg);
     } finally {
+      busyRef.current = false;
       setLoading(false);
     }
   }
@@ -107,7 +125,7 @@ export default function SignupScreen() {
       <StatusBar style="light" />
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
-          contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 8 }]}
+          contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 16, paddingBottom: (kb || insets.bottom) + 8 }]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
@@ -214,12 +232,12 @@ function Consent({ on, onToggle, label, url }: { on: boolean; onToggle: () => vo
         onPress={() => { haptic.select(); onToggle(); }}
         accessibilityRole="checkbox"
         accessibilityState={{ checked: on }}
-        accessibilityLabel={label}
+        accessibilityLabel={tr(label)}
       >
         <Text style={[styles.box, on && styles.boxOn]}>{on ? '✓' : ''}</Text>
         <Text style={styles.consentTxt}>{label}</Text>
       </Pressable>
-      <Pressable onPress={() => Linking.openURL(url)} hitSlop={10} accessibilityRole="link" accessibilityLabel={t('{label} 내용 보기', { label })}>
+      <Pressable onPress={() => Linking.openURL(url)} hitSlop={10} accessibilityRole="link" accessibilityLabel={t('{label} 내용 보기', { label: tr(label) })}>
         <Text style={styles.consentLink}>보기</Text>
       </Pressable>
     </View>

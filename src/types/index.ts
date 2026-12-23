@@ -404,6 +404,8 @@ export interface CheckinJudgement {
   monthIndex: number;
   /** 이 체크인에서 완료 예상을 다시 계산했다 */
   recalculated: { delayMonths: number; months: number } | null;
+  /** 너무 빠른 감량이었다(12/21 — 이 판정이 든 서버부터. 예전 리포트에는 없다) */
+  tooFast?: boolean;
 }
 
 /** bodyReports/{checkinId}_r — 서버만 쓴다 */
@@ -431,4 +433,9 @@ export interface CheckinResult {
   /** 두 번 연속 뒤처져 완료 예상을 다시 계산했다 — 몇 개월 늦어졌는지 */
   recalculated?: { delayMonths: number; months: number } | null;
   fallback?: boolean;
+  /**
+   * 서버가 '너무 빠른 감량'으로 봤다(12/21 대표 결정). undefined = 이 판정이 없는 예전 서버 —
+   * 그때는 앱이 같은 엔진 함수(lossPace)로 직접 보고, 서버 리포트 글(칭찬일 수 있다) 대신 앱의 안내를 보인다.
+   */
+  tooFast?: boolean;
 }

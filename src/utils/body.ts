@@ -1,5 +1,5 @@
 import { UserProfile, BodyStats, WeightRecord, BodyProject } from '../types';
-import { STRATEGY, expectedPoint, phaseNutrition, strategyOfGoal } from './projection';
+import { STRATEGY, expectedPoint, phaseNutrition, strategyOfGoal, youngForFastCut, type Strategy } from './projection';
 import { estimateBodyComp } from './bodyComp';
 import { t as tx } from '../i18n';
 import { eulReulOf, eunNeunOf } from './josa';
@@ -62,13 +62,59 @@ export function lastKnownWeight(after: WeightRecord[]): number | null {
   return last ? Math.round(last.kg * 10) / 10 : null;
 }
 
+// ─── 체중 입력 되묻기 (12/21 검수 S1-3 · S2-2) ─────────────────────────────
+// 45 ↔ 54 같은 오타가 확인 없이 들어가 추세 · 체크인 판정이 틀렸다. 아래를 넘는 차이만 "맞나요?" 한 번 묻는다(막지는 않는다).
+/** 하루 출렁임(수분 · 식사 · 측정 시각)은 1~2kg — 그 위로 여유를 둔 고정 폭 */
+export const WEIGHT_CONFIRM_BASE_KG = 3;
+/** 큰 몸은 하루 출렁임도 크다 — 직전 체중의 5% */
+export const WEIGHT_CONFIRM_BASE_PCT = 0.05;
+/** 시간이 지나면 진짜 변화가 쌓인다 — 빠른 감량 상한(주당 체중의 약 1%)만큼 주마다 넓힌다 */
+export const WEIGHT_CONFIRM_WEEKLY_PCT = 0.01;
+
+export interface WeightJump {
+  /** 직전 기록 체중 */
+  lastKg: number;
+  /** 직전 기록 날짜 YYYY-MM-DD */
+  lastDate: string;
+}
+
+/**
+ * 새 체중이 직전 기록과 너무 다르면 그 기록을 돌려준다(되묻기용), 아니면 null.
+ * 허용 폭 = max(3kg, 직전 × 5%) + 직전 × 1% × 지난 주 수.
+ */
+export function weightJump(input: number, weights: readonly WeightRecord[], now = Date.now()): WeightJump | null {
+  if (!Number.isFinite(input) || input <= 0) return null;
+  const last = weights
+    .filter((w) => Number.isFinite(w.kg) && w.kg > 0)
+    .sort((a, b) => (b.createdAt ?? b.date).localeCompare(a.createdAt ?? a.date))[0];
+  if (!last) return null;
+  const at = Date.parse(last.createdAt ?? `${last.date}T12:00:00`);
+  const weeks = Number.isFinite(at) ? Math.max(0, (now - at) / (7 * 86_400_000)) : 0;
+  const allow = Math.max(WEIGHT_CONFIRM_BASE_KG, last.kg * WEIGHT_CONFIRM_BASE_PCT) + last.kg * WEIGHT_CONFIRM_WEEKLY_PCT * weeks;
+  return Math.abs(input - last.kg) > allow ? { lastKg: Math.round(last.kg * 10) / 10, lastDate: last.date } : null;
+}
+
+/** 로컬 날짜 YYYY-MM-DD (workoutService.localDate 와 같은 식 — 여기선 firebase 를 끌어오지 않으려고 따로 둔다) */
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/**
+ * 이번 주(오늘 포함 최근 7일, 로컬 달력) 안에 체중 기록이 있나 — 홈 '오늘 할 일'과 내 몸 안내가 같은 판정을 쓴다.
+ * 예전엔 홈은 로컬 6일 전, 내 몸은 UTC 7일 전으로 따로 세서 같은 기록에 한쪽만 '했음'이었다(12/21 검수 S3-1).
+ */
+export function weighedThisWeek(weights: readonly WeightRecord[], now = Date.now()): boolean {
+  const from = ymd(new Date(now - 6 * 86_400_000));
+  return weights.some((w) => w.date >= from);
+}
+
 export interface EffectiveWeight {
   /** 실제 계산에 쓰인 체중 */
   kg: number;
   /** trend = 최근 기록 기반, profile = 온보딩/프로필에 저장된 기준 체중 */
   src: 'trend' | 'profile';
-  /** 추세 체중 (기록이 없으면 null) */
+  /** 추세 체중 (기록이 없으면 null) — 최근 2주 기록이 없으면 마지막 기록(fromLast) */
   trend: number | null;
+  /** 최근 2주 기록이 없어 마지막 기록을 쓴 경우 true */
+  fromLast: boolean;
   /** 프로필에 저장된 기준 체중 */
   baseline: number;
   /** 기준과 추세의 차이 — 양수면 추세가 더 무겁다 */
@@ -82,10 +128,14 @@ export function effectiveWeight(
   weights: WeightRecord[] = []
 ): EffectiveWeight | null {
   if (!profile) return null;
-  const baseline = Number(profile.weight);
+  // '72,5'(쉼표 소수점 키보드)도 읽는다 — Number 는 NaN 이라 그 뒤 체중 기록이 계산에 영영 안 들어갔다(7차 새3)
+  const baseline = parseNum(profile.weight ?? '');
   if (!baseline) return null;
 
-  const trend = trendWeight(weights);
+  // 2주 안 재도 옛 프로필 체중으로 돌아가지 않게 마지막 기록을 쓴다 — 홈 · 내 몸 아바타(lastKnownWeight)와 같은 체중(12/21 검수 S1-4).
+  // 프로필에서 체중을 다시 넣으면 그 기록(src 'profile')이 가장 최근이라 그대로 기준이 된다.
+  const recent = trendWeight(weights);
+  const trend = lastKnownWeight(weights);
   const kg = trend ?? baseline;
   const drift = trend !== null ? Math.round((trend - baseline) * 10) / 10 : 0;
 
@@ -93,6 +143,7 @@ export function effectiveWeight(
     kg,
     src: trend !== null ? 'trend' : 'profile',
     trend,
+    fromLast: recent === null && trend !== null,
     baseline,
     drift,
     shouldUpdate: trend !== null && Math.abs(drift) >= WEIGHT_DRIFT_THRESHOLD,
@@ -116,10 +167,31 @@ export const PROFILE_RANGE = {
 export type ProfileField = keyof typeof PROFILE_RANGE;
 
 /** '62,5' → 62.5, '72kg' → NaN (단위는 붙이지 않게 한다) */
+// 10진 숫자 표기만(부호 · 소수점 · 쉼표 소수점) — Number() 는 '0x48'(=72) · '1e2' · '0b11' 도 숫자로 읽어 칸 검사를 통과했다(12/21 전수 테스트)
+const DECIMAL = /^[+-]?(\d+([.,]\d*)?|[.,]\d+)$/;
 export const parseNum = (v: string | number): number => {
-  const n = Number(String(v).trim().replace(',', '.'));
+  if (typeof v === 'number') return Number.isFinite(v) ? v : NaN;
+  const s = String(v).trim();
+  if (s !== '' && !DECIMAL.test(s)) return NaN; // 빈 칸은 예전처럼 0(Number('') = 0) — 부르는 곳들이 0 으로 '없음'을 가린다
+  const n = Number(s.replace(',', '.'));
   return Number.isFinite(n) ? n : NaN;
 };
+
+/**
+ * 저장 직전 숫자 칸 정리(7차 새3) — '72,5' · ' 72.5 ' 를 '72.5' 로. 숫자가 아닌 칸은 그대로 둔다(검사가 막는다).
+ * 서버(aiPlan 의 int() = Number) · 체중 기록 · 칼로리 계산이 모두 같은 숫자를 읽게 한다. 칸 모양(문자열)은 그대로.
+ */
+export function normalizeProfileNums<T extends { age?: string; height?: string; weight?: string }>(p: T): T {
+  let out = p;
+  for (const k of ['age', 'height', 'weight'] as const) {
+    const v = p[k];
+    if (typeof v !== 'string') continue;
+    const n = parseNum(v);
+    if (!Number.isFinite(n) || String(n) === v) continue;
+    out = { ...out, [k]: String(n) };
+  }
+  return out;
+}
 
 /** 범위 안이면 null, 아니면 사용자에게 보여줄 메시지 */
 export function validateField(field: ProfileField, v: string | number): string | null {
@@ -253,7 +325,9 @@ export function calcBodyStats(
     protein = n.proteinG;
     tagline = tx('{v} 단계 · 내 변화 프로젝트', { v: project.strategy && pt.phase !== 'keep' ? STRATEGY[project.strategy].name : PHASE_WORD[pt.phase] });
   } else {
-    const st = p.strategy ?? strategyOfGoal(p.goal);
+    const st0: Strategy | null = p.strategy ?? strategyOfGoal(p.goal);
+    // 만 15~17세는 '최대 감량' 속도로 계산하지 않는다 — 예전에 저장된 방식이어도 근육 유지 감량 숫자로(12/21 대표 결정, 저장값은 그대로 둔다)
+    const st: Strategy | null = st0 === 'cut_fast' && youngForFastCut(A) ? 'cut' : st0;
     // 증량 카드는 근육이 이미 많은 몸일수록 잉여 칼로리가 작다 — 카드와 같은 숫자가 나오게 지금 몸의 근육 지수를 넣는다
     const nffmi = st && STRATEGY[st].phase === 'gain'
       ? estimateBodyComp({ sex: p.sex, age: A, heightCm: H, weightKg: W, ...(p.waistCm ? { waistCm: p.waistCm } : {}) }).nffmi
@@ -296,9 +370,10 @@ export function calcBodyStats(
 
 /** 화면 · 코치에 쓰는 목표 이름 — 카드 방식이 있으면 그 이름(최대 감량 · 근육 유지 감량 · 린매스업 · 벌크업) */
 /** 진행 중인 프로젝트가 있으면 그 프로젝트의 방식이 목표다(검수 1-1 — 프로젝트는 린매스업인데 식단은 '벌크업'이던 것) */
-export const goalLabel = (p: Pick<UserProfile, 'goal' | 'strategy'>, project?: BodyProject | null): string =>
+/** 만 15~17세가 예전에 고른 '최대 감량'(저장값)은 숫자처럼 이름도 '근육 유지 감량' — 코치 · AI 식단에 '최대 감량'이라고 보내지 않는다(12/21 코치 검수 S2-3) */
+export const goalLabel = (p: Pick<UserProfile, 'goal' | 'strategy'> & { age?: string | number }, project?: BodyProject | null): string =>
   project && project.status === 'active' && project.strategy ? STRATEGY[project.strategy].name
-    : p.goal !== 'habit' && p.strategy ? STRATEGY[p.strategy].name : GOAL_LABEL[p.goal];
+    : p.goal !== 'habit' && p.strategy ? STRATEGY[p.strategy === 'cut_fast' && youngForFastCut(Number(p.age)) ? 'cut' : p.strategy].name : GOAL_LABEL[p.goal];
 
 export const GOAL_LABEL: Record<UserProfile['goal'], string> = {
   muscle: '린매스업',

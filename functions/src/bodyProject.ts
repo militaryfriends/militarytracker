@@ -65,6 +65,11 @@ export interface Judgement {
   monthIndex: number;
   /** 이 체크인에서 완료 예상을 다시 계산했다 */
   recalculated: { delayMonths: number; months: number } | null;
+  /**
+   * 직전 체크인(없으면 시작)보다 너무 빨리 빠졌다(엔진 lossPace — 주 체중 1%, 최대 감량 계획은 1.5%) — 칭찬 대신 속도 조절 안내(12/21 대표 결정).
+   * bodyReports(서버만 쓰는 문서)에만 남는다 — 체크인 문서 모양은 그대로. 예전 리포트에는 없다(없으면 false 로 본다).
+   */
+  tooFast?: boolean;
 }
 
 /** bodyReports/{checkinId}_r — 서버만 쓴다 */
@@ -255,8 +260,55 @@ export function validateReport(raw: unknown): ReportBody | null {
   };
 }
 
+/**
+ * 너무 빠른 감량(12/21 대표 결정) — 상태가 '계획대로 · 빠름'이어도 칭찬하지 않고 속도를 늦추자고 한다.
+ * AI 글 대신 이 고정 문구를 쓴다(모델이 '잘하고 있어요'를 섞지 않게). 겁주지 않고, 진단처럼 말하지 않는다.
+ */
+export const TOO_FAST_REPORT: ReportBody = {
+  headline: '속도가 너무 빨라요. 조금 늦춰요',
+  wins: ['체크인을 거르지 않고 기록을 남겼어요. 덕분에 속도를 확인할 수 있었어요.'],
+  adjust: [
+    '하루 목표 칼로리를 다 채워 주세요. 목표보다 덜 먹고 있었다면 먹는 양을 조금 늘려요.',
+    '체중을 평소와 같은 조건(아침 공복)에서 쟀는지, 입력한 숫자가 맞는지 한 번 확인해 주세요.',
+  ],
+  nextFocus: '다음 4주는 속도를 조금 늦추고, 근력 운동과 단백질로 근육을 지키는 데 집중해요.',
+  planChange: 'none',
+};
+
 /** AI 를 못 쓸 때(한도 · 장애 · 형식 오류) — 숫자를 지어내지 않는 고정 문구 */
-export function templateReport(status: CheckinStatus, recalculated: boolean): ReportBody {
+/**
+ * 고정 안내의 영어 · 일본어 글 — 앱 1.1.3 은 한국어 글을 화면에서 옮기지만(ui.json 과 같은 문장), 그 전 버전은 서버가 준 글을 그대로 보여 준다.
+ * 응답에만 쓴다(저장되는 리포트 문서는 한국어 그대로). 12/21 독립 검수 7회차 S3-1.
+ */
+const TOO_FAST_REPORT_L10N: Record<'en' | 'ja', Pick<ReportBody, 'headline' | 'wins' | 'adjust' | 'nextFocus'>> = {
+  en: {
+    headline: "You're losing too fast. Let's slow down a little",
+    wins: ['You kept up with your check-ins, so we could check your pace.'],
+    adjust: [
+      "Eat your full daily calorie target. If you've been eating less than the target, eat a little more.",
+      'Check that you weighed yourself under the usual conditions (morning, before eating) and that the number you entered is right.',
+    ],
+    nextFocus: 'For the next 4 weeks, slow down a little and focus on keeping your muscle with strength training and protein.',
+  },
+  ja: {
+    headline: 'ペースが速すぎます。少しゆっくりにしましょう',
+    wins: ['チェックインを欠かさず記録しました。おかげでペースを確認できました。'],
+    adjust: [
+      '1日の目標カロリーをしっかり摂ってください。目標より少なく食べていたなら、食べる量を少し増やしましょう。',
+      'いつもと同じ条件（朝の空腹時）で測ったか、入力した数字が正しいか一度確認してください。',
+    ],
+    nextFocus: '次の4週間はペースを少し落とし、筋トレとたんぱく質で筋肉を守ることに集中しましょう。',
+  },
+};
+
+/** 너무 빠른 감량 고정 안내 — 답 언어에 맞춘 글(한국어면 저장된 것 그대로) */
+export function tooFastReportFor(lang: string, base: ReportBody): ReportBody {
+  const l = lang === 'en' || lang === 'ja' ? TOO_FAST_REPORT_L10N[lang] : null;
+  return l ? { ...base, headline: l.headline, wins: [...l.wins], adjust: [...l.adjust], nextFocus: l.nextFocus } : base;
+}
+
+export function templateReport(status: CheckinStatus, recalculated: boolean, tooFast = false): ReportBody {
+  if (tooFast) return { ...TOO_FAST_REPORT, wins: [...TOO_FAST_REPORT.wins], adjust: [...TOO_FAST_REPORT.adjust] };
   if (status === 'ahead') {
     return {
       headline: '예상보다 빠르게 가고 있어요',

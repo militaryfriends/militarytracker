@@ -21,12 +21,14 @@ import { showAlert } from '../../src/utils/alert';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { PART_LABEL, PART_ORDER } from '../../src/data/exercises';
-import { saveWeight } from '../../src/services/workoutService';
+import { deleteWeight, saveWeight, updateWeight } from '../../src/services/workoutService';
+import { applyWeightEdit } from '../../src/utils/weightEdit';
+import type { WeightRecord } from '../../src/types';
 import { saveProfile } from '../../src/services/authService';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
-import { calcBodyStats, effectiveWeight, validateField } from '../../src/utils/body';
-import { weekDates, setsByPart, weakestPart, totalSets, totalVolume, currentStreakDays, fmtDuration, fmtVolume } from '../../src/utils/stats';
-import { t as tx } from '../../src/i18n';
+import { calcBodyStats, effectiveWeight, validateField, weightJump } from '../../src/utils/body';
+import { weekDates, weekStreak, setsByPart, weakestPart, totalSets, totalVolume, currentStreakDays, fmtDuration, fmtVolume } from '../../src/utils/stats';
+import { plural, t as tx } from '../../src/i18n';
 
 export default function MyScreen() {
   useThemeMode();
@@ -59,6 +61,9 @@ export default function MyScreen() {
     return () => clearTimeout(t);
   }, [weigh]);
   const [saving, setSaving] = useState(false);
+  /** 고치는 중인 체중 기록(몸8) — 기록 칸을 누르면 고치기 · 지우기를 고른다 */
+  const [editing, setEditing] = useState<WeightRecord | null>(null);
+  const setWeights = useAppStore((s) => s.setWeights);
 
   const st = calcBodyStats(profile, weights, bodyProject);
   const eff = effectiveWeight(profile, weights);
@@ -84,12 +89,16 @@ export default function MyScreen() {
   const wLast = avg(lastWk);
   const wDelta = wNow != null && wLast != null ? Math.round((wNow - wLast) * 10) / 10 : null;
   const streakDays = currentStreakDays(logs);
+  // 연속이 2일 미만이면 '연속 0일' 대신 이번 주 운동한 날 — 끊긴 연속을 보여 주면 다음 참여가 준다(12/21 UX 3-2, JCR 2023)
+  const weekDays = weekStreak(logs).filter(Boolean).length;
   const avgDuration = logs.length
     ? Math.round(logs.reduce((a, l) => a + l.durationSec, 0) / logs.length)
     : 0;
 
-  async function handleSaveWeight() {
-    if (!user || saving) return;
+  // 같은 순간 두 번 눌린 '기록' — saving(상태)은 같은 틱의 두 번째 호출을 못 막아 1ms 차이로 2건이 저장됐다(12/21 전수 테스트 S2-8)
+  const savingRef = useRef(false);
+  async function handleSaveWeight(confirmed = false) {
+    if (!user || saving || savingRef.current) return;
     // 온보딩·내 정보와 같은 범위 규칙을 쓴다
     const err = validateField('weight', weightInput);
     if (err) {
@@ -97,6 +106,17 @@ export default function MyScreen() {
       return;
     }
     const kg = Math.round(parseFloat(weightInput.replace(',', '.')) * 10) / 10;
+    if (editing) { await saveEdit(editing, kg); return; }
+    // 직전 기록과 너무 다르면 한 번 되묻는다 — 45 ↔ 54 오타가 확인 없이 추세 · 아바타 · 칼로리를 끌고 갔다(12/21 검수 S2-2)
+    const jump = confirmed ? null : weightJump(kg, weights);
+    if (jump) {
+      showAlert(tx('{kg}kg이 맞나요?', { kg }), tx('직전 기록({date})은 {kg}kg이에요.', { date: jump.lastDate.slice(5).replace('-', '/'), kg: jump.lastKg }), [
+        { text: '다시 입력', style: 'cancel' },
+        { text: '맞아요', onPress: () => { handleSaveWeight(true); } },
+      ]);
+      return;
+    }
+    savingRef.current = true;
     setSaving(true);
     try {
       const { record, queued } = await saveWeight(user.uid, kg);
@@ -109,8 +129,60 @@ export default function MyScreen() {
     } catch {
       showAlert('오류', '체중 저장에 실패했습니다.');
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
+  }
+
+  // ── 체중 기록 고치기 · 지우기(몸8, 12/21 7회차 B2) ──
+  const chipLabel = (w: WeightRecord) => `${w.date.slice(5).replace('-', '/')} ${w.kg}kg`;
+  function openWeight(w: WeightRecord) {
+    if (saving) return;
+    showAlert(chipLabel(w), tx('이 체중 기록을 고치거나 지울 수 있어요.'), [
+      { text: '취소', style: 'cancel' },
+      { text: '고치기', onPress: () => { setEditing(w); setWeightInput(String(w.kg)); setTimeout(() => weightRef.current?.focus(), 200); } },
+      { text: '지우기', style: 'destructive', onPress: () => confirmDelete(w) },
+    ]);
+  }
+  function confirmDelete(w: WeightRecord) {
+    showAlert(tx('이 체중 기록을 지울까요?'), tx('{label} 기록을 지우면 되돌릴 수 없어요. 추세 · 칼로리 계산도 이 기록 없이 다시 계산돼요.', { label: chipLabel(w) }), [
+      { text: '취소', style: 'cancel' },
+      { text: '지우기', style: 'destructive', onPress: () => { void doDelete(w); } },
+    ]);
+  }
+  async function doDelete(w: WeightRecord) {
+    if (!user) return;
+    setSaving(true);
+    try {
+      const { queued } = await deleteWeight(user.uid, w);
+      setWeights(applyWeightEdit(useAppStore.getState().weights, w, null));
+      if (editing) { setEditing(null); setWeightInput(''); }
+      if (queued && !(w.id ?? '').startsWith('local-')) showAlert('오프라인', tx('기기에서 지웠어요. 인터넷에 연결되면 서버에서도 지워져요.'));
+    } catch {
+      showAlert('오류', tx('체중 기록을 지우지 못했어요. 잠시 뒤 다시 해 주세요.'));
+    } finally {
+      setSaving(false);
+    }
+  }
+  async function saveEdit(w: WeightRecord, kg: number) {
+    if (!user) return;
+    if (kg === w.kg) { setEditing(null); setWeightInput(''); return; }
+    setSaving(true);
+    try {
+      const { queued } = await updateWeight(user.uid, w, kg);
+      setWeights(applyWeightEdit(useAppStore.getState().weights, w, kg));
+      setEditing(null);
+      setWeightInput('');
+      if (queued && !(w.id ?? '').startsWith('local-')) showAlert('오프라인', tx('기기에서 고쳤어요. 인터넷에 연결되면 서버에도 반영돼요.'));
+    } catch {
+      showAlert('오류', tx('체중 기록을 고치지 못했어요. 잠시 뒤 다시 해 주세요.'));
+    } finally {
+      setSaving(false);
+    }
+  }
+  function cancelEdit() {
+    setEditing(null);
+    setWeightInput('');
   }
 
   async function applyTrendWeight() {
@@ -148,7 +220,12 @@ export default function MyScreen() {
         <View style={s.summaryRow}>
           <Summary value={`${weekSets}`} label="이번 주 세트" delta={lastSets || weekSets ? tx('지난주 {signed}', { signed: signed(weekSets - lastSets) }) : undefined} />
           <Summary value={fmtVolume(weekVolume)} label="주간 볼륨" delta={volPct != null ? tx('지난주 {signed}%', { signed: signed(volPct) }) : undefined} />
-          <Summary value={tx('{streakDays}일', { streakDays })} label="연속 기록" />
+          {streakDays >= 2
+            ? <Summary value={plural('{n}일', '{n} day', '{n} days', streakDays)} label="연속 기록" />
+            : weekDays > 0
+              ? <Summary value={plural('{n}일', '{n} day', '{n} days', weekDays)} label="이번 주 운동한 날" />
+              // 0일을 큰 숫자로 내세우지 않는다(U5, 12/21 7회차 B2)
+              : <Summary value={tx('시작 전')} label="이번 주 첫 운동" />}
         </View>
 
         {/* 빠른 진입 */}
@@ -217,10 +294,12 @@ export default function MyScreen() {
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.weightHistory}>
               {/* 최신이 왼쪽(첫 화면)에 오게 — reverse 하면 최신값이 화면 밖으로 밀린다 */}
               {weights.slice(0, 10).map((w, i) => (
-                <View key={w.id ?? i} style={s.weightChip}>
+                <PressableScale key={w.id ?? w.createdAt ?? i} haptic="select" onPress={() => openWeight(w)}
+                  style={[s.weightChip, editing && editing === w && s.weightChipOn]}
+                  accessibilityRole="button" accessibilityLabel={tx('{label} 체중 기록 — 눌러서 고치기 · 지우기', { label: chipLabel(w) })}>
                   <Text style={s.weightChipDate}>{w.date.slice(5)}</Text>
                   <Text style={s.weightChipVal}>{w.kg}<Text style={s.weightChipUnit}>kg</Text></Text>
-                </View>
+                </PressableScale>
               ))}
             </ScrollView>
           ) : (
@@ -229,38 +308,48 @@ export default function MyScreen() {
           {eff?.trend != null && (
             <View style={s.trendRow}>
               <Text style={s.trendTxt}>
-                최근 추세 <Text style={s.trendHi}>{eff.trend}kg</Text>
+                {/* 2주 넘게 안 재면 마지막 기록(12/21 검수 S1-4 — 예전엔 이 줄이 사라지고 칼로리가 옛 프로필 체중으로 돌아갔다) */}
+                {eff.fromLast ? '마지막 기록' : '최근 추세'} <Text style={s.trendHi}>{eff.trend}kg</Text>
                 {'  ·  '}기준 {eff.baseline}kg
                 {eff.drift !== 0 ? `  (${eff.drift > 0 ? '+' : ''}${eff.drift})` : ''}
               </Text>
-              {eff.shouldUpdate && (
-                <PressableScale style={s.trendBtn} onPress={applyTrendWeight}>
+              {/* 프로젝트 중엔 칼로리가 이번 달 예상 체중으로 계산돼 기준을 바꿔도 숫자가 그대로다 — 버튼을 숨긴다(12/21 검수 S3-5) */}
+              {eff.shouldUpdate && bodyProject?.status !== 'active' && (
+                <PressableScale style={s.trendBtn} onPress={applyTrendWeight} hitSlop={10} accessibilityRole="button">
                   <Text style={s.trendBtnTxt}>기준 갱신</Text>
                 </PressableScale>
               )}
             </View>
           )}
+          {editing ? (
+            <View style={s.editRow}>
+              <Text style={s.editTxt}>{tx('{label} 기록을 고치는 중이에요', { label: chipLabel(editing) })}</Text>
+              <PressableScale onPress={cancelEdit} hitSlop={10} accessibilityRole="button">
+                <Text style={s.trendBtnTxt}>취소</Text>
+              </PressableScale>
+            </View>
+          ) : null}
           <View style={s.weightRow}>
             <TextInput
               ref={weightRef}
               style={s.weightInput}
-              placeholder={tx('오늘 체중 (kg)')}
+              placeholder={editing ? tx('고칠 체중 (kg)') : tx('오늘 체중 (kg)')}
               placeholderTextColor={colors.placeholder}
               keyboardType="decimal-pad"
               value={weightInput}
               onChangeText={setWeightInput}
-              onSubmitEditing={handleSaveWeight}
+              onSubmitEditing={() => handleSaveWeight()}
               returnKeyType="done"
               accessibilityLabel={tx('오늘 체중')}
             />
             <PressableScale dimDisabled={false}
               style={[s.weightBtn, (!weightInput.trim() || saving) && s.weightBtnOff]}
-              onPress={handleSaveWeight}
+              onPress={() => handleSaveWeight()}
               disabled={!weightInput.trim() || saving}
               accessibilityRole="button"
               accessibilityState={{ disabled: !weightInput.trim() || saving }}
             >
-              <Text style={s.weightBtnTxt}>기록</Text>
+              <Text style={s.weightBtnTxt}>{editing ? '고치기' : '기록'}</Text>
             </PressableScale>
           </View>
         </View>
@@ -371,6 +460,9 @@ const s = themed(() => StyleSheet.create({
   weightChipVal: { fontSize: 16, fontWeight: '700', color: colors.ink },
   weightChipUnit: { fontSize: 11, fontWeight: '400', color: colors.mid },
   weightRow: { flexDirection: 'row', gap: 8 },
+  weightChipOn: { borderColor: colors.ink },
+  editRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+  editTxt: { fontSize: 12, color: colors.mid, flex: 1 },
   trendRow: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     gap: 10, marginBottom: 12,
@@ -391,7 +483,7 @@ const s = themed(() => StyleSheet.create({
   },
   weightBtn: {
     backgroundColor: colors.red, borderRadius: 26,
-    paddingHorizontal: 18, paddingVertical: 11, alignItems: 'center',
+    paddingHorizontal: 18, paddingVertical: 11, alignItems: 'center', justifyContent: 'center', minHeight: 44,
   },
   weightBtnOff: { opacity: 0.4 },
   weightBtnTxt: { color: colors.onRed, fontSize: 13, fontWeight: '700' },

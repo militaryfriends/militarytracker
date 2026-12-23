@@ -110,10 +110,11 @@ git merge --ff-only --autostash FETCH_HEAD && git update-ref refs/remotes/origin
 - **뒤로 쓸어 넘기기(12/23)**: 루트 스택의 `onboard` · `tabs` · `project` 는 `gestureEnabled:false`(`app/_layout.tsx`) — 중첩 스택(`app/project/_layout.tsx`) 화면에서만 끄면 그 스택의 첫 화면에서 루트가 통째로 pop 된다. 안드로이드 뒤로 키는 탭에서 홈 → 앱 종료(`app/tabs/_layout.tsx`), 온보딩에서는 앞 질문으로(`OnboardFlow`). 온보딩 첫 진입은 `onboardSave` 로 하던 자리에서 이어 간다. 온보딩 중에도 `sources` 는 열린다(라우팅 가드).
 - **주 1 ~ 7일(12/23)**: `days` 는 1 ~ 7(`DaysPicker` 한 줄 7칸). 1일 = `G_FULL`/`H_FULL`, 7일 = 6일 + `G_CORE`/`H_CORE`. 서버(`functions/src/index.ts` · `bodyProject.ts`)와 `firestore.rules` 도 1..7 — 규칙 · 함수 배포가 코드푸시보다 먼저다(안 하면 1일 · 7일 저장이 거절).
 - **쉬운 푸시업 · 홈 기구(12/23)**: `kneepushup`(무릎 푸시업, 영상은 `MEDIA_ALIAS` 로 푸시업 것을 빌림 — `src/data/mediaAlias.ts`, 전용 영상이 올라오면 그 줄만 지운다). `easyOf(p)`(입문 + 여성 또는 BMI 27↑)면 홈 푸시 자리에 `EASY_PUSH` 를 먼저 쓰고 일반 푸시업류(`EASY_SKIP`)는 뺀다. `backext` 는 `pl:['gym']` — 홈 루틴 · `BW_FILL` 에 넣지 않는다.
-- **세션 입력 칸(12/23)**: 맨몸 종목(`eq` 가 `['bw']` 뿐)은 무게 칸을 숨기고 '+ 중량 추가'로만 연다, 처방이 '초'면 '시간(초)'. 완료 칸은 글자 '완료'. 휴식 시간은 `src/stores/restPrefs.ts`(종목별 `by` · 전체 `all`, AsyncStorage `mt-rest-prefs`) — `toggleSet` 이 `restSecFor` 로 읽는다.
+- **세션 입력 칸(12/23)**: 맨몸 종목(`eq` 가 `['bw']` 뿐)은 무게 칸을 숨기고 '+ 중량 추가'로만 연다, 처방이 '초'면 '시간(초)'. 지금 할 세트의 완료 칸은 글자 '완료', 세트 줄 위에 칸 이름 줄. 휴식 시간 기억은 12/21 것(`src/utils/restPref.ts` · `appStore.restByUser`, ±15초로 맞추면 종목별로 기억)을 그대로 쓴다 — 12/23 에 따로 만든 `stores/restPrefs.ts` 는 합치며 지웠다.
 - **목표 · 내 정보(12/23)**: `TargetPanel` 은 몸무게 · 기간을 한 화면에서 같이 받는다(모드 전환 없음). `app/profile/edit.tsx` 는 키 · 체중 · 성별 · 나이가 바뀌면 `analyzeBody` 를 다시 돌려 저장하고(`refreshAnalysis`), 추천이 바뀌면 `/project?redo=1` 로 안내한다 — 안 돌리면 목표 카드 추천이 옛 몸 기준으로 남는다.
-- **식단 탭(12/23)**: 기록은 탭 안에서 한다 — `GoalCard`(남은 kcal 링) · `MealLog`(날짜 ‹ › · 끼니 칩 + 글 한 줄/카메라 · 끼니 카드 · 줄을 누르면 `MealEditor`) · `MyPlan`(내 식단, 직접 적기 · AI 로 채우기, '이대로 먹었어요'로 기록). 글 기록은 서버 `aiCoach` 의 `mealText`(식품표 조회만, AI 없음 · 로그인만 필요), 사진은 맥스 그대로. `app/meal.tsx` 는 식단 탭으로 보내는 자리만 남겼다. 지난 날 기록은 `saveMeal(..., date)`.
+- **식단 탭(12/23)**: 기록은 탭 안에서 한다 — `GoalCard`(남은 kcal 링) · `MealLog`(날짜 ‹ › · 끼니 칩 + 글 한 줄 · 끼니 카드 · 줄을 누르면 `MealEditor`) · `MyPlan`(내 식단, 직접 적기 · AI 로 채우기, '이대로 먹었어요'로 기록). 글 기록은 서버 `aiCoach` 의 `mealText`(식품표 조회만, AI 없음 · 로그인만 필요). 카메라는 사진 기록 화면(`app/meal.tsx`, 맥스), 그 아래 '어디서 먹어요? · 골라 담기'(`app/eat.tsx` 식사 가이드) · '최근 먹은 것'(`/eat?tab=recent`)으로 간다. 저장 · 지우기 · 서버 맞추기는 12/21 대기열(`services/mealSync` — `queueMealSave` · `removeMealEverywhere` · `flushPendingMeals`, `utils/mealRefetch`)을 그대로 쓴다. 지난 날 기록은 `saveMeal(..., date)`, 고치기는 `updateMeal`.
 - **의견(12/23)**: 보낸 사람이 `app/profile/feedback.tsx` '내가 보낸 의견'에서 다시 보고, `status=='new'` 일 때만 고친다(규칙도 같음). 관리자 `reply`(보낸 사람에게 보임, 3000자)와 `note`(관리자만)는 다른 칸. 입구는 홈 오른쪽 위 '의견' · 설정.
+- **1.1.3 두 갈래 합침(12/23)**: 12/19 ~ 12/22 밀프 쪽 1.1.3 테스트 작업(`claude/build-1.1.3`, 75커밋 — 식사 가이드 · 최근 먹은 것 · 휴식 기억 · 증량 제안 · 검수 수정)이 GitHub 에 없는 채로 main 에서 '전면 개선'을 따로 했다. 합칠 때 겹친 곳은 밀프 쪽(테스터가 쓰던 코드)을 바탕으로 두고 12/23 것을 얹었다 — 운동 화면(`SessionPlayer`) · 코치 대화 지우기 · 휴식 시간 · 사진 기록 화면은 밀프 쪽, 식단 탭 구성 · 주 1 ~ 7일 · 무릎 푸시업 · 뒤로 쓸어 넘기기 · 의견 목록은 12/23 것. **작업을 마치면 그날 GitHub 에 푸시한다 — 빌드 · 코드푸시 · 함수 배포는 푸시한 커밋으로만.**
 - 장식으로 계속 도는 애니메이션은 `useReducedMotion()` 이면 멈춘다. 휴식 고리처럼 정보인 것은 움직인다.
 - 숫자 글꼴은 `FONT.num`(Barlow Condensed). 본문은 시스템 글꼴.
 - 웹: 정적 HTML 은 다크로 미리 그려진다. 라이트인 사람은 `app/+html.tsx` 스크립트가 화면을 가려 뒀다가 루트 레이아웃이 연다.
@@ -331,7 +332,8 @@ npm run secrets:pull     # 금고 → 이 기기
 
 **12/16 밤 결정: 내일(12/17) 지인 배포는 승인된 1.1.2 그대로 — 추가 심사 없음, 소셜 로그인은 다음 빌드.** 그래서 코드 푸시용 브랜치 `claude/ota-1.1.2` = claude/growth 에서 app.json 만 main 것(1.1.2 · nativeRev 4)으로 되돌린 것.
 1.1.2 앱에서는 nativeRev 5 기능(구글 · 애플 버튼, 건강 앱 새 권한, 별점 창)이 저절로 숨고 나머지(슬라이드 · 채팅 온보딩 · 가이드 · 연간 토글 · 말투 · 별명 검색)가 돈다.
-1.1.3 빌드를 낼 때는 claude/growth 의 app.json(1.1.3 · nativeRev 5 · 소셜 플러그인 · 새 권한)을 쓴다.
+**12/18 바뀜: 1.1.3 = 지인 테스트 빌드(main 과 같은 설정 · nativeRev 4, expo-audio 들어감 → 인트로 소리가 난다)** — 1.1.2 는 심사 승인 · 출시 대기라 새 빌드를 못 올려서 버전만 올렸다(브랜치 `claude/build-1.1.3`). TestFlight · Play 내부 테스트(eas.json submit `testers` = 내부 테스트 바로 배포). 1.1.3 앱에 보낼 코드 푸시는 이 브랜치에서(main 을 합친 뒤) 돈다 — main 은 1/1 출시 1.1.2 용으로 그대로.
+소셜 로그인 빌드(claude/growth 의 app.json · nativeRev 5 · 소셜 플러그인 · 새 권한)는 콘솔 준비가 끝나면 **1.1.4** 로 낸다.
 
 기획 · 결정: claude.ai 프로젝트 `claude/militarytracker-pillyze-benchmark.md`(대표 OK). **app.json 1.1.3 · nativeRev 5** — 새 네이티브 모듈은 `NATIVE_REV_SOCIAL`(5) 일 때만 불러온다.
 - **로그아웃 첫 화면 = 기능 슬라이드 `app/welcome.tsx`**(인트로는 처음 한 번 그대로). **인트로에서 넘어오면(?from=intro) 1장은 인트로가 끝난 장면을 그대로 잇는다**(12/17 대표 '그 사람 그대로') — 고른 몸 사진을 같은 자리 · 같은 크기로 뒤에 깔고(`src/components/intro/endScene.tsx` 한 벌을 둘이 같이 씀) 글자 · 버튼만 올라온 뒤 사진이 발 기준으로 10% 물러난다(제목이 '2027' 숫자와 안 겹치게). 인트로는 더 이상 검게 덮고 넘어가지 않는다. 폰 폭(≤520)만, 그 밖은 3D. 6장(1장은 실제 3D, 숫자는 '예시'), 4초 자동 넘김, 아래 고정: 소셜 버튼 · 이메일로 시작하기 · 로그인 · 둘러보기. 라우팅 가드 · 로그아웃 · 계정 삭제가 `/welcome` 으로 보낸다.

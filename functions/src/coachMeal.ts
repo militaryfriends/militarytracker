@@ -111,7 +111,7 @@ export function lookupFood(name: string): { unit: string; kcal: number; p: numbe
  */
 export function lookupFoodTail(name: string, u?: string): { unit: string; kcal: number; p: number; grams?: number } | undefined {
   const n = name.replace(/\s+/g, '');
-  if (!/[가-힣]/.test(n)) return lookup(name);
+  if (!/[가-힣]/.test(n)) return lookupForeignTail(name, u);
   const names = n.length > 2 && n.endsWith('살') ? [n, n.slice(0, -1)] : [n]; // 우둔살 = 우둔
   // 말린 것(말린 고구마 · 건바나나)은 이름이 딱 맞을 때만 — 이름 끝 생것 값으로 계산하면 3~5배 적게 나온다
   const dried = /^(말린|마른|반건조|건조|건(?!강|더기))/.test(n);
@@ -126,6 +126,29 @@ export function lookupFoodTail(name: string, u?: string): { unit: string; kcal: 
       return names.some((x) => x === k || (!dried && x.endsWith(k) && (x.length - k.length <= 2 || (f.unit === '스쿱' && u === '스쿱'))));
     });
   });
+}
+
+/** 영어 이름 앞에 와도 같은 음식인 말(boiled egg · grilled salmon) */
+const EN_OK = /^(raw|boiled|hard boiled|grilled|baked|steamed|cooked|fresh|plain|sliced|whole|organic|small|large|medium|a|one|two|three)$/;
+
+/**
+ * 사진 기록용 — 한글이 없는 이름(12/21 독립 검수 r14). 영어는 식품표 이름과 '통째로' 같을 때만(앞에 boiled · grilled 같은 말은 됨):
+ * 옛 찾기(이름 속 어디든)로는 Caesar salad → 채소 0.2/g, Beef steak → 우둔 생것, Salmon salad → 연어 살이 됐다.
+ * 단백질 가루 1스쿱 줄은 한국어와 같이 AI 단위가 스쿱일 때만(Protein shake 400ml → 1,600kcal 방지). 일본어는 옛 찾기 + 스쿱 가드.
+ */
+function lookupForeignTail(name: string, u?: string): Food | undefined {
+  const powder = /powder|scoop|パウダー|粉/i.test(name);
+  const scoopOk = (f: Food) => f.unit !== '스쿱' || u === undefined || u === '스쿱' || (powder && u === 'g');
+  if (!/[a-z]/i.test(name)) {
+    const f = lookup(name);
+    return f && scoopOk(f) ? f : undefined;
+  }
+  const words = name.toLowerCase().replace(/[^a-z ]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+  while (words.length > 1 && EN_OK.test(words[0])) words.shift();
+  if (words.length > 1 && words[0] === 'hard' && words[1] === 'boiled') words.splice(0, 2);
+  const s = words.join(' ');
+  if (!s) return undefined;
+  return FOODS.find((f) => scoopOk(f) && (FOOD_KEYS_EN[f.keys[0]] ?? []).some((k) => s === k || s === `${k}s` || s === `${k}es`));
 }
 
 /** 이름이 식품표 열쇠와 딱 같은가(피넛버터 · 땅콩버터) — 같으면 음식표의 이름 끝 맞춤보다 식품표가 낫다 */

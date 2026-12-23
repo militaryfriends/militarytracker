@@ -1,4 +1,4 @@
-import { prescription, repsText } from '../../../src/utils/prescription';
+import { prescription, repsText, sessionMinutes } from '../../../src/utils/prescription';
 import { View, StyleSheet } from 'react-native';
 import { Text } from '../../../src/components/Text';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -7,7 +7,7 @@ import { Screen, TopBar, Body, SectionLabel, PrimaryBtn, EmptyState, Notice, use
 import ExerciseMedia from '../../../src/components/ExerciseMedia';
 import { routineById, routineDay, routineExercises } from '../../../src/data/routines';
 import { EQUIP_LABEL, LEVEL_LABEL, PART_LABEL } from '../../../src/data/exercises';
-import { useAppStore } from '../../../src/stores/appStore';
+import { useAppStore, useRestPrefs } from '../../../src/stores/appStore';
 import { showAlert } from '../../../src/utils/alert';
 import { PressableScale, PRESS_SCALE } from '../../../src/ui';
 import { t } from '../../../src/i18n';
@@ -21,6 +21,8 @@ export default function RoutineDayScreen() {
   const session = useAppStore((s) => s.session);
   const lv = (useAppStore((s) => s.profile)?.level ?? 2) as 1 | 2 | 3;
   const startSession = useAppStore((s) => s.startSession);
+  // '예상 시간' — 운동 화면 휴식 타이머와 같은 휴식(내가 맞춰 둔 값)으로 센다(12/22)
+  const restPrefs = useRestPrefs();
 
   const routine = routineById(String(routineId));
   const day = routineDay(String(routineId), String(dayId));
@@ -41,8 +43,8 @@ export default function RoutineDayScreen() {
     : -1;
 
   const totalSets = list.reduce((a, e) => a + prescription(e, lv).sets, 0);
-  // 세트당 수행 ~40초 + 종목별 권장 휴식 — 휴식을 빼고 계산하면 120초 휴식 종목에서 크게 빗나간다
-  const estMin = Math.round(list.reduce((a, e) => a + prescription(e, lv).sets * (e.rest + 40), 0) / 60);
+  // 세트당 수행 ~40초 + 종목 휴식(내가 맞춰 둔 값) — 카드 · 홈 · 운동 탭과 같은 함수, 같은 5분 단위(12/22: 여기만 22분 · 카드는 20분이었다)
+  const estMin = sessionMinutes(list, lv, restPrefs);
 
   return (
     <Screen>

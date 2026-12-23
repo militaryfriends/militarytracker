@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { attachAddon, attachedDay, detachAddon, suggestDay } from '../planAddons';
+import { addExercise, attachAddon, attachedDay, detachAddon, removeExercise, suggestDay, MAX_DAY_EX } from '../planAddons';
 import type { Plan } from '../../types';
 
 const plan: Plan = {
@@ -70,4 +70,30 @@ test('옮기기: 재구성 · 분할 교체 뒤에도 붙인 묶음이 새 플�
   assert.deepEqual(r.plan.days[0].ids, ['bench', 'bbrow', 'ohropeext', 'pushdown', 'skullcrusher']);
   // 붙인 게 없으면 그대로
   assert.equal(carryAddons(plan, upperLower, sources).plan, upperLower);
+});
+
+test('옮기기: 묶음에서 사용자가 뺀 종목은 새 플랜에서 되살리지 않는다(12/21 검수 7)', async () => {
+  const { carryAddons } = await import('../planAddons');
+  const withTri = attachAddon(plan, 0, tri);
+  const at = withTri.days[0].ids.indexOf('skullcrusher');
+  const edited = removeExercise(withTri, 0, at);
+  const upperLower: Plan = {
+    planSrc: 'LOCAL', planReason: '', routineId: null,
+    days: [
+      { id: 'up', name: '상체', focus: '가슴 · 등 · 어깨 · 팔', ids: ['bench', 'bbrow'] },
+      { id: 'low', name: '하체', focus: '하체 · 코어', ids: ['backsquat'] },
+    ],
+  };
+  const r = carryAddons(edited, upperLower, (rid) => (rid === tri.rid ? tri : undefined));
+  // pushdown 은 원래 그날에 있어 건너뛴 것이라 새 플랜엔 들어오고, 뺀 skullcrusher 는 안 들어온다
+  assert.deepEqual(r.plan.days[0].ids, ['bench', 'bbrow', 'ohropeext', 'pushdown']);
+});
+
+test('하루 상한: 30종목이면 더하기 · 붙이기가 멈춘다(서버 기록 규칙 30종목)', () => {
+  const ids = Array.from({ length: MAX_DAY_EX }, (_, i) => `x${i}`);
+  const full: Plan = { ...plan, days: [{ id: 'd', name: '가슴', focus: '가슴', ids }] };
+  assert.equal(addExercise(full, 0, 'bench'), full);
+  assert.equal(attachAddon(full, 0, tri), full);
+  const near: Plan = { ...plan, days: [{ id: 'd', name: '가슴', focus: '가슴', ids: ids.slice(0, MAX_DAY_EX - 1) }] };
+  assert.equal(attachAddon(near, 0, tri).days[0].ids.length, MAX_DAY_EX);
 });

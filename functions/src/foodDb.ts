@@ -34,6 +34,8 @@ interface Db {
   rep: Map<string, DbFood>;
   /** 원재료 열쇠(과일 · 생선 · 고기 · 채소) — 이름 끝 찾기는 앞말이 짧을 때만(삶은 계란 · 구운 고구마) */
   raw: Set<string>;
+  /** 원재료인데 값이 익힌 줄(고기 · 생선 구운것) — '생' 앞말로는 맞추지 않는다(생오징어 → 구운 오징어 150 · 단백질 30, 12/21) */
+  cooked: Set<string>;
   /** 이름이 딱 이것일 때만 쓰는 열쇠(스테이크 · 수육 · 마요) — 이름 끝 찾기에서 뺀다 */
   exactOnly: Set<string>;
   /** 이름 그대로 열쇠를 '\n' 으로 이은 한 문자열과 각 열쇠의 시작 위치(문자열 20만 개를 따로 만들지 않으려고) */
@@ -62,9 +64,11 @@ function load(): Db | null {
     const rep = new Map<string, DbFood>();
     const rawKeys = new Set<string>();
     const exactOnly = new Set<string>();
+    const cooked = new Set<string>();
     for (const [key, kcal, p, ml, pu, pg, kind] of raw.rep) {
       rep.set(key, { key, kcal, p, ...(ml ? { ml: true } : {}), ...(pu && pg > 0 ? { piece: { u: pu, g: pg } } : {}) });
-      if (kind === 1) rawKeys.add(key);
+      if (kind === 1 || kind === 3) rawKeys.add(key);
+      if (kind === 3) cooked.add(key);
       if (kind === 2) exactOnly.add(key);
     }
     const n = raw.exk ? raw.exk.split('\n').length : 0;
@@ -79,7 +83,7 @@ function load(): Db | null {
     const exv = new Uint16Array(bin.length >> 1);
     for (let i = 0; i < exv.length; i++) exv[i] = bin.readUInt16LE(i * 2);
     if (exv.length !== n * 4) throw new Error(`foodDb exv ${exv.length} != ${n * 4}`);
-    cache = { rep, raw: rawKeys, exactOnly, exk: raw.exk, exAt, exv };
+    cache = { rep, raw: rawKeys, cooked, exactOnly, exk: raw.exk, exAt, exv };
   } catch (e) {
     console.error('foodDb load failed', e);
     cache = null;
@@ -106,8 +110,9 @@ function exact(db: Db, k: string): DbFood | undefined {
   return undefined;
 }
 
-/** 한 글자 열쇠는 이것만(밥 · 떡 · 빵 …) — 다른 한 글자는 이름 속에서 엉뚱하게 맞는다 */
-const ONE = new Set(['떡', '빵', '회', '죽', '밥', '국', '탕', '전', '묵', '귤']);
+/** 한 글자 열쇠는 이것만(밥 · 떡 · 빵 …) — 다른 한 글자는 이름 속에서 엉뚱하게 맞는다.
+ *  떡은 12/21 뺌(빈대떡 → 떡 가공품 중앙값). 회는 '숙회'(익힌 문어 · 주꾸미)에는 안 맞춘다(생선회 중앙값의 2배) */
+const ONE = new Set(['빵', '회', '죽', '밥', '국', '탕', '전', '묵', '귤']);
 /** 이름 끝의 크기 · 세트 말(빅맥 세트 · 아메리카노 L) */
 const TAIL = /((\d+|한|두|세|네|반)(마리|판|캔|병|봉지|봉|팩|인분|그릇|공기|접시|잔|컵|토막|줄|장|조각|개|사발)|세트|라지|레귤러|미디움|미디엄|스몰|점보|사이즈|hot|iced|ice)$|(?<=[가-힣])(xl|l|m|r|s|j)$/;
 /** 원재료(과일 · 생선 · 고기 · 채소) 열쇠 앞에 와도 되는 말 — 이 말만(삶은 계란 · 군고구마 · 통새우). '아이스 헤이즐넛' → 볶은 개암,
@@ -117,6 +122,9 @@ const RAW_OK = /^(삶은|찐|구운|군|생|데친|볶은|익힌|냉동|깐|껍�
 const RAW_ANY = new Set(['닭가슴살', '닭안심', '닭안심살']);
 /** 제로 · 다이어트 · 무알콜 — 이름 끝(콜라 · 맥주)으로 찾으면 일반 음료 값이 된다. 이름이 딱 맞을 때만 */
 const ZERO = /(제로|다이어트|라이트|무설탕|무가당|슈가프리|슈거프리|zero|0kcal|무알콜|논알콜|무알코올|논알코올|비알콜)/;
+/** 맛 · 성분을 바꾸는 앞말 — 이름에 있는데 맞은 열쇠에 없으면 일반 값이 된다(저지방 마요네즈 → 마요네즈 619, 더단백 초코 → 초코 라떼,
+ *  프로틴 아이스크림 → 아이스크림). 열쇠에도 같은 말이 있으면 괜찮다(초코 프로틴바 → 프로틴바). 12/21 */
+const MOD = /(저지방|무지방|저칼로리|저당|하프|단백|프로틴|파우더|가루|분말|그래놀라)/g;
 /** 메뉴가 표에 없으면 이름 끝으로 찾지 않을 곳 — 서브웨이 로티세리 바비큐 '치킨'은 튀김 치킨이 아니고, 일반 샌드위치 값보다 가볍다. AI 어림으로 */
 const NO_TAIL_BRAND = /^(서브웨이|써브웨이)/;
 /** 말린 것 — 이름 끝 생과 · 생물 열쇠로 찾으면 안 된다(건포도 ≠ 포도, 마른오징어 ≠ 오징어) */
@@ -152,13 +160,17 @@ export function findFood(name: string, opts?: { tailOnly?: boolean }): DbFood | 
     }
   }
   if (DRIED.test(k) || ZERO.test(k) || NO_TAIL_BRAND.test(k)) return undefined;
+  const mods = k.match(MOD) ?? [];
   for (let start = 1; start < k.length; start++) {
     const sub = k.slice(start);
     if (sub.length < 2 && !ONE.has(sub)) continue;
     const r = db.rep.get(sub);
     if (!r || db.exactOnly.has(sub)) continue;
+    if (!RAW_ANY.has(sub) && mods.some((m) => !sub.includes(m))) continue;
     // 원재료 열쇠는 앞말이 정해 둔 말일 때만 — '에너지볼 블루베리'(과자) · '아이스 헤이즐넛'(음료)을 생것으로 잡지 않게
     if (db.raw.has(sub) && !RAW_ANY.has(sub) && !RAW_OK.test(k.slice(0, start))) continue;
+    if (db.cooked.has(sub) && !RAW_ANY.has(sub) && k.slice(0, start) === '생') continue;
+    if (sub === '회' && k.endsWith('숙회')) continue;
     return r;
   }
   return undefined;

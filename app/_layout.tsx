@@ -8,14 +8,14 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { onAuthChange } from '../src/services/authService';
 import { startSession, signedOut, endSession, resumeSession } from '../src/services/session';
 import { useAuthStore } from '../src/stores/authStore';
+import { useAppStore } from '../src/stores/appStore';
 import { useMediaStore } from '../src/stores/mediaStore';
 import { ThemeProvider, colors, restoreThemePref, useThemeMode } from '../src/theme';
-import { restoreNudgePrefs } from '../src/services/reminders';
+import { onNotificationTap, restoreNudgePrefs } from '../src/services/reminders';
 import { restoreHealth } from '../src/services/health';
 import { ConfettiLayer, FONT_ASSETS, restoreHaptics, PressableScale } from '../src/ui';
 import MobileFrame from '../src/components/MobileFrame';
 import { BootCurtain } from '../src/components/brand/BootCurtain';
-import { restoreRestPrefs } from '../src/stores/restPrefs';
 import { OtaUpdater } from '../src/components/OtaUpdater';
 import { StoreUpdate } from '../src/components/StoreUpdate';
 import { AlertHost } from '../src/components/AlertHost';
@@ -66,8 +66,10 @@ const PUBLIC_ROOTS = ['browse', 'routine', 'exercise', 'sources'];
 export default function RootLayout() {
   useThemeMode();
   const user = useAuthStore((s) => s.user);
-  // 로그인이 확인되면 곧바로 3D 모델을 받아 둔다 — 홈의 몸이 2초 비어 있던 것(검수 2)
-  const mySex = user?.profile?.sex;
+  // 3D 모델을 미리 읽어 둔다 — 홈의 몸이 2초 비어 있던 것(검수 2).
+  // 로그인 확인(네트워크)을 기다리지 않고, 기기에 저장된 지난 프로필의 성별로 스플래시 동안 먼저 읽는다(12/21 '아바타가 늦게 뜬다')
+  const savedSex = useAppStore((st) => st.profile?.sex);
+  const mySex = user?.profile?.sex ?? savedSex;
   useEffect(() => {
     if (mySex) preload3D(mySex);
   }, [mySex]);
@@ -81,7 +83,7 @@ export default function RootLayout() {
   const ready = isInitialized && prefsReady;
 
   useEffect(() => {
-    Promise.allSettled([restoreThemePref(), restoreHaptics(), restoreNudgePrefs(), restoreLangPref(), restoreHealth(), restoreIntro(), restoreGuide(), restoreCoachTone(), restoreRestPrefs()]).finally(() => setPrefsReady(true));
+    Promise.allSettled([restoreThemePref(), restoreHaptics(), restoreNudgePrefs(), restoreLangPref(), restoreHealth(), restoreIntro(), restoreGuide(), restoreCoachTone(),]).finally(() => setPrefsReady(true));
     // 숫자 글꼴 — 기다리지 않는다 (불러오기 전엔 시스템 글꼴). 파일 맨 위에서 부르면 웹 정적 렌더링이 깨진다
     Font.loadAsync(FONT_ASSETS).catch(() => {});
   }, []);
@@ -104,8 +106,16 @@ export default function RootLayout() {
     if (!returnTo) return;
     const to = returnTo;
     clearReturnTo();
+    // 언어 고르기 화면(/language)에서 바꿨으면 그 화면을 남기지 않는다 — 열어 준 화면(기능 슬라이드 · 로그인)이 있으면 뒤로, 첫 실행이면 다음 화면으로 교체.
+    // 예전엔 가드가 /language 를 예외로 둬서 다시 만든 언어 화면에 그대로 머물렀다('계속' 두 번, 12/22 r01pre S2-1)
+    const fromPicker = pathname === '/language';
     // 새로 만든 화면이 홈으로 자리 잡은 뒤에 연다(라우팅 가드가 먼저 돈다)
     const tm = setTimeout(() => {
+      if (fromPicker) {
+        if (router.canGoBack()) router.back();
+        else router.replace(to as never);
+        return;
+      }
       if (pathname !== to) router.push(to as never);
     }, 120);
     return () => clearTimeout(tm);
@@ -201,6 +211,19 @@ export default function RootLayout() {
     }
   }, [user, ready, segments, langChosen, introSeen]);
 
+  // ─── 알림을 눌러 열면 그 알림이 가리키는 화면으로(12/21) — 로그인 · 온보딩이 끝난 뒤에만, 라우팅 가드가 자리 잡은 다음 ───
+  const signedInDone = ready && !!user?.onboardingDone;
+  useEffect(() => {
+    if (!signedInDone) return;
+    let tm: ReturnType<typeof setTimeout> | undefined;
+    const off = onNotificationTap((url) => {
+      if (tm) clearTimeout(tm);
+      tm = setTimeout(() => router.push(url as never), 300);
+    });
+    return () => { off(); if (tm) clearTimeout(tm); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signedInDone]);
+
   // 상태 표시줄 · 전환 막은 ThemeProvider 가 맡는다 (여기서 구독하면 테마를 바꿀 때 앱 전체가 한꺼번에 다시 그려진다)
   return (
     <GestureHandlerRootView style={styles.fill}>
@@ -233,6 +256,7 @@ export default function RootLayout() {
         <Stack.Screen name="browse" />
         <Stack.Screen name="sources" />
         <Stack.Screen name="meal" />
+        <Stack.Screen name="eat" />
         <Stack.Screen name="subscribe" options={{ presentation: 'modal' }} />
       </Stack>
       </MobileFrame>

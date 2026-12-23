@@ -16,11 +16,10 @@ import { colors, themed, useThemeMode } from '../../theme';
 import { PressableScale, PRESS_SCALE, haptic } from '../../ui';
 import { showAlert } from '../../utils/alert';
 import { useAppStore } from '../../stores/appStore';
-import { usePhotoPicker } from '../feedback/PhotoPicker';
-import { QuotaExceeded, SubscriptionRequired } from '../../services/aiService';
 import {
-  MEAL_SLOTS, askPhotoConsent, deleteMeal, lookupText, mealClock, mealOfNow, recognizePhoto, saveMeal, splitFoods, updateMeal,
+  MEAL_SLOTS, lookupText, mealClock, mealOfNow, saveMeal, splitFoods, updateMeal,
 } from '../../services/mealService';
+import { queueMealSave, removeMealEverywhere } from '../../services/mealSync';
 import { localDate } from '../../services/workoutService';
 import { fmtDateKo } from '../../utils/stats';
 import type { DietPlan, MealEntryItem, MealRecord } from '../../types';
@@ -45,10 +44,8 @@ export function MealLog({ uid, date, onDate, canPhoto, plan }: {
 }) {
   useThemeMode();
   const router = useRouter();
-  const picker = usePhotoPicker();
   const meals = useAppStore((s) => s.meals);
   const addMeal = useAppStore((s) => s.addMeal);
-  const removeMeal = useAppStore((s) => s.removeMeal);
   const today = localDate();
   const isToday = date === today;
   const [slot, setSlot] = useState<string>(() => mealOfNow());
@@ -82,35 +79,10 @@ export function MealLog({ uid, date, onDate, canPhoto, plan }: {
     }
   }
 
-  async function takePhoto() {
+  /** 사진으로 기록 — 찍기 · 확인 · 한도 안내는 사진 기록 화면(app/meal.tsx)이 맡는다. 맥스가 아니면 구독 안내로 */
+  function takePhoto() {
     if (busy) return;
-    if (!canPhoto) { router.push('/subscribe?f=photo_meal'); return; }
-    if (!picker.available) {
-      showAlert('사진을 고를 수 없어요', '이 버전의 앱에서는 사진을 고를 수 없어요. 글로 적어 주세요.');
-      return;
-    }
-    if (!(await askPhotoConsent())) return;
-    const got = await picker.pick(1, { label: t('사진 찍기 · 고르기'), hint: t('음식이 다 보이게, 위에서 찍은 사진이 가장 잘 맞아요.') });
-    if (!got.length) return;
-    setBusy('photo');
-    try {
-      const r = await recognizePhoto(got[0]);
-      if (!r.food) {
-        haptic.warn();
-        showAlert('음식을 찾지 못했어요', '음식이 잘 보이게 다시 찍거나, 글로 적어 주세요.');
-        return;
-      }
-      haptic.success();
-      setEditing(null);
-      setDraft({ slot, items: r.items, fromPhoto: true });
-    } catch (e) {
-      haptic.error();
-      if (e instanceof SubscriptionRequired) router.push('/subscribe?f=photo_meal');
-      else if (e instanceof QuotaExceeded) showAlert('오늘 사진 기록을 다 썼어요', e.message);
-      else showAlert('사진을 읽지 못했어요', e instanceof Error ? e.message : t('잠시 후 다시 해 주세요.'));
-    } finally {
-      setBusy(null);
-    }
+    router.push(canPhoto ? '/meal' : '/subscribe?f=photo_meal');
   }
 
   async function save(sl: string, items: MealEntryItem[]) {
@@ -123,7 +95,8 @@ export function MealLog({ uid, date, onDate, canPhoto, plan }: {
       addMeal(record);
       haptic.success();
       close();
-      if (queued) showAlert('기록했어요', '연결이 돌아오면 서버에도 저장돼요.');
+      // 서버에 못 올렸으면 기기 대기열에 넣는다 — 식단 탭을 열 때 · 연결이 돌아오면 다시 올린다(services/mealSync)
+      if (queued) { queueMealSave(record); showAlert('기록했어요', '연결이 돌아오면 서버에도 저장돼요.'); }
     } catch {
       haptic.error();
       showAlert('저장하지 못했어요', '연결을 확인하고 다시 눌러 주세요.');
@@ -140,9 +113,10 @@ export function MealLog({ uid, date, onDate, canPhoto, plan }: {
       {
         text: '지우기', style: 'destructive',
         onPress: () => {
-          removeMeal(m.createdAt);
           close();
-          deleteMeal(m).catch(() => showAlert('지우지 못했어요', '연결을 확인하고 다시 해 주세요.'));
+          removeMealEverywhere(m)
+            .then((r) => { if (r === 'queued') showAlert('지웠어요', '연결이 돌아오면 서버에서도 지워요.'); })
+            .catch(() => showAlert('지우지 못했어요', '잠시 후 다시 해 주세요.'));
         },
       },
     ]);
@@ -257,7 +231,6 @@ export function MealLog({ uid, date, onDate, canPhoto, plan }: {
       })}
 
       <MealEditor draft={draft} saving={saving} onClose={close} onSave={save} onDelete={editing ? askDelete : undefined} />
-      {picker.element}
     </View>
   );
 }

@@ -1,5 +1,6 @@
-import { prescription, rxText } from '../../src/utils/prescription';
+import { prescription, rxText, sessionMinutes } from '../../src/utils/prescription';
 import { LoadingSkeleton } from '../../src/components/LoadingSkeleton';
+import { PlanRetry } from '../../src/components/PlanRetry';
 import { hasHydrated } from '../../src/stores/appStore';
 import { RemeasureNote } from '../../src/components/body/RemeasureNote';
 import { WaitlistNote } from '../../src/components/WaitlistNote';
@@ -15,7 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { ThemeToggle, colors, themed, useThemeMode } from '../../src/theme';
-import { useAppStore } from '../../src/stores/appStore';
+import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { GUIDES, secLabel } from '../../src/data/guides';
 import { pickGuide } from '../../src/utils/guidePick';
@@ -23,12 +24,14 @@ import { GuideCard } from '../../src/components/GuideCard';
 import { CARDIO_DAY_IDX } from '../../src/data/cardio';
 import { cardioRec } from '../../src/utils/cardioRec';
 import { openGuide } from '../../src/utils/openGuide';
-import { exById } from '../../src/data/exercises';
+import { exById, exByIds } from '../../src/data/exercises';
 import ExerciseMedia from '../../src/components/ExerciseMedia';
 import { nextDayIdx, weekStreak, currentStreakDays, totalSets } from '../../src/utils/stats';
 import { HomeHero } from '../../src/components/body/HomeHero';
 import { FONT, PressableScale, PRESS_SCALE } from '../../src/ui';
-import { calcBodyStats } from '../../src/utils/body';
+import { calcBodyStats, weighedThisWeek } from '../../src/utils/body';
+import { uploadLocalWeights } from '../../src/services/bodyService';
+import { mergeByCreatedAt } from '../../src/utils/merge';
 import { eunNeunOf } from '../../src/utils/josa';
 import { localDate } from '../../src/services/workoutService';
 import { useScreenSize } from '../../src/ui/screenSize';
@@ -45,17 +48,40 @@ export default function HomeScreen() {
   const plan = useAppStore((s) => s.plan);
   const profile = useAppStore((s) => s.profile);
   const logs = useAppStore((s) => s.logs);
+  // '약 N분' — 운동 화면 휴식 타이머와 같은 휴식(내가 맞춰 둔 값)으로 센다
+  const restPrefs = useRestPrefs();
   const weights = useAppStore((s) => s.weights);
   const project = useAppStore((s) => s.project);
   const { width } = useScreenSize();
   const startSession = useAppStore((s) => s.startSession);
   const hydrating = useAuthStore((s) => s.hydrating);
+  const uid = useAuthStore((s) => s.user?.uid);
+
+  // 오프라인에서 저장하고 앱을 꺼 기기에만 남은 체중을 다시 올린다(12/21 검수 system S1 체중) — 앱을 켜면 처음 보는 탭이 홈이다
+  const hasLocalWeight = weights.some((w) => w.id?.startsWith('local-'));
+  useEffect(() => {
+    if (!uid || !hasLocalWeight) return;
+    uploadLocalWeights(uid, useAppStore.getState().weights).then((up) => {
+      if (!up.length) return;
+      const st = useAppStore.getState();
+      st.setWeights(mergeByCreatedAt(up, st.weights, Math.max(30, st.weights.length)));
+    }).catch(() => {});
+  }, [uid, hasLocalWeight]);
 
   // 월 = 0 … 일 = 6 (이번 주 칸과 같은 순서)
   const todayDow = (new Date().getDay() + 6) % 7;
 
   const planChecked = useAuthStore((st) => st.planChecked);
   const loading = !plan && (hydrating || !planChecked || !hasHydrated());
+  // 서버에서 플랜을 못 읽었다(12/21) — 자리 표시만 끝없이 보이지 않게 알리고 다시 읽게 한다
+  const planError = useAuthStore((st) => st.planError);
+  if (loading && planError && !hydrating) {
+    return (
+      <SafeAreaView style={s.root} edges={['top']}>
+        <PlanRetry uid={useAuthStore.getState().user?.uid} />
+      </SafeAreaView>
+    );
+  }
   if (loading) {
     // 로그인 직후 플랜이 오기 전에 "플랜 없음" 을 보이면 루틴을 골라 기존 플랜을 덮어쓰게 된다 — 빈 상태 대신 자리 표시(검수 2)
     return (
@@ -108,12 +134,13 @@ export default function HomeScreen() {
   // 오늘 할 일 — 운동 한 줄 + 식단 · 체중 (한 일은 흰 체크, 지금 할 것 하나만 빨강)
   const lv = (profile?.level ?? 2) as 1 | 2 | 3;
   const daySets = day.ids.reduce((a, id) => { const e = exById(id); return a + (e ? prescription(e, lv).sets : 0); }, 0);
-  const dayMin = Math.max(10, Math.round((daySets * 2.4) / 5) * 5);
+  // 예전 '세트 × 2.4분'은 루틴 카드 · 하루 화면 · 운동 탭과 달랐다(12/22) — 한 곳(sessionMinutes)에서 센다
+  const dayMin = sessionMinutes(exByIds(day.ids), lv, restPrefs);
   const workoutDone = todaySets > 0;
   const doneName = logs.find((l) => l.date === todayStr && l.totalSets > 0)?.dayName;
-  const weekAgo = localDate(new Date(Date.now() - 6 * 86_400_000));
   const lastW = weights.reduce<(typeof weights)[number] | null>((a, w) => (!a || w.date > a.date ? w : a), null);
-  const weighed = !!lastW && lastW.date >= weekAgo;
+  // 내 몸 카드와 같은 판정(12/21 검수 S3-1)
+  const weighed = weighedThisWeek(weights);
   const doneCount = (workoutDone ? 1 : 0) + (weighed ? 1 : 0);
   const stats = calcBodyStats(profile, weights, project);
   const weekday = fmtDate(new Date(), { weekday: 'long' });
@@ -172,7 +199,7 @@ export default function HomeScreen() {
               <View style={s.mainTxt}>
                 {/* 끝낸 날은 '오늘 한 운동'을 보여 준다 — 예전엔 다음 날 루틴 이름 아래에 '오늘 3세트 완료'가 붙어 무엇을 끝냈는지 헷갈렸다 */}
                 <Text style={s.mainName} numberOfLines={1}>{workoutDone && doneName ? doneName : day.name}</Text>
-                <Text style={s.mainSub} numberOfLines={1}>
+                <Text style={s.mainSub} numberOfLines={2}>
                   {workoutDone ? t('오늘 {todaySets}세트 완료', { todaySets }) : t('{length}종목 {daySets}세트 · 약 {dayMin}분', { length: day.ids.length, daySets, dayMin })}
                 </Text>
               </View>
@@ -295,7 +322,8 @@ function HomeGuide({ reveal }: { reveal: () => void }) {
   return (
     <CoachMarks
       steps={[
-        { target: 'home-today', title: '오늘 운동은 여기서 시작해요', body: "'시작'을 누르면 자세 영상과 함께 세트를 하나씩 안내해요." },
+        // 카드 테두리에 딱 맞게 — s.sheet 의 모서리(28), 바깥 여백 0(12/21 실기기: 테두리가 카드 밖에 뜨고 모서리가 안 맞던 것)
+        { target: 'home-today', title: '오늘 운동은 여기서 시작해요', body: "'시작'을 누르면 자세 영상과 함께 세트를 하나씩 안내해요.", radius: 28, pad: 0 },
         { target: 'tab-diet', title: '먹은 것을 남기면 남은 칼로리를 계산해요', body: '하루 목표와 끼니별 예시도 여기 있어요.' },
         { target: 'tab-coach', title: '내 기록을 읽고 답하는 코치예요', body: '무엇을 물어보면 좋은지 활용법도 있어요.' },
       ]}

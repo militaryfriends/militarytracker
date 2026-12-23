@@ -12,8 +12,10 @@ import { colors, themed, useThemeMode } from '../theme';
 import { PressableScale, haptic } from '../ui';
 import { t } from '../i18n';
 import { markGuide, remeasureGuide, useGuideDue, useGuideStore, type GuideKey } from '../stores/guideStore';
+import { useAppLocked } from '../stores/lockStore';
 
-export type MarkStep = { target: string; title: string; body?: string };
+/** radius · pad — 대상 카드의 모서리 · 테두리 여백에 맞춘다(기본: 탭 아이콘 같은 작은 대상용 18 · 6) */
+export type MarkStep = { target: string; title: string; body?: string; radius?: number; pad?: number };
 
 const PAD = 6;
 const DIM = 'rgba(0,0,0,0.62)';
@@ -25,6 +27,8 @@ export function CoachMarks({ steps, onDone, onSkip }: { steps: MarkStep[]; onDon
   const [i, setI] = useState(0);
   const step = steps[i];
   const r = useGuideStore((s) => (step ? s.targets[step.target] : undefined));
+  // 앱 잠금 가림막 위로 뜨지 않게(12/21 7회차 A · 시14)
+  const locked = useAppLocked();
   const bob = useSharedValue(0);
   useEffect(() => {
     if (reduce) return;
@@ -46,26 +50,28 @@ export function CoachMarks({ steps, onDone, onSkip }: { steps: MarkStep[]; onDon
   };
 
   // 보이는 만큼만 밝힌다 — 예전엔 대상이 화면보다 조금만 길어도(홈 '오늘 할 일' 시트) 밝히지 않고 가운데 말풍선만 떴다(12/16).
-  // 큰 대상은 위쪽 40% 만(말풍선 자리가 남게). 보이는 부분이 거의 없으면 가운데 말풍선만
+  // 말풍선 자리(약 300)를 남기고 대상 전체를 밝힌다 — 예전엔 화면 40% 에서 잘라 '오늘 할 일' 카드 아래 '오늘 식단' 줄 중간을 테두리가 지나갔다(12/21 실기기).
+  // 그래도 넘치는 아주 큰 대상만 잘라 보인다. 보이는 부분이 거의 없으면 가운데 말풍선만
+  const pad = step.pad ?? PAD;
+  const radius = step.radius ?? 18;
   const top = r ? Math.max(r.y, 0) : 0;
-  const bottom = r ? Math.min(r.y + r.h, H, top + H * 0.4) : 0;
+  const bottom = r ? Math.min(r.y + r.h, H, top + Math.max(H * 0.4, H - 300)) : 0;
   const seen = !!r && bottom - top >= 48;
-  const hole = r && seen ? { x: r.x - PAD, y: top - PAD, w: r.w + PAD * 2, h: bottom - top + PAD * 2 } : null;
+  const hole = r && seen ? { x: r.x - pad, y: top - pad, w: r.w + pad * 2, h: bottom - top + pad * 2 } : null;
+  // 어두운 막의 구멍도 카드 모서리대로 둥글게 — 네모 구멍이면 둥근 카드 귀퉁이 밖이 밝게 남는다. 두꺼운 테두리 하나로 막을 그린다
+  const B = W + H;
   // 대상이 화면 아래쪽이면 말풍선을 위에
   const below = hole ? hole.y + hole.h / 2 < H * 0.55 : true;
   const bubbleTop = hole ? (below ? hole.y + hole.h + 44 : undefined) : H * 0.38;
   const bubbleBottom = hole && !below ? H - hole.y + 44 : undefined;
 
   return (
-    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={onSkip}>
+    <Modal visible={!locked} transparent animationType="fade" statusBarTranslucent onRequestClose={onSkip}>
       <View style={StyleSheet.absoluteFill} accessibilityViewIsModal>
         {hole ? (
           <>
-            <View style={[s.dim, { left: 0, top: 0, width: W, height: Math.max(0, hole.y) }]} />
-            <View style={[s.dim, { left: 0, top: hole.y + hole.h, width: W, height: Math.max(0, H - hole.y - hole.h) }]} />
-            <View style={[s.dim, { left: 0, top: hole.y, width: Math.max(0, hole.x), height: hole.h }]} />
-            <View style={[s.dim, { left: hole.x + hole.w, top: hole.y, width: Math.max(0, W - hole.x - hole.w), height: hole.h }]} />
-            <View pointerEvents="none" style={[s.ring, { left: hole.x, top: hole.y, width: hole.w, height: hole.h }]} />
+            <View style={[s.mask, { left: hole.x - B, top: hole.y - B, width: hole.w + B * 2, height: hole.h + B * 2, borderWidth: B, borderRadius: radius + B }]} />
+            <View pointerEvents="none" style={[s.ring, { left: hole.x, top: hole.y, width: hole.w, height: hole.h, borderRadius: radius }]} />
             <Animated.View pointerEvents="none"
               style={[s.finger, finger, { left: hole.x + hole.w / 2 - 14, top: below ? hole.y + hole.h - 6 : hole.y - 30 }]}>
               <Ionicons name="hand-left" size={28} color="#FFFFFF" style={below ? undefined : { transform: [{ rotate: '180deg' }] }} />
@@ -108,6 +114,7 @@ export function OnceTip({ text, onClose }: { text: string; onClose: () => void }
 
 const s = themed(() => StyleSheet.create({
   dim: { position: 'absolute', backgroundColor: DIM },
+  mask: { position: 'absolute', borderColor: DIM },
   ring: { position: 'absolute', borderRadius: 18, borderWidth: 2, borderColor: '#FFFFFF' },
   finger: { position: 'absolute' },
   bubble: {

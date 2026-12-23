@@ -1,5 +1,6 @@
-import { prescription, repsText } from '../../src/utils/prescription';
+import { prescription, repsText, sessionMinutes } from '../../src/utils/prescription';
 import { LoadingSkeleton } from '../../src/components/LoadingSkeleton';
+import { PlanRetry } from '../../src/components/PlanRetry';
 import { hasHydrated } from '../../src/stores/appStore';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -10,12 +11,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { showAlert } from '../../src/utils/alert';
-import { useAppStore } from '../../src/stores/appStore';
+import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
-import { exById, EQUIP_LABEL, PART_LABEL } from '../../src/data/exercises';
+import { exById, exByIds, EQUIP_LABEL, PART_LABEL } from '../../src/data/exercises';
 import { addonSource, routineById } from '../../src/data/routines';
 import { nextDayIdx } from '../../src/utils/stats';
-import { savePlan } from '../../src/services/authService';
+import { commitPlan } from '../../src/services/sync';
+import { useAppLocked } from '../../src/stores/lockStore';
 import { generatePlan, SubscriptionRequired, QuotaExceeded } from '../../src/services/aiService';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { buildLocalPlan } from '../../src/utils/planner';
@@ -26,14 +28,32 @@ import { FADE_RISE, TabFade, useTabSpace } from '../../src/components/TabBar';
 import { FONT, PressableScale, PRESS_SCALE, haptic } from '../../src/ui';
 import { Ionicons } from '@expo/vector-icons';
 import { LibrarySection } from '../../src/components/LibrarySection';
-import { addExercise, carryAddons, detachAddon, removeExercise } from '../../src/utils/planAddons';
+import { addExercise, carryAddons, detachAddon, detachEmpties, removeExercise, MAX_DAY_EX } from '../../src/utils/planAddons';
 import { addonSkip } from '../../src/utils/addonFilter';
-import { t } from '../../src/i18n';
+import { t, tr } from '../../src/i18n';
 import { ExercisePicker } from '../../src/components/SessionPlayer';
 import { moveInDay } from '../../src/utils/planEdit';
 import type { Plan } from '../../src/types';
 
 const SRC_LABEL: Record<string, string> = { AI: 'AI 구성', LOCAL: '자동 구성', PRESET: '프리셋 루틴' };
+
+/**
+ * AI 구성 기다리는 동안의 한 줄 — 15초가 넘으면 한 줄을 더해 무엇이 일어날지 알린다(12/21 7회차 A · U6).
+ * AI 가 답하지 않으면 generatePlan 이 정해진 시간 뒤 자동 구성으로 바꾼다(aiService CALL_TIMEOUT_MS) — 그 사실만 말한다(진행률 % 없음).
+ */
+function RegenNote() {
+  useThemeMode();
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    const tm = setTimeout(() => setLong(true), 15_000);
+    return () => clearTimeout(tm);
+  }, []);
+  return (
+    <Text style={s.regenNote} accessibilityLiveRegion="polite">
+      {long ? t('조금 오래 걸리고 있어요. AI가 답하지 않으면 자동 구성으로 바꿔 드려요.') : t('AI가 내 정보에 맞춰 루틴을 짜는 중이에요')}
+    </Text>
+  );
+}
 
 export default function PlanScreen() {
   useThemeMode();
@@ -44,9 +64,10 @@ export default function PlanScreen() {
   const plan = useAppStore((s) => s.plan);
   const profile = useAppStore((s) => s.profile);
   const lv = (profile?.level ?? 2) as 1 | 2 | 3;
+  // '약 N분' — 운동 화면 휴식 타이머와 같은 휴식(내가 맞춰 둔 값)으로 센다
+  const restPrefs = useRestPrefs();
   const session = useAppStore((s) => s.session);
   const startSession = useAppStore((s) => s.startSession);
-  const setPlan = useAppStore((s) => s.setPlan);
   // 처음 열면 오늘 할 날(다음 차례)이 골라져 있다 — 홈의 '오늘 할 일'과 같은 날
   const logs = useAppStore((s) => s.logs);
   const [activeDay, setActiveDay] = useState(() => nextDayIdx(logs, plan));
@@ -56,9 +77,13 @@ export default function PlanScreen() {
     if (plan && !picked.current) setActiveDay(nextDayIdx(logs, plan));
   }, [plan, logs]);
   const [busy, setBusy] = useState<'ai' | 'local' | null>(null);
+  // 다시 구성이 실패한 방식 — 경고창 대신 버튼 아래에 '다시 시도'(12/21 UX 4-2: 모달은 닫으면 재시도 길이 사라진다)
+  const [regenFail, setRegenFail] = useState<'ai' | 'local' | null>(null);
   // 그날 루틴 직접 고치기(12/20) — 편집 = 순서 바꾸기 · 빼기, 종목 추가는 편집 밖에서도
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
+  // 종목 추가 화면(Modal)이 앱 잠금 가림막 위로 뜨지 않게 — 잠긴 동안 숨었다가 풀리면 다시(12/21 7회차 A · 시14)
+  const locked = useAppLocked();
   useEffect(() => { setEditing(false); }, [activeDay]);
   // '자동 재구성'(결정형 알고리즘)은 무료다 — 구독 없이도 플랜을 새로 짤 수 있어야 한다
   const { can } = useEntitlement();
@@ -101,6 +126,7 @@ export default function PlanScreen() {
   async function doRegenerate(mode: 'ai' | 'local') {
     if (!profile || !user) return;
     setBusy(mode);
+    setRegenFail(null);
     try {
       // 로컬 생성은 매번 다른 시드를 사용해 같은 결과가 반복되지 않는다
       let next = buildLocalPlan(profile, Date.now());
@@ -112,11 +138,14 @@ export default function PlanScreen() {
         next = r.plan;
         if (r.fallback) fallbackReason = r.reason ?? 'AI 서버에 연결하지 못했습니다.';
       }
-      // 붙여 둔 부위 집중 묶음은 새 플랜으로 옮긴다(11/28)
-      const carried = carryAddons(plan, next, addonSource, addonSkip(profile));
+      // 붙여 둔 부위 집중 묶음은 새 플랜으로 옮긴다(11/28) — AI 를 기다리는 사이 바뀌었을 수 있어 지금 플랜에서
+      const carried = carryAddons(useAppStore.getState().plan, next, addonSource, addonSkip(profile));
       next = carried.plan;
-      await savePlan(user.uid, next);
-      setPlan(next);
+      // 화면 먼저, 저장은 뒤에서(12/21) — 오프라인에서 저장을 기다리며 버튼이 끝없이 돌았다. 못 올린 건 기기에 표시해 두고 연결되면 올린다
+      const fresh = next;
+      void commitPlan(user.uid, () => fresh).then((r) => {
+        if (r === 'rejected') showAlert('저장하지 못했어요', '서버가 이 플랜을 받지 않았어요. 다시 구성해 주세요.');
+      });
       setActiveDay(0);
       if (carried.moved.length && !fallbackReason) showAlert('새 플랜으로 바꿨어요', t('붙여 둔 {join}도 맞는 요일로 옮겼어요.', { join: carried.moved.join(' · ') }));
       if (fallbackReason) {
@@ -125,20 +154,31 @@ export default function PlanScreen() {
     } catch (e) {
       if (e instanceof SubscriptionRequired) router.push('/subscribe?f=ai_plan');
       else if (e instanceof QuotaExceeded) showAlert('오늘 한도 초과', t('{message} 자동 재구성은 계속 이용할 수 있습니다.', { message: e.message }));
-      else showAlert('오류', '플랜 재생성에 실패했습니다.');
+      else { haptic.error(); setRegenFail(mode); }
     } finally {
       setBusy(null);
     }
   }
 
-  /** 그날 루틴을 바꾼다 — 화면은 바로, 서버 저장은 뒤에서(오프라인이면 끝나지 않으니 기다리지 않는다) */
+  /**
+   * 그날 루틴을 바꾼다 — 화면은 바로, 서버 저장은 뒤에서(commitPlan). 스토어의 지금 플랜에 적용하고,
+   * 연결이 없으면 기기에 '아직 서버에 없음'을 남겨 다음 실행에 서버 옛 플랜으로 되돌아가지 않는다(12/21 검수 2 · 4)
+   */
   function editDay(fn: (p: Plan, idx: number) => Plan) {
     if (!plan || !user) return;
-    const idx = Math.min(activeDay, plan.days.length - 1);
-    const next = fn(plan, idx);
-    if (next === plan) return;
-    setPlan(next);
-    savePlan(user.uid, next).catch(() => showAlert('저장하지 못했어요', '인터넷 연결을 확인한 뒤 다시 고쳐 주세요. 이 기기에는 바뀐 대로 보여요.'));
+    void commitPlan(user.uid, (p) => fn(p, Math.min(activeDay, p.days.length - 1))).then((r) => {
+      // 오프라인은 알리지 않는다(기기에 남고 연결되면 올라간다) — 서버가 거절했을 때만
+      if (r === 'rejected') showAlert('저장하지 못했어요', '서버가 이 변경을 받지 않았어요. 다음에 앱을 열면 서버의 루틴으로 돌아가요.');
+    });
+  }
+
+  /** 종목 빼기 — 확인 한 번(12/19 에 있던 확인 창이 12/20 편집 화면과 합치며 빠졌다, 12/21 검수 9) */
+  function askRemove(id: string, name: string) {
+    showAlert(t('{name} 빼기', { name: tr(name) }), '이 요일 루틴에서 뺍니다. 아래 \'+ 종목 추가\'로 다시 넣을 수 있어요.', [
+      { text: '취소', style: 'cancel' },
+      // 창이 떠 있는 사이 순서가 바뀌었을 수 있어 자리 대신 종목으로 찾는다
+      { text: '빼기', style: 'destructive', onPress: () => { haptic.tap(); editDay((p, d) => removeExercise(p, d, p.days[d]?.ids.indexOf(id) ?? -1)); } },
+    ]);
   }
 
   /** 붙인 묶음 떼기 — 보고 있는 요일에서 */
@@ -148,19 +188,27 @@ export default function PlanScreen() {
       showAlert('진행 중인 운동이 있습니다', '운동을 마치거나 종료한 뒤 바꿔주세요.');
       return;
     }
-    const idx = Math.min(activeDay, plan.days.length - 1);
-    const next = detachAddon(plan, idx, rid);
-    if (next === plan) return;
-    try {
-      await savePlan(user.uid, next);
-      setPlan(next);
-    } catch {
-      showAlert('오류', '플랜을 저장하지 못했어요.');
+    // 떼면 그날이 비는 경우(7차 새2) — 빈 날을 만들지 않고 이유를 말한다
+    if (detachEmpties(plan, Math.min(activeDay, plan.days.length - 1), rid)) {
+      showAlert('그날 남는 종목이 없어서 뗄 수 없어요', '이 묶음 종목만 남아 있어요. 아래 \'+ 종목 추가\'로 다른 종목을 먼저 넣은 뒤 떼 주세요.');
+      return;
     }
+    // 화면 먼저, 저장은 뒤에서(12/21 검수 3 · 4) — 저장을 기다리면 오프라인에서 눌러도 반응이 없었고, 그 사이 편집이 사라졌다
+    const r = await commitPlan(user.uid, (p) => detachAddon(p, Math.min(activeDay, p.days.length - 1), rid));
+    if (r === 'rejected') showAlert('오류', '플랜을 저장하지 못했어요.');
   }
 
   const planChecked = useAuthStore((st) => st.planChecked);
   const loading = !plan && (hydrating || !planChecked || !hasHydrated());
+  // 서버에서 플랜을 못 읽었다(12/21) — 자리 표시만 끝없이 보이지 않게 알리고 다시 읽게 한다
+  const planError = useAuthStore((st) => st.planError);
+  if (loading && planError && !hydrating) {
+    return (
+      <SafeAreaView style={s.root} edges={['top']}>
+        <PlanRetry uid={user?.uid} />
+      </SafeAreaView>
+    );
+  }
   if (loading) {
     // 로그인 직후 플랜이 오기 전에 "플랜 없음" 을 보이면 루틴을 골라 기존 플랜을 덮어쓰게 된다 — 빈 상태 대신 자리 표시(검수 2)
     return (
@@ -187,7 +235,8 @@ export default function PlanScreen() {
   const day = plan.days[dayIdx];
   const routine = plan.routineId ? routineById(plan.routineId) : null;
   const daySets = day.ids.reduce((a, id) => { const e = exById(id); return a + (e ? prescription(e, lv).sets : 0); }, 0);
-  const dayMin = Math.max(10, Math.round((daySets * 2.4) / 5) * 5);
+  // 예전 '세트 × 2.4분'은 루틴 카드 · 하루 화면과 달랐다(12/22) — 한 곳(sessionMinutes)에서 센다
+  const dayMin = sessionMinutes(exByIds(day.ids), lv, restPrefs);
 
   return (
     <SafeAreaView style={s.root} edges={['top']}>
@@ -213,7 +262,7 @@ export default function PlanScreen() {
             accessibilityLabel={t('{v}일차, {name}', { v: i + 1, name: d.name })}
           >
             <Text style={[s.pillNum, activeDay === i && s.pillNumActive]}>{i + 1}</Text>
-            <Text style={[s.pillSub, activeDay === i && s.pillSubActive]} numberOfLines={1}>{plan.days.length >= 6 ? d.name.replace(/^홈 /, '') : d.name}</Text>
+            <Text style={[s.pillSub, activeDay === i && s.pillSubActive]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{plan.days.length >= 6 ? d.name.replace(/^홈 /, '') : d.name}</Text>
           </PressableScale>
         ))}
       </View>
@@ -225,8 +274,8 @@ export default function PlanScreen() {
             <Text style={s.dayName}>{day.name}</Text>
             <Text style={s.dayFocus}>{t('{focus} · {length}종목 {daySets}세트 · 약 {dayMin}분', { focus: day.focus, length: day.ids.length, daySets, dayMin })}</Text>
           </View>
-          <PressableScale haptic="select" style={[s.editBtn, editing && s.editBtnOn]} onPress={() => setEditing((v) => !v)}
-            accessibilityRole="button" accessibilityState={{ selected: editing }} accessibilityLabel={editing ? '편집 끝내기' : '순서 바꾸기 · 종목 빼기'}>
+          <PressableScale haptic="select" hitSlop={4} style={[s.editBtn, editing && s.editBtnOn]} onPress={() => setEditing((v) => !v)}
+            accessibilityRole="button" accessibilityState={{ selected: editing }} accessibilityLabel={editing ? t('편집 끝내기') : t('순서 바꾸기 · 종목 빼기')}>
             <Ionicons name={editing ? 'checkmark' : 'swap-vertical'} size={15} color={editing ? colors.bg : colors.ink} />
             <Text style={[s.editTxt, editing && s.editTxtOn]}>{editing ? '완료' : '편집'}</Text>
           </PressableScale>
@@ -244,19 +293,19 @@ export default function PlanScreen() {
               <View key={`${id}-${i}`} style={s.exCard}>
                 <Text style={s.editNum}>{i + 1}</Text>
                 <View style={s.exInfo}>
-                  <Text style={s.exName} numberOfLines={1}>{e.n}</Text>
+                  <Text style={s.exName} numberOfLines={2}>{e.n}</Text>
                   <Text style={s.exPart}>{rx.sets} × {repsText(rx.reps)}</Text>
                 </View>
-                <PressableScale haptic="select" style={[s.arrow, first && s.arrowOff]} disabled={first} dimDisabled={false}
-                  onPress={() => editDay((p, d) => moveInDay(p, d, i, -1))} accessibilityLabel={t('{n} 위로', { n: e.n })}>
+                <PressableScale haptic="select" hitSlop={2} style={[s.arrow, first && s.arrowOff]} disabled={first} dimDisabled={false}
+                  onPress={() => editDay((p, d) => moveInDay(p, d, i, -1))} accessibilityLabel={t('{n} 위로', { n: tr(e.n) })}>
                   <Ionicons name="chevron-up" size={18} color={first ? colors.line2 : colors.ink} />
                 </PressableScale>
-                <PressableScale haptic="select" style={[s.arrow, lastOne && s.arrowOff]} disabled={lastOne} dimDisabled={false}
-                  onPress={() => editDay((p, d) => moveInDay(p, d, i, 1))} accessibilityLabel={t('{n} 아래로', { n: e.n })}>
+                <PressableScale haptic="select" hitSlop={2} style={[s.arrow, lastOne && s.arrowOff]} disabled={lastOne} dimDisabled={false}
+                  onPress={() => editDay((p, d) => moveInDay(p, d, i, 1))} accessibilityLabel={t('{n} 아래로', { n: tr(e.n) })}>
                   <Ionicons name="chevron-down" size={18} color={lastOne ? colors.line2 : colors.ink} />
                 </PressableScale>
-                <PressableScale style={s.arrow} disabled={day.ids.length <= 1}
-                  onPress={() => { haptic.tap(); editDay((p, d) => removeExercise(p, d, i)); }} accessibilityLabel={t('{n} 빼기', { n: e.n })}>
+                <PressableScale style={s.arrow} hitSlop={2} disabled={day.ids.length <= 1}
+                  onPress={() => askRemove(id, e.n)} accessibilityLabel={t('{n} 빼기', { n: tr(e.n) })}>
                   <Ionicons name="remove-circle-outline" size={19} color={colors.mid} />
                 </PressableScale>
               </View>
@@ -281,7 +330,11 @@ export default function PlanScreen() {
         })}
 
         {/* 종목 직접 넣기 — 그날 루틴 맨 뒤에(운동 중 '종목 추가'와 같은 고르기 화면) */}
-        <PressableScale style={s.addEx} onPress={() => setAdding(true)} accessibilityRole="button">
+        <PressableScale style={s.addEx} accessibilityRole="button" onPress={() => {
+          // 하루 상한(12/21) — 서버가 운동 기록 한 건에 종목 30개까지만 받는다
+          if (day.ids.length >= MAX_DAY_EX) { showAlert('종목 추가', t('하루 루틴에 종목은 {v}개까지 넣을 수 있어요.', { v: MAX_DAY_EX })); return; }
+          setAdding(true);
+        }}>
           <Ionicons name="add" size={18} color={colors.ink} />
           <Text style={s.addExTxt}>종목 추가</Text>
         </PressableScale>
@@ -317,6 +370,16 @@ export default function PlanScreen() {
             style={{ flex: 1 }}
           />
         </View>
+        {/* AI 구성은 수 초 걸린다 — 스피너만 돌지 않게 지금 하는 일을 한 줄로(진행률 % 는 없다) */}
+        {busy === 'ai' ? <RegenNote /> : null}
+        {regenFail && !busy ? (
+          <View style={s.regenFail}>
+            <Text style={[s.regenNote, { flex: 1, textAlign: 'left', marginTop: 0 }]} accessibilityRole="alert">루틴을 새로 짜지 못했어요. 지금 루틴은 그대로예요.</Text>
+            <PressableScale style={s.regenRetry} onPress={() => { void doRegenerate(regenFail); }} accessibilityRole="button" accessibilityLabel={t('다시 시도')}>
+              <Text style={s.regenRetryTxt}>다시 시도</Text>
+            </PressableScale>
+          </View>
+        ) : null}
         <GhostBtn label="다른 루틴 둘러보기" onPress={() => router.push('/routine')} style={{ marginTop: 10 }} />
 
         {/* 부위별 운동 정리 — 오늘 탭에서 옮겨 왔다(11/28) */}
@@ -325,7 +388,7 @@ export default function PlanScreen() {
         <Notice>일반적인 운동 가이드입니다. 통증이나 질환이 있다면 전문가와 상담하세요.</Notice>
       </ScrollView>
 
-      <Modal visible={adding} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => setAdding(false)}>
+      <Modal visible={adding && !locked} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => setAdding(false)}>
         <ExercisePicker
           mode="add"
           currentId={day.ids[0] ?? ''}
@@ -385,6 +448,7 @@ const s = themed(() => StyleSheet.create({
   // 아래에 떠 있는 시작 버튼 + 탭만큼 비운다
   scrollInner: { paddingHorizontal: 16, paddingBottom: 200 },
   dayHeader: { marginBottom: 10, paddingHorizontal: 4, flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
+  // 높이 36 + hitSlop 4 = 44pt(12/21 7회차 A · U4)
   editBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 5, height: 36, paddingHorizontal: 13, borderRadius: 18,
     borderWidth: 1, borderColor: colors.line2, backgroundColor: colors.panel2, marginBottom: 2,
@@ -394,6 +458,7 @@ const s = themed(() => StyleSheet.create({
   editTxtOn: { color: colors.bg },
   editHint: { fontSize: 12, color: colors.muted, lineHeight: 17, paddingHorizontal: 4, marginBottom: 8 },
   editNum: { fontFamily: FONT.num, fontSize: 20, color: colors.muted, width: 24, textAlign: 'center' },
+  // 40 + hitSlop 2 = 44pt(12/21 7회차 A · U4) — 옆 버튼과 간격(gap 12) 안이라 겹치지 않는다
   arrow: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.panel2 },
   arrowOff: { backgroundColor: 'transparent' },
   addEx: {
@@ -432,4 +497,11 @@ const s = themed(() => StyleSheet.create({
   addMore: { minHeight: 44, justifyContent: 'center', alignItems: 'center', marginTop: 6 },
   addMoreTxt: { fontSize: 13, fontWeight: '700', color: colors.mid },
   regenRow: { flexDirection: 'row', gap: 10, marginTop: 10 },
+  regenNote: { fontSize: 12, color: colors.muted, textAlign: 'center', marginTop: 8 },
+  regenFail: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8, paddingHorizontal: 4 },
+  regenRetry: {
+    minHeight: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, borderColor: colors.line2,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  regenRetryTxt: { fontSize: 13, fontWeight: '700', color: colors.ink },
 }));

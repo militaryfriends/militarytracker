@@ -15,7 +15,7 @@ import { PressableScale } from '../../ui';
 import { useAppStore } from '../../stores/appStore';
 import { useEntitlement } from '../../hooks/useEntitlement';
 import { cellWithHysteresis, updateComp } from '../../utils/bodyComp';
-import { lastKnownWeight } from '../../utils/body';
+import { lastKnownWeight, weighedThisWeek } from '../../utils/body';
 import { analyzeBody } from '../../utils/bodyAnalysis';
 import { expectedPoint, progressPct } from '../../utils/projection';
 import { AvatarView } from './AvatarView';
@@ -76,7 +76,7 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
       coord: tw ? coordOf(analysis.input.sex, c.bfPct, c.nffmi) : analysis.coord,
       kg: tw ?? analysis.input.weightKg,
       bf: c.bfPct,
-      rec: cards.find((x) => x.strategy === chosen) ?? cards.find((x) => x.recommended) ?? cards[0],
+      rec: cards.find((x) => x.strategy === chosen && !x.fit?.block) ?? cards.find((x) => x.recommended) ?? cards[0],
     };
   }, [analysis, weights, chosen]);
 
@@ -94,9 +94,8 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
       expectedPoint(project.track, project.trackOffset, Math.floor(now.days / 30.44)), project.goal));
     const stopped = project.status === 'paused' || !pro;
     const totalWeeks = Math.max(1, Math.round((project.months * 30.44) / 7));
-    // 최근 7일 안에 체중 기록이 없으면 한 줄 안내
-    const weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
-    const weighDue = !weights.some((r) => r.date >= weekAgo);
+    // 이번 주(로컬 7일) 체중 기록이 없으면 한 줄 안내 — 홈 '오늘 할 일'과 같은 판정(12/21 검수 S3-1)
+    const weighDue = !weighedThisWeek(weights);
     const one = Math.round(Math.min(220, inner * 0.62));
     const two = Math.round(Math.min(150, (inner - 16) / 2));
     return (
@@ -179,7 +178,7 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
         ) : null}
         <View style={s.btnRow}>
           <Btn title="진행률 보기" sub={tx('{bodyPct}% · 그래프', { bodyPct })} onPress={() => router.push('/project/checkin')} />
-          <Btn title={now.dueIn <= 0 ? '체크인' : '다음 체크인'} sub={now.dueIn <= 0 ? '오늘 할 차례' : tx('{dueIn}일 뒤', { dueIn: now.dueIn })} onPress={() => router.push('/project/checkin')} />
+          <Btn title={now.ended ? '결과 보기' : now.dueIn <= 0 ? '체크인' : '다음 체크인'} sub={now.ended ? '기간 끝' : now.dueIn <= 0 ? '오늘 할 차례' : tx('{dueIn}일 뒤', { dueIn: now.dueIn })} onPress={() => router.push('/project/checkin')} />
           <Btn title="체중 기록" sub={weighDue ? '이번 주 아직' : '오늘 몸무게'} onPress={onWeigh} />
         </View>
         {/* 다음 몸 — 프로젝트가 끝나는 날이 구독이 끝나는 날이 되지 않게(11/27) */}
@@ -232,7 +231,7 @@ function FitLink() {
     <View style={s.fitRow}>
       <Text style={s.hint}>좌우로 밀어 돌려 보세요</Text>
       <PressableScale hitSlop={10} onPress={() => router.push('/project/fit')} accessibilityRole="button"
-        accessibilityLabel={fitted ? '내 몸 다시 맞추기' : '내 몸과 다르면 맞추기'}>
+        accessibilityLabel={fitted ? tx('내 몸 다시 맞추기') : tx('내 몸과 다르면 맞추기')}>
         <Text style={s.fitTxt}>{fitted ? '내 몸 다시 맞추기 ›' : '내 몸과 다른가요? 맞추기 ›'}</Text>
       </PressableScale>
     </View>
@@ -282,7 +281,7 @@ const s = themed(() => StyleSheet.create({
   kgCell: { flex: 1, alignItems: 'center' },
   kgK: { fontSize: 11, color: colors.muted, fontWeight: '700' },
   kgV: { fontSize: 15, color: colors.ink, fontWeight: '800', marginTop: 2 },
-  nudge: { marginTop: 12, backgroundColor: colors.panel2, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 12, borderWidth: 1, borderColor: colors.line2 },
+  nudge: { marginTop: 12, minHeight: 44, justifyContent: 'center', backgroundColor: colors.panel2, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 12, borderWidth: 1, borderColor: colors.line2 },
   nudgeTxt: { fontSize: 12.5, color: colors.ink, fontWeight: '700', lineHeight: 18 },
   btn: {
     flex: 1, backgroundColor: colors.panel2, borderRadius: 12, paddingVertical: 11, alignItems: 'center',

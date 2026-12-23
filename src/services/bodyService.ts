@@ -15,7 +15,7 @@ import { db } from './firebase';
 import { SaveTimeout, withTimeout } from './workoutService';
 import { stableDocId } from '../utils/merge';
 import { stripTracks, type AnalysisCore } from '../utils/bodyAnalysis';
-import type { AnalysisDecision, BodyAnalysis, BodyProject, BodyReport, Checkin } from '../types';
+import type { AnalysisDecision, BodyAnalysis, BodyProject, BodyReport, Checkin, WeightRecord } from '../types';
 
 /** Firestore 는 undefined 값을 받지 않는다 — 선택 입력(허리 · 인바디)이 비어 있으면 키째 뺀다 */
 const clean = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
@@ -78,7 +78,7 @@ export async function fetchActiveProject(uid: string): Promise<BodyProject | nul
 
 export async function fetchCheckins(uid: string, projectId: string): Promise<Checkin[]> {
   const snap = await getDocsFromServer(query(
-    collection(db, 'checkins'), where('userId', '==', uid), orderBy('createdAt', 'desc'), fsLimit(24),
+    collection(db, 'checkins'), where('userId', '==', uid), orderBy('createdAt', 'desc'), fsLimit(40),
   ));
   return snap.docs
     .map((d) => ({ ...(d.data() as Omit<Checkin, 'id'>), id: d.id }))
@@ -98,4 +98,33 @@ export async function saveCheckin(c: Checkin): Promise<void> {
 export async function fetchReport(reportId: string): Promise<BodyReport | null> {
   const snap = await getDoc(doc(db, 'bodyReports', reportId));
   return snap.exists() ? ({ ...(snap.data() as Omit<BodyReport, 'id'>), id: snap.id }) : null;
+}
+
+/**
+ * 오프라인에서 저장해 기기에만 남은 체중(id 가 local-)을 다시 올린다 — 올라간 것(진짜 id)을 돌려준다.
+ * 예전엔 SDK 큐(메모리)에만 있어 앱을 끄면 서버에 영영 안 올라갔다(12/21 검수 system S1). 기기 저장본(persist)에는 남아 있으므로
+ * 다음 실행 때 여기서 올린다. 문서 id 는 처음 저장 때와 같은 stableDocId(uid, createdAt)라, 이미 올라갔어도 덮어쓸 뿐 중복이 없다.
+ * 아직 오프라인이면(타임아웃) 거기서 멈추고 다음에 다시.
+ */
+export async function uploadLocalWeights(uid: string, weights: readonly WeightRecord[]): Promise<WeightRecord[]> {
+  const done: WeightRecord[] = [];
+  for (const w of weights) {
+    if (!w.id?.startsWith('local-') || w.userId !== uid || !w.createdAt) continue;
+    const { id: _local, ...data } = w;
+    const id = stableDocId(uid, w.createdAt);
+    try {
+      await withTimeout(setDoc(doc(db, 'weights', id), clean(data)));
+      done.push({ ...data, id });
+    } catch (e) {
+      // 12/21 통합 검수 2 S3-7 — 규칙이 거절한 한 건 때문에 뒤의 체중까지 매번 막혔다. 다시 해도 같은 거절은 건너뛴다
+      // (그 한 건은 기기에 local- 로 남는다 — 지우지 않는다). 오프라인 · 그 밖의 오류는 거기서 멈추고 다음에 다시.
+      const code = (e as { code?: unknown })?.code;
+      if (!(e instanceof SaveTimeout) && (code === 'permission-denied' || code === 'invalid-argument')) {
+        console.warn('[uploadLocalWeights] rejected', code);
+        continue;
+      }
+      break;
+    }
+  }
+  return done;
 }

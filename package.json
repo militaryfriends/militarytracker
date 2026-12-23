@@ -73,6 +73,7 @@
     "check:plans": "npx -y esbuild@0.24.0 scripts/plan-check.ts --bundle --platform=node --outfile=.cache/plan-check.cjs --loader:.json=json --log-level=error && node .cache/plan-check.cjs",
     "check:overnight": "npx -y esbuild@0.24.0 scripts/overnight-check.ts --bundle --platform=node --outfile=.cache/overnight.cjs --loader:.json=json --log-level=error && node .cache/overnight.cjs",
     "check:overnight:real": "npx -y esbuild@0.24.0 scripts/overnight-check.ts --bundle --platform=node --outfile=.cache/overnight.cjs --loader:.json=json --log-level=error && node .cache/overnight.cjs --real",
+    "check:bake": "npx -y esbuild@0.24.0 scripts/avatar-review/bake-check/node-check.ts --bundle --platform=node --outfile=.cache/bake-check.cjs --log-level=error && node .cache/bake-check.cjs .",
     "check:scenarios": "npx -y esbuild@0.24.0 scripts/scenario-check.ts --bundle --platform=node --outfile=.cache/scenario-check.cjs --loader:.json=json --log-level=error && node .cache/scenario-check.cjs",
     "coach:catalog": "node scripts/gen-coach-catalog.cjs",
     "secrets:status": "node scripts/bw-sync.mjs status",

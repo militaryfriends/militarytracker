@@ -13,11 +13,11 @@
  *  · 코치가 말하기 전 '…' 를 0.6초(동작 줄이기면 바로).
  *  '원하는 체형' 고르기는 없다 — 목표는 결과를 본 뒤 카드에서 고른다.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import type { ScrollViewInstance } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeIn, FadeInDown, useReducedMotion } from 'react-native-reanimated';
 import { Text } from '../Text';
@@ -29,7 +29,7 @@ import { useOnboardDraft, DEFAULT_PROFILE, type BodyWay, type StepKey } from '..
 import { takeIntroSex } from '../../stores/introStore';
 import { nativeRev, NATIVE_REV_SOCIAL } from '../../utils/nativeBuild';
 import { validateField, validateProfile } from '../../utils/body';
-import { draftAccuracy, validateBodyDraft, waistWarn } from './draftInput';
+import { draftAccuracy, prevKept, staleSeedWaist, validateBodyDraft, waistWarn } from './draftInput';
 import { ChatMode, StepBasic, StepFood } from './basicSteps';
 import { StepDays, StepEquip, StepFocus, StepLevel, StepPlace } from './questionSteps';
 import { StepBody, type BodyErrors } from './StepBody';
@@ -140,6 +140,7 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
   const [healthNote, setHealthNote] = useState<string | null>(null);
   const [healthBusy, setHealthBusy] = useState(false);
   const scroll = useRef<ScrollViewInstance>(null);
+  const pushedAt = useRef(0);
 
   // 처음 열 때 한 번 채운다 — 다시 분석이면 저장된 프로필에서. O7 에서 돌아온 거면(resume) 입력 그대로
   useEffect(() => {
@@ -147,26 +148,35 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
     if (st.resume && st.seeded) return;
     const resume = st.resume;
     if (mode === 'first' && st.seeded) {
-      // 화면이 다시 열렸는데(밀어서 뒤로 등) 답은 남아 있다 — 하던 질문에서 잇는다. 예전엔 1번 질문부터 다시 보였다(12/23)
-      const sv = useAppStore.getState().onboardSave;
-      const at = sv?.key ? path.indexOf(sv.key as StepKey) : -1;
-      if (at > 0) { setIdx(at); setFar(at); }
+      // 뒤로 가기로 화면이 다시 열렸으면(답은 초안에 그대로) 하던 질문 자리로 — 1번부터 다시 넘기지 않게(12/21 온보딩 검수 S3-1)
+      const saved = useAppStore.getState().onboardSave;
+      const at = saved?.key ? path.indexOf(saved.key as StepKey) : -1;
+      if (at > 0) {
+        setIdx(at);
+        setFar(at);
+      }
       return;
     }
     if (mode !== 'first' && savedProfile) {
+      const waist0 = savedProfile.waistCm ? String(savedProfile.waistCm) : '';
       st.reset({
         profile: { ...DEFAULT_PROFILE, ...savedProfile, goal: savedProfile.goal === 'habit' ? 'muscle' : savedProfile.goal },
-        waist: savedProfile.waistCm ? String(savedProfile.waistCm) : '',
+        waist: waist0,
         pick: null,
         restart: mode === 'restart',
         resume,
+        // 미리 채운 값 — 허리는 체중 · 성별이 바뀌면 비우고, 기구 · 빼고 싶은 음식은 '지난번 값'이라고 알린다(12/22 실기기 S2)
+        prev: {
+          sex: savedProfile.sex, weight: savedProfile.weight ?? '', waist: waist0,
+          equip: Array.isArray(savedProfile.equip) ? [...savedProfile.equip] : null, allergy: savedProfile.allergy ?? '',
+        },
       });
     } else {
       // 답하다가 앱이 꺼졌으면 그 질문부터 이어서
       const saved = mode === 'first' ? useAppStore.getState().onboardSave : null;
       if (saved && Date.now() - saved.at < SAVE_TTL_MS) {
         st.reset({ profile: { ...DEFAULT_PROFILE, ...saved.profile }, waist: saved.waist, resume });
-        st.patch({ inbody: saved.inbody });
+        st.patch({ inbody: saved.inbody, bodyWay: saved.bodyWay ?? null });
         const at = saved.key ? path.indexOf(saved.key as StepKey) : -1;
         const i = at >= 0 ? at : Math.min(path.length - 1, path.indexOf('basic'));
         setIdx(i);
@@ -185,12 +195,19 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
 
   const key = path[Math.min(idx, path.length - 1)];
 
+  // 지금 몸 질문에 오면 — 다시 하기로 미리 채운 허리가 바뀐 체중 · 성별과 안 맞을 수 있으면 비우고 예전 값을 알린다(12/22 실기기 S2)
+  useEffect(() => {
+    if (key !== 'body') return;
+    const st = useOnboardDraft.getState();
+    if (staleSeedWaist(st)) st.patch({ waist: '', oldWaist: st.prev?.waist ?? null });
+  }, [key]);
+
   // 처음 가입이면 답할 때마다 기기에 남긴다
   const saving = mode === 'first' && d.seeded && !user?.onboardingDone;
   useEffect(() => {
     if (!saving) return;
-    useAppStore.getState().setOnboardSave({ at: Date.now(), idx, key, profile: d.profile, waist: d.waist, inbody: d.inbody });
-  }, [saving, idx, key, d.profile, d.waist, d.inbody]);
+    useAppStore.getState().setOnboardSave({ at: Date.now(), idx, key, profile: d.profile, waist: d.waist, inbody: d.inbody, bodyWay: d.bodyWay ?? null });
+  }, [saving, idx, key, d.profile, d.waist, d.inbody, d.bodyWay]);
 
   // O7 "허리둘레를 넣으면 더 정확해져요" → 지금 몸 질문으로 돌아온다
   useEffect(() => {
@@ -314,6 +331,19 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
     setIdx(n);
   }
 
+  // 안드로이드 뒤로 가기 = 이전 질문(12/21) — 화면 밖(기능 슬라이드)으로 나갔다가 1번 질문부터 다시 시작됐다
+  const backRef = useRef<() => boolean>(() => false);
+  backRef.current = () => {
+    if (idx <= 0) return false;
+    edit(idx - 1);
+    return true;
+  };
+  // 이 화면이 앞에 있을 때만 — 위에 계산 · 결과 화면이 쌓여 있으면 그 화면의 뒤로 가기를 가로채지 않는다
+  useFocusEffect(useCallback(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => backRef.current());
+    return () => sub.remove();
+  }, []));
+
   function edit(i: number) {
     haptic.select();
     setBodyErr({});
@@ -351,6 +381,9 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
         showAlert('입력 확인', err);
         return;
       }
+      // 빠르게 두 번 누르면 계산 화면이 두 장 쌓이고 분석이 두 건 저장됐다(12/21) — 잠깐 막는다
+      if (Date.now() - pushedAt.current < 1500) return;
+      pushedAt.current = Date.now();
       // 가입한 사용자(redo · restart)는 redo=1 — 뒤로 가기 · 빈 화면 처리가 홈 기준이 된다
       router.push(mode === 'first' ? '/project/analysis' : '/project/analysis?redo=1');
       return;
@@ -358,18 +391,6 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
     haptic.tap();
     advance();
   }
-
-  // 안드로이드 뒤로 버튼 = 위 '‹'(앞 질문). 첫 질문에서는 처음 가입이면 그대로 두고(나갈 곳이 없다), 다시 하기면 닫는다.
-  // iOS 밀어서 뒤로는 화면 설정에서 껐다(app/_layout · app/project/_layout) — 채팅 중 잘못 밀어 처음부터 다시 하던 문제(12/23)
-  const backRef = useRef<() => boolean>(() => false);
-  backRef.current = () => {
-    if (idx > 0) { edit(idx - 1); return true; }
-    return mode === 'first';
-  };
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => backRef.current());
-    return () => sub.remove();
-  }, []);
 
   const canNext = key === 'basic' ? !!(d.profile.age.trim() && d.profile.height.trim() && d.profile.weight.trim())
     : key === 'equip' ? d.profile.env === 'gym' || equipFits('home', d.profile.equip)
@@ -404,15 +425,27 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
         );
       case 'body':
         return (
-          <StepBody num={num} total={total} waist={d.waist} inbody={d.inbody} accuracy={accuracy} errors={bodyErr} mismatch={waistWarn(d)}
+          <StepBody num={num} total={total} waist={d.waist} oldWaist={d.oldWaist} inbody={d.inbody} accuracy={accuracy} errors={bodyErr} mismatch={waistWarn(d)}
             onWaist={(v) => { d.patch({ waist: v }); setBodyErr({}); }} onInbody={(v) => { d.patch({ inbody: v }); setBodyErr({}); }}
             way={way} onWay={pickWay} />
         );
       case 'level': return <StepLevel p={d.profile} update={d.setProfile} num={num} total={total} />;
       case 'place': return <StepPlace p={d.profile} update={d.setProfile} num={num} total={total} />;
-      case 'equip': return <StepEquip p={d.profile} update={d.setProfile} num={num} total={total} onNext={next} />;
+      case 'equip':
+        return (
+          <>
+            <StepEquip p={d.profile} update={d.setProfile} num={num} total={total} onNext={next} />
+            {prevKept(d, 'equip') ? <Text style={o.warn}>지난번에 고른 기구가 그대로 골라져 있어요. 지금과 다르면 바꿔 주세요.</Text> : null}
+          </>
+        );
       case 'days': return <StepDays p={d.profile} update={d.setProfile} num={num} total={total} />;
-      case 'food': return <StepFood p={d.profile} update={d.setProfile} num={num} total={total} />;
+      case 'food':
+        return (
+          <>
+            <StepFood p={d.profile} update={d.setProfile} num={num} total={total} />
+            {prevKept(d, 'allergy') ? <Text style={o.warn}>빼고 싶은 음식은 지난번에 적은 값이에요. 지금도 맞는지 확인해 주세요.</Text> : null}
+          </>
+        );
       case 'focus': return <StepFocus p={d.profile} update={d.setProfile} num={num} total={total} />;
       case 'tone': return <TonePicker value={tone} onChange={setTone} />;
       default: return null;

@@ -14,7 +14,7 @@ import { Asset } from 'expo-asset';
 import type { ExpoWebGLRenderingContext } from 'expo-gl';
 import type { Coord, Sex } from '../../../utils/bodyComp';
 import { MODEL_SEXES, morphFor, type Shape } from './morph';
-import { buildStage, makeDriver, prepareModel, styleRenderer, texSetup, type Loaded, type THREE } from './stage';
+import { buildStage, makeDriver, prepareModel, styleRenderer, texSetup, toFloat32, type Loaded, type THREE } from './stage';
 import { ensureTextDecoder } from './textDecoder';
 import { t as tx } from '../../../i18n';
 
@@ -192,17 +192,8 @@ const models = new Map<Sex, Promise<Loaded>>();
  * 값은 getX 가 돌려주던 것과 똑같아 그려지는 몸은 같다. 메모리는 정점 데이터만큼 늘어난다(약 3MB).
  */
 function dequantize(T: THREE, root: import('three').Object3D) {
-  const flat = (a: import('three').BufferAttribute | import('three').InterleavedBufferAttribute) => {
-    if (!a.normalized && a.array instanceof Float32Array) return a;
-    const n = a.count, k = a.itemSize, out = new Float32Array(n * k);
-    for (let i = 0; i < n; i++) {
-      out[i * k] = a.getX(i);
-      if (k > 1) out[i * k + 1] = a.getY(i);
-      if (k > 2) out[i * k + 2] = a.getZ(i);
-      if (k > 3) out[i * k + 3] = a.getW(i);
-    }
-    return new T.BufferAttribute(out, k);
-  };
+  // 정점마다 getX 를 부르던 것을 배열을 바로 읽게 바꿨다(12/21, stage.toFloat32 — 값은 비트까지 같다): 앱을 켤 때마다 125만 번 부르던 함수 호출이 없어진다
+  const flat = (a: import('three').BufferAttribute | import('three').InterleavedBufferAttribute) => toFloat32(T, a);
   root.traverse((o) => {
     const g = (o as import('three').Mesh).geometry as import('three').BufferGeometry | undefined;
     if (!g) return;
@@ -220,6 +211,9 @@ function dequantize(T: THREE, root: import('three').Object3D) {
 /** 3D 가 뜨기까지 걸린 시간(초, 단계별) — 관리자 MY 탭에 작게 보인다. 폰마다 어디서 느린지 재려고 둔다 */
 let lastTiming: string | null = null;
 export const avatar3DTiming = () => lastTiming;
+/** 모델을 읽는 단계별 시간(앱 실행당 한 번) — 위 줄 끝에 붙는다 */
+let modelTiming = '';
+const sec = (a: number, b: number) => ((b - a) / 1000).toFixed(2);
 
 export function loadModel(sex: Sex): Promise<Loaded> {
   let p = models.get(sex);
@@ -228,18 +222,24 @@ export function loadModel(sex: Sex): Promise<Loaded> {
       ensureTextDecoder();
       const T = three();
       const { GLTFLoader } = require('three/examples/jsm/loaders/GLTFLoader.js') as typeof import('three/examples/jsm/loaders/GLTFLoader.js');
+      const t0 = Date.now();
       const asset = Asset.fromModule(MODEL_SRC[sex]!);
       await asset.downloadAsync();
       // 네이티브 모듈은 쓸 때 불러온다 — 이 모듈이 없는 옛 빌드에서도 앱이 켜지게(그때는 2D)
       const { File } = require('expo-file-system') as typeof import('expo-file-system');
       const buf = await new File(asset.localUri ?? asset.uri).arrayBuffer();
+      const tRead = Date.now();
       const gltf = await new GLTFLoader().parseAsync(buf, '');
+      const tParse = Date.now();
       dequantize(T, gltf.scene);
+      const tFlat = Date.now();
       const src = TEX_SRC[sex] ?? {};
       const [normal, ao, cloth] = await Promise.all([
         nativeTexture(T, src.normal, false), nativeTexture(T, src.ao, false), nativeTexture(T, src.cloth, true),
       ]);
-      return prepareModel(T, gltf.scene, { normal, ao, cloth });
+      const out = prepareModel(T, gltf.scene, { normal, ao, cloth });
+      modelTiming = `읽기 ${sec(t0, tRead)} · 파싱 ${sec(tRead, tParse)} · 펴기 ${sec(tParse, tFlat)} · 텍스처 ${sec(tFlat, Date.now())}`; // i18n-skip — 관리자 진단
+      return out;
     })();
     p.catch(() => models.delete(sex));
     models.set(sex, p);
@@ -261,7 +261,11 @@ export interface NativeView {
 /** GLView 의 컨텍스트에 몸을 그린다 */
 export async function attach(
   gl: ExpoWebGLRenderingContext,
-  opts: { sex: Sex; coord: Coord; shape?: Shape; yaw?: number; intro?: boolean; onYaw?: (y: number) => void; breathe?: boolean; mountedAt?: number },
+  opts: {
+    sex: Sex; coord: Coord; shape?: Shape; yaw?: number; intro?: boolean; onYaw?: (y: number) => void; breathe?: boolean; mountedAt?: number;
+    /** 모프를 CPU 에서 섞어 올린다(stage.Baked) — 몸이 가끔만 바뀌는 화면. 화면을 열 때마다 모프 텍스처 6MB 를 다시 만들지 않는다 */
+    bake?: boolean;
+  },
 ): Promise<NativeView> {
   const t0 = Date.now();
   await glStage('context');
@@ -280,7 +284,7 @@ export async function attach(
   styleRenderer(T, r, getThemeMode() === 'light');
   r.setPixelRatio(1);
   r.setSize(w, h, false);
-  const st = buildStage(m, w / h);
+  const st = buildStage(m, w / h, { bake: opts.bake });
   await glStage('renderer');
   const tRenderer = Date.now();
   let dead = false;
@@ -288,15 +292,19 @@ export async function attach(
   const drv = makeDriver(st, morphFor(opts.sex, opts.coord, opts.shape), {
     draw: () => {
       if (dead) return;
+      const tDraw = first ? Date.now() : 0;
       r.render(st.scene, st.camera);
       gl.endFrameEXP();
       if (first) {
         first = false;
-        const s = (a: number, b: number) => ((b - a) / 1000).toFixed(2);
+        const s = sec;
         const now = Date.now();
         lastTiming = tx('{s}초 (모델 {s2} · 렌더러 {s3} · 첫 그림 {s4})', { s: s(t0, now), s2: s(t0, tModel), s3: s(tModel, tRenderer), s4: s(tRenderer, now) });
         // 화면이 생긴 뒤 GL 화면을 받기까지(위 숫자에 안 잡히던 앞 구간, 12/11)
         if (opts.mountedAt) lastTiming += ` · GL 화면 준비 ${s(opts.mountedAt, t0)}`; // i18n-skip — 관리자 진단
+        // 첫 그림 안에서 그리기(셰이더 컴파일 · 버퍼 올리기)만 따로 + 모델 단계별(12/21)
+        lastTiming += ` · 첫 렌더 ${s(tDraw, now)}${st.baked ? ' · 굽기' : ' · GPU 모프'}`; // i18n-skip — 관리자 진단
+        if (modelTiming) lastTiming += ` · [${modelTiming}]`;
       }
     },
     yaw: opts.yaw, intro: opts.intro, onYaw: opts.onYaw, breathe: opts.breathe,

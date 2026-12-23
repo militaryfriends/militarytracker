@@ -8,7 +8,7 @@
  */
 import { SourcesLink } from '../../src/components/SourcesLink';
 import { useMemo, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -21,7 +21,9 @@ import { useOnboardDraft } from '../../src/stores/onboardDraft';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { PRODUCTS, TRIAL_DAYS } from '../../src/config/entitlements';
 import { OFFER_LABEL, waitlistOffer } from '../../src/utils/waitlistOffer';
+import { proStartLine } from '../../src/utils/proStartLine';
 import { saveOnboarding, saveProfile } from '../../src/services/authService';
+import { SaveTimeout } from '../../src/services/workoutService';
 import { recordProfileWeight } from '../../src/services/profileWeight';
 import { saveAnalysis, setAnalysisDecision } from '../../src/services/bodyService';
 import { buildLocalPlan } from '../../src/utils/planner';
@@ -56,8 +58,11 @@ export default function ProjectsScreen() {
   const patchUser = useAuthStore((st) => st.patchUser);
   const a = useAppStore((st) => st.analysis);
   const project = useAppStore((st) => st.project);
-  const { setAnalysis, setPlan, setProfile } = useAppStore();
+  const setAnalysis = useAppStore((st) => st.setAnalysis);
+  const setPlan = useAppStore((st) => st.setPlan);
+  const setProfile = useAppStore((st) => st.setProfile);
   const { pro, sub } = useEntitlement();
+  const isAdmin = user?.role === 'admin';
   const [picked, setPicked] = useState<string | null>(null);
   // 5번째 선택지 — 내 목표로 정하기(무게 · 기간)
   const [target, setTarget] = useState<{ plan: TargetPlan; ask: TargetAsk } | null>(null);
@@ -96,8 +101,9 @@ export default function ProjectsScreen() {
   const wl = pro ? null : waitlistOffer(sub);
   const monthly = PRODUCTS.find((p) => p.id === 'mt_pro_monthly') ?? PRODUCTS[0];
   const yearly = PRODUCTS.find((p) => p.id === 'mt_pro_yearly');
+  // 관리자는 구독이 만료여도 권한이 열린다 — 그땐 '구독 중이라'가 아니라 관리자라서라고 말한다(표시만, 12/22 실기기)
   const priceLine = pro
-    ? '구독 중이라 추가 결제 없이 시작해요'
+    ? proStartLine(sub, isAdmin)
     : wl
     ? tx('대기자 혜택 {OFFER_LABEL} 무료 후 월 {replace}원', { OFFER_LABEL: OFFER_LABEL[wl], replace: monthly.price.replace('₩', '') })
     : trial
@@ -160,7 +166,9 @@ export default function ProjectsScreen() {
     try {
       const d = useOnboardDraft.getState();
       // 고르고 있던 카드(없으면 추천)를 프로필에 — 프로젝트 없이도 식단 숫자가 그 카드와 같다
-      const pickedCard = targetOn ? target!.plan.card : (cards?.find((c) => c.id === sel) ?? cards?.[0]);
+      const picked0 = targetOn ? target!.plan.card : (cards?.find((c) => c.id === sel) ?? cards?.[0]);
+      // 시작할 수 없는 카드(저체중 감량 · 15~17세 최대 감량)는 프로필 방식으로도 남기지 않는다 — 추천 카드로
+      const pickedCard = picked0?.fit?.block ? (cards?.find((c) => c.recommended) ?? cards?.[0]) : picked0;
       const profile = profileFromAnalysis(a, d.seeded ? d.profile : useAppStore.getState().profile, pickedCard?.strategy);
       // 처음 가입 · "온보딩 처음부터 다시 하기" → 루틴도 새 입력으로. 홈에서 다시 분석 → 프로필만
       if (!user.onboardingDone || d.restart) {
@@ -182,8 +190,10 @@ export default function ProjectsScreen() {
       else setAnalysisDecision(a.id, 'declined').catch(() => {});
       useOnboardDraft.getState().reset();
       router.replace('/tabs/form');
-    } catch {
-      showAlert('오류', '저장에 실패했습니다. 연결을 확인하고 다시 시도해주세요.');
+    } catch (e) {
+      // 12/21 오프라인이면 저장이 끝나지 않아 화면이 멈췄다 — 이제 8초 뒤 SaveTimeout. 버튼을 풀고 다시 누르게 한다
+      if (e instanceof SaveTimeout) showAlert('저장하지 못했어요', '인터넷 연결이 끊겨 저장하지 못했어요. 연결되면 다시 시도해 주세요.');
+      else showAlert('오류', '저장에 실패했습니다. 연결을 확인하고 다시 시도해주세요.');
     } finally {
       setBusy(false);
     }
@@ -292,7 +302,8 @@ export default function ProjectsScreen() {
             </PressableScale>
             <Text style={s.price}>{priceLine}</Text>
             <PressableScale scaleTo={PRESS_SCALE.card} dimDisabled={false} onPress={askDecline} disabled={busy} style={s.decline} accessibilityRole="button">
-              <Text style={s.declineTxt}>아니에요, 괜찮아요 운동 자세만 볼래요</Text>
+              {/* 저장하는 동안 눌린 걸 보인다(12/21 — 아무 반응이 없어 멈춘 것처럼 보였다) */}
+              {busy ? <ActivityIndicator size="small" color={colors.mid} /> : <Text style={s.declineTxt}>아니에요, 괜찮아요 운동 자세만 볼래요</Text>}
             </PressableScale>
           </>
         )}

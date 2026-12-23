@@ -1,7 +1,8 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View, ScrollView, StyleSheet, KeyboardAvoidingView, Platform,
+  View, ScrollView, StyleSheet, KeyboardAvoidingView, Platform, AppState, RefreshControl,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { Text } from '../../src/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -20,10 +21,41 @@ import { SourcesLink } from '../../src/components/SourcesLink';
 import { TabFade } from '../../src/components/TabBar';
 import { t } from '../../src/i18n';
 import { syncMeals } from '../../src/services/mealService';
+import { flushPendingMeals, pendingMealMarks } from '../../src/services/mealSync';
+import { hasAiConsent } from '../../src/services/aiConsent';
+import { oneAtATime, shouldRefetch, type RefetchResult } from '../../src/utils/mealRefetch';
+import { hasReusable } from '../../src/utils/mealReuse';
 import { fmtDateKo } from '../../src/utils/stats';
 import { GoalCard } from '../../src/components/meal/GoalCard';
 import { MealLog } from '../../src/components/meal/MealLog';
 import { MyPlan } from '../../src/components/meal/MyPlan';
+
+/**
+ * 당겨서 새로고침 표시가 도는 최대 시간 — 서버 읽기(getDocsFromServer)에는 제한 시간이 없어, 연결이 물려 답이 안 오면
+ * 표시가 끝없이 돈다. 대기열 올리기(최대 8초) + 읽기를 넉넉히 덮는 값. 넘으면 표시를 멈추고 못 읽었다고 알린다(읽기는 뒤에서 이어진다).
+ */
+const REFRESH_MAX_MS = 12_000;
+
+/**
+ * 식단 AI 를 기다리는 동안의 한 줄 — 10초가 넘으면 무엇이 일어날지 알린다(U6, 12/21 7회차 B2 — 운동 탭 RegenNote 와 같은 방식, 진행률 % 없음).
+ * AI 가 답하지 않으면 generateDiet 는 자동 구성(LOCAL)을 돌려준다 — 식단이 있으면 그대로 두고, 없으면 자동 구성을 보인다(genDiet).
+ */
+function DietWaitNote({ hasDiet }: { hasDiet: boolean }) {
+  useThemeMode();
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    const tm = setTimeout(() => setLong(true), 10_000);
+    return () => clearTimeout(tm);
+  }, []);
+  return (
+    <Text style={s.dietNote} accessibilityLiveRegion="polite">
+      {!long ? t('AI가 내 목표에 맞춰 식단을 짜는 중이에요')
+        : hasDiet ? t('조금 오래 걸리고 있어요. AI가 답하지 않으면 지금 식단을 그대로 둬요.')
+          : t('조금 오래 걸리고 있어요. AI가 답하지 않으면 자동 구성으로 보여 드려요.')}
+    </Text>
+  );
+}
+
 
 export default function DietScreen() {
   useThemeMode();
@@ -54,17 +86,74 @@ export default function DietScreen() {
   const eaten = dayMeals.reduce((a, m) => a + m.kcal, 0);
   const eatenP = dayMeals.reduce((a, m) => a + m.p, 0);
 
+  // 다시 담을 기록이 있을 때만 '최근 먹은 것 다시 담기'를 보인다 — 식사 가이드에 '최근' 탭이 생기는 조건과 같다
+  const canReuse = useMemo(() => hasReusable(meals, user?.uid), [meals, user?.uid]);
+
+  // 당겨서 새로고침(12/21 5차) — 5분을 기다리지 않고 바로 서버를 읽는다(다른 기기에서 한 기록 · 지우기를 바로 보려고)
+  const [refreshing, setRefreshing] = useState(false);
+  /** 지금 화면(포커스 중)의 읽기 — 화면을 떠나면 비운다. 탭 포커스 · 앱 복귀 · 당겨서 새로고침이 이 하나를 같이 쓴다 */
+  const syncRef = useRef<((force?: boolean) => Promise<RefetchResult>) | null>(null);
+
   useFocusEffect(useCallback(() => {
     const uid = user?.uid;
     if (!uid) return;
     let live = true;
-    void syncMeals(uid, useAppStore.getState().meals).then((ms) => { if (live && ms) setMeals(ms); });
-    return () => { live = false; };
+    // 한 번에 하나만 읽는다(utils/mealRefetch.ts oneAtATime) — 읽는 중에 또 부르면 그 읽기의 결과를 같이 받는다
+    const sync = oneAtATime(async (force) => {
+      // 기기 대기열(오프라인 저장 · 지우기)은 탭을 열 때마다 올린다(12/21) — 서버를 읽는 일이 아니다
+      await flushPendingMeals(uid).catch(() => {});
+      const st = useAppStore.getState();
+      // 마지막으로 읽은 지 5분이 안 됐으면 서버를 다시 읽지 않는다(예전엔 탭을 열 때마다 최대 60건).
+      // 이 기기의 기록 · 지우기는 스토어에 바로 들어가 있다. 다른 기기의 것은 5분 뒤 · 날짜가 바뀐 뒤 읽을 때,
+      // 또는 당겨서 새로고침(force)했을 때 맞춰진다(utils/mealRefetch.ts)
+      if (!shouldRefetch(st.syncMarks.mealsAt, Date.now(), { sameAccount: st.ownerUid === uid, force })) return 'skipped';
+      const ms = await syncMeals(uid, st.meals, 60, pendingMealMarks(uid));
+      // 읽지 못했으면(null) 마지막 읽은 시각을 갱신하지 않는다 — 다음에 탭을 열 때 다시 읽는다
+      if (!ms) return 'failed';
+      // 답이 오기 전에 화면을 떠났으면 버린다(마지막 읽은 시각도 그대로 — 다음에 다시 읽는다)
+      if (!live) return 'left';
+      setMeals(ms);
+      useAppStore.getState().setSyncMark('mealsAt', Date.now());
+      return 'read';
+    });
+    syncRef.current = sync;
+    void sync();
+    // 식단 탭을 띄워 둔 채 앱을 나갔다 돌아오면 탭 포커스가 다시 오지 않는다 — 오래(5분 넘게) 있다 돌아왔으면 그때 읽는다
+    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') void sync(); });
+    return () => {
+      live = false;
+      sub.remove();
+      if (syncRef.current === sync) syncRef.current = null;
+      // 화면을 떠나면 새로고침 표시도 내린다 — 돌아왔을 때 돌고 있지 않게
+      setRefreshing(false);
+    };
   }, [user?.uid, setMeals]));
+
+  const onRefresh = useCallback(() => {
+    const sync = syncRef.current;
+    if (!sync) return;
+    setRefreshing(true);
+    let done = false;
+    // 표시는 성공 · 실패 · 시간 초과 어느 쪽이든 한 번은 반드시 멈춘다
+    const finish = (ok: boolean) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      // 그 사이 화면을 떠났으면(다른 탭 · 로그아웃) 아무것도 띄우지 않는다 — 표시는 떠날 때 이미 내렸다
+      if (syncRef.current !== sync) return;
+      setRefreshing(false);
+      if (!ok) showAlert('불러오지 못했어요', '연결을 확인하고 다시 해 주세요.');
+    };
+    const timer = setTimeout(() => finish(false), REFRESH_MAX_MS);
+    // oneAtATime 이 주는 약속은 거절되지 않는다(실패는 'failed') — 읽는 중이었으면 겹쳐 읽지 않고 그 결과를 쓴다
+    void sync(true).then((r) => finish(r === 'read'));
+  }, []);
 
   const st = calcBodyStats(profile, weights, bodyProject);
   const eff = effectiveWeight(profile, weights);
 
+  /** 식단 AI 실패 뒤 버튼 아래 한 줄 — 경고창을 닫아도 무엇이 일어났고 어떻게 다시 하는지 남긴다(U7, 12/21 7회차 B2) */
+  const [dietFail, setDietFail] = useState<string | null>(null);
   async function genDiet() {
     if (!profile || dietLoading) return;
     if (!canDiet) {
@@ -72,16 +161,19 @@ export default function DietScreen() {
       return;
     }
     setDietLoading(true);
+    setDietFail(null);
     try {
       // 진행 중인 프로젝트가 있으면 서버가 지금 단계의 칼로리 · 끼니별 숫자를 정한다
       const next = await generateDiet(profile, st ?? undefined, bodyProject?.status === 'active' ? { projectId: bodyProject.id } : undefined);
       if (next.src === 'AI' || !diet?.meals.some((m) => m.m.trim())) setDiet({ ...next, createdAt: new Date().toISOString() });
-      else showAlert('연결 실패', '식단을 새로 채우지 못했습니다. 적어 둔 식단을 그대로 둡니다.');
+      // AI 동의를 거절한 경우는 연결 문제가 아니다(12/21 검수 S3-10)
+      else if (!(await hasAiConsent())) showAlert('AI 동의가 필요해요', '내 몸 › 설정에서 동의하면 조건에 맞게 새로 구성해요.');
+      else { showAlert('연결 실패', '식단을 새로 구성하지 못했습니다. 기존 식단을 유지합니다.'); setDietFail(t('새로 구성하지 못해 지금 식단을 그대로 뒀어요. 연결을 확인하고 다시 구성을 눌러 주세요.')); }
     } catch (e) {
       // 화면을 띄워 둔 사이에 구독이 끝난 경우
       if (e instanceof SubscriptionRequired) router.push('/subscribe?f=ai_diet');
       else if (e instanceof QuotaExceeded) showAlert('오늘 한도 초과', e.message);
-      else showAlert('오류', '식단을 구성하지 못했습니다. 잠시 후 다시 시도해주세요.');
+      else { showAlert('오류', '식단을 구성하지 못했습니다. 잠시 후 다시 시도해주세요.'); setDietFail(t('식단을 구성하지 못했어요. 잠시 후 위 버튼으로 다시 해 주세요.')); }
     } finally {
       setDietLoading(false);
     }
@@ -137,7 +229,8 @@ export default function DietScreen() {
       </View>
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <ScrollView style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.mid} />}>
         {/* 하루 목표 — 고리 하나로(12/23). 계산식 · 계산 기준은 '계산 근거'를 눌러 펼친다 */}
         <GoalCard st={st} eaten={eaten} eatenP={eatenP} logged={dayMeals.length > 0} dayLabel={date === today ? t('오늘') : fmtDateKo(date)}>
           <Text style={s.tdeeTxt}>{t('유지 칼로리(TDEE) 약 {n}kcal · Mifflin-St Jeor × 활동계수 {activityFactor}(주 {days}일) · BMI {bmi} ({bodyType})', { n: Number(st.tdee).toLocaleString('ko-KR'), activityFactor: st.activityFactor, days: profile.days, bmi: st.bmi, bodyType: st.bodyType })}</Text>
@@ -176,6 +269,19 @@ export default function DietScreen() {
           <Text style={s.sectionSub}>글로 적거나 사진으로 · 누르면 고쳐요</Text>
         </View>
         {user ? <MealLog uid={user.uid} date={date} onDate={setDate} canPhoto={canPhoto} plan={diet} /> : null}
+        {/* 메뉴에서 골라 담기 — 식사 가이드(12/21)와 최근 기록. 적기 어려울 때(집밥 양 · 프랜차이즈 메뉴)는 여기서 고른다 */}
+        <View style={s.pickRow}>
+          <PressableScale haptic="select" style={s.pickBtn} onPress={() => router.push('/eat')} accessibilityRole="button">
+            <Ionicons name="restaurant-outline" size={15} color={colors.ink} />
+            <Text style={s.pickTxt} numberOfLines={1}>어디서 먹어요? · 골라 담기</Text>
+          </PressableScale>
+          {canReuse ? (
+            <PressableScale haptic="select" style={s.pickBtn} onPress={() => router.push('/eat?tab=recent' as never)} accessibilityRole="button">
+              <Ionicons name="time-outline" size={15} color={colors.ink} />
+              <Text style={s.pickTxt} numberOfLines={1}>최근 먹은 것</Text>
+            </PressableScale>
+          ) : null}
+        </View>
 
         {/* 내 식단 — 평소 먹을 끼니. 직접 적고 고친다. AI 로 채우기는 구독 */}
         <View style={s.sectionRow}>
@@ -184,6 +290,8 @@ export default function DietScreen() {
           <Text style={s.sectionSub}>{diet?.src === 'AI' ? t('{FOOD_LABEL} 기준 · AI가 채움 · 고칠 수 있어요', { FOOD_LABEL: FOOD_LABEL[profile.food] }) : '직접 적고 언제든 고쳐요'}</Text>
         </View>
         <MyPlan plan={diet} onChange={setDiet} onAi={askAi} aiBusy={dietLoading} canAi={canDiet} />
+        {dietLoading ? <DietWaitNote hasDiet={!!diet} /> : null}
+        {!dietLoading && dietFail ? <Text style={s.dietNote} accessibilityLiveRegion="polite">{dietFail}</Text> : null}
 
         {/* 막다른 길 방지 — 다음 행동 */}
         <PressableScale scaleTo={PRESS_SCALE.card} style={s.linkRow} onPress={() => router.push('/tabs/coach')} accessibilityRole="button">
@@ -254,6 +362,10 @@ const s = themed(() => StyleSheet.create({
     borderWidth: 1, borderColor: colors.line, marginTop: 12,
   },
   linkTitle: { fontSize: 13.5, fontWeight: '700', color: colors.ink },
+  dietNote: { fontSize: 12, color: colors.mid, textAlign: 'center', marginTop: 8, lineHeight: 18 },
+  pickRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10, marginBottom: 6 },
+  pickBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 14, borderRadius: 20, borderWidth: 1, borderColor: colors.line2, backgroundColor: colors.panel },
+  pickTxt: { fontSize: 12.5, fontWeight: '700', color: colors.ink },
   linkSub: { fontSize: 11, color: colors.muted, marginTop: 3 },
 
   notice: { fontSize: 10.5, color: colors.muted, lineHeight: 16, textAlign: 'center', marginTop: 14 },

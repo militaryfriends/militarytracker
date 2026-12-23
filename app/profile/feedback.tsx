@@ -14,6 +14,7 @@ import { Screen, TopBar, PrimaryBtn, useSafeBack } from '../../src/components/ui
 import { showAlert } from '../../src/utils/alert';
 import { useAuthStore } from '../../src/stores/authStore';
 import { usePhotoPicker } from '../../src/components/feedback/PhotoPicker';
+import { pickFailText } from '../../src/components/feedback/shrink';
 import {
   FEEDBACK_MAX_PHOTOS, FEEDBACK_MAX_TEXT, editMyFeedback, listMyFeedback, sendFeedback, type Feedback, type FeedbackKind,
 } from '../../src/services/feedback';
@@ -48,10 +49,15 @@ export default function FeedbackScreen() {
     if (busy || left <= 0) return;
     setBusy('pick');
     try {
-      const got = await picker.pick(left);
+      const { photos: got, failed } = await picker.pickReport(left);
       if (got.length) {
         haptic.select();
         setPhotos((p) => [...p, ...got].slice(0, FEEDBACK_MAX_PHOTOS));
+      }
+      // 고른 사진 중 못 읽은 것이 있으면 알린다(12/21) — 예전엔 그 사진만 말없이 빠졌다
+      if (failed.length) {
+        haptic.warn();
+        showAlert(t('사진 {n}장을 넣지 못했어요', { n: failed.length }), pickFailText(failed[0]));
       }
     } finally {
       setBusy(null);

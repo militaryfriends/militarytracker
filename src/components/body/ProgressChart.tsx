@@ -10,7 +10,8 @@ import Svg, { Circle, Line, Path, Rect, Text as SvgText } from 'react-native-svg
 import { colors, themed, useThemeMode } from '../../theme';
 import type { BodyProject, Checkin, WeightRecord } from '../../types';
 import { PHASE_LABEL, kg } from './format';
-import { t as tx } from '../../i18n';
+import { expectedKgAt } from './progress';
+import { t as tx, tr } from '../../i18n';
 
 const H = 180;
 const PAD = { l: 34, r: 10, t: 22, b: 22 };
@@ -29,10 +30,8 @@ export function ProgressChart({ project, checkins, weights }: {
   const nowM = Math.min(months, Math.max(0, (Date.now() - start) / MONTH));
 
   // 예상: 시작부터 끝까지 달마다 (trackOffset 이후는 재계산된 트랙)
-  const expected = Array.from({ length: months + 1 }, (_, m) => {
-    const i = Math.max(0, Math.min(project.track.length - 1, m - project.trackOffset));
-    return { m, kg: m === 0 ? project.input.weightKg : project.track[i].weightKg };
-  });
+  // 재계산 전 달은 그때의 예상선(trackHistory)에서 — 계단이 생기지 않게(7차 새5)
+  const expected = Array.from({ length: months + 1 }, (_, m) => ({ m, kg: expectedKgAt(project, m) }));
   // 실제: 시작 체중 + 시작 뒤 체중 기록 + 체크인
   const actual = [
     { m: 0, kg: project.input.weightKg },
@@ -42,7 +41,11 @@ export function ProgressChart({ project, checkins, weights }: {
       .sort((a, b) => a.t - b.t)
       .map((r) => ({ m: Math.min(months, (r.t - start) / MONTH), kg: r.kg })),
   ];
-  const marks = checkins.map((c) => ({ m: Math.min(months, c.monthIndex), kg: c.weightKg }));
+  // 체크인 점은 실제 체크인 시각에 — monthIndex(정수 개월)에 찍으면 같은 체중이 실선과 다른 자리에 두 번 보였다(12/21 검수 S3-3).
+  // 서버 판정을 못 받은 체크인은 빼고
+  const marks = checkins
+    .filter((c) => !!c.reportId)
+    .map((c) => ({ m: Math.min(months, Math.max(0, (Date.parse(c.createdAt) - start) / MONTH)), kg: c.weightKg }));
 
   const all = [...expected, ...actual, ...marks].map((p) => p.kg);
   const lo = Math.floor(Math.min(...all) - 1);
@@ -81,7 +84,7 @@ export function ProgressChart({ project, checkins, weights }: {
               const x1 = x(Math.min(months, ph.to));
               return x1 - x0 > 44 ? (
                 <SvgText key={`t-${ph.from}`} x={x0 + 4} y={PAD.t - 6} fontSize={10} fontWeight="700" fill={colors.muted}>
-                  {PHASE_LABEL[ph.phase]}
+                  {tr(PHASE_LABEL[ph.phase])}
                 </SvgText>
               ) : null;
             })}
@@ -89,7 +92,7 @@ export function ProgressChart({ project, checkins, weights }: {
               <SvgText key={t} x={PAD.l - 6} y={y(t) + 3.5} fontSize={10} fill={colors.muted} textAnchor="end">{t}</SvgText>
             ))}
             <Line x1={PAD.l} x2={PAD.l + iw} y1={PAD.t + ih} y2={PAD.t + ih} stroke={colors.line2} strokeWidth={1} />
-            <SvgText x={PAD.l} y={H - 6} fontSize={10} fill={colors.muted}>시작</SvgText>
+            <SvgText x={PAD.l} y={H - 6} fontSize={10} fill={colors.muted}>{tx('시작')}</SvgText>
             <SvgText x={PAD.l + iw} y={H - 6} fontSize={10} fill={colors.muted} textAnchor="end">{tx('{months}개월', { months })}</SvgText>
             {/* 오늘 */}
             <Line x1={x(nowM)} x2={x(nowM)} y1={PAD.t} y2={PAD.t + ih} stroke={colors.line2} strokeWidth={1} strokeDasharray="2 3" />

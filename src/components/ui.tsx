@@ -9,7 +9,7 @@ import { useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../theme';
 import { useTabSpace } from './TabBar';
 import { PressableScale } from '../ui';
-import { t } from '../i18n';
+import { t, tr } from '../i18n';
 
 export function Screen({ children }: { children: ReactNode }) {
   useThemeMode();
@@ -44,7 +44,7 @@ export function TopBar({
           hitSlop={12}
           style={s.backWrap}
           accessibilityRole="button"
-          accessibilityLabel={t('뒤로, {title}', { title })}
+          accessibilityLabel={t('뒤로, {title}', { title: tr(title) })}
         >
           <Text style={s.back}>←</Text>
           <Text style={s.backTitle} numberOfLines={1} maxFontSizeMultiplier={1.4}>{title}</Text>
@@ -95,7 +95,8 @@ export function PrimaryBtn({
       onPress={onPress}
       disabled={off}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      // 화면 읽기도 고른 언어로 — 글자(Text)는 사전을 지나지만 라벨은 안 지난다(r01pre S3-7)
+      accessibilityLabel={tr(label)}
       accessibilityState={{ disabled: !!off, busy: !!loading }}
     >
       {loading ? <ActivityIndicator color={colors.onRed} /> : <Text style={s.primaryTxt}>{label}</Text>}
@@ -114,7 +115,7 @@ export function GhostBtn({
       onPress={onPress}
       disabled={off}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={tr(label)}
       accessibilityState={{ disabled: !!off, busy: !!loading }}
     >
       {loading ? <ActivityIndicator color={colors.mid} /> : <Text style={s.ghostTxt}>{label}</Text>}

@@ -7,13 +7,13 @@
  * 안드로이드는 edge-to-edge 라 창이 줄지 않아, 키보드 높이만큼 직접 띄운다(useKeyboardInset).
  */
 import { ScreenTip } from '../../src/components/CoachMarks';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, TextInput, StyleSheet, FlatList,
   KeyboardAvoidingView, Platform, ActivityIndicator,
 } from 'react-native';
 import { Text } from '../../src/components/Text';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { nextDayIdx } from '../../src/utils/stats';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -34,13 +34,13 @@ import { cardioById } from '../../src/data/cardio';
 import { calcBodyStats, FOOD_LABEL, goalLabel } from '../../src/utils/body';
 import { setsByPart } from '../../src/utils/stats';
 import {
-  askCoach, AIUnavailable, AiConsentDeclined, SubscriptionRequired, QuotaExceeded, CoachQuota, CoachMessage,
+  askCoach, AIUnavailable, AiConsentDeclined, SubscriptionRequired, QuotaExceeded, CoachQuota, CoachMessage, newCoachReqId,
 } from '../../src/services/aiService';
-import { PressableScale } from '../../src/ui';
+import { PressableScale, haptic } from '../../src/ui';
 import { t, tr } from '../../src/i18n';
-
-/** 처음 화면의 빠른 질문 — 누르면 바로 보낸다 */
-const QUICK = ['내 하루 칼로리 얼마야?', '지금 뭐 먹어야 해?', '운동 후에 뭐 먹을까?', '오늘 운동 뭐 하지?'];
+import { coachChips } from '../../src/utils/coachChips';
+import { projectNow } from '../../src/components/body/progress';
+import { localDate } from '../../src/services/workoutService';
 
 /** 대화 한 줄 — pending 은 답을 기다리는 자리(저장하지 않는다) */
 type Row = CoachMessage & { pending?: boolean };
@@ -58,18 +58,22 @@ export default function CoachScreen() {
   const insets = useSafeAreaInsets();
   const kb = useKeyboardInset();
   const isAdmin = useAuthStore((s) => s.user?.role === 'admin');
+  const uid = useAuthStore((s) => s.user?.uid);
   const profile = useAppStore((s) => s.profile);
   const plan = useAppStore((s) => s.plan);
   const logs = useAppStore((s) => s.logs);
   const weights = useAppStore((s) => s.weights);
   // 진행 중인 내 변화 프로젝트가 있으면 칼로리 · 단백질은 지금 단계 값(엔진)
   const bodyProject = useAppStore((s) => s.project);
+  // 빠른 질문을 고를 때만 본다 — 코치에게 보내지 않는다
+  const meals = useAppStore((s) => s.meals);
+  const checkins = useAppStore((s) => s.checkins);
   const chat = useAppStore((s) => s.chat);
   const chatBusy = useAppStore((s) => s.chatBusy);
   const addChat = useAppStore((s) => s.addChat);
   const setChatBusy = useAppStore((s) => s.setChatBusy);
   const clearChat = useAppStore((s) => s.clearChat);
-  const { can } = useEntitlement();
+  const { can, plan: subPlan } = useEntitlement();
   const canCoach = can('ai_coach');
 
   const [input, setInput] = useState('');
@@ -82,11 +86,39 @@ export default function CoachScreen() {
     }
   }, [ask, router]);
   // 남은 코치 대화 횟수 — 서버가 응답에 실어 준다. 실제 차단도 서버가 한다.
-  const [quota, setQuota] = useState<CoachQuota | null>(null);
+  // 받은 날(한국 날짜)을 같이 둔다 — 밤에 다 쓰고 앱을 켜 둔 채 다음 날 돌아오면 잠긴 채였다(12/21 코치 검수 S2-1). 날이 바뀌면 서버 판단에 맡긴다
+  // 기기에 남긴다(appStore.coachQuota, 12/21 코치 흐름 S3) — 앱을 다시 켜도 다 쓴 날이면 입력칸이 잠겨 보인다. 값은 늘 서버가 준 것
+  const quotaState = useAppStore((s) => s.coachQuota);
+  const setQuotaState = useAppStore((s) => s.setCoachQuota);
+  const kstDay = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+  // 받은 요금제도 같이 — 프리미엄 한도를 다 쓰고 맥스로 올리면 자정까지 잠겨 있던 것(12/22 독립 검수 S2-1)
+  const setQuota = (q: CoachQuota | null) => setQuotaState(q ? { q, day: kstDay(), plan: subPlan } : null);
+  const quota = quotaState && quotaState.day === kstDay() && (!quotaState.plan || quotaState.plan === subPlan) ? quotaState.q : null;
   const coachEmpty = !!quota && !quota.unlimited && quota.remaining <= 0;
 
   // 건강 앱에서 가져온 체중은 AI(외부 회사)에 보내는 계산에 넣지 않는다 — Apple 5.1.3 · Health Connect 정책(12/14)
   const aiWeights = useMemo(() => weights.filter((w) => w.src !== 'health'), [weights]);
+
+  // 처음 화면의 빠른 질문 — 누르면 바로 보낸다. 기기에 있는 상태(오늘 운동 · 오늘 먹은 것 · 체크인 날)만 보고 고른다(12/21, utils/coachChips.ts).
+  // 서버를 읽지 않는다. 시각 · 날짜가 바뀌는 것은 탭에 들어올 때 다시 본다(seenAt)
+  const [seenAt, setSeenAt] = useState(() => Date.now());
+  useFocusEffect(useCallback(() => { setSeenAt(Date.now()); }, []));
+  const quick = useMemo(() => {
+    const now = new Date(seenAt);
+    const today = localDate(now);
+    const eatenToday = meals.filter((m) => m.date === today && m.userId === uid);
+    const st = calcBodyStats(profile, aiWeights, bodyProject);
+    // 체크인 날 — 홈 카드와 같은 계산(progress.ts). 멈춘 프로젝트 · 기간이 끝난 프로젝트는 보지 않는다
+    const proj = bodyProject && bodyProject.status === 'active' ? projectNow(bodyProject, checkins, aiWeights, seenAt) : null;
+    return coachChips({
+      workoutDone: logs.some((l) => l.date === today),
+      mealCount: eatenToday.length,
+      eaten: eatenToday.reduce((a, m) => a + m.kcal, 0),
+      target: st ? Number(st.kcal) : null,
+      hour: now.getHours(),
+      checkinDueIn: proj && !proj.ended ? proj.dueIn : null,
+    });
+  }, [seenAt, meals, uid, profile, aiWeights, bodyProject, checkins, logs]);
   const context = useCallback((): string => {
     const st = calcBodyStats(profile, aiWeights, bodyProject);
     const vol = setsByPart(logs, { weekOnly: true });
@@ -119,16 +151,75 @@ export default function CoachScreen() {
     ].join('\n');
   }, [profile, aiWeights, logs, plan, bodyProject]);
 
+  // 답을 못 받은 이유(이번 화면에서) — 다시 보내기 줄에 쓴다. 앱을 다시 켜면 없다(그때는 일반 문구)
+  const [failWhy, setFailWhy] = useState<string | null>(null);
+
+  /**
+   * 보내기 잠금(12/21 코치 흐름 S1) — chatBusy 는 다시 그린 뒤에야 바뀌어, 같은 순간 두 번 누르면 둘 다 통과해
+   * 같은 질문이 두 번 가고 2회 깎였다. ref 는 바로 바뀐다(9c1a108 '저장하고 끝내기' 잠금과 같은 방식).
+   */
+  const sendLock = useRef(false);
+  /** 요청 id 가 없던 옛 질문(업데이트 전 대화)을 다시 보낼 때 쓴 id — 거듭 '다시 보내기' 해도 같은 id */
+  const orphanReq = useRef<{ content: string; id: string } | null>(null);
+
   async function send(preset?: string) {
     const text = (preset ?? input).trim();
-    if (!text || chatBusy) return;
+    if (!text || chatBusy || sendLock.current) return;
     if (!canCoach) {
       router.push('/subscribe?f=ai_coach');
       return;
     }
     if (coachEmpty) return;
-    if (!preset) setInput('');
-    addChat({ role: 'user', content: text });
+    sendLock.current = true;
+    try {
+      if (!preset) setInput('');
+      // 질문마다 새 요청 id — 질문 말풍선에 같이 두어 앱을 껐다 켠 뒤의 '다시 보내기'도 같은 id 를 쓴다(12/21 S2)
+      const reqId = newCoachReqId();
+      addChat({ role: 'user', content: text, reqId });
+      await askNow(text, [...chat, { role: 'user', content: text, reqId }], preset, reqId);
+    } finally {
+      sendLock.current = false;
+    }
+  }
+
+  /**
+   * 답을 못 받은 마지막 질문을 다시 보낸다(12/21 7회차 A · U7) — 같은 질문 말풍선을 또 쌓지 않는다.
+   * 예전엔 실패하면 '오류가 발생했습니다' 말풍선만 대화에 남고(다음 질문 때 AI 에게도 그 말이 갔다) 질문을 다시 쳐야 했다.
+   */
+  async function resend() {
+    const last = chat[chat.length - 1];
+    if (!last || last.role !== 'user' || chatBusy || coachEmpty || sendLock.current) return;
+    if (!canCoach) {
+      router.push('/subscribe?f=ai_coach');
+      return;
+    }
+    sendLock.current = true;
+    try {
+      // 실패한 그 요청의 id 그대로 — 서버가 이미 답을 만들었으면 한도를 쓰지 않고 그 답을 준다
+      let reqId = last.reqId;
+      if (!reqId) {
+        if (orphanReq.current?.content !== last.content) orphanReq.current = { content: last.content, id: newCoachReqId() };
+        reqId = orphanReq.current.id;
+      }
+      await askNow(last.content, chat, last.content, reqId);
+    } finally {
+      sendLock.current = false;
+    }
+  }
+
+  /** 대화 지우기 — 되돌릴 수 없으니 묻는다(12/21 코치 흐름 S2, 기억 화면 '모두 지우기'와 같은 꼴) */
+  function confirmClear() {
+    showAlert('대화를 지울까요?', '이 기기의 코치 대화가 모두 지워지고 되돌릴 수 없어요. 코치가 기억하는 것은 그대로예요.', [
+      { text: '취소', style: 'cancel' },
+      { text: '지우기', style: 'destructive', onPress: () => clearChat() },
+    ]);
+  }
+
+  async function askNow(text: string, history: CoachMessage[], preset?: string, reqId?: string) {
+    // 보낸 계정 — 답을 기다리는 사이 로그아웃 · 계정 삭제 · 계정 바꾸기가 되면 늦게 온 답을 버린다(다음 계정 대화에 남던 것, 12/21 코치 검수 S1-3)
+    const askedBy = useAuthStore.getState().user?.uid;
+    const sameUser = () => !!askedBy && useAuthStore.getState().user?.uid === askedBy;
+    setFailWhy(null);
     setChatBusy(true);
     try {
       const st = calcBodyStats(profile, aiWeights, bodyProject);
@@ -139,11 +230,13 @@ export default function CoachScreen() {
         if (n) exNames[e.id] = tr(n);
       }
       const { reply, meal, warning, cheer, next, quota: q, remembered } = await askCoach(
-        [...chat, { role: 'user', content: text }], context(), st?.kcal, exNames,
+        history, context(), st?.kcal, exNames, reqId,
       );
+      if (!sameUser()) return;
       addChat({ role: 'assistant', content: reply, meal, warning, cheer, next, ...(remembered?.length ? { remembered } : {}) });
       if (q) setQuota(q);
     } catch (e) {
+      if (!sameUser()) return;
       if (e instanceof SubscriptionRequired) {
         router.push('/subscribe?f=ai_coach');
         return;
@@ -153,21 +246,25 @@ export default function CoachScreen() {
         // 쓰던 질문은 버리지 않는다 — 내일 그대로 보낼 수 있게 칸에 돌려 둔다(검수 4)
         if (!preset) setInput(text);
         addChat({
-          role: 'assistant',
+          role: 'assistant', notice: true,
           content: t('오늘 코치 대화 {limit}회를 모두 사용했습니다. 내일 다시 채워집니다.{v}', { limit: e.limit, v: preset ? '' : ' 입력한 질문은 칸에 남겨 뒀어요.' }),
         });
         return;
       }
       if (e instanceof AiConsentDeclined) {
-        addChat({ role: 'assistant', content: 'AI 코치는 질문과 기록 요약을 AI 서비스(Anthropic)로 보내야 답할 수 있어요. 다시 보내면 동의 안내가 나옵니다.' });
+        addChat({ role: 'assistant', notice: true, content: 'AI 코치는 질문과 기록 요약을 AI 서비스(Anthropic)로 보내야 답할 수 있어요. 다시 보내면 동의 안내가 나옵니다.' });
         return;
       }
-      addChat({
-        role: 'assistant',
-        content: e instanceof AIUnavailable
-          ? 'AI 코치 서버에 연결하지 못했습니다. 잠시 후 다시 시도해주세요.'
-          : '오류가 발생했습니다. 다시 시도해주세요.',
-      });
+      // 실패 말풍선을 대화에 남기지 않는다 — 질문은 그대로 두고 그 아래 '다시 보내기' 줄(답이 없는 마지막 질문이면 늘 보인다)
+      haptic.error();
+      // 원인별 문구(12/21 코치 흐름 S3) — 예전엔 빈 답 · 서버 오류도 늘 '연결하지 못했어요'였다
+      setFailWhy(!(e instanceof AIUnavailable)
+        ? t('답을 받지 못했어요.')
+        : e.why === 'offline'
+        ? t('인터넷 연결을 확인하고 다시 보내 주세요.')
+        : e.why === 'timeout'
+        ? t('답이 너무 오래 걸려 기다리지 못했어요.')
+        : t('코치가 답을 만들지 못했어요. 잠시 뒤 다시 보내 주세요.'));
     } finally {
       setChatBusy(false);
     }
@@ -212,6 +309,8 @@ export default function CoachScreen() {
     : isAdmin || quota?.unlimited
     ? '제한 없음'
     : undefined;
+  // 마지막이 내 질문인데 답이 없다(실패 · 기다리다 앱이 꺼짐) — 다시 보내기 줄
+  const unanswered = canCoach && !chatBusy && chat.length > 0 && chat[chat.length - 1].role === 'user';
   // 남은 질문 수는 입력칸 바로 위에 — 갑자기 '다 썼어요'가 뜨지 않게(검수 4)
   const leftLabel = canCoach && quota && !quota.unlimited && !isAdmin ? t('남은 질문 {remaining}/{limit}', { remaining: quota.remaining, limit: quota.limit }) : null;
 
@@ -236,13 +335,9 @@ export default function CoachScreen() {
               accessibilityLabel={t('코치가 기억하는 것')}>
               <Text style={s.clearTxt}>기억</Text>
             </PressableScale>
-            {chat.length ? (
-              <PressableScale hitSlop={10} accessibilityRole="button" accessibilityLabel={t('대화 지우기')}
-                // 바로 지우지 않고 한 번 묻는다(12/23) — 되돌릴 수 없다. 코치가 기억하는 것(아픈 곳 등)은 그대로 남는다
-                onPress={() => showAlert('대화를 지울까요?', '이 화면의 대화가 모두 지워지고 되돌릴 수 없어요. 코치가 기억하는 것은 그대로 남아요.', [
-                  { text: '취소', style: 'cancel' },
-                  { text: '지우기', style: 'destructive', onPress: clearChat },
-                ])}>
+            {/* 답을 기다리는 중에는 숨긴다 — 그때 지우면 질문은 사라지고 늦게 온 답만 홀로 남았다 */}
+            {chat.length && !chatBusy ? (
+              <PressableScale onPress={confirmClear} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('대화 지우기')}>
                 <Text style={s.clearTxt}>지우기</Text>
               </PressableScale>
             ) : null}
@@ -286,7 +381,7 @@ export default function CoachScreen() {
                       <Text style={s.memTxt} numberOfLines={2}>{t('기억함 · {v}', { v: item.remembered.join(' · ') })}</Text>
                     </PressableScale>
                   ) : null}
-                  {item !== WELCOME && chat.length ? (
+                  {item !== WELCOME && !item.notice && chat.length ? (
                     reported.has(`${index}:${item.content.slice(0, 40)}`) ? (
                       <Text style={s.reportTxt}>신고함</Text>
                     ) : (
@@ -305,7 +400,7 @@ export default function CoachScreen() {
           ) : null}
           {!chat.length && !coachEmpty ? (
             <View style={s.quick}>
-              {QUICK.map((q) => (
+              {quick.map((q) => (
                 <PressableScale haptic="select" dimDisabled={false} key={q} style={s.chip} onPress={() => send(q)}
                   disabled={chatBusy} accessibilityRole="button" accessibilityLabel={q}>
                   <Text style={s.chipTxt}>{q}</Text>
@@ -313,11 +408,21 @@ export default function CoachScreen() {
               ))}
             </View>
           ) : null}
+          {/* 답을 못 받은 마지막 질문 — 그 자리에서 다시 보내기(같은 질문을 다시 치지 않게, 12/21 7회차 A · U7) */}
+          {unanswered ? (
+            <View style={s.failRow}>
+              <Text style={s.failTxt} accessibilityRole="alert">{failWhy ?? t('답을 받지 못했어요.')}</Text>
+              <PressableScale style={s.failBtn} onPress={() => { void resend(); }} disabled={coachEmpty}
+                accessibilityRole="button" accessibilityLabel={t('질문 다시 보내기')}>
+                <Text style={s.failBtnTxt}>다시 보내기</Text>
+              </PressableScale>
+            </View>
+          ) : null}
           {leftLabel ? <Text style={s.left}>{leftLabel}</Text> : null}
           <View style={[s.inRow, { paddingBottom: 8 }, leftLabel ? { paddingTop: 4 } : null]}>
             <TextInput
               style={[s.input, coachEmpty && s.inputOff]}
-              placeholder={coachEmpty ? '오늘 질문을 다 썼어요 · 내일 다시 채워집니다' : '코치에게 질문하기'}
+              placeholder={coachEmpty ? t('오늘 질문을 다 썼어요 · 내일 다시 채워집니다') : t('코치에게 질문하기')}
               placeholderTextColor={colors.placeholder}
               value={input}
               onChangeText={setInput}
@@ -408,6 +513,14 @@ const s = themed(() => StyleSheet.create({
     ...(Platform.OS === 'web' ? { outlineWidth: 0 } : null),
   },
   left: { fontSize: 11.5, color: colors.muted, paddingHorizontal: 22, paddingTop: 8 },
+  // 줄이 모자라면 버튼이 다음 줄로(12/21 일본어 'もう一度送る' 가 375 폭에서 화면 밖으로 나가던 것)
+  failRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, paddingHorizontal: 18, paddingTop: 8 },
+  failTxt: { flexGrow: 1, flexShrink: 1, flexBasis: 160, minWidth: 0, fontSize: 12.5, color: colors.mid, lineHeight: 18 },
+  failBtn: {
+    flexShrink: 0, minHeight: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, borderColor: colors.line2,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  failBtnTxt: { fontSize: 13, fontWeight: '700', color: colors.ink },
   inputOff: { opacity: 0.5 },
   send: {
     width: 52, height: 52, borderRadius: 26, backgroundColor: colors.ink,

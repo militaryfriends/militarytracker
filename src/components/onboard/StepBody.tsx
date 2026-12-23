@@ -84,11 +84,13 @@ function Bar({ on }: { on: boolean }) {
 }
 
 export function StepBody({
-  num, total, waist, inbody, accuracy, errors, onWaist, onInbody, mismatch, way, onWay,
+  num, total, waist, oldWaist, inbody, accuracy, errors, onWaist, onInbody, mismatch, way, onWay,
 }: {
   num: number;
   total: number;
   waist: string;
+  /** 다시 하기에서 체중 · 성별이 바뀌어 비운 예전 허리(cm) — 칸이 비어 있을 때 '예전 값'으로 알린다 */
+  oldWaist?: string | null;
   /** 허리 · 체중이 서로 안 맞을 때 확인 안내(막지 않는다) */
   mismatch?: string | null;
   inbody: InbodyDraft;
@@ -163,6 +165,9 @@ export function StepBody({
           />
           {errors.waist ? <Text style={o.err}>{errors.waist}</Text> : <Text style={s.hint}>배꼽 높이에서, 숨을 내쉬고, 줄자가 파고들지 않게 재요. 바지 사이즈와 달라요.</Text>}
           {!errors.waist && mismatch ? <Text style={o.warn} accessibilityLiveRegion="polite">{mismatch}</Text> : null}
+          {!waist.trim() && oldWaist ? (
+            <Text style={o.warn} accessibilityLiveRegion="polite">{t('몸무게나 성별이 바뀌어서 예전 허리 {cm}cm 는 비웠어요. 지금 다시 재서 넣어 주세요.', { cm: oldWaist })}</Text>
+          ) : null}
           {!waist.trim() ? (
             <>
               <Text style={s.hint}>지금 줄자가 없으면 비워 두고 넘어가도 돼요 — 키 · 체중으로 먼저 계산해요.</Text>

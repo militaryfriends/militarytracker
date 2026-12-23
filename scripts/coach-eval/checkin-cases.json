@@ -1,0 +1,47 @@
+{
+ "about": "다음 4주 체크인 날 — 앱(src/components/body/progress.ts checkinSchedule)과 서버 코치(functions/src/coach/checkin.ts checkinDue)가 같이 쓰는 표. 시각은 '벽시계'로 적는다: [시작일에서 며칠 뒤, 몇 시]. 앱 시험은 기기 현지 시각으로, 서버 시험은 한국 시각으로 같은 벽시계를 만든다. last = [일, 시, 그 체크인의 개월] 또는 null. want = 기대값(앱 규칙으로 손으로 계산).",
+ "start": { "y": 2026, "mo": 12, "d": 1, "h": 23 },
+ "cases": [
+  { "name": "체크인 없음 · 27일째 — 하루 남음", "months": 6, "last": null, "now": [27, 9], "want": { "days": 27, "dueIn": 1, "ended": false } },
+  { "name": "체크인 없음 · 28일째 아침(시작 시각 23시보다 이른 시각) — 달력 날짜로 세면 할 때", "months": 6, "last": null, "now": [28, 8], "want": { "days": 28, "dueIn": 0, "ended": false } },
+  { "name": "체크인 없음 · 27일째 밤 23시 — 아직 하루 남음", "months": 6, "last": null, "now": [27, 23], "want": { "days": 27, "dueIn": 1, "ended": false } },
+  { "name": "체크인 없음 · 28일째 0시 — 날짜가 바뀌면 할 때", "months": 6, "last": null, "now": [28, 0], "want": { "days": 28, "dueIn": 0, "ended": false } },
+  { "name": "체크인 없음 · 31일째 — 3일 지남", "months": 6, "last": null, "now": [31, 9], "want": { "days": 31, "dueIn": -3, "ended": false } },
+  { "name": "30일째에 이틀 늦게 체크인 · 56일째 — 홈은 '체크인할 때'(예전 서버는 '2일 남음')", "months": 12, "last": [30, 9, 1], "now": [56, 9], "want": { "days": 56, "dueIn": 0, "ended": false } },
+  { "name": "30일째에 이틀 늦게 체크인 · 54일째 — 2일 남음", "months": 12, "last": [30, 9, 1], "now": [54, 9], "want": { "days": 54, "dueIn": 2, "ended": false } },
+  { "name": "28일째 제때 체크인 · 55일째 — 하루 남음", "months": 12, "last": [28, 9, 1], "now": [55, 9], "want": { "days": 55, "dueIn": 1, "ended": false } },
+  { "name": "35일째(7일 늦게) 체크인 직후 — 다음 칸은 그대로 21일 뒤", "months": 12, "last": [35, 9, 1], "now": [35, 9], "want": { "days": 35, "dueIn": 21, "ended": false } },
+  { "name": "한 번 건너뛰고 60일째 체크인 직후 — 바로 또 뜨지 않는다(84일째)", "months": 12, "last": [60, 9, 2], "now": [60, 9], "want": { "days": 60, "dueIn": 24, "ended": false } },
+  { "name": "밤 23시에 한 체크인 · 21일 뒤 0시 — 날짜로 센다", "months": 12, "last": [56, 23, 2], "now": [77, 0], "want": { "days": 77, "dueIn": 7, "ended": false } },
+  { "name": "6개월 프로젝트 · 140일째(5개월) 체크인 · 169일째 — 마지막 체크인이 남았다", "months": 6, "last": [140, 9, 5], "now": [169, 9], "want": { "days": 169, "dueIn": -1, "ended": false } },
+  { "name": "6개월 프로젝트 · 168일째(6개월) 체크인 뒤 — 기간의 체크인이 끝났다", "months": 6, "last": [168, 9, 6], "now": [169, 9], "want": { "days": 169, "dueIn": 27, "ended": true } },
+  { "name": "옛 체크인(개월이 1칸 앞선 6) · 140일째 — 기간 중간에 끝나지 않는다", "months": 6, "last": [140, 9, 6], "now": [141, 9], "want": { "days": 141, "dueIn": 27, "ended": false } },
+  { "name": "6개월 프로젝트 · 체크인 없이 210일째 — 아직 끝이 아니다", "months": 6, "last": null, "now": [210, 9], "want": { "days": 210, "dueIn": -182, "ended": false } },
+  { "name": "6개월 프로젝트 · 체크인 없이 220일째 — 기간 + 4주가 지나 끝", "months": 6, "last": null, "now": [220, 9], "want": { "days": 220, "dueIn": -192, "ended": true } },
+  { "name": "15개월 프로젝트 · 13번째(364일째) 체크인 다음 날 — 매일 뜨지 않는다", "months": 15, "last": [364, 9, 12], "now": [365, 9], "want": { "days": 365, "dueIn": 27, "ended": false } }
+ ],
+ "paceAbout": "너무 빠른 감량(12/21 대표 결정) — 엔진 lossPace(앱 src/utils/projection.ts = 서버 functions/src/engine/projection.ts 복사본)와 서버 리포트(templateReport)가 같이 쓰는 표. prevKg = 직전 판정 체크인(없으면 시작) 체중, days = 그 뒤 지난 날, tooFast = 기대값(주 체중 1% 초과, 최대 감량 계획은 1.5% 초과, 21일보다 짧게 보지 않음).",
+ "pace": [
+  {"name": "과제의 그 경우 — 최대 감량 계획 · 4주에 110 → 100.5kg", "prevKg": 110, "kg": 100.5, "days": 28, "strategy": "cut_fast", "tooFast": true},
+  {"name": "근육 유지 감량 계획 · 4주에 110 → 100.5kg", "prevKg": 110, "kg": 100.5, "days": 28, "strategy": "cut", "tooFast": true},
+  {"name": "최대 감량 계획 그대로(주 1%) · 80 → 76.8kg", "prevKg": 80, "kg": 76.8, "days": 28, "strategy": "cut_fast", "tooFast": false},
+  {"name": "최대 감량 계획 · 주 1.3%(수분 1kg 더) — 뚜렷이 넘지 않음", "prevKg": 80, "kg": 75.8, "days": 28, "strategy": "cut_fast", "tooFast": false},
+  {"name": "최대 감량 계획 · 주 1.6% — 뚜렷이 넘음", "prevKg": 80, "kg": 74.8, "days": 28, "strategy": "cut_fast", "tooFast": true},
+  {"name": "근육 유지 감량 계획 · 주 1.25%", "prevKg": 80, "kg": 76, "days": 28, "strategy": "cut", "tooFast": true},
+  {"name": "근육 유지 감량 계획 · 주 0.9% — 칭찬해도 되는 속도", "prevKg": 80, "kg": 77.1, "days": 28, "strategy": "cut", "tooFast": false},
+  {"name": "린매스업인데 4주에 4kg 빠짐 — 증량 계획은 '너무 빠른 감량'으로 보지 않는다(원래 판정 그대로)", "prevKg": 70, "kg": 66, "days": 28, "strategy": "leanmass", "tooFast": false},
+  {"name": "벌크업 · 체중이 늘었다", "prevKg": 70, "kg": 72, "days": 28, "strategy": "bulk", "tooFast": false},
+  {"name": "7일 만에 2kg — 21일보다 짧게 보지 않는다", "prevKg": 80, "kg": 78, "days": 7, "strategy": "cut", "tooFast": false},
+  {"name": "한 번 건너뛰고 56일 · 최대 감량 계획 110 → 100.5kg", "prevKg": 110, "kg": 100.5, "days": 56, "strategy": "cut_fast", "tooFast": false},
+  {"name": "옛 프로젝트(방식 없음) · 4주에 90 → 85kg", "prevKg": 90, "kg": 85, "days": 28, "strategy": null, "tooFast": true},
+  {"name": "최대 감량 계획 · 주 1.2%(4주에 100 → 95.2kg) — 계획 속도 안, 빠르지 않음(7회차 B2)", "prevKg": 100, "kg": 95.2, "days": 28, "strategy": "cut_fast", "tooFast": false},
+  {"name": "근육 유지 감량 계획 · 주 1.2%(4주에 100 → 95.2kg) — 빠름(7회차 B2)", "prevKg": 100, "kg": 95.2, "days": 28, "strategy": "cut", "tooFast": true}
+ ],
+ "coachPaceAbout": "서버 코치 신호(coach/signals.ts fast_loss)도 같은 기준(엔진 fastLossLimit)을 쓰는지 — 21일 동안 매일 체중, 시작 100kg 에서 주 weeklyPct% 씩 줄어든 기록. fastLoss = 코치가 '너무 빠름'을 내야 하는지.",
+ "coachPace": [
+  {"name": "코치 · 최대 감량 계획 · 주 1.2% — '너무 빠름' 아님(앱 체크인과 같음)", "strategy": "cut_fast", "weeklyPct": 1.2, "fastLoss": false},
+  {"name": "코치 · 근육 유지 감량 계획 · 주 1.2% — '너무 빠름'", "strategy": "cut", "weeklyPct": 1.2, "fastLoss": true},
+  {"name": "코치 · 최대 감량 계획 · 주 1.8% — '너무 빠름'", "strategy": "cut_fast", "weeklyPct": 1.8, "fastLoss": true},
+  {"name": "코치 · 방식 없는 옛 프로젝트 · 주 1.2% — 예전처럼 주 1% 기준", "strategy": null, "weeklyPct": 1.2, "fastLoss": true}
+ ]
+}

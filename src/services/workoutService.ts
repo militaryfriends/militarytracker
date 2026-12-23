@@ -2,6 +2,8 @@ import {
   collection,
   doc,
   setDoc,
+  updateDoc,
+  deleteDoc,
   query,
   where,
   orderBy,
@@ -11,6 +13,7 @@ import {
 import { db } from './firebase';
 import { WorkoutLog, WeightRecord, SetDetail } from '../types';
 import { stableDocId } from '../utils/merge';
+import { isDocServerConfirmed } from '../utils/serverTruth';
 
 const nowIso = () => new Date().toISOString();
 
@@ -73,13 +76,20 @@ async function logsQuery(userId: string, since: string | null, limitCount: numbe
   const snap = await getDocs(q);
   const out: WorkoutLog[] = [];
   for (const d of snap.docs) {
+    // 내 대기 쓰기(아직 서버에 없음)는 서버 기록으로 치지 않는다 — 기기 임시본(local-)을 '올라감'으로 바꿔 버렸다(S1-2 같은 원인)
+    if (d.metadata.hasPendingWrites) continue;
     // 문서 하나가 깨졌다고 전체 기록을 잃지 않는다
     try { out.push(normalizeLog(d.id, d.data())); } catch { /* skip */ }
   }
   return out;
 }
 
-/** 같은 createdAt 의 로그가 이미 서버에 있는지 — 타임아웃 후 재시도의 중복 방지 */
+/**
+ * 같은 createdAt 의 로그가 이미 서버에 있는지 — 타임아웃 후 재시도의 중복 방지.
+ * 12/21 통합 검수 2 S1-2 — 서버가 확인한 문서만 '있음'으로 본다. 오프라인 getDocs 는 캐시 + 내 대기 쓰기로 답해,
+ * 아직 안 올라간 기록을 '이미 있음'으로 보고 대기열에서 뺐다(그 뒤 앱이 꺼지면 기기에도 서버에도 없었다).
+ * 확인 못 하면 null — 부르는 쪽(flushPendingLogs)은 같은 문서 id 로 다시 올릴 뿐이라 중복이 생기지 않는다.
+ */
 export async function findLogByCreatedAt(userId: string, createdAt: string): Promise<WorkoutLog | null> {
   const q = query(
     collection(db, 'workoutLogs'),
@@ -88,8 +98,8 @@ export async function findLogByCreatedAt(userId: string, createdAt: string): Pro
     fsLimit(1)
   );
   const snap = await getDocs(q);
-  if (snap.empty) return null;
-  const d = snap.docs[0];
+  const d = snap.docs.find((x) => isDocServerConfirmed(snap.metadata, x.metadata));
+  if (!d) return null;
   return normalizeLog(d.id, d.data());
 }
 
@@ -159,6 +169,37 @@ export async function saveWeight(
   }
 }
 
+/**
+ * 체중 기록 고치기 · 지우기(몸8, 12/21 7회차 B2) — 사용자가 직접 누르고(지우기는 확인 창) 부른다.
+ * 문서 모양은 그대로(kg 칸만 바꾼다 — firestore.rules validWeight · 본인 update · delete 허용).
+ * - 아직 안 올라간 기록(local-): 고치기는 기기 값만(다음 uploadLocalWeights 가 바뀐 값으로 같은 문서 id 에 올린다).
+ *   지우기는 SDK 큐에 남았을 수 있는 처음 쓰기를 같은 문서 id 로 지워 둔다(실패해도 기기에서는 지운다).
+ * - 서버 기록: 저장과 같은 8초 — 넘기면 queued(SDK 큐에 남아 연결되면 반영, 앱을 완전히 끄기 전까지).
+ */
+export async function updateWeight(uid: string, w: WeightRecord, kg: number): Promise<{ queued: boolean }> {
+  if (!w.id || w.id.startsWith('local-')) return { queued: true };
+  try {
+    await withTimeout(updateDoc(doc(db, 'weights', w.id), { kg }));
+    return { queued: false };
+  } catch (e) {
+    if (e instanceof SaveTimeout) return { queued: true };
+    throw e;
+  }
+}
+
+export async function deleteWeight(uid: string, w: WeightRecord): Promise<{ queued: boolean }> {
+  const local = !w.id || w.id.startsWith('local-');
+  const id = local ? (w.createdAt ? stableDocId(uid, w.createdAt) : null) : w.id!;
+  if (!id) return { queued: true };
+  try {
+    await withTimeout(deleteDoc(doc(db, 'weights', id)));
+    return { queued: false };
+  } catch (e) {
+    if (e instanceof SaveTimeout || local) return { queued: true };
+    throw e;
+  }
+}
+
 export async function getWeights(userId: string, limitCount = 30): Promise<WeightRecord[]> {
   return weightsQuery(userId, null, limitCount);
 }
@@ -177,5 +218,9 @@ async function weightsQuery(userId: string, since: string | null, limitCount: nu
     fsLimit(limitCount)
   );
   const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<WeightRecord, 'id'>) }));
+  // 12/21 통합 검수 2 S1-2 같은 원인 — 오프라인 getDocs 는 아직 안 올라간 내 체중을 진짜 id 로 돌려준다. 그걸 받으면 기기 임시본(local-)이
+  // '올라감'으로 바뀌어 uploadLocalWeights 가 다시 올리지 않고, 그 뒤 앱이 꺼지면 서버에 영영 없다. 대기 쓰기 문서는 건너뛴다.
+  return snap.docs
+    .filter((d) => !d.metadata.hasPendingWrites)
+    .map((d) => ({ id: d.id, ...(d.data() as Omit<WeightRecord, 'id'>) }));
 }

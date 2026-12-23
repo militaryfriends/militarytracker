@@ -6,6 +6,8 @@ import mediaSnapshot from '../data/mediaManifest.json';
 import { routineById } from '../data/routines';
 import { FocusPart, Plan, PlanDay, UserProfile } from '../types';
 import { t as tx } from '../i18n';
+// 같은 종목뿐 아니라 사실상 같은 동작(다이아몬드 푸시업 · 다이아몬드 푸시업(삼두) 등)도 그날 하나만(12/22 실기기 r04)
+import { hasSimilar } from './planAddons';
 
 // ─── 시드 난수 (재생성 시마다 다른 구성) ───────────────────────────────────
 function mulberry32(seed: number) {
@@ -86,13 +88,18 @@ export function slotCandidates(slot: Slot, level: 1 | 2 | 3, place: Place, kit?:
   return [...ok.filter((id) => HAS_VIDEO.has(id)), ...ok.filter((id) => !HAS_VIDEO.has(id))];
 }
 
+type TplOpts = { level: 1 | 2 | 3; place: Place; perDay: number; seed?: number; kit?: Set<string>; easy?: boolean };
+
 /**
  * 템플릿 → 플랜. variant 0 = 기본(각 슬롯 첫 후보), 그 밖에는 슬롯마다 seed 로 다른 후보.
  * 허리 부하 종목은 같은 날 하나, 데드리프트 · 랙풀은 주 1회 — 어기면 그 슬롯의 다음 후보.
  */
-export function planFromTemplates(
-  templates: DayTemplate[], o: { level: 1 | 2 | 3; place: Place; perDay: number; seed?: number; kit?: Set<string>; easy?: boolean },
-): PlanDay[] {
+export function planFromTemplates(templates: DayTemplate[], o: TplOpts): PlanDay[] {
+  return fillShortDays(templateDays(templates, o), templates, o).filter((d) => d.ids.length > 0);
+}
+
+/** 템플릿 순서 그대로의 날들(빈 날 포함 — fillShortDays 가 같은 순서로 채운다) */
+function templateDays(templates: DayTemplate[], o: TplOpts): PlanDay[] {
   const rnd = o.seed !== undefined ? mulberry32(o.seed) : null;
   const weekly = new Set<string>();
   return templates.map((t) => {
@@ -117,7 +124,8 @@ export function planFromTemplates(
     // 주 3일을 골랐는데 2일만 나옴). 맨몸 종목으로 채우고, 원래 종목이 하나도 없던 날은 '맨몸 전신' 날로 바꾼다.
     if (o.place === 'home' && ids.length < 3) {
       const empty = ids.length === 0;
-      const fill = (empty ? BW_FULL_DAY : BW_FILL).map((id) => (o.easy && EASY_SWAP[id]) || id).filter((id, i, arr) => arr.indexOf(id) === i && !ids.includes(id) && !(o.easy && EASY_SKIP.has(id)) && (!o.kit || canDo(id, o.kit)) && !(LUMBAR.has(id) && lumbar));
+      const fill = (empty ? BW_FULL_DAY : BW_FILL).map((id) => (o.easy && EASY_SWAP[id]) || id)
+        .filter((id, i, arr) => arr.indexOf(id) === i && !hasSimilar(ids, id) && !(o.easy && EASY_SKIP.has(id)) && (!o.kit || canDo(id, o.kit)) && !(LUMBAR.has(id) && lumbar));
       for (const id of fill) {
         if (ids.length >= Math.min(o.perDay, empty ? 5 : 4)) break;
         ids.push(id);
@@ -126,8 +134,62 @@ export function planFromTemplates(
       if (empty) return { id: `${t.id}Bw`, name: '홈 전신 (맨몸)', focus: '전신 · 코어', ids };
     }
     return { id: t.id, name: t.name, focus: t.focus, ids };
-  }).filter((d) => d.ids.length > 0);
+  });
 }
+
+/**
+ * 가진 기구로 슬롯이 거의 다 빠진 날(헬스장 + 맨몸만 · 스미스만 등) — 하루 2종목만 남거나 날이 통째로 빠져
+ * 주 5일을 골랐는데 3일만 나왔다(12/21 전수 테스트). 그 날 부위의 쉬운 맨몸 종목으로 하루 최소(습관 3 · 그 밖 4종목)까지 채운다.
+ * 신경 쓰이는 부위 보조 종목을 붙인 뒤에 센다 — 이미 최소인 날(기존 조합의 루틴)은 그대로.
+ * days 는 templates 와 같은 순서(빈 날 포함)여야 한다.
+ */
+function fillShortDays(days: PlanDay[], templates: DayTemplate[], o: TplOpts): PlanDay[] {
+  const need = Math.min(o.perDay, 4);
+  if (!o.kit) return days;
+  const used = new Set<string>(); // 채운 종목 — 빈 날이 둘이면 같은 구성이 되지 않게 다른 날에 안 쓴 것부터
+  return days.map((d, i) => {
+    const t = templates[i];
+    if (!t || d.ids.length >= need) return d;
+    const ids = [...d.ids];
+    const empty = ids.length === 0;
+    let lumbar = ids.some((id) => LUMBAR.has(id));
+    // 그 날의 주 부위 — 마지막 선택 슬롯(카프 · 복근 보너스)은 빼고 센다
+    const dayParts = [...new Set(t.slots.filter((sl) => !sl.optional).map((sl) => exById(sl.opts[0])?.part as string | undefined).filter((x): x is string => !!x))];
+    const has = (part: string) => ids.some((id) => exById(id)?.part === part);
+    // 빈 날은 전신(하체 · 가슴 · 등 · 코어), 아니면 그 날 부위 중 아직 없는 것 → 있는 것 → 코어 순으로 돌아가며 하나씩
+    const order = empty ? ['legs', 'chest', 'back', 'abs'] : [...dayParts.filter((x) => !has(x)), ...dayParts.filter(has), 'abs'];
+    const okBw = (id: string) => {
+      const e = exById(id);
+      // 쉬운 대체를 권할 사람에게는 일반 푸시업 변형을 넣지 않고, 그 밖의 사람에게는 무릎 푸시업을 넣지 않는다(12/23)
+      if (o.easy ? EASY_SKIP.has(id) : EASY_ONLY.has(id)) return false;
+      return !!e && !hasSimilar(ids, id) && e.pl.includes(o.place) && !DANGER.has(id) && canDo(id, o.kit!)
+        && e.lv <= Math.min(o.level, 2) && !(LUMBAR.has(id) && lumbar);
+    };
+    for (let guard = 0; ids.length < need && guard < 4; guard++) {
+      const before = ids.length;
+      for (const part of order) {
+        if (ids.length >= need) break;
+        const list = (BW_BY_PART[part] ?? []).filter(okBw);
+        const id = list.find((x) => !used.has(x)) ?? list[0];
+        if (id) { ids.push(id); used.add(id); if (LUMBAR.has(id)) lumbar = true; }
+      }
+      if (ids.length === before) break;
+    }
+    if (empty && ids.length) return { id: `${t.id}Bw`, name: o.place === 'home' ? '홈 전신 (맨몸)' : '전신 (맨몸)', focus: '전신 · 코어', ids };
+    return { ...d, ids };
+  });
+}
+
+/** 기구가 모자란 날을 채우는 부위별 쉬운 맨몸 종목(앞이 우선) — 전부 종목표에 있는 lv 1 · 2 종목 */
+export const BW_BY_PART: Record<string, string[]> = {
+  chest: ['kneepushup', 'pushup', 'inclinepushup', 'widepushup'],
+  back: ['invertedrow', 'backext', 'negativepullup'],
+  shoulders: ['pikepushupsh'],
+  triceps: ['benchdip', 'diamondpushuptri'],
+  biceps: ['chinup'],
+  legs: ['bwsquat', 'reverselunge', 'glutebridge', 'stepup', 'calfraise'],
+  abs: ['plank', 'deadbug', 'crunch', 'legraise'],
+};
 
 /**
  * 맨몸 홈트 보충 — 기구 없이 되는 종목만.
@@ -152,7 +214,7 @@ export const FOCUS_EXTRA: Record<FocusPart, { parts: string[]; gym: string[]; ho
   legs: { parts: ['legs'], gym: ['hipthrust', 'legext', 'seatedcalf'], home: ['glutebridge', 'stepup'] },
 };
 
-function addFocus(days: PlanDay[], focus: FocusPart[] | undefined, place: Place, kit?: Set<string>): PlanDay[] {
+function addFocus(days: PlanDay[], focus: FocusPart[] | undefined, place: Place, kit?: Set<string>, level: 1 | 2 | 3 = 2): PlanDay[] {
   if (!focus?.length) return days;
   const out = days.map((d) => ({ ...d, ids: [...d.ids] }));
   for (const f of focus) {
@@ -160,7 +222,8 @@ function addFocus(days: PlanDay[], focus: FocusPart[] | undefined, place: Place,
     const day = out.find((d) => d.ids.length < 7 && d.ids.some((id) => spec.parts.includes(exById(id)?.part ?? '')));
     if (!day) continue;
     const pick = (place === 'home' ? spec.home : spec.gym)
-      .find((id) => !day.ids.includes(id) && exById(id)?.pl.includes(place) && (!kit || canDo(id, kit)));
+      // 입문(레벨 1)에게 상급(lv3) 보조 종목은 붙이지 않는다 — 케이블 없는 헬스장 + 복부에 행잉 레그레이즈가 들어갔다(12/21 전수 테스트)
+      .find((id) => !hasSimilar(day.ids, id) && exById(id)?.pl.includes(place) && (!kit || canDo(id, kit)) && !(level === 1 && (exById(id)?.lv ?? 1) >= 3));
     if (pick) day.ids.push(pick);
   }
   return out;
@@ -188,7 +251,10 @@ export function buildLocalPlan(p: UserProfile, seed?: number): Plan {
   const perDay = p.goal === 'habit' ? 3 : 5;
   const templates = splitTemplates(p.env, p.days, level);
   const kit = kitOf(p);
-  const days = addFocus(planFromTemplates(templates, { level, place: p.env, perDay, seed, kit, easy: easyOf(p) }), p.goal === 'habit' ? undefined : p.focus, p.env, kit);
+  const o = { level, place: p.env, perDay, seed, kit, easy: easyOf(p) };
+  // 빈 날을 남긴 채 보조 종목을 붙이고(빈 날에는 붙지 않는다), 그다음 모자란 날을 채운다 — 순서가 바뀌면 이미 4종목이 되는 날까지 채워진다
+  const days = fillShortDays(addFocus(templateDays(templates, o), p.goal === 'habit' ? undefined : p.focus, p.env, kit, level), templates, o)
+    .filter((d) => d.ids.length > 0);
   return {
     routineId: null,
     days,
@@ -232,7 +298,7 @@ export function conformToTemplates(ai: Plan, p: UserProfile): Plan {
     });
     return { ...bd, ids };
   });
-  return { ...ai, days: addFocus(days.filter((d) => d.ids.length > 0), p.goal === 'habit' ? undefined : p.focus, p.env, kit) };
+  return { ...ai, days: addFocus(days.filter((d) => d.ids.length > 0), p.goal === 'habit' ? undefined : p.focus, p.env, kit, level) };
 }
 
 const str = (v: unknown, max: number): string => (typeof v === 'string' ? v.trim().slice(0, max) : '');

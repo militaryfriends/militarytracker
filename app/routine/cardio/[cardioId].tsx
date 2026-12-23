@@ -3,6 +3,8 @@
  *  · 타이머는 시작 시각 기준(백그라운드에 갔다 와도 맞다). 구간이 바뀌면 진동.
  *  · 기록: dayIdx -2(유산소), 세트 0, 시간만. 1분 안 되면 저장하지 않는다.
  *  · 칼로리는 '참고 · 계산값' 범위로만 — 하루 목표 · 예상 몸 계산에는 안 들어간다.
+ *  · 가입 없이 둘러보기: 타이머는 그대로 쓰고, 기록은 가입한 뒤부터라고 처음부터 말한다('끝내기'). 끝낼 때 타이머를 날리지 않는다
+ *    (예전엔 "한 만큼 기록돼요" 뒤에 "계정이 필요해요" + 일시 정지가 쌓인 시간을 버려 30:00 으로 돌아갔다, 12/22 r01pre S3-5).
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { View, StyleSheet } from 'react-native';
@@ -87,23 +89,34 @@ export default function CardioScreen() {
   const seg = c.steps[segIdx];
   const segLeft = bounds[segIdx] ? bounds[segIdx][1] - elapsed : 0;
 
+  // 멈추기 — 돌던 시간을 쌓고 멈춘다(그냥 runFrom 만 지우면 쌓인 시간이 사라진다)
+  const pause = () => {
+    if (runFrom == null) return;
+    const t = Date.now();
+    setAcc((a) => a + t - runFrom);
+    setNow(t);
+    setRunFrom(null);
+  };
   const toggle = () => {
     haptic.tap();
-    if (runFrom != null) { setAcc((a) => a + Date.now() - runFrom); setRunFrom(null); }
+    if (runFrom != null) pause();
     else { const t = Date.now(); setNow(t); setRunFrom(t); }
+  };
+
+  // 가입 없이 둘러보는 중 — 기록은 남지 않는다. 한 시간은 그대로 두고(타이머 유지) 가입 · 닫기를 고른다
+  const guestFinish = () => {
+    pause();
+    showAlert(finished ? '수고했어요' : '여기까지 할까요?', tx('{mmss} 했어요. 가입 없이 둘러보는 중이라 기록은 남지 않아요.', { mmss: mmss(Math.min(elapsed, total)) }), [
+      ...(finished ? [] : [{ text: '계속하기', style: 'cancel' as const }]),
+      { text: '가입하기', onPress: () => router.push('/auth/signup') },
+      { text: '끝내기', style: 'destructive' as const, onPress: () => goBack() },
+    ]);
   };
 
   const save = async () => {
     if (saving) return;
-    // 가입 없이 둘러보는 중 — 타이머는 그대로 쓰고, 기록은 계정이 있어야 남는다
-    if (!user) {
-      setRunFrom(null);
-      showAlert('수고했어요', '운동 기록을 남기려면 계정이 필요해요.', [
-        { text: '닫기', style: 'cancel', onPress: () => goBack() },
-        { text: '가입하기', onPress: () => router.push('/auth/signup') },
-      ]);
-      return;
-    }
+    // 가입 없이 둘러보는 중 — 기록은 계정이 있어야 남는다(타이머는 그대로)
+    if (!user) { guestFinish(); return; }
     const sec = Math.round(Math.min(elapsed, total));
     if (sec < 60) {
       showAlert('1분이 안 됐어요', '기록하지 않고 닫을까요?', [
@@ -132,6 +145,7 @@ export default function CardioScreen() {
   };
 
   const askFinish = () => {
+    if (!user) { guestFinish(); return; }
     if (finished) { void save(); return; }
     showAlert('여기까지 할까요?', tx('{mmss} 했어요. 한 만큼 기록돼요.', { mmss: mmss(elapsed) }), [
       { text: '계속하기', style: 'cancel' },
@@ -178,17 +192,18 @@ export default function CardioScreen() {
                 <View style={[s.barFill, { width: `${total ? Math.min(100, (elapsed / total) * 100) : 0}%` }]} />
               </View>
               <Text style={s.timerSub}>{tx('전체 {mmss} / {mmss2}', { mmss: mmss(elapsed), mmss2: mmss(total) })}</Text>
+              {!user ? <Text style={s.guest}>가입 없이 둘러보는 중이라 타이머만 돌아가요. 기록은 가입한 뒤부터 남아요.</Text> : null}
               <View style={s.btnRow}>
                 {!finished && (
                   <PressableScale style={[s.btnMain, { flex: 1 }]} onPress={toggle}
-                    accessibilityRole="button" accessibilityLabel={runFrom != null ? '일시 정지' : '시작'}>
+                    accessibilityRole="button" accessibilityLabel={runFrom != null ? tx('일시 정지') : tx('시작')}>
                     <Text style={s.btnMainTxt}>{runFrom != null ? '일시 정지' : started ? '이어서' : '시작'}</Text>
                   </PressableScale>
                 )}
                 {started && (
                   <PressableScale style={[finished ? s.btnMain : s.btnGhost, { flex: 1 }]} onPress={askFinish} disabled={saving}
-                    accessibilityRole="button" accessibilityLabel={tx('끝내고 기록')}>
-                    <Text style={finished ? s.btnMainTxt : s.btnGhostTxt}>{saving ? '저장 중…' : '끝내고 기록'}</Text>
+                    accessibilityRole="button" accessibilityLabel={user ? tx('끝내고 기록') : tx('끝내기')}>
+                    <Text style={finished ? s.btnMainTxt : s.btnGhostTxt}>{saving ? '저장 중…' : user ? '끝내고 기록' : '끝내기'}</Text>
                   </PressableScale>
                 )}
               </View>
@@ -234,7 +249,9 @@ const s = themed(() => StyleSheet.create({
   segLabel: { fontSize: 12, fontWeight: '700', color: colors.muted },
   segSet: { fontSize: 20, fontWeight: '800', color: colors.ink, marginTop: 6 },
   timerBig: { fontSize: 48, fontWeight: '800', color: colors.ink, marginTop: 6, fontVariant: ['tabular-nums'] },
-  timerSub: { fontSize: 12, color: colors.muted, marginTop: 6 },
+  // '전체 mm:ss / mm:ss' 가 1초마다 바뀐다 — 숫자 폭 고정(12/21 7회차 A · U3)
+  timerSub: { fontSize: 12, color: colors.muted, marginTop: 6, fontVariant: ['tabular-nums'] },
+  guest: { fontSize: 12, lineHeight: 17, color: colors.mid, marginTop: 8, textAlign: 'center' },
   bar: { alignSelf: 'stretch', height: 6, borderRadius: 3, backgroundColor: colors.panel3, marginTop: 14, overflow: 'hidden' },
   barFill: { height: 6, borderRadius: 3, backgroundColor: colors.ink },
   btnRow: { flexDirection: 'row', gap: 10, alignSelf: 'stretch', marginTop: 16 },

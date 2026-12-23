@@ -34,6 +34,9 @@ export function preload3D(sex: Sex): void {
   loadModel(sex).catch(() => {});
 }
 
+/** 변신 시간이 이보다 짧은 뷰어(맞추기 슬라이더 60~260ms)는 좌표가 계속 바뀐다 → 굽지 않고 GPU 모프 */
+const BAKE_MIN_MS = 600;
+
 class Guard extends Component<{ fallback: ReactNode; children: ReactNode }, { err: boolean }> {
   state = { err: false };
   static getDerivedStateFromError() {
@@ -123,7 +126,11 @@ function GLBody({
       view.current = null;
       group.current?.leave();
       group.current = joinYawGroup(yawGroup, {}, (y) => view.current?.setYaw(y));
-      const v = await attach(gl, { sex, coord: from ?? coordRef.current, shape: shapeRef.current, intro, onYaw: group.current.emit, breathe: interactive && !reduce, mountedAt });
+      // 몸이 가끔만 바뀌는 화면은 굽는다(정지 아바타 · 변신이 0.6초 이상인 뷰어) — 슬라이더처럼 계속 바뀌는 화면만 GPU 모프
+      const v = await attach(gl, {
+        sex, coord: from ?? coordRef.current, shape: shapeRef.current, intro, onYaw: group.current.emit, breathe: interactive && !reduce, mountedAt,
+        bake: !interactive || morphMs >= BAKE_MIN_MS,
+      });
       if (!alive.current) return v.dispose();
       view.current = v;
       // 이전 칸에서 시작하면(프로젝트 카드 선택) 지금 좌표로 변해 간다

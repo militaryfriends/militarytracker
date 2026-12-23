@@ -1,0 +1,11 @@
+/**
+ * 필수 코드푸시를 미룰 화면(온9, 12/21 7회차 B2) — 첫 실행 흐름(언어 · 인트로 · 시작 · 가입 · 로그인 · 온보딩 · 첫 계산 · 프로젝트 시작)
+ * 한가운데서 앱을 다시 켜면 인트로가 처음부터 나오고 가입 입력이 날아간다. 이 화면들에서는 운동 세션처럼 미뤘다가
+ * 다른 화면(탭 등)에 닿으면 적용한다. 경로는 expo-router usePathname 값(그룹 괄호 없음).
+ */
+const FIRST_RUN = ['/intro', '/language', '/welcome', '/auth', '/onboard', '/project/new', '/project/analysis', '/project/start', '/project/fit', '/project/photo-fit'];
+
+export function deferOtaOn(path: string | null | undefined): boolean {
+  if (!path) return false;
+  return FIRST_RUN.some((p) => path === p || path.startsWith(`${p}/`));
+}
