@@ -11,6 +11,7 @@ import {
 } from '../types';
 import { exById } from '../data/exercises';
 import { mergeRest, nudgePlan, prefsOf, rememberedRest, restFor, validRest, withRest, withoutRest, withoutUser, REST_FALLBACK, type RestByUser } from '../utils/restPref';
+import { recRest } from '../utils/restRule';
 import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
 import { markReject, normMarks, unmark, type RejectMarks } from '../utils/pendingHold';
 import { withOpenWeight, withSuggestOff } from '../utils/progression';
@@ -19,6 +20,12 @@ import { bestSet } from '../utils/stats';
 import { applySalvage, mergeLateHydration, salvagePersisted } from '../utils/storeRecovery';
 import type { CoachMessage, CoachQuota } from '../services/aiService';
 import type { InbodyDraft } from './onboardDraft';
+
+/** 종목 id → 권장 휴식(초, restRule.ts). 표에 없는 종목이면 기본값 */
+const recRestOf = (id: string): number => {
+  const e = exById(id);
+  return e ? recRest(e) : REST_FALLBACK;
+};
 
 /** 처음 가입 질문의 답 — 몇 번째 질문까지 왔는지(idx)와 함께 */
 export interface OnboardSave {
@@ -556,7 +563,7 @@ export const useAppStore = create<AppState>()(
         );
         // 휴식 — 이 종목에 내가 맞춰 둔 값이 있으면 그 값, 없으면 권장값(12/21)
         const exId = s.data[s.exIdx].id;
-        const restSec = restFor(prefsOf(get().restByUser, get().ownerUid), exId, exById(exId)?.rest ?? REST_FALLBACK);
+        const restSec = restFor(prefsOf(get().restByUser, get().ownerUid), exId, recRestOf(exId));
         // 체크를 풀 때는 진행 중인 휴식을 건드리지 않는다
         set({
           session: {
@@ -622,7 +629,7 @@ export const useAppStore = create<AppState>()(
         // 이 휴식을 시작한 종목 — 옛 저장본에서 이어 온 세션(restOf 없음 · 모양이 다름)은 지금 보는 종목으로 본다
         const of = s.restOf && typeof s.restOf.id === 'string' && validRest(s.restOf.sec) ? s.restOf : null;
         const id = of?.id ?? s.data[s.exIdx]?.id;
-        const base = id ? exById(id)?.rest ?? REST_FALLBACK : REST_FALLBACK;
+        const base = id ? recRestOf(id) : REST_FALLBACK;
         const planned = of?.sec ?? (id ? restFor(prefsOf(get().restByUser, uid), id, base) : base);
         const plan = nudgePlan(left, planned, delta);
         // 건너뛰기와 같다 — 이번 휴식에서 줄여 온 것은 '건너뛰려던 것'으로 보고, 기억을 이 휴식이 시작할 때 값으로 되돌린다
