@@ -122,7 +122,8 @@
       ],
       "./plugins/withHealthRationale",
       "react-native-health-connect",
-      "./plugins/withoutAppleSignIn"
+      "./plugins/withoutAppleSignIn",
+      "./plugins/withOptionalCamera"
     ],
     "experiments": {
       "typedRoutes": false

@@ -509,6 +509,15 @@ node scripts/coach-eval/run-live.cjs --tag <이름> --judge   # 실제 모델 �
 - 음식표를 다시 만들 때는 `build_food_db.py … nut` 으로 곁표도 같이. 열쇠 지문이 안 맞으면 서버는 곁표를 쓰지 않는다.
 - 아직 안 한 것: 식사 가이드(`eatGuide.json`) 항목 · 무기질/비타민 화면 · 섭취기준 대비 · 바코드 · 군 급식. 계획은 프로젝트 문서 `claude/militarytracker-diet-db-plan.md`.
 
+## 1.1.3 심사 빌드 전 합치기 (2026-12-24 새벽)
+- main 에 합친 클라이언트 브랜치: `workout-ux`(숫자판 · 굴림자 · 알림 버튼 · 휴식 재알림) · `rest-rule`(권장 휴식) · `ux-real-user`(목표 몸 도착 · 완주 보상) · `zh`(중국어 간체). `set-pad` · `tester-preview-1224` 는 그 안에 들어 있다. 충돌은 번역 사전뿐(열쇠 단위로 양쪽 다 남김).
+- **`cut-12m`(감량 카드 12개월)은 합치지 않았다.** ① `ux-real-user` 의 도착 판정(goalReached)과 맞물려 12개월 계획이 4개월째에 '목표 몸 도착'이 된다(그쪽 시험 `progress.test.ts` 가 깨짐 — 끝 체중이 감량 끝 체중보다 무거운 계획을 도착 판정이 모른다). ② 앱과 functions 를 같이 내보내야 하는데 스토어 1.1.2 앱은 옛 코드라 개월 수가 어긋난다. 도착 판정을 단계(감량 · 고정 · 린매스업)별로 고친 뒤 합친다.
+- 완주 보상은 서버 `serverConfig/reward` 문서가 있어야 켜진다(없으면 꺼짐). **심사 중에는 켜지 않는다.**
+- 중국어 사전은 영어 사전과 열쇠 · 순서가 같아야 한다(`i18nZh.test.ts`) — 새 문장을 넣으면 `zh/ui.json` 에도 같은 자리에.
+- 다른 플랫폼 이름을 iOS 화면에 내지 않는다(Apple 2.3.10): 건강 앱 문구는 iOS 'Apple 건강' · 안드로이드 'Health Connect' 로 나눴다(welcome · coach-guide).
+- `plugins/withOptionalCamera.js`: 안드로이드 카메라를 required=false 로 — 안 그러면 Play 가 카메라 없는 기기에서 앱을 숨긴다.
+- **심사 빌드를 만든 뒤 1.1.3 으로 보내는 코드푸시는 심사관 기기에도 간다**(런타임 · 채널이 같다). 심사 중에는 main 에서 점검한 것만 보낸다 — 테스터 미리보기 브랜치에서 바로 보내지 않는다.
+
 ## 카메라 모듈 — 바코드 · 영양표시 (2026-12-24, 이날 뒤에 만든 빌드부터)
 - 네이티브 모듈 `expo-camera` 추가(app.json 플러그인 — 마이크 권한은 뺐다, 안드로이드 `CAMERA` 권한 추가, iOS 카메라 문구에 바코드 · 영양표시 용도 추가). **새로 빌드해야 들어간다.**
 - `extra.nativeRev` 는 올리지 않았다(4 그대로): 5 는 소셜 로그인 빌드 번호라 올리면 소셜 버튼이 모듈 없이 켜진다. 대신 `hasNativeCamera()`(`src/utils/nativeBuild.ts`)가 모듈이 실제로 있는지 본다.

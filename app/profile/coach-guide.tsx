@@ -4,7 +4,7 @@
  * 예시 질문을 누르면 코치 탭 입력칸에 채워진다(보내지는 않는다).
  * 코치가 읽는 자료를 바꾸면(context.ts) 이 화면의 '코치가 보는 것'도 같이 고친다.
  */
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '../../src/components/Text';
@@ -58,7 +58,7 @@ export default function CoachGuideScreen() {
               <Text style={s.liTxt}>{x}</Text>
             </View>
           ))}
-          <Text style={s.small}>이메일 · 닉네임, 건강 앱(Apple 건강 · Health Connect)에서 가져온 기록은 보내지 않아요.</Text>
+          <Text style={s.small}>{Platform.OS === 'ios' ? t('이메일 · 닉네임, Apple 건강에서 가져온 기록은 보내지 않아요.') : Platform.OS === 'android' ? t('이메일 · 닉네임, Health Connect에서 가져온 기록은 보내지 않아요.') : t('이메일 · 닉네임, 건강 앱(Apple 건강 · Health Connect)에서 가져온 기록은 보내지 않아요.')}</Text>
         </View>
 
         <SectionLabel style={s.sec}>이렇게 물어보세요</SectionLabel>
