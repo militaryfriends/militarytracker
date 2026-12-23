@@ -14,11 +14,12 @@ import { warnLine } from './know';
 import { toneSay, type CoachTone } from './tone';
 import { CHEERS_EN, FALLBACK_REPLY_EN, MEAL_ONLY_REPLY_EN, RETRY_LANG_EN, warnLineEn, type Lang } from './en';
 import { CHEERS_JA, FALLBACK_REPLY_JA, MEAL_ONLY_REPLY_JA, RETRY_LANG_JA, WARN_LINE_JA, warnLineJa } from './ja';
+import { CHEERS_ZH, FALLBACK_REPLY_ZH, MEAL_ONLY_REPLY_ZH, RETRY_LANG_ZH, WARN_LINE_ZH, warnLineZh } from './zh';
 
-/** 언어별 고정 문장 — 한국어(여기) · 영어(en.ts) · 일본어(ja.ts) */
-const mealOnly = (l: Lang) => (l === 'en' ? MEAL_ONLY_REPLY_EN : l === 'ja' ? MEAL_ONLY_REPLY_JA : '식단을 구성했습니다.');
-const fallbackOf = (l: Lang) => (l === 'en' ? FALLBACK_REPLY_EN : l === 'ja' ? FALLBACK_REPLY_JA : FALLBACK_REPLY);
-const retryOf = (l: Lang | undefined) => (l === 'en' ? RETRY_LANG_EN : l === 'ja' ? RETRY_LANG_JA : '');
+/** 언어별 고정 문장 — 한국어(여기) · 영어(en.ts) · 일본어(ja.ts) · 중국어(zh.ts) */
+const mealOnly = (l: Lang) => (l === 'en' ? MEAL_ONLY_REPLY_EN : l === 'ja' ? MEAL_ONLY_REPLY_JA : l === 'zh' ? MEAL_ONLY_REPLY_ZH : '식단을 구성했습니다.');
+const fallbackOf = (l: Lang) => (l === 'en' ? FALLBACK_REPLY_EN : l === 'ja' ? FALLBACK_REPLY_JA : l === 'zh' ? FALLBACK_REPLY_ZH : FALLBACK_REPLY);
+const retryOf = (l: Lang | undefined) => (l === 'en' ? RETRY_LANG_EN : l === 'ja' ? RETRY_LANG_JA : l === 'zh' ? RETRY_LANG_ZH : '');
 
 export interface CoachOut {
   reply: string;
@@ -90,7 +91,7 @@ export const FALLBACK_REPLY = '이 질문은 기록을 조금 더 보고 답드�
 
 /** 다듬다 다 지워 남은 고정 문장인가(언어별) — 식단 카드도 없으면 한도를 돌려준다(12/21 S2-4) */
 export const isFallbackReply = (reply: string | null | undefined): boolean =>
-  reply === FALLBACK_REPLY || reply === FALLBACK_REPLY_EN || reply === FALLBACK_REPLY_JA;
+  reply === FALLBACK_REPLY || reply === FALLBACK_REPLY_EN || reply === FALLBACK_REPLY_JA || reply === FALLBACK_REPLY_ZH;
 
 export function stripCoach(o: CoachOut, tokens: string[], lang: Lang = 'ko'): CoachOut {
   const f = (t: string | null) => {
@@ -165,21 +166,25 @@ export interface CheerCtx {
  */
 export function pickCheer(out: CoachOut, o: { intent: Intent; win: Focus['win']; cheer?: CheerCtx; lang?: Lang }): string | null {
   const q = o.cheer?.question ?? '';
-  const C = o.lang === 'en' ? CHEERS_EN : o.lang === 'ja' ? CHEERS_JA : CHEERS;
+  const C = o.lang === 'en' ? CHEERS_EN : o.lang === 'ja' ? CHEERS_JA : o.lang === 'zh' ? CHEERS_ZH : CHEERS;
   const hard = o.intent === 'motivation' || /힘들|힘드|어렵|어려워|지쳤|지쳐|지치|버겁|하기\s?싫/.test(q)
     || /\b(hard|tough|tired|exhausted|struggl\w*|don'?t want to)\b/i.test(q)
-    || /きつ|しんど|つら|辛い|疲れ|やりたくな/.test(q);
+    || /きつ|しんど|つら|辛い|疲れ|やりたくな/.test(q)
+    || /好累|太累|累了|辛苦|好难|太难|坚持不|不想(练|动|做|去)/.test(q);
   if (o.cheer?.nearGoal && (hard || o.intent === 'progress')) return C.near;
   if (o.win?.where === 'cheer') {
     if (o.lang === 'en') return o.win.sayEn ?? o.win.say;
-    // 일본어판이 없는 신호면 한국어 문장을 붙이지 않고 아래 순서로 넘어간다
-    if (o.lang !== 'ja') return o.win.say;
-    if (o.win.sayJa) return o.win.sayJa;
+    // 일본어 · 중국어판이 없는 신호면 한국어 문장을 붙이지 않고 아래 순서로 넘어간다
+    if (o.lang === 'ja') {
+      if (o.win.sayJa) return o.win.sayJa;
+    } else if (o.lang === 'zh') {
+      if (o.win.sayZh) return o.win.sayZh;
+    } else return o.win.say;
   }
   if (o.intent === 'app' || o.intent === 'general') return out.cheer;
   if (hard) return C.hard;
   if (o.intent === 'diet' && out.meal && o.cheer?.phase === 'gain') return C.eat;
-  if (o.intent === 'diet' && (/치팅|폭식|과식|많이\s?먹|다시\s?시작/.test(q) || /\b(cheat|binge|overate|overeat\w*|ate too much|start(ing)? over)\b/i.test(q) || /チート|ドカ食い|食べ過ぎ|やり直/.test(q))) return C.body;
+  if (o.intent === 'diet' && (/치팅|폭식|과식|많이\s?먹|다시\s?시작/.test(q) || /\b(cheat|binge|overate|overeat\w*|ate too much|start(ing)? over)\b/i.test(q) || /チート|ドカ食い|食べ過ぎ|やり直/.test(q) || /欺骗餐|放纵餐|暴食|吃多了|重新开始/.test(q))) return C.body;
   // 운동 처방을 준 답(모델이 응원 줄을 붙였다는 것이 처방을 줬다는 표시)
   if (o.intent === 'workout' && out.cheer) return C.body;
   return out.cheer;
@@ -203,19 +208,20 @@ export function finishCoach(
 ): CoachOut {
   const en = o.lang === 'en';
   const ja = o.lang === 'ja';
+  const zh = o.lang === 'zh';
   const out = o.data ? dropAllergens(src, o.data, o.dayKcal, o.memory) : src;
   let { reply, next, warning } = out;
   // 감량 중 탄산 · 야식 · 매일 술을 물으면 승인 경고 문형 — 모델이 안 썼으면 코드가 채운다
-  if (o.warnTarget && !(warning && (en ? /no matter what/i : ja ? WARN_LINE_JA : /무조건 피(하세요|해)/).test(warning))) {
-    warning = en ? warnLineEn(o.warnTarget) : ja ? warnLineJa(o.warnTarget) : toneSay(warnLine(o.warnTarget), o.tone);
+  if (o.warnTarget && !(warning && (en ? /no matter what/i : ja ? WARN_LINE_JA : zh ? WARN_LINE_ZH : /무조건 피(하세요|해)/).test(warning))) {
+    warning = en ? warnLineEn(o.warnTarget) : ja ? warnLineJa(o.warnTarget) : zh ? warnLineZh(o.warnTarget) : toneSay(warnLine(o.warnTarget), o.tone);
   }
   if (o.intent === 'app') next = null;
   // 모델이 이미 같은 말을 했으면 또 붙이지 않는다(<aside> 를 보여 주면 가끔 제 글에도 쓴다)
-  // 일본어: 일본어판(sayJa)이 있을 때만 — 없으면 붙이지 않는다(한국어 문장이 섞이지 않게)
-  const say = en ? o.focus?.sayEn ?? o.focus?.say : ja ? o.focus?.sayJa : o.focus?.say;
-  if (o.focus?.mode === 'mention' && say && reply !== FALLBACK_REPLY && reply !== FALLBACK_REPLY_EN && reply !== FALLBACK_REPLY_JA
-    && (en || ja || !SAID_ALREADY[o.focus.key]?.test(reply))) {
-    reply = ja ? `${reply.trimEnd()}${say}` : `${reply.trimEnd()} ${toneSay(say, o.tone, o.lang)}`;
+  // 일본어 · 중국어: 그 언어판(sayJa · sayZh)이 있을 때만 — 없으면 붙이지 않는다(한국어 문장이 섞이지 않게)
+  const say = en ? o.focus?.sayEn ?? o.focus?.say : ja ? o.focus?.sayJa : zh ? o.focus?.sayZh : o.focus?.say;
+  if (o.focus?.mode === 'mention' && say && reply !== FALLBACK_REPLY && reply !== FALLBACK_REPLY_EN && reply !== FALLBACK_REPLY_JA && reply !== FALLBACK_REPLY_ZH
+    && (en || ja || zh || !SAID_ALREADY[o.focus.key]?.test(reply))) {
+    reply = ja || zh ? `${reply.trimEnd()}${say}` : `${reply.trimEnd()} ${toneSay(say, o.tone, o.lang)}`;
   }
   const picked = pickCheer(out, o);
   // 서버가 고른 응원 문장(승인 문장 · 성과)만 바꾼다 — 모델이 쓴 응원은 이미 그 말투

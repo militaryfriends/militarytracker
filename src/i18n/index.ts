@@ -1,5 +1,6 @@
 /**
  * 다국어(2026-12-05) — 한국어 · 영어. 대상: 한국에 사는 영어 사용자(음식 · 기구 · 단위는 그대로, 글자만 바꾼다).
+ * 중국어 간체(2026-12-23) — zh 사전(src/i18n/zh) · ZH_PATTERNS. 일본어와 같은 규칙(단복수 없음, 한국 전용 메뉴 추천 없음).
  * 일본어(2026-12-09) — ja 사전(src/i18n/ja) · JA_PATTERNS. 한국 편의점 · 한국 전용 메뉴 추천은 한국어에서만(isKoreaMarket) — 일본어 · 영어는 어디서나 구하는 음식.
  *
  * 원리 — 한국어 문장이 열쇠다(gettext 방식).
@@ -28,17 +29,18 @@ const storage = (): Storage | null => {
 const isWeb = () => typeof document !== 'undefined' && typeof window !== 'undefined';
 import { EN } from './en';
 import { JA } from './ja';
-import { EN_PATTERNS, JA_PATTERNS } from './patterns';
+import { ZH } from './zh';
+import { EN_PATTERNS, JA_PATTERNS, ZH_PATTERNS } from './patterns';
 
-export type Lang = 'ko' | 'en' | 'ja';
+export type Lang = 'ko' | 'en' | 'ja' | 'zh';
 export type LangPref = 'system' | Lang;
-export const LANGS: readonly Lang[] = ['ko', 'en', 'ja'];
+export const LANGS: readonly Lang[] = ['ko', 'en', 'ja', 'zh'];
 /** 언어 고르기 칸에 쓰는 이름 — 각 언어 그대로 적는다(번역하지 않는다) */
-export const LANG_NAME: Record<Lang, string> = { ko: '한국어', en: 'English', ja: '日本語' };
+export const LANG_NAME: Record<Lang, string> = { ko: '한국어', en: 'English', ja: '日本語', zh: '简体中文' };
 
 const STORAGE_KEY = 'mt-lang';
 
-export const isLang = (v: unknown): v is Lang => v === 'ko' || v === 'en' || v === 'ja';
+export const isLang = (v: unknown): v is Lang => v === 'ko' || v === 'en' || v === 'ja' || v === 'zh';
 
 /** 한국 시장(한국어)인지 — 한국 편의점 · 한국 전용 메뉴 추천은 한국어에서만 보인다(일본어 · 영어는 어디서나 구하는 음식, 2026-12-09 대표) */
 export const isKoreaMarket = (lang: Lang = getLang()): boolean => lang === 'ko';
@@ -47,7 +49,7 @@ export const isKoreaMarket = (lang: Lang = getLang()): boolean => lang === 'ko';
 export function deviceLang(): Lang {
   // 단위 테스트(scripts/test.mjs)는 한국어로 고정
   const forced = typeof process !== 'undefined' ? process.env?.MT_LANG : undefined;
-  if (forced === 'ko' || forced === 'en' || forced === 'ja') return forced;
+  if (forced === 'ko' || forced === 'en' || forced === 'ja' || forced === 'zh') return forced;
   let tag = '';
   try {
     if (isWeb() && typeof navigator !== 'undefined') tag = navigator.language || '';
@@ -60,6 +62,8 @@ export function deviceLang(): Lang {
   const low = tag.toLowerCase();
   if (low.startsWith('ko')) return 'ko';
   if (low.startsWith('ja')) return 'ja';
+  // 번체(zh-TW · zh-HK · zh-Hant)도 지금은 간체로 — 번체 사전이 생기면 여기서 나눈다. 언어 고르기에서 바꿀 수 있다
+  if (low.startsWith('zh')) return 'zh';
   return 'en';
 }
 
@@ -128,8 +132,8 @@ function fill(s: string, vars?: Vars): string {
 }
 
 /** 지금 언어의 사전 · 패턴(한국어면 쓰지 않는다) */
-const DICT: Record<Exclude<Lang, 'ko'>, Record<string, string>> = { en: EN, ja: JA };
-const PATTERNS: Record<Exclude<Lang, 'ko'>, readonly [RegExp, string][]> = { en: EN_PATTERNS, ja: JA_PATTERNS };
+const DICT: Record<Exclude<Lang, 'ko'>, Record<string, string>> = { en: EN, ja: JA, zh: ZH };
+const PATTERNS: Record<Exclude<Lang, 'ko'>, readonly [RegExp, string][]> = { en: EN_PATTERNS, ja: JA_PATTERNS, zh: ZH_PATTERNS };
 const curLang = (): Exclude<Lang, 'ko'> => { const l = useLangStore.getState().lang; return l === 'ko' ? 'en' : l; };
 
 /** 사전 → 패턴 순으로 찾기(앞뒤 공백 없는 글자) */
@@ -179,17 +183,17 @@ export function tr(s: string): string {
   return lookup(s) ?? s;
 }
 
-/** 영어 단수/복수 — en('{n} set', '{n} sets', n). 한국어에선 첫 문장(한국어) 그대로, 일본어는 한국어 문장을 사전에서(단복수 없음) */
+/** 영어 단수/복수 — en('{n} set', '{n} sets', n). 한국어에선 첫 문장(한국어) 그대로, 일본어 · 중국어는 한국어 문장을 사전에서(단복수 없음) */
 export function plural(ko: string, one: string, many: string, n: number): string {
   const l = useLangStore.getState().lang;
   if (l === 'ko') return fill(ko, { n });
-  if (l === 'ja') return t(ko, { n });
+  if (l === 'ja' || l === 'zh') return t(ko, { n });
   return fill(n === 1 ? one : many, { n });
 }
 
 // ─── 날짜 · 숫자 ─────────────────────────────────────────────────────────
 
-const LOCALE: Record<Lang, string> = { ko: 'ko-KR', en: 'en-US', ja: 'ja-JP' };
+const LOCALE: Record<Lang, string> = { ko: 'ko-KR', en: 'en-US', ja: 'ja-JP', zh: 'zh-CN' };
 export const locale = (): string => LOCALE[getLang()];
 
 export function fmtNum(n: number, digits?: number): string {

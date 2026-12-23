@@ -51,16 +51,33 @@ export const ALLERGY_FAMILY_JA: [RegExp, RegExp][] = [
   [/닭|치킨|(^|[^가-힣])고기|육류|채식|비건|베지|鶏|チキン|(^|[^一-龠])肉|お肉|菜食|ベジタリアン|ヴィーガン|ビーガン/, /鶏|チキン/],
   [/(^|[^가-힣])고기|육류|채식|비건|베지|(^|[^一-龠])肉|お肉|菜食|ベジタリアン|ヴィーガン|ビーガン/, /肉/],
 ];
+/**
+ * 중국어(간체, 2026-12-23) — 일본어와 같은 방식: 열쇠는 한국어 · 중국어 둘 다 보고, 거르는 쪽은 중국어 음식 이름.
+ * 줄 순서는 ALLERGY_FAMILY 와 같다.
+ */
+export const ALLERGY_FAMILY_ZH: [RegExp, RegExp][] = [
+  [/우유|유제품|유당|락토|비건|牛奶|乳制品|奶制品|乳糖|纯素/, /牛奶|酸奶|奶酪|芝士|拿铁|乳清|酪蛋白|黄油|奶油|冰淇淋|(?<!大豆|豌豆|植物)蛋白粉|奶昔|麦片|三明治|披萨/],
+  [/견과|땅콩|아몬드|호두|坚果|花生|杏仁|核桃|巴旦木/, /坚果|杏仁|巴旦木|花生|核桃|腰果|开心果|夏威夷果|碧根果|麦片/],
+  [/계란|달걀|난류|비건|鸡蛋|蛋类|纯素/, /鸡蛋|水煮蛋|煎蛋|蛋清|蛋黄|蛋白(?!质|粉)|蛋黄酱|蛋饼|欧姆蛋/],
+  [/밀|글루텐|小麦|麸质|面筋/, /面包|吐司|面条|拉面|乌冬|意面|意大利面|荞麦面|麦片|玉米饼|贝果|卷饼|三明治|披萨|馒头|包子|饺子/],
+  [/갑각|새우|꽃게|甲壳|虾|蟹/, /虾|蟹|龙虾/],
+  [/생선|물고기|해산물|해물|어패|채식|비건|베지|鱼|海鲜|素食|纯素/, /鱼|三文鱼|金枪鱼|吞拿|鲭|虾|鱿鱼|贝|牡蛎|生蚝|寿司|刺身/],
+  [/(?<!땅)콩|대두|大豆|黄豆|豆制品/, /豆腐|豆浆|豆奶|大豆|黄豆|纳豆|味噌|毛豆/],
+  [/돼지|(^|[^가-힣])고기|육류|채식|비건|베지|猪|(^|[^肌筋])肉|素食|纯素/, /猪|培根|火腿|香肠|里脊/],
+  [/소고기|쇠고기|(^|[^가-힣])고기|육류|채식|비건|베지|牛肉|(^|[^肌筋])肉|素食|纯素/, /牛肉|牛排|牛腩|肥牛/],
+  [/닭|치킨|(^|[^가-힣])고기|육류|채식|비건|베지|鸡|(^|[^肌筋])肉|素食|纯素/, /鸡(?!蛋)/],
+  [/(^|[^가-힣])고기|육류|채식|비건|베지|(^|[^肌筋])肉|素食|纯素/, /肉/],
+];
 const EN_STOP = /^(and|or|no|none|the|a|an|nothing|n\/a)$/i;
 
 /** 사용자가 적은 알레르기 · 제외 글 → 거를 정규식. 없음이면 null */
 export function allergyRegex(raw: string | null | undefined): RegExp | null {
   const t = (raw ?? '').trim();
-  if (!t || /^(없음|없어요|없다|x|-|none|no|nothing|n\/a|なし|特になし|ありません)$/i.test(t)) return null;
-  const words = t.split(/[·,、\/\s]+/).map((w) => w.trim()).filter((w) => w.length >= 1 && w.length <= 10 && !/^(없음|등|및|なし|など)$/.test(w) && !EN_STOP.test(w));
+  if (!t || /^(없음|없어요|없다|x|-|none|no|nothing|n\/a|なし|特になし|ありません|无|没有|不过敏)$/i.test(t)) return null;
+  const words = t.split(/[·,，、\/\s]+/).map((w) => w.trim()).filter((w) => w.length >= 1 && w.length <= 10 && !/^(없음|등|및|なし|など|无|等|和)$/.test(w) && !EN_STOP.test(w));
   const parts = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   ALLERGY_FAMILY.forEach((ko, i) => {
-    const row = [ko, ALLERGY_FAMILY_EN[i], ALLERGY_FAMILY_JA[i]];
+    const row = [ko, ALLERGY_FAMILY_EN[i], ALLERGY_FAMILY_JA[i], ALLERGY_FAMILY_ZH[i]];
     if (row.some(([key]) => key.test(t))) for (const [, family] of row) parts.push(family.source);
   });
   return parts.length ? new RegExp(parts.join('|'), 'i') : null;

@@ -18,6 +18,7 @@ export function LanguagePicker({ bare }: { bare?: boolean }) {
     { value: 'ko', label: LANG_NAME.ko },
     { value: 'en', label: LANG_NAME.en },
     { value: 'ja', label: LANG_NAME.ja },
+    { value: 'zh', label: LANG_NAME.zh },
   ] as const satisfies readonly { value: LangPref; label: string }[];
   return (
     <View style={bare ? undefined : s.card}>

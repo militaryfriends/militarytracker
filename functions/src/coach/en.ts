@@ -5,10 +5,10 @@
  * 승인 문장(응원 · 경고)은 한국어판의 뜻을 옮긴 것 — 대표 확인 전 초안.
  */
 
-export type Lang = 'ko' | 'en' | 'ja';
-export const langOf = (x: unknown): Lang => (x === 'en' || x === 'ja' ? x : 'ko');
+export type Lang = 'ko' | 'en' | 'ja' | 'zh';
+export const langOf = (x: unknown): Lang => (x === 'en' || x === 'ja' || x === 'zh' ? x : 'ko');
 
-/** 언어별 의도 분류 키워드 묶음 — EN(여기) · JA(coach/ja.ts)가 같은 모양 */
+/** 언어별 의도 분류 키워드 묶음 — EN(여기) · JA(coach/ja.ts) · ZH(coach/zh.ts)가 같은 모양 */
 export interface LangKeys {
   CHEST: RegExp; MUSCLE_CTX: RegExp; EMERGENCY: RegExp[]; INJURY: RegExp; DOMS: RegExp; JOINT: RegExp;
   TARGET_FEEL: RegExp; LIFT_CTX: RegExp; AROUND: RegExp; SHARP: RegExp;

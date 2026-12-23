@@ -25,11 +25,12 @@ import { chooseLang, deviceLang, getLang, LANG_NAME, LANGS, useLangStore, type L
 import { useAuthStore } from '../src/stores/authStore';
 import { useIntroStore } from '../src/stores/introStore';
 
-// 이 화면 글자 — 고른 언어로 바로 보인다(번역 사전 대신 여기 세 벌)
+// 이 화면 글자 — 고른 언어로 바로 보인다(번역 사전 대신 여기 네 벌)
 const COPY: Record<Lang, { title: string; sub: string; device: string; go: string }> = {
   ko: { title: '언어를 선택하세요', sub: '나중에 설정 › 화면에서 바꿀 수 있습니다.', device: '휴대폰 언어', go: '계속' }, // i18n-skip — 이 화면은 사전을 거치지 않는다(noTr)
   en: { title: 'Choose your language', sub: 'You can change this later in Settings › Display.', device: 'Phone language', go: 'Continue' },
   ja: { title: '言語を選んでください', sub: 'あとから「設定 › 画面」で変更できます。', device: 'スマホの言語', go: '続ける' },
+  zh: { title: '请选择语言', sub: '之后可以在“设置 › 显示”中更改。', device: '手机语言', go: '继续' },
 };
 
 export default function LanguageScreen() {

@@ -14,6 +14,7 @@
  */
 import { LANG_BLOCK_EN, type Lang } from './en';
 import { LANG_BLOCK_JA } from './ja';
+import { LANG_BLOCK_ZH } from './zh';
 import { CATALOG } from './catalog';
 import { FOOD_FACTS } from './facts';
 import type { Intent } from './intent';
@@ -643,7 +644,7 @@ export function buildTurn(o: {
     ...(o.warn ? [`<allow_warning>${o.warn}</allow_warning>`] : []),
     ...(o.memory ? [`<memory>\n${o.memory.replace(/<\/?memory>/g, '')}\n</memory>`] : []),
     ...(data ? [`<data>\n${data}\n</data>`] : []),
-    ...(o.lang === 'en' ? [LANG_BLOCK_EN] : o.lang === 'ja' ? [LANG_BLOCK_JA] : []),
+    ...(o.lang === 'en' ? [LANG_BLOCK_EN] : o.lang === 'ja' ? [LANG_BLOCK_JA] : o.lang === 'zh' ? [LANG_BLOCK_ZH] : []),
     ...(o.tone ? [o.tone] : []),
     `<question>${o.question}</question>`,
   ].join('\n');
