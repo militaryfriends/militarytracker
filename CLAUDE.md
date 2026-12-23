@@ -90,10 +90,10 @@ git merge --ff-only --autostash FETCH_HEAD && git update-ref refs/remotes/origin
 - 로고 이미지 · 앱 아이콘 · 스플래시 · 파비콘은 `python3 scripts/brand-assets.py` 가 원본 2개(`media/brand/`)에서 만든다.
   직접 그리지 말 것. 로고를 바꾸면 스크립트를 다시 돌리고, 출력된 고리 위치를 `geometry.ts` 에 맞춘다. 아이콘 · 스플래시는 새 빌드부터 바뀐다.
 - **첫 실행 인트로 v2(12/15, `app/intro.tsx`)**: 이 기기에서 처음 켠 로그아웃 상태면 언어 고르기 다음 · 가입 앞에 한 번(기기 저장 `mt-intro-v1`, `src/stores/introStore.ts`, 라우팅 가드).
-  빛 한 줄기가 지나가며 지금 몸 → 예상 몸(미리 찍은 영상 `assets/intro/*.mp4`, 앱 아바타 그대로) → '회원님, 몸 만드실 준비 되셨나요?' → '성별을 골라 주세요' → 고르면 '환영합니다.' → 기능 슬라이드(`app/welcome.tsx`, 12/16) → 가입 화면.
+  **12/24 영상 · 소리 = v7 B(대표 "b로 ㄱㄱ")**: 별이 모여 숫자(새해판 2026) → 별이 뭉친 공이 쳐서 2027 → 부서져 쏟아지고 → 공이 머리가 되어 두 사람이 선다(3.9초, 코드로 그린 영상 `assets/intro/*.mp4` — 만드는 코드는 mtr `jobs/app_intro_v2/v7`, 끝 사진은 그대로) → '회원님, 몸 만드실 준비 되셨나요?' → '성별을 골라 주세요' → 고르면 '환영합니다.' → 기능 슬라이드(`app/welcome.tsx`, 12/16) → 가입 화면.
   글자 · 시각 · 소리 · 진동 · 새해판 날짜는 `src/components/intro/timeline.ts` 한 곳. 고른 성별은 온보딩이 이어받아 나이부터(`takeIntroSex`). '이미 계정이 있어요' → 로그인.
   **새해판**: 폰 날짜 2026-12-16 ~ 2027-01-07 이면 2026 → 2027 숫자와 문구가 바뀐다(`introVersion`, 12/16 대표 '지금부터 바로') — '새해 복 많이 받으세요'는 1/1 부터, 그 전엔 '환영합니다.'(`introHello`). 지나면 저절로 기본판, 심사 메모에 한 줄 적는다.
-  건너뛰기 · 앱을 나갔다 옴 = 마지막 장면, 동작 줄이기 · 영상 실패 = 사진. 소리는 `expo-audio`(무음 스위치를 따름, 새 빌드부터) — 없는 빌드에서는 소리 없이 돈다(`src/components/intro/sound.ts`).
+  건너뛰기 · 앱을 나갔다 옴 = 마지막 장면, 동작 줄이기 · 영상 실패 = 사진. 소리는 두 파일(`beats_ny|base` 앞부분 0초부터 · `step` 착지 1.73초부터), `expo-audio`(무음 스위치를 따름, 새 빌드부터) — 없는 빌드에서는 소리 없이 돈다(`src/components/intro/sound.ts`).
 - **스플래시 → 첫 화면은 한 장면으로 잇는다** (`src/components/brand/splash.ts`). 스플래시는 테마와 상관없이 검정 + 흰 로고 한 벌,
   로고 자리 · 크기는 `geometry.ts` 의 `SPLASH_FRAME`(= app.json `imageWidth`, 안드로이드 192dp 원 안). 스플래시를 걷는 쪽은 다음 화면이다 —
   로그아웃이면 로그인 화면이 같은 장면을 그린 뒤 걷고 `HANDOFF` 시간표로 인트로를 잇는다, 로그인 상태면 루트의 `BootCurtain` 이
@@ -501,6 +501,20 @@ node scripts/coach-eval/run-live.cjs --tag <이름> --judge   # 실제 모델 �
 - `aiCoach` 는 JSON `{ next, text, meal, warning, cheer }` 를 받아 `{ reply, meal, warning, cheer, next, quota }` 를 돌려준다(카드 계산 `functions/src/coachMeal.ts`).
   음식 kcal · 단백질은 서버 식품표로 다시 계산(표에 없는 음식만 AI 값 + approx), "목표의 N%" 는 앱이 보낸 `dayKcal`(엔진 값) 기준.
   화면은 `src/components/CoachCards.tsx`. 식품표에 음식을 더하면 카드 숫자가 더 정확해진다.
+
+## 식단 기록의 나머지 영양 성분 — foodNut 곁표 (2026-12-23)
+- 음식표(`functions/data/foodDb.json.gz`, 열량 · 단백질)의 열쇠마다 탄수화물 · 지방 · 당류 · 나트륨 · 무기질 · 비타민 20가지를 붙인 곁표: `functions/data/foodNut.json` + `foodNut.bin.gz`. 만드는 법 · 채움률 · 어림 검증은 `scripts/food-db/README.md`.
+- 서버 `functions/src/foodNut.ts` → `photoMeal.ts` 가 표에서 정한 항목에만 `x`(단위 1 당 성분) · `xe`(어림한 성분 열쇠 목록 — 프랜차이즈 탄 · 지, 브랜드 메뉴 · 상품의 무기질 · 비타민)를 싣는다. 화면에서 어림은 공식 값과 구분해 보인다. AI 어림(approx) · 옛 값 그대로(kept) 항목에는 싣지 않는다.
+- 앱 `src/utils/mealNut.ts`: 공식 자료에 없는 성분은 열쇠가 없다 — **0 이 아니라 '정보 없음'**. 하루 합계(`sumNut`)는 값이 있는 음식만 더하고 '몇 개 중 몇 개 기준'을 같이 낸다. 칼로리를 손으로 고치면 `withoutNut` 으로 뗀다.
+- 음식표를 다시 만들 때는 `build_food_db.py … nut` 으로 곁표도 같이. 열쇠 지문이 안 맞으면 서버는 곁표를 쓰지 않는다.
+- 아직 안 한 것: 식사 가이드(`eatGuide.json`) 항목 · 무기질/비타민 화면 · 섭취기준 대비 · 바코드 · 군 급식. 계획은 프로젝트 문서 `claude/militarytracker-diet-db-plan.md`.
+
+## 카메라 모듈 — 바코드 · 영양표시 (2026-12-24, 이날 뒤에 만든 빌드부터)
+- 네이티브 모듈 `expo-camera` 추가(app.json 플러그인 — 마이크 권한은 뺐다, 안드로이드 `CAMERA` 권한 추가, iOS 카메라 문구에 바코드 · 영양표시 용도 추가). **새로 빌드해야 들어간다.**
+- `extra.nativeRev` 는 올리지 않았다(4 그대로): 5 는 소셜 로그인 빌드 번호라 올리면 소셜 버튼이 모듈 없이 켜진다. 대신 `hasNativeCamera()`(`src/utils/nativeBuild.ts`)가 모듈이 실제로 있는지 본다.
+- 같은 1.1.3 이라도 12/24 전에 만든 테스트 빌드에는 모듈이 없다 → 카메라를 쓰는 코드는 `src/components/scan/BarcodeCamera.native.tsx` 처럼 **`hasNativeCamera()` 가 참일 때만 require**. 웹은 `BarcodeCamera.tsx`(빈 자리) — expo-camera 의 웹 구현(zxing)을 번들에 넣지 않는다.
+- 지금 있는 화면은 관리자 › 앱 배포 › '바코드 읽기 시험'(`app/profile/scan-test.tsx`)뿐 — 새 빌드에서 모듈이 도는지 확인하는 용도. 회원 화면(식단 기록의 바코드 · 영양표시 사진)은 아직 없다.
+- 바코드 번호는 `src/utils/barcode.ts` `normGtin` 으로 검증 숫자를 확인하고 13자리로 맞춘다. 원본 표는 `scripts/food-db/README.md` '다른 원본'.
 
 ## 운동 영상 (media/README.md)
 

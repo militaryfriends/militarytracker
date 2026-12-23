@@ -14,6 +14,7 @@ import { colors, themed, useThemeMode } from '../../theme';
 import { FONT, PressableScale } from '../../ui';
 import { MEAL_SLOTS, relookupItems, sumItems, withQty } from '../../services/mealService';
 import type { MealEntryItem } from '../../types';
+import { withoutNut } from '../../utils/mealNut';
 import { t, tr } from '../../i18n';
 
 export interface MealDraft {
@@ -65,7 +66,7 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete }: {
   /** 칼로리를 직접 고치면 그 값이 기준이 된다(단위 1 당 값도 다시 잡는다 — 그 뒤 양을 바꾸면 같이 움직인다) */
   function setKcal(i: number, text: string) {
     const v = Math.max(0, Math.min(9999, Math.round(Number(text.replace(/[^\d.]/g, '')) || 0)));
-    setItems((xs) => xs.map((x, j) => (j === i && v !== x.kcal ? { ...x, kcal: v, k1: x.q > 0 ? v / x.q : 0, approx: true } : x)));
+    setItems((xs) => xs.map((x, j) => (j === i && v !== x.kcal ? { ...withoutNut(x), kcal: v, k1: x.q > 0 ? v / x.q : 0, approx: true } : x)));
   }
 
   /** 이름을 고치면 표로 다시 계산(AI 없음) */

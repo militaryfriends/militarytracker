@@ -2,7 +2,8 @@
  * 하루 목표 카드(12/23) — 예전엔 목표 kcal · 단백질 · 탄수화물 · 지방 네 칸이 같은 크기로 나란히 있었다.
  * 가장 자주 보는 '오늘 얼마나 먹었고 얼마나 남았나'를 고리 하나로 크게, 단백질은 채워지는 막대로, 탄수화물 · 지방은 목표만 작게.
  * 계산식(유지 칼로리 ± 조정 = 목표)은 '계산 근거'를 눌러 펼친다.
- * 먹은 양은 식단 기록에서 온다(추정). 탄수화물 · 지방은 기록에 없어 목표만 보인다.
+ * 먹은 양은 식단 기록에서 온다(추정). 탄수화물 · 지방 · 당류 · 나트륨 · 포화지방은 기록 항목에 공식 자료 값이 있을 때만
+ * 먹은 양을 보인다(12/23 — 값이 없는 음식을 0 으로 치지 않고 '몇 개 기준'인지 적는다). 없으면 예전처럼 목표만.
  */
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -13,8 +14,9 @@ import { FONT, PressableScale } from '../../ui';
 import { ProgressRing } from '../../ui/ProgressRing';
 import type { BodyStats } from '../../types';
 import { t } from '../../i18n';
+import { fmtNut, NUT_META, type NutKey, type sumNut } from '../../utils/mealNut';
 
-export function GoalCard({ st, eaten, eatenP, dayLabel, logged, children }: {
+export function GoalCard({ st, eaten, eatenP, dayLabel, logged, nut, children }: {
   st: BodyStats;
   eaten: number;
   eatenP: number;
@@ -22,6 +24,8 @@ export function GoalCard({ st, eaten, eatenP, dayLabel, logged, children }: {
   dayLabel: string;
   /** 그날 기록이 하나라도 있나 */
   logged: boolean;
+  /** 그날 기록의 나머지 성분 합계 — 값이 있는 항목만 더한 것 */
+  nut?: ReturnType<typeof sumNut>;
   /** 펼친 계산 근거 아래에 더 보일 것(계산 기준 카드 등) */
   children?: React.ReactNode;
 }) {
@@ -31,6 +35,13 @@ export function GoalCard({ st, eaten, eatenP, dayLabel, logged, children }: {
   const over = left < 0;
   const pPct = Math.min(100, Math.round((eatenP / Math.max(1, st.protein)) * 100));
   const adj = st.kcal - st.tdee;
+  const c = nut?.t.c;
+  const f = nut?.t.f;
+  const of = nut?.of ?? 0;
+  // 탄수화물 · 지방 값이 있는 음식 수(둘 중 적은 쪽) — 전체보다 적으면 '몇 개 기준'을 적는다
+  const have = c && f ? Math.min(c.have, f.have) : 0;
+  const est = (c?.est ?? 0) + (f?.est ?? 0) > 0;
+  const extra = (['su', 'na', 'sf'] as NutKey[]).filter((k) => nut?.t[k]);
   return (
     <View style={s.card}>
       <View style={s.top}>
@@ -52,11 +63,33 @@ export function GoalCard({ st, eaten, eatenP, dayLabel, logged, children }: {
           </View>
           <View style={s.bar}><View style={[s.fill, { width: `${pPct}%` }]} /></View>
           <View style={s.others}>
-            <View style={s.other}><Text style={s.otherK}>탄수화물</Text><Text style={s.otherV}>{st.carb}g</Text></View>
-            <View style={s.other}><Text style={s.otherK}>지방</Text><Text style={s.otherV}>{st.fat}g</Text></View>
+            <View style={s.other}><Text style={s.otherK}>탄수화물</Text><Text style={s.otherV}>{have > 0 && c ? `${fmtNut('c', c.v)} / ` : ''}{st.carb}g</Text></View>
+            <View style={s.other}><Text style={s.otherK}>지방</Text><Text style={s.otherV}>{have > 0 && f ? `${fmtNut('f', f.v)} / ` : ''}{st.fat}g</Text></View>
           </View>
         </View>
       </View>
+
+      {have > 0 ? (
+        <View style={s.nut}>
+          {extra.length > 0 ? (
+            <View style={s.nutRow}>
+              {extra.map((k) => (
+                <View key={k} style={s.other}>
+                  <Text style={s.otherK}>{t(NUT_META[k].name)}</Text>
+                  <Text style={s.otherV}>{fmtNut(k, nut!.t[k]!.v)}{NUT_META[k].unit}</Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
+          {have < of || est ? (
+            <Text style={s.nutNote}>
+              {have < of ? t('탄수화물 · 지방은 기록한 음식 {n}개 중 {m}개 기준이에요.', { n: of, m: have }) : ''}
+              {have < of && est ? ' ' : ''}
+              {est ? t('표시가 없는 메뉴는 열량에서 어림한 값이에요.') : ''}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
 
       <PressableScale style={s.more} onPress={() => setOpen((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: open }}>
         <Text style={s.moreTxt}>{open ? '계산 근거 접기' : t('계산 근거 — 유지 {a} {op} {b} = {c}kcal', { a: st.tdee.toLocaleString(), op: adj >= 0 ? '+' : '−', b: Math.abs(adj).toLocaleString(), c: st.kcal.toLocaleString() })}</Text>
@@ -94,10 +127,13 @@ const s = themed(() => StyleSheet.create({
   pOf: { fontFamily: FONT.num, fontSize: 13, color: colors.muted },
   bar: { height: 7, borderRadius: 4, backgroundColor: colors.panel3, marginTop: 5, overflow: 'hidden' },
   fill: { height: 7, borderRadius: 4, backgroundColor: colors.ink },
-  others: { flexDirection: 'row', gap: 14, marginTop: 10 },
+  others: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 3, marginTop: 10 },
   other: { flexDirection: 'row', alignItems: 'baseline', gap: 5 },
   otherK: { fontSize: 11.5, color: colors.muted },
   otherV: { fontSize: 13, fontWeight: '700', color: colors.mid },
+  nut: { marginTop: 12 },
+  nutRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 4 },
+  nutNote: { fontSize: 11, lineHeight: 15, color: colors.muted, marginTop: 5 },
   more: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 14, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, minHeight: 36 },
   moreTxt: { flex: 1, fontSize: 12, color: colors.muted },
   calcRow: {

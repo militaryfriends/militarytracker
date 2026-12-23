@@ -20,6 +20,7 @@ import { SourcesLink } from '../../src/components/SourcesLink';
 import { TabFade } from '../../src/components/TabBar';
 import { t } from '../../src/i18n';
 import { syncMeals } from '../../src/services/mealService';
+import { sumNut } from '../../src/utils/mealNut';
 import { flushPendingMeals, pendingMealMarks } from '../../src/services/mealSync';
 import { hasAiConsent } from '../../src/services/aiConsent';
 import { oneAtATime, shouldRefetch, type RefetchResult } from '../../src/utils/mealRefetch';
@@ -84,6 +85,7 @@ export default function DietScreen() {
   const dayMeals = meals.filter((m) => m.date === date && m.userId === user?.uid);
   const eaten = dayMeals.reduce((a, m) => a + m.kcal, 0);
   const eatenP = dayMeals.reduce((a, m) => a + m.p, 0);
+  const dayNut = sumNut(dayMeals.flatMap((m) => m.items));
 
   // 다시 담을 기록이 있을 때만 '최근 먹은 것 다시 담기'를 보인다 — 식사 가이드에 '최근' 탭이 생기는 조건과 같다
   const canReuse = useMemo(() => hasReusable(meals, user?.uid), [meals, user?.uid]);
@@ -231,7 +233,7 @@ export default function DietScreen() {
       <ScrollView style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.mid} />}>
         {/* 하루 목표 — 고리 하나로(12/23). 계산식 · 계산 기준은 '계산 근거'를 눌러 펼친다 */}
-        <GoalCard st={st} eaten={eaten} eatenP={eatenP} logged={dayMeals.length > 0} dayLabel={date === today ? t('오늘') : fmtDateKo(date)}>
+        <GoalCard st={st} eaten={eaten} eatenP={eatenP} nut={dayNut} logged={dayMeals.length > 0} dayLabel={date === today ? t('오늘') : fmtDateKo(date)}>
           <Text style={s.tdeeTxt}>{t('유지 칼로리(TDEE) 약 {n}kcal · Mifflin-St Jeor × 활동계수 {activityFactor}(주 {days}일) · BMI {bmi} ({bodyType})', { n: Number(st.tdee).toLocaleString('ko-KR'), activityFactor: st.activityFactor, days: profile.days, bmi: st.bmi, bodyType: st.bodyType })}</Text>
           <PressableScale scaleTo={PRESS_SCALE.card} style={s.basisCard} onPress={() => router.push('/profile/edit')}>
             <View style={{ flex: 1 }}>

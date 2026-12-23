@@ -11,6 +11,7 @@
  * 순수 함수만 둔다(React Native 를 import 하지 않는다) — npm test 로 돈다.
  */
 import type { MealEntryItem } from '../types';
+import { nutFields } from './mealNut';
 
 // ─── 데이터 모양 ─────────────────────────────────────────────────────────────
 /** [이름, kcal, 단백질(g, 모르면 null), 양(g · ml), 종류, 깃발] */
@@ -465,7 +466,7 @@ export function toMealItems(parts: Part[], prefix = ''): MealEntryItem[] {
       out.push({
         n: rec.n, q: qq, u: rec.u,
         kcal: same ? rec.kcal : Math.round(qq * rec.k1), p: same ? rec.p : Math.round(qq * rec.p1),
-        k1: rec.k1, p1: rec.p1, ...(rec.approx ? { approx: true } : {}), ...(rec.sure ? { sure: rec.sure } : {}),
+        k1: rec.k1, p1: rec.p1, ...(rec.approx ? { approx: true } : {}), ...(rec.sure ? { sure: rec.sure } : {}), ...nutFields(rec),
       });
       continue;
     }
