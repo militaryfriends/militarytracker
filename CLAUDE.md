@@ -509,6 +509,13 @@ node scripts/coach-eval/run-live.cjs --tag <이름> --judge   # 실제 모델 �
 - 음식표를 다시 만들 때는 `build_food_db.py … nut` 으로 곁표도 같이. 열쇠 지문이 안 맞으면 서버는 곁표를 쓰지 않는다.
 - 아직 안 한 것: 식사 가이드(`eatGuide.json`) 항목 · 무기질/비타민 화면 · 섭취기준 대비 · 바코드 · 군 급식. 계획은 프로젝트 문서 `claude/militarytracker-diet-db-plan.md`.
 
+## 카메라 모듈 — 바코드 · 영양표시 (2026-12-24, 이날 뒤에 만든 빌드부터)
+- 네이티브 모듈 `expo-camera` 추가(app.json 플러그인 — 마이크 권한은 뺐다, 안드로이드 `CAMERA` 권한 추가, iOS 카메라 문구에 바코드 · 영양표시 용도 추가). **새로 빌드해야 들어간다.**
+- `extra.nativeRev` 는 올리지 않았다(4 그대로): 5 는 소셜 로그인 빌드 번호라 올리면 소셜 버튼이 모듈 없이 켜진다. 대신 `hasNativeCamera()`(`src/utils/nativeBuild.ts`)가 모듈이 실제로 있는지 본다.
+- 같은 1.1.3 이라도 12/24 전에 만든 테스트 빌드에는 모듈이 없다 → 카메라를 쓰는 코드는 `src/components/scan/BarcodeCamera.native.tsx` 처럼 **`hasNativeCamera()` 가 참일 때만 require**. 웹은 `BarcodeCamera.tsx`(빈 자리) — expo-camera 의 웹 구현(zxing)을 번들에 넣지 않는다.
+- 지금 있는 화면은 관리자 › 앱 배포 › '바코드 읽기 시험'(`app/profile/scan-test.tsx`)뿐 — 새 빌드에서 모듈이 도는지 확인하는 용도. 회원 화면(식단 기록의 바코드 · 영양표시 사진)은 아직 없다.
+- 바코드 번호는 `src/utils/barcode.ts` `normGtin` 으로 검증 숫자를 확인하고 13자리로 맞춘다. 원본 표는 `scripts/food-db/README.md` '다른 원본'.
+
 ## 운동 영상 (media/README.md)
 
 영상은 앱에 넣지 않는다. 버킷에 올리고 앱은 실행 시 `exercise/manifest.json` 을 읽는다 —
