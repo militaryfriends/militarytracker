@@ -108,9 +108,10 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
     const weeks = t('{week}주차 / {totalWeeks}주', { week: prog.week, totalWeeks: prog.totalWeeks });
     // 맨 아래 한 줄 = 다음에 할 일 하나. 체크인할 때면 그것이 먼저.
     // 기간이 끝났거나 목표 몸에 닿아 넘어갈 때면(남은 고정 구간 없음) 다음 몸으로 — 못 닿고 끝났으면 지금 몸으로 다시 계산
-    const due = prog.dueIn <= 0 && !prog.ended;
-    const goNext = !due && (prog.ended || (prog.reached && prog.nextReady));
-    const linkTxt = due ? '체크인할 때예요'
+    // 구독이 끝나 멈춘 프로젝트는 체크인이 안 된다 — 맨 아래 줄도 '다시 시작하기'(12/24: 위는 '멈춤'인데 아래는 '체크인 D-27'이었다)
+    const due = !stopped && prog.dueIn <= 0 && !prog.ended;
+    const goNext = !stopped && !due && (prog.ended || (prog.reached && prog.nextReady));
+    const linkTxt = stopped ? '다시 시작하기' : due ? '체크인할 때예요'
       : goNext ? (prog.reached ? '다음 몸 보기' : '지금 몸으로 다시 계산')
         : t('진행률 · 체크인 D-{dueIn}', { dueIn: prog.dueIn });
     return (
@@ -136,10 +137,10 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
             <Row label="체중" value={kg(now.weightKg)} unit="kg" note={fromStart(now.weightKg - project.input.weightKg, 'kg')} />
             <Row label="체지방" value={pct1(now.bfPct)} unit="%" note={fromStart(now.bfPct - startBf, '%p')} />
           </View>
-          <PressableScale style={s.link} onPress={() => router.push('/project/checkin')}
-            accessibilityLabel={due ? '체크인하기' : goNext ? linkTxt : t('진행률 보기, 다음 체크인 {dueIn}일 뒤', { dueIn: prog.dueIn })}>
+          <PressableScale style={s.link} onPress={() => router.push(stopped && !pro ? '/subscribe' : '/project/checkin')}
+            accessibilityLabel={stopped ? linkTxt : due ? '체크인하기' : goNext ? linkTxt : t('진행률 보기, 다음 체크인 {dueIn}일 뒤', { dueIn: prog.dueIn })}>
             {/* 기간이 끝나면 체크인 안내 대신 다음 몸으로(12/21 검수 S1-2 · S3-7 → 12/23: '끝났어요'만 있고 다음 할 일이 없었다) */}
-            <Text style={[s.linkTxt, goNext && s.linkGo]}>{linkTxt}</Text>
+            <Text style={[s.linkTxt, (goNext || stopped) && s.linkGo]}>{linkTxt}</Text>
             <Ionicons name="chevron-forward" size={15} color={colors.muted} />
           </PressableScale>
         </View>

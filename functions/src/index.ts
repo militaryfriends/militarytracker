@@ -63,6 +63,8 @@ setGlobalOptions({ region: 'asia-northeast3', maxInstances: 10 });
 export {
   subStatus, subStartTrial, subRedeemPromo, subGrant, subApplyReceipt, accountDelete,
 } from './subscription';
+// 프로젝트 완주 보상 — serverConfig/reward 문서가 있어야 켜진다(기본 꺼짐)
+export { projectReward } from './reward';
 export { warmCallables } from './warm';
 export { otaNudge } from './otaNudge';
 

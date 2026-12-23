@@ -2638,5 +2638,18 @@
  "{weeks} · 이제 이 몸을 지켜요": "{weeks} · now keep this body",
  "목표 몸 도착 · 100%": "Goal body reached · 100%",
  "고정 구간이 끝나면": "After the hold period",
- "남은 기간은 지금 몸을 지키고, 그 뒤 지금 몸으로 다시 계산해서 이어 가요.": "Keep your current body for the rest of the period, then we recalculate from it and continue."
+ "남은 기간은 지금 몸을 지키고, 그 뒤 지금 몸으로 다시 계산해서 이어 가요.": "Keep your current body for the rest of the period, then we recalculate from it and continue.",
+ "오늘 체중 기록하기": "Log today's weight",
+ "보상을 받지 못했어요. 잠시 뒤 다시 해 주세요.": "Couldn't claim the reward. Please try again in a moment.",
+ "끝까지 하면 구독 {v} 무료 · 체크인 {have}/{need}": "Finish it: {v} of subscription free · check-ins {have}/{need}",
+ "{n}개월": "{n} mo",
+ "구독 {v} 무료": "{v} of subscription free",
+ "스토어 결제일에 반영하는 중이에요.": "We're applying it to your store billing date.",
+ "구독이 {date}까지 늘었어요.": "Your subscription now runs until {date}.",
+ "받았어요.": "Claimed.",
+ "완주 보상": "Completion reward",
+ "끝까지 하셨어요. 지금 쓰는 구독에 이어 붙여 드려요.": "You saw it through. We'll add it onto your current subscription.",
+ "완주 보상 받기": "Claim completion reward",
+ "받기": "Claim",
+ "완주 보상(구독 {v} 무료)은 체크인을 {need}번 이상 했을 때 드려요. 이번엔 {have}번이었어요.": "The completion reward ({v} of subscription free) needs {need} or more check-ins. This time you did {have}."
 }

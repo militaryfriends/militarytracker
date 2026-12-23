@@ -40,6 +40,7 @@ import { stableDocId } from '../../src/utils/merge';
 import { fetchActiveProject, fetchCheckins, fetchReport, saveCheckin } from '../../src/services/bodyService';
 import { localDate, saveWeight } from '../../src/services/workoutService';
 import { requestCheckinReport, SubscriptionRequired } from '../../src/services/aiService';
+import { claimReward, fetchReward, rewardLabel, type RewardStatus } from '../../src/services/reward';
 import { showAlert } from '../../src/utils/alert';
 import type { BodyReport, BodyReportBody, Checkin, CheckinResult, WeightRecord } from '../../src/types';
 import { useScreenSize } from '../../src/ui/screenSize';
@@ -75,6 +76,31 @@ export default function CheckinScreen() {
   const [fail, setFail] = useState<{ saved: boolean; msg: string } | null>(null);
   // 서버 체크인 목록을 받기 전엔 폼을 띄우지 않는다 — 다른 기기에서 이미 한 체크인을 또 할 수 있었다(12/21 검수 S2-5)
   const [loaded, setLoaded] = useState(false);
+  // 완주 보상(12/23 대표) — 서버가 켜져 있을 때만 값이 온다. 꺼져 있으면 null 이라 아무것도 안 보인다
+  const [reward, setReward] = useState<RewardStatus | null>(null);
+  const [claiming, setClaiming] = useState(false);
+  const patchUser = useAuthStore((st) => st.patchUser);
+  const projectId = project?.id;
+  useEffect(() => {
+    if (!user || !projectId || !pro) return;
+    let live = true;
+    fetchReward(projectId).then((r) => { if (live) setReward(r); });
+    return () => { live = false; };
+  }, [user, projectId, pro, checkins.length]);
+  async function claim() {
+    if (!projectId || claiming) return;
+    setClaiming(true);
+    try {
+      const out = await claimReward(projectId);
+      setReward(out.status);
+      if (out.sub) patchUser({ sub: out.sub });
+      haptic.success();
+    } catch {
+      showAlert('오류', tx('보상을 받지 못했어요. 잠시 뒤 다시 해 주세요.'));
+    } finally {
+      setClaiming(false);
+    }
+  }
 
   // 체크인 목록 · 마지막 리포트 — 화면을 열 때 한 번
   useEffect(() => {
@@ -330,6 +356,13 @@ export default function CheckinScreen() {
               <Text style={s.nextTxt}>{now.reached && !now.nextReady
                 ? '남은 기간은 이 몸을 지키는 구간이에요. 주에 한 번 체중을 기록해 주세요.'
                 : '그동안 주에 한 번 체중을 기록하면 "지금" 몸이 따라 바뀌어요.'}</Text>
+              {reward && !reward.given && reward.why === 'running' ? (
+                <Text style={s.rewardHint}>{tx('끝까지 하면 구독 {v} 무료 · 체크인 {have}/{need}', { v: rewardText(reward.days), have: Math.min(reward.have, reward.need), need: reward.need })}</Text>
+              ) : null}
+              <PressableScale style={s.weigh} onPress={() => router.push('/tabs/my?weigh=1')} accessibilityRole="button"
+                accessibilityLabel={tx('오늘 체중 기록하기')}>
+                <Text style={s.weighTxt}>오늘 체중 기록하기</Text>
+              </PressableScale>
             </View>
           )}
 
@@ -340,6 +373,7 @@ export default function CheckinScreen() {
               <Text style={s.doneKicker}>{now.reached ? '프로젝트 완료' : '프로젝트 기간 끝'}</Text>
               <Text style={s.nextBig}>{now.reached ? '목표 몸에 도착했어요' : tx('목표 몸까지 {pct}%에서 끝났어요', { pct: now.pct })}</Text>
               <Text style={s.endNum}>{changeLine}</Text>
+              {reward ? <RewardRow r={reward} busy={claiming} onClaim={claim} /> : null}
               {now.reached ? (
                 <NextBody project={project} width={innerW} ready reached bare from={{ weightKg: nowKg, bfPct: now.nowComp.bfPct }} />
               ) : null}
@@ -426,8 +460,10 @@ function ResultCard({ r, ended, changeLine }: { r: ResultView; ended: boolean; c
     );
   }
   const statusText = r.fast ? TOO_FAST_TEXT : STATUS_TEXT[r.status];
-  // 도착 순간 — 판정 문구 자리에 '목표 몸에 도착했어요' + 시작 → 지금. 너무 빠른 감량이면 그 경고가 먼저다(가리지 않는다)
-  const arrivedHead = r.arrived && !r.fast;
+  // 도착 순간 — 판정 문구 자리에 '목표 몸에 도착했어요' + 시작 → 지금.
+  // 너무 빠른 감량으로 닿았으면 경고를 가리지 않고 바로 아래 줄에 둔다(12/24: 딱지 '목표 몸 도착' 밑에 제목 '속도가 너무 빨라요'가 와서 엇갈렸다)
+  const arrivedHead = r.arrived;
+  const fastUnder = arrivedHead && r.fast;
   return (
     <View style={s.result}>
       {r.arrived ? <Text style={s.doneKicker}>목표 몸 도착</Text> : r.cellChanged ? <Text style={s.changed}>한 단계 변했어요</Text> : null}
@@ -442,7 +478,7 @@ function ResultCard({ r, ended, changeLine }: { r: ResultView; ended: boolean; c
         </Text>
       ) : null}
       {/* 너무 빠른 감량인데 서버가 그 판정을 모르면(예전 서버) 서버 글(칭찬일 수 있다) 대신 앱의 안내 */}
-      <ReportBody r={r.fast && r.tooFast !== true ? TOO_FAST_GUIDE : r.report} statusText={statusText} noNext={ended} />
+      <ReportBody r={r.fast && r.tooFast !== true ? TOO_FAST_GUIDE : r.report} statusText={fastUnder ? undefined : statusText} noNext={ended} />
     </View>
   );
 }
@@ -468,6 +504,57 @@ function ReportBody({ r, statusText, noNext }: { r: BodyReportBody; statusText?:
       ) : null}
     </View>
   );
+}
+
+/** 30일 → '1개월', 45일 → '45일' */
+function rewardText(days: number): string {
+  const v = rewardLabel(days);
+  return v.unit === 'month' ? tx('{n}개월', { n: v.n }) : tx('{n}일', { n: v.n });
+}
+
+/**
+ * 완주 보상 한 줄(기간이 끝난 카드 안) — 받을 수 있으면 '받기', 받았으면 받은 내용, 조건이 모자라면 이유 한 줄.
+ * 큰 버튼(다음 몸)은 그대로 하나다 — 이쪽은 테두리 버튼으로 작게 둔다.
+ */
+function RewardRow({ r, busy, onClaim }: { r: RewardStatus; busy: boolean; onClaim: () => void }) {
+  const what = tx('구독 {v} 무료', { v: rewardText(r.given?.days ?? r.days) });
+  if (r.given) {
+    const g = r.given;
+    const sub = g.mode === 'store_pending' ? tx('스토어 결제일에 반영하는 중이에요.')
+      : g.mode === 'extended' && g.expiresAt ? tx('구독이 {date}까지 늘었어요.', { date: dashDate(g.expiresAt.slice(0, 10)) })
+        : tx('받았어요.');
+    return (
+      <View style={s.reward}>
+        <View style={{ flex: 1 }}>
+          <Text style={s.rewardKicker}>완주 보상</Text>
+          <Text style={s.rewardBig}>{what}</Text>
+          <Text style={s.rewardSub}>{sub}</Text>
+        </View>
+      </View>
+    );
+  }
+  if (r.ok) {
+    return (
+      <View style={s.reward}>
+        <View style={{ flex: 1 }}>
+          <Text style={s.rewardKicker}>완주 보상</Text>
+          <Text style={s.rewardBig}>{what}</Text>
+          <Text style={s.rewardSub}>끝까지 하셨어요. 지금 쓰는 구독에 이어 붙여 드려요.</Text>
+        </View>
+        <PressableScale style={s.rewardBtn} onPress={onClaim} disabled={busy} accessibilityRole="button" accessibilityLabel={tx('완주 보상 받기')}>
+          {busy ? <ActivityIndicator color={colors.ink} /> : <Text style={s.rewardBtnTxt}>받기</Text>}
+        </PressableScale>
+      </View>
+    );
+  }
+  if (r.why === 'checkins' || r.why === 'left') {
+    return (
+      <View style={s.reward}>
+        <Text style={[s.rewardSub, { flex: 1, marginTop: 0 }]}>{tx('완주 보상(구독 {v} 무료)은 체크인을 {need}번 이상 했을 때 드려요. 이번엔 {have}번이었어요.', { v: rewardText(r.days), need: r.need, have: r.have })}</Text>
+      </View>
+    );
+  }
+  return null;
 }
 
 const s = themed(() => StyleSheet.create({
@@ -502,6 +589,15 @@ const s = themed(() => StyleSheet.create({
   doneKicker: { fontSize: 12, fontWeight: '800', color: colors.redText, marginBottom: 6 },
   endNum: { fontSize: 14, fontWeight: '700', color: colors.ink, marginTop: 8, fontVariant: ['tabular-nums'] },
   endHint: { fontSize: 12, color: colors.muted, marginTop: 10, lineHeight: 17, textAlign: 'center' },
+  weigh: { marginTop: 12, alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.panel2 },
+  weighTxt: { fontSize: 13.5, fontWeight: '700', color: colors.ink },
+  rewardHint: { fontSize: 12.5, color: colors.ink, marginTop: 8, fontWeight: '600' },
+  reward: { marginTop: 14, paddingTop: 14, borderTopWidth: 1, borderTopColor: colors.line, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  rewardKicker: { fontSize: 12, fontWeight: '800', color: colors.redText },
+  rewardBig: { fontSize: 16, fontWeight: '800', color: colors.ink, marginTop: 3 },
+  rewardSub: { fontSize: 12, color: colors.muted, marginTop: 3, lineHeight: 17 },
+  rewardBtn: { minHeight: 44, minWidth: 76, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, borderColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
+  rewardBtnTxt: { fontSize: 13.5, fontWeight: '800', color: colors.ink },
   paused: { marginTop: 14, backgroundColor: colors.panel, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.line2, gap: 8 },
   pausedTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
   pausedTxt: { fontSize: 12.5, color: colors.muted, lineHeight: 19 },
