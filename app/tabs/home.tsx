@@ -164,7 +164,7 @@ export default function HomeScreen() {
   const guide = picked?.guide;
   const dateLine = fmtDate(new Date(), { month: 'long', day: 'numeric' });
   // 감량 방식이면 유산소 한 줄(2026-12-05) — 체크 칸 수(2)는 그대로, 보러 가는 줄
-  const cRec = cardioRec(profile);
+  const cRec = cardioRec(profile, project);
   const cardioToday = logs.filter((l) => l.date === todayStr && l.dayIdx === CARDIO_DAY_IDX)
     .reduce((a, l) => a + l.durationSec, 0);
 

@@ -21,12 +21,13 @@ import { t } from '../i18n';
 /**
  * 근비대는 실패에 가까울수록 유리하나, 고중량 컴파운드에서 실패까지 가는 것은
  * 피로 대비 이득이 낮고 부상 위험이 크다. 종목 성격에 따라 범위를 나눈다.
+ * rir = 이 사람 레벨의 처방(prescription) 여유 횟수 — 설명 글의 숫자가 화면의 '세트마다 N회 여유'와 같게(12/24).
  */
-export function rirFor(e: Exercise): { range: string; note: string } {
+export function rirFor(e: Exercise, rir = 2): { range: string; note: string } {
   if (e.rest >= 120) {
     return {
       range: '1~3 RIR',
-      note: '고중량 다관절 종목 — 실패 직전까지 가지 말고 2회 정도 남기세요. 자세가 무너지는 시점이 곧 한계입니다.',
+      note: t('고중량 다관절 종목 — 실패 직전까지 가지 말고 {rir}회 정도 남기세요. 자세가 무너지는 시점이 곧 한계입니다.', { rir }),
     };
   }
   if (e.ppl === 'core' || e.r.includes('초')) {
@@ -37,7 +38,10 @@ export function rirFor(e: Exercise): { range: string; note: string } {
   }
   return {
     range: '0~2 RIR',
-    note: '고립 종목은 실패에 가깝게 가도 회복 부담이 적습니다. 마지막 세트는 한계까지 밀어도 좋습니다.',
+    // 입문(여유 3회)에게 '한계까지 밀어도 좋다'는 위 줄과 반대 말이다 — 지금 남길 횟수를 먼저
+    note: rir >= 3
+      ? t('고립 종목은 회복 부담이 적은 편입니다. 지금은 동작을 익히는 단계라 {rir}회 정도 남기고, 익숙해지면 마지막 세트는 한계 가까이 가도 좋습니다.', { rir })
+      : '고립 종목은 실패에 가깝게 가도 회복 부담이 적습니다. 마지막 세트는 한계까지 밀어도 좋습니다.',
   };
 }
 
