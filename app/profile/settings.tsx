@@ -479,7 +479,7 @@ function AiConsentRow() {
     <View style={s.consentRow}>
       <View style={{ flex: 1 }}>
         <Text style={s.setTitle}>AI 기능 데이터 전송 동의</Text>
-        <Text style={s.setSub}>AI 플랜 · 식단 · 코치 · 체크인 리포트에 신체 · 운동 정보와 질문을 Anthropic(미국)으로 보냅니다. 끄면 AI 없이 기본 구성으로 씁니다.</Text>
+        <Text style={s.setSub}>AI 플랜 · 식단 · 코치 · 체크인 리포트에 신체 · 운동 정보와 질문을 외부 AI 서비스(미국)로 보냅니다. 끄면 AI 없이 기본 구성으로 씁니다.</Text>
       </View>
       <Switch
         value={on}

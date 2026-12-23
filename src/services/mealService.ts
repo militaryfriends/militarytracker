@@ -31,7 +31,7 @@ const TIMEOUT_MS = 58_000;
 const KEY = (uid: string) => `mt-photo-consent-v1:${uid}`;
 
 export const photoConsentText = () =>
-  t('고른 음식 사진이 Anthropic(미국, AI 서비스 제공사)으로 전송되어 음식 이름과 양을 어림하는 데에만 쓰입니다.\n\n사진은 저장하지 않으며, 기록에는 확인한 음식 · 양 · 칼로리만 남습니다. 칼로리는 사진으로 어림한 추정값이에요.');
+  t('고른 음식 사진이 외부 AI 서비스(미국)로 전송되어 음식 이름과 양을 어림하는 데에만 쓰입니다.\n\n사진은 저장하지 않으며, 기록에는 확인한 음식 · 양 · 칼로리만 남습니다. 칼로리는 사진으로 어림한 추정값이에요.');
 
 export async function askPhotoConsent(): Promise<boolean> {
   const uid = auth.currentUser?.uid;

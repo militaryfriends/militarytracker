@@ -14,7 +14,7 @@
  *  '원하는 체형' 고르기는 없다 — 목표는 결과를 본 뒤 카드에서 고른다.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { BackHandler, Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import type { ScrollViewInstance } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -47,6 +47,7 @@ import { coachTone, setCoachTone, type CoachTone } from '../../stores/coachTone'
 const BASE_PATH: StepKey[] = ['basic', 'body', 'level', 'place', 'equip', 'days', 'food', 'focus'];
 /** 이보다 오래된 답은 이어 쓰지 않는다 — 체중이 달라졌을 수 있다 */
 const SAVE_TTL_MS = 7 * 86_400_000;
+const MARK = require('../../../assets/brand/m-mark.png');
 const TYPING_MS = 600;
 
 export type FlowMode = 'first' | 'redo' | 'restart';
@@ -470,7 +471,8 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
           <View style={c.ringBox} accessibilityRole="progressbar" accessibilityLabel={tx('{pct}% 진행', { pct })}
             accessibilityValue={{ min: 0, max: 100, now: pct }}>
             <ProgressRing size={52} stroke={4} progress={idx / total} color={colors.red} />
-            <View style={c.ringIn}><Text style={c.coachMark}>밀프</Text></View>
+            {/* 가운데는 로고(12/23 대표 — 줄임말 글자 대신). 흰 M 그림에 모드 글자색을 입힌다 */}
+            <View style={c.ringIn}><Image source={MARK} style={[c.coachMark, { tintColor: colors.ink }]} resizeMode="contain" accessible={false} /></View>
           </View>
           <Text style={c.pct}>{pct}%</Text>
         </View>
@@ -571,7 +573,7 @@ const c = themed(() => StyleSheet.create({
   close: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   ringBox: { width: 52, height: 52, alignItems: 'center', justifyContent: 'center' },
   ringIn: { position: 'absolute', width: 40, height: 40, borderRadius: 20, backgroundColor: colors.panel2, alignItems: 'center', justifyContent: 'center' },
-  coachMark: { fontSize: 11.5, fontWeight: '800', color: colors.ink },
+  coachMark: { width: 34, height: 34 },
   pct: { width: 40, textAlign: 'right', fontSize: 12.5, fontWeight: '700', color: colors.muted },
   chat: { paddingHorizontal: 18, paddingTop: 8, paddingBottom: 24, gap: 2 },
   coachRow: { flexDirection: 'row', marginTop: 8 },

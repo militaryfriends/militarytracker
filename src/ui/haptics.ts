@@ -8,7 +8,7 @@
  *  warn     세션 버리기 · 삭제 확인 · 잠긴(Pro) 기능 누름
  *  error    입력 검증 실패 · 저장 실패
  *
- * MY › 화면 › '누를 때 진동' 으로 끈다 (AsyncStorage 'mt-haptics').
+ * 기본은 끔(12/23 대표) — MY › 화면 › '누를 때 진동' 으로 켠다 (AsyncStorage 'mt-haptics', 규칙은 hapticsPref.ts).
  * 휴식 끝 알림(SessionPlayer 의 긴 Vibration 패턴)은 여기에 속하지 않는다 — 폰이 벤치 위에 있어도 알아채야 해서 끄지 않는다.
  * 웹은 아무 일도 하지 않는다.
  */
@@ -16,10 +16,11 @@ import { useLayoutEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { HAPTICS_DEFAULT_ON, hapticsOnFromSaved } from './hapticsPref';
 
 export const HAPTICS_STORAGE_KEY = 'mt-haptics';
 
-let enabled = true;
+let enabled = HAPTICS_DEFAULT_ON;
 const listeners = new Set<(on: boolean) => void>();
 
 function run(fn: () => Promise<void>) {
@@ -49,9 +50,9 @@ export function setHapticsEnabled(on: boolean, remember = true) {
 export async function restoreHaptics(): Promise<void> {
   try {
     const v = await AsyncStorage.getItem(HAPTICS_STORAGE_KEY);
-    if (v === 'off') setHapticsEnabled(false, false);
+    setHapticsEnabled(hapticsOnFromSaved(v), false);
   } catch {
-    /* 기본값 켬 */
+    /* 기본값 끔 */
   }
 }
 
