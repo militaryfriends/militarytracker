@@ -23,7 +23,7 @@ const ROWS: (PadKey | 'close' | null)[][] = [
 const REPEAT_MS = 110;
 
 export function SetPad({
-  field, steps, setDone, lastCell, onKey, onStep, onNext, onDone, onClose,
+  field, steps, setDone, lastCell, nextFirst, onKey, onStep, onNext, onDone, onClose,
 }: {
   field: PadField;
   steps: number[];
@@ -31,6 +31,8 @@ export function SetPad({
   setDone: boolean;
   /** 마지막 세트의 횟수 칸 — [다음]이 갈 곳이 없어 흐리게 */
   lastCell: boolean;
+  /** 다음 칸(횟수)이 아직 비었다 — 빨간 큰 키가 '세트 완료'가 아니라 '다음'이 된다(굴림자 SetWheel 과 같다) */
+  nextFirst?: boolean;
   onKey: (k: PadKey) => void;
   onStep: (d: number) => void;
   onNext: () => void;
@@ -93,11 +95,19 @@ export function SetPad({
             accessibilityRole="button" accessibilityLabel={tx('다음 칸')} accessibilityState={{ disabled: lastCell }}>
             <Text style={p.sideTxt} maxFontSizeMultiplier={1.2}>다음</Text>
           </PressableScale>
-          <PressableScale haptic={false} style={[p.sideKey, p.keyDone]} onPress={onDone}
-            accessibilityRole="button" accessibilityLabel={setDone ? tx('확인') : tx('세트 완료')}>
-            {setDone ? null : <Ionicons name="checkmark" size={20} color={colors.onRed} />}
-            <Text style={p.doneTxt} maxFontSizeMultiplier={1.2}>{setDone ? '확인' : '세트 완료'}</Text>
-          </PressableScale>
+          {nextFirst && !lastCell && !setDone ? (
+            <PressableScale haptic="select" style={[p.sideKey, p.keyDone]} onPress={onNext}
+              accessibilityRole="button" accessibilityLabel={tx('다음 칸')}>
+              <Ionicons name="arrow-forward" size={20} color={colors.onRed} />
+              <Text style={p.doneTxt} maxFontSizeMultiplier={1.2}>다음</Text>
+            </PressableScale>
+          ) : (
+            <PressableScale haptic={false} style={[p.sideKey, p.keyDone]} onPress={onDone}
+              accessibilityRole="button" accessibilityLabel={setDone ? tx('확인') : tx('세트 완료')}>
+              {setDone ? null : <Ionicons name="checkmark" size={20} color={colors.onRed} />}
+              <Text style={p.doneTxt} maxFontSizeMultiplier={1.2}>{setDone ? '확인' : '세트 완료'}</Text>
+            </PressableScale>
+          )}
         </View>
       </View>
     </View>
