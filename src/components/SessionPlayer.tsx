@@ -3,7 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, TextInput, StyleSheet, ScrollView, FlatList,
-  Vibration, Platform, ActivityIndicator, KeyboardAvoidingView, Keyboard, PanResponder,
+  Vibration, Platform, ActivityIndicator, KeyboardAvoidingView, Keyboard, PanResponder, Modal,
 } from 'react-native';
 import { Text } from './Text';
 import type { ScrollViewInstance, TextInputInstance } from 'react-native';
@@ -26,6 +26,7 @@ import { cancelRestAlert, scheduleRestAlert } from '../services/reminders';
 import { ProgressRing } from '../ui/ProgressRing';
 import { useScreenSize } from '../ui/screenSize';
 import { t as tx } from '../i18n';
+import { REST_CHOICES, recommendedRest, restSecFor, setRestAll, setRestFor, useRestPrefs } from '../stores/restPrefs';
 
 /** 휴식 종료 알림 — 네이티브는 진동, 웹은 지원 브라우저에서만 */
 function buzz() {
@@ -71,8 +72,10 @@ function SetCheck({ done, now, label, onPress, onLongPress }: {
       accessibilityRole="checkbox" accessibilityState={{ checked: done }}
       accessibilityLabel={label} accessibilityHint={tx('길게 누르면 세트를 삭제합니다')}>
       <Animated.View style={[s.ck, done && s.ckDone, now && s.ckNow, anim]}>
-        {done || now
-          ? <Ionicons name="checkmark" size={18} color={(StyleSheet.flatten([s.ckTxt, done && s.ckTxtDone, now && s.ckTxtNow])?.color as string)} />
+        {done
+          ? <Ionicons name="checkmark" size={18} color={(StyleSheet.flatten([s.ckTxt, s.ckTxtDone])?.color as string)} />
+          // 지금 할 세트는 '완료' 글자로 — 체크 모양만으로는 눌러야 한다는 걸 몰랐다(12/23)
+          : now ? <Text style={s.ckNowTxt} maxFontSizeMultiplier={1.2}>완료</Text>
           : <View style={s.ckDot} />}
       </Animated.View>
     </PressableScale>
@@ -126,6 +129,9 @@ export default function SessionPlayer() {
 
   // 원형 휴식 타이머의 전체 길이 — 휴식이 시작될 때(+15초로 늘리면 그만큼) 잡는다
   const restTotal = useRef(0);
+  const restPrefs = useRestPrefs();
+  const [restEdit, setRestEdit] = useState(false);
+  const [plusW, setPlusW] = useState<Record<string, boolean>>({});
   /**
    * 시트 올리기 — 손가락을 따라 움직이고, 놓으면 가까운 자리(영상 펼침 0 · 세트 칸 올림 1)로 스프링처럼 붙는다.
    *  · 끌 수 있는 자리: 영상, 손잡이, 휴식 칸(시트 윗부분 전체). 손잡이는 눌러도 오르내린다.
@@ -281,6 +287,15 @@ export default function SessionPlayer() {
   const last = lastSetsOf(logs, cur.id);
   const usedKey = session.data.map((x) => x.id).join(',');
   const rx = e ? prescription(e, lv) : null;
+  // 맨몸 종목(푸시업 · 딥스 · 플랭크 …)은 무게 칸을 숨긴다 — 횟수만 적으면 된다(12/23). 중량을 달고 하면 '+ 중량 추가'로 연다.
+  // 지난 기록이나 이번 세트에 무게가 있으면 처음부터 보인다
+  const bwOnly = !!e && e.eq.length === 1 && e.eq[0] === 'bw';
+  const hasW = cur.sets.some((x) => x.w.trim()) || !!last?.detail.some((x) => x.w > 0);
+  const showW = !bwOnly || hasW || !!plusW[cur.id];
+  // 버티는 종목(플랭크 '30-60초')은 횟수 대신 초
+  const timed = /초$/.test(rx?.reps ?? e?.r ?? '');
+  const repUnit = timed ? '초' : '회';
+  const restSec = restSecFor(cur.id, restPrefs);
 
   /**
    * ✓ — 빈 칸은 지난 기록(placeholder)으로 채우고 완료한다.
@@ -534,7 +549,13 @@ export default function SessionPlayer() {
                 <Text style={s.restLabel}>세트</Text>
                 <Text style={s.restTime} maxFontSizeMultiplier={1.2}>{completedSets}/{cur.sets.length}</Text>
               </View>
-              <Text style={s.restHint}>{tx('세트를 완료하면 {v}초 휴식이 시작됩니다', { v: rx?.rest ?? 75 })}</Text>
+              <View style={s.restRight}>
+                <Text style={s.restHint} numberOfLines={2}>{completedSets === 0 ? "한 세트 하고 '완료'를 누르면 쉬는 시간이 시작돼요" : "다음 세트를 하고 '완료'를 눌러 주세요"}</Text>
+                <PressableScale style={s.restSet} hitSlop={6} onPress={() => setRestEdit(true)} accessibilityRole="button" accessibilityLabel={tx('휴식 시간 바꾸기, 지금 {v}초', { v: restSec })}>
+                  <Ionicons name="timer-outline" size={13} color={colors.ink} />
+                  <Text style={s.restSetTxt}>{tx('휴식 {v}초 · 바꾸기', { v: restSec })}</Text>
+                </PressableScale>
+              </View>
             </>
           )}
         </View>
@@ -565,7 +586,13 @@ export default function SessionPlayer() {
               <Text style={s.lastEmpty}>이 종목의 첫 기록입니다</Text>
             )}
           </View>
-          <Text style={s.sheetTitle}>세트 기록 · 체크를 길게 눌러 삭제</Text>
+          {/* 칸 이름 — 어디에 무엇을 넣는지 보이게(12/23). 숫자를 안 넣고 '완료'만 눌러도 된다 */}
+          <View style={s.colHead}>
+            <Text style={[s.colTxt, s.colNum]}> </Text>
+            {showW ? <><Text style={[s.colTxt, s.colFlex]}>무게(kg)</Text><Text style={s.setX}> </Text></> : null}
+            <Text style={[s.colTxt, s.colFlex]}>{timed ? '시간(초)' : '횟수'}</Text>
+            <Text style={[s.colTxt, s.colCk]}>완료</Text>
+          </View>
           {cur.sets.map((st, si) => {
             const ref = last?.detail[si];
             // 지난 기록이 없으면 방금 끝낸 앞 세트 값을 흐리게 보여 준다(✓ 만 누르면 그 값으로 완료)
@@ -576,6 +603,7 @@ export default function SessionPlayer() {
             return (
               <View key={si} style={[s.setRow, now && s.setRowNow]} onLayout={(ev) => { rowY.current[si] = ev.nativeEvent.layout.y; }}>
                 <Text style={[s.setNum, st.done && s.setNumDone, now && s.setNumNow]} maxFontSizeMultiplier={1.3}>{si + 1}</Text>
+                {showW ? (<>
                 <TextInput
                   ref={(r) => { inputRefs.current[`${si}-w`] = r; }}
                   style={[s.setInput, st.done && s.setInputDone]}
@@ -592,10 +620,11 @@ export default function SessionPlayer() {
                   accessibilityLabel={tx('{v}세트 무게', { v: si + 1 })}
                 />
                 <Text style={s.setX}>×</Text>
+                </>) : null}
                 <TextInput
                   ref={(r) => { inputRefs.current[`${si}-r`] = r; }}
                   style={[s.setInput, st.done && s.setInputDone]}
-                  placeholder={ref ? String(ref.r) : carry?.r.trim() ? carry.r.trim() : targetReps(rx?.reps ?? '') || '회'}
+                  placeholder={ref ? String(ref.r) : carry?.r.trim() ? carry.r.trim() : targetReps(rx?.reps ?? '') || repUnit}
                   placeholderTextColor={colors.placeholder}
                   keyboardType="numeric"
                   value={st.r}
@@ -605,15 +634,23 @@ export default function SessionPlayer() {
                   blurOnSubmit={isLastRow}
                   onSubmitEditing={() => { if (!isLastRow) focusNext(si, 'r'); }}
                   onFocus={() => showRow(si)}
-                  accessibilityLabel={tx('{v}세트 횟수', { v: si + 1 })}
+                  accessibilityLabel={timed ? tx('{v}세트 시간(초)', { v: si + 1 }) : tx('{v}세트 횟수', { v: si + 1 })}
                 />
                 <SetCheck done={st.done} now={now} label={tx('{v}세트 완료', { v: si + 1 })} onPress={() => handleToggle(si)} onLongPress={() => handleRemove(si)} />
               </View>
             );
           })}
-          <PressableScale style={s.addSet} onPress={addSet} accessibilityRole="button">
-            <Text style={s.addSetTxt}>+ 세트 추가</Text>
-          </PressableScale>
+          <View style={s.addRow}>
+            <PressableScale style={s.addSet} onPress={addSet} accessibilityRole="button">
+              <Text style={s.addSetTxt}>+ 세트 추가</Text>
+            </PressableScale>
+            {bwOnly && !showW ? (
+              <PressableScale style={s.addSet} onPress={() => setPlusW((m) => ({ ...m, [cur.id]: true }))} accessibilityRole="button">
+                <Text style={s.addSetTxt}>+ 중량 추가</Text>
+              </PressableScale>
+            ) : null}
+          </View>
+          <Text style={s.rowHint}>{showW ? "숫자는 비워 두고 '완료'만 눌러도 돼요. 완료 칸을 길게 누르면 그 세트를 지워요." : "맨몸 종목이라 횟수만 적어요. 완료 칸을 길게 누르면 그 세트를 지워요."}</Text>
         </ScrollView>
 
         <View style={[s.navRow, kb && s.gone]}>
@@ -644,6 +681,33 @@ export default function SessionPlayer() {
         </View>
       </View>
       </KeyboardAvoidingView>
+
+      {/* 휴식 시간 직접 정하기(12/23) — 이 종목만 또는 모든 종목 */}
+      <Modal visible={restEdit} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setRestEdit(false)}>
+        <PressableScale haptic={false} scaleTo={1} style={s.rpDim} onPress={() => setRestEdit(false)} accessibilityLabel={tx('닫기')}>
+          <PressableScale haptic={false} scaleTo={1} style={[s.rpCard, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]} onPress={() => {}}>
+            <Text style={s.rpTitle}>세트 사이 휴식 시간</Text>
+            <Text style={s.rpSub}>{tx('{name} · 권장 {v}초', { name: e?.n ?? '', v: recommendedRest(cur.id) })}</Text>
+            <View style={s.rpChips}>
+              {REST_CHOICES.map((sec) => (
+                <PressableScale key={sec} haptic="select" style={[s.rpChip, restSec === sec && s.rpChipOn]} onPress={() => setRestFor(cur.id, sec)}
+                  accessibilityRole="radio" accessibilityState={{ selected: restSec === sec }}>
+                  <Text style={[s.rpChipTxt, restSec === sec && s.rpChipTxtOn]}>{sec >= 60 && sec % 60 === 0 ? tx('{m}분', { m: sec / 60 }) : sec > 60 ? tx('{m}분 {s}초', { m: Math.floor(sec / 60), s: sec % 60 }) : tx('{s}초', { s: sec })}</Text>
+                </PressableScale>
+              ))}
+            </View>
+            <PressableScale style={s.rpRow} onPress={() => { setRestAll(restSec); setRestEdit(false); }} accessibilityRole="button">
+              <Text style={s.rpRowTxt}>{tx('모든 종목을 {v}초로', { v: restSec })}</Text>
+            </PressableScale>
+            <PressableScale style={s.rpRow} onPress={() => { setRestAll(null); setRestEdit(false); }} accessibilityRole="button">
+              <Text style={s.rpRowTxt}>종목마다 권장 시간으로 되돌리기</Text>
+            </PressableScale>
+            <PressableScale style={s.rpDone} onPress={() => setRestEdit(false)} accessibilityRole="button">
+              <Text style={s.rpDoneTxt}>확인</Text>
+            </PressableScale>
+          </PressableScale>
+        </PressableScale>
+      </Modal>
 
       {picker && (
         <ExercisePicker
@@ -856,7 +920,31 @@ const s = themed(() => StyleSheet.create({
   ringWrap: { width: 52, height: 52 },
   restLabel: { fontSize: 12, color: colors.muted },
   restTime: { fontFamily: FONT.num, fontSize: 30, lineHeight: 32, color: colors.ink },
-  restHint: { fontSize: 11, color: colors.muted, flexShrink: 1, textAlign: 'right' },
+  restHint: { fontSize: 11, color: colors.muted, flexShrink: 1, textAlign: 'right', lineHeight: 15 },
+  restRight: { flex: 1, alignItems: 'flex-end', gap: 5 },
+  restSet: { flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderColor: colors.line2, borderRadius: 14, paddingHorizontal: 10, minHeight: 28 },
+  restSetTxt: { fontSize: 12, fontWeight: '700', color: colors.ink },
+  colHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2 },
+  colTxt: { fontSize: 10.5, fontWeight: '700', color: colors.muted, textAlign: 'center' },
+  colNum: { width: 18, textAlign: 'right' },
+  colFlex: { flex: 1 },
+  colCk: { width: 56 },
+  addRow: { flexDirection: 'row', justifyContent: 'center', gap: 18 },
+  rowHint: { fontSize: 11, color: colors.muted, textAlign: 'center', lineHeight: 16 },
+  ckNowTxt: { fontSize: 13, fontWeight: '800', color: colors.ink },
+  rpDim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
+  rpCard: { backgroundColor: colors.panel, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: 22, paddingHorizontal: 20 },
+  rpTitle: { fontSize: 17, fontWeight: '800', color: colors.ink },
+  rpSub: { fontSize: 12.5, color: colors.muted, marginTop: 4 },
+  rpChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 16, marginBottom: 8 },
+  rpChip: { minWidth: 64, minHeight: 42, paddingHorizontal: 12, borderRadius: 21, borderWidth: 1, borderColor: colors.line2, alignItems: 'center', justifyContent: 'center' },
+  rpChipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  rpChipTxt: { fontSize: 14, fontWeight: '700', color: colors.mid },
+  rpChipTxtOn: { color: colors.bg },
+  rpRow: { minHeight: 44, justifyContent: 'center' },
+  rpRowTxt: { fontSize: 14, fontWeight: '600', color: colors.ink, textDecorationLine: 'underline' },
+  rpDone: { marginTop: 8, minHeight: 50, borderRadius: 16, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
+  rpDoneTxt: { fontSize: 15, fontWeight: '800', color: colors.bg },
   restBtns: { flexDirection: 'row', gap: 5, flexShrink: 1 },
   skipBtn: {
     borderWidth: 1, borderColor: colors.line2, borderRadius: 22, minHeight: 44,
@@ -886,7 +974,7 @@ const s = themed(() => StyleSheet.create({
   setInputDone: { borderColor: colors.line, color: colors.mid, backgroundColor: colors.panel },
   setX: { fontSize: 12, color: colors.muted },
   ck: {
-    width: 44, height: 44, borderRadius: 10,
+    width: 56, height: 44, borderRadius: 12,
     borderWidth: 1, borderColor: colors.line2,
     backgroundColor: colors.panel3,
     alignItems: 'center', justifyContent: 'center',

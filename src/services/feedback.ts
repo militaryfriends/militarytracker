@@ -39,7 +39,13 @@ export interface Feedback {
   status: FeedbackStatus;
   note?: string;
   updatedAt?: string;
+  /** 운영자 답글(12/23) — 보낸 사람의 '내가 보낸 의견'에 보인다. note 는 관리자 메모(앱에서는 관리자 화면에만) */
+  reply?: string;
+  repliedAt?: string;
+  /** 보낸 사람이 고친 시각 — 운영자가 확인하기 전(status 'new')에만 고칠 수 있다 */
+  editedAt?: string;
 }
+export const FEEDBACK_MAX_REPLY = 3000;
 
 export async function sendFeedback(input: {
   kind: FeedbackKind; text: string; photos: string[]; where?: string; name?: string;
@@ -69,6 +75,25 @@ export async function sendFeedback(input: {
   await withTimeout(setDoc(doc(db, 'feedback', id), body));
 }
 
+// ── 내가 보낸 의견(12/23) ────────────────────────────────
+
+/** 내가 보낸 의견 — 새 것부터. 색인 없이 되게 userId 로만 묻고 기기에서 정렬한다(규칙: 본인 것만 읽기) */
+export async function listMyFeedback(max = 50): Promise<Feedback[]> {
+  const user = auth.currentUser;
+  if (!user) return [];
+  const snap = await withTimeout(getDocs(query(collection(db, 'feedback'), where('userId', '==', user.uid), qLimit(max))));
+  return snap.docs
+    .map((d) => ({ id: d.id, ...(d.data() as Omit<Feedback, 'id'>) }))
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+}
+
+/** 내 의견 고치기 — 운영자가 확인하기 전(status 'new')에만(규칙도 같은 조건) */
+export async function editMyFeedback(id: string, patch: { kind: FeedbackKind; text: string }): Promise<void> {
+  await withTimeout(updateDoc(doc(db, 'feedback', id), {
+    kind: patch.kind, text: patch.text.trim().slice(0, FEEDBACK_MAX_TEXT), editedAt: new Date().toISOString(),
+  }));
+}
+
 // ── 관리자 ──────────────────────────────────────────────
 
 export async function listFeedback(max = 200): Promise<Feedback[]> {
@@ -84,9 +109,13 @@ export async function loadFeedbackPhotos(id: string): Promise<string[]> {
     .map((p) => p.data);
 }
 
-export async function updateFeedback(id: string, patch: { status?: FeedbackStatus; note?: string }): Promise<void> {
+export async function updateFeedback(id: string, patch: { status?: FeedbackStatus; note?: string; reply?: string }): Promise<void> {
   const by = auth.currentUser?.email ?? '';
+  const now = new Date().toISOString();
   await withTimeout(updateDoc(doc(db, 'feedback', id), {
-    ...patch, ...(patch.note !== undefined ? { note: patch.note.slice(0, 1000) } : {}), updatedAt: new Date().toISOString(), updatedBy: by.slice(0, 120),
+    ...patch,
+    ...(patch.note !== undefined ? { note: patch.note.slice(0, 1000) } : {}),
+    ...(patch.reply !== undefined ? { reply: patch.reply.trim().slice(0, FEEDBACK_MAX_REPLY), repliedAt: now } : {}),
+    updatedAt: now, updatedBy: by.slice(0, 120),
   }));
 }

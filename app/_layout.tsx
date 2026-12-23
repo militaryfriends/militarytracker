@@ -15,6 +15,7 @@ import { restoreHealth } from '../src/services/health';
 import { ConfettiLayer, FONT_ASSETS, restoreHaptics, PressableScale } from '../src/ui';
 import MobileFrame from '../src/components/MobileFrame';
 import { BootCurtain } from '../src/components/brand/BootCurtain';
+import { restoreRestPrefs } from '../src/stores/restPrefs';
 import { OtaUpdater } from '../src/components/OtaUpdater';
 import { StoreUpdate } from '../src/components/StoreUpdate';
 import { AlertHost } from '../src/components/AlertHost';
@@ -80,7 +81,7 @@ export default function RootLayout() {
   const ready = isInitialized && prefsReady;
 
   useEffect(() => {
-    Promise.allSettled([restoreThemePref(), restoreHaptics(), restoreNudgePrefs(), restoreLangPref(), restoreHealth(), restoreIntro(), restoreGuide(), restoreCoachTone()]).finally(() => setPrefsReady(true));
+    Promise.allSettled([restoreThemePref(), restoreHaptics(), restoreNudgePrefs(), restoreLangPref(), restoreHealth(), restoreIntro(), restoreGuide(), restoreCoachTone(), restoreRestPrefs()]).finally(() => setPrefsReady(true));
     // 숫자 글꼴 — 기다리지 않는다 (불러오기 전엔 시스템 글꼴). 파일 맨 위에서 부르면 웹 정적 렌더링이 깨진다
     Font.loadAsync(FONT_ASSETS).catch(() => {});
   }, []);
@@ -189,7 +190,8 @@ export default function RootLayout() {
         return;
       }
       // 온보딩 중에 구독 화면 · 내 변화 프로젝트(분석 O6~O8, 시작)를 띄울 수 있어야 하므로 예외로 둔다
-      if (root !== 'onboard' && root !== 'subscribe' && root !== 'project') router.replace('/onboard');
+      // 계산 근거 · 출처(/sources)도 연다 — 결과 화면의 '출처 보기'를 누르면 온보딩 처음으로 튕겼다(12/23)
+      if (root !== 'onboard' && root !== 'subscribe' && root !== 'project' && root !== 'sources') router.replace('/onboard');
       return;
     }
     // 로그인 + 온보딩 완료 상태에서 진입점/인증/온보딩 화면에 있으면 홈으로
@@ -213,15 +215,20 @@ export default function RootLayout() {
         <Stack.Screen name="welcome" options={{ animation: 'fade', contentStyle: { backgroundColor: D.bg } }} />
         <Stack.Screen name="app" />
         <Stack.Screen name="auth" options={{ animation: 'fade', contentStyle: { backgroundColor: D.bg } }} />
-        <Stack.Screen name="onboard" />
-        <Stack.Screen name="tabs" />
+        {/* 온보딩 · 탭 · 내 변화 프로젝트는 '밀어서 뒤로'를 끈다(12/23).
+            - 온보딩: 채팅 중 화면 끝을 밀면 처음으로 돌아갔다. 앞 질문은 위 '‹' 로 간다.
+            - 탭: 온보딩 직후 탭 아래에 남은 화면으로 돌아가졌다. 3D 몸을 돌리다가도 걸렸다.
+            - 프로젝트: 3D 몸 · 막대를 가로로 끌다 걸렸다. 안쪽 스택(app/project/_layout)의 gestureEnabled 는
+              그 화면이 안쪽 스택의 첫 화면일 때는 듣지 않는다 — 바깥(여기)에서 꺼야 한다. 모두 위 '뒤로' 버튼으로 나간다. */}
+        <Stack.Screen name="onboard" options={{ gestureEnabled: false }} />
+        <Stack.Screen name="tabs" options={{ gestureEnabled: false }} />
         <Stack.Screen name="routine" />
         <Stack.Screen name="exercise" />
         <Stack.Screen name="library" />
         <Stack.Screen name="history" />
         <Stack.Screen name="profile" />
         <Stack.Screen name="coach" />
-        <Stack.Screen name="project" />
+        <Stack.Screen name="project" options={{ gestureEnabled: false }} />
         <Stack.Screen name="embed" />
         <Stack.Screen name="browse" />
         <Stack.Screen name="sources" />

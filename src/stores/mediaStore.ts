@@ -11,7 +11,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import bundled from '../data/mediaManifest.json';
-import { MANIFEST_URL, MediaEntry } from '../data/media';
+import { MANIFEST_URL, MediaEntry, mediaIdOf } from '../data/media';
 
 export interface MediaManifest {
   /** ISO 시각 — 비교용 */
@@ -83,7 +83,7 @@ export const useMediaStore = create<MediaState>()(
 
 // ─── 훅 ────────────────────────────────────────────────────────────────────
 export const useMediaEntry = (id: string): MediaEntry | undefined =>
-  useMediaStore((s) => s.manifest.items[id]);
+  useMediaStore((s) => s.manifest.items[mediaIdOf(id)]);
 
 export const useMediaItems = (): Record<string, MediaEntry> =>
   useMediaStore((s) => s.manifest.items);

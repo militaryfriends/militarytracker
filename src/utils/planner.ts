@@ -1,5 +1,6 @@
 import { exById, exFilter, type Place } from '../data/exercises';
 import { canDo, kitOf } from '../data/equipment';
+import { mediaIdOf } from '../data/mediaAlias';
 import { DANGER, LUMBAR, WEEKLY_ONCE, allSlotIds, splitLabel, splitTemplates, type DayTemplate, type Slot } from '../data/planTemplates';
 import mediaSnapshot from '../data/mediaManifest.json';
 import { routineById } from '../data/routines';
@@ -34,20 +35,41 @@ export function planFromRoutine(routineId: string): Plan | null {
 // 무작위 생성은 쓰지 않는다: 레벨이 높을수록 변형 · 고난도 종목(길로틴 · 아처 · 플라이오)만 뽑히던 문제(10/31 피드백 3절).
 // 템플릿(src/data/planTemplates.ts)의 슬롯을 채운다. seed 를 주면 슬롯 안의 대체 종목으로 바꾼다('자동 재구성').
 
-const HAS_VIDEO: Set<string> = new Set(Object.keys((mediaSnapshot as { items?: Record<string, unknown> }).items ?? {}));
+const VIDEO_IDS: Set<string> = new Set(Object.keys((mediaSnapshot as { items?: Record<string, unknown> }).items ?? {}));
+/** 영상을 빌려 쓰는 종목(무릎 푸시업 → 푸시업)도 영상 있는 종목으로 본다 */
+const HAS_VIDEO = { has: (id: string): boolean => VIDEO_IDS.has(mediaIdOf(id)) };
+
+/**
+ * 쉬운 대체 종목을 먼저 권할 사람(12/23) — 입문이면서 여성이거나 BMI 27 이상.
+ * 운동 경험이 없는 사람에게 홈트 첫 종목으로 일반 푸시업이 나오면 한 개도 못 하고 그만둔다 → 무릎 · 인클라인 푸시업부터.
+ */
+export function easyOf(p: Pick<UserProfile, 'sex' | 'level' | 'height' | 'weight'>): boolean {
+  if ((p.level ?? 2) !== 1) return false;
+  if (p.sex === 'female') return true;
+  const h = Number(p.height) / 100;
+  const w = Number(p.weight);
+  return h > 0 && w > 0 && w / (h * h) >= 27;
+}
 
 /**
  * 이 슬롯에서 고를 수 있는 종목(장소 · 존재 · 위험 · 가진 기구) — 영상 있는 것이 앞.
  * 가진 기구로 슬롯 후보가 다 빠지면 같은 부위 대체 종목 — 단, 자동 루틴 템플릿 어딘가의 슬롯 후보인 종목 안에서만
  * (보여주기용 변형 종목은 자동 루틴에 들어가지 않는다는 원칙, planner.test.ts). 그래도 없으면 빈 목록 → 슬롯 생략.
  */
-export function slotCandidates(slot: Slot, level: 1 | 2 | 3, place: Place, kit?: Set<string>): string[] {
+export function slotCandidates(slot: Slot, level: 1 | 2 | 3, place: Place, kit?: Set<string>, easy = false): string[] {
   const base = level === 1 && slot.beginner ? slot.beginner : slot.opts;
   const usable = (id: string) => {
     const e = exById(id);
+    // 쉬운 대체를 권할 사람에게는 일반 푸시업 변형을 넣지 않고, 그 밖의 사람에게는 쉬운 전용 종목(무릎 푸시업)을 넣지 않는다
+    if (easy ? EASY_SKIP.has(id) : EASY_ONLY.has(id)) return false;
     return !!e && e.pl.includes(place) && !DANGER.has(id) && (!kit || canDo(id, kit));
   };
   let ok = base.filter(usable);
+  // 쉬운 대체가 있는 칸 — 쉬운 종목을 앞에 두고 원래 후보를 뒤에(자동 재구성 · AI 가 고를 수 있게)
+  if (easy && slot.easy) {
+    const ez = slot.easy.filter(usable);
+    if (ez.length) return [...ez, ...ok.filter((id) => !ez.includes(id))];
+  }
   if (!ok.length && kit) {
     const ref = exById(slot.opts[0]) ?? exById(base[0]);
     if (ref) {
@@ -69,7 +91,7 @@ export function slotCandidates(slot: Slot, level: 1 | 2 | 3, place: Place, kit?:
  * 허리 부하 종목은 같은 날 하나, 데드리프트 · 랙풀은 주 1회 — 어기면 그 슬롯의 다음 후보.
  */
 export function planFromTemplates(
-  templates: DayTemplate[], o: { level: 1 | 2 | 3; place: Place; perDay: number; seed?: number; kit?: Set<string> },
+  templates: DayTemplate[], o: { level: 1 | 2 | 3; place: Place; perDay: number; seed?: number; kit?: Set<string>; easy?: boolean },
 ): PlanDay[] {
   const rnd = o.seed !== undefined ? mulberry32(o.seed) : null;
   const weekly = new Set<string>();
@@ -78,13 +100,15 @@ export function planFromTemplates(
     let lumbar = false;
     const slots = t.slots.filter((sl) => !sl.optional || o.perDay > 5).slice(0, o.perDay);
     for (const sl of slots) {
-      let cands = slotCandidates(sl, o.level, o.place, o.kit).filter((id) => !ids.includes(id));
+      let cands = slotCandidates(sl, o.level, o.place, o.kit, o.easy).filter((id) => !ids.includes(id));
       cands = cands.filter((id) => !(LUMBAR.has(id) && lumbar) && !(WEEKLY_ONCE.has(id) && weekly.has(id)));
       if (!cands.length) continue;
       // 재구성도 영상 있는 후보 안에서만 바꾼다(영상 우선 원칙) — 영상 후보가 하나뿐이면 전체에서
       const withVideo = cands.filter((id) => HAS_VIDEO.has(id));
       const pool = withVideo.length >= 2 ? withVideo : cands;
-      const pick = rnd ? pool[Math.floor(rnd() * pool.length)] : cands[0];
+      // 쉬운 대체가 앞에 온 칸은 재구성 때도 쉬운 종목 안에서만 바꾼다
+      const ez = o.easy && sl.easy ? cands.filter((id) => sl.easy!.includes(id)) : [];
+      const pick = ez.length ? (rnd ? ez[Math.floor(rnd() * ez.length)] : ez[0]) : rnd ? pool[Math.floor(rnd() * pool.length)] : cands[0];
       ids.push(pick);
       if (LUMBAR.has(pick)) lumbar = true;
       if (WEEKLY_ONCE.has(pick)) weekly.add(pick);
@@ -93,7 +117,7 @@ export function planFromTemplates(
     // 주 3일을 골랐는데 2일만 나옴). 맨몸 종목으로 채우고, 원래 종목이 하나도 없던 날은 '맨몸 전신' 날로 바꾼다.
     if (o.place === 'home' && ids.length < 3) {
       const empty = ids.length === 0;
-      const fill = (empty ? BW_FULL_DAY : BW_FILL).filter((id) => !ids.includes(id) && (!o.kit || canDo(id, o.kit)) && !(LUMBAR.has(id) && lumbar));
+      const fill = (empty ? BW_FULL_DAY : BW_FILL).map((id) => (o.easy && EASY_SWAP[id]) || id).filter((id, i, arr) => arr.indexOf(id) === i && !ids.includes(id) && !(o.easy && EASY_SKIP.has(id)) && (!o.kit || canDo(id, o.kit)) && !(LUMBAR.has(id) && lumbar));
       for (const id of fill) {
         if (ids.length >= Math.min(o.perDay, empty ? 5 : 4)) break;
         ids.push(id);
@@ -105,9 +129,18 @@ export function planFromTemplates(
   }).filter((d) => d.ids.length > 0);
 }
 
-/** 맨몸 홈트 보충 — 기구 없이 되는 종목만(백익스텐션은 바닥에서) */
-export const BW_FILL = ['backext', 'pikepushupsh', 'diamondpushuptri', 'widepushup', 'plank', 'deadbug'];
-export const BW_FULL_DAY = ['widepushup', 'bwsquat', 'backext', 'reverselunge', 'pikepushupsh', 'glutebridge', 'plank'];
+/**
+ * 맨몸 홈트 보충 — 기구 없이 되는 종목만.
+ * 백익스텐션은 뺐다(12/23) — 영상 · 자세가 로만체어 기준이라 기구 없는 집에서는 못 한다(헬스장 전용으로 바꿈). 자리는 글루트 브릿지 · 데드버그가 채운다.
+ */
+export const BW_FILL = ['glutebridge', 'pikepushupsh', 'diamondpushuptri', 'widepushup', 'plank', 'deadbug'];
+export const BW_FULL_DAY = ['widepushup', 'bwsquat', 'glutebridge', 'reverselunge', 'pikepushupsh', 'plank', 'deadbug'];
+/** 쉬운 대체를 권할 사람(easyOf)에게는 보충 종목도 쉬운 것으로 */
+const EASY_SWAP: Record<string, string> = { widepushup: 'kneepushup', pushup: 'kneepushup' };
+/** 쉬운 대체를 권할 사람의 자동 루틴에는 넣지 않는 종목 — 일반 푸시업과 그 변형(무릎 · 인클라인 푸시업부터 한다) */
+const EASY_SKIP = new Set(['pushup', 'widepushup', 'diamondpushup', 'diamondpushuptri', 'declinepushup', 'pikepushup', 'pikepushupsh', 'archerpushup', 'plyopushup', 'spiderpushup', 'hindupushup']);
+/** 쉬운 대체로만 들어가는 종목 — 그 밖의 사람의 빈 칸 채우기에는 쓰지 않는다 */
+const EASY_ONLY = new Set(['kneepushup']);
 
 /** 신경 쓰이는 부위 → 그 부위가 있는 첫 데이에 더할 보조 종목(앞이 우선, 이미 있으면 다음) */
 export const FOCUS_EXTRA: Record<FocusPart, { parts: string[]; gym: string[]; home: string[] }> = {
@@ -144,7 +177,7 @@ export function templateSlots(p: UserProfile): { name: string; focus: string; sl
     name: t.name,
     focus: t.focus,
     slots: t.slots.filter((sl) => !sl.optional || perDay > 5).slice(0, perDay)
-      .map((sl) => slotCandidates(sl, level, p.env, kitOf(p)).slice(0, 6))
+      .map((sl) => slotCandidates(sl, level, p.env, kitOf(p), easyOf(p)).slice(0, 6))
       .filter((c) => c.length > 0),
   }));
 }
@@ -155,7 +188,7 @@ export function buildLocalPlan(p: UserProfile, seed?: number): Plan {
   const perDay = p.goal === 'habit' ? 3 : 5;
   const templates = splitTemplates(p.env, p.days, level);
   const kit = kitOf(p);
-  const days = addFocus(planFromTemplates(templates, { level, place: p.env, perDay, seed, kit }), p.goal === 'habit' ? undefined : p.focus, p.env, kit);
+  const days = addFocus(planFromTemplates(templates, { level, place: p.env, perDay, seed, kit, easy: easyOf(p) }), p.goal === 'habit' ? undefined : p.focus, p.env, kit);
   return {
     routineId: null,
     days,
@@ -176,7 +209,8 @@ export function conformToTemplates(ai: Plan, p: UserProfile): Plan {
   const perDay = p.goal === 'habit' ? 3 : 5;
   const templates = splitTemplates(p.env, p.days, level);
   const kit = kitOf(p);
-  const base = planFromTemplates(templates, { level, place: p.env, perDay, kit });
+  const easy = easyOf(p);
+  const base = planFromTemplates(templates, { level, place: p.env, perDay, kit, easy });
   const weekly = new Set<string>();
   const days: PlanDay[] = base.map((bd, di) => {
     const t = templates.find((x) => x.id === bd.id);
@@ -187,7 +221,7 @@ export function conformToTemplates(ai: Plan, p: UserProfile): Plan {
     let lumbar = false;
     const ids: string[] = [];
     slots.forEach((sl, si) => {
-      const cands = slotCandidates(sl, level, p.env, kit);
+      const cands = slotCandidates(sl, level, p.env, kit, easy);
       const want = cands.find((id) => aiIds.has(id)) ?? bd.ids[si] ?? cands[0];
       const ok = (id: string) => !!id && !ids.includes(id) && !(LUMBAR.has(id) && lumbar) && !(WEEKLY_ONCE.has(id) && weekly.has(id));
       const pick = ok(want) ? want : cands.find(ok);

@@ -200,7 +200,7 @@ export async function scheduleWorkoutTimes(lastWorkoutIso: string | null, dayNam
 }
 
 /**
- * 알림 미리 보기 — 10초 뒤 운동 시간 알림 문구를 한 번 울린다(2026-12-03 대표: 시간 단위라 오는지 바로 확인이 안 됨).
+ * 알림 미리 보기 — 5초 뒤(12/23: 10초는 길다) 운동 시간 알림 문구를 한 번 울린다(2026-12-03 대표: 시간 단위라 오는지 바로 확인이 안 됨).
  * 권한을 묻고, 거절이면 false. 앱을 켜 둔 채로도 위에 뜬다(_layout 의 알림 핸들러).
  */
 export async function previewNotice(dayName?: string): Promise<'ok' | 'denied' | 'unsupported'> {
@@ -211,7 +211,7 @@ export async function previewNotice(dayName?: string): Promise<'ok' | 'denied' |
     const p = workoutNotice(dayName);
     await n.scheduleNotificationAsync({
       content: { title: keepWords(tr(p.title)), body: keepWords(tr(p.body)), data: { tag: 'preview', url: '/tabs/home' } },
-      trigger: { type: n.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 10, channelId: CH_REMIND },
+      trigger: { type: n.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 5, channelId: CH_REMIND },
     });
     return 'ok';
   } catch (e) {

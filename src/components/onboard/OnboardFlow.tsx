@@ -14,7 +14,7 @@
  *  '원하는 체형' 고르기는 없다 — 목표는 결과를 본 뒤 카드에서 고른다.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import type { ScrollViewInstance } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -146,7 +146,13 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
     const st = useOnboardDraft.getState();
     if (st.resume && st.seeded) return;
     const resume = st.resume;
-    if (mode === 'first' && st.seeded) return;
+    if (mode === 'first' && st.seeded) {
+      // 화면이 다시 열렸는데(밀어서 뒤로 등) 답은 남아 있다 — 하던 질문에서 잇는다. 예전엔 1번 질문부터 다시 보였다(12/23)
+      const sv = useAppStore.getState().onboardSave;
+      const at = sv?.key ? path.indexOf(sv.key as StepKey) : -1;
+      if (at > 0) { setIdx(at); setFar(at); }
+      return;
+    }
     if (mode !== 'first' && savedProfile) {
       st.reset({
         profile: { ...DEFAULT_PROFILE, ...savedProfile, goal: savedProfile.goal === 'habit' ? 'muscle' : savedProfile.goal },
@@ -352,6 +358,18 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
     haptic.tap();
     advance();
   }
+
+  // 안드로이드 뒤로 버튼 = 위 '‹'(앞 질문). 첫 질문에서는 처음 가입이면 그대로 두고(나갈 곳이 없다), 다시 하기면 닫는다.
+  // iOS 밀어서 뒤로는 화면 설정에서 껐다(app/_layout · app/project/_layout) — 채팅 중 잘못 밀어 처음부터 다시 하던 문제(12/23)
+  const backRef = useRef<() => boolean>(() => false);
+  backRef.current = () => {
+    if (idx > 0) { edit(idx - 1); return true; }
+    return mode === 'first';
+  };
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => backRef.current());
+    return () => sub.remove();
+  }, []);
 
   const canNext = key === 'basic' ? !!(d.profile.age.trim() && d.profile.height.trim() && d.profile.weight.trim())
     : key === 'equip' ? d.profile.env === 'gym' || equipFits('home', d.profile.equip)

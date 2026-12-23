@@ -202,11 +202,11 @@ export default function SettingsScreen() {
               accessibilityLabel={t('누를 때 진동')}
             />
           </View>
-          <PressableScale style={s.setRow} onPress={() => { resetGuides(); haptic.success(); showAlert('안내를 다시 보여 드려요', '홈 · 식단 · 코치 · 내 몸 화면에 처음 안내가 다시 떠요.'); }}
+          <PressableScale style={s.setRow} onPress={() => { resetGuides(); haptic.success(); showAlert('사용법을 다시 보여 드려요', '홈 · 식단 · 코치 · 내 몸 화면에 처음 보던 사용법 말풍선이 다시 떠요.'); }}
             accessibilityRole="button">
             <View style={{ flex: 1 }}>
-              <Text style={s.setTitle}>안내 다시 보기</Text>
-              <Text style={s.setSub}>처음 들어왔을 때 보던 화면 안내를 다시 띄워요.</Text>
+              <Text style={s.setTitle}>화면 사용법 다시 보기</Text>
+              <Text style={s.setSub}>홈 · 식단 · 코치 · 내 몸 화면에 처음 뜨던 사용법 말풍선을 다시 띄워요.</Text>
             </View>
             <Ionicons name="refresh" size={18} color={colors.mid} />
           </PressableScale>
@@ -321,7 +321,7 @@ function SecurityRows() {
       <Text style={s.sectionLabel}>보안</Text>
       <View style={s.card}>
         {sup.login ? (
-          <View style={[s.setRow, { marginTop: 0 }]}>
+          <View style={[s.setRow, s.setRowFirst]}>
             <View style={{ flex: 1 }}>
               <Text style={s.setTitle}>{t('{name}{v} 로그인', { name, v: euRoOf(name) })}</Text>
               <Text style={s.setSub}>로그아웃한 뒤 비밀번호 없이 다시 들어와요. 얼굴 · 지문 정보는 기기에만 있고 앱이나 서버로 오지 않습니다.</Text>
@@ -329,7 +329,7 @@ function SecurityRows() {
             {sw(loginOn, toggleLogin, t('{name}{v} 로그인', { name, v: euRoOf(name) }))}
           </View>
         ) : null}
-        <View style={[s.setRow, !sup.login && { marginTop: 0 }]}>
+        <View style={[s.setRow, !sup.login && s.setRowFirst]}>
           <View style={{ flex: 1 }}>
             <Text style={s.setTitle}>앱 잠금</Text>
             <Text style={s.setSub}>{t('앱을 열 때와 5분 넘게 나갔다 돌아올 때 {name}{v} 확인해요. 운동 중에는 묻지 않습니다.', { name, v: euRoOf(name) })}</Text>
@@ -409,6 +409,8 @@ const s = themed(() => StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 12,
     borderTopWidth: 1, borderTopColor: colors.line, marginTop: 16, paddingTop: 14,
   },
+  // 카드의 첫 줄 — 위 구분선 없이(보안 카드 첫 줄 위에 선이 하나 더 있었다, 12/23)
+  setRowFirst: { borderTopWidth: 0, marginTop: 0, paddingTop: 0 },
   consentRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   setSub: { fontSize: 11.5, color: colors.muted, lineHeight: 17, marginTop: -6 },
 

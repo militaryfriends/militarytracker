@@ -11,8 +11,8 @@ import type { FocusPart, UserProfile } from '../../types';
 import { Opt, StepHead, type Update } from './basicSteps';
 import { o } from './styles';
 import { EquipPicker, defaultEquip, equipFits } from './EquipPicker';
+import { DaysPicker } from './DaysPicker';
 import { PressableScale } from '../../ui';
-import { t as tx } from '../../i18n';
 
 export function StepSex({ p, update, num, total }: { p: UserProfile; update: Update; num: number; total: number }) {
   useThemeMode();
@@ -97,7 +97,7 @@ export function StepEquip({ p, update, num, total, onNext }: { p: UserProfile; u
   const gym = p.env === 'gym';
   return (
     <View>
-      <StepHead num={num} total={total} q={gym ? '어떤 헬스장인가요?' : '집에 있는 기구를\n골라 주세요'}
+      <StepHead num={num} total={total} q={gym ? '어떤 헬스장인가요?' : '집에 있는 기구를\n모두 골라 주세요'}
         desc={gym ? '없는 기구가 필요한 운동은 루틴에 넣지 않아요.' : '나중에 내 몸 › 내 정보에서 바꿀 수 있어요.'} />
       <EquipPicker env={p.env} equip={p.equip} onChange={(v) => update('equip', v)}
         onGeneralGym={() => setTimeout(onNext, 180)} />
@@ -110,15 +110,7 @@ export function StepDays({ p, update, num, total }: { p: UserProfile; update: Up
   return (
     <View>
       <StepHead num={num} total={total} q={'일주일에 며칠\n운동할 수 있나요?'} desc="무리 없이 지킬 수 있는 날짜로 골라 주세요." />
-      {/* 5칸을 한 줄에 — 예전엔 4칸 + '주 6일' 혼자 둘째 줄로 떨어졌다(11/27 화면 점검) */}
-      <View style={[o.chipRow, { flexWrap: 'nowrap' }]}>
-        {([2, 3, 4, 5, 6] as const).map((d) => (
-          <PressableScale haptic="select" key={d} style={[o.chip, { flex: 1, paddingHorizontal: 0, alignItems: 'center' }, p.days === d && o.chipOn]} onPress={() => update('days', d)}
-            accessibilityRole="radio" accessibilityState={{ selected: p.days === d }}>
-            <Text style={[o.chipTxt, p.days === d && o.chipOnTxt]} numberOfLines={1} maxFontSizeMultiplier={1.2}>{tx('주 {d}일', { d })}</Text>
-          </PressableScale>
-        ))}
-      </View>
+      <DaysPicker value={p.days} onChange={(d) => update('days', d)} />
     </View>
   );
 }

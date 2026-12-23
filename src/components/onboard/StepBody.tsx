@@ -11,6 +11,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-na
 import { colors, themed, useThemeMode } from '../../theme';
 import { SPRING, haptic, PressableScale, PRESS_SCALE } from '../../ui';
 import { ACCURACY_LABEL, type Accuracy } from '../../utils/bodyComp';
+import { dashDate } from '../../utils/dateInput';
 import { parseNum } from '../../utils/body';
 import type { BodyWay, InbodyDraft } from '../../stores/onboardDraft';
 import { canNudge, scheduleWaistReminder } from '../../services/reminders';
@@ -28,6 +29,12 @@ export interface BodyErrors {
 }
 
 const LEVEL: Record<Accuracy, number> = { basic: 1, good: 2, high: 3 };
+/** 계산 정확도가 무엇에서 나왔는지 — 결과 화면의 '정확도 ●●● 높음' 옆에 붙는다 */
+const ACCURACY_WHY: Record<Accuracy, string> = {
+  basic: '키 · 체중만으로 추정한 체지방이에요',
+  good: '허리둘레로 추정한 체지방이에요',
+  high: '인바디 수치로 계산했어요',
+};
 
 /** 카드 3장(12/15 클라이언트 요청 — 허리 화면에서 막히는 사람이 많아서 첫머리에 고르게). 세 번째는 경고 없이 넘어간다 */
 const WAYS: { key: BodyWay; title: string; sub: string }[] = [
@@ -43,9 +50,11 @@ export function AccuracyMeter({ accuracy, compact = false }: { accuracy: Accurac
     // 결과 화면용 한 줄 — "정확도 ●●○ 좋음"
     return (
       <View style={m.compact} accessibilityRole="text" accessibilityLabel={t('정확도 {ACCURACY_LABEL}', { ACCURACY_LABEL: ACCURACY_LABEL[accuracy] })}>
-        <Text style={m.compactLabel}>정확도</Text>
+        <Text style={m.compactLabel}>계산 정확도</Text>
         {[1, 2, 3].map((i) => <View key={i} style={[m.dot, i <= n && m.dotOn]} />)}
         <Text style={m.compactValue}>{ACCURACY_LABEL[accuracy]}</Text>
+        {/* 왜 이 정확도인지 한마디(12/23) — 점 세 개만 있으면 무엇의 정확도인지 알 수 없었다 */}
+        <Text style={m.compactWhy}>{ACCURACY_WHY[accuracy]}</Text>
       </View>
     );
   }
@@ -192,7 +201,7 @@ export function StepBody({
           {errors.smm ? <Text style={o.err}>{errors.smm}</Text> : null}
           <Text style={o.label}>측정일</Text>
           <TextInput style={[o.input, errors.date && o.inputErr]} placeholder="YYYY-MM-DD" placeholderTextColor={colors.muted}
-            keyboardType="numbers-and-punctuation" value={inbody.date} onChangeText={(v) => onInbody({ ...inbody, date: v })}
+            keyboardType="number-pad" value={inbody.date} onChangeText={(v) => onInbody({ ...inbody, date: dashDate(v) })}
             maxLength={10} accessibilityLabel={t('측정일 (YYYY-MM-DD)')} />
           {errors.date ? <Text style={o.err}>{errors.date}</Text> : errors.stale ? <Text style={o.warn}>오래된 결과는 정확도가 떨어져요</Text> : null}
         </View>
@@ -233,7 +242,8 @@ const m = themed(() => StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.panel2,
     borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, borderWidth: 1, borderColor: colors.line,
   },
-  compact: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  compact: { flexDirection: 'row', alignItems: 'center', gap: 5, flexWrap: 'wrap' },
+  compactWhy: { fontSize: 11.5, color: colors.muted, marginLeft: 4 },
   compactLabel: { fontSize: 11.5, color: colors.muted, fontWeight: '600', marginRight: 2 },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.panel3, borderWidth: 1, borderColor: colors.line2 },
   dotOn: { backgroundColor: colors.ink, borderColor: colors.ink },

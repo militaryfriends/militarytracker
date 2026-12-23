@@ -21,6 +21,8 @@ export interface Slot {
   beginner?: string[];
   /** 6번째 선택 슬롯(카프 · 복근) — 하루 종목 수가 5 를 넘을 때만 */
   optional?: boolean;
+  /** 쉬운 대체(12/23) — 푸시업이 아직 어려운 입문자(planner.easyOf)에게 먼저 권하는 종목. 없으면 beginner · opts */
+  easy?: string[];
 }
 
 export interface DayTemplate {
@@ -37,7 +39,7 @@ export const LUMBAR = new Set(['deadlift', 'rackpull', 'pendlay', 'bbrow', 'good
 /** 주 1회만 */
 export const WEEKLY_ONCE = new Set(['deadlift', 'rackpull']);
 
-const S = (opts: string[], beginner?: string[], optional?: boolean): Slot => ({ opts, beginner, optional });
+const S = (opts: string[], beginner?: string[], optional?: boolean, easy?: string[]): Slot => ({ opts, beginner, optional, easy });
 
 // ─── 헬스장 — 부위 데이 ───────────────────────────────────────────────────
 // 가슴 순서는 대표가 정한 것: 벤치 → 인클라인 → 프레스 머신 → 플라이 → 딥스
@@ -140,9 +142,11 @@ const G_LOWER = (v: 'A' | 'B'): DayTemplate => ({
 });
 
 // ─── 홈트 — 맨몸 · 덤벨 · 밴드 ─────────────────────────────────────────────
+/** 푸시업 칸의 쉬운 대체 — 무릎 푸시업 → 인클라인 푸시업(의자 · 벤치에 손) */
+const EASY_PUSH = ['kneepushup', 'inclinepushup'];
 const H_PUSH: DayTemplate = {
   id: 'homePush', name: '홈 푸시', focus: '가슴 · 어깨 · 삼두',
-  slots: [S(['pushup', 'dbbench', 'floorpress']), S(['incdbpress', 'declinepushup'], ['incdbpress', 'inclinepushup']), S(['dbshoulderpress', 'pikepushupsh'], ['dbshoulderpress']),
+  slots: [S(['pushup', 'dbbench', 'floorpress'], undefined, false, EASY_PUSH), S(['incdbpress', 'declinepushup'], ['incdbpress', 'inclinepushup']), S(['dbshoulderpress', 'pikepushupsh'], ['dbshoulderpress']),
     S(['latraise', 'bandedlatraise']), S(['benchdip', 'ohext'], ['ohext', 'kickback']), S(['diamondpushup', 'kickback'], ['kickback'], true)],
 };
 const H_PULL: DayTemplate = {
@@ -164,17 +168,41 @@ const H_LEGS_B: DayTemplate = {
 };
 const H_UPPER: DayTemplate = {
   id: 'homeUpper', name: '홈 상체', focus: '가슴 · 등 · 어깨',
-  slots: [S(['pushup', 'dbbench']), S(['invertedrow', 'onearmdbrow'], ['onearmdbrow']), S(['dbshoulderpress']), S(['bandedpulldown', 'dbrow']), S(['dbcurl', 'hammercurl']), S(['ohext', 'benchdip'], ['ohext'], true)],
+  slots: [S(['pushup', 'dbbench'], undefined, false, EASY_PUSH), S(['invertedrow', 'onearmdbrow'], ['onearmdbrow']), S(['dbshoulderpress']), S(['bandedpulldown', 'dbrow']), S(['dbcurl', 'hammercurl']), S(['ohext', 'benchdip'], ['ohext'], true)],
 };
 const H_LOWER: DayTemplate = {
   id: 'homeLower', name: '홈 하체', focus: '하체 · 코어',
   slots: [S(['goblet', 'dbsquat'], ['bwsquat']), S(['rdl', 'sldl'], ['glutebridge']), S(['reverselunge', 'stepup']), S(['glutebridge', 'hipthrust']), S(['plank', 'deadbug']), S(['calfraise'], undefined, true)],
 };
 
+// ─── 주 1일 · 주 7일(12/23) ───────────────────────────────────────────────
+/** 주 1일 — 하루에 큰 부위를 한 번씩 */
+const G_FULL: DayTemplate = {
+  id: 'full', name: '전신', focus: '하체 · 가슴 · 등 · 어깨',
+  slots: [S(['backsquat', 'legpress', 'hacksquat'], ['legpress', 'goblet']), S(['bench', 'chestpressmc'], ['chestpressmc', 'dbbench']), S(['latpull', 'cablerow'], ['latpull']),
+    S(['dbshoulderpress', 'smithshoulderpress'], ['smithshoulderpress', 'dbshoulderpress']), S(['rdlleg', 'legcurl'], ['legcurl']), S(['plank', 'cablecrunch'], undefined, true)],
+};
+const H_FULL: DayTemplate = {
+  id: 'homeFull', name: '홈 전신', focus: '하체 · 가슴 · 등 · 어깨',
+  slots: [S(['goblet', 'dbsquat', 'bwsquat'], ['bwsquat', 'goblet']), S(['pushup', 'dbbench'], undefined, false, EASY_PUSH), S(['onearmdbrow', 'invertedrow', 'bandedpulldown']),
+    S(['dbshoulderpress', 'pikepushupsh']), S(['glutebridge', 'rdl']), S(['plank', 'deadbug'], undefined, true)],
+};
+/** 주 7일의 일곱째 날 — 큰 근육은 쉬고 코어 · 작은 부위만 가볍게 */
+const G_CORE: DayTemplate = {
+  id: 'core', name: '코어 · 보강', focus: '복근 · 어깨 후면 · 종아리',
+  slots: [S(['cablecrunch', 'crunch']), S(['hanginglegraise', 'legraise'], ['legraise']), S(['plank', 'sideplank']), S(['facepull', 'reversefly']), S(['calfraise', 'seatedcalf']), S(['latraise', 'cablelatraise'], undefined, true)],
+};
+const H_CORE: DayTemplate = {
+  id: 'homeCore', name: '홈 코어 · 보강', focus: '복근 · 엉덩이 · 종아리',
+  slots: [S(['plank']), S(['legraise', 'crunch']), S(['deadbug', 'bicyclecrunch']), S(['sideplank', 'mountainclimber']), S(['glutebridge']), S(['calfraise'], undefined, true)],
+};
+
 /** 주 N일 × 장소 × 레벨 → 데이 템플릿 */
 export function splitTemplates(place: Place, days: number, level: 1 | 2 | 3): DayTemplate[] {
-  const d = Math.min(6, Math.max(2, Math.round(days)));
+  const d = Math.min(7, Math.max(1, Math.round(days)));
   if (place === 'home') {
+    if (d === 1) return [H_FULL];
+    if (d === 7) return [H_PUSH, H_PULL, H_LEGS, H_PUSH, H_PULL, H_LEGS, H_CORE];
     if (d === 2) return [H_UPPER, H_LOWER];
     if (d === 3) return [H_PUSH, H_PULL, H_LEGS];
     if (d === 4) return [H_UPPER, H_LOWER, H_PUSH, H_LEGS_B];
@@ -182,6 +210,8 @@ export function splitTemplates(place: Place, days: number, level: 1 | 2 | 3): Da
     return [H_PUSH, H_PULL, H_LEGS, H_PUSH, H_PULL, H_LEGS];
   }
   // 입문도 같은 분할 · 같은 정석 종목 — 바벨 슬롯만 머신 · 덤벨 대체(slot.beginner), 세트 · 여유 횟수로 강도를 낮춘다(10/31 3절 원칙 1)
+  if (d === 1) return [G_FULL];
+  if (d === 7) return [G_PUSH('A'), G_PULL('A'), G_LEGDAY('A'), G_PUSH('B'), G_PULL('B'), G_LEGDAY('B'), G_CORE];
   if (d === 2) return [G_UPPER('A'), G_LOWER('A')];
   if (d === 3) return [G_PUSH('A'), G_PULL('A'), G_LEGDAY('A')];
   if (d === 4) return [G_UPPER('A'), G_LOWER('A'), G_UPPER('B'), G_LOWER('B')];
@@ -191,7 +221,9 @@ export function splitTemplates(place: Place, days: number, level: 1 | 2 | 3): Da
 
 /** 분할 이름(설명용) */
 export function splitLabel(place: Place, days: number, level: 1 | 2 | 3): string {
-  const d = Math.min(6, Math.max(2, Math.round(days)));
+  const d = Math.min(7, Math.max(1, Math.round(days)));
+  if (d === 1) return place === 'home' ? '홈 전신' : '전신';
+  if (d === 7) return place === 'home' ? '홈 푸시 · 풀 · 레그 × 2 + 코어' : '푸시 · 풀 · 레그 × 2 + 코어';
   if (place === 'home') return d === 2 ? '홈 상하체 2분할' : d === 4 ? '홈 상하체 + 푸시 · 레그' : '홈 푸시 · 풀 · 레그';
   return d === 2 ? '상하체 2분할' : d === 3 ? '푸시 · 풀 · 레그' : d === 4 ? '상하체 2분할 × 2' : d === 5 ? '부위별 5분할' : '푸시 · 풀 · 레그 × 2';
 }
@@ -202,8 +234,8 @@ export function allSlotIds(place: Place): Set<string> {
   let set = SLOT_IDS.get(place);
   if (!set) {
     set = new Set<string>();
-    for (const d of [2, 3, 4, 5, 6]) for (const lv of [1, 2, 3] as const)
-      for (const t of splitTemplates(place, d, lv)) for (const sl of t.slots) for (const id of [...sl.opts, ...(sl.beginner ?? [])]) set.add(id);
+    for (const d of [1, 2, 3, 4, 5, 6, 7]) for (const lv of [1, 2, 3] as const)
+      for (const t of splitTemplates(place, d, lv)) for (const sl of t.slots) for (const id of [...sl.opts, ...(sl.beginner ?? []), ...(sl.easy ?? [])]) set.add(id);
     SLOT_IDS.set(place, set);
   }
   return set;

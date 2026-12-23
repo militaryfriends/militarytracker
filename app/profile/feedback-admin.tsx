@@ -1,7 +1,7 @@
 /**
  * 관리자 › 테스터 의견(12/14) — 의견 · 오류 보내기로 들어온 것을 한 화면에서 본다.
  * 위 칩으로 상태(새 의견 · 확인함 · 고침 · 전체)를 거르고, 카드를 누르면 사진 · 앱 정보 · 메모가 펼쳐진다.
- * 상태와 메모는 바로 저장된다(feedback/{id}.status · note). 관리자가 아니면 오늘 탭으로.
+ * 상태와 메모는 바로 저장된다(feedback/{id}.status · note). 답글(reply)은 보낸 사람에게 보인다(12/23). 관리자가 아니면 오늘 탭으로.
  */
 import { useCallback, useEffect, useState } from 'react';
 import { FlatList, Image, Modal, RefreshControl, StyleSheet, TextInput, View } from 'react-native';
@@ -51,7 +51,7 @@ export default function FeedbackAdmin() {
   const list = (items ?? []).filter((f) => filter === 'all' || (f.status ?? 'new') === filter);
   const count = (st: Filter) => (items ?? []).filter((f) => st === 'all' || (f.status ?? 'new') === st).length;
 
-  function patch(id: string, p: Partial<Pick<Feedback, 'status' | 'note'>>) {
+  function patch(id: string, p: Partial<Pick<Feedback, 'status' | 'note' | 'reply'>>) {
     setItems((v) => (v ?? []).map((f) => (f.id === id ? { ...f, ...p } : f)));
     updateFeedback(id, p).catch(() => showAlert('저장하지 못했어요', '네트워크를 확인하고 다시 해 주세요.'));
   }
@@ -80,7 +80,8 @@ export default function FeedbackAdmin() {
         renderItem={({ item }) => (
           <Card f={item} open={open === item.id} onToggle={() => setOpen((o) => (o === item.id ? null : item.id))}
             onStatus={(st) => { haptic.select(); patch(item.id, { status: st }); }}
-            onNote={(note) => patch(item.id, { note })} onPhoto={setBig} />
+            onNote={(note) => patch(item.id, { note })} onPhoto={setBig}
+            onReply={(reply) => { haptic.success(); patch(item.id, { reply, ...((item.status ?? 'new') === 'new' ? { status: 'seen' as const } : {}) }); }} />
         )}
       />
       <Modal visible={!!big} transparent animationType="fade" onRequestClose={() => setBig(null)}>
@@ -92,12 +93,14 @@ export default function FeedbackAdmin() {
   );
 }
 
-function Card({ f, open, onToggle, onStatus, onNote, onPhoto }: {
+function Card({ f, open, onToggle, onStatus, onNote, onPhoto, onReply }: {
   f: Feedback; open: boolean; onToggle: () => void; onStatus: (s: FeedbackStatus) => void; onNote: (n: string) => void; onPhoto: (uri: string) => void;
+  onReply: (r: string) => void;
 }) {
   useThemeMode();
   const [photos, setPhotos] = useState<string[] | null>(null);
   const [note, setNote] = useState(f.note ?? '');
+  const [reply, setReply] = useState(f.reply ?? '');
   useEffect(() => {
     if (!open || photos || !f.photos) return;
     loadFeedbackPhotos(f.id).then(setPhotos).catch(() => setPhotos([]));
@@ -138,6 +141,22 @@ function Card({ f, open, onToggle, onStatus, onNote, onPhoto }: {
               </PressableScale>
             ))}
           </View>
+          {/* 답글(12/23) — 보낸 사람의 '내가 보낸 의견'에 그대로 보인다. 저장하면 새 의견은 '확인함'이 된다(그 뒤로는 보낸 사람이 글을 못 고친다) */}
+          <Text style={s.replyLabel}>{f.reply ? t('보낸 사람에게 보이는 답글 · {d}', { d: f.repliedAt ? fmtDate(new Date(f.repliedAt), { month: 'numeric', day: 'numeric' }) : '' }) : '보낸 사람에게 보이는 답글'}</Text>
+          <TextInput
+            value={reply}
+            onChangeText={(v) => setReply(v.slice(0, 3000))}
+            placeholder={t('확인한 내용 · 어떻게 고칠지 · 언제쯤 반영되는지 길게 적어도 돼요')}
+            placeholderTextColor={colors.muted}
+            multiline
+            textAlignVertical="top"
+            style={s.reply}
+          />
+          <PressableScale style={[s.replyBtn, (!reply.trim() || reply.trim() === (f.reply ?? '')) && s.replyBtnOff]}
+            disabled={!reply.trim() || reply.trim() === (f.reply ?? '')} onPress={() => onReply(reply)} accessibilityRole="button">
+            <Text style={s.replyBtnTxt}>{st === 'new' ? '답글 보내고 확인함으로' : '답글 저장'}</Text>
+          </PressableScale>
+          <Text style={s.replyLabel}>관리자 메모</Text>
           <TextInput
             value={note}
             onChangeText={setNote}
@@ -155,6 +174,11 @@ function Card({ f, open, onToggle, onStatus, onNote, onPhoto }: {
 }
 
 const s = themed(() => StyleSheet.create({
+  replyLabel: { fontSize: 11.5, fontWeight: '700', color: colors.muted, marginTop: 14, marginBottom: 6 },
+  reply: { minHeight: 110, borderRadius: 14, padding: 12, fontSize: 14, lineHeight: 21, color: colors.ink, backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line },
+  replyBtn: { marginTop: 8, minHeight: 44, borderRadius: 14, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
+  replyBtnOff: { opacity: 0.35 },
+  replyBtnTxt: { fontSize: 14, fontWeight: '800', color: colors.bg },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 20, paddingTop: 4, paddingBottom: 12 },
   chip: { borderRadius: 999, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line },
   chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },

@@ -1,0 +1,304 @@
+/**
+ * 식단 기록(12/23) — 식단 탭 안에서 바로 적는다. 예전 '오늘 먹은 것'(사진으로 기록 화면이 따로)과 글로 적기를 하나로 합쳤다.
+ *  · 한 칸에 글로 적거나(김치찌개, 밥 1공기) 카메라를 눌러 사진으로 — 둘 다 같은 확인 시트(MealEditor)로 이어진다.
+ *    글은 서버 표로 계산하고(AI 없음 · 누구나), 사진 읽기는 맥스.
+ *  · 날짜를 앞뒤로 넘겨 지난 날도 보고 채운다. 그날 기록은 아침 · 점심 · 저녁 · 간식 칸에 먹은 순서(기록 시각)대로 놓인다.
+ *  · 기록 줄을 누르면 고치기 · 지우기. 끼니 옆 '+' 는 그 끼니로 바로 적기.
+ *  · '내 식단'에 그 끼니가 적혀 있고 아직 기록이 없으면, 한 번 눌러 그대로 기록한다(오늘만).
+ */
+import { useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, StyleSheet, TextInput, View } from 'react-native';
+import type { TextInputInstance } from 'react-native';
+import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { Text } from '../Text';
+import { colors, themed, useThemeMode } from '../../theme';
+import { PressableScale, PRESS_SCALE, haptic } from '../../ui';
+import { showAlert } from '../../utils/alert';
+import { useAppStore } from '../../stores/appStore';
+import { usePhotoPicker } from '../feedback/PhotoPicker';
+import { QuotaExceeded, SubscriptionRequired } from '../../services/aiService';
+import {
+  MEAL_SLOTS, askPhotoConsent, deleteMeal, lookupText, mealClock, mealOfNow, recognizePhoto, saveMeal, splitFoods, updateMeal,
+} from '../../services/mealService';
+import { localDate } from '../../services/workoutService';
+import { fmtDateKo } from '../../utils/stats';
+import type { DietPlan, MealEntryItem, MealRecord } from '../../types';
+import { t, tr } from '../../i18n';
+import { MealEditor, type MealDraft } from './MealEditor';
+
+/** 며칠 전까지 넘겨 볼 수 있나 — 기기에 들고 있는 기록 범위 안에서 */
+const BACK_DAYS = 30;
+
+export function shiftDate(date: string, delta: number): string {
+  const [y, m, d] = date.split('-').map(Number);
+  return localDate(new Date(y, m - 1, d + delta));
+}
+const slotOf = (tt: string): string => ((MEAL_SLOTS as readonly string[]).includes(tt) ? tt : '간식');
+
+export function MealLog({ uid, date, onDate, canPhoto, plan }: {
+  uid: string;
+  date: string;
+  onDate: (d: string) => void;
+  canPhoto: boolean;
+  plan: DietPlan | null;
+}) {
+  useThemeMode();
+  const router = useRouter();
+  const picker = usePhotoPicker();
+  const meals = useAppStore((s) => s.meals);
+  const addMeal = useAppStore((s) => s.addMeal);
+  const removeMeal = useAppStore((s) => s.removeMeal);
+  const today = localDate();
+  const isToday = date === today;
+  const [slot, setSlot] = useState<string>(() => mealOfNow());
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState<'text' | 'photo' | null>(null);
+  const [draft, setDraft] = useState<MealDraft | null>(null);
+  const [editing, setEditing] = useState<MealRecord | null>(null);
+  const [saving, setSaving] = useState(false);
+  const input = useRef<TextInputInstance>(null);
+
+  const dayMeals = useMemo(
+    () => meals.filter((m) => m.date === date && m.userId === uid).sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1)),
+    [meals, date, uid],
+  );
+  const bySlot = (sl: string) => dayMeals.filter((m) => slotOf(m.t) === sl);
+
+  const close = () => { setDraft(null); setEditing(null); };
+
+  async function submitText(src?: string, toSlot?: string) {
+    const names = splitFoods(src ?? text);
+    if (!names.length || busy) return;
+    setBusy('text');
+    try {
+      const items = await lookupText(names);
+      haptic.select();
+      setEditing(null);
+      setDraft({ slot: toSlot ?? slot, items });
+      if (!src) setText('');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function takePhoto() {
+    if (busy) return;
+    if (!canPhoto) { router.push('/subscribe?f=photo_meal'); return; }
+    if (!picker.available) {
+      showAlert('사진을 고를 수 없어요', '이 버전의 앱에서는 사진을 고를 수 없어요. 글로 적어 주세요.');
+      return;
+    }
+    if (!(await askPhotoConsent())) return;
+    const got = await picker.pick(1, { label: t('사진 찍기 · 고르기'), hint: t('음식이 다 보이게, 위에서 찍은 사진이 가장 잘 맞아요.') });
+    if (!got.length) return;
+    setBusy('photo');
+    try {
+      const r = await recognizePhoto(got[0]);
+      if (!r.food) {
+        haptic.warn();
+        showAlert('음식을 찾지 못했어요', '음식이 잘 보이게 다시 찍거나, 글로 적어 주세요.');
+        return;
+      }
+      haptic.success();
+      setEditing(null);
+      setDraft({ slot, items: r.items, fromPhoto: true });
+    } catch (e) {
+      haptic.error();
+      if (e instanceof SubscriptionRequired) router.push('/subscribe?f=photo_meal');
+      else if (e instanceof QuotaExceeded) showAlert('오늘 사진 기록을 다 썼어요', e.message);
+      else showAlert('사진을 읽지 못했어요', e instanceof Error ? e.message : t('잠시 후 다시 해 주세요.'));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function save(sl: string, items: MealEntryItem[]) {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const { record, queued } = editing
+        ? await updateMeal(editing, sl, items)
+        : await saveMeal(uid, sl, items, draft?.fromPhoto ? 'photo' : 'manual', date);
+      addMeal(record);
+      haptic.success();
+      close();
+      if (queued) showAlert('기록했어요', '연결이 돌아오면 서버에도 저장돼요.');
+    } catch {
+      haptic.error();
+      showAlert('저장하지 못했어요', '연결을 확인하고 다시 눌러 주세요.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function askDelete() {
+    const m = editing;
+    if (!m) return;
+    showAlert('이 기록을 지울까요?', t('{t} · {n}kcal', { t: m.t, n: m.kcal }), [
+      { text: '취소', style: 'cancel' },
+      {
+        text: '지우기', style: 'destructive',
+        onPress: () => {
+          removeMeal(m.createdAt);
+          close();
+          deleteMeal(m).catch(() => showAlert('지우지 못했어요', '연결을 확인하고 다시 해 주세요.'));
+        },
+      },
+    ]);
+  }
+
+  function openEdit(m: MealRecord) {
+    haptic.select();
+    setEditing(m);
+    setDraft({ slot: slotOf(m.t), items: m.items, editing: true, fromPhoto: m.src === 'photo', when: t('{d} {c} 기록', { d: fmtDateKo(m.date), c: mealClock(m) }) });
+  }
+
+  const canBack = date > shiftDate(today, -BACK_DAYS);
+  return (
+    <View>
+      {/* 날짜 — 지난 날도 넘겨 보고 채운다 */}
+      <View style={s.dateRow}>
+        <PressableScale style={[s.arrow, !canBack && s.arrowOff]} disabled={!canBack} hitSlop={8} onPress={() => onDate(shiftDate(date, -1))}
+          accessibilityRole="button" accessibilityLabel={t('전날')}>
+          <Ionicons name="chevron-back" size={18} color={colors.ink} />
+        </PressableScale>
+        <PressableScale style={s.dateMid} onPress={() => onDate(today)} disabled={isToday} dimDisabled={false} accessibilityRole="button" accessibilityLabel={t('오늘로')}>
+          <Text style={s.dateTxt}>{fmtDateKo(date)}</Text>
+          <Text style={s.dateSub}>{isToday ? '오늘' : date === shiftDate(today, -1) ? '어제 · 누르면 오늘로' : '누르면 오늘로'}</Text>
+        </PressableScale>
+        <PressableScale style={[s.arrow, isToday && s.arrowOff]} disabled={isToday} hitSlop={8} onPress={() => onDate(shiftDate(date, 1))}
+          accessibilityRole="button" accessibilityLabel={t('다음 날')}>
+          <Ionicons name="chevron-forward" size={18} color={colors.ink} />
+        </PressableScale>
+      </View>
+
+      {/* 적는 칸 — 글 또는 사진 */}
+      <View style={s.composer}>
+        <View style={s.slotRow} accessibilityRole="radiogroup">
+          {MEAL_SLOTS.map((m) => (
+            <PressableScale key={m} haptic="select" style={[s.slotChip, slot === m && s.slotOn]} onPress={() => setSlot(m)}
+              accessibilityRole="radio" accessibilityState={{ selected: slot === m }}>
+              <Text style={[s.slotTxt, slot === m && s.slotTxtOn]}>{m}</Text>
+            </PressableScale>
+          ))}
+        </View>
+        <View style={s.inputRow}>
+          <TextInput
+            ref={input}
+            value={text}
+            onChangeText={setText}
+            placeholder={t('예: 김치찌개, 밥 1공기')}
+            placeholderTextColor={colors.placeholder}
+            style={s.input}
+            returnKeyType="done"
+            onSubmitEditing={() => void submitText()}
+            editable={!busy}
+            accessibilityLabel={t('먹은 것 적기')}
+          />
+          {text.trim() ? (
+            <PressableScale style={[s.iconBtn, s.sendBtn]} onPress={() => void submitText()} disabled={!!busy} accessibilityRole="button" accessibilityLabel={t('기록하기')}>
+              {busy === 'text' ? <ActivityIndicator size="small" color={colors.bg} /> : <Ionicons name="arrow-up" size={18} color={colors.bg} />}
+            </PressableScale>
+          ) : (
+            <PressableScale style={s.iconBtn} onPress={() => void takePhoto()} disabled={!!busy} accessibilityRole="button"
+              accessibilityLabel={canPhoto ? t('사진으로 기록') : t('사진으로 기록 — 맥스 요금제')}>
+              {busy === 'photo' ? <ActivityIndicator size="small" color={colors.ink} /> : <Ionicons name="camera-outline" size={20} color={colors.ink} />}
+            </PressableScale>
+          )}
+        </View>
+        <Text style={s.hint}>
+          {busy === 'photo' ? t('음식과 양을 어림하는 중…')
+            : canPhoto ? '쉼표로 여러 개를 한 번에. 사진이 편하면 카메라를 눌러요. 숫자는 추정값이에요.'
+            : '쉼표로 여러 개를 한 번에. 카메라(사진으로 기록)는 맥스 요금제예요. 숫자는 추정값이에요.'}
+        </Text>
+      </View>
+
+      {/* 끼니별 기록 */}
+      {MEAL_SLOTS.map((sl) => {
+        const list = bySlot(sl);
+        const kcal = list.reduce((a, m) => a + m.kcal, 0);
+        const planned = isToday && !list.length ? plan?.meals.find((m) => m.t.trim() === sl && m.m.trim()) : undefined;
+        return (
+          <View key={sl} style={s.slotCard}>
+            <View style={s.slotHead}>
+              <Text style={s.slotName}>{sl}</Text>
+              <Text style={s.slotKcal}>{list.length ? t('{n}kcal', { n: kcal.toLocaleString() }) : ''}</Text>
+              <View style={{ flex: 1 }} />
+              <PressableScale style={s.plus} hitSlop={8} onPress={() => { setSlot(sl); input.current?.focus(); }}
+                accessibilityRole="button" accessibilityLabel={t('{sl}에 적기', { sl })}>
+                <Ionicons name="add" size={18} color={colors.ink} />
+              </PressableScale>
+            </View>
+            {list.map((m) => (
+              <PressableScale key={m.createdAt} scaleTo={PRESS_SCALE.card} style={s.rec} onPress={() => openEdit(m)}
+                accessibilityRole="button" accessibilityHint={t('누르면 고치거나 지울 수 있어요')}>
+                <Text style={s.recTime}>{mealClock(m)}</Text>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={s.recItems} numberOfLines={2}>{m.items.map((i) => tr(i.n)).join(', ')}</Text>
+                  <Text style={s.recSub}>{t('단백질 {p}g', { p: m.p })}{m.src === 'photo' ? t(' · 사진') : ''}</Text>
+                </View>
+                <Text style={s.recKcal}>{t('{n}kcal', { n: m.kcal.toLocaleString() })}</Text>
+                <Ionicons name="chevron-forward" size={14} color={colors.muted} />
+              </PressableScale>
+            ))}
+            {planned ? (
+              <PressableScale scaleTo={PRESS_SCALE.card} style={s.planned} onPress={() => void submitText(planned.m, sl)} disabled={!!busy}
+                accessibilityRole="button" accessibilityLabel={t('내 식단대로 기록: {m}', { m: planned.m })}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={s.plannedK}>내 식단</Text>
+                  <Text style={s.plannedM} numberOfLines={2}>{planned.m}</Text>
+                </View>
+                <View style={s.plannedBtn}><Text style={s.plannedBtnTxt}>이대로 먹었어요</Text></View>
+              </PressableScale>
+            ) : !list.length ? <Text style={s.none}>기록 없음</Text> : null}
+          </View>
+        );
+      })}
+
+      <MealEditor draft={draft} saving={saving} onClose={close} onSave={save} onDelete={editing ? askDelete : undefined} />
+      {picker.element}
+    </View>
+  );
+}
+
+const s = themed(() => StyleSheet.create({
+  dateRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
+  arrow: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: colors.line2, alignItems: 'center', justifyContent: 'center' },
+  arrowOff: { opacity: 0.25 },
+  dateMid: { flex: 1, alignItems: 'center', minHeight: 40, justifyContent: 'center' },
+  dateTxt: { fontSize: 15, fontWeight: '800', color: colors.ink },
+  dateSub: { fontSize: 11, color: colors.muted, marginTop: 1 },
+
+  composer: { borderRadius: 22, padding: 12, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line2, marginBottom: 10 },
+  slotRow: { flexDirection: 'row', gap: 6, marginBottom: 10 },
+  slotChip: { flex: 1, minHeight: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line },
+  slotOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  slotTxt: { fontSize: 12.5, fontWeight: '700', color: colors.mid },
+  slotTxtOn: { color: colors.bg },
+  inputRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  input: {
+    flex: 1, minWidth: 0, minHeight: 46, borderRadius: 16, paddingHorizontal: 14, fontSize: 15, color: colors.ink,
+    backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line,
+  },
+  iconBtn: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line2 },
+  sendBtn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  hint: { fontSize: 11, color: colors.muted, marginTop: 8, lineHeight: 16 },
+
+  slotCard: { borderRadius: 20, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line, marginBottom: 8 },
+  slotHead: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 34 },
+  slotName: { fontSize: 14, fontWeight: '800', color: colors.ink },
+  slotKcal: { fontSize: 12.5, fontWeight: '700', color: colors.mid },
+  plus: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line },
+  rec: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
+  recTime: { fontSize: 11.5, fontWeight: '700', color: colors.muted, width: 38 },
+  recItems: { fontSize: 13.5, color: colors.ink, lineHeight: 19 },
+  recSub: { fontSize: 11, color: colors.muted, marginTop: 1 },
+  recKcal: { fontSize: 13, fontWeight: '700', color: colors.ink },
+  none: { fontSize: 12, color: colors.muted, paddingBottom: 4 },
+  planned: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
+  plannedK: { fontSize: 10.5, fontWeight: '800', color: colors.muted },
+  plannedM: { fontSize: 13, color: colors.mid, lineHeight: 18, marginTop: 1 },
+  plannedBtn: { borderWidth: 1, borderColor: colors.ink, borderRadius: 16, paddingHorizontal: 11, minHeight: 32, justifyContent: 'center' },
+  plannedBtnTxt: { fontSize: 12, fontWeight: '800', color: colors.ink },
+}));

@@ -9,6 +9,7 @@ import {
   DietPlan, LoggedExercise, SetDetail, SessionSummary, User,
   BodyAnalysis, BodyProject, Checkin,
 } from '../types';
+import { restSecFor } from './restPrefs';
 import { exById } from '../data/exercises';
 import { localDate } from '../services/workoutService';
 import { bestSet } from '../utils/stats';
@@ -296,7 +297,8 @@ export const useAppStore = create<AppState>()(
             ? { ...ex, sets: ex.sets.map((st, i) => (i === si ? { ...st, done: !st.done } : st)) }
             : ex
         );
-        const restSec = exById(s.data[s.exIdx].id)?.rest ?? 75;
+        // 직접 정한 휴식 시간이 있으면 그 값(12/23, stores/restPrefs)
+        const restSec = restSecFor(s.data[s.exIdx].id);
         // 체크를 풀 때는 진행 중인 휴식을 건드리지 않는다
         set({
           session: {

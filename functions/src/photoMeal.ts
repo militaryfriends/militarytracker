@@ -179,6 +179,48 @@ export function relookupItem(raw: unknown): PhotoItem | null {
   };
 }
 
+/**
+ * 글로 기록(12/23) — 이름만 적은 한 줄('김치찌개', '계란 2개', '닭가슴살 150g')을 표로 계산한다(AI 없음).
+ * 끝에 양이 있으면 그 양, 없으면 표의 기본 단위 1(계란 1개 · 식빵 1장) → 조각 무게를 아는 음식 1개 → 음식 종류별 기본 무게.
+ * 기본 무게는 어림이라 sure 'low' — 앱 확인 카드에서 양을 고친다. 표에 없는 이름은 0kcal 줄로 돌려 앱에서 칼로리를 직접 넣게 한다.
+ */
+const TEXT_QTY = new RegExp(`^(.*?)\\s*(\\d+(?:\\.\\d+)?)\\s*(${[...PHOTO_UNITS].sort((a, b) => b.length - a.length).join('|')})$`);
+function defaultGrams(n: string): number {
+  const k = n.replace(/\s+/g, '');
+  if (/(찌개|국밥|탕|전골|국수|라면|우동|짬뽕|짜장면|냉면|칼국수|파스타|스파게티|쌀국수|라멘|수제비)$/.test(k)) return 500;
+  if (/(국|스프|수프|죽)$/.test(k)) return 300;
+  if (/(덮밥|볶음밥|비빔밥|김밥|오므라이스|카레|리조또|도시락|백반|정식|버거|햄버거|샌드위치|피자|돈까스|돈가스)$/.test(k)) return 350;
+  if (/(밥|공기밥)$/.test(k)) return 210;
+  if (/(샐러드|떡볶이|불고기|제육볶음|닭갈비|찜|볶음|구이|스테이크|치킨|탕수육)$/.test(k)) return 200;
+  if (/(김치|나물|무침|조림|반찬|장아찌|젓갈)$/.test(k)) return 50;
+  if (/(빵|케이크|쿠키|과자|도넛|머핀|떡|초콜릿|아이스크림)$/.test(k)) return 80;
+  return 150;
+}
+export function textItem(raw: unknown): PhotoItem | null {
+  const s = String(raw ?? '').trim().replace(/\s+/g, ' ').slice(0, 40);
+  if (!s) return null;
+  const m = TEXT_QTY.exec(s);
+  const name = (m ? m[1] : s).trim();
+  if (!name) return null;
+  let q: number;
+  let u: string;
+  if (m) {
+    q = Number(m[2]);
+    u = m[3];
+  } else {
+    const f = lookupFood(name);
+    const d = findFood(name);
+    if (f && !(f.unit === 'g' || f.unit === 'ml')) { q = 1; u = f.unit; }
+    else if (d?.exact && d.piece) { q = 1; u = d.piece.u; }
+    else if (d?.ml) { q = 250; u = 'ml'; }
+    else { q = defaultGrams(name); u = 'g'; }
+  }
+  const hit = relookupItem({ n: name, q, u, sure: m ? 'mid' : 'low' });
+  if (hit) return hit;
+  // 표에 없는 음식 — 앱에서 칼로리를 직접 넣는다
+  return { n: name, q: m && (m[3] === 'g' || m[3] === 'ml') ? clamp(Math.round(q), 1, 3000) : 100, u: m && m[3] === 'ml' ? 'ml' : 'g', k1: 0, p1: 0, kcal: 0, p: 0, approx: true, sure: 'low' };
+}
+
 /** 모델 답 스키마 — 이름 · 양 · 얼마나 분명한지 · (표에 없을 때 쓸) 100g 당 어림값 */
 export const PHOTO_SCHEMA = {
   type: 'object',

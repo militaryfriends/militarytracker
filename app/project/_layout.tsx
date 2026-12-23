@@ -8,7 +8,8 @@ import { colors, useThemeMode } from '../../src/theme';
 export default function ProjectLayout() {
   useThemeMode();
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
+    // 이 묶음은 전부 '밀어서 뒤로'를 끈다(12/23) — 3D 몸 · 막대를 가로로 끌다 걸린다. 바깥 스택(app/_layout 의 project)도 같이 껐다
+    <Stack screenOptions={{ headerShown: false, gestureEnabled: false, contentStyle: { backgroundColor: colors.bg } }}>
       {/* 분석 · 시작 로딩 중에는 뒤로 갈 수 없다 (명세 O6) */}
       <Stack.Screen name="analysis" options={{ gestureEnabled: false, animation: 'fade' }} />
       <Stack.Screen name="start" options={{ gestureEnabled: false, animation: 'fade' }} />

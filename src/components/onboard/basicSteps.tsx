@@ -12,6 +12,7 @@ import type { UserProfile } from '../../types';
 import { ProBadge } from '../ProLock';
 import { SPLIT_ROUTINES, routineExCount } from '../../data/routines';
 import { o } from './styles';
+import { DaysPicker } from './DaysPicker';
 import { PressableScale, PRESS_SCALE } from '../../ui';
 import { t } from '../../i18n';
 
@@ -92,14 +93,7 @@ export function StepEnv({ p, update, num, total }: { p: UserProfile; update: Upd
       </View>
 
       <Text style={o.label}>주당 운동 일수</Text>
-      <View style={o.chipRow}>
-        {([2, 3, 4, 5, 6] as const).map((d) => (
-          <PressableScale haptic="select" key={d} style={[o.chip, p.days === d && o.chipOn]} onPress={() => update('days', d)}
-            accessibilityRole="radio" accessibilityState={{ selected: p.days === d }}>
-            <Text style={[o.chipTxt, p.days === d && o.chipOnTxt]}>{t('주 {d}일', { d })}</Text>
-          </PressableScale>
-        ))}
-      </View>
+      <DaysPicker value={p.days} onChange={(d) => update('days', d)} />
 
       <Text style={o.label}>운동 경력</Text>
       <Opt label="입문" sub="3개월 미만 · 머신과 기본 동작 위주" on={p.level === 1} onPress={() => update('level', 1)} />
