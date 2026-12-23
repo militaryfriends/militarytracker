@@ -127,7 +127,7 @@ export const isMaxProduct = (id?: string | null): boolean => !!id && MAX_PRODUCT
  * 홈 '초대 코드가 있나요?' 카드 · 구독 화면 코드 칸 · 설정 › 구독. 애플 3.1.1(앱 안 코드로 기능 열기) 때문에
  * 1.1.3 심사 전에 false 로 두고 코드 푸시하면 앱 안 칸이 모두 숨는다(웹 구독 화면 칸은 그대로).
  */
-export const INVITE_CODE_IN_APP = false; // 1.1.3 심사용(12/22) — 앱 안 칸은 숨고, 링크 페이지 · 웹 구독 화면 코드는 그대로
+export const INVITE_CODE_IN_APP = true; // 1.1.2 스토어 사용자용 코드푸시 브랜치 — 지인 초대 코드를 앱에서 넣는다(main 은 1.1.3 심사용 false)
 
 /**
  * 식사 가이드('어디서 먹어요?')에서 고른 조합을 **기록**하는 것을 어느 요금제에 둘지(12/21, 대표 결정 대기).
