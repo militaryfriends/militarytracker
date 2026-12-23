@@ -1,0 +1,48 @@
+[
+ {"file": "src/data/eatGuide.json", "locator": {"brands.n": "맘스터치", "item": "햄치즈휠렛 버거"}, "field": "kcal", "old": 674, "new": 617,
+  "source": "맘스터치 공식 영양성분표 배포일자 2026.12.18 https://www.momstouch.co.kr/upload_file/delv_guide/1797493549-LMYXQ.png (로컬 out/app_qa_20261221/brand_official/dl/moms/nutrition.png, 버거류 '햄치즈휠렛버거' 줄) · 2026-12-21 확인",
+  "note": "지금 값은 식약처 줄(옛 레시피). 이미지 재대조로 617/36/276 확인. 확신 높음"},
+ {"file": "src/data/eatGuide.json", "locator": {"brands.n": "맘스터치", "item": "햄치즈휠렛 버거"}, "field": "p", "old": 47, "new": 36, "source": "위와 같음", "note": ""},
+ {"file": "src/data/eatGuide.json", "locator": {"brands.n": "맘스터치", "item": "햄치즈휠렛 버거"}, "field": "g", "old": 321, "new": 276, "source": "위와 같음", "note": ""},
+
+ {"file": "src/data/eatGuide.json", "locator": {"brands.n": "KFC", "item": "치즈징거통다리"}, "field": "kcal", "old": 740, "new": 700,
+  "source": "KFC 공식 영양성분표 Ver. 20261208 https://www.kfckorea.com/nas/kfcimg/info/info_nutrition.png · 2026-12-21 확인 (round7/kfc_official.json)",
+  "note": "이미지를 눈으로 옮긴 값 — 확신 중(반영 전 이미지 한 번 더 대조)"},
+ {"file": "src/data/eatGuide.json", "locator": {"brands.n": "KFC", "item": "치즈징거통다리"}, "field": "p", "old": 30, "new": 26, "source": "위와 같음", "note": "확신 중"},
+ {"file": "src/data/eatGuide.json", "locator": {"brands.n": "KFC", "item": "클래식징거통다리"}, "field": "kcal", "old": 634, "new": 606, "source": "위와 같음", "note": "확신 중"},
+ {"file": "src/data/eatGuide.json", "locator": {"brands.n": "KFC", "item": "클래식징거통다리"}, "field": "p", "old": 26, "new": 24, "source": "위와 같음", "note": "확신 중"},
+ {"file": "src/data/eatGuide.json", "locator": {"brands.n": "KFC", "item": "트위스터"}, "field": "kcal", "old": 370, "new": 360, "source": "위와 같음", "note": "확신 중"},
+ {"file": "src/data/eatGuide.json", "locator": {"brands.n": "KFC", "item": "트위스터"}, "field": "g", "old": 183, "new": 175, "source": "위와 같음", "note": "확신 중"},
+ {"file": "src/data/eatGuide.json", "locator": {"brands.n": "KFC", "item": "징거BLT버거"}, "field": "p", "old": 37, "new": 39, "source": "위와 같음", "note": "확신 중"},
+ {"file": "src/data/eatGuide.json", "locator": {"brands.n": "KFC", "item": "징거BLT버거"}, "field": "g", "old": 283, "new": 281, "source": "위와 같음", "note": "확신 중"},
+
+ {"file": "src/data/eatGuide.json", "locator": {"brands.n": "블루샥", "item": "피치 보이 아이스(ICED)"}, "field": "(줄 빼기)", "old": [0, 54.1, 473], "new": null,
+  "source": "식약처 food_15100070.csv D220-719000000-0186 기타차_피치 보이 아이스(ICED): 100ml당 0kcal · 단백질 11.44g",
+  "note": "원본 줄 자체가 모순(단백질 11.44g/100ml 면 최소 46kcal/100ml). 맞는 값은 확인 못 함 → 값을 만들지 말고 줄을 뺀다. 확신 높음"},
+ {"file": "src/data/eatGuide.json", "locator": {"brands.n": "블루샥", "item": "피치 보이 핫(HOT)"}, "field": "(줄 빼기)", "old": [0, 54.1, 473], "new": null,
+  "source": "식약처 food_15100070.csv D220-719000000-0187 (위와 같은 모순)", "note": "확신 높음"},
+
+ {"file": "functions/data/foodDb.json.gz (생성기 jobs/app_food_db/build_food_db.py)", "locator": {"exk": "보리빵"}, "field": "kcal100", "old": 156, "new": 248,
+  "source": "식약처 processed_15100066.csv P101-419000400-0508 보리빵 248kcal · 단백질 7.08 /100g (2026-05-14)",
+  "note": "지금 156 은 -0508(248)과 -0048(64kcal/100g, 탄수 13.43 — 빵으로 불가능한 밀도)의 중앙값. -0048 을 빼면 248. 확신 중"},
+ {"file": "functions/data/foodDb.json.gz (생성기 jobs/app_food_db/build_food_db.py)", "locator": {"exk": "보리빵"}, "field": "p100", "old": 4.3, "new": 7.1, "source": "위와 같음", "note": ""},
+
+ {"file": "functions/data/foodDb.json.gz (생성기 jobs/app_food_db/build_food_db.py)", "locator": {"exk": "나가사키짬뽕"}, "field": "(EX 줄 빼기 → 꼬리 '짬뽕')", "old": {"kcal100": 48, "p100": 5.0}, "new": {"kcal100": 74, "p100": 3.7},
+  "source": "식약처 processed_15100066.csv P123-204020300-0955 즉석 면요리(탄수화물 1.67g/100g — 면이 거의 없는 국물 · 건더기 제품) · 새 값은 꼬리 '짬뽕'(식약처 외식 짬뽕 10줄 중앙값)",
+  "note": "식당 나가사키짬뽕 한 그릇(면 포함)에 국물 제품 값이 붙음. 700g 기준 336 → 518kcal. 확신 중"},
+
+ {"file": "functions/data/foodDb.json.gz (생성기 jobs/app_food_db/build_food_db.py)", "locator": {"exk": "잉어빵 (새 키)"}, "field": "kcal100", "old": 322, "new": 207,
+  "source": "식약처 processed_15100066.csv 잉어빵 완제품 7줄 P101-433000400-0363(213) · -0362(222) · -0321(207) · -0320(207) · -0312(195) · P101-433000400-0123(190) · P101-430000400-0755(193) 중앙값",
+  "note": "지금은 꼬리 '빵'(322)이 맞음. 반죽 · 앙금 줄은 제외. 확신 높음"},
+ {"file": "functions/data/foodDb.json.gz (생성기 jobs/app_food_db/build_food_db.py)", "locator": {"exk": "잉어빵 (새 키)"}, "field": "p100", "old": 6.6, "new": 3.8, "source": "위 7줄 단백질 중앙값", "note": ""},
+
+ {"file": "functions/data/foodDb.json.gz (생성기 jobs/app_food_db/build_food_db.py)", "locator": {"exk": "초당옥수수 (새 키)"}, "field": "kcal100", "old": 185, "new": 118,
+  "source": "식약처 raw_rda_15100065.csv R101-030020046-0000 옥수수_단옥수수_삶은것 118kcal · 단백질 3.99 /100g",
+  "note": "지금은 꼬리 '옥수수'(외식 찐옥수수 185)가 맞음. 상품 흙사랑 초당옥수수 94kcal 도 낮은 쪽을 뒷받침. 확신 높음"},
+ {"file": "functions/data/foodDb.json.gz (생성기 jobs/app_food_db/build_food_db.py)", "locator": {"exk": "초당옥수수 (새 키)"}, "field": "p100", "old": 6.7, "new": 4.0, "source": "위와 같음", "note": ""},
+
+ {"file": "functions/data/foodDb.json.gz (생성기 jobs/app_food_db/build_food_db.py)", "locator": {"exk": "데친오징어 (새 키)"}, "field": "kcal100", "old": 150, "new": 113,
+  "source": "식약처 raw_fisheries_15100065.csv R211-667093947-0000 오징어류_살오징어_전체_데친것_대표_평균 113kcal · 단백질 23.04 /100g",
+  "note": "지금은 꼬리 '오징어' = 구운것 4줄 중앙값 150/30.1 이 맞음. 확신 높음"},
+ {"file": "functions/data/foodDb.json.gz (생성기 jobs/app_food_db/build_food_db.py)", "locator": {"exk": "데친오징어 (새 키)"}, "field": "p100", "old": 30.1, "new": 23.0, "source": "위와 같음", "note": ""}
+]
