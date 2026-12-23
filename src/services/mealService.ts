@@ -13,6 +13,7 @@ import { stableDocId } from '../utils/merge';
 import { showAlert } from '../utils/alert';
 import { t } from '../i18n';
 import type { MealEntryItem, MealRecord } from '../types';
+import { nutFields } from '../utils/mealNut';
 import { QuotaExceeded, SubscriptionRequired } from './aiService';
 
 export interface PhotoResult {
@@ -163,9 +164,9 @@ export function mealOfNow(d = new Date()): string {
 export const MEAL_SLOTS = ['아침', '점심', '저녁', '간식'] as const;
 
 // ─── 저장 ──────────────────────────────────────────────────────────────────
-const cleanItems = (items: MealEntryItem[]) => items.slice(0, 12).map(({ n, q, u, kcal, p, k1, p1, approx, sure }) => ({
+const cleanItems = (items: MealEntryItem[]) => items.slice(0, 12).map(({ n, q, u, kcal, p, k1, p1, approx, sure, x, xe }) => ({
   n: n.trim().slice(0, 40), q, u, kcal: Math.max(0, Math.round(kcal)), p: Math.max(0, Math.round(p)), k1, p1,
-  ...(approx ? { approx: true } : {}), ...(sure ? { sure } : {}),
+  ...(approx ? { approx: true } : {}), ...(sure ? { sure } : {}), ...nutFields({ x, xe }),
 }));
 
 /**

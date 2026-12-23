@@ -23,6 +23,10 @@ import csv, gzip, json, os, re, statistics, sys, unicodedata
 from collections import defaultdict, Counter
 
 SRC_DIR, REPO, OUT_REPORT = sys.argv[1], sys.argv[2], sys.argv[3]
+# 넷째 인자 'nut' — 같은 줄들에서 나머지 영양 성분 곁표(foodNut)도 만든다. 음식표(foodDb.json.gz)는 그대로다. (12/23)
+WITH_NUT = len(sys.argv) > 4 and sys.argv[4] == 'nut'
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from nut_sidecar import K
 
 
 def norm(s: str) -> str:
@@ -56,7 +60,9 @@ def ok_vals(r):
         return None
     if p * 4 > k * 1.08 + 4:  # 단백질 열량이 전체 열량보다 큰 줄은 오류
         return None
-    return k, p
+    kk = K(k)  # 열량 값에 원본 줄을 달아 둔다 — 이 줄을 고른 열쇠가 나머지 성분도 여기서 가져간다
+    kk.src = r
+    return kk, p
 
 
 # 12/21 r14: 떡 · 회는 이름 끝 찾기에서 뺌(빈대떡 → 떡 가공품, 쭈꾸미숙회 → 생선회) — 이름이 딱 '떡' · '회'일 때만
@@ -547,6 +553,7 @@ def pick(tiers, key=''):
 
 
 def summarize(t, rows, all_rows):
+    picked = rows
     e = {'kcal': round(med([x[0] for x in rows])), 'p': round(med([x[1] for x in rows]), 1), 'n': len(rows), 's': TIER_NAME[t],
          'x': ' / '.join(sorted({x[5] for x in rows})[:3])}
     if sum(x[2] for x in rows) * 2 > len(rows):
@@ -561,6 +568,7 @@ def summarize(t, rows, all_rows):
         g = mode_size(sizes, packaged=TIER_NAME[t] == 'P')
         if 10 <= g <= 700:
             e['pu'], e['pg'] = '개', g
+    e['_rows'], e['_all'] = picked, all_rows
     return e
 
 
@@ -721,6 +729,7 @@ for k, crow in STRIPPED:
         continue
     EXR[k].append((0, crow))
 ex_out = {}
+EX_ROWS = {}  # 이름 그대로 열쇠 → 값을 낸 줄들(곁표용)
 ex_drop_small = 0
 DROP_SAMPLE = []
 # 12/21 r14: 이름 그대로 표에서 뺄 이름 — 다른 음식 · 다른 형태(요거트딸기 = 초콜릿, 그래놀라요거트 = 마시는 요구르트,
@@ -755,6 +764,7 @@ for k, prow in EXR.items():
     if flag == 2 and g > 200:
         g = 0  # 마른 면 1개는 200g 아래 — 넘으면 묶음 포장 무게
     ex_out[k] = (round(med([x[0] for x in rows])), round(med([x[1] for x in rows]) * 10), g if 10 <= g <= 700 else 0, flag)
+    EX_ROWS[k] = rows
 # 12/21 r7: 원본에서 확인한 값으로 바로잡는 이름 그대로 줄(round7/검증_보고.md 2번 · patch.json) — (kcal/100g, 단백질 g/100g)
 #  보리빵: -0048(64kcal/100g, 빵으로 불가능한 밀도)이 중앙값을 끌어내렸다 → P101-419000400-0508 248 · 7.08
 #  잉어빵: 꼬리 '빵'(322)이 맞던 것 → 잉어빵 완제품 7줄(P101-433000400-0363 · -0362 · -0321 · -0320 · -0312 · -0123, P101-430000400-0755) 중앙값 207 · 3.8
@@ -766,6 +776,8 @@ for k, (kc, pp) in R7_FIX.items():
     old_v = ex_out.get(k)
     g, fl = (old_v[2], old_v[3]) if old_v else (0, 0)
     ex_out[k] = (kc, round(pp * 10), g, fl)
+    # 곁표: 바로잡은 열량과 15% 안쪽인 줄만 남긴다(끌어내리던 줄을 뺀다). 없으면 열량 · 단백질만
+    EX_ROWS[k] = [x for x in EX_ROWS.get(k, []) if kc and abs(x[0] - kc) <= kc * 0.15]
     r7_report.append((k, old_v, ex_out[k]))
 print('r7', r7_report)
 # 별칭의 대상이 이름 그대로 표에만 있으면(치킨마요 → 상품 '치킨마요덮밥') 그 값으로
@@ -773,7 +785,7 @@ for k, t in ALIAS.items():
     if k not in rep_out and t in ex_out:
         kc, p10, g, fl = ex_out[t]
         rep_out[k] = {'kcal': kc, 'p': p10 / 10, 'n': 0, 's': 'P', 'x': t + ' (이름 그대로 표)', **({'ml': 1} if fl == 1 else {}),
-                      **({'pu': '개', 'pg': g} if g else {})}
+                      **({'pu': '개', 'pg': g} if g else {}), '_rows': EX_ROWS.get(t, []), '_all': []}
         ex_out.pop(k, None)
         alias_report.append((k, t + '(이름 그대로 표)'))
 
@@ -800,6 +812,9 @@ os.makedirs(os.path.dirname(out), exist_ok=True)
 raw = json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
 with gzip.GzipFile(out, 'wb', mtime=0) as f:
     f.write(raw)
+if WITH_NUT:
+    import nut_sidecar
+    print('nut', nut_sidecar.write(REPO, OUT_REPORT, data['built'], data['source'], [r[0] for r in rep_list], rep_out, keys, ex_out, EX_ROWS, F, R, P))
 
 with open(os.path.join(OUT_REPORT, 'rep_table.tsv'), 'w', encoding='utf-8') as f:
     f.write('key\tkcal100\tp100\tml\tpiece_u\tpiece_g\tn\tsrc\texamples\n')

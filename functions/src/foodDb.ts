@@ -28,6 +28,8 @@ export interface DbFood {
   exact?: boolean;
   /** 마른 면(봉지 · 컵라면 상품) — 100g 값이 마른 면 기준이라 1개 단위로만 쓴다 */
   dry?: boolean;
+  /** 곁표(foodNut — 탄수화물 · 지방 · 나트륨 …)의 줄 번호: 일반 이름은 표 순서, 이름 그대로는 그 뒤(12/23) */
+  i?: number;
 }
 
 interface Db {
@@ -43,6 +45,8 @@ interface Db {
   exAt: Int32Array;
   /** 열쇠마다 4칸: kcal · 단백질×10 · 1개 무게(g, 없으면 0) · 1 마실 것 / 2 마른 면 / 0 */
   exv: Uint16Array;
+  /** 일반 이름 열쇠 수 — 이름 그대로 열쇠의 곁표 줄 번호는 여기서부터 */
+  nRep: number;
 }
 
 let cache: Db | null | undefined;
@@ -65,8 +69,9 @@ function load(): Db | null {
     const rawKeys = new Set<string>();
     const exactOnly = new Set<string>();
     const cooked = new Set<string>();
+    let ri = 0;
     for (const [key, kcal, p, ml, pu, pg, kind] of raw.rep) {
-      rep.set(key, { key, kcal, p, ...(ml ? { ml: true } : {}), ...(pu && pg > 0 ? { piece: { u: pu, g: pg } } : {}) });
+      rep.set(key, { key, kcal, p, i: ri++, ...(ml ? { ml: true } : {}), ...(pu && pg > 0 ? { piece: { u: pu, g: pg } } : {}) });
       if (kind === 1 || kind === 3) rawKeys.add(key);
       if (kind === 3) cooked.add(key);
       if (kind === 2) exactOnly.add(key);
@@ -83,7 +88,7 @@ function load(): Db | null {
     const exv = new Uint16Array(bin.length >> 1);
     for (let i = 0; i < exv.length; i++) exv[i] = bin.readUInt16LE(i * 2);
     if (exv.length !== n * 4) throw new Error(`foodDb exv ${exv.length} != ${n * 4}`);
-    cache = { rep, raw: rawKeys, cooked, exactOnly, exk: raw.exk, exAt, exv };
+    cache = { rep, raw: rawKeys, cooked, exactOnly, exk: raw.exk, exAt, exv, nRep: raw.rep.length };
   } catch (e) {
     console.error('foodDb load failed', e);
     cache = null;
@@ -102,7 +107,7 @@ function exact(db: Db, k: string): DbFood | undefined {
       const o = mid * 4;
       const g = db.exv[o + 2];
       const fl = db.exv[o + 3];
-      return { key: k, kcal: db.exv[o], p: db.exv[o + 1] / 10, ...(fl === 1 ? { ml: true } : {}), ...(fl === 2 ? { dry: true } : {}), ...(g > 0 ? { piece: { u: '개', g } } : {}) };
+      return { key: k, kcal: db.exv[o], p: db.exv[o + 1] / 10, i: db.nRep + mid, ...(fl === 1 ? { ml: true } : {}), ...(fl === 2 ? { dry: true } : {}), ...(g > 0 ? { piece: { u: '개', g } } : {}) };
     }
     if (v < k) lo = mid + 1;
     else hi = mid - 1;
@@ -180,4 +185,13 @@ export function findFood(name: string, opts?: { tailOnly?: boolean }): DbFood | 
 export function foodDbSize(): { rep: number; exact: number } | null {
   const db = load();
   return db ? { rep: db.rep.size, exact: db.exAt.length - 1 } : null;
+}
+
+/** 곁표가 이 음식표와 같은 열쇠로 만들어졌는지 보는 지문(생성 스크립트 nut_sidecar.py 와 같은 식) */
+export function foodDbKeySig(): { nRep: number; nEx: number; sig: string } | null {
+  const db = load();
+  if (!db) return null;
+  const { createHash } = require('crypto') as typeof import('crypto');
+  const sig = createHash('sha256').update([...db.rep.keys()].join('\n') + '\n\n' + db.exk, 'utf8').digest('hex').slice(0, 16);
+  return { nRep: db.nRep, nEx: db.exAt.length - 1, sig };
 }

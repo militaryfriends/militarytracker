@@ -223,6 +223,10 @@ export interface MealEntryItem {
   /** 표에 없어 AI 어림값을 쓴 항목 */
   approx?: boolean;
   sure?: 'high' | 'mid' | 'low';
+  /** 단위 1 당 나머지 성분(탄수화물 c · 지방 f · 당류 su · 나트륨 na …, 12/23) — 공식 자료에 있는 것만. 열쇠는 utils/mealNut NUT_KEYS */
+  x?: Partial<Record<string, number>>;
+  /** x 의 탄수화물 · 지방이 열량에서 어림한 값 */
+  xe?: boolean;
 }
 
 /** 먹은 것 기록(meals, 12/15) — 사진은 저장하지 않는다 */

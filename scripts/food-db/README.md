@@ -26,6 +26,15 @@
 `dl_datago.py <폴더>` 는 같은 자료를 포털의 표준데이터 주소에서 쪽마다 받아 `<번호>.jsonl` 로 저장하는 보조 스크립트다(열쇠 필요 없음).
 지금 표는 **CSV 파일본**으로 만들었다. jsonl 을 위 CSV 이름으로 바꾸는 단계는 따로 만들어 두지 않았다.
 
+## 원본 받기(12/23 추가)
+```
+python3 -I -X utf8 scripts/food-db/fetch_raw.py <CSV 폴더>
+```
+- 위 CSV 4개를 포털 '파일데이터'에서 그대로 받아 아래 표의 이름으로 저장하고 `MANIFEST.json`(줄 수 · 기준일 · 지문)을 쓴다. 열쇠 · 로그인이 필요 없다.
+- 12/23 에 받은 파일(음식 20261125 · 가공식품 20261124 · 농진청 20251223 · 수산과학원 20260113)로 음식표를 다시 만들어, 저장소의 표와 일반 이름 12,788개 · 이름 그대로 243,327개가 값까지 똑같이 나오는 것을 확인했다.
+- data.go.kr 은 해외 · 일부 클라우드 망에서 끊긴다. 국내 망에서 돌린다.
+- `audit_fill.py <CSV 폴더>` — 성분별 채움률 표(`fill_report.md`).
+
 ## 음식표 다시 만들기
 ```
 python -I -X utf8 scripts/food-db/build_food_db.py <CSV 폴더> <저장소 경로> <리포트 폴더>
@@ -34,6 +43,17 @@ python -I -X utf8 scripts/food-db/build_food_db.py <CSV 폴더> <저장소 경�
 - `curated_dishes_20261219.json`(옛 손으로 만든 요리표)은 조각 단위 · 별칭만 빌린다. 스크립트와 같은 폴더에 있어야 한다.
 - 시험: `cd functions && npm run build` 뒤 `node scripts/food-db/test_lookup.js <저장소 경로> <출력.tsv>` — 사진 AI 가 낼 법한 이름 387개가 어느 열쇠에 맞는지 적는다.
 - 서버 표가 바뀌면 `aiCoach` 를 다시 배포해야 앱에 보인다.
+
+## 나머지 영양 성분 곁표(foodNut, 12/23 추가)
+```
+python3 -I -X utf8 scripts/food-db/build_food_db.py <CSV 폴더> <저장소 경로> <리포트 폴더> nut
+cd functions && npm run build && cd .. && node scripts/food-db/test_nut.js .
+```
+- 끝에 `nut` 을 붙이면 음식표와 함께 `functions/data/foodNut.json` · `foodNut.bin.gz` 를 만든다(`nut_sidecar.py`). **음식표는 한 바이트도 달라지지 않는다.**
+- 음식표가 열량 · 단백질을 고른 바로 그 줄들에서 탄수화물 · 지방 · 당류 · 식이섬유 · 포화/트랜스지방 · 나트륨 · 콜레스테롤 · 칼슘 · 철 · 인 · 칼륨 · 비타민 A(레티놀 · 베타카로틴) · B1 · B2 · 니아신 · C · D 20가지를 뽑는다. 줄 번호가 음식표 열쇠 순서와 같다.
+- 공식 자료에 없는 성분은 '없음'으로 둔다(0 과 다르다). 서버 `functions/src/foodNut.ts` 가 읽어 기록 항목에 `x`(단위 1 당)로 싣는다.
+- 프랜차이즈 메뉴는 탄수화물 · 지방 표시가 없어(채움률 16% · 13%) 열량에서 어림한다 — 항목에 `xe` 로 표시. 얼마나 맞는지는 `nut_report.md` '어림 검증'.
+- **음식표를 다시 만들 때는 꼭 `nut` 을 붙여 같이 만든다.** 따로 만들면 열쇠 지문이 안 맞아 서버가 곁표를 쓰지 않는다(틀린 값을 주지 않으려고 — 그때는 열량 · 단백질만 나온다).
 
 ## 식사 가이드 다시 만들기
 ```
