@@ -7,7 +7,7 @@ import PALETTE from '../src/theme/palette.json';
  * 웹 전용 HTML 셸. 네이티브 빌드에는 포함되지 않는다.
  * 모바일 뷰포트 고정, 라이트 · 다크 바탕, 바운스 스크롤 차단.
  *
- * 정적 HTML 은 다크로 미리 그려진다(src/theme/tokens.ts). 저장된 모드나 기기 설정이 라이트면
+ * 정적 HTML 은 다크로 미리 그려진다(src/theme/tokens.ts). 고른 모드가 라이트면(고른 적 없으면 다크, src/theme/pref.ts)
  * 아래 스크립트가 첫 페인트 전에 바탕을 라이트로 칠하고 화면(#root)을 가려 둔다 → 앱이 라이트로 다시 그린 뒤
  * app/_layout.tsx 가 mt-wait 를 걷는다. 스크립트가 실패해도 3초 뒤에는 연다.
  */
@@ -50,7 +50,7 @@ export default function Root({ children }: PropsWithChildren) {
 // 'mt-theme' = src/theme/tokens.ts 의 THEME_STORAGE_KEY (AsyncStorage 웹 = localStorage 같은 키)
 const themeScript = `(function(){try{
 var p=localStorage.getItem('mt-theme');
-var m=(p==='light'||p==='dark')?p:((window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark');
+var m=p==='light'||(p==='system'&&window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';
 var d=document.documentElement;d.setAttribute('data-theme',m);
 if(m!=='dark'){d.classList.add('mt-wait');setTimeout(function(){d.classList.remove('mt-wait')},3000);}
 var t=document.querySelector('meta[name="theme-color"]');if(t)t.setAttribute('content',m==='light'?'${PALETTE.light.bg}':'${PALETTE.dark.bg}');
