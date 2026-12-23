@@ -115,6 +115,13 @@ export default function HomeScreen() {
   const dayPicked = pick !== null && pick !== nextIdx && (plan.days[pick]?.ids.length ?? 0) > 0;
   const dayIdx = dayPicked ? (pick as number) : nextIdx;
   const day = plan.days[dayIdx];
+  const dayChip = (d: { name: string; ids: string[] }, i: number, fill: boolean) => (d.ids.length ? (
+    <PressableScale key={`${d.name}-${i}`} haptic="select" style={[s.dayChip, fill && s.dayChipFill, i === dayIdx && s.dayChipOn]} onPress={() => setPick(i)}
+      accessibilityRole="button" accessibilityState={{ selected: i === dayIdx }} accessibilityLabel={t('{v}일차, {name}', { v: i + 1, name: d.name })}>
+      <Text noTr style={[s.dayChipNum, i === dayIdx && s.dayChipOnTxt]} maxFontSizeMultiplier={1.2}>{String(i + 1)}</Text>
+      <Text style={[s.dayChipTxt, fill && s.dayChipTxtFill, i === dayIdx && s.dayChipOnTxt]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} maxFontSizeMultiplier={1.2}>{d.name}</Text>
+    </PressableScale>
+  ) : null);
   const streak = weekStreak(logs);
   const streakDays = currentStreakDays(logs);
   const weekSets = totalSets(logs, { weekOnly: true });
@@ -235,16 +242,15 @@ export default function HomeScreen() {
             </View>
             {choosing ? (
               <>
-                {/* 날 고르기 — 누르면 위 카드(이름 · 종목 수 · 시작)가 그 날로 바뀐다. 가로로 넘기는 줄이라 폭이 좁아도 밖으로 안 나간다 */}
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.dayChips} keyboardShouldPersistTaps="handled">
-                  {plan.days.map((d, i) => (d.ids.length ? (
-                    <PressableScale key={`${d.name}-${i}`} haptic="select" style={[s.dayChip, i === dayIdx && s.dayChipOn]} onPress={() => setPick(i)}
-                      accessibilityRole="button" accessibilityState={{ selected: i === dayIdx }} accessibilityLabel={t('{v}일차, {name}', { v: i + 1, name: d.name })}>
-                      <Text noTr style={[s.dayChipNum, i === dayIdx && s.dayChipOnTxt]} maxFontSizeMultiplier={1.2}>{String(i + 1)}</Text>
-                      <Text style={[s.dayChipTxt, i === dayIdx && s.dayChipOnTxt]} numberOfLines={1} maxFontSizeMultiplier={1.2}>{d.name}</Text>
-                    </PressableScale>
-                  ) : null))}
-                </ScrollView>
+                {/* 날 고르기 — 누르면 위 카드(이름 · 종목 수 · 시작)가 그 날로 바뀐다.
+                    4일 이하는 한 줄에 나눠 담고(오른쪽 칩이 잘려 보이지 않게), 5일부터는 가로로 넘긴다 */}
+                {plan.days.length <= 4 ? (
+                  <View style={s.dayChipsRow}>{plan.days.map((d, i) => dayChip(d, i, true))}</View>
+                ) : (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.dayChips} keyboardShouldPersistTaps="handled">
+                    {plan.days.map((d, i) => dayChip(d, i, false))}
+                  </ScrollView>
+                )}
                 <Text style={s.dayHint}>고른 날을 하면 다음 차례는 그다음 날로 이어져요</Text>
               </>
             ) : null}
@@ -276,7 +282,7 @@ export default function HomeScreen() {
           <View style={s.weekRow}>
             <View style={s.weekBox}>
               <Text style={s.weekK}>이번 주</Text>
-              <Text style={s.weekV}>{t('{weekDone} / {weekGoal}일', { weekDone, weekGoal })}</Text>
+              <Text style={s.weekV} numberOfLines={1} maxFontSizeMultiplier={1.3}>{t('{weekDone} / {weekGoal}일', { weekDone, weekGoal })}</Text>
             </View>
             <View style={s.streakRow}>
               {DOW.map((d, i) => (
@@ -450,6 +456,9 @@ const s = themed(() => StyleSheet.create({
   otherDay: { flexDirection: 'row', alignItems: 'center', gap: 3, height: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: colors.line2 },
   otherDayTxt: { fontSize: 12, fontWeight: '700', color: colors.ink },
   dayChips: { gap: 6, paddingTop: 6, paddingRight: 4 },
+  dayChipsRow: { flexDirection: 'row', gap: 6, paddingTop: 6 },
+  dayChipFill: { flex: 1, minWidth: 0, paddingHorizontal: 6, justifyContent: 'center' },
+  dayChipTxtFill: { flexShrink: 1 },
   dayChip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 44, paddingHorizontal: 12, borderRadius: 14, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line },
   dayChipOn: { backgroundColor: colors.panel3, borderColor: colors.ink, borderWidth: 1.5 },
   dayChipNum: { fontFamily: FONT.num, fontSize: 16, lineHeight: 18, color: colors.muted },
@@ -470,7 +479,7 @@ const s = themed(() => StyleSheet.create({
   },
   sectionLabel: { fontSize: 12, fontWeight: '700', color: colors.muted, marginBottom: 8 },
   weekRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  weekBox: { width: 62 },
+  weekBox: { minWidth: 62 },
   weekK: { fontSize: 12, fontWeight: '600', color: colors.muted },
   weekV: { fontFamily: FONT.num, fontSize: 20, color: colors.ink, marginTop: 1 },
   weekNote: { fontSize: 12, color: colors.mid, marginTop: 10 },

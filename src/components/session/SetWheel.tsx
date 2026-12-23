@@ -30,7 +30,7 @@ const Ticks = memo(function Ticks({ step, count, major: majorN, mid: midN }: Whe
     items.push(
       <View key={i} style={w.tick}>
         <View style={[w.line, major ? w.lineMajor : mid ? w.lineMid : null]} />
-        {major ? <Text noTr style={w.tickLabel} numberOfLines={1} maxFontSizeMultiplier={1.1}>{wheelVal(i, spec)}</Text> : null}
+        {major ? <View style={w.tickLabelBox}><Text noTr style={w.tickLabel} numberOfLines={1} maxFontSizeMultiplier={1.1}>{wheelVal(i, spec)}</Text></View> : null}
       </View>,
     );
   }
@@ -38,7 +38,7 @@ const Ticks = memo(function Ticks({ step, count, major: majorN, mid: midN }: Whe
 });
 
 export function SetWheel({
-  cellKey, label, unit, value, spec, setDone, lastCell, onChange, onKeys, onNext, onDone, onClose,
+  cellKey, label, unit, value, spec, setDone, lastCell, nextFirst, onChange, onKeys, onNext, onDone, onClose,
 }: {
   /** 칸이 바뀌면 눈금 위치를 다시 잡는다 */
   cellKey: string;
@@ -51,6 +51,8 @@ export function SetWheel({
   spec: WheelSpec;
   setDone: boolean;
   lastCell: boolean;
+  /** 다음 칸(횟수)이 아직 비었다 — 빨간 버튼이 '세트 완료'가 아니라 '다음'이 된다(12/24 검수: 횟수가 빈 채로 '세트 완료'가 주인공이었다) */
+  nextFirst?: boolean;
   onChange: (v: number) => void;
   onKeys: () => void;
   onNext: () => void;
@@ -145,15 +147,26 @@ export function SetWheel({
       </View>
 
       <View style={w.btns}>
-        <PressableScale haptic="select" style={[w.btn, w.btnSoft]} onPress={onNext} disabled={lastCell}
-          accessibilityRole="button" accessibilityLabel={tx('다음 칸')} accessibilityState={{ disabled: lastCell }}>
-          <Text style={w.btnTxt} maxFontSizeMultiplier={1.2}>다음</Text>
-        </PressableScale>
-        <PressableScale haptic={false} style={[w.btn, w.btnDone]} onPress={onDone}
-          accessibilityRole="button" accessibilityLabel={setDone ? tx('확인') : tx('세트 완료')}>
-          {setDone ? null : <Ionicons name="checkmark" size={20} color={colors.onRed} />}
-          <Text style={w.doneTxt} maxFontSizeMultiplier={1.2}>{setDone ? '확인' : '세트 완료'}</Text>
-        </PressableScale>
+        {nextFirst && !lastCell && !setDone ? (
+          // 횟수가 비어 있다 — 지금 할 일은 '다음'(횟수 맞추기) 하나다. '세트 완료'는 횟수 칸에서 나온다
+          <PressableScale haptic="select" style={[w.btn, w.btnDone]} onPress={onNext}
+            accessibilityRole="button" accessibilityLabel={tx('다음 칸')}>
+            <Text style={w.doneTxt} maxFontSizeMultiplier={1.2}>다음</Text>
+            <Ionicons name="arrow-forward" size={18} color={colors.onRed} />
+          </PressableScale>
+        ) : (
+          <>
+            <PressableScale haptic="select" style={[w.btn, w.btnSoft]} onPress={onNext} disabled={lastCell}
+              accessibilityRole="button" accessibilityLabel={tx('다음 칸')} accessibilityState={{ disabled: lastCell }}>
+              <Text style={w.btnTxt} maxFontSizeMultiplier={1.2}>다음</Text>
+            </PressableScale>
+            <PressableScale haptic={false} style={[w.btn, w.btnDone]} onPress={onDone}
+              accessibilityRole="button" accessibilityLabel={setDone ? tx('확인') : tx('세트 완료')}>
+              {setDone ? null : <Ionicons name="checkmark" size={20} color={colors.onRed} />}
+              <Text style={w.doneTxt} maxFontSizeMultiplier={1.2}>{setDone ? '확인' : '세트 완료'}</Text>
+            </PressableScale>
+          </>
+        )}
       </View>
     </View>
   );
@@ -178,10 +191,8 @@ const w = themed(() => StyleSheet.create({
   line: { width: 1.5, height: 10, marginTop: 6, borderRadius: 1, backgroundColor: colors.line2 },
   lineMid: { height: 15, backgroundColor: colors.muted },
   lineMajor: { height: 20, width: 2, backgroundColor: colors.mid },
-  tickLabel: {
-    position: 'absolute', top: 28, left: (WHEEL_TICK - 44) / 2, width: 44, textAlign: 'center',
-    fontFamily: FONT.num, fontSize: 11, lineHeight: 14, color: colors.muted, fontVariant: ['tabular-nums'],
-  },
+  tickLabelBox: { position: 'absolute', top: 28, left: (WHEEL_TICK - 44) / 2, width: 44, alignItems: 'center' },
+  tickLabel: { fontFamily: FONT.num, fontSize: 11, lineHeight: 14, color: colors.muted, fontVariant: ['tabular-nums'] },
   // 가운데 표시 — 여기 온 눈금이 값
   marker: { position: 'absolute', top: 0, bottom: 0, left: '50%', width: 2, marginLeft: -1, backgroundColor: colors.red },
   btns: { flexDirection: 'row', gap: 6 },

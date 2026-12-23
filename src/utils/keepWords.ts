@@ -34,6 +34,7 @@ const TIE: [RegExp, string][] = [
  * 마지막 줄에 짧은 한 단어만 남지 않게 끝 단어들을 붙인다 — "…남는 무게로 / 시작하세요." → "…남는 / 무게로 시작하세요."
  * 네 단어 이상인 문장만, 묶음이 12자를 넘지 않는 데까지(많아야 세 단어: "세트마다 3회 여유"). 앞에 두 단어는 남긴다.
  */
+const SEP_END = /[·×—–›→~/]$/;
 function tieTail(line: string): string {
   const words = line.split(' ');
   if (words.length < 4) return line;
@@ -42,7 +43,8 @@ function tieTail(line: string): string {
   let n = 1;
   while (n < 3 && words.length - n > 2) {
     const prev = words[words.length - n - 1];
-    if (!prev || prev.length + 1 + tail.length > 12) break;
+    // 구분 기호(·)로 끝난 단어는 넘지 않는다 — 거기는 끊겨도 되는 자리다. 넘으면 앞쪽 말("인클라인 걷기")이 대신 끊긴다
+    if (!prev || SEP_END.test(prev) || prev.length + 1 + tail.length > 12) break;
     tail = `${prev}${NBSP}${tail}`;
     n += 1;
   }
@@ -51,8 +53,15 @@ function tieTail(line: string): string {
 
 /** whole: 글 전체(문장 끝까지)일 때만 끝 두 단어를 붙인다 — 다른 글자와 이어지는 조각이면 false */
 export function tieWords(s: string, whole = true): string {
-  if (s.indexOf(' ') < 0) return s;
+  if (s.indexOf(' ') < 0) return tieHyphen(s);
   let out = s;
   for (const [re, to] of TIE) out = out.replace(re, to);
-  return whole ? out.split('\n').map(tieTail).join('\n') : out;
+  return tieHyphen(whole ? out.split('\n').map(tieTail).join('\n') : out);
+}
+
+// "8-12회" · "6-10회" — 숫자 사이 붙임표 뒤에서 줄이 바뀌지 않게 단어 잇기 문자를 넣는다("8- / 12회", 12/24 독립 검수).
+// 끝 단어 길이를 재는 tieTail 뒤에 한다(글자 수에 끼지 않게)
+const HYPHEN = /(\d)-(?=\d)/g;
+function tieHyphen(s: string): string {
+  return s.indexOf('-') < 0 ? s : s.replace(HYPHEN, `$1-${WJ}`);
 }
