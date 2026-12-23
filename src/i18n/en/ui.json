@@ -2636,5 +2636,11 @@
  "운동 중 표시": "Workout in progress",
  "휴식 중 · {t}에 끝나요": "Resting · ends at {t}",
  "운동 중 · 다음 세트 차례": "Workout · next set",
- "휴식이 끝나고 3분이 지났어요": "3 minutes since your rest ended"
+ "휴식이 끝나고 3분이 지났어요": "3 minutes since your rest ended",
+ "{v}세트 기록하기": "Log set {v}",
+ "마지막 종목 끝": "Last exercise done",
+ "다른 날 하기": "Pick another day",
+ "고른 날을 하면 다음 차례는 그다음 날로 이어져요": "After the day you pick, the next one follows in order",
+ "{PART_LABEL} · {rxText} · 자세가 무너지기 전까지": "{PART_LABEL} · {rxText} · until your form breaks",
+ "자세가 무너지기 전까지": "Until your form breaks"
 }

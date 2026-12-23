@@ -1,6 +1,8 @@
 /**
- * 웹 전용 앱 안 대화상자(2026-11-25 검수 4) — window.confirm 은 브라우저가 막으면 영원히 답을 못 한다
- * (AI 동의를 못 해 코치 · AI 식단 · AI 플랜이 막혔다). showAlert 가 웹에서는 여기로 보낸다. 앱은 네이티브 Alert 그대로.
+ * 앱 안 대화상자 — 웹(2026-11-25 검수 4: window.confirm 은 브라우저가 막으면 영원히 답을 못 한다)과
+ * 안드로이드(12/24 대표: "알림창이 우리 ui가 아니야" — 회색 시스템 창에 청록 글자였다). showAlert 가 여기로 보낸다.
+ * iOS 는 시스템 창 그대로: RN Modal 은 이미 다른 창(시트 · 모달 화면)을 띄운 화면 위에는 못 올라가, 그 위에서 부른 확인 창이
+ * 안 뜰 수 있다(안드로이드의 Modal 은 Dialog 라 늘 맨 위에 뜬다). 실기기에서 확인한 뒤에 바꾼다.
  */
 import { useEffect, useState } from 'react';
 import { Modal, Platform, ScrollView, StyleSheet, View } from 'react-native';
@@ -8,8 +10,12 @@ import { Text } from './Text';
 import { colors, themed, useThemeMode } from '../theme';
 import { PressableScale } from '../ui';
 import type { AlertButton } from '../utils/alert';
+import { mainIndex, stackButtons } from '../utils/alertLayout';
 
 interface Req { title: string; message?: string; buttons: AlertButton[] }
+
+/** 앱 안 대화상자를 쓰는 곳 — 웹 · 안드로이드 */
+export const HOSTED = Platform.OS === 'web' || Platform.OS === 'android';
 
 let push: ((r: Req) => void) | null = null;
 
@@ -24,20 +30,24 @@ export function AlertHost() {
   useThemeMode();
   const [queue, setQueue] = useState<Req[]>([]);
   useEffect(() => {
-    if (Platform.OS !== 'web') return;
+    if (!HOSTED) return;
     push = (r) => setQueue((q) => [...q, r]);
     return () => { push = null; };
   }, []);
-  if (Platform.OS !== 'web') return null;
+  if (!HOSTED) return null;
   const cur = queue[0];
   const close = (b?: AlertButton) => {
     setQueue((q) => q.slice(1));
     b?.onPress?.();
   };
-  const buttons = cur?.buttons.length ? cur.buttons : [{ text: '확인' }];
+  const buttons: AlertButton[] = cur?.buttons.length ? cur.buttons : [{ text: '확인' }];
   const cancel = buttons.find((b) => b.style === 'cancel');
+  const stack = stackButtons(buttons);
+  const mainAt = mainIndex(buttons);
   return (
-    <Modal visible={!!cur} transparent animationType="fade" onRequestClose={() => close(cancel)}>
+    // 안드로이드: 상태바 · 내비게이션 바 아래까지 어둡게 덮는다. 뒤로 가기는 '취소'와 같다(취소가 없으면 닫기만)
+    <Modal visible={!!cur} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent
+      onRequestClose={() => close(cancel)}>
       <View style={s.scrim}>
         {cur ? (
           <View style={s.card} accessibilityRole="alert">
@@ -47,13 +57,13 @@ export function AlertHost() {
                 <Text style={s.msg}>{cur.message}</Text>
               </ScrollView>
             ) : null}
-            <View style={[s.row, buttons.length > 2 && { flexDirection: 'column' }]}>
+            <View style={[s.row, stack && { flexDirection: 'column' }]}>
               {buttons.map((b, i) => {
-                const main = b.style !== 'cancel' && i === buttons.length - 1;
+                const main = i === mainAt;
                 return (
-                  <PressableScale key={`${b.text}-${i}`} style={[s.btn, main && s.btnMain, buttons.length > 2 && s.btnCol]}
+                  <PressableScale key={`${b.text}-${i}`} style={[s.btn, main && s.btnMain, stack && s.btnCol]}
                     onPress={() => close(b)} accessibilityRole="button">
-                    <Text style={[s.btnTxt, main && s.btnMainTxt, b.style === 'destructive' && !main && { color: colors.redText }]}>
+                    <Text style={[s.btnTxt, main && s.btnMainTxt, b.style === 'destructive' && { color: colors.redText }]} numberOfLines={1}>
                       {b.text ?? '확인'}
                     </Text>
                   </PressableScale>

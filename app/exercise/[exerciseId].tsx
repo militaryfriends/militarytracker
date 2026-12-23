@@ -12,6 +12,7 @@ import { rirFor, RISK_NOTE, ROM_NOTE } from '../../src/data/coaching';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { prescription, repsText } from '../../src/utils/prescription';
+import { repTarget } from '../../src/utils/progression';
 import { lastRecordOf, personalBest, e1rm, fmtSetDetail } from '../../src/utils/stats';
 import { PressableScale, PRESS_SCALE } from '../../src/ui';
 import { t, tr } from '../../src/i18n';
@@ -80,7 +81,7 @@ export default function ExerciseDetailScreen() {
           <View style={s.rirBox}>
             <View style={s.rirHead}>
               <Text style={s.rirLabel}>강도</Text>
-              <Text style={s.rirRange}>{t('세트마다 {rir}회 여유', { rir: rx.rir })}</Text>
+              <Text style={s.rirRange}>{repTarget(rx.reps)?.timed ? t('자세가 무너지기 전까지') : t('세트마다 {rir}회 여유', { rir: rx.rir })}</Text>
             </View>
             <Text style={s.rirNote}>{rir.note}</Text>
           </View>

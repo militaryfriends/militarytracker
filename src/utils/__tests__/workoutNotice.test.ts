@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { clockAt, moreRest, nextSet, setLine } from '../workoutNotice';
+import { clockAt, mainStep, moreRest, nextSet, setLine, tooSoon, restRingFits } from '../workoutNotice';
 import type { PadSet } from '../setPad';
 
 const S = (w: string, r: string, done = false): PadSet => ({ w, r, done });
@@ -103,4 +103,59 @@ test('3분 무응답 알림 — 휴식 끝 알림과 따로 예약하고, 제 �
   assert.match(sp, /cancelRestAlert\(\{ keepNudge: ended \}\)/);
   // 앱으로 돌아오면 필요 없다
   assert.match(sp, /void cancelRestNudge\(\)/);
+});
+
+// ── 12/24 운동 화면 아래 큰 버튼(실제 운동 순서로 화면을 걸어 보고 고친 것) ──
+test('큰 버튼 — 값이 있으면 한 번에 기록, 비었으면 그 칸부터 넣게 한다', () => {
+  // 지난 기록이 있는 종목: 흐리게 보이던 값 그대로 기록
+  const ref = [{ w: 60, r: 10 }, { w: 60, r: 10 }];
+  assert.deepEqual(mainStep(nextSet([S('', ''), S('', '')], ref, true), true), { kind: 'done', si: 0 });
+  // 처음 하는 종목: 무게부터
+  assert.deepEqual(mainStep(nextSet([S('', ''), S('', '')], null, true), true), { kind: 'enter', si: 0, f: 'w' });
+  // 무게만 넣고 닫았으면 횟수 칸 — 횟수 없는 세트가 큰 버튼 한 번으로 기록되지 않는다
+  assert.deepEqual(mainStep(nextSet([S('14', ''), S('', '')], null, true), true), { kind: 'enter', si: 0, f: 'r' });
+  // 1세트를 끝내면 오늘 값이 2세트로 이어져 한 번에 기록
+  assert.deepEqual(mainStep(nextSet([S('14', '10', true), S('', '')], null, true), true), { kind: 'done', si: 1 });
+});
+
+test('큰 버튼 — 맨몸 종목은 무게가 없어도 기록, 세트를 다 끝내면 다음으로', () => {
+  // 맨몸(무게 칸 없음): 횟수만
+  assert.deepEqual(mainStep(nextSet([S('', '')], [{ w: 0, r: 15 }], false), false), { kind: 'done', si: 0 });
+  assert.deepEqual(mainStep(nextSet([S('', '')], null, false), false), { kind: 'enter', si: 0, f: 'r' });
+  // 맨몸 종목에 중량 칸을 열어 둔 경우(needW 아님): 무게가 비어도 횟수가 있으면 기록
+  assert.deepEqual(mainStep(nextSet([S('', '12')], null, true), false), { kind: 'done', si: 0 });
+  assert.deepEqual(mainStep(nextSet([S('60', '10', true)], null, true), true), { kind: 'next' });
+  assert.deepEqual(mainStep(null, true), { kind: 'next' });
+});
+
+test('큰 버튼 — 연달아 눌려 다음 세트까지 기록되지 않는다', () => {
+  assert.equal(tooSoon(10_000, 10_300), true);
+  assert.equal(tooSoon(10_000, 10_999), true);
+  assert.equal(tooSoon(10_000, 11_000), false);
+  assert.equal(tooSoon(0, 5_000), false);
+  const sp = readFileSync('src/components/SessionPlayer.tsx', 'utf8');
+  // 기록에 성공했을 때만 시각을 남긴다 — 굴림자를 여는 누름은 막지 않는다
+  assert.match(sp, /if \(handleToggle\(step\.si\)\) mainAt\.current = now;/);
+  // 세트를 끝내면 다음에 할 줄로 스크롤한다
+  assert.match(sp, /const n = cur\.sets\.findIndex\(\(x, i\) => i !== si && !x\.done\);\s*if \(n >= 0\) showRow\(n\);/);
+  // 쉬는 동안의 '다음 …' 은 남은 세트가 없으면 다음 종목
+  assert.match(sp, /nxt \? tx\('다음 \{v\}세트', \{ v: nxt\.si \+ 1 \}\) : isLast \? tx\('마지막 종목 끝'\) : tx\('다음 종목'\)/);
+});
+
+test('휴식 칸 — 좁은 폰에서는 고리를 빼서 버튼이 칸 밖으로 안 나간다(12/24 대표 폰 360dp)', () => {
+  assert.equal(restRingFits(360), false);       // 갤럭시 기본 폭 — '건너뛰기'가 칸 밖으로 나갔다
+  assert.equal(restRingFits(344), false);       // 폴드 커버 화면
+  assert.equal(restRingFits(320), false);
+  assert.equal(restRingFits(384), true);
+  assert.equal(restRingFits(390), true);
+  assert.equal(restRingFits(412), true);
+  assert.equal(restRingFits(412, 1.15), false); // 글자 크게
+  assert.equal(restRingFits(673), true);        // 폴드 펼친 화면
+  assert.equal(restRingFits(390, 0), true);     // 글자 배율을 못 읽으면 1 로 본다
+  const src = readFileSync('src/components/SessionPlayer.tsx', 'utf8');
+  assert.match(src, /const ring = restRingFits\(winW, PixelRatio\.getFontScale\(\)\);/);
+  // 버튼 셋은 줄어들 수 있고(minWidth 0) 글자가 먼저 작아진다
+  assert.match(src, /skipBtn: \{[^}]*flexShrink: 1, minWidth: 0,\s*\}/);
+  assert.equal((src.match(/adjustsFontSizeToFit minimumFontScale=\{0\.8\} maxFontSizeMultiplier=\{1\.15\}/g) ?? []).length, 3);
+  assert.match(src, /restBtns: \{ flexDirection: 'row', gap: 5, flex: 1, minWidth: 0, justifyContent: 'flex-end' \}/);
 });
