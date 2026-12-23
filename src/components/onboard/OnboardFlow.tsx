@@ -28,7 +28,7 @@ import { useAppStore } from '../../stores/appStore';
 import { useOnboardDraft, DEFAULT_PROFILE, type BodyWay, type StepKey } from '../../stores/onboardDraft';
 import { takeIntroSex } from '../../stores/introStore';
 import { nativeRev, NATIVE_REV_SOCIAL } from '../../utils/nativeBuild';
-import { validateField, validateProfile } from '../../utils/body';
+import { effectiveWeight, validateField, validateProfile } from '../../utils/body';
 import { draftAccuracy, prevKept, staleSeedWaist, validateBodyDraft, waistWarn } from './draftInput';
 import { ChatMode, StepBasic, StepFood } from './basicSteps';
 import { StepDays, StepEquip, StepFocus, StepLevel, StepPlace } from './questionSteps';
@@ -160,8 +160,16 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
     }
     if (mode !== 'first' && savedProfile) {
       const waist0 = savedProfile.waistCm ? String(savedProfile.waistCm) : '';
+      // 체중은 저장된 프로필 값(가입 · 지난 계산 때)이 아니라 지금 계산에 쓰는 체중(최근 기록)으로 채운다 —
+      // 9개월 동안 64 → 52.5kg 로 뺀 사람이 '다음 몸 시작하기'를 누르면 64kg 이 채워져, 그대로 넘기면 시작 때 몸으로
+      // 같은 프로젝트를 다시 시작하고 체중 기록도 64kg 으로 되돌아갔다(12/23 실사용 검수).
+      // prev.weight 는 예전 값 그대로 — 2kg 이상 달라졌으면 미리 채운 허리를 비우고 예전 값을 알려 준다(staleSeedWaist)
+      const st0 = useAppStore.getState();
+      const mine = user ? st0.weights.filter((x) => x.userId === user.uid) : [];
+      const nowKg = effectiveWeight(savedProfile, mine);
+      const weight0 = nowKg?.src === 'trend' ? String(Math.round(nowKg.kg * 10) / 10) : savedProfile.weight;
       st.reset({
-        profile: { ...DEFAULT_PROFILE, ...savedProfile, goal: savedProfile.goal === 'habit' ? 'muscle' : savedProfile.goal },
+        profile: { ...DEFAULT_PROFILE, ...savedProfile, weight: weight0, goal: savedProfile.goal === 'habit' ? 'muscle' : savedProfile.goal },
         waist: waist0,
         pick: null,
         restart: mode === 'restart',

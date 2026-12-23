@@ -7,8 +7,56 @@
  */
 import { cellWithHysteresis, toCell, updateComp, type BodyComp } from '../../utils/bodyComp';
 import { lastKnownWeight } from '../../utils/body';
-import { lossPace, type LossPace } from '../../utils/projection';
+import { lossPace, progressPct, type LossPace } from '../../utils/projection';
 import type { BodyProject, BodyReportBody, Checkin, WeightRecord } from '../../types';
+
+// ─── 목표 몸 도착 (12/23 실사용 검수) ───────────────────────────────────────
+/**
+ * 엔진이 카드의 도착 달을 정할 때 '닿았다'고 보는 폭과 같은 값(projection.ts buildCards · simulateStrategyTo):
+ * 감량은 목표 체지방 + 0.3%p 안, 증량은 목표 nFFMI − 0.05 이상. 엔진 파일은 그대로 두고 화면 판정에만 쓴다.
+ *
+ * 왜 필요한가 — progressPct 는 목표 점까지의 '거리'라, 계획한 체중에 정확히 와도 추정 체지방이 소수점만큼 달라
+ * 99% 에서 멈추고(9개월 계획대로 → 끝까지 99%), 목표보다 더 가면 거리가 다시 늘어 % 가 내려갔다(목표 초과 → 83%).
+ * 화면은 100% 를 한 번도 못 보여 줬다.
+ */
+export const REACH_BF_PCT = 0.3;
+export const REACH_NFFMI = 0.05;
+
+type CompPoint = Pick<BodyComp, 'bfPct' | 'nffmi' | 'fmKg' | 'ffmKg'>;
+type ReachProject = Pick<BodyProject, 'baseline' | 'goal' | 'input' | 'end'>;
+const round1 = (v: number) => Math.round(v * 10);
+
+/**
+ * 지금 몸이 목표 몸에 닿았나.
+ *  · 몸으로: 빼야 하는 프로젝트는 체지방, 붙여야 하는 프로젝트는 근육(nFFMI), 둘 다면 둘 다 — 엔진의 도착 폭 안.
+ *  · 체중으로: 계획한 끝 체중에 닿았다(0.1kg 단위). 체중만 넣는 체크인은 체지방 · 근육이 '체중에서 나눈 추정'(updateComp)인데,
+ *    그 나누는 비율이 카드의 계획과 달라 근육 유지 감량 · 벌크업은 계획 체중에 정확히 와도 추정 몸이 목표 점에 못 간다
+ *    (계획대로 → 엔진 진행률 80% · 40% 에서 끝남, 12/23 확인). 추정으로는 도착을 가릴 수 없어 잴 수 있는 값(체중)으로 본다.
+ *  · measured: 이 몸이 인바디로 잰 값이면 체중으로 보지 않는다 — 잰 체지방 · 근육이 답이다.
+ */
+export function goalReached(p: ReachProject, comp: CompPoint, measured = false): boolean {
+  const needFat = p.goal.bfPct < p.baseline.bfPct - REACH_BF_PCT;
+  const needMuscle = p.goal.nffmi > p.baseline.nffmi + REACH_NFFMI;
+  const byBody = (needFat || needMuscle)
+    && (!needFat || comp.bfPct <= p.goal.bfPct + REACH_BF_PCT) && (!needMuscle || comp.nffmi >= p.goal.nffmi - REACH_NFFMI);
+  if (byBody || measured) return byBody;
+  const now = round1(comp.fmKg + comp.ffmKg);
+  const start = round1(p.input.weightKg);
+  const end = round1(p.end.weightKg);
+  if (!(end > 0) || end === start) return false;
+  return end < start ? now <= end : now >= end;
+}
+
+/** 화면에 보이는 '목표 몸까지 %' — 엔진 값(progressPct)을 반올림, 목표 몸에 닿았으면 100 */
+export function shownPct(p: ReachProject, comp: CompPoint, measured = false): number {
+  if (goalReached(p, comp, measured)) return 100;
+  return Math.min(99, Math.max(0, Math.round(progressPct(p.input.sex, p.baseline, comp, p.goal))));
+}
+
+/** 계획에 남은 '고정'(뺀 체중을 지키는) 구간이 있나 — month: 지금 몇 개월째(1부터) */
+export function keepAhead(p: Pick<BodyProject, 'phases'>, month: number): boolean {
+  return (p.phases ?? []).some((ph) => ph.phase === 'keep' && ph.to >= month);
+}
 
 export const CHECKIN_EVERY_DAYS = 28;
 /** 마지막 체크인과 다음 체크인 사이 최소 간격 — 늦게 한 체크인 바로 뒤에 또 뜨지 않게(12/21 검수 S1-1) */
@@ -116,7 +164,24 @@ export interface ProjectNow {
   latest: Checkin | null;
   /** 마지막 체크인(또는 시작) 뒤에 잰 체중 — 없으면 null */
   loggedKg: number | null;
+  /** 지금 몸이 목표 몸에 닿았다(goalReached) — 화면은 100% · '목표 몸 도착'으로 보인다 */
+  reached: boolean;
+  /** 화면에 보이는 '목표 몸까지 %'(shownPct) */
+  pct: number;
+  /**
+   * 다음 몸으로 넘어갈 때다 — 기간이 끝났거나, 마지막 달이거나, 목표 몸에 닿았고 남은 고정 구간이 없다.
+   * (감량 카드는 도착 뒤 고정 3개월이 계획의 일부라, 그 구간이 남아 있으면 아직 아니다)
+   */
+  nextReady: boolean;
 }
+
+/**
+ * 지금의 '예상'을 볼 달 — 달력으로 지난 달과 마지막 판정 체크인의 달 중 큰 쪽.
+ * 체크인은 28일마다라 3번째 체크인(84일째)은 달력으로 2개월인데, 리포트는 3개월 예상과 견준다.
+ * 홈 · 내 몸이 달력만 보면 같은 날 "예상 40%"라고 해 리포트의 "예상 64% · 실제 57%"와 어긋났다(12/24 처음 보는 유저 검수).
+ */
+export const expectedMonthNow = (n: Pick<ProjectNow, 'days' | 'latest'>): number =>
+  Math.max(Math.floor(n.days / MONTH_DAYS), n.latest?.monthIndex ?? 0);
 
 export function projectNow(p: BodyProject, checkins: readonly Checkin[], weights: readonly WeightRecord[], now = Date.now()): ProjectNow {
   const sex = p.input.sex;
@@ -133,6 +198,12 @@ export function projectNow(p: BodyProject, checkins: readonly Checkin[], weights
   const tw = lastKnownWeight(after as WeightRecord[]);
   const nowComp = tw ? updateComp(prevComp, p.input.heightCm, tw) : prevComp;
   const nowCell = tw ? cellWithHysteresis(sex, nowComp.bfPct, nowComp.nffmi, prevCell) : prevCell;
+  // 지금 몸이 인바디로 잰 체크인 그대로면(그 뒤 체중 기록 없음) 잰 값으로 도착을 본다
+  const measured = !!latest?.inbody && !tw;
+  const reached = goalReached(p, nowComp, measured);
+  // 지금 몇 개월째(1부터) — 마지막 달이면 '다음 몸'을 시작할 수 있다(NextBody 가 쓰던 기준 그대로)
+  const month = Math.floor(days / MONTH_DAYS) + 1;
+  const nextReady = sch.ended || month >= p.months || (reached && !keepAhead(p, month));
 
   return {
     days,
@@ -147,6 +218,9 @@ export function projectNow(p: BodyProject, checkins: readonly Checkin[], weights
     nowCell,
     latest,
     loggedKg: tw,
+    reached,
+    pct: shownPct(p, nowComp, measured),
+    nextReady,
   };
 }
 

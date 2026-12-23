@@ -24,6 +24,7 @@ import { SUB_STATUS_LABEL, isProSub } from '../src/utils/subscription';
 import { OFFER_LABEL, waitlistOffer } from '../src/utils/waitlistOffer';
 import type { Subscription } from '../src/types';
 import { useAppStore } from '../src/stores/appStore';
+import { projectNow } from '../src/components/body/progress';
 import { AvatarView } from '../src/components/body/AvatarView';
 import { coordOf } from '../src/components/body/avatar3d/morph';
 import { useNowBody } from '../src/components/body/nowBody';
@@ -165,6 +166,13 @@ export default function SubscribeScreen() {
     }
   }, [chosen, bodyProject, analysis, profile?.strategy]);
   const dayKcal = calcBodyStats(profile, weights, bodyProject)?.kcal ?? chosen?.nutrition.kcal;
+  // 멈춘 프로젝트로 돌아온 사람 — '9개월 · 56.6kg → 52.5kg'만 보이면 9개월을 새로 하는 줄 안다(12/24 검수)
+  const checkins = useAppStore((st) => st.checkins);
+  const resumePct = useMemo(() => {
+    if (chosen || !bodyProject || (bodyProject.status !== 'active' && bodyProject.status !== 'paused')) return null;
+    const n = projectNow(bodyProject, checkins, weights);
+    return n.ended || n.pct <= 0 ? null : n.pct;
+  }, [chosen, bodyProject, checkins, weights]);
   const patchUser = useAuthStore((s) => s.patchUser);
   const isAdmin = useAuthStore((s) => s.user?.role === 'admin');
   const { sub, pro, max, plan, left } = useEntitlement();
@@ -366,9 +374,12 @@ export default function SubscribeScreen() {
             <AvatarView sex={now.sex} cell={target.end.cell} coord={coordOf(now.sex, target.end.bfPct, target.end.nffmi)} width={avW} badge="예상" />
           </View>
         ) : null}
-        <Text style={s.headline}>이 몸까지, 가는 길을 엽니다.</Text>
+        {/* 멈춘 프로젝트로 돌아온 사람에게는 어디까지 왔는지가 제목(12/24 재검수: 작은 회색 줄이라 안 읽혔다) */}
+        <Text style={s.headline}>{resumePct && !pro ? t('{pct}%까지 왔어요. 이어서 가요.', { pct: resumePct }) : '이 몸까지, 가는 길을 엽니다.'}</Text>
         {target && now ? (
-          <Text style={s.headSub}>{t('{name} · {months}개월 · {kg}kg → {kg2}kg', { name: target.name, months: target.months, kg: kg(now.weightKg), kg2: kg(target.end.weightKg) })}</Text>
+          <Text style={s.headSub}>{resumePct && !pro
+            ? t('{name} · {kg}kg → {kg2}kg', { name: target.name, kg: kg(now.weightKg), kg2: kg(target.end.weightKg) })
+            : t('{name} · {months}개월 · {kg}kg → {kg2}kg', { name: target.name, months: target.months, kg: kg(now.weightKg), kg2: kg(target.end.weightKg) })}</Text>
         ) : null}
         {chosen && pro ? (
           <PrimaryBtn label="맞춤형 프로젝트 바로 시작하기" onPress={() => router.replace(`/project/start?${startQ}`)} style={{ marginTop: 14 }} />

@@ -15,11 +15,11 @@ import { FONT, PressableScale } from '../../ui';
 import { useAppStore } from '../../stores/appStore';
 import { useEntitlement } from '../../hooks/useEntitlement';
 import { analyzeBody } from '../../utils/bodyAnalysis';
-import { expectedPoint, progressPct } from '../../utils/projection';
+import { checkinStatus, expectedPoint, progressPct } from '../../utils/projection';
 import type { Accuracy } from '../../utils/bodyComp';
 import { AvatarView } from './AvatarView';
 import { useNowBody } from './nowBody';
-import { projectNow } from './progress';
+import { expectedMonthNow, projectNow } from './progress';
 import { kg, pct1 } from './format';
 import { t } from '../../i18n';
 
@@ -61,11 +61,15 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
     if (!running || !project) return null;
     const n = projectNow(project, checkins, weights);
     const sex = project.input.sex;
-    const body = Math.round(progressPct(sex, project.baseline, n.nowComp, project.goal));
+    // 목표 몸에 닿았으면 100(progress.ts shownPct) — 계획대로 와도 99% 에서 멈추던 것(12/23 실사용 검수)
+    const body = n.pct;
     const exp = Math.round(progressPct(sex, project.baseline,
-      expectedPoint(project.track, project.trackOffset, Math.floor(n.days / 30.44)), project.goal));
+      expectedPoint(project.track, project.trackOffset, expectedMonthNow(n)), project.goal));
     const totalWeeks = Math.max(1, Math.round((project.months * 30.44) / 7));
-    return { body, exp, week: Math.min(n.week, totalWeeks), totalWeeks, dueIn: n.dueIn, ended: n.ended };
+    return {
+      body, exp, week: Math.min(n.week, totalWeeks), totalWeeks, dueIn: n.dueIn, ended: n.ended,
+      reached: n.reached, nextReady: n.nextReady,
+    };
   }, [running, project, checkins, weights]);
 
   const rec = useMemo(() => {
@@ -99,13 +103,23 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
 
   if (project && prog) {
     const stopped = project.status === 'paused' || !pro;
-    const diff = prog.body - prog.exp;
+    // 리포트가 '계획대로'라고 하는 폭(±10%p) 안이면 앞 · 뒤를 말하지 않는다 — 홈과 리포트가 같은 말을 하게
+    const diff = checkinStatus(prog.body, prog.exp) === 'on' ? 0 : prog.body - prog.exp;
     const startBf = project.baseline.bfPct;
+    const weeks = t('{week}주차 / {totalWeeks}주', { week: prog.week, totalWeeks: prog.totalWeeks });
+    // 맨 아래 한 줄 = 다음에 할 일 하나. 체크인할 때면 그것이 먼저.
+    // 기간이 끝났거나 목표 몸에 닿아 넘어갈 때면(남은 고정 구간 없음) 다음 몸으로 — 못 닿고 끝났으면 지금 몸으로 다시 계산
+    // 구독이 끝나 멈춘 프로젝트는 체크인이 안 된다 — 맨 아래 줄도 '다시 시작하기'(12/24: 위는 '멈춤'인데 아래는 '체크인 D-27'이었다)
+    const due = !stopped && prog.dueIn <= 0 && !prog.ended;
+    const goNext = !stopped && !due && (prog.ended || (prog.reached && prog.nextReady));
+    const linkTxt = stopped ? '이어서 하기' : due ? '체크인할 때예요'
+      : goNext ? (prog.reached ? '다음 몸 보기' : '지금 몸으로 다시 계산')
+        : t('진행률 · 체크인 D-{dueIn}', { dueIn: prog.dueIn });
     return (
       <View style={s.wrap}>
         {avatar}
         <View style={s.info}>
-          <Text style={s.kicker}>목표 몸까지</Text>
+          <Text style={[s.kicker, prog.reached && s.kickerDone]}>{prog.reached ? '목표 몸 도착' : '목표 몸까지'}</Text>
           <View style={s.pctRow}>
             <Text style={s.pct}>{Math.max(0, prog.body)}</Text>
             <Text style={s.pctUnit}>%</Text>
@@ -116,18 +130,27 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
           </View>
           <Text style={s.note}>
             {stopped ? '멈춤 · 다시 구독하면 이어서'
-              : t('{week}주차 / {totalWeeks}주{v}', { week: prog.week, totalWeeks: prog.totalWeeks, v: diff === 0 ? '' : t(' · 예상보다 {diff}%p {v}', { diff: Math.abs(diff), v: diff > 0 ? '앞' : '뒤' }) })}
+              : prog.ended ? (prog.reached ? t('{totalWeeks}주 프로젝트 완료', { totalWeeks: prog.totalWeeks }) : t('{totalWeeks}주 프로젝트 기간 끝', { totalWeeks: prog.totalWeeks }))
+                : prog.reached ? (prog.nextReady ? weeks : t('{weeks} · 이제 이 몸을 지켜요', { weeks }))
+                  : t('{week}주차 / {totalWeeks}주{v}', { week: prog.week, totalWeeks: prog.totalWeeks, v: diff === 0 ? '' : t(' · 예상보다 {diff}%p {v}', { diff: Math.abs(diff), v: diff > 0 ? '앞' : '뒤' }) })}
           </Text>
           <View style={s.rows}>
             <Row label="체중" value={kg(now.weightKg)} unit="kg" note={fromStart(now.weightKg - project.input.weightKg, 'kg')} />
             <Row label="체지방" value={pct1(now.bfPct)} unit="%" note={fromStart(now.bfPct - startBf, '%p')} />
           </View>
-          <PressableScale style={s.link} onPress={() => router.push('/project/checkin')}
-            accessibilityLabel={prog.ended ? '프로젝트 기간이 끝났어요' : prog.dueIn <= 0 ? '체크인하기' : t('진행률 보기, 다음 체크인 {dueIn}일 뒤', { dueIn: prog.dueIn })}>
-            {/* 기간이 끝나면 체크인 안내 대신(12/21 검수 S1-2 · S3-7) */}
-            <Text style={s.linkTxt}>{prog.ended ? '프로젝트 기간이 끝났어요' : prog.dueIn <= 0 ? '체크인할 때예요' : t('진행률 · 체크인 D-{dueIn}', { dueIn: prog.dueIn })}</Text>
+          {goNext || stopped ? (
+            // 기간이 끝났거나 멈췄으면 다음에 누를 것이 이것 하나다 — 얇은 글자 줄이라 묻혔다(12/24 검수). 빨간 버튼은 운동 '시작' 하나 그대로
+            <PressableScale style={s.ghost} onPress={() => router.push(stopped && !pro ? '/subscribe' : '/project/checkin')} accessibilityRole="button" accessibilityLabel={linkTxt}>
+              <Text style={s.ghostTxt}>{linkTxt}</Text>
+            </PressableScale>
+          ) : (
+          <PressableScale style={s.link} onPress={() => router.push(stopped && !pro ? '/subscribe' : '/project/checkin')}
+            accessibilityLabel={stopped ? linkTxt : due ? '체크인하기' : goNext ? linkTxt : t('진행률 보기, 다음 체크인 {dueIn}일 뒤', { dueIn: prog.dueIn })}>
+            {/* 기간이 끝나면 체크인 안내 대신 다음 몸으로(12/21 검수 S1-2 · S3-7 → 12/23: '끝났어요'만 있고 다음 할 일이 없었다) */}
+            <Text style={[s.linkTxt, (goNext || stopped) && s.linkGo]}>{linkTxt}</Text>
             <Ionicons name="chevron-forward" size={15} color={colors.muted} />
           </PressableScale>
+          )}
         </View>
       </View>
     );
@@ -166,6 +189,7 @@ const s = themed(() => StyleSheet.create({
   chipTxt: { fontSize: 12, fontWeight: '600', color: colors.mid },
   info: { flex: 1, minWidth: 0, paddingTop: 38 },
   kicker: { fontSize: 13, fontWeight: '600', color: colors.mid },
+  kickerDone: { color: colors.redText, fontWeight: '800' },
   pctRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 2 },
   pct: { fontFamily: FONT.num, fontSize: 80, lineHeight: 82, color: colors.ink, letterSpacing: -1 },
   pctUnit: { fontFamily: FONT.num, fontSize: 30, lineHeight: 50, color: colors.mid },
@@ -187,6 +211,7 @@ const s = themed(() => StyleSheet.create({
     minHeight: 44, borderTopWidth: 1, borderTopColor: colors.line, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
   },
   linkTxt: { fontSize: 13, fontWeight: '600', color: colors.ink },
+  linkGo: { color: colors.redText, fontWeight: '800' },
   ghost: {
     marginTop: 12, minHeight: 46, borderRadius: 23, borderWidth: 1, borderColor: colors.line2, alignItems: 'center', justifyContent: 'center',
   },

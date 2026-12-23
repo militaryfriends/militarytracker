@@ -8,6 +8,9 @@
  *  · 구독이 끝나면 프로젝트는 멈춘다(데이터는 그대로, 다시 구독하면 지금 실측값에서 이어서).
  *  · 36개월을 넘긴 시점의 체크인(재계산으로 기간이 길어진 프로젝트)은 판정 · 예상 진행률 · 리포트를 보이지 않고 기록만 보인다
  *    (12/21 5차 · 통10 — 서버가 36개월 지점의 예상값과 견줘 판정이 틀릴 수 있다. progress.ts checkinOverCap).
+ *  · 목표 몸에 닿으면(progress.ts goalReached) 그 체크인 결과가 '목표 몸에 도착했어요'로 바뀌고 실제 진행은 100% 로 보인다.
+ *    기간이 끝나면 결과 요약 + 다음 몸(지금 몸으로 다시 계산)으로 이어진다 — 예전 '새 프로젝트 고르기'는 진행 중 카드 화면으로 가서
+ *    카드는 안 눌리고 '진행 상황 보기'로 되돌아오는 막다른 길이었다(12/23 실사용 검수).
  */
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -27,15 +30,17 @@ import { webSwitch } from '../../src/ui/webSwitch';
 import { AvatarView } from '../../src/components/body/AvatarView';
 import { kg, pct1 } from '../../src/components/body/format';
 import { ProgressChart } from '../../src/components/body/ProgressChart';
-import { MAX_MONTH_INDEX, TOO_FAST_GUIDE, checkinOverCap, checkinTooFast, elapsedMonths, paceAt, projectNow } from '../../src/components/body/progress';
+import { MAX_MONTH_INDEX, TOO_FAST_GUIDE, checkinOverCap, checkinTooFast, elapsedMonths, goalReached, paceAt, projectNow } from '../../src/components/body/progress';
+import { NEXT_BODY_ROUTE, NextBody } from '../../src/components/body/NextBody';
 import { coordOf } from '../../src/components/body/avatar3d/morph';
 import { cellWithHysteresis, toCoord, updateComp } from '../../src/utils/bodyComp';
 import { STATUS_TEXT, TOO_FAST_TEXT, checkinStatus, expectedPoint, progressPct } from '../../src/utils/projection';
-import { checkInbodyDate, parseNum, trendWeight, validateBodyFat, validateField, validateSmm, validateWaist, weightJump } from '../../src/utils/body';
+import { calcBodyStats, checkInbodyDate, parseNum, trendWeight, validateBodyFat, validateField, validateSmm, validateWaist, weightJump } from '../../src/utils/body';
 import { stableDocId } from '../../src/utils/merge';
 import { fetchActiveProject, fetchCheckins, fetchReport, saveCheckin } from '../../src/services/bodyService';
 import { localDate, saveWeight } from '../../src/services/workoutService';
 import { requestCheckinReport, SubscriptionRequired } from '../../src/services/aiService';
+import { claimReward, fetchReward, rewardLabel, type RewardStatus } from '../../src/services/reward';
 import { showAlert } from '../../src/utils/alert';
 import type { BodyReport, BodyReportBody, Checkin, CheckinResult, WeightRecord } from '../../src/types';
 import { useScreenSize } from '../../src/ui/screenSize';
@@ -50,13 +55,14 @@ export default function CheckinScreen() {
   const project = useAppStore((st) => st.project);
   const checkins = useAppStore((st) => st.checkins);
   const weights = useAppStore((st) => st.weights);
+  const profile = useAppStore((st) => st.profile);
   const setCheckins = useAppStore((st) => st.setCheckins);
   const setProject = useAppStore((st) => st.setProject);
   const addWeight = useAppStore((st) => st.addWeight);
   const { pro } = useEntitlement();
 
   const [report, setReport] = useState<BodyReport | null>(null);
-  const [result, setResult] = useState<(CheckinResult & { cellChanged: boolean; noVerdict: boolean; fast: boolean }) | null>(null);
+  const [result, setResult] = useState<ResultView | null>(null);
   const [w, setW] = useState('');
   const [waist, setWaist] = useState('');
   const [ib, setIb] = useState({ on: false, bf: '', smm: '', date: localDate() });
@@ -71,6 +77,31 @@ export default function CheckinScreen() {
   const [fail, setFail] = useState<{ saved: boolean; msg: string } | null>(null);
   // 서버 체크인 목록을 받기 전엔 폼을 띄우지 않는다 — 다른 기기에서 이미 한 체크인을 또 할 수 있었다(12/21 검수 S2-5)
   const [loaded, setLoaded] = useState(false);
+  // 완주 보상(12/23 대표) — 서버가 켜져 있을 때만 값이 온다. 꺼져 있으면 null 이라 아무것도 안 보인다
+  const [reward, setReward] = useState<RewardStatus | null>(null);
+  const [claiming, setClaiming] = useState(false);
+  const patchUser = useAuthStore((st) => st.patchUser);
+  const projectId = project?.id;
+  useEffect(() => {
+    if (!user || !projectId || !pro) return;
+    let live = true;
+    fetchReward(projectId).then((r) => { if (live) setReward(r); });
+    return () => { live = false; };
+  }, [user, projectId, pro, checkins.length]);
+  async function claim() {
+    if (!projectId || claiming) return;
+    setClaiming(true);
+    try {
+      const out = await claimReward(projectId);
+      setReward(out.status);
+      if (out.sub) patchUser({ sub: out.sub });
+      haptic.success();
+    } catch {
+      showAlert('오류', tx('보상을 받지 못했어요. 잠시 뒤 다시 해 주세요.'));
+    } finally {
+      setClaiming(false);
+    }
+  }
 
   // 체크인 목록 · 마지막 리포트 — 화면을 열 때 한 번
   useEffect(() => {
@@ -79,6 +110,13 @@ export default function CheckinScreen() {
   }, [user, project, setCheckins]);
 
   const now = useMemo(() => (project ? projectNow(project, checkins, weights) : null), [project, checkins, weights]);
+  // 목표 몸에 닿았고 계획이 '고정' 구간이면 그 칼로리 — 홈 · 식단 탭과 같은 계산(calcBodyStats, 엔진 값)
+  const keepKcal = useMemo(() => {
+    if (!project || project.status !== 'active' || !now?.reached || now.nextReady) return null;
+    const m = Math.floor((Date.now() - Date.parse(project.startedAt)) / (30.44 * 86_400_000));
+    if (expectedPoint(project.track, project.trackOffset, m).phase !== 'keep') return null;
+    return calcBodyStats(profile, weights, project)?.kcal ?? null;
+  }, [project, now, profile, weights]);
   const lastReportId = now?.latest?.reportId ?? null;
   useEffect(() => {
     if (!lastReportId) return;
@@ -127,6 +165,12 @@ export default function CheckinScreen() {
   const totalWeeks = Math.max(1, Math.round((project.months * 30.44) / 7));
   const baseCell = project.track[0]?.cell ?? now.prevCell;
   const endCell = project.end.cell;
+  const nowKg = now.nowComp.fmKg + now.nowComp.ffmKg;
+  // 시작 → 지금, 실제 값 그대로(체중 · 체지방)
+  const changeLine = tx('{kg}kg → {kg2}kg · 체지방 {a}% → {b}%', {
+    kg: kg(project.input.weightKg), kg2: kg(nowKg), a: pct1(project.baseline.bfPct), b: pct1(now.nowComp.bfPct),
+  });
+  const innerW = Math.min(width, 480) - 32 - 34;
 
   async function submit(confirmed = false) {
     if (!user || !project || !now || busy) return;
@@ -211,7 +255,12 @@ export default function CheckinScreen() {
       // 36개월을 넘긴 시점의 체크인은 서버 판정을 화면에 내지 않는다(통10 — 서버가 36개월 지점의 예상값과 견준다)
       // 너무 빠른 감량 — 서버 값(새 서버), 없으면 앱이 같은 엔진 식으로(12/21 대표 결정)
       const fast = checkinTooFast(project, checkins, judged, r.tooFast);
-      setResult({ ...r, cellChanged: cell !== now.prevCell, noVerdict: checkinOverCap(project.startedAt, createdAt), fast });
+      // 이번 체크인으로 목표 몸에 닿았나 — 직전 판정 체크인(없으면 시작)에서는 아직이었고 지금은 닿았다
+      const reached = goalReached(project, comp, !!inbody);
+      setResult({
+        ...r, cellChanged: cell !== now.prevCell, noVerdict: checkinOverCap(project.startedAt, createdAt), fast,
+        reached, arrived: reached && !goalReached(project, now.prevComp, !!now.latest?.inbody),
+      });
       haptic.success();
       if (r.recalculated) fetchActiveProject(user.uid).then((p) => p && setProject(p)).catch(() => {});
     } catch (e) {
@@ -259,14 +308,14 @@ export default function CheckinScreen() {
           {!pro ? (
             <View style={s.paused}>
               <Text style={s.pausedTitle}>프로젝트가 멈춰 있어요</Text>
-              <Text style={s.pausedTxt}>구독이 끝나 체크인과 맞춤 루틴·식단이 멈췄어요. 기록은 그대로 남아 있고, 다시 구독하면 지금 몸에서 이어서 계산해요.</Text>
+              <Text style={s.pausedTxt}>구독이 끝나 체크인 · 진행률 · AI 코치 · AI 식단이 멈췄어요. 지금 루틴과 기록은 그대로 쓸 수 있고, 다시 구독하면 여기서 이어 가요.</Text>
               <PressableScale style={s.cta} onPress={() => router.push('/subscribe?f=body_project')}>
-                <Text style={s.ctaTxt}>다시 시작하기</Text>
+                <Text style={s.ctaTxt}>이어서 하기</Text>
               </PressableScale>
             </View>
           ) : result ? (
             <Animated.View entering={FadeInDown.duration(300)}>
-              <ResultCard r={result} />
+              <ResultCard r={result} ended={now.ended} changeLine={changeLine} />
             </Animated.View>
           ) : due && !loaded ? (
             <ActivityIndicator style={{ marginTop: 24 }} color={colors.muted} />
@@ -307,24 +356,49 @@ export default function CheckinScreen() {
               </PressableScale>
               {busy ? <Text style={s.wait}>{now.overCap ? '기록을 저장하는 중이에요' : '예측과 비교하고 리포트를 쓰는 중이에요'}</Text> : null}
             </View>
-          ) : now.ended ? (
-            // 기간이 끝나면 체크인을 더 띄우지 않는다(12/21 검수 S1-2 · S3-7 — 끝난 뒤에도 끝없이 '체크인할 때')
+          ) : now.ended ? null : (
+            // 기간이 끝나면 체크인을 더 띄우지 않는다(12/21 검수 S1-2 · S3-7) — 끝난 뒤 안내는 바로 아래 카드
             <View style={s.next}>
-              <Text style={s.nextBig}>프로젝트 기간이 끝났어요</Text>
-              <Text style={s.nextTxt}>이 프로젝트의 체크인은 여기까지예요. 아래 그래프와 체크인 기록에서 결과를 볼 수 있어요.</Text>
-              {/* 다음 단계로 — 지금 몸으로 프로젝트 4가지를 다시 본다(몸18, 12/21 7회차 B2). 서버 상태는 바꾸지 않는다 —
-                  새로 시작할 때 프로젝트 화면이 '진행 중인 프로젝트가 있어요'로 한 번 묻는다 */}
-              <PressableScale style={[s.cta, { marginTop: 14 }]} onPress={() => router.push('/project')} accessibilityRole="button"
-                accessibilityLabel={tx('새 프로젝트 고르기')}>
-                <Text style={s.ctaTxt}>새 프로젝트 고르기</Text>
+              {/* 도착했으면 큰 제목은 도착 — 예전엔 작은 딱지뿐이고 큰 글자는 'D-27'이었다(12/24 재검수) */}
+              <Text style={s.nextBig}>{now.reached ? '목표 몸에 도착했어요' : tx('다음 체크인까지 D-{dueIn}', { dueIn: now.dueIn })}</Text>
+              <Text style={s.nextTxt}>{now.reached && !now.nextReady
+                ? '남은 기간은 이 몸을 지키는 구간이에요. 주에 한 번 체중을 기록해 주세요.'
+                : '그동안 주에 한 번 체중을 기록하면 "지금" 몸이 따라 바뀌어요.'}</Text>
+              {/* 도착한 뒤 식단 숫자가 왜 올랐는지 한 줄 — 홈 · 식단 탭은 말없이 유지 칼로리로 바뀐다(12/24 검수) */}
+              {now.reached ? <Text style={s.nextTxt}>{tx('다음 체크인까지 D-{dueIn}', { dueIn: now.dueIn })}</Text> : null}
+              {keepKcal ? <Text style={s.nextTxt}>{tx('식단은 이 몸을 지키는 칼로리로 바뀌었어요 · 하루 {n}kcal', { n: keepKcal.toLocaleString() })}</Text> : null}
+              {reward && !reward.given && reward.why === 'running' ? (
+                <Text style={s.rewardHint}>{tx('체크인 {need}번을 채우고 끝까지 하면 구독 {v} 무료 · 지금 {have}번', { need: reward.need, v: rewardText(reward.days), have: Math.min(reward.have, reward.need) })}</Text>
+              ) : null}
+              <PressableScale style={s.weigh} onPress={() => router.push('/tabs/my?weigh=1')} accessibilityRole="button"
+                accessibilityLabel={tx('오늘 체중 기록하기')}>
+                <Text style={s.weighTxt}>오늘 체중 기록하기</Text>
               </PressableScale>
             </View>
-          ) : (
-            <View style={s.next}>
-              <Text style={s.nextBig}>{tx('다음 체크인까지 D-{dueIn}', { dueIn: now.dueIn })}</Text>
-              <Text style={s.nextTxt}>그동안 주에 한 번 체중을 기록하면 "지금" 몸이 따라 바뀌어요.</Text>
-            </View>
           )}
+
+          {/* 기간 끝 — 결과 한 줄 + 다음에 누를 것 하나. 닿았으면 다음 몸, 못 닿았으면 지금 몸으로 다시 계산(둘 다 같은 길: 지금 몸 다시 재기 → 목표 몸 4가지).
+              서버 상태는 바꾸지 않는다 — 새 프로젝트를 시작하면 서버가 이 프로젝트를 끝낸다 */}
+          {pro && now.ended ? (
+            <View style={s.next}>
+              <Text style={s.doneKicker}>{now.reached ? '프로젝트 완료' : '프로젝트 기간 끝'}</Text>
+              <Text style={s.nextBig}>{now.reached ? '목표 몸에 도착했어요' : tx('목표 몸까지 {pct}%에서 끝났어요', { pct: now.pct })}</Text>
+              <Text style={s.endNum}>{changeLine}</Text>
+              {reward ? <RewardRow r={reward} busy={claiming} onClaim={claim} /> : null}
+              {now.reached ? (
+                <NextBody project={project} width={innerW} ready reached bare from={{ weightKg: nowKg, bfPct: now.nowComp.bfPct }} />
+              ) : null}
+              <PressableScale style={[s.cta, { marginTop: 14 }]} onPress={() => router.push(NEXT_BODY_ROUTE)} accessibilityRole="button"
+                accessibilityLabel={now.reached ? tx('다음 몸 시작하기') : tx('지금 몸으로 다시 계산하기')}>
+                <Text style={s.ctaTxt}>{now.reached ? '다음 몸 시작하기' : '지금 몸으로 다시 계산하기'}</Text>
+              </PressableScale>
+              <Text style={s.endHint}>지금 몸을 다시 확인하고, 갈 수 있는 목표 몸 4가지를 새로 계산해요.</Text>
+            </View>
+          ) : pro && now.reached ? (
+            // 도착했고 기간은 남았다 — 다음 몸을 미리 보인다(넘어갈 때면 버튼, 고정 구간이 남았으면 안내)
+            <NextBody project={project} width={innerW} ready={now.nextReady} reached
+              from={{ weightKg: nowKg, bfPct: now.nowComp.bfPct }} />
+          ) : null}
 
           {judgedList.length > 1 ? (
             <View style={s.last}>
@@ -352,18 +426,21 @@ export default function CheckinScreen() {
               <Text style={s.lastNum}>{tx('{kg}kg · 체지방 {pct1}%', { kg: kg(now.latest.weightKg), pct1: pct1(now.latest.comp.bfPct) })}</Text>
               <Text style={s.nextTxt}>{tx(OVER_CAP_TXT, { n: MAX_MONTH_INDEX })}</Text>
             </View>
-          ) : now.latest && !result ? (() => {
+          // 못 닿고 기간이 끝났거나 구독이 끝나 멈췄으면 옛 리포트(칭찬 · '다음 체크인까지 지켜 주세요')를 아래에 남기지 않는다(12/24 검수) — 기록 줄은 위에 그대로
+          ) : now.latest && !result && pro && !(now.ended && !now.reached) ? (() => {
             // 너무 빠른 감량이었으면 상태 문구 대신 '속도가 너무 빨라요', 그 판정이 없는 옛 리포트(칭찬일 수 있다)는 앱의 안내로(12/21)
             const rep = report && report.checkinId === now.latest.id ? report : null;
             const fast = checkinTooFast(project, judgedList, now.latest, rep?.judged?.tooFast);
             const statusText = fast ? TOO_FAST_TEXT : STATUS_TEXT[now.latest.status];
             const body = fast && rep?.judged?.tooFast !== true ? TOO_FAST_GUIDE : rep?.report ?? null;
+            // 목표 몸에 닿은 체크인은 실제 진행을 100 으로(홈 · 내 몸과 같은 숫자)
+            const measured = goalReached(project, now.latest.comp, !!now.latest.inbody) ? 100 : Math.round(now.latest.measuredProgressPct);
             return (
               <View style={s.last}>
                 <SectionLabel>지난 체크인</SectionLabel>
                 <Text style={s.status}>{statusText}</Text>
-                <Text style={s.lastNum}>{tx('예상 진행 {expectedProgressPct}% · 실제 {measuredProgressPct}%  · 체지방 {pct1}%', { expectedProgressPct: Math.round(now.latest.expectedProgressPct), measuredProgressPct: Math.round(now.latest.measuredProgressPct), pct1: pct1(now.latest.comp.bfPct) })}</Text>
-                {body ? <ReportBody r={body} statusText={statusText} /> : null}
+                <Text style={s.lastNum}>{tx('예상 진행 {expectedProgressPct}% · 실제 {measuredProgressPct}%  · 체지방 {pct1}%', { expectedProgressPct: Math.round(now.latest.expectedProgressPct), measuredProgressPct: measured, pct1: pct1(now.latest.comp.bfPct) })}</Text>
+                {body ? <ReportBody r={body} statusText={statusText} noNext={now.ended} /> : null}
               </View>
             );
           })() : null}
@@ -376,7 +453,12 @@ export default function CheckinScreen() {
 /** 36개월을 넘긴 구간의 체크인에 판정 대신 보이는 글(통10) — {n} = 서버가 판정할 수 있는 마지막 개월 */
 const OVER_CAP_TXT = '{n}개월이 넘은 구간은 예상 진행과 비교하지 않아요. 기록은 그대로 남아요.';
 
-function ResultCard({ r }: { r: CheckinResult & { cellChanged: boolean; noVerdict: boolean; fast: boolean } }) {
+/**
+ * 체크인 결과 화면 값. reached: 이 체크인의 몸이 목표 몸에 닿았다(실제 진행 100), arrived: 이번에 처음 닿았다(도착 순간)
+ */
+type ResultView = CheckinResult & { cellChanged: boolean; noVerdict: boolean; fast: boolean; reached: boolean; arrived: boolean };
+
+function ResultCard({ r, ended, changeLine }: { r: ResultView; ended: boolean; changeLine: string }) {
   useThemeMode();
   if (r.noVerdict) {
     // 판정 문구 · 예상 진행률 · 리포트(판정으로 쓴 글)를 내지 않는다. 재계산됐으면 그 사실만 — 개월 수는 36개월 기준으로 세어 틀릴 수 있다
@@ -390,11 +472,16 @@ function ResultCard({ r }: { r: CheckinResult & { cellChanged: boolean; noVerdic
     );
   }
   const statusText = r.fast ? TOO_FAST_TEXT : STATUS_TEXT[r.status];
+  // 도착 순간 — 판정 문구 자리에 '목표 몸에 도착했어요' + 시작 → 지금.
+  // 너무 빠른 감량으로 닿았으면 경고를 가리지 않고 바로 아래 줄에 둔다(12/24: 딱지 '목표 몸 도착' 밑에 제목 '속도가 너무 빨라요'가 와서 엇갈렸다)
+  const arrivedHead = r.arrived;
+  const fastUnder = arrivedHead && r.fast;
   return (
     <View style={s.result}>
-      {r.cellChanged ? <Text style={s.changed}>한 단계 변했어요</Text> : null}
-      <Text style={s.status}>{statusText}</Text>
-      <Text style={s.lastNum}>{tx('예상 진행 {expectedProgressPct}% · 실제 {measuredProgressPct}%', { expectedProgressPct: Math.round(r.expectedProgressPct), measuredProgressPct: Math.round(r.measuredProgressPct) })}</Text>
+      {r.arrived ? <Text style={s.doneKicker}>목표 몸 도착</Text> : r.cellChanged ? <Text style={s.changed}>한 단계 변했어요</Text> : null}
+      <Text style={s.status}>{arrivedHead ? '목표 몸에 도착했어요' : statusText}</Text>
+      {arrivedHead ? <Text style={s.endNum}>{changeLine}</Text> : null}
+      <Text style={s.lastNum}>{tx('예상 진행 {expectedProgressPct}% · 실제 {measuredProgressPct}%', { expectedProgressPct: Math.round(r.expectedProgressPct), measuredProgressPct: r.reached ? 100 : Math.round(r.measuredProgressPct) })}</Text>
       {r.recalculated ? (
         <Text style={s.recalc}>
           {r.recalculated.delayMonths > 0
@@ -403,13 +490,16 @@ function ResultCard({ r }: { r: CheckinResult & { cellChanged: boolean; noVerdic
         </Text>
       ) : null}
       {/* 너무 빠른 감량인데 서버가 그 판정을 모르면(예전 서버) 서버 글(칭찬일 수 있다) 대신 앱의 안내 */}
-      <ReportBody r={r.fast && r.tooFast !== true ? TOO_FAST_GUIDE : r.report} statusText={statusText} />
+      <ReportBody r={r.fast && r.tooFast !== true ? TOO_FAST_GUIDE : r.report} statusText={fastUnder ? undefined : statusText} noNext={ended} />
     </View>
   );
 }
 
-/** statusText: 바로 위에 이미 보인 상태 문구 — 리포트 헤드라인이 같으면(템플릿) 두 번 쓰지 않는다 */
-function ReportBody({ r, statusText }: { r: BodyReportBody; statusText?: string }) {
+/**
+ * statusText: 바로 위에 이미 보인 상태 문구 — 리포트 헤드라인이 같으면(템플릿) 두 번 쓰지 않는다.
+ * noNext: 기간이 끝난 프로젝트 — '다음 4주'는 보이지 않는다(다음 체크인이 없다)
+ */
+function ReportBody({ r, statusText, noNext }: { r: BodyReportBody; statusText?: string; noNext?: boolean }) {
   useThemeMode();
   return (
     <View style={s.report}>
@@ -418,7 +508,7 @@ function ReportBody({ r, statusText }: { r: BodyReportBody; statusText?: string 
       {r.wins.map((t) => <Text key={t} style={s.repItem}>· {t}</Text>)}
       {r.adjust.length ? <Text style={s.repLabel}>바꿀 점</Text> : null}
       {r.adjust.map((t) => <Text key={t} style={s.repItem}>· {t}</Text>)}
-      {r.nextFocus ? (
+      {r.nextFocus && !noNext ? (
         <>
           <Text style={s.repLabel}>다음 4주</Text>
           <Text style={s.repItem}>{r.nextFocus}</Text>
@@ -426,6 +516,57 @@ function ReportBody({ r, statusText }: { r: BodyReportBody; statusText?: string 
       ) : null}
     </View>
   );
+}
+
+/** 30일 → '1개월', 45일 → '45일' */
+function rewardText(days: number): string {
+  const v = rewardLabel(days);
+  return v.unit === 'month' ? tx('{n}개월', { n: v.n }) : tx('{n}일', { n: v.n });
+}
+
+/**
+ * 완주 보상 한 줄(기간이 끝난 카드 안) — 받을 수 있으면 '받기', 받았으면 받은 내용, 조건이 모자라면 이유 한 줄.
+ * 큰 버튼(다음 몸)은 그대로 하나다 — 이쪽은 테두리 버튼으로 작게 둔다.
+ */
+function RewardRow({ r, busy, onClaim }: { r: RewardStatus; busy: boolean; onClaim: () => void }) {
+  const what = tx('구독 {v} 무료', { v: rewardText(r.given?.days ?? r.days) });
+  if (r.given) {
+    const g = r.given;
+    const sub = g.mode === 'store_pending' ? tx('스토어 결제일에 반영하는 중이에요.')
+      : g.mode === 'extended' && g.expiresAt ? tx('구독이 {date}까지 늘었어요.', { date: dashDate(g.expiresAt.slice(0, 10)) })
+        : tx('받았어요.');
+    return (
+      <View style={s.reward}>
+        <View style={{ flex: 1 }}>
+          <Text style={s.rewardKicker}>완주 보상</Text>
+          <Text style={s.rewardBig}>{what}</Text>
+          <Text style={s.rewardSub}>{sub}</Text>
+        </View>
+      </View>
+    );
+  }
+  if (r.ok) {
+    return (
+      <View style={s.reward}>
+        <View style={{ flex: 1 }}>
+          <Text style={s.rewardKicker}>완주 보상</Text>
+          <Text style={s.rewardBig}>{what}</Text>
+          <Text style={s.rewardSub}>끝까지 하셨어요. 지금 쓰는 구독에 이어 붙여 드려요.</Text>
+        </View>
+        <PressableScale style={s.rewardBtn} onPress={onClaim} disabled={busy} accessibilityRole="button" accessibilityLabel={tx('완주 보상 받기')}>
+          {busy ? <ActivityIndicator color={colors.ink} /> : <Text style={s.rewardBtnTxt}>받기</Text>}
+        </PressableScale>
+      </View>
+    );
+  }
+  if (r.why === 'checkins' || r.why === 'left') {
+    return (
+      <View style={s.reward}>
+        <Text style={[s.rewardSub, { flex: 1, marginTop: 0 }]}>{tx('완주 보상(구독 {v} 무료)은 체크인을 {need}번 이상 했을 때 드려요. 이번엔 {have}번이었어요.', { v: rewardText(r.days), need: r.need, have: r.have })}</Text>
+      </View>
+    );
+  }
+  return null;
 }
 
 const s = themed(() => StyleSheet.create({
@@ -457,6 +598,18 @@ const s = themed(() => StyleSheet.create({
   next: { marginTop: 14, backgroundColor: colors.panel, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.line },
   nextBig: { fontSize: 18, fontWeight: '800', color: colors.ink },
   nextTxt: { fontSize: 12.5, color: colors.muted, marginTop: 6, lineHeight: 18 },
+  doneKicker: { fontSize: 12, fontWeight: '800', color: colors.redText, marginBottom: 6 },
+  endNum: { fontSize: 14, fontWeight: '700', color: colors.ink, marginTop: 8, fontVariant: ['tabular-nums'] },
+  endHint: { fontSize: 12, color: colors.muted, marginTop: 10, lineHeight: 17, textAlign: 'center' },
+  weigh: { marginTop: 12, alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.panel2 },
+  weighTxt: { fontSize: 13.5, fontWeight: '700', color: colors.ink },
+  rewardHint: { fontSize: 12.5, color: colors.ink, marginTop: 8, fontWeight: '600' },
+  reward: { marginTop: 14, paddingTop: 14, borderTopWidth: 1, borderTopColor: colors.line, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  rewardKicker: { fontSize: 12, fontWeight: '800', color: colors.redText },
+  rewardBig: { fontSize: 16, fontWeight: '800', color: colors.ink, marginTop: 3 },
+  rewardSub: { fontSize: 12, color: colors.muted, marginTop: 3, lineHeight: 17 },
+  rewardBtn: { minHeight: 44, minWidth: 76, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, borderColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
+  rewardBtnTxt: { fontSize: 13.5, fontWeight: '800', color: colors.ink },
   paused: { marginTop: 14, backgroundColor: colors.panel, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.line2, gap: 8 },
   pausedTitle: { fontSize: 16, fontWeight: '800', color: colors.ink },
   pausedTxt: { fontSize: 12.5, color: colors.muted, lineHeight: 19 },

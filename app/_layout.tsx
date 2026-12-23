@@ -201,7 +201,13 @@ export default function RootLayout() {
       }
       // 온보딩 중에 구독 화면 · 내 변화 프로젝트(분석 O6~O8, 시작)를 띄울 수 있어야 하므로 예외로 둔다
       // 계산 근거 · 출처(/sources)도 연다 — 결과 화면의 '출처 보기'를 누르면 온보딩 처음으로 튕겼다(12/23)
-      if (root !== 'onboard' && root !== 'subscribe' && root !== 'project' && root !== 'sources') router.replace('/onboard');
+      if (root !== 'onboard' && root !== 'subscribe' && root !== 'project' && root !== 'sources') {
+        // 목표 몸 카드까지 보고 나갔던 사람(결제 화면에서 닫음)은 그 카드로 돌아온다 — 예전엔 온보딩 대화 맨 끝으로 가서
+        // '내 몸 계산하기'부터 다시 눌러야 했다(12/24). 계산해 둔 분석은 기기에 남아 있다. 30일이 지났으면 몸이 바뀌었을 수 있어 온보딩부터
+        const a = useAppStore.getState().analysis;
+        const fresh = !!a && a.userId === user.uid && Date.now() - Date.parse(a.createdAt) < 30 * 86_400_000;
+        router.replace(fresh ? '/project' : '/onboard');
+      }
       return;
     }
     // 로그인 + 온보딩 완료 상태에서 진입점/인증/온보딩 화면에 있으면 홈으로
