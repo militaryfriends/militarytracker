@@ -21,7 +21,7 @@ import { expectedPoint, progressPct } from '../../utils/projection';
 import { AvatarView } from './AvatarView';
 import { has3D } from './avatar3d/Avatar3D';
 import { coordOf } from './avatar3d/morph';
-import { projectNow } from './progress';
+import { expectedMonthNow, projectNow } from './progress';
 import { kg, pct0 } from './format';
 import { NextBody, nextCardOf } from './NextBody';
 import type { AvatarBadge } from './AvatarView';
@@ -92,7 +92,7 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
     // 목표 몸에 닿았으면 100(progress.ts shownPct) — 계획대로 와도 99% 에서 멈추던 것(12/23 실사용 검수)
     const bodyPct = now.pct;
     const expPct = Math.round(progressPct(sex, project.baseline,
-      expectedPoint(project.track, project.trackOffset, Math.floor(now.days / 30.44)), project.goal));
+      expectedPoint(project.track, project.trackOffset, expectedMonthNow(now)), project.goal));
     const stopped = project.status === 'paused' || !pro;
     const totalWeeks = Math.max(1, Math.round((project.months * 30.44) / 7));
     // 이번 주(로컬 7일) 체중 기록이 없으면 한 줄 안내 — 홈 '오늘 할 일'과 같은 판정(12/21 검수 S3-1)
@@ -179,12 +179,17 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
         ) : null}
         <View style={s.btnRow}>
           <Btn title="진행률 보기" sub={tx('{bodyPct}% · 그래프', { bodyPct })} onPress={() => router.push('/project/checkin')} />
-          <Btn title={now.ended ? '결과 보기' : now.dueIn <= 0 ? '체크인' : '다음 체크인'} sub={now.ended ? '기간 끝' : now.dueIn <= 0 ? '오늘 할 차례' : tx('{dueIn}일 뒤', { dueIn: now.dueIn })} onPress={() => router.push('/project/checkin')} />
+          {/* 구독이 끝나 멈춘 프로젝트는 체크인이 안 된다 — '다음 체크인 27일 뒤' 대신 다시 시작하기(12/24 검수) */}
+          {stopped ? (
+            <Btn title="다시 시작하기" sub="구독" onPress={() => router.push(pro ? '/project/checkin' : '/subscribe')} />
+          ) : (
+            <Btn title={now.ended ? '결과 보기' : now.dueIn <= 0 ? '체크인' : '다음 체크인'} sub={now.ended ? '기간 끝' : now.dueIn <= 0 ? '오늘 할 차례' : tx('{dueIn}일 뒤', { dueIn: now.dueIn })} onPress={() => router.push('/project/checkin')} />
+          )}
           <Btn title="체중 기록" sub={weighDue ? '이번 주 아직' : '오늘 몸무게'} onPress={onWeigh} />
         </View>
         {/* 다음 몸 — 프로젝트가 끝나는 날이 구독이 끝나는 날이 되지 않게(11/27) */}
         {!stopped ? (
-          <NextBody project={project} width={inner} ready={now.nextReady} reached={now.reached}
+          <NextBody project={project} width={inner} ready={now.nextReady} reached={now.reached} short={now.ended && !now.reached}
             from={now.reached ? { weightKg: nowKg, bfPct: now.nowComp.bfPct } : null} />
         ) : null}
       </View>

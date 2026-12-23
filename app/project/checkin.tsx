@@ -35,7 +35,7 @@ import { NEXT_BODY_ROUTE, NextBody } from '../../src/components/body/NextBody';
 import { coordOf } from '../../src/components/body/avatar3d/morph';
 import { cellWithHysteresis, toCoord, updateComp } from '../../src/utils/bodyComp';
 import { STATUS_TEXT, TOO_FAST_TEXT, checkinStatus, expectedPoint, progressPct } from '../../src/utils/projection';
-import { checkInbodyDate, parseNum, trendWeight, validateBodyFat, validateField, validateSmm, validateWaist, weightJump } from '../../src/utils/body';
+import { calcBodyStats, checkInbodyDate, parseNum, trendWeight, validateBodyFat, validateField, validateSmm, validateWaist, weightJump } from '../../src/utils/body';
 import { stableDocId } from '../../src/utils/merge';
 import { fetchActiveProject, fetchCheckins, fetchReport, saveCheckin } from '../../src/services/bodyService';
 import { localDate, saveWeight } from '../../src/services/workoutService';
@@ -55,6 +55,7 @@ export default function CheckinScreen() {
   const project = useAppStore((st) => st.project);
   const checkins = useAppStore((st) => st.checkins);
   const weights = useAppStore((st) => st.weights);
+  const profile = useAppStore((st) => st.profile);
   const setCheckins = useAppStore((st) => st.setCheckins);
   const setProject = useAppStore((st) => st.setProject);
   const addWeight = useAppStore((st) => st.addWeight);
@@ -109,6 +110,13 @@ export default function CheckinScreen() {
   }, [user, project, setCheckins]);
 
   const now = useMemo(() => (project ? projectNow(project, checkins, weights) : null), [project, checkins, weights]);
+  // 목표 몸에 닿았고 계획이 '고정' 구간이면 그 칼로리 — 홈 · 식단 탭과 같은 계산(calcBodyStats, 엔진 값)
+  const keepKcal = useMemo(() => {
+    if (!project || project.status !== 'active' || !now?.reached || now.nextReady) return null;
+    const m = Math.floor((Date.now() - Date.parse(project.startedAt)) / (30.44 * 86_400_000));
+    if (expectedPoint(project.track, project.trackOffset, m).phase !== 'keep') return null;
+    return calcBodyStats(profile, weights, project)?.kcal ?? null;
+  }, [project, now, profile, weights]);
   const lastReportId = now?.latest?.reportId ?? null;
   useEffect(() => {
     if (!lastReportId) return;
@@ -300,7 +308,7 @@ export default function CheckinScreen() {
           {!pro ? (
             <View style={s.paused}>
               <Text style={s.pausedTitle}>프로젝트가 멈춰 있어요</Text>
-              <Text style={s.pausedTxt}>구독이 끝나 체크인과 맞춤 루틴·식단이 멈췄어요. 기록은 그대로 남아 있고, 다시 구독하면 지금 몸에서 이어서 계산해요.</Text>
+              <Text style={s.pausedTxt}>구독이 끝나 체크인과 진행률이 멈췄어요. 루틴과 기록은 그대로 쓸 수 있고, 다시 구독하면 지금 몸에서 이어서 계산해요.</Text>
               <PressableScale style={s.cta} onPress={() => router.push('/subscribe?f=body_project')}>
                 <Text style={s.ctaTxt}>다시 시작하기</Text>
               </PressableScale>
@@ -356,8 +364,10 @@ export default function CheckinScreen() {
               <Text style={s.nextTxt}>{now.reached && !now.nextReady
                 ? '남은 기간은 이 몸을 지키는 구간이에요. 주에 한 번 체중을 기록해 주세요.'
                 : '그동안 주에 한 번 체중을 기록하면 "지금" 몸이 따라 바뀌어요.'}</Text>
+              {/* 도착한 뒤 식단 숫자가 왜 올랐는지 한 줄 — 홈 · 식단 탭은 말없이 유지 칼로리로 바뀐다(12/24 검수) */}
+              {keepKcal ? <Text style={s.nextTxt}>{tx('식단은 이 몸을 지키는 칼로리로 바뀌었어요 · 하루 {n}kcal', { n: keepKcal.toLocaleString() })}</Text> : null}
               {reward && !reward.given && reward.why === 'running' ? (
-                <Text style={s.rewardHint}>{tx('끝까지 하면 구독 {v} 무료 · 체크인 {have}/{need}', { v: rewardText(reward.days), have: Math.min(reward.have, reward.need), need: reward.need })}</Text>
+                <Text style={s.rewardHint}>{tx('체크인 {need}번을 채우고 끝까지 하면 구독 {v} 무료 · 지금 {have}번', { need: reward.need, v: rewardText(reward.days), have: Math.min(reward.have, reward.need) })}</Text>
               ) : null}
               <PressableScale style={s.weigh} onPress={() => router.push('/tabs/my?weigh=1')} accessibilityRole="button"
                 accessibilityLabel={tx('오늘 체중 기록하기')}>
@@ -415,7 +425,8 @@ export default function CheckinScreen() {
               <Text style={s.lastNum}>{tx('{kg}kg · 체지방 {pct1}%', { kg: kg(now.latest.weightKg), pct1: pct1(now.latest.comp.bfPct) })}</Text>
               <Text style={s.nextTxt}>{tx(OVER_CAP_TXT, { n: MAX_MONTH_INDEX })}</Text>
             </View>
-          ) : now.latest && !result ? (() => {
+          // 못 닿고 기간이 끝났으면 옛 체크인의 칭찬('계획대로 가고 있어요')을 결과 아래에 남기지 않는다(12/24 검수) — 기록 줄은 위에 그대로
+          ) : now.latest && !result && !(now.ended && !now.reached) ? (() => {
             // 너무 빠른 감량이었으면 상태 문구 대신 '속도가 너무 빨라요', 그 판정이 없는 옛 리포트(칭찬일 수 있다)는 앱의 안내로(12/21)
             const rep = report && report.checkinId === now.latest.id ? report : null;
             const fast = checkinTooFast(project, judgedList, now.latest, rep?.judged?.tooFast);

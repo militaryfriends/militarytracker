@@ -175,6 +175,14 @@ export interface ProjectNow {
   nextReady: boolean;
 }
 
+/**
+ * 지금의 '예상'을 볼 달 — 달력으로 지난 달과 마지막 판정 체크인의 달 중 큰 쪽.
+ * 체크인은 28일마다라 3번째 체크인(84일째)은 달력으로 2개월인데, 리포트는 3개월 예상과 견준다.
+ * 홈 · 내 몸이 달력만 보면 같은 날 "예상 40%"라고 해 리포트의 "예상 64% · 실제 57%"와 어긋났다(12/24 처음 보는 유저 검수).
+ */
+export const expectedMonthNow = (n: Pick<ProjectNow, 'days' | 'latest'>): number =>
+  Math.max(Math.floor(n.days / MONTH_DAYS), n.latest?.monthIndex ?? 0);
+
 export function projectNow(p: BodyProject, checkins: readonly Checkin[], weights: readonly WeightRecord[], now = Date.now()): ProjectNow {
   const sex = p.input.sex;
   // 서버 판정(reportId)을 받은 체크인만 센다 — 리포트 요청이 실패해 남은 체크인이 다음 체크인을 밀지 않게(12/21 검수 S2-1)

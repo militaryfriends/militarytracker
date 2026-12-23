@@ -66,9 +66,11 @@ interface Props {
   from?: NextFrom | null;
   /** 버튼 없이 그림 · 숫자만(체크인 화면은 아래에 큰 버튼을 따로 둔다) */
   bare?: boolean;
+  /** 목표 몸에 못 닿고 기간이 끝났다 — 계획한 끝 몸(52.5kg)에서 출발하는 '다음 몸'을 보이면 지금 몸(56.6kg)과 어긋난다(12/24 검수) */
+  short?: boolean;
 }
 
-export function NextBody({ project, width, ready, reached, from, bare }: Props) {
+export function NextBody({ project, width, ready, reached, from, bare, short }: Props) {
   useThemeMode();
   const router = useRouter();
   const fromKg = from?.weightKg;
@@ -77,6 +79,17 @@ export function NextBody({ project, width, ready, reached, from, bare }: Props) 
     () => nextCardOf(project, fromKg && fromBf ? { weightKg: fromKg, bfPct: fromBf } : null),
     [project, fromKg, fromBf],
   );
+  if (short) {
+    return (
+      <View style={[s.box, s.shortBox]}>
+        <Text style={s.kicker}>프로젝트 기간 끝</Text>
+        <Text style={s.note}>지금 몸을 다시 확인하고, 갈 수 있는 목표 몸 4가지를 새로 계산해요.</Text>
+        <PressableScale style={s.cta} onPress={() => router.push(NEXT_BODY_ROUTE)} accessibilityRole="button" accessibilityLabel={t('지금 몸으로 다시 계산하기')}>
+          <Text style={s.ctaTxt}>지금 몸으로 다시 계산하기</Text>
+        </PressableScale>
+      </View>
+    );
+  }
   if (!next) return null;
   const sex = project.input.sex;
   const startKg = fromKg ?? project.end.weightKg;
@@ -110,6 +123,7 @@ const s = themed(() => StyleSheet.create({
     borderRadius: 16, backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line,
   },
   bare: { marginTop: 12, padding: 0, backgroundColor: 'transparent', borderWidth: 0 },
+  shortBox: { flexDirection: 'column', alignItems: 'stretch', gap: 0 },
   kicker: { fontSize: 11.5, color: colors.redText, fontWeight: '700' },
   title: { fontSize: 15, fontWeight: '800', color: colors.ink, marginTop: 3 },
   sub: { fontSize: 12.5, color: colors.mid, marginTop: 3, fontWeight: '600' },

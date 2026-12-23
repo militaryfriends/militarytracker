@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_MONTH_INDEX, checkinOverCap, checkinSchedule, elapsedMonths, goalReached, keepAhead, shownPct } from '../progress';
+import { MAX_MONTH_INDEX, checkinOverCap, checkinSchedule, elapsedMonths, expectedMonthNow, goalReached, keepAhead, shownPct } from '../progress';
 import { updateComp } from '../../../utils/bodyComp';
 import { analyzeBody } from '../../../utils/bodyAnalysis';
 import { checkinStatus, expectedPoint, progressPct } from '../../../utils/projection';
@@ -247,4 +247,14 @@ test('남은 고정 구간 — 감량 5개월 뒤 고정 6~9개월인 계획', (
   assert.equal(keepAhead(p, 9), true);
   assert.equal(keepAhead(p, 10), false);
   assert.equal(keepAhead({ phases: [{ phase: 'gain' as const, from: 1, to: 12 }] }, 3), false);
+});
+
+test("지금의 '예상'을 볼 달 — 3번째 체크인(84일째)을 하면 달력(2개월)이 아니라 리포트와 같은 3개월", () => {
+  // 체크인 전: 달력 그대로
+  assert.equal(expectedMonthNow({ days: 84, latest: null }), 2);
+  assert.equal(expectedMonthNow({ days: 84, latest: { monthIndex: 2 } as never }), 2);
+  // 3번째 체크인 직후: 리포트가 견준 달(3)
+  assert.equal(expectedMonthNow({ days: 84, latest: { monthIndex: 3 } as never }), 3);
+  // 체크인을 오래 안 하면 달력이 앞선다
+  assert.equal(expectedMonthNow({ days: 200, latest: { monthIndex: 3 } as never }), 6);
 });
