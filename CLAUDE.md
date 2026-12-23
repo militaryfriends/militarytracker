@@ -504,7 +504,7 @@ node scripts/coach-eval/run-live.cjs --tag <이름> --judge   # 실제 모델 �
 
 ## 식단 기록의 나머지 영양 성분 — foodNut 곁표 (2026-12-23)
 - 음식표(`functions/data/foodDb.json.gz`, 열량 · 단백질)의 열쇠마다 탄수화물 · 지방 · 당류 · 나트륨 · 무기질 · 비타민 20가지를 붙인 곁표: `functions/data/foodNut.json` + `foodNut.bin.gz`. 만드는 법 · 채움률 · 어림 검증은 `scripts/food-db/README.md`.
-- 서버 `functions/src/foodNut.ts` → `photoMeal.ts` 가 표에서 정한 항목에만 `x`(단위 1 당 성분) · `xe`(탄 · 지 어림)를 싣는다. AI 어림(approx) · 옛 값 그대로(kept) 항목에는 싣지 않는다.
+- 서버 `functions/src/foodNut.ts` → `photoMeal.ts` 가 표에서 정한 항목에만 `x`(단위 1 당 성분) · `xe`(어림한 성분 열쇠 목록 — 프랜차이즈 탄 · 지, 브랜드 메뉴 · 상품의 무기질 · 비타민)를 싣는다. 화면에서 어림은 공식 값과 구분해 보인다. AI 어림(approx) · 옛 값 그대로(kept) 항목에는 싣지 않는다.
 - 앱 `src/utils/mealNut.ts`: 공식 자료에 없는 성분은 열쇠가 없다 — **0 이 아니라 '정보 없음'**. 하루 합계(`sumNut`)는 값이 있는 음식만 더하고 '몇 개 중 몇 개 기준'을 같이 낸다. 칼로리를 손으로 고치면 `withoutNut` 으로 뗀다.
 - 음식표를 다시 만들 때는 `build_food_db.py … nut` 으로 곁표도 같이. 열쇠 지문이 안 맞으면 서버는 곁표를 쓰지 않는다.
 - 아직 안 한 것: 식사 가이드(`eatGuide.json`) 항목 · 무기질/비타민 화면 · 섭취기준 대비 · 바코드 · 군 급식. 계획은 프로젝트 문서 `claude/militarytracker-diet-db-plan.md`.

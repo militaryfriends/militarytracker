@@ -9,7 +9,7 @@
  */
 import { isFoodsExact, lookupFoodTail as lookupFood } from './coachMeal';
 import { findFood, type DbFood } from './foodDb';
-import { foodNut, nutPerUnit, type NutVals } from './foodNut';
+import { foodNut, nutPerUnit, type NutKey, type NutVals } from './foodNut';
 
 const PIECE_UNITS = ['개', '조각', '줄', '장', '스쿱', '큰술'];
 export const PHOTO_UNITS = ['g', 'ml', ...PIECE_UNITS] as const;
@@ -31,8 +31,8 @@ export interface PhotoItem {
   kept?: boolean;
   /** 단위 1 당 나머지 성분(탄수화물 c · 지방 f · 당류 su · 나트륨 na …) — 공식 자료에 있는 것만. 없는 성분은 열쇠가 없다(12/23) */
   x?: NutVals;
-  /** x 의 탄수화물 · 지방이 열량에서 어림한 값(프랜차이즈 메뉴는 표시 의무가 없다) */
-  xe?: boolean;
+  /** x 중 공식 값이 아니라 어림한 성분들(프랜차이즈 메뉴의 탄수화물 · 지방, 브랜드 메뉴 · 상품의 무기질 · 비타민) */
+  xe?: NutKey[];
   /** 사진에서 얼마나 분명히 보였는지 */
   sure: 'high' | 'mid' | 'low';
 }
@@ -51,7 +51,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
 /** 항목에 싣는 나머지 성분 — 표에서 온 값일 때만(AI 어림 · 옛 값에는 붙이지 않는다) */
-const nutOut = (per: { approx?: boolean; x1?: NutVals; xe?: boolean }) => (per.x1 && !per.approx ? { x: per.x1, ...(per.xe ? { xe: true } : {}) } : {});
+const nutOut = (per: { approx?: boolean; x1?: NutVals; xe?: NutKey[] }) => (per.x1 && !per.approx ? { x: per.x1, ...(per.xe ? { xe: per.xe } : {}) } : {});
 
 /** 단위 1 당 값 — 표에서 찾고, 없으면 AI 의 100g 당 어림값(fallback). 못 정하면 null */
 /** 음식표에서 찾되, 이 단위로 쓰면 안 되는 줄은 버린다 — 마른 면을 g 로(라면 500g × 마른 면 값),
@@ -78,13 +78,13 @@ const POWDER = /(가루|분말|파우더)$/;
 /** 컵라면 · 사발면 — 이름 끝 '라면'(끓인 그릇 값)으로 맞으면 AI 의 g 어림이 마른 면(65~115g)인지 끓인 그릇인지 몰라 4배까지 틀린다(12/21) */
 const CUP_NOODLE = /(컵|사발)/;
 
-type Per = { k1: number; p1: number; approx?: boolean; x1?: NutVals; xe?: boolean };
+type Per = { k1: number; p1: number; approx?: boolean; x1?: NutVals; xe?: NutKey[] };
 
 /** 음식표 줄의 나머지 성분을 단위 1 의 무게(g1)만큼 */
 function withNut(d: DbFood, g1: number, k1: number, p1: number): Per {
   const nut = foodNut(d);
   const x1 = nutPerUnit(nut, g1);
-  return { k1, p1, ...(x1 ? { x1, ...(nut?.est ? { xe: true } : {}) } : {}) };
+  return { k1, p1, ...(x1 ? { x1, ...(nut?.est ? { xe: nut.est } : {}) } : {}) };
 }
 
 /** 식품표(1개 값)로 정한 항목 — 음식표에 이름 그대로 있으면 그 100g 값을 같은 열량만큼 늘려 나머지 성분을 붙인다 */

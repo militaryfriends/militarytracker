@@ -51,13 +51,15 @@ export function cleanNut(x: unknown): MealNut | undefined {
 }
 
 /** 항목에 싣는 꼴 — 값이 없으면 빈 객체(펼쳐 넣는다) */
-export function nutFields(i: { x?: unknown; xe?: unknown }): { x?: MealNut; xe?: boolean } {
+export function nutFields(i: { x?: unknown; xe?: unknown }): { x?: MealNut; xe?: NutKey[] } {
   const x = cleanNut(i.x);
-  return x ? { x, ...(i.xe === true ? { xe: true } : {}) } : {};
+  if (!x) return {};
+  const xe = Array.isArray(i.xe) ? NUT_KEYS.filter((k) => (i.xe as unknown[]).includes(k) && x[k] != null) : [];
+  return { x, ...(xe.length ? { xe } : {}) };
 }
 
 /** 칼로리를 손으로 고친 항목 — 표의 값이 아니게 됐으니 나머지 성분을 뗀다 */
-export function withoutNut<T extends { x?: MealNut; xe?: boolean }>(i: T): T {
+export function withoutNut<T extends { x?: MealNut; xe?: string[] }>(i: T): T {
   if (i.x === undefined && i.xe === undefined) return i;
   const { x: _x, xe: _xe, ...rest } = i;
   return rest as T;
@@ -68,7 +70,7 @@ export interface NutTotal {
   v: number;
   /** 이 성분 값이 있는 항목 수 */
   have: number;
-  /** 어림값(탄수화물 · 지방)이 섞인 항목 수 */
+  /** 이 성분이 어림값인 항목 수 */
   est: number;
 }
 
@@ -83,7 +85,7 @@ export function sumNut(items: Pick<MealEntryItem, 'q' | 'x' | 'xe'>[]): { of: nu
       const cur = t[k] ?? (t[k] = { v: 0, have: 0, est: 0 });
       cur.v += v * i.q;
       cur.have += 1;
-      if (i.xe && (k === 'c' || k === 'f')) cur.est += 1;
+      if (i.xe?.includes(k)) cur.est += 1;
     }
   }
   return { of: items.length, t };
