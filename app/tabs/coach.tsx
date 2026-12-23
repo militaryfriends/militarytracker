@@ -16,6 +16,7 @@ import { Text } from '../../src/components/Text';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { nextDayIdx } from '../../src/utils/stats';
+import { phaseLabel } from '../../src/utils/phaseLabel';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { Screen, TopBar } from '../../src/components/ui';
@@ -146,7 +147,7 @@ export default function CoachScreen() {
       ...(bodyProject && bodyProject.status === 'active'
         ? [t('내 변화 프로젝트: {name}({months}개월, {slice} 시작). ', { name: bodyProject.name, months: bodyProject.months, slice: bodyProject.startedAt.slice(0, 10) })
           + t('목표 {name} 체지방 {bfPct}%, 예상 끝 체중 {v}kg. ', { name: bodyProject.goal.name, bfPct: Math.round(bodyProject.goal.bfPct), v: Math.round(bodyProject.end.weightKg * 10) / 10 })
-          + t('단계: {join}.', { join: bodyProject.phases.map((x) => t('{from}~{to}개월 {v}', { from: x.from, to: x.to, v: x.phase === 'cut' ? '감량' : x.phase === 'gain' ? '린매스업' : '유지' })).join(', ') })]
+          + t('단계: {join}.', { join: bodyProject.phases.map((x) => t('{from}~{to}개월 {v}', { from: x.from, to: x.to, v: phaseLabel(x.phase, bodyProject.strategy, '유지') })).join(', ') })]
         : []),
     ].join('\n');
   }, [profile, aiWeights, logs, plan, bodyProject]);

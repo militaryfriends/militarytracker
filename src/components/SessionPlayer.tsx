@@ -3,10 +3,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, TextInput, StyleSheet, ScrollView, FlatList,
-  Vibration, Platform, ActivityIndicator, KeyboardAvoidingView, Keyboard, PanResponder, BackHandler,
+  Vibration, Platform, ActivityIndicator, KeyboardAvoidingView, PanResponder, BackHandler, AppState, PixelRatio,
 } from 'react-native';
 import { Text } from './Text';
-import type { ScrollViewInstance, TextInputInstance } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
   Extrapolation, cancelAnimation, interpolate, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming,
@@ -19,20 +19,25 @@ import { useAuthStore } from '../stores/authStore';
 import { exById, exFilter, Exercise, Part, PART_LABEL, PART_ORDER } from '../data/exercises';
 import { persistLog } from '../services/sync';
 import { useCountdown, useElapsed } from '../hooks/useCountdown';
-import { useKeyboardInset } from '../hooks/useKeyboardInset';
 import { bestSet, fmtClock, fmtSetDetail, lastSetsOf, personalBest, prIdsIn, setScore } from '../utils/stats';
-import { isSuggestOff, offerToday, repTarget, stepFor, suggestNext, WEIGHT_STEP } from '../utils/progression';
+import { isSuggestOff, offerToday, repTarget, stepFor, suggestNext } from '../utils/progression';
 import { exerciseHistory, HISTORY_MIN } from '../utils/exHistory';
 import type { SetDetail } from '../types';
 import ExerciseMedia from './ExerciseMedia';
 import ExHistoryPanel from './ExHistoryPanel';
-import { cancelRestAlert, scheduleRestAlert } from '../services/reminders';
+import {
+  cancelRestAlert, cancelRestNudge, clearWorkoutNotice, NOTICE_MORE_SEC, onWorkoutAction, scheduleRestAlert, showWorkoutNotice, type WorkoutAction,
+} from '../services/reminders';
+import { clockAt, mainStep, moreRest, nextSet, restRingFits, setLine, tooSoon } from '../utils/workoutNotice';
 import { ProgressRing } from '../ui/ProgressRing';
 import { useScreenSize } from '../ui/screenSize';
 import { plural, t as tx, tr } from '../i18n';
 import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
 import { prefsOf, restFor, REST_FALLBACK, REST_STEP } from '../utils/restPref';
 import { sessionBackAction } from '../utils/sessionBack';
+import { nextCell, PAD_MIN_MEDIA, padMediaSize, padPress, padStep, padSteps, padTidy, setHint, wheelSpec, type PadKey } from '../utils/setPad';
+import { SetPad } from './session/SetPad';
+import { SetWheel } from './session/SetWheel';
 import { usePathname } from 'expo-router';
 
 /** 휴식 종료 알림 — 네이티브는 진동, 웹은 지원 브라우저에서만 */
@@ -57,14 +62,19 @@ const THUMB = 56;
 
 /**
  * 영상은 화면 폭 1:1 이 기본 — 다만 아래에 지난 기록 + 세트 2줄은 늘 보이게 남은 높이로 줄인다.
- * 476 = 머리줄 68 + 종목 탭 76 + 휴식칸 · 이전/다음 · 여백 156 + 지난 기록 · 세트 2줄 168 + 여유 8. 키패드가 뜨면 작게.
+ * 476 = 머리줄 68 + 종목 탭 76 + 휴식칸 · 이전/다음 · 여백 156 + 지난 기록 · 세트 2줄 168 + 여유 8.
+ * 굴림자가 뜨면(wheel) 종목 탭 · 이전/다음 줄 자리에 들어가니 영상은 거의 그대로 — 세트 줄이 3개 보이게 60 만 더 준다.
+ * 숫자판이 뜨면(keys) 숫자판 · 세트 2줄을 뺀 자리만큼(padMediaSize) — 너무 좁으면 부르는 쪽이 영상을 접는다.
  */
-function mediaSizeFor(winW: number, winH: number, insetV: number, kb: boolean) {
-  const roomH = winH - insetV - 476;
-  return kb
-    ? Math.round(Math.min(winW - 32, winH * 0.16))
+function mediaSizeFor(winW: number, winH: number, insetV: number, mode: 'keys' | 'wheel' | null) {
+  const roomH = winH - insetV - 476 - (mode === 'wheel' ? 60 : 0);
+  return mode === 'keys'
+    ? padMediaSize(winW, winH, insetV)
     : Math.round(Math.max(180, Math.min(winW - 32, 480, roomH)));
 }
+
+/** 웹 키보드 이벤트에서 쓰는 것만 */
+interface WebKey { key: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; preventDefault: () => void }
 
 /** 세트 완료 ✓ — 누르면 눌렸다 튕기고, 완료되는 순간 톡 튀어나온다 */
 function SetCheck({ done, now, label, onPress, onLongPress }: {
@@ -111,39 +121,46 @@ function ElapsedClock({ startedAt, idx, count }: { startedAt: number; idx: numbe
 
 /**
  * 남은 휴식(초)과 이번 휴식의 전체 길이 — 시계는 맨 아래 SessionPlayer 에서 한 번만 돌고, 이 값을 읽는 두 곳
- * (휴식 칸 RestBox · 키패드 위 한 줄 KbRestLine)만 1초마다 다시 그린다(12/21 시스템 검수 9 — 휴식 중엔 화면 전체가 다시 그려졌다)
+ * (휴식 칸 RestBox · 숫자판 위 한 줄 PadRestBar)만 1초마다 다시 그린다(12/21 시스템 검수 9 — 휴식 중엔 화면 전체가 다시 그려졌다)
  */
 const RestCtx = createContext<{ rest: number; total: number }>({ rest: 0, total: 0 });
 
 /** 휴식 칸 — 쉬는 동안은 원형 타이머 · 남은 시간 · ±15초 · 건너뛰기, 아닐 땐 세트 수와 휴식 안내. 그림은 예전 그대로 */
-function RestBox({ completedSets, setCount, exId, baseRest, myRest, onNudge, onSkip, onReset }: {
+function RestBox({ completedSets, setCount, exId, baseRest, myRest, nextLabel, onNudge, onSkip, onReset }: {
   completedSets: number; setCount: number; exId: string; baseRest: number; myRest: number;
+  /** 쉬는 동안 시간 위에 뜨는 한 줄 — '다음 2세트' · 세트를 다 끝냈으면 '다음 종목'(12/24) */
+  nextLabel: string;
   onNudge: (delta: number, left: number) => void; onSkip: () => void; onReset: (exId: string) => void;
 }) {
   useThemeMode();
   const { rest, total } = useContext(RestCtx);
+  const { width: winW } = useScreenSize();
+  // 좁은 폰(360 이하 · 폴드 커버 화면) · 글자 크게 설정에서는 고리를 뺀다 — 고리까지 넣으면 '건너뛰기'가 칸 밖으로 나간다(12/24 대표 폰)
+  const ring = restRingFits(winW, PixelRatio.getFontScale());
   return (
     <View style={[s.restBox, rest > 0 && s.restBoxOn]}>
       {rest > 0 ? (
         <>
           <View style={s.restLeft}>
-            <View style={s.ringWrap}>
-              <ProgressRing size={52} stroke={5} color={colors.ink} progress={total ? rest / total : 0} animate={false} />
-            </View>
+            {ring ? (
+              <View style={s.ringWrap}>
+                <ProgressRing size={52} stroke={5} color={colors.ink} progress={total ? rest / total : 0} animate={false} />
+              </View>
+            ) : null}
             <View>
-              <Text style={s.restLabel}>{tx('다음 {v}세트', { v: Math.min(completedSets + 1, setCount) })}</Text>
+              <Text noTr style={s.restLabel} numberOfLines={1}>{nextLabel}</Text>
               <Text style={s.restTime} maxFontSizeMultiplier={1.2}>{fmtClock(rest)}</Text>
             </View>
           </View>
           <View style={s.restBtns}>
             <PressableScale style={s.skipBtn} onPress={() => onNudge(-REST_STEP, rest)} accessibilityRole="button" accessibilityLabel={tx('휴식 15초 줄이기')}>
-              <Text style={s.skipTxt}>−15초</Text>
+              <Text style={s.skipTxt} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.15}>−15초</Text>
             </PressableScale>
             <PressableScale style={s.skipBtn} onPress={() => onNudge(REST_STEP, rest)} accessibilityRole="button" accessibilityLabel={tx('휴식 15초 늘리기')}>
-              <Text style={s.skipTxt}>+15초</Text>
+              <Text style={s.skipTxt} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.15}>+15초</Text>
             </PressableScale>
             <PressableScale style={s.skipBtn} onPress={onSkip} accessibilityRole="button" accessibilityLabel={tx('휴식 건너뛰기')}>
-              <Text style={s.skipTxt}>건너뛰기</Text>
+              <Text style={s.skipTxt} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.15}>건너뛰기</Text>
             </PressableScale>
           </View>
         </>
@@ -169,16 +186,56 @@ function RestBox({ completedSets, setCount, exId, baseRest, myRest, onNudge, onS
   );
 }
 
-/** 키패드가 떠 있을 때 세트 목록 맨 위 한 줄 — 남은 휴식(쉬는 중) 또는 세트 수 */
-function KbRestLine({ completedSets, setCount }: { completedSets: number; setCount: number }) {
+/**
+ * 숫자판이 떠 있을 때 세트 목록 위에 고정되는 한 줄(12/23 대표 — 입력하는 동안 휴식 타이머가 안 보여 뒤로 가기를 눌러야 했다).
+ * 쉬는 중이면 남은 시간 + (+15초 · 건너뛰기), 아니면 세트 수. 목록을 스크롤해도 늘 보이고, 높이가 같아 세트 줄이 밀리지 않는다.
+ */
+function PadRestBar({ completedSets, setCount, nextLabel, onNudge, onSkip }: {
+  completedSets: number; setCount: number; nextLabel: string; onNudge: (delta: number, left: number) => void; onSkip: () => void;
+}) {
+  useThemeMode();
+  const { rest, total } = useContext(RestCtx);
+  return (
+    <View style={[s.padRest, rest > 0 && s.padRestOn]}>
+      {rest > 0 ? (
+        <>
+          <View style={s.padRestRing}>
+            <ProgressRing size={28} stroke={3.5} color={colors.ink} progress={total ? rest / total : 0} animate={false} />
+          </View>
+          <Text noTr style={s.padRestTime} maxFontSizeMultiplier={1.2}
+            accessibilityLabel={[fmtClock(rest), nextLabel].join(' · ')}>{fmtClock(rest)}</Text>
+          <Text noTr style={s.padRestLabel} numberOfLines={1}>{nextLabel}</Text>
+          <PressableScale style={s.padRestBtn} hitSlop={6} onPress={() => onNudge(REST_STEP, rest)} accessibilityRole="button" accessibilityLabel={tx('휴식 15초 늘리기')}>
+            <Text style={s.skipTxt} numberOfLines={1} maxFontSizeMultiplier={1.15}>+15초</Text>
+          </PressableScale>
+          <PressableScale style={s.padRestBtn} hitSlop={6} onPress={onSkip} accessibilityRole="button" accessibilityLabel={tx('휴식 건너뛰기')}>
+            <Text style={s.skipTxt} numberOfLines={1} maxFontSizeMultiplier={1.15}>건너뛰기</Text>
+          </PressableScale>
+        </>
+      ) : (
+        <Text style={s.kbName} numberOfLines={1}>{tx('세트 {a}/{b}', { a: completedSets, b: setCount })}</Text>
+      )}
+    </View>
+  );
+}
+
+/**
+ * 아래 큰 버튼(12/24) — 세트마다 누르는 '세트 완료'를 엄지가 닿는 자리에 하나로 둔다. 윗줄은 할 일, 아랫줄은 기록될 값.
+ * 쉬는 동안은 테두리만, 휴식이 끝나면(또는 쉬고 있지 않으면) 빨강 — 빨강 = 지금 할 일. 남은 휴식은 RestCtx 에서 읽어 이 버튼만 다시 그린다.
+ */
+function MainSetBtn({ title, sub, check, onPress }: { title: string; sub: string; check: boolean; onPress: () => void }) {
   useThemeMode();
   const { rest } = useContext(RestCtx);
+  const wait = rest > 0;
   return (
-    <Text style={s.kbName} numberOfLines={1}>
-      {rest > 0
-        ? tx('휴식 {t} · 다음 {v}세트', { t: fmtClock(rest), v: Math.min(completedSets + 1, setCount) })
-        : tx('세트 {a}/{b}', { a: completedSets, b: setCount })}
-    </Text>
+    <PressableScale haptic={false} style={[s.navBtn, s.navMain, wait ? s.navNext : s.navSolid]} onPress={onPress}
+      accessibilityRole="button" accessibilityLabel={sub ? `${title} · ${sub}` : title}>
+      <View style={s.navLine}>
+        {check ? <Ionicons name="checkmark" size={18} color={wait ? colors.ink : colors.onRed} /> : null}
+        <Text noTr style={wait ? s.navNextTxt : s.navSolidTxt} numberOfLines={1} maxFontSizeMultiplier={1.2}>{title}</Text>
+      </View>
+      {sub ? <Text noTr style={[s.navSub, !wait && s.navSubOn]} numberOfLines={1} maxFontSizeMultiplier={1.2}>{sub}</Text> : null}
+    </PressableScale>
   );
 }
 
@@ -220,8 +277,11 @@ const SessionBody = memo(function SessionBody() {
   const [saving, setSaving] = useState(false);
   // 같은 순간 두 번 눌린 '저장하고 끝내기' — saving(상태)은 같은 틱의 두 번째 호출을 못 막아 서버 합계가 두 번 올랐다(12/21 전수 테스트 S2-7)
   const finishingRef = useRef(false);
-  // 키패드가 떠 있는 칸 — 키패드 위 ± 줄(무게 ±2.5kg · 횟수 ±1)이 이 칸을 고친다(12/21 UX: Strong·Hevy '빠른 입력')
-  const [focusCell, setFocusCell] = useState<{ si: number; f: 'w' | 'r' } | null>(null);
+  // 아래 큰 버튼으로 세트를 기록한 시각 — 연달아 눌려 다음 세트까지 기록되지 않게(tooSoon)
+  const mainAt = useRef(0);
+  // 고른 칸(12/23) — 기본은 굴림자(SetWheel), keys = 숫자판(SetPad)으로 바꿔 직접 치는 중.
+  // fresh = 막 고른 칸: 첫 숫자가 있던 값을 갈아끼운다(src/utils/setPad.ts)
+  const [padCell, setPadCell] = useState<{ si: number; f: 'w' | 'r'; fresh: boolean; keys: boolean } | null>(null);
   // ✓ 한 순간 개인 기록이면 그 세트 아래 한 줄(12/21 UX: Hevy Live PR) — 이미 들고 있는 기록으로만 비교, 서버 호출 없음
   const [livePr, setLivePr] = useState<{ ex: string; si: number; prev: SetDetail; now: SetDetail } | null>(null);
   const prTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -232,17 +292,12 @@ const SessionBody = memo(function SessionBody() {
   const curExId = session?.data[session.exIdx]?.id ?? '';
   const history = useMemo(() => exerciseHistory(logs, curExId), [logs, curExId]);
   const upBeforeHist = useRef<boolean | null>(null);
-  // 키패드가 뜨면 영상을 작게 — 고정 영상 + 키패드에 세트 칸이 눌려 안 보이지 않게
-  const [kb, setKb] = useState(false);
-  useEffect(() => {
-    const a = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setKb(true));
-    const b = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKb(false));
-    return () => { a.remove(); b.remove(); };
-  }, []);
-  // 안드로이드는 창이 줄지 않아(edge-to-edge) 키보드 높이만큼 시트 아래를 직접 띄운다. iOS 는 0(KeyboardAvoidingView 가 맡음)
-  const kbInset = useKeyboardInset();
-  // 무게 → 횟수 → 다음 세트 무게로 키보드 '다음' 이 이동하도록
-  const inputRefs = useRef<Record<string, TextInputInstance | null>>({});
+  // 칸을 고른 동안(sel) 종목 탭 · 이전/다음 줄 자리에 굴림자가 뜬다 — 영상 · 큰 휴식 칸은 그대로(12/23 — 시스템 키보드는 쓰지 않는다).
+  // 숫자판으로 바꾸면(kb) 영상 · 휴식 칸을 줄여 세트 줄과 숫자판에 자리를 준다
+  const sel = !!padCell;
+  const kb = !!padCell && padCell.keys;
+  // 다른 종목으로 넘어가면 숫자판을 닫는다
+  useEffect(() => { setPadCell(null); }, [curExId]);
   // 누른 세트 줄이 키패드 위에 보이게 — 줄마다 세트 목록 안 위치를 기억해 두고 그 줄로 스크롤한다
   const setsRef = useRef<ScrollViewInstance>(null);
   const rowY = useRef<Record<number, number>>({});
@@ -308,7 +363,10 @@ const SessionBody = memo(function SessionBody() {
   const rootAnim = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - enter.value) * winH }] }));
 
   // 영상 칸의 크기 — 아래 본문과 같은 계산(훅은 조건문 위에 있어야 해서 여기서 미리)
-  const mediaSize = mediaSizeFor(winW, winH, insets.top + insets.bottom, kb);
+  const rawMedia = mediaSizeFor(winW, winH, insets.top + insets.bottom, kb ? 'keys' : sel ? 'wheel' : null);
+  // 숫자판이 떴는데 영상 자리가 너무 좁으면(작은 폰) 영상을 작은 칸으로 접는다 — 아래 effect
+  const padSmall = kb && rawMedia < PAD_MIN_MEDIA;
+  const mediaSize = Math.max(PAD_MIN_MEDIA, rawMedia);
   travel.current = Math.max(1, mediaSize - COMPACT_H);
   const thumbK = THUMB / mediaSize;
   const boxAnim = useAnimatedStyle(() => ({
@@ -337,24 +395,49 @@ const SessionBody = memo(function SessionBody() {
   }));
 
   /**
-   * 키패드가 뜨면(12/18 선웅 님 노션 — iOS 에서 키패드가 세트 칸을 덮음) 시트를 올려 영상을 왼쪽 작은 칸으로 접고,
-   * 종목 줄 · 휴식 칸 · 이전/다음은 숨긴다(아래 kb 분기). 키패드가 내려가면 원래 자리로.
+   * 숫자판이 뜨면 종목 줄 · 휴식 칸 · 이전/다음을 숨기고(아래 kb 분기) 영상을 줄인다 — 영상은 계속 보인다.
+   * 화면이 작아 영상 자리가 PAD_MIN_MEDIA 보다 좁으면 시트를 올려 영상을 왼쪽 작은 칸으로 접고, 숫자판이 닫히면 원래 자리로.
    */
   const upBeforeKb = useRef<boolean | null>(null);
   useEffect(() => {
-    if (kb) {
+    if (padSmall) {
       if (upBeforeKb.current === null) upBeforeKb.current = upRef.current;
       settle(1, 0, true);
-    } else if (upBeforeKb.current !== null) {
+    } else if (!kb && upBeforeKb.current !== null) {
       if (!upBeforeKb.current) settle(0, 0, true);
       upBeforeKb.current = null;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kb]);
+  }, [kb, padSmall]);
   const showRow = (si: number) => {
-    // 키패드가 올라오는 동안(약 0.25초)은 칸 크기가 바뀌므로 다 올라온 뒤에 맞춘다
-    setTimeout(() => setsRef.current?.scrollTo({ y: Math.max(0, (rowY.current[si] ?? 0) - 36), animated: true }), 280);
+    // 숫자판이 뜨며 칸 크기가 바뀐 다음 프레임에 맞춘다
+    setTimeout(() => setsRef.current?.scrollTo({ y: Math.max(0, (rowY.current[si] ?? 0) - 36), animated: true }), 60);
   };
+  // 숫자판 동작은 렌더마다 최신 함수로 — 뒤로 가기 · 웹 키보드가 부른다
+  const padApi = useRef<{ key: (k: PadKey) => void; next: () => void; done: () => void; close: () => void }>({
+    key: () => {}, next: () => {}, done: () => {}, close: () => {},
+  });
+  // 웹(브라우저 · 테스트)에서는 진짜 키보드의 숫자 · Backspace · Tab(다음) · Enter(세트 완료) · Esc(닫기)도 받는다
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !sel) return;
+    const g = globalThis as unknown as {
+      addEventListener?: (t: string, f: (ev: WebKey) => void) => void;
+      removeEventListener?: (t: string, f: (ev: WebKey) => void) => void;
+    };
+    const onKey = (ev: WebKey) => {
+      if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      const k = ev.key === ',' ? '.' : ev.key;
+      if (/^[0-9.]$/.test(k)) padApi.current.key(k as PadKey);
+      else if (k === 'Backspace') padApi.current.key('back');
+      else if (k === 'Tab') padApi.current.next();
+      else if (k === 'Enter') padApi.current.done();
+      else if (k === 'Escape') padApi.current.close();
+      else return;
+      ev.preventDefault();
+    };
+    g.addEventListener?.('keydown', onKey);
+    return () => g.removeEventListener?.('keydown', onKey);
+  }, [sel]);
 
   // 휴식 끝 알림 — 쉬는 동안 다른 앱(유튜브 · 넷플릭스 · 웹)을 보고 있어도 끝나는 순간 위에 뜨고 떤다(12/20).
   // 휴식 시각이 바뀔 때마다(시작 · ±15초 · 건너뛰기) 다시 예약하고, 운동이 끝나면 지운다
@@ -366,13 +449,34 @@ const SessionBody = memo(function SessionBody() {
     const name = ex ? tr(exById(ex.id)?.n ?? '') : '';
     return left >= 0 ? tx('다음: {name} {v}세트', { name, v: left + 1 }) : tx('다음 종목으로 넘어가요');
   })();
+  // 알림에 쓰는 다음 세트 한 줄과 '버튼 한 번으로 기록되는가' — 아래(값을 아는 자리)에서 렌더마다 채운다
+  const noticeRef = useRef({ body: '', oneTap: false });
+  const prevRestEnd = useRef<number | null>(null);
   useEffect(() => {
-    if (restEndsAt && restEndsAt > Date.now()) void scheduleRestAlert(restEndsAt, restNext);
-    else void cancelRestAlert();
-    // restNext 는 휴식이 시작될 때의 글자면 된다 — 세트 입력마다 다시 예약하지 않는다
+    if (restEndsAt && restEndsAt > Date.now()) void scheduleRestAlert(restEndsAt, noticeRef.current.body || restNext, noticeRef.current.oneTap);
+    else {
+      // 휴식이 제 시간에 끝나 지워진 것이면 '3분 무응답' 알림은 남긴다 — 건너뛰기로 지운 것이면 같이 지운다
+      const ended = !!prevRestEnd.current && prevRestEnd.current <= Date.now() + 1500;
+      void cancelRestAlert({ keepNudge: ended });
+    }
+    prevRestEnd.current = restEndsAt;
+    // 글자는 휴식이 시작될 때의 것이면 된다 — 세트 입력마다 다시 예약하지 않는다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restEndsAt]);
   useEffect(() => () => { void cancelRestAlert(); }, []);
+
+  // 상단바에서 운동 이어 가기(12/23 대표) — 앱을 떠나면 알림 목록에 '운동 중' 한 줄을 조용히 띄우고(돌아오면 지운다),
+  // 알림의 버튼([세트 완료] · [+30초] · [건너뛰기])을 듣는다. 하는 일은 아래 liveRef · actRef 에(값을 아는 자리)
+  const liveRef = useRef<() => void>(() => {});
+  const actRef = useRef<(a: WorkoutAction) => void>(() => {});
+  useEffect(() => onWorkoutAction((a) => actRef.current(a)), []);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'background') liveRef.current();
+      else if (st === 'active') { void clearWorkoutNotice(); void cancelRestNudge(); }
+    });
+    return () => { sub.remove(); void clearWorkoutNotice(); };
+  }, []);
 
   // 안드로이드 뒤로 가기는 고르기 시트부터 닫는다(12/21 — 시트가 아니라 탭 이동 · 앱 나가기가 됐다)
   useEffect(() => {
@@ -383,8 +487,8 @@ const SessionBody = memo(function SessionBody() {
   // 시트가 없을 때의 뒤로 가기 = ✕(나가기)와 같은 확인 창(12/22 실기기 S2 — 묻지 않고 화면이 빠져 세션이 숨은 채 타이머가 흘렀다).
   // 시트 쪽 리스너가 나중에 붙어 먼저 불리므로 시트가 열려 있으면 그쪽이 받는다. 확인 창 함수는 렌더마다 최신으로(closeRef)
   const closeRef = useRef<() => void>(() => {});
-  const backState = useRef({ picker: false, saving: false });
-  backState.current = { picker: !!picker, saving };
+  const backState = useRef({ picker: false, pad: false, saving: false });
+  backState.current = { picker: !!picker, pad: sel, saving };
   // 탭 화면 위에 다른 화면(알림으로 연 설정 등)이 떠 있으면 그 화면이 뒤로 가기를 받게 — 운동 나가기 창을 띄우지 않는다(12/22 검수 S3-1)
   const pathname = usePathname();
   const onTabs = useRef(true);
@@ -395,6 +499,7 @@ const SessionBody = memo(function SessionBody() {
       if (!onTabs.current) return false;
       const act = sessionBackAction(backState.current);
       if (act === 'closePicker') setPicker(null);
+      else if (act === 'closePad') padApi.current.close();
       else if (act === 'askClose') closeRef.current();
       return true;
     });
@@ -423,8 +528,17 @@ const SessionBody = memo(function SessionBody() {
   const bwOnly = !!e && e.eq.length === 1 && e.eq[0] === 'bw';
   const hasW = cur.sets.some((x) => x.w.trim()) || !!last?.detail.some((x) => x.w > 0);
   const showW = !bwOnly || hasW || !!plusW[cur.id];
+  // 빈 칸에 흐리게 보이는 값 — 화면 · ✓ · 숫자판 걸음이 같은 함수(setHint)를 쓴다
+  const hintOf = (si: number, f: 'w' | 'r') => setHint(cur.sets, last?.detail, si, f).v;
   // 버티는 종목(플랭크 '30-60초')은 횟수 대신 초
   const timed = !!(rx && repTarget(rx.reps)?.timed);
+  // 지금 할 세트(아직 안 한 첫 세트)와 거기 기록될 값 — 아래 큰 버튼 · 휴식 칸 · 알림이 같이 쓴다
+  const nxt = nextSet(cur.sets, last?.detail, showW);
+  const step = mainStep(nxt, showW && !bwOnly);
+  const unit = timed ? tx('초') : tx('회');
+  const nextEx = isLast ? undefined : exById(session.data[session.exIdx + 1]?.id ?? '');
+  // 쉬는 동안 시간 위의 한 줄 — 세트가 남았으면 그 세트, 다 끝냈으면 다음 종목(예전엔 마지막 세트 뒤에도 '다음 3세트'였다)
+  const nextLabel = nxt ? tx('다음 {v}세트', { v: nxt.si + 1 }) : isLast ? tx('마지막 종목 끝') : tx('다음 종목');
   // 증량 제안 — 지난번 이 종목을 같은 무게로, 모든 세트에서 목표 횟수까지 채웠을 때만(src/utils/progression.ts).
   // 제안일 뿐 — [적용]을 누르기 전에는 아무것도 바꾸지 않는다
   // 걸음은 기구로(머신 · 케이블 5kg, 그 밖 2.5kg), 지난번에 계획한 세트 수만큼 했을 때만, 올림 폭이 지난 무게의 12.5% 안일 때만
@@ -465,24 +579,24 @@ const SessionBody = memo(function SessionBody() {
     showAlert(tx('{name} 순서 바꾸기', { name }), '이번 운동에서만 바뀌어요. 루틴 순서는 운동 탭 › 편집에서 바꿔요.', opts);
   }
 
-  function handleToggle(si: number) {
+  function handleToggle(si: number): boolean {
     const st = cur.sets[si];
     if (!st.done) {
-      const ref = last?.detail[si];
-      // 지난 기록이 없는 종목(처음 하는 종목)은 방금 끝낸 앞 세트 값을 이어받는다 — 세트마다 같은 숫자를 다시 치지 않게(11/27 화면 점검)
-      const prev = si > 0 && cur.sets[si - 1].done ? cur.sets[si - 1] : null;
-      let w = st.w.trim();
-      let r = st.r.trim();
-      if (!w && ref && ref.w > 0) { w = String(ref.w); setVal(si, 'w', w); }
-      if (!r && ref && ref.r > 0) { r = String(ref.r); setVal(si, 'r', r); }
-      if (!w && !r && prev) {
-        if (prev.w.trim()) { w = prev.w.trim(); setVal(si, 'w', w); }
-        if (prev.r.trim()) { r = prev.r.trim(); setVal(si, 'r', r); }
+      // 빈 칸은 화면에 흐리게 보이던 값(지난 기록 · 오늘 앞 세트, setHint)으로 채운다 — 보인 숫자 그대로 기록된다.
+      // placeholder 만 보고 ✓ 를 누르면 예전엔 세트가 조용히 버려졌다(저장 시 빈 세트 제외)
+      let w = padTidy(st.w);
+      let r = padTidy(st.r);
+      if (w !== st.w) setVal(si, 'w', w);
+      if (r !== st.r) setVal(si, 'r', r);
+      if (!w && showW) { w = hintOf(si, 'w'); if (w) setVal(si, 'w', w); }
+      if (!r) {
+        r = hintOf(si, 'r');
+        if (r) setVal(si, 'r', r);
       }
       if (!w && !r) {
         haptic.error();
         showAlert('세트 입력', '무게 또는 횟수를 입력한 뒤 완료할 수 있습니다.');
-        return;
+        return false;
       }
       // 개인 기록 — 지난 기록(이 기기 로그 + 서버 요약 stats.pr)과 이번 운동에서 앞서 끝낸 세트 중 최고를 넘으면.
       // 처음 하는 종목은 비교 대상이 없으니 띄우지 않는다
@@ -504,6 +618,12 @@ const SessionBody = memo(function SessionBody() {
       haptic.tap();
     }
     toggleSet(si);
+    // 방금 끝낸 세트 다음에 할 줄이 보이게 — 다음 줄의 '완료'가 아래 버튼 뒤에 가려졌다(12/24 화면 걸어 보기)
+    if (!st.done) {
+      const n = cur.sets.findIndex((x, i) => i !== si && !x.done);
+      if (n >= 0) showRow(n);
+    }
+    return true;
   }
 
   function handleRemove(si: number) {
@@ -526,26 +646,114 @@ const SessionBody = memo(function SessionBody() {
   }
 
   /**
-   * 키패드 위 ± — 칸이 비었으면 흐리게 보이는 값(지난 기록 · 앞 세트)에서 시작한다.
-   * 무게는 원판 한 쌍 2.5kg, 횟수는 1회. 0 아래로는 내려가지 않는다
+   * 숫자판(12/23) — 칸을 누르면 뜨고, [세트 완료]를 누르면 그 세트를 기록하고 닫힌다(휴식이 바로 시작된다).
+   * 계산은 src/utils/setPad.ts. 칸을 떠날 때 값을 정리한다('62.' → '62').
    */
-  function bump(si: number, f: 'w' | 'r', d: number) {
-    const st = cur.sets[si];
-    if (!st) return;
-    const ref = last?.detail[si];
-    const prev = si > 0 ? cur.sets[si - 1] : null;
-    let base = toNum(st[f]);
-    if (!st[f].trim()) {
-      const fromRef = ref ? (f === 'w' ? ref.w : ref.r) : 0;
-      base = fromRef > 0 ? fromRef : prev?.done ? toNum(prev[f]) : 0;
-    }
-    const next = Math.max(0, Math.round((base + d) * 100) / 100);
-    setVal(si, f, next > 0 ? String(next) : '');
+  function tidyCell(c: { si: number; f: 'w' | 'r' } | null) {
+    const st = c ? cur.sets[c.si] : null;
+    if (!c || !st) return;
+    const v = padTidy(st[c.f]);
+    if (v !== st[c.f]) setVal(c.si, c.f, v);
+  }
+  function openCell(si: number, f: 'w' | 'r') {
+    tidyCell(padCell);
+    // 숫자판으로 치던 중이면 다음 칸도 숫자판, 아니면 굴림자
+    setPadCell({ si, f, fresh: true, keys: padCell?.keys ?? false });
+    showRow(si);
+  }
+  function closePad() {
+    tidyCell(padCell);
+    setPadCell(null);
+  }
+  function padKey(k: PadKey) {
+    const c = padCell;
+    const st = c ? cur.sets[c.si] : null;
+    if (!c || !st) return;
+    const next = padPress(st[c.f], k, c.f, c.fresh);
+    if (next !== st[c.f]) setVal(c.si, c.f, next);
+    // 받지 않는 키(횟수 칸의 소수점)는 '막 고른 칸' 상태를 그대로 둔다. 굴림자가 떠 있을 때 친 숫자(웹 키보드)는 숫자판으로 바꾼다
+    const used = !(k === '.' && c.f === 'r');
+    if ((c.fresh && used) || !c.keys) setPadCell({ ...c, fresh: used ? false : c.fresh, keys: true });
+  }
+  /** 굴림자 — 가운데 온 눈금의 값을 그대로 넣는다(0 은 빈 칸) */
+  function wheelSet(v: number) {
+    const c = padCell;
+    if (!c || !cur.sets[c.si]) return;
+    setVal(c.si, c.f, v > 0 ? String(v) : '');
+    if (!c.fresh) setPadCell({ ...c, fresh: true });
+  }
+  /** 굴림자 → 숫자판(직접 입력) */
+  function showKeys() {
+    const c = padCell;
+    if (c) setPadCell({ ...c, keys: true, fresh: true });
+  }
+  /** 걸음(±) — 칸이 비었으면 흐리게 보이는 값에서 시작한다. 걸음 뒤에 숫자를 치면 새로 쓴다(fresh 그대로) */
+  function padStepBy(d: number) {
+    const c = padCell;
+    const st = c ? cur.sets[c.si] : null;
+    if (!c || !st) return;
+    setVal(c.si, c.f, padStep(st[c.f], hintOf(c.si, c.f), d, c.f));
+  }
+  function padNext() {
+    const c = padCell;
+    if (!c) return;
+    tidyCell(c);
+    const n = nextCell(c.si, c.f, cur.sets.length, showW);
+    if (!n) { setPadCell(null); return; }
+    setPadCell({ ...n, fresh: true, keys: c.keys });
+    showRow(n.si);
+  }
+  function padDone() {
+    const c = padCell;
+    const st = c ? cur.sets[c.si] : null;
+    if (!c || !st) { setPadCell(null); return; }
+    // 이미 완료한 세트를 고치던 중이면 닫기만. 아니면 ✓ 와 같은 길(빈 칸 채우기 · 최고 기록 · 휴식 시작)
+    if (st.done) { closePad(); return; }
+    if (handleToggle(c.si)) setPadCell(null);
+  }
+  padApi.current = { key: padKey, next: padNext, done: padDone, close: closePad };
+
+  /** 아래 큰 버튼 — 값이 비었으면 그 칸의 굴림자를 열고, 있으면 ✓ 와 같은 길로 기록한다(src/utils/workoutNotice.ts mainStep) */
+  function mainPress() {
+    if (step.kind === 'next') return;
+    const now = Date.now();
+    if (tooSoon(mainAt.current, now)) return;
+    if (step.kind === 'enter') { openCell(step.si, step.f); return; }
+    if (handleToggle(step.si)) mainAt.current = now;
   }
 
-  function focusNext(si: number, field: 'w' | 'r') {
-    const key = field === 'w' ? `${si}-r` : `${si + 1}-w`;
-    inputRefs.current[key]?.focus();
+  // ── 상단바(알림)에서 운동 이어 가기(12/23) — 위 effect 가 부른다. 렌더마다 최신 값으로 ──
+  {
+    noticeRef.current = {
+      body: nxt
+        ? [tx('다음: {name} {v}세트', { name: tr(e?.n ?? ''), v: nxt.si + 1 }), setLine(nxt.w, nxt.r, unit)].filter(Boolean).join(' · ')
+        : tx('다음 종목으로 넘어가요'),
+      oneTap: !!nxt?.oneTap,
+    };
+    liveRef.current = () => {
+      const ends = useAppStore.getState().session?.restEndsAt ?? null;
+      const resting = !!ends && ends > Date.now();
+      void showWorkoutNotice({
+        kind: resting ? 'rest' : 'set',
+        title: resting && ends ? tx('휴식 중 · {t}에 끝나요', { t: clockAt(ends) }) : tx('운동 중 · 다음 세트 차례'),
+        body: noticeRef.current.body,
+        oneTap: noticeRef.current.oneTap,
+      });
+    };
+    actRef.current = (a) => {
+      if (a === 'done') {
+        // 화면의 ✓ 와 같은 길 — 흐리게 보이던 값으로 채워 기록하고 휴식을 시작한다
+        if (nxt && nxt.oneTap) handleToggle(nxt.si);
+      } else if (a === 'more') {
+        const more = moreRest(useAppStore.getState().session?.restEndsAt, Date.now());
+        if (more === 'start') useAppStore.getState().startRest(NOTICE_MORE_SEC);
+        else nudgeRest(NOTICE_MORE_SEC, more.left);
+      } else {
+        stopRest();
+      }
+      // 앱이 뒤에 있으면 알림 목록의 한 줄을 새 상태로(화면이 다시 그려진 뒤에)
+      setTimeout(() => { if (AppState.currentState !== 'active') liveRef.current(); }, 400);
+    };
   }
 
   async function handleFinish() {
@@ -669,7 +877,7 @@ const SessionBody = memo(function SessionBody() {
           accessibilityRole="button"
           accessibilityLabel={tx('운동 완료하고 저장')}
         >
-          {saving ? <ActivityIndicator color={colors.ink} size="small" /> : <Text style={s.finishTxt}>완료</Text>}
+          {saving ? <ActivityIndicator color={colors.ink} size="small" /> : <Text style={s.finishTxt}>끝내기</Text>}
         </PressableScale>
       </View>
 
@@ -683,7 +891,9 @@ const SessionBody = memo(function SessionBody() {
             <Animated.View style={[s.mediaMeta, metaAnim]} pointerEvents={up ? 'none' : 'box-none'}>
               <View style={{ flex: 1 }} pointerEvents="none">
                 <Text style={s.exName} numberOfLines={1}>{e?.n ?? ''}</Text>
-                <Text style={s.exPart} numberOfLines={2}>{e && rx ? tx('{PART_LABEL} · {rxText} · 세트마다 {rir}회 여유', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(rx), rir: rx.rir }) : ''}</Text>
+                <Text style={s.exPart} numberOfLines={2}>{!e || !rx ? '' : timed
+                  ? tx('{PART_LABEL} · {rxText} · 자세가 무너지기 전까지', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(rx) })
+                  : tx('{PART_LABEL} · {rxText} · 세트마다 {rir}회 여유', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(rx), rir: rx.rir })}</Text>
               </View>
               <PressableScale onPress={() => setPicker('swap')} hitSlop={10} accessibilityLabel={tx('종목 교체')} style={s.swapBtn}>
                 <Text style={s.swapLink}>종목 교체</Text>
@@ -705,7 +915,7 @@ const SessionBody = memo(function SessionBody() {
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        style={[s.filmScroll, kb && s.gone]}
+        style={[s.filmScroll, sel && s.gone]}
         contentContainerStyle={s.filmContent}
       >
         {session.data.map((ex, i) => {
@@ -743,7 +953,7 @@ const SessionBody = memo(function SessionBody() {
         </PressableScale>
       </ScrollView>
 
-      <View style={[s.sheet, kb && s.sheetKb, { paddingBottom: kb ? 8 + kbInset : Math.max(insets.bottom, 12) + 4 }]}>
+      <View style={[s.sheet, kb && s.sheetKb, { paddingBottom: Math.max(insets.bottom, 12) + (kb ? 0 : 4) }]}>
         {/* 끄는 자리 — 손잡이 + 휴식 칸. 세로로 끌면 시트가 따라오고, 손잡이는 눌러도 오르내린다 */}
         <View {...sheetPan.panHandlers} style={[s.dragZone, kb && s.gone]}>
           <PressableScale haptic={false} scaleTo={1} style={s.grabZone} onPress={() => settle(up ? 0 : 1)}
@@ -753,8 +963,11 @@ const SessionBody = memo(function SessionBody() {
 
         {/* 휴식 슬롯은 항상 같은 높이로 자리를 잡는다 — 마운트/언마운트되면 방금 누른 ✓ 가 손가락 아래서 밀린다 */}
         <RestBox completedSets={completedSets} setCount={cur.sets.length} exId={cur.id} baseRest={baseRest} myRest={myRest}
-          onNudge={nudgeRest} onSkip={stopRest} onReset={resetRest} />
+          nextLabel={nextLabel} onNudge={nudgeRest} onSkip={stopRest} onReset={resetRest} />
         </View>
+
+        {/* 숫자판이 떠 있을 땐 큰 휴식 칸 대신 한 줄 — 목록 밖에 고정이라 입력하는 동안에도 남은 휴식이 늘 보인다 */}
+        {kb ? <PadRestBar completedSets={completedSets} setCount={cur.sets.length} nextLabel={nextLabel} onNudge={nudgeRest} onSkip={stopRest} /> : null}
 
         <ScrollView
           ref={setsRef}
@@ -763,8 +976,6 @@ const SessionBody = memo(function SessionBody() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {/* 키패드가 떠 있을 땐 휴식 칸을 숨기니 남은 휴식 · 세트 수를 한 줄로(종목 이름은 위 작은 칸에 있다) */}
-          {kb ? <KbRestLine completedSets={completedSets} setCount={cur.sets.length} /> : null}
           {canHist && !kb ? (
             // 지난 기록이 2일 이상이면 이 줄을 눌러 최근 기록(막대 + 날짜별 한 줄)을 아래에 펼친다(12/21).
             // 줄 높이는 예전과 같고(38), 누르는 자리는 아래 여백까지(hitSlop) 44pt 를 넘긴다
@@ -794,7 +1005,7 @@ const SessionBody = memo(function SessionBody() {
               </PressableScale>
             </View>
           ) : null}
-          <Text style={s.sheetTitle}>세트 기록 · 완료 칸을 길게 눌러 삭제</Text>
+          {!kb ? <Text style={s.sheetTitle}>세트 기록 · 완료 칸을 길게 눌러 삭제</Text> : null}
           {/* 칸 이름 — 어디에 무엇을 넣는지 보이게(12/23). 숫자를 안 넣고 '완료'만 눌러도 된다 */}
           <View style={s.colHead}>
             <Text style={[s.colTxt, s.colNum]}> </Text>
@@ -803,9 +1014,11 @@ const SessionBody = memo(function SessionBody() {
             <Text style={[s.colTxt, s.colCk]}>완료</Text>
           </View>
           {cur.sets.map((st, si) => {
-            const ref = last?.detail[si];
-            // 지난 기록이 없으면 방금 끝낸 앞 세트 값을 흐리게 보여 준다(✓ 만 누르면 그 값으로 완료)
-            const carry = !ref && !st.done && si > 0 && cur.sets[si - 1].done ? cur.sets[si - 1] : null;
+            // 빈 칸에 흐리게 보이는 값(지난 기록 · 오늘 앞 세트) — ✓ 만 누르면 그 값으로 완료(setHint)
+            const wHint = st.done ? { v: '', today: false } : setHint(cur.sets, last?.detail, si, 'w');
+            const rHint = st.done ? { v: '', today: false } : setHint(cur.sets, last?.detail, si, 'r');
+            const onW = !!padCell && padCell.si === si && padCell.f === 'w';
+            const onR = !!padCell && padCell.si === si && padCell.f === 'r';
             // 지금 할 세트(아직 안 한 첫 줄) 하나만 빨강 — 끝낸 줄은 흰 체크
             const now = si === cur.sets.findIndex((x) => !x.done);
             const isLastRow = si === cur.sets.length - 1;
@@ -816,41 +1029,25 @@ const SessionBody = memo(function SessionBody() {
                 <Text style={[s.setNum, st.done && s.setNumDone, now && s.setNumNow]} maxFontSizeMultiplier={1.3}>{si + 1}</Text>
                 {showW ? (
                   <>
-                  <TextInput
-                    ref={(r) => { inputRefs.current[`${si}-w`] = r; }}
-                    style={[s.setInput, st.done && s.setInputDone]}
-                    placeholder={ref && ref.w > 0 ? String(ref.w) : carry?.w.trim() ? carry.w.trim() : 'kg'}
-                    placeholderTextColor={colors.placeholder}
-                    keyboardType="decimal-pad"
-                    value={st.w}
-                    onChangeText={(v) => setVal(si, 'w', v)}
-                    selectTextOnFocus
-                    returnKeyType="next"
-                    blurOnSubmit={false}
-                    onSubmitEditing={() => focusNext(si, 'w')}
-                    onFocus={() => { setFocusCell({ si, f: 'w' }); showRow(si); }}
-                    onBlur={() => setFocusCell((c) => (c && c.si === si && c.f === 'w' ? null : c))}
-                    accessibilityLabel={tx('{v}세트 무게', { v: si + 1 })}
-                  />
+                  <PressableScale haptic="select" scaleTo={1} dimDisabled={false}
+                    style={[s.setInput, st.done && s.setInputDone, onW && s.setInputOn]}
+                    onPress={() => openCell(si, 'w')}
+                    accessibilityRole="button" accessibilityLabel={tx('{v}세트 무게', { v: si + 1 })}
+                    accessibilityValue={{ text: st.w || wHint.v }} accessibilityState={{ selected: onW }}>
+                    <Text noTr style={[s.setVal, st.done && s.setValDone, !st.w && (wHint.today ? s.setValToday : s.setValHint)]}
+                      numberOfLines={1} maxFontSizeMultiplier={1.3}>{st.w || wHint.v || 'kg'}</Text>
+                  </PressableScale>
                   <Text style={s.setX}>×</Text>
                   </>
                 ) : null}
-                <TextInput
-                  ref={(r) => { inputRefs.current[`${si}-r`] = r; }}
-                  style={[s.setInput, st.done && s.setInputDone]}
-                  placeholder={ref ? String(ref.r) : carry?.r.trim() ? carry.r.trim() : timed ? '초' : '회'}
-                  placeholderTextColor={colors.placeholder}
-                  keyboardType="numeric"
-                  value={st.r}
-                  onChangeText={(v) => setVal(si, 'r', v)}
-                  selectTextOnFocus
-                  returnKeyType={isLastRow ? 'done' : 'next'}
-                  blurOnSubmit={isLastRow}
-                  onSubmitEditing={() => { if (!isLastRow) focusNext(si, 'r'); }}
-                  onFocus={() => { setFocusCell({ si, f: 'r' }); showRow(si); }}
-                  onBlur={() => setFocusCell((c) => (c && c.si === si && c.f === 'r' ? null : c))}
-                  accessibilityLabel={timed ? tx('{v}세트 시간(초)', { v: si + 1 }) : tx('{v}세트 횟수', { v: si + 1 })}
-                />
+                <PressableScale haptic="select" scaleTo={1} dimDisabled={false}
+                  style={[s.setInput, st.done && s.setInputDone, onR && s.setInputOn]}
+                  onPress={() => openCell(si, 'r')}
+                  accessibilityRole="button" accessibilityLabel={timed ? tx('{v}세트 시간(초)', { v: si + 1 }) : tx('{v}세트 횟수', { v: si + 1 })}
+                  accessibilityValue={{ text: st.r || rHint.v }} accessibilityState={{ selected: onR }}>
+                  <Text noTr style={[s.setVal, st.done && s.setValDone, !st.r && (rHint.today ? s.setValToday : s.setValHint)]}
+                    numberOfLines={1} maxFontSizeMultiplier={1.3}>{st.r || rHint.v || (timed ? tx('초') : tx('회'))}</Text>
+                </PressableScale>
                 <SetCheck done={st.done} now={now} label={tx('{v}세트 완료', { v: si + 1 })} onPress={() => handleToggle(si)} onLongPress={() => handleRemove(si)} />
               </View>
               {/* 개인 기록 — 숫자 비교만(폭죽 · 빨강 없음), 4초 뒤 사라진다 */}
@@ -864,7 +1061,8 @@ const SessionBody = memo(function SessionBody() {
           })}
           {/* 세트 추가 · 지우기 — 지우기는 길게 누르기에만 있어 찾기 어려웠다(12/21). 맨 아래 세트를 지우고,
               값이 있거나 완료한 세트면 길게 누르기와 같은 확인 창을 거친다(handleRemove). 세트가 하나뿐이면 안 보인다 */}
-          <View style={s.setTools}>
+          {/* 숫자판이 떠 있을 땐 숨긴다 — 세트 줄에 자리를 준다 */}
+          <View style={[s.setTools, kb && s.gone]}>
             <PressableScale style={s.addSet} onPress={onAddSet} accessibilityRole="button">
               <Text style={s.addSetTxt}>+ 세트 추가</Text>
             </PressableScale>
@@ -882,51 +1080,68 @@ const SessionBody = memo(function SessionBody() {
           </View>
         </ScrollView>
 
-        {/* 키패드가 떠 있을 때 — 고르고 있는 칸을 ±(무게 2.5kg · 횟수 1회). 이전/다음 줄 자리라 키패드 바로 위에 붙는다 */}
-        {kb && focusCell && cur.sets[focusCell.si] ? (
-          <View style={s.stepRow}>
-            <Text style={s.stepLabel} numberOfLines={1}>
-              {focusCell.f === 'w' ? tx('{v}세트 무게', { v: focusCell.si + 1 }) : tx('{v}세트 횟수', { v: focusCell.si + 1 })}
-            </Text>
-            {/* 무게 걸음은 증량 제안과 같은 값(WEIGHT_STEP = 2.5kg) — 바꾸면 아래 접근성 문구의 '2.5kg'도 같이 */}
-            <PressableScale haptic="select" style={s.stepBtn} onPress={() => bump(focusCell.si, focusCell.f, focusCell.f === 'w' ? -WEIGHT_STEP : -1)}
-              accessibilityRole="button" accessibilityLabel={focusCell.f === 'w' ? tx('무게 2.5kg 줄이기') : tx('횟수 1회 줄이기')}>
-              <Text style={s.stepTxt}>{focusCell.f === 'w' ? `−${WEIGHT_STEP}` : '−1'}</Text>
-            </PressableScale>
-            <PressableScale haptic="select" style={s.stepBtn} onPress={() => bump(focusCell.si, focusCell.f, focusCell.f === 'w' ? WEIGHT_STEP : 1)}
-              accessibilityRole="button" accessibilityLabel={focusCell.f === 'w' ? tx('무게 2.5kg 늘리기') : tx('횟수 1회 늘리기')}>
-              <Text style={s.stepTxt}>{focusCell.f === 'w' ? `+${WEIGHT_STEP}` : '+1'}</Text>
-            </PressableScale>
-          </View>
+        {/* 고른 칸의 값 맞추기(12/23) — 이전/다음 줄 자리에 뜬다. 기본은 굴림자(영상 · 휴식 칸 그대로), [숫자로 입력]을 누르면 숫자판 */}
+        {padCell && cur.sets[padCell.si] ? (
+          padCell.keys ? (
+            <SetPad field={padCell.f} steps={padSteps(padCell.f, timed, stepFor(e?.eq))}
+              setDone={cur.sets[padCell.si].done} lastCell={!nextCell(padCell.si, padCell.f, cur.sets.length, showW)}
+              onKey={padKey} onStep={padStepBy} onNext={padNext} onDone={padDone} onClose={closePad} />
+          ) : (
+            <SetWheel cellKey={`${cur.id}:${padCell.si}:${padCell.f}`}
+              label={padCell.f === 'w' ? tx('{v}세트 무게', { v: padCell.si + 1 }) : timed ? tx('{v}세트 시간(초)', { v: padCell.si + 1 }) : tx('{v}세트 횟수', { v: padCell.si + 1 })}
+              unit={padCell.f === 'w' ? 'kg' : timed ? tx('초') : tx('회')}
+              value={toNum(cur.sets[padCell.si][padCell.f] || hintOf(padCell.si, padCell.f))}
+              spec={wheelSpec(padCell.f, timed, e?.eq)}
+              setDone={cur.sets[padCell.si].done} lastCell={!nextCell(padCell.si, padCell.f, cur.sets.length, showW)}
+              onChange={wheelSet} onKeys={showKeys} onNext={padNext} onDone={padDone} onClose={closePad} />
+          )
         ) : null}
 
-        <View style={[s.navRow, kb && s.gone]}>
+        {/* 아래 줄(12/24) — 가운데 큰 자리는 세트마다 누르는 '세트 완료'. 이전 · 다음 종목은 양옆 작은 화살표(종목 탭으로도 옮긴다).
+            세트를 다 끝내면 큰 버튼이 '다음 종목'(마지막 종목이면 '운동 완료')으로 바뀐다 */}
+        <View style={[s.navRow, sel && s.gone]}>
           <PressableScale
-            style={[s.navBtn, s.navGhost]}
+            style={s.navArrow}
             disabled={session.exIdx === 0}
             onPress={() => moveEx(-1)}
             accessibilityRole="button"
             accessibilityLabel={tx('이전 종목')}
             accessibilityState={{ disabled: session.exIdx === 0 }}
           >
-            <Text style={s.navGhostTxt}>← 이전</Text>
+            <Ionicons name="chevron-back" size={22} color={colors.mid} />
           </PressableScale>
-          {isLast ? (
-            // 위 '완료'와 같은 길(askFinish) — 세트가 남았으면 한 번 묻는다(예전엔 이 버튼만 묻지 않고 바로 저장했다, 12/21 7회차 A · U20)
+          {step.kind !== 'next' ? (
+            <MainSetBtn
+              // 윗줄(할 일)은 늘 '세트 완료' — 번호를 윗줄에 두면 누른 직후 '2세트 완료'가 '2세트를 끝냈다'로 읽힌다. 몇 세트 · 무엇이 기록되는지는 아랫줄
+              title={step.kind === 'done' ? tx('세트 완료') : tx('{v}세트 기록하기', { v: step.si + 1 })}
+              sub={step.kind === 'done' && nxt ? [tx('{n}세트', { n: step.si + 1 }), setLine(nxt.w, nxt.r, unit)].filter(Boolean).join(' · ') : ''}
+              check={step.kind === 'done'}
+              onPress={mainPress}
+            />
+          ) : isLast ? (
+            // 위 '끝내기'와 같은 길(askFinish)
             <PressableScale style={[s.navBtn, s.navSolid]} onPress={askFinish} disabled={saving}
-              accessibilityRole="button" accessibilityLabel={doneAll ? tx('운동 완료') : tx('저장하고 끝내기')}>
+              accessibilityRole="button" accessibilityLabel={tx('운동 완료')}>
               {saving ? (
                 <ActivityIndicator color={colors.onRed} />
               ) : (
-                <Text style={s.navSolidTxt}>{doneAll ? '운동 완료' : '저장하고 끝내기'}</Text>
+                <Text style={s.navSolidTxt}>운동 완료</Text>
               )}
             </PressableScale>
           ) : (
-            // 이 종목의 세트가 남았으면 빨강은 '지금 할 세트' 하나 — 다 끝냈을 때만 '다음'이 빨강이 된다
-            <PressableScale style={[s.navBtn, completedSets >= cur.sets.length ? s.navSolid : s.navNext]} onPress={() => moveEx(1)} accessibilityRole="button" accessibilityLabel={tx('다음 종목')}>
-              <Text style={completedSets >= cur.sets.length ? s.navSolidTxt : s.navNextTxt}>다음 →</Text>
+            <PressableScale style={[s.navBtn, s.navMain, s.navSolid]} onPress={() => moveEx(1)} accessibilityRole="button" accessibilityLabel={tx('다음 종목')}>
+              <View style={s.navLine}>
+                <Text style={s.navSolidTxt} numberOfLines={1} maxFontSizeMultiplier={1.2}>다음 종목</Text>
+                <Ionicons name="arrow-forward" size={18} color={colors.onRed} />
+              </View>
+              {nextEx ? <Text style={[s.navSub, s.navSubOn]} numberOfLines={1} maxFontSizeMultiplier={1.2}>{nextEx.n}</Text> : null}
             </PressableScale>
           )}
+          {step.kind !== 'next' && !isLast ? (
+            <PressableScale style={s.navArrow} onPress={() => moveEx(1)} accessibilityRole="button" accessibilityLabel={tx('다음 종목')}>
+              <Ionicons name="chevron-forward" size={22} color={colors.mid} />
+            </PressableScale>
+          ) : null}
         </View>
       </View>
       </KeyboardAvoidingView>
@@ -1187,7 +1402,7 @@ const s = themed(() => StyleSheet.create({
     paddingHorizontal: 12, paddingVertical: 8, marginBottom: 12, minHeight: 68, gap: 8,
   },
   restBoxOn: { backgroundColor: colors.panel3 },
-  restLeft: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  restLeft: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 0 },
   ringWrap: { width: 52, height: 52 },
   restLabel: { fontSize: 12, color: colors.muted },
   // 1초마다 바뀌는 숫자 — 고정폭 숫자로 폭이 흔들리지 않게(12/21 UX 5-3, 폰트에 tnum 이 있는지는 기기 확인)
@@ -1196,12 +1411,23 @@ const s = themed(() => StyleSheet.create({
   // 내가 맞춘 휴식 + 되돌리기 — 두 줄을 한 번에 누른다(44pt), 칸 높이(68)를 넘지 않는다
   restMine: { flexShrink: 1, minHeight: 44, justifyContent: 'center', alignItems: 'flex-end', paddingLeft: 8 },
   restBack: { fontSize: 12, fontWeight: '600', color: colors.ink, marginTop: 3, textDecorationLine: 'underline' },
-  restBtns: { flexDirection: 'row', gap: 5, flexShrink: 1 },
+  // 남는 폭을 다 쓰고 오른쪽에 붙는다. 모자라면 버튼이 줄어든다(minWidth 0) — 예전엔 버튼이 못 줄어 칸 밖으로 나갔다
+  restBtns: { flexDirection: 'row', gap: 5, flex: 1, minWidth: 0, justifyContent: 'flex-end' },
   skipBtn: {
     borderWidth: 1, borderColor: colors.line2, borderRadius: 22, minHeight: 44,
-    paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center',
+    paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center', flexShrink: 1, minWidth: 0,
   },
   skipTxt: { fontSize: 13, fontWeight: '600', color: colors.ink },
+  // 숫자판 위 휴식 줄 — 쉬든 안 쉬든 같은 높이(40)
+  padRest: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, marginBottom: 6, paddingHorizontal: 4 },
+  padRestOn: { backgroundColor: colors.panel3, borderRadius: 14, paddingHorizontal: 10 },
+  padRestRing: { width: 28, height: 28 },
+  padRestTime: { fontFamily: FONT.num, fontSize: 22, lineHeight: 26, color: colors.ink, fontVariant: ['tabular-nums'] },
+  padRestLabel: { flex: 1, minWidth: 0, fontSize: 12, color: colors.muted },
+  padRestBtn: {
+    borderWidth: 1, borderColor: colors.line2, borderRadius: 16, height: 32,
+    paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center',
+  },
 
   setsScroll: { flex: 1 },
   gone: { display: 'none' },
@@ -1221,14 +1447,21 @@ const s = themed(() => StyleSheet.create({
   ckTxtNow: { color: colors.ink, fontWeight: '700' },
   setNum: { fontSize: 11, color: colors.muted, width: 18, textAlign: 'right', flexShrink: 0 },
   setNumDone: { color: colors.ink },
+  // 무게 · 횟수 칸 — 누르면 숫자판이 뜬다(입력칸이 아니라 버튼, 12/23)
   setInput: {
-    flex: 1, minWidth: 0, backgroundColor: colors.panel2,
+    flex: 1, minWidth: 0, minHeight: 44, backgroundColor: colors.panel2,
     borderWidth: 1, borderColor: colors.line2,
-    borderRadius: 14, paddingHorizontal: 8, paddingVertical: 11,
-    fontSize: 16, color: colors.ink, textAlign: 'center', fontWeight: '600',
+    borderRadius: 14, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center',
   },
   // 완료한 세트는 흐리게가 아니라 '확정' 으로 보이게 — 값은 여전히 읽혀야 한다
-  setInputDone: { borderColor: colors.line, color: colors.mid, backgroundColor: colors.panel },
+  setInputDone: { borderColor: colors.line, backgroundColor: colors.panel },
+  // 숫자판이 고치고 있는 칸
+  setInputOn: { borderColor: colors.ink, borderWidth: 2 },
+  setVal: { fontSize: 17, color: colors.ink, textAlign: 'center', fontWeight: '600', fontVariant: ['tabular-nums'] },
+  setValDone: { color: colors.mid },
+  // 빈 칸의 흐린 값 — 지난 기록은 흐리게, 오늘 앞 세트에서 이어진 값은 조금 진하게
+  setValHint: { color: colors.placeholder, fontWeight: '500' },
+  setValToday: { color: colors.mid, fontWeight: '500' },
   setX: { fontSize: 12, color: colors.muted },
   ck: {
     width: 56, height: 44, borderRadius: 10,
@@ -1243,20 +1476,22 @@ const s = themed(() => StyleSheet.create({
   setTools: { flexDirection: 'row', alignItems: 'center' },
   addSet: { flex: 1, paddingVertical: 10, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   prLine: { fontSize: 12, fontWeight: '700', color: colors.ink, textAlign: 'right', paddingRight: 64, marginTop: 4 },
-  stepRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 6 },
-  stepLabel: { flex: 1, fontSize: 12, color: colors.muted },
-  stepBtn: {
-    minWidth: 72, minHeight: 44, borderRadius: 22, borderWidth: 1, borderColor: colors.line2,
-    backgroundColor: colors.panel2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12,
-  },
-  stepTxt: { fontFamily: FONT.num, fontSize: 20, color: colors.ink, fontVariant: ['tabular-nums'] },
   addSetTxt: { fontSize: 12.5, color: colors.muted, fontWeight: '600' },
   // 지우기는 오른쪽 끝에 제 폭만큼만 — '+ 세트 추가'가 줄의 대부분을 그대로 쓴다(예전 자리의 오른쪽 절반을 잘못 누르지 않게)
   delSet: { paddingVertical: 10, paddingHorizontal: 12, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   delSetTxt: { fontSize: 12, color: colors.muted, fontWeight: '500' },
 
-  navRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
+  navRow: { flexDirection: 'row', gap: 10, marginTop: 4, alignItems: 'center' },
   navBtn: { flex: 1, borderRadius: 27, minHeight: 54, paddingVertical: 14, alignItems: 'center', justifyContent: 'center' },
+  // 두 줄(할 일 + 기록될 값)이 들어가도 높이는 54 그대로
+  navMain: { paddingVertical: 6, paddingHorizontal: 12, gap: 1 },
+  navLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  navSub: { fontSize: 12, fontWeight: '600', color: colors.mid, fontVariant: ['tabular-nums'] },
+  navSubOn: { color: colors.onRed, opacity: 0.86 },
+  navArrow: {
+    width: 54, height: 54, borderRadius: 27, borderWidth: 1, borderColor: colors.line2,
+    alignItems: 'center', justifyContent: 'center',
+  },
   navGhost: { borderWidth: 1, borderColor: colors.line2 },
   navGhostTxt: { color: colors.mid, fontSize: 14, fontWeight: '700' },
   navSolid: { backgroundColor: colors.red },
