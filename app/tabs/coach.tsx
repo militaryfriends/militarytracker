@@ -252,7 +252,7 @@ export default function CoachScreen() {
         return;
       }
       if (e instanceof AiConsentDeclined) {
-        addChat({ role: 'assistant', notice: true, content: 'AI 코치는 질문과 기록 요약을 AI 서비스(Anthropic)로 보내야 답할 수 있어요. 다시 보내면 동의 안내가 나옵니다.' });
+        addChat({ role: 'assistant', notice: true, content: 'AI 코치는 질문과 기록 요약을 외부 AI 서비스로 보내야 답할 수 있어요. 다시 보내면 동의 안내가 나옵니다.' });
         return;
       }
       // 실패 말풍선을 대화에 남기지 않는다 — 질문은 그대로 두고 그 아래 '다시 보내기' 줄(답이 없는 마지막 질문이면 늘 보인다)

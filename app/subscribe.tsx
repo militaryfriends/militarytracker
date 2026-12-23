@@ -11,7 +11,7 @@ import { Screen, TopBar, Body, SectionLabel, PrimaryBtn, useSafeBack } from '../
 import { showAlert } from '../src/utils/alert';
 import { useAuthStore } from '../src/stores/authStore';
 import { useEntitlement } from '../src/hooks/useEntitlement';
-import { INVITE_CODE_IN_APP, PRODUCTS, YEARLY_PRODUCTS, TRIAL_DAYS, NO_CARD_TRIAL, PRO_NAME, LEGAL, COACH_PER_DAY, isMaxProduct, type SubProduct } from '../src/config/entitlements';
+import { INVITE_CODE_IN_APP, PRODUCTS, YEARLY_PRODUCTS, TRIAL_DAYS, listPriceOf, NO_CARD_TRIAL, PRO_NAME, LEGAL, COACH_PER_DAY, isMaxProduct, type SubProduct } from '../src/config/entitlements';
 import { COFFEE_KRW, yearlyMath } from '../src/utils/pricing';
 import {
   purchase, restore, startTrial, redeemPromo, canPurchase, getOfferings, manageSubscriptionUrl,
@@ -74,9 +74,11 @@ function PlanTable({ products, picked, current, onPick, selectable }: {
     if (!p.yearly) return p.price;
     return p.currency === 'KRW' && p.amount ? `₩${fmtNum(Math.floor(p.amount / 12))}` : p.price;
   };
-  const cols: { key: Col; name: string; price: string; id?: string; off?: boolean }[] = [
+  // 월간 프리미엄은 정가에 줄을 긋고 지금 가격을 보인다(12/23 대표) — 연간 · 다른 통화는 그대로
+  const premWas = prem.yearly ? null : listPriceOf(prem);
+  const cols: { key: Col; name: string; price: string; id?: string; off?: boolean; was?: string }[] = [
     { key: 'free', name: '무료', price: '₩0' },
-    { key: 'premium', name: '프리미엄', price: shown(prem), id: prem.id, off: prem.unavailable },
+    { key: 'premium', name: '프리미엄', price: shown(prem), id: prem.id, off: prem.unavailable, ...(premWas ? { was: `₩${premWas}` } : {}) },
     { key: 'max', name: '맥스', price: shown(max), id: max.id, off: max.unavailable },
   ];
   const on = (c: (typeof cols)[number]) => !!c.id && c.id === picked;
@@ -92,8 +94,9 @@ function PlanTable({ products, picked, current, onPick, selectable }: {
           <PressableScale key={c.key} haptic="select" dimDisabled={false} disabled={!selectable || !c.id || c.off || c.key === current}
             style={[s.tHead, on(c) && s.tColOn]} onPress={() => pick(c)}
             accessibilityRole="button" accessibilityState={{ selected: on(c), disabled: !c.id || !!c.off }}
-            accessibilityLabel={t('{name} {price}', { name: c.name, price: c.price })}>
+            accessibilityLabel={c.was ? t('{name} {price}, 정가 {was}', { name: c.name, price: c.price, was: c.was }) : t('{name} {price}', { name: c.name, price: c.price })}>
             <Text style={[s.tName, on(c) && s.tNameOn]}>{c.name}</Text>
+            {premWas ? <Text noTr style={s.tWas}>{c.was ?? ' '}</Text> : null}
             <Text style={[s.tPrice, on(c) && s.tNameOn]} numberOfLines={1} adjustsFontSizeToFit>{c.price}</Text>
             <Text style={s.tPer}>{c.key === 'free' ? ' ' : c.off ? '준비 중' : prem.yearly && prem.currency === 'KRW' ? '/월 · 연 결제' : prem.yearly ? '/년' : '/월'}</Text>
             {c.key === current ? <Text style={s.tNow}>지금</Text> : null}
@@ -710,6 +713,7 @@ const s = themed(() => StyleSheet.create({
   tNameOn: { color: colors.ink },
   tPrice: { fontSize: 15, fontWeight: '800', color: colors.mid, marginTop: 4, letterSpacing: -0.3 },
   tPer: { fontSize: 10.5, color: colors.muted, marginTop: 1 },
+  tWas: { fontSize: 10.5, color: colors.muted, marginTop: 4, marginBottom: -3, textDecorationLine: 'line-through' },
   tNow: { fontSize: 10, fontWeight: '800', color: colors.mid, marginTop: 4 },
   tCell: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.line },
   tYes: { fontSize: 15, fontWeight: '800', color: colors.mid },

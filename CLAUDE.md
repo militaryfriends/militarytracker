@@ -77,6 +77,9 @@ git merge --ff-only --autostash FETCH_HEAD && git update-ref refs/remotes/origin
   관리자 계정에게만 여섯째 탭 '관리자'(`admin`)가 붙는다(11/29). '종목과 자세'(`/tabs/form`)는 탭에 없고 운동 탭의 한 갈래(`WorkoutSwitch`) — 탭 바에서는 '운동'이 켜진다. 옛 주소 `/coach` 는 `/tabs/coach` 로 보낸다.
 - 홈(오늘) 맨 위는 내 몸(`body/HomeHero.tsx` — 지금 몸 + 목표 몸까지 %) + '오늘 할 일' 시트. 숫자는 MY(내 몸) 카드와 같은 계산(`useNowBody` · `progressPct`).
 - **사진 · 영상 위 글자와 막은 모드와 상관없다** — `onMedia` · `onMediaSub` · `mediaDim` · `mediaBadge` 토큰을 쓴다(`ink` 금지).
+- **줄임말은 '밀터프'**(12/23 대표 — '밀프'는 오해 소지). 화면 글자 · 코치 문구 · 번역 사전에 '밀프'를 쓰지 않는다(종목 별명 '밀프 = 밀리터리프레스'만 예외, 시험 `owner1223.test.ts`). 온보딩 진행 고리 가운데는 글자 대신 로고(`assets/brand/m-mark.png`).
+- **누를 때 진동은 기본 끔**(12/23 대표) — 설정에서 켠 사람만(`src/ui/hapticsPref.ts`). 휴식 끝 알림 진동은 그대로.
+- **가격 표시**: 월간 프리미엄은 정가 12,900원에 줄을 긋고 9,900원(출시 기념가)으로 보인다(12/23 대표, `listAmount` · `listPriceOf`). 결제 금액은 스토어 가격 그대로 — 가격을 올리면 `listAmount` 를 지운다.
 - 모드 전환은 `toggleTheme()`(홈 토글) · `chooseTheme()`(MY › 화면). 옛 바탕 막이 240ms 동안 걷힌다(ThemeProvider).
   앱 전체를 한 번에 다시 그리므로, 언젠가 토글이 굼떠지면 smiscamp `ThemeLane` 처럼 안 보이는 화면을 뒤로 미룬다.
 - 상태 표시줄은 ThemeProvider 가 맡는다. 루트 레이아웃에서 모드를 구독하는 것을 늘리지 않는다.
@@ -478,6 +481,7 @@ node scripts/coach-eval/run-live.cjs --tag <이름> --judge   # 실제 모델 �
 
 - **AI 데이터 전송 동의**(Apple 5.1.2(i)) — `src/services/aiConsent.ts` `askAiConsent()`. AI 플랜 · 식단 · 코치 · 체크인 리포트가 서버를 부르기 전에
   처음 한 번 묻고 계정별로 기기에 기억한다(MY › 설정 스위치로 철회). 거절하면 AI 를 안 부른다(플랜 · 식단 기본 구성, 체크인 `noAi` → 템플릿, 코치 안내 문장).
+  동의 글 · 화면 글자에는 제공사 이름(Anthropic)을 쓰지 않고 '외부 AI 서비스(미국)'라고만 한다(12/23 대표) — 이름은 개인정보처리방침 3절에만.
   **새 AI 호출을 더하면 반드시 이 동의를 먼저 거친다.** 보내는 항목을 바꾸면 동의 문구(`AI_CONSENT_TEXT`)와 개인정보처리방침 3절도 같이.
 - **AI 답변 신고**(Google Play 생성형 AI 정책) — 코치 답 아래 '신고' → `aiReports`(본인 생성만, 관리자만 읽음, 계정 삭제 때 삭제).
 - 최소 나이 14세(`body.ts` FIELD_RANGE, 약관 · 개인정보처리방침과 같게).
