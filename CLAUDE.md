@@ -77,6 +77,7 @@ git merge --ff-only --autostash FETCH_HEAD && git update-ref refs/remotes/origin
   관리자 계정에게만 여섯째 탭 '관리자'(`admin`)가 붙는다(11/29). '종목과 자세'(`/tabs/form`)는 탭에 없고 운동 탭의 한 갈래(`WorkoutSwitch`) — 탭 바에서는 '운동'이 켜진다. 옛 주소 `/coach` 는 `/tabs/coach` 로 보낸다.
 - 홈(오늘) 맨 위는 내 몸(`body/HomeHero.tsx` — 지금 몸 + 목표 몸까지 %) + '오늘 할 일' 시트. 숫자는 MY(내 몸) 카드와 같은 계산(`useNowBody` · `progressPct`).
 - **사진 · 영상 위 글자와 막은 모드와 상관없다** — `onMedia` · `onMediaSub` · `mediaDim` · `mediaBadge` 토큰을 쓴다(`ink` 금지).
+- **처음 설치하면 기기 설정과 상관없이 블랙(다크)으로 시작한다(12/23 대표)** — 규칙은 `src/theme/pref.ts` 한 곳, 웹 첫 바탕(`app/+html.tsx`)도 같은 규칙. '시스템'은 설정에서 직접 골랐을 때만.
 - 모드 전환은 `toggleTheme()`(홈 토글) · `chooseTheme()`(MY › 화면). 옛 바탕 막이 240ms 동안 걷힌다(ThemeProvider).
   앱 전체를 한 번에 다시 그리므로, 언젠가 토글이 굼떠지면 smiscamp `ThemeLane` 처럼 안 보이는 화면을 뒤로 미룬다.
 - 상태 표시줄은 ThemeProvider 가 맡는다. 루트 레이아웃에서 모드를 구독하는 것을 늘리지 않는다.

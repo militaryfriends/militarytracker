@@ -10,19 +10,19 @@
  * colors 는 읽는 순간의 모드 값을 돌려주므로 렌더 중에 읽어야 한다.
  * 파일 맨 위에서 값으로 저장하면(const X = colors.ink) 그 순간 모드에 묶인다.
  *
- * 모드 정하기: 고른 값(pref) = 'system' | 'light' | 'dark'. 처음엔 'system' — 기기 설정을 따라간다.
+ * 모드 정하기: 고른 값(pref) = 'system' | 'light' | 'dark'. 처음엔 'dark' — 기기 설정과 상관없이 블랙(12/23 대표, 규칙은 pref.ts).
  * 토글이나 MY › 화면에서 고르면 기억한다(AsyncStorage 'mt-theme', 웹은 localStorage 같은 키).
  *
- * 웹: 정적 HTML 은 다크로 미리 그려 둔다. 첫 렌더(하이드레이션)도 다크로 맞춘 뒤 restoreThemePref() 가 제 모드로 바꾼다.
+ * 웹: 정적 HTML 은 다크로 미리 그려 둔다. 첫 렌더(하이드레이션)도 다크로 맞춘 뒤 restoreThemePref() 가 고른 모드로 바꾼다.
  * 다크가 아닌 사람은 app/+html.tsx 의 스크립트가 그동안 바탕만 칠하고 화면을 가려 둔다 (깜빡임 없음).
  */
 import { useLayoutEffect, useState } from 'react';
-import { Appearance, Platform } from 'react-native';
+import { Appearance } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import PALETTE from './palette.json';
+import { DEFAULT_THEME_PREF, modeFor, prefFromSaved, type ThemeMode, type ThemePref } from './pref';
 
-export type ThemeMode = 'light' | 'dark';
-export type ThemePref = 'system' | ThemeMode;
+export type { ThemeMode, ThemePref };
 export type ColorToken = keyof typeof PALETTE.dark;
 export type Palette = Record<ColorToken, string>;
 
@@ -32,23 +32,14 @@ const TABLE: Record<ThemeMode, Palette> = PALETTE;
 
 export const THEME_STORAGE_KEY = 'mt-theme';
 
-/** 기기 설정 — 알 수 없으면 앱 본래 모습인 다크 */
-function systemMode(): ThemeMode {
-  return Appearance.getColorScheme() === 'light' ? 'light' : 'dark';
-}
-
 /** 고른 값 → 실제 모드 */
 export function resolveMode(p: ThemePref): ThemeMode {
-  return p === 'system' ? systemMode() : p;
+  return modeFor(p, Appearance.getColorScheme());
 }
 
-function isPref(v: unknown): v is ThemePref {
-  return v === 'system' || v === 'light' || v === 'dark';
-}
-
-let pref: ThemePref = 'system';
-// 웹은 정적 HTML 과 같은 다크로 시작한다 (하이드레이션이 어긋나지 않게)
-let mode: ThemeMode = Platform.OS === 'web' ? 'dark' : systemMode();
+let pref: ThemePref = DEFAULT_THEME_PREF;
+// 저장된 값을 읽기 전까지는 블랙 — 웹은 정적 HTML 과도 같다 (하이드레이션이 어긋나지 않게)
+let mode: ThemeMode = 'dark';
 const listeners = new Set<(m: ThemeMode) => void>();
 const prefListeners = new Set<(p: ThemePref) => void>();
 
@@ -73,7 +64,7 @@ export function setThemePref(next: ThemePref, remember = true) {
     pref = next;
     [...prefListeners].forEach((l) => l(next));
   }
-  applyMode(next === 'system' ? systemMode() : next);
+  applyMode(resolveMode(next));
   if (remember) {
     AsyncStorage.setItem(THEME_STORAGE_KEY, next).catch((e) => console.warn('[theme] 저장 실패', e));
   }
@@ -86,22 +77,21 @@ export function subscribeThemeMode(l: (m: ThemeMode) => void): () => void {
   };
 }
 
-/** 앱 시작 때 — 저장된 값이 있으면 그 값, 없으면 기기 설정 */
+/** 앱 시작 때 — 저장된 값이 있으면 그 값, 없으면 블랙 */
 export async function restoreThemePref(): Promise<ThemeMode> {
   let v: string | null = null;
   try {
     v = await AsyncStorage.getItem(THEME_STORAGE_KEY);
   } catch {
-    /* 저장소 실패 — 기기 설정 */
+    /* 저장소 실패 — 블랙 */
   }
-  // 저장된 값이 없어도 한 번 정한다 (웹은 다크로 시작했으니 기기 설정으로 다시)
-  setThemePref(isPref(v) ? v : pref, false);
+  setThemePref(prefFromSaved(v), false);
   return mode;
 }
 
 Appearance.addChangeListener(({ colorScheme }) => {
   if (pref !== 'system') return;
-  applyMode(colorScheme === 'light' ? 'light' : 'dark');
+  applyMode(modeFor(pref, colorScheme));
 });
 
 /** 모드가 바뀌면 이 컴포넌트를 다시 그린다 (색을 읽는 컴포넌트 맨 위에서 한 번) */
