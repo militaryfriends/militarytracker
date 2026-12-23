@@ -1,35 +1,42 @@
 /* i18n-skip-file — 이 화면 글자는 사전을 거치지 않는다: 강조 글자와 줄을 언어마다 직접 나눈다(noTr) */
 /**
- * 첫 실행 인트로 v5 '걸어 나온다' — 시간표 · 글자 · 날짜(화면은 app/intro.tsx).
- * 단위는 초. 영상(assets/intro/*.mp4, 6.83초)의 시각과 같다 — 여기 숫자만 바꾸면 글자 · 소리 · 진동이 같이 움직인다.
- * 영상 속 순간(한 컷): 0.25 조명 · 멀리서 '지금 몸' 두 사람이 정면으로 걸어온다(발맞춰 0.64초마다 한 걸음: 0.42 … 4.88)
- *   · 2.5~4.3 걸으며 '예상 몸'으로 바뀜 · 5.02 카메라 앞에서 멈춰 섬 · 5.45~6.75 뒤로 빠짐 · 6.8 전신
- * 영상은 기본판 · 새해판이 같다(숫자 없음) — 새해판은 글자만 다르다.
+ * 첫 실행 인트로 v7 B '별이 모여 사람이 된다' — 시간표 · 글자 · 날짜(화면은 app/intro.tsx). (12/24 대표: "b로 ㄱㄱ". 그 전은 v5 '걸어 나온다')
+ * 단위는 초. 영상(assets/intro/*.mp4, 3.93초 · 코드로 그린 모션그래픽)의 시각과 같다 — 여기 숫자만 바꾸면 글자 · 소리 · 진동이 같이 움직인다.
+ * 영상 속 순간(한 컷): 0~0.46 별이 모인다(새해판: 2026 이 된다 · 기본판: 공이 된다) · 0.9 별이 뭉친 공이 친다(새해판: 6 → 7, 2027)
+ *   · 1.32~1.72 부서져 별로 쏟아지고 공 둘이 우리 쪽으로 온다 · 1.73 공이 머리가 되고 물러나며 몸이 채워진다 · 2.6 발이 닿는다('딱')
+ *   · 3.0 부터 마지막 장면(v5 와 같은 전신 사진) 그대로
+ * 영상 · 소리는 기본판 · 새해판이 다르다(숫자가 있고 없고) — 끝 사진은 같다.
  */
 import type { Lang } from '../../i18n';
 
 export type IntroVersion = 'base' | 'ny';
-export type SoundName = 'light' | 'beats' | 'step' | 'pick';
+export type SoundName = 'beats' | 'step' | 'pick';
 
 export const T = {
-  end: 6.8, // 영상 마지막 장면
+  end: 3.9, // 영상 마지막 장면
   videoTimeout: 1.5, // 이 안에 영상이 안 뜨면 사진으로
-  label: [0.5, 1.0], skipIn: [0.9, 1.15], skipOut: [6.25, 6.5],
-  ask: 6.3, male: 6.35, female: 6.41, have: 6.48, ready: 6.55, // 뒤로 빠지기가 끝나 갈 때 올라온다
+  label: [0.15, 0.6], skipIn: [0.45, 0.7], skipOut: [3.05, 3.3],
+  ask: 3.15, male: 3.2, female: 3.26, have: 3.33, ready: 3.4, // 두 사람이 서고(2.6) 그림이 멎은 뒤(3.0) 올라온다
   lineDur: 0.55, lineRise: 16,
   pickDim: 0.38, hello: 0.18, zoomDur: 1.5, fade: [1.05, 1.55],
 } as const;
 
-/** 고른 뒤 다가가는 정도 — 새해판도 같은 영상(숫자 없음)이라 같다 */
+/** 고른 뒤 다가가는 정도 — 끝 사진이 같아 두 판이 같다 */
 export const ZOOM: Record<IntroVersion, number> = { base: 0.15, ny: 0.15 };
-/** 소리 파일이 시작하는 시각 — beats 는 걸음 한 파일(8걸음, 멀리서 작게 → 가까이 크게, 멈추기 직전 낮은 공기가 뚝 끊김), step 은 멈춰 섬 '쿵' + 물러날 때 바람 */
-export const SOUNDS: readonly (readonly [SoundName, number])[] = [['light', 0.25], ['beats', 0.36], ['step', 4.96]];
-/** 진동 — 불 켜질 때 똑, 가까워진 마지막 세 걸음에 똑(소리를 꺼도 다가오는 게 손에 온다), 멈춰 설 때 묵직하게 */
+/** 소리 파일이 시작하는 시각 — beats 는 앞부분 한 파일(별이 모이는 바람 → 굳는 '탁' → 공이 치는 '딱' → 부서져 스쳐 가는 바람), step 은 빨려 드는 공기 → 발 닿는 '딱' → 가라앉는 공기.
+ *  두 파일은 1.73~2.4초에 잠깐 겹쳐 난다. beats 는 0초부터라 영상이 몇 프레임 먼저 가 있으면 그만큼 건너뛰어 낸다(app/intro.tsx). */
+export const SOUNDS: readonly (readonly [SoundName, number])[] = [['beats', 0], ['step', 1.73]];
+/** 진동 — 공이 칠 때 똑, 발이 닿을 때 묵직하게(소리를 꺼도 두 순간이 손에 온다) */
 export const HAPTICS: readonly (readonly [number, 'tap' | 'set' | 'select'])[] = [
-  [0.25, 'tap'], [3.6, 'select'], [4.24, 'select'], [4.88, 'tap'], [5.02, 'set'],
+  [0.9, 'tap'], [2.6, 'set'],
 ];
-/** '되셨나요?' 가 올라오는 시각 = 멈춰 서는 순간 */
-const ASK_AT = 4.97;
+/** 첫 줄 · 둘째 줄이 올라오는 시각 — 별이 모이는 동안 */
+const HELLO_AT = 0.22;
+const LINE2_AT = 0.72;
+/** 새해판 '2027' 글자가 올라오는 시각 — 가운데 숫자가 2027 로 바뀐(0.9) 뒤 */
+const NY_AT = 1.24;
+/** '되셨나요?' 가 올라오는 시각 = 두 사람이 선(2.6) 바로 뒤 */
+const ASK_AT = 2.87;
 
 /** 글자 조각 — at 에 나타난다. red = 강조(한 화면에 하나) */
 export interface Seg { s: string; at: number; red?: boolean }
@@ -45,31 +52,31 @@ export const COPY: Record<Lang, Copy> = {
   ko: {
     skip: '건너뛰기', ask: '성별을 골라 주세요', male: '남성', female: '여성', have: '이미 계정이 있어요',
     base: {
-      lines: [[{ s: '회원님,', at: 0.7 }], [{ s: '몸', at: 1.1, red: true }, { s: ' 만드실 준비', at: 1.1 }, { s: ' 되셨나요?', at: ASK_AT }]],
+      lines: [[{ s: '회원님,', at: HELLO_AT }], [{ s: '몸', at: LINE2_AT, red: true }, { s: ' 만드실 준비', at: LINE2_AT }, { s: ' 되셨나요?', at: ASK_AT }]],
       hello: ['환영합니다.'],
     },
     ny: {
-      open: { s: '회원님,', at: 0.7, out: 2.0 },      // '2027년의 몸'은 몸이 바뀌기 시작할 때(2.5) 다 올라와 있게(올라오는 데 0.55초)
-      lines: [[{ s: '2027년의 ', at: 2.3 }, { s: '몸', at: 2.3, red: true }], [{ s: '만들 준비 되셨나요?', at: ASK_AT }]],
+      open: { s: '회원님,', at: HELLO_AT, out: 1.0 },      // 가운데 숫자가 2027 이 되면 자리를 내주고 '2027년의 몸'이 올라온다
+      lines: [[{ s: '2027년의 ', at: NY_AT }, { s: '몸', at: NY_AT, red: true }], [{ s: '만들 준비 되셨나요?', at: ASK_AT }]],
       hello: ['새해 복 많이 받으세요.'],
     },
   },
   en: {
     skip: 'Skip', ask: 'Select your sex', male: 'Male', female: 'Female', have: 'I already have an account',
     base: {
-      lines: [[{ s: 'Ready to', at: 0.7 }], [{ s: 'build your ', at: 1.1 }, { s: 'body', at: ASK_AT, red: true }, { s: '?', at: ASK_AT }]],
+      lines: [[{ s: 'Ready to', at: HELLO_AT }], [{ s: 'build your ', at: LINE2_AT }, { s: 'body', at: ASK_AT, red: true }, { s: '?', at: ASK_AT }]],
       hello: ['Welcome.'],
     },
-    ny: { lines: [[{ s: 'Ready to build', at: 0.7 }], [{ s: 'your 2027 ', at: ASK_AT }, { s: 'body', at: ASK_AT, red: true }, { s: '?', at: ASK_AT }]], hello: ['Happy New Year.'] },
+    ny: { lines: [[{ s: 'Ready to build', at: HELLO_AT }], [{ s: 'your 2027 ', at: ASK_AT }, { s: 'body', at: ASK_AT, red: true }, { s: '?', at: ASK_AT }]], hello: ['Happy New Year.'] },
   },
   ja: {
     skip: 'スキップ', ask: '性別を選んでください', male: '男性', female: '女性', have: 'アカウントをお持ちの方',
     base: {
-      lines: [[{ s: '体', at: 0.7, red: true }, { s: 'づくりの準備は', at: 0.7 }], [{ s: 'できましたか？', at: ASK_AT }]],
+      lines: [[{ s: '体', at: HELLO_AT, red: true }, { s: 'づくりの準備は', at: HELLO_AT }], [{ s: 'できましたか？', at: ASK_AT }]],
       hello: ['ようこそ。'],
     },
     ny: {
-      lines: [[{ s: '2027年の', at: 0.7 }, { s: '体', at: 0.7, red: true }, { s: 'づくり、', at: 0.7 }], [{ s: '準備はできましたか？', at: ASK_AT }]],   // 숫자 장면이 없어 첫 줄을 기본판처럼 0.7초에
+      lines: [[{ s: '2027年の', at: NY_AT }, { s: '体', at: NY_AT, red: true }, { s: 'づくり、', at: NY_AT }], [{ s: '準備はできましたか？', at: ASK_AT }]],   // 가운데 숫자가 2027 로 바뀐 뒤에 올라온다(그 전엔 화면 숫자가 2026)
       hello: ['あけまして', 'おめでとうございます'],
     },
   },
