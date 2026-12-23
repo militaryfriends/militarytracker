@@ -2620,5 +2620,21 @@
  "가나다순": "A–Z",
  "식당 메뉴 표에 없어요. '찾기 · 직접 입력'에서 브랜드 메뉴까지 찾아볼 수 있어요.": "Not in the restaurant table. 'Search · Enter manually' also covers brand menus.",
  "먹은 만큼 − + 로 맞춰 주세요. 0까지 줄이면 빠져요.": "Adjust to what you ate with − +. Reduce to 0 to remove.",
- "{d} 기록에 담아요": "Logging to {d}"
+ "{d} 기록에 담아요": "Logging to {d}",
+ "숫자판": "Number pad",
+ "{n} 더하기": "Add {n}",
+ "숫자판 닫기": "Close number pad",
+ "소수점": "Decimal point",
+ "다음 칸": "Next field",
+ "세트 완료": "Set done",
+ "초": "sec",
+ "굴림자": "Wheel",
+ "굴림자 닫기": "Close wheel",
+ "숫자로 입력": "Type a number",
+ "눈금": "Scale",
+ "+30초": "+30s",
+ "운동 중 표시": "Workout in progress",
+ "휴식 중 · {t}에 끝나요": "Resting · ends at {t}",
+ "운동 중 · 다음 세트 차례": "Workout · next set",
+ "휴식이 끝나고 3분이 지났어요": "3 minutes since your rest ended"
 }
