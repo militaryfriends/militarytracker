@@ -1,5 +1,5 @@
 /**
- * 운동 종목 DB — 180종 (2026-12-03 숄더프레스 머신은 영상이 없어 뺌 · 기본 종목 난이도 3→2: 바벨로우 · 풀업 · 바벨 스쿼트 · 데드리프트 · 가슴 딥스)
+ * 운동 종목 DB — 181종 (2026-12-23 무릎 푸시업 추가 · 백익스텐션은 기구(로만체어)가 필요해 헬스장만 · 2026-12-03 숄더프레스 머신은 영상이 없어 뺌 · 기본 종목 난이도 3→2: 바벨로우 · 풀업 · 바벨 스쿼트 · 데드리프트 · 가슴 딥스)
  * 가슴 30 · 등 30 · 하체 30 · 어깨 30 · 이두 15 · 삼두 15 · 복근 30
  *
  * 필드
@@ -65,6 +65,8 @@ export const PPL_LABEL: Record<PPL, string> = { push: '푸시', pull: '풀', leg
 export const EX: Exercise[] = [
   // ─── 가슴 (30) ────────────────────────────────────────────────────────────
   { id: 'pushup',          n: '푸시업',                part: 'chest', g: '가슴 중부', eq: ['bw'],        pl: ['gym', 'home'], s: 3, r: '12-20', rest: 60, lv: 1, ppl: 'push' },
+  // 2026-12-23 무릎 푸시업 — 푸시업이 아직 어려운 입문자용(홈트 입문 루틴의 첫 칸). 영상은 아직 없어 푸시업 영상을 같이 쓴다(src/data/media MEDIA_ALIAS)
+  { id: 'kneepushup',      n: '무릎 푸시업',            part: 'chest', g: '가슴 중부', eq: ['bw'],        pl: ['gym', 'home'], s: 3, r: '8-15',  rest: 60, lv: 1, ppl: 'push' },
   { id: 'widepushup',      n: '와이드 푸시업',          part: 'chest', g: '가슴 외측', eq: ['bw'],        pl: ['gym', 'home'], s: 3, r: '12-20', rest: 60, lv: 1, ppl: 'push' },
   { id: 'diamondpushup',   n: '다이아몬드 푸시업',      part: 'chest', g: '가슴 내측', eq: ['bw'],        pl: ['gym', 'home'], s: 3, r: '10-15', rest: 60, lv: 2, ppl: 'push' },
   { id: 'declinepushup',   n: '디클라인 푸시업',        part: 'chest', g: '가슴 상부', eq: ['bw'],        pl: ['gym', 'home'], s: 3, r: '10-15', rest: 60, lv: 2, ppl: 'push' },
@@ -115,7 +117,7 @@ export const EX: Exercise[] = [
   { id: 'facepull',          n: '페이스풀',              part: 'back', g: '후면삼각·승모', eq: ['cb', 'band'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 75, lv: 1, ppl: 'pull' },
   { id: 'straightarmpull',   n: '스트레이트암 풀다운',   part: 'back', g: '광배',      eq: ['cb'],        pl: ['gym'],         s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'pull' },
   { id: 'cablepullover',     n: '케이블 풀오버',         part: 'back', g: '광배',      eq: ['cb'],        pl: ['gym'],         s: 3, r: '12-15', rest: 60, lv: 2, ppl: 'pull' },
-  { id: 'backext',           n: '백익스텐션',            part: 'back', g: '척추기립근', eq: ['bw', 'mc'],  pl: ['gym', 'home'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'pull' },
+  { id: 'backext',           n: '백익스텐션',            part: 'back', g: '척추기립근', eq: ['bw', 'mc'],  pl: ['gym'],         s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'pull' },
   { id: 'shrug',             n: '슈러그',                part: 'back', g: '승모근',    eq: ['db'],        pl: ['gym', 'home'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'pull' },
   { id: 'bbshrug',           n: '바벨 슈러그',           part: 'back', g: '승모근',    eq: ['bb'],        pl: ['gym'],         s: 3, r: '10-15', rest: 75, lv: 1, ppl: 'pull' },
   { id: 'negativepullup',    n: '네거티브 풀업',         part: 'back', g: '광배',      eq: ['bw'],        pl: ['gym', 'home'], s: 3, r: '5-8',   rest: 90, lv: 2, ppl: 'pull' },

@@ -16,6 +16,7 @@ import { useRouter } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { PressableScale, haptic } from '../../src/ui';
+import { dashDate } from '../../src/utils/dateInput';
 import { Screen, TopBar, Body, SectionLabel, EmptyState, useSafeBack } from '../../src/components/ui';
 import { useAuthStore } from '../../src/stores/authStore';
 import { useAppStore } from '../../src/stores/appStore';
@@ -221,7 +222,7 @@ export default function CheckinScreen() {
                     placeholder={tx('체지방률 %')} placeholderTextColor={colors.placeholder} accessibilityLabel={tx('체지방률 (%)')} />
                   <TextInput style={[s.input, s.flex]} keyboardType="decimal-pad" value={ib.smm} onChangeText={(v) => setIb({ ...ib, smm: v })}
                     placeholder={tx('골격근량 kg')} placeholderTextColor={colors.placeholder} accessibilityLabel={tx('골격근량 (kg)')} />
-                  <TextInput style={[s.input, s.flex]} value={ib.date} onChangeText={(v) => setIb({ ...ib, date: v })} maxLength={10}
+                  <TextInput style={[s.input, s.flex]} value={ib.date} onChangeText={(v) => setIb({ ...ib, date: dashDate(v) })} maxLength={10} keyboardType="number-pad"
                     placeholder="YYYY-MM-DD" placeholderTextColor={colors.placeholder} accessibilityLabel={tx('측정일')} />
                 </View>
               ) : null}

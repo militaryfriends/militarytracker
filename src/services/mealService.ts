@@ -97,6 +97,40 @@ export async function relookupItems(items: MealEntryItem[]): Promise<PhotoResult
   }
 }
 
+/**
+ * 글로 기록(12/23) — 음식 이름 줄들('김치찌개', '계란 2개')을 서버 표로 계산한다(AI 없음 · 한도 없음 · 맥스가 아니어도 됨).
+ * 서버에 닿지 않거나(오프라인 · 옛 서버) 표에 없는 이름은 0kcal 줄로 돌려준다 — 확인 카드에서 칼로리를 직접 넣는다.
+ */
+export async function lookupText(names: string[]): Promise<MealEntryItem[]> {
+  const list = names.map((n) => n.trim()).filter(Boolean).slice(0, 12);
+  if (!list.length) return [];
+  const blank = (n: string): MealEntryItem => ({ n: n.slice(0, 40), q: 100, u: 'g', kcal: 0, p: 0, k1: 0, p1: 0, approx: true, sure: 'low' });
+  try {
+    const call = httpsCallable(functions, 'aiCoach', { timeout: 15_000 });
+    const res = await call({ mealText: list });
+    const items = cleanResult((res.data as { photo?: unknown })?.photo).items;
+    return items.length ? items : list.map(blank);
+  } catch {
+    return list.map(blank);
+  }
+}
+
+/** '김치찌개, 밥 1공기 그리고 계란' → 음식 이름 줄들(쉼표 · 줄바꿈 · '와/과/랑/하고/그리고' 로 나눈다) */
+export function splitFoods(text: string): string[] {
+  return text
+    .split(/[,，、\n·+]|\s그리고\s|\s하고\s|\s및\s/)
+    .map((x) => x.trim().replace(/^(그리고|하고)\s+/, ''))
+    .filter(Boolean)
+    .slice(0, 12);
+}
+
+/** 기록 시각 'HH:MM'(기기 시각) */
+export function mealClock(m: Pick<MealRecord, 'createdAt'>): string {
+  const d = new Date(m.createdAt);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
 // ─── 계산(양만 바꿀 때는 서버 없이) ────────────────────────────────────────
 const SPREAD = { high: 0.15, mid: 0.25, low: 0.35 } as const;
 
@@ -123,16 +157,43 @@ export function mealOfNow(d = new Date()): string {
 export const MEAL_SLOTS = ['아침', '점심', '저녁', '간식'] as const;
 
 // ─── 저장 ──────────────────────────────────────────────────────────────────
+const cleanItems = (items: MealEntryItem[]) => items.slice(0, 12).map(({ n, q, u, kcal, p, k1, p1, approx, sure }) => ({
+  n: n.trim().slice(0, 40), q, u, kcal: Math.max(0, Math.round(kcal)), p: Math.max(0, Math.round(p)), k1, p1,
+  ...(approx ? { approx: true } : {}), ...(sure ? { sure } : {}),
+}));
+
+/**
+ * 새 기록. date 를 주면 그 날짜의 기록으로(지난 날 채우기, 12/23) — 시각은 지금 시각을 그 날짜에 붙인다.
+ */
 export async function saveMeal(
-  userId: string, t0: string, items: MealEntryItem[], src: MealRecord['src'] = 'photo',
+  userId: string, t0: string, items: MealEntryItem[], src: MealRecord['src'] = 'photo', date?: string,
 ): Promise<{ record: MealRecord; queued: boolean }> {
-  const createdAt = new Date().toISOString();
+  const now = new Date();
+  const today = localDate();
+  let createdAt = now.toISOString();
+  if (date && date !== today && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    const [y, mo, d] = date.split('-').map(Number);
+    createdAt = new Date(y, mo - 1, d, now.getHours(), now.getMinutes(), now.getSeconds(), now.getMilliseconds()).toISOString();
+  }
   const sum = sumItems(items);
-  const clean = items.map(({ n, q, u, kcal, p, k1, p1, approx, sure }) => ({
-    n, q, u, kcal, p, k1, p1, ...(approx ? { approx: true } : {}), ...(sure ? { sure } : {}),
-  }));
-  const record: MealRecord = { userId, date: localDate(), createdAt, t: t0, items: clean, ...sum, src };
+  const clean = cleanItems(items);
+  const record: MealRecord = { userId, date: date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : today, createdAt, t: t0, items: clean, ...sum, src };
   const id = stableDocId(userId, createdAt);
+  try {
+    await withTimeout(setDoc(doc(db, 'meals', id), record));
+    return { record: { id, ...record }, queued: false };
+  } catch (e) {
+    if (e instanceof SaveTimeout) return { record: { id, ...record }, queued: true };
+    throw e;
+  }
+}
+
+/** 기록 고치기(12/23) — 끼니 · 음식 · 양. 같은 문서를 덮어쓴다(기록 시각 · 날짜는 그대로) */
+export async function updateMeal(
+  m: MealRecord, t0: string, items: MealEntryItem[],
+): Promise<{ record: MealRecord; queued: boolean }> {
+  const id = m.id ?? stableDocId(m.userId, m.createdAt);
+  const record: MealRecord = { userId: m.userId, date: m.date, createdAt: m.createdAt, t: t0, items: cleanItems(items), ...sumItems(items), src: m.src };
   try {
     await withTimeout(setDoc(doc(db, 'meals', id), record));
     return { record: { id, ...record }, queued: false };

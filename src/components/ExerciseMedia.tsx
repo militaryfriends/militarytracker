@@ -7,7 +7,7 @@ import { useVideoPlayer, VideoView, VideoSource } from 'expo-video';
 import { LinearGradient } from 'expo-linear-gradient';
 import { colors, partTint, themed, useThemeMode } from '../theme';
 import { exById, PART_LABEL } from '../data/exercises';
-import { posterSource } from '../data/media';
+import { mediaIdOf, posterSource } from '../data/media';
 import { useMediaEntry, useMediaStore } from '../stores/mediaStore';
 import { startPosterWarm } from '../stores/mediaWarm';
 import { hintVideo, playableVideoSource, saveVideo, startVideoCache } from '../stores/videoCache';
@@ -49,8 +49,10 @@ export const videoTiming = () => lastVideoTiming;
 export default function ExerciseMedia(props: Props) {
   useThemeMode();
   const entry = useMediaEntry(props.exId);
-  const poster = posterSource(props.exId, entry);
-  const src = props.autoPlay && entry?.video ? playableVideoSource(props.exId, entry.video) : null;
+  // 영상을 빌려 쓰는 종목(무릎 푸시업 → 푸시업)은 파일 · 캐시를 빌린 종목 id 로 찾는다. 이름 · 라벨은 제 종목 그대로(props.exId)
+  const mid = mediaIdOf(props.exId);
+  const poster = posterSource(mid, entry);
+  const src = props.autoPlay && entry?.video ? playableVideoSource(mid, entry.video) : null;
 
   // key: 종목이 바뀌면 플레이어를 새로 만든다. iOS 의 player.replace() 는
   // 메인 스레드에서 동기로 로드해 화면이 멈출 수 있다.
@@ -102,8 +104,9 @@ function VideoMedia({
           setReady(true);
           noteVideoTiming(Date.now() - mountedAt, String((src as { uri?: string } | null)?.uri ?? '').startsWith('file:'));
           // 한 번 본 영상은 기기에 받아 둔다 — 다음엔 네트워크를 기다리지 않는다
-          const rev = useMediaStore.getState().manifest.items[exId]?.video;
-          if (rev) saveVideo(exId, rev);
+          const mid = mediaIdOf(exId);
+          const rev = useMediaStore.getState().manifest.items[mid]?.video;
+          if (rev) saveVideo(mid, rev);
         }}
       />
       {!ready && poster && <Image source={poster} style={s.fill} resizeMode="cover" fadeDuration={0} />}
@@ -117,7 +120,7 @@ function StaticMedia({
   exId, poster, rounded = 16, style, badge, badgeColor, showLabel, dim = 0.35, prefetch,
 }: Props & { poster: ImageSourcePropType | null }) {
   useThemeMode();
-  useEffect(() => { if (prefetch) hintVideo(exId); }, [prefetch, exId]);
+  useEffect(() => { if (prefetch) hintVideo(mediaIdOf(exId)); }, [prefetch, exId]);
   const ex = exById(exId);
   const imageSrc = poster;
   const [ph, setPh] = useState(0);

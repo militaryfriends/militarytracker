@@ -213,7 +213,7 @@ export default function PlanScreen() {
             accessibilityLabel={t('{v}일차, {name}', { v: i + 1, name: d.name })}
           >
             <Text style={[s.pillNum, activeDay === i && s.pillNumActive]}>{i + 1}</Text>
-            <Text style={[s.pillSub, activeDay === i && s.pillSubActive]} numberOfLines={1}>{d.name}</Text>
+            <Text style={[s.pillSub, activeDay === i && s.pillSubActive]} numberOfLines={1}>{plan.days.length >= 6 ? d.name.replace(/^홈 /, '') : d.name}</Text>
           </PressableScale>
         ))}
       </View>

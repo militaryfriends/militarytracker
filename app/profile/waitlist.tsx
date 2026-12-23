@@ -14,6 +14,7 @@ import { View, TextInput, StyleSheet } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { httpsCallable } from 'firebase/functions';
 import { colors, themed, useThemeMode } from '../../src/theme';
+import { dashDate } from '../../src/utils/dateInput';
 import { Screen, TopBar, Body, SectionLabel, PrimaryBtn, useSafeBack, EmptyState } from '../../src/components/ui';
 import { collection, getDocs, limit, query, where } from 'firebase/firestore';
 import { db, functions } from '../../src/services/firebase';
@@ -334,7 +335,7 @@ export default function WaitlistAdmin() {
           <View style={s.gap} />
           <SectionLabel>CSV 한꺼번에</SectionLabel>
           <SectionLabel>기준일 (이날까지 신청 = 3개월 무료, 이후 = 1개월 무료)</SectionLabel>
-          <TextInput style={s.input} value={cutoff} onChangeText={setCutoff} placeholder="YYYY-MM-DD"
+          <TextInput style={s.input} value={cutoff} onChangeText={(v) => setCutoff(dashDate(v))} keyboardType="number-pad" maxLength={10} placeholder="YYYY-MM-DD"
             placeholderTextColor={colors.placeholder} autoCapitalize="none" accessibilityLabel={t('기준일')} />
           <SectionLabel>CSV</SectionLabel>
           <TextInput style={[s.input, s.area]} value={csv} onChangeText={setCsv} multiline
@@ -361,7 +362,7 @@ export default function WaitlistAdmin() {
               </PressableScale>
             ))}
           </View>
-          <TextInput style={s.input} value={codeExpires} onChangeText={setCodeExpires}
+          <TextInput style={s.input} value={codeExpires} onChangeText={(v) => setCodeExpires(dashDate(v))} keyboardType="number-pad" maxLength={10}
             placeholder={t('코드 만료일 YYYY-MM-DD (콘솔에서 정한 날, 모르면 비움)')} placeholderTextColor={colors.placeholder}
             autoCapitalize="none" accessibilityLabel={t('코드 만료일')} />
           <TextInput style={[s.input, s.area]} value={codeText} onChangeText={setCodeText} multiline

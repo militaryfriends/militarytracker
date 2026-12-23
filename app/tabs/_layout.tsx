@@ -1,12 +1,12 @@
-import { Tabs } from 'expo-router';
-import { View } from 'react-native';
+import { Tabs, useFocusEffect, usePathname, useRouter } from 'expo-router';
+import { BackHandler, View } from 'react-native';
 import { colors, useThemeMode } from '../../src/theme';
 import { FloatingTabBar } from '../../src/components/TabBar';
 import { useKeyboardOpen } from '../../src/hooks/useKeyboardInset';
 import { useAppStore } from '../../src/stores/appStore';
 import SessionPlayer from '../../src/components/SessionPlayer';
 import SessionSummary from '../../src/components/SessionSummary';
-import { useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { scheduleComeback, scheduleSubNotices, scheduleWorkoutTimes, useNudgePrefs } from '../../src/services/reminders';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { nextDayIdx } from '../../src/utils/stats';
@@ -36,6 +36,24 @@ export default function TabLayout() {
     void scheduleSubNotices(sub);
   }, [sub.status, sub.expiresAt, sub.source, nudge.sub]); // eslint-disable-line react-hooks/exhaustive-deps
   const kbOpen = useKeyboardOpen();
+
+  // 안드로이드 뒤로 버튼 — 탭이 맨 위일 때는 앱 스택 아래로 내려가지 않는다(12/23).
+  // 온보딩 직후에는 탭 아래에 계산 · 목표 화면이 남아 있어 뒤로를 누르면 그 화면으로 돌아갔다.
+  // 다른 탭이면 '오늘'로, '오늘'이면 앱을 내린다. 운동 화면 · 요약이 떠 있으면 그쪽이 먼저 받는다(나중에 붙은 리스너가 먼저).
+  const router = useRouter();
+  const pathname = usePathname();
+  const pathRef = useRef(pathname);
+  pathRef.current = pathname;
+  useFocusEffect(useCallback(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      const st = useAppStore.getState();
+      if (st.session || st.summary) return false;
+      if (pathRef.current !== '/tabs/home') { router.navigate('/tabs/home'); return true; }
+      BackHandler.exitApp();
+      return true;
+    });
+    return () => sub.remove();
+  }, [router]));
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>

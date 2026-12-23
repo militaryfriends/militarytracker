@@ -101,3 +101,5 @@ export const EX_IMAGE: Record<string, number> = {
 
   // 실제 사람 사진(form_*.webp)은 쓰지 않는다 — 영상이 없는 종목은 버킷 포스터 → 회색 자리 표시(10/31 피드백 7-3)
 };
+
+export { MEDIA_ALIAS, mediaIdOf } from './mediaAlias';

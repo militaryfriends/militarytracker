@@ -1,8 +1,9 @@
 /**
- * 의견 · 오류 보내기(12/14, 지인 테스트) — 내 몸 탭 오른쪽 위 말풍선 · 설정 맨 위에서 들어온다.
+ * 의견 · 오류 보내기(12/14, 지인 테스트) — 홈 위 '의견' 버튼 · 설정에서 들어온다(12/23).
+ * 아래 '내가 보낸 의견'에서 보낸 것을 다시 보고, 운영자가 확인하기 전이면 고친다. 운영자 답글도 여기에 보인다.
  * 종류 · 글 · 사진(최대 4장, 스크린샷 권장)을 보내면 관리자 탭 › 테스터 의견에 모인다. 앱 버전 · 코드 푸시 · 기기는 저절로 붙는다.
  */
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -14,9 +15,9 @@ import { showAlert } from '../../src/utils/alert';
 import { useAuthStore } from '../../src/stores/authStore';
 import { usePhotoPicker } from '../../src/components/feedback/PhotoPicker';
 import {
-  FEEDBACK_MAX_PHOTOS, FEEDBACK_MAX_TEXT, sendFeedback, type FeedbackKind,
+  FEEDBACK_MAX_PHOTOS, FEEDBACK_MAX_TEXT, editMyFeedback, listMyFeedback, sendFeedback, type Feedback, type FeedbackKind,
 } from '../../src/services/feedback';
-import { t } from '../../src/i18n';
+import { fmtDate, t } from '../../src/i18n';
 
 const KINDS: { value: FeedbackKind; label: string; hint: string }[] = [
   { value: 'bug', label: '오류', hint: '멈춤 · 잘못된 숫자 · 안 눌림' },
@@ -27,7 +28,7 @@ const KINDS: { value: FeedbackKind; label: string; hint: string }[] = [
 
 export default function FeedbackScreen() {
   useThemeMode();
-  const goBack = useSafeBack('/tabs/my');
+  const goBack = useSafeBack('/tabs/home');
   const { from } = useLocalSearchParams<{ from?: string }>();
   const user = useAuthStore((st) => st.user);
   const picker = usePhotoPicker();
@@ -38,6 +39,10 @@ export default function FeedbackScreen() {
 
   const left = FEEDBACK_MAX_PHOTOS - photos.length;
   const canSend = text.trim().length >= 2 && !busy;
+  // 내가 보낸 의견 — 보내고 나면 다시 읽는다
+  const [mine, setMine] = useState<Feedback[] | null>(null);
+  const loadMine = useCallback(() => { listMyFeedback().then(setMine).catch(() => setMine((v) => v ?? [])); }, []);
+  useEffect(() => { loadMine(); }, [loadMine]);
 
   async function addPhotos() {
     if (busy || left <= 0) return;
@@ -59,9 +64,10 @@ export default function FeedbackScreen() {
     try {
       await sendFeedback({ kind, text, photos, where: typeof from === 'string' ? from : '', name: user?.displayName ?? '' });
       haptic.success();
-      showAlert('보냈어요', '고맙습니다. 확인하고 고쳐 둘게요.', [{ text: '확인', onPress: goBack }]);
+      showAlert('보냈어요', "고맙습니다. 확인하고 고쳐 둘게요. 보낸 글은 아래 '내가 보낸 의견'에서 다시 보고 고칠 수 있어요.");
       setText('');
       setPhotos([]);
+      loadMine();
     } catch {
       haptic.error();
       showAlert('보내지 못했어요', '연결을 확인하고 다시 보내 주세요. 쓴 글은 그대로 있어요.');
@@ -131,10 +137,15 @@ export default function FeedbackScreen() {
           )}
 
           <Text style={s.note}>
-            앱 버전 · 기기 종류 · 보낸 화면이 함께 전송돼요(문제를 다시 확인하려고). 보낸 내용은 운영자만 봅니다.
+            앱 버전 · 기기 종류 · 보낸 화면이 함께 전송돼요(문제를 다시 확인하려고). 보낸 내용은 나와 운영자만 봅니다.
           </Text>
 
           <PrimaryBtn label={busy === 'send' ? '보내는 중…' : '보내기'} loading={busy === 'send'} disabled={!canSend} onPress={send} style={s.send} />
+
+          <Text style={[s.label, { marginTop: 34 }]}>{t('내가 보낸 의견 {n}', { n: mine?.length ?? 0 })}</Text>
+          {mine === null ? <Text style={s.note}>불러오는 중</Text>
+            : mine.length === 0 ? <Text style={s.note}>아직 보낸 의견이 없어요. 보내면 여기에 모이고, 운영자 답글도 여기서 볼 수 있어요.</Text>
+            : mine.map((f) => <MineCard key={f.id} f={f} onSaved={loadMine} />)}
         </ScrollView>
       </KeyboardAvoidingView>
       {picker.element}
@@ -142,7 +153,105 @@ export default function FeedbackScreen() {
   );
 }
 
+const STATUS_TXT: Record<string, string> = { new: '보냄 · 확인 전', seen: '확인함', fixed: '고침' };
+
+/** 내가 보낸 의견 한 건 — 확인 전이면 종류 · 글을 고칠 수 있고, 확인 뒤에는 읽기만. 운영자 답글이 있으면 아래에 */
+function MineCard({ f, onSaved }: { f: Feedback; onSaved: () => void }) {
+  useThemeMode();
+  const st = f.status ?? 'new';
+  const [edit, setEdit] = useState(false);
+  const [kind, setKind] = useState<FeedbackKind>(f.kind);
+  const [text, setText] = useState(f.text);
+  const [busy, setBusy] = useState(false);
+  const label = KINDS.find((k) => k.value === f.kind)?.label ?? '기타';
+  async function save() {
+    if (busy || text.trim().length < 2) return;
+    setBusy(true);
+    try {
+      await editMyFeedback(f.id, { kind, text });
+      haptic.success();
+      setEdit(false);
+      onSaved();
+    } catch {
+      haptic.error();
+      showAlert('고치지 못했어요', '운영자가 이미 확인했거나 연결이 끊겼어요. 새 의견으로 보내 주세요.');
+      onSaved();
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <View style={s.mine}>
+      <View style={s.mineHead}>
+        <Text style={s.mineKind}>{t(label)}</Text>
+        <Text style={s.mineWhen}>{fmtDate(new Date(f.createdAt), { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })}{f.editedAt ? t(' · 고침') : ''}</Text>
+        {f.photos ? <Text style={s.mineWhen}>{t('사진 {n}장', { n: f.photos })}</Text> : null}
+        <View style={{ flex: 1 }} />
+        <Text style={[s.mineStatus, st !== 'new' && s.mineStatusOn]}>{t(STATUS_TXT[st] ?? '확인함')}</Text>
+      </View>
+      {edit ? (
+        <>
+          <View style={[s.kinds, { marginTop: 10 }]}>
+            {KINDS.map((k) => (
+              <PressableScale key={k.value} haptic="select" onPress={() => setKind(k.value)} style={[s.mineChip, kind === k.value && s.kindOn]}
+                accessibilityRole="radio" accessibilityState={{ selected: kind === k.value }}>
+                <Text style={[s.mineChipTxt, kind === k.value && s.kindTxtOn]}>{k.label}</Text>
+              </PressableScale>
+            ))}
+          </View>
+          <TextInput value={text} onChangeText={(v) => setText(v.slice(0, FEEDBACK_MAX_TEXT))} multiline textAlignVertical="top"
+            style={[s.input, { minHeight: 100, marginTop: 10 }]} accessibilityLabel={t('의견 고치기')} />
+          <View style={s.mineBtns}>
+            <PressableScale style={s.mineBtn} onPress={() => { setEdit(false); setKind(f.kind); setText(f.text); }} accessibilityRole="button">
+              <Text style={s.mineBtnTxt}>취소</Text>
+            </PressableScale>
+            <PressableScale style={[s.mineBtn, s.mineBtnOn]} onPress={save} disabled={busy || text.trim().length < 2} accessibilityRole="button">
+              <Text style={[s.mineBtnTxt, s.mineBtnTxtOn]}>{busy ? '저장 중…' : '저장'}</Text>
+            </PressableScale>
+          </View>
+        </>
+      ) : (
+        <>
+          <Text style={s.mineText}>{f.text}</Text>
+          {f.reply ? (
+            <View style={s.reply}>
+              <Text style={s.replyHead}>운영자 답글</Text>
+              <Text style={s.replyTxt}>{f.reply}</Text>
+            </View>
+          ) : null}
+          {st === 'new' ? (
+            <PressableScale style={s.mineEdit} hitSlop={8} onPress={() => setEdit(true)} accessibilityRole="button">
+              <Ionicons name="create-outline" size={14} color={colors.ink} />
+              <Text style={s.mineEditTxt}>고치기</Text>
+            </PressableScale>
+          ) : <Text style={s.mineLock}>운영자가 확인한 의견은 고칠 수 없어요. 더 할 말은 새 의견으로 보내 주세요.</Text>}
+        </>
+      )}
+    </View>
+  );
+}
+
 const s = themed(() => StyleSheet.create({
+  mine: { borderRadius: 18, padding: 14, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line, marginBottom: 10 },
+  mineHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  mineKind: { fontSize: 12.5, fontWeight: '800', color: colors.ink },
+  mineWhen: { fontSize: 11.5, color: colors.muted },
+  mineStatus: { fontSize: 11.5, fontWeight: '700', color: colors.muted },
+  mineStatusOn: { color: colors.ink },
+  mineText: { fontSize: 14, lineHeight: 21, color: colors.ink, marginTop: 8 },
+  mineEdit: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginTop: 10, borderWidth: 1, borderColor: colors.line2, borderRadius: 14, paddingHorizontal: 10, minHeight: 30 },
+  mineEditTxt: { fontSize: 12.5, fontWeight: '700', color: colors.ink },
+  mineLock: { fontSize: 11.5, color: colors.muted, marginTop: 10, lineHeight: 17 },
+  mineChip: { borderRadius: 14, paddingVertical: 7, paddingHorizontal: 12, backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line },
+  mineChipTxt: { fontSize: 12.5, fontWeight: '700', color: colors.ink },
+  mineBtns: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  mineBtn: { flex: 1, minHeight: 42, borderRadius: 14, borderWidth: 1, borderColor: colors.line2, alignItems: 'center', justifyContent: 'center' },
+  mineBtnOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  mineBtnTxt: { fontSize: 13.5, fontWeight: '700', color: colors.ink },
+  mineBtnTxtOn: { color: colors.bg },
+  reply: { marginTop: 10, borderRadius: 14, padding: 12, backgroundColor: colors.panel2 },
+  replyHead: { fontSize: 11.5, fontWeight: '800', color: colors.mid, marginBottom: 4 },
+  replyTxt: { fontSize: 13.5, lineHeight: 20, color: colors.ink },
   body: { paddingHorizontal: 20, paddingBottom: 48 },
   lead: { fontSize: 13.5, color: colors.mid, lineHeight: 21, marginTop: 4 },
   label: { fontSize: 12, fontWeight: '700', color: colors.muted, marginTop: 22, marginBottom: 10 },

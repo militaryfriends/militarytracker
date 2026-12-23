@@ -134,6 +134,12 @@ export default function HomeScreen() {
             {workoutDone ? t('{weekday}, 오늘 운동 끝', { weekday }) : `${weekday}, ${tr(day.name)}`}
           </Text>
         </View>
+        {/* 의견 · 오류 보내기 — 누구나 홈에서 바로(12/23, 예전엔 '내 몸' 탭 위에 있었다) */}
+        <PressableScale hitSlop={8} style={s.fbBtn} onPress={() => router.push('/profile/feedback?from=home' as never)}
+          accessibilityRole="button" accessibilityLabel={t('의견 · 오류 보내기')}>
+          <Ionicons name="chatbubble-ellipses-outline" size={20} color={colors.mid} />
+          <Text style={s.fbTxt}>의견</Text>
+        </PressableScale>
         <ThemeToggle />
       </View>
 
@@ -332,6 +338,8 @@ function TodayRow({ done = false, icon, title, sub, onPress }: {
 
 const s = themed(() => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
+  fbBtn: { minHeight: 40, paddingHorizontal: 10, borderRadius: 20, borderWidth: 1, borderColor: colors.line2, flexDirection: 'row', alignItems: 'center', gap: 5, marginRight: 8 },
+  fbTxt: { fontSize: 12.5, fontWeight: '700', color: colors.mid },
   topbar: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
     paddingLeft: 20, paddingRight: 10, paddingTop: 8, paddingBottom: 6, gap: 8,

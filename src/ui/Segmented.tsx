@@ -69,6 +69,7 @@ const s = themed(() => StyleSheet.create({
     backgroundColor: colors.panel3, borderWidth: 1, borderColor: colors.line2,
   },
   item: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  txt: { fontSize: 13.5, fontWeight: '600', color: colors.muted },
+  // 두 줄로 넘어가는 긴 글자('기기 설정 (한국어)')도 가운데로(12/23)
+  txt: { fontSize: 13.5, fontWeight: '600', color: colors.muted, textAlign: 'center', paddingHorizontal: 4 },
   txtOn: { color: colors.ink, fontWeight: '700' },
 }));

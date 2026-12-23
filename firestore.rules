@@ -74,7 +74,7 @@ service cloud.firestore {
         && p.weight is string && p.weight.size() <= 6
         && p.goal in ['muscle', 'cut', 'habit']
         && p.env in ['gym', 'home']
-        && p.days is int && p.days >= 2 && p.days <= 6
+        && p.days is int && p.days >= 1 && p.days <= 7
         && p.level is int && p.level >= 1 && p.level <= 3
         && p.food in ['convenience', 'self', 'family', 'out']
         && p.allergy is string && p.allergy.size() <= 200
@@ -254,9 +254,18 @@ service cloud.firestore {
                     && request.resource.data.app is map && request.resource.data.app.size() <= 10
                     && request.resource.data.createdAt is string && request.resource.data.createdAt.size() <= 40
                     && request.resource.data.status == 'new';
-      allow read, delete: if isAdmin();
-      allow update: if isAdmin()
-                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'note', 'updatedAt', 'updatedBy']);
+      // 본인도 자기 의견을 읽는다(12/23 '내가 보낸 의견' · 운영자 답글). 지우기는 관리자만
+      allow read: if isAdmin() || ownsExisting();
+      allow delete: if isAdmin();
+      // 관리자: 상태 · 메모 · 답글. 본인: 운영자가 확인하기 전(status 'new')에만 종류 · 글
+      allow update: if (isAdmin()
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'note', 'reply', 'repliedAt', 'updatedAt', 'updatedBy'])
+                      && (!('reply' in request.resource.data) || (request.resource.data.reply is string && request.resource.data.reply.size() <= 3000)))
+                    || (ownsExisting() && resource.data.status == 'new'
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['kind', 'text', 'editedAt'])
+                      && request.resource.data.kind in ['bug', 'ux', 'idea', 'etc']
+                      && request.resource.data.text is string && request.resource.data.text.size() >= 2 && request.resource.data.text.size() <= 2000
+                      && request.resource.data.editedAt is string && request.resource.data.editedAt.size() <= 40);
     }
     match /feedbackPhotos/{photoId} {
       allow create: if ownsIncoming()
@@ -266,7 +275,8 @@ service cloud.firestore {
                     && request.resource.data.n is int && request.resource.data.n >= 0 && request.resource.data.n < 4
                     && request.resource.data.data is string && request.resource.data.data.size() <= 700000
                     && request.resource.data.createdAt is string && request.resource.data.createdAt.size() <= 40;
-      allow read, delete: if isAdmin();
+      allow read: if isAdmin() || ownsExisting();
+      allow delete: if isAdmin();
     }
 
     // 코치 메모(12/14) — 회원이 대화에서 말한 사실 한 줄씩. 서버(aiCoach)만 더하고,

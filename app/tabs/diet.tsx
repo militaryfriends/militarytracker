@@ -1,8 +1,7 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import {
-  View, ScrollView, StyleSheet, ActivityIndicator,
+  View, ScrollView, StyleSheet, KeyboardAvoidingView, Platform,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
 import { Text } from '../../src/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -14,24 +13,17 @@ import { useAuthStore } from '../../src/stores/authStore';
 import { calcBodyStats, effectiveWeight, FOOD_LABEL, goalLabel } from '../../src/utils/body';
 import { generateDiet, SubscriptionRequired, QuotaExceeded } from '../../src/services/aiService';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
-import { ProLock, ProBadge } from '../../src/components/ProLock';
+import { ProBadge } from '../../src/components/ProLock';
 import { saveProfile } from '../../src/services/authService';
 import { localDate } from '../../src/services/workoutService';
 import { SourcesLink } from '../../src/components/SourcesLink';
 import { TabFade } from '../../src/components/TabBar';
-import { t, tr } from '../../src/i18n';
-import { deleteMeal, syncMeals } from '../../src/services/mealService';
-import type { MealRecord } from '../../src/types';
-
-/** 이 일수가 지나면 식단을 다시 구성하도록 권유한다 */
-const DIET_STALE_DAYS = 7;
-
-const daysSince = (iso?: string): number | null => {
-  if (!iso) return null;
-  const d = new Date(iso).getTime();
-  if (!Number.isFinite(d)) return null;
-  return Math.floor((Date.now() - d) / 86_400_000);
-};
+import { t } from '../../src/i18n';
+import { syncMeals } from '../../src/services/mealService';
+import { fmtDateKo } from '../../src/utils/stats';
+import { GoalCard } from '../../src/components/meal/GoalCard';
+import { MealLog } from '../../src/components/meal/MealLog';
+import { MyPlan } from '../../src/components/meal/MyPlan';
 
 export default function DietScreen() {
   useThemeMode();
@@ -55,11 +47,12 @@ export default function DietScreen() {
   const canPhoto = can('photo_meal');
   const meals = useAppStore((s) => s.meals);
   const setMeals = useAppStore((s) => s.setMeals);
-  const removeMeal = useAppStore((s) => s.removeMeal);
   const today = localDate();
-  const todayMeals = meals.filter((m) => m.date === today && m.userId === user?.uid);
-  const eaten = todayMeals.reduce((a, m) => a + m.kcal, 0);
-  const eatenP = todayMeals.reduce((a, m) => a + m.p, 0);
+  // 보고 있는 날 — 식단 기록의 날짜를 넘기면 위 하루 목표 카드도 그날 먹은 양으로 바뀐다(12/23)
+  const [date, setDate] = useState(today);
+  const dayMeals = meals.filter((m) => m.date === date && m.userId === user?.uid);
+  const eaten = dayMeals.reduce((a, m) => a + m.kcal, 0);
+  const eatenP = dayMeals.reduce((a, m) => a + m.p, 0);
 
   useFocusEffect(useCallback(() => {
     const uid = user?.uid;
@@ -69,23 +62,8 @@ export default function DietScreen() {
     return () => { live = false; };
   }, [user?.uid, setMeals]));
 
-  function askDelete(m: MealRecord) {
-    showAlert('이 기록을 지울까요?', t('{t} · {n}kcal', { t: m.t, n: m.kcal }), [
-      { text: '취소', style: 'cancel' },
-      {
-        text: '지우기', style: 'destructive',
-        onPress: () => {
-          removeMeal(m.createdAt);
-          deleteMeal(m).catch(() => showAlert('지우지 못했어요', '연결을 확인하고 다시 해 주세요.'));
-        },
-      },
-    ]);
-  }
-
   const st = calcBodyStats(profile, weights, bodyProject);
   const eff = effectiveWeight(profile, weights);
-  const age = daysSince(diet?.createdAt);
-  const stale = age !== null && age >= DIET_STALE_DAYS;
 
   async function genDiet() {
     if (!profile || dietLoading) return;
@@ -97,8 +75,8 @@ export default function DietScreen() {
     try {
       // 진행 중인 프로젝트가 있으면 서버가 지금 단계의 칼로리 · 끼니별 숫자를 정한다
       const next = await generateDiet(profile, st ?? undefined, bodyProject?.status === 'active' ? { projectId: bodyProject.id } : undefined);
-      if (next.src === 'AI' || !diet) setDiet({ ...next, createdAt: new Date().toISOString() });
-      else showAlert('연결 실패', '식단을 새로 구성하지 못했습니다. 기존 식단을 유지합니다.');
+      if (next.src === 'AI' || !diet?.meals.some((m) => m.m.trim())) setDiet({ ...next, createdAt: new Date().toISOString() });
+      else showAlert('연결 실패', '식단을 새로 채우지 못했습니다. 적어 둔 식단을 그대로 둡니다.');
     } catch (e) {
       // 화면을 띄워 둔 사이에 구독이 끝난 경우
       if (e instanceof SubscriptionRequired) router.push('/subscribe?f=ai_diet');
@@ -107,6 +85,17 @@ export default function DietScreen() {
     } finally {
       setDietLoading(false);
     }
+  }
+
+  /** AI 로 채우기 — 적어 둔 식단이 있으면 덮어쓰기 전에 한 번 묻는다 */
+  function askAi() {
+    if (!canDiet) { router.push('/subscribe?f=ai_diet'); return; }
+    if (diet?.meals.some((m) => m.m.trim())) {
+      showAlert('AI로 다시 채울까요?', '지금 적어 둔 내 식단이 새 구성으로 바뀌어요. 채운 뒤에도 끼니마다 고칠 수 있어요.', [
+        { text: '취소', style: 'cancel' },
+        { text: '다시 채우기', onPress: () => void genDiet() },
+      ]);
+    } else void genDiet();
   }
 
   async function applyTrendWeight() {
@@ -147,23 +136,27 @@ export default function DietScreen() {
         <Text style={s.meta} numberOfLines={1}>{st.tagline}</Text>
       </View>
 
-      <ScrollView style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false}>
-        {/* 계산 근거 — 숫자의 출처와 수정 경로 */}
-        <PressableScale scaleTo={PRESS_SCALE.card} style={s.basisCard} onPress={() => router.push('/profile/edit')}>
-          <View style={{ flex: 1 }}>
-            <Text style={s.basisLabel}>계산 기준</Text>
-            <Text style={s.basisMain}>{t('{weightUsed}kg · {height}cm · {age}세 · {goalLabel}', { weightUsed: st.weightUsed, height: profile.height, age: profile.age, goalLabel: goalLabel(profile, bodyProject) })}</Text>
-            <Text style={s.basisSub}>
-              {st.weightSrc === 'project'
-                ? '내 변화 프로젝트의 이번 달 예상 체중 기준 — 단계가 바뀌면 칼로리도 따라 바뀌어요'
-                : st.weightSrc === 'trend'
-                ? t('최근 체중 기록의 추세값 · 기준 {baseline}kg', { baseline: eff?.baseline })
-                : '내 정보에 저장된 기준 체중'}
-            </Text>
-          </View>
-          <Text style={s.basisChev}>›</Text>
-        </PressableScale>
-        <SourcesLink style={{ marginTop: -4, marginBottom: 8 }} />
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        {/* 하루 목표 — 고리 하나로(12/23). 계산식 · 계산 기준은 '계산 근거'를 눌러 펼친다 */}
+        <GoalCard st={st} eaten={eaten} eatenP={eatenP} logged={dayMeals.length > 0} dayLabel={date === today ? t('오늘') : fmtDateKo(date)}>
+          <Text style={s.tdeeTxt}>{t('유지 칼로리(TDEE) 약 {n}kcal · Mifflin-St Jeor × 활동계수 {activityFactor}(주 {days}일) · BMI {bmi} ({bodyType})', { n: Number(st.tdee).toLocaleString('ko-KR'), activityFactor: st.activityFactor, days: profile.days, bmi: st.bmi, bodyType: st.bodyType })}</Text>
+          <PressableScale scaleTo={PRESS_SCALE.card} style={s.basisCard} onPress={() => router.push('/profile/edit')}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.basisLabel}>계산 기준 · 누르면 고쳐요</Text>
+              <Text style={s.basisMain}>{t('{weightUsed}kg · {height}cm · {age}세 · {goalLabel}', { weightUsed: st.weightUsed, height: profile.height, age: profile.age, goalLabel: goalLabel(profile, bodyProject) })}</Text>
+              <Text style={s.basisSub}>
+                {st.weightSrc === 'project'
+                  ? '내 변화 프로젝트의 이번 달 예상 체중 기준 — 단계가 바뀌면 칼로리도 따라 바뀌어요'
+                  : st.weightSrc === 'trend'
+                  ? t('최근 체중 기록의 추세값 · 기준 {baseline}kg', { baseline: eff?.baseline })
+                  : '내 정보에 저장된 기준 체중'}
+              </Text>
+            </View>
+            <Text style={s.basisChev}>›</Text>
+          </PressableScale>
+          <SourcesLink style={{ marginBottom: 4 }} />
+        </GoalCard>
 
         {/* 기준 체중과 추세가 벌어졌을 때만 */}
         {eff?.shouldUpdate && (
@@ -177,113 +170,20 @@ export default function DietScreen() {
           </View>
         )}
 
-        <Text style={s.sectionLabel}>하루 목표</Text>
-        <View style={s.macroRow}>
-          <MacroCard value={st.kcal.toLocaleString()} unit="" label="목표 kcal" />
-          <MacroCard value={`${st.protein}`} unit="g" label="단백질" />
-          <MacroCard value={`${st.carb}`} unit="g" label="탄수화물" />
-          <MacroCard value={`${st.fat}`} unit="g" label="지방" />
-        </View>
-        {/* 계산 근거 — 감이 아니라 계산으로: 유지 칼로리 ± 목표 조정 = 하루 목표 */}
-        <View style={s.calcRow} accessible accessibilityLabel={t('유지 칼로리 {tdee}, 조정 {v}, 하루 목표 {n}킬로칼로리', { tdee: st.tdee, v: st.kcal - st.tdee, n: st.kcal })}>
-          <View style={s.calcCell}><Text style={s.calcNum}>{st.tdee.toLocaleString()}</Text><Text style={s.calcLabel}>유지 칼로리</Text></View>
-          <Text style={s.calcOp}>{st.kcal - st.tdee >= 0 ? '+' : '−'}</Text>
-          <View style={s.calcCell}><Text style={s.calcNum}>{Math.abs(st.kcal - st.tdee).toLocaleString()}</Text><Text style={s.calcLabel}>{st.kcal - st.tdee >= 0 ? '증량 조정' : '감량 조정'}</Text></View>
-          <Text style={s.calcOp}>=</Text>
-          <View style={s.calcCell}><Text style={[s.calcNum, s.calcHi]}>{st.kcal.toLocaleString()}</Text><Text style={s.calcLabel}>하루 목표</Text></View>
-        </View>
-        <Text style={s.tdeeTxt}>{t('유지 칼로리(TDEE) 약 {n}kcal · Mifflin-St Jeor × 활동계수 {activityFactor}(주 {days}일) · BMI {bmi} ({bodyType})', { n: Number(st.tdee).toLocaleString('ko-KR'), activityFactor: st.activityFactor, days: profile.days, bmi: st.bmi, bodyType: st.bodyType })}</Text>
-
-        {/* 오늘 먹은 것 — 사진으로 기록(맥스). 숫자는 서버 표로 계산한 추정값 */}
+        {/* 식단 기록 — 글 · 사진을 한 칸에서, 끼니 · 시각별로(12/23). 글로 적기는 누구나, 사진 읽기는 맥스 */}
         <View style={s.sectionRow}>
-          <Text style={s.sectionLabel}>오늘 먹은 것</Text>
-          {!canPhoto && <ProBadge style={{ marginBottom: 12 }} label="맥스" />}
+          <Text style={s.sectionLabel}>식단 기록</Text>
+          <Text style={s.sectionSub}>글로 적거나 사진으로 · 누르면 고쳐요</Text>
         </View>
-        {todayMeals.length > 0 && (
-          <View style={s.eatCard}>
-            <View style={s.eatHead}>
-              <Text style={s.eatNum}>{eaten.toLocaleString()}<Text style={s.eatOf}>{t(' / {n}kcal', { n: st.kcal.toLocaleString() })}</Text></Text>
-              <View style={s.estBadge}><Text style={s.estTxt}>추정</Text></View>
-            </View>
-            <Text style={s.eatSub}>
-              {eaten <= st.kcal
-                ? t('목표까지 약 {n}kcal 남았어요 · 단백질 {p}g / {pt}g', { n: (st.kcal - eaten).toLocaleString(), p: eatenP, pt: st.protein })
-                : t('목표보다 약 {n}kcal 더 먹었어요 · 단백질 {p}g / {pt}g', { n: (eaten - st.kcal).toLocaleString(), p: eatenP, pt: st.protein })}
-            </Text>
-            <View style={s.eatBar}><View style={[s.eatFill, { width: `${Math.min(100, Math.round((eaten / Math.max(1, st.kcal)) * 100))}%` }]} /></View>
-            {todayMeals.map((m) => (
-              <PressableScale key={m.createdAt} scaleTo={PRESS_SCALE.card} style={s.eatRow} onLongPress={() => askDelete(m)} onPress={() => askDelete(m)}
-                accessibilityRole="button" accessibilityHint={t('누르면 지울 수 있어요')}>
-                <Text style={s.eatT}>{m.t}</Text>
-                <Text style={s.eatItems} numberOfLines={1}>{m.items.map((i) => tr(i.n)).join(', ')}</Text>
-                <Text style={s.eatK}>{t('{n}kcal', { n: m.kcal.toLocaleString() })}</Text>
-              </PressableScale>
-            ))}
-          </View>
-        )}
-        <PressableScale scaleTo={PRESS_SCALE.card} style={s.photoBtn} onPress={() => router.push(canPhoto ? '/meal' : '/subscribe?f=photo_meal')}
-          accessibilityRole="button">
-          <Ionicons name="camera-outline" size={20} color={colors.ink} />
-          <View style={{ flex: 1 }}>
-            <Text style={s.linkTitle}>사진으로 기록</Text>
-            <Text style={s.linkSub}>{canPhoto ? t('찍으면 음식 · 양을 어림해 칼로리를 추정해요') : t('맥스 요금제 — 찍으면 칼로리를 추정해 기록해요')}</Text>
-          </View>
-          <Text style={s.basisChev}>›</Text>
-        </PressableScale>
+        {user ? <MealLog uid={user.uid} date={date} onDate={setDate} canPhoto={canPhoto} plan={diet} /> : null}
 
+        {/* 내 식단 — 평소 먹을 끼니. 직접 적고 고친다. AI 로 채우기는 구독 */}
         <View style={s.sectionRow}>
-          <Text style={s.sectionLabel}>하루 식단</Text>
+          <Text style={s.sectionLabel}>내 식단</Text>
           {!canDiet && <ProBadge style={{ marginBottom: 12 }} />}
-          <Text style={s.sectionSub}>{t('{FOOD_LABEL} 기준 {v} {v2}', { FOOD_LABEL: FOOD_LABEL[profile.food], v: diet?.src === 'AI' ? ' · AI 구성' : '', v2: age !== null ? t(' · {v} 구성', { v: age === 0 ? '오늘' : t('{age}일 전', { age }) }) : '' })}</Text>
+          <Text style={s.sectionSub}>{diet?.src === 'AI' ? t('{FOOD_LABEL} 기준 · AI가 채움 · 고칠 수 있어요', { FOOD_LABEL: FOOD_LABEL[profile.food] }) : '직접 적고 언제든 고쳐요'}</Text>
         </View>
-
-        {stale && (
-          <View style={s.staleBox}>
-            <Text style={s.staleTxt}>{t('{age}일 전에 만든 식단입니다. 체중이나 목표가 바뀌었다면 다시 구성하세요.', { age })}</Text>
-          </View>
-        )}
-
-        {diet ? (
-          <>
-            {diet.meals.map((m, i) => (
-              <View key={i} style={s.mealCard}>
-                <View style={s.mealTimeWrap}><Text style={s.mealTime}>{m.t}</Text></View>
-                <View style={s.mealBody}>
-                  <Text style={s.mealMenu}>{m.m}</Text>
-                  <Text style={s.mealKcal}>{m.k}</Text>
-                </View>
-              </View>
-            ))}
-            {diet.tip ? (
-              <View style={s.tipCard}><Text style={s.tipTxt}>{diet.tip}</Text></View>
-            ) : null}
-          </>
-        ) : canDiet ? (
-          <View style={s.emptyMeal}>
-            <Text style={s.emptyMealTxt}>{t('체형 · 목표 · 식사 환경에 맞는\n하루 식단을 구성합니다.')}</Text>
-          </View>
-        ) : (
-          <ProLock
-            feature="ai_diet"
-            desc={t('목표 {n}kcal · 단백질 {protein}g 에 맞춰 {FOOD_LABEL} 기준 하루 식단을 구성합니다.', { n: st.kcal, protein: st.protein, FOOD_LABEL: FOOD_LABEL[profile.food] })}
-          />
-        )}
-
-        {(canDiet || diet) && (
-          <PressableScale dimDisabled={false}
-            style={[s.genBtn, diet && !stale && s.genGhost, dietLoading && s.genOff]}
-            onPress={genDiet}
-            disabled={dietLoading}
-          >
-            {dietLoading ? (
-              <ActivityIndicator color={diet && !stale ? colors.mid : colors.bg} />
-            ) : (
-              <Text style={[s.genTxt, diet && !stale && s.genTxtGhost]}>
-                {diet ? '다시 구성' : '식단 생성'}
-              </Text>
-            )}
-          </PressableScale>
-        )}
+        <MyPlan plan={diet} onChange={setDiet} onAi={askAi} aiBusy={dietLoading} canAi={canDiet} />
 
         {/* 막다른 길 방지 — 다음 행동 */}
         <PressableScale scaleTo={PRESS_SCALE.card} style={s.linkRow} onPress={() => router.push('/tabs/coach')} accessibilityRole="button">
@@ -296,43 +196,14 @@ export default function DietScreen() {
 
         <Text style={s.notice}>일반적 영양 가이드이며 의학적 조언이 아닙니다.</Text>
       </ScrollView>
+      </KeyboardAvoidingView>
       <TabFade />
     </SafeAreaView>
   );
 }
 
-function MacroCard({ value, unit, label }: { value: string; unit: string; label: string }) {
-  useThemeMode();
-  return (
-    <View style={s.mbox} accessible accessibilityLabel={`${label} ${value}${unit}`}>
-      {/* 4열 타일에서 '2713kcal' 이 단어 중간에서 줄바꿈되던 것 — 한 줄로 고정하고 폭에 맞춰 줄인다 */}
-      <Text style={s.mboxVal} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
-        {value}<Text style={s.mboxUnit}>{unit}</Text>
-      </Text>
-      <Text style={s.mboxLabel} numberOfLines={1}>{label}</Text>
-    </View>
-  );
-}
-
 const s = themed(() => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  eatCard: { borderRadius: 22, padding: 16, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line, marginBottom: 10 },
-  eatHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  eatNum: { fontFamily: FONT.num, fontSize: 30, color: colors.ink },
-  eatOf: { fontFamily: FONT.num, fontSize: 18, color: colors.muted },
-  estBadge: { borderWidth: 1, borderColor: colors.line, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
-  estTxt: { fontSize: 10.5, fontWeight: '700', color: colors.mid },
-  eatSub: { fontSize: 12, color: colors.mid, marginTop: 2 },
-  eatBar: { height: 6, borderRadius: 3, backgroundColor: colors.panel2, marginTop: 10, marginBottom: 6, overflow: 'hidden' },
-  eatFill: { height: 6, borderRadius: 3, backgroundColor: colors.ink },
-  eatRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
-  eatT: { fontSize: 12, fontWeight: '700', color: colors.muted, width: 34 },
-  eatItems: { flex: 1, fontSize: 13.5, color: colors.ink },
-  eatK: { fontFamily: FONT.num, fontSize: 15, color: colors.ink },
-  photoBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 20, paddingVertical: 14, paddingHorizontal: 16,
-    backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line, marginBottom: 22,
-  },
   topbar: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
     paddingHorizontal: 20, paddingTop: 14, paddingBottom: 8,
@@ -362,7 +233,6 @@ const s = themed(() => StyleSheet.create({
     borderWidth: 1, borderColor: colors.goodLine, marginBottom: 10, gap: 10,
   },
   driftTxt: { fontSize: 12.5, color: colors.ink, lineHeight: 19 },
-  driftHi: { fontWeight: '800', color: colors.good },
   driftBtn: {
     alignSelf: 'flex-start', backgroundColor: colors.ink,
     borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8,
@@ -376,63 +246,7 @@ const s = themed(() => StyleSheet.create({
   sectionRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 8, flexWrap: 'wrap' },
   sectionSub: { fontSize: 11, color: colors.muted },
 
-  macroRow: { flexDirection: 'row', gap: 8, marginBottom: 10 },
-  mbox: {
-    flex: 1, backgroundColor: colors.panel, borderRadius: 20, padding: 14,
-    borderWidth: 1, borderColor: colors.line,
-  },
-  mboxVal: { fontSize: 19, fontWeight: '800', color: colors.ink, letterSpacing: -0.5 },
-  mboxUnit: { fontSize: 11, fontWeight: '600', color: colors.mid },
-  mboxLabel: { fontSize: 10, color: colors.muted, marginTop: 4 },
-  calcRow: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line, borderRadius: 12,
-    paddingVertical: 10, paddingHorizontal: 12, marginTop: 4, marginBottom: 8,
-  },
-  calcCell: { alignItems: 'center', flex: 1 },
-  calcNum: { fontSize: 18, color: colors.mid, fontFamily: FONT.num },
-  calcHi: { color: colors.ink, fontWeight: '700' },
-  calcLabel: { fontSize: 10, color: colors.muted, marginTop: 2 },
-  calcOp: { fontSize: 16, color: colors.muted, paddingHorizontal: 2 },
   tdeeTxt: { fontSize: 11, color: colors.muted, lineHeight: 17, marginBottom: 6 },
-
-  staleBox: {
-    backgroundColor: colors.panel2, borderRadius: 12, padding: 12,
-    borderWidth: 1, borderColor: colors.line2, marginBottom: 10,
-  },
-  staleTxt: { fontSize: 12, color: colors.mid, lineHeight: 18 },
-
-  mealCard: {
-    flexDirection: 'row', gap: 14,
-    backgroundColor: colors.panel, borderRadius: 20, padding: 16,
-    borderWidth: 1, borderColor: colors.line, marginBottom: 10,
-  },
-  mealTimeWrap: {
-    backgroundColor: colors.panel3, borderRadius: 10,
-    paddingHorizontal: 10, paddingVertical: 6, alignSelf: 'flex-start',
-  },
-  mealTime: { fontSize: 11, fontWeight: '700', color: colors.mid },
-  mealBody: { flex: 1 },
-  mealMenu: { fontSize: 14, fontWeight: '600', color: colors.ink, lineHeight: 20, marginBottom: 4 },
-  mealKcal: { fontSize: 11.5, color: colors.muted },
-
-  tipCard: {
-    backgroundColor: colors.panel2, borderRadius: 14, padding: 14,
-    borderWidth: 1, borderColor: colors.line, marginBottom: 14,
-  },
-  tipTxt: { fontSize: 13, color: colors.mid, lineHeight: 20 },
-
-  emptyMeal: {
-    backgroundColor: colors.panel, borderRadius: 20, padding: 28,
-    borderWidth: 1, borderColor: colors.line, alignItems: 'center', marginBottom: 14,
-  },
-  emptyMealTxt: { color: colors.muted, fontSize: 14, textAlign: 'center', lineHeight: 22 },
-
-  genBtn: { backgroundColor: colors.red, borderRadius: 26, paddingVertical: 15, alignItems: 'center' },
-  genGhost: { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.line2 },
-  genOff: { opacity: 0.4 },
-  genTxt: { color: colors.onRed, fontSize: 15, fontWeight: '700' },
-  genTxtGhost: { color: colors.mid },
 
   linkRow: {
     flexDirection: 'row', alignItems: 'center', gap: 10,

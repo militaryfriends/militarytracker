@@ -120,7 +120,7 @@ export function sanitizeInput(raw: unknown): AnalysisInput {
   if (weightKg === null) throw bad('weightKg');
   const level = d.level === 1 || d.level === 2 || d.level === 3 ? d.level : null;
   if (!level) throw bad('level');
-  const days = num(d.days, 2, 6);
+  const days = num(d.days, 1, 7);
   if (days === null || !Number.isInteger(days)) throw bad('days');
   const env = d.env === 'gym' || d.env === 'home' ? d.env : null;
   if (!env) throw bad('env');

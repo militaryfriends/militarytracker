@@ -14,7 +14,6 @@ import { ProjectGridCard } from './ProjectCard';
 import { kg } from './format';
 import { t } from '../../i18n';
 
-type Mode = 'kg' | 'months';
 /** 날짜 칩은 3개월부터 — 감량 + 고정 3개월이 붙어 어떤 목표도 6개월 아래 프로젝트가 되지 않는다(대표 결정 "전부 최소 6개월") */
 const MONTH_CHIPS = [3, 6, 9, 12] as const;
 
@@ -40,21 +39,20 @@ export function TargetPanel({
 }) {
   useThemeMode();
   const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState<Mode>('kg');
   const [kgText, setKgText] = useState('');
   const [months, setMonths] = useState<number | null>(null);
   const w0 = analysis.input.weightKg;
 
+  // 몸무게와 기간을 한 화면에서 같이 정한다(12/23) — 예전엔 '몸무게로 / 기간으로' 버튼으로 오가며 하나만 정했다.
+  // 하나만 넣어도 계산하고, 둘 다 넣으면 그 기간 안에서 그 몸무게까지(planTarget 이 원래 둘 다 받는다)
   const ask = useMemo<TargetAsk | null>(() => {
-    if (mode === 'kg') {
-      const v = Number(kgText.replace(',', '.'));
-      if (!Number.isFinite(v) || v < 30 || v > 250) return null;
-      return { kg: v };
-    }
-    return months ? { months } : null;
-  }, [mode, kgText, months]);
+    const v = Number(kgText.replace(',', '.'));
+    const kgOk = kgText.trim() !== '' && Number.isFinite(v) && v >= 30 && v <= 250;
+    if (!kgOk && !months) return null;
+    return { ...(kgOk ? { kg: v } : {}), ...(months ? { months } : {}) };
+  }, [kgText, months]);
   const plan = useMemo(() => (ask ? targetPlanOf(analysis, ask) : null), [analysis, ask]);
-  const same = mode === 'kg' && ask && !plan;
+  const same = !!ask?.kg && !plan;
 
   // 고른 뒤 무게 · 기간을 바꾸면 고른 것도 따라간다 — 화면엔 새 목표가 '선택됨'인데 시작 버튼은 옛 목표로 가던 문제(11/27 밤 점검)
   const cb = useRef({ onPick, onClear });
@@ -71,7 +69,7 @@ export function TargetPanel({
     return (
       <PressableScale style={s.openBtn} onPress={() => setOpen(true)} disabled={disabled} accessibilityRole="button" accessibilityLabel={t('내 목표로 정하기')}>
         <Text style={s.openTitle}>내 목표로 정하기</Text>
-        <Text style={s.openSub}>"10kg 빼고 싶어요" · "3개월 뒤 결혼식" — 원하는 만큼 정하면 현실적인 기간을 계산해요</Text>
+        <Text style={s.openSub}>"10kg 빼고 싶어요" · "3개월 뒤 결혼식" — 몸무게와 기간을 정하면 현실적인 길을 계산해요</Text>
       </PressableScale>
     );
   }
@@ -79,43 +77,36 @@ export function TargetPanel({
   return (
     <View style={[s.box, selected && s.boxOn]}>
       <Text style={s.head}>내 목표로 정하기</Text>
-      <View style={s.seg} accessibilityRole="tablist">
-        {([['kg', '몸무게로'], ['months', '기간으로']] as const).map(([m, label]) => (
-          <PressableScale key={m} style={[s.segBtn, mode === m && s.segOn]} onPress={() => setMode(m)}
-            accessibilityRole="tab" accessibilityState={{ selected: mode === m }}>
-            <Text style={[s.segTxt, mode === m && s.segTxtOn]}>{label}</Text>
-          </PressableScale>
-        ))}
+      <Text style={s.q}>목표 몸무게</Text>
+      <View style={s.row}>
+        <TextInput
+          style={s.input}
+          value={kgText}
+          onChangeText={setKgText}
+          placeholder={`${Math.round(w0 - 5)}`}
+          placeholderTextColor={colors.placeholder}
+          keyboardType="decimal-pad"
+          maxLength={5}
+          accessibilityLabel={t('목표 몸무게 (kg)')}
+        />
+        <Text style={s.unit}>kg</Text>
+        <Text style={s.now}>{t('지금 {kg}kg', { kg: kg(w0) })}</Text>
       </View>
 
-      {mode === 'kg' ? (
-        <View style={s.row}>
-          <TextInput
-            style={s.input}
-            value={kgText}
-            onChangeText={setKgText}
-            placeholder={`${Math.round(w0 - 5)}`}
-            placeholderTextColor={colors.placeholder}
-            keyboardType="decimal-pad"
-            maxLength={5}
-            accessibilityLabel={t('목표 몸무게 (kg)')}
-          />
-          <Text style={s.unit}>kg</Text>
-          <Text style={s.now}>{t('지금 {kg}kg', { kg: kg(w0) })}</Text>
-        </View>
-      ) : (
-        <>
-          <Text style={s.q}>그날까지 남은 기간</Text>
-          <View style={s.chips}>
-            {MONTH_CHIPS.map((m) => (
-              <PressableScale key={m} style={[s.chip, months === m && s.chipOn]} onPress={() => setMonths(m)}
-                accessibilityRole="button" accessibilityState={{ selected: months === m }}>
-                <Text style={[s.chipTxt, months === m && s.chipTxtOn]}>{t('{m}개월', { m })}</Text>
-              </PressableScale>
-            ))}
-          </View>
-        </>
-      )}
+      <Text style={s.q}>언제까지</Text>
+      <View style={s.chips}>
+        {MONTH_CHIPS.map((m) => (
+          <PressableScale key={m} style={[s.chip, months === m && s.chipOn]} onPress={() => setMonths(months === m ? null : m)}
+            accessibilityRole="button" accessibilityState={{ selected: months === m }}>
+            <Text style={[s.chipTxt, months === m && s.chipTxtOn]}>{t('{m}개월', { m })}</Text>
+          </PressableScale>
+        ))}
+        <PressableScale style={[s.chip, months === null && s.chipOn]} onPress={() => setMonths(null)}
+          accessibilityRole="button" accessibilityState={{ selected: months === null }}>
+          <Text style={[s.chipTxt, months === null && s.chipTxtOn]}>기한 없음</Text>
+        </PressableScale>
+      </View>
+      {!ask ? <Text style={s.note}>몸무게나 기간 중 하나만 정해도 계산해요. 둘 다 정하면 그 기간 안에 갈 수 있는 만큼을 보여 드려요.</Text> : null}
 
       {same ? <Text style={s.cap}>지금 몸무게와 같아요. 몸무게 대신 아래 카드의 몸 모양을 골라 보세요.</Text> : null}
       {plan ? (
@@ -156,14 +147,14 @@ const s = themed(() => StyleSheet.create({
   segOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   segTxt: { fontSize: 13, fontWeight: '700', color: colors.mid },
   segTxtOn: { color: colors.bg },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
   input: {
     flex: 1, minWidth: 0, backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line2, borderRadius: 10,
     paddingHorizontal: 14, paddingVertical: 12, fontSize: 22, fontWeight: '700', color: colors.ink,
   },
   unit: { fontSize: 16, fontWeight: '700', color: colors.mid },
   now: { fontSize: 12, color: colors.muted, marginLeft: 4 },
-  q: { fontSize: 12.5, color: colors.mid, marginTop: 12, fontWeight: '600' },
+  q: { fontSize: 12.5, color: colors.mid, marginTop: 14, fontWeight: '700' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
   chip: { paddingHorizontal: 12, minHeight: 36, borderRadius: 999, justifyContent: 'center', backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line },
   chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },

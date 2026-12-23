@@ -237,7 +237,12 @@ export default function CoachScreen() {
               <Text style={s.clearTxt}>기억</Text>
             </PressableScale>
             {chat.length ? (
-              <PressableScale onPress={clearChat} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('대화 지우기')}>
+              <PressableScale hitSlop={10} accessibilityRole="button" accessibilityLabel={t('대화 지우기')}
+                // 바로 지우지 않고 한 번 묻는다(12/23) — 되돌릴 수 없다. 코치가 기억하는 것(아픈 곳 등)은 그대로 남는다
+                onPress={() => showAlert('대화를 지울까요?', '이 화면의 대화가 모두 지워지고 되돌릴 수 없어요. 코치가 기억하는 것은 그대로 남아요.', [
+                  { text: '취소', style: 'cancel' },
+                  { text: '지우기', style: 'destructive', onPress: clearChat },
+                ])}>
                 <Text style={s.clearTxt}>지우기</Text>
               </PressableScale>
             ) : null}

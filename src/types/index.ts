@@ -82,7 +82,7 @@ export interface UserProfile {
   weight: string;
   goal: Goal;
   env: Place;
-  days: 2 | 3 | 4 | 5 | 6;
+  days: 1 | 2 | 3 | 4 | 5 | 6 | 7;
   level: Level;
   food: FoodEnv;
   allergy: string;

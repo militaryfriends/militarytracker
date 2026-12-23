@@ -45,7 +45,7 @@ import { knowFor, stepFor, warnFor } from './coach/know';
 import { systemFor, buildTurn, STOP, PROMPT_VERSION, STATIC_NUMBERS } from './coach/prompt';
 import { coachRequest } from './coach/model';
 import {
-  PHOTO_SCHEMA, PHOTO_SYSTEM, PHOTO_MAX_B64, PHOTO_TYPES, normalizePhoto, relookupItem, sumPhoto, type PhotoItem,
+  PHOTO_SCHEMA, PHOTO_SYSTEM, PHOTO_MAX_B64, PHOTO_TYPES, normalizePhoto, relookupItem, sumPhoto, textItem, type PhotoItem,
 } from './photoMeal';
 import { allowedNumbers } from './coach/validate';
 
@@ -316,7 +316,7 @@ const FOCUS_LABEL: Record<string, string> = {
 function sanitizeSlots(raw: unknown, catalog: string): { name: string; focus: string; slots: string[][] }[] | null {
   if (!Array.isArray(raw)) return null;
   const known = new Set(catalog.split('\n').map((l) => l.split('|')[0]));
-  const days = raw.slice(0, 6).map((d) => {
+  const days = raw.slice(0, 7).map((d) => {
     const x = (d ?? {}) as { name?: unknown; focus?: unknown; slots?: unknown };
     const slots = (Array.isArray(x.slots) ? x.slots : []).slice(0, 7)
       .map((sl) => (Array.isArray(sl) ? sl : []).filter((id): id is string => typeof id === 'string' && ID_RE.test(id) && known.has(id)).slice(0, 6))
@@ -369,7 +369,7 @@ function normalizePlanOut(raw: unknown, maxDays: number): PlanOut {
 async function projectPlanHead(uid: string, projectId: unknown): Promise<{ head: string[]; days: number }> {
   const { data: pj } = await loadActiveProject(uid, projectId);
   const i = pj.input;
-  const days = Math.min(6, Math.max(2, int(i.days, 3)));
+  const days = Math.min(7, Math.max(1, int(i.days, 3)));
   const month = monthsElapsed(pj.startedAt);
   const now = expectedPoint(pj.track, pj.trackOffset, month);
   return {
@@ -413,7 +413,7 @@ export const aiPlan = onCall(
         muscle: '린매스업', cut: '근육 유지 감량', habit: '운동 습관 만들기',
         cut_fast: '최대 감량', leanmass: '린매스업', bulk: '벌크업',
       };
-      days = Math.min(6, Math.max(2, int(p.days, 3)));
+      days = Math.min(7, Math.max(1, int(p.days, 3)));
       perDay = p.goal === 'habit' ? 3 : 5;
       head = [
         `사용자: ${p.sex === 'male' ? '남' : '여'} ${int(p.age, 25)}세 / ${int(p.height, 170)}cm ${int(p.weight, 70)}kg`,
@@ -616,6 +616,8 @@ interface CoachReq {
   photo?: { data?: unknown; type?: unknown };
   /** 사진으로 기록 확인 카드에서 이름 · 양을 고친 항목 — AI 없이 표로 다시 계산 */
   mealLookup?: unknown[];
+  /** 글로 기록(12/23) — 음식 이름 줄들('김치찌개', '계란 2개') */
+  mealText?: unknown[];
 }
 
 /**
@@ -623,13 +625,16 @@ interface CoachReq {
  * 맥스만(requirePro 'photo_meal'), 한도 'photo'(하루 10장). 음식이 안 보이면 한도를 돌려준다.
  */
 async function photoMeal(req: CallableRequest<CoachReq>) {
-  const acc = await requirePro(req, 'photo_meal');
-
-  // 고친 항목 다시 계산 — AI 를 부르지 않으니 한도도 안 쓴다
-  if (Array.isArray(req.data?.mealLookup)) {
-    const items = req.data.mealLookup.slice(0, 12).map(relookupItem).filter((x): x is PhotoItem => !!x);
+  // 글로 기록 · 고친 항목 다시 계산(12/23) — AI 를 부르지 않고 표만 본다. 한도도 안 쓰고, 맥스가 아니어도 로그인만 있으면 된다
+  // (식단 탭에서 사진 없이 글로 적는 기록은 누구나 쓴다. 사진 읽기만 맥스)
+  if (Array.isArray(req.data?.mealText) || Array.isArray(req.data?.mealLookup)) {
+    if (!req.auth?.uid) throw new HttpsError('unauthenticated', '로그인이 필요합니다.');
+    const items = Array.isArray(req.data?.mealText)
+      ? req.data.mealText.slice(0, 12).map(textItem).filter((x): x is PhotoItem => !!x)
+      : (req.data.mealLookup ?? []).slice(0, 12).map(relookupItem).filter((x): x is PhotoItem => !!x);
     return { photo: { food: items.length > 0, items, ...sumPhoto(items) } };
   }
+  const acc = await requirePro(req, 'photo_meal');
 
   const type = String(req.data?.photo?.type ?? '');
   const data = typeof req.data?.photo?.data === 'string' ? req.data.photo.data.replace(/^data:[^,]*,/, '') : '';
@@ -709,7 +714,7 @@ export const aiCoach = onCall(
   // 512MiB(12/19): 사진으로 기록의 공식 음식표(foodDb.json.gz)를 처음 읽을 때 +45MB 정도 쓴다 — 256MiB 는 여유가 적다
   { secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 60, memory: '512MiB' },
   async (req: CallableRequest<CoachReq>) => {
-    if (req.data?.photo || req.data?.mealLookup) return photoMeal(req);
+    if (req.data?.photo || req.data?.mealLookup || req.data?.mealText) return photoMeal(req);
     const acc = await requirePro(req, 'ai_coach');
     // 답 언어(2026-12-05 다국어) — 앱이 고른 언어. 프롬프트 본체는 한국어 그대로, 답만 영어(coach/en.ts)
     const lang: Lang = langOf(req.data?.lang);

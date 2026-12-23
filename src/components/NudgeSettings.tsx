@@ -58,7 +58,7 @@ export function NudgeSettings() {
     // 직접 켰을 때만 알림 권한을 묻는다
     if (on) void scheduleWorkoutTimes(lastAt, undefined, true).then(refreshPerm);
   };
-  // 알림 미리 보기 — 10초 뒤 한 번
+  // 알림 미리 보기 — 5초 뒤 한 번
   const [preview, setPreview] = useState<'idle' | 'ok' | 'denied'>('idle');
   const tryPreview = async () => {
     const r = await previewNotice();
@@ -145,9 +145,9 @@ export function NudgeSettings() {
             <Text style={s.previewTxt}>알림 미리 보기</Text>
           </PressableScale>
           <Text style={[s.subHint, { flex: 1, marginTop: 0 }]}>
-            {preview === 'ok' ? '10초 뒤에 알림이 와요. 홈 화면으로 나가서 기다려 보세요.'
+            {preview === 'ok' ? '5초 뒤에 알림이 와요. 홈 화면으로 나가서 기다려 보세요.'
               : preview === 'denied' ? '알림이 꺼져 있어요. 폰 설정 › 알림에서 밀리터리트래커를 켜 주세요.'
-              : '실제로 어떻게 오는지 10초 뒤에 한 번 보내 드려요.'}
+              : '실제로 어떻게 오는지 5초 뒤에 한 번 보내 드려요.'}
           </Text>
         </View>
       )}

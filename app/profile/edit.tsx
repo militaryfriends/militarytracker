@@ -14,6 +14,7 @@ import { recordProfileWeight } from '../../src/services/profileWeight';
 import { buildLocalPlan } from '../../src/utils/planner';
 import { kitSummary } from '../../src/data/equipment';
 import { EquipPicker, defaultEquip, equipFits } from '../../src/components/onboard/EquipPicker';
+import { DaysPicker } from '../../src/components/onboard/DaysPicker';
 import { calcBodyStats, effectiveWeight, validateProfile } from '../../src/utils/body';
 import { UserProfile } from '../../src/types';
 import { STRATEGIES, STRATEGY, legacyGoalOf, strategyOfGoal } from '../../src/utils/projection';
@@ -23,6 +24,8 @@ import { addonSkip } from '../../src/utils/addonFilter';
 import { addonSource } from '../../src/data/routines';
 import { useOnboardDraft } from '../../src/stores/onboardDraft';
 import { t } from '../../src/i18n';
+import { analyzeBody } from '../../src/utils/bodyAnalysis';
+import { saveAnalysis, toAnalysis } from '../../src/services/bodyService';
 
 export default function ProfileEditScreen() {
   useThemeMode();
@@ -36,6 +39,8 @@ export default function ProfileEditScreen() {
   const setProfile = useAppStore((s) => s.setProfile);
   const plan = useAppStore((s) => s.plan);
   const setPlan = useAppStore((s) => s.setPlan);
+  const analysis = useAppStore((s) => s.analysis);
+  const setAnalysis = useAppStore((s) => s.setAnalysis);
   const [p, setP] = useState<UserProfile | null>(profile);
   const [saving, setSaving] = useState(false);
   // 사용자가 손댄 뒤에만 '바뀜'으로 본다 — 화면을 연 뒤 서버 프로필이 늦게 도착하면 아무것도 안 건드렸는데
@@ -102,6 +107,41 @@ export default function ProfileEditScreen() {
     ]);
   }
 
+  /**
+   * 몸 계산에 쓰는 값(성별 · 나이 · 키 · 체중 · 허리 · 경력 · 일수)이 바뀌면 저장된 계산도 새 값으로 다시 낸다(12/23).
+   * 예전엔 여기서 키를 160 → 180 으로 고쳐도 '목표 몸 4가지'가 옛 키로 계산한 추천(감량)을 그대로 보여 줬다 — 카드는 저장된 계산의 입력으로 그린다.
+   * 진행 중인 프로젝트가 있으면 건드리지 않는다(프로젝트는 시작할 때의 몸으로 서버가 따라간다) → 'project' 를 돌려 안내만 한다.
+   * 돌려주는 값: 추천이 바뀌었으면 새 추천 이름, 진행 중 프로젝트면 'project', 아니면 null
+   */
+  function refreshAnalysis(prev: UserProfile, next: UserProfile): string | null {
+    if (!user || !analysis) return null;
+    const bodyKeys = ['sex', 'age', 'height', 'weight', 'waistCm'] as const;
+    const bodyChanged = bodyKeys.some((k) => String(prev[k] ?? '') !== String(next[k] ?? ''));
+    const anyChanged = bodyChanged || prev.level !== next.level || prev.days !== next.days || prev.env !== next.env || prev.food !== next.food;
+    if (!anyChanged) return null;
+    if (bodyProject && (bodyProject.status === 'active' || bodyProject.status === 'paused')) return bodyChanged ? 'project' : null;
+    try {
+      const { waistCm: _w, ...rest } = analysis.input;
+      const input = {
+        ...rest, sex: next.sex, age: Number(next.age), heightCm: Number(next.height), weightKg: Number(next.weight),
+        ...(next.waistCm ? { waistCm: Number(next.waistCm) } : {}),
+        level: next.level, days: next.days, env: next.env, food: next.food,
+      };
+      const before = analyzeBody(analysis.input).projects.find((c) => c.recommended);
+      const core = analyzeBody(input);
+      const after = core.projects.find((c) => c.recommended);
+      const a = { ...toAnalysis(user.uid, core), decision: analysis.decision };
+      setAnalysis({ ...a, pending: true });
+      saveAnalysis(a).then((ok) => {
+        const cur = useAppStore.getState().analysis;
+        if (ok && cur?.id === a.id) { const { pending: _p, ...clean } = cur; setAnalysis(clean); }
+      }).catch(() => {});
+      return bodyChanged && after && before?.strategy !== after.strategy ? after.name : null;
+    } catch {
+      return null;
+    }
+  }
+
   async function handleSave() {
     if (!user || !p) return;
     const problem = fieldError ?? equipError;
@@ -114,11 +154,28 @@ export default function ProfileEditScreen() {
       // 체중을 고쳤으면 체중 기록에도 — 안 그러면 계산은 옛 기록 추세로 남는다
       if (profile && Number(profile.weight) !== Number(p.weight)) recordProfileWeight(user.uid, p);
       touched.current = false;
-      // 장소 · 기구가 바뀌었으면 지금 루틴을 새 기구에 맞출지 묻는다(없는 기구 종목이 루틴에 남지 않게)
+      const recNote = profile ? refreshAnalysis(profile, p) : null;
+      // 다 끝나고 나갈 때 — 추천 목표가 바뀌었거나 진행 중 프로젝트가 옛 몸 기준이면 한 번 알린다
+      const leave = () => {
+        if (recNote === 'project') {
+          showAlert('프로젝트는 시작할 때 몸 기준이에요', '진행 중인 프로젝트의 목표 · 식단은 시작할 때 넣은 몸으로 계속돼요. 새 정보로 다시 계산하려면 내 몸을 다시 계산해 주세요.', [
+            { text: '확인', style: 'cancel', onPress: () => router.back() },
+            { text: '다시 계산하기', onPress: () => router.replace('/project/new') },
+          ]);
+        } else if (recNote) {
+          showAlert('추천 목표가 바뀌었어요', t("바뀐 몸 정보로 다시 계산했어요. 지금 몸에는 '{name}'을 추천해요.", { name: recNote }), [
+            { text: '확인', style: 'cancel', onPress: () => router.back() },
+            { text: '목표 몸 4가지 보기', onPress: () => router.replace('/project?redo=1') },
+          ]);
+        } else router.back();
+      };
+      // 장소 · 기구 · 주 운동 일수 · 경력이 바뀌었으면 지금 루틴을 새 값에 맞출지 묻는다(없는 기구 종목이 남거나, 주 5일로 바꿨는데 3일 루틴이 남지 않게)
       const kitChanged = profile && (profile.env !== p.env || kitSummary(profile) !== kitSummary(p));
-      if (kitChanged && plan) {
-        showAlert('루틴도 바꿀까요?', t('{kitSummary} 기준으로 운동 루틴을 다시 짭니다. 지금 루틴은 되돌릴 수 없어요.{v}', { kitSummary: kitSummary(p), v: plan.days.some((d) => (d.addons ?? []).length) ? ' 붙여 둔 부위 집중 묶음은 새 기구로 할 수 있는 것만 옮겨요.' : '' }), [
-          { text: '나중에', style: 'cancel', onPress: () => router.back() },
+      const splitChanged = profile && (profile.days !== p.days || profile.level !== p.level);
+      if ((kitChanged || splitChanged) && plan) {
+        const basis = kitChanged ? kitSummary(p) : t('주 {d}일', { d: p.days });
+        showAlert('루틴도 바꿀까요?', t('{kitSummary} 기준으로 운동 루틴을 다시 짭니다. 지금 루틴은 되돌릴 수 없어요.{v}', { kitSummary: basis, v: plan.days.some((d) => (d.addons ?? []).length) ? ' 붙여 둔 부위 집중 묶음은 새 기구로 할 수 있는 것만 옮겨요.' : '' }), [
+          { text: '나중에', style: 'cancel', onPress: leave },
           {
             text: '다시 짜기',
             onPress: async () => {
@@ -130,14 +187,14 @@ export default function ProfileEditScreen() {
               } catch {
                 showAlert('오류', '루틴을 바꾸지 못했어요. 운동 탭에서 다시 구성해 주세요.');
               }
-              router.back();
+              leave();
             },
           },
         ]);
         return;
       }
-      // 저장했으면 바로 돌아간다 — 확인 버튼을 한 번 더 누르게 하지 않는다
-      router.back();
+      // 저장했으면 바로 돌아간다 — 확인 버튼을 한 번 더 누르게 하지 않는다(알릴 것이 있을 때만 한 번 묻는다)
+      leave();
     } catch {
       showAlert('오류', '저장에 실패했습니다. 잠시 후 다시 시도해주세요.');
     } finally {
@@ -217,13 +274,7 @@ export default function ProfileEditScreen() {
           {equipError && changed ? <Text style={s.errTxt}>{equipError}</Text> : null}
 
           <Text style={s.label}>주당 운동 일수</Text>
-          <View style={[s.chipRow, { flexWrap: 'nowrap' }]}>
-            {([2, 3, 4, 5, 6] as const).map((d) => (
-              <PressableScale haptic="select" key={d} style={[s.chip, { flex: 1, paddingHorizontal: 0, alignItems: 'center' }, p.days === d && s.chipOn]} onPress={() => update('days', d)}>
-                <Text style={[s.chipTxt, p.days === d && s.chipOnTxt]} numberOfLines={1} maxFontSizeMultiplier={1.2}>{t('주 {d}일', { d })}</Text>
-              </PressableScale>
-            ))}
-          </View>
+          <DaysPicker value={p.days} onChange={(d) => update('days', d)} />
 
           <Text style={s.label}>운동 경력</Text>
           <View style={s.chipRow}>
