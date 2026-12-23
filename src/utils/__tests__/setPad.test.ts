@@ -5,7 +5,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  PAD_MIN_MEDIA, nextCell, padMediaSize, padPress, padStep, padSteps, padTidy, setHint, type PadKey, type PadSet,
+  PAD_MIN_MEDIA, nextCell, padMediaSize, padPress, padStep, padSteps, padTidy, setHint, wheelIdx, wheelSpec, wheelVal,
+  type PadKey, type PadSet,
 } from '../setPad';
 import { sessionBackAction } from '../sessionBack';
 
@@ -153,9 +154,48 @@ test('안드로이드 뒤로 가기 — 고르기 시트 → 숫자판 → 저�
   assert.equal(sessionBackAction({ picker: false, saving: false }), 'askClose');
 });
 
+test('굴림자 눈금 — 종목 기구와 칸에 맞춘 걸음', () => {
+  // 바벨 · 머신 · 케이블: 2.5kg 씩 400kg 까지, 10kg 마다 숫자
+  for (const eq of [['bb'], ['mc'], ['cb', 'mc'], ['bb', 'db'], ['sm'], undefined, []]) {
+    const sp = wheelSpec('w', false, eq);
+    assert.equal(sp.step, 2.5);
+    assert.equal(wheelVal(sp.count - 1, sp), '400');
+    assert.equal(sp.major * sp.step, 10);
+  }
+  // 덤벨만: 0.5kg 씩 100kg 까지(7.5 · 12.5kg 가 눈금에 있다), 5kg 마다 숫자
+  const db = wheelSpec('w', false, ['db']);
+  assert.equal(db.step, 0.5);
+  assert.equal(wheelVal(db.count - 1, db), '100');
+  assert.equal(wheelVal(wheelIdx(12.5, db), db), '12.5');
+  assert.equal(wheelVal(wheelIdx(7, db), db), '7');
+  // 횟수 1회씩 100회, 버티기 5초씩 10분
+  const r = wheelSpec('r', false, ['bb']);
+  assert.deepEqual([r.step, wheelVal(r.count - 1, r)], [1, '100']);
+  const t = wheelSpec('r', true, ['bw']);
+  assert.deepEqual([t.step, wheelVal(t.count - 1, t), t.major * t.step], [5, '600', 30]);
+});
+
+test('굴림자 눈금 번호 ↔ 값 — 눈금 사이 값은 가까운 눈금, 범위 밖은 끝 눈금, 끝자리 오차 없음', () => {
+  const sp = wheelSpec('w', false, ['bb']);
+  assert.equal(wheelIdx(80, sp), 32);
+  assert.equal(wheelVal(32, sp), '80');
+  assert.equal(wheelVal(25, sp), '62.5');
+  assert.equal(wheelIdx(77, sp), 31); // 77 → 가장 가까운 77.5 눈금(굴리기 전에는 값을 바꾸지 않는다 — SetWheel)
+  assert.equal(wheelIdx(0, sp), 0);
+  assert.equal(wheelIdx(-5, sp), 0);
+  assert.equal(wheelIdx(999, sp), sp.count - 1);
+  assert.equal(wheelIdx(NaN, sp), 0);
+  assert.equal(wheelVal(-3, sp), '0');
+  const db = wheelSpec('w', false, ['db']);
+  for (let i = 0; i < db.count; i++) assert.match(wheelVal(i, db), /^\d+(\.5)?$/);
+});
+
 test('운동 화면은 세트 칸에 시스템 키보드를 쓰지 않는다 — 입력칸(TextInput)은 종목 찾기 하나뿐', () => {
   const src = readFileSync('src/components/SessionPlayer.tsx', 'utf8');
   assert.equal((src.match(/<TextInput\b/g) ?? []).length, 1);
   assert.doesNotMatch(src, /keyboardType=/);
   assert.match(src, /<SetPad\b/);
+  // 기본은 굴림자, 숫자판은 [숫자로 입력] 뒤에
+  assert.match(src, /<SetWheel\b/);
+  assert.match(src, /padCell\.keys \? \(\s*<SetPad/);
 });

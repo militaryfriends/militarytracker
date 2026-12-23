@@ -101,3 +101,32 @@ export const PAD_MIN_MEDIA = 110;
 export function padMediaSize(winW: number, winH: number, insetV: number): number {
   return Math.round(Math.min(winW - 32, winH * 0.26, winH - insetV - 564));
 }
+
+// ─── 굴림자(12/23 대표: "종목 별 단위 별로 그냥 휠로 굴린다던가") ─────────────────────────
+/** 눈금 하나가 step, 눈금은 0 부터 count 개. major 눈금마다 숫자, mid 눈금은 조금 길게(0 = 없음) */
+export interface WheelSpec { step: number; count: number; major: number; mid: number }
+
+/**
+ * 칸 · 종목에 맞는 눈금.
+ *  · 횟수: 1회씩, 100회까지. 버티는 종목: 5초씩, 10분까지.
+ *  · 무게: 덤벨만 쓰는 종목은 0.5kg 씩 100kg 까지(7.5 · 12.5kg 덤벨도 눈금에 있다),
+ *          그 밖(바벨 · 스미스 · 머신 · 케이블 · 원판)은 2.5kg 씩 400kg 까지.
+ * 눈금에 없는 값(예: 7kg 원판 머신)은 [숫자로 입력]으로 넣는다 — 굴림자는 그 값을 눈금 사이에 두고 건드리지 않는다.
+ */
+export function wheelSpec(field: PadField, timed: boolean, eq: readonly string[] | null | undefined): WheelSpec {
+  if (field === 'r') return timed ? { step: 5, count: 121, major: 6, mid: 2 } : { step: 1, count: 101, major: 5, mid: 0 };
+  const dbOnly = Array.isArray(eq) && eq.length > 0 && eq.every((x) => x === 'db');
+  return dbOnly ? { step: 0.5, count: 201, major: 10, mid: 2 } : { step: 2.5, count: 161, major: 4, mid: 2 };
+}
+
+/** 값에 가장 가까운 눈금 번호(범위 밖이면 끝 눈금) */
+export function wheelIdx(value: number, spec: WheelSpec): number {
+  const v = Number.isFinite(value) ? value : 0;
+  return Math.max(0, Math.min(spec.count - 1, Math.round(v / spec.step)));
+}
+
+/** 눈금 번호 → 칸에 넣는 글자('62.5' · '12'). 0 번 눈금은 '0' */
+export function wheelVal(idx: number, spec: WheelSpec): string {
+  const i = Math.max(0, Math.min(spec.count - 1, Math.round(idx)));
+  return String(Math.round(i * spec.step * 100) / 100);
+}

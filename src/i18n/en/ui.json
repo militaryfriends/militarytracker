@@ -2627,5 +2627,9 @@
  "소수점": "Decimal point",
  "다음 칸": "Next field",
  "세트 완료": "Set done",
- "초": "sec"
+ "초": "sec",
+ "굴림자": "Wheel",
+ "굴림자 닫기": "Close wheel",
+ "숫자로 입력": "Type a number",
+ "눈금": "Scale"
 }

@@ -32,8 +32,9 @@ import { plural, t as tx, tr } from '../i18n';
 import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
 import { prefsOf, restFor, REST_FALLBACK, REST_STEP } from '../utils/restPref';
 import { sessionBackAction } from '../utils/sessionBack';
-import { nextCell, PAD_MIN_MEDIA, padMediaSize, padPress, padStep, padSteps, padTidy, setHint, type PadKey } from '../utils/setPad';
+import { nextCell, PAD_MIN_MEDIA, padMediaSize, padPress, padStep, padSteps, padTidy, setHint, wheelSpec, type PadKey } from '../utils/setPad';
 import { SetPad } from './session/SetPad';
+import { SetWheel } from './session/SetWheel';
 import { usePathname } from 'expo-router';
 
 /** 휴식 종료 알림 — 네이티브는 진동, 웹은 지원 브라우저에서만 */
@@ -59,11 +60,12 @@ const THUMB = 56;
 /**
  * 영상은 화면 폭 1:1 이 기본 — 다만 아래에 지난 기록 + 세트 2줄은 늘 보이게 남은 높이로 줄인다.
  * 476 = 머리줄 68 + 종목 탭 76 + 휴식칸 · 이전/다음 · 여백 156 + 지난 기록 · 세트 2줄 168 + 여유 8.
- * 숫자판이 뜨면(pad) 숫자판 · 세트 2줄을 뺀 자리만큼(padMediaSize) — 너무 좁으면 부르는 쪽이 영상을 접는다.
+ * 굴림자가 뜨면(wheel) 종목 탭 · 이전/다음 줄 자리에 들어가니 영상은 거의 그대로 — 세트 줄이 3개 보이게 60 만 더 준다.
+ * 숫자판이 뜨면(keys) 숫자판 · 세트 2줄을 뺀 자리만큼(padMediaSize) — 너무 좁으면 부르는 쪽이 영상을 접는다.
  */
-function mediaSizeFor(winW: number, winH: number, insetV: number, pad: boolean) {
-  const roomH = winH - insetV - 476;
-  return pad
+function mediaSizeFor(winW: number, winH: number, insetV: number, mode: 'keys' | 'wheel' | null) {
+  const roomH = winH - insetV - 476 - (mode === 'wheel' ? 60 : 0);
+  return mode === 'keys'
     ? padMediaSize(winW, winH, insetV)
     : Math.round(Math.max(180, Math.min(winW - 32, 480, roomH)));
 }
@@ -246,8 +248,9 @@ const SessionBody = memo(function SessionBody() {
   const [saving, setSaving] = useState(false);
   // 같은 순간 두 번 눌린 '저장하고 끝내기' — saving(상태)은 같은 틱의 두 번째 호출을 못 막아 서버 합계가 두 번 올랐다(12/21 전수 테스트 S2-7)
   const finishingRef = useRef(false);
-  // 숫자판이 떠 있는 칸(12/23) — fresh = 막 고른 칸: 첫 숫자가 있던 값을 갈아끼운다(src/utils/setPad.ts)
-  const [padCell, setPadCell] = useState<{ si: number; f: 'w' | 'r'; fresh: boolean } | null>(null);
+  // 고른 칸(12/23) — 기본은 굴림자(SetWheel), keys = 숫자판(SetPad)으로 바꿔 직접 치는 중.
+  // fresh = 막 고른 칸: 첫 숫자가 있던 값을 갈아끼운다(src/utils/setPad.ts)
+  const [padCell, setPadCell] = useState<{ si: number; f: 'w' | 'r'; fresh: boolean; keys: boolean } | null>(null);
   // ✓ 한 순간 개인 기록이면 그 세트 아래 한 줄(12/21 UX: Hevy Live PR) — 이미 들고 있는 기록으로만 비교, 서버 호출 없음
   const [livePr, setLivePr] = useState<{ ex: string; si: number; prev: SetDetail; now: SetDetail } | null>(null);
   const prTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -258,8 +261,10 @@ const SessionBody = memo(function SessionBody() {
   const curExId = session?.data[session.exIdx]?.id ?? '';
   const history = useMemo(() => exerciseHistory(logs, curExId), [logs, curExId]);
   const upBeforeHist = useRef<boolean | null>(null);
-  // 숫자판이 떠 있는 동안(칸을 고른 동안)은 영상 · 휴식 칸을 줄여 세트 줄과 숫자판에 자리를 준다(12/23 — 시스템 키보드는 쓰지 않는다)
-  const kb = !!padCell;
+  // 칸을 고른 동안(sel) 종목 탭 · 이전/다음 줄 자리에 굴림자가 뜬다 — 영상 · 큰 휴식 칸은 그대로(12/23 — 시스템 키보드는 쓰지 않는다).
+  // 숫자판으로 바꾸면(kb) 영상 · 휴식 칸을 줄여 세트 줄과 숫자판에 자리를 준다
+  const sel = !!padCell;
+  const kb = !!padCell && padCell.keys;
   // 다른 종목으로 넘어가면 숫자판을 닫는다
   useEffect(() => { setPadCell(null); }, [curExId]);
   // 누른 세트 줄이 키패드 위에 보이게 — 줄마다 세트 목록 안 위치를 기억해 두고 그 줄로 스크롤한다
@@ -327,7 +332,7 @@ const SessionBody = memo(function SessionBody() {
   const rootAnim = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - enter.value) * winH }] }));
 
   // 영상 칸의 크기 — 아래 본문과 같은 계산(훅은 조건문 위에 있어야 해서 여기서 미리)
-  const rawMedia = mediaSizeFor(winW, winH, insets.top + insets.bottom, kb);
+  const rawMedia = mediaSizeFor(winW, winH, insets.top + insets.bottom, kb ? 'keys' : sel ? 'wheel' : null);
   // 숫자판이 떴는데 영상 자리가 너무 좁으면(작은 폰) 영상을 작은 칸으로 접는다 — 아래 effect
   const padSmall = kb && rawMedia < PAD_MIN_MEDIA;
   const mediaSize = Math.max(PAD_MIN_MEDIA, rawMedia);
@@ -383,7 +388,7 @@ const SessionBody = memo(function SessionBody() {
   });
   // 웹(브라우저 · 테스트)에서는 진짜 키보드의 숫자 · Backspace · Tab(다음) · Enter(세트 완료) · Esc(닫기)도 받는다
   useEffect(() => {
-    if (Platform.OS !== 'web' || !kb) return;
+    if (Platform.OS !== 'web' || !sel) return;
     const g = globalThis as unknown as {
       addEventListener?: (t: string, f: (ev: WebKey) => void) => void;
       removeEventListener?: (t: string, f: (ev: WebKey) => void) => void;
@@ -401,7 +406,7 @@ const SessionBody = memo(function SessionBody() {
     };
     g.addEventListener?.('keydown', onKey);
     return () => g.removeEventListener?.('keydown', onKey);
-  }, [kb]);
+  }, [sel]);
 
   // 휴식 끝 알림 — 쉬는 동안 다른 앱(유튜브 · 넷플릭스 · 웹)을 보고 있어도 끝나는 순간 위에 뜨고 떤다(12/20).
   // 휴식 시각이 바뀔 때마다(시작 · ±15초 · 건너뛰기) 다시 예약하고, 운동이 끝나면 지운다
@@ -431,7 +436,7 @@ const SessionBody = memo(function SessionBody() {
   // 시트 쪽 리스너가 나중에 붙어 먼저 불리므로 시트가 열려 있으면 그쪽이 받는다. 확인 창 함수는 렌더마다 최신으로(closeRef)
   const closeRef = useRef<() => void>(() => {});
   const backState = useRef({ picker: false, pad: false, saving: false });
-  backState.current = { picker: !!picker, pad: kb, saving };
+  backState.current = { picker: !!picker, pad: sel, saving };
   // 탭 화면 위에 다른 화면(알림으로 연 설정 등)이 떠 있으면 그 화면이 뒤로 가기를 받게 — 운동 나가기 창을 띄우지 않는다(12/22 검수 S3-1)
   const pathname = usePathname();
   const onTabs = useRef(true);
@@ -588,7 +593,8 @@ const SessionBody = memo(function SessionBody() {
   }
   function openCell(si: number, f: 'w' | 'r') {
     tidyCell(padCell);
-    setPadCell({ si, f, fresh: true });
+    // 숫자판으로 치던 중이면 다음 칸도 숫자판, 아니면 굴림자
+    setPadCell({ si, f, fresh: true, keys: padCell?.keys ?? false });
     showRow(si);
   }
   function closePad() {
@@ -601,8 +607,21 @@ const SessionBody = memo(function SessionBody() {
     if (!c || !st) return;
     const next = padPress(st[c.f], k, c.f, c.fresh);
     if (next !== st[c.f]) setVal(c.si, c.f, next);
-    // 받지 않는 키(횟수 칸의 소수점)는 '막 고른 칸' 상태를 그대로 둔다
-    if (c.fresh && !(k === '.' && c.f === 'r')) setPadCell({ ...c, fresh: false });
+    // 받지 않는 키(횟수 칸의 소수점)는 '막 고른 칸' 상태를 그대로 둔다. 굴림자가 떠 있을 때 친 숫자(웹 키보드)는 숫자판으로 바꾼다
+    const used = !(k === '.' && c.f === 'r');
+    if ((c.fresh && used) || !c.keys) setPadCell({ ...c, fresh: used ? false : c.fresh, keys: true });
+  }
+  /** 굴림자 — 가운데 온 눈금의 값을 그대로 넣는다(0 은 빈 칸) */
+  function wheelSet(v: number) {
+    const c = padCell;
+    if (!c || !cur.sets[c.si]) return;
+    setVal(c.si, c.f, v > 0 ? String(v) : '');
+    if (!c.fresh) setPadCell({ ...c, fresh: true });
+  }
+  /** 굴림자 → 숫자판(직접 입력) */
+  function showKeys() {
+    const c = padCell;
+    if (c) setPadCell({ ...c, keys: true, fresh: true });
   }
   /** 걸음(±) — 칸이 비었으면 흐리게 보이는 값에서 시작한다. 걸음 뒤에 숫자를 치면 새로 쓴다(fresh 그대로) */
   function padStepBy(d: number) {
@@ -617,7 +636,7 @@ const SessionBody = memo(function SessionBody() {
     tidyCell(c);
     const n = nextCell(c.si, c.f, cur.sets.length, showW);
     if (!n) { setPadCell(null); return; }
-    setPadCell({ ...n, fresh: true });
+    setPadCell({ ...n, fresh: true, keys: c.keys });
     showRow(n.si);
   }
   function padDone() {
@@ -787,7 +806,7 @@ const SessionBody = memo(function SessionBody() {
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        style={[s.filmScroll, kb && s.gone]}
+        style={[s.filmScroll, sel && s.gone]}
         contentContainerStyle={s.filmContent}
       >
         {session.data.map((ex, i) => {
@@ -952,14 +971,24 @@ const SessionBody = memo(function SessionBody() {
           </View>
         </ScrollView>
 
-        {/* 숫자판(12/23) — 시스템 키보드 대신. 이전/다음 줄 자리에 뜬다: 걸음(±) · 숫자 · [다음] · [세트 완료] */}
+        {/* 고른 칸의 값 맞추기(12/23) — 이전/다음 줄 자리에 뜬다. 기본은 굴림자(영상 · 휴식 칸 그대로), [숫자로 입력]을 누르면 숫자판 */}
         {padCell && cur.sets[padCell.si] ? (
-          <SetPad field={padCell.f} steps={padSteps(padCell.f, timed, stepFor(e?.eq))}
-            setDone={cur.sets[padCell.si].done} lastCell={!nextCell(padCell.si, padCell.f, cur.sets.length, showW)}
-            onKey={padKey} onStep={padStepBy} onNext={padNext} onDone={padDone} onClose={closePad} />
+          padCell.keys ? (
+            <SetPad field={padCell.f} steps={padSteps(padCell.f, timed, stepFor(e?.eq))}
+              setDone={cur.sets[padCell.si].done} lastCell={!nextCell(padCell.si, padCell.f, cur.sets.length, showW)}
+              onKey={padKey} onStep={padStepBy} onNext={padNext} onDone={padDone} onClose={closePad} />
+          ) : (
+            <SetWheel cellKey={`${cur.id}:${padCell.si}:${padCell.f}`}
+              label={padCell.f === 'w' ? tx('{v}세트 무게', { v: padCell.si + 1 }) : timed ? tx('{v}세트 시간(초)', { v: padCell.si + 1 }) : tx('{v}세트 횟수', { v: padCell.si + 1 })}
+              unit={padCell.f === 'w' ? 'kg' : timed ? tx('초') : tx('회')}
+              value={toNum(cur.sets[padCell.si][padCell.f] || hintOf(padCell.si, padCell.f))}
+              spec={wheelSpec(padCell.f, timed, e?.eq)}
+              setDone={cur.sets[padCell.si].done} lastCell={!nextCell(padCell.si, padCell.f, cur.sets.length, showW)}
+              onChange={wheelSet} onKeys={showKeys} onNext={padNext} onDone={padDone} onClose={closePad} />
+          )
         ) : null}
 
-        <View style={[s.navRow, kb && s.gone]}>
+        <View style={[s.navRow, sel && s.gone]}>
           <PressableScale
             style={[s.navBtn, s.navGhost]}
             disabled={session.exIdx === 0}
