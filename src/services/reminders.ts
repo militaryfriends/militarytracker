@@ -28,7 +28,9 @@ function notifications(): N | null {
     mod.setNotificationHandler({
       // 휴식 끝 알림은 앱을 보고 있을 때는 띄우지 않는다 — 화면 안에서 진동 · 휴식 칸이 알려 준다(아래 scheduleRestAlert)
       handleNotification: async (nt) => {
-        const rest = (nt.request.content.data as { tag?: string } | undefined)?.tag === REST_TAG;
+        const tag = (nt.request.content.data as { tag?: string } | undefined)?.tag;
+        // 운동 중 표시(아래 showWorkoutNotice)도 앱을 보고 있을 때는 띄우지 않는다
+        const rest = tag === REST_TAG || tag === LIVE_TAG;
         return { shouldShowBanner: !rest, shouldShowList: !rest, shouldPlaySound: false, shouldSetBadge: false };
       },
     });
@@ -56,6 +58,11 @@ async function ensureChannels(n: N): Promise<void> {
   await n.setNotificationChannelAsync(CH_SUB, { name: tr('구독 알림'), importance: n.AndroidImportance.HIGH });
   await n.setNotificationChannelAsync(CH_REST, {
     name: tr('휴식 끝 알림'), importance: n.AndroidImportance.HIGH, vibrationPattern: [0, 450, 180, 450], sound: 'default',
+    lockscreenVisibility: n.AndroidNotificationVisibility.PUBLIC,
+  });
+  // 운동 중 표시 — 소리 · 떨림 · 화면 위 배너 없이 알림 목록에만(LOW)
+  await n.setNotificationChannelAsync(CH_LIVE, {
+    name: tr('운동 중 표시'), importance: n.AndroidImportance.LOW,
     lockscreenVisibility: n.AndroidNotificationVisibility.PUBLIC,
   });
   await n.deleteNotificationChannelAsync('reminders').catch(() => {});
@@ -347,8 +354,11 @@ export async function cancelRestAlert(): Promise<void> {
   await n.dismissNotificationAsync(REST_ID).catch(() => {});
 }
 
-/** endsAt(epoch ms)에 '휴식 끝' 알림. body = 다음에 할 것(예: '벤치프레스 3세트') */
-export async function scheduleRestAlert(endsAt: number, body: string): Promise<void> {
+/**
+ * endsAt(epoch ms)에 '휴식 끝' 알림. body = 다음에 할 것(예: '다음: 벤치프레스 3세트 · 80kg × 10회').
+ * 알림에 버튼이 붙는다(12/23): oneTap 이면 [세트 완료] [+30초], 아니면 [+30초]만 — 아래 '상단바에서 운동 이어 가기'
+ */
+export async function scheduleRestAlert(endsAt: number, body: string, oneTap = false): Promise<void> {
   const seq = ++restSeq;
   const n = notifications();
   if (!n) return;
@@ -364,6 +374,8 @@ export async function scheduleRestAlert(endsAt: number, body: string): Promise<v
       perm = await n.requestPermissionsAsync();
     }
     if (perm.status !== 'granted' || seq !== restSeq) return; // 묻는 사이에 휴식이 바뀌었으면 새 예약에 맡긴다
+    const cats = await ensureCategories(n);
+    if (seq !== restSeq) return;
     const left = Math.round((endsAt - Date.now()) / 1000);
     if (left < 2) return;
     await n.scheduleNotificationAsync({
@@ -373,6 +385,7 @@ export async function scheduleRestAlert(endsAt: number, body: string): Promise<v
         body: keepWords(body),
         sound: 'default',
         data: { tag: REST_TAG },
+        ...(cats ? { categoryIdentifier: oneTap ? CAT_SET : CAT_MORE } : {}),
         ...(Platform.OS === 'android' ? { vibrate: [0, 450, 180, 450], priority: n.AndroidNotificationPriority.MAX } : { interruptionLevel: 'active' as const }),
       },
       trigger: { type: n.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: left, channelId: CH_REST },
@@ -380,6 +393,99 @@ export async function scheduleRestAlert(endsAt: number, body: string): Promise<v
   } catch (e) {
     if (__DEV__) console.warn('[reminders:rest]', e);
   }
+}
+
+// ─── 상단바에서 운동 이어 가기(12/23 대표) ───────────────────────────────────
+// "유튜브 보면서도 바로 알림 오거나 체크" — 알림에 버튼을 달아, 앱을 열지 않고 세트를 기록하고 휴식을 늘린다.
+//  · '휴식 끝' 알림: [세트 완료] [+30초]
+//  · 앱을 떠나 있는 동안 알림 목록에 조용히 떠 있는 '운동 중' 한 줄(소리 · 배너 없음):
+//      쉬는 중 → 휴식이 끝나는 시각 + [+30초] [건너뛰기] / 세트 차례 → 다음 세트 + [세트 완료]
+//    [세트 완료]를 누르면 그 세트가 기록되고 다음 휴식이 시작된다 — 이렇게 한 종목을 알림에서 끝낼 수 있다.
+// 초 단위로 줄어드는 숫자(잠금 화면 · 다이내믹 아일랜드 · 상태바 카운트다운)는 코드만으로는 못 만든다 —
+// 새 빌드(iOS 라이브 액티비티 · 안드로이드 크로노미터 알림)가 필요하다.
+// 버튼은 앱을 앞으로 가져오지 않는다. 운동 화면(SessionPlayer)이 떠 있는 동안 onWorkoutAction 으로 듣는다.
+// 실기기에서 아직 확인하지 못했다(12/23): 앱이 뒤에 있을 때 버튼이 듣는 쪽에 닿는지 — 아이폰 · 안드로이드 둘 다 봐야 한다.
+export type WorkoutAction = 'done' | 'more' | 'skip';
+const ACT_DONE = 'mt-set-done';
+const ACT_MORE = 'mt-rest-more';
+const ACT_SKIP = 'mt-rest-skip';
+const ACT: Record<string, WorkoutAction> = { [ACT_DONE]: 'done', [ACT_MORE]: 'more', [ACT_SKIP]: 'skip' };
+const CAT_SET = 'mt-set-v1'; // [세트 완료] [+30초]
+const CAT_REST = 'mt-rest-v1'; // [+30초] [건너뛰기]
+const CAT_MORE = 'mt-more-v1'; // [+30초] — 값이 없어 버튼 한 번으로 기록할 수 없는 세트
+const LIVE_TAG = 'workout-live';
+const LIVE_ID = 'mt-workout-live';
+/** 운동 중 표시 채널(안드로이드) — 조용히 */
+export const CH_LIVE = 'workout-live-v1';
+/** 알림 버튼 [+30초] */
+export const NOTICE_MORE_SEC = 30;
+let catsFor = '';
+async function ensureCategories(n: N): Promise<boolean> {
+  // 버튼 글자는 등록할 때 정해진다 — 앱 언어가 바뀌면 다시 등록한다
+  const key = tr('세트 완료');
+  if (catsFor === key) return true;
+  try {
+    const bg = { opensAppToForeground: false };
+    const done = { identifier: ACT_DONE, buttonTitle: key, options: bg };
+    const more = { identifier: ACT_MORE, buttonTitle: tr('+30초'), options: bg };
+    const skip = { identifier: ACT_SKIP, buttonTitle: tr('건너뛰기'), options: bg };
+    await n.setNotificationCategoryAsync(CAT_SET, [done, more]);
+    await n.setNotificationCategoryAsync(CAT_REST, [more, skip]);
+    await n.setNotificationCategoryAsync(CAT_MORE, [more]);
+    catsFor = key;
+    return true;
+  } catch (e) {
+    if (__DEV__) console.warn('[reminders:cats]', e);
+    return false;
+  }
+}
+
+/**
+ * 앱을 떠나 있는 동안 알림 목록에 떠 있는 '운동 중' 한 줄 — 소리 · 배너 없이.
+ * kind 'rest' = 쉬는 중([+30초] [건너뛰기]), 'set' = 다음 세트 차례(oneTap 이면 [세트 완료] [+30초])
+ */
+export async function showWorkoutNotice(o: { title: string; body: string; kind: 'rest' | 'set'; oneTap: boolean }): Promise<void> {
+  const n = notifications();
+  if (!n) return;
+  try {
+    // 여기서는 권한을 묻지 않는다 — 첫 휴식 때 한 번 묻는다(scheduleRestAlert)
+    const perm = await n.getPermissionsAsync();
+    if (perm.status !== 'granted') return;
+    await ensureChannels(n);
+    const cats = await ensureCategories(n);
+    const cat = o.kind === 'rest' ? CAT_REST : o.oneTap ? CAT_SET : null;
+    await n.scheduleNotificationAsync({
+      identifier: LIVE_ID,
+      content: {
+        title: keepWords(o.title),
+        body: keepWords(o.body),
+        sound: false,
+        data: { tag: LIVE_TAG },
+        ...(cats && cat ? { categoryIdentifier: cat } : {}),
+        ...(Platform.OS === 'android' ? { priority: n.AndroidNotificationPriority.LOW } : { interruptionLevel: 'passive' as const }),
+      },
+      trigger: Platform.OS === 'android' ? { channelId: CH_LIVE } : null,
+    });
+  } catch (e) {
+    if (__DEV__) console.warn('[reminders:live]', e);
+  }
+}
+
+export async function clearWorkoutNotice(): Promise<void> {
+  const n = notifications();
+  if (!n) return;
+  await n.dismissNotificationAsync(LIVE_ID).catch(() => {});
+}
+
+/** 알림 버튼을 눌렀을 때 — 운동 화면이 떠 있는 동안만 듣는다. 돌려준 함수로 끊는다 */
+export function onWorkoutAction(run: (a: WorkoutAction) => void): () => void {
+  const n = notifications();
+  if (!n) return () => {};
+  const sub = n.addNotificationResponseReceivedListener((r) => {
+    const a = ACT[r.actionIdentifier];
+    if (a) run(a);
+  });
+  return () => sub.remove();
 }
 
 // ─── 알림을 눌러 열기(12/21 시스템 검수 7) ────────────────────────────────────

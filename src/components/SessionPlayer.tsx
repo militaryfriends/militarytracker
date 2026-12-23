@@ -3,7 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, TextInput, StyleSheet, ScrollView, FlatList,
-  Vibration, Platform, ActivityIndicator, KeyboardAvoidingView, PanResponder, BackHandler,
+  Vibration, Platform, ActivityIndicator, KeyboardAvoidingView, PanResponder, BackHandler, AppState,
 } from 'react-native';
 import { Text } from './Text';
 import type { ScrollViewInstance } from 'react-native';
@@ -25,7 +25,10 @@ import { exerciseHistory, HISTORY_MIN } from '../utils/exHistory';
 import type { SetDetail } from '../types';
 import ExerciseMedia from './ExerciseMedia';
 import ExHistoryPanel from './ExHistoryPanel';
-import { cancelRestAlert, scheduleRestAlert } from '../services/reminders';
+import {
+  cancelRestAlert, clearWorkoutNotice, NOTICE_MORE_SEC, onWorkoutAction, scheduleRestAlert, showWorkoutNotice, type WorkoutAction,
+} from '../services/reminders';
+import { clockAt, moreRest, nextSet, setLine } from '../utils/workoutNotice';
 import { ProgressRing } from '../ui/ProgressRing';
 import { useScreenSize } from '../ui/screenSize';
 import { plural, t as tx, tr } from '../i18n';
@@ -418,13 +421,28 @@ const SessionBody = memo(function SessionBody() {
     const name = ex ? tr(exById(ex.id)?.n ?? '') : '';
     return left >= 0 ? tx('다음: {name} {v}세트', { name, v: left + 1 }) : tx('다음 종목으로 넘어가요');
   })();
+  // 알림에 쓰는 다음 세트 한 줄과 '버튼 한 번으로 기록되는가' — 아래(값을 아는 자리)에서 렌더마다 채운다
+  const noticeRef = useRef({ body: '', oneTap: false });
   useEffect(() => {
-    if (restEndsAt && restEndsAt > Date.now()) void scheduleRestAlert(restEndsAt, restNext);
+    if (restEndsAt && restEndsAt > Date.now()) void scheduleRestAlert(restEndsAt, noticeRef.current.body || restNext, noticeRef.current.oneTap);
     else void cancelRestAlert();
-    // restNext 는 휴식이 시작될 때의 글자면 된다 — 세트 입력마다 다시 예약하지 않는다
+    // 글자는 휴식이 시작될 때의 것이면 된다 — 세트 입력마다 다시 예약하지 않는다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restEndsAt]);
   useEffect(() => () => { void cancelRestAlert(); }, []);
+
+  // 상단바에서 운동 이어 가기(12/23 대표) — 앱을 떠나면 알림 목록에 '운동 중' 한 줄을 조용히 띄우고(돌아오면 지운다),
+  // 알림의 버튼([세트 완료] · [+30초] · [건너뛰기])을 듣는다. 하는 일은 아래 liveRef · actRef 에(값을 아는 자리)
+  const liveRef = useRef<() => void>(() => {});
+  const actRef = useRef<(a: WorkoutAction) => void>(() => {});
+  useEffect(() => onWorkoutAction((a) => actRef.current(a)), []);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'background') liveRef.current();
+      else if (st === 'active') void clearWorkoutNotice();
+    });
+    return () => { sub.remove(); void clearWorkoutNotice(); };
+  }, []);
 
   // 안드로이드 뒤로 가기는 고르기 시트부터 닫는다(12/21 — 시트가 아니라 탭 이동 · 앱 나가기가 됐다)
   useEffect(() => {
@@ -648,6 +666,41 @@ const SessionBody = memo(function SessionBody() {
     if (handleToggle(c.si)) setPadCell(null);
   }
   padApi.current = { key: padKey, next: padNext, done: padDone, close: closePad };
+
+  // ── 상단바(알림)에서 운동 이어 가기(12/23) — 위 effect 가 부른다. 렌더마다 최신 값으로 ──
+  {
+    const nxt = nextSet(cur.sets, last?.detail, showW);
+    noticeRef.current = {
+      body: nxt
+        ? [tx('다음: {name} {v}세트', { name: tr(e?.n ?? ''), v: nxt.si + 1 }), setLine(nxt.w, nxt.r, timed ? tx('초') : tx('회'))].filter(Boolean).join(' · ')
+        : tx('다음 종목으로 넘어가요'),
+      oneTap: !!nxt?.oneTap,
+    };
+    liveRef.current = () => {
+      const ends = useAppStore.getState().session?.restEndsAt ?? null;
+      const resting = !!ends && ends > Date.now();
+      void showWorkoutNotice({
+        kind: resting ? 'rest' : 'set',
+        title: resting && ends ? tx('휴식 중 · {t}에 끝나요', { t: clockAt(ends) }) : tx('운동 중 · 다음 세트 차례'),
+        body: noticeRef.current.body,
+        oneTap: noticeRef.current.oneTap,
+      });
+    };
+    actRef.current = (a) => {
+      if (a === 'done') {
+        // 화면의 ✓ 와 같은 길 — 흐리게 보이던 값으로 채워 기록하고 휴식을 시작한다
+        if (nxt && nxt.oneTap) handleToggle(nxt.si);
+      } else if (a === 'more') {
+        const more = moreRest(useAppStore.getState().session?.restEndsAt, Date.now());
+        if (more === 'start') useAppStore.getState().startRest(NOTICE_MORE_SEC);
+        else nudgeRest(NOTICE_MORE_SEC, more.left);
+      } else {
+        stopRest();
+      }
+      // 앱이 뒤에 있으면 알림 목록의 한 줄을 새 상태로(화면이 다시 그려진 뒤에)
+      setTimeout(() => { if (AppState.currentState !== 'active') liveRef.current(); }, 400);
+    };
+  }
 
   async function handleFinish() {
     if (!user || saving || finishingRef.current) return;

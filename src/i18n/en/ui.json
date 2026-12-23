@@ -2631,5 +2631,9 @@
  "굴림자": "Wheel",
  "굴림자 닫기": "Close wheel",
  "숫자로 입력": "Type a number",
- "눈금": "Scale"
+ "눈금": "Scale",
+ "+30초": "+30s",
+ "운동 중 표시": "Workout in progress",
+ "휴식 중 · {t}에 끝나요": "Resting · ends at {t}",
+ "운동 중 · 다음 세트 차례": "Workout · next set"
 }
