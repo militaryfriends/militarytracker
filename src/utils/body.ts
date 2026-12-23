@@ -323,7 +323,7 @@ export function calcBodyStats(
     tdee = n.tdee;
     kcal = n.kcal;
     protein = n.proteinG;
-    tagline = tx('{v} 단계 · 내 변화 프로젝트', { v: project.strategy && pt.phase !== 'keep' ? STRATEGY[project.strategy].name : PHASE_WORD[pt.phase] });
+    tagline = tx('{v} 단계 · 내 변화 프로젝트', { v: project.strategy && STRATEGY[project.strategy].phase === pt.phase ? STRATEGY[project.strategy].name : PHASE_WORD[pt.phase] });
   } else {
     const st0: Strategy | null = p.strategy ?? strategyOfGoal(p.goal);
     // 만 15~17세는 '최대 감량' 속도로 계산하지 않는다 — 예전에 저장된 방식이어도 근육 유지 감량 숫자로(12/21 대표 결정, 저장값은 그대로 둔다)
