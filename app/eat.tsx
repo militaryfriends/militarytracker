@@ -5,7 +5,7 @@
  *             중복 추가하면서 세부조정이 가능해야" — 탭 7개(집밥 · 자취 · 편의점 · 프랜차이즈 · 식당 · 찾기)와 브랜드 분류 · 메뉴 종류 고르기를 없앴다.
  *  · 맨 위 검색 칸 하나. 브랜드 이름을 치면 그 브랜드 메뉴 전체, 이어 적으면 그 안에서 좁힌다. 음식 이름이면 음식 · 재료 → 모든 브랜드 메뉴(src/utils/eatSearch.ts).
  *  · 담은 줄은 그 자리에서 − 양 + 로 바뀐다. 양을 누르면 숫자를 직접 적는다. 아래 담은 목록에서도 같다.
- *  · 검색 전 화면: 최근 먹은 것 → 내 음식(만들어 둔 음식 · 레시피, app/my-food.tsx) → 브랜드 → 추천(집밥 · 자취 · 편의점 · 식당 · 재료, 접혀 있음) → 직접 입력(접혀 있음).
+ *  · 검색 전 화면: 부대 식단(serverConfig/mess 가 켜졌을 때만, src/services/mess.ts) → 최근 먹은 것 → 내 음식(만들어 둔 음식 · 레시피, app/my-food.tsx) → 브랜드 → 추천(집밥 · 자취 · 편의점 · 식당 · 재료, 접혀 있음) → 직접 입력(접혀 있음).
  * 숫자는 전부 번들 표(src/data/eatGuide.json) 값 — 식약처 식품영양성분 DB · 브랜드 공식 영양성분표 · 앱 음식표.
  * 계산은 src/utils/eatGuide.ts(순수 함수). 서버를 쓰지 않아 요금제와 무관하게 열린다.
  * 지난 기록 다시 담기는 기록에 적힌 값 그대로다(src/utils/mealReuse.ts). '/eat?tab=recent' 로 들어오면 최근 먹은 것을 펼쳐 연다.
@@ -40,6 +40,8 @@ import { findKey, stapleKeys } from '../src/utils/foodFind';
 import { brandKeys, orderBrands, searchEat, type EatIndexRow } from '../src/utils/eatSearch';
 import { foodItem, type MyFood } from '../src/utils/myFoods';
 import { openMyFoods, setRecipeSeed, useMyFoods } from '../src/services/myFoods';
+import { MESS_SLOT, messSum, type MessDay, type MessUnit } from '../src/utils/mess';
+import { messDay, messUnits, saveMessUnit, savedMessUnit } from '../src/services/mess';
 import { t, tr } from '../src/i18n';
 
 interface TrayRow { id: string; it: EatItem; q: number; step: number; prefix: string }
@@ -107,7 +109,7 @@ const qtyText = (q: number, u: string) => (u === 'g' || u === 'ml' ? `${num(q)}$
 const shownName = (it: EatItem) => (isReused(it) ? reuseName(it.rec) : isStaple(it) ? tr(it.n) : it.n);
 
 // 다시 담은 것은 단위당 값 · 추정 표시까지 같아야 같은 줄이다(reuseRowId) — 값이 다른 기록을 한 줄로 합치면 더한 몫이 앞 기록의 값으로 저장된다
-const rowId = (it: EatItem, prefix: string) => (isReused(it) ? reuseRowId(it.rec) : `${prefix}|${it.n}|${isStaple(it) ? it.key : ''}`);
+const rowId = (it: EatItem, prefix: string) => (isReused(it) ? reuseRowId(it.rec) : `${prefix}|${it.n}|${isStaple(it) ? it.key : it.u ? `${it.u}${it.kcal}` : ''}`);
 /** 트레이에 한 줄 담기 — 이미 있으면 양을 더한다. 가짓수(12)가 찼으면 null */
 function put(cur: TrayRow[], it: EatItem, qty: number, prefix: string): TrayRow[] | null {
   const id = rowId(it, prefix);
@@ -165,7 +167,7 @@ const wholePart = (q: number) => { const n = q * 8; return Math.abs(n - Math.rou
 function typed(it: EatItem, q: number): { v: number; u: string } {
   if (isReused(it)) return { v: reusedQty(it.rec, q), u: tr(it.rec.u) };
   if (byWeight(it) && it.g > 0) return { v: Math.round(it.g * q), u: unitOf(it) };
-  return { v: q, u: tr('개') };
+  return { v: q, u: tr(it.u ?? '개') };
 }
 /** 적은 숫자 → 담은 배수. 무게를 모르는 메뉴(g 0)는 기록이 반 개 단위라 거기에 맞춘다. 쓸 수 없는 값이면 null */
 function fromTyped(it: EatItem, text: string): number | null {
@@ -180,7 +182,7 @@ function qtyLabel(it: EatItem, q: number): string {
   if (isReused(it)) return qtyText(reusedQty(it.rec, q), it.rec.u);
   if (isStaple(it)) return stapleQty(it, q);
   if (byWeight(it)) return [it.whole ? wholePart(q) : '', `${num(it.g * q)}${unitOf(it)}`].filter(Boolean).join(' · ');
-  return t('{n}개', { n: Number(q.toFixed(2)) });
+  return it.u ? qtyText(q, it.u) : t('{n}개', { n: Number(q.toFixed(2)) });
 }
 
 /** − 양 + — 찾은 줄과 담은 목록이 같이 쓴다. 양을 누르면 숫자를 직접 적는다(적는 대로 바로 맞춰진다) */
@@ -302,6 +304,12 @@ export default function EatScreen() {
   const [cKcal, setCKcal] = useState('');
   const [cP, setCP] = useState('');
   const input = useRef<TextInputInstance>(null);
+  // 부대 식단(12/25) — 서버가 꺼져 있으면 빈 목록이라 칸이 없다
+  const [units, setUnits] = useState<MessUnit[]>([]);
+  const [unit, setUnit] = useState<string | null>(null);
+  const [pickUnit, setPickUnit] = useState(false);
+  const [mess, setMess] = useState<{ key: string; day: MessDay | null; failed?: boolean } | null>(null);
+  const [messTry, setMessTry] = useState(0);
 
   const st = useMemo(() => (profile ? calcBodyStats(profile, weights, bodyProject) : null), [profile, weights, bodyProject]);
   // 신체 정보가 없으면 영양성분표의 1일 기준치(2,000kcal · 단백질 55g)로 보여 준다
@@ -311,6 +319,27 @@ export default function EatScreen() {
   const today = localDate();
   // 담을 날 — 지난 날만(앞날은 오늘로). 그날 먹은 양으로 이번 끼니 기준을 잡는다
   const logDate = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) && dateParam <= today ? dateParam : today;
+  useEffect(() => {
+    let live = true;
+    void Promise.all([messUnits(), savedMessUnit()]).then(([list, id]) => {
+      if (!live) return;
+      setUnits(list);
+      setUnit(list.some((x) => x.id === id) ? id : null);
+    });
+    return () => { live = false; };
+  }, []);
+  const messKey = unit ? `${unit}|${logDate}` : '';
+  useEffect(() => {
+    if (!unit) return undefined;
+    let live = true;
+    messDay(unit, logDate).then(
+      (day) => { if (live) setMess({ key: `${unit}|${logDate}`, day }); },
+      () => { if (live) setMess({ key: `${unit}|${logDate}`, day: null, failed: true }); },
+    );
+    return () => { live = false; };
+  }, [unit, logDate, messTry]);
+  const messNow = mess?.key === messKey ? mess : null;
+  const messItems = messNow?.day?.meals[MESS_SLOT[slot]] ?? [];
   const eaten = meals.filter((m) => m.date === logDate && m.userId === user?.uid).reduce((a, m) => a + m.kcal, 0);
   const budget = useMemo(() => mealBudget(dayKcal, dayP, slot, eaten, goal), [dayKcal, dayP, slot, eaten, goal]);
 
@@ -403,8 +432,8 @@ export default function EatScreen() {
     return next > 0 ? [{ ...r, q: next }] : [];
   })), []);
   const setQty = useCallback((id: string, v: number) => setTray((cur) => cur.map((r) => (r.id === id ? { ...r, q: v } : r))), []);
-  /** 어제 같은 끼니 그대로 — 한 번에 담고, 자리가 모자라면 못 담은 수를 한 번만 알린다 */
-  function addAll(items: Reused[]) {
+  /** 어제 같은 끼니 · 부대 식단 그대로 — 한 번에 담고, 자리가 모자라면 못 담은 수를 한 번만 알린다 */
+  function addAll(items: EatItem[]) {
     haptic.select();
     let next = tray;
     let left = 0;
@@ -727,6 +756,54 @@ export default function EatScreen() {
                     : goal === 'gain' ? t('증량 중 — 단백질 합이 많은 순으로, 기준은 넉넉히 잡았어요.')
                       : t('유지 — 기준 안에서 단백질이 많은 순으로 보여 드려요.')}
           </Text>
+
+          {/* 부대 식단 — 국방부 공개 식단이 있는 부대만(서버 functions/src/mess.ts). 한 번에 담고 안 먹은 것은 뺀다 */}
+          {units.length > 0 ? (
+            <>
+              <Text style={s.h}>부대 식단</Text>
+              {unit ? (
+                <View style={s.card}>
+                  <Text style={s.cardTitle}>{t('{u} {m}', { u: units.find((x) => x.id === unit)?.n ?? '', m: tr(slot) })}</Text>
+                  {messItems.length > 0 ? (
+                    <>
+                      {messItems.map((it, i) => row(it, `ms${i}${it.n}`, ''))}
+                      <View style={s.cardFoot}>
+                        <Text style={s.cardNum}>
+                          {num(messSum(messItems).kcal)}<Text style={s.cardUnit}>kcal</Text>
+                          <Text style={s.cardUnit}>{`  ${protein(null, messSum(messItems).p)}`}</Text>
+                        </Text>
+                        <PressableScale haptic={false} onPress={() => { addAll(messItems.filter((it) => !trayQ.has(rowId(it, '')))); setOpen(true); }}
+                          style={[s.addBtn, s.addBtnTall]} accessibilityRole="button">
+                          <Text style={s.addBtnTxt}>한 번에 담기</Text>
+                        </PressableScale>
+                      </View>
+                    </>
+                  ) : (
+                    <Text style={s.part}>
+                      {!messNow ? t('식단을 불러오는 중이에요.') : messNow.failed ? t('식단을 받지 못했어요. 연결을 확인하고 다시 시도해 주세요.')
+                        : t('이 끼니의 식단이 올라와 있지 않아요.')}
+                    </Text>
+                  )}
+                  {messNow?.failed ? fold('다시 시도', false, () => { setMess(null); setMessTry((v) => v + 1); }) : null}
+                </View>
+              ) : <Text style={s.lead}>부대를 고르면 그날 식단이 나오고, 먹은 것만 남겨 한 번에 담을 수 있어요.</Text>}
+              {fold(pickUnit ? '접기' : unit ? '부대 바꾸기' : '부대 고르기', pickUnit, () => setPickUnit((v) => !v))}
+              {pickUnit ? (
+                <>
+                  <View style={s.chipsWrap}>
+                    {units.map((x) => (
+                      <PressableScale key={x.id} haptic="select" onPress={() => { const id = unit === x.id ? null : x.id; setUnit(id); void saveMessUnit(id); setPickUnit(false); }}
+                        style={[s.chip, unit === x.id && s.chipOn]} accessibilityRole="button" accessibilityState={{ selected: unit === x.id }}>
+                        <Text style={[s.chipTxt, unit === x.id && s.chipTxtOn]}>{x.n}</Text>
+                      </PressableScale>
+                    ))}
+                  </View>
+                  <Text style={s.note}>{t('국방부가 식단을 자유롭게 쓰도록 공개한 부대만 나와요. 고른 부대는 이 기기에만 남아요.')}</Text>
+                </>
+              ) : null}
+              {messItems.length > 0 ? <Text style={s.note}>{t('국방부 공개 식단의 1인분 열량이에요. 단백질 등은 같은 음식의 비율로 추정했어요. 실제 배식량에 맞춰 양을 고쳐 주세요.')}</Text> : null}
+            </>
+          ) : null}
 
           {/* 최근 먹은 것 — 지난 기록에서 다시 담기. 기록이 없으면 통째로 없다 */}
           {recent.length > 0 ? (

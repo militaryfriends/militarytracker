@@ -71,6 +71,8 @@ export { warmCallables } from './warm';
 export { otaNudge } from './otaNudge';
 // 바코드로 상품 찾기 — serverConfig/barcode 문서가 있어야 켜진다(기본 꺼짐)
 export { barcodeLookup } from './barcode';
+// 부대 식단 한 번에 담기 — serverConfig/mess 문서가 있어야 켜진다(기본 꺼짐)
+export { messMenu } from './mess';
 
 // 기능마다 성격이 달라 모델을 나눈다.
 //  플랜·식단: 한 번에 유효한 JSON 을 만들어야 해서 정확도가 중요하고 호출이 드물다.

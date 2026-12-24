@@ -68,6 +68,8 @@ export interface EatItem {
   mi?: number;
   /** 열량까지 추정 — 브랜드가 영양성분을 아예 공개하지 않아 같은 종류 음식의 값으로 구했다(12/25) */
   ke?: true;
+  /** 세는 말 — 없으면 '개'. 부대 식단은 '인분'(12/25) */
+  u?: '인분';
 }
 
 const RAW_NUT: NutKey[] = ['c', 'f', 'su', 'sf', 'na'];
@@ -562,7 +564,7 @@ export function toMealItems(parts: Part[], prefix = '', micro?: RawMicro): MealE
       out.push({ n: name, q: grams, u: it.ml ? 'ml' : 'g', kcal: Math.round(grams * k1), p: Math.round(grams * p1), k1: r3(k1), p1: r3(p1), ...how, ...scaleNut(it, 1 / it.g) });
     } else {
       const qq = Math.max(0.5, Math.round(q * 2) / 2);
-      out.push({ n: name, q: qq, u: '개', kcal: Math.round(it.kcal * qq), p: Math.round(p * qq), k1: it.kcal, p1: r3(p), ...how, ...scaleNut(it, 1) });
+      out.push({ n: name, q: qq, u: it.u ?? '개', kcal: Math.round(it.kcal * qq), p: Math.round(p * qq), k1: it.kcal, p1: r3(p), ...how, ...scaleNut(it, 1) });
     }
   }
   return out;

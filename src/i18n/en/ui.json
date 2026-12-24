@@ -2838,7 +2838,7 @@
  "다른 바코드 읽기": "Read another barcode",
  "바코드 읽기": "Read a barcode",
  "값이 다르면 이름으로 다시 찾기 · 직접 적기": "If the value is off, find by name again · enter it yourself",
-  "휴식 끝내기": "End rest",
+ "휴식 끝내기": "End rest",
  "고친 내용을 버릴까요?": "Discard your changes?",
  "닫으면 여기서 고친 양 · 칼로리가 사라져요.": "If you close, the amounts and calories you changed here are lost.",
  "계속 고치기": "Keep editing",
@@ -2943,5 +2943,18 @@
  "켜면 오늘과 지난 7일에 먹은 칼로리 · 단백질 · 나트륨 합계를 목표와 견줘 답해요. 이 합계는 외부 AI 서비스(미국)로 보내고, 음식 이름은 보내지 않아요.": "If you turn this on, answers compare your calorie, protein and sodium totals for today and the last 7 days with your target. The totals are sent to an external AI service (US). Food names aren't sent.",
  "괜찮아요": "No thanks",
  "식단 기록도 보기": "Check my food log",
- "이번 주 식단 어땠어?": "How was my diet this week?"
+ "이번 주 식단 어땠어?": "How was my diet this week?",
+ "부대 식단": "Mess hall menu",
+ "한 번에 담기": "Add all",
+ "식단을 불러오는 중이에요.": "Loading the menu.",
+ "식단을 받지 못했어요. 연결을 확인하고 다시 시도해 주세요.": "Couldn't get the menu. Check your connection and try again.",
+ "이 끼니의 식단이 올라와 있지 않아요.": "No menu is posted for this meal.",
+ "부대를 고르면 그날 식단이 나오고, 먹은 것만 남겨 한 번에 담을 수 있어요.": "Pick a unit to see that day's menu. Keep what you ate and add it all at once.",
+ "부대 바꾸기": "Change unit",
+ "부대 고르기": "Pick a unit",
+ "국방부가 식단을 자유롭게 쓰도록 공개한 부대만 나와요. 고른 부대는 이 기기에만 남아요.": "Only units whose menus Korea's Ministry of National Defense released for free use are listed. Your choice stays on this device.",
+ "국방부 공개 식단의 1인분 열량이에요. 단백질 등은 같은 음식의 비율로 추정했어요. 실제 배식량에 맞춰 양을 고쳐 주세요.": "Calories per serving are from the ministry's published menu. Protein and the rest are estimated from the same dishes. Adjust the amount to what you were served.",
+ "부대 식단 열량": "Mess hall menu calories",
+ "국방부가 공개한 부대별 식단의 메뉴별 열량을 그대로 씁니다. 단백질 · 나트륨 등은 식단에 없어, 식약처 표에 있는 같은 음식의 열량당 함량으로 추정합니다.": "Calories per dish are taken as published by Korea's Ministry of National Defense. The menus don't list protein, sodium and the rest, so those are estimated from the same dish in the Ministry of Food and Drug Safety table.",
+ "국방부. 부대별 식단정보(국방 공개 데이터).": "Ministry of National Defense, Republic of Korea. Menus by unit (open defense data)."
 }
