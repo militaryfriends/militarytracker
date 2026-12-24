@@ -12,6 +12,7 @@
  *  · 어색한 편은 안 고른다: 살 빼는 사람에게 증량 이야기(반대도), 월요일이 아닌데 '월요일 가슴날', 집에서 하는 날에 헬스장 기구 이야기.
  */
 import { EX, PART_LABEL, type Exercise } from '../data/exercises';
+import type { WorkoutLog } from '../types';
 import type { Phase } from './projection';
 
 export interface Tip {
@@ -46,6 +47,10 @@ const DAY_MS = 86_400_000;
 export function dayNumber(d: Date): number {
   return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY_MS);
 }
+
+/** 그날 실제로 한 종목 — 기록에는 건너뛴 종목도 0세트로 남는다. 안 한 운동에 '오늘 한 …'을 붙이지 않는다 */
+export const doneIds = (logs: readonly Pick<WorkoutLog, 'date' | 'exercises'>[], date: string): string[] =>
+  logs.filter((l) => l.date === date).flatMap((l) => l.exercises.filter((e) => e.sets > 0).map((e) => e.id));
 
 /** 오늘 종목 → 부위 낱말(릴스 tags 와 같은 말) */
 export function partsToday(exs: readonly TodayEx[]): string[] {

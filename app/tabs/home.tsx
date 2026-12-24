@@ -19,6 +19,7 @@ import { ThemeToggle, colors, themed, useThemeMode } from '../../src/theme';
 import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { TodayTip } from '../../src/components/TodayTip';
+import { doneIds } from '../../src/utils/guidePick';
 import { CARDIO_DAY_IDX } from '../../src/data/cardio';
 import { cardioRec, cardioStrategy } from '../../src/utils/cardioRec';
 import { STRATEGY } from '../../src/utils/projection';
@@ -144,7 +145,7 @@ export default function HomeScreen() {
   const weekday = fmtDate(new Date(), { weekday: 'long' });
   // 오늘의 팁은 끝낸 날이면 방금 한 운동에 맞춘다 — day 는 이미 다음 차례다
   const tipDone = workoutDone && !dayPicked;
-  const tipIds = tipDone ? logs.filter((l) => l.date === todayStr && l.totalSets > 0).flatMap((l) => l.exercises.map((e) => e.id)) : day.ids;
+  const tipIds = tipDone ? doneIds(logs, todayStr) : day.ids;
   const strategy = profile ? cardioStrategy(profile, project) : undefined;
   const dateLine = fmtDate(new Date(), { month: 'long', day: 'numeric' });
   // 감량 방식이면 유산소 한 줄(2026-12-05) — 체크 칸 수(2)는 그대로, 보러 가는 줄

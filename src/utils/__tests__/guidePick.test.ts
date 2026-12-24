@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EX, type Exercise } from '../../data/exercises';
-import { dayNumber, partsToday, pickTip, type Tip, type TipMemory } from '../guidePick';
+import { dayNumber, doneIds, partsToday, pickTip, type Tip, type TipMemory } from '../guidePick';
 
 const ex = (...names: string[]): Exercise[] => names.map((n) => {
   const hit = EX.find((e) => e.n === n);
@@ -149,6 +149,17 @@ test('오늘의 팁: 한 달 내내 돌려도 이틀 연속 같은 편이 없다
 test('오늘의 팁: 종목 이름의 부위와 영상 부위 낱말이 어긋나지 않는다', () => {
   const words = new Set(EX.flatMap((e) => partsToday([e])));
   assert.deepEqual([...words].sort(), ['가슴', '등', '맨몸', '삼두', '어깨', '이두', '코어', '하체'].sort());
+});
+
+test('오늘 한 종목: 건너뛴 종목(0세트)과 다른 날 기록은 빼고 센다', () => {
+  const ex = (id: string, sets: number) => ({ id, sets, volume: 0 });
+  const logs = [
+    { date: '2026-12-25', exercises: [ex('bench', 0), ex('latraise', 3)] },
+    { date: '2026-12-25', exercises: [ex('squat', 4)] },
+    { date: '2026-12-24', exercises: [ex('deadlift', 5)] },
+  ];
+  assert.deepEqual(doneIds(logs, '2026-12-25'), ['latraise', 'squat']);
+  assert.deepEqual(doneIds(logs, '2026-12-26'), []);
 });
 
 test('날짜: 달력 하루마다 1씩 는다', () => {
