@@ -29,6 +29,8 @@ import {
   youngForFastCut, type Strategy, type TargetAsk,
 } from './engine/projection';
 import { allergyRegex, dropFromMenu } from './engine/allergy';
+import { careAfter, careKind, careReply, caresFor, eatingHold, textFoods } from './coach/care';
+import { clockOf, nowLine } from './coach/clock';
 import { cutDone, goalReached, nutritionPoint, tailOf } from './engine/reach';
 import {
   BodyProjectDoc, BodyReportDoc, FOOD_LABEL, Judgement, LEVEL_LABEL, MealTarget, PHASE_LABEL, ReportBody,
@@ -38,15 +40,15 @@ import {
 import { routeTurn, safetyReply, injuryNotes } from './coach/intent';
 import { todayOf, todayText } from './coach/today';
 import { langOf, type Lang } from './coach/en';
-import { toneBlock, toneOf } from './coach/tone';
+import { DEFAULT_TONE, toneBlock, toneOf } from './coach/tone';
 import {
   loadSignals, loadSaid, markSaid, cleanExNames, signalsText, loadMemory, saveMemory,
   claimRequest, waitRequest, finishRequest, dropRequest, dietOn, dietTarget, hasRecentMeals,
 } from './coach/context';
 import { COACH_DEADLINE_MS, coachBudget, questionKey, reqIdOf } from './coach/request';
-import { pickFocus, statusFor, kstDate } from './coach/signals';
+import { pickFocus, statusFor } from './coach/signals';
 import { healedNotes, memoryInjury, memoryText, mergeForget, shownNotes, notesFor } from './coach/memory';
-import { isFallbackReply, runCoach } from './coach/answer';
+import { allergyFilter, isFallbackReply, memoryFoods, runCoach } from './coach/answer';
 import { knowFor, stepFor, warnFor } from './coach/know';
 import { systemFor, seesDietLog, buildTurn, STOP, PROMPT_VERSION, DIET_LOG_VERSION, STATIC_NUMBERS } from './coach/prompt';
 import { coachRequest } from './coach/model';
@@ -659,6 +661,8 @@ interface CoachReq {
    * 같은 id · 같은 질문이 10분 안에 다시 오면 한도를 쓰지 않고 저장된 답을 준다(coach/request.ts). 없으면(옛 앱) 예전 그대로.
    */
   reqId?: unknown;
+  /** 회원이 있는 곳의 지금 { d: 'YYYY-MM-DD', h, m }(12/25, coach/clock.ts) — 없으면(옛 앱) 한국 시각 */
+  clock?: unknown;
 }
 
 /** 앱이 보낸 사진 — 형식 · 크기를 보고 base64 만 돌려준다 */
@@ -768,6 +772,9 @@ async function labelPhoto(req: CallableRequest<CoachReq>) {
   return { label: { enabled, ...result }, ...(result!.found ? { quota } : {}) };
 }
 
+/** 꺾쇠 태그 — 속성 · 띄어쓰기가 든 것(<data x="1"> · < /rules >)까지(12/25). '3 < 5' · '<3' 은 그대로 둔다 */
+const TAGS = /<\s*\/?\s*[a-z_][^<>\n]{0,60}>/gi;
+
 /** 최근 턴부터 예산 안에 들어오는 만큼만 남긴다 */
 function trimMessages(incoming: unknown, budget: number): AnthropicMessage[] {
   const list = (Array.isArray(incoming) ? incoming : [])
@@ -776,7 +783,7 @@ function trimMessages(incoming: unknown, budget: number): AnthropicMessage[] {
     .map((m) => ({
       role: (m as { role?: string }).role === 'assistant' ? 'assistant' as const : 'user' as const,
       // 꺾쇠 태그는 모든 턴에서 지운다 — 질문 · 앞 대화에 <data> · <rules> 같은 태그를 넣어 서버 블록을 흉내 내지 못하게(12/21 S3-6)
-      content: str((m as { content?: unknown }).content, 4000).replace(/<\/?[a-z_]+>/gi, '').trim(),
+      content: str((m as { content?: unknown }).content, 4000).replace(TAGS, '').trim(),
     }))
     .filter((m) => m.content);
 
@@ -810,7 +817,7 @@ export const aiCoach = onCall(
     const acc = await requirePro(req, 'ai_coach');
     // 답 언어(2026-12-05 다국어) — 앱이 고른 언어. 프롬프트 본체는 한국어 그대로, 답만 영어(coach/en.ts)
     const lang: Lang = langOf(req.data?.lang);
-    const tone = toneOf(req.data?.tone);
+    let tone = toneOf(req.data?.tone);
 
     const context = str(req.data?.context, COACH_CONTEXT_MAX).trim();
     const messages = trimMessages(req.data?.messages, COACH_INPUT_BUDGET - context.length);
@@ -818,9 +825,31 @@ export const aiCoach = onCall(
     const last = messages.length - 1;
     const question = messages[last].content;
 
+    // ⓪ 스스로를 해치고 싶다는 말 · 섭식장애 · 약으로 빼기 · 음식 알레르기 반응 · 더위 먹음 — AI 없이 고정 안내(12/25, coach/care.ts)
+    const clock = clockOf(req.data?.clock, Date.now());
+    const today = clock.d;
+    const kind = careKind(question);
+    if (kind) {
+      const s = careReply(kind, lang);
+      // 알레르기 반응이 난 음식은 메모에 남긴다 — 다음 식단에서 빼게. 다른 말(위기 · 섭식)은 남기지 않는다
+      const food = kind === 'reaction' ? memoryFoods(`${question} 알레르기`) : '';
+      const remembered = food ? await saveMemory(acc.uid, await loadMemory(acc.uid), [], [`${food} 먹고 알레르기 반응이 있었다고 함`.slice(0, 60)], [], today) : [];
+      // 로그에는 종류를 적지 않는다 — 건강 · 위기 이야기가 계정과 함께 남지 않게
+      logger.info('coach', { uid: acc.uid, safety: true, mem: remembered.length, v: PROMPT_VERSION });
+      return { reply: s.text, meal: null, warning: s.warning, cheer: null, next: null, remembered };
+    }
+
     // ① 의도 — 응급 · 부상은 AI 없이 고정 안내(한도도 쓰지 않는다)
-    const routed = routeTurn(question, messages.slice(0, last).filter((m) => m.role === 'user').map((m) => m.content));
-    const today = kstDate(Date.now());
+    const before = messages.slice(0, last).filter((m) => m.role === 'user').map((m) => m.content);
+    const routed = routeTurn(question, before);
+    // 조금 전 대화에서 위기 · 섭식 이야기를 했으면 그 뒤 몇 마디도 조심한다. 섭식 이야기 뒤의 식단 · 감량 질문에는 숫자로 답하지 않는다
+    const after = careAfter(before);
+    // 위기 이야기를 한 뒤에는 반말 · 짧은 말투를 쓰지 않는다
+    if (after === 'crisis') tone = DEFAULT_TONE;
+    if (after === 'eating' && (routed.intent === 'diet' || routed.intent === 'progress')) {
+      logger.info('coach', { uid: acc.uid, safety: true, v: PROMPT_VERSION });
+      return { reply: eatingHold(lang), meal: null, warning: null, cheer: null, next: null, remembered: [] };
+    }
     if (routed.intent === 'emergency' || routed.intent === 'injury') {
       const s = safetyReply(routed.intent, question, lang);
       // 아픈 부위는 코치 메모에 남긴다 — 다음 대화에서 그 부위를 빼게(AI 를 안 부르니 서버가 직접)
@@ -857,11 +886,15 @@ export const aiCoach = onCall(
       const dietEnabled = dietAsked && await dietOn();
       const [sig, said, notes, dietAsk] = await Promise.all([
         loadSignals(acc.uid, cleanExNames(req.data?.exNames), Date.now(),
-          dietEnabled && req.data?.diet === true ? dietTarget(req.data?.dayKcal, req.data?.dayProtein) : null),
+          dietEnabled && req.data?.diet === true ? dietTarget(req.data?.dayKcal, req.data?.dayProtein) : null, today),
         loadSaid(acc.uid), loadMemory(acc.uid),
         dietEnabled && req.data?.diet === 'ask' && (routed.intent === 'diet' || routed.intent === 'progress') ? hasRecentMeals(acc.uid) : false,
       ]);
-      const { focus, win } = pickFocus(routed.intent, sig, said, Date.now(), question);
+      // 조심할 것(12/25) — 임신 · 지병 · 약 · 굶기 · 못 먹는 음식을 물음 … (coach/care.ts). 못 먹는 음식은 내 정보 + 코치 메모
+      const foods = textFoods(allergyFilter(context, memoryText(shownNotes(notes))));
+      const careOf = (hasDiet: boolean) => caresFor({ intent: routed.intent, question, data: context, foods, hasDiet, after });
+      // 임신 · 위기 · 섭식 이야기에는 체중 신호 · 성과를 꺼내지 않는다("속도를 늦추세요" · "목표를 다 채우세요" 가 맞지 않는다)
+      const { focus, win } = careOf(true).some((c) => c.hush) ? { focus: null, win: null } : pickFocus(routed.intent, sig, said, Date.now(), question);
       // 코치 메모 — 앱 사용법 질문에는 주지 않는다(쓸 일이 없다)
       const shown = routed.intent === 'app' ? [] : notesFor(routed.intent, question, shownNotes(notes));
       // 앱의 오늘 상태 · 이번에 나았다고 한 부위(그 메모는 '아픈 곳' 으로 치지 않고, 답 뒤에 지운다)
@@ -875,6 +908,7 @@ export const aiCoach = onCall(
       const warn = warnFor(routed.intent, sig?.phase, question);
       const status = statusFor(routed.intent, sig, focus, question);
       const dietLog = seesDietLog(status, focus);
+      const cares = careOf(dietLog);
       messages[last] = {
         role: 'user',
         content: buildTurn({
@@ -883,8 +917,9 @@ export const aiCoach = onCall(
           today: todayText(day, routed.intent), healed: routed.healed,
           status, focus, win, data: context,
           know: knowFor(routed.intent, question, context), step: stepFor(routed.intent, sig, context), warn,
-          question: question.replace(/<\/?[a-z_]+>/gi, ''),
+          question: question.replace(TAGS, ''),
           lang, memory, tone: toneBlock(tone, lang),
+          care: cares.map((c) => c.guide), now: nowLine(routed.intent, clock),
         }),
       };
 
@@ -913,7 +948,7 @@ export const aiCoach = onCall(
         acc.uid, 'coach', acc.isAdmin,
         async () => {
           const r = await runCoach({
-            call, messages, allowed, dayKcal: dk, intent: routed.intent, focus, win, data: context, warnTarget: warn, lang, memory, tone,
+            call, messages, allowed, dayKcal: dk, intent: routed.intent, focus, win, data: context, warnTarget: warn, lang, memory, tone, cares, foods,
             canRetry: budget.canRetry,
             cheer: { question, phase: sig?.phase, nearGoal: !!sig?.progress && sig.progress.pct >= 0.75 && sig.progress.onPlan },
           });

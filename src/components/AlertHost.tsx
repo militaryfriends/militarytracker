@@ -44,6 +44,9 @@ export function AlertHost() {
   };
   const buttons: AlertButton[] = cur?.buttons.length ? cur.buttons : [{ text: '확인' }];
   const cancel = buttons.find((b) => b.style === 'cancel');
+  // 웹의 Modal 은 만들어진 순서대로 쌓인다 — 앱이 켜질 때 만들어 두면 나중에 연 시트(기록 고치기 …) 아래에 깔려
+  // 확인 창이 안 보이고 눌러도 아무 일이 없었다(12/25). 띄울 때 새로 만들어 늘 맨 위에 둔다
+  if (Platform.OS === 'web' && !cur) return null;
   const stack = stackButtons(buttons);
   const mainAt = mainIndex(buttons);
   return (

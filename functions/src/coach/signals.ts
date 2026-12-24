@@ -48,6 +48,8 @@ export interface SigProject {
 
 export interface SignalInput {
   now: number;
+  /** 회원이 있는 곳의 오늘 날짜(YYYY-MM-DD, coach/clock.ts) — 기록의 날짜가 기기 달력이라 같은 달력으로 센다(12/25). 없으면 한국 날짜 */
+  today?: string;
   /** 주당 목표 운동 일수 (플랜 일수 → 프로필 days → 3) */
   targetDays: number;
   /** 프로젝트가 없을 때의 방향 — profile.strategy / goal 에서 */
@@ -179,7 +181,7 @@ const PHASE_KO: Record<Phase, string> = { cut: '감량', gain: '증량', keep: '
 export function computeSignals(i: SignalInput): SignalResult {
   // 이름표 — 앱이 보낸 이름(언어에 맞춘 것) 먼저, 없으면 서버 종목표
   const nameOf = (id: string): string | undefined => i.exNames[id] ?? EX_META[id]?.[0];
-  const today = kstDate(i.now);
+  const today = i.today ?? kstDate(i.now);
   const todayN = dayNum(today);
   const phase = phaseNow(i.project, i.now, i.fallbackPhase);
   const status: StatusLine[] = [{ g: 'phase', t: `지금 단계: ${PHASE_KO[phase]}` }];

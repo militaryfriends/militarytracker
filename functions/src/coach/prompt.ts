@@ -20,7 +20,7 @@ import { FOOD_FACTS } from './facts';
 import type { Intent } from './intent';
 import type { Focus } from './signals';
 
-export const PROMPT_VERSION = 'coach-2026-12-25-today';
+export const PROMPT_VERSION = 'coach-2026-12-25-care-today';
 /** 답의 첫 글자들 — 모델이 이어 쓴다. 파싱할 때 앞에 다시 붙인다. */
 export const PREFILL = '{"next":"';
 /** JSON 한 줄 뒤에 붙는 군더더기(닫는 태그 흉내 · 두 번째 답)를 끊는다. 공백만으로 된 값은 API 가 거부한다 */
@@ -47,6 +47,8 @@ const INPUTS = `<inputs>
 - <allow_warning> 이 질문에는 warning 을 쓴다. 태그 안의 말이 ○○ 자리다.
 - <step> 서버가 정한, 지금 회원에게 맞는 아주 작은 행동. 의욕 질문의 next 는 이것이다(말만 다듬는다).
 - <injury> 회원이 아픈 곳을 말했다. 그 부위를 쓰는 종목은 넣지 않는다.
+- <care> 이번 답에서 꼭 조심할 것(임신 · 지병 · 약 · 굶기 · 못 먹는 음식 …). 다른 어떤 규칙보다 먼저 지킨다. 병원에 확인하라는 말은 서버가 끝에 붙이니 길게 쓰지 않는다.
+- <now> 회원이 있는 곳의 지금 시각과 끼니. "지금 · 오늘" 뭐 먹냐고 물으면 그 끼니로 답한다. 시각을 답에 되풀이하지 않는다.
 - <today> 앱이 알려 준 오늘 상태 — 회원이 앱의 '운동 조절' 에서 고른 아픈 곳 · 쓸 수 있는 시간 · 컨디션, 바꾼 종목, 오늘 할 종목, 하는 중인 운동, 오늘 종목별 휴식. 오늘 운동은 <data> 의 플랜이 아니라 여기 '오늘 할 종목' 이 맞다 — 여기서 바꾸거나 뺀 종목을 다시 시키지 않는다. <memory> 와 다르면 <today> 가 맞다.
 - <healed> 회원이 이번에 다 나았다고 한 부위. 그 부위 종목을 다시 해도 된다 — 다만 첫날은 가벼운 무게로 두 세트부터, 같은 통증이 오면 그 종목만 멈춘다.
 - <data> 앱 엔진이 계산한 회원 정보(목표 칼로리 · 환경 · 플랜 등).
@@ -689,6 +691,10 @@ export function buildTurn(o: {
   memory?: string;
   /** 말투 한 줄(coach/tone.toneBlock) — 기본 말투면 없음 */
   tone?: string | null;
+  /** 조심할 것(coach/care.caresFor 의 guide) */
+  care?: string[];
+  /** 회원이 있는 곳의 지금 시각 한 줄(coach/clock.nowLine) */
+  now?: string | null;
   /** 앱이 보낸 오늘 상태(coach/today.todayText) */
   today?: string[];
   /** 이번에 다 나았다고 한 부위(intent.healedIn) — 부위 없이 말했으면 빈 배열 */
@@ -697,6 +703,8 @@ export function buildTurn(o: {
   const data = sliceData(o.intent, o.data);
   return [
     `<intent>${o.intent}</intent>`,
+    ...(o.care?.length ? [`<care>\n${o.care.map((c) => `- ${c}`).join('\n')}\n</care>`] : []),
+    ...(o.now ? [`<now>${o.now}</now>`] : []),
     ...(o.injury ? ['<injury>회원이 아픈 곳을 말함 — 그 부위를 쓰는 종목 제외</injury>'] : []),
     ...(o.status.length ? [`<status>\n${o.status.map((s) => `- ${s}`).join('\n')}\n</status>`] : []),
     ...(o.focus

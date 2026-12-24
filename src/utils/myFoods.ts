@@ -8,6 +8,7 @@
  *
  * 순수 함수만 둔다(React Native 를 import 하지 않는다) — npm test 로 돈다. 저장은 services/myFoods.ts.
  */
+import { readNum } from './mealText';
 import type { MealEntryItem } from '../types';
 import { NUT_KEYS, cleanNut, nutFields, type MealNut, type NutKey } from './mealNut';
 
@@ -199,12 +200,9 @@ export function cleanLabel(raw: unknown): LabelRead {
   };
 }
 
-/** 칸에 적은 글 → 숫자. 비었으면 undefined, 숫자가 아니면 NaN */
+/** 칸에 적은 글 → 숫자(쉼표가 소수점인 자판도 읽는다 — mealText.readNum). 비었으면 undefined, 숫자가 아니면 NaN */
 export function numText(s: string): number | undefined {
-  const v = s.replace(/[,\s]/g, '');
-  if (!v) return undefined;
-  const n = Number(v);
-  return Number.isFinite(n) && n >= 0 ? n : NaN;
+  return /[^\d.,\s]/.test(s.normalize('NFKC')) ? NaN : readNum(s);
 }
 
 // ─── 레시피 ───────────────────────────────────────────────────────────────

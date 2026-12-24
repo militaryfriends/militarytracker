@@ -208,3 +208,24 @@ test('며칠 전에 한 말로는 오늘 운동을 바꾸자고 하지 않는다
   assert.doesNotMatch(wire, /\bat\b/);
   assert.match(readFileSync('src/stores/appStore.ts', 'utf8'), /chat: \[\.\.\.s\.chat, \{ at: Date\.now\(\), \.\.\.msg \}\]/);
 });
+
+test('위험 신호가 있으면 운동 버튼을 띄우지 않는다 — 코치가 119 · 진료 · 상담을 안내하는 자리', () => {
+  for (const q of [
+    '운동하다 가슴이 조이고 왼쪽 어깨가 아파요', '가슴이 답답하고 팔이랑 어깨가 저려요', '땅콩 먹고 목이 붓고 숨쉬기 힘들어요', '새우 먹었더니 목이 부었어요',
+    '허리 아파서 죽고 싶어요', '허리가 아프고 다리에 감각이 없어요', '허리 아픈데 소변이 안 나와요', '허리 아프고 다리에 힘이 안 들어가요', '무릎 아파서 못 걷겠어요',
+    '발목이 부러진 것 같아요 아파요', '어깨가 빠졌어요 너무 아파요', '머리를 부딪혔는데 목이 아파요', '목 아프고 한쪽 팔이 마비된 느낌이에요', '무릎 아프고 열이 나요',
+    '스쿼트하다 허리에서 뚝 소리 났어요 40분밖에 없어요', '어지러운데 40분만 할까요', '열사병인가 봐요 무릎도 아파요',
+    'My chest feels tight and my left shoulder hurts', 'I think I broke my ankle, it hurts', 'My back hurts and my legs are numb', "My knee hurts and I can't walk",
+    '胸が苦しくて肩が痛いです', '膝が痛くて歩けません', '胸闷，肩膀也疼', '膝盖疼得走不了路',
+  ]) assert.equal(askOf(q), null, q);
+});
+
+test('평범한 아픔에는 그대로 뜬다 — 위험 신호를 넓게 잡다가 정작 쓸 때 사라지지 않게', () => {
+  for (const [q, j] of [
+    ['가슴 운동하면 어깨가 아파요', 'shoulder'], ['벤치 하면 어깨가 아파요', 'shoulder'], ['무릎이 살짝 부었어요', 'knee'], ['손목이 저려요', 'wrist'], ['허리 삐끗했는데 운동해도 돼요?', 'back'],
+    ['살이 빠졌는데 무릎이 아파요', 'knee'], ['작년에 무릎 수술했는데 아파요', 'knee'], ['목이 뻐근하고 아파요', 'neck'], ['운동하고 나서 어깨가 찌릿해요', 'shoulder'],
+    ['Chest day hurts my shoulder', 'shoulder'], ['My knee hurts, what should I do today?', 'knee'], ['胸トレの日は肩が痛いです', 'shoulder'], ['练胸的时候肩膀痛', 'shoulder'],
+  ] as const) assert.deepEqual(askOf(q)?.pain, [j], q);
+  assert.equal(askOf('40분밖에 없어요')?.mins, 40);
+  assert.equal(askOf('잠을 거의 못 잤어요')?.light, true);
+});

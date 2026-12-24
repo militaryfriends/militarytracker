@@ -22,7 +22,7 @@ import { useGuideScroll } from '../../src/stores/guideStore';
 import { t } from '../../src/i18n';
 import { syncMeals } from '../../src/services/mealService';
 import { sumNut } from '../../src/utils/mealNut';
-import { flushPendingMeals, pendingMealMarks } from '../../src/services/mealSync';
+import { flushPendingMeals, localMeals } from '../../src/services/mealSync';
 import { hasAiConsent } from '../../src/services/aiConsent';
 import { oneAtATime, shouldRefetch, type RefetchResult } from '../../src/utils/mealRefetch';
 import { hasReusable } from '../../src/utils/mealReuse';
@@ -83,8 +83,21 @@ export default function DietScreen() {
   const meals = useAppStore((s) => s.meals);
   const setMeals = useAppStore((s) => s.setMeals);
   const today = localDate();
-  // 보고 있는 날 — 식단 기록의 날짜를 넘기면 위 하루 목표 카드도 그날 먹은 양으로 바뀐다(12/23)
-  const [date, setDate] = useState(today);
+  // 보고 있는 날 — 식단 기록의 날짜를 넘기면 위 하루 목표 카드도 그날 먹은 양으로 바뀐다(12/23).
+  // 오늘을 보고 있으면 'null'로 둔다 — 자정을 넘겨 돌아오면 새 오늘이 보인다(전에는 어제에 머물러 아침이 어제 기록으로 들어갔다, 12/25)
+  const [pickedDate, setPickedDate] = useState<string | null>(null);
+  const date = pickedDate ?? today;
+  const setDate = useCallback((d: string) => setPickedDate(d === localDate() ? null : d), []);
+  // 앱을 켜 둔 채 자정을 넘기면 화면이 저절로 다시 그려지지 않는다 — 탭에 돌아올 때 · 앱에 돌아올 때 · 자정에 한 번 그린다
+  const [, setDayTick] = useState(0);
+  useFocusEffect(useCallback(() => {
+    const seen = { day: localDate() };
+    const check = () => { const d = localDate(); if (d !== seen.day) { seen.day = d; setDayTick((n) => n + 1); } };
+    setDayTick((n) => n + 1);
+    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') check(); });
+    const every = setInterval(check, 60_000);
+    return () => { sub.remove(); clearInterval(every); };
+  }, []));
   const dayMeals = meals.filter((m) => m.date === date && m.userId === user?.uid);
   const eaten = dayMeals.reduce((a, m) => a + m.kcal, 0);
   const eatenP = dayMeals.reduce((a, m) => a + m.p, 0);
@@ -111,8 +124,8 @@ export default function DietScreen() {
       // 이 기기의 기록 · 지우기는 스토어에 바로 들어가 있다. 다른 기기의 것은 5분 뒤 · 날짜가 바뀐 뒤 읽을 때,
       // 또는 당겨서 새로고침(force)했을 때 맞춰진다(utils/mealRefetch.ts)
       if (!shouldRefetch(st.syncMarks.mealsAt, Date.now(), { sameAccount: st.ownerUid === uid, force })) return 'skipped';
-      // 날짜는 30일 전까지 넘길 수 있다 — 하루 8건까지 그 범위가 다 들어오게 240건(전에는 60건이라 기록이 많으면 지난 날이 '기록 없음'으로 보였다, 12/24)
-      const ms = await syncMeals(uid, st.meals, 240, pendingMealMarks(uid));
+      // 날짜는 30일 전까지 넘길 수 있다 — 하루 8건까지 그 범위가 다 들어오게 240건(MEAL_READ_MAX. 전에는 60건이라 기록이 많으면 지난 날이 '기록 없음'으로 보였다, 12/24)
+      const ms = await syncMeals(uid, () => localMeals(uid));
       // 읽지 못했으면(null) 마지막 읽은 시각을 갱신하지 않는다 — 다음에 탭을 열 때 다시 읽는다
       if (!ms) return 'failed';
       // 답이 오기 전에 화면을 떠났으면 버린다(마지막 읽은 시각도 그대로 — 다음에 다시 읽는다)

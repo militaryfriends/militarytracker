@@ -16,6 +16,7 @@ import { JOINTS, jointWords } from '../data/joints';
 import { useAppStore } from '../stores/appStore';
 import { useCareDay } from '../hooks/useCareDay';
 import { askToday } from '../utils/coachAsk';
+import { careKind } from '../utils/coachCare';
 import { nextDayIdx } from '../utils/stats';
 import { todayOf, type Today } from '../utils/todayFit';
 import { t } from '../i18n';
@@ -25,7 +26,8 @@ export function CoachTune({ question, at }: { question: string; at?: number }) {
   const [open, setOpen] = useState(false);
   const [applied, setApplied] = useState(false);
   const today = useCareDay();
-  const ask = useMemo(() => askToday(question, at), [question, at, today]);
+  // 정해 둔 안내(위기 · 섭식 · 약 …, coachCare)로 답하는 말에는 운동 버튼을 붙이지 않는다
+  const ask = useMemo(() => (careKind(question) ? null : askToday(question, at)), [question, at, today]);
   const care = useAppStore((s) => s.care);
   const session = useAppStore((s) => s.session);
   const plan = useAppStore((s) => s.plan);

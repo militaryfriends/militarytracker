@@ -13,9 +13,9 @@ const withQty = (i: MealEntryItem, q: number): MealEntryItem => ({ ...i, q, kcal
 const src = readFileSync('src/components/meal/MealEditor.tsx', 'utf8');
 
 test('단백질 칸: 직접 적은 값이 기준이 되고, 그 뒤 양을 바꾸면 같이 움직인다', () => {
-  assert.match(src, /function setProtein\(i: number, text: string\) \{/);
-  assert.match(src, /j === i && v !== x\.p \? \{ \.\.\.withoutNut\(x\), p: v, p1: x\.q > 0 \? v \/ x\.q : 0, approx: true \} : x/);
-  assert.match(src, /onEndEditing=\{\(e\) => setProtein\(i, e\.nativeEvent\.text\)\}/);
+  assert.match(src, /function setProtein\(k: number, text: string\) \{/);
+  assert.match(src, /v === x\.p \? x : \{ \.\.\.withoutNut\(x\), p: v, p1: x\.q > 0 \? v \/ x\.q : 0, approx: true \}/);
+  assert.match(src, /onCommit=\{\(v\) => setProtein\(it\._k, v\)\}/);
   // 화면 코드와 같은 계산 — 195g 에 단백질 20g 을 적고 양을 390g 으로 늘리면 40g
   const it: MealEntryItem = { n: '토스트', q: 195, u: 'g', kcal: 418, p: 0, k1: 418 / 195, p1: 0, approx: true };
   const edited = { ...it, p: 20, p1: 20 / it.q };
@@ -25,10 +25,10 @@ test('단백질 칸: 직접 적은 값이 기준이 되고, 그 뒤 양을 바�
 });
 
 test('양 칸: 직접 적는다 — ± 는 그대로, 비우거나 0 이면 원래 값으로', () => {
-  assert.match(src, /function setQtyText\(i: number, text: string\) \{/);
-  assert.match(src, /if \(!Number\.isFinite\(v\) \|\| v <= 0\) \{ setItems\(\(xs\) => xs\.map\(\(x, j\) => \(j === i \? \{ \.\.\.x, _k: \+\+seq \} : x\)\)\); return; \}/);
-  assert.match(src, /setQty\(i, Math\.min\(9999, v\)\);/);
-  assert.match(src, /defaultValue=\{fmtQ\(it\.q\)\}/);
+  assert.match(src, /function setQtyText\(k: number, text: string\) \{/);
+  assert.match(src, /if \(!v \|\| Number\.isNaN\(v\)\) return;/);
+  assert.match(src, /Math\.min\(9999, Math\.max\(isMass\(x\.u\) \? 1 : 0\.1/);
+  assert.match(src, /value=\{fmtQ\(it\.q\)\}/);
   assert.match(src, /accessibilityLabel=\{t\('양 줄이기'\)\}/);
   assert.match(src, /accessibilityLabel=\{t\('양 늘리기'\)\}/);
   // 그램 · ml 은 숫자판, 개 · 인분 같은 단위는 소수점 숫자판
@@ -36,7 +36,7 @@ test('양 칸: 직접 적는다 — ± 는 그대로, 비우거나 0 이면 원�
 });
 
 test('칼로리 칸은 그대로, 안내 글과 사전', () => {
-  assert.match(src, /onEndEditing=\{\(e\) => setKcal\(i, e\.nativeEvent\.text\)\}/);
+  assert.match(src, /onCommit=\{\(v\) => setKcal\(it\._k, v\)\}/);
   assert.match(src, /식품표에 없는 음식이에요\. 칼로리와 단백질을 직접 넣어 주세요\./);
   for (const lang of ['en', 'ja', 'zh']) {
     const d = JSON.parse(readFileSync(`src/i18n/${lang}/ui.json`, 'utf8')) as Record<string, string>;
@@ -50,8 +50,8 @@ test('적던 숫자가 빠지지 않는다 — 키보드가 내려가면 칸을 
   const src = readFileSync('src/components/meal/MealEditor.tsx', 'utf8');
   assert.match(src, /Keyboard\.addListener\('keyboardDidHide'/);
   assert.match(src, /if \(!Keyboard\.isVisible\(\)\) Keyboard\.dismiss\(\)/);
-  // 저장은 trySave 가 맡는다 — 적던 칸을 놓은 다음(commitThen) 최신 줄(keepRef)로
-  assert.match(src, /function trySave\(\) \{\s+commitThen\(\(\) => \{\s+const rows = keepRef\.current;/);
-  assert.match(src, /const go = \(\) => onSave\(slotRef\.current, rows\.map/);
+  // 저장은 trySave 가 맡는다 — 적던 칸을 놓은 다음(commitThen) 찾기가 끝나기를 기다려(settle) 최신 줄(rowsRef)로
+  assert.match(src, /function trySave\(\) \{\s+if \(saving \|\| waiting\) return;\s+commitThen\(/);
+  assert.match(src, /const go = \(\) => onSave\(slotRef\.current, rows\.map\(bare\)\)/);
   assert.match(src, /onPress=\{trySave\}/);
 });

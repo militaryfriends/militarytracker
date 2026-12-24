@@ -4,6 +4,7 @@
  */
 import type { MealEntryItem } from '../types';
 import { cleanNut, nutFields } from './mealNut';
+import { numText } from './myFoods';
 
 export interface BarItem {
   n: string;
@@ -80,8 +81,8 @@ export function barMealItem(it: BarItem, q: number): MealEntryItem {
 /** 포장지를 보고 직접 적은 한 줄(1개 기준) — 숫자가 말이 안 되면 null */
 export function manualMealItem(name: string, kcalText: string, pText: string): MealEntryItem | null {
   const n = name.replace(/\s+/g, ' ').trim().slice(0, 40);
-  const kcal = Number(kcalText.replace(/,/g, '').trim());
-  const p = pText.trim() === '' ? 0 : Number(pText.replace(/,/g, '').trim());
+  const kcal = numText(kcalText) ?? NaN;
+  const p = numText(pText) ?? 0;
   if (!n || !Number.isFinite(kcal) || kcal < 0 || kcal >= 5000 || !Number.isFinite(p) || p < 0 || p >= 500) return null;
   if (kcalText.trim() === '') return null;
   return { n, q: 1, u: '개', kcal: Math.round(kcal), p: Math.round(p), k1: Math.round(kcal), p1: Math.round(p * 10) / 10 };

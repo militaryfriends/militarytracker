@@ -25,7 +25,6 @@ import { useAppStore } from '../src/stores/appStore';
 import { calcBodyStats } from '../src/utils/body';
 import { useEntitlement } from '../src/hooks/useEntitlement';
 import { EAT_GUIDE_LOG_FEATURE } from '../src/config/entitlements';
-import { keepRows, keptRows, type KeptTray } from '../src/utils/keepTray';
 import { localDate } from '../src/services/workoutService';
 import { fmtDateKo } from '../src/utils/stats';
 import { saveMeal, mealOfNow, sumItems, MEAL_SLOTS } from '../src/services/mealService';
@@ -40,6 +39,8 @@ import {
 import { findKey, stapleKeys } from '../src/utils/foodFind';
 import { brandKeys, orderBrands, searchEat, type EatIndexRow } from '../src/utils/eatSearch';
 import { foodItem, type MyFood } from '../src/utils/myFoods';
+import { MEAL_KCAL_MAX, MEAL_P_MAX, readNum } from '../src/utils/mealText';
+import { useLeaveGuard } from '../src/hooks/useLeaveGuard';
 import { openMyFoods, setRecipeSeed, useMyFoods } from '../src/services/myFoods';
 import { MESS_SLOT, messSum, type MessDay, type MessUnit } from '../src/utils/mess';
 import { messDay, messUnits, saveMessUnit, savedMessUnit } from '../src/services/mess';
@@ -173,8 +174,8 @@ function typed(it: EatItem, q: number): { v: number; u: string } {
 }
 /** 적은 숫자 → 담은 배수. 무게를 모르는 메뉴(g 0)는 기록이 반 개 단위라 거기에 맞춘다. 쓸 수 없는 값이면 null */
 function fromTyped(it: EatItem, text: string): number | null {
-  const v = Number(text.replace(',', '.'));
-  if (!Number.isFinite(v) || v <= 0) return null;
+  const v = readNum(text);
+  if (!v || !Number.isFinite(v)) return null;
   const q = isReused(it) ? (it.rec.q > 0 ? v / it.rec.q : v) : byWeight(it) && it.g > 0 ? v / it.g : it.g > 0 ? v : Math.max(0.5, Math.round(v * 2) / 2);
   // 한 줄은 100인분까지 — 잘못 누른 큰 숫자로 합계가 깨지지 않게
   return q > 0 && q <= 100 ? Math.round(q * 10000) / 10000 : null;
@@ -267,9 +268,6 @@ const FoodRow = memo(function FoodRow({ it, prefix, inTray, first = 1, title, hi
 type FoundRow = EatIndexRow<EatItem>;
 interface FoundSection { key: string; title: string; data: FoundRow[] }
 
-/** 담다가 나간 것(12/25) — 뒤로 갔다 다시 들어오면 그대로 이어 담는다. 앱을 끄면 없다 */
-let kept: KeptTray<TrayRow> | null = null;
-
 export default function EatScreen() {
   useThemeMode();
   const insets = useSafeAreaInsets();
@@ -301,9 +299,13 @@ export default function EatScreen() {
   // 브랜드를 펼쳤을 때 — 종류로 거르기(안 골라도 전부 보인다) · 추천 조합 펼치기. 다른 브랜드로 가면 저절로 풀린다
   const [kindSel, setKindSel] = useState<{ brand: string; k: string } | null>(null);
   const [guideFor, setGuideFor] = useState<string | null>(null);
-  const [tray, setTray] = useState<TrayRow[]>(() => keptRows(kept, user?.uid, dateParam ?? localDate(), Date.now()));
+  const [tray, setTray] = useState<TrayRow[]>([]);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const lock = useRef(false);
+  const leave = useLeaveGuard(tray.length > 0, {
+    title: '담은 것을 버리고 나갈까요?', message: '아직 기록하지 않았어요. 나가면 담은 것이 사라져요.', stay: '계속 담기',
+  });
   // 직접 입력(표에 없는 음식)
   const [cName, setCName] = useState('');
   const [cKcal, setCKcal] = useState('');
@@ -350,11 +352,11 @@ export default function EatScreen() {
 
   // 지난 기록에서 다시 담기 — 스토어에 이미 있는 내 기록만 본다(서버를 새로 읽지 않는다)
   const uid = user?.uid;
-  useEffect(() => { kept = keepRows(kept, uid, logDate, tray, Date.now()); }, [tray, uid, logDate]);
   const mine = useMemo(() => meals.filter((m) => m.userId === uid), [meals, uid]);
   const recent = useMemo(() => recentItems(mine, 20), [mine]);
   const frequent = useMemo(() => frequentItems(mine, 2, 8), [mine]);
-  const yesterday = useMemo(() => sameSlotYesterday(mine, slot, today), [mine, slot, today]);
+  // 담을 날의 하루 전 — 지난 날을 채우는 중이면 그 전날이다(전에는 늘 '어제'라 어제 기록을 채울 때 이미 적은 그 기록을 또 담게 했다, 12/25)
+  const yesterday = useMemo(() => sameSlotYesterday(mine, slot, logDate), [mine, slot, logDate]);
   // 접었을 때는 자주 먹은 것부터 네 줄
   const recentShort = useMemo(() => {
     const seen = new Set<string>();
@@ -470,7 +472,7 @@ export default function EatScreen() {
   const addCombo = (c: Combo, prefix = '') => { c.parts.forEach((x) => add(x.it, x.q, prefix)); setOpen(true); };
 
   async function record() {
-    if (!user || saving || !tray.length) return;
+    if (!user || saving || lock.current || !tray.length) return;
     // 기록을 요금제에 묶었을 때만(지금은 누구나) — 보기 · 담기는 그대로 된다
     if (EAT_GUIDE_LOG_FEATURE && !can(EAT_GUIDE_LOG_FEATURE)) {
       router.push(`/subscribe?f=${EAT_GUIDE_LOG_FEATURE}` as never);
@@ -479,10 +481,11 @@ export default function EatScreen() {
     const items = tray.flatMap((r) => toMealItems([{ it: r.it, q: r.q }], r.prefix, data.micro)).slice(0, 12);
     // 서버가 받는 한 끼 범위(칼로리 2만 · 단백질 2천 미만)를 넘으면 저장 전에 이유를 말한다(7차 새10) — 예전엔 '형식' 오류만 떴다
     const sum = sumItems(items);
-    if (sum.kcal >= 20000 || sum.p >= 2000) {
+    if (sum.kcal >= MEAL_KCAL_MAX || sum.p >= MEAL_P_MAX) {
       showAlert('한 끼로 기록하기엔 너무 커요', t('지금 담은 것은 {kcal}kcal예요. 양을 줄이거나 여러 끼로 나눠 기록해 주세요.', { kcal: Math.round(sum.kcal).toLocaleString() }));
       return;
     }
+    lock.current = true;
     setSaving(true);
     try {
       const { record: rec, queued } = await saveMeal(user.uid, slot, items, 'manual', logDate);
@@ -494,13 +497,14 @@ export default function EatScreen() {
       } else {
         void flushPendingMeals(user.uid).catch(() => {});
       }
-      kept = null; // 기록했으니 다음엔 빈 채로 시작한다
+      leave();
       goBack();
     } catch (e) {
       haptic.error();
       if ((e as { code?: string })?.code === 'permission-denied') showAlert('저장하지 못했어요', '기록 내용을 저장할 수 없는 형식이에요. 음식 수와 칼로리를 확인해 주세요.');
       else showAlert('저장하지 못했어요', '연결을 확인하고 다시 시도해 주세요.');
     } finally {
+      lock.current = false;
       setSaving(false);
     }
   }
@@ -823,7 +827,7 @@ export default function EatScreen() {
               <Text style={s.h}>최근 먹은 것</Text>
               {yesterday ? (
                 <View style={s.card}>
-                  <Text style={s.cardTitle}>{t('어제 {m}에 먹은 것', { m: tr(slot) })}</Text>
+                  <Text style={s.cardTitle}>{logDate === today ? t('어제 {m}에 먹은 것', { m: tr(slot) }) : t('전날 {m}에 먹은 것', { m: tr(slot) })}</Text>
                   {yesterday.items.map((it, i) => <Text key={i} style={s.part}>{`${reuseName(it.rec)} ${qtyText(it.rec.q, it.rec.u)}`}</Text>)}
                   {yesterday.more > 0 ? <Text style={s.cardMore}>{t('한 끼에 12가지까지 담아요. 나머지 {n}가지는 빠져요.', { n: yesterday.more })}</Text> : null}
                   <View style={s.cardFoot}>
@@ -832,7 +836,7 @@ export default function EatScreen() {
                       <Text style={s.cardUnit}>{`  ${protein(yesterday.p)}`}</Text>
                     </Text>
                     <PressableScale haptic={false} onPress={() => addAll(yesterday.items)} style={[s.addBtn, s.addBtnTall]} accessibilityRole="button"
-                      accessibilityLabel={t('어제 {m}에 먹은 것 그대로 담기', { m: tr(slot) })}>
+                      accessibilityLabel={logDate === today ? t('어제 {m}에 먹은 것 그대로 담기', { m: tr(slot) }) : t('전날 {m}에 먹은 것 그대로 담기', { m: tr(slot) })}>
                       <Text style={s.addBtnTxt}>그대로 담기</Text>
                     </PressableScale>
                   </View>

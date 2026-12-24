@@ -29,6 +29,7 @@ import { MealEditor, type MealDraft } from './MealEditor';
 import { barcodeCameraAvailable } from '../scan/BarcodeCamera';
 import { barcodeEnabled } from '../../services/barcode';
 import { matchMyFood } from '../../utils/myFoods';
+import { MEAL_ITEMS_MAX } from '../../utils/mealText';
 import { myFoodsNow, openMyFoods, setRecipeSeed, useMyFoods } from '../../services/myFoods';
 
 /** 며칠 전까지 넘겨 볼 수 있나 — 기기에 들고 있는 기록 범위 안에서 */
@@ -63,6 +64,10 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse }: {
   const [editing, setEditing] = useState<MealRecord | null>(null);
   const [saving, setSaving] = useState(false);
   const input = useRef<TextInputInstance>(null);
+  /** 확인 시트를 연 날 — 자정 앞에 연 시트를 자정 뒤에 눌러도 그날 기록으로(12/25) */
+  const day = useRef(date);
+  /** 저장 중 — 버튼이 흐려지기 전에 두 번 눌려도 한 번만 저장한다 */
+  const lock = useRef(false);
 
   // 끼니는 '지금 시각'의 것으로 — 아침에 탭을 열어 둔 채 저녁에 적으면 '아침'에 들어갔다(12/24).
   // 직접 고른 끼니는 30분 동안 그대로 두고, 그 뒤 이 화면에 돌아오면 지금 끼니로 다시 맞춘다
@@ -103,6 +108,13 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse }: {
   async function submitText(src?: string, toSlot?: string) {
     const names = splitFoods(src ?? text);
     if (!names.length || busy) return;
+    // 한 끼에 담기는 수를 넘으면 먼저 알린다 — 전에는 13번째부터 말없이 빠졌다(12/25). 적은 글은 칸에 그대로 둔다
+    if (names.length > MEAL_ITEMS_MAX) {
+      haptic.warn();
+      showAlert(t('한 번에 {n}개까지 기록돼요', { n: MEAL_ITEMS_MAX }), '음식을 줄이거나 두 번에 나눠 기록해 주세요.');
+      return;
+    }
+    day.current = date;
     setBusy('text');
     try {
       // 만들어 둔 내 음식 이름이면 그 값으로(12/25), 나머지만 서버 음식표로 — 적은 순서를 지킨다
@@ -128,22 +140,26 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse }: {
   }
 
   async function save(sl: string, items: MealEntryItem[]) {
-    if (saving) return;
+    if (saving || lock.current) return;
+    lock.current = true;
     setSaving(true);
     try {
       const { record, queued } = editing
         ? await updateMeal(editing, sl, items)
-        : await saveMeal(uid, sl, items, draft?.fromPhoto ? 'photo' : 'manual', date);
+        : await saveMeal(uid, sl, items, draft?.fromPhoto ? 'photo' : 'manual', day.current);
       addMeal(record);
       haptic.success();
       typed.current = '';
       close();
       // 서버에 못 올렸으면 기기 대기열에 넣는다 — 식단 탭을 열 때 · 연결이 돌아오면 다시 올린다(services/mealSync)
       if (queued) { queueMealSave(record); showAlert('기록했어요', '연결이 돌아오면 서버에도 저장돼요.'); }
-    } catch {
+    } catch (e) {
       haptic.error();
-      showAlert('저장하지 못했어요', '연결을 확인하고 다시 눌러 주세요.');
+      // 규칙 거절은 다시 눌러도 같다 — 연결 탓으로 안내하지 않는다
+      if ((e as { code?: string })?.code === 'permission-denied') showAlert('저장하지 못했어요', '기록 내용을 저장할 수 없는 형식이에요. 음식 수와 칼로리를 확인해 주세요.');
+      else showAlert('저장하지 못했어요', '연결을 확인하고 다시 눌러 주세요.');
     } finally {
+      lock.current = false;
       setSaving(false);
     }
   }

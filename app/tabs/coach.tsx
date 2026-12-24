@@ -39,7 +39,8 @@ import {
   askCoach, AIUnavailable, AiConsentDeclined, SubscriptionRequired, QuotaExceeded, CoachQuota, CoachMessage, newCoachReqId,
 } from '../../src/services/aiService';
 import { PressableScale, haptic } from '../../src/ui';
-import { t, tr } from '../../src/i18n';
+import { getLang, t, tr } from '../../src/i18n';
+import { careKind, careReply, helpLine } from '../../src/utils/coachCare';
 import { coachChips } from '../../src/utils/coachChips';
 import { loadDietPref, setDietPref, useDietPref } from '../../src/services/coachDiet';
 import { projectNow } from '../../src/components/body/progress';
@@ -189,6 +190,17 @@ export default function CoachScreen() {
   async function send(preset?: string) {
     const text = (preset ?? input).trim();
     if (!text || chatBusy || sendLock.current) return;
+    // 위기 · 섭식 · 약 · 알레르기 반응 · 더위 — AI 없이 정해 둔 안내(12/25, utils/coachCare.ts). 서버도 같은 것을 보지만
+    // 무료 회원 · 한도를 다 쓴 날 · 오프라인이면 서버까지 못 간다. 구독 화면을 띄우지 않고 여기서 바로 답한다
+    const care = careKind(text);
+    // 알레르기 반응은 서버가 그 음식을 기억해 둔다 — 보낼 수 있을 때는 서버로
+    if (care && !(care === 'reaction' && canCoach && !coachEmpty)) {
+      if (!preset) setInput('');
+      const s = careReply(care, getLang());
+      addChat({ role: 'user', content: text });
+      addChat({ role: 'assistant', content: s.text, meal: null, warning: s.warning, cheer: null, next: null });
+      return;
+    }
     if (!canCoach) {
       router.push('/subscribe?f=ai_coach');
       return;
@@ -497,7 +509,7 @@ export default function CoachScreen() {
           </View>
           </View>
           {/* 키보드가 떠 있으면 안내 줄은 숨겨 입력칸을 키보드 바로 위에 둔다 */}
-          {kb || kbOpen ? null : <Text style={s.notice}>통증·부상·질환 관련 판단은 의료 전문가와 상의하세요.</Text>}
+          {kb || kbOpen ? null : <Text style={s.notice}>{coachEmpty ? helpLine(getLang()) : t('통증·부상·질환 관련 판단은 의료 전문가와 상의하세요.')}</Text>}
           {/* 떠 있는 탭 자리 — 키보드가 뜨면 탭이 숨으므로 비운다 */}
           <View style={{ height: kb || kbOpen ? 0 : tabSpace }} />
         </KeyboardAvoidingView>
