@@ -5,12 +5,16 @@
  * users/{uid}.sub 는 Cloud Functions(Admin SDK)만 쓴다 — 이 파일의 writeSub 와
  * subscription.ts 의 프로모 트랜잭션. 보안 규칙이 클라이언트의 수정·삭제를 모두 막는다.
  *
- * 판정 규칙 사본: src/utils/subscription.ts (isProSub). 고칠 때 둘 다 고칠 것.
+ * 판정 규칙(isProSub · isMaxSub · normalizeSub)과 구독 형은 subPure.ts 에 있고 여기서 그대로 다시 내보낸다.
  * Feature 키 사본: src/config/entitlements.ts
  */
 import { getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { HttpsError, CallableRequest } from 'firebase-functions/v2/https';
+import * as logger from 'firebase-functions/logger';
+import { isMaxSub, isProSub, normalizeSub, storeCheckDue, type Subscription } from './subPure';
+
+export * from './subPure';
 
 if (!getApps().length) initializeApp();
 export const db = getFirestore();
@@ -33,100 +37,6 @@ export const FEATURE_LABEL: Record<Feature, string> = {
  * 맥스 전용 기능 사본: src/config/entitlements.ts MAX_FEATURES.
  */
 export const MAX_FEATURES: readonly Feature[] = ['photo_meal'];
-/** 맥스 스토어 상품 · RevenueCat 권한 */
-export const MAX_PRODUCT = 'mt_max_monthly';
-/** 맥스 상품(월간 · 연간 12/16) — 앱 src/config/entitlements.ts MAX_PRODUCTS 와 같게 */
-export const MAX_PRODUCTS: readonly string[] = ['mt_max_monthly', 'mt_max_yearly'];
-/** 'mt_max_yearly' · 'mt_max_monthly:p1m'(Play 기본 요금제) 모두 맥스 */
-export const isMaxProduct = (id?: string | null): boolean => !!id && MAX_PRODUCTS.includes(id.split(':')[0]);
-
-export type PlanTier = 'free' | 'pro';
-export type SubStatus = 'none' | 'trial' | 'active' | 'grace' | 'expired' | 'canceled';
-export type SubSource = 'none' | 'ios' | 'android' | 'promo' | 'admin';
-
-export interface Subscription {
-  tier: PlanTier;
-  status: SubStatus;
-  expiresAt: string | null;
-  source: SubSource;
-  productId: string | null;
-  trialUsed: boolean;
-  updatedAt: string;
-  /**
-   * 대기자 명단 확인 결과. 없으면 아직 확인 전.
-   *  eligible = 무료 자격(결제 수단을 등록하면 스토어가 무료 기간을 준다 — 2026-11-28부터)
-   *  claimed  = 그 무료 기간을 시작함(또는 11/28 전 방식으로 바로 받음) · none = 명단에 없음
-   */
-  waitlist?: 'eligible' | 'claimed' | 'none';
-  /** 대기자 무료 일수(명단 값 — 90 = 3개월, 30 = 1개월) */
-  waitlistDays?: number;
-  /** 요금제 — 'max' 면 맥스, 없으면 프리미엄(유료일 때). 12/15 */
-  plan?: 'max';
-  /** 이 시각까지는 상품과 상관없이 맥스(지인 테스터 · 대기자 무료 기간 — 대표 12/15 "테스터는 맥스") */
-  maxUntil?: string;
-}
-
-/** 형식이 깨진 expiresAt 에 쓰는 "이미 만료" 값 */
-const EXPIRED_AT = '1970-01-01T00:00:00.000Z';
-
-export const FREE_SUB: Subscription = {
-  tier: 'free',
-  status: 'none',
-  expiresAt: null,
-  source: 'none',
-  productId: null,
-  trialUsed: false,
-  updatedAt: '',
-};
-
-export function normalizeSub(raw: unknown): Subscription {
-  const d = (raw ?? {}) as Partial<Subscription>;
-  const status: SubStatus =
-    d.status === 'trial' || d.status === 'active' || d.status === 'grace' ||
-    d.status === 'expired' || d.status === 'canceled'
-      ? d.status
-      : 'none';
-  const source: SubSource =
-    d.source === 'ios' || d.source === 'android' || d.source === 'promo' || d.source === 'admin'
-      ? d.source
-      : 'none';
-  // expiresAt 이 문자열이 아닌 값(Timestamp, number)으로 들어오면 "만료 없음" 이 아니라
-  // "만료됨" 으로 본다 — 콘솔에서 잘못 넣은 값이 영구 PRO 가 되면 안 된다.
-  const expiresAt =
-    d.expiresAt === null || d.expiresAt === undefined ? null
-    : typeof d.expiresAt === 'string' ? d.expiresAt
-    : EXPIRED_AT;
-  return {
-    tier: d.tier === 'pro' ? 'pro' : 'free',
-    status,
-    expiresAt,
-    source,
-    productId: typeof d.productId === 'string' ? d.productId : null,
-    trialUsed: d.trialUsed === true,
-    updatedAt: typeof d.updatedAt === 'string' ? d.updatedAt : '',
-    ...(d.waitlist === 'eligible' || d.waitlist === 'claimed' || d.waitlist === 'none' ? { waitlist: d.waitlist } : {}),
-    ...(typeof d.waitlistDays === 'number' && Number.isFinite(d.waitlistDays) && d.waitlistDays > 0
-      ? { waitlistDays: Math.round(d.waitlistDays) } : {}),
-    ...(d.plan === 'max' ? { plan: 'max' as const } : {}),
-    ...(typeof d.maxUntil === 'string' && Number.isFinite(Date.parse(d.maxUntil)) ? { maxUntil: d.maxUntil } : {}),
-  };
-}
-
-/** 지금 맥스인가 — 유료이면서 plan 이 max 이거나, 맥스 기간(maxUntil) 안 */
-export function isMaxSub(sub: Subscription | null | undefined, now = Date.now()): boolean {
-  if (!isProSub(sub, now)) return false;
-  if (sub!.plan === 'max') return true;
-  return !!sub!.maxUntil && Date.parse(sub!.maxUntil) > now;
-}
-
-export function isProSub(sub: Subscription | null | undefined, now = Date.now()): boolean {
-  if (!sub || sub.tier !== 'pro') return false;
-  if (sub.status === 'none' || sub.status === 'expired') return false;
-  if (!sub.expiresAt) return true;
-  const t = Date.parse(sub.expiresAt);
-  return Number.isFinite(t) && t > now;
-}
-
 export interface Account {
   sub: Subscription;
   isAdmin: boolean;
@@ -163,12 +73,30 @@ function eun(word: string): string {
 }
 
 /**
+ * 스토어 구독은 적어 둔 만료일만 보지 않고, 막기 전에 · 하루 두 번쯤 RevenueCat 에 다시 묻는다(12/25) —
+ * 자동 갱신된 사람이 앱이 아직 안 물어봤다고 잠기지 않게. 묻지 못하면 적어 둔 값대로.
+ */
+async function freshAccount(uid: string, acc: Account): Promise<Account> {
+  if (acc.isAdmin || !storeCheckDue(acc.sub)) return acc;
+  try {
+    // revenuecat.ts 가 이 파일을 가져다 쓰므로 필요할 때 불러온다
+    const { syncStore } = await import('./revenuecat');
+    // 지금 열려 있는 사람은 확인이 늦어도 오래 세워 두지 않는다
+    const { sub } = await syncStore(uid, acc.pro ? 3_000 : undefined);
+    return { ...acc, sub, pro: isProSub(sub), max: isMaxSub(sub) };
+  } catch (e) {
+    logger.warn('store recheck failed', { uid, e: String(e) });
+    return acc;
+  }
+}
+
+/**
  * 유료 기능 진입 관문. 권한이 없으면 permission-denied 로 끊는다.
  * 앱은 이 코드를 보고 구독 화면을 연다.
  */
 export async function requirePro(req: CallableRequest, feature: Feature): Promise<Account & { uid: string }> {
   const uid = requireAuth(req);
-  const acc = await loadAccount(uid, hasAdminClaim(req));
+  const acc = await freshAccount(uid, await loadAccount(uid, hasAdminClaim(req)));
   const needMax = MAX_FEATURES.includes(feature);
   if (needMax ? acc.max : acc.pro) return { ...acc, uid };
   throw new HttpsError(
@@ -178,10 +106,16 @@ export async function requirePro(req: CallableRequest, feature: Feature): Promis
   );
 }
 
+/**
+ * sub 를 통째로 바꿔 쓰는 옵션 — 새 값에 없는 칸은 지워진다({ merge: true } 는 sub 안의 칸까지 합친다).
+ * 그래서 쓰는 쪽은 지킬 칸(waitlist* · maxUntil)을 next 에 모두 담아야 한다.
+ */
+export const REPLACE_SUB = { mergeFields: ['sub'] };
+
 /** users/{uid}.sub 를 통째로 교체하고 저장된 값을 돌려준다 */
 export async function writeSub(uid: string, next: Omit<Subscription, 'updatedAt'>): Promise<Subscription> {
   const sub: Subscription = { ...next, updatedAt: new Date().toISOString() };
-  await db.collection('users').doc(uid).set({ sub }, { merge: true });
+  await db.collection('users').doc(uid).set({ sub }, REPLACE_SUB);
   return sub;
 }
 

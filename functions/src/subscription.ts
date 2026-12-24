@@ -11,10 +11,10 @@ import { FieldValue } from 'firebase-admin/firestore';
 import * as logger from 'firebase-functions/logger';
 import {
   db, loadAccount, writeSub, logGrant, addDays, hasAdminClaim, requireAuth,
-  isProSub, normalizeSub, Subscription,
+  isProSub, isStoreSub, normalizeSub, storeCheckDue, REPLACE_SUB, type Subscription,
 } from './entitlement';
 import { syncStore } from './revenuecat';
-import { claimByEmail, claimByPhone, importWaitlist, isPhone, normPhone, setWaitlistMode, waitlistInfo } from './waitlist';
+import { claimByEmail, claimByPhone, importWaitlist, isPhone, normPhone, releaseWaitlist, setWaitlistMode, waitlistInfo } from './waitlist';
 import { assignOfferCode, importOfferCodes, offerCodeStats } from './offerCodes';
 import { deleteBioDevices, handleBio, type BioRequest } from './biometric';
 
@@ -38,9 +38,9 @@ const PROMO_ATTEMPTS_PER_DAY = 10;
 
 const opts = { region: REGION, maxInstances: MAX_INSTANCES, timeoutSeconds: 20, memory: '256MiB' as const };
 
-/** 남은 기간이 있으면 그 위에 더한다 */
+/** 남은 기간이 있으면 그 위에 더한다(이미 지난 날부터는 세지 않는다) */
 function extend(sub: Subscription, days: number): string {
-  const base = isProSub(sub) && sub.expiresAt ? Date.parse(sub.expiresAt) : Date.now();
+  const base = isProSub(sub) && sub.expiresAt ? Math.max(Date.now(), Date.parse(sub.expiresAt)) : Date.now();
   return addDays(days, Number.isFinite(base) ? base : Date.now());
 }
 
@@ -48,6 +48,18 @@ const kstDay = (): string =>
   new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
 // ─── 현재 상태 ─────────────────────────────────────────────────────────────
+/** 기간이 끝난 지급분(코드 · 관리자)을 만료로 적는다. 묻고 기다리는 사이 바뀐 값(새 자격 · 새 지급)이 있으면 그 값을 둔다 */
+async function closeEnded(uid: string): Promise<Subscription> {
+  const ref = db.collection('users').doc(uid);
+  return db.runTransaction(async (tx) => {
+    const cur = normalizeSub((await tx.get(ref)).data()?.sub);
+    if (cur.tier !== 'pro' || isStoreSub(cur) || isProSub(cur)) return cur;
+    const sub: Subscription = { ...cur, tier: 'free', status: 'expired', updatedAt: new Date().toISOString() };
+    tx.set(ref, { sub }, REPLACE_SUB);
+    return sub;
+  });
+}
+
 export const subStatus = onCall(opts, async (req: CallableRequest<{ claim?: boolean; offerCode?: boolean; bio?: BioRequest }>) => {
   // 생체 로그인 — 로그인 전에도 불러야 해서 인증 확인보다 앞에 둔다(biometric.ts. 콜러블을 새로 만들지 않는 이유는 아래 offerCode 와 같다)
   if (req.data?.bio) return handleBio(req);
@@ -62,35 +74,30 @@ export const subStatus = onCall(opts, async (req: CallableRequest<{ claim?: bool
   }
 
   // 대기자 명단 — 인증된 가입 이메일이 명단에 있으면 무료 자격을 건다(결제 수단을 등록하면 시작, 계정당 한 번 확인)
-  if (req.data?.claim === true && (!acc.sub.waitlist || acc.sub.waitlist === 'none')) {
+  if (req.data?.claim === true) {
     const got = await claimByEmail(uid, req.auth?.token?.email, req.auth?.token?.email_verified === true, acc.sub);
     if (got) return { sub: got, pro: acc.isAdmin || isProSub(got), waitlist: got.waitlist };
   }
 
-  // 대기자 자격자 — App Store 에서 코드를 썼는데 앱이 기록 전에 꺼졌을 수 있다. 스토어 구독이 생겼으면 여기서 적는다
-  if (acc.sub.waitlist === 'eligible') {
+  // RevenueCat 에 다시 묻는 때 —
+  //  · 무료 자격자: App Store 에서 코드를 썼는데 앱이 기록 전에 꺼졌을 수 있다. 스토어 구독이 생겼으면 여기서 적는다
+  //  · 스토어 구독: 기간이 지났으면 갱신됐는지, 살아 있어도 하루 두 번쯤 해지 · 환불 · 이전을 본다(storeCheckDue)
+  //  · 코드 · 관리자 지급이 끝난 사람: 그 사이 스토어 구독이 있었을 수 있어 닫기 전에 한 번 본다
+  const over = acc.sub.tier === 'pro' && !isProSub(acc.sub) && acc.sub.status !== 'expired';
+  if (acc.sub.waitlist === 'eligible' || storeCheckDue(acc.sub) || (over && !isStoreSub(acc.sub))) {
     try {
       const { sub, changed } = await syncStore(uid);
       if (changed) return { sub, pro: acc.isAdmin || isProSub(sub) };
-    } catch (e) {
-      logger.warn('store sync (waitlist) failed', { uid, e: String(e) });
-    }
-  }
-
-  // 스토어 구독의 기간이 지났으면 자동 갱신됐는지 RevenueCat 에 묻는다
-  if ((acc.sub.source === 'ios' || acc.sub.source === 'android') && !isProSub(acc.sub)) {
-    try {
-      const { sub } = await syncStore(uid);
-      return { sub, pro: acc.isAdmin || isProSub(sub) };
     } catch (e) {
       logger.warn('store sync failed', { uid, e: String(e) });
     }
   }
 
-  // 만료됐는데 tier 가 pro 로 남아 있으면 정리한다
-  if (acc.sub.tier === 'pro' && !isProSub(acc.sub) && acc.sub.status !== 'expired') {
-    const sub = await writeSub(uid, { ...acc.sub, tier: 'free', status: 'expired' });
-    return { sub, pro: acc.isAdmin };
+  // 만료됐는데 tier 가 pro 로 남아 있으면 정리한다. 스토어 구독은 RevenueCat 이 답했을 때만(syncStore) —
+  // 예전엔 묻지 못한 날에도 여기서 만료로 적어, 돈을 낸 사람이 구매 복원을 누를 때까지 잠겼다(12/25)
+  if (over && !isStoreSub(acc.sub)) {
+    const sub = await closeEnded(uid);
+    return { sub, pro: acc.isAdmin || isProSub(sub) };
   }
   return { sub: acc.sub, pro: acc.pro };
 });
@@ -317,6 +324,8 @@ export const subGrant = onCall(
       ...(plan === 'max' ? { plan: 'max' as const } : {}),
       ...(current.waitlist ? { waitlist: current.waitlist } : {}),
       ...(current.waitlistDays ? { waitlistDays: current.waitlistDays } : {}),
+      ...(current.waitlistFrom ? { waitlistFrom: current.waitlistFrom } : {}),
+      ...(current.maxUntil ? { maxUntil: current.maxUntil } : {}),
     });
     logger.info('subGrant', { by: caller, target, days, plan });
     return { sub, pro: true };
@@ -359,6 +368,18 @@ async function deleteByQuery(q: FirebaseFirestore.Query): Promise<number> {
 
 export const accountDelete = onCall({ ...opts, timeoutSeconds: 120 }, async (req) => {
   const uid = requireAuth(req);
+
+  // 무료를 시작하지 않은 대기자 — 명단 자리를 풀어, 같은 이메일 · 번호로 다시 가입해도 받을 수 있게.
+  // 시작했는지는 스토어에 마지막으로 확인한다. 시작했거나 확인하지 못하면 묶인 채로 둔다
+  const acc = await loadAccount(uid);
+  if (acc.sub.waitlist === 'eligible' && !acc.sub.waitlistFrom) {
+    try {
+      const { sub } = await syncStore(uid);
+      if (sub.waitlist === 'eligible') await releaseWaitlist(uid);
+    } catch (e) {
+      logger.warn('waitlist release skipped', { uid, e: String(e) });
+    }
+  }
 
   const logs = await deleteByQuery(db.collection('workoutLogs').where('userId', '==', uid));
   const weights = await deleteByQuery(db.collection('weights').where('userId', '==', uid));
