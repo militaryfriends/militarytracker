@@ -63,3 +63,12 @@ test('글자 부품이 줄바꿈 규칙을 웹 · 네이티브 둘 다에 쓴다
   // 배열 조각에는 끝 단어 묶기를 하지 않는다(map 의 둘째 인자 = 번호가 whole 로 들어가면 안 된다)
   assert.match(src, /c\.map\(\(x\) => fix\(x, false\)\)/);
 });
+
+test("따옴표로 부른 버튼 이름은 줄이 안 갈린다 — \"아래 '내 몸 / 맞추기'를 눌러\"(12/24)", () => {
+  assert.ok(tied("3D 몸이 내 몸과 다르면 아래 '내 몸 맞추기'를 눌러 고쳐요.").includes("'내_몸_맞추기'를"));
+  assert.ok(tied("운동 탭 아래쪽 '루틴 바꾸기'에서 다시 구성해 주세요.").includes("'루틴_바꾸기'에서"));
+  // 긴 인용(13자 이상) · 한글 없는 것 · 한 단어는 그대로
+  assert.ok(tied("'새로 구성하지 못해 지금 식단을 그대로 뒀어요' 라고 떠요").includes("'새로 구성하지"));
+  assert.equal(tieWords("it's a 'big deal' here", false), "it's a 'big deal' here");
+  assert.equal(tieWords("'편집'을 눌러요", false), "'편집'을 눌러요");
+});
