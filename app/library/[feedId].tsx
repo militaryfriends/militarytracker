@@ -5,7 +5,7 @@ import { colors, themed, useThemeMode } from '../../src/theme';
 import { Screen, TopBar, Body, SectionLabel, EmptyState, useSafeBack } from '../../src/components/ui';
 import ExerciseMedia from '../../src/components/ExerciseMedia';
 import { FEED, feedById, uniqueCovers } from '../../src/data/feed';
-import { GUIDES } from '../../src/data/guides';
+import { useGuides } from '../../src/stores/guideFeedStore';
 import { openGuide } from '../../src/utils/openGuide';
 import { GuideCard } from '../../src/components/GuideCard';
 
@@ -20,6 +20,7 @@ export default function LibraryDetailScreen() {
   const router = useRouter();
   const goBack = useSafeBack();
   const item = feedById(String(feedId));
+  const guides = useGuides();
 
   if (!item) {
     return (
@@ -33,7 +34,7 @@ export default function LibraryDetailScreen() {
   const list = exByIds(item.exIds);
   // 같은 부위 가이드 영상(최대 2편) — 읽고 끝나는 화면이 되지 않게(11/28)
   const parts = item.part.split(/[·\s]+/).filter(Boolean);
-  const videos = GUIDES.filter((g) => g.tags.some((t) => parts.includes(t))).slice(0, 2);
+  const videos = guides.filter((g) => g.tags.some((t) => parts.includes(t))).slice(0, 2);
 
   return (
     <Screen>

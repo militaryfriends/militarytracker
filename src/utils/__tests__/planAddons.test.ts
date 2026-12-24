@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addExercise, attachAddon, attachedDay, detachAddon, removeExercise, suggestDay, MAX_DAY_EX } from '../planAddons';
+import { addExercise, attachAddon, attachedDay, detachAddon, partsOf, removeExercise, suggestDay, MAX_DAY_EX } from '../planAddons';
 import type { Plan } from '../../types';
 
 const plan: Plan = {
@@ -15,6 +15,17 @@ const plan: Plan = {
 };
 const tri = { rid: 'f-tri', name: '삼두 집중', ids: ['ohropeext', 'pushdown', 'skullcrusher'], attach: ['삼두'] };
 const calf = { rid: 'f-calf', name: '종아리', ids: ['calfraise', 'seatedcalf'], attach: ['하체'] };
+
+test('붙이기: 요일 이름 · 종목 이름에서 부위를 읽는다', () => {
+  assert.deepEqual(partsOf('레그데이 스쿼트 · 레그프레스 · 힌지'), ['하체']);
+  assert.deepEqual(partsOf('풀데이 로우 · 랫풀다운 · 케이블'), ['등', '이두']);
+  assert.deepEqual(partsOf('푸시데이 벤치 · 인클라인 · 플라이'), ['가슴', '삼두']);
+  assert.deepEqual(partsOf('대퇴사두 중심'), ['하체']);
+  assert.deepEqual(partsOf('홈 풀'), ['등', '이두', '맨몸']);
+  assert.deepEqual(partsOf('풀바디'), ['전신']);
+  assert.deepEqual(partsOf('팔굽혀펴기'), ['맨몸']);
+  assert.deepEqual(partsOf(undefined), []);
+});
 
 test('붙이기: 맞는 요일을 고른다(삼두 → 푸시데이, 종아리 → 레그데이, 승모 → 풀데이)', () => {
   assert.equal(suggestDay(plan, tri), 0);

@@ -69,6 +69,8 @@ export {
 export { projectReward } from './reward';
 export { warmCallables } from './warm';
 export { otaNudge } from './otaNudge';
+// 오늘의 팁 자동 연동 — 스위치가 꺼져 있으면 undefined 라 배포되지 않는다(guideSync.ts ON)
+export { guideSync } from './guideSync';
 // 바코드로 상품 찾기 — serverConfig/barcode 문서가 있어야 켜진다(기본 꺼짐)
 export { barcodeLookup } from './barcode';
 // 부대 식단 한 번에 담기 — serverConfig/mess 문서가 있어야 켜진다(기본 꺼짐)
