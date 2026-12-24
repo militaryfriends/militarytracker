@@ -29,6 +29,7 @@ import {
   youngForFastCut, type Strategy, type TargetAsk,
 } from './engine/projection';
 import { allergyRegex, dropFromMenu } from './engine/allergy';
+import { goalReached, nutritionPoint } from './engine/reach';
 import {
   BodyProjectDoc, BodyReportDoc, FOOD_LABEL, Judgement, LEVEL_LABEL, MealTarget, PHASE_LABEL, ReportBody,
   docId, loadActiveProject, macrosOf, mealK, mealTargets, mergePhases, monthsElapsed, r1, sanitizeInput,
@@ -379,7 +380,8 @@ async function projectPlanHead(uid: string, projectId: unknown): Promise<{ head:
   const i = pj.input;
   const days = Math.min(7, Math.max(1, int(i.days, 3)));
   const month = monthsElapsed(pj.startedAt);
-  const now = expectedPoint(pj.track, pj.trackOffset, month);
+  // 체크인에서 목표 몸에 닿은 프로젝트는 '유지'로 본다(식단과 같은 기준)
+  const now = nutritionPoint(pj, month);
   return {
     days,
     head: [
@@ -553,8 +555,9 @@ async function projectDiet(acc: { uid: string; isAdmin: boolean }, projectId: un
   const { data: pj } = await loadActiveProject(acc.uid, projectId);
   const i = pj.input;
   // 지금 개월의 예측 체중 · 단계로 계산한다 — 감량이 진행되면 칼로리도 따라 내려간다
+  // 체크인에서 목표 몸에 닿았으면(reachedAt) 달력이 감량 달이어도 '유지'로 — 앱 식단 탭(calcBodyStats)과 같은 함수(12/24)
   const month = monthsElapsed(pj.startedAt);
-  const pt = expectedPoint(pj.track, pj.trackOffset, month);
+  const pt = nutritionPoint(pj, month);
   const n = phaseNutrition(pt.phase, {
     sex: i.sex, age: i.age, heightCm: i.heightCm, weightKg: pt.weightKg, days: i.days, level: i.level, nffmi: pt.nffmi,
   }, pj.strategy);
@@ -1126,7 +1129,10 @@ async function judgeCheckin(uid: string, checkinId: string, reportId: string, no
 
     // 두 번 연속 뒤처지면 지금 실측에서 다시 계산한다(몰래 바꾸지 않고 몇 개월 늦어졌는지 알린다).
     // 재계산한 체크인 다음부터는 새 트랙 기준으로 다시 두 번을 센다.
-    const pUpdate: Partial<BodyProjectDoc> = { lastCheckinId: checkinId };
+    // 목표 몸에 닿았나 — 앱 화면과 같은 함수(engine/reach goalReached). 닿았으면 프로젝트에 적어 두고, 식단(projectDiet · 앱 calcBodyStats)이
+    // 그날부터 '유지' 칼로리로 바뀐다. 다음 체크인에서 못 미치면 비운다(화면도 그때는 '도착'이 아니다). 처음 닿은 때는 지키고 있는 동안 그대로 둔다.
+    const reached = goalReached(pj, comp, inbodyBf !== undefined);
+    const pUpdate: Partial<BodyProjectDoc> = { lastCheckinId: checkinId, reachedAt: reached ? (pj.reachedAt ?? now) : null };
     let recalculated: Judgement['recalculated'] = null;
     if (status === 'behind' && prev?.status === 'behind' && !prev.recalculated) {
       const rc = recalcFrom(i.sex, i.heightCm, i.level, comp, pj.goal, monthIndex, pj.months, pj.strategy);
@@ -1201,7 +1207,7 @@ export const bodyCheckinReport = onCall(
 
     const j = report.judged;
     const w = await workoutSummary(uid);
-    const phaseNow = expectedPoint(pj.track, pj.trackOffset, j.monthIndex).phase;
+    const phaseNow = nutritionPoint(pj, j.monthIndex).phase;
     const startW = pj.baseline.fmKg + pj.baseline.ffmKg;
     const rc = j.recalculated;
     const recalcLine = !rc

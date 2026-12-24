@@ -1,5 +1,6 @@
 import { UserProfile, BodyStats, WeightRecord, BodyProject } from '../types';
-import { STRATEGY, expectedPoint, phaseNutrition, strategyOfGoal, youngForFastCut, type Strategy } from './projection';
+import { STRATEGY, phaseNutrition, strategyOfGoal, youngForFastCut, type Strategy } from './projection';
+import { nutritionPoint } from './reach';
 import { estimateBodyComp } from './bodyComp';
 import { t as tx } from '../i18n';
 import { eulReulOf, eunNeunOf } from './josa';
@@ -310,7 +311,8 @@ export function calcBodyStats(
   if (project && project.status === 'active') {
     // 서버 식단(aiDiet projectDiet)과 같은 입력 — 프로젝트 입력값 + 이번 달 예상 체중. 식단 탭 목표 = AI 끼니 합(10/31 "숫자는 한 곳에서만")
     const monthIndex = Math.floor((Date.now() - Date.parse(project.startedAt)) / (30.44 * 86_400_000));
-    const pt = expectedPoint(project.track, project.trackOffset, monthIndex);
+    // 체크인에서 목표 몸에 닿은 프로젝트는 달력이 감량 · 증량 달이어도 '고정'으로 먹는다 — 서버 식단과 같은 함수(reach.ts nutritionPoint, 12/24)
+    const pt = nutritionPoint(project, monthIndex);
     const i = project.input;
     const n = phaseNutrition(pt.phase, {
       sex: i.sex, age: i.age, heightCm: i.heightCm, weightKg: pt.weightKg, days: i.days, level: i.level, nffmi: pt.nffmi,

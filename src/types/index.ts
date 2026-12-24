@@ -353,6 +353,8 @@ export interface BodyProject {
   phases: PhaseSpan[];
   nutrition: Nutrition;
   lastCheckinId?: string | null;
+  /** 체크인에서 목표 몸에 닿았다고 판정된 때 — 서버(judgeCheckin)만 적고, 다음 체크인에서 못 미치면 비운다. 식단이 '고정' 칼로리로 바뀌는 기준(reach.ts nutritionPoint, 12/24) */
+  reachedAt?: string | null;
   engineVersion: string;
   /** 카드 방식(2.0) — 하루 칼로리의 속도(감량 1% · 0.5%, 증량 +300 · +500). 옛 프로젝트는 없다 */
   strategy?: Strategy;
