@@ -81,7 +81,7 @@ export default function CoachMemoryScreen() {
                   <Text style={s.note}>{n.t}</Text>
                   <Text style={s.date}>{when(n.at)}</Text>
                 </View>
-                <PressableScale hitSlop={10} onPress={() => forget(n)} accessibilityRole="button"
+                <PressableScale hitSlop={15} onPress={() => forget(n)} accessibilityRole="button"
                   accessibilityLabel={t('지우기: {t}', { t: n.t })}>
                   <Ionicons name="close" size={18} color={colors.muted} />
                 </PressableScale>

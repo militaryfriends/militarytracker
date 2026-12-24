@@ -545,7 +545,8 @@ const s = themed(() => StyleSheet.create({
     backgroundColor: colors.panel, borderRadius: 20, padding: 16,
     borderWidth: 1, borderColor: colors.line, marginBottom: 12,
   },
-  subHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  // 좁은 폰 + 큰 글자에서 배지가 카드 끝 › 위로 겹쳐 나갔다(12/24) — 자리가 없으면 배지를 아랫줄로
+  subHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   subTitle: { fontSize: 14, fontWeight: '700', color: colors.ink },
   subSub: { fontSize: 11.5, color: colors.muted, marginTop: 4, lineHeight: 18 },
   subChev: { fontSize: 20, color: colors.muted },

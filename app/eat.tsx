@@ -32,13 +32,12 @@ import {
 import {
   frequentItems, recentItems, reuseAddMult, reuseName, reuseRowId, reuseStep, sameSlotYesterday, REUSE_MAX, type ReuseRow,
 } from '../src/utils/mealReuse';
+import { findFoods, findKey, stapleKeys } from '../src/utils/foodFind';
 import { t, tr } from '../src/i18n';
 
 type Where = EatTab;
 interface TrayRow { id: string; it: EatItem; q: number; step: number; prefix: string }
 
-/** 찾기에서 견주는 글자 — 띄어쓰기 · 대소문자를 없애고, 흔히 다르게 적는 말은 표의 표기로('돈까스' → '돈가스': 찾기 칸 예시가 0건이었다, 12/24) */
-const findKey = (x: string) => x.replace(/\s+/g, '').toLowerCase().replace(/까스/g, '가스'); // i18n-skip
 const WHERE: [Where, string][] = [['home', '집밥'], ['solo', '자취'], ['cvs', '편의점'], ['brand', '프랜차이즈'], ['dish', '식당'], ['find', '찾기 · 직접 입력']];
 const CATS: [BrandCat | 'all', string][] = [
   ['all', '전체'], ['burger', '버거'], ['sandwich', '샌드위치'], ['salad', '샐러드'], ['dosirak', '도시락'],
@@ -223,24 +222,15 @@ export default function EatScreen() {
   // 전체 찾기 — 재료 · 식당 메뉴 · 브랜드 메뉴를 한 번에(찾기 탭을 열 때 한 번 만든다)
   const index = useMemo(() => {
     if (where !== 'find') return [];
-    const out: { prefix: string; it: EatItem; nk: string }[] = [];
-    for (const x of staples) out.push({ prefix: '', it: x, nk: findKey(x.n) });
-    for (const d of data.dishes) out.push({ prefix: '', it: toItem(d), nk: findKey(d[0]) });
-    for (const b of data.brands) for (const r of b.i) out.push({ prefix: b.n, it: toItem(r), nk: findKey(b.n + r[0]) });
+    const out: { prefix: string; it: EatItem; nk: string; name: string }[] = [];
+    // 재료는 화면에 번역된 이름(Egg)으로 보인다 — 보이는 이름으로도 찾는다(12/24)
+    for (const x of staples) out.push({ prefix: '', it: x, ...stapleKeys(x.n, tr(x.n)) });
+    for (const d of data.dishes) out.push({ prefix: '', it: toItem(d), nk: findKey(d[0]), name: findKey(d[0]) });
+    for (const b of data.brands) for (const r of b.i) out.push({ prefix: b.n, it: toItem(r), nk: findKey(b.n + r[0]), name: findKey(r[0]) });
     return out;
   }, [data, staples, where]);
-  const found = useMemo(() => {
-    const words = q.trim().split(/\s+/).map(findKey).filter(Boolean);
-    const k = words.join('');
-    if (where !== 'find' || k.length < 2) return [];
-    // 붙여 쓴 글자가 통째로 들어 있거나, 띄어 쓴 낱말이 각각 들어 있으면 찾는다
-    // ('스타벅스 아메리카노'는 표 이름이 '스타벅스 카페 아메리카노'라 통째로는 0건이었다, 12/24)
-    const out: typeof index = [];
-    for (const x of index) {
-      if (x.nk.includes(k) || (words.length > 1 && words.every((w) => x.nk.includes(w)))) { out.push(x); if (out.length >= 60) break; }
-    }
-    return out;
-  }, [index, q, where]);
+  // 흔한 오타 · 다른 표기를 맞추고, 이름이 똑같은 것을 먼저(src/utils/foodFind.ts)
+  const found = useMemo(() => (where === 'find' ? findFoods(index, q) : []), [index, q, where]);
 
   const total = tray.reduce((a, r) => ({ kcal: a.kcal + r.it.kcal * r.q, p: a.p + (r.it.p ?? 0) * r.q }), { kcal: 0, p: 0 });
   const over = goal !== 'gain' && total.kcal > budget.kcal;

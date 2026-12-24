@@ -390,7 +390,7 @@ function Summary({ value, label, delta }: { value: string; label: string; delta?
   useThemeMode();
   return (
     <View style={s.summary}>
-      <Text style={s.summaryVal}>{value}</Text>
+      <Text style={s.summaryVal} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{value}</Text>
       <Text style={s.summaryLabel}>{label}</Text>
       {delta ? <Text style={s.summaryDelta}>{delta}</Text> : null}
     </View>

@@ -2,6 +2,7 @@
  * 식단 화면 쪽 수정(12/24 저녁) — 식단 입력 점검(33,702줄 + 에뮬레이터)에서 나온 화면 문제를 다시 놓치지 않게.
  * 화면 파일은 여기서 못 불러오므로(RN) 원문에서 약속을 확인한다. 동작은 에뮬레이터에서 본다.
  */
+import { findFoods, findKey } from '../foodFind';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -67,8 +68,8 @@ test('식단 탭 입력: 예시는 그대로 쳐도 값이 나오는 것 · 끼�
 test("골라 담기: '어디서 먹어요?' 칩은 줄바꿈으로 전부 보인다 · 찾기는 띄어 쓴 낱말을 각각 본다 · 일부만 담는 + 는 양을 적는다", () => {
   assert.match(eat, /<View style=\{s\.whereWrap\}>\s+\{tabs\.map\(/);
   assert.match(eat, /whereWrap: \{ flexDirection: 'row', flexWrap: 'wrap'/);
-  assert.match(eat, /words\.length > 1 && words\.every\(\(w\) => x\.nk\.includes\(w\)\)/);
-  assert.match(eat, /replace\(\/까스\/g, '가스'\)/);
+  // 찾는 규칙은 src/utils/foodFind.ts 로 옮겼다 — 규칙 자체는 아래 '찾기 글자 맞추기'가 진짜 함수로 본다
+  assert.match(eat, /findFoods\(index, q\)/);
   assert.match(eat, /qty <= 0\.25 \? '\+ ¼' : qty <= 0\.5 \? '\+ ½' : '\+ ¾'/);
 });
 
@@ -77,14 +78,7 @@ test('지난 날 기록: 30일 범위가 들어오게 240건을 받는다', () =
 });
 
 test('찾기 글자 맞추기 — 띄어 쓴 낱말 · 다른 표기', () => {
-  // eat.tsx 의 findKey · found 와 같은 규칙을 여기서 한 번 돌려 본다
-  const findKey = (x: string) => x.replace(/\s+/g, '').toLowerCase().replace(/까스/g, '가스');
-  const hit = (name: string, q: string) => {
-    const words = q.trim().split(/\s+/).map(findKey).filter(Boolean);
-    const k = words.join('');
-    const nk = findKey(name);
-    return k.length >= 2 && (nk.includes(k) || (words.length > 1 && words.every((w) => nk.includes(w))));
-  };
+  const hit = (name: string, q: string) => findFoods([{ nk: findKey(name), name: findKey(name) }], q).length === 1;
   assert.equal(hit('스타벅스 카페 아메리카노 Tall', '스타벅스 아메리카노'), true);
   assert.equal(hit('스타벅스 카페 아메리카노 Tall', '아메리카노'), true);
   assert.equal(hit('돈가스', '돈까스'), true);

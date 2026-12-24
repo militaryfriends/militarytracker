@@ -1037,7 +1037,7 @@ const SessionBody = memo(function SessionBody() {
         {/* 끄는 자리 — 손잡이 + 휴식 칸. 세로로 끌면 시트가 따라오고, 손잡이는 눌러도 오르내린다 */}
         <View {...sheetPan.panHandlers} style={[s.dragZone, kb && s.gone]}>
           <PressableScale haptic={false} scaleTo={1} style={s.grabZone} onPress={() => settle(up ? 0 : 1)}
-            accessibilityLabel={up ? '세트 칸 내리기 — 영상 펼치기' : '세트 칸 올리기 — 영상 접기'}>
+            accessibilityLabel={up ? tx('세트 칸 내리기 — 영상 펼치기') : tx('세트 칸 올리기 — 영상 접기')}>
             <Animated.View style={[s.grab, grabAnim]} />
           </PressableScale>
 
