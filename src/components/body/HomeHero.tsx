@@ -16,25 +16,27 @@ import { useAppStore } from '../../stores/appStore';
 import { useEntitlement } from '../../hooks/useEntitlement';
 import { analyzeBody } from '../../utils/bodyAnalysis';
 import { checkinStatus, expectedPoint, progressPct } from '../../utils/projection';
-import type { Accuracy } from '../../utils/bodyComp';
 import { AvatarView } from './AvatarView';
 import { useNowBody } from './nowBody';
 import { expectedMonthNow, projectNow } from './progress';
 import { kg, pct1 } from './format';
 import { t } from '../../i18n';
 
-const ACC: Record<Accuracy, string> = { high: '높음', good: '좋음', basic: '기본' };
 const signed = (v: number, d = 1) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(d)}`;
 
-/** 시작 대비 변화 — 숫자만 있으면 무엇과 견준 값인지 알 수 없어 말을 붙인다(11/27 배치 점검) */
-const fromStart = (v: number, unit: string) => (Math.abs(v) < 0.05 ? '시작과 같음' : t('시작 대비 {signed}{unit}', { signed: signed(v), unit }));
+/** 시작 대비 변화 — 숫자만 있으면 무엇과 견준 값인지 알 수 없어 말을 붙인다(11/27 배치 점검). 달라진 게 없으면 말하지 않는다(12/25) */
+const fromStart = (v: number, unit: string) => (Math.abs(v) < 0.05 ? undefined : t('시작 대비 {signed}{unit}', { signed: signed(v), unit }));
 
-function Row({ label, value, unit, note }: { label: string; value: string; unit: string; note?: string }) {
+/** est = 재지 않고 계산한 값이라는 표시(추정) */
+function Row({ label, value, unit, note, est }: { label: string; value: string; unit: string; note?: string; est?: boolean }) {
   useThemeMode();
   return (
     <View style={s.row}>
       <View style={s.rowL}>
-        <Text style={s.rowK}>{label}</Text>
+        <View style={s.rowKL}>
+          <Text style={s.rowK}>{label}</Text>
+          {est ? <Text style={s.rowEst}>추정</Text> : null}
+        </View>
         {note ? <Text style={s.rowNote} numberOfLines={1}>{note}</Text> : null}
       </View>
       <View style={s.rowV}>
@@ -91,15 +93,9 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
   }
 
   const avatar = (
-    <PressableScale onPress={() => router.push('/tabs/my')} accessibilityLabel={t('내 몸 자세히 보기')} style={s.avatar}>
+    <PressableScale onPress={() => router.push('/tabs/my')} accessibilityLabel={t('내 몸 자세히 보기')}>
       <AvatarView sex={now.sex} cell={now.cell} coord={now.coord} own bfPct={now.bfPct} width={avatarW}
         label={t('지금 내 몸, {kg}kg, 체지방 {pct1}%', { kg: kg(now.weightKg), pct1: pct1(now.bfPct) })} />
-      <View style={s.chipRow} pointerEvents="none">
-        <View style={s.chip}>
-          <Text style={s.chipOn} numberOfLines={1} maxFontSizeMultiplier={1.2}>지금</Text>
-          <Text style={s.chipTxt} numberOfLines={1} maxFontSizeMultiplier={1.2}>{t('추정 · 정확도 {ACC}', { ACC: ACC[now.accuracy] })}</Text>
-        </View>
-      </View>
     </PressableScale>
   );
 
@@ -122,9 +118,10 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
         {avatar}
         <View style={s.info}>
           <Text style={[s.kicker, prog.reached && s.kickerDone]}>{prog.reached ? '목표 몸 도착' : '목표 몸까지'}</Text>
+          {/* 아직 0% 면 작게 — 처음 온 사람의 첫 화면에서 제일 큰 글자가 '0'이 되지 않게(12/25). 움직이기 시작하면 크게 */}
           <View style={s.pctRow}>
-            <Text style={s.pct}>{Math.max(0, prog.body)}</Text>
-            <Text style={s.pctUnit}>%</Text>
+            <Text style={[s.pct, prog.body < 1 && s.pct0]}>{Math.max(0, prog.body)}</Text>
+            <Text style={[s.pctUnit, prog.body < 1 && s.pctUnit0]}>%</Text>
           </View>
           <View style={s.bar} accessibilityLabel={t('목표 몸까지 {body}%, 지금 날짜의 예상 {exp}%', { body: prog.body, exp: prog.exp })}>
             <View style={[s.barFill, { width: `${Math.min(100, Math.max(3, prog.body))}%` }]} />
@@ -138,7 +135,7 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
           </Text>
           <View style={s.rows}>
             <Row label="체중" value={kg(now.weightKg)} unit="kg" note={fromStart(now.weightKg - project.input.weightKg, 'kg')} />
-            <Row label="체지방" value={pct1(now.bfPct)} unit="%" note={fromStart(now.bfPct - startBf, '%p')} />
+            <Row label="체지방" value={pct1(now.bfPct)} unit="%" note={fromStart(now.bfPct - startBf, '%p')} est />
           </View>
           {goNext || stopped ? (
             // 기간이 끝났거나 멈췄으면 다음에 누를 것이 이것 하나다 — 얇은 글자 줄이라 묻혔다(12/24 검수). 빨간 버튼은 운동 '시작' 하나 그대로
@@ -165,7 +162,7 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
         <Text style={s.kicker}>지금 내 몸</Text>
         <View style={[s.rows, { marginTop: 8 }]}>
           <Row label="체중" value={kg(now.weightKg)} unit="kg" />
-          <Row label="체지방" value={pct1(now.bfPct)} unit="%" />
+          <Row label="체지방" value={pct1(now.bfPct)} unit="%" est />
         </View>
         {rec ? (
           <>
@@ -182,30 +179,25 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
 
 const s = themed(() => StyleSheet.create({
   wrap: { flexDirection: 'row', alignItems: 'flex-start', gap: 14, paddingHorizontal: 4, marginBottom: 14 },
-  avatar: { paddingTop: 34 },
-  // 칩이 아바타 폭에 갇혀, 좁은 폰 · 큰 글자에서 글자가 테두리 밖으로 나갔다(12/24) — 넓은 줄에 얹어 글자만큼 늘어나게
-  chipRow: { position: 'absolute', left: 0, top: 0, width: 260, flexDirection: 'row' },
-  chip: {
-    flexDirection: 'row', alignItems: 'center', gap: 6, height: 26, paddingHorizontal: 10,
-    borderRadius: 13, backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line2,
-  },
-  chipOn: { fontSize: 12, fontWeight: '700', color: colors.ink },
-  chipTxt: { fontSize: 12, fontWeight: '600', color: colors.mid },
-  info: { flex: 1, minWidth: 0, paddingTop: 38 },
+  info: { flex: 1, minWidth: 0, paddingTop: 4 },
   kicker: { fontSize: 13, fontWeight: '600', color: colors.mid },
   kickerDone: { color: colors.redText, fontWeight: '800' },
   pctRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 2 },
   pct: { fontFamily: FONT.num, fontSize: 80, lineHeight: 82, color: colors.ink, letterSpacing: -1 },
   pctUnit: { fontFamily: FONT.num, fontSize: 30, lineHeight: 50, color: colors.mid },
+  pct0: { fontSize: 44, lineHeight: 48, letterSpacing: 0 },
+  pctUnit0: { fontSize: 22, lineHeight: 36 },
   bar: { height: 6, borderRadius: 3, backgroundColor: colors.track, marginTop: 6 },
   barFill: { height: 6, borderRadius: 3, backgroundColor: colors.ink },
   barTick: { position: 'absolute', top: -3, width: 2, height: 12, borderRadius: 1, marginLeft: -1, backgroundColor: colors.ink },
   note: { fontSize: 12, lineHeight: 18, color: colors.mid, marginTop: 9 },
   rows: { marginTop: 10 },
   row: {
-    minHeight: 48, borderTopWidth: 1, borderTopColor: colors.line, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    minHeight: 44, borderTopWidth: 1, borderTopColor: colors.line, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
   },
+  rowKL: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 5 },
   rowK: { fontSize: 12, fontWeight: '600', color: colors.muted },
+  rowEst: { fontSize: 10.5, color: colors.muted },
   rowV: { flexDirection: 'row', alignItems: 'baseline', gap: 3 },
   rowNum: { fontFamily: FONT.num, fontSize: 24, color: colors.ink },
   rowUnit: { fontSize: 12, color: colors.mid },
