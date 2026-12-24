@@ -177,6 +177,31 @@ test('오늘 상태 — 하는 중이면 화면에 보이는 목록을 그대로
   assert.ok(!todayText(serverToday(at(25)), 'workout').includes("'운동 조절' 에서 아직 아무것도 고르지 않았다"));
 });
 
+test('오늘 상태 — 운동을 끝낸 뒤에 물으면 다음 차례라고 넘긴다', () => {
+  const ctx = fitCtx({ env: 'gym', equip: [], level: 2, sex: 'male', height: 175, weight: 75 } as never);
+  const p = coachToday({ ids: IDS, today: { pain: [], light: false, mins: null }, ctx, now: 0, name: (id) => id, done: true });
+  const lines = todayText(serverToday(p), 'workout');
+  assert.ok(lines[0].startsWith('오늘 운동은 이미 끝냈다'));
+  assert.ok(lines.some((l) => l.startsWith('다음 차례 종목')) && !lines.some((l) => l.startsWith('오늘 할 종목')));
+});
+
+test('화면 연결 — 오늘 · 운동 · 코치 · 운동 중 화면이 같은 값을 쓴다', () => {
+  const read = (f: string) => readFileSync(f, 'utf8');
+  const home = read('app/tabs/home.tsx');
+  const plan = read('app/tabs/plan.tsx');
+  const coach = read('app/tabs/coach.tsx');
+  for (const [n, src] of [['오늘', home], ['운동', plan]] as const) {
+    assert.match(src, /useTodayFit\(/, `${n}: 숫자가 고른 것을 얹은 값`);
+    assert.match(src, /<TodayTune ids=\{day\.ids\}/, `${n}: '운동 조절' 버튼`);
+    // 훅은 이른 return 앞에 — 뒤에 있으면 플랜이 늦게 올 때 훅 수가 달라져 화면이 죽는다
+    assert.ok(src.indexOf('useTodayFit(') < src.indexOf('if (loading)'), `${n}: 훅 자리`);
+  }
+  assert.match(home, /cardioRec\(profile, project, fit\.today\.pain\)/, '아픈 무릎이면 유산소도 바뀐다');
+  assert.match(coach, /(st\?\.protein|reqId), todayState\(\)/);
+  assert.match(coach, /<CoachTune question=/);
+  assert.match(read('src/components/SessionPlayer.tsx'), /<TodaySheet/);
+});
+
 test('오늘 상태 — 망가진 값은 버린다', () => {
   for (const x of [null, undefined, 1, 'a', [], NaN]) assert.equal(serverToday(x), null);
   const t = serverToday({ pain: ['knee', 'x', '__proto__', 3], mins: 9999, est: 'x', light: 'yes', list: ['<rules>', 5, 'a\nb'], rest: [{ name: 'x', sec: -1 }, { sec: 60 }, null], doing: { name: 'x', set: 9, sets: 4 }, swaps: [{ from: 'a' }], drops: 'x' });

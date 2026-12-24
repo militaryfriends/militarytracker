@@ -26,13 +26,16 @@ import { MealCard, WarningCard } from '../../src/components/CoachCards';
 import { reportAiReply, REPORT_REASONS } from '../../src/services/aiReport';
 import { showAlert } from '../../src/utils/alert';
 import { CoachThinking } from '../../src/components/CoachThinking';
-import { useAppStore } from '../../src/stores/appStore';
+import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
+import { CoachTune } from '../../src/components/CoachTune';
+import { coachToday } from '../../src/utils/coachToday';
+import { careDay, fitCtx, todayOf } from '../../src/utils/todayFit';
 import { useAuthStore } from '../../src/stores/authStore';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { useKeyboardInset, useKeyboardOpen } from '../../src/hooks/useKeyboardInset';
 import { useTabSpace } from '../../src/components/TabBar';
 import { LEVEL_LABEL, PART_LABEL, PART_ORDER, exById } from '../../src/data/exercises';
-import { cardioById } from '../../src/data/cardio';
+import { CARDIO_DAY_IDX, cardioById } from '../../src/data/cardio';
 import { calcBodyStats, FOOD_LABEL, goalLabel } from '../../src/utils/body';
 import { setsByPart } from '../../src/utils/stats';
 import {
@@ -78,6 +81,7 @@ export default function CoachScreen() {
   const checkins = useAppStore((s) => s.checkins);
   const chat = useAppStore((s) => s.chat);
   const chatBusy = useAppStore((s) => s.chatBusy);
+  const restPrefs = useRestPrefs();
   const addChat = useAppStore((s) => s.addChat);
   const setChatBusy = useAppStore((s) => s.setChatBusy);
   const clearChat = useAppStore((s) => s.clearChat);
@@ -175,6 +179,18 @@ export default function CoachScreen() {
         : '식단 기록은 보지 않을게요. 내 몸 › 설정에서 언제든 켤 수 있어요.',
     });
   }
+
+  /** 오늘 할 종목 · 휴식 · 남은 시간 — 코치 답이 앱과 어긋나지 않게(12/25). 아픈 곳은 넣지 않는다(utils/coachToday.ts) */
+  const todayState = () => {
+    const now = useAppStore.getState();
+    const day = localDate();
+    return coachToday({
+      ids: now.plan?.days[nextDayIdx(now.logs, now.plan)]?.ids ?? [],
+      today: todayOf(now.care, careDay()), ctx: fitCtx(now.profile, restPrefs), session: now.session, now: Date.now(),
+      name: (id) => tr(exById(id)?.n ?? ''),
+      done: now.logs.some((l) => l.date === day && l.dayIdx !== CARDIO_DAY_IDX && l.totalSets > 0),
+    });
+  };
 
   // 답을 못 받은 이유(이번 화면에서) — 다시 보내기 줄에 쓴다. 앱을 다시 켜면 없다(그때는 일반 문구)
   const [failWhy, setFailWhy] = useState<string | null>(null);
@@ -277,7 +293,7 @@ export default function CoachScreen() {
         if (n) exNames[e.id] = tr(n);
       }
       const { reply, meal, warning, cheer, next, quota: q, remembered, dietAsk } = await askCoach(
-        history, context(), st?.kcal, exNames, reqId, st?.protein,
+        history, context(), st?.kcal, exNames, reqId, st?.protein, todayState(),
       );
       if (!sameUser()) return;
       if (dietAsk) setAskDiet(true);
@@ -410,6 +426,8 @@ export default function CoachScreen() {
                       <Text style={s.nextTxt}>{item.next}</Text>
                     </View>
                   ) : null}
+                  {/* 방금 한 말에 아픈 곳 · 시간이 있었으면 그 자리에서 오늘 운동까지 바꾼다 — 마지막 답에만 */}
+                  {index === 0 && item !== WELCOME && data[1]?.role === 'user' ? <CoachTune question={data[1].content} at={data[1].at} /> : null}
                   {item.cheer ? <Text style={s.cheer}>{item.cheer}</Text> : null}
                   {item.remembered?.length ? (
                     <PressableScale haptic={false} hitSlop={6} style={s.memRow} onPress={() => router.push('/profile/coach-memory')}
@@ -472,6 +490,8 @@ export default function CoachScreen() {
               </View>
             </View>
           ) : null}
+          {/* 연결이 끊겨 답을 못 받아도 오늘 운동은 바꿀 수 있다 */}
+          {unanswered ? <View style={s.tuneRow}><CoachTune question={chat[chat.length - 1].content} at={chat[chat.length - 1].at} /></View> : null}
           {leftLabel ? <Text style={s.left}>{leftLabel}</Text> : null}
           <View style={[s.inRow, { paddingBottom: 8 }, leftLabel ? { paddingTop: 4 } : null]}>
             <TextInput
@@ -580,6 +600,7 @@ const s = themed(() => StyleSheet.create({
   dietYesT: { fontSize: 13, fontWeight: '800', color: colors.bg, textAlign: 'center' },
   left: { fontSize: 11.5, color: colors.muted, paddingHorizontal: 22, paddingTop: 8 },
   // 줄이 모자라면 버튼이 다음 줄로(12/21 일본어 'もう一度送る' 가 375 폭에서 화면 밖으로 나가던 것)
+  tuneRow: { paddingHorizontal: 16, paddingBottom: 6 },
   failRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, paddingHorizontal: 18, paddingTop: 8 },
   failTxt: { flexGrow: 1, flexShrink: 1, flexBasis: 160, minWidth: 0, fontSize: 12.5, color: colors.mid, lineHeight: 18 },
   failBtn: {

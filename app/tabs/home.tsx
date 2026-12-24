@@ -1,4 +1,4 @@
-import { prescription, rxText, sessionMinutes } from '../../src/utils/prescription';
+import { prescription, rxText } from '../../src/utils/prescription';
 import { LoadingSkeleton } from '../../src/components/LoadingSkeleton';
 import { PlanRetry } from '../../src/components/PlanRetry';
 import { hasHydrated } from '../../src/stores/appStore';
@@ -16,14 +16,15 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../src/theme';
-import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
+import { useAppStore } from '../../src/stores/appStore';
+import { TodayTune, useTodayFit } from '../../src/components/TodaySheet';
 import { useAuthStore } from '../../src/stores/authStore';
 import { TodayTip, useTipInView } from '../../src/components/TodayTip';
 import { doneIds } from '../../src/utils/guidePick';
 import { CARDIO_DAY_IDX } from '../../src/data/cardio';
 import { cardioRec, cardioStrategy } from '../../src/utils/cardioRec';
 import { STRATEGY } from '../../src/utils/projection';
-import { exById, exByIds } from '../../src/data/exercises';
+import { exById } from '../../src/data/exercises';
 import ExerciseMedia from '../../src/components/ExerciseMedia';
 import { nextDayIdx, weekStreak, currentStreakDays, totalSets } from '../../src/utils/stats';
 import { HomeHero } from '../../src/components/body/HomeHero';
@@ -38,6 +39,7 @@ import { TabFade } from '../../src/components/TabBar';
 import { fmtDate, t, tr } from '../../src/i18n';
 
 const DOW = ['월', '화', '수', '목', '금', '토', '일'];
+const NO_IDS: string[] = [];
 
 export default function HomeScreen() {
   useThemeMode();
@@ -51,8 +53,6 @@ export default function HomeScreen() {
   const plan = useAppStore((s) => s.plan);
   const profile = useAppStore((s) => s.profile);
   const logs = useAppStore((s) => s.logs);
-  // '약 N분' — 운동 화면 휴식 타이머와 같은 휴식(내가 맞춰 둔 값)으로 센다
-  const restPrefs = useRestPrefs();
   const weights = useAppStore((s) => s.weights);
   const project = useAppStore((s) => s.project);
   const { width } = useScreenSize();
@@ -82,6 +82,12 @@ export default function HomeScreen() {
   const dowOne = width < 340;
   // 월 = 0 … 일 = 6 (이번 주 칸과 같은 순서)
   const todayDow = (new Date().getDay() + 6) % 7;
+
+  const nextIdx = nextDayIdx(logs, plan);
+  const dayPicked = pick !== null && pick !== nextIdx && (plan?.days[pick]?.ids.length ?? 0) > 0;
+  const dayIdx = dayPicked ? (pick as number) : nextIdx;
+  // 종목 수 · 세트 · 분 — '운동 조절' 에서 고른 것(아픈 곳 · 시간 · 컨디션)까지 얹어, '시작'을 누르면 나오는 그대로(12/25)
+  const fit = useTodayFit(plan?.days[dayIdx]?.ids ?? NO_IDS);
 
   const planChecked = useAuthStore((st) => st.planChecked);
   const loading = !plan && (hydrating || !planChecked || !hasHydrated());
@@ -118,9 +124,6 @@ export default function HomeScreen() {
     );
   }
 
-  const nextIdx = nextDayIdx(logs, plan);
-  const dayPicked = pick !== null && pick !== nextIdx && (plan.days[pick]?.ids.length ?? 0) > 0;
-  const dayIdx = dayPicked ? (pick as number) : nextIdx;
   const day = plan.days[dayIdx];
   const dayChip = (d: { name: string; ids: string[] }, i: number, fill: boolean) => (d.ids.length ? (
     <PressableScale key={`${d.name}-${i}`} haptic="select" style={[s.dayChip, fill && s.dayChipFill, i === dayIdx && s.dayChipOn]} onPress={() => setPick(i)}
@@ -141,10 +144,13 @@ export default function HomeScreen() {
 
   // 오늘 할 일 — 운동 한 줄 + 식단 · 체중 (한 일은 흰 체크, 지금 할 것 하나만 빨강)
   const lv = (profile?.level ?? 2) as 1 | 2 | 3;
-  const daySets = day.ids.reduce((a, id) => { const e = exById(id); return a + (e ? prescription(e, lv).sets : 0); }, 0);
-  // 예전 '세트 × 2.4분'은 루틴 카드 · 하루 화면 · 운동 탭과 달랐다(12/22) — 한 곳(sessionMinutes)에서 센다
-  const dayMin = sessionMinutes(exByIds(day.ids), lv, restPrefs);
   const workoutDone = todaySets > 0;
+  // 오늘 운동을 끝냈고 다른 날도 안 골랐다 — 카드는 '한 운동'을 보여 준다
+  const finished = workoutDone && !dayPicked;
+  const firstId = fit.items[0]?.id ?? day.ids[0];
+  // 이름이 이미 부위를 말하면('하체' · '가슴 · 어깨') 부위 줄을 또 적지 않는다
+  const parts = (x: string) => x.split(/\s*·\s*/);
+  const focus = parts(day.name).some((p) => parts(day.focus).includes(p)) ? '' : day.focus;
   const doneName = logs.find((l) => l.date === todayStr && l.totalSets > 0)?.dayName;
   const lastW = weights.reduce<(typeof weights)[number] | null>((a, w) => (!a || w.date > a.date ? w : a), null);
   // 내 몸 카드와 같은 판정(12/21 검수 S3-1)
@@ -153,20 +159,21 @@ export default function HomeScreen() {
   const stats = calcBodyStats(profile, weights, project);
   const weekday = fmtDate(new Date(), { weekday: 'long' });
   // 오늘의 팁은 끝낸 날이면 방금 한 운동에 맞춘다 — day 는 이미 다음 차례다
-  const tipDone = workoutDone && !dayPicked;
-  const tipIds = tipDone ? doneIds(logs, todayStr) : day.ids;
+  const tipIds = finished ? doneIds(logs, todayStr) : fit.items.map((x) => x.id);
   const strategy = profile ? cardioStrategy(profile, project) : undefined;
   // 목표를 '근육'으로만 고르고 방식은 안 고른 사람도 증량 중이다(calcBodyStats 와 같은 판정)
   const phase = strategy ? STRATEGY[strategy].phase : profile?.goal === 'muscle' ? 'gain' : undefined;
   // 첫 운동 전에만 — 첫 종목을 얼마나 무겁게 시작할지. 운동 화면에는 없는 말이라 여기서 알려 준다. 맨몸 종목은 고를 무게가 없어 비운다
-  const firstEx = logs.length ? undefined : exByIds(day.ids)[0];
-  const firstRx = firstEx?.eq.some((q) => q !== 'bw') ? prescription(firstEx, lv) : undefined;
+  const firstEx = logs.length ? undefined : exById(firstId);
+  const baseRx = firstEx?.eq.some((q) => q !== 'bw') ? prescription(firstEx, lv) : undefined;
+  // 시간 · 컨디션에 맞춰 준 세트까지 — 운동 화면과 같은 수로 말한다
+  const firstRx = baseRx && { ...baseRx, sets: fit.items[0]?.sets ?? baseRx.sets, rir: baseRx.rir + (fit.today.light ? 1 : 0) };
   const startNote = firstEx && firstRx
     ? t('첫 종목 {n}{eun} {rxText} — 세트마다 {rir}회쯤 여유가 남는 무게로 시작하세요.', { n: firstEx.n, eun: eunNeunOf(firstEx.n), rxText: rxText(firstRx), rir: firstRx.rir })
     : undefined;
   const dateLine = fmtDate(new Date(), { month: 'long', day: 'numeric' });
   // 감량 방식이면 유산소 한 줄(2026-12-05) — 체크 칸 수(2)는 그대로, 보러 가는 줄
-  const cRec = cardioRec(profile, project);
+  const cRec = cardioRec(profile, project, fit.today.pain);
   const cardioToday = logs.filter((l) => l.date === todayStr && l.dayIdx === CARDIO_DAY_IDX)
     .reduce((a, l) => a + l.durationSec, 0);
 
@@ -204,8 +211,8 @@ export default function HomeScreen() {
           {/* 운동 칸 — 썸네일 · 이름 · 버튼, 그 아래에 몇 일차 · 부위를 같은 칸 안에 둔다(칸 밖에 떠 있던 한 줄, 11/27 배치 점검) */}
           <View style={s.mainBox}>
             <View style={[s.mainRow, workoutDone && s.mainRowDone]}>
-              <PressableScale onPress={() => router.push(`/exercise/${day.ids[0]}`)} accessibilityLabel={t('첫 종목 자세 보기')}>
-                <ExerciseMedia exId={day.ids[0]} rounded={13} style={s.mainThumb} dim={0.2} />
+              <PressableScale onPress={() => router.push(`/exercise/${firstId}`)} accessibilityLabel={t('첫 종목 자세 보기')}>
+                <ExerciseMedia exId={firstId} rounded={13} style={s.mainThumb} dim={0.2} />
                 {workoutDone ? (
                   <View style={[s.tick, s.tickOn, s.thumbTick]}>
                     <Ionicons name="checkmark" size={13} color={colors.bg} />
@@ -214,9 +221,10 @@ export default function HomeScreen() {
               </PressableScale>
               <View style={workoutDone ? s.mainTxtDone : s.mainTxt}>
                 {/* 끝낸 날은 '오늘 한 운동'을 보여 준다 — 예전엔 다음 날 루틴 이름 아래에 '오늘 3세트 완료'가 붙어 무엇을 끝냈는지 헷갈렸다 */}
-                <Text style={s.mainName} numberOfLines={2}>{workoutDone && doneName && !dayPicked ? doneName : day.name}</Text>
+                <Text style={s.mainName} numberOfLines={2}>{finished && doneName ? doneName : day.name}</Text>
+                {finished || !focus ? null : <Text style={s.mainSub} numberOfLines={2}>{focus}</Text>}
                 <Text style={s.mainSub} numberOfLines={3}>
-                  {workoutDone && !dayPicked ? t('오늘 {todaySets}세트 완료', { todaySets }) : t('{length}종목 {daySets}세트 · 약 {dayMin}분', { length: day.ids.length, daySets, dayMin })}
+                  {finished ? t('오늘 {todaySets}세트 완료', { todaySets }) : t('{length}종목 {daySets}세트 · 약 {dayMin}분', { length: fit.items.length, daySets: fit.sets, dayMin: fit.minutes })}
                 </Text>
               </View>
               <PressableScale
@@ -229,9 +237,11 @@ export default function HomeScreen() {
               </PressableScale>
             </View>
             <View style={s.focusRow}>
-              <Text style={s.focus} numberOfLines={1}>
-                {workoutDone && !dayPicked ? t('다음 차례 · {name} · {focus}', { name: day.name, focus: day.focus }) : t('{v}일차 / {length}일 · {focus}', { v: dayIdx + 1, length: plan.days.length, focus: day.focus })}
-              </Text>
+              {finished ? (
+                <Text style={s.focus} numberOfLines={1}>{t('다음 차례 · {name} · {focus}', { name: day.name, focus: day.focus })}</Text>
+              ) : (
+                <View style={s.tune}><TodayTune ids={day.ids} days={plan.days} dayIdx={dayIdx} onOtherDay={setPick} /></View>
+              )}
               {plan.days.length > 1 ? (
                 <PressableScale haptic="select" style={s.otherDay} hitSlop={6} onPress={() => setChoosing((v) => !v)}
                   accessibilityRole="button" accessibilityState={{ expanded: choosing }} accessibilityLabel={t('다른 날 하기')}>
@@ -299,7 +309,7 @@ export default function HomeScreen() {
           <Text style={s.weekNote}>{t('{weekSets}세트{v}{v2} · 기록 보기 ›', { weekSets, v: streakDays > 1 ? t(' · {streakDays}일 연속', { streakDays }) : '', v2: weekDone >= weekGoal ? ' · 이번 주 목표 달성' : '' })}</Text>
         </PressableScale>
 
-        <TodayTip ids={tipIds} done={tipDone} phase={phase} note={startNote} {...tipView.tip} />
+        <TodayTip ids={tipIds} done={finished} phase={phase} note={startNote} {...tipView.tip} />
       </ScrollView>
       <TabFade />
     </SafeAreaView>
@@ -381,9 +391,10 @@ const s = themed(() => StyleSheet.create({
   goTxt: { fontSize: 15, fontWeight: '700', color: colors.onRed },
   goDone: { flexGrow: 1, justifyContent: 'center', backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.line2 },
   goDoneTxt: { color: colors.ink },
-  // 몇 일차 · 부위 줄 + '다른 날 하기' — 버튼은 글자로 써 둔다(아이콘만 있으면 못 찾는다)
+  // '운동 조절' + '다른 날 하기' — 버튼은 글자로 써 둔다(아이콘만 있으면 못 찾는다). 부위는 이름 아래로 옮기고 '몇 일차'는 뺐다(12/25)
   focusRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10, paddingTop: 6, minHeight: 44, borderTopWidth: 1, borderTopColor: colors.line },
   focus: { flex: 1, minWidth: 0, fontSize: 12, color: colors.mid },
+  tune: { flex: 1, minWidth: 0, alignItems: 'flex-start' },
   otherDay: { flexDirection: 'row', alignItems: 'center', gap: 3, height: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: colors.line2 },
   otherDayTxt: { fontSize: 12, fontWeight: '700', color: colors.ink },
   dayChips: { gap: 6, paddingTop: 6, paddingRight: 4 },
