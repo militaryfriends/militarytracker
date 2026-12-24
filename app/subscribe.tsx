@@ -102,7 +102,8 @@ function PlanTable({ products, picked, current, onPick, selectable }: {
             accessibilityRole="button" accessibilityState={{ selected: on(c), disabled: !c.id || !!c.off }}
             accessibilityLabel={c.was ? t('{name} {price}, 정가 {was}', { name: c.name, price: c.price, was: c.was }) : t('{name} {price}', { name: c.name, price: c.price })}>
             <Text style={[s.tName, on(c) && s.tNameOn]}>{c.name}</Text>
-            {premWas ? <Text noTr style={s.tWas}>{c.was ?? ' '}</Text> : null}
+            {/* 정가가 없는 칸은 자리만 — 빈칸에 줄이 그어지면 '-'처럼 보였다(12/25) */}
+            {premWas ? <Text noTr style={[s.tWas, !c.was && s.tWasNone]}>{c.was ?? ' '}</Text> : null}
             <Text style={[s.tPrice, on(c) && s.tNameOn]} numberOfLines={1} adjustsFontSizeToFit>{c.price}</Text>
             <Text style={s.tPer}>{c.key === 'free' ? ' ' : c.off ? '준비 중' : prem.yearly && prem.currency === 'KRW' ? '/월 · 연 결제' : prem.yearly ? '/년' : '/월'}</Text>
             {c.key === current ? <Text style={s.tNow}>지금</Text> : null}
@@ -197,8 +198,9 @@ export default function SubscribeScreen() {
     f === 'photo_meal' || planQ === 'max' || (pro && !max) ? 'max'
       : planQ === 'premium' ? 'premium' : (PRODUCTS.find((p) => p.best) && isMaxProduct(PRODUCTS.find((p) => p.best)!.id) ? 'max' : 'premium'),
   );
-  // 연간 · 월간 토글(12/16) — 연간이 기본. 스토어에 연간 상품이 하나도 없으면 토글을 숨기고 월간만
-  const [yearlyPick, setYearlyPick] = useState(true);
+  // 연간 · 월간 토글(12/16) — 연간이 기본. 스토어에 연간 상품이 하나도 없으면 토글을 숨기고 월간만.
+  // 프리미엄을 쓰는 사람은 자기 주기로 연다 — 월간을 내는데 '지금' 칸에 연간 가격이 보였다(12/25)
+  const [yearlyPick, setYearlyPick] = useState(() => !pro || max || isYearlyProduct(sub.productId));
   // 연간은 스토어에 연간 상품이 실제로 있을 때만 — 웹 · 스토어 전에는 없는 가격을 기본으로 보이던 것(12/16)
   const yearlyOpen = storeReady && products.some((p) => p.yearly && !p.unavailable);
   const yearly = yearlyOpen && yearlyPick;
@@ -573,7 +575,7 @@ export default function SubscribeScreen() {
         )}
 
         {!pro && !offer && codeOpen && (
-          <>
+          <View style={{ marginTop: 26 }}>
             <SectionLabel>{Platform.OS === 'web' ? '코드 · 대기자 명단 휴대폰 번호' : '초대 코드'}</SectionLabel>
             <Text style={s.codeHint}>{Platform.OS === 'web'
               ? (codeCard
@@ -605,7 +607,7 @@ export default function SubscribeScreen() {
                   : <Text style={s.codeBtnTxt}>등록</Text>}
               </PressableScale>
             </View>
-          </>
+          </View>
         )}
 
         {storeReady && (
@@ -757,6 +759,7 @@ const s = themed(() => StyleSheet.create({
   tPrice: { fontSize: 15, fontWeight: '800', color: colors.mid, marginTop: 4, letterSpacing: -0.3 },
   tPer: { fontSize: 10.5, color: colors.muted, marginTop: 1, textAlign: 'center' },
   tWas: { fontSize: 10.5, color: colors.muted, marginTop: 4, marginBottom: -3, textDecorationLine: 'line-through' },
+  tWasNone: { textDecorationLine: 'none' },
   tNow: { fontSize: 10, fontWeight: '800', color: colors.mid, marginTop: 4 },
   tCell: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 3, borderBottomWidth: 1, borderBottomColor: colors.line },
   tYes: { fontSize: 15, fontWeight: '800', color: colors.mid },
