@@ -471,7 +471,7 @@ const s = themed(() => StyleSheet.create({
   },
   trendBtnTxt: { fontSize: 11, color: colors.ink, fontWeight: '700' },
   weightInput: {
-    flex: 1, backgroundColor: colors.panel2,
+    flex: 1, minWidth: 0, backgroundColor: colors.panel2,
     borderWidth: 1, borderColor: colors.line2,
     borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11,
     fontSize: 14, color: colors.ink,

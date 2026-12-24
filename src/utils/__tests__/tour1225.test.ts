@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { anyPopup, popupUp } from '../../stores/popupStore';
 import { spotBook } from '../spotBook';
-import { BUBBLE_GAP, TOUR, lastResort, maskPath, pickView, placeBubble, readMs, scrollFor, tourEnds, type Area, type Box, type TourView } from '../tour';
+import { BUBBLE_GAP, TOUR, frame, lastResort, maskPath, pickView, placeBubble, readMs, scrollFor, tourEnds, type Area, type Box, type TourView } from '../tour';
 
 const read = (p: string) => readFileSync(p, 'utf8');
 const pick = (i: number, ...marks: string[]) => pickView(TOUR[i], (m) => marks.includes(m));
@@ -52,12 +52,12 @@ test('읽는 시간: 4.5 ~ 9초, 긴 글일수록 길고 알파벳은 덜 센다
   }
 });
 
-const AREA: Area = { top: 32, bottom: 540 };
+const AREA: Area = { top: 32, page: 32, bottom: 540 };
 const at = (y: number, h: number): Box => ({ x: 16, y, w: 288, h });
 /** 내린 다음 화면에 보이는 모양 */
-const after = (b: Box, bubble: number, keep?: 'start' | 'end') => {
-  const d = scrollFor(b, bubble, AREA, { keep });
-  return { d, ...placeBubble({ ...b, y: b.y - d }, bubble, AREA) };
+const after = (b: Box, bubble: number, keep?: 'start' | 'end', area = AREA) => {
+  const d = scrollFor(b, bubble, area, { keep });
+  return { d, ...placeBubble({ ...b, y: b.y - d }, bubble, area, keep) };
 };
 
 test('내리기: 이미 다 보이면 안 움직인다', () => {
@@ -83,14 +83,41 @@ test('내리기: 화면보다 긴 대상 — 위를 남길지 끝(버튼)을 남
 });
 
 test('말풍선: 어떤 크기 · 자리에서도 보이는 범위 안에 있고, 밝힌 곳을 덮지 않는다', () => {
-  for (const bubble of [120, 170, 240]) for (const h of [60, 140, 300, 520]) for (const y of [-200, 0, 40, 200, 420, 1200]) for (const keep of ['start', 'end'] as const) {
-    const r = after(at(y, h), bubble, keep);
-    const why = JSON.stringify({ bubble, h, y, keep, r });
+  for (const page of [32, 96]) for (const bubble of [120, 170, 240]) for (const h of [60, 140, 300, 520]) for (const y of [-200, 0, 40, 200, 420, 1200]) for (const keep of ['start', 'end'] as const) {
+    const r = after(at(y, h), bubble, keep, { ...AREA, page });
+    const why = JSON.stringify({ page, bubble, h, y, keep, r });
     assert.ok(r.top >= AREA.top && r.top + bubble <= AREA.bottom + 0.5, why);
     if (!r.hole) continue;
-    assert.ok(r.hole.y >= AREA.top && r.hole.y + r.hole.h <= AREA.bottom + 0.5, why);
+    assert.ok(r.hole.y >= page && r.hole.y + r.hole.h <= AREA.bottom + 0.5, why);
     assert.ok(r.hole.y + r.hole.h <= r.top || r.top + bubble <= r.hole.y, why);
   }
+});
+
+test('위에 붙은 제목 줄은 밝히지 않는다 — 긴 대상은 제목 줄 아래부터 보인다', () => {
+  const area = { ...AREA, page: 96 };
+  // 320 폭 마지막 장: '오늘 할 일'이 화면보다 길다. 제목이 제목 줄 밑으로 들어가 가려지고 그 줄이 대신 밝혀졌다
+  const r = after(at(300, 460), 160, 'start', area);
+  assert.equal(300 - r.d, area.page);
+  assert.equal(r.hole?.y, area.page);
+  // 이미 제목 줄 밑으로 들어간 대상도 보이는 만큼만
+  assert.equal(placeBubble(at(40, 200), 160, area).hole?.y, area.page);
+  assert.match(read('src/components/AppTour.tsx'), /page: Math\.max\(top, page \? page\.y \+ 4 : 0\)/);
+});
+
+test('내릴 수 없는 화면(코치)에서 자리가 모자라면 끝의 입력 칸을 남기고 말풍선은 위로', () => {
+  assert.equal(views.find((v) => v.mark === 'coach-ask')?.keep, 'end');
+  const box = at(120, 400);
+  const end = placeBubble(box, 200, AREA, 'end');
+  assert.equal(end.top, AREA.top);
+  assert.equal((end.hole?.y ?? 0) + (end.hole?.h ?? 0), 520);
+  assert.equal(end.hole?.y, AREA.top + 200 + BUBBLE_GAP);
+  // 앞쪽을 남기는 대상은 말풍선이 아래
+  assert.equal(placeBubble(box, 200, AREA).hole?.y, 120);
+});
+
+test('밝힌 네모는 화면 옆 가장자리에 붙지 않는다', () => {
+  assert.deepEqual(frame({ x: 0, y: 470, w: 360, h: 190 }, 6, 360), { x: 8, y: 464, w: 344, h: 202 });
+  assert.deepEqual(frame({ x: 16, y: 100, w: 328, h: 60 }, 6, 360), { x: 10, y: 94, w: 340, h: 72 });
 });
 
 test('말풍선: 탭 바 · 탭 아이콘만 비출 때는 탭 바 바로 위', () => {

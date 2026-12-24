@@ -23,9 +23,9 @@ import { PressableScale } from '../ui';
 import { t } from '../i18n';
 import { useAppLocked } from '../stores/lockStore';
 import { useAnyPopup } from '../stores/popupStore';
-import { GuideScope, endTour, measureSpot, measureView, scrollTab, startTour, useGuideDue, useGuideStore } from '../stores/guideStore';
+import { GuideScope, endTour, measurePage, measureSpot, measureView, scrollTab, startTour, useGuideDue, useGuideStore } from '../stores/guideStore';
 import { spotKey } from '../utils/spotBook';
-import { BUBBLE_GAP, TOUR, lastResort, maskPath, onTabs, pickView, placeBubble, readMs, scrollFor, tourEnds, type Area, type Box, type TourView } from '../utils/tour';
+import { BUBBLE_GAP, TOUR, frame, lastResort, maskPath, onTabs, pickView, placeBubble, readMs, scrollFor, tourEnds, type Area, type Box, type TourView } from '../utils/tour';
 
 /** 화면이 다 그려지고 3D 가 자리 잡은 뒤에 시작한다 */
 const START_MS = 900;
@@ -39,7 +39,11 @@ const DIM = { move: 0.28, lit: 0.64 } as const;
 
 const sleep = (ms: number) => new Promise<void>((ok) => { setTimeout(ok, ms); });
 const near = (a: Box, b: Box) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + Math.abs(a.w - b.w) + Math.abs(a.h - b.h) < 1.5;
-const grow = (b: Box, p: number): Box => ({ x: b.x - p, y: b.y - p, w: b.w + p * 2, h: b.h + p * 2 });
+/** 창 기준 자리를 막 안에서의 좌표로 — 웹에서 폰 테두리 안에 그릴 때(MobileFrame)도 맞는다 */
+async function within(root: ViewInstance | null, spot: Promise<Box | null>): Promise<Box | null> {
+  const [o, b] = await Promise.all([measureView(root), spot]);
+  return o && b ? { ...b, x: b.x - o.x, y: b.y - o.y } : null;
+}
 
 /** busy = 운동 화면 · 요약이 떠 있다, typing = 키보드가 떠 있다 */
 export default function AppTour({ path, busy, typing }: { path: string; busy: boolean; typing: boolean }) {
@@ -121,11 +125,7 @@ function Tour({ scope, path, busy, hold }: { scope: number; path: string; busy: 
 
   useEffect(() => { Keyboard.dismiss(); }, []);
 
-  // 자리는 막 안에서의 좌표로 — 웹에서 폰 테두리 안에 그릴 때(MobileFrame)도 맞는다
-  const rel = useCallback(async (id: string): Promise<Box | null> => {
-    const [o, b] = await Promise.all([measureView(root.current), measureSpot(scope, id)]);
-    return o && b ? { ...b, x: b.x - o.x, y: b.y - o.y } : null;
-  }, [scope]);
+  const rel = useCallback((id: string) => within(root.current, measureSpot(scope, id)), [scope]);
 
   // ── 한 단계 준비 ──
   const { w: W, h: H } = size;
@@ -136,12 +136,16 @@ function Tour({ scope, path, busy, hold }: { scope: number; path: string; busy: 
     setLitAt(-1);
     setView(null);
     heightRef.current = 0;
-    /** 두 번 이어 같은 자리가 나올 때까지 잰다(스크롤 · 전환이 끝났다는 뜻) */
-    const settle = async (id: string) => {
+    /**
+     * 두 번 이어 같은 자리가 나올 때까지 잰다(스크롤 · 전환이 끝났다는 뜻).
+     * goal = 내려서 닿을 자리 — 느린 폰은 내려가던 중에도 잠깐 멈춰 있어서, 못 닿았으면 정말 멈췄는지(화면 끝) 조금 더 본다
+     */
+    const settle = async (id: string, goal?: number) => {
       let prev: Box | null = null;
-      for (let k = 0; k < 14 && live; k += 1) {
+      for (let k = 0, same = 0; k < 20 && live; k += 1) {
         const b = await rel(id);
-        if (b && prev && near(b, prev)) return b;
+        same = b && prev && near(b, prev) ? same + 1 : 0;
+        if (b && same && (goal === undefined || Math.abs(b.y - goal) < 3 || same > 5)) return b;
         prev = b;
         await sleep(50);
       }
@@ -188,8 +192,9 @@ function Tour({ scope, path, busy, hold }: { scope: number; path: string; busy: 
       // 2) 말풍선을 안 보이게 먼저 그려 높이를 잰다
       setView(v);
       for (let k = 0; k < 20 && live && !heightRef.current; k += 1) await sleep(30);
-      const [bar, tab] = await Promise.all([rel('tabbar'), rel(`tab-${step.tab}`)]);
-      const area: Area = { top: insets.top + 8, bottom: (bar ? bar.y : H - tabSpace) - BUBBLE_GAP };
+      const [bar, tab, page] = await Promise.all([rel('tabbar'), rel(`tab-${step.tab}`), within(root.current, measurePage(scope, step.tab))]);
+      const top = insets.top + 8;
+      const area: Area = { top, page: Math.max(top, page ? page.y + 4 : 0), bottom: (bar ? bar.y : H - tabSpace) - BUBBLE_GAP };
 
       // 3) 대상과 말풍선이 같이 보이게 내린다
       const id = v.iconOnly ? null : v.mark;
@@ -200,7 +205,7 @@ function Tour({ scope, path, busy, hold }: { scope: number; path: string; busy: 
         const to = scrollFor({ ...box, y: box.y + base }, heightRef.current, area, v);
         if (Math.abs(to - base) > 2 && scrollTab(scope, step.tab, to, !reduce)) {
           await sleep(reduce ? 80 : SCROLL_MS);
-          const after = await settle(id);
+          const after = await settle(id, box.y - (to - base));
           // 화면 끝이라 덜 내려갔을 수 있다 — 실제로 움직인 만큼을 적는다
           if (after) {
             scrolled.current.y = base + box.y - after.y;
@@ -299,7 +304,7 @@ function Tour({ scope, path, busy, hold }: { scope: number; path: string; busy: 
 
   const pad = view?.pad ?? 0;
   const radius = (view?.radius ?? 18) + pad;
-  const put = lit && place ? placeBubble(place.box ? grow(place.box, pad) : null, bubbleH, place.area) : null;
+  const put = lit && place ? placeBubble(place.box ? frame(place.box, pad, W) : null, bubbleH, place.area, view?.keep) : null;
   const hole = put?.hole ?? null;
   const holes = [
     ...(hole ? [{ ...hole, r: radius }] : []),

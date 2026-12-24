@@ -112,7 +112,7 @@ export function useGuideSpots() {
 }
 
 /** 자리 재기(창 기준). 아직 자리가 안 잡혔으면 null */
-export function measureView(v: ViewInstance | null | undefined): Promise<Box | null> {
+export function measureView(v: Pick<ViewInstance, 'measureInWindow'> | null | undefined): Promise<Box | null> {
   return new Promise((ok) => {
     if (!v) { ok(null); return; }
     const tm = setTimeout(() => ok(null), 300);
@@ -134,6 +134,9 @@ export function useGuideScroll(tab: TourTab, ref: RefObject<ScrollViewInstance |
     return () => { if (scrollers.get(key) === ref) scrollers.delete(key); };
   }, [key, ref]);
 }
+
+/** 내려가는 부분의 자리(위에 붙어 있는 제목 줄 아래부터). 그런 화면이 아니면 null */
+export const measurePage = (scope: number, tab: TourTab): Promise<Box | null> => measureView(scrollers.get(spotKey(scope, tab))?.current);
 
 /** 있으면 내리고 true */
 export function scrollTab(scope: number, tab: TourTab, y: number, animated: boolean): boolean {
