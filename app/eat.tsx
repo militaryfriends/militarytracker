@@ -322,11 +322,14 @@ export default function EatScreen() {
     const xs = data.brands.filter((b) => cat === 'all' || b.c === cat);
     return searchItems(xs, q, 200);
   }, [data, cat, q]);
-  const menuPool = brand ? brand.items.filter((it) => (q ? true : kindOf(it.k) === kind)) : [];
+  const kinds = brand ? KINDS.filter(([k]) => brand.items.some((it) => kindOf(it.k) === k)) : [];
+  // 메인이 없는 브랜드(카페 · 디저트 23곳 — 메가커피 · 컴포즈 · 배스킨라빈스 …)는 처음 고른 '메인'에 메뉴가 없어
+  // 열자마자 "찾는 메뉴가 없어요"가 떴다(12/24) — 그 브랜드에 있는 첫 종류를 보여 준다
+  const kindOn = kinds.some(([k]) => k === kind) ? kind : kinds[0]?.[0] ?? kind;
+  const menuPool = brand ? brand.items.filter((it) => (q ? true : kindOf(it.k) === kindOn)) : [];
   const menu = searchItems(menuPool, q, 120);
   // 메뉴가 많은 브랜드(12/24 — 120개로 자르던 것을 풀었다): 목록은 120개까지, 나머지는 이름으로 찾는다
   const menuMore = Math.max(0, searchItems(menuPool, q, 100000).length - menu.length);
-  const kinds = brand ? KINDS.filter(([k]) => brand.items.some((it) => kindOf(it.k) === k)) : [];
 
   const row = (it: EatItem, key: string, prefix: string, qty = 1, hint?: string, title?: string) => (
     <View key={key} style={s.item}>
@@ -566,8 +569,8 @@ export default function EatScreen() {
             {!q && (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
                 {kinds.map(([k, label]) => (
-                  <PressableScale key={k} haptic="select" onPress={() => setKind(k)} style={[s.chipSm, kind === k && s.chipOn]} accessibilityRole="button">
-                    <Text style={[s.chipSmTxt, kind === k && s.chipTxtOn]}>{label}</Text>
+                  <PressableScale key={k} haptic="select" onPress={() => setKind(k)} style={[s.chipSm, kindOn === k && s.chipOn]} accessibilityRole="button">
+                    <Text style={[s.chipSmTxt, kindOn === k && s.chipTxtOn]}>{label}</Text>
                   </PressableScale>
                 ))}
               </ScrollView>
