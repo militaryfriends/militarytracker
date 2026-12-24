@@ -10,8 +10,8 @@
 import { isFoodsExact, lookupFoodTail as lookupFood } from './coachMeal';
 import { findFood, hasFoodKey, isGenericKey, isRawKey, seenAsFoodTail, type DbFood } from './foodDb';
 import {
-  ALIAS, BAKED, BASIC_FOOD, DISH_HEAD, JOIN_INNER, JOIN_TAILS, PLAIN_TAILS, PRODUCT_HEAD, SMALL_GRAIN, TOPPING_WORD, aliasKey, cleanLine, fixBrand, fixTypo,
-  isDigitToken, isJoinWord, isNumToken, isQtyToken, isRoughToken, isStopWord, isUnitToken, parseQty, smallDefault, stripSoft, unitRow,
+  BAKED, BASIC_FOOD, BUNDLE_UNITS, DISH_HEAD, EGG, JOIN_INNER, JOIN_TAILS, PLAIN_TAILS, PRODUCT_HEAD, SMALL_GRAIN, TOPPING_WORD, aliasOf, cleanLine, fixBrand, fixTypo,
+  isDigitToken, isJoinWord, isNumToken, isQtyToken, isRoughToken, isStopWord, isUnitToken, own, parseQty, smallDefault, stripSoft, unitRow,
   type Qty, type QtyCand,
 } from './mealQty';
 import { foodNut, nutPerUnit, type NutKey, type NutVals } from './foodNut';
@@ -265,7 +265,7 @@ function resolveName(name: string, strict?: boolean): Named | null {
   if (!n) return null;
   const lv = tableLevel(n, strict);
   if (lv === 2) return { find: n, show: n, lvl: 2 };
-  const a = ALIAS[aliasKey(n)];
+  const a = aliasOf(n);
   if (a && tableLevel(a[0])) return { find: a[0], show: a[1] === '=' ? n : a[1] ?? a[0], lvl: 2 };
   for (const fixed of [fixTypo(n), fixBrand(n), fixBrand(fixTypo(n))]) {
     if (fixed === n) continue;
@@ -290,7 +290,14 @@ function defaultGrams(n: string): number {
 }
 
 type Sure = 'mid' | 'low';
-interface Amount { q: number; u: string; sure: Sure }
+interface Amount {
+  q: number; u: string; sure: Sure;
+  /** 낱개 무게를 몰라 기본 양을 곱한 양일 때 — 곱한 값이 한 끼를 넘으면 대신 쓸 1인분 */
+  once?: { q: number; u: string };
+}
+/** 어림으로 곱한 양의 상한 — 넘으면 1인분 한 번으로(돈까스 2개 ≠ 700g 2,184kcal) */
+const EST_MAX_KCAL = 1500;
+const EST_MAX_G = 1000;
 interface FoodCtx {
   k: string;
   f: ReturnType<typeof foodsFor>;
@@ -309,7 +316,12 @@ function foodCtx(name: string): FoodCtx {
   let base: { q: number; u: string };
   if (f && !(f.unit === 'g' || f.unit === 'ml')) base = { q: 1, u: f.unit };
   else if (piece) base = { q: 1, u: piece.u };
-  else base = smallDefault(k, d && !d.exact ? d.key : undefined) ?? (d?.ml ? { q: 250, u: 'ml' } : { q: defaultGrams(name), u: 'g' });
+  else {
+    // 규격이 정해진 낱개(햇반 1개 210g)는 이름만 적어도 그 1개
+    const firm1 = unitRow(k, '개');
+    base = firm1?.firm && firm1.u !== '개' ? { q: firm1.q, u: firm1.u }
+      : smallDefault(k, d && !d.exact ? d.key : undefined) ?? (d?.ml ? { q: 250, u: 'ml' } : { q: defaultGrams(name), u: 'g' });
+  }
   return { k, f, d, piece, base };
 }
 
@@ -321,17 +333,30 @@ function servingOf(name: string, c: FoodCtx): { q: number; u: string } {
   return smallDefault(c.k, c.d && !c.d.exact ? c.d.key : undefined) ?? { q: defaultGrams(name), u: c.d?.ml ? 'ml' : 'g' };
 }
 
+/** 1인분 — 작은 단위 표에 인분 줄이 있으면 그것(만두 150g · 초밥 300g), 없으면 servingOf */
+function serving1(name: string, c: FoodCtx): { q: number; u: string } {
+  const row = unitRow(c.k, '인분');
+  return row && row.u !== '개' ? { q: row.q, u: row.u } : servingOf(name, c);
+}
+
 const SERVING_UNITS = ['인분', '그릇', '접시', '공기'];
 /** 무게를 모르면 개수만큼 곱하지 않는 단위 — 한 알 · 한 점은 음식마다 너무 다르다 */
 const SMALL_UNITS = ['알', '점', '입', '쪽', '토막', '꼬치', '줌', '장', '피스', '조각', '줄'];
 /** 뜻이 같은 단위 — 표가 아는 쪽으로 */
 const SAME_UNIT: Record<string, string[]> = {
-  알: ['개'], 덩이: ['개'], 마리: ['개'], 봉지: ['개'], 팩: ['개'], 캔: ['개'], 병: ['개'], 통: ['개'], 컵: ['개'], 잔: ['개'],
-  피스: ['조각', '개'], 쪽: ['조각'], 개: ['조각'],
+  알: ['개'], 덩이: ['개'], 마리: ['개'], 캔: ['개'], 병: ['개'], 컵: ['개'], 잔: ['개'],
+  피스: ['조각', '개'], 쪽: ['조각'], 개: ['조각', '장'],
 };
+/** 통째로 세는 말 — 낱알이 작은 음식(딸기 · 멸치)에는 개수를 곱하지 않는다 */
+const WHOLE_UNITS = ['개', '마리', '알', '덩이'];
 
-/** 단위 1 의 양. once 면 무게를 몰라 개수를 곱하지 않는다 */
-function unitOne(name: string, unit: string, c: FoodCtx): { q: number; u: string; firm?: boolean; once?: boolean } {
+/**
+ * 단위 1 의 양.
+ *  once — 개수를 곱하지 않는다(q 가 0 이면 그 음식의 기본 양): 한 알 · 한 점처럼 음식마다 너무 다른 단위, 크기를 모르는 묶음(봉지 · 팩 · 통)
+ *  cap  — 낱개 무게를 모르는 음식을 통째로 셌다: 3개가 안 되면 곱하고 3개부터는 1인분 한 번
+ */
+interface UnitOne { q: number; u: string; firm?: boolean; once?: boolean; cap?: boolean }
+function unitOne(name: string, unit: string, c: FoodCtx): UnitOne {
   const has = (u: string) => !!((c.f && c.f.unit === u) || (c.piece && c.piece.u === u));
   if (has(unit)) return { q: 1, u: unit, firm: true };
   const row = unitRow(c.k, unit);
@@ -346,12 +371,27 @@ function unitOne(name: string, unit: string, c: FoodCtx): { q: number; u: string
     if (unit === '병') return one && one >= 250 ? { q: 1, u: '개', firm: true } : { q: 500, u: 'ml' };
     if (unit === '팩') return one && one >= 100 && one <= 1000 ? { q: 1, u: '개', firm: true } : { q: 200, u: 'ml' };
   }
-  for (const u of SAME_UNIT[unit] ?? []) if (has(u)) return { q: 1, u, firm: unit !== '개' };
+  // 크기를 모르는 묶음(봉지 · 팩 · 통 · 박스 · 판) — 몇 개 들었는지 모른다(만두 1봉지 ≠ 만두 1개, 12/24 2차).
+  // 한 개가 한 끼 크기인 음식(라면 · 삼각김밥 · 햄버거)은 한 봉지 = 1개, 나머지는 1인분 한 번
+  if (BUNDLE_UNITS.includes(unit)) {
+    if (one && one >= 100) return { q: 1, u: '개', firm: unit === '봉지' && /면$/.test(c.k) };
+    // 무게로 재는 음식(과자 · 젤리 · 시리얼)은 기본 양이 한 번 먹는 양이라 한 봉지쯤으로 본다 — 낱개 무게를 모르는 음식처럼 2봉지까지만 곱한다
+    if ((c.base.u === 'g' || c.base.u === 'ml') && !unitRow(c.k, '인분')) return { ...c.base, cap: true };
+    return { ...serving1(name, c), once: true };
+  }
+  for (const u of own(SAME_UNIT, unit) ?? []) if (has(u)) return { q: 1, u, firm: unit !== '개' };
   if (SERVING_UNITS.includes(unit)) return servingOf(name, c);
-  if ((unit === '조각' || unit === '쪽' || unit === '피스') && BAKED.test(c.k)) return c.base;
-  if (SMALL_UNITS.includes(unit) || (unit === '개' && SMALL_GRAIN.test(c.k))) return { q: 0, u: '', once: true };
-  // 통째로 세는 단위(개 · 덩이 · 마리 · 판 · 모 · 봉지 …) — 그 음식의 기본 양을 개수만큼
-  return c.base;
+  // 조각으로 세는 구운 것(파전 · 떡 · 빵) — 조각 무게를 모르니 낱개 무게를 모르는 음식과 같이 센다(파전 10조각 ≠ 1,500g)
+  if ((unit === '조각' || unit === '쪽' || unit === '피스') && BAKED.test(c.k)) return { ...c.base, cap: true };
+  // 알류(반숙란 · 구운란 · 훈제란) — 표가 낱개 무게를 몰라도 계란 1개 무게로 센다. 열량은 그 음식 자신의 값
+  if ((unit === '개' || unit === '알') && EGG.test(c.k)) {
+    const egg = foodsFor('계란');
+    if (egg?.grams) return { q: egg.grams, u: 'g' };
+  }
+  if (SMALL_UNITS.includes(unit) || (WHOLE_UNITS.includes(unit) && SMALL_GRAIN.test(c.k))) return { q: 0, u: '', once: true };
+  // 통째로 세는 단위(개 · 덩이 · 마리 · 모 · 캔 …)인데 낱개 무게를 모른다 — 기본 양(1인분)을 개수만큼 곱하면
+  // 물만두 10개가 1,500g 2,925kcal 이 된다(12/24 2차). 2개까지만 곱하고 3개부터는 1인분 한 번
+  return { ...c.base, cap: true };
 }
 
 /** 읽은 양 → 표에 넣을 양과 단위 */
@@ -360,25 +400,71 @@ function amountFor(name: string, qty: Qty | null): Amount {
   const firmBase = c.base.u !== 'g' && c.base.u !== 'ml';
   const mult = qty?.mult && qty.mult > 0 ? qty.mult : 1;
   if (!qty || (qty.num === undefined && !qty.mult)) return { ...c.base, sure: 'low' };
-  if (qty.num === undefined) return { q: c.base.q * mult, u: c.base.u, sure: firmBase ? 'mid' : 'low' };
+  if (qty.num === undefined) {
+    // 단위 없는 "반" — 조각으로 세는 음식(치킨 · 피자)은 반 조각이 아니라 한 마리 · 한 판의 절반(12/24 2차)
+    if (mult === 0.5 && c.base.u === '조각') {
+      const whole = unitRow(c.k, '마리') ?? unitRow(c.k, '판');
+      if (whole && whole.u !== '개') return { q: whole.q / 2, u: whole.u, sure: 'low' };
+    }
+    return { q: c.base.q * mult, u: c.base.u, sure: firmBase ? 'mid' : 'low' };
+  }
   const n = qty.num;
   if (qty.unit === 'g' || qty.unit === 'ml') return { q: n * mult, u: qty.unit, sure: 'mid' };
+  // 낱개 무게를 모르는 음식 × 개수 — 3개가 안 되면 기본 양을 곱하고, 3개부터는 1인분 한 번
+  const capped = (): Amount => {
+    const once = serving1(name, c);
+    return n >= 3 ? { ...once, sure: 'low' } : { q: c.base.q * n * mult, u: c.base.u, sure: 'low', ...(n > 1 ? { once } : {}) };
+  };
   if (!qty.unit) {
     // 숫자만 — 30 이상은 무게(마실 것은 ml), 20 이하는 개수. 그 사이는 알 수 없어 기본 양
     if (n >= 30 && n <= 2000) return { q: n * mult, u: c.d?.ml ? 'ml' : 'g', sure: 'mid' };
-    if (n <= 20 && Number.isInteger(n * 2)) return { q: c.base.q * n * mult, u: c.base.u, sure: firmBase ? 'mid' : 'low' };
-    return { ...c.base, sure: 'low' };
+    if (!(n <= 20 && Number.isInteger(n * 2))) return { ...c.base, sure: 'low' };
+    if (firmBase) return { q: c.base.q * n * mult, u: c.base.u, sure: 'mid' };
+    // 기본 양이 무게인 음식 — 낱개 무게를 모른다(알류는 계란 무게, 낱알이 작은 음식은 곱하지 않는다)
+    const egg = EGG.test(c.k) ? foodsFor('계란')?.grams : undefined;
+    if (egg) return { q: egg * n * mult, u: 'g', sure: 'low' };
+    if (SMALL_GRAIN.test(c.k)) return { ...c.base, sure: 'low' };
+    return capped();
   }
   const one = unitOne(name, qty.unit, c);
-  if (one.once) return { ...c.base, sure: 'low' };
+  if (one.once) return one.q > 0 ? { q: one.q, u: one.u, sure: 'low' } : { ...c.base, sure: 'low' };
+  if (one.cap) return capped();
   return { q: one.q * n * mult, u: one.u, sure: one.firm ? 'mid' : 'low' };
+}
+
+/**
+ * 무게 · 부피를 직접 적었는데 표가 그 단위로는 계산하지 못한다(미숫가루 30g — 표의 줄은 타 놓은 음료, 프로틴 40g — 표의 줄은 1스쿱).
+ * 적은 양을 지킨다 — 기본 양(1개 · 1스쿱)으로 바꿔치지 않는다(12/24 2차).
+ *  가루 1스쿱의 무게를 표가 알면 비례 계산, 모르면 그 양 그대로 0kcal + miss(앱이 '식품표에 없는 음식'으로 띄운다).
+ *  null 은 '한 잔 분량으로 어림'(프로틴 300ml — 물에 탄 한 잔이라 가루 양을 모른다).
+ */
+function typedWeight(named: Named, a: Amount): PhotoItem | null {
+  const q = clamp(Math.round(a.q), 1, 3000);
+  const n = named.show.slice(0, 40);
+  const f = foodsFor(named.find);
+  if (f && f.unit === '스쿱') {
+    if (a.u !== 'g' || q > 100 || !f.grams) return null;
+    const k1 = f.kcal / f.grams;
+    const p1 = f.p / f.grams;
+    return { n, q, u: 'g', k1: r1(k1 * 1000) / 1000, p1: r1(p1 * 1000) / 1000, kcal: Math.round(q * k1), p: Math.round(q * p1), sure: 'mid' };
+  }
+  return { n, q, u: a.u, k1: 0, p1: 0, kcal: 0, p: 0, approx: true, sure: 'low', miss: true };
 }
 
 /** 표에 있는 이름 + 읽은 양 → 한 줄 */
 function buildItem(named: Named, qty: Qty | null): PhotoItem | null {
   const a = amountFor(named.find, qty);
   let hit = a.q > 0 ? tableItem({ n: named.find, q: a.q, u: a.u, sure: a.sure }) : null;
+  // 낱개 무게를 몰라 기본 양을 곱했는데 한 끼를 넘는다 — 기본 양이 이미 1인분이라 곱하지 않는다
+  if (hit && !hit.kept && a.once && (hit.kcal > EST_MAX_KCAL || ((hit.u === 'g' || hit.u === 'ml') && hit.q > EST_MAX_G))) {
+    hit = tableItem({ n: named.find, q: a.once.q, u: a.once.u, sure: 'low' });
+  }
   if ((!hit || hit.kept) && qty) {
+    const typed = qty.num !== undefined && (qty.unit === 'g' || qty.unit === 'ml' || (!qty.unit && qty.num >= 30));
+    if (typed && (a.u === 'g' || a.u === 'ml')) {
+      const kept = typedWeight(named, a);
+      if (kept) return kept;
+    }
     const b = amountFor(named.find, null);
     hit = tableItem({ n: named.find, q: b.q, u: b.u, sure: 'low' });
   }
@@ -399,24 +485,64 @@ function missItem(s: string, cands: QtyCand[]): PhotoItem {
 
 interface One { named: Named | null; qty: Qty | null }
 
+/** 낱말 끝에 붙는 조사 — [조사, 다음 음식으로 넘어가는 말인가] */
+const TAILS = [...JOIN_TAILS.map((t) => [t, true] as const), ...PLAIN_TAILS.map((t) => [t, false] as const)].sort((a, b) => b[0].length - a[0].length);
+
+/** 이름이 표에 맞는 정도 — 3 일반 음식 이름 그대로(김치 · 순대), 2 표에 그대로(상품 · 메뉴 이름), 1 이름 끝으로, 0 없음 */
+function rankOf(name: string): 0 | 1 | 2 | 3 {
+  const nm = resolveName(name);
+  if (!nm) return 0;
+  if (nm.lvl === 1) return 1;
+  return isGenericKey(nm.find) || isFoodsExact(nm.find) ? 3 : 2;
+}
+
+/**
+ * 낱말 끝의 조사(랑 · 에 · 만 · 도 …)를 뗀 이름이 안 뗀 이름보다 잘 맞으면 그 이름.
+ * 가장 잘 맞는 것, 같으면 긴 이름을 쓴다 — "파이랑" 은 파 + 이랑 이 아니라 파이 + 랑, "쌀떡볶이랑" 은 쌀떡볶이 + 랑.
+ * 안 뗀 이름이 상품 표에만 있고("김치만" · "순대에") 뗀 이름이 일반 음식 이름이면 뗀다(12/24 2차).
+ */
+function bestStem(prefix: string[], w: string): { stem: string; join: boolean; rank: number } | null {
+  let full = -1;
+  let best: { stem: string; join: boolean; rank: number } | null = null;
+  for (const [t, join] of TAILS) {
+    if (w.length <= t.length || !w.endsWith(t)) continue;
+    if (full < 0) full = rankOf([...prefix, w].join(' '));
+    if (full === 3) return null;
+    const stem = w.slice(0, -t.length);
+    const rank = rankOf([...prefix, stem].join(' '));
+    if (rank < 1 || rank <= full) continue;
+    if (!best || rank > best.rank || (rank === best.rank && stem.length > best.stem.length)) best = { stem, join, rank };
+  }
+  return best;
+}
+
+/** 한 음식의 이름 찾기 — 끝에 조사가 붙었고 뗀 이름이 일반 음식 이름 그대로면 그 음식("김치만" → 김치) */
+function pickName(name: string, strict?: boolean): Named | null {
+  const nm = resolveName(name, strict);
+  const toks = name.trim().split(' ');
+  const b = bestStem(toks.slice(0, -1), toks[toks.length - 1]);
+  if (b && b.rank === 3) return resolveName([...toks.slice(0, -1), b.stem].join(' ')) ?? nm;
+  return nm;
+}
+
 /** 한 음식으로 읽기 — sureOnly 면 이름이 표에 그대로 있을 때만 */
 function readOne(s: string, cands: QtyCand[], sureOnly: boolean): One | null {
   if (sureOnly) {
     // 줄이 통째로 표의 이름(메뉴 이름 안의 수량 — 맥너겟 4조각 · 신라면 120g)
-    const whole = resolveName(s, true);
+    const whole = pickName(s, true);
     if (whole?.lvl === 2) return { named: whole, qty: null };
     for (const c of cands) {
-      const nm = resolveName(c.name);
+      const nm = pickName(c.name);
       if (nm?.lvl === 2) return { named: nm, qty: c.qty };
     }
     return null;
   }
   for (const c of cands) {
     if (c.glued) continue;
-    const nm = resolveName(c.name);
+    const nm = pickName(c.name);
     if (nm) return { named: nm, qty: c.qty };
   }
-  const whole = resolveName(s);
+  const whole = pickName(s);
   return whole ? { named: whole, qty: null } : null;
 }
 
@@ -425,7 +551,6 @@ const CUT = '\u0001';
 const PUNCT_CUT = /(?<!\d)\s*[/;|]\s*(?!\d)/g;
 /** 줄 가운데의 목록 번호("1. 김치찌개 2. 밥") · 한글 뒤 마침표(B.E.L.T. 같은 줄임말은 아니다) · 줄표 */
 const LIST_CUT = /\s\d{1,2}[.)]\s+|(?<=[가-힣])\.\s+|\s+-\s+/g;
-const TAILS = [...JOIN_TAILS.map((t) => [t, true] as const), ...PLAIN_TAILS.map((t) => [t, false] as const)].sort((a, b) => b[0].length - a[0].length);
 
 /**
  * 분명한 경계로 나누기 — 랑 · 와 · 하고 · 에, 양 말 뒤, '넣고 · 먹고', 끼니 말, / & ;
@@ -456,7 +581,8 @@ function splitStrong(s: string): { segs: string[]; hard: number; soft: number } 
   outer: for (let i = 0; i < toks.length; i++) {
     const w = toks[i];
     if (w === CUT) { flush(); hard++; continue; }
-    if (isStopWord(w)) { flush(); dropped = true; continue; }
+    // 버리는 말이라도 표에 그대로 있는 요리 이름이면 음식이다("섞어찌개" 는 '섞어…' 가 아니다, 12/24 2차)
+    if (isStopWord(w) && !(DISH_HEAD.test(w) && levelOf(w) === 2)) { flush(); dropped = true; continue; }
     if (isJoinWord(w)) { flush(); hard++; continue; }
     if (isQtyToken(w)) { addQty(w); continue; }
     if (isNumToken(w) && i + 1 < toks.length && isUnitToken(toks[i + 1])) { addQty(`${w}${toks[++i]}`); continue; }
@@ -472,18 +598,14 @@ function splitStrong(s: string): { segs: string[]; hard: number; soft: number } 
     }
     // 여기부터 이름 낱말 — 앞 음식의 양 말이 끝났으면 새 음식
     if (qty.length) { flush(); soft++; }
-    const full = levelOf([...cur, w].join(' '));
-    for (const [t, join] of TAILS) {
-      if (w.length <= t.length || !w.endsWith(t)) continue;
-      const lv = levelOf([...cur, w.slice(0, -t.length)].join(' '));
-      if (lv >= 1 && lv > full) {
-        cur.push(w.slice(0, -t.length));
-        if (join) { flush(); hard++; } else dropped = true;
-        continue outer;
-      }
+    const st = bestStem(cur, w);
+    if (st) {
+      cur.push(st.stem);
+      if (st.join) { flush(); hard++; } else dropped = true;
+      continue;
     }
     // 붙여 쓴 "김치찌개와밥" — 양쪽이 다 표에 그대로 있을 때만
-    if (full < 2 && !cur.length) {
+    if (!cur.length && levelOf(w) < 2) {
       for (const t of JOIN_INNER) {
         for (let at = w.indexOf(t, 1); at > 0 && at + t.length < w.length; at = w.indexOf(t, at + 1)) {
           const l = w.slice(0, at);
@@ -503,6 +625,8 @@ function splitStrong(s: string): { segs: string[]; hard: number; soft: number } 
 }
 
 const TOPPING_HEAD = /(샐러드|샌드위치|버거|피자|볶음밥|덮밥|비빔밥|파스타|스파게티|토스트|김밥|롤|랩|부리또|타코|포케|볼)$/;
+/** 밥과 따로 적는 집 요리 이름의 끝말 — 일반 음식 이름 그대로면 띄어 쓴 줄에서 음식 하나로 친다("섞어찌개 밥") */
+const HOME_DISH = /(찌개|전골|탕|국|국밥|찜|조림|볶음|구이|무침)$/;
 const isQtyish = (w: string) => isQtyToken(w) || isNumToken(w) || isUnitToken(w) || isRoughToken(w);
 
 /**
@@ -527,7 +651,7 @@ function splitSpaces(s: string): string[] | null {
       const lv = levelOf(span);
       // 낱말 하나는 늘 먹는 기본 음식 · 원재료일 때만 — 상품 이름 표에만 있는 낱말('삶은' · '샌드' · '메종')이나
       // 메뉴 이름의 한 토막(와플 치킨 · 인절미 치즈볼)을 음식 하나로 치지 않는다
-      const one = j === i ? lv === 2 && (isGenericKey(span) || isFoodsExact(span)) && (BASIC_FOOD.test(span) || isRawKey(span))
+      const one = j === i ? lv === 2 && (isGenericKey(span) || isFoodsExact(span)) && (BASIC_FOOD.test(span) || isRawKey(span) || (span.length >= 3 && HOME_DISH.test(span)))
         : lv > 0 && (isGenericKey(joined) || (seenAsFoodTail(joined) && (DISH_HEAD.test(joined) || PRODUCT_HEAD.test(joined))));
       if (one) { out.push(span); i = j + 1; took = true; }
     }
@@ -546,6 +670,44 @@ function splitSpaces(s: string): string[] | null {
 
 interface Read { item: PhotoItem; lvl: 0 | 1 | 2 }
 
+/**
+ * "후라이드 반 양념 반" — 반 조각씩이 아니라 두 맛의 반 마리씩(12/24 2차).
+ * 맛 이름은 표에 그대로 있는 치킨일 때만(후라이드치킨 · 양념치킨 · 간장치킨). 한쪽을 못 찾으면 치킨 한 마리로 어림한다.
+ * 치킨 얘기가 아닌 줄("밥 반 김치 반")은 건드리지 않는다.
+ */
+const RE_HALF_HALF = /^(\S{2,}?)\s*반\s*(\S{2,}?)\s*반(?:\s*(치킨|통닭))?$/;
+function halfHalf(s: string): Read[] | null {
+  const m = RE_HALF_HALF.exec(s);
+  if (!m) return null;
+  const whole = (n: string) => {
+    const row = unitRow(noSp(n), '마리');
+    return row && row.u !== '개' ? row : undefined;
+  };
+  const flavor = (x: string): Named | undefined => {
+    for (const n of [`${x}치킨`, x]) {
+      const nm = resolveName(n);
+      if (nm?.lvl === 2 && whole(nm.find)) return nm;
+    }
+    return undefined;
+  };
+  const part = (find: string, show: string, share: number): Read | null => {
+    const row = whole(find);
+    const it = row ? tableItem({ n: find, q: row.q * share, u: row.u, sure: 'low' }) : null;
+    return it && !it.kept ? { item: { ...it, n: show.slice(0, 40) }, lvl: 2 } : null;
+  };
+  const a = flavor(m[1]);
+  const b = flavor(m[2]);
+  if (a && b) {
+    const ra = part(a.find, a.show, 0.5);
+    const rb = part(b.find, b.show, 0.5);
+    if (ra && rb) return [ra, rb];
+  }
+  const other = a ? m[2] : b ? m[1] : '';
+  if (!(a || b || m[3]) || BASIC_FOOD.test(other)) return null;
+  const one = part('치킨', s, 1);
+  return one ? [one] : null;
+}
+
 function readLine(text: string, depth: number): Read[] {
   const s = cleanLine(text).slice(0, 80);
   if (!s) return [];
@@ -553,8 +715,13 @@ function readLine(text: string, depth: number): Read[] {
   const done = (o: One | null): Read[] | null => {
     if (!o?.named) return null;
     const item = buildItem(o.named, o.qty);
-    return item ? [{ item, lvl: o.named.lvl }] : null;
+    return item ? [{ item, lvl: item.miss ? 0 : o.named.lvl }] : null;
   };
+  // 줄이 통째로 표의 메뉴 이름이면(브랜드의 '갈릭반핫양념반') 그 메뉴 값을 쓴다
+  if (depth === 0 && !hasFoodKey(s)) {
+    const hh = halfHalf(s);
+    if (hh) return hh;
+  }
   // ⓪ / ; 로 가른 줄("밥/계란/김치") — 조각이 다 표에 그대로 있을 때. 줄이 통째로 표의 이름이기도 하면(사딸비 사과/딸기/비트 · 김치찌개밥)
   //    조각이 전부 늘 먹는 기본 음식일 때만 나눈다(김치찌개/밥)
   if (depth < 2 && /[/;|]|[가-힣]\.\s|\s-\s|\s\d{1,2}[.)]\s/.test(s)) {
@@ -625,7 +792,8 @@ export function textItem(raw: unknown): PhotoItem | null {
 export function relookupItem(raw: unknown): PhotoItem | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
-  const typed = cleanLine(String(r.n ?? '')).slice(0, 80);
+  // 다듬기 전에 자른다 — 2만 자 이름을 통째로 다듬으면 몇 초가 걸린다(12/24 2차)
+  const typed = cleanLine(String(r.n ?? '').trim().replace(/\s+/g, ' ').slice(0, 80)).slice(0, 80);
   if (!typed) return tableItem(raw);
   const cands = parseQty(typed);
   let o = readOne(typed, cands, true) ?? readOne(typed, cands, false);
@@ -644,7 +812,8 @@ export function relookupItem(raw: unknown): PhotoItem | null {
   const show = named.show.slice(0, 40);
   const q0 = Number(r.q);
   const u0 = String(r.u ?? '').trim();
-  const blank = r.approx === true && Number(r.k1) === 0 && !Number(r.kcal) && q0 === 100 && u0 === 'g';
+  // 빈 줄 — [음식 더하기]와 표에 없던 줄. 앱은 n · q · u · k1 · p1 · sure 만 보낸다(approx 는 안 온다, 12/24 2차)
+  const blank = Number(r.k1) === 0 && !Number(r.p1) && !Number(r.kcal) && q0 === 100 && u0 === 'g';
   if (o.qty || blank) {
     const item = buildItem(named, o.qty);
     if (item) return item;

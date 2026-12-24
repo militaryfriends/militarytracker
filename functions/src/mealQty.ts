@@ -60,10 +60,21 @@ const COUNT: Record<string, string> = {
   조각: '조각', 줄: '줄', 장: '장', 스쿱: '스쿱',
   큰술: '큰술', 숟가락: '큰술', 숟갈: '큰술', 스푼: '큰술', 테이블스푼: '큰술', 작은술: '작은술', 티스푼: '작은술',
   공기: '공기', 그릇: '그릇', 인분: '인분', 접시: '접시', 사발: '그릇', 대접: '그릇',
-  잔: '잔', 컵: '컵', 캔: '캔', 병: '병', 팩: '팩', 봉지: '봉지', 봉: '봉지', 통: '통',
+  잔: '잔', 컵: '컵', 캔: '캔', 병: '병', 팩: '팩', 봉지: '봉지', 봉: '봉지', 통: '통', 박스: '박스', 상자: '박스',
   토막: '토막', 줌: '줌', 입: '입', 점: '점', 꼬치: '꼬치',
 };
-const UNIT_RE = [...Object.keys(WEIGHT), ...Object.keys(VOLUME), ...Object.keys(COUNT)].sort((a, b) => b.length - a.length).join('|');
+const byLen = (a: string, b: string) => b.length - a.length;
+const W_RE = [...Object.keys(WEIGHT), ...Object.keys(VOLUME)].sort(byLen).join('|');
+const C_RE = Object.keys(COUNT).sort(byLen).join('|');
+const UNIT_RE = [...Object.keys(WEIGHT), ...Object.keys(VOLUME), ...Object.keys(COUNT)].sort(byLen).join('|');
+
+/**
+ * 사용자 글을 열쇠로 표를 볼 때 — 객체에 원래 있는 이름(constructor · toString · __proto__)을 표의 값으로 읽지 않는다.
+ * 12/24 2차: 'constructor' 한 줄에 요청 전체가 TypeError 로 죽었다.
+ */
+export function own<T>(table: Record<string, T>, key: string): T | undefined {
+  return Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined;
+}
 
 function numOf(t: string): { num: number; rough: boolean; digits: boolean } | null {
   const s = t.replace(/\s+/g, '');
@@ -78,9 +89,12 @@ function numOf(t: string): { num: number; rough: boolean; digits: boolean } | nu
 
 function unitOf(t: string): { unit: string; times: number } | null {
   const u = t.toLowerCase();
-  if (u in WEIGHT) return { unit: 'g', times: WEIGHT[u] };
-  if (u in VOLUME) return { unit: 'ml', times: VOLUME[u] };
-  if (u in COUNT) return { unit: COUNT[u], times: 1 };
+  const w = own(WEIGHT, u);
+  if (w !== undefined) return { unit: 'g', times: w };
+  const v = own(VOLUME, u);
+  if (v !== undefined) return { unit: 'ml', times: v };
+  const c = own(COUNT, u);
+  if (c !== undefined) return { unit: c, times: 1 };
   return null;
 }
 
@@ -110,7 +124,12 @@ export function cleanLine(raw: string): string {
   return s.trim();
 }
 
-const RE_TAIL = new RegExp(`^(.*?)(\\s*)(?:(?:약|대략)\\s*)?(${NUM})\\s*(${UNIT_RE})(?:\\s*(반))?$`, 'i');
+// '약 · 대략'은 앞이 띄어 있거나 줄 처음일 때만 어림 말이다 — "곤약 200g" 의 '약'을 떼면 이름이 '곤'이 된다(12/24 2차)
+const RE_TAIL = new RegExp(`^(.*?)(\\s*)(?:(?<![^\\s])(?:약|대략)\\s*)?(${NUM})\\s*(${UNIT_RE})(?:\\s*(반))?(?:씩)?$`, 'i');
+/** 무게 + 개수("닭가슴살 100g 2개" · "우유 200ml 2잔" · "삼겹살 200g 2인분") — 무게 × 개수 */
+const RE_WC = new RegExp(`^(.*?)\\s*(${DIG})\\s*(${W_RE})\\s*(?:짜리|씩)?\\s*(${NUM})\\s*(${C_RE})$`, 'i');
+/** 개수 + 무게("밥 1공기(210g)" — 괄호는 cleanLine 이 푼다) — 뒤에 적은 무게가 먹은 양 */
+const RE_CW = new RegExp(`^(.*?)\\s*(${NUM})\\s*(${C_RE})\\s*(${DIG})\\s*(${W_RE})$`, 'i');
 const RE_LEAD = new RegExp(`^(?:(?:약|대략)\\s*)?(${NUM})\\s*(${UNIT_RE})(?:\\s*(반))?(?:의|짜리)?\\s+(\\S.*)$`, 'i');
 const RE_MULT = new RegExp(`^(.*\\S)\\s*(?:[x×*]\\s*(${DIG})|(${DIG}|${KO_RE})\\s*배|(곱빼기|곱배기))$`, 'i');
 const RE_ROUGH = /^(.*\S)\s*(정도|쯤|가량|남짓)$/;
@@ -151,6 +170,18 @@ export function parseQty(text: string, depth = 0): QtyCand[] {
     for (const c of inner) out.push({ ...c, qty: { ...c.qty, rough: true } });
     if (!inner.length) out.push({ name: m[1].trim(), qty: { rough: true } });
   }
+  // ③-0 무게와 개수를 같이 적었다 — 적은 무게를 지킨다
+  if ((m = RE_WC.exec(s)) && m[1].trim()) {
+    const w = unitOf(m[3]);
+    const n = numOf(m[4]);
+    if (w && n && n.num > 0 && Number(m[2]) > 0) {
+      out.push({ name: m[1].trim(), qty: { num: Number(m[2]) * w.times * n.num, unit: w.unit, digits: true, ...(n.rough ? { rough: true } : {}) } });
+    }
+  }
+  if ((m = RE_CW.exec(s)) && m[1].trim()) {
+    const w = unitOf(m[5]);
+    if (w && Number(m[4]) > 0 && numOf(m[2])) out.push({ name: m[1].trim(), qty: { num: Number(m[4]) * w.times, unit: w.unit, digits: true } });
+  }
   // ③ 이름 + 숫자 + 단위(+ 반)
   if ((m = RE_TAIL.exec(s))) {
     const q = qtyFrom(m[3], m[4], m[5]);
@@ -175,10 +206,11 @@ export function parseQty(text: string, depth = 0): QtyCand[] {
   }
   // ⑧ 양을 흐리게 적은 말(조금 · 많이) — 양은 모르니 이름만 살린다
   if ((m = RE_VAGUE.exec(s))) out.push({ name: m[1].trim(), qty: { rough: true } });
-  return out;
+  // '모'는 두부 · 묵을 셀 때만 단위다 — "세모 김밥" · "네모 스낵"의 첫 글자를 수량으로 읽지 않는다(12/24 2차)
+  return out.filter((c) => c.qty.unit !== '모' || /(두부|묵)$/.test(c.name.replace(/\s+/g, '')));
 }
 
-const RE_QTY_TOKEN = new RegExp(`^(?:(?:${NUM})\\s*(?:${UNIT_RE})|[x×*]\\s*${DIG}|(?:${DIG}|${KO_RE})배|곱빼기|곱배기|반|절반)$`, 'i');
+const RE_QTY_TOKEN = new RegExp(`^(?:(?:${NUM})\\s*(?:${UNIT_RE})(?:씩)?|[x×*]\\s*${DIG}|(?:${DIG}|${KO_RE})배|곱빼기|곱배기|반|절반)$`, 'i');
 const RE_NUM_TOKEN = new RegExp(`^(?:${NUM})$`);
 const RE_UNIT_TOKEN = new RegExp(`^(?:${UNIT_RE})$`, 'i');
 /** 낱말 하나가 통째로 양 말인가("2개" · "한공기" · "200g" · "x2" · "반") — 여러 음식을 나눌 때 앞 음식의 양으로 붙인다 */
@@ -245,6 +277,13 @@ export const TOPPING_WORD = /^(치즈|김치|참치|새우|계란|달걀|고기|
 export const SMALL_GRAIN = /(딸기|방울토마토|체리|블루베리|포도|견과|견과류|아몬드|호두|땅콩|캐슈넛|피스타치오|젤리|쿠키|과자|초콜릿|껌|멸치|대추|밤|은행|메추리알|콩|마늘|올리브)$/;
 /** 조각으로 세는 구운 것 — 조각 수만큼 기본 양을 곱한다(케이크 2조각) */
 export const BAKED = /(케이크|파이|타르트|브라우니|카스테라|빵|떡|부침개|전)$/;
+/**
+ * 알류 — 낱개 무게를 표가 몰라도 계란 1개 무게로 센다(반숙란 · 구운란 · 훈제란 · 삶은 달걀).
+ * 명란 · 토란은 알이 아니고, 계란말이 · 계란찜 같은 요리는 '란 · 계란 · 달걀'로 끝나지 않아 안 걸린다.
+ */
+export const EGG = /(계란|달걀|(?<![명토])란)$/;
+/** 크기를 모르는 묶음 — 한 봉지 · 한 팩 · 한 통에 몇 개가 들었는지 알 수 없다 */
+export const BUNDLE_UNITS = ['봉지', '팩', '통', '박스', '판'];
 
 // ───────────────────────── 작은 표 ─────────────────────────
 
@@ -273,7 +312,7 @@ export const UNIT_TABLE: UnitRow[] = [
   // 마실 것
   { re: /두유$/, unit: '팩', q: 190, u: 'ml', src: '앱 표(eatGuide staples) 두유 190ml' },
   // 밥 · 고기 · 반찬
-  { re: /(치킨|통닭)$/, unit: '마리', q: 880, u: 'g', src: '앱 표 치킨 브랜드 한 마리 메뉴 8개의 무게 중앙값 880g' },
+  { re: /(치킨|통닭|후라이드)$/, unit: '마리', q: 880, u: 'g', src: '앱 표 치킨 브랜드 한 마리 메뉴 8개의 무게 중앙값 880g' },
   { re: /(치킨|통닭)$/, unit: '조각', q: 90, u: 'g', src: '음식표 치킨 1조각 90g' },
   { re: /피자$/, unit: '판', q: 960, u: 'g', src: '음식표 피자 1조각 120g × 8조각 = 앱 표 피자 (L) 2,018개 중앙값 958g' },
   { re: /피자$/, unit: '조각', q: 120, u: 'g', src: '음식표 · 앱 표 피자 1조각 120g' },
@@ -288,6 +327,7 @@ export const UNIT_TABLE: UnitRow[] = [
   { re: /초밥$/, unit: '접시', q: 2, u: '개', src: '일반값 — 회전초밥 한 접시 2개' },
   { re: /만두$/, unit: '인분', q: 150, u: 'g', src: '앱 표 만두 5개 150g' },
   { re: /밥$/, unit: '공기', q: 210, u: 'g', firm: true, src: '앱 표 쌀밥 · 현미밥 · 잡곡밥 1공기 210g(즉석밥 1개 210g)' },
+  { re: /^(햇반|즉석밥|오뚜기밥)$/, unit: '개', q: 210, u: 'g', firm: true, src: '앱 표 즉석밥 1개 210g' },
   { re: /^(슬라이스|체다)?치즈$/, unit: '장', q: 20, u: 'g', src: '일반값 — 시판 슬라이스 치즈 1장 18~20g' },
   { re: /(고구마|감자)$/, unit: '개', q: 150, u: 'g', src: '앱 표 고구마 · 감자 1회 150g' },
   { re: /귤$/, unit: '개', q: 100, u: 'g', src: '앱 표 귤 1회 100g' },
@@ -363,6 +403,8 @@ export const ALIAS: Record<string, [string, string?]> = {
   cheese: ['치즈'], dumpling: ['만두'], dumplings: ['만두'], mandu: ['만두'], kimchijjigae: ['김치찌개'], kimchistew: ['김치찌개'],
   porkbelly: ['삼겹살'], samgyeopsal: ['삼겹살'], hotdog: ['핫도그'], bagel: ['베이글'], pancake: ['팬케이크'], waffle: ['와플'],
 };
+/** 줄임말 표에서 찾기 — 사용자 글이 열쇠라 객체에 원래 있는 이름(constructor)은 건너뛴다 */
+export const aliasOf = (name: string): [string, string?] | undefined => own(ALIAS, aliasKey(name));
 
 /** 흔한 오타 · 다른 표기 → 표의 표기. 바꾼 이름이 표에 있을 때만 쓴다 */
 export const TYPO: [RegExp, string][] = [
