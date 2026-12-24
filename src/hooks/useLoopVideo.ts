@@ -8,8 +8,8 @@
  *  · 위에 다른 화면이 열려 있을 때 새로 생긴 칸: 시작 화면이 가입 화면 뒤에서 혼자 넘어가 영상 장이 생겼다가, 돌아오면 검정(12/25)
  *    → 이 화면이 앞으로 온 뒤를 기다린다. 한 번 튼 영상은 가려졌다 돌아와도 그대로 이어진다(가상 폰 6번 모두 정상).
  */
-import { useContext, useEffect, useState } from 'react';
-import { Platform } from 'react-native';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { AppState, Platform } from 'react-native';
 import { NavigationContext } from 'expo-router/react-navigation';
 import { useVideoPlayer, type VideoPlayer, type VideoSource } from 'expo-video';
 
@@ -41,6 +41,7 @@ export function useLoopVideo(src: VideoSource, setup?: (p: VideoPlayer) => void)
   const lazy = Platform.OS === 'android';
   const [placed, setPlaced] = useState(false);
   const shown = useShownOnce();
+  const on = useRef(!lazy);
   const player = useVideoPlayer(lazy ? null : src, (p) => {
     p.loop = true;
     p.muted = true;
@@ -63,10 +64,24 @@ export function useLoopVideo(src: VideoSource, setup?: (p: VideoPlayer) => void)
     // 자리잡은 다음 프레임에 — 그 프레임에 표면이 만들어진다
     const id = requestAnimationFrame(() => {
       if (!live) return;
-      void player.replaceAsync(src).then(() => { if (live) player.play(); }).catch(() => { /* 썸네일이 그대로 남는다 */ });
+      void player.replaceAsync(src).then(() => { if (live) { on.current = true; player.play(); } }).catch(() => { /* 썸네일이 그대로 남는다 */ });
     });
     return () => { live = false; cancelAnimationFrame(id); };
   }, [lazy, placed, shown, player, src]);
+
+  // 화면을 껐다 켜거나 다른 앱에 갔다 오면 영상이 멈춘 그림으로 남는다 — expo-video 는 나갈 때 멈추기만 하고 돌아왔을 때 다시 틀지 않는다
+  // (두 폰 모두). 세트 사이에 화면을 끄는 사람은 매번 겪는다. 돌아오면 이어서 튼다(12/25 가상 폰에서 보고 고침)
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st !== 'active' || !on.current) return;
+      try {
+        player.play();
+      } catch {
+        // 그 사이 화면이 닫혀 플레이어가 없어졌다
+      }
+    });
+    return () => sub.remove();
+  }, [player]);
 
   return { player, onLayout: () => setPlaced(true) };
 }

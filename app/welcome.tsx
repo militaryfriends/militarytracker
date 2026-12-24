@@ -436,7 +436,7 @@ function ArtHealth({ w }: { w: number }) {
       {rows.map((r) => (
         <View key={r.k} style={s.hRow}>
           <Ionicons name={r.icon} size={18} color={D.mid} />
-          <Text style={s.hKey}>{r.k}</Text>
+          <Text style={s.hKey} numberOfLines={1}>{r.k}</Text>
           <Text style={s.hVal}>{r.v}</Text>
         </View>
       ))}
@@ -502,7 +502,8 @@ const s = StyleSheet.create({
   mealAbout: { fontSize: 15, fontWeight: '600', color: D.mid },
   mealKcal: { fontFamily: FONT.num, fontSize: 34, lineHeight: 38, color: D.ink },
   hRow: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 40, borderBottomWidth: 1, borderBottomColor: D.line },
-  hKey: { fontSize: 14, color: D.muted, width: 44 },
+  // 이름은 왼쪽 · 값은 오른쪽(다른 카드와 같게) — 이름 칸 폭을 정해 두면 영어 'Workout'이 두 줄로 쪼개졌다(12/25 가상 폰)
+  hKey: { flex: 1, fontSize: 14, color: D.muted },
   hVal: { fontSize: 14.5, color: D.ink, fontWeight: '600' },
   bodyTags: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6 },
   bodyTag: { fontSize: 13, color: D.muted, fontWeight: '600' },

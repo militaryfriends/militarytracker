@@ -34,6 +34,14 @@ test('영상: 칸이 자리잡고 그 화면이 앞에 있을 때만 넣는다(�
   }
 });
 
+test('영상: 앱을 나갔다 돌아오면 이어서 튼다 — 멈춘 그림으로 남지 않는다', () => {
+  const hook = read('src/hooks/useLoopVideo.ts');
+  assert.match(hook, /AppState\.addEventListener\('change', \(st\) => \{\s+if \(st !== 'active' \|\| !on\.current\) return;/);
+  // 안드로이드는 영상을 넣은 뒤에만 튼다(빈 플레이어를 틀지 않는다)
+  assert.match(hook, /const on = useRef\(!lazy\);/);
+  assert.match(hook, /on\.current = true; player\.play\(\);/);
+});
+
 test('시작 화면: 가입 · 로그인 화면에 가려져 있는 동안에는 저절로 넘기지 않는다', () => {
   const src = read('app/welcome.tsx');
   assert.match(src, /useFocusEffect\(useCallback\(\(\) => \{\s+if \(reduce \|\| !autoOn\) return;/);
