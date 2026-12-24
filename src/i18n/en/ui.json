@@ -1914,6 +1914,7 @@
  "결제 전에 스토어가 계속할지 물어봐요. 답하지 않으면 결제 없이 끝나요.": "Before charging, the store asks if you want to continue. If you don't answer, it ends without a charge.",
  "맥스로 올리기 · 월 {price}": "Upgrade to Max · {price}/month",
  "{name} {storeTrial} 무료로 시작하기": "Start {name} with {storeTrial} free",
+ "{storeTrial} 무료 체험은 {name} {v}에 있어요": "{name} {v} comes with {storeTrial} free",
  "{name} 월 {price}으로 시작하기": "Start {name} for {price}/month",
  "맥스로 바뀌었습니다.": "You're now on Max.",
  "지금 구독이 바로 맥스로 바뀌고, 매월 {price} 자동 결제 · 남은 기간 요금은 스토어가 계산합니다": "Your subscription switches to Max right away, billed {price}/month · the store prorates the rest of this period",

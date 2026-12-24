@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as app from '../subscription';
 import * as offer from '../waitlistOffer';
-import { PRODUCTS, TRIAL_DAYS, YEARLY_PRODUCTS, playChangeMode } from '../../config/entitlements';
+import { PRODUCTS, TRIAL_DAYS, YEARLY_PRODUCTS, playChangeMode, trialElsewhere } from '../../config/entitlements';
 import { storeErrorCode } from '../storeError';
 import { storeAsk, waitMark } from '../storeWait';
 import { subNotices } from '../subNotice';
@@ -368,6 +368,20 @@ test('결제창을 연 계정은 이레 동안 기기까지 확인하고, 열렸
   assert.deepEqual(storeAsk(paid, waitMark('pro', T0 - H), T0), drop);
   assert.deepEqual(storeAsk(sub(), waitMark('pro', T0 - 8 * D), T0), drop);
   for (const bad of ['{', 'null', '{}']) assert.deepEqual(storeAsk(sub(), bad, T0), drop);
+});
+
+// ─── 무료 체험이 어디 있나 ────────────────────────────────────────────────
+test('체험이 고른 상품에 없고 다른 상품에만 있으면 그 상품을 알려 준다 — 같은 등급 먼저, 모두 있거나 아무 데도 없으면 말하지 않는다', () => {
+  const shelf = (...on: string[]) => [...PRODUCTS, ...YEARLY_PRODUCTS].map((p) => ({ ...p, trial: on.includes(p.id) ? '14일' : undefined }));
+  const from = (list: ReturnType<typeof shelf>, id: string) => trialElsewhere(list, list.find((p) => p.id === id)!)?.id ?? null;
+  const one = shelf('mt_pro_monthly');
+  assert.equal(from(one, 'mt_max_yearly'), 'mt_pro_monthly'); // 처음 골라져 있는 칸
+  assert.equal(from(one, 'mt_pro_monthly'), null);
+  assert.equal(from(shelf('mt_pro_monthly', 'mt_max_monthly'), 'mt_max_yearly'), 'mt_max_monthly');
+  assert.equal(from(shelf(), 'mt_max_yearly'), null); // 체험을 이미 쓴 계정 — 스토어가 체험을 주지 않는다
+  const all = shelf('mt_pro_monthly', 'mt_max_monthly', 'mt_pro_yearly', 'mt_max_yearly');
+  assert.deepEqual(all.map((p) => from(all, p.id)), all.map(() => null));
+  assert.equal(from(one.map((p) => (p.trial ? { ...p, unavailable: true } : p)), 'mt_max_yearly'), null); // 아직 살 수 없는 상품
 });
 
 // ─── 스토어 오류 이름 ─────────────────────────────────────────────────────

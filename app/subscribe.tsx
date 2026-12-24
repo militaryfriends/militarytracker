@@ -11,7 +11,7 @@ import { Screen, TopBar, Body, SectionLabel, PrimaryBtn, useSafeBack } from '../
 import { showAlert } from '../src/utils/alert';
 import { useAuthStore } from '../src/stores/authStore';
 import { useEntitlement } from '../src/hooks/useEntitlement';
-import { INVITE_CODE_IN_APP, PRODUCTS, YEARLY_PRODUCTS, TRIAL_DAYS, listPriceOf, NO_CARD_TRIAL, PRO_NAME, LEGAL, COACH_PER_DAY, isMaxProduct, type SubProduct } from '../src/config/entitlements';
+import { INVITE_CODE_IN_APP, PRODUCTS, YEARLY_PRODUCTS, TRIAL_DAYS, listPriceOf, NO_CARD_TRIAL, PRO_NAME, LEGAL, COACH_PER_DAY, isMaxProduct, trialElsewhere, type SubProduct } from '../src/config/entitlements';
 import { COFFEE_KRW, yearlyMath } from '../src/utils/pricing';
 import {
   purchase, restore, startTrial, redeemPromo, canPurchase, getOfferings, manageSubscriptionUrl, openManageSubscription,
@@ -249,6 +249,8 @@ export default function SubscribeScreen() {
   })();
   // 올리기는 체험이 없다(이미 구독 중)
   const storeTrial = upgrade ? undefined : pickedProduct?.trial;
+  // 고른 상품에는 체험이 없고 다른 상품에만 있으면 어디 있는지 한 줄로 알려 준다 — 누르면 그 상품을 고른다
+  const trialOn = upgrade ? null : trialElsewhere(products, pickedProduct);
   // 대기자 무료 기간은 프리미엄 상품으로 받고, 그 기간 동안은 맥스를 쓴다(서버 maxUntil) — 무료 뒤 가격은 프리미엄 값
   const premiumProduct = productOf(monthlyList, 'premium') ?? PRODUCTS[0];
   const manageUrl = manageSubscriptionUrl(sub.source, sub.productId);
@@ -540,6 +542,13 @@ export default function SubscribeScreen() {
                 ? t('처음 구독하면 {storeTrial} 무료, 이후 매월 {price} 자동 결제 · 체험 중 해지하면 결제되지 않습니다', { storeTrial, price: pickedProduct.price })
                 : t('매월 {price} 자동 결제 · 언제든 해지할 수 있습니다', { price: pickedProduct.price })}
             </Text>
+            {trialOn ? (
+              <PressableScale style={[s.phoneLink, { alignSelf: 'center' }]} onPress={() => { setPicked(trialOn.id); setYearlyPick(!!trialOn.yearly); }} accessibilityRole="button">
+                <Text style={s.phoneLinkTxt}>
+                  {t('{storeTrial} 무료 체험은 {name} {v}에 있어요', { storeTrial: trialOn.trial, name: isMaxProduct(trialOn.id) ? '맥스' : '프리미엄', v: trialOn.yearly ? '연간' : '월간' })}
+                </Text>
+              </PressableScale>
+            ) : null}
           </>
         )}
 
