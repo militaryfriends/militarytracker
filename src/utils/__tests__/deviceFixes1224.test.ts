@@ -18,7 +18,7 @@ test('알림창 — 세로로 쌓는 버튼에는 flex 를 주지 않는다(폰�
 
 test('운동 중 알림 — 앱을 막 떠난 직후에도 뜨게, 숨기는 건 앱을 보고 있을 때만', () => {
   const src = readFileSync('src/services/reminders.ts', 'utf8');
-  assert.match(src, /import \{ AppState, Platform \} from 'react-native';/);
+  assert.match(src, /import \{[^}]*\bAppState\b[^}]*\} from 'react-native';/);
   assert.match(src, /const hide = \(tag === REST_TAG \|\| tag === LIVE_TAG\) && AppState\.currentState === 'active';/);
   assert.match(src, /shouldShowBanner: !hide, shouldShowList: !hide/);
 });
