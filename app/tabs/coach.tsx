@@ -538,5 +538,5 @@ const s = themed(() => StyleSheet.create({
   // 글자가 없을 때는 회색 — 흰 버튼은 보낼 게 있을 때만
   sendOff: { backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line2 },
   sendTxt: { color: colors.onRed, fontSize: 20, fontWeight: '700' },
-  notice: { fontSize: 11, color: colors.muted, textAlign: 'center', paddingVertical: 8 },
+  notice: { fontSize: 11, color: colors.muted, textAlign: 'center', paddingVertical: 8, paddingHorizontal: 20 },
 }));
