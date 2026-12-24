@@ -11,6 +11,7 @@ import { firstJson } from './parse';
 import { SAID_ALREADY, type Focus } from './signals';
 import { checkText, stripSentences } from './validate';
 import { warnLine } from './know';
+import { allergenLines, careSay, dropPermit, type Care } from './care';
 import { toneSay, type CoachTone } from './tone';
 import { CHEERS_EN, FALLBACK_REPLY_EN, MEAL_ONLY_REPLY_EN, RETRY_LANG_EN, warnLineEn, type Lang } from './en';
 import { CHEERS_JA, FALLBACK_REPLY_JA, MEAL_ONLY_REPLY_JA, RETRY_LANG_JA, WARN_LINE_JA, warnLineJa } from './ja';
@@ -145,6 +146,15 @@ export function dropAllergens(out: CoachOut, data: string, dayKcal?: number, mem
   return { ...out, meal: items.length >= 2 ? normalizeMeal({ t: out.meal.t, items }, dayKcal) : null };
 }
 
+/** 못 먹는 음식을 권한 문장(care.allergenLines)을 뺀다 — 다시 쓰기로도 남았을 때(12/25) */
+export function dropLines(o: CoachOut, lines: string[], lang: Lang = 'ko'): CoachOut {
+  if (!lines.length) return o;
+  let reply = o.reply;
+  for (const l of lines) reply = reply.replace(l, ' ');
+  reply = reply.replace(/\s+/g, ' ').trim();
+  return { ...o, reply: reply.length >= 4 ? reply : fallbackOf(lang), next: o.next && lines.some((l) => o.next!.includes(l)) ? null : o.next };
+}
+
 /** 대표 승인 응원 문장 — 모델이 지어내지 않게 코드가 조건을 보고 고른다(밀프 말투 가이드 2026-11-12) */
 export const CHEERS = {
   hard: '어려워서 가치가 있는 겁니다.',
@@ -204,6 +214,8 @@ export function finishCoach(
     memory?: string;
     /** 말투(12/16) — 반말이면 서버가 붙이는 문장도 반말로 */
     tone?: CoachTone;
+    /** 조심할 것(coach/care.ts, 12/25) — 꼭 있어야 하는 한 문장을 붙인다 */
+    cares?: readonly Care[];
   },
 ): CoachOut {
   const en = o.lang === 'en';
@@ -216,17 +228,30 @@ export function finishCoach(
     warning = en ? warnLineEn(o.warnTarget) : ja ? warnLineJa(o.warnTarget) : zh ? warnLineZh(o.warnTarget) : toneSay(warnLine(o.warnTarget), o.tone);
   }
   if (o.intent === 'app') next = null;
+  // 못 먹는 음식을 물었다 — '먹어도 된다'는 문장을 지우고 빼라는 말을 앞세운다
+  const L = o.lang ?? 'ko';
+  const fell = isFallbackReply(reply);
+  const allergen = o.cares?.find((c) => c.key === 'allergen');
+  if (allergen && !fell) {
+    const kept = dropPermit(reply);
+    reply = allergen.has?.test(kept) ? kept : [allergen.say![L], kept].filter(Boolean).join(ja || zh ? '' : ' ');
+  }
+  const caution = !fell && o.cares?.length ? careSay(o.cares.filter((c) => c.key !== 'allergen'), reply, warning, L) : null;
+  if (caution) reply = ja || zh ? `${reply.trimEnd()}${caution}` : `${reply.trimEnd()} ${caution}`;
   // 모델이 이미 같은 말을 했으면 또 붙이지 않는다(<aside> 를 보여 주면 가끔 제 글에도 쓴다)
   // 일본어 · 중국어: 그 언어판(sayJa · sayZh)이 있을 때만 — 없으면 붙이지 않는다(한국어 문장이 섞이지 않게)
   const say = en ? o.focus?.sayEn ?? o.focus?.say : ja ? o.focus?.sayJa : zh ? o.focus?.sayZh : o.focus?.say;
-  if (o.focus?.mode === 'mention' && say && reply !== FALLBACK_REPLY && reply !== FALLBACK_REPLY_EN && reply !== FALLBACK_REPLY_JA && reply !== FALLBACK_REPLY_ZH
+  // 조심할 것이 있는 답에는 체중 · 출석 이야기를 덧붙이지 않는다(임신이라고 했는데 '목표를 더 채우라'는 말이 붙지 않게, 12/25)
+  if (!o.cares?.some((c) => c.say) && o.focus?.mode === 'mention' && say && !fell
     && (en || ja || zh || !SAID_ALREADY[o.focus.key]?.test(reply))) {
     reply = ja || zh ? `${reply.trimEnd()}${say}` : `${reply.trimEnd()} ${toneSay(say, o.tone, o.lang)}`;
   }
   const picked = pickCheer(out, o);
   // 서버가 고른 응원 문장(승인 문장 · 성과)만 바꾼다 — 모델이 쓴 응원은 이미 그 말투
   const cheer = picked && picked !== out.cheer ? toneSay(picked, o.tone, o.lang) : picked;
-  return { ...out, reply, cheer, next, warning };
+  // 위기 이야기 바로 뒤 — 할 일 · 식단 카드 · 경고 · 응원을 붙이지 않는다
+  if (o.cares?.some((c) => c.key === 'after_crisis')) return { ...out, reply, meal: null, cheer: null, next: null, warning: null };
+  return { ...out, reply, cheer: o.cares?.some((c) => c.hush) ? null : cheer, next, warning };
 }
 
 /**
@@ -253,6 +278,10 @@ export async function runCoach(o: {
   memory?: string;
   /** 말투(12/16) */
   tone?: CoachTone;
+  /** 조심할 것(coach/care.ts, 12/25) */
+  cares?: readonly Care[];
+  /** 회원이 못 먹는다고 한 음식 이름(care.textFoods) — 글에서 권했는지 본다 */
+  foods?: RegExp | null;
   /**
    * 다시 쓰기 호출을 해도 되나(12/21 S1-1 서버 마감) — false 면 형식이 깨진 답은 실패(환불), 규칙 위반은 그 문장을 지워 낸다.
    * 없으면 늘 true(평가 스크립트 · 예전 동작).
@@ -274,26 +303,37 @@ export async function runCoach(o: {
   }
   let stripped = false;
   let chk = checkCoach(out, o.allowed);
-  if (!chk.ok && canRetry()) {
+  // 못 먹는 음식은 카드만 거르고 글은 프롬프트에 맡겨 두었다 — 글 · 다음 행동에서 권한 문장도 본다(12/25)
+  const badFood = (x: CoachOut) => [...new Set([...allergenLines(x.reply, o.foods ?? null, o.cheer?.question ?? ''), ...allergenLines(x.next, o.foods ?? null, o.cheer?.question ?? '')])];
+  let food = badFood(out);
+  if ((!chk.ok || food.length) && canRetry()) {
     retried = true;
     const raw2 = await o.call([...o.messages, { role: 'assistant', content: raw }, {
       role: 'user',
-      content: `규칙 위반: ${chk.tokens.join(', ')} — 자료(<data> · <status> · <focus> · <food_facts>)에 없는 숫자이거나 금지된 표현이다. `
-        + '그 부분을 빼거나 자료의 숫자로 바꿔서, 같은 JSON 형식으로 답 전체를 다시 써라.' + retryOf(o.lang),
+      content: (chk.ok ? '' : `규칙 위반: ${chk.tokens.join(', ')} — 자료(<data> · <status> · <focus> · <food_facts>)에 없는 숫자이거나 금지된 표현이다. `
+        + '그 부분을 빼거나 자료의 숫자로 바꿔라. ')
+        + (food.length ? `회원이 못 먹는 음식을 권했다: "${food[0].slice(0, 80)}" — 그 음식 이름을 꺼내지 말고 다른 음식으로 바꿔라. ` : '')
+        + '같은 JSON 형식으로 답 전체를 다시 써라.' + retryOf(o.lang),
     }]).catch(() => '');
     const out2 = raw2 ? parseCoach(raw2, o.dayKcal, o.lang) : null;
     if (out2) {
       const chk2 = checkCoach(out2, o.allowed);
+      const food2 = badFood(out2);
       // 다시 쓴 답이 더 나을 때만 바꾼다
-      if (chk2.ok || chk2.tokens.length < chk.tokens.length) {
+      if (chk2.tokens.length + food2.length < chk.tokens.length + food.length) {
         out = out2;
         chk = chk2;
+        food = food2;
       }
     }
   }
   if (!chk.ok) {
     stripped = true;
     out = stripCoach(out, chk.tokens, o.lang);
+  }
+  if (food.length) {
+    stripped = true;
+    out = dropLines(out, badFood(out), o.lang);
   }
   return { out: finishCoach(out, o), raw, retried, stripped };
 }
