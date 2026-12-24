@@ -11,7 +11,7 @@ import { Screen, TopBar, Body, SectionLabel, PrimaryBtn, useSafeBack } from '../
 import { showAlert } from '../src/utils/alert';
 import { useAuthStore } from '../src/stores/authStore';
 import { useEntitlement } from '../src/hooks/useEntitlement';
-import { INVITE_CODE_IN_APP, PRODUCTS, YEARLY_PRODUCTS, TRIAL_DAYS, listPriceOf, NO_CARD_TRIAL, PRO_NAME, LEGAL, COACH_PER_DAY, isMaxProduct, type SubProduct } from '../src/config/entitlements';
+import { INVITE_CODE_IN_APP, PRODUCTS, YEARLY_PRODUCTS, TRIAL_DAYS, listPriceOf, NO_CARD_TRIAL, PRO_NAME, LEGAL, COACH_PER_DAY, isMaxProduct, isYearlyProduct, type SubProduct } from '../src/config/entitlements';
 import { COFFEE_KRW, yearlyMath } from '../src/utils/pricing';
 import {
   purchase, restore, startTrial, redeemPromo, canPurchase, getOfferings, manageSubscriptionUrl, openManageSubscription,
@@ -55,7 +55,7 @@ type Col = 'free' | 'premium' | 'max';
  */
 const ROWS = (): [string, [boolean | string, boolean | string, boolean | string]][] => [
   ['종목별 자세 영상 · 정석 루틴', [true, true, true]],
-  ['운동 · 체중 기록', [true, true, true]],
+  ['운동 · 식단 · 체중 기록', [true, true, true]],
   ['내 변화 프로젝트(예상 몸 · 4주 체크인)', [false, true, true]],
   ['맞춤 운동 플랜 · AI 식단', [false, true, true]],
   ['AI 코치', [false, t('하루 {n}회', { n: COACH_PER_DAY.premium }), t('하루 {n}회', { n: COACH_PER_DAY.max })]],
@@ -258,6 +258,10 @@ export default function SubscribeScreen() {
   const [offerUsed, setOfferUsed] = useState(false);
   const wl = offerUsed ? null : offer;
   const wlLabel = wl ? OFFER_LABEL[wl] : '';
+  // 연간 · 월간은 고를 것이 있는 사람에게만 — 이미 쓰는 사람 · 무료 자격에는 자기 주기의 값만 보이고, 쓰는(받을) 칸이 밝다(12/25)
+  const choosing = !wl && (!pro || upgrade);
+  const shownList = choosing ? list : listOf(yearlyOpen && isYearlyProduct(sub.productId));
+  const lit = choosing ? picked : productOf(shownList, wl || max ? 'max' : 'premium').id;
   // 이용 중인 사람에게 할 말은 남은 날보다 날짜로 — 그날 결제되는지, 끝나는지(utils/subscription.ts subPhase)
   const phase = subPhase(sub);
   const endDate = sub.expiresAt ? fmtDate(sub.expiresAt, {
@@ -361,7 +365,7 @@ export default function SubscribeScreen() {
       else if (r.kind === 'restored') applied(r.sub, '이미 구독 중인 스토어 계정이라 그 구독을 이 계정으로 불러왔어요.');
       else if (r.kind === 'used') {
         setOfferUsed(true);
-        showAlert('안내', '이 App Store 계정은 무료 체험을 이미 쓴 적이 있어 무료로 시작할 수 없습니다. 설정 › 의견으로 알려 주세요.');
+        showAlert('안내', "이 App Store 계정은 무료 체험을 이미 쓴 적이 있어 무료로 시작할 수 없습니다. 오늘 탭 오른쪽 위 '의견'으로 알려 주세요.");
       }
     } catch (e) {
       fail(e, '처리하지 못했습니다. 잠시 후 다시 시도해주세요.');
@@ -392,83 +396,41 @@ export default function SubscribeScreen() {
           <PrimaryBtn label="맞춤형 프로젝트 바로 시작하기" onPress={() => router.replace(`/project/start?${startQ}`)} style={{ marginTop: 14 }} />
         ) : null}
 
-        <View style={s.pitch}>
-          {PITCH(profile?.days, dayKcal).map(([t, d]) => (
-            <View key={t} style={s.pitchRow}>
-              <Text style={s.pitchTitle}>{t}</Text>
-              <Text style={s.pitchSub}>{d}</Text>
-            </View>
-          ))}
-        </View>
-
-        {/* 요금제 세 칸 나란히(12/15) — 결제할 수 있으면 칸을 눌러 고른다 */}
-        {yearlyOpen && !wl ? (
-          <View style={s.periodRow} accessibilityRole="radiogroup">
-            {([true, false] as const).map((y) => (
-              <PressableScale key={String(y)} haptic="select" style={[s.periodBtn, yearly === y && s.periodOn]} onPress={() => setYearlyPick(y)}
-                accessibilityRole="radio" accessibilityState={{ selected: yearly === y }}>
-                <Text style={[s.periodTxt, yearly === y && s.periodTxtOn]}>{y ? '연간' : '월간'}</Text>
-                {y && bestSave > 0 ? <Text style={[s.periodSave, yearly === y && s.periodTxtOn]}>{t('최대 {n}% 절약', { n: bestSave })}</Text> : null}
-              </PressableScale>
-            ))}
-          </View>
-        ) : null}
-        <PlanTable products={wl ? monthlyList : list} picked={picked} current={isAdmin ? 'max' : plan}
-          onPick={setPicked} selectable={storeReady && !wl && (!pro || upgrade)} />
-        {ym && !wl && (!pro || upgrade) ? (
-          <View style={s.yearBox}>
-            <View style={s.dayPill}>
-              <Text style={s.dayPillTxt}>
-                {ym.perDay < COFFEE_KRW
-                  ? t('{name} 하루 약 {n}원 · 커피 한 잔보다 적어요', { name: pickedName, n: fmtNum(ym.perDay) })
-                  : t('{name} 하루 약 {n}원', { name: pickedName, n: fmtNum(ym.perDay) })}
-              </Text>
-            </View>
-            <Text style={s.yearSub}>
-              {t('연 {price} 한 번 결제 · 월간({m}원 × 12)보다 {save}원 절약', {
-                price: pickedProduct.price, m: fmtNum(productOf(monthlyList, tier).amount ?? 0), save: fmtNum(ym.save),
-              })}
-            </Text>
-          </View>
-        ) : null}
-
-        {pro && (sub.status !== 'trial' || isAdmin) ? (
+        {/* 쓰고 있는 사람에게는 이것이 먼저 — 언제까지인지, 언제 얼마가 나가는지, 어디서 끊는지. 표 아래에 있어 안 보였다(12/25) */}
+        {pro ? (
           <View style={s.activeBox}>
-            <Text style={s.activeLabel}>{isAdmin && !isProSub(sub) ? '관리자 계정' : t('{plan} · {status}', { plan: max ? '맥스' : '프리미엄', status: SUB_STATUS_LABEL[sub.status] })}</Text>
-            <Text style={s.activeTxt}>
-              {isAdmin && !isProSub(sub)
-                ? '모든 기능을 제한 없이 사용합니다. 결제 시험은 일반 계정으로 해 주세요.'
-                : phaseText}
-            </Text>
-            {sub.status === 'canceled' && (
-              <Text style={s.activeSub}>해지가 예약되어 있어도 남은 기간은 그대로 사용합니다.</Text>
+            {inTrial && !isAdmin ? (
+              <>
+                <Text style={[s.activeTxt, { marginTop: 0 }]}>{phase === 'checking' ? checking : t('무료 체험 {v}일 남음', { v: left ?? 0 })}</Text>
+                {/* 끝난 뒤 무엇이 얼마로 이어지는지(12/25) — 대기자 · 코드는 무료 동안 맥스, 끝나면 프리미엄이라 이름까지 적는다 */}
+                {nextProduct && phase === 'renews' ? (
+                  <Text style={s.activeLine}>
+                    {nextProduct.yearly
+                      ? t('{date}부터 {name} 1년마다 {price} 자동 결제', { date: endDate, name: isMaxProduct(nextProduct.id) ? '맥스' : '프리미엄', price: nextProduct.price })
+                      : t('{date}부터 {name} 매월 {price} 자동 결제', { date: endDate, name: isMaxProduct(nextProduct.id) ? '맥스' : '프리미엄', price: nextProduct.price })}
+                  </Text>
+                ) : null}
+                {/* 한국 스토어는 무료가 유료로 바뀌기 전에 애플 · 구글이 직접 동의를 묻는다 — 답하지 않으면 거기서 끝난다 */}
+                {nextProduct?.currency === 'KRW' && phase === 'renews' ? (
+                  <Text style={s.activeLine}>결제 전에 스토어가 계속할지 물어봐요. 답하지 않으면 결제 없이 끝나요.</Text>
+                ) : null}
+              </>
+            ) : (
+              <>
+                <Text style={s.activeLabel}>{isAdmin && !isProSub(sub) ? '관리자 계정' : t('{plan} · {status}', { plan: max ? '맥스' : '프리미엄', status: SUB_STATUS_LABEL[sub.status] })}</Text>
+                <Text style={s.activeTxt}>
+                  {isAdmin && !isProSub(sub)
+                    ? '모든 기능을 제한 없이 사용합니다. 결제 시험은 일반 계정으로 해 주세요.'
+                    : phaseText}
+                </Text>
+                {sub.status === 'canceled' && (
+                  <Text style={s.activeLine}>해지가 예약되어 있어도 남은 기간은 그대로 사용합니다.</Text>
+                )}
+                {sub.status === 'grace' && (
+                  <Text style={s.activeLine}>결제가 실패했습니다. 스토어의 결제 수단을 확인해 주세요 — 확인되는 동안은 그대로 사용합니다.</Text>
+                )}
+              </>
             )}
-            {sub.status === 'grace' && (
-              <Text style={s.activeSub}>결제가 실패했습니다. 스토어의 결제 수단을 확인해 주세요 — 확인되는 동안은 그대로 사용합니다.</Text>
-            )}
-            {manageUrl ? (
-              <PressableScale onPress={() => openManageSubscription(manageUrl)} hitSlop={8} accessibilityRole="link">
-                <Text style={s.manageTxt}>구독 관리 · 해지</Text>
-              </PressableScale>
-            ) : null}
-          </View>
-        ) : null}
-        {/* 체험 중은 초록 카드 대신 회색 한 줄(검수 3 #7) */}
-        {pro && sub.status === 'trial' && !isAdmin ? (
-          <View style={s.trialWrap}>
-            <Text style={s.trialLine}>{phase === 'checking' ? checking : t('무료 체험 {v}일 남음', { v: left ?? 0 })}</Text>
-            {/* 끝난 뒤 무엇이 얼마로 이어지는지(12/25) — 대기자 · 코드는 무료 동안 맥스, 끝나면 프리미엄이라 이름까지 적는다 */}
-            {nextProduct && phase === 'renews' ? (
-              <Text style={s.trialNext}>
-                {nextProduct.yearly
-                  ? t('{date}부터 {name} 1년마다 {price} 자동 결제', { date: endDate, name: isMaxProduct(nextProduct.id) ? '맥스' : '프리미엄', price: nextProduct.price })
-                  : t('{date}부터 {name} 매월 {price} 자동 결제', { date: endDate, name: isMaxProduct(nextProduct.id) ? '맥스' : '프리미엄', price: nextProduct.price })}
-              </Text>
-            ) : null}
-            {/* 한국 스토어는 무료가 유료로 바뀌기 전에 애플 · 구글이 직접 동의를 묻는다 — 답하지 않으면 거기서 끝난다 */}
-            {nextProduct?.currency === 'KRW' && phase === 'renews' ? (
-              <Text style={s.trialNext}>결제 전에 스토어가 계속할지 물어봐요. 답하지 않으면 결제 없이 끝나요.</Text>
-            ) : null}
             {/* 무료 기간에도 언제든 취소할 수 있어야 한다 — 해지 길을 숨기지 않는다(대기자 혜택 문구 '언제든 취소') */}
             {manageUrl ? (
               <PressableScale onPress={() => openManageSubscription(manageUrl)} hitSlop={8} accessibilityRole="link">
@@ -477,18 +439,6 @@ export default function SubscribeScreen() {
             ) : null}
           </View>
         ) : null}
-
-        {/* 이메일 인증 전 — 대기자 명단은 인증된 가입 이메일로만 확인된다. 모른 채 일반 구독을 하면 대기자 무료 기간을 놓친다(12/13) */}
-        {!pro && !offer && sub.waitlist !== 'claimed' && auth.currentUser && !auth.currentUser.emailVerified ? (
-          <UnverifiedHint onVerified={(next) => patchUser({ sub: next })} onPhone={() => setPhoneOpen(true)} />
-        ) : null}
-        {/* 인증은 됐는데 명단에 없는 이메일(다른 이메일 · Apple 가림 이메일로 가입) — 번호로 확인. 웹은 아래 코드 칸이 번호도 받는다 */}
-        {!pro && !offer && sub.waitlist !== 'claimed' && Platform.OS !== 'web' && auth.currentUser?.emailVerified ? (
-          <PressableScale style={s.phoneLink} onPress={() => setPhoneOpen(true)} accessibilityRole="button">
-            <Text style={s.phoneLinkTxt}>사전 신청하셨나요? 휴대폰 번호로 확인하기</Text>
-          </PressableScale>
-        ) : null}
-
         {/* 무료 자격(대기자 · 초대 코드) — 결제 수단을 등록해야 무료 기간이 시작된다(2026-11-28 대표 결정 · 문구) */}
         {wl ? (
           <View style={s.wlBox}>
@@ -513,7 +463,61 @@ export default function SubscribeScreen() {
           </View>
         ) : null}
 
-        {((!pro && !wl) || upgrade) && storeReady && (
+        {/* 무엇이 열리는지 — 아직 안 쓰는 사람에게만 */}
+        {pro ? null : (
+          <View style={s.pitch}>
+            {PITCH(profile?.days, dayKcal).map(([t, d]) => (
+              <View key={t} style={s.pitchRow}>
+                <Text style={s.pitchTitle}>{t}</Text>
+                <Text style={s.pitchSub}>{d}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+
+        {/* 요금제 세 칸 나란히(12/15) — 결제할 수 있으면 칸을 눌러 고른다 */}
+        {yearlyOpen && choosing ? (
+          <View style={s.periodRow} accessibilityRole="radiogroup">
+            {([true, false] as const).map((y) => (
+              <PressableScale key={String(y)} haptic="select" style={[s.periodBtn, yearly === y && s.periodOn]} onPress={() => setYearlyPick(y)}
+                accessibilityRole="radio" accessibilityState={{ selected: yearly === y }}>
+                <Text style={[s.periodTxt, yearly === y && s.periodTxtOn]}>{y ? '연간' : '월간'}</Text>
+                {y && bestSave > 0 ? <Text style={[s.periodSave, yearly === y && s.periodTxtOn]}>{t('최대 {n}% 절약', { n: bestSave })}</Text> : null}
+              </PressableScale>
+            ))}
+          </View>
+        ) : null}
+        <PlanTable products={shownList} picked={lit} current={isAdmin ? 'max' : plan}
+          onPick={setPicked} selectable={storeReady && choosing} />
+        {ym && choosing ? (
+          <View style={s.yearBox}>
+            <View style={s.dayPill}>
+              <Text style={s.dayPillTxt}>
+                {ym.perDay < COFFEE_KRW
+                  ? t('{name} 하루 약 {n}원 · 커피 한 잔보다 적어요', { name: pickedName, n: fmtNum(ym.perDay) })
+                  : t('{name} 하루 약 {n}원', { name: pickedName, n: fmtNum(ym.perDay) })}
+              </Text>
+            </View>
+            <Text style={s.yearSub}>
+              {t('연 {price} 한 번 결제 · 월간({m}원 × 12)보다 {save}원 절약', {
+                price: pickedProduct.price, m: fmtNum(productOf(monthlyList, tier).amount ?? 0), save: fmtNum(ym.save),
+              })}
+            </Text>
+          </View>
+        ) : null}
+
+        {/* 이메일 인증 전 — 대기자 명단은 인증된 가입 이메일로만 확인된다. 모른 채 일반 구독을 하면 대기자 무료 기간을 놓친다(12/13) */}
+        {!pro && !offer && sub.waitlist !== 'claimed' && auth.currentUser && !auth.currentUser.emailVerified ? (
+          <UnverifiedHint onVerified={(next) => patchUser({ sub: next })} onPhone={() => setPhoneOpen(true)} />
+        ) : null}
+        {/* 인증은 됐는데 명단에 없는 이메일(다른 이메일 · Apple 가림 이메일로 가입) — 번호로 확인. 웹은 아래 코드 칸이 번호도 받는다 */}
+        {!pro && !offer && sub.waitlist !== 'claimed' && Platform.OS !== 'web' && auth.currentUser?.emailVerified ? (
+          <PressableScale style={s.phoneLink} onPress={() => setPhoneOpen(true)} accessibilityRole="button">
+            <Text style={s.phoneLinkTxt}>사전 신청하셨나요? 휴대폰 번호로 확인하기</Text>
+          </PressableScale>
+        ) : null}
+
+        {choosing && storeReady && (
           <>
             <PrimaryBtn
               label={upgrade
@@ -592,7 +596,7 @@ export default function SubscribeScreen() {
               <PressableScale dimDisabled={false}
                 style={[s.codeBtn, !code.trim() && s.codeBtnOff]}
                 disabled={!!busy || !code.trim()}
-                onPress={() => run('promo', () => redeemPromo(code), '코드가 적용되었습니다. 쓰다가 불편한 점은 설정 › 의견에서 마음껏 남겨 주세요.')}
+                onPress={() => run('promo', () => redeemPromo(code), "코드가 적용되었습니다. 쓰다가 불편한 점은 오늘 탭 오른쪽 위 '의견'에 마음껏 남겨 주세요.")}
                 accessibilityRole="button"
                 accessibilityState={{ disabled: !!busy || !code.trim() }}
               >
@@ -708,11 +712,8 @@ const s = themed(() => StyleSheet.create({
   pitchTitle: { fontSize: 15, fontWeight: '700', color: colors.ink },
   pitchSub: { fontSize: 13, color: colors.mid, marginTop: 4, lineHeight: 19 },
   freeLine: { fontSize: 12.5, color: colors.muted, marginTop: 14, lineHeight: 18 },
-  trialLine: { fontSize: 13, color: colors.muted, textAlign: 'center', marginTop: 18 },
-  trialNext: { fontSize: 12, color: colors.muted, textAlign: 'center', marginTop: 4, lineHeight: 18 },
-  trialWrap: { alignItems: 'center' },
   activeTxt: { fontSize: 15, fontWeight: '700', color: colors.ink, marginTop: 6 },
-  activeSub: { fontSize: 11.5, color: colors.muted, marginTop: 6, lineHeight: 18 },
+  activeLine: { fontSize: 13, color: colors.mid, marginTop: 6, lineHeight: 19 },
 
   row: {
     flexDirection: 'row', gap: 12, alignItems: 'flex-start',

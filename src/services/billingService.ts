@@ -274,7 +274,7 @@ export type WaitlistStart =
   | { kind: 'used' }
   | { kind: 'cancelled' };
 
-const WAITLIST_NOT_READY = '무료 혜택을 준비하고 있습니다. 잠시 후 다시 시도해주세요.';
+const WAITLIST_NOT_READY = '지금은 무료를 시작할 수 없어요. 받으실 혜택은 그대로 남아 있으니 나중에 다시 눌러 주세요.';
 
 export async function startWaitlistOffer(sub: Subscription): Promise<WaitlistStart> {
   if (!canPurchase()) {
