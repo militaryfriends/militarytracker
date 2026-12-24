@@ -137,6 +137,8 @@ test('운동 화면: 계획 값의 배선', () => {
   assert.match(src, /nextSet\(cur\.sets, last\?\.detail, showW, planR\)/);
   assert.match(src, /const step = mainStep\(nxt, asksWeight\(showW && !bwOnly, cur\.sets, last\?\.detail\)\);/);
   assert.match(src, /setHint\(cur\.sets, last\?\.detail, si, f, planR\)\.v/);
+  // 계획 값 안내는 다음 세트의 횟수가 계획에서 온 동안만
+  assert.match(src, /\{nxt\?\.fromPlan \? '첫 기록 · 흐린 숫자는 계획 값 · 한 만큼 맞춰 주세요' : '이 종목의 첫 기록입니다'\}/);
 });
 
 test('홈: 테스터 카드는 오늘 할 일 아래', () => {

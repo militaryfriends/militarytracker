@@ -913,7 +913,8 @@ const SessionBody = memo(function SessionBody() {
     </Text>
   ) : (
     <Text style={s.lastEmpty} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
-      {planR > 0 ? '첫 기록 · 흐린 숫자는 계획 값 · 한 만큼 맞춰 주세요' : '이 종목의 첫 기록입니다'}
+      {/* 계획 값 안내는 다음에 할 세트의 횟수가 계획에서 온 동안만 — 한 세트를 기록하면 흐린 숫자는 오늘 앞 세트 값이다 */}
+      {nxt?.fromPlan ? '첫 기록 · 흐린 숫자는 계획 값 · 한 만큼 맞춰 주세요' : '이 종목의 첫 기록입니다'}
     </Text>
   );
 
