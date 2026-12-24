@@ -81,7 +81,7 @@ function normalOption(product: RcPackage['product']): Opt | null {
 }
 
 const UNIT: Record<string, string> = { DAY: '일', WEEK: '주', MONTH: '개월', YEAR: '년' };
-/** '1주' 대신 '7일' — 체험 안내 문구가 일 단위(무료 체험 7일, 10/31 결정) */
+/** '2주' 대신 '14일' — 체험 안내 문구가 일 단위(무료 체험 14일, 12/25 대표 · 전에는 7일) */
 const span = (n: number, unit: string) => (unit === 'WEEK' ? tx('{v}일', { v: n * 7 }) : `${n}${UNIT[unit] ?? ''}`);
 
 /** 스토어 상품의 무료 체험 기간 — iOS 는 introPrice(가격 0), Android 는 (실제로 살) 옵션의 무료 단계 */
