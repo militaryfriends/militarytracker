@@ -25,6 +25,7 @@ import { useAppStore } from '../src/stores/appStore';
 import { calcBodyStats } from '../src/utils/body';
 import { useEntitlement } from '../src/hooks/useEntitlement';
 import { EAT_GUIDE_LOG_FEATURE } from '../src/config/entitlements';
+import { keepRows, keptRows, type KeptTray } from '../src/utils/keepTray';
 import { localDate } from '../src/services/workoutService';
 import { fmtDateKo } from '../src/utils/stats';
 import { saveMeal, mealOfNow, sumItems, MEAL_SLOTS } from '../src/services/mealService';
@@ -252,6 +253,9 @@ const FoodRow = memo(function FoodRow({ it, prefix, inTray, first = 1, title, hi
 type FoundRow = EatIndexRow<EatItem>;
 interface FoundSection { key: string; title: string; data: FoundRow[] }
 
+/** 담다가 나간 것(12/25) — 뒤로 갔다 다시 들어오면 그대로 이어 담는다. 앱을 끄면 없다 */
+let kept: KeptTray<TrayRow> | null = null;
+
 export default function EatScreen() {
   useThemeMode();
   const insets = useSafeAreaInsets();
@@ -270,6 +274,9 @@ export default function EatScreen() {
   // 끼니 · 날짜 · 처음 펼칠 것은 주소로 받는다 — 식단 탭 기록 칸에서 고른 끼니 · 보고 있는 날에 담는다('/eat?tab=recent&slot=저녁&date=2026-12-22')
   const { tab, slot: slotParam, date: dateParam } = useLocalSearchParams<{ tab?: string; slot?: string; date?: string }>();
   const from = eatTabOf(tab);
+  const today = localDate();
+  // 담을 날 — 지난 날만(앞날은 오늘로). 그날 먹은 양으로 이번 끼니 기준을 잡는다
+  const logDate = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) && dateParam <= today ? dateParam : today;
   const [slot, setSlot] = useState<Slot>(() => ((MEAL_SLOTS as readonly string[]).includes(slotParam ?? '') ? slotParam : mealOfNow()) as Slot);
   const [q, setQ] = useState('');
   const [moreRecent, setMoreRecent] = useState(from === 'recent');
@@ -279,7 +286,9 @@ export default function EatScreen() {
   // 브랜드를 펼쳤을 때 — 종류로 거르기(안 골라도 전부 보인다) · 추천 조합 펼치기. 다른 브랜드로 가면 저절로 풀린다
   const [kindSel, setKindSel] = useState<{ brand: string; k: string } | null>(null);
   const [guideFor, setGuideFor] = useState<string | null>(null);
-  const [tray, setTray] = useState<TrayRow[]>([]);
+  const uid = user?.uid;
+  const [tray, setTray] = useState<TrayRow[]>(() => keptRows(kept, uid, logDate, Date.now()));
+  useEffect(() => { kept = keepRows(kept, uid, logDate, tray, Date.now()); }, [tray, uid, logDate]);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   // 직접 입력(표에 없는 음식)
@@ -293,14 +302,10 @@ export default function EatScreen() {
   const dayKcal = st ? Number(st.kcal) : 2000;
   const dayP = st ? Number(st.protein) : 55;
   const goal = st ? goalOf(dayKcal, Number(st.tdee)) : 'keep';
-  const today = localDate();
-  // 담을 날 — 지난 날만(앞날은 오늘로). 그날 먹은 양으로 이번 끼니 기준을 잡는다
-  const logDate = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) && dateParam <= today ? dateParam : today;
   const eaten = meals.filter((m) => m.date === logDate && m.userId === user?.uid).reduce((a, m) => a + m.kcal, 0);
   const budget = useMemo(() => mealBudget(dayKcal, dayP, slot, eaten, goal), [dayKcal, dayP, slot, eaten, goal]);
 
   // 지난 기록에서 다시 담기 — 스토어에 이미 있는 내 기록만 본다(서버를 새로 읽지 않는다)
-  const uid = user?.uid;
   const mine = useMemo(() => meals.filter((m) => m.userId === uid), [meals, uid]);
   const recent = useMemo(() => recentItems(mine, 20), [mine]);
   const frequent = useMemo(() => frequentItems(mine, 2, 8), [mine]);
@@ -434,6 +439,7 @@ export default function EatScreen() {
       } else {
         void flushPendingMeals(user.uid).catch(() => {});
       }
+      kept = null; // 기록했으니 다음엔 빈 채로 시작한다
       goBack();
     } catch (e) {
       haptic.error();
