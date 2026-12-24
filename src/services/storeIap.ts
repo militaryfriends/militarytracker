@@ -14,4 +14,4 @@ export async function buyWaitlistOffer(_uid: string, _productId: string, _tag: s
   return 'missing';
 }
 export async function syncStorePurchases(_uid: string): Promise<void> {}
-export async function presentRedeemSheet(_uid: string): Promise<void> {}
+export async function buyWaitlistProduct(_uid: string, _productId: string): Promise<'done' | 'cancelled' | 'missing' | 'used'> { return 'missing'; }

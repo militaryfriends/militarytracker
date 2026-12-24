@@ -23,9 +23,9 @@ import { isProSub, normalizeSub } from '../utils/subscription';
 import { PRODUCTS, YEARLY_PRODUCTS, SubProduct } from '../config/entitlements';
 import { auth } from './firebase';
 import {
-  storeIapReady, loadPackages, buyPackage, restoreStore, buyWaitlistOffer, syncStorePurchases, presentRedeemSheet, StorePackage,
+  storeIapReady, loadPackages, buyPackage, restoreStore, buyWaitlistOffer, buyWaitlistProduct, syncStorePurchases, StorePackage,
 } from './storeIap';
-import { OFFER_TAG, offerOf } from '../utils/waitlistOffer';
+import { OFFER_TAG, WAITLIST_IOS, offerOf } from '../utils/waitlistOffer';
 
 export class BillingUnavailable extends Error {}
 export class PromoError extends Error {}
@@ -215,14 +215,11 @@ export async function restore(): Promise<Subscription | null> {
 /**
  * 2026-11-28 대표 결정: 대기자도 결제 수단을 등록해야 무료 기간(3개월 · 1개월)이 시작된다.
  * 등록 · 확인은 스토어 결제창이 하고, 무료 기간이 끝나면 월 구독으로 자동 결제, 그 전에 언제든 해지할 수 있다.
- *  · Android: 개발자 지정 혜택(태그 waitlist-3m · waitlist-1m)으로 결제창 → 끝나면 서버에 기록 → done
- *  · iOS: 서버가 이 계정에 묶어 준 App Store 오퍼 코드로 코드 사용 화면을 연다 → redirected
- *         (앱으로 돌아오면 구독 화면이 finishWaitlistRedeem() 으로 확인한다)
+ * 누가 받는지는 명단(가입 이메일 · 휴대폰 번호)으로만 정한다 — 코드는 쓰지 않는다(12/25 대표).
+ *  · Android: 개발자 지정 혜택(태그 waitlist-3m · waitlist-1m)
+ *  · iOS: 처음 3개월(1개월)이 무료인 전용 상품(WAITLIST_IOS)
  */
-export type WaitlistStart =
-  | { kind: 'done'; sub: Subscription }
-  | { kind: 'cancelled' }
-  | { kind: 'redirected'; code: string };
+export type WaitlistStart = { kind: 'done'; sub: Subscription } | { kind: 'cancelled' };
 
 const WAITLIST_NOT_READY = '대기자 혜택을 준비하고 있습니다. 잠시 후 다시 시도해주세요.';
 
@@ -236,68 +233,42 @@ export async function startWaitlistOffer(sub: Subscription): Promise<WaitlistSta
   }
   if (sub.waitlist !== 'eligible') throw new BillingUnavailable('대기자 혜택 대상이 아닙니다.');
   const uid = uidOrThrow();
-  if (Platform.OS === 'android') {
-    let r: 'done' | 'cancelled' | 'missing';
-    try {
-      r = await buyWaitlistOffer(uid, PRODUCTS[0].id, OFFER_TAG[offerOf(sub.waitlistDays)]);
-    } catch (e) {
-      throw new BillingUnavailable(msg(e, '결제를 완료하지 못했습니다.'));
-    }
-    if (r === 'missing') throw new BillingUnavailable(WAITLIST_NOT_READY);
-    if (r === 'cancelled') return { kind: 'cancelled' };
-    const next = await applyStore();
-    if (!next) throw new BillingUnavailable('구독 정보를 확인하지 못했습니다. 잠시 후 구매 복원을 눌러주세요.');
-    return { kind: 'done', sub: next };
-  }
-  // iOS — 코드는 서버가 고른다(앱이 아무 코드나 고를 수 없게)
-  let code = '';
-  let url = '';
+  const offer = offerOf(sub.waitlistDays);
+  let r: 'done' | 'cancelled' | 'missing' | 'used';
   try {
-    const call = httpsCallable(functions, 'subStatus', { timeout: 20_000 });
-    const res = await call({ offerCode: true });
-    const oc = (res.data as { offerCode?: { code?: string; url?: string } })?.offerCode;
-    code = String(oc?.code ?? '');
-    url = String(oc?.url ?? '');
+    r = Platform.OS === 'ios'
+      ? await buyWaitlistProduct(uid, WAITLIST_IOS[offer])
+      : await buyWaitlistOffer(uid, PRODUCTS[0].id, OFFER_TAG[offer]);
   } catch (e) {
-    throw new BillingUnavailable(msg(e, WAITLIST_NOT_READY));
+    // 이미 구독 중인 스토어 계정 — 복원으로 이 계정에 붙인다(일반 구매와 같게)
+    if (!ALREADY.has(storeCode(e))) throw new BillingUnavailable(storeMsg(e, '결제를 완료하지 못했습니다.'));
+    try { await restoreStore(uid); } catch { /* 아래 서버 확인이 답한다 */ }
+    r = 'done';
   }
-  if (!code || !url) throw new BillingUnavailable(WAITLIST_NOT_READY);
-  await Linking.openURL(url);
-  return { kind: 'redirected', code };
-}
-
-/** iOS — App Store 에서 코드를 쓰고 돌아왔을 때. 구독이 생겼으면 서버 기록까지 마친 sub, 아직이면 null */
-export async function finishWaitlistRedeem(): Promise<Subscription | null> {
-  if (!canPurchase()) return null;
-  try {
-    await syncStorePurchases(uidOrThrow());
-  } catch {
-    /* 아직 기기에 거래가 안 왔을 수 있다 — 서버 확인은 한다 */
-  }
+  if (r === 'missing') throw new BillingUnavailable(WAITLIST_NOT_READY);
+  if (r === 'used') throw new BillingUnavailable('이 App Store 계정은 무료 체험을 이미 쓴 적이 있어 무료로 시작할 수 없습니다. 설정 › 의견으로 알려 주세요.');
+  if (r === 'cancelled') return { kind: 'cancelled' };
   const next = await applyStore();
-  return next && isProSub(next) ? next : null;
+  if (!next) throw new BillingUnavailable('구독 정보를 확인하지 못했습니다. 잠시 후 구매 복원을 눌러주세요.');
+  return { kind: 'done', sub: next };
 }
 
 let lastWaitlistSync = 0;
 /**
- * 대기자 자격자 — App Store 에서 코드를 쓰고 앱이 꺼졌거나 구독 화면을 떠났어도, 앱을 켜거나 다시 열 때
- * 스토어 구독이 생겼는지 확인해 서버에 적는다(20초에 한 번까지). 생겼으면 새 sub, 아니면 null.
+ * 대기자 자격자 — 결제는 끝났는데 앱이 꺼졌거나 연결이 끊겨 서버에 못 적었을 때, 앱을 켜거나 다시 열 때
+ * 스토어 구독이 생겼는지 확인해 적는다(20초에 한 번까지). 생겼으면 새 sub, 아니면 null.
  */
 export async function syncWaitlistIfEligible(sub: Subscription | null | undefined): Promise<Subscription | null> {
   if (!sub || sub.waitlist !== 'eligible' || !canPurchase()) return null;
   if (Date.now() - lastWaitlistSync < 20_000) return null;
   lastWaitlistSync = Date.now();
   try {
-    return await finishWaitlistRedeem();
+    await syncStorePurchases(uidOrThrow()).catch(() => {}); // 못 올려도 서버 확인은 한다
+    const next = await applyStore();
+    return next && isProSub(next) ? next : null;
   } catch {
     return null;
   }
-}
-
-/** iOS — 코드 사용 화면이 안 열렸을 때, 애플의 코드 입력 시트에 직접 넣는 예비 길 */
-export async function openRedeemSheet(): Promise<void> {
-  if (Platform.OS !== 'ios' || !canPurchase()) return;
-  await presentRedeemSheet(uidOrThrow());
 }
 
 /** 기기의 구독 관리(해지) 화면 — 앱 안에서 해지할 수는 없고 스토어로 보낸다 */

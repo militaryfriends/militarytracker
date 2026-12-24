@@ -71,7 +71,7 @@ export async function syncStore(uid: string): Promise<{ sub: Subscription; chang
     : rs.unsubscribe_detected_at ? 'canceled'
     : rs.period_type === 'trial' ? 'trial'
     : 'active';
-  // 대기자 무료 자격(eligible)은 스토어 구독이 생기면 다 쓴 것 — 대기자 혜택(오퍼 코드 · 개발자 지정 혜택)으로
+  // 대기자 무료 자격(eligible)은 스토어 구독이 생기면 다 쓴 것 — 대기자 혜택(전용 상품 · 개발자 지정 혜택)으로
   // 무료 기간을 시작했든 일반 구독을 했든, 결제 수단이 등록된 구독이 됐다(waitlist.ts)
   const waitlist = live && cur.waitlist === 'eligible' ? 'claimed' as const : cur.waitlist;
   // 대기자(지인 테스터) 무료 기간은 맥스로 — 무료 기간을 시작한 그때부터 명단 일수만큼(대표 12/15)
