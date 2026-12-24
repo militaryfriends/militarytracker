@@ -13,6 +13,7 @@ import { exById } from '../data/exercises';
 import { mergeRest, nudgePlan, prefsOf, rememberedRest, restFor, validRest, withRest, withoutRest, withoutUser, REST_FALLBACK, type RestByUser } from '../utils/restPref';
 import { recRest } from '../utils/restRule';
 import { NO_CARE, afterWorkout, careDay, fitCtx, fitSession, minsFor, todayOf, withCare, withData, type Care, type SessionFit, type Today } from '../utils/todayFit';
+import { putMeal, savedMeals } from '../utils/mealMerge';
 import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
 import { markReject, normMarks, unmark, type RejectMarks } from '../utils/pendingHold';
 import { withOpenWeight, withSuggestOff } from '../utils/progression';
@@ -135,7 +136,7 @@ interface AppState {
 
   logs: WorkoutLog[];
   weights: WeightRecord[];
-  /** 먹은 것(사진으로 기록, 12/15) — 최근 2주 */
+  /** 먹은 것(12/15) — 기록 시각 새것부터. 식단 탭이 30일치를 읽어 둔다(utils/mealMerge.ts) */
   meals: MealRecord[];
   /** 서버에 못 올린 식사 저장 · 지우기(12/21) — 운동 pendingLogs 와 같은 방식, 기기에 보존(mealSync.ts) */
   pendingMeals: PendingMeal[];
@@ -434,6 +435,7 @@ function onHydrationError(e: unknown) {
 
 /** 기기에 남길 칸 — 유실되면 안 되는 것(session/pendingLogs)과, 오프라인 재시작 때 화면을 채울 캐시 */
 function partializeState(s: AppState) {
+  const kept = savedMeals(s.meals, s.syncMarks.mealsAt);
   return {
     ownerUid: s.ownerUid,
     cachedUser: s.cachedUser,
@@ -445,7 +447,8 @@ function partializeState(s: AppState) {
     planDirtyAt: s.planDirtyAt,
     logs: s.logs.slice(0, 60),
     weights: s.weights.slice(0, 30),
-    meals: s.meals.slice(0, 60),
+    // 다시 켰을 때 서버를 읽기 전까지 보일 만큼만. 잘라 냈으면 '읽은 시각'도 비워 바로 다시 읽는다(12/25 — 지난 날이 '기록 없음'이 됐다)
+    meals: kept.meals,
     // 식사 대기열은 기록마다 userId 가 있어 로그아웃 · 계정 바뀜에도 남긴다(pendingLogs 와 같다)
     pendingMeals: s.pendingMeals,
     session: s.session,
@@ -454,7 +457,7 @@ function partializeState(s: AppState) {
     diet: s.diet,
     chat: s.chat,
     coachQuota: s.coachQuota,
-    syncMarks: s.syncMarks,
+    syncMarks: { ...s.syncMarks, mealsAt: kept.mealsAt },
     analysis: s.analysis,
     project: s.project,
     checkins: s.checkins,
@@ -809,7 +812,7 @@ export const useAppStore = create<AppState>()(
       addWeight: (w) =>
         set((s) => ({ weights: [w, ...s.weights.filter((x) => !w.createdAt || x.createdAt !== w.createdAt)] })),
       setWeights: (ws) => set({ weights: ws }),
-      addMeal: (m) => set((s) => ({ meals: [m, ...s.meals.filter((x) => x.createdAt !== m.createdAt)].slice(0, 80) })),
+      addMeal: (m) => set((s) => ({ meals: putMeal(s.meals, m) })),
       removeMeal: (createdAt) => set((s) => ({ meals: s.meals.filter((x) => x.createdAt !== createdAt) })),
       setMeals: (ms) => set({ meals: ms }),
       queueMealOp: (op) => set((s) => ({

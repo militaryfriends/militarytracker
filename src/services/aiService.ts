@@ -16,6 +16,7 @@ import { calcBodyStats, FOOD_LABEL, goalLabel } from '../utils/body';
 import type { BodyStats } from '../types';
 import { exById, PART_LABEL } from '../data/exercises';
 import { allergyRegex, dropFromMenu } from '../utils/allergy';
+import { localDate } from './workoutService';
 import { t as tx, getLang, isKoreaMarket } from '../i18n';
 import type { CoachToday } from '../utils/coachToday';
 
@@ -424,7 +425,10 @@ export async function askCoach(
     const call = httpsCallable(functions, 'aiCoach', { timeout: COACH_TIMEOUT_MS });
     // 앱이 붙인 안내 말풍선은 코치가 한 말이 아니다 — 보내지 않는다
     const wire = messages.filter((m) => !m.notice).slice(-20).map(toWire);
-    const res = await call({ messages: wire, context, dayKcal, dayProtein, diet: pref === 'yes' ? true : pref === 'no' ? false : 'ask', exNames, lang: getLang(), tone: coachTone(), ...(reqId ? { reqId } : {}), ...(today ? { today } : {}) });
+    // 지금 시각과 오늘 날짜(기기 달력) — "지금 뭐 먹어야 해?" 에 끼니를 맞추고, 해외에서도 '오늘' 기록이 하루 어긋나지 않게(12/25)
+    const now = new Date();
+    const clock = { d: localDate(now), h: now.getHours(), m: now.getMinutes() };
+    const res = await call({ messages: wire, clock, context, dayKcal, dayProtein, diet: pref === 'yes' ? true : pref === 'no' ? false : 'ask', exNames, lang: getLang(), tone: coachTone(), ...(reqId ? { reqId } : {}), ...(today ? { today } : {}) });
     const d = res.data as CoachReply;
     const remembered = Array.isArray(d?.remembered) ? d.remembered.filter((x): x is string => typeof x === 'string').slice(0, 3) : null;
     if (d?.reply) return { reply: d.reply, meal: d.meal ?? null, warning: d.warning ?? null, cheer: d.cheer ?? null, next: d.next ?? null, quota: d.quota, remembered, dietAsk: d.dietAsk === true && pref === null };

@@ -2994,5 +2994,15 @@
  "휴식 알림이 늦게 올 수 있어요": "Rest alerts may arrive late",
  "폰 설정에서 '알람 및 리마인더'를 켜면 제시간에 울려요.": "Turn on 'Alarms & reminders' in your phone settings to get them on time.",
  "Tally CSV → 3개월 · 1개월 무료(결제 수단 등록 뒤)": "Tally CSV → 3 months · 1 month free (after adding a payment method)",
- "이 App Store 계정은 무료 체험을 이미 쓴 적이 있어 무료로 시작할 수 없습니다. 설정 › 의견으로 알려 주세요.": "This App Store account has already used a free trial, so it can't start free again. Please let us know in Settings › Feedback."
+ "이 App Store 계정은 무료 체험을 이미 쓴 적이 있어 무료로 시작할 수 없습니다. 설정 › 의견으로 알려 주세요.": "This App Store account has already used a free trial, so it can't start free again. Please let us know in Settings › Feedback.",
+ "이름이 비어 있는 음식이 있어요. 이름을 적거나 그 줄을 빼 주세요.": "One of the foods has no name. Enter a name or remove that row.",
+ "담은 것을 버리고 나갈까요?": "Leave without logging?",
+ "아직 기록하지 않았어요. 나가면 담은 것이 사라져요.": "These foods aren't logged yet. If you leave, your picks will be lost.",
+ "계속 담기": "Keep adding",
+ "나가면 여기에 적은 내용이 사라져요.": "If you leave, what you entered here will be lost.",
+ "전날 {m}에 먹은 것": "{m} the day before",
+ "전날 {m}에 먹은 것 그대로 담기": "Add {m} from the day before as it was",
+ "어제까지 7일 가운데 기록한 {n}일의 하루 평균 · {kcal}kcal": "Daily average over {n} logged days in the 7 days up to yesterday · {kcal}kcal",
+ "아직 넣지 않은 재료가 있어요": "Some ingredients aren't added yet",
+ "'넣기'를 눌러 재료에 더한 다음 저장해 주세요.": "Tap 'Add' to add them to the ingredients, then save."
 }
