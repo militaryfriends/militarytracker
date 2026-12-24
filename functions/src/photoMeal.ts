@@ -14,6 +14,7 @@ import {
   isDigitToken, isJoinWord, isNumToken, isQtyToken, isRoughToken, isStopWord, isUnitToken, own, parseQty, serveOf, smallDefault, stripSoft, unitRow,
   type Qty, type QtyCand,
 } from './mealQty';
+import { foreignLine, foreignOne } from './mealForeign';
 import { foodNut, nutPerUnit, type NutKey, type NutVals } from './foodNut';
 
 const PIECE_UNITS = ['개', '조각', '줄', '장', '스쿱', '큰술'];
@@ -277,6 +278,8 @@ function resolveName(name: string, strict?: boolean): Named | null {
   }
   return lv ? { find: n, show: n, lvl: 1 } : null;
 }
+/** 외국어로 적은 음식 — 표에서 찾을 이름(줄임말 표까지 지난 것: 꿀 → 자연아카시아꿀), 화면에는 적은 말 그대로 */
+const abroadName = (x: { find: string; show: string }): Named => ({ find: resolveName(x.find)?.find ?? x.find, show: x.show, lvl: 2 });
 const levelOf = (name: string): 0 | 1 | 2 => resolveName(name)?.lvl ?? 0;
 
 function defaultGrams(n: string): number {
@@ -412,7 +415,12 @@ function amountFor(name: string, qty: Qty | null): Amount {
   const c = foodCtx(name);
   const firmBase = c.base.u !== 'g' && c.base.u !== 'ml';
   const mult = qty?.mult && qty.mult > 0 ? qty.mult : 1;
-  if (!qty || (qty.num === undefined && !qty.mult)) return { ...c.base, sure: 'low' };
+  if (!qty || (qty.num === undefined && !qty.mult)) {
+    // 낱개로 세지만 한 개만 먹지 않는 음식 — 1인분을 낱개 수로(만두 150g = 5개, 초밥 300g = 10개. 전에는 만두 1개 57kcal 로 적혔다, 12/25)
+    const dish = c.piece && c.base.u === c.piece.u && c.piece.g > 0 && c.piece.g <= 60 ? unitRow(c.k, '인분') : undefined;
+    if (dish && dish.u === 'g') return { q: Math.max(1, Math.round(dish.q / c.piece!.g)), u: c.base.u, sure: 'low' };
+    return { ...c.base, sure: 'low' };
+  }
   if (qty.num === undefined) {
     // 단위 없는 "반" — 조각으로 세는 음식(치킨 · 피자)은 반 조각이 아니라 한 마리 · 한 판의 절반(12/24 2차)
     if (mult === 0.5 && c.base.u === '조각') {
@@ -729,6 +737,16 @@ const LINE_MAX = 200;
 function readLine(text: string, depth: number): Read[] {
   const s = cleanLine(text).slice(0, LINE_MAX);
   if (!s) return [];
+  // 영어 · 일본어 · 중국어로 적은 줄 — 표의 한국어 음식으로 잇고 양 말도 읽는다(mealForeign.ts). 브랜드 메뉴 이름(Big Mac)은 사전에 없어 아래로 간다
+  if (depth === 0 && !/[가-힣]/.test(s)) {
+    const f = foreignLine(text);
+    const reads = f?.flatMap((x): Read[] => {
+      if ('missing' in x) return readLine(x.missing, 1);
+      const item = buildItem(abroadName(x), x.qty);
+      return item ? [{ item, lvl: item.miss ? 0 : 2 }] : [];
+    });
+    if (reads?.length) return reads;
+  }
   const cands = parseQty(s);
   const done = (o: One | null): Read[] | null => {
     if (!o?.named) return null;
@@ -814,7 +832,9 @@ export function relookupItem(raw: unknown): PhotoItem | null {
   const typed = cleanLine(String(r.n ?? '').trim().replace(/\s+/g, ' ').slice(0, 80)).slice(0, 80);
   if (!typed) return tableItem(raw);
   const cands = parseQty(typed);
-  let o = readOne(typed, cands, true) ?? readOne(typed, cands, false);
+  const abroad = foreignOne(typed);
+  let o: One | null = abroad ? { named: abroadName(abroad), qty: abroad.qty }
+    : readOne(typed, cands, true) ?? readOne(typed, cands, false);
   if (!o) {
     const soft = stripSoft(typed);
     if (soft && soft !== typed) {
