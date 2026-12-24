@@ -8,17 +8,25 @@ import { Component, useContext, useEffect, useMemo, useRef, useState, type React
 import { Animated, AppState, PanResponder, StyleSheet, View } from 'react-native';
 import { NavigationContext } from 'expo-router/react-navigation';
 import { useReducedMotion } from 'react-native-reanimated';
-import type { ExpoWebGLRenderingContext, GLView as GLViewType } from 'expo-gl';
+import type { ExpoWebGLRenderingContext, GLView as GLViewType, GLViewProps } from 'expo-gl';
 import type { Coord, Sex } from '../../../utils/bodyComp';
 import { attach, glGuard, glGuardOk, loadModel, markBroken, native3D, type NativeView } from './engine.native';
 export { avatar3DError, avatar3DTiming } from './engine.native';
+import { contextGone, guardSurfaceCreate } from './safeGL';
 import { joinYawGroup } from './stage';
 import { shapeKey, type Shape } from './morph';
 import { useThemeMode } from '../../../theme/tokens';
 
 let GLView: typeof GLViewType | null = null;
 try {
-  GLView = (require('expo-gl') as typeof import('expo-gl')).GLView;
+  const Base = (require('expo-gl') as typeof import('expo-gl')).GLView;
+  // 화면을 빨리 넘기면 판이 치워진 뒤에 '판이 생겼다'는 알림이 와서 앱 전체가 꺼지던 것 — safeGL.ts
+  GLView = class SafeGLView extends Base {
+    constructor(props: GLViewProps) {
+      super(props);
+      guardSurfaceCreate(this as unknown as Parameters<typeof guardSurfaceCreate>[0]);
+    }
+  };
 } catch (e) {
   markBroken(e);
 }
@@ -138,6 +146,8 @@ function GLBody({
       setState('ready');
       glGuardOk();
     } catch (e) {
+      // 그리는 도중 화면을 넘겨 판이 치워진 것뿐이면 고장이 아니다 — 다시 보이면 새 판으로 다시 불린다(safeGL.ts)
+      if (contextGone(gl)) return;
       markBroken(e);
       if (alive.current) setState('failed');
     }

@@ -114,7 +114,8 @@ export const avatar3DError = () => brokenWhy;
  */
 const GUARD_KEY = 'mt-gl-guard';
 const STAGE_KEY = 'mt-gl-stage';
-const GUARD_VER = '2';
+// '3' (12/24): 3D 준비 중에 화면을 넘기면 앱 전체가 빈 화면이 되던 것을 고침(safeGL.ts) — 그 일로 강제 종료가 두 번 이어져 꺼진 기기도 한 번 다시 시도
+const GUARD_VER = '3';
 const GUARD_REV = `${GUARD_VER}-${NATIVE_REV}`;
 const GUARD_MSG = '이전 실행에서 3D 를 그리다 앱이 종료되어 이 기기에서는 3D 를 껐습니다';
 let guard: Promise<boolean> | null = null;
