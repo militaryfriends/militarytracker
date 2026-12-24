@@ -41,7 +41,7 @@ const ACCURACY_WHY: Record<Accuracy, string> = {
 const WAYS: { key: BodyWay; title: string; sub: string }[] = [
   { key: 'inbody', title: '인바디 결과가 있어요', sub: '가장 정확해요 · 체지방률 · 골격근량을 넣어요' },
   { key: 'waist', title: '허리를 잴게요', sub: '줄자 하나면 30초 · 키 · 체중만보다 정확해요' },
-  { key: 'none', title: '줄자가 없어요 — 일단 키 · 체중으로 시작', sub: '결과 화면에서 3D 몸을 내 몸과 비슷하게 맞춰요' },
+  { key: 'none', title: '줄자가 없어요', sub: '키 · 체중으로 먼저 시작하고, 3D 몸은 결과 화면에서 맞춰요' },
 ];
 
 export function AccuracyMeter({ accuracy, compact = false }: { accuracy: Accuracy; compact?: boolean }) {

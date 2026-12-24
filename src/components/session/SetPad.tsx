@@ -1,7 +1,7 @@
 /**
  * 운동 기록 숫자판(12/23) — 무게 · 횟수 칸을 누르면 시트 아래에 뜬다. 시스템 키보드는 쓰지 않는다.
  *  윗줄: 걸음(무게 −5 · −2.5 · +2.5 · +5 / 횟수 −1 · +1) — 길게 누르면 계속 바뀐다
- *  아래: 숫자 3칸 × 4줄 + 오른쪽 [지우기] [다음] [세트 완료]
+ *  아래: 숫자 3칸 × 4줄 + 오른쪽 [지우기] [다음] [세트 완료]. 횟수가 아직 비었으면 빨간 키가 [다음]이라 회색 [다음]은 없앤다(12/25)
  * 계산은 src/utils/setPad.ts, 붙이는 곳은 SessionPlayer.
  */
 import { useEffect, useRef } from 'react';
@@ -91,22 +91,24 @@ export function SetPad({
           <PressableScale haptic={false} style={[p.sideKey, p.keySoft]} onPress={() => onKey('back')} accessibilityRole="button" accessibilityLabel={tx('지우기')}>
             <Ionicons name="backspace-outline" size={22} color={colors.ink} />
           </PressableScale>
-          <PressableScale haptic="select" style={[p.sideKey, p.keySoft]} onPress={onNext} disabled={lastCell}
-            accessibilityRole="button" accessibilityLabel={tx('다음 칸')} accessibilityState={{ disabled: lastCell }}>
-            <Text style={p.sideTxt} maxFontSizeMultiplier={1.2}>다음</Text>
-          </PressableScale>
           {nextFirst && !lastCell && !setDone ? (
-            <PressableScale haptic="select" style={[p.sideKey, p.keyDone]} onPress={onNext}
+            <PressableScale haptic="select" style={[p.sideKey, p.keyDone, p.keyTall]} onPress={onNext}
               accessibilityRole="button" accessibilityLabel={tx('다음 칸')}>
               <Ionicons name="arrow-forward" size={20} color={colors.onRed} />
               <Text style={p.doneTxt} maxFontSizeMultiplier={1.2}>다음</Text>
             </PressableScale>
           ) : (
-            <PressableScale haptic={false} style={[p.sideKey, p.keyDone]} onPress={onDone}
-              accessibilityRole="button" accessibilityLabel={setDone ? tx('확인') : tx('세트 완료')}>
-              {setDone ? null : <Ionicons name="checkmark" size={20} color={colors.onRed} />}
-              <Text style={p.doneTxt} maxFontSizeMultiplier={1.2}>{setDone ? '확인' : '세트 완료'}</Text>
-            </PressableScale>
+            <>
+              <PressableScale haptic="select" style={[p.sideKey, p.keySoft]} onPress={onNext} disabled={lastCell}
+                accessibilityRole="button" accessibilityLabel={tx('다음 칸')} accessibilityState={{ disabled: lastCell }}>
+                <Text style={p.sideTxt} maxFontSizeMultiplier={1.2}>다음</Text>
+              </PressableScale>
+              <PressableScale haptic={false} style={[p.sideKey, p.keyDone]} onPress={onDone}
+                accessibilityRole="button" accessibilityLabel={setDone ? tx('확인') : tx('세트 완료')}>
+                {setDone ? null : <Ionicons name="checkmark" size={20} color={colors.onRed} />}
+                <Text style={p.doneTxt} maxFontSizeMultiplier={1.2}>{setDone ? '확인' : '세트 완료'}</Text>
+              </PressableScale>
+            </>
           )}
         </View>
       </View>
@@ -144,5 +146,7 @@ const p = themed(() => StyleSheet.create({
   sideTxt: { fontSize: 14, fontWeight: '700', color: colors.ink },
   // [세트 완료]는 오른쪽 아래 두 줄 높이 — 엄지가 닿는 자리의 가장 큰 버튼
   keyDone: { height: KEY_H * 2 + GAP, backgroundColor: colors.red, borderColor: colors.red, gap: 2 },
+  // 빨간 키가 [다음]일 때 — 없앤 회색 [다음] 자리까지. 아래쪽 자리는 그대로라 같은 곳을 두 번 누르면 다음 → 세트 완료
+  keyTall: { height: KEY_H * 3 + GAP * 2 },
   doneTxt: { fontSize: 13.5, fontWeight: '800', color: colors.onRed },
 }));

@@ -60,17 +60,21 @@ function tieTail(line: string): string {
 
 /** whole: 글 전체(문장 끝까지)일 때만 끝 두 단어를 붙인다 — 다른 글자와 이어지는 조각이면 false */
 export function tieWords(s: string, whole = true): string {
-  if (s.indexOf(' ') < 0) return tieHyphen(s);
+  if (s.indexOf(' ') < 0) return tieInside(s);
   let out = s;
   for (const [re, to] of TIE) out = out.replace(re, to);
   // 따옴표로 부른 버튼 · 메뉴 이름은 한 덩어리로 — "아래 '내 몸 / 맞추기'를 눌러"(12/24 내 몸 말풍선). 한글이 든 12자 이하만
   out = out.replace(QUOTED, (m, name: string) => (/[가-힣]/.test(name) && name.indexOf(' ') >= 0 ? `'${name.split(' ').join(NBSP)}'` : m));
-  return tieHyphen(whole ? out.split('\n').map(tieTail).join('\n') : out);
+  return tieInside(whole ? out.split('\n').map(tieTail).join('\n') : out);
 }
 
 // "8-12회" · "6-10회" — 숫자 사이 붙임표 뒤에서 줄이 바뀌지 않게 단어 잇기 문자를 넣는다("8- / 12회", 12/24 독립 검수).
 // 끝 단어 길이를 재는 tieTail 뒤에 한다(글자 수에 끼지 않게)
 const HYPHEN = /(\d)-(?=\d)/g;
-function tieHyphen(s: string): string {
-  return s.indexOf('-') < 0 ? s : s.replace(HYPHEN, `$1-${WJ}`);
+// 띄어쓰기 없이 가운뎃점으로 이은 말도 한 덩어리로 — 가입 화면이 "수집· / 이용 동의"로 끊겼다(12/25). 여덟 자까지만(길면 좁은 칸에서 밖으로 나간다)
+const DOTTED = /[^\s·]+(?:·[^\s·]+)+/g;
+function tieInside(s: string): string {
+  let out = s;
+  if (out.indexOf('·') >= 0) out = out.replace(DOTTED, (m) => (m.length <= 8 ? m.split('·').join(`${WJ}·${WJ}`) : m));
+  return out.indexOf('-') < 0 ? out : out.replace(HYPHEN, `$1-${WJ}`);
 }
