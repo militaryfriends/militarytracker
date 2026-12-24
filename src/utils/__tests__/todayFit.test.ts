@@ -402,3 +402,13 @@ test('가볍게 한 날의 낮춘 무게가 다음 운동의 기본값이 되지
   assert.deepEqual(lightDaysOf({ pain: [], lightDays: [3, '2026-12-01', null] }), ['2026-12-01']);
   assert.match(readFileSync('src/components/SessionPlayer.tsx', 'utf8'), /lastSetsOf\(logs, cur\.id, lightDaysOf\(care\)\)/);
 });
+
+test('앱을 켜 둔 채 날이 바뀌어도(오프라인에서도) 어제 고른 것이 화면에 남지 않는다', () => {
+  const sheet = readFileSync('src/components/TodaySheet.tsx', 'utf8');
+  assert.match(sheet, /const day = useCareDay\(\);/);
+  assert.match(sheet, /todayOf\(care, useCareDay\(\)\)/);
+  assert.match(readFileSync('src/components/CoachTune.tsx', 'utf8'), /const today = useCareDay\(\);/);
+  const hook = readFileSync('src/hooks/useCareDay.ts', 'utf8');
+  assert.match(hook, /AppState\.addEventListener\('change'/);
+  assert.match(hook, /sub\.remove\(\);\s+clearInterval\(iv\);/);
+});

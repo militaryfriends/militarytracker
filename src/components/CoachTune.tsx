@@ -14,16 +14,17 @@ import { PressableScale } from '../ui';
 import { colors, themed, useThemeMode } from '../theme';
 import { JOINTS, jointWords } from '../data/joints';
 import { useAppStore } from '../stores/appStore';
+import { useCareDay } from '../hooks/useCareDay';
 import { askToday } from '../utils/coachAsk';
 import { nextDayIdx } from '../utils/stats';
-import { careDay, todayOf, type Today } from '../utils/todayFit';
+import { todayOf, type Today } from '../utils/todayFit';
 import { t } from '../i18n';
 
 export function CoachTune({ question, at }: { question: string; at?: number }) {
   useThemeMode();
   const [open, setOpen] = useState(false);
   const [applied, setApplied] = useState(false);
-  const today = careDay();
+  const today = useCareDay();
   const ask = useMemo(() => askToday(question, at), [question, at, today]);
   const care = useAppStore((s) => s.care);
   const session = useAppStore((s) => s.session);

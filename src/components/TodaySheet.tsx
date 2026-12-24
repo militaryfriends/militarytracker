@@ -18,6 +18,7 @@ import { colors, themed, useThemeMode } from '../theme';
 import { exById } from '../data/exercises';
 import { JOINTS, jointName, jointWords, type Joint } from '../data/joints';
 import { useAppStore, useRestPrefs, type SessionState } from '../stores/appStore';
+import { useCareDay } from '../hooks/useCareDay';
 import { prescription, roundMinutes, type Lv } from '../utils/prescription';
 import { restFor } from '../utils/restPref';
 import {
@@ -40,7 +41,7 @@ export function useTodayFit(ids: readonly string[]): FitResult & { today: Today;
   const care = useAppStore((s) => s.care);
   const profile = useAppStore((s) => s.profile);
   const prefs = useRestPrefs();
-  const day = careDay();
+  const day = useCareDay();
   const key = ids.join(',');
   return useMemo(() => {
     const today = todayOf(care, day);
@@ -70,7 +71,7 @@ export function TodayTune({ quiet, ...src }: Source & { quiet?: boolean }) {
   useThemeMode();
   const [open, setOpen] = useState(false);
   const care = useAppStore((s) => s.care);
-  const now = todayOf(care, careDay());
+  const now = todayOf(care, useCareDay());
   const on = isOn(now);
   if (quiet && !on && !open) return null;
   const words = on ? todayWords(now) : t('운동 조절');
