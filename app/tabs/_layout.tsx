@@ -7,8 +7,8 @@ import { useAppStore } from '../../src/stores/appStore';
 import SessionPlayer from '../../src/components/SessionPlayer';
 import SessionSummary from '../../src/components/SessionSummary';
 import AppTour from '../../src/components/AppTour';
-import { useGuideStore } from '../../src/stores/guideStore';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { GuideScope, newGuideScope, setGuideLayer, useGuideStore } from '../../src/stores/guideStore';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { scheduleCheckinNotices, scheduleComeback, scheduleSubNotices, scheduleWorkoutTimes, useNudgePrefs } from '../../src/services/reminders';
 import { checkinDueIn } from '../../src/components/body/progress';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
@@ -48,6 +48,9 @@ export default function TabLayout() {
   }, [dueIn, nudge.checkin, nudge.hour, nudge.week]);
   const kbOpen = useKeyboardOpen();
   const touring = useGuideStore((s) => s.tour > 0);
+  // 탭 화면이 두 벌 쌓여도 둘러보기는 보이는 벌에서만(src/stores/guideStore.ts)
+  const [scope] = useState(newGuideScope);
+  useFocusEffect(useCallback(() => { setGuideLayer(scope); }, [scope]));
 
   // 안드로이드 뒤로 버튼 — 탭이 맨 위일 때는 앱 스택 아래로 내려가지 않는다(12/23).
   // 온보딩 직후에는 탭 아래에 계산 · 목표 화면이 남아 있어 뒤로를 누르면 그 화면으로 돌아갔다.
@@ -68,6 +71,7 @@ export default function TabLayout() {
   }, [router]));
 
   return (
+    <GuideScope.Provider value={scope}>
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       {/* 탭은 화면 위에 떠 있다(src/components/TabBar.tsx) — 운동 중 · 키보드가 떴을 때는 숨긴다.
           form(종목과 자세)은 탭에 없고 운동 탭에서 들어간다.
@@ -94,5 +98,6 @@ export default function TabLayout() {
       {session && <SessionPlayer />}
       <SessionSummary />
     </View>
+    </GuideScope.Provider>
   );
 }

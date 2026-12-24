@@ -94,6 +94,8 @@ export function NextBody({ project, width, ready, reached, from, bare, short }: 
   const sex = project.input.sex;
   const startKg = fromKg ?? project.end.weightKg;
   const avW = Math.min(120, Math.round(width * 0.32));
+  // 좁은 폰에서는 한 줄에 안 들어간다 — '57.1kg ·' 처럼 점이 줄 끝에 매달리지 않게 두 줄로 나눈다
+  const line = t('{kg}kg → {kg2}kg · 체지방 {pct0}%', { kg: kg(startKg), kg2: kg(next.end.weightKg), pct0: pct0(next.end.bfPct) });
   return (
     <View style={[s.box, bare && s.bare]} accessibilityLabel={t('다음 몸. 지금 프로젝트가 끝나면 {name} {months}개월, 예상 {kg}kg', { name: next.name, months: next.months, kg: kg(next.end.weightKg) })}>
       <View style={{ width: avW }}>
@@ -103,8 +105,8 @@ export function NextBody({ project, width, ready, reached, from, bare, short }: 
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={[s.kicker, ready && s.kickerOn]}>{ready ? '이제 다음 몸으로' : reached ? '고정 구간이 끝나면' : '이 프로젝트가 끝나면'}</Text>
         <Text style={s.title} numberOfLines={2}>{t('{name} · {months}개월', { name: next.name, months: next.months })}</Text>
-        <Text style={s.sub}>{t('{kg}kg → {kg2}kg · 체지방 {pct0}%', { kg: kg(startKg), kg2: kg(next.end.weightKg), pct0: pct0(next.end.bfPct) })}</Text>
-        {next.how ? <Text style={s.how} numberOfLines={2}>{next.how}</Text> : null}
+        <Text style={s.sub}>{width < 290 ? line.replace(' · ', '\n') : line}</Text>
+        {next.how ? <Text style={s.how} numberOfLines={3}>{next.how}</Text> : null}
         {bare ? null : ready ? (
           <PressableScale style={s.cta} onPress={() => router.push(NEXT_BODY_ROUTE)} accessibilityRole="button" accessibilityLabel={t('다음 몸 시작하기')}>
             <Text style={s.ctaTxt}>다음 몸 시작하기</Text>

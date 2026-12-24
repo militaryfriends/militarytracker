@@ -6,10 +6,11 @@
  *    설정 화면 위에 말풍선이 떴다(12/25 대표 "설정화면 그대로에서 인터페이스가 시작됨"). 여기 두면 탭 위에만 그려진다.
  *  · 한 단계: 탭 옮기기 → 그 화면 자리가 그려질 때까지 기다리기 → 대상과 말풍선이 같이 보이게 내리기 → 다시 재서 밝히기.
  *    옮기는 동안은 막을 옅게 해 화면이 바뀌는 게 보이고, 지금 탭 아이콘은 늘 밝다(어디를 보고 있는지).
- *  · 저절로 넘기기는 '이전'을 누르거나 · 동작 줄이기 · 화면 읽어 주기면 끈다. 앱을 내렸거나 잠금 · 다른 화면이 위에 있으면 멈춘다.
+ *  · 저절로 넘기기는 '이전'을 누르거나 · 동작 줄이기 · 화면 읽어 주기면 끈다. 앱을 내렸거나 잠금 · 창 · 다른 화면이 위에 있으면 멈춘다.
  *  · 마지막 단계만 밝힌 곳을 진짜로 누를 수 있다('시작'을 바로 누르게). 나머지는 '다음'으로만 넘어간다.
+ *  · 탭 화면이 두 벌 쌓여도 보이는 벌(guideStore 의 layer) 하나에서만 돈다.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, BackHandler, Keyboard, Platform, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -21,8 +22,10 @@ import { colors, themed, useThemeMode } from '../theme';
 import { PressableScale } from '../ui';
 import { t } from '../i18n';
 import { useAppLocked } from '../stores/lockStore';
-import { endTour, measureSpot, measureView, scrollTab, startTour, useGuideDue, useGuideStore } from '../stores/guideStore';
-import { BUBBLE_GAP, TOUR, lastResort, maskPath, pickView, placeBubble, readMs, scrollFor, type Area, type Box, type TourView } from '../utils/tour';
+import { useAnyPopup } from '../stores/popupStore';
+import { GuideScope, endTour, measurePage, measureSpot, measureView, scrollTab, startTour, useGuideDue, useGuideStore } from '../stores/guideStore';
+import { spotKey } from '../utils/spotBook';
+import { BUBBLE_GAP, TOUR, frame, lastResort, maskPath, onTabs, pickView, placeBubble, readMs, scrollFor, tourEnds, type Area, type Box, type TourView } from '../utils/tour';
 
 /** 화면이 다 그려지고 3D 가 자리 잡은 뒤에 시작한다 */
 const START_MS = 900;
@@ -36,26 +39,33 @@ const DIM = { move: 0.28, lit: 0.64 } as const;
 
 const sleep = (ms: number) => new Promise<void>((ok) => { setTimeout(ok, ms); });
 const near = (a: Box, b: Box) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) + Math.abs(a.w - b.w) + Math.abs(a.h - b.h) < 1.5;
-const grow = (b: Box, p: number): Box => ({ x: b.x - p, y: b.y - p, w: b.w + p * 2, h: b.h + p * 2 });
-const onTabs = (path: string) => path.startsWith('/tabs/');
+/** 창 기준 자리를 막 안에서의 좌표로 — 웹에서 폰 테두리 안에 그릴 때(MobileFrame)도 맞는다 */
+async function within(root: ViewInstance | null, spot: Promise<Box | null>): Promise<Box | null> {
+  const [o, b] = await Promise.all([measureView(root), spot]);
+  return o && b ? { ...b, x: b.x - o.x, y: b.y - o.y } : null;
+}
 
 /** busy = 운동 화면 · 요약이 떠 있다, typing = 키보드가 떠 있다 */
 export default function AppTour({ path, busy, typing }: { path: string; busy: boolean; typing: boolean }) {
+  const scope = useContext(GuideScope);
+  const mine = useGuideStore((s) => s.layer === scope);
   const run = useGuideStore((s) => s.tour);
   const due = useGuideDue('home');
   // 플랜이 있는 '오늘' 화면이 그려졌을 때만 — 루틴을 고르기 전에는 보여 줄 것이 없다
-  const ready = useGuideStore((s) => !!s.spots.tabbar && (!!s.spots['home-today'] || !!s.spots['home-done']));
+  const ready = useGuideStore((s) => !!s.spots[spotKey(scope, 'tabbar')] && (!!s.spots[spotKey(scope, 'home-today')] || !!s.spots[spotKey(scope, 'home-done')]));
   const locked = useAppLocked();
-  const go = due && ready && !busy && !typing && !locked && path === '/tabs/home';
+  const popup = useAnyPopup();
+  const go = mine && due && ready && !busy && !typing && !locked && !popup && path === '/tabs/home';
   useEffect(() => {
     if (!go) return;
     const id = setTimeout(startTour, START_MS);
     return () => clearTimeout(id);
   }, [go]);
-  return run ? <Tour key={run} path={path} busy={busy} hold={locked || typing} /> : null;
+  return run && mine ? <Tour key={run} scope={scope} path={path} busy={busy} hold={locked || typing || popup} /> : null;
 }
 
-function Tour({ path, busy, hold }: { path: string; busy: boolean; hold: boolean }) {
+/** scope = 이 둘러보기가 도는 탭 화면 벌, hold = 시계를 멈춘다(잠금 · 키보드 · 떠 있는 창) */
+function Tour({ scope, path, busy, hold }: { scope: number; path: string; busy: boolean; hold: boolean }) {
   useThemeMode();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -64,7 +74,7 @@ function Tour({ path, busy, hold }: { path: string; busy: boolean; hold: boolean
   const reader = useScreenReader();
   const active = useActive();
   // 관리자 계정은 탭이 여섯 개다 — 글의 숫자를 화면에 있는 탭 수로 쓴다
-  const tabs = useGuideStore((s) => Object.keys(s.spots).filter((k) => k.startsWith('tab-')).length);
+  const tabs = useGuideStore((s) => Object.keys(s.spots).filter((k) => k.startsWith(spotKey(scope, 'tab-'))).length);
 
   const [auto, setAuto] = useState(true);
   const autoOn = auto && !reduce && !reader;
@@ -93,13 +103,14 @@ function Tour({ path, busy, hold }: { path: string; busy: boolean; hold: boolean
   const move = useCallback((i: number, dir: 1 | -1) => {
     const from = TOUR[atRef.current.i].tab;
     // 떠나는 화면은 맨 위로 돌려 둔다
-    if (TOUR[i].tab !== from && scrolled.current.y > 0) scrollTab(from, 0, false);
+    if (TOUR[i].tab !== from) scrollTab(scope, from, 0, false);
     setAt({ i, dir });
-  }, []);
+  }, [scope]);
+  // 어떻게 끝나든(끝까지 · 건너뛰기 · 뒤로 · 운동 시작) 보던 화면은 맨 위로. 앞서 지나온 화면은 떠날 때 이미 돌려 뒀다
   const finish = useCallback((done: boolean) => {
-    if (scrolled.current.y > 0) scrollTab(TOUR[atRef.current.i].tab, 0, true);
+    scrollTab(scope, TOUR[atRef.current.i].tab, 0, true);
     endTour(done);
-  }, []);
+  }, [scope]);
   const next = useCallback(() => {
     const { i } = atRef.current;
     if (i >= TOUR.length - 1) finish(true);
@@ -114,11 +125,7 @@ function Tour({ path, busy, hold }: { path: string; busy: boolean; hold: boolean
 
   useEffect(() => { Keyboard.dismiss(); }, []);
 
-  // 자리는 막 안에서의 좌표로 — 웹에서 폰 테두리 안에 그릴 때(MobileFrame)도 맞는다
-  const rel = useCallback(async (id: string): Promise<Box | null> => {
-    const [o, b] = await Promise.all([measureView(root.current), measureSpot(id)]);
-    return o && b ? { ...b, x: b.x - o.x, y: b.y - o.y } : null;
-  }, []);
+  const rel = useCallback((id: string) => within(root.current, measureSpot(scope, id)), [scope]);
 
   // ── 한 단계 준비 ──
   const { w: W, h: H } = size;
@@ -129,12 +136,16 @@ function Tour({ path, busy, hold }: { path: string; busy: boolean; hold: boolean
     setLitAt(-1);
     setView(null);
     heightRef.current = 0;
-    /** 두 번 이어 같은 자리가 나올 때까지 잰다(스크롤 · 전환이 끝났다는 뜻) */
-    const settle = async (id: string) => {
+    /**
+     * 두 번 이어 같은 자리가 나올 때까지 잰다(스크롤 · 전환이 끝났다는 뜻).
+     * goal = 내려서 닿을 자리 — 느린 폰은 내려가던 중에도 잠깐 멈춰 있어서, 못 닿았으면 정말 멈췄는지(화면 끝) 조금 더 본다
+     */
+    const settle = async (id: string, goal?: number) => {
       let prev: Box | null = null;
-      for (let k = 0; k < 14 && live; k += 1) {
+      for (let k = 0, same = 0; k < 20 && live; k += 1) {
         const b = await rel(id);
-        if (b && prev && near(b, prev)) return b;
+        same = b && prev && near(b, prev) ? same + 1 : 0;
+        if (b && same && (goal === undefined || Math.abs(b.y - goal) < 3 || same > 5)) return b;
         prev = b;
         await sleep(50);
       }
@@ -151,7 +162,7 @@ function Tour({ path, busy, hold }: { path: string; busy: boolean; hold: boolean
         const p = pathRef.current;
         if (!onTabs(p)) since = Date.now();
         else if (p === here) {
-          found = pickView(step, (m) => !!useGuideStore.getState().spots[m]);
+          found = pickView(step, (m) => !!useGuideStore.getState().spots[spotKey(scope, m)]);
           if (found) break;
         } else if (!asked) {
           asked = true;
@@ -172,7 +183,7 @@ function Tour({ path, busy, hold }: { path: string; busy: boolean; hold: boolean
         return;
       }
       if (scrolled.current.tab !== step.tab) {
-        scrollTab(step.tab, 0, false);
+        scrollTab(scope, step.tab, 0, false);
         scrolled.current = { tab: step.tab, y: 0 };
       }
       if (asked) await sleep(SEE_MS);
@@ -181,8 +192,9 @@ function Tour({ path, busy, hold }: { path: string; busy: boolean; hold: boolean
       // 2) 말풍선을 안 보이게 먼저 그려 높이를 잰다
       setView(v);
       for (let k = 0; k < 20 && live && !heightRef.current; k += 1) await sleep(30);
-      const [bar, tab] = await Promise.all([rel('tabbar'), rel(`tab-${step.tab}`)]);
-      const area: Area = { top: insets.top + 8, bottom: (bar ? bar.y : H - tabSpace) - BUBBLE_GAP };
+      const [bar, tab, page] = await Promise.all([rel('tabbar'), rel(`tab-${step.tab}`), within(root.current, measurePage(scope, step.tab))]);
+      const top = insets.top + 8;
+      const area: Area = { top, page: Math.max(top, page ? page.y + 4 : 0), bottom: (bar ? bar.y : H - tabSpace) - BUBBLE_GAP };
 
       // 3) 대상과 말풍선이 같이 보이게 내린다
       const id = v.iconOnly ? null : v.mark;
@@ -190,10 +202,10 @@ function Tour({ path, busy, hold }: { path: string; busy: boolean; hold: boolean
       if (!live) return;
       if (id && box) {
         const base = scrolled.current.y;
-        const to = scrollFor({ ...box, y: box.y + base }, heightRef.current, area, v.keep);
-        if (Math.abs(to - base) > 2 && scrollTab(step.tab, to, !reduce)) {
+        const to = scrollFor({ ...box, y: box.y + base }, heightRef.current, area, v);
+        if (Math.abs(to - base) > 2 && scrollTab(scope, step.tab, to, !reduce)) {
           await sleep(reduce ? 80 : SCROLL_MS);
-          const after = await settle(id);
+          const after = await settle(id, box.y - (to - base));
           // 화면 끝이라 덜 내려갔을 수 있다 — 실제로 움직인 만큼을 적는다
           if (after) {
             scrolled.current.y = base + box.y - after.y;
@@ -255,12 +267,11 @@ function Tour({ path, busy, hold }: { path: string; busy: boolean; hold: boolean
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lit, autoOn, last, wait, next]);
 
-  // ── 끝내야 하는 때 ──
-  // 마지막 단계에서 '시작'을 눌렀다 · 알림을 눌러 다른 탭이 열렸다
-  const away = onTabs(path) && path !== `/tabs/${step.tab}`;
+  // ── 저절로 끝나는 때 ── 마지막 장의 '시작' · '루틴 선택하기'를 눌렀다, 알림을 눌러 다른 탭이 열렸다(src/utils/tour.ts)
+  const ends = tourEnds({ path, tab: step.tab, lit, last, busy });
   useEffect(() => {
-    if (busy || (lit && away)) finish(last);
-  }, [busy, lit, away, last, finish]);
+    if (ends) finish(ends === 'done');
+  }, [ends, finish]);
 
   // 안드로이드 뒤로 = 이전, 첫 단계면 끝낸다. 위에 다른 화면이 있으면 그 화면이 받는다
   useEffect(() => {
@@ -293,7 +304,7 @@ function Tour({ path, busy, hold }: { path: string; busy: boolean; hold: boolean
 
   const pad = view?.pad ?? 0;
   const radius = (view?.radius ?? 18) + pad;
-  const put = lit && place ? placeBubble(place.box ? grow(place.box, pad) : null, bubbleH, place.area) : null;
+  const put = lit && place ? placeBubble(place.box ? frame(place.box, pad, W) : null, bubbleH, place.area, view?.keep) : null;
   const hole = put?.hole ?? null;
   const holes = [
     ...(hole ? [{ ...hole, r: radius }] : []),

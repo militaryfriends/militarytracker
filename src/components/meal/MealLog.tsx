@@ -16,7 +16,7 @@ import { colors, themed, useThemeMode } from '../../theme';
 import { PressableScale, PRESS_SCALE, haptic } from '../../ui';
 import { showAlert } from '../../utils/alert';
 import { useAppStore } from '../../stores/appStore';
-import { guideSpot } from '../../stores/guideStore';
+import { useGuideSpots } from '../../stores/guideStore';
 import {
   MEAL_SLOTS, lookupTextResult, mealClock, mealOfNow, saveMeal, splitFoods, updateMeal,
 } from '../../services/mealService';
@@ -28,6 +28,8 @@ import { t, tr } from '../../i18n';
 import { MealEditor, type MealDraft } from './MealEditor';
 import { barcodeCameraAvailable } from '../scan/BarcodeCamera';
 import { barcodeEnabled } from '../../services/barcode';
+import { matchMyFood } from '../../utils/myFoods';
+import { myFoodsNow, openMyFoods, setRecipeSeed, useMyFoods } from '../../services/myFoods';
 
 /** 며칠 전까지 넘겨 볼 수 있나 — 기기에 들고 있는 기록 범위 안에서 */
 const BACK_DAYS = 30;
@@ -48,6 +50,7 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse }: {
   canReuse?: boolean;
 }) {
   useThemeMode();
+  const guideSpot = useGuideSpots();
   const router = useRouter();
   const meals = useAppStore((s) => s.meals);
   const addMeal = useAppStore((s) => s.addMeal);
@@ -86,6 +89,8 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse }: {
 
   // 사진 기록 · 식사 가이드 화면에 넘기는 자리 — 여기서 고른 끼니와 보고 있는 날에 담긴다
   const dest = `slot=${encodeURIComponent(slot)}&date=${date}`;
+  const mineCount = useMyFoods(uid).length;
+  useEffect(() => { void openMyFoods(uid); }, [uid]);
   // 바코드로 담기(12/24) — 카메라 모듈이 든 빌드이고 서버가 켜져 있을 때만 버튼이 보인다(serverConfig/barcode)
   const [barcodeOn, setBarcodeOn] = useState(false);
   useEffect(() => {
@@ -100,7 +105,12 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse }: {
     if (!names.length || busy) return;
     setBusy('text');
     try {
-      const { items, failed } = await lookupTextResult(names);
+      // 만들어 둔 내 음식 이름이면 그 값으로(12/25), 나머지만 서버 음식표로 — 적은 순서를 지킨다
+      const mine = names.map((n) => matchMyFood(n, myFoodsNow(uid)));
+      const rest = names.filter((_, i) => !mine[i]);
+      const { items: looked, failed } = rest.length ? await lookupTextResult(rest) : { items: [], failed: false };
+      // 서버가 한 줄을 두 음식으로 나누면 줄 수가 달라진다 — 그때는 내 음식을 앞에 모은다
+      const items = looked.length === rest.length ? mine.map((x) => x ?? looked.shift()!) : [...mine.filter((x): x is MealEntryItem => !!x), ...looked];
       haptic.select();
       setEditing(null);
       typed.current = src ? '' : text;
@@ -230,6 +240,12 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse }: {
               <Text style={s.pickTxt} numberOfLines={1}>최근 먹은 것</Text>
             </PressableScale>
           ) : null}
+          {mineCount ? (
+            <PressableScale haptic="select" style={s.pickBtn} onPress={() => router.push(`/eat?tab=mine&${dest}` as never)} accessibilityRole="button">
+              <Ionicons name="bookmark-outline" size={15} color={colors.ink} />
+              <Text style={s.pickTxt} numberOfLines={1}>내 음식</Text>
+            </PressableScale>
+          ) : null}
           {barcodeOn ? (
             <PressableScale haptic="select" style={s.pickBtn} onPress={() => router.push(`/barcode?${dest}` as never)} accessibilityRole="button">
               <Ionicons name="barcode-outline" size={15} color={colors.ink} />
@@ -281,7 +297,8 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse }: {
         );
       })}
 
-      <MealEditor draft={draft} saving={saving} onClose={dismiss} onSave={save} onDelete={editing ? askDelete : undefined} />
+      <MealEditor draft={draft} saving={saving} onClose={dismiss} onSave={save} onDelete={editing ? askDelete : undefined}
+        onRecipe={(items) => { typed.current = ''; close(); setRecipeSeed({ parts: items }); router.push('/my-food?mode=recipe' as never); }} />
     </View>
   );
 }

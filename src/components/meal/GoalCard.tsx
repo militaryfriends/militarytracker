@@ -100,7 +100,7 @@ export function GoalCard({ st, eaten, eatenP, dayLabel, logged, nut, onDetail, c
         </PressableScale>
       ) : null}
       <PressableScale style={[s.more, logged && onDetail ? s.moreNext : null]} onPress={() => setOpen((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: open }}>
-        <Text style={s.moreTxt}>{open ? '계산 근거 접기' : t('계산 근거 — 유지 {a} {op} {b} = {c}kcal', { a: st.tdee.toLocaleString(), op: adj >= 0 ? '+' : '−', b: Math.abs(adj).toLocaleString(), c: st.kcal.toLocaleString() })}</Text>
+        <Text style={s.moreTxt}>{open ? '계산 근거 접기' : '목표 계산 근거 · 고치기'}</Text>
         <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color={colors.muted} />
       </PressableScale>
       {open ? (

@@ -279,6 +279,18 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // 내 음식 · 내 레시피(12/25) — 계정마다 문서 하나. 값은 본인이 적은 것이라 모양만 막는다(앱은 utils/myFoods cleanFood 로 다시 거른다).
+    // 살아 있는 것 100개 + 지운 표시 40개까지. 계정 삭제가 함께 지운다.
+    match /myFoods/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow create, update: if isOwner(userId)
+                    && request.resource.data.keys().hasOnly(['foods', 'updatedAt'])
+                    && request.resource.data.foods is list
+                    && request.resource.data.foods.size() <= 140
+                    && request.resource.data.updatedAt is string && request.resource.data.updatedAt.size() <= 40;
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+
     // 코치 메모(12/14) — 회원이 대화에서 말한 사실 한 줄씩. 서버(aiCoach)만 더하고,
     // 회원은 읽고 지우기만 한다(남는 메모가 원래 메모의 부분집합일 때만 고칠 수 있다). 계정 삭제가 함께 지운다.
     match /coachMemory/{userId} {

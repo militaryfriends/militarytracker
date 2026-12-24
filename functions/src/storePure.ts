@@ -98,7 +98,7 @@ export function nextStoreSub(cur: Subscription, s: RcSubscriber, now = Date.now(
     if (pending) return null;
   }
 
-  // 대기자 무료 자격(eligible)은 스토어 구독이 생기면 다 쓴 것 — 대기자 혜택(오퍼 코드 · 개발자 지정 혜택)으로
+  // 대기자 무료 자격(eligible)은 스토어 구독이 생기면 다 쓴 것 — 대기자 혜택(전용 상품 · 개발자 지정 혜택)으로
   // 무료 기간을 시작했든 일반 구독을 했든, 결제 수단이 등록된 구독이 됐다(waitlist.ts)
   const starting = live && cur.waitlist === 'eligible';
   const waitlist = starting ? 'claimed' as const : cur.waitlist;
@@ -110,9 +110,7 @@ export function nextStoreSub(cur: Subscription, s: RcSubscriber, now = Date.now(
   // 코드 · 관리자 지급으로 맥스를 쓰던 사람 — 스토어 구독이 생겨도 약속한 날까지는 맥스
   const granted = live && !isStoreSub(cur) && cur.plan === 'max' && isProSub(cur, now) ? cur.expiresAt ?? undefined : undefined;
   const maxUntil = later(freeMax, granted);
-  // 무료 기간인가 — 아이폰 오퍼 코드는 period_type 이 무엇으로 오는지 문서에 없어 낸 돈(0)과 맥스 기간으로도 본다
-  const free = rs.period_type === 'trial' || rs.price?.amount === 0
-    || (waitlist === 'claimed' && !paid && !!freeMax && Math.abs(ms(freeMax) - ms(expires)) < DAY);
+  const free = rs.period_type === 'trial' || rs.price?.amount === 0;
 
   return {
     tier: live ? 'pro' : 'free',

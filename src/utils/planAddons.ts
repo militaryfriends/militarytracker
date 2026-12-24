@@ -3,7 +3,6 @@
  * 순수 함수 — 단위 테스트 대상. 저장은 화면에서 savePlan.
  */
 import type { Plan, PlanDay } from '../types';
-import { partsOf } from './guidePick';
 
 export interface AddonSource {
   rid: string;
@@ -18,6 +17,27 @@ export interface AddonSource {
  * 넘기면 그날 운동 기록이 통째로 거절됐다. 저장 때 나눠 담기도 하지만(logSplit), 루틴에서부터 넘지 않게 막는다.
  */
 export const MAX_DAY_EX = 30;
+
+/** 낱말(일부만 들어 있어도) → 부위. 위에서부터 본다 */
+const PART_WORDS: readonly [RegExp, readonly string[]][] = [
+  [/레그|하체|스쿼트|레그프레스|런지|힌지|데드|대퇴|둔근|햄스트링|종아리|카프/, ['하체']],
+  [/풀\s?데이|(^|\s)풀(\s|$)|등|로우|랫풀|풀업|턱걸이|광배/, ['등', '이두']],
+  [/푸시|가슴|벤치|인클라인|플라이|딥스|체스트/, ['가슴', '삼두']],
+  [/어깨|숄더|레이즈|오버헤드|밀리터리/, ['어깨']],
+  [/팔\s?데이|(^|\s)팔(\s|$)|이두|삼두|컬|암\s?데이/, ['이두', '삼두']],
+  [/코어|복근|플랭크|할로우/, ['코어']],
+  [/홈|맨몸|푸시업|팔굽혀/, ['맨몸']],
+  [/전신|풀바디/, ['전신']],
+];
+
+/** 요일 이름 · focus → 부위 낱말들(순서 유지, 중복 없음) */
+export function partsOf(text: string | undefined): string[] {
+  const out: string[] = [];
+  for (const [re, parts] of PART_WORDS) {
+    if (text && re.test(text)) for (const p of parts) if (!out.includes(p)) out.push(p);
+  }
+  return out;
+}
 
 /** 요일 이름에 부위가 직접 안 써 있을 때 보는 말(팔 날 · 레그데이 · 풀데이 …) */
 const ALIAS: Record<string, string[]> = {

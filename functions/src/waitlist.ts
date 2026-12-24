@@ -4,13 +4,14 @@
  * 2026-11-28 대표 결정: 무료 기간도 결제 수단을 등록해야 시작한다 — 스토어 결제창에서 등록하고,
  * 무료 기간이 끝나면 월 구독으로 자동 결제, 그 전에 언제든 해지. 그래서 명단 확인만으로는 프리미엄을 켜지 않고
  * sub.waitlist = 'eligible' + waitlistDays(무료 자격)만 적는다. 무료 기간 자체는 스토어가 준다:
- *  · iOS: App Store 일회용 오퍼 코드(offerCodes.ts) · Android: 개발자 지정 혜택(태그 waitlist-3m · waitlist-1m)
+ *  · iOS: 처음 3개월(1개월)이 무료인 전용 상품(mt_pro_monthly_wait3m · _wait1m) · Android: 개발자 지정 혜택(태그 waitlist-3m · waitlist-1m)
+ *  코드는 쓰지 않는다 — 누가 받는지는 이메일 · 휴대폰 번호가 명단과 맞는지로만 정한다(12/25 대표)
  * 스토어 구독이 생기면 revenuecat.ts 가 'claimed' 로 바꾼다. (11/28 전에 바로 받은 계정은 'claimed' 그대로)
  *
  * 명단은 waitlist/{해시} 문서로만 둔다. 이메일 · 번호 원문은 저장하지 않는다(해시만 — 신청 목적인
  * "출시 알림" 밖으로 개인정보를 늘리지 않으려고). 문서 { kind, days, claimedBy?, claimedAt? }.
  *  · 이메일: 인증된 가입 이메일이 명단에 있으면 subStatus({ claim: true }) 때 자동 확인
- *  · 휴대폰: 웹 "코드 입력" 칸에 번호를 넣으면 subRedeemPromo 가 여기로 넘긴다(시도 횟수 제한 공유)
+ *  · 휴대폰: 구독 화면 '휴대폰 번호로 확인하기'(앱 · 웹)에 번호를 넣으면 subRedeemPromo 가 여기로 넘긴다(시도 횟수 제한 공유)
  * 한 항목은 한 계정만, 한 계정은 한 번만 받는다.
  * 명단 넣기: 관리자가 subGrant({ waitlist: [{ email?, phone?, days }] }) (앱 MY › 설정 › 관리자 · 대기자 명단).
  *
@@ -159,16 +160,10 @@ export async function claimByPhone(uid: string, phone: string): Promise<Subscrip
   return claim(uid, 'phone', phone);
 }
 
-/**
- * 계정 삭제 — 무료를 시작하지 않은 사람의 명단 자리를 비운다(subscription.ts accountDelete).
- * App Store 코드를 이미 받아 간 계정은 비우지 않는다(혜택은 자리마다 한 번).
- */
+/** 계정 삭제 — 무료를 시작하지 않은 사람의 명단 자리를 비운다(subscription.ts accountDelete) */
 export async function releaseWaitlist(uid: string): Promise<void> {
-  const [mine, code] = await Promise.all([
-    db.collection('waitlist').where('claimedBy', '==', uid).get(),
-    db.collection('offerAssignments').doc(uid).get(),
-  ]);
-  if (mine.empty || code.exists) return;
+  const mine = await db.collection('waitlist').where('claimedBy', '==', uid).get();
+  if (mine.empty) return;
   const batch = db.batch();
   mine.docs.forEach((d) => batch.update(d.ref, { claimedBy: FieldValue.delete(), claimedAt: FieldValue.delete() }));
   await batch.commit();

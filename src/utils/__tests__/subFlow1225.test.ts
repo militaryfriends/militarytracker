@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as app from '../subscription';
 import * as offer from '../waitlistOffer';
+import { PRODUCTS, YEARLY_PRODUCTS } from '../../config/entitlements';
 import { storeErrorCode } from '../storeError';
 import { storeAsk, waitMark } from '../storeWait';
 import * as srv from '../../../functions/src/subPure';
@@ -121,15 +122,30 @@ test('무료 시작(안드로이드): 무료 체험으로 적고, 맥스는 스�
   }
 });
 
-test('무료 시작(아이폰 오퍼 코드): 기간 종류가 무엇으로 오든 낸 돈이 없으면 무료 체험', () => {
-  const end = T0 + 89 * D;
-  const base = { store: 'app_store', purchase_date: iso(T0), expires_date: iso(end) };
-  for (const r of [{ period_type: 'trial' }, { period_type: 'normal', price: { amount: 0, currency: 'KRW' } }, { period_type: 'normal' }, { period_type: 'intro', price: null }]) {
-    const s = saved(codeEligible, rc('mt_pro_monthly', { ...base, ...r }), T0 + 5000);
-    assert.equal(s.status, 'trial', JSON.stringify(r));
-    assert.equal(s.maxUntil, iso(end));
-    assert.equal(s.source, 'ios');
+test('무료 시작(아이폰 전용 상품): 무료 체험으로 적고, 끝나면 같은 상품이 프리미엄으로 이어진다', () => {
+  for (const [days, len] of [[90, 89], [90, 92], [30, 28], [30, 31]] as const) {
+    const product = offer.WAITLIST_IOS[offer.offerOf(days)];
+    const end = T0 + len * D;
+    const base = { store: 'app_store', purchase_date: iso(T0), expires_date: iso(end) };
+    for (const r of [{ period_type: 'trial' }, { period_type: 'normal', price: { amount: 0, currency: 'KRW' } }]) {
+      const s = saved({ ...listEligible, waitlistDays: days }, rc(product, { ...base, ...r }), T0 + 5000);
+      assert.equal(s.status, 'trial', JSON.stringify(r));
+      assert.equal(s.maxUntil, iso(end));
+      assert.equal(s.source, 'ios');
+      const paid = saved(s, rc(product, { ...base, period_type: 'normal', price: { amount: 9900, currency: 'KRW' }, purchase_date: iso(end), expires_date: iso(end + 30 * D) }), end + H);
+      assert.equal(paid.status, 'active');
+      assert.equal(app.planOf(paid, end + H), 'premium');
+    }
   }
+});
+
+test('구독 화면의 다음 결제 줄: 전용 상품 · 안드로이드 요금제 이름도 가격표의 상품으로 찾는다', () => {
+  const list = [...PRODUCTS, ...YEARLY_PRODUCTS].map((p) => p.id);
+  for (const id of Object.values(offer.WAITLIST_IOS)) assert.equal(offer.listedProductId(id), 'mt_pro_monthly');
+  assert.equal(offer.listedProductId('mt_pro_monthly:monthly'), 'mt_pro_monthly');
+  assert.equal(offer.listedProductId('mt_max_yearly:yearly'), 'mt_max_yearly');
+  for (const id of [...Object.values(offer.WAITLIST_IOS), ...list]) assert.ok(list.includes(offer.listedProductId(id)), id);
+  assert.equal(offer.listedProductId(null), '');
 });
 
 test('무료가 끝나고 자동 결제: 프리미엄으로 이어지고 맥스는 끝난다. 그 사이 한순간도 잠기지 않는다', () => {
@@ -276,7 +292,7 @@ test('구독 화면에 할 말: 결제일 · 끝나는 날 · 자동 결제 없�
 test('무료 자격만 있는 계정은 서버에만 묻는다 — 기기의 구매를 올리면 같은 폰의 다른 계정 구독이 옮겨진다', () => {
   const free = sub({ waitlist: 'eligible', waitlistDays: 90 });
   assert.deepEqual(storeAsk(free, null, T0), { ask: 'server', want: null, stale: false });
-  // 버튼을 누른 계정만 기기까지. 코드를 쓰고 한참 뒤에 켜도 시작될 때까지 이어서 본다
+  // 버튼을 누른 계정만 기기까지. 결제 직후 앱이 꺼지고 한참 뒤에 켜도 시작될 때까지 이어서 본다
   assert.deepEqual(storeAsk(free, waitMark('pro', T0 - 30 * D), T0), { ask: 'device', want: 'pro', stale: false });
   assert.deepEqual(storeAsk(sub(), null, T0), { ask: null, want: null, stale: false });
 });

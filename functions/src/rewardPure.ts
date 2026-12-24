@@ -3,14 +3,22 @@
  *
  * 2026-12-23 대표: "프로젝트 완수하면 프로젝트 기간 단위 별로 보상주자 1개월 무료 구독권 등".
  * 숫자(며칠을 줄지 · 조건)는 Firestore serverConfig/reward 문서에서 읽는다 — 문서가 없거나 enabled 가 true 가 아니면 꺼져 있다.
- * 아래 DEFAULTS 는 대표 확정 전 기본값(브랜치에서 만든 안)이다. 확정되면 문서 값으로 덮는다.
+ * 2026-12-24 클라이언트: 12개월을 끝까지 하면 3개월, 6개월을 끝까지 하면 1개월 무료(REWARD_TIERS). 그보다 짧으면 없음.
+ * 문서에 daysPerMonth 나 flatDays 를 적으면 단계표 대신 그 방식으로 준다.
  */
+
+export interface RewardTier { months: number; days: number }
+
+/** 12개월 → 3개월 무료, 6개월 → 1개월 무료. 7~11개월은 6개월과 같다 */
+export const REWARD_TIERS: readonly RewardTier[] = [{ months: 12, days: 90 }, { months: 6, days: 30 }];
 
 export interface RewardConfig {
   /** true 여야 켜진다 */
   enabled: boolean;
-  /** 프로젝트 1개월당 줄 일수 — 5면 6개월 프로젝트에 30일 */
-  daysPerMonth: number;
+  /** 기간 단계표 — 이 개월 수 이상이면 이 일수(긴 것부터 본다). daysPerMonth 를 적으면 쓰지 않는다 */
+  tiers: readonly RewardTier[];
+  /** 있으면 단계표 대신 프로젝트 1개월당 이 일수 — 5면 6개월 프로젝트에 30일 */
+  daysPerMonth: number | null;
   /** 있으면 기간과 상관없이 이 일수(예: 무조건 30일) */
   flatDays: number | null;
   /** 한 프로젝트가 받을 수 있는 최대 일수(애플 갱신일 연장이 요청당 90일까지) */
@@ -25,7 +33,8 @@ export interface RewardConfig {
 
 export const REWARD_DEFAULTS: RewardConfig = {
   enabled: false,
-  daysPerMonth: 5,
+  tiers: REWARD_TIERS,
+  daysPerMonth: null,
   flatDays: null,
   maxDays: 90,
   minMonths: 3,
@@ -43,15 +52,25 @@ const num = (v: unknown, lo: number, hi: number, d: number): number => {
   return Number.isFinite(n) && n >= lo && n <= hi ? n : d;
 };
 
+/** 문서의 tiers: { "12": 90, "6": 30 } — 하나라도 이상하면 기본 단계표 */
+function tiersOf(raw: unknown): readonly RewardTier[] {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return REWARD_TIERS;
+  const out = Object.entries(raw as Record<string, unknown>).map(([m, d]) => ({ months: num(m, 1, 36, NaN), days: Math.round(num(d, 1, 90, NaN)) }));
+  if (!out.length || out.some((x) => !Number.isFinite(x.months) || !Number.isFinite(x.days))) return REWARD_TIERS;
+  return out.sort((a, b) => b.months - a.months);
+}
+
 /** serverConfig/reward 문서 → 설정. 문서가 없거나 값이 이상하면 기본값(꺼짐) */
 export function rewardConfig(raw: unknown): RewardConfig {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const d = REWARD_DEFAULTS;
   const flat = r.flatDays == null ? null : num(r.flatDays, 1, 90, NaN);
+  const perMonth = r.daysPerMonth == null ? null : num(r.daysPerMonth, 0.5, 30, NaN);
   const since = typeof r.since === 'string' && Number.isFinite(Date.parse(r.since)) ? r.since : null;
   return {
     enabled: r.enabled === true,
-    daysPerMonth: num(r.daysPerMonth, 0.5, 30, d.daysPerMonth),
+    tiers: tiersOf(r.tiers),
+    daysPerMonth: perMonth != null && Number.isFinite(perMonth) ? perMonth : null,
     flatDays: flat != null && Number.isFinite(flat) ? Math.round(flat) : null,
     maxDays: Math.round(num(r.maxDays, 1, 90, d.maxDays)),
     minMonths: Math.round(num(r.minMonths, 1, 36, d.minMonths)),
@@ -64,7 +83,8 @@ export function rewardConfig(raw: unknown): RewardConfig {
 export function rewardDays(months: number, cfg: RewardConfig = REWARD_DEFAULTS): number {
   const m = Math.round(Number(months));
   if (!Number.isFinite(m) || m < cfg.minMonths) return 0;
-  const days = cfg.flatDays ?? Math.round(m * cfg.daysPerMonth);
+  const days = cfg.flatDays
+    ?? (cfg.daysPerMonth != null ? Math.round(m * cfg.daysPerMonth) : cfg.tiers.find((x) => m >= x.months)?.days ?? 0);
   return Math.max(0, Math.min(cfg.maxDays, days));
 }
 

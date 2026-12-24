@@ -1,5 +1,6 @@
 import { Alert, Platform } from 'react-native';
 import { HOSTED, hostAlert } from '../components/AlertHost';
+import { popupUp } from '../stores/popupStore';
 import { t, tr } from '../i18n';
 
 export interface AlertButton {
@@ -22,7 +23,10 @@ export function showAlert(title0: string, message0?: string, buttons0?: AlertBut
   // 호스트가 아직 안 떠 있으면(앱이 막 켜지는 중) 아래 시스템 창으로
   if (HOSTED && hostAlert({ title, message, buttons: list })) return;
   if (Platform.OS !== 'web') {
-    Alert.alert(title, message, buttons);
+    // 시스템 창은 떠 있는지 물어볼 수 없다 — 버튼마다 닫힘을 듣는다(버튼을 안 준 창은 '확인' 하나를 넣어서)
+    const down = popupUp();
+    const own: AlertButton[] = buttons?.length ? buttons : [{ text: tr('확인') }];
+    Alert.alert(title, message, own.map((b) => ({ ...b, onPress: () => { down(); b.onPress?.(); } })));
     return;
   }
 

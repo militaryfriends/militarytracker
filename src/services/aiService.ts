@@ -6,8 +6,9 @@
 import { coachTone } from '../stores/coachTone';
 import { useAppStore } from '../stores/appStore';
 import { httpsCallable, FunctionsError } from 'firebase/functions';
-import { functions } from './firebase';
+import { auth, functions } from './firebase';
 import { askAiConsent } from './aiConsent';
+import { loadDietPref } from './coachDiet';
 import { BodyProject, BodyReportBody, CheckinResult, DietPlan, Plan, UserProfile } from '../types';
 import { buildLocalPlan, conformToTemplates, planFromAI, templateSlots } from '../utils/planner';
 import { DANGER, splitTemplates } from '../data/planTemplates';
@@ -384,6 +385,8 @@ export interface CoachReply {
   next?: string | null;
   quota?: CoachQuota;
   remembered?: string[] | null;
+  /** 이 답 아래에서 '식단 기록도 볼까요?'를 물어볼 때다(12/25, services/coachDiet) */
+  dietAsk?: boolean;
 }
 
 const fmtQ = (i: CoachMealItem) => `${i.n} ${i.q}${i.u}`;
@@ -407,16 +410,19 @@ export async function askCoach(
   exNames?: Record<string, string>,
   /** 요청 id — 같은 id 를 다시 보내면 서버가 저장된 답을 준다(한도 안 씀). 옛 서버는 무시한다 */
   reqId?: string,
+  /** 하루 단백질 목표(엔진 값) — 식단 기록을 견줄 때 쓴다 */
+  dayProtein?: number,
 ): Promise<CoachReply> {
   if (!(await askAiConsent())) throw new AiConsentDeclined();
+  const pref = await loadDietPref(auth.currentUser?.uid);
   try {
     const call = httpsCallable(functions, 'aiCoach', { timeout: COACH_TIMEOUT_MS });
     // 앱이 붙인 안내 말풍선은 코치가 한 말이 아니다 — 보내지 않는다
     const wire = messages.filter((m) => !m.notice).slice(-20).map(toWire);
-    const res = await call({ messages: wire, context, dayKcal, exNames, lang: getLang(), tone: coachTone(), ...(reqId ? { reqId } : {}) });
+    const res = await call({ messages: wire, context, dayKcal, dayProtein, diet: pref === 'yes' ? true : pref === 'no' ? false : 'ask', exNames, lang: getLang(), tone: coachTone(), ...(reqId ? { reqId } : {}) });
     const d = res.data as CoachReply;
     const remembered = Array.isArray(d?.remembered) ? d.remembered.filter((x): x is string => typeof x === 'string').slice(0, 3) : null;
-    if (d?.reply) return { reply: d.reply, meal: d.meal ?? null, warning: d.warning ?? null, cheer: d.cheer ?? null, next: d.next ?? null, quota: d.quota, remembered };
+    if (d?.reply) return { reply: d.reply, meal: d.meal ?? null, warning: d.warning ?? null, cheer: d.cheer ?? null, next: d.next ?? null, quota: d.quota, remembered, dietAsk: d.dietAsk === true && pref === null };
     throw new AIUnavailable(undefined, 'server');
   } catch (e) {
     if (e instanceof AIUnavailable) throw e;

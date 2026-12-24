@@ -27,11 +27,10 @@ import type { SetDetail } from '../types';
 import ExerciseMedia from './ExerciseMedia';
 import ExHistoryPanel from './ExHistoryPanel';
 import {
-  cancelRestAlert, cancelRestNudge, clearWorkoutNotice, NOTICE_MORE_SEC, offerExactRest, onWorkoutAction, scheduleRestAlert, showWorkoutNotice, type WorkoutAction,
+  cancelRestAlert, cancelRestNudge, clearWorkoutNotice, NOTICE_MORE_SEC, onWorkoutAction, scheduleRestAlert, showWorkoutNotice, type WorkoutAction,
 } from '../services/reminders';
 import { screenAwake, useRestAwake } from '../services/restAwake';
 import { awakeUntil } from '../utils/restAwake';
-import { offerExactNow } from '../utils/exactRest';
 import { clockAt, mainStep, moreRest, nextSet, restRingFits, setLine, tooSoon } from '../utils/workoutNotice';
 import { ProgressRing } from '../ui/ProgressRing';
 import { useScreenSize } from '../ui/screenSize';
@@ -473,17 +472,9 @@ const SessionBody = memo(function SessionBody() {
   // 알림에 쓰는 다음 세트 한 줄과 '버튼 한 번으로 기록되는가' — 아래(값을 아는 자리)에서 렌더마다 채운다
   const noticeRef = useRef({ body: '', oneTap: false });
   const prevRestEnd = useRef<number | null>(null);
-  // 쉬는 동안 다른 앱으로 나가 본 적이 있나 — 있으면 다음 휴식이 시작될 때 '제시간에 알려 드릴까요?'를 한 번 묻는다(utils/exactRest.ts)
-  const leftInRest = useRef(false);
   useEffect(() => {
-    if (restEndsAt && restEndsAt > Date.now()) {
-      const book = () => { if (restEndsAt > Date.now()) void scheduleRestAlert(restEndsAt, noticeRef.current.body || restNext, noticeRef.current.oneTap); };
-      book();
-      if (offerExactNow({ leftInRest: leftInRest.current, newRest: !prevRestEnd.current, appActive: AppState.currentState === 'active' })) {
-        // 그 사이 휴식이 바뀌었으면(±15초 · 건너뛰기) 옛 시각으로 다시 예약하지 않는다
-        void offerExactRest(() => { if (prevRestEnd.current === restEndsAt) book(); });
-      }
-    } else {
+    if (restEndsAt && restEndsAt > Date.now()) void scheduleRestAlert(restEndsAt, noticeRef.current.body || restNext, noticeRef.current.oneTap);
+    else {
       // 휴식이 제 시간에 끝나 지워진 것이면 '3분 무응답' 알림은 남긴다 — 건너뛰기로 지운 것이면 같이 지운다
       const ended = !!prevRestEnd.current && prevRestEnd.current <= Date.now() + 1500;
       void cancelRestAlert({ keepNudge: ended });
@@ -501,10 +492,7 @@ const SessionBody = memo(function SessionBody() {
   useEffect(() => onWorkoutAction((a) => actRef.current(a)), []);
   useEffect(() => {
     const sub = AppState.addEventListener('change', (st) => {
-      if (st === 'background') {
-        if (prevRestEnd.current && prevRestEnd.current > Date.now()) leftInRest.current = true;
-        liveRef.current();
-      }
+      if (st === 'background') liveRef.current();
       else if (st === 'active') { void clearWorkoutNotice(); void cancelRestNudge(); }
     });
     return () => { sub.remove(); void clearWorkoutNotice(); };

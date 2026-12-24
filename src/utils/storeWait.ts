@@ -1,6 +1,6 @@
 /**
  * 결제창을 연 뒤 아직 안 열린 계정 — 앱을 켜거나 돌아올 때 무엇으로 확인할지 고른다(순수 함수, billingService syncIfWaiting 이 따른다).
- * 표시(mark)는 결제창 · 코드 사용 화면을 여는 순간 기기에 적는다: { at, want }.
+ * 표시(mark)는 결제창을 여는 순간 기기에 적는다: { at, want }.
  */
 import type { Subscription } from '../types';
 import { isMaxSub, isProSub } from './subscription';
@@ -19,7 +19,7 @@ export const waitMark = (want: Want, now = Date.now()): string => JSON.stringify
  *    같은 폰의 다른 앱 계정이 쓰던 구독이 이 계정으로 옮겨지고 그 계정이 닫혔다(12/25)
  *  · null: 물을 것이 없다
  * stale 이면 표시를 지운다(이미 열렸거나 이레가 지났다). 무료 자격자의 표시는 시작될 때까지 둔다 —
- * App Store 에서 코드를 쓰고 며칠 뒤에야 앱을 여는 사람도 있다.
+ * 결제 직후 앱이 꺼지고 한참 뒤에야 다시 여는 사람도 있다.
  */
 export function storeAsk(sub: Subscription | null | undefined, mark: string | null, now = Date.now()): {
   ask: 'device' | 'server' | null; want: Want | null; stale: boolean;

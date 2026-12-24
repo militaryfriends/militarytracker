@@ -41,11 +41,13 @@ import { OFFER_LABEL, byInviteCode, waitlistOffer } from '../utils/waitlistOffer
 import { showAlert } from '../utils/alert';
 import { latestServerCreatedAt, mergeByCreatedAt, replaceWithFresh, userSignature } from '../utils/merge';
 import { isRecentAccount, onboardFirst, onboardedKey } from '../utils/newAccount';
+import { forgetMyFoods } from './myFoods';
+import { saveMessUnit } from './mess';
 import type { User } from '../types';
 import { t } from '../i18n';
 
 /** 기기에 들고 있는 개수 — appStore partialize 와 같다 */
-const LOGS_KEEP = 60;
+export const LOGS_KEEP = 60;
 const WEIGHTS_KEEP = 30;
 /** 이 간격마다 기록·체중을 통째로 다시 받는다 */
 const FULL_SYNC_EVERY_MS = 3 * 24 * 60 * 60 * 1000;
@@ -154,6 +156,8 @@ export async function signedOut(): Promise<void> {
   if (g !== gen) return; // 그 사이 다시 로그인했다
   useAuthStore.getState().setUser(null);
   useAppStore.getState().resetAll();
+  void forgetMyFoods();
+  void saveMessUnit(null); // 고른 부대도 다음 계정에 남기지 않는다
   // 로그아웃 · 계정 삭제 · 만료 모두 이 길로 온다 — 나간 계정의 예약 알림을 지운다(7차 새4)
   void cancelAccountNotices();
   void clearSocialConsent();
@@ -172,6 +176,20 @@ export function resumeSession(): void {
   // 플랜을 아직 못 받았으면 기다리지 않고 바로 다시 읽는다
   void refreshData(l.uid, { force: !useAuthStore.getState().planChecked });
   void recheckSub(l.uid);
+  recheckVerified(l.uid);
+}
+
+/** 인증 메일의 링크를 누르고 앱으로 돌아온 사람 — 다시 켜지 않아도 대기자 혜택이 바로 확인되게(12/25). 인증 전 계정만, 20초에 한 번 */
+const VERIFY_RECHECK_MS = 20_000;
+let verifyCheckedAt = 0;
+function recheckVerified(uid: string) {
+  const fu = auth.currentUser;
+  const u = useAuthStore.getState().user;
+  if (!fu || fu.uid !== uid || u?.uid !== uid || fu.emailVerified !== false) return;
+  if (u.sub?.waitlist === 'eligible' || u.sub?.waitlist === 'claimed') return;
+  if (Date.now() - verifyCheckedAt < VERIFY_RECHECK_MS) return;
+  verifyCheckedAt = Date.now();
+  void checkWaitlist(u, u.sub);
 }
 
 let subAsked = { uid: '', at: 0 };

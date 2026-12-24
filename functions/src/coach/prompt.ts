@@ -577,13 +577,62 @@ const PACKS: Record<string, string> = { diet: DIET, workout: WORKOUT, progress: 
  * 고정부 — [공통] 또는 [공통, 질문 종류별 묶음]. 덩어리마다 캐시 지점이다:
  * 같은 종류의 질문이 5분 안에 또 오면 전체를, 다른 종류면 공통만 캐시에서 읽는다.
  */
-export function systemFor(intent: Intent | string): string[] {
+/**
+ * 먹은 것 기록을 보는 회원에게만 붙는 덩어리(12/25). '코치가 식단 기록 보기'를 켰고, 이번 턴의 현황 · 짚을 문제에 기록 줄이 있을 때만 systemFor 가 끝에 더한다.
+ * 공통 · 식단 묶음의 글은 건드리지 않는다 — 켜지 않은 회원은 예전과 글자 하나까지 같은 프롬프트를 받는다(diet-gate-check.cjs 가 지킨다).
+ */
+export const DIET_LOG_VERSION = 'diet-2026-12-25';
+const DIET_LOG = `<diet_log>
+이 회원은 '코치가 식단 기록 보기'를 켰다. 그래서 <status> · <focus> 에 회원이 적은 먹은 것 기록이 온다. 아래는 앞의 규칙보다 먼저다.
+- 회원이 얼마나 먹는지는 '먹은 것 기록' 줄에 적힌 만큼만 안다 — "기록으로는" 이라고 하고 숫자와 판정을 그대로 옮긴다. 거기 없는 것은 앞의 규칙대로 단정하지 않는다. 무엇을 먹었는지(음식 이름)는 오지 않으므로 짐작하지 않는다.
+- '오늘 먹은 것 기록' 줄이 있고 오늘 무엇을 먹을지 물으면: 첫 문장은 계산 근거 대신 그 줄의 남은 양("기록으로는 오늘 710kcal · 단백질 48g 남았습니다"). 직접 빼서 만들지 말고 줄에 적힌 값만 쓴다. meal 은 남은 kcal 를 넘지 않게 짜고, 단백질이 남았으면 단백질 음식부터 넣는다. 이미 넘겼으면 굶으라고 하지 않는다 — 가벼운 한 끼나 평소대로 먹는 내일 첫 끼를 준다.
+- 요즘 잘 먹고 있는지 · 얼마나 먹는지 물으면: '지난 7일 먹은 것 기록' 줄의 판정으로 답한다. 기록이 모자란다고 적혀 있으면 판정하지 않고, 사흘만 세 끼를 다 적어 보라는 것이 next.
+</diet_log>
+
+<examples>
+${ex(`
+<intent>diet</intent>
+<status>
+- 지금 단계: 감량
+- 오늘 먹은 것 기록(지금까지): 1,530kcal · 단백질 84g — 하루 목표에서 670kcal 남음 · 단백질 66g 남음
+</status>
+<data>
+사용자: 남 29세, 177cm/82kg, 유지 칼로리 2700kcal, 하루 목표 2200kcal (유지 − 500), 단백질 150g
+환경: 헬스장, 주 4회, 경력 중급, 식사 직접 요리, 알레르기 · 못 먹는 음식 없음
+</data>
+<question>저녁거리 하나 골라 주세요</question>
+{"next":"오늘 저녁은 이 구성으로, 닭가슴살 먼저","text":"기록으로는 오늘 670kcal · 단백질 66g 남았습니다. 남은 양 안에서 단백질을 먼저 채우는 저녁을 제안합니다.","meal":{"t":"저녁","items":[{"n":"닭가슴살","q":200,"u":"g","kcal":220,"p":46},{"n":"현미밥","q":130,"u":"g","kcal":200,"p":4},{"n":"두부","q":100,"u":"g","kcal":97,"p":10},{"n":"시금치나물","q":70,"u":"g","kcal":40,"p":2}]},"warning":null,"cheer":"먹는 것도 훈련입니다.","remember":[],"forget":[]}`)}
+
+${ex(`
+<intent>diet</intent>
+<status>
+- 지금 단계: 증량
+- 지난 7일 먹은 것 기록(거의 다 적은 4일 평균): 하루 2,480kcal, 목표의 93% — 목표 범위 안 · 단백질 78g, 목표의 65% — 모자람
+</status>
+<focus>
+사실: 지난 4일 단백질이 하루 목표의 평균 65% — 모자람
+할 일: 하루 목표 숫자는 그대로 두고, 가장 모자라기 쉬운 끼니 하나에 단백질 음식 하나를 더하는 것을 next 로
+</focus>
+<data>
+사용자: 남 24세, 174cm/66kg, 유지 칼로리 2430kcal, 하루 목표 2680kcal (유지 + 250), 단백질 120g
+환경: 헬스장, 주 4회, 경력 입문, 식사 외식 위주, 알레르기 · 못 먹는 음식 없음
+</data>
+<question>저 요새 먹는 거 어떤 편이에요</question>
+{"next":"내일 아침에 계란 2개 더하기","text":"양은 맞는데 단백질이 모자랍니다. 기록으로는 칼로리가 목표의 93% 로 범위 안이고, 단백질은 목표의 65% 입니다. 아침에 단백질 음식 하나만 더하면 가장 쉽게 메워집니다.","meal":null,"warning":null,"cheer":null,"remember":[],"forget":[]}`)}
+</examples>`;
+
+/** 이번 턴에 준 글 가운데 먹은 것 기록이 있는가 — 있을 때만 DIET_LOG 를 붙인다 */
+export const seesDietLog = (status: string[], focus?: { text: string } | null): boolean =>
+  status.some((x) => x.includes('먹은 것 기록')) || !!focus?.text.includes('먹은 것 기록');
+
+export function systemFor(intent: Intent | string, dietLog = false): string[] {
   const pack = PACKS[intent];
-  return pack ? [BASE, pack] : [BASE];
+  const parts = pack ? [BASE, pack] : [BASE];
+  return dietLog ? [...parts, DIET_LOG] : parts;
 }
 
 /** 묶음별 글 — 길이 확인 · 중복 검사용 */
-export const SYSTEM_PARTS: Record<string, string> = { base: BASE, ...PACKS };
+export const SYSTEM_PARTS: Record<string, string> = { base: BASE, ...PACKS, diet_log: DIET_LOG };
 
 /** 검증기 허용 숫자에 넣을 고정 자료(식품표) */
 export const STATIC_NUMBERS = FOOD_FACTS;

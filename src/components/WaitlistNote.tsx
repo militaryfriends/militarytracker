@@ -1,22 +1,31 @@
 /**
  * 사전 신청(대기자) · 초대 코드(2027-01-01부터) 무료 자격이 확인됐는데 아직 시작 전이면 홈에서 한 줄로 알려 준다(2026-11-28 대표 결정 · 문구).
  * 무료 기간은 결제 수단을 등록해야 시작된다 — 누르면 구독 화면. 시작하면(스토어 구독이 생기면) 저절로 사라진다.
+ *
+ * 12/25: 이메일 인증 전이면 '사전 신청하셨나요?'를 보인다. 인증해야 명단이 확인되는데, 가입할 때 인증 메일을 보낸다는 말이
+ * 앱 어디에도 없어 모르고 지나갔다. 사전 신청을 안 한 사람은 닫으면 다시 안 뜬다.
  */
-import { StyleSheet } from 'react-native';
+import { useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Ionicons } from '@expo/vector-icons';
 import { Text } from './Text';
 import { useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../theme';
 import { PressableScale } from '../ui';
 import { useEntitlement } from '../hooks/useEntitlement';
+import { auth } from '../services/firebase';
 import { OFFER_LABEL, byInviteCode, waitlistOffer } from '../utils/waitlistOffer';
 import { t } from '../i18n';
+
+const hideKey = (uid: string) => `mt-wl-verify-hide:${uid}`;
 
 export function WaitlistNote() {
   useThemeMode();
   const router = useRouter();
   const { sub, pro } = useEntitlement();
   const offer = pro ? null : waitlistOffer(sub);
-  if (!offer) return null;
+  if (!offer) return !pro && sub.waitlist !== 'claimed' ? <VerifyNote /> : null;
   const label = OFFER_LABEL[offer];
   const code = byInviteCode(sub);
   return (
@@ -30,8 +39,34 @@ export function WaitlistNote() {
   );
 }
 
+function VerifyNote() {
+  const router = useRouter();
+  const uid = auth.currentUser?.uid ?? null;
+  const [hidden, setHidden] = useState(true);
+  useEffect(() => {
+    let live = true;
+    if (!uid) return;
+    AsyncStorage.getItem(hideKey(uid)).then((v) => { if (live) setHidden(!!v); }).catch(() => { if (live) setHidden(false); });
+    return () => { live = false; };
+  }, [uid]);
+  if (!uid || hidden || auth.currentUser?.emailVerified !== false) return null;
+  return (
+    <View style={[s.box, s.row]}>
+      <PressableScale style={{ flex: 1 }} onPress={() => router.push('/subscribe')} accessibilityRole="button">
+        <Text style={s.title}>사전 신청하셨나요?</Text>
+        <Text style={s.sub}>가입 이메일이나 휴대폰 번호로 무료 혜택을 확인하세요 ›</Text>
+      </PressableScale>
+      <PressableScale hitSlop={12} onPress={() => { setHidden(true); AsyncStorage.setItem(hideKey(uid), '1').catch(() => {}); }}
+        accessibilityRole="button" accessibilityLabel={t('닫기')}>
+        <Ionicons name="close" size={18} color={colors.muted} />
+      </PressableScale>
+    </View>
+  );
+}
+
 const s = themed(() => StyleSheet.create({
   box: { borderWidth: 1, borderColor: colors.line2, borderRadius: 16, paddingVertical: 12, paddingHorizontal: 14, marginBottom: 14 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   title: { fontSize: 13.5, fontWeight: '700', color: colors.ink },
   sub: { fontSize: 12, color: colors.mid, marginTop: 4, lineHeight: 17 },
 }));

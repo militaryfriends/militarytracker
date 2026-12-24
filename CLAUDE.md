@@ -109,7 +109,7 @@ git merge --ff-only --autostash FETCH_HEAD && git update-ref refs/remotes/origin
 - **운동 탭 그날 루틴 직접 고치기(12/20)**: Day 를 누른 화면에 '종목 추가'(운동 중 '종목 추가'와 같은 고르기 시트 `src/components/ExercisePicker.tsx`, mode 'plan') · '편집'(↑ ↓ 순서 · 빼기, 하나는 남는다). 계산은 `src/utils/planEdit.ts`(붙인 묶음 addons 의 종목을 빼면 묶음 목록에서도 뺀다) — 화면은 바로, `savePlan` 은 뒤에서(실패하면 알림). 규칙 · 새 칸 없음(ids 만 바뀜).
   운동 중에는 아래 종목 칸을 **길게 누르면** 앞으로 · 뒤로 한 칸(`reorderEx`, 이번 운동에서만 — 안드로이드 알림 창은 버튼 셋까지라 둘만).
 - **휴식 끝 알림(12/20)**: 휴식이 시작 · 바뀔 때 끝나는 시각에 로컬 알림을 예약(`scheduleRestAlert` · `cancelRestAlert`, `src/services/reminders.ts`) — 유튜브 · 넷플릭스를 보다가도 위에 뜨고 떤다. 안드로이드 채널 `rest-v1`(HIGH · 진동), 앱을 보고 있으면 띄우지 않는다(알림 핸들러가 tag `rest-end` 를 거른다 — 화면 안 진동이 대신). 권한은 처음 휴식이 시작될 때 한 번(`mt-rest-notif-asked`).
-- **스토어 최신 버전 알림(12/22)**: 관리자 탭 › '스토어 최신 버전 알림'(`app/profile/app-version.tsx`)에 iOS · 안드로이드 공개 버전을 넣으면 `appConfig/main.storeIos · storeAndroid · storeForce` 에 저장 → 깔린 빌드 버전(`Updates.runtimeVersion`, 정책 appVersion)이 더 낮은 앱에 `StoreUpdate` 창이 실시간으로 뜨고 버튼이 스토어 앱으로 보낸다. 운동 중이면 끝난 뒤. `storeForce` 면 닫기 없음, 아니면 '나중에' 후 다시 켜거나 30분 뒤 돌아오면 다시. 규칙(appConfig 쓰기 키)도 같이 바뀌었다.
+- **스토어 최신 버전 알림(12/22)**: 관리자 탭 › '스토어 최신 버전 알림'(`app/profile/app-version.tsx`)에 iOS · 안드로이드 공개 버전을 넣으면 `appConfig/main.storeIos · storeAndroid · storeForce` 에 저장 → 깔린 빌드 버전(`Updates.runtimeVersion`, 정책 appVersion)이 더 낮은 앱에 `StoreUpdate` 창이 실시간으로 뜨고 버튼이 스토어 앱으로 보낸다. 운동 중이면 끝난 뒤. `storeForce` 면 닫기 없음, 아니면 '나중에' 를 누른 버전은 7일 뒤 다시(더 새 버전이면 바로, `src/utils/askLater.ts`). 규칙(appConfig 쓰기 키)도 같이 바뀌었다.
 - **빈 세트 ✓(12/21)**: 무게 · 횟수를 안 넣고 ✓ 를 눌러도 막지 않는다 — 지난 기록 → 앞 세트 값 → 처방 횟수 첫 숫자(`targetReps`, 무게는 빈 칸=맨몸 표기) 순으로 채워 완료. 숫자는 운동 중 · 끝낸 세트에서도 언제든 고친다.
 - **뒤로 쓸어 넘기기(12/23)**: 루트 스택의 `onboard` · `tabs` · `project` 는 `gestureEnabled:false`(`app/_layout.tsx`) — 중첩 스택(`app/project/_layout.tsx`) 화면에서만 끄면 그 스택의 첫 화면에서 루트가 통째로 pop 된다. 안드로이드 뒤로 키는 탭에서 홈 → 앱 종료(`app/tabs/_layout.tsx`), 온보딩에서는 앞 질문으로(`OnboardFlow`). 온보딩 첫 진입은 `onboardSave` 로 하던 자리에서 이어 간다. 온보딩 중에도 `sources` 는 열린다(라우팅 가드).
 - **주 1 ~ 7일(12/23)**: `days` 는 1 ~ 7(`DaysPicker` 한 줄 7칸). 1일 = `G_FULL`/`H_FULL`, 7일 = 6일 + `G_CORE`/`H_CORE`. 서버(`functions/src/index.ts` · `bodyProject.ts`)와 `firestore.rules` 도 1..7 — 규칙 · 함수 배포가 코드푸시보다 먼저다(안 하면 1일 · 7일 저장이 거절).
@@ -121,6 +121,13 @@ git merge --ff-only --autostash FETCH_HEAD && git update-ref refs/remotes/origin
 - **기록 칸 하나로(12/23)**: 식단 탭 기록 칸(`MealLog`)에서 끼니를 고르고 글 · 카메라 · '브랜드 · 음식 골라 담기' · '최근 먹은 것' 중 하나로 담는다. 사진 기록(`/meal`) · 식사 가이드(`/eat`)는 주소로 끼니 · 날짜를 받는다(`?slot=저녁&date=2026-12-22`) — 고른 끼니 · 보고 있는 날에 담기고 식단 탭으로 돌아온다.
 - **골라 담기는 검색 하나로(12/25, 대표 결정)**: `app/eat.tsx` 에는 장소 탭 · 브랜드 종류 · 음식 종류가 없다. 검색 칸에 적으면 브랜드 이름이면 그 브랜드 메뉴 전부(종류별 머리줄), 아니면 재료 · 식당 메뉴 · 모든 브랜드 메뉴에서 찾는다 — 규칙은 `src/utils/eatSearch.ts`(별명 `BRAND_ALIAS`, 앞에 보이는 브랜드 `BRAND_FIRST`, 한 글자는 재료 · 식당 메뉴만, 추가 토핑은 맨 뒤, 200줄까지). 줄의 `+` 는 그 자리에서 − 양 + 로 바뀌고 양을 누르면 숫자를 직접 적는다(`QtyCtl` — 담은 것 목록도 같은 것). 새 브랜드를 넣으면 흔히 줄여 부르는 이름을 `BRAND_ALIAS` 에 같이 넣는다.
 - **추정치 브랜드(12/25)**: 영양성분을 공개하지 않는 16곳(본죽 · 이삭토스트 · 네네치킨 …)은 식약처의 같은 종류 음식 값 × 보통 1인분 무게로 추정해 넣었다(`s: 'e'`, `EatItem.ke`). 화면에는 늘 '약 … · 추정치'와 이유(`EST_WHY` · `EST_NOTE`), 기록에는 `approx`. 추정 단백질은 추천 순위에 쓰지 않는다. 만드는 법은 `scripts/food-db/README.md`. 한 판 · 한 마리 · 한 통 메뉴의 `+` 는 피자 1/4, 나머지 1/2 부터 담는다.
+- **12개월 감량 카드(12/23 대표 결정 · 12/25 합침)** — 감량 → 고정 3개월 → 남는 달은 린매스업(`projection.ts CUT_CARD_MONTHS · cutCardTrack`). 끝에서 체중이 조금 다시 늘어 '끝 몸'은 감량 막바지에 이미 지나친 몸이다. 그래서 도착을 둘로 본다(`src/utils/reach.ts`):
+  감량 목표 `cutDone` → 서버가 `cutDoneAt` 을 적고 고정할 몸을 지키는 칼로리로 · 목표 몸 `goalReached(…, month)` 은 린매스업 달에만. **`goalReached` 를 부를 때 지난 개월을 꼭 넘긴다**(모르면 이런 계획은 '아직'으로 나온다). 코치의 '지금 단계'도 같은 값을 읽는다(`coach/context.ts done`).
+  앱과 functions 를 같이 내보내야 한다 — 한쪽만 나가면 카드의 개월 수와 서버가 만든 프로젝트가 어긋난다.
+- **내 음식 · 내 레시피(12/25)** — `app/my-food.tsx`(만들기 · 고치기), 계산 `src/utils/myFoods.ts`(순수), 저장 `src/services/myFoods.ts`(기기 먼저 → Firestore `myFoods/{uid}` 문서 하나에 합치기, 새로 고친 쪽이 이김, 지운 표시 유지).
+  골라 담기에서는 '다시 담기'(Reused)와 같은 길로 담기고, 글로 적기는 이름이 통째로 같을 때만 내 음식 값을 쓴다(`matchMyFood`). 레시피는 열량 있는 재료 모두에 값이 있는 성분만 더한다(모르면 비움). 규칙 배포 전에는 기기에만 남는다.
+- **영양성분표 사진 읽기(12/25, 기본 꺼짐)** — 서버 `functions/src/labelPhoto.ts`, 앱은 my-food 화면의 '영양성분표 찍어서 채우기'. AI 는 적힌 숫자를 옮기기만 하고, 표의 % 로 검산해 안 맞는 줄은 '확인해 주세요'. 저장은 회원이 확인한 뒤. 맥스 · 사진 기록과 하루 한도 공유.
+  스위치 `serverConfig/labelPhoto { enabled: true }` — **개인정보처리방침 1.6 시행 + 실제 표 사진으로 읽기 시험을 한 뒤** 켠다(12/25 현재 실제 모델로 읽혀 보지 못했다).
 - **1.1.3 두 갈래 합침(12/23)**: 12/19 ~ 12/22 밀프 쪽 1.1.3 테스트 작업(`claude/build-1.1.3`, 75커밋 — 식사 가이드 · 최근 먹은 것 · 휴식 기억 · 증량 제안 · 검수 수정)이 GitHub 에 없는 채로 main 에서 '전면 개선'을 따로 했다. 합칠 때 겹친 곳은 밀프 쪽(테스터가 쓰던 코드)을 바탕으로 두고 12/23 것을 얹었다 — 운동 화면(`SessionPlayer`) · 코치 대화 지우기 · 휴식 시간 · 사진 기록 화면은 밀프 쪽, 식단 탭 구성 · 주 1 ~ 7일 · 무릎 푸시업 · 뒤로 쓸어 넘기기 · 의견 목록은 12/23 것. **작업을 마치면 그날 GitHub 에 푸시한다 — 빌드 · 코드푸시 · 함수 배포는 푸시한 커밋으로만.**
 - 장식으로 계속 도는 애니메이션은 `useReducedMotion()` 이면 멈춘다. 휴식 고리처럼 정보인 것은 움직인다.
 - 숫자 글꼴은 `FONT.num`(Barlow Condensed). 본문은 시스템 글꼴.
@@ -347,7 +354,7 @@ npm run secrets:pull     # 금고 → 이 기기
 - **구글 · 애플 로그인** `src/services/socialAuth.ts` · 버튼 `src/components/auth/SocialButtons.tsx`(welcome · 로그인 · 가입, 소셜 전 약관 동의 시트 — 기기에 한 번). 값은 `src/config/social.ts` — **비어 있으면 버튼이 숨는다**. 사람이 할 일(같은 파일 머리말): Firebase Auth 에서 Google · Apple 사용 설정, Google Cloud 에 iOS · Android OAuth 클라이언트, **app.json google-signin `iosUrlScheme` 을 진짜 역방향 클라이언트 ID 로(빌드 전)**, Apple 'OAuth 코드 흐름 구성'(계정 삭제 때 토큰 끊기 `revokeApple`, 애플 5.1.1(v)). 웹은 구글 팝업만(`googleOnWeb`).
 - **채팅 온보딩** `OnboardFlow.tsx` — (건강 앱 연결) → 기본 정보 한 장(StepBasic) → 지금 몸 → 경력 → 장소 → 기구 → 일수 → 식사 → 부위 → (처음 가입만) 코치 말투. 각 질문의 입력은 예전 Step* 그대로, `ChatMode` 로 머리글만 숨긴다. 코치 말은 미리 쓴 문장(AI 0회). 이어 하기는 `onboardSave.key`(질문 이름).
 - **건강 앱** `profile()`(체중 · 1.1.3 권한부터 키 · 체지방 · 생일 · 성별) · `days()`(30일 평균 걸음 · 어젯밤 잠). 온보딩이 미리 채우고 사용자가 확인. 1.1.3 새 권한: iOS 키 · 체지방 · 안정 심박 · 수면 · 생일 · 성별 · 운동 읽기, Android READ_HEIGHT · BODY_FAT · SLEEP · EXERCISE · RESTING_HEART_RATE(**Play Console Health Connect 데이터 유형 추가 신청**).
-- **화면 둘러보기**(12/25, 첫 진입 가이드 3단계를 대체) — `src/components/AppTour.tsx`(탭 레이아웃 안의 View, **Modal 로 바꾸지 말 것**: 설정 위에 그려진다) · 단계와 글 `src/utils/tour.ts` · 자리와 본 것 `src/stores/guideStore.ts`. 오늘 → 운동 → 코치 → 식단 → 내 몸(2) → 오늘 일곱 단계, 저절로 넘어간다. 글은 '그 상태에서만 그려지는 자리'로 고른다(플랜 없음 · 코치 잠김 · 몸 계산 전). 새 자리는 화면에서 `<View ref={guideSpot('id')} collapsable={false}>`, 글이 따옴표로 부르는 버튼 이름은 화면 글자 그대로(`tour1225.test.ts` 가 지킨다). 다시 보기는 설정 › 화면 '화면 사용법 다시 보기' = `startTour()` 뒤 '오늘' 탭으로. 건너뛴 사람에게는 다음 날부터 코치 · 내 몸 · 첫 운동 한 줄 팁(`src/components/ScreenTip.tsx`).
+- **화면 둘러보기**(12/25, 첫 진입 가이드 3단계를 대체) — `src/components/AppTour.tsx`(탭 레이아웃 안의 View, **Modal 로 바꾸지 말 것**: 설정 위에 그려진다) · 단계와 글 `src/utils/tour.ts` · 자리와 본 것 `src/stores/guideStore.ts`. 오늘 → 운동 → 코치 → 식단 → 내 몸(2) → 오늘 일곱 단계, 저절로 넘어간다. 글은 '그 상태에서만 그려지는 자리'로 고른다(플랜 없음 · 코치 잠김 · 몸 계산 전). 새 자리는 화면에서 `const guideSpot = useGuideSpots()` 뒤 `<View ref={guideSpot('id')} collapsable={false}>`(탭 화면이 두 벌 쌓여도 보이는 벌에서만 돈다), 저절로 뜨는 Modal 을 새로 만들면 `usePopup(visible)`(`src/stores/popupStore.ts` — 떠 있는 동안 둘러보기가 멈춘다), 글이 따옴표로 부르는 버튼 이름은 화면 글자 그대로(`tour1225.test.ts` 가 지킨다). 다시 보기는 설정 › 화면 '화면 사용법 다시 보기' = `startTour()` 뒤 '오늘' 탭으로. 건너뛴 사람에게는 다음 날부터 코치 · 내 몸 · 첫 운동 한 줄 팁(`src/components/ScreenTip.tsx`).
 - **연간 결제** `mt_pro_yearly` ₩79,000 · `mt_max_yearly` ₩159,000(`YEARLY_PRODUCTS`). 결제 화면 [연간 · 월간] 토글(스토어에 연간이 없으면 숨김), 월 · 하루 환산은 `src/utils/pricing.ts`(내림, 원화일 때만). 맥스 판정은 `isMaxProduct`(앱 · 서버 두 벌) — 상품 id 를 더하면 둘 다.
 - **코치 말투** 기기 저장 `src/stores/coachTone.ts` → aiCoach `tone`. 서버 `functions/src/coach/tone.ts`: 가변부 `<tone>`(기본 말투면 없음), 서버가 붙이는 문장은 반말이면 `casualKo`(새 존댓말 문장을 더하면 `node scripts/coach-eval/tone-check.cjs`). 안전 안내는 늘 존댓말. 프로필이 아니라 기기 — 규칙 배포 없이 열린다.
 - 종목 별명 검색 `src/data/exerciseAlias.ts` · 운동 3번 뒤 '밀프 어때요?'(`src/services/rating.ts`, expo-store-review, 1.1.3부터).
@@ -367,15 +374,18 @@ npm run secrets:pull     # 금고 → 이 기기
 - **대기자 명단**(Tally 폼: 이름 · 이메일 · 휴대폰) — `functions/src/waitlist.ts`. 명단은 `waitlist/{sha256}` 해시만.
   관리자 탭 › 대기자 명단 등록(CSV 붙여넣기, 기준일 이전 90일 · 이후 30일) → `subGrant({ waitlist })`.
   **12/13: 관리자가 앱에서 실시간으로** — 같은 화면 맨 위 '혜택 기간'(신청일 기준 · 모두 3개월 · 모두 1개월, `serverConfig/waitlist.mode`, `subGrant({ waitlistMode })`)과 '한 명 추가'.
-  방식을 바꾸면 '무료 받기' 전인 확인된 계정(`sub.waitlist` eligible)의 `waitlistDays` 를 서버가 바로 고쳐 쓴다(앱이 users 문서를 구독해 화면 · 결제창이 바로 바뀜). iOS 는 이미 묶인 코드가 옛 기간이면 버리고 새 기간 코드를 묶는다. 무료 기간을 시작한 사람(claimed)은 못 바꾼다.
+  방식을 바꾸면 '무료 받기' 전인 확인된 계정(`sub.waitlist` eligible)의 `waitlistDays` 를 서버가 바로 고쳐 쓴다(앱이 users 문서를 구독해 화면 · 결제창이 바로 바뀜). 무료 기간을 시작한 사람(claimed)은 못 바꾼다.
   인증된 가입 이메일이 명단에 있으면 접속 때 `subStatus({ claim: true })` 로 자동 지급(`sub.waitlist` claimed · none).
-  번호만 낸 사람은 **웹** 구독 화면 코드 칸에 번호(`subRedeemPromo` 가 번호를 알아본다). 앱에는 코드 칸을 두지 않는다(Apple 3.1.1).
+  **대기자에게 코드를 주지 않는다**(12/25 대표) — 이메일 · 번호가 명단과 맞으면 결제창을 연다. iOS 는 전용 상품 `mt_pro_monthly_wait3m` · `_wait1m`(`WAITLIST_IOS`, 도입 혜택 무료 3개월 · 1개월), Android 는 개발자 지정 혜택(태그). 애플 오퍼 코드 창고(`offerCodes`)는 지웠다.
+  번호로 확인하기는 **앱에서도 된다**(12/25, `src/components/WaitlistPhone.tsx` 팝업 — 구독 화면 '인증이 안 되시나요?' · 인증된 이메일이 명단에 없을 때).
+  번호로는 무료 자격만 확인하고 무료 기간은 스토어 결제창에서 시작된다 — 앱 안에서 바로 구독을 여는 **코드** 칸은 여전히 두지 않는다(Apple 3.1.1).
+  인증 전 계정은 홈에 '사전 신청하셨나요?'가 뜨고, 메일 링크를 누르고 앱으로 돌아오면 다시 켜지 않아도 확인한다(`session.ts` `recheckVerified`).
 - 새 콜러블을 만들지 않고 기존 콜러블에 붙였다(새 콜러블은 공개 호출 설정을 콘솔에서 따로 켜야 해서).
 - **초대 코드도 결제 수단 등록 뒤**(12/25 대표 결정) — 한국 시각 2027-01-01 0시부터 서버 시계로(`functions/src/offerPure.ts` `codeNeedsCard`, 앱 사본 `src/utils/waitlistOffer.ts`).
   `subRedeemPromo` 는 이용권 대신 `waitlist: 'eligible'` · `waitlistDays`(90 · 30) · `waitlistFrom: 'code'` 만 적고, 그다음은 대기자와 같은 길. 화면 글은 `byInviteCode(sub)` 로 가른다. 무료는 계정마다 한 번(`codeBlock`).
 - **구독 판정**(12/25) — `functions/src/subPure.ts` ↔ 앱 `src/utils/subscription.ts`(두 벌, `subFlow1225.test.ts` 가 같은지 본다), 스토어 상태 → `sub` 는 `functions/src/storePure.ts` `nextStoreSub` 하나.
   자동 갱신 중인 스토어 구독은 만료일 뒤 3일까지 열어 두고(`RENEW_LEEWAY_MS`), 서버(`requirePro` · `subStatus`)가 `storeCheckDue` 때(살아 있으면 12시간, 지났거나 끝났으면 10분) RevenueCat 에 스스로 묻는다. 앱은 켤 때 · 돌아올 때 `session.ts` `recheckSub`.
-  기기의 구매를 올리는 `syncStorePurchases`(RevenueCat `syncPurchases`)는 **구매 복원과 같다** — 스토어 구독이 지금 로그인한 계정으로 옮겨진다. 그래서 결제창 · 코드 사용 화면을 연 계정에만 부른다(`storeWait.ts` `storeAsk`).
+  기기의 구매를 올리는 `syncStorePurchases`(RevenueCat `syncPurchases`)는 **구매 복원과 같다** — 스토어 구독이 지금 로그인한 계정으로 옮겨진다. 그래서 결제창을 연 계정에만 부른다(`storeWait.ts` `storeAsk`).
   **RevenueCat 이 답하지 않은 날에는 만료로 적지 않는다.** `sub` 는 통째로 바꿔 쓴다(`REPLACE_SUB`) — 지킬 칸(`waitlist*` · `maxUntil`)을 새 값에 다 담을 것.
 
 ## AI 원가 (2026-10-26)
@@ -403,6 +413,13 @@ npm run secrets:pull     # 금고 → 이 기기
   · AI 동의 문구 v2(인바디 · 허리 · 종목별 기록 · 기구 · 코치 메모) — 동의 키가 `mt-ai-consent-v2` 라 모두 한 번 다시 묻는다. 개인정보처리방침 1.5(공고 12/15, 시행 12/22).
   · 의도 분류 고침: "수술" → 술(식단), "아침에 축구" → 식단, "우유 마시면 배가 아파요" → 부상 안내로 가던 것.
   · 평가(12/15, Haiku 5.5 low · 심사 Sonnet 5.5): 기존 154문항 21.04 → **21.16**, 코드 검사 90.3% → 90.9%. 새 문항 22개(인바디 · 근손실 · 종목 추이 · 기구 · 메모 — 가상 회원 P12 · P13, `cases.json` k01~k22) 19.7. 키 없는 검사 `node scripts/coach-eval/memory-check.cjs`.
+- **12/25 식단 기록 보기**(`coach/diet.ts` 순수 함수, status `diet_today` · `diet_week` · `sodium`, 신호 `under_kcal` · `over_kcal` · `low_protein` · 성과 `diet_ok`): "단백질이 하루 목표의 평균 65% — 모자람" 처럼 판정까지 코드가 쓴다.
+  · **두 개의 문**: 서버 스위치 Firestore `serverConfig/coachDiet { enabled: true }`(기본 꺼짐, 5분 캐시) + 회원 동의(`src/services/coachDiet.ts`, 코치 탭 카드 '코치가 식단 기록도 볼까요?' · 설정 '코치가 식단 기록 보기'). 앱은 `diet: true | false | 'ask'` 를 보내고, 서버가 물을 때라고 판단하면 답에 `dietAsk` 를 싣는다. 거절해도 코치는 예전처럼 답한다.
+  · **스위치는 개인정보처리방침 개정(식단 합계를 AI 로 보냄)이 시행된 뒤에만 켠다** — 초안은 브랜치 `claude/privacy-1.6`.
+  · 외부 AI 로 나가는 것은 합계 · 평균 · % 문장뿐, 음식 이름은 `context.ts mealOf` 가 버린다. 항목을 늘리면 방침 3절 · 동의 카드 · 설정 줄 · 활용법(`coach-guide.tsx`)을 같이 고친다.
+  · **덜 적은 날을 '적게 먹은 날'로 읽지 않는다** — `fullDay`(세 끼, 또는 두 끼 + 목표 70% 이상)인 날만 세고, 3일이 안 되면 판정하지 않는다.
+  · 지침은 **켠 회원의 필요한 턴에만** 고정부 끝에 붙는다(`prompt.ts DIET_LOG`, `seesDietLog`). 켜지 않은 회원의 프롬프트는 예전과 글자 하나까지 같다 — `node scripts/coach-eval/diet-gate-check.cjs`. DIET_LOG 를 바꾸면 `DIET_LOG_VERSION` 을 올린다.
+  · 평가 문항 `d01`~`d20`(가상 회원 P14~P18). **실제 모델 평가를 아직 안 했다(12/25, 로컬 키 401) — 스위치를 켜기 전에 반드시** `run-live.cjs --only d01,…,d20 --judge`.
 - **모델에는 이 질문에 필요한 것만 준다.** 보여 준 것은 답에 끌려 나온다(식단 질문에 체중 추세를 주면 묻지 않은 정체 이야기를 한다).
   현황은 질문 종류별 묶음만(`statusFor`), 앱 데이터도 줄 단위로(`sliceData`), 짚을 문제는 코드가 고른 하나.
 - **현황에는 판정까지 적는다** — "주 +0.2kg — 적정 속도로 느는 중", "목표 3회까지 2회 남음(남은 요일로 채울 수 있음)", "계획 범위 안".
@@ -429,10 +446,11 @@ npm run secrets:pull     # 금고 → 이 기기
 - 신호는 칼로리 숫자를 만들지 않는다(숫자는 한 곳에서만) — 정체 · 이탈은 "체크인 때 엔진이 다시 계산" 으로 안내.
 - 종목을 더하거나 이름을 바꾸면 `npm run coach:catalog`(→ `catalog.ts`). `facts.ts` 의 음식 숫자는 어림값 — 밀프 검수 대상.
 
-**프롬프트를 바꾸면** `PROMPT_VERSION` 을 올리고 평가를 돌린다(`scripts/coach-eval/`, 가상 회원 10명 × 160문항):
+**프롬프트를 바꾸면** `PROMPT_VERSION` 을 올리고 평가를 돌린다(`scripts/coach-eval/`, 가상 회원 18명 × 212문항):
 ```bash
 node scripts/coach-eval/route-check.cjs      # 의도 분류 (키 없이)
 node scripts/coach-eval/signals-check.cjs    # 신호 · 검증기 (키 없이, -v 로 현황 문구까지)
+node scripts/coach-eval/diet-gate-check.cjs  # 식단 기록 보기를 안 켠 회원의 코치가 그대로인지 (키 없이)
 node scripts/coach-eval/dup-check.cjs        # 프롬프트 예시 질문이 평가 문항과 겹치는지 — 겹치면 점수가 부풀려진다
 cd functions && npx tsc -p . && cd ..
 node scripts/coach-eval/run-live.cjs --tag <이름> --judge   # 실제 모델 답(서버와 같은 answer.runCoach) + 코드 검사 + Sonnet 채점
@@ -528,11 +546,16 @@ node scripts/coach-eval/run-live.cjs --tag <이름> --judge   # 실제 모델 �
 ## 1.1.3 심사 빌드 전 합치기 (2026-12-24 새벽)
 - main 에 합친 클라이언트 브랜치: `workout-ux`(숫자판 · 굴림자 · 알림 버튼 · 휴식 재알림) · `rest-rule`(권장 휴식) · `ux-real-user`(목표 몸 도착 · 완주 보상) · `zh`(중국어 간체). `set-pad` · `tester-preview-1224` 는 그 안에 들어 있다. 충돌은 번역 사전뿐(열쇠 단위로 양쪽 다 남김).
 - **`cut-12m`(감량 카드 12개월)은 합치지 않았다.** ① `ux-real-user` 의 도착 판정(goalReached)과 맞물려 12개월 계획이 4개월째에 '목표 몸 도착'이 된다(그쪽 시험 `progress.test.ts` 가 깨짐 — 끝 체중이 감량 끝 체중보다 무거운 계획을 도착 판정이 모른다). ② 앱과 functions 를 같이 내보내야 하는데 스토어 1.1.2 앱은 옛 코드라 개월 수가 어긋난다. 도착 판정을 단계(감량 · 고정 · 린매스업)별로 고친 뒤 합친다.
-- 완주 보상은 서버 `serverConfig/reward` 문서가 있어야 켜진다(없으면 꺼짐). **심사 중에는 켜지 않는다.**
+- 완주 보상은 서버 `serverConfig/reward` 문서가 있어야 켜진다(없으면 꺼짐). **심사 중에는 켜지 않는다.** 일수는 12개월 이상 90일 · 6~11개월 30일 · 그보다 짧으면 없음(12/24 클라이언트, `REWARD_TIERS`). 문서의 `tiers: { "12": 90, "6": 30 }` 로 바꾼다.
 - 중국어 사전은 영어 사전과 열쇠 · 순서가 같아야 한다(`i18nZh.test.ts`) — 새 문장을 넣으면 `zh/ui.json` 에도 같은 자리에.
 - 다른 플랫폼 이름을 iOS 화면에 내지 않는다(Apple 2.3.10): 건강 앱 문구는 iOS 'Apple 건강' · 안드로이드 'Health Connect' 로 나눴다(welcome · coach-guide).
 - `plugins/withOptionalCamera.js`: 안드로이드 카메라를 required=false 로 — 안 그러면 Play 가 카메라 없는 기기에서 앱을 숨긴다.
 - **심사 빌드를 만든 뒤 1.1.3 으로 보내는 코드푸시는 심사관 기기에도 간다**(런타임 · 채널이 같다). 심사 중에는 main 에서 점검한 것만 보낸다 — 테스터 미리보기 브랜치에서 바로 보내지 않는다.
+
+## 1.1.4 — 다음 스토어 심사 버전 (2026-12-25 새벽 합의)
+- 테스터가 1.1.3 을 쓰고 있어, 스토어 심사는 **1.1.4** 로 넣는다(같은 버전이면 테스터용 코드푸시가 실제 사용자에게도 간다).
+- `claude/release-1.1.4` = main + `app.json` version 한 줄. main 은 1.1.3 에 두고 테스터에게 코드푸시한다. main 이 바뀌면 이 브랜치에 main 을 합친 뒤 빌드한다.
+- 1.1.4 빌드에 처음 들어가는 네이티브: `SCHEDULE_EXACT_ALARM`(휴식 알림을 제시간에). 안드로이드 14+ 는 사용자가 폰 설정 '알람 및 리마인더'에서 켜야 한다 — 첫 휴식에 한 번 권하고(`offerExactAlarm`), 설정 › 알림에도 줄이 있다. 선언이 없는 옛 빌드에서는 아무것도 보이지 않는다. `USE_EXACT_ALARM` 은 알람 · 캘린더 앱용이라 넣지 않는다.
 
 ## 카메라 모듈 — 바코드 · 영양표시 (2026-12-24, 이날 뒤에 만든 빌드부터)
 - 네이티브 모듈 `expo-camera` 추가(app.json 플러그인 — 마이크 권한은 뺐다, 안드로이드 `CAMERA` 권한 추가, iOS 카메라 문구에 바코드 · 영양표시 용도 추가). **새로 빌드해야 들어간다.**
@@ -558,6 +581,26 @@ npm run media:r2 -- check              # R2 키 · 공개 주소 · CORS 확인
 - 업로드 후 바뀐 `src/data/mediaManifest.json` 은 커밋한다 (오프라인 스냅샷).
 - R2 키는 `media/r2.env`(gitignored)에만 — 앱 코드 · `EXPO_PUBLIC_*` 에 넣지 않는다. 앱은 공개 주소(`MEDIA_BASE`)로 읽기만 한다.
 - 버킷 CORS(`media/r2-cors.json`)가 없으면 웹이 매니페스트를 못 읽는다. 버킷을 새로 만들면 재적용.
+
+## 오늘의 팁 — 인스타 자동 연동과 개인별 추천 (2026-12-24, 연동은 기본 꺼짐)
+
+대표가 릴스를 올리면 사람 손 없이 앱에 뜨고, 홈 '오늘의 팁'이 그중 그 사람의 오늘 운동에 맞는 한 편을 고른다.
+
+**싣기(서버)** — `guideSync`(10분마다)가 @militaryfriends_official 의 최근 게시물을 읽어 공개 버킷 `military-tracker-96bdd` 의 `exercise/guide/`(`feed.json` · `{릴스 코드}.jpg`)에 쓰고, 앱은 그 파일을 읽어 묶인 10편과 합친다(최신 먼저). 규칙은 `functions/src/guideFeed.ts`(순수), 실행은 `guideSync.ts`.
+- 표시 해시태그는 없다. 연동 뒤(`SINCE`)에 올린 릴스는 전부 싣고, 광고 표시가 있는 편 · 가많실 · 제목이나 한 줄이 앱 이야기인 편(앱 안에서 앱 광고를 띄우지 않는다) · 남의 음원이 든 편(인스타가 `media_url` 을 안 준다)만 저절로 뺀다. 그 전 편은 `PAST` 에 릴스 코드로 적은 것만.
+- 한 편만 빼거나 넣으려면 Firestore `serverConfig/guideSync` 의 `skip`(빼기 — 앱에 묶인 편도) · `add`(넣기 — 연동 전에 올렸거나 저절로 빠진 편) 배열에 릴스 코드를 넣는다. 배포 없이 다음 번에 바뀐다. 저절로 빠진 편과 까닭은 같은 문서의 `left`.
+- 제목 = 캡션 첫 줄, 한 줄 = 둘째 줄, `tags`(부위) · `keys`(무엇에 관한 편인지) = 해시태그. 해시태그 없이 올린 편은 제목에 나온 부위 · 종목으로 맞춘다. 게시물을 지우면 다음 번에 빠진다.
+
+**고르기(앱)** — `src/utils/guidePick.ts`(순수), 화면은 `src/components/TodayTip.tsx`.
+- 오늘 종목을 다룬 편 → 오늘 부위 편 → 정보형(크레아틴 · 찬물 샤워처럼 부위 이야기가 아닌 편). 운동을 끝낸 날은 방금 한 운동에 맞춘다.
+- 처음 보는 편이 먼저다. 맞는 편을 다 봤으면 본 편을 되풀이하지 않고 정보형으로 넘어가고, 정보형까지 다 봤을 때만 오래전에 나온 편으로 돌아간다. 나온 날 · 열어 본 편은 `guideFeedStore` 가 이 기기에만 적는다 — 카드가 홈 맨 아래라 화면에 0.8초 넘게 보였을 때만 '나온 편'으로 친다(`useTipInView`).
+- 어색한 짝은 뺀다 — 감량 중에 증량 이야기(반대도), 월요일이 아닌데 '월요일 가슴날', 집에서 하는 날에 헬스장 기구 이야기. 종목은 편마다 맨 먼저 적힌 해시태그 하나로 맞추고, 줄여 적은 말(`#벤치`)은 부위까지 맞아야 붙인다.
+- 첫 운동 전에만 제목 밑에 한 줄(`note`) — 첫 종목을 얼마나 무겁게 시작할지. 운동 화면에는 없는 말이라 남겼고, 맨몸 종목이면 비운다. '오늘의 팁' 이름의 카드를 따로 만들지 않는다.
+- 화면은 `GUIDES` 말고 `useGuides()` 를 쓴다. 자동으로 들어온 편(길이 `sec` 가 없다)의 제목 · 한 줄은 캡션 그대로라 `noTr` 로 보인다.
+
+**켜는 순서**: ① 대표가 `firebase functions:secrets:set IG_GRAPH_TOKEN` ② `guideSync.ts` 의 `ON = true` ③ 함수 배포. 비밀값 없이 ON 을 켜서 배포하면 이 함수만이 아니라 함수 배포 전체가 멈춘다.
+- 토큰은 '만료 없음'으로 만든다(갱신 코드 없음). 마지막 실행 결과는 Firestore `serverConfig/guideSync` — 토큰이 죽으면 `error` 에 남고 앱 목록은 마지막 상태로 멈춘다.
+- 이 버킷은 '옛 GCS 버킷'이다. 목록 · 표지가 여기 있으니 지우지 않는다(R2 키는 서버에 없다).
 
 ## 안드로이드 릴리스 빌드와 R8 (2026-11-15 — 3D 로 앱이 죽던 원인)
 
@@ -604,3 +647,10 @@ npm run media:r2 -- check              # R2 키 · 공개 주소 · CORS 확인
 - 숫자는 음식표 값만 쓴다(AI 없음). 표현은 '읽기'로 통일한다(영어 scan · 중국어 扫描 은 금지어).
 - 1.1.3 심사 빌드에 섞이지 않게 main 에는 대표 확인 뒤 합친다.
 
+## 부대 식단 한 번에 담기(12/25)
+- 화면은 골라 담기(`app/eat.tsx` '부대 식단'), 계산 `src/utils/mess.ts`, 서비스 `src/services/mess.ts`, 서버 `functions/src/mess.ts`(콜러블 `messMenu`) · 순수 함수 `messPure.ts`.
+- **기본 꺼짐**: `serverConfig/mess { enabled: true }`. 꺼져 있으면 칸이 없다.
+- **부대는 `MESS_UNITS` 9곳만** — 공공데이터포털 이용허락이 '제한 없음 · 제0유형'이고 이번 달 식단이 있는 곳(12/23 확인). '변경금지(제3유형)' 부대(육군훈련소 등)는 이름을 다듬고 성분을 붙이는 것이 '변경'일 수 있어 넣지 않는다. 조건을 확인하지 않고 더하지 말 것.
+- 열량은 식단표 값 그대로, 단백질 · 나트륨 …은 같은 이름 음식의 열량당 비율로 추정(`xe` · '추정' 표시). 이름이 안 맞으면 '단백질 정보 없음'(12월 메뉴 기준 약 8%).
+- 서버가 물어볼 때 국방부 공개 시트에서 받아 하루 동안 `messMenu/{시트 번호}` 에 둔다. **배포 뒤 처음 켤 때 서버(서울)에서 국방부 사이트가 열리는지 꼭 확인할 것** — 받는 코드는 맥에서 돌려 9곳 모두 0.3 ~ 2.5초에 받았다(12/25).
+- 누가 어느 부대를 골랐는지 서버에 저장하지도 로그에 적지도 않는다(기기 `mt-mess-unit`, 로그아웃하면 지움).

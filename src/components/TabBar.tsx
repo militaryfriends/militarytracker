@@ -16,7 +16,7 @@ import type { Tabs } from 'expo-router';
 import { colors, themed, useThemeMode } from '../theme';
 import { haptic, PressableScale, PRESS_SCALE, SPRING } from '../ui';
 import { useAuthStore } from '../stores/authStore';
-import { guideSpot } from '../stores/guideStore';
+import { useGuideSpots } from '../stores/guideStore';
 
 type IoniconName = ComponentProps<typeof Ionicons>['name'];
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
@@ -84,6 +84,7 @@ export function TabFade({ extra = 0 }: { extra?: number }) {
 
 export function FloatingTabBar({ state, navigateToTab, hidden }: TabBarProps & { hidden?: boolean }) {
   useThemeMode();
+  const guideSpot = useGuideSpots();
   const insets = useSafeAreaInsets();
   const isAdmin = useAuthStore((st) => st.user?.role === 'admin');
   const items = isAdmin ? [...ITEMS, ADMIN_ITEM] : ITEMS;

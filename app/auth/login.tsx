@@ -29,6 +29,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { signInWithEmail, resetPassword } from '../../src/services/authService';
 import { showAlert } from '../../src/utils/alert';
+import { mailSupport } from '../../src/utils/contact';
 import { BrandMark, type BrandPhase } from '../../src/components/brand/BrandMark';
 import { HANDOFF, INTRO, easeInOutQuart, easeOutQuart, seg, type Timeline } from '../../src/components/brand/intro';
 import { SPLASH_DY, SPLASH_FRAME } from '../../src/components/brand/geometry';
@@ -86,6 +87,8 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const [phase, setPhase] = useState<BrandPhase>('idle');
   const [msg, setMsg] = useState('');
+  // 로그인이 한 번 막혔거나 재설정 메일을 부른 뒤에만 '문의하기'를 보인다(12/25) — 앱 안 의견 보내기는 로그인해야 쓸 수 있다
+  const [stuck, setStuck] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [run, setRun] = useState(0);
   // 어디서 시작할지 — 앱을 막 켰으면 스플래시를 이어받고, 웹 첫 화면은 처음부터 그리고, 그 뒤로는 로고가 켜진 데서
@@ -210,6 +213,7 @@ export default function LoginScreen() {
       out.value = withDelay(420, withTiming(1, { duration: 520, easing: Easing.in(Easing.cubic) }));
     } catch (e: any) {
       setPhase('idle');
+      setStuck(true);
       fail(errorMessage(e?.code ?? ''));
     }
   }
@@ -226,6 +230,7 @@ export default function LoginScreen() {
       out.value = withDelay(420, withTiming(1, { duration: 520, easing: Easing.in(Easing.cubic) }));
     } catch (e) {
       setPhase('idle');
+      setStuck(true);
       // 등록이 무효가 됐으면 버튼을 내린다
       if (e instanceof BioError && e.code === 'changed') setBio(null);
       fail(e instanceof BioError ? e.message : '로그인에 실패했습니다. 비밀번호로 로그인해 주세요.');
@@ -250,6 +255,7 @@ export default function LoginScreen() {
       );
     } finally {
       setResetting(false);
+      setStuck(true);
     }
   }
 
@@ -370,6 +376,11 @@ export default function LoginScreen() {
               <PressableScale haptic={false} scaleTo={0.97} onPress={handleReset} style={styles.textBtn}>
                 <Text style={styles.resetTxt}>비밀번호를 잊으셨나요?</Text>
               </PressableScale>
+              {stuck ? (
+                <PressableScale haptic={false} scaleTo={0.97} onPress={() => mailSupport('밀리터리트래커 로그인 문의')} style={styles.textBtn} accessibilityRole="link">
+                  <Text style={styles.resetTxt}>계속 안 되면 메일로 문의하기</Text>
+                </PressableScale>
+              ) : null}
             </Rise>
             {/* 구글 · 애플(1.1.3 빌드부터 · 설정이 있을 때만) */}
             {social.apple || social.google ? (

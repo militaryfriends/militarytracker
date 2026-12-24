@@ -18,7 +18,7 @@ import { addonSource, routineById } from '../../src/data/routines';
 import { nextDayIdx } from '../../src/utils/stats';
 import { commitPlan } from '../../src/services/sync';
 import { useAppLocked } from '../../src/stores/lockStore';
-import { guideSpot } from '../../src/stores/guideStore';
+import { useGuideSpots } from '../../src/stores/guideStore';
 import { generatePlan, SubscriptionRequired, QuotaExceeded } from '../../src/services/aiService';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { buildLocalPlan } from '../../src/utils/planner';
@@ -58,6 +58,7 @@ function RegenNote() {
 
 export default function PlanScreen() {
   useThemeMode();
+  const guideSpot = useGuideSpots();
   const tabSpace = useTabSpace();
   const router = useRouter();
   const user = useAuthStore((s) => s.user);

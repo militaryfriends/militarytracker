@@ -6,7 +6,7 @@
  *  · TesterCard: 홈 — 코드 · 관리자 지급으로 맥스를 받은 테스터에게 의견 보내기를 늘 눈에 띄게(3일 숨기기)
  */
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,6 +16,7 @@ import { colors, themed, useThemeMode } from '../theme';
 import { PressableScale, haptic, celebrate } from '../ui';
 import { t } from '../i18n';
 import { useEntitlement } from '../hooks/useEntitlement';
+import { useKeyboardInset } from '../hooks/useKeyboardInset';
 import { useAuthStore } from '../stores/authStore';
 import { INVITE_CODE_IN_APP } from '../config/entitlements';
 import { PromoError, redeemPromo } from '../services/billingService';
@@ -55,6 +56,7 @@ export function InviteSheet({ open, onClose }: { open: boolean; onClose: () => v
   useThemeMode();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const kb = useKeyboardInset();
   const patchUser = useAuthStore((st) => st.patchUser);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -91,8 +93,10 @@ export function InviteSheet({ open, onClose }: { open: boolean; onClose: () => v
   const wlLabel = offer ? OFFER_LABEL[offer] : '';
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+      {/* 창이 키보드를 피하지 않아 입력칸 · 버튼이 가려진다 — iOS 는 KeyboardAvoidingView, 안드로이드는 키보드 높이만큼 */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Pressable style={s.dim} onPress={onClose} accessibilityLabel={t('닫기')} />
-      <View style={[s.sheet, { paddingBottom: insets.bottom + 18 }]}>
+      <View style={[s.sheet, { paddingBottom: kb > 0 ? kb + 18 : insets.bottom + 18 }]}>
         <View style={s.grab} />
         {done && offer ? (
           <>
@@ -149,6 +153,7 @@ export function InviteSheet({ open, onClose }: { open: boolean; onClose: () => v
           </>
         )}
       </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

@@ -320,9 +320,6 @@ export default function ProfileEditScreen() {
             disabled={!changed || !valid}
             style={{ marginTop: 22 }}
           />
-          <Text style={s.hint}>
-            운동 플랜은 자동으로 바뀌지 않습니다. 새 조건에 맞추려면 운동 탭 아래쪽 '루틴 바꾸기'에서 다시 구성하세요.
-          </Text>
         </Body>
       </KeyboardAvoidingView>
     </Screen>
@@ -399,5 +396,4 @@ const s = themed(() => StyleSheet.create({
   },
   calcTxt: { fontSize: 13, color: colors.ink, fontWeight: '600' },
   calcSub: { fontSize: 11, color: colors.muted, marginTop: 5 },
-  hint: { fontSize: 11.5, color: colors.muted, lineHeight: 18, textAlign: 'center', marginTop: 12 },
 }));
