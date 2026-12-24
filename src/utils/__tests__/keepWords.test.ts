@@ -72,3 +72,8 @@ test("따옴표로 부른 버튼 이름은 줄이 안 갈린다 — \"아래 '�
   assert.equal(tieWords("it's a 'big deal' here", false), "it's a 'big deal' here");
   assert.equal(tieWords("'편집'을 눌러요", false), "'편집'을 눌러요");
 });
+
+test('좁은 칸의 짧은 글(Text loose)은 끝 단어를 묶지 않는다 — 묶음이 칸보다 길면 안드로이드가 단어 안을 자른다', () => {
+  assert.equal(tied('40분 안에 · 팔꿈치, 고관절 피해서', false), '40분 안에_· 팔꿈치, 고관절 피해서');
+  assert.equal(tied('40 min · Easy on knee', false), '40 min_· Easy on knee');
+});
