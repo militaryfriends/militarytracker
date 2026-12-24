@@ -184,7 +184,8 @@ function RestBox({ completedSets, setCount, exId, baseRest, myRest, nextLabel, o
               <Text style={s.restBack} numberOfLines={1}>{tx('권장 {v}초로 되돌리기', { v: baseRest })}</Text>
             </PressableScale>
           ) : (
-            <Text style={s.restHint}>{tx('세트를 완료하면 {v}초 휴식이 시작됩니다', { v: baseRest })}</Text>
+            // 긴 문장을 한 마디로(12/25 빼기 점검) — 한 세트 하면 바로 보이는 일이다
+            <Text style={s.restHint}>{tx('휴식 {v}초', { v: baseRest })}</Text>
           )}
         </>
       )}
@@ -692,13 +693,14 @@ const SessionBody = memo(function SessionBody() {
     return true;
   }
 
-  function handleRemove(si: number) {
+  /** before = 지우기 직전에 할 일(굴림자 닫기) — 지운 뒤에 닫으면 옛 번호로 다음 세트의 칸을 건드린다 */
+  function handleRemove(si: number, before?: () => void) {
     const st = cur.sets[si];
     if (cur.sets.length <= 1) return;
-    if (!st.w.trim() && !st.r.trim() && !st.done) { removeSet(si); return; }
+    if (!st.w.trim() && !st.r.trim() && !st.done) { before?.(); removeSet(si); return; }
     showAlert('세트 삭제', tx('{v}세트를 삭제할까요?', { v: si + 1 }), [
       { text: '취소', style: 'cancel' },
-      { text: '삭제', style: 'destructive', onPress: () => removeSet(si) },
+      { text: '삭제', style: 'destructive', onPress: () => { before?.(); removeSet(si); } },
     ]);
   }
 
@@ -919,8 +921,8 @@ const SessionBody = memo(function SessionBody() {
     </Text>
   ) : (
     <Text style={s.lastEmpty} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
-      {/* 계획 값 안내는 다음에 할 세트의 횟수가 계획에서 온 동안만 — 한 세트를 기록하면 흐린 숫자는 오늘 앞 세트 값이다 */}
-      {nxt?.fromPlan ? '첫 기록 · 흐린 숫자는 계획 값 · 한 만큼 맞춰 주세요' : '이 종목의 첫 기록입니다'}
+      {/* '흐린 숫자는 계획 값 · 한 만큼 맞춰 주세요' 설명은 뺐다(12/25 빼기 점검) — 흐린 숫자 옆의 '계획' 꼬리표가 같은 말을 한다(s.setPlan) */}
+      이 종목의 첫 기록입니다
     </Text>
   );
 
@@ -1108,6 +1110,8 @@ const SessionBody = memo(function SessionBody() {
             // 지금 할 세트(아직 안 한 첫 줄) 하나만 빨강 — 끝낸 줄은 흰 체크
             const now = si === cur.sets.findIndex((x) => !x.done);
             const isLastRow = si === cur.sets.length - 1;
+            // 계획에서 깔아 둔 횟수 — 숫자 옆에 '계획'이라고 붙인다(내가 한 숫자가 아니다)
+            const rPlan = !st.r && !!rHint.plan;
             const prHere = livePr && livePr.ex === cur.id && livePr.si === si && st.done ? livePr : null;
             return (
               <View key={si} onLayout={(ev) => { rowY.current[si] = ev.nativeEvent.layout.y; }}>
@@ -1132,7 +1136,7 @@ const SessionBody = memo(function SessionBody() {
                   accessibilityRole="button" accessibilityLabel={timed ? tx('{v}세트 시간(초)', { v: si + 1 }) : tx('{v}세트 횟수', { v: si + 1 })}
                   accessibilityValue={{ text: st.r || rHint.v }} accessibilityState={{ selected: onR }}>
                   <Text noTr style={[s.setVal, st.done && s.setValDone, !st.r && (rHint.today ? s.setValToday : s.setValHint)]}
-                    numberOfLines={1} maxFontSizeMultiplier={1.3}>{st.r || rHint.v || (timed ? tx('초') : tx('회'))}</Text>
+                    numberOfLines={1} maxFontSizeMultiplier={1.3}>{st.r || rHint.v || (timed ? tx('초') : tx('회'))}{rPlan ? <Text noTr style={s.setPlan}>{' '}{tx('계획')}</Text> : null}</Text>
                 </PressableScale>
                 <SetCheck done={st.done} now={now} label={tx('{v}세트 완료', { v: si + 1 })} onPress={() => handleToggle(si)} onLongPress={() => handleRemove(si)} />
               </View>
@@ -1181,7 +1185,8 @@ const SessionBody = memo(function SessionBody() {
               spec={wheelSpec(padCell.f, timed, e?.eq)}
               setDone={cur.sets[padCell.si].done} lastCell={!nextCell(padCell.si, padCell.f, cur.sets.length, showW)}
               nextFirst={padCell.f === 'w' && repsOpen(cur.sets, last?.detail, padCell.si, planR)}
-              onChange={wheelSet} onKeys={showKeys} onNext={padNext} onDone={padDone} onClose={closePad} />
+              onChange={wheelSet} onKeys={showKeys} onNext={padNext} onDone={padDone} onClose={closePad}
+              onRemove={cur.sets.length > 1 ? () => handleRemove(padCell.si, closePad) : undefined} />
           )
         ) : null}
 
@@ -1427,7 +1432,8 @@ const s = themed(() => StyleSheet.create({
   },
   exName: { fontSize: 19, fontWeight: '800', color: colors.onMedia, letterSpacing: -0.3 },
   exPart: { fontSize: 12, color: colors.onMediaSub, marginTop: 3 },
-  swapBtn: { borderWidth: 1, borderColor: colors.onMediaSub, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 7 },
+  // 테두리는 약하게(12/25) — 영상 위에서 세트 버튼만큼 세 보였다. 글자는 그대로
+  swapBtn: { borderWidth: 1, borderColor: colors.mediaBadgeLine, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 7 },
   swapTop: { position: 'absolute', top: 10, right: 10 },
   swapBtnOnVideo: { backgroundColor: colors.mediaDim },
   kbName: { fontSize: 13, fontWeight: '800', color: colors.ink, fontVariant: ['tabular-nums'] },
@@ -1559,6 +1565,7 @@ const s = themed(() => StyleSheet.create({
   setInputOn: { borderColor: colors.ink, borderWidth: 2 },
   setVal: { fontSize: 17, color: colors.ink, textAlign: 'center', fontWeight: '600', fontVariant: ['tabular-nums'] },
   setValDone: { color: colors.mid },
+  setPlan: { fontSize: 10.5, fontWeight: '700', color: colors.muted },
   // 빈 칸의 흐린 값 — 지난 기록은 흐리게, 오늘 앞 세트에서 이어진 값은 조금 진하게
   setValHint: { color: colors.placeholder, fontWeight: '500' },
   setValToday: { color: colors.mid, fontWeight: '500' },

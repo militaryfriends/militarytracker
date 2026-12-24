@@ -137,8 +137,13 @@ test('운동 화면: 계획 값의 배선', () => {
   assert.match(src, /nextSet\(cur\.sets, last\?\.detail, showW, planR\)/);
   assert.match(src, /const step = mainStep\(nxt, asksWeight\(showW && !bwOnly, cur\.sets, last\?\.detail\)\);/);
   assert.match(src, /setHint\(cur\.sets, last\?\.detail, si, f, planR\)\.v/);
-  // 계획 값 안내는 다음 세트의 횟수가 계획에서 온 동안만
-  assert.match(src, /\{nxt\?\.fromPlan \? '첫 기록 · 흐린 숫자는 계획 값 · 한 만큼 맞춰 주세요' : '이 종목의 첫 기록입니다'\}/);
+  // 계획 값은 긴 설명 대신 숫자 옆 꼬리표로(12/25) — 계획에서 온 횟수에만 붙는다
+  assert.doesNotMatch(src, /'첫 기록 · 흐린 숫자는/);
+  assert.match(src, /const rPlan = !st\.r && !!rHint\.plan;/);
+  assert.match(src, /\{rPlan \? <Text noTr style=\{s\.setPlan\}>\{' '\}\{tx\('계획'\)\}<\/Text> : null\}/);
+  // 끝낸 세트를 고치는 굴림자에 휴지통 — 굴림자를 먼저 닫고 지운다
+  assert.match(src, /onRemove=\{cur\.sets\.length > 1 \? \(\) => handleRemove\(padCell\.si, closePad\) : undefined\}/);
+  assert.match(src, /onPress: \(\) => \{ before\?\.\(\); removeSet\(si\); \} \},/);
 });
 
 test('홈: 테스터 카드는 오늘 할 일 아래', () => {
