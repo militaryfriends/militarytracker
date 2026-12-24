@@ -109,3 +109,16 @@ python3 -I -X utf8 scripts/food-db/eatguide/extend.py <CSV 폴더> . scripts/foo
   - 받는 법(주소는 12/24 기준, 바뀌면 화면에서 다시 찾는다): 맥도날드 `/api/v1/kor/product/nutrition` · 버거킹 전문 `BKR0347`(allNutrientList) · 서브웨이 `/menuView/<분류>?menuItemIdx=` 의 영양성분표 · 샐러디 `/pdf/nutrition.pdf` · 노브랜드버거 메뉴 화면의 표 · BHC `/api/v1/web/products/<코드>`(100g 당).
   - **공식 홈페이지에 표가 없는 브랜드**(12/24 확인): 한솥도시락(열량만) · 본죽 · 본도시락(원산지 · 알레르기만) · 이삭토스트 · 김가네 · 네네치킨 · 페리카나 · 명랑핫도그 · 엽기떡볶이(메뉴 화면에 영양 정보 없음) · KFC(표가 그림 한 장) · 서브웨이의 빵 · 소스 · 토핑(상세 화면이 열리지 않음). 맘스터치 · 롯데리아 · 에그드랍 · 신전떡볶이 · 60계 · 푸라닭 · 처갓집은 화면을 스크립트로 그려 확인하지 못했다(브라우저로 열어 봐야 한다).
 
+## 바코드로 담기(12/24) — `barcode/build_barcode.py` · `functions/src/barcode.ts` · `app/barcode.tsx`
+```
+python3 -I -X utf8 scripts/food-db/barcode/build_barcode.py <C005.csv.gz> <processed_15100066.csv> functions/data/foodDb.json.gz functions/data/barcode.tsv.gz
+cd functions && npm run build && cd .. && node scripts/food-db/barcode/test_barcode.js .
+```
+- `functions/data/barcode.tsv.gz` 는 **바코드 → 상품 이름** 표다(228,078줄 · 2.6MB). 숫자는 담지 않는다 — 열량 · 단백질 · 나머지 성분은 사진 기록과 같은 음식표(`foodDb` · `foodNut`)에서 읽는다. AI 는 부르지 않는다.
+- 자료: 식품안전나라 '바코드연계제품정보'(C005, 인증키로 받은 파일 — **키 값은 저장소 · 문서에 적지 않는다**). 유통바코드(I2570)는 2015년 자료라 쓰지 않는다.
+- 값까지 나오는 바코드는 53,081개(23.3%)다. 상품 이름이 음식표에 '그대로' 있을 때만 값을 준다(괄호 · 용량을 뗀 이름, 또는 품목보고번호로 이어진 원자료 이름). 같은 이름인데 품목보고번호로 이어진 줄과 열량이 15% 넘게 다르면 값을 쓰지 않는다(깃발 1).
+- 1개 무게를 아는 상품(약 5%)은 '개' 단위로, 나머지는 100g(ml) 당 값으로 준다 — 화면에서 무게를 고른다.
+- 표에 없는 바코드 · 값이 없는 상품은 화면이 **이름으로 찾기**(상품 이름을 미리 적어 둠) → **포장지 영양정보를 보고 직접 적기** 순으로 넘긴다.
+- **기본은 꺼짐.** Firestore `serverConfig/barcode { enabled: true }` 문서를 만들어야 식단 탭에 '바코드로 담기' 버튼이 보인다(카메라 모듈이 든 12/24 이후 빌드에서만). 함수 배포 → 폰 확인 → 문서 만들기 순서.
+- C005 는 새 상품이 늦게 들어온다(2026년 등록 327건). 표를 다시 만들 때는 파일을 새로 받아 위 명령을 돌린다.
+
