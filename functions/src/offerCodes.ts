@@ -9,7 +9,7 @@
  *           offerAssignments/{uid} { code, offer, at } — 한 사람에 코드 하나(잠금 겸 찾기)
  *           둘 다 규칙상 관리자 · 서버만 읽고 쓴다(firestore.rules 맨 끝 줄).
  *           pool 은 혜택 · 상태를 한 칸에 묶은 값이라 같음(==) 조건 하나로 찾는다(복합 색인이 필요 없다).
- * 나눠 주기: 대기자 자격(sub.waitlist === 'eligible')인 사람이 '무료 받기'를 누르면 안 쓴 코드 하나를 그 계정에 묶는다.
+ * 나눠 주기: 무료 자격(sub.waitlist === 'eligible' — 대기자, 2027-01-01부터는 초대 코드도)인 사람이 '무료 받기'를 누르면 안 쓴 코드 하나를 그 계정에 묶는다.
  *           다시 누르면 같은 코드(만료됐으면 새 코드). 앱은 App Store 코드 사용 화면을 코드가 채워진 채로 연다 —
  *           결제 수단 확인 · 등록은 애플이 한다. 실제로 쓰였는지는 스토어 구독이 생기는 것으로 안다(revenuecat.ts → 'claimed').
  *           동시에 많이 눌러도 같은 코드 하나에 몰리지 않게 후보 20개 중 하나를 골라 짧은 트랜잭션으로 묶는다.
@@ -64,7 +64,7 @@ export async function offerCodeStats(): Promise<Record<WaitlistOffer, { free: nu
 
 /** 대기자 자격이 있는 계정에 코드 하나를 묶어 돌려준다. 이미 묶인 코드가 있으면 그것(만료됐으면 새 코드) */
 export async function assignOfferCode(uid: string, sub: Subscription): Promise<{ code: string; url: string; offer: WaitlistOffer }> {
-  if (sub.waitlist !== 'eligible') throw new HttpsError('failed-precondition', '대기자 혜택 대상이 아닙니다.');
+  if (sub.waitlist !== 'eligible') throw new HttpsError('failed-precondition', '무료 혜택 대상이 아닙니다.');
   const want = offerOf(sub.waitlistDays);
   const lockRef = db.collection(LOCKS).doc(uid);
 
@@ -88,7 +88,7 @@ export async function assignOfferCode(uid: string, sub: Subscription): Promise<{
     if (cands.empty) {
       // 창고가 비었다 — 관리자가 App Store Connect 에서 코드를 더 만들어 넣어야 한다
       logger.error('offer code pool empty', { offer: want });
-      throw new HttpsError('resource-exhausted', '대기자 혜택을 준비하고 있습니다. 잠시 후 다시 시도해주세요.');
+      throw new HttpsError('resource-exhausted', '무료 혜택을 준비하고 있습니다. 잠시 후 다시 시도해주세요.');
     }
     // 만료일이 지난 코드는 만료로 돌려 다시 나오지 않게 하고, 남은 것 중에서 고른다
     const now = Date.now();
