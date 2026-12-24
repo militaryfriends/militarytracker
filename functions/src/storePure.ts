@@ -131,6 +131,13 @@ export function nextStoreSub(cur: Subscription, s: RcSubscriber, now = Date.now(
   };
 }
 
+/**
+ * 더 나중에 물은 답이 이미 적혀 있나 — 그러면 늦게 온 이 답은 옛 소식이라 쓰지 않는다.
+ * 앱을 켜며 묻는 중에 결제를 마치면 두 물음이 겹치고, 먼저 물은 쪽(아직 구독 없음)이 뒤에 도착할 수 있다.
+ * checkedAt 은 답을 적은 때가 아니라 물은 때다(revenuecat.ts).
+ */
+export const answeredLater = (cur: Subscription, askedAt: string): boolean => ms(cur.checkedAt) > ms(askedAt);
+
 const FIELDS = ['tier', 'status', 'expiresAt', 'source', 'productId', 'trialUsed', 'waitlist', 'waitlistDays', 'waitlistFrom', 'plan', 'maxUntil'] as const;
 /** 저장된 값과 같은가(updatedAt · checkedAt 은 빼고) */
 export const sameSub = (a: Omit<Subscription, 'updatedAt'>, b: Omit<Subscription, 'updatedAt'>): boolean => FIELDS.every((k) => a[k] === b[k]);

@@ -9,7 +9,7 @@ import * as logger from 'firebase-functions/logger';
 import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { db, normalizeSub, isStoreSub, REPLACE_SUB, type Subscription } from './entitlement';
-import { nextStoreSub, sameSub, type RcSubscriber } from './storePure';
+import { answeredLater, nextStoreSub, sameSub, type RcSubscriber } from './storePure';
 
 const API = 'https://api.revenuecat.com/v1/subscribers/';
 /** RevenueCat 이 늦어도 우리 함수 한도(20초) 안에서 끝낸다 */
@@ -46,23 +46,25 @@ async function fetchSubscriber(uid: string, key: string, timeoutMs: number): Pro
  * RevenueCat 의 지금 상태로 users/{uid}.sub 를 맞춘다(무엇으로 바꿀지는 storePure.ts).
  * 스토어 구독이 없으면 지금 sub 를 건드리지 않는다(체험 · 코드 · 대기자 혜택은 그대로).
  * 답을 받은 뒤에 문서를 읽고 한 트랜잭션으로 쓴다 — 기다리는 사이 바뀐 값(대기자 확인 등)을 옛 값으로 덮지 않게.
+ * 더 나중에 물은 요청이 먼저 적었으면 그 값을 둔다. 돌려주는 sub 는 언제나 지금 저장된 값이다.
  */
 export async function syncStore(uid: string, timeoutMs = TIMEOUT_MS): Promise<{ sub: Subscription; changed: boolean }> {
   const key = await secretKey();
   if (!key) throw new HttpsError('failed-precondition', '스토어 결제가 아직 연결되지 않았습니다.');
+  const asked = new Date().toISOString();
   const subscriber = await fetchSubscriber(uid, key, timeoutMs);
 
   const userRef = db.collection('users').doc(uid);
   return db.runTransaction(async (tx) => {
     const cur = normalizeSub((await tx.get(userRef)).data()?.sub);
-    const at = new Date().toISOString();
+    if (answeredLater(cur, asked)) return { sub: cur, changed: false };
     const next = nextStoreSub(cur, subscriber);
     if (!next || sameSub(cur, next)) {
       // 바뀐 것이 없다 — 물어본 때만 적는다(storeCheckDue)
-      if (isStoreSub(cur)) tx.set(userRef, { sub: { checkedAt: at } }, { merge: true });
+      if (isStoreSub(cur)) tx.set(userRef, { sub: { checkedAt: asked } }, { merge: true });
       return { sub: cur, changed: false };
     }
-    const sub: Subscription = { ...next, checkedAt: at, updatedAt: at };
+    const sub: Subscription = { ...next, checkedAt: asked, updatedAt: new Date().toISOString() };
     tx.set(userRef, { sub }, REPLACE_SUB);
     tx.set(db.collection('subEvents').doc(), {
       uid, kind: 'store', at: FieldValue.serverTimestamp(),
