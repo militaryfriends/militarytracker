@@ -212,13 +212,11 @@ export default function SettingsScreen() {
             value={themePref}
             onChange={chooseTheme}
           />
-          <Text style={s.setHint}>
-            {themePref === 'system' ? '기기 설정을 따라 바뀝니다.' : '기기 설정과 상관없이 이 모드로 봅니다.'}
-          </Text>
+          {themePref === 'system' ? <Text style={s.setHint}>기기 설정을 따라 바뀝니다.</Text> : null}
           <View style={s.setRow}>
             <View style={{ flex: 1 }}>
               <Text style={s.setTitle}>누를 때 진동</Text>
-              <Text style={s.setSub}>버튼 · 세트 체크 · 기록 갱신. 휴식 끝 알림은 항상 울립니다.</Text>
+              <Text style={s.setSub}>휴식 끝 알림은 항상 울려요.</Text>
             </View>
             <Switch
               value={hapticsOn}
@@ -237,8 +235,7 @@ export default function SettingsScreen() {
           {/* 쉬는 동안 화면 켜 두기(12/24) — 세트마다 폰을 다시 풀지 않게. 규칙은 src/utils/restAwake.ts */}
           <View style={s.setRow}>
             <View style={{ flex: 1 }}>
-              <Text style={s.setTitle}>쉬는 동안 화면 켜 두기</Text>
-              <Text style={s.setSub}>세트를 기록하면 휴식이 끝나고 1분 뒤까지 화면이 꺼지지 않아요.</Text>
+              <Text style={[s.setTitle, s.setOnly]}>쉬는 동안 화면 켜 두기</Text>
             </View>
             <Switch
               value={restAwakeOn}
@@ -539,6 +536,8 @@ const s = themed(() => StyleSheet.create({
   setRowFirst: { borderTopWidth: 0, marginTop: 0, paddingTop: 0 },
   consentRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   setSub: { fontSize: 11.5, color: colors.muted, lineHeight: 17, marginTop: -6 },
+  /** 설명 없는 줄 — 이름만으로 뜻이 통한다 */
+  setOnly: { marginBottom: 0 },
 
   subRow: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
