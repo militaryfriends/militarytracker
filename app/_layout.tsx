@@ -239,6 +239,7 @@ export default function RootLayout() {
       <MobileFrame>
       <Stack key={lang} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
         <Stack.Screen name="index" />
+        <Stack.Screen name="+not-found" options={{ animation: 'none' }} />
         {/* 로그아웃 화면들은 테마와 상관없이 늘 어둡다 — 바탕도 어둡게 둬야 인트로 → 슬라이드 · 로그인으로 넘어갈 때(라이트 모드) 흰 화면이 번쩍이지 않는다 */}
         <Stack.Screen name="language" options={{ contentStyle: { backgroundColor: D.bg } }} />
         <Stack.Screen name="intro" options={{ animation: 'fade', contentStyle: { backgroundColor: D.bg } }} />
