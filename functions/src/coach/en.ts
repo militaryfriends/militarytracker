@@ -14,6 +14,8 @@ export interface LangKeys {
   TARGET_FEEL: RegExp; LIFT_CTX: RegExp; AROUND: RegExp; SHARP: RegExp;
   /** 12/25 — 아프지 않다는 말 · 나았다는 말(g) · 감기 같은 몸 상태 · 그럼 뭘 하나 · 남은 시간 · 먹는 것 질문(intent.ts 같은 이름 참고) */
   NOT_HURT: RegExp[]; HEALED: RegExp; SICK: RegExp; ASKS_PLAN: RegExp; SHORT: RegExp; FOOD_ASK: RegExp;
+  /** 앱 쓰는 법 · 고장 · 요금(intent.ts APP_ASK) */
+  APP_ASK: RegExp;
   KEYS: Record<'diet' | 'workout' | 'progress' | 'motivation' | 'app', RegExp[]>;
   STRONG: Partial<Record<'diet' | 'workout' | 'progress' | 'motivation' | 'app', RegExp>>;
   SMALLTALK: RegExp; PARTS: [RegExp, string][]; RIGHT: RegExp; LEFT: RegExp;
@@ -49,6 +51,7 @@ export const EN: LangKeys = {
   ASKS_PLAN: /what (should|can|do) i (do|train|work)|what (exercise|workout)s?|which (exercise|workout)s?|(give|make|suggest|recommend).{0,20}(workout|exercise|routine)|swap|change (it|my)/i,
   SHORT: /\b(only|just)\b.{0,12}\b\d{1,3} ?(min|minutes?|hours?)\b|\bin (under )?\d{1,3} ?(min|minutes?)\b|\b\d{1,3}[- ]?min(ute)? (workout|routine|session)|short on time|quick (workout|session)/i,
   FOOD_ASK: /\bwhat\b.{0,16}\b(eat|drink|foods?|supplements?)\b|\b(foods?|supplements?)\b.{0,16}\b(good|best|help|recommend)|\bcan i (eat|drink|take)\b/i,
+  APP_ASK: /\bnotif\w*|\brest\b.{0,14}\b(alert|alarm)|\b(bug|glitch|crash(es|ed|ing))\b|\berror message|\breport (a |an )?(problem|issue)|\b(invite|promo|discount) ?code|\bpremium\b|\b(change|choose|pick|switch)\b.{0,14}\bgoal bod(y|ies)|\bdark mode|\b(apple|samsung) (health|watch)\b|\bhealth connect\b|\bhow (do|can) i (log|add|record)\b.{0,16}\b(photo|barcode|picture)|\b(delete|edit|fix|remove)\b.{0,10}\b(past|old|finished|logged|yesterday'?s)\b.{0,10}\b(workout|session|log|record)/i,
   SHARP: /tingl\w*|numb\w*|swell\w*|swollen|sprain\w*|sharp/i,
   KEYS: {
     progress: [/\b(weight|weigh|scale)\b|gain(ed|ing)? weight|put on weight|\b(gaining|losing|dropping)\b.{0,12}\b(too )?(fast|slow(ly)?|quick(ly)?)\b/i, /plateau|not (losing|dropping|gaining|moving)|stuck|same weight|up and down/i,
@@ -137,7 +140,7 @@ export const LANG_BLOCK_EN = '<lang>en — 이 답의 모든 글(text · next ·
   // 12/9 대표 — 한국 시장은 한국어만. 영어 · 일본어 회원에게는 한국 편의점 제품 · 한국 전용 메뉴를 권하지 않는다
   + '음식은 한국 편의점 제품 · 브랜드나 한국에서만 먹는 메뉴(kimbap · jeyuk · gukbap · 햇반 등)를 쓰지 말고 어디서나 구하는 일반 음식(chicken breast · eggs · Greek yogurt · rice · oats · tofu · fish · fruit 등)으로 든다. '
   + '식단 카드의 t 는 Breakfast · Lunch · Dinner · Snack · Pre-workout · Post-workout 중 하나, u 는 g · ml · pc · slice · scoop · tbsp 중 하나. '
-  + '앱 화면 이름은 영어판 이름으로: 오늘=Today, 운동=Workout, 코치=Coach, 식단=Diet, 내 몸=My Body, 설정=Settings(내 몸 탭 오른쪽 위 톱니), 구독 관리 · 해지=Manage or cancel subscription, 내 변화 프로젝트=My change project, 체크인=Check-in, 내 몸 맞추기=Fit my body, 종목과 자세=Exercises & Form, 내 플랜=My plan, 루틴 바꾸기=Change routine, 다른 루틴 둘러보기=Browse other routines, 내 정보=My info, 편집=Edit, 종목 추가=Add exercise, 체중 기록=Log weight, 운동 기록=Workout log, 개인 기록=Personal records.</lang>';
+  + '앱 화면 이름은 영어판 이름으로: 오늘=Today, 운동=Workout, 코치=Coach, 식단=Diet, 내 몸=My Body, 설정=Settings(내 몸 탭 오른쪽 위 버튼), 구독 관리 · 해지=Manage or cancel subscription, 내 변화 프로젝트=My change project, 체크인=Check-in, 내 몸 맞추기=Fit my body, 종목과 자세=Exercises & Form, 내 플랜=My plan, 루틴 바꾸기=Change routine, 다른 루틴 둘러보기=Browse other routines, 내 정보=My info, 편집=Edit, 종목 추가=Add exercise, 체중 기록=Log weight, 운동 기록=Workout log, 개인 기록=Personal records, 진행률 · 체크인=Progress · check-in, 의견=Feedback, 목표 몸 4가지 보기=See 4 goal bodies, 다른 날 하기=Pick another day, 식단 기록=Food log, 바코드로 담기=Add by barcode, 휴식 알림이 늦게 올 수 있어요=Rest alerts may arrive late, 켜러 가기=Turn on, 화면 사용법 다시 보기=Show screen tips again, 초대 코드가 있나요?=Have an invite code?, 알림=Notifications, 연결=Connected apps, 로그아웃=Sign out, 계정 삭제=Delete account.</lang>';
 
 // ─── 식단 카드(coachMeal) — 영어 단위 · 끼니 이름을 서버 내부(한국어)로 ───────
 

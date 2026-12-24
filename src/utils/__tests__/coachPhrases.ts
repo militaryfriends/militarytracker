@@ -150,6 +150,21 @@ export const KO: Row[] = [
   ['헬스장 문 닫았는데 뭐 해요?', 'workout', false],
   ['오늘 두 번 운동해도 돼요?', 'workout', false],
   ['키 크려면 무슨 운동 해요', 'workout', false],
+  // 앱 쓰는 법 · 고장 · 요금(12/25) — '휴식' · '운동' 이 들어 있어도 자리 안내로
+  ['휴식 알림이 늦게 와요', 'app', false],
+  ['쉬는 시간 알림이 안 울려요', 'app', false],
+  ['오류 신고하고 싶어요', 'app', false],
+  ['초대 코드 어디에 넣어요?', 'app', false],
+  ['프리미엄이랑 맥스 차이가 뭐예요?', 'app', false],
+  ['목표 몸 다시 고르고 싶어요', 'app', false],
+  ['사진으로 식단 기록 어떻게 해요?', 'app', false],
+  ['어제 운동 기록 지우고 싶어요', 'app', false],
+  ['삼성헬스 연결돼요?', 'app', false],
+  // 글자만 비슷한 말은 안 걸린다
+  ['햄버그스테이크 먹어도 돼요?', 'diet', false],
+  ['벤치 맥스 얼마나 나와야 해요?', 'workout', false],
+  ['역도화 신고 스쿼트해도 돼요?', 'workout', false],
+  ['프로젝트 언제쯤 목표까지 가요?', 'progress', false],
 ];
 export const EN: Row[] = [
   ['My shoulder hurts, what should I do today?', 'workout', true],
@@ -166,6 +181,11 @@ export const EN: Row[] = [
   ['How do I avoid injury?', 'workout', false],
   ["I'm pregnant, can I train?", 'workout', false],
   ['My knee is still sore and it hurts', 'injury', true],
+  ['My rest timer notification comes late', 'app', false],
+  ['How do I report a bug?', 'app', false],
+  ['How do I log food with a photo?', 'app', false],
+  ['Is a crash diet ok?', 'diet', false],
+  ['What is my bench max?', 'workout', false],
 ];
 export const JA: Row[] = [
   ['肩が痛いけど今日何をすればいい？', 'workout', true],
@@ -179,6 +199,9 @@ export const JA: Row[] = [
   ['風邪をひいたけど運動してもいい？', 'workout', false],
   ['3時間しか寝ていません', 'workout', false],
   ['手首が痛いです', 'injury', true],
+  ['休憩の通知が遅れて届きます', 'app', false],
+  ['不具合を報告したいです', 'app', false],
+  ['プレミアムとマックスの違いは何ですか？', 'app', false],
 ];
 export const ZH: Row[] = [
   ['肩膀疼，今天练什么？', 'workout', true],
@@ -191,6 +214,9 @@ export const ZH: Row[] = [
   ['对关节好的食物有哪些？', 'diet', false],
   ['感冒了能训练吗？', 'workout', false],
   ['昨晚只睡了3个小时', 'workout', false],
+  ['休息提醒来得很晚', 'app', false],
+  ['邀请码在哪里输入？', 'app', false],
+  ['怎么用照片记录饮食？', 'app', false],
 ];
 /** 앞선 말들 → 지금 말 */
 export const TURNS: [string[], string, string, boolean][] = [
