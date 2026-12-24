@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import * as app from '../subscription';
 import * as offer from '../waitlistOffer';
 import { storeErrorCode } from '../storeError';
+import { storeAsk, waitMark } from '../storeWait';
 import * as srv from '../../../functions/src/subPure';
 import * as srvOffer from '../../../functions/src/offerPure';
 import { nextStoreSub, sameSub, type RcSub, type RcSubscriber } from '../../../functions/src/storePure';
@@ -269,6 +270,24 @@ test('구독 화면에 할 말: 결제일 · 끝나는 날 · 자동 결제 없�
   assert.ok(!app.subOverdue(sub({ tier: 'pro', status: 'active', source: 'ios', expiresAt: iso(T0 + D) }), T0));
   assert.ok(!app.subOverdue(sub({ tier: 'free', status: 'expired', source: 'ios', expiresAt: iso(T0 - D) }), T0));
   assert.ok(app.subOverdue(sub({ tier: 'pro', status: 'active', source: 'promo', expiresAt: iso(T0 - D) }), T0));
+});
+
+// ─── 앱을 켤 때 무엇으로 확인하나 ──────────────────────────────────────────
+test('무료 자격만 있는 계정은 서버에만 묻는다 — 기기의 구매를 올리면 같은 폰의 다른 계정 구독이 옮겨진다', () => {
+  const free = sub({ waitlist: 'eligible', waitlistDays: 90 });
+  assert.deepEqual(storeAsk(free, null, T0), { ask: 'server', want: null, stale: false });
+  // 버튼을 누른 계정만 기기까지. 코드를 쓰고 한참 뒤에 켜도 시작될 때까지 이어서 본다
+  assert.deepEqual(storeAsk(free, waitMark('pro', T0 - 30 * D), T0), { ask: 'device', want: 'pro', stale: false });
+  assert.deepEqual(storeAsk(sub(), null, T0), { ask: null, want: null, stale: false });
+});
+test('결제창을 연 계정은 이레 동안 기기까지 확인하고, 열렸거나 지났거나 깨진 표시는 지운다', () => {
+  const paid = sub({ tier: 'pro', status: 'active', source: 'ios', expiresAt: iso(T0 + 20 * D) });
+  assert.equal(storeAsk(sub(), waitMark('pro', T0 - 6 * D), T0).ask, 'device');
+  assert.deepEqual(storeAsk(paid, waitMark('max', T0 - H), T0), { ask: 'device', want: 'max', stale: false }); // 맥스로 올리는 중
+  const drop = { ask: null, want: null, stale: true };
+  assert.deepEqual(storeAsk(paid, waitMark('pro', T0 - H), T0), drop);
+  assert.deepEqual(storeAsk(sub(), waitMark('pro', T0 - 8 * D), T0), drop);
+  for (const bad of ['{', 'null', '{}']) assert.deepEqual(storeAsk(sub(), bad, T0), drop);
 });
 
 // ─── 스토어 오류 이름 ─────────────────────────────────────────────────────

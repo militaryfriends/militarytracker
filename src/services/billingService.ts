@@ -20,7 +20,7 @@ import { httpsCallable, FunctionsError } from 'firebase/functions';
 import { functions } from './firebase';
 import { refreshIdToken } from './authService';
 import type { Subscription } from '../types';
-import { isMaxSub, isProSub, normalizeSub } from '../utils/subscription';
+import { isProSub, normalizeSub } from '../utils/subscription';
 import { PRODUCTS, YEARLY_PRODUCTS, SubProduct, isMaxProduct } from '../config/entitlements';
 import { auth } from './firebase';
 import {
@@ -28,6 +28,7 @@ import {
 } from './storeIap';
 import { OFFER_TAG, offerOf } from '../utils/waitlistOffer';
 import { storeErrorCode } from '../utils/storeError';
+import { opened, storeAsk, waitMark, type Want } from '../utils/storeWait';
 import { t } from '../i18n';
 
 export class BillingUnavailable extends Error {}
@@ -119,18 +120,19 @@ async function applyStore(): Promise<Subscription | null> {
 // ─── 결제창은 넘겼는데 아직 안 열린 계정 ─────────────────────────────────────
 /**
  * 확인이 늦거나(앱이 꺼짐 · 인터넷 끊김) 보호자 승인 · 은행 확인을 기다리던 결제가 나중에 끝나면, 돈은 냈는데 잠긴 채로 남았다(12/25).
- * 결제창을 넘긴 계정은 기기에 적어 두고, 앱을 켜거나 돌아올 때 구독이 보일 때까지 다시 묻는다(syncIfWaiting, 7일).
+ * 결제창을 여는 계정은 기기에 적어 두고, 앱을 켜거나 돌아올 때 구독이 보일 때까지 다시 묻는다(syncIfWaiting, 7일).
  */
-type Want = 'pro' | 'max';
-const WAIT_MS = 7 * 86_400_000;
 const waitKey = (uid: string) => `mt-iap-check:${uid}`;
-const markWaiting = (uid: string, want: Want) => AsyncStorage.setItem(waitKey(uid), JSON.stringify({ at: Date.now(), want })).catch(() => {});
 const clearWaiting = (uid: string) => AsyncStorage.removeItem(waitKey(uid)).catch(() => {});
-const opened = (sub: Subscription | null | undefined, want: Want): boolean => (want === 'max' ? isMaxSub(sub) : isProSub(sub));
+/** 결제창을 열기 전에 적는다(떠 있는 사이 앱이 꺼져도 이어서 확인하게). 돌려주는 함수는 되돌리기 — 사지 않았을 때, 전에 적은 것은 남긴다 */
+async function markWaiting(uid: string, want: Want): Promise<() => Promise<void>> {
+  const before = await AsyncStorage.getItem(waitKey(uid)).catch(() => null);
+  await AsyncStorage.setItem(waitKey(uid), waitMark(want)).catch(() => {});
+  return () => (before ? AsyncStorage.setItem(waitKey(uid), before).catch(() => {}) : clearWaiting(uid));
+}
 
 /** 결제를 마친 뒤 — 서버가 구독을 볼 때까지 몇 번 묻는다. 그래도 안 보이면 다음에 앱을 열 때 이어서 확인한다 */
 async function settle(uid: string, want: Want): Promise<Subscription> {
-  await markWaiting(uid, want);
   const from = Date.now();
   for (let i = 0; i < 3 && Date.now() - from < 12_000; i++) {
     if (i) await new Promise((res) => setTimeout(res, 2000 * i));
@@ -215,6 +217,7 @@ export async function purchase(productId: string, opts?: { upgradeFrom?: string 
   if (!pkg) throw new BillingUnavailable('이 요금제를 스토어에서 불러오지 못했습니다. 잠시 후 다시 시도해주세요.');
   const want: Want = isMaxProduct(productId) ? 'max' : 'pro';
   let r: 'done' | 'cancelled';
+  const undo = await markWaiting(uid, want);
   try {
     r = await buyPackage(uid, pkg, opts?.upgradeFrom);
   } catch (e) {
@@ -222,14 +225,17 @@ export async function purchase(productId: string, opts?: { upgradeFrom?: string 
     if (ALREADY.has(storeErrorCode(e))) {
       try { await restoreStore(uid); } catch { /* 아래 서버 확인이 답한다 */ }
       const next = await applyStore();
+      await undo();
       if (next && isProSub(next)) return next;
       throw new BillingUnavailable(OTHER_ACCOUNT_MSG);
     }
-    // 승인을 기다리는 결제 — 끝나면 앱을 열 때 적용되게 적어 둔다
-    if (storeErrorCode(e) === 'PAYMENT_PENDING_ERROR') await markWaiting(uid, want);
+    // 승인을 기다리는 결제 · 결제 뒤 끊긴 인터넷 — 적어 둔 것을 남겨, 끝나면 앱을 열 때 적용되게 한다
     throw new BillingUnavailable(storeMsg(e, '결제를 완료하지 못했습니다.'));
   }
-  if (r === 'cancelled') return null;
+  if (r === 'cancelled') {
+    await undo();
+    return null;
+  }
   return settle(uid, want);
 }
 
@@ -276,13 +282,17 @@ export async function startWaitlistOffer(sub: Subscription): Promise<WaitlistSta
   const uid = uidOrThrow();
   if (Platform.OS === 'android') {
     let r: 'done' | 'cancelled' | 'missing';
+    const undo = await markWaiting(uid, 'pro');
     try {
       r = await buyWaitlistOffer(uid, PRODUCTS[0].id, OFFER_TAG[offerOf(sub.waitlistDays)]);
     } catch (e) {
-      if (ALREADY.has(storeErrorCode(e))) throw new BillingUnavailable(ALREADY_MSG);
-      if (storeErrorCode(e) === 'PAYMENT_PENDING_ERROR') await markWaiting(uid, 'pro');
+      if (ALREADY.has(storeErrorCode(e))) {
+        await undo();
+        throw new BillingUnavailable(ALREADY_MSG);
+      }
       throw new BillingUnavailable(storeMsg(e, '결제를 완료하지 못했습니다.'));
     }
+    if (r !== 'done') await undo();
     if (r === 'missing') throw new BillingUnavailable(WAITLIST_NOT_READY);
     if (r === 'cancelled') return { kind: 'cancelled' };
     return { kind: 'done', sub: await settle(uid, 'pro') };
@@ -300,6 +310,7 @@ export async function startWaitlistOffer(sub: Subscription): Promise<WaitlistSta
     throw new BillingUnavailable(msg(e, WAITLIST_NOT_READY));
   }
   if (!code || !url) throw new BillingUnavailable(WAITLIST_NOT_READY);
+  await markWaiting(uid, 'pro');
   await Linking.openURL(url);
   return { kind: 'redirected', code };
 }
@@ -319,30 +330,19 @@ export async function finishWaitlistRedeem(): Promise<Subscription | null> {
 let lastWaitSync = 0;
 /**
  * 앱을 켜거나 다시 열 때 — 스토어 구독이 생겼는지 확인해 서버에 적는다(20초에 한 번까지). 생겼으면 새 sub, 아니면 null.
- *  · 무료 자격자: App Store 에서 코드를 쓰고 앱이 꺼졌거나 구독 화면을 떠났을 수 있다
- *  · 결제창을 넘겼는데 아직 안 열린 계정(markWaiting)
+ * 결제창을 연 계정은 기기의 구매까지, 아직 누르지 않은 무료 자격자는 서버에만 묻는다(까닭은 utils/storeWait.ts).
  */
 export async function syncIfWaiting(sub: Subscription | null | undefined): Promise<Subscription | null> {
   const uid = auth.currentUser?.uid;
   if (!uid || !canPurchase()) return null;
-  let want: Want | null = null;
-  const raw = await AsyncStorage.getItem(waitKey(uid)).catch(() => null);
-  if (raw) {
-    let w: { at?: number; want?: string } = {};
-    try { w = JSON.parse(raw) as typeof w; } catch { /* 깨진 값 — 아래에서 지운다 */ }
-    want = w.want === 'max' ? 'max' : 'pro';
-    if (opened(sub, want) || !(Math.abs(Date.now() - Number(w.at)) < WAIT_MS)) {
-      await clearWaiting(uid);
-      want = null;
-    }
-  }
-  if (sub?.waitlist !== 'eligible' && !want) return null;
-  if (Math.abs(Date.now() - lastWaitSync) < 20_000) return null;
+  const { ask, want, stale } = storeAsk(sub, await AsyncStorage.getItem(waitKey(uid)).catch(() => null));
+  if (stale) await clearWaiting(uid);
+  if (!ask || Math.abs(Date.now() - lastWaitSync) < 20_000) return null;
   lastWaitSync = Date.now();
   try {
-    const next = await finishWaitlistRedeem();
+    const next = ask === 'device' ? await finishWaitlistRedeem() : await refreshSub();
     if (want && opened(next, want)) await clearWaiting(uid);
-    return next;
+    return isProSub(next) ? next : null;
   } catch {
     return null;
   }
