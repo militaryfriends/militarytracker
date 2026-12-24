@@ -43,7 +43,7 @@ export default function GuidesScreen() {
               {/* 안드로이드는 인터넷 그림을 원래 크기로 푼다 — 칸 크기로 줄여 푼다 */}
               <Image source={g.poster} style={s.posterImg} resizeMode="cover" resizeMethod="resize" accessibilityIgnoresInvertColors />
             </View>
-            <Text style={s.title} numberOfLines={3}>{g.title}</Text>
+            <Text noTr={!g.sec} style={s.title} numberOfLines={3}>{g.title}</Text>
             {g.sec ? <Text style={s.meta}>{secLabel(g.sec)}</Text> : null}
           </PressableScale>
         )}

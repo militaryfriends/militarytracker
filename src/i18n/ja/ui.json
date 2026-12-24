@@ -1340,7 +1340,7 @@
  "{name} 끝에 붙어 있어요": "{name}の最後に追加されています",
  "{v}에 붙이기": "{v}に追加",
  "{title}, {secLabel} 영상, 인스타그램에서 열기": "{title}、{secLabel}の動画、Instagramで開く",
- "{title}, 인스타그램에서 열기": "{title}、Instagramで開く",
+ "인스타그램에서 열기": "Instagramで開く",
  "영상 · {secLabel}": "動画 · {secLabel}",
  "{n}, {part}, {length}종목": "{n}、{part}、{length}種目",
  "불러오는 중": "読み込み中",

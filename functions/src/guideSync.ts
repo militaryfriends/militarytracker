@@ -10,7 +10,8 @@
  * 토큰: 비밀값 IG_GRAPH_TOKEN 하나. 대표가 메타에서 '만료 없음'으로 만들어 직접 넣는다(firebase functions:secrets:set).
  *  만료가 없으니 갱신 코드도 없다. 비밀번호 · 권한이 바뀌어 토큰이 죽으면 serverConfig/guideSync 에 남고, 앱 목록은 마지막 상태로 남는다.
  *
- * 한 편만 빼기: 그 문서에 skip(글자 배열) 칸을 만들어 릴스 코드를 적는다 — 배포 없이 다음 번에 빠진다. 저절로 빠진 편과 까닭은 left 에 남는다.
+ * 한 편만 빼거나 넣기: 그 문서에 skip(빼기) · add(넣기) 칸(글자 배열)을 만들어 릴스 코드를 적는다 — 배포 없이 다음 번에 바뀐다.
+ *  add 는 연동 전에 올린 편이나 저절로 빠진 편을 싣고 싶을 때. 저절로 빠진 편과 까닭은 left 에 남는다.
  *
  * 켜는 순서: ① 비밀값 넣기 → ② 아래 ON 을 true 로 → ③ 함수 배포.
  *  순서가 바뀌면 안 된다: 없는 비밀값을 선언한 채 배포하면 이 함수만이 아니라 함수 배포 전체가 멈춘다. 그래서 꺼져 있을 때는 선언하지 않는다.
@@ -26,13 +27,14 @@ import { coverPath, FEED_PATH, IgError, readMedia, redact, runSync, type Feed, t
 const ON: boolean = false;
 
 const BUCKET = 'military-tracker-96bdd';
-/** 마지막 실행 기록 + 빼기로 한 편(skip) — 규칙상 관리자만 읽는다 */
+/** 마지막 실행 기록 + 손으로 적는 skip · add — 규칙상 관리자만 읽는다 */
 const STATUS = 'serverConfig/guideSync';
 /** 죽은 토큰으로는 이 간격으로만 다시 불러 본다(메타 문서: 토큰이 안 되면 되풀이해 부르지 말 것) */
 const DEAD_RETRY_MS = 6 * 3600_000;
 const COVER_MAX = 5 * 1024 * 1024;
 
 const isMissing = (e: unknown): boolean => (e as { code?: unknown } | null)?.code === 404;
+const codes = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
 
 function ioFor(token: string): SyncIo {
   const bucket = getStorage().bucket(BUCKET);
@@ -79,12 +81,12 @@ async function tick(token: string): Promise<void> {
   const status = db.doc(STATUS);
   // 토큰이 바뀌었는지만 알면 된다 — 값이 아니라 지문을 남긴다
   const key = createHash('sha256').update(token).digest('hex').slice(0, 12);
-  const last = (await status.get()).data() as { deadKey?: string; failedAt?: string; skip?: unknown } | undefined;
+  const last = (await status.get()).data() as { deadKey?: string; failedAt?: string; skip?: unknown; add?: unknown } | undefined;
   if (last?.deadKey === key && Date.now() - Date.parse(last.failedAt ?? '') < DEAD_RETRY_MS) return;
 
   const at = new Date().toISOString();
   try {
-    const r = await runSync(ioFor(token), Array.isArray(last?.skip) ? last.skip : []);
+    const r = await runSync(ioFor(token), codes(last?.skip), codes(last?.add));
     await status.set({ ok: true, okAt: at, posts: r.posts, guides: r.guides, waiting: r.waiting, left: r.left, error: null, deadKey: null }, { merge: true });
     if (r.changed || r.waiting.length) logger.info('guideSync', { ...r });
   } catch (e) {

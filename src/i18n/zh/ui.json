@@ -1340,7 +1340,7 @@
  "{name} 끝에 붙어 있어요": "已加在{name}末尾",
  "{v}에 붙이기": "加到{v}",
  "{title}, {secLabel} 영상, 인스타그램에서 열기": "{title}，{secLabel}视频，在Instagram中打开",
- "{title}, 인스타그램에서 열기": "{title}，在Instagram中打开",
+ "인스타그램에서 열기": "在Instagram中打开",
  "영상 · {secLabel}": "视频 · {secLabel}",
  "{n}, {part}, {length}종목": "{n}，{part}，{length}个动作",
  "불러오는 중": "加载中",

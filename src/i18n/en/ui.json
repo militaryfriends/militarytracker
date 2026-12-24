@@ -1340,7 +1340,7 @@
  "{name} 끝에 붙어 있어요": "Attached to the end of {name}",
  "{v}에 붙이기": "Add to {v}",
  "{title}, {secLabel} 영상, 인스타그램에서 열기": "{title}, {secLabel} video, open on Instagram",
- "{title}, 인스타그램에서 열기": "{title}, open on Instagram",
+ "인스타그램에서 열기": "open on Instagram",
  "영상 · {secLabel}": "Video · {secLabel}",
  "{n}, {part}, {length}종목": "{n}, {part}, {length} exercises",
  "불러오는 중": "Loading",

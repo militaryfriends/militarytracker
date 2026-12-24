@@ -3,7 +3,7 @@
  *
  * 인스타에 올린 릴스는 따로 표시하지 않아도 앱 '오늘의 팁'에 실린다(2026-12-24 대표 "굳이 해시태그 안붙여도").
  *  · 여기서는 실을 편과 글만 정한다. 누구에게 언제 보일지는 앱이 그 사람의 오늘 운동을 보고 고른다(src/utils/guidePick.ts).
- *  · 저절로 빠지는 편은 whyNot 에 있다(광고 · 가많실 · 남의 음원). 그 밖에 빼고 싶은 편은 Firestore serverConfig/guideSync 의 skip 에 코드를 적는다.
+ *  · 저절로 빠지는 편은 whyNot 에 있다(광고 · 가많실 · 앱 홍보 · 남의 음원). 그 밖에 빼거나 넣고 싶은 편은 Firestore serverConfig/guideSync 의 skip · add 에 코드를 적는다.
  *  · 글은 캡션 그대로 쓴다. 자르기만 하고 지어내지 않는다.
  *  · 매번 최근 게시물에서 목록을 처음부터 다시 만든다 — 지운 게시물은 다음 번에 저절로 빠진다.
  *
@@ -36,7 +36,7 @@ export const PAST: readonly string[] = [
   'DgZ8JAfhidh', // 12-01 페이스풀
   'DgZn2oONYNv', // 12-01 한쪽만 꽂은 레그프레스
   'DgW00LxguLj', // 11-30 후면 어깨
-  // 정보형 — 오늘 운동에 맞는 편이 없을 때 보인다(2026-12-24 대표 "크레아틴 먹으면 어떻게 될까 같은 정보형")
+  // 정보 편(2026-12-24 대표 "크레아틴 먹으면 어떻게 될까 같은 정보형") — 오늘 운동에 맞는 편이 없을 때 보인다. 하는 다리 · 종아리 쥐 · 다리 떨기는 하체 날에도 보인다
   'DhNGyuthPLA', // 12-21 벤치 100kg 상위 몇 %
   'DhFZCcehneo', // 12-18 마른 비만
   'Dg1lOM5ghYt', // 12-12 하는 다리와 안 하는 다리
@@ -165,24 +165,27 @@ const secondLine = (lines: string[]): string => (lines[1] && !LIST_LINE.test(lin
 /**
  * 해시태그 → 부위. 앱이 오늘 운동 부위와 맞출 때 쓰는 말(src/data/guides.ts tags)과 같게 적는다.
  * 실제 캡션은 #가슴 보다 #가슴운동 · #하체루틴 처럼 쓴다. 종목 이름(#벤치프레스)은 부위로 치지 않는다 — 종목은 keysOf 로 따로 맞춘다.
+ * '#홈트'는 맨몸이 아니다 — 덤벨 편(12/06 상완근)에도 붙었다.
  */
 const PARTS: readonly (readonly [string, RegExp])[] = [
   ['가슴', /가슴|흉근/],
   ['등', /^등(?:$|운동|루틴|근육|두께|넓이|스트레칭)|광배|승모/],
   ['하체', /하체|허벅지|엉덩이|둔근|햄스트링|종아리/],
-  ['어깨', /어깨|삼각근/],
+  ['어깨', /어깨(?!너비)|삼각근/],
   ['이두', /이두/],
   ['삼두', /삼두/],
   ['코어', /^코어|복근/],
-  ['맨몸', /맨몸|홈트/],
+  ['맨몸', /맨몸/],
   ['전신', /^전신/],
   ['스트레칭', /스트레칭|^(?:자세교정|거북목)/],
 ];
 
-export function partsOf(hashtags: readonly string[]): string[] {
-  const out = PARTS.filter(([, re]) => hashtags.some((h) => re.test(h))).map(([part]) => part);
+/** 해시태그가 없거나 어느 편에나 붙는 말뿐이면 제목에서도 찾는다(제목에 나온 종목은 앱이 알아본다 — src/utils/guidePick.ts) */
+export function partsOf(hashtags: readonly string[], title = ''): string[] {
+  const words = hashtags.every((h) => COMMON.test(h)) ? [...hashtags, title.replace(/\s/g, '')] : hashtags;
+  const out = PARTS.filter(([, re]) => words.some((h) => re.test(h))).map(([part]) => part);
   // '#팔운동'은 이두인지 삼두인지 모른다 — 둘 다 안 적혀 있을 때만 양쪽으로 본다
-  if (!out.includes('이두') && !out.includes('삼두') && hashtags.some((h) => /^팔(?:운동|루틴)/.test(h))) out.push('이두', '삼두');
+  if (!out.includes('이두') && !out.includes('삼두') && words.some((h) => /^팔(?:운동|루틴)/.test(h))) out.push('이두', '삼두');
   // 위아래를 다 적은 편('같은 근육 매일')은 한 부위 이야기가 아니다
   const both = out.includes('하체') && out.some((p) => UPPER.includes(p));
   const parts = both ? out.filter((p) => p !== '하체' && !UPPER.includes(p)) : out;
@@ -190,8 +193,8 @@ export function partsOf(hashtags: readonly string[]): string[] {
 }
 const UPPER = ['가슴', '등', '어깨', '이두', '삼두'];
 
-/** 계정 · 앱 이름은 내용이 아니다 */
-const BRAND = /^(?:밀리터리|밀터프)/;
+/** 계정 · 앱 이름과 어느 편에나 붙는 말 — 앞의 세 자리를 차지하지 않게 먼저 뺀다('#밀리터리프레스'는 종목이다) */
+const COMMON = /^(?:밀리터리(?:프렌즈|트래커)|밀터프|헬스|헬린|운동|근력운동|웨이트|맨몸운동|홈트|오운완|건강|\d+일)/;
 /** 여러 종목에 두루 들어가는 말 — 어느 종목 이야기인지 가리키지 못한다. 클라이머(암벽 타는 사람)는 '마운틴클라이머'에 걸린다 */
 const VAGUE = /^(?:덤벨|바벨|케이블|머신|밴드|맨몸|프레스|레이즈|플라이|로우|컬|인클라인|디클라인|그립|푸시|레그|힙|클라이머)$/;
 
@@ -200,7 +203,7 @@ const VAGUE = /^(?:덤벨|바벨|케이블|머신|밴드|맨몸|프레스|레이
  * 캡션에는 중요한 말부터 적으므로 앞의 세 개만 본다. 뒤쪽은 묻어 가는 말이 많다(클라이머 대결 편의 다섯 번째 '#벤치프레스').
  */
 export const keysOf = (hashtags: readonly string[]): string[] =>
-  hashtags.filter((h) => !BRAND.test(h)).slice(0, 3).filter((h) => h.length > 1 && !VAGUE.test(h));
+  hashtags.filter((h) => !COMMON.test(h)).slice(0, 3).filter((h) => h.length > 1 && !VAGUE.test(h));
 
 // ─── 고르기 ───────────────────────────────────────────────────────────────
 
@@ -240,24 +243,34 @@ const isoOf = (t?: string): string => {
 /** 릴스인가 — media_product_type 이 안 오면 영상은 릴스로 본다 */
 const isReel = (m: IgMedia): boolean => m.media_type === 'VIDEO' && (m.media_product_type ?? 'REELS') === 'REELS';
 
-/** 돈을 받은 글에 반드시 붙는 표시 */
-const AD = /#광고|[[(]광고[\])]|유료\s?광고|협찬|#공구/;
-/** Twice 영상을 이어 붙인 시리즈 — 게시한 캡션이 늘 이 말이었다 */
-const MISTAKES = /가많실|가장 많이 하는 실수/;
+/** 돈 · 물건을 받은 글에 붙는 표시 */
+const AD = /#광고|[[(]\s*광고\s*[\])]|^\s*광고\s*[|ㅣ/:·\-–—]|유료\s?광고|협찬|#공구|(?:제품|상품|원고료|수수료)\S{0,3}\s*(?:무상으로\s*)?제공(?!하|되|합|됩)|파트너스|#(?:ad|sponsored)\b/im;
+/** '#광고아님' · '협찬 아니고'는 그 표시가 아니다 */
+const NOT_AD = /(?:광고|협찬)(?:이|가|은|는)?\s*(?:아님|아니|아닙|없)/g;
+/** Twice 영상을 이어 붙인 시리즈 — 게시한 캡션이 늘 '헬스장에서 가장 많이 하는 실수들 입니다' 였다. 새 편의 '가장 많이 하는 실수, 팔꿈치예요'는 다르다 */
+const MISTAKES = /가많실|많이\s*하는\s*실수들?\s*입니다/;
+/** 제목 · 한 줄이 앱 이야기인 편 — 이미 앱을 쓰는 사람에게 앱 광고를 띄우지 않는다. 본문 끝의 출시 안내는 어느 편에나 있어 보지 않는다 */
+const APP = /(?:^|[^가-힣])앱(?!도미널)|어플|밀리터리\s?트래커/;
 
 /** 연동 뒤에 올린 릴스를 싣지 않는 까닭(실으면 빈 글자). noUrl = 다른 영상에는 오는 영상 주소가 이 편에만 없다 */
-function whyNot(caption: string, title: string, noUrl: boolean): string {
+function whyNot(caption: string, title: string, hook: string, noUrl: boolean): string {
   if (!title) return '글 없음';
-  if (AD.test(caption)) return '광고';
+  if (AD.test(caption.replace(NOT_AD, ''))) return '광고';
   if (MISTAKES.test(caption)) return '가많실';
+  if (APP.test(title) || APP.test(hook)) return '앱 홍보';
   if (noUrl) return '남의 음원';
   return '';
 }
 
 export type Candidate = Omit<FeedItem, 'cover'> & { thumb: string };
 
-/** 실을 편(최신 먼저, 같은 코드는 한 번만)과, 연동 뒤에 올렸는데 싣지 않은 편 — "왜 안 떠?"에 답할 수 있게 까닭을 남긴다 */
-export function selectGuides(media: readonly IgMedia[], skip: readonly string[] = []): { guides: Candidate[]; left: string[] } {
+/**
+ * 실을 편(최신 먼저, 같은 코드는 한 번만)과, 연동 뒤에 올렸는데 싣지 않은 편 — "왜 안 떠?"에 답할 수 있게 까닭을 남긴다.
+ * skip = 빼기로 한 편, add = 넣기로 한 편(연동 전에 올렸거나 위 규칙에 걸린 편). 둘 다 적혀 있으면 뺀다.
+ */
+export function selectGuides(
+  media: readonly IgMedia[], skip: readonly string[] = [], add: readonly string[] = [],
+): { guides: Candidate[]; left: string[] } {
   // 토큰 권한에 따라 영상 주소가 하나도 안 올 수도 있다 — 그때는 음원으로 가르지 않는다
   const urls = media.some((m) => m.media_type === 'VIDEO' && m.media_url);
   const seen = new Set<string>();
@@ -266,17 +279,18 @@ export function selectGuides(media: readonly IgMedia[], skip: readonly string[] 
   for (const m of media) {
     const ig = codeOf(m);
     const at = isoOf(m.timestamp);
-    if (!ig || !at || seen.has(ig) || !isReel(m) || (at < SINCE && !PAST.includes(ig))) continue;
+    const chosen = PAST.includes(ig) || add.includes(ig);
+    if (!ig || !at || seen.has(ig) || !isReel(m) || (at < SINCE && !chosen)) continue;
     seen.add(ig);
     const caption = m.caption ?? '';
     const { title, hook } = titleOf(caption);
-    const why = skip.includes(ig) ? 'skip' : PAST.includes(ig) && title ? '' : whyNot(caption, title, urls && !m.media_url);
+    const why = skip.includes(ig) ? 'skip' : chosen && title ? '' : whyNot(caption, title, hook, urls && !m.media_url);
     if (why) {
       left.push(`${ig} ${why}`);
       continue;
     }
     const hashtags = hashtagsOf(caption);
-    guides.push({ ig, title, hook, tags: partsOf(hashtags), keys: keysOf(hashtags), at, thumb: m.thumbnail_url ?? '' });
+    guides.push({ ig, title, hook, tags: partsOf(hashtags, title), keys: keysOf(hashtags), at, thumb: m.thumbnail_url ?? '' });
   }
   return { guides: guides.sort((a, b) => b.at.localeCompare(a.at)), left };
 }
@@ -318,8 +332,8 @@ export interface SyncResult {
   removed: string[];
 }
 
-/** skip = 빼기로 한 편(릴스 코드) */
-export async function runSync(io: SyncIo, skip: readonly string[] = []): Promise<SyncResult> {
+/** skip = 빼기로 한 편, add = 넣기로 한 편(릴스 코드) */
+export async function runSync(io: SyncIo, skip: readonly string[] = [], add: readonly string[] = []): Promise<SyncResult> {
   const media = await io.media();
   // 이미 릴스가 올라가 있는 계정이다. 게시물이나 캡션이 하나도 안 오면 권한 · 응답 문제다 — 앱 목록을 비우지 않고 멈춘다
   if (!media.length) throw new Error('게시물이 하나도 오지 않았다 — 목록은 그대로 둔다');
@@ -329,7 +343,7 @@ export async function runSync(io: SyncIo, skip: readonly string[] = []): Promise
   const covers = new Map((prev?.items ?? []).map((i) => [i.ig, i.cover]));
   const items: FeedItem[] = [];
   const waiting: string[] = [];
-  const { guides, left } = selectGuides(media, skip);
+  const { guides, left } = selectGuides(media, skip, add);
   for (const { thumb, ...g } of guides) {
     let cover = covers.get(g.ig);
     if (!cover) {

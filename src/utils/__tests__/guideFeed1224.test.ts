@@ -67,6 +67,8 @@ test('팁 연동: 부위는 해시태그에서 — #가슴 도 #가슴운동 도
   assert.deepEqual(parts('#허리스트레칭 #자기전스트레칭'), ['스트레칭']);
   assert.deepEqual(parts('#윗가슴'), ['가슴']);
   assert.deepEqual(parts('#앞허벅지'), ['하체']);
+  // '#홈트'는 덤벨 편에도 붙는다 — 맨몸이 아니다
+  assert.deepEqual(parts('#이두운동 #해머컬 #홈트'), ['이두']);
   // 위아래를 다 적은 편은 한 부위 이야기가 아니다
   assert.deepEqual(parts('#근육통 #하체운동 #가슴운동'), ['상식']);
   assert.deepEqual(parts('#전신운동 #가슴운동 #하체운동'), ['전신']);
@@ -76,11 +78,23 @@ test('팁 연동: 부위는 해시태그에서 — #가슴 도 #가슴운동 도
   assert.deepEqual(parts(''), ['상식']);
 });
 
-test('팁 연동: 무엇에 관한 편인지는 앞의 해시태그 세 개에서 — 계정 이름 · 여러 종목에 두루 들어가는 말은 뺀다', () => {
+test('팁 연동: 해시태그 없이(또는 어느 편에나 붙는 말만 달고) 올리면 부위를 제목에서 찾는다', () => {
+  const parts = (caption: string) => partsOf(hashtagsOf(caption), titleOf(caption).title);
+  assert.deepEqual(parts('월요일 가슴날인데, 벤치프레스에 자리가 없다면?'), ['가슴']);
+  assert.deepEqual(parts('등 운동, 이 순서로 하세요\n#헬스 #오운완'), ['등']);
+  assert.deepEqual(parts('삼두 운동 4가지\n#맨몸운동'), ['삼두', '맨몸']);
+  assert.deepEqual(parts('그립은 어깨너비로 잡으세요'), ['상식']);
+  // 내용을 적은 해시태그가 있으면 그것만 본다
+  assert.deepEqual(parts('가슴이 두근거릴 때 커피를 마시면?\n#카페인 #커피'), ['상식']);
+});
+
+test('팁 연동: 무엇에 관한 편인지는 앞의 해시태그 세 개에서 — 계정 이름 · 어느 편에나 붙는 말은 세지 않는다', () => {
   const keys = (caption: string) => keysOf(hashtagsOf(caption));
   assert.deepEqual(keys(BENCH), ['벤치프레스', '가슴운동']);
-  assert.deepEqual(keys(DIAMOND), ['다이아몬드푸시업', '푸시업', '맨몸운동']);
-  assert.deepEqual(keys('#밀리터리프렌즈 #밀터프 #스쿼트'), ['스쿼트']);
+  assert.deepEqual(keys(DIAMOND), ['다이아몬드푸시업', '푸시업', '삼두운동']);
+  assert.deepEqual(keys('#밀리터리프렌즈 #밀터프 #헬스 #운동 #오운완 #30일챌린지 #스쿼트'), ['스쿼트']);
+  assert.deepEqual(keys('#밀리터리프레스 #어깨운동'), ['밀리터리프레스', '어깨운동']); // 계정 이름이 아니라 종목
+  assert.deepEqual(keys('#헬스 #운동 #홈트'), []);
   assert.deepEqual(keys('#덤벨 #등 #레그익스텐션'), ['레그익스텐션']);
   // 뒤쪽에 묻어 가는 종목은 그 편의 주제가 아니다. 암벽 타는 클라이머는 '마운틴클라이머'가 아니다
   assert.deepEqual(keys('#클라이머 #체조 #보디빌더 #맨몸운동 #벤치프레스'), ['체조', '보디빌더']);
@@ -102,7 +116,7 @@ test('팁 연동: 올린 릴스는 표시 없이 저절로 — 최신 먼저, �
   assert.deepEqual(guides.map((g) => g.ig), ['AAAAAAAAAA3', 'AAAAAAAAAA2', 'AAAAAAAAAA1']);
   assert.deepEqual(guides[0], {
     ig: 'AAAAAAAAAA3', title: '다이아몬드 푸시업, 매일 30일 하면 어떻게 될까요?', hook: '힌트는 팔꿈치예요.', tags: ['삼두', '맨몸'],
-    keys: ['다이아몬드푸시업', '푸시업', '맨몸운동'], at: '2026-12-28T09:05:00.000Z', thumb: 'https://example.test/AAAAAAAAAA3.jpg',
+    keys: ['다이아몬드푸시업', '푸시업', '삼두운동'], at: '2026-12-28T09:05:00.000Z', thumb: 'https://example.test/AAAAAAAAAA3.jpg',
   });
   assert.deepEqual(left, ['AAAAAAAAAA6 글 없음', 'AAAAAAAAAA7 글 없음']);
 });
@@ -129,6 +143,19 @@ test('팁 연동: 광고 · 가많실 · 남의 음원은 저절로 빠지고 �
   assert.deepEqual(left, ['BBBBBBBBBB2 광고', 'BBBBBBBBBB3 광고', 'BBBBBBBBBB4 가많실', 'BBBBBBBBBB5 남의 음원']);
   // 영상 주소가 하나도 안 오면 권한 탓이다 — 음원으로 가르지 않는다
   assert.equal(selectGuides([post('BBBBBBBBBB1', '2026-12-26', BENCH), post('BBBBBBBBBB5', '2026-12-26', BENCH)]).guides.length, 2);
+});
+
+test('팁 연동: 광고 · 시리즈 · 앱 홍보를 가르는 글', () => {
+  const why = (caption: string) => selectGuides([post('BBBBBBBBBB1', '2026-12-26', caption)]).left[0]?.slice(12) ?? '';
+  for (const c of ['광고 | OO 프로틴', '( 광고 ) 새 스트랩', '새 스트랩 써 봤어요\n#제품제공', '새 스트랩\n업체에서 제품을 무상으로 제공받았어요', '유료 광고 포함\n새 음료',
+    '새 음료\n#단백질 #ad', '스트랩 추천\n쿠팡 파트너스 활동으로 수수료를 받아요', '새 스트랩\n#협찬']) assert.equal(why(c), '광고', c);
+  for (const c of ['내돈내산 후기예요\n#광고아님', '협찬 아니고 직접 샀어요', '광고 없이 말할게요', '시중 제품이 제공하는 단백질은 몇 g일까요?', '아침 공복 운동\n#address',
+    '페이스풀에서 가장 많이 하는 실수, 팔꿈치 높이예요.', '앱도미널 크런치 자세']) assert.equal(why(c), '', c);
+  assert.equal(why('헬스장에서 가장 많이 하는 실수들 입니다💪'), '가많실');
+  // 앱을 이미 쓰는 사람에게 앱 광고를 띄우지 않는다. 본문 끝의 출시 안내는 어느 편에나 있다
+  assert.equal(why('멸치 키우기 🐟→💪\n놀림받던 멸치가 앱에서 지금 내 몸을 3D로 봤어요.'), '앱 홍보');
+  assert.equal(why('밀리터리트래커, 1월 1일 나옵니다'), '앱 홍보');
+  assert.equal(why(`${BENCH}\n\n밀리터리트래커 · 1월 1일 출시 · 신청은 프로필 링크`), '');
 });
 
 test('팁 연동: shortcode · media_product_type 이 안 와도 싣는다', () => {
@@ -286,6 +313,16 @@ test('팁 연동: 빼기로 한 편(skip)은 새 편도 앱에 묶인 편도 빠
   const media = [post('LLLLLLLLLL1', '2027-02-24', DIAMOND), post('KKKKKKKKKK1', '2027-01-28', BENCH), post('KKKKKKKKKK2', '2027-01-10', POTATO)];
   assert.deepEqual(merged(await feedOf(media, ['LLLLLLLLLL1', 'KKKKKKKKKK1'])).map((g) => g.ig), ['KKKKKKKKKK2']);
   assert.deepEqual(selectGuides(media, ['LLLLLLLLLL1']).left, ['LLLLLLLLLL1 skip']);
+});
+
+test('팁 연동: 넣기로 한 편(add)은 연동 전에 올렸거나 저절로 빠지는 편이라도 싣는다 — skip 이 이긴다', () => {
+  const media = [post('NNNNNNNNNN1', '2026-12-26', `${BENCH} #협찬`), post('NNNNNNNNNN2', '2026-11-02', DIAMOND), post('NNNNNNNNNN3', '2026-12-26', '#가슴운동')];
+  const codes = media.map((m) => m.shortcode!);
+  assert.deepEqual(selectGuides(media).guides, []);
+  const { guides, left } = selectGuides(media, [], codes);
+  assert.deepEqual(guides.map((g) => g.ig), ['NNNNNNNNNN1', 'NNNNNNNNNN2']);
+  assert.deepEqual(left, ['NNNNNNNNNN3 글 없음']); // 제목으로 쓸 글이 없으면 실을 수 없다
+  assert.deepEqual(selectGuides(media, codes, codes).guides, []);
 });
 
 test('팁 연동(앱): 깨진 목록은 버리고, 이상한 편은 그 편만 뺀다', () => {

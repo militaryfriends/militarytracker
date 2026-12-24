@@ -18,7 +18,7 @@ import { useRouter } from 'expo-router';
 import { ThemeToggle, colors, themed, useThemeMode } from '../../src/theme';
 import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
-import { TodayTip } from '../../src/components/TodayTip';
+import { TodayTip, useTipInView } from '../../src/components/TodayTip';
 import { doneIds } from '../../src/utils/guidePick';
 import { CARDIO_DAY_IDX } from '../../src/data/cardio';
 import { cardioRec, cardioStrategy } from '../../src/utils/cardioRec';
@@ -43,6 +43,7 @@ export default function HomeScreen() {
   const router = useRouter();
   const scrollRef = useRef<ScrollViewInstance>(null);
   const todayY = useRef(0);
+  const tipView = useTipInView();
   const plan = useAppStore((s) => s.plan);
   const profile = useAppStore((s) => s.profile);
   const logs = useAppStore((s) => s.logs);
@@ -147,6 +148,8 @@ export default function HomeScreen() {
   const tipDone = workoutDone && !dayPicked;
   const tipIds = tipDone ? doneIds(logs, todayStr) : day.ids;
   const strategy = profile ? cardioStrategy(profile, project) : undefined;
+  // 목표를 '근육'으로만 고르고 방식은 안 고른 사람도 증량 중이다(calcBodyStats 와 같은 판정)
+  const phase = strategy ? STRATEGY[strategy].phase : profile?.goal === 'muscle' ? 'gain' : undefined;
   const dateLine = fmtDate(new Date(), { month: 'long', day: 'numeric' });
   // 감량 방식이면 유산소 한 줄(2026-12-05) — 체크 칸 수(2)는 그대로, 보러 가는 줄
   const cRec = cardioRec(profile, project);
@@ -171,7 +174,7 @@ export default function HomeScreen() {
         <ThemeToggle />
       </View>
 
-      <ScrollView ref={scrollRef} style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scrollRef} style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false} {...tipView.scroll}>
         <HomeHero avatarW={Math.round(Math.min(168, (Math.min(width, 480) - 40) * 0.44))} />
         <RemeasureNote />
         <WaitlistNote />
@@ -283,7 +286,7 @@ export default function HomeScreen() {
           <Text style={s.weekNote}>{t('{weekSets}세트{v}{v2} · 기록 보기 ›', { weekSets, v: streakDays > 1 ? t(' · {streakDays}일 연속', { streakDays }) : '', v2: weekDone >= weekGoal ? ' · 이번 주 목표 달성' : '' })}</Text>
         </PressableScale>
 
-        <TodayTip ids={tipIds} done={tipDone} phase={strategy && STRATEGY[strategy].phase} />
+        <TodayTip ids={tipIds} done={tipDone} phase={phase} {...tipView.tip} />
       </ScrollView>
       <TabFade />
       {/* 안내 전에 '오늘 할 일'이 위쪽에 오게 내린다 — 3D 몸 · 카드 아래라 작은 폰에선 화면 밖이었다(12/16) */}

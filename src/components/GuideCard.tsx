@@ -16,18 +16,21 @@ export function GuideCard({ guide, onPress, kicker }: { guide: Guide; onPress: (
   const head = kicker ?? (guide.sec ? t('영상 · {secLabel}', { secLabel: secLabel(guide.sec) }) : '');
   // 자동으로 들어온 편은 제목이 캡션 첫 줄이라 길다 — 뒤가 잘리지 않게 글자를 줄이고 줄을 늘린다
   const long = guide.title.length > 20;
+  // 자동으로 들어온 편(길이가 없다)의 글은 캡션 그대로다 — 사전을 거치면 쉼표 앞뒤로 한쪽만 바뀌어 두 언어가 섞인다
+  const raw = !guide.sec;
+  const name = guide.sec
+    ? t('{title}, {secLabel} 영상, 인스타그램에서 열기', { title: guide.title, secLabel: secLabel(guide.sec) })
+    : `${guide.title}, ${t('인스타그램에서 열기')}`;
   return (
     <PressableScale scaleTo={PRESS_SCALE.card} style={s.card} onPress={onPress} accessibilityRole="link"
-      accessibilityLabel={guide.sec
-        ? t('{title}, {secLabel} 영상, 인스타그램에서 열기', { title: guide.title, secLabel: secLabel(guide.sec) })
-        : t('{title}, 인스타그램에서 열기', { title: guide.title })}>
+      accessibilityLabel={kicker ? `${kicker}, ${name}` : name}>
       <View style={s.poster}>
         <Image source={guide.poster} style={s.posterImg} resizeMode="cover" accessibilityIgnoresInvertColors />
       </View>
       <View style={s.info}>
         {head ? <Text style={s.kicker}>{head}</Text> : null}
-        <Text style={[s.title, long && s.titleLong]} numberOfLines={long ? 4 : 2}>{guide.title}</Text>
-        {guide.hook ? <Text style={s.hook} numberOfLines={2}>{guide.hook}</Text> : null}
+        <Text noTr={raw} style={[s.title, long && s.titleLong]} numberOfLines={long ? 4 : 2}>{guide.title}</Text>
+        {guide.hook ? <Text noTr={raw} style={s.hook} numberOfLines={2}>{guide.hook}</Text> : null}
         <View style={{ flex: 1 }} />
         <View style={s.playRow}>
           <View style={s.play}>

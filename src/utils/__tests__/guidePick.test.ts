@@ -62,6 +62,30 @@ test('오늘의 팁: 종목은 편마다 맨 먼저 적힌 것 하나로 본다'
   assert.equal(pickTip(arm, ex('해머컬'), undefined, NONE, D)?.move, '해머컬');
 });
 
+test('오늘의 팁: 줄여 적은 종목은 부위까지 맞아야 붙는다', () => {
+  const move = (title: string, tags: string[], key: string, ...names: string[]) =>
+    pickTip([tip('x', title, tags, [key])], ex(...names), undefined, NONE, D)?.move;
+  assert.equal(move('벤치 100kg 가는 길', ['가슴'], '벤치', '벤치딥스', '벤치프레스'), '벤치프레스');
+  assert.equal(move('벤치 100kg 가는 길', ['가슴'], '벤치', '벤치딥스'), undefined);
+  assert.equal(move('데드리프트, 허리가 먼저 아프다면', ['등'], '데드', '데드버그', '플랭크'), undefined);
+  // 이름을 다 적었거나 부위를 안 적은 편은 그대로 붙는다
+  assert.equal(move('벤치딥스 내려가는 깊이', ['가슴'], '벤치딥스', '벤치딥스'), '벤치딥스');
+  assert.equal(move('똑같이 100kg 스쿼트', ['상식'], '스쿼트', '바벨 스쿼트'), '바벨 스쿼트');
+});
+
+test('오늘의 팁: 해시태그 없이 올린 편은 제목에 나온 종목으로 맞춘다', () => {
+  const picked = (title: string, ...names: string[]) => pickTip([tip('x', title, ['상식'])], ex(...names), undefined, NONE, D);
+  assert.equal(picked('벤치 프레스, 바를 잡기 전에 절반이 결정됩니다.', '벤치프레스')?.move, '벤치프레스');
+  assert.equal(picked('똑같이 100kg 스쿼트, 키 큰 사람이 더 힘들까요?', '바벨 스쿼트')?.move, '바벨 스쿼트');
+  // 그 종목이 없는 날에는 부위로
+  assert.equal(picked('똑같이 100kg 스쿼트, 키 큰 사람이 더 힘들까요?', '레그컬')?.part, '하체');
+  // 다른 말에 묻은 글자는 종목이 아니다
+  for (const title of ['다리가 왜 이런지 아세요?', '굿모닝, 일어나자마자 물 한 잔', '초보에서 스텝업하는 법']) {
+    assert.deepEqual(picked(title, '런지', '스텝업'), { guide: tip('x', title, ['상식']) }, title);
+  }
+  assert.equal(picked('딥 스쿼트, 무릎에 나쁠까요?', '딥스 (가슴)', '바벨 스쿼트')?.move, '바벨 스쿼트');
+});
+
 test('오늘의 팁: 하루 동안 같은 편, 본 편은 되풀이하지 않고 정보형으로 — 다 봤을 때만 오래된 편으로', () => {
   const bench = ex('벤치프레스');
   const n = dayNumber(D);
@@ -94,6 +118,24 @@ test('오늘의 팁: 방금 올린 릴스가 오늘 운동에 맞으면 바로 �
   assert.equal(id(ex('벤치프레스'), { ...memory, shown: { ...memory.shown, new: dayNumber(D) } }, plus(0, 22), undefined, fresh), 'new');
   const legs = [tip('new', '런지 무릎', ['하체'], ['런지'], at), ...LIST];
   assert.equal(id(ex('벤치프레스'), memory, later, undefined, legs), 'bench');
+});
+
+test('오늘의 팁: 하루에 두 편을 올려도 왔다 갔다 하지 않는다', () => {
+  const at = (hour: number) => new Date(2026, 11, 30, hour).toISOString();
+  const one = [tip('noon', '벤치프레스 발 위치', ['가슴'], ['벤치프레스'], at(12)), ...LIST];
+  const two = [tip('six', '벤치프레스 손목', ['가슴'], ['벤치프레스'], at(18)), ...one];
+  const bench = ex('벤치프레스');
+  const shown: Record<string, number> = { noon: dayNumber(D) };
+  assert.equal(id(bench, { shown, opened: {} }, plus(0, 13), undefined, one), 'noon');
+  assert.equal(id(bench, { shown, opened: {} }, plus(0, 19), undefined, two), 'six');
+  shown.six = dayNumber(D);
+  assert.equal(id(bench, { shown, opened: {} }, plus(0, 20), undefined, two), 'six');
+  // 처음 연 것이 두 편 다 올라온 뒤라면 — 새 편을 본 다음 앞의 편으로 되돌아가지 않는다
+  assert.equal(id(bench, { shown: { six: dayNumber(D) }, opened: {} }, plus(0, 21), undefined, two), 'six');
+});
+
+test('오늘의 팁: 팁 모음에서 이미 열어 본 편은 새 편으로 권하지 않는다', () => {
+  assert.equal(id(ex('벤치프레스'), { shown: {}, opened: { bench: true } }), 'potato');
 });
 
 test('오늘의 팁: 목표와 어긋나는 편 · 요일이 다른 편은 안 고른다', () => {
@@ -134,15 +176,18 @@ test('오늘의 팁: 다 봤으면 안 열어 본 편 중 나온 지 가장 오�
   assert.equal(id(ex('벤치프레스'), { shown, opened }), 'bench');
 });
 
-test('오늘의 팁: 한 달 내내 돌려도 이틀 연속 같은 편이 없다', () => {
+test('오늘의 팁: 두 달 내내 돌려도 이틀 연속 같은 편이 없다 — 한 편만 끝까지 안 눌러도', () => {
   const days = [['벤치프레스', '딥스 (가슴)'], ['바벨로우'], ['바벨 스쿼트']].map((n) => ex(...n));
-  const memory: TipMemory = { shown: {}, opened: {} };
-  let before = '';
-  for (let i = 0; i < 30; i++) {
-    const ig = id(days[i % 3], memory, plus(i))!;
-    assert.notEqual(ig, before, `${i}일째`);
-    memory.shown[ig] = dayNumber(plus(i));
-    before = ig;
+  for (const never of ['', ...LIST.map((g) => g.ig)]) {
+    const memory: TipMemory = { shown: {}, opened: {} };
+    let before = '';
+    for (let i = 0; i < 60; i++) {
+      const ig = id(days[i % 3], memory, plus(i))!;
+      assert.notEqual(ig, before, `${never} ${i}일째`);
+      memory.shown[ig] = dayNumber(plus(i));
+      if (never && ig !== never) memory.opened[ig] = true;
+      before = ig;
+    }
   }
 });
 
