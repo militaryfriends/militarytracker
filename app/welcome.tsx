@@ -304,7 +304,7 @@ function ArtBody({ w, h }: { w: number; h: number }) {
 }
 
 /**
- * 2장 — 식단 탭의 목표 카드와 같은 계산(phaseNutrition). 숫자를 손으로 적지 않는다: 예전 예시(2,150kcal · 130g · 주 -0.4kg)는
+ * 2장 — 하루 목표와 그 숫자가 나온 길. 식단 탭의 목표 카드와 같은 계산(phaseNutrition)이다. 숫자를 손으로 적지 않는다: 예전 예시(2,150kcal · 130g · 주 -0.4kg)는
  * 앱에서 한꺼번에 나올 수 없는 조합이었다(12/25). 6장의 체중(72.4kg)과 같은 사람이다.
  */
 const EX = { sex: 'male', age: 30, heightCm: 175, weightKg: 72.4, days: 4, level: 2 } as const;
@@ -326,7 +326,6 @@ function ArtProject({ w }: { w: number }) {
         <View><Text noTr style={s.big}>{EX_N.proteinG}</Text><Text style={s.unit}>단백질 g</Text></View>
       </View>
       <View style={s.why}>
-        <Text style={s.small}>계산 근거</Text>
         {rows.map(([k, v]) => (
           <View key={k} style={s.rowBetween}>
             <Text noTr style={s.mealName}>{k}</Text>
@@ -468,7 +467,7 @@ const s = StyleSheet.create({
   bigRow: { flexDirection: 'row', gap: 28 },
   big: { fontFamily: FONT.num, fontSize: 40, lineHeight: 44, color: D.ink },
   unit: { fontSize: 12, color: D.muted },
-  why: { borderTopWidth: 1, borderTopColor: D.line, paddingTop: 12, gap: 8 },
+  why: { marginTop: 2, borderTopWidth: 1, borderTopColor: D.line, paddingTop: 12, gap: 8 },
   small: { fontSize: 12.5, color: D.muted },
   setRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 36, paddingHorizontal: 12, borderRadius: 12, backgroundColor: D.panel2 },
   setNow: { backgroundColor: D.red },
@@ -482,7 +481,7 @@ const s = StyleSheet.create({
   mealBox: { flex: 1, minWidth: 0, height: 44, borderRadius: 16, paddingHorizontal: 14, justifyContent: 'center', backgroundColor: D.panel2, borderWidth: 1, borderColor: D.line },
   mealTyped: { fontSize: 15, color: D.ink },
   mealSend: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: D.ink },
-  mealName: { fontSize: 14, color: D.mid },
+  mealName: { flexShrink: 1, fontSize: 14, color: D.mid },
   mealVal: { fontSize: 14, color: D.mid, fontWeight: '600' },
   mealSum: { borderTopWidth: 1, borderTopColor: D.line, paddingTop: 10, gap: 2 },
   est: { paddingHorizontal: 8, height: 22, borderRadius: 11, backgroundColor: D.redSoft, justifyContent: 'center' },
