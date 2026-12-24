@@ -4,7 +4,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { REWARD_DEFAULTS, rewardCheck, rewardConfig, rewardDays, rewardNeed, spacedCount } from '../../../functions/src/rewardPure';
+import { REWARD_DEFAULTS, REWARD_TIERS, rewardCheck, rewardConfig, rewardDays, rewardNeed, spacedCount } from '../../../functions/src/rewardPure';
 
 const DAY = 86_400_000;
 const START = '2026-01-01T00:00:00.000Z';
@@ -24,22 +24,27 @@ test('문서가 없으면 꺼짐 — 기본값은 enabled false', () => {
   assert.equal(c.why, 'off');
 });
 
-test('기간 단위 일수 — 3개월 15일 · 6개월 30일 · 9개월 45일 · 12개월 60일 · 상한 90일', () => {
-  assert.equal(rewardDays(3, ON), 15);
+test('완주 보상 단계 — 6개월 1개월(30일) · 12개월 3개월(90일) · 6개월보다 짧으면 없음 (12/24 클라이언트)', () => {
+  assert.equal(rewardDays(3, ON), 0);
+  assert.equal(rewardDays(5, ON), 0);
   assert.equal(rewardDays(6, ON), 30);
-  assert.equal(rewardDays(9, ON), 45);
-  assert.equal(rewardDays(12, ON), 60);
+  assert.equal(rewardDays(9, ON), 30);
+  assert.equal(rewardDays(11, ON), 30);
+  assert.equal(rewardDays(12, ON), 90);
   assert.equal(rewardDays(24, ON), 90);
-  assert.equal(rewardDays(36, ON), 90);
-  assert.equal(rewardDays(2, ON), 0);
 });
 
-test('설정 문서로 숫자를 바꾼다 — 무조건 30일 · 이상한 값은 기본값', () => {
+test('설정 문서로 숫자를 바꾼다 — 단계표 · 한 달당 · 무조건 30일 · 이상한 값은 기본값', () => {
+  const tiers = rewardConfig({ enabled: true, tiers: { 3: 14, 12: 60, 6: 30 } });
+  assert.deepEqual([3, 6, 9, 12].map((m) => rewardDays(m, tiers)), [14, 30, 30, 60]);
+  assert.deepEqual(rewardConfig({ tiers: { 6: 'x' } }).tiers, REWARD_TIERS);
+  assert.deepEqual(rewardConfig({ tiers: [30, 90] }).tiers, REWARD_TIERS);
   assert.equal(rewardDays(12, rewardConfig({ enabled: true, flatDays: 30 })), 30);
+  assert.equal(rewardDays(3, rewardConfig({ enabled: true, daysPerMonth: 5 })), 15);
   assert.equal(rewardDays(6, rewardConfig({ enabled: true, daysPerMonth: 10 })), 60);
   assert.equal(rewardDays(12, rewardConfig({ enabled: true, daysPerMonth: 10, maxDays: 60 })), 60);
   assert.equal(rewardConfig({ maxDays: 365 }).maxDays, 90);
-  assert.equal(rewardConfig({ daysPerMonth: -3 }).daysPerMonth, 5);
+  assert.equal(rewardConfig({ daysPerMonth: -3 }).daysPerMonth, null);
   assert.equal(rewardConfig({ flatDays: 'x' }).flatDays, null);
 });
 
