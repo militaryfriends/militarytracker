@@ -12,6 +12,8 @@ export const langOf = (x: unknown): Lang => (x === 'en' || x === 'ja' || x === '
 export interface LangKeys {
   CHEST: RegExp; MUSCLE_CTX: RegExp; EMERGENCY: RegExp[]; INJURY: RegExp; DOMS: RegExp; JOINT: RegExp;
   TARGET_FEEL: RegExp; LIFT_CTX: RegExp; AROUND: RegExp; SHARP: RegExp;
+  /** 12/25 — 아프지 않다는 말 · 나았다는 말(g) · 감기 같은 몸 상태 · 그럼 뭘 하나 · 남은 시간 · 먹는 것 질문(intent.ts 같은 이름 참고) */
+  NOT_HURT: RegExp[]; HEALED: RegExp; SICK: RegExp; ASKS_PLAN: RegExp; SHORT: RegExp; FOOD_ASK: RegExp;
   KEYS: Record<'diet' | 'workout' | 'progress' | 'motivation' | 'app', RegExp[]>;
   STRONG: Partial<Record<'diet' | 'workout' | 'progress' | 'motivation' | 'app', RegExp>>;
   SMALLTALK: RegExp; PARTS: [RegExp, string][]; RIGHT: RegExp; LEFT: RegExp;
@@ -36,16 +38,27 @@ export const EN: LangKeys = {
   TARGET_FEEL: /\b(arms?|biceps?|forearms?|traps?|grip)\b.{0,12}\b(burn(s|ing)?|tire[sd]?|fatigue[sd]?|pump(ed)?|give out|gets? tired|feel it|hurt first)/i,
   LIFT_CTX: /pulldown|pull-?downs?|\brows?\b|pull-?ups?|chin-?ups?|\bcurls?\b|\braises?\b|\bpress\b|deadlift|when i|while i|during/i,
   AROUND: /\b(without|except|avoid(ing)?|skip(ping)?|instead of|other than|that doesn'?t use|not using)\b/i,
+  NOT_HURT: [
+    /\b(doesn'?t|does not|don'?t|do not|didn'?t|isn'?t|not|no longer|never) (really )?(hurt(s|ing)?|painful|ache|aching|sore)( (any ?more|now|at all))?/gi,
+    /\b(no|without)( more| any)? (pain|injur\w*)/gi, /\b(pain|injury|swelling)( is| has| was)?( all| totally| completely)? (gone|went away|disappeared|healed)/gi,
+    /\b(avoid(ing)?|prevent(ing|ion)?( of)?|reduce)( an| any| the)?( risk of)? ?(injur\w*|pain|getting hurt)/gi, /\binjury (prevention|risk|free)/gi,
+    /\bjoints?\b(?=.{0,12}(health|food|supplement|mobility))|(good|great|best|bad) for (my |your |the )?joints?/gi,
+  ],
+  HEALED: /\b(doesn'?t|does not|don'?t|do not|isn'?t|no longer) (really )?(hurt(s|ing)?|painful|ache|aching)( (any ?more|now|at all))?|\b(pain|injury|swelling)( is| has| was)?( all| totally| completely)? (gone|went away|disappeared|healed)|\b(is|are|has|have|'s|feels?)( been| all| fully| completely| totally)* (healed|recovered|better now|back to normal|fine now|ok(ay)? now)/gi,
+  SICK: /\b(a cold|the flu|flu|fever|covid|cough(ing)?|headache|migraine|stomach ?ache|diarrhea|nausea|nauseous|hung ?over|hangover|dizzy|lightheaded|period cramps|cramps from my period)\b/i,
+  ASKS_PLAN: /what (should|can|do) i (do|train|work)|what (exercise|workout)s?|which (exercise|workout)s?|(give|make|suggest|recommend).{0,20}(workout|exercise|routine)|swap|change (it|my)/i,
+  SHORT: /\b(only|just)\b.{0,12}\b\d{1,3} ?(min|minutes?|hours?)\b|\bin (under )?\d{1,3} ?(min|minutes?)\b|\b\d{1,3}[- ]?min(ute)? (workout|routine|session)|short on time|quick (workout|session)/i,
+  FOOD_ASK: /\bwhat\b.{0,16}\b(eat|drink|foods?|supplements?)\b|\b(foods?|supplements?)\b.{0,16}\b(good|best|help|recommend)|\bcan i (eat|drink|take)\b/i,
   SHARP: /tingl\w*|numb\w*|swell\w*|swollen|sprain\w*|sharp/i,
   KEYS: {
     progress: [/\b(weight|weigh|scale)\b|gain(ed|ing)? weight|put on weight|\b(gaining|losing|dropping)\b.{0,12}\b(too )?(fast|slow(ly)?|quick(ly)?)\b/i, /plateau|not (losing|dropping|gaining|moving)|stuck|same weight|up and down/i,
       /when will|how long (until|till|before)|reach my goal|to my goal|projection|see (my )?abs/i,
       /lose (weight|fat)|fat loss|cut(ting)?\b|progress|body ?fat|on track|how far|inbody|muscle mass|percent/i, /\b(lost|dropped|gained) \d|belly\b/i, /check[- ]?in/i],
-    diet: [/\beat|\bate\b|diet|calorie|kcal|protein|carb|\bfat\b|meal|appetite|binge|overeat/i,
+    diet: [/\beat|\bate\b|diet|calorie|kcal|protein|carb|\bfat\b|meal|appetite|binge|overeat|\bfoods?\b/i,
       /\brice\b|menu|snack|late-?night|delivery|takeout|eat(ing)? out|dinner party|company dinner|convenience store|cheat|samgyeopsal|pork belly|\bmeat\b|gukbap|water/i,
       /alcohol|drink(ing)?|beer|soju|wine/i, /chicken|ramen|ramyeon|pizza|burger|chips|bread|tteokbokki|soda|coke|coffee|fruit/i,
       /supplement|whey|shake|chicken breast|eggs?\b|sweet potato/i, /breakfast|lunch|dinner/i],
-    workout: [/work ?out|routine|program|split|exercise|training|\btrain\b/i, /\bsets?\b|\breps?\b|weight to lift|how heavy|rpe|1rm/i, /\bform\b|posture|technique/i,
+    workout: [/work ?out|routine|program|split|exercise|training|\btrain\b/i, /\binjur\w*|\b(slept|sleep)\b|under the weather|feel(ing)? (sick|off|weak)|pregnan|postpartum|on my period/i, /\bsets?\b|\breps?\b|weight to lift|how heavy|rpe|1rm/i, /\bform\b|posture|technique/i,
       /squat|bench|deadlift|pull-?up|chin-?up|push-?up|lunge|\brow\b|press|curl|\bdips?\b|plank|lat ?pull|pulldown|hip thrust|pilates|yoga|raise|lateral/i,
       /\bgrip\b|thumbless|straps?\b|momentum|traps|lats|delts?|glutes?|hamstrings?/i,
       /cardio|running|\brun\b|walking|steps|cycling|jump rope|stairs|what (should i|to) (do|train) today/i,

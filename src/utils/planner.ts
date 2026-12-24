@@ -203,6 +203,8 @@ const EASY_SWAP: Record<string, string> = { widepushup: 'kneepushup', pushup: 'k
 const EASY_SKIP = new Set(['pushup', 'widepushup', 'diamondpushup', 'diamondpushuptri', 'declinepushup', 'pikepushup', 'pikepushupsh', 'archerpushup', 'plyopushup', 'spiderpushup', 'hindupushup']);
 /** 쉬운 대체로만 들어가는 종목 — 그 밖의 사람의 빈 칸 채우기에는 쓰지 않는다 */
 const EASY_ONLY = new Set(['kneepushup']);
+/** 저절로 고를 때 이 사람에게 넣지 않는 종목인가 — 오늘만 바꾸기(todayFit)도 같은 규칙을 쓴다 */
+export const easyBlocked = (id: string, easy: boolean): boolean => (easy ? EASY_SKIP.has(id) : EASY_ONLY.has(id));
 
 /** 신경 쓰이는 부위 → 그 부위가 있는 첫 데이에 더할 보조 종목(앞이 우선, 이미 있으면 다음) */
 export const FOCUS_EXTRA: Record<FocusPart, { parts: string[]; gym: string[]; home: string[] }> = {

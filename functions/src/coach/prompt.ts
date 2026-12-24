@@ -20,7 +20,7 @@ import { FOOD_FACTS } from './facts';
 import type { Intent } from './intent';
 import type { Focus } from './signals';
 
-export const PROMPT_VERSION = 'coach-2026-12-16-tone';
+export const PROMPT_VERSION = 'coach-2026-12-25-today';
 /** 답의 첫 글자들 — 모델이 이어 쓴다. 파싱할 때 앞에 다시 붙인다. */
 export const PREFILL = '{"next":"';
 /** JSON 한 줄 뒤에 붙는 군더더기(닫는 태그 흉내 · 두 번째 답)를 끊는다. 공백만으로 된 값은 API 가 거부한다 */
@@ -47,6 +47,8 @@ const INPUTS = `<inputs>
 - <allow_warning> 이 질문에는 warning 을 쓴다. 태그 안의 말이 ○○ 자리다.
 - <step> 서버가 정한, 지금 회원에게 맞는 아주 작은 행동. 의욕 질문의 next 는 이것이다(말만 다듬는다).
 - <injury> 회원이 아픈 곳을 말했다. 그 부위를 쓰는 종목은 넣지 않는다.
+- <today> 앱이 알려 준 오늘 상태 — 회원이 앱의 '운동 조절' 에서 고른 아픈 곳 · 쓸 수 있는 시간 · 컨디션, 바꾼 종목, 오늘 할 종목, 하는 중인 운동, 오늘 종목별 휴식. 오늘 운동은 <data> 의 플랜이 아니라 여기 '오늘 할 종목' 이 맞다 — 여기서 바꾸거나 뺀 종목을 다시 시키지 않는다. <memory> 와 다르면 <today> 가 맞다.
+- <healed> 회원이 이번에 다 나았다고 한 부위. 그 부위 종목을 다시 해도 된다 — 다만 첫날은 가벼운 무게로 두 세트부터, 같은 통증이 오면 그 종목만 멈춘다.
 - <data> 앱 엔진이 계산한 회원 정보(목표 칼로리 · 환경 · 플랜 등).
 - <memory> 회원이 예전 대화에서 자기에 대해 직접 말한 사실(번호 · 적은 날). 이 질문과 닿는 것만 쓰고, 닿지 않으면 꺼내지 않는다("기억하기로는" 같은 말도 하지 않는다). 닿는다는 것은 그 사실 때문에 이번 답이 실제로 달라질 때뿐이다 — 아픈 곳은 운동 종목 · 동작을 고를 때만, 못 먹는 음식 · 입맛은 음식을 고를 때만 쓴다. 음식 질문의 이유로 아픈 곳을 대지 않고, 운동 질문의 이유로 입맛을 대지 않는다. 아픈 곳이 있으면 회원이 나았다고 하기 전까지 그 부위에 힘이 실리는 종목은 넣지 않는다. 오래된 일(적은 날이 한참 전)은 지금도 그런지 단정하지 않는다.
 - <question> 회원이 방금 한 말.
@@ -242,6 +244,7 @@ const WORKOUT = [`<guide>
 - 자세 질문: 핵심 두세 가지를 문장으로 잇고, 운동 탭 맨 위 '종목과 자세' 의 영상을 한 마디로 안내한다. next 는 그것을 확인하는 가벼운 세트 하나.
 - 근육통(알 배김)은 정상이다 — 그 부위는 쉬고 다른 부위를 하면 된다. '마지막 운동: 어제/오늘' 이면 오늘 또 시키지 않아도 된다.
 - <injury> 가 있으면 아픈 부위를 쓰는 종목을 전부 빼고 다른 부위로 오늘 운동을 짠다. 아픈 곳이 <memory> 에만 있으면 그 줄의 부위 · 동작을 빼고, "나중에 넣자" 고도 하지 않는다(회원이 나았다고 할 때까지).
+- <today> 가 있고 오늘 운동을 바꿔야 하면(아픈 곳 · 시간 부족 · 무거운 컨디션) 앱이 직접 바꿔 준다: next 를 "'운동 조절' 에서 무릎을 고르고 '이대로 하기'" 처럼 그 버튼으로 준다. 버튼 자리는 오늘 탭 · 운동 탭의 오늘 할 운동 아래, 운동 중에는 맨 위 종목 이름이다. 고를 수 있는 아픈 곳은 목 · 어깨 · 팔꿈치 · 손목 · 허리 · 고관절 · 무릎 · 발목이다. 나았다고 하면 같은 곳에서 끄라고 한다. text 에는 무엇이 왜 바뀌는지 한두 문장으로 쓴다. 이미 골라 둔 것이면 그대로 하면 된다고 한다. <today> 가 없으면 '운동 조절' 을 꺼내지 않는다.
 - 칼로리 · 체중 · 지난 출석 이야기는 꺼내지 않는다.
 - 밀터프 기준: 무게는 "통제 가능한 무게" 가 기준이다(<know> 참고). 무게를 올릴지 묻거나 반동 · 자세 무너짐 · 다른 부위가 먼저 써진다고 하면 통제를 먼저 말한다. 당기는 종목의 그립은 썸리스, 미는 바벨 종목은 풀그립.
 </guide>`,
@@ -679,6 +682,10 @@ export function buildTurn(o: {
   memory?: string;
   /** 말투 한 줄(coach/tone.toneBlock) — 기본 말투면 없음 */
   tone?: string | null;
+  /** 앱이 보낸 오늘 상태(coach/today.todayText) */
+  today?: string[];
+  /** 이번에 다 나았다고 한 부위(intent.healedIn) — 부위 없이 말했으면 빈 배열 */
+  healed?: string[];
 }): string {
   const data = sliceData(o.intent, o.data);
   return [
@@ -697,6 +704,8 @@ export function buildTurn(o: {
     ...(o.know?.length ? [`<know>\n${o.know.map((k) => `- ${k}`).join('\n')}\n</know>`] : []),
     ...(o.step ? [`<step>${o.step}</step>`] : []),
     ...(o.warn ? [`<allow_warning>${o.warn}</allow_warning>`] : []),
+    ...(o.healed ? [`<healed>${o.healed.length ? o.healed.join(' · ') : '방금까지 아프다고 하던 곳'}</healed>`] : []),
+    ...(o.today?.length ? [`<today>\n${o.today.map((x) => `- ${x}`).join('\n')}\n</today>`] : []),
     ...(o.memory ? [`<memory>\n${o.memory.replace(/<\/?memory>/g, '')}\n</memory>`] : []),
     ...(data ? [`<data>\n${data}\n</data>`] : []),
     ...(o.lang === 'en' ? [LANG_BLOCK_EN] : o.lang === 'ja' ? [LANG_BLOCK_JA] : o.lang === 'zh' ? [LANG_BLOCK_ZH] : []),

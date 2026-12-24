@@ -87,5 +87,6 @@ test('처방 · 저장소 · 종목 화면이 권장 휴식을 쓴다 — 상급
   assert.equal((store.match(/recRestOf\(/g) ?? []).length, 2);
   assert.doesNotMatch(store, /exById\([a-zA-Z]+\)\?\.rest/);
   const page = readFileSync('app/exercise/[exerciseId].tsx', 'utf8');
-  assert.match(page, /recRest\(e\)/);
+  assert.match(page, /rx\.rest/);
+  assert.match(readFileSync('src/utils/prescription.ts', 'utf8'), /rest: recRest\(e, level\)/);
 });

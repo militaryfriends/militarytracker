@@ -1,0 +1,174 @@
+/**
+ * 종목마다 어느 관절에 힘이 실리나 · 어떤 움직임인가 (12/25 대표: "운동을 하러 가서 아픈 부위가 있다거나 … 추천 루틴들이 전부 연동되는지").
+ *
+ * 쓰는 곳은 둘뿐이다:
+ *  · 아픈 곳을 고르면 그 관절에 힘이 많이 실리는 종목을 오늘 운동에서 바꾸거나 뺀다(utils/todayFit.ts)
+ *  · 운동 중 종목 교체 목록에서 같은 움직임을 먼저 보여 준다
+ *
+ * 숫자: 2 = 그 관절로 버티거나 움직이는 종목(아프면 뺀다) · 1 = 조금 쓴다(남기되, 바꿀 종목을 고를 때는 뒤로) · 안 적음 = 거의 안 쓴다.
+ * 동작을 보고 정한 우리 규칙이다 — 진단도 처방도 아니다. 헷갈리면 2(빼는 쪽)로 적는다. 코치의 규칙("아픈 부위를 쓰는 종목은 넣지 않는다")과 같은 방향.
+ * 현역 종목은 빠짐없이 여기 있어야 한다(joints.test.ts) — 종목을 더하면 여기도 한 칸.
+ */
+import type { Part } from './exercises';
+import { getLang, t } from '../i18n';
+
+export type Joint = 'neck' | 'shoulder' | 'elbow' | 'wrist' | 'back' | 'hip' | 'knee' | 'ankle';
+
+/** 고르는 순서 — 위에서 아래로 */
+export const JOINTS: readonly Joint[] = ['neck', 'shoulder', 'elbow', 'wrist', 'back', 'hip', 'knee', 'ankle'];
+
+export const JOINT_LABEL: Record<Joint, string> = {
+  neck: '목', shoulder: '어깨', elbow: '팔꿈치', wrist: '손목', back: '허리', hip: '고관절', knee: '무릎', ankle: '발목',
+};
+
+/** 화면에 보일 이름(고른 언어로) — '목'은 사전에 요일(목요일)로 이미 있어 열쇠를 따로 둔다 */
+export const jointName = (j: Joint): string => (j === 'neck' && getLang() !== 'ko' ? t('목(부위)') : t(JOINT_LABEL[j]));
+
+/** 문장에 끼울 이름들 — '무릎, 손목'(영어는 소문자) */
+export const jointWords = (list: readonly Joint[]): string => {
+  const words = list.map(jointName).join(', ');
+  return getLang() === 'en' ? words.toLowerCase() : words;
+};
+
+/** 움직임 묶음 — 같은 묶음이면 기구가 달라도 같은 자리를 대신할 수 있다 */
+export type Pattern =
+  | 'hpush' | 'ipush' | 'dpush' | 'fly' | 'vpush' | 'lateral' | 'front' | 'rear' | 'shrug'
+  | 'vpull' | 'hrow' | 'pullover' | 'hinge' | 'backext'
+  | 'squat' | 'lunge' | 'legext' | 'legcurl' | 'bridge' | 'kickback' | 'abduct' | 'adduct' | 'calf'
+  | 'curl' | 'triext' | 'tripress'
+  | 'absflex' | 'absleg' | 'abshold' | 'absrot';
+
+/** 여러 관절을 함께 쓰는 큰 종목 — 시간이 없는 날 끝까지 남긴다 */
+const BIG: ReadonlySet<Pattern> = new Set<Pattern>(['hpush', 'ipush', 'dpush', 'vpush', 'vpull', 'hrow', 'hinge', 'squat', 'lunge', 'bridge']);
+
+const KEY: Record<string, Joint> = { n: 'neck', s: 'shoulder', e: 'elbow', w: 'wrist', b: 'back', h: 'hip', k: 'knee', a: 'ankle' };
+
+/** [움직임, 관절(글자 + 세기), 종목들] */
+const ROWS: readonly [Pattern, string, string][] = [
+  // ── 가슴 ──
+  ['hpush', 's2 e1 w2 b1', 'pushup kneepushup widepushup archerpushup plyopushup spiderpushup hindupushup'],
+  ['ipush', 's2 e1 w2 b1', 'declinepushup'],
+  ['dpush', 's2 e1 w2 b1', 'inclinepushup'],
+  ['hpush', 's2 e2 w2 b1', 'diamondpushup'],
+  ['hpush', 's2 e1 w2', 'bench smithbench guillotine'],
+  ['hpush', 's2 e1 w1', 'dbbench floorpress squeezepress svend'],
+  ['hpush', 's2 e1', 'chestpressmc'],
+  ['ipush', 's2 e1 w2', 'inclinebench revbench'],
+  ['ipush', 's2 e1 w1', 'incdbpress'],
+  ['ipush', 's2 e1', 'inclinechestpressmc'],
+  ['dpush', 's2 e1 w2', 'declinebench'],
+  ['dpush', 's2 e1 w1', 'decdbpress'],
+  ['dpush', 's2 e2 w2', 'dipschest'],
+  ['fly', 's2 e1', 'dbfly incdbfly crossover lowcablefly highcablefly pecdeck'],
+  // ── 등 ──
+  ['vpull', 's2 e2 w1', 'pullup chinup negativepullup assistedpullup revlatpull'],
+  ['vpull', 's2 e1', 'latpull widelatpull closelatpull onearmlatpull bandedpulldown highrowmc'],
+  ['hrow', 's1 e1 w1 b2', 'bbrow pendlay tbarrow landminerow dbrow'],
+  ['hrow', 's1 e1 b1', 'onearmdbrow cablerow'],
+  ['hrow', 's1 e1', 'chestsupportedrow seatedrowmc'],
+  ['hrow', 's1 e1 w1', 'invertedrow'],
+  ['pullover', 's2 e1', 'straightarmpull cablepullover'],
+  ['hinge', 'b2 h2 k1 w1 s1', 'deadlift rackpull'],
+  ['hinge', 'b2 h2 k1', 'rdl rdlleg'],
+  ['hinge', 'b2 h2 n1', 'goodmorning'],
+  ['hinge', 'b2 h2 k1 a2', 'sldl'],
+  ['backext', 'b2 h1', 'backext'],
+  ['shrug', 'n2 s1', 'shrug seatedshrug'],
+  ['shrug', 'n2 s1 b1', 'bbshrug'],
+  ['rear', 's2', 'facepull facepullsh reversefly reardeltfly cablereardelt inclinereardelt cubanrotation'],
+  ['rear', 's2 b1', 'bentoverraise'],
+  // ── 하체 ──
+  ['squat', 'k2 h2 a2', 'bwsquat'],
+  ['squat', 'k2 h2 a2 b2 s1 w1', 'backsquat'],
+  ['squat', 'k2 h2 a2 b2 s1 w2', 'frontsquat'],
+  ['squat', 'k2 h2 a1 b2 s1', 'boxsquat smithsquat'],
+  ['squat', 'k2 h2 a2 b1 w1', 'goblet'],
+  ['squat', 'k2 h2 a2 b1', 'dbsquat jumpsquat'],
+  ['squat', 'k2 h2 a1 b1', 'sumosquat legpress hacksquat'],
+  ['squat', 'k2 h1 a1', 'wallsit'],
+  ['lunge', 'k2 h2 a2', 'lunge walkinglunge reverselunge sidelunge stepup bulgarian'],
+  ['legext', 'k2', 'legext'],
+  ['legcurl', 'k2', 'legcurl lyinglegcurl seatedlegcurl'],
+  ['bridge', 'h2 k1 b1', 'hipthrust glutebridge'],
+  ['kickback', 'h2 b1', 'glutekickback'],
+  ['abduct', 'h2', 'hipabduction seatedhipabd'],
+  ['adduct', 'h2', 'hipadduction'],
+  ['calf', 'a2', 'calfraise'],
+  ['calf', 'a2 k1', 'seatedcalf'],
+  // ── 어깨 ──
+  ['vpush', 's2 e1 w2 b2 n2', 'ohp militarypress zpress'],
+  ['vpush', 's2 e1 w2 b2 n2 k1', 'pushpress'],
+  ['vpush', 's2 e1 w2 b1 n2', 'bradford behindneckpress'],
+  ['vpush', 's2 e1 w1 b1 n2', 'dbshoulderpress seateddbpress arnold'],
+  ['vpush', 's2 e1 w1 b1 n1', 'landminepress'],
+  ['vpush', 's2 e1 w2 n2', 'smithshoulderpress pikepushup pikepushupsh handstandhold'],
+  ['lateral', 's2 n1', 'latraise cablelatraise onearmlatraise leaninglatraise bandedlatraise scaption sixwayraise'],
+  ['lateral', 's2 e1 w1 n1', 'uprow'],
+  ['front', 's2 n1', 'frontraise platefrontraise cablefrontraise'],
+  // ── 팔 ──
+  ['curl', 'e2 w2', 'bbcurl reversecurl'],
+  ['curl', 'e2 w1', 'dbcurl preachercurl dbpreachercurl concentrationcurl cablecurl spidercurl onearmcablecurl ezcurl machinepreacher'],
+  ['curl', 'e2 w1 s1', 'incdbcurl'],
+  ['curl', 'e2', 'hammercurl cablehammer'],
+  ['triext', 'e2 w1', 'pushdown ropepushdown onearmpushdown'],
+  ['triext', 'e2', 'kickback cablekickback'],
+  ['triext', 'e2 w2', 'revpushdown'],
+  ['triext', 'e2 s2 w1', 'ohext ohropeext onearmohext'],
+  ['triext', 'e2 s1 w1', 'lyingext'],
+  ['triext', 'e2 s1 w2', 'skullcrusher'],
+  ['tripress', 'e2 s2 w2', 'dipstri benchdip closegripbench diamondpushuptri'],
+  ['tripress', 'e2 s2 w1', 'dipmachine'],
+  // ── 복근 ──
+  ['absflex', 'n2 b1', 'crunch'],
+  ['absflex', 'b2 n1 h1', 'cablecrunch abcrunchmc'],
+  ['absflex', 'n2 b2 h2', 'vup declinesitup'],
+  ['absleg', 'b2 h2', 'legraise flutterkick'],
+  ['absleg', 'b1 h1 n1', 'revcrunch'],
+  ['absleg', 'b1 h2', 'seatedknee'],
+  ['absleg', 's2 e1 w1 b1 h2', 'hanginglegraise hangingkneeraise'],
+  ['absleg', 's1 e1 b1 h2', 'captainschair'],
+  ['abshold', 's1 b1', 'plank'],
+  ['abshold', 's2 b1', 'sideplank'],
+  ['abshold', 'h1', 'deadbug'],
+  ['abshold', 'b2 n1 h1', 'hollowhold'],
+  ['abshold', 'b1', 'pallofpress'],
+  ['abshold', 's2 w1 b2', 'abwheel'],
+  ['abshold', 's1 w2 h2 k1 a1', 'mountainclimber'],
+  ['absrot', 'n2 b1 h1', 'bicyclecrunch heeltouch'],
+  ['absrot', 'b2 n1 h1', 'russiantwist'],
+  ['absrot', 'b2', 'dbsidebend cablewoodchop'],
+];
+
+interface Row { pattern: Pattern; load: Partial<Record<Joint, 1 | 2>> }
+const TABLE = new Map<string, Row>();
+for (const [pattern, codes, ids] of ROWS) {
+  const load: Partial<Record<Joint, 1 | 2>> = {};
+  for (const c of codes.split(' ')) load[KEY[c[0]]] = Number(c[1]) as 1 | 2;
+  for (const id of ids.split(' ')) TABLE.set(id, { pattern, load });
+}
+
+/** 표에 적힌 종목 id — 테스트가 현역 종목과 맞춰 본다 */
+export const jointTableIds = (): string[] => [...TABLE.keys()];
+
+/** 이 종목이 그 관절을 얼마나 쓰나 — 0 · 1 · 2. 표에 없는 종목은 모르는 것이라 2(빼는 쪽) */
+export function loadOn(id: string, j: Joint): 0 | 1 | 2 {
+  const r = TABLE.get(id);
+  return r ? r.load[j] ?? 0 : 2;
+}
+
+/** 아픈 곳에 힘이 많이 실리는 종목인가 */
+export const hurts = (id: string, pain: readonly Joint[]): boolean => pain.some((j) => loadOn(id, j) === 2);
+/** 아픈 곳 중 이 종목이 많이 쓰는 곳 — 화면에 '무릎'처럼 보일 때 */
+export const hurtsWhere = (id: string, pain: readonly Joint[]): Joint[] => pain.filter((j) => loadOn(id, j) === 2);
+/** 조금이라도 쓰는 정도의 합 — 바꿀 종목을 고를 때 낮은 쪽이 먼저 */
+export const loadSum = (id: string, pain: readonly Joint[]): number => pain.reduce((a, j) => a + loadOn(id, j), 0);
+
+export const patternOf = (id: string): Pattern | undefined => TABLE.get(id)?.pattern;
+/** 여러 관절을 함께 쓰는 큰 종목인가 */
+export const isBig = (id: string): boolean => { const p = patternOf(id); return !!p && BIG.has(p); };
+
+/** 몸 전체에 걸리는 부담 — 채울 종목을 고를 때 가벼운 쪽부터 */
+export const loadAll = (id: string): number => JOINTS.reduce((a, j) => a + loadOn(id, j), 0);
+
+/** 아픈 곳이 많아 그날 종목이 거의 안 남을 때 채우는 부위 순서 — 다음 날 운동과 덜 겹치는 것부터 */
+export const FILL_ORDER: readonly Part[] = ['abs', 'legs', 'back', 'chest', 'biceps', 'triceps', 'shoulders'];
