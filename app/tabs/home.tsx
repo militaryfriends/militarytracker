@@ -6,7 +6,7 @@ import { RemeasureNote } from '../../src/components/body/RemeasureNote';
 import { WaitlistNote } from '../../src/components/WaitlistNote';
 import { InviteCard, TesterCard } from '../../src/components/InviteCode';
 import {
-  useWindowDimensions, View, ScrollView, StyleSheet, ActivityIndicator, type ScrollViewInstance,
+  View, ScrollView, StyleSheet, ActivityIndicator, type ScrollViewInstance,
 } from 'react-native';
 import { useEffect, useRef, useState } from 'react';
 import { ScreenTip } from '../../src/components/ScreenTip';
@@ -78,9 +78,8 @@ export default function HomeScreen() {
     }).catch(() => {});
   }, [uid, hasLocalWeight]);
 
-  // 좁은 폰 · 큰 글자에서는 요일을 첫 글자만 — 영어 'Mon Tue Wed'는 칸보다 넓어 서로 붙는다
-  const { width, fontScale } = useWindowDimensions();
-  const dowOne = width < 340 * fontScale;
+  // 좁은 폰에서는 요일을 첫 글자만 — 영어 'Mon Tue Wed'는 칸보다 넓어 서로 붙는다
+  const dowOne = width < 340;
   // 월 = 0 … 일 = 6 (이번 주 칸과 같은 순서)
   const todayDow = (new Date().getDay() + 6) % 7;
 
@@ -289,7 +288,7 @@ export default function HomeScreen() {
             <View style={s.streakRow}>
               {DOW.map((d, i) => (
                 <View key={i} style={[s.streakCell, streak[i] && s.streakOn, !streak[i] && i === todayDow && s.streakToday]}>
-                  <Text style={[s.streakDay, streak[i] && s.streakDayOn, !streak[i] && i === todayDow && s.streakDayToday]}>{dowOne ? tr(d).slice(0, 1) : d}</Text>
+                  <Text style={[s.streakDay, streak[i] && s.streakDayOn, !streak[i] && i === todayDow && s.streakDayToday]} maxFontSizeMultiplier={1.2}>{dowOne ? tr(d).slice(0, 1) : d}</Text>
                 </View>
               ))}
             </View>
