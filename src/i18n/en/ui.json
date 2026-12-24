@@ -1608,8 +1608,6 @@
  "참고 · 계산값. {basis}. 내 체중으로 다시 쟀고, 하루 목표 칼로리에는 넣지 않아요.": "Reference · calculated. {basis}. Recalculated for your weight, and not added to your daily calorie target.",
  "체중 감량 · 유산소": "Fat loss · cardio",
  "내 감량 계획엔 {perWeek} · 근력 운동 뒤나 쉬는 날에": "For my fat-loss plan: {perWeek} · after strength training or on rest days",
- "{perWeek} · 근력 운동 뒤나 쉬는 날에": "{perWeek} · after lifting or on rest days",
- "{perWeek} · 쉬는 날에": "{perWeek} · on rest days",
  "근력 운동 뒤나 쉬는 날에, 기구 설정 그대로 따라 해요": "After strength training or on rest days — just follow the machine settings",
  "{name}, {cardioMinutes}분, {sets}{v}": "{name}, {cardioMinutes} min, {sets}{v}",
  "{cardioMinutes}분 · {sets}": "{cardioMinutes} min · {sets}",
