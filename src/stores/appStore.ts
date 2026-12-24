@@ -820,7 +820,7 @@ export const useAppStore = create<AppState>()(
       setDiet: (d) => set({ diet: d }),
       setDietLoading: (v) => set({ dietLoading: v }),
 
-      addChat: (msg) => set((s) => ({ chat: [...s.chat, msg].slice(-CHAT_KEEP) })),
+      addChat: (msg) => set((s) => ({ chat: [...s.chat, { at: Date.now(), ...msg }].slice(-CHAT_KEEP) })),
       clearChat: () => set({ chat: [] }),
       setChatBusy: (v) => set({ chatBusy: v }),
       setCoachQuota: (coachQuota) => set({ coachQuota }),

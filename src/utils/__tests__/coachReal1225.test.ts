@@ -9,7 +9,7 @@ import { healedNotes, memoryInjury, mergeForget, mergeNotes, type Note } from '.
 import { knowFor } from '../../../functions/src/coach/know';
 import { buildTurn } from '../../../functions/src/coach/prompt';
 import { todayOf as serverToday, todayText } from '../../../functions/src/coach/today';
-import { askOf } from '../coachAsk';
+import { askOf, askToday } from '../coachAsk';
 import { coachToday } from '../coachToday';
 import { fitCtx, fitSession, type FitSession } from '../todayFit';
 import { exById } from '../../data/exercises';
@@ -192,4 +192,19 @@ test('오늘 상태 — 망가진 값은 버린다', () => {
 
 test('운동 조절은 앱이 오늘 상태를 보낼 때만 꺼내게 되어 있다(옛 앱에 없는 버튼을 말하지 않게)', () => {
   assert.match(readFileSync('functions/src/coach/prompt.ts', 'utf8'), /<today> 가 없으면 '운동 조절' 을 꺼내지 않는다/);
+});
+
+test('며칠 전에 한 말로는 오늘 운동을 바꾸자고 하지 않는다 — 오늘(새벽 4시 기준) 한 말에만', () => {
+  const at = (d: number, h: number) => new Date(2026, 11, d, h, 0).getTime();
+  const q = '오늘 40분밖에 없는데 무릎도 아파요';
+  assert.equal(askToday(q, at(25, 9), at(25, 21))?.mins, 40);
+  assert.deepEqual(askToday(q, at(25, 23), at(26, 1))?.pain, ['knee'], '자정을 넘겨도 같은 밤');
+  assert.equal(askToday(q, at(23, 9), at(25, 9)), null);
+  assert.equal(askToday(q, undefined, at(25, 9)), null, '시각이 없는 옛 대화');
+  assert.equal(askToday('안녕하세요', at(25, 9), at(25, 10)), null);
+  // 시각은 기기에만 — 서버로 보내는 말에는 들어가지 않는다
+  const svc = readFileSync('src/services/aiService.ts', 'utf8');
+  const wire = svc.slice(svc.indexOf('const toWire'), svc.indexOf('});', svc.indexOf('const toWire')));
+  assert.doesNotMatch(wire, /\bat\b/);
+  assert.match(readFileSync('src/stores/appStore.ts', 'utf8'), /chat: \[\.\.\.s\.chat, \{ at: Date\.now\(\), \.\.\.msg \}\]/);
 });
