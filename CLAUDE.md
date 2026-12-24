@@ -581,3 +581,10 @@ npm run media:r2 -- check              # R2 키 · 공개 주소 · CORS 확인
   `functions:secrets:prune` 는 버전 단위로 정리해 주지 않는다.
   재배포는 소스 해시가 같으면 통째로 건너뛴다("No changes detected") — 바인딩만
   바꾸려면 소스를 한 줄이라도 바꿔야 한다.
+
+## 바코드로 담기(12/24 · 브랜치 `claude/barcode`)
+- 화면 `app/barcode.tsx`, 계산 `src/utils/barcodeItem.ts`, 서버 `functions/src/barcode.ts`(콜러블 `barcodeLookup`), 표 `functions/data/barcode.tsv.gz`. 자세한 것은 `scripts/food-db/README.md` 끝.
+- **기본 꺼짐**: `serverConfig/barcode { enabled: true }` 가 있어야 식단 탭에 버튼이 보인다. 함수 배포 전 · 문서 없음 · 카메라 모듈 없는 빌드에서는 아무것도 보이지 않는다.
+- 숫자는 음식표 값만 쓴다(AI 없음). 표현은 '읽기'로 통일한다(영어 scan · 중국어 扫描 은 금지어).
+- 1.1.3 심사 빌드에 섞이지 않게 main 에는 대표 확인 뒤 합친다.
+

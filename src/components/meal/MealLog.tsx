@@ -6,7 +6,7 @@
  *  · 기록 줄을 누르면 고치기 · 지우기. 끼니 옆 '+' 는 그 끼니로 바로 적기.
  *  · '내 식단'에 그 끼니가 적혀 있고 아직 기록이 없으면, 한 번 눌러 그대로 기록한다(오늘만).
  */
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, TextInput, View } from 'react-native';
 import type { TextInputInstance } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -25,6 +25,8 @@ import { fmtDateKo } from '../../utils/stats';
 import type { DietPlan, MealEntryItem, MealRecord } from '../../types';
 import { t, tr } from '../../i18n';
 import { MealEditor, type MealDraft } from './MealEditor';
+import { barcodeCameraAvailable } from '../scan/BarcodeCamera';
+import { barcodeEnabled } from '../../services/barcode';
 
 /** 며칠 전까지 넘겨 볼 수 있나 — 기기에 들고 있는 기록 범위 안에서 */
 const BACK_DAYS = 30;
@@ -68,6 +70,14 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse }: {
 
   // 사진 기록 · 식사 가이드 화면에 넘기는 자리 — 여기서 고른 끼니와 보고 있는 날에 담긴다
   const dest = `slot=${encodeURIComponent(slot)}&date=${date}`;
+  // 바코드로 담기(12/24) — 카메라 모듈이 든 빌드이고 서버가 켜져 있을 때만 버튼이 보인다(serverConfig/barcode)
+  const [barcodeOn, setBarcodeOn] = useState(false);
+  useEffect(() => {
+    if (!barcodeCameraAvailable) return;
+    let live = true;
+    void barcodeEnabled().then((on) => { if (live) setBarcodeOn(on); });
+    return () => { live = false; };
+  }, []);
 
   async function submitText(src?: string, toSlot?: string) {
     const names = splitFoods(src ?? text);
@@ -200,6 +210,12 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse }: {
             <PressableScale haptic="select" style={s.pickBtn} onPress={() => router.push(`/eat?tab=recent&${dest}` as never)} accessibilityRole="button">
               <Ionicons name="time-outline" size={15} color={colors.ink} />
               <Text style={s.pickTxt} numberOfLines={1}>최근 먹은 것</Text>
+            </PressableScale>
+          ) : null}
+          {barcodeOn ? (
+            <PressableScale haptic="select" style={s.pickBtn} onPress={() => router.push(`/barcode?${dest}` as never)} accessibilityRole="button">
+              <Ionicons name="barcode-outline" size={15} color={colors.ink} />
+              <Text style={s.pickTxt} numberOfLines={1}>바코드로 담기</Text>
             </PressableScale>
           ) : null}
         </View>
