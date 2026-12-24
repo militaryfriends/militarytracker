@@ -7,13 +7,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as app from '../subscription';
 import * as offer from '../waitlistOffer';
-import { PRODUCTS, TRIAL_DAYS, YEARLY_PRODUCTS } from '../../config/entitlements';
+import { PRODUCTS, TRIAL_DAYS, YEARLY_PRODUCTS, playChangeMode } from '../../config/entitlements';
 import { storeErrorCode } from '../storeError';
 import { storeAsk, waitMark } from '../storeWait';
 import { subNotices } from '../subNotice';
 import * as srv from '../../../functions/src/subPure';
 import * as srvOffer from '../../../functions/src/offerPure';
-import { nextStoreSub, sameSub, type RcSub, type RcSubscriber } from '../../../functions/src/storePure';
+import { answeredLater, nextStoreSub, sameSub, type RcSub, type RcSubscriber } from '../../../functions/src/storePure';
 
 const H = 3_600_000;
 const D = 24 * H;
@@ -283,6 +283,42 @@ test('스토어에 다시 묻는 때: 살아 있으면 반나절, 지났거나 �
   assert.ok(srv.storeCheckDue({ ...over, checkedAt: iso(T0 - 10 * 60_000) }, T0));
   assert.ok(srv.storeCheckDue({ ...over, tier: 'free', status: 'expired', checkedAt: iso(T0 - H) }, T0));
   for (const source of ['promo', 'admin', 'none'] as const) assert.ok(!srv.storeCheckDue({ ...live, source }, T0));
+});
+
+test('늦게 온 옛 답은 쓰지 않는다 — 더 나중에 물은 답이 이미 적혀 있을 때만', () => {
+  const paid = sub({ tier: 'pro', status: 'active', source: 'ios', expiresAt: iso(T0 + 30 * D), checkedAt: iso(T0) });
+  assert.ok(answeredLater(paid, iso(T0 - 1)));
+  assert.ok(!answeredLater(paid, iso(T0)));
+  assert.ok(!answeredLater(paid, iso(T0 + 1)));
+  assert.ok(!answeredLater(sub(), iso(T0))); // 스토어에 물어본 적 없는 계정
+});
+
+test('앱이 서버에 다시 묻는 간격: 지난 채면 1분, 끝난 스토어 구독은 10분, 살아 있으면 6시간, 나머지는 묻지 않는다', () => {
+  const live = sub({ tier: 'pro', status: 'active', source: 'ios', expiresAt: iso(T0 + 10 * D) });
+  assert.equal(app.recheckEvery(live, T0), 6 * H);
+  assert.equal(app.recheckEvery({ ...live, expiresAt: iso(T0 - H) }, T0), 60_000);
+  const gone = { ...live, tier: 'free' as const, status: 'expired' as const, expiresAt: iso(T0 - H) };
+  assert.equal(app.recheckEvery(gone, T0), srv.STORE_RECHECK_ENDED_MS); // 앱이 더 느리면 늦게 결제한 사람이 잠긴 채로 있다
+  assert.equal(app.recheckEvery({ ...gone, source: 'promo' }, T0), null);
+  assert.equal(app.recheckEvery({ ...live, source: 'admin' }, T0), null);
+  assert.equal(app.recheckEvery({ ...live, source: 'admin', expiresAt: iso(T0 - H) }, T0), 60_000);
+  for (const none of [sub(), null, undefined]) assert.equal(app.recheckEvery(none, T0), null);
+});
+
+test('다른 스토어에서 산 구독은 이 폰에서 올리지 않는다 — 구독이 둘이 되어 돈이 두 번 나간다', () => {
+  for (const source of ['ios', 'android'] as const) {
+    assert.equal(app.fromOtherStore(sub({ tier: 'pro', status: 'active', source }), source), false);
+    assert.equal(app.fromOtherStore(sub({ tier: 'pro', status: 'active', source }), source === 'ios' ? 'android' : 'ios'), true);
+  }
+  for (const source of ['promo', 'admin', 'none'] as const) assert.equal(app.fromOtherStore(sub({ source }), 'ios'), false);
+});
+
+test('구글에서 올리기: 1년 구독에서 월 구독으로 갈 때만 새 가격을 받는다 — 1년치 차액이 한 번에 나가지 않게', () => {
+  assert.equal(playChangeMode('mt_pro_yearly', 'mt_max_monthly'), 'CHARGE_FULL_PRICE');
+  assert.equal(playChangeMode('mt_pro_yearly:p1y', 'mt_max_monthly:p1m'), 'CHARGE_FULL_PRICE');
+  assert.equal(playChangeMode('mt_pro_monthly:p1m', 'mt_max_monthly:p1m'), 'CHARGE_PRORATED_PRICE');
+  assert.equal(playChangeMode('mt_pro_monthly', 'mt_max_yearly'), 'CHARGE_PRORATED_PRICE');
+  assert.equal(playChangeMode('mt_pro_yearly', 'mt_max_yearly'), 'CHARGE_PRORATED_PRICE');
 });
 
 test('구독 화면에 할 말: 결제일 · 끝나는 날 · 자동 결제 없음을 섞지 않는다', () => {
