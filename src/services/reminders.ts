@@ -7,7 +7,7 @@
  * expo-notifications 는 네이티브 모듈 — 1.0.0 이전 빌드 · 웹에서는 아무것도 하지 않는다.
  */
 import { useLayoutEffect, useState } from 'react';
-import { AppState, Platform } from 'react-native';
+import { AppState, Linking, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   NUDGE_DEFAULT, isNudgeHour, isNudgeLevel, isWeekHours, nudgePlan, nudgeTimes, workoutNotice, workoutTimes,
@@ -18,7 +18,7 @@ import { subNotices } from '../utils/subNotice';
 import type { Subscription } from '../types';
 import { tr } from '../i18n';
 import { checkinNotices } from '../utils/checkinNotice';
-import { exactOff } from '../utils/exactRest';
+import { exactWay, type ExactWay } from '../utils/exactRest';
 import { showAlert } from '../utils/alert';
 
 type N = typeof import('expo-notifications');
@@ -470,39 +470,58 @@ export async function scheduleRestAlert(endsAt: number, body: string, oneTap = f
 }
 
 // ─── 휴식 끝을 제시간에(안드로이드 12+) ───────────────────────────────────────
-// 이 권한(SCHEDULE_EXACT_ALARM)을 app.json 에 넣어 만든 빌드부터 켤 수 있다. 그 전 빌드 · 아이폰에서는 늘 false 라 아무것도 안 보인다.
+// 켜는 길은 둘(utils/exactRest.ts) — 권한을 넣은 빌드는 스위치 하나, 지금 빌드는 앱 정보의 배터리 › 제한 없음. 아이폰은 원래 제시간이라 아무것도 안 보인다.
 const EXACT_ASKED = 'mt-exact-asked';
 
-/** 제시간 알림이 꺼져 있고 켤 수 있는가 — 설정 화면이 안내를 띄울지 정한다 */
-export async function restAlertLate(): Promise<boolean> {
+/** 휴식 끝 알림이 늦을 수 있는 폰이면 켜는 길을, 아니면 null — 설정 화면이 안내를 띄울지 정한다 */
+export async function restAlertLate(): Promise<ExactWay | null> {
   const n = Platform.OS === 'android' ? notifications() : null;
-  if (!n) return false;
+  if (!n) return null;
   try {
     const [notif, exact] = await Promise.all([n.getPermissionsAsync(), n.getExactAlarmPermissionsAsync()]);
-    return exactOff(Platform.OS, notif.status === 'granted', exact);
+    return exactWay(Platform.OS, notif.status === 'granted', exact);
   } catch {
-    return false; // 이 함수가 없는 옛 빌드
+    return null; // 이 함수가 없는 옛 빌드
   }
 }
 
-/** 폰의 스위치 화면을 열고, 돌아왔을 때 켜졌는지 돌려준다 */
-export async function turnOnExactRest(): Promise<boolean> {
+/** 무엇을 누르면 되는지 한 줄 — 운동 중 묻는 창과 설정 화면이 같이 쓴다 */
+export const exactHow = (way: ExactWay): string => (way === 'switch'
+  ? '다른 앱을 보는 동안에는 알림이 1분쯤 늦을 수 있어요. 다음 화면에서 스위치를 켜면 제시간에 울려요.'
+  : '다른 앱을 보는 동안에는 알림이 1분쯤 늦을 수 있어요. 다음 화면에서 배터리 › 제한 없음을 고르면 제시간에 울려요.');
+
+/** 폰의 설정 화면을 열고, 앱으로 돌아왔을 때 켜졌는지 돌려준다 */
+export async function turnOnExactRest(way: ExactWay): Promise<boolean> {
   const n = notifications();
   if (!n) return false;
-  try { return (await n.requestExactAlarmPermissionsAsync()).granted; } catch { return false; }
+  try {
+    if (way === 'switch') return (await n.requestExactAlarmPermissionsAsync()).granted;
+    const back = new Promise<void>((done) => {
+      const sub = AppState.addEventListener('change', (st) => { if (st === 'active') { sub.remove(); done(); } });
+    });
+    await Linking.openSettings();
+    await back;
+    return (await n.getExactAlarmPermissionsAsync()).granted;
+  } catch {
+    return false;
+  }
 }
 
 /** 운동 중 한 번만 묻는다(언제인지는 utils/exactRest.ts). 켜고 돌아오면 rebook 으로 지금 휴식부터 제시간에 다시 예약한다 */
 export async function offerExactRest(rebook: () => void): Promise<void> {
+  let way: ExactWay | null = null;
   try {
-    if (await AsyncStorage.getItem(EXACT_ASKED) || !(await restAlertLate())) return;
-    await AsyncStorage.setItem(EXACT_ASKED, '1');
+    way = await restAlertLate();
+    // 길마다 한 번 — 배터리 길을 미룬 사람에게도, 스위치 하나로 되는 빌드가 오면 한 번은 다시 묻는다
+    if (!way || await AsyncStorage.getItem(`${EXACT_ASKED}-${way}`)) return;
+    await AsyncStorage.setItem(`${EXACT_ASKED}-${way}`, '1');
   } catch {
     return;
   }
-  showAlert('휴식 끝을 제시간에 알려 드릴까요?', '다른 앱을 보는 동안에는 알림이 1분쯤 늦을 수 있어요. 다음 화면에서 스위치를 켜면 제시간에 울려요.', [
+  const go = way;
+  showAlert('휴식 끝을 제시간에 알려 드릴까요?', exactHow(go), [
     { text: '나중에', style: 'cancel' },
-    { text: '켜러 가기', onPress: () => void turnOnExactRest().then((on) => { if (on) rebook(); }) },
+    { text: '켜러 가기', onPress: () => void turnOnExactRest(go).then((on) => { if (on) rebook(); }) },
   ]);
 }
 

@@ -4,9 +4,18 @@
  */
 export interface ExactPerm { granted: boolean; canAskAgain: boolean }
 
-/** 켤 수 있나 — 이 권한을 넣어 만든 빌드의 안드로이드에서 아직 꺼져 있을 때만. 아이폰 · 옛 안드로이드 · 옛 빌드는 해당 없음 */
-export function exactOff(os: string, notifGranted: boolean, p: ExactPerm | null): boolean {
-  return os === 'android' && notifGranted && !!p && !p.granted && p.canAskAgain;
+/**
+ * 제시간에 울리게 켜는 길.
+ *  · switch  — '정한 시각에 울리기' 스위치 화면. 이 권한을 넣어 만든 빌드(1.1.4~)에서만 열린다.
+ *  · battery — 앱 정보 › 배터리 › 제한 없음. 배터리 제한을 푼 앱은 그 권한 없이도 정한 시각에 울릴 수 있다
+ *              (안드로이드 문서 AlarmManager.canScheduleExactAlarms) — 권한이 없는 지금 빌드(1.1.2 · 1.1.3)는 이 길로 간다.
+ */
+export type ExactWay = 'switch' | 'battery';
+
+/** 켤 길이 있나 — 안드로이드 12+ 에서 아직 늦게 울리는 상태일 때만. 아이폰 · 옛 안드로이드 · 이미 켠 폰은 null */
+export function exactWay(os: string, notifGranted: boolean, p: ExactPerm | null): ExactWay | null {
+  if (os !== 'android' || !notifGranted || !p || p.granted) return null;
+  return p.canAskAgain ? 'switch' : 'battery';
 }
 
 /**
