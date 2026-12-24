@@ -2804,5 +2804,19 @@
  "찌개 · 탕 · 구이 값에는 공깃밥이 들어 있지 않아요. 밥은 검색해서 같이 담아 주세요.": "Stews, soups and grilled dishes don't include rice. Search for rice and add it too.",
  "양을 누르면 숫자를 직접 적을 수 있어요. 0까지 줄이면 빠져요.": "Tap the amount to type a number. Reduce to 0 to remove it.",
  "브랜드 · 음식 골라 담기": "Pick from brands · foods",
- "{n}개": "×{n}"
+ "{n}개": "×{n}",
+ "떡볶이는 한 통 전체 값이에요. 나눠 먹은 만큼 양을 맞춰 주세요.": "Tteokbokki values are for the whole tub. Adjust the amount to what you ate.",
+ "돈까스는 고기튀김만의 값이에요. 같이 나온 밥은 따로 담아 주세요.": "Pork cutlet values are for the cutlet only. Add the rice that comes with it separately.",
+ "이 브랜드는 영양성분을 공개하지 않아 모두 추정치예요. 식약처 표에 있는 같은 종류 음식의 값에 보통 1인분 무게를 곱했어요. 실제로 먹은 양이 다르면 양을 눌러 고쳐 주세요.": "This brand doesn't publish nutrition facts, so every number here is an estimate. We took values for the same kind of food from Korea's food safety ministry and multiplied them by a typical serving weight. If you ate a different amount, tap it to change it.",
+ "100g당 열량만 공개하는 브랜드예요. 1인분 무게와 나머지 성분은 식약처 표의 비슷한 음식으로 추정했어요. 실제로 먹은 양이 다르면 양을 눌러 고쳐 주세요.": "This brand only publishes calories per 100 g. Serving weight and the other nutrients are estimated from similar foods in the Korean food safety ministry's data. If you ate a different amount, tap it to change it.",
+ "매장 메뉴의 영양성분을 공개하지 않아 모두 추정치예요. 핫도그는 같은 회사가 만드는 포장 핫도그의 표시값을 썼어요. 실제로 먹은 양이 다르면 양을 눌러 고쳐 주세요.": "Nutrition facts for store menus aren't published, so every number here is an estimate. For corn dogs we used the label values of packaged ones made by the same company. If you ate a different amount, tap it to change it.",
+ "약 {n}{u}": "About {n}{u}",
+ "단백질 약 {p}g": "About {p}g protein",
+ "추정치": "Estimate",
+ "브랜드가 영양성분을 공개하지 않아 추정한 값이에요.": "Estimated, because the brand doesn't publish nutrition facts.",
+ "단백질이 추정치라 열량만 보고 골랐어요 — 기준 안에서 열량이 넉넉한 순이에요.": "Protein is an estimate, so we picked by calories only — highest calories within your target first.",
+ "단백질이 추정치라 열량만 보고 골랐어요 — 기준 안에서 열량이 낮은 순이에요.": "Protein is an estimate, so we picked by calories only — lowest calories within your target first.",
+ "전체의 {f}({g}g)이면 {n}kcal · {p}": "{f} of the whole ({g}g) is {n}kcal · {p}",
+ "메뉴 이름은 {b} 공식 메뉴판 · {d} 확인": "Menu names from {b}'s official menu · checked {d}",
+ "약 {n}": "About {n}"
 }
