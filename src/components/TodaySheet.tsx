@@ -62,6 +62,8 @@ interface Source {
   onOtherDay?: (idx: number) => void;
   /** 이 값을 골라 둔 채로 연다(코치에게 "무릎 아파요" 라고 한 뒤) — 눌러야 바뀌는 것은 같다 */
   preset?: Today;
+  /** [이대로 하기]로 정말 바꿨을 때 */
+  onApplied?: () => void;
 }
 
 /** 지금 걸린 것 한 줄 + '운동 조절'. quiet = 걸린 것이 있을 때만 보인다 */
@@ -92,7 +94,7 @@ export function TodaySheet({ onClose, ...src }: Source & { onClose: () => void }
   return <Sheet {...src} session={src.ids ? null : session} onClose={onClose} />;
 }
 
-function Sheet({ ids, days, dayIdx, onOtherDay, preset, session, onClose }: Source & { session: SessionState | null; onClose: () => void }) {
+function Sheet({ ids, days, dayIdx, onOtherDay, preset, onApplied, session, onClose }: Source & { session: SessionState | null; onClose: () => void }) {
   useThemeMode();
   const insets = useSafeAreaInsets();
   const profile = useAppStore((s) => s.profile);
@@ -152,12 +154,15 @@ function Sheet({ ids, days, dayIdx, onOtherDay, preset, session, onClose }: Sour
     if (changed) {
       applyToday({ pain, light, ...(picked !== undefined ? { mins: picked } : {}) });
       haptic.success();
+      onApplied?.();
     }
     onClose();
   };
 
   const before = roundMinutes(r.beforeSec);
   const after = roundMinutes(r.sec);
+  // 남는 종목이 없는데 '약 10분'이라고 하면 거짓말이다(어깨 · 팔꿈치가 다 아픈 가슴날)
+  const none = rows.length === 0 && base.length > 0;
   return (
     <Modal visible transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
       <View style={s.dim}>
@@ -203,14 +208,16 @@ function Sheet({ ids, days, dayIdx, onOtherDay, preset, session, onClose }: Sour
 
             <View style={s.out}>
               <Text style={s.outHead}>
-                {session
+                {none ? t('남은 운동이 없어요') : session
                   ? (before === after ? t('남은 운동 약 {a}분', { a: after }) : t('남은 운동 약 {b}분 → 약 {a}분', { b: before, a: after }))
                   : (before === after ? t('약 {a}분', { a: after }) : t('약 {b}분 → 약 {a}분', { b: before, a: after }))}
               </Text>
-              {heavy ? (
+              {heavy || (none && pain.length > 0) ? (
                 <View style={s.other}>
                   <Text noTr style={s.otherTxt}>
-                    {[t('오늘은 대부분 {j}에 힘이 실리는 종목이에요.', { j: jointWords(pain) }), other < 0 ? t('쉬어 가도 괜찮아요.') : ''].join(' ').trim()}
+                    {none
+                      ? [t('남은 종목이 모두 {j}에 힘이 실려요.', { j: jointWords(pain) }), session ? t('여기까지 하고 끝내도 괜찮아요.') : t('쉬어 가도 괜찮아요.')].join(' ')
+                      : [t('오늘은 대부분 {j}에 힘이 실리는 종목이에요.', { j: jointWords(pain) }), other < 0 ? t('쉬어 가도 괜찮아요.') : ''].join(' ').trim()}
                   </Text>
                   {other >= 0 && days && onOtherDay ? (
                     <PressableScale haptic="select" style={s.otherBtn} onPress={() => { applyToday({ pain, light, ...(picked !== undefined ? { mins: picked } : {}) }); onOtherDay(other); onClose(); }}

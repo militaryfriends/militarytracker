@@ -1,11 +1,13 @@
 /**
  * 코치 답 아래의 '운동 조절' 버튼(12/25) — 방금 한 말에 아픈 곳 · 나은 곳 · 시간 · 컨디션이 있을 때만 뜬다.
  * 누르면 그 값이 골라진 채로 운동 조절 시트가 열리고, [이대로 하기]를 눌러야 오늘 운동이 바뀐다. 이미 그렇게 되어 있으면 뜨지 않는다.
+ * 바꾼 뒤에는 말없이 사라지지 않고 '오늘 운동에 넣었어요'가 되어 운동 탭으로 이어진다.
  * 말에서 찾는 일은 utils/coachAsk.ts(기기 안에서만).
  */
 import { useMemo, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import { Text } from './Text';
 import { TodaySheet, todayWords } from './TodaySheet';
 import { PressableScale } from '../ui';
@@ -21,6 +23,7 @@ import { t } from '../i18n';
 export function CoachTune({ question }: { question: string }) {
   useThemeMode();
   const [open, setOpen] = useState(false);
+  const [applied, setApplied] = useState(false);
   const ask = useMemo(() => askOf(question), [question]);
   const care = useAppStore((s) => s.care);
   const session = useAppStore((s) => s.session);
@@ -36,6 +39,15 @@ export function CoachTune({ question }: { question: string }) {
   const same = next.pain.join() === now.pain.join() && next.light === now.light && next.mins === now.mins;
   const dayIdx = plan?.days.length ? nextDayIdx(logs, plan) : -1;
   const day = plan?.days[dayIdx];
+  if (applied && !open) {
+    return (
+      <PressableScale haptic="select" style={s.btn} onPress={() => router.navigate('/tabs/plan')} accessibilityRole="button">
+        <Ionicons name="checkmark" size={16} color={colors.ink} />
+        <Text style={s.txt} numberOfLines={2} maxFontSizeMultiplier={1.3}>오늘 운동에 넣었어요</Text>
+        <Ionicons name="chevron-forward" size={14} color={colors.muted} />
+      </PressableScale>
+    );
+  }
   if (!open && (same || (!session && !day))) return null;
   const back = ask.healed.filter((j) => now.pain.includes(j));
   const words = [
@@ -50,7 +62,7 @@ export function CoachTune({ question }: { question: string }) {
         <Ionicons name="chevron-forward" size={14} color={colors.muted} />
       </PressableScale>
       {open ? (
-        <TodaySheet preset={next} onClose={() => setOpen(false)}
+        <TodaySheet preset={next} onClose={() => setOpen(false)} onApplied={() => setApplied(true)}
           {...(session || !day || !plan ? {} : { ids: day.ids, days: plan.days, dayIdx })} />
       ) : null}
     </>

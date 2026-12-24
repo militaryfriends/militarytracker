@@ -134,6 +134,32 @@ test('운동 중에 바꿔도 끝낸 세트는 남고, 다시 끄면 원래대�
   assert.ok(back.data.every((d) => d.from === undefined));
 });
 
+test('막 시작했는데 아프면 다른 부위로 채운다 — 다시 골라도 늘지 않고, 하던 것은 두고, 끄면 원래 목록으로', () => {
+  const ctx = fitCtx(person());
+  const s0 = sessionOf(['bench', 'inclinebench', 'pecdeck', 'dipschest', 'latraise', 'pushdown']);
+  s0.data[0].sets[0] = { w: '60', r: '10', done: true };
+  const pain: Joint[] = ['shoulder'];
+  const s1 = fitSession(s0, ctx, { ...none, pain }, null, 0);
+  const open = (s: FitSession) => s.data.filter((d) => d.sets.some((x) => !x.done)).map((d) => d.id);
+  assert.ok(open(s1).length >= 3, `남은 종목 ${open(s1)}`);
+  assert.ok(open(s1).every((id) => !hurts(id, pain)));
+  // 같은 것을 또 골라도 그대로
+  const s2 = fitSession(s1, ctx, { ...none, pain }, null, 0);
+  assert.deepEqual(s2.data.map((d) => [d.id, d.sets.length]), s1.data.map((d) => [d.id, d.sets.length]));
+  // 채운 종목을 한 세트 하고 끄면 — 한 것만 남고 나머지는 원래 여섯 종목
+  const extra = open(s1).find((id) => !s0.data.some((d) => d.id === id))!;
+  assert.ok(extra, '다른 부위에서 채운 종목이 없다');
+  const s3 = { ...s2, data: s2.data.map((d) => (d.id === extra ? { ...d, sets: d.sets.map((x, i) => (i ? x : { w: '10', r: '10', done: true })) } : d)) };
+  const off = fitSession(s3, ctx, none, null, 0);
+  assert.deepEqual(off.data.filter((d) => d.id !== extra).map((d) => [d.id, d.sets.length]), s0.data.map((d) => [d.id, d.sets.length]));
+  assert.deepEqual(off.data.find((d) => d.id === extra)?.sets.map((x) => x.done), [true]);
+  // 거의 다 한 뒤라면 새로 넣지 않는다 — 일찍 끝내면 된다
+  const late = sessionOf(['bench', 'inclinebench', 'pecdeck', 'pushdown']);
+  late.data.slice(0, 3).forEach((d) => d.sets.forEach((x) => Object.assign(x, { w: '40', r: '10', done: true })));
+  const r = fitSession(late, ctx, { ...none, pain: ['elbow'] }, null, 0);
+  assert.ok(r.data.every((d) => (d.from ?? d.id) in Object.fromEntries(late.data.map((x) => [x.id, 1]))), r.data.map((d) => d.id).join());
+});
+
 test('할 종목이 하나도 안 남는 경우 — 운동 화면이 비지 않게 세션을 그대로 둔다', () => {
   const s = sessionOf(['backsquat']);
   for (const x of s.data[0].sets) Object.assign(x, { done: true, w: '60', r: '5' });

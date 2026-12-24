@@ -223,12 +223,17 @@ export function fitToday(base: readonly FitItem[], ctx: FitCtx, ask: FitAsk): Fi
     swapped.push({ from: b.id, to });
   }
   const todo = () => ws.filter((w) => left(w) > 0);
-  // 운동 전인데 남는 종목이 너무 적으면 다른 부위에서 채운다(하는 중이면 채우지 않는다 — 일찍 끝내면 된다)
-  if (hit > 0 && !items.some((b) => doneOf(b.id) > 0)) {
+  // 남는 종목이 너무 적으면 다른 부위에서 채운다 — 운동 전이거나, 이제 막 시작했을 때(첫 종목에서 어깨가 아픈 날이 제일 흔하다).
+  // 3분의 1 넘게 했으면 새로 넣지 않는다(일찍 끝내면 된다). 이미 채워서 하고 있던 종목은 그대로 둔다
+  if (hit > 0) {
+    const early = items.reduce((a, b) => a + Math.min(b.sets, doneOf(b.id)), 0) * 3 < items.reduce((a, b) => a + b.sets, 0);
+    const here = (id: string) => !!ctx.done && id in ctx.done;
+    // 아픈 종목에서 끝낸 세트만 남은 칸은 '남은 종목'으로 세지 않는다
+    const kept = () => ws.filter((w) => left(w) > 0 || !hurts(w.id, pain)).length;
     const want = Math.min(MIN_LEFT, items.length);
-    const slots = [...allSlotIds(ctx.place)];
+    const slots = [...allSlotIds(ctx.place)].filter((id) => early || here(id));
     for (let round = 0; round < 2; round++) for (const part of FILL_ORDER) {
-      if (todo().length >= want) break;
+      if (kept() >= want) break;
       // 채우는 종목은 아픈 곳을 덜 쓰고 허리에 부담이 적은 것부터 — 어깨가 아프다고 데드리프트를 새로 넣지 않는다
       const pick = slots.filter((id) => exById(id)?.part === part && usable(id, ctx, pain) && !clash(id, stay)
         && !LUMBAR.has(id) && !stay.some((x) => patternOf(x) === patternOf(id)))
@@ -236,7 +241,7 @@ export function fitToday(base: readonly FitItem[], ctx: FitCtx, ask: FitAsk): Fi
       if (!pick) continue;
       stay.push(pick);
       added.push(pick);
-      ws.push({ id: pick, sets: rxSets(pick), done: 0, max: rxSets(pick) });
+      ws.push({ id: pick, sets: Math.max(rxSets(pick), doneOf(pick)), done: doneOf(pick), max: rxSets(pick) });
     }
   }
 
@@ -415,6 +420,8 @@ export function rebase(base: readonly FitItem[], before: readonly ExerciseSessio
     const picked = !before.some((x) => x.id === d.id);
     const had = out.find((o) => o.id === (b ? slot : d.id));
     if (had) { if (picked) had.keep = true; continue; }
+    // 우리가 다른 부위에서 채워 넣은 종목 — 회원이 세트를 손대지 않았으면 원래 목록에 섞지 않는다(아픈 곳을 끄면 빠진다)
+    if (!b && !picked && setsIn(after, slot) === setsIn(before, slot)) continue;
     if (!b || picked) out.push({ id: b ? slot : d.id, sets: d.sets.length, keep: true });
     else out.push({ ...b, sets: Math.max(1, b.sets + setsIn(after, slot) - setsIn(before, slot)) });
   }

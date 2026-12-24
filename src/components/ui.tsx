@@ -169,14 +169,15 @@ const s = themed(() => StyleSheet.create({
   // 주 버튼 = 지금 할 한 가지 — 빨강 알약(B3 레드 포인트)
   primary: {
     backgroundColor: colors.red, borderRadius: 27,
-    paddingVertical: 16, alignItems: 'center', justifyContent: 'center', minHeight: 54,
+    paddingVertical: 16, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', minHeight: 54,
   },
-  primaryTxt: { color: colors.onRed, fontSize: 16, fontWeight: '700' },
+  // 두 줄이 되면 가운데로 — 영어 · 큰 글자에서 왼쪽 벽에 붙어 나오던 것(12/25 에뮬레이터 320)
+  primaryTxt: { color: colors.onRed, fontSize: 16, fontWeight: '700', textAlign: 'center' },
   ghost: {
     borderWidth: 1, borderColor: colors.line2, borderRadius: 26,
-    paddingVertical: 14, alignItems: 'center', justifyContent: 'center', minHeight: 52,
+    paddingVertical: 14, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', minHeight: 52,
   },
-  ghostTxt: { color: colors.mid, fontSize: 14, fontWeight: '600' },
+  ghostTxt: { color: colors.mid, fontSize: 14, fontWeight: '600', textAlign: 'center' },
   off: { opacity: 0.4 },
   empty: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 28, gap: 16 },
   emptyTxt: { color: colors.muted, fontSize: 14, textAlign: 'center', lineHeight: 22 },

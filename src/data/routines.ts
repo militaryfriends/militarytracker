@@ -458,7 +458,10 @@ for (const r of ROUTINES) {
   if (r.kind !== 'focus') continue;
   const ex = r.days.flatMap((d) => exByIds(d.exIds));
   r.level = Math.max(1, ...ex.map((e) => e.lv)) as 1 | 2 | 3;
-  if (r.days.length === 1) r.subtitle = t('{length}동작 · 주 1~2회', { length: r.days[0].exIds.length });
+  if (r.days.length !== 1) continue;
+  const { length } = r.days[0].exIds;
+  // 읽을 때마다 지금 언어로 — 값으로 넣어 두면 앱을 켤 때의 언어로 굳는다(12/25)
+  Object.defineProperty(r, 'subtitle', { get: () => t('{length}동작 · 주 1~2회', { length }), enumerable: true, configurable: true });
 }
 
 export const LEVEL_LABEL: Record<1 | 2 | 3, string> = { 1: '입문', 2: '중급', 3: '상급' };
