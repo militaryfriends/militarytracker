@@ -18,6 +18,8 @@ import { subNotices } from '../utils/subNotice';
 import type { Subscription } from '../types';
 import { tr } from '../i18n';
 import { checkinNotices } from '../utils/checkinNotice';
+import { exactOff } from '../utils/exactRest';
+import { showAlert } from '../utils/alert';
 
 type N = typeof import('expo-notifications');
 let mod: N | null | undefined;
@@ -465,6 +467,43 @@ export async function scheduleRestAlert(endsAt: number, body: string, oneTap = f
   } catch (e) {
     if (__DEV__) console.warn('[reminders:rest]', e);
   }
+}
+
+// ─── 휴식 끝을 제시간에(안드로이드 12+) ───────────────────────────────────────
+// 이 권한(SCHEDULE_EXACT_ALARM)을 app.json 에 넣어 만든 빌드부터 켤 수 있다. 그 전 빌드 · 아이폰에서는 늘 false 라 아무것도 안 보인다.
+const EXACT_ASKED = 'mt-exact-asked';
+
+/** 제시간 알림이 꺼져 있고 켤 수 있는가 — 설정 화면이 안내를 띄울지 정한다 */
+export async function restAlertLate(): Promise<boolean> {
+  const n = Platform.OS === 'android' ? notifications() : null;
+  if (!n) return false;
+  try {
+    const [notif, exact] = await Promise.all([n.getPermissionsAsync(), n.getExactAlarmPermissionsAsync()]);
+    return exactOff(Platform.OS, notif.status === 'granted', exact);
+  } catch {
+    return false; // 이 함수가 없는 옛 빌드
+  }
+}
+
+/** 폰의 스위치 화면을 열고, 돌아왔을 때 켜졌는지 돌려준다 */
+export async function turnOnExactRest(): Promise<boolean> {
+  const n = notifications();
+  if (!n) return false;
+  try { return (await n.requestExactAlarmPermissionsAsync()).granted; } catch { return false; }
+}
+
+/** 운동 중 한 번만 묻는다(언제인지는 utils/exactRest.ts). 켜고 돌아오면 rebook 으로 지금 휴식부터 제시간에 다시 예약한다 */
+export async function offerExactRest(rebook: () => void): Promise<void> {
+  try {
+    if (await AsyncStorage.getItem(EXACT_ASKED) || !(await restAlertLate())) return;
+    await AsyncStorage.setItem(EXACT_ASKED, '1');
+  } catch {
+    return;
+  }
+  showAlert('휴식 끝을 제시간에 알려 드릴까요?', '다른 앱을 보는 동안에는 알림이 1분쯤 늦을 수 있어요. 다음 화면에서 스위치를 켜면 제시간에 울려요.', [
+    { text: '나중에', style: 'cancel' },
+    { text: '켜러 가기', onPress: () => void turnOnExactRest().then((on) => { if (on) rebook(); }) },
+  ]);
 }
 
 // ─── 상단바에서 운동 이어 가기(12/23 대표) ───────────────────────────────────

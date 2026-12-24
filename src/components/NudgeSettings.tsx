@@ -8,7 +8,10 @@ import { AppState, Linking, StyleSheet, Switch, View } from 'react-native';
 import { Text } from './Text';
 import { colors, themed, useThemeMode } from '../theme';
 import { PressableScale, Segmented } from '../ui';
-import { canNudge, notifPermission, previewNotice, scheduleCheckinNotices, scheduleSubNotices, scheduleWorkoutTimes, setNudgePrefs, useNudgePrefs } from '../services/reminders';
+import {
+  canNudge, notifPermission, previewNotice, restAlertLate, scheduleCheckinNotices, scheduleSubNotices, scheduleWorkoutTimes, setNudgePrefs,
+  turnOnExactRest, useNudgePrefs,
+} from '../services/reminders';
 import { checkinDueIn } from './body/progress';
 import { useAppStore } from '../stores/appStore';
 import { useEntitlement } from '../hooks/useEntitlement';
@@ -50,7 +53,9 @@ export function NudgeSettings() {
   };
   // 폰 알림 권한 — 꺼져 있으면 맨 위에 안내 + 폰 설정 열기(앱에서 다시 켤 수 없을 때가 많다)
   const [perm, setPerm] = useState<'granted' | 'denied' | 'unsupported'>('unsupported');
-  const refreshPerm = useCallback(() => { void notifPermission().then(setPerm); }, []);
+  // 휴식 끝 알림이 늦을 수 있는 폰인가(안드로이드 12+) — 켜고 나면 안내가 사라진다
+  const [late, setLate] = useState(false);
+  const refreshPerm = useCallback(() => { void notifPermission().then(setPerm); void restAlertLate().then(setLate); }, []);
   useEffect(() => {
     refreshPerm();
     const sub = AppState.addEventListener('change', (st) => { if (st === 'active') refreshPerm(); });
@@ -87,6 +92,15 @@ export function NudgeSettings() {
           <PressableScale onPress={() => void Linking.openSettings()} style={s.permBtn}
             accessibilityRole="button" accessibilityLabel={t('폰 알림 설정 열기')}>
             <Text style={s.permBtnTxt}>알림 설정 열기</Text>
+          </PressableScale>
+        </View>
+      )}
+      {perm === 'granted' && late && (
+        <View style={s.permBox}>
+          <Text style={s.permTitle}>휴식 끝을 제시간에 알려 드릴까요?</Text>
+          <Text style={s.subHint}>다른 앱을 보는 동안에는 알림이 1분쯤 늦을 수 있어요. 다음 화면에서 스위치를 켜면 제시간에 울려요.</Text>
+          <PressableScale onPress={() => void turnOnExactRest().then(refreshPerm)} style={s.permBtn} accessibilityRole="button">
+            <Text style={s.permBtnTxt}>켜러 가기</Text>
           </PressableScale>
         </View>
       )}
