@@ -142,8 +142,8 @@ test('카페 · 베이커리 — 음료 · 디저트의 가벼운 것과 무거�
   const pb = guideBrand(brand('파리바게뜨'), bud, 'cut');
   assert.ok(pb.extremes.some((x) => x.k === 't'));
   // 종류가 6개 미만이면 만들지 않는다(가벼운 3과 무거운 3이 겹치지 않게)
-  // (12/24) 맘스터치는 공식 표의 사이드가 들어와 6개를 넘는다 — 사이드가 3개뿐인 KFC 로 본다
-  assert.equal(guideBrand(brand('KFC'), bud, 'cut').extremes.some((x) => x.k === 's'), false);
+  // (12/24 · 12/25) 맘스터치 · KFC 는 공식 표의 사이드가 들어와 6개를 넘는다 — 사이드가 5개인 굽네치킨으로 본다
+  assert.equal(guideBrand(brand('굽네치킨'), bud, 'cut').extremes.some((x) => x.k === 's'), false);
   assert.equal(guideBrand(brand('맘스터치'), bud, 'cut').extremes.some((x) => x.k === 's'), true);
 });
 
@@ -258,7 +258,8 @@ test('12/21 표 검증 — 원자료가 말이 안 되는 줄 · 틀린 분류�
       if (!(it.g > 0) || !(it.kcal > 0)) continue;
       const dens = it.kcal / it.g;
       assert.ok(dens <= 9.2, `${b.n} ${it.n}: ${dens.toFixed(1)}kcal/g`);
-      if (it.k === 'm' || it.k === 's') assert.ok(dens <= 5, `${b.n} ${it.n}: 식사 메뉴가 ${dens.toFixed(1)}kcal/g`);
+      // 껍질튀김은 지방이 많아 100g 에 550kcal 이 공식 값이다(바른치킨 — 탄 39 · 단 13 · 지 38g 과 맞는다)
+      if (it.k === 'm' || it.k === 's') assert.ok(dens <= (/껍질튀김/.test(it.n) ? 6 : 5), `${b.n} ${it.n}: 식사 메뉴가 ${dens.toFixed(1)}kcal/g`);
       if (it.p != null) assert.ok(it.p * 4 <= it.kcal * 1.3, `${b.n} ${it.n}: 단백질 ${it.p}g 이 열량 ${it.kcal} 보다 많다`);
     }
   }
@@ -293,6 +294,22 @@ test('12/21 표 검증 — 원자료가 말이 안 되는 줄 · 틀린 분류�
     const g = guideBrand(brand(n), lunch, 'cut');
     console.log(`\n[${n}]${g.noProtein ? ' (열량만)' : ''}\n` + g.picks.map(line).join('\n'));
   }
+});
+
+test('12/25 더한 브랜드 — 공식 표가 있는 곳은 공식 값, 없는 곳은 추정 표시', () => {
+  for (const n of ['KFC', '파파이스', '설빙', '바른치킨']) assert.equal(data.brands.find((b) => b.n === n)?.s, 'o', n);
+  for (const n of ['고봉민김밥', '얌샘김밥', '죠스떡볶이', '청년다방', '페리카나', '노랑통닭', '새마을식당', '홍콩반점']) {
+    const b = data.brands.find((x) => x.n === n)!;
+    assert.equal(b?.s, 'e', n);
+    for (const r of b.i) {
+      const it = toItem(r);
+      assert.equal(it.p, null, `${n} ${it.n}: 추정 단백질은 공식 칸에 넣지 않는다`);
+      assert.ok((it.pe ?? 0) > 0 && it.kcal > 0 && it.g > 0, `${n} ${it.n}`);
+    }
+  }
+  const it = brand('설빙').items.find((x) => x.n === '팥인절미설빙')!;
+  assert.deepEqual([it.kcal, it.p, it.x?.su, it.x?.na], [710, 26, 76, 330]);
+  assert.equal(brand('KFC').items.find((x) => x.n === '징거더블다운')?.p, 67);
 });
 
 test('찾기 — 띄어쓰기를 무시한다', () => {
