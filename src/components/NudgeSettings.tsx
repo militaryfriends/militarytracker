@@ -159,23 +159,10 @@ export function NudgeSettings() {
             onChange={(h) => setNudgePrefs({ hour: Number(h) as NudgeHour })} />
         </View>
       )}
-      {canNudge() && (
-        <View style={s.previewRow}>
-          <PressableScale onPress={() => void tryPreview()} style={s.previewBtn}
-            accessibilityRole="button" accessibilityLabel={t('알림 미리 보기')}>
-            <Text style={s.previewTxt}>알림 미리 보기</Text>
-          </PressableScale>
-          <Text style={[s.subHint, { flexGrow: 1, flexShrink: 1, flexBasis: 170, marginTop: 0 }]}>
-            {preview === 'ok' ? '5초 뒤에 알림이 와요. 홈 화면으로 나가서 기다려 보세요.'
-              : preview === 'denied' ? '알림이 꺼져 있어요. 폰 설정 › 알림에서 밀리터리트래커를 켜 주세요.'
-              : '실제로 어떻게 오는지 5초 뒤에 한 번 보내 드려요.'}
-          </Text>
-        </View>
-      )}
 
       <View style={s.section}>
         <Text style={s.title}>결석 알림</Text>
-        <Text style={s.sub}>{t('운동을 3일 넘게 쉬면 정해 둔 시간에 불러요. 쉴수록 말이 세지고, 14일째가 마지막이에요.{v}', { v: week ? ' 쉬는 날에는 부르지 않아요.' : '' })}</Text>
+        <Text style={s.sub}>3일 넘게 쉬면 정해 둔 시간에 불러요.</Text>
       </View>
       <Segmented<NudgeLevel> label="알림 세기" options={LEVELS} value={prefs.level}
         onChange={(level) => setNudgePrefs({ level })} />
@@ -197,6 +184,20 @@ export function NudgeSettings() {
                   </View>
                 </View>
               ))}
+              {canNudge() ? (
+                <View style={s.previewRow}>
+                  <PressableScale onPress={() => void tryPreview()} style={s.previewBtn}
+                    accessibilityRole="button" accessibilityLabel={t('5초 뒤에 받아 보기')}>
+                    <Text style={s.previewTxt}>5초 뒤에 받아 보기</Text>
+                  </PressableScale>
+                  {preview !== 'idle' ? (
+                    <Text style={[s.subHint, { flexGrow: 1, flexShrink: 1, flexBasis: 170, marginTop: 0 }]}>
+                      {preview === 'ok' ? '5초 뒤에 알림이 와요. 홈 화면으로 나가서 기다려 보세요.'
+                        : '알림이 꺼져 있어요. 폰 설정 › 알림에서 밀리터리트래커를 켜 주세요.'}
+                    </Text>
+                  ) : null}
+                </View>
+              ) : null}
             </View>
           ) : null}
         </>
@@ -206,7 +207,7 @@ export function NudgeSettings() {
       <View style={s.subRow}>
         <View style={{ flex: 1 }}>
           <Text style={s.title}>구독 알림</Text>
-          <Text style={s.subHint}>무료 체험은 해지 마감 이틀 전과 마감 직전에, 해지한 구독은 끝나기 사흘 전과 하루 전에 알려 드려요.</Text>
+          <Text style={s.subHint}>무료 체험이나 구독이 끝나기 전에 알려 드려요.</Text>
         </View>
         <Switch value={prefs.sub} onValueChange={toggleSub} accessibilityLabel={t('구독 알림')}
           trackColor={{ false: colors.panel3, true: colors.ink }}
@@ -218,7 +219,7 @@ export function NudgeSettings() {
       <View style={s.subRow}>
         <View style={{ flex: 1 }}>
           <Text style={s.title}>체크인 알림</Text>
-          <Text style={s.subHint}>4주 체크인 날, 운동하기로 한 시간에 알려 드려요. 사흘이 지나도 안 했으면 한 번 더 알려요.</Text>
+          <Text style={s.subHint}>4주마다 체크인 날에 알려 드려요.</Text>
         </View>
         <Switch value={prefs.checkin} onValueChange={toggleCheckin} accessibilityLabel={t('체크인 알림')}
           trackColor={{ false: colors.panel3, true: colors.ink }}
