@@ -158,6 +158,7 @@ export async function loadSignals(
           trackOffset: num(p.trackOffset) || 0,
           startWeightKg: num(p.input?.weightKg),
           strategy: typeof p.strategy === 'string' ? p.strategy : null,
+          done: p.reachedAt ? 'goal' : p.cutDoneAt ? 'cut' : null,
         };
       }
     }

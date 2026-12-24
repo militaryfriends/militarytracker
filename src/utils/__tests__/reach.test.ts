@@ -7,7 +7,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { goalReached, nutritionPoint } from '../reach';
+import { cutDone, goalReached, nutritionPoint, tailOf } from '../reach';
+import { updateComp } from '../bodyComp';
+import { phaseNow } from '../../../functions/src/coach/signals';
 import { goalReached as shownReached } from '../../components/body/progress';
 import { calcBodyStats } from '../body';
 import { cardioRec } from '../cardioRec';
@@ -28,7 +30,8 @@ const profileOf = (i: In): UserProfile => ({
 type Card = ReturnType<typeof analyzeBody>['projects'][number] & { strategy?: Strategy };
 const cardOf = (i: In, phase: 'cut' | 'gain'): Card => {
   const a = analyzeBody(i);
-  const hit = (a.projects as Card[]).find((p) => p.fit.ok && p.track[1]?.phase === phase);
+  // 감량 → 고정 → 린매스업 계획은 도착을 따로 본다(아래 '12개월 감량 카드' 시험) — 여기서는 한 방향 계획만
+  const hit = (a.projects as Card[]).find((p) => p.fit.ok && p.track[1]?.phase === phase && !tailOf({ track: p.track, strategy: p.strategy }));
   assert.ok(hit, `${phase} 카드가 없다`);
   return hit;
 };
@@ -76,7 +79,7 @@ test('계획대로 가서 고정 구간에 들어간 사람과 같은 숫자 —
   for (const i of [WOMAN, MAN]) {
     for (const card of (analyzeBody(i).projects as Card[]).filter((c) => c.fit.ok)) {
       const last = card.track[card.months];
-      if (last.phase !== 'keep' || card.track[1].phase === 'keep') continue;
+      if (last.phase !== 'keep' || card.track[1].phase === 'keep' || tailOf({ track: card.track, strategy: card.strategy })) continue;
       const onPlan = calcBodyStats(profileOf(i), [], projectAt(i, card, card.months))!;
       const early = calcBodyStats(profileOf(i), [], projectAt(i, card, 1, { reachedAt: new Date().toISOString() }))!;
       assert.equal(early.kcal, onPlan.kcal, `${card.name}: 일찍 도착 ${early.kcal} · 계획대로 ${onPlan.kcal}`);
@@ -130,8 +133,83 @@ test('화면의 도착 판정과 서버 판정은 같은 함수다', () => {
   assert.match(readFileSync('scripts/engine-sync.mjs', 'utf8'), /'src\/utils\/reach\.ts'/);
   const server = readFileSync('functions/src/index.ts', 'utf8');
   // 판정할 때 프로젝트에 도착 표시를 적고(못 미치면 비우고), 식단 · 플랜 머리말 · 리포트의 '현재 단계'가 그 표시를 읽는다
-  assert.match(server, /const reached = goalReached\(pj, comp, inbodyBf !== undefined\);/);
+  assert.match(server, /const reached = goalReached\(pj, comp, inbodyBf !== undefined, monthIndex\);/);
+  assert.match(server, /pUpdate\.cutDoneAt = cutDone\(pj, comp, inbodyBf !== undefined, monthIndex\) \? \(pj\.cutDoneAt \?\? now\) : null/);
   assert.match(server, /reachedAt: reached \? \(pj\.reachedAt \?\? now\) : null/);
   assert.equal(server.match(/nutritionPoint\(pj, /g)?.length, 3);
   assert.doesNotMatch(server, /expectedPoint\(pj\.track, pj\.trackOffset, month\)/);
+});
+
+// ─── 12개월 감량 카드(감량 → 고정 → 린매스업) ───────────────────────────────
+const tailCards = [WOMAN, MAN, { ...MAN, weightKg: 95, inbody: { bfPct: 30 } } as unknown as In, { ...WOMAN, heightCm: 158, weightKg: 82 } as unknown as In]
+  .flatMap((i) => (analyzeBody(i).projects as Card[]).filter((c) => c.fit.ok && tailOf({ track: c.track, strategy: c.strategy })).map((c) => ({ i, c, tail: tailOf({ track: c.track, strategy: c.strategy })! })));
+
+test('12개월 감량 카드 — 계획대로 가면 감량이 끝날 때 감량 목표, 린매스업 막바지에 도착(그 전에는 도착이 아니다)', () => {
+  assert.ok(tailCards.length >= 2, `린매스업이 붙은 카드 ${tailCards.length}장`);
+  for (const { i, c, tail } of tailCards) {
+    const p = projectAt(i, c, 0);
+    let comp = p.baseline;
+    let cut = -1, end = -1;
+    for (let m = 1; m <= c.months; m++) {
+      comp = updateComp(comp, i.heightCm, Math.round(c.track[m].weightKg * 10) / 10);
+      if (cut < 0 && cutDone(p, comp, false, m)) cut = m;
+      if (end < 0 && goalReached(p, comp, false, m)) end = m;
+    }
+    const cutEnd = c.track.findIndex((x) => x.phase === 'keep');
+    assert.ok(cut > 0 && Math.abs(cut - cutEnd) <= 1, `${c.name} 감량 목표 ${cut}개월 · 계획 ${cutEnd}개월`);
+    assert.ok(end > tail.gainFrom && end <= c.months, `${c.name} 도착 ${end}개월 · 린매스업 시작 ${tail.gainFrom}개월`);
+  }
+});
+
+test('12개월 감량 카드 — 고정할 몸에 와도 도착이 아니고, 린매스업은 달력대로 시작한다', () => {
+  for (const { i, c, tail } of tailCards) {
+    const h = tail.hold;
+    const fm = (h.weightKg * h.bfPct) / 100;
+    const body = { bfPct: h.bfPct, nffmi: h.nffmi, fmKg: fm, ffmKg: h.weightKg - fm };
+    const p = projectAt(i, c, 1);
+    for (const measured of [false, true]) {
+      for (let m = 1; m <= tail.gainFrom; m++) assert.equal(goalReached(p, body, measured, m), false, `${c.name} ${m}개월`);
+      assert.equal(cutDone(p, body, measured, 1), true);
+      assert.equal(cutDone(p, body, measured, tail.gainFrom), false);
+    }
+    // 개월을 모르고 부르면 도착으로 보지 않는다
+    assert.equal(goalReached(p, body), false);
+    // 식단: 일찍 끝냈으면 감량 달에도 고정할 몸을 지키는 양, 린매스업 달은 표시와 상관없이 계획대로
+    const done = { ...p, cutDoneAt: '2026-12-25T00:00:00.000Z' };
+    assert.deepEqual(nutritionPoint(done, 1), { ...h, phase: 'keep' });
+    assert.equal(nutritionPoint(done, tail.gainFrom).phase, 'gain');
+    assert.equal(nutritionPoint(p, 1).phase, 'cut');
+    // 끝 몸에 닿으면 그때부터 지킨다
+    assert.equal(nutritionPoint({ ...done, reachedAt: 'x' }, tail.gainFrom).phase, 'keep');
+    const st = calcBodyStats(profileOf(i), [], projectAt(i, c, tail.gainFrom, { cutDoneAt: 'x' }))!;
+    assert.ok(st.kcal > st.tdee, `${c.name} 린매스업 달인데 ${st.kcal} ≤ 유지 ${st.tdee}`);
+  }
+});
+
+test('12개월 감량 카드 — 감량을 못 끝낸 몸이 린매스업 달에 끝 체중보다 무거워도 도착이 아니다', () => {
+  for (const { i, c, tail } of tailCards) {
+    const p = projectAt(i, c, tail.gainFrom + 1);
+    const heavy = updateComp(p.baseline, i.heightCm, c.track[1].weightKg);
+    assert.equal(goalReached(p, heavy, false, tail.gainFrom + 1), false, `${c.name} ${c.track[1].weightKg}kg`);
+    assert.equal(goalReached(p, heavy, true, tail.gainFrom + 1), false);
+  }
+});
+
+test('린매스업 달에는 유산소를 권하지 않는다 — 감량을 끝낸 뒤에도', () => {
+  const { i, c, tail } = tailCards[0];
+  const prof = { ...profileOf(i), strategy: c.strategy } as UserProfile;
+  assert.ok(cardioRec(prof, projectAt(i, c, 1)));
+  assert.equal(cardioRec(prof, projectAt(i, c, 1, { cutDoneAt: 'x' })), null);
+  assert.equal(cardioRec(prof, projectAt(i, c, tail.gainFrom)), null);
+});
+
+test('코치가 아는 단계도 식단과 같다 — 닿은 뒤에는 감량이 아니라 유지', () => {
+  const now = Date.now();
+  const p = { startedAt: new Date(now - 40 * DAY).toISOString(), months: 12, trackOffset: 0, startWeightKg: 85, track: [{ weightKg: 85 }],
+    phases: [{ phase: 'cut' as const, from: 1, to: 6 }, { phase: 'keep' as const, from: 7, to: 9 }, { phase: 'gain' as const, from: 10, to: 12 }] };
+  assert.equal(phaseNow(p, now, 'cut'), 'cut');
+  assert.equal(phaseNow({ ...p, done: 'cut' }, now, 'cut'), 'keep');
+  assert.equal(phaseNow({ ...p, done: 'goal' }, now, 'cut'), 'keep');
+  // 감량 목표에 닿았어도 린매스업 달은 증량
+  assert.equal(phaseNow({ ...p, done: 'cut', startedAt: new Date(now - 300 * DAY).toISOString() }, now, 'cut'), 'gain');
 });

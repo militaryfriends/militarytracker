@@ -42,6 +42,8 @@ export interface SigProject {
   startWeightKg: number;
   /** 프로젝트의 계획 방식(cut_fast · cut …) — '너무 빠름' 기준을 앱 체크인과 같게(fastLossLimit). 없으면 주 1% */
   strategy?: string | null;
+  /** 체크인에서 이미 닿은 것 — 'goal' 목표 몸(reachedAt) · 'cut' 감량 목표(cutDoneAt). 앱 식단(engine/reach nutritionPoint)처럼 그 단계를 '유지'로 본다(12/25) */
+  done?: 'goal' | 'cut' | null;
 }
 
 export interface SignalInput {
@@ -168,7 +170,8 @@ export function phaseNow(p: SigProject | null, now: number, fallback: Phase): Ph
   if (!p) return fallback;
   const month = Math.floor(monthsSince(p.startedAt, now)) + 1;
   const span = p.phases.find((s) => month >= s.from && month <= s.to) ?? p.phases[p.phases.length - 1];
-  return span?.phase ?? fallback;
+  const phase = span?.phase ?? fallback;
+  return p.done === 'goal' || (p.done === 'cut' && phase === 'cut') ? 'keep' : phase;
 }
 
 const PHASE_KO: Record<Phase, string> = { cut: '감량', gain: '증량', keep: '유지' };

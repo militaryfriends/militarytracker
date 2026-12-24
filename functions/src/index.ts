@@ -29,7 +29,7 @@ import {
   youngForFastCut, type Strategy, type TargetAsk,
 } from './engine/projection';
 import { allergyRegex, dropFromMenu } from './engine/allergy';
-import { goalReached, nutritionPoint } from './engine/reach';
+import { cutDone, goalReached, nutritionPoint, tailOf } from './engine/reach';
 import {
   BodyProjectDoc, BodyReportDoc, FOOD_LABEL, Judgement, LEVEL_LABEL, MealTarget, PHASE_LABEL, ReportBody,
   docId, loadActiveProject, macrosOf, mealK, mealTargets, mergePhases, monthsElapsed, r1, sanitizeInput,
@@ -1200,11 +1200,14 @@ async function judgeCheckin(uid: string, checkinId: string, reportId: string, no
     // 재계산한 체크인 다음부터는 새 트랙 기준으로 다시 두 번을 센다.
     // 목표 몸에 닿았나 — 앱 화면과 같은 함수(engine/reach goalReached). 닿았으면 프로젝트에 적어 두고, 식단(projectDiet · 앱 calcBodyStats)이
     // 그날부터 '유지' 칼로리로 바뀐다. 다음 체크인에서 못 미치면 비운다(화면도 그때는 '도착'이 아니다). 처음 닿은 때는 지키고 있는 동안 그대로 둔다.
-    const reached = goalReached(pj, comp, inbodyBf !== undefined);
+    const reached = goalReached(pj, comp, inbodyBf !== undefined, monthIndex);
     const pUpdate: Partial<BodyProjectDoc> = { lastCheckinId: checkinId, reachedAt: reached ? (pj.reachedAt ?? now) : null };
+    // 감량 → 고정 → 린매스업 계획(12개월 감량 카드)은 감량 목표에 닿은 때를 따로 적는다 — 감량 칼로리만 먼저 끝내고 린매스업은 달력대로(12/25)
+    const tail = tailOf(pj);
+    if (tail && monthIndex < tail.gainFrom) pUpdate.cutDoneAt = cutDone(pj, comp, inbodyBf !== undefined, monthIndex) ? (pj.cutDoneAt ?? now) : null;
     let recalculated: Judgement['recalculated'] = null;
     if (status === 'behind' && prev?.status === 'behind' && !prev.recalculated) {
-      const rc = recalcFrom(i.sex, i.heightCm, i.level, comp, pj.goal, monthIndex, pj.months, pj.strategy);
+      const rc = recalcFrom(i.sex, i.heightCm, i.level, comp, pj.goal, monthIndex, pj.months, pj.strategy, { track: pj.track, offset: pj.trackOffset });
       const months = rc.months ?? monthIndex + 24;
       recalculated = { delayMonths: rc.delayMonths, months };
       pUpdate.trackHistory = [...(pj.trackHistory ?? []), { at: now, offset: pj.trackOffset, track: pj.track }];

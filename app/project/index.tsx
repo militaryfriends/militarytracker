@@ -237,6 +237,10 @@ export default function ProjectsScreen() {
         {cards.some((c) => c.keepMonths > 0) ? (
           <Text style={s.term}>고정 = 뺀 체중을 그대로 지키는 기간이에요.</Text>
         ) : null}
+        {/* 감량 카드가 12개월보다 짧으면 남는 달은 린매스업(12/23) — 끝 체중이 감량 직후보다 높은 까닭을 한 줄로 */}
+        {cards.some((c) => (c.gainMonths ?? 0) > 0) ? (
+          <Text style={s.term}>린매스업 = 뺀 몸에 근육을 채우는 기간이에요. 체중이 조금 늘어요.</Text>
+        ) : null}
         {!running ? (
           <TargetPanel analysis={a} selected={targetOn} width={Math.min(width, 520) - 36}
             onPick={(plan, ask) => { setTarget({ plan, ask }); setPicked('target'); }}
