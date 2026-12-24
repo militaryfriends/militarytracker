@@ -84,6 +84,9 @@ export function AvatarView({
   const height = Math.round(width * 1.5);
   // 작은 아바타는 배지가 머리를 가린다 — 아래에 글자로
   const small = width < 70;
+  // 배지 글자가 머리까지 오면(영어 Projected, 320 폭) 그만큼 왼쪽으로 비킨다. 머리 왼쪽 끝은 폭의 42% 쯤이다(12/25)
+  const [badgeW, setBadgeW] = useState(0);
+  const badgeX = Math.max(-18, Math.min(0, Math.round(width * 0.42 - badgeW)));
   // 칸이 바뀌면 직전 칸을 아래에 깔고 새 칸을 서서히 올린다
   const [under, setUnder] = useState<string | null>(fadeFrom ?? null);
   const shown = useRef(cell);
@@ -142,7 +145,7 @@ export function AvatarView({
       {badge && small ? (
         <Text style={[s.caption, { top: height + 2 }, badge === '예상' && s.badgeEstTxt]} maxFontSizeMultiplier={1.2}>{badge}</Text>
       ) : badge ? (
-        <View style={[s.badge, badge === '예상' && s.badgeEst]}>
+        <View style={[s.badge, badge === '예상' && s.badgeEst, { left: badgeX }]} onLayout={(e) => setBadgeW(e.nativeEvent.layout.width)}>
           <Text style={[s.badgeTxt, badge === '예상' && s.badgeEstTxt]} maxFontSizeMultiplier={1.3}>{badge}</Text>
         </View>
       ) : null}

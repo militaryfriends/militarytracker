@@ -239,7 +239,7 @@ export default function MyScreen() {
           </PressableScale>
           <PressableScale style={s.menuBtn} onPress={() => router.push('/history/records')}>
             <Text style={s.menuTitle}>개인 기록</Text>
-            <Text style={s.menuSub}>종목별 최고 중량</Text>
+            <Text style={s.menuSub}>종목별 최고</Text>
           </PressableScale>
           <PressableScale style={s.menuBtn} onPress={() => router.push('/profile/edit')}>
             <Text style={s.menuTitle}>내 정보</Text>
@@ -408,7 +408,7 @@ const s = themed(() => StyleSheet.create({
   summaryRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
   menuRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
   menuBtn: {
-    flex: 1, backgroundColor: colors.panel, borderRadius: 14, padding: 14,
+    flex: 1, backgroundColor: colors.panel, borderRadius: 14, paddingVertical: 14, paddingHorizontal: 11,
     borderWidth: 1, borderColor: colors.line,
   },
   menuTitle: { fontSize: 14, fontWeight: '700', color: colors.ink },

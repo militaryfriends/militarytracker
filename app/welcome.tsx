@@ -169,10 +169,10 @@ export default function WelcomeScreen() {
         {slides.map((sl, i) => (
           <View key={i} style={[s.slide, { width: W }, pagerH ? { height: pagerH } : null]}>
             <Rise enter={enter} on={i === 0}>
-              <Text style={s.title} accessibilityRole="header">{sl.title}</Text>
-              <Text style={s.sub}>{sl.sub}</Text>
+              <Text style={[s.title, W < 340 && s.titleSmall]} maxFontSizeMultiplier={1.2} accessibilityRole="header">{sl.title}</Text>
+              <Text style={s.sub} maxFontSizeMultiplier={1.3}>{sl.sub}</Text>
             </Rise>
-            <View style={s.artBox}>{Math.abs(i - page) <= 1 ? sl.art(artW, Math.max(200, pagerH - 140)) : null}</View>
+            <ArtBox>{(h) => (Math.abs(i - page) <= 1 ? sl.art(artW, h) : null)}</ArtBox>
           </View>
         ))}
       </Animated.ScrollView>
@@ -202,6 +202,21 @@ export default function WelcomeScreen() {
           </PressableScale>
         </View>
       </Animated.View>
+    </View>
+  );
+}
+
+/**
+ * 그림 자리 — 글 아래에 실제로 남은 높이를 재서 그 안에 그린다. 그래도 넘치면(제목이 세 줄인 언어 · 작은 폰 · 큰 글자) 통째로 줄인다.
+ * 글 높이를 어림잡았더니 320 폭 영어 · 일본어 · 중국어에서 그림이 설명 글을 덮었다(12/25)
+ */
+function ArtBox({ children }: { children: (h: number) => React.ReactNode }) {
+  const [room, setRoom] = useState(0);
+  const [need, setNeed] = useState(0);
+  const scale = room > 0 && need > room ? room / need : 1;
+  return (
+    <View style={s.artBox} onLayout={(e) => setRoom(Math.max(0, e.nativeEvent.layout.height - 24))}>
+      {room > 0 ? <View style={scale < 1 && { transform: [{ scale }] }} onLayout={(e) => setNeed(e.nativeEvent.layout.height)}>{children(room)}</View> : null}
     </View>
   );
 }
@@ -317,6 +332,8 @@ const MEAL = [{ name: '김치찌개', kcal: 240, p: 18 }, { name: '계란 2개',
 function ArtMeal({ w }: { w: number }) {
   const kcal = MEAL.reduce((a, x) => a + x.kcal, 0);
   const p = MEAL.reduce((a, x) => a + x.p, 0);
+  // 숫자만 크게 — '약'과 'kcal'은 작게(언어마다 앞뒤 글자가 달라 번역한 틀을 나눠 쓴다)
+  const [before, after] = t('약 {n}kcal', { n: '|' }).split('|');
   return (
     <Frame w={w}>
       <View style={s.rowBetween}><Text style={s.cardTitle}>식단</Text><Example /></View>
@@ -333,7 +350,7 @@ function ArtMeal({ w }: { w: number }) {
       ))}
       <View style={s.mealSum}>
         <View style={s.rowBetween}>
-          <Text style={s.mealKcal}>{t('약 {n}kcal', { n: kcal })}</Text>
+          <Text noTr style={s.mealAbout}>{before}<Text noTr style={s.mealKcal}>{kcal}</Text>{after}</Text>
           <View style={s.est}><Text style={s.estTxt}>추정</Text></View>
         </View>
         <Text style={s.small}>{t('단백질 {p}g', { p })}</Text>
@@ -372,6 +389,8 @@ const s = StyleSheet.create({
   pager: { flex: 1 },
   slide: { paddingHorizontal: 24, paddingTop: 18 },
   title: { fontSize: 27, lineHeight: 35, fontWeight: '800', color: D.ink, letterSpacing: -0.4 },
+  // 320 폭 — 큰 제목은 '근거 있는 / 식으로 계산해요'처럼 한 줄 더 꺾인다
+  titleSmall: { fontSize: 22, lineHeight: 29 },
   sub: { marginTop: 10, fontSize: 14, lineHeight: 20, color: D.muted },
   artBox: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 12 },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, paddingVertical: 8 },
@@ -385,8 +404,8 @@ const s = StyleSheet.create({
   emailGhost: { borderWidth: 1, borderColor: D.line2 },
   emailTxt: { fontSize: 16, fontWeight: '700' },
   links: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 },
-  linkBtn: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 4 },
-  linkTxt: { color: D.mid, fontSize: 13, fontWeight: '600' },
+  linkBtn: { minHeight: 40, flexShrink: 1, justifyContent: 'center', paddingHorizontal: 4 },
+  linkTxt: { color: D.mid, fontSize: 13, fontWeight: '600', textAlign: 'center' },
   sep: { color: D.line2, fontSize: 12 },
   frame: { backgroundColor: D.panel, borderRadius: 24, borderWidth: 1, borderColor: D.line, padding: 16, gap: 10 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
@@ -419,6 +438,7 @@ const s = StyleSheet.create({
   mealSum: { borderTopWidth: 1, borderTopColor: D.line, paddingTop: 10, gap: 2 },
   est: { paddingHorizontal: 8, height: 22, borderRadius: 11, backgroundColor: D.redSoft, justifyContent: 'center' },
   estTxt: { fontSize: 11, color: D.redText, fontWeight: '700' },
+  mealAbout: { fontSize: 15, fontWeight: '600', color: D.mid },
   mealKcal: { fontFamily: FONT.num, fontSize: 34, lineHeight: 38, color: D.ink },
   hRow: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 40, borderBottomWidth: 1, borderBottomColor: D.line },
   hKey: { fontSize: 14, color: D.muted, width: 44 },

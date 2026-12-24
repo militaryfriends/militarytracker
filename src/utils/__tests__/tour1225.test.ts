@@ -284,3 +284,21 @@ test('시작 화면: 3장은 진짜 벤치프레스 영상, 5장은 글로 적�
   // 서버 식품표가 돌려준 값(12/25) — 합계는 여기서 더해 그린다
   assert.match(src, /\{ name: '김치찌개', kcal: 240, p: 18 \}, \{ name: '계란 2개', kcal: 145, p: 14 \}/);
 });
+
+test('시작 화면: 그림은 글 아래에 실제로 남은 높이를 재서 그린다 — 320 폭 영어 · 일본어에서 설명 글을 덮었다', () => {
+  const src = read('app/welcome.tsx');
+  assert.match(src, /<ArtBox>\{\(h\) => \(Math\.abs\(i - page\) <= 1 \? sl\.art\(artW, h\) : null\)\}<\/ArtBox>/);
+  assert.doesNotMatch(src, /pagerH - \d/);
+  // 맨 아래 두 글자 버튼은 긴 언어에서도 화면 안에서 줄을 바꾼다
+  assert.match(src, /linkBtn: \{[^}]*flexShrink: 1/);
+});
+
+test('좁은 폰: 몸 배지는 머리를 안 가리고, 운동 끝 숫자는 단위를 작게 써서 한 줄이다', () => {
+  const av = read('src/components/body/AvatarView.tsx');
+  assert.match(av, /const badgeX = Math\.max\(-18, Math\.min\(0, Math\.round\(width \* 0\.42 - badgeW\)\)\);/);
+  assert.match(av, /\{ left: badgeX \}/);
+  const sum = read('src/components/SessionSummary.tsx');
+  assert.match(sum, /style=\{s\.statVal\} numberOfLines=\{1\} adjustsFontSizeToFit/);
+  assert.match(sum, /style=\{s\.statPart\}/);
+  assert.match(read('src/components/body/NextBody.tsx'), /width < 290 \? line\.replace\(' · ', '\\n'\) : line/);
+});

@@ -5,7 +5,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } fro
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePathname, useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../theme';
-import { CountUpText, DURATION, EASE, FONT, PressableScale, celebrate, haptic } from '../ui';
+import { useCountUp, DURATION, EASE, FONT, PressableScale, celebrate, haptic } from '../ui';
 import { useAppStore } from '../stores/appStore';
 import { exForLog, PART_LABEL } from '../data/exercises';
 import { fmtVolume, fmtSetDetail } from '../utils/stats';
@@ -255,11 +255,15 @@ function useWorkoutHeart(endedAt?: string, durationSec?: number): HealthHeart | 
   return heart;
 }
 
+/** 숫자만 크게, 단위(분 · t)는 작게 — 단위까지 34 로 그리면 320 폭에서 '35 / 분'으로 꺾였다(12/25) */
 function Stat({ value, format, unit }: { value: number; format: (v: number) => string; unit: string }) {
   useThemeMode();
+  const v = useCountUp(value);
   return (
     <View style={s.stat}>
-      <CountUpText value={value} format={format} style={s.statVal} />
+      <Text noTr style={s.statVal} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
+        {format(v).split(/([\d.,]+)/).map((x, i) => (/\d/.test(x) ? x : x ? <Text key={i} noTr style={s.statPart}>{x}</Text> : null))}
+      </Text>
       <Text style={s.statUnit}>{unit}</Text>
     </View>
   );
@@ -301,10 +305,11 @@ const s = themed(() => StyleSheet.create({
 
   statRow: { flexDirection: 'row', gap: 8, marginTop: 22 },
   stat: {
-    flex: 1, backgroundColor: colors.panel2, borderRadius: 16, padding: 16,
+    flex: 1, backgroundColor: colors.panel2, borderRadius: 16, paddingVertical: 16, paddingHorizontal: 14,
     borderWidth: 1, borderColor: colors.line2,
   },
   statVal: { fontFamily: FONT.num, fontSize: 34, lineHeight: 36, color: colors.ink },
+  statPart: { fontSize: 15, fontWeight: '600', color: colors.mid },
   statUnit: { fontSize: 10, color: colors.muted, marginTop: 5 },
 
   prBox: {
@@ -335,13 +340,13 @@ const s = themed(() => StyleSheet.create({
     borderTopWidth: 1, borderTopColor: colors.line,
   },
   ghost: {
-    flex: 1, borderWidth: 1, borderColor: colors.line2, borderRadius: 14,
-    paddingVertical: 15, alignItems: 'center',
+    flex: 1, borderWidth: 1, borderColor: colors.line2, borderRadius: 26,
+    paddingVertical: 15, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center',
   },
-  ghostTxt: { color: colors.mid, fontSize: 14, fontWeight: '600' },
+  ghostTxt: { color: colors.mid, fontSize: 14, fontWeight: '600', textAlign: 'center' },
   primary: {
     flex: 1, backgroundColor: colors.red, borderRadius: 26,
-    paddingVertical: 15, alignItems: 'center',
+    paddingVertical: 15, alignItems: 'center', justifyContent: 'center',
   },
   primaryTxt: { color: colors.onRed, fontSize: 15, fontWeight: '700' },
 }));
