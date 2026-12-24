@@ -12,7 +12,8 @@ gen_brands.py 는 브랜드 공식 표(맥도날드 · 버거킹 …) 파일이 
  3. 성분: 줄마다 7번째 칸 [탄수화물, 지방, 당류, 포화지방, 나트륨, 어림] — 그 줄의 기준량(1회 제공 또는 100g) 값.
     당류 · 포화지방 · 나트륨은 식약처 표 값. 탄수화물 · 지방은 표에 있으면 그 값(어림 0), 없으면 열량에서 어림(어림 1 — nut_sidecar.Est).
     열량을 손본 줄(원자료와 3% 넘게 다름)에는 붙이지 않는다 — 어느 값이 맞는지 모른다.
- 4. 셋째 인자 폴더의 <브랜드>.json(공식 홈페이지 표를 옮긴 것, 형식은 README)을 브랜드로 보탠다.
+ 4. 셋째 인자 폴더의 <브랜드>.json(공식 홈페이지 표를 옮긴 것, 형식은 README)을 브랜드에 얹는다 — 이름이 같은 줄은 공식 값으로,
+    없는 줄은 보태고, 표에 없는 기존 줄은 둔다. 공식 표에 탄수화물 · 지방이 없으면 같은 종류 비율로 어림한다(어림 1).
 """
 import csv, io, json, os, re, sys, collections
 
@@ -128,23 +129,177 @@ for name, p in sorted(regen.items()):
     stat['새 브랜드(식약처)'] += 1; stat['새 브랜드 메뉴'] += len(p['i'])
 guide['brands'] += new
 
+# ─── 브랜드 공식 홈페이지 표(official/<브랜드>.json) ──────────────────────────
+# 표에 탄수화물 · 지방이 없는 브랜드가 많다(의무 표시가 열량 · 당류 · 단백질 · 포화지방 · 나트륨 다섯 가지라서).
+# 그때는 같은 종류 음식의 비율로 어림한다(어림 1). 어림이 종류의 보통 범위를 벗어나면 그 안으로 당긴다.
+REP_OF = {  # 대표식품명 → 식품대분류명 (식약처 표의 낱말)
+    '햄버거': '빵 및 과자류', '샌드위치': '빵 및 과자류', '토스트': '빵 및 과자류', '샐러드': '생채·무침류', '닭튀김': '튀김류',
+    '감자튀김': '튀김류', '치즈볼': '튀김류', '치즈스틱': '튀김류', '스프': '죽 및 스프류', '아이스크림': '유제품류 및 빙과류',
+    '커피': '음료 및 차류', '라떼': '음료 및 차류', '탄산음료': '음료 및 차류', '에이드': '음료 및 차류', '과ㆍ채주스': '음료 및 차류',
+}
+NAME_REP = [(r'아메리카노|드립|에스프레소|콜드 ?브루|커피', '커피'), (r'라떼|라테|카푸치노|마키아또|플랫 ?화이트|모카', '라떼'),
+            (r'콜라|코크|사이다|스프라이트|환타|제로|탄산|닥터페퍼|소다', '탄산음료'), (r'에이드|칠러', '에이드'), (r'주스|쥬스', '과ㆍ채주스'),
+            (r'스프|수프|스튜', '스프'), (r'샐러드|코울슬로|콘샐러드', '샐러드'), (r'아이스크림|선데|맥플러리|쉐이크|셰이크|소프트콘|샤베트', '아이스크림'),
+            (r'치즈볼|모짜볼', '치즈볼'), (r'치즈스틱', '치즈스틱'), (r'프라이|후라이|감자|포테이토|너겟|텐더|윙|봉|어니언링|해쉬|콜팝|튀김', '감자튀김')]
+
+
+def rep_of(name, kind, brand_rep):
+    """이 줄을 어느 종류의 비율로 어림할지 — (대표식품명, 식품대분류명)"""
+    if kind in ('m', 'e'):
+        for pat, rep in NAME_REP[5:7]:
+            if re.search(pat, name):
+                return rep, REP_OF[rep]
+        return brand_rep, REP_OF.get(brand_rep, '')
+    for pat, rep in NAME_REP:
+        if re.search(pat, name):
+            return rep, REP_OF[rep]
+    if kind == 'd':
+        return '', '음료 및 차류'
+    if kind == 's':
+        return '', '튀김류'
+    if kind == 't':
+        return '', '빵 및 과자류'
+    return '', ''  # 소스 · 토핑 — 어림하지 않는다
+
+
+def cf_official(kcal, p, su, sf, rep, cat):
+    """공식 표 줄의 탄수화물 · 지방 어림 — nut_sidecar.Est.cf 에, 종류 중앙값의 0.6 ~ 1.5배 밖으로 나가지 않게 테를 둔다"""
+    got = est.cf(kcal, p, su, sf, rep, cat) if (p is not None and (rep or cat)) else None
+    if not got:
+        return None
+    c, f = got
+    e = max(0.0, kcal - 4 * p)
+    share = est.fs.get(rep)
+    if share is None:
+        share = est.fs_cat.get(cat)
+    if share is not None and e > 0 and share >= 0.15:
+        lo, hi = share * 0.6 * e / 9, min(0.95, share * 1.5) * e / 9
+        f2 = min(max(f, lo), hi)
+        if sf is not None:
+            f2 = max(f2, sf)
+        f2 = min(f2, e / 9)
+        if abs(f2 - f) > 0.05:
+            f = f2
+            c = (e - 9 * f) / 4
+            if su is not None and c < su:
+                c = min(su, e / 4); f = max(0.0, (e - 4 * c) / 9)
+    return c, f
+
+
+def kind_guess(name):
+    for pat, k in ((r'소스|머스타드|케첩|드레싱|시럽|시즈닝', 'a'), (r'추가|슬라이스|베이컨|할라피뇨|패티', 'x'),
+                   (r'콜라|제로|사이다|스프라이트|캔|아메리카노|커피|주스|워터|우유|에이드', 'd'), (r'선데|아이스크림|콘$', 't'),
+                   (r'샐러드|프라이|너겟|어니언링|모짜볼|치즈볼|바삭킹|텐더|해쉬', 's')):
+        if re.search(pat, name):
+            return k
+    return 'm'
+
+
+def official_nut(x, kind, old, old_kcal, brand_rep):
+    c, f, su, sf, na = (x.get(k) for k in ('c', 'f', 'su', 'sf', 'na'))
+    kcal, p, e = x['kcal'], x.get('p'), 0
+    if kcal == 0 and (c is None or f is None):
+        c = f = 0.0  # 열량이 0 이면 어림할 것이 없다
+    if c is None or f is None:
+        if old and old[5] == 0 and old[0] is not None and old[1] is not None and abs(old_kcal - kcal) <= max(3, kcal * 0.03):
+            c, f = old[0], old[1]  # 식약처 표에 같은 메뉴의 실제 값이 있으면 그것을 쓴다
+            stat['공식 줄 — 탄 · 지는 식약처 값'] += 1
+        else:
+            got = cf_official(kcal, p, su, sf, *rep_of(x['n'], kind, x.get('rep') or brand_rep)) if p is not None else None
+            if got:
+                (c, f), e = got, 1
+                stat['공식 줄 — 탄 · 지 어림'] += 1
+            else:
+                c = f = None
+    if c is not None and su is not None and su > c:
+        su = c
+    if f is not None and sf is not None and sf > f:
+        sf = f
+    r = lambda a, d: None if a is None else (round(a, d) if d else int(round(a)))
+    out = [r(c, 1), r(f, 1), r(su, 1), r(sf, 1), r(na, 0), e]
+    return None if all(a is None for a in out[:5]) else out
+
+
+def merge_official(b, o):
+    """공식 표를 브랜드에 얹는다 — 이름이 같은 줄은 공식 값으로 바꾸고, 없는 줄은 보탠다. 표에 없는 기존 줄은 그대로 둔다."""
+    rep = o.get('rep', '')
+    if b['s'] == 'm':  # 식약처 표 브랜드에 공식 표를 얹는 경우 — 원래 줄에는 식약처 표시(g)
+        for it in b['i']:
+            if len(it) == 5:
+                it.append('g')
+            elif 'g' not in it[5]:
+                it[5] += 'g'
+        b['s'] = 'o'
+    b['r'] = o['read']
+    if o.get('url'):
+        b['u'] = o['url']
+    bare = lambda k: re.sub(r'^nbb|버거$', '', k)  # '더블빅맥 버거' = '더블 빅맥', 'NBB 어메이징 더블 업' = '어메이징 더블 업'
+    hit = set()
+    idx, idx2 = {}, {}
+    for it in b['i']:
+        idx.setdefault(norm(it[0]), it); idx2.setdefault(bare(norm(it[0])), it)
+    for x in o['items']:
+        k = norm(x['n'])
+        it = idx.get(k) or (idx2.get(bare(k)) if o.get('loose') else None)
+        kcal, p, g = x['kcal'], x.get('p'), x.get('g') or 0
+        if it is not None and kcal == 0 and it[1] > 20:
+            stat['공식 값이 0 이라 그대로 둔 줄'] += 1
+            continue
+        if it is None and kcal == 0 and not g:
+            stat['공식 값이 0 이라 넣지 않은 줄'] += 1
+            continue
+        if it is not None:
+            hit.add(id(it))
+        if it is None:
+            kind = kind_guess(x['n']) if x.get('k', '?') == '?' else x['k']
+            n = official_nut(x, kind, None, 0, rep)
+            flags = ('h' if x.get('per100') else '') + ('l' if x.get('ml') else '')
+            row = [x['n'], round(kcal), (round(p, 1) if p is not None else None), round(g), kind]
+            if n:
+                row += [flags, n]
+            elif flags:
+                row.append(flags)
+            b['i'].append(row); idx[k] = row; idx2.setdefault(bare(k), row); hit.add(id(row))
+            stat['공식 표에서 보탠 메뉴'] += 1
+            continue
+        old = it[6] if len(it) > 6 else None
+        if abs(it[1] - kcal) > max(3, it[1] * 0.03):
+            stat['공식 값으로 열량이 바뀐 줄'] += 1
+        n = official_nut(x, it[4], old, it[1], rep)
+        flags = (it[5] if len(it) > 5 else '').replace('g', '')
+        if not x.get('per100') and g:
+            flags = flags.replace('h', '')
+        if x.get('ml') and 'l' not in flags:
+            flags += 'l'
+        it[1] = round(kcal)
+        if p is not None:
+            it[2] = round(p, 1)
+        if g:
+            it[3] = round(g)
+        del it[5:]
+        if n:
+            it += [flags, n]
+        elif flags:
+            it.append(flags)
+        stat['공식 값을 얹은 줄'] += 1
+    # 식약처 줄(g) 가운데 공식 표의 메뉴와 이름만 조금 다른 같은 메뉴는 뺀다 — 같은 메뉴가 두 줄로 보이지 않게
+    names = {bare(norm(x['n'])) for x in o['items']}
+    keep = [it for it in b['i'] if id(it) in hit or not (len(it) > 5 and 'g' in it[5] and bare(norm(it[0])) in names)]
+    stat['공식 표와 겹쳐 뺀 식약처 줄'] += len(b['i']) - len(keep)
+    b['i'] = keep
+
+
 if EXTRA and os.path.isdir(EXTRA):
     for fn in sorted(os.listdir(EXTRA)):
         if not fn.endswith('.json'):
             continue
         o = json.load(io.open(os.path.join(EXTRA, fn), encoding='utf-8'))
-        if o['n'] in {b['n'] for b in guide['brands']}:
-            guide['brands'] = [b for b in guide['brands'] if b['n'] != o['n']]
-        items = []
-        for it in o['items']:
-            nm, kcal, p, g, kind = it['n'], it['kcal'], it.get('p'), it.get('g') or 0, it.get('k', 'm')
-            n = [it.get('c'), it.get('f'), it.get('su'), it.get('sf'), it.get('na'), 0]
-            row = [nm, round(kcal), (round(p, 1) if p is not None else None), round(g), kind]
-            if any(a is not None for a in n[:5]):
-                row += ['', n]
-            items.append(row)
-        guide['brands'].append({'n': o['n'], 'c': o['c'], 's': 'o', 'r': o['read'], **({'u': o['url']} if o.get('url') else {}), 'i': items})
-        stat['새 브랜드(공식 홈페이지 표)'] += 1; stat['새 브랜드 메뉴'] += len(items)
+        cur = next((b for b in guide['brands'] if b['n'] == o['n']), None)
+        if cur is None:
+            cur = {'n': o['n'], 'c': o['c'], 's': 'o', 'r': o['read'], 'i': []}
+            guide['brands'].append(cur)
+            stat['새 브랜드(공식 홈페이지 표)'] += 1
+        merge_official(cur, o)
 
 import time
 guide['v'] = time.strftime('%Y-%m-%d')
