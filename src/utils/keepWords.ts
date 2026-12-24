@@ -34,6 +34,7 @@ const TIE: [RegExp, string][] = [
  * 마지막 줄에 짧은 한 단어만 남지 않게 끝 단어들을 붙인다 — "…남는 무게로 / 시작하세요." → "…남는 / 무게로 시작하세요."
  * 네 단어 이상인 문장만, 묶음이 12자를 넘지 않는 데까지(많아야 세 단어: "세트마다 3회 여유"). 앞에 두 단어는 남긴다.
  */
+const QUOTED = /'([^'\n]{2,12})'/g;
 const SEP_END = /[·×—–›→~/]$/;
 function tieTail(line: string): string {
   const words = line.split(' ');
@@ -56,6 +57,8 @@ export function tieWords(s: string, whole = true): string {
   if (s.indexOf(' ') < 0) return tieHyphen(s);
   let out = s;
   for (const [re, to] of TIE) out = out.replace(re, to);
+  // 따옴표로 부른 버튼 · 메뉴 이름은 한 덩어리로 — "아래 '내 몸 / 맞추기'를 눌러"(12/24 내 몸 말풍선). 한글이 든 12자 이하만
+  out = out.replace(QUOTED, (m, name: string) => (/[가-힣]/.test(name) && name.indexOf(' ') >= 0 ? `'${name.split(' ').join(NBSP)}'` : m));
   return tieHyphen(whole ? out.split('\n').map(tieTail).join('\n') : out);
 }
 

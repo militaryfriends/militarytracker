@@ -66,7 +66,7 @@ export default function HistoryScreen() {
         title="운동 기록"
         onBack={goBack}
         right={
-          <PressableScale onPress={() => router.push('/history/records')} hitSlop={8}>
+          <PressableScale onPress={() => router.push('/history/records')} hitSlop={14}>
             <Text style={s.prLink}>개인 기록 ›</Text>
           </PressableScale>
         }

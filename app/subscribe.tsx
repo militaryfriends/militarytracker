@@ -37,6 +37,9 @@ import { fmtNum, t } from '../src/i18n';
 type Busy = null | 'buy' | 'trial' | 'promo' | 'restore' | 'waitlist';
 
 /** 구독하면 열리는 것 — 한 줄씩, 그 사람의 숫자로(검수 3-1). 코치 횟수는 서버 한도(quota.ts)와 같아야 한다 */
+/** 맨 아래 약관 링크 — 글자가 12pt 라 위아래로 넉넉히(48dp), 둘이 붙어 있어 옆은 좁게 */
+const LEGAL_SLOP = { top: 16, bottom: 16, left: 6, right: 6 };
+
 const PITCH = (days?: number, kcal?: number): [string, string][] => [
   ['매일 할 운동', t('내 몸 · 장소 · 주 {v}일에 맞춘 분할과 세트', { v: days ?? 3 })],
   ['매일 먹을 것', kcal ? t('하루 {n}kcal을 끼니마다 g 단위로', { n: kcal.toLocaleString('ko-KR') }) : '하루 칼로리를 끼니마다 g 단위로'],
@@ -602,11 +605,11 @@ export default function SubscribeScreen() {
             : '구독은 기간 만료 24시간 전까지 해지하지 않으면 자동으로 갱신됩니다. 해지는 기기의 구독 관리 화면에서 언제든 할 수 있습니다.'}
         </Text>
         <View style={s.legalRow}>
-          <PressableScale onPress={() => Linking.openURL(LEGAL.terms)} hitSlop={10} accessibilityRole="link">
+          <PressableScale onPress={() => Linking.openURL(LEGAL.terms)} hitSlop={LEGAL_SLOP} accessibilityRole="link">
             <Text style={s.legalLink}>이용약관</Text>
           </PressableScale>
           <Text style={s.legalDot}>·</Text>
-          <PressableScale onPress={() => Linking.openURL(LEGAL.privacy)} hitSlop={10} accessibilityRole="link">
+          <PressableScale onPress={() => Linking.openURL(LEGAL.privacy)} hitSlop={LEGAL_SLOP} accessibilityRole="link">
             <Text style={s.legalLink}>개인정보처리방침</Text>
           </PressableScale>
         </View>
