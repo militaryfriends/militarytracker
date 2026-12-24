@@ -61,7 +61,7 @@ export function AlertHost() {
               {buttons.map((b, i) => {
                 const main = i === mainAt;
                 return (
-                  <PressableScale key={`${b.text}-${i}`} style={[s.btn, main && s.btnMain, stack && s.btnCol]}
+                  <PressableScale key={`${b.text}-${i}`} style={[s.btn, stack ? s.btnCol : s.btnRow, main && s.btnMain]}
                     onPress={() => close(b)} accessibilityRole="button">
                     <Text style={[s.btnTxt, main && s.btnMainTxt, b.style === 'destructive' && { color: colors.redText }]} numberOfLines={1}>
                       {b.text ?? '확인'}
@@ -83,9 +83,13 @@ const s = themed(() => StyleSheet.create({
   title: { fontSize: 17, fontWeight: '800', color: colors.ink },
   msg: { fontSize: 13.5, color: colors.mid, lineHeight: 20, marginTop: 10 },
   row: { flexDirection: 'row', gap: 8, marginTop: 20 },
-  btn: { flex: 1, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line2 },
-  // 버튼이 셋 이상이면 세로로 — 웹에서 flex:0 이 flexBasis 0% 가 돼 높이가 0 으로 눌려 글자가 겹쳤다(12/20)
-  btnCol: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', alignSelf: 'stretch' },
+  btn: { height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line2 },
+  // 가로 줄(버튼 둘): 폭을 반씩
+  btnRow: { flex: 1 },
+  // 세로로 쌓을 때(셋 이상 · 긴 글자)는 flex 를 아예 주지 않는다 — 높이는 height 48 그대로.
+  // 폰의 배치 엔진(Yoga)은 flex:1 이 한 번이라도 걸리면 flexBasis:'auto' 를 덧써도 기준 높이를 0 으로 잡아,
+  // 버튼이 테두리 줄만 남았다(12/24 에뮬레이터: '운동 나가기'의 버튼 셋이 줄 셋으로 — 웹은 flex-basis:auto 가 height 를 따라 멀쩡했다).
+  btnCol: { alignSelf: 'stretch' },
   btnMain: { backgroundColor: colors.ink, borderColor: colors.ink },
   btnTxt: { fontSize: 14.5, fontWeight: '700', color: colors.mid },
   btnMainTxt: { color: colors.bg },

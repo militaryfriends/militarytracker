@@ -7,7 +7,7 @@
  * expo-notifications 는 네이티브 모듈 — 1.0.0 이전 빌드 · 웹에서는 아무것도 하지 않는다.
  */
 import { useLayoutEffect, useState } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   NUDGE_DEFAULT, isNudgeHour, isNudgeLevel, isWeekHours, nudgePlan, nudgeTimes, workoutNotice, workoutTimes,
@@ -29,9 +29,12 @@ function notifications(): N | null {
       // 휴식 끝 알림은 앱을 보고 있을 때는 띄우지 않는다 — 화면 안에서 진동 · 휴식 칸이 알려 준다(아래 scheduleRestAlert)
       handleNotification: async (nt) => {
         const tag = (nt.request.content.data as { tag?: string } | undefined)?.tag;
-        // 운동 중 표시(아래 showWorkoutNotice)도 앱을 보고 있을 때는 띄우지 않는다
-        const rest = tag === REST_TAG || tag === LIVE_TAG;
-        return { shouldShowBanner: !rest, shouldShowList: !rest, shouldPlaySound: false, shouldSetBadge: false };
+        // 운동 중 표시(아래 showWorkoutNotice)도 앱을 보고 있을 때는 띄우지 않는다.
+        // '보고 있을 때'는 AppState 로 가린다 — 앱을 막 떠난 직후(안드로이드는 0.7초쯤)에는 알림 쪽이 아직
+        // '앱이 앞에 있다'고 보고 여기로 묻는데, 그때 숨기면 나가자마자 띄우는 '휴식 중' 한 줄이 통째로 사라진다
+        // (12/24 에뮬레이터: 쉬는 중에 홈으로 나가도 알림 목록에 아무것도 없었다)
+        const hide = (tag === REST_TAG || tag === LIVE_TAG) && AppState.currentState === 'active';
+        return { shouldShowBanner: !hide, shouldShowList: !hide, shouldPlaySound: false, shouldSetBadge: false };
       },
     });
   } catch {

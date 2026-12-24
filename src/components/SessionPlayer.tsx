@@ -494,6 +494,15 @@ const SessionBody = memo(function SessionBody() {
     });
     return () => { sub.remove(); void clearWorkoutNotice(); };
   }, []);
+  // 앱이 뒤에 있는 동안 상태가 바뀌면(알림의 [세트 완료] · [+30초] · [건너뛰기]) 알림 목록의 한 줄을 새 상태로 바꾼다.
+  // effect 로 한다: 다시 그린 뒤라 liveRef 가 새 값을 알고, 타이머가 필요 없다 — 안드로이드는 앱이 뒤에 있으면
+  // setTimeout 이 돌지 않아, 알림에서 [세트 완료]를 누르면 한 줄이 사라진 채 돌아오지 않았다(12/24 에뮬레이터)
+  const liveKey = session
+    ? `${session.exIdx}:${session.data[session.exIdx]?.sets.filter((x) => x.done).length ?? 0}:${restEndsAt ?? 0}`
+    : '';
+  useEffect(() => {
+    if (liveKey && AppState.currentState !== 'active') liveRef.current();
+  }, [liveKey]);
 
   // 안드로이드 뒤로 가기는 고르기 시트부터 닫는다(12/21 — 시트가 아니라 탭 이동 · 앱 나가기가 됐다)
   useEffect(() => {
@@ -768,8 +777,7 @@ const SessionBody = memo(function SessionBody() {
       } else {
         stopRest();
       }
-      // 앱이 뒤에 있으면 알림 목록의 한 줄을 새 상태로(화면이 다시 그려진 뒤에)
-      setTimeout(() => { if (AppState.currentState !== 'active') liveRef.current(); }, 400);
+      // 알림 목록의 한 줄은 위 liveKey effect 가 새 상태로 바꾼다(다시 그려진 뒤에)
     };
   }
 
@@ -908,7 +916,8 @@ const SessionBody = memo(function SessionBody() {
             <Animated.View style={[s.mediaMeta, metaAnim]} pointerEvents={up ? 'none' : 'box-none'}>
               <View style={{ flex: 1 }} pointerEvents="none">
                 <Text style={s.exName} numberOfLines={2}>{e?.n ?? ''}</Text>
-                <Text style={s.exPart} numberOfLines={2}>{!e || !rx ? '' : timed
+                {/* 글자를 크게 쓰는 폰(1.3배)은 두 줄로는 '세트마다 2회 여유'가 … 로 잘렸다(12/24 에뮬레이터) → 세 줄까지 */}
+                <Text style={s.exPart} numberOfLines={3}>{!e || !rx ? '' : timed
                   ? tx('{PART_LABEL} · {rxText} · 자세가 무너지기 전까지', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(rx) })
                   : tx('{PART_LABEL} · {rxText} · 세트마다 {rir}회 여유', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(rx), rir: rx.rir })}</Text>
               </View>
