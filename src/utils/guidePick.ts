@@ -77,14 +77,16 @@ const GAIN = /멸치|벌크업|증량|마른 사람/;
 const CUT = /다이어트|체지방|지방 빼|지방연소|뱃살|살 빼|감량|마른 ?비만/;
 /** 헬스장에만 있는 것 */
 const GYM = /머신|케이블|스미스|로프|바벨|원판|벤치프레스|레그프레스|랫풀|펙덱/;
+/** Date.getDay() 순서 */
+const DOW = [/일요일/, /월요일/, /화요일/, /수요일/, /목요일/, /금요일/, /토요일/];
 const textOf = (g: Tip): string => `${g.title} ${(g.keys ?? []).join(' ')}`;
 /** 이 사람 · 오늘에 어울리는 편인가 */
 function suits(g: Tip, phase: Phase | undefined, now: Date): boolean {
   const text = textOf(g);
   if (phase === 'cut' && GAIN.test(text) && !CUT.test(text)) return false;
   if (phase === 'gain' && CUT.test(text) && !GAIN.test(text)) return false;
-  const dow = /([일월화수목금토])요일/.exec(g.title)?.[1];
-  return !dow || dow === '일월화수목금토'[now.getDay()];
+  // 제목에 요일이 있으면('월요일 가슴날') 그 요일에만
+  return !DOW.some((d) => d.test(g.title)) || DOW[now.getDay()].test(g.title);
 }
 
 /** list 는 최신 먼저 */
