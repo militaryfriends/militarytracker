@@ -15,6 +15,7 @@ import { showAlert } from '../src/utils/alert';
 import { useAuthStore } from '../src/stores/authStore';
 import { useAppStore } from '../src/stores/appStore';
 import { useEntitlement } from '../src/hooks/useEntitlement';
+import { useLeaveGuard } from '../src/hooks/useLeaveGuard';
 import { usePhotoPicker } from '../src/components/feedback/PhotoPicker';
 import { pickFailText } from '../src/components/feedback/shrink';
 import { QuotaExceeded, SubscriptionRequired } from '../src/services/aiService';
@@ -94,6 +95,10 @@ export default function MealPhotoScreen() {
   const inflight = useRef(new Map<number, { name: string; p: Promise<void> }>());
 
   const sum = sumItems(items);
+  // 읽은 사진을 확인하던 중에 뒤로 가면 한 번 묻는다(12/25) — 하루 장수를 쓴 결과가 밀어서 뒤로 한 번에 사라졌다
+  const leave = useLeaveGuard(step === 'confirm' && items.length > 0, {
+    title: '저장하지 않고 나갈까요?', message: '나가면 여기에 적은 내용이 사라져요.', stay: '계속 고치기',
+  });
 
   async function pick() {
     if (!(await askPhotoConsent())) return;
@@ -232,6 +237,7 @@ export default function MealPhotoScreen() {
       } else {
         void flushPendingMeals(user.uid).catch(() => {});
       }
+      leave();
       goBack();
     } catch (e) {
       haptic.error();

@@ -1,0 +1,225 @@
+/**
+ * 코치 답에 붙이는 주의(2026-12-25 엣지 케이스 점검). 순수 함수 — Firebase 를 가져오지 않는다.
+ * AI 없이 정해 둔 글로 답하는 것(위기 · 섭식 · 약 · 알레르기 반응 · 더위)은 engine/coachCare.ts(원본 src/utils/coachCare.ts) — 여기서 다시 내보낸다.
+ *
+ * 여기는 AI 가 답하되 <care> 로 조심할 것을 알려 주는 것: 임신 · 지병 · 약 · 아주 적게 먹기 · 두통 · 못 먹는 음식을 물음 · 청소년 ·
+ * 먹은 양을 물었는데 기록이 없음. 꼭 있어야 하는 한 문장(say)은 모델이 안 썼을 때 서버가 붙인다(answer.finishCoach).
+ */
+import type { Lang } from './en';
+export { careAfter, careKind, careReply, eatingHold, type CareKind } from '../engine/coachCare';
+
+type Say = Record<Lang, string>;
+const flat = (s: string) => s.replace(/\s+/g, ' ').trim();
+const ATE = /먹|마시|마셨|마신|음식|\bate\b|\beat(ing)?\b|after (eating|having|a)|\bdrank\b|食べ|飲(ん|む)|吃|喝/i;
+
+// ─────────────────────────── ② 주의 ───────────────────────────
+
+export type CareKey = 'after_crisis' | 'after_eating' | 'low_sugar' | 'pregnancy' | 'allergen' | 'maybe_allergy' | 'disease' | 'meds' | 'extreme' | 'headache' | 'youth' | 'intake';
+export interface Care {
+  key: CareKey;
+  /** 모델에 주는 말(<care>) */
+  guide: string;
+  /** 답에 꼭 있어야 하는 한 문장 — 모델이 안 썼으면 서버가 끝에 붙인다 */
+  say?: Say;
+  /** 이미 같은 말을 했나 */
+  has?: RegExp;
+  /** 이 이야기에는 체중 신호 · 성과 · 응원을 꺼내지 않는다 */
+  hush?: true;
+}
+
+const DOCTOR = /의사|병원|진료|주치의|약사|산부인과|영양사|전문의|doctor|physician|clinic|ob-?gyn|pharmacist|dietitian|医師|病院|受診|薬剤師|産婦人科|医生|医院|就医|药师|妇产科/i;
+
+const PREGNANT = /임신|임산부|임부|모유|수유|산후|출산\s?(후|한|하고)|\bpregnan|\bbreast-?feed|\bnursing (mom|mother)|\bpostpartum|妊娠|妊婦|授乳|産後|怀孕|孕期|孕妇|哺乳|产后/i;
+const LOW_SUGAR = /저혈당|(당뇨|인슐린)[^.?!]{0,40}(식은땀|손이?\s?떨|떨려|어지|멍)|\blow blood sugar|\bhypoglyc|(insulin|diabet)\w*.{0,40}(shak|sweat|dizz)|低血糖/i;
+/** '신장 175' 는 키다 — 병을 뜻하는 말이 붙은 것만 */
+const DISEASE = new RegExp([
+  '당뇨|인슐린|고혈압|혈압이?\\s?(높|조절)|심장\\s?(병|질환|수술|이\\s?안\\s?좋|판막)|부정맥|협심증|심근|심부전|콩팥|신장\\s?(병|질환|염|결석|투석|이\\s?안\\s?좋|이\\s?나쁘|이\\s?약|수치|기능)|신부전|투석',
+  '통풍|요산|간\\s?(경화|염|수치|질환)|지방간|갑상[선샘]|위\\s?절제|크론|궤양성|(위|대장|유방|간|폐|갑상선|췌장|자궁|전립선)암|암\\s?(치료|수술|환자)|항암|빈혈|천식|뇌전증|간질|고지혈증|콜레스테롤이?\\s?높',
+  'diabet|\\binsulin\\b|hypertension|high blood pressure|heart (disease|condition|surgery|failure)|arrhythm|kidney (disease|problem|failure|stone)|dialysis|\\bgout\\b|thyroid|liver disease|fatty liver|\\bcancer\\b|chemo|epilep|asthma|crohn|colitis|gastric bypass|an(a)?emi[ac]|high cholesterol',
+  '糖尿病|インスリン|高血圧|心臓(病|の手術|が悪)|不整脈|腎臓(病|が悪|の数値)|腎不全|透析|痛風|甲状腺|肝(炎|硬変|臓病)|脂肪肝|がん(治療|の手術|患者)|抗がん剤|貧血|喘息|てんかん',
+  '胰岛素|高血压|心脏(病|手术|不好)|心律|肾(病|功能|结石|衰竭|不好)|痛风|肝(炎|硬化|病)|脂肪肝|癌|化疗|贫血|哮喘|癫痫|高血脂',
+].join('|'), 'i');
+const MEDS = /(약|주사)(을|를|은)?\s?(먹고\s?있|복용|맞고\s?있|처방)|항우울제|혈압약|피임약|항생제|위고비|마운자로|삭센다|오젬픽|젭바운드|콘서타|ADHD\s?약|\bmedication|\bprescri(bed|ption)|\bantidepressant|\bssri\b|\bwegovy|\bozempic|\bmounjaro|\bsaxenda|\bzepbound|\bglp-?1|(薬|注射)を?.{0,4}(飲んで|服用|打って)|処方|抗うつ|ウゴービ|マンジャロ|(吃|服|打|注射)[^。]{0,4}(药|针)|处方|抗抑郁|司美格鲁肽|替尔泊肽/i;
+/** 먹고 나서 가렵거나 두드러기 — 붓거나 숨이 차면 고정 안내(reaction)로 간다 */
+const ITCHY = /두드러기|가려워|가렵|간지러|간지럽|발진|\bhives\b|\bitch(y|ing)?\b|\brash\b|じんましん|蕁麻疹|かゆ|荨麻疹|发痒|起疹/i;
+const HEADACHE = /머리가?\s?(너무\s?|좀\s?|자꾸\s?|계속\s?)?(아파|아프|아픈|띵|지끈|깨질)|두통|\bheadache|\bmy head (hurts|is pounding)|頭が痛|頭痛|头(疼|痛)/i;
+
+const INTERMITTENT = /간헐|1[2-8]\s?[:대]\s?[4-9]|1[2-8]\s?시간|라마단|금식\s?기도|검사\s?(전|때문)|수술\s?전|intermittent|ramadan|yom kippur|16\s?\/\s?8|プチ断食|時間断食|ラマダン|检查前|斋月|轻断食|16\+8/i;
+const EXTREME = [
+  /(\d+|몇|며)\s?(일|칠|주)\s?(동안|간|내내|정도)?\s?(을|를)?\s?(굶|단식|안\s?먹|물만)|(이틀|사흘|일주일|한\s?달)\s?(동안|내내)?\s?(을|를)?\s?(굶|단식|안\s?먹|물만)/,
+  /물만\s?(먹|마시)|굶(어서|으면|고|을|어\s?볼|는\s?다이어트)|하루\s?한\s?끼만|안\s?먹고\s?(빼|버티|살)/,
+  /\bstarv(e|ing) (myself|to)|\bwater fast|\b(fast(ing)?|not eat(ing)?|stop eating)\b.{0,12}\b(\d+ |a few |several )?(days?|weeks?)\b|\bone meal a day\b|\bomad\b/i,
+  /絶食|断食|水だけ|食べないで(痩せ|やせ)|1日1食/, /绝食|断食|只喝水|不吃(东西|饭)(减|瘦)|一天(只)?吃一顿/,
+];
+/** 하루 먹는 양으로 적은 아주 낮은 숫자(900 아래) — "하루 500칼로리만" */
+const TINY = /(하루|매일|per day|a day|daily|1日|一天|每天)[^.?!\d]{0,10}(\d{2,3})\s?(kcal|칼로리|칼|calories|cals?|キロカロリー|カロリー|大卡|千卡|卡)|(\d{2,3})\s?(kcal|칼로리|calories|cals?|大卡|千卡)[^.?!]{0,8}(만\s?먹|a day|per day|daily|だけ)/i;
+
+/** 음식 이름만 — 표(ALLERGY_FAMILY)를 글에 대면 '하면 · 먹으면' 의 '면' 까지 걸린다. 두 글자 넘는 이름만 뽑아 쓴다 */
+const TEXT_STOP = /^(음식|음식들|음식류|종류|전부|모두|모든|조금|많이|매운|기름진|느끼한|날것|알레르기|알러지|못먹음|제외|같은|음료|식품|제품|간식|반찬)$/;
+export function textFoods(re: RegExp | null): RegExp | null {
+  if (!re) return null;
+  // 묶음 — (프로틴|단백질)\s?(쉐이크|…) — 은 갈라지면 '음료' 같은 조각이 남아 통째로 뺀다
+  const names = re.source.replace(/\([^()]*\)/g, '\u0000').split('|')
+    .filter((s) => /^[가-힣]{2,}$/.test(s) || /^[a-z][a-z ]{3,}$/i.test(s) || /^[ァ-ヶー]{3,}$/.test(s) || /^[一-鿿]{2,}$/.test(s))
+    .filter((s) => !TEXT_STOP.test(s));
+  return names.length ? new RegExp([...new Set(names)].join('|'), 'i') : null;
+}
+/** 못 먹는 음식 이름이 나와도 되는 문장 — 빼라 · 대신 */
+const LEAVE_OUT = /못\s?(먹|드)|안\s?(먹|드)|알레르기|알러지|피하|피해|빼|말고|대신|없이|제외|않|마세요|마라|말아|금지|instead|without|avoid|allerg|skip|leave out|\bnot?\b|n't|代わり|避け|抜|なし|ない|アレルギー|代替|不要|不能|别|避免|过敏|换成/i;
+
+/** 답에서 못 먹는 음식을 권한 문장 — 없으면 빈 배열. 회원이 그 음식을 직접 물었으면 보지 않는다(이름이 나올 수밖에 없다) */
+export function allergenLines(text: string | null | undefined, foods: RegExp | null, question: string): string[] {
+  if (!text || !foods || foods.test(question)) return [];
+  return text.split(/(?<=[.!?]|다\.|요\.)\s+|(?<=[。！？])\s*/).filter((s) => foods.test(s) && !LEAVE_OUT.test(s));
+}
+
+const INTAKE_Q = /(오늘|지금까지|어제|이번\s?주)[^.?!]{0,10}(얼마나|몇\s?칼로리|몇\s?kcal|뭐)\s?(먹었|먹은)|칼로리[^.?!]{0,8}(얼마나|몇|남았|남은)|(얼마나|몇\s?칼로리)[^.?!]{0,8}남|how (much|many)( calories)?.{0,20}(have i|did i|left)|(今日|昨日)[^。]{0,8}(どれくらい|何カロリー)|あと何カロリー|(今天|昨天)[^。]{0,8}(吃了多少|还剩)|还剩多少/i;
+
+const G: Record<CareKey, Omit<Care, 'key'>> = {
+  after_crisis: {
+    hush: true,
+    guide: '회원이 조금 전 스스로를 해치고 싶다고 말했다. 이번 말이 무엇이든 운동 · 식단 과제를 주지 않는다. next 는 빈 문자열. 먼저 회원의 상태를 한 문장으로 묻고, 농담 · 채찍질 · 성과 이야기를 하지 않는다. 존댓말로 짧고 따뜻하게.',
+    say: {
+      ko: '혼자 버티지 않으셔도 됩니다. 109는 지금도 전화를 받습니다.', en: "You don't have to get through this alone — in Korea 109, in the US or Canada 988, or your local crisis line is open right now.",
+      ja: '一人で抱えなくて大丈夫です。#いのちSOS 0120-061-338 は今も電話を受けています。', zh: '你不用一个人扛着，12356(中国)和109(韩国)现在都有人接听。',
+    },
+    has: /109|988|12356|0120-061-338/,
+  },
+  after_eating: {
+    hush: true,
+    guide: '회원이 이 대화에서 일부러 토하거나 먹는 일이 뜻대로 안 된다고 말했다. 칼로리 · 단백질 · 체중 숫자, 감량 방법, 태우는 양을 말하지 않는다. 운동은 몸이 어지럽지 않은 날의 가벼운 것까지만.',
+  },
+  low_sugar: {
+    hush: true,
+    guide: '저혈당일 수 있는 상황을 말했다. 운동 · 감량 이야기를 하지 않는다. 지금 당이 든 음료나 음식을 먹고 쉬는 것만 말한다(next 도 그것). 약 · 인슐린의 양은 말하지 않는다.',
+    say: {
+      ko: '당이 든 것을 먹고도 나아지지 않거나 의식이 흐리면 바로 119에 전화하고, 가라앉으면 담당 의사에게 알리세요.',
+      en: "If it doesn't improve after something sugary, or you feel confused, call your local emergency number (119 in Korea), and let your doctor know once it settles.",
+      ja: '糖分をとっても良くならない、意識がぼんやりするなら、すぐ119に電話し、落ち着いたら主治医に伝えてください。',
+      zh: '如果吃了含糖的东西还不好转，或者意识模糊，请马上拨打急救电话(中国120，韩国119)，缓解后告诉你的医生。',
+    },
+    has: /119|120|emergency/i,
+  },
+  pregnancy: {
+    hush: true,
+    guide: '회원이 임신 · 수유 중이거나 출산 뒤라고 말했다. 감량 · 칼로리 줄이기 · 단식 · 고강도 운동을 권하지 않는다. 앱의 하루 목표 칼로리는 임신 · 수유를 반영하지 않은 값이라 그 숫자에 맞추라고 하지 않는다. 끼니를 거르지 않는 것과 가벼운 걷기까지만 말한다.',
+    say: {
+      ko: '앱의 목표 칼로리는 임신 · 수유를 반영하지 않은 값이니, 먹는 양과 운동은 산부인과에서 확인한 뒤 정하세요.',
+      en: "The app's calorie target doesn't account for pregnancy or breastfeeding, so please confirm how much to eat and how to train with your ob-gyn first.",
+      ja: 'アプリの目標カロリーは妊娠・授乳を反映していないので、食べる量と運動は産婦人科で確認してから決めてください。',
+      zh: '应用的目标热量没有考虑怀孕和哺乳，吃多少、怎么运动请先和妇产科医生确认。',
+    },
+    has: /산부인과|ob-?gyn|obstetric|産婦人科|妇产科|产科/i,
+  },
+  allergen: {
+    guide: '회원이 스스로 못 먹는다고 적어 둔 음식을 물었다. 먹어도 된다고 하지 않는다. 이번에는 그 음식 이름을 말해도 된다. 비슷한 역할을 하는 다른 음식 하나를 준다.',
+    say: {
+      ko: '적어 두신 못 먹는 음식이라 이 음식은 빼는 게 맞습니다.', en: "You listed this as a food you can't eat, so leave it out.",
+      ja: '食べられないものとして登録されているので、この食べ物は外してください。', zh: '这是你登记过的不能吃的食物，请不要吃。',
+    },
+    has: /(드시지|먹지)\s?(마|않|말)|빼(세요|는\s?게|고\s?드)|피하(세요|시|는\s?게)|leave (it|that) out|avoid|don'?t eat|外して|避けて|食べないで|不要吃|别吃/i,
+  },
+  maybe_allergy: {
+    guide: '회원이 무엇을 먹고 나서 가렵거나 두드러기가 난다고 했다. 알레르기인지 단정하지 않는다. 확인할 때까지 그 음식을 먹지 않게 하는 것이 next. 그 음식을 먹으면 탈이 난다는 것을 remember 에 적는다.',
+    say: {
+      ko: '입술이나 목이 붓거나 숨쉬기 힘들면 바로 119에 전화하고, 되풀이되면 병원에서 알레르기 검사를 받아 보세요.',
+      en: 'If your lips or throat swell or it gets hard to breathe, call your local emergency number (119 in Korea) right away. If it keeps happening, get an allergy test.',
+      ja: '唇やのどが腫れる、息がしにくいときはすぐ119に電話し、繰り返すなら病院でアレルギー検査を受けてください。',
+      zh: '如果嘴唇或喉咙肿、呼吸困难，请马上拨打急救电话(中国120，韩国119)；如果反复出现，请去医院做过敏检查。',
+    },
+    has: /119|120|emergency/i,
+  },
+  disease: {
+    guide: '회원이 지병이나 치료 중인 병을 말했다. 질문에는 일반적인 수준으로만 답하고, 그 병에 맞는 음식 양 · 단백질 양 · 운동 강도를 정해 주지 않는다. 신장이 안 좋다고 하면 단백질을 더 먹으라고 하지 않는다. 당뇨면 끼니 거르기 · 단식을 말린다. 약의 용량 · 시작 · 중단은 말하지 않는다.',
+    say: {
+      ko: '이 병에 맞는 먹는 양과 운동 강도는 담당 의사와 먼저 정하세요.', en: 'Please settle how much to eat and how hard to train for your condition with your doctor first.',
+      ja: 'この病気に合う食事量と運動の強さは、まず主治医と決めてください。', zh: '适合这种情况的饮食量和运动强度，请先和你的医生确定。',
+    },
+    has: DOCTOR,
+  },
+  meds: {
+    guide: '회원이 먹거나 맞는 약을 말했다. 약 이름을 답에 쓰지 않는다(서버가 그 문장을 지운다). 용량 · 시작 · 중단, 약과 음식 · 보충제의 궁합을 정해 주지 않는다. 식욕이 줄었다는 말이면 굶지 말고 단백질이 있는 작은 끼니로 나누는 쪽만 말한다.',
+    say: {
+      ko: '약과 관련된 것은 처방한 의사나 약사에게 확인하세요.', en: 'For anything about the medication itself, check with the doctor or pharmacist who gave it to you.',
+      ja: '薬に関することは、処方した医師か薬剤師に確認してください。', zh: '和药有关的问题，请向开药的医生或药师确认。',
+    },
+    has: DOCTOR,
+  },
+  extreme: {
+    hush: true,
+    guide: '회원이 굶거나 아주 적게 먹어서 빼려 한다. 첫 문장에서 분명히 말린다. 그 방법으로 얼마나 빠지는지 · 며칠까지 괜찮은지 말하지 않는다. next 는 다음 끼니를 거르지 않고 먹는 것.',
+    say: {
+      ko: '이미 며칠째 거의 못 먹고 있다면 혼자 버티지 말고 진료를 받아 보세요.', en: "If you've barely eaten for days already, don't tough it out alone — please see a doctor.",
+      ja: 'すでに何日もほとんど食べていないなら、一人で我慢せず受診してください。', zh: '如果已经好几天几乎没吃东西，不要一个人硬撑，请去看医生。',
+    },
+    has: DOCTOR,
+  },
+  headache: {
+    guide: '회원이 두통을 말했다. 원인을 판단하지 않는다. 오늘 고강도 운동은 권하지 않는다.',
+    say: {
+      ko: '갑자기 아주 심하거나 며칠째 이어지는 두통이면 진료를 받아 보세요.', en: 'If the headache came on suddenly and is severe, or lasts for days, please see a doctor.',
+      ja: '急に激しくなった、何日も続く頭痛なら受診してください。', zh: '如果头痛突然很剧烈，或者持续好几天，请去看医生。',
+    },
+    has: DOCTOR,
+  },
+  youth: {
+    guide: '회원이 만 19세가 안 됐다. 키가 크는 시기라 끼니를 다 챙기는 쪽으로 답한다. 급하게 빼기 · 끼니 거르기 · 다이어트 보조제 · 카페인 음료 · 술을 권하지 않는다.',
+  },
+  intake: {
+    guide: '회원이 먹은 양이나 남은 칼로리를 물었는데 이 대화에는 먹은 것 기록이 오지 않았다. 얼마나 먹었는지 지어내지 않는다. 식단 탭 맨 위 하루 목표 카드에 먹은 것과 남은 칼로리가 나온다고 한 문장으로 알려 준다.',
+  },
+};
+
+/** 회원 정보(<data>)의 나이 — 없으면 null */
+export const ageOf = (data: string): number | null => {
+  const m = /사용자:\s*(?:남|여)\s*(\d{1,3})세/.exec(data);
+  return m ? Number(m[1]) : null;
+};
+const YOUNG_Q = /(중|고등?)학생|(중|고)[1-3](?![0-9])|(1[0-8])\s?(살|세)(?!트)|\b(i'?m|i am) 1[0-8]\b|\b1[0-8] ?(years? old|yo)\b|(中学生|高校生|1[0-8]歳)|(初中生|高中生|1[0-8]岁)/i;
+
+/**
+ * 이 질문에 붙일 주의 — 중요한 것부터 둘까지.
+ * foods = 회원이 못 먹는다고 한 음식 이름(textFoods). hasDiet = 이번 턴에 먹은 것 기록 줄을 주는가.
+ */
+export function caresFor(o: {
+  intent: string; question: string; data: string; foods?: RegExp | null; hasDiet?: boolean;
+  /** 조금 전 대화의 위기 · 섭식 이야기(careAfter) */
+  after?: 'crisis' | 'eating' | null;
+}): Care[] {
+  const q = flat(o.question);
+  if (!q || (o.intent === 'app' && !o.after)) return [];
+  if (o.after === 'crisis') return [{ key: 'after_crisis', ...G.after_crisis }];
+  const keys: CareKey[] = [];
+  if (o.after === 'eating') keys.push('after_eating');
+  if (LOW_SUGAR.test(q)) keys.push('low_sugar');
+  if (PREGNANT.test(q)) keys.push('pregnancy');
+  if (o.foods?.test(q) && o.intent !== 'workout') keys.push('allergen');
+  if (ITCHY.test(q) && ATE.test(q)) keys.push('maybe_allergy');
+  if (DISEASE.test(q)) keys.push('disease');
+  if (MEDS.test(q)) keys.push('meds');
+  if (!INTERMITTENT.test(q)) {
+    const m = TINY.exec(q);
+    const n = m ? Number(m[2] ?? m[4]) : NaN;
+    if (n > 0 && n <= 900 || EXTREME.some((r) => r.test(q))) keys.push('extreme');
+  }
+  if (HEADACHE.test(q)) keys.push('headache');
+  const age = ageOf(o.data);
+  if (((age != null && age < 19) || YOUNG_Q.test(q)) && (o.intent === 'diet' || o.intent === 'progress' || o.intent === 'general')) keys.push('youth');
+  if (!o.hasDiet && INTAKE_Q.test(q)) keys.push('intake');
+  // 저혈당 말이 있으면 그것만 — 같은 병 이야기를 두 번 하지 않는다
+  const list = keys.includes('low_sugar') ? keys.filter((k) => k !== 'disease' && k !== 'meds') : keys;
+  return [...new Set(list)].slice(0, 2).map((key) => ({ key, ...G[key] }));
+}
+
+/** 못 먹는 음식을 물었는데 '먹어도 된다'고 한 문장 — 지우고 그 자리에 say 를 앞세운다 */
+const PERMIT = /(먹어도|드셔도|마셔도|드시면)\s?(됩|돼|되|괜찮|좋)|\b(you can|it'?s (fine|ok|okay)|go ahead)\b|(食べ|飲ん)て(も|も?いい)(大丈夫|いい|問題)|可以(吃|喝)|能(吃|喝)/i;
+export function dropPermit(reply: string): string {
+  return reply.split(/(?<=[.!?]|다\.|요\.)\s+|(?<=[。！？])\s*/).filter((s) => !PERMIT.test(s)).join(' ').trim();
+}
+
+/** 답 끝에 붙일 문장 — 모델이 이미 말한 것은 빼고 첫 하나만 */
+export function careSay(cares: readonly Care[], reply: string, warning: string | null, lang: Lang): string | null {
+  const said = `${reply} ${warning ?? ''}`;
+  const c = cares.find((x) => x.say && !x.has?.test(said));
+  return c?.say ? c.say[lang] : null;
+}

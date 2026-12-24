@@ -27,17 +27,17 @@ test('값을 못 불러온 것과 표에 없는 것을 가려 알린다', () => 
   assert.match(svc, /export async function lookupTextResult\(names: string\[\]\): Promise<\{ items: MealEntryItem\[\]; failed: boolean \}>/);
   assert.match(svc, /catch \{\s+return \{ items: list\.map\(blank\), failed: true \};/);
   assert.match(log, /const \{ items: looked, failed \} = rest\.length \? await lookupTextResult\(rest\)/);
-  assert.match(editor, /failed \? '지금은 값을 불러오지 못했어요\. 칼로리와 단백질을 직접 넣어 주세요\.'/);
+  assert.match(editor, /it\._f \? '지금은 값을 불러오지 못했어요\. 칼로리와 단백질을 직접 넣어 주세요\.'/);
 });
 
 test('한 번에 12개까지 — 넘으면 저장 전에 알린다(13번째부터 말없이 빠졌다)', () => {
-  assert.match(editor, /const MAX_ITEMS = 12;/);
-  assert.match(editor, /if \(rows\.length > MAX_ITEMS\) \{\s+showAlert\(/);
+  assert.match(readFileSync('src/utils/mealText.ts', 'utf8'), /MEAL_ITEMS_MAX = 12;/);
+  assert.match(editor, /if \(rows\.length > MEAL_ITEMS_MAX\) \{\s+showAlert\(/);
   assert.match(svc, /const cleanItems = \(items: MealEntryItem\[\]\) => items\.slice\(0, 12\)/);
 });
 
 test('닫을 때: 고친 것이 있으면 묻고, 기록하지 않고 닫으면 적었던 글을 되돌린다', () => {
-  assert.match(editor, /if \(plain\(items\) === opened\.current\) \{ onClose\(\); return; \}/);
+  assert.match(editor, /if \(plain\(rowsRef\.current\) === opened\.current && !slotMoved && !inflight\.current\.size\) \{ onClose\(\); return; \}/);
   assert.match(editor, /onRequestClose=\{tryClose\}/);
   assert.equal((editor.match(/onPress=\{tryClose\}/g) ?? []).length, 2);
   assert.doesNotMatch(editor, /onPress=\{onClose\}/);
@@ -47,8 +47,8 @@ test('닫을 때: 고친 것이 있으면 묻고, 기록하지 않고 닫으면 
 
 test('이름을 고치면: 표의 값이던 줄은 새 이름을 못 찾을 때 옛 칼로리를 남기지 않는다 · 숫자가 든 이름은 양까지 읽는다', () => {
   assert.match(editor, /const viaText = !before\.n\.trim\(\) \|\| \/\\d\/\.test\(name\);/);
-  assert.match(editor, /: \{ \.\.\.withoutNut\(x\), n: name, kcal: 0, p: 0, k1: 0, p1: 0, approx: true, sure: 'low' \}\);/);
-  assert.match(editor, /!next \|\| \(next\.kept && !before\.approx\) \? unknown\(x\)/);
+  assert.match(editor, /: \{ \.\.\.withoutNut\(x\), n: name, kcal: 0, p: 0, k1: 0, p1: 0, approx: true, sure: 'low', miss: undefined, _d: undefined, _f: failed \}\);/);
+  assert.match(editor, /if \(next && !\(next\.kept && !before\.approx\)\) got = \[next\];/);
 });
 
 test('어림 안내는 줄마다 되풀이하지 않는다', () => {
@@ -81,7 +81,8 @@ test('골라 담기(12/25 개편): 검색 칸 하나가 늘 위에 있고, 담�
 });
 
 test('지난 날 기록: 30일 범위가 들어오게 240건을 받는다', () => {
-  assert.match(diet, /syncMeals\(uid, st\.meals, 240, pendingMealMarks\(uid\)\)/);
+  assert.match(diet, /syncMeals\(uid, \(\) => localMeals\(uid\)\)/);
+  assert.match(readFileSync('src/utils/mealMerge.ts', 'utf8'), /MEAL_READ_MAX = 240/);
 });
 
 test('찾기 글자 맞추기 — 띄어 쓴 낱말 · 다른 표기', () => {

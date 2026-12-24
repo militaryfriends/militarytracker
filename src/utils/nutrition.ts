@@ -92,6 +92,18 @@ export function windowOf(meals: MealRecord[], uid: string | undefined, end: stri
   return { items, logged: seen.size };
 }
 
+/**
+ * '7일 평균'에 넣을 기록 — 오늘을 보고 있으면 오늘은 뺀다(12/25). 아침만 적은 날이 하루로 들어가 평균이 낮아지고
+ * '적게 기록된 성분'이 부풀었다. 어제까지 7일에 기록이 없으면 오늘 것이라도 보인다(upToYesterday: false).
+ */
+export function weekOf(meals: MealRecord[], uid: string | undefined, day: string, today: string, days = 7): { items: MealEntryItem[]; logged: number; upToYesterday: boolean } {
+  if (day === today) {
+    const past = windowOf(meals, uid, addDays(today, -1), days);
+    if (past.logged) return { ...past, upToYesterday: true };
+  }
+  return { ...windowOf(meals, uid, day, days), upToYesterday: false };
+}
+
 /** 기준보다 적게 기록된 성분 — 값이 충분히 있는 것만, 낮은 순. 80% 이상이면 부르지 않는다 */
 export function lowRows(rows: NutRow[], limit = 3): NutRow[] {
   return rows

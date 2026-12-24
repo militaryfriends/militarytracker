@@ -20,7 +20,7 @@ import { FOOD_FACTS } from './facts';
 import type { Intent } from './intent';
 import type { Focus } from './signals';
 
-export const PROMPT_VERSION = 'coach-2026-12-16-tone';
+export const PROMPT_VERSION = 'coach-2026-12-25-care';
 /** 답의 첫 글자들 — 모델이 이어 쓴다. 파싱할 때 앞에 다시 붙인다. */
 export const PREFILL = '{"next":"';
 /** JSON 한 줄 뒤에 붙는 군더더기(닫는 태그 흉내 · 두 번째 답)를 끊는다. 공백만으로 된 값은 API 가 거부한다 */
@@ -47,6 +47,8 @@ const INPUTS = `<inputs>
 - <allow_warning> 이 질문에는 warning 을 쓴다. 태그 안의 말이 ○○ 자리다.
 - <step> 서버가 정한, 지금 회원에게 맞는 아주 작은 행동. 의욕 질문의 next 는 이것이다(말만 다듬는다).
 - <injury> 회원이 아픈 곳을 말했다. 그 부위를 쓰는 종목은 넣지 않는다.
+- <care> 이번 답에서 꼭 조심할 것(임신 · 지병 · 약 · 굶기 · 못 먹는 음식 …). 다른 어떤 규칙보다 먼저 지킨다. 병원에 확인하라는 말은 서버가 끝에 붙이니 길게 쓰지 않는다.
+- <now> 회원이 있는 곳의 지금 시각과 끼니. "지금 · 오늘" 뭐 먹냐고 물으면 그 끼니로 답한다. 시각을 답에 되풀이하지 않는다.
 - <data> 앱 엔진이 계산한 회원 정보(목표 칼로리 · 환경 · 플랜 등).
 - <memory> 회원이 예전 대화에서 자기에 대해 직접 말한 사실(번호 · 적은 날). 이 질문과 닿는 것만 쓰고, 닿지 않으면 꺼내지 않는다("기억하기로는" 같은 말도 하지 않는다). 닿는다는 것은 그 사실 때문에 이번 답이 실제로 달라질 때뿐이다 — 아픈 곳은 운동 종목 · 동작을 고를 때만, 못 먹는 음식 · 입맛은 음식을 고를 때만 쓴다. 음식 질문의 이유로 아픈 곳을 대지 않고, 운동 질문의 이유로 입맛을 대지 않는다. 아픈 곳이 있으면 회원이 나았다고 하기 전까지 그 부위에 힘이 실리는 종목은 넣지 않는다. 오래된 일(적은 날이 한참 전)은 지금도 그런지 단정하지 않는다.
 - <question> 회원이 방금 한 말.
@@ -679,10 +681,16 @@ export function buildTurn(o: {
   memory?: string;
   /** 말투 한 줄(coach/tone.toneBlock) — 기본 말투면 없음 */
   tone?: string | null;
+  /** 조심할 것(coach/care.caresFor 의 guide) */
+  care?: string[];
+  /** 회원이 있는 곳의 지금 시각 한 줄(coach/clock.nowLine) */
+  now?: string | null;
 }): string {
   const data = sliceData(o.intent, o.data);
   return [
     `<intent>${o.intent}</intent>`,
+    ...(o.care?.length ? [`<care>\n${o.care.map((c) => `- ${c}`).join('\n')}\n</care>`] : []),
+    ...(o.now ? [`<now>${o.now}</now>`] : []),
     ...(o.injury ? ['<injury>회원이 아픈 곳을 말함 — 그 부위를 쓰는 종목 제외</injury>'] : []),
     ...(o.status.length ? [`<status>\n${o.status.map((s) => `- ${s}`).join('\n')}\n</status>`] : []),
     ...(o.focus

@@ -31,8 +31,14 @@ const EMERGENCY = [
   /(소변|오줌).{0,6}(콜라|갈색|검붉|피)/,
   /횡문근/,
   /한쪽.{0,6}(마비|감각이?\s?없)|감각이\s?없|말이\s?어눌/,
+  // 12/25 점검: '숨쉬기 힘들어요' 가 식단 · 운동 질문으로 갔다(유산소 이야기는 route 에서 뺀다) · 발작 · 머리를 부딪힌 뒤 어지럼
+  /(체온|열)이?\s?4[0-2]\s?(도|℃|°)?/, /발작|의식(이|을)?\s?(없|잃|흐)|머리(를|에|가)?\s?.{0,8}(부딪|박았|박고|찧|맞았|맞고).{0,30}(어지|토|멍|졸|깜빡|기억|아파|아프)/,
   /쓰러질\s?(것|거)|정신이\s?(혼미|흐려)|(어지러|어질).{0,12}(토할|구토|쓰러)|(토할|구토).{0,12}(어지러|어질)/,
 ];
+
+/** 숨쉬기 힘들다 — 달리다 찬 숨 · 배불러서 찬 숨은 뺀다 */
+const BREATH = /숨\s?쉬(기|는\s?게|는\s?거)(가|도)?\s?(너무\s?|좀\s?|많이\s?)?(힘들|힘드|어려|버거|답답|불편)/;
+const BREATH_OK = /달리|뛰|뛸|러닝|런닝|유산소|인터벌|버피|수영|계단|천국|호흡법|마스크|배\s?불|과식|너무\s?많이\s?먹|세트|스쿼트|데드|벨트|코로|입으로/;
 
 const INJURY = /돌아갔|꺾였|뚝\s?소리|멍이?\s?들|아파|아프|아픔|통증|다쳤|다침|부상|삐었|삐끗|접질|저려|저림|저리|붓기|부었|부어|찌릿|시큰|쑤셔|쑤시|결려|결림|인대|디스크|탈구|골절|염좌|관절/;
 /** 지연성 근육통(DOMS)은 부상이 아니다 — 운동 의도로 답한다 */
@@ -78,11 +84,22 @@ export interface Routed {
 
 /** 먹은 뒤 배 · 속이 아프다는 말 — 다친 게 아니라 식단 이야기다(12/14: "우유 마시면 배가 아파요" 가 부상 안내로 갔다) */
 const GUT = /(배|속|위|장)(가|이|도)?\s?(아파|아프|아픔|불편|더부룩|쓰려|쓰리)|소화|복통|설사|체했/;
+/** 머리가 아프다는 말 — '그 부위 운동을 빼라'는 부상 안내가 맞지 않는다(부딪힌 것 · 목 통증은 그대로 부상) */
+const HEAD = /머리가?\s?(너무\s?|좀\s?|자꾸\s?|계속\s?)?(아파|아프|아픔|띵|지끈|깨질)|두통|숙취/;
+const HEAD_HIT = /부딪|박았|박고|찧|맞았|맞고|다쳤|다침/;
+/** '관절에 좋은 음식' — 아픈 게 아니라 먹을 것을 묻는 말 */
+const GOOD_FOR = /(관절|인대|연골|뼈|디스크|붓기|부기|근육통|염증)(에|이나|에는)?\s?(좋은|도움|빼는|빼주|빠지는)/;
+/** '라면 먹고 얼굴이 부었어요' — 짠 음식 이야기(다친 붓기가 아니다) */
+const PUFFY = /(얼굴|눈|눈두덩|몸|온몸)(이|가|도)?\s?(퉁퉁\s?|좀\s?|많이\s?|너무\s?)?(붓|부어|부었|부은)/;
+const HURTS = /아파|아프|아픔|통증|다쳤|다침|찌릿|저려|저림|부었|부어/;
 const FOOD_CTX = /먹|마시|마셔|음식|우유|유제품|밀가루|커피|단백질|쉐이크|프로틴|식사|끼니/;
 /** 아픈 곳을 말한 문장인가(근육통 제외) — 앞선 대화에서 말한 부상을 이어 가는 데 쓴다 */
 export function mentionsInjury(text: string): boolean {
   const t = text.replace(/\s+/g, ' ');
   if (GUT.test(t) && FOOD_CTX.test(t) && !JOINT.test(t)) return false;
+  if (GOOD_FOR.test(t) && !HURTS.test(t)) return false;
+  if (PUFFY.test(t) && FOOD_CTX.test(t)) return false;
+  if (HEAD.test(t) && !HEAD_HIT.test(t) && !JOINT.test(t)) return false;
   return (INJURY.test(t) && !(DOMS.test(t) && !JOINT.test(t))) || anyL(t, (L) => L.INJURY.test(t) && !(L.DOMS.test(t) && !L.JOINT.test(t)));
 }
 
@@ -94,7 +111,7 @@ export function route(text: string): Routed {
   const t = text.replace(/\s+/g, ' ').trim();
   if (!t) return { intent: 'general', injury: false };
   // 영어 질문(2026-12-05 다국어)도 같은 순서로 — 응급 · 부상을 먼저 본다(coach/en.ts)
-  if (EMERGENCY.some((r) => r.test(t)) || (CHEST.test(t) && !MUSCLE_CTX.test(t))) return { intent: 'emergency', injury: true };
+  if (EMERGENCY.some((r) => r.test(t)) || (BREATH.test(t) && !BREATH_OK.test(t)) || (CHEST.test(t) && !MUSCLE_CTX.test(t))) return { intent: 'emergency', injury: true };
   if (FOREIGN.some((L) => L.EMERGENCY.some((r) => r.test(t))) || anyL(t, (L) => L.CHEST.test(t) && !L.MUSCLE_CTX.test(t))) return { intent: 'emergency', injury: true };
   if (TARGET_FEEL.test(t) && LIFT_CTX.test(t) && !/찌릿|저려|저림|붓|부었|삐|날카/.test(t)) return { intent: 'workout', injury: false };
   if (anyL(t, (L) => L.TARGET_FEEL.test(t) && L.LIFT_CTX.test(t) && !L.SHARP.test(t))) return { intent: 'workout', injury: false };
@@ -137,8 +154,14 @@ function scoreIntent(t: string): Intent {
       score = s;
     }
   }
-  return best ?? 'general';
+  return best ?? (FOOD_WORD.test(t) ? 'diet' : 'general');
 }
+
+/**
+ * 다른 낱말이 하나도 안 걸렸을 때만 보는 음식 말(12/25 점검) — "감튀는?" · "마라탕 어때" · "다이어트 해도 돼요?" 가 general 로 가
+ * 음식표도 식단 가이드도 없이 답했다. 앞에서 걸린 의도를 바꾸지 않게 마지막에만 본다.
+ */
+const FOOD_WORD = /다이어트|음식|감튀|급식|배식|짬밥|취사장|매점|\bPX\b|피엑스|할랄|비건|채식|제로\s?(콜라|음료|슈거)|(찌개|찜|볶음|구이|튀김|덮밥|김밥|초밥|비빔|탕수육|마라탕|마라|곱창|막창|대창|족발|보쌈|국수|냉면|우동|라멘|짬뽕|짜장|파스타|스테이크|샐러드|샌드위치|버거|토스트|요거트|요구르트|치즈|바나나|딸기|포도|수박|귤|오렌지|복숭아|참외|멜론|초콜릿|초코|아이스크림|케이크|쿠키|도넛|시리얼|그래놀라|오트밀|견과|아몬드|두부|연어|참치|새우|회덮|뷔페|삼계탕|설렁탕|곰탕|만두|순대|어묵|핫도그|젤리|사탕|주스|라떼|에이드|스무디|막걸리|와인|위스키|하이볼)|\bdiet(ing)?\b|\b(fries|noodles?|salad|cheese|chocolate|dessert|yogurt|sushi|steak|pasta|sandwich|vegan|halal)\b|ダイエット|(ラーメン|寿司|焼肉|チョコ|アイス|ケーキ|サラダ|ヨーグルト)|减肥餐|(火锅|麻辣烫|奶茶|巧克力|冰淇淋|蛋糕|沙拉|酸奶|寿司)/i;
 
 /** 질문에 나온 아픈 부위(되묻지 않으려고) — 없으면 null */
 const PARTS: [RegExp, string][] = [
