@@ -29,3 +29,15 @@ test('숫자 칸: 다음 칸으로 갈 때는 키보드를 닫지 않고, 마지
   assert.match(src, /submitBehavior: last \? \('blurAndSubmit' as const\) : \('submit' as const\)/);
   assert.match(src, /onSubmitEditing: last \? undefined/);
 });
+
+test('온보딩: 못 넘어가는 까닭을 버튼이 말한다(나이 → 키 → 몸무게 순서)', () => {
+  const src = read('src/components/onboard/OnboardFlow.tsx');
+  assert.match(src, /age\.trim\(\) \? '나이를 적어 주세요' : !d\.profile\.height\.trim\(\) \? '키를 적어 주세요' : '몸무게를 적어 주세요'/);
+  assert.match(src, /\{need && !typing \? need/);
+});
+
+test('가입: 동의를 빼먹고 눌러도 버튼이 받아서 까닭을 말한다', () => {
+  const src = read('app/auth/signup.tsx');
+  assert.match(src, /disabled=\{loading\}/);
+  assert.ok(src.indexOf("'비밀번호 오류'") < src.indexOf("'동의 필요'"));
+});

@@ -405,6 +405,11 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
     : key === 'equip' ? d.profile.env === 'gym' || equipFits('home', d.profile.equip)
     : key === 'body' ? way !== null
     : true;
+  // 못 넘어가는 까닭은 버튼이 직접 말한다 — 흐려지기만 하면 무엇이 빠졌는지 알 수 없었다(12/25)
+  const need = canNext ? null
+    : key === 'basic' ? (!d.profile.age.trim() ? '나이를 적어 주세요' : !d.profile.height.trim() ? '키를 적어 주세요' : '몸무게를 적어 주세요')
+    : key === 'equip' ? '있는 기구를 골라 주세요'
+    : '하나를 골라 주세요';
   const isLast = idx === path.length - 1;
   // 진행 = 답한 질문 ÷ (질문 + 계산 · 결과 두 장면)
   const total = path.length + 2;
@@ -522,10 +527,11 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
 
         {key === 'health' ? null : (
           <View style={[o.foot, { paddingBottom: Math.max(insets.bottom, 18) }]}>
-            <PressableScale dimDisabled={false} style={[o.nextBtn, c.next, !canNext && o.btnOff]} disabled={!canNext || typing} onPress={next}
-              accessibilityRole="button" accessibilityState={{ disabled: !canNext }}>
-              <Text style={o.nextTxt}>
-                {isLast ? '내 몸 계산하기'
+            <PressableScale dimDisabled={false} style={[o.nextBtn, c.next, need && c.nextNeed]} disabled={!!need || typing} onPress={next}
+              accessibilityRole="button" accessibilityState={{ disabled: !!need }}>
+              <Text style={[o.nextTxt, need && c.nextNeedTxt]}>
+                {need && !typing ? need
+                  : isLast ? '내 몸 계산하기'
                   : far > idx ? '고쳤어요'
                   : key === 'basic' ? '맞아요'
                   : key === 'body' && way === 'waist' && !d.waist.trim() ? '건너뛰기'
@@ -600,6 +606,8 @@ const c = themed(() => StyleSheet.create({
   pencil: { width: 30, height: 30, borderRadius: 15, borderWidth: 1, borderColor: colors.line2, alignItems: 'center', justifyContent: 'center' },
   sheet: { marginTop: 10, backgroundColor: colors.panel, borderRadius: 20, borderWidth: 1, borderColor: colors.line, padding: 12 },
   next: { borderRadius: 27, height: 54, paddingVertical: 0, justifyContent: 'center' },
+  nextNeed: { backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line2 },
+  nextNeedTxt: { color: colors.mid },
   choiceMain: { height: 52, borderRadius: 26, backgroundColor: colors.ink, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center' },
   choiceMainTxt: { fontSize: 15.5, fontWeight: '700', color: colors.bg },
   choice: { height: 48, borderRadius: 24, borderWidth: 1, borderColor: colors.line2, alignItems: 'center', justifyContent: 'center' },
