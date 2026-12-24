@@ -116,6 +116,16 @@ export function weakestPart(vol: PartVolume): Part | null {
   return entries.reduce((a, b) => (a[1] <= b[1] ? a : b))[0];
 }
 
+/**
+ * '다음 주 1종목 추가'를 말할 부위 — 이번 주 운동(플랜의 날 수)을 다 마친 뒤에만.
+ * 그 전에는 아직 차례가 안 온 부위가 늘 '가장 적은 부위'다: 월요일에 가슴을 한 사람에게 "등을 더 하세요"가 떴다(12/25).
+ */
+export function partToAdd(logs: WorkoutLog[], planDays: number): Part | null {
+  const week = new Set(weekDates());
+  const done = new Set(logs.filter((l) => week.has(l.date) && l.totalSets > 0).map((l) => l.date)).size;
+  return planDays > 0 && done >= planDays ? weakestPart(setsByPart(logs, { weekOnly: true })) : null;
+}
+
 export function totalSets(logs: WorkoutLog[], opts: WeekOpts = {}): number {
   const inWeek = weekFilter(opts);
   return logs.filter((l) => inWeek(l.date)).reduce((a, l) => a + l.totalSets, 0);
