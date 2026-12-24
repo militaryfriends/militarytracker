@@ -45,10 +45,12 @@ import { claimReward, fetchReward, rewardLabel, type RewardStatus } from '../../
 import { showAlert } from '../../src/utils/alert';
 import type { BodyReport, BodyReportBody, Checkin, CheckinResult, WeightRecord } from '../../src/types';
 import { useScreenSize } from '../../src/ui/screenSize';
+import { useFieldChain } from '../../src/hooks/useFieldChain';
 import { t as tx } from '../../src/i18n';
 
 export default function CheckinScreen() {
   useThemeMode();
+  const chain = useFieldChain();
   const router = useRouter();
   const goBack = useSafeBack();
   const { width } = useScreenSize();
@@ -332,9 +334,9 @@ export default function CheckinScreen() {
               {/* 36개월을 넘긴 구간 — 예상과 견주지 않는다는 것을 체크인 전에 알린다(통10) */}
               {now.overCap ? <Text style={s.nextTxt}>{tx(OVER_CAP_TXT, { n: MAX_MONTH_INDEX })}</Text> : null}
               <Text style={s.label}>체중 (kg)</Text>
-              <TextInput style={s.input} keyboardType="decimal-pad" value={w} onChangeText={setW} accessibilityLabel={tx('체중 (kg)')} />
+              <TextInput {...chain(0)} style={s.input} keyboardType="decimal-pad" value={w} onChangeText={setW} accessibilityLabel={tx('체중 (kg)')} />
               <Text style={s.label}>허리둘레 (cm) · 선택</Text>
-              <TextInput style={s.input} keyboardType="decimal-pad" value={waist} onChangeText={setWaist}
+              <TextInput {...chain(1, !ib.on)} style={s.input} keyboardType="decimal-pad" value={waist} onChangeText={setWaist}
                 placeholder={tx('그래프로만 기록해요')} placeholderTextColor={colors.placeholder} accessibilityLabel={tx('허리둘레 (cm)')} />
               <View style={s.toggle}>
                 <Text style={s.toggleTxt}>인바디 결과가 있어요</Text>
@@ -343,11 +345,11 @@ export default function CheckinScreen() {
               </View>
               {ib.on ? (
                 <View style={s.row2}>
-                  <TextInput style={[s.input, s.flex]} keyboardType="decimal-pad" value={ib.bf} onChangeText={(v) => setIb({ ...ib, bf: v })}
+                  <TextInput {...chain(2)} style={[s.input, s.flex]} keyboardType="decimal-pad" value={ib.bf} onChangeText={(v) => setIb({ ...ib, bf: v })}
                     placeholder={tx('체지방률 %')} placeholderTextColor={colors.placeholder} accessibilityLabel={tx('체지방률 (%)')} />
-                  <TextInput style={[s.input, s.flex]} keyboardType="decimal-pad" value={ib.smm} onChangeText={(v) => setIb({ ...ib, smm: v })}
+                  <TextInput {...chain(3)} style={[s.input, s.flex]} keyboardType="decimal-pad" value={ib.smm} onChangeText={(v) => setIb({ ...ib, smm: v })}
                     placeholder={tx('골격근량 kg')} placeholderTextColor={colors.placeholder} accessibilityLabel={tx('골격근량 (kg)')} />
-                  <TextInput style={[s.input, s.flex]} value={ib.date} onChangeText={(v) => setIb({ ...ib, date: dashDate(v) })} maxLength={10} keyboardType="number-pad"
+                  <TextInput {...chain(4, true)} style={[s.input, s.flex]} value={ib.date} onChangeText={(v) => setIb({ ...ib, date: dashDate(v) })} maxLength={10} keyboardType="number-pad"
                     placeholder="YYYY-MM-DD" placeholderTextColor={colors.placeholder} accessibilityLabel={tx('측정일')} />
                 </View>
               ) : null}

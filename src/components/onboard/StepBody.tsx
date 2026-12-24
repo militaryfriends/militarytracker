@@ -18,6 +18,7 @@ import { canNudge, scheduleWaistReminder } from '../../services/reminders';
 import { ChatMode, StepHead } from './basicSteps';
 import { o } from './styles';
 import { t } from '../../i18n';
+import { useFieldChain } from '../../hooks/useFieldChain';
 
 export interface BodyErrors {
   waist?: string | null;
@@ -103,6 +104,7 @@ export function StepBody({
   onWay: (w: BodyWay) => void;
 }) {
   useThemeMode();
+  const chain = useFieldChain();
   const [guide, setGuide] = useState(false);
   const [inch, setInch] = useState('');
   const [remind, setRemind] = useState<'idle' | 'ok' | 'denied'>('idle');
@@ -191,13 +193,13 @@ export function StepBody({
           <View style={o.grid2}>
             <View style={{ flex: 1 }}>
               <Text style={o.label}>체지방률 (%)</Text>
-              <TextInput style={[o.input, errors.bf && o.inputErr]} placeholder="22.5" placeholderTextColor={colors.muted}
+              <TextInput {...chain(0)} style={[o.input, errors.bf && o.inputErr]} placeholder="22.5" placeholderTextColor={colors.muted}
                 keyboardType="decimal-pad" value={inbody.bf} onChangeText={(v) => onInbody({ ...inbody, bf: v })}
                 accessibilityLabel={t('체지방률 (%)')} />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={o.label}>골격근량 (kg)</Text>
-              <TextInput style={[o.input, errors.smm && o.inputErr]} placeholder="32.1" placeholderTextColor={colors.muted}
+              <TextInput {...chain(1)} style={[o.input, errors.smm && o.inputErr]} placeholder="32.1" placeholderTextColor={colors.muted}
                 keyboardType="decimal-pad" value={inbody.smm} onChangeText={(v) => onInbody({ ...inbody, smm: v })}
                 accessibilityLabel={t('골격근량 (kg)')} />
             </View>
@@ -205,7 +207,7 @@ export function StepBody({
           {errors.bf ? <Text style={o.err}>{errors.bf}</Text> : null}
           {errors.smm ? <Text style={o.err}>{errors.smm}</Text> : null}
           <Text style={o.label}>측정일</Text>
-          <TextInput style={[o.input, errors.date && o.inputErr]} placeholder="YYYY-MM-DD" placeholderTextColor={colors.muted}
+          <TextInput {...chain(2, true)} style={[o.input, errors.date && o.inputErr]} placeholder="YYYY-MM-DD" placeholderTextColor={colors.muted}
             keyboardType="number-pad" value={inbody.date} onChangeText={(v) => onInbody({ ...inbody, date: dashDate(v) })}
             maxLength={10} accessibilityLabel={t('측정일 (YYYY-MM-DD)')} />
           {errors.date ? <Text style={o.err}>{errors.date}</Text> : errors.stale ? <Text style={o.warn}>오래된 결과는 정확도가 떨어져요</Text> : null}

@@ -15,6 +15,7 @@ import { o } from './styles';
 import { DaysPicker } from './DaysPicker';
 import { PressableScale, PRESS_SCALE } from '../../ui';
 import { t } from '../../i18n';
+import { useFieldChain } from '../../hooks/useFieldChain';
 
 export type Update = <K extends keyof UserProfile>(k: K, v: UserProfile[K]) => void;
 
@@ -64,6 +65,7 @@ function oneDecimal(v: string): string {
 
 export function StepBasic({ p, update, num, total }: { p: UserProfile; update: Update; num: number; total: number }) {
   useThemeMode();
+  const chain = useFieldChain();
   return (
     <View>
       <StepHead num={num} total={total} q={'기본 신체 정보를\n알려주세요'} desc="지금 몸을 계산하는 기준이 됩니다." />
@@ -73,18 +75,18 @@ export function StepBasic({ p, update, num, total }: { p: UserProfile; update: U
       </View>
 
       <Text style={o.label}>나이</Text>
-      <TextInput style={o.input} placeholder="25" placeholderTextColor={colors.muted} keyboardType="numeric" value={p.age}
+      <TextInput {...chain(0)} style={o.input} placeholder="25" placeholderTextColor={colors.muted} keyboardType="numeric" value={p.age}
         onChangeText={(v) => update('age', intOnly(v))} accessibilityLabel={t('나이')} />
 
       <View style={o.grid2}>
         <View style={{ flex: 1 }}>
           <Text style={o.label}>키 (cm)</Text>
-          <TextInput style={o.input} placeholder="175" placeholderTextColor={colors.muted} keyboardType="decimal-pad" value={p.height}
+          <TextInput {...chain(1)} style={o.input} placeholder="175" placeholderTextColor={colors.muted} keyboardType="decimal-pad" value={p.height}
             onChangeText={(v) => update('height', oneDecimal(v))} accessibilityLabel={t('키 (cm)')} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={o.label}>몸무게 (kg)</Text>
-          <TextInput style={o.input} placeholder="72" placeholderTextColor={colors.muted} keyboardType="decimal-pad" value={p.weight}
+          <TextInput {...chain(2, true)} style={o.input} placeholder="72" placeholderTextColor={colors.muted} keyboardType="decimal-pad" value={p.weight}
             onChangeText={(v) => update('weight', oneDecimal(v))} accessibilityLabel={t('몸무게 (kg)')} />
         </View>
       </View>
