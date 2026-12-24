@@ -34,6 +34,8 @@ export interface Subscription {
   waitlist?: 'eligible' | 'claimed' | 'none';
   /** 대기자 무료 일수(90 = 3개월, 30 = 1개월) */
   waitlistDays?: number;
+  /** 무료 자격이 초대 코드에서 왔다(2027-01-01부터). 없으면 대기자 명단 — 화면 글만 갈린다 */
+  waitlistFrom?: 'code';
   /** 요금제 — 'max' 면 맥스(₩19,900), 없으면 프리미엄(유료일 때). 서버만 쓴다(12/15) */
   plan?: 'max';
   /** 이 시각까지는 맥스(지인 테스터 · 대기자 무료 기간) */

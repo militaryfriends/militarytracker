@@ -1,0 +1,318 @@
+/**
+ * 결제 흐름(2026-12-25) — 초대 코드도 결제 수단 등록 뒤 시작, 무료가 끝난 뒤 결제로 넘어가는 길.
+ * 앱 사본(src/utils)과 서버(functions/src/*Pure.ts)가 같은 답을 내는지, 스토어 상태마다 sub 가 어떻게 바뀌는지.
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as app from '../subscription';
+import * as offer from '../waitlistOffer';
+import { PRODUCTS, YEARLY_PRODUCTS } from '../../config/entitlements';
+import { storeErrorCode } from '../storeError';
+import { storeAsk, waitMark } from '../storeWait';
+import * as srv from '../../../functions/src/subPure';
+import * as srvOffer from '../../../functions/src/offerPure';
+import { nextStoreSub, sameSub, type RcSub, type RcSubscriber } from '../../../functions/src/storePure';
+
+const H = 3_600_000;
+const D = 24 * H;
+const T0 = Date.parse('2027-01-05T03:00:00.000Z');
+const iso = (t: number) => new Date(t).toISOString();
+
+/** 스토어 구독 하나만 가진 RevenueCat 답. 프리미엄은 'pro' 권한, 맥스는 'pro' · 'max' 둘 다 */
+function rc(product: string, r: RcSub): RcSubscriber {
+  const ent = { product_identifier: product, expires_date: r.expires_date, grace_period_expires_date: r.grace_period_expires_date };
+  return {
+    entitlements: { pro: ent, ...(product.startsWith('mt_max') ? { max: { ...ent } } : {}) },
+    subscriptions: { [product]: r },
+  };
+}
+const sub = (over: Partial<srv.Subscription> = {}): srv.Subscription => ({ ...srv.FREE_SUB, ...over });
+/** 서버가 저장한 뒤의 값 */
+const saved = (cur: srv.Subscription, s: RcSubscriber, now: number): srv.Subscription => {
+  const n = nextStoreSub(cur, s, now);
+  return n ? { ...n, updatedAt: iso(now) } : cur;
+};
+
+// ─── ① 초대 코드 ──────────────────────────────────────────────────────────
+test('초대 코드: 한국 시각 2027-01-01 0시부터 결제 수단 등록이 필요하다(앱 · 서버 같음)', () => {
+  const at = Date.parse('2027-01-01T00:00:00+09:00');
+  for (const m of [offer, srvOffer]) {
+    assert.equal(m.CODE_CARD_FROM, at);
+    assert.equal(m.codeNeedsCard(at - 1), false);
+    assert.equal(m.codeNeedsCard(at), true);
+    assert.equal(m.codeNeedsCard(Date.parse('2026-12-31T14:59:59.999Z')), false);
+    assert.equal(m.codeNeedsCard(Date.parse('2026-12-31T15:00:00.000Z')), true);
+  }
+});
+
+test('초대 코드: 코드에 적힌 일수는 스토어 혜택 두 가지(90 · 30일)로 맞춘다', () => {
+  for (const [days, want] of [[90, 90], [100, 90], [400, 90], [60, 90], [59, 30], [30, 30], [14, 30], [1, 30]] as const) {
+    assert.equal(srvOffer.offerDays(days), want, `${days}일`);
+    assert.equal(offer.offerOf(srvOffer.offerDays(days)), offer.offerOf(days), `${days}일 — 화면 글과 같은 혜택`);
+  }
+});
+
+test('초대 코드: 이용 중 · 이미 자격 · 이미 받은 계정은 까닭이 나오고, 처음이거나 끝난 계정은 받는다', () => {
+  const { codeBlock } = srvOffer;
+  assert.equal(codeBlock({ pro: false, usedCode: false }), null);
+  assert.equal(codeBlock({ pro: false, waitlist: 'none', usedCode: false }), null);
+  assert.equal(codeBlock({ pro: true, usedCode: false }), 'using');
+  assert.equal(codeBlock({ pro: false, waitlist: 'eligible', usedCode: false }), 'eligible');
+  assert.equal(codeBlock({ pro: false, waitlist: 'claimed', usedCode: false }), 'used');
+  assert.equal(codeBlock({ pro: false, waitlist: 'none', usedCode: true }), 'used');
+  // 겹치면 더 정확한 까닭 — 자격만 있는 사람이 같은 코드를 또 넣으면 할 일을, 무료를 받은 사람에게는 '기간이 끝난 뒤 다시'라고 하지 않는다
+  assert.equal(codeBlock({ pro: false, waitlist: 'eligible', usedCode: true }), 'eligible');
+  assert.equal(codeBlock({ pro: true, waitlist: 'claimed', usedCode: false }), 'used');
+  assert.equal(codeBlock({ pro: true, usedCode: true }), 'used');
+});
+
+// ─── 앱 · 서버 사본 ───────────────────────────────────────────────────────
+test('normalizeSub · isProSub · isMaxSub: 앱과 서버가 같은 답', () => {
+  assert.equal(app.RENEW_LEEWAY_MS, srv.RENEW_LEEWAY_MS);
+  const ends = [null, undefined, 12345, 'garbage', iso(T0 - 4 * D), iso(T0 - 3 * D), iso(T0 - 1), iso(T0), iso(T0 + 1), iso(T0 + 40 * D)];
+  let n = 0;
+  for (const tier of ['pro', 'free', 'x']) {
+    for (const status of ['none', 'trial', 'active', 'grace', 'expired', 'canceled', 'x']) {
+      for (const source of ['none', 'ios', 'android', 'promo', 'admin', 'x']) {
+        for (const expiresAt of ends) {
+          for (const extra of [{}, { plan: 'max' }, { maxUntil: iso(T0 + D) }, { maxUntil: iso(T0 - D), waitlist: 'claimed' }]) {
+            const raw = { tier, status, source, expiresAt, productId: 'mt_pro_monthly', waitlistFrom: 'code', waitlistDays: 90, checkedAt: iso(T0), ...extra };
+            const a = app.normalizeSub(raw);
+            const { checkedAt, ...b } = srv.normalizeSub(raw);
+            assert.equal(checkedAt, iso(T0));
+            assert.deepEqual(a, b);
+            assert.equal(app.isProSub(a, T0), srv.isProSub(b, T0), JSON.stringify(raw));
+            assert.equal(app.isMaxSub(a, T0), srv.isMaxSub(b, T0), JSON.stringify(raw));
+            assert.equal(app.isStoreSub(a), srv.isStoreSub(b));
+            n++;
+          }
+        }
+      }
+    }
+  }
+  assert.ok(n > 4000);
+});
+
+test('normalizeSub: 코드에서 온 자격을 지키고, 모르는 값은 버린다', () => {
+  const s = app.normalizeSub({ waitlist: 'eligible', waitlistDays: 30, waitlistFrom: 'code' });
+  assert.ok(offer.byInviteCode(s));
+  assert.equal(offer.waitlistOffer(s), 'm1');
+  assert.ok(!offer.byInviteCode(app.normalizeSub({ waitlist: 'eligible' })));
+  assert.equal(app.normalizeSub({ waitlistFrom: 'friend' }).waitlistFrom, undefined);
+  assert.equal(srv.normalizeSub({ waitlistFrom: 1, checkedAt: 'x' }).checkedAt, undefined);
+});
+
+// ─── ② 무료 → 결제 ────────────────────────────────────────────────────────
+const codeEligible = sub({ waitlist: 'eligible', waitlistDays: 90, waitlistFrom: 'code' });
+const listEligible = sub({ waitlist: 'eligible', waitlistDays: 90 });
+
+test('무료 시작(안드로이드): 무료 체험으로 적고, 맥스는 스토어 무료가 끝나는 때까지', () => {
+  // 달력 3개월 = 90일(1/5 → 4/5)이 아닐 때도 어긋나지 않게 — 92일짜리로 본다
+  const end = T0 + 92 * D;
+  for (const cur of [codeEligible, listEligible]) {
+    const s = saved(cur, rc('mt_pro_monthly:monthly', { store: 'play_store', period_type: 'trial', purchase_date: iso(T0), expires_date: iso(end) }), T0 + 5000);
+    assert.equal(s.status, 'trial');
+    assert.equal(s.waitlist, 'claimed');
+    assert.equal(s.source, 'android');
+    assert.equal(s.trialUsed, true);
+    assert.equal(s.maxUntil, iso(end));
+    assert.equal(s.waitlistFrom, cur.waitlistFrom);
+    assert.ok(srv.isMaxSub(s, end - 1000) && !srv.isMaxSub(s, end + 1000));
+    assert.equal(app.subPhase(s, T0 + D), 'renews');
+  }
+});
+
+test('무료 시작(아이폰 전용 상품): 무료 체험으로 적고, 끝나면 같은 상품이 프리미엄으로 이어진다', () => {
+  for (const [days, len] of [[90, 89], [90, 92], [30, 28], [30, 31]] as const) {
+    const product = offer.WAITLIST_IOS[offer.offerOf(days)];
+    const end = T0 + len * D;
+    const base = { store: 'app_store', purchase_date: iso(T0), expires_date: iso(end) };
+    for (const r of [{ period_type: 'trial' }, { period_type: 'normal', price: { amount: 0, currency: 'KRW' } }]) {
+      const s = saved({ ...listEligible, waitlistDays: days }, rc(product, { ...base, ...r }), T0 + 5000);
+      assert.equal(s.status, 'trial', JSON.stringify(r));
+      assert.equal(s.maxUntil, iso(end));
+      assert.equal(s.source, 'ios');
+      const paid = saved(s, rc(product, { ...base, period_type: 'normal', price: { amount: 9900, currency: 'KRW' }, purchase_date: iso(end), expires_date: iso(end + 30 * D) }), end + H);
+      assert.equal(paid.status, 'active');
+      assert.equal(app.planOf(paid, end + H), 'premium');
+    }
+  }
+});
+
+test('구독 화면의 다음 결제 줄: 전용 상품 · 안드로이드 요금제 이름도 가격표의 상품으로 찾는다', () => {
+  const list = [...PRODUCTS, ...YEARLY_PRODUCTS].map((p) => p.id);
+  for (const id of Object.values(offer.WAITLIST_IOS)) assert.equal(offer.listedProductId(id), 'mt_pro_monthly');
+  assert.equal(offer.listedProductId('mt_pro_monthly:monthly'), 'mt_pro_monthly');
+  assert.equal(offer.listedProductId('mt_max_yearly:yearly'), 'mt_max_yearly');
+  for (const id of [...Object.values(offer.WAITLIST_IOS), ...list]) assert.ok(list.includes(offer.listedProductId(id)), id);
+  assert.equal(offer.listedProductId(null), '');
+});
+
+test('무료가 끝나고 자동 결제: 프리미엄으로 이어지고 맥스는 끝난다. 그 사이 한순간도 잠기지 않는다', () => {
+  const end = T0 + 90 * D;
+  const free = saved(codeEligible, rc('mt_pro_monthly', { store: 'app_store', period_type: 'trial', purchase_date: iso(T0), expires_date: iso(end) }), T0);
+  // 결제됐는데 아직 아무도 안 물어본 때 — 사흘까지 열려 있고, 그동안 '확인하는 중'
+  for (const late of [1000, 12 * H, 2.9 * D]) {
+    assert.ok(srv.isProSub(free, end + late), `${late}`);
+    assert.equal(app.subPhase(free, end + late), 'checking');
+    assert.ok(app.subOverdue(free, end + late));
+    assert.ok(srv.storeCheckDue(free, end + late));
+  }
+  assert.ok(!srv.isProSub(free, end + 3 * D + 1000));
+  const paid = saved(free, rc('mt_pro_monthly', {
+    store: 'app_store', period_type: 'normal', price: { amount: 9900, currency: 'KRW' }, purchase_date: iso(end), expires_date: iso(end + 30 * D),
+  }), end + 2 * D);
+  assert.equal(paid.status, 'active');
+  assert.equal(paid.expiresAt, iso(end + 30 * D));
+  assert.equal(paid.waitlist, 'claimed');
+  assert.ok(srv.isProSub(paid, end + 2 * D) && !srv.isMaxSub(paid, end + 2 * D));
+  assert.equal(app.planOf(paid, end + 2 * D), 'premium');
+});
+
+test('무료 중 해지: 끝나는 날까지 쓰고 바로 닫힌다(사흘 여유는 자동 갱신 중인 사람만)', () => {
+  const end = T0 + 90 * D;
+  const free = saved(listEligible, rc('mt_pro_monthly', { store: 'app_store', period_type: 'trial', purchase_date: iso(T0), expires_date: iso(end) }), T0);
+  const off = saved(free, rc('mt_pro_monthly', { store: 'app_store', period_type: 'trial', purchase_date: iso(T0), expires_date: iso(end), unsubscribe_detected_at: iso(T0 + D) }), T0 + D);
+  assert.equal(off.status, 'canceled');
+  assert.equal(app.subPhase(off, T0 + D), 'until');
+  assert.ok(srv.isMaxSub(off, end - 1000));
+  assert.ok(!srv.isProSub(off, end + 1000));
+});
+
+test('결제 실패(유예): 유예가 끝나는 때까지 열고, 끝나면 만료', () => {
+  const end = T0 + 30 * D;
+  const cur = sub({ tier: 'pro', status: 'active', source: 'ios', productId: 'mt_pro_monthly', expiresAt: iso(end) });
+  const r: RcSub = { store: 'app_store', period_type: 'normal', expires_date: iso(end), grace_period_expires_date: iso(end + 16 * D), billing_issues_detected_at: iso(end) };
+  const g = saved(cur, rc('mt_pro_monthly', r), end + H);
+  assert.equal(g.status, 'grace');
+  assert.equal(g.expiresAt, iso(end + 16 * D));
+  assert.ok(srv.isProSub(g, end + 15 * D) && !srv.isProSub(g, end + 16 * D + 1000));
+  const over = saved(g, rc('mt_pro_monthly', r), end + 17 * D);
+  assert.equal(over.status, 'expired');
+  assert.equal(over.tier, 'free');
+});
+
+test('환불 · 이전: 스토어가 끝났다고 하면 바로 닫힌다', () => {
+  const cur = sub({ tier: 'pro', status: 'active', source: 'android', productId: 'mt_pro_yearly:yearly', expiresAt: iso(T0 + 300 * D) });
+  const refunded = saved(cur, rc('mt_pro_yearly:yearly', { store: 'play_store', expires_date: iso(T0 - 1000), refunded_at: iso(T0 - 1000) }), T0);
+  assert.equal(refunded.status, 'expired');
+  assert.ok(!srv.isProSub(refunded, T0));
+  // 다른 앱 계정이 복원해 가면 이 계정에는 아무것도 남지 않는다
+  const moved = saved(cur, {}, T0);
+  assert.equal(moved.status, 'expired');
+  assert.equal(nextStoreSub(moved, {}, T0), null);
+});
+
+test('구글 갱신 순간의 빈틈: 자동 갱신이 켜진 채 막 지났으면 만료로 적지 않는다', () => {
+  const end = T0;
+  const cur = sub({ tier: 'pro', status: 'active', source: 'android', productId: 'mt_pro_monthly:monthly', expiresAt: iso(end) });
+  const r: RcSub = { store: 'play_store', period_type: 'normal', expires_date: iso(end) };
+  assert.equal(nextStoreSub(cur, rc('mt_pro_monthly:monthly', r), end + 2 * H), null);
+  assert.equal(nextStoreSub(cur, rc('mt_pro_monthly:monthly', r), end + 7 * H)?.status, 'expired');
+  assert.equal(nextStoreSub(cur, rc('mt_pro_monthly:monthly', { ...r, unsubscribe_detected_at: iso(end - D) }), end + H)?.status, 'expired');
+  // 아이폰은 그런 빈틈이 없다 — 스토어가 끝났다고 하면 끝
+  assert.equal(nextStoreSub({ ...cur, source: 'ios' }, rc('mt_pro_monthly', { ...r, store: 'app_store' }), end + H)?.status, 'expired');
+});
+
+test('다시 구독 · 요금제 바꾸기: 맥스를 내리면 맥스 표시도 없어진다', () => {
+  const cur = sub({ tier: 'free', status: 'expired', source: 'ios', productId: 'mt_max_monthly', plan: 'max', expiresAt: iso(T0 - 40 * D) });
+  const paid = { store: 'app_store', period_type: 'normal', price: { amount: 9900, currency: 'KRW' }, purchase_date: iso(T0), expires_date: iso(T0 + 30 * D) };
+  const again = saved(cur, rc('mt_pro_monthly', paid), T0);
+  assert.equal(again.status, 'active');
+  assert.equal(again.plan, undefined);
+  assert.ok(!('plan' in again));
+  const up = saved(again, rc('mt_max_yearly', { ...paid, expires_date: iso(T0 + 365 * D) }), T0);
+  assert.equal(up.plan, 'max');
+  assert.equal(app.planOf(up, T0), 'max');
+});
+
+test('무료 자격과 다른 경로가 겹칠 때', () => {
+  const paid = { store: 'app_store', period_type: 'normal', price: { amount: 9900, currency: 'KRW' }, purchase_date: iso(T0 - 5 * D), expires_date: iso(T0 + 25 * D) };
+  // 코드로 온 자격 — 무료 기간이 아니라 돈을 낸 구독이면 맥스는 붙지 않는다
+  const code = saved(codeEligible, rc('mt_pro_monthly', paid), T0);
+  assert.equal(code.waitlist, 'claimed');
+  assert.equal(code.maxUntil, undefined);
+  // 대기자는 예전 그대로 — 명단에 적힌 일수만큼 맥스(그때부터)
+  const list = saved(listEligible, rc('mt_pro_monthly', paid), T0);
+  assert.equal(list.maxUntil, iso(T0 + 90 * D));
+  // 테스터(12월 코드 · 관리자 지급) — 약속한 날까지는 맥스
+  const tester = sub({ tier: 'pro', status: 'active', source: 'promo', productId: 'CODE', plan: 'max', expiresAt: iso(T0 + 60 * D) });
+  const bought = saved(tester, rc('mt_pro_monthly', paid), T0);
+  assert.equal(bought.maxUntil, iso(T0 + 60 * D));
+  assert.equal(bought.plan, undefined);
+  assert.ok(srv.isMaxSub(bought, T0 + 20 * D));
+  // 스토어 구독이 없거나 끝났으면 코드 · 관리자 지급은 그대로
+  assert.equal(nextStoreSub(tester, {}, T0), null);
+  assert.equal(nextStoreSub(tester, rc('mt_pro_monthly', { ...paid, expires_date: iso(T0 - D) }), T0), null);
+  // 기한 없는 맥스 지급은 스토어 구독이 있어도 그대로
+  assert.equal(nextStoreSub({ ...tester, source: 'admin', expiresAt: null }, rc('mt_pro_monthly', paid), T0), null);
+});
+
+test('권한을 상품에 안 붙인 실수가 있어도 돈 낸 사람은 열린다', () => {
+  const s = saved(sub(), { subscriptions: { 'mt_max_yearly:yearly': { store: 'play_store', period_type: 'normal', expires_date: iso(T0 + 200 * D) } } }, T0);
+  assert.equal(s.status, 'active');
+  assert.equal(s.plan, 'max');
+  assert.equal(nextStoreSub(sub(), { subscriptions: { other_app_product: { store: 'play_store', expires_date: iso(T0 + D) } } }, T0), null);
+});
+
+test('바뀐 것이 없으면 같은 값 — 확인한 때(checkedAt)는 보지 않는다', () => {
+  const r = rc('mt_pro_monthly', { store: 'app_store', period_type: 'normal', price: { amount: 9900 }, purchase_date: iso(T0), expires_date: iso(T0 + 30 * D) });
+  const s = saved(sub(), r, T0);
+  assert.ok(sameSub({ ...s, checkedAt: iso(T0) }, nextStoreSub(s, r, T0 + D)!));
+});
+
+test('스토어에 다시 묻는 때: 살아 있으면 반나절, 지났거나 끝났으면 10분, 코드 · 관리자 지급은 묻지 않는다', () => {
+  const live = sub({ tier: 'pro', status: 'active', source: 'ios', expiresAt: iso(T0 + 10 * D) });
+  assert.ok(srv.storeCheckDue(live, T0));
+  assert.ok(!srv.storeCheckDue({ ...live, checkedAt: iso(T0 - 11 * H) }, T0));
+  assert.ok(srv.storeCheckDue({ ...live, checkedAt: iso(T0 - 12 * H) }, T0));
+  const over = { ...live, expiresAt: iso(T0 - H) };
+  assert.ok(!srv.storeCheckDue({ ...over, checkedAt: iso(T0 - 9 * 60_000) }, T0));
+  assert.ok(srv.storeCheckDue({ ...over, checkedAt: iso(T0 - 10 * 60_000) }, T0));
+  assert.ok(srv.storeCheckDue({ ...over, tier: 'free', status: 'expired', checkedAt: iso(T0 - H) }, T0));
+  for (const source of ['promo', 'admin', 'none'] as const) assert.ok(!srv.storeCheckDue({ ...live, source }, T0));
+});
+
+test('구독 화면에 할 말: 결제일 · 끝나는 날 · 자동 결제 없음을 섞지 않는다', () => {
+  const s = (over: Partial<srv.Subscription>) => app.subPhase(sub({ tier: 'pro', status: 'active', source: 'ios', expiresAt: iso(T0 + D), ...over }), T0);
+  assert.equal(s({}), 'renews');
+  assert.equal(s({ status: 'trial', source: 'android' }), 'renews');
+  assert.equal(s({ status: 'canceled' }), 'until');
+  assert.equal(s({ status: 'grace' }), 'until');
+  assert.equal(s({ source: 'promo' }), 'gift');
+  assert.equal(s({ source: 'admin' }), 'gift');
+  assert.equal(s({ source: 'admin', expiresAt: null }), 'forever');
+  assert.equal(s({ expiresAt: iso(T0 - H) }), 'checking');
+  assert.ok(!app.subOverdue(sub({ tier: 'pro', status: 'active', source: 'ios', expiresAt: iso(T0 + D) }), T0));
+  assert.ok(!app.subOverdue(sub({ tier: 'free', status: 'expired', source: 'ios', expiresAt: iso(T0 - D) }), T0));
+  assert.ok(app.subOverdue(sub({ tier: 'pro', status: 'active', source: 'promo', expiresAt: iso(T0 - D) }), T0));
+});
+
+// ─── 앱을 켤 때 무엇으로 확인하나 ──────────────────────────────────────────
+test('무료 자격만 있는 계정은 서버에만 묻는다 — 기기의 구매를 올리면 같은 폰의 다른 계정 구독이 옮겨진다', () => {
+  const free = sub({ waitlist: 'eligible', waitlistDays: 90 });
+  assert.deepEqual(storeAsk(free, null, T0), { ask: 'server', want: null, stale: false });
+  // 버튼을 누른 계정만 기기까지. 결제 직후 앱이 꺼지고 한참 뒤에 켜도 시작될 때까지 이어서 본다
+  assert.deepEqual(storeAsk(free, waitMark('pro', T0 - 30 * D), T0), { ask: 'device', want: 'pro', stale: false });
+  assert.deepEqual(storeAsk(sub(), null, T0), { ask: null, want: null, stale: false });
+});
+test('결제창을 연 계정은 이레 동안 기기까지 확인하고, 열렸거나 지났거나 깨진 표시는 지운다', () => {
+  const paid = sub({ tier: 'pro', status: 'active', source: 'ios', expiresAt: iso(T0 + 20 * D) });
+  assert.equal(storeAsk(sub(), waitMark('pro', T0 - 6 * D), T0).ask, 'device');
+  assert.deepEqual(storeAsk(paid, waitMark('max', T0 - H), T0), { ask: 'device', want: 'max', stale: false }); // 맥스로 올리는 중
+  const drop = { ask: null, want: null, stale: true };
+  assert.deepEqual(storeAsk(paid, waitMark('pro', T0 - H), T0), drop);
+  assert.deepEqual(storeAsk(sub(), waitMark('pro', T0 - 8 * D), T0), drop);
+  for (const bad of ['{', 'null', '{}']) assert.deepEqual(storeAsk(sub(), bad, T0), drop);
+});
+
+// ─── 스토어 오류 이름 ─────────────────────────────────────────────────────
+test('스토어 오류: 아이폰 · 안드로이드의 다른 이름을 하나로 맞춘다', () => {
+  assert.equal(storeErrorCode({ code: '6', readableErrorCode: 'PRODUCT_ALREADY_PURCHASED' }), 'PRODUCT_ALREADY_PURCHASED');
+  assert.equal(storeErrorCode({ code: '6', readableErrorCode: 'ProductAlreadyPurchasedError' }), 'PRODUCT_ALREADY_PURCHASED');
+  assert.equal(storeErrorCode({ code: 7, readableErrorCode: 'ReceiptAlreadyInUseError' }), 'RECEIPT_ALREADY_IN_USE');
+  assert.equal(storeErrorCode({ code: '20', readableErrorCode: 'PaymentPendingError' }), 'PAYMENT_PENDING_ERROR');
+  assert.equal(storeErrorCode({ code: '16', readableErrorCode: 'UNKNOWN_BACKEND_ERROR' }), 'UNKNOWN_BACKEND_ERROR');
+  assert.equal(storeErrorCode(new Error('x')), '');
+  assert.equal(storeErrorCode(null), '');
+});

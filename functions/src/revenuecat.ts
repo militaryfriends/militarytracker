@@ -6,16 +6,14 @@
  * 앱 사용자 id = Firebase uid (앱의 Purchases.configure appUserID).
  */
 import * as logger from 'firebase-functions/logger';
+import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
-import { db, normalizeSub, Subscription, writeSub, logGrant, isMaxProduct } from './entitlement';
+import { db, normalizeSub, isStoreSub, REPLACE_SUB, type Subscription } from './entitlement';
+import { nextStoreSub, sameSub, type RcSubscriber } from './storePure';
 
-/**
- * RevenueCat 권한: 'pro' = 유료(프리미엄 · 맥스 두 상품 모두 붙인다), 'max' = 맥스 상품만(12/15 요금제 3단).
- * 대시보드에 'max' 권한이 아직 없어도 상품 id(mt_max_monthly)로 맥스를 알아본다.
- */
-const ENTITLEMENT = 'pro';
-const ENTITLEMENT_MAX = 'max';
 const API = 'https://api.revenuecat.com/v1/subscribers/';
+/** RevenueCat 이 늦어도 우리 함수 한도(20초) 안에서 끝낸다 */
+const TIMEOUT_MS = 8_000;
 
 let cachedKey: { v: string; at: number } | null = null;
 async function secretKey(): Promise<string> {
@@ -26,78 +24,53 @@ async function secretKey(): Promise<string> {
   return v;
 }
 
-interface RcEntitlement { expires_date?: string | null; product_identifier?: string }
-interface RcSub {
-  store?: string; period_type?: string; expires_date?: string | null;
-  unsubscribe_detected_at?: string | null; billing_issues_detected_at?: string | null;
-}
-
-/**
- * RevenueCat 의 지금 상태로 users/{uid}.sub 를 맞춘다.
- * 스토어 구독이 없으면 지금 sub 를 건드리지 않는다(체험 · 코드 · 대기자 혜택은 그대로).
- */
-export async function syncStore(uid: string): Promise<{ sub: Subscription; changed: boolean }> {
-  const key = await secretKey();
-  const userSnap = await db.collection('users').doc(uid).get();
-  const cur = normalizeSub(userSnap.data()?.sub);
-  if (!key) throw new HttpsError('failed-precondition', '스토어 결제가 아직 연결되지 않았습니다.');
-
-  const res = await fetch(API + encodeURIComponent(uid), {
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-  });
+async function fetchSubscriber(uid: string, key: string, timeoutMs: number): Promise<RcSubscriber> {
+  let res: Response;
+  try {
+    res = await fetch(API + encodeURIComponent(uid), {
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (e) {
+    logger.error('revenuecat unreachable', { e: String(e) });
+    throw new HttpsError('unavailable', '구독 정보를 확인하지 못했습니다. 잠시 후 다시 시도해주세요.');
+  }
   if (!res.ok) {
     logger.error('revenuecat error', { status: res.status, body: (await res.text()).slice(0, 300) });
     throw new HttpsError('unavailable', '구독 정보를 확인하지 못했습니다. 잠시 후 다시 시도해주세요.');
   }
-  const body = (await res.json()) as {
-    subscriber?: { entitlements?: Record<string, RcEntitlement>; subscriptions?: Record<string, RcSub> };
-  };
-  const ents = body.subscriber?.entitlements ?? {};
-  const liveEnt = (e?: RcEntitlement) => !!e?.product_identifier && (!e.expires_date || Date.parse(e.expires_date) > Date.now());
-  // 맥스가 살아 있으면 맥스 먼저(프리미엄 → 맥스로 올린 직후 두 권한이 겹칠 수 있다)
-  const ent = liveEnt(ents[ENTITLEMENT_MAX]) ? ents[ENTITLEMENT_MAX] : ents[ENTITLEMENT];
-  if (!ent?.product_identifier) return { sub: cur, changed: false };
-  const isMax = ent === ents[ENTITLEMENT_MAX] || isMaxProduct(ent.product_identifier);
+  return ((await res.json()) as { subscriber?: RcSubscriber }).subscriber ?? {};
+}
 
-  const rs = body.subscriber?.subscriptions?.[ent.product_identifier] ?? {};
-  const expires = ent.expires_date ?? rs.expires_date ?? null;
-  const live = !expires || Date.parse(expires) > Date.now();
-  const source = rs.store === 'play_store' ? 'android' : rs.store === 'app_store' ? 'ios' : cur.source;
-  // 스토어 구독이 끝났는데 지금 sub 가 다른 경로(코드 · 대기자)로 더 길면 그쪽을 둔다
-  if (!live && cur.source !== 'ios' && cur.source !== 'android') return { sub: cur, changed: false };
+/**
+ * RevenueCat 의 지금 상태로 users/{uid}.sub 를 맞춘다(무엇으로 바꿀지는 storePure.ts).
+ * 스토어 구독이 없으면 지금 sub 를 건드리지 않는다(체험 · 코드 · 대기자 혜택은 그대로).
+ * 답을 받은 뒤에 문서를 읽고 한 트랜잭션으로 쓴다 — 기다리는 사이 바뀐 값(대기자 확인 등)을 옛 값으로 덮지 않게.
+ */
+export async function syncStore(uid: string, timeoutMs = TIMEOUT_MS): Promise<{ sub: Subscription; changed: boolean }> {
+  const key = await secretKey();
+  if (!key) throw new HttpsError('failed-precondition', '스토어 결제가 아직 연결되지 않았습니다.');
+  const subscriber = await fetchSubscriber(uid, key, timeoutMs);
 
-  const status: Subscription['status'] = !live ? 'expired'
-    : rs.billing_issues_detected_at ? 'grace'
-    : rs.unsubscribe_detected_at ? 'canceled'
-    : rs.period_type === 'trial' ? 'trial'
-    : 'active';
-  // 대기자 무료 자격(eligible)은 스토어 구독이 생기면 다 쓴 것 — 대기자 혜택(전용 상품 · 개발자 지정 혜택)으로
-  // 무료 기간을 시작했든 일반 구독을 했든, 결제 수단이 등록된 구독이 됐다(waitlist.ts)
-  const waitlist = live && cur.waitlist === 'eligible' ? 'claimed' as const : cur.waitlist;
-  // 대기자(지인 테스터) 무료 기간은 맥스로 — 무료 기간을 시작한 그때부터 명단 일수만큼(대표 12/15)
-  const maxUntil = waitlist === 'claimed' && cur.waitlist === 'eligible'
-    ? new Date(Date.now() + (cur.waitlistDays ?? 90) * 86_400_000).toISOString()
-    : cur.maxUntil;
-  const next = {
-    tier: live ? 'pro' as const : 'free' as const,
-    status,
-    expiresAt: expires,
-    source: source as Subscription['source'],
-    productId: ent.product_identifier,
-    trialUsed: cur.trialUsed,
-    ...(waitlist ? { waitlist } : {}),
-    ...(cur.waitlistDays ? { waitlistDays: cur.waitlistDays } : {}),
-    ...(live && isMax ? { plan: 'max' as const } : {}),
-    ...(maxUntil ? { maxUntil } : {}),
-  };
-  const same = cur.tier === next.tier && cur.status === next.status && cur.expiresAt === next.expiresAt
-    && cur.source === next.source && cur.productId === next.productId && cur.waitlist === waitlist
-    && cur.plan === next.plan && cur.maxUntil === next.maxUntil;
-  if (same) return { sub: cur, changed: false };
-  const sub = await writeSub(uid, next);
-  await logGrant(uid, 'store', {
-    status, expires, product: ent.product_identifier, store: rs.store ?? null, plan: next.plan ?? 'premium',
-    ...(waitlist !== cur.waitlist ? { waitlist } : {}),
+  const userRef = db.collection('users').doc(uid);
+  return db.runTransaction(async (tx) => {
+    const cur = normalizeSub((await tx.get(userRef)).data()?.sub);
+    const at = new Date().toISOString();
+    const next = nextStoreSub(cur, subscriber);
+    if (!next || sameSub(cur, next)) {
+      // 바뀐 것이 없다 — 물어본 때만 적는다(storeCheckDue)
+      if (isStoreSub(cur)) tx.set(userRef, { sub: { checkedAt: at } }, { merge: true });
+      return { sub: cur, changed: false };
+    }
+    const sub: Subscription = { ...next, checkedAt: at, updatedAt: at };
+    tx.set(userRef, { sub }, REPLACE_SUB);
+    tx.set(db.collection('subEvents').doc(), {
+      uid, kind: 'store', at: FieldValue.serverTimestamp(),
+      detail: {
+        status: sub.status, expires: sub.expiresAt, product: sub.productId, store: sub.source, plan: sub.plan ?? 'premium',
+        ...(sub.waitlist !== cur.waitlist ? { waitlist: sub.waitlist } : {}),
+      },
+    });
+    return { sub, changed: true };
   });
-  return { sub, changed: true };
 }

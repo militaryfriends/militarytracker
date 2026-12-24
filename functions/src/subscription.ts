@@ -11,10 +11,11 @@ import { FieldValue } from 'firebase-admin/firestore';
 import * as logger from 'firebase-functions/logger';
 import {
   db, loadAccount, writeSub, logGrant, addDays, hasAdminClaim, requireAuth,
-  isProSub, normalizeSub, Subscription,
+  isProSub, isStoreSub, normalizeSub, storeCheckDue, REPLACE_SUB, type Subscription,
 } from './entitlement';
 import { syncStore } from './revenuecat';
-import { claimByEmail, claimByPhone, importWaitlist, isPhone, normPhone, setWaitlistMode, waitlistInfo } from './waitlist';
+import { claimByEmail, claimByPhone, importWaitlist, isPhone, normPhone, releaseWaitlist, setWaitlistMode, waitlistInfo } from './waitlist';
+import { codeBlock, codeNeedsCard, offerDays, type CodeBlock } from './offerPure';
 import { deleteBioDevices, handleBio, type BioRequest } from './biometric';
 
 /** index.ts 의 setGlobalOptions 가 먼저 돌지만, 순서에 기대지 않도록 명시한다 */
@@ -37,9 +38,9 @@ const PROMO_ATTEMPTS_PER_DAY = 10;
 
 const opts = { region: REGION, maxInstances: MAX_INSTANCES, timeoutSeconds: 20, memory: '256MiB' as const };
 
-/** 남은 기간이 있으면 그 위에 더한다 */
+/** 남은 기간이 있으면 그 위에 더한다(이미 지난 날부터는 세지 않는다) */
 function extend(sub: Subscription, days: number): string {
-  const base = isProSub(sub) && sub.expiresAt ? Date.parse(sub.expiresAt) : Date.now();
+  const base = isProSub(sub) && sub.expiresAt ? Math.max(Date.now(), Date.parse(sub.expiresAt)) : Date.now();
   return addDays(days, Number.isFinite(base) ? base : Date.now());
 }
 
@@ -47,6 +48,18 @@ const kstDay = (): string =>
   new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
 // ─── 현재 상태 ─────────────────────────────────────────────────────────────
+/** 기간이 끝난 지급분(코드 · 관리자)을 만료로 적는다. 묻고 기다리는 사이 바뀐 값(새 자격 · 새 지급)이 있으면 그 값을 둔다 */
+async function closeEnded(uid: string): Promise<Subscription> {
+  const ref = db.collection('users').doc(uid);
+  return db.runTransaction(async (tx) => {
+    const cur = normalizeSub((await tx.get(ref)).data()?.sub);
+    if (cur.tier !== 'pro' || isStoreSub(cur) || isProSub(cur)) return cur;
+    const sub: Subscription = { ...cur, tier: 'free', status: 'expired', updatedAt: new Date().toISOString() };
+    tx.set(ref, { sub }, REPLACE_SUB);
+    return sub;
+  });
+}
+
 export const subStatus = onCall(opts, async (req: CallableRequest<{ claim?: boolean; bio?: BioRequest }>) => {
   // 생체 로그인 — 로그인 전에도 불러야 해서 인증 확인보다 앞에 둔다(biometric.ts. 콜러블을 새로 만들면 공개 호출 설정을 콘솔에서 따로 켜야 한다)
   if (req.data?.bio) return handleBio(req);
@@ -54,35 +67,30 @@ export const subStatus = onCall(opts, async (req: CallableRequest<{ claim?: bool
   const acc = await loadAccount(uid, hasAdminClaim(req));
 
   // 대기자 명단 — 인증된 가입 이메일이 명단에 있으면 무료 자격을 건다(결제 수단을 등록하면 시작, 계정당 한 번 확인)
-  if (req.data?.claim === true && (!acc.sub.waitlist || acc.sub.waitlist === 'none')) {
+  if (req.data?.claim === true) {
     const got = await claimByEmail(uid, req.auth?.token?.email, req.auth?.token?.email_verified === true, acc.sub);
     if (got) return { sub: got, pro: acc.isAdmin || isProSub(got), waitlist: got.waitlist };
   }
 
-  // 대기자 자격자 — 결제는 끝났는데 앱이 기록 전에 꺼졌을 수 있다. 스토어 구독이 생겼으면 여기서 적는다
-  if (acc.sub.waitlist === 'eligible') {
+  // RevenueCat 에 다시 묻는 때 —
+  //  · 무료 자격자: 결제는 끝났는데 앱이 기록 전에 꺼졌을 수 있다. 스토어 구독이 생겼으면 여기서 적는다
+  //  · 스토어 구독: 기간이 지났으면 갱신됐는지, 살아 있어도 하루 두 번쯤 해지 · 환불 · 이전을 본다(storeCheckDue)
+  //  · 코드 · 관리자 지급이 끝난 사람: 그 사이 스토어 구독이 있었을 수 있어 닫기 전에 한 번 본다
+  const over = acc.sub.tier === 'pro' && !isProSub(acc.sub) && acc.sub.status !== 'expired';
+  if (acc.sub.waitlist === 'eligible' || storeCheckDue(acc.sub) || (over && !isStoreSub(acc.sub))) {
     try {
       const { sub, changed } = await syncStore(uid);
       if (changed) return { sub, pro: acc.isAdmin || isProSub(sub) };
-    } catch (e) {
-      logger.warn('store sync (waitlist) failed', { uid, e: String(e) });
-    }
-  }
-
-  // 스토어 구독의 기간이 지났으면 자동 갱신됐는지 RevenueCat 에 묻는다
-  if ((acc.sub.source === 'ios' || acc.sub.source === 'android') && !isProSub(acc.sub)) {
-    try {
-      const { sub } = await syncStore(uid);
-      return { sub, pro: acc.isAdmin || isProSub(sub) };
     } catch (e) {
       logger.warn('store sync failed', { uid, e: String(e) });
     }
   }
 
-  // 만료됐는데 tier 가 pro 로 남아 있으면 정리한다
-  if (acc.sub.tier === 'pro' && !isProSub(acc.sub) && acc.sub.status !== 'expired') {
-    const sub = await writeSub(uid, { ...acc.sub, tier: 'free', status: 'expired' });
-    return { sub, pro: acc.isAdmin };
+  // 만료됐는데 tier 가 pro 로 남아 있으면 정리한다. 스토어 구독은 RevenueCat 이 답했을 때만(syncStore) —
+  // 예전엔 묻지 못한 날에도 여기서 만료로 적어, 돈을 낸 사람이 구매 복원을 누를 때까지 잠겼다(12/25)
+  if (over && !isStoreSub(acc.sub)) {
+    const sub = await closeEnded(uid);
+    return { sub, pro: acc.isAdmin || isProSub(sub) };
   }
   return { sub: acc.sub, pro: acc.pro };
 });
@@ -155,6 +163,26 @@ export const subStartTrial = onCall(opts, async (req) => {
  * 나눠 알려주면 코드 존재 여부를 탐색하는 오라클이 된다.
  */
 const PROMO_FAIL = '사용할 수 없는 코드입니다.';
+/** 코드로 무료 자격을 받을 수 없는 까닭(offerPure.ts codeBlock) */
+const CODE_BLOCK_MSG: Record<CodeBlock, string> = {
+  used: '이미 무료 기간을 받으신 계정입니다. 무료 혜택은 계정마다 한 번입니다.',
+  eligible: '이미 무료 혜택이 확인된 계정입니다. 구독 화면에서 결제 수단을 등록하시면 바로 시작됩니다.',
+  using: '지금 이용 중인 기간이 있어 코드를 쓸 수 없습니다. 기간이 끝난 뒤 다시 넣어 주세요.',
+};
+
+/** 하루 시도 횟수 — 맞든 틀리든 확인하기 전에 따로 먼저 적는다. 코드 · 휴대폰 번호가 함께 쓴다 */
+async function countAttempt(uid: string): Promise<void> {
+  const ref = db.collection('promoAttempts').doc(uid);
+  const today = kstDay();
+  await db.runTransaction(async (tx) => {
+    const a = (await tx.get(ref)).data() as { day?: string; n?: number } | undefined;
+    const n = a?.day === today ? Number(a.n) || 0 : 0;
+    if (n >= PROMO_ATTEMPTS_PER_DAY) {
+      throw new HttpsError('resource-exhausted', '오늘은 더 이상 코드를 입력할 수 없습니다. 내일 다시 시도해주세요.');
+    }
+    tx.set(ref, { day: today, n: n + 1, uid }, { merge: true });
+  });
+}
 
 export const subRedeemPromo = onCall(
   { ...opts, timeoutSeconds: 30 },
@@ -166,16 +194,7 @@ export const subRedeemPromo = onCall(
     // 휴대폰 번호 → 대기자 명단 확인 (코드와 같은 하루 시도 횟수를 쓴다)
     const phone = normPhone(code);
     if (/^[0-9+\-\s]+$/.test(code) && isPhone(phone)) {
-      const attemptRef = db.collection('promoAttempts').doc(uid);
-      const today = kstDay();
-      await db.runTransaction(async (tx) => {
-        const a = (await tx.get(attemptRef)).data() as { day?: string; n?: number } | undefined;
-        const n = a?.day === today ? Number(a.n) || 0 : 0;
-        if (n >= PROMO_ATTEMPTS_PER_DAY) {
-          throw new HttpsError('resource-exhausted', '오늘은 더 이상 코드를 입력할 수 없습니다. 내일 다시 시도해주세요.');
-        }
-        tx.set(attemptRef, { day: today, n: n + 1, uid }, { merge: true });
-      });
+      await countAttempt(uid);
       const sub = await claimByPhone(uid, phone);
       if (!sub) throw new HttpsError('failed-precondition', '대기자 명단에서 이 번호를 찾지 못했습니다.');
       // 무료 자격만 건다 — 무료 기간은 앱에서 결제 수단을 등록하면 시작된다(waitlist.ts)
@@ -183,24 +202,19 @@ export const subRedeemPromo = onCall(
     }
     if (!PROMO_CODE.test(code)) throw new HttpsError('failed-precondition', PROMO_FAIL);
 
+    await countAttempt(uid);
+
     const codeRef = db.collection('promoCodes').doc(code);
     const useRef = db.collection('promoRedemptions').doc(`${uid}__${code}`);
     const userRef = db.collection('users').doc(uid);
-    const attemptRef = db.collection('promoAttempts').doc(uid);
-    const today = kstDay();
+    // 2027-01-01 부터 코드는 무료 자격까지만 — 결제 수단을 등록하면 스토어 무료 기간이 시작된다(대기자와 같은 길)
+    const needsCard = codeNeedsCard();
 
-    const sub = await db.runTransaction(async (tx) => {
-      const [codeSnap, useSnap, userSnap, attemptSnap] = await Promise.all([
-        tx.get(codeRef), tx.get(useRef), tx.get(userRef), tx.get(attemptRef),
+    const out = await db.runTransaction(async (tx) => {
+      const [codeSnap, useSnap, userSnap, usedAny] = await Promise.all([
+        tx.get(codeRef), tx.get(useRef), tx.get(userRef),
+        needsCard ? tx.get(db.collection('promoRedemptions').where('uid', '==', uid).limit(1)) : null,
       ]);
-
-      // 시도 횟수는 성공·실패 모두 센다 (같은 트랜잭션 안에서 — 병렬 시도로 못 넘긴다)
-      const a = attemptSnap.data() as { day?: string; n?: number } | undefined;
-      const n = a?.day === today ? Number(a.n) || 0 : 0;
-      if (n >= PROMO_ATTEMPTS_PER_DAY) {
-        throw new HttpsError('resource-exhausted', '오늘은 더 이상 코드를 입력할 수 없습니다. 내일 다시 시도해주세요.');
-      }
-      tx.set(attemptRef, { day: today, n: n + 1, uid }, { merge: true });
 
       if (!codeSnap.exists) throw new HttpsError('failed-precondition', PROMO_FAIL);
       const c = codeSnap.data() as {
@@ -215,34 +229,44 @@ export const subRedeemPromo = onCall(
       const uses = Number(c.uses ?? 0);
       const maxUses = Number(c.maxUses ?? 0);
       if (maxUses > 0 && uses >= maxUses) throw new HttpsError('failed-precondition', PROMO_FAIL);
-      if (useSnap.exists) throw new HttpsError('already-exists', '이미 사용한 코드입니다.');
+      if (!needsCard && useSnap.exists) throw new HttpsError('already-exists', '이미 사용한 코드입니다.');
 
       const days = Math.min(MAX_PROMO_DAYS, Math.max(1, Math.round(Number(c.days ?? 0))));
       if (!Number.isFinite(days) || !days) throw new HttpsError('failed-precondition', PROMO_FAIL);
 
       const current = normalizeSub(userSnap.data()?.sub);
-      const next: Subscription = {
-        tier: 'pro',
-        status: 'active',
-        expiresAt: extend(current, days),
-        source: 'promo',
-        productId: code,
-        trialUsed: current.trialUsed,
-        updatedAt: new Date().toISOString(),
-        ...(c.plan === 'max' || current.plan === 'max' ? { plan: 'max' as const } : {}),
-        ...(current.waitlist ? { waitlist: current.waitlist } : {}),
-        ...(current.waitlistDays ? { waitlistDays: current.waitlistDays } : {}),
-        ...(current.maxUntil ? { maxUntil: current.maxUntil } : {}),
-      };
+      const at = new Date().toISOString();
+      let next: Subscription;
+      if (needsCard) {
+        // 못 받는 계정이면 코드 사용 수를 건드리기 전에 까닭을 알려 준다
+        const block = codeBlock({ pro: isProSub(current), waitlist: current.waitlist, usedCode: !!usedAny && !usedAny.empty });
+        if (block) throw new HttpsError('failed-precondition', CODE_BLOCK_MSG[block], { reason: `code_${block}` });
+        next = { ...current, updatedAt: at, waitlist: 'eligible', waitlistDays: offerDays(days), waitlistFrom: 'code' };
+      } else {
+        next = {
+          tier: 'pro',
+          status: 'active',
+          expiresAt: extend(current, days),
+          source: 'promo',
+          productId: code,
+          trialUsed: current.trialUsed,
+          updatedAt: at,
+          ...(c.plan === 'max' || current.plan === 'max' ? { plan: 'max' as const } : {}),
+          ...(current.waitlist ? { waitlist: current.waitlist } : {}),
+          ...(current.waitlistDays ? { waitlistDays: current.waitlistDays } : {}),
+          ...(current.waitlistFrom ? { waitlistFrom: current.waitlistFrom } : {}),
+          ...(current.maxUntil ? { maxUntil: current.maxUntil } : {}),
+        };
+      }
 
-      tx.set(userRef, { sub: next }, { merge: true });
-      tx.set(useRef, { uid, code, days, at: new Date().toISOString() });
+      tx.set(userRef, { sub: next }, REPLACE_SUB);
+      tx.set(useRef, { uid, code, days, at, ...(needsCard ? { card: true } : {}) });
       tx.update(codeRef, { uses: uses + 1 });
       return next;
     });
 
-    await logGrant(uid, 'promo', { code });
-    return { sub, pro: true };
+    await logGrant(uid, needsCard ? 'promo_eligible' : 'promo', { code });
+    return { sub: out, pro: isProSub(out), waitlist: out.waitlist };
   }
 );
 
@@ -302,6 +326,8 @@ export const subGrant = onCall(
       ...(plan === 'max' ? { plan: 'max' as const } : {}),
       ...(current.waitlist ? { waitlist: current.waitlist } : {}),
       ...(current.waitlistDays ? { waitlistDays: current.waitlistDays } : {}),
+      ...(current.waitlistFrom ? { waitlistFrom: current.waitlistFrom } : {}),
+      ...(current.maxUntil ? { maxUntil: current.maxUntil } : {}),
     });
     logger.info('subGrant', { by: caller, target, days, plan });
     return { sub, pro: true };
@@ -344,6 +370,18 @@ async function deleteByQuery(q: FirebaseFirestore.Query): Promise<number> {
 
 export const accountDelete = onCall({ ...opts, timeoutSeconds: 120 }, async (req) => {
   const uid = requireAuth(req);
+
+  // 무료를 시작하지 않은 대기자 — 명단 자리를 풀어, 같은 이메일 · 번호로 다시 가입해도 받을 수 있게.
+  // 시작했는지는 스토어에 마지막으로 확인한다. 시작했거나 확인하지 못하면 묶인 채로 둔다
+  const acc = await loadAccount(uid);
+  if (acc.sub.waitlist === 'eligible' && !acc.sub.waitlistFrom) {
+    try {
+      const { sub } = await syncStore(uid);
+      if (sub.waitlist === 'eligible') await releaseWaitlist(uid);
+    } catch (e) {
+      logger.warn('waitlist release skipped', { uid, e: String(e) });
+    }
+  }
 
   const logs = await deleteByQuery(db.collection('workoutLogs').where('userId', '==', uid));
   const weights = await deleteByQuery(db.collection('weights').where('userId', '==', uid));

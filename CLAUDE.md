@@ -381,6 +381,12 @@ npm run secrets:pull     # 금고 → 이 기기
   번호로는 무료 자격만 확인하고 무료 기간은 스토어 결제창에서 시작된다 — 앱 안에서 바로 구독을 여는 **코드** 칸은 여전히 두지 않는다(Apple 3.1.1).
   인증 전 계정은 홈에 '사전 신청하셨나요?'가 뜨고, 메일 링크를 누르고 앱으로 돌아오면 다시 켜지 않아도 확인한다(`session.ts` `recheckVerified`).
 - 새 콜러블을 만들지 않고 기존 콜러블에 붙였다(새 콜러블은 공개 호출 설정을 콘솔에서 따로 켜야 해서).
+- **초대 코드도 결제 수단 등록 뒤**(12/25 대표 결정) — 한국 시각 2027-01-01 0시부터 서버 시계로(`functions/src/offerPure.ts` `codeNeedsCard`, 앱 사본 `src/utils/waitlistOffer.ts`).
+  `subRedeemPromo` 는 이용권 대신 `waitlist: 'eligible'` · `waitlistDays`(90 · 30) · `waitlistFrom: 'code'` 만 적고, 그다음은 대기자와 같은 길. 화면 글은 `byInviteCode(sub)` 로 가른다. 무료는 계정마다 한 번(`codeBlock`).
+- **구독 판정**(12/25) — `functions/src/subPure.ts` ↔ 앱 `src/utils/subscription.ts`(두 벌, `subFlow1225.test.ts` 가 같은지 본다), 스토어 상태 → `sub` 는 `functions/src/storePure.ts` `nextStoreSub` 하나.
+  자동 갱신 중인 스토어 구독은 만료일 뒤 3일까지 열어 두고(`RENEW_LEEWAY_MS`), 서버(`requirePro` · `subStatus`)가 `storeCheckDue` 때(살아 있으면 12시간, 지났거나 끝났으면 10분) RevenueCat 에 스스로 묻는다. 앱은 켤 때 · 돌아올 때 `session.ts` `recheckSub`.
+  기기의 구매를 올리는 `syncStorePurchases`(RevenueCat `syncPurchases`)는 **구매 복원과 같다** — 스토어 구독이 지금 로그인한 계정으로 옮겨진다. 그래서 결제창을 연 계정에만 부른다(`storeWait.ts` `storeAsk`).
+  **RevenueCat 이 답하지 않은 날에는 만료로 적지 않는다.** `sub` 는 통째로 바꿔 쓴다(`REPLACE_SUB`) — 지킬 칸(`waitlist*` · `maxUntil`)을 새 값에 다 담을 것.
 
 ## AI 원가 (2026-10-26)
 
