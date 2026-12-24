@@ -38,7 +38,6 @@ export default function SignupScreen() {
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
   // 초대 코드(지인 테스트 · INVITE_CODE_IN_APP) — 가입하면서 바로 적용한다. 지인 대부분이 코드를 받아 오니 칸을 처음부터 펼쳐 둔다
   const [codeOpen, setCodeOpen] = useState(true);
@@ -49,13 +48,12 @@ export default function SignupScreen() {
   const social = useSocialSupport() ?? { apple: false, google: false };
   const emailRef = useRef<TextInputInstance>(null);
   const pwRef = useRef<TextInputInstance>(null);
-  const pw2Ref = useRef<TextInputInstance>(null);
 
   // 빠르게 두 번 누르면 loading(state)이 다음 그림 전이라 두 번째도 지나갔다 — 바로 바뀌는 ref 로 막는다(온7, 12/21 7회차 B2)
   const busyRef = useRef(false);
   async function handleSignup() {
     if (busyRef.current) return;
-    if (!displayName.trim() || !email.trim() || !password || !confirmPassword) {
+    if (!displayName.trim() || !email.trim() || !password) {
       showAlert('입력 오류', '모든 항목을 입력해주세요.');
       return;
     }
@@ -65,10 +63,6 @@ export default function SignupScreen() {
     }
     if (!allAgreed) {
       showAlert('동의 필요', '이용약관·개인정보·건강정보 수집에 모두 동의해야 가입할 수 있습니다.');
-      return;
-    }
-    if (password !== confirmPassword) {
-      showAlert('비밀번호 오류', '비밀번호가 일치하지 않습니다.');
       return;
     }
     if (password.length < 6) {
@@ -152,14 +146,9 @@ export default function SignupScreen() {
                 keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email"
                 textContentType="emailAddress" returnKeyType="next" onSubmitEditing={() => pwRef.current?.focus()} />
             </Animated.View>
+            {/* '비밀번호 확인' 칸은 뺐다(12/24) — 오른쪽 눈 버튼으로 보고 확인하고, 틀려도 로그인 화면의 재설정 메일로 바꾼다 */}
             <Animated.View entering={enter(3)}>
               <AuthField ref={pwRef} label="비밀번호 (6자 이상)" value={password} onChangeText={setPassword} secure
-                autoComplete="new-password" textContentType="newPassword" returnKeyType="next"
-                onSubmitEditing={() => pw2Ref.current?.focus()} />
-            </Animated.View>
-            <Animated.View entering={enter(4)}>
-              <AuthField ref={pw2Ref} label="비밀번호 확인" value={confirmPassword} onChangeText={setConfirmPassword} secure
-                error={!!confirmPassword && confirmPassword !== password}
                 autoComplete="new-password" textContentType="newPassword" returnKeyType="done" />
             </Animated.View>
 
@@ -176,7 +165,7 @@ export default function SignupScreen() {
               )
             ) : null}
 
-            <Animated.View entering={enter(5)} style={styles.agreeBox}>
+            <Animated.View entering={enter(4)} style={styles.agreeBox}>
               <Pressable
                 style={styles.agreeAll}
                 onPress={() => {
@@ -197,7 +186,7 @@ export default function SignupScreen() {
                 label="[필수] 건강정보(신체·운동 기록) 수집·이용 동의" url={LEGAL.privacy} />
             </Animated.View>
 
-            <Animated.View entering={enter(6)}>
+            <Animated.View entering={enter(5)}>
               <PressableScale
                 style={styles.btn}
                 onPress={handleSignup}
