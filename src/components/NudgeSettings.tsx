@@ -184,20 +184,6 @@ export function NudgeSettings() {
                   </View>
                 </View>
               ))}
-              {canNudge() ? (
-                <View style={s.previewRow}>
-                  <PressableScale onPress={() => void tryPreview()} style={s.previewBtn}
-                    accessibilityRole="button" accessibilityLabel={t('5초 뒤에 받아 보기')}>
-                    <Text style={s.previewTxt}>5초 뒤에 받아 보기</Text>
-                  </PressableScale>
-                  {preview !== 'idle' ? (
-                    <Text style={[s.subHint, { flexGrow: 1, flexShrink: 1, flexBasis: 170, marginTop: 0 }]}>
-                      {preview === 'ok' ? '5초 뒤에 알림이 와요. 홈 화면으로 나가서 기다려 보세요.'
-                        : '알림이 꺼져 있어요. 폰 설정 › 알림에서 밀리터리트래커를 켜 주세요.'}
-                    </Text>
-                  ) : null}
-                </View>
-              ) : null}
             </View>
           ) : null}
         </>
@@ -227,7 +213,20 @@ export function NudgeSettings() {
           {...webSwitch(colors.bg)}
           ios_backgroundColor={colors.panel3} />
       </View>
-      {!canNudge() ? <Text style={s.hint}>알림은 앱에서만 울려요. 여기서는 설정과 미리 보기만 됩니다.</Text> : null}
+      {/* 알림이 오는지 바로 보는 길(12/3 대표) — 어느 알림을 켰든 한 곳. 결석 문구 목록 안에 두면 다른 문구가 와서 헷갈렸다(12/25 검수) */}
+      {canNudge() ? (
+        <View style={s.section}>
+          <PressableScale onPress={() => void tryPreview()} style={s.tryBtn} accessibilityRole="button">
+            <Text style={s.moreTxt}>알림이 잘 오는지 5초 뒤에 받아 보기 ›</Text>
+          </PressableScale>
+          {preview !== 'idle' ? (
+            <Text style={s.subHint}>
+              {preview === 'ok' ? '5초 뒤에 알림이 와요. 홈 화면으로 나가서 기다려 보세요.'
+                : '알림이 꺼져 있어요. 폰 설정 › 알림에서 밀리터리트래커를 켜 주세요.'}
+            </Text>
+          ) : null}
+        </View>
+      ) : <Text style={s.hint}>알림은 앱에서만 울려요. 여기서는 설정과 미리 보기만 됩니다.</Text>}
     </View>
   );
 }
@@ -267,12 +266,7 @@ const s = themed(() => StyleSheet.create({
   permTitle: { fontSize: 14, fontWeight: '800', color: colors.ink },
   permBtn: { alignSelf: 'flex-start', minHeight: 44, paddingHorizontal: 16, borderRadius: 12, marginTop: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.ink },
   permBtnTxt: { fontSize: 13, fontWeight: '800', color: colors.bg },
-  previewRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginTop: 12 },
-  previewBtn: {
-    minHeight: 44, paddingHorizontal: 14, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line,
-  },
-  previewTxt: { fontSize: 13, fontWeight: '700', color: colors.ink },
+  tryBtn: { minHeight: 44, justifyContent: 'center' },
   more: { minHeight: 44, justifyContent: 'center', marginTop: 6 },
   moreTxt: { fontSize: 12.5, color: colors.mid, fontWeight: '700' },
   list: { borderTopWidth: 1, borderTopColor: colors.line, marginTop: 2 },

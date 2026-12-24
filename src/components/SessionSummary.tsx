@@ -3,7 +3,7 @@ import { BackHandler, Modal, Pressable, View, ScrollView, StyleSheet } from 'rea
 import { Text } from './Text';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { usePathname, useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../theme';
 import { CountUpText, DURATION, EASE, FONT, PressableScale, celebrate, haptic } from '../ui';
 import { useAppStore } from '../stores/appStore';
@@ -143,10 +143,13 @@ function SummaryBody() {
   }, []);
   const heart = useWorkoutHeart(summary?.endedAt, summary?.durationSec);
   // 안드로이드 뒤로 버튼 = 확인. 듣는 곳이 없어 앱이 내려가거나 탭 아래 화면으로 넘어가고, 돌아오면 이 화면이 그대로 떠 있었다(12/25)
+  // 알림으로 연 화면이 위에 떠 있으면 그 화면이 뒤로 가기를 받는다(운동 화면과 같은 규칙)
+  const onTabs = usePathname().startsWith('/tabs');
   useEffect(() => {
+    if (!onTabs) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => { setSummary(null); return true; });
     return () => sub.remove();
-  }, [setSummary]);
+  }, [setSummary, onTabs]);
   const bgAnim = useAnimatedStyle(() => ({ opacity: bg.value }));
   const riseAnim = useAnimatedStyle(() => ({ opacity: rise.value, transform: [{ translateY: (1 - rise.value) * 28 }] }));
 
