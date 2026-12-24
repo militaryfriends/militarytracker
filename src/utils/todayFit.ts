@@ -184,13 +184,16 @@ export function substitute(id: string, ctx: FitCtx, pain: readonly Joint[], stay
   return best;
 }
 
+/** 평소 휴식(초) — 내가 맞춘 값이 있으면 그 값 */
+const usualRest = (id: string, ctx: FitCtx): number => { const e = exById(id); return e ? restFor(ctx.restPrefs, id, prescription(e, ctx.level).rest) : REST_SMALL; };
+
 interface Work { id: string; sets: number; done: number; from?: string; keep?: boolean; max: number }
 
 export function fitToday(base: readonly FitItem[], ctx: FitCtx, ask: FitAsk): FitResult {
   const { pain } = ask;
   const doneOf = (id: string) => ctx.done?.[id] ?? 0;
   const rxSets = (id: string) => { const e = exById(id); return e ? prescription(e, ctx.level).sets : 3; };
-  const baseRest = (id: string) => { const e = exById(id); return e ? restFor(ctx.restPrefs, id, prescription(e, ctx.level).rest) : REST_SMALL; };
+  const baseRest = (id: string) => usualRest(id, ctx);
   const rest: Record<string, number> = {};
   const restOf = (id: string) => rest[id] ?? baseRest(id);
   const left = (w: Work) => Math.max(0, w.sets - w.done);
@@ -439,11 +442,49 @@ export function withData<S extends FitSession>(s: S, data: ExerciseSession[], pa
   return { ...s, ...patch, data, ...(s.fit ? { fit: { ...s.fit, base: rebase(s.fit.base, s.data, data) } } : {}) };
 }
 
+/** 바꾸기 전 목록 — 걸어 둔 것이 없으면 지금 기록 칸이 곧 그 목록이다 */
+export const baseOf = (s: FitSession): FitItem[] => s.fit?.base ?? s.data.map((d) => ({ id: d.id, sets: d.sets.length }));
+
+/** 하는 중인 운동을 다시 계산하지 않고 있는 그대로 — 시트를 열기만 했을 때 · 코치에 넘길 때 */
+export function nowFit(s: FitSession, ctx: FitCtx): FitResult {
+  const base = baseOf(s);
+  const rest = s.fit?.rest ?? {};
+  const pain = s.fit?.pain ?? [];
+  const sec = s.data.reduce((a, d) => a + d.sets.filter((x) => !x.done).length * ((rest[d.id] ?? usualRest(d.id, ctx)) + SET_WORK_SEC), 0);
+  return {
+    items: s.data.map((d) => ({ id: d.id, sets: d.sets.length, ...(d.from ? { from: d.from } : {}) })),
+    rest, sec, beforeSec: sec,
+    swapped: s.data.flatMap((d) => (d.from ? [{ from: d.from, to: d.id }] : [])),
+    dropped: base.filter((b) => !s.data.some((d) => d.id === b.id || d.from === b.id)).map((b) => ({ id: b.id, why: 'time' as const })),
+    added: [],
+    hit: base.filter((b) => !b.keep && hurts(b.id, pain)).length,
+  };
+}
+
+/** 정한 시각까지 이만큼도 안 남았으면 시간은 다 쓴 것으로 본다(초) — 한 세트 하고 쉬면 지나간다 */
+export const OVER_SEC = 180;
+/** 정한 시각까지 실제로 남은 초 — 시간을 안 골랐거나 다 썼으면 null */
+export const timeLeft = (fit: Pick<SessionFit, 'until'> | undefined, now: number): number | null => {
+  const left = fit?.until != null ? (fit.until - now) / 1000 : null;
+  return left != null && left >= OVER_SEC ? left : null;
+};
+/** 정한 시간보다 몇 분 늦어지고 있나 — 3분이 안 되거나 시간을 안 골랐으면 0. 제 속도로 하는 사람에게는 뜨지 않는다 */
+export const lateMin = (s: FitSession, ctx: FitCtx, now: number): number => {
+  const left = timeLeft(s.fit, now);
+  const over = left == null ? 0 : Math.round((nowFit(s, ctx).sec - left) / 60);
+  return over * 60 >= OVER_SEC ? over : 0;
+};
+/**
+ * 하는 중에 다시 맞출 때 쓸 시간(초). 앞서 정한 시각이 지났으면 지금 남은 운동만큼으로 본다 —
+ * 5분 넘긴 사람이 "어깨 아파요"를 눌렀다고 남은 운동이 한 세트로 줄거나, 뺐던 종목이 다 돌아오지 않게.
+ */
+export const leftSecOf = (s: FitSession, ctx: FitCtx, until: number | null, now: number): number | null =>
+  until == null ? null : until === s.fit?.until ? timeLeft(s.fit, now) ?? nowFit(s, ctx).sec : Math.max(0, (until - now) / 1000);
+
 /** 오늘 고른 것을 세션에 얹는다. 아무것도 안 골랐으면(그대로) 바꾸기 전 목록으로 되돌린다. 할 종목이 하나도 안 남으면 세션을 그대로 둔다 */
 export function fitSession<S extends FitSession>(s: S, ctx: FitCtx, t: Today, until: number | null, now: number): S {
-  // 걸어 둔 것이 없으면 지금 기록 칸이 곧 바꾸기 전 목록이다
-  const base: FitItem[] = s.fit?.base ?? s.data.map((d) => ({ id: d.id, sets: d.sets.length }));
-  const r = fitToday(base, { ...ctx, done: doneCounts(s.data) }, { pain: t.pain, light: t.light, leftSec: until != null ? Math.max(0, (until - now) / 1000) : null });
+  const base = baseOf(s);
+  const r = fitToday(base, { ...ctx, done: doneCounts(s.data) }, { pain: t.pain, light: t.light, leftSec: leftSecOf(s, ctx, until, now) });
   if (!r.items.length) return s;
   const m = mergeFit(s.data, r.items, s.exIdx);
   const next: S = { ...s, ...m };

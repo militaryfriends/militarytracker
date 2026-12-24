@@ -22,7 +22,7 @@ import { useAppStore, useRestPrefs, type SessionState } from '../stores/appStore
 import { prescription, roundMinutes, type Lv } from '../utils/prescription';
 import { restFor } from '../utils/restPref';
 import {
-  MINUTES, baseItems, betterDay, doneCounts, fitCtx, fitToday, isOn, minsFor, todayOf, type FitItem, type FitResult, type Today,
+  MINUTES, baseItems, baseOf, betterDay, doneCounts, fitCtx, fitToday, isOn, lateMin, leftSecOf, minsFor, nowFit, timeLeft, todayOf, type FitItem, type FitResult, type Today,
 } from '../utils/todayFit';
 import { t, tr } from '../i18n';
 
@@ -111,25 +111,32 @@ function Sheet({ ids, days, dayIdx, onOtherDay, preset, onApplied, session, onCl
   /** undefined = 시간은 안 건드렸다(운동 중이면 처음 정한 끝 시각을 그대로 지킨다) */
   const [picked, setPicked] = useState<number | null | undefined>(preset && preset.mins !== was.mins ? preset.mins : undefined);
   const [openedAt] = useState(() => Date.now());
-  const chosen = picked === undefined ? was.mins : picked;
+  // 운동 중에 다시 열면 '40분'이 아니라 지금 실제로 남은 시간을 보여 준다(다 썼으면 '그대로')
+  const leftNow = timeLeft(session?.fit, openedAt);
+  const startMin = session ? (leftNow != null ? Math.round(leftNow / 60) : null) : was.mins;
+  const chosen = picked === undefined ? startMin : picked;
   // '짧게 20분' 같은 루틴은 아무것도 안 골라도 그 시간에 맞춰 시작한다
   const mins = ids ? minsFor(ids, chosen) : chosen;
 
   const base = useMemo<FitItem[]>(
-    () => (session ? session.fit?.base ?? session.data.map((d) => ({ id: d.id, sets: d.sets.length })) : baseItems(ids ?? [], lv)),
+    () => (session ? baseOf(session) : baseItems(ids ?? [], lv)),
     [session, ids, lv],
   );
   const ctx = useMemo(() => ({ ...fitCtx(profile, prefs), ...(session ? { done: doneCounts(session.data) } : {}) }), [profile, prefs, session]);
-  const leftSec = session && picked === undefined && session.fit?.until != null
-    ? Math.max(0, (session.fit.until - openedAt) / 1000)
-    : mins != null ? mins * 60 : null;
-  const r = useMemo(() => fitToday(base, ctx, { pain, light, leftSec }), [base, ctx, pain, light, leftSec]);
+  const leftSec = session && picked === undefined ? leftSecOf(session, ctx, session.fit?.until ?? null, openedAt) : mins != null ? mins * 60 : null;
+  const calc = useMemo(() => fitToday(base, ctx, { pain, light, leftSec }), [base, ctx, pain, light, leftSec]);
+  // 하는 중이면 열기만 했을 때는 지금 목록 그대로. 정한 시간보다 늦어지고 있으면 남은 시간에 맞춘 목록을 먼저 보여 준다
+  const cur = useMemo(() => (session ? nowFit(session, ctx) : null), [session, ctx]);
+  const late = !!session && lateMin(session, ctx, openedAt) > 0;
+  const changed = late || pain.join() !== was.pain.join() || light !== was.light || (picked !== undefined && (!!session || picked !== was.mins));
+  const r = cur && !changed ? cur : calc;
 
   // 원래 걸리는 시간보다 짧은 것만 고를 수 있게 — 45분짜리 운동에 '50분'은 아무 일도 안 한다
   const cap = ids ? minsFor(ids, null) : null;
   const plain = useMemo(() => fitToday(base, ctx, { pain, light, leftSec: cap != null ? cap * 60 : null }), [base, ctx, pain, light, cap]);
-  // 코치에게 "45분밖에 없어요" 라고 한 값도 그대로 고를 수 있게 넣는다
-  const opts = [...new Set([...(session ? MINUTES_LEFT : MINUTES), ...(chosen != null ? [chosen] : [])])]
+  // 코치에게 "45분밖에 없어요" 라고 한 값 · 지금 남은 시간도 고를 수 있게 넣는다. 거기에 붙은 값(39분 옆의 40분)은 뺀다
+  const extra = [startMin, preset?.mins].filter((m): m is number => m != null);
+  const opts = [...new Set([...(session ? MINUTES_LEFT : MINUTES).filter((m) => !session || !extra.some((x) => x !== m && Math.abs(x - m) <= 3)), ...extra])]
     .filter((m) => m * 60 < plain.sec || m === chosen).sort((a, b) => b - a);
 
   const restOf = (id: string) => {
@@ -145,7 +152,6 @@ function Sheet({ ids, days, dayIdx, onOtherDay, preset, onApplied, session, onCl
     };
   }).filter((x) => x.left > 0);
 
-  const changed = pain.join() !== was.pain.join() || light !== was.light || (picked !== undefined && (!!session || picked !== was.mins));
   const heavy = pain.length > 0 && base.length > 0 && r.hit / base.length >= 0.6;
   const other = !session && days && dayIdx !== undefined ? betterDay(days, dayIdx, pain) : -1;
 
@@ -159,8 +165,10 @@ function Sheet({ ids, days, dayIdx, onOtherDay, preset, onApplied, session, onCl
     onClose();
   };
 
-  const before = roundMinutes(r.beforeSec);
-  const after = roundMinutes(r.sec);
+  // 하는 중에는 10분 아래도 그대로 말한다(전체 운동 시간은 5분 단위 · 10분부터)
+  const minutes = (sec: number) => (session && sec < 600 ? Math.max(1, Math.round(sec / 60)) : roundMinutes(sec));
+  const before = minutes(cur ? cur.sec : r.beforeSec);
+  const after = minutes(r.sec);
   // 남는 종목이 없는데 '약 10분'이라고 하면 거짓말이다(어깨 · 팔꿈치가 다 아픈 가슴날)
   const none = rows.length === 0 && base.length > 0;
   return (

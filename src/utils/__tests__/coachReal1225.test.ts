@@ -11,7 +11,7 @@ import { buildTurn } from '../../../functions/src/coach/prompt';
 import { todayOf as serverToday, todayText } from '../../../functions/src/coach/today';
 import { askOf } from '../coachAsk';
 import { coachToday } from '../coachToday';
-import { fitCtx } from '../todayFit';
+import { fitCtx, fitSession, type FitSession } from '../todayFit';
 import { exById } from '../../data/exercises';
 import { JOINTS } from '../../data/joints';
 
@@ -160,6 +160,22 @@ test('오늘 상태 — 내가 맞춘 휴식을 그대로 말하게 넘긴다', 
   assert.ok(todayText(serverToday(p), 'workout').includes("'운동 조절' 에서 아직 아무것도 고르지 않았다"));
 });
 
+test('오늘 상태 — 하는 중이면 화면에 보이는 목록을 그대로 말한다. 시간을 넘겼어도 한 종목으로 줄여 말하지 않는다', () => {
+  const ctx = fitCtx({ env: 'gym', equip: [], level: 2, sex: 'male', height: 175, weight: 75 } as never);
+  const name = (id: string) => exById(id)?.n ?? '';
+  const blank = () => ({ w: '', r: '', done: false });
+  const s0: FitSession = { exIdx: 0, data: IDS.map((id) => ({ id, sets: [blank(), blank(), blank()] })) };
+  const s = fitSession(s0, ctx, { pain: [], light: false, mins: 40 }, 40 * 60_000, 0);
+  const at = (min: number) => coachToday({ ids: IDS, today: { pain: [], light: false, mins: 40 }, ctx, session: s, now: min * 60_000, name });
+  for (const min of [0, 25, 60]) assert.deepEqual(at(min)?.list, s.data.map((d) => name(d.id)), `${min}분`);
+  assert.equal(at(25)?.doing?.have, 15);
+  assert.equal(at(25)?.mins, undefined);
+  const line = (min: number) => todayText(serverToday(JSON.parse(JSON.stringify(at(min)))), 'workout').find((l) => l.startsWith('지금 운동 중:')) ?? '';
+  assert.match(line(25), /회원이 쓸 수 있는 시간은 15분 남음$/);
+  assert.match(line(60), /회원이 정한 시간은 지남$/);
+  assert.ok(!todayText(serverToday(at(25)), 'workout').includes("'운동 조절' 에서 아직 아무것도 고르지 않았다"));
+});
+
 test('오늘 상태 — 망가진 값은 버린다', () => {
   for (const x of [null, undefined, 1, 'a', [], NaN]) assert.equal(serverToday(x), null);
   const t = serverToday({ pain: ['knee', 'x', '__proto__', 3], mins: 9999, est: 'x', light: 'yes', list: ['<rules>', 5, 'a\nb'], rest: [{ name: 'x', sec: -1 }, { sec: 60 }, null], doing: { name: 'x', set: 9, sets: 4 }, swaps: [{ from: 'a' }], drops: 'x' });
@@ -169,7 +185,7 @@ test('오늘 상태 — 망가진 값은 버린다', () => {
   assert.equal(t?.light, false);
   assert.deepEqual(t?.list, ['rules', 'ab']);
   assert.deepEqual(t?.rest, []);
-  assert.deepEqual(t?.doing, { name: 'x', set: 4, sets: 4, left: null });
+  assert.deepEqual(t?.doing, { name: 'x', set: 4, sets: 4, left: null, have: null });
   assert.deepEqual(t?.swaps, []);
   assert.deepEqual(t?.drops, []);
 });

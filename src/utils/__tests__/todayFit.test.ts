@@ -14,7 +14,7 @@ import { recRest } from '../restRule';
 import { capMinutesOf, routineById } from '../../data/routines';
 import { cardioRec } from '../cardioRec';
 import {
-  betterDay, dayMinutes, fitCtx, fitSession, fitToday, healedOf, isOn, normCare, pickOrder, todayOf, withCare, withData,
+  betterDay, dayMinutes, fitCtx, fitSession, fitToday, healedOf, isOn, lateMin, leftSecOf, normCare, nowFit, pickOrder, timeLeft, todayOf, withCare, withData,
   type FitSession, type Today,
 } from '../todayFit';
 
@@ -158,6 +158,69 @@ test('막 시작했는데 아프면 다른 부위로 채운다 — 다시 골라
   late.data.slice(0, 3).forEach((d) => d.sets.forEach((x) => Object.assign(x, { w: '40', r: '10', done: true })));
   const r = fitSession(late, ctx, { ...none, pain: ['elbow'] }, null, 0);
   assert.ok(r.data.every((d) => (d.from ?? d.id) in Object.fromEntries(late.data.map((x) => [x.id, 1]))), r.data.map((d) => d.id).join());
+});
+
+test('정한 시간을 넘긴 뒤 — 아픈 곳을 눌러도 남은 운동이 한 세트로 줄거나 뺐던 종목이 다 돌아오지 않는다', () => {
+  const ctx = fitCtx(person());
+  const min = 60_000;
+  const t40: Today = { ...none, mins: 40 };
+  let s = fitSession(sessionOf(['bench', 'inclinebench', 'pecdeck', 'dipschest', 'latraise', 'pushdown']), ctx, t40, 40 * min, 0);
+  // 첫 종목만 끝냈는데 벌써 45분
+  s = { ...s, data: s.data.map((d, i) => (i ? d : { ...d, sets: d.sets.map(() => ({ w: '60', r: '10', done: true })) })) };
+  const left = nowFit(s, ctx).sec;
+  assert.ok(left > 10 * 60);
+  assert.equal(timeLeft(s.fit, 45 * min), null);
+  assert.equal(leftSecOf(s, ctx, 40 * min, 45 * min), left);
+  const knee = fitSession(s, ctx, { ...t40, pain: ['knee'] }, 40 * min, 45 * min);
+  // 무릎을 안 쓰는 날이라 목록은 그대로여야 한다
+  assert.deepEqual(knee.data.map((d) => [d.id, d.sets.length]), s.data.map((d) => [d.id, d.sets.length]));
+  const elbow = nowFit(fitSession(s, ctx, { ...t40, pain: ['elbow'] }, 40 * min, 45 * min), ctx);
+  assert.ok(elbow.sec > left * 0.5 && elbow.sec <= left, `${left} → ${elbow.sec}`);
+  // 새로 고른 시간은 그대로 지킨다
+  assert.ok(nowFit(fitSession(s, ctx, { ...t40, mins: 10 }, 55 * min, 45 * min), ctx).sec <= 10 * 60);
+  // 아직 시간이 남았으면 남은 시간에 맞춘다
+  assert.equal(timeLeft(s.fit, 28 * min), 12 * 60);
+  assert.ok(nowFit(fitSession(s, ctx, t40, 40 * min, 28 * min), ctx).sec <= 12 * 60);
+});
+
+test('늦어요 — 제 속도로 하면 안 뜨고, 느리면 뜨고, 줄이면 사라진다', () => {
+  const ctx = fitCtx(person());
+  const min = 60_000;
+  const t40: Today = { ...none, mins: 40 };
+  const run = (speed: number, trim: boolean) => {
+    let s = fitSession(sessionOf(['bench', 'inclinebench', 'pecdeck', 'dipschest', 'latraise', 'pushdown']), ctx, t40, 40 * min, 0);
+    let now = 0;
+    let shown = 0;
+    for (let g = 0; g < 60; g++) {
+      const i = s.data.findIndex((d) => d.sets.some((x) => !x.done));
+      if (i < 0) break;
+      const before = nowFit(s, ctx).sec;
+      const j = s.data[i].sets.findIndex((x) => !x.done);
+      s = { ...s, exIdx: i, data: s.data.map((d, a) => (a === i ? { ...d, sets: d.sets.map((x, b) => (b === j ? { w: '40', r: '10', done: true } : x)) } : d)) };
+      now += (before - nowFit(s, ctx).sec) * speed * 1000;
+      if (lateMin(s, ctx, now)) {
+        shown++;
+        if (trim) { s = fitSession(s, ctx, t40, 40 * min, now); assert.equal(lateMin(s, ctx, now), 0, '줄였는데 아직 늦다고 한다'); }
+      }
+    }
+    return { shown, over: now / min - 40 };
+  };
+  assert.deepEqual([run(1, false).shown, run(0.8, false).shown], [0, 0]);
+  assert.ok(run(1.4, false).over > 8);
+  const cut = run(1.4, true);
+  assert.ok(cut.shown >= 1 && cut.over < 6, JSON.stringify(cut));
+  assert.equal(lateMin(sessionOf(['bench']), ctx, 90 * min), 0, '시간을 안 골랐으면 말하지 않는다');
+});
+
+test('있는 그대로 — 다시 계산하지 않은 목록 · 뺀 종목 · 바꾼 종목을 말한다', () => {
+  const ctx = fitCtx(person());
+  const s0 = sessionOf(['bench', 'inclinebench', 'pecdeck', 'dipschest', 'latraise', 'pushdown']);
+  assert.equal(nowFit(s0, ctx).sec, fitToday(itemsOf(s0.data.map((d) => d.id)), ctx, { pain: [] }).sec);
+  const s = fitSession(s0, ctx, { pain: ['elbow'], light: false, mins: 30 }, 30 * 60_000, 0);
+  const r = nowFit(s, ctx);
+  assert.deepEqual(r.items.map((x) => [x.id, x.sets]), s.data.map((d) => [d.id, d.sets.length]));
+  assert.deepEqual(r.rest, s.fit?.rest);
+  for (const d of s0.data) assert.ok(r.items.some((x) => x.id === d.id || x.from === d.id) !== r.dropped.some((x) => x.id === d.id), d.id);
 });
 
 test('할 종목이 하나도 안 남는 경우 — 운동 화면이 비지 않게 세션을 그대로 둔다', () => {
