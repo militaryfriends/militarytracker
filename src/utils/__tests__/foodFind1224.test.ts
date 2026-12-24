@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { findFoods, findKey, oneSyllable, stapleKeys } from '../foodFind';
+import { findFoods, findKey, stapleKeys } from '../foodFind';
 
 type Row = [string, ...unknown[]];
 const data = JSON.parse(readFileSync('src/data/eatGuide.json', 'utf8')) as { dishes: Row[]; brands: { n: string; i: Row[] }[] };
@@ -41,35 +41,10 @@ test('이름이 똑같은 것이 맨 앞 — 자르기 전에 순서를 정한�
   assert.equal(find('라떼').length, 60);
 });
 
-test('없는 것 · 치는 도중의 한 글자(자음 · 영문)는 0건 그대로', () => {
+test('한 글자는 찾지 않고, 없는 것은 0건 그대로', () => {
+  assert.equal(find('닭').length, 0);
   assert.equal(find('').length, 0);
-  assert.equal(find('ㄱ').length, 0);
-  assert.equal(find('a').length, 0);
   assert.equal(find('없는음식이름').length, 0);
-  assert.equal(find('쿠쿠쿠 타타타').length, 0);
-});
-
-test("한 글자 음식('밥' · '닭')도 찾는다 — 이름이 똑같은 것과 그 글자로 시작하는 것만(12/25)", () => {
-  const rows = [{ id: 'rice', ...stapleKeys('밥', '밥') }, { id: 'gimbap', ...stapleKeys('김밥', '김밥') }, { id: 'burger', ...stapleKeys('밥버거', '밥버거') }];
-  assert.deepEqual(findFoods(rows, '밥').map((x) => x.id), ['rice', 'burger']);
-  const dak = find('닭');
-  assert.ok(dak.length > 0 && dak.every((x) => x.name.startsWith('닭')), '닭');
-  assert.equal(oneSyllable('닭'), true);
-  assert.equal(oneSyllable(' 닭 '), true);
-  assert.equal(oneSyllable('ㄷ'), false);
-  assert.equal(oneSyllable('닭발'), false);
-  // 화면: 한 글자 음식이면 '두 글자 이상' 안내를 띄우지 않는다
-  assert.match(readFileSync('app/eat.tsx', 'utf8'), /!oneSyllable\(q\) \? <Text style=\{s\.empty\}>\{t\('두 글자 이상 적어 주세요\.'\)\}/);
-});
-
-test("낱말을 전부 가진 것이 없으면 가장 많이 가진 것들을 대신 — '엄마표 김치찌개' · '맥도날드 빅맥 세트'(12/25, 전에는 0건)", () => {
-  const a = find('엄마표 김치찌개');
-  assert.ok(a.length > 0 && a.every((x) => x.nk.includes('김치찌개')), '김치찌개');
-  assert.equal(a[0].name, '김치찌개');
-  const b = find('맥도날드 빅맥 세트');
-  assert.ok(b.length > 0 && b.every((x) => x.prefix === '맥도날드' && x.nk.includes('빅맥')), '맥도날드 빅맥');
-  // 낱말을 전부 가진 것이 있으면 예전 그대로(더 넓히지 않는다)
-  assert.ok(find('메가커피 아메리카노').every((x) => x.prefix === '메가MGC커피'));
 });
 
 test('재료는 화면에 보이는 번역 이름으로도, 한국어 이름으로도 찾는다', () => {

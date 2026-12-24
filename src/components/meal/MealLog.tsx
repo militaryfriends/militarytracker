@@ -220,8 +220,8 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse }: {
         {/* 적기 어려울 때 — 메뉴에서 골라 담기(식사 가이드, 12/21) · 지난 기록 다시 담기. 위에서 고른 끼니 · 보고 있는 날에 담긴다 */}
         <View style={s.pickRow}>
           <PressableScale haptic="select" style={s.pickBtn} onPress={() => router.push(`/eat?${dest}` as never)} accessibilityRole="button">
-            <Ionicons name="restaurant-outline" size={15} color={colors.ink} />
-            <Text style={s.pickTxt} numberOfLines={1}>어디서 먹어요? · 골라 담기</Text>
+            <Ionicons name="search" size={15} color={colors.ink} />
+            <Text style={s.pickTxt} numberOfLines={1}>브랜드 · 음식 골라 담기</Text>
           </PressableScale>
           {canReuse ? (
             <PressableScale haptic="select" style={s.pickBtn} onPress={() => router.push(`/eat?tab=recent&${dest}` as never)} accessibilityRole="button">

@@ -42,52 +42,20 @@ export function stapleKeys(ko: string, shown: string): FoodIndexRow {
   return { nk: s === k ? k : `${k}|${s}`, name: s };
 }
 
-/** 한 글자로 된 음식 이름(밥 · 닭 · 빵 · 떡 · 죽 · 김 …)인가 — 완성된 한글 한 글자만. 자음만('ㄱ') · 영문 한 글자는 치는 도중이다 */
-export function oneSyllable(query: string): boolean {
-  const k = findKey(query);
-  return k.length === 1 && /[가-힣]/.test(k);
-}
-
 /**
  * 찾기 — 붙여 쓴 글자가 통째로 들어 있거나, 띄어 쓴 낱말이 각각 들어 있으면 찾는다.
  * 이름이 똑같은 것 → 그 말로 시작하는 것 → 나머지 순서. 자르는 것(limit)은 순서를 정한 다음이다 —
  * 전에는 표 순서로 60개를 먼저 잘라서, 뒤쪽 브랜드의 똑같은 이름이 아예 안 보일 수 있었다.
- *
- * 12/25 에뮬레이터에서 스무 개를 쳐 보고 더한 것 둘:
- *  - 한 글자 음식('밥' · '닭')은 "두 글자 이상 적어 주세요"로 막혔다 → 이름이 똑같은 것과 그 글자로 시작하는 것만 보여 준다
- *    (들어 있기만 한 것까지 주면 '밥'에 김밥 · 볶음밥이 다 나온다).
- *  - 낱말을 전부 가진 것이 없으면 0건이었다('엄마표 김치찌개' · '맥도날드 빅맥 세트') → 가장 많은 낱말을 가진 것들을 대신 보여 준다.
  */
 export function findFoods<T extends FoodIndexRow>(index: T[], query: string, limit = 60): T[] {
   const words = query.trim().split(/\s+/).map(findKey).filter(Boolean);
   // 붙여 쓴 글자 전체로도 한 번 맞춘다('메가 커피' → '메가커피')
   const k = findKey(query);
-  const one = oneSyllable(query);
-  if (k.length < 2 && !one) return [];
+  if (k.length < 2) return [];
   const tier: [T[], T[], T[]] = [[], [], []];
   for (const x of index) {
-    const same = x.name === k || x.nk === k;
-    if (one) {
-      if (same) tier[0].push(x);
-      else if (x.name.startsWith(k)) tier[1].push(x);
-      continue;
-    }
     if (!(x.nk.includes(k) || (words.length > 1 && words.every((w) => x.nk.includes(w))))) continue;
-    tier[same ? 0 : x.name.startsWith(k) ? 1 : 2].push(x);
+    tier[x.name === k || x.nk === k ? 0 : x.name.startsWith(k) ? 1 : 2].push(x);
   }
-  const out = [...tier[0], ...tier[1], ...tier[2]];
-  if (out.length || words.length < 2) return out.slice(0, limit);
-  // 전부 가진 것이 없다 — 두 글자 이상인 낱말을 가장 많이 가진 것들(하나도 없으면 0건 그대로)
-  const ws = words.filter((w) => w.length >= 2);
-  let best = 0;
-  let part: T[] = [];
-  for (const x of index) {
-    const n = ws.reduce((a, w) => a + (x.nk.includes(w) ? 1 : 0), 0);
-    if (!n || n < best) continue;
-    if (n > best) { best = n; part = []; }
-    part.push(x);
-  }
-  // 낱말과 이름이 똑같은 것을 앞에('엄마표 김치찌개' → 김치찌개가 참치김치찌개보다 먼저)
-  const exact = (x: T) => (ws.some((w) => x.name === w) ? 0 : 1);
-  return part.sort((p, q) => exact(p) - exact(q)).slice(0, limit);
+  return [...tier[0], ...tier[1], ...tier[2]].slice(0, limit);
 }

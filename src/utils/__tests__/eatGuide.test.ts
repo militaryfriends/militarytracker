@@ -4,7 +4,7 @@ import raw from '../../data/eatGuide.json';
 import {
   density, dishRow, fitSet, goalOf, guideBrand, guideSets, mealBudget, rankDishes, rankMains, searchItems, shareOf, sumParts,
   toItem, toMealItems, toStaple, SLOT_SHARE, eatTabOf, EAT_TABS,
-  type EatData, type EatItem, type Budget, type Combo,
+  type EatData, type EatItem, type Budget, type Combo, isBrandEstimate
 } from '../eatGuide';
 
 const data = raw as unknown as EatData;
@@ -48,11 +48,16 @@ test('데이터 — 값이 말이 되는 범위', () => {
     for (const r of b.i) {
       const n = r[6];
       if (!n) continue;
-      assert.equal(n.length, 6, `${b.n} ${r[0]} 성분 칸 수`);
+      // 여섯 칸 — 추정 단백질이 붙은 줄(여섯째 값 2, 12/25)만 일곱 칸이고, 그 줄은 공식 단백질 칸이 비어 있다
+      assert.ok(n.length === 6 || (n.length === 7 && (n[5] === 2 || n[5] === 3) && r[2] === null && typeof n[6] === 'number'), `${b.n} ${r[0]} 성분 칸 수`);
+      assert.ok([0, 1, 2, 3].includes(n[5]), `${b.n} ${r[0]} 어림 표시`);
+      // 열량까지 추정(3)은 영양성분을 공개하지 않는 브랜드(s = 'e')에만, 그 브랜드는 전부 추정이다
+      assert.equal(n[5] === 3, b.s === 'e', `${b.n} ${r[0]} 추정 브랜드 표시`);
       for (const v of n.slice(0, 5)) assert.ok(v === null || (typeof v === 'number' && v >= 0), `${b.n} ${r[0]} 성분 값`);
       if (n[0] != null && n[2] != null) assert.ok(n[2] <= n[0] + 0.11, `${b.n} ${r[0]} 당류가 탄수화물보다 많다`);
       if (n[1] != null && n[3] != null) assert.ok(n[3] <= n[1] + 0.11, `${b.n} ${r[0]} 포화지방이 지방보다 많다`);
     }
+    if (b.s === 'e') assert.ok(b.i.every((r) => r[6]?.[5] === 3), `${b.n} 추정 표시가 없는 줄`);
     for (const r of b.i) {
       assert.ok(typeof r[0] === 'string' && r[0].length > 0);
       assert.ok(r[1] >= 0 && r[1] < 8000, `${b.n} ${r[0]} kcal ${r[1]}`);
@@ -147,6 +152,28 @@ test('한솥 — 단백질이 없는 표는 열량만으로 고르고 그렇게 
   if (show) g.picks.forEach((c) => console.log('  한솥', line(c)));
   assert.equal(g.noProtein, true);
   assert.equal(g.picks[0].p, null);
+});
+
+test('한솥 — 공개하지 않는 성분은 추정으로 싣는다: 단백질 칸은 비워 두고(추천은 공식 값만) 추정 단백질을 따로 준다', () => {
+  const b = brand('한솥도시락');
+  const it = b.items.find((x) => x.n === '치킨마요')!;
+  assert.equal(it.p, null);
+  assert.ok(it.pe != null && it.pe > 5 && it.pe < 60);
+  // 다섯 성분 모두 추정 표시가 붙는다
+  assert.deepEqual([...(it.xe ?? [])].sort(), ['c', 'f', 'na', 'sf', 'su']);
+  // 열량 = 4·4·9 계산과 맞는다(열량에 몫을 곱해 만든 값이므로)
+  const calc = 4 * (it.x!.c ?? 0) + 4 * it.pe! + 9 * (it.x!.f ?? 0);
+  assert.ok(Math.abs(calc - it.kcal) <= it.kcal * 0.03);
+  // 기록에는 추정 단백질로 적힌다
+  const [rec] = toMealItems([{ it, q: 1 }]);
+  assert.equal(rec.p, Math.round(it.pe!));
+  assert.deepEqual([...(rec.xe ?? [])].sort(), ['c', 'f', 'na', 'sf', 'su']);
+  // 소스처럼 맞는 상품이 없는 줄은 추정하지 않는다
+  const sauce = b.items.find((x) => x.n === '한솥 치킨마요소스')!;
+  assert.equal(sauce.pe, undefined);
+  assert.equal(sauce.x, undefined);
+  // 공식 값이 있는 브랜드에는 추정 단백질이 없다
+  assert.equal(brand('맥도날드').items.some((x) => x.pe != null), false);
 });
 
 test('모든 브랜드 — 추천이 비지 않고 계산이 깨지지 않는다', () => {
@@ -274,24 +301,13 @@ test('찾기 — 띄어쓰기를 무시한다', () => {
   assert.equal(searchItems(b.items, '없는메뉴이름').length, 0);
 });
 
-test("처음 열 탭 — 주소의 tab 값('/eat?tab=recent'). 없거나 모르는 값이면 집밥", () => {
-  assert.deepEqual([...EAT_TABS], ['recent', 'home', 'solo', 'cvs', 'brand', 'dish', 'find']);
+test("골라 담기를 열 때 처음 펼칠 것 — 주소의 tab 값('/eat?tab=recent'). 없거나 모르는 값이면 아무것도 안 펼친다", () => {
+  assert.deepEqual([...EAT_TABS], ['recent', 'home', 'solo', 'cvs', 'dish', 'staple']);
   for (const tab of EAT_TABS) assert.equal(eatTabOf(tab), tab);
-  assert.equal(eatTabOf('recent'), 'recent');
-  // 값이 없다 — 지금까지의 기본(집밥)
-  assert.equal(eatTabOf(undefined), 'home');
-  assert.equal(eatTabOf(null), 'home');
-  assert.equal(eatTabOf(''), 'home');
-  // 모르는 값 · 대소문자가 다른 값 · 글자가 아닌 값
-  assert.equal(eatTabOf('최근'), 'home');
-  assert.equal(eatTabOf('Recent'), 'home');
-  assert.equal(eatTabOf('recent '), 'home');
-  assert.equal(eatTabOf(3), 'home');
-  assert.equal(eatTabOf({ tab: 'recent' }), 'home');
+  for (const bad of [undefined, null, '', '최근', 'Recent', 'recent ', 'brand', 'find', 3, { tab: 'recent' }, []]) assert.equal(eatTabOf(bad), null);
   // 같은 열쇠가 두 번 오면 배열 — 첫 값
   assert.equal(eatTabOf(['recent', 'cvs']), 'recent');
-  assert.equal(eatTabOf(['nope', 'cvs']), 'home');
-  assert.equal(eatTabOf([]), 'home');
+  assert.equal(eatTabOf(['nope', 'cvs']), null);
 });
 
 test('성분(12/24): 담은 메뉴의 탄수화물 · 지방 · 나트륨이 기록 항목에 단위 1 당 값으로 실린다', () => {
@@ -309,3 +325,30 @@ test('성분(12/24): 담은 메뉴의 탄수화물 · 지방 · 나트륨이 기
   assert.ok(Math.abs(w.x!.na! * w.q - per100.x!.na! * 2) <= Math.max(1, per100.x!.na! * 0.01), '무게 단위는 g 당 값 × 양');
 });
 
+test('영양성분을 공개하지 않는 브랜드 — 추정치로 넣고, 추정이라는 표시가 화면 · 기록까지 따라간다', () => {
+  for (const n of ['본죽', '본도시락', '이삭토스트', '네네치킨', '명랑핫도그', '신전떡볶이', '엽기떡볶이', '김가네']) assert.equal(data.brands.find((b) => b.n === n)?.s, 'e', n);
+  const b = brand('본죽');
+  const it = b.items.find((x) => x.n === '쇠고기야채죽')!;
+  assert.equal(it.ke, true);
+  assert.equal(it.p, null); // 공식 단백질이 아니다 — 추천 순위에 쓰지 않는다
+  assert.ok(it.pe! > 5 && it.kcal > 300 && it.kcal < 700 && it.g >= 500);
+  const [rec] = toMealItems([{ it, q: 0.5 }], '본죽');
+  assert.equal(rec.u, '개');
+  assert.equal(rec.kcal, Math.round(it.kcal / 2));
+  assert.equal(rec.approx, true);
+  assert.equal(rec.sure, 'mid');
+  assert.ok(rec.p > 0 && isBrandEstimate(rec));
+  // 식약처 · 공식 값에는 추정 표시가 붙지 않는다
+  const [mac] = toMealItems([{ it: brand('맥도날드').items[0], q: 1 }], '맥도날드');
+  assert.equal(mac.approx, undefined);
+  assert.equal(isBrandEstimate(mac), false);
+  // 사진 · 글의 AI 어림값과 섞이지 않는다
+  assert.equal(isBrandEstimate({ approx: true }), false);
+  // 추천 조합은 추정 단백질로 줄 세우지 않고(단백질 꼬리표가 없다), 합만 보여 준다
+  const g = guideBrand(b, mealBudget(2400, 150, '점심', 0, 'keep'), 'keep');
+  assert.equal(g.noProtein, true);
+  assert.ok(g.picks.length > 0 && g.picks.every((c) => c.p === null && c.pe! > 0 && c.tag !== 'protein' && c.tag !== 'dense'));
+  // 한 마리 메뉴의 몫에도 추정 단백질이 붙는다
+  const ch = guideBrand(brand('네네치킨'), mealBudget(2400, 150, '저녁', 0, 'keep'), 'keep');
+  assert.ok(ch.shares.length > 0 && ch.shares.every((x) => x.p === null && x.pe! > 0));
+});

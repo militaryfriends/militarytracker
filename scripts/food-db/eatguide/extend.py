@@ -14,12 +14,17 @@ gen_brands.py 는 브랜드 공식 표(맥도날드 · 버거킹 …) 파일이 
     열량을 손본 줄(원자료와 3% 넘게 다름)에는 붙이지 않는다 — 어느 값이 맞는지 모른다.
  4. 셋째 인자 폴더의 <브랜드>.json(공식 홈페이지 표를 옮긴 것, 형식은 README)을 브랜드에 얹는다 — 이름이 같은 줄은 공식 값으로,
     없는 줄은 보태고, 표에 없는 기존 줄은 둔다. 공식 표에 탄수화물 · 지방이 없으면 같은 종류 비율로 어림한다(어림 1).
+ 5. estimate/<브랜드>.json — 공개하지 않는 값의 추정. mode kcal 은 열량만 공개한 브랜드(est_similar.py, 어림 2), mode menu 는 아무것도
+    공개하지 않은 브랜드(est_menu.py, 어림 3 · 브랜드 s = 'e'). 공개된 값이 있는 브랜드에는 mode menu 를 쓰지 못한다.
+ 6. 무기질 · 비타민: 브랜드 줄에는 종류 번호(8번째 칸), 식당 메뉴 · 재료에는 20가지 성분을 붙인다(micro.py). 재료 이름을 바꾸면
+    staple_nut.js 를 먼저 다시 돌린다.
 """
 import csv, io, json, os, re, sys, collections
 
 SRC_DIR, REPO = sys.argv[1], sys.argv[2]
 EXTRA = sys.argv[3] if len(sys.argv) > 3 else None
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))
 import nut_sidecar as NS
 
@@ -135,7 +140,7 @@ guide['brands'] += new
 REP_OF = {  # 대표식품명 → 식품대분류명 (식약처 표의 낱말)
     '햄버거': '빵 및 과자류', '샌드위치': '빵 및 과자류', '토스트': '빵 및 과자류', '샐러드': '생채·무침류', '닭튀김': '튀김류',
     '감자튀김': '튀김류', '치즈볼': '튀김류', '치즈스틱': '튀김류', '스프': '죽 및 스프류', '아이스크림': '유제품류 및 빙과류',
-    '커피': '음료 및 차류', '라떼': '음료 및 차류', '탄산음료': '음료 및 차류', '에이드': '음료 및 차류', '과ㆍ채주스': '음료 및 차류',
+    '커피': '음료 및 차류', '라떼': '음료 및 차류', '떡볶이': '볶음류', '탄산음료': '음료 및 차류', '에이드': '음료 및 차류', '과ㆍ채주스': '음료 및 차류',
 }
 NAME_REP = [(r'아메리카노|드립|에스프레소|콜드 ?브루|커피', '커피'), (r'라떼|라테|카푸치노|마키아또|플랫 ?화이트|모카', '라떼'),
             (r'콜라|코크|사이다|스프라이트|환타|제로|탄산|닥터페퍼|소다', '탄산음료'), (r'에이드|칠러', '에이드'), (r'주스|쥬스', '과ㆍ채주스'),
@@ -197,7 +202,7 @@ def kind_guess(name):
 
 def official_nut(x, kind, old, old_kcal, brand_rep):
     c, f, su, sf, na = (x.get(k) for k in ('c', 'f', 'su', 'sf', 'na'))
-    kcal, p, e = x['kcal'], x.get('p'), 0
+    kcal, p, e = x['kcal'], x.get('p'), 1 if x.get('cfe') else 0  # cfe: 탄 · 지를 파일에서 어림해 적은 줄(같은 브랜드의 비슷한 메뉴로)
     if kcal == 0 and (c is None or f is None):
         c = f = 0.0  # 열량이 0 이면 어림할 것이 없다
     if c is None or f is None:
@@ -257,7 +262,7 @@ def merge_official(b, o):
         if it is None:
             kind = kind_guess(x['n']) if x.get('k', '?') == '?' else x['k']
             n = official_nut(x, kind, None, 0, rep)
-            flags = ('h' if x.get('per100') else '') + ('l' if x.get('ml') else '')
+            flags = ('h' if x.get('per100') else '') + ('w' if x.get('whole') else '') + ('l' if x.get('ml') else '')
             row = [x['n'], round(kcal), (round(p, 1) if p is not None else None), round(g), kind]
             if n:
                 row += [flags, n]
@@ -275,6 +280,8 @@ def merge_official(b, o):
             flags = flags.replace('h', '')
         if x.get('ml') and 'l' not in flags:
             flags += 'l'
+        if x.get('whole') and 'w' not in flags:
+            flags += 'w'
         it[1] = round(kcal)
         if p is not None:
             it[2] = round(p, 1)
@@ -304,6 +311,64 @@ if EXTRA and os.path.isdir(EXTRA):
             guide['brands'].append(cur)
             stat['새 브랜드(공식 홈페이지 표)'] += 1
         merge_official(cur, o)
+
+# ─── 영양성분을 공개하지 않는 브랜드: 비슷한 상품의 비율로 추정(estimate/<브랜드>.json · est_similar.py) ───────────
+# 열량이 공식 값인 브랜드(mode kcal)에서, 단백질이 없는 줄에 추정 단백질과 성분을 붙인다 — 성분 묶음 [탄, 지, 당, 포화, 나트륨, 2, 추정 단백질].
+# 여섯째 값 2 = 다섯 성분 모두 추정. 단백질 칸(셋째)은 비워 둔다 — 추천 계산은 공식 값만 쓴다.
+EST_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'estimate')
+PROC_CSV = os.path.join(SRC_DIR, 'processed_15100066.csv')
+if os.path.isdir(EST_DIR) and os.path.exists(PROC_CSV):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import est_similar
+    pool = None
+    for fn in sorted(os.listdir(EST_DIR)):
+        if not fn.endswith('.json') or fn == 'refs.json':
+            continue
+        cfg = json.load(io.open(os.path.join(EST_DIR, fn), encoding='utf-8'))
+        b = next((x for x in guide['brands'] if x['n'] == cfg['n']), None)
+        if b is None or cfg.get('mode') != 'kcal':
+            continue
+        pool = pool or est_similar.Pool(PROC_CSV)
+        r1 = lambda a, d=1: None if a is None else (round(a, d) if d else int(round(a)))
+        for it in b['i']:
+            if it[2] is not None or it[1] <= 0:
+                continue  # 공식 단백질이 있는 줄 · 0kcal 줄은 그대로
+            flags = it[5] if len(it) > 5 else ''
+            del it[5:]
+            pl = est_similar.plan(cfg, it[0], it[4])
+            e = pool.estimate(it[1], *pl) if pl else None
+            if not e:
+                if flags:
+                    it.append(flags)
+                stat['추정하지 않은 줄(소스 · 맞는 상품 없음)'] += 1
+                continue
+            it += [flags, [r1(e['c']), r1(e['f']), r1(e['su']), r1(e['sf']), r1(e['na'], 0), 2, r1(e['p'])]]
+            stat['비슷한 상품 비율로 추정한 줄'] += 1
+
+# mode menu: 열량까지 공개하지 않는 브랜드 — 메뉴 이름만 공식 메뉴판에서, 값은 전부 추정(est_menu.py). s = 'e'
+if os.path.isdir(EST_DIR) and os.path.exists(PROC_CSV):
+    import est_menu
+    refs = None
+    for fn in sorted(os.listdir(EST_DIR)):
+        if not fn.endswith('.json') or fn == 'refs.json':
+            continue
+        cfg = json.load(io.open(os.path.join(EST_DIR, fn), encoding='utf-8'))
+        if cfg.get('mode') != 'menu':
+            continue
+        refs = refs or est_menu.Refs(FOOD_CSV, PROC_CSV, os.path.join(EST_DIR, 'refs.json'))
+        b = next((x for x in guide['brands'] if x['n'] == cfg['n']), None)
+        if b is None:
+            b = {'n': cfg['n']}
+            guide['brands'].append(b)
+        elif b['s'] != 'e':
+            raise SystemExit(f"{cfg['n']}: 공개된 값이 있는 브랜드를 추정으로 덮으려 했다")
+        b.clear()
+        b.update({'n': cfg['n'], 'c': cfg['c'], 's': 'e', 'r': cfg['read'], 'i': est_menu.rows(cfg, refs)})
+        stat['열량까지 추정한 브랜드'] += 1; stat['열량까지 추정한 메뉴'] += len(b['i'])
+
+# ─── 무기질 · 비타민(12/25 · micro.py) ───────────────────────────────────────
+import micro
+micro.attach(guide, F, SRC_DIR, by_brand, norm, clean_name, stat)
 
 import time
 guide['v'] = time.strftime('%Y-%m-%d')
