@@ -14,6 +14,7 @@ import { ThemeProvider, colors, restoreThemePref, useThemeMode } from '../src/th
 import { onNotificationTap, restoreNudgePrefs } from '../src/services/reminders';
 import { restoreHealth } from '../src/services/health';
 import { ConfettiLayer, FONT_ASSETS, restoreHaptics, PressableScale } from '../src/ui';
+import { restoreRestAwake } from '../src/services/restAwake';
 import MobileFrame from '../src/components/MobileFrame';
 import { BootCurtain } from '../src/components/brand/BootCurtain';
 import { OtaUpdater } from '../src/components/OtaUpdater';
@@ -83,7 +84,7 @@ export default function RootLayout() {
   const ready = isInitialized && prefsReady;
 
   useEffect(() => {
-    Promise.allSettled([restoreThemePref(), restoreHaptics(), restoreNudgePrefs(), restoreLangPref(), restoreHealth(), restoreIntro(), restoreGuide(), restoreCoachTone(),]).finally(() => setPrefsReady(true));
+    Promise.allSettled([restoreThemePref(), restoreHaptics(), restoreRestAwake(), restoreNudgePrefs(), restoreLangPref(), restoreHealth(), restoreIntro(), restoreGuide(), restoreCoachTone(),]).finally(() => setPrefsReady(true));
     // 숫자 글꼴 — 기다리지 않는다 (불러오기 전엔 시스템 글꼴). 파일 맨 위에서 부르면 웹 정적 렌더링이 깨진다
     Font.loadAsync(FONT_ASSETS).catch(() => {});
   }, []);

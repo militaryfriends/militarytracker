@@ -190,7 +190,6 @@ export default function HomeScreen() {
         <HomeHero avatarW={Math.round(Math.min(168, (Math.min(width, 480) - 40) * 0.44))} />
         <RemeasureNote />
         <WaitlistNote />
-        <TesterCard />
         <InviteCard />
 
         {logs.length === 0 ? <FirstWorkoutTip /> : null}
@@ -271,6 +270,10 @@ export default function HomeScreen() {
           <TodayRow icon="restaurant-outline" title="오늘 식단" onPress={() => router.push('/tabs/diet')}
             sub={stats ? t('하루 {n}kcal · 단백질 {protein}g', { n: stats.kcal.toLocaleString(), protein: stats.protein }) : '끼니별 식단 보기'} />
         </GuideBox>
+
+        {/* 테스터 카드는 '오늘 할 일' 아래 — 위에 있으면 360dp 폰에서 '시작' 버튼이 탭 바 뒤로 밀린다(12/24 에뮬레이터).
+            의견 보내기는 위 머리줄의 '의견' 버튼으로도 늘 열린다 */}
+        <TesterCard />
 
         {/* 이번 주 — 탭하면 운동 기록으로 */}
         <PressableScale scaleTo={PRESS_SCALE.card}

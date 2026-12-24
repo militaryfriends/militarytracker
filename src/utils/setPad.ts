@@ -72,18 +72,23 @@ export function nextCell(si: number, f: PadField, setCount: number, showW: boole
  *  · 횟수: 지난번 그 세트의 횟수. 지난 기록이 없으면 오늘 바로 앞에 적은 세트의 횟수.
  *  · 무게: 지난번 그 세트의 무게. 다만 오늘 앞 세트의 무게를 지난번과 다르게 적었으면 그 무게가 뒤 세트로 이어진다
  *    ("1세트를 80으로 하면 남은 세트도 80", 12/23 통화) — 지난번 세트마다 무게가 달랐던 종목(피라미드 · 드롭)은 잇지 않는다.
+ *  · 횟수 칸에 지난 기록도 오늘 앞 세트도 없으면 계획의 낮은 쪽 횟수(planR, 12/24) — 처음 하는 종목의 굴림자가 0 에서
+ *    시작하던 것. plan = 계획에서 온 값(내가 한 적 없는 숫자라 알림 한 번으로는 기록하지 않는다, workoutNotice.nextSet).
  * today = 오늘 적은 값에서 온 것(화면에서 조금 더 진하게).
  */
 export function setHint(
-  sets: readonly PadSet[], refs: readonly SetDetail[] | null | undefined, si: number, f: PadField,
-): { v: string; today: boolean } {
+  sets: readonly PadSet[], refs: readonly SetDetail[] | null | undefined, si: number, f: PadField, planR = 0,
+): { v: string; today: boolean; plan?: boolean } {
   const own = refs?.[si];
   const ownV = own && own[f] > 0 ? String(own[f]) : '';
   let prevIdx = -1;
   for (let j = si - 1; j >= 0; j--) {
     if (sets[j]?.[f].trim() && num(sets[j][f]) > 0) { prevIdx = j; break; }
   }
-  if (prevIdx < 0) return { v: ownV, today: false };
+  if (prevIdx < 0) {
+    if (ownV || f !== 'r' || !(planR > 0)) return { v: ownV, today: false };
+    return { v: String(planR), today: false, plan: true };
+  }
   const prevV = padTidy(sets[prevIdx][f]);
   if (!ownV) return { v: prevV, today: true };
   if (f === 'r') return { v: ownV, today: false };
@@ -97,6 +102,42 @@ export function setHint(
  * 숫자판이 떴을 때 영상 한 변(px) — 머리줄 68 + 숫자판 254 + 지난 기록 · 칸 이름 100 + 세트 2줄 112 + 여백 30 = 564 를 뺀 높이.
  * PAD_MIN_MEDIA 보다 작으면(작은 폰) 영상을 왼쪽 작은 칸으로 접는다.
  */
+/**
+ * 빈 횟수 칸을 채울 값이 계획에서 깔아 둔 값(plan)일 때 — 기록할지, 어느 칸을 열지(12/24 독립 검수).
+ * 계획 값은 내가 한 숫자가 아니다. 굴림자에서 그 숫자를 보고 [세트 완료]를 눌렀을 때만(seen) 기록하고,
+ * 그 전에는 칸을 연다: 무게를 쓰는 종목(needW)인데 무게가 비었으면 무게부터, 아니면 횟수.
+ */
+export function planGate(plan: boolean, hasW: boolean, needW: boolean, seen: boolean): 'record' | PadField {
+  if (!plan || seen) return 'record';
+  return needW && !hasW ? 'w' : 'r';
+}
+
+/**
+ * 횟수 칸에 기록될 값이 아직 없다 — 적은 값도, 지난 기록 · 오늘 앞 세트도 없다(계획에서 깔아 둔 값은 '없음'으로 본다).
+ * 무게 굴림자의 빨간 버튼이 [세트 완료] 대신 [다음](횟수 칸으로)이 된다.
+ */
+export function repsOpen(
+  sets: readonly PadSet[], refs: readonly SetDetail[] | null | undefined, si: number, planR = 0,
+): boolean {
+  if (padTidy(sets[si]?.r ?? '')) return false;
+  const h = setHint(sets, refs, si, 'r', planR);
+  return !h.v || !!h.plan;
+}
+
+/**
+ * 아래 큰 버튼이 무게부터 물어야 하는가(12/24). 무게 칸이 보이는 종목(needW)이라도, 이 종목을 무게 없이 해 온 사람에게
+ * 세트마다 무게 굴림자를 띄우지 않는다 — 런지 · 카프레이즈처럼 맨몸으로도 하는 종목, 밴드 종목.
+ * 지난번 기록이 전부 무게 없이 횟수만이거나, 오늘 무게 없이 끝낸 세트가 있으면 false(무게는 칸을 눌러 언제든 적는다).
+ */
+export function asksWeight(
+  needW: boolean, sets: readonly PadSet[], refs: readonly SetDetail[] | null | undefined,
+): boolean {
+  if (!needW) return false;
+  const todayNoW = sets.some((x) => x.done && !(num(x.w) > 0) && num(x.r) > 0);
+  const lastNoW = !!refs?.length && refs.every((x) => !(x.w > 0)) && refs.some((x) => x.r > 0);
+  return !(todayNoW || lastNoW);
+}
+
 export const PAD_MIN_MEDIA = 110;
 export function padMediaSize(winW: number, winH: number, insetV: number): number {
   return Math.round(Math.min(winW - 32, winH * 0.26, winH - insetV - 564));

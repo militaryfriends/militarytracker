@@ -11,8 +11,14 @@ export interface NextSet {
   /** 기록될 무게 · 횟수 — 칸에 적은 값, 없으면 화면에 흐리게 보이던 값(지난 기록 · 오늘 앞 세트) */
   w: string;
   r: string;
-  /** 알림의 [세트 완료] 한 번으로 기록되는가 — 화면의 ✓ 와 같은 조건(무게나 횟수 중 하나는 있어야 한다) */
+  /**
+   * 알림의 [세트 완료] 한 번으로 기록되는가 — 무게나 횟수 중 하나는 있어야 한다.
+   * 횟수가 계획에서 깔아 둔 값뿐(fromPlan)이면 무게를 적었어도 한 번에 기록하지 않는다 — 내가 적거나 해 본 숫자가 아니라,
+   * 굴림자에서 그 숫자를 보고 눌러야 한다(src/utils/setPad.ts planGate).
+   */
   oneTap: boolean;
+  /** 횟수가 계획의 낮은 쪽 값에서 왔다(지난 기록 · 오늘 앞 세트 · 적은 값이 없다) */
+  fromPlan: boolean;
 }
 
 /** 다음에 할 세트. 이 종목의 세트를 다 끝냈으면 null */
@@ -20,20 +26,25 @@ export function nextSet(
   sets: readonly PadSet[],
   refs: readonly { w: number; r: number }[] | null | undefined,
   showW: boolean,
+  planR = 0,
 ): NextSet | null {
   const si = sets.findIndex((st) => !st.done);
   if (si < 0) return null;
   const st = sets[si];
   const w = padTidy(st.w) || (showW ? setHint(sets, refs, si, 'w').v : '');
-  const r = padTidy(st.r) || setHint(sets, refs, si, 'r').v;
-  return { si, w, r, oneTap: !!(w || r) };
+  const typed = padTidy(st.r);
+  const hint = typed ? null : setHint(sets, refs, si, 'r', planR);
+  const r = typed || hint?.v || '';
+  const fromPlan = !!hint?.plan;
+  return { si, w, r, oneTap: !fromPlan && !!(w || r), fromPlan };
 }
 
 /**
  * 운동 화면 아래 큰 버튼이 하는 일(12/24 — 실제 운동 순서로 화면을 걸어 보니 세트마다 누르는 '완료'가 목록 안 작은 칸이라
  * 다음 줄이 아래 버튼 뒤에 가려졌고, 엄지 자리의 큰 버튼은 '다음 종목'이었다).
  *  · next  — 이 종목의 세트를 다 끝냈다(다음 종목 · 운동 완료 버튼을 보인다)
- *  · enter — 기록할 값이 비어 있다. 그 칸(f)의 굴림자를 연다. 무게를 쓰는 종목(needW)은 무게부터, 그다음 횟수
+ *  · enter — 기록할 값이 비어 있다. 그 칸(f)의 굴림자를 연다. 무게를 쓰는 종목(needW)은 무게부터, 그다음 횟수.
+ *            횟수가 계획에서 깔아 둔 값뿐(fromPlan)일 때도 횟수 굴림자를 연다 — 그 숫자에서 시작해 한 만큼 맞추고 기록한다
  *  · done  — 화면에 보이는 값 그대로 한 번에 기록한다(✓ 와 같은 길)
  * needW = 무게 칸이 보이고 맨몸 종목이 아닐 때. 맨몸 종목에 중량 칸을 열어 둔 경우엔 무게가 비어도 기록된다.
  */
@@ -41,7 +52,7 @@ export type MainStep = { kind: 'next' } | { kind: 'enter'; si: number; f: 'w' | 
 export function mainStep(nxt: NextSet | null, needW: boolean): MainStep {
   if (!nxt) return { kind: 'next' };
   if (needW && !nxt.w) return { kind: 'enter', si: nxt.si, f: 'w' };
-  if (!nxt.r) return { kind: 'enter', si: nxt.si, f: 'r' };
+  if (!nxt.r || nxt.fromPlan) return { kind: 'enter', si: nxt.si, f: 'r' };
   return { kind: 'done', si: nxt.si };
 }
 

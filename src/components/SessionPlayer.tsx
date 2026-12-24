@@ -20,7 +20,7 @@ import { exById, exFilter, Exercise, Part, PART_LABEL, PART_ORDER } from '../dat
 import { persistLog } from '../services/sync';
 import { useCountdown, useElapsed } from '../hooks/useCountdown';
 import { bestSet, fmtClock, fmtSetDetail, lastSetsOf, personalBest, prIdsIn, setScore } from '../utils/stats';
-import { isSuggestOff, offerToday, repTarget, stepFor, suggestNext } from '../utils/progression';
+import { isSuggestOff, offerToday, repFloor, repTarget, stepFor, suggestNext } from '../utils/progression';
 import { exerciseHistory, HISTORY_MIN } from '../utils/exHistory';
 import type { SetDetail } from '../types';
 import ExerciseMedia from './ExerciseMedia';
@@ -28,6 +28,8 @@ import ExHistoryPanel from './ExHistoryPanel';
 import {
   cancelRestAlert, cancelRestNudge, clearWorkoutNotice, NOTICE_MORE_SEC, onWorkoutAction, scheduleRestAlert, showWorkoutNotice, type WorkoutAction,
 } from '../services/reminders';
+import { screenAwake, useRestAwake } from '../services/restAwake';
+import { awakeUntil } from '../utils/restAwake';
 import { clockAt, mainStep, moreRest, nextSet, restRingFits, setLine, tooSoon } from '../utils/workoutNotice';
 import { ProgressRing } from '../ui/ProgressRing';
 import { useScreenSize } from '../ui/screenSize';
@@ -35,7 +37,7 @@ import { plural, t as tx, tr } from '../i18n';
 import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
 import { prefsOf, restFor, REST_FALLBACK, REST_STEP } from '../utils/restPref';
 import { sessionBackAction } from '../utils/sessionBack';
-import { nextCell, PAD_MIN_MEDIA, padMediaSize, padPress, padStep, padSteps, padTidy, setHint, wheelSpec, type PadKey } from '../utils/setPad';
+import { nextCell, PAD_MIN_MEDIA, padMediaSize, padPress, padStep, padSteps, padTidy, setHint, wheelSpec, type PadKey, planGate, repsOpen, asksWeight } from '../utils/setPad';
 import { SetPad } from './session/SetPad';
 import { SetWheel } from './session/SetWheel';
 import { usePathname } from 'expo-router';
@@ -494,6 +496,33 @@ const SessionBody = memo(function SessionBody() {
     });
     return () => { sub.remove(); void clearWorkoutNotice(); };
   }, []);
+  // 쉬는 동안 화면 켜 두기(12/24) — 세트를 기록해 휴식이 시작되면 켜고, 휴식이 끝난 뒤 1분까지 둔다(src/utils/restAwake.ts).
+  // 운동을 끝내거나 화면을 떠나면 끈다. 이른 반환(if (!session) return null)보다 앞에 둔다(훅 순서)
+  const restAwakeOn = useRestAwake();
+  const awakeTo = useRef(0);
+  const awakePrevEnd = useRef<number | null>(null);
+  const awakeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hasSession = !!session;
+  useEffect(() => {
+    if (awakeTimer.current) { clearTimeout(awakeTimer.current); awakeTimer.current = null; }
+    const now = Date.now();
+    if (!hasSession || !restAwakeOn) {
+      awakeTo.current = 0;
+      awakePrevEnd.current = null;
+      screenAwake(false);
+      return;
+    }
+    awakeTo.current = awakeUntil(awakeTo.current, restEndsAt, awakePrevEnd.current, now);
+    awakePrevEnd.current = restEndsAt;
+    const left = awakeTo.current - now;
+    if (left <= 0) { screenAwake(false); return; }
+    screenAwake(true);
+    awakeTimer.current = setTimeout(() => { awakeTimer.current = null; screenAwake(false); }, left);
+  }, [hasSession, restAwakeOn, restEndsAt]);
+  useEffect(() => () => {
+    if (awakeTimer.current) clearTimeout(awakeTimer.current);
+    screenAwake(false);
+  }, []);
   // 앱이 뒤에 있는 동안 상태가 바뀌면(알림의 [세트 완료] · [+30초] · [건너뛰기]) 알림 목록의 한 줄을 새 상태로 바꾼다.
   // effect 로 한다: 다시 그린 뒤라 liveRef 가 새 값을 알고, 타이머가 필요 없다 — 안드로이드는 앱이 뒤에 있으면
   // setTimeout 이 돌지 않아, 알림에서 [세트 완료]를 누르면 한 줄이 사라진 채 돌아오지 않았다(12/24 에뮬레이터)
@@ -555,12 +584,16 @@ const SessionBody = memo(function SessionBody() {
   const hasW = cur.sets.some((x) => x.w.trim()) || !!last?.detail.some((x) => x.w > 0);
   const showW = !bwOnly || hasW || !!plusW[cur.id];
   // 빈 칸에 흐리게 보이는 값 — 화면 · ✓ · 숫자판 걸음이 같은 함수(setHint)를 쓴다
-  const hintOf = (si: number, f: 'w' | 'r') => setHint(cur.sets, last?.detail, si, f).v;
+  // 처음 하는 종목의 횟수 칸에는 계획의 낮은 쪽 횟수를 깔아 둔다 — 굴림자가 0 에서 시작하지 않게(12/24 에뮬레이터).
+  // 지난 기록이 있는 종목에는 깔지 않는다(지난번보다 세트가 많은 날, 남는 칸에 계획 값이 섞여 보였다)
+  const planR = last ? 0 : repFloor(rx?.reps);
+  const hintOf = (si: number, f: 'w' | 'r') => setHint(cur.sets, last?.detail, si, f, planR).v;
   // 버티는 종목(플랭크 '30-60초')은 횟수 대신 초
   const timed = !!(rx && repTarget(rx.reps)?.timed);
   // 지금 할 세트(아직 안 한 첫 세트)와 거기 기록될 값 — 아래 큰 버튼 · 휴식 칸 · 알림이 같이 쓴다
-  const nxt = nextSet(cur.sets, last?.detail, showW);
-  const step = mainStep(nxt, showW && !bwOnly);
+  const nxt = nextSet(cur.sets, last?.detail, showW, planR);
+  // 무게 없이 해 온 종목(맨몸 런지 · 밴드)은 큰 버튼이 세트마다 무게 굴림자를 띄우지 않는다(src/utils/setPad.ts asksWeight)
+  const step = mainStep(nxt, asksWeight(showW && !bwOnly, cur.sets, last?.detail));
   const unit = timed ? tx('초') : tx('회');
   const nextEx = isLast ? undefined : exById(session.data[session.exIdx + 1]?.id ?? '');
   // 쉬는 동안 시간 위의 한 줄 — 세트가 남았으면 그 세트, 다 끝냈으면 다음 종목(예전엔 마지막 세트 뒤에도 '다음 3세트'였다)
@@ -605,7 +638,8 @@ const SessionBody = memo(function SessionBody() {
     showAlert(tx('{name} 순서 바꾸기', { name }), '이번 운동에서만 바뀌어요. 루틴 순서는 운동 탭 › 편집에서 바꿔요.', opts);
   }
 
-  function handleToggle(si: number): boolean {
+  /** seen = 굴림자 · 숫자판의 횟수 칸에서 [세트 완료]를 눌렀다 — 계획에서 깔아 둔 횟수도 본 숫자라 기록한다 */
+  function handleToggle(si: number, seen = false): boolean {
     const st = cur.sets[si];
     if (!st.done) {
       // 빈 칸은 화면에 흐리게 보이던 값(지난 기록 · 오늘 앞 세트, setHint)으로 채운다 — 보인 숫자 그대로 기록된다.
@@ -616,7 +650,12 @@ const SessionBody = memo(function SessionBody() {
       if (r !== st.r) setVal(si, 'r', r);
       if (!w && showW) { w = hintOf(si, 'w'); if (w) setVal(si, 'w', w); }
       if (!r) {
-        r = hintOf(si, 'r');
+        const h = setHint(cur.sets, last?.detail, si, 'r', planR);
+        // 계획에서 깔아 둔 횟수는 내가 한 숫자가 아니다 — 굴림자에서 보고 누르기 전에는 기록하지 않고 칸을 연다:
+        // 무게를 쓰는 종목인데 무게가 비었으면 무게부터, 아니면 횟수(그 숫자에서 시작한다). src/utils/setPad.ts planGate
+        const gate = planGate(!!h.plan, !!w, showW && !bwOnly, seen);
+        if (gate !== 'record') { openCell(si, gate); return false; }
+        r = h.v;
         if (r) setVal(si, 'r', r);
       }
       if (!w && !r) {
@@ -735,7 +774,9 @@ const SessionBody = memo(function SessionBody() {
     if (!c || !st) { setPadCell(null); return; }
     // 이미 완료한 세트를 고치던 중이면 닫기만. 아니면 ✓ 와 같은 길(빈 칸 채우기 · 최고 기록 · 휴식 시작)
     if (st.done) { closePad(); return; }
-    if (handleToggle(c.si)) setPadCell(null);
+    // 무게 칸에서 눌렀는데 횟수가 계획에서 깔아 둔 값뿐이면 횟수 칸으로 넘어간다 — 그 숫자를 보고 기록하게
+    if (c.f === 'w' && !padTidy(st.r) && setHint(cur.sets, last?.detail, c.si, 'r', planR).plan) { padNext(); return; }
+    if (handleToggle(c.si, c.f === 'r')) setPadCell(null);
   }
   padApi.current = { key: padKey, next: padNext, done: padDone, close: closePad };
 
@@ -871,7 +912,9 @@ const SessionBody = memo(function SessionBody() {
       <Text style={s.lastSets}>{last.detail.map(fmtSetDetail).join('  ')}</Text>
     </Text>
   ) : (
-    <Text style={s.lastEmpty}>이 종목의 첫 기록입니다</Text>
+    <Text style={s.lastEmpty} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+      {planR > 0 ? '첫 기록 · 흐린 숫자는 계획 값 · 한 만큼 맞춰 주세요' : '이 종목의 첫 기록입니다'}
+    </Text>
   );
 
   return (
@@ -1051,7 +1094,7 @@ const SessionBody = memo(function SessionBody() {
           {cur.sets.map((st, si) => {
             // 빈 칸에 흐리게 보이는 값(지난 기록 · 오늘 앞 세트) — ✓ 만 누르면 그 값으로 완료(setHint)
             const wHint = st.done ? { v: '', today: false } : setHint(cur.sets, last?.detail, si, 'w');
-            const rHint = st.done ? { v: '', today: false } : setHint(cur.sets, last?.detail, si, 'r');
+            const rHint = st.done ? { v: '', today: false } : setHint(cur.sets, last?.detail, si, 'r', planR);
             const onW = !!padCell && padCell.si === si && padCell.f === 'w';
             const onR = !!padCell && padCell.si === si && padCell.f === 'r';
             // 지금 할 세트(아직 안 한 첫 줄) 하나만 빨강 — 끝낸 줄은 흰 체크
@@ -1120,7 +1163,7 @@ const SessionBody = memo(function SessionBody() {
           padCell.keys ? (
             <SetPad field={padCell.f} steps={padSteps(padCell.f, timed, stepFor(e?.eq))}
               setDone={cur.sets[padCell.si].done} lastCell={!nextCell(padCell.si, padCell.f, cur.sets.length, showW)}
-              nextFirst={padCell.f === 'w' && !(cur.sets[padCell.si].r || hintOf(padCell.si, 'r'))}
+              nextFirst={padCell.f === 'w' && repsOpen(cur.sets, last?.detail, padCell.si, planR)}
               onKey={padKey} onStep={padStepBy} onNext={padNext} onDone={padDone} onClose={closePad} />
           ) : (
             <SetWheel cellKey={`${cur.id}:${padCell.si}:${padCell.f}`}
@@ -1129,7 +1172,7 @@ const SessionBody = memo(function SessionBody() {
               value={toNum(cur.sets[padCell.si][padCell.f] || hintOf(padCell.si, padCell.f))}
               spec={wheelSpec(padCell.f, timed, e?.eq)}
               setDone={cur.sets[padCell.si].done} lastCell={!nextCell(padCell.si, padCell.f, cur.sets.length, showW)}
-              nextFirst={padCell.f === 'w' && !(cur.sets[padCell.si].r || hintOf(padCell.si, 'r'))}
+              nextFirst={padCell.f === 'w' && repsOpen(cur.sets, last?.detail, padCell.si, planR)}
               onChange={wheelSet} onKeys={showKeys} onNext={padNext} onDone={padDone} onClose={closePad} />
           )
         ) : null}

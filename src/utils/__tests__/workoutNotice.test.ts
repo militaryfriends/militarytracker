@@ -12,14 +12,14 @@ const S = (w: string, r: string, done = false): PadSet => ({ w, r, done });
 
 test('다음 세트 — 완료하지 않은 첫 세트, 칸에 적은 값 그대로', () => {
   const n = nextSet([S('80', '10', true), S('82.5', '8'), S('', '')], null, true);
-  assert.deepEqual(n, { si: 1, w: '82.5', r: '8', oneTap: true });
+  assert.deepEqual(n, { si: 1, w: '82.5', r: '8', oneTap: true, fromPlan: false });
 });
 
 test('다음 세트 — 빈 칸은 화면에 흐리게 보이던 값(오늘 앞 세트 → 지난 기록)으로 채운다', () => {
   // 오늘 1세트를 80×10 으로 끝냈으면 2세트는 그 값
-  assert.deepEqual(nextSet([S('80', '10', true), S('', '')], null, true), { si: 1, w: '80', r: '10', oneTap: true });
+  assert.deepEqual(nextSet([S('80', '10', true), S('', '')], null, true), { si: 1, w: '80', r: '10', oneTap: true, fromPlan: false });
   // 오늘 적은 게 없으면 지난 기록의 같은 세트
-  assert.deepEqual(nextSet([S('', ''), S('', '')], [{ w: 60, r: 12 }, { w: 60, r: 10 }], true), { si: 0, w: '60', r: '12', oneTap: true });
+  assert.deepEqual(nextSet([S('', ''), S('', '')], [{ w: 60, r: 12 }, { w: 60, r: 10 }], true), { si: 0, w: '60', r: '12', oneTap: true, fromPlan: false });
 });
 
 test('다음 세트 — 값이 하나도 없으면 버튼 한 번으로 기록하지 않는다(화면의 ✓ 와 같은 조건)', () => {
@@ -30,7 +30,7 @@ test('다음 세트 — 값이 하나도 없으면 버튼 한 번으로 기록�
 
 test('다음 세트 — 맨몸 종목(무게 칸 없음)은 지난 무게를 끌어오지 않는다', () => {
   const n = nextSet([S('', '')], [{ w: 20, r: 15 }], false);
-  assert.deepEqual(n, { si: 0, w: '', r: '15', oneTap: true });
+  assert.deepEqual(n, { si: 0, w: '', r: '15', oneTap: true, fromPlan: false });
 });
 
 test('다음 세트 — 세트를 다 끝냈으면 null', () => {
@@ -165,7 +165,8 @@ test('12/24 독립 검수가 잡은 것 — 굴림자의 빨간 버튼, 종목�
   // 횟수가 비었으면 빨간 버튼은 '다음' 하나다(세트 완료가 주인공이 아니다)
   assert.match(wheel, /\{nextFirst && !lastCell && !setDone \? \(/);
   const src = readFileSync('src/components/SessionPlayer.tsx', 'utf8');
-  assert.match(src, /nextFirst=\{padCell\.f === 'w' && !\(cur\.sets\[padCell\.si\]\.r \|\| hintOf\(padCell\.si, 'r'\)\)\}/);
+  // 횟수가 비었는지는 repsOpen 이 본다 — 계획에서 깔아 둔 값뿐이면 비어 있는 것(src/utils/setPad.ts)
+  assert.match(src, /nextFirst=\{padCell\.f === 'w' && repsOpen\(cur\.sets, last\?\.detail, padCell\.si, planR\)\}/);
   // 영상이 작으면 '종목 교체'는 영상 오른쪽 위로(제목이 잘리지 않게)
   assert.match(src, /const metaTight = mediaSize < 220;/);
   assert.match(src, /\{!kb && metaTight \? \(\s*<Animated\.View style=\{\[s\.swapTop, metaAnim\]\}/);
