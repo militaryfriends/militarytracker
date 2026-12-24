@@ -15,7 +15,6 @@ import {
 } from './entitlement';
 import { syncStore } from './revenuecat';
 import { claimByEmail, claimByPhone, importWaitlist, isPhone, normPhone, setWaitlistMode, waitlistInfo } from './waitlist';
-import { assignOfferCode, importOfferCodes, offerCodeStats } from './offerCodes';
 import { deleteBioDevices, handleBio, type BioRequest } from './biometric';
 
 /** index.ts 의 setGlobalOptions 가 먼저 돌지만, 순서에 기대지 않도록 명시한다 */
@@ -48,18 +47,11 @@ const kstDay = (): string =>
   new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
 // ─── 현재 상태 ─────────────────────────────────────────────────────────────
-export const subStatus = onCall(opts, async (req: CallableRequest<{ claim?: boolean; offerCode?: boolean; bio?: BioRequest }>) => {
-  // 생체 로그인 — 로그인 전에도 불러야 해서 인증 확인보다 앞에 둔다(biometric.ts. 콜러블을 새로 만들지 않는 이유는 아래 offerCode 와 같다)
+export const subStatus = onCall(opts, async (req: CallableRequest<{ claim?: boolean; bio?: BioRequest }>) => {
+  // 생체 로그인 — 로그인 전에도 불러야 해서 인증 확인보다 앞에 둔다(biometric.ts. 콜러블을 새로 만들면 공개 호출 설정을 콘솔에서 따로 켜야 한다)
   if (req.data?.bio) return handleBio(req);
   const uid = requireAuth(req);
   const acc = await loadAccount(uid, hasAdminClaim(req));
-
-  // iOS 대기자 혜택 — App Store 오퍼 코드 하나를 이 계정에 묶어 돌려준다(offerCodes.ts).
-  // 콜러블을 새로 만들면 공개 호출 설정을 콘솔에서 따로 켜야 해서 여기에 붙였다(subGrant 의 명단 가져오기와 같은 이유)
-  if (req.data?.offerCode === true) {
-    const offerCode = await assignOfferCode(uid, acc.sub);
-    return { sub: acc.sub, pro: acc.pro, offerCode };
-  }
 
   // 대기자 명단 — 인증된 가입 이메일이 명단에 있으면 무료 자격을 건다(결제 수단을 등록하면 시작, 계정당 한 번 확인)
   if (req.data?.claim === true && (!acc.sub.waitlist || acc.sub.waitlist === 'none')) {
@@ -67,7 +59,7 @@ export const subStatus = onCall(opts, async (req: CallableRequest<{ claim?: bool
     if (got) return { sub: got, pro: acc.isAdmin || isProSub(got), waitlist: got.waitlist };
   }
 
-  // 대기자 자격자 — App Store 에서 코드를 썼는데 앱이 기록 전에 꺼졌을 수 있다. 스토어 구독이 생겼으면 여기서 적는다
+  // 대기자 자격자 — 결제는 끝났는데 앱이 기록 전에 꺼졌을 수 있다. 스토어 구독이 생겼으면 여기서 적는다
   if (acc.sub.waitlist === 'eligible') {
     try {
       const { sub, changed } = await syncStore(uid);
@@ -258,7 +250,7 @@ export const subRedeemPromo = onCall(
 export const subGrant = onCall(
   { ...opts, timeoutSeconds: 30 },
   async (req: CallableRequest<{
-    uid?: string; days?: number | null; note?: string; waitlist?: unknown; offerCodes?: unknown; offerCodeStats?: boolean;
+    uid?: string; days?: number | null; note?: string; waitlist?: unknown;
     waitlistInfo?: boolean; waitlistMode?: unknown;
     /** 지급 요금제 — 'premium' 이 아니면 맥스(12/15: 관리자 지급은 대개 테스터 · 클라 계정이라 기본 맥스) */
     plan?: unknown;
@@ -273,13 +265,6 @@ export const subGrant = onCall(
       logger.info('waitlist import', { by: caller, ...r });
       return r;
     }
-    // iOS 대기자 혜택 코드(App Store 일회용 오퍼 코드) 가져오기 · 남은 수 — 같은 이유로 여기에
-    if (req.data?.offerCodes !== undefined) {
-      const r = await importOfferCodes(req.data.offerCodes);
-      logger.info('offer codes import', { by: caller, ...r });
-      return r;
-    }
-    if (req.data?.offerCodeStats === true) return offerCodeStats();
     // 대기자 혜택 기간 방식(명단 기준 · 모두 3개월 · 모두 1개월) — 관리자 앱 화면에서 실시간으로
     if (req.data?.waitlistInfo === true) return waitlistInfo();
     if (req.data?.waitlistMode !== undefined) {
@@ -374,6 +359,7 @@ export const accountDelete = onCall({ ...opts, timeoutSeconds: 120 }, async (req
   await db.collection('aiCost').doc(uid).delete();
   await db.collection('coachState').doc(uid).delete();
   await db.collection('coachMemory').doc(uid).delete();
+  await db.collection('myFoods').doc(uid).delete();
   await db.collection('waitlistChecks').doc(uid).delete();
   await db.collection('plans').doc(uid).delete();
   await db.collection('users').doc(uid).delete();

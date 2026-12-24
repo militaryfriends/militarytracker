@@ -149,7 +149,7 @@ export function ProjectGridCard({
         <Text style={g.name} numberOfLines={2}>{p.name}</Text>
         <Text style={g.months}>{t('{months}개월 · {kg}kg', { months: p.months, kg: kg(p.end.weightKg) })}</Text>
         <Text style={g.kcal}>{t('하루 {n}kcal', { n: p.nutrition.kcal.toLocaleString('ko-KR') })}</Text>
-        {p.how ? <Text style={g.how} numberOfLines={2}>{p.how}</Text> : null}
+        {p.how ? <Text style={g.how} numberOfLines={3}>{p.how}</Text> : null}
         {/* 빠른 첫 승리 — 6개월 뒤 몸(큰 변신) 아래에 4주 뒤 변화(당장 손에 잡히는 보상) */}
         {typeof p.firstMonthKg === 'number' && Math.abs(p.firstMonthKg) >= 0.2
           && (p.strategy?.startsWith('cut') ? p.firstMonthKg < 0 : p.firstMonthKg > 0) ? (

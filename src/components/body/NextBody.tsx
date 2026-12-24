@@ -106,7 +106,7 @@ export function NextBody({ project, width, ready, reached, from, bare, short }: 
         <Text style={[s.kicker, ready && s.kickerOn]}>{ready ? '이제 다음 몸으로' : reached ? '고정 구간이 끝나면' : '이 프로젝트가 끝나면'}</Text>
         <Text style={s.title} numberOfLines={2}>{t('{name} · {months}개월', { name: next.name, months: next.months })}</Text>
         <Text style={s.sub}>{width < 290 ? line.replace(' · ', '\n') : line}</Text>
-        {next.how ? <Text style={s.how} numberOfLines={2}>{next.how}</Text> : null}
+        {next.how ? <Text style={s.how} numberOfLines={3}>{next.how}</Text> : null}
         {bare ? null : ready ? (
           <PressableScale style={s.cta} onPress={() => router.push(NEXT_BODY_ROUTE)} accessibilityRole="button" accessibilityLabel={t('다음 몸 시작하기')}>
             <Text style={s.ctaTxt}>다음 몸 시작하기</Text>

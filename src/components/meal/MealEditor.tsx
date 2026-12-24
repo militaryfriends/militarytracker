@@ -50,12 +50,14 @@ const plain = (xs: Row[]) => JSON.stringify(xs.map(({ _k: _drop, ...x }) => x));
 const stepOf = (i: MealEntryItem) => (isMass(i.u) ? Math.max(5, Math.round((i.q * 0.1) / 5) * 5) : 0.5);
 const fmtQ = (q: number) => (Number.isInteger(q) ? String(q) : q.toFixed(1));
 
-export function MealEditor({ draft, saving, onClose, onSave, onDelete }: {
+export function MealEditor({ draft, saving, onClose, onSave, onDelete, onRecipe }: {
   draft: MealDraft | null;
   saving?: boolean;
   onClose: () => void;
   onSave: (slot: string, items: MealEntryItem[]) => void;
   onDelete?: () => void;
+  /** 이미 기록한 끼니를 내 레시피로 만들기(12/25) — 새로 적는 중에는 보이지 않는다(적던 것이 기록되지 않고 사라지지 않게) */
+  onRecipe?: (items: MealEntryItem[]) => void;
 }) {
   useThemeMode();
   const insets = useSafeAreaInsets();
@@ -335,6 +337,13 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete }: {
                 </View>
               ) : null}
             </View>
+            {draft?.editing && onRecipe && keep.length > 1 ? (
+              <PressableScale style={s.addRow} accessibilityRole="button" disabled={saving}
+                onPress={() => commitThen(() => onRecipe(keepRef.current.map(({ _k: _drop, ...x }) => x)))}>
+                <Ionicons name="bookmark-outline" size={15} color={colors.mid} />
+                <Text style={s.addTxt}>이 구성을 내 레시피로 저장</Text>
+              </PressableScale>
+            ) : null}
           </ScrollView>
 
           <View style={s.btns}>
