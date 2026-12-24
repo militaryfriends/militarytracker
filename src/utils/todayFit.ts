@@ -6,6 +6,7 @@
  *  · 가볍게: 세트를 하나씩 줄이고 여유를 1회 더 남긴다. 그날만.
  *  · 시간: 손해가 적은 것부터 줄인다 — 작은 종목 휴식 1분 → 큰 종목 휴식 2분 → 작은 종목 2세트 → 큰 종목 휴식 1분 30초
  *          → 작은 종목 빼기(뒤에서부터, 그 부위의 하나뿐인 종목은 남긴다) → 큰 종목 2세트 → 남은 작은 종목 → 큰 종목 빼기. 그날만.
+ *          단 운동 두 번을 잇달아 같은 시간으로 고르면 늘 그 시간뿐인 사람이다 — 매번 다시 고르지 않게 끌 때까지 이어 간다.
  *
  * 시간 순서의 근거(방향): 시간이 없으면 여러 관절을 쓰는 큰 종목을 먼저(Iversen 등 2021). 휴식은 1분을 넘기면 조금 유리하고
  * 1분 30초를 넘기면 근육 크기 차이가 뚜렷하지 않았다(Singer 등 2024) — 그래서 1분 · 1분 30초 아래로는 줄이지 않는다.
@@ -34,6 +35,12 @@ export interface Care {
   /** 쓸 수 있는 시간(분)과 고른 날 */
   mins?: number;
   minsOn?: string;
+  /** 시간을 고른 날과 그날 마지막에 고른 값 — 최근 두 날 */
+  asks?: { m: number; on: string }[];
+  /** 늘 이 시간뿐이다(분) — '그대로'로 끌 때까지 */
+  always?: number;
+  /** 가볍게 한 날(기록의 날짜, 최근 몇 번) — 그날 낮춰 든 무게를 다음 운동의 기본값으로 쓰지 않는다 */
+  lightDays?: string[];
   /** 다시 괜찮아졌다고 끈 곳 — 코치가 옛 기억("무릎이 아프다고 함")으로 계속 피하지 않게 2주 동안 알려 준다 */
   healed?: { j: Joint; at: string }[];
 }
@@ -43,30 +50,55 @@ export const NO_CARE: Care = { pain: [] };
 /** 고를 수 있는 시간(분) */
 export const MINUTES: readonly number[] = [20, 30, 40, 50];
 const HEALED_DAYS = 14;
+/** 이보다 오래전에 고른 시간은 '잇달아'로 치지 않는다 */
+const ASK_DAYS = 14;
+const LIGHT_KEEP = 8;
 
 const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const isJoint = (v: unknown): v is Joint => (JOINTS as readonly unknown[]).includes(v);
+const isMins = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 5 && v <= 300;
 const joints = (v: unknown): Joint[] => (Array.isArray(v) ? JOINTS.filter((j) => v.some((x) => isJoint(x) && x === j)) : []);
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
+
+/** 운동 조절의 '오늘'은 새벽 4시에 바뀐다 — 밤 11시 55분에 40분을 고르고 0시 20분에 시작하는 사람의 것이 자정에 풀리지 않게 */
+export const careDay = (ms: number = Date.now()): string => {
+  const d = new Date(ms - 4 * 3_600_000);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 /** 저장본 다듬기 — 모양이 깨졌거나 옛 형식이면 그 칸만 버린다 */
 export function normCare(raw: unknown): Care {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { pain: [] };
   const r = raw as Record<string, unknown>;
+  const asks = (Array.isArray(r.asks) ? r.asks : [])
+    .filter((x): x is { m: number; on: string } => !!x && typeof x === 'object' && isMins((x as { m?: unknown }).m) && isDay((x as { on?: unknown }).on)).slice(-2);
+  const lightDays = (Array.isArray(r.lightDays) ? r.lightDays : []).filter(isDay).slice(-LIGHT_KEEP);
   const healed = (Array.isArray(r.healed) ? r.healed : [])
     .filter((h): h is { j: Joint; at: string } => !!h && typeof h === 'object' && isJoint((h as { j?: unknown }).j) && isDay((h as { at?: unknown }).at));
   return {
     pain: joints(r.pain),
     ...(isDay(r.lightOn) ? { lightOn: r.lightOn } : {}),
-    ...(typeof r.mins === 'number' && Number.isFinite(r.mins) && r.mins >= 5 && r.mins <= 300 && isDay(r.minsOn) ? { mins: r.mins, minsOn: r.minsOn } : {}),
+    ...(isMins(r.mins) && isDay(r.minsOn) ? { mins: r.mins, minsOn: r.minsOn } : {}),
+    ...(lightDays.length ? { lightDays } : {}),
+    ...(asks.length ? { asks } : {}),
+    ...(isMins(r.always) ? { always: r.always } : {}),
     ...(healed.length ? { healed } : {}),
   };
 }
 
-/** 오늘 지킬 것 — 시간 · 가볍게는 고른 날에만 산다 */
+/** 오늘 지킬 것 — 시간 · 가볍게는 고른 날에만 산다(늘 같은 시간인 사람은 그 시간으로) */
 export function todayOf(raw: unknown, today: string): Today {
   const c = normCare(raw);
-  return { pain: c.pain, light: c.lightOn === today, mins: c.minsOn === today ? c.mins ?? null : null };
+  return { pain: c.pain, light: c.lightOn === today, mins: (c.minsOn === today ? c.mins : undefined) ?? c.always ?? null };
+}
+/** 이 시간을 고르면 끌 때까지 이어지나 — 이미 그렇거나, 지난번에 고른 날에도 같은 시간이었다 */
+export function staysOn(raw: unknown, mins: number | null, today: string): boolean {
+  const c = normCare(raw);
+  if (mins == null) return false;
+  if (c.always === mins) return true;
+  const last = (c.asks ?? []).filter((a) => a.on !== today).pop();
+  const gap = last ? daysBetween(last.on, today) : 0;
+  return last?.m === mins && gap > 0 && gap <= ASK_DAYS;
 }
 export const isOn = (t: Today): boolean => t.pain.length > 0 || t.light || t.mins != null;
 
@@ -82,10 +114,27 @@ export function withCare(raw: unknown, patch: Partial<Today>, today: string): Ca
   }
   if (patch.light !== undefined) { if (patch.light) next.lightOn = today; else delete next.lightOn; }
   if (patch.mins !== undefined) {
-    if (patch.mins == null) { delete next.mins; delete next.minsOn; } else { next.mins = patch.mins; next.minsOn = today; }
+    if (patch.mins == null) { delete next.mins; delete next.minsOn; delete next.asks; delete next.always; } else {
+      next.mins = patch.mins; next.minsOn = today;
+      next.asks = [...(c.asks ?? []).filter((a) => a.on !== today), { m: patch.mins, on: today }].slice(-2);
+    }
   }
   return next;
 }
+/**
+ * 운동이 끝났다 — 시간 · 가볍게는 여기까지. day 는 운동을 시작한 날(careDay), logDay 는 기록에 적히는 날짜다.
+ * 두 번 잇달아 같은 시간으로 했으면 그때부터 늘 그 시간이고, 시간을 안 정하고 한 운동이 끼면 '잇달아'가 끊긴다.
+ */
+export function afterWorkout(raw: unknown, day: string, logDay: string = day): Care {
+  const next: Care = normCare(raw);
+  const { mins, light } = todayOf(next, day);
+  if (light) next.lightDays = [...(next.lightDays ?? []).filter((d) => d !== logDay), logDay].slice(-LIGHT_KEEP);
+  if (mins == null) delete next.asks; else if (staysOn(next, mins, day)) next.always = mins;
+  delete next.lightOn; delete next.mins; delete next.minsOn;
+  return next;
+}
+/** 가볍게 한 날들 — 다음 운동의 기본 무게를 고를 때 건너뛴다(stats.lastSetsOf) */
+export const lightDaysOf = (raw: unknown): string[] => normCare(raw).lightDays ?? [];
 /** 최근에 나았다고 끈 곳 */
 export const healedOf = (raw: unknown, today: string): Joint[] =>
   (normCare(raw).healed ?? []).filter((h) => { const d = daysBetween(h.at, today); return d >= 0 && d <= HEALED_DAYS; }).map((h) => h.j);
@@ -184,13 +233,16 @@ export function substitute(id: string, ctx: FitCtx, pain: readonly Joint[], stay
   return best;
 }
 
+/** 평소 휴식(초) — 내가 맞춘 값이 있으면 그 값 */
+const usualRest = (id: string, ctx: FitCtx): number => { const e = exById(id); return e ? restFor(ctx.restPrefs, id, prescription(e, ctx.level).rest) : REST_SMALL; };
+
 interface Work { id: string; sets: number; done: number; from?: string; keep?: boolean; max: number }
 
 export function fitToday(base: readonly FitItem[], ctx: FitCtx, ask: FitAsk): FitResult {
   const { pain } = ask;
   const doneOf = (id: string) => ctx.done?.[id] ?? 0;
   const rxSets = (id: string) => { const e = exById(id); return e ? prescription(e, ctx.level).sets : 3; };
-  const baseRest = (id: string) => { const e = exById(id); return e ? restFor(ctx.restPrefs, id, prescription(e, ctx.level).rest) : REST_SMALL; };
+  const baseRest = (id: string) => usualRest(id, ctx);
   const rest: Record<string, number> = {};
   const restOf = (id: string) => rest[id] ?? baseRest(id);
   const left = (w: Work) => Math.max(0, w.sets - w.done);
@@ -439,11 +491,49 @@ export function withData<S extends FitSession>(s: S, data: ExerciseSession[], pa
   return { ...s, ...patch, data, ...(s.fit ? { fit: { ...s.fit, base: rebase(s.fit.base, s.data, data) } } : {}) };
 }
 
+/** 바꾸기 전 목록 — 걸어 둔 것이 없으면 지금 기록 칸이 곧 그 목록이다 */
+export const baseOf = (s: FitSession): FitItem[] => s.fit?.base ?? s.data.map((d) => ({ id: d.id, sets: d.sets.length }));
+
+/** 하는 중인 운동을 다시 계산하지 않고 있는 그대로 — 시트를 열기만 했을 때 · 코치에 넘길 때 */
+export function nowFit(s: FitSession, ctx: FitCtx): FitResult {
+  const base = baseOf(s);
+  const rest = s.fit?.rest ?? {};
+  const pain = s.fit?.pain ?? [];
+  const sec = s.data.reduce((a, d) => a + d.sets.filter((x) => !x.done).length * ((rest[d.id] ?? usualRest(d.id, ctx)) + SET_WORK_SEC), 0);
+  return {
+    items: s.data.map((d) => ({ id: d.id, sets: d.sets.length, ...(d.from ? { from: d.from } : {}) })),
+    rest, sec, beforeSec: sec,
+    swapped: s.data.flatMap((d) => (d.from ? [{ from: d.from, to: d.id }] : [])),
+    dropped: base.filter((b) => !s.data.some((d) => d.id === b.id || d.from === b.id)).map((b) => ({ id: b.id, why: 'time' as const })),
+    added: [],
+    hit: base.filter((b) => !b.keep && hurts(b.id, pain)).length,
+  };
+}
+
+/** 정한 시각까지 이만큼도 안 남았으면 시간은 다 쓴 것으로 본다(초) — 한 세트 하고 쉬면 지나간다 */
+export const OVER_SEC = 180;
+/** 정한 시각까지 실제로 남은 초 — 시간을 안 골랐거나 다 썼으면 null */
+export const timeLeft = (fit: Pick<SessionFit, 'until'> | undefined, now: number): number | null => {
+  const left = fit?.until != null ? (fit.until - now) / 1000 : null;
+  return left != null && left >= OVER_SEC ? left : null;
+};
+/** 정한 시간보다 몇 분 늦어지고 있나 — 3분이 안 되거나 시간을 안 골랐으면 0. 제 속도로 하는 사람에게는 뜨지 않는다 */
+export const lateMin = (s: FitSession, ctx: FitCtx, now: number): number => {
+  const left = timeLeft(s.fit, now);
+  const over = left == null ? 0 : Math.round((nowFit(s, ctx).sec - left) / 60);
+  return over * 60 >= OVER_SEC ? over : 0;
+};
+/**
+ * 하는 중에 다시 맞출 때 쓸 시간(초). 앞서 정한 시각이 지났으면 지금 남은 운동만큼으로 본다 —
+ * 5분 넘긴 사람이 "어깨 아파요"를 눌렀다고 남은 운동이 한 세트로 줄거나, 뺐던 종목이 다 돌아오지 않게.
+ */
+export const leftSecOf = (s: FitSession, ctx: FitCtx, until: number | null, now: number): number | null =>
+  until == null ? null : until === s.fit?.until ? timeLeft(s.fit, now) ?? nowFit(s, ctx).sec : Math.max(0, (until - now) / 1000);
+
 /** 오늘 고른 것을 세션에 얹는다. 아무것도 안 골랐으면(그대로) 바꾸기 전 목록으로 되돌린다. 할 종목이 하나도 안 남으면 세션을 그대로 둔다 */
 export function fitSession<S extends FitSession>(s: S, ctx: FitCtx, t: Today, until: number | null, now: number): S {
-  // 걸어 둔 것이 없으면 지금 기록 칸이 곧 바꾸기 전 목록이다
-  const base: FitItem[] = s.fit?.base ?? s.data.map((d) => ({ id: d.id, sets: d.sets.length }));
-  const r = fitToday(base, { ...ctx, done: doneCounts(s.data) }, { pain: t.pain, light: t.light, leftSec: until != null ? Math.max(0, (until - now) / 1000) : null });
+  const base = baseOf(s);
+  const r = fitToday(base, { ...ctx, done: doneCounts(s.data) }, { pain: t.pain, light: t.light, leftSec: leftSecOf(s, ctx, until, now) });
   if (!r.items.length) return s;
   const m = mergeFit(s.data, r.items, s.exIdx);
   const next: S = { ...s, ...m };

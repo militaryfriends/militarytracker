@@ -38,7 +38,7 @@ import { useScreenSize } from '../ui/screenSize';
 import { plural, t as tx, tr } from '../i18n';
 import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
 import { prefsOf, restFor, REST_FALLBACK, REST_STEP } from '../utils/restPref';
-import { fitCtx, pickOrder } from '../utils/todayFit';
+import { fitCtx, lateMin, lightDaysOf, pickOrder, timeLeft } from '../utils/todayFit';
 import { hurtsWhere, jointWords } from '../data/joints';
 import { sessionBackAction } from '../utils/sessionBack';
 import { nextCell, PAD_MIN_MEDIA, padMediaSize, padPress, padStep, padSteps, padTidy, setHint, wheelSpec, type PadKey, planGate, repsOpen, asksWeight } from '../utils/setPad';
@@ -265,6 +265,7 @@ const SessionBody = memo(function SessionBody() {
   const profile = useAppStore((s) => s.profile);
   const lv = (profile?.level ?? 2) as 1 | 2 | 3;
   const logs = useAppStore((s) => s.logs);
+  const care = useAppStore((s) => s.care);
   const setVal = useAppStore((s) => s.setVal);
   const toggleSet = useAppStore((s) => s.toggleSet);
   const addSet = useAppStore((s) => s.addSet);
@@ -582,7 +583,8 @@ const SessionBody = memo(function SessionBody() {
   const doneAll = session.data.every((x) => x.sets.every((t) => t.done));
   const completedSets = cur.sets.filter((t) => t.done).length;
   const anyRecorded = session.data.some((x) => x.sets.some((t) => t.done));
-  const last = lastSetsOf(logs, cur.id);
+  // 가볍게 한 날의 낮춘 무게는 기본값으로 쓰지 않는다(그 전 기록이 있으면)
+  const last = lastSetsOf(logs, cur.id, lightDaysOf(care));
   const usedKey = session.data.map((x) => x.id).join(',');
   const rx = e ? prescription(e, lv) : null;
   // 위에 보이는 처방 — 세트 수는 지금 있는 칸 수(운동 조절 · 세트 추가로 달라진다), 가볍게 하는 날은 여유를 1회 더
@@ -591,7 +593,10 @@ const SessionBody = memo(function SessionBody() {
   const baseRest = rx?.rest ?? REST_FALLBACK;
   const todayRest = session.fit?.rest?.[cur.id];
   const myRest = todayRest ?? restFor(prefsOf(restByUser, ownerUid), cur.id, baseRest);
-  const tuned = session.fit ? todayWords(session.fit) : '';
+  // 정한 시간보다 늦어지면 그 말만 — 누르면 남은 시간에 맞춘 목록이 떠 있다. 시간이 다 지났으면 '40분 안에'는 내린다
+  const late = session.fit ? lateMin(session, fitCtx(profile, prefsOf(restByUser, ownerUid)), Date.now()) : 0;
+  const tuned = late ? tx('{n}분 늦어요 · 줄이기', { n: late })
+    : session.fit ? todayWords({ ...session.fit, mins: timeLeft(session.fit, Date.now()) != null ? session.fit.mins : null }) : '';
   // 맨몸 종목(푸시업 · 딥스 · 플랭크 …)은 무게 칸을 숨긴다 — 횟수만 적으면 된다(12/23). 중량을 달고 하면 '+ 중량 추가'로 연다.
   // 지난 기록이나 이번 세트에 무게가 있으면 처음부터 보인다
   const bwOnly = !!e && e.eq.length === 1 && e.eq[0] === 'bw';
@@ -615,7 +620,9 @@ const SessionBody = memo(function SessionBody() {
   // 증량 제안 — 지난번 이 종목을 같은 무게로, 모든 세트에서 목표 횟수까지 채웠을 때만(src/utils/progression.ts).
   // 제안일 뿐 — [적용]을 누르기 전에는 아무것도 바꾸지 않는다
   // 걸음은 기구로(머신 · 케이블 5kg, 그 밖 2.5kg), 지난번에 계획한 세트 수만큼 했을 때만, 올림 폭이 지난 무게의 12.5% 안일 때만
-  const sug = rx && last ? suggestNext(last.detail, rx.reps, { step: stepFor(e?.eq), minSets: rx.sets }) : null;
+  // 시간에 맞춰 세트를 줄여 하는 사람은 그 줄인 만큼 채웠으면 된다 — 늘 40분인 사람에게 제안이 영영 안 뜨지 않게(12/25)
+  const sugSets = rx ? (session.fit?.mins != null ? Math.min(rx.sets, cur.sets.length) : rx.sets) : 0;
+  const sug = rx && last ? suggestNext(last.detail, rx.reps, { step: stepFor(e?.eq), minSets: sugSets }) : null;
   // 가볍게 하기로 한 날에는 무게를 올리자고 하지 않는다(12/25)
   const showSug = !!sug && !session.fit?.light && !isSuggestOff(session.suggestOff, cur.id) && offerToday(sug, cur.sets);
   // 지난 기록 펼치기 — 기록이 2일 이상일 때만 누를 수 있다(그보다 적으면 예전 한 줄 그대로)

@@ -4,6 +4,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { EX, exById } from '../../data/exercises';
 import { JOINTS, hurts, isBig, type Joint } from '../../data/joints';
 import { canDo, kitOf } from '../../data/equipment';
@@ -13,8 +14,9 @@ import { prescription } from '../prescription';
 import { recRest } from '../restRule';
 import { capMinutesOf, routineById } from '../../data/routines';
 import { cardioRec } from '../cardioRec';
+import { lastSetsOf } from '../stats';
 import {
-  betterDay, dayMinutes, fitCtx, fitSession, fitToday, healedOf, isOn, normCare, pickOrder, todayOf, withCare, withData,
+  afterWorkout, betterDay, careDay, dayMinutes, fitCtx, fitSession, fitToday, healedOf, isOn, lateMin, leftSecOf, lightDaysOf, normCare, nowFit, pickOrder, staysOn, timeLeft, todayOf, withCare, withData,
   type FitSession, type Today,
 } from '../todayFit';
 
@@ -160,6 +162,69 @@ test('막 시작했는데 아프면 다른 부위로 채운다 — 다시 골라
   assert.ok(r.data.every((d) => (d.from ?? d.id) in Object.fromEntries(late.data.map((x) => [x.id, 1]))), r.data.map((d) => d.id).join());
 });
 
+test('정한 시간을 넘긴 뒤 — 아픈 곳을 눌러도 남은 운동이 한 세트로 줄거나 뺐던 종목이 다 돌아오지 않는다', () => {
+  const ctx = fitCtx(person());
+  const min = 60_000;
+  const t40: Today = { ...none, mins: 40 };
+  let s = fitSession(sessionOf(['bench', 'inclinebench', 'pecdeck', 'dipschest', 'latraise', 'pushdown']), ctx, t40, 40 * min, 0);
+  // 첫 종목만 끝냈는데 벌써 45분
+  s = { ...s, data: s.data.map((d, i) => (i ? d : { ...d, sets: d.sets.map(() => ({ w: '60', r: '10', done: true })) })) };
+  const left = nowFit(s, ctx).sec;
+  assert.ok(left > 10 * 60);
+  assert.equal(timeLeft(s.fit, 45 * min), null);
+  assert.equal(leftSecOf(s, ctx, 40 * min, 45 * min), left);
+  const knee = fitSession(s, ctx, { ...t40, pain: ['knee'] }, 40 * min, 45 * min);
+  // 무릎을 안 쓰는 날이라 목록은 그대로여야 한다
+  assert.deepEqual(knee.data.map((d) => [d.id, d.sets.length]), s.data.map((d) => [d.id, d.sets.length]));
+  const elbow = nowFit(fitSession(s, ctx, { ...t40, pain: ['elbow'] }, 40 * min, 45 * min), ctx);
+  assert.ok(elbow.sec > left * 0.5 && elbow.sec <= left, `${left} → ${elbow.sec}`);
+  // 새로 고른 시간은 그대로 지킨다
+  assert.ok(nowFit(fitSession(s, ctx, { ...t40, mins: 10 }, 55 * min, 45 * min), ctx).sec <= 10 * 60);
+  // 아직 시간이 남았으면 남은 시간에 맞춘다
+  assert.equal(timeLeft(s.fit, 28 * min), 12 * 60);
+  assert.ok(nowFit(fitSession(s, ctx, t40, 40 * min, 28 * min), ctx).sec <= 12 * 60);
+});
+
+test('늦어요 — 제 속도로 하면 안 뜨고, 느리면 뜨고, 줄이면 사라진다', () => {
+  const ctx = fitCtx(person());
+  const min = 60_000;
+  const t40: Today = { ...none, mins: 40 };
+  const run = (speed: number, trim: boolean) => {
+    let s = fitSession(sessionOf(['bench', 'inclinebench', 'pecdeck', 'dipschest', 'latraise', 'pushdown']), ctx, t40, 40 * min, 0);
+    let now = 0;
+    let shown = 0;
+    for (let g = 0; g < 60; g++) {
+      const i = s.data.findIndex((d) => d.sets.some((x) => !x.done));
+      if (i < 0) break;
+      const before = nowFit(s, ctx).sec;
+      const j = s.data[i].sets.findIndex((x) => !x.done);
+      s = { ...s, exIdx: i, data: s.data.map((d, a) => (a === i ? { ...d, sets: d.sets.map((x, b) => (b === j ? { w: '40', r: '10', done: true } : x)) } : d)) };
+      now += (before - nowFit(s, ctx).sec) * speed * 1000;
+      if (lateMin(s, ctx, now)) {
+        shown++;
+        if (trim) { s = fitSession(s, ctx, t40, 40 * min, now); assert.equal(lateMin(s, ctx, now), 0, '줄였는데 아직 늦다고 한다'); }
+      }
+    }
+    return { shown, over: now / min - 40 };
+  };
+  assert.deepEqual([run(1, false).shown, run(0.8, false).shown], [0, 0]);
+  assert.ok(run(1.4, false).over > 8);
+  const cut = run(1.4, true);
+  assert.ok(cut.shown >= 1 && cut.over < 6, JSON.stringify(cut));
+  assert.equal(lateMin(sessionOf(['bench']), ctx, 90 * min), 0, '시간을 안 골랐으면 말하지 않는다');
+});
+
+test('있는 그대로 — 다시 계산하지 않은 목록 · 뺀 종목 · 바꾼 종목을 말한다', () => {
+  const ctx = fitCtx(person());
+  const s0 = sessionOf(['bench', 'inclinebench', 'pecdeck', 'dipschest', 'latraise', 'pushdown']);
+  assert.equal(nowFit(s0, ctx).sec, fitToday(itemsOf(s0.data.map((d) => d.id)), ctx, { pain: [] }).sec);
+  const s = fitSession(s0, ctx, { pain: ['elbow'], light: false, mins: 30 }, 30 * 60_000, 0);
+  const r = nowFit(s, ctx);
+  assert.deepEqual(r.items.map((x) => [x.id, x.sets]), s.data.map((d) => [d.id, d.sets.length]));
+  assert.deepEqual(r.rest, s.fit?.rest);
+  for (const d of s0.data) assert.ok(r.items.some((x) => x.id === d.id || x.from === d.id) !== r.dropped.some((x) => x.id === d.id), d.id);
+});
+
 test('할 종목이 하나도 안 남는 경우 — 운동 화면이 비지 않게 세션을 그대로 둔다', () => {
   const s = sessionOf(['backsquat']);
   for (const x of s.data[0].sets) Object.assign(x, { done: true, w: '60', r: '5' });
@@ -250,4 +315,90 @@ test('무릎이 아프다고 골라 두면 유산소도 경사를 낮춘 판을 
   assert.equal(cardioRec(p)?.routine.id, 'cardio_stair_interval');
   for (const j of ['knee', 'ankle', 'hip', 'back'] as const) assert.equal(cardioRec(p, null, [j])?.routine.id, 'cardio_incline_easy', j);
   assert.equal(cardioRec(p, null, ['wrist'])?.routine.id, 'cardio_stair_interval');
+});
+
+test('늘 40분뿐인 사람 — 운동 두 번을 잇달아 같은 시간으로 하면 끌 때까지 이어진다', () => {
+  const day = (n: number) => `2026-12-${String(n).padStart(2, '0')}`;
+  // 하루: 고른 값들(순서대로, null = 그대로)을 누르고 운동을 끝낸다. 빈 배열 = 안 고르고 운동
+  const run = (days: (number | null)[][], from: unknown = undefined, first = 1) => days.reduce((c: unknown, picks, i) => {
+    const d = day(first + i * 2);
+    return afterWorkout(picks.reduce((x: unknown, m) => withCare(x, { mins: m }, d), c), d);
+  }, from);
+  const next = (c: unknown) => todayOf(c, day(28)).mins;
+  assert.equal(next(run([[40]])), null, '한 번은 그날만');
+  assert.equal(next(run([[40], [40]])), 40, '두 번이면 이어진다');
+  assert.equal(next(run([[40], [40], [], []])), 40, '그다음부터는 안 골라도');
+  assert.equal(next(run([[40], [30]])), null);
+  assert.equal(next(run([[40], [], [40]])), null, '시간을 안 정한 운동이 끼면 끊긴다');
+  assert.equal(next(run([[40], [30, 40]])), 40, '그날 마지막에 고른 값으로 견준다');
+  assert.equal(next(run([[40], [40, 30]])), null, '눌렀다가 바꾼 40 은 세지 않는다');
+  assert.equal(next(run([[40], [40], [30]])), 40, '하루만 30 이면 다음엔 다시 40');
+  assert.equal(next(run([[40], [40], [30], [30]])), 30, '30 이 두 번이면 30 으로');
+  assert.equal(next(run([[40], [40], [null]])), null, "'그대로'를 누르면 꺼진다");
+  assert.equal(next(run([[40], [40], [null], [40]])), null, '끈 뒤에는 처음부터');
+  // 끝내지 않은 운동 · 같은 날 두 번 · 오래전에 고른 것은 세지 않는다
+  assert.equal(next(withCare(run([[40]]), { mins: 40 }, day(3))), null);
+  assert.equal(next(afterWorkout(withCare(run([[40]]), { mins: 40 }, day(1)), day(1))), null);
+  assert.equal(next(run([[40]], run([[40]]), 20)), null);
+  const late = withCare(run([[40]]), { mins: 40, light: true }, day(3));
+  assert.deepEqual(todayOf(afterWorkout(late, day(3)), day(4)), { pain: [], light: false, mins: 40 });
+  // 두 번째로 고르는 순간 '끌 때까지 이어진다'고 알려 준다
+  assert.equal(staysOn(run([[40]]), 40, day(3)), true);
+  assert.equal(staysOn(run([[40]]), 30, day(3)), false);
+  assert.equal(staysOn(run([[40]]), 40, day(1)), false);
+  assert.equal(staysOn(undefined, 40, day(1)), false);
+  // 아픈 곳은 그대로, 망가진 저장본은 그 칸만 버린다
+  assert.deepEqual(afterWorkout(withCare(undefined, { pain: ['knee'], mins: 40 }, day(1)), day(1)).pain, ['knee']);
+  assert.deepEqual(normCare({ pain: [], asks: [{ m: 'x', on: day(1) }, null, 3], always: 'y' }), { pain: [] });
+});
+
+test('화면 연결 — 끝낸 운동은 시작한 날 것으로 정리한다', () => {
+  const store = readFileSync('src/stores/appStore.ts', 'utf8');
+  assert.match(store, /closeSession: \(\) => set\(\(st\) => \(\{ session: null, care: afterWorkout\(st\.care, careDay\(st\.session\?\.startedAt\), localDate\(new Date\(st\.session\?\.startedAt/);
+  // 운동을 시작하는 다른 길(루틴 하루 화면 · 부위 집중 '지금 한 번만')도 무엇이 걸려 있는지 보여 준다
+  for (const f of ['app/routine/[routineId]/[dayId].tsx', 'src/components/FocusActions.tsx']) {
+    const src = readFileSync(f, 'utf8');
+    assert.match(src, /start(Session|Custom)\(/);
+    assert.match(src, /session \? null : <TodayTune quiet ids=/, f);
+  }
+  // 늘 40분이라 2세트로 줄여 하는 종목도 무게 제안을 받는다
+  assert.match(readFileSync('src/components/SessionPlayer.tsx', 'utf8'), /session\.fit\?\.mins != null \? Math\.min\(rx\.sets, cur\.sets\.length\) : rx\.sets/);
+  assert.match(readFileSync('src/components/TodaySheet.tsx', 'utf8'), /!session && staysOn\(care, chosen, careDay\(\)\)/);
+});
+
+test("밤 11시 55분에 고르고 0시 20분에 시작 — 운동 조절의 '오늘'은 새벽 4시에 바뀐다", () => {
+  const at = (h: number, m: number, d = 25) => new Date(2026, 11, d, h, m).getTime();
+  assert.equal(careDay(at(23, 55)), '2026-12-25');
+  assert.equal(careDay(at(0, 20, 26)), '2026-12-25');
+  assert.equal(careDay(at(3, 59, 26)), '2026-12-25');
+  assert.equal(careDay(at(4, 0, 26)), '2026-12-26');
+  assert.equal(careDay(at(2, 0, 1)), '2026-11-30');
+  const c = withCare(undefined, { mins: 40, light: true }, careDay(at(23, 55)));
+  assert.deepEqual(todayOf(c, careDay(at(0, 20, 26))), { pain: [], light: true, mins: 40 });
+  assert.deepEqual(todayOf(c, careDay(at(9, 0, 26))), none);
+  // 화면 · 저장이 달력 날짜로 섞어 읽지 않는다
+  for (const f of ['src/components/TodaySheet.tsx', 'src/components/CoachTune.tsx']) assert.doesNotMatch(readFileSync(f, 'utf8'), /localDate/, f);
+  assert.doesNotMatch(readFileSync('src/stores/appStore.ts', 'utf8'), /(todayOf|withCare)\([^)]*localDate/);
+});
+
+test('가볍게 한 날의 낮춘 무게가 다음 운동의 기본값이 되지 않는다', () => {
+  const log = (date: string, w: number, id = 'bench') => ({ date, dayIdx: 0, exercises: [{ id, sets: 2, volume: 0, detail: [{ w, r: 10 }, { w, r: 10 }] }] }) as never;
+  const logs = [log('2026-12-24', 50), log('2026-12-21', 60), log('2026-12-24', 20, 'dbfly')];
+  // 24일에 가볍게 → 끝냄
+  const c = afterWorkout(withCare(undefined, { light: true }, '2026-12-24'), '2026-12-24');
+  assert.deepEqual(lightDaysOf(c), ['2026-12-24']);
+  assert.equal(todayOf(c, '2026-12-24').light, false);
+  assert.equal(lastSetsOf(logs, 'bench', lightDaysOf(c))?.detail[0].w, 60);
+  assert.equal(lastSetsOf(logs, 'bench')?.detail[0].w, 50);
+  assert.equal(lastSetsOf(logs, 'dbfly', lightDaysOf(c))?.detail[0].w, 20, '그날 기록밖에 없으면 그것이라도');
+  assert.equal(lastSetsOf(logs, 'squat', lightDaysOf(c)), null);
+  // 평소대로 한 날은 적지 않는다 · 자정을 넘겨도 기록에 적힌 날짜로 · 최근 여덟 번만 · 깨진 값은 버린다
+  assert.deepEqual(lightDaysOf(afterWorkout(undefined, '2026-12-24')), []);
+  assert.deepEqual(lightDaysOf(afterWorkout(withCare(undefined, { light: true }, '2026-12-24'), '2026-12-24', '2026-12-25')), ['2026-12-25']);
+  let many: unknown;
+  for (let i = 1; i <= 12; i++) { const d = `2026-12-${String(i).padStart(2, '0')}`; many = afterWorkout(withCare(many, { light: true }, d), d); }
+  assert.deepEqual([lightDaysOf(many).length, lightDaysOf(many)[7]], [8, '2026-12-12']);
+  assert.deepEqual(lightDaysOf({ pain: [], lightDays: 'x' }), []);
+  assert.deepEqual(lightDaysOf({ pain: [], lightDays: [3, '2026-12-01', null] }), ['2026-12-01']);
+  assert.match(readFileSync('src/components/SessionPlayer.tsx', 'utf8'), /lastSetsOf\(logs, cur\.id, lightDaysOf\(care\)\)/);
 });

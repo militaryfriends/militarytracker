@@ -2,7 +2,7 @@
  * 코치 답 아래의 '운동 조절' 버튼(12/25) — 방금 한 말에 아픈 곳 · 나은 곳 · 시간 · 컨디션이 있을 때만 뜬다.
  * 누르면 그 값이 골라진 채로 운동 조절 시트가 열리고, [이대로 하기]를 눌러야 오늘 운동이 바뀐다. 이미 그렇게 되어 있으면 뜨지 않는다.
  * 바꾼 뒤에는 말없이 사라지지 않고 '오늘 운동에 넣었어요'가 되어 운동 탭으로 이어진다.
- * 말에서 찾는 일은 utils/coachAsk.ts(기기 안에서만).
+ * 오늘 한 말에만 뜬다. 말에서 찾는 일은 utils/coachAsk.ts(기기 안에서만).
  */
 import { useMemo, useState } from 'react';
 import { StyleSheet } from 'react-native';
@@ -13,24 +13,24 @@ import { TodaySheet, todayWords } from './TodaySheet';
 import { PressableScale } from '../ui';
 import { colors, themed, useThemeMode } from '../theme';
 import { JOINTS, jointWords } from '../data/joints';
-import { localDate } from '../services/workoutService';
 import { useAppStore } from '../stores/appStore';
-import { askOf } from '../utils/coachAsk';
+import { askToday } from '../utils/coachAsk';
 import { nextDayIdx } from '../utils/stats';
-import { todayOf, type Today } from '../utils/todayFit';
+import { careDay, todayOf, type Today } from '../utils/todayFit';
 import { t } from '../i18n';
 
-export function CoachTune({ question }: { question: string }) {
+export function CoachTune({ question, at }: { question: string; at?: number }) {
   useThemeMode();
   const [open, setOpen] = useState(false);
   const [applied, setApplied] = useState(false);
-  const ask = useMemo(() => askOf(question), [question]);
+  const today = careDay();
+  const ask = useMemo(() => askToday(question, at), [question, at, today]);
   const care = useAppStore((s) => s.care);
   const session = useAppStore((s) => s.session);
   const plan = useAppStore((s) => s.plan);
   const logs = useAppStore((s) => s.logs);
   if (!ask) return null;
-  const now: Today = session?.fit ? { pain: session.fit.pain, light: session.fit.light, mins: session.fit.mins } : todayOf(care, localDate());
+  const now: Today = session?.fit ? { pain: session.fit.pain, light: session.fit.light, mins: session.fit.mins } : todayOf(care, today);
   const next: Today = {
     pain: JOINTS.filter((j) => ask.pain.includes(j) || (now.pain.includes(j) && !ask.healed.includes(j))),
     light: now.light || ask.light,

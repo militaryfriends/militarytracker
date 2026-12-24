@@ -7,13 +7,14 @@ import { exById } from '../data/exercises';
 import type { ExerciseSession } from '../types';
 import { prescription } from './prescription';
 import { restFor } from './restPref';
-import { baseItems, doneCounts, fitToday, minsFor, type FitCtx, type SessionFit, type Today } from './todayFit';
+import { baseItems, fitToday, minsFor, nowFit, type FitCtx, type SessionFit, type Today } from './todayFit';
 
 export interface CoachToday {
   light: boolean;
   mins?: number;
   est?: number;
-  doing?: { name: string; set: number; sets: number; left?: number };
+  /** left = 남은 운동(분) · have = 정한 시각까지 실제로 남은 분(0 = 지났다). 시간을 안 골랐으면 have 가 없다 */
+  doing?: { name: string; set: number; sets: number; left?: number; have?: number };
   list: string[];
   swaps: { from: string; to: string }[];
   /** 오늘만 뺀 종목 — 어깨가 아픈 가슴날은 바꾸는 것이 아니라 통째로 빼고 다른 부위를 넣는다 */
@@ -25,27 +26,28 @@ export function coachToday(o: {
   ids: readonly string[];
   today: Today;
   ctx: FitCtx;
-  session?: { data: readonly ExerciseSession[]; exIdx: number; fit?: SessionFit } | null;
+  session?: { data: ExerciseSession[]; exIdx: number; fit?: SessionFit } | null;
   now: number;
   /** 종목 이름을 화면에 보이는 말로 */
   name: (id: string) => string;
 }): CoachToday | undefined {
   const { session, ctx } = o;
   const t = session?.fit ? { pain: session.fit.pain, light: session.fit.light, mins: session.fit.mins } : o.today;
-  const base = session ? session.fit?.base ?? session.data.map((d) => ({ id: d.id, sets: d.sets.length })) : baseItems(o.ids, ctx.level);
-  if (!base.length) return undefined;
   const mins = session ? null : minsFor(o.ids, t.mins);
-  const leftSec = session ? (session.fit?.until != null ? Math.max(0, (session.fit.until - o.now) / 1000) : null) : mins != null ? mins * 60 : null;
-  const r = fitToday(base, session ? { ...ctx, done: doneCounts([...session.data]) } : ctx, { pain: t.pain, light: t.light, leftSec });
+  // 하는 중이면 다시 계산하지 않는다 — 화면에 보이는 그 목록을 말해야 한다
+  const r = session ? nowFit(session, ctx)
+    : fitToday(baseItems(o.ids, ctx.level), ctx, { pain: t.pain, light: t.light, leftSec: mins != null ? mins * 60 : null });
+  if (!r.items.length) return undefined;
+  const have = session?.fit?.until != null ? Math.max(0, Math.round((session.fit.until - o.now) / 60_000)) : null;
   const min = Math.max(1, Math.round(r.sec / 60));
   const prefs = ctx.restPrefs as Record<string, unknown> | undefined;
   const restOf = (id: string) => { const e = exById(id); return r.rest[id] ?? (e ? restFor(prefs as never, id, prescription(e, ctx.level).rest) : 0); };
   const cur = session?.data[session.exIdx];
   return {
     light: t.light,
-    ...(t.mins != null ? { mins: t.mins } : {}),
+    ...(!session && t.mins != null ? { mins: t.mins } : {}),
     ...(session ? {} : { est: min }),
-    ...(cur ? { doing: { name: o.name(cur.id), set: cur.sets.filter((x) => x.done).length, sets: cur.sets.length, left: min } } : {}),
+    ...(cur ? { doing: { name: o.name(cur.id), set: cur.sets.filter((x) => x.done).length, sets: cur.sets.length, left: min, ...(have != null ? { have } : {}) } } : {}),
     list: r.items.slice(0, 10).map((x) => o.name(x.id)),
     swaps: r.items.filter((x) => x.from).slice(0, 6).map((x) => ({ from: o.name(x.from!), to: o.name(x.id) })),
     drops: r.dropped.slice(0, 6).map((x) => o.name(x.id)),

@@ -5,6 +5,7 @@
  * 순수 함수 — Hermes 에서도 돌게 뒤돌아보기(lookbehind)는 쓰지 않는다.
  */
 import { JOINTS, type Joint } from '../data/joints';
+import { careDay } from './todayFit';
 
 export interface CoachAsk { pain: Joint[]; healed: Joint[]; mins: number | null; light: boolean }
 
@@ -90,3 +91,7 @@ export function askOf(text: string): CoachAsk | null {
   };
   return out.pain.length || out.healed.length || out.mins != null || out.light ? out : null;
 }
+
+/** 오늘 한 말에서만 — 며칠 전에 한 말(시각이 없는 옛 대화 포함)로는 오늘 운동을 바꾸자고 하지 않는다 */
+export const askToday = (text: string, at: number | undefined, now: number = Date.now()): CoachAsk | null =>
+  (at != null && careDay(at) === careDay(now) ? askOf(text) : null);

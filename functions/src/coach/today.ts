@@ -16,7 +16,8 @@ export interface Today {
   mins: number | null;
   /** 오늘 운동 예상 시간(분) */
   est: number | null;
-  doing: { name: string; set: number; sets: number; left: number | null } | null;
+  /** left = 남은 운동(분) · have = 회원이 정한 시각까지 남은 분(0 = 지났다) */
+  doing: { name: string; set: number; sets: number; left: number | null; have: number | null } | null;
   /** 앱이 오늘에 맞춰 둔 종목(순서대로) · 바꾼 짝 · 오늘만 뺀 종목 */
   list: string[];
   swaps: { from: string; to: string }[];
@@ -46,7 +47,7 @@ export function todayOf(raw: unknown): Today | null {
     light: r.light === true,
     mins: int(r.mins, 5, 180),
     est: int(r.est, 1, 240),
-    doing: name(d.name) && set != null && sets != null ? { name: name(d.name), set: Math.min(set, sets), sets, left: int(d.left, 0, 240) } : null,
+    doing: name(d.name) && set != null && sets != null ? { name: name(d.name), set: Math.min(set, sets), sets, left: int(d.left, 0, 240), have: int(d.have, 0, 300) } : null,
     list: (Array.isArray(r.list) ? r.list : []).slice(0, 10).map(name).filter(Boolean),
     swaps: (Array.isArray(r.swaps) ? r.swaps : []).slice(0, 6).map(rec).map((x) => ({ from: name(x.from), to: name(x.to) })).filter((x) => x.from && x.to),
     drops: (Array.isArray(r.drops) ? r.drops : []).slice(0, 6).map(name).filter(Boolean),
@@ -59,7 +60,7 @@ export function todayOf(raw: unknown): Today | null {
 /** <today> 블록의 줄 — 질문 종류마다 쓰는 것만(음식 질문에 운동 상태를 주면 상관없는 말을 엮는다, 12/24) */
 export function todayText(t: Today | null, intent: string): string[] {
   if (!t || (intent !== 'workout' && intent !== 'motivation')) return [];
-  const on = t.pain.length || t.light || t.mins != null || t.swaps.length || t.drops.length;
+  const on = t.pain.length || t.light || t.mins != null || t.doing?.have != null || t.swaps.length || t.drops.length;
   return [
     ...(t.pain.length ? [`아픈 곳: ${t.pain.join(' · ')} — 앱이 오늘 운동에서 이 부위에 힘이 많이 실리는 종목을 이미 다른 종목으로 바꿨다`] : []),
     ...(t.healed.length ? [`얼마 전까지 아팠다가 나은 곳: ${t.healed.join(' · ')}`] : []),
@@ -69,7 +70,7 @@ export function todayText(t: Today | null, intent: string): string[] {
     ...(t.drops.length ? [`오늘만 뺀 종목: ${t.drops.join(' · ')}`] : []),
     ...(t.list.length ? [`오늘 할 종목(앱이 오늘에 맞춰 둔 것): ${t.list.join(' · ')}`] : []),
     ...(t.est != null ? [`오늘 운동 예상 시간: 약 ${t.est}분`] : []),
-    ...(t.doing ? [`지금 운동 중: ${t.doing.name} ${t.doing.set}/${t.doing.sets}세트 끝냄${t.doing.left != null ? `, 남은 운동 약 ${t.doing.left}분` : ''}`] : []),
+    ...(t.doing ? [`지금 운동 중: ${t.doing.name} ${t.doing.set}/${t.doing.sets}세트 끝냄${t.doing.left != null ? `, 남은 운동 약 ${t.doing.left}분` : ''}${t.doing.have == null ? '' : t.doing.have > 0 ? `, 회원이 쓸 수 있는 시간은 ${t.doing.have}분 남음` : ', 회원이 정한 시간은 지남'}`] : []),
     ...(t.rest.length ? [`오늘 종목별 휴식: ${t.rest.map((x) => `${x.name} ${x.sec}초${x.mine ? '(회원이 맞춘 값)' : ''}`).join(' · ')}`] : []),
     ...(on ? [] : ["'운동 조절' 에서 아직 아무것도 고르지 않았다"]),
   ];
