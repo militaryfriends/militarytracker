@@ -64,6 +64,9 @@ const LINES: Record<number, string> = {
   14: '다시 서는 자리가 시작이다.',
 };
 
+/** 아픈 곳을 켜 둔 사람에게는 매운맛("핑계는 접수하지 않습니다")을 보내지 않는다 — 고른 설정은 그대로 두고 말만 순하게(12/25) */
+export const nudgeLevelFor = (level: NudgeLevel, hurt: boolean): NudgeLevel => (hurt && level === 'hot' ? 'mild' : level);
+
 /** 세기에 맞는 알림 6개(끔이면 빈 배열). dayName 을 주면 첫 알림에 오늘 할 운동 이름을 넣는다 */
 export function nudgePlan(level: NudgeLevel, dayName?: string): Nudge[] {
   if (level === 'off') return [];

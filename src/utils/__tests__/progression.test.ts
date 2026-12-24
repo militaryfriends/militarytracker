@@ -3,7 +3,8 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isSuggestOff, offerToday, repTarget, suggestNext, withOpenWeight, withSuggestOff, WEIGHT_STEP, stepFor, MAX_JUMP } from '../progression';
+import { readFileSync } from 'node:fs';
+import { isSuggestOff, offerToday, repTarget, suggestNext, withOpenWeight, withSuggestOff, WEIGHT_STEP, stepFor, MAX_JUMP, longGap } from '../progression';
 import { EX } from '../../data/exercises';
 import type { SetDetail, SetRecord } from '../../types';
 
@@ -162,4 +163,15 @@ test('12/21 독립 검수 — 가벼운 무게 · 머신 걸음 · 덜 한 날 �
   ];
   assert.deepEqual(withOpenWeight(today, 62.5, 60).map((x) => x.w), ['60', '62.5', '62.5', '55']);
   assert.deepEqual(withOpenWeight(today, 62.5).map((x) => x.w), ['60', '62.5', '62.5', '62.5']);
+});
+
+test('오래 쉬었다 온 종목 · 막 나은 곳에 힘이 실리는 종목에는 올리자고 하지 않는다', () => {
+  assert.equal(longGap('2026-12-04', '2026-12-25'), false); // 21일
+  assert.equal(longGap('2026-12-03', '2026-12-25'), true);
+  assert.equal(longGap('2026-12-25', '2026-12-25'), false);
+  assert.equal(longGap('2027-01-02', '2026-12-25'), false, '폰 시계를 되돌린 사람');
+  assert.equal(longGap('', '2026-12-25'), false);
+  // 화면이 세 가지를 다 본다
+  assert.match(readFileSync('src/components/SessionPlayer.tsx', 'utf8'),
+    /const calm = !!session\.fit\?\.light \|\| hurts\(cur\.id, healedOf\(care, careDay\(\)\)\) \|\| \(!!last && longGap\(last\.date, careDay\(\)\)\);\s+const showSug = !!sug && !calm/);
 });
