@@ -39,6 +39,7 @@ import { AccuracyMeter } from '../../src/components/onboard/StepBody';
 import { practiceLine, profileFromAnalysis } from '../../src/components/body/format';
 import { EmptyState, useSafeBack } from '../../src/components/ui';
 import { useScreenSize } from '../../src/ui/screenSize';
+import { goalCardWidth } from '../../src/utils/screenFit';
 import { t as tx } from '../../src/i18n';
 
 /** 이 몸을 만드는 도구 — 프리미엄 혜택 (서버 한도와 같은 값: 코치 하루 10회 = functions/src/quota.ts, 맥스는 30회) */
@@ -94,7 +95,8 @@ export default function ProjectsScreen() {
   const curCard: CardProject = targetOn ? target!.plan.card : (cards.find((p) => p.id === sel) ?? cards[0]);
   const selName = curCard.name;
   const splitName = splitLabel(a.input.env, a.input.days as 2 | 3 | 4 | 5 | 6, a.input.level as 1 | 2 | 3);
-  const colW = Math.floor((Math.min(width, 520) - 36 - 10) / 2);
+  // 폴드 펼침 · 태블릿은 4장을 한 줄에 — 두 칸으로 묶어 두면 오른쪽이 비고 뒤의 두 목표가 화면 아래로 내려갔다(12/24, screenFit.ts)
+  const colW = goalCardWidth(width);
   const running = !!project && project.analysisId === a.id && project.status === 'active';
   // 무료 체험은 앱의 스토어 결제창에서만(결제 수단 등록 뒤) — 웹에는 체험이 없다(2026-11-28 카드 없는 체험 닫음)
   const trial = TRIAL_DAYS > 0 && !sub.trialUsed && !pro && Platform.OS !== 'web';

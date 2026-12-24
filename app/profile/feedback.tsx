@@ -99,7 +99,7 @@ export default function FeedbackScreen() {
                 <PressableScale key={k.value} haptic="select" onPress={() => setKind(k.value)}
                   style={[s.kind, on && s.kindOn]} accessibilityRole="radio" accessibilityState={{ selected: on }}>
                   <Text style={[s.kindTxt, on && s.kindTxtOn]}>{k.label}</Text>
-                  <Text style={[s.kindHint, on && s.kindHintOn]} numberOfLines={1}>{k.hint}</Text>
+                  <Text style={[s.kindHint, on && s.kindHintOn]} numberOfLines={2}>{k.hint}</Text>
                 </PressableScale>
               );
             })}

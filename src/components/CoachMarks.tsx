@@ -105,7 +105,7 @@ export function OnceTip({ text, onClose }: { text: string; onClose: () => void }
     <Animated.View entering={FadeIn.duration(200)} style={s.tip}>
       <Ionicons name="bulb-outline" size={16} color={colors.ink} />
       <Text style={s.tipTxt}>{text}</Text>
-      <PressableScale onPress={() => { haptic.select(); onClose(); }} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('안내 닫기')}>
+      <PressableScale onPress={() => { haptic.select(); onClose(); }} hitSlop={15} accessibilityRole="button" accessibilityLabel={t('안내 닫기')}>
         <Ionicons name="close" size={18} color={colors.muted} />
       </PressableScale>
     </Animated.View>

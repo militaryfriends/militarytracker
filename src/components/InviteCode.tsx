@@ -154,7 +154,7 @@ export function TesterCard() {
           <Text style={s.testerBtnTxt}>의견 보내기</Text>
         </PressableScale>
       </View>
-      <PressableScale hitSlop={10} onPress={() => {
+      <PressableScale hitSlop={15} onPress={() => {
         haptic.select();
         setHidden(true);
         AsyncStorage.setItem(TESTER_HIDE_KEY, String(Date.now())).catch(() => {});

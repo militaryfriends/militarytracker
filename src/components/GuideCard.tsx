@@ -42,11 +42,11 @@ const s = themed(() => StyleSheet.create({
   },
   poster: { width: 104, height: 185, borderRadius: 14, backgroundColor: colors.panel2, overflow: 'hidden' },
   posterImg: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
-  info: { flex: 1, paddingVertical: 4 },
+  info: { flex: 1, minWidth: 0, paddingVertical: 4 },
   kicker: { fontSize: 12, fontWeight: '600', color: colors.muted },
   title: { fontSize: 18, fontWeight: '800', color: colors.ink, lineHeight: 24, marginTop: 6 },
   hook: { fontSize: 13, color: colors.mid, lineHeight: 19, marginTop: 6 },
   playRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
   play: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
-  playTxt: { fontSize: 13, fontWeight: '700', color: colors.ink },
+  playTxt: { flexShrink: 1, fontSize: 13, fontWeight: '700', color: colors.ink },
 }));

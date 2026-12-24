@@ -17,6 +17,8 @@ import { prescription, repsText } from '../../src/utils/prescription';
 import { repTarget } from '../../src/utils/progression';
 import { lastRecordOf, personalBest, e1rm, fmtSetDetail } from '../../src/utils/stats';
 import { PressableScale, PRESS_SCALE } from '../../src/ui';
+import { useScreenSize } from '../../src/ui/screenSize';
+import { heroWidth } from '../../src/utils/screenFit';
 import { t, tr } from '../../src/i18n';
 
 export default function ExerciseDetailScreen() {
@@ -30,6 +32,10 @@ export default function ExerciseDetailScreen() {
   const restPrefs = useRestPrefs();
   const stats = useAuthStore((s) => s.user?.stats);
   const hasVideo = !!useMediaEntry(String(exerciseId))?.video;
+  // 넓은 화면(폴드 펼침 · 태블릿)에서는 정사각 영상이 첫 화면을 다 차지해 세트 · 횟수가 안 보였다(12/24)
+  // — 넓은 화면에서만 화면 높이의 반까지, 가운데에. 보통 폰(키 작은 폰 포함)은 그대로 폭을 꽉 채운다(screenFit.ts)
+  const win = useScreenSize();
+  const heroW = heroWidth(win.width, win.height);
 
   const e = exById(String(exerciseId));
   if (!e) {
@@ -61,7 +67,7 @@ export default function ExerciseDetailScreen() {
           rounded={0}
           dim={0.2}
           badge={undefined}
-          style={s.hero}
+          style={heroW < win.width ? [s.hero, { width: heroW, alignSelf: 'center' }] : s.hero}
         />
 
         <View style={s.pad}>

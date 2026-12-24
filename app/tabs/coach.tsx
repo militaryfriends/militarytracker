@@ -51,6 +51,9 @@ const WELCOME: CoachMessage = {
   content: '안녕하세요, AI 코치입니다.\n"지금 뭐 먹어야 해?"처럼 물어보면 한 끼를 g 단위로 짜 드립니다. 루틴 조정 · 대체 운동도 물어보세요.',
 };
 
+/** 머리말 글자 버튼(활용법 · 말투 · 기억 · 지우기) — 높이 18dp 글자라 위아래로 넓힌다. 옆은 간격(16)의 반까지만: 겹치면 '기억'을 누르다 '지우기'가 눌린다 */
+const TOP_SLOP = { top: 15, bottom: 15, left: 8, right: 8 };
+
 export default function CoachScreen() {
   const mode = useThemeMode();
   const router = useRouter();
@@ -322,23 +325,23 @@ export default function CoachScreen() {
         meta={quotaLabel}
         right={(
           <View style={s.topRight}>
-            <PressableScale onPress={() => router.push('/profile/coach-guide')} hitSlop={10} accessibilityRole="button"
+            <PressableScale onPress={() => router.push('/profile/coach-guide')} hitSlop={TOP_SLOP} accessibilityRole="button"
               accessibilityLabel={t('AI 코치 활용법')}>
               <Text style={s.clearTxt}>활용법</Text>
             </PressableScale>
-            <PressableScale onPress={() => router.push('/profile/coach-tone' as never)} hitSlop={10} accessibilityRole="button"
+            <PressableScale onPress={() => router.push('/profile/coach-tone' as never)} hitSlop={TOP_SLOP} accessibilityRole="button"
               accessibilityLabel={t('코치 말투')}>
               <Text style={s.clearTxt}>말투</Text>
             </PressableScale>
             {canCoach ? (<>
             {/* 코치가 기억하는 것(12/14) — 대화에서 말한 아픈 곳 · 시간 · 못 먹는 음식 */}
-            <PressableScale onPress={() => router.push('/profile/coach-memory')} hitSlop={10} accessibilityRole="button"
+            <PressableScale onPress={() => router.push('/profile/coach-memory')} hitSlop={TOP_SLOP} accessibilityRole="button"
               accessibilityLabel={t('코치가 기억하는 것')}>
               <Text style={s.clearTxt}>기억</Text>
             </PressableScale>
             {/* 답을 기다리는 중에는 숨긴다 — 그때 지우면 질문은 사라지고 늦게 온 답만 홀로 남았다 */}
             {chat.length && !chatBusy ? (
-              <PressableScale onPress={confirmClear} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('대화 지우기')}>
+              <PressableScale onPress={confirmClear} hitSlop={TOP_SLOP} accessibilityRole="button" accessibilityLabel={t('대화 지우기')}>
                 <Text style={s.clearTxt}>지우기</Text>
               </PressableScale>
             ) : null}

@@ -94,9 +94,11 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
     <PressableScale onPress={() => router.push('/tabs/my')} accessibilityLabel={t('내 몸 자세히 보기')} style={s.avatar}>
       <AvatarView sex={now.sex} cell={now.cell} coord={now.coord} own bfPct={now.bfPct} width={avatarW}
         label={t('지금 내 몸, {kg}kg, 체지방 {pct1}%', { kg: kg(now.weightKg), pct1: pct1(now.bfPct) })} />
-      <View style={s.chip}>
-        <Text style={s.chipOn}>지금</Text>
-        <Text style={s.chipTxt}>{t('추정 · 정확도 {ACC}', { ACC: ACC[now.accuracy] })}</Text>
+      <View style={s.chipRow} pointerEvents="none">
+        <View style={s.chip}>
+          <Text style={s.chipOn} numberOfLines={1} maxFontSizeMultiplier={1.2}>지금</Text>
+          <Text style={s.chipTxt} numberOfLines={1} maxFontSizeMultiplier={1.2}>{t('추정 · 정확도 {ACC}', { ACC: ACC[now.accuracy] })}</Text>
+        </View>
       </View>
     </PressableScale>
   );
@@ -181,8 +183,10 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
 const s = themed(() => StyleSheet.create({
   wrap: { flexDirection: 'row', alignItems: 'flex-start', gap: 14, paddingHorizontal: 4, marginBottom: 14 },
   avatar: { paddingTop: 34 },
+  // 칩이 아바타 폭에 갇혀, 좁은 폰 · 큰 글자에서 글자가 테두리 밖으로 나갔다(12/24) — 넓은 줄에 얹어 글자만큼 늘어나게
+  chipRow: { position: 'absolute', left: 0, top: 0, width: 260, flexDirection: 'row' },
   chip: {
-    position: 'absolute', left: 0, top: 0, flexDirection: 'row', alignItems: 'center', gap: 6, height: 26, paddingHorizontal: 10,
+    flexDirection: 'row', alignItems: 'center', gap: 6, height: 26, paddingHorizontal: 10,
     borderRadius: 13, backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line2,
   },
   chipOn: { fontSize: 12, fontWeight: '700', color: colors.ink },

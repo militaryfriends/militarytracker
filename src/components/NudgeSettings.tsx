@@ -151,7 +151,7 @@ export function NudgeSettings() {
             accessibilityRole="button" accessibilityLabel={t('알림 미리 보기')}>
             <Text style={s.previewTxt}>알림 미리 보기</Text>
           </PressableScale>
-          <Text style={[s.subHint, { flex: 1, marginTop: 0 }]}>
+          <Text style={[s.subHint, { flexGrow: 1, flexShrink: 1, flexBasis: 170, marginTop: 0 }]}>
             {preview === 'ok' ? '5초 뒤에 알림이 와요. 홈 화면으로 나가서 기다려 보세요.'
               : preview === 'denied' ? '알림이 꺼져 있어요. 폰 설정 › 알림에서 밀리터리트래커를 켜 주세요.'
               : '실제로 어떻게 오는지 5초 뒤에 한 번 보내 드려요.'}
@@ -252,7 +252,7 @@ const s = themed(() => StyleSheet.create({
   permTitle: { fontSize: 14, fontWeight: '800', color: colors.ink },
   permBtn: { alignSelf: 'flex-start', minHeight: 44, paddingHorizontal: 16, borderRadius: 12, marginTop: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.ink },
   permBtnTxt: { fontSize: 13, fontWeight: '800', color: colors.bg },
-  previewRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 12 },
+  previewRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginTop: 12 },
   previewBtn: {
     minHeight: 44, paddingHorizontal: 14, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
     backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line,

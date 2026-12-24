@@ -295,7 +295,7 @@ const s = themed(() => StyleSheet.create({
 
   composer: { borderRadius: 22, padding: 12, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line2, marginBottom: 10 },
   slotRow: { flexDirection: 'row', gap: 6, marginBottom: 10 },
-  slotChip: { flex: 1, minHeight: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line },
+  slotChip: { flex: 1, minHeight: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line },
   slotOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   slotTxt: { fontSize: 12.5, fontWeight: '700', color: colors.mid },
   slotTxtOn: { color: colors.bg },
