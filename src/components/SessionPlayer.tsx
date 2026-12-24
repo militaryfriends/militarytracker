@@ -596,7 +596,7 @@ const SessionBody = memo(function SessionBody() {
   // 정한 시간보다 늦어지면 그 말만 — 누르면 남은 시간에 맞춘 목록이 떠 있다. 시간이 다 지났으면 '40분 안에'는 내린다
   const late = session.fit ? lateMin(session, fitCtx(profile, prefsOf(restByUser, ownerUid)), Date.now()) : 0;
   const tuned = late ? tx('{n}분 늦어요 · 줄이기', { n: late })
-    : session.fit ? todayWords({ ...session.fit, mins: timeLeft(session.fit, Date.now()) != null ? session.fit.mins : null }) : '';
+    : session.fit ? todayWords({ ...session.fit, mins: timeLeft(session.fit, Date.now()) != null ? session.fit.mins : null }, true) : '';
   // 맨몸 종목(푸시업 · 딥스 · 플랭크 …)은 무게 칸을 숨긴다 — 횟수만 적으면 된다(12/23). 중량을 달고 하면 '+ 중량 추가'로 연다.
   // 지난 기록이나 이번 세트에 무게가 있으면 처음부터 보인다
   const bwOnly = !!e && e.eq.length === 1 && e.eq[0] === 'bw';
