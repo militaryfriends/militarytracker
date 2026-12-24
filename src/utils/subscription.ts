@@ -41,6 +41,24 @@ export function isProSub(sub: Subscription | null | undefined, now = Date.now())
 export const subOverdue = (sub: Subscription | null | undefined, now = Date.now()): boolean =>
   !!sub && sub.tier === 'pro' && sub.status !== 'expired' && !!sub.expiresAt && !(Date.parse(sub.expiresAt) > now);
 
+/**
+ * 서버에 구독을 다시 물을 간격(ms). null 이면 물을 것이 없다.
+ *  · 기간이 지났는데 아직 정리되지 않았다 — 1분
+ *  · 끝난 스토어 구독 — 10분. 늦게 결제했거나 스토어에서 다시 구독한 사람이 잠긴 채로 있지 않게(서버도 10분마다 스토어에 묻는다)
+ *  · 살아 있는 스토어 구독(갱신 · 해지 · 환불 · 다른 기기에서 바꾼 것) — 6시간
+ */
+export function recheckEvery(sub: Subscription | null | undefined, now = Date.now()): number | null {
+  if (subOverdue(sub, now)) return 60_000;
+  if (!isStoreSub(sub)) return null;
+  return sub!.status === 'expired' ? 10 * 60_000 : 6 * 3_600_000;
+}
+
+/**
+ * 다른 스토어에서 산 구독인가(안드로이드에서 사고 아이폰으로 연 사람). 여기서 요금제를 올리면 바뀌는 것이 아니라
+ * 구독이 하나 더 생겨 두 스토어에서 돈이 나간다.
+ */
+export const fromOtherStore = (sub: Subscription | null | undefined, os: string): boolean => isStoreSub(sub) && sub!.source !== os;
+
 /** 형식이 깨진 expiresAt 에 쓰는 "이미 만료" 값 — fail-open 이 아니라 fail-closed */
 const EXPIRED_AT = '1970-01-01T00:00:00.000Z';
 
