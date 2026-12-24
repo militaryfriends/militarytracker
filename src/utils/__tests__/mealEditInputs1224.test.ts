@@ -50,5 +50,8 @@ test('적던 숫자가 빠지지 않는다 — 키보드가 내려가면 칸을 
   const src = readFileSync('src/components/meal/MealEditor.tsx', 'utf8');
   assert.match(src, /Keyboard\.addListener\('keyboardDidHide'/);
   assert.match(src, /if \(!Keyboard\.isVisible\(\)\) Keyboard\.dismiss\(\)/);
-  assert.match(src, /commitThen\(\(\) => onSave\(slotRef\.current, keepRef\.current/);
+  // 저장은 trySave 가 맡는다 — 적던 칸을 놓은 다음(commitThen) 최신 줄(keepRef)로
+  assert.match(src, /function trySave\(\) \{\s+commitThen\(\(\) => \{\s+const rows = keepRef\.current;/);
+  assert.match(src, /const go = \(\) => onSave\(slotRef\.current, rows\.map/);
+  assert.match(src, /onPress=\{trySave\}/);
 });

@@ -227,6 +227,10 @@ export interface MealEntryItem {
   x?: Partial<Record<string, number>>;
   /** x 중 공식 값이 아니라 어림한 성분의 열쇠들(12/24) */
   xe?: string[];
+  /** 서버가 붙이는 표시 — 저장하지 않는다(mealService cleanItems 가 뗀다). miss: 표에 없어 0kcal 로 돌려준 줄 */
+  miss?: boolean;
+  /** kept: 이름을 고쳤는데 표에 없어 옛 값을 그대로 둔 줄 */
+  kept?: boolean;
 }
 
 /** 먹은 것 기록(meals, 12/15) — 사진은 저장하지 않는다 */

@@ -2757,5 +2757,19 @@
  "다른 바코드 읽기": "Read another barcode",
  "바코드 읽기": "Read a barcode",
  "값이 다르면 이름으로 다시 찾기 · 직접 적기": "If the value is off, find by name again · enter it yourself",
-  "휴식 끝내기": "End rest"
+  "휴식 끝내기": "End rest",
+ "고친 내용을 버릴까요?": "Discard your changes?",
+ "닫으면 여기서 고친 양 · 칼로리가 사라져요.": "If you close, the amounts and calories you changed here are lost.",
+ "계속 고치기": "Keep editing",
+ "버리기": "Discard",
+ "한 번에 {n}개까지 기록돼요": "Up to {n} foods per entry",
+ "음식을 줄이거나 두 번에 나눠 기록해 주세요.": "Remove some foods or log them in two entries.",
+ "0kcal 음식이 {n}개 있어요": "{n} food(s) at 0 kcal",
+ "그대로 기록하면 그 음식은 오늘 합계에 안 잡혀요.": "If you log it as is, those foods won't count toward today's total.",
+ "칼로리 넣기": "Enter calories",
+ "그대로 기록": "Log as is",
+ "지금은 값을 불러오지 못했어요. 칼로리와 단백질을 직접 넣어 주세요.": "Couldn't load the values right now. Enter calories and protein yourself.",
+ "0kcal 음식 {n}개는 합계에 안 들어 있어요.": "{n} food(s) at 0 kcal are not in the total.",
+ "두 글자 이상 적어 주세요.": "Type at least two characters.",
+ "예: 김치찌개, 계란 2개": "e.g. kimchi stew, 2 eggs"
 }

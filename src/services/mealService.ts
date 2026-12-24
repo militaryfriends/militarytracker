@@ -109,16 +109,24 @@ export async function relookupItems(items: MealEntryItem[]): Promise<PhotoResult
  * 서버에 닿지 않거나(오프라인 · 옛 서버) 표에 없는 이름은 0kcal 줄로 돌려준다 — 확인 카드에서 칼로리를 직접 넣는다.
  */
 export async function lookupText(names: string[]): Promise<MealEntryItem[]> {
+  return (await lookupTextResult(names)).items;
+}
+
+/**
+ * lookupText 와 같되 서버에서 값을 못 불러왔는지(failed)를 같이 알려 준다(12/24) — 확인 카드가
+ * '식품표에 없는 음식'과 '지금은 못 불러옴'을 가려 안내한다(전에는 연결이 끊겨도 '식품표에 없는 음식이에요'였다).
+ */
+export async function lookupTextResult(names: string[]): Promise<{ items: MealEntryItem[]; failed: boolean }> {
   const list = names.map((n) => n.trim()).filter(Boolean).slice(0, 12);
-  if (!list.length) return [];
+  if (!list.length) return { items: [], failed: false };
   const blank = (n: string): MealEntryItem => ({ n: n.slice(0, 40), q: 100, u: 'g', kcal: 0, p: 0, k1: 0, p1: 0, approx: true, sure: 'low' });
   try {
     const call = httpsCallable(functions, 'aiCoach', { timeout: 15_000 });
     const res = await call({ mealText: list });
     const items = cleanResult((res.data as { photo?: unknown })?.photo).items;
-    return items.length ? items : list.map(blank);
+    return { items: items.length ? items : list.map(blank), failed: false };
   } catch {
-    return list.map(blank);
+    return { items: list.map(blank), failed: true };
   }
 }
 

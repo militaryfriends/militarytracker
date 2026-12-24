@@ -108,7 +108,8 @@ export default function DietScreen() {
       // 이 기기의 기록 · 지우기는 스토어에 바로 들어가 있다. 다른 기기의 것은 5분 뒤 · 날짜가 바뀐 뒤 읽을 때,
       // 또는 당겨서 새로고침(force)했을 때 맞춰진다(utils/mealRefetch.ts)
       if (!shouldRefetch(st.syncMarks.mealsAt, Date.now(), { sameAccount: st.ownerUid === uid, force })) return 'skipped';
-      const ms = await syncMeals(uid, st.meals, 60, pendingMealMarks(uid));
+      // 날짜는 30일 전까지 넘길 수 있다 — 하루 8건까지 그 범위가 다 들어오게 240건(전에는 60건이라 기록이 많으면 지난 날이 '기록 없음'으로 보였다, 12/24)
+      const ms = await syncMeals(uid, st.meals, 240, pendingMealMarks(uid));
       // 읽지 못했으면(null) 마지막 읽은 시각을 갱신하지 않는다 — 다음에 탭을 열 때 다시 읽는다
       if (!ms) return 'failed';
       // 답이 오기 전에 화면을 떠났으면 버린다(마지막 읽은 시각도 그대로 — 다음에 다시 읽는다)
