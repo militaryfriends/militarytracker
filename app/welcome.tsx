@@ -8,12 +8,13 @@
  *    같은 자리 · 같은 크기, src/components/intro/endScene.tsx)을 그대로 뒤에 깔고 글자 → 아래 버튼만 올라온다(ENTER_MS).
  *    사람은 바뀌지 않는다(12/17 대표 '그 사람 그대로'). 장을 넘기면 사진도 장과 함께 밀려 나간다. 폭이 넓은 화면(태블릿 · 웹)은 예전처럼 3D.
  *    사진 아래쪽(발)은 바탕으로 풀어 준다 — 장 점과 안내 칩이 다리 · 발 위에 겹쳐 보였다(12/25 가상 폰 녹화).
+ *    위쪽 머리가 설명 글에 닿는 폰(위 여백이 큰 아이폰 · 세로가 짧은 폰)에서는 닿는 만큼 사진을 내린다.
  *  · 아래: 사실만 적은 칩 · [Apple로 계속하기] [Google로 계속하기](1.1.3 빌드부터 · 설정이 있을 때만) · 이메일로 시작하기 ·
  *    이미 계정이 있어요 · 가입 없이 둘러보기(애플 5.1.1(v)).
  * 테마와 상관없이 항상 다크. 스플래시를 이어받는다(첫 화면이면 여기서 걷는다).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
+import { Platform, Pressable, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,7 +30,7 @@ import { SocialButtons, useSocialSupport } from '../src/components/auth/SocialBu
 import { FONT, PressableScale, haptic } from '../src/ui';
 import { LANG_NAME, t, useLang } from '../src/i18n';
 import { useIntroStore } from '../src/stores/introStore';
-import { IntroEndScene } from '../src/components/intro/endScene';
+import { IntroEndScene, headTopY } from '../src/components/intro/endScene';
 import { introVersion } from '../src/components/intro/timeline';
 import { phaseNutrition } from '../src/utils/projection';
 
@@ -40,8 +41,13 @@ const AUTO_MS = 4000;
 const ENTER_MS = 1000;
 /** 이어 들어왔을 때 저절로 넘기기를 늦게 시작한다 — 고른 몸을 잠깐 더 보여 준다(첫 넘김 ≈ 5.5초) */
 const FIRST_HOLD_MS = 500;
-/** 1장 사진이 바탕으로 풀리는 높이 — 점 줄 바로 위에서 다 가려진다 */
+/** 이어 받은 사진이 물러나는 폭(10%)과 그 기준 높이(발) */
+const BACK = 0.1;
+const FOOT = 0.84;
+/** 1장 사진이 바탕으로 풀리는 높이 — 점 줄 바로 위에서 다 가려진다. 낮은 폰은 보이는 몸의 1/3 남짓만 */
 const FADE_H = 130;
+/** 설명 글과 머리 사이 */
+const HEAD_GAP = 8;
 
 /** 0~1 사이 구간 a~b 를 0~1 로 */
 function seg(v: number, a: number, b: number): number {
@@ -74,9 +80,9 @@ export default function WelcomeScreen() {
   const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
   // 가로 넘김 안의 장은 높이가 저절로 늘지 않는다 — 넘김 칸 높이를 재서 장마다 준다(그림이 가운데에 오게)
-  const [pagerH, setPagerH] = useState(0);
-  // 넘김 칸의 아래끝(= 점 줄 윗선) — 1장 사진을 여기까지 바탕으로 푼다
-  const [pagerEnd, setPagerEnd] = useState(0);
+  const [pager, setPager] = useState({ y: 0, h: 0 });
+  // 1장 글(제목 · 설명)이 끝나는 자리 — 넘김 칸 안에서
+  const [textH, setTextH] = useState(0);
   const paused = useRef(!!reduce);
   const ref = useRef<ScrollViewInstance>(null);
   // 인트로에서 이어 들어왔는지 — 들어오는 장면(enter 0 → 1)
@@ -93,7 +99,15 @@ export default function WelcomeScreen() {
   const onScroll = useAnimatedScrollHandler((e) => { scrollX.value = e.contentOffset.x; });
   const sScene = useAnimatedStyle(() => ({ transform: [{ translateX: -scrollX.value }] }));
   // 이어 받은 뒤 사진이 발을 기준으로 조금(10%) 물러난다 — 위쪽 제목 · 설명이 사진 속 '2027' 숫자와 겹치지 않게
-  const sBack = useAnimatedStyle(() => ({ transform: [{ scale: 1 - 0.1 * seg(enter.value, 0, 1) }] }));
+  const pagerEnd = pager.y + pager.h; // = 점 줄 윗선
+  const textEnd = pager.y + textH;
+  const head = photo && size && textH ? FOOT * size.h - (FOOT * size.h - headTopY(size.h, insets.bottom, ver, !!reduce)) * (1 - BACK) : 0;
+  const down = head ? Math.max(0, Math.round(textEnd + HEAD_GAP - head)) : 0;
+  const fadeH = Math.round(Math.min(FADE_H, Math.max(60, (pagerEnd - textEnd) * 0.35)));
+  const sBack = useAnimatedStyle(() => {
+    const p = seg(enter.value, 0, 1);
+    return { transform: [{ translateY: down * p }, { scale: 1 - BACK * p }] };
+  });
   const [autoOn, setAutoOn] = useState(!fromIntro);
   useEffect(() => {
     if (!fromIntro) return;
@@ -160,12 +174,12 @@ export default function WelcomeScreen() {
       {/* 인트로가 끝난 장면 — 같은 사진을 같은 자리에. 1장과 함께 밀려 나간다 */}
       {photo && introSex && size ? (
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, sScene]}>
-          <Animated.View style={[StyleSheet.absoluteFill, { transformOrigin: `${introSex === 'female' ? '100%' : '0%'} 84%` }, sBack]}>
+          <Animated.View style={[StyleSheet.absoluteFill, { transformOrigin: `${introSex === 'female' ? '100%' : '0%'} ${FOOT * 100}%` }, sBack]}>
             <IntroEndScene sex={introSex} ver={ver} w={size.w} h={size.h} bottomInset={insets.bottom} reduce={!!reduce} />
           </Animated.View>
-          {pagerEnd > FADE_H ? (
-            <Animated.View style={[s.sceneFade, { top: pagerEnd - FADE_H }, sFade]}>
-              <LinearGradient colors={[`${D.bg}00`, `${D.bg}99`, D.bg]} locations={[0, 0.6, 1]} style={{ height: FADE_H }} />
+          {pager.h ? (
+            <Animated.View style={[s.sceneFade, { top: pagerEnd - fadeH }, sFade]}>
+              <LinearGradient colors={[`${D.bg}00`, `${D.bg}99`, D.bg]} locations={[0, 0.6, 1]} style={{ height: fadeH }} />
               <View style={{ flex: 1, backgroundColor: D.bg }} />
             </Animated.View>
           ) : null}
@@ -192,15 +206,14 @@ export default function WelcomeScreen() {
         onMomentumScrollEnd={onEnd}
         style={s.pager}
         onLayout={(e) => {
-          const { y, height } = e.nativeEvent.layout;
-          setPagerH(height);
-          setPagerEnd(y + height);
+          const { y, height: h } = e.nativeEvent.layout;
+          setPager((p) => (p.y === y && p.h === h ? p : { y, h }));
         }}
         contentContainerStyle={{ alignItems: 'stretch' }}
       >
         {slides.map((sl, i) => (
-          <View key={i} style={[s.slide, { width: W }, pagerH ? { height: pagerH } : null]}>
-            <Rise enter={enter} on={i === 0}>
+          <View key={i} style={[s.slide, { width: W }, pager.h ? { height: pager.h } : null]}>
+            <Rise enter={enter} on={i === 0} onLayout={i ? undefined : (e) => setTextH(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
               <Text style={[s.title, W < 340 && s.titleSmall]} maxFontSizeMultiplier={1.2} accessibilityRole="header">{sl.title}</Text>
               <Text style={s.sub} maxFontSizeMultiplier={1.3}>{sl.sub}</Text>
             </Rise>
@@ -254,13 +267,13 @@ function ArtBox({ children }: { children: (h: number) => React.ReactNode }) {
 }
 
 /** 첫 장 글자 — 인트로에서 넘어오면 몸이 물러난 뒤 올라온다 */
-function Rise({ enter, on, children }: { enter: SharedValue<number>; on: boolean; children: React.ReactNode }) {
+function Rise({ enter, on, onLayout, children }: { enter: SharedValue<number>; on: boolean; onLayout?: (e: LayoutChangeEvent) => void; children: React.ReactNode }) {
   const st = useAnimatedStyle(() => {
     if (!on) return {};
     const p = seg(enter.value, 0.15, 0.7);
     return { opacity: p, transform: [{ translateY: 16 * (1 - p) }] };
   });
-  return <Animated.View style={st}>{children}</Animated.View>;
+  return <Animated.View style={st} onLayout={onLayout}>{children}</Animated.View>;
 }
 
 // ─── 슬라이드 그림 — 실제 화면을 줄인 예시 ──────────────────────────────

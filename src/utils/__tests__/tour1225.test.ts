@@ -299,8 +299,9 @@ test('시작 화면: 그림은 글 아래에 실제로 남은 높이를 재서 �
 test('시작 화면: 끝 장과 첫 장도 이웃이다 — 처음으로 돌아갈 때 끝 장의 카드가 먼저 사라지지 않게', () => {
   const src = read('app/welcome.tsx');
   assert.match(src, /return Math\.min\(d, total - d\) <= 1;/);
-  // 1장 사진의 발 위에 점 · 안내 칩이 겹치지 않게 아래를 바탕으로 푼다
-  assert.match(src, /top: pagerEnd - FADE_H/);
+  // 1장 사진의 발 위에 점 · 안내 칩이 겹치지 않게 아래를 바탕으로 푼다. 머리가 설명 글에 닿는 폰에서는 닿는 만큼 내린다
+  assert.match(src, /top: pagerEnd - fadeH/);
+  assert.match(src, /translateY: down \* p/);
 });
 
 test('시작 화면 2장: 예시 숫자는 앱의 계산식이 내는 값 그대로 — 손으로 적지 않는다', () => {
