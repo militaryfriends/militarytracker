@@ -36,6 +36,8 @@ export function bmiOf(p: Pick<UserProfile, 'height' | 'weight'>): number | null 
  * 프로젝트를 벌크업으로 바꿨는데 내 정보에 예전 감량 방식이 남아 있으면 유산소를 권하지 않는다(반대도 같다).
  */
 export function cardioStrategy(p: UserProfile, project?: BodyProject | null): Strategy | undefined {
+  // 체크인에서 목표 몸에 닿았으면 감량은 끝났다 — 식단이 '고정'으로 바뀌는 것과 같은 기준(12/24)
+  if (project && project.status === 'active' && project.reachedAt) return undefined;
   if (project && project.status === 'active' && project.strategy) return project.strategy;
   const st: Strategy | undefined = p.strategy ?? (p.goal === 'cut' ? 'cut' : undefined);
   return st === 'cut_fast' && youngForFastCut(Number(p.age)) ? 'cut' : st;

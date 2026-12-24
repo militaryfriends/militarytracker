@@ -38,6 +38,7 @@ import { STATUS_TEXT, TOO_FAST_TEXT, checkinStatus, expectedPoint, progressPct }
 import { calcBodyStats, checkInbodyDate, parseNum, trendWeight, validateBodyFat, validateField, validateSmm, validateWaist, weightJump } from '../../src/utils/body';
 import { stableDocId } from '../../src/utils/merge';
 import { fetchActiveProject, fetchCheckins, fetchReport, saveCheckin } from '../../src/services/bodyService';
+import { nutritionPoint } from '../../src/utils/reach';
 import { localDate, saveWeight } from '../../src/services/workoutService';
 import { requestCheckinReport, SubscriptionRequired } from '../../src/services/aiService';
 import { claimReward, fetchReward, rewardLabel, type RewardStatus } from '../../src/services/reward';
@@ -110,11 +111,13 @@ export default function CheckinScreen() {
   }, [user, project, setCheckins]);
 
   const now = useMemo(() => (project ? projectNow(project, checkins, weights) : null), [project, checkins, weights]);
-  // 목표 몸에 닿았고 계획이 '고정' 구간이면 그 칼로리 — 홈 · 식단 탭과 같은 계산(calcBodyStats, 엔진 값)
+  // 목표 몸에 닿았고 식단이 '고정'으로 바뀌었으면 그 칼로리 — 홈 · 식단 탭과 같은 계산(calcBodyStats, 엔진 값).
+  // 바뀌는 때: 계획이 고정 구간이거나, 서버가 이 체크인을 도착으로 판정했을 때(project.reachedAt, 12/24)
   const keepKcal = useMemo(() => {
-    if (!project || project.status !== 'active' || !now?.reached || now.nextReady) return null;
+    if (!project || project.status !== 'active' || !now?.reached) return null;
+    if (now.nextReady && !project.reachedAt) return null;
     const m = Math.floor((Date.now() - Date.parse(project.startedAt)) / (30.44 * 86_400_000));
-    if (expectedPoint(project.track, project.trackOffset, m).phase !== 'keep') return null;
+    if (nutritionPoint(project, m).phase !== 'keep') return null;
     return calcBodyStats(profile, weights, project)?.kcal ?? null;
   }, [project, now, profile, weights]);
   const lastReportId = now?.latest?.reportId ?? null;
@@ -262,7 +265,8 @@ export default function CheckinScreen() {
         reached, arrived: reached && !goalReached(project, now.prevComp, !!now.latest?.inbody),
       });
       haptic.success();
-      if (r.recalculated) fetchActiveProject(user.uid).then((p) => p && setProject(p)).catch(() => {});
+      // 서버가 판정하며 프로젝트를 바꿨을 수 있다(재계산한 트랙 · 도착 표시 reachedAt) — 판정을 받으면 다시 받는다(읽기 1건)
+      fetchActiveProject(user.uid).then((p) => p && setProject(p)).catch(() => {});
     } catch (e) {
       if (e instanceof SubscriptionRequired) {
         router.push('/subscribe?f=body_project');

@@ -23,6 +23,7 @@ const SOURCES = [
   'src/utils/bodyAnalysis.ts',
   'src/data/archetypes.ts',
   'src/utils/allergy.ts',
+  'src/utils/reach.ts',
 ];
 
 const byAbs = new Map(SOURCES.map((s) => [resolve(ROOT, s).replace(/\.ts$/, ''), basename(s, '.ts')]));
