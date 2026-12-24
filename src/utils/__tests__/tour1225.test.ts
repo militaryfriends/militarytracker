@@ -4,7 +4,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BUBBLE_GAP, TOUR, lastResort, maskPath, pickView, placeBubble, readMs, scrollFor, type Area, type Box, type TourView } from '../tour';
+import { anyPopup, popupUp } from '../../stores/popupStore';
+import { spotBook } from '../spotBook';
+import { BUBBLE_GAP, TOUR, lastResort, maskPath, pickView, placeBubble, readMs, scrollFor, tourEnds, type Area, type Box, type TourView } from '../tour';
 
 const read = (p: string) => readFileSync(p, 'utf8');
 const pick = (i: number, ...marks: string[]) => pickView(TOUR[i], (m) => marks.includes(m));
@@ -54,7 +56,7 @@ const AREA: Area = { top: 32, bottom: 540 };
 const at = (y: number, h: number): Box => ({ x: 16, y, w: 288, h });
 /** 내린 다음 화면에 보이는 모양 */
 const after = (b: Box, bubble: number, keep?: 'start' | 'end') => {
-  const d = scrollFor(b, bubble, AREA, keep);
+  const d = scrollFor(b, bubble, AREA, { keep });
   return { d, ...placeBubble({ ...b, y: b.y - d }, bubble, AREA) };
 };
 
@@ -105,6 +107,78 @@ test('막: 구멍마다 둥근 네모 하나', () => {
   assert.equal((d.match(/A/g) ?? []).length, 8);
   // 모서리는 반지름의 반을 넘지 않는다
   assert.match(d, /A20 20/);
+});
+
+// ── 12/25 코드 검수에서 나온 것 ──
+
+test('탭 화면이 두 벌 쌓였을 때: 자리는 벌마다 따로, 위 벌이 사라져도 아래 벌 자리는 남는다', () => {
+  const log: string[] = [];
+  const book = spotBook<string>((key, on) => log.push(`${on ? '+' : '-'}${key}`));
+  assert.equal(book.ref(1, 'tabbar'), book.ref(1, 'tabbar'), '다시 그릴 때마다 새 함수면 자리가 깜빡인다');
+  const lower = book.ref(1, 'tabbar')('아래');
+  // 위 벌의 화면이 아직 안 그려졌으면 가려진 벌 것을 대신 주지 않는다
+  assert.equal(book.get(2, 'tabbar'), undefined);
+  const upper = book.ref(2, 'tabbar')('위');
+  assert.deepEqual([book.get(1, 'tabbar'), book.get(2, 'tabbar')], ['아래', '위']);
+  upper?.();
+  assert.deepEqual([book.get(1, 'tabbar'), book.get(2, 'tabbar')], ['아래', undefined]);
+  // 새것이 붙은 뒤 옛것이 떨어진다 — 새것은 남는다
+  book.ref(1, 'tabbar')('새로');
+  lower?.();
+  assert.equal(book.get(1, 'tabbar'), '새로');
+  assert.deepEqual(log, ['+1/tabbar', '+2/tabbar', '-2/tabbar', '+1/tabbar']);
+});
+
+test('탭 화면이 두 벌 쌓였을 때: 보이는 벌의 둘러보기만 시작하고 그린다', () => {
+  const tour = read('src/components/AppTour.tsx');
+  assert.match(tour, /const mine = useGuideStore\(\(s\) => s\.layer === scope\);/);
+  assert.match(tour, /const go = mine && due && ready/);
+  assert.match(tour, /return run && mine \? <Tour /);
+  const layout = read('app/tabs/_layout.tsx');
+  assert.match(layout, /useFocusEffect\(useCallback\(\(\) => \{ setGuideLayer\(scope\); \}, \[scope\]\)\);/);
+  const [open, tabs, over, close] = ['<GuideScope.Provider value={scope}>', '</Tabs>', '<AppTour ', '</GuideScope.Provider>'].map((x) => layout.indexOf(x));
+  assert.ok(open > 0 && tabs > open && over > tabs && close > over);
+});
+
+test('탭 바처럼 화면에 고정된 자리는 내려서 찾지 않고, 어떻게 끝나든 보던 화면은 맨 위로', () => {
+  const bar: Box = { x: 14, y: 552, w: 292, h: 62 };
+  // 표시가 없으면 내리려 든다 — 탭 바는 안 움직이니 뒤의 오늘 화면만 밀려 있었다
+  assert.ok(scrollFor(bar, 160, AREA) > 0);
+  assert.equal(scrollFor(bar, 160, AREA, { fixed: true }), 0);
+  assert.deepEqual(views.filter((v) => v.fixed).map((v) => v.mark), ['tabbar']);
+  assert.match(read('src/components/AppTour.tsx'),
+    /const finish = useCallback\(\(done: boolean\) => \{\s*scrollTab\(scope, TOUR\[atRef\.current\.i\]\.tab, 0, true\);\s*endTour\(done\);/);
+});
+
+test('저절로 뜨는 창: 겹쳐 떠도 · 두 번 닫혀도 맞게 세고, 떠 있으면 시작하지 않고 시계를 멈춘다', () => {
+  assert.equal(anyPopup(), false);
+  const [a, b] = [popupUp(), popupUp()];
+  a();
+  a();
+  assert.equal(anyPopup(), true);
+  b();
+  assert.equal(anyPopup(), false);
+  const tour = read('src/components/AppTour.tsx');
+  assert.match(tour, /const go = [^;]*&& !popup /);
+  assert.match(tour, /hold=\{locked \|\| typing \|\| popup\}/);
+  // 생체 로그인 안내 · 대기자 명단은 showAlert — 앱 안 창과 시스템 창 두 길 다 센다. 스토어 새 버전은 직접 그린 창
+  assert.match(read('src/components/AlertHost.tsx'), /usePopup\(queue\.length > 0\);/);
+  assert.match(read('src/utils/alert.ts'), /const down = popupUp\(\);[\s\S]*Alert\.alert\([^\n]*down\(\);/);
+  assert.match(read('src/components/StoreUpdate.native.tsx'), /usePopup\(visible\);/);
+});
+
+test('저절로 끝나는 때: 마지막 장의 버튼으로 떠나면 끝난 것, 앞 장에서 다른 화면이 뜨면 멈췄다 이어서', () => {
+  const end = { tab: 'home', lit: true, last: true, busy: false } as const;
+  assert.equal(tourEnds({ ...end, path: '/tabs/home' }), null);
+  assert.equal(tourEnds({ ...end, path: '/routine' }), 'done', "'루틴 선택하기'");
+  assert.equal(tourEnds({ ...end, path: '/tabs/home', busy: true }), 'done', "'시작'");
+  // 설정에서 '다시 보기'를 누른 직후 — 아직 밝히기 전이라 설정이 위에 있어도 끝이 아니다
+  assert.equal(tourEnds({ ...end, lit: false, last: false, path: '/profile/settings' }), null);
+  const mid = { tab: 'plan', lit: true, last: false, busy: false } as const;
+  assert.equal(tourEnds({ ...mid, path: '/tabs/plan' }), null);
+  assert.equal(tourEnds({ ...mid, path: '/meal' }), null);
+  assert.equal(tourEnds({ ...mid, path: '/tabs/my' }), 'skip', '알림을 눌러 다른 탭이 열렸다');
+  assert.equal(tourEnds({ ...mid, lit: false, path: '/tabs/home' }), null, '옮기는 중');
 });
 
 // ── 코드 모양 ──
@@ -164,7 +238,7 @@ test('글이 따옴표로 부르는 버튼은 화면 글자 그대로 있고, �
 
 test('탭 수는 화면에서 센다 — 관리자 계정은 여섯 개라 글에 못 박지 않는다', () => {
   assert.match(TOUR[0].views[0].title, /\{n\}개/);
-  assert.match(read('src/components/AppTour.tsx'), /k\.startsWith\('tab-'\)/);
+  assert.match(read('src/components/AppTour.tsx'), /k\.startsWith\(spotKey\(scope, 'tab-'\)\)/);
 });
 
 test('시작 화면: 3장은 진짜 벤치프레스 영상, 5장은 글로 적기 — 빈 상자에 그림만 둔 장이 없다', () => {

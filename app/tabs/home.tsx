@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { useEffect, useRef, useState } from 'react';
 import { ScreenTip } from '../../src/components/ScreenTip';
-import { guideSpot, useGuideScroll, useGuideStore } from '../../src/stores/guideStore';
+import { useGuideScroll, useGuideSpots, useGuideStore } from '../../src/stores/guideStore';
 import { Text } from '../../src/components/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -45,6 +45,7 @@ export default function HomeScreen() {
   const router = useRouter();
   const scrollRef = useRef<ScrollViewInstance>(null);
   useGuideScroll('home', scrollRef);
+  const guideSpot = useGuideSpots();
   // 화면 둘러보기 중에는 손으로 내리지 않게 — 마지막 단계에서 밝힌 '오늘 할 일'은 누를 수 있어, 밀면 밝힌 자리와 어긋난다
   const touring = useGuideStore((s) => s.tour > 0);
   const plan = useAppStore((s) => s.plan);

@@ -1,6 +1,6 @@
 import { avatar3DError, avatar3DTiming } from '../../src/components/body/avatar3d/Avatar3D';
 import { ScreenTip } from '../../src/components/ScreenTip';
-import { guideSpot, useGuideScroll } from '../../src/stores/guideStore';
+import { useGuideScroll, useGuideSpots } from '../../src/stores/guideStore';
 import { videoTiming } from '../../src/components/ExerciseMedia';
 import { RemeasureNote } from '../../src/components/body/RemeasureNote';
 import { useEffect, useRef, useState } from 'react';
@@ -49,6 +49,7 @@ export default function MyScreen() {
   // MY 맨 위 '체중 기록' 버튼 → 아래 체중 칸으로
   const scrollRef = useRef<ScrollViewInstance>(null);
   useGuideScroll('my', scrollRef);
+  const guideSpot = useGuideSpots();
   const weightY = useRef(0);
   const weightRef = useRef<TextInputInstance>(null);
   const goWeigh = () => {

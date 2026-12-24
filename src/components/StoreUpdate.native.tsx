@@ -15,6 +15,7 @@ import { Text } from './Text';
 import { db } from '../services/firebase';
 import { APP_CONFIG_PATH } from '../services/appConfig';
 import { useAppStore } from '../stores/appStore';
+import { usePopup } from '../stores/popupStore';
 import { STORE_LINKS } from '../config/storeLinks';
 import { cmpVersion } from '../utils/version';
 import { PressableScale } from '../ui';
@@ -59,6 +60,7 @@ export function StoreUpdate() {
 
   const outdated = !!latest && !!current && cmpVersion(latest, current) > 0;
   const visible = outdated && !inSession && (force || !snoozed);
+  usePopup(visible);
 
   return (
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={() => { if (!force) setSnoozed(true); }}>

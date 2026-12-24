@@ -2,14 +2,17 @@
  * 첫 사용 안내 — 이 기기에서 무엇을 봤는지 · 화면 둘러보기(src/components/AppTour.tsx)가 켜졌는지 · 비출 자리.
  *  · 본 안내는 기기에 기억한다(AsyncStorage 'mt-guide-v1').
  *  · '건너뛰기'를 누르면 그 날은 안내를 더 띄우지 않는다(연달아 뜨면 괴롭다). 다음 날부터 화면마다 한 줄 팁(ScreenTip)이 뜬다.
- *  · 비출 자리: 화면이 <View ref={guideSpot('id')} collapsable={false}> 로 달아 둔다. 자리를 재는 건 비출 때마다(measureSpot) —
- *    예전(12/16)엔 onLayout 때 재 둔 값을 써서 스크롤하면 낡았다.
+ *  · 비출 자리: 화면이 const guideSpot = useGuideSpots(); … <View ref={guideSpot('id')} collapsable={false}> 로 달아 둔다.
+ *    자리를 재는 건 비출 때마다(measureSpot) — 예전(12/16)엔 onLayout 때 재 둔 값을 써서 스크롤하면 낡았다.
+ *  · 탭 화면은 두 벌 쌓일 수 있다(로그인을 다시 했을 때 · 루틴 화면에서 '/tabs/home' 으로 갈아탔을 때 …). 자리 · 스크롤은 벌마다 따로 적고
+ *    (GuideScope), 둘러보기는 보이는 벌(layer) 하나에서만 돈다 — 가려진 벌이 '다른 탭이 열렸다'며 끝내 버리던 것(12/25 검수).
  */
-import { useEffect, type RefObject } from 'react';
+import { createContext, useContext, useEffect, type RefObject } from 'react';
 import type { ScrollViewInstance, ViewInstance } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { localDate } from '../services/workoutService';
+import { spotBook, spotKey } from '../utils/spotBook';
 import type { Box, TourTab } from '../utils/tour';
 
 const KEY = 'mt-guide-v1';
@@ -21,13 +24,15 @@ interface GuideState {
   seen: GuideKey[];
   /** 건너뛴 날(YYYY-MM-DD) — 그 날은 더 띄우지 않는다 */
   skipDay: string | null;
-  /** 지금 그려져 있는 자리 */
+  /** 지금 그려져 있는 자리 — 열쇠는 spotKey(벌, id) */
   spots: Record<string, true>;
+  /** 지금 보이는(다른 화면이 위에 있으면 마지막으로 보인) 탭 화면 벌 */
+  layer: number;
   /** 화면 둘러보기 — 0 이면 꺼짐. 시작할 때마다 다른 수(처음부터 새로 그린다) */
   tour: number;
 }
 
-export const useGuideStore = create<GuideState>(() => ({ restored: false, seen: [], skipDay: null, spots: {}, tour: 0 }));
+export const useGuideStore = create<GuideState>(() => ({ restored: false, seen: [], skipDay: null, spots: {}, layer: 0, tour: 0 }));
 
 function save() {
   const { seen, skipDay } = useGuideStore.getState();
@@ -81,36 +86,29 @@ export function endTour(done: boolean): void {
   else see(['home'], localDate(new Date()));
 }
 
-const nodes = new Map<string, ViewInstance>();
-const refs = new Map<string, (v: ViewInstance | null) => (() => void) | undefined>();
+/** 탭 화면 벌 번호 — 탭 레이아웃(app/tabs/_layout.tsx)이 벌마다 하나씩 준다 */
+export const GuideScope = createContext(0);
+let scopes = 0;
+export const newGuideScope = (): number => { scopes += 1; return scopes; };
 
-/** 비출 자리 달기 — <View ref={guideSpot('id')} collapsable={false}>. id 마다 늘 같은 함수라 다시 그려도 떼었다 붙이지 않는다 */
-export function guideSpot(id: string) {
-  let fn = refs.get(id);
-  if (!fn) {
-    fn = (v) => {
-      if (!v) return undefined;
-      nodes.set(id, v);
-      flag(id, true);
-      return () => {
-        // 같은 자리가 새로 붙은 뒤에 옛것이 떨어질 수 있다 — 내 것일 때만 지운다
-        if (nodes.get(id) !== v) return;
-        nodes.delete(id);
-        flag(id, false);
-      };
-    };
-    refs.set(id, fn);
-  }
-  return fn;
+/** 이 벌이 지금 보인다 */
+export function setGuideLayer(scope: number): void {
+  if (useGuideStore.getState().layer !== scope) useGuideStore.setState({ layer: scope });
 }
 
-function flag(id: string, on: boolean): void {
+const book = spotBook<ViewInstance>((key, on) => {
   const { spots } = useGuideStore.getState();
-  if (!!spots[id] === on) return;
+  if (!!spots[key] === on) return;
   const next = { ...spots };
-  if (on) next[id] = true;
-  else delete next[id];
+  if (on) next[key] = true;
+  else delete next[key];
   useGuideStore.setState({ spots: next });
+});
+
+/** 비출 자리 달기 — const guideSpot = useGuideSpots(); <View ref={guideSpot('id')} collapsable={false}> */
+export function useGuideSpots() {
+  const scope = useContext(GuideScope);
+  return (id: string) => book.ref(scope, id);
 }
 
 /** 자리 재기(창 기준). 아직 자리가 안 잡혔으면 null */
@@ -124,21 +122,22 @@ export function measureView(v: ViewInstance | null | undefined): Promise<Box | n
     });
   });
 }
-export const measureSpot = (id: string): Promise<Box | null> => measureView(nodes.get(id));
+export const measureSpot = (scope: number, id: string): Promise<Box | null> => measureView(book.get(scope, id));
 
-const scrollers = new Map<TourTab, RefObject<ScrollViewInstance | null>>();
+const scrollers = new Map<string, RefObject<ScrollViewInstance | null>>();
 
 /** 탭 화면의 세로 스크롤 — 둘러보기가 대상이 보이게 내리고, 끝나면 맨 위로 돌려 둔다 */
 export function useGuideScroll(tab: TourTab, ref: RefObject<ScrollViewInstance | null>): void {
+  const key = spotKey(useContext(GuideScope), tab);
   useEffect(() => {
-    scrollers.set(tab, ref);
-    return () => { if (scrollers.get(tab) === ref) scrollers.delete(tab); };
-  }, [tab, ref]);
+    scrollers.set(key, ref);
+    return () => { if (scrollers.get(key) === ref) scrollers.delete(key); };
+  }, [key, ref]);
 }
 
 /** 있으면 내리고 true */
-export function scrollTab(tab: TourTab, y: number, animated: boolean): boolean {
-  const v = scrollers.get(tab)?.current;
+export function scrollTab(scope: number, tab: TourTab, y: number, animated: boolean): boolean {
+  const v = scrollers.get(spotKey(scope, tab))?.current;
   v?.scrollTo({ y, animated });
   return !!v;
 }
