@@ -17,12 +17,11 @@ import { PressableScale, Segmented, haptic } from '../ui';
 import { colors, themed, useThemeMode } from '../theme';
 import { exById } from '../data/exercises';
 import { JOINTS, jointName, jointWords, type Joint } from '../data/joints';
-import { localDate } from '../services/workoutService';
 import { useAppStore, useRestPrefs, type SessionState } from '../stores/appStore';
 import { prescription, roundMinutes, type Lv } from '../utils/prescription';
 import { restFor } from '../utils/restPref';
 import {
-  MINUTES, baseItems, baseOf, betterDay, doneCounts, fitCtx, fitToday, isOn, lateMin, leftSecOf, minsFor, nowFit, timeLeft, todayOf, type FitItem, type FitResult, type Today,
+  MINUTES, baseItems, baseOf, betterDay, careDay, doneCounts, fitCtx, fitToday, isOn, lateMin, leftSecOf, minsFor, nowFit, staysOn, timeLeft, todayOf, type FitItem, type FitResult, type Today,
 } from '../utils/todayFit';
 import { t, tr } from '../i18n';
 
@@ -41,7 +40,7 @@ export function useTodayFit(ids: readonly string[]): FitResult & { today: Today;
   const care = useAppStore((s) => s.care);
   const profile = useAppStore((s) => s.profile);
   const prefs = useRestPrefs();
-  const day = localDate();
+  const day = careDay();
   const key = ids.join(',');
   return useMemo(() => {
     const today = todayOf(care, day);
@@ -71,7 +70,7 @@ export function TodayTune({ quiet, ...src }: Source & { quiet?: boolean }) {
   useThemeMode();
   const [open, setOpen] = useState(false);
   const care = useAppStore((s) => s.care);
-  const now = todayOf(care, localDate());
+  const now = todayOf(care, careDay());
   const on = isOn(now);
   if (quiet && !on && !open) return null;
   const words = on ? todayWords(now) : t('운동 조절');
@@ -105,7 +104,7 @@ function Sheet({ ids, days, dayIdx, onOtherDay, preset, onApplied, session, onCl
   // 여는 순간의 값에서 시작한다 — 닫으면 버린다
   const [was] = useState<Today>(() => (session
     ? { pain: session.fit?.pain ?? [], light: session.fit?.light ?? false, mins: session.fit?.mins ?? null }
-    : todayOf(care, localDate())));
+    : todayOf(care, careDay())));
   const [pain, setPain] = useState<Joint[]>(preset?.pain ?? was.pain);
   const [light, setLight] = useState(preset?.light ?? was.light);
   /** undefined = 시간은 안 건드렸다(운동 중이면 처음 정한 끝 시각을 그대로 지킨다) */
@@ -193,6 +192,7 @@ function Sheet({ ids, days, dayIdx, onOtherDay, preset, onApplied, session, onCl
                 <Segmented label={session ? t('남은 시간') : t('쓸 수 있는 시간')} value={String(chosen ?? 0)}
                   options={[{ value: '0', label: t('그대로') }, ...opts.map((m) => ({ value: String(m), label: t('{n}분', { n: m }) }))]}
                   onChange={(v) => setPicked(v === '0' ? null : Number(v))} />
+                {!session && staysOn(care, chosen, careDay()) ? <Text style={s.note}>끌 때까지 이 시간에 맞춰요.</Text> : null}
               </>
             ) : null}
 

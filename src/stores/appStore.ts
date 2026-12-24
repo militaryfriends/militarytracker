@@ -12,7 +12,7 @@ import {
 import { exById } from '../data/exercises';
 import { mergeRest, nudgePlan, prefsOf, rememberedRest, restFor, validRest, withRest, withoutRest, withoutUser, REST_FALLBACK, type RestByUser } from '../utils/restPref';
 import { recRest } from '../utils/restRule';
-import { NO_CARE, fitCtx, fitSession, minsFor, todayOf, withCare, withData, type Care, type SessionFit, type Today } from '../utils/todayFit';
+import { NO_CARE, afterWorkout, careDay, fitCtx, fitSession, minsFor, todayOf, withCare, withData, type Care, type SessionFit, type Today } from '../utils/todayFit';
 import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
 import { markReject, normMarks, unmark, type RejectMarks } from '../utils/pendingHold';
 import { withOpenWeight, withSuggestOff } from '../utils/progression';
@@ -466,7 +466,7 @@ function partializeState(s: AppState) {
 function startFitted(st: AppState, s: Pick<SessionState, 'dayIdx' | 'dayName' | 'exIdx' | 'data'>): SessionState {
   const now = Date.now();
   const session: SessionState = { ...s, startedAt: now, lastActiveAt: now, restEndsAt: null };
-  const care = todayOf(st.care, localDate());
+  const care = todayOf(st.care, careDay());
   const t: Today = { ...care, mins: minsFor(s.data.map((d) => d.id), care.mins) };
   const ctx = fitCtx(st.profile, prefsOf(st.restByUser, st.ownerUid));
   return fitSession(session, ctx, t, t.mins != null ? now + t.mins * 60_000 : null, now);
@@ -558,7 +558,7 @@ export const useAppStore = create<AppState>()(
 
       applyToday: (patch) => {
         const { care, session: s, profile } = get();
-        const day = localDate();
+        const day = careDay();
         if (!s) { set({ care: withCare(care, patch, day) }); return; }
         // 운동 중에 고른 시간은 이번 운동에만 — 오늘 또 시작할 운동까지 짧아지지 않게
         const { mins, ...rest } = patch;
@@ -759,8 +759,8 @@ export const useAppStore = create<AppState>()(
         return s ? logFromSession(s, userId) : null;
       },
 
-      // 오늘 운동이 끝났다 — 시간 · 가볍게는 여기까지(다음 운동이 짧아져 있지 않게). 아픈 곳은 회원이 끌 때까지 남는다
-      closeSession: () => set((st) => ({ session: null, care: withCare(st.care, { mins: null, light: false }, localDate()) })),
+      // 오늘 운동이 끝났다 — 시간 · 가볍게는 여기까지(다음 운동이 짧아져 있지 않게). 아픈 곳 · 늘 같은 시간은 회원이 끌 때까지 남는다
+      closeSession: () => set((st) => ({ session: null, care: afterWorkout(st.care, careDay(st.session?.startedAt)) })),
       clearSession: () => set({ session: null, summary: null }),
       setSummary: (summary) => set({ summary }),
 

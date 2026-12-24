@@ -13,11 +13,10 @@ import { TodaySheet, todayWords } from './TodaySheet';
 import { PressableScale } from '../ui';
 import { colors, themed, useThemeMode } from '../theme';
 import { JOINTS, jointWords } from '../data/joints';
-import { localDate } from '../services/workoutService';
 import { useAppStore } from '../stores/appStore';
 import { askOf } from '../utils/coachAsk';
 import { nextDayIdx } from '../utils/stats';
-import { todayOf, type Today } from '../utils/todayFit';
+import { careDay, todayOf, type Today } from '../utils/todayFit';
 import { t } from '../i18n';
 
 export function CoachTune({ question }: { question: string }) {
@@ -30,7 +29,7 @@ export function CoachTune({ question }: { question: string }) {
   const plan = useAppStore((s) => s.plan);
   const logs = useAppStore((s) => s.logs);
   if (!ask) return null;
-  const now: Today = session?.fit ? { pain: session.fit.pain, light: session.fit.light, mins: session.fit.mins } : todayOf(care, localDate());
+  const now: Today = session?.fit ? { pain: session.fit.pain, light: session.fit.light, mins: session.fit.mins } : todayOf(care, careDay());
   const next: Today = {
     pain: JOINTS.filter((j) => ask.pain.includes(j) || (now.pain.includes(j) && !ask.healed.includes(j))),
     light: now.light || ask.light,
