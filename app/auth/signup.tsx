@@ -15,6 +15,8 @@ import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated'
 import { signUpWithEmail } from '../../src/services/authService';
 import { redeemPromo } from '../../src/services/billingService';
 import { INVITE_CODE_IN_APP, LEGAL } from '../../src/config/entitlements';
+import { isProSub } from '../../src/utils/subscription';
+import { OFFER_LABEL, byInviteCode, waitlistOffer } from '../../src/utils/waitlistOffer';
 import { useAuthStore } from '../../src/stores/authStore';
 import { showAlert } from '../../src/utils/alert';
 import { BrandMark } from '../../src/components/brand/BrandMark';
@@ -82,6 +84,15 @@ export default function SignupScreen() {
         redeemPromo(c)
           .then((sub) => {
             useAuthStore.getState().patchUser({ sub });
+            // 2027-01-01 부터는 자격만 확인된 상태 — 결제 수단을 등록해야 시작된다(온보딩 뒤 오늘 탭에 '무료 받기'가 뜬다)
+            const w = isProSub(sub) ? null : waitlistOffer(sub);
+            if (w) {
+              showAlert(
+                byInviteCode(sub) ? '초대 코드가 확인됐어요' : '대기자 명단에 있으시네요!',
+                t('오늘 탭에서 결제 수단을 등록하면 {label} 맥스가 무료로 시작돼요. 언제든 취소할 수 있어요.', { label: OFFER_LABEL[w] }),
+              );
+              return;
+            }
             showAlert('초대 코드 적용', '맥스를 무료로 쓰실 수 있어요. 쓰다가 불편한 점은 설정 › 의견에서 마음껏 남겨 주세요.');
           })
           .catch((e: unknown) => showAlert('초대 코드', t("{msg} 가입은 완료됐어요 — 오늘 탭의 '초대 코드가 있나요?'에서 다시 넣을 수 있어요.", { msg: e instanceof Error ? e.message : t('코드를 확인하지 못했습니다.') })));

@@ -21,7 +21,7 @@ import { projectNow } from '../../src/components/body/progress';
 import { useOnboardDraft } from '../../src/stores/onboardDraft';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { PRODUCTS, TRIAL_DAYS, listPriceOf } from '../../src/config/entitlements';
-import { OFFER_LABEL, waitlistOffer } from '../../src/utils/waitlistOffer';
+import { OFFER_LABEL, byInviteCode, waitlistOffer } from '../../src/utils/waitlistOffer';
 import { proStartLine } from '../../src/utils/proStartLine';
 import { saveOnboarding, saveProfile } from '../../src/services/authService';
 import { SaveTimeout } from '../../src/services/workoutService';
@@ -112,7 +112,9 @@ export default function ProjectsScreen() {
   const priceLine = pro
     ? proStartLine(sub, isAdmin)
     : wl
-    ? tx('대기자 혜택 {OFFER_LABEL} 무료 후 월 {replace}원', { OFFER_LABEL: OFFER_LABEL[wl], replace: now })
+    ? (byInviteCode(sub)
+      ? tx('초대 코드 {OFFER_LABEL} 무료 후 월 {replace}원', { OFFER_LABEL: OFFER_LABEL[wl], replace: now })
+      : tx('대기자 혜택 {OFFER_LABEL} 무료 후 월 {replace}원', { OFFER_LABEL: OFFER_LABEL[wl], replace: now }))
     : trial
     ? tx('{TRIAL_DAYS}일 무료 체험 후 월 {replace}원', { TRIAL_DAYS, replace: now })
     : tx('월 {replace}원{v}', { replace: now, v: yearly ? tx(' · 연 {replace}원', { replace: yearly.price.replace('₩', '') }) : '' });

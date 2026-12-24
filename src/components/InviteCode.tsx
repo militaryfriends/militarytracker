@@ -1,7 +1,8 @@
 /**
  * 지인 초대 코드(12/16) — 카톡으로 받은 코드를 앱에서 넣으면 서버(subRedeemPromo, promoCodes)가 맥스 3개월을 준다.
+ * 2027-01-01 부터는 코드로 무료 자격만 확인되고, 결제 수단을 등록해야 시작된다(대기자와 같은 길, utils/waitlistOffer.ts codeNeedsCard).
  *  · InviteCard: 홈 — 아직 무료인 사람에게 '초대 코드가 있나요?'(INVITE_CODE_IN_APP 일 때만)
- *  · InviteSheet: 코드 넣기 → 성공하면 '마음껏 의견 남겨 주세요' 화면으로 이어진다
+ *  · InviteSheet: 코드 넣기 → 바로 시작됐으면 '마음껏 의견 남겨 주세요' 화면, 자격만 확인됐으면 '무료 받기'(구독 화면)로 이어진다
  *  · TesterCard: 홈 — 코드 · 관리자 지급으로 맥스를 받은 테스터에게 의견 보내기를 늘 눈에 띄게(3일 숨기기)
  */
 import { useEffect, useState } from 'react';
@@ -18,17 +19,22 @@ import { useEntitlement } from '../hooks/useEntitlement';
 import { useAuthStore } from '../stores/authStore';
 import { INVITE_CODE_IN_APP } from '../config/entitlements';
 import { PromoError, redeemPromo } from '../services/billingService';
-import { isMaxSub } from '../utils/subscription';
+import { isMaxSub, isProSub } from '../utils/subscription';
+import { OFFER_LABEL, byInviteCode, codeNeedsCard, waitlistOffer } from '../utils/waitlistOffer';
+import type { Subscription } from '../types';
 
 const TESTER_HIDE_KEY = 'mt-tester-card-hide';
 const HIDE_DAYS = 3;
 
 export function InviteCard() {
   useThemeMode();
-  const { pro } = useEntitlement();
+  const { pro, sub } = useEntitlement();
   const [open, setOpen] = useState(false);
+  const card = codeNeedsCard();
+  // 이미 무료 자격이 있거나 다 쓴 사람은 코드를 더 넣을 수 없다 — 자격이 있으면 위의 WaitlistNote 가 '무료 받기'를 알려 준다
+  const used = card && (sub.waitlist === 'eligible' || sub.waitlist === 'claimed');
   // 코드를 넣어 구독이 열려도 시트가 닫히기 전에는 사라지지 않는다(12/21 — 완료 안내가 보이기 전에 통째로 없어졌다)
-  if (!INVITE_CODE_IN_APP || (pro && !open)) return null;
+  if (!INVITE_CODE_IN_APP || ((pro || used) && !open)) return null;
   return (
     <>
       <PressableScale onPress={() => { haptic.tap(); setOpen(true); }} style={s.card} accessibilityRole="button"
@@ -36,7 +42,7 @@ export function InviteCard() {
         <View style={s.cardIcon}><Ionicons name="gift-outline" size={20} color={colors.ink} /></View>
         <View style={{ flex: 1 }}>
           <Text style={s.cardTitle}>초대 코드가 있나요?</Text>
-          <Text style={s.cardSub}>받은 코드를 넣으면 맥스 3개월을 무료로 써요</Text>
+          <Text style={s.cardSub}>{card ? '결제 수단을 등록하면 맥스 3개월 무료 · 언제든 취소' : '받은 코드를 넣으면 맥스 3개월을 무료로 써요'}</Text>
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.muted} />
       </PressableScale>
@@ -53,7 +59,7 @@ export function InviteSheet({ open, onClose }: { open: boolean; onClose: () => v
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const [done, setDone] = useState<null | { max: boolean; until: string | null }>(null);
+  const [done, setDone] = useState<Subscription | null>(null);
   useEffect(() => {
     if (!open) return;
     setErr('');
@@ -68,9 +74,10 @@ export function InviteSheet({ open, onClose }: { open: boolean; onClose: () => v
       const sub = await redeemPromo(code);
       patchUser({ sub });
       haptic.success();
-      celebrate();
+      // 바로 시작된 코드만 축하한다 — 결제 수단을 등록해야 시작되는 코드는 아직 자격만 확인된 것이다
+      if (isProSub(sub)) celebrate();
       setCode('');
-      setDone({ max: isMaxSub(sub), until: sub.expiresAt ?? null });
+      setDone(sub);
     } catch (e) {
       haptic.error();
       setErr(e instanceof PromoError ? e.message : '코드를 확인하지 못했습니다.');
@@ -79,15 +86,28 @@ export function InviteSheet({ open, onClose }: { open: boolean; onClose: () => v
     }
   }
 
-  const until = done?.until ? new Date(done.until) : null;
+  const until = done?.expiresAt ? new Date(done.expiresAt) : null;
+  const offer = done && !isProSub(done) ? waitlistOffer(done) : null;
+  const wlLabel = offer ? OFFER_LABEL[offer] : '';
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <Pressable style={s.dim} onPress={onClose} accessibilityLabel={t('닫기')} />
       <View style={[s.sheet, { paddingBottom: insets.bottom + 18 }]}>
         <View style={s.grab} />
-        {done ? (
+        {done && offer ? (
           <>
-            <Text style={s.title}>{done.max ? '맥스가 시작됐어요' : '코드가 적용됐어요'}</Text>
+            <Text style={s.title}>{byInviteCode(done) ? '초대 코드가 확인됐어요' : '대기자 명단에 있으시네요!'}</Text>
+            <Text style={s.sub}>{t('결제 수단을 등록하시면 {wlLabel} 맥스가 무료로 지급됩니다. 언제든 취소하실 수 있습니다.', { wlLabel })}</Text>
+            <PressableScale style={s.main} onPress={() => { onClose(); router.push('/subscribe'); }} accessibilityRole="button">
+              <Text style={s.mainTxt}>{t('{wlLabel} 무료 받기', { wlLabel })}</Text>
+            </PressableScale>
+            <PressableScale style={s.ghost} onPress={onClose} accessibilityRole="button">
+              <Text style={s.ghostTxt}>나중에</Text>
+            </PressableScale>
+          </>
+        ) : done ? (
+          <>
+            <Text style={s.title}>{isMaxSub(done) ? '맥스가 시작됐어요' : '코드가 적용됐어요'}</Text>
             {until ? (
               <Text style={s.sub}>{t('{m}월 {d}일까지 모든 기능을 무료로 써요. 끝나도 자동 결제는 없어요.', { m: until.getMonth() + 1, d: until.getDate() })}</Text>
             ) : null}
@@ -105,7 +125,9 @@ export function InviteSheet({ open, onClose }: { open: boolean; onClose: () => v
         ) : (
           <>
             <Text style={s.title}>초대 코드 넣기</Text>
-            <Text style={s.sub}>카톡 · 메시지로 받은 코드를 넣어 주세요. 결제 수단 등록 없이 바로 시작돼요.</Text>
+            <Text style={s.sub}>{codeNeedsCard()
+              ? '카톡 · 메시지로 받은 코드를 넣어 주세요. 결제 수단을 등록하면 무료로 시작되고, 언제든 취소할 수 있어요.'
+              : '카톡 · 메시지로 받은 코드를 넣어 주세요. 결제 수단 등록 없이 바로 시작돼요.'}</Text>
             <TextInput
               style={[s.input, err ? s.inputErr : null]}
               value={code}

@@ -7,7 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { startTour } from '../../src/stores/guideStore';
 import { useEffect, useMemo, useState } from 'react';
 import { revokeApple, SocialCancel } from '../../src/services/socialAuth';
-import { Linking, StyleSheet, Switch, View } from 'react-native';
+import { StyleSheet, Switch, View } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { useRouter } from 'expo-router';
 import { chooseTheme, colors, themed, useThemePref, useThemeMode, type ThemePref } from '../../src/theme';
@@ -28,9 +28,9 @@ import { heldOf } from '../../src/utils/pendingHold';
 import { askAiConsent, hasAiConsent, revokeAiConsent } from '../../src/services/aiConsent';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { ProBadge } from '../../src/components/ProLock';
-import { SUB_STATUS_LABEL } from '../../src/utils/subscription';
+import { SUB_STATUS_LABEL, isProSub } from '../../src/utils/subscription';
 import { PRO_NAME } from '../../src/config/entitlements';
-import { manageSubscriptionUrl } from '../../src/services/billingService';
+import { manageSubscriptionUrl, openManageSubscription } from '../../src/services/billingService';
 import {
   BioError, appLockOn, bioConfirm, bioName, bioOwner, bioSupport, disableBioLogin, enableBioLogin, forgetBioLocal, setAppLock,
   type BioSupport,
@@ -122,11 +122,15 @@ export default function SettingsScreen() {
   }
 
   function confirmDelete() {
+    // 스토어 구독은 계정을 지워도 스토어에 남아 계속 결제된다 — 먼저 해지하게 알리고 길을 연다(애플 심사 5.1.1(v), 12/25)
+    const billing = !!manageUrl && isProSub(sub) && sub.status !== 'canceled';
+    const warn = t('운동 기록·체중·플랜이 모두 삭제되며 되돌릴 수 없습니다. 진행할까요?');
     showAlert(
       '계정 삭제',
-      '운동 기록·체중·플랜이 모두 삭제되며 되돌릴 수 없습니다. 진행할까요?',
+      billing ? [t('계정을 지워도 스토어 구독은 끝나지 않고 계속 결제돼요. 먼저 구독을 해지해 주세요.'), warn].join('\n\n') : warn,
       [
         { text: '취소', style: 'cancel' },
+        ...(billing ? [{ text: '구독 관리 · 해지', onPress: () => openManageSubscription(manageUrl) }] : []),
         {
           text: '삭제',
           style: 'destructive',
@@ -176,7 +180,7 @@ export default function SettingsScreen() {
           <Text style={s.subChev}>›</Text>
         </PressableScale>
         {manageUrl ? (
-          <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => Linking.openURL(manageUrl)}
+          <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => openManageSubscription(manageUrl)}
             accessibilityRole="link" accessibilityLabel={t('구독 관리 · 해지')}>
             <View style={{ flex: 1 }}>
               <Text style={s.subTitle}>구독 관리 · 해지</Text>
