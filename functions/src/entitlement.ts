@@ -15,7 +15,7 @@ import { HttpsError, CallableRequest } from 'firebase-functions/v2/https';
 if (!getApps().length) initializeApp();
 export const db = getFirestore();
 
-export type Feature = 'ai_plan' | 'ai_coach' | 'ai_diet' | 'routine_reco' | 'body_project' | 'photo_meal';
+export type Feature = 'ai_plan' | 'ai_coach' | 'ai_diet' | 'routine_reco' | 'body_project' | 'photo_meal' | 'nutrition';
 
 export const FEATURE_LABEL: Record<Feature, string> = {
   ai_plan: 'AI 개인화 플랜',
@@ -24,6 +24,7 @@ export const FEATURE_LABEL: Record<Feature, string> = {
   routine_reco: '루틴 추천',
   body_project: '내 변화 프로젝트',
   photo_meal: '사진으로 기록',
+  nutrition: '비타민 · 무기질', // 앱 안 계산이라 서버가 막을 것은 없다 — 열쇠만 앱과 맞춘다(12/25)
 };
 
 /**

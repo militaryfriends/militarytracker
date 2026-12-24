@@ -58,6 +58,7 @@ const ROWS = (): [string, [boolean | string, boolean | string, boolean | string]
   ['내 변화 프로젝트(예상 몸 · 4주 체크인)', [false, true, true]],
   ['맞춤 운동 플랜 · AI 식단', [false, true, true]],
   ['AI 코치', [false, t('하루 {n}회', { n: COACH_PER_DAY.premium }), t('하루 {n}회', { n: COACH_PER_DAY.max })]],
+  ['비타민 · 무기질 상세', [false, true, true]],
   ['사진으로 칼로리 추정', [false, false, true]],
 ];
 

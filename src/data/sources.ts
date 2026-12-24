@@ -74,4 +74,13 @@ export const SOURCES: SourceItem[] = [
       { cite: '식품의약품안전처. 식품영양성분 데이터베이스.', url: 'https://various.foodsafetykorea.go.kr/nutrient/' },
     ],
   },
+  {
+    // 2026-12-25 — 영양 상세 화면(app/nutrition.tsx). 기준 값은 src/utils/kdri.ts
+    what: '비타민 · 무기질 하루 기준',
+    how: '보건복지부 2025 한국인 영양소 섭취기준의 성별 · 나이 값과 견줍니다. 음식 값은 식약처 · 농촌진흥청 공식 자료이고, 비타민 · 무기질을 표시하지 않는 브랜드 메뉴는 같은 종류 음식의 열량당 함량으로 어림합니다. 정보가 없는 음식은 0으로 치지 않고 빼고 셉니다.',
+    refs: [
+      { cite: '보건복지부 · 한국영양학회. 2025 한국인 영양소 섭취기준.', url: 'https://www.mohw.go.kr/board.es?mid=a10411010200&bid=0019&tag=&act=view&list_no=1488446' },
+      { cite: '농촌진흥청 국립농업과학원. 국가표준식품성분표 10개정판.', url: 'https://koreanfood.rda.go.kr' },
+    ],
+  },
 ];
