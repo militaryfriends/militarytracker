@@ -21,7 +21,7 @@ import { deleteBioDevices, handleBio, type BioRequest } from './biometric';
 const REGION = 'asia-northeast3';
 const MAX_INSTANCES = 10;
 /** src/config/entitlements.ts 의 TRIAL_DAYS 와 같은 값이어야 한다 */
-const TRIAL_DAYS = 7;
+const TRIAL_DAYS = 14;
 /**
  * 카드 없는 서버 체험(subStartTrial) — 2026-11-28 대표 결정으로 닫았다: 무료 기간도 결제 수단을 등록해야 시작한다.
  * 무료 체험은 앱의 스토어 결제창(등록 → 끝나면 자동 결제, 그 전에 언제든 해지)으로만 준다.
