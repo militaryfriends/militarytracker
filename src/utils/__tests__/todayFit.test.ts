@@ -412,3 +412,13 @@ test('앱을 켜 둔 채 날이 바뀌어도(오프라인에서도) 어제 고�
   assert.match(hook, /AppState\.addEventListener\('change'/);
   assert.match(hook, /sub\.remove\(\);\s+clearInterval\(iv\);/);
 });
+
+test('끝내기를 잊고 간 운동 — 앱이 대신 저장할 때도 가볍게 한 날이 남고, 앱을 안 꺼도 다음 날엔 닫힌다', () => {
+  const store = readFileSync('src/stores/appStore.ts', 'utf8');
+  const prune = store.slice(store.indexOf('pruneSession: () => {'), store.indexOf('queuePending: (log)'));
+  assert.match(prune, /care: afterWorkout\(st\.care, careDay\(s\.startedAt\), log\.date\)/);
+  const resume = readFileSync('src/services/session.ts', 'utf8');
+  const fn = resume.slice(resume.indexOf('export function resumeSession'), resume.indexOf('function syncWaitlist'));
+  // 밀린 기록을 올리기 전에 — 방금 닫은 운동도 같이 올라간다
+  assert.ok(fn.indexOf('pruneSession()') > 0 && fn.indexOf('pruneSession()') < fn.indexOf('flushPendingLogs('));
+});

@@ -167,6 +167,8 @@ export function resumeSession(): void {
   if (l.dead) listen(l);
   // 12/21 문서 만들기가 실패했던 새 계정 — 돌아오면 다시 만든다(만든 문서는 구독으로 들어와 온보딩이 이어진다)
   if (l.serverMissing && !l.seenDoc) scheduleEnsure(l);
+  // [끝내기]를 잊고 간 운동 — 켤 때만 걸렀더니, 앱이 며칠씩 안 꺼지는 폰에서는 어제 운동이 다음 날에도 화면을 덮고 있었다(12/25)
+  useAppStore.getState().pruneSession();
   flushPendingLogs(l.uid).catch(() => {});
   flushPendingMeals(l.uid).catch(() => {});
   // 플랜을 아직 못 받았으면 기다리지 않고 바로 다시 읽는다

@@ -772,7 +772,9 @@ export const useAppStore = create<AppState>()(
         const log = uid ? logFromSession(s, uid) : null;
         if (log && log.totalSets > 0) {
           // 같은 시각(완료 저장 중 앱이 꺼져 이미 대기열에 있는 기록)이면 바꿔 넣는다 — 두 번 들어가면 stats 가 두 번 더해졌다(12/21 통합 검수 2 S3-3)
-          set((st) => ({ session: null, pendingLogs: [...st.pendingLogs.filter((l) => l.createdAt !== log.createdAt), log] }));
+          set((st) => ({ session: null, pendingLogs: [...st.pendingLogs.filter((l) => l.createdAt !== log.createdAt), log],
+            // 끝내기를 잊고 간 운동도 끝난 운동이다 — 가볍게 한 날을 적어 두지 않으면 낮춘 무게가 다음 운동의 기본값이 된다(12/25)
+            care: afterWorkout(st.care, careDay(s.startedAt), log.date) }));
         } else {
           set({ session: null });
         }
