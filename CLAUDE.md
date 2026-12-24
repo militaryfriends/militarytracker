@@ -550,6 +550,7 @@ npm run media:r2 -- check              # R2 키 · 공개 주소 · CORS 확인
 
 - 서버: 규칙 `functions/src/guideFeed.ts`(순수) · 실행 `guideSync.ts`. 앱: 합치기 `src/utils/guideFeed.ts`(순수) · 저장 `src/stores/guideFeedStore.ts`. 화면은 `GUIDES` 말고 `useGuides()` 를 쓴다.
 - 제목 = 캡션 첫 줄, 한 줄 = 둘째 줄, 부위 = 해시태그(`#가슴운동` → 가슴, 없으면 상식). 게시물을 지우거나 해시태그를 떼면 다음 번에 빠진다. 새 편은 올린 지 하루 동안 홈 카드에 먼저 뜬다.
+- 인스타가 2025-12 부터 해시태그를 게시물당 5개로 줄이는 중이다. vidIQ 로 8개를 달아 올린 편(12/13)은 8개가 다 남아 있었지만, 표시 해시태그는 앞쪽 5개 안에 적는다.
 - **켜는 순서**: ① 대표가 `firebase functions:secrets:set IG_GRAPH_TOKEN` ② `guideSync.ts` 의 `ON = true` ③ 함수 배포. 비밀값 없이 ON 을 켜서 배포하면 이 함수만이 아니라 함수 배포 전체가 멈춘다.
 - 토큰은 '만료 없음'으로 만든다(갱신 코드 없음). 마지막 실행 결과는 Firestore `serverConfig/guideSync` — 토큰이 죽으면 `error` 에 남고 앱 목록은 마지막 상태로 멈춘다.
 - 이 버킷은 '옛 GCS 버킷'이다. 목록 · 표지가 여기 있으니 지우지 않는다(R2 키는 서버에 없다).

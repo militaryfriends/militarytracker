@@ -34,7 +34,8 @@ export default function GuidesScreen() {
               onPress={() => openGuide(g)} accessibilityRole="link"
               accessibilityLabel={g.sec ? t('{title}, {secLabel} 영상', { title: g.title, secLabel: secLabel(g.sec) }) : g.title}>
               <View style={s.poster}>
-                <Image source={g.poster} style={s.posterImg} resizeMode="cover" accessibilityIgnoresInvertColors />
+                {/* 안드로이드는 인터넷 그림을 원래 크기로 푼다 — 표지 수십 장이 한꺼번에 뜨는 화면이라 칸 크기로 줄여 푼다 */}
+                <Image source={g.poster} style={s.posterImg} resizeMode="cover" resizeMethod="resize" accessibilityIgnoresInvertColors />
               </View>
               <Text style={s.title} numberOfLines={3}>{g.title}</Text>
               {g.sec ? <Text style={s.meta}>{secLabel(g.sec)}</Text> : null}

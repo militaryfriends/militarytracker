@@ -208,9 +208,10 @@ export function selectGuides(media: readonly IgMedia[]): Candidate[] {
   return out.sort((a, b) => b.at.localeCompare(a.at)).slice(0, MAX_GUIDES);
 }
 
+/** from 은 맨 마지막에 읽은 게시물의 시각이다. 가장 이른 시각으로 잡으면, 옛 게시물을 위에 고정해 둔 것만으로 안 읽은 기간까지 읽은 셈이 된다 */
 export function postsOf(media: readonly IgMedia[]): Feed['posts'] {
-  const times = media.map((m) => isoOf(m.timestamp)).filter(Boolean).sort();
-  return { from: times[0] ?? '', codes: media.filter((m) => m.media_type === 'VIDEO').map(codeOf).filter(Boolean) };
+  const times = media.map((m) => isoOf(m.timestamp)).filter(Boolean);
+  return { from: times[times.length - 1] ?? '', codes: media.filter((m) => m.media_type === 'VIDEO').map(codeOf).filter(Boolean) };
 }
 
 // ─── 한 번 돌기 ───────────────────────────────────────────────────────────

@@ -239,6 +239,11 @@ test('가이드 연동(앱): 인스타에서 지운 묶인 편은 빠진다 — 
   assert.deepEqual(merged(feed).map((g) => g.ig), ['LLLLLLLLLL1', 'LLLLLLLLLL2', 'KKKKKKKKKK2']);
 });
 
+test('가이드 연동(앱): 아주 옛 게시물을 위에 고정해 두어도 묶인 편이 빠지지 않는다', async () => {
+  const feed = await feedOf([post('LLLLLLLLLL0', '2025-03-01', POTATO), post('LLLLLLLLLL1', '2026-12-24', DIAMOND), post('LLLLLLLLLL2', '2026-12-20', BENCH)]);
+  assert.deepEqual(merged(feed).map((g) => g.ig), ['LLLLLLLLLL1', 'LLLLLLLLLL2', 'KKKKKKKKKK1', 'KKKKKKKKKK2']);
+});
+
 test('가이드 연동(앱): 깨진 목록은 버리고, 이상한 편은 그 편만 뺀다', () => {
   for (const bad of [null, 'x', {}, { v: 2, updatedAt: 'a', items: [] }, { v: 1, updatedAt: 'a' }]) assert.equal(parseGuideFeed(bad), null);
   const ok = { ig: 'MMMMMMMMMM1', title: '제목', hook: '', tags: ['가슴'], at: '2026-12-24T09:05:00.000Z', cover: '1' };
