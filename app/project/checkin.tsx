@@ -38,7 +38,7 @@ import { STATUS_TEXT, TOO_FAST_TEXT, checkinStatus, expectedPoint, progressPct }
 import { calcBodyStats, checkInbodyDate, parseNum, trendWeight, validateBodyFat, validateField, validateSmm, validateWaist, weightJump } from '../../src/utils/body';
 import { stableDocId } from '../../src/utils/merge';
 import { fetchActiveProject, fetchCheckins, fetchReport, saveCheckin } from '../../src/services/bodyService';
-import { nutritionPoint } from '../../src/utils/reach';
+import { cutDone, nutritionPoint } from '../../src/utils/reach';
 import { localDate, saveWeight } from '../../src/services/workoutService';
 import { requestCheckinReport, SubscriptionRequired } from '../../src/services/aiService';
 import { claimReward, fetchReward, rewardLabel, type RewardStatus } from '../../src/services/reward';
@@ -114,8 +114,8 @@ export default function CheckinScreen() {
   // 목표 몸에 닿았고 식단이 '고정'으로 바뀌었으면 그 칼로리 — 홈 · 식단 탭과 같은 계산(calcBodyStats, 엔진 값).
   // 바뀌는 때: 계획이 고정 구간이거나, 서버가 이 체크인을 도착으로 판정했을 때(project.reachedAt, 12/24)
   const keepKcal = useMemo(() => {
-    if (!project || project.status !== 'active' || !now?.reached) return null;
-    if (now.nextReady && !project.reachedAt) return null;
+    if (!project || project.status !== 'active' || !(now?.reached || now?.cutDone)) return null;
+    if (now.reached && now.nextReady && !project.reachedAt) return null;
     const m = Math.floor((Date.now() - Date.parse(project.startedAt)) / (30.44 * 86_400_000));
     if (nutritionPoint(project, m).phase !== 'keep') return null;
     return calcBodyStats(profile, weights, project)?.kcal ?? null;
@@ -259,10 +259,13 @@ export default function CheckinScreen() {
       // 너무 빠른 감량 — 서버 값(새 서버), 없으면 앱이 같은 엔진 식으로(12/21 대표 결정)
       const fast = checkinTooFast(project, checkins, judged, r.tooFast);
       // 이번 체크인으로 목표 몸에 닿았나 — 직전 판정 체크인(없으면 시작)에서는 아직이었고 지금은 닿았다
-      const reached = goalReached(project, comp, !!inbody);
+      const reached = goalReached(project, comp, !!inbody, judged.monthIndex);
+      // 감량 → 고정 → 린매스업 계획 — 감량 목표에 처음 닿은 순간(도착은 아니다, 12/25)
+      const cutNow = cutDone(project, comp, !!inbody, judged.monthIndex);
       setResult({
         ...r, cellChanged: cell !== now.prevCell, noVerdict: checkinOverCap(project.startedAt, createdAt), fast,
-        reached, arrived: reached && !goalReached(project, now.prevComp, !!now.latest?.inbody),
+        reached, arrived: reached && !goalReached(project, now.prevComp, !!now.latest?.inbody, now.latest?.monthIndex ?? 0),
+        cutArrived: cutNow && !cutDone(project, now.prevComp, !!now.latest?.inbody, now.latest?.monthIndex ?? 0),
       });
       haptic.success();
       // 서버가 판정하며 프로젝트를 바꿨을 수 있다(재계산한 트랙 · 도착 표시 reachedAt) — 판정을 받으면 다시 받는다(읽기 1건)
@@ -367,6 +370,7 @@ export default function CheckinScreen() {
               <Text style={s.nextBig}>{now.reached ? '목표 몸에 도착했어요' : tx('다음 체크인까지 D-{dueIn}', { dueIn: now.dueIn })}</Text>
               <Text style={s.nextTxt}>{now.reached && !now.nextReady
                 ? '남은 기간은 이 몸을 지키는 구간이에요. 주에 한 번 체중을 기록해 주세요.'
+                : now.cutDone ? '감량 목표에 닿았어요. 고정 기간이 끝날 때까지 이 체중을 지키고, 그다음 린매스업으로 넘어가요.'
                 : '그동안 주에 한 번 체중을 기록하면 "지금" 몸이 따라 바뀌어요.'}</Text>
               {/* 도착한 뒤 식단 숫자가 왜 올랐는지 한 줄 — 홈 · 식단 탭은 말없이 유지 칼로리로 바뀐다(12/24 검수) */}
               {now.reached ? <Text style={s.nextTxt}>{tx('다음 체크인까지 D-{dueIn}', { dueIn: now.dueIn })}</Text> : null}
@@ -438,7 +442,7 @@ export default function CheckinScreen() {
             const statusText = fast ? TOO_FAST_TEXT : STATUS_TEXT[now.latest.status];
             const body = fast && rep?.judged?.tooFast !== true ? TOO_FAST_GUIDE : rep?.report ?? null;
             // 목표 몸에 닿은 체크인은 실제 진행을 100 으로(홈 · 내 몸과 같은 숫자)
-            const measured = goalReached(project, now.latest.comp, !!now.latest.inbody) ? 100 : Math.round(now.latest.measuredProgressPct);
+            const measured = goalReached(project, now.latest.comp, !!now.latest.inbody, now.latest.monthIndex) ? 100 : Math.round(now.latest.measuredProgressPct);
             return (
               <View style={s.last}>
                 <SectionLabel>지난 체크인</SectionLabel>
@@ -460,7 +464,9 @@ const OVER_CAP_TXT = '{n}개월이 넘은 구간은 예상 진행과 비교하�
 /**
  * 체크인 결과 화면 값. reached: 이 체크인의 몸이 목표 몸에 닿았다(실제 진행 100), arrived: 이번에 처음 닿았다(도착 순간)
  */
-type ResultView = CheckinResult & { cellChanged: boolean; noVerdict: boolean; fast: boolean; reached: boolean; arrived: boolean };
+type ResultView = CheckinResult & { cellChanged: boolean; noVerdict: boolean; fast: boolean; reached: boolean; arrived: boolean;
+  /** 감량 목표에 이번에 처음 닿았다(감량 → 고정 → 린매스업 계획) */
+  cutArrived: boolean };
 
 function ResultCard({ r, ended, changeLine }: { r: ResultView; ended: boolean; changeLine: string }) {
   useThemeMode();
@@ -482,7 +488,7 @@ function ResultCard({ r, ended, changeLine }: { r: ResultView; ended: boolean; c
   const fastUnder = arrivedHead && r.fast;
   return (
     <View style={s.result}>
-      {r.arrived ? <Text style={s.doneKicker}>목표 몸 도착</Text> : r.cellChanged ? <Text style={s.changed}>한 단계 변했어요</Text> : null}
+      {r.arrived ? <Text style={s.doneKicker}>목표 몸 도착</Text> : r.cutArrived ? <Text style={s.doneKicker}>감량 목표 도착</Text> : r.cellChanged ? <Text style={s.changed}>한 단계 변했어요</Text> : null}
       <Text style={s.status}>{arrivedHead ? '목표 몸에 도착했어요' : statusText}</Text>
       {arrivedHead ? <Text style={s.endNum}>{changeLine}</Text> : null}
       <Text style={s.lastNum}>{tx('예상 진행 {expectedProgressPct}% · 실제 {measuredProgressPct}%', { expectedProgressPct: Math.round(r.expectedProgressPct), measuredProgressPct: r.reached ? 100 : Math.round(r.measuredProgressPct) })}</Text>

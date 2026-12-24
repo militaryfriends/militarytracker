@@ -83,4 +83,12 @@ export const SOURCES: SourceItem[] = [
       { cite: '농촌진흥청 국립농업과학원. 국가표준식품성분표 10개정판.', url: 'https://koreanfood.rda.go.kr' },
     ],
   },
+  {
+    // 2026-12-25 — 골라 담기의 부대 식단(functions/src/mess.ts). 이용허락 '제한 없음 · 제0유형' 부대만
+    what: '부대 식단 열량',
+    how: '국방부가 공개한 부대별 식단의 메뉴별 열량을 그대로 씁니다. 단백질 · 나트륨 등은 식단에 없어, 식약처 표에 있는 같은 음식의 열량당 함량으로 추정합니다.',
+    refs: [
+      { cite: '국방부. 부대별 식단정보(국방 공개 데이터).', url: 'https://opendata.mnd.go.kr' },
+    ],
+  },
 ];

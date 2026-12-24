@@ -68,6 +68,8 @@ export interface EatItem {
   mi?: number;
   /** 열량까지 추정 — 브랜드가 영양성분을 아예 공개하지 않아 같은 종류 음식의 값으로 구했다(12/25) */
   ke?: true;
+  /** 세는 말 — 없으면 '개'. 부대 식단은 '인분'(12/25) */
+  u?: '인분';
 }
 
 const RAW_NUT: NutKey[] = ['c', 'f', 'su', 'sf', 'na'];
@@ -562,14 +564,14 @@ export function toMealItems(parts: Part[], prefix = '', micro?: RawMicro): MealE
       out.push({ n: name, q: grams, u: it.ml ? 'ml' : 'g', kcal: Math.round(grams * k1), p: Math.round(grams * p1), k1: r3(k1), p1: r3(p1), ...how, ...scaleNut(it, 1 / it.g) });
     } else {
       const qq = Math.max(0.5, Math.round(q * 2) / 2);
-      out.push({ n: name, q: qq, u: '개', kcal: Math.round(it.kcal * qq), p: Math.round(p * qq), k1: it.kcal, p1: r3(p), ...how, ...scaleNut(it, 1) });
+      out.push({ n: name, q: qq, u: it.u ?? '개', kcal: Math.round(it.kcal * qq), p: Math.round(p * qq), k1: it.kcal, p1: r3(p), ...how, ...scaleNut(it, 1) });
     }
   }
   return out;
 }
 
 /** 골라 담기를 열 때 처음 펼칠 것 — 주소로 받는다('/eat?tab=recent' 최근 먹은 것 · 나머지는 추천 칸) */
-export const EAT_TABS = ['recent', 'home', 'solo', 'cvs', 'dish', 'staple'] as const;
+export const EAT_TABS = ['recent', 'mine', 'home', 'solo', 'cvs', 'dish', 'staple'] as const;
 export type EatTab = (typeof EAT_TABS)[number];
 
 /** 주소의 tab 값 → 처음 펼칠 것. 값이 없거나 모르는 값이면 아무것도 펼치지 않는다(null). 같은 열쇠가 두 번 오면 배열로 온다 — 첫 값을 쓴다 */

@@ -40,6 +40,7 @@ import {
 import { PressableScale, haptic } from '../../src/ui';
 import { t, tr } from '../../src/i18n';
 import { coachChips } from '../../src/utils/coachChips';
+import { loadDietPref, setDietPref, useDietPref } from '../../src/services/coachDiet';
 import { projectNow } from '../../src/components/body/progress';
 import { localDate } from '../../src/services/workoutService';
 
@@ -69,7 +70,7 @@ export default function CoachScreen() {
   const weights = useAppStore((s) => s.weights);
   // 진행 중인 내 변화 프로젝트가 있으면 칼로리 · 단백질은 지금 단계 값(엔진)
   const bodyProject = useAppStore((s) => s.project);
-  // 빠른 질문을 고를 때만 본다 — 코치에게 보내지 않는다
+  // 빠른 질문을 고를 때만 본다 — 코치에게 보내지 않는다(식단 기록 보기를 켰으면 서버가 직접 읽는다)
   const meals = useAppStore((s) => s.meals);
   const checkins = useAppStore((s) => s.checkins);
   const chat = useAppStore((s) => s.chat);
@@ -105,6 +106,8 @@ export default function CoachScreen() {
 
   // 처음 화면의 빠른 질문 — 누르면 바로 보낸다. 기기에 있는 상태(오늘 운동 · 오늘 먹은 것 · 체크인 날)만 보고 고른다(12/21, utils/coachChips.ts).
   // 서버를 읽지 않는다. 시각 · 날짜가 바뀌는 것은 탭에 들어올 때 다시 본다(seenAt)
+  const dietPref = useDietPref(uid);
+  useEffect(() => { void loadDietPref(uid); }, [uid]);
   const [seenAt, setSeenAt] = useState(() => Date.now());
   useFocusEffect(useCallback(() => { setSeenAt(Date.now()); }, []));
   const quick = useMemo(() => {
@@ -121,8 +124,10 @@ export default function CoachScreen() {
       target: st ? Number(st.kcal) : null,
       hour: now.getHours(),
       checkinDueIn: proj && !proj.ended ? proj.dueIn : null,
+      // 식단 기록 보기를 켠 회원만 — 지난 7일 가운데 기록한 날
+      dietDays: dietPref === 'yes' ? new Set(meals.filter((m) => m.userId === uid && m.date < today && m.date >= localDate(new Date(seenAt - 7 * 86_400_000))).map((m) => m.date)).size : 0,
     });
-  }, [seenAt, meals, uid, profile, aiWeights, bodyProject, checkins, logs]);
+  }, [seenAt, meals, uid, profile, aiWeights, bodyProject, checkins, logs, dietPref]);
   const context = useCallback((): string => {
     const st = calcBodyStats(profile, aiWeights, bodyProject);
     const vol = setsByPart(logs, { weekOnly: true });
@@ -154,6 +159,19 @@ export default function CoachScreen() {
         : []),
     ].join('\n');
   }, [profile, aiWeights, logs, plan, bodyProject]);
+
+  // 식단 기록 보기 — 서버가 물을 때라고 알려 준 답 뒤에만 카드가 뜬다. 앱을 다시 켜면 다음 답 때 다시 묻는다(고르기 전까지)
+  const [askDiet, setAskDiet] = useState(false);
+  function pickDiet(v: 'yes' | 'no') {
+    setAskDiet(false);
+    void setDietPref(uid, v);
+    addChat({
+      role: 'assistant', notice: true,
+      content: v === 'yes'
+        ? '이제 식단 기록도 보고 답할게요. "이번 주 식단 어땠어?"처럼 물어보세요. 내 몸 › 설정에서 언제든 끌 수 있어요.'
+        : '식단 기록은 보지 않을게요. 내 몸 › 설정에서 언제든 켤 수 있어요.',
+    });
+  }
 
   // 답을 못 받은 이유(이번 화면에서) — 다시 보내기 줄에 쓴다. 앱을 다시 켜면 없다(그때는 일반 문구)
   const [failWhy, setFailWhy] = useState<string | null>(null);
@@ -233,10 +251,11 @@ export default function CoachScreen() {
         const n = exById(e.id)?.n ?? cardioById(e.id)?.name;
         if (n) exNames[e.id] = tr(n);
       }
-      const { reply, meal, warning, cheer, next, quota: q, remembered } = await askCoach(
-        history, context(), st?.kcal, exNames, reqId,
+      const { reply, meal, warning, cheer, next, quota: q, remembered, dietAsk } = await askCoach(
+        history, context(), st?.kcal, exNames, reqId, st?.protein,
       );
       if (!sameUser()) return;
+      if (dietAsk) setAskDiet(true);
       addChat({ role: 'assistant', content: reply, meal, warning, cheer, next, ...(remembered?.length ? { remembered } : {}) });
       if (q) setQuota(q);
     } catch (e) {
@@ -422,6 +441,21 @@ export default function CoachScreen() {
               </PressableScale>
             </View>
           ) : null}
+          {/* 식단 기록도 볼까요?(12/25) — 식단 · 진행을 물은 뒤 한 번. 고르면 다시 묻지 않고, 설정에서 바꾼다 */}
+          {askDiet && !chatBusy ? (
+            <View style={s.dietAsk}>
+              <Text style={s.dietAskT} accessibilityRole="header">코치가 식단 기록도 볼까요?</Text>
+              <Text style={s.dietAskD}>켜면 오늘과 지난 7일에 먹은 칼로리 · 단백질 · 나트륨 합계를 목표와 견줘 답해요. 이 합계는 외부 AI 서비스(미국)로 보내고, 음식 이름은 보내지 않아요.</Text>
+              <View style={s.dietAskRow}>
+                <PressableScale style={s.dietNo} onPress={() => pickDiet('no')} accessibilityRole="button">
+                  <Text style={s.dietNoT}>괜찮아요</Text>
+                </PressableScale>
+                <PressableScale style={s.dietYes} onPress={() => pickDiet('yes')} accessibilityRole="button">
+                  <Text style={s.dietYesT}>식단 기록도 보기</Text>
+                </PressableScale>
+              </View>
+            </View>
+          ) : null}
           {leftLabel ? <Text style={s.left}>{leftLabel}</Text> : null}
           <View style={[s.inRow, { paddingBottom: 8 }, leftLabel ? { paddingTop: 4 } : null]}>
             <TextInput
@@ -516,6 +550,17 @@ const s = themed(() => StyleSheet.create({
     // 웹 포커스 테두리(두꺼운 흰 선)를 끈다 — 테두리는 1px 회색 그대로
     ...(Platform.OS === 'web' ? { outlineWidth: 0 } : null),
   },
+  dietAsk: {
+    marginHorizontal: 16, marginBottom: 8, padding: 14, borderRadius: 18,
+    backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line2,
+  },
+  dietAskT: { fontSize: 14, fontWeight: '800', color: colors.ink },
+  dietAskD: { fontSize: 12.5, lineHeight: 19, color: colors.mid, marginTop: 5 },
+  dietAskRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  dietNo: { flex: 1, minHeight: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line2, paddingHorizontal: 8 },
+  dietNoT: { fontSize: 13, fontWeight: '700', color: colors.mid, textAlign: 'center' },
+  dietYes: { flex: 1.5, minHeight: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.ink, paddingHorizontal: 8 },
+  dietYesT: { fontSize: 13, fontWeight: '800', color: colors.bg, textAlign: 'center' },
   left: { fontSize: 11.5, color: colors.muted, paddingHorizontal: 22, paddingTop: 8 },
   // 줄이 모자라면 버튼이 다음 줄로(12/21 일본어 'もう一度送る' 가 375 폭에서 화면 밖으로 나가던 것)
   failRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, paddingHorizontal: 18, paddingTop: 8 },

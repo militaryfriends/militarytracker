@@ -36,6 +36,10 @@ const project = (startDaysAgo, months, phases, startKg, monthly) => ({
   track: Array.from({ length: months + 1 }, (_, m) => ({ weightKg: Math.round((startKg + monthly * m) * 10) / 10 })),
 });
 const exNames = { squat: '스쿼트', bench: '벤치프레스', dead: '데드리프트', pullup: '풀업', pushup: '푸시업', lunge: '런지' };
+/** 세 끼를 다 적은 날들 — 하루 합계를 끼니로 나눈다. na = 하루 나트륨(mg) */
+const dietDays = (daysAgo, kcal, p, na) => daysAgo.flatMap((d) => [['아침', 0.25], ['점심', 0.4], ['저녁', 0.35]].map(([t, r]) => ({
+  date: kst(ago(d)), t, kcal: Math.round(kcal * r), p: Math.round(p * r), ...(na ? { na: na * r, naKcal: Math.round(kcal * r) } : {}) })));
+const dietToday = (rows) => rows.map(([t, kcal, p]) => ({ date: kst(NOW), t, kcal, p }));
 const week = (n) => Array.from({ length: n }, (_, i) => i);
 
 const P = {
@@ -165,6 +169,32 @@ const P = {
           status: 'ahead', expectedProgressPct: 28, measuredProgressPct: 41 }],
       },
     },
+  },
+  // ── 12/25 추가: 먹은 것 기록(coach/diet.ts) — '코치가 식단 기록 보기'를 켠 회원 ──
+  P14: {
+    desc: '남 27 · 감량 · 18일 정체 · 먹은 것 기록이 목표의 119% · 오늘 아침 · 점심 기록 있음',
+    get data() { return P.P1.data; },
+    get sig() { return { ...P.P1.sig, diet: { target: { kcal: 2150, protein: 145 }, meals: [...dietDays([1, 2, 3, 5], 2560, 138), ...dietToday([['아침', 420, 18], ['점심', 1060, 44]])] } }; },
+  },
+  P15: {
+    desc: '남 22 · 린매스업 순조 · 칼로리는 목표, 단백질이 64% · 오늘 점심만 기록',
+    get data() { return P.P2.data; },
+    get sig() { return { ...P.P2.sig, diet: { target: { kcal: 2650, protein: 115 }, meals: [...dietDays([1, 2, 3, 4, 6], 2580, 74), ...dietToday([['점심', 780, 28]])] } }; },
+  },
+  P16: {
+    desc: '남 33 · 감량 · 점심만 5일 기록(판정 불가) · 오늘 기록 없음',
+    get data() { return P.P11.data; },
+    get sig() { return { ...P.P11.sig, diet: { target: { kcal: 1950, protein: 130 }, meals: [1, 2, 3, 4, 6].map((d) => ({ date: kst(ago(d)), t: '점심', kcal: 720, p: 31 })) } }; },
+  },
+  P17: {
+    desc: '여 31 · 감량 · 너무 빨리 빠짐 · 먹은 것 기록이 목표의 62% · 집',
+    get data() { return P.P3.data; },
+    get sig() { return { ...P.P3.sig, diet: { target: { kcal: 1520, protein: 100 }, meals: dietDays([1, 2, 3, 4], 940, 52) } }; },
+  },
+  P18: {
+    desc: '남 33 · 감량 막바지 · 칼로리 · 단백질 잘 맞춤 · 나트륨이 기준의 170% · 오늘 목표를 넘김',
+    get data() { return P.P11.data; },
+    get sig() { return { ...P.P11.sig, diet: { target: { kcal: 1950, protein: 130 }, meals: [...dietDays([1, 2, 3, 4, 5, 6], 1930, 128, 3910), ...dietToday([['점심', 980, 40], ['저녁', 1290, 52]])] } }; },
   },
 };
 for (const p of Object.values(P)) p.sig = { now: NOW, exNames, ...p.sig };

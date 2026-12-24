@@ -21,11 +21,13 @@ import { LanguagePicker } from '../../src/components/LanguagePicker';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { logoutUser, deleteUserAccount } from '../../src/services/session';
+import { closeMyFoods, forgetMyFoods } from '../../src/services/myFoods';
 import { pushBeforeLogout } from '../../src/services/logoutSync';
 import { allSynced, unsyncedOf } from '../../src/utils/unsynced';
 import { discardHeldLogs, retryHeldLogs } from '../../src/services/sync';
 import { heldOf } from '../../src/utils/pendingHold';
 import { askAiConsent, hasAiConsent, revokeAiConsent } from '../../src/services/aiConsent';
+import { loadDietPref, setDietPref, useDietPref } from '../../src/services/coachDiet';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { ProBadge } from '../../src/components/ProLock';
 import { SUB_STATUS_LABEL } from '../../src/utils/subscription';
@@ -64,6 +66,8 @@ export default function SettingsScreen() {
   async function handleLogout() {
     if (leaving) return;
     const doLogout = async () => {
+      // 내 음식(12/25) — 못 올린 것을 올려 보고 이 기기의 사본을 지운다. 연결이 없으면 남겨 두고 나간다(다시 로그인하면 쓴다)
+      if (user?.uid) await Promise.race([closeMyFoods(user.uid).catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
       try {
         await logoutUser();
       } catch {
@@ -144,6 +148,7 @@ export default function SettingsScreen() {
               // 서버(Admin SDK)가 지운다 — 재로그인 요구 없음
               await deleteUserAccount();
               await forgetBioLocal();
+              if (user?.uid) await forgetMyFoods(user.uid, true);
               resetAll();
               router.replace('/welcome' as never);
             } catch {
@@ -271,6 +276,7 @@ export default function SettingsScreen() {
         <Text style={s.sectionLabel}>AI 데이터</Text>
         <View style={s.card}>
           <AiConsentRow />
+          <CoachDietRow />
         </View>
         <PressableScale scaleTo={PRESS_SCALE.card} style={[s.subRow, { marginTop: 12 }]} onPress={() => router.push('/profile/coach-memory')} accessibilityRole="button">
           <View style={{ flex: 1 }}>
@@ -518,6 +524,33 @@ function AiConsentRow() {
   );
 }
 
+/** 코치가 식단 기록 보기(12/25) — 코치 탭에서 한 번 물어본 뒤에만 보인다(서버 스위치가 꺼져 있으면 묻지 않으니 이 줄도 없다) */
+function CoachDietRow() {
+  useThemeMode();
+  const uid = useAuthStore((st) => st.user?.uid);
+  const pref = useDietPref(uid);
+  useEffect(() => { void loadDietPref(uid); }, [uid]);
+  if (pref === null) return null;
+  const on = pref === 'yes';
+  return (
+    <View style={[s.consentRow, s.consentNext]}>
+      <View style={{ flex: 1 }}>
+        <Text style={s.setTitle}>코치가 식단 기록 보기</Text>
+        <Text style={s.setSub}>오늘과 지난 7일에 먹은 칼로리 · 단백질 · 나트륨 합계를 외부 AI 서비스(미국)로 보내 목표와 견줘 답해요. 음식 이름은 보내지 않아요.</Text>
+      </View>
+      <Switch
+        value={on}
+        onValueChange={(v) => { void setDietPref(uid, v ? 'yes' : 'no'); }}
+        trackColor={{ false: colors.panel3, true: colors.ink }}
+        thumbColor={on ? colors.bg : '#FFFFFF'}
+        {...webSwitch(colors.bg)}
+        ios_backgroundColor={colors.panel3}
+        accessibilityLabel={t('코치가 식단 기록 보기')}
+      />
+    </View>
+  );
+}
+
 const s = themed(() => StyleSheet.create({
   sectionLabel: {
     fontSize: 10, fontWeight: '800', color: colors.muted,
@@ -538,6 +571,7 @@ const s = themed(() => StyleSheet.create({
   // 카드의 첫 줄 — 위 구분선 없이(보안 카드 첫 줄 위에 선이 하나 더 있었다, 12/23)
   setRowFirst: { borderTopWidth: 0, marginTop: 0, paddingTop: 0 },
   consentRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  consentNext: { borderTopWidth: 1, borderTopColor: colors.line, marginTop: 16, paddingTop: 14 },
   setSub: { fontSize: 11.5, color: colors.muted, lineHeight: 17, marginTop: -6 },
 
   subRow: {

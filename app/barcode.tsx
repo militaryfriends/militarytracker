@@ -232,6 +232,9 @@ export default function BarcodeLog() {
                     style={s.input} keyboardType="decimal-pad" maxLength={5} />
                 </View>
                 <Text style={s.meta}>먹은 만큼의 숫자를 적어요. 이름은 위 칸에 적은 것으로 기록해요.</Text>
+                <PressableScale style={s.linkBtn} onPress={() => router.push(`/my-food?name=${encodeURIComponent(name.trim().slice(0, 40))}` as never)} accessibilityRole="button">
+                  <Text style={s.linkTxt}>자주 먹는 제품이면 내 음식으로 만들어 두기</Text>
+                </PressableScale>
                 <PrimaryBtn label={recLabel} onPress={() => { void record(manualMealItem(name, kcalTxt, pTxt)); }} loading={saving}
                   disabled={!name.trim() || !kcalTxt.trim()} style={s.gap} />
               </>

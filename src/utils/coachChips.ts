@@ -5,7 +5,8 @@
  * 아무 조건에도 안 걸리면 예전 4개가 예전 순서 그대로 나온다.
  *
  * 칩은 누르면 그 글자가 그대로 코치에게 간다. 그래서 코치(서버 aiCoach)가 답할 재료를 가진 질문만 둔다:
- *  · 코치는 운동 기록 · 체중 · 플랜 · 프로젝트 · 체크인을 읽는다. 식사 기록은 읽지 않는다.
+ *  · 코치는 운동 기록 · 체중 · 플랜 · 프로젝트 · 체크인을 읽는다. 식사 기록은 회원이 '코치가 식단 기록 보기'를 켰을 때만 읽는다(12/25).
+ *    켠 회원에게만 '이번 주 식단 어땠어?'를 낸다(기록한 날 3일부터 — 서버가 판정하는 최소와 같다).
  *    → 먹은 양에 따라 고르는 칩에도 숫자를 넣지 않는다(코치가 확인할 수 없는 '남은 kcal'를 말하게 하지 않는다).
  *  · '오늘 운동 기록 어땠어?' — '기록'이 들어가야 코치가 종목별 최근 3번 추이와 판정을 받는다(서버 signals.ts 의 LIFT_Q).
  *  · '오늘 많이 먹었는데 어떡하지?' — 서버 안내에 과식했다는 말에 답하는 규칙이 있다(비난하지 않고 다음 끼니를 평소대로).
@@ -27,6 +28,8 @@ export const CHIP = {
   ate: '오늘 많이 먹었는데 어떡하지?',
   /** 체크인이 가깝거나 지났을 때 */
   progress: '요즘 잘하고 있어?',
+  /** 식단 기록 보기를 켰고 지난 7일에 기록이 쌓였을 때 */
+  diet: '이번 주 식단 어땠어?',
 } as const;
 
 /** 아무 조건에도 안 걸릴 때의 4개(예전 고정 질문, 순서 그대로) */
@@ -41,6 +44,8 @@ export const LEFT_RATIO = 0.5;
 export const EVENING_HOUR = 17;
 /** 체크인이 가깝다 — 3일 안(D-3 ~ D-day) · 지났다 */
 export const CHECKIN_NEAR_DAYS = 3;
+/** 지난 7일 식단을 물어볼 만한 기록 — 서버 판정 기준(functions coach/diet.ts DIET_MIN_DAYS)과 같게 */
+export const DIET_DAYS = 3;
 
 export interface CoachChipState {
   /** 오늘 날짜의 운동 기록이 있다 */
@@ -55,6 +60,8 @@ export interface CoachChipState {
   hour: number;
   /** 다음 체크인까지 남은 날(0 이하 = 할 때가 됐다) — 진행 중인 프로젝트가 없거나 기간이 끝났으면 null */
   checkinDueIn: number | null;
+  /** 지난 7일 가운데 식단을 기록한 날 — '코치가 식단 기록 보기'를 끈 회원은 0(없으면 0) */
+  dietDays?: number;
 }
 
 const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -86,6 +93,7 @@ export function coachChips(st: CoachChipState): string[] {
     drop.add(CHIP.afterWorkout);
   }
   if (checkin) lead.push(CHIP.progress);
+  if (fin(st.dietDays) && st.dietDays >= DIET_DAYS) lead.push(CHIP.diet);
   // 오늘 기록이 없거나, 저녁인데 많이 남았다 — 지금 먹을 것부터
   if (!hasMeal || muchLeft) lead.push(CHIP.eatNow);
 

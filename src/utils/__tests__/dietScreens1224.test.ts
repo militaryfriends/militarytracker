@@ -26,7 +26,7 @@ test('0kcal 로 남은 줄은 눈에 띄게, 그대로 기록하기 전에 한 �
 test('값을 못 불러온 것과 표에 없는 것을 가려 알린다', () => {
   assert.match(svc, /export async function lookupTextResult\(names: string\[\]\): Promise<\{ items: MealEntryItem\[\]; failed: boolean \}>/);
   assert.match(svc, /catch \{\s+return \{ items: list\.map\(blank\), failed: true \};/);
-  assert.match(log, /const \{ items, failed \} = await lookupTextResult\(names\);/);
+  assert.match(log, /const \{ items: looked, failed \} = rest\.length \? await lookupTextResult\(rest\)/);
   assert.match(editor, /failed \? '지금은 값을 불러오지 못했어요\. 칼로리와 단백질을 직접 넣어 주세요\.'/);
 });
 
