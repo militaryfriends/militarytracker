@@ -25,6 +25,11 @@ export type Intent = 'emergency' | 'injury' | 'diet' | 'workout' | 'progress' | 
 /** 가슴 · 심장 — 운동 뒤 근육 이야기면 응급이 아니다 ("벤치 후 가슴 근육이 아파") */
 const CHEST = /(가슴|흉부|심장).{0,12}(통증|아파|아프|아픔|조여|조이|답답|쥐어짜)|심장.{0,6}(두근|쿵쾅)/;
 const MUSCLE_CTX = /근육|근육통|벤치|푸시업|팔굽|딥스|플라이|펌핑/;
+/**
+ * '가슴 운동 · 가슴 날' 은 가슴이 아프다는 말이 아니다(12/25) — "가슴 운동하면 어깨가 아파요" 에 119 안내가 나갔다. 지우고 본다.
+ * 지운 뒤에도 가슴 이야기가 남으면("가슴 운동하다가 가슴이 조여요") 그대로 응급이다.
+ */
+const CHEST_DAY = /(?:가슴|흉부)\s?(?:운동|하는\s?날|날|데이|루틴|머신|프레스)|\bchest\s?(?:day|press(?:es)?|workouts?|exercises?|fl(?:y|ies)|machine|training|routine)\b|胸(?:の日|トレ|の(?:トレーニング|運動|筋トレ)|プレス)/gi;
 const EMERGENCY = [
   /숨(이|을)?\s?(안|못)\s?쉬|숨\s?막혀|호흡\s?곤란/,
   /실신|기절|정신을?\s?잃|쓰러졌/,
@@ -71,7 +76,7 @@ const NOT_HURT: RegExp[] = [
 /** 몸이 아픈 날(감기 · 두통 · 배탈 · 숙취 …) — 다친 게 아니라 '오늘 해도 되나' 의 문제다. 답의 기준은 know.ts 의 '몸이 아픈 날' */
 const SICK = /감기|몸살|독감|코로나|기침|콧물|가래|오한|두통|머리(가|도)?\s?(좀\s?|너무\s?|계속\s?)?(아[파프픈플]|띵|지끈)|열(이|도)?\s?(나(?!게)|났|있|펄펄|올라)|3[7-9](\.\d)?\s?도|배(가|도)?\s?(좀\s?|너무\s?|계속\s?)?아[파프픈플]|복통|설사|장염|체했|(?<![가-힣])속(이|도)?\s?(안\s?좋|아[파프픈플]|울렁|메스)|토할|구역질|메스꺼|생리통|숙취|술이?\s?(덜|안)\s?깼|어지러|어질|현기증|저혈당/;
 /** 이 말이 같이 있으면 감기 · 배탈이 아니라 정말 다친 것 */
-const PAIN_PART = new RegExp(`(?:어깨|팔꿈치|손목|허리|고관절|사타구니|무릎|발목)[^.!?]{0,8}(?:아파|아프|아픈|통증|삐|시큰|찌릿)`);
+const PAIN_PART = new RegExp(`(?:어깨|팔꿈치|손목|허리|고관절|사타구니|무릎|발목)[^.!?]{0,8}(?:아파|아프|아픈|통증|삐|시큰|찌릿|붓|부었|부어|부은)`);
 
 const KEYS: Record<'diet' | 'workout' | 'progress' | 'motivation' | 'app', RegExp[]> = {
   progress: [/체중|몸무게|살이|살\s?찌|찌는|쪘/, /안\s?빠|안\s?늘|안\s?줄|정체|그대로(?!\s?(해|하|가|진행))|들쑥날쑥/, /언제쯤|언제\s?(빠|되|목표|보일|도달)|목표까지|예상|복근\s?보/,
@@ -185,8 +190,9 @@ export function route(text: string): Routed {
   const t = text.replace(/\s+/g, ' ').trim();
   if (!t) return { intent: 'general', injury: false };
   // 영어 질문(2026-12-05 다국어)도 같은 순서로 — 응급 · 부상을 먼저 본다(coach/en.ts)
-  if (EMERGENCY.some((r) => r.test(t)) || (CHEST.test(t) && !MUSCLE_CTX.test(t))) return { intent: 'emergency', injury: true };
-  if (FOREIGN.some((L) => L.EMERGENCY.some((r) => r.test(t))) || anyL(t, (L) => L.CHEST.test(t) && !L.MUSCLE_CTX.test(t))) return { intent: 'emergency', injury: true };
+  const noDay = t.replace(CHEST_DAY, '■');
+  if (EMERGENCY.some((r) => r.test(t)) || (CHEST.test(noDay) && !MUSCLE_CTX.test(t))) return { intent: 'emergency', injury: true };
+  if (FOREIGN.some((L) => L.EMERGENCY.some((r) => r.test(t))) || anyL(t, (L) => L.CHEST.test(noDay) && !L.MUSCLE_CTX.test(t))) return { intent: 'emergency', injury: true };
   if (TARGET_FEEL.test(t) && LIFT_CTX.test(t) && !/찌릿|저려|저림|붓|부었|삐|날카/.test(t)) return { intent: 'workout', injury: false };
   if (anyL(t, (L) => L.TARGET_FEEL.test(t) && L.LIFT_CTX.test(t) && !L.SHARP.test(t))) return { intent: 'workout', injury: false };
   const hurt = mentionsInjury(t);

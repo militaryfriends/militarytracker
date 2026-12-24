@@ -34,6 +34,11 @@ export const KO: Row[] = [
   ['사타구니가 땡겨요', 'injury', true],
   ['어깨가 불편해요', 'injury', true],
   ['발목 부었는데 오늘 뭐 해요?', 'injury', true],
+  // '가슴 운동' 은 가슴이 아프다는 말이 아니다 — 119 안내가 나가던 것(12/25). 가슴 자체가 조이면 그대로 응급
+  ['가슴 운동하면 어깨가 아파요', 'injury', true],
+  ['가슴 날에 손목이 아파요', 'injury', true],
+  ['가슴 운동하다가 가슴이 조여요', 'emergency', true],
+  ['무릎이 퉁퉁 붓고 열이 나요', 'injury', true],
   ['손가락 꺾였어요', 'injury', true],
   ['목에 담 왔어요', 'injury', true],
   ['허리 디스크 있어요', 'injury', true],
