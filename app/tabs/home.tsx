@@ -311,7 +311,7 @@ export default function HomeScreen() {
             <View style={s.secRow}>
               <Text style={s.secTitle}>오늘의 가이드</Text>
               <PressableScale onPress={() => router.push('/library/guides')} accessibilityRole="button"
-                accessibilityLabel={t('가이드 영상 전체 보기')} hitSlop={10}>
+                accessibilityLabel={t('가이드 영상 전체 보기')} hitSlop={14}>
                 <Text style={s.secMore}>전체 보기 ›</Text>
               </PressableScale>
             </View>
