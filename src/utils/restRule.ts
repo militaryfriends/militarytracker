@@ -29,8 +29,19 @@ const WEIGHTS: readonly Equip[] = ['bb', 'db', 'plate'];
 /** 무게를 싣는 기구(맨몸 · 밴드가 아닌 것) */
 const LOADED: readonly Equip[] = ['bb', 'db', 'plate', 'mc', 'cb', 'sm'];
 
-/** 이 종목의 권장 휴식(초) */
-export function recRest(e: Pick<Exercise, 'rest' | 'eq' | 'part'>): number {
+/**
+ * 입문은 2분까지만(12/25 대표: "최적의 휴식 시간 … 개인화 되는지") — 아직 무게가 가벼워 1~2분이면 충분하고,
+ * 2분 넘게 쉬는 이득은 훈련을 해 온 사람에게서 보였다(Grgic 등 2018 검토). 중급 · 상급은 종목 값 그대로.
+ */
+export const REC_REST_NOVICE = 120;
+
+/** 이 종목의 권장 휴식(초) — level 을 주면 그 사람에게 맞춘 값 */
+export function recRest(e: Pick<Exercise, 'rest' | 'eq' | 'part'>, level?: 1 | 2 | 3): number {
+  const sec = baseRest(e);
+  return level === 1 ? Math.min(REC_REST_NOVICE, sec) : sec;
+}
+
+function baseRest(e: Pick<Exercise, 'rest' | 'eq' | 'part'>): number {
   const tier = e.rest;
   // 복근 · 코어는 표 값 그대로 — 휴식 연구는 무게를 드는 종목 기준이다
   if (e.part === 'abs') return Math.min(REC_REST_MAX, Math.max(REC_REST_MIN, tier));

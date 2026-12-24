@@ -38,6 +38,8 @@ export interface Routine {
   attach?: string[];
   /** 따로 하루를 잡는 편 — '지금 한 번만 하기'를 기본 버튼으로 */
   nowFirst?: boolean;
+  /** 이름에 시간을 건 루틴 — 시작할 때 이 시간(분) 안에 들어오게 휴식부터 맞춘다(utils/todayFit.ts). '짧게 20분'이 실제로는 25분이었다(12/25) */
+  minutes?: number;
 }
 
 export type FocusGroup = '등' | '가슴' | '어깨' | '팔' | '하체' | '코어' | '홈트' | '상황별';
@@ -439,7 +441,7 @@ export const ROUTINES: Routine[] = [
     id: 'f-short', kind: 'focus', nowFirst: true, group: '상황별', attach: ['전신'],
     name: '짧게 20분', short: '20분', subtitle: '4동작 · 주 1~2회',
     desc: '시간 없는 날 전신 네 동작. 덤벨 한 쌍이 필요합니다. 큰 동작부터, 세트 사이 휴식은 짧게.',
-    daysPerWeek: 1, level: 1, place: ['gym', 'home'], tags: ['짧게', '20분', '전신', '바쁜 날'],
+    daysPerWeek: 1, level: 1, place: ['gym', 'home'], tags: ['짧게', '20분', '전신', '바쁜 날'], minutes: 20,
     days: [{ id: 'main', name: '짧게 20분', focus: '짧게 20분', desc: '시간 없는 날 전신 네 동작. 덤벨 한 쌍이 필요합니다. 큰 동작부터, 세트 사이 휴식은 짧게.', exIds: ['goblet', 'pushup', 'dbrow', 'plank'] }],
   },
   {
@@ -490,6 +492,12 @@ export function routineDay(routineId: string, dayId: string): RoutineDay | undef
 export function routineExercises(routineId: string, dayId: string): Exercise[] {
   const day = routineDay(routineId, dayId);
   return day ? exByIds(day.exIds) : [];
+}
+
+/** 시간을 건 루틴의 종목 그대로면 그 시간(분) — 종목을 더하거나 바꿨으면 지키지 않는다(null) */
+export function capMinutesOf(ids: readonly string[]): number | null {
+  const key = ids.join(',');
+  return ROUTINES.find((r) => r.minutes != null && r.days.some((d) => d.exIds.join(',') === key))?.minutes ?? null;
 }
 
 /** 루틴 전체 종목 수 */

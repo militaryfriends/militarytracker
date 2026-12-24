@@ -1,4 +1,5 @@
-import { prescription, repsText, sessionMinutes } from '../../../src/utils/prescription';
+import { prescription, repsText } from '../../../src/utils/prescription';
+import { dayMinutes } from '../../../src/utils/todayFit';
 import { View, StyleSheet } from 'react-native';
 import { Text } from '../../../src/components/Text';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -44,7 +45,7 @@ export default function RoutineDayScreen() {
 
   const totalSets = list.reduce((a, e) => a + prescription(e, lv).sets, 0);
   // 세트당 수행 ~40초 + 종목 휴식(내가 맞춰 둔 값) — 카드 · 홈 · 운동 탭과 같은 함수, 같은 5분 단위(12/22: 여기만 22분 · 카드는 20분이었다)
-  const estMin = sessionMinutes(list, lv, restPrefs);
+  const estMin = dayMinutes(day.exIds, lv, restPrefs);
 
   return (
     <Screen>

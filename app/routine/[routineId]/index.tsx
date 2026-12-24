@@ -9,7 +9,7 @@ import ExerciseMedia from '../../../src/components/ExerciseMedia';
 import { LEVEL_LABEL, addonSource, isFocus, routineById, routineExCount } from '../../../src/data/routines';
 import { carryAddons } from '../../../src/utils/planAddons';
 import { addonSkip } from '../../../src/utils/addonFilter';
-import { sessionMinutes } from '../../../src/utils/prescription';
+import { dayMinutes } from '../../../src/utils/todayFit';
 import { FocusActions } from '../../../src/components/FocusActions';
 import { Segmented } from '../../../src/ui';
 import { PART_LABEL } from '../../../src/data/exercises';
@@ -116,7 +116,7 @@ export default function RoutineDetailScreen() {
         <TopBar title={routine.name} onBack={() => router.back()} />
         <Body>
           <Text style={s.kicker}>{t('부위 집중 · {group}', { group: routine.group })}</Text>
-          <Text style={s.subtitle}>{t('{length}동작 · 약 {sessionMinutes}분 · {LEVEL_LABEL} · 주 1~2회', { length: list.length, sessionMinutes: sessionMinutes(list, level as 1 | 2 | 3, restPrefs), LEVEL_LABEL: LEVEL_LABEL[routine.level] })}</Text>
+          <Text style={s.subtitle}>{t('{length}동작 · 약 {sessionMinutes}분 · {LEVEL_LABEL} · 주 1~2회', { length: list.length, sessionMinutes: dayMinutes(day.exIds, level as 1 | 2 | 3, restPrefs), LEVEL_LABEL: LEVEL_LABEL[routine.level] })}</Text>
           <Text style={s.desc}>{routine.desc}</Text>
           {routine.days.length > 1 ? (
             <View style={{ marginTop: 14 }}>
