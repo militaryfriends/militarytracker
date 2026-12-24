@@ -3057,5 +3057,6 @@
  "전날 {m}에 먹은 것 그대로 담기": "Add {m} from the day before as it was",
  "어제까지 7일 가운데 기록한 {n}일의 하루 평균 · {kcal}kcal": "Daily average over {n} logged days in the 7 days up to yesterday · {kcal}kcal",
  "아직 넣지 않은 재료가 있어요": "Some ingredients aren't added yet",
- "'넣기'를 눌러 재료에 더한 다음 저장해 주세요.": "Tap 'Add' to add them to the ingredients, then save."
+ "'넣기'를 눌러 재료에 더한 다음 저장해 주세요.": "Tap 'Add' to add them to the ingredients, then save.",
+ "월 {price}꼴": "{price}/mo"
 }

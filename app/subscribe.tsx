@@ -75,17 +75,16 @@ function PlanTable({ products, picked, current, onPick, selectable }: {
   useThemeMode();
   const prem = products.find((p) => !isMaxProduct(p.id)) ?? PRODUCTS[0];
   const max = products.find((p) => isMaxProduct(p.id)) ?? PRODUCTS[1];
-  // 연간이면 칸에는 월 환산(크게)을, 아래 작게 '연 결제'
-  const shown = (p: SubProduct) => {
-    if (!p.yearly) return p.price;
-    return p.currency === 'KRW' && p.amount ? `₩${fmtNum(Math.floor(p.amount / 12))}` : p.price;
-  };
+  // 실제로 내는 금액을 크게, 월로 나눈 값은 그 아래 작게(12/25) — '₩13,250/월'을 보고 눌렀는데 ₩159,000 이 나간다고 느끼지 않게.
+  // 애플도 청구되는 금액이 가장 잘 보여야 한다고 안내한다(developer.apple.com/app-store/subscriptions)
+  const perMonth = (p?: SubProduct) => (p?.yearly && p.currency === 'KRW' && p.amount
+    ? t('월 {price}꼴', { price: `₩${fmtNum(Math.floor(p.amount / 12))}` }) : null);
   // 월간 프리미엄은 정가에 줄을 긋고 지금 가격을 보인다(12/23 대표) — 연간 · 다른 통화는 그대로
   const premWas = prem.yearly ? null : listPriceOf(prem);
-  const cols: { key: Col; name: string; price: string; id?: string; off?: boolean; was?: string }[] = [
+  const cols: { key: Col; name: string; price: string; id?: string; off?: boolean; was?: string; month?: string | null }[] = [
     { key: 'free', name: '무료', price: '₩0' },
-    { key: 'premium', name: '프리미엄', price: shown(prem), id: prem.id, off: prem.unavailable, ...(premWas ? { was: `₩${premWas}` } : {}) },
-    { key: 'max', name: '맥스', price: shown(max), id: max.id, off: max.unavailable },
+    { key: 'premium', name: '프리미엄', price: prem.price, id: prem.id, off: prem.unavailable, month: perMonth(prem), ...(premWas ? { was: `₩${premWas}` } : {}) },
+    { key: 'max', name: '맥스', price: max.price, id: max.id, off: max.unavailable, month: perMonth(max) },
   ];
   const on = (c: (typeof cols)[number]) => !!c.id && c.id === picked;
   const pick = (c: (typeof cols)[number]) => {
@@ -105,7 +104,8 @@ function PlanTable({ products, picked, current, onPick, selectable }: {
             {/* 정가가 없는 칸은 자리만 — 빈칸에 줄이 그어지면 '-'처럼 보였다(12/25) */}
             {premWas ? <Text noTr style={[s.tWas, !c.was && s.tWasNone]}>{c.was ?? ' '}</Text> : null}
             <Text style={[s.tPrice, on(c) && s.tNameOn]} numberOfLines={1} adjustsFontSizeToFit>{c.price}</Text>
-            <Text style={s.tPer}>{c.key === 'free' ? ' ' : c.off ? '준비 중' : prem.yearly && prem.currency === 'KRW' ? '/월 · 연 결제' : prem.yearly ? '/년' : '/월'}</Text>
+            <Text style={s.tPer}>{c.key === 'free' ? ' ' : c.off ? '준비 중' : prem.yearly ? '/년' : '/월'}</Text>
+            {c.month && !c.off ? <Text noTr style={s.tPer}>{c.month}</Text> : null}
             {c.key === current ? <Text style={s.tNow}>지금</Text> : null}
           </PressableScale>
         ))}

@@ -46,3 +46,9 @@ test('목표 화면에서 온 사람은 방금 본 값(프리미엄 월간)으�
   assert.match(goal, /router\.push\(`\/subscribe\?f=body_project&\$\{q\}`\)/);
   assert.match(goal, /const q = targetOn\s+\? `project=[\s\S]*?: `project=/);
 });
+
+test('연간은 실제로 내는 금액이 크게, 월로 나눈 값은 작게', () => {
+  assert.match(src, /name: '맥스', price: max\.price/);
+  assert.match(src, /name: '프리미엄', price: prem\.price/);
+  assert.doesNotMatch(src, /\/월 · 연 결제/);
+});
