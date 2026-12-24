@@ -38,7 +38,7 @@ import { useScreenSize } from '../ui/screenSize';
 import { plural, t as tx, tr } from '../i18n';
 import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
 import { prefsOf, restFor, REST_FALLBACK, REST_STEP } from '../utils/restPref';
-import { fitCtx, lateMin, pickOrder, timeLeft } from '../utils/todayFit';
+import { fitCtx, lateMin, lightDaysOf, pickOrder, timeLeft } from '../utils/todayFit';
 import { hurtsWhere, jointWords } from '../data/joints';
 import { sessionBackAction } from '../utils/sessionBack';
 import { nextCell, PAD_MIN_MEDIA, padMediaSize, padPress, padStep, padSteps, padTidy, setHint, wheelSpec, type PadKey, planGate, repsOpen, asksWeight } from '../utils/setPad';
@@ -265,6 +265,7 @@ const SessionBody = memo(function SessionBody() {
   const profile = useAppStore((s) => s.profile);
   const lv = (profile?.level ?? 2) as 1 | 2 | 3;
   const logs = useAppStore((s) => s.logs);
+  const care = useAppStore((s) => s.care);
   const setVal = useAppStore((s) => s.setVal);
   const toggleSet = useAppStore((s) => s.toggleSet);
   const addSet = useAppStore((s) => s.addSet);
@@ -582,7 +583,8 @@ const SessionBody = memo(function SessionBody() {
   const doneAll = session.data.every((x) => x.sets.every((t) => t.done));
   const completedSets = cur.sets.filter((t) => t.done).length;
   const anyRecorded = session.data.some((x) => x.sets.some((t) => t.done));
-  const last = lastSetsOf(logs, cur.id);
+  // 가볍게 한 날의 낮춘 무게는 기본값으로 쓰지 않는다(그 전 기록이 있으면)
+  const last = lastSetsOf(logs, cur.id, lightDaysOf(care));
   const usedKey = session.data.map((x) => x.id).join(',');
   const rx = e ? prescription(e, lv) : null;
   // 위에 보이는 처방 — 세트 수는 지금 있는 칸 수(운동 조절 · 세트 추가로 달라진다), 가볍게 하는 날은 여유를 1회 더

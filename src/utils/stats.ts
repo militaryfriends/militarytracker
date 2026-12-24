@@ -141,13 +141,19 @@ export function lastRecordOf(
 /** 가장 최근에 이 종목을 한 날의 세트별 수치 — 세션 중 "지난 기록" 표시용 */
 export function lastSetsOf(
   logs: WorkoutLog[],
-  exId: string
+  exId: string,
+  /** 가볍게 한 날들 — 그 전 기록이 있으면 건너뛴다. 하루 낮춰 든 무게가 다음 운동의 기본값이 되지 않게(12/25) */
+  lightDays: readonly string[] = [],
 ): { date: string; detail: SetDetail[] } | null {
+  let light: { date: string; detail: SetDetail[] } | null = null;
   for (const l of logs) {
     const hit = l.exercises.find((x) => x.id === exId);
-    if (hit?.detail?.length) return { date: l.date, detail: hit.detail };
+    if (!hit?.detail?.length) continue;
+    const one = { date: l.date, detail: hit.detail };
+    if (!lightDays.includes(l.date)) return one;
+    light ??= one;
   }
-  return null;
+  return light;
 }
 
 /** Epley 추정 1RM */

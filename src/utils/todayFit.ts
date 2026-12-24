@@ -39,6 +39,8 @@ export interface Care {
   asks?: { m: number; on: string }[];
   /** 늘 이 시간뿐이다(분) — '그대로'로 끌 때까지 */
   always?: number;
+  /** 가볍게 한 날(기록의 날짜, 최근 몇 번) — 그날 낮춰 든 무게를 다음 운동의 기본값으로 쓰지 않는다 */
+  lightDays?: string[];
   /** 다시 괜찮아졌다고 끈 곳 — 코치가 옛 기억("무릎이 아프다고 함")으로 계속 피하지 않게 2주 동안 알려 준다 */
   healed?: { j: Joint; at: string }[];
 }
@@ -50,6 +52,7 @@ export const MINUTES: readonly number[] = [20, 30, 40, 50];
 const HEALED_DAYS = 14;
 /** 이보다 오래전에 고른 시간은 '잇달아'로 치지 않는다 */
 const ASK_DAYS = 14;
+const LIGHT_KEEP = 8;
 
 const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const isJoint = (v: unknown): v is Joint => (JOINTS as readonly unknown[]).includes(v);
@@ -69,12 +72,14 @@ export function normCare(raw: unknown): Care {
   const r = raw as Record<string, unknown>;
   const asks = (Array.isArray(r.asks) ? r.asks : [])
     .filter((x): x is { m: number; on: string } => !!x && typeof x === 'object' && isMins((x as { m?: unknown }).m) && isDay((x as { on?: unknown }).on)).slice(-2);
+  const lightDays = (Array.isArray(r.lightDays) ? r.lightDays : []).filter(isDay).slice(-LIGHT_KEEP);
   const healed = (Array.isArray(r.healed) ? r.healed : [])
     .filter((h): h is { j: Joint; at: string } => !!h && typeof h === 'object' && isJoint((h as { j?: unknown }).j) && isDay((h as { at?: unknown }).at));
   return {
     pain: joints(r.pain),
     ...(isDay(r.lightOn) ? { lightOn: r.lightOn } : {}),
     ...(isMins(r.mins) && isDay(r.minsOn) ? { mins: r.mins, minsOn: r.minsOn } : {}),
+    ...(lightDays.length ? { lightDays } : {}),
     ...(asks.length ? { asks } : {}),
     ...(isMins(r.always) ? { always: r.always } : {}),
     ...(healed.length ? { healed } : {}),
@@ -117,16 +122,19 @@ export function withCare(raw: unknown, patch: Partial<Today>, today: string): Ca
   return next;
 }
 /**
- * 운동이 끝났다 — 시간 · 가볍게는 여기까지. day 는 운동을 시작한 날(careDay)이다.
+ * 운동이 끝났다 — 시간 · 가볍게는 여기까지. day 는 운동을 시작한 날(careDay), logDay 는 기록에 적히는 날짜다.
  * 두 번 잇달아 같은 시간으로 했으면 그때부터 늘 그 시간이고, 시간을 안 정하고 한 운동이 끼면 '잇달아'가 끊긴다.
  */
-export function afterWorkout(raw: unknown, day: string): Care {
+export function afterWorkout(raw: unknown, day: string, logDay: string = day): Care {
   const next: Care = normCare(raw);
-  const mins = todayOf(next, day).mins;
+  const { mins, light } = todayOf(next, day);
+  if (light) next.lightDays = [...(next.lightDays ?? []).filter((d) => d !== logDay), logDay].slice(-LIGHT_KEEP);
   if (mins == null) delete next.asks; else if (staysOn(next, mins, day)) next.always = mins;
   delete next.lightOn; delete next.mins; delete next.minsOn;
   return next;
 }
+/** 가볍게 한 날들 — 다음 운동의 기본 무게를 고를 때 건너뛴다(stats.lastSetsOf) */
+export const lightDaysOf = (raw: unknown): string[] => normCare(raw).lightDays ?? [];
 /** 최근에 나았다고 끈 곳 */
 export const healedOf = (raw: unknown, today: string): Joint[] =>
   (normCare(raw).healed ?? []).filter((h) => { const d = daysBetween(h.at, today); return d >= 0 && d <= HEALED_DAYS; }).map((h) => h.j);

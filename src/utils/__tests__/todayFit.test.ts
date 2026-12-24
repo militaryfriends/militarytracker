@@ -14,8 +14,9 @@ import { prescription } from '../prescription';
 import { recRest } from '../restRule';
 import { capMinutesOf, routineById } from '../../data/routines';
 import { cardioRec } from '../cardioRec';
+import { lastSetsOf } from '../stats';
 import {
-  afterWorkout, betterDay, careDay, dayMinutes, fitCtx, fitSession, fitToday, healedOf, isOn, lateMin, leftSecOf, normCare, nowFit, pickOrder, staysOn, timeLeft, todayOf, withCare, withData,
+  afterWorkout, betterDay, careDay, dayMinutes, fitCtx, fitSession, fitToday, healedOf, isOn, lateMin, leftSecOf, lightDaysOf, normCare, nowFit, pickOrder, staysOn, timeLeft, todayOf, withCare, withData,
   type FitSession, type Today,
 } from '../todayFit';
 
@@ -353,7 +354,7 @@ test('늘 40분뿐인 사람 — 운동 두 번을 잇달아 같은 시간으로
 
 test('화면 연결 — 끝낸 운동은 시작한 날 것으로 정리한다', () => {
   const store = readFileSync('src/stores/appStore.ts', 'utf8');
-  assert.match(store, /closeSession: \(\) => set\(\(st\) => \(\{ session: null, care: afterWorkout\(st\.care, careDay\(st\.session\?\.startedAt\)\)/);
+  assert.match(store, /closeSession: \(\) => set\(\(st\) => \(\{ session: null, care: afterWorkout\(st\.care, careDay\(st\.session\?\.startedAt\), localDate\(new Date\(st\.session\?\.startedAt/);
   // 운동을 시작하는 다른 길(루틴 하루 화면 · 부위 집중 '지금 한 번만')도 무엇이 걸려 있는지 보여 준다
   for (const f of ['app/routine/[routineId]/[dayId].tsx', 'src/components/FocusActions.tsx']) {
     const src = readFileSync(f, 'utf8');
@@ -377,5 +378,27 @@ test("밤 11시 55분에 고르고 0시 20분에 시작 — 운동 조절의 '�
   assert.deepEqual(todayOf(c, careDay(at(9, 0, 26))), none);
   // 화면 · 저장이 달력 날짜로 섞어 읽지 않는다
   for (const f of ['src/components/TodaySheet.tsx', 'src/components/CoachTune.tsx']) assert.doesNotMatch(readFileSync(f, 'utf8'), /localDate/, f);
-  assert.doesNotMatch(readFileSync('src/stores/appStore.ts', 'utf8'), /(todayOf|withCare|afterWorkout)\([^)]*localDate/);
+  assert.doesNotMatch(readFileSync('src/stores/appStore.ts', 'utf8'), /(todayOf|withCare)\([^)]*localDate/);
+});
+
+test('가볍게 한 날의 낮춘 무게가 다음 운동의 기본값이 되지 않는다', () => {
+  const log = (date: string, w: number, id = 'bench') => ({ date, dayIdx: 0, exercises: [{ id, sets: 2, volume: 0, detail: [{ w, r: 10 }, { w, r: 10 }] }] }) as never;
+  const logs = [log('2026-12-24', 50), log('2026-12-21', 60), log('2026-12-24', 20, 'dbfly')];
+  // 24일에 가볍게 → 끝냄
+  const c = afterWorkout(withCare(undefined, { light: true }, '2026-12-24'), '2026-12-24');
+  assert.deepEqual(lightDaysOf(c), ['2026-12-24']);
+  assert.equal(todayOf(c, '2026-12-24').light, false);
+  assert.equal(lastSetsOf(logs, 'bench', lightDaysOf(c))?.detail[0].w, 60);
+  assert.equal(lastSetsOf(logs, 'bench')?.detail[0].w, 50);
+  assert.equal(lastSetsOf(logs, 'dbfly', lightDaysOf(c))?.detail[0].w, 20, '그날 기록밖에 없으면 그것이라도');
+  assert.equal(lastSetsOf(logs, 'squat', lightDaysOf(c)), null);
+  // 평소대로 한 날은 적지 않는다 · 자정을 넘겨도 기록에 적힌 날짜로 · 최근 여덟 번만 · 깨진 값은 버린다
+  assert.deepEqual(lightDaysOf(afterWorkout(undefined, '2026-12-24')), []);
+  assert.deepEqual(lightDaysOf(afterWorkout(withCare(undefined, { light: true }, '2026-12-24'), '2026-12-24', '2026-12-25')), ['2026-12-25']);
+  let many: unknown;
+  for (let i = 1; i <= 12; i++) { const d = `2026-12-${String(i).padStart(2, '0')}`; many = afterWorkout(withCare(many, { light: true }, d), d); }
+  assert.deepEqual([lightDaysOf(many).length, lightDaysOf(many)[7]], [8, '2026-12-12']);
+  assert.deepEqual(lightDaysOf({ pain: [], lightDays: 'x' }), []);
+  assert.deepEqual(lightDaysOf({ pain: [], lightDays: [3, '2026-12-01', null] }), ['2026-12-01']);
+  assert.match(readFileSync('src/components/SessionPlayer.tsx', 'utf8'), /lastSetsOf\(logs, cur\.id, lightDaysOf\(care\)\)/);
 });

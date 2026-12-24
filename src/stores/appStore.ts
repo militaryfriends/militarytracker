@@ -760,7 +760,7 @@ export const useAppStore = create<AppState>()(
       },
 
       // 오늘 운동이 끝났다 — 시간 · 가볍게는 여기까지(다음 운동이 짧아져 있지 않게). 아픈 곳 · 늘 같은 시간은 회원이 끌 때까지 남는다
-      closeSession: () => set((st) => ({ session: null, care: afterWorkout(st.care, careDay(st.session?.startedAt)) })),
+      closeSession: () => set((st) => ({ session: null, care: afterWorkout(st.care, careDay(st.session?.startedAt), localDate(new Date(st.session?.startedAt ?? Date.now()))) })),
       clearSession: () => set({ session: null, summary: null }),
       setSummary: (summary) => set({ summary }),
 
