@@ -143,7 +143,7 @@ test('운동 화면: 계획 값의 배선', () => {
 
 test('홈: 테스터 카드는 오늘 할 일 아래', () => {
   const src = readFileSync('app/tabs/home.tsx', 'utf8');
-  const today = src.indexOf('<GuideBox id="home-today"');
+  const today = src.indexOf("guideSpot(workoutDone ? 'home-done' : 'home-today')");
   const card = src.indexOf('<TesterCard />');
   assert.ok(today > 0 && card > today, '테스터 카드가 오늘 할 일보다 위에 있다');
   assert.equal((src.match(/<TesterCard \/>/g) ?? []).length, 1);

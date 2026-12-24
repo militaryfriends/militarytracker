@@ -6,11 +6,11 @@ import { RemeasureNote } from '../../src/components/body/RemeasureNote';
 import { WaitlistNote } from '../../src/components/WaitlistNote';
 import { InviteCard, TesterCard } from '../../src/components/InviteCode';
 import {
-  View, ScrollView, StyleSheet, ActivityIndicator, type ScrollViewInstance, type StyleProp, type ViewStyle,
+  View, ScrollView, StyleSheet, ActivityIndicator, type ScrollViewInstance,
 } from 'react-native';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { CoachMarks, OnceTip } from '../../src/components/CoachMarks';
-import { markGuide, remeasureGuide, skipGuides, useGuideDue, useGuideStore, useGuideTarget } from '../../src/stores/guideStore';
+import { useEffect, useRef, useState } from 'react';
+import { ScreenTip } from '../../src/components/ScreenTip';
+import { guideSpot, useGuideScroll, useGuideStore } from '../../src/stores/guideStore';
 import { Text } from '../../src/components/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -44,7 +44,9 @@ export default function HomeScreen() {
   useThemeMode();
   const router = useRouter();
   const scrollRef = useRef<ScrollViewInstance>(null);
-  const todayY = useRef(0);
+  useGuideScroll('home', scrollRef);
+  // 화면 둘러보기 중에는 손으로 내리지 않게 — 마지막 단계에서 밝힌 '오늘 할 일'은 누를 수 있어, 밀면 밝힌 자리와 어긋난다
+  const touring = useGuideStore((s) => s.tour > 0);
   const plan = useAppStore((s) => s.plan);
   const profile = useAppStore((s) => s.profile);
   const logs = useAppStore((s) => s.logs);
@@ -102,10 +104,12 @@ export default function HomeScreen() {
     return (
       <SafeAreaView style={s.root} edges={['top']}>
         <View style={s.empty}>
-          <Text style={s.emptyTxt}>아직 플랜이 없습니다.</Text>
-          <PressableScale style={s.emptyBtn} onPress={() => router.push('/routine')}>
-            <Text style={s.emptyBtnTxt}>루틴 선택하기</Text>
-          </PressableScale>
+          <View ref={guideSpot('home-empty')} style={s.emptyBox} collapsable={false}>
+            <Text style={s.emptyTxt}>아직 플랜이 없습니다.</Text>
+            <PressableScale style={s.emptyBtn} onPress={() => router.push('/routine')}>
+              <Text style={s.emptyBtnTxt}>루틴 선택하기</Text>
+            </PressableScale>
+          </View>
         </View>
       </SafeAreaView>
     );
@@ -177,16 +181,16 @@ export default function HomeScreen() {
         </PressableScale>
       </View>
 
-      <ScrollView ref={scrollRef} style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scrollRef} style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false} scrollEnabled={!touring}>
         <HomeHero avatarW={Math.round(Math.min(168, (Math.min(width, 480) - 40) * 0.44))} />
         <RemeasureNote />
         <WaitlistNote />
         <InviteCard />
 
-        {logs.length === 0 ? <FirstWorkoutTip /> : null}
+        {logs.length === 0 ? <ScreenTip k="firstWorkout" text="첫 운동을 시작해 볼까요? 아래 '시작'을 누르면 바로 시작해요." /> : null}
 
-        {/* 오늘 할 일 */}
-        <GuideBox id="home-today" style={s.sheet} onY={(y) => { todayY.current = y; }}>
+        {/* 오늘 할 일 — 둘러보기가 밝히는 자리. 오늘 운동을 마쳤으면 버튼이 '다음 운동'이라 둘러보기 글도 다르다 */}
+        <View ref={guideSpot(workoutDone ? 'home-done' : 'home-today')} style={s.sheet} collapsable={false}>
           <View style={s.sheetHead}>
             <Text style={s.sheetTitle} accessibilityRole="header">오늘 할 일</Text>
             <Text style={s.sheetMeta}><Text style={s.sheetNum}>{doneCount}</Text> / 2 완료</Text>
@@ -260,7 +264,7 @@ export default function HomeScreen() {
           ) : null}
           <TodayRow icon="restaurant-outline" title="오늘 식단" onPress={() => router.push('/tabs/diet')}
             sub={stats ? t('하루 {n}kcal · 단백질 {protein}g', { n: stats.kcal.toLocaleString(), protein: stats.protein }) : '끼니별 식단 보기'} />
-        </GuideBox>
+        </View>
 
         {/* 테스터 카드는 '오늘 할 일' 아래 — 위에 있으면 360dp 폰에서 '시작' 버튼이 탭 바 뒤로 밀린다(12/24 에뮬레이터).
             의견 보내기는 위 머리줄의 '의견' 버튼으로도 늘 열린다 */}
@@ -315,65 +319,8 @@ export default function HomeScreen() {
         ) : null}
       </ScrollView>
       <TabFade />
-      {/* 안내 전에 '오늘 할 일'이 위쪽에 오게 내린다 — 3D 몸 · 카드 아래라 작은 폰에선 화면 밖이었다(12/16) */}
-      <HomeGuide reveal={() => scrollRef.current?.scrollTo({ y: Math.max(0, todayY.current - 110), animated: false })} />
     </SafeAreaView>
   );
-}
-
-/** 안내 대상 상자 — 첫 진입 가이드가 이 자리를 밝힌다 */
-function GuideBox({ id, style, onY, children }: { id: string; style: StyleProp<ViewStyle>; onY?: (y: number) => void; children: ReactNode }) {
-  const g = useGuideTarget(id);
-  return (
-    <View ref={g.ref} onLayout={(e) => { onY?.(e.nativeEvent.layout.y); g.onLayout(); }} style={style} collapsable={false}>
-      {children}
-    </View>
-  );
-}
-
-/** 홈 첫 진입 — 3단계 겹 안내(오늘 할 일 · 식단 탭 · 코치 탭), 이 기기에서 한 번 */
-function HomeGuide({ reveal }: { reveal: () => void }) {
-  const due = useGuideDue('home');
-  const ready = useGuideStore((st) => !!st.targets['home-today'] && !!st.targets['tab-diet'] && !!st.targets['tab-coach']);
-  const [show, setShow] = useState(false);
-  useEffect(() => {
-    if (!due || !ready) return;
-    // 화면이 다 그려지고 3D 가 자리 잡은 뒤에 — 대상을 화면 위쪽으로 내리고, 자리를 다시 잰 다음 띄운다
-    let tm2: ReturnType<typeof setTimeout> | undefined;
-    const tm = setTimeout(() => {
-      reveal();
-      tm2 = setTimeout(() => {
-        remeasureGuide('home-today');
-        setShow(true);
-      }, 250);
-    }, 900);
-    return () => {
-      clearTimeout(tm);
-      if (tm2) clearTimeout(tm2);
-    };
-    // reveal 은 렌더마다 새로 만들어진다 — 의존에 넣으면 타이머가 계속 다시 걸린다
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [due, ready]);
-  if (!show || !due) return null;
-  return (
-    <CoachMarks
-      steps={[
-        // 카드 테두리에 딱 맞게 — s.sheet 의 모서리(28), 바깥 여백 0(12/21 실기기: 테두리가 카드 밖에 뜨고 모서리가 안 맞던 것)
-        { target: 'home-today', title: '오늘 운동은 여기서 시작해요', body: "'시작'을 누르면 자세 영상과 함께 세트를 하나씩 안내해요.", radius: 28, pad: 0 },
-        { target: 'tab-diet', title: '먹은 것을 남기면 남은 칼로리를 계산해요', body: '하루 목표와 끼니별 예시도 여기 있어요.' },
-        { target: 'tab-coach', title: '내 기록을 읽고 답하는 코치예요', body: '무엇을 물어보면 좋은지 활용법도 있어요.' },
-      ]}
-      onDone={() => { setShow(false); markGuide('home'); }}
-      onSkip={() => { setShow(false); skipGuides('home'); }}
-    />
-  );
-}
-
-/** 첫 기록 전까지 — 무엇부터 할지 한 줄 */
-function FirstWorkoutTip() {
-  const due = useGuideDue('firstWorkout');
-  if (!due) return null;
-  return <OnceTip text="첫 운동을 시작해 볼까요? 아래 '시작'을 누르면 바로 시작해요." onClose={() => markGuide('firstWorkout')} />;
 }
 
 /** done = 체크되는 일, icon = 체크가 아니라 보러 가는 줄 */
@@ -413,7 +360,8 @@ const s = themed(() => StyleSheet.create({
   title: { fontSize: 24, fontWeight: '800', color: colors.ink, letterSpacing: -0.5, marginTop: 2 },
   scroll: { flex: 1 },
   scrollInner: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 132 },
-  empty: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 16 },
+  empty: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  emptyBox: { alignItems: 'center', gap: 16, padding: 20 },
   emptyTxt: { color: colors.muted, fontSize: 14 },
   emptyBtn: {
     backgroundColor: colors.red, borderRadius: 24, minHeight: 48, justifyContent: 'center',

@@ -1,7 +1,8 @@
 /**
  * 로그아웃 첫 화면 — 기능 슬라이드 6장 + 아래 고정 시작 버튼(12/16, 필라이즈 벤치마크 1절).
  *  · 처음 켠 기기는 인트로(app/intro.tsx)가 먼저 한 번, 그 뒤로(로그아웃 · 다시 켬)는 이 화면이 첫 화면.
- *  · 슬라이드 그림은 실제 화면을 줄인 예시(숫자는 '예시' 표시) — 1장만 진짜 3D 몸이 바뀐다.
+ *  · 슬라이드 그림은 실제 화면을 줄인 예시(숫자는 '예시' 표시) — 1장은 진짜 3D 몸이 바뀌고 3장은 진짜 자세 영상이 돈다.
+ *    빈 상자에 재생 · 카메라 그림만 두지 않는다 — 못 불러온 그림으로 읽힌다(12/25 대표 "영상이 재생 안됨").
  *  · 4초마다 저절로 넘어가고, 손으로 넘기면 멈춘다. 동작 줄이기면 저절로 안 넘긴다.
  *  · 인트로에서 넘어오면(?from=intro) 이어지는 장면 — 인트로는 고른 몸으로 다가간 채 끝나고, 슬라이드 1장은 그 장면(같은 사진 ·
  *    같은 자리 · 같은 크기, src/components/intro/endScene.tsx)을 그대로 뒤에 깔고 글자 → 아래 버튼만 올라온다(ENTER_MS).
@@ -21,6 +22,7 @@ import { Text } from '../src/components/Text';
 import { D } from '../src/components/auth/palette';
 import { hideSplash } from '../src/components/brand/splash';
 import { AvatarView } from '../src/components/body/AvatarView';
+import ExerciseMedia from '../src/components/ExerciseMedia';
 import { SocialButtons, useSocialSupport } from '../src/components/auth/SocialButtons';
 import { FONT, PressableScale, haptic } from '../src/ui';
 import { LANG_NAME, t, useLang } from '../src/i18n';
@@ -89,9 +91,10 @@ export default function WelcomeScreen() {
   const slides: Slide[] = [
     { title: '지금 몸에서 목표 몸까지\n3D로 미리 봐요', sub: '키 · 체중 · 허리로 계산한 내 몸이 그대로 그려져요.', art: (w, h) => (photo ? null : <ArtBody w={w} h={h} />) },
     { title: '칼로리 · 단백질은\n근거 있는 식으로 계산해요', sub: '어떤 식과 연구를 썼는지 앱 안에서 볼 수 있어요.', art: (w) => <ArtProject w={w} /> },
-    { title: '종목마다 자세 영상,\n세트는 한 번에 기록', sub: '지금 할 세트만 보고 따라 하면 돼요.', art: (w) => <ArtSession w={w} /> },
+    { title: '종목마다 자세 영상,\n세트는 한 번에 기록', sub: '지금 할 세트만 보고 따라 하면 돼요.', art: (w, h) => <ArtSession w={w} h={h} /> },
     { title: '내 기록을 읽고\n답하는 AI 코치', sub: '운동 · 체중 · 식단 기록을 보고 다음 할 일을 알려 줘요.', art: (w) => <ArtCoach w={w} /> },
-    { title: '찍으면 칼로리를\n추정해 기록해요', sub: '음식과 양을 확인하면 범위로 기록돼요.', art: (w) => <ArtMeal w={w} /> },
+    // 글로 적기는 누구나 무료, 사진은 맥스만 — 누구나 쓰는 쪽을 보여 준다(12/25)
+    { title: '먹은 걸 적으면\n칼로리를 계산해요', sub: "'김치찌개, 계란 2개'처럼 편하게 적어 주세요.", art: (w) => <ArtMeal w={w} /> },
     // 건강 앱 연동은 앱에만 있다
     ...(Platform.OS === 'web' ? [] : [{ title: '워치 · 체중계 기록도\n알아서 가져와요', sub: Platform.OS === 'ios' ? 'Apple 건강에 쌓인 기록을 읽어요.' : 'Health Connect에 쌓인 기록을 읽어요.', art: (w: number) => <ArtHealth w={w} /> }]),
   ];
@@ -268,11 +271,21 @@ function ArtProject({ w }: { w: number }) {
   );
 }
 
-function ArtSession({ w }: { w: number }) {
-  const sets = [{ n: 1, done: true }, { n: 2, done: true }, { n: 3, now: true }, { n: 4 }];
+/**
+ * 3장 — 벤치프레스 자세 영상과 지금 할 세트. 클립이 정사각형이라 칸이 낮으면 위아래가 잘린다:
+ * 사람과 바가 다 보이는 높이(폭의 0.7)를 먼저 지키고, 남는 높이만큼만 세트 줄을 둔다(작은 폰은 지금 할 세트 하나).
+ */
+function ArtSession({ w, h }: { w: number; h: number }) {
+  const reduce = useReducedMotion();
+  const inner = w - 34; // 테두리 1 + 여백 16, 양쪽
+  const rest = (n: number) => 66 + 46 * n; // 영상 말고 차지하는 높이 — 이름 줄 22 + 세트 줄 36씩 + 사이 10씩
+  const n = [4, 3, 2].find((k) => h - rest(k) >= inner * 0.7) ?? 1;
+  const vh = Math.round(Math.min(inner, Math.max(120, h - rest(n))));
+  const all = [{ n: 1, done: true }, { n: 2, done: true }, { n: 3, now: true }, { n: 4 }];
+  const sets = n === 4 ? all : all.slice(3 - n, 3);
   return (
     <Frame w={w}>
-      <View style={s.video}><Ionicons name="play" size={28} color="rgba(255,255,255,0.85)" /></View>
+      <ExerciseMedia exId="bench" autoPlay={!reduce} dim={0} rounded={16} style={{ height: vh }} />
       <View style={s.rowBetween}><Text style={s.cardTitle}>벤치프레스</Text><Example /></View>
       {sets.map((x) => (
         <View key={x.n} style={[s.setRow, x.now && s.setNow]}>
@@ -298,13 +311,33 @@ function ArtCoach({ w }: { w: number }) {
   );
 }
 
+/** 5장 — '김치찌개, 계란 2개'를 적으면 서버 식품표가 실제로 돌려주는 값(12/25 확인). 손으로 고치지 않는다 */
+const MEAL = [{ name: '김치찌개', kcal: 240, p: 18 }, { name: '계란 2개', kcal: 145, p: 14 }];
+
 function ArtMeal({ w }: { w: number }) {
+  const kcal = MEAL.reduce((a, x) => a + x.kcal, 0);
+  const p = MEAL.reduce((a, x) => a + x.p, 0);
   return (
     <Frame w={w}>
-      <View style={s.photo}><Ionicons name="camera-outline" size={30} color={D.muted} /></View>
-      <View style={s.rowBetween}><Text style={s.cardTitle}>제육덮밥 1인분</Text><View style={s.est}><Text style={s.estTxt}>추정</Text></View></View>
-      <Text noTr style={s.mealKcal}>750~900 kcal</Text>
-      <Text style={s.small}>양을 고치면 숫자도 다시 계산해요</Text>
+      <View style={s.rowBetween}><Text style={s.cardTitle}>식단</Text><Example /></View>
+      {/* 식단 탭의 적는 칸과 같은 모양(MealLog) */}
+      <View style={s.mealIn}>
+        <View style={s.mealBox}><Text style={s.mealTyped} numberOfLines={1}>김치찌개, 계란 2개</Text></View>
+        <View style={s.mealSend}><Ionicons name="arrow-up" size={18} color={D.bg} /></View>
+      </View>
+      {MEAL.map((x) => (
+        <View key={x.name} style={s.rowBetween}>
+          <Text style={s.mealName}>{x.name}</Text>
+          <Text style={s.mealVal}>{t('{n}kcal', { n: x.kcal })}</Text>
+        </View>
+      ))}
+      <View style={s.mealSum}>
+        <View style={s.rowBetween}>
+          <Text style={s.mealKcal}>{t('약 {n}kcal', { n: kcal })}</Text>
+          <View style={s.est}><Text style={s.estTxt}>추정</Text></View>
+        </View>
+        <Text style={s.small}>{t('단백질 {p}g', { p })}</Text>
+      </View>
     </Frame>
   );
 }
@@ -369,7 +402,6 @@ const s = StyleSheet.create({
   small: { fontSize: 12.5, color: D.muted },
   srcChip: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, height: 28, borderRadius: 14, backgroundColor: D.panel2 },
   srcTxt: { fontSize: 12.5, color: D.mid, fontWeight: '600' },
-  video: { height: 110, borderRadius: 16, backgroundColor: '#1d1d22', alignItems: 'center', justifyContent: 'center' },
   setRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 36, paddingHorizontal: 12, borderRadius: 12, backgroundColor: D.panel2 },
   setNow: { backgroundColor: D.red },
   setTxt: { fontSize: 13.5, color: D.mid, fontWeight: '600' },
@@ -378,7 +410,13 @@ const s = StyleSheet.create({
   coach: { alignSelf: 'flex-start', backgroundColor: D.panel2, borderBottomLeftRadius: 4, borderWidth: 1, borderColor: D.line },
   meTxt: { fontSize: 13.5, color: D.ink },
   coachTxt: { fontSize: 13.5, color: D.ink, lineHeight: 19 },
-  photo: { height: 120, borderRadius: 16, backgroundColor: D.panel2, alignItems: 'center', justifyContent: 'center' },
+  mealIn: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  mealBox: { flex: 1, minWidth: 0, height: 44, borderRadius: 16, paddingHorizontal: 14, justifyContent: 'center', backgroundColor: D.panel2, borderWidth: 1, borderColor: D.line },
+  mealTyped: { fontSize: 15, color: D.ink },
+  mealSend: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: D.ink },
+  mealName: { fontSize: 14, color: D.mid },
+  mealVal: { fontSize: 14, color: D.mid, fontWeight: '600' },
+  mealSum: { borderTopWidth: 1, borderTopColor: D.line, paddingTop: 10, gap: 2 },
   est: { paddingHorizontal: 8, height: 22, borderRadius: 11, backgroundColor: D.redSoft, justifyContent: 'center' },
   estTxt: { fontSize: 11, color: D.redText, fontWeight: '700' },
   mealKcal: { fontFamily: FONT.num, fontSize: 34, lineHeight: 38, color: D.ink },

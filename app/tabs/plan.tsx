@@ -18,6 +18,7 @@ import { addonSource, routineById } from '../../src/data/routines';
 import { nextDayIdx } from '../../src/utils/stats';
 import { commitPlan } from '../../src/services/sync';
 import { useAppLocked } from '../../src/stores/lockStore';
+import { guideSpot } from '../../src/stores/guideStore';
 import { generatePlan, SubscriptionRequired, QuotaExceeded } from '../../src/services/aiService';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { buildLocalPlan } from '../../src/utils/planner';
@@ -222,10 +223,12 @@ export default function PlanScreen() {
     return (
       <SafeAreaView style={s.root} edges={['top']}>
         <View style={s.empty}>
-          <Text style={s.emptyTxt}>{t('플랜이 없습니다.\n루틴을 선택해 시작하세요.')}</Text>
-          <PressableScale style={s.emptyBtn} onPress={() => router.push('/routine')}>
-            <Text style={s.emptyBtnTxt}>루틴 라이브러리</Text>
-          </PressableScale>
+          <View ref={guideSpot('plan-empty')} style={s.emptyBox} collapsable={false}>
+            <Text style={s.emptyTxt}>{t('플랜이 없습니다.\n루틴을 선택해 시작하세요.')}</Text>
+            <PressableScale style={s.emptyBtn} onPress={() => router.push('/routine')}>
+              <Text style={s.emptyBtnTxt}>루틴 라이브러리</Text>
+            </PressableScale>
+          </View>
         </View>
       </SafeAreaView>
     );
@@ -251,7 +254,7 @@ export default function PlanScreen() {
       <WorkoutSwitch value="plan" />
 
       {/* Day 칸 — 한 줄에 다 보이게(가로 스크롤인 걸 몰라 Day5 를 못 찾던 문제, 10/31 피드백 7-9). 고른 날 하나만 빨강 */}
-      <View style={s.pillRow}>
+      <View ref={guideSpot('plan-days')} style={s.pillRow} collapsable={false}>
         {plan.days.map((d, i) => (
           <PressableScale
             key={`${d.id}-${i}`}
@@ -425,7 +428,8 @@ const s = themed(() => StyleSheet.create({
   },
   title: { fontSize: 24, fontWeight: '800', color: colors.ink, letterSpacing: -0.5 },
   meta: { fontSize: 10, color: colors.muted, letterSpacing: 1 },
-  empty: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, gap: 16 },
+  empty: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
+  emptyBox: { alignItems: 'center', gap: 16, padding: 20 },
   emptyTxt: { color: colors.muted, fontSize: 14, textAlign: 'center', lineHeight: 22 },
   emptyBtn: { backgroundColor: colors.red, borderRadius: 26, paddingHorizontal: 22, paddingVertical: 12 },
   emptyBtnTxt: { color: colors.onRed, fontSize: 14, fontWeight: '700' },
@@ -433,7 +437,7 @@ const s = themed(() => StyleSheet.create({
   topLink: { minHeight: 44, justifyContent: 'center', maxWidth: '60%' },
   topLinkTxt: { fontSize: 13, fontWeight: '600', color: colors.mid },
 
-  pillRow: { flexDirection: 'row', gap: 6, paddingHorizontal: 16, paddingBottom: 14 },
+  pillRow: { flexDirection: 'row', gap: 6, marginHorizontal: 16, marginBottom: 14 },
   pill: {
     flex: 1, minWidth: 0, height: 56, borderRadius: 18, paddingHorizontal: 4,
     backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center',

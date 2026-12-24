@@ -6,7 +6,8 @@
  * 여기서는 inverted FlatList + KeyboardAvoidingView 로 메신저처럼 동작한다.
  * 안드로이드는 edge-to-edge 라 창이 줄지 않아, 키보드 높이만큼 직접 띄운다(useKeyboardInset).
  */
-import { ScreenTip } from '../../src/components/CoachMarks';
+import { ScreenTip } from '../../src/components/ScreenTip';
+import { guideSpot } from '../../src/stores/guideStore';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, TextInput, StyleSheet, FlatList,
@@ -350,7 +351,7 @@ export default function CoachScreen() {
         )}
       />
       {!canCoach ? (
-        <View style={s.lockWrap}><ProLock feature="ai_coach" /></View>
+        <View ref={guideSpot('coach-lock')} style={s.lockWrap} collapsable={false}><ProLock feature="ai_coach" /></View>
       ) : (
         <KeyboardAvoidingView style={{ flex: 1, paddingBottom: kb }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <FlatList
@@ -402,6 +403,8 @@ export default function CoachScreen() {
           {!chat.length && !coachEmpty ? (
             <View style={s.tipWrap}><ScreenTip k="coach" text="아래 질문을 누르면 바로 물어봐요. 내 운동 · 체중 기록을 읽고 답해요." /></View>
           ) : null}
+          {/* 둘러보기가 밝히는 자리 — 추천 질문부터 입력칸까지 */}
+          <View ref={guideSpot('coach-ask')} collapsable={false}>
           {!chat.length && !coachEmpty ? (
             <View style={s.quick}>
               {quick.map((q) => (
@@ -456,6 +459,7 @@ export default function CoachScreen() {
             >
               <Ionicons name="arrow-up" size={20} color={coachEmpty || !input.trim() || chatBusy ? colors.muted : colors.bg} />
             </PressableScale>
+          </View>
           </View>
           {/* 키보드가 떠 있으면 안내 줄은 숨겨 입력칸을 키보드 바로 위에 둔다 */}
           {kb || kbOpen ? null : <Text style={s.notice}>통증·부상·질환 관련 판단은 의료 전문가와 상의하세요.</Text>}

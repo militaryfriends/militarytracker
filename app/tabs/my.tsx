@@ -1,5 +1,6 @@
 import { avatar3DError, avatar3DTiming } from '../../src/components/body/avatar3d/Avatar3D';
-import { ScreenTip } from '../../src/components/CoachMarks';
+import { ScreenTip } from '../../src/components/ScreenTip';
+import { guideSpot, useGuideScroll } from '../../src/stores/guideStore';
 import { videoTiming } from '../../src/components/ExerciseMedia';
 import { RemeasureNote } from '../../src/components/body/RemeasureNote';
 import { useEffect, useRef, useState } from 'react';
@@ -47,6 +48,7 @@ export default function MyScreen() {
   const [weightInput, setWeightInput] = useState('');
   // MY 맨 위 '체중 기록' 버튼 → 아래 체중 칸으로
   const scrollRef = useRef<ScrollViewInstance>(null);
+  useGuideScroll('my', scrollRef);
   const weightY = useRef(0);
   const weightRef = useRef<TextInputInstance>(null);
   const goWeigh = () => {
@@ -287,7 +289,7 @@ export default function MyScreen() {
 
         {/* Weight */}
         <Text style={s.sectionLabel} onLayout={(e) => { weightY.current = e.nativeEvent.layout.y; }}>체중 기록</Text>
-        <View style={s.card}>
+        <View ref={guideSpot('my-weight')} style={s.card} collapsable={false}>
           {weights.length ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.weightHistory}>
               {/* 최신이 왼쪽(첫 화면)에 오게 — reverse 하면 최신값이 화면 밖으로 밀린다 */}

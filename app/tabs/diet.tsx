@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View, ScrollView, StyleSheet, KeyboardAvoidingView, Platform, AppState, RefreshControl,
+  View, ScrollView, StyleSheet, KeyboardAvoidingView, Platform, AppState, RefreshControl, type ScrollViewInstance,
 } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -18,6 +18,7 @@ import { saveProfile } from '../../src/services/authService';
 import { localDate } from '../../src/services/workoutService';
 import { SourcesLink } from '../../src/components/SourcesLink';
 import { TabFade } from '../../src/components/TabBar';
+import { useGuideScroll } from '../../src/stores/guideStore';
 import { t } from '../../src/i18n';
 import { syncMeals } from '../../src/services/mealService';
 import { sumNut } from '../../src/utils/mealNut';
@@ -60,6 +61,8 @@ function DietWaitNote({ hasDiet }: { hasDiet: boolean }) {
 export default function DietScreen() {
   useThemeMode();
   const router = useRouter();
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  useGuideScroll('diet', scrollRef);
   const user = useAuthStore((s) => s.user);
   const patchUser = useAuthStore((s) => s.patchUser);
   const hydrating = useAuthStore((s) => s.hydrating);
@@ -231,7 +234,7 @@ export default function DietScreen() {
       </View>
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+      <ScrollView ref={scrollRef} style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.mid} />}>
         {/* 하루 목표 — 고리 하나로(12/23). 계산식 · 계산 기준은 '계산 근거'를 눌러 펼친다 */}
         <GoalCard st={st} eaten={eaten} eatenP={eatenP} nut={dayNut} logged={dayMeals.length > 0} dayLabel={date === today ? t('오늘') : fmtDateKo(date)}>

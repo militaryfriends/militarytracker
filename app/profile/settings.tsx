@@ -4,7 +4,7 @@
  * 예전엔 내 몸 탭 아래로 9개 묶음이 이어져 로그아웃까지 화면 여러 장을 내려야 했다.
  */
 import { Ionicons } from '@expo/vector-icons';
-import { resetGuides } from '../../src/stores/guideStore';
+import { startTour } from '../../src/stores/guideStore';
 import { useEffect, useMemo, useState } from 'react';
 import { revokeApple, SocialCancel } from '../../src/services/socialAuth';
 import { Linking, StyleSheet, Switch, View } from 'react-native';
@@ -250,11 +250,15 @@ export default function SettingsScreen() {
               accessibilityLabel={t('쉬는 동안 화면 켜 두기')}
             />
           </View>
-          <PressableScale style={s.setRow} onPress={() => { resetGuides(); haptic.success(); showAlert('사용법을 다시 보여 드려요', '홈 · 식단 · 코치 · 내 몸 화면에 처음 보던 사용법 말풍선이 다시 떠요.'); }}
+          <PressableScale style={s.setRow} onPress={() => {
+            // 설정을 닫고 '오늘'로 가서 처음부터 — 예전엔 이 화면 위에 말풍선이 떴다(12/25 대표). 둘러보기는 탭 위에만 그려진다
+            startTour();
+            router.dismissTo('/tabs/home');
+          }}
             accessibilityRole="button">
             <View style={{ flex: 1 }}>
               <Text style={s.setTitle}>화면 사용법 다시 보기</Text>
-              <Text style={s.setSub}>홈 · 식단 · 코치 · 내 몸 화면에 처음 뜨던 사용법 말풍선을 다시 띄워요.</Text>
+              <Text style={s.setSub}>오늘 · 운동 · 코치 · 식단 · 내 몸 화면을 하나씩 다시 보여 드려요.</Text>
             </View>
             <Ionicons name="refresh" size={18} color={colors.mid} />
           </PressableScale>
