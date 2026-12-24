@@ -2756,5 +2756,6 @@
  "먹은 만큼의 숫자를 적어요. 이름은 위 칸에 적은 것으로 기록해요.": "Enter the numbers for the amount you ate. It is logged under the name in the box above.",
  "다른 바코드 읽기": "Read another barcode",
  "바코드 읽기": "Read a barcode",
- "값이 다르면 이름으로 다시 찾기 · 직접 적기": "If the value is off, find by name again · enter it yourself"
+ "값이 다르면 이름으로 다시 찾기 · 직접 적기": "If the value is off, find by name again · enter it yourself",
+  "휴식 끝내기": "End rest"
 }

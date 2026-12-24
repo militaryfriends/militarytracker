@@ -64,11 +64,15 @@ async function ensureChannels(n: N): Promise<void> {
     name: tr('휴식 끝 알림'), importance: n.AndroidImportance.HIGH, vibrationPattern: [0, 450, 180, 450], sound: 'default',
     lockscreenVisibility: n.AndroidNotificationVisibility.PUBLIC,
   });
-  // 운동 중 표시 — 소리 · 떨림 · 화면 위 배너 없이 알림 목록에만(LOW)
+  // 운동 중 표시 — 소리 · 떨림 · 화면 위 배너는 없다. 중요도는 DEFAULT(12/24 에뮬레이터): LOW 는 알림창의 '무음' 묶음 아래에
+  // 접힌 채로 깔려서 [+30초] [휴식 끝내기] 버튼이 화살표를 눌러야 나왔다. DEFAULT + 소리 없음이면 위쪽 묶음에 올라와 펼쳐진 채로 보인다.
+  // 채널 중요도는 만든 뒤에 못 바꿔서 이름을 v2 로 새로 만들고 옛 채널은 지운다.
   await n.setNotificationChannelAsync(CH_LIVE, {
-    name: tr('운동 중 표시'), importance: n.AndroidImportance.LOW,
+    name: tr('운동 중 표시'), importance: n.AndroidImportance.DEFAULT,
+    sound: null, enableVibrate: false, showBadge: false,
     lockscreenVisibility: n.AndroidNotificationVisibility.PUBLIC,
   });
+  await n.deleteNotificationChannelAsync('workout-live-v1').catch(() => {});
   await n.deleteNotificationChannelAsync('reminders').catch(() => {});
   await n.deleteNotificationChannelAsync('subscription').catch(() => {});
   channelsReady = true;
@@ -484,7 +488,7 @@ const CAT_MORE = 'mt-more-v1'; // [+30초] — 값이 없어 버튼 한 번으�
 const LIVE_TAG = 'workout-live';
 const LIVE_ID = 'mt-workout-live';
 /** 운동 중 표시 채널(안드로이드) — 조용히 */
-export const CH_LIVE = 'workout-live-v1';
+export const CH_LIVE = 'workout-live-v2';
 /** 알림 버튼 [+30초] */
 export const NOTICE_MORE_SEC = 30;
 let catsFor = '';
@@ -496,7 +500,7 @@ async function ensureCategories(n: N): Promise<boolean> {
     const bg = { opensAppToForeground: false };
     const done = { identifier: ACT_DONE, buttonTitle: key, options: bg };
     const more = { identifier: ACT_MORE, buttonTitle: tr('+30초'), options: bg };
-    const skip = { identifier: ACT_SKIP, buttonTitle: tr('건너뛰기'), options: bg };
+    const skip = { identifier: ACT_SKIP, buttonTitle: tr('휴식 끝내기'), options: bg };
     await n.setNotificationCategoryAsync(CAT_SET, [done, more]);
     await n.setNotificationCategoryAsync(CAT_REST, [more, skip]);
     await n.setNotificationCategoryAsync(CAT_MORE, [more]);
@@ -510,7 +514,7 @@ async function ensureCategories(n: N): Promise<boolean> {
 
 /**
  * 앱을 떠나 있는 동안 알림 목록에 떠 있는 '운동 중' 한 줄 — 소리 · 배너 없이.
- * kind 'rest' = 쉬는 중([+30초] [건너뛰기]), 'set' = 다음 세트 차례(oneTap 이면 [세트 완료] [+30초])
+ * kind 'rest' = 쉬는 중([+30초] [휴식 끝내기]), 'set' = 다음 세트 차례(oneTap 이면 [세트 완료] [+30초])
  */
 export async function showWorkoutNotice(o: { title: string; body: string; kind: 'rest' | 'set'; oneTap: boolean }): Promise<void> {
   const n = notifications();
@@ -530,7 +534,7 @@ export async function showWorkoutNotice(o: { title: string; body: string; kind: 
         sound: false,
         data: { tag: LIVE_TAG },
         ...(cats && cat ? { categoryIdentifier: cat } : {}),
-        ...(Platform.OS === 'android' ? { priority: n.AndroidNotificationPriority.LOW } : { interruptionLevel: 'passive' as const }),
+        ...(Platform.OS === 'android' ? { priority: n.AndroidNotificationPriority.DEFAULT } : { interruptionLevel: 'passive' as const }),
       },
       trigger: Platform.OS === 'android' ? { channelId: CH_LIVE } : null,
     });

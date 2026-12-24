@@ -98,6 +98,9 @@ function VideoMedia({
         style={s.fill}
         contentFit="cover"
         nativeControls={false}
+        // 안드로이드 기본(surfaceView)은 창에 구멍을 뚫어 그린다 — 운동 중에 앱이 꺼졌다 다시 켜지면(12/24 에뮬레이터: 강제 종료 뒤
+        // 다시 열기 2번 모두) 그 구멍이 검은 채로 남아 영상 칸이 계속 검정이었다. textureView 는 다른 뷰처럼 그려져 그 문제가 없고 둥근 모서리도 제대로 잘린다.
+        surfaceType="textureView"
         // 아이폰 웹(사파리 · 인앱 브라우저)은 playsinline 이 없으면 자동 재생을 막거나 전체 화면으로 띄운다
         playsInline
         onFirstFrameRender={() => {
