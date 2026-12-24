@@ -137,7 +137,9 @@ test('카페 · 베이커리 — 음료 · 디저트의 가벼운 것과 무거�
   const pb = guideBrand(brand('파리바게뜨'), bud, 'cut');
   assert.ok(pb.extremes.some((x) => x.k === 't'));
   // 종류가 6개 미만이면 만들지 않는다(가벼운 3과 무거운 3이 겹치지 않게)
-  assert.equal(guideBrand(brand('맘스터치'), bud, 'cut').extremes.some((x) => x.k === 's'), false);
+  // (12/24) 맘스터치는 공식 표의 사이드가 들어와 6개를 넘는다 — 사이드가 3개뿐인 KFC 로 본다
+  assert.equal(guideBrand(brand('KFC'), bud, 'cut').extremes.some((x) => x.k === 's'), false);
+  assert.equal(guideBrand(brand('맘스터치'), bud, 'cut').extremes.some((x) => x.k === 's'), true);
 });
 
 test('한솥 — 단백질이 없는 표는 열량만으로 고르고 그렇게 알린다', () => {

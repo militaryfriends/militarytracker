@@ -233,6 +233,10 @@ def merge_official(b, o):
     b['r'] = o['read']
     if o.get('url'):
         b['u'] = o['url']
+    if o.get('drop'):  # 전에 넣었다가 공식 표에서 다른 이름으로 확인된 줄 — 두 줄로 보이지 않게 뺀다
+        gone = {norm(n) for n in o['drop']}
+        stat['공식 파일이 빼라고 한 줄'] += sum(1 for it in b['i'] if norm(it[0]) in gone)
+        b['i'] = [it for it in b['i'] if norm(it[0]) not in gone]
     bare = lambda k: re.sub(r'^nbb|버거$', '', k)  # '더블빅맥 버거' = '더블 빅맥', 'NBB 어메이징 더블 업' = '어메이징 더블 업'
     hit = set()
     idx, idx2 = {}, {}
