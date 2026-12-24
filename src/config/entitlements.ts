@@ -137,16 +137,6 @@ export const MAX_PRODUCTS: readonly string[] = ['mt_max_monthly', 'mt_max_yearly
 export const isMaxProduct = (id?: string | null): boolean => !!id && MAX_PRODUCTS.includes(id.split(':')[0]);
 export const isYearlyProduct = (id?: string | null): boolean => !!id && YEARLY_PRODUCTS.some((p) => p.id === id.split(':')[0]);
 /**
- * 무료 체험이 지금 고른 상품에는 없고 다른 상품에만 있을 때, 그 상품(같은 등급 먼저). 고른 상품에 있거나 아무 데도 없으면 null.
- * 앞 화면은 '14일 무료 체험 후 월 9,900원'이라고 하는데 구독 화면은 맥스 연간부터 보여, 무료가 어디 있는지 알 수 없었다(12/25).
- * 체험을 어느 상품에 붙일지는 스토어 설정이 정한다 — 모든 상품에 있으면 언제나 null.
- */
-export function trialElsewhere(list: readonly SubProduct[], picked: SubProduct): SubProduct | null {
-  if (picked.trial) return null;
-  const on = list.filter((p) => p.trial && !p.unavailable);
-  return on.find((p) => isMaxProduct(p.id) === isMaxProduct(picked.id)) ?? on[0] ?? null;
-}
-/**
  * 구글에서 요금제를 올릴 때 돈을 계산하는 방식.
  *  · 보통은 결제일을 그대로 두고 남은 기간의 차액만 낸다
  *  · 1년 구독 → 월 구독은 새 가격(한 달 치)만 내고 남은 값은 날짜로 이어진다. 결제일을 그대로 두면 1년치에 가까운
