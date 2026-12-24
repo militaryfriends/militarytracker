@@ -47,7 +47,7 @@ import { pickFocus, statusFor, kstDate } from './coach/signals';
 import { memoryInjury, memoryText, shownNotes, notesFor } from './coach/memory';
 import { isFallbackReply, runCoach } from './coach/answer';
 import { knowFor, stepFor, warnFor } from './coach/know';
-import { systemFor, buildTurn, STOP, PROMPT_VERSION, STATIC_NUMBERS } from './coach/prompt';
+import { systemFor, seesDietLog, buildTurn, STOP, PROMPT_VERSION, DIET_LOG_VERSION, STATIC_NUMBERS } from './coach/prompt';
 import { coachRequest } from './coach/model';
 import {
   PHOTO_SCHEMA, PHOTO_SYSTEM, PHOTO_MAX_B64, PHOTO_TYPES, normalizePhoto, relookupItem, sumPhoto, textItems, type PhotoItem,
@@ -809,12 +809,14 @@ export const aiCoach = onCall(
       // ③ 가변부는 마지막 user 턴 — 고정부(systemFor: 공통 + 질문 종류별 묶음)는 모두에게 같아 캐시된다.
       // 앱이 만든 사용자 데이터는 system 이 아니라 user 턴의 <data> — 클라이언트가 규칙을 덧쓸 수 없다.
       const warn = warnFor(routed.intent, sig?.phase, question);
+      const status = statusFor(routed.intent, sig, focus, question);
+      const dietLog = seesDietLog(status, focus);
       messages[last] = {
         role: 'user',
         content: buildTurn({
           // 코치 메모에 아픈 곳이 있으면 운동 · 의욕 답에도 <injury>(그 부위 종목 제외)
           intent: routed.intent, injury: routed.injury || ((routed.intent === 'workout' || routed.intent === 'motivation') && memoryInjury(shown)),
-          status: statusFor(routed.intent, sig, focus, question), focus, win, data: context,
+          status, focus, win, data: context,
           know: knowFor(routed.intent, question, context), step: stepFor(routed.intent, sig, context), warn,
           question: question.replace(/<\/?[a-z_]+>/gi, ''),
           lang, memory, tone: toneBlock(tone, lang),
@@ -830,7 +832,7 @@ export const aiCoach = onCall(
         // 마감이 지났으면 부르지 않는다(첫 호출이면 실패 → 환불, 다시 쓰기면 지금 답을 다듬어 낸다)
         if (budget.left() < 1_500) throw new HttpsError('deadline-exceeded', 'AI 응답 시간이 지났습니다.');
         const out = await callAnthropic({
-          system: systemFor(routed.intent),
+          system: systemFor(routed.intent, dietLog),
           messages: mreq.prefill ? [...msgs, { role: 'assistant', content: mreq.prefill }] : msgs,
           maxTokens: 900, stop: STOP, extra: mreq.body,
           apiKey: ANTHROPIC_API_KEY.value(), model: MODEL_COACH, uid: acc.uid,
@@ -875,7 +877,7 @@ export const aiCoach = onCall(
         uid: acc.uid, intent: routed.intent, injury: routed.injury, signals: sig?.signals.map((x) => x.key) ?? null,
         focus: focus ? `${focus.key}:${focus.mode}` : null, win: win ? `${win.key}:${win.where}` : null, retried, stripped,
         tone: `${tone.form}/${tone.len}`, diet: req.data?.diet === true && dietEnabled,
-        mem: { has: notes.length, add: remembered.length, forget: result!.forget?.length ?? 0 }, empty, ms: COACH_DEADLINE_MS - budget.left(), v: PROMPT_VERSION,
+        mem: { has: notes.length, add: remembered.length, forget: result!.forget?.length ?? 0 }, empty, ms: COACH_DEADLINE_MS - budget.left(), v: dietLog ? `${PROMPT_VERSION}+${DIET_LOG_VERSION}` : PROMPT_VERSION,
       });
       const resp = { reply: result!.reply, meal: result!.meal, warning: result!.warning, cheer: result!.cheer, next: result!.next, quota: q, remembered,
         ...(dietAsk ? { dietAsk: true } : {}) };

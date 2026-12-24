@@ -114,7 +114,7 @@ export function readDiet(i: DietIn, phase: Phase, todayN: number, dayNum: (d: st
     today,
     week: `지난 ${DIET_WINDOW}일 먹은 것 기록(거의 다 적은 ${full.length}일 평균): 하루 ${n0(kcal)}kcal, 목표의 ${kcalPct}% — ${kv} · 단백질 ${n0(p)}g, 목표의 ${pPct}% — ${pv}`,
     sodium: na == null ? null
-      : `나트륨(거의 다 적은 ${full.length}일 평균): 하루 ${n0(na)}mg, 하루 기준 ${n0(SODIUM_REF)}mg 의 ${pctOf(na, SODIUM_REF)}% — ${na > SODIUM_REF * 1.1 ? '기준보다 많음' : '기준 안팎'}`,
+      : `먹은 것 기록의 나트륨(거의 다 적은 ${full.length}일 평균): 하루 ${n0(na)}mg, 하루 기준 ${n0(SODIUM_REF)}mg 의 ${pctOf(na, SODIUM_REF)}% — ${na > SODIUM_REF * 1.1 ? '기준보다 많음' : '기준 안팎'}`,
     avg: { days: full.length, kcal, p, kcalPct, pPct, na },
     verdict,
   };

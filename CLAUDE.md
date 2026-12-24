@@ -402,7 +402,8 @@ npm run secrets:pull     # 금고 → 이 기기
   · **스위치는 개인정보처리방침 개정(식단 합계를 AI 로 보냄)이 시행된 뒤에만 켠다** — 초안은 브랜치 `claude/privacy-1.6`.
   · 외부 AI 로 나가는 것은 합계 · 평균 · % 문장뿐, 음식 이름은 `context.ts mealOf` 가 버린다. 항목을 늘리면 방침 3절 · 동의 카드 · 설정 줄 · 활용법(`coach-guide.tsx`)을 같이 고친다.
   · **덜 적은 날을 '적게 먹은 날'로 읽지 않는다** — `fullDay`(세 끼, 또는 두 끼 + 목표 70% 이상)인 날만 세고, 3일이 안 되면 판정하지 않는다.
-  · 평가 문항 `d01`~`d20`(가상 회원 P14~P18).
+  · 지침은 **켠 회원의 필요한 턴에만** 고정부 끝에 붙는다(`prompt.ts DIET_LOG`, `seesDietLog`). 켜지 않은 회원의 프롬프트는 예전과 글자 하나까지 같다 — `node scripts/coach-eval/diet-gate-check.cjs`. DIET_LOG 를 바꾸면 `DIET_LOG_VERSION` 을 올린다.
+  · 평가 문항 `d01`~`d20`(가상 회원 P14~P18). **실제 모델 평가를 아직 안 했다(12/25, 로컬 키 401) — 스위치를 켜기 전에 반드시** `run-live.cjs --only d01,…,d20 --judge`.
 - **모델에는 이 질문에 필요한 것만 준다.** 보여 준 것은 답에 끌려 나온다(식단 질문에 체중 추세를 주면 묻지 않은 정체 이야기를 한다).
   현황은 질문 종류별 묶음만(`statusFor`), 앱 데이터도 줄 단위로(`sliceData`), 짚을 문제는 코드가 고른 하나.
 - **현황에는 판정까지 적는다** — "주 +0.2kg — 적정 속도로 느는 중", "목표 3회까지 2회 남음(남은 요일로 채울 수 있음)", "계획 범위 안".
@@ -433,6 +434,7 @@ npm run secrets:pull     # 금고 → 이 기기
 ```bash
 node scripts/coach-eval/route-check.cjs      # 의도 분류 (키 없이)
 node scripts/coach-eval/signals-check.cjs    # 신호 · 검증기 (키 없이, -v 로 현황 문구까지)
+node scripts/coach-eval/diet-gate-check.cjs  # 식단 기록 보기를 안 켠 회원의 코치가 그대로인지 (키 없이)
 node scripts/coach-eval/dup-check.cjs        # 프롬프트 예시 질문이 평가 문항과 겹치는지 — 겹치면 점수가 부풀려진다
 cd functions && npx tsc -p . && cd ..
 node scripts/coach-eval/run-live.cjs --tag <이름> --judge   # 실제 모델 답(서버와 같은 answer.runCoach) + 코드 검사 + Sonnet 채점

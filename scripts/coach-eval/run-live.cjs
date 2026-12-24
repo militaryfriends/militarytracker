@@ -28,7 +28,7 @@ const { memoryText, shownNotes, mergeNotes, memoryInjury } = require('../../func
 const { P } = require('./personas.cjs');
 const cases = require('./cases.json');
 
-const { systemFor, SYSTEM_PARTS, buildTurn, PROMPT_VERSION } = prompt;
+const { systemFor, seesDietLog, SYSTEM_PARTS, buildTurn, PROMPT_VERSION } = prompt;
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
 const has = (k) => process.argv.includes(k);
 const MODEL = arg('--model') || 'claude-haiku-4-5-20251001';
@@ -285,7 +285,7 @@ async function main() {
     const usage = { input_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 0, calls: 0 };
     try {
       const call = async (msgs) => {
-        const r = await api(MODEL, systemFor(prep.r.intent), PREFILL ? [...msgs, { role: 'assistant', content: PREFILL }] : msgs, has('--think') ? 3000 : 900, prompt.STOP ?? null, REQ.body);
+        const r = await api(MODEL, systemFor(prep.r.intent, seesDietLog(prep.status, prep.focus)), PREFILL ? [...msgs, { role: 'assistant', content: PREFILL }] : msgs, has('--think') ? 3000 : 900, prompt.STOP ?? null, REQ.body);
         for (const k of Object.keys(usage)) usage[k] += r.usage?.[k] ?? 0;
         usage.calls++;
         return r.text ? PREFILL + r.text : '';
