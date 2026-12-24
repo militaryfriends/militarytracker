@@ -13,6 +13,7 @@ import { EX_META } from './catalog';
 import { bodyLines, type BodyIn } from './body';
 import { checkinDue } from './checkin';
 import { fastLossLimit } from '../engine/projection';
+import { readDiet, type DietIn } from './diet';
 
 export type Phase = 'cut' | 'gain' | 'keep';
 
@@ -66,10 +67,13 @@ export interface SignalInput {
   focusParts?: string[] | null;
   /** 몸 구성 — 분석 · 프로젝트 · 체크인(12/14, coach/body.ts) */
   body?: BodyIn | null;
+  /** 먹은 것 기록(12/25, coach/diet.ts) — 회원이 '코치가 식단 기록 보기'를 켰을 때만 온다 */
+  diet?: DietIn | null;
 }
 
 export type SignalKey =
-  | 'fast_loss' | 'off_track' | 'missed' | 'plateau' | 'fast_gain' | 'checkin_due' | 'pr' | 'streak' | 'no_weight' | 'journey';
+  | 'fast_loss' | 'off_track' | 'missed' | 'plateau' | 'fast_gain' | 'checkin_due' | 'pr' | 'streak' | 'no_weight' | 'journey'
+  | 'under_kcal' | 'over_kcal' | 'low_protein' | 'diet_ok';
 
 export interface Signal {
   key: SignalKey;
@@ -94,7 +98,7 @@ export interface Signal {
 
 /** 현황 줄 — 묶음(g)으로 질문 종류에 맞는 것만 모델에 준다 */
 export type StatusGroup = 'phase' | 'week' | 'lifts' | 'habit' | 'weight' | 'plan' | 'project'
-  | 'body' | 'kit' | 'trend' | 'strength';
+  | 'body' | 'kit' | 'trend' | 'strength' | 'diet_today' | 'diet_week' | 'sodium';
 export interface StatusLine {
   g: StatusGroup;
   t: string;
@@ -178,6 +182,18 @@ export function computeSignals(i: SignalInput): SignalResult {
   const status: StatusLine[] = [{ g: 'phase', t: `지금 단계: ${PHASE_KO[phase]}` }];
   const signals: Signal[] = [];
   const target = Math.max(1, Math.min(7, Math.round(i.targetDays) || 3));
+
+  // ── 먹은 것 기록 ── 체중 문제의 원인이 되므로 먼저 읽는다
+  const diet = i.diet ? readDiet(i.diet, phase, todayN, dayNum) : null;
+  if (diet?.today) status.push({ g: 'diet_today', t: diet.today });
+  if (diet?.week) status.push({ g: 'diet_week', t: diet.week });
+  if (diet?.sodium) status.push({ g: 'sodium', t: diet.sodium });
+  const eat = diet?.avg && diet.verdict ? { ...diet.avg, v: diet.verdict } : null;
+  /** 체중 문제의 원인으로 짚을 만한 기록 — 감량인데 많이, 증량인데 적게. 없으면 null */
+  const eatWhy = eat && ((phase === 'cut' && eat.v.kcal === 'high') || (phase === 'gain' && eat.v.kcal === 'low'))
+    ? `지난 ${eat.days}일 먹은 것 기록이 하루 목표의 평균 ${eat.kcalPct}%` : null;
+  /** 체중 신호(정체 · 예상 이탈)가 이미 먹은 양을 원인으로 말했다 — 같은 말을 따로 꺼내지 않는다 */
+  let eatSaid = false;
 
   // ── 운동 ──
   const dates = [...new Set(i.logs.map((l) => l.date).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort();
@@ -357,12 +373,23 @@ export function computeSignals(i: SignalInput): SignalResult {
           sayZh: `另外，现在体重每周${sgn(wk)}kg，掉得太快了。请不要再减少食量。` });
       } else if (long && phase === 'cut' && wk > -0.1) {
         verdict = '정체';
-        signals.push({ key: 'plateau', priority: 55, text: `감량 단계인데 최근 ${days}일 체중이 제자리(주 ${sgn(wk)}kg) — 정체`,
-          action: '가장 흔한 원인 하나(기록에 안 잡히는 음료 · 소스 · 간식)를 짚고, "7일 동안 전부 기록" 또는 "걸음 수 늘리기" 중 하나만 next 로. '
-            + '하루 목표 칼로리는 그대로 — 체크인 때 엔진이 다시 계산한다고 알린다',
-          say: `참고로 최근 ${days}일은 체중이 제자리입니다 — ${recalc}.`, sayEn: `By the way, your weight hasn't moved for the last ${days} days — ${recalcEn}.`,
-          sayJa: `ちなみに最近${days}日間、体重が横ばいです。${recalcJa}。`,
-          sayZh: `顺便说一下，最近${days}天体重没有变化。${recalcZh}。` });
+        // 먹은 것 기록이 목표를 넘겼으면 짐작(음료 · 소스) 대신 그 사실을 원인으로 준다(12/25)
+        eatSaid = !!eatWhy;
+        signals.push({ key: 'plateau', priority: 55, text: `감량 단계인데 최근 ${days}일 체중이 제자리(주 ${sgn(wk)}kg) — 정체${eatWhy ? `. ${eatWhy} — 목표보다 많음` : ''}`,
+          action: eatWhy
+            ? '원인으로 먹은 양이 하루 목표를 넘는다는 것 하나만 짚고(다른 원인은 꺼내지 않는다), 하루 목표 안으로 맞추는 행동 하나를 next 로. 목표보다 덜 먹으라고 하지 않는다'
+            : '가장 흔한 원인 하나(기록에 안 잡히는 음료 · 소스 · 간식)를 짚고, "7일 동안 전부 기록" 또는 "걸음 수 늘리기" 중 하나만 next 로. '
+              + '하루 목표 칼로리는 그대로 — 체크인 때 엔진이 다시 계산한다고 알린다',
+          ...(eatWhy ? {
+            say: `참고로 최근 ${days}일은 체중이 제자리입니다 — 지난 ${eat!.days}일 먹은 것 기록이 하루 목표의 평균 ${eat!.kcalPct}%였습니다.`,
+            sayEn: `By the way, your weight hasn't moved for the last ${days} days — your food log averaged ${eat!.kcalPct}% of your daily target over ${eat!.days} days.`,
+            sayJa: `ちなみに最近${days}日間、体重が横ばいです。${eat!.days}日分の食事記録は1日の目標の平均${eat!.kcalPct}%でした。`,
+            sayZh: `顺便说一下，最近${days}天体重没有变化。${eat!.days}天的饮食记录平均是每日目标的${eat!.kcalPct}%。`,
+          } : {
+            say: `참고로 최근 ${days}일은 체중이 제자리입니다 — ${recalc}.`, sayEn: `By the way, your weight hasn't moved for the last ${days} days — ${recalcEn}.`,
+            sayJa: `ちなみに最近${days}日間、体重が横ばいです。${recalcJa}。`,
+            sayZh: `顺便说一下，最近${days}天体重没有变化。${recalcZh}。`,
+          }) });
       } else if (long && phase === 'cut') {
         verdict = '적정 속도로 빠지는 중';
       }
@@ -417,9 +444,12 @@ export function computeSignals(i: SignalInput): SignalResult {
         progress = { pct: Math.min(1, m / Math.max(1, p.months)), onPlan: !behind && !far && !tooFast };
         if (behind) {
           // 원인 후보도 코드가 하나만 고른다 — 모델에게 맡기면 두세 개를 늘어놓는다
-          const cause = dates.length && avg3 < target - 0.5
-            ? `지난 3주 운동이 목표(주 ${target}회)에 못 미침`
-            : '기록에 안 잡히는 음료 · 소스 · 간식';
+          // 먹은 것 기록이 어긋나 있으면 그것이 먼저다 — 체중은 먹은 양을 가장 크게 따른다(12/25)
+          if (eatWhy) eatSaid = true;
+          const cause = eatWhy ? `${eatWhy} — 목표보다 ${eat!.v.kcal === 'high' ? '많음' : '적음'}`
+            : dates.length && avg3 < target - 0.5
+              ? `지난 3주 운동이 목표(주 ${target}회)에 못 미침`
+              : phase === 'gain' && eat?.v.kcal === 'ok' ? '먹은 것 기록은 목표 범위 안 — 끼니 사이 간식 하나로 조금 더 채우기' : '기록에 안 잡히는 음료 · 소스 · 간식';
           signals.push({ key: 'off_track', priority: 70,
             text: `체중이 엔진 예상보다 ${Math.abs(r1(diff))}kg ${diff > 0 ? '무거움 — 예상보다 덜 빠짐' : '가벼움 — 예상보다 덜 늘어남'}. 원인 후보: ${cause}`,
             action: '원인 후보 하나만 짚고(다른 원인은 꺼내지 않는다) 그것을 고치는 이번 주 행동 하나를 next 로. 체크인하면 계획이 다시 계산된다고 한 문장',
@@ -460,6 +490,44 @@ export function computeSignals(i: SignalInput): SignalResult {
           sayZh: '顺便说一下，到了4周打卡的时间。可以在“今天”页的项目卡片上进行。' });
       }
     }
+  }
+
+  // ── 먹은 것 기록의 신호 ── 거의 다 적은 날이 3일 이상일 때만(diet.ts). 사실만 말하고, 한 끼 처방은 질문에 답할 때 한다
+  if (eat && !eatSaid) {
+    const base = { ko: `지난 ${eat.days}일 먹은 것 기록`, k: eat.kcalPct };
+    if (eat.v.kcal === 'low') {
+      const hard = eat.kcalPct < 70;
+      signals.push({ key: 'under_kcal', priority: hard ? 62 : phase === 'gain' ? 52 : 44,
+        text: `${base.ko}이 하루 목표의 평균 ${base.k}% — 목표보다 적음`,
+        action: '더 줄이지 않는다고 분명히 말하고, 하루 목표에 가까워지는 가장 쉬운 한 가지(거르는 끼니 채우기 · 간식 하나)를 next 로',
+        say: `참고로 ${base.ko}은 하루 목표의 평균 ${base.k}%입니다 — 목표만큼은 채우셔야 합니다.`,
+        sayEn: `By the way, your food log averaged ${base.k}% of your daily target over ${eat.days} days — make sure you eat up to the target.`,
+        sayJa: `ちなみに${eat.days}日分の食事記録は1日の目標の平均${base.k}%です。目標の分はしっかり食べましょう。`,
+        sayZh: `顺便说一下，${eat.days}天的饮食记录平均是每日目标的${base.k}%。请至少吃够目标量。` });
+    } else if (eat.v.kcal === 'high') {
+      signals.push({ key: 'over_kcal', priority: phase === 'cut' ? 53 : 46,
+        text: `${base.ko}이 하루 목표의 평균 ${base.k}% — 목표보다 많음`,
+        action: '비난하지 않는다. 하루 목표 안으로 돌아오는 행동 하나(간식 · 야식 · 음료 중 하나 줄이기)를 next 로. 굶어서 만회하게 하지 않는다',
+        say: `참고로 ${base.ko}은 하루 목표의 평균 ${base.k}%입니다.`,
+        sayEn: `By the way, your food log averaged ${base.k}% of your daily target over ${eat.days} days.`,
+        sayJa: `ちなみに${eat.days}日分の食事記録は1日の目標の平均${base.k}%です。`,
+        sayZh: `顺便说一下，${eat.days}天的饮食记录平均是每日目标的${base.k}%。` });
+    }
+  }
+  if (eat && eat.v.p === 'low') {
+    signals.push({ key: 'low_protein', priority: 42,
+      text: `지난 ${eat.days}일 단백질이 하루 목표의 평균 ${eat.pPct}% — 모자람`,
+      action: '하루 목표 숫자는 그대로 두고, 가장 모자라기 쉬운 끼니 하나에 단백질 음식 하나를 더하는 것을 next 로',
+      say: `참고로 지난 ${eat.days}일 기록에서 단백질이 하루 목표의 평균 ${eat.pPct}%였습니다.`,
+      sayEn: `By the way, protein averaged ${eat.pPct}% of your daily target over ${eat.days} logged days.`,
+      sayJa: `ちなみに${eat.days}日分の記録で、たんぱく質は1日の目標の平均${eat.pPct}%でした。`,
+      sayZh: `顺便说一下，${eat.days}天的记录中，蛋白质平均是每日目标的${eat.pPct}%。` });
+  } else if (eat && eat.v.p === 'ok' && eat.v.kcal === 'ok' && eat.days >= 4) {
+    signals.push({ key: 'diet_ok', priority: 22, text: `지난 ${eat.days}일 먹은 것 기록이 칼로리 목표 범위 안이고 단백질도 목표를 채우는 중`, action: '먹는 것을 꾸준히 맞춘 것을 짧게 인정',
+      say: `지난 ${eat.days}일 칼로리와 단백질을 목표대로 맞추셨습니다.`,
+      sayEn: `You've kept calories and protein on target over ${eat.days} logged days.`,
+      sayJa: `${eat.days}日間、カロリーとたんぱく質を目標どおりに整えています。`,
+      sayZh: `${eat.days}天来，热量和蛋白质都保持在目标范围内。` });
   }
 
   signals.sort((a, b) => b.priority - a.priority);
@@ -632,12 +700,18 @@ export const SAID_ALREADY: Partial<Record<SignalKey, RegExp>> = {
   missed: /일 전|일째|쉬었|운동 기록이 없/,
   no_weight: /체중 기록/,
   checkin_due: /체크인/,
+  under_kcal: /목표(의|보다).{0,14}(적|모자|못\s?미|덜)|(적게|덜)\s?(드|먹)/,
+  over_kcal: /목표(를|의|보다).{0,14}(넘|많|초과)|(많이|더)\s?(드시고|먹고)/,
+  low_protein: /단백질.{0,24}(모자|부족|못\s?미|적|%)/,
 };
 
-const PROBLEMS: SignalKey[] = ['fast_loss', 'off_track', 'missed', 'plateau', 'fast_gain', 'checkin_due', 'no_weight'];
-const WINS: SignalKey[] = ['pr', 'streak', 'journey'];
+const PROBLEMS: SignalKey[] = ['fast_loss', 'off_track', 'missed', 'plateau', 'fast_gain', 'checkin_due', 'no_weight', 'under_kcal', 'over_kcal', 'low_protein'];
+const WINS: SignalKey[] = ['pr', 'streak', 'journey', 'diet_ok'];
 /** 체중 쪽 문제 — 이것이 답의 중심이면 운동 현황은 주지 않는다(원인을 두세 개 늘어놓게 된다) */
 const WEIGHT_FOCUS: SignalKey[] = ['fast_loss', 'off_track', 'plateau', 'fast_gain', 'checkin_due', 'no_weight'];
+
+/** 먹은 양 쪽 문제 */
+const DIET_FOCUS: SignalKey[] = ['under_kcal', 'over_kcal', 'low_protein'];
 
 /**
  * 질문 종류별로 모델에 주는 현황 묶음. 보여 준 것은 답에 끌려 나온다 —
@@ -645,8 +719,9 @@ const WEIGHT_FOCUS: SignalKey[] = ['fast_loss', 'off_track', 'plateau', 'fast_ga
  * 체중 · 출석 문제는 focus 로만 전한다.
  */
 const STATUS_FOR: Record<string, StatusGroup[]> = {
-  progress: ['phase', 'week', 'habit', 'weight', 'plan', 'project', 'body', 'strength'],
-  diet: ['phase'],
+  progress: ['phase', 'week', 'habit', 'weight', 'plan', 'project', 'body', 'strength', 'diet_week'],
+  // 오늘 먹은 것(남은 양)은 '뭐 먹지' 에 바로 쓰인다. 지난 7일 평균은 먹는 양을 물을 때만(EAT_Q) — 주면 묻지 않은 평가를 한다
+  diet: ['phase', 'diet_today'],
   // 종목별 추이(trend)가 예전 '종목별 최근 기록'(lifts)을 대신한다 — 같은 숫자를 두 번 주지 않게
   workout: ['phase', 'week', 'trend', 'kit'],
   // 의욕 질문에 지난 3주 출석을 주면 "처음 3주가 중요" 같은 말을 지어낸다 — 해낸 일은 <win> 으로만
@@ -657,6 +732,13 @@ const STATUS_FOR: Record<string, StatusGroup[]> = {
 
 /** 몸 구성을 묻는 말 — 어느 질문 종류든 체성분 · 근력 줄을 준다(12/14: 인바디 질문에 자료가 한 줄도 없었다) */
 export const BODY_Q = /인바디|근육량|골격근|체지방|허리\s?둘레|허리가|근손실|근육(이|도)?\s?(빠|줄|없어|녹)|\binbody\b|muscle mass|body ?fat|los(e|ing) muscle|waist|インボディ|筋肉量|骨格筋|体脂肪|ウエスト|筋肉が(落ち|減)/i;
+
+/** 요즘 얼마나 먹는지 · 잘 먹고 있는지를 묻는 말 — 이때만 지난 7일 먹은 것 기록을 준다(12/25) */
+export const EAT_Q = /식단.{0,8}(어때|어땠|평가|봐|괜찮|점검|기록)|(잘|제대로|많이|적게|충분히|얼마나|너무)\s?(먹(고|었|나|는|은)|챙기|드시)|단백질.{0,10}(부족|모자|충분|챙기|잘|채우)|이번\s?주.{0,8}(먹|식단)|평균|how.{0,20}(eating|diet)|enough protein|eat(ing)? (too|enough)|食事.{0,6}(どう|評価|記録)|(食べ(すぎ|過ぎ)|足りて)|饮食.{0,6}(怎么样|评价|记录)|吃(得|的)?.{0,3}(太|够|怎么样)/i;
+/** 오늘 · 어제 이야기 — "오늘 많이 먹었는데 어떡하지" 에 지난 7일 평균을 들이밀지 않는다(오늘 줄로 답한다) */
+const TODAY_Q = /오늘|어제|방금|아까|today|yesterday|just ate|今日|昨日|さっき|今天|昨天|刚才/i;
+const asksWeek = (q: string) => EAT_Q.test(q) && !TODAY_Q.test(q);
+const SODIUM_Q = /나트륨|짜게|짠\s?(거|걸|음식|맛)|싱겁|소금|붓(기|는|고)|부었|부어|sodium|salt|bloat|塩分|ナトリウム|むく|钠|盐|咸|浮肿/i;
 
 /** 무게 · 기록을 묻는 말 — 이때만 종목을 짚지 않아도 최근 종목 추이를 준다(12/15 평가: "어깨 운동 추천" 에 벤치 정체를 끌어왔다) */
 const LIFT_Q = /무게|kg|킬로|중량|올려|올리|증량|기록|정체|안\s?늘|그대로|세트|반복|횟수|몇\s?(개|회|번)|진도|늘리|루틴|프로그램|분할|바꿔야|weight|heavier|reps?\b|sets?\b|plateau|routine|重量|回数|停滞|ルーティン/i;
@@ -686,6 +768,8 @@ export function statusFor(intent: string, r: SignalResult | null, focus: Focus['
       ? [...new Set<StatusGroup>([...g.filter((x) => x !== 'week' && x !== 'habit'), 'weight', 'plan'])]
       : g;
   }
+  if (intent === 'diet' && (asksWeek(question) || (focus?.mode === 'main' && DIET_FOCUS.includes(focus.key)))) g = [...new Set<StatusGroup>([...g, 'diet_week'])];
+  if (intent !== 'app' && SODIUM_Q.test(question)) g = [...new Set<StatusGroup>([...g, 'sodium'])];
   if (BODY_Q.test(question)) g = [...new Set<StatusGroup>([...g, 'body', 'strength'])];
   const trends = g.includes('trend') ? new Set(pickTrends(r.status.filter((s) => s.g === 'trend'), question)) : null;
   return r.status.filter((s) => g.includes(s.g) && (s.g !== 'trend' || trends!.has(s))).map((s) => s.t);
@@ -700,13 +784,13 @@ export function statusFor(intent: string, r: SignalResult | null, focus: Focus['
  * 같은 신호 · 성과를 답마다 되풀이하지 않게, 최근에 말한 것(said)은 진행 질문이 아니면 건너뛴다.
  */
 const FOCUS_MAIN: Record<string, SignalKey[]> = {
-  progress: ['fast_loss', 'off_track', 'missed', 'plateau', 'fast_gain', 'checkin_due'],
+  progress: ['fast_loss', 'off_track', 'missed', 'plateau', 'fast_gain', 'checkin_due', 'under_kcal', 'over_kcal', 'low_protein'],
   motivation: ['missed'],
 };
 // 식단 · 운동 질문에서는 질문에 답하는 것이 먼저다 — 문제는 끝 문장으로만(답의 중심으로 두면 "야식 먹어도 돼요?" 에 속도 이야기만 한다)
 const FOCUS_MENTION: Record<string, SignalKey[]> = {
   progress: ['no_weight'],
-  diet: ['fast_loss', 'fast_gain', 'off_track', 'plateau'],
+  diet: ['fast_loss', 'fast_gain', 'off_track', 'plateau', 'under_kcal', 'over_kcal', 'low_protein'],
   workout: ['fast_loss', 'missed'],
   motivation: ['fast_loss'],
 };
@@ -717,6 +801,9 @@ const ASKED: [RegExp, SignalKey[]][] = [
   [/정체|제자리|그대로|안\s?빠|안\s?줄|안\s?바뀌|안\s?변|변화가?\s?없|효과가?\s?없|안\s?늘/, ['plateau', 'off_track', 'fast_gain', 'fast_loss']],
   [/체크인/, ['checkin_due']],
 ];
+/** 먹는 양을 직접 물었을 때(EAT_Q) — 단백질을 콕 집었으면 단백질부터 */
+const asksEating = (q: string): SignalKey[] | null =>
+  !asksWeek(q) ? null : /단백질|protein|たんぱく|タンパク|蛋白/i.test(q) ? ['low_protein', 'under_kcal', 'over_kcal'] : ['under_kcal', 'over_kcal', 'low_protein'];
 const WIN_WHERE: Record<string, 'text' | 'cheer'> = { progress: 'text', motivation: 'text', workout: 'cheer' };
 /** 같은 신호를 다시 꺼내기까지(시간) — 진행 질문은 예외 */
 export const FOCUS_COOLDOWN_H: Partial<Record<SignalKey, number>> = { fast_loss: 20 };
@@ -748,6 +835,12 @@ export function pickFocus(
       break;
     }
   }
+  // 먹는 양을 직접 물었으면 그 답이 중심이다(12/25) — 단, 너무 빠른 감량은 안전 문제라 위에서 끝 문장으로 남긴다
+  const eatKeys = !focus && intent === 'diet' ? asksEating(q) : null;
+  if (eatKeys) {
+    const hit = eatKeys.map((k) => problems.find((x) => x.key === k)).find(Boolean);
+    if (hit) focus = { ...hit, mode: 'main' };
+  }
   if (!focus) {
     let main = FOCUS_MAIN[intent] ?? [];
     let mention = FOCUS_MENTION[intent] ?? [];
@@ -761,7 +854,8 @@ export function pickFocus(
     focus = s ? { ...s, mode: main.includes(s.key) ? 'main' : 'mention' } : null;
   }
   const where = WIN_WHERE[intent];
-  const w = where ? r.signals.find((x) => WINS.includes(x.key) && !cooled(x.key)) ?? null : null;
+  // 먹은 것 성과는 진행 질문에서만 — 운동 답 끝의 응원 줄에 식단 이야기를 붙이지 않는다
+  const w = where ? r.signals.find((x) => WINS.includes(x.key) && (x.key !== 'diet_ok' || intent === 'progress') && !cooled(x.key)) ?? null : null;
   return { focus, win: w && where ? { ...w, where } : null };
 }
 

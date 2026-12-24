@@ -6,6 +6,9 @@ import assert from 'node:assert/strict';
 import { coachChips, BASE, CHIP, CHIP_MAX, type CoachChipState } from '../coachChips';
 import { EN } from '../../i18n/en';
 import { JA } from '../../i18n/ja';
+import { ZH } from '../../i18n/zh';
+import { routeTurn } from '../../../functions/src/coach/intent';
+import { EAT_Q } from '../../../functions/src/coach/signals';
 
 /** 아무 조건에도 안 걸리는 날 — 운동 전, 점심까지 기록했고 기준 안, 프로젝트 없음, 낮 */
 const plain: CoachChipState = { workoutDone: false, mealCount: 2, eaten: 1100, target: 2200, hour: 14, checkinDueIn: null };
@@ -118,5 +121,22 @@ test('칩 문구 — 숫자를 넣지 않고, 영어 · 일본어 사전에 있�
     assert.ok(JA[c]?.trim(), `일본어 사전에 없음: ${c}`);
     assert.ok(!/\b(analy[sz]\w*|scan\w*|diagnos\w*|guarantee\w*)/i.test(EN[c]), EN[c]);
     assert.ok(!/[가-힣]/.test(EN[c]) && !/[가-힣]/.test(JA[c]));
+  }
+});
+
+test('식단 기록 보기를 켠 회원 — 지난 7일에 3일 이상 적었을 때만 "이번 주 식단 어땠어?"', () => {
+  assert.deepEqual(chips({ dietDays: 0 }), BASE);
+  assert.deepEqual(chips({ dietDays: 2 }), BASE);
+  assert.deepEqual(chips({ dietDays: 3 }), [CHIP.diet, CHIP.kcal, CHIP.eatNow, CHIP.todayWorkout]);
+  const busy = chips({ dietDays: 6, workoutDone: true, checkinDueIn: 0 });
+  assert.equal(busy.length, CHIP_MAX);
+  assert.ok(busy.includes(CHIP.diet) && busy.includes(CHIP.progress) && busy.includes(CHIP.review));
+});
+
+test('"이번 주 식단 어땠어?"는 네 언어 모두 식단 질문으로 읽히고 지난 7일 기록을 받는다', () => {
+  for (const q of [CHIP.diet, EN[CHIP.diet], JA[CHIP.diet], ZH[CHIP.diet]]) {
+    assert.ok(q);
+    assert.equal(routeTurn(q, []).intent, 'diet', q);
+    assert.ok(EAT_Q.test(q), q);
   }
 });

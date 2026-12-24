@@ -40,7 +40,7 @@ import { langOf, type Lang } from './coach/en';
 import { toneBlock, toneOf } from './coach/tone';
 import {
   loadSignals, loadSaid, markSaid, cleanExNames, signalsText, loadMemory, saveMemory,
-  claimRequest, waitRequest, finishRequest, dropRequest,
+  claimRequest, waitRequest, finishRequest, dropRequest, dietOn, dietTarget, hasRecentMeals,
 } from './coach/context';
 import { COACH_DEADLINE_MS, coachBudget, questionKey, reqIdOf } from './coach/request';
 import { pickFocus, statusFor, kstDate } from './coach/signals';
@@ -625,6 +625,13 @@ interface CoachReq {
   context: string;
   /** 앱 엔진의 하루 목표 칼로리 — 식단 카드의 "목표의 N%" 기준 (AI 가 정하지 않는다) */
   dayKcal?: number;
+  /** 앱 엔진의 하루 단백질 목표(g) — 먹은 것 기록을 견줄 때만 쓴다(12/25) */
+  dayProtein?: number;
+  /**
+   * 코치가 식단 기록을 봐도 되는가(12/25) — true = 회원이 켰다, false = 껐다, 'ask' = 아직 안 물어봤다.
+   * 없으면(옛 앱) 보지 않고 묻지도 않는다. 켰어도 서버 스위치(serverConfig/coachDiet)가 꺼져 있으면 읽지 않는다.
+   */
+  diet?: unknown;
   /** 최근 운동 종목 id → 이름 (기록 갱신 신호의 이름표, 글자만) */
   exNames?: Record<string, string>;
   /** 답 언어 — 'en' 이면 영어(2026-12-05), 'ja' 면 일본어(12-09) */
@@ -785,8 +792,14 @@ export const aiCoach = onCall(
     }
     try {
       // ② 서버가 기록을 직접 읽어 현황 · 신호를 계산하고, 이번 답에서 꺼낼 것까지 고른다(판단은 코드가)
-      const [sig, said, notes] = await Promise.all([
-        loadSignals(acc.uid, cleanExNames(req.data?.exNames)), loadSaid(acc.uid), loadMemory(acc.uid),
+      // 먹은 것 기록은 회원이 켰을 때만(12/25). 아직 안 물어본 회원이 식단 · 진행을 물었고 기록이 있으면, 답과 함께 물어보라고 앱에 알린다
+      const dietAsked = req.data?.diet === true || req.data?.diet === 'ask';
+      const dietEnabled = dietAsked && await dietOn();
+      const [sig, said, notes, dietAsk] = await Promise.all([
+        loadSignals(acc.uid, cleanExNames(req.data?.exNames), Date.now(),
+          dietEnabled && req.data?.diet === true ? dietTarget(req.data?.dayKcal, req.data?.dayProtein) : null),
+        loadSaid(acc.uid), loadMemory(acc.uid),
+        dietEnabled && req.data?.diet === 'ask' && (routed.intent === 'diet' || routed.intent === 'progress') ? hasRecentMeals(acc.uid) : false,
       ]);
       const { focus, win } = pickFocus(routed.intent, sig, said, Date.now(), question);
       // 코치 메모 — 앱 사용법 질문에는 주지 않는다(쓸 일이 없다)
@@ -861,10 +874,11 @@ export const aiCoach = onCall(
       logger.info('coach', {
         uid: acc.uid, intent: routed.intent, injury: routed.injury, signals: sig?.signals.map((x) => x.key) ?? null,
         focus: focus ? `${focus.key}:${focus.mode}` : null, win: win ? `${win.key}:${win.where}` : null, retried, stripped,
-        tone: `${tone.form}/${tone.len}`,
+        tone: `${tone.form}/${tone.len}`, diet: req.data?.diet === true && dietEnabled,
         mem: { has: notes.length, add: remembered.length, forget: result!.forget?.length ?? 0 }, empty, ms: COACH_DEADLINE_MS - budget.left(), v: PROMPT_VERSION,
       });
-      const resp = { reply: result!.reply, meal: result!.meal, warning: result!.warning, cheer: result!.cheer, next: result!.next, quota: q, remembered };
+      const resp = { reply: result!.reply, meal: result!.meal, warning: result!.warning, cheer: result!.cheer, next: result!.next, quota: q, remembered,
+        ...(dietAsk ? { dietAsk: true } : {}) };
       if (reqId) await finishRequest(acc.uid, reqId, qKey, resp);
       return resp;
     } catch (e) {

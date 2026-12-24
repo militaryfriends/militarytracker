@@ -1,6 +1,7 @@
 /**
  * 코치 신호 입력을 서버가 직접 모은다 — 앱이 보낸 요약은 믿을 수도 없고 짧다.
  * 읽기: users(프로필) · plans · workoutLogs 40 · weights 60 · bodyProjects(진행 중) · checkins 4 · bodyAnalyses 1 (+ 코치 메모 1).
+ * 먹은 것 기록(meals)은 회원이 '코치가 식단 기록 보기'를 켰고 서버 스위치가 켜져 있을 때만 읽는다(12/25, dietOn · loadMeals).
  * 인덱스는 앱이 쓰는 것과 같은 (userId, createdAt|startedAt desc).
  */
 import * as logger from 'firebase-functions/logger';
@@ -9,6 +10,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { computeSignals, signalsText, type Phase, type SigLog, type SigProject, type SigWeight, type SignalKey, type SignalResult } from './signals';
 import { validComp, validInbody, type BodyIn } from './body';
 import { mergeNotes, validNotes, type Note } from './memory';
+import { DIET_WINDOW, type DietIn, type SigMeal } from './diet';
 import { lastOf, reqState, type LastReq, type ReqState } from './request';
 
 const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : Number(x));
@@ -25,9 +27,58 @@ export function cleanExNames(raw: unknown): Record<string, string> {
   return out;
 }
 
-export async function loadSignals(uid: string, exNames: Record<string, string>, now = Date.now()): Promise<SignalResult | null> {
+/**
+ * 코치가 식단 기록을 볼 수 있는가 — Firestore serverConfig/coachDiet { enabled: true } 가 있어야 켜진다(기본 꺼짐).
+ * 개인정보처리방침(먹은 것 합계를 외부 AI 로 보내는 것)을 공고하고 시행일이 된 뒤에 켠다. 켜고 끈 것은 5분 안에 반영된다.
+ */
+let dietFlag: { at: number; on: boolean } | null = null;
+export async function dietOn(now = Date.now()): Promise<boolean> {
+  if (dietFlag && now - dietFlag.at < 300_000) return dietFlag.on;
   try {
-    const [userS, planS, logsS, weightsS, projS, chkS, anaS] = await Promise.all([
+    const s = await db.collection('serverConfig').doc('coachDiet').get();
+    dietFlag = { at: now, on: s.get('enabled') === true };
+  } catch (e) {
+    logger.warn('serverConfig/coachDiet read failed', e);
+    return false; // 못 읽으면 보지 않는다
+  }
+  return dietFlag.on;
+}
+
+/** 앱이 보낸 하루 목표(엔진 값) — 범위 밖이면 식단 판정을 하지 않는다 */
+export function dietTarget(kcal: unknown, protein: unknown): DietIn['target'] | null {
+  const k = Math.round(Number(kcal)), p = Math.round(Number(protein));
+  return k > 800 && k < 6000 && p >= 20 && p <= 400 ? { kcal: k, protein: p } : null;
+}
+
+/** 기록 문서 → 끼니 합계. 음식 이름은 여기서 버린다(외부 AI 로 가지 않게) */
+export function mealOf(x: Record<string, unknown>): SigMeal {
+  const items = Array.isArray(x.items) ? (x.items as { q?: unknown; kcal?: unknown; x?: { na?: unknown } }[]) : [];
+  let na = 0, naKcal = 0;
+  for (const i of items) {
+    const v = i?.x?.na;
+    if (typeof v !== 'number' || !(v >= 0) || !(num(i.q) > 0)) continue;
+    na += v * num(i.q); naKcal += num(i.kcal) || 0;
+  }
+  return { date: String(x.date ?? ''), t: String(x.t ?? ''), kcal: num(x.kcal) || 0, p: num(x.p) || 0, na, naKcal };
+}
+
+const mealsOf = (uid: string, n: number) => db.collection('meals').where('userId', '==', uid).orderBy('createdAt', 'desc').limit(n).get();
+
+/** 지난 7일 안에 먹은 것 기록이 있는가 — '코치가 식단 기록도 볼까요?'를 물을지 정할 때만 */
+export async function hasRecentMeals(uid: string, now = Date.now()): Promise<boolean> {
+  try {
+    const last = (await mealsOf(uid, 1)).docs[0]?.get('date');
+    return typeof last === 'string' && Date.parse(`${last}T00:00:00+09:00`) > now - (DIET_WINDOW + 1) * 86_400_000;
+  } catch {
+    return false;
+  }
+}
+
+export async function loadSignals(
+  uid: string, exNames: Record<string, string>, now = Date.now(), diet: DietIn['target'] | null = null,
+): Promise<SignalResult | null> {
+  try {
+    const [userS, planS, logsS, weightsS, projS, chkS, anaS, mealsS] = await Promise.all([
       db.collection('users').doc(uid).get(),
       db.collection('plans').doc(uid).get(),
       db.collection('workoutLogs').where('userId', '==', uid).orderBy('createdAt', 'desc').limit(40).get(),
@@ -36,6 +87,8 @@ export async function loadSignals(uid: string, exNames: Record<string, string>, 
       db.collection('bodyProjects').where('userId', '==', uid).orderBy('startedAt', 'desc').limit(3).get(),
       db.collection('checkins').where('userId', '==', uid).orderBy('createdAt', 'desc').limit(4).get(),
       db.collection('bodyAnalyses').where('userId', '==', uid).orderBy('createdAt', 'desc').limit(1).get(),
+      // 하루 8건 × 8일. 식단을 못 읽어도 나머지 현황은 그대로 준다
+      diet ? mealsOf(uid, 64).catch((e) => { logger.warn('coach meals failed', { uid, e: String(e) }); return null; }) : null,
     ]);
     const profile = (userS.get('profile') ?? {}) as {
       days?: number; goal?: string; strategy?: string; env?: string; equip?: unknown; focus?: unknown;
@@ -129,6 +182,7 @@ export async function loadSignals(uid: string, exNames: Record<string, string>, 
       kit: { env: typeof profile.env === 'string' ? profile.env : null, equip: str(profile.equip) },
       focusParts: str(profile.focus),
       body,
+      diet: diet && mealsS ? { target: diet, meals: mealsS.docs.map((d) => mealOf(d.data())) } : null,
     });
   } catch (e) {
     // 신호가 없어도 코치는 답한다(앱이 보낸 <data> 로)

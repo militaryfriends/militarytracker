@@ -9,6 +9,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { auth } from './firebase';
 import { showAlert } from '../utils/alert';
+import { setDietPref } from './coachDiet';
 import { t } from '../i18n';
 
 // v2(12/14): 보내는 항목이 늘었다(인바디 · 허리 · 종목별 기록 · 가진 기구 · 코치 메모) — 예전에 동의한 사람에게도 한 번 다시 묻는다
@@ -60,5 +61,7 @@ export async function revokeAiConsent(): Promise<void> {
   if (!uid) return;
   memo.set(uid, false);
   await AsyncStorage.removeItem(KEY(uid)).catch(() => {});
+  // 식단 기록 보기도 함께 거둔다 — 다시 동의하면 처음처럼 묻는다(12/25)
+  await setDietPref(uid, null);
   memo.delete(uid);
 }
