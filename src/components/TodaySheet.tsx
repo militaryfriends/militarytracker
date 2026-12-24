@@ -29,10 +29,10 @@ import { t, tr } from '../i18n';
 /** 운동 중에는 '지금부터' 남은 시간이라 10분도 고를 수 있다 */
 const MINUTES_LEFT: readonly number[] = [10, ...MINUTES.filter((m) => m <= 40)];
 
-/** 지금 걸린 것 한 줄 — '40분 안에 · 무릎 피해서 · 가볍게'. 없으면 ''. short = 좁은 머리줄용(두 곳부터는 몇 곳인지만) */
+/** 지금 걸린 것 한 줄 — '40분 안에 · 무릎 피해서 · 가볍게'. 없으면 ''. 세 곳부터는 몇 곳인지만(이름을 다 적으면 뒤가 잘린다). short = 좁은 머리줄용, 두 곳부터 */
 export const todayWords = (x: Today, short = false): string => [
   x.mins != null ? t('{n}분 안에', { n: x.mins }) : '',
-  short && x.pain.length > 1 ? t('{n}곳 피해서', { n: x.pain.length }) : x.pain.length ? t('{j} 피해서', { j: jointWords(x.pain) }) : '',
+  x.pain.length > (short ? 1 : 2) ? t('{n}곳 피해서', { n: x.pain.length }) : x.pain.length ? t('{j} 피해서', { j: jointWords(x.pain) }) : '',
   x.light ? t('가볍게') : '',
 ].filter(Boolean).join(' · ');
 
@@ -80,7 +80,7 @@ export function TodayTune({ quiet, ...src }: Source & { quiet?: boolean }) {
       <PressableScale haptic="select" hitSlop={8} style={s.tune} onPress={() => setOpen(true)}
         accessibilityRole="button" accessibilityLabel={[t('운동 조절'), on ? words : t('시간 · 아픈 곳 · 컨디션')].join(' · ')}>
         <Ionicons name="options-outline" size={14} color={colors.ink} />
-        <Text noTr style={s.tuneTxt} numberOfLines={2} maxFontSizeMultiplier={1.3}>{words}</Text>
+        <Text noTr style={s.tuneTxt} numberOfLines={3} maxFontSizeMultiplier={1.3}>{words}</Text>
       </PressableScale>
       {open ? <TodaySheet {...src} onClose={() => setOpen(false)} /> : null}
     </>
