@@ -6,7 +6,8 @@
  * 여기서는 inverted FlatList + KeyboardAvoidingView 로 메신저처럼 동작한다.
  * 안드로이드는 edge-to-edge 라 창이 줄지 않아, 키보드 높이만큼 직접 띄운다(useKeyboardInset).
  */
-import { ScreenTip } from '../../src/components/CoachMarks';
+import { ScreenTip } from '../../src/components/ScreenTip';
+import { useGuideSpots } from '../../src/stores/guideStore';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, TextInput, StyleSheet, FlatList,
@@ -25,21 +26,26 @@ import { MealCard, WarningCard } from '../../src/components/CoachCards';
 import { reportAiReply, REPORT_REASONS } from '../../src/services/aiReport';
 import { showAlert } from '../../src/utils/alert';
 import { CoachThinking } from '../../src/components/CoachThinking';
-import { useAppStore } from '../../src/stores/appStore';
+import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
+import { CoachTune } from '../../src/components/CoachTune';
+import { coachToday } from '../../src/utils/coachToday';
+import { careDay, fitCtx, todayOf } from '../../src/utils/todayFit';
 import { useAuthStore } from '../../src/stores/authStore';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { useKeyboardInset, useKeyboardOpen } from '../../src/hooks/useKeyboardInset';
 import { useTabSpace } from '../../src/components/TabBar';
 import { LEVEL_LABEL, PART_LABEL, PART_ORDER, exById } from '../../src/data/exercises';
-import { cardioById } from '../../src/data/cardio';
+import { CARDIO_DAY_IDX, cardioById } from '../../src/data/cardio';
 import { calcBodyStats, FOOD_LABEL, goalLabel } from '../../src/utils/body';
 import { setsByPart } from '../../src/utils/stats';
 import {
   askCoach, AIUnavailable, AiConsentDeclined, SubscriptionRequired, QuotaExceeded, CoachQuota, CoachMessage, newCoachReqId,
 } from '../../src/services/aiService';
 import { PressableScale, haptic } from '../../src/ui';
-import { t, tr } from '../../src/i18n';
+import { getLang, t, tr } from '../../src/i18n';
+import { careKind, careReply, helpLine } from '../../src/utils/coachCare';
 import { coachChips } from '../../src/utils/coachChips';
+import { loadDietPref, setDietPref, useDietPref } from '../../src/services/coachDiet';
 import { projectNow } from '../../src/components/body/progress';
 import { localDate } from '../../src/services/workoutService';
 
@@ -56,6 +62,7 @@ const TOP_SLOP = { top: 15, bottom: 15, left: 8, right: 8 };
 
 export default function CoachScreen() {
   const mode = useThemeMode();
+  const guideSpot = useGuideSpots();
   const router = useRouter();
   const tabSpace = useTabSpace();
   const kbOpen = useKeyboardOpen();
@@ -69,11 +76,12 @@ export default function CoachScreen() {
   const weights = useAppStore((s) => s.weights);
   // 진행 중인 내 변화 프로젝트가 있으면 칼로리 · 단백질은 지금 단계 값(엔진)
   const bodyProject = useAppStore((s) => s.project);
-  // 빠른 질문을 고를 때만 본다 — 코치에게 보내지 않는다
+  // 빠른 질문을 고를 때만 본다 — 코치에게 보내지 않는다(식단 기록 보기를 켰으면 서버가 직접 읽는다)
   const meals = useAppStore((s) => s.meals);
   const checkins = useAppStore((s) => s.checkins);
   const chat = useAppStore((s) => s.chat);
   const chatBusy = useAppStore((s) => s.chatBusy);
+  const restPrefs = useRestPrefs();
   const addChat = useAppStore((s) => s.addChat);
   const setChatBusy = useAppStore((s) => s.setChatBusy);
   const clearChat = useAppStore((s) => s.clearChat);
@@ -105,6 +113,8 @@ export default function CoachScreen() {
 
   // 처음 화면의 빠른 질문 — 누르면 바로 보낸다. 기기에 있는 상태(오늘 운동 · 오늘 먹은 것 · 체크인 날)만 보고 고른다(12/21, utils/coachChips.ts).
   // 서버를 읽지 않는다. 시각 · 날짜가 바뀌는 것은 탭에 들어올 때 다시 본다(seenAt)
+  const dietPref = useDietPref(uid);
+  useEffect(() => { void loadDietPref(uid); }, [uid]);
   const [seenAt, setSeenAt] = useState(() => Date.now());
   useFocusEffect(useCallback(() => { setSeenAt(Date.now()); }, []));
   const quick = useMemo(() => {
@@ -121,8 +131,10 @@ export default function CoachScreen() {
       target: st ? Number(st.kcal) : null,
       hour: now.getHours(),
       checkinDueIn: proj && !proj.ended ? proj.dueIn : null,
+      // 식단 기록 보기를 켠 회원만 — 지난 7일 가운데 기록한 날
+      dietDays: dietPref === 'yes' ? new Set(meals.filter((m) => m.userId === uid && m.date < today && m.date >= localDate(new Date(seenAt - 7 * 86_400_000))).map((m) => m.date)).size : 0,
     });
-  }, [seenAt, meals, uid, profile, aiWeights, bodyProject, checkins, logs]);
+  }, [seenAt, meals, uid, profile, aiWeights, bodyProject, checkins, logs, dietPref]);
   const context = useCallback((): string => {
     const st = calcBodyStats(profile, aiWeights, bodyProject);
     const vol = setsByPart(logs, { weekOnly: true });
@@ -155,6 +167,31 @@ export default function CoachScreen() {
     ].join('\n');
   }, [profile, aiWeights, logs, plan, bodyProject]);
 
+  // 식단 기록 보기 — 서버가 물을 때라고 알려 준 답 뒤에만 카드가 뜬다. 앱을 다시 켜면 다음 답 때 다시 묻는다(고르기 전까지)
+  const [askDiet, setAskDiet] = useState(false);
+  function pickDiet(v: 'yes' | 'no') {
+    setAskDiet(false);
+    void setDietPref(uid, v);
+    addChat({
+      role: 'assistant', notice: true,
+      content: v === 'yes'
+        ? '이제 식단 기록도 보고 답할게요. "이번 주 식단 어땠어?"처럼 물어보세요. 내 몸 › 설정에서 언제든 끌 수 있어요.'
+        : '식단 기록은 보지 않을게요. 내 몸 › 설정에서 언제든 켤 수 있어요.',
+    });
+  }
+
+  /** 오늘 할 종목 · 휴식 · 남은 시간 — 코치 답이 앱과 어긋나지 않게(12/25). 아픈 곳은 넣지 않는다(utils/coachToday.ts) */
+  const todayState = () => {
+    const now = useAppStore.getState();
+    const day = localDate();
+    return coachToday({
+      ids: now.plan?.days[nextDayIdx(now.logs, now.plan)]?.ids ?? [],
+      today: todayOf(now.care, careDay()), ctx: fitCtx(now.profile, restPrefs), session: now.session, now: Date.now(),
+      name: (id) => tr(exById(id)?.n ?? ''),
+      done: now.logs.some((l) => l.date === day && l.dayIdx !== CARDIO_DAY_IDX && l.totalSets > 0),
+    });
+  };
+
   // 답을 못 받은 이유(이번 화면에서) — 다시 보내기 줄에 쓴다. 앱을 다시 켜면 없다(그때는 일반 문구)
   const [failWhy, setFailWhy] = useState<string | null>(null);
 
@@ -169,6 +206,17 @@ export default function CoachScreen() {
   async function send(preset?: string) {
     const text = (preset ?? input).trim();
     if (!text || chatBusy || sendLock.current) return;
+    // 위기 · 섭식 · 약 · 알레르기 반응 · 더위 — AI 없이 정해 둔 안내(12/25, utils/coachCare.ts). 서버도 같은 것을 보지만
+    // 무료 회원 · 한도를 다 쓴 날 · 오프라인이면 서버까지 못 간다. 구독 화면을 띄우지 않고 여기서 바로 답한다
+    const care = careKind(text);
+    // 알레르기 반응은 서버가 그 음식을 기억해 둔다 — 보낼 수 있을 때는 서버로
+    if (care && !(care === 'reaction' && canCoach && !coachEmpty)) {
+      if (!preset) setInput('');
+      const s = careReply(care, getLang());
+      addChat({ role: 'user', content: text });
+      addChat({ role: 'assistant', content: s.text, meal: null, warning: s.warning, cheer: null, next: null });
+      return;
+    }
     if (!canCoach) {
       router.push('/subscribe?f=ai_coach');
       return;
@@ -219,6 +267,17 @@ export default function CoachScreen() {
     ]);
   }
 
+  /** 머리줄 ⋯ — 말투 · 기억(12/14, 대화에서 말한 아픈 곳 · 시간 · 못 먹는 음식) · 대화 지우기 */
+  function openMenu() {
+    showAlert('코치 설정', undefined, [
+      { text: '코치 말투', onPress: () => router.push('/profile/coach-tone' as never) },
+      { text: '코치가 기억하는 것', onPress: () => router.push('/profile/coach-memory') },
+      // 답을 기다리는 중에는 숨긴다 — 그때 지우면 질문은 사라지고 늦게 온 답만 홀로 남았다
+      ...(chat.length && !chatBusy ? [{ text: '대화 지우기', style: 'destructive' as const, onPress: confirmClear }] : []),
+      { text: '닫기', style: 'cancel' },
+    ]);
+  }
+
   async function askNow(text: string, history: CoachMessage[], preset?: string, reqId?: string) {
     // 보낸 계정 — 답을 기다리는 사이 로그아웃 · 계정 삭제 · 계정 바꾸기가 되면 늦게 온 답을 버린다(다음 계정 대화에 남던 것, 12/21 코치 검수 S1-3)
     const askedBy = useAuthStore.getState().user?.uid;
@@ -233,10 +292,11 @@ export default function CoachScreen() {
         const n = exById(e.id)?.n ?? cardioById(e.id)?.name;
         if (n) exNames[e.id] = tr(n);
       }
-      const { reply, meal, warning, cheer, next, quota: q, remembered } = await askCoach(
-        history, context(), st?.kcal, exNames, reqId,
+      const { reply, meal, warning, cheer, next, quota: q, remembered, dietAsk } = await askCoach(
+        history, context(), st?.kcal, exNames, reqId, st?.protein, todayState(),
       );
       if (!sameUser()) return;
+      if (dietAsk) setAskDiet(true);
       addChat({ role: 'assistant', content: reply, meal, warning, cheer, next, ...(remembered?.length ? { remembered } : {}) });
       if (q) setQuota(q);
     } catch (e) {
@@ -329,28 +389,17 @@ export default function CoachScreen() {
               accessibilityLabel={t('AI 코치 활용법')}>
               <Text style={s.clearTxt}>활용법</Text>
             </PressableScale>
-            <PressableScale onPress={() => router.push('/profile/coach-tone' as never)} hitSlop={TOP_SLOP} accessibilityRole="button"
-              accessibilityLabel={t('코치 말투')}>
-              <Text style={s.clearTxt}>말투</Text>
-            </PressableScale>
-            {canCoach ? (<>
-            {/* 코치가 기억하는 것(12/14) — 대화에서 말한 아픈 곳 · 시간 · 못 먹는 음식 */}
-            <PressableScale onPress={() => router.push('/profile/coach-memory')} hitSlop={TOP_SLOP} accessibilityRole="button"
-              accessibilityLabel={t('코치가 기억하는 것')}>
-              <Text style={s.clearTxt}>기억</Text>
-            </PressableScale>
-            {/* 답을 기다리는 중에는 숨긴다 — 그때 지우면 질문은 사라지고 늦게 온 답만 홀로 남았다 */}
-            {chat.length && !chatBusy ? (
-              <PressableScale onPress={confirmClear} hitSlop={TOP_SLOP} accessibilityRole="button" accessibilityLabel={t('대화 지우기')}>
-                <Text style={s.clearTxt}>지우기</Text>
+            {/* 말투 · 기억 · 지우기는 ⋯ 하나로(12/25) — 되돌릴 수 없는 '지우기'가 '활용법' 옆에 같은 모양으로 있었다 */}
+            {canCoach ? (
+              <PressableScale onPress={openMenu} hitSlop={TOP_SLOP} accessibilityRole="button" accessibilityLabel={t('코치 설정')}>
+                <Ionicons name="ellipsis-horizontal" size={20} color={colors.mid} />
               </PressableScale>
             ) : null}
-            </>) : null}
           </View>
         )}
       />
       {!canCoach ? (
-        <View style={s.lockWrap}><ProLock feature="ai_coach" /></View>
+        <View ref={guideSpot('coach-lock')} style={s.lockWrap} collapsable={false}><ProLock feature="ai_coach" /></View>
       ) : (
         <KeyboardAvoidingView style={{ flex: 1, paddingBottom: kb }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <FlatList
@@ -377,6 +426,8 @@ export default function CoachScreen() {
                       <Text style={s.nextTxt}>{item.next}</Text>
                     </View>
                   ) : null}
+                  {/* 방금 한 말에 아픈 곳 · 시간이 있었으면 그 자리에서 오늘 운동까지 바꾼다 — 마지막 답에만 */}
+                  {index === 0 && item !== WELCOME && data[1]?.role === 'user' ? <CoachTune question={data[1].content} at={data[1].at} /> : null}
                   {item.cheer ? <Text style={s.cheer}>{item.cheer}</Text> : null}
                   {item.remembered?.length ? (
                     <PressableScale haptic={false} hitSlop={6} style={s.memRow} onPress={() => router.push('/profile/coach-memory')}
@@ -402,6 +453,8 @@ export default function CoachScreen() {
           {!chat.length && !coachEmpty ? (
             <View style={s.tipWrap}><ScreenTip k="coach" text="아래 질문을 누르면 바로 물어봐요. 내 운동 · 체중 기록을 읽고 답해요." /></View>
           ) : null}
+          {/* 둘러보기가 밝히는 자리 — 추천 질문부터 입력칸까지 */}
+          <View ref={guideSpot('coach-ask')} collapsable={false}>
           {!chat.length && !coachEmpty ? (
             <View style={s.quick}>
               {quick.map((q) => (
@@ -422,6 +475,23 @@ export default function CoachScreen() {
               </PressableScale>
             </View>
           ) : null}
+          {/* 식단 기록도 볼까요?(12/25) — 식단 · 진행을 물은 뒤 한 번. 고르면 다시 묻지 않고, 설정에서 바꾼다 */}
+          {askDiet && !chatBusy ? (
+            <View style={s.dietAsk}>
+              <Text style={s.dietAskT} accessibilityRole="header">코치가 식단 기록도 볼까요?</Text>
+              <Text style={s.dietAskD}>켜면 오늘과 지난 7일에 먹은 칼로리 · 단백질 · 나트륨 합계를 목표와 견줘 답해요. 이 합계는 외부 AI 서비스(미국)로 보내고, 음식 이름은 보내지 않아요.</Text>
+              <View style={s.dietAskRow}>
+                <PressableScale style={s.dietNo} onPress={() => pickDiet('no')} accessibilityRole="button">
+                  <Text style={s.dietNoT}>괜찮아요</Text>
+                </PressableScale>
+                <PressableScale style={s.dietYes} onPress={() => pickDiet('yes')} accessibilityRole="button">
+                  <Text style={s.dietYesT}>식단 기록도 보기</Text>
+                </PressableScale>
+              </View>
+            </View>
+          ) : null}
+          {/* 연결이 끊겨 답을 못 받아도 오늘 운동은 바꿀 수 있다 */}
+          {unanswered ? <View style={s.tuneRow}><CoachTune question={chat[chat.length - 1].content} at={chat[chat.length - 1].at} /></View> : null}
           {leftLabel ? <Text style={s.left}>{leftLabel}</Text> : null}
           <View style={[s.inRow, { paddingBottom: 8 }, leftLabel ? { paddingTop: 4 } : null]}>
             <TextInput
@@ -457,8 +527,9 @@ export default function CoachScreen() {
               <Ionicons name="arrow-up" size={20} color={coachEmpty || !input.trim() || chatBusy ? colors.muted : colors.bg} />
             </PressableScale>
           </View>
+          </View>
           {/* 키보드가 떠 있으면 안내 줄은 숨겨 입력칸을 키보드 바로 위에 둔다 */}
-          {kb || kbOpen ? null : <Text style={s.notice}>통증·부상·질환 관련 판단은 의료 전문가와 상의하세요.</Text>}
+          {kb || kbOpen ? null : <Text style={s.notice}>{coachEmpty ? helpLine(getLang()) : t('통증·부상·질환 관련 판단은 의료 전문가와 상의하세요.')}</Text>}
           {/* 떠 있는 탭 자리 — 키보드가 뜨면 탭이 숨으므로 비운다 */}
           <View style={{ height: kb || kbOpen ? 0 : tabSpace }} />
         </KeyboardAvoidingView>
@@ -516,8 +587,20 @@ const s = themed(() => StyleSheet.create({
     // 웹 포커스 테두리(두꺼운 흰 선)를 끈다 — 테두리는 1px 회색 그대로
     ...(Platform.OS === 'web' ? { outlineWidth: 0 } : null),
   },
+  dietAsk: {
+    marginHorizontal: 16, marginBottom: 8, padding: 14, borderRadius: 18,
+    backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line2,
+  },
+  dietAskT: { fontSize: 14, fontWeight: '800', color: colors.ink },
+  dietAskD: { fontSize: 12.5, lineHeight: 19, color: colors.mid, marginTop: 5 },
+  dietAskRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  dietNo: { flex: 1, minHeight: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line2, paddingHorizontal: 8 },
+  dietNoT: { fontSize: 13, fontWeight: '700', color: colors.mid, textAlign: 'center' },
+  dietYes: { flex: 1.5, minHeight: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.ink, paddingHorizontal: 8 },
+  dietYesT: { fontSize: 13, fontWeight: '800', color: colors.bg, textAlign: 'center' },
   left: { fontSize: 11.5, color: colors.muted, paddingHorizontal: 22, paddingTop: 8 },
   // 줄이 모자라면 버튼이 다음 줄로(12/21 일본어 'もう一度送る' 가 375 폭에서 화면 밖으로 나가던 것)
+  tuneRow: { paddingHorizontal: 16, paddingBottom: 6 },
   failRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, paddingHorizontal: 18, paddingTop: 8 },
   failTxt: { flexGrow: 1, flexShrink: 1, flexBasis: 160, minWidth: 0, fontSize: 12.5, color: colors.mid, lineHeight: 18 },
   failBtn: {
@@ -533,5 +616,5 @@ const s = themed(() => StyleSheet.create({
   // 글자가 없을 때는 회색 — 흰 버튼은 보낼 게 있을 때만
   sendOff: { backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line2 },
   sendTxt: { color: colors.onRed, fontSize: 20, fontWeight: '700' },
-  notice: { fontSize: 11, color: colors.muted, textAlign: 'center', paddingVertical: 8 },
+  notice: { fontSize: 11, color: colors.muted, textAlign: 'center', paddingVertical: 8, paddingHorizontal: 20 },
 }));

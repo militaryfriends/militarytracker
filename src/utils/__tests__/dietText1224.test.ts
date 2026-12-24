@@ -106,7 +106,7 @@ test('이름 잇기: 줄임말 · 오타 · 브랜드 줄임말은 표에 있는
 test('서버: 한 줄이 여러 항목으로 돌아오고, 표에 없으면 miss 표시가 붙는다', () => {
   const idx = readFileSync('functions/src/index.ts', 'utf8');
   // 한 줄에 여러 음식을 적으면 줄 수보다 항목이 많아진다 — 24개까지(앱은 12개를 넘으면 '한 번에 12개까지'로 막는다. 2차: 12개로 자르면 뒤 음식이 말없이 사라졌다)
-  assert.match(idx, /req\.data\.mealText\.slice\(0, 12\)\.flatMap\(textItems\)\.slice\(0, 24\)/);
+  assert.match(idx, /textMeal\(req\.data\.mealText\.slice\(0, 12\)\)\.slice\(0, 24\)/);
   const pm = readFileSync('functions/src/photoMeal.ts', 'utf8');
   assert.match(pm, /miss\?: boolean/);
   // 표에 없어 0kcal 로 돌려주는 줄에만 miss — 표에 있는 진짜 0kcal 음식(제로콜라)은 buildItem 을 거쳐 붙지 않는다
@@ -183,7 +183,7 @@ test('A. 표가 낱개를 아는 음식 · 단위 표에 줄이 있는 단위 ·
   assert.deepEqual(line('닭가슴살 2개'), ['닭가슴살 200g low']);
   assert.deepEqual(line('귤 5개'), ['귤 500g low']);
   assert.deepEqual(line('밥 2공기'), ['밥 420g mid']);
-  assert.deepEqual(line('김치찌개 3인분'), ['김치찌개 1500g low']);
+  assert.deepEqual(line('김치찌개 3인분'), ['김치찌개 1200g low']);
 });
 
 test('B. 치킨 · 피자의 "반"은 반 조각이 아니라 반 마리 · 반 판', () => {
@@ -222,8 +222,8 @@ test('C. 크기를 모르는 묶음(봉지 · 팩 · 통 · 박스 · 판)은 �
 test('D. 이름 고치기 · 음식 더하기의 빈 줄(0kcal · 100g)은 approx 없이도 그 음식의 기본 양', () => {
   // 앱이 보내는 것은 n · q · u · k1 · p1 · sure 뿐이다(src/services/mealService.ts)
   const blank = (n: string) => ({ n, q: 100, u: 'g', k1: 0, p1: 0, sure: 'low' });
-  assert.equal(relook(blank('김치찌개')), '김치찌개 500g low');
-  assert.equal(relookupItem(blank('김치찌개'))!.kcal, kcalG('김치찌개', 500));
+  assert.equal(relook(blank('김치찌개')), '김치찌개 400g low');
+  assert.equal(relookupItem(blank('김치찌개'))!.kcal, kcalG('김치찌개', 400));
   assert.equal(relook(blank('밥')), '밥 210g low');
   assert.equal(relook(blank('계란')), '계란 1개 low');
   assert.equal(relook(blank('없는음식xyz')), '없는음식xyz 100g low miss');
@@ -261,7 +261,7 @@ test('G. 조사 · 버리는 말 — 뗀 이름이 일반 음식 이름이면 �
   assert.deepEqual(names('순대에 콜라'), ['순대', '콜라']);
   assert.deepEqual(names('참치에 밥'), ['참치', '밥']);
   // 표에 있는 요리 이름은 버리는 말이 아니다('섞어…')
-  assert.deepEqual(line('섞어찌개 밥 1공기'), ['섞어찌개 500g low', '밥 210g mid']);
+  assert.deepEqual(line('섞어찌개 밥 1공기'), ['섞어찌개 400g low', '밥 210g mid']);
   assert.deepEqual(line('계란 2개씩'), ['계란 2개 mid']);
   // 조사가 아닌 끝 글자는 그대로(사과 · 수정과 · 와플)
   assert.deepEqual(names('사과랑 바나나'), ['사과', '바나나']);

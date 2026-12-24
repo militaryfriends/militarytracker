@@ -1,0 +1,37 @@
+/** 구독 화면 순서(12/25) — 할 일 · 이용 상태가 표보다 먼저 보인다. 길 안내는 있는 버튼 이름으로 */
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+const src = readFileSync('app/subscribe.tsx', 'utf8');
+const body = src.slice(src.indexOf('<TopBar title={PRO_NAME}'), src.indexOf('function UnverifiedHint'));
+
+test('[무료 받기]와 이용 상태가 소개 · 요금제 표보다 위에 있다', () => {
+  const at = (x: string) => {
+    const i = body.indexOf(x);
+    assert.ok(i > 0, x);
+    return i;
+  };
+  const table = at('<PlanTable products');
+  const pitch = at('s.pitch}');
+  for (const top of ['s.activeBox}', 's.wlBox}']) assert.ok(at(top) < pitch && at(top) < table, top);
+  // 해지 길은 상태 상자 안에 하나 — 무료 기간에도 보인다
+  assert.equal(body.split('구독 관리 · 해지</Text>').length - 1, 1);
+});
+
+test('고를 것이 없는 사람에게는 연간 · 월간 토글과 결제 버튼이 없다', () => {
+  assert.match(src, /const choosing = !wl && \(!pro \|\| upgrade\);/);
+  assert.match(body, /\{yearlyOpen && choosing \? \(/);
+  assert.match(body, /\{choosing && storeReady && \(/);
+  assert.match(body, /selectable=\{storeReady && choosing\}/);
+});
+
+test("불편한 점은 오늘 탭 오른쪽 위 '의견'으로 — 화면에 있는 이름을 부른다", () => {
+  const home = readFileSync('app/tabs/home.tsx', 'utf8');
+  assert.match(home, /<Text style=\{s\.fbTxt\}>의견<\/Text>/);
+  for (const p of ['app/subscribe.tsx', 'app/auth/signup.tsx']) {
+    const f = readFileSync(p, 'utf8');
+    assert.doesNotMatch(f, /설정 › 의견/, p);
+    assert.match(f, /오늘 탭 오른쪽 위 '의견'/, p);
+  }
+});

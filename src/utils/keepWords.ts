@@ -26,6 +26,12 @@ const TIE: [RegExp, string][] = [
   [/([×/~]) (?=\S)/g, `$1${NBSP}`],
   // "약 45분" · "총 12세트"
   [/(^|[\s(])(약|총) (?=\d)/g, `$1$2${NBSP}`],
+  // 세는 말은 갈라지지 않게 — 시작 화면 코치 말풍선이 "…단위로 한 / 단계 올려 보세요."로 끊겼다(12/25 가상 폰). 뒤가 세는 단위일 때만
+  [/(^|[\s(])(한|두|세|네|몇|첫|매|각) (?=(?:번|단계|세트|종목|가지|개|끼|주|달|시간|분|초|회|일|날|장|줄|칸|곳|쪽|손|발|팔|다리|판|쌍|잔|컵|그릇|공기|인분|사람|명|운동|화면|걸음)(?![가-힣]{3}))/g, `$1$2${NBSP}`],
+  // 부정은 뒤 말과 함께 — "안 / 해요", "못 / 찾았어요"
+  [/(^|[\s(])(안|못) (?=[가-힣])/g, `$1$2${NBSP}`],
+  // "볼 / 수 있어요" — '수'는 앞말에 붙는다
+  [/([가-힣]) (?=수 (?:있|없))/g, `$1${NBSP}`],
   // "70 kg" · "15 %"
   [/(\d) (?=(?:kg|g|kcal|cm|%|분|초|회|세트|일|주|개월)(?![가-힣A-Za-z]))/g, `$1${NBSP}`],
 ];
@@ -34,6 +40,7 @@ const TIE: [RegExp, string][] = [
  * 마지막 줄에 짧은 한 단어만 남지 않게 끝 단어들을 붙인다 — "…남는 무게로 / 시작하세요." → "…남는 / 무게로 시작하세요."
  * 네 단어 이상인 문장만, 묶음이 12자를 넘지 않는 데까지(많아야 세 단어: "세트마다 3회 여유"). 앞에 두 단어는 남긴다.
  */
+const QUOTED = /'([^'\n]{2,12})'/g;
 const SEP_END = /[·×—–›→~/]$/;
 function tieTail(line: string): string {
   const words = line.split(' ');
@@ -53,15 +60,21 @@ function tieTail(line: string): string {
 
 /** whole: 글 전체(문장 끝까지)일 때만 끝 두 단어를 붙인다 — 다른 글자와 이어지는 조각이면 false */
 export function tieWords(s: string, whole = true): string {
-  if (s.indexOf(' ') < 0) return tieHyphen(s);
+  if (s.indexOf(' ') < 0) return tieInside(s);
   let out = s;
   for (const [re, to] of TIE) out = out.replace(re, to);
-  return tieHyphen(whole ? out.split('\n').map(tieTail).join('\n') : out);
+  // 따옴표로 부른 버튼 · 메뉴 이름은 한 덩어리로 — "아래 '내 몸 / 맞추기'를 눌러"(12/24 내 몸 말풍선). 한글이 든 12자 이하만
+  out = out.replace(QUOTED, (m, name: string) => (/[가-힣]/.test(name) && name.indexOf(' ') >= 0 ? `'${name.split(' ').join(NBSP)}'` : m));
+  return tieInside(whole ? out.split('\n').map(tieTail).join('\n') : out);
 }
 
 // "8-12회" · "6-10회" — 숫자 사이 붙임표 뒤에서 줄이 바뀌지 않게 단어 잇기 문자를 넣는다("8- / 12회", 12/24 독립 검수).
 // 끝 단어 길이를 재는 tieTail 뒤에 한다(글자 수에 끼지 않게)
 const HYPHEN = /(\d)-(?=\d)/g;
-function tieHyphen(s: string): string {
-  return s.indexOf('-') < 0 ? s : s.replace(HYPHEN, `$1-${WJ}`);
+// 띄어쓰기 없이 가운뎃점으로 이은 말도 한 덩어리로 — 가입 화면이 "수집· / 이용 동의"로 끊겼다(12/25). 여덟 자까지만(길면 좁은 칸에서 밖으로 나간다)
+const DOTTED = /[^\s·]+(?:·[^\s·]+)+/g;
+function tieInside(s: string): string {
+  let out = s;
+  if (out.indexOf('·') >= 0) out = out.replace(DOTTED, (m) => (m.length <= 8 ? m.split('·').join(`${WJ}·${WJ}`) : m));
+  return out.indexOf('-') < 0 ? out : out.replace(HYPHEN, `$1-${WJ}`);
 }

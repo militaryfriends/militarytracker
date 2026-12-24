@@ -4,9 +4,11 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { offerOf, parseOfferCodes, waitlistOffer, OFFER_LABEL, OFFER_TAG } from '../waitlistOffer';
+import { offerOf, phoneDashes, waitlistPhone, waitlistOffer, OFFER_LABEL, OFFER_TAG, WAITLIST_IOS } from '../waitlistOffer';
 import * as server from '../../../functions/src/offerPure';
 import { normalizeSub } from '../subscription';
+import { readFileSync } from 'node:fs';
+import { PRODUCTS, YEARLY_PRODUCTS, isMaxProduct } from '../../config/entitlements';
 
 test('명단 일수 → 혜택: 90 = 3개월, 30 = 1개월, 모르면 3개월', () => {
   assert.equal(offerOf(90), 'm3');
@@ -24,24 +26,23 @@ test('앱 · 서버 offerOf 가 같은 답', () => {
   }
 });
 
-test('오퍼 코드 목록 읽기 — 머리글 · 중복 · 짧은 낱말 · 숫자만인 칸은 빠진다', () => {
-  const csv = 'Offer Code,Reference,Expires\nAB12CD34EF56GH78,waitlist,20270630\nAB12CD34EF56GH78,waitlist,20270630\n"ZXCV9876ASDF5432"\nshort,SHORT1\nlower12345678';
-  const want = ['AB12CD34EF56GH78', 'ZXCV9876ASDF5432'];
-  assert.deepEqual(parseOfferCodes(csv), want);
-  assert.deepEqual(server.parseOfferCodes(csv), want);
-  assert.deepEqual(server.parseOfferCodes(['AB12CD34EF56GH78', 'QWER1234TYUI5678']), ['AB12CD34EF56GH78', 'QWER1234TYUI5678']);
+test('아이폰 전용 상품 — 3개월 · 1개월이 다르고, 일반 상품 · 맥스와 섞이지 않는다', () => {
+  assert.equal(WAITLIST_IOS[offerOf(90)], 'mt_pro_monthly_wait3m');
+  assert.equal(WAITLIST_IOS[offerOf(30)], 'mt_pro_monthly_wait1m');
+  for (const id of Object.values(WAITLIST_IOS)) {
+    assert.ok(![...PRODUCTS, ...YEARLY_PRODUCTS].some((p) => p.id === id || id.startsWith(`${p.id}:`)), id);
+    assert.equal(isMaxProduct(id), false);
+  }
 });
 
-test('App Store 코드 사용 주소 — 앱 id 와 코드가 들어간다', () => {
-  const u = server.redeemUrl('AB12CD34EF56GH78');
-  assert.equal(u, 'https://apps.apple.com/redeem?ctx=offercodes&id=6827046995&code=AB12CD34EF56GH78');
-});
-
-test('코드 만료일 — 그날 밤 23:59:59 한국 시각, 형식이 아니면 없음', () => {
-  assert.equal(server.kstEndOfDay('2027-06-30'), '2027-06-30T14:59:59.000Z');
-  assert.equal(server.kstEndOfDay('2027/06/30'), null);
-  assert.equal(server.kstEndOfDay(''), null);
-  assert.equal(server.kstEndOfDay(undefined), null);
+test('코드는 쓰지 않는다(12/25 대표) — 무료 기간이 없거나 이미 쓴 계정이면 결제창을 열지 않는다', () => {
+  const store = readFileSync('src/services/storeIap.native.ts', 'utf8');
+  const f = store.slice(store.indexOf('export async function buyWaitlistProduct'), store.indexOf('/** 결제는 끝났는데'));
+  assert.ok(f.indexOf("return 'missing'") < f.indexOf('purchaseStoreProduct') && f.indexOf("return 'used'") < f.indexOf('purchaseStoreProduct'));
+  assert.match(f, /introPrice\?\.price !== 0/);
+  for (const p of ['app/subscribe.tsx', 'app/profile/waitlist.tsx', 'src/services/billingService.ts', 'functions/src/subscription.ts']) {
+    assert.doesNotMatch(readFileSync(p, 'utf8'), /offerCode|redeemCode|오퍼 코드/, p);
+  }
 });
 
 test('normalizeSub 가 무료 자격을 지킨다 · 깨진 값은 버린다', () => {
@@ -61,4 +62,22 @@ test('무료 자격은 eligible 일 때만 — 이미 시작했거나 명단에 
   assert.equal(waitlistOffer(normalizeSub({ waitlist: 'claimed', waitlistDays: 90 })), null);
   assert.equal(waitlistOffer(normalizeSub({ waitlist: 'none' })), null);
   assert.equal(waitlistOffer(null), null);
+});
+
+test('사전 신청 휴대폰 번호 — 하이픈 · 띄어쓰기 · +82 를 같은 번호로, 휴대폰이 아니면 null', () => {
+  for (const v of ['01012345678', '010-1234-5678', '010 1234 5678', '010.1234.5678', '+82 10-1234-5678', '821012345678']) {
+    assert.equal(waitlistPhone(v), '01012345678', v);
+  }
+  assert.equal(waitlistPhone('011-234-5678'), '0112345678');
+  for (const v of ['', '0212345678', '0101234567890', '010-1234', 'ABCD1234']) assert.equal(waitlistPhone(v), null, v);
+});
+
+test('번호를 치는 동안 하이픈 — 지워도 다시 붙여도 숫자는 그대로', () => {
+  assert.equal(phoneDashes('010'), '010');
+  assert.equal(phoneDashes('0101'), '010-1');
+  assert.equal(phoneDashes('0101234'), '010-1234');
+  assert.equal(phoneDashes('01012345'), '010-123-45');
+  assert.equal(phoneDashes('01012345678'), '010-1234-5678');
+  assert.equal(phoneDashes('010123456789'), '010-1234-5678');
+  assert.equal(phoneDashes('+82 10 1234 5678'), '010-1234-5678');
 });

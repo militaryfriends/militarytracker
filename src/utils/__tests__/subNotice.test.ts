@@ -21,6 +21,9 @@ test('구독 알림: 무료 체험은 해지 마감(끝나기 24시간 전) 기�
   assert.equal(n[2].at.getHours(), 18);
   assert.equal(n[2].title, '오늘이 무료 체험 해지 마감이에요');
   assert.ok(n[0].body.startsWith('12월 19일 오후 9시까지 해지하지 않으면'), n[0].body);
+  // 한국 스토어는 유료로 바뀌기 전에 동의를 묻는다 — 첫 알림에서 알리고, 마감이 가까운 둘은 해지하는 곳을 적는다(12/25)
+  assert.ok(/결제 동의/.test(n[0].body), n[0].body);
+  for (const x of n.slice(1)) assert.ok(/해지는 설정/.test(x.body), x.body);
   // 모든 알림은 마감 전에 울린다
   const deadline = Date.parse(at(11, 20, 21)) - 24 * 3_600_000;
   for (const x of n) assert.ok(x.at.getTime() < deadline, x.key);

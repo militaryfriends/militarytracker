@@ -16,7 +16,7 @@ import type { BodyStats } from '../../types';
 import { t } from '../../i18n';
 import { fmtNut, NUT_META, type NutKey, type sumNut } from '../../utils/mealNut';
 
-export function GoalCard({ st, eaten, eatenP, dayLabel, logged, nut, children }: {
+export function GoalCard({ st, eaten, eatenP, dayLabel, logged, nut, onDetail, children }: {
   st: BodyStats;
   eaten: number;
   eatenP: number;
@@ -26,6 +26,8 @@ export function GoalCard({ st, eaten, eatenP, dayLabel, logged, nut, children }:
   logged: boolean;
   /** 그날 기록의 나머지 성분 합계 — 값이 있는 항목만 더한 것 */
   nut?: ReturnType<typeof sumNut>;
+  /** 영양 상세(비타민 · 무기질까지)로 — 기록이 있을 때만 보인다 */
+  onDetail?: () => void;
   /** 펼친 계산 근거 아래에 더 보일 것(계산 기준 카드 등) */
   children?: React.ReactNode;
 }) {
@@ -91,8 +93,14 @@ export function GoalCard({ st, eaten, eatenP, dayLabel, logged, nut, children }:
         </View>
       ) : null}
 
-      <PressableScale style={s.more} onPress={() => setOpen((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: open }}>
-        <Text style={s.moreTxt}>{open ? '계산 근거 접기' : t('계산 근거 — 유지 {a} {op} {b} = {c}kcal', { a: st.tdee.toLocaleString(), op: adj >= 0 ? '+' : '−', b: Math.abs(adj).toLocaleString(), c: st.kcal.toLocaleString() })}</Text>
+      {logged && onDetail ? (
+        <PressableScale style={s.more} onPress={onDetail} accessibilityRole="button">
+          <Text style={[s.moreTxt, s.detailTxt]}>영양 상세 — 비타민 · 무기질까지</Text>
+          <Ionicons name="chevron-forward" size={14} color={colors.mid} />
+        </PressableScale>
+      ) : null}
+      <PressableScale style={[s.more, logged && onDetail ? s.moreNext : null]} onPress={() => setOpen((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: open }}>
+        <Text style={s.moreTxt}>{open ? '계산 근거 접기' : '목표 계산 근거 · 고치기'}</Text>
         <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color={colors.muted} />
       </PressableScale>
       {open ? (
@@ -135,6 +143,8 @@ const s = themed(() => StyleSheet.create({
   nutRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 4 },
   nutNote: { fontSize: 11, lineHeight: 15, color: colors.muted, marginTop: 5 },
   more: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 14, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, minHeight: 36 },
+  moreNext: { marginTop: 4 },
+  detailTxt: { fontSize: 13, fontWeight: '700', color: colors.ink },
   moreTxt: { flex: 1, fontSize: 12, color: colors.muted },
   calcRow: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',

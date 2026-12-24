@@ -4,10 +4,10 @@
  * 예전엔 내 몸 탭 아래로 9개 묶음이 이어져 로그아웃까지 화면 여러 장을 내려야 했다.
  */
 import { Ionicons } from '@expo/vector-icons';
-import { resetGuides } from '../../src/stores/guideStore';
+import { startTour } from '../../src/stores/guideStore';
 import { useEffect, useMemo, useState } from 'react';
 import { revokeApple, SocialCancel } from '../../src/services/socialAuth';
-import { Linking, StyleSheet, Switch, View } from 'react-native';
+import { StyleSheet, Switch, View } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { useRouter } from 'expo-router';
 import { chooseTheme, colors, themed, useThemePref, useThemeMode, type ThemePref } from '../../src/theme';
@@ -21,16 +21,18 @@ import { LanguagePicker } from '../../src/components/LanguagePicker';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { logoutUser, deleteUserAccount } from '../../src/services/session';
+import { closeMyFoods, forgetMyFoods } from '../../src/services/myFoods';
 import { pushBeforeLogout } from '../../src/services/logoutSync';
 import { allSynced, unsyncedOf } from '../../src/utils/unsynced';
 import { discardHeldLogs, retryHeldLogs } from '../../src/services/sync';
 import { heldOf } from '../../src/utils/pendingHold';
 import { askAiConsent, hasAiConsent, revokeAiConsent } from '../../src/services/aiConsent';
+import { loadDietPref, setDietPref, useDietPref } from '../../src/services/coachDiet';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { ProBadge } from '../../src/components/ProLock';
-import { SUB_STATUS_LABEL } from '../../src/utils/subscription';
+import { SUB_STATUS_LABEL, isProSub } from '../../src/utils/subscription';
 import { PRO_NAME } from '../../src/config/entitlements';
-import { manageSubscriptionUrl } from '../../src/services/billingService';
+import { manageSubscriptionUrl, openManageSubscription } from '../../src/services/billingService';
 import {
   BioError, appLockOn, bioConfirm, bioName, bioOwner, bioSupport, disableBioLogin, enableBioLogin, forgetBioLocal, setAppLock,
   type BioSupport,
@@ -64,6 +66,8 @@ export default function SettingsScreen() {
   async function handleLogout() {
     if (leaving) return;
     const doLogout = async () => {
+      // 내 음식(12/25) — 못 올린 것을 올려 보고 이 기기의 사본을 지운다. 연결이 없으면 남겨 두고 나간다(다시 로그인하면 쓴다)
+      if (user?.uid) await Promise.race([closeMyFoods(user.uid).catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
       try {
         await logoutUser();
       } catch {
@@ -122,11 +126,15 @@ export default function SettingsScreen() {
   }
 
   function confirmDelete() {
+    // 스토어 구독은 계정을 지워도 스토어에 남아 계속 결제된다 — 먼저 해지하게 알리고 길을 연다(애플 심사 5.1.1(v), 12/25)
+    const billing = !!manageUrl && isProSub(sub) && sub.status !== 'canceled';
+    const warn = t('운동 기록·체중·플랜이 모두 삭제되며 되돌릴 수 없습니다. 진행할까요?');
     showAlert(
       '계정 삭제',
-      '운동 기록·체중·플랜이 모두 삭제되며 되돌릴 수 없습니다. 진행할까요?',
+      billing ? [t('계정을 지워도 스토어 구독은 끝나지 않고 계속 결제돼요. 먼저 구독을 해지해 주세요.'), warn].join('\n\n') : warn,
       [
         { text: '취소', style: 'cancel' },
+        ...(billing ? [{ text: '구독 관리 · 해지', onPress: () => openManageSubscription(manageUrl) }] : []),
         {
           text: '삭제',
           style: 'destructive',
@@ -144,6 +152,7 @@ export default function SettingsScreen() {
               // 서버(Admin SDK)가 지운다 — 재로그인 요구 없음
               await deleteUserAccount();
               await forgetBioLocal();
+              if (user?.uid) await forgetMyFoods(user.uid, true);
               resetAll();
               router.replace('/welcome' as never);
             } catch {
@@ -170,13 +179,13 @@ export default function SettingsScreen() {
             <Text style={s.subSub}>
               {pro
                 ? t('{SUB_STATUS_LABEL}{v}', { SUB_STATUS_LABEL: SUB_STATUS_LABEL[sub.status], v: left !== null ? t(' · {left}일 남음', { left }) : '' })
-                : 'AI 개인화 · 식단 · 루틴 추천은 구독 기능입니다'}
+                : '운동 · 식단 기록은 무료, AI 추천은 구독이에요'}
             </Text>
           </View>
           <Text style={s.subChev}>›</Text>
         </PressableScale>
         {manageUrl ? (
-          <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => Linking.openURL(manageUrl)}
+          <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => openManageSubscription(manageUrl)}
             accessibilityRole="link" accessibilityLabel={t('구독 관리 · 해지')}>
             <View style={{ flex: 1 }}>
               <Text style={s.subTitle}>구독 관리 · 해지</Text>
@@ -212,13 +221,11 @@ export default function SettingsScreen() {
             value={themePref}
             onChange={chooseTheme}
           />
-          <Text style={s.setHint}>
-            {themePref === 'system' ? '기기 설정을 따라 바뀝니다.' : '기기 설정과 상관없이 이 모드로 봅니다.'}
-          </Text>
+          {themePref === 'system' ? <Text style={s.setHint}>기기 설정을 따라 바뀝니다.</Text> : null}
           <View style={s.setRow}>
             <View style={{ flex: 1 }}>
               <Text style={s.setTitle}>누를 때 진동</Text>
-              <Text style={s.setSub}>버튼 · 세트 체크 · 기록 갱신. 휴식 끝 알림은 항상 울립니다.</Text>
+              <Text style={s.setSub}>휴식 끝 알림은 항상 울려요.</Text>
             </View>
             <Switch
               value={hapticsOn}
@@ -237,8 +244,7 @@ export default function SettingsScreen() {
           {/* 쉬는 동안 화면 켜 두기(12/24) — 세트마다 폰을 다시 풀지 않게. 규칙은 src/utils/restAwake.ts */}
           <View style={s.setRow}>
             <View style={{ flex: 1 }}>
-              <Text style={s.setTitle}>쉬는 동안 화면 켜 두기</Text>
-              <Text style={s.setSub}>세트를 기록하면 휴식이 끝나고 1분 뒤까지 화면이 꺼지지 않아요.</Text>
+              <Text style={[s.setTitle, s.setOnly]}>쉬는 동안 화면 켜 두기</Text>
             </View>
             <Switch
               value={restAwakeOn}
@@ -253,11 +259,15 @@ export default function SettingsScreen() {
               accessibilityLabel={t('쉬는 동안 화면 켜 두기')}
             />
           </View>
-          <PressableScale style={s.setRow} onPress={() => { resetGuides(); haptic.success(); showAlert('사용법을 다시 보여 드려요', '홈 · 식단 · 코치 · 내 몸 화면에 처음 보던 사용법 말풍선이 다시 떠요.'); }}
+          <PressableScale style={s.setRow} onPress={() => {
+            // 설정을 닫고 '오늘'로 가서 처음부터 — 예전엔 이 화면 위에 말풍선이 떴다(12/25 대표). 둘러보기는 탭 위에만 그려진다
+            startTour();
+            router.dismissTo('/tabs/home');
+          }}
             accessibilityRole="button">
             <View style={{ flex: 1 }}>
               <Text style={s.setTitle}>화면 사용법 다시 보기</Text>
-              <Text style={s.setSub}>홈 · 식단 · 코치 · 내 몸 화면에 처음 뜨던 사용법 말풍선을 다시 띄워요.</Text>
+              <Text style={s.setSub}>오늘 · 운동 · 코치 · 식단 · 내 몸 화면을 하나씩 다시 보여 드려요.</Text>
             </View>
             <Ionicons name="refresh" size={18} color={colors.mid} />
           </PressableScale>
@@ -271,6 +281,7 @@ export default function SettingsScreen() {
         <Text style={s.sectionLabel}>AI 데이터</Text>
         <View style={s.card}>
           <AiConsentRow />
+          <CoachDietRow />
         </View>
         <PressableScale scaleTo={PRESS_SCALE.card} style={[s.subRow, { marginTop: 12 }]} onPress={() => router.push('/profile/coach-memory')} accessibilityRole="button">
           <View style={{ flex: 1 }}>
@@ -518,6 +529,33 @@ function AiConsentRow() {
   );
 }
 
+/** 코치가 식단 기록 보기(12/25) — 코치 탭에서 한 번 물어본 뒤에만 보인다(서버 스위치가 꺼져 있으면 묻지 않으니 이 줄도 없다) */
+function CoachDietRow() {
+  useThemeMode();
+  const uid = useAuthStore((st) => st.user?.uid);
+  const pref = useDietPref(uid);
+  useEffect(() => { void loadDietPref(uid); }, [uid]);
+  if (pref === null) return null;
+  const on = pref === 'yes';
+  return (
+    <View style={[s.consentRow, s.consentNext]}>
+      <View style={{ flex: 1 }}>
+        <Text style={s.setTitle}>코치가 식단 기록 보기</Text>
+        <Text style={s.setSub}>오늘과 지난 7일에 먹은 칼로리 · 단백질 · 나트륨 합계를 외부 AI 서비스(미국)로 보내 목표와 견줘 답해요. 음식 이름은 보내지 않아요.</Text>
+      </View>
+      <Switch
+        value={on}
+        onValueChange={(v) => { void setDietPref(uid, v ? 'yes' : 'no'); }}
+        trackColor={{ false: colors.panel3, true: colors.ink }}
+        thumbColor={on ? colors.bg : '#FFFFFF'}
+        {...webSwitch(colors.bg)}
+        ios_backgroundColor={colors.panel3}
+        accessibilityLabel={t('코치가 식단 기록 보기')}
+      />
+    </View>
+  );
+}
+
 const s = themed(() => StyleSheet.create({
   sectionLabel: {
     fontSize: 10, fontWeight: '800', color: colors.muted,
@@ -538,7 +576,10 @@ const s = themed(() => StyleSheet.create({
   // 카드의 첫 줄 — 위 구분선 없이(보안 카드 첫 줄 위에 선이 하나 더 있었다, 12/23)
   setRowFirst: { borderTopWidth: 0, marginTop: 0, paddingTop: 0 },
   consentRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  consentNext: { borderTopWidth: 1, borderTopColor: colors.line, marginTop: 16, paddingTop: 14 },
   setSub: { fontSize: 11.5, color: colors.muted, lineHeight: 17, marginTop: -6 },
+  /** 설명 없는 줄 — 이름만으로 뜻이 통한다 */
+  setOnly: { marginBottom: 0 },
 
   subRow: {
     flexDirection: 'row', alignItems: 'center', gap: 10,

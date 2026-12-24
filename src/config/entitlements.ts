@@ -19,7 +19,9 @@ export type Feature =
   /** 내 변화 프로젝트 — 목표 체형까지의 맞춤 루틴·단계별 식단·4주 체크인 리포트 */
   | 'body_project'
   /** 사진으로 기록 — 음식 사진으로 칼로리 추정(맥스 전용, 12/15) */
-  | 'photo_meal';
+  | 'photo_meal'
+  /** 영양 상세의 비타민 · 무기질 · 7일 평균에서 적은 성분(12/25). 탄단지 · 나트륨 · 당류 등 기본 성분은 누구나 */
+  | 'nutrition';
 
 /**
  * 유료 기능 목록. 여기서 빼면 즉시 무료가 된다(서버도 같이 고칠 것).
@@ -36,6 +38,7 @@ export const PRO_FEATURES: readonly Feature[] = [
   'routine_reco',
   'body_project',
   'photo_meal',
+  'nutrition',
 ];
 
 /**
@@ -61,6 +64,7 @@ export const FEATURE_LABEL: Record<Feature, string> = {
   routine_reco: '루틴 추천',
   body_project: '내 변화 프로젝트',
   photo_meal: '사진으로 기록',
+  nutrition: '비타민 · 무기질',
 };
 
 export const FEATURE_DESC: Record<Feature, string> = {
@@ -70,6 +74,7 @@ export const FEATURE_DESC: Record<Feature, string> = {
   routine_reco: '정석 루틴 중 지금 조건에 가장 맞는 것을 골라 줍니다.',
   body_project: '목표 몸까지의 맞춤 루틴·단계별 식단·4주 체크인을 진행합니다.',
   photo_meal: '먹은 음식을 찍으면 칼로리 · 단백질을 추정해 오늘 기록에 넣습니다.',
+  nutrition: '기록한 음식의 비타민 · 무기질을 성별 · 나이 기준과 견줘 봅니다.',
 };
 
 /** 잠금 화면에서 "무료로도 됩니다" 를 보여 주기 위한 목록 */
@@ -130,11 +135,22 @@ export const MAX_PRODUCT = 'mt_max_monthly';
 export const MAX_PRODUCTS: readonly string[] = ['mt_max_monthly', 'mt_max_yearly'];
 /** 'mt_max_yearly' · 'mt_max_monthly:p1m'(Play 기본 요금제) 모두 맥스 */
 export const isMaxProduct = (id?: string | null): boolean => !!id && MAX_PRODUCTS.includes(id.split(':')[0]);
+export const isYearlyProduct = (id?: string | null): boolean => !!id && YEARLY_PRODUCTS.some((p) => p.id === id.split(':')[0]);
+/**
+ * 구글에서 요금제를 올릴 때 돈을 계산하는 방식.
+ *  · 보통은 결제일을 그대로 두고 남은 기간의 차액만 낸다
+ *  · 1년 구독 → 월 구독은 새 가격(한 달 치)만 내고 남은 값은 날짜로 이어진다. 결제일을 그대로 두면 1년치에 가까운
+ *    차액이 한 번에 나가 버튼에 적힌 월 가격과 달라진다
+ * https://developer.android.com/google/play/billing/subscriptions
+ */
+export const playChangeMode = (from: string, to: string): 'CHARGE_PRORATED_PRICE' | 'CHARGE_FULL_PRICE' =>
+  (isYearlyProduct(from) && !isYearlyProduct(to) ? 'CHARGE_FULL_PRICE' : 'CHARGE_PRORATED_PRICE');
 
 /**
  * 앱 안 초대 코드 칸(12/16 지인 배포) — 지인에게 카톡으로 보낸 코드(서버 promoCodes, 맥스 3개월)를 앱에서 넣는다.
  * 홈 '초대 코드가 있나요?' 카드 · 구독 화면 코드 칸 · 설정 › 구독. 애플 3.1.1(앱 안 코드로 기능 열기) 때문에
  * 1.1.3 심사 전에 false 로 두고 코드 푸시하면 앱 안 칸이 모두 숨는다(웹 구독 화면 칸은 그대로).
+ * 2027-01-01(한국 시각)부터 코드는 무료 자격까지만 준다 — 결제 수단을 등록해야 시작된다(utils/waitlistOffer.ts codeNeedsCard, 판정은 서버 시계).
  */
 export const INVITE_CODE_IN_APP = true; // 1.1.2 스토어 사용자용 코드푸시 브랜치 — 지인 초대 코드를 앱에서 넣는다(main 은 1.1.3 심사용 false)
 
@@ -147,8 +163,12 @@ export const EAT_GUIDE_LOG_FEATURE: Feature | null = null;
 /** 지인 초대 코드 — 링크 페이지(/app?code=…)와 안내 문구에 쓴다. 서버 promoCodes/{코드} 가 실제 혜택을 정한다 */
 export const FRIEND_CODE = 'MTFRIENDS';
 
-/** 무료 체험 일수. 0 이면 체험 없음 */
-export const TRIAL_DAYS = 7;
+/**
+ * 무료 체험 일수(12/25 대표: 대기자가 아닌 사람도 14일, 결제 수단 등록 뒤). 0 이면 체험 없음.
+ * 실제 기간은 스토어 설정이 정한다 — App Store mt_pro_monthly 도입 혜택 2주 · Play 체험 혜택 14일. 바꿀 때 셋을 같이 바꾼다.
+ * 구독 화면은 스토어가 준 값(storeTrial)을 쓰고, 이 숫자는 스토어 값을 받기 전 화면(프로젝트 시작)에 쓴다.
+ */
+export const TRIAL_DAYS = 14;
 
 /**
  * 카드 없는 서버 체험(웹 · 결제 키 전) — 2026-11-28 대표 결정으로 닫았다: 무료 기간도 결제 수단을 등록해야 시작한다.

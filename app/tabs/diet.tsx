@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View, ScrollView, StyleSheet, KeyboardAvoidingView, Platform, AppState, RefreshControl,
+  View, ScrollView, StyleSheet, KeyboardAvoidingView, Platform, AppState, RefreshControl, type ScrollViewInstance,
 } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -18,10 +18,11 @@ import { saveProfile } from '../../src/services/authService';
 import { localDate } from '../../src/services/workoutService';
 import { SourcesLink } from '../../src/components/SourcesLink';
 import { TabFade } from '../../src/components/TabBar';
+import { useGuideScroll } from '../../src/stores/guideStore';
 import { t } from '../../src/i18n';
 import { syncMeals } from '../../src/services/mealService';
 import { sumNut } from '../../src/utils/mealNut';
-import { flushPendingMeals, pendingMealMarks } from '../../src/services/mealSync';
+import { flushPendingMeals, localMeals } from '../../src/services/mealSync';
 import { hasAiConsent } from '../../src/services/aiConsent';
 import { oneAtATime, shouldRefetch, type RefetchResult } from '../../src/utils/mealRefetch';
 import { hasReusable } from '../../src/utils/mealReuse';
@@ -60,6 +61,8 @@ function DietWaitNote({ hasDiet }: { hasDiet: boolean }) {
 export default function DietScreen() {
   useThemeMode();
   const router = useRouter();
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  useGuideScroll('diet', scrollRef);
   const user = useAuthStore((s) => s.user);
   const patchUser = useAuthStore((s) => s.patchUser);
   const hydrating = useAuthStore((s) => s.hydrating);
@@ -80,8 +83,21 @@ export default function DietScreen() {
   const meals = useAppStore((s) => s.meals);
   const setMeals = useAppStore((s) => s.setMeals);
   const today = localDate();
-  // 보고 있는 날 — 식단 기록의 날짜를 넘기면 위 하루 목표 카드도 그날 먹은 양으로 바뀐다(12/23)
-  const [date, setDate] = useState(today);
+  // 보고 있는 날 — 식단 기록의 날짜를 넘기면 위 하루 목표 카드도 그날 먹은 양으로 바뀐다(12/23).
+  // 오늘을 보고 있으면 'null'로 둔다 — 자정을 넘겨 돌아오면 새 오늘이 보인다(전에는 어제에 머물러 아침이 어제 기록으로 들어갔다, 12/25)
+  const [pickedDate, setPickedDate] = useState<string | null>(null);
+  const date = pickedDate ?? today;
+  const setDate = useCallback((d: string) => setPickedDate(d === localDate() ? null : d), []);
+  // 앱을 켜 둔 채 자정을 넘기면 화면이 저절로 다시 그려지지 않는다 — 탭에 돌아올 때 · 앱에 돌아올 때 · 자정에 한 번 그린다
+  const [, setDayTick] = useState(0);
+  useFocusEffect(useCallback(() => {
+    const seen = { day: localDate() };
+    const check = () => { const d = localDate(); if (d !== seen.day) { seen.day = d; setDayTick((n) => n + 1); } };
+    setDayTick((n) => n + 1);
+    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') check(); });
+    const every = setInterval(check, 60_000);
+    return () => { sub.remove(); clearInterval(every); };
+  }, []));
   const dayMeals = meals.filter((m) => m.date === date && m.userId === user?.uid);
   const eaten = dayMeals.reduce((a, m) => a + m.kcal, 0);
   const eatenP = dayMeals.reduce((a, m) => a + m.p, 0);
@@ -108,8 +124,8 @@ export default function DietScreen() {
       // 이 기기의 기록 · 지우기는 스토어에 바로 들어가 있다. 다른 기기의 것은 5분 뒤 · 날짜가 바뀐 뒤 읽을 때,
       // 또는 당겨서 새로고침(force)했을 때 맞춰진다(utils/mealRefetch.ts)
       if (!shouldRefetch(st.syncMarks.mealsAt, Date.now(), { sameAccount: st.ownerUid === uid, force })) return 'skipped';
-      // 날짜는 30일 전까지 넘길 수 있다 — 하루 8건까지 그 범위가 다 들어오게 240건(전에는 60건이라 기록이 많으면 지난 날이 '기록 없음'으로 보였다, 12/24)
-      const ms = await syncMeals(uid, st.meals, 240, pendingMealMarks(uid));
+      // 날짜는 30일 전까지 넘길 수 있다 — 하루 8건까지 그 범위가 다 들어오게 240건(MEAL_READ_MAX. 전에는 60건이라 기록이 많으면 지난 날이 '기록 없음'으로 보였다, 12/24)
+      const ms = await syncMeals(uid, () => localMeals(uid));
       // 읽지 못했으면(null) 마지막 읽은 시각을 갱신하지 않는다 — 다음에 탭을 열 때 다시 읽는다
       if (!ms) return 'failed';
       // 답이 오기 전에 화면을 떠났으면 버린다(마지막 읽은 시각도 그대로 — 다음에 다시 읽는다)
@@ -170,7 +186,7 @@ export default function DietScreen() {
       if (next.src === 'AI' || !diet?.meals.some((m) => m.m.trim())) setDiet({ ...next, createdAt: new Date().toISOString() });
       // AI 동의를 거절한 경우는 연결 문제가 아니다(12/21 검수 S3-10)
       else if (!(await hasAiConsent())) showAlert('AI 동의가 필요해요', '내 몸 › 설정에서 동의하면 조건에 맞게 새로 구성해요.');
-      else { showAlert('연결 실패', '식단을 새로 구성하지 못했습니다. 기존 식단을 유지합니다.'); setDietFail(t('새로 구성하지 못해 지금 식단을 그대로 뒀어요. 연결을 확인하고 다시 구성을 눌러 주세요.')); }
+      else { showAlert('연결 실패', '식단을 새로 구성하지 못했습니다. 기존 식단을 유지합니다.'); setDietFail(t("새로 구성하지 못해 지금 식단을 그대로 뒀어요. 연결을 확인하고 'AI로 다시 채우기'를 눌러 주세요.")); }
     } catch (e) {
       // 화면을 띄워 둔 사이에 구독이 끝난 경우
       if (e instanceof SubscriptionRequired) router.push('/subscribe?f=ai_diet');
@@ -231,10 +247,11 @@ export default function DietScreen() {
       </View>
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+      <ScrollView ref={scrollRef} style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.mid} />}>
         {/* 하루 목표 — 고리 하나로(12/23). 계산식 · 계산 기준은 '계산 근거'를 눌러 펼친다 */}
-        <GoalCard st={st} eaten={eaten} eatenP={eatenP} nut={dayNut} logged={dayMeals.length > 0} dayLabel={date === today ? t('오늘') : fmtDateKo(date)}>
+        <GoalCard st={st} eaten={eaten} eatenP={eatenP} nut={dayNut} logged={dayMeals.length > 0} dayLabel={date === today ? t('오늘') : fmtDateKo(date)}
+          onDetail={() => router.push(`/nutrition?d=${date}` as never)}>
           <Text style={s.tdeeTxt}>{t('유지 칼로리(TDEE) 약 {n}kcal · Mifflin-St Jeor × 활동계수 {activityFactor}(주 {days}일) · BMI {bmi} ({bodyType})', { n: Number(st.tdee).toLocaleString('ko-KR'), activityFactor: st.activityFactor, days: profile.days, bmi: st.bmi, bodyType: st.bodyType })}</Text>
           <PressableScale scaleTo={PRESS_SCALE.card} style={s.basisCard} onPress={() => router.push('/profile/edit')}>
             <View style={{ flex: 1 }}>

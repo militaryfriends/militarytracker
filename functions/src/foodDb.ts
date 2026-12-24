@@ -176,6 +176,7 @@ export function findFood(name: string, opts?: { tailOnly?: boolean }): DbFood | 
     if (db.raw.has(sub) && !RAW_ANY.has(sub) && !RAW_OK.test(k.slice(0, start))) continue;
     if (db.cooked.has(sub) && !RAW_ANY.has(sub) && k.slice(0, start) === '생') continue;
     if (sub === '회' && k.endsWith('숙회')) continue;
+    if (sub === '밥' && k.endsWith('케밥')) continue; // 케밥은 밥이 아니다(12/25)
     return r;
   }
   return undefined;

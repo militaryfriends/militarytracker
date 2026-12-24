@@ -6,8 +6,9 @@
 import { coachTone } from '../stores/coachTone';
 import { useAppStore } from '../stores/appStore';
 import { httpsCallable, FunctionsError } from 'firebase/functions';
-import { functions } from './firebase';
+import { auth, functions } from './firebase';
 import { askAiConsent } from './aiConsent';
+import { loadDietPref } from './coachDiet';
 import { BodyProject, BodyReportBody, CheckinResult, DietPlan, Plan, UserProfile } from '../types';
 import { buildLocalPlan, conformToTemplates, planFromAI, templateSlots } from '../utils/planner';
 import { DANGER, splitTemplates } from '../data/planTemplates';
@@ -15,7 +16,9 @@ import { calcBodyStats, FOOD_LABEL, goalLabel } from '../utils/body';
 import type { BodyStats } from '../types';
 import { exById, PART_LABEL } from '../data/exercises';
 import { allergyRegex, dropFromMenu } from '../utils/allergy';
+import { localDate } from './workoutService';
 import { t as tx, getLang, isKoreaMarket } from '../i18n';
+import type { CoachToday } from '../utils/coachToday';
 
 /** 끼니 나누기 — 서버 functions/src/bodyProject.ts 의 MEAL_SPLIT · mealTargets 와 같은 비율.
  *  메뉴는 후보를 위에서부터 보고 못 먹는 음식이 없는 첫 것을 쓴다(12/2 검수: 유제품 제외인데 그릭요거트 · 프로틴 음료).
@@ -366,6 +369,8 @@ export interface CoachMessage {
   reqId?: string;
   /** 앱이 붙인 안내(한도 소진 · 동의 거절, 12/21) — AI 답이 아니다: 신고 버튼 없음 · 서버로 보내지 않음 */
   notice?: boolean;
+  /** 말한 시각(12/25) — 기기에만 둔다. 며칠 전에 한 "40분밖에 없어요"로 오늘 운동을 바꾸자고 하지 않게 */
+  at?: number;
 }
 
 /** 남은 코치 대화 횟수 — 서버가 계산해서 내려 준다 (앱은 표시만) */
@@ -384,6 +389,8 @@ export interface CoachReply {
   next?: string | null;
   quota?: CoachQuota;
   remembered?: string[] | null;
+  /** 이 답 아래에서 '식단 기록도 볼까요?'를 물어볼 때다(12/25, services/coachDiet) */
+  dietAsk?: boolean;
 }
 
 const fmtQ = (i: CoachMealItem) => `${i.n} ${i.q}${i.u}`;
@@ -407,16 +414,24 @@ export async function askCoach(
   exNames?: Record<string, string>,
   /** 요청 id — 같은 id 를 다시 보내면 서버가 저장된 답을 준다(한도 안 씀). 옛 서버는 무시한다 */
   reqId?: string,
+  /** 하루 단백질 목표(엔진 값) — 식단 기록을 견줄 때 쓴다 */
+  dayProtein?: number,
+  /** 오늘 할 종목 · 휴식 · 남은 시간(utils/coachToday.ts) — 코치 답이 앱과 어긋나지 않게. 옛 서버는 무시한다 */
+  today?: CoachToday,
 ): Promise<CoachReply> {
   if (!(await askAiConsent())) throw new AiConsentDeclined();
+  const pref = await loadDietPref(auth.currentUser?.uid);
   try {
     const call = httpsCallable(functions, 'aiCoach', { timeout: COACH_TIMEOUT_MS });
     // 앱이 붙인 안내 말풍선은 코치가 한 말이 아니다 — 보내지 않는다
     const wire = messages.filter((m) => !m.notice).slice(-20).map(toWire);
-    const res = await call({ messages: wire, context, dayKcal, exNames, lang: getLang(), tone: coachTone(), ...(reqId ? { reqId } : {}) });
+    // 지금 시각과 오늘 날짜(기기 달력) — "지금 뭐 먹어야 해?" 에 끼니를 맞추고, 해외에서도 '오늘' 기록이 하루 어긋나지 않게(12/25)
+    const now = new Date();
+    const clock = { d: localDate(now), h: now.getHours(), m: now.getMinutes() };
+    const res = await call({ messages: wire, clock, context, dayKcal, dayProtein, diet: pref === 'yes' ? true : pref === 'no' ? false : 'ask', exNames, lang: getLang(), tone: coachTone(), ...(reqId ? { reqId } : {}), ...(today ? { today } : {}) });
     const d = res.data as CoachReply;
     const remembered = Array.isArray(d?.remembered) ? d.remembered.filter((x): x is string => typeof x === 'string').slice(0, 3) : null;
-    if (d?.reply) return { reply: d.reply, meal: d.meal ?? null, warning: d.warning ?? null, cheer: d.cheer ?? null, next: d.next ?? null, quota: d.quota, remembered };
+    if (d?.reply) return { reply: d.reply, meal: d.meal ?? null, warning: d.warning ?? null, cheer: d.cheer ?? null, next: d.next ?? null, quota: d.quota, remembered, dietAsk: d.dietAsk === true && pref === null };
     throw new AIUnavailable(undefined, 'server');
   } catch (e) {
     if (e instanceof AIUnavailable) throw e;

@@ -50,7 +50,8 @@ test('시간 종목 설명은 레벨과 상관없이 같다', () => {
 test('종목 화면: 설명은 처방의 여유 횟수로, 휴식은 내가 맞춘 값으로', () => {
   const src = readFileSync('app/exercise/[exerciseId].tsx', 'utf8');
   assert.match(src, /rirFor\(e, rx\.rir\)/);
-  assert.match(src, /restFor\(restPrefs, e\.id, recRest\(e\)\)/);
+  // 권장값은 처방의 휴식(rx.rest = recRest(e, 수준)) — 수준이 빠지면 입문이 상급만큼 쉰다(12/25)
+  assert.match(src, /restFor\(restPrefs, e\.id, rx\.rest\)/);
   // 훅은 '종목을 찾을 수 없습니다' 이른 반환보다 앞에 있어야 한다
   assert.ok(src.indexOf('useRestPrefs()') < src.indexOf('const e = exById('));
 });

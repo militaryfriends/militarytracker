@@ -7,6 +7,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { LANGS, LANG_NAME, isLang, locale, plural, t, tr, useLangStore } from '../../i18n';
 import { COPY } from '../../components/intro/timeline';
+import { FOCUS_ROUTINES } from '../../data/routines';
+import { ROM_NOTE } from '../../data/coaching';
 
 const withZh = (run: () => void) => {
   const prev = useLangStore.getState().lang;
@@ -14,11 +16,24 @@ const withZh = (run: () => void) => {
   try { run(); } finally { useLangStore.setState({ lang: prev }); }
 };
 
-test('중국어가 언어 목록에 있다 — 이름은 그 언어로, 날짜 · 숫자는 zh-CN', () => {
+test('중국어가 언어 목록에 있다 — 이름은 그 언어로, 날짜 · 숫자는 zh-Hans-CN(안드로이드가 zh-CN 을 못 알아듣는다)', () => {
   assert.ok(LANGS.includes('zh'));
   assert.equal(LANG_NAME.zh, '简体中文');
   assert.ok(isLang('zh'));
-  withZh(() => assert.equal(locale(), 'zh-CN'));
+  withZh(() => assert.equal(locale(), 'zh-Hans-CN'));
+});
+
+test('언어를 바꾸면 앱을 껐다 켜지 않아도 바뀐다 — 루틴 부제 · 수행 원칙', () => {
+  const r = FOCUS_ROUTINES.find((x) => x.days.length === 1)!;
+  const n = r.days[0].exIds.length;
+  const ko = r.subtitle;
+  assert.equal(ko, `${n}동작 · 주 1~2회`);
+  withZh(() => {
+    assert.notEqual(r.subtitle, ko);
+    assert.ok(!/[가-힣]/.test(r.subtitle) && !/[가-힣]/.test(tr(ROM_NOTE)), `${r.subtitle} / ${tr(ROM_NOTE)}`);
+  });
+  assert.equal(r.subtitle, ko);
+  assert.equal(tr(ROM_NOTE), ROM_NOTE);
 });
 
 test('탭 · 목표 이름 — 용어집 그대로', () => withZh(() => {

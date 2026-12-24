@@ -47,10 +47,12 @@ test('세트 한 줄 — 무게 × 횟수, 맨몸은 횟수만, 값이 없으면
   assert.equal(setLine('', '', '회'), '');
 });
 
-test('휴식이 끝나는 시각 — 그 기기 시각 HH:MM:SS, 두 자리', () => {
-  const t = new Date(2026, 11, 23, 9, 5, 7).getTime();
-  assert.equal(clockAt(t), '09:05:07');
-  assert.equal(clockAt(new Date(2026, 11, 23, 22, 41, 30).getTime()), '22:41:30');
+test('휴식이 끝나는 시각 — 12시간 표기 + 오전/오후(자정 뒤 "00:10:08"이 타이머처럼 읽히던 것, 12/25)', () => {
+  const at = (h: number, m: number, sec: number) => clockAt(new Date(2026, 11, 23, h, m, sec).getTime());
+  assert.deepEqual(at(9, 5, 7), { pm: false, t: '9:05:07' });
+  assert.deepEqual(at(22, 41, 30), { pm: true, t: '10:41:30' });
+  assert.deepEqual(at(0, 10, 8), { pm: false, t: '12:10:08' });
+  assert.deepEqual(at(12, 0, 0), { pm: true, t: '12:00:00' });
 });
 
 test('[+30초] — 쉬는 중이면 남은 시간에 더하고, 끝났거나 쉬지 않으면 새로 잰다', () => {

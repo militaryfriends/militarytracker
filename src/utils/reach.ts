@@ -3,7 +3,7 @@
  * scripts/engine-sync.mjs 가 functions/src/engine/ 로 복사한다(React Native · Firebase import 금지).
  */
 import type { BodyComp } from './bodyComp';
-import { expectedPoint, type MonthPoint } from './projection';
+import { STRATEGY, expectedPoint, type MonthPoint, type Strategy } from './projection';
 
 // ─── 목표 몸 도착 (12/23 실사용 검수) ───────────────────────────────────────
 /**
@@ -24,6 +24,42 @@ export interface ReachProject {
   goal: { bfPct: number; nffmi: number };
   input: { weightKg: number };
   end: { weightKg: number };
+  /** 감량 뒤 린매스업이 붙은 계획(12개월 감량 카드)을 가려내는 값 — 없으면 한 방향 계획으로 본다 */
+  track?: readonly MonthPoint[];
+  trackOffset?: number;
+  strategy?: Strategy;
+}
+
+// ─── 감량 → 고정 → 린매스업 계획 (12/23 대표 결정 · 도착 판정은 12/25) ──────
+/**
+ * 12개월 감량 카드는 끝에서 체중이 조금 다시 는다. 그래서 '끝 몸'은 감량 막바지에 이미 지나친 몸이다 —
+ * 끝 체중 · 끝 체지방만 견주면 4개월째에 '목표 몸 도착'이 뜨고, 식단이 유지 칼로리에 묶여 린매스업이 시작되지 않는다.
+ * 그래서 이런 계획은 둘로 나눠 본다: 감량 목표(고정할 몸)에 닿았나(cutDone) · 린매스업 달에 끝 몸에 닿았나(goalReached).
+ */
+export interface TailPlan {
+  /** 고정할 몸 — 감량이 끝난 점(린매스업 중에 다시 계산한 계획이면 그 시작 점) */
+  hold: MonthPoint;
+  /** 린매스업이 시작되는 달 — 시작부터 지난 개월로 센다 */
+  gainFrom: number;
+}
+export function tailOf(p: Pick<ReachProject, 'track' | 'trackOffset' | 'strategy'>): TailPlan | null {
+  if (!p.track?.length || !p.strategy || STRATEGY[p.strategy]?.phase !== 'cut') return null;
+  const g = p.track.findIndex((x) => x.phase === 'gain');
+  return g < 0 ? null : { hold: p.track[g], gainFrom: g + (p.trackOffset ?? 0) };
+}
+/** 린매스업 달에 끝 몸으로 볼 수 있는 폭 — 감량을 못 끝낸 몸(더 무겁고 지방이 많다)을 도착으로 세지 않게 */
+const TAIL_OVER_BF = 1.5;
+const TAIL_OVER_KG = 1.02;
+
+/**
+ * 감량 목표에 닿았나 — 린매스업이 붙은 계획에서 린매스업 전까지만 본다(그 밖의 계획은 언제나 false, 도착은 goalReached).
+ * 재는 법은 goalReached 와 같다: 체지방이 고정할 몸의 폭 안이거나, 인바디가 아니면 체중이 고정할 체중 이하.
+ */
+export function cutDone(p: ReachProject, comp: CompPoint, measured: boolean, month: number): boolean {
+  const tail = tailOf(p);
+  if (!tail || month >= tail.gainFrom) return false;
+  if (comp.bfPct <= tail.hold.bfPct + REACH_BF_PCT) return true;
+  return !measured && round1(comp.fmKg + comp.ffmKg) <= round1(tail.hold.weightKg);
 }
 const round1 = (v: number) => Math.round(v * 10);
 
@@ -34,8 +70,16 @@ const round1 = (v: number) => Math.round(v * 10);
  *    그 나누는 비율이 카드의 계획과 달라 근육 유지 감량 · 벌크업은 계획 체중에 정확히 와도 추정 몸이 목표 점에 못 간다
  *    (계획대로 → 엔진 진행률 80% · 40% 에서 끝남, 12/23 확인). 추정으로는 도착을 가릴 수 없어 잴 수 있는 값(체중)으로 본다.
  *  · measured: 이 몸이 인바디로 잰 값이면 체중으로 보지 않는다 — 잰 체지방 · 근육이 답이다.
+ *  · month: 시작부터 지난 개월. 감량 뒤 린매스업이 붙은 계획(tailOf)은 린매스업 달이 되기 전에는 도착이 아니다 — 모르면 아직으로 본다.
  */
-export function goalReached(p: ReachProject, comp: CompPoint, measured = false): boolean {
+export function goalReached(p: ReachProject, comp: CompPoint, measured = false, month?: number): boolean {
+  const tail = tailOf(p);
+  if (tail) {
+    if (month === undefined || month < tail.gainFrom) return false;
+    const kg = comp.fmKg + comp.ffmKg;
+    if (comp.nffmi >= p.goal.nffmi - REACH_NFFMI && comp.bfPct <= p.goal.bfPct + TAIL_OVER_BF) return true;
+    return !measured && round1(kg) >= round1(p.end.weightKg) && kg <= p.end.weightKg * TAIL_OVER_KG;
+  }
   const needFat = p.goal.bfPct < p.baseline.bfPct - REACH_BF_PCT;
   const needMuscle = p.goal.nffmi > p.baseline.nffmi + REACH_NFFMI;
   const byBody = (needFat || needMuscle)
@@ -56,6 +100,9 @@ export interface ReachTrack {
   months: number;
   /** 체크인에서 목표 몸에 닿았다고 판정된 때 — 서버(judgeCheckin)만 적는다. 다음 체크인에서 못 미치면 다시 비운다 */
   reachedAt?: string | null;
+  /** 감량 뒤 린매스업이 붙은 계획에서 감량 목표에 닿은 때(cutDone) — 서버만 적는다 */
+  cutDoneAt?: string | null;
+  strategy?: Strategy;
 }
 
 /**
@@ -69,6 +116,9 @@ export interface ReachTrack {
  */
 export function nutritionPoint(p: ReachTrack, monthIndex: number): MonthPoint {
   const pt = expectedPoint(p.track, p.trackOffset, monthIndex);
+  const tail = tailOf(p);
+  // 감량 → 고정 → 린매스업: 감량을 일찍 끝냈으면 고정할 몸을 지키는 양으로, 린매스업은 달력대로 시작한다
+  if (tail && pt.phase === 'cut') return p.cutDoneAt ? { ...tail.hold, phase: 'keep' } : pt;
   if (!p.reachedAt || pt.phase === 'keep') return pt;
   return { ...expectedPoint(p.track, p.trackOffset, p.months), phase: 'keep' };
 }

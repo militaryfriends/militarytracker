@@ -29,29 +29,33 @@ import {
   youngForFastCut, type Strategy, type TargetAsk,
 } from './engine/projection';
 import { allergyRegex, dropFromMenu } from './engine/allergy';
-import { goalReached, nutritionPoint } from './engine/reach';
+import { careAfter, careKind, careReply, caresFor, eatingHold, textFoods } from './coach/care';
+import { clockOf, nowLine } from './coach/clock';
+import { cutDone, goalReached, nutritionPoint, tailOf } from './engine/reach';
 import {
   BodyProjectDoc, BodyReportDoc, FOOD_LABEL, Judgement, LEVEL_LABEL, MealTarget, PHASE_LABEL, ReportBody,
   docId, loadActiveProject, macrosOf, mealK, mealTargets, mergePhases, monthsElapsed, r1, sanitizeInput,
   signed, templateReport, tooFastReportFor, timelineText, validateReport,
 } from './bodyProject';
-import { routeTurn, safetyReply, injuryNote } from './coach/intent';
+import { routeTurn, safetyReply, injuryNotes } from './coach/intent';
+import { todayOf, todayText } from './coach/today';
 import { langOf, type Lang } from './coach/en';
-import { toneBlock, toneOf } from './coach/tone';
+import { DEFAULT_TONE, toneBlock, toneOf } from './coach/tone';
 import {
   loadSignals, loadSaid, markSaid, cleanExNames, signalsText, loadMemory, saveMemory,
-  claimRequest, waitRequest, finishRequest, dropRequest,
+  claimRequest, waitRequest, finishRequest, dropRequest, dietOn, dietTarget, hasRecentMeals,
 } from './coach/context';
 import { COACH_DEADLINE_MS, coachBudget, questionKey, reqIdOf } from './coach/request';
-import { pickFocus, statusFor, kstDate } from './coach/signals';
-import { memoryInjury, memoryText, shownNotes, notesFor } from './coach/memory';
-import { isFallbackReply, runCoach } from './coach/answer';
+import { pickFocus, statusFor } from './coach/signals';
+import { healedNotes, memoryInjury, memoryText, mergeForget, shownNotes, notesFor } from './coach/memory';
+import { allergyFilter, isFallbackReply, memoryFoods, runCoach } from './coach/answer';
 import { knowFor, stepFor, warnFor } from './coach/know';
-import { systemFor, buildTurn, STOP, PROMPT_VERSION, STATIC_NUMBERS } from './coach/prompt';
+import { systemFor, seesDietLog, buildTurn, STOP, PROMPT_VERSION, DIET_LOG_VERSION, STATIC_NUMBERS } from './coach/prompt';
 import { coachRequest } from './coach/model';
 import {
-  PHOTO_SCHEMA, PHOTO_SYSTEM, PHOTO_MAX_B64, PHOTO_TYPES, normalizePhoto, relookupItem, sumPhoto, textItems, type PhotoItem,
+  PHOTO_SCHEMA, PHOTO_SYSTEM, PHOTO_MAX_B64, PHOTO_TYPES, normalizePhoto, relookupItem, sumPhoto, textMeal, type PhotoItem,
 } from './photoMeal';
+import { LABEL_SCHEMA, LABEL_SYSTEM, normalizeLabel } from './labelPhoto';
 import { allowedNumbers } from './coach/validate';
 
 // 12/14 키 교체(옛 키 폐기로 AI 전부 401) — 비밀값을 새로 넣으면 소스가 바뀌어야 재배포가 새 버전에 묶인다(같으면 'No changes')
@@ -68,8 +72,12 @@ export {
 export { projectReward } from './reward';
 export { warmCallables } from './warm';
 export { otaNudge } from './otaNudge';
+// 오늘의 팁 자동 연동 — 스위치가 꺼져 있으면 undefined 라 배포되지 않는다(guideSync.ts ON)
+export { guideSync } from './guideSync';
 // 바코드로 상품 찾기 — serverConfig/barcode 문서가 있어야 켜진다(기본 꺼짐)
 export { barcodeLookup } from './barcode';
+// 부대 식단 한 번에 담기 — serverConfig/mess 문서가 있어야 켜진다(기본 꺼짐)
+export { messMenu } from './mess';
 
 // 기능마다 성격이 달라 모델을 나눈다.
 //  플랜·식단: 한 번에 유효한 JSON 을 만들어야 해서 정확도가 중요하고 호출이 드물다.
@@ -625,16 +633,27 @@ interface CoachReq {
   context: string;
   /** 앱 엔진의 하루 목표 칼로리 — 식단 카드의 "목표의 N%" 기준 (AI 가 정하지 않는다) */
   dayKcal?: number;
+  /** 앱 엔진의 하루 단백질 목표(g) — 먹은 것 기록을 견줄 때만 쓴다(12/25) */
+  dayProtein?: number;
+  /**
+   * 코치가 식단 기록을 봐도 되는가(12/25) — true = 회원이 켰다, false = 껐다, 'ask' = 아직 안 물어봤다.
+   * 없으면(옛 앱) 보지 않고 묻지도 않는다. 켰어도 서버 스위치(serverConfig/coachDiet)가 꺼져 있으면 읽지 않는다.
+   */
+  diet?: unknown;
   /** 최근 운동 종목 id → 이름 (기록 갱신 신호의 이름표, 글자만) */
   exNames?: Record<string, string>;
   /** 답 언어 — 'en' 이면 영어(2026-12-05), 'ja' 면 일본어(12-09) */
   lang?: string;
+  /** 앱의 오늘 상태(12/25) — 아픈 곳 · 쓸 시간 · 컨디션 · 하는 중 운동 · 종목별 휴식(coach/today.ts). 저장하지 않는다 */
+  today?: unknown;
   /** 말투(12/16) — { form: 'formal'|'casual', len: 'short'|'long' }, 기기에 저장된 값 */
   tone?: unknown;
   /** 사진으로 기록(맥스, 12/15) — 있으면 코치 대화 대신 사진 속 음식 · 양을 어림한다 */
   photo?: { data?: unknown; type?: unknown };
   /** 사진으로 기록 확인 카드에서 이름 · 양을 고친 항목 — AI 없이 표로 다시 계산 */
   mealLookup?: unknown[];
+  /** 영양성분표 사진 읽기(12/25) — data 가 없으면 켜져 있는지만 답한다 */
+  label?: { data?: unknown; type?: unknown };
   /** 글로 기록(12/23) — 음식 이름 줄들('김치찌개', '계란 2개') */
   mealText?: unknown[];
   /**
@@ -642,6 +661,18 @@ interface CoachReq {
    * 같은 id · 같은 질문이 10분 안에 다시 오면 한도를 쓰지 않고 저장된 답을 준다(coach/request.ts). 없으면(옛 앱) 예전 그대로.
    */
   reqId?: unknown;
+  /** 회원이 있는 곳의 지금 { d: 'YYYY-MM-DD', h, m }(12/25, coach/clock.ts) — 없으면(옛 앱) 한국 시각 */
+  clock?: unknown;
+}
+
+/** 앱이 보낸 사진 — 형식 · 크기를 보고 base64 만 돌려준다 */
+function photoData(p: { data?: unknown; type?: unknown } | undefined): { type: string; data: string } {
+  const type = String(p?.type ?? '');
+  const data = typeof p?.data === 'string' ? p.data.replace(/^data:[^,]*,/, '') : '';
+  if (!PHOTO_TYPES.includes(type) || !data || data.length > PHOTO_MAX_B64 || !/^[A-Za-z0-9+/=\s]+$/.test(data)) {
+    throw new HttpsError('invalid-argument', '사진을 읽지 못했습니다. 다른 사진으로 다시 해 주세요.');
+  }
+  return { type, data };
 }
 
 /**
@@ -654,17 +685,13 @@ async function photoMeal(req: CallableRequest<CoachReq>) {
   if (Array.isArray(req.data?.mealText) || Array.isArray(req.data?.mealLookup)) {
     if (!req.auth?.uid) throw new HttpsError('unauthenticated', '로그인이 필요합니다.');
     const items = Array.isArray(req.data?.mealText)
-      ? req.data.mealText.slice(0, 12).flatMap(textItems).slice(0, 24)
+      ? textMeal(req.data.mealText.slice(0, 12)).slice(0, 24)
       : (req.data.mealLookup ?? []).slice(0, 12).map(relookupItem).filter((x): x is PhotoItem => !!x);
     return { photo: { food: items.length > 0, items, ...sumPhoto(items) } };
   }
   const acc = await requirePro(req, 'photo_meal');
 
-  const type = String(req.data?.photo?.type ?? '');
-  const data = typeof req.data?.photo?.data === 'string' ? req.data.photo.data.replace(/^data:[^,]*,/, '') : '';
-  if (!PHOTO_TYPES.includes(type) || !data || data.length > PHOTO_MAX_B64 || !/^[A-Za-z0-9+/=\s]+$/.test(data)) {
-    throw new HttpsError('invalid-argument', '사진을 읽지 못했습니다. 다른 사진으로 다시 해 주세요.');
-  }
+  const { type, data } = photoData(req.data?.photo);
 
   const { result, quota } = await withQuota(
     acc.uid, 'photo', acc.isAdmin,
@@ -704,6 +731,50 @@ async function photoMeal(req: CallableRequest<CoachReq>) {
   return { photo: result, ...(result!.food ? { quota } : {}) };
 }
 
+/**
+ * 영양성분표 사진 읽기(12/25) — 사진 기록과 같은 요금제(맥스) · 같은 하루 한도('photo')를 쓴다. 표가 안 보인 사진은 한도를 돌려준다.
+ * 스위치 serverConfig/labelPhoto { enabled: true } 가 없으면 꺼짐. 사진 없이 부르면 켜져 있는지만 답한다(앱이 버튼을 보일지 정한다).
+ */
+async function labelPhoto(req: CallableRequest<CoachReq>) {
+  if (!req.auth?.uid) throw new HttpsError('unauthenticated', '로그인이 필요합니다.');
+  const enabled = (await db.collection('serverConfig').doc('labelPhoto').get()).get('enabled') === true;
+  if (!enabled || !req.data?.label?.data) return { label: { enabled } };
+  const acc = await requirePro(req, 'photo_meal');
+  const { type, data } = photoData(req.data.label);
+  const { result, quota } = await withQuota(
+    acc.uid, 'photo', acc.isAdmin,
+    async () => {
+      const out = await callAnthropic({
+        system: LABEL_SYSTEM,
+        messages: [{
+          role: 'user',
+          content: [
+            { type: 'image', source: { type: 'base64', media_type: type, data } },
+            { type: 'text', text: '이 영양정보 표를 옮겨 적어 주세요.' },
+          ],
+        }],
+        maxTokens: 700,
+        extra: { thinking: { type: 'disabled' }, output_config: { effort: 'low', format: { type: 'json_schema', schema: LABEL_SCHEMA } } },
+        apiKey: ANTHROPIC_API_KEY.value(), model: MODEL_COACH, uid: acc.uid,
+      });
+      try {
+        return normalizeLabel(JSON.parse(out));
+      } catch {
+        logger.warn('labelPhoto parse', { uid: acc.uid, head: out.slice(0, 120) });
+        return null;
+      }
+    },
+    (r) => !r,
+    acc.max,
+  );
+  if (!result!.found) await refundQuota(acc.uid, 'photo', quota);
+  logger.info('labelPhoto', { uid: acc.uid, found: result!.found, rows: Object.keys(result!.v).length, check: result!.check.length, kb: Math.round((data.length * 3) / 4 / 1024) });
+  return { label: { enabled, ...result }, ...(result!.found ? { quota } : {}) };
+}
+
+/** 꺾쇠 태그 — 속성 · 띄어쓰기가 든 것(<data x="1"> · < /rules >)까지(12/25). '3 < 5' · '<3' 은 그대로 둔다 */
+const TAGS = /<\s*\/?\s*[a-z_][^<>\n]{0,60}>/gi;
+
 /** 최근 턴부터 예산 안에 들어오는 만큼만 남긴다 */
 function trimMessages(incoming: unknown, budget: number): AnthropicMessage[] {
   const list = (Array.isArray(incoming) ? incoming : [])
@@ -712,7 +783,7 @@ function trimMessages(incoming: unknown, budget: number): AnthropicMessage[] {
     .map((m) => ({
       role: (m as { role?: string }).role === 'assistant' ? 'assistant' as const : 'user' as const,
       // 꺾쇠 태그는 모든 턴에서 지운다 — 질문 · 앞 대화에 <data> · <rules> 같은 태그를 넣어 서버 블록을 흉내 내지 못하게(12/21 S3-6)
-      content: str((m as { content?: unknown }).content, 4000).replace(/<\/?[a-z_]+>/gi, '').trim(),
+      content: str((m as { content?: unknown }).content, 4000).replace(TAGS, '').trim(),
     }))
     .filter((m) => m.content);
 
@@ -742,10 +813,11 @@ export const aiCoach = onCall(
     // 전체 마감(12/21 S1-1) — AI 호출은 이 예산 안에서만, 다시 쓰기는 남은 시간이 있을 때만(coach/request.ts)
     const budget = coachBudget(Date.now());
     if (req.data?.photo || req.data?.mealLookup || req.data?.mealText) return photoMeal(req);
+    if (req.data?.label) return labelPhoto(req);
     const acc = await requirePro(req, 'ai_coach');
     // 답 언어(2026-12-05 다국어) — 앱이 고른 언어. 프롬프트 본체는 한국어 그대로, 답만 영어(coach/en.ts)
     const lang: Lang = langOf(req.data?.lang);
-    const tone = toneOf(req.data?.tone);
+    let tone = toneOf(req.data?.tone);
 
     const context = str(req.data?.context, COACH_CONTEXT_MAX).trim();
     const messages = trimMessages(req.data?.messages, COACH_INPUT_BUDGET - context.length);
@@ -753,14 +825,38 @@ export const aiCoach = onCall(
     const last = messages.length - 1;
     const question = messages[last].content;
 
+    // ⓪ 스스로를 해치고 싶다는 말 · 섭식장애 · 약으로 빼기 · 음식 알레르기 반응 · 더위 먹음 — AI 없이 고정 안내(12/25, coach/care.ts)
+    const clock = clockOf(req.data?.clock, Date.now());
+    const today = clock.d;
+    const kind = careKind(question);
+    if (kind) {
+      const s = careReply(kind, lang);
+      // 알레르기 반응이 난 음식은 메모에 남긴다 — 다음 식단에서 빼게. 다른 말(위기 · 섭식)은 남기지 않는다
+      const food = kind === 'reaction' ? memoryFoods(`${question} 알레르기`) : '';
+      const remembered = food ? await saveMemory(acc.uid, await loadMemory(acc.uid), [], [`${food} 먹고 알레르기 반응이 있었다고 함`.slice(0, 60)], [], today) : [];
+      // 로그에는 종류를 적지 않는다 — 건강 · 위기 이야기가 계정과 함께 남지 않게
+      logger.info('coach', { uid: acc.uid, safety: true, mem: remembered.length, v: PROMPT_VERSION });
+      return { reply: s.text, meal: null, warning: s.warning, cheer: null, next: null, remembered };
+    }
+
     // ① 의도 — 응급 · 부상은 AI 없이 고정 안내(한도도 쓰지 않는다)
-    const routed = routeTurn(question, messages.slice(0, last).filter((m) => m.role === 'user').map((m) => m.content));
-    const today = kstDate(Date.now());
+    const before = messages.slice(0, last).filter((m) => m.role === 'user').map((m) => m.content);
+    const routed = routeTurn(question, before);
+    // 조금 전 대화에서 위기 · 섭식 이야기를 했으면 그 뒤 몇 마디도 조심한다. 섭식 이야기 뒤의 식단 · 감량 질문에는 숫자로 답하지 않는다
+    const after = careAfter(before);
+    // 위기 이야기를 한 뒤에는 반말 · 짧은 말투를 쓰지 않는다
+    if (after === 'crisis') tone = DEFAULT_TONE;
+    if (after === 'eating' && (routed.intent === 'diet' || routed.intent === 'progress')) {
+      logger.info('coach', { uid: acc.uid, safety: true, v: PROMPT_VERSION });
+      return { reply: eatingHold(lang), meal: null, warning: null, cheer: null, next: null, remembered: [] };
+    }
     if (routed.intent === 'emergency' || routed.intent === 'injury') {
       const s = safetyReply(routed.intent, question, lang);
       // 아픈 부위는 코치 메모에 남긴다 — 다음 대화에서 그 부위를 빼게(AI 를 안 부르니 서버가 직접)
-      const note = routed.intent === 'injury' ? injuryNote(question, lang) : null;
-      const remembered = note ? await saveMemory(acc.uid, await loadMemory(acc.uid), [], [note], [], today) : [];
+      // "어깨는 이제 안 아픈데 무릎이 아파요" — 나은 부위의 메모는 지우고 새로 아픈 곳만 적는다
+      const add = routed.intent === 'injury' ? injuryNotes(question, lang) : [];
+      const had = add.length || routed.healed ? await loadMemory(acc.uid) : [];
+      const remembered = add.length || routed.healed ? await saveMemory(acc.uid, had, had, add, healedNotes(had, routed.healed), today) : [];
       logger.info('coach', { uid: acc.uid, intent: routed.intent, safety: true, mem: remembered.length, v: PROMPT_VERSION });
       return { reply: s.text, meal: null, warning: s.warning, cheer: null, next: null, remembered };
     }
@@ -785,26 +881,45 @@ export const aiCoach = onCall(
     }
     try {
       // ② 서버가 기록을 직접 읽어 현황 · 신호를 계산하고, 이번 답에서 꺼낼 것까지 고른다(판단은 코드가)
-      const [sig, said, notes] = await Promise.all([
-        loadSignals(acc.uid, cleanExNames(req.data?.exNames)), loadSaid(acc.uid), loadMemory(acc.uid),
+      // 먹은 것 기록은 회원이 켰을 때만(12/25). 아직 안 물어본 회원이 식단 · 진행을 물었고 기록이 있으면, 답과 함께 물어보라고 앱에 알린다
+      const dietAsked = req.data?.diet === true || req.data?.diet === 'ask';
+      const dietEnabled = dietAsked && await dietOn();
+      const [sig, said, notes, dietAsk] = await Promise.all([
+        loadSignals(acc.uid, cleanExNames(req.data?.exNames), Date.now(),
+          dietEnabled && req.data?.diet === true ? dietTarget(req.data?.dayKcal, req.data?.dayProtein) : null, today),
+        loadSaid(acc.uid), loadMemory(acc.uid),
+        dietEnabled && req.data?.diet === 'ask' && (routed.intent === 'diet' || routed.intent === 'progress') ? hasRecentMeals(acc.uid) : false,
       ]);
-      const { focus, win } = pickFocus(routed.intent, sig, said, Date.now(), question);
+      // 조심할 것(12/25) — 임신 · 지병 · 약 · 굶기 · 못 먹는 음식을 물음 … (coach/care.ts). 못 먹는 음식은 내 정보 + 코치 메모
+      const foods = textFoods(allergyFilter(context, memoryText(shownNotes(notes))));
+      const careOf = (hasDiet: boolean) => caresFor({ intent: routed.intent, question, data: context, foods, hasDiet, after });
+      // 임신 · 위기 · 섭식 이야기에는 체중 신호 · 성과를 꺼내지 않는다("속도를 늦추세요" · "목표를 다 채우세요" 가 맞지 않는다)
+      const { focus, win } = careOf(true).some((c) => c.hush) ? { focus: null, win: null } : pickFocus(routed.intent, sig, said, Date.now(), question);
       // 코치 메모 — 앱 사용법 질문에는 주지 않는다(쓸 일이 없다)
       const shown = routed.intent === 'app' ? [] : notesFor(routed.intent, question, shownNotes(notes));
+      // 앱의 오늘 상태 · 이번에 나았다고 한 부위(그 메모는 '아픈 곳' 으로 치지 않고, 답 뒤에 지운다)
+      const day = todayOf(req.data?.today);
+      const well = healedNotes(shown, routed.healed);
+      const stillHurt = memoryInjury(shown.filter((_, i) => !well.includes(i + 1))) || !!day?.pain.length;
       const memory = memoryText(shown);
 
       // ③ 가변부는 마지막 user 턴 — 고정부(systemFor: 공통 + 질문 종류별 묶음)는 모두에게 같아 캐시된다.
       // 앱이 만든 사용자 데이터는 system 이 아니라 user 턴의 <data> — 클라이언트가 규칙을 덧쓸 수 없다.
       const warn = warnFor(routed.intent, sig?.phase, question);
+      const status = statusFor(routed.intent, sig, focus, question);
+      const dietLog = seesDietLog(status, focus);
+      const cares = careOf(dietLog);
       messages[last] = {
         role: 'user',
         content: buildTurn({
           // 코치 메모에 아픈 곳이 있으면 운동 · 의욕 답에도 <injury>(그 부위 종목 제외)
-          intent: routed.intent, injury: routed.injury || ((routed.intent === 'workout' || routed.intent === 'motivation') && memoryInjury(shown)),
-          status: statusFor(routed.intent, sig, focus, question), focus, win, data: context,
+          intent: routed.intent, injury: routed.injury || ((routed.intent === 'workout' || routed.intent === 'motivation') && stillHurt),
+          today: todayText(day, routed.intent), healed: routed.healed,
+          status, focus, win, data: context,
           know: knowFor(routed.intent, question, context), step: stepFor(routed.intent, sig, context), warn,
-          question: question.replace(/<\/?[a-z_]+>/gi, ''),
+          question: question.replace(TAGS, ''),
           lang, memory, tone: toneBlock(tone, lang),
+          care: cares.map((c) => c.guide), now: nowLine(routed.intent, clock),
         }),
       };
 
@@ -817,7 +932,7 @@ export const aiCoach = onCall(
         // 마감이 지났으면 부르지 않는다(첫 호출이면 실패 → 환불, 다시 쓰기면 지금 답을 다듬어 낸다)
         if (budget.left() < 1_500) throw new HttpsError('deadline-exceeded', 'AI 응답 시간이 지났습니다.');
         const out = await callAnthropic({
-          system: systemFor(routed.intent),
+          system: systemFor(routed.intent, dietLog),
           messages: mreq.prefill ? [...msgs, { role: 'assistant', content: mreq.prefill }] : msgs,
           maxTokens: 900, stop: STOP, extra: mreq.body,
           apiKey: ANTHROPIC_API_KEY.value(), model: MODEL_COACH, uid: acc.uid,
@@ -833,7 +948,7 @@ export const aiCoach = onCall(
         acc.uid, 'coach', acc.isAdmin,
         async () => {
           const r = await runCoach({
-            call, messages, allowed, dayKcal: dk, intent: routed.intent, focus, win, data: context, warnTarget: warn, lang, memory, tone,
+            call, messages, allowed, dayKcal: dk, intent: routed.intent, focus, win, data: context, warnTarget: warn, lang, memory, tone, cares, foods,
             canRetry: budget.canRetry,
             cheer: { question, phase: sig?.phase, nearGoal: !!sig?.progress && sig.progress.pct >= 0.75 && sig.progress.onPlan },
           });
@@ -855,16 +970,17 @@ export const aiCoach = onCall(
       // 고정 문장 답에는 focus 문장이 붙지 않으므로(finishCoach) 꺼낸 것으로 적지 않는다
       // 코치 메모 — 모델이 낸 remember · forget 을 반영(회원에게는 새로 적은 줄만 알린다)
       const [remembered] = await Promise.all([
-        saveMemory(acc.uid, notes, shown, result!.remember, result!.forget, today, `${context}\n${sig ? signalsText(sig) : ''}`),
+        saveMemory(acc.uid, notes, shown, result!.remember, mergeForget(result!.forget, well), today, `${context}\n${sig ? signalsText(sig) : ''}`),
         focus && !empty ? markSaid(acc.uid, focus.key) : null, win ? markSaid(acc.uid, win.key) : null,
       ]);
       logger.info('coach', {
-        uid: acc.uid, intent: routed.intent, injury: routed.injury, signals: sig?.signals.map((x) => x.key) ?? null,
+        uid: acc.uid, intent: routed.intent, injury: routed.injury, healed: !!routed.healed, today: day ? { pain: day.pain.length, mins: day.mins, light: day.light, doing: !!day.doing } : null, signals: sig?.signals.map((x) => x.key) ?? null,
         focus: focus ? `${focus.key}:${focus.mode}` : null, win: win ? `${win.key}:${win.where}` : null, retried, stripped,
-        tone: `${tone.form}/${tone.len}`,
-        mem: { has: notes.length, add: remembered.length, forget: result!.forget?.length ?? 0 }, empty, ms: COACH_DEADLINE_MS - budget.left(), v: PROMPT_VERSION,
+        tone: `${tone.form}/${tone.len}`, diet: req.data?.diet === true && dietEnabled,
+        mem: { has: notes.length, add: remembered.length, forget: result!.forget?.length ?? 0 }, empty, ms: COACH_DEADLINE_MS - budget.left(), v: dietLog ? `${PROMPT_VERSION}+${DIET_LOG_VERSION}` : PROMPT_VERSION,
       });
-      const resp = { reply: result!.reply, meal: result!.meal, warning: result!.warning, cheer: result!.cheer, next: result!.next, quota: q, remembered };
+      const resp = { reply: result!.reply, meal: result!.meal, warning: result!.warning, cheer: result!.cheer, next: result!.next, quota: q, remembered,
+        ...(dietAsk ? { dietAsk: true } : {}) };
       if (reqId) await finishRequest(acc.uid, reqId, qKey, resp);
       return resp;
     } catch (e) {
@@ -1133,11 +1249,14 @@ async function judgeCheckin(uid: string, checkinId: string, reportId: string, no
     // 재계산한 체크인 다음부터는 새 트랙 기준으로 다시 두 번을 센다.
     // 목표 몸에 닿았나 — 앱 화면과 같은 함수(engine/reach goalReached). 닿았으면 프로젝트에 적어 두고, 식단(projectDiet · 앱 calcBodyStats)이
     // 그날부터 '유지' 칼로리로 바뀐다. 다음 체크인에서 못 미치면 비운다(화면도 그때는 '도착'이 아니다). 처음 닿은 때는 지키고 있는 동안 그대로 둔다.
-    const reached = goalReached(pj, comp, inbodyBf !== undefined);
+    const reached = goalReached(pj, comp, inbodyBf !== undefined, monthIndex);
     const pUpdate: Partial<BodyProjectDoc> = { lastCheckinId: checkinId, reachedAt: reached ? (pj.reachedAt ?? now) : null };
+    // 감량 → 고정 → 린매스업 계획(12개월 감량 카드)은 감량 목표에 닿은 때를 따로 적는다 — 감량 칼로리만 먼저 끝내고 린매스업은 달력대로(12/25)
+    const tail = tailOf(pj);
+    if (tail && monthIndex < tail.gainFrom) pUpdate.cutDoneAt = cutDone(pj, comp, inbodyBf !== undefined, monthIndex) ? (pj.cutDoneAt ?? now) : null;
     let recalculated: Judgement['recalculated'] = null;
     if (status === 'behind' && prev?.status === 'behind' && !prev.recalculated) {
-      const rc = recalcFrom(i.sex, i.heightCm, i.level, comp, pj.goal, monthIndex, pj.months, pj.strategy);
+      const rc = recalcFrom(i.sex, i.heightCm, i.level, comp, pj.goal, monthIndex, pj.months, pj.strategy, { track: pj.track, offset: pj.trackOffset });
       const months = rc.months ?? monthIndex + 24;
       recalculated = { delayMonths: rc.delayMonths, months };
       pUpdate.trackHistory = [...(pj.trackHistory ?? []), { at: now, offset: pj.trackOffset, track: pj.track }];

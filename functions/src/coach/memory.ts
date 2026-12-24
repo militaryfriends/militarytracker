@@ -9,7 +9,7 @@
  * 누가 적나: 모델이 답과 함께 remember(0~2줄) · forget(번호)를 낸다 — 같은 호출이라 비용이 거의 없다.
  * 부상 고정 안내(AI 없음)는 서버가 아픈 부위를 직접 적는다. 순수 부분(정리 · 합치기 · 블록)과 Firestore 부분을 나눴다.
  */
-import { mentionsInjury } from './intent';
+import { jointKeys, mentionsInjury } from './intent';
 
 export interface Note {
   /** 회원이 말한 사실 한 줄 */
@@ -43,6 +43,20 @@ export function overlap(a: string, b: Set<string> | string): number {
 }
 /** 이만큼 겹치면 같은 말로 본다 */
 const SAME = 0.6;
+const sideKey = (t: string): string => (/오른|right|右/i.test(t) ? 'R' : /왼|left|左/i.test(t) ? 'L' : '');
+/**
+ * 같은 말인가. 아픈 곳 메모는 부위나 좌우가 다르면 다른 말이다 — "어깨가 아프다고 함" 이 있으면 "허리가 아프다고 함" 이
+ * 글자 70% 가 겹쳐 같은 말로 걸리고, 두 번째 아픈 곳은 적히지 않았다(12/25).
+ */
+function same(a: string, b: string): boolean {
+  if (painNote(a) && painNote(b)) {
+    if (jointKeys(a).sort().join() !== jointKeys(b).sort().join()) return false;
+    const x = sideKey(a);
+    const y = sideKey(b);
+    if (x && y && x !== y) return false;
+  }
+  return overlap(a, b) >= SAME || overlap(b, a) >= SAME;
+}
 
 /** 모델이 낸 한 줄 다듬기 — 태그 · 줄바꿈을 지우고 길이를 본다. 못 쓰면 null */
 export function cleanNote(raw: unknown): string | null {
@@ -89,7 +103,7 @@ export function mergeNotes(
     const drop = new Set(
       forget.filter((x): x is number => Number.isInteger(x) && x >= base && x - base < shown.length).map((x) => shown[x - base])
         // 지우면서 같은 말을 다시 적으면(모델이 가끔 그런다) 아무 일도 없던 것으로 — 원래 줄을 그대로 둔다
-        .filter((d) => !rem.some((t) => overlap(t, d.t) >= SAME || overlap(d.t, t) >= SAME)),
+        .filter((d) => !rem.some((t) => same(t, d.t))),
     );
     if (drop.size) {
       next = next.filter((n) => !drop.has(n) && ![...drop].some((d) => d.t === n.t && d.at === n.at));
@@ -102,7 +116,7 @@ export function mergeNotes(
     if (!k) continue;
     // 이미 있는 메모를 옮겨 적었거나(모델이 <memory> 를 되풀이) 프로필 · 기록에 있는 것이면 남기지 않는다.
     // 내용이 바뀐 것은 모델이 forget 으로 지우고 새로 쓴다 — 여기서 몰래 바꾸면 '기억함' 줄이 답마다 뜬다
-    if ([...next, ...seen].some((n) => { const nk = norm(n.t); return nk === k || overlap(t, n.t) >= SAME || overlap(n.t, t) >= SAME || (nk.length >= 4 && k.includes(nk)); })) continue;
+    if ([...next, ...seen].some((n) => { const nk = norm(n.t); return nk === k || same(t, n.t) || (nk.length >= 4 && k.includes(nk)); })) continue;
     if (knownB.size && overlap(t, knownB) >= SAME) continue;
     next.push({ t, at: today });
     added.push(t);
@@ -117,8 +131,9 @@ export function mergeNotes(
  * 미는 동작을 못 함" 이 있는데 오버헤드 프레스를 "이번 주 뒷부분에" 권했다). 회원이 나았다고 하면 모델이 forget 한다.
  */
 /** 아픈 곳 · 수술 메모인가 — 먹는 이야기(먹으면 배가 아프다 · 알레르기)는 아니다 */
-const painNote = (t: string): boolean =>
-  (mentionsInjury(t) || /수술|부상|재활|통증/.test(t)) && !/먹|마시|음식|알레르기|유당|소화|탈이/.test(t);
+function painNote(t: string): boolean {
+  return (mentionsInjury(t) || /수술|부상|재활|통증/.test(t)) && !/먹|마시|음식|알레르기|유당|소화|탈이/.test(t);
+}
 
 /**
  * 이번 질문에 넘길 메모. 음식 질문에는 아픈 곳 메모를 주지 않는다 — 12/24 대표 폰: "감튀는?" 에 "무릎 아픈 것도 있으니
@@ -130,8 +145,29 @@ export function notesFor(intent: string, question: string, shown: Note[]): Note[
   return shown.filter((n) => !painNote(n.t));
 }
 
+/** 못 하는 동작 메모("머리 위로 미는 동작을 못 함") — "아침에는 운동을 못함" 은 시간 이야기라 아니다(12/25) */
+const CANT_MOVE = /(동작|자세|밀기|당기기|미는|당기는|굽히|숙이|들어\s?올리|점프|머리\s?위|스쿼트|데드|벤치|런지|풀업|턱걸이|푸시업|프레스)[^.]{0,12}못\s?(함|해|한다|하)/;
 export const memoryInjury = (shown: Note[]): boolean =>
-  shown.some((n) => mentionsInjury(n.t) || /수술|부상|재활|통증|못\s?(함|해|한다)/.test(n.t));
+  shown.some((n) => painNote(n.t) || CANT_MOVE.test(n.t));
+
+/**
+ * "무릎 다 나았어요" 에 지울 메모의 번호(1부터 — forget 과 같은 번호). 모델도 forget 을 내지만 빠뜨릴 때가 있어 코드가 확실히 지운다(12/25).
+ * 부위를 말했으면 그 부위 메모만. 부위 없이 "이제 안 아파요" 면 아픈 메모가 딱 하나일 때만(여럿이면 무엇이 나았는지 모른다).
+ */
+export function healedNotes(shown: Note[], healed: string[] | undefined): number[] {
+  if (!healed) return [];
+  const pains = shown.map((n, i) => ({ n, i })).filter(({ n }) => painNote(n.t) || CANT_MOVE.test(n.t));
+  if (!healed.length) return pains.length === 1 ? [pains[0].i + 1] : [];
+  const keys = jointKeys(healed.join(' '));
+  return pains.filter(({ n }) => jointKeys(n.t).some((k) => keys.includes(k))).map(({ i }) => i + 1);
+}
+/** 모델이 낸 forget 에 코드가 찾은 번호를 더한다 — 모델이 0부터 센 목록이면 1부터로 바꿔 합친다 */
+export function mergeForget(model: unknown, ours: number[]): unknown {
+  if (!ours.length) return model;
+  const m = Array.isArray(model) ? model.filter((x): x is number => Number.isInteger(x) && x >= 0) : [];
+  const from0 = m.includes(0);
+  return [...new Set([...m.map((x) => (from0 ? x + 1 : x)), ...ours])];
+}
 
 /** 프롬프트 블록에 넣을 메모(최근 것, 오래된 것부터) */
 export const shownNotes = (notes: Note[]): Note[] => notes.slice(-MEMORY_PROMPT);

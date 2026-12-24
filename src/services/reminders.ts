@@ -7,10 +7,10 @@
  * expo-notifications 는 네이티브 모듈 — 1.0.0 이전 빌드 · 웹에서는 아무것도 하지 않는다.
  */
 import { useLayoutEffect, useState } from 'react';
-import { AppState, Platform } from 'react-native';
+import { AppState, Linking, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
-  NUDGE_DEFAULT, isNudgeHour, isNudgeLevel, isWeekHours, nudgePlan, nudgeTimes, workoutNotice, workoutTimes,
+  NUDGE_DEFAULT, isNudgeHour, isNudgeLevel, isWeekHours, nudgeLevelFor, nudgePlan, nudgeTimes, workoutNotice, workoutTimes,
   type NudgeHour, type NudgeLevel,
 } from '../utils/nudge';
 import { keepWords } from '../utils/keepWords';
@@ -18,6 +18,7 @@ import { subNotices } from '../utils/subNotice';
 import type { Subscription } from '../types';
 import { tr } from '../i18n';
 import { checkinNotices } from '../utils/checkinNotice';
+import { showAlert } from '../utils/alert';
 
 type N = typeof import('expo-notifications');
 let mod: N | null | undefined;
@@ -169,10 +170,10 @@ function serial<T>(tag: string, run: () => Promise<T>): Promise<T> {
  * 마지막 운동 기준으로 결석 알림을 다시 예약한다. 세기가 '끔'이면 예약된 것을 지우기만 한다.
  * dayName: 다음에 할 운동 이름(첫 알림에 넣는다).
  */
-export function scheduleComeback(lastWorkoutIso: string | null, askPermission: boolean, dayName?: string): Promise<void> {
-  return serial(TAG, () => scheduleComebackNow(lastWorkoutIso, askPermission, dayName));
+export function scheduleComeback(lastWorkoutIso: string | null, askPermission: boolean, dayName?: string, hurt = false): Promise<void> {
+  return serial(TAG, () => scheduleComebackNow(lastWorkoutIso, askPermission, dayName, hurt));
 }
-async function scheduleComebackNow(lastWorkoutIso: string | null, askPermission: boolean, dayName?: string): Promise<void> {
+async function scheduleComebackNow(lastWorkoutIso: string | null, askPermission: boolean, dayName?: string, hurt = false): Promise<void> {
   const n = notifications();
   if (!n || !lastWorkoutIso) return;
   try {
@@ -181,7 +182,7 @@ async function scheduleComebackNow(lastWorkoutIso: string | null, askPermission:
     await Promise.all(all
       .filter((x) => (x.content.data as { tag?: string } | undefined)?.tag === TAG)
       .map((x) => n.cancelScheduledNotificationAsync(x.identifier)));
-    const plan = nudgePlan(prefs.level, dayName);
+    const plan = nudgePlan(nudgeLevelFor(prefs.level, hurt), dayName);
     if (!plan.length) return;
     for (const { days, at } of nudgeTimes(lastWorkoutIso, prefs.hour, Date.now(), prefs.week)) {
       const p = plan.find((x) => x.days === days);
@@ -431,6 +432,7 @@ export async function scheduleRestAlert(endsAt: number, body: string, oneTap = f
       await AsyncStorage.setItem(REST_ASKED, '1').catch(() => {});
       perm = await n.requestPermissionsAsync();
     }
+    if (perm.status === 'granted') void offerExactAlarm(() => { if (seq === restSeq) void scheduleRestAlert(endsAt, body, oneTap); });
     if (perm.status !== 'granted' || seq !== restSeq) return; // 묻는 사이에 휴식이 바뀌었으면 새 예약에 맡긴다
     const cats = await ensureCategories(n);
     if (seq !== restSeq) return;
@@ -465,6 +467,64 @@ export async function scheduleRestAlert(endsAt: number, body: string, oneTap = f
   } catch (e) {
     if (__DEV__) console.warn('[reminders:rest]', e);
   }
+}
+
+// ─── 휴식 알림을 제시간에(안드로이드, 12/25) ─────────────────────────────────
+// 안드로이드 12+ 는 '정한 시각에 울리기'를 허락받지 못한 앱의 예약 알림을 늦게 울린다(에뮬레이터에서 다른 앱을 볼 때 30~61초). 켜는 길은 둘:
+//  · ask     — 권한 선언(SCHEDULE_EXACT_ALARM)이 든 1.1.4 빌드부터. 폰 설정의 '알람 및 리마인더' 스위치 하나.
+//  · battery — 선언이 없는 옛 빌드(스토어 1.1.2 · 테스터 1.1.3). 앱 배터리를 '제한 없음'으로 두면 그 권한 없이도 제시간에 울린다
+//              (AlarmManager.canScheduleExactAlarms 문서 · 12/25 에뮬레이터에서 0초). 두 번 눌러야 하는 길이라 쉬는 동안 앱을 나가 본 사람에게만 권한다.
+// 저절로 허용되는 USE_EXACT_ALARM 은 알람 · 캘린더 앱용이라 쓰지 않는다(Play 정책).
+const EXACT_ASKED = 'mt-exact-alarm-asked';
+/** 쉬는 동안 다른 앱을 보거나 화면을 껐다 — 알림이 늦게 울렸을 사람 */
+let leftInRest = false;
+
+export type ExactAlarm = 'granted' | 'ask' | 'battery' | 'na';
+/** granted = 제시간에 울린다(안드로이드 12 미만 포함) · ask · battery = 켤 수 있는 길(위) · na = iOS · 웹 */
+export async function exactAlarmState(): Promise<ExactAlarm> {
+  if (Platform.OS !== 'android') return 'na';
+  const n = notifications();
+  if (!n) return 'na';
+  try {
+    const r = await n.getExactAlarmPermissionsAsync();
+    return r.granted ? 'granted' : r.canAskAgain ? 'ask' : 'battery';
+  } catch {
+    return 'na';
+  }
+}
+
+/** 폰 설정을 연다(ask = '알람 및 리마인더' 스위치 · battery = 앱 정보) — 돌아왔을 때 제시간에 울리게 됐으면 true */
+export async function askExactAlarm(): Promise<boolean> {
+  const n = notifications();
+  if (!n || Platform.OS !== 'android') return false;
+  try {
+    if ((await exactAlarmState()) !== 'battery') return (await n.requestExactAlarmPermissionsAsync()).granted;
+    const back = new Promise<void>((done) => {
+      const sub = AppState.addEventListener('change', (st) => { if (st === 'active') { sub.remove(); done(); } });
+    });
+    await Linking.openSettings();
+    await back;
+    return (await exactAlarmState()) === 'granted';
+  } catch {
+    return false;
+  }
+}
+
+/** 휴식이 시작될 때 한 번만 권한다 — 나중엔 설정 › 알림에서 켤 수 있다. 앱을 보고 있을 때만 */
+async function offerExactAlarm(again: () => void): Promise<void> {
+  if (Platform.OS !== 'android' || AppState.currentState !== 'active') return;
+  const way = await exactAlarmState();
+  if (way !== 'ask' && (way !== 'battery' || !leftInRest)) return;
+  // 길마다 한 번 — 옛 빌드에서 '나중에'를 누른 사람에게도, 스위치 하나로 되는 새 빌드에서는 다시 한 번 묻는다
+  const asked = way === 'ask' ? EXACT_ASKED : `${EXACT_ASKED}-battery`;
+  if (await AsyncStorage.getItem(asked).catch(() => '1')) return;
+  await AsyncStorage.setItem(asked, '1').catch(() => {});
+  showAlert('휴식 알림을 제시간에 울릴까요?', way === 'ask'
+    ? "폰이 화면을 끄면 휴식 끝 알림이 늦게 올 수 있어요. 다음 화면에서 '알람 및 리마인더'를 켜면 제시간에 울려요."
+    : "다른 앱을 보는 동안에는 휴식 끝 알림이 1분쯤 늦을 수 있어요. 다음 화면에서 '배터리'를 누르고 '제한 없음'을 고르면 제시간에 울려요.", [
+    { text: '나중에', style: 'cancel' },
+    { text: '켜러 가기', onPress: () => { void askExactAlarm().then((ok) => { if (ok) again(); }); } },
+  ]);
 }
 
 // ─── 상단바에서 운동 이어 가기(12/23 대표) ───────────────────────────────────
@@ -517,6 +577,7 @@ async function ensureCategories(n: N): Promise<boolean> {
  * kind 'rest' = 쉬는 중([+30초] [휴식 끝내기]), 'set' = 다음 세트 차례(oneTap 이면 [세트 완료] [+30초])
  */
 export async function showWorkoutNotice(o: { title: string; body: string; kind: 'rest' | 'set'; oneTap: boolean }): Promise<void> {
+  if (o.kind === 'rest') leftInRest = true;
   const n = notifications();
   if (!n) return;
   try {

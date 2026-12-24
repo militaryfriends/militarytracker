@@ -21,11 +21,12 @@ import { exById, exFilter, Exercise, Part, PART_LABEL, PART_ORDER } from '../dat
 import { persistLog } from '../services/sync';
 import { useCountdown, useElapsed } from '../hooks/useCountdown';
 import { bestSet, fmtClock, fmtSetDetail, lastSetsOf, personalBest, prIdsIn, setScore } from '../utils/stats';
-import { isSuggestOff, offerToday, repFloor, repTarget, stepFor, suggestNext } from '../utils/progression';
+import { isSuggestOff, longGap, offerToday, repFloor, repTarget, stepFor, suggestNext } from '../utils/progression';
 import { exerciseHistory, HISTORY_MIN } from '../utils/exHistory';
 import type { SetDetail } from '../types';
 import ExerciseMedia from './ExerciseMedia';
 import ExHistoryPanel from './ExHistoryPanel';
+import { TodaySheet, todayWords } from './TodaySheet';
 import {
   cancelRestAlert, cancelRestNudge, clearWorkoutNotice, NOTICE_MORE_SEC, onWorkoutAction, scheduleRestAlert, showWorkoutNotice, type WorkoutAction,
 } from '../services/reminders';
@@ -37,6 +38,8 @@ import { useScreenSize } from '../ui/screenSize';
 import { plural, t as tx, tr } from '../i18n';
 import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
 import { prefsOf, restFor, REST_FALLBACK, REST_STEP } from '../utils/restPref';
+import { careDay, fitCtx, healedOf, lateMin, lightDaysOf, pickOrder, timeLeft } from '../utils/todayFit';
+import { hurts, hurtsWhere, jointWords } from '../data/joints';
 import { sessionBackAction } from '../utils/sessionBack';
 import { nextCell, PAD_MIN_MEDIA, padMediaSize, padPress, padStep, padSteps, padTidy, setHint, wheelSpec, type PadKey, planGate, repsOpen, asksWeight } from '../utils/setPad';
 import { SetPad } from './session/SetPad';
@@ -129,8 +132,10 @@ function ElapsedClock({ startedAt, idx, count }: { startedAt: number; idx: numbe
 const RestCtx = createContext<{ rest: number; total: number }>({ rest: 0, total: 0 });
 
 /** 휴식 칸 — 쉬는 동안은 원형 타이머 · 남은 시간 · ±15초 · 건너뛰기, 아닐 땐 세트 수와 휴식 안내. 그림은 예전 그대로 */
-function RestBox({ completedSets, setCount, exId, baseRest, myRest, nextLabel, onNudge, onSkip, onReset }: {
+function RestBox({ completedSets, setCount, exId, baseRest, myRest, today, nextLabel, onNudge, onSkip, onReset }: {
   completedSets: number; setCount: number; exId: string; baseRest: number; myRest: number;
+  /** 운동 조절로 오늘만 짧게 잡은 휴식인가 — 내가 맞춰 둔 휴식과 말이 다르다 */
+  today: boolean;
   /** 쉬는 동안 시간 위에 뜨는 한 줄 — '다음 2세트' · 세트를 다 끝냈으면 '다음 종목'(12/24) */
   nextLabel: string;
   onNudge: (delta: number, left: number) => void; onSkip: () => void; onReset: (exId: string) => void;
@@ -180,11 +185,12 @@ function RestBox({ completedSets, setCount, exId, baseRest, myRest, nextLabel, o
             // ±15초로 맞춰 둔 종목 — 지금 값과 권장값을 같이 보이고, 누르면 권장값으로 돌아간다. 칸 높이는 그대로(68)
             <PressableScale haptic="select" style={s.restMine} onPress={() => onReset(exId)} accessibilityRole="button"
               accessibilityLabel={tx('휴식을 권장 {v}초로 되돌리기', { v: baseRest })}>
-              <Text style={s.restHint} numberOfLines={1}>{tx('내가 맞춘 휴식 {v}초', { v: myRest })}</Text>
+              <Text style={s.restHint} numberOfLines={1}>{today ? tx('오늘은 휴식 {v}초', { v: myRest }) : tx('내가 맞춘 휴식 {v}초', { v: myRest })}</Text>
               <Text style={s.restBack} numberOfLines={1}>{tx('권장 {v}초로 되돌리기', { v: baseRest })}</Text>
             </PressableScale>
           ) : (
-            <Text style={s.restHint}>{tx('세트를 완료하면 {v}초 휴식이 시작됩니다', { v: baseRest })}</Text>
+            // 긴 문장을 한 마디로(12/25 빼기 점검) — 한 세트 하면 바로 보이는 일이다
+            <Text style={s.restHint}>{tx('휴식 {v}초', { v: baseRest })}</Text>
           )}
         </>
       )}
@@ -259,6 +265,7 @@ const SessionBody = memo(function SessionBody() {
   const profile = useAppStore((s) => s.profile);
   const lv = (profile?.level ?? 2) as 1 | 2 | 3;
   const logs = useAppStore((s) => s.logs);
+  const care = useAppStore((s) => s.care);
   const setVal = useAppStore((s) => s.setVal);
   const toggleSet = useAppStore((s) => s.toggleSet);
   const addSet = useAppStore((s) => s.addSet);
@@ -562,9 +569,12 @@ const SessionBody = memo(function SessionBody() {
     return () => sub.remove();
   }, [!!session]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 맨몸 종목에 무게 칸을 연 것 · 운동 조절 시트 — 이른 반환보다 앞에 둔다(훅 순서)
+  const [plusW, setPlusW] = useState<Record<string, boolean>>({});
+  const [tune, setTune] = useState(false);
+
   if (!session) return null;
 
-  const [plusW, setPlusW] = useState<Record<string, boolean>>({});
   const cur = session.data[session.exIdx];
   const e = cur ? exById(cur.id) : undefined;
   if (!cur) return null;
@@ -573,12 +583,20 @@ const SessionBody = memo(function SessionBody() {
   const doneAll = session.data.every((x) => x.sets.every((t) => t.done));
   const completedSets = cur.sets.filter((t) => t.done).length;
   const anyRecorded = session.data.some((x) => x.sets.some((t) => t.done));
-  const last = lastSetsOf(logs, cur.id);
+  // 가볍게 한 날의 낮춘 무게는 기본값으로 쓰지 않는다(그 전 기록이 있으면)
+  const last = lastSetsOf(logs, cur.id, lightDaysOf(care));
   const usedKey = session.data.map((x) => x.id).join(',');
   const rx = e ? prescription(e, lv) : null;
-  // 이 종목의 휴식 — 권장값(baseRest)과 내가 맞춰 둔 값(myRest). 다르면 되돌리기를 보인다
+  // 위에 보이는 처방 — 세트 수는 지금 있는 칸 수(운동 조절 · 세트 추가로 달라진다), 가볍게 하는 날은 여유를 1회 더
+  const shown = rx ? { ...rx, sets: cur.sets.length, rir: rx.rir + (session.fit?.light ? 1 : 0) } : null;
+  // 이 종목의 휴식 — 권장값(baseRest)과 지금 쓰는 값(myRest: 오늘만 짧게 잡은 것 → 내가 맞춰 둔 것). 다르면 되돌리기를 보인다
   const baseRest = rx?.rest ?? REST_FALLBACK;
-  const myRest = restFor(prefsOf(restByUser, ownerUid), cur.id, baseRest);
+  const todayRest = session.fit?.rest?.[cur.id];
+  const myRest = todayRest ?? restFor(prefsOf(restByUser, ownerUid), cur.id, baseRest);
+  // 정한 시간보다 늦어지면 그 말만 — 누르면 남은 시간에 맞춘 목록이 떠 있다. 시간이 다 지났으면 '40분 안에'는 내린다
+  const late = session.fit ? lateMin(session, fitCtx(profile, prefsOf(restByUser, ownerUid)), Date.now()) : 0;
+  const tuned = late ? tx('{n}분 늦어요 · 줄이기', { n: late })
+    : session.fit ? todayWords({ ...session.fit, mins: timeLeft(session.fit, Date.now()) != null ? session.fit.mins : null }, true) : '';
   // 맨몸 종목(푸시업 · 딥스 · 플랭크 …)은 무게 칸을 숨긴다 — 횟수만 적으면 된다(12/23). 중량을 달고 하면 '+ 중량 추가'로 연다.
   // 지난 기록이나 이번 세트에 무게가 있으면 처음부터 보인다
   const bwOnly = !!e && e.eq.length === 1 && e.eq[0] === 'bw';
@@ -602,8 +620,12 @@ const SessionBody = memo(function SessionBody() {
   // 증량 제안 — 지난번 이 종목을 같은 무게로, 모든 세트에서 목표 횟수까지 채웠을 때만(src/utils/progression.ts).
   // 제안일 뿐 — [적용]을 누르기 전에는 아무것도 바꾸지 않는다
   // 걸음은 기구로(머신 · 케이블 5kg, 그 밖 2.5kg), 지난번에 계획한 세트 수만큼 했을 때만, 올림 폭이 지난 무게의 12.5% 안일 때만
-  const sug = rx && last ? suggestNext(last.detail, rx.reps, { step: stepFor(e?.eq), minSets: rx.sets }) : null;
-  const showSug = !!sug && !isSuggestOff(session.suggestOff, cur.id) && offerToday(sug, cur.sets);
+  // 시간에 맞춰 세트를 줄여 하는 사람은 그 줄인 만큼 채웠으면 된다 — 늘 40분인 사람에게 제안이 영영 안 뜨지 않게(12/25)
+  const sugSets = rx ? (session.fit?.mins != null ? Math.min(rx.sets, cur.sets.length) : rx.sets) : 0;
+  const sug = rx && last ? suggestNext(last.detail, rx.reps, { step: stepFor(e?.eq), minSets: sugSets }) : null;
+  // 가볍게 하기로 한 날 · 막 나은 곳에 힘이 실리는 종목 · 오래 쉬었다 온 종목에는 무게를 올리자고 하지 않는다(12/25)
+  const calm = !!session.fit?.light || hurts(cur.id, healedOf(care, careDay())) || (!!last && longGap(last.date, careDay()));
+  const showSug = !!sug && !calm && !isSuggestOff(session.suggestOff, cur.id) && offerToday(sug, cur.sets);
   // 지난 기록 펼치기 — 기록이 2일 이상일 때만 누를 수 있다(그보다 적으면 예전 한 줄 그대로)
   // 시간 종목(플랭크 등)은 초를 '회'로 읽게 되어 펼치지 않는다 — 예전 한 줄 그대로
   const canHist = history.length >= HISTORY_MIN && !(rx && repTarget(rx.reps)?.timed);
@@ -692,13 +714,14 @@ const SessionBody = memo(function SessionBody() {
     return true;
   }
 
-  function handleRemove(si: number) {
+  /** before = 지우기 직전에 할 일(굴림자 닫기) — 지운 뒤에 닫으면 옛 번호로 다음 세트의 칸을 건드린다 */
+  function handleRemove(si: number, before?: () => void) {
     const st = cur.sets[si];
     if (cur.sets.length <= 1) return;
-    if (!st.w.trim() && !st.r.trim() && !st.done) { removeSet(si); return; }
+    if (!st.w.trim() && !st.r.trim() && !st.done) { before?.(); removeSet(si); return; }
     showAlert('세트 삭제', tx('{v}세트를 삭제할까요?', { v: si + 1 }), [
       { text: '취소', style: 'cancel' },
-      { text: '삭제', style: 'destructive', onPress: () => removeSet(si) },
+      { text: '삭제', style: 'destructive', onPress: () => { before?.(); removeSet(si); } },
     ]);
   }
 
@@ -798,12 +821,17 @@ const SessionBody = memo(function SessionBody() {
         : tx('다음 종목으로 넘어가요'),
       oneTap: !!nxt?.oneTap,
     };
+    // 끝나는 시각은 오전/오후를 붙여서 — "00:10:08에 끝나요"는 타이머처럼 읽힌다(workoutNotice.clockAt)
+    const restTitle = (ends: number) => {
+      const c = clockAt(ends);
+      return c.pm ? tx('휴식 중 · 오후 {t}에 끝나요', { t: c.t }) : tx('휴식 중 · 오전 {t}에 끝나요', { t: c.t });
+    };
     liveRef.current = () => {
       const ends = useAppStore.getState().session?.restEndsAt ?? null;
       const resting = !!ends && ends > Date.now();
       void showWorkoutNotice({
         kind: resting ? 'rest' : 'set',
-        title: resting && ends ? tx('휴식 중 · {t}에 끝나요', { t: clockAt(ends) }) : tx('운동 중 · 다음 세트 차례'),
+        title: resting && ends ? restTitle(ends) : tx('운동 중 · 다음 세트 차례'),
         body: noticeRef.current.body,
         oneTap: noticeRef.current.oneTap,
       });
@@ -815,7 +843,7 @@ const SessionBody = memo(function SessionBody() {
       } else if (a === 'more') {
         const more = moreRest(useAppStore.getState().session?.restEndsAt, Date.now());
         if (more === 'start') useAppStore.getState().startRest(NOTICE_MORE_SEC);
-        else nudgeRest(NOTICE_MORE_SEC, more.left);
+        else nudgeRest(NOTICE_MORE_SEC, more.left, true);
       } else {
         stopRest();
       }
@@ -914,8 +942,8 @@ const SessionBody = memo(function SessionBody() {
     </Text>
   ) : (
     <Text style={s.lastEmpty} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
-      {/* 계획 값 안내는 다음에 할 세트의 횟수가 계획에서 온 동안만 — 한 세트를 기록하면 흐린 숫자는 오늘 앞 세트 값이다 */}
-      {nxt?.fromPlan ? '첫 기록 · 흐린 숫자는 계획 값 · 한 만큼 맞춰 주세요' : '이 종목의 첫 기록입니다'}
+      {/* '흐린 숫자는 계획 값 · 한 만큼 맞춰 주세요' 설명은 뺐다(12/25 빼기 점검) — 흐린 숫자 옆의 '계획' 꼬리표가 같은 말을 한다(s.setPlan) */}
+      이 종목의 첫 기록입니다
     </Text>
   );
 
@@ -934,10 +962,16 @@ const SessionBody = memo(function SessionBody() {
         >
           <Ionicons name="close" size={20} color={colors.mid} />
         </PressableScale>
-        <View style={s.headerCenter}>
-          <Text style={s.headerDay} maxFontSizeMultiplier={1.3}>{session.dayName}</Text>
+        {/* 가운데 = 운동 조절(12/25) — 시간이 모자라거나 아픈 곳이 생겼을 때. 걸어 둔 것이 있으면 그것을 보여 준다 */}
+        <PressableScale haptic="select" style={s.headerCenter} onPress={() => setTune(true)} disabled={saving} dimDisabled={false}
+          accessibilityRole="button" accessibilityLabel={[tx('운동 조절'), tuned || tx('시간 · 아픈 곳 · 컨디션')].join(' · ')}>
+          <Text style={s.headerDay} maxFontSizeMultiplier={1.3} numberOfLines={1}>{session.dayName}</Text>
           <ElapsedClock startedAt={session.startedAt} idx={session.exIdx} count={session.data.length} />
-        </View>
+          <View style={s.headerTune}>
+            <Ionicons name="options-outline" size={12} color={colors.ink} />
+            <Text noTr style={s.headerTuneTxt} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.2}>{tuned || tx('운동 조절')}</Text>
+          </View>
+        </PressableScale>
         {/* 마지막 종목이 아니어도 언제든 끝낼 수 있게 — 예전엔 ✕ 가 유일한 완료 경로였다 */}
         <PressableScale
           style={s.finishBtn}
@@ -962,9 +996,9 @@ const SessionBody = memo(function SessionBody() {
               <View style={{ flex: 1 }} pointerEvents="none">
                 <Text style={s.exName} numberOfLines={2}>{e?.n ?? ''}</Text>
                 {/* 글자를 크게 쓰는 폰(1.3배)은 두 줄로는 '세트마다 2회 여유'가 … 로 잘렸다(12/24 에뮬레이터) → 세 줄까지 */}
-                <Text style={s.exPart} numberOfLines={3}>{!e || !rx ? '' : timed
-                  ? tx('{PART_LABEL} · {rxText} · 자세가 무너지기 전까지', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(rx) })
-                  : tx('{PART_LABEL} · {rxText} · 세트마다 {rir}회 여유', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(rx), rir: rx.rir })}</Text>
+                <Text style={s.exPart} numberOfLines={3}>{!e || !shown ? '' : timed
+                  ? tx('{PART_LABEL} · {rxText} · 자세가 무너지기 전까지', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(shown) })
+                  : tx('{PART_LABEL} · {rxText} · 세트마다 {rir}회 여유', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(shown), rir: shown.rir })}</Text>
               </View>
               {metaTight ? null : (
                 <PressableScale onPress={() => setPicker('swap')} hitSlop={10} accessibilityLabel={tx('종목 교체')} style={s.swapBtn}>
@@ -984,7 +1018,7 @@ const SessionBody = memo(function SessionBody() {
         <Animated.View style={[s.compact, compactAnim]} pointerEvents={up ? 'auto' : 'none'}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={s.compactName} numberOfLines={2}>{e?.n ?? ''}</Text>
-            <Text style={s.compactSub} numberOfLines={1}>{e && rx ? `${PART_LABEL[e.part]} · ${rxText(rx)}` : ''}</Text>
+            <Text style={s.compactSub} numberOfLines={1}>{e && shown ? `${PART_LABEL[e.part]} · ${rxText(shown)}` : ''}</Text>
           </View>
           <PressableScale onPress={() => settle(0)} hitSlop={10} accessibilityLabel={tx('영상 다시 펼치기')} style={s.compactBtn}>
             <Text style={s.compactBtnTxt}>영상 보기</Text>
@@ -1042,7 +1076,7 @@ const SessionBody = memo(function SessionBody() {
           </PressableScale>
 
         {/* 휴식 슬롯은 항상 같은 높이로 자리를 잡는다 — 마운트/언마운트되면 방금 누른 ✓ 가 손가락 아래서 밀린다 */}
-        <RestBox completedSets={completedSets} setCount={cur.sets.length} exId={cur.id} baseRest={baseRest} myRest={myRest}
+        <RestBox completedSets={completedSets} setCount={cur.sets.length} exId={cur.id} baseRest={baseRest} myRest={myRest} today={todayRest !== undefined}
           nextLabel={nextLabel} onNudge={nudgeRest} onSkip={stopRest} onReset={resetRest} />
         </View>
 
@@ -1085,7 +1119,8 @@ const SessionBody = memo(function SessionBody() {
               </PressableScale>
             </View>
           ) : null}
-          {!kb ? <Text style={s.sheetTitle}>세트 기록 · 완료 칸을 길게 눌러 삭제</Text> : null}
+          {/* '세트 기록 · 완료 칸을 길게 눌러 삭제' 안내 줄은 뺐다(12/25 빼기 점검) — 칸 이름 줄이 같은 일을 하고,
+              지우기는 목록 아래 '− 마지막 세트 삭제'로 보인다(에뮬레이터에서 확인). 길게 누르기는 그대로 된다 */}
           {/* 칸 이름 — 어디에 무엇을 넣는지 보이게(12/23). 숫자를 안 넣고 '완료'만 눌러도 된다 */}
           <View style={s.colHead}>
             <Text style={[s.colTxt, s.colNum]}> </Text>
@@ -1102,6 +1137,8 @@ const SessionBody = memo(function SessionBody() {
             // 지금 할 세트(아직 안 한 첫 줄) 하나만 빨강 — 끝낸 줄은 흰 체크
             const now = si === cur.sets.findIndex((x) => !x.done);
             const isLastRow = si === cur.sets.length - 1;
+            // 계획에서 깔아 둔 횟수 — 숫자 옆에 '계획'이라고 붙인다(내가 한 숫자가 아니다)
+            const rPlan = !st.r && !!rHint.plan;
             const prHere = livePr && livePr.ex === cur.id && livePr.si === si && st.done ? livePr : null;
             return (
               <View key={si} onLayout={(ev) => { rowY.current[si] = ev.nativeEvent.layout.y; }}>
@@ -1126,7 +1163,7 @@ const SessionBody = memo(function SessionBody() {
                   accessibilityRole="button" accessibilityLabel={timed ? tx('{v}세트 시간(초)', { v: si + 1 }) : tx('{v}세트 횟수', { v: si + 1 })}
                   accessibilityValue={{ text: st.r || rHint.v }} accessibilityState={{ selected: onR }}>
                   <Text noTr style={[s.setVal, st.done && s.setValDone, !st.r && (rHint.today ? s.setValToday : s.setValHint)]}
-                    numberOfLines={1} maxFontSizeMultiplier={1.3}>{st.r || rHint.v || (timed ? tx('초') : tx('회'))}</Text>
+                    numberOfLines={1} maxFontSizeMultiplier={1.3}>{st.r || rHint.v || (timed ? tx('초') : tx('회'))}{rPlan ? <Text noTr style={s.setPlan}>{' '}{tx('계획')}</Text> : null}</Text>
                 </PressableScale>
                 <SetCheck done={st.done} now={now} label={tx('{v}세트 완료', { v: si + 1 })} onPress={() => handleToggle(si)} onLongPress={() => handleRemove(si)} />
               </View>
@@ -1175,7 +1212,8 @@ const SessionBody = memo(function SessionBody() {
               spec={wheelSpec(padCell.f, timed, e?.eq)}
               setDone={cur.sets[padCell.si].done} lastCell={!nextCell(padCell.si, padCell.f, cur.sets.length, showW)}
               nextFirst={padCell.f === 'w' && repsOpen(cur.sets, last?.detail, padCell.si, planR)}
-              onChange={wheelSet} onKeys={showKeys} onNext={padNext} onDone={padDone} onClose={closePad} />
+              onChange={wheelSet} onKeys={showKeys} onNext={padNext} onDone={padDone} onClose={closePad}
+              onRemove={cur.sets.length > 1 ? () => handleRemove(padCell.si, closePad) : undefined} />
           )
         ) : null}
 
@@ -1242,6 +1280,7 @@ const SessionBody = memo(function SessionBody() {
           }}
         />
       )}
+      {tune ? <TodaySheet onClose={() => setTune(false)} /> : null}
     </Animated.View>
   );
 });
@@ -1296,6 +1335,9 @@ export function ExercisePicker({
 }) {
   useThemeMode();
   const insets = useSafeAreaInsets();
+  const profile = useAppStore((st) => st.profile);
+  // 아픈 곳 — 운동 중에 고른 것이 먼저, 없으면 켜 둔 것
+  const pain = useAppStore((st) => st.session?.fit?.pain ?? st.care.pain);
   const cur = exById(currentId);
   // 부위 칸 — 교체는 지금 부위로 시작하고, 다른 부위(다른 계열)로 바로 넘어갈 수 있다(12/18 선웅 님 노션). 추가는 전체로 시작
   const [part, setPart] = useState<Part | 'all'>(mode === 'swap' && cur ? cur.part : 'all');
@@ -1310,11 +1352,14 @@ export function ExercisePicker({
       // 이미 세션에 들어있는 종목은 제외 — 중복되면 기록이 뭉개진다
       .filter((x) => (mode === 'swap' ? x.id !== currentId : true) && !used.has(x.id))
       .filter(hit);
+    // 바꿀 만한 것부터(12/25) — 같은 움직임이 위, 아픈 곳에 힘이 실리거나 내 기구로 못 하는 것은 맨 뒤. 예전엔 종목표 순서 그대로였다
+    const ctx = fitCtx(profile);
+    const sort = (l: Exercise[]) => (q.trim() ? l : pickOrder(l, mode === 'swap' && part === cur?.part ? currentId : null, ctx, pain));
     const here = pick(part === 'all' ? undefined : part);
-    if (here.length || part === 'all' || !q.trim()) return { list: here, wide: false };
+    if (here.length || part === 'all' || !q.trim()) return { list: sort(here), wide: false };
     const all = pick();
     return { list: all, wide: all.length > 0 };
-  }, [place, part, q, usedKey, mode, currentId]);
+  }, [place, part, q, usedKey, mode, currentId, cur?.part, profile, pain]);
 
   return (
     <View style={[p.root, { paddingTop: insets.top + 16 }]}>
@@ -1365,13 +1410,13 @@ export function ExercisePicker({
           ? <Text style={p.wide}>{tx('{part}에는 없어서 전체에서 찾았어요', { part: PART_LABEL[part] })}</Text>
           : undefined}
         ListEmptyComponent={<Text style={p.empty}>조건에 맞는 종목이 없습니다.</Text>}
-        renderItem={({ item }) => <PickerRow ex={item} onPick={() => onPick(item.id)} />}
+        renderItem={({ item }) => <PickerRow ex={item} hurt={jointWords(hurtsWhere(item.id, pain))} onPick={() => onPick(item.id)} />}
       />
     </View>
   );
 }
 
-function PickerRow({ ex, onPick }: { ex: Exercise; onPick: () => void }) {
+function PickerRow({ ex, hurt, onPick }: { ex: Exercise; hurt: string; onPick: () => void }) {
   useThemeMode();
   return (
     <PressableScale style={p.row} scaleTo={PRESS_SCALE.card} onPress={onPick}>
@@ -1379,6 +1424,7 @@ function PickerRow({ ex, onPick }: { ex: Exercise; onPick: () => void }) {
       <View style={{ flex: 1 }}>
         <Text style={p.name}>{ex.n}</Text>
         <Text style={p.meta}>{PART_LABEL[ex.part]} · {ex.g} · {repsText(ex.r)}</Text>
+        {hurt ? <Text style={p.hurt}>{tx('{j}에 힘이 실려요', { j: hurt })}</Text> : null}
       </View>
       <Text style={p.pick}>선택</Text>
     </PressableScale>
@@ -1392,7 +1438,7 @@ const s = themed(() => StyleSheet.create({
   },
   header: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingHorizontal: 16, paddingBottom: 12,
+    paddingHorizontal: 16, paddingBottom: 8,
   },
   closeBtn: {
     width: 44, height: 44, borderRadius: 22,
@@ -1402,6 +1448,8 @@ const s = themed(() => StyleSheet.create({
   headerCenter: { alignItems: 'center', flex: 1 },
   headerDay: { fontSize: 13, fontWeight: '700', color: colors.ink },
   headerProgress: { fontSize: 11, color: colors.muted, marginTop: 2, fontVariant: ['tabular-nums'] },
+  headerTune: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 3, maxWidth: '100%', paddingHorizontal: 6 },
+  headerTuneTxt: { fontSize: 11.5, fontWeight: '700', color: colors.ink, flexShrink: 1 },
   finishBtn: {
     minWidth: 56, height: 44, borderRadius: 22, paddingHorizontal: 14,
     borderWidth: 1, borderColor: colors.line2, backgroundColor: colors.panel2,
@@ -1421,7 +1469,8 @@ const s = themed(() => StyleSheet.create({
   },
   exName: { fontSize: 19, fontWeight: '800', color: colors.onMedia, letterSpacing: -0.3 },
   exPart: { fontSize: 12, color: colors.onMediaSub, marginTop: 3 },
-  swapBtn: { borderWidth: 1, borderColor: colors.onMediaSub, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 7 },
+  // 테두리는 약하게(12/25) — 영상 위에서 세트 버튼만큼 세 보였다. 글자는 그대로
+  swapBtn: { borderWidth: 1, borderColor: colors.mediaBadgeLine, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 7 },
   swapTop: { position: 'absolute', top: 10, right: 10 },
   swapBtnOnVideo: { backgroundColor: colors.mediaDim },
   kbName: { fontSize: 13, fontWeight: '800', color: colors.ink, fontVariant: ['tabular-nums'] },
@@ -1486,7 +1535,6 @@ const s = themed(() => StyleSheet.create({
   compactSub: { fontSize: 12.5, color: colors.mid, marginTop: 2 },
   compactBtn: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1, borderColor: colors.line2, justifyContent: 'center' },
   compactBtnTxt: { fontSize: 13, fontWeight: '600', color: colors.ink },
-  sheetTitle: { fontSize: 10.5, fontWeight: '700', color: colors.muted, letterSpacing: 0.8, marginTop: 4 },
   swapLink: { fontSize: 12, color: colors.onMedia, fontWeight: '700' },
 
   restBox: {
@@ -1554,6 +1602,7 @@ const s = themed(() => StyleSheet.create({
   setInputOn: { borderColor: colors.ink, borderWidth: 2 },
   setVal: { fontSize: 17, color: colors.ink, textAlign: 'center', fontWeight: '600', fontVariant: ['tabular-nums'] },
   setValDone: { color: colors.mid },
+  setPlan: { fontSize: 10.5, fontWeight: '700', color: colors.muted },
   // 빈 칸의 흐린 값 — 지난 기록은 흐리게, 오늘 앞 세트에서 이어진 값은 조금 진하게
   setValHint: { color: colors.placeholder, fontWeight: '500' },
   setValToday: { color: colors.mid, fontWeight: '500' },
@@ -1635,5 +1684,6 @@ const p = themed(() => StyleSheet.create({
   thumb: { width: 48, height: 48 },
   name: { fontSize: 14, fontWeight: '600', color: colors.ink },
   meta: { fontSize: 10.5, color: colors.muted, marginTop: 2 },
+  hurt: { fontSize: 11.5, color: colors.mid, marginTop: 3 },
   pick: { fontSize: 12, color: colors.mid, fontWeight: '700' },
 }));

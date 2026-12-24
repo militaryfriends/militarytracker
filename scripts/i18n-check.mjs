@@ -10,6 +10,7 @@
  *  · plain   : 글자 하나(문자열 · JSX 글자) — 영어 사전에 같은 열쇠가 있어야 한다(Text 가 통째로 바꾼다)
  *  · t       : t('…') / plural('…') 의 첫 인자 — 사전에 있어야 한다
  *  · compose : 값이 끼는 글자(`…${x}…`, <Text>하루 {kcal}kcal</Text>) — 코드를 t('하루 {kcal}kcal', …) 로 바꿔야 한다
+ *  · frozen  : 함수 밖의 t('…') — 앱을 켤 때의 언어로 굳는다(언어를 바꿔도 안 바뀐다)
  *  · attr    : Text 를 안 지나는 자리(placeholder · accessibilityLabel …)의 글자 — t() 로 감싸야 한다
  * 건너뛰는 것: 주석, console.*, import, 줄 끝의 `// i18n-skip`, 파일 맨 위의 `/* i18n-skip-file *\/`, 영어 금지어 검사는 따로(아래).
  */
@@ -74,6 +75,12 @@ function inConsoleOrImport(node) {
   return false;
 }
 
+/** 함수 밖인가 — 거기서 부른 t() 는 파일을 읽는 순간의 언어로 굳어, 설정에서 언어를 바꿔도 안 바뀐다 */
+function atTop(node) {
+  for (let p = node.parent; p; p = p.parent) if (ts.isFunctionLike(p)) return false;
+  return true;
+}
+
 function calleeName(node) {
   const p = node.parent;
   if (p && ts.isCallExpression(p) && p.arguments[0] === node) {
@@ -101,6 +108,7 @@ for (const file of DIRS.flatMap((d) => walk(path.join(ROOT, d), []))) {
       else {
         const fn = calleeName(n);
         const at = attrName(n);
+        if (fn === 't' && atTop(n)) add('frozen', file, sf, n, n.text);
         if (fn === 't' || fn === 'plural') add('t', file, sf, n, n.text);
         else if (at && ATTRS.has(at)) add('attr', file, sf, n, n.text);
         else add('plain', file, sf, n, n.text);
@@ -199,4 +207,6 @@ if (args.has('--json')) {
   console.log('\n파일별(빠짐 + 바꿀 곳):');
   for (const [f, n] of byFile([...missing, ...compose, ...attr]).slice(0, 25)) console.log(`  ${n}\t${f}`);
 }
-if (args.has('--strict') && (report.missing.length || compose.length || attr.length || banned.length || jaMissing.length || jaPh.length || jaBanned.length || zhMissing.length || zhPh.length || zhBanned.length || zhLeft.length)) process.exit(1);
+const frozen = items.filter((i) => i.kind === 'frozen');
+if (frozen.length) console.log(`언어가 굳는 자리 ${frozen.length}: 함수 밖의 t() — ${frozen.map((i) => `${i.file}:${i.line}`).join(', ')}`);
+if (args.has('--strict') && (frozen.length || report.missing.length || compose.length || attr.length || banned.length || jaMissing.length || jaPh.length || jaBanned.length || zhMissing.length || zhPh.length || zhBanned.length || zhLeft.length)) process.exit(1);

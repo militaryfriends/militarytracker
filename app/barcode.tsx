@@ -19,6 +19,7 @@ import { showAlert } from '../src/utils/alert';
 import { useAuthStore } from '../src/stores/authStore';
 import { useAppStore } from '../src/stores/appStore';
 import { useEntitlement } from '../src/hooks/useEntitlement';
+import { useFieldChain } from '../src/hooks/useFieldChain';
 import { EAT_GUIDE_LOG_FEATURE } from '../src/config/entitlements';
 import { localDate } from '../src/services/workoutService';
 import { saveMeal, mealOfNow, MEAL_SLOTS } from '../src/services/mealService';
@@ -42,6 +43,7 @@ export default function BarcodeLog() {
   const addMeal = useAppStore((st) => st.addMeal);
   const { can } = useEntitlement();
   useThemeMode();
+  const chain = useFieldChain();
   const perm = useBarcodePermission();
   const { slot: slotParam, date: dateParam } = useLocalSearchParams<{ slot?: string; date?: string }>();
   const [slot, setSlot] = useState<Slot>(() => ((MEAL_SLOTS as readonly string[]).includes(slotParam ?? '') ? slotParam : mealOfNow()) as Slot);
@@ -226,12 +228,15 @@ export default function BarcodeLog() {
 
                 <Text style={s.sub}>포장지의 영양정보를 보고 직접 적기</Text>
                 <View style={s.findRow}>
-                  <TextInput value={kcalTxt} onChangeText={setKcalTxt} placeholder={t('열량 kcal')} placeholderTextColor={colors.placeholder}
+                  <TextInput {...chain(0)} value={kcalTxt} onChangeText={setKcalTxt} placeholder={t('열량 kcal')} placeholderTextColor={colors.placeholder}
                     style={s.input} keyboardType="decimal-pad" maxLength={6} />
-                  <TextInput value={pTxt} onChangeText={setPTxt} placeholder={t('단백질 g')} placeholderTextColor={colors.placeholder}
+                  <TextInput {...chain(1, true)} value={pTxt} onChangeText={setPTxt} placeholder={t('단백질 g')} placeholderTextColor={colors.placeholder}
                     style={s.input} keyboardType="decimal-pad" maxLength={5} />
                 </View>
                 <Text style={s.meta}>먹은 만큼의 숫자를 적어요. 이름은 위 칸에 적은 것으로 기록해요.</Text>
+                <PressableScale style={s.linkBtn} onPress={() => router.push(`/my-food?name=${encodeURIComponent(name.trim().slice(0, 40))}` as never)} accessibilityRole="button">
+                  <Text style={s.linkTxt}>자주 먹는 제품이면 내 음식으로 만들어 두기</Text>
+                </PressableScale>
                 <PrimaryBtn label={recLabel} onPress={() => { void record(manualMealItem(name, kcalTxt, pTxt)); }} loading={saving}
                   disabled={!name.trim() || !kcalTxt.trim()} style={s.gap} />
               </>

@@ -14,6 +14,8 @@ import { showAlert } from '../utils/alert';
 import { t } from '../i18n';
 import type { MealEntryItem, MealRecord } from '../types';
 import { nutFields } from '../utils/mealNut';
+import { MEAL_READ_MAX, mergeMeals, type MealMarks } from '../utils/mealMerge';
+import { cleanLabel, type LabelRead } from '../utils/myFoods';
 import { QuotaExceeded, SubscriptionRequired } from './aiService';
 
 export interface PhotoResult {
@@ -93,6 +95,49 @@ export async function recognizePhoto(dataUrl: string): Promise<PhotoResult> {
   }
 }
 
+// ─── 영양성분표 사진 읽기(12/25) ────────────────────────────────────────────
+// 음식 사진과 쓰임이 달라(숫자를 옮겨 적기) 동의를 따로 받는다. 서버 스위치(serverConfig/labelPhoto)가 꺼져 있으면 버튼이 없다
+const LABEL_KEY = (uid: string) => `mt-label-consent-v1:${uid}`;
+export const labelConsentText = () =>
+  t('고른 영양성분표 사진이 외부 AI 서비스(미국)로 전송되어 표에 적힌 숫자를 옮겨 적는 데에만 쓰입니다.\n\n사진은 저장하지 않으며, 내 음식에는 확인한 이름과 숫자만 남습니다.');
+
+export async function askLabelConsent(): Promise<boolean> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) return false;
+  if ((await AsyncStorage.getItem(LABEL_KEY(uid)).catch(() => null)) === 'yes') return true;
+  return new Promise<boolean>((resolve) => {
+    showAlert('사진 전송 동의', labelConsentText(), [
+      { text: '동의하지 않음', style: 'cancel', onPress: () => resolve(false) },
+      { text: '동의', onPress: () => { AsyncStorage.setItem(LABEL_KEY(uid), 'yes').catch(() => {}); resolve(true); } },
+    ]);
+  });
+}
+
+let labelOn: boolean | null = null;
+/** 영양성분표 읽기가 켜져 있나 — 앱을 켠 동안 한 번만 묻는다. 못 물었으면 이번에는 꺼짐 */
+export async function labelEnabled(): Promise<boolean> {
+  if (labelOn != null) return labelOn;
+  try {
+    const res = await httpsCallable(functions, 'aiCoach', { timeout: 10_000 })({ label: {} });
+    labelOn = (res.data as { label?: { enabled?: unknown } })?.label?.enabled === true;
+    return labelOn;
+  } catch {
+    return false;
+  }
+}
+
+/** 영양성분표 사진 → 옮겨 적은 숫자. 표가 안 보이면 found: false */
+export async function readLabel(dataUrl: string): Promise<LabelRead> {
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(dataUrl);
+  if (!m) throw new Error(t('사진을 읽지 못했어요. 다른 사진으로 다시 해 주세요.'));
+  try {
+    const res = await httpsCallable(functions, 'aiCoach', { timeout: TIMEOUT_MS })({ label: { type: m[1], data: m[2] } });
+    return cleanLabel((res.data as { label?: unknown })?.label);
+  } catch (e) {
+    rethrow(e);
+  }
+}
+
 /** 이름 · 양을 고친 항목을 표로 다시 계산(AI 없음 · 한도 안 씀) */
 export async function relookupItems(items: MealEntryItem[]): Promise<PhotoResult> {
   try {
@@ -130,14 +175,8 @@ export async function lookupTextResult(names: string[]): Promise<{ items: MealEn
   }
 }
 
-/** '김치찌개, 밥 1공기 그리고 계란' → 음식 이름 줄들(쉼표 · 줄바꿈 · '와/과/랑/하고/그리고' 로 나눈다) */
-export function splitFoods(text: string): string[] {
-  return text
-    .split(/[,，、\n·+]|\s그리고\s|\s하고\s|\s및\s/)
-    .map((x) => x.trim().replace(/^(그리고|하고)\s+/, ''))
-    .filter(Boolean)
-    .slice(0, 12);
-}
+/** 적은 글을 음식 이름 줄들로 — utils/mealText.ts(화면들이 여기서 가져다 쓴다) */
+export { splitFoods } from '../utils/mealText';
 
 /** 기록 시각 'HH:MM'(기기 시각) */
 export function mealClock(m: Pick<MealRecord, 'createdAt'>): string {
@@ -230,25 +269,23 @@ export async function deleteMeal(m: MealRecord): Promise<void> {
 }
 
 /**
- * 최근 기록(서버) — 식단 탭을 열 때 기기 캐시와 맞춘다. 서버 답으로 기기 값을 덮으므로 getDocsFromServer
- * (오프라인에서 getDocs 는 빈 결과를 줘 기기 기록이 지워진다). 아직 안 올라간 기록은 남긴다:
- * 기기 대기열(pending.saves)에 있는 것 + 서버 최신보다 새 것(이번 실행의 SDK 큐). 지우기 대기(pending.dels)는 서버 답에서 뺀다(12/21).
+ * 최근 기록(서버) — 식단 탭을 열 때 기기 기록과 맞춘다. 서버 답으로 기기 값을 덮으므로 getDocsFromServer
+ * (오프라인에서 getDocs 는 빈 결과를 줘 기기 기록이 지워진다). 못 올린 저장 · 지우기와 읽는 사이 한 일은 살린다(utils/mealMerge.ts mergeMeals).
+ * local() 은 부를 때마다 '지금'의 기기 기록과 대기 표시를 준다 — 읽기 시작할 때와 답이 왔을 때 두 번 본다(12/25).
  */
 export async function syncMeals(
-  userId: string, cached: MealRecord[], limitCount = 60,
-  pendingMarks: { saves: Set<string>; dels: Set<string> } = { saves: new Set(), dels: new Set() },
+  userId: string, local: () => { meals: MealRecord[]; marks: MealMarks }, limitCount = MEAL_READ_MAX,
 ): Promise<MealRecord[] | null> {
   try {
+    const before = local();
     const q = query(collection(db, 'meals'), where('userId', '==', userId), orderBy('createdAt', 'desc'), fsLimit(limitCount));
     const snap = await getDocsFromServer(q);
-    const fresh = snap.docs
-      .map((d) => ({ id: d.id, ...(d.data() as Omit<MealRecord, 'id'>) }))
-      .filter((f) => !pendingMarks.dels.has(f.createdAt));
-    const newest = fresh[0]?.createdAt ?? '';
-    const have = new Set(fresh.map((f) => f.createdAt));
-    const pending = cached.filter((c) => c.userId === userId && !have.has(c.createdAt) && !pendingMarks.dels.has(c.createdAt)
-      && (pendingMarks.saves.has(c.createdAt) || c.createdAt > newest));
-    return [...pending, ...fresh].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+    const fresh = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MealRecord, 'id'>) }));
+    const now = local();
+    return mergeMeals(userId, fresh, before.meals, now.meals, {
+      saves: new Map([...before.marks.saves, ...now.marks.saves]),
+      dels: new Set([...before.marks.dels, ...now.marks.dels]),
+    });
   } catch {
     return null;
   }

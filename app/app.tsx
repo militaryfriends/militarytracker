@@ -15,6 +15,7 @@ import { D } from '../src/components/auth/palette';
 import { hideSplash } from '../src/components/brand/splash';
 import { PressableScale } from '../src/ui';
 import { STORE_LINKS } from '../src/config/storeLinks';
+import { codeNeedsCard } from '../src/utils/waitlistOffer';
 import { t } from '../src/i18n';
 
 type Os = 'ios' | 'android' | 'other';
@@ -87,7 +88,9 @@ export default function AppLinkScreen() {
                 <Text style={s.copyTxt}>{copied ? '복사했어요' : '코드 복사'}</Text>
               </PressableScale>
             ) : null}
-            <Text style={s.steps}>1. 아래에서 앱을 받아 가입해요{'\n'}2. 홈의 '초대 코드가 있나요?'를 눌러요{'\n'}3. 이 코드를 붙여 넣으면 맥스 3개월이 바로 시작돼요</Text>
+            <Text style={s.steps}>1. 아래에서 앱을 받아 가입해요{'\n'}2. 오늘 탭의 '초대 코드가 있나요?'를 눌러요{'\n'}{codeNeedsCard()
+              ? '3. 이 코드를 넣고 결제 수단을 등록하면 맥스 3개월이 무료로 시작돼요. 언제든 취소할 수 있어요'
+              : '3. 이 코드를 붙여 넣으면 맥스 3개월이 바로 시작돼요'}</Text>
           </View>
         ) : null}
 

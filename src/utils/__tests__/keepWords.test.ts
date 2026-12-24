@@ -26,7 +26,7 @@ test('끊기면 안 되는 띄어쓰기는 묶는다 — 12/24 대표 폰에서 
   // 홈 오늘의 팁: "…5세트 / × 6-10회", 마지막 줄에 "시작하세요."만
   assert.equal(
     tied('오늘은 가슴입니다. 첫 종목 벤치프레스는 5세트 × 6-10회 — 세트마다 1회쯤 여유가 남는 무게로 시작하세요.'),
-    '오늘은 가슴입니다. 첫 종목 벤치프레스는 5세트_×_6-10회_— 세트마다 1회쯤 여유가 남는 무게로_시작하세요.',
+    '오늘은 가슴입니다. 첫_종목 벤치프레스는 5세트_×_6-10회_— 세트마다 1회쯤 여유가 남는 무게로_시작하세요.',
   );
   assert.equal(tied('0세트 · 기록 보기 ›'), '0세트_· 기록 보기_›');
   assert.equal(tied('1일차 / 5일'), '1일차_/_5일');
@@ -48,12 +48,25 @@ test('짧은 글 · 조각 · 긴 끝 단어는 그대로 둔다', () => {
   assert.equal(tied('운동 시작'), '운동 시작');
   assert.equal(tied('저장하지 않고 나가기'), '저장하지 않고 나가기');
   // 다른 글자와 이어지는 조각은 끝 단어를 묶지 않는다
-  assert.equal(tied('오늘 한 운동을 다시 한 번', false), '오늘 한 운동을 다시 한 번');
-  assert.equal(tied('오늘 한 운동을 다시 한 번'), '오늘 한 운동을 다시_한_번');
+  assert.equal(tied('저녁에 가볍게 걷기 해요', false), '저녁에 가볍게 걷기 해요');
+  assert.equal(tied('저녁에 가볍게 걷기 해요'), '저녁에 가볍게 걷기_해요');
+  assert.equal(tied('오늘 한 운동을 다시 한 번'), '오늘 한_운동을 다시_한_번');
   // 끝 단어가 길면(7자 이상) 혼자 남아도 어색하지 않다
   assert.equal(tied('이 종목은 아직 기록이 없어 처음부터 시작하겠습니다.'), '이 종목은 아직 기록이 없어 처음부터 시작하겠습니다.');
   assert.equal(tied('Start with a weight that leaves room.'), 'Start with a weight that leaves_room.');
   assert.equal(tieWords('MILITARY'), 'MILITARY');
+});
+
+test('세는 말 · 부정 · "할 수 있다"는 갈라지지 않는다 — 시작 화면 코치 말풍선이 "한 / 단계"로 끊겼다(12/25)', () => {
+  assert.equal(
+    tied('지난 3번 모두 목표 10회를 채우셨어요. 다음엔 가장 작은 원판으로 한 단계만 올려 보세요.'),
+    '지난 3번 모두 목표 10회를 채우셨어요. 다음엔 가장 작은 원판으로 한_단계만 올려_보세요.',
+  );
+  assert.equal(tied('두 번 세 번 반복해도 안 돼요', false), '두_번 세_번 반복해도 안_돼요');
+  assert.equal(tied('목표 몸을 미리 볼 수 있어요. 언제든 바꿀 수 없는 것만', false), '목표 몸을 미리 볼_수 있어요. 언제든 바꿀_수 없는 것만');
+  // 낱말 속의 같은 글자는 건드리지 않는다
+  assert.equal(tied('보안 설정을 연 한국 스토어', false), '보안 설정을 연 한국 스토어');
+  assert.equal(tied('이두 운동과 제안 받기', false), '이두 운동과 제안 받기');
 });
 
 test('글자 부품이 줄바꿈 규칙을 웹 · 네이티브 둘 다에 쓴다', async () => {
@@ -62,4 +75,18 @@ test('글자 부품이 줄바꿈 규칙을 웹 · 네이티브 둘 다에 쓴다
   assert.match(src, /const tied = tieWords\(s, whole\);\s*return Platform\.OS === 'web' \? tied : glue\(tied\);/);
   // 배열 조각에는 끝 단어 묶기를 하지 않는다(map 의 둘째 인자 = 번호가 whole 로 들어가면 안 된다)
   assert.match(src, /c\.map\(\(x\) => fix\(x, false\)\)/);
+});
+
+test("따옴표로 부른 버튼 이름은 줄이 안 갈린다 — \"아래 '내 몸 / 맞추기'를 눌러\"(12/24)", () => {
+  assert.ok(tied("3D 몸이 내 몸과 다르면 아래 '내 몸 맞추기'를 눌러 고쳐요.").includes("'내_몸_맞추기'를"));
+  assert.ok(tied("운동 탭 아래쪽 '루틴 바꾸기'에서 다시 구성해 주세요.").includes("'루틴_바꾸기'에서"));
+  // 긴 인용(13자 이상) · 한글 없는 것 · 한 단어는 그대로
+  assert.ok(tied("'새로 구성하지 못해 지금 식단을 그대로 뒀어요' 라고 떠요").includes("'새로 구성하지"));
+  assert.equal(tieWords("it's a 'big deal' here", false), "it's a 'big deal' here");
+  assert.equal(tieWords("'편집'을 눌러요", false), "'편집'을 눌러요");
+});
+
+test('좁은 칸의 짧은 글(Text loose)은 끝 단어를 묶지 않는다 — 묶음이 칸보다 길면 안드로이드가 단어 안을 자른다', () => {
+  assert.equal(tied('40분 안에 · 팔꿈치, 고관절 피해서', false), '40분 안에_· 팔꿈치, 고관절 피해서');
+  assert.equal(tied('40 min · Easy on knee', false), '40 min_· Easy on knee');
 });

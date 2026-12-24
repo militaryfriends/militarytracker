@@ -1,32 +1,38 @@
 /**
  * 로그아웃 첫 화면 — 기능 슬라이드 6장 + 아래 고정 시작 버튼(12/16, 필라이즈 벤치마크 1절).
  *  · 처음 켠 기기는 인트로(app/intro.tsx)가 먼저 한 번, 그 뒤로(로그아웃 · 다시 켬)는 이 화면이 첫 화면.
- *  · 슬라이드 그림은 실제 화면을 줄인 예시(숫자는 '예시' 표시) — 1장만 진짜 3D 몸이 바뀐다.
+ *  · 슬라이드 그림은 실제 화면을 줄인 예시(숫자는 '예시' 표시) — 1장은 진짜 3D 몸이 바뀌고 3장은 진짜 자세 영상이 돈다.
+ *    빈 상자에 재생 · 카메라 그림만 두지 않는다 — 못 불러온 그림으로 읽힌다(12/25 대표 "영상이 재생 안됨").
  *  · 4초마다 저절로 넘어가고, 손으로 넘기면 멈춘다. 동작 줄이기면 저절로 안 넘긴다.
  *  · 인트로에서 넘어오면(?from=intro) 이어지는 장면 — 인트로는 고른 몸으로 다가간 채 끝나고, 슬라이드 1장은 그 장면(같은 사진 ·
  *    같은 자리 · 같은 크기, src/components/intro/endScene.tsx)을 그대로 뒤에 깔고 글자 → 아래 버튼만 올라온다(ENTER_MS).
  *    사람은 바뀌지 않는다(12/17 대표 '그 사람 그대로'). 장을 넘기면 사진도 장과 함께 밀려 나간다. 폭이 넓은 화면(태블릿 · 웹)은 예전처럼 3D.
+ *    사진 아래쪽(발)은 바탕으로 풀어 준다 — 장 점과 안내 칩이 다리 · 발 위에 겹쳐 보였다(12/25 가상 폰 녹화).
+ *    위쪽 머리가 설명 글에 닿는 폰(위 여백이 큰 아이폰 · 세로가 짧은 폰)에서는 닿는 만큼 사진을 내린다.
  *  · 아래: 사실만 적은 칩 · [Apple로 계속하기] [Google로 계속하기](1.1.3 빌드부터 · 설정이 있을 때만) · 이메일로 시작하기 ·
  *    이미 계정이 있어요 · 가입 없이 둘러보기(애플 5.1.1(v)).
  * 테마와 상관없이 항상 다크. 스플래시를 이어받는다(첫 화면이면 여기서 걷는다).
  */
-import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Platform, Pressable, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { Easing, useAnimatedScrollHandler, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { Text } from '../src/components/Text';
 import { D } from '../src/components/auth/palette';
 import { hideSplash } from '../src/components/brand/splash';
 import { AvatarView } from '../src/components/body/AvatarView';
+import ExerciseMedia from '../src/components/ExerciseMedia';
 import { SocialButtons, useSocialSupport } from '../src/components/auth/SocialButtons';
 import { FONT, PressableScale, haptic } from '../src/ui';
 import { LANG_NAME, t, useLang } from '../src/i18n';
 import { useIntroStore } from '../src/stores/introStore';
-import { IntroEndScene } from '../src/components/intro/endScene';
+import { IntroEndScene, headTopY } from '../src/components/intro/endScene';
 import { introVersion } from '../src/components/intro/timeline';
+import { phaseNutrition } from '../src/utils/projection';
 
 type Slide = { title: string; sub: string; art: (w: number, h: number) => React.ReactNode };
 
@@ -35,11 +41,27 @@ const AUTO_MS = 4000;
 const ENTER_MS = 1000;
 /** 이어 들어왔을 때 저절로 넘기기를 늦게 시작한다 — 고른 몸을 잠깐 더 보여 준다(첫 넘김 ≈ 5.5초) */
 const FIRST_HOLD_MS = 500;
+/** 이어 받은 사진이 물러나는 폭(10%)과 그 기준 높이(발) */
+const BACK = 0.1;
+const FOOT = 0.84;
+/** 1장 사진이 바탕으로 풀리는 높이 — 점 줄 바로 위에서 다 가려진다. 낮은 폰은 보이는 몸의 1/3 남짓만 */
+const FADE_H = 130;
+/** 설명 글과 머리 사이 */
+const HEAD_GAP = 8;
 
 /** 0~1 사이 구간 a~b 를 0~1 로 */
 function seg(v: number, a: number, b: number): number {
   'worklet';
   return Math.min(1, Math.max(0, (v - a) / (b - a)));
+}
+
+/**
+ * 그림을 그려 두는 장 — 지금 장과 양옆. 끝 장과 첫 장도 이웃으로 친다: 끝에서 처음으로 돌아갈 때
+ * 넘어가기도 전에 끝 장의 카드가 먼저 사라졌다(12/25 녹화). 첫 장의 3D 몸도 미리 그려 둔다
+ */
+function beside(i: number, page: number, total: number): boolean {
+  const d = Math.abs(i - page);
+  return Math.min(d, total - d) <= 1;
 }
 
 export default function WelcomeScreen() {
@@ -48,14 +70,19 @@ export default function WelcomeScreen() {
   const lang = useLang();
   const reduce = useReducedMotion();
   const { width: winW, height: winH } = useWindowDimensions();
-  const W = Math.min(winW || 390, 520);
+  // 웹은 폭을 모른 채(390) 미리 그려 둔 HTML 에 이어 붙는다. 붙는 순간 폭이 다르면 리액트가 고치지 않아 390 폭이 그대로 남는다 — 붙은 다음 진짜 폭으로(12/25)
+  const [joined, setJoined] = useState(Platform.OS !== 'web');
+  useEffect(() => { setJoined(true); }, []);
+  const W = Math.min((joined && winW) || 390, 520);
   const artW = Math.min(W - 48, 340);
   const sup = useSocialSupport();
   const social = !!sup && (sup.apple || sup.google);
   const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
   // 가로 넘김 안의 장은 높이가 저절로 늘지 않는다 — 넘김 칸 높이를 재서 장마다 준다(그림이 가운데에 오게)
-  const [pagerH, setPagerH] = useState(0);
+  const [pager, setPager] = useState({ y: 0, h: 0 });
+  // 1장 글(제목 · 설명)이 끝나는 자리 — 넘김 칸 안에서
+  const [textH, setTextH] = useState(0);
   const paused = useRef(!!reduce);
   const ref = useRef<ScrollViewInstance>(null);
   // 인트로에서 이어 들어왔는지 — 들어오는 장면(enter 0 → 1)
@@ -72,7 +99,15 @@ export default function WelcomeScreen() {
   const onScroll = useAnimatedScrollHandler((e) => { scrollX.value = e.contentOffset.x; });
   const sScene = useAnimatedStyle(() => ({ transform: [{ translateX: -scrollX.value }] }));
   // 이어 받은 뒤 사진이 발을 기준으로 조금(10%) 물러난다 — 위쪽 제목 · 설명이 사진 속 '2027' 숫자와 겹치지 않게
-  const sBack = useAnimatedStyle(() => ({ transform: [{ scale: 1 - 0.1 * seg(enter.value, 0, 1) }] }));
+  const pagerEnd = pager.y + pager.h; // = 점 줄 윗선
+  const textEnd = pager.y + textH;
+  const head = photo && size && textH ? FOOT * size.h - (FOOT * size.h - headTopY(size.h, insets.bottom, ver, !!reduce)) * (1 - BACK) : 0;
+  const down = head ? Math.max(0, Math.round(textEnd + HEAD_GAP - head)) : 0;
+  const fadeH = Math.round(Math.min(FADE_H, Math.max(60, (pagerEnd - textEnd) * 0.35)));
+  const sBack = useAnimatedStyle(() => {
+    const p = seg(enter.value, 0, 1);
+    return { transform: [{ translateY: down * p }, { scale: 1 - BACK * p }] };
+  });
   const [autoOn, setAutoOn] = useState(!fromIntro);
   useEffect(() => {
     if (!fromIntro) return;
@@ -81,6 +116,8 @@ export default function WelcomeScreen() {
     return () => clearTimeout(tm);
   }, [fromIntro, enter]);
   const sTop = useAnimatedStyle(() => ({ opacity: seg(enter.value, 0.1, 0.6) }));
+  // 버튼이 올라올 때 같이 — 이어 받은 첫 순간은 인트로 마지막 장면 그대로다
+  const sFade = useAnimatedStyle(() => ({ opacity: seg(enter.value, 0.2, 0.8) }));
   const sBottom = useAnimatedStyle(() => {
     const p = seg(enter.value, 0.4, 1);
     return { opacity: p, transform: [{ translateY: 14 * (1 - p) }] };
@@ -89,15 +126,17 @@ export default function WelcomeScreen() {
   const slides: Slide[] = [
     { title: '지금 몸에서 목표 몸까지\n3D로 미리 봐요', sub: '키 · 체중 · 허리로 계산한 내 몸이 그대로 그려져요.', art: (w, h) => (photo ? null : <ArtBody w={w} h={h} />) },
     { title: '칼로리 · 단백질은\n근거 있는 식으로 계산해요', sub: '어떤 식과 연구를 썼는지 앱 안에서 볼 수 있어요.', art: (w) => <ArtProject w={w} /> },
-    { title: '종목마다 자세 영상,\n세트는 한 번에 기록', sub: '지금 할 세트만 보고 따라 하면 돼요.', art: (w) => <ArtSession w={w} /> },
+    { title: '종목마다 자세 영상,\n세트는 한 번에 기록', sub: '지금 할 세트만 보고 따라 하면 돼요.', art: (w, h) => <ArtSession w={w} h={h} /> },
     { title: '내 기록을 읽고\n답하는 AI 코치', sub: '운동 · 체중 · 식단 기록을 보고 다음 할 일을 알려 줘요.', art: (w) => <ArtCoach w={w} /> },
-    { title: '찍으면 칼로리를\n추정해 기록해요', sub: '음식과 양을 확인하면 범위로 기록돼요.', art: (w) => <ArtMeal w={w} /> },
+    // 글로 적기는 누구나 무료, 사진은 맥스만 — 누구나 쓰는 쪽을 보여 준다(12/25)
+    { title: '먹은 걸 적으면\n칼로리를 계산해요', sub: "'김치찌개, 계란 2개'처럼 편하게 적어 주세요.", art: (w) => <ArtMeal w={w} /> },
     // 건강 앱 연동은 앱에만 있다
     ...(Platform.OS === 'web' ? [] : [{ title: '워치 · 체중계 기록도\n알아서 가져와요', sub: Platform.OS === 'ios' ? 'Apple 건강에 쌓인 기록을 읽어요.' : 'Health Connect에 쌓인 기록을 읽어요.', art: (w: number) => <ArtHealth w={w} /> }]),
   ];
 
-  // 저절로 넘기기 — 손으로 넘기면 멈춘다
-  useEffect(() => {
+  // 저절로 넘기기 — 손으로 넘기면 멈춘다. 가입 · 로그인 · 언어 화면에 가려져 있는 동안에도 멈춘다:
+  // 돌아왔을 때 보던 장이 그대로 있고, 가려진 채 새로 생긴 영상 칸이 까맣게 남지 않는다(12/25 가상 폰)
+  useFocusEffect(useCallback(() => {
     if (reduce || !autoOn) return;
     const id = setInterval(() => {
       if (paused.current) return;
@@ -108,7 +147,7 @@ export default function WelcomeScreen() {
       });
     }, AUTO_MS);
     return () => clearInterval(id);
-  }, [reduce, autoOn, W, slides.length]);
+  }, [reduce, autoOn, W, slides.length]));
 
   const onEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const p = Math.round(e.nativeEvent.contentOffset.x / W);
@@ -135,9 +174,15 @@ export default function WelcomeScreen() {
       {/* 인트로가 끝난 장면 — 같은 사진을 같은 자리에. 1장과 함께 밀려 나간다 */}
       {photo && introSex && size ? (
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, sScene]}>
-          <Animated.View style={[StyleSheet.absoluteFill, { transformOrigin: `${introSex === 'female' ? '100%' : '0%'} 84%` }, sBack]}>
+          <Animated.View style={[StyleSheet.absoluteFill, { transformOrigin: `${introSex === 'female' ? '100%' : '0%'} ${FOOT * 100}%` }, sBack]}>
             <IntroEndScene sex={introSex} ver={ver} w={size.w} h={size.h} bottomInset={insets.bottom} reduce={!!reduce} />
           </Animated.View>
+          {pager.h ? (
+            <Animated.View style={[s.sceneFade, { top: pagerEnd - fadeH }, sFade]}>
+              <LinearGradient colors={[`${D.bg}00`, `${D.bg}99`, D.bg]} locations={[0, 0.6, 1]} style={{ height: fadeH }} />
+              <View style={{ flex: 1, backgroundColor: D.bg }} />
+            </Animated.View>
+          ) : null}
         </Animated.View>
       ) : null}
       <Animated.View style={[s.top, sTop]}>
@@ -160,16 +205,19 @@ export default function WelcomeScreen() {
         onScrollBeginDrag={() => { paused.current = true; }}
         onMomentumScrollEnd={onEnd}
         style={s.pager}
-        onLayout={(e) => setPagerH(e.nativeEvent.layout.height)}
+        onLayout={(e) => {
+          const { y, height: h } = e.nativeEvent.layout;
+          setPager((p) => (p.y === y && p.h === h ? p : { y, h }));
+        }}
         contentContainerStyle={{ alignItems: 'stretch' }}
       >
         {slides.map((sl, i) => (
-          <View key={i} style={[s.slide, { width: W }, pagerH ? { height: pagerH } : null]}>
-            <Rise enter={enter} on={i === 0}>
-              <Text style={s.title} accessibilityRole="header">{sl.title}</Text>
-              <Text style={s.sub}>{sl.sub}</Text>
+          <View key={i} style={[s.slide, { width: W }, pager.h ? { height: pager.h } : null]}>
+            <Rise enter={enter} on={i === 0} onLayout={i ? undefined : (e) => setTextH(e.nativeEvent.layout.y + e.nativeEvent.layout.height)}>
+              <Text style={[s.title, W < 340 && s.titleSmall]} maxFontSizeMultiplier={1.2} accessibilityRole="header">{sl.title}</Text>
+              <Text style={s.sub} maxFontSizeMultiplier={1.3}>{sl.sub}</Text>
             </Rise>
-            <View style={s.artBox}>{Math.abs(i - page) <= 1 ? sl.art(artW, Math.max(200, pagerH - 140)) : null}</View>
+            <ArtBox>{(h) => (beside(i, page, slides.length) ? sl.art(artW, h) : null)}</ArtBox>
           </View>
         ))}
       </Animated.ScrollView>
@@ -181,7 +229,7 @@ export default function WelcomeScreen() {
       <Animated.View style={[s.bottom, { paddingBottom: insets.bottom + 12 }, sBottom]}>
         <View style={s.chip}>
           <Ionicons name="checkmark-circle" size={14} color={D.mid} />
-          <Text style={s.chipTxt}>운동 · 체중 기록은 무료예요</Text>
+          <Text style={s.chipTxt}>운동 · 식단 · 체중 기록은 무료예요</Text>
         </View>
         <SocialButtons sup={sup} onBusy={setBusy} />
         <PressableScale style={[s.email, social ? s.emailGhost : s.emailMain]} onPress={() => go('/auth/signup')} disabled={busy}
@@ -203,14 +251,29 @@ export default function WelcomeScreen() {
   );
 }
 
+/**
+ * 그림 자리 — 글 아래에 실제로 남은 높이를 재서 그 안에 그린다. 그래도 넘치면(제목이 세 줄인 언어 · 작은 폰 · 큰 글자) 통째로 줄인다.
+ * 글 높이를 어림잡았더니 320 폭 영어 · 일본어 · 중국어에서 그림이 설명 글을 덮었다(12/25)
+ */
+function ArtBox({ children }: { children: (h: number) => React.ReactNode }) {
+  const [room, setRoom] = useState(0);
+  const [need, setNeed] = useState(0);
+  const scale = room > 0 && need > room ? room / need : 1;
+  return (
+    <View style={s.artBox} onLayout={(e) => setRoom(Math.max(0, e.nativeEvent.layout.height - 24))}>
+      {room > 0 ? <View style={scale < 1 && { transform: [{ scale }] }} onLayout={(e) => setNeed(e.nativeEvent.layout.height)}>{children(room)}</View> : null}
+    </View>
+  );
+}
+
 /** 첫 장 글자 — 인트로에서 넘어오면 몸이 물러난 뒤 올라온다 */
-function Rise({ enter, on, children }: { enter: SharedValue<number>; on: boolean; children: React.ReactNode }) {
+function Rise({ enter, on, onLayout, children }: { enter: SharedValue<number>; on: boolean; onLayout?: (e: LayoutChangeEvent) => void; children: React.ReactNode }) {
   const st = useAnimatedStyle(() => {
     if (!on) return {};
     const p = seg(enter.value, 0.15, 0.7);
     return { opacity: p, transform: [{ translateY: 16 * (1 - p) }] };
   });
-  return <Animated.View style={st}>{children}</Animated.View>;
+  return <Animated.View style={st} onLayout={onLayout}>{children}</Animated.View>;
 }
 
 // ─── 슬라이드 그림 — 실제 화면을 줄인 예시 ──────────────────────────────
@@ -231,11 +294,11 @@ function ArtBody({ w, h }: { w: number; h: number }) {
   const reduce = useReducedMotion();
   // 인트로에서 고른 몸(있으면). 안 골랐으면 남성
   const sex = useIntroStore((st) => st.sex) ?? 'male';
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     if (reduce) return;
     const id = setInterval(() => setTo((v) => !v), 2400);
     return () => clearInterval(id);
-  }, [reduce]);
+  }, [reduce]));
   const aw = Math.max(110, Math.min(210, Math.round(w * 0.62), Math.floor((h - 50) / 1.5)));
   return (
     <View style={{ width: w, alignItems: 'center' }}>
@@ -253,26 +316,55 @@ function ArtBody({ w, h }: { w: number; h: number }) {
   );
 }
 
+/**
+ * 2장 — 하루 목표와 그 숫자가 나온 길. 식단 탭의 목표 카드와 같은 계산(phaseNutrition)이다. 숫자를 손으로 적지 않는다: 예전 예시(2,150kcal · 130g · 주 -0.4kg)는
+ * 앱에서 한꺼번에 나올 수 없는 조합이었다(12/25). 6장의 체중(72.4kg)과 같은 사람이다.
+ */
+const EX = { sex: 'male', age: 30, heightCm: 175, weightKg: 72.4, days: 4, level: 2 } as const;
+const EX_N = phaseNutrition('cut', EX);
+/** 주에 줄어드는 체중 — 하루 모자란 열량으로 거꾸로 셈한다(1kg = 7,700kcal) */
+const EX_WEEK = (((EX_N.tdee - EX_N.kcal) * 7) / 7700).toFixed(1);
+
 function ArtProject({ w }: { w: number }) {
+  const rows: [string, string][] = [
+    [t('유지 칼로리'), t('{n}kcal', { n: EX_N.tdee.toLocaleString() })],
+    [t('감량 조정 · 주 -{v}kg', { v: EX_WEEK }), t('{n}kcal', { n: `−${(EX_N.tdee - EX_N.kcal).toLocaleString()}` })],
+    [t('단백질'), t('체중 {w}kg × {g}g', { w: EX.weightKg, g: Math.round(EX_N.proteinG / EX.weightKg) })],
+  ];
   return (
     <Frame w={w}>
-      <View style={s.rowBetween}><Text style={s.cardLabel}>하루 목표</Text><Example /></View>
+      <View style={s.rowBetween}><Text style={s.cardTitle}>하루 목표</Text><Example /></View>
       <View style={s.bigRow}>
-        <View><Text noTr style={s.big}>2,150</Text><Text style={s.unit}>kcal</Text></View>
-        <View><Text noTr style={s.big}>130</Text><Text style={s.unit}>단백질 g</Text></View>
+        <View><Text noTr style={s.big}>{EX_N.kcal.toLocaleString()}</Text><Text style={s.unit}>kcal</Text></View>
+        <View><Text noTr style={s.big}>{EX_N.proteinG}</Text><Text style={s.unit}>단백질 g</Text></View>
       </View>
-      <View style={s.bar}><View style={[s.barFill, { width: '62%' }]} /></View>
-      <Text style={s.small}>감량 단계 · 주 -0.4kg 속도</Text>
-      <View style={s.srcChip}><Ionicons name="document-text-outline" size={13} color={D.mid} /><Text style={s.srcTxt}>계산 근거</Text></View>
+      <View style={s.why}>
+        {rows.map(([k, v]) => (
+          <View key={k} style={s.rowBetween}>
+            <Text noTr style={s.mealName}>{k}</Text>
+            <Text noTr style={s.mealVal}>{v}</Text>
+          </View>
+        ))}
+      </View>
     </Frame>
   );
 }
 
-function ArtSession({ w }: { w: number }) {
-  const sets = [{ n: 1, done: true }, { n: 2, done: true }, { n: 3, now: true }, { n: 4 }];
+/**
+ * 3장 — 벤치프레스 자세 영상과 지금 할 세트. 클립이 정사각형이라 칸이 낮으면 위아래가 잘린다:
+ * 사람과 바가 다 보이는 높이(폭의 0.7)를 먼저 지키고, 남는 높이만큼만 세트 줄을 둔다(작은 폰은 지금 할 세트 하나).
+ */
+function ArtSession({ w, h }: { w: number; h: number }) {
+  const reduce = useReducedMotion();
+  const inner = w - 34; // 테두리 1 + 여백 16, 양쪽
+  const rest = (n: number) => 66 + 46 * n; // 영상 말고 차지하는 높이 — 이름 줄 22 + 세트 줄 36씩 + 사이 10씩
+  const n = [4, 3, 2].find((k) => h - rest(k) >= inner * 0.7) ?? 1;
+  const vh = Math.round(Math.min(inner, Math.max(120, h - rest(n))));
+  const all = [{ n: 1, done: true }, { n: 2, done: true }, { n: 3, now: true }, { n: 4 }];
+  const sets = n === 4 ? all : all.slice(3 - n, 3);
   return (
     <Frame w={w}>
-      <View style={s.video}><Ionicons name="play" size={28} color="rgba(255,255,255,0.85)" /></View>
+      <ExerciseMedia exId="bench" autoPlay={!reduce} dim={0} rounded={16} style={{ height: vh }} />
       <View style={s.rowBetween}><Text style={s.cardTitle}>벤치프레스</Text><Example /></View>
       {sets.map((x) => (
         <View key={x.n} style={[s.setRow, x.now && s.setNow]}>
@@ -291,20 +383,42 @@ function ArtCoach({ w }: { w: number }) {
       <View style={s.rowBetween}><Text style={s.cardTitle}>코치</Text><Example /></View>
       <View style={[s.bubble, s.me]}><Text style={s.meTxt}>벤치 무게 언제 올려요?</Text></View>
       <View style={[s.bubble, s.coach]}>
-        <Text style={s.coachTxt}>지난 3번 모두 목표 10회를 채우셨어요. 다음엔 가장 작은 단위로 한 단계 올려 보세요.</Text>
+        <Text style={s.coachTxt}>지난 3번 모두 목표 10회를 채우셨어요. 다음엔 가장 작은 원판으로 한 단계만 올려 보세요.</Text>
       </View>
       <View style={[s.bubble, s.me]}><Text style={s.meTxt}>오늘 저녁은 뭐 먹을까요?</Text></View>
     </Frame>
   );
 }
 
+/** 5장 — '김치찌개, 계란 2개'를 적으면 서버 식품표가 실제로 돌려주는 값(12/25 확인). 손으로 고치지 않는다 */
+const MEAL = [{ name: '김치찌개', kcal: 240, p: 18 }, { name: '계란 2개', kcal: 145, p: 14 }];
+
 function ArtMeal({ w }: { w: number }) {
+  const kcal = MEAL.reduce((a, x) => a + x.kcal, 0);
+  const p = MEAL.reduce((a, x) => a + x.p, 0);
+  // 숫자만 크게 — '약'과 'kcal'은 작게(언어마다 앞뒤 글자가 달라 번역한 틀을 나눠 쓴다)
+  const [before, after] = t('약 {n}kcal', { n: '|' }).split('|');
   return (
     <Frame w={w}>
-      <View style={s.photo}><Ionicons name="camera-outline" size={30} color={D.muted} /></View>
-      <View style={s.rowBetween}><Text style={s.cardTitle}>제육덮밥 1인분</Text><View style={s.est}><Text style={s.estTxt}>추정</Text></View></View>
-      <Text noTr style={s.mealKcal}>750~900 kcal</Text>
-      <Text style={s.small}>양을 고치면 숫자도 다시 계산해요</Text>
+      <View style={s.rowBetween}><Text style={s.cardTitle}>식단</Text><Example /></View>
+      {/* 식단 탭의 적는 칸과 같은 모양(MealLog) */}
+      <View style={s.mealIn}>
+        <View style={s.mealBox}><Text style={s.mealTyped} numberOfLines={1}>김치찌개, 계란 2개</Text></View>
+        <View style={s.mealSend}><Ionicons name="arrow-up" size={18} color={D.bg} /></View>
+      </View>
+      {MEAL.map((x) => (
+        <View key={x.name} style={s.rowBetween}>
+          <Text style={s.mealName}>{x.name}</Text>
+          <Text style={s.mealVal}>{t('{n}kcal', { n: x.kcal })}</Text>
+        </View>
+      ))}
+      <View style={s.mealSum}>
+        <View style={s.rowBetween}>
+          <Text noTr style={s.mealAbout}>{before}<Text noTr style={s.mealKcal}>{kcal}</Text>{after}</Text>
+          <View style={s.est}><Text style={s.estTxt}>추정</Text></View>
+        </View>
+        <Text style={s.small}>{t('단백질 {p}g', { p })}</Text>
+      </View>
     </Frame>
   );
 }
@@ -322,7 +436,7 @@ function ArtHealth({ w }: { w: number }) {
       {rows.map((r) => (
         <View key={r.k} style={s.hRow}>
           <Ionicons name={r.icon} size={18} color={D.mid} />
-          <Text style={s.hKey}>{r.k}</Text>
+          <Text style={s.hKey} numberOfLines={1}>{r.k}</Text>
           <Text style={s.hVal}>{r.v}</Text>
         </View>
       ))}
@@ -332,6 +446,7 @@ function ArtHealth({ w }: { w: number }) {
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: D.bg },
+  sceneFade: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   top: { height: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 22 },
   brand: { fontSize: 11, letterSpacing: 3, color: D.muted, fontWeight: '700' },
   langBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(244,244,245,0.18)' },
@@ -339,6 +454,8 @@ const s = StyleSheet.create({
   pager: { flex: 1 },
   slide: { paddingHorizontal: 24, paddingTop: 18 },
   title: { fontSize: 27, lineHeight: 35, fontWeight: '800', color: D.ink, letterSpacing: -0.4 },
+  // 320 폭 — 큰 제목은 '근거 있는 / 식으로 계산해요'처럼 한 줄 더 꺾인다
+  titleSmall: { fontSize: 22, lineHeight: 29 },
   sub: { marginTop: 10, fontSize: 14, lineHeight: 20, color: D.muted },
   artBox: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 12 },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, paddingVertical: 8 },
@@ -351,25 +468,20 @@ const s = StyleSheet.create({
   emailMain: { backgroundColor: D.ink },
   emailGhost: { borderWidth: 1, borderColor: D.line2 },
   emailTxt: { fontSize: 16, fontWeight: '700' },
-  links: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 },
-  linkBtn: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 4 },
-  linkTxt: { color: D.mid, fontSize: 13, fontWeight: '600' },
+  links: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8 },
+  linkBtn: { minHeight: 40, flexShrink: 1, justifyContent: 'center' },
+  linkTxt: { color: D.mid, fontSize: 13, fontWeight: '600', textAlign: 'center' },
   sep: { color: D.line2, fontSize: 12 },
   frame: { backgroundColor: D.panel, borderRadius: 24, borderWidth: 1, borderColor: D.line, padding: 16, gap: 10 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   example: { paddingHorizontal: 8, height: 22, borderRadius: 11, borderWidth: 1, borderColor: D.line2, justifyContent: 'center' },
   exampleTxt: { fontSize: 11, color: D.muted, fontWeight: '700' },
-  cardLabel: { fontSize: 13, color: D.muted, fontWeight: '600' },
   cardTitle: { fontSize: 16, color: D.ink, fontWeight: '700' },
   bigRow: { flexDirection: 'row', gap: 28 },
   big: { fontFamily: FONT.num, fontSize: 40, lineHeight: 44, color: D.ink },
   unit: { fontSize: 12, color: D.muted },
-  bar: { height: 8, borderRadius: 4, backgroundColor: D.panel3, overflow: 'hidden' },
-  barFill: { height: 8, borderRadius: 4, backgroundColor: D.red },
+  why: { marginTop: 2, borderTopWidth: 1, borderTopColor: D.line, paddingTop: 12, gap: 8 },
   small: { fontSize: 12.5, color: D.muted },
-  srcChip: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, height: 28, borderRadius: 14, backgroundColor: D.panel2 },
-  srcTxt: { fontSize: 12.5, color: D.mid, fontWeight: '600' },
-  video: { height: 110, borderRadius: 16, backgroundColor: '#1d1d22', alignItems: 'center', justifyContent: 'center' },
   setRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 36, paddingHorizontal: 12, borderRadius: 12, backgroundColor: D.panel2 },
   setNow: { backgroundColor: D.red },
   setTxt: { fontSize: 13.5, color: D.mid, fontWeight: '600' },
@@ -378,12 +490,20 @@ const s = StyleSheet.create({
   coach: { alignSelf: 'flex-start', backgroundColor: D.panel2, borderBottomLeftRadius: 4, borderWidth: 1, borderColor: D.line },
   meTxt: { fontSize: 13.5, color: D.ink },
   coachTxt: { fontSize: 13.5, color: D.ink, lineHeight: 19 },
-  photo: { height: 120, borderRadius: 16, backgroundColor: D.panel2, alignItems: 'center', justifyContent: 'center' },
+  mealIn: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  mealBox: { flex: 1, minWidth: 0, height: 44, borderRadius: 16, paddingHorizontal: 14, justifyContent: 'center', backgroundColor: D.panel2, borderWidth: 1, borderColor: D.line },
+  mealTyped: { fontSize: 15, color: D.ink },
+  mealSend: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: D.ink },
+  mealName: { flexShrink: 1, fontSize: 14, color: D.mid },
+  mealVal: { fontSize: 14, color: D.mid, fontWeight: '600' },
+  mealSum: { borderTopWidth: 1, borderTopColor: D.line, paddingTop: 10, gap: 2 },
   est: { paddingHorizontal: 8, height: 22, borderRadius: 11, backgroundColor: D.redSoft, justifyContent: 'center' },
   estTxt: { fontSize: 11, color: D.redText, fontWeight: '700' },
+  mealAbout: { fontSize: 15, fontWeight: '600', color: D.mid },
   mealKcal: { fontFamily: FONT.num, fontSize: 34, lineHeight: 38, color: D.ink },
   hRow: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 40, borderBottomWidth: 1, borderBottomColor: D.line },
-  hKey: { fontSize: 14, color: D.muted, width: 44 },
+  // 이름은 왼쪽 · 값은 오른쪽(다른 카드와 같게) — 이름 칸 폭을 정해 두면 영어 'Workout'이 두 줄로 쪼개졌다(12/25 가상 폰)
+  hKey: { flex: 1, fontSize: 14, color: D.muted },
   hVal: { fontSize: 14.5, color: D.ink, fontWeight: '600' },
   bodyTags: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6 },
   bodyTag: { fontSize: 13, color: D.muted, fontWeight: '600' },

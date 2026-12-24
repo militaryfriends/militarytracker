@@ -1,5 +1,6 @@
 import { avatar3DError, avatar3DTiming } from '../../src/components/body/avatar3d/Avatar3D';
-import { ScreenTip } from '../../src/components/CoachMarks';
+import { ScreenTip } from '../../src/components/ScreenTip';
+import { useGuideScroll, useGuideSpots } from '../../src/stores/guideStore';
 import { videoTiming } from '../../src/components/ExerciseMedia';
 import { RemeasureNote } from '../../src/components/body/RemeasureNote';
 import { useEffect, useRef, useState } from 'react';
@@ -27,7 +28,7 @@ import type { WeightRecord } from '../../src/types';
 import { saveProfile } from '../../src/services/authService';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { calcBodyStats, effectiveWeight, validateField, weightJump } from '../../src/utils/body';
-import { weekDates, weekStreak, setsByPart, weakestPart, totalSets, totalVolume, currentStreakDays, fmtDuration, fmtVolume } from '../../src/utils/stats';
+import { weekDates, weekStreak, setsByPart, partToAdd, totalSets, totalVolume, currentStreakDays, fmtDuration, fmtVolume } from '../../src/utils/stats';
 import { plural, t as tx } from '../../src/i18n';
 
 export default function MyScreen() {
@@ -47,6 +48,8 @@ export default function MyScreen() {
   const [weightInput, setWeightInput] = useState('');
   // MY 맨 위 '체중 기록' 버튼 → 아래 체중 칸으로
   const scrollRef = useRef<ScrollViewInstance>(null);
+  useGuideScroll('my', scrollRef);
+  const guideSpot = useGuideSpots();
   const weightY = useRef(0);
   const weightRef = useRef<TextInputInstance>(null);
   const goWeigh = () => {
@@ -69,7 +72,10 @@ export default function MyScreen() {
   const eff = effectiveWeight(profile, weights);
   const vol = setsByPart(logs, { weekOnly: true });
   const maxVol = Math.max(4, ...PART_ORDER.map((p) => vol[p]));
-  const weakest = weakestPart(vol);
+  // 이번 주 운동을 다 마친 뒤에만 말하고, 아픈 곳이 있는 동안에는 안 한다 — 앱이 빼 준 부위를 더 하라고 했다(12/25)
+  const planDays = useAppStore((s) => s.plan?.days.length ?? 0);
+  const hurt = useAppStore((s) => s.care.pain.length > 0);
+  const weakest = hurt ? null : partToAdd(logs, planDays);
   const weekSets = totalSets(logs, { weekOnly: true });
   const weekVolume = totalVolume(logs, { weekOnly: true });
   // 주간 리포트 — 지난주 대비(10/31 피드백 6절 ⑧)
@@ -206,27 +212,27 @@ export default function MyScreen() {
         {/* 의견 · 오류 보내기는 홈 위 · 설정에 둔다(12/23) — 이 탭 위의 말풍선 버튼은 뺐다. 관리자 글자도 뺐다(아래 탭에 '관리자'가 있다) */}
         <PressableScale hitSlop={8} style={s.gear} onPress={() => router.push('/profile/settings')}
           accessibilityRole="button" accessibilityLabel={tx('설정')}>
-          <Ionicons name="settings-outline" size={22} color={colors.mid} />
+          <Ionicons name="settings-outline" size={20} color={colors.mid} />
+          <Text style={s.gearTxt}>설정</Text>
         </PressableScale>
       </View>
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView ref={scrollRef} style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        <ScreenTip k="my" text="3D 몸은 손가락으로 돌려 볼 수 있어요. 내 몸과 다르면 '맞추기'에서 고쳐요." />
+        <ScreenTip k="my" text="3D 몸이 내 몸과 다르면 아래 '내 몸 맞추기'를 눌러 고쳐요." />
         <RemeasureNote />
         <MyBodyCard onWeigh={goWeigh} />
 
-        {/* Summary */}
+        {/* 이번 주 숫자 — 한 세트라도 기록이 있을 때만. 월요일 아침마다 0 · 0kg · −100% 가 뜨던 줄(12/25 빼기 점검) */}
+        {weekSets > 0 ? (
         <View style={s.summaryRow}>
           <Summary value={`${weekSets}`} label="이번 주 세트" delta={lastSets || weekSets ? tx('지난주 {signed}', { signed: signed(weekSets - lastSets) }) : undefined} />
           <Summary value={fmtVolume(weekVolume)} label="주간 볼륨" delta={volPct != null ? tx('지난주 {signed}%', { signed: signed(volPct) }) : undefined} />
           {streakDays >= 2
             ? <Summary value={plural('{n}일', '{n} day', '{n} days', streakDays)} label="연속 기록" />
-            : weekDays > 0
-              ? <Summary value={plural('{n}일', '{n} day', '{n} days', weekDays)} label="이번 주 운동한 날" />
-              // 0일을 큰 숫자로 내세우지 않는다(U5, 12/21 7회차 B2)
-              : <Summary value={tx('시작 전')} label="이번 주 첫 운동" />}
+            : <Summary value={plural('{n}일', '{n} day', '{n} days', weekDays)} label="이번 주 운동한 날" />}
         </View>
+        ) : null}
 
         {/* 빠른 진입 */}
         <View style={s.menuRow}>
@@ -236,7 +242,7 @@ export default function MyScreen() {
           </PressableScale>
           <PressableScale style={s.menuBtn} onPress={() => router.push('/history/records')}>
             <Text style={s.menuTitle}>개인 기록</Text>
-            <Text style={s.menuSub}>종목별 최고 중량</Text>
+            <Text style={s.menuSub}>종목별 최고</Text>
           </PressableScale>
           <PressableScale style={s.menuBtn} onPress={() => router.push('/profile/edit')}>
             <Text style={s.menuTitle}>내 정보</Text>
@@ -246,11 +252,11 @@ export default function MyScreen() {
           </PressableScale>
         </View>
 
-        {/* Volume chart */}
-        <Text style={s.sectionLabel}>주간 부위별 세트 수</Text>
-        <View style={s.card}>
-          {weekSets > 0 ? (
-            <>
+        {/* 부위별 세트 수 — 기록이 생기면 나온다(빈 상자 + 안내 문장을 뺐다, 12/25) */}
+        {weekSets > 0 ? (
+          <>
+            <Text style={s.sectionLabel}>주간 부위별 세트 수</Text>
+            <View style={s.card}>
               <View style={s.barsRow}>
                 {PART_ORDER.map((p) => {
                   const val = vol[p];
@@ -263,7 +269,8 @@ export default function MyScreen() {
                       <View style={s.barTrack}>
                         <View style={[s.barFill, { height: `${heightPct}%` }, isTop && s.barFillHi]} />
                       </View>
-                      <Text style={s.barLabel}>{PART_LABEL[p]}</Text>
+                      {/* 앱에서는 좁은 칸의 'Shoulders'가 한 글자씩 꺾인다 — 한 줄로 줄여 넣는다 */}
+                      <Text style={s.barLabel} {...(Platform.OS === 'web' ? null : { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.6 })}>{PART_LABEL[p]}</Text>
                     </View>
                   );
                 })}
@@ -281,15 +288,13 @@ export default function MyScreen() {
               {avgDuration > 0 && (
                 <Text style={s.subMeta}>{tx('평균 운동 시간 {fmtDuration}', { fmtDuration: fmtDuration(avgDuration) })}</Text>
               )}
-            </>
-          ) : (
-            <Text style={s.emptyTxt}>이번 주 운동을 완료하면 부위별 볼륨이 집계됩니다.</Text>
-          )}
-        </View>
+            </View>
+          </>
+        ) : null}
 
         {/* Weight */}
         <Text style={s.sectionLabel} onLayout={(e) => { weightY.current = e.nativeEvent.layout.y; }}>체중 기록</Text>
-        <View style={s.card}>
+        <View ref={guideSpot('my-weight')} style={s.card} collapsable={false}>
           {weights.length ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.weightHistory}>
               {/* 최신이 왼쪽(첫 화면)에 오게 — reverse 하면 최신값이 화면 밖으로 밀린다 */}
@@ -359,19 +364,11 @@ export default function MyScreen() {
           <PressableScale scaleTo={PRESS_SCALE.card} style={[s.subRow, s.gapTop]} onPress={() => router.push('/subscribe')} accessibilityRole="button">
             <View style={{ flex: 1 }}>
               <Text style={s.subTitle}>무료 플랜</Text>
-              <Text style={s.subSub}>AI 개인화 · 식단 · 루틴 추천은 구독 기능입니다</Text>
+              <Text style={s.subSub}>운동 · 식단 기록은 무료, AI 추천은 구독이에요</Text>
             </View>
             <Text style={s.subChev}>›</Text>
           </PressableScale>
         ) : null}
-        <PressableScale scaleTo={PRESS_SCALE.card} style={[s.subRow, pro && s.gapTop]} onPress={() => router.push('/profile/settings')}
-          accessibilityRole="button" accessibilityLabel={tx('설정 — 구독, 알림, 화면, 계정')}>
-          <View style={{ flex: 1 }}>
-            <Text style={s.subTitle}>설정</Text>
-            <Text style={s.subSub}>{tx('{v}알림 · 화면 · AI 데이터 · 계정', { v: pro ? '구독 · ' : '' })}</Text>
-          </View>
-          <Text style={s.subChev}>›</Text>
-        </PressableScale>
 
         <Text style={s.notice}>통증·부상·질환 관련 판단은 의료 전문가와 상의하세요.</Text>
         <SourcesLink style={{ alignSelf: 'center', marginTop: -8, marginBottom: 12 }} />
@@ -406,14 +403,16 @@ const s = themed(() => StyleSheet.create({
   title: { fontSize: 24, fontWeight: '800', color: colors.ink, letterSpacing: -0.5 },
   meta: { fontSize: 10, color: colors.muted, letterSpacing: 1 },
   fb: { minHeight: 44, minWidth: 40, alignItems: 'center', justifyContent: 'center', marginLeft: 'auto' },
-  gear: { minHeight: 44, minWidth: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8, marginLeft: 'auto' },
+  // 오늘 탭 '의견' 버튼과 같은 모양 — 톱니만으로는 못 찾을 수 있어 글자를 붙이고, 맨 아래 설정 카드는 뺐다(12/25)
+  gear: { minHeight: 40, paddingHorizontal: 10, borderRadius: 20, borderWidth: 1, borderColor: colors.line2, flexDirection: 'row', alignItems: 'center', gap: 5, marginLeft: 'auto' },
+  gearTxt: { fontSize: 12.5, fontWeight: '700', color: colors.mid },
   scroll: { flex: 1 },
   scrollInner: { paddingHorizontal: 16, paddingBottom: 132 },
 
   summaryRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
   menuRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
   menuBtn: {
-    flex: 1, backgroundColor: colors.panel, borderRadius: 14, padding: 14,
+    flex: 1, backgroundColor: colors.panel, borderRadius: 14, paddingVertical: 14, paddingHorizontal: 11,
     borderWidth: 1, borderColor: colors.line,
   },
   menuTitle: { fontSize: 14, fontWeight: '700', color: colors.ink },
@@ -436,7 +435,8 @@ const s = themed(() => StyleSheet.create({
   },
   emptyTxt: { color: colors.muted, fontSize: 13, lineHeight: 20 },
 
-  barsRow: { flexDirection: 'row', gap: 6, height: 104, alignItems: 'flex-end', marginBottom: 14 },
+  // 높이를 104 로 못 박았더니 숫자 두 줄이 카드 위로 삐져나왔다(12/25) — 내용만큼 자란다
+  barsRow: { flexDirection: 'row', gap: 6, alignItems: 'flex-end', marginBottom: 14 },
   barCol: { flex: 1, alignItems: 'center' },
   barValTxt: { fontSize: 10, color: colors.muted, marginBottom: 3 },
   barDelta: { fontSize: 9, color: colors.muted, marginBottom: 2, fontVariant: ['tabular-nums'] },
@@ -444,7 +444,7 @@ const s = themed(() => StyleSheet.create({
   barFill: { width: '100%', backgroundColor: colors.panel3, borderRadius: 4 },
   barFillHi: { backgroundColor: colors.mid },
   barLabel: { fontSize: 10, color: colors.muted, marginTop: 5, textAlign: 'center' },
-  weakRow: { borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 12 },
+  weakRow: { borderTopWidth: 1, borderTopColor: colors.line, marginTop: 12, paddingTop: 12 },
   weakTxt: { fontSize: 12.5, color: colors.mid, lineHeight: 18 },
   weakPart: { color: colors.ink, fontWeight: '700' },
   subMeta: { fontSize: 11, color: colors.muted, marginTop: 10 },
@@ -476,7 +476,7 @@ const s = themed(() => StyleSheet.create({
   },
   trendBtnTxt: { fontSize: 11, color: colors.ink, fontWeight: '700' },
   weightInput: {
-    flex: 1, backgroundColor: colors.panel2,
+    flex: 1, minWidth: 0, backgroundColor: colors.panel2,
     borderWidth: 1, borderColor: colors.line2,
     borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11,
     fontSize: 14, color: colors.ink,

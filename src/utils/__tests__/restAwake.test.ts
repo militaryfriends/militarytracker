@@ -57,12 +57,12 @@ test('서비스: 네이티브 모듈이 있는 빌드에서만 처음 쓸 때 �
 
 test('설정: 칸과 사전', () => {
   const src = readFileSync('app/profile/settings.tsx', 'utf8');
-  assert.match(src, /<Text style=\{s\.setTitle\}>쉬는 동안 화면 켜 두기<\/Text>/);
+  // 설명은 뺐다(12/25) — 이름만으로 뜻이 통한다
+  assert.match(src, />쉬는 동안 화면 켜 두기<\/Text>/);
   assert.match(src, /setRestAwake\(v\);/);
   for (const lang of ['en', 'ja', 'zh']) {
     const d = JSON.parse(readFileSync(`src/i18n/${lang}/ui.json`, 'utf8')) as Record<string, string>;
     assert.ok(d['쉬는 동안 화면 켜 두기'], lang);
-    assert.ok(d['세트를 기록하면 휴식이 끝나고 1분 뒤까지 화면이 꺼지지 않아요.'], lang);
   }
   assert.match(readFileSync('app/_layout.tsx', 'utf8'), /restoreRestAwake\(\)/);
 });

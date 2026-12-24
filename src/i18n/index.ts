@@ -193,7 +193,9 @@ export function plural(ko: string, one: string, many: string, n: number): string
 
 // ─── 날짜 · 숫자 ─────────────────────────────────────────────────────────
 
-const LOCALE: Record<Lang, string> = { ko: 'ko-KR', en: 'en-US', ja: 'ja-JP', zh: 'zh-CN' };
+// 중국어는 'zh-CN' 이 아니라 'zh-Hans-CN' — 안드로이드의 언어 목록에는 글자 이름(Hans)까지 있어야 맞는 것으로 치고, 아니면 폰 언어로 적는다
+// (12/25 에뮬레이터: 중국어로 바꿔도 오늘 화면 날짜가 'December 25 · Friday')
+const LOCALE: Record<Lang, string> = { ko: 'ko-KR', en: 'en-US', ja: 'ja-JP', zh: 'zh-Hans-CN' };
 export const locale = (): string => LOCALE[getLang()];
 
 export function fmtNum(n: number, digits?: number): string {

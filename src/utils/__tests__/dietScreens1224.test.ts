@@ -26,18 +26,18 @@ test('0kcal 로 남은 줄은 눈에 띄게, 그대로 기록하기 전에 한 �
 test('값을 못 불러온 것과 표에 없는 것을 가려 알린다', () => {
   assert.match(svc, /export async function lookupTextResult\(names: string\[\]\): Promise<\{ items: MealEntryItem\[\]; failed: boolean \}>/);
   assert.match(svc, /catch \{\s+return \{ items: list\.map\(blank\), failed: true \};/);
-  assert.match(log, /const \{ items, failed \} = await lookupTextResult\(names\);/);
-  assert.match(editor, /failed \? '지금은 값을 불러오지 못했어요\. 칼로리와 단백질을 직접 넣어 주세요\.'/);
+  assert.match(log, /const \{ items: looked, failed \} = rest\.length \? await lookupTextResult\(rest\)/);
+  assert.match(editor, /it\._f \? '지금은 값을 불러오지 못했어요\. 칼로리와 단백질을 직접 넣어 주세요\.'/);
 });
 
 test('한 번에 12개까지 — 넘으면 저장 전에 알린다(13번째부터 말없이 빠졌다)', () => {
-  assert.match(editor, /const MAX_ITEMS = 12;/);
-  assert.match(editor, /if \(rows\.length > MAX_ITEMS\) \{\s+showAlert\(/);
+  assert.match(readFileSync('src/utils/mealText.ts', 'utf8'), /MEAL_ITEMS_MAX = 12;/);
+  assert.match(editor, /if \(rows\.length > MEAL_ITEMS_MAX\) \{\s+showAlert\(/);
   assert.match(svc, /const cleanItems = \(items: MealEntryItem\[\]\) => items\.slice\(0, 12\)/);
 });
 
 test('닫을 때: 고친 것이 있으면 묻고, 기록하지 않고 닫으면 적었던 글을 되돌린다', () => {
-  assert.match(editor, /if \(plain\(items\) === opened\.current\) \{ onClose\(\); return; \}/);
+  assert.match(editor, /if \(plain\(rowsRef\.current\) === opened\.current && !slotMoved && !inflight\.current\.size\) \{ onClose\(\); return; \}/);
   assert.match(editor, /onRequestClose=\{tryClose\}/);
   assert.equal((editor.match(/onPress=\{tryClose\}/g) ?? []).length, 2);
   assert.doesNotMatch(editor, /onPress=\{onClose\}/);
@@ -47,8 +47,8 @@ test('닫을 때: 고친 것이 있으면 묻고, 기록하지 않고 닫으면 
 
 test('이름을 고치면: 표의 값이던 줄은 새 이름을 못 찾을 때 옛 칼로리를 남기지 않는다 · 숫자가 든 이름은 양까지 읽는다', () => {
   assert.match(editor, /const viaText = !before\.n\.trim\(\) \|\| \/\\d\/\.test\(name\);/);
-  assert.match(editor, /: \{ \.\.\.withoutNut\(x\), n: name, kcal: 0, p: 0, k1: 0, p1: 0, approx: true, sure: 'low' \}\);/);
-  assert.match(editor, /!next \|\| \(next\.kept && !before\.approx\) \? unknown\(x\)/);
+  assert.match(editor, /: \{ \.\.\.withoutNut\(x\), n: name, kcal: 0, p: 0, k1: 0, p1: 0, approx: true, sure: 'low', miss: undefined, _d: undefined, _f: failed \}\);/);
+  assert.match(editor, /if \(next && !\(next\.kept && !before\.approx\)\) got = \[next\];/);
 });
 
 test('어림 안내는 줄마다 되풀이하지 않는다', () => {
@@ -65,16 +65,24 @@ test('식단 탭 입력: 예시는 그대로 쳐도 값이 나오는 것 · 끼�
   assert.match(log, /onPress=\{\(\) => pickSlot\(m\)\}/);
 });
 
-test("골라 담기: '어디서 먹어요?' 칩은 줄바꿈으로 전부 보인다 · 찾기는 띄어 쓴 낱말을 각각 본다 · 일부만 담는 + 는 양을 적는다", () => {
-  assert.match(eat, /<View style=\{s\.whereWrap\}>\s+\{tabs\.map\(/);
-  assert.match(eat, /whereWrap: \{ flexDirection: 'row', flexWrap: 'wrap'/);
-  // 찾는 규칙은 src/utils/foodFind.ts 로 옮겼다 — 규칙 자체는 아래 '찾기 글자 맞추기'가 진짜 함수로 본다
-  assert.match(eat, /findFoods\(index, q\)/);
-  assert.match(eat, /qty <= 0\.25 \? '\+ ¼' : qty <= 0\.5 \? '\+ ½' : '\+ ¾'/);
+test('골라 담기(12/25 개편): 검색 칸 하나가 늘 위에 있고, 담은 줄은 그 자리에서 양을 고친다', () => {
+  // 분류를 먼저 고르게 하지 않는다 — 탭 7개 · 브랜드 분류 칩이 다시 생기지 않게
+  assert.doesNotMatch(eat, /const WHERE:|const CATS:|const DISH_GROUPS:/);
+  // 찾는 규칙은 src/utils/eatSearch.ts — 규칙 자체는 eatSearch.test.ts 가 진짜 함수로 본다
+  assert.match(eat, /searchEat\(index, bKeys, late, FOUND_LIMIT\)/);
+  assert.match(eat, /<View style=\{s\.searchWrap\}>/);
+  // 찾은 줄 · 담은 목록이 같은 − 양 + 를 쓴다
+  assert.equal(eat.match(/<QtyCtl /g)?.length, 2);
+  // 적는 대로 바로 맞춘다 — 키보드를 닫지 않고 기록을 눌러도 숫자가 빠지지 않게
+  assert.match(eat, /onChangeText=\{\(v\) => \{ const x = [^\n]*if \(n != null\) onSet\(n\); \}\}/);
+  // 칩은 줄바꿈으로 전부 보인다 · 일부만 담는 + 는 양을 적는다
+  assert.match(eat, /chipsWrap: \{ flexDirection: 'row', flexWrap: 'wrap'/);
+  assert.match(eat, /first <= 0\.25 \? '\+ ¼' : first <= 0\.5 \? '\+ ½' : '\+ ¾'/);
 });
 
 test('지난 날 기록: 30일 범위가 들어오게 240건을 받는다', () => {
-  assert.match(diet, /syncMeals\(uid, st\.meals, 240, pendingMealMarks\(uid\)\)/);
+  assert.match(diet, /syncMeals\(uid, \(\) => localMeals\(uid\)\)/);
+  assert.match(readFileSync('src/utils/mealMerge.ts', 'utf8'), /MEAL_READ_MAX = 240/);
 });
 
 test('찾기 글자 맞추기 — 띄어 쓴 낱말 · 다른 표기', () => {

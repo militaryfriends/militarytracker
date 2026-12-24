@@ -34,6 +34,8 @@ export interface Subscription {
   waitlist?: 'eligible' | 'claimed' | 'none';
   /** 대기자 무료 일수(90 = 3개월, 30 = 1개월) */
   waitlistDays?: number;
+  /** 무료 자격이 초대 코드에서 왔다(2027-01-01부터). 없으면 대기자 명단 — 화면 글만 갈린다 */
+  waitlistFrom?: 'code';
   /** 요금제 — 'max' 면 맥스(₩19,900), 없으면 프리미엄(유료일 때). 서버만 쓴다(12/15) */
   plan?: 'max';
   /** 이 시각까지는 맥스(지인 테스터 · 대기자 무료 기간) */
@@ -161,6 +163,8 @@ export interface SetRecord {
 export interface ExerciseSession {
   id: string;
   sets: SetRecord[];
+  /** '오늘만 바꾸기'로 이 자리에 들어온 종목이면 원래 종목 id(12/25) — 기기에만, 운동 기록에는 들어가지 않는다 */
+  from?: string;
 }
 
 /** 완료된 한 세트의 실제 수치 */
@@ -307,7 +311,7 @@ export type PartVolume = Record<Part, number>;
 export type AnalysisDecision = 'pending' | 'started' | 'declined';
 
 /** 저장용 프로젝트 — 트랙은 빼고(같은 입력으로 다시 계산된다) */
-export type StoredProject = Omit<Project, 'track'> & Partial<Pick<CardProject, 'strategy' | 'fit' | 'how' | 'cutMonths' | 'keepMonths' | 'firstMonthKg'>>;
+export type StoredProject = Omit<Project, 'track'> & Partial<Pick<CardProject, 'strategy' | 'fit' | 'how' | 'cutMonths' | 'keepMonths' | 'gainMonths' | 'firstMonthKg'>>;
 
 /** bodyAnalyses/{id} — 온보딩 O6 결과. 재분석할 때마다 새 문서. 본인이 쓴다 */
 export interface BodyAnalysis {
@@ -359,6 +363,8 @@ export interface BodyProject {
   lastCheckinId?: string | null;
   /** 체크인에서 목표 몸에 닿았다고 판정된 때 — 서버(judgeCheckin)만 적고, 다음 체크인에서 못 미치면 비운다. 식단이 '고정' 칼로리로 바뀌는 기준(reach.ts nutritionPoint, 12/24) */
   reachedAt?: string | null;
+  /** 감량 → 고정 → 린매스업 계획에서 감량 목표에 닿은 때 — 서버만 적는다. 그날부터 고정할 몸을 지키는 칼로리(reach.ts cutDone, 12/25) */
+  cutDoneAt?: string | null;
   engineVersion: string;
   /** 카드 방식(2.0) — 하루 칼로리의 속도(감량 1% · 0.5%, 증량 +300 · +500). 옛 프로젝트는 없다 */
   strategy?: Strategy;
