@@ -309,7 +309,7 @@ const s = themed(() => StyleSheet.create({
     borderWidth: 1, borderColor: colors.line2,
   },
   statVal: { fontFamily: FONT.num, fontSize: 34, lineHeight: 36, color: colors.ink },
-  statPart: { fontSize: 15, fontWeight: '600', color: colors.mid },
+  statPart: { fontSize: 15, lineHeight: 18, fontWeight: '600', color: colors.mid },
   statUnit: { fontSize: 10, color: colors.muted, marginTop: 5 },
 
   prBox: {

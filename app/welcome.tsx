@@ -50,7 +50,10 @@ export default function WelcomeScreen() {
   const lang = useLang();
   const reduce = useReducedMotion();
   const { width: winW, height: winH } = useWindowDimensions();
-  const W = Math.min(winW || 390, 520);
+  // 웹은 폭을 모른 채(390) 미리 그려 둔 HTML 에 이어 붙는다. 붙는 순간 폭이 다르면 리액트가 고치지 않아 390 폭이 그대로 남는다 — 붙은 다음 진짜 폭으로(12/25)
+  const [joined, setJoined] = useState(Platform.OS !== 'web');
+  useEffect(() => { setJoined(true); }, []);
+  const W = Math.min((joined && winW) || 390, 520);
   const artW = Math.min(W - 48, 340);
   const sup = useSocialSupport();
   const social = !!sup && (sup.apple || sup.google);
@@ -403,8 +406,8 @@ const s = StyleSheet.create({
   emailMain: { backgroundColor: D.ink },
   emailGhost: { borderWidth: 1, borderColor: D.line2 },
   emailTxt: { fontSize: 16, fontWeight: '700' },
-  links: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 },
-  linkBtn: { minHeight: 40, flexShrink: 1, justifyContent: 'center', paddingHorizontal: 4 },
+  links: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8 },
+  linkBtn: { minHeight: 40, flexShrink: 1, justifyContent: 'center' },
   linkTxt: { color: D.mid, fontSize: 13, fontWeight: '600', textAlign: 'center' },
   sep: { color: D.line2, fontSize: 12 },
   frame: { backgroundColor: D.panel, borderRadius: 24, borderWidth: 1, borderColor: D.line, padding: 16, gap: 10 },

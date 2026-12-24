@@ -289,6 +289,8 @@ test('시작 화면: 그림은 글 아래에 실제로 남은 높이를 재서 �
   const src = read('app/welcome.tsx');
   assert.match(src, /<ArtBox>\{\(h\) => \(Math\.abs\(i - page\) <= 1 \? sl\.art\(artW, h\) : null\)\}<\/ArtBox>/);
   assert.doesNotMatch(src, /pagerH - \d/);
+  // 웹: 미리 그린 HTML(390)과 같은 폭으로 이어 붙은 뒤 진짜 폭으로 바꾼다 — 안 그러면 390 폭이 남아 그림이 오른쪽으로 밀린다
+  assert.match(src, /const W = Math\.min\(\(joined && winW\) \|\| 390, 520\);/);
   // 맨 아래 두 글자 버튼은 긴 언어에서도 화면 안에서 줄을 바꾼다
   assert.match(src, /linkBtn: \{[^}]*flexShrink: 1/);
 });
@@ -300,5 +302,7 @@ test('좁은 폰: 몸 배지는 머리를 안 가리고, 운동 끝 숫자는 �
   const sum = read('src/components/SessionSummary.tsx');
   assert.match(sum, /style=\{s\.statVal\} numberOfLines=\{1\} adjustsFontSizeToFit/);
   assert.match(sum, /style=\{s\.statPart\}/);
+  // 막대 위 숫자 두 줄(이번 주 · 지난주와 차이)이 카드 밖으로 나가던 것 — 줄 높이를 못 박지 않는다
+  assert.doesNotMatch(read('app/tabs/my.tsx'), /barsRow: \{[^}]*height:/);
   assert.match(read('src/components/body/NextBody.tsx'), /width < 290 \? line\.replace\(' · ', '\\n'\) : line/);
 });
