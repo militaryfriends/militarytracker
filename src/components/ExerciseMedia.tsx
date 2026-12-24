@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  Platform,
   View, Image, StyleSheet, StyleProp, ViewStyle, ImageSourcePropType,
 } from 'react-native';
 import { Text } from './Text';
@@ -73,23 +74,40 @@ function VideoMedia({
   const [ready, setReady] = useState(false);
   const mountedAt = useRef(Date.now()).current;
 
-  const player = useVideoPlayer(src, (p) => {
+  // 안드로이드는 빈 플레이어로 시작해, 영상 칸이 화면에 자리잡은 다음에 소스를 넣는다(아래 effect).
+  // 기기에 저장된 파일은 디코딩이 아주 빨라, 칸의 표면이 붙기 전에 첫 장면을 그려 버리고 검은 채로 남았다 —
+  // 12/24 에뮬레이터: 운동 중 앱을 다시 켜면 매번, 저장된 종목으로 빨리 넘길 때 가끔. 인터넷 재생은 느려서 괜찮았다.
+  const lazy = Platform.OS === 'android';
+  const [placed, setPlaced] = useState(false);
+  const player = useVideoPlayer(lazy ? null : src, (p) => {
     p.loop = true;
     p.muted = true;
     // 처음 여는 영상이 1초 넘게 썸네일로 멈춰 있던 것(12/11) — 안드로이드 기본은 영상 2초 분량을 받아야 재생을 시작한다.
     // 클립이 3~6초라 절반 가까이 받을 때까지 기다린 셈. 0.3초 분량이면 시작한다(받는 속도가 재생보다 훨씬 빨라 끊김 없음).
     // iOS 도 끊김 방지 대기를 끄고 바로 시작. (두 번째부터는 기기에 저장된 파일이라 원래 빨랐다)
     p.bufferOptions = { minBufferForPlayback: 0.3, waitsToMinimizeStalling: false };
-    p.play();
+    if (!lazy) p.play();
   });
 
   useEffect(() => {
+    if (lazy) return;
     try {
       player.play();
     } catch {
       // 아직 준비되지 않았으면 다음 렌더에서 재시도
     }
-  }, [player]);
+  }, [lazy, player]);
+
+  useEffect(() => {
+    if (!lazy || !placed) return;
+    let live = true;
+    // 자리잡은 다음 프레임에 — 그 프레임에 표면이 만들어진다
+    const id = requestAnimationFrame(() => {
+      if (!live) return;
+      void player.replaceAsync(src).then(() => { if (live) player.play(); }).catch(() => { /* 썸네일이 그대로 남는다 */ });
+    });
+    return () => { live = false; cancelAnimationFrame(id); };
+  }, [lazy, placed, player, src]);
 
   return (
     <View style={[s.wrap, { borderRadius: rounded }, style]}>
@@ -101,6 +119,7 @@ function VideoMedia({
         // 안드로이드 기본(surfaceView)은 창에 구멍을 뚫어 그린다 — 운동 중에 앱이 꺼졌다 다시 켜지면(12/24 에뮬레이터: 강제 종료 뒤
         // 다시 열기 2번 모두) 그 구멍이 검은 채로 남아 영상 칸이 계속 검정이었다. textureView 는 다른 뷰처럼 그려져 그 문제가 없고 둥근 모서리도 제대로 잘린다.
         surfaceType="textureView"
+        onLayout={() => setPlaced(true)}
         // 아이폰 웹(사파리 · 인앱 브라우저)은 playsinline 이 없으면 자동 재생을 막거나 전체 화면으로 띄운다
         playsInline
         onFirstFrameRender={() => {
