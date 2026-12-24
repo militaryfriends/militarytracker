@@ -16,7 +16,8 @@ import { nutFields, type MealNut, type NutKey } from './mealNut';
 // ─── 데이터 모양 ─────────────────────────────────────────────────────────────
 /** [이름, kcal, 단백질(g, 모르면 null), 양(g · ml), 종류, 깃발] */
 /** 7번째 칸(12/24): 그 줄 기준량의 [탄수화물, 지방, 당류, 포화지방, 나트륨, 탄 · 지 어림(1)] — 없는 값은 null. scripts/food-db/eatguide/extend.py */
-export type RawNut = [number | null, number | null, number | null, number | null, number | null, number];
+/** [탄수화물, 지방, 당류, 포화지방, 나트륨, 어림(0 공식 · 1 탄 · 지만 어림 · 2 다섯 모두 추정), 추정 단백질?] */
+export type RawNut = [number | null, number | null, number | null, number | null, number | null, number, (number | null)?];
 export type RawItem = [string, number, number | null, number, string, string?, RawNut?];
 /** [이름, kcal, 단백질, 양(g · ml), 양 표기, 묶음, 깃발] */
 export type RawStaple = [string, number, number, number, string, string, string?];
@@ -30,7 +31,7 @@ export interface EatData {
   sets: Record<'home' | 'solo' | 'cvs', RawSet[]>;
 }
 
-export type BrandCat = 'burger' | 'sandwich' | 'salad' | 'chicken' | 'pizza' | 'cafe' | 'bakery' | 'dosirak';
+export type BrandCat = 'burger' | 'sandwich' | 'salad' | 'chicken' | 'pizza' | 'cafe' | 'bakery' | 'dosirak' | 'korean';
 /** m 메인 · s 사이드 · d 음료 · t 디저트 · a 소스 · b 빵(바꿔 고르는 것) · c 치즈 · x 추가 토핑 · e 세트 */
 export type Kind = 'm' | 's' | 'd' | 't' | 'a' | 'b' | 'c' | 'x' | 'e';
 
@@ -53,16 +54,19 @@ export interface EatItem {
   x?: MealNut;
   /** x 중 열량에서 어림한 성분 */
   xe?: NutKey[];
+  /** 추정 단백질(g) — 브랜드가 단백질을 공개하지 않아 비슷한 상품의 비율로 추정한 값(12/25). p 는 null 그대로 — 추천 계산은 공식 값만 쓴다 */
+  pe?: number;
 }
 
 const RAW_NUT: NutKey[] = ['c', 'f', 'su', 'sf', 'na'];
-function rawNut(n: RawNut | undefined): { x?: MealNut; xe?: NutKey[] } {
+function rawNut(n: RawNut | undefined): { x?: MealNut; xe?: NutKey[]; pe?: number } {
   if (!n) return {};
+  const pe = typeof n[6] === 'number' && n[6] >= 0 ? { pe: n[6] } : {};
   const x: MealNut = {};
   RAW_NUT.forEach((k, i) => { const v = n[i]; if (typeof v === 'number' && v >= 0) x[k] = v; });
-  if (!Object.keys(x).length) return {};
-  const xe = n[5] ? (['c', 'f'] as NutKey[]).filter((k) => x[k] != null) : [];
-  return { x, ...(xe.length ? { xe } : {}) };
+  if (!Object.keys(x).length) return pe;
+  const xe = n[5] === 2 ? RAW_NUT.filter((k) => x[k] != null) : n[5] ? (['c', 'f'] as NutKey[]).filter((k) => x[k] != null) : [];
+  return { x, ...(xe.length ? { xe } : {}), ...pe };
 }
 
 /** 기준량 값 → 기록 단위 1 당 값(mul 배) — 유효 숫자 4자리 */
@@ -495,7 +499,7 @@ export function toMealItems(parts: Part[], prefix = ''): MealEntryItem[] {
       continue;
     }
     const name = `${prefix ? `${prefix} ` : ''}${it.n}`.slice(0, 40);
-    const p = it.p ?? 0;
+    const p = it.p ?? it.pe ?? 0; // 공식 단백질이 없으면 추정 단백질로 적는다
     // 반 개 단위가 아닌 양(식당 메뉴의 3/4 등)은 무게로 적는다 — '0.75개'는 기록 화면이 다루지 않는다
     const odd = Math.abs(q * 2 - Math.round(q * 2)) > 1e-6;
     const byWeight = it.per100 || it.whole || (it as Partial<Staple>).key != null || odd;
@@ -512,17 +516,14 @@ export function toMealItems(parts: Part[], prefix = ''): MealEntryItem[] {
   return out;
 }
 
-/** 식사 가이드의 탭 — 주소로도 받는다('/eat?tab=recent'). 'recent' 는 지난 기록이 있을 때만 화면에 생긴다 */
-export const EAT_TABS = ['recent', 'home', 'solo', 'cvs', 'brand', 'dish', 'find'] as const;
+/** 골라 담기를 열 때 처음 펼칠 것 — 주소로 받는다('/eat?tab=recent' 최근 먹은 것 · 나머지는 추천 칸) */
+export const EAT_TABS = ['recent', 'home', 'solo', 'cvs', 'dish', 'staple'] as const;
 export type EatTab = (typeof EAT_TABS)[number];
 
-/**
- * 주소의 tab 값 → 처음 열 탭(12/21 식단 탭의 '최근 먹은 것 다시 담기'). 값이 없거나 모르는 값이면 집밥(지금까지의 기본).
- * 같은 열쇠가 두 번 오면 배열로 온다 — 첫 값을 쓴다.
- */
-export function eatTabOf(raw: unknown): EatTab {
+/** 주소의 tab 값 → 처음 펼칠 것. 값이 없거나 모르는 값이면 아무것도 펼치지 않는다(null). 같은 열쇠가 두 번 오면 배열로 온다 — 첫 값을 쓴다 */
+export function eatTabOf(raw: unknown): EatTab | null {
   const v: unknown = Array.isArray(raw) ? raw[0] : raw;
-  return typeof v === 'string' && (EAT_TABS as readonly string[]).includes(v) ? (v as EatTab) : 'home';
+  return typeof v === 'string' && (EAT_TABS as readonly string[]).includes(v) ? (v as EatTab) : null;
 }
 
 /** 이름 찾기 — 띄어쓰기 · 대소문자를 무시한 포함 검색 */

@@ -305,6 +305,39 @@ if EXTRA and os.path.isdir(EXTRA):
             stat['새 브랜드(공식 홈페이지 표)'] += 1
         merge_official(cur, o)
 
+# ─── 영양성분을 공개하지 않는 브랜드: 비슷한 상품의 비율로 추정(estimate/<브랜드>.json · est_similar.py) ───────────
+# 열량이 공식 값인 브랜드(mode kcal)에서, 단백질이 없는 줄에 추정 단백질과 성분을 붙인다 — 성분 묶음 [탄, 지, 당, 포화, 나트륨, 2, 추정 단백질].
+# 여섯째 값 2 = 다섯 성분 모두 추정. 단백질 칸(셋째)은 비워 둔다 — 추천 계산은 공식 값만 쓴다.
+EST_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'estimate')
+PROC_CSV = os.path.join(SRC_DIR, 'processed_15100066.csv')
+if os.path.isdir(EST_DIR) and os.path.exists(PROC_CSV):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import est_similar
+    pool = None
+    for fn in sorted(os.listdir(EST_DIR)):
+        if not fn.endswith('.json'):
+            continue
+        cfg = json.load(io.open(os.path.join(EST_DIR, fn), encoding='utf-8'))
+        b = next((x for x in guide['brands'] if x['n'] == cfg['n']), None)
+        if b is None or cfg.get('mode') != 'kcal':
+            continue
+        pool = pool or est_similar.Pool(PROC_CSV)
+        r1 = lambda a, d=1: None if a is None else (round(a, d) if d else int(round(a)))
+        for it in b['i']:
+            if it[2] is not None or it[1] <= 0:
+                continue  # 공식 단백질이 있는 줄 · 0kcal 줄은 그대로
+            flags = it[5] if len(it) > 5 else ''
+            del it[5:]
+            pl = est_similar.plan(cfg, it[0], it[4])
+            e = pool.estimate(it[1], *pl) if pl else None
+            if not e:
+                if flags:
+                    it.append(flags)
+                stat['추정하지 않은 줄(소스 · 맞는 상품 없음)'] += 1
+                continue
+            it += [flags, [r1(e['c']), r1(e['f']), r1(e['su']), r1(e['sf']), r1(e['na'], 0), 2, r1(e['p'])]]
+            stat['비슷한 상품 비율로 추정한 줄'] += 1
+
 import time
 guide['v'] = time.strftime('%Y-%m-%d')
 out = json.dumps(guide, ensure_ascii=False, separators=(',', ':'))
