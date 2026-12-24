@@ -45,7 +45,7 @@ import type { User } from '../types';
 import { t } from '../i18n';
 
 /** 기기에 들고 있는 개수 — appStore partialize 와 같다 */
-const LOGS_KEEP = 60;
+export const LOGS_KEEP = 60;
 const WEIGHTS_KEEP = 30;
 /** 이 간격마다 기록·체중을 통째로 다시 받는다 */
 const FULL_SYNC_EVERY_MS = 3 * 24 * 60 * 60 * 1000;
