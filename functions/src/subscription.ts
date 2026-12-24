@@ -313,8 +313,10 @@ export const subGrant = onCall(
       days = Math.min(MAX_PROMO_DAYS * 10, n);
     }
 
-    const current = normalizeSub(targetSnap.data()?.sub);
-    // 지급으로 덮으면 결제일과 해지 자리가 사라진 채 스토어는 계속 돈을 받는다
+    // 지급으로 덮으면 결제일과 해지 자리가 사라진 채 스토어는 계속 돈을 받는다. 한동안 앱을 안 연 사람은
+    // 갱신된 것이 아직 안 적혀 있을 수 있어, 스토어에서 산 적이 있으면 먼저 물어본다(답을 못 들으면 주지 않는다)
+    let current = normalizeSub(targetSnap.data()?.sub);
+    if (isStoreSub(current)) current = (await syncStore(target)).sub;
     if (isStoreSub(current) && isProSub(current)) {
       throw new HttpsError('failed-precondition', '스토어에서 구독 중인 계정이라 줄 수 없습니다. 구독이 끝난 뒤에 주세요.');
     }

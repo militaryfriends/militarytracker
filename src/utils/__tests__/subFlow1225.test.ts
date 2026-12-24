@@ -219,7 +219,23 @@ test('구글 갱신 순간의 빈틈: 자동 갱신이 켜진 채 막 지났으�
   const end = T0;
   const cur = sub({ tier: 'pro', status: 'active', source: 'android', productId: 'mt_pro_monthly:monthly', expiresAt: iso(end) });
   const r: RcSub = { store: 'play_store', period_type: 'normal', expires_date: iso(end) };
-  assert.equal(nextStoreSub(cur, rc('mt_pro_monthly:monthly', r), end + 2 * H), null);
+  const soon = saved(cur, rc('mt_pro_monthly:monthly', r), end + 2 * H);
+  assert.ok(sameSub(cur, soon));
+  assert.ok(srv.isProSub(soon, end + 2 * H));
+  // 한동안 앱을 안 열어 기록이 낡았거나, 해지했다 다시 켰거나, 산 것을 아직 못 적은 사람도 이 빈틈에 잠기지 않는다
+  for (const old of [
+    { ...cur, status: 'trial' as const, expiresAt: iso(end - 60 * D) },
+    { ...cur, status: 'canceled' as const },
+    { ...cur, tier: 'free' as const, status: 'expired' as const, expiresAt: iso(end - 40 * D) },
+    sub({ waitlist: 'eligible', waitlistDays: 30 }),
+  ]) {
+    const next = saved(old, rc('mt_pro_monthly:monthly', r), end + 2 * H);
+    assert.deepEqual([next.status, next.expiresAt, srv.isProSub(next, end + 2 * H)], ['active', iso(end), true]);
+    assert.equal(nextStoreSub(next, rc('mt_pro_monthly:monthly', r), end + 7 * H)?.status, 'expired');
+  }
+  // 코드 · 관리자 지급으로 쓰는 중이면 확인될 때까지 그쪽을 둔다
+  const given = sub({ tier: 'pro', status: 'active', source: 'admin', plan: 'max', expiresAt: iso(end + 20 * D) });
+  assert.equal(nextStoreSub(given, rc('mt_pro_monthly:monthly', r), end + 2 * H), null);
   assert.equal(nextStoreSub(cur, rc('mt_pro_monthly:monthly', r), end + 7 * H)?.status, 'expired');
   assert.equal(nextStoreSub(cur, rc('mt_pro_monthly:monthly', { ...r, unsubscribe_detected_at: iso(end - D) }), end + H)?.status, 'expired');
   // 아이폰은 그런 빈틈이 없다 — 스토어가 끝났다고 하면 끝
