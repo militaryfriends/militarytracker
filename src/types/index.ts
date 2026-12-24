@@ -163,6 +163,8 @@ export interface SetRecord {
 export interface ExerciseSession {
   id: string;
   sets: SetRecord[];
+  /** '오늘만 바꾸기'로 이 자리에 들어온 종목이면 원래 종목 id(12/25) — 기기에만, 운동 기록에는 들어가지 않는다 */
+  from?: string;
 }
 
 /** 완료된 한 세트의 실제 수치 */

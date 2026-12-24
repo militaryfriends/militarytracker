@@ -13,6 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Text } from './Text';
 import { colors, themed, useThemeMode } from '../theme';
 import { PrimaryBtn, GhostBtn } from './ui';
+import { TodayTune } from './TodaySheet';
 import { PressableScale } from '../ui';
 import { showAlert } from '../utils/alert';
 import { eulReul, iGa } from '../utils/josa';
@@ -107,6 +108,8 @@ export function FocusActions({ routine, day }: { routine: Routine; day: RoutineD
     router.navigate('/tabs/plan');
   }
 
+  // 아픈 곳 · 시간이 걸려 있으면 위에 적힌 목록과 다르게 시작한다 — 무엇이 걸려 있는지 버튼 밑에(없으면 안 보인다)
+  const tune = session ? null : <TodayTune quiet ids={day.exIds} />;
   const nowFirst = !!routine.nowFirst;
   const nowHint = '플랜은 그대로 두고 이 동작들로 바로 운동해요. 기록은 남고, 다음 차례 순서는 바뀌지 않아요.';
 
@@ -115,6 +118,7 @@ export function FocusActions({ routine, day }: { routine: Routine; day: RoutineD
       {nowFirst ? (
         <>
           <PrimaryBtn label="지금 한 번만 하기" onPress={now} />
+          {tune}
           <Text style={s.hint}>{nowHint}</Text>
         </>
       ) : null}
@@ -156,6 +160,7 @@ export function FocusActions({ routine, day }: { routine: Routine; day: RoutineD
       {!nowFirst ? (
         <>
           <GhostBtn label="지금 한 번만 하기" onPress={now} style={{ marginTop: 14 }} />
+          {tune}
           <Text style={s.hint}>{nowHint}</Text>
         </>
       ) : null}

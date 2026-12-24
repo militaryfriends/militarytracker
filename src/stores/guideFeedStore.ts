@@ -72,7 +72,8 @@ export const useGuideFeedStore = create<GuideFeedState>()(
           shown: { ...old.shown, ...current.shown }, opened: { ...old.opened, ...current.opened },
         };
       },
-      onRehydrateStorage: () => () => { useGuideFeedStore.setState({ ready: true }); },
+      // 웹 화면을 미리 그리는 단계(node)에는 기기 저장소가 없다 — 거기서 저장하면 'window is not defined' 로 웹 묶음이 통째로 멈춘다(12/25)
+      onRehydrateStorage: () => () => { if (typeof window !== 'undefined') useGuideFeedStore.setState({ ready: true }); },
     }
   )
 );

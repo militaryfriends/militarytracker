@@ -38,7 +38,7 @@ const Ticks = memo(function Ticks({ step, count, major: majorN, mid: midN }: Whe
 });
 
 export function SetWheel({
-  cellKey, label, unit, value, spec, setDone, lastCell, nextFirst, onChange, onKeys, onNext, onDone, onClose,
+  cellKey, label, unit, value, spec, setDone, lastCell, nextFirst, onChange, onKeys, onNext, onDone, onClose, onRemove,
 }: {
   /** 칸이 바뀌면 눈금 위치를 다시 잡는다 */
   cellKey: string;
@@ -58,6 +58,8 @@ export function SetWheel({
   onNext: () => void;
   onDone: () => void;
   onClose: () => void;
+  /** 끝낸 세트를 고치는 중에만 보이는 휴지통 — 이 세트 지우기(12/25: '길게 눌러 삭제' 안내 글 대신 조작을 보이게). 세트가 하나뿐이면 주지 않는다 */
+  onRemove?: () => void;
 }) {
   useThemeMode();
   const ref = useRef<ScrollViewInstance>(null);
@@ -156,6 +158,12 @@ export function SetWheel({
           </PressableScale>
         ) : (
           <>
+            {setDone && onRemove ? (
+              <PressableScale haptic="select" style={[w.btn, w.btnIcon]} onPress={onRemove}
+                accessibilityRole="button" accessibilityLabel={tx('이 세트 삭제')}>
+                <Ionicons name="trash-outline" size={18} color={colors.mid} />
+              </PressableScale>
+            ) : null}
             <PressableScale haptic="select" style={[w.btn, w.btnSoft]} onPress={onNext} disabled={lastCell}
               accessibilityRole="button" accessibilityLabel={tx('다음 칸')} accessibilityState={{ disabled: lastCell }}>
               <Text style={w.btnTxt} maxFontSizeMultiplier={1.2}>다음</Text>
@@ -198,6 +206,7 @@ const w = themed(() => StyleSheet.create({
   btns: { flexDirection: 'row', gap: 6 },
   btn: { height: 46, borderRadius: 12, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 },
   btnSoft: { flex: 1, backgroundColor: colors.panel3, borderWidth: 1, borderColor: colors.line },
+  btnIcon: { width: 46, backgroundColor: colors.panel3, borderWidth: 1, borderColor: colors.line },
   btnTxt: { fontSize: 14, fontWeight: '700', color: colors.ink },
   btnDone: { flex: 2, backgroundColor: colors.red },
   doneTxt: { fontSize: 14, fontWeight: '800', color: colors.onRed },

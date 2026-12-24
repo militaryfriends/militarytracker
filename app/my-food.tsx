@@ -20,6 +20,7 @@ import { useAuthStore } from '../src/stores/authStore';
 import { askLabelConsent, labelEnabled, lookupTextResult, readLabel, splitFoods, withQty } from '../src/services/mealService';
 import { QuotaExceeded, SubscriptionRequired } from '../src/services/aiService';
 import { useEntitlement } from '../src/hooks/useEntitlement';
+import { useFieldChain } from '../src/hooks/useFieldChain';
 import { usePhotoPicker } from '../src/components/feedback/PhotoPicker';
 import { pickFailText } from '../src/components/feedback/shrink';
 import { MyFoodFull, myFoodsNow, openMyFoods, putMyFood, removeMyFood, takeRecipeSeed, useMyFoods } from '../src/services/myFoods';
@@ -68,6 +69,7 @@ function Loading({ gone }: { gone: boolean }) {
 
 function Form({ uid, editing }: { uid: string | undefined; editing?: MyFood }) {
   useThemeMode();
+  const chain = useFieldChain();
   const router = useRouter();
   const goBack = useSafeBack('/tabs/diet');
   const params = useLocalSearchParams<{ mode?: string; name?: string }>();
@@ -226,11 +228,13 @@ function Form({ uid, editing }: { uid: string | undefined; editing?: MyFood }) {
     ]);
   }
 
-  /** look = 사진에서 옮긴 숫자가 표의 % 와 맞지 않는 줄 — 고치면 표시가 사라진다 */
-  const field = (label: string, unit: string, value: string, onChange: (v: string) => void, must = false, look = false) => (
+  // 숫자 칸은 그려지는 차례대로 이어진다 — 포장지를 보며 아홉 칸을 적는데 칸마다 키보드가 닫혔다(12/25)
+  let at = 0;
+  /** look = 사진에서 옮긴 숫자가 표의 % 와 맞지 않는 줄 — 고치면 표시가 사라진다 · last = 마지막 칸 */
+  const field = (label: string, unit: string, value: string, onChange: (v: string) => void, must = false, look = false, last = false) => (
     <View key={label} style={s.row}>
       <Text style={s.rowK}>{label}{must ? <Text style={s.must}>{' '}{tr('필수')}</Text> : null}{look ? <Text style={s.look}>{' '}{tr('확인해 주세요')}</Text> : null}</Text>
-      <TextInput value={value} onChangeText={(v) => onChange(v.replace(/[^0-9.,]/g, ''))} style={s.rowIn} keyboardType="decimal-pad" maxLength={7}
+      <TextInput {...chain(at++, last)} value={value} onChangeText={(v) => onChange(v.replace(/[^0-9.,]/g, ''))} style={s.rowIn} keyboardType="decimal-pad" maxLength={7}
         placeholder="–" placeholderTextColor={colors.placeholder} accessibilityLabel={`${tr(label)} ${unit}`} selectTextOnFocus />
       <Text style={s.rowU}>{unit}</Text>
     </View>
@@ -323,7 +327,7 @@ function Form({ uid, editing }: { uid: string | undefined; editing?: MyFood }) {
               <Text style={s.label}>영양정보</Text>
               {field('열량', 'kcal', kcal, setKcal, true)}
               {LABEL_KEYS.map((k) => field(NUT_META[k].name, NUT_META[k].unit, nut[k] ?? '', (v) => { setNut((cur) => ({ ...cur, [k]: v })); seen(k as LabelRow); }, false, check.includes(k as LabelRow)))}
-              {field('단백질', 'g', p, (v) => { setP(v); seen('p'); }, false, check.includes('p'))}
+              {field('단백질', 'g', p, (v) => { setP(v); seen('p'); }, false, check.includes('p'), true)}
               <Text style={s.note}>포장지에 적힌 순서예요. 없는 줄은 비워 두면 '정보 없음'으로 둬요.</Text>
               {doubts.map((d) => <Text key={d} style={s.doubt}>{DOUBT[d]}</Text>)}
               {per && scaled ? (

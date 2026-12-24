@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { anyPopup, popupUp } from '../../stores/popupStore';
 import { spotBook } from '../spotBook';
 import { BUBBLE_GAP, TOUR, frame, lastResort, maskPath, pickView, placeBubble, readMs, scrollFor, tourEnds, type Area, type Box, type TourView } from '../tour';
+import { phaseNutrition } from '../projection';
 
 const read = (p: string) => readFileSync(p, 'utf8');
 const pick = (i: number, ...marks: string[]) => pickView(TOUR[i], (m) => marks.includes(m));
@@ -287,12 +288,33 @@ test('시작 화면: 3장은 진짜 벤치프레스 영상, 5장은 글로 적�
 
 test('시작 화면: 그림은 글 아래에 실제로 남은 높이를 재서 그린다 — 320 폭 영어 · 일본어에서 설명 글을 덮었다', () => {
   const src = read('app/welcome.tsx');
-  assert.match(src, /<ArtBox>\{\(h\) => \(Math\.abs\(i - page\) <= 1 \? sl\.art\(artW, h\) : null\)\}<\/ArtBox>/);
+  assert.match(src, /<ArtBox>\{\(h\) => \(beside\(i, page, slides\.length\) \? sl\.art\(artW, h\) : null\)\}<\/ArtBox>/);
   assert.doesNotMatch(src, /pagerH - \d/);
   // 웹: 미리 그린 HTML(390)과 같은 폭으로 이어 붙은 뒤 진짜 폭으로 바꾼다 — 안 그러면 390 폭이 남아 그림이 오른쪽으로 밀린다
   assert.match(src, /const W = Math\.min\(\(joined && winW\) \|\| 390, 520\);/);
   // 맨 아래 두 글자 버튼은 긴 언어에서도 화면 안에서 줄을 바꾼다
   assert.match(src, /linkBtn: \{[^}]*flexShrink: 1/);
+});
+
+test('시작 화면: 끝 장과 첫 장도 이웃이다 — 처음으로 돌아갈 때 끝 장의 카드가 먼저 사라지지 않게', () => {
+  const src = read('app/welcome.tsx');
+  assert.match(src, /return Math\.min\(d, total - d\) <= 1;/);
+  // 1장 사진의 발 위에 점 · 안내 칩이 겹치지 않게 아래를 바탕으로 푼다. 머리가 설명 글에 닿는 폰에서는 닿는 만큼 내린다
+  assert.match(src, /top: pagerEnd - fadeH/);
+  assert.match(src, /translateY: down \* p/);
+});
+
+test('시작 화면 2장: 예시 숫자는 앱의 계산식이 내는 값 그대로 — 손으로 적지 않는다', () => {
+  const src = read('app/welcome.tsx');
+  assert.match(src, /const EX_N = phaseNutrition\('cut', EX\);/);
+  assert.doesNotMatch(src, /s\.big\}>\d/); // 큰 숫자를 글자로 박아 두지 않는다
+  const ex = { sex: 'male', age: 30, heightCm: 175, weightKg: 72.4, days: 4, level: 2 } as const;
+  const n = phaseNutrition('cut', ex);
+  // 화면에 나란히 나오는 셋이 서로 맞는다: 유지 − 감량 조정 = 하루 목표, 단백질 = 체중 × 2g
+  assert.deepEqual([n.tdee, n.kcal, n.proteinG], [2593, 2190, 145]);
+  assert.equal((((n.tdee - n.kcal) * 7) / 7700).toFixed(1), '0.4');
+  assert.equal(Math.round(ex.weightKg * 2), n.proteinG);
+  assert.match(src, /v: '72\.4kg'/); // 6장(건강 앱)과 같은 사람
 });
 
 test('좁은 폰: 몸 배지는 머리를 안 가리고, 운동 끝 숫자는 단위를 작게 써서 한 줄이다', () => {

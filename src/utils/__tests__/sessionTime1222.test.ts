@@ -28,7 +28,7 @@ test("'짧게 20분' — 중급 12세트는 1,470초(24.5분) → 약 25분(예�
 test('식 — 세트마다 수행 40초 + 그 종목 휴식, 세트 수는 레벨별 처방', () => {
   for (const lv of [1, 2, 3] as const) {
     const exs = exByIds(SHORT);
-    const want = exs.reduce((a, e) => a + prescription(e, lv).sets * (recRest(e) + SET_WORK_SEC), 0);
+    const want = exs.reduce((a, e) => a + prescription(e, lv).sets * (recRest(e, lv) + SET_WORK_SEC), 0);
     assert.equal(sessionSeconds(exs, lv), want);
   }
 });
@@ -79,7 +79,7 @@ test('모든 루틴 — 카드(첫 날) · 하루 화면 · 홈/운동 탭이 �
         const m = sessionMinutes(exs, lv);
         assert.ok(m >= 10 && m % 5 === 0, `${r.id}/${d.id} lv${lv}: ${m}`);
         // 하루 화면이 쓰던 식(5분 단위 전)과 반올림 차이(±2.5분) 안
-        const raw = exs.reduce((a, e) => a + prescription(e, lv).sets * (recRest(e) + 40), 0) / 60;
+        const raw = exs.reduce((a, e) => a + prescription(e, lv).sets * (recRest(e, lv) + 40), 0) / 60;
         if (raw >= 10) assert.ok(Math.abs(m - raw) <= 2.5, `${r.id}/${d.id} lv${lv}: ${m} vs ${raw}`);
       }
     }

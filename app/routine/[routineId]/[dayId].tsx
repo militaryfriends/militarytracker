@@ -1,10 +1,12 @@
-import { prescription, repsText, sessionMinutes } from '../../../src/utils/prescription';
+import { prescription, repsText } from '../../../src/utils/prescription';
+import { dayMinutes } from '../../../src/utils/todayFit';
 import { View, StyleSheet } from 'react-native';
 import { Text } from '../../../src/components/Text';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../../src/theme';
 import { Screen, TopBar, Body, SectionLabel, PrimaryBtn, EmptyState, Notice, useSafeBack } from '../../../src/components/ui';
 import ExerciseMedia from '../../../src/components/ExerciseMedia';
+import { TodayTune } from '../../../src/components/TodaySheet';
 import { routineById, routineDay, routineExercises } from '../../../src/data/routines';
 import { EQUIP_LABEL, LEVEL_LABEL, PART_LABEL } from '../../../src/data/exercises';
 import { useAppStore, useRestPrefs } from '../../../src/stores/appStore';
@@ -44,7 +46,7 @@ export default function RoutineDayScreen() {
 
   const totalSets = list.reduce((a, e) => a + prescription(e, lv).sets, 0);
   // 세트당 수행 ~40초 + 종목 휴식(내가 맞춰 둔 값) — 카드 · 홈 · 운동 탭과 같은 함수, 같은 5분 단위(12/22: 여기만 22분 · 카드는 20분이었다)
-  const estMin = sessionMinutes(list, lv, restPrefs);
+  const estMin = dayMinutes(day.exIds, lv, restPrefs);
 
   return (
     <Screen>
@@ -59,22 +61,25 @@ export default function RoutineDayScreen() {
           <Stat value={t('{estMin}분', { estMin })} label="예상 시간" />
         </View>
 
-        {planDayIdx >= 0 && (
-          <PrimaryBtn
-            label="이 데이 운동 시작"
-            onPress={() => {
-              if (session) {
-                // 진행 중인 세션을 덮어쓰면 입력하던 세트가 전부 사라진다
-                showAlert('진행 중인 운동이 있습니다', '오늘 탭에서 진행 중인 운동을 마치거나 종료한 뒤 시작할 수 있습니다.', [
-                  { text: '확인', onPress: () => router.replace('/tabs/home') },
-                ]);
-                return;
-              }
-              if (startSession(planDayIdx)) router.replace('/tabs/home');
-            }}
-            style={{ marginBottom: 14 }}
-          />
-        )}
+        {plan && planDayIdx >= 0 ? (
+          <View style={s.go}>
+            <PrimaryBtn
+              label="이 데이 운동 시작"
+              onPress={() => {
+                if (session) {
+                  // 진행 중인 세션을 덮어쓰면 입력하던 세트가 전부 사라진다
+                  showAlert('진행 중인 운동이 있습니다', '오늘 탭에서 진행 중인 운동을 마치거나 종료한 뒤 시작할 수 있습니다.', [
+                    { text: '확인', onPress: () => router.replace('/tabs/home') },
+                  ]);
+                  return;
+                }
+                if (startSession(planDayIdx)) router.replace('/tabs/home');
+              }}
+            />
+            {/* 아픈 곳 · 시간이 걸려 있으면 아래 목록과 다르게 시작한다 — 무엇이 걸려 있는지 버튼 밑에(없으면 안 보인다) */}
+            {session ? null : <TodayTune quiet ids={plan.days[planDayIdx].ids} />}
+          </View>
+        ) : null}
 
         <SectionLabel>운동 종목</SectionLabel>
         {list.map((e, i) => (
@@ -132,6 +137,7 @@ const s = themed(() => StyleSheet.create({
   statVal: { fontSize: 18, fontWeight: '800', color: colors.ink },
   statLabel: { fontSize: 10, color: colors.muted, marginTop: 4 },
 
+  go: { gap: 8, marginBottom: 14 },
   exCard: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
     backgroundColor: colors.panel, borderRadius: 16, padding: 12,

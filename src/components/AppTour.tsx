@@ -111,6 +111,11 @@ function Tour({ scope, path, busy, hold }: { scope: number; path: string; busy: 
     scrollTab(scope, TOUR[atRef.current.i].tab, 0, true);
     endTour(done);
   }, [scope]);
+  // 건너뛰기 — 탭을 옮긴 건 안내지 사람이 아니다. 둘러보기가 시작된 오늘로 돌려보낸다(운동 탭에서 건너뛰면 그 탭에 남았다, 12/25)
+  const skip = useCallback(() => {
+    finish(false);
+    if (pathRef.current !== '/tabs/home') router.navigate('/tabs/home');
+  }, [finish, router]);
   const next = useCallback(() => {
     const { i } = atRef.current;
     if (i >= TOUR.length - 1) finish(true);
@@ -354,7 +359,7 @@ function Tour({ scope, path, busy, hold }: { scope: number; path: string; busy: 
           <Text style={s.body} maxFontSizeMultiplier={1.5}>{body}</Text>
           <View style={s.row}>
             {last ? null : (
-              <PressableScale haptic="select" onPress={() => finish(false)} hitSlop={6} style={s.link} accessibilityRole="button">
+              <PressableScale haptic="select" onPress={skip} hitSlop={6} style={s.link} accessibilityRole="button">
                 <Text style={s.skipTxt} maxFontSizeMultiplier={1.4}>건너뛰기</Text>
               </PressableScale>
             )}

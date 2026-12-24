@@ -138,6 +138,12 @@ export function withOpenWeight<T extends SetRecord>(sets: readonly T[], kg: numb
   });
 }
 
+/** 이만큼(일) 넘게 안 한 종목에는 무게를 올리자고 하지 않는다 — 다치거나 여행으로 쉬었다 온 날은 지난 무게부터(12/25) */
+export const LONG_GAP_DAYS = 21;
+/** 이 종목을 오래 쉬었나. 날짜(YYYY-MM-DD)를 못 읽으면 아니라고 본다 */
+export const longGap = (lastDate: string, today: string): boolean =>
+  (Date.parse(today) - Date.parse(lastDate)) / 86_400_000 > LONG_GAP_DAYS;
+
 /** 제안을 닫은(또는 적용한) 종목 목록에 더한다 — 저장본이 옛 형식 · 깨진 모양이어도 문자열 목록으로 */
 export function withSuggestOff(list: unknown, exId: string): string[] {
   const cur = Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : [];

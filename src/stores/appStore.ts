@@ -12,6 +12,7 @@ import {
 import { exById } from '../data/exercises';
 import { mergeRest, nudgePlan, prefsOf, rememberedRest, restFor, validRest, withRest, withoutRest, withoutUser, REST_FALLBACK, type RestByUser } from '../utils/restPref';
 import { recRest } from '../utils/restRule';
+import { NO_CARE, afterWorkout, careDay, fitCtx, fitSession, minsFor, todayOf, withCare, withData, type Care, type SessionFit, type Today } from '../utils/todayFit';
 import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
 import { markReject, normMarks, unmark, type RejectMarks } from '../utils/pendingHold';
 import { withOpenWeight, withSuggestOff } from '../utils/progression';
@@ -21,11 +22,13 @@ import { applySalvage, mergeLateHydration, salvagePersisted } from '../utils/sto
 import type { CoachMessage, CoachQuota } from '../services/aiService';
 import type { InbodyDraft } from './onboardDraft';
 
-/** 종목 id → 권장 휴식(초, restRule.ts). 표에 없는 종목이면 기본값 */
-const recRestOf = (id: string): number => {
+/** 종목 id → 이 사람의 권장 휴식(초, restRule.ts). 표에 없는 종목이면 기본값 */
+const recRestOf = (id: string, p: UserProfile | null): number => {
   const e = exById(id);
-  return e ? recRest(e) : REST_FALLBACK;
+  return e ? recRest(e, (p?.level ?? 2) as 1 | 2 | 3) : REST_FALLBACK;
 };
+/** 시간을 맞춘 운동 중이면 휴식을 바꿔도 이번 운동에서만 쓴다 — 급한 날의 짧은 휴식이 평소 휴식으로 기억되지 않게 */
+const onlyToday = (s: SessionState, id: string): boolean => !!s.fit && (s.fit.until != null || typeof s.fit.rest?.[id] === 'number');
 
 /** 처음 가입 질문의 답 — 몇 번째 질문까지 왔는지(idx)와 함께 */
 export interface OnboardSave {
@@ -65,6 +68,8 @@ export interface SessionState {
    * 기기에만 있다(운동 기록 · 서버 문서에는 들어가지 않는다). 옛 저장본에는 없다.
    */
   suggestOff?: string[];
+  /** '운동 조절'로 걸어 둔 것(12/25, utils/todayFit.ts) — 아픈 곳 · 시간 · 가볍게와 바꾸기 전 목록. 기기에만. 안 걸었으면 없다 */
+  fit?: SessionFit;
 }
 
 /** 중단된 세션을 복구할 최대 시간 — 이보다 오래되면 기록만 남기고 닫는다 */
@@ -103,6 +108,11 @@ interface AppState {
    * 기기에만 둔다(서버 문서에 쓰지 않는다). 계정별로 나눠 두어 로그아웃 · 계정 바뀜에도 지우지 않는다 — 남의 값은 읽지 않는다(prefsOf).
    */
   restByUser: RestByUser;
+  /**
+   * 운동 조절(12/25) — 아픈 곳(끌 때까지) · 쓸 수 있는 시간 · 가볍게(고른 날만). 기기에만 둔다(서버 문서에 쓰지 않는다).
+   * 몸 상태라 로그아웃 · 계정 바뀜에는 프로필과 같이 비운다.
+   */
+  care: Care;
 
   profile: UserProfile | null;
   plan: Plan | null;
@@ -172,6 +182,11 @@ interface AppState {
   startSession: (dayIdx: number, replace?: boolean) => boolean;
   /** 플랜 밖 운동 한 번(부위 집중 루틴 '지금 한 번만 하기') — 기록의 dayIdx 는 −1, 다음 차례 계산에서 건너뛴다 */
   startCustom: (name: string, ids: readonly string[], replace?: boolean) => boolean;
+  /**
+   * 운동 조절 — 고른 것만 넘긴다. 운동 전이면 다음에 시작할 운동에, 운동 중이면 남은 세트에 바로 적용한다(끝낸 세트는 그대로).
+   * 운동 중에 고른 시간은 '지금부터 N분'이고 이번 운동에만 쓴다.
+   */
+  applyToday: (patch: Partial<Today>) => void;
   setVal: (si: number, field: 'w' | 'r', v: string) => void;
   toggleSet: (si: number) => void;
   addSet: () => void;
@@ -424,6 +439,7 @@ function partializeState(s: AppState) {
     cachedUser: s.cachedUser,
     // 내가 맞춘 휴식 — 계정별(uid 열쇠)이라 로그아웃 · 계정 바뀜에도 남긴다
     restByUser: s.restByUser,
+    care: s.care,
     profile: s.profile,
     plan: s.plan,
     planDirtyAt: s.planDirtyAt,
@@ -446,12 +462,23 @@ function partializeState(s: AppState) {
   };
 }
 
+/** 새 운동 — 오늘 고른 것(아픈 곳 · 시간 · 가볍게)을 얹어 시작한다. 저장된 루틴은 그대로다(utils/todayFit.ts) */
+function startFitted(st: AppState, s: Pick<SessionState, 'dayIdx' | 'dayName' | 'exIdx' | 'data'>): SessionState {
+  const now = Date.now();
+  const session: SessionState = { ...s, startedAt: now, lastActiveAt: now, restEndsAt: null };
+  const care = todayOf(st.care, careDay());
+  const t: Today = { ...care, mins: minsFor(s.data.map((d) => d.id), care.mins) };
+  const ctx = fitCtx(st.profile, prefsOf(st.restByUser, st.ownerUid));
+  return fitSession(session, ctx, t, t.mins != null ? now + t.mins * 60_000 : null, now);
+}
+
 export const useAppStore = create<AppState>()(
   persist(
     (set, get) => ({
       ownerUid: null,
       cachedUser: null,
       restByUser: {},
+      care: NO_CARE,
       profile: null,
       plan: null,
       planDirtyAt: null,
@@ -480,7 +507,7 @@ export const useAppStore = create<AppState>()(
         // restByUser(내가 맞춘 휴식)도 uid 열쇠라 남긴다 — 새 계정은 자기 칸만 읽는다.
         if (uid && get().ownerUid && get().ownerUid !== uid) {
           set({
-            cachedUser: null, profile: null, plan: null, planDirtyAt: null, logs: [], weights: [], meals: [],
+            cachedUser: null, profile: null, care: NO_CARE, plan: null, planDirtyAt: null, logs: [], weights: [], meals: [],
             session: null, summary: null, diet: null, chat: [], coachQuota: null, syncMarks: NO_SYNC,
             analysis: null, project: null, checkins: [], onboardSave: null,
           });
@@ -513,13 +540,7 @@ export const useAppStore = create<AppState>()(
             return { id, sets: Array.from({ length: count }, () => ({ w: '', r: '', done: false })) };
           });
         if (!data.length) return false;
-        set({
-          summary: null,
-          session: {
-            dayIdx, dayName: day.name, exIdx: 0, data,
-            startedAt: Date.now(), lastActiveAt: Date.now(), restEndsAt: null,
-          },
-        });
+        set({ summary: null, session: startFitted(get(), { dayIdx, dayName: day.name, exIdx: 0, data }) });
         return true;
       },
 
@@ -531,14 +552,25 @@ export const useAppStore = create<AppState>()(
           .filter((id) => !!exById(id))
           .map((id) => ({ id, sets: Array.from({ length: prescription(exById(id)!, lv).sets }, () => ({ w: '', r: '', done: false })) }));
         if (!data.length) return false;
-        set({
-          summary: null,
-          session: {
-            dayIdx: -1, dayName: name.slice(0, 40), exIdx: 0, data,
-            startedAt: Date.now(), lastActiveAt: Date.now(), restEndsAt: null,
-          },
-        });
+        set({ summary: null, session: startFitted(get(), { dayIdx: -1, dayName: name.slice(0, 40), exIdx: 0, data }) });
         return true;
+      },
+
+      applyToday: (patch) => {
+        const { care, session: s, profile } = get();
+        const day = careDay();
+        if (!s) { set({ care: withCare(care, patch, day) }); return; }
+        // 운동 중에 고른 시간은 이번 운동에만 — 오늘 또 시작할 운동까지 짧아지지 않게
+        const { mins, ...rest } = patch;
+        const now = Date.now();
+        const t: Today = {
+          pain: rest.pain ?? s.fit?.pain ?? [],
+          light: rest.light ?? s.fit?.light ?? false,
+          mins: mins === undefined ? s.fit?.mins ?? null : mins,
+        };
+        const until = mins === undefined ? s.fit?.until ?? null : mins == null ? null : now + mins * 60_000;
+        const ctx = fitCtx(profile, prefsOf(get().restByUser, get().ownerUid));
+        set({ care: withCare(care, rest, day), session: { ...fitSession(s, ctx, t, until, now), lastActiveAt: now } });
       },
 
       setVal: (si, field, v) => {
@@ -563,7 +595,8 @@ export const useAppStore = create<AppState>()(
         );
         // 휴식 — 이 종목에 내가 맞춰 둔 값이 있으면 그 값, 없으면 권장값(12/21)
         const exId = s.data[s.exIdx].id;
-        const restSec = restFor(prefsOf(get().restByUser, get().ownerUid), exId, recRestOf(exId));
+        // 오늘만 짧게 잡은 휴식(시간 맞추기)이 있으면 그것이 먼저(12/25)
+        const restSec = s.fit?.rest?.[exId] ?? restFor(prefsOf(get().restByUser, get().ownerUid), exId, recRestOf(exId, get().profile));
         // 체크를 풀 때는 진행 중인 휴식을 건드리지 않는다
         set({
           session: {
@@ -581,7 +614,7 @@ export const useAppStore = create<AppState>()(
         const data = s.data.map((ex, ei) =>
           ei === s.exIdx ? { ...ex, sets: [...ex.sets, { w: '', r: '', done: false }] } : ex
         );
-        set({ session: { ...s, data } });
+        set({ session: withData(s, data) });
       },
 
       removeSet: (si) => {
@@ -592,7 +625,7 @@ export const useAppStore = create<AppState>()(
             ? { ...ex, sets: ex.sets.filter((_, i) => i !== si) }
             : ex
         );
-        set({ session: { ...s, data } });
+        set({ session: withData(s, data) });
       },
 
       applyWeight: (kg, from) => {
@@ -629,27 +662,35 @@ export const useAppStore = create<AppState>()(
         // 이 휴식을 시작한 종목 — 옛 저장본에서 이어 온 세션(restOf 없음 · 모양이 다름)은 지금 보는 종목으로 본다
         const of = s.restOf && typeof s.restOf.id === 'string' && validRest(s.restOf.sec) ? s.restOf : null;
         const id = of?.id ?? s.data[s.exIdx]?.id;
-        const base = id ? recRestOf(id) : REST_FALLBACK;
+        const base = id ? recRestOf(id, get().profile) : REST_FALLBACK;
+        const today = !!id && onlyToday(s, id);
+        const keepToday = (sec: number) => (today && s.fit && id ? { fit: { ...s.fit, rest: { ...s.fit.rest, [id]: sec } } } : {});
         const planned = of?.sec ?? (id ? restFor(prefsOf(get().restByUser, uid), id, base) : base);
         const plan = nudgePlan(left, planned, delta);
         // 건너뛰기와 같다 — 이번 휴식에서 줄여 온 것은 '건너뛰려던 것'으로 보고, 기억을 이 휴식이 시작할 때 값으로 되돌린다
         if (!plan) {
           const start = of && validRest(of.start) ? of.start : null;
           set({
-            session: { ...s, restEndsAt: null },
-            ...(id && uid && start != null ? { restByUser: withRest(get().restByUser, uid, id, start, base) } : {}),
+            session: { ...s, restEndsAt: null, ...(start != null ? keepToday(start) : {}) },
+            ...(id && uid && !today && start != null ? { restByUser: withRest(get().restByUser, uid, id, start, base) } : {}),
           });
           return;
         }
         set({
-          session: { ...s, restEndsAt: Date.now() + plan.left * 1000, ...(id ? { restOf: { id, sec: plan.planned, start: of?.start ?? planned } } : {}) },
+          session: { ...s, restEndsAt: Date.now() + plan.left * 1000, ...(id ? { restOf: { id, sec: plan.planned, start: of?.start ?? planned } } : {}), ...keepToday(plan.planned) },
           // 기억은 권장값의 절반까지만 내려간다(rememberedRest) — 이번 휴식의 남은 시간은 위에서 그대로 줄었다
-          ...(id && uid ? { restByUser: withRest(get().restByUser, uid, id, rememberedRest(plan.planned, base), base) } : {}),
+          ...(id && uid && !today ? { restByUser: withRest(get().restByUser, uid, id, rememberedRest(plan.planned, base), base) } : {}),
         });
       },
 
       resetRest: (exId) => {
         const uid = get().ownerUid;
+        const s = get().session;
+        // 오늘만 짧게 잡은 것도 같이 되돌린다
+        if (s?.fit?.rest && exId in s.fit.rest) {
+          const { [exId]: _, ...rest } = s.fit.rest;
+          set({ session: { ...s, fit: { ...s.fit, rest } } });
+        }
         if (!uid) return;
         set({ restByUser: withoutRest(get().restByUser, uid, exId) });
       },
@@ -686,7 +727,7 @@ export const useAppStore = create<AppState>()(
           sets: Array.from({ length: otherPart ? rxSets : Math.max(1, total - done.length) }, () => ({ w: '', r: '', done: false })),
         };
         const data = s.data.flatMap((ex, ei) => (ei !== s.exIdx ? [ex] : done.length ? [{ ...ex, sets: done }, next] : [next]));
-        set({ session: { ...s, data, exIdx: done.length ? s.exIdx + 1 : s.exIdx } });
+        set({ session: withData(s, data, { exIdx: done.length ? s.exIdx + 1 : s.exIdx }) });
       },
 
       appendExercise: (newId) => {
@@ -699,7 +740,7 @@ export const useAppStore = create<AppState>()(
           ...s.data,
           { id: newId, sets: Array.from({ length: prescription(target, (get().profile?.level ?? 2) as 1 | 2 | 3).sets }, () => ({ w: '', r: '', done: false })) },
         ];
-        set({ session: { ...s, data, exIdx: data.length - 1 } });
+        set({ session: withData(s, data, { exIdx: data.length - 1 }) });
         return true;
       },
 
@@ -710,7 +751,7 @@ export const useAppStore = create<AppState>()(
         const data = [...s.data];
         const [x] = data.splice(from, 1);
         data.splice(to, 0, x);
-        set({ session: { ...s, data, exIdx: Math.max(0, data.indexOf(curItem)) } });
+        set({ session: withData(s, data, { exIdx: Math.max(0, data.indexOf(curItem)) }) });
       },
 
       buildLog: (userId) => {
@@ -718,7 +759,8 @@ export const useAppStore = create<AppState>()(
         return s ? logFromSession(s, userId) : null;
       },
 
-      closeSession: () => set({ session: null }),
+      // 오늘 운동이 끝났다 — 시간 · 가볍게는 여기까지(다음 운동이 짧아져 있지 않게). 아픈 곳 · 늘 같은 시간은 회원이 끌 때까지 남는다
+      closeSession: () => set((st) => ({ session: null, care: afterWorkout(st.care, careDay(st.session?.startedAt), localDate(new Date(st.session?.startedAt ?? Date.now()))) })),
       clearSession: () => set({ session: null, summary: null }),
       setSummary: (summary) => set({ summary }),
 
@@ -730,7 +772,9 @@ export const useAppStore = create<AppState>()(
         const log = uid ? logFromSession(s, uid) : null;
         if (log && log.totalSets > 0) {
           // 같은 시각(완료 저장 중 앱이 꺼져 이미 대기열에 있는 기록)이면 바꿔 넣는다 — 두 번 들어가면 stats 가 두 번 더해졌다(12/21 통합 검수 2 S3-3)
-          set((st) => ({ session: null, pendingLogs: [...st.pendingLogs.filter((l) => l.createdAt !== log.createdAt), log] }));
+          set((st) => ({ session: null, pendingLogs: [...st.pendingLogs.filter((l) => l.createdAt !== log.createdAt), log],
+            // 끝내기를 잊고 간 운동도 끝난 운동이다 — 가볍게 한 날을 적어 두지 않으면 낮춘 무게가 다음 운동의 기본값이 된다(12/25)
+            care: afterWorkout(st.care, careDay(s.startedAt), log.date) }));
         } else {
           set({ session: null });
         }
@@ -778,7 +822,7 @@ export const useAppStore = create<AppState>()(
       setDiet: (d) => set({ diet: d }),
       setDietLoading: (v) => set({ dietLoading: v }),
 
-      addChat: (msg) => set((s) => ({ chat: [...s.chat, msg].slice(-CHAT_KEEP) })),
+      addChat: (msg) => set((s) => ({ chat: [...s.chat, { at: Date.now(), ...msg }].slice(-CHAT_KEEP) })),
       clearChat: () => set({ chat: [] }),
       setChatBusy: (v) => set({ chatBusy: v }),
       setCoachQuota: (coachQuota) => set({ coachQuota }),
@@ -798,7 +842,7 @@ export const useAppStore = create<AppState>()(
       // restByUser(내가 맞춘 휴식)도 uid 열쇠라 남긴다 — 같은 계정으로 다시 들어오면 그대로, 다른 계정은 자기 칸만 읽는다.
       resetAll: () =>
         set({
-          ownerUid: null, cachedUser: null, profile: null, plan: null, planDirtyAt: null,
+          ownerUid: null, cachedUser: null, profile: null, care: NO_CARE, plan: null, planDirtyAt: null,
           session: null, summary: null,
           logs: [], weights: [], meals: [],
           diet: null, dietLoading: false,

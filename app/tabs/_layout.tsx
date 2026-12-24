@@ -25,10 +25,12 @@ export default function TabLayout() {
   const lastAt = useAppStore((s) => s.logs[0]?.createdAt ?? null);
   // 세기 · 시간을 바꿔도 다시 예약한다. 첫 알림에는 다음에 할 운동 이름을 넣는다
   const nudge = useNudgePrefs();
-  const nextName = useAppStore((s) => (s.plan ? s.plan.days[nextDayIdx(s.logs, s.plan)]?.name : undefined));
+  // 아픈 곳이 있으면 이름을 뺀다 — 무릎이 아픈 사람에게 '오늘 차례는 하체예요'가 갔다(12/25)
+  const hurt = useAppStore((s) => s.care.pain.length > 0);
+  const nextName = useAppStore((s) => (s.plan && !s.care.pain.length ? s.plan.days[nextDayIdx(s.logs, s.plan)]?.name : undefined));
   useEffect(() => {
-    if (lastAt) void scheduleComeback(lastAt, true, nextName);
-  }, [lastAt, nudge.level, nudge.hour, nudge.week, nextName]);
+    if (lastAt) void scheduleComeback(lastAt, true, nextName, hurt);
+  }, [lastAt, nudge.level, nudge.hour, nudge.week, nextName, hurt]);
   // 요일별 운동 시간 알림 — 운동 기록이 없어도 예약한다(새 사용자). 권한은 설정에서 켤 때 묻는다
   useEffect(() => {
     void scheduleWorkoutTimes(lastAt, nextName);

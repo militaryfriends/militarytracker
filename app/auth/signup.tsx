@@ -63,12 +63,14 @@ export default function SignupScreen() {
       showAlert('입력 오류', '올바른 이메일 형식이 아닙니다.');
       return;
     }
-    if (!allAgreed) {
-      showAlert('동의 필요', '이용약관·개인정보·건강정보 수집에 모두 동의해야 가입할 수 있습니다.');
-      return;
-    }
+    // 화면 위에서 아래 순서로 — 비밀번호 다음이 동의
     if (password.length < 6) {
       showAlert('비밀번호 오류', '비밀번호는 6자 이상이어야 합니다.');
+      return;
+    }
+    if (!allAgreed) {
+      haptic.warn();
+      showAlert('동의 필요', '이용약관·개인정보·건강정보 수집에 모두 동의해야 가입할 수 있습니다.');
       return;
     }
     busyRef.current = true;
@@ -93,7 +95,7 @@ export default function SignupScreen() {
               );
               return;
             }
-            showAlert('초대 코드 적용', '맥스를 무료로 쓰실 수 있어요. 쓰다가 불편한 점은 설정 › 의견에서 마음껏 남겨 주세요.');
+            showAlert('초대 코드 적용', "맥스를 무료로 쓰실 수 있어요. 쓰다가 불편한 점은 오늘 탭 오른쪽 위 '의견'에 마음껏 남겨 주세요.");
           })
           .catch((e: unknown) => showAlert('초대 코드', t("{msg} 가입은 완료됐어요 — 오늘 탭의 '초대 코드가 있나요?'에서 다시 넣을 수 있어요.", { msg: e instanceof Error ? e.message : t('코드를 확인하지 못했습니다.') })));
       }
@@ -190,20 +192,21 @@ export default function SignupScreen() {
                 <Text style={styles.agreeAllTxt}>모두 동의합니다</Text>
               </Pressable>
               <Consent on={agree.terms} onToggle={() => setAgree((a) => ({ ...a, terms: !a.terms }))}
-                label="[필수] 이용약관 동의" url={LEGAL.terms} />
+                label="[필수] 만 14세 이상 · 이용약관 동의" url={LEGAL.terms} />
               <Consent on={agree.privacy} onToggle={() => setAgree((a) => ({ ...a, privacy: !a.privacy }))}
                 label="[필수] 개인정보 수집·이용 동의" url={LEGAL.privacy} />
               <Consent on={agree.health} onToggle={() => setAgree((a) => ({ ...a, health: !a.health }))}
                 label="[필수] 건강정보(신체·운동 기록) 수집·이용 동의" url={LEGAL.privacy} />
             </Animated.View>
 
+            {/* 동의 전에도 눌린다 — 잠가 두면 '왜 안 되지'로 끝났다. 누르면 무엇이 빠졌는지 말한다(12/25) */}
             <Animated.View entering={enter(5)}>
               <PressableScale
-                style={styles.btn}
+                style={[styles.btn, !allAgreed && styles.btnWait]}
                 onPress={handleSignup}
-                disabled={loading || !allAgreed}
+                disabled={loading}
                 accessibilityLabel={t('가입하기')}
-                accessibilityState={{ disabled: loading || !allAgreed, busy: loading }}
+                accessibilityState={{ disabled: loading, busy: loading }}
               >
                 {loading ? <ActivityIndicator color={D.bg} /> : <Text style={styles.btnTxt}>가입하기</Text>}
               </PressableScale>
@@ -274,6 +277,7 @@ const styles = StyleSheet.create({
   },
   boxOn: { backgroundColor: D.ink, borderColor: D.ink },
   btn: { marginTop: 8, height: 54, borderRadius: 12, backgroundColor: D.ink, alignItems: 'center', justifyContent: 'center' },
+  btnWait: { opacity: 0.4 },
   btnTxt: { color: D.bg, fontSize: 16, fontWeight: '700', letterSpacing: 0.3 },
   footer: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 12 },
   footerTxt: { color: D.muted, fontSize: 13.5 },

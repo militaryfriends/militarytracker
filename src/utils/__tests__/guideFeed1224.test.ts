@@ -4,6 +4,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   FEED_PATH, IgError, PAST, SINCE, coverPath, hashtagsOf, keysOf, partsOf, readMedia, redact, runSync, selectGuides, titleOf,
   type Feed, type IgMedia, type SyncIo,
@@ -342,4 +343,9 @@ test('팁 연동(앱): 깨진 목록은 버리고, 이상한 편은 그 편만 �
 test('팁 연동: 서버가 쓰는 자리와 앱이 읽는 자리가 같다', () => {
   assert.ok(GUIDE_FEED_URL.includes(`/o/${encodeURIComponent(FEED_PATH)}?`));
   assert.ok(guideCoverUrl({ ig: 'NNNNNNNNNN1', cover: '7' }).endsWith(`/o/${encodeURIComponent(coverPath('NNNNNNNNNN1'))}?alt=media&v=7`));
+});
+
+test('팁 연동(앱): 웹 화면을 미리 그릴 때 저장소를 건드리지 않는다(건드리면 웹 묶음이 통째로 멈춘다)', () => {
+  const src = readFileSync('src/stores/guideFeedStore.ts', 'utf8');
+  assert.match(src, /onRehydrateStorage: \(\) => \(\) => \{ if \(typeof window !== 'undefined'\)/);
 });

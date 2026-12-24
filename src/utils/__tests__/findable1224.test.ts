@@ -39,6 +39,11 @@ test('안내 글이 부르는 버튼 이름이 그 화면에 있다', () => {
   assert.match(read('src/components/meal/MyPlan.tsx'), /'AI로 다시 채우기'/);
   // 초대 코드 카드
   assert.match(read('src/components/InviteCode.tsx'), />초대 코드가 있나요\?</);
+  // 목표 고르기를 미룬 사람에게 — 오늘 탭 맨 위에 그 글자 그대로 버튼이 있다(예전엔 없어진 '내 변화 프로젝트' 카드를 가리켰다, 12/25)
+  const goal = read('app/project/index.tsx');
+  assert.doesNotMatch(goal, /오늘 탭의 "내 변화 프로젝트" 카드/);
+  if (/오늘 탭의 \[/.test(goal)) assert.match(goal, /오늘 탭의 \[목표 몸 4가지 보기\]에서/);
+  assert.match(read('src/components/body/HomeHero.tsx'), /<Text style=\{s\.ghostTxt\}>목표 몸 4가지 보기<\/Text>/);
 });
 
 /** 주석을 뺀 줄만 */
@@ -89,7 +94,21 @@ test('코치 지도: 지금 탭 이름으로, 화면에 있는 버튼 이름으�
     '다른 루틴 둘러보기': plan,
     '편집': plan,
     '종목 추가': plan,
+    // 12/25 — 지금 화면에 있는 이름으로 다시 썼다(없어진 '내 변화 프로젝트' 카드 · 톱니 · 내 몸 탭의 구독 관리를 안내하던 것)
+    '진행률 · 체크인': read('src/components/body/HomeHero.tsx'),
+    '목표 몸 4가지 보기': read('src/components/body/HomeHero.tsx'),
+    '다른 날 하기': read('app/tabs/home.tsx'),
+    '의견': read('app/tabs/home.tsx'),
+    '초대 코드가 있나요?': read('src/components/InviteCode.tsx'),
+    '바코드로 담기': read('src/components/meal/MealLog.tsx'),
+    '설정': my,
+    '구독': read('app/profile/settings.tsx'),
+    '구독 관리 · 해지': read('app/profile/settings.tsx'),
+    '화면 사용법 다시 보기': read('app/profile/settings.tsx'),
+    '휴식 알림이 늦게 올 수 있어요': read('src/components/NudgeSettings.tsx'),
+    '켜러 가기': read('src/components/NudgeSettings.tsx'),
   };
+  assert.doesNotMatch(guide, /톱니|프로젝트 카드/);
   for (const [name, src] of Object.entries(where)) {
     assert.ok(guide.includes(`'${name}'`), `지도에 '${name}'`);
     assert.ok(src.includes(name), `화면에 ${name}`);
@@ -108,7 +127,8 @@ test('코치 외국어판: 지도에 나오는 화면 이름을 그 언어 앱 �
   for (const lang of ['en', 'ja', 'zh'] as const) {
     const add = read(`functions/src/coach/${lang}.ts`);
     const dict = JSON.parse(read(`src/i18n/${lang}/ui.json`)) as Record<string, string>;
-    for (const k of ['내 몸 맞추기', '종목과 자세', '루틴 바꾸기', '다른 루틴 둘러보기', '내 정보']) {
+    for (const k of ['내 몸 맞추기', '종목과 자세', '루틴 바꾸기', '다른 루틴 둘러보기', '내 정보', '의견', '목표 몸 4가지 보기', '다른 날 하기',
+      '바코드로 담기', '휴식 알림이 늦게 올 수 있어요', '켜러 가기', '화면 사용법 다시 보기', '초대 코드가 있나요?']) {
       assert.ok(add.includes(`${k}=${dict[k]}`), `${lang}: ${k}`);
     }
   }
