@@ -6,8 +6,8 @@
  *  · 단백질 · 양도 직접 적는다(12/24 테스터: "칼로리만 입력이 되잖아", "그램수도 입력해서 넣을 수 있게") — 양의 ± 는 그대로.
  * 숫자는 모두 '추정'이다.
  */
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '../Text';
@@ -59,6 +59,29 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete }: {
 
   const sum = sumItems(items);
   const keep = items.filter((x) => x.n.trim());
+
+  // 적던 숫자가 빠지지 않게(12/24 에뮬레이터): 칸의 값은 칸을 떠날 때(onEndEditing) 들어가는데, 안드로이드에서
+  //  · 뒤로 가기로 키보드만 내리면 칸이 포커스를 놓지 않아 숫자는 보이는데 합계에 안 들어갔고
+  //  · 적은 채로 바로 [기록하기]를 눌러도 같은 이유로 그 숫자가 빠진 채 저장될 수 있었다.
+  // 키보드가 내려가면 칸도 놓고, 저장은 적던 칸을 먼저 놓은 다음에 한다.
+  const keepRef = useRef(keep);
+  keepRef.current = keep;
+  const slotRef = useRef(slot);
+  slotRef.current = slot;
+  useEffect(() => {
+    // 칸을 옮길 때 자판 종류가 바뀌며 키보드가 잠깐 내려갔다 올라오는 기기가 있다 — 잠깐 뒤에도 내려가 있을 때만 칸을 놓는다
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const sub = Keyboard.addListener('keyboardDidHide', () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => { if (!Keyboard.isVisible()) Keyboard.dismiss(); }, 150);
+    });
+    return () => { sub.remove(); if (timer) clearTimeout(timer); };
+  }, []);
+  function commitThen(run: () => void) {
+    if (!TextInput.State.currentlyFocusedInput()) { run(); return; }
+    Keyboard.dismiss();
+    setTimeout(run, 80);
+  }
 
   function setQty(i: number, q: number) {
     setItems((xs) => xs.map((x, j) => (j === i ? { ...withQty(x, Math.max(isMass(x.u) ? 5 : 0.5, Math.round(q * 10) / 10)), _k: x._k } : x)));
@@ -240,7 +263,7 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete }: {
               </PressableScale>
             ) : null}
             <PressableScale style={[s.save, (!keep.length || saving) && s.saveOff]} disabled={!keep.length || saving}
-              onPress={() => onSave(slot, keep.map(({ _k: _drop, ...x }) => x))} accessibilityRole="button">
+              onPress={() => commitThen(() => onSave(slotRef.current, keepRef.current.map(({ _k: _drop, ...x }) => x)))} accessibilityRole="button">
               {saving ? <ActivityIndicator color={colors.onRed} /> : <Text style={s.saveTxt}>{draft?.editing ? '고친 내용 저장' : '기록하기'}</Text>}
             </PressableScale>
           </View>

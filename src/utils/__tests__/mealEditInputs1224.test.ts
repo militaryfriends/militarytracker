@@ -45,3 +45,10 @@ test('칼로리 칸은 그대로, 안내 글과 사전', () => {
     }
   }
 });
+
+test('적던 숫자가 빠지지 않는다 — 키보드가 내려가면 칸을 놓고, 저장은 적던 칸을 놓은 다음에(12/24 에뮬레이터)', () => {
+  const src = readFileSync('src/components/meal/MealEditor.tsx', 'utf8');
+  assert.match(src, /Keyboard\.addListener\('keyboardDidHide'/);
+  assert.match(src, /if \(!Keyboard\.isVisible\(\)\) Keyboard\.dismiss\(\)/);
+  assert.match(src, /commitThen\(\(\) => onSave\(slotRef\.current, keepRef\.current/);
+});
