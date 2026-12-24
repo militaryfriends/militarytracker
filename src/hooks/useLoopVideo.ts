@@ -1,0 +1,72 @@
+/**
+ * 소리 없이 되풀이하는 짧은 영상 한 칸 — 종목 자세(ExerciseMedia)와 유산소 기구(CardioMedia)가 같이 쓴다.
+ *
+ * 안드로이드는 빈 플레이어로 시작해, 영상 칸이 실제로 화면에 붙은 다음에 영상을 넣는다.
+ * 기기에 있는 파일은 디코딩이 아주 빨라, 칸의 표면이 붙기 전에 첫 장면을 그려 버리고 검은 채로 남았다(인터넷 재생은 느려서 괜찮았다).
+ * 표면이 아직 없는 때가 둘 있다 — 둘 다 가상 폰에서 본 것:
+ *  · 칸이 자리잡기 전: 운동 중에 앱을 다시 켜면 매번(12/24) → onLayout 을 기다린다.
+ *  · 위에 다른 화면이 열려 있을 때 새로 생긴 칸: 시작 화면이 가입 화면 뒤에서 혼자 넘어가 영상 장이 생겼다가, 돌아오면 검정(12/25)
+ *    → 이 화면이 앞으로 온 뒤를 기다린다. 한 번 튼 영상은 가려졌다 돌아와도 그대로 이어진다(가상 폰 6번 모두 정상).
+ */
+import { useContext, useEffect, useState } from 'react';
+import { Platform } from 'react-native';
+import { NavigationContext } from 'expo-router/react-navigation';
+import { useVideoPlayer, type VideoPlayer, type VideoSource } from 'expo-video';
+
+/** 돌아오는 전환이 시작되고 칸이 화면에 다시 붙을 때까지 */
+const ATTACH_MS = 300;
+
+/** 생긴 뒤로 한 번이라도 맨 앞 화면이었나 — 한 번 참이 되면 그대로 참 */
+function useShownOnce(): boolean {
+  const nav = useContext(NavigationContext);
+  const [shown, setShown] = useState(() => !nav || nav.isFocused());
+  useEffect(() => {
+    if (shown || !nav) return;
+    if (nav.isFocused()) {
+      setShown(true);
+      return;
+    }
+    let tm: ReturnType<typeof setTimeout> | undefined;
+    const off = nav.addListener('focus', () => { tm = setTimeout(() => setShown(true), ATTACH_MS); });
+    return () => {
+      off();
+      clearTimeout(tm);
+    };
+  }, [nav, shown]);
+  return shown;
+}
+
+/** VideoView 에 player 와 onLayout 을 그대로 넘긴다. setup: 재생 전에 플레이어에 더 정할 것 */
+export function useLoopVideo(src: VideoSource, setup?: (p: VideoPlayer) => void): { player: VideoPlayer; onLayout: () => void } {
+  const lazy = Platform.OS === 'android';
+  const [placed, setPlaced] = useState(false);
+  const shown = useShownOnce();
+  const player = useVideoPlayer(lazy ? null : src, (p) => {
+    p.loop = true;
+    p.muted = true;
+    setup?.(p);
+    if (!lazy) p.play();
+  });
+
+  useEffect(() => {
+    if (lazy) return;
+    try {
+      player.play();
+    } catch {
+      // 아직 준비되지 않았으면 다음 렌더에서 재시도
+    }
+  }, [lazy, player]);
+
+  useEffect(() => {
+    if (!lazy || !placed || !shown) return;
+    let live = true;
+    // 자리잡은 다음 프레임에 — 그 프레임에 표면이 만들어진다
+    const id = requestAnimationFrame(() => {
+      if (!live) return;
+      void player.replaceAsync(src).then(() => { if (live) player.play(); }).catch(() => { /* 썸네일이 그대로 남는다 */ });
+    });
+    return () => { live = false; cancelAnimationFrame(id); };
+  }, [lazy, placed, shown, player, src]);
+
+  return { player, onLayout: () => setPlaced(true) };
+}

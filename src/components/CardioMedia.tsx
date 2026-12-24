@@ -4,8 +4,9 @@
  */
 import { useEffect } from 'react';
 import { View, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
-import { useVideoPlayer, VideoView } from 'expo-video';
+import { VideoView } from 'expo-video';
 import type { CardioMachine } from '../data/cardio';
+import { useLoopVideo } from '../hooks/useLoopVideo';
 import { colors } from '../theme';
 
 const CLIP: Record<CardioMachine, number> = {
@@ -17,20 +18,16 @@ const CLIP: Record<CardioMachine, number> = {
 export default function CardioMedia({ machine, rounded = 16, dim = 0, style }: {
   machine: CardioMachine; rounded?: number; dim?: number; style?: StyleProp<ViewStyle>;
 }) {
-  const player = useVideoPlayer(CLIP[machine], (p) => {
-    p.loop = true;
-    p.muted = true;
-    p.play();
-  });
+  const { player, onLayout } = useLoopVideo(CLIP[machine]);
   // 웹은 첫 play() 가 로드 전에 불려 멈춰 있을 수 있다 — 준비되면 다시
   useEffect(() => {
-    try { player.play(); } catch { /* 다음 렌더에서 */ }
     const sub = player.addListener('statusChange', ({ status }) => { if (status === 'readyToPlay') player.play(); });
     return () => sub.remove();
   }, [player]);
   return (
     <View style={[s.wrap, { borderRadius: rounded }, style]}>
-      <VideoView player={player} style={s.fill} contentFit="cover" nativeControls={false} playsInline />
+      {/* textureView · onLayout: 안드로이드에서 검은 칸으로 남지 않게 — ExerciseMedia 와 같다 */}
+      <VideoView player={player} style={s.fill} contentFit="cover" nativeControls={false} surfaceType="textureView" onLayout={onLayout} playsInline />
       {dim > 0 && <View style={[StyleSheet.absoluteFill, { backgroundColor: `rgba(0,0,0,${dim})` }]} pointerEvents="none" />}
     </View>
   );

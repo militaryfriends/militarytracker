@@ -11,10 +11,10 @@
  *    이미 계정이 있어요 · 가입 없이 둘러보기(애플 5.1.1(v)).
  * 테마와 상관없이 항상 다크. 스플래시를 이어받는다(첫 화면이면 여기서 걷는다).
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { Easing, useAnimatedScrollHandler, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
@@ -102,8 +102,9 @@ export default function WelcomeScreen() {
     ...(Platform.OS === 'web' ? [] : [{ title: '워치 · 체중계 기록도\n알아서 가져와요', sub: Platform.OS === 'ios' ? 'Apple 건강에 쌓인 기록을 읽어요.' : 'Health Connect에 쌓인 기록을 읽어요.', art: (w: number) => <ArtHealth w={w} /> }]),
   ];
 
-  // 저절로 넘기기 — 손으로 넘기면 멈춘다
-  useEffect(() => {
+  // 저절로 넘기기 — 손으로 넘기면 멈춘다. 가입 · 로그인 · 언어 화면에 가려져 있는 동안에도 멈춘다:
+  // 돌아왔을 때 보던 장이 그대로 있고, 가려진 채 새로 생긴 영상 칸이 까맣게 남지 않는다(12/25 가상 폰)
+  useFocusEffect(useCallback(() => {
     if (reduce || !autoOn) return;
     const id = setInterval(() => {
       if (paused.current) return;
@@ -114,7 +115,7 @@ export default function WelcomeScreen() {
       });
     }, AUTO_MS);
     return () => clearInterval(id);
-  }, [reduce, autoOn, W, slides.length]);
+  }, [reduce, autoOn, W, slides.length]));
 
   const onEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const p = Math.round(e.nativeEvent.contentOffset.x / W);
@@ -252,11 +253,11 @@ function ArtBody({ w, h }: { w: number; h: number }) {
   const reduce = useReducedMotion();
   // 인트로에서 고른 몸(있으면). 안 골랐으면 남성
   const sex = useIntroStore((st) => st.sex) ?? 'male';
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     if (reduce) return;
     const id = setInterval(() => setTo((v) => !v), 2400);
     return () => clearInterval(id);
-  }, [reduce]);
+  }, [reduce]));
   const aw = Math.max(110, Math.min(210, Math.round(w * 0.62), Math.floor((h - 50) / 1.5)));
   return (
     <View style={{ width: w, alignItems: 'center' }}>

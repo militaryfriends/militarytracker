@@ -81,7 +81,7 @@ function GLBody({
   // 자리 표시(같은 자세 사진)는 3D 가 다 나타난 뒤에 치운다 — 준비되자마자 치우면 3D 가 투명에서 올라오는 0.25초 동안 빈칸이었다(12/11)
   const [covered, setCovered] = useState(false);
   useEffect(() => {
-    if (state === 'ready') Animated.timing(fade, { toValue: 1, duration: 250, useNativeDriver: true }).start(() => setCovered(true));
+    if (state === 'ready') Animated.timing(fade, { toValue: 1, duration: 250, useNativeDriver: true }).start(({ finished }) => { if (finished) setCovered(true); });
   }, [state, fade]);
   const mountedAt = useRef(Date.now()).current;
   // 이 기기에서 3D 를 띄워도 되는지(지난 실행에서 3D 때문에 꺼지지 않았는지) 확인한 뒤에만 GL 뷰를 만든다
@@ -132,18 +132,22 @@ function GLBody({
       // 모드가 바뀌어 GL 뷰를 새로 만들 때 — 옛 뷰를 먼저 치운다
       view.current?.dispose();
       view.current = null;
+      // 가려졌다 돌아와 판이 새로 생긴 때도 있다(안드로이드) — 새 판에 몸이 나올 때까지 자리 표시로 다시 덮는다. 처음이면 바뀌는 것이 없다
+      fade.setValue(0);
+      setCovered(false);
+      setState('loading');
       group.current?.leave();
       group.current = joinYawGroup(yawGroup, {}, (y) => view.current?.setYaw(y));
       // 몸이 가끔만 바뀌는 화면은 굽는다(정지 아바타 · 변신이 0.6초 이상인 뷰어) — 슬라이더처럼 계속 바뀌는 화면만 GPU 모프
       const v = await attach(gl, {
         sex, coord: from ?? coordRef.current, shape: shapeRef.current, intro, onYaw: group.current.emit, breathe: interactive && !reduce, mountedAt,
         bake: !interactive || morphMs >= BAKE_MIN_MS,
+        onFirst: () => { if (alive.current) setState('ready'); },
       });
       if (!alive.current) return v.dispose();
       view.current = v;
       // 이전 칸에서 시작하면(프로젝트 카드 선택) 지금 좌표로 변해 간다
       v.setCoord(coordRef.current, from ? 600 : 0, shapeRef.current);
-      setState('ready');
       glGuardOk();
     } catch (e) {
       // 그리는 도중 화면을 넘겨 판이 치워진 것뿐이면 고장이 아니다 — 다시 보이면 새 판으로 다시 불린다(safeGL.ts)

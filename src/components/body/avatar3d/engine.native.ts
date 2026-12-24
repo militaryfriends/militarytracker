@@ -266,6 +266,8 @@ export async function attach(
     sex: Sex; coord: Coord; shape?: Shape; yaw?: number; intro?: boolean; onYaw?: (y: number) => void; breathe?: boolean; mountedAt?: number;
     /** 모프를 CPU 에서 섞어 올린다(stage.Baked) — 몸이 가끔만 바뀌는 화면. 화면을 열 때마다 모프 텍스처 6MB 를 다시 만들지 않는다 */
     bake?: boolean;
+    /** 첫 그림이 화면에 실제로 나온 뒤 한 번 */
+    onFirst?: () => void;
   },
 ): Promise<NativeView> {
   const t0 = Date.now();
@@ -306,6 +308,10 @@ export async function attach(
         // 첫 그림 안에서 그리기(셰이더 컴파일 · 버퍼 올리기)만 따로 + 모델 단계별(12/21)
         lastTiming += ` · 첫 렌더 ${s(tDraw, now)}${st.baked ? ' · 굽기' : ' · GPU 모프'}`; // i18n-skip — 관리자 진단
         if (modelTiming) lastTiming += ` · [${modelTiming}]`;
+        // 그리기 명령은 줄에 쌓여 따로 처리된다 — 여기까지 왔어도 화면에는 아직이다(가상 폰에서 0.3~0.4초 뒤).
+        // 답을 돌려받는 호출은 앞의 일이 다 끝나야 돌아온다. 그걸 기다렸다가 알려야 자리 표시를 너무 일찍 치우지 않는다(12/25)
+        gl.getError();
+        opts.onFirst?.();
       }
     },
     yaw: opts.yaw, intro: opts.intro, onYaw: opts.onYaw, breathe: opts.breathe,
