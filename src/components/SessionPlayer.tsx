@@ -798,12 +798,17 @@ const SessionBody = memo(function SessionBody() {
         : tx('다음 종목으로 넘어가요'),
       oneTap: !!nxt?.oneTap,
     };
+    // 끝나는 시각은 오전/오후를 붙여서 — "00:10:08에 끝나요"는 타이머처럼 읽힌다(workoutNotice.clockAt)
+    const restTitle = (ends: number) => {
+      const c = clockAt(ends);
+      return c.pm ? tx('휴식 중 · 오후 {t}에 끝나요', { t: c.t }) : tx('휴식 중 · 오전 {t}에 끝나요', { t: c.t });
+    };
     liveRef.current = () => {
       const ends = useAppStore.getState().session?.restEndsAt ?? null;
       const resting = !!ends && ends > Date.now();
       void showWorkoutNotice({
         kind: resting ? 'rest' : 'set',
-        title: resting && ends ? tx('휴식 중 · {t}에 끝나요', { t: clockAt(ends) }) : tx('운동 중 · 다음 세트 차례'),
+        title: resting && ends ? restTitle(ends) : tx('운동 중 · 다음 세트 차례'),
         body: noticeRef.current.body,
         oneTap: noticeRef.current.oneTap,
       });
@@ -1085,7 +1090,8 @@ const SessionBody = memo(function SessionBody() {
               </PressableScale>
             </View>
           ) : null}
-          {!kb ? <Text style={s.sheetTitle}>세트 기록 · 완료 칸을 길게 눌러 삭제</Text> : null}
+          {/* '세트 기록 · 완료 칸을 길게 눌러 삭제' 안내 줄은 뺐다(12/25 빼기 점검) — 칸 이름 줄이 같은 일을 하고,
+              지우기는 목록 아래 '− 마지막 세트 삭제'로 보인다(에뮬레이터에서 확인). 길게 누르기는 그대로 된다 */}
           {/* 칸 이름 — 어디에 무엇을 넣는지 보이게(12/23). 숫자를 안 넣고 '완료'만 눌러도 된다 */}
           <View style={s.colHead}>
             <Text style={[s.colTxt, s.colNum]}> </Text>
@@ -1486,7 +1492,6 @@ const s = themed(() => StyleSheet.create({
   compactSub: { fontSize: 12.5, color: colors.mid, marginTop: 2 },
   compactBtn: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1, borderColor: colors.line2, justifyContent: 'center' },
   compactBtnTxt: { fontSize: 13, fontWeight: '600', color: colors.ink },
-  sheetTitle: { fontSize: 10.5, fontWeight: '700', color: colors.muted, letterSpacing: 0.8, marginTop: 4 },
   swapLink: { fontSize: 12, color: colors.onMedia, fontWeight: '700' },
 
   restBox: {
