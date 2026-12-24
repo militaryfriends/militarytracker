@@ -274,9 +274,6 @@ export default function EatScreen() {
   // 끼니 · 날짜 · 처음 펼칠 것은 주소로 받는다 — 식단 탭 기록 칸에서 고른 끼니 · 보고 있는 날에 담는다('/eat?tab=recent&slot=저녁&date=2026-12-22')
   const { tab, slot: slotParam, date: dateParam } = useLocalSearchParams<{ tab?: string; slot?: string; date?: string }>();
   const from = eatTabOf(tab);
-  const today = localDate();
-  // 담을 날 — 지난 날만(앞날은 오늘로). 그날 먹은 양으로 이번 끼니 기준을 잡는다
-  const logDate = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) && dateParam <= today ? dateParam : today;
   const [slot, setSlot] = useState<Slot>(() => ((MEAL_SLOTS as readonly string[]).includes(slotParam ?? '') ? slotParam : mealOfNow()) as Slot);
   const [q, setQ] = useState('');
   const [moreRecent, setMoreRecent] = useState(from === 'recent');
@@ -286,9 +283,7 @@ export default function EatScreen() {
   // 브랜드를 펼쳤을 때 — 종류로 거르기(안 골라도 전부 보인다) · 추천 조합 펼치기. 다른 브랜드로 가면 저절로 풀린다
   const [kindSel, setKindSel] = useState<{ brand: string; k: string } | null>(null);
   const [guideFor, setGuideFor] = useState<string | null>(null);
-  const uid = user?.uid;
-  const [tray, setTray] = useState<TrayRow[]>(() => keptRows(kept, uid, logDate, Date.now()));
-  useEffect(() => { kept = keepRows(kept, uid, logDate, tray, Date.now()); }, [tray, uid, logDate]);
+  const [tray, setTray] = useState<TrayRow[]>(() => keptRows(kept, user?.uid, dateParam ?? localDate(), Date.now()));
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   // 직접 입력(표에 없는 음식)
@@ -302,10 +297,15 @@ export default function EatScreen() {
   const dayKcal = st ? Number(st.kcal) : 2000;
   const dayP = st ? Number(st.protein) : 55;
   const goal = st ? goalOf(dayKcal, Number(st.tdee)) : 'keep';
+  const today = localDate();
+  // 담을 날 — 지난 날만(앞날은 오늘로). 그날 먹은 양으로 이번 끼니 기준을 잡는다
+  const logDate = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) && dateParam <= today ? dateParam : today;
   const eaten = meals.filter((m) => m.date === logDate && m.userId === user?.uid).reduce((a, m) => a + m.kcal, 0);
   const budget = useMemo(() => mealBudget(dayKcal, dayP, slot, eaten, goal), [dayKcal, dayP, slot, eaten, goal]);
 
   // 지난 기록에서 다시 담기 — 스토어에 이미 있는 내 기록만 본다(서버를 새로 읽지 않는다)
+  const uid = user?.uid;
+  useEffect(() => { kept = keepRows(kept, uid, logDate, tray, Date.now()); }, [tray, uid, logDate]);
   const mine = useMemo(() => meals.filter((m) => m.userId === uid), [meals, uid]);
   const recent = useMemo(() => recentItems(mine, 20), [mine]);
   const frequent = useMemo(() => frequentItems(mine, 2, 8), [mine]);
