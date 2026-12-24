@@ -5,6 +5,7 @@
  *  · 브랜드 메뉴 = 식약처 식품영양성분 DB(외식 프랜차이즈) 또는 브랜드 공식 영양성분표
  *  · 일반 식당 메뉴 = 식약처 DB 외식 1인분(100g 당 × 식품중량)
  *  · 집밥 · 자취 · 편의점 재료 = 앱 음식표(사진 기록과 같은 값)
+ *  · 영양성분을 공개하지 않는 브랜드(본죽 · 이삭토스트 …) = 같은 종류 음식의 식약처 값 × 보통 1인분 무게로 추정(ke — 화면 · 기록에 '추정치')
  * 여기서 정하는 것은 "이번 끼니에 얼마까지"와 "그 안에서 무엇이 단백질이 많은가"뿐이다.
  * 추천 문장에 들어가는 숫자(더하면 +N kcal, 3/4 만 먹으면 N kcal)도 전부 그 데이터로 계산한다.
  *
@@ -16,13 +17,14 @@ import { nutFields, type MealNut, type NutKey } from './mealNut';
 // ─── 데이터 모양 ─────────────────────────────────────────────────────────────
 /** [이름, kcal, 단백질(g, 모르면 null), 양(g · ml), 종류, 깃발] */
 /** 7번째 칸(12/24): 그 줄 기준량의 [탄수화물, 지방, 당류, 포화지방, 나트륨, 탄 · 지 어림(1)] — 없는 값은 null. scripts/food-db/eatguide/extend.py */
-/** [탄수화물, 지방, 당류, 포화지방, 나트륨, 어림(0 공식 · 1 탄 · 지만 어림 · 2 다섯 모두 추정), 추정 단백질?] */
+/** [탄수화물, 지방, 당류, 포화지방, 나트륨, 어림(0 공식 · 1 탄 · 지만 어림 · 2 다섯 모두 추정 · 3 열량까지 추정), 추정 단백질?] */
 export type RawNut = [number | null, number | null, number | null, number | null, number | null, number, (number | null)?];
 export type RawItem = [string, number, number | null, number, string, string?, RawNut?];
 /** [이름, kcal, 단백질, 양(g · ml), 양 표기, 묶음, 깃발] */
 export type RawStaple = [string, number, number, number, string, string, string?];
 export type RawSet = [string, 'm' | 'l', [string, number, number?][]];
-export interface RawBrand { n: string; c: BrandCat; s: 'm' | 'o'; r?: string; i: RawItem[] }
+/** s: m 식약처 표 · o 공식 영양성분표 · e 영양성분을 공개하지 않아 전부 추정(메뉴 이름만 공식 메뉴판) */
+export interface RawBrand { n: string; c: BrandCat; s: 'm' | 'o' | 'e'; r?: string; i: RawItem[] }
 export interface EatData {
   v: string;
   brands: RawBrand[];
@@ -56,16 +58,18 @@ export interface EatItem {
   xe?: NutKey[];
   /** 추정 단백질(g) — 브랜드가 단백질을 공개하지 않아 비슷한 상품의 비율로 추정한 값(12/25). p 는 null 그대로 — 추천 계산은 공식 값만 쓴다 */
   pe?: number;
+  /** 열량까지 추정 — 브랜드가 영양성분을 아예 공개하지 않아 같은 종류 음식의 값으로 구했다(12/25) */
+  ke?: true;
 }
 
 const RAW_NUT: NutKey[] = ['c', 'f', 'su', 'sf', 'na'];
-function rawNut(n: RawNut | undefined): { x?: MealNut; xe?: NutKey[]; pe?: number } {
+function rawNut(n: RawNut | undefined): { x?: MealNut; xe?: NutKey[]; pe?: number; ke?: true } {
   if (!n) return {};
-  const pe = typeof n[6] === 'number' && n[6] >= 0 ? { pe: n[6] } : {};
+  const pe = { ...(typeof n[6] === 'number' && n[6] >= 0 ? { pe: n[6] } : {}), ...(n[5] === 3 ? { ke: true as const } : {}) };
   const x: MealNut = {};
   RAW_NUT.forEach((k, i) => { const v = n[i]; if (typeof v === 'number' && v >= 0) x[k] = v; });
   if (!Object.keys(x).length) return pe;
-  const xe = n[5] === 2 ? RAW_NUT.filter((k) => x[k] != null) : n[5] ? (['c', 'f'] as NutKey[]).filter((k) => x[k] != null) : [];
+  const xe = n[5] >= 2 ? RAW_NUT.filter((k) => x[k] != null) : n[5] ? (['c', 'f'] as NutKey[]).filter((k) => x[k] != null) : [];
   return { x, ...(xe.length ? { xe } : {}), ...pe };
 }
 
@@ -145,23 +149,28 @@ export interface Combo {
   kcal: number;
   /** 단백질 합 — 하나라도 모르면 null */
   p: number | null;
+  /** p 를 모를 때, 추정 단백질까지 더한 합 — 보여 주기만 하고 순위에는 쓰지 않는다 */
+  pe?: number;
   /** 기준 대비 넘친 kcal(안 넘으면 0) */
   over: number;
 }
 
-export function sumParts(parts: Part[]): { kcal: number; p: number | null } {
+export function sumParts(parts: Part[]): { kcal: number; p: number | null; pe?: number } {
   let kcal = 0;
   let p: number | null = 0;
+  let pe: number | null = 0;
   for (const { it, q } of parts) {
     kcal += it.kcal * q;
     p = p == null || it.p == null ? null : p + it.p * q;
+    const any = it.p ?? it.pe;
+    pe = pe == null || any == null ? null : pe + any * q;
   }
-  return { kcal: Math.round(kcal), p: p == null ? null : Math.round(p * 10) / 10 };
+  return { kcal: Math.round(kcal), p: p == null ? null : Math.round(p * 10) / 10, ...(p == null && pe != null ? { pe: Math.round(pe * 10) / 10 } : {}) };
 }
 
 const combo = (tag: Combo['tag'], parts: Part[], b: Budget, title?: string): Combo => {
   const s = sumParts(parts);
-  return { tag, parts, kcal: s.kcal, p: s.p, over: Math.max(0, s.kcal - b.kcal), ...(title ? { title } : {}) };
+  return { tag, parts, kcal: s.kcal, p: s.p, ...(s.pe != null ? { pe: s.pe } : {}), over: Math.max(0, s.kcal - b.kcal), ...(title ? { title } : {}) };
 };
 
 const isMeal = (it: EatItem) => it.k === 'm' && !it.per100 && !it.whole;
@@ -205,7 +214,7 @@ export interface BrandGuide {
   /** 단 음료를 0kcal 음료로 바꾸면 줄어드는 kcal */
   zeroSwap: { from: EatItem; to: EatItem; save: number } | null;
   /** 나눠 먹는 메뉴(한 판 · 한 마리 · 100g 값) — 이번 끼니 기준이면 몇 g 인가 */
-  shares: { it: EatItem; grams: number; kcal: number; p: number | null; eighths: number | null; over?: number }[];
+  shares: { it: EatItem; grams: number; kcal: number; p: number | null; pe?: number; eighths: number | null; over?: number }[];
   /** 단백질 값이 없는 브랜드(열량만 공개) */
   noProtein: boolean;
   /** 종류별(사이드 · 음료 · 디저트) 가벼운 3 · 무거운 3 — 그 종류가 6개 이상일 때만 */
@@ -231,13 +240,14 @@ function regularOf(xs: EatItem[]): EatItem | undefined {
 export function shareOf(it: EatItem, b: Budget): BrandGuide['shares'][number] | null {
   if (!(it.kcal > 0) || !(it.g > 0)) return null;
   const per1 = it.kcal / it.g; // g 당 kcal
+  const est = (grams: number) => (it.p == null && it.pe != null ? { pe: Math.round((it.pe / it.g) * grams) } : {});
   if (it.whole) {
     const eighths = Math.max(1, Math.min(8, Math.floor((b.kcal / it.kcal) * 8)));
     const grams = Math.round((it.g * eighths) / 8);
-    return { it, grams, kcal: Math.round(per1 * grams), p: it.p == null ? null : Math.round((it.p * eighths) / 8), eighths };
+    return { it, grams, kcal: Math.round(per1 * grams), p: it.p == null ? null : Math.round((it.p * eighths) / 8), ...est(grams), eighths };
   }
   const grams = Math.max(50, Math.floor(b.kcal / per1 / 50) * 50);
-  return { it, grams, kcal: Math.round(per1 * grams), p: it.p == null ? null : Math.round((it.p / it.g) * grams), eighths: null };
+  return { it, grams, kcal: Math.round(per1 * grams), p: it.p == null ? null : Math.round((it.p / it.g) * grams), ...est(grams), eighths: null };
 }
 
 /** 브랜드 하나에서 "뭘 어떻게" */
@@ -464,6 +474,9 @@ export function rankDishes(items: EatItem[], b: Budget, goal: Goal): DishRow[] {
 }
 
 // ─── 기록으로 ────────────────────────────────────────────────────────────────
+/** 브랜드가 공개하지 않아 추정한 값으로 적은 기록인가 — 나트륨까지 추정인 것은 식사 가이드의 추정 줄뿐이다(사진 · 글의 AI 어림값과 가른다) */
+export const isBrandEstimate = (i: Pick<MealEntryItem, 'approx' | 'xe'>): boolean => i.approx === true && !!i.xe?.includes('na');
+
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
 /**
@@ -502,15 +515,17 @@ export function toMealItems(parts: Part[], prefix = ''): MealEntryItem[] {
     const p = it.p ?? it.pe ?? 0; // 공식 단백질이 없으면 추정 단백질로 적는다
     // 반 개 단위가 아닌 양(식당 메뉴의 3/4 등)은 무게로 적는다 — '0.75개'는 기록 화면이 다루지 않는다
     const odd = Math.abs(q * 2 - Math.round(q * 2)) > 1e-6;
+    // 열량까지 추정한 줄은 기록에도 어림 표시를 남긴다(식단 탭 고치기 화면이 '추정한 값'이라고 알린다)
+    const how = it.ke ? { approx: true, sure: 'mid' as const } : { sure: 'high' as const };
     const byWeight = it.per100 || it.whole || (it as Partial<Staple>).key != null || odd;
     if (byWeight && it.g > 0) {
       const grams = Math.max(1, Math.round(it.g * q));
       const k1 = it.kcal / it.g;
       const p1 = p / it.g;
-      out.push({ n: name, q: grams, u: it.ml ? 'ml' : 'g', kcal: Math.round(grams * k1), p: Math.round(grams * p1), k1: r3(k1), p1: r3(p1), sure: 'high', ...scaleNut(it, 1 / it.g) });
+      out.push({ n: name, q: grams, u: it.ml ? 'ml' : 'g', kcal: Math.round(grams * k1), p: Math.round(grams * p1), k1: r3(k1), p1: r3(p1), ...how, ...scaleNut(it, 1 / it.g) });
     } else {
       const qq = Math.max(0.5, Math.round(q * 2) / 2);
-      out.push({ n: name, q: qq, u: '개', kcal: Math.round(it.kcal * qq), p: Math.round(p * qq), k1: it.kcal, p1: r3(p), sure: 'high', ...scaleNut(it, 1) });
+      out.push({ n: name, q: qq, u: '개', kcal: Math.round(it.kcal * qq), p: Math.round(p * qq), k1: it.kcal, p1: r3(p), ...how, ...scaleNut(it, 1) });
     }
   }
   return out;
