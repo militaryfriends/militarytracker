@@ -6,7 +6,7 @@ import { RemeasureNote } from '../../src/components/body/RemeasureNote';
 import { WaitlistNote } from '../../src/components/WaitlistNote';
 import { InviteCard, TesterCard } from '../../src/components/InviteCode';
 import {
-  View, ScrollView, StyleSheet, ActivityIndicator, type ScrollViewInstance,
+  useWindowDimensions, View, ScrollView, StyleSheet, ActivityIndicator, type ScrollViewInstance,
 } from 'react-native';
 import { useEffect, useRef, useState } from 'react';
 import { ScreenTip } from '../../src/components/ScreenTip';
@@ -78,6 +78,9 @@ export default function HomeScreen() {
     }).catch(() => {});
   }, [uid, hasLocalWeight]);
 
+  // 좁은 폰 · 큰 글자에서는 요일을 첫 글자만 — 영어 'Mon Tue Wed'는 칸보다 넓어 서로 붙는다
+  const { width, fontScale } = useWindowDimensions();
+  const dowOne = width < 340 * fontScale;
   // 월 = 0 … 일 = 6 (이번 주 칸과 같은 순서)
   const todayDow = (new Date().getDay() + 6) % 7;
 
@@ -198,7 +201,7 @@ export default function HomeScreen() {
           </View>
           {/* 운동 칸 — 썸네일 · 이름 · 버튼, 그 아래에 몇 일차 · 부위를 같은 칸 안에 둔다(칸 밖에 떠 있던 한 줄, 11/27 배치 점검) */}
           <View style={s.mainBox}>
-            <View style={s.mainRow}>
+            <View style={[s.mainRow, workoutDone && s.mainRowDone]}>
               <PressableScale onPress={() => router.push(`/exercise/${day.ids[0]}`)} accessibilityLabel={t('첫 종목 자세 보기')}>
                 <ExerciseMedia exId={day.ids[0]} rounded={13} style={s.mainThumb} dim={0.2} />
                 {workoutDone ? (
@@ -207,7 +210,7 @@ export default function HomeScreen() {
                   </View>
                 ) : null}
               </PressableScale>
-              <View style={s.mainTxt}>
+              <View style={workoutDone ? s.mainTxtDone : s.mainTxt}>
                 {/* 끝낸 날은 '오늘 한 운동'을 보여 준다 — 예전엔 다음 날 루틴 이름 아래에 '오늘 3세트 완료'가 붙어 무엇을 끝냈는지 헷갈렸다 */}
                 <Text style={s.mainName} numberOfLines={2}>{workoutDone && doneName && !dayPicked ? doneName : day.name}</Text>
                 <Text style={s.mainSub} numberOfLines={3}>
@@ -286,7 +289,7 @@ export default function HomeScreen() {
             <View style={s.streakRow}>
               {DOW.map((d, i) => (
                 <View key={i} style={[s.streakCell, streak[i] && s.streakOn, !streak[i] && i === todayDow && s.streakToday]}>
-                  <Text style={[s.streakDay, streak[i] && s.streakDayOn, !streak[i] && i === todayDow && s.streakDayToday]}>{d}</Text>
+                  <Text style={[s.streakDay, streak[i] && s.streakDayOn, !streak[i] && i === todayDow && s.streakDayToday]}>{dowOne ? tr(d).slice(0, 1) : d}</Text>
                 </View>
               ))}
             </View>
@@ -387,6 +390,9 @@ const s = themed(() => StyleSheet.create({
   thumbTick: { position: 'absolute', right: -6, bottom: -6, width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.panel2 },
   mainThumb: { width: 52, height: 52 },
   mainTxt: { flex: 1, minWidth: 0 },
+  // 끝낸 날의 버튼('다음 운동')은 길다 — 이름 자리가 84 보다 좁아지면 버튼을 아랫줄에 한 줄로 내린다(320 폭에서 이름이 한 글자씩 세로로 섰다)
+  mainRowDone: { flexWrap: 'wrap' },
+  mainTxtDone: { flexGrow: 1000, flexShrink: 1, flexBasis: 84, minWidth: 0 },
   mainName: { fontSize: 17, fontWeight: '700', color: colors.ink },
   mainSub: { fontSize: 12, color: colors.mid, marginTop: 2 },
   go: {
@@ -394,7 +400,7 @@ const s = themed(() => StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 6,
   },
   goTxt: { fontSize: 15, fontWeight: '700', color: colors.onRed },
-  goDone: { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.line2 },
+  goDone: { flexGrow: 1, justifyContent: 'center', backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.line2 },
   goDoneTxt: { color: colors.ink },
   // 몇 일차 · 부위 줄 + '다른 날 하기' — 버튼은 글자로 써 둔다(아이콘만 있으면 못 찾는다)
   focusRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10, paddingTop: 6, minHeight: 44, borderTopWidth: 1, borderTopColor: colors.line },

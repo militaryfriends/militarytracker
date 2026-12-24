@@ -263,6 +263,13 @@ test('글이 따옴표로 부르는 버튼은 화면 글자 그대로 있고, �
   assert.ok(n >= 5);
 });
 
+test('운동 끝낸 날의 오늘 화면: 좁은 폰에서 이름 자리가 모자라면 다음 운동 버튼이 아랫줄로 간다', () => {
+  const src = read('app/tabs/home.tsx');
+  assert.match(src, /style=\{\[s\.mainRow, workoutDone && s\.mainRowDone\]\}/);
+  assert.match(src, /mainRowDone: \{ flexWrap: 'wrap' \}/);
+  assert.match(src, /mainTxtDone: \{ flexGrow: 1000, flexShrink: 1, flexBasis: 84, minWidth: 0 \}/);
+});
+
 test('탭 수는 화면에서 센다 — 관리자 계정은 여섯 개라 글에 못 박지 않는다', () => {
   assert.match(TOUR[0].views[0].title, /\{n\}개/);
   assert.match(read('src/components/AppTour.tsx'), /k\.startsWith\(spotKey\(scope, 'tab-'\)\)/);
