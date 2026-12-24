@@ -202,7 +202,8 @@ interface AppState {
   startRest: (sec: number) => void;
   stopRest: () => void;
   /** 진행 중인 휴식에 ±초 — left 는 화면에 보이는 남은 초. 남은 시간을 바꾸고, 그 종목의 휴식으로 기억한다 */
-  nudgeRest: (delta: number, left: number) => void;
+  /** once — 이번 휴식만(알림의 [+30초]). 다음 세트의 휴식으로 기억하지 않는다 */
+  nudgeRest: (delta: number, left: number, once?: boolean) => void;
   /** 이 종목의 휴식을 권장값으로 되돌린다(기억을 지운다) */
   resetRest: (exId: string) => void;
   /** 이 계정이 기억해 둔 휴식을 기기에서 통째로 지운다 — 계정 삭제가 끝났을 때만(로그아웃 · 계정 전환에는 남긴다) */
@@ -658,7 +659,7 @@ export const useAppStore = create<AppState>()(
       },
 
       // ±15초(12/21) — 남은 시간은 예전과 똑같이 바뀌고(남은 시간보다 많이 줄이면 건너뛰기), 바꾼 길이를 그 종목의 휴식으로 기억한다
-      nudgeRest: (delta, left) => {
+      nudgeRest: (delta, left, once) => {
         const s = get().session;
         if (!s) return;
         const uid = get().ownerUid;
@@ -679,6 +680,8 @@ export const useAppStore = create<AppState>()(
           });
           return;
         }
+        // 알림에는 '이 종목의 휴식을 바꿨다'는 말도 되돌리기도 없다 — 한 번 누른 30초가 그 종목에 계속 남지 않게(12/25)
+        if (once) { set({ session: { ...s, restEndsAt: Date.now() + plan.left * 1000 } }); return; }
         set({
           session: { ...s, restEndsAt: Date.now() + plan.left * 1000, ...(id ? { restOf: { id, sec: plan.planned, start: of?.start ?? planned } } : {}), ...keepToday(plan.planned) },
           // 기억은 권장값의 절반까지만 내려간다(rememberedRest) — 이번 휴식의 남은 시간은 위에서 그대로 줄었다

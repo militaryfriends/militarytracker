@@ -133,7 +133,26 @@ function ranked<R extends EatIndexRow>(rows: R[], k: string, words: string[], li
   return out.flat().slice(0, limit);
 }
 
+/** 통째로 친 말 → 표에 있는 이름(12/25) — '공기밥' · '햇반' · '아아'가 전부 0건이거나 엉뚱한 메뉴였다 */
+const WHOLE: Record<string, string> = {
+  공기밥: '쌀밥', 공깃밥: '쌀밥', 흰밥: '쌀밥', 흰쌀밥: '쌀밥', 햇반: '즉석밥', 닭찌: '닭가슴살', // i18n-skip
+  아아: '아이스 아메리카노', 뜨아: '아메리카노', 제콜: '제로콜라', 콜라제로: '제로콜라', // i18n-skip
+};
+/** 이름 끝의 양 말('닭가슴살 100g' · '계란 2개' · '밥 한 공기') — 떼고 찾는다. 적은 양대로의 값은 음식표(useWideFood)가 준다 */
+const QTY_TAIL = /\s*(?:\d+(?:[.,]\d+)?|한|두|세|네|반)\s*(?:g|그램|그람|kg|ml|개|알|장|쪽|줄|인분|공기|그릇|접시|잔|컵|병|캔|팩|봉지|봉|조각|스쿱|마리|판|토막|큰술|숟갈)$/i; // i18n-skip
+/** '빅맥 세트' — 버거 세트는 표에 버거 · 사이드 · 음료가 따로 있다 */
+const SET_TAIL = /\s*(?:세트|셋트)(?:\s*메뉴)?$/; // i18n-skip
+
+/** 찾는 말에 양이 붙어 있나 — 그러면 뗀 이름, 아니면 null */
+export function bareOfQty(query: string): string | null {
+  const q = query.trim();
+  const b = q.replace(QTY_TAIL, '').trim();
+  return b !== q && findKey(b).length >= 1 ? b : null;
+}
+
 export interface EatFound<R> {
+  /** '세트'를 떼고 찾았다 — 세트 값이 아니라 버거 값이라, 하나씩 담으라고 알려 준다 */
+  set?: boolean;
   /** 메뉴를 통째로 펼칠 브랜드 — 없으면 null */
   brand: string | null;
   /** 그 브랜드의 메뉴(나머지 글자로 좁힌 것 · 표 순서) */
@@ -150,6 +169,26 @@ const EMPTY = { brand: null, brandMenus: [], brands: [], foods: [], menus: [] };
 
 /** 한 칸 검색 — index 는 재료 · 식당 메뉴(prefix '') 와 브랜드 메뉴를 한데 담은 것(브랜드는 orderBrands 순서로) */
 export function searchEat<R extends EatIndexRow>(index: R[], brands: BrandKeys[], query: string, limit = { foods: 60, menus: 200 }): EatFound<R> {
+  const said = WHOLE[findKey(query)] ?? query.trim();
+  const first = searchOnce(index, brands, said, limit);
+  // 친 말 그대로의 이름이 있으면 그것이 답이다
+  const k = findKey(said);
+  const rows = [...first.brandMenus, ...first.foods, ...first.menus];
+  if (rows.some((r) => r.name === k || r.nk === k)) return first;
+  const qty = bareOfQty(said);
+  if (qty) {
+    const r = searchOnce(index, brands, WHOLE[findKey(qty)] ?? qty, limit);
+    if (r.brandMenus.length + r.foods.length + r.menus.length > 0) return r;
+  }
+  const one = said.replace(SET_TAIL, '').trim();
+  if (one !== said && findKey(one).length >= 2 && (rows.length === 0 || /버거|와퍼|맥/.test(one))) { // i18n-skip — 메뉴 이름에서 찾는 말
+    const r = searchOnce(index, brands, one, limit);
+    if (r.brandMenus.length + r.foods.length + r.menus.length > 0) return { ...r, set: true };
+  }
+  return first;
+}
+
+function searchOnce<R extends EatIndexRow>(index: R[], brands: BrandKeys[], query: string, limit: { foods: number; menus: number }): EatFound<R> {
   const k = findKey(query);
   if (!k) return EMPTY;
   const words = query.trim().split(/\s+/).map(findKey).filter(Boolean);

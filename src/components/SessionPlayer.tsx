@@ -843,7 +843,7 @@ const SessionBody = memo(function SessionBody() {
       } else if (a === 'more') {
         const more = moreRest(useAppStore.getState().session?.restEndsAt, Date.now());
         if (more === 'start') useAppStore.getState().startRest(NOTICE_MORE_SEC);
-        else nudgeRest(NOTICE_MORE_SEC, more.left);
+        else nudgeRest(NOTICE_MORE_SEC, more.left, true);
       } else {
         stopRest();
       }

@@ -146,7 +146,8 @@ test('오늘 상태 — 앱이 넘긴 것이 코치 답 재료가 된다. 아픈
   const lines = todayText(serverToday(JSON.parse(JSON.stringify(p))), 'workout');
   assert.ok(lines.some((l) => l.startsWith("회원이 '운동 조절' 에서 오늘만 바꾼 종목:")));
   assert.ok(lines.some((l) => l.startsWith('오늘 쓸 수 있는 시간: 30분')));
-  assert.ok(lines.some((l) => l.startsWith('오늘 종목별 휴식:')));
+  assert.ok(lines.some((l) => l.startsWith('종목별 휴식:')));
+  assert.ok(lines.some((l) => l.startsWith('오늘 할 종목')));
   assert.match(buildTurn({ intent: 'workout', injury: false, status: [], focus: null, win: null, data: '', question: 'q', today: lines, healed: ['무릎'] }), /<healed>무릎<\/healed>\n<today>/);
   // 음식 질문에는 주지 않는다
   assert.deepEqual(todayText(serverToday(p), 'diet'), []);
@@ -174,6 +175,31 @@ test('오늘 상태 — 하는 중이면 화면에 보이는 목록을 그대로
   assert.match(line(25), /회원이 쓸 수 있는 시간은 15분 남음$/);
   assert.match(line(60), /회원이 정한 시간은 지남$/);
   assert.ok(!todayText(serverToday(at(25)), 'workout').includes("'운동 조절' 에서 아직 아무것도 고르지 않았다"));
+});
+
+test('오늘 상태 — 운동을 끝낸 뒤에 물으면 다음 차례라고 넘긴다', () => {
+  const ctx = fitCtx({ env: 'gym', equip: [], level: 2, sex: 'male', height: 175, weight: 75 } as never);
+  const p = coachToday({ ids: IDS, today: { pain: [], light: false, mins: null }, ctx, now: 0, name: (id) => id, done: true });
+  const lines = todayText(serverToday(p), 'workout');
+  assert.ok(lines[0].startsWith('오늘 운동은 이미 끝냈다'));
+  assert.ok(lines.some((l) => l.startsWith('다음 차례 종목')) && !lines.some((l) => l.startsWith('오늘 할 종목')));
+});
+
+test('화면 연결 — 오늘 · 운동 · 코치 · 운동 중 화면이 같은 값을 쓴다', () => {
+  const read = (f: string) => readFileSync(f, 'utf8');
+  const home = read('app/tabs/home.tsx');
+  const plan = read('app/tabs/plan.tsx');
+  const coach = read('app/tabs/coach.tsx');
+  for (const [n, src] of [['오늘', home], ['운동', plan]] as const) {
+    assert.match(src, /useTodayFit\(/, `${n}: 숫자가 고른 것을 얹은 값`);
+    assert.match(src, /<TodayTune ids=\{day\.ids\}/, `${n}: '운동 조절' 버튼`);
+    // 훅은 이른 return 앞에 — 뒤에 있으면 플랜이 늦게 올 때 훅 수가 달라져 화면이 죽는다
+    assert.ok(src.indexOf('useTodayFit(') < src.indexOf('if (loading)'), `${n}: 훅 자리`);
+  }
+  assert.match(home, /cardioRec\(profile, project, fit\.today\.pain\)/, '아픈 무릎이면 유산소도 바뀐다');
+  assert.match(coach, /(st\?\.protein|reqId), todayState\(\)/);
+  assert.match(coach, /<CoachTune question=/);
+  assert.match(read('src/components/SessionPlayer.tsx'), /<TodaySheet/);
 });
 
 test('오늘 상태 — 망가진 값은 버린다', () => {
@@ -228,4 +254,12 @@ test('평범한 아픔에는 그대로 뜬다 — 위험 신호를 넓게 잡다
   ] as const) assert.deepEqual(askOf(q)?.pain, [j], q);
   assert.equal(askOf('40분밖에 없어요')?.mins, 40);
   assert.equal(askOf('잠을 거의 못 잤어요')?.light, true);
+});
+
+test('오늘 상태 — 운동을 끝낸 뒤에 물으면 다음 차례라고 넘긴다', () => {
+  const ctx = fitCtx({ env: 'gym', equip: [], level: 2, sex: 'male', height: 175, weight: 75 } as never);
+  const p = coachToday({ ids: IDS, today: { pain: [], light: false, mins: null }, ctx, now: 0, name: (id) => id, done: true });
+  const lines = todayText(serverToday(p), 'workout');
+  assert.ok(lines[0].startsWith('오늘 운동은 이미 끝냈다'));
+  assert.ok(lines.some((l) => l.startsWith('다음 차례 종목')) && !lines.some((l) => l.startsWith('오늘 할 종목')));
 });

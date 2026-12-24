@@ -10,6 +10,8 @@ import { restFor } from './restPref';
 import { baseItems, fitToday, minsFor, nowFit, type FitCtx, type SessionFit, type Today } from './todayFit';
 
 export interface CoachToday {
+  /** 오늘 운동을 이미 끝냈다 — list 는 다음 차례 */
+  done?: boolean;
   light: boolean;
   mins?: number;
   est?: number;
@@ -28,6 +30,7 @@ export function coachToday(o: {
   ctx: FitCtx;
   session?: { data: ExerciseSession[]; exIdx: number; fit?: SessionFit } | null;
   now: number;
+  done?: boolean;
   /** 종목 이름을 화면에 보이는 말로 */
   name: (id: string) => string;
 }): CoachToday | undefined {
@@ -44,6 +47,7 @@ export function coachToday(o: {
   const restOf = (id: string) => { const e = exById(id); return r.rest[id] ?? (e ? restFor(prefs as never, id, prescription(e, ctx.level).rest) : 0); };
   const cur = session?.data[session.exIdx];
   return {
+    ...(o.done && !session ? { done: true } : {}),
     light: t.light,
     ...(!session && t.mins != null ? { mins: t.mins } : {}),
     ...(session ? {} : { est: min }),

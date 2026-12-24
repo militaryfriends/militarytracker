@@ -28,7 +28,7 @@ import type { WeightRecord } from '../../src/types';
 import { saveProfile } from '../../src/services/authService';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { calcBodyStats, effectiveWeight, validateField, weightJump } from '../../src/utils/body';
-import { weekDates, weekStreak, setsByPart, weakestPart, totalSets, totalVolume, currentStreakDays, fmtDuration, fmtVolume } from '../../src/utils/stats';
+import { weekDates, weekStreak, setsByPart, partToAdd, totalSets, totalVolume, currentStreakDays, fmtDuration, fmtVolume } from '../../src/utils/stats';
 import { plural, t as tx } from '../../src/i18n';
 
 export default function MyScreen() {
@@ -72,7 +72,10 @@ export default function MyScreen() {
   const eff = effectiveWeight(profile, weights);
   const vol = setsByPart(logs, { weekOnly: true });
   const maxVol = Math.max(4, ...PART_ORDER.map((p) => vol[p]));
-  const weakest = weakestPart(vol);
+  // 이번 주 운동을 다 마친 뒤에만 말하고, 아픈 곳이 있는 동안에는 안 한다 — 앱이 빼 준 부위를 더 하라고 했다(12/25)
+  const planDays = useAppStore((s) => s.plan?.days.length ?? 0);
+  const hurt = useAppStore((s) => s.care.pain.length > 0);
+  const weakest = hurt ? null : partToAdd(logs, planDays);
   const weekSets = totalSets(logs, { weekOnly: true });
   const weekVolume = totalVolume(logs, { weekOnly: true });
   // 주간 리포트 — 지난주 대비(10/31 피드백 6절 ⑧)

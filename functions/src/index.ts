@@ -53,7 +53,7 @@ import { knowFor, stepFor, warnFor } from './coach/know';
 import { systemFor, seesDietLog, buildTurn, STOP, PROMPT_VERSION, DIET_LOG_VERSION, STATIC_NUMBERS } from './coach/prompt';
 import { coachRequest } from './coach/model';
 import {
-  PHOTO_SCHEMA, PHOTO_SYSTEM, PHOTO_MAX_B64, PHOTO_TYPES, normalizePhoto, relookupItem, sumPhoto, textItems, type PhotoItem,
+  PHOTO_SCHEMA, PHOTO_SYSTEM, PHOTO_MAX_B64, PHOTO_TYPES, normalizePhoto, relookupItem, sumPhoto, textMeal, type PhotoItem,
 } from './photoMeal';
 import { LABEL_SCHEMA, LABEL_SYSTEM, normalizeLabel } from './labelPhoto';
 import { allowedNumbers } from './coach/validate';
@@ -685,7 +685,7 @@ async function photoMeal(req: CallableRequest<CoachReq>) {
   if (Array.isArray(req.data?.mealText) || Array.isArray(req.data?.mealLookup)) {
     if (!req.auth?.uid) throw new HttpsError('unauthenticated', '로그인이 필요합니다.');
     const items = Array.isArray(req.data?.mealText)
-      ? req.data.mealText.slice(0, 12).flatMap(textItems).slice(0, 24)
+      ? textMeal(req.data.mealText.slice(0, 12)).slice(0, 24)
       : (req.data.mealLookup ?? []).slice(0, 12).map(relookupItem).filter((x): x is PhotoItem => !!x);
     return { photo: { food: items.length > 0, items, ...sumPhoto(items) } };
   }
