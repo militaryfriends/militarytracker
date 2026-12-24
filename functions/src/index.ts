@@ -50,7 +50,7 @@ import { knowFor, stepFor, warnFor } from './coach/know';
 import { systemFor, buildTurn, STOP, PROMPT_VERSION, STATIC_NUMBERS } from './coach/prompt';
 import { coachRequest } from './coach/model';
 import {
-  PHOTO_SCHEMA, PHOTO_SYSTEM, PHOTO_MAX_B64, PHOTO_TYPES, normalizePhoto, relookupItem, sumPhoto, textItem, type PhotoItem,
+  PHOTO_SCHEMA, PHOTO_SYSTEM, PHOTO_MAX_B64, PHOTO_TYPES, normalizePhoto, relookupItem, sumPhoto, textItems, type PhotoItem,
 } from './photoMeal';
 import { allowedNumbers } from './coach/validate';
 
@@ -654,7 +654,7 @@ async function photoMeal(req: CallableRequest<CoachReq>) {
   if (Array.isArray(req.data?.mealText) || Array.isArray(req.data?.mealLookup)) {
     if (!req.auth?.uid) throw new HttpsError('unauthenticated', '로그인이 필요합니다.');
     const items = Array.isArray(req.data?.mealText)
-      ? req.data.mealText.slice(0, 12).map(textItem).filter((x): x is PhotoItem => !!x)
+      ? req.data.mealText.slice(0, 12).flatMap(textItems).slice(0, 12)
       : (req.data.mealLookup ?? []).slice(0, 12).map(relookupItem).filter((x): x is PhotoItem => !!x);
     return { photo: { food: items.length > 0, items, ...sumPhoto(items) } };
   }
