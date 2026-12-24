@@ -10,11 +10,15 @@ import { useAppStore } from '../stores/appStore';
 import { SaveTimeout } from './workoutService';
 import { deleteMeal, writeMeal } from './mealService';
 import type { MealRecord } from '../types';
+import type { MealMarks } from '../utils/mealMerge';
 
 /** 저장이 타임아웃 난 기록을 기기 대기열에 넣는다 */
 export function queueMealSave(m: MealRecord): void {
   useAppStore.getState().queueMealOp({ op: 'save', m });
 }
+
+/** 지금 서버에 지우기를 보내는 중인 끼니 — 그 사이 읽은 서버 답이 지운 끼니를 되살리지 않게(12/25) */
+const deleting = new Set<string>();
 
 /**
  * 한 끼 지우기 — 화면에서는 바로 뺀다.
@@ -25,6 +29,7 @@ export async function removeMealEverywhere(m: MealRecord): Promise<'done' | 'que
   // 아직 서버에 못 올린(저장 대기 중) 끼니인가 — 지우기 전에 본다
   const wasPendingSave = useAppStore.getState().pendingMeals.some((x) => x.op === 'save' && x.m.createdAt === m.createdAt);
   removeMeal(m.createdAt);
+  deleting.add(m.createdAt);
   try {
     await deleteMeal(m);
     dropMealOp(m.createdAt);
@@ -43,6 +48,8 @@ export async function removeMealEverywhere(m: MealRecord): Promise<'done' | 'que
     }
     addMeal(m);
     throw e;
+  } finally {
+    deleting.delete(m.createdAt);
   }
 }
 
@@ -84,11 +91,15 @@ export async function flushPendingMeals(uid: string): Promise<void> {
   }
 }
 
-/** syncMeals 에 넘길 대기 표시 — 서버 답에 아직 없는 저장은 남기고, 지우기 대기는 서버 답에서 뺀다 */
-export function pendingMealMarks(uid: string): { saves: Set<string>; dels: Set<string> } {
-  const mine = useAppStore.getState().pendingMeals.filter((x) => x.m.userId === uid);
+/** syncMeals 에 넘길 것 — 지금의 기기 기록과, 아직 서버에 못 올린 저장(그 값이 이긴다) · 지우기(서버 답에서 뺀다) */
+export function localMeals(uid: string): { meals: MealRecord[]; marks: MealMarks } {
+  const st = useAppStore.getState();
+  const mine = st.pendingMeals.filter((x) => x.m.userId === uid);
   return {
-    saves: new Set(mine.filter((x) => x.op === 'save').map((x) => x.m.createdAt)),
-    dels: new Set(mine.filter((x) => x.op === 'del').map((x) => x.m.createdAt)),
+    meals: st.meals,
+    marks: {
+      saves: new Map(mine.filter((x) => x.op === 'save').map((x) => [x.m.createdAt, x.m])),
+      dels: new Set([...mine.filter((x) => x.op === 'del').map((x) => x.m.createdAt), ...deleting]),
+    },
   };
 }

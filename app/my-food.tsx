@@ -20,6 +20,7 @@ import { useAuthStore } from '../src/stores/authStore';
 import { askLabelConsent, labelEnabled, lookupTextResult, readLabel, splitFoods, withQty } from '../src/services/mealService';
 import { QuotaExceeded, SubscriptionRequired } from '../src/services/aiService';
 import { useEntitlement } from '../src/hooks/useEntitlement';
+import { useLeaveGuard } from '../src/hooks/useLeaveGuard';
 import { usePhotoPicker } from '../src/components/feedback/PhotoPicker';
 import { pickFailText } from '../src/components/feedback/shrink';
 import { MyFoodFull, myFoodsNow, openMyFoods, putMyFood, removeMyFood, takeRecipeSeed, useMyFoods } from '../src/services/myFoods';
@@ -153,6 +154,12 @@ function Form({ uid, editing }: { uid: string | undefined; editing?: MyFood }) {
   const [looking, setLooking] = useState(false);
   const rp = useMemo(() => recipePer(parts, serv), [parts, serv]);
   const missing = parts.filter((i) => i.kcal === 0 && (i.miss || i.approx));
+  // 적던 것이 있는데 뒤로 가면 한 번 묻는다(12/25 — 재료를 다 적고 밀어서 뒤로 가면 통째로 사라졌다). 처음 열렸을 때의 내용과 견준다
+  const now = JSON.stringify([name.trim(), recipe ? [parts, serv, text.trim()] : [kcal, p, nut, whole ? '' : [basis, unitG, ml]]]);
+  const [first] = useState(now);
+  const leave = useLeaveGuard(now !== first, {
+    title: '저장하지 않고 나갈까요?', message: '나가면 여기에 적은 내용이 사라져요.', stay: '계속 고치기',
+  });
 
   async function addParts() {
     const names = splitFoods(text);
@@ -192,6 +199,8 @@ function Form({ uid, editing }: { uid: string | undefined; editing?: MyFood }) {
     const id = editing?.id ?? newFoodId();
     let food: MyFood | null;
     if (recipe) {
+      // 재료 칸에 적어 두고 [넣기]를 안 눌렀다 — 말없이 빼지 않는다(12/25)
+      if (text.trim()) { showAlert('아직 넣지 않은 재료가 있어요', "'넣기'를 눌러 재료에 더한 다음 저장해 주세요."); return; }
       food = makeRecipe(n, parts, serv, id, at);
       if (!food) { showAlert('재료를 넣어 주세요', '재료를 적으면 1인분 칼로리를 계산해요.'); return; }
       if (missing.length) {
@@ -209,6 +218,7 @@ function Form({ uid, editing }: { uid: string | undefined; editing?: MyFood }) {
     try {
       await putMyFood(uid, food);
       haptic.success();
+      leave();
       goBack();
     } catch (e) {
       if (e instanceof MyFoodFull) showAlert(t('내 음식은 {n}개까지 둘 수 있어요', { n: MY_FOOD_MAX }), '안 쓰는 음식을 지우고 다시 저장해 주세요.');
@@ -222,7 +232,7 @@ function Form({ uid, editing }: { uid: string | undefined; editing?: MyFood }) {
     if (!uid || !editing) return;
     showAlert('이 음식을 지울까요?', '이미 기록한 식단은 그대로 남아요.', [
       { text: '취소', style: 'cancel' },
-      { text: '지우기', style: 'destructive', onPress: () => { void removeMyFood(uid, editing.id).then(goBack); } },
+      { text: '지우기', style: 'destructive', onPress: () => { leave(); void removeMyFood(uid, editing.id).then(goBack); } },
     ]);
   }
 

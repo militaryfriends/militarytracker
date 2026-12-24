@@ -7,7 +7,7 @@
  * 숫자는 모두 '추정'이다.
  */
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '../Text';
@@ -17,6 +17,7 @@ import { MEAL_SLOTS, lookupTextResult, relookupItems, sumItems, withQty } from '
 import type { MealEntryItem } from '../../types';
 import { withoutNut } from '../../utils/mealNut';
 import { isBrandEstimate } from '../../utils/eatGuide';
+import { MEAL_ITEMS_MAX, mealTooBig, readNum } from '../../utils/mealText';
 import { t, tr } from '../../i18n';
 import { showAlert } from '../../utils/alert';
 
@@ -33,9 +34,15 @@ export interface MealDraft {
   failed?: boolean;
 }
 
-type Row = MealEntryItem & { _k: number };
+/**
+ * 화면 안에서만 쓰는 칸 — 저장할 때 뗀다(bare).
+ * _k 줄 고유 번호(찾기 결과를 줄 순서가 아니라 이 번호로 꽂는다 — 찾는 사이 다른 줄을 빼면 엉뚱한 줄이 덮였다, 12/25)
+ * _d 찾는 중인 새 이름 · _f 값을 못 불러온 줄('표에 없음'이 아니라 '못 불러옴')
+ */
+type Row = MealEntryItem & { _k: number; _d?: string; _f?: boolean };
 let seq = 0;
-const keyed = (xs: MealEntryItem[]): Row[] => xs.map((x) => ({ ...x, _k: ++seq }));
+const keyed = (xs: MealEntryItem[], failed: boolean): Row[] => xs.map((x) => ({ ...x, _k: ++seq, ...(failed ? { _f: true } : {}) }));
+const bare = ({ _k: _1, _d: _2, _f: _3, ...x }: Row): MealEntryItem => x;
 const isMass = (u: string) => u === 'g' || u === 'ml';
 /**
  * 표에서 못 찾아 0kcal 로 온 줄. 새 서버는 miss 를 붙여 주고, 옛 서버는 '어림 + 0kcal'로 가린다
@@ -44,11 +51,28 @@ const isMass = (u: string) => u === 'g' || u === 'ml';
 const isMiss = (x: MealEntryItem) => !!x.n.trim() && x.kcal === 0 && (x.miss === true || (x.miss === undefined && x.approx === true));
 /** 양을 기본값으로 어림한 줄 */
 const isGuess = (x: MealEntryItem) => x.sure === 'low' && !x.approx && !isMiss(x);
-/** 한 번에 기록되는 음식 수 — mealService cleanItems · firestore.rules 와 같은 값 */
-const MAX_ITEMS = 12;
-const plain = (xs: Row[]) => JSON.stringify(xs.map(({ _k: _drop, ...x }) => x));
+const plain = (xs: Row[]) => JSON.stringify(xs.map(bare));
 const stepOf = (i: MealEntryItem) => (isMass(i.u) ? Math.max(5, Math.round((i.q * 0.1) / 5) * 5) : 0.5);
 const fmtQ = (q: number) => (Number.isInteger(q) ? String(q) : q.toFixed(1));
+
+/**
+ * 적는 칸 하나 — 적는 동안에는 적던 글을 지키고(그 사이 표에서 찾은 값이 들어와도), 칸을 떠날 때 한 번 넣는다.
+ * 전에는 값이 바뀌면 칸을 새로 만들어, 이름을 고치고 바로 양을 적으면 적던 숫자가 사라졌다(12/25).
+ */
+function Cell({ value, onCommit, onType, ...rest }: Omit<TextInputProps, 'value' | 'defaultValue' | 'onChangeText' | 'onBlur'> & {
+  value: string;
+  onCommit: (text: string) => void;
+  onType?: (text: string) => void;
+}) {
+  const [text, setText] = useState<string | null>(null);
+  const live = useRef<string | null>(null);
+  const put = (v: string | null) => { live.current = v; setText(v); };
+  return (
+    <TextInput {...rest} value={text ?? value}
+      onChangeText={(v) => { put(v); onType?.(v); }}
+      onBlur={() => { const v = live.current; put(null); if (v !== null && v !== value) onCommit(v); }} />
+  );
+}
 
 export function MealEditor({ draft, saving, onClose, onSave, onDelete, onRecipe }: {
   draft: MealDraft | null;
@@ -63,8 +87,17 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete, onRecipe 
   const insets = useSafeAreaInsets();
   const [slot, setSlot] = useState<string>(MEAL_SLOTS[0]);
   const [items, setItems] = useState<Row[]>([]);
-  const [looking, setLooking] = useState<number | null>(null);
-  const [failed, setFailed] = useState(false);
+  // 저장 · 찾기 결과가 늘 최신 줄을 보게 — 고칠 때 이 값을 먼저 바꾸고 화면에 그린다
+  const rowsRef = useRef<Row[]>([]);
+  const setRows = (fn: (xs: Row[]) => Row[]) => { rowsRef.current = fn(rowsRef.current); setItems(rowsRef.current); };
+  /** 표에서 찾는 중인 줄 — 줄 번호 → 찾는 이름과 그 일 */
+  const inflight = useRef(new Map<number, { name: string; p: Promise<void> }>());
+  /** 이름 칸에 적어 두고 아직 칸을 떠나지 않은 글 */
+  const typing = useRef(new Map<number, string>());
+  /** [기록하기]를 눌러 찾기가 끝나기를 기다리는 중 */
+  const [waiting, setWaiting] = useState(false);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
   /** 열렸을 때의 내용 — 닫을 때 고친 것이 있는지 본다 */
   const opened = useRef('');
 
@@ -72,14 +105,17 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete, onRecipe 
   useEffect(() => {
     if (!draft) return;
     setSlot(draft.slot);
-    setItems(keyed(draft.items));
-    setLooking(null);
-    setFailed(!!draft.failed);
+    inflight.current.clear();
+    typing.current.clear();
+    setWaiting(false);
+    setRows(() => keyed(draft.items, !!draft.failed));
     opened.current = JSON.stringify(draft.items);
   }, [draft]);
 
   const sum = sumItems(items);
   const keep = items.filter((x) => x.n.trim());
+  // 새로 더한 줄에 이름을 적는 중이어도 누를 수 있게(누르면 그 이름부터 찾는다)
+  const canSave = items.length > 0;
   const missCount = keep.filter(isMiss).length;
   const guessCount = keep.filter(isGuess).length;
   // 어림 안내는 줄마다 되풀이하지 않는다(12/24: 세 줄이면 세 번 나왔다) — 전부 어림이면 합계 아래 한 번, 일부만이면 그 줄에
@@ -89,8 +125,6 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete, onRecipe 
   //  · 뒤로 가기로 키보드만 내리면 칸이 포커스를 놓지 않아 숫자는 보이는데 합계에 안 들어갔고
   //  · 적은 채로 바로 [기록하기]를 눌러도 같은 이유로 그 숫자가 빠진 채 저장될 수 있었다.
   // 키보드가 내려가면 칸도 놓고, 저장은 적던 칸을 먼저 놓은 다음에 한다.
-  const keepRef = useRef(keep);
-  keepRef.current = keep;
   const slotRef = useRef(slot);
   slotRef.current = slot;
   useEffect(() => {
@@ -103,93 +137,152 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete, onRecipe 
     return () => { sub.remove(); if (timer) clearTimeout(timer); };
   }, []);
   function commitThen(run: () => void) {
-    if (!TextInput.State.currentlyFocusedInput()) { run(); return; }
+    // 웹에는 currentlyFocusedInput 이 없다 — 부르면 오류가 나 [기록하기]가 아무 일도 하지 않았다(12/25). 웹은 늘 칸을 놓고 간다
+    if (Platform.OS !== 'web' && !TextInput.State.currentlyFocusedInput()) { run(); return; }
     Keyboard.dismiss();
     setTimeout(run, 80);
   }
 
+  /** 적어 두고 칸을 떠나지 않은 이름까지 표에서 찾아 두고, 돌고 있는 찾기가 끝나기를 기다린다. 그 사이 시트가 닫혔으면 false */
+  async function settle(): Promise<boolean> {
+    const mine = draftRef.current;
+    for (const [k, v] of [...typing.current]) void rename(k, v);
+    if (inflight.current.size) {
+      setWaiting(true);
+      while (inflight.current.size) await Promise.all([...inflight.current.values()].map((x) => x.p));
+      if (draftRef.current !== mine) return false;
+      setWaiting(false);
+    }
+    return draftRef.current === mine;
+  }
+
   /** 닫기 — 고친 것이 있으면 한 번 묻는다(X · 바깥 누르기 · 뒤로 가기 한 번에 고치던 것이 사라졌다, 12/24) */
-  function tryClose() {
-    if (saving) return;
-    if (plain(items) === opened.current) { onClose(); return; }
+  function tryClose() { if (!saving) commitThen(askClose); }
+  function askClose() {
+    const slotMoved = !!draft?.editing && slotRef.current !== draft.slot;
+    if (plain(rowsRef.current) === opened.current && !slotMoved && !inflight.current.size) { onClose(); return; }
     showAlert('고친 내용을 버릴까요?', '닫으면 여기서 고친 양 · 칼로리가 사라져요.', [
       { text: '계속 고치기', style: 'cancel' },
       { text: '버리기', style: 'destructive', onPress: onClose },
     ]);
   }
 
-  /** 기록 — 0kcal 로 남은 줄이 있으면 한 번 묻는다(그대로 기록돼 하루 합계가 조용히 낮게 잡혔다, 12/24) */
+  /**
+   * 기록 — 이름을 고치고 바로 눌렀으면 그 이름을 찾은 다음에 저장한다(옛 음식 값으로 저장되거나, 새로 더한 줄이 말없이 빠졌다, 12/25).
+   * 0kcal 로 남은 줄이 있으면 한 번 묻는다(그대로 기록돼 하루 합계가 조용히 낮게 잡혔다, 12/24)
+   */
   function trySave() {
-    commitThen(() => {
-      const rows = keepRef.current;
-      if (rows.length > MAX_ITEMS) {
-        showAlert(t('한 번에 {n}개까지 기록돼요', { n: MAX_ITEMS }), '음식을 줄이거나 두 번에 나눠 기록해 주세요.');
-        return;
-      }
-      const go = () => onSave(slotRef.current, rows.map(({ _k: _drop, ...x }) => x));
-      const zero = rows.filter(isMiss).length;
-      if (!zero) { go(); return; }
-      showAlert(t('0kcal 음식이 {n}개 있어요', { n: zero }), '그대로 기록하면 그 음식은 오늘 합계에 안 잡혀요.', [
-        { text: '칼로리 넣기', style: 'cancel' },
-        { text: '그대로 기록', onPress: go },
-      ]);
+    if (saving || waiting) return;
+    commitThen(() => { void settle().then((ok) => { if (ok) checkSave(); }); });
+  }
+  function checkSave() {
+    // 숫자만 적고 이름을 비운 줄 — 말없이 빼지 않는다
+    const rows = rowsRef.current.filter((x) => x.n.trim());
+    if (!rows.length || rowsRef.current.some((x) => !x.n.trim() && (x.kcal > 0 || x.p > 0))) {
+      showAlert('이름을 적어 주세요', '이름이 비어 있는 음식이 있어요. 이름을 적거나 그 줄을 빼 주세요.');
+      return;
+    }
+    if (rows.length > MEAL_ITEMS_MAX) {
+      showAlert(t('한 번에 {n}개까지 기록돼요', { n: MEAL_ITEMS_MAX }), '음식을 줄이거나 두 번에 나눠 기록해 주세요.');
+      return;
+    }
+    // 서버가 받는 한 끼 범위를 넘으면 저장이 거절된다 — 연결 탓으로 알리지 않고 이유를 말한다(12/25, 골라 담기와 같은 말)
+    if (mealTooBig(rows)) {
+      showAlert('한 끼로 기록하기엔 너무 커요', t('지금 담은 것은 {kcal}kcal예요. 양을 줄이거나 여러 끼로 나눠 기록해 주세요.', { kcal: sumItems(rows).kcal.toLocaleString() }));
+      return;
+    }
+    const go = () => onSave(slotRef.current, rows.map(bare));
+    const zero = rows.filter(isMiss).length;
+    if (!zero) { go(); return; }
+    showAlert(t('0kcal 음식이 {n}개 있어요', { n: zero }), '그대로 기록하면 그 음식은 오늘 합계에 안 잡혀요.', [
+      { text: '칼로리 넣기', style: 'cancel' },
+      { text: '그대로 기록', onPress: go },
+    ]);
+  }
+
+  const edit = (k: number, fn: (x: Row) => Row) => setRows((xs) => xs.map((x) => (x._k === k ? fn(x) : x)));
+
+  /** ± 한 걸음 — 최소 5g · 0.5개. 그보다 적게 직접 적어 둔 양(3g)은 줄일 때 늘어나지 않게 그대로 둔다 */
+  function stepQty(k: number, d: 1 | -1) {
+    edit(k, (x) => {
+      const min = Math.min(x.q, isMass(x.u) ? 5 : 0.5);
+      return { ...x, ...withQty(x, Math.max(min, Math.round((x.q + d * stepOf(x)) * 10) / 10)) };
     });
   }
 
-  function setQty(i: number, q: number) {
-    setItems((xs) => xs.map((x, j) => (j === i ? { ...withQty(x, Math.max(isMass(x.u) ? 5 : 0.5, Math.round(q * 10) / 10)), _k: x._k } : x)));
-  }
-
-  /** 칼로리를 직접 고치면 그 값이 기준이 된다(단위 1 당 값도 다시 잡는다 — 그 뒤 양을 바꾸면 같이 움직인다) */
-  function setKcal(i: number, text: string) {
-    const v = Math.max(0, Math.min(9999, Math.round(Number(text.replace(/[^\d.]/g, '')) || 0)));
-    setItems((xs) => xs.map((x, j) => (j === i && v !== x.kcal ? { ...withoutNut(x), kcal: v, k1: x.q > 0 ? v / x.q : 0, approx: true } : x)));
+  /** 칼로리를 직접 고치면 그 값이 기준이 된다(단위 1 당 값도 다시 잡는다 — 그 뒤 양을 바꾸면 같이 움직인다). 비우면 원래 값으로 */
+  function setKcal(k: number, text: string) {
+    const n = readNum(text);
+    if (n === undefined || Number.isNaN(n)) return;
+    const v = Math.min(9999, Math.round(n));
+    // 직접 적은 0 은 '표에 없음'이 아니다(물 · 제로 음료)
+    edit(k, (x) => (v === x.kcal ? x : { ...withoutNut(x), kcal: v, k1: x.q > 0 ? v / x.q : 0, approx: v > 0 ? true : undefined, miss: undefined }));
   }
 
   /** 단백질을 직접 고친다 — 칼로리와 같은 규칙(그 값이 기준, 단위 1 당 값도 다시 잡고, 표의 나머지 성분은 뗀다) */
-  function setProtein(i: number, text: string) {
-    const v = Math.max(0, Math.min(999, Math.round(Number(text.replace(/[^\d.]/g, '')) || 0)));
-    setItems((xs) => xs.map((x, j) => (j === i && v !== x.p ? { ...withoutNut(x), p: v, p1: x.q > 0 ? v / x.q : 0, approx: true } : x)));
+  function setProtein(k: number, text: string) {
+    const n = readNum(text);
+    if (n === undefined || Number.isNaN(n)) return;
+    const v = Math.min(999, Math.round(n));
+    edit(k, (x) => (v === x.p ? x : { ...withoutNut(x), p: v, p1: x.q > 0 ? v / x.q : 0, approx: true }));
   }
 
-  /** 양을 직접 적는다 — 칼로리 · 단백질이 같이 움직인다(setQty). 비우거나 0 이면 원래 값으로 되돌린다 */
-  function setQtyText(i: number, text: string) {
-    const v = Number(text.replace(/[^\d.]/g, ''));
-    if (!Number.isFinite(v) || v <= 0) { setItems((xs) => xs.map((x, j) => (j === i ? { ...x, _k: ++seq } : x))); return; }
-    setQty(i, Math.min(9999, v));
+  /** 양을 직접 적는다 — 칼로리 · 단백질이 같이 움직인다. 비우거나 0 이면 원래 값으로 되돌린다. 1g · 0.1개까지 받는다(크레아틴 3g) */
+  function setQtyText(k: number, text: string) {
+    const v = readNum(text);
+    if (!v || Number.isNaN(v)) return;
+    edit(k, (x) => ({ ...x, ...withQty(x, Math.min(9999, Math.max(isMass(x.u) ? 1 : 0.1, Math.round(v * 10) / 10))) }));
   }
 
-  /** 이름을 고치면 표로 다시 계산(AI 없음) */
-  async function rename(i: number, n: string) {
-    const before = items[i];
-    const name = n.trim();
-    if (!before || !name || name === before.n || name === tr(before.n)) return;
-    setLooking(i);
+  /** 이름을 고치면 표로 다시 계산(AI 없음). 같은 줄 · 같은 이름을 이미 찾고 있으면 그것을 기다린다 */
+  function rename(k: number, text: string): Promise<void> {
+    typing.current.delete(k);
+    const before = rowsRef.current.find((x) => x._k === k);
+    const name = text.trim();
+    if (!before || !name || name === before.n || name === tr(before.n)) return Promise.resolve();
+    const running = inflight.current.get(k);
+    if (running?.name === name) return running.p;
+    // 새 줄에 숫자를 먼저 적어 두었으면 그 숫자를 지킨다 — 이름만 붙인다
+    if (!before.n.trim() && (before.kcal > 0 || before.p > 0)) { edit(k, (x) => ({ ...x, n: name })); return Promise.resolve(); }
     // 새로 더한 줄이거나 이름에 숫자가 있으면('닭가슴살 200g', '계란 3개') 글로 적기와 같은 길로 — 양까지 읽는다
     // (12/24: [음식 더하기]에 '닭가슴살 200g'을 적으면 0kcal 이었다)
     const viaText = !before.n.trim() || /\d/.test(name);
     // 표의 값이던 줄은 이름이 바뀌면 그 값이 남의 것이 된다 — 새 이름을 못 찾으면 0kcal 줄로 바꿔 직접 넣게 한다
     // (김밥 1줄 391kcal 을 '샐러드'로 고치면 '샐러드 1줄 391kcal' 이 됐다, 12/24). 직접 넣었거나 사진 어림값이던 줄은 그 숫자를 둔다
-    const unknown = (x: Row): Row => (before.approx
-      ? { ...x, n: name }
-      : { ...withoutNut(x), n: name, kcal: 0, p: 0, k1: 0, p1: 0, approx: true, sure: 'low' });
-    try {
-      if (viaText) {
-        const got = await lookupTextResult([name]);
-        if (got.failed) setFailed(true);
-        const hit = got.items.some((g) => !isMiss(g));
-        setItems((xs) => xs.flatMap((x, j) => (j !== i ? [x] : hit ? got.items.map((g, k) => ({ ...g, _k: k === 0 ? x._k : ++seq })) : [unknown(x)])));
-      } else {
-        const r = await relookupItems([{ ...before, n: name }]);
-        const next = r.items[0];
-        setItems((xs) => xs.map((x, j) => (j !== i ? x : !next || (next.kept && !before.approx) ? unknown(x) : { ...next, _k: x._k })));
+    const unknown = (x: Row, failed: boolean): Row => (before.approx
+      ? { ...x, n: name, _d: undefined, _f: failed }
+      : { ...withoutNut(x), n: name, kcal: 0, p: 0, k1: 0, p1: 0, approx: true, sure: 'low', miss: undefined, _d: undefined, _f: failed });
+    /** 찾은 값 — 찾는 사이 직접 고친 양 · 단백질은 살린다 */
+    const found = (x: Row, g: MealEntryItem): Row => {
+      const same = g.u === x.u || (isMass(g.u) && isMass(x.u));
+      const y = x.q !== before.q && same ? withQty(g, x.q) : g;
+      return x.q === before.q && x.p !== before.p ? { ...withoutNut(y), p: x.p, p1: y.q > 0 ? x.p / y.q : 0, approx: true, _k: k } : { ...y, _k: k };
+    };
+    edit(k, (x) => ({ ...x, _d: name }));
+    const job: { name: string; p: Promise<void> } = { name, p: Promise.resolve() };
+    job.p = (async () => {
+      let got: MealEntryItem[] = [];
+      let failed = false;
+      try {
+        if (viaText) {
+          const r = await lookupTextResult([name]);
+          failed = r.failed;
+          if (r.items.some((g) => !isMiss(g))) got = r.items;
+        } else {
+          const next = (await relookupItems([{ ...bare(before), n: name }])).items[0];
+          if (next && !(next.kept && !before.approx)) got = [next];
+        }
+      } catch {
+        failed = true;
       }
-    } catch {
-      setFailed(true);
-      setItems((xs) => xs.map((x, j) => (j === i ? unknown(x) : x)));
-    } finally {
-      setLooking(null);
-    }
+      // 기다리는 동안 다른 이름으로 또 고쳤거나 시트가 바뀌었으면 이 결과는 버린다
+      if (inflight.current.get(k) !== job) return;
+      inflight.current.delete(k);
+      setRows((xs) => xs.flatMap((x) => (x._k !== k ? [x] : !got.length ? [unknown(x, failed)]
+        : got.map((g, i) => (i === 0 ? found(x, g) : { ...g, _k: ++seq })))));
+    })();
+    inflight.current.set(k, job);
+    return job.p;
   }
 
   return (
@@ -218,36 +311,35 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete, onRecipe 
               })}
             </View>
 
-            {items.map((it, i) => (
+            {items.map((it) => (
               <View key={it._k} style={s.row}>
                 <View style={s.rowTop}>
-                  <TextInput
-                    defaultValue={it.n ? tr(it.n) : ''}
+                  <Cell
+                    value={it._d ?? (it.n ? tr(it.n) : '')}
                     placeholder={t('음식 이름')}
                     placeholderTextColor={colors.muted}
-                    onEndEditing={(e) => void rename(i, e.nativeEvent.text)}
-                    onBlur={(e) => { if (Platform.OS === 'web') void rename(i, (e.target as unknown as { value?: string }).value ?? ''); }}
+                    onType={(v) => typing.current.set(it._k, v)}
+                    onCommit={(v) => void rename(it._k, v)}
                     style={s.name}
                     returnKeyType="done"
+                    maxLength={60}
                     accessibilityLabel={t('음식 이름')}
                   />
-                  <PressableScale hitSlop={10} onPress={() => setItems((xs) => xs.filter((_, j) => j !== i))}
+                  <PressableScale hitSlop={10} onPress={() => { typing.current.delete(it._k); inflight.current.delete(it._k); setRows((xs) => xs.filter((x) => x._k !== it._k)); }}
                     accessibilityRole="button" accessibilityLabel={t('이 음식 빼기')}>
                     <Ionicons name="close" size={18} color={colors.muted} />
                   </PressableScale>
                 </View>
                 <View style={s.rowBottom}>
                   <View style={s.stepper}>
-                    <PressableScale haptic="select" hitSlop={6} style={s.stepBtn} onPress={() => setQty(i, it.q - stepOf(it))}
+                    <PressableScale haptic="select" hitSlop={6} style={s.stepBtn} onPress={() => stepQty(it._k, -1)}
                       accessibilityRole="button" accessibilityLabel={t('양 줄이기')}>
                       <Ionicons name="remove" size={16} color={colors.ink} />
                     </PressableScale>
                     <View style={s.qtyBox}>
-                      <TextInput
-                        key={`${it._k}:q:${it.q}`}
-                        defaultValue={fmtQ(it.q)}
-                        onEndEditing={(e) => setQtyText(i, e.nativeEvent.text)}
-                        onBlur={(e) => { if (Platform.OS === 'web') setQtyText(i, (e.target as unknown as { value?: string }).value ?? ''); }}
+                      <Cell
+                        value={fmtQ(it.q)}
+                        onCommit={(v) => setQtyText(it._k, v)}
                         keyboardType={isMass(it.u) ? 'number-pad' : 'decimal-pad'}
                         selectTextOnFocus
                         maxLength={isMass(it.u) ? 4 : 5}
@@ -256,19 +348,17 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete, onRecipe 
                       />
                       <Text style={s.kcalUnit}>{tr(it.u)}</Text>
                     </View>
-                    <PressableScale haptic="select" hitSlop={6} style={s.stepBtn} onPress={() => setQty(i, it.q + stepOf(it))}
+                    <PressableScale haptic="select" hitSlop={6} style={s.stepBtn} onPress={() => stepQty(it._k, 1)}
                       accessibilityRole="button" accessibilityLabel={t('양 늘리기')}>
                       <Ionicons name="add" size={16} color={colors.ink} />
                     </PressableScale>
                   </View>
                   <View style={{ flex: 1 }} />
-                  {looking === i ? <ActivityIndicator size="small" color={colors.mid} /> : (
+                  {it._d !== undefined ? <ActivityIndicator size="small" color={colors.mid} /> : (
                     <View style={[s.kcalBox, isMiss(it) && s.kcalBoxMiss]}>
-                      <TextInput
-                        key={`${it._k}:${it.kcal}`}
-                        defaultValue={String(it.kcal)}
-                        onEndEditing={(e) => setKcal(i, e.nativeEvent.text)}
-                        onBlur={(e) => { if (Platform.OS === 'web') setKcal(i, (e.target as unknown as { value?: string }).value ?? ''); }}
+                      <Cell
+                        value={String(it.kcal)}
+                        onCommit={(v) => setKcal(it._k, v)}
                         keyboardType="number-pad"
                         selectTextOnFocus
                         maxLength={4}
@@ -283,11 +373,9 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete, onRecipe 
                 <View style={s.pRow}>
                   <Text style={s.pLabel}>단백질</Text>
                   <View style={s.kcalBox}>
-                    <TextInput
-                      key={`${it._k}:p:${it.p}`}
-                      defaultValue={String(it.p)}
-                      onEndEditing={(e) => setProtein(i, e.nativeEvent.text)}
-                      onBlur={(e) => { if (Platform.OS === 'web') setProtein(i, (e.target as unknown as { value?: string }).value ?? ''); }}
+                    <Cell
+                      value={String(it.p)}
+                      onCommit={(v) => setProtein(it._k, v)}
                       keyboardType="number-pad"
                       selectTextOnFocus
                       maxLength={3}
@@ -301,7 +389,7 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete, onRecipe 
                   <View style={s.miss}>
                     <Ionicons name="alert-circle" size={15} color={colors.red} />
                     <Text style={s.missTxt}>
-                      {failed ? '지금은 값을 불러오지 못했어요. 칼로리와 단백질을 직접 넣어 주세요.' : '식품표에 없는 음식이에요. 칼로리와 단백질을 직접 넣어 주세요.'}
+                      {it._f ? '지금은 값을 불러오지 못했어요. 칼로리와 단백질을 직접 넣어 주세요.' : '식품표에 없는 음식이에요. 칼로리와 단백질을 직접 넣어 주세요.'}
                     </Text>
                   </View>
                 ) : isBrandEstimate(it) ? (
@@ -313,7 +401,7 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete, onRecipe 
             ))}
 
             <PressableScale style={s.addRow} accessibilityRole="button"
-              onPress={() => setItems((xs) => [...xs, { n: '', q: 100, u: 'g', kcal: 0, p: 0, k1: 0, p1: 0, approx: true, sure: 'low', _k: ++seq }])}>
+              onPress={() => setRows((xs) => [...xs, { n: '', q: 100, u: 'g', kcal: 0, p: 0, k1: 0, p1: 0, approx: true, sure: 'low', _k: ++seq }])}>
               <Ionicons name="add" size={16} color={colors.mid} />
               <Text style={s.addTxt}>음식 더하기</Text>
             </PressableScale>
@@ -339,7 +427,7 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete, onRecipe 
             </View>
             {draft?.editing && onRecipe && keep.length > 1 ? (
               <PressableScale style={s.addRow} accessibilityRole="button" disabled={saving}
-                onPress={() => commitThen(() => onRecipe(keepRef.current.map(({ _k: _drop, ...x }) => x)))}>
+                onPress={() => commitThen(() => { void settle().then((ok) => { if (ok) onRecipe(rowsRef.current.filter((x) => x.n.trim()).map(bare)); }); })}>
                 <Ionicons name="bookmark-outline" size={15} color={colors.mid} />
                 <Text style={s.addTxt}>이 구성을 내 레시피로 저장</Text>
               </PressableScale>
@@ -352,9 +440,9 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete, onRecipe 
                 <Ionicons name="trash-outline" size={18} color={colors.ink} />
               </PressableScale>
             ) : null}
-            <PressableScale style={[s.save, (!keep.length || saving) && s.saveOff]} disabled={!keep.length || saving}
+            <PressableScale style={[s.save, (!canSave || saving) && s.saveOff]} disabled={!canSave || saving || waiting}
               onPress={trySave} accessibilityRole="button">
-              {saving ? <ActivityIndicator color={colors.onRed} /> : <Text style={s.saveTxt}>{draft?.editing ? '고친 내용 저장' : '기록하기'}</Text>}
+              {saving || waiting ? <ActivityIndicator color={colors.onRed} /> : <Text style={s.saveTxt}>{draft?.editing ? '고친 내용 저장' : '기록하기'}</Text>}
             </PressableScale>
           </View>
         </View>
