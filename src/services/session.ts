@@ -7,8 +7,8 @@
  *      구독(sub)·프로필이 서버(Cloud Functions)나 다른 기기에서 바뀌어도 바로 반영된다.
  *   3) 플랜 1건 + 기록·체중은 기기에 있는 것보다 새 것만 받는다(새 것이 없으면 쿼리당 1건).
  *      사흘에 한 번은 통째로 받아, 다른 기기에서 늦게 올라온 옛 날짜 기록을 맞춘다.
- *   4) 구독 판정은 문서 값으로 한다(isProSub 가 만료 시각을 본다). 만료됐는데 문서가 아직 pro 일 때만
- *      subStatus 콜러블을 불러 서버가 정리하게 한다.
+ *   4) 구독 판정은 문서 값으로 한다(isProSub 가 만료 시각을 본다). 기간이 지났거나 몇 시간 동안 안 물은 스토어 구독일 때만
+ *      subStatus 콜러블을 불러 서버가 스토어에 확인하고 정리하게 한다(recheckSub — 앱으로 돌아올 때도).
  *
  * 예전: 켤 때마다 사용자 문서 + 플랜 + 기록 60 + 체중 30 ≈ 92건 읽기 + subStatus 호출을 다 받을 때까지 스플래시.
  * 지금: 평소 4건 안팎, 스플래시는 기기 캐시로 바로 걷힌다.
@@ -25,7 +25,7 @@ import {
 } from './authService';
 import { getWorkoutLogs, getWorkoutLogsSince, getWeights, getWeightsSince } from './workoutService';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { refreshSub, syncWaitlistIfEligible } from './billingService';
+import { checkAfterManage, refreshSub, syncIfWaiting } from './billingService';
 import { refreshIdToken } from './authService';
 import { logOutStore } from './storeIap';
 import { flushPendingLogs, mergePendingIntoLogs, reconcileServerPlan } from './sync';
@@ -36,8 +36,8 @@ import { syncHealthWeights } from './health';
 import { fetchActiveProject, fetchCheckins, fetchLatestAnalysis, saveAnalysis, uploadLocalWeights } from './bodyService';
 import { useAuthStore } from '../stores/authStore';
 import { useAppStore, waitForHydration } from '../stores/appStore';
-import { isProSub } from '../utils/subscription';
-import { OFFER_LABEL, waitlistOffer } from '../utils/waitlistOffer';
+import { isProSub, isStoreSub, subOverdue } from '../utils/subscription';
+import { OFFER_LABEL, byInviteCode, waitlistOffer } from '../utils/waitlistOffer';
 import { showAlert } from '../utils/alert';
 import { latestServerCreatedAt, mergeByCreatedAt, replaceWithFresh, userSignature } from '../utils/merge';
 import { isRecentAccount, onboardFirst, onboardedKey } from '../utils/newAccount';
@@ -51,6 +51,10 @@ const WEIGHTS_KEEP = 30;
 const FULL_SYNC_EVERY_MS = 3 * 24 * 60 * 60 * 1000;
 /** 포그라운드로 돌아왔을 때 이보다 오래됐으면 새 기록을 확인한다 */
 const RESUME_REFRESH_MS = 30 * 60 * 1000;
+/** 스토어 구독이 그대로인지(갱신 · 해지 · 환불 · 다른 기기에서 바꾼 것) 서버에 다시 묻는 간격 */
+const SUB_RECHECK_MS = 6 * 60 * 60 * 1000;
+/** 기간이 지났는데 아직 정리되지 않은 구독은 더 자주 */
+const SUB_OVERDUE_MS = 60 * 1000;
 /** lastLoginAt 쓰기 간격 — 쓸 때마다 구독에 읽기 1건이 붙는다 */
 const LAST_LOGIN_EVERY_MS = 12 * 60 * 60 * 1000;
 /** 기기 캐시도 없고 서버도 답이 없을 때(오프라인 첫 실행) 이만큼 기다린 뒤 최소 정보로 연다 */
@@ -167,18 +171,38 @@ export function resumeSession(): void {
   flushPendingMeals(l.uid).catch(() => {});
   // 플랜을 아직 못 받았으면 기다리지 않고 바로 다시 읽는다
   void refreshData(l.uid, { force: !useAuthStore.getState().planChecked });
-  syncWaitlist(l.uid);
+  void recheckSub(l.uid);
 }
 
-/** 대기자 자격자 — App Store 에서 코드를 쓰고 돌아왔으면(앱이 꺼졌다 켜졌어도) 구독을 적는다(billingService) */
-function syncWaitlist(uid: string) {
-  const sub = useAuthStore.getState().user?.sub;
-  if (sub?.waitlist !== 'eligible') return;
-  syncWaitlistIfEligible(sub)
-    .then((next) => {
-      if (next && useAuthStore.getState().user?.uid === uid) useAuthStore.getState().patchUser({ sub: next });
-    })
-    .catch(() => {});
+let subAsked = { uid: '', at: 0 };
+/**
+ * 구독을 다시 확인한다 — 첫 문서를 받은 뒤 · 앱으로 돌아올 때. 예전엔 켤 때 한 번만 봐서, 앱을 켜 둔 채
+ * 결제일을 넘긴 사람은 껐다 켤 때까지 잠겼다(12/25).
+ *  1) 스토어의 구독 관리 화면에 다녀왔으면 바로
+ *  2) 스토어 구독이 생기기를 기다리는 계정 — 무료 자격자 · 결제 확인을 기다리는 사람(billingService syncIfWaiting)
+ *  3) 기간이 지난 구독, 몇 시간 동안 묻지 않은 스토어 구독
+ */
+async function recheckSub(uid: string): Promise<void> {
+  const subNow = () => {
+    const u = useAuthStore.getState().user;
+    return u?.uid === uid ? u.sub : undefined;
+  };
+  const put = (next: User['sub'] | null): boolean => {
+    if (next && useAuthStore.getState().user?.uid === uid) useAuthStore.getState().patchUser({ sub: next });
+    return !!next;
+  };
+  try {
+    if (put(await checkAfterManage()) || put(await syncIfWaiting(subNow()))) return;
+    const sub = subNow();
+    const over = subOverdue(sub);
+    if (!over && !isStoreSub(sub)) return;
+    const since = subAsked.uid === uid ? Math.abs(Date.now() - subAsked.at) : Infinity;
+    if (since < (over ? SUB_OVERDUE_MS : SUB_RECHECK_MS)) return;
+    subAsked = { uid, at: Date.now() };
+    if (!put(await refreshSub())) subAsked.at = 0; // 묻지 못했다(인터넷 없음) — 다음에 돌아올 때 바로 다시
+  } catch {
+    // 확인 실패 — 다음에 돌아올 때 다시
+  }
 }
 
 /** 로그아웃 — 구독을 먼저 끊는다(로그아웃 뒤 권한 오류가 구독으로 날아오지 않게) */
@@ -318,37 +342,23 @@ function applyUser(u: User) {
   if (!authState.isInitialized) authState.setInitialized(true);
 }
 
-/** 첫 확정 문서를 받은 뒤 한 번 — 마지막 접속 기록, 만료된 구독 정리 */
+/** 첫 확정 문서를 받은 뒤 한 번 — 마지막 접속 기록, 구독 다시 확인, 대기자 확인 */
 function greet(u: User) {
   const last = Date.parse(u.lastLoginAt);
   if (!Number.isFinite(last) || Date.now() - last > LAST_LOGIN_EVERY_MS) {
     touchLastLogin(u.uid).catch(() => {});
   }
   const sub = u.sub;
-  // 대기자 명단 — 인증된 가입 이메일이 명단에 있으면 서버가 무료 자격을 건다.
-  // 무료 기간은 결제 수단을 등록하면 시작된다(2026-11-28 대표 결정 · 문구) — 알림에서 바로 구독 화면으로
-  if (sub?.waitlist !== 'eligible' && sub?.waitlist !== 'claimed' && auth.currentUser?.uid === u.uid) {
-    void checkWaitlist(u, sub);
-    return;
-  }
-  if (sub?.waitlist === 'eligible') syncWaitlist(u.uid);
-  expireIfDue(u);
+  // 구독을 먼저 맞춘 뒤 대기자를 본다 — 두 답이 엇갈려 옛 값이 나중에 덮지 않게
+  void recheckSub(u.uid).then(() => {
+    // 대기자 명단 — 인증된 가입 이메일이 명단에 있으면 서버가 무료 자격을 건다.
+    // 무료 기간은 결제 수단을 등록하면 시작된다(2026-11-28 대표 결정 · 문구) — 알림에서 바로 구독 화면으로
+    // 초대 코드로 자격을 받은 사람도 시작 전이면 본다 — 명단에 적힌 기간이 더 길 수 있다
+    if ((!waitlistOffer(sub) || byInviteCode(sub)) && sub?.waitlist !== 'claimed' && auth.currentUser?.uid === u.uid) void checkWaitlist(u, sub);
+  });
 }
 
-/** 만료됐는데 pro 로 남은 구독 정리 */
-function expireIfDue(u: User) {
-  const sub = u.sub;
-  if (sub && sub.tier === 'pro' && !isProSub(sub) && sub.status !== 'expired') {
-    // 서버가 정리하면 새 sub 가 구독으로 들어온다. 콜러블 응답도 바로 반영한다.
-    refreshSub()
-      .then((next) => {
-        if (next && useAuthStore.getState().user?.uid === u.uid) useAuthStore.getState().patchUser({ sub: next });
-      })
-      .catch(() => {});
-  }
-}
-
-/** '명단에 없음'으로 확인된 계정은 하루 한 번만 다시 묻는다(그 사이 새 명단이 들어왔는지는 서버가 안다) */
+/** 이미 확인한 계정('명단에 없음' · 초대 코드)은 하루 한 번만 다시 묻는다(그 사이 새 명단이 들어왔는지는 서버가 안다) */
 const WAITLIST_RECHECK_MS = 24 * 60 * 60 * 1000;
 const wlKey = (uid: string) => `mt-wl-check:${uid}`;
 /** '대기자 명단에 있으시네요!' 창을 이 기기에서 이미 보였다(12/21 — 로그인마다 뜨던 결제 유도 창은 한 번만, 그 뒤엔 홈 안내만) */
@@ -361,18 +371,20 @@ const wlOfferKey = (uid: string) => `mt-wl-offer-shown:${uid}`;
  */
 async function checkWaitlist(u: User, sub: User['sub']) {
   try {
-    if (sub?.waitlist === 'none') {
+    if (sub?.waitlist) {
       const last = Number(await AsyncStorage.getItem(wlKey(u.uid)).catch(() => null)) || 0;
-      if (Date.now() - last < WAITLIST_RECHECK_MS) { expireIfDue(u); return; }
+      if (Date.now() - last < WAITLIST_RECHECK_MS) return;
     }
     let verified = auth.currentUser?.emailVerified === true;
     if (!verified) verified = await refreshIdToken();
-    if (!verified || auth.currentUser?.uid !== u.uid) { expireIfDue(u); return; }
-    if (sub?.waitlist === 'none') AsyncStorage.setItem(wlKey(u.uid), String(Date.now())).catch(() => {});
+    if (!verified || auth.currentUser?.uid !== u.uid) return;
+    if (sub?.waitlist) AsyncStorage.setItem(wlKey(u.uid), String(Date.now())).catch(() => {});
     refreshSub({ claim: true })
       .then(async (next) => {
         if (!next || useAuthStore.getState().user?.uid !== u.uid) return;
         useAuthStore.getState().patchUser({ sub: next });
+        // 아래 두 창은 대기자에게 하는 말 — 초대 코드로 온 사람은 코드를 넣은 화면이 이미 알렸다
+        if (byInviteCode(next)) return;
         const w = isProSub(next) ? null : waitlistOffer(next);
         if (w) {
           if (await AsyncStorage.getItem(wlOfferKey(u.uid)).catch(() => null)) return;

@@ -60,7 +60,9 @@ export function subNotices(sub: Subscription | null | undefined, now: number = D
     const label = deadlineLabel(new Date(deadline));
     const body = tx('{label}까지 해지하지 않으면 구독이 이어지고 결제돼요. 해지는 설정 › 구독 관리에서.', { label });
     if (end - now > 9 * DAY) {
-      push({ key: 'trial-7', at: noonOf(deadline, 7), title: '무료 체험이 일주일 남았어요', body }, deadline);
+      // 한국 스토어는 유료로 바뀌기 전에 애플 · 구글이 직접 동의를 묻고, 답이 없으면 결제 없이 끝낸다 — 이어 쓰려는 사람이 놓치지 않게(12/25)
+      const ask = tx('{label}까지 해지하지 않으면 결제로 이어져요. 스토어가 결제 동의를 물으면 답해 주세요.', { label });
+      push({ key: 'trial-7', at: noonOf(deadline, 7), title: '무료 체험이 일주일 남았어요', body: ask }, deadline);
     }
     push({ key: 'trial-2', at: noonOf(deadline, 2), title: '무료 체험 해지 마감이 이틀 남았어요', body }, deadline);
     // 마감 3시간 전 — 밤 9시 ~ 아침 8시면 그 전날 저녁 8시로

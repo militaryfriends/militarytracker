@@ -15,17 +15,20 @@
  *   클라이언트가 users/{uid}.sub 를 직접 쓰는 길은 보안 규칙이 막아 두었다.
  */
 import { Linking, Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { httpsCallable, FunctionsError } from 'firebase/functions';
 import { functions } from './firebase';
 import { refreshIdToken } from './authService';
 import type { Subscription } from '../types';
-import { isProSub, normalizeSub } from '../utils/subscription';
-import { PRODUCTS, YEARLY_PRODUCTS, SubProduct } from '../config/entitlements';
+import { isMaxSub, isProSub, normalizeSub } from '../utils/subscription';
+import { PRODUCTS, YEARLY_PRODUCTS, SubProduct, isMaxProduct } from '../config/entitlements';
 import { auth } from './firebase';
 import {
   storeIapReady, loadPackages, buyPackage, restoreStore, buyWaitlistOffer, syncStorePurchases, presentRedeemSheet, StorePackage,
 } from './storeIap';
 import { OFFER_TAG, offerOf } from '../utils/waitlistOffer';
+import { storeErrorCode } from '../utils/storeError';
+import { t } from '../i18n';
 
 export class BillingUnavailable extends Error {}
 export class PromoError extends Error {}
@@ -54,32 +57,32 @@ const msg = (e: unknown, fallback: string): string => {
 
 /**
  * 스토어(RevenueCat) 오류 → 한국어 안내 + 오류 코드(12/7 Apple 2.1(b) 심사 — 어떤 오류였는지 화면에서 알 수 있게).
- * RevenueCat 오류는 readableErrorCode(예: STORE_PROBLEM)를 갖는다. 모르는 오류는 fallback + 코드.
+ * 오류 이름은 아이폰 · 안드로이드가 달라 storeErrorCode 가 하나로 맞춘다(utils/storeError.ts). 모르는 오류는 fallback + 코드.
  */
-type RcErr = { code?: string | number; readableErrorCode?: string; message?: string; underlyingErrorMessage?: string };
+const STORE_NAME = Platform.OS === 'android' ? 'Google Play' : 'App Store';
 const STORE_MSG: Record<string, string> = {
-  STORE_PROBLEM: 'App Store 연결이 잠시 불안정합니다. 잠시 후 다시 시도해 주세요.',
+  STORE_PROBLEM: '{store} 연결이 잠시 불안정합니다. 잠시 후 다시 시도해 주세요.',
   NETWORK_ERROR: '인터넷 연결을 확인한 뒤 다시 시도해 주세요.',
   OFFLINE_CONNECTION_ERROR: '인터넷 연결을 확인한 뒤 다시 시도해 주세요.',
-  PRODUCT_NOT_AVAILABLE_FOR_PURCHASE: 'App Store에서 이 상품을 아직 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.',
-  CONFIGURATION_ERROR: 'App Store에서 상품 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.',
-  PURCHASE_NOT_ALLOWED: '이 기기에서는 구매가 허용되어 있지 않습니다. 설정 › 스크린 타임의 구입 제한을 확인해 주세요.',
-  PURCHASE_INVALID: '결제 정보를 확인하지 못했습니다. App Store 계정을 확인한 뒤 다시 시도해 주세요.',
+  PRODUCT_NOT_AVAILABLE_FOR_PURCHASE: '{store}에서 이 상품을 아직 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.',
+  CONFIGURATION_ERROR: '{store}에서 상품 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.',
+  PURCHASE_NOT_ALLOWED: Platform.OS === 'android'
+    ? '이 기기에서는 결제할 수 없습니다. Google Play 계정과 결제 설정을 확인해 주세요.'
+    : '이 기기에서는 구매가 허용되어 있지 않습니다. 설정 › 스크린 타임의 구입 제한을 확인해 주세요.',
+  PURCHASE_INVALID: '결제 정보를 확인하지 못했습니다. {store} 계정을 확인한 뒤 다시 시도해 주세요.',
   INELIGIBLE_ERROR: '이 계정은 이 혜택을 받을 수 없습니다.',
   PAYMENT_PENDING_ERROR: '결제 승인을 기다리고 있습니다. 승인되면 자동으로 적용됩니다.',
 };
 export function storeMsg(e: unknown, fallback: string): string {
-  const r = (e ?? {}) as RcErr;
-  const code = typeof r.readableErrorCode === 'string' ? r.readableErrorCode : '';
-  const base = (code && STORE_MSG[code]) || fallback;
+  const code = storeErrorCode(e);
+  const base = t((code && STORE_MSG[code]) || fallback, { store: STORE_NAME });
   return code ? `${base} (${code})` : base;
 }
-const storeCode = (e: unknown): string => {
-  const c = (e as RcErr | null)?.readableErrorCode;
-  return typeof c === 'string' ? c : '';
-};
 /** 이미 산 구독 · 다른 계정에 묶인 영수증 — 오류가 아니라 '구매 복원' 으로 이어 간다 */
 const ALREADY = new Set(['PRODUCT_ALREADY_PURCHASED', 'RECEIPT_ALREADY_IN_USE']);
+const ALREADY_MSG = '이 스토어 계정은 이미 구독 중이에요. 이 계정에서 쓰시려면 구매 복원을 눌러 주세요.';
+const OTHER_ACCOUNT_MSG = '이 스토어 계정의 구독이 다른 앱 계정에 연결돼 있어요. 그 계정으로 로그인해 주세요.';
+const LATE_MSG = '결제는 끝났는데 확인이 늦어지고 있어요. 잠시 뒤 앱을 다시 열면 자동으로 적용돼요. 계속 안 보이면 구매 복원을 눌러 주세요.';
 
 /** 스토어에서 받아온 상품 목록(가격은 스토어 값). 결제 SDK 가 없거나 못 받으면 기본값 */
 export async function getOfferings(): Promise<SubProduct[]> {
@@ -111,6 +114,33 @@ async function applyStore(): Promise<Subscription | null> {
   } catch (e) {
     throw new BillingUnavailable(msg(e, '구독 정보를 확인하지 못했습니다. 잠시 후 구매 복원을 눌러주세요.'));
   }
+}
+
+// ─── 결제창은 넘겼는데 아직 안 열린 계정 ─────────────────────────────────────
+/**
+ * 확인이 늦거나(앱이 꺼짐 · 인터넷 끊김) 보호자 승인 · 은행 확인을 기다리던 결제가 나중에 끝나면, 돈은 냈는데 잠긴 채로 남았다(12/25).
+ * 결제창을 넘긴 계정은 기기에 적어 두고, 앱을 켜거나 돌아올 때 구독이 보일 때까지 다시 묻는다(syncIfWaiting, 7일).
+ */
+type Want = 'pro' | 'max';
+const WAIT_MS = 7 * 86_400_000;
+const waitKey = (uid: string) => `mt-iap-check:${uid}`;
+const markWaiting = (uid: string, want: Want) => AsyncStorage.setItem(waitKey(uid), JSON.stringify({ at: Date.now(), want })).catch(() => {});
+const clearWaiting = (uid: string) => AsyncStorage.removeItem(waitKey(uid)).catch(() => {});
+const opened = (sub: Subscription | null | undefined, want: Want): boolean => (want === 'max' ? isMaxSub(sub) : isProSub(sub));
+
+/** 결제를 마친 뒤 — 서버가 구독을 볼 때까지 몇 번 묻는다. 그래도 안 보이면 다음에 앱을 열 때 이어서 확인한다 */
+async function settle(uid: string, want: Want): Promise<Subscription> {
+  await markWaiting(uid, want);
+  const from = Date.now();
+  for (let i = 0; i < 3 && Date.now() - from < 12_000; i++) {
+    if (i) await new Promise((res) => setTimeout(res, 2000 * i));
+    const next = await applyStore().catch(() => null);
+    if (next && opened(next, want)) {
+      await clearWaiting(uid);
+      return next;
+    }
+  }
+  throw new BillingUnavailable(LATE_MSG);
 }
 
 /** 서버가 보는 현재 구독 상태. claim: 대기자 명단(가입 이메일)도 확인한다 */
@@ -183,37 +213,45 @@ export async function purchase(productId: string, opts?: { upgradeFrom?: string 
   // 고른 상품만 산다 — 예전엔 못 찾으면 첫 상품을 샀다(요금제가 둘이 된 뒤로는 맥스를 눌렀는데 프리미엄이 결제될 수 있다)
   const pkg = packages.find((k) => k.productId === productId || k.productId.startsWith(`${productId}:`));
   if (!pkg) throw new BillingUnavailable('이 요금제를 스토어에서 불러오지 못했습니다. 잠시 후 다시 시도해주세요.');
+  const want: Want = isMaxProduct(productId) ? 'max' : 'pro';
   let r: 'done' | 'cancelled';
   try {
     r = await buyPackage(uid, pkg, opts?.upgradeFrom);
   } catch (e) {
     // 이미 구독 중인 App Store 계정 — 복원으로 이 계정에 붙인다
-    if (ALREADY.has(storeCode(e))) {
+    if (ALREADY.has(storeErrorCode(e))) {
       try { await restoreStore(uid); } catch { /* 아래 서버 확인이 답한다 */ }
-      return applyStore();
+      const next = await applyStore();
+      if (next && isProSub(next)) return next;
+      throw new BillingUnavailable(OTHER_ACCOUNT_MSG);
     }
+    // 승인을 기다리는 결제 — 끝나면 앱을 열 때 적용되게 적어 둔다
+    if (storeErrorCode(e) === 'PAYMENT_PENDING_ERROR') await markWaiting(uid, want);
     throw new BillingUnavailable(storeMsg(e, '결제를 완료하지 못했습니다.'));
   }
   if (r === 'cancelled') return null;
-  return applyStore();
+  return settle(uid, want);
 }
 
+/** 구매 복원 — 열린 구독이 없으면 null(예전엔 아무것도 못 찾아도 '불러왔습니다'라고 했다, 12/25) */
 export async function restore(): Promise<Subscription | null> {
   if (!canPurchase()) {
     // 결제 SDK 가 없어도 서버 기록(코드·관리자 지급)은 되살릴 수 있다
     return refreshSub();
   }
+  const uid = uidOrThrow();
   try {
-    await restoreStore(uidOrThrow());
+    await restoreStore(uid);
   } catch (e) {
     throw new BillingUnavailable(storeMsg(e, '스토어에서 구매 내역을 불러오지 못했습니다.'));
   }
-  return applyStore();
+  const next = await applyStore();
+  return next && isProSub(next) ? next : null;
 }
 
-// ─── 대기자 무료 시작 ──────────────────────────────────────────────────────
+// ─── 무료 자격(대기자 · 초대 코드) 시작 ─────────────────────────────────────
 /**
- * 2026-11-28 대표 결정: 대기자도 결제 수단을 등록해야 무료 기간(3개월 · 1개월)이 시작된다.
+ * 2026-11-28 대표 결정: 대기자도 결제 수단을 등록해야 무료 기간(3개월 · 1개월)이 시작된다. 2027-01-01 부터는 초대 코드도 같다.
  * 등록 · 확인은 스토어 결제창이 하고, 무료 기간이 끝나면 월 구독으로 자동 결제, 그 전에 언제든 해지할 수 있다.
  *  · Android: 개발자 지정 혜택(태그 waitlist-3m · waitlist-1m)으로 결제창 → 끝나면 서버에 기록 → done
  *  · iOS: 서버가 이 계정에 묶어 준 App Store 오퍼 코드로 코드 사용 화면을 연다 → redirected
@@ -224,7 +262,7 @@ export type WaitlistStart =
   | { kind: 'cancelled' }
   | { kind: 'redirected'; code: string };
 
-const WAITLIST_NOT_READY = '대기자 혜택을 준비하고 있습니다. 잠시 후 다시 시도해주세요.';
+const WAITLIST_NOT_READY = '무료 혜택을 준비하고 있습니다. 잠시 후 다시 시도해주세요.';
 
 export async function startWaitlistOffer(sub: Subscription): Promise<WaitlistStart> {
   if (!canPurchase()) {
@@ -234,20 +272,20 @@ export async function startWaitlistOffer(sub: Subscription): Promise<WaitlistSta
         : '스토어 결제가 아직 연결되지 않았습니다.'
     );
   }
-  if (sub.waitlist !== 'eligible') throw new BillingUnavailable('대기자 혜택 대상이 아닙니다.');
+  if (sub.waitlist !== 'eligible') throw new BillingUnavailable('무료 혜택 대상이 아닙니다.');
   const uid = uidOrThrow();
   if (Platform.OS === 'android') {
     let r: 'done' | 'cancelled' | 'missing';
     try {
       r = await buyWaitlistOffer(uid, PRODUCTS[0].id, OFFER_TAG[offerOf(sub.waitlistDays)]);
     } catch (e) {
-      throw new BillingUnavailable(msg(e, '결제를 완료하지 못했습니다.'));
+      if (ALREADY.has(storeErrorCode(e))) throw new BillingUnavailable(ALREADY_MSG);
+      if (storeErrorCode(e) === 'PAYMENT_PENDING_ERROR') await markWaiting(uid, 'pro');
+      throw new BillingUnavailable(storeMsg(e, '결제를 완료하지 못했습니다.'));
     }
     if (r === 'missing') throw new BillingUnavailable(WAITLIST_NOT_READY);
     if (r === 'cancelled') return { kind: 'cancelled' };
-    const next = await applyStore();
-    if (!next) throw new BillingUnavailable('구독 정보를 확인하지 못했습니다. 잠시 후 구매 복원을 눌러주세요.');
-    return { kind: 'done', sub: next };
+    return { kind: 'done', sub: await settle(uid, 'pro') };
   }
   // iOS — 코드는 서버가 고른다(앱이 아무 코드나 고를 수 없게)
   let code = '';
@@ -278,17 +316,33 @@ export async function finishWaitlistRedeem(): Promise<Subscription | null> {
   return next && isProSub(next) ? next : null;
 }
 
-let lastWaitlistSync = 0;
+let lastWaitSync = 0;
 /**
- * 대기자 자격자 — App Store 에서 코드를 쓰고 앱이 꺼졌거나 구독 화면을 떠났어도, 앱을 켜거나 다시 열 때
- * 스토어 구독이 생겼는지 확인해 서버에 적는다(20초에 한 번까지). 생겼으면 새 sub, 아니면 null.
+ * 앱을 켜거나 다시 열 때 — 스토어 구독이 생겼는지 확인해 서버에 적는다(20초에 한 번까지). 생겼으면 새 sub, 아니면 null.
+ *  · 무료 자격자: App Store 에서 코드를 쓰고 앱이 꺼졌거나 구독 화면을 떠났을 수 있다
+ *  · 결제창을 넘겼는데 아직 안 열린 계정(markWaiting)
  */
-export async function syncWaitlistIfEligible(sub: Subscription | null | undefined): Promise<Subscription | null> {
-  if (!sub || sub.waitlist !== 'eligible' || !canPurchase()) return null;
-  if (Date.now() - lastWaitlistSync < 20_000) return null;
-  lastWaitlistSync = Date.now();
+export async function syncIfWaiting(sub: Subscription | null | undefined): Promise<Subscription | null> {
+  const uid = auth.currentUser?.uid;
+  if (!uid || !canPurchase()) return null;
+  let want: Want | null = null;
+  const raw = await AsyncStorage.getItem(waitKey(uid)).catch(() => null);
+  if (raw) {
+    let w: { at?: number; want?: string } = {};
+    try { w = JSON.parse(raw) as typeof w; } catch { /* 깨진 값 — 아래에서 지운다 */ }
+    want = w.want === 'max' ? 'max' : 'pro';
+    if (opened(sub, want) || !(Math.abs(Date.now() - Number(w.at)) < WAIT_MS)) {
+      await clearWaiting(uid);
+      want = null;
+    }
+  }
+  if (sub?.waitlist !== 'eligible' && !want) return null;
+  if (Math.abs(Date.now() - lastWaitSync) < 20_000) return null;
+  lastWaitSync = Date.now();
   try {
-    return await finishWaitlistRedeem();
+    const next = await finishWaitlistRedeem();
+    if (want && opened(next, want)) await clearWaiting(uid);
+    return next;
   } catch {
     return null;
   }
@@ -308,4 +362,17 @@ export function manageSubscriptionUrl(source: Subscription['source'], productId?
     return `https://play.google.com/store/account/subscriptions?package=com.militaryfriends.militarytracker&sku=${encodeURIComponent(sku)}`;
   }
   return null;
+}
+
+let manageOpened = false;
+/** 스토어의 구독 관리 화면을 연다 — 해지하고 돌아오면 바로 다시 확인한다(session.ts resumeSession) */
+export function openManageSubscription(url: string): void {
+  manageOpened = true;
+  Linking.openURL(url).catch(() => {});
+}
+/** 구독 관리 화면에 다녀왔으면 스토어의 지금 상태를 서버에 적고 돌려준다. 아니면 null */
+export async function checkAfterManage(): Promise<Subscription | null> {
+  if (!manageOpened) return null;
+  manageOpened = false;
+  return applyStore().catch(() => null);
 }

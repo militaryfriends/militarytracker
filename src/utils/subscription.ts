@@ -1,6 +1,6 @@
 /**
  * 구독 상태 판정 — 클라이언트/서버가 같은 규칙을 써야 한다.
- * 서버 사본: functions/src/entitlement.ts (isProSub / normalizeSub). 고칠 때 둘 다 고칠 것.
+ * 서버 사본: functions/src/subPure.ts (isProSub / isMaxSub / normalizeSub). 고칠 때 둘 다 고칠 것.
  */
 import type { Subscription } from '../types';
 
@@ -14,6 +14,16 @@ export const FREE_SUB: Subscription = {
   updatedAt: '',
 };
 
+/** 앱 스토어 · 플레이에서 결제한 구독인가 */
+export const isStoreSub = (sub: Subscription | null | undefined): boolean => sub?.source === 'ios' || sub?.source === 'android';
+
+/**
+ * 자동 갱신 중인 스토어 구독은 기간이 지나도 이만큼은 열어 둔다(12/25) — 갱신 소식은 앱이 물어볼 때만 오고,
+ * 비행기 모드 · 스토어 지연으로 더 늦을 수 있다. 그 사이 돈을 낸 사람이 잠기지 않게. 해지 예약 · 만료 · 결제 실패에는 주지 않는다.
+ */
+export const RENEW_LEEWAY_MS = 3 * 86_400_000;
+const renewing = (sub: Subscription): boolean => isStoreSub(sub) && (sub.status === 'active' || sub.status === 'trial');
+
 /**
  * 지금 PRO 인가.
  * canceled·grace 는 남은 기간 동안은 계속 PRO 로 본다(스토어 관행).
@@ -24,8 +34,12 @@ export function isProSub(sub: Subscription | null | undefined, now = Date.now())
   if (sub.status === 'none' || sub.status === 'expired') return false;
   if (!sub.expiresAt) return true;
   const t = Date.parse(sub.expiresAt);
-  return Number.isFinite(t) && t > now;
+  return Number.isFinite(t) && t + (renewing(sub) ? RENEW_LEEWAY_MS : 0) > now;
 }
+
+/** 적어 둔 기간이 지났는데 아직 정리되지 않았다 — 열려 있든 아니든 서버에 갱신 · 만료를 물어볼 때 */
+export const subOverdue = (sub: Subscription | null | undefined, now = Date.now()): boolean =>
+  !!sub && sub.tier === 'pro' && sub.status !== 'expired' && !!sub.expiresAt && !(Date.parse(sub.expiresAt) > now);
 
 /** 형식이 깨진 expiresAt 에 쓰는 "이미 만료" 값 — fail-open 이 아니라 fail-closed */
 const EXPIRED_AT = '1970-01-01T00:00:00.000Z';
@@ -59,6 +73,7 @@ export function normalizeSub(raw: unknown): Subscription {
     ...(d.waitlist === 'eligible' || d.waitlist === 'claimed' || d.waitlist === 'none' ? { waitlist: d.waitlist } : {}),
     ...(typeof d.waitlistDays === 'number' && Number.isFinite(d.waitlistDays) && d.waitlistDays > 0
       ? { waitlistDays: Math.round(d.waitlistDays) } : {}),
+    ...(d.waitlistFrom === 'code' ? { waitlistFrom: 'code' as const } : {}),
     ...(d.plan === 'max' ? { plan: 'max' as const } : {}),
     ...(typeof d.maxUntil === 'string' && Number.isFinite(Date.parse(d.maxUntil)) ? { maxUntil: d.maxUntil } : {}),
   };
@@ -82,6 +97,19 @@ export function daysLeft(sub: Subscription | null | undefined, now = Date.now())
   const t = Date.parse(sub.expiresAt);
   if (!Number.isFinite(t) || t <= now) return null;
   return Math.ceil((t - now) / 86_400_000);
+}
+
+/**
+ * 이용 중인 사람에게 날짜로 할 말(구독 화면)
+ *  renews = 그날 자동 결제 · until = 그날까지 쓰고 끝(해지 예약 · 결제 실패) · gift = 그날까지, 자동 결제 없음(코드 · 관리자 지급)
+ *  · checking = 결제일이 막 지나 갱신을 확인하는 중 · forever = 기한 없음
+ */
+export type SubPhase = 'renews' | 'until' | 'gift' | 'checking' | 'forever';
+export function subPhase(sub: Subscription, now = Date.now()): SubPhase {
+  if (!sub.expiresAt) return 'forever';
+  if (!isStoreSub(sub)) return 'gift';
+  if (!(Date.parse(sub.expiresAt) > now)) return 'checking';
+  return renewing(sub) ? 'renews' : 'until';
 }
 
 export const SUB_STATUS_LABEL: Record<Subscription['status'], string> = {

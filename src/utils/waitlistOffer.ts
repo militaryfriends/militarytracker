@@ -5,7 +5,8 @@
  * (스토어 결제창 — 끝나면 월 구독으로 자동 결제, 그 전에 언제든 해지).
  *  · iOS: 서버가 계정에 묶어 준 App Store 오퍼 코드(functions/src/offerCodes.ts)
  *  · Android: Play Console 개발자 지정 혜택 — 태그 OFFER_TAG(+ rc-ignore-offer)
- * 서버 사본: functions/src/offerPure.ts (offerOf). 고칠 때 둘 다 고칠 것.
+ * 초대 코드도 2027-01-01 부터 같은 길이다(sub.waitlistFrom === 'code' — 화면 글만 갈린다).
+ * 서버 사본: functions/src/offerPure.ts (offerOf · codeNeedsCard). 고칠 때 둘 다 고칠 것.
  */
 import type { Subscription } from '../types';
 
@@ -23,6 +24,13 @@ export const WAITLIST_TAGS: readonly string[] = [OFFER_TAG.m3, OFFER_TAG.m1];
 /** 무료 자격이 있고 아직 시작 전이면 그 혜택, 아니면 null */
 export const waitlistOffer = (sub: Subscription | null | undefined): WaitlistOffer | null =>
   sub?.waitlist === 'eligible' ? offerOf(sub.waitlistDays) : null;
+
+/** 초대 코드도 이때부터 결제 수단을 등록해야 시작된다 — 실제 판정은 서버 시계, 앱은 넣기 전 안내 글만 가른다 */
+export const CODE_CARD_FROM = Date.parse('2027-01-01T00:00:00+09:00');
+export const codeNeedsCard = (now = Date.now()): boolean => now >= CODE_CARD_FROM;
+
+/** 자격이 초대 코드에서 왔나(아니면 대기자 명단) */
+export const byInviteCode = (sub: Subscription | null | undefined): boolean => sub?.waitlistFrom === 'code';
 
 /**
  * 관리자 화면 미리 세기 — App Store Connect 에서 내려받은 일회용 코드 목록(CSV · 줄바꿈 · 쉼표) → 코드만, 중복 없이.
