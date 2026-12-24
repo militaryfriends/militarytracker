@@ -31,7 +31,7 @@ export interface EatData {
   sets: Record<'home' | 'solo' | 'cvs', RawSet[]>;
 }
 
-export type BrandCat = 'burger' | 'sandwich' | 'salad' | 'chicken' | 'pizza' | 'cafe' | 'bakery' | 'dosirak';
+export type BrandCat = 'burger' | 'sandwich' | 'salad' | 'chicken' | 'pizza' | 'cafe' | 'bakery' | 'dosirak' | 'korean';
 /** m 메인 · s 사이드 · d 음료 · t 디저트 · a 소스 · b 빵(바꿔 고르는 것) · c 치즈 · x 추가 토핑 · e 세트 */
 export type Kind = 'm' | 's' | 'd' | 't' | 'a' | 'b' | 'c' | 'x' | 'e';
 
@@ -516,17 +516,14 @@ export function toMealItems(parts: Part[], prefix = ''): MealEntryItem[] {
   return out;
 }
 
-/** 식사 가이드의 탭 — 주소로도 받는다('/eat?tab=recent'). 'recent' 는 지난 기록이 있을 때만 화면에 생긴다 */
-export const EAT_TABS = ['recent', 'home', 'solo', 'cvs', 'brand', 'dish', 'find'] as const;
+/** 골라 담기를 열 때 처음 펼칠 것 — 주소로 받는다('/eat?tab=recent' 최근 먹은 것 · 나머지는 추천 칸) */
+export const EAT_TABS = ['recent', 'home', 'solo', 'cvs', 'dish', 'staple'] as const;
 export type EatTab = (typeof EAT_TABS)[number];
 
-/**
- * 주소의 tab 값 → 처음 열 탭(12/21 식단 탭의 '최근 먹은 것 다시 담기'). 값이 없거나 모르는 값이면 집밥(지금까지의 기본).
- * 같은 열쇠가 두 번 오면 배열로 온다 — 첫 값을 쓴다.
- */
-export function eatTabOf(raw: unknown): EatTab {
+/** 주소의 tab 값 → 처음 펼칠 것. 값이 없거나 모르는 값이면 아무것도 펼치지 않는다(null). 같은 열쇠가 두 번 오면 배열로 온다 — 첫 값을 쓴다 */
+export function eatTabOf(raw: unknown): EatTab | null {
   const v: unknown = Array.isArray(raw) ? raw[0] : raw;
-  return typeof v === 'string' && (EAT_TABS as readonly string[]).includes(v) ? (v as EatTab) : 'home';
+  return typeof v === 'string' && (EAT_TABS as readonly string[]).includes(v) ? (v as EatTab) : null;
 }
 
 /** 이름 찾기 — 띄어쓰기 · 대소문자를 무시한 포함 검색 */
