@@ -19,10 +19,14 @@ export function Segmented<T extends string>({
   value: T;
   onChange: (v: T) => void;
   label: string;
-  /** 칸이 좁을 때 두 줄로 꺾지 않고 한 줄에 맞춰 글자를 줄인다 — 칸이 다섯인 언어 고르기(360dp 에서 'E / nglish', '简体中 / 文'로 끊겼다) */
+  /**
+   * 칸이 좁을 때 두 줄로 꺾지 않고 한 줄에 맞춰 글자를 줄인다. 안 주면 칸이 넷 이상일 때 켠다 —
+   * 언어 다섯 칸은 360dp 에서 'E / nglish', '简体中 / 文'로, 시간 네 칸은 320dp(접은 폴드 급)에서 '점심 / 12시'로 끊겼다(12/24 에뮬레이터).
+   */
   fit?: boolean;
 }) {
   useThemeMode();
+  const oneLine = fit ?? options.length >= 4;
   const [width, setWidth] = useState(0);
   const idx = Math.max(0, options.findIndex((o) => o.value === value));
   const slot = width > 0 ? (width - PAD * 2) / options.length : 0;
@@ -54,7 +58,7 @@ export function Segmented<T extends string>({
             }}
           >
             <Text style={[s.txt, on && s.txtOn]} maxFontSizeMultiplier={1.3}
-              {...(fit ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.7 } : null)}>{o.label}</Text>
+              {...(oneLine ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.7 } : null)}>{o.label}</Text>
           </Pressable>
         );
       })}

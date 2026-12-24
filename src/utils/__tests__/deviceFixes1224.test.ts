@@ -43,7 +43,9 @@ test('운동 화면 — 영상 위 처방 한 줄은 세 줄까지(큰 글자 �
 
 test('언어 고르기 — 다섯 칸이 한 줄씩(좁은 폰에서 E / nglish · 简体中 / 文 로 끊겼다)', () => {
   const seg = readFileSync('src/ui/Segmented.tsx', 'utf8');
-  assert.match(seg, /fit \? \{ numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0\.7 \} : null/);
+  assert.match(seg, /oneLine \? \{ numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0\.7 \} : null/);
+  // 칸이 넷 이상이면 따로 말하지 않아도 한 줄(알림 시간 네 칸이 320dp 에서 끊겼다)
+  assert.match(seg, /const oneLine = fit \?\? options\.length >= 4;/);
   const pick = readFileSync('src/components/LanguagePicker.tsx', 'utf8');
   assert.match(pick, /\{ value: 'system', label: t\('자동'\) \}/);
   assert.match(pick, /\n\s+fit\n/);
