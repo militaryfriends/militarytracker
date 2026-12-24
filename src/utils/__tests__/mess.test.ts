@@ -52,7 +52,8 @@ test('앱 — 서버 답을 거르고, 기록은 1인분 단위로 적힌다', (
   assert.equal(parseMessAnswer({ enabled: false }), null);
   assert.equal(parseMessAnswer({ enabled: true }), null);
   const d = parseMessAnswer({ enabled: true, units: MESS_UNITS, until: '2026-12-31', day: { l: [{ n: '오므라이스', kcal: 485, p: 18.2, x: { c: 57.6, na: 1214 }, xe: ['c', 'na'] }, { n: '이상한 줄', kcal: 99999 }, messItem(['블랙타이거치즈새우', 200])] } })!;
-  assert.equal(d.units.length, 10);
+  assert.equal(d.units.length, MESS_UNITS.length);
+  assert.ok(!d.units.some((u) => u.id === 'OA-9553'), '끼니마다 한 줄뿐인 부대는 없다');
   assert.equal(d.meals.l!.length, 2);
   assert.equal(d.meals.b, undefined);
   const sum = messSum(d.meals.l!);
