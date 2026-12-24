@@ -152,8 +152,12 @@ export const EAT_GUIDE_LOG_FEATURE: Feature | null = null;
 /** 지인 초대 코드 — 링크 페이지(/app?code=…)와 안내 문구에 쓴다. 서버 promoCodes/{코드} 가 실제 혜택을 정한다 */
 export const FRIEND_CODE = 'MTFRIENDS';
 
-/** 무료 체험 일수. 0 이면 체험 없음 */
-export const TRIAL_DAYS = 7;
+/**
+ * 무료 체험 일수(12/25 대표: 대기자가 아닌 사람도 14일, 결제 수단 등록 뒤). 0 이면 체험 없음.
+ * 실제 기간은 스토어 설정이 정한다 — App Store mt_pro_monthly 도입 혜택 2주 · Play 체험 혜택 14일. 바꿀 때 셋을 같이 바꾼다.
+ * 구독 화면은 스토어가 준 값(storeTrial)을 쓰고, 이 숫자는 스토어 값을 받기 전 화면(프로젝트 시작)에 쓴다.
+ */
+export const TRIAL_DAYS = 14;
 
 /**
  * 카드 없는 서버 체험(웹 · 결제 키 전) — 2026-11-28 대표 결정으로 닫았다: 무료 기간도 결제 수단을 등록해야 시작한다.
