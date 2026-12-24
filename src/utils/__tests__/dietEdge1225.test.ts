@@ -7,6 +7,8 @@ import { MEAL_KEEP_MAX, MEAL_READ_MAX, MEAL_SAVED_MAX, mergeMeals, putMeal, save
 import { mealTooBig, readNum, splitFoods } from '../mealText';
 import { weekOf } from '../nutrition';
 import { numText } from '../myFoods';
+import { calcBodyStats } from '../body';
+import { manualMealItem } from '../barcodeItem';
 
 const it = (n: string, kcal = 100, p = 5): MealEntryItem => ({ n, q: 1, u: '개', kcal, p, k1: kcal, p1: p });
 const M = (at: string, over: Partial<MealRecord> = {}): MealRecord => ({ userId: 'u', date: at.slice(0, 10), createdAt: at, t: '점심', items: [it('밥')], kcal: 100, p: 5, lo: 80, hi: 120, src: 'manual', ...over });
@@ -103,4 +105,21 @@ test('화면 — 자정 · 기록하기 앞의 찾기 · 나가기 묻기', () =
   assert.match(eat, /useLeaveGuard\(tray\.length > 0/); assert.match(eat, /leave\(\);\s+goBack\(\);/);
   assert.match(eat, /sameSlotYesterday\(mine, slot, logDate\)/);
   for (const f of ['app/my-food.tsx', 'app/meal.tsx']) assert.match(readFileSync(f, 'utf8'), /leave\(\);\s+goBack\(\);/);
+});
+
+test('저체중에게는 감량 칼로리를 내지 않는다 — 프로젝트의 감량 카드와 같은 기준', () => {
+  const P = (over: object) => ({ sex: 'male', age: '21', height: '175', weight: '75', goal: 'cut', env: 'gym', days: 3, level: 2, food: 'self', allergy: '', ...over }) as never;
+  const thin = calcBodyStats(P({ height: '170', weight: '45' }), [], null)!;
+  assert.ok(Number(thin.kcal) >= Number(thin.tdee) - 10, `${thin.kcal} / ${thin.tdee}`);
+  assert.equal(thin.tagline, '지금 저체중이라 감량은 권하지 않아요');
+  const fast = calcBodyStats(P({ height: '170', weight: '50', strategy: 'cut_fast' }), [], null)!;
+  assert.ok(Number(fast.kcal) >= Number(fast.tdee) - 10);
+  const ok = calcBodyStats(P({}), [], null)!;
+  assert.ok(Number(ok.kcal) < Number(ok.tdee));
+});
+
+test('포장지 값 직접 적기 — 소수점 쉼표가 10배가 되지 않는다', () => {
+  assert.equal(manualMealItem('바', '180', '12,5')!.p, 13);
+  assert.equal(manualMealItem('바', '1,200', '')!.kcal, 1200);
+  assert.equal(manualMealItem('바', '', '3'), null);
 });
