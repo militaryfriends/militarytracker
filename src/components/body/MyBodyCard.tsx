@@ -10,6 +10,7 @@ import { useReducedMotion } from 'react-native-reanimated';
 import { StyleSheet, View } from 'react-native';
 import { Text } from '../Text';
 import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { colors, themed, useThemeMode } from '../../theme';
 import { PressableScale } from '../../ui';
 import { useAppStore } from '../../stores/appStore';
@@ -228,7 +229,13 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
   );
 }
 
-/** 돌려 보기 안내 + 내 몸 맞추기(보고 직접 고르기 — 그림만 바뀐다) */
+/**
+ * 돌려 보기 안내 + 내 몸 맞추기(보고 직접 고르기 — 그림만 바뀐다).
+ * 12/24 대표: "'맞추기' 버튼을 통해 바꿔보세요 하는데 맞추기 버튼이 찾기 어려워" — 회색 밑줄 글자였던 것을 테두리 있는 버튼으로.
+ * 글자는 늘 '내 몸 맞추기'(사용법 말풍선 · 코치가 이 이름 그대로 가리킨다 — src/utils/__tests__/findable1224.test.ts).
+ */
+const FIT_SLOP = { top: 6, bottom: 6, left: 8, right: 8 };
+
 function FitLink() {
   useThemeMode();
   const router = useRouter();
@@ -236,9 +243,11 @@ function FitLink() {
   return (
     <View style={s.fitRow}>
       <Text style={s.hint}>좌우로 밀어 돌려 보세요</Text>
-      <PressableScale hitSlop={10} onPress={() => router.push('/project/fit')} accessibilityRole="button"
+      <PressableScale style={s.fitBtn} hitSlop={FIT_SLOP} onPress={() => router.push('/project/fit')} accessibilityRole="button"
         accessibilityLabel={fitted ? tx('내 몸 다시 맞추기') : tx('내 몸과 다르면 맞추기')}>
-        <Text style={s.fitTxt}>{fitted ? '내 몸 다시 맞추기 ›' : '내 몸과 다른가요? 맞추기 ›'}</Text>
+        <Ionicons name="options-outline" size={16} color={colors.ink} />
+        <Text style={s.fitTxt}>내 몸 맞추기</Text>
+        <Ionicons name="chevron-forward" size={14} color={colors.mid} />
       </PressableScale>
     </View>
   );
@@ -274,7 +283,11 @@ const s = themed(() => StyleSheet.create({
   colTxt: { fontSize: 12.5, color: colors.mid, marginTop: 6, fontWeight: '700', textAlign: 'center' },
   hint: { fontSize: 11, color: colors.muted, textAlign: 'center', marginTop: 4 },
   fitRow: { alignItems: 'center' },
-  fitTxt: { fontSize: 12.5, color: colors.mid, fontWeight: '700', textDecorationLine: 'underline', marginTop: 8 },
+  fitBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10, minHeight: 40, paddingHorizontal: 16,
+    borderRadius: 20, borderWidth: 1, borderColor: colors.line2, backgroundColor: colors.panel2,
+  },
+  fitTxt: { fontSize: 13.5, color: colors.ink, fontWeight: '800' },
   proj: { marginTop: 16 },
   projName: { fontSize: 16, fontWeight: '800', color: colors.ink, marginTop: 6 },
   projSub: { fontSize: 12.5, color: colors.mid, marginTop: 4, lineHeight: 18 },
@@ -291,7 +304,7 @@ const s = themed(() => StyleSheet.create({
   nudge: { marginTop: 12, minHeight: 44, justifyContent: 'center', backgroundColor: colors.panel2, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 12, borderWidth: 1, borderColor: colors.line2 },
   nudgeTxt: { fontSize: 12.5, color: colors.ink, fontWeight: '700', lineHeight: 18 },
   btn: {
-    flex: 1, backgroundColor: colors.panel2, borderRadius: 12, paddingVertical: 11, alignItems: 'center',
+    flex: 1, backgroundColor: colors.panel2, borderRadius: 12, paddingVertical: 11, paddingHorizontal: 6, alignItems: 'center',
     borderWidth: 1, borderColor: colors.line,
   },
   btnTitle: { fontSize: 12.5, fontWeight: '800', color: colors.ink, textAlign: 'center' },

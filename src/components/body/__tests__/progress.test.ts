@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { MAX_MONTH_INDEX, checkinOverCap, checkinSchedule, elapsedMonths, expectedMonthNow, goalReached, keepAhead, shownPct } from '../progress';
 import { updateComp } from '../../../utils/bodyComp';
 import { analyzeBody } from '../../../utils/bodyAnalysis';
-import { checkinStatus, expectedPoint, progressPct } from '../../../utils/projection';
+import { checkinStatus, expectedPoint, progressPct, type Strategy } from '../../../utils/projection';
 
 // 12/21 검수 S1-1 · S1-2 · S1-6 · S3-2 — 체크인 날짜 · 개월
 
@@ -184,17 +184,17 @@ test('계획한 체중을 그대로 따라가면 어떤 유형 · 어떤 카드�
   for (const inp of PEOPLE) {
     const a = analyzeBody(inp);
     for (const card of a.projects.filter((p) => p.fit.ok)) {
-      const proj = { baseline: a.comp, goal: card.goal, input: inp, end: card.end };
+      const proj = { baseline: a.comp, goal: card.goal, input: inp, end: card.end, track: card.track, trackOffset: 0, strategy: (card as { strategy?: Strategy }).strategy };
       // 체크인이 하는 계산 그대로 — 달마다 계획 체중(0.1kg 반올림)을 넣어 체성분을 잇는다
       let comp = a.comp;
       let hit = -1;
       for (let m = 1; m <= card.months; m++) {
         comp = updateComp(comp, inp.heightCm, Math.round(card.track[m].weightKg * 10) / 10);
-        if (hit < 0 && goalReached(proj, comp)) hit = m;
+        if (hit < 0 && goalReached(proj, comp, false, m)) hit = m;
       }
       assert.ok(hit > 0, `${inp.weightKg}kg ${card.name}: 계획대로 왔는데 끝까지 도착 판정이 없다`);
       assert.ok(hit >= card.months - 6, `${inp.weightKg}kg ${card.name}: ${hit}개월째 도착 — 너무 이르다(${card.months}개월 계획)`);
-      assert.equal(shownPct(proj, comp), 100);
+      assert.equal(shownPct(proj, comp, false, card.months), 100);
     }
   }
 });

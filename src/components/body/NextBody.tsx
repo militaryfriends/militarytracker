@@ -101,10 +101,10 @@ export function NextBody({ project, width, ready, reached, from, bare, short }: 
           width={avW} badge="다음" label={t('다음 몸, {kg}kg, 체지방 {pct0}%', { kg: kg(next.end.weightKg), pct0: pct0(next.end.bfPct) })} />
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={s.kicker}>{ready ? '이제 다음 몸으로' : reached ? '고정 구간이 끝나면' : '이 프로젝트가 끝나면'}</Text>
+        <Text style={[s.kicker, ready && s.kickerOn]}>{ready ? '이제 다음 몸으로' : reached ? '고정 구간이 끝나면' : '이 프로젝트가 끝나면'}</Text>
         <Text style={s.title} numberOfLines={2}>{t('{name} · {months}개월', { name: next.name, months: next.months })}</Text>
         <Text style={s.sub}>{t('{kg}kg → {kg2}kg · 체지방 {pct0}%', { kg: kg(startKg), kg2: kg(next.end.weightKg), pct0: pct0(next.end.bfPct) })}</Text>
-        {next.how ? <Text style={s.how} numberOfLines={2}>{next.how}</Text> : null}
+        {next.how ? <Text style={s.how} numberOfLines={3}>{next.how}</Text> : null}
         {bare ? null : ready ? (
           <PressableScale style={s.cta} onPress={() => router.push(NEXT_BODY_ROUTE)} accessibilityRole="button" accessibilityLabel={t('다음 몸 시작하기')}>
             <Text style={s.ctaTxt}>다음 몸 시작하기</Text>
@@ -124,7 +124,9 @@ const s = themed(() => StyleSheet.create({
   },
   bare: { marginTop: 12, padding: 0, backgroundColor: 'transparent', borderWidth: 0 },
   shortBox: { flexDirection: 'column', alignItems: 'stretch', gap: 0 },
-  kicker: { fontSize: 11.5, color: colors.redText, fontWeight: '700' },
+  // 빨강은 넘어갈 때('이제 다음 몸으로')만 — 몇 달 뒤 일을 알리는 줄까지 빨강이면 화면의 강조가 흩어진다(12/24 빼기 점검)
+  kicker: { fontSize: 11.5, color: colors.mid, fontWeight: '700' },
+  kickerOn: { color: colors.redText },
   title: { fontSize: 15, fontWeight: '800', color: colors.ink, marginTop: 3 },
   sub: { fontSize: 12.5, color: colors.mid, marginTop: 3, fontWeight: '600' },
   how: { fontSize: 11, color: colors.muted, marginTop: 2 },

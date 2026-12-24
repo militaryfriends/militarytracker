@@ -14,6 +14,7 @@ import { showAlert } from '../utils/alert';
 import { t } from '../i18n';
 import type { MealEntryItem, MealRecord } from '../types';
 import { nutFields } from '../utils/mealNut';
+import { cleanLabel, type LabelRead } from '../utils/myFoods';
 import { QuotaExceeded, SubscriptionRequired } from './aiService';
 
 export interface PhotoResult {
@@ -88,6 +89,49 @@ export async function recognizePhoto(dataUrl: string): Promise<PhotoResult> {
     const call = httpsCallable(functions, 'aiCoach', { timeout: TIMEOUT_MS });
     const res = await call({ photo: { type: m[1], data: m[2] } });
     return cleanResult((res.data as { photo?: unknown })?.photo);
+  } catch (e) {
+    rethrow(e);
+  }
+}
+
+// ─── 영양성분표 사진 읽기(12/25) ────────────────────────────────────────────
+// 음식 사진과 쓰임이 달라(숫자를 옮겨 적기) 동의를 따로 받는다. 서버 스위치(serverConfig/labelPhoto)가 꺼져 있으면 버튼이 없다
+const LABEL_KEY = (uid: string) => `mt-label-consent-v1:${uid}`;
+export const labelConsentText = () =>
+  t('고른 영양성분표 사진이 외부 AI 서비스(미국)로 전송되어 표에 적힌 숫자를 옮겨 적는 데에만 쓰입니다.\n\n사진은 저장하지 않으며, 내 음식에는 확인한 이름과 숫자만 남습니다.');
+
+export async function askLabelConsent(): Promise<boolean> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) return false;
+  if ((await AsyncStorage.getItem(LABEL_KEY(uid)).catch(() => null)) === 'yes') return true;
+  return new Promise<boolean>((resolve) => {
+    showAlert('사진 전송 동의', labelConsentText(), [
+      { text: '동의하지 않음', style: 'cancel', onPress: () => resolve(false) },
+      { text: '동의', onPress: () => { AsyncStorage.setItem(LABEL_KEY(uid), 'yes').catch(() => {}); resolve(true); } },
+    ]);
+  });
+}
+
+let labelOn: boolean | null = null;
+/** 영양성분표 읽기가 켜져 있나 — 앱을 켠 동안 한 번만 묻는다. 못 물었으면 이번에는 꺼짐 */
+export async function labelEnabled(): Promise<boolean> {
+  if (labelOn != null) return labelOn;
+  try {
+    const res = await httpsCallable(functions, 'aiCoach', { timeout: 10_000 })({ label: {} });
+    labelOn = (res.data as { label?: { enabled?: unknown } })?.label?.enabled === true;
+    return labelOn;
+  } catch {
+    return false;
+  }
+}
+
+/** 영양성분표 사진 → 옮겨 적은 숫자. 표가 안 보이면 found: false */
+export async function readLabel(dataUrl: string): Promise<LabelRead> {
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(dataUrl);
+  if (!m) throw new Error(t('사진을 읽지 못했어요. 다른 사진으로 다시 해 주세요.'));
+  try {
+    const res = await httpsCallable(functions, 'aiCoach', { timeout: TIMEOUT_MS })({ label: { type: m[1], data: m[2] } });
+    return cleanLabel((res.data as { label?: unknown })?.label);
   } catch (e) {
     rethrow(e);
   }

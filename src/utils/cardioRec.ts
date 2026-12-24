@@ -9,7 +9,8 @@
  * 칼로리는 엔진(하루 목표 · 예상 몸)에 넣지 않는다 — 참고 표시만(src/data/cardio.ts).
  */
 import { cardioById, type CardioRoutine } from '../data/cardio';
-import { youngForFastCut, type Strategy } from './projection';
+import { expectedPoint, youngForFastCut, type Strategy } from './projection';
+import { tailOf } from './reach';
 import type { BodyProject, UserProfile } from '../types';
 
 export interface CardioRec {
@@ -37,7 +38,12 @@ export function bmiOf(p: Pick<UserProfile, 'height' | 'weight'>): number | null 
  */
 export function cardioStrategy(p: UserProfile, project?: BodyProject | null): Strategy | undefined {
   // 체크인에서 목표 몸에 닿았으면 감량은 끝났다 — 식단이 '고정'으로 바뀌는 것과 같은 기준(12/24)
-  if (project && project.status === 'active' && project.reachedAt) return undefined;
+  if (project && project.status === 'active' && (project.reachedAt || project.cutDoneAt)) return undefined;
+  // 감량 카드의 린매스업 달(12개월 카드, 12/23)에는 '감량 계획엔 주 3~4회'를 권하지 않는다
+  if (project && project.status === 'active' && tailOf(project)) {
+    const month = Math.floor((Date.now() - Date.parse(project.startedAt)) / (30.44 * 86_400_000));
+    if (expectedPoint(project.track, project.trackOffset, month).phase === 'gain') return undefined;
+  }
   if (project && project.status === 'active' && project.strategy) return project.strategy;
   const st: Strategy | undefined = p.strategy ?? (p.goal === 'cut' ? 'cut' : undefined);
   return st === 'cut_fast' && youngForFastCut(Number(p.age)) ? 'cut' : st;

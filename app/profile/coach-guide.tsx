@@ -13,6 +13,8 @@ import { PressableScale, PRESS_SCALE } from '../../src/ui';
 import { Screen, TopBar, SectionLabel, useSafeBack } from '../../src/components/ui';
 import { COACH_PER_DAY } from '../../src/config/entitlements';
 import { t } from '../../src/i18n';
+import { useAuthStore } from '../../src/stores/authStore';
+import { useDietPref } from '../../src/services/coachDiet';
 
 const SEES = [
   '내 정보 — 키 · 체중 · 목표 · 운동 장소 · 가진 기구 · 신경 쓰이는 부위',
@@ -21,6 +23,9 @@ const SEES = [
   '내 변화 프로젝트 · 4주 체크인 결과',
   '코치가 기억한 것 — 대화에서 말한 아픈 곳 · 못 먹는 음식 · 운동할 수 있는 시간',
 ];
+
+/** '코치가 식단 기록 보기'를 켠 회원에게만(12/25) */
+const SEES_DIET = '먹은 것 기록 — 오늘과 지난 7일의 칼로리 · 단백질 · 나트륨 합계(음식 이름은 빼고)';
 
 const ASK: { title: string; qs: string[] }[] = [
   { title: '운동', qs: ['벤치프레스 무게 언제 올려요?', '오늘 하체 루틴 대신 할 만한 거 있어?', '무릎이 안 좋은데 스쿼트 대신 뭐 해요?'] },
@@ -39,6 +44,8 @@ export default function CoachGuideScreen() {
   useThemeMode();
   const router = useRouter();
   const goBack = useSafeBack('/tabs/coach');
+  const uid = useAuthStore((x) => x.user?.uid);
+  const sees = useDietPref(uid) === 'yes' ? [...SEES, SEES_DIET] : SEES;
 
   const ask = (q: string) => router.navigate({ pathname: '/tabs/coach', params: { ask: q } } as never);
 
@@ -52,7 +59,7 @@ export default function CoachGuideScreen() {
 
         <SectionLabel style={s.sec}>코치가 보는 것</SectionLabel>
         <View style={s.card}>
-          {SEES.map((x) => (
+          {sees.map((x) => (
             <View key={x} style={s.li}>
               <View style={s.dot} />
               <Text style={s.liTxt}>{x}</Text>

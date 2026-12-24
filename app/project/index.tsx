@@ -163,7 +163,7 @@ export default function ProjectsScreen() {
   // "아니에요, 괜찮아요 운동 자세만 볼래요" — 시작 버튼 바로 아래라 잘못 눌리기 쉬워 한 번 확인한다(10/31 피드백 7-5)
   function askDecline() {
     if (busy) return;
-    showAlert('프로젝트 없이 둘러볼까요?', '계산 결과는 저장돼요. 홈의 "내 변화 프로젝트" 카드에서 언제든 다시 고를 수 있어요.', [
+    showAlert('프로젝트 없이 둘러볼까요?', '계산 결과는 저장돼요. 오늘 탭의 "내 변화 프로젝트" 카드에서 언제든 다시 고를 수 있어요.', [
       { text: '돌아가기', style: 'cancel' },
       { text: '자세만 볼게요', onPress: () => { void decline(); } },
     ]);
@@ -236,6 +236,10 @@ export default function ProjectsScreen() {
         {/* '고정'이 무슨 뜻인지 어디에도 없었다 — 감량 카드에 전부 나오는 말이라 한 번 풀어 둔다(11/27 화면 점검) */}
         {cards.some((c) => c.keepMonths > 0) ? (
           <Text style={s.term}>고정 = 뺀 체중을 그대로 지키는 기간이에요.</Text>
+        ) : null}
+        {/* 감량 카드가 12개월보다 짧으면 남는 달은 린매스업(12/23) — 끝 체중이 감량 직후보다 높은 까닭을 한 줄로 */}
+        {cards.some((c) => (c.gainMonths ?? 0) > 0) ? (
+          <Text style={s.term}>린매스업 = 뺀 몸에 근육을 채우는 기간이에요. 체중이 조금 늘어요.</Text>
         ) : null}
         {!running ? (
           <TargetPanel analysis={a} selected={targetOn} width={Math.min(width, 520) - 36}

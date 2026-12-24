@@ -187,7 +187,7 @@ export default function ProfileEditScreen() {
                 const next = carryAddons(plan, buildLocalPlan(p, Date.now()), addonSource, addonSkip(p)).plan;
                 if ((await commitPlan(user.uid, () => next)) === 'rejected') throw new Error('rejected');
               } catch {
-                showAlert('오류', '루틴을 바꾸지 못했어요. 운동 탭에서 다시 구성해 주세요.');
+                showAlert('오류', "루틴을 바꾸지 못했어요. 운동 탭 아래쪽 '루틴 바꾸기'에서 다시 구성해 주세요.");
               }
               leave();
             },
@@ -321,7 +321,7 @@ export default function ProfileEditScreen() {
             style={{ marginTop: 22 }}
           />
           <Text style={s.hint}>
-            운동 플랜은 자동으로 바뀌지 않습니다. 새 조건에 맞추려면 운동 탭에서 다시 구성하세요.
+            운동 플랜은 자동으로 바뀌지 않습니다. 새 조건에 맞추려면 운동 탭 아래쪽 '루틴 바꾸기'에서 다시 구성하세요.
           </Text>
         </Body>
       </KeyboardAvoidingView>

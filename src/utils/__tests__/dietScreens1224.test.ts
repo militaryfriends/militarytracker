@@ -26,7 +26,7 @@ test('0kcal 로 남은 줄은 눈에 띄게, 그대로 기록하기 전에 한 �
 test('값을 못 불러온 것과 표에 없는 것을 가려 알린다', () => {
   assert.match(svc, /export async function lookupTextResult\(names: string\[\]\): Promise<\{ items: MealEntryItem\[\]; failed: boolean \}>/);
   assert.match(svc, /catch \{\s+return \{ items: list\.map\(blank\), failed: true \};/);
-  assert.match(log, /const \{ items, failed \} = await lookupTextResult\(names\);/);
+  assert.match(log, /const \{ items: looked, failed \} = rest\.length \? await lookupTextResult\(rest\)/);
   assert.match(editor, /failed \? '지금은 값을 불러오지 못했어요\. 칼로리와 단백질을 직접 넣어 주세요\.'/);
 });
 
@@ -65,12 +65,19 @@ test('식단 탭 입력: 예시는 그대로 쳐도 값이 나오는 것 · 끼�
   assert.match(log, /onPress=\{\(\) => pickSlot\(m\)\}/);
 });
 
-test("골라 담기: '어디서 먹어요?' 칩은 줄바꿈으로 전부 보인다 · 찾기는 띄어 쓴 낱말을 각각 본다 · 일부만 담는 + 는 양을 적는다", () => {
-  assert.match(eat, /<View style=\{s\.whereWrap\}>\s+\{tabs\.map\(/);
-  assert.match(eat, /whereWrap: \{ flexDirection: 'row', flexWrap: 'wrap'/);
-  // 찾는 규칙은 src/utils/foodFind.ts 로 옮겼다 — 규칙 자체는 아래 '찾기 글자 맞추기'가 진짜 함수로 본다
-  assert.match(eat, /findFoods\(index, q\)/);
-  assert.match(eat, /qty <= 0\.25 \? '\+ ¼' : qty <= 0\.5 \? '\+ ½' : '\+ ¾'/);
+test('골라 담기(12/25 개편): 검색 칸 하나가 늘 위에 있고, 담은 줄은 그 자리에서 양을 고친다', () => {
+  // 분류를 먼저 고르게 하지 않는다 — 탭 7개 · 브랜드 분류 칩이 다시 생기지 않게
+  assert.doesNotMatch(eat, /const WHERE:|const CATS:|const DISH_GROUPS:/);
+  // 찾는 규칙은 src/utils/eatSearch.ts — 규칙 자체는 eatSearch.test.ts 가 진짜 함수로 본다
+  assert.match(eat, /searchEat\(index, bKeys, late, FOUND_LIMIT\)/);
+  assert.match(eat, /<View style=\{s\.searchWrap\}>/);
+  // 찾은 줄 · 담은 목록이 같은 − 양 + 를 쓴다
+  assert.equal(eat.match(/<QtyCtl /g)?.length, 2);
+  // 적는 대로 바로 맞춘다 — 키보드를 닫지 않고 기록을 눌러도 숫자가 빠지지 않게
+  assert.match(eat, /onChangeText=\{\(v\) => \{ const x = [^\n]*if \(n != null\) onSet\(n\); \}\}/);
+  // 칩은 줄바꿈으로 전부 보인다 · 일부만 담는 + 는 양을 적는다
+  assert.match(eat, /chipsWrap: \{ flexDirection: 'row', flexWrap: 'wrap'/);
+  assert.match(eat, /first <= 0\.25 \? '\+ ¼' : first <= 0\.5 \? '\+ ½' : '\+ ¾'/);
 });
 
 test('지난 날 기록: 30일 범위가 들어오게 240건을 받는다', () => {

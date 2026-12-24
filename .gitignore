@@ -83,3 +83,4 @@ scripts/avatar-review/out/
 media/guides.local.json
 media/guides_out/
 scripts/i18n/
+__pycache__/

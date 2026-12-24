@@ -65,7 +65,7 @@ export default function RoutineDayScreen() {
             onPress={() => {
               if (session) {
                 // 진행 중인 세션을 덮어쓰면 입력하던 세트가 전부 사라진다
-                showAlert('진행 중인 운동이 있습니다', '홈에서 진행 중인 운동을 마치거나 종료한 뒤 시작할 수 있습니다.', [
+                showAlert('진행 중인 운동이 있습니다', '오늘 탭에서 진행 중인 운동을 마치거나 종료한 뒤 시작할 수 있습니다.', [
                   { text: '확인', onPress: () => router.replace('/tabs/home') },
                 ]);
                 return;

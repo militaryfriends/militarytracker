@@ -41,6 +41,8 @@ import { OFFER_LABEL, waitlistOffer } from '../utils/waitlistOffer';
 import { showAlert } from '../utils/alert';
 import { latestServerCreatedAt, mergeByCreatedAt, replaceWithFresh, userSignature } from '../utils/merge';
 import { isRecentAccount, onboardFirst, onboardedKey } from '../utils/newAccount';
+import { forgetMyFoods } from './myFoods';
+import { saveMessUnit } from './mess';
 import type { User } from '../types';
 import { t } from '../i18n';
 
@@ -150,6 +152,8 @@ export async function signedOut(): Promise<void> {
   if (g !== gen) return; // 그 사이 다시 로그인했다
   useAuthStore.getState().setUser(null);
   useAppStore.getState().resetAll();
+  void forgetMyFoods();
+  void saveMessUnit(null); // 고른 부대도 다음 계정에 남기지 않는다
   // 로그아웃 · 계정 삭제 · 만료 모두 이 길로 온다 — 나간 계정의 예약 알림을 지운다(7차 새4)
   void cancelAccountNotices();
   void clearSocialConsent();
