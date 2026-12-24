@@ -5,7 +5,7 @@
  *             중복 추가하면서 세부조정이 가능해야" — 탭 7개(집밥 · 자취 · 편의점 · 프랜차이즈 · 식당 · 찾기)와 브랜드 분류 · 메뉴 종류 고르기를 없앴다.
  *  · 맨 위 검색 칸 하나. 브랜드 이름을 치면 그 브랜드 메뉴 전체, 이어 적으면 그 안에서 좁힌다. 음식 이름이면 음식 · 재료 → 모든 브랜드 메뉴(src/utils/eatSearch.ts).
  *  · 담은 줄은 그 자리에서 − 양 + 로 바뀐다. 양을 누르면 숫자를 직접 적는다. 아래 담은 목록에서도 같다.
- *  · 검색 전 화면: 최근 먹은 것 → 브랜드 → 추천(집밥 · 자취 · 편의점 · 식당 · 재료, 접혀 있음) → 직접 입력(접혀 있음).
+ *  · 검색 전 화면: 최근 먹은 것 → 내 음식(만들어 둔 음식 · 레시피, app/my-food.tsx) → 브랜드 → 추천(집밥 · 자취 · 편의점 · 식당 · 재료, 접혀 있음) → 직접 입력(접혀 있음).
  * 숫자는 전부 번들 표(src/data/eatGuide.json) 값 — 식약처 식품영양성분 DB · 브랜드 공식 영양성분표 · 앱 음식표.
  * 계산은 src/utils/eatGuide.ts(순수 함수). 서버를 쓰지 않아 요금제와 무관하게 열린다.
  * 지난 기록 다시 담기는 기록에 적힌 값 그대로다(src/utils/mealReuse.ts). '/eat?tab=recent' 로 들어오면 최근 먹은 것을 펼쳐 연다.
@@ -34,10 +34,12 @@ import {
   type Combo, type EatData, type EatItem, type Part, type Reused, type Slot, type Staple,
 } from '../src/utils/eatGuide';
 import {
-  frequentItems, recentItems, reuseAddMult, reuseName, reuseRowId, reuseStep, sameSlotYesterday, REUSE_MAX, type ReuseRow,
+  frequentItems, recentItems, reuseAddMult, reuseName, reuseRowId, reuseStep, sameSlotYesterday, toReused, REUSE_MAX, type ReuseRow,
 } from '../src/utils/mealReuse';
 import { findKey, stapleKeys } from '../src/utils/foodFind';
 import { brandKeys, orderBrands, searchEat, type EatIndexRow } from '../src/utils/eatSearch';
+import { foodItem, type MyFood } from '../src/utils/myFoods';
+import { openMyFoods, setRecipeSeed, useMyFoods } from '../src/services/myFoods';
 import { t, tr } from '../src/i18n';
 
 interface TrayRow { id: string; it: EatItem; q: number; step: number; prefix: string }
@@ -63,6 +65,8 @@ const BRAND_SHOW = 14;
 const FOUND_LIMIT = { foods: 60, menus: 200 };
 /** 식당 메뉴 추천은 기준에 맞는 순서로 이만큼만 — 나머지는 이름으로 찾는다 */
 const DISH_SHOW = 25;
+/** 내 음식은 이만큼 먼저 */
+const MINE_SHOW = 5;
 
 const TAG: Record<Combo['tag'], string> = {
   dense: '열량 대비 단백질 많음', protein: '단백질 가장 많음', light: '가장 가볍게', fit: '기준 안', set: '',
@@ -217,24 +221,31 @@ interface FoodRowProps {
   first?: number;
   title?: string;
   hint?: string;
+  /** 이름을 누르면 여는 것(내 음식 고치기) — 없으면 눌리지 않는다 */
+  onOpen?: () => void;
   onAdd: (it: EatItem, qty: number, prefix: string) => void;
   onBump: (id: string, d: 1 | -1) => void;
   onSet: (id: string, q: number) => void;
 }
 /** 음식 한 줄 — 담기 전에는 +, 담은 뒤에는 그 자리에서 양을 고친다. 목록이 길어 바뀐 줄만 다시 그린다(memo) */
-const FoodRow = memo(function FoodRow({ it, prefix, inTray, first = 1, title, hint, onAdd, onBump, onSet }: FoodRowProps) {
+const FoodRow = memo(function FoodRow({ it, prefix, inTray, first = 1, title, hint, onOpen, onAdd, onBump, onSet }: FoodRowProps) {
   useThemeMode();
   const id = rowId(it, prefix);
   const name = title ?? (isStaple(it) ? `${tr(it.n)} ${it.label}` : shownName(it));
+  const main = (
+    <>
+      <Text style={s.itemName}>{name}</Text>
+      <Text style={s.itemSub}>
+        {itemFacts(it)}
+      </Text>
+      {hint ? <Text style={onOpen ? s.itemOpen : s.itemHint}>{hint}</Text> : null}
+    </>
+  );
   return (
     <View style={s.item}>
-      <View style={s.itemMain}>
-        <Text style={s.itemName}>{name}</Text>
-        <Text style={s.itemSub}>
-          {itemFacts(it)}
-        </Text>
-        {hint ? <Text style={s.itemHint}>{hint}</Text> : null}
-      </View>
+      {onOpen
+        ? <PressableScale haptic="select" onPress={onOpen} style={s.itemMain} accessibilityRole="button" accessibilityLabel={t('{n} 고치기', { n: name })}>{main}</PressableScale>
+        : <View style={s.itemMain}>{main}</View>}
       {inTray != null ? (
         <QtyCtl it={it} q={inTray} onBump={(d) => onBump(id, d)} onSet={(v) => onSet(id, v)} />
       ) : (
@@ -270,11 +281,15 @@ export default function EatScreen() {
   // 끼니 · 날짜 · 처음 펼칠 것은 주소로 받는다 — 식단 탭 기록 칸에서 고른 끼니 · 보고 있는 날에 담는다('/eat?tab=recent&slot=저녁&date=2026-12-22')
   const { tab, slot: slotParam, date: dateParam } = useLocalSearchParams<{ tab?: string; slot?: string; date?: string }>();
   const from = eatTabOf(tab);
+  // 내 음식 · 레시피(12/25) — 표에 없어 직접 만들어 둔 것. 찾기에도 같이 나온다
+  const myFoods = useMyFoods(user?.uid);
+  useEffect(() => { void openMyFoods(user?.uid); }, [user?.uid]);
   const [slot, setSlot] = useState<Slot>(() => ((MEAL_SLOTS as readonly string[]).includes(slotParam ?? '') ? slotParam : mealOfNow()) as Slot);
   const [q, setQ] = useState('');
   const [moreRecent, setMoreRecent] = useState(from === 'recent');
+  const [moreMine, setMoreMine] = useState(from === 'mine');
   const [allBrands, setAllBrands] = useState(false);
-  const [idea, setIdea] = useState<Idea | null>(from === 'recent' ? null : from);
+  const [idea, setIdea] = useState<Idea | null>(from === 'recent' || from === 'mine' ? null : from);
   const [custom, setCustom] = useState(false);
   // 브랜드를 펼쳤을 때 — 종류로 거르기(안 골라도 전부 보인다) · 추천 조합 펼치기. 다른 브랜드로 가면 저절로 풀린다
   const [kindSel, setKindSel] = useState<{ brand: string; k: string } | null>(null);
@@ -326,12 +341,13 @@ export default function EatScreen() {
   const index = useMemo<FoundRow[]>(() => {
     if (!build) return [];
     const out: FoundRow[] = [];
+    for (const f of myFoods) out.push({ prefix: '', it: toReused(foodItem(f)), nk: findKey(f.n), name: findKey(f.n) });
     // 재료는 화면에 번역된 이름(Egg)으로 보인다 — 보이는 이름으로도 찾는다(12/24)
     for (const x of staples) out.push({ prefix: '', it: x, ...stapleKeys(x.n, tr(x.n)) });
     for (const d of data.dishes) out.push({ prefix: '', it: toItem(d), nk: findKey(d[0]), name: findKey(d[0]) });
     for (const b of brands) for (const r of b.i) out.push({ prefix: b.n, it: toItem(r), nk: findKey(b.n + r[0]), name: findKey(r[0]), low: kindOf(r[4]) === 'x' });
     return out;
-  }, [build, data, staples, brands]);
+  }, [build, data, staples, brands, myFoods]);
   const late = useDeferredValue(q); // 치는 글자가 목록 계산을 기다리지 않게
   const found = useMemo(() => searchEat(index, bKeys, late, FOUND_LIMIT), [index, bKeys, late]);
   const brand = useMemo(() => {
@@ -347,7 +363,11 @@ export default function EatScreen() {
       if (kindOn && kindOn !== k) continue;
       out.push({ key: `b${k}`, title: `${found.brand} · ${tr(label)}`, data: found.brandMenus.filter((r) => kindOf(r.it.k) === k) });
     }
-    if (found.foods.length) out.push({ key: 'foods', title: tr('음식 · 재료'), data: found.foods });
+    // 내가 만들어 둔 것은 맨 위에 — 이름을 직접 지어 둔 음식이라 찾는 것이 이것일 때가 많다(12/25)
+    const mineRows = found.foods.filter((r) => isReused(r.it));
+    if (mineRows.length) out.unshift({ key: 'mine', title: tr('내 음식'), data: mineRows });
+    const rest = found.foods.filter((r) => !isReused(r.it));
+    if (rest.length) out.push({ key: 'foods', title: tr('음식 · 재료'), data: rest });
     if (found.menus.length) out.push({ key: 'menus', title: found.brand ? tr('다른 브랜드 메뉴') : tr('브랜드 메뉴'), data: found.menus });
     return out;
   }, [found, kinds, kindOn]);
@@ -489,6 +509,26 @@ export default function EatScreen() {
     </View>
   );
 
+  /** 만들기로 갔다 오면 담은 것 · 찾던 말이 그대로 있다(화면이 위에 쌓인다) */
+  const makeFood = (recipe: boolean) => {
+    const name = typing && none ? `name=${encodeURIComponent(q.trim().slice(0, 40))}` : '';
+    router.push(`/my-food${recipe || name ? '?' : ''}${recipe ? 'mode=recipe' : ''}${recipe && name ? '&' : ''}${name}` as never);
+  };
+  const mineRow = (f: MyFood) => (
+    <FoodRow key={f.id} it={toReused(foodItem(f))} prefix="" inTray={trayQ.get(rowId(toReused(foodItem(f)), ''))}
+      hint={f.src === 'recipe' ? t('레시피 · 재료 {n}가지 · 눌러서 고치기', { n: f.parts?.length ?? 0 }) : t('눌러서 고치기')}
+      onOpen={() => router.push(`/my-food?id=${f.id}` as never)} onAdd={add} onBump={bump} onSet={setQty} />
+  );
+  const makeBtns = (
+    <View style={s.makeRow}>
+      {([[false, '음식 만들기', 'create-outline'], [true, '레시피 만들기', 'restaurant-outline']] as [boolean, string, 'create-outline' | 'restaurant-outline'][]).map(([r, label, icon]) => (
+        <PressableScale key={label} haptic="select" onPress={() => makeFood(r)} style={s.makeBtn} accessibilityRole="button">
+          <Ionicons name={icon} size={16} color={colors.ink} />
+          <Text style={s.makeTxt}>{label}</Text>
+        </PressableScale>
+      ))}
+    </View>
+  );
   const customForm: ReactNode = (
     <>
       {fold('표에 없는 음식 직접 입력', custom, () => { if (!custom && !cName && typing) setCName(q.trim().slice(0, 30)); setCustom((v) => !v); })}
@@ -623,7 +663,8 @@ export default function EatScreen() {
   const none = sections.length === 0 && found.brands.length === 0;
   const foundFoot: ReactNode = (
     <>
-      {none && late.trim() ? <Text style={s.empty}>{short ? t('두 글자 이상 적어 주세요.') : t('찾는 음식이 없어요. 아래에 숫자를 직접 넣을 수 있어요.')}</Text> : null}
+      {none && late.trim() ? <Text style={s.empty}>{short ? t('두 글자 이상 적어 주세요.') : t('찾는 음식이 없어요. 아래에 숫자를 직접 넣거나, 만들어 두면 다음부터 찾아져요.')}</Text> : null}
+      {none && !short ? makeBtns : null}
       <View style={s.foot}>{customForm}</View>
       {found.menus.length >= FOUND_LIMIT.menus ? <Text style={s.note}>{t('200개까지 보여 드려요. 이름을 더 길게 적으면 좁혀져요.')}</Text> : null}
       {brand?.items.some((it) => it.per100) ? <Text style={s.note}>{t('100g당으로 적힌 메뉴는 1회 제공량이 표에 없는 메뉴예요.')}</Text> : null}
@@ -722,6 +763,13 @@ export default function EatScreen() {
             </>
           ) : null}
 
+          {/* 내 음식 · 레시피 — 표에 없는 음식을 한 번 만들어 두고 다시 담는다(12/25) */}
+          <Text style={s.h}>내 음식</Text>
+          {myFoods.length ? (moreMine ? myFoods : myFoods.slice(0, MINE_SHOW)).map(mineRow)
+            : <Text style={s.lead}>집밥이나 자주 먹는 제품을 한 번 만들어 두면 다음부터 이름만 치면 나와요.</Text>}
+          {myFoods.length > MINE_SHOW ? fold(moreMine ? '접기' : t('내 음식 {n}개 전체 보기', { n: myFoods.length }), moreMine, () => setMoreMine((v) => !v)) : null}
+          {makeBtns}
+
           {/* 브랜드 — 누르면 메뉴 전체가 열린다 */}
           <Text style={s.h}>브랜드</Text>
           <View style={s.chipsWrap}>{(allBrands ? brands : brands.slice(0, BRAND_SHOW)).map((b) => brandChip(b.n))}</View>
@@ -778,9 +826,17 @@ export default function EatScreen() {
                 </View>
               ))}
               <Text style={s.trayHint}>{t('양을 누르면 숫자를 직접 적을 수 있어요. 0까지 줄이면 빠져요.')}</Text>
-              <PressableScale haptic="select" onPress={() => { setTray([]); setOpen(false); }} style={s.clear} accessibilityRole="button">
-                <Text style={s.clearTxt}>모두 빼기</Text>
-              </PressableScale>
+              <View style={s.trayActs}>
+                <PressableScale haptic="select" onPress={() => { setTray([]); setOpen(false); }} style={s.clear} accessibilityRole="button">
+                  <Text style={s.clearTxt}>모두 빼기</Text>
+                </PressableScale>
+                {tray.length > 1 ? (
+                  <PressableScale haptic="select" style={s.clear} accessibilityRole="button"
+                    onPress={() => { setRecipeSeed({ parts: tray.flatMap((r) => toMealItems([{ it: r.it, q: r.q }], r.prefix, data.micro)) }); router.push('/my-food?mode=recipe' as never); }}>
+                    <Text style={s.clearTxt}>이대로 레시피로 저장</Text>
+                  </PressableScale>
+                ) : null}
+              </View>
             </ScrollView>
           )}
           <View style={s.trayBar}>
@@ -847,6 +903,7 @@ const s = themed(() => StyleSheet.create({
   itemName: { fontSize: 14.5, fontWeight: '600', color: colors.ink },
   itemSub: { fontSize: 12.5, color: colors.mid, marginTop: 2 },
   itemHint: { fontSize: 12.5, color: colors.ink, marginTop: 4 },
+  itemOpen: { fontSize: 12, color: colors.muted, marginTop: 3 },
   plus: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line },
   // 일부만 담는 + — 담기는 양(¼ · ½ · ¾)을 버튼에 적는다
   plusPart: { width: 58 },
@@ -891,6 +948,10 @@ const s = themed(() => StyleSheet.create({
   pastNote: { fontSize: 12, fontWeight: '700', color: colors.ink, marginBottom: 8 },
   trayName: { fontSize: 13.5, fontWeight: '600', color: colors.ink },
   clear: { alignSelf: 'flex-start', paddingVertical: 8 },
+  trayActs: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 18 },
+  makeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  makeBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 42, paddingHorizontal: 14, borderRadius: 21, borderWidth: 1, borderColor: colors.line2 },
+  makeTxt: { fontSize: 13, fontWeight: '700', color: colors.ink },
   clearTxt: { fontSize: 12.5, color: colors.muted, fontWeight: '600' },
   customRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   customIn: { flex: 1, marginBottom: 0 },

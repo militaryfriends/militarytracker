@@ -569,7 +569,7 @@ export function toMealItems(parts: Part[], prefix = '', micro?: RawMicro): MealE
 }
 
 /** 골라 담기를 열 때 처음 펼칠 것 — 주소로 받는다('/eat?tab=recent' 최근 먹은 것 · 나머지는 추천 칸) */
-export const EAT_TABS = ['recent', 'home', 'solo', 'cvs', 'dish', 'staple'] as const;
+export const EAT_TABS = ['recent', 'mine', 'home', 'solo', 'cvs', 'dish', 'staple'] as const;
 export type EatTab = (typeof EAT_TABS)[number];
 
 /** 주소의 tab 값 → 처음 펼칠 것. 값이 없거나 모르는 값이면 아무것도 펼치지 않는다(null). 같은 열쇠가 두 번 오면 배열로 온다 — 첫 값을 쓴다 */

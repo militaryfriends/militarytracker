@@ -52,6 +52,7 @@ import { coachRequest } from './coach/model';
 import {
   PHOTO_SCHEMA, PHOTO_SYSTEM, PHOTO_MAX_B64, PHOTO_TYPES, normalizePhoto, relookupItem, sumPhoto, textItems, type PhotoItem,
 } from './photoMeal';
+import { LABEL_SCHEMA, LABEL_SYSTEM, normalizeLabel } from './labelPhoto';
 import { allowedNumbers } from './coach/validate';
 
 // 12/14 키 교체(옛 키 폐기로 AI 전부 401) — 비밀값을 새로 넣으면 소스가 바뀌어야 재배포가 새 버전에 묶인다(같으면 'No changes')
@@ -642,6 +643,8 @@ interface CoachReq {
   photo?: { data?: unknown; type?: unknown };
   /** 사진으로 기록 확인 카드에서 이름 · 양을 고친 항목 — AI 없이 표로 다시 계산 */
   mealLookup?: unknown[];
+  /** 영양성분표 사진 읽기(12/25) — data 가 없으면 켜져 있는지만 답한다 */
+  label?: { data?: unknown; type?: unknown };
   /** 글로 기록(12/23) — 음식 이름 줄들('김치찌개', '계란 2개') */
   mealText?: unknown[];
   /**
@@ -649,6 +652,16 @@ interface CoachReq {
    * 같은 id · 같은 질문이 10분 안에 다시 오면 한도를 쓰지 않고 저장된 답을 준다(coach/request.ts). 없으면(옛 앱) 예전 그대로.
    */
   reqId?: unknown;
+}
+
+/** 앱이 보낸 사진 — 형식 · 크기를 보고 base64 만 돌려준다 */
+function photoData(p: { data?: unknown; type?: unknown } | undefined): { type: string; data: string } {
+  const type = String(p?.type ?? '');
+  const data = typeof p?.data === 'string' ? p.data.replace(/^data:[^,]*,/, '') : '';
+  if (!PHOTO_TYPES.includes(type) || !data || data.length > PHOTO_MAX_B64 || !/^[A-Za-z0-9+/=\s]+$/.test(data)) {
+    throw new HttpsError('invalid-argument', '사진을 읽지 못했습니다. 다른 사진으로 다시 해 주세요.');
+  }
+  return { type, data };
 }
 
 /**
@@ -667,11 +680,7 @@ async function photoMeal(req: CallableRequest<CoachReq>) {
   }
   const acc = await requirePro(req, 'photo_meal');
 
-  const type = String(req.data?.photo?.type ?? '');
-  const data = typeof req.data?.photo?.data === 'string' ? req.data.photo.data.replace(/^data:[^,]*,/, '') : '';
-  if (!PHOTO_TYPES.includes(type) || !data || data.length > PHOTO_MAX_B64 || !/^[A-Za-z0-9+/=\s]+$/.test(data)) {
-    throw new HttpsError('invalid-argument', '사진을 읽지 못했습니다. 다른 사진으로 다시 해 주세요.');
-  }
+  const { type, data } = photoData(req.data?.photo);
 
   const { result, quota } = await withQuota(
     acc.uid, 'photo', acc.isAdmin,
@@ -709,6 +718,47 @@ async function photoMeal(req: CallableRequest<CoachReq>) {
     approx: result!.items.filter((i) => i.approx).length, kb: Math.round((data.length * 3) / 4 / 1024),
   });
   return { photo: result, ...(result!.food ? { quota } : {}) };
+}
+
+/**
+ * 영양성분표 사진 읽기(12/25) — 사진 기록과 같은 요금제(맥스) · 같은 하루 한도('photo')를 쓴다. 표가 안 보인 사진은 한도를 돌려준다.
+ * 스위치 serverConfig/labelPhoto { enabled: true } 가 없으면 꺼짐. 사진 없이 부르면 켜져 있는지만 답한다(앱이 버튼을 보일지 정한다).
+ */
+async function labelPhoto(req: CallableRequest<CoachReq>) {
+  if (!req.auth?.uid) throw new HttpsError('unauthenticated', '로그인이 필요합니다.');
+  const enabled = (await db.collection('serverConfig').doc('labelPhoto').get()).get('enabled') === true;
+  if (!enabled || !req.data?.label?.data) return { label: { enabled } };
+  const acc = await requirePro(req, 'photo_meal');
+  const { type, data } = photoData(req.data.label);
+  const { result, quota } = await withQuota(
+    acc.uid, 'photo', acc.isAdmin,
+    async () => {
+      const out = await callAnthropic({
+        system: LABEL_SYSTEM,
+        messages: [{
+          role: 'user',
+          content: [
+            { type: 'image', source: { type: 'base64', media_type: type, data } },
+            { type: 'text', text: '이 영양정보 표를 옮겨 적어 주세요.' },
+          ],
+        }],
+        maxTokens: 700,
+        extra: { thinking: { type: 'disabled' }, output_config: { effort: 'low', format: { type: 'json_schema', schema: LABEL_SCHEMA } } },
+        apiKey: ANTHROPIC_API_KEY.value(), model: MODEL_COACH, uid: acc.uid,
+      });
+      try {
+        return normalizeLabel(JSON.parse(out));
+      } catch {
+        logger.warn('labelPhoto parse', { uid: acc.uid, head: out.slice(0, 120) });
+        return null;
+      }
+    },
+    (r) => !r,
+    acc.max,
+  );
+  if (!result!.found) await refundQuota(acc.uid, 'photo', quota);
+  logger.info('labelPhoto', { uid: acc.uid, found: result!.found, rows: Object.keys(result!.v).length, check: result!.check.length, kb: Math.round((data.length * 3) / 4 / 1024) });
+  return { label: { enabled, ...result }, ...(result!.found ? { quota } : {}) };
 }
 
 /** 최근 턴부터 예산 안에 들어오는 만큼만 남긴다 */
@@ -749,6 +799,7 @@ export const aiCoach = onCall(
     // 전체 마감(12/21 S1-1) — AI 호출은 이 예산 안에서만, 다시 쓰기는 남은 시간이 있을 때만(coach/request.ts)
     const budget = coachBudget(Date.now());
     if (req.data?.photo || req.data?.mealLookup || req.data?.mealText) return photoMeal(req);
+    if (req.data?.label) return labelPhoto(req);
     const acc = await requirePro(req, 'ai_coach');
     // 답 언어(2026-12-05 다국어) — 앱이 고른 언어. 프롬프트 본체는 한국어 그대로, 답만 영어(coach/en.ts)
     const lang: Lang = langOf(req.data?.lang);

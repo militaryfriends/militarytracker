@@ -21,6 +21,7 @@ import { LanguagePicker } from '../../src/components/LanguagePicker';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { logoutUser, deleteUserAccount } from '../../src/services/session';
+import { closeMyFoods, forgetMyFoods } from '../../src/services/myFoods';
 import { pushBeforeLogout } from '../../src/services/logoutSync';
 import { allSynced, unsyncedOf } from '../../src/utils/unsynced';
 import { discardHeldLogs, retryHeldLogs } from '../../src/services/sync';
@@ -65,6 +66,8 @@ export default function SettingsScreen() {
   async function handleLogout() {
     if (leaving) return;
     const doLogout = async () => {
+      // 내 음식(12/25) — 못 올린 것을 올려 보고 이 기기의 사본을 지운다. 연결이 없으면 남겨 두고 나간다(다시 로그인하면 쓴다)
+      if (user?.uid) await Promise.race([closeMyFoods(user.uid).catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
       try {
         await logoutUser();
       } catch {
@@ -145,6 +148,7 @@ export default function SettingsScreen() {
               // 서버(Admin SDK)가 지운다 — 재로그인 요구 없음
               await deleteUserAccount();
               await forgetBioLocal();
+              if (user?.uid) await forgetMyFoods(user.uid, true);
               resetAll();
               router.replace('/welcome' as never);
             } catch {

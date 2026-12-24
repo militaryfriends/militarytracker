@@ -302,7 +302,7 @@ test('찾기 — 띄어쓰기를 무시한다', () => {
 });
 
 test("골라 담기를 열 때 처음 펼칠 것 — 주소의 tab 값('/eat?tab=recent'). 없거나 모르는 값이면 아무것도 안 펼친다", () => {
-  assert.deepEqual([...EAT_TABS], ['recent', 'home', 'solo', 'cvs', 'dish', 'staple']);
+  assert.deepEqual([...EAT_TABS], ['recent', 'mine', 'home', 'solo', 'cvs', 'dish', 'staple']);
   for (const tab of EAT_TABS) assert.equal(eatTabOf(tab), tab);
   for (const bad of [undefined, null, '', '최근', 'Recent', 'recent ', 'brand', 'find', 3, { tab: 'recent' }, []]) assert.equal(eatTabOf(bad), null);
   // 같은 열쇠가 두 번 오면 배열 — 첫 값
