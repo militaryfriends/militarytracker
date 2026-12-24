@@ -1,0 +1,67 @@
+// 사람들이 실제로 칠 말로 음식 찾기(12/25) — 골라 담기의 한 칸 검색과 글로 적기(서버 음식표)를 같이 본다
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { toItem, toStaple, type EatData, type EatItem } from '../eatGuide';
+import { findKey, stapleKeys } from '../foodFind';
+import { bareOfQty, brandKeys, orderBrands, searchEat, type EatIndexRow } from '../eatSearch';
+import { textItems, textMeal } from '../../../functions/src/photoMeal';
+
+const data = JSON.parse(readFileSync('src/data/eatGuide.json', 'utf8')) as EatData;
+const ordered = orderBrands(data.brands);
+const keys = brandKeys(ordered.map((b) => b.n));
+const index: EatIndexRow<EatItem>[] = [
+  ...Object.entries(data.staples).map(([k, r]) => ({ prefix: '', it: toStaple(k, r) as EatItem, ...stapleKeys(r[0], r[0]) })),
+  ...data.dishes.map((d) => ({ prefix: '', it: toItem(d), nk: findKey(d[0]), name: findKey(d[0]) })),
+  ...ordered.flatMap((b) => b.i.map((r) => ({ prefix: b.n, it: toItem(r), nk: findKey(b.n + r[0]), name: findKey(r[0]), low: 'abcx'.includes(r[4]) }))),
+];
+const find = (q: string) => searchEat(index, keys, q);
+const first = (q: string) => { const r = find(q); return ([...r.brandMenus, ...r.foods, ...r.menus][0]?.it.n ?? '').replace(/\s/g, ''); };
+const sum = (...lines: string[]) => textMeal(lines).reduce((a, i) => a + i.kcal, 0);
+const names = (...lines: string[]) => textMeal(lines).map((i) => i.n);
+
+test('골라 담기 — 줄임말 · 다르게 적는 말 · 양을 붙인 말도 그 음식이 먼저 나온다', () => {
+  const pairs: [string, string][] = [
+    ['공기밥', '쌀밥'], ['밥 한공기', '쌀밥'], ['햇반', '즉석밥'], ['삼김', '삼각김밥'], ['닭찌', '닭가슴살'], ['닭가슴살 100g', '닭가슴살'],
+    ['계란프라이', '계란후라이'], ['달걀후라이', '계란후라이'], ['순댓국', '순대국'], ['닭도리탕', '닭볶음탕'], ['감튀', '감자튀김'], ['콜라제로', '제로콜라'],
+  ];
+  for (const [q, want] of pairs) assert.equal(first(q), want, q);
+  assert.match(first('아아'), /아이스아메리카노/);
+  assert.equal(bareOfQty('닭가슴살 200g'), '닭가슴살');
+  assert.equal(bareOfQty('비비큐'), null);
+});
+
+test('골라 담기 — 버거 세트는 버거를 보여 주고, 하나씩 담으라고 알린다', () => {
+  for (const q of ['빅맥 세트', '맥도날드 빅맥 세트', '와퍼셋트', '싸이버거 세트']) assert.equal(find(q).set, true, q);
+  assert.equal(first('빅맥 세트'), '빅맥');
+  assert.equal(first('와퍼 세트'), '와퍼');
+  // 세트 이름이 표에 있으면 그대로
+  const own = data.brands.flatMap((b) => b.i).find((r) => /세트$/.test(r[0]));
+  if (own) assert.ok(!find(own[0]).set, own[0]);
+  assert.ok(!find('치킨 세트').set);
+});
+
+test('글로 적기 — 버거 세트에 감자튀김과 콜라가 들어간다. 따로 적은 음료가 있으면 겹치지 않는다', () => {
+  assert.deepEqual(names('빅맥 세트'), ['빅맥', '감자튀김', '콜라']);
+  assert.ok(sum('빅맥 세트') > sum('빅맥') + 350);
+  assert.equal(sum('빅맥 세트 2개'), 2 * sum('빅맥 세트'));
+  assert.deepEqual(names('빅맥 세트', '제로콜라'), ['빅맥', '감자튀김', '제로콜라']);
+  assert.deepEqual(names('싸이버거 세트', '치즈스틱', '사이다').filter((n) => n === '콜라' || n === '감자튀김'), []);
+  assert.deepEqual(names('점심에 와퍼셋트 먹음'), ['와퍼', '감자튀김', '콜라']);
+  // 버거가 아닌 세트는 무엇이 딸려 오는지 모른다 — 그대로
+  for (const q of ['초밥 세트', '김밥 세트', '치킨 세트']) assert.equal(names(q).length, 1, q);
+});
+
+test('글로 적기 — 과자 하나가 몇 배로 적히지 않는다', () => {
+  assert.ok(sum('초코파이 1개') > 150 && sum('초코파이 1개') < 200);
+  assert.ok(Math.abs(sum('초코파이 2개') - 2 * sum('초코파이')) <= 2);
+  assert.ok(sum('새우깡 한봉지') > 430 && sum('새우깡 한봉지') < 490);
+  for (const q of ['포카칩', '홈런볼', '꼬북칩', '빼빼로', '프링글스']) assert.ok(sum(q) < 500, `${q} ${sum(q)}`);
+  assert.ok(sum('차돌박이') > 500); // 고기는 그대로
+});
+
+test('글로 적기 — 자주 치는 이름이 0kcal 로 나오지 않는다', () => {
+  for (const q of ['짜파게티', '농심 짜파게티', '까르보불닭', '포카리', '이온음료', '오돌뼈', '게란 2개', '닭가슴쌀 200g', '햇반', '신라면', '감자탕', '마라샹궈', '셀렉스', '프로틴 음료']) {
+    assert.ok(textItems(q).every((i) => i.kcal > 0 && !i.miss), q);
+  }
+});

@@ -317,8 +317,13 @@ interface FoodCtx {
 function plainServe(name: string, k: string, d: DbFood | undefined): { q: number; u: string } {
   const q = serveOf(k, d && !d.exact ? d.key : undefined);
   if (q) return { q, u: d?.ml ? 'ml' : 'g' };
-  return d?.ml ? { q: 250, u: 'ml' } : { q: defaultGrams(name), u: 'g' };
+  if (d?.ml) return { q: 250, u: 'ml' };
+  const g = defaultGrams(name);
+  // 과자 이름(포카칩 · 홈런볼 · 빼빼로)은 종류를 몰라 150g(두 봉지쯤)이 됐다 — 과자만큼 진한 음식이면 '과자'와 같은 80g(12/25). 고기는 그대로
+  return { q: g === 150 && d && d.kcal >= 400 && !MEATY.test(k) ? defaultGrams('과자') : g, u: 'g' };
 }
+/** 진해도 한 번에 150g 쯤 먹는 것 — 고기 */
+const MEATY = /(고기|살|겹|차돌|박이|곱창|대창|막창|갈비|등심|안심|항정|닭|오리|육|스테이크)/;
 
 /** 양을 안 적었을 때 — 표의 기본 단위 1(계란 1개 · 식빵 1장) → 조각 무게를 아는 음식 1개 → 작은 기본 양(김 · 견과) → 음식 종류별 기본 무게 */
 function foodCtx(name: string): FoodCtx {
@@ -691,7 +696,12 @@ function splitSpaces(s: string): string[] | null {
   return out;
 }
 
-interface Read { item: PhotoItem; lvl: 0 | 1 | 2 }
+interface Read {
+  item: PhotoItem;
+  lvl: 0 | 1 | 2;
+  /** 버거 세트에 딸려 온 줄 — s 감자튀김, d 콜라. 그것을 따로 적었으면 뺀다(textMeal) */
+  set?: 's' | 'd';
+}
 
 /**
  * "후라이드 반 양념 반" — 반 조각씩이 아니라 두 맛의 반 마리씩(12/24 2차).
@@ -731,6 +741,31 @@ function halfHalf(s: string): Read[] | null {
   return one ? [one] : null;
 }
 
+/**
+ * 버거 세트(12/25) — 표에는 버거 값만 있어 '빅맥 세트'가 버거 하나(582kcal)로 적혔다. 감자튀김 · 콜라를 줄로 더한다(보통 크기 하나씩, 어림).
+ * 세트 값이 표에 따로 있으면 그 값을 쓴다. 버거가 아닌 세트(초밥 · 김밥 · 치킨)는 무엇이 딸려 오는지 몰라 그대로 둔다.
+ */
+const RE_SET = /^(.*?\S)\s*(?:세트|셋트)(?:\s*메뉴)?$/;
+const BURGER = /버거|와퍼|빅맥|상하이|징거|맥치킨|쿼터파운더/;
+function burgerSet(s: string, cands: QtyCand[]): Read[] | null {
+  const tries: { name: string; qty: Qty | null }[] = [{ name: s, qty: null }, ...cands];
+  for (const { name, qty } of tries) {
+    const base = RE_SET.exec(name.trim())?.[1];
+    if (!base || !BURGER.test(noSp(base)) || hasFoodKey(name)) continue;
+    const bare = stripSoft(base) || base; // '점심에 싸이버거'
+    const named = (readOne(base, [], true) ?? readOne(bare, [], true) ?? readOne(bare, [], false))?.named;
+    const main = named ? buildItem(named, qty) : null;
+    if (!main || main.miss) continue;
+    const n = (qty?.num !== undefined && qty.unit !== 'g' && qty.unit !== 'ml' ? qty.num : 1) * (qty?.mult ?? 1);
+    const side = (find: string, set: 's' | 'd'): Read[] => {
+      const item = buildItem({ find, show: find, lvl: 2 }, n === 1 ? null : { mult: n });
+      return item ? [{ item: { ...item, sure: 'low' }, lvl: 2, set }] : [];
+    };
+    return [{ item: main, lvl: 2 }, ...side('감자튀김', 's'), ...side('콜라', 'd')];
+  }
+  return null;
+}
+
 /** 한 줄 글자 수 — 쉼표 없이 하루 먹은 것을 죽 적으면 80자를 넘는다(뒤가 말없이 잘렸다, 12/25) */
 const LINE_MAX = 200;
 
@@ -758,6 +793,8 @@ function readLine(text: string, depth: number): Read[] {
     const hh = halfHalf(s);
     if (hh) return hh;
   }
+  const set = burgerSet(s, cands);
+  if (set) return set;
   // ⓪ / ; 로 가른 줄("밥/계란/김치") — 조각이 다 표에 그대로 있을 때. 줄이 통째로 표의 이름이기도 하면(사딸비 사과/딸기/비트 · 김치찌개밥)
   //    조각이 전부 늘 먹는 기본 음식일 때만 나눈다(김치찌개/밥)
   if (depth < 2 && /[/;|]|[가-힣]\.\s|\s-\s|\s\d{1,2}[.)]\s/.test(s)) {
@@ -809,9 +846,20 @@ function readLine(text: string, depth: number): Read[] {
 
 /** 글로 적은 한 줄 → 항목들(한 줄에 음식이 여럿이면 여러 개). 앱은 돌아온 항목 수를 그대로 쓴다 */
 export function textItems(raw: unknown): PhotoItem[] {
-  const s = String(raw ?? '').slice(0, 2000).trim().replace(/\s+/g, ' ').slice(0, LINE_MAX);
-  if (!s) return [];
-  return readLine(s, 0).map((r) => r.item).slice(0, 12);
+  return textMeal([raw]).slice(0, 12);
+}
+
+const SET_DRINK = /콜라|사이다|스프라이트|환타|커피|아메리카노|라떼|주스|아이스티|에이드|쉐이크|음료|생수|맥주/;
+const SET_SIDE = /감자|프라이|후라이|너겟|치즈스틱|치즈볼|코울슬로|어니언링|콘샐러드|텐더/;
+/** 한 끼에 적은 줄들 → 항목들. 버거 세트에 딸린 감자튀김 · 콜라는 사이드 · 음료를 따로 적었으면 뺀다("빅맥 세트, 제로콜라") */
+export function textMeal(lines: readonly unknown[]): PhotoItem[] {
+  const reads = lines.flatMap((raw) => {
+    const s = String(raw ?? '').slice(0, 2000).trim().replace(/\s+/g, ' ').slice(0, LINE_MAX);
+    return s ? readLine(s, 0) : [];
+  });
+  const typed = reads.filter((r) => !r.set).map((r) => noSp(r.item.n));
+  const has = (re: RegExp) => typed.some((n) => re.test(n) && !BURGER.test(n));
+  return reads.filter((r) => !(r.set === 's' && has(SET_SIDE)) && !(r.set === 'd' && has(SET_DRINK))).map((r) => r.item);
 }
 
 /** 한 줄 → 한 항목(여럿이면 첫 항목) — 옛 호출 자리용 */

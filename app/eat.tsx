@@ -37,7 +37,8 @@ import {
   frequentItems, recentItems, reuseAddMult, reuseName, reuseRowId, reuseStep, sameSlotYesterday, toReused, REUSE_MAX, type ReuseRow,
 } from '../src/utils/mealReuse';
 import { findKey, stapleKeys } from '../src/utils/foodFind';
-import { brandKeys, orderBrands, searchEat, type EatIndexRow } from '../src/utils/eatSearch';
+import { bareOfQty, brandKeys, orderBrands, searchEat, type EatIndexRow } from '../src/utils/eatSearch';
+import { useWideFood } from '../src/hooks/useWideFood';
 import { foodItem, type MyFood } from '../src/utils/myFoods';
 import { MEAL_KCAL_MAX, MEAL_P_MAX, readNum } from '../src/utils/mealText';
 import { useLeaveGuard } from '../src/hooks/useLeaveGuard';
@@ -387,6 +388,10 @@ export default function EatScreen() {
   }, [build, data, staples, brands, myFoods]);
   const late = useDeferredValue(q); // 치는 글자가 목록 계산을 기다리지 않게
   const found = useMemo(() => searchEat(index, bKeys, late, FOUND_LIMIT), [index, bKeys, late]);
+  // 이 표에 없거나('신라면') 양을 같이 적었으면('닭가슴살 200g') 글로 적기의 음식표에서도 찾는다(12/25)
+  const short = findKey(late).length < 2;
+  const nothing = found.brandMenus.length + found.foods.length + found.menus.length === 0;
+  const wide = useWideFood(index.length > 0 && !short && (nothing || bareOfQty(late) != null) ? late : '');
   const brand = useMemo(() => {
     const b = found.brand ? data.brands.find((x) => x.n === found.brand) : null;
     return b ? { ...b, items: b.i.map(toItem) } : null;
@@ -407,12 +412,13 @@ export default function EatScreen() {
     }
     // 내가 만들어 둔 것은 맨 위에 — 이름을 직접 지어 둔 음식이라 찾는 것이 이것일 때가 많다(12/25)
     const mineRows = found.foods.filter((r) => isReused(r.it));
+    if (wide.rows.length) out.unshift({ key: 'wide', title: tr('음식표에서 찾은 것'), data: wide.rows.map((x) => ({ prefix: '', it: toReused(x), nk: '', name: '' })) });
     if (mineRows.length) out.unshift({ key: 'mine', title: tr('내 음식'), data: mineRows });
     const rest = found.foods.filter((r) => !isReused(r.it));
     if (rest.length) out.push({ key: 'foods', title: tr('음식 · 재료'), data: rest });
     if (found.menus.length) out.push({ key: 'menus', title: found.brand ? tr('다른 브랜드 메뉴') : tr('브랜드 메뉴'), data: found.menus });
     return out;
-  }, [found, kinds, kindOn]);
+  }, [found, kinds, kindOn, wide.rows]);
 
   const sets = useMemo(
     () => (idea === 'home' || idea === 'solo' || idea === 'cvs' ? guideSets(data.sets[idea], data.staples, budget, goal) : []),
@@ -672,6 +678,7 @@ export default function EatScreen() {
   const brandNote = brand ? (goal === 'cut' && BRAND_NOTE_CUT[brand.n]) || BRAND_NOTE[brand.n] : null;
   const foundHead: ReactNode = (
     <>
+      {found.set ? <Text style={s.source}>{t('세트 값은 따로 없어요. 버거 · 사이드 · 음료처럼 든 것을 하나씩 담아 주세요.')}</Text> : null}
       {found.brands.length > 0 ? <View style={s.chipsWrap}>{found.brands.slice(0, 12).map(brandChip)}</View> : null}
       {brand ? (
         <>
@@ -704,12 +711,11 @@ export default function EatScreen() {
       ) : null}
     </>
   );
-  const short = findKey(late).length < 2;
   const none = sections.length === 0 && found.brands.length === 0;
   const foundFoot: ReactNode = (
     <>
-      {none && late.trim() ? <Text style={s.empty}>{short ? t('두 글자 이상 적어 주세요.') : t('찾는 음식이 없어요. 아래에 숫자를 직접 넣거나, 만들어 두면 다음부터 찾아져요.')}</Text> : null}
-      {none && !short ? makeBtns : null}
+      {none && late.trim() ? <Text style={s.empty}>{short ? t('두 글자 이상 적어 주세요.') : wide.busy ? t('더 큰 음식표에서 찾는 중이에요…') : t('찾는 음식이 없어요. 아래에 숫자를 직접 넣거나, 만들어 두면 다음부터 찾아져요.')}</Text> : null}
+      {none && !short && !wide.busy ? makeBtns : null}
       <View style={s.foot}>{customForm}</View>
       {found.menus.length >= FOUND_LIMIT.menus ? <Text style={s.note}>{t('200개까지 보여 드려요. 이름을 더 길게 적으면 좁혀져요.')}</Text> : null}
       {brand?.items.some((it) => it.per100) ? <Text style={s.note}>{t('100g당으로 적힌 메뉴는 1회 제공량이 표에 없는 메뉴예요.')}</Text> : null}

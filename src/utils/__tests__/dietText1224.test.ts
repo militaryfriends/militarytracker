@@ -106,7 +106,7 @@ test('이름 잇기: 줄임말 · 오타 · 브랜드 줄임말은 표에 있는
 test('서버: 한 줄이 여러 항목으로 돌아오고, 표에 없으면 miss 표시가 붙는다', () => {
   const idx = readFileSync('functions/src/index.ts', 'utf8');
   // 한 줄에 여러 음식을 적으면 줄 수보다 항목이 많아진다 — 24개까지(앱은 12개를 넘으면 '한 번에 12개까지'로 막는다. 2차: 12개로 자르면 뒤 음식이 말없이 사라졌다)
-  assert.match(idx, /req\.data\.mealText\.slice\(0, 12\)\.flatMap\(textItems\)\.slice\(0, 24\)/);
+  assert.match(idx, /textMeal\(req\.data\.mealText\.slice\(0, 12\)\)\.slice\(0, 24\)/);
   const pm = readFileSync('functions/src/photoMeal.ts', 'utf8');
   assert.match(pm, /miss\?: boolean/);
   // 표에 없어 0kcal 로 돌려주는 줄에만 miss — 표에 있는 진짜 0kcal 음식(제로콜라)은 buildItem 을 거쳐 붙지 않는다
