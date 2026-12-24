@@ -87,6 +87,7 @@ const EST_WHY = '이 브랜드는 영양성분을 공개하지 않아 모두 추
 const EST_NOTE: Record<string, string> = {
   신전떡볶이: '100g당 열량만 공개하는 브랜드예요. 1인분 무게와 나머지 성분은 식약처 표의 비슷한 음식으로 추정했어요. 실제로 먹은 양이 다르면 양을 눌러 고쳐 주세요.',
   명랑핫도그: '매장 메뉴의 영양성분을 공개하지 않아 모두 추정치예요. 핫도그는 같은 회사가 만드는 포장 핫도그의 표시값을 썼어요. 실제로 먹은 양이 다르면 양을 눌러 고쳐 주세요.',
+  홍콩반점: '매장 메뉴의 영양성분을 공개하지 않아 모두 추정치예요. 같은 이름으로 파는 포장 제품의 표시값을 썼어요. 실제로 먹은 양이 다르면 양을 눌러 고쳐 주세요.',
 };
 /** 감량 중 서브웨이는 조합에 치즈를 넣지 않는다(eatGuide withExtras) — 안내도 그 동작대로(12/21 7회차 B2) */
 const BRAND_NOTE_CUT: Record<string, string> = {
@@ -384,7 +385,12 @@ export default function EatScreen() {
     return b ? { ...b, items: b.i.map(toItem) } : null;
   }, [data, found.brand]);
   const kindOn = brand && kindSel?.brand === brand.n ? kindSel.k : null;
-  const kinds = useMemo(() => KINDS.filter(([k]) => found.brandMenus.some((r) => kindOf(r.it.k) === k)), [found]);
+  // 카페 · 베이커리는 많이 파는 종류부터(설빙 = 빙수, 스타벅스 = 음료) — 나머지는 메인부터(12/25)
+  const kinds = useMemo(() => {
+    const count = (k: string) => found.brandMenus.reduce((a, r) => a + (kindOf(r.it.k) === k ? 1 : 0), 0);
+    const has = KINDS.map((x) => [x, count(x[0])] as const).filter(([, n]) => n > 0);
+    return (brand?.c === 'cafe' || brand?.c === 'bakery' ? has.sort((a, b) => b[1] - a[1]) : has).map(([x]) => x);
+  }, [found, brand?.c]);
   const guide = useMemo(() => (brand && guideFor === brand.n ? guideBrand(brand, budget, goal) : null), [brand, guideFor, budget, goal]);
   const sections = useMemo<FoundSection[]>(() => {
     const out: FoundSection[] = [];

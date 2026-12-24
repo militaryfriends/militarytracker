@@ -2956,5 +2956,6 @@
  "국방부 공개 식단의 1인분 열량이에요. 단백질 등은 같은 음식의 비율로 추정했어요. 실제 배식량에 맞춰 양을 고쳐 주세요.": "Calories per serving are from the ministry's published menu. Protein and the rest are estimated from the same dishes. Adjust the amount to what you were served.",
  "부대 식단 열량": "Mess hall menu calories",
  "국방부가 공개한 부대별 식단의 메뉴별 열량을 그대로 씁니다. 단백질 · 나트륨 등은 식단에 없어, 식약처 표에 있는 같은 음식의 열량당 함량으로 추정합니다.": "Calories per dish are taken as published by Korea's Ministry of National Defense. The menus don't list protein, sodium and the rest, so those are estimated from the same dish in the Ministry of Food and Drug Safety table.",
- "국방부. 부대별 식단정보(국방 공개 데이터).": "Ministry of National Defense, Republic of Korea. Menus by unit (open defense data)."
+ "국방부. 부대별 식단정보(국방 공개 데이터).": "Ministry of National Defense, Republic of Korea. Menus by unit (open defense data).",
+ "매장 메뉴의 영양성분을 공개하지 않아 모두 추정치예요. 같은 이름으로 파는 포장 제품의 표시값을 썼어요. 실제로 먹은 양이 다르면 양을 눌러 고쳐 주세요.": "This brand doesn't publish nutrition for its restaurant menu, so every value is an estimate. We used the label values of packaged products sold under the same name. If you had a different amount, tap the amount to change it."
 }
