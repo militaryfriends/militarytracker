@@ -45,10 +45,10 @@ const URGENT = [
   // 열 · 더위 · 알레르기 · 목이 붓는 것(관절이 아니다)
   /열이\s?(?:나|있|펄펄|심|\d)|고열|오한|(?:3[89]|4[0-2])\s?도|열사병|일사병|탈진|더위\s?(?:를\s?)?먹|알레르기|두드러기|(?:입술|혀|목구멍|(?:^|[\s,.!?])목)[이가도]?\s?(?:퉁퉁\s?)?(?:붓|부어|부었|부은|조이|조여)/i,
   /죽고\s?싶|죽어\s?버리|죽었으면|자살|자해|살기\s?싫|사라지고\s?싶|극단적/i,
-  /\bchest (?:pains?|hurts?|aches?|(?:feels?|is) (?:tight|heavy))|tight(?:ness)? in my chest|\bheart (?:is )?(?:racing|pounding)|breath|\bfaint|passed out|black(?:ed|ing) out|dizz|\bnumb|paraly|seizure|can'?t (?:walk|move|stand|feel|bend|straighten)/i,
+  /\bchest (?:pains?|hurts?|aches?|(?:feels?|is) (?:tight|heavy))|tight(?:ness)? in my chest|\bheart (?:is )?(?:racing|pounding)|breath|\bfaint|passed out|black(?:ed|ing) out|dizz|\bnumb|paraly|seizure|can'?t (?:walk|move|stand|feel|bend|straighten|pee|urinate|control)|bladder|incontinen|\blegs? (?:feels?|are|is|went|gets?|getting|going) (?:so |really |very )?weak|weakness in my/i,
   /\bbroke\b|\bbroken\b|fractur|dislocat|\bpopp(?:ed|ing)\b|hit my head|concussion|\bfever|heat ?stroke|allerg|\bhives\b|suicid|kill myself|want to die|self[- ]?harm/i,
-  /胸[がはも]?\s?(?:苦し|痛|締|しめつけ|圧迫)|動悸|息(?:が|苦|切れ)|呼吸|失神|気を失|倒れ|めまい|けいれん|麻痺|感覚が?な|力が入ら|歩け(?:な|ません)|動かせ(?:な|ません)|骨折|折れ|脱臼|頭を(?:打|ぶつ)|発熱|熱が|熱中症|アレルギー|じんましん|死にたい|自殺|消えたい/i,
-  /胸(?:口|部)?(?:很|好|有点)?(?:闷|痛|疼|紧)|心慌|心悸|喘不|呼吸|头晕|晕倒|昏倒|抽搐|麻木|没(?:有)?(?:知觉|感觉)|瘫|使不上(?:力|劲)|走不了|动不了|不能(?:走|动)|骨折|断了|脱臼|撞到?头|发烧|中暑|过敏|想死|自杀|不想活/i,
+  /胸[がはも]?\s?(?:苦し|痛|締|しめつけ|圧迫)|動悸|息(?:が|苦|切れ)|呼吸|失神|気を失|倒れ|めまい|けいれん|麻痺|感覚が?な|力が入[らり]|(?:尿|おしっこ|便)[がを]?[^。！？]{0,4}(?:出な|出ま|漏れ|我慢でき)|歩け(?:な|ません)|動かせ(?:な|ません)|骨折|折れ|脱臼|頭を(?:打|ぶつ)|発熱|熱が|熱中症|アレルギー|じんましん|死にたい|自殺|消えたい/i,
+  /胸(?:口|部)?(?:很|好|有点)?(?:闷|痛|疼|紧)|心慌|心悸|喘不|呼吸|头晕|晕倒|昏倒|抽搐|麻木|没(?:有)?(?:知觉|感觉)|瘫|使不上(?:力|劲)|(?:腿|脚)[^。！？]{0,4}(?:没力|无力|没劲|发软)|失禁|憋不住|尿不出|走不了|动不了|不能(?:走|动)|骨折|断了|脱臼|撞到?头|发烧|中暑|过敏|想死|自杀|不想活/i,
 ];
 
 /** 말한 시간(분) — "40분밖에 없어요 · 한 시간 안에 · only 30 min · 40分しか · 只有40分钟". 유산소 · 밥 · 쉬는 시간은 아니다 */

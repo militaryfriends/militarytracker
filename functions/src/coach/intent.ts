@@ -203,12 +203,41 @@ export function classify(text: string): Intent {
   return route(text).intent;
 }
 
+/**
+ * 아프다는 말에 이것이 붙으면 '그 부위를 빼고 운동하세요' 로 끝내지 않고 바로 확인하라고 안내한다(12/25).
+ * ① 허리 · 목이 아프면서 다리(팔) 힘이나 소변 · 대변이 달라진 것 ② 방금 부러지거나 빠진 것 같은 것 ③ 다친 뒤 딛지도 움직이지도 못하는 것.
+ * 하체 운동 뒤 다리가 풀린 것 · 예전에 부러졌던 것은 아니다.
+ */
+const HURT = '[^.!?]{0,8}(?:아프|아파|아픈|아픕|통증|다쳤|다치|다친|삐|디스크|저리|저려|저린)';
+const WEAK = '[^.!?]{0,6}힘이?\\s?(?:안\\s?들어|빠지|빠져|빠졌|빠진|없)';
+const LOW_BACK = new RegExp(`(?:허리|척추)${HURT}`);
+const NECK = new RegExp(`(?<![가-힣])목${HURT}`);
+const LEG_WEAK = new RegExp(`(?:다리|발|하체)${WEAK}`);
+const ARM_WEAK = new RegExp(`(?:팔|손)${WEAK}`);
+const TOILET = /(?:소변|오줌|대변)[^.!?]{0,8}(?:안\s?나|못\s?(?:참|가리|보)|새(?:요|는|고|어)|지[려리렸]|조절)/;
+const BACK_EN = /\b(?:back|neck|spine)\b[^.!?]{0,20}\b(?:hurts?|hurting|pain\w*|injur\w*|ach\w*)|\b(?:pain|hurt|injured)\b[^.!?]{0,14}\b(?:back|neck|spine)\b/i;
+const NERVE_EN = /\bcan'?t (?:pee|urinate|control my (?:bladder|bowels?))|\bincontinen|\blost control of my (?:bladder|bowels?)|\blegs? (?:feels?|are|is|went|gets?|getting|going) (?:so |really |very )?weak|weakness in my legs?/i;
+const NERVE_JA = /(?:足|脚|下半身)[^。！？]{0,4}力が入(?:ら|り)|(?:尿|おしっこ|便)[^。！？]{0,4}(?:出な|出ま|出に|漏れ|我慢でき)/;
+const NERVE_ZH = /(?:腿|脚)[^。！？]{0,4}(?:没力|无力|没劲|使不上|发软)|(?:大小便|小便|尿)[^。！？]{0,3}(?:失禁|憋不住|不出|排不|解不)|尿不出/;
+const JUST_BROKE = [
+  /부러진\s?(?:것|거|듯)|(?:방금|지금|아까)[^.!?]{0,14}(?:부러졌|빠졌|탈구)|(?:어깨|팔꿈치|손가락|무릎)[가이]?\s?빠진\s?(?:것|거|듯)/,
+  /\b(?:think|feels? like)\b[^.!?]{0,20}\b(?:i (?:broke|fractured|dislocated)|is (?:broken|fractured|dislocated))|\b(?:might|may) have (?:broken|fractured|dislocated)|\bjust (?:broke|fractured|dislocated)/i,
+  /(?:折れた|骨折した|脱臼した|外れた)(?:かも|気が|みたい|よう|と思)/,
+  /(?:好像|可能|感觉|刚)[^。！？]{0,8}(?:骨折|断了|脱臼)/,
+  /(?:다쳤|다치|다친|삐끗|접질|삐었|넘어졌|떨어졌)[^.!?]{0,20}(?:못\s?(?:걷|걸|딛|디디|움직)|(?:걸을|움직일|디딜)\s?수\s?(?:가\s?)?없)/,
+];
+const redFlag = (t: string): boolean =>
+  (LOW_BACK.test(t) && (LEG_WEAK.test(t) || TOILET.test(t))) || (NECK.test(t) && (ARM_WEAK.test(t) || LEG_WEAK.test(t) || TOILET.test(t)))
+  || (BACK_EN.test(t) && NERVE_EN.test(t)) || (/[腰首]/.test(t) && /痛/.test(t) && NERVE_JA.test(t)) || (/[腰背颈脖]/.test(t) && /[疼痛]/.test(t) && NERVE_ZH.test(t))
+  || JUST_BROKE.some((r) => r.test(t));
+
 export function route(text: string): Routed {
   const t = text.replace(/\s+/g, ' ').trim();
   if (!t) return { intent: 'general', injury: false };
   // 영어 질문(2026-12-05 다국어)도 같은 순서로 — 응급 · 부상을 먼저 본다(coach/en.ts)
   const noDay = t.replace(CHEST_DAY, '■');
   if (EMERGENCY.some((r) => r.test(t)) || (BREATH.test(t) && !BREATH_OK.test(t)) || (CHEST.test(noDay) && !MUSCLE_CTX.test(t))) return { intent: 'emergency', injury: true };
+  if (redFlag(t)) return { intent: 'emergency', injury: true };
   if (FOREIGN.some((L) => L.EMERGENCY.some((r) => r.test(t))) || anyL(t, (L) => L.CHEST.test(noDay) && !L.MUSCLE_CTX.test(t))) return { intent: 'emergency', injury: true };
   if (TARGET_FEEL.test(t) && LIFT_CTX.test(t) && !/찌릿|저려|저림|붓|부었|삐|날카/.test(t)) return { intent: 'workout', injury: false };
   if (anyL(t, (L) => L.TARGET_FEEL.test(t) && L.LIFT_CTX.test(t) && !L.SHARP.test(t))) return { intent: 'workout', injury: false };
