@@ -374,8 +374,9 @@ npm run secrets:pull     # 금고 → 이 기기
 - **대기자 명단**(Tally 폼: 이름 · 이메일 · 휴대폰) — `functions/src/waitlist.ts`. 명단은 `waitlist/{sha256}` 해시만.
   관리자 탭 › 대기자 명단 등록(CSV 붙여넣기, 기준일 이전 90일 · 이후 30일) → `subGrant({ waitlist })`.
   **12/13: 관리자가 앱에서 실시간으로** — 같은 화면 맨 위 '혜택 기간'(신청일 기준 · 모두 3개월 · 모두 1개월, `serverConfig/waitlist.mode`, `subGrant({ waitlistMode })`)과 '한 명 추가'.
-  방식을 바꾸면 '무료 받기' 전인 확인된 계정(`sub.waitlist` eligible)의 `waitlistDays` 를 서버가 바로 고쳐 쓴다(앱이 users 문서를 구독해 화면 · 결제창이 바로 바뀜). iOS 는 이미 묶인 코드가 옛 기간이면 버리고 새 기간 코드를 묶는다. 무료 기간을 시작한 사람(claimed)은 못 바꾼다.
+  방식을 바꾸면 '무료 받기' 전인 확인된 계정(`sub.waitlist` eligible)의 `waitlistDays` 를 서버가 바로 고쳐 쓴다(앱이 users 문서를 구독해 화면 · 결제창이 바로 바뀜). 무료 기간을 시작한 사람(claimed)은 못 바꾼다.
   인증된 가입 이메일이 명단에 있으면 접속 때 `subStatus({ claim: true })` 로 자동 지급(`sub.waitlist` claimed · none).
+  **대기자에게 코드를 주지 않는다**(12/25 대표) — 이메일 · 번호가 명단과 맞으면 결제창을 연다. iOS 는 전용 상품 `mt_pro_monthly_wait3m` · `_wait1m`(`WAITLIST_IOS`, 도입 혜택 무료 3개월 · 1개월), Android 는 개발자 지정 혜택(태그). 애플 오퍼 코드 창고(`offerCodes`)는 지웠다.
   번호로 확인하기는 **앱에서도 된다**(12/25, `src/components/WaitlistPhone.tsx` 팝업 — 구독 화면 '인증이 안 되시나요?' · 인증된 이메일이 명단에 없을 때).
   번호로는 무료 자격만 확인하고 무료 기간은 스토어 결제창에서 시작된다 — 앱 안에서 바로 구독을 여는 **코드** 칸은 여전히 두지 않는다(Apple 3.1.1).
   인증 전 계정은 홈에 '사전 신청하셨나요?'가 뜨고, 메일 링크를 누르고 앱으로 돌아오면 다시 켜지 않아도 확인한다(`session.ts` `recheckVerified`).

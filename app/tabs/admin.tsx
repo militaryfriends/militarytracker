@@ -64,7 +64,7 @@ export default function AdminTab() {
       rows: [{
         icon: 'people-outline',
         title: '대기자 명단 등록',
-        sub: 'Tally CSV → 3개월 · 1개월 무료(결제 수단 등록 뒤) · iOS 혜택 코드',
+        sub: 'Tally CSV → 3개월 · 1개월 무료(결제 수단 등록 뒤)',
         onPress: () => router.push('/profile/waitlist'),
       }, {
         icon: 'chatbubble-ellipses-outline',
