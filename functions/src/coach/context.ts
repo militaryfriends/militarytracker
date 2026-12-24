@@ -76,6 +76,8 @@ export async function hasRecentMeals(uid: string, now = Date.now()): Promise<boo
 
 export async function loadSignals(
   uid: string, exNames: Record<string, string>, now = Date.now(), diet: DietIn['target'] | null = null,
+  /** 회원이 있는 곳의 오늘(coach/clock.ts) */
+  today?: string,
 ): Promise<SignalResult | null> {
   try {
     const [userS, planS, logsS, weightsS, projS, chkS, anaS, mealsS] = await Promise.all([
@@ -171,6 +173,7 @@ export async function loadSignals(
 
     return computeSignals({
       now,
+      ...(today ? { today } : {}),
       targetDays: planDays || num(profile.days) || 3,
       fallbackPhase,
       fallbackStrategy: typeof profile.strategy === 'string' ? profile.strategy : null,

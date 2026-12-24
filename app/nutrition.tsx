@@ -27,7 +27,7 @@ import { fmtDateKo } from '../src/utils/stats';
 import { localDate } from '../src/services/workoutService';
 import { fmtNut, NUT_META } from '../src/utils/mealNut';
 import { ageBand, isCap, refOf, REF_NAME } from '../src/utils/kdri';
-import { CAP_KEYS, lowRows, MICRO_KEYS, nutRows, richFoods, shareOf, windowOf, type NutRow, type Share } from '../src/utils/nutrition';
+import { CAP_KEYS, lowRows, MICRO_KEYS, nutRows, richFoods, shareOf, weekOf, windowOf, type NutRow, type Share } from '../src/utils/nutrition';
 import { toStaple, type EatData } from '../src/utils/eatGuide';
 import { t, tr } from '../src/i18n';
 import type { MealEntryItem } from '../src/types';
@@ -117,7 +117,10 @@ export default function NutritionScreen() {
   const who = useMemo(() => ({ sex, age }), [sex, age]);
   const known = !!profile && ageBand(age) != null;
 
-  const { items, logged } = useMemo(() => windowOf(meals, user?.uid, day, mode === 'week' ? DAYS : 1), [meals, user?.uid, day, mode]);
+  const { items, logged, upToYesterday } = useMemo(
+    () => (mode === 'week' ? weekOf(meals, user?.uid, day, today, DAYS) : { ...windowOf(meals, user?.uid, day, 1), upToYesterday: false }),
+    [meals, user?.uid, day, today, mode],
+  );
   const days = mode === 'week' ? Math.max(1, logged) : 1;
   const sum = (f: (i: MealEntryItem) => number) => items.reduce((a, i) => a + f(i), 0) / days;
   const eaten = Math.round(sum((i) => i.kcal));
@@ -161,7 +164,7 @@ export default function NutritionScreen() {
   );
 
   const span = mode === 'week'
-    ? t('최근 7일 가운데 기록한 {n}일의 하루 평균 · {kcal}kcal', { n: logged, kcal: eaten.toLocaleString() })
+    ? t(upToYesterday ? '어제까지 7일 가운데 기록한 {n}일의 하루 평균 · {kcal}kcal' : '최근 7일 가운데 기록한 {n}일의 하루 평균 · {kcal}kcal', { n: logged, kcal: eaten.toLocaleString() })
     : t('{d} · 음식 {n}개 · {kcal}kcal', { d: day === today ? t('오늘') : fmtDateKo(day), n: items.length, kcal: eaten.toLocaleString() });
 
   return (
