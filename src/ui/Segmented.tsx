@@ -13,12 +13,14 @@ import { SPRING } from './motion';
 const PAD = 4;
 
 export function Segmented<T extends string>({
-  options, value, onChange, label,
+  options, value, onChange, label, fit,
 }: {
   options: readonly { value: T; label: string }[];
   value: T;
   onChange: (v: T) => void;
   label: string;
+  /** 칸이 좁을 때 두 줄로 꺾지 않고 한 줄에 맞춰 글자를 줄인다 — 칸이 다섯인 언어 고르기(360dp 에서 'E / nglish', '简体中 / 文'로 끊겼다) */
+  fit?: boolean;
 }) {
   useThemeMode();
   const [width, setWidth] = useState(0);
@@ -51,7 +53,8 @@ export function Segmented<T extends string>({
               onChange(o.value);
             }}
           >
-            <Text style={[s.txt, on && s.txtOn]} maxFontSizeMultiplier={1.3}>{o.label}</Text>
+            <Text style={[s.txt, on && s.txtOn]} maxFontSizeMultiplier={1.3}
+              {...(fit ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.7 } : null)}>{o.label}</Text>
           </Pressable>
         );
       })}

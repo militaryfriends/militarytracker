@@ -40,3 +40,18 @@ test('운동 화면 — 영상 위 처방 한 줄은 세 줄까지(큰 글자 �
   const src = readFileSync('src/components/SessionPlayer.tsx', 'utf8');
   assert.match(src, /<Text style=\{s\.exPart\} numberOfLines=\{3\}>/);
 });
+
+test('언어 고르기 — 다섯 칸이 한 줄씩(좁은 폰에서 E / nglish · 简体中 / 文 로 끊겼다)', () => {
+  const seg = readFileSync('src/ui/Segmented.tsx', 'utf8');
+  assert.match(seg, /fit \? \{ numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0\.7 \} : null/);
+  const pick = readFileSync('src/components/LanguagePicker.tsx', 'utf8');
+  assert.match(pick, /\{ value: 'system', label: t\('자동'\) \}/);
+  assert.match(pick, /\n\s+fit\n/);
+  // 기기 언어는 칸 아래 한 줄로
+  assert.match(pick, /pref === 'system' \? \(\s*<Text style=\{s\.hint\}>\{t\('기기 언어\(\{lang\}\)를 따라요\.'/);
+  for (const lang of ['en', 'ja', 'zh']) {
+    const d = JSON.parse(readFileSync(`src/i18n/${lang}/ui.json`, 'utf8')) as Record<string, string>;
+    assert.ok(d['자동'], `${lang} 자동`);
+    assert.ok(d['기기 언어({lang})를 따라요.']?.includes('{lang}'), `${lang} 기기 언어`);
+  }
+});

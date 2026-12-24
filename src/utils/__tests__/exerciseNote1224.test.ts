@@ -30,9 +30,17 @@ test('고립 종목: 입문(여유 3회)에게는 한계까지 밀라고 하지 
   const easy = rirFor(iso, prescription(iso, 1).rir).note;
   assert.match(easy, /3회 정도 남기고/);
   assert.doesNotMatch(easy, /한계까지 밀어도/);
-  // 중급 · 상급은 예전 글 그대로
-  assert.match(rirFor(iso, prescription(iso, 2).rir).note, /마지막 세트는 한계까지 밀어도 좋습니다/);
-  assert.match(rirFor(iso, prescription(iso, 3).rir).note, /마지막 세트는 한계까지 밀어도 좋습니다/);
+  // 중급 · 상급은 마지막 세트를 한계 가까이
+  assert.match(rirFor(iso, prescription(iso, 2).rir).note, /마지막 세트는 한계 가까이 가도 좋습니다/);
+  assert.match(rirFor(iso, prescription(iso, 3).rir).note, /마지막 세트는 한계 가까이 가도 좋습니다/);
+});
+
+test('휴식 2분 미만 종목을 고립 종목이라 부르지 않는다 — 푸시업 · 덤벨로우 같은 다관절도 여기로 온다(12/24 에뮬레이터)', () => {
+  for (const e of EX) {
+    for (const lv of [1, 2, 3] as const) {
+      assert.doesNotMatch(rirFor(e, prescription(e, lv).rir).note, /고립 종목/, e.id);
+    }
+  }
 });
 
 test('시간 종목 설명은 레벨과 상관없이 같다', () => {
@@ -50,7 +58,7 @@ test('종목 화면: 설명은 처방의 여유 횟수로, 휴식은 내가 맞�
 test('사전: 새 문장이 영어 · 일본어 · 중국어에 있고 {rir} 자리가 맞다', () => {
   const keys = [
     '고중량 다관절 종목 — 실패 직전까지 가지 말고 {rir}회 정도 남기세요. 자세가 무너지는 시점이 곧 한계입니다.',
-    '고립 종목은 회복 부담이 적은 편입니다. 지금은 동작을 익히는 단계라 {rir}회 정도 남기고, 익숙해지면 마지막 세트는 한계 가까이 가도 좋습니다.',
+    '고중량 다관절 종목보다 회복 부담이 적은 종목입니다. 지금은 동작을 익히는 단계라 {rir}회 정도 남기고, 익숙해지면 마지막 세트는 한계 가까이 가도 좋습니다.',
   ];
   for (const lang of ['en', 'ja', 'zh']) {
     const dict = JSON.parse(readFileSync(`src/i18n/${lang}/data.json`, 'utf8')) as Record<string, string>;

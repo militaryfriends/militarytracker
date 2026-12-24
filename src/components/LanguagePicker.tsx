@@ -14,7 +14,8 @@ export function LanguagePicker({ bare }: { bare?: boolean }) {
   const pref = useLangStore((st) => st.pref);
   const path = usePathname();
   const options = [
-    { value: 'system', label: t('기기 설정 ({lang})', { lang: LANG_NAME[deviceLang()] }) },
+    // 칸이 다섯이라 '기기 설정 (English)'는 360dp 에서 세 줄로 끊겼다(12/24 에뮬레이터) → 칸에는 짧게, 기기 언어는 아래 한 줄로
+    { value: 'system', label: t('자동') },
     { value: 'ko', label: LANG_NAME.ko },
     { value: 'en', label: LANG_NAME.en },
     { value: 'ja', label: LANG_NAME.ja },
@@ -26,6 +27,7 @@ export function LanguagePicker({ bare }: { bare?: boolean }) {
       <Text style={s.title}>언어 · Language</Text>{/* i18n-skip */}
       <Segmented<LangPref>
         label="Language"
+        fit
         options={options}
         value={pref}
         onChange={(v) => {
@@ -33,6 +35,9 @@ export function LanguagePicker({ bare }: { bare?: boolean }) {
           chooseLang(v, path);
         }}
       />
+      {pref === 'system' ? (
+        <Text style={s.hint}>{t('기기 언어({lang})를 따라요.', { lang: LANG_NAME[deviceLang()] })}</Text>
+      ) : null}
     </View>
   );
 }
@@ -40,4 +45,5 @@ export function LanguagePicker({ bare }: { bare?: boolean }) {
 const s = themed(() => StyleSheet.create({
   card: { backgroundColor: colors.panel, borderRadius: 20, padding: 16, borderWidth: 1, borderColor: colors.line },
   title: { fontSize: 14, fontWeight: '700', color: colors.ink, marginBottom: 10 },
+  hint: { fontSize: 12.5, color: colors.muted, marginTop: 8, lineHeight: 18 },
 }));
