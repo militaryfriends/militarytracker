@@ -1,4 +1,4 @@
-import { prescription, rxText, sessionMinutes } from '../../src/utils/prescription';
+import { prescription, sessionMinutes } from '../../src/utils/prescription';
 import { LoadingSkeleton } from '../../src/components/LoadingSkeleton';
 import { PlanRetry } from '../../src/components/PlanRetry';
 import { hasHydrated } from '../../src/stores/appStore';
@@ -18,13 +18,10 @@ import { useRouter } from 'expo-router';
 import { ThemeToggle, colors, themed, useThemeMode } from '../../src/theme';
 import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
-import { secLabel } from '../../src/data/guides';
-import { useGuides } from '../../src/stores/guideFeedStore';
-import { pickGuide } from '../../src/utils/guidePick';
-import { GuideCard } from '../../src/components/GuideCard';
+import { TodayTip } from '../../src/components/TodayTip';
 import { CARDIO_DAY_IDX } from '../../src/data/cardio';
-import { cardioRec } from '../../src/utils/cardioRec';
-import { openGuide } from '../../src/utils/openGuide';
+import { cardioRec, cardioStrategy } from '../../src/utils/cardioRec';
+import { STRATEGY } from '../../src/utils/projection';
 import { exById, exByIds } from '../../src/data/exercises';
 import ExerciseMedia from '../../src/components/ExerciseMedia';
 import { nextDayIdx, weekStreak, currentStreakDays, totalSets } from '../../src/utils/stats';
@@ -33,7 +30,6 @@ import { FONT, PressableScale, PRESS_SCALE } from '../../src/ui';
 import { calcBodyStats, weighedThisWeek } from '../../src/utils/body';
 import { uploadLocalWeights } from '../../src/services/bodyService';
 import { mergeByCreatedAt } from '../../src/utils/merge';
-import { eunNeunOf } from '../../src/utils/josa';
 import { localDate } from '../../src/services/workoutService';
 import { useScreenSize } from '../../src/ui/screenSize';
 import { TabFade } from '../../src/components/TabBar';
@@ -64,7 +60,6 @@ export default function HomeScreen() {
   useEffect(() => { setPick(null); setChoosing(false); }, [logCount, planDays]);
   const hydrating = useAuthStore((s) => s.hydrating);
   const uid = useAuthStore((s) => s.user?.uid);
-  const guides = useGuides();
 
   // 오프라인에서 저장하고 앱을 꺼 기기에만 남은 체중을 다시 올린다(12/21 검수 system S1 체중) — 앱을 켜면 처음 보는 탭이 홈이다
   const hasLocalWeight = weights.some((w) => w.id?.startsWith('local-'));
@@ -134,21 +129,6 @@ export default function HomeScreen() {
   const todayStr = localDate(new Date());
   const todaySets = logs.filter((l) => l.date === todayStr).reduce((a, l) => a + l.totalSets, 0);
 
-  const lastLog = logs[0];
-  const comment = lastLog && lastLog.totalSets > 0
-    // '최근'이 언제인지 날짜를 붙인다 — 바로 위 이번 주 0세트와 어긋나 보이지 않게(검수 5)
-    // 오늘 이미 운동했으면 '오늘은 ○○ 차례'라고 또 시키지 않는다 — 방금 끝냈는데 다음 날 루틴을 오늘 하라고 읽혔다(11/27 화면 점검)
-    ? lastLog.date === todayStr
-      ? t('오늘 {dayName}에서 {totalSets}세트를 했어요. 다음은 {name} 차례예요.', { dayName: lastLog.dayName, totalSets: lastLog.totalSets, name: day.name })
-      : t('{n}/{n2} {dayName}에서 {totalSets}세트를 했어요. 오늘은 {name} 차례예요.', { n: Number(lastLog.date.slice(5, 7)), n2: Number(lastLog.date.slice(8, 10)), dayName: lastLog.dayName, totalSets: lastLog.totalSets, name: day.name })
-    : (() => {
-      const first = day.ids.map((id) => exById(id)).find(Boolean);
-      const rx = first ? prescription(first, (profile?.level ?? 2) as 1 | 2 | 3) : null;
-      return rx
-        ? t('오늘은 {name}입니다. 첫 종목 {n}{eun} {rxText} — 세트마다 {rir}회쯤 여유가 남는 무게로 시작하세요.', { name: day.name, n: first!.n, eun: eunNeunOf(first!.n), rxText: rxText(rx), rir: rx.rir })
-        : t('오늘은 {name}입니다.', { name: day.name });
-    })();
-
   // 오늘 할 일 — 운동 한 줄 + 식단 · 체중 (한 일은 흰 체크, 지금 할 것 하나만 빨강)
   const lv = (profile?.level ?? 2) as 1 | 2 | 3;
   const daySets = day.ids.reduce((a, id) => { const e = exById(id); return a + (e ? prescription(e, lv).sets : 0); }, 0);
@@ -162,8 +142,10 @@ export default function HomeScreen() {
   const doneCount = (workoutDone ? 1 : 0) + (weighed ? 1 : 0);
   const stats = calcBodyStats(profile, weights, project);
   const weekday = fmtDate(new Date(), { weekday: 'long' });
-  const picked = pickGuide(guides, `${day.name} ${day.focus}`);
-  const guide = picked?.guide;
+  // 오늘의 팁은 끝낸 날이면 방금 한 운동에 맞춘다 — day 는 이미 다음 차례다
+  const tipDone = workoutDone && !dayPicked;
+  const tipIds = tipDone ? logs.filter((l) => l.date === todayStr && l.totalSets > 0).flatMap((l) => l.exercises.map((e) => e.id)) : day.ids;
+  const strategy = profile ? cardioStrategy(profile, project) : undefined;
   const dateLine = fmtDate(new Date(), { month: 'long', day: 'numeric' });
   // 감량 방식이면 유산소 한 줄(2026-12-05) — 체크 칸 수(2)는 그대로, 보러 가는 줄
   const cRec = cardioRec(profile, project);
@@ -300,29 +282,7 @@ export default function HomeScreen() {
           <Text style={s.weekNote}>{t('{weekSets}세트{v}{v2} · 기록 보기 ›', { weekSets, v: streakDays > 1 ? t(' · {streakDays}일 연속', { streakDays }) : '', v2: weekDone >= weekGoal ? ' · 이번 주 목표 달성' : '' })}</Text>
         </PressableScale>
 
-        {/* 오늘의 팁 — 유료 'AI 코치' 와 이름을 겹치지 않는다 */}
-        <View style={s.card}>
-          <Text style={s.sectionLabel}>오늘의 팁</Text>
-          <Text style={s.commentTxt}>{comment}</Text>
-        </View>
-
-        {/* 오늘의 가이드 — 게시한 VO 운동 꿀팁 릴스 한 편, 오늘 부위에 맞춰 날마다 바뀐다(11/28 라이브러리 자리를 바꿈).
-            부위별 운동 정리(옛 라이브러리)는 운동 탭 아래로 옮겼다 */}
-        {guide ? (
-          <>
-            <View style={s.secRow}>
-              <Text style={s.secTitle}>오늘의 가이드</Text>
-              <PressableScale onPress={() => router.push('/library/guides')} accessibilityRole="button"
-                accessibilityLabel={t('가이드 영상 전체 보기')} hitSlop={14}>
-                <Text style={s.secMore}>전체 보기 ›</Text>
-              </PressableScale>
-            </View>
-            <GuideCard guide={guide} onPress={() => openGuide(guide)}
-              kicker={!picked?.part ? undefined
-                : guide.sec ? t('{part} 날 추천 · {secLabel}', { part: picked.part, secLabel: secLabel(guide.sec) })
-                  : t('{part} 날 추천', { part: picked.part })} />
-          </>
-        ) : null}
+        <TodayTip ids={tipIds} done={tipDone} phase={strategy && STRATEGY[strategy].phase} />
       </ScrollView>
       <TabFade />
       {/* 안내 전에 '오늘 할 일'이 위쪽에 오게 내린다 — 3D 몸 · 카드 아래라 작은 폰에선 화면 밖이었다(12/16) */}
@@ -484,7 +444,6 @@ const s = themed(() => StyleSheet.create({
     backgroundColor: colors.panel, borderRadius: 22, padding: 16,
     marginBottom: 12, borderWidth: 1, borderColor: colors.line,
   },
-  sectionLabel: { fontSize: 12, fontWeight: '700', color: colors.muted, marginBottom: 8 },
   weekRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   weekBox: { minWidth: 62 },
   weekK: { fontSize: 12, fontWeight: '600', color: colors.muted },
@@ -500,13 +459,4 @@ const s = themed(() => StyleSheet.create({
   streakDay: { fontSize: 12, color: colors.mid, fontWeight: '600' },
   streakDayOn: { color: colors.bg, fontWeight: '700' },
   streakDayToday: { color: colors.ink, fontWeight: '700' },
-  commentTxt: { fontSize: 14, color: colors.mid, lineHeight: 22 },
-
-  secRow: {
-    flexDirection: 'row', justifyContent: 'space-between',
-    alignItems: 'baseline', marginBottom: 12, marginTop: 6,
-  },
-  secTitle: { fontSize: 17, fontWeight: '700', color: colors.ink },
-  secMeta: { fontSize: 11, color: colors.muted },
-  secMore: { fontSize: 13, fontWeight: '600', color: colors.mid },
 }));

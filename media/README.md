@@ -59,7 +59,7 @@ npm run media:r2 -- migrate   # 옛 버킷 exercise/** → R2 (다시 돌려도 
 
 ## 옛 버킷 (GCS) — 읽기 전용으로 남김
 
-예외(2026-12-24): `exercise/guide/` 는 서버 `guideSync` 가 쓴다 — 오늘의 가이드 목록 · 표지(CLAUDE.md '오늘의 가이드 — 인스타 자동 연동').
+예외(2026-12-24): `exercise/guide/` 는 서버 `guideSync` 가 쓴다 — 오늘의 팁 목록 · 표지(CLAUDE.md '오늘의 팁 — 인스타 자동 연동').
 
 `gs://military-tracker-96bdd` — **asia-northeast3 (서울)**
 

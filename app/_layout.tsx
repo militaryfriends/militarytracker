@@ -124,7 +124,7 @@ export default function RootLayout() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lang]);
 
-  // ─── 운동 영상 매니페스트 · 오늘의 가이드 목록 — 로그인과 무관하게 매 실행 갱신 ───
+  // ─── 운동 영상 매니페스트 · 오늘의 팁 목록 — 로그인과 무관하게 매 실행 갱신 ───
   useEffect(() => {
     useMediaStore.getState().refresh();
     useGuideFeedStore.getState().refresh();

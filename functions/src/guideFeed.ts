@@ -1,23 +1,23 @@
 /**
- * 오늘의 가이드 자동 연동 — 규칙과 순서(순수 코드). 인스타 · 저장소에 실제로 닿는 쪽은 guideSync.ts.
+ * 오늘의 팁 자동 연동 — 규칙과 순서(순수 코드). 인스타 · 저장소에 실제로 닿는 쪽은 guideSync.ts.
  *
- * 인스타에 올린 릴스 중 캡션에 #밀터프가이드 가 있는 편만 앱 '오늘의 가이드'에 싣는다.
- *  · 넣는 기준(2026-11-28 대표): 우리가 만든 VO 운동 꿀팁 릴스만. 남의 음원 · 효과음이 섞인 편, 수면 · 보충제 · 다이어트 상식, 가많실은 아니다.
- *    기계가 판단할 수 없는 기준이라, 캡션을 쓰는 사람이 해시태그로 고른다.
+ * 인스타에 올린 릴스는 따로 표시하지 않아도 앱 '오늘의 팁'에 실린다(2026-12-24 대표 "굳이 해시태그 안붙여도").
+ *  · 여기서는 실을 편과 글만 정한다. 누구에게 언제 보일지는 앱이 그 사람의 오늘 운동을 보고 고른다(src/utils/guidePick.ts).
+ *  · 저절로 빠지는 편은 whyNot 에 있다(광고 · 가많실 · 남의 음원). 그 밖에 빼고 싶은 편은 Firestore serverConfig/guideSync 의 skip 에 코드를 적는다.
  *  · 글은 캡션 그대로 쓴다. 자르기만 하고 지어내지 않는다.
- *  · 매번 최근 게시물에서 목록을 처음부터 다시 만든다 — 지운 게시물 · 해시태그를 뺀 게시물은 다음 번에 저절로 빠진다.
+ *  · 매번 최근 게시물에서 목록을 처음부터 다시 만든다 — 지운 게시물은 다음 번에 저절로 빠진다.
  *
  * 테스트: src/utils/__tests__/guideFeed1224.test.ts
  */
 
-/** 이 해시태그가 캡션에 있는 릴스만 싣는다 */
-export const MARK = '밀터프가이드';
+/** 이때부터 올린 릴스는 저절로 싣는다. 그 전 편은 PAST 에 적은 것만 */
+export const SINCE = '2026-12-24T10:00:00.000Z';
 /**
- * 연동이 생기기 전에 올린 편(릴스 코드) — 지난 캡션을 하나하나 고치지 않아도 되게 해시태그 없이 싣는다.
- * 2026-11-30 ~ 12-24 에 올린 릴스 28편에서 위 기준에 맞는 편만 골랐고, 음악 · 효과음은 편마다 제작 기록으로 확인했다.
- * 앞으로 올리는 편은 여기 적지 않고 캡션에 MARK 를 단다.
+ * 연동이 생기기 전에 올린 편 중 싣는 것(릴스 코드) — 우리가 만든 VO 릴스만(2026-11-28 대표: 가많실 · 남의 음원 · 효과음이 섞인 편은 뺀다).
+ * 소리는 편마다 제작 기록 · 게시한 파일로 확인했다. 앞으로 올리는 편은 여기 적지 않는다.
  */
 export const PAST: readonly string[] = [
+  // 운동 편
   'DhU5QQ6qAp9', // 12-24 로프 하나로 3부위
   'DhSReoWqfwB', // 12-23 손목 풀고 푸시업
   'DhQBU9oKoeu', // 12-22 멸치 팔
@@ -36,11 +36,21 @@ export const PAST: readonly string[] = [
   'DgZ8JAfhidh', // 12-01 페이스풀
   'DgZn2oONYNv', // 12-01 한쪽만 꽂은 레그프레스
   'DgW00LxguLj', // 11-30 후면 어깨
+  // 정보형 — 오늘 운동에 맞는 편이 없을 때 보인다(2026-12-24 대표 "크레아틴 먹으면 어떻게 될까 같은 정보형")
+  'DhNGyuthPLA', // 12-21 벤치 100kg 상위 몇 %
+  'DhFZCcehneo', // 12-18 마른 비만
+  'Dg1lOM5ghYt', // 12-12 하는 다리와 안 하는 다리
+  'DgzWITyxKwT', // 12-11 찬물 vs 뜨거운 물
+  'Dgw_bF5CghI', // 12-10 마른 사람 음식 4가지
+  'Dgrhs2zMXbD', // 12-08 클라이머 vs 체조 vs 보디빌더
+  'DgjPEN1pkeU', // 12-05 담배 피우며 운동 vs 안 피우고 운동 안 함
+  'DgcPHdBOwcx', // 12-02 새벽 종아리 쥐
+  'DgPUrHgqNOj', // 11-27 다리 떨기
+  'DgMzy90KYvZ', // 11-26 지방 빼는 상식 4개
+  'Df1p3rYKyq6', // 11-17 크레아틴 — 레퍼런스 효과음이 섞였지만 대표가 직접 고른 편
 ];
 /** 토큰에 다른 계정이 섞여 있어도 이 계정만 읽는다 */
 export const IG_USERNAME = 'militaryfriends_official';
-/** 앱에 싣는 최대 편수(최신부터) — 표지를 한 화면에 다 그리므로 끝없이 늘리지 않는다 */
-export const MAX_GUIDES = 30;
 
 /** 저장 자리 — storage.rules 가 exercise/ 아래를 공개 읽기로 열어 두었다(앱 사본: src/utils/guideFeed.ts) */
 export const FEED_PATH = 'exercise/guide/feed.json';
@@ -49,9 +59,9 @@ export const coverPath = (code: string): string => `exercise/guide/${code}.jpg`;
 // ─── 인스타 읽기 ──────────────────────────────────────────────────────────
 
 const API = 'https://graph.facebook.com/v27.0';
-const FIELDS = 'id,caption,media_type,media_product_type,permalink,shortcode,thumbnail_url,timestamp';
+const FIELDS = 'id,caption,media_type,media_product_type,media_url,permalink,shortcode,thumbnail_url,timestamp';
 const PAGE = 50;
-/** 최근 300개까지 본다 — 이보다 오래된 편은 해시태그가 있어도 싣지 않는다 */
+/** 최근 300개까지 본다 — 이보다 오래된 편은 목록에서 저절로 빠진다 */
 const PAGES = 6;
 
 export interface IgMedia {
@@ -59,6 +69,8 @@ export interface IgMedia {
   caption?: string;
   media_type?: string;
   media_product_type?: string;
+  /** 영상 주소 — 남의 음원 · 인스타 음악이 든 영상에는 안 온다(메타 문서, 2026-07-30 부터) */
+  media_url?: string;
   permalink?: string;
   shortcode?: string;
   thumbnail_url?: string;
@@ -121,8 +133,6 @@ export async function readMedia(token: string, fetchFn: typeof fetch = fetch): P
 
 const TAG = '#[\\p{L}\\p{N}_]+';
 const HASHTAG = /#([\p{L}\p{N}_]+)/gu;
-/** 표시 해시태그는 어디에 적어도 글에서 뺀다 */
-const MARK_TAG = new RegExp(`#${MARK}(?![\\p{L}\\p{N}_])`, 'gu');
 /** 해시태그만 있는 줄, 줄 끝에 둘 이상 이어 붙은 해시태그 — 글이 아니다. 문장 안의 하나('오늘은 #벤치프레스')는 # 만 떼고 살린다 */
 const TAGS_ONLY = new RegExp(`^(?:${TAG}\\s*)+$`, 'u');
 const TAGS_TAIL = new RegExp(`(?:\\s+${TAG}){2,}$`, 'u');
@@ -139,7 +149,7 @@ export const hashtagsOf = (caption: string): string[] =>
 /** 제목 · 한 줄 — 캡션 첫 줄과 둘째 줄 그대로. 첫 줄이 두 문장이면 나눠 쓴다(카드 제목은 두세 줄이라 긴 첫 줄이 잘린다) */
 export function titleOf(caption: string): { title: string; hook: string } {
   const lines = caption.normalize('NFC').split(/\r?\n/)
-    .map((l) => l.replace(MARK_TAG, '').trim().replace(TAGS_ONLY, '').replace(TAGS_TAIL, '').replace(/#(?=[\p{L}\p{N}_])/gu, '').trim())
+    .map((l) => l.trim().replace(TAGS_ONLY, '').replace(TAGS_TAIL, '').replace(/#(?=[\p{L}\p{N}_])/gu, '').trim())
     .filter((l) => HAS_WORD.test(l));
   const first = lines[0] ?? '';
   const two = FIRST_SENTENCE.exec(first);
@@ -153,9 +163,8 @@ export function titleOf(caption: string): { title: string; hook: string } {
 const secondLine = (lines: string[]): string => (lines[1] && !LIST_LINE.test(lines[1]) ? lines[1] : '');
 
 /**
- * 해시태그 → 부위. 앱이 '오늘 운동 부위'와 맞출 때 쓰는 말(src/data/guides.ts tags)과 같게 적는다.
- * 실제 캡션은 #가슴 보다 #가슴운동 · #하체루틴 처럼 쓴다. 종목 이름(#벤치프레스)은 부위로 치지 않는다 —
- * '벤치 100kg 상위 몇 %' 같은 상식 편이 가슴 날 추천으로 뜨지 않게.
+ * 해시태그 → 부위. 앱이 오늘 운동 부위와 맞출 때 쓰는 말(src/data/guides.ts tags)과 같게 적는다.
+ * 실제 캡션은 #가슴 보다 #가슴운동 · #하체루틴 처럼 쓴다. 종목 이름(#벤치프레스)은 부위로 치지 않는다 — 종목은 keysOf 로 따로 맞춘다.
  */
 const PARTS: readonly (readonly [string, RegExp])[] = [
   ['가슴', /가슴|흉근/],
@@ -174,8 +183,24 @@ export function partsOf(hashtags: readonly string[]): string[] {
   const out = PARTS.filter(([, re]) => hashtags.some((h) => re.test(h))).map(([part]) => part);
   // '#팔운동'은 이두인지 삼두인지 모른다 — 둘 다 안 적혀 있을 때만 양쪽으로 본다
   if (!out.includes('이두') && !out.includes('삼두') && hashtags.some((h) => /^팔(?:운동|루틴)/.test(h))) out.push('이두', '삼두');
-  return out.length ? out : ['상식'];
+  // 위아래를 다 적은 편('같은 근육 매일')은 한 부위 이야기가 아니다
+  const both = out.includes('하체') && out.some((p) => UPPER.includes(p));
+  const parts = both ? out.filter((p) => p !== '하체' && !UPPER.includes(p)) : out;
+  return parts.length ? parts : ['상식'];
 }
+const UPPER = ['가슴', '등', '어깨', '이두', '삼두'];
+
+/** 계정 · 앱 이름은 내용이 아니다 */
+const BRAND = /^(?:밀리터리|밀터프)/;
+/** 여러 종목에 두루 들어가는 말 — 어느 종목 이야기인지 가리키지 못한다. 클라이머(암벽 타는 사람)는 '마운틴클라이머'에 걸린다 */
+const VAGUE = /^(?:덤벨|바벨|케이블|머신|밴드|맨몸|프레스|레이즈|플라이|로우|컬|인클라인|디클라인|그립|푸시|레그|힙|클라이머)$/;
+
+/**
+ * 무엇에 관한 편인지 — 앱이 오늘 종목 이름과 맞춰 본다('벤치프레스' ↔ '인클라인 벤치프레스').
+ * 캡션에는 중요한 말부터 적으므로 앞의 세 개만 본다. 뒤쪽은 묻어 가는 말이 많다(클라이머 대결 편의 다섯 번째 '#벤치프레스').
+ */
+export const keysOf = (hashtags: readonly string[]): string[] =>
+  hashtags.filter((h) => !BRAND.test(h)).slice(0, 3).filter((h) => h.length > 1 && !VAGUE.test(h));
 
 // ─── 고르기 ───────────────────────────────────────────────────────────────
 
@@ -184,7 +209,10 @@ export interface FeedItem {
   ig: string;
   title: string;
   hook: string;
+  /** 부위(partsOf) */
   tags: string[];
+  /** 무엇에 관한 편인지(keysOf) */
+  keys: string[];
   /** 올린 시각(ISO, UTC) */
   at: string;
   /** 표지 버전 — 표지를 옮긴 시각(숫자 글자). 주소 뒤에 붙여 기기 캐시를 가른다 */
@@ -209,34 +237,58 @@ const isoOf = (t?: string): string => {
   return Number.isFinite(ms) ? new Date(ms).toISOString() : '';
 };
 
-/** 릴스인가 — media_product_type 이 안 오면 영상은 릴스로 본다(표시 해시태그를 사람이 달았으니 여기서 까다롭게 굴지 않는다) */
+/** 릴스인가 — media_product_type 이 안 오면 영상은 릴스로 본다 */
 const isReel = (m: IgMedia): boolean => m.media_type === 'VIDEO' && (m.media_product_type ?? 'REELS') === 'REELS';
+
+/** 돈을 받은 글에 반드시 붙는 표시 */
+const AD = /#광고|[[(]광고[\])]|유료\s?광고|협찬|#공구/;
+/** Twice 영상을 이어 붙인 시리즈 — 게시한 캡션이 늘 이 말이었다 */
+const MISTAKES = /가많실|가장 많이 하는 실수/;
+
+/** 연동 뒤에 올린 릴스를 싣지 않는 까닭(실으면 빈 글자). noUrl = 다른 영상에는 오는 영상 주소가 이 편에만 없다 */
+function whyNot(caption: string, title: string, noUrl: boolean): string {
+  if (!title) return '글 없음';
+  if (AD.test(caption)) return '광고';
+  if (MISTAKES.test(caption)) return '가많실';
+  if (noUrl) return '남의 음원';
+  return '';
+}
 
 export type Candidate = Omit<FeedItem, 'cover'> & { thumb: string };
 
-/** 실을 편 — 최신 먼저, 같은 코드는 한 번만 */
-export function selectGuides(media: readonly IgMedia[]): Candidate[] {
+/** 실을 편(최신 먼저, 같은 코드는 한 번만)과, 연동 뒤에 올렸는데 싣지 않은 편 — "왜 안 떠?"에 답할 수 있게 까닭을 남긴다 */
+export function selectGuides(media: readonly IgMedia[], skip: readonly string[] = []): { guides: Candidate[]; left: string[] } {
+  // 토큰 권한에 따라 영상 주소가 하나도 안 올 수도 있다 — 그때는 음원으로 가르지 않는다
+  const urls = media.some((m) => m.media_type === 'VIDEO' && m.media_url);
   const seen = new Set<string>();
-  const out: Candidate[] = [];
+  const guides: Candidate[] = [];
+  const left: string[] = [];
   for (const m of media) {
     const ig = codeOf(m);
     const at = isoOf(m.timestamp);
-    if (!ig || !at || seen.has(ig) || !isReel(m)) continue;
-    const caption = m.caption ?? '';
-    const tags = hashtagsOf(caption);
-    if (!tags.includes(MARK) && !PAST.includes(ig)) continue;
-    const { title, hook } = titleOf(caption);
-    if (!title) continue;
+    if (!ig || !at || seen.has(ig) || !isReel(m) || (at < SINCE && !PAST.includes(ig))) continue;
     seen.add(ig);
-    out.push({ ig, title, hook, tags: partsOf(tags), at, thumb: m.thumbnail_url ?? '' });
+    const caption = m.caption ?? '';
+    const { title, hook } = titleOf(caption);
+    const why = skip.includes(ig) ? 'skip' : PAST.includes(ig) && title ? '' : whyNot(caption, title, urls && !m.media_url);
+    if (why) {
+      left.push(`${ig} ${why}`);
+      continue;
+    }
+    const hashtags = hashtagsOf(caption);
+    guides.push({ ig, title, hook, tags: partsOf(hashtags), keys: keysOf(hashtags), at, thumb: m.thumbnail_url ?? '' });
   }
-  return out.sort((a, b) => b.at.localeCompare(a.at)).slice(0, MAX_GUIDES);
+  return { guides: guides.sort((a, b) => b.at.localeCompare(a.at)), left };
 }
 
-/** from 은 맨 마지막에 읽은 게시물의 시각이다. 가장 이른 시각으로 잡으면, 옛 게시물을 위에 고정해 둔 것만으로 안 읽은 기간까지 읽은 셈이 된다 */
-export function postsOf(media: readonly IgMedia[]): Feed['posts'] {
+/**
+ * from 은 맨 마지막에 읽은 게시물의 시각이다. 가장 이른 시각으로 잡으면, 옛 게시물을 위에 고정해 둔 것만으로 안 읽은 기간까지 읽은 셈이 된다.
+ * skip 한 편은 여기서도 뺀다 — 앱에 묶인 편도 지워진 게시물처럼 앱에서 빠진다.
+ */
+export function postsOf(media: readonly IgMedia[], skip: readonly string[] = []): Feed['posts'] {
   const times = media.map((m) => isoOf(m.timestamp)).filter(Boolean);
-  return { from: times[times.length - 1] ?? '', codes: media.filter((m) => m.media_type === 'VIDEO').map(codeOf).filter(Boolean) };
+  const codes = media.filter((m) => m.media_type === 'VIDEO').map(codeOf).filter((c) => c && !skip.includes(c));
+  return { from: times[times.length - 1] ?? '', codes };
 }
 
 // ─── 한 번 돌기 ───────────────────────────────────────────────────────────
@@ -260,11 +312,14 @@ export interface SyncResult {
   guides: number;
   /** 표지를 아직 못 옮겨 다음 번으로 미룬 편 */
   waiting: string[];
+  /** 싣지 않은 편과 까닭 */
+  left: string[];
   /** 이번에 목록에서 빠진 편 */
   removed: string[];
 }
 
-export async function runSync(io: SyncIo): Promise<SyncResult> {
+/** skip = 빼기로 한 편(릴스 코드) */
+export async function runSync(io: SyncIo, skip: readonly string[] = []): Promise<SyncResult> {
   const media = await io.media();
   // 이미 릴스가 올라가 있는 계정이다. 게시물이나 캡션이 하나도 안 오면 권한 · 응답 문제다 — 앱 목록을 비우지 않고 멈춘다
   if (!media.length) throw new Error('게시물이 하나도 오지 않았다 — 목록은 그대로 둔다');
@@ -274,7 +329,8 @@ export async function runSync(io: SyncIo): Promise<SyncResult> {
   const covers = new Map((prev?.items ?? []).map((i) => [i.ig, i.cover]));
   const items: FeedItem[] = [];
   const waiting: string[] = [];
-  for (const { thumb, ...g } of selectGuides(media)) {
+  const { guides, left } = selectGuides(media, skip);
+  for (const { thumb, ...g } of guides) {
     let cover = covers.get(g.ig);
     if (!cover) {
       // 인스타 그림 주소는 만료되므로 그림을 우리 저장소로 한 번 옮긴다. 표지 없이는 싣지 않는다
@@ -290,7 +346,7 @@ export async function runSync(io: SyncIo): Promise<SyncResult> {
     items.push({ ...g, cover });
   }
 
-  const posts = postsOf(media);
+  const posts = postsOf(media, skip);
   const changed = !prev || JSON.stringify([prev.items, prev.posts]) !== JSON.stringify([items, posts]);
   if (changed) await io.writeFeed({ v: 1, updatedAt: io.now().toISOString(), items, posts });
 
@@ -298,5 +354,5 @@ export async function runSync(io: SyncIo): Promise<SyncResult> {
   const live = new Set(items.map((i) => i.ig));
   const removed = [...covers.keys()].filter((code) => !live.has(code));
   for (const code of removed) await io.dropCover(code).catch(() => {});
-  return { changed, posts: media.length, guides: items.length, waiting, removed };
+  return { changed, posts: media.length, guides: items.length, waiting, left, removed };
 }

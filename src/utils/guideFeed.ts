@@ -1,5 +1,5 @@
 /**
- * 오늘의 가이드 자동 연동 — 앱 쪽 규칙(순수 코드): 서버가 저장한 목록을 읽어 앱에 묶인 편과 합친다.
+ * 오늘의 팁 자동 연동 — 앱 쪽 규칙(순수 코드): 서버가 저장한 목록을 읽어 앱에 묶인 편과 합친다.
  * 무엇을 싣는지는 서버가 정한다(functions/src/guideFeed.ts). 내려받기 · 기기 저장은 src/stores/guideFeedStore.ts.
  */
 
@@ -17,6 +17,8 @@ export interface FeedGuide {
   title: string;
   hook: string;
   tags: string[];
+  /** 오늘 종목 이름과 맞출 말 */
+  keys: string[];
   /** 올린 시각(ISO) */
   at: string;
   /** 표지 버전(숫자 글자) */
@@ -33,6 +35,7 @@ export interface GuideFeed {
 }
 
 const isStr = (v: unknown): v is string => typeof v === 'string';
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter(isStr) : []);
 const isDate = (v: unknown): v is string => isStr(v) && Number.isFinite(Date.parse(v));
 
 /** 받은 값이 깨져 있어도 화면이 죽지 않게 — 목록 모양이 아니면 null, 이상한 편은 그 편만 버린다 */
@@ -45,7 +48,7 @@ export function parseGuideFeed(raw: unknown): GuideFeed | null {
     if (!isStr(x.cover) || !/^\d{1,24}$/.test(x.cover) || items.some((i) => i.ig === x.ig)) continue;
     items.push({
       ig: x.ig, title: x.title, hook: isStr(x.hook) ? x.hook : '', at: x.at, cover: x.cover,
-      tags: Array.isArray(x.tags) ? x.tags.filter(isStr) : [],
+      tags: strings(x.tags), keys: strings(x.keys),
     });
   }
   const p = d.posts;

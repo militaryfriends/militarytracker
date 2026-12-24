@@ -1,5 +1,5 @@
 /**
- * 가이드 카드 — 오늘 탭 '오늘의 가이드' · 부위별 운동 정리 상세. 게시한 VO 운동 꿀팁 릴스 한 편(src/data/guides.ts).
+ * 팁 카드 — 홈 '오늘의 팁' · 부위별 운동 정리 상세. 게시한 릴스 한 편(src/data/guides.ts).
  * 표지(9:16)를 왼쪽에 작게, 오른쪽에 제목 · 한 줄 · 길이. 누르면 인스타 릴스가 열린다.
  */
 import { Image, StyleSheet, View } from 'react-native';
@@ -10,7 +10,7 @@ import { PressableScale, PRESS_SCALE } from '../ui';
 import { secLabel, type Guide } from '../data/guides';
 import { t } from '../i18n';
 
-/** kicker: 머리글 — 없으면 '영상 · 길이'(길이를 모르면 비운다). 오늘 운동에 맞춰 골랐으면 '하체 날 추천 · 길이' */
+/** kicker: 머리글 — 홈에서는 '오늘 할 벤치프레스'처럼 고른 까닭(정보형은 빈 글자). 안 주면 '영상 · 길이'(길이를 모르면 비운다) */
 export function GuideCard({ guide, onPress, kicker }: { guide: Guide; onPress: () => void; kicker?: string }) {
   useThemeMode();
   const head = kicker ?? (guide.sec ? t('영상 · {secLabel}', { secLabel: secLabel(guide.sec) }) : '');
