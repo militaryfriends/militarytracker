@@ -237,7 +237,7 @@ interface FoodRowProps {
 const FoodRow = memo(function FoodRow({ it, prefix, inTray, first = 1, title, hint, onOpen, onAdd, onBump, onSet }: FoodRowProps) {
   useThemeMode();
   const id = rowId(it, prefix);
-  const name = title ?? (isStaple(it) ? `${tr(it.n)} ${it.label}` : shownName(it));
+  const name = title ?? (isStaple(it) ? `${tr(it.n)} ${tr(it.label)}` : shownName(it));
   const main = (
     <>
       <Text style={s.itemName}>{name}</Text>
@@ -714,7 +714,7 @@ export default function EatScreen() {
   const none = sections.length === 0 && found.brands.length === 0;
   const foundFoot: ReactNode = (
     <>
-      {none && late.trim() ? <Text style={s.empty}>{short ? t('두 글자 이상 적어 주세요.') : wide.busy ? t('더 큰 음식표에서 찾는 중이에요…') : t('찾는 음식이 없어요. 아래에 숫자를 직접 넣거나, 만들어 두면 다음부터 찾아져요.')}</Text> : null}
+      {none && late.trim() ? <Text style={s.empty}>{short ? t('두 글자 이상 적어 주세요.') : wide.busy ? t('더 큰 음식표에서 찾는 중이에요…') : wide.failed ? t('인터넷에 연결되면 더 많은 음식을 찾을 수 있어요. 지금은 아래에 숫자를 직접 넣어 주세요.') : t('찾는 음식이 없어요. 아래에 숫자를 직접 넣거나, 만들어 두면 다음부터 찾아져요.')}</Text> : null}
       {none && !short && !wide.busy ? makeBtns : null}
       <View style={s.foot}>{customForm}</View>
       {found.menus.length >= FOUND_LIMIT.menus ? <Text style={s.note}>{t('200개까지 보여 드려요. 이름을 더 길게 적으면 좁혀져요.')}</Text> : null}

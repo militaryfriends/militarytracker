@@ -65,3 +65,18 @@ test('글로 적기 — 자주 치는 이름이 0kcal 로 나오지 않는다', 
     assert.ok(textItems(q).every((i) => i.kcal > 0 && !i.miss), q);
   }
 });
+
+test('골라 담기 — 재료의 단위("1공기")도 다른 언어로 나온다', () => {
+  assert.match(readFileSync('app/eat.tsx', 'utf8'), /\$\{tr\(it\.n\)\} \$\{tr\(it\.label\)\}/);
+  const units = [...new Set(Object.values(data.staples).map((r) => String(r[4])))].filter((u) => /[가-힣]/.test(u));
+  for (const l of ['en', 'ja', 'zh']) {
+    const dict = readFileSync(`src/i18n/${l}/ui.json`, 'utf8');
+    const all = [dict, ...['catalog', 'exercises', 'food', 'foods', 'data'].map((f) => { try { return readFileSync(`src/i18n/${l}/${f}.json`, 'utf8'); } catch { return ''; } })].join('');
+    for (const u of units) assert.ok(all.includes(`${JSON.stringify(u)}:`), `${l} ${u}`);
+  }
+});
+
+test('골라 담기 — 연결이 끊겨 못 찾은 것을 "없어요"라고 하지 않는다', () => {
+  const eat = readFileSync('app/eat.tsx', 'utf8');
+  assert.ok(eat.indexOf('wide.failed ? t(') > 0 && eat.indexOf('wide.failed ? t(') < eat.indexOf("t('찾는 음식이 없어요."));
+});
