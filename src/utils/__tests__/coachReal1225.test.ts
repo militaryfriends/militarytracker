@@ -146,7 +146,8 @@ test('오늘 상태 — 앱이 넘긴 것이 코치 답 재료가 된다. 아픈
   const lines = todayText(serverToday(JSON.parse(JSON.stringify(p))), 'workout');
   assert.ok(lines.some((l) => l.startsWith("회원이 '운동 조절' 에서 오늘만 바꾼 종목:")));
   assert.ok(lines.some((l) => l.startsWith('오늘 쓸 수 있는 시간: 30분')));
-  assert.ok(lines.some((l) => l.startsWith('오늘 종목별 휴식:')));
+  assert.ok(lines.some((l) => l.startsWith('종목별 휴식:')));
+  assert.ok(lines.some((l) => l.startsWith('오늘 할 종목')));
   assert.match(buildTurn({ intent: 'workout', injury: false, status: [], focus: null, win: null, data: '', question: 'q', today: lines, healed: ['무릎'] }), /<healed>무릎<\/healed>\n<today>/);
   // 음식 질문에는 주지 않는다
   assert.deepEqual(todayText(serverToday(p), 'diet'), []);
@@ -228,4 +229,12 @@ test('평범한 아픔에는 그대로 뜬다 — 위험 신호를 넓게 잡다
   ] as const) assert.deepEqual(askOf(q)?.pain, [j], q);
   assert.equal(askOf('40분밖에 없어요')?.mins, 40);
   assert.equal(askOf('잠을 거의 못 잤어요')?.light, true);
+});
+
+test('오늘 상태 — 운동을 끝낸 뒤에 물으면 다음 차례라고 넘긴다', () => {
+  const ctx = fitCtx({ env: 'gym', equip: [], level: 2, sex: 'male', height: 175, weight: 75 } as never);
+  const p = coachToday({ ids: IDS, today: { pain: [], light: false, mins: null }, ctx, now: 0, name: (id) => id, done: true });
+  const lines = todayText(serverToday(p), 'workout');
+  assert.ok(lines[0].startsWith('오늘 운동은 이미 끝냈다'));
+  assert.ok(lines.some((l) => l.startsWith('다음 차례 종목')) && !lines.some((l) => l.startsWith('오늘 할 종목')));
 });

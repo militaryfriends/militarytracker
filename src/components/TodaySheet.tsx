@@ -80,7 +80,7 @@ export function TodayTune({ quiet, ...src }: Source & { quiet?: boolean }) {
       <PressableScale haptic="select" hitSlop={8} style={s.tune} onPress={() => setOpen(true)}
         accessibilityRole="button" accessibilityLabel={[t('운동 조절'), on ? words : t('시간 · 아픈 곳 · 컨디션')].join(' · ')}>
         <Ionicons name="options-outline" size={14} color={colors.ink} />
-        <Text noTr style={s.tuneTxt} numberOfLines={3} maxFontSizeMultiplier={1.3}>{words}</Text>
+        <Text noTr loose style={s.tuneTxt} numberOfLines={3} maxFontSizeMultiplier={1.3}>{words}</Text>
       </PressableScale>
       {open ? <TodaySheet {...src} onClose={() => setOpen(false)} /> : null}
     </>

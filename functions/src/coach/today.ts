@@ -9,6 +9,8 @@ const JOINT_KO: Record<string, string> = {
 };
 
 export interface Today {
+  /** 오늘 운동을 이미 끝냈다 — list 는 다음 차례 종목 */
+  done: boolean;
   pain: string[];
   healed: string[];
   light: boolean;
@@ -42,6 +44,7 @@ export function todayOf(raw: unknown): Today | null {
   const sets = int(d.sets, 1, 30);
   const pain = joints(r.pain);
   return {
+    done: r.done === true,
     pain,
     healed: joints(r.healed).filter((j) => !pain.includes(j)),
     light: r.light === true,
@@ -62,16 +65,17 @@ export function todayText(t: Today | null, intent: string): string[] {
   if (!t || (intent !== 'workout' && intent !== 'motivation')) return [];
   const on = t.pain.length || t.light || t.mins != null || t.doing?.have != null || t.swaps.length || t.drops.length;
   return [
+    ...(t.done ? ['오늘 운동은 이미 끝냈다 — 아래 종목은 다음 차례다'] : []),
     ...(t.pain.length ? [`아픈 곳: ${t.pain.join(' · ')} — 앱이 오늘 운동에서 이 부위에 힘이 많이 실리는 종목을 이미 다른 종목으로 바꿨다`] : []),
     ...(t.healed.length ? [`얼마 전까지 아팠다가 나은 곳: ${t.healed.join(' · ')}`] : []),
     ...(t.mins != null ? [`오늘 쓸 수 있는 시간: ${t.mins}분 — 앱이 오늘 운동을 여기에 이미 맞췄다`] : []),
     ...(t.light ? ['컨디션: 가볍게 — 앱이 오늘 세트를 이미 줄였다'] : []),
     ...(t.swaps.length ? [`회원이 '운동 조절' 에서 오늘만 바꾼 종목: ${t.swaps.map((x) => `${x.from} → ${x.to}`).join(' · ')}`] : []),
     ...(t.drops.length ? [`오늘만 뺀 종목: ${t.drops.join(' · ')}`] : []),
-    ...(t.list.length ? [`오늘 할 종목(앱이 오늘에 맞춰 둔 것): ${t.list.join(' · ')}`] : []),
-    ...(t.est != null ? [`오늘 운동 예상 시간: 약 ${t.est}분`] : []),
+    ...(t.list.length ? [`${t.done ? '다음 차례' : '오늘 할'} 종목(앱이 맞춰 둔 것): ${t.list.join(' · ')}`] : []),
+    ...(t.est != null ? [`${t.done ? '다음' : '오늘'} 운동 예상 시간: 약 ${t.est}분`] : []),
     ...(t.doing ? [`지금 운동 중: ${t.doing.name} ${t.doing.set}/${t.doing.sets}세트 끝냄${t.doing.left != null ? `, 남은 운동 약 ${t.doing.left}분` : ''}${t.doing.have == null ? '' : t.doing.have > 0 ? `, 회원이 쓸 수 있는 시간은 ${t.doing.have}분 남음` : ', 회원이 정한 시간은 지남'}`] : []),
-    ...(t.rest.length ? [`오늘 종목별 휴식: ${t.rest.map((x) => `${x.name} ${x.sec}초${x.mine ? '(회원이 맞춘 값)' : ''}`).join(' · ')}`] : []),
+    ...(t.rest.length ? [`종목별 휴식: ${t.rest.map((x) => `${x.name} ${x.sec}초${x.mine ? '(회원이 맞춘 값)' : ''}`).join(' · ')}`] : []),
     ...(on ? [] : ["'운동 조절' 에서 아직 아무것도 고르지 않았다"]),
   ];
 }
