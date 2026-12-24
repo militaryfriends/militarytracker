@@ -138,17 +138,32 @@ export async function buyWaitlistOffer(uid: string, productId: string, tag: stri
   }
 }
 
-/** iOS — App Store 에서 쓴 오퍼 코드는 앱 밖에서 생긴 구매라, 앱으로 돌아오면 RevenueCat 에 다시 올린다 */
+/**
+ * iOS 대기자 혜택 — 전용 상품(WAITLIST_IOS)의 결제창을 연다. 결제 수단 등록 · 확인은 애플이 한다.
+ *  · missing: 상품이 아직 스토어에 없거나 무료 기간이 안 붙어 있다 — 대기자에게 바로 돈을 받지 않게 결제창을 열지 않는다
+ *  · used: 이 App Store 계정이 무료 체험을 이미 썼다(애플은 구독 그룹마다 한 사람에 한 번) — 열면 무료 없이 바로 결제된다
+ */
+export async function buyWaitlistProduct(uid: string, productId: string): Promise<'done' | 'cancelled' | 'missing' | 'used'> {
+  if (Platform.OS !== 'ios') return 'missing';
+  const p = await ensure(uid);
+  const product = (await p.getProducts([productId])).find((x) => x.identifier === productId);
+  if (!product || product.introPrice?.price !== 0) return 'missing';
+  const S = p.INTRO_ELIGIBILITY_STATUS;
+  const st = (await p.checkTrialOrIntroductoryPriceEligibility([productId]).catch(() => null))?.[productId]?.status;
+  if (st === S.INTRO_ELIGIBILITY_STATUS_INELIGIBLE) return 'used';
+  try {
+    await p.purchaseStoreProduct(product);
+    return 'done';
+  } catch (e) {
+    if ((e as { userCancelled?: boolean })?.userCancelled) return 'cancelled';
+    throw e;
+  }
+}
+
+/** 결제는 끝났는데 앱이 꺼져 서버에 못 적었을 때 — RevenueCat 에 다시 올린다 */
 export async function syncStorePurchases(uid: string): Promise<void> {
   const p = await ensure(uid);
   await p.syncPurchasesForResult();
-}
-
-/** iOS — 애플의 코드 입력 시트(코드를 직접 넣는 예비 길) */
-export async function presentRedeemSheet(uid: string): Promise<void> {
-  if (Platform.OS !== 'ios') return;
-  const p = await ensure(uid);
-  await p.presentCodeRedemptionSheet();
 }
 
 export async function restoreStore(uid: string): Promise<void> {
