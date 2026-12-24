@@ -18,9 +18,10 @@ export function GuideCard({ guide, onPress, kicker }: { guide: Guide; onPress: (
   const long = guide.title.length > 20;
   // 자동으로 들어온 편(길이가 없다)의 글은 캡션 그대로다 — 사전을 거치면 쉼표 앞뒤로 한쪽만 바뀌어 두 언어가 섞인다
   const raw = !guide.sec;
+  const open = t('인스타그램에서 열기');
   const name = guide.sec
     ? t('{title}, {secLabel} 영상, 인스타그램에서 열기', { title: guide.title, secLabel: secLabel(guide.sec) })
-    : `${guide.title}, ${t('인스타그램에서 열기')}`;
+    : `${guide.title}, ${open}`;
   return (
     <PressableScale scaleTo={PRESS_SCALE.card} style={s.card} onPress={onPress} accessibilityRole="link"
       accessibilityLabel={kicker ? `${kicker}, ${name}` : name}>
