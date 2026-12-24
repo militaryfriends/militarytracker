@@ -3,6 +3,7 @@
  *  · 글로 적은 것, 사진에서 읽은 것, 이미 기록한 것을 고칠 때 모두 이 시트를 쓴다.
  *  · 끼니(아침 · 점심 · 저녁 · 간식)를 고르고, 음식마다 이름 · 양 · 칼로리를 고친다. 이름을 고치면 서버 표로 다시 계산한다(AI 없음).
  *  · 칼로리 칸은 직접 고칠 수 있다 — 표에 없는 음식이나 집밥처럼 그램을 맞추기 어려운 음식은 어림한 칼로리만 넣어도 된다.
+ *  · 단백질 · 양도 직접 적는다(12/24 테스터: "칼로리만 입력이 되잖아", "그램수도 입력해서 넣을 수 있게") — 양의 ± 는 그대로.
  * 숫자는 모두 '추정'이다.
  */
 import { useEffect, useState } from 'react';
@@ -67,6 +68,19 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete }: {
   function setKcal(i: number, text: string) {
     const v = Math.max(0, Math.min(9999, Math.round(Number(text.replace(/[^\d.]/g, '')) || 0)));
     setItems((xs) => xs.map((x, j) => (j === i && v !== x.kcal ? { ...withoutNut(x), kcal: v, k1: x.q > 0 ? v / x.q : 0, approx: true } : x)));
+  }
+
+  /** 단백질을 직접 고친다 — 칼로리와 같은 규칙(그 값이 기준, 단위 1 당 값도 다시 잡고, 표의 나머지 성분은 뗀다) */
+  function setProtein(i: number, text: string) {
+    const v = Math.max(0, Math.min(999, Math.round(Number(text.replace(/[^\d.]/g, '')) || 0)));
+    setItems((xs) => xs.map((x, j) => (j === i && v !== x.p ? { ...withoutNut(x), p: v, p1: x.q > 0 ? v / x.q : 0, approx: true } : x)));
+  }
+
+  /** 양을 직접 적는다 — 칼로리 · 단백질이 같이 움직인다(setQty). 비우거나 0 이면 원래 값으로 되돌린다 */
+  function setQtyText(i: number, text: string) {
+    const v = Number(text.replace(/[^\d.]/g, ''));
+    if (!Number.isFinite(v) || v <= 0) { setItems((xs) => xs.map((x, j) => (j === i ? { ...x, _k: ++seq } : x))); return; }
+    setQty(i, Math.min(9999, v));
   }
 
   /** 이름을 고치면 표로 다시 계산(AI 없음) */
@@ -136,7 +150,20 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete }: {
                       accessibilityRole="button" accessibilityLabel={t('양 줄이기')}>
                       <Ionicons name="remove" size={16} color={colors.ink} />
                     </PressableScale>
-                    <Text style={s.qty}>{fmtQ(it.q)}{tr(it.u)}</Text>
+                    <View style={s.qtyBox}>
+                      <TextInput
+                        key={`${it._k}:q:${it.q}`}
+                        defaultValue={fmtQ(it.q)}
+                        onEndEditing={(e) => setQtyText(i, e.nativeEvent.text)}
+                        onBlur={(e) => { if (Platform.OS === 'web') setQtyText(i, (e.target as unknown as { value?: string }).value ?? ''); }}
+                        keyboardType={isMass(it.u) ? 'number-pad' : 'decimal-pad'}
+                        selectTextOnFocus
+                        maxLength={isMass(it.u) ? 4 : 5}
+                        style={s.qtyIn}
+                        accessibilityLabel={t('양')}
+                      />
+                      <Text style={s.kcalUnit}>{tr(it.u)}</Text>
+                    </View>
                     <PressableScale haptic="select" hitSlop={6} style={s.stepBtn} onPress={() => setQty(i, it.q + stepOf(it))}
                       accessibilityRole="button" accessibilityLabel={t('양 늘리기')}>
                       <Ionicons name="add" size={16} color={colors.ink} />
@@ -160,13 +187,29 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete }: {
                     </View>
                   )}
                 </View>
-                <Text style={s.sub}>
-                  {it.kcal === 0 && it.n
-                    ? t('식품표에 없는 음식이에요. 칼로리를 직접 넣어 주세요.')
-                    : it.sure === 'low' && !it.approx
-                    ? t('단백질 {p}g · 양은 어림한 기본값이에요. 먹은 만큼 고쳐 주세요.', { p: it.p })
-                    : t('단백질 {p}g', { p: it.p })}
-                </Text>
+                {/* 단백질 — 칼로리 칸 아래 같은 너비로. 표에 없는 음식도 여기서 적는다(12/24) */}
+                <View style={s.pRow}>
+                  <Text style={s.pLabel}>단백질</Text>
+                  <View style={s.kcalBox}>
+                    <TextInput
+                      key={`${it._k}:p:${it.p}`}
+                      defaultValue={String(it.p)}
+                      onEndEditing={(e) => setProtein(i, e.nativeEvent.text)}
+                      onBlur={(e) => { if (Platform.OS === 'web') setProtein(i, (e.target as unknown as { value?: string }).value ?? ''); }}
+                      keyboardType="number-pad"
+                      selectTextOnFocus
+                      maxLength={3}
+                      style={s.kcalIn}
+                      accessibilityLabel={t('단백질')}
+                    />
+                    <Text style={s.kcalUnit}>g</Text>
+                  </View>
+                </View>
+                {it.kcal === 0 && it.n ? (
+                  <Text style={s.sub}>식품표에 없는 음식이에요. 칼로리와 단백질을 직접 넣어 주세요.</Text>
+                ) : it.sure === 'low' && !it.approx ? (
+                  <Text style={s.sub}>양은 어림한 기본값이에요. 먹은 만큼 고쳐 주세요.</Text>
+                ) : null}
               </View>
             ))}
 
@@ -224,9 +267,13 @@ const s = themed(() => StyleSheet.create({
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   name: { flex: 1, fontSize: 15, fontWeight: '700', color: colors.ink, paddingVertical: 4 },
   rowBottom: { flexDirection: 'row', alignItems: 'center', marginTop: 8 },
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   stepBtn: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line },
-  qty: { minWidth: 58, textAlign: 'center', fontSize: 14, fontWeight: '700', color: colors.ink },
+  // 양 — 직접 적는 칸(12/24). 320 폭에서도 ± 와 칼로리 칸이 한 줄에 들어가게 좁게
+  qtyBox: { minWidth: 62, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2, borderWidth: 1, borderColor: colors.line2, borderRadius: 12, paddingHorizontal: 8, minHeight: 36, backgroundColor: colors.panel2 },
+  qtyIn: { minWidth: 28, fontSize: 14, fontWeight: '700', color: colors.ink, textAlign: 'right', paddingVertical: 4, paddingHorizontal: 0 },
+  pRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8, marginTop: 6 },
+  pLabel: { fontSize: 12, color: colors.muted },
   kcalBox: { width: 112, flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderColor: colors.line2, borderRadius: 12, paddingHorizontal: 10, minHeight: 36, backgroundColor: colors.panel2 },
   kcalIn: { flex: 1, minWidth: 0, fontSize: 15, fontWeight: '700', color: colors.ink, textAlign: 'right', paddingVertical: 4 },
   kcalUnit: { fontSize: 12, color: colors.muted },
