@@ -96,10 +96,10 @@ export function BioGate() {
           onPress: async () => {
             try {
               await enableBioLogin();
-              showAlert('켰어요', tx('다음 로그인부터 {n}{v} 쓸 수 있어요. 설정에서 언제든 끌 수 있습니다.', { n, v: eulReulOf(n) }));
+              showAlert('켰어요', tx('다음 로그인부터 {n}{v} 쓸 수 있어요. 내 몸 › 설정에서 언제든 끌 수 있습니다.', { n, v: eulReulOf(n) }));
             } catch (e) {
               if (e instanceof BioError && e.code === 'cancel') { offerLater(); return; }
-              showAlert('켜지 못했어요', e instanceof BioError ? e.message : '잠시 후 설정에서 다시 해 주세요.');
+              showAlert('켜지 못했어요', e instanceof BioError ? e.message : '잠시 후 내 몸 › 설정에서 다시 해 주세요.');
             }
           },
         },

@@ -184,7 +184,7 @@ export async function bioLogin(): Promise<void> {
   if (!secret) {
     await ss.deleteItemAsync(K_SECRET).catch(() => {});
     await AsyncStorage.removeItem(K_OWNER);
-    throw new BioError('changed', '기기의 얼굴 · 지문 정보가 바뀌어 생체 로그인이 꺼졌어요. 비밀번호로 로그인한 뒤 설정에서 다시 켜 주세요.');
+    throw new BioError('changed', '기기의 얼굴 · 지문 정보가 바뀌어 생체 로그인이 꺼졌어요. 비밀번호로 로그인한 뒤 내 몸 › 설정에서 다시 켜 주세요.');
   }
   let token: unknown;
   try {
@@ -194,7 +194,7 @@ export async function bioLogin(): Promise<void> {
     if (m.includes('BIO_INVALID')) {
       await ss.deleteItemAsync(K_SECRET).catch(() => {});
       await AsyncStorage.removeItem(K_OWNER);
-      throw new BioError('changed', '이 기기의 생체 로그인 등록이 지워졌어요. 비밀번호로 로그인한 뒤 설정에서 다시 켜 주세요.');
+      throw new BioError('changed', '이 기기의 생체 로그인 등록이 지워졌어요. 비밀번호로 로그인한 뒤 내 몸 › 설정에서 다시 켜 주세요.');
     }
     throw m.includes('BIO_SERVER') ? new BioError('server', '서버 준비가 덜 됐어요. 비밀번호로 로그인해 주세요.') : new BioError('network', '연결을 확인하고 다시 해 주세요.');
   }

@@ -163,7 +163,7 @@ export default function ProjectsScreen() {
   // "아니에요, 괜찮아요 운동 자세만 볼래요" — 시작 버튼 바로 아래라 잘못 눌리기 쉬워 한 번 확인한다(10/31 피드백 7-5)
   function askDecline() {
     if (busy) return;
-    showAlert('프로젝트 없이 둘러볼까요?', '계산 결과는 저장돼요. 홈의 "내 변화 프로젝트" 카드에서 언제든 다시 고를 수 있어요.', [
+    showAlert('프로젝트 없이 둘러볼까요?', '계산 결과는 저장돼요. 오늘 탭의 "내 변화 프로젝트" 카드에서 언제든 다시 고를 수 있어요.', [
       { text: '돌아가기', style: 'cancel' },
       { text: '자세만 볼게요', onPress: () => { void decline(); } },
     ]);

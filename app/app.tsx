@@ -87,7 +87,7 @@ export default function AppLinkScreen() {
                 <Text style={s.copyTxt}>{copied ? '복사했어요' : '코드 복사'}</Text>
               </PressableScale>
             ) : null}
-            <Text style={s.steps}>1. 아래에서 앱을 받아 가입해요{'\n'}2. 홈의 '초대 코드가 있나요?'를 눌러요{'\n'}3. 이 코드를 붙여 넣으면 맥스 3개월이 바로 시작돼요</Text>
+            <Text style={s.steps}>1. 아래에서 앱을 받아 가입해요{'\n'}2. 오늘 탭의 '초대 코드가 있나요?'를 눌러요{'\n'}3. 이 코드를 붙여 넣으면 맥스 3개월이 바로 시작돼요</Text>
           </View>
         ) : null}
 

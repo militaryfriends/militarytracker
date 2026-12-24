@@ -212,7 +212,7 @@ export default function MyScreen() {
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView ref={scrollRef} style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        <ScreenTip k="my" text="3D 몸은 손가락으로 돌려 볼 수 있어요. 내 몸과 다르면 '맞추기'에서 고쳐요." />
+        <ScreenTip k="my" text="3D 몸이 내 몸과 다르면 아래 '내 몸 맞추기'를 눌러 고쳐요." />
         <RemeasureNote />
         <MyBodyCard onWeigh={goWeigh} />
 
