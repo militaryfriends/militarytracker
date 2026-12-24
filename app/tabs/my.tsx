@@ -1,6 +1,6 @@
 import { avatar3DError, avatar3DTiming } from '../../src/components/body/avatar3d/Avatar3D';
 import { ScreenTip } from '../../src/components/ScreenTip';
-import { guideSpot, useGuideScroll } from '../../src/stores/guideStore';
+import { useGuideScroll, useGuideSpots } from '../../src/stores/guideStore';
 import { videoTiming } from '../../src/components/ExerciseMedia';
 import { RemeasureNote } from '../../src/components/body/RemeasureNote';
 import { useEffect, useRef, useState } from 'react';
@@ -49,6 +49,7 @@ export default function MyScreen() {
   // MY 맨 위 '체중 기록' 버튼 → 아래 체중 칸으로
   const scrollRef = useRef<ScrollViewInstance>(null);
   useGuideScroll('my', scrollRef);
+  const guideSpot = useGuideSpots();
   const weightY = useRef(0);
   const weightRef = useRef<TextInputInstance>(null);
   const goWeigh = () => {
@@ -238,7 +239,7 @@ export default function MyScreen() {
           </PressableScale>
           <PressableScale style={s.menuBtn} onPress={() => router.push('/history/records')}>
             <Text style={s.menuTitle}>개인 기록</Text>
-            <Text style={s.menuSub}>종목별 최고 중량</Text>
+            <Text style={s.menuSub}>종목별 최고</Text>
           </PressableScale>
           <PressableScale style={s.menuBtn} onPress={() => router.push('/profile/edit')}>
             <Text style={s.menuTitle}>내 정보</Text>
@@ -265,7 +266,8 @@ export default function MyScreen() {
                       <View style={s.barTrack}>
                         <View style={[s.barFill, { height: `${heightPct}%` }, isTop && s.barFillHi]} />
                       </View>
-                      <Text style={s.barLabel}>{PART_LABEL[p]}</Text>
+                      {/* 앱에서는 좁은 칸의 'Shoulders'가 한 글자씩 꺾인다 — 한 줄로 줄여 넣는다 */}
+                      <Text style={s.barLabel} {...(Platform.OS === 'web' ? null : { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.6 })}>{PART_LABEL[p]}</Text>
                     </View>
                   );
                 })}
@@ -407,7 +409,7 @@ const s = themed(() => StyleSheet.create({
   summaryRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
   menuRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
   menuBtn: {
-    flex: 1, backgroundColor: colors.panel, borderRadius: 14, padding: 14,
+    flex: 1, backgroundColor: colors.panel, borderRadius: 14, paddingVertical: 14, paddingHorizontal: 11,
     borderWidth: 1, borderColor: colors.line,
   },
   menuTitle: { fontSize: 14, fontWeight: '700', color: colors.ink },
@@ -430,7 +432,8 @@ const s = themed(() => StyleSheet.create({
   },
   emptyTxt: { color: colors.muted, fontSize: 13, lineHeight: 20 },
 
-  barsRow: { flexDirection: 'row', gap: 6, height: 104, alignItems: 'flex-end', marginBottom: 14 },
+  // 높이를 104 로 못 박았더니 숫자 두 줄이 카드 위로 삐져나왔다(12/25) — 내용만큼 자란다
+  barsRow: { flexDirection: 'row', gap: 6, alignItems: 'flex-end', marginBottom: 14 },
   barCol: { flex: 1, alignItems: 'center' },
   barValTxt: { fontSize: 10, color: colors.muted, marginBottom: 3 },
   barDelta: { fontSize: 9, color: colors.muted, marginBottom: 2, fontVariant: ['tabular-nums'] },
@@ -438,7 +441,7 @@ const s = themed(() => StyleSheet.create({
   barFill: { width: '100%', backgroundColor: colors.panel3, borderRadius: 4 },
   barFillHi: { backgroundColor: colors.mid },
   barLabel: { fontSize: 10, color: colors.muted, marginTop: 5, textAlign: 'center' },
-  weakRow: { borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 12 },
+  weakRow: { borderTopWidth: 1, borderTopColor: colors.line, marginTop: 12, paddingTop: 12 },
   weakTxt: { fontSize: 12.5, color: colors.mid, lineHeight: 18 },
   weakPart: { color: colors.ink, fontWeight: '700' },
   subMeta: { fontSize: 11, color: colors.muted, marginTop: 10 },
@@ -470,7 +473,7 @@ const s = themed(() => StyleSheet.create({
   },
   trendBtnTxt: { fontSize: 11, color: colors.ink, fontWeight: '700' },
   weightInput: {
-    flex: 1, backgroundColor: colors.panel2,
+    flex: 1, minWidth: 0, backgroundColor: colors.panel2,
     borderWidth: 1, borderColor: colors.line2,
     borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11,
     fontSize: 14, color: colors.ink,

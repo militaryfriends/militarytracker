@@ -7,7 +7,7 @@
  * 안드로이드는 edge-to-edge 라 창이 줄지 않아, 키보드 높이만큼 직접 띄운다(useKeyboardInset).
  */
 import { ScreenTip } from '../../src/components/ScreenTip';
-import { guideSpot } from '../../src/stores/guideStore';
+import { useGuideSpots } from '../../src/stores/guideStore';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, TextInput, StyleSheet, FlatList,
@@ -57,6 +57,7 @@ const TOP_SLOP = { top: 15, bottom: 15, left: 8, right: 8 };
 
 export default function CoachScreen() {
   const mode = useThemeMode();
+  const guideSpot = useGuideSpots();
   const router = useRouter();
   const tabSpace = useTabSpace();
   const kbOpen = useKeyboardOpen();
@@ -537,5 +538,5 @@ const s = themed(() => StyleSheet.create({
   // 글자가 없을 때는 회색 — 흰 버튼은 보낼 게 있을 때만
   sendOff: { backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line2 },
   sendTxt: { color: colors.onRed, fontSize: 20, fontWeight: '700' },
-  notice: { fontSize: 11, color: colors.muted, textAlign: 'center', paddingVertical: 8 },
+  notice: { fontSize: 11, color: colors.muted, textAlign: 'center', paddingVertical: 8, paddingHorizontal: 20 },
 }));

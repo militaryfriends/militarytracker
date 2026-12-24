@@ -16,7 +16,7 @@ import { colors, themed, useThemeMode } from '../../theme';
 import { PressableScale, PRESS_SCALE, haptic } from '../../ui';
 import { showAlert } from '../../utils/alert';
 import { useAppStore } from '../../stores/appStore';
-import { guideSpot } from '../../stores/guideStore';
+import { useGuideSpots } from '../../stores/guideStore';
 import {
   MEAL_SLOTS, lookupTextResult, mealClock, mealOfNow, saveMeal, splitFoods, updateMeal,
 } from '../../services/mealService';
@@ -48,6 +48,7 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse }: {
   canReuse?: boolean;
 }) {
   useThemeMode();
+  const guideSpot = useGuideSpots();
   const router = useRouter();
   const meals = useAppStore((s) => s.meals);
   const addMeal = useAppStore((s) => s.addMeal);

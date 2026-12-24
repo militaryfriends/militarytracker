@@ -14,7 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, themed, useThemeMode } from '../../theme';
 import { PressableScale } from '../../ui';
 import { useAppStore } from '../../stores/appStore';
-import { guideSpot } from '../../stores/guideStore';
+import { useGuideSpots } from '../../stores/guideStore';
 import { useEntitlement } from '../../hooks/useEntitlement';
 import { cellWithHysteresis, updateComp, type Accuracy } from '../../utils/bodyComp';
 import { lastKnownWeight, weighedThisWeek } from '../../utils/body';
@@ -49,6 +49,7 @@ function useMorphLoop(on: boolean, n: number): number {
 
 export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
   useThemeMode();
+  const guideSpot = useGuideSpots();
   const router = useRouter();
   const { width } = useScreenSize();
   const analysis = useAppStore((st) => st.analysis);
