@@ -11,11 +11,13 @@
  * 순수 함수만 둔다(React Native 를 import 하지 않는다) — npm test 로 돈다.
  */
 import type { MealEntryItem } from '../types';
-import { nutFields } from './mealNut';
+import { nutFields, type MealNut, type NutKey } from './mealNut';
 
 // ─── 데이터 모양 ─────────────────────────────────────────────────────────────
 /** [이름, kcal, 단백질(g, 모르면 null), 양(g · ml), 종류, 깃발] */
-export type RawItem = [string, number, number | null, number, string, string?];
+/** 7번째 칸(12/24): 그 줄 기준량의 [탄수화물, 지방, 당류, 포화지방, 나트륨, 탄 · 지 어림(1)] — 없는 값은 null. scripts/food-db/eatguide/extend.py */
+export type RawNut = [number | null, number | null, number | null, number | null, number | null, number];
+export type RawItem = [string, number, number | null, number, string, string?, RawNut?];
 /** [이름, kcal, 단백질, 양(g · ml), 양 표기, 묶음, 깃발] */
 export type RawStaple = [string, number, number, number, string, string, string?];
 export type RawSet = [string, 'm' | 'l', [string, number, number?][]];
@@ -47,11 +49,33 @@ export interface EatItem {
   ml: boolean;
   /** 공식 표 브랜드인데 이 줄만 식약처 DB 에서 온 것 */
   mfds: boolean;
+  /** 이 줄 기준량(kcal 과 같은 기준)의 나머지 성분 — 자료에 있는 것만 */
+  x?: MealNut;
+  /** x 중 열량에서 어림한 성분 */
+  xe?: NutKey[];
+}
+
+const RAW_NUT: NutKey[] = ['c', 'f', 'su', 'sf', 'na'];
+function rawNut(n: RawNut | undefined): { x?: MealNut; xe?: NutKey[] } {
+  if (!n) return {};
+  const x: MealNut = {};
+  RAW_NUT.forEach((k, i) => { const v = n[i]; if (typeof v === 'number' && v >= 0) x[k] = v; });
+  if (!Object.keys(x).length) return {};
+  const xe = n[5] ? (['c', 'f'] as NutKey[]).filter((k) => x[k] != null) : [];
+  return { x, ...(xe.length ? { xe } : {}) };
+}
+
+/** 기준량 값 → 기록 단위 1 당 값(mul 배) — 유효 숫자 4자리 */
+function scaleNut(it: Pick<EatItem, 'x' | 'xe'>, mul: number): { x?: MealNut; xe?: NutKey[] } {
+  if (!it.x || !(mul > 0)) return {};
+  const x: MealNut = {};
+  for (const [k, v] of Object.entries(it.x) as [NutKey, number][]) x[k] = Number((v * mul).toPrecision(4));
+  return { x, ...(it.xe?.length ? { xe: it.xe } : {}) };
 }
 
 export const toItem = (r: RawItem): EatItem => {
   const f = r[5] ?? '';
-  return { n: r[0], kcal: r[1], p: r[2], g: r[3], k: r[4], per100: f.includes('h'), whole: f.includes('w'), ml: f.includes('l'), mfds: f.includes('g') };
+  return { n: r[0], kcal: r[1], p: r[2], g: r[3], k: r[4], per100: f.includes('h'), whole: f.includes('w'), ml: f.includes('l'), mfds: f.includes('g'), ...rawNut(r[6]) };
 };
 
 // ─── 이번 끼니 기준 ───────────────────────────────────────────────────────────
@@ -479,10 +503,10 @@ export function toMealItems(parts: Part[], prefix = ''): MealEntryItem[] {
       const grams = Math.max(1, Math.round(it.g * q));
       const k1 = it.kcal / it.g;
       const p1 = p / it.g;
-      out.push({ n: name, q: grams, u: it.ml ? 'ml' : 'g', kcal: Math.round(grams * k1), p: Math.round(grams * p1), k1: r3(k1), p1: r3(p1), sure: 'high' });
+      out.push({ n: name, q: grams, u: it.ml ? 'ml' : 'g', kcal: Math.round(grams * k1), p: Math.round(grams * p1), k1: r3(k1), p1: r3(p1), sure: 'high', ...scaleNut(it, 1 / it.g) });
     } else {
       const qq = Math.max(0.5, Math.round(q * 2) / 2);
-      out.push({ n: name, q: qq, u: '개', kcal: Math.round(it.kcal * qq), p: Math.round(p * qq), k1: it.kcal, p1: r3(p), sure: 'high' });
+      out.push({ n: name, q: qq, u: '개', kcal: Math.round(it.kcal * qq), p: Math.round(p * qq), k1: it.kcal, p1: r3(p), sure: 'high', ...scaleNut(it, 1) });
     }
   }
   return out;

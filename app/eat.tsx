@@ -322,7 +322,10 @@ export default function EatScreen() {
     const xs = data.brands.filter((b) => cat === 'all' || b.c === cat);
     return searchItems(xs, q, 200);
   }, [data, cat, q]);
-  const menu = brand ? searchItems(brand.items.filter((it) => (q ? true : kindOf(it.k) === kind)), q, 120) : [];
+  const menuPool = brand ? brand.items.filter((it) => (q ? true : kindOf(it.k) === kind)) : [];
+  const menu = searchItems(menuPool, q, 120);
+  // 메뉴가 많은 브랜드(12/24 — 120개로 자르던 것을 풀었다): 목록은 120개까지, 나머지는 이름으로 찾는다
+  const menuMore = Math.max(0, searchItems(menuPool, q, 100000).length - menu.length);
   const kinds = brand ? KINDS.filter(([k]) => brand.items.some((it) => kindOf(it.k) === k)) : [];
 
   const row = (it: EatItem, key: string, prefix: string, qty = 1, hint?: string, title?: string) => (
@@ -570,6 +573,7 @@ export default function EatScreen() {
               </ScrollView>
             )}
             {menu.map((it, i) => row(it, `m${i}`, brand.n))}
+            {menuMore > 0 ? <Text style={s.fact}>{t('{n}개 더 있어요 — 위 칸에 메뉴 이름을 적어 찾아 보세요.', { n: menuMore })}</Text> : null}
             {menu.length === 0 ? <Text style={s.empty}>{t('찾는 메뉴가 없어요.')}</Text> : null}
             <Text style={s.note}>
               {brand.s === 'o'
