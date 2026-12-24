@@ -234,7 +234,8 @@ export default function DietScreen() {
       <ScrollView style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.mid} />}>
         {/* 하루 목표 — 고리 하나로(12/23). 계산식 · 계산 기준은 '계산 근거'를 눌러 펼친다 */}
-        <GoalCard st={st} eaten={eaten} eatenP={eatenP} nut={dayNut} logged={dayMeals.length > 0} dayLabel={date === today ? t('오늘') : fmtDateKo(date)}>
+        <GoalCard st={st} eaten={eaten} eatenP={eatenP} nut={dayNut} logged={dayMeals.length > 0} dayLabel={date === today ? t('오늘') : fmtDateKo(date)}
+          onDetail={() => router.push(`/nutrition?d=${date}` as never)}>
           <Text style={s.tdeeTxt}>{t('유지 칼로리(TDEE) 약 {n}kcal · Mifflin-St Jeor × 활동계수 {activityFactor}(주 {days}일) · BMI {bmi} ({bodyType})', { n: Number(st.tdee).toLocaleString('ko-KR'), activityFactor: st.activityFactor, days: profile.days, bmi: st.bmi, bodyType: st.bodyType })}</Text>
           <PressableScale scaleTo={PRESS_SCALE.card} style={s.basisCard} onPress={() => router.push('/profile/edit')}>
             <View style={{ flex: 1 }}>

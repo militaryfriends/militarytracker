@@ -16,12 +16,15 @@ gen_brands.py 는 브랜드 공식 표(맥도날드 · 버거킹 …) 파일이 
     없는 줄은 보태고, 표에 없는 기존 줄은 둔다. 공식 표에 탄수화물 · 지방이 없으면 같은 종류 비율로 어림한다(어림 1).
  5. estimate/<브랜드>.json — 공개하지 않는 값의 추정. mode kcal 은 열량만 공개한 브랜드(est_similar.py, 어림 2), mode menu 는 아무것도
     공개하지 않은 브랜드(est_menu.py, 어림 3 · 브랜드 s = 'e'). 공개된 값이 있는 브랜드에는 mode menu 를 쓰지 못한다.
+ 6. 무기질 · 비타민: 브랜드 줄에는 종류 번호(8번째 칸), 식당 메뉴 · 재료에는 20가지 성분을 붙인다(micro.py). 재료 이름을 바꾸면
+    staple_nut.js 를 먼저 다시 돌린다.
 """
 import csv, io, json, os, re, sys, collections
 
 SRC_DIR, REPO = sys.argv[1], sys.argv[2]
 EXTRA = sys.argv[3] if len(sys.argv) > 3 else None
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))
 import nut_sidecar as NS
 
@@ -362,6 +365,10 @@ if os.path.isdir(EST_DIR) and os.path.exists(PROC_CSV):
         b.clear()
         b.update({'n': cfg['n'], 'c': cfg['c'], 's': 'e', 'r': cfg['read'], 'i': est_menu.rows(cfg, refs)})
         stat['열량까지 추정한 브랜드'] += 1; stat['열량까지 추정한 메뉴'] += len(b['i'])
+
+# ─── 무기질 · 비타민(12/25 · micro.py) ───────────────────────────────────────
+import micro
+micro.attach(guide, F, SRC_DIR, by_brand, norm, clean_name, stat)
 
 import time
 guide['v'] = time.strftime('%Y-%m-%d')
