@@ -135,6 +135,16 @@ export const MAX_PRODUCT = 'mt_max_monthly';
 export const MAX_PRODUCTS: readonly string[] = ['mt_max_monthly', 'mt_max_yearly'];
 /** 'mt_max_yearly' · 'mt_max_monthly:p1m'(Play 기본 요금제) 모두 맥스 */
 export const isMaxProduct = (id?: string | null): boolean => !!id && MAX_PRODUCTS.includes(id.split(':')[0]);
+export const isYearlyProduct = (id?: string | null): boolean => !!id && YEARLY_PRODUCTS.some((p) => p.id === id.split(':')[0]);
+/**
+ * 구글에서 요금제를 올릴 때 돈을 계산하는 방식.
+ *  · 보통은 결제일을 그대로 두고 남은 기간의 차액만 낸다
+ *  · 1년 구독 → 월 구독은 새 가격(한 달 치)만 내고 남은 값은 날짜로 이어진다. 결제일을 그대로 두면 1년치에 가까운
+ *    차액이 한 번에 나가 버튼에 적힌 월 가격과 달라진다
+ * https://developer.android.com/google/play/billing/subscriptions
+ */
+export const playChangeMode = (from: string, to: string): 'CHARGE_PRORATED_PRICE' | 'CHARGE_FULL_PRICE' =>
+  (isYearlyProduct(from) && !isYearlyProduct(to) ? 'CHARGE_FULL_PRICE' : 'CHARGE_PRORATED_PRICE');
 
 /**
  * 앱 안 초대 코드 칸(12/16 지인 배포) — 지인에게 카톡으로 보낸 코드(서버 promoCodes, 맥스 3개월)를 앱에서 넣는다.
@@ -153,8 +163,12 @@ export const EAT_GUIDE_LOG_FEATURE: Feature | null = null;
 /** 지인 초대 코드 — 링크 페이지(/app?code=…)와 안내 문구에 쓴다. 서버 promoCodes/{코드} 가 실제 혜택을 정한다 */
 export const FRIEND_CODE = 'MTFRIENDS';
 
-/** 무료 체험 일수. 0 이면 체험 없음 */
-export const TRIAL_DAYS = 7;
+/**
+ * 무료 체험 일수(12/25 대표: 대기자가 아닌 사람도 14일, 결제 수단 등록 뒤). 0 이면 체험 없음.
+ * 실제 기간은 스토어 설정이 정한다 — App Store mt_pro_monthly 도입 혜택 2주 · Play 체험 혜택 14일. 바꿀 때 셋을 같이 바꾼다.
+ * 구독 화면은 스토어가 준 값(storeTrial)을 쓰고, 이 숫자는 스토어 값을 받기 전 화면(프로젝트 시작)에 쓴다.
+ */
+export const TRIAL_DAYS = 14;
 
 /**
  * 카드 없는 서버 체험(웹 · 결제 키 전) — 2026-11-28 대표 결정으로 닫았다: 무료 기간도 결제 수단을 등록해야 시작한다.

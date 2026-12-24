@@ -24,7 +24,7 @@ const ENT_PRO = 'pro';
 const ENT_MAX = 'max';
 const DAY = 86_400_000;
 /**
- * 구글은 갱신 순간 새 기간을 몇 분 ~ 몇 시간 늦게 알려 준다. 자동 갱신이 켜진 채 막 지났으면 '확인 중'으로 두고 만료로 적지 않는다.
+ * 구글은 갱신 순간 새 기간을 몇 분 ~ 몇 시간 늦게 알려 준다. 자동 갱신이 켜진 채 막 지났으면 '확인 중'으로 보고 만료로 적지 않는다.
  * https://www.revenuecat.com/docs/customers/google-play-renewal-extensions
  */
 const PLAY_RENEW_GAP_MS = 6 * 3_600_000;
@@ -89,14 +89,13 @@ export function nextStoreSub(cur: Subscription, s: RcSubscriber, now = Date.now(
   const isMax = ent === s.entitlements?.[ENT_MAX] || isMaxProduct(product);
   const rs = s.subscriptions?.[product] ?? {};
   const expires = endOf(ent, rs);
-  const live = !expires || ms(expires) > now;
-  if (!live) {
-    // 끝난 스토어 구독보다 다른 경로(코드 · 대기자)로 받은 것이 있으면 그쪽을 둔다
-    if (!isStoreSub(cur)) return null;
-    const pending = rs.store === 'play_store' && !rs.unsubscribe_detected_at && !rs.billing_issues_detected_at && !rs.refunded_at
-      && now - ms(expires) < PLAY_RENEW_GAP_MS;
-    if (pending) return null;
-  }
+  const past = !!expires && !(ms(expires) > now);
+  // 구글 갱신 순간의 빈틈 — 이어지는 구독으로 적는다(isProSub 이 여유를 준다). 한동안 앱을 안 열어 기록이 낡은 사람도 여기서 맞춰진다
+  const pending = past && rs.store === 'play_store' && !rs.unsubscribe_detected_at && !rs.billing_issues_detected_at && !rs.refunded_at
+    && now - ms(expires) < PLAY_RENEW_GAP_MS;
+  const live = !past || pending;
+  // 끝났거나 아직 확인 중인 스토어 구독보다 다른 경로(코드 · 대기자 · 관리자 지급)로 받은 것이 있으면 그쪽을 둔다
+  if (!isStoreSub(cur) && (!live || (pending && isProSub(cur, now)))) return null;
 
   // 대기자 무료 자격(eligible)은 스토어 구독이 생기면 다 쓴 것 — 대기자 혜택(전용 상품 · 개발자 지정 혜택)으로
   // 무료 기간을 시작했든 일반 구독을 했든, 결제 수단이 등록된 구독이 됐다(waitlist.ts)
@@ -130,6 +129,13 @@ export function nextStoreSub(cur: Subscription, s: RcSubscriber, now = Date.now(
     ...(maxUntil ? { maxUntil } : {}),
   };
 }
+
+/**
+ * 더 나중에 물은 답이 이미 적혀 있나 — 그러면 늦게 온 이 답은 옛 소식이라 쓰지 않는다.
+ * 앱을 켜며 묻는 중에 결제를 마치면 두 물음이 겹치고, 먼저 물은 쪽(아직 구독 없음)이 뒤에 도착할 수 있다.
+ * checkedAt 은 답을 적은 때가 아니라 물은 때다(revenuecat.ts).
+ */
+export const answeredLater = (cur: Subscription, askedAt: string): boolean => ms(cur.checkedAt) > ms(askedAt);
 
 const FIELDS = ['tier', 'status', 'expiresAt', 'source', 'productId', 'trialUsed', 'waitlist', 'waitlistDays', 'waitlistFrom', 'plan', 'maxUntil'] as const;
 /** 저장된 값과 같은가(updatedAt · checkedAt 은 빼고) */

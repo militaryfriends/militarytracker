@@ -20,7 +20,7 @@ import {
 } from '../src/services/billingService';
 import { refreshIdToken, resendVerification } from '../src/services/authService';
 import { auth } from '../src/services/firebase';
-import { SUB_STATUS_LABEL, isProSub, subPhase } from '../src/utils/subscription';
+import { SUB_STATUS_LABEL, fromOtherStore, isProSub, subPhase } from '../src/utils/subscription';
 import { OFFER_LABEL, byInviteCode, codeNeedsCard, listedProductId, waitlistOffer } from '../src/utils/waitlistOffer';
 import type { Subscription } from '../src/types';
 import { useAppStore } from '../src/stores/appStore';
@@ -181,8 +181,10 @@ export default function SubscribeScreen() {
   const patchUser = useAuthStore((s) => s.patchUser);
   const isAdmin = useAuthStore((s) => s.user?.role === 'admin');
   const { sub, pro, max, plan, left } = useEntitlement();
-  // 프리미엄(스토어 구독)에서 맥스로 올리기 — 결제창 · 가격표를 그대로 쓰되 맥스만 고를 수 있다
-  const upgrade = pro && !max && !isAdmin;
+  // 프리미엄(스토어 구독)에서 맥스로 올리기 — 결제창 · 가격표를 그대로 쓰되 맥스만 고를 수 있다.
+  // 다른 스토어에서 산 구독은 여기서 못 올린다(구독이 둘이 되어 돈이 두 번 나간다) — 버튼 대신 까닭을 적는다
+  const elsewhere = fromOtherStore(sub, Platform.OS);
+  const upgrade = pro && !max && !isAdmin && !elsewhere;
   // 결제 SDK 연결 전엔 가격표·구매·복원·코드 입력을 숨긴다 (심사 거절 사유)
   const storeReady = STORE_BILLING_READY && Platform.OS !== 'web';
 
@@ -328,13 +330,13 @@ export default function SubscribeScreen() {
     showAlert('완료', done, [{ text: '확인', onPress: () => router.back() }]);
   }
 
-  async function run(kind: Busy, fn: () => Promise<Subscription | null>, done: string, none?: string) {
+  async function run(kind: Busy, fn: () => Promise<Subscription | null>, done: string | ((next: Subscription) => string), none?: string) {
     if (busy) return;
     setBusy(kind);
     try {
       const next = await fn();
       if (next) {
-        applied(next, done);
+        applied(next, typeof done === 'string' ? done : done(next));
       } else if (none) {
         // 예전엔 복원 실패가 무반응이었다 — 버튼이 눌리지 않았다고 느낀다
         showAlert('안내', none);
@@ -354,7 +356,8 @@ export default function SubscribeScreen() {
       const r = await startWaitlistOffer(target);
       if (!alive.current) return;
       const w = waitlistOffer(target);
-      if (r.kind === 'done') applied(r.sub, t('{wlLabel} 무료 기간이 시작되었습니다.', { wlLabel: w ? OFFER_LABEL[w] : wlLabel }));
+      // 무료라는 말은 스토어가 무료 기간으로 적었을 때만 — 바로 결제됐는데 무료라고 하지 않게
+      if (r.kind === 'done') applied(r.sub, r.sub.status === 'trial' ? t('{wlLabel} 무료 기간이 시작되었습니다.', { wlLabel: w ? OFFER_LABEL[w] : wlLabel }) : '구독이 시작되었습니다.');
       else if (r.kind === 'restored') applied(r.sub, '이미 구독 중인 스토어 계정이라 그 구독을 이 계정으로 불러왔어요.');
       else if (r.kind === 'used') {
         setOfferUsed(true);
@@ -521,7 +524,7 @@ export default function SubscribeScreen() {
               disabled={!!busy || !canPurchase() || !!pickedProduct.unavailable || (upgrade && !isMaxProduct(pickedProduct.id))}
               onPress={() => run('buy',
                 () => purchase(picked, upgrade ? { upgradeFrom: sub.source === 'android' || sub.source === 'ios' ? sub.productId : null } : undefined),
-                upgrade ? '맥스로 바뀌었습니다.' : storeTrial ? t('{storeTrial} 무료 체험이 시작되었습니다.', { storeTrial }) : '구독이 시작되었습니다.')}
+                (next) => (upgrade ? '맥스로 바뀌었습니다.' : storeTrial && next.status === 'trial' ? t('{storeTrial} 무료 체험이 시작되었습니다.', { storeTrial }) : '구독이 시작되었습니다.'))}
               style={{ marginTop: 14 }}
             />
             <Text style={s.trialNote}>
@@ -539,6 +542,10 @@ export default function SubscribeScreen() {
             </Text>
           </>
         )}
+
+        {pro && !max && !isAdmin && elsewhere && storeReady ? (
+          <Text style={s.trialNote}>다른 스토어에서 시작한 구독이에요. 맥스로는 구독을 시작한 휴대폰에서 올리거나, 해지하고 기간이 끝난 뒤 여기서 시작할 수 있어요.</Text>
+        ) : null}
 
         {!pro && trialAvailable && (
           <PressableScale dimDisabled={false}

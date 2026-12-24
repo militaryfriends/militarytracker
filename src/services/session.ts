@@ -36,7 +36,7 @@ import { syncHealthWeights } from './health';
 import { fetchActiveProject, fetchCheckins, fetchLatestAnalysis, saveAnalysis, uploadLocalWeights } from './bodyService';
 import { useAuthStore } from '../stores/authStore';
 import { useAppStore, waitForHydration } from '../stores/appStore';
-import { isProSub, isStoreSub, subOverdue } from '../utils/subscription';
+import { isProSub, recheckEvery } from '../utils/subscription';
 import { OFFER_LABEL, byInviteCode, waitlistOffer } from '../utils/waitlistOffer';
 import { showAlert } from '../utils/alert';
 import { latestServerCreatedAt, mergeByCreatedAt, replaceWithFresh, userSignature } from '../utils/merge';
@@ -53,10 +53,6 @@ const WEIGHTS_KEEP = 30;
 const FULL_SYNC_EVERY_MS = 3 * 24 * 60 * 60 * 1000;
 /** 포그라운드로 돌아왔을 때 이보다 오래됐으면 새 기록을 확인한다 */
 const RESUME_REFRESH_MS = 30 * 60 * 1000;
-/** 스토어 구독이 그대로인지(갱신 · 해지 · 환불 · 다른 기기에서 바꾼 것) 서버에 다시 묻는 간격 */
-const SUB_RECHECK_MS = 6 * 60 * 60 * 1000;
-/** 기간이 지났는데 아직 정리되지 않은 구독은 더 자주 */
-const SUB_OVERDUE_MS = 60 * 1000;
 /** lastLoginAt 쓰기 간격 — 쓸 때마다 구독에 읽기 1건이 붙는다 */
 const LAST_LOGIN_EVERY_MS = 12 * 60 * 60 * 1000;
 /** 기기 캐시도 없고 서버도 답이 없을 때(오프라인 첫 실행) 이만큼 기다린 뒤 최소 정보로 연다 */
@@ -200,7 +196,7 @@ let subAsked = { uid: '', at: 0 };
  * 결제일을 넘긴 사람은 껐다 켤 때까지 잠겼다(12/25).
  *  1) 스토어의 구독 관리 화면에 다녀왔으면 바로
  *  2) 스토어 구독이 생기기를 기다리는 계정 — 무료 자격자 · 결제 확인을 기다리는 사람(billingService syncIfWaiting)
- *  3) 기간이 지난 구독, 몇 시간 동안 묻지 않은 스토어 구독
+ *  3) 기간이 지난 구독, 한동안 묻지 않은 스토어 구독(간격은 utils/subscription.ts recheckEvery)
  */
 async function recheckSub(uid: string): Promise<void> {
   const subNow = () => {
@@ -213,11 +209,10 @@ async function recheckSub(uid: string): Promise<void> {
   };
   try {
     if (put(await checkAfterManage()) || put(await syncIfWaiting(subNow()))) return;
-    const sub = subNow();
-    const over = subOverdue(sub);
-    if (!over && !isStoreSub(sub)) return;
+    const every = recheckEvery(subNow());
+    if (every === null) return;
     const since = subAsked.uid === uid ? Math.abs(Date.now() - subAsked.at) : Infinity;
-    if (since < (over ? SUB_OVERDUE_MS : SUB_RECHECK_MS)) return;
+    if (since < every) return;
     subAsked = { uid, at: Date.now() };
     if (!put(await refreshSub())) subAsked.at = 0; // 묻지 못했다(인터넷 없음) — 다음에 돌아올 때 바로 다시
   } catch {

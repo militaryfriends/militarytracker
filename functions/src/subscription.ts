@@ -22,7 +22,7 @@ import { deleteBioDevices, handleBio, type BioRequest } from './biometric';
 const REGION = 'asia-northeast3';
 const MAX_INSTANCES = 10;
 /** src/config/entitlements.ts 의 TRIAL_DAYS 와 같은 값이어야 한다 */
-const TRIAL_DAYS = 7;
+const TRIAL_DAYS = 14;
 /**
  * 카드 없는 서버 체험(subStartTrial) — 2026-11-28 대표 결정으로 닫았다: 무료 기간도 결제 수단을 등록해야 시작한다.
  * 무료 체험은 앱의 스토어 결제창(등록 → 끝나면 자동 결제, 그 전에 언제든 해지)으로만 준다.
@@ -76,23 +76,23 @@ export const subStatus = onCall(opts, async (req: CallableRequest<{ claim?: bool
   //  · 무료 자격자: 결제는 끝났는데 앱이 기록 전에 꺼졌을 수 있다. 스토어 구독이 생겼으면 여기서 적는다
   //  · 스토어 구독: 기간이 지났으면 갱신됐는지, 살아 있어도 하루 두 번쯤 해지 · 환불 · 이전을 본다(storeCheckDue)
   //  · 코드 · 관리자 지급이 끝난 사람: 그 사이 스토어 구독이 있었을 수 있어 닫기 전에 한 번 본다
-  const over = acc.sub.tier === 'pro' && !isProSub(acc.sub) && acc.sub.status !== 'expired';
-  if (acc.sub.waitlist === 'eligible' || storeCheckDue(acc.sub) || (over && !isStoreSub(acc.sub))) {
+  const ended = (s: Subscription): boolean => s.tier === 'pro' && !isStoreSub(s) && !isProSub(s) && s.status !== 'expired';
+  let sub = acc.sub;
+  let answered = true;
+  if (sub.waitlist === 'eligible' || storeCheckDue(sub) || ended(sub)) {
     try {
-      const { sub, changed } = await syncStore(uid);
-      if (changed) return { sub, pro: acc.isAdmin || isProSub(sub) };
+      ({ sub } = await syncStore(uid));
     } catch (e) {
+      // 결제를 아직 연결하지 않은 서버면 물을 것도 없다 — 그 밖에는 스토어 답을 못 들은 것
+      answered = (e as HttpsError).code === 'failed-precondition';
       logger.warn('store sync failed', { uid, e: String(e) });
     }
   }
 
-  // 만료됐는데 tier 가 pro 로 남아 있으면 정리한다. 스토어 구독은 RevenueCat 이 답했을 때만(syncStore) —
-  // 예전엔 묻지 못한 날에도 여기서 만료로 적어, 돈을 낸 사람이 구매 복원을 누를 때까지 잠겼다(12/25)
-  if (over && !isStoreSub(acc.sub)) {
-    const sub = await closeEnded(uid);
-    return { sub, pro: acc.isAdmin || isProSub(sub) };
-  }
-  return { sub: acc.sub, pro: acc.pro };
+  // 만료됐는데 tier 가 pro 로 남아 있으면 정리한다 — RevenueCat 이 답했을 때만. 예전엔 묻지 못한 날에도 만료로 적어,
+  // 돈을 낸 사람이 구매 복원을 누를 때까지 잠겼다(12/25). 못 들었으면 그대로 두고 다음에 다시 묻는다(지난 날짜라 열리지는 않는다)
+  if (answered && ended(sub)) sub = await closeEnded(uid);
+  return { sub, pro: acc.isAdmin || isProSub(sub) };
 });
 
 // ─── 무료 체험 ─────────────────────────────────────────────────────────────
@@ -313,7 +313,13 @@ export const subGrant = onCall(
       days = Math.min(MAX_PROMO_DAYS * 10, n);
     }
 
-    const current = normalizeSub(targetSnap.data()?.sub);
+    // 지급으로 덮으면 결제일과 해지 자리가 사라진 채 스토어는 계속 돈을 받는다. 한동안 앱을 안 연 사람은
+    // 갱신된 것이 아직 안 적혀 있을 수 있어, 스토어에서 산 적이 있으면 먼저 물어본다(답을 못 들으면 주지 않는다)
+    let current = normalizeSub(targetSnap.data()?.sub);
+    if (isStoreSub(current)) current = (await syncStore(target)).sub;
+    if (isStoreSub(current) && isProSub(current)) {
+      throw new HttpsError('failed-precondition', '스토어에서 구독 중인 계정이라 줄 수 없습니다. 구독이 끝난 뒤에 주세요.');
+    }
     const plan = req.data?.plan === 'premium' ? 'premium' : 'max';
     await logGrant(target, 'admin_grant', { by: caller, days, plan, note: String(req.data?.note ?? '').slice(0, 200) });
     const sub = await writeSub(target, {

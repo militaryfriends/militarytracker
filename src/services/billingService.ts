@@ -145,9 +145,11 @@ async function settle(uid: string, want: Want): Promise<Subscription> {
 }
 
 /** 이미 구독 중인 스토어 계정 — 복원으로 이 계정에 붙인다. 붙지 않으면(다른 앱 계정에 묶임) 까닭을 알려 준다 */
-async function attachExisting(uid: string, undo: () => Promise<void>): Promise<Subscription> {
+async function attachExisting(uid: string, want: Want, undo: () => Promise<void>): Promise<Subscription> {
   try { await restoreStore(uid); } catch { /* 아래 서버 확인이 답한다 */ }
   const next = await applyStore();
+  // 맥스로 올리던 중인데 아직 프리미엄 — 바뀌었다고 말하지 않는다. 적어 둔 것을 남겨 앱을 열 때 이어서 확인한다
+  if (isProSub(next) && !opened(next, want)) throw new BillingUnavailable(LATE_MSG);
   await undo();
   if (next && isProSub(next)) return next;
   throw new BillingUnavailable(OTHER_ACCOUNT_MSG);
@@ -229,7 +231,7 @@ export async function purchase(productId: string, opts?: { upgradeFrom?: string 
   try {
     r = await buyPackage(uid, pkg, opts?.upgradeFrom);
   } catch (e) {
-    if (ALREADY.has(storeErrorCode(e))) return attachExisting(uid, undo);
+    if (ALREADY.has(storeErrorCode(e))) return attachExisting(uid, want, undo);
     // 승인을 기다리는 결제 · 결제 뒤 끊긴 인터넷 — 적어 둔 것을 남겨, 끝나면 앱을 열 때 적용되게 한다
     throw new BillingUnavailable(storeMsg(e, '결제를 완료하지 못했습니다.'));
   }
@@ -293,7 +295,7 @@ export async function startWaitlistOffer(sub: Subscription): Promise<WaitlistSta
       : await buyWaitlistOffer(uid, PRODUCTS[0].id, OFFER_TAG[offer]);
   } catch (e) {
     // 이미 구독 중인 스토어 계정 — 복원으로 이 계정에 붙인다(일반 구매와 같게)
-    if (ALREADY.has(storeErrorCode(e))) return { kind: 'restored', sub: await attachExisting(uid, undo) };
+    if (ALREADY.has(storeErrorCode(e))) return { kind: 'restored', sub: await attachExisting(uid, 'pro', undo) };
     throw new BillingUnavailable(storeMsg(e, '결제를 완료하지 못했습니다.'));
   }
   if (r === 'done') return { kind: 'done', sub: await settle(uid, 'pro') };
