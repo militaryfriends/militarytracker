@@ -139,3 +139,8 @@ cd functions && npm run build && cd .. && node scripts/food-db/barcode/test_barc
 - **기본은 꺼짐.** Firestore `serverConfig/barcode { enabled: true }` 문서를 만들어야 식단 탭에 '바코드로 담기' 버튼이 보인다(카메라 모듈이 든 12/24 이후 빌드에서만). 함수 배포 → 폰 확인 → 문서 만들기 순서.
 - C005 는 새 상품이 늦게 들어온다(2026년 등록 327건). 표를 다시 만들 때는 파일을 새로 받아 위 명령을 돌린다.
 
+## 식사 가이드의 무기질 · 비타민 (eatguide/micro.py, 2026-12-25)
+`extend.py` 가 마지막에 부른다. 두 번 돌려도 결과가 같다.
+- `micro_refs.json`: 국가표준식품성분표(농진청 10개정판)에서 옮긴 100g 값 — 식약처 음식 자료에 분석값이 없는 종류(빵 · 아이스크림 · 탄산음료 …)와 상품 표시라 무기질이 빈 재료(두부 · 우유 …)용. 원본에서 0 은 '없음'일 수도 있어 이 파일에 고른 줄만 쓴다.
+- `staple_nut.json`: 재료 58개 + 술 · 치킨 · 피자의 값. 재료를 바꾸면 `cd functions && npm run build` 뒤 `node scripts/food-db/eatguide/staple_nut.js`.
+- 브랜드 메뉴의 종류: 식약처 표에 같은 메뉴가 있으면 그 대표식품명, 없으면 이름 규칙(`RULES` → 갈래 대표 → 이름의 맨 뒤 낱말). `MICRO_SHOW=1` 을 주면 이름으로 고른 줄을 찍는다 — 새 브랜드를 넣으면 눈으로 확인한다(처음엔 '마늘석갈비 반상'이 생마늘로 잡혔다).

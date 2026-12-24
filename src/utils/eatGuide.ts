@@ -12,16 +12,21 @@
  * 순수 함수만 둔다(React Native 를 import 하지 않는다) — npm test 로 돈다.
  */
 import type { MealEntryItem } from '../types';
-import { nutFields, type MealNut, type NutKey } from './mealNut';
+import { NUT_KEYS, nutFields, type MealNut, type NutKey } from './mealNut';
 
 // ─── 데이터 모양 ─────────────────────────────────────────────────────────────
 /** [이름, kcal, 단백질(g, 모르면 null), 양(g · ml), 종류, 깃발] */
 /** 7번째 칸(12/24): 그 줄 기준량의 [탄수화물, 지방, 당류, 포화지방, 나트륨, 탄 · 지 어림(1)] — 없는 값은 null. scripts/food-db/eatguide/extend.py */
 /** [탄수화물, 지방, 당류, 포화지방, 나트륨, 어림(0 공식 · 1 탄 · 지만 어림 · 2 다섯 모두 추정 · 3 열량까지 추정), 추정 단백질?] */
 export type RawNut = [number | null, number | null, number | null, number | null, number | null, number, (number | null)?];
-export type RawItem = [string, number, number | null, number, string, string?, RawNut?];
-/** [이름, kcal, 단백질, 양(g · ml), 양 표기, 묶음, 깃발] */
-export type RawStaple = [string, number, number, number, string, string, string?];
+/** 식당 메뉴 · 재료(12/25): NUT_KEYS 순서의 20칸 + 어림 비트(i 번째 비트 = i 번째 성분이 어림) — scripts/food-db/eatguide/micro.py */
+export type RawFull = (number | null)[];
+/** 8번째 칸(12/25): micro.t 의 줄 번호 — 같은 종류 음식의 100kcal 당 무기질 · 비타민(전부 어림) */
+export type RawItem = [string, number, number | null, number, string, string?, (RawNut | RawFull | null)?, number?];
+/** [이름, kcal, 단백질, 양(g · ml), 양 표기, 묶음, 깃발, 성분 20칸] */
+export type RawStaple = [string, number, number, number, string, string, string?, RawFull?];
+/** 종류별 100kcal 당 값 — k 성분 목록, t 줄마다 값, n 종류 이름(사람이 보는 용) */
+export interface RawMicro { k: string[]; t: (number | null)[][]; n: string[] }
 export type RawSet = [string, 'm' | 'l', [string, number, number?][]];
 /** s: m 식약처 표 · o 공식 영양성분표 · e 영양성분을 공개하지 않아 전부 추정(메뉴 이름만 공식 메뉴판) */
 export interface RawBrand { n: string; c: BrandCat; s: 'm' | 'o' | 'e'; r?: string; i: RawItem[] }
@@ -31,6 +36,7 @@ export interface EatData {
   dishes: RawItem[];
   staples: Record<string, RawStaple>;
   sets: Record<'home' | 'solo' | 'cvs', RawSet[]>;
+  micro: RawMicro;
 }
 
 export type BrandCat = 'burger' | 'sandwich' | 'salad' | 'chicken' | 'pizza' | 'cafe' | 'bakery' | 'dosirak' | 'korean';
@@ -58,19 +64,49 @@ export interface EatItem {
   xe?: NutKey[];
   /** 추정 단백질(g) — 브랜드가 단백질을 공개하지 않아 비슷한 상품의 비율로 추정한 값(12/25). p 는 null 그대로 — 추천 계산은 공식 값만 쓴다 */
   pe?: number;
+  /** 무기질 · 비타민을 어림할 종류(micro.t 의 줄) — 기록할 때 열량을 곱해 붙인다(withMicro) */
+  mi?: number;
   /** 열량까지 추정 — 브랜드가 영양성분을 아예 공개하지 않아 같은 종류 음식의 값으로 구했다(12/25) */
   ke?: true;
 }
 
 const RAW_NUT: NutKey[] = ['c', 'f', 'su', 'sf', 'na'];
-function rawNut(n: RawNut | undefined): { x?: MealNut; xe?: NutKey[]; pe?: number; ke?: true } {
-  if (!n) return {};
+const FULL = NUT_KEYS.length + 1;
+function rawNut(raw: RawNut | RawFull | null | undefined): { x?: MealNut; xe?: NutKey[]; pe?: number; ke?: true } {
+  if (!raw) return {};
+  if (raw.length === FULL) {
+    const x: MealNut = {};
+    const bits = raw[FULL - 1] ?? 0;
+    NUT_KEYS.forEach((k, i) => { const v = raw[i]; if (typeof v === 'number' && v >= 0) x[k] = v; });
+    const xe = NUT_KEYS.filter((k, i) => x[k] != null && (bits >> i) & 1);
+    return Object.keys(x).length ? { x, ...(xe.length ? { xe } : {}) } : {};
+  }
+  const n = raw as RawNut;
   const pe = { ...(typeof n[6] === 'number' && n[6] >= 0 ? { pe: n[6] } : {}), ...(n[5] === 3 ? { ke: true as const } : {}) };
   const x: MealNut = {};
   RAW_NUT.forEach((k, i) => { const v = n[i]; if (typeof v === 'number' && v >= 0) x[k] = v; });
   if (!Object.keys(x).length) return pe;
   const xe = n[5] >= 2 ? RAW_NUT.filter((k) => x[k] != null) : n[5] ? (['c', 'f'] as NutKey[]).filter((k) => x[k] != null) : [];
   return { x, ...(xe.length ? { xe } : {}), ...pe };
+}
+
+/**
+ * 브랜드 메뉴에 같은 종류 음식의 무기질 · 비타민 · 식이섬유 · 콜레스테롤을 붙인다(12/25) — 100kcal 당 값 × 이 메뉴의 열량, 전부 어림.
+ * 브랜드가 표시하는 다섯 가지는 건드리지 않는다. 맞는 종류가 없으면(소스 · 에이드 …) 그대로 — '정보 없음'으로 센다.
+ */
+export function withMicro(it: EatItem, micro: RawMicro | undefined): EatItem {
+  const row = it.mi != null ? micro?.t[it.mi] : undefined;
+  if (!micro || !row || !(it.kcal > 0)) return it;
+  const x: MealNut = { ...it.x };
+  const xe: NutKey[] = [...(it.xe ?? [])];
+  micro.k.forEach((key, i) => {
+    const k = key as NutKey;
+    const v = row[i];
+    if (v == null || x[k] != null) return;
+    x[k] = k === 'fb' && x.c != null ? Math.min(x.c, (v * it.kcal) / 100) : (v * it.kcal) / 100;
+    xe.push(k);
+  });
+  return { ...it, x, xe };
 }
 
 /** 기준량 값 → 기록 단위 1 당 값(mul 배) — 유효 숫자 4자리 */
@@ -83,7 +119,7 @@ function scaleNut(it: Pick<EatItem, 'x' | 'xe'>, mul: number): { x?: MealNut; xe
 
 export const toItem = (r: RawItem): EatItem => {
   const f = r[5] ?? '';
-  return { n: r[0], kcal: r[1], p: r[2], g: r[3], k: r[4], per100: f.includes('h'), whole: f.includes('w'), ml: f.includes('l'), mfds: f.includes('g'), ...rawNut(r[6]) };
+  return { n: r[0], kcal: r[1], p: r[2], g: r[3], k: r[4], per100: f.includes('h'), whole: f.includes('w'), ml: f.includes('l'), mfds: f.includes('g'), ...rawNut(r[6]), ...(r[7] != null ? { mi: r[7] } : {}) };
 };
 
 // ─── 이번 끼니 기준 ───────────────────────────────────────────────────────────
@@ -387,7 +423,7 @@ export function guideBrand(brand: { c: BrandCat; items: EatItem[] }, b: Budget, 
 export interface Staple extends EatItem { key: string; label: string; grp: string }
 
 export const toStaple = (key: string, r: RawStaple): Staple => ({
-  key, n: r[0], kcal: r[1], p: r[2], g: r[3], label: r[4], grp: r[5], k: 'm', per100: false, whole: false, ml: (r[6] ?? '').includes('l'), mfds: false,
+  key, n: r[0], kcal: r[1], p: r[2], g: r[3], label: r[4], grp: r[5], k: 'm', per100: false, whole: false, ml: (r[6] ?? '').includes('l'), mfds: false, ...rawNut(r[7]),
 });
 
 /** 양으로 맞추는 재료의 배수 후보 — 1 = 덜 수 있는 것(밥 · 고구마), 2 = 통째로만(삼각김밥), 3 = 반 단위(즉석밥 · 식빵) */
@@ -493,12 +529,13 @@ export function reusedQty(rec: Pick<MealEntryItem, 'q' | 'u'>, mult: number): nu
 
 /**
  * 조합 → 식사 기록 항목(최대 12개). 무게로 재는 것(g · ml)은 무게로, 메뉴 하나는 '개'로 적는다.
- * prefix = 브랜드 이름(메뉴 이름 앞에 붙여 나중에 알아보게). 지난 기록에서 다시 담은 것(Reused)은 기록에 적힌 대로 옮긴다.
+ * prefix = 브랜드 이름(메뉴 이름 앞에 붙여 나중에 알아보게). micro = 표의 micro(브랜드 메뉴의 무기질 · 비타민 어림). 지난 기록에서 다시 담은 것(Reused)은 기록에 적힌 대로 옮긴다.
  */
-export function toMealItems(parts: Part[], prefix = ''): MealEntryItem[] {
+export function toMealItems(parts: Part[], prefix = '', micro?: RawMicro): MealEntryItem[] {
   const out: MealEntryItem[] = [];
-  for (const { it, q } of parts.slice(0, 12)) {
-    const rec = (it as Partial<Reused>).rec;
+  for (const { it: raw, q } of parts.slice(0, 12)) {
+    const it = withMicro(raw, micro);
+    const rec = (raw as Partial<Reused>).rec;
     if (rec) {
       // 지난 기록에서 다시 담은 것 — 이름에 브랜드가 이미 들어 있어 prefix 를 또 붙이지 않고, 표에서 다시 찾지 않는다.
       // 양을 안 바꿨으면 기록 그대로, 바꿨으면 기록의 단위당 값으로 다시 곱한다(mealService.withQty 와 같은 식). 추정 표시도 기록대로
