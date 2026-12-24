@@ -298,24 +298,13 @@ test('찾기 — 띄어쓰기를 무시한다', () => {
   assert.equal(searchItems(b.items, '없는메뉴이름').length, 0);
 });
 
-test("처음 열 탭 — 주소의 tab 값('/eat?tab=recent'). 없거나 모르는 값이면 집밥", () => {
-  assert.deepEqual([...EAT_TABS], ['recent', 'home', 'solo', 'cvs', 'brand', 'dish', 'find']);
+test("골라 담기를 열 때 처음 펼칠 것 — 주소의 tab 값('/eat?tab=recent'). 없거나 모르는 값이면 아무것도 안 펼친다", () => {
+  assert.deepEqual([...EAT_TABS], ['recent', 'home', 'solo', 'cvs', 'dish', 'staple']);
   for (const tab of EAT_TABS) assert.equal(eatTabOf(tab), tab);
-  assert.equal(eatTabOf('recent'), 'recent');
-  // 값이 없다 — 지금까지의 기본(집밥)
-  assert.equal(eatTabOf(undefined), 'home');
-  assert.equal(eatTabOf(null), 'home');
-  assert.equal(eatTabOf(''), 'home');
-  // 모르는 값 · 대소문자가 다른 값 · 글자가 아닌 값
-  assert.equal(eatTabOf('최근'), 'home');
-  assert.equal(eatTabOf('Recent'), 'home');
-  assert.equal(eatTabOf('recent '), 'home');
-  assert.equal(eatTabOf(3), 'home');
-  assert.equal(eatTabOf({ tab: 'recent' }), 'home');
+  for (const bad of [undefined, null, '', '최근', 'Recent', 'recent ', 'brand', 'find', 3, { tab: 'recent' }, []]) assert.equal(eatTabOf(bad), null);
   // 같은 열쇠가 두 번 오면 배열 — 첫 값
   assert.equal(eatTabOf(['recent', 'cvs']), 'recent');
-  assert.equal(eatTabOf(['nope', 'cvs']), 'home');
-  assert.equal(eatTabOf([]), 'home');
+  assert.equal(eatTabOf(['nope', 'cvs']), null);
 });
 
 test('성분(12/24): 담은 메뉴의 탄수화물 · 지방 · 나트륨이 기록 항목에 단위 1 당 값으로 실린다', () => {
