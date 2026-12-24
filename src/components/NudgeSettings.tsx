@@ -8,7 +8,7 @@ import { AppState, Linking, StyleSheet, Switch, View } from 'react-native';
 import { Text } from './Text';
 import { colors, themed, useThemeMode } from '../theme';
 import { PressableScale, Segmented } from '../ui';
-import { askExactAlarm, canNudge, exactAlarmState, notifPermission, previewNotice, scheduleCheckinNotices, scheduleSubNotices, scheduleWorkoutTimes, setNudgePrefs, useNudgePrefs } from '../services/reminders';
+import { askExactAlarm, canNudge, exactAlarmState, notifPermission, previewNotice, scheduleCheckinNotices, scheduleSubNotices, scheduleWorkoutTimes, setNudgePrefs, useNudgePrefs, type ExactAlarm } from '../services/reminders';
 import { checkinDueIn } from './body/progress';
 import { useAppStore } from '../stores/appStore';
 import { useEntitlement } from '../hooks/useEntitlement';
@@ -50,8 +50,8 @@ export function NudgeSettings() {
   };
   // 폰 알림 권한 — 꺼져 있으면 맨 위에 안내 + 폰 설정 열기(앱에서 다시 켤 수 없을 때가 많다)
   const [perm, setPerm] = useState<'granted' | 'denied' | 'unsupported'>('unsupported');
-  // 안드로이드 — '알람 및 리마인더'가 꺼져 있으면 휴식 알림이 늦을 수 있다
-  const [exact, setExact] = useState<'granted' | 'ask' | 'na'>('na');
+  // 안드로이드 — 휴식 알림이 늦을 수 있는 폰이면 켜는 길을 보인다(reminders.ts '제시간에')
+  const [exact, setExact] = useState<ExactAlarm>('na');
   const refreshPerm = useCallback(() => { void notifPermission().then(setPerm); void exactAlarmState().then(setExact); }, []);
   useEffect(() => {
     refreshPerm();
@@ -92,10 +92,12 @@ export function NudgeSettings() {
           </PressableScale>
         </View>
       )}
-      {perm === 'granted' && exact === 'ask' && (
+      {perm === 'granted' && (exact === 'ask' || exact === 'battery') && (
         <View style={s.permBox}>
           <Text style={s.permTitle}>휴식 알림이 늦게 올 수 있어요</Text>
-          <Text style={s.subHint}>폰 설정에서 &apos;알람 및 리마인더&apos;를 켜면 제시간에 울려요.</Text>
+          <Text style={s.subHint}>
+            {t(exact === 'ask' ? "폰 설정에서 '알람 및 리마인더'를 켜면 제시간에 울려요." : "폰 설정에서 '배터리'를 누르고 '제한 없음'을 고르면 제시간에 울려요.")}
+          </Text>
           <PressableScale onPress={() => void askExactAlarm().then(refreshPerm)} style={s.permBtn} accessibilityRole="button">
             <Text style={s.permBtnTxt}>켜러 가기</Text>
           </PressableScale>

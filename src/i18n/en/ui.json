@@ -2227,7 +2227,6 @@
  "{name} 순서 바꾸기": "Reorder {name}",
  "이번 운동에서만 바뀌어요. 루틴 순서는 운동 탭 › 편집에서 바꿔요.": "Only for this workout. Change your routine order in Workout › Edit.",
  "휴식 끝 알림": "Rest timer",
- "켜러 가기": "Turn it on",
  "휴식 끝 — 다음 세트 시작!": "Rest's over — next set!",
  "음식 사진 칼로리 · 단백질": "Food photo calories · protein",
  "사진 속 음식 이름을 식품의약품안전처 식품영양성분 데이터베이스(음식 · 가공식품 · 원재료성 식품)에서 찾아 100g당 값으로 계산합니다. 표에 없는 음식은 AI 어림값이며 화면에 따로 표시합니다.": "We look up the foods in your photo in the Korean Ministry of Food and Drug Safety Food Nutrient Database (dishes · processed foods · raw ingredients) and calculate from per-100 g values. Foods not in the database use an AI estimate, marked as such on screen.",
@@ -3009,6 +3008,8 @@
  "켜러 가기": "Turn on",
  "휴식 알림이 늦게 올 수 있어요": "Rest alerts may arrive late",
  "폰 설정에서 '알람 및 리마인더'를 켜면 제시간에 울려요.": "Turn on 'Alarms & reminders' in your phone settings to get them on time.",
+ "다른 앱을 보는 동안에는 휴식 끝 알림이 1분쯤 늦을 수 있어요. 다음 화면에서 '배터리'를 누르고 '제한 없음'을 고르면 제시간에 울려요.": "While you're in another app, the end-of-rest alert can be about a minute late. On the next screen, tap 'Battery' and choose 'Unrestricted' to get it on time.",
+ "폰 설정에서 '배터리'를 누르고 '제한 없음'을 고르면 제시간에 울려요.": "In your phone's app settings, tap 'Battery' and choose 'Unrestricted' to get them on time.",
  "Tally CSV → 3개월 · 1개월 무료(결제 수단 등록 뒤)": "Tally CSV → 3 months · 1 month free (after adding a payment method)",
  "이 App Store 계정은 무료 체험을 이미 쓴 적이 있어 무료로 시작할 수 없습니다. 설정 › 의견으로 알려 주세요.": "This App Store account has already used a free trial, so it can't start free again. Please let us know in Settings › Feedback."
 }
