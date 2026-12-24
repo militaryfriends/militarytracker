@@ -32,7 +32,7 @@ import {
 import {
   frequentItems, recentItems, reuseAddMult, reuseName, reuseRowId, reuseStep, sameSlotYesterday, REUSE_MAX, type ReuseRow,
 } from '../src/utils/mealReuse';
-import { findFoods, findKey, stapleKeys } from '../src/utils/foodFind';
+import { findFoods, findKey, oneSyllable, stapleKeys } from '../src/utils/foodFind';
 import { t, tr } from '../src/i18n';
 
 type Where = EatTab;
@@ -633,8 +633,8 @@ export default function EatScreen() {
             <TextInput value={q} onChangeText={setQ} placeholder={t('음식 · 브랜드 이름')} placeholderTextColor={colors.placeholder}
               style={s.search} returnKeyType="search" autoCorrect={false} />
             {found.map((x, i) => row(x.it, `f${i}`, x.prefix, 1, undefined, x.prefix ? `${x.prefix} ${x.it.n}` : undefined))}
-            {q.replace(/\s+/g, '').length === 1 ? <Text style={s.empty}>{t('두 글자 이상 적어 주세요.')}</Text> : null}
-            {q.replace(/\s+/g, '').length >= 2 && found.length === 0
+            {q.replace(/\s+/g, '').length === 1 && !oneSyllable(q) ? <Text style={s.empty}>{t('두 글자 이상 적어 주세요.')}</Text> : null}
+            {(q.replace(/\s+/g, '').length >= 2 || oneSyllable(q)) && found.length === 0
               ? <Text style={s.empty}>{t('찾는 음식이 없어요. 아래에 숫자를 직접 넣을 수 있어요.')}</Text> : null}
             {found.length >= 60 ? <Text style={s.note}>{t('60개까지 보여 드려요. 이름을 더 길게 넣어 보세요.')}</Text> : null}
 

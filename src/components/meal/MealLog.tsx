@@ -257,7 +257,7 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse }: {
             {list.map((m) => (
               <PressableScale key={m.createdAt} scaleTo={PRESS_SCALE.card} style={s.rec} onPress={() => openEdit(m)}
                 accessibilityRole="button" accessibilityHint={t('누르면 고치거나 지울 수 있어요')}>
-                <Text style={s.recTime}>{mealClock(m)}</Text>
+                <Text style={s.recTime} numberOfLines={1}>{mealClock(m)}</Text>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={s.recItems} numberOfLines={2}>{m.items.map((i) => tr(i.n)).join(', ')}</Text>
                   <Text style={s.recSub}>{t('단백질 {p}g', { p: m.p })}{m.src === 'photo' ? t(' · 사진') : ''}</Text>
@@ -317,7 +317,8 @@ const s = themed(() => StyleSheet.create({
   slotKcal: { fontSize: 12.5, fontWeight: '700', color: colors.mid },
   plus: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line },
   rec: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
-  recTime: { fontSize: 11.5, fontWeight: '700', color: colors.muted, width: 38 },
+  // 폭 고정(38)이면 큰 글자에서 "23:4 / 3"으로 갈렸다(12/25 에뮬레이터 411 · 글자 1.3) — 글자만큼 늘어나게
+  recTime: { fontSize: 11.5, fontWeight: '700', color: colors.muted, minWidth: 38 },
   recItems: { fontSize: 13.5, color: colors.ink, lineHeight: 19 },
   recSub: { fontSize: 11, color: colors.muted, marginTop: 1 },
   recKcal: { fontSize: 13, fontWeight: '700', color: colors.ink },

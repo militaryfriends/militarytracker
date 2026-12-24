@@ -83,6 +83,10 @@ test('찾기 글자 맞추기 — 띄어 쓴 낱말 · 다른 표기', () => {
   assert.equal(hit('스타벅스 카페 아메리카노 Tall', '아메리카노'), true);
   assert.equal(hit('돈가스', '돈까스'), true);
   assert.equal(hit('치즈 돈가스 정식', '돈까스 정식'), true);
-  assert.equal(hit('스타벅스 카페 라떼', '스타벅스 아메리카노'), false);
-  assert.equal(hit('밥', '밥'), false);
+  // 낱말을 전부 가진 것이 있으면 일부만 가진 것은 안 나온다(없을 때만 대신 보여 준다 — foodFind1224.test.ts)
+  const two = [{ nk: findKey('스타벅스 카페 라떼'), name: findKey('카페 라떼') }, { nk: findKey('스타벅스 카페 아메리카노'), name: findKey('카페 아메리카노') }];
+  assert.deepEqual(findFoods(two, '스타벅스 아메리카노').map((x) => x.name), ['카페아메리카노']);
+  // 한 글자 음식도 찾는다(12/25) — 치는 도중의 자음은 아니다
+  assert.equal(hit('밥', '밥'), true);
+  assert.equal(hit('밥', 'ㅂ'), false);
 });
