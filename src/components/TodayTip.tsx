@@ -1,7 +1,8 @@
 /**
  * 오늘의 팁 — 홈 맨 아래. 오늘 할(끝냈으면 한) 운동에 맞는 릴스 한 편, 없으면 정보형(고르는 법: src/utils/guidePick.ts).
  * 글로 된 '오늘의 팁' 카드와 '오늘의 가이드'를 하나로 합쳤다(2026-12-24 대표 "오늘의 팁 이런 식으로 가도 되지 않을까") —
- * 글 카드는 바로 위 '오늘 할 일'에 있는 말을 되풀이했다. 유료 'AI 코치'와 이름을 겹치지 않는다.
+ * 글 카드는 바로 위 '오늘 할 일'에 있는 말을 되풀이했다. 첫 운동 전의 '얼마나 무겁게 시작할지'만 제목 밑 한 줄(note)로 남겼다.
+ * 유료 'AI 코치'와 이름을 겹치지 않는다.
  */
 import { useCallback, useRef, useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
@@ -46,9 +47,9 @@ export function useTipInView() {
 /** 이만큼 화면에 머물러야 본 것으로 친다 — 스쳐 지나간 것은 세지 않는다 */
 const SEEN_MS = 800;
 
-/** ids: 오늘 할 종목, done 이면 오늘 한 종목. seen · onLayout 은 useTipInView 의 것 */
-export function TodayTip({ ids, done, phase, seen, onLayout }: {
-  ids: string[]; done: boolean; phase?: Phase; seen: boolean; onLayout: (e: LayoutChangeEvent) => void;
+/** ids: 오늘 할 종목, done 이면 오늘 한 종목. note: 제목 밑 한 줄(첫 운동 전에만). seen · onLayout 은 useTipInView 의 것 */
+export function TodayTip({ ids, done, phase, note, seen, onLayout }: {
+  ids: string[]; done: boolean; phase?: Phase; note?: string; seen: boolean; onLayout: (e: LayoutChangeEvent) => void;
 }) {
   useThemeMode();
   const router = useRouter();
@@ -77,6 +78,7 @@ export function TodayTip({ ids, done, phase, seen, onLayout }: {
           <Text style={s.more}>전체 보기 ›</Text>
         </PressableScale>
       </View>
+      {note ? <Text style={s.note}>{note}</Text> : null}
       <GuideCard guide={guide} onPress={() => { markShown(guide.ig); openGuide(guide); }} kicker={why} />
     </View>
   );
@@ -86,4 +88,5 @@ const s = themed(() => StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 12, marginTop: 6 },
   title: { fontSize: 17, fontWeight: '700', color: colors.ink },
   more: { fontSize: 13, fontWeight: '600', color: colors.mid },
+  note: { fontSize: 14, color: colors.mid, lineHeight: 22, marginBottom: 12 },
 }));

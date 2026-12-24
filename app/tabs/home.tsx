@@ -1,4 +1,4 @@
-import { prescription, sessionMinutes } from '../../src/utils/prescription';
+import { prescription, rxText, sessionMinutes } from '../../src/utils/prescription';
 import { LoadingSkeleton } from '../../src/components/LoadingSkeleton';
 import { PlanRetry } from '../../src/components/PlanRetry';
 import { hasHydrated } from '../../src/stores/appStore';
@@ -31,6 +31,7 @@ import { FONT, PressableScale, PRESS_SCALE } from '../../src/ui';
 import { calcBodyStats, weighedThisWeek } from '../../src/utils/body';
 import { uploadLocalWeights } from '../../src/services/bodyService';
 import { mergeByCreatedAt } from '../../src/utils/merge';
+import { eunNeunOf } from '../../src/utils/josa';
 import { localDate } from '../../src/services/workoutService';
 import { useScreenSize } from '../../src/ui/screenSize';
 import { TabFade } from '../../src/components/TabBar';
@@ -150,6 +151,12 @@ export default function HomeScreen() {
   const strategy = profile ? cardioStrategy(profile, project) : undefined;
   // 목표를 '근육'으로만 고르고 방식은 안 고른 사람도 증량 중이다(calcBodyStats 와 같은 판정)
   const phase = strategy ? STRATEGY[strategy].phase : profile?.goal === 'muscle' ? 'gain' : undefined;
+  // 첫 운동 전에만 — 첫 종목을 얼마나 무겁게 시작할지. 운동 화면에는 없는 말이라 여기서 알려 준다. 맨몸 종목은 고를 무게가 없어 비운다
+  const firstEx = logs.length ? undefined : exByIds(day.ids)[0];
+  const firstRx = firstEx?.eq.some((q) => q !== 'bw') ? prescription(firstEx, lv) : undefined;
+  const startNote = firstEx && firstRx
+    ? t('첫 종목 {n}{eun} {rxText} — 세트마다 {rir}회쯤 여유가 남는 무게로 시작하세요.', { n: firstEx.n, eun: eunNeunOf(firstEx.n), rxText: rxText(firstRx), rir: firstRx.rir })
+    : undefined;
   const dateLine = fmtDate(new Date(), { month: 'long', day: 'numeric' });
   // 감량 방식이면 유산소 한 줄(2026-12-05) — 체크 칸 수(2)는 그대로, 보러 가는 줄
   const cRec = cardioRec(profile, project);
@@ -286,7 +293,7 @@ export default function HomeScreen() {
           <Text style={s.weekNote}>{t('{weekSets}세트{v}{v2} · 기록 보기 ›', { weekSets, v: streakDays > 1 ? t(' · {streakDays}일 연속', { streakDays }) : '', v2: weekDone >= weekGoal ? ' · 이번 주 목표 달성' : '' })}</Text>
         </PressableScale>
 
-        <TodayTip ids={tipIds} done={tipDone} phase={phase} {...tipView.tip} />
+        <TodayTip ids={tipIds} done={tipDone} phase={phase} note={startNote} {...tipView.tip} />
       </ScrollView>
       <TabFade />
       {/* 안내 전에 '오늘 할 일'이 위쪽에 오게 내린다 — 3D 몸 · 카드 아래라 작은 폰에선 화면 밖이었다(12/16) */}

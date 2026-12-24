@@ -1276,6 +1276,7 @@
  "종목 검색 (예: 벤치, 광배)": "Search exercises (e.g. bench, lats)",
  "종목 검색": "Search exercises",
  "실수 {length} · 포인트 {length2}": "Mistakes {length} · Tips {length2}",
+ "첫 종목 {n}{eun} {rxText} — 세트마다 {rir}회쯤 여유가 남는 무게로 시작하세요.": "For the first exercise, {n}, do {rxText} — start with a weight that leaves about {rir} reps in reserve each set.",
  "{weekday}, 오늘 운동 끝": "{weekday}, workout done",
  "첫 종목 자세 보기": "View form for the first exercise",
  "오늘 {todaySets}세트 완료": "{todaySets} sets done today",
