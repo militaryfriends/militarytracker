@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, View, ScrollView, StyleSheet } from 'react-native';
+import { BackHandler, Modal, Pressable, View, ScrollView, StyleSheet } from 'react-native';
 import { Text } from './Text';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -142,6 +142,11 @@ function SummaryBody() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const heart = useWorkoutHeart(summary?.endedAt, summary?.durationSec);
+  // 안드로이드 뒤로 버튼 = 확인. 듣는 곳이 없어 앱이 내려가거나 탭 아래 화면으로 넘어가고, 돌아오면 이 화면이 그대로 떠 있었다(12/25)
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { setSummary(null); return true; });
+    return () => sub.remove();
+  }, [setSummary]);
   const bgAnim = useAnimatedStyle(() => ({ opacity: bg.value }));
   const riseAnim = useAnimatedStyle(() => ({ opacity: rise.value, transform: [{ translateY: (1 - rise.value) * 28 }] }));
 
@@ -156,9 +161,6 @@ function SummaryBody() {
       <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
         <View style={s.topRow}>
           <Text style={s.eyebrow}>{tx('{toLocaleDateString} · 운동 완료', { toLocaleDateString: fmtDate(new Date(), { month: 'long', day: 'numeric', weekday: 'long' }) })}</Text>
-          <PressableScale hitSlop={12} onPress={() => setSummary(null)} accessibilityRole="button" accessibilityLabel={tx('닫고 오늘 화면으로')}>
-            <Text style={s.close}>닫기</Text>
-          </PressableScale>
         </View>
         <Text style={s.title}>{tx('{dayName} 끝.', { dayName: summary.dayName })}</Text>
 
@@ -174,8 +176,9 @@ function SummaryBody() {
         ) : null}
 
         {summary.prIds.length > 0 && (
-          <View style={s.prBox}>
-            <Text style={s.prTitle}>{tx('개인 최고 기록 {length}건', { length: summary.prIds.length })}</Text>
+          <PressableScale style={s.prBox} accessibilityRole="button" accessibilityLabel={tx('개인 기록 보기')}
+            onPress={() => { setSummary(null); router.push('/history/records'); }}>
+            <Text style={s.prTitle}>{tx('개인 최고 기록 {length}건', { length: summary.prIds.length })} ›</Text>
             {summary.prIds.map((id) => {
               const ex = summary.exercises.find((x) => x.id === id);
               return (
@@ -185,7 +188,7 @@ function SummaryBody() {
                 </Text>
               );
             })}
-          </View>
+          </PressableScale>
         )}
 
         <Text style={s.section}>종목별 기록</Text>
@@ -213,23 +216,15 @@ function SummaryBody() {
         )}
       </ScrollView>
 
+      {/* 방금 끝낸 사람이 할 일은 확인하고 닫기 — 채운 버튼은 그것 하나(12/25). 개인 기록은 위 상자를 누르면, 지난 기록은 오늘 · 내 몸 탭에 있다 */}
       <View style={[s.foot, { paddingBottom: insets.bottom + 20 }]}>
-        <PressableScale
-          style={s.ghost}
-          onPress={() => {
-            setSummary(null);
-            router.push(summary.prIds.length ? '/history/records' : '/history');
-          }}
-        >
-          <Text style={s.ghostTxt}>{summary.prIds.length ? '개인 기록 보기' : '기록 전체 보기'}</Text>
+        <PressableScale style={s.ghost} accessibilityRole="button"
+          onPress={() => { setSummary(null); router.push('/tabs/diet'); }}>
+          <Text style={s.ghostTxt}>운동 후 식단 보기</Text>
         </PressableScale>
         <PressableScale style={s.primary} accessibilityRole="button"
-          onPress={() => {
-            setSummary(null);
-            router.push('/tabs/diet');
-          }}
-        >
-          <Text style={s.primaryTxt}>운동 후 식단 보기</Text>
+          onPress={() => setSummary(null)}>
+          <Text style={s.primaryTxt}>확인</Text>
         </PressableScale>
       </View>
       </Animated.View>
@@ -289,7 +284,6 @@ const s = themed(() => StyleSheet.create({
   eyebrow: { fontSize: 12, fontWeight: '600', color: colors.muted },
   title: { fontSize: 42, fontWeight: '800', color: colors.ink, letterSpacing: -1.6, lineHeight: 48, marginTop: 4 },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 32 },
-  close: { fontSize: 14, fontWeight: '600', color: colors.mid },
 
   warn: {
     backgroundColor: colors.wrongBg, borderRadius: 12, padding: 12,
