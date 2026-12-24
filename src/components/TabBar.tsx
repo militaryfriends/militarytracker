@@ -5,7 +5,7 @@
  * 빨강은 지금 있는 탭 하나에만(레드 포인트 규칙).
  * 모션: 켜진 탭 뒤의 판이 스프링으로 미끄러져 옮겨 가고(SPRING.snap), 새로 켜진 아이콘이 한 번 튄다. 누르면 살짝 눌린다.
  */
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { Text } from './Text';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
@@ -16,7 +16,7 @@ import type { Tabs } from 'expo-router';
 import { colors, themed, useThemeMode } from '../theme';
 import { haptic, PressableScale, PRESS_SCALE, SPRING } from '../ui';
 import { useAuthStore } from '../stores/authStore';
-import { useGuideTarget } from '../stores/guideStore';
+import { guideSpot } from '../stores/guideStore';
 
 type IoniconName = ComponentProps<typeof Ionicons>['name'];
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
@@ -82,12 +82,6 @@ export function TabFade({ extra = 0 }: { extra?: number }) {
   );
 }
 
-/** 탭 한 칸 — 첫 진입 가이드가 이 자리를 밝힐 수 있게 위치를 알린다 */
-function GuideSlot({ id, children }: { id: string; children: ReactNode }) {
-  const g = useGuideTarget(id);
-  return <View ref={g.ref} onLayout={g.onLayout} style={s.slot} collapsable={false}>{children}</View>;
-}
-
 export function FloatingTabBar({ state, navigateToTab, hidden }: TabBarProps & { hidden?: boolean }) {
   useThemeMode();
   const insets = useSafeAreaInsets();
@@ -113,13 +107,14 @@ export function FloatingTabBar({ state, navigateToTab, hidden }: TabBarProps & {
   if (hidden) return null;
   return (
     <View pointerEvents="box-none" style={[s.wrap, { bottom: Math.max(insets.bottom, 12) }]}>
-      <View style={s.bar} accessibilityRole="tablist" onLayout={(e) => setBarW(e.nativeEvent.layout.width)}>
+      {/* 탭 바와 칸마다 자리를 달아 둔다 — 화면 둘러보기(AppTour)가 밝힌다 */}
+      <View ref={guideSpot('tabbar')} collapsable={false} style={s.bar} accessibilityRole="tablist" onLayout={(e) => setBarW(e.nativeEvent.layout.width)}>
         {slot > 0 ? <Animated.View pointerEvents="none" style={[s.blob, { width: slot }, blob]} /> : null}
         {items.map((it) => {
           const on = it.route === active;
           const route = state.routes.find((r) => r.name === it.route);
           return (
-            <GuideSlot key={it.route} id={`tab-${it.route}`}>
+            <View key={it.route} ref={guideSpot(`tab-${it.route}`)} style={s.slot} collapsable={false}>
             <PressableScale
               haptic={false}
               scaleTo={PRESS_SCALE.small}
@@ -139,7 +134,7 @@ export function FloatingTabBar({ state, navigateToTab, hidden }: TabBarProps & {
               <TabIcon on={on} name={on ? it.on : it.off} />
               <Text style={[s.label, on && s.labelOn]} allowFontScaling={false}>{it.label}</Text>
             </PressableScale>
-            </GuideSlot>
+            </View>
           );
         })}
       </View>

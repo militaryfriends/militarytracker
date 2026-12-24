@@ -6,6 +6,8 @@ import { useKeyboardOpen } from '../../src/hooks/useKeyboardInset';
 import { useAppStore } from '../../src/stores/appStore';
 import SessionPlayer from '../../src/components/SessionPlayer';
 import SessionSummary from '../../src/components/SessionSummary';
+import AppTour from '../../src/components/AppTour';
+import { useGuideStore } from '../../src/stores/guideStore';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { scheduleCheckinNotices, scheduleComeback, scheduleSubNotices, scheduleWorkoutTimes, useNudgePrefs } from '../../src/services/reminders';
 import { checkinDueIn } from '../../src/components/body/progress';
@@ -45,10 +47,11 @@ export default function TabLayout() {
     void scheduleCheckinNotices(dueIn);
   }, [dueIn, nudge.checkin, nudge.hour, nudge.week]);
   const kbOpen = useKeyboardOpen();
+  const touring = useGuideStore((s) => s.tour > 0);
 
   // 안드로이드 뒤로 버튼 — 탭이 맨 위일 때는 앱 스택 아래로 내려가지 않는다(12/23).
   // 온보딩 직후에는 탭 아래에 계산 · 목표 화면이 남아 있어 뒤로를 누르면 그 화면으로 돌아갔다.
-  // 다른 탭이면 '오늘'로, '오늘'이면 앱을 내린다. 운동 화면 · 요약이 떠 있으면 그쪽이 먼저 받는다(나중에 붙은 리스너가 먼저).
+  // 다른 탭이면 '오늘'로, '오늘'이면 앱을 내린다. 운동 화면 · 요약 · 둘러보기가 떠 있으면 그쪽이 받는다.
   const router = useRouter();
   const pathname = usePathname();
   const pathRef = useRef(pathname);
@@ -56,7 +59,7 @@ export default function TabLayout() {
   useFocusEffect(useCallback(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       const st = useAppStore.getState();
-      if (st.session || st.summary) return false;
+      if (st.session || st.summary || useGuideStore.getState().tour) return false;
       if (pathRef.current !== '/tabs/home') { router.navigate('/tabs/home'); return true; }
       BackHandler.exitApp();
       return true;
@@ -67,7 +70,9 @@ export default function TabLayout() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       {/* 탭은 화면 위에 떠 있다(src/components/TabBar.tsx) — 운동 중 · 키보드가 떴을 때는 숨긴다.
-          form(종목과 자세)은 탭에 없고 운동 탭에서 들어간다. */}
+          form(종목과 자세)은 탭에 없고 운동 탭에서 들어간다.
+          감싼 View — 둘러보기 중에는 톡백이 밑의 화면을 읽지 않게. collapsable 을 꺼 둬야 떠 있는 탭의 그림자(elevation)가 둘러보기 위로 올라오지 않는다 */}
+      <View style={{ flex: 1 }} collapsable={false} importantForAccessibility={touring ? 'no-hide-descendants' : 'auto'}>
       <Tabs
         screenOptions={{ headerShown: false }}
         tabBar={(props) => <FloatingTabBar {...props} hidden={overlay || kbOpen} />}
@@ -81,6 +86,10 @@ export default function TabLayout() {
         <Tabs.Screen name="admin" options={{ title: '관리자' }} />
         <Tabs.Screen name="form" options={{ title: '종목과 자세' }} />
       </Tabs>
+      </View>
+
+      {/* 화면 둘러보기 — 탭 위에만(위에 쌓이는 설정 같은 화면은 덮지 않는다). Modal 로 바꾸지 말 것 */}
+      <AppTour path={pathname} busy={overlay} typing={kbOpen} />
 
       {session && <SessionPlayer />}
       <SessionSummary />

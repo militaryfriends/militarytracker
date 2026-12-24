@@ -16,6 +16,7 @@ import { colors, themed, useThemeMode } from '../../theme';
 import { PressableScale, PRESS_SCALE, haptic } from '../../ui';
 import { showAlert } from '../../utils/alert';
 import { useAppStore } from '../../stores/appStore';
+import { guideSpot } from '../../stores/guideStore';
 import {
   MEAL_SLOTS, lookupTextResult, mealClock, mealOfNow, saveMeal, splitFoods, updateMeal,
 } from '../../services/mealService';
@@ -180,7 +181,7 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse }: {
       </View>
 
       {/* 적는 칸 — 글 또는 사진 */}
-      <View style={s.composer}>
+      <View ref={guideSpot('diet-log')} style={s.composer} collapsable={false}>
         <View style={s.slotRow} accessibilityRole="radiogroup">
           {MEAL_SLOTS.map((m) => (
             <PressableScale key={m} haptic="select" style={[s.slotChip, slot === m && s.slotOn]} onPress={() => pickSlot(m)}

@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, themed, useThemeMode } from '../../theme';
 import { PressableScale } from '../../ui';
 import { useAppStore } from '../../stores/appStore';
+import { guideSpot } from '../../stores/guideStore';
 import { useEntitlement } from '../../hooks/useEntitlement';
 import { cellWithHysteresis, updateComp } from '../../utils/bodyComp';
 import { lastKnownWeight, weighedThisWeek } from '../../utils/body';
@@ -103,6 +104,7 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
     return (
       <View style={s.card}>
         <Text style={s.label}>내 몸</Text>
+        <View ref={has3D(sex) ? guideSpot('my-body') : undefined} style={s.tour} collapsable={false}>
         <View style={s.stage}>
           {view === 'morph' && !reduce ? (() => {
             const steps: { badge: AvatarBadge; when: string; body: typeof nowBody; w: number; bf: number }[] = [
@@ -154,6 +156,7 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
           )}
         </View>
         {has3D(sex) ? <FitLink /> : null}
+        </View>
 
         <View style={s.proj}>
           <Text style={s.projName} numberOfLines={1}>{tx('{name} · {months}개월', { name: project.name, months: project.months })}</Text>
@@ -202,6 +205,7 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
     return (
       <View style={s.card}>
         <Text style={s.label}>지금 내 몸</Text>
+        <View ref={has3D(sex) ? guideSpot('my-body') : undefined} style={s.tour} collapsable={false}>
         <View style={s.stage}>
           <View style={s.col}>
             <AvatarView sex={sex} cell={free.cell} coord={free.coord} own bfPct={free.bf} width={Math.round(Math.min(220, inner * 0.62))} badge="지금" live />
@@ -209,6 +213,7 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
           </View>
         </View>
         {has3D(sex) ? <FitLink /> : null}
+        </View>
         <PressableScale style={s.cta} onPress={() => router.push('/project')} accessibilityLabel={tx('프로젝트 4가지 보기')}>
           <Text style={s.ctaTxt}>프로젝트 4가지 보기</Text>
         </PressableScale>
@@ -218,7 +223,7 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
   }
 
   return (
-    <View style={s.card}>
+    <View ref={guideSpot('my-calc')} style={s.card} collapsable={false}>
       <Text style={s.label}>지금 내 몸</Text>
       <Text style={s.projName}>아직 계산하지 않았어요</Text>
       <Text style={s.projSub}>키 · 체중 · 허리로 지금 몸을 3D 로 만들고 목표 몸 4가지를 계산해요.</Text>
@@ -269,6 +274,8 @@ const s = themed(() => StyleSheet.create({
     borderWidth: 1, borderColor: colors.line,
   },
   label: { fontSize: 10, fontWeight: '800', color: colors.muted, letterSpacing: 2 },
+  // 둘러보기가 밝히는 자리(몸 + '내 몸 맞추기') — 테두리가 몸에 붙지 않게 카드 안쪽 여백만큼 넓힌다
+  tour: { marginHorizontal: -8, paddingHorizontal: 8, paddingBottom: 10, marginBottom: -10 },
   stage: { alignItems: 'center', marginTop: 10 },
   pair: { flexDirection: 'row', justifyContent: 'center', gap: 16 },
   col: { alignItems: 'center' },
