@@ -193,14 +193,16 @@ export default function SubscribeScreen() {
   const avW = Math.round(Math.min(150, (Math.min(width, 480) - 48) / 2));
   // 요금제는 월간 하나(₩9,900). 스토어 가격을 받으면 그 값으로 바꿔 보여 준다
   const [products, setProducts] = useState<SubProduct[]>([...PRODUCTS, ...YEARLY_PRODUCTS]);
-  // 처음 고른 칸: 사진 기록에서 왔거나 ?plan=max · 프리미엄 사용자(올리기)면 맥스, 아니면 '추천' 칸(맥스)
+  // 처음 고른 칸: 사진 기록에서 왔거나 ?plan=max · 프리미엄 사용자(올리기)면 맥스, 아니면 '추천' 칸(맥스).
+  // 목표 화면에서 온 사람은 프리미엄 월간 — 바로 앞에서 '14일 무료 체험 후 월 9,900원'을 보고 눌렀다(12/25)
+  const fromGoal = !!project && !pro;
   const [tier, setTier] = useState<'premium' | 'max'>(
     f === 'photo_meal' || planQ === 'max' || (pro && !max) ? 'max'
-      : planQ === 'premium' ? 'premium' : (PRODUCTS.find((p) => p.best) && isMaxProduct(PRODUCTS.find((p) => p.best)!.id) ? 'max' : 'premium'),
+      : planQ === 'premium' || fromGoal ? 'premium' : (PRODUCTS.find((p) => p.best) && isMaxProduct(PRODUCTS.find((p) => p.best)!.id) ? 'max' : 'premium'),
   );
   // 연간 · 월간 토글(12/16) — 연간이 기본. 스토어에 연간 상품이 하나도 없으면 토글을 숨기고 월간만.
   // 프리미엄을 쓰는 사람은 자기 주기로 연다 — 월간을 내는데 '지금' 칸에 연간 가격이 보였다(12/25)
-  const [yearlyPick, setYearlyPick] = useState(() => !pro || max || isYearlyProduct(sub.productId));
+  const [yearlyPick, setYearlyPick] = useState(() => !fromGoal && (!pro || max || isYearlyProduct(sub.productId)));
   // 연간은 스토어에 연간 상품이 실제로 있을 때만 — 웹 · 스토어 전에는 없는 가격을 기본으로 보이던 것(12/16)
   const yearlyOpen = storeReady && products.some((p) => p.yearly && !p.unavailable);
   const yearly = yearlyOpen && yearlyPick;
