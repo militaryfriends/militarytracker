@@ -1,0 +1,54 @@
+/**
+ * 코치에 넘기는 '오늘 상태'(12/25) — 코치가 앱과 다른 말을 하지 않게: 오늘 할 종목 · 바꾼 종목 · 종목별 휴식 · 남은 시간 · 하는 중인 운동.
+ * 아픈 곳(건강 정보)은 넘기지 않는다: 동의 글(aiConsent)과 개인정보처리방침 3절에 없는 항목이다. 왜 바꿨는지 대신 무엇으로 바꿨는지만 보낸다.
+ * 받는 쪽은 functions/src/coach/today.ts — 옛 서버는 이 칸을 무시한다. 순수 함수.
+ */
+import { exById } from '../data/exercises';
+import type { ExerciseSession } from '../types';
+import { prescription } from './prescription';
+import { restFor } from './restPref';
+import { baseItems, doneCounts, fitToday, minsFor, type FitCtx, type SessionFit, type Today } from './todayFit';
+
+export interface CoachToday {
+  light: boolean;
+  mins?: number;
+  est?: number;
+  doing?: { name: string; set: number; sets: number; left?: number };
+  list: string[];
+  swaps: { from: string; to: string }[];
+  /** 오늘만 뺀 종목 — 어깨가 아픈 가슴날은 바꾸는 것이 아니라 통째로 빼고 다른 부위를 넣는다 */
+  drops: string[];
+  rest: { name: string; sec: number; mine: boolean }[];
+}
+
+export function coachToday(o: {
+  ids: readonly string[];
+  today: Today;
+  ctx: FitCtx;
+  session?: { data: readonly ExerciseSession[]; exIdx: number; fit?: SessionFit } | null;
+  now: number;
+  /** 종목 이름을 화면에 보이는 말로 */
+  name: (id: string) => string;
+}): CoachToday | undefined {
+  const { session, ctx } = o;
+  const t = session?.fit ? { pain: session.fit.pain, light: session.fit.light, mins: session.fit.mins } : o.today;
+  const base = session ? session.fit?.base ?? session.data.map((d) => ({ id: d.id, sets: d.sets.length })) : baseItems(o.ids, ctx.level);
+  if (!base.length) return undefined;
+  const mins = session ? null : minsFor(o.ids, t.mins);
+  const leftSec = session ? (session.fit?.until != null ? Math.max(0, (session.fit.until - o.now) / 1000) : null) : mins != null ? mins * 60 : null;
+  const r = fitToday(base, session ? { ...ctx, done: doneCounts([...session.data]) } : ctx, { pain: t.pain, light: t.light, leftSec });
+  const min = Math.max(1, Math.round(r.sec / 60));
+  const prefs = ctx.restPrefs as Record<string, unknown> | undefined;
+  const restOf = (id: string) => { const e = exById(id); return r.rest[id] ?? (e ? restFor(prefs as never, id, prescription(e, ctx.level).rest) : 0); };
+  const cur = session?.data[session.exIdx];
+  return {
+    light: t.light,
+    ...(t.mins != null ? { mins: t.mins } : {}),
+    ...(session ? {} : { est: min }),
+    ...(cur ? { doing: { name: o.name(cur.id), set: cur.sets.filter((x) => x.done).length, sets: cur.sets.length, left: min } } : {}),
+    list: r.items.slice(0, 10).map((x) => o.name(x.id)),
+    swaps: r.items.filter((x) => x.from).slice(0, 6).map((x) => ({ from: o.name(x.from!), to: o.name(x.id) })),
+    drops: r.dropped.slice(0, 6).map((x) => o.name(x.id)),
+    rest: r.items.slice(0, 10).map((x) => ({ name: o.name(x.id), sec: restOf(x.id), mine: !(x.id in r.rest) && typeof prefs?.[x.id] === 'number' })).filter((x) => x.sec > 0),
+  };
+}

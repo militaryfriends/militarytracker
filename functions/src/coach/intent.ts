@@ -34,21 +34,57 @@ const EMERGENCY = [
   /쓰러질\s?(것|거)|정신이\s?(혼미|흐려)|(어지러|어질).{0,12}(토할|구토|쓰러)|(토할|구토).{0,12}(어지러|어질)/,
 ];
 
-const INJURY = /돌아갔|꺾였|뚝\s?소리|멍이?\s?들|아파|아프|아픔|통증|다쳤|다침|부상|삐었|삐끗|접질|저려|저림|저리|붓기|부었|부어|찌릿|시큰|쑤셔|쑤시|결려|결림|인대|디스크|탈구|골절|염좌|관절/;
+/** 아플 수 있는 자리 — '부었다 · 돌아갔다 · 불편하다' 처럼 다른 뜻으로도 쓰는 말은 이 자리 바로 뒤에서만 부상으로 본다 */
+const BODY = '(?:목|어깨|날개뼈|견갑|팔꿈치|팔|손목|손가락|허리|골반|고관절|사타구니|서혜부|엉덩이|꼬리뼈|허벅지|햄스트링|무릎|오금|종아리|정강이|발목|발바닥|발가락|발등|아킬레스)';
+const ADV = '(?:(?:좀|조금|약간|너무|많이|살짝|계속|자꾸|요즘|요새|오늘|어제|원래|아직도?|갑자기|더|영|되게|엄청|진짜|완전|퉁퉁|팅팅)\\s?){0,3}';
+/**
+ * 아프다 · 다쳤다. 12/25: '아픈'("어깨 아픈데 오늘 뭐 해요?")이 빠져 있어 아픈 부위를 쓰는 종목을 그대로 권했다.
+ * 자리 없이 쓰던 '부어 · 부었 · 꺾였 · 돌아갔 · 관절' 은 "오트밀에 우유 부어" · "의지가 꺾였어요" · "관절에 좋은 음식" 에 걸려 자리를 붙였다.
+ */
+const INJURY = new RegExp([
+  '아파|아프|아픈|아픔|아픕|아팠|아플(?!까\\s?봐)',
+  '통증|다쳤|다친|다침|부상|삐었|삐끗|접질|저려|저린|저림|저리|찌릿|시큰|쑤셔|쑤시|쑤신|욱신|결려|결리|결림',
+  '뚝\\s?소리|멍이?\\s?들|인대|디스크|탈구|골절|부러(?:졌|진|지|뜨)|염좌|파열|건초염|건염|관절염|근막염|오십견|(?:테니스|골프)\\s?엘보|연골.{0,4}(?:닳|손상|찢)',
+  '담(?:이|에)?\\s?(?:걸|들었|들린|들렸|왔|온\\s|결)',
+  `${BODY}쪽?(?:이|가|은|는|도)?\\s?${ADV}(?:부었|부어|부은|붓|꺾였|돌아갔|돌아간|불편|안\\s?좋|시려|시리|찝|집히|나갔|나간)`,
+  `(?:목|어깨|허리|손목|발목|무릎|사타구니|서혜부|골반|고관절|아킬레스)쪽?(?:이|가)?\\s?${ADV}[땡당](?:겨|기|긴|김)`,
+  '어깨가?\\s?빠(?:졌|진|질)',
+  '(?:안|덜)\\s?나(?:았|아서|은)|낫지\\s?않|안\\s?낫',
+].join('|'));
 /** 지연성 근육통(DOMS)은 부상이 아니다 — 운동 의도로 답한다 */
 const DOMS = /근육통|알\s?배|알이\s?배|뻐근/;
 const JOINT = /관절|무릎|허리|어깨|손목|발목|팔꿈치|목이|목\s|고관절|찌릿|날카|붓|부었|부어|삐|저려|저림|저리|디스크/;
+/**
+ * 먼저 지우고 보는 말(12/25) — 아프지 '않다' · 예방 · 붓는 얼굴은 아픈 곳이 아니다.
+ * "이제 무릎 안 아파요" 에 "무릎에 힘이 실리는 종목은 오늘 전부 빼고" 라고 답하고 '무릎이 아프다고 함' 을 다시 적던 것.
+ */
+const NOT_HURT: RegExp[] = [
+  /소리(만|는|가)?[^.!?]{0,10}(안\s?아[프파픈픕]|통증[은이]?\s?없)[가-힣]*/g,
+  /안\s?아[프파픈픔픕플팠][가-힣]*/g,
+  /아프(지|진|지는|지도)\s?(않|안)[가-힣]*/g,
+  /아픈\s?(데|곳|부위|덴)[가-힣]{0,2}\s?(딱히|전혀|하나도)?\s?없[가-힣]*/g,
+  /(통증|저림|결림)[이은도]?\s?((이제|전혀|다|싹|거의|완전히|하나도)\s?)*(없|사라|가셨|가라앉)[가-힣]*/g,
+  /(부상|통증|다치|다칠|관절염)[가-힣]{0,2}\s?(예방|방지|위험|걱정|조심|안\s?(당|나|생|다)|없이|않(게|고|으려|도록))[가-힣]*/g,
+  /안\s?다(치|칠|쳤)[가-힣]*/g,
+  /(얼굴|눈|볼|턱|아침)[가-힣]{0,2}[^.!?]{0,6}(붓|부었|부어|부은|부기)[가-힣]*/g,
+];
+/** 몸이 아픈 날(감기 · 두통 · 배탈 · 숙취 …) — 다친 게 아니라 '오늘 해도 되나' 의 문제다. 답의 기준은 know.ts 의 '몸이 아픈 날' */
+const SICK = /감기|몸살|독감|코로나|기침|콧물|가래|오한|두통|머리(가|도)?\s?(좀\s?|너무\s?|계속\s?)?(아[파프픈플]|띵|지끈)|열(이|도)?\s?(나(?!게)|났|있|펄펄|올라)|3[7-9](\.\d)?\s?도|배(가|도)?\s?(좀\s?|너무\s?|계속\s?)?아[파프픈플]|복통|설사|장염|체했|(?<![가-힣])속(이|도)?\s?(안\s?좋|아[파프픈플]|울렁|메스)|토할|구역질|메스꺼|생리통|숙취|술이?\s?(덜|안)\s?깼|어지러|어질|현기증|저혈당/;
+/** 이 말이 같이 있으면 감기 · 배탈이 아니라 정말 다친 것 */
+const PAIN_PART = new RegExp(`(?:어깨|팔꿈치|손목|허리|고관절|사타구니|무릎|발목)[^.!?]{0,8}(?:아파|아프|아픈|통증|삐|시큰|찌릿)`);
 
 const KEYS: Record<'diet' | 'workout' | 'progress' | 'motivation' | 'app', RegExp[]> = {
-  progress: [/체중|몸무게|살이|살\s?찌|찌는|쪘/, /안\s?빠|안\s?늘|안\s?줄|정체|그대로|들쑥날쑥/, /언제쯤|언제\s?(빠|되|목표|보일|도달)|목표까지|예상|복근\s?보/,
+  progress: [/체중|몸무게|살이|살\s?찌|찌는|쪘/, /안\s?빠|안\s?늘|안\s?줄|정체|그대로(?!\s?(해|하|가|진행))|들쑥날쑥/, /언제쯤|언제\s?(빠|되|목표|보일|도달)|목표까지|예상|복근\s?보/,
     /살\s?(빼|뺄)|빼고\s?싶|감량|진행|체지방률?|속도|잘하고\s?있|퍼센트|몇\s?%|어디쯤|얼마나\s?왔|인바디|근육량/, /빠졌|빠지|늘었|늘어|줄었|배만\s?나|배가\s?나/, /체크인/],
-  diet: [/먹|식단|칼로리|kcal|단백질|탄수|지방|식사|끼니|식욕|폭식|과식/, /밥|메뉴|간식|야식|배달|외식|회식|편의점|치팅|약속|삼겹살|고기|국밥|수분|물\s?(하루|얼마|몇)/, /(?<!수)술|음주|맥주|소주/, /치킨|라면|피자|햄버거|과자|빵|떡볶이|탄산|콜라|커피|과일/,
+  diet: [/먹|식단|칼로리|kcal|단백질|탄수|지방|식사|끼니|식욕|폭식|과식|음식|영양제|입맛/, /밥|메뉴|간식|야식|배달|외식|회식|편의점|치팅|약속|삼겹살|고기|국밥|수분|물\s?(하루|얼마|몇)/, /(?<!수)술|음주|맥주|소주/, /치킨|라면|피자|햄버거|과자|빵|떡볶이|탄산|콜라|커피|과일/,
     /보충제|프로틴|쉐이크|닭가슴살|계란|고구마|우유|유제품|두유|소화/, /아침|점심|저녁/],
-  workout: [/운동|루틴|프로그램|분할/, /세트|반복|횟수|중량|무게|RPE|1RM/i, /자세|폼/, /스쿼트|벤치|데드|풀업|턱걸이|푸시업|팔굽|런지|로우|프레스|컬|딥스|플랭크|랫풀|풀다운|힙\s?쓰러스트|필라테스|요가|레이즈|사레레|레터럴/,
+  workout: [/운동|루틴|프로그램|분할/, /세트|반복|횟수|중량|무게|무겁|가볍|RPE|1RM/i, /자세|폼/, /스쿼트|벤치|데드|풀업|턱걸이|푸시업|팔굽|런지|로우|프레스|컬|딥스|플랭크|랫풀|풀다운|힙\s?쓰러스트|필라테스|요가|레이즈|사레레|레터럴/,
     /그립|엄지|썸리스|스트랩|반동|승모|광배|삼각근|둔근|햄스트링/,
     /유산소|러닝|달리기|걷기|걸음|사이클|줄넘기|계단|철봉|오늘\s?(뭐|무슨)\s?(해|운동)/,
     // 다른 운동(12/14: "토요일 아침에 축구해요" 가 '아침' 때문에 식단으로 갔다)
-    /축구|풋살|농구|야구|수영|등산|테니스|배드민턴|클라이밍|복싱|주짓수|골프|자전거|마라톤/, /대체|기구|덤벨|바벨|머신|밴드|맨몸|헬스장|홈트/, /휴식|쉬는\s?날|근육통|알\s?배|스트레칭|워밍업|부위/, /가슴|등\s|어깨|팔|하체|엉덩이|복근|코어/],
+    /축구|풋살|농구|야구|수영|등산|테니스|배드민턴|클라이밍|복싱|주짓수|골프|자전거|마라톤/, /대체|기구|덤벨|바벨|머신|밴드|맨몸|헬스장|홈트/, /휴식|쉬는\s?(날|시간)|쉬(어|고|면|었|지)|근육통|알\s?배|스트레칭|워밍업|부위/,
+    // 몸 상태 · 시간(12/25) — 'general' 로 새면 종목표도 컨디션 기준도 없이 답했다
+    /컨디션|몸이?\s?(무거|찌뿌|으슬|처지|안\s?좋)|못\s?(잤|자고)|잠을?\s?(거의|설|조금|못|안)|밤을?\s?(샜|새|꼬박)|수면\s?부족|생리\s?(중|통|기간|때문)|임신|출산|(관절|무릎|어깨|손목|발목|허리)[가-힣]{0,2}\s?[^.!?]{0,6}소리|예방|보강/, /가슴|등\s|어깨|팔|하체|엉덩이|복근|코어/],
   motivation: [/힘들|귀찮|의욕|포기|싫|지쳤|지친|자신\s?없|못\s?하겠|스트레스|게을|게으|작심삼일|동기|우울|짜증|멘탈|재미\s?없|시간이\s?없|때려치|그만두|피곤|지겹/],
   app: [/앱|어플/, /버튼|화면|메뉴\s?(가|에)/, /구독|결제|환불|해지|알림|설정|로그인|로그아웃|탈퇴|지우는|삭제/],
 };
@@ -70,10 +106,26 @@ const LIFT_CTX = /랫\s?풀|풀다운|로우|풀업|턱걸이|컬|레이즈|사�
 /** 아픈 부위를 빼고 운동을 짜 달라는 말 — 고정 안내 대신 운동 답(부상 부위 제외)으로 */
 const AROUND = /빼고|말고|피해서|피하는|제외|대신|안\s?쓰는|없이\s?할/;
 
+/**
+ * 아프지만 '그럼 뭘 하나' 를 물었다(12/25) — 고정 안내("그 부위를 쓰지 않는 종목만 하세요")로는 할 운동을 모른다.
+ * 심한 신호(부었다 · 뚝 소리 · 저리다 · 부러졌다)가 같이 있으면 고정 안내가 먼저다.
+ */
+const ASKS_PLAN = /뭐\s?(해|하|할)|뭘\s?(해|하|할)|무슨\s?(운동|종목)|어떤\s?(운동|종목)|할\s?수\s?있는|해도\s?되는\s?(운동|종목|거|게|것)|(운동|종목|루틴)\s?(좀\s?)?(추천|알려|짜)|바꿔|바꿀/;
+const SERIOUS = /뚝\s?소리|부었|부어\s?(올|있|서)|부은|붓기|멍이?\s?들|저려|저린|저림|저리|찌릿|탈구|골절|부러(졌|진)|파열|찢어(졌|진)|인대|감각|못\s?(움직|걷|걸|펴|굽히|들겠)|깁스/;
+
+/** 오늘 쓸 시간을 숫자로 말했다 · 짧게 하고 싶다 — '시간이 없' 만 보면 의욕 답(아주 작은 행동)으로 갔다 */
+const SHORT = /\d{1,3}\s?분\s?(밖에|만(?!에)|안에|안으로|컷|짜리|이면|뿐)|\d{1,2}\s?시간\s?(할\s?수|안에|이면|정도)|(한|1)\s?시간\s?(밖에|만|안에|안으로|뿐)|시간이?\s?(별로\s?)?(없|모자|부족).{0,8}(짧|빨리|줄여|뭐|어떤)|(짧게|빨리|금방|후딱|얼른)\s?(하고\s?(싶|갈|가)|끝내|할\s?수)/;
+/** 하기 싫다는 말이 중심이면 시간 이야기가 있어도 의욕 답 */
+const GIVE_UP = /의욕|포기|싫|귀찮|지쳤|지친|자신\s?없|게으|멘탈|때려치/;
+/** 먹는 것을 물었다 — 아픈 곳 · 감기 이야기가 앞에 있어도 답은 음식이다 */
+const FOOD_ASK = /(뭐|뭘|무엇|무슨|어떤)\s?[^.!?]{0,6}(먹|마시|마셔|음식|식단|영양제|보충제)|(먹|마셔|마시)[가-힣]{0,3}\s?(도|면)\s?(되|될|돼|괜찮|살|좋|찌)|(음식|영양제|보충제)[^.!?]{0,12}(좋|추천|있|뭐|도움)/;
+
 export interface Routed {
   intent: Intent;
   /** 아픈 곳을 말했다 — 답에서 그 부위를 쓰는 운동을 빼야 한다 */
   injury: boolean;
+  /** 다 나았다고 한 부위(말한 그대로의 이름). 부위 없이 "이제 안 아파요" 면 []. 나았다는 말이 없으면 없음 */
+  healed?: string[];
 }
 
 /** 먹은 뒤 배 · 속이 아프다는 말 — 다친 게 아니라 식단 이야기다(12/14: "우유 마시면 배가 아파요" 가 부상 안내로 갔다) */
@@ -83,7 +135,46 @@ const FOOD_CTX = /먹|마시|마셔|음식|우유|유제품|밀가루|커피|단
 export function mentionsInjury(text: string): boolean {
   const t = text.replace(/\s+/g, ' ');
   if (GUT.test(t) && FOOD_CTX.test(t) && !JOINT.test(t)) return false;
-  return (INJURY.test(t) && !(DOMS.test(t) && !JOINT.test(t))) || anyL(t, (L) => L.INJURY.test(t) && !(L.DOMS.test(t) && !L.JOINT.test(t)));
+  if (SICK.test(t) && !PAIN_PART.test(t)) return false;
+  const k = strip(t, NOT_HURT);
+  if (INJURY.test(k) && !(DOMS.test(k) && !JOINT.test(k))) return true;
+  return anyL(t, (L) => {
+    if (L.SICK.test(t) && !L.PARTS.some(([re]) => re.test(t))) return false;
+    const s = strip(t, L.NOT_HURT);
+    return L.INJURY.test(s) && !(L.DOMS.test(s) && !L.JOINT.test(s));
+  });
+}
+const strip = (t: string, res: readonly RegExp[]): string => res.reduce((s, r) => s.replace(r, ' '), t);
+
+/** "이제 안 아파요 · 다 나았어요 · 통증이 없어졌어요 · 무릎은 괜찮아졌어요" — '거의 · 아직 · 덜' 이 앞에 있거나 묻는 말이면 아니다 */
+const HEALED = new RegExp([
+  '안\\s?아(?:파(?!질)|픈데|픕니다|프네|프다|프고|프니까|프거든|팠)',
+  '아프지\\s?않(?:아|네|다|은데|습|고)',
+  '통증[이은도]?\\s?(?:(?:이제|다|싹|완전히)\\s?)*(?:없어졌|없어진|사라졌|사라진|가셨|없어요|없네|없습|없는데)',
+  '(?:다|완전히|싹|이제|이젠)\\s?나(?:았|은\\s?(?:것|거|듯))',
+  '회복\\s?(?:됐|되었|했|완료)',
+  `(?:이제|이젠|많이|다)\\s?괜찮(?:아(?!지)|네|습|은데)|괜찮아졌|괜찮아진|${BODY}(?:은|는)\\s?괜찮(?:아요|은데|습)`,
+].join('|'), 'g');
+const NOT_YET = /(거의|아직|덜|안\s?나)\s?[가-힣\s]{0,4}$/;
+
+/** 나았다고 한 부위 — 없으면 null. "어깨는 이제 안 아픈데 무릎이 아파요" → ['어깨'] */
+export function healedIn(text: string): string[] | null {
+  const t = text.replace(/\s+/g, ' ').trim();
+  const out = new Set<string>();
+  let said = false;
+  const scan = (re: RegExp, cut: RegExp, parts: [RegExp, string][], notYet: RegExp | null) => {
+    for (const m of t.matchAll(re)) {
+      const upto = t.slice(0, m.index);
+      if (notYet?.test(upto) || /^[^.!。？?]{0,4}[?？]/.test(t.slice(m.index + m[0].length)) && !/데|아서|지만/.test(t)) continue;
+      said = true;
+      // 바로 앞 마디(앞 문장 · 앞의 '아파요' 뒤)와 이 말 안에서만 부위를 찾는다
+      const seg = upto.split(cut).pop() ?? '';
+      for (const [r, name] of parts) if (r.test(`${seg}${m[0]}`)) out.add(name);
+    }
+  };
+  scan(HEALED, /[.!?,~]|아파[가-힣]*|아픈[가-힣]*|아프고|근데|그런데|하지만/, PARTS, NOT_YET);
+  if (!said) for (const L of foreignOf(t)) scan(L.HEALED, /[.!?,;。！？、，]|\bbut\b/i, L.PARTS, null);
+  return said ? [...out] : null;
 }
 
 export function classify(text: string): Intent {
@@ -99,8 +190,20 @@ export function route(text: string): Routed {
   if (TARGET_FEEL.test(t) && LIFT_CTX.test(t) && !/찌릿|저려|저림|붓|부었|삐|날카/.test(t)) return { intent: 'workout', injury: false };
   if (anyL(t, (L) => L.TARGET_FEEL.test(t) && L.LIFT_CTX.test(t) && !L.SHARP.test(t))) return { intent: 'workout', injury: false };
   const hurt = mentionsInjury(t);
-  if (hurt && !AROUND.test(t) && !anyL(t, (L) => L.AROUND.test(t))) return { intent: 'injury', injury: true };
-  return { intent: scoreIntent(t), injury: hurt };
+  const well = healedIn(t);
+  const healed = well ? { healed: well } : {};
+  /** 종목 · 부위가 없어 'general' 로 떨어져도 오늘 운동 이야기다 */
+  const work = (): Intent => { const s = scoreIntent(t); return s === 'general' || s === 'motivation' ? 'workout' : s; };
+  if (hurt) {
+    const food = FOOD_ASK.test(t) || anyL(t, (L) => L.FOOD_ASK.test(t));
+    if (food && !asksFasterLoss(t)) return { intent: 'diet', injury: true, ...healed };
+    const around = AROUND.test(t) || anyL(t, (L) => L.AROUND.test(t));
+    const plan = (ASKS_PLAN.test(t) && !SERIOUS.test(t)) || anyL(t, (L) => L.ASKS_PLAN.test(t) && !L.SHARP.test(t));
+    return around || plan ? { intent: work(), injury: true, ...healed } : { intent: 'injury', injury: true, ...healed };
+  }
+  if (well) return { intent: work(), injury: false, ...healed };
+  if ((SHORT.test(t) || anyL(t, (L) => L.SHORT.test(t))) && !FOOD_ASK.test(t) && !GIVE_UP.test(t) && !/밥\s?먹|먹으면/.test(t)) return { intent: 'workout', injury: false };
+  return { intent: scoreIntent(t), injury: false };
 }
 
 /**
@@ -109,9 +212,13 @@ export function route(text: string): Routed {
  *  · 최근 3턴 안에 아픈 곳을 말했으면 이번 답에서도 그 부위를 뺀다.
  */
 export function routeTurn(question: string, prevUser: string[]): Routed {
-  const r = route(question);
+  let r = route(question);
   if (r.intent === 'emergency' || r.intent === 'injury') return r;
   const recent = prevUser.slice(-3);
+  // 부위도 아픔도 없는 "이제 괜찮아요" 는 앞에서 아프다고 했을 때만 나았다는 말이다
+  if (r.healed && !r.healed.length && /괜찮/.test(question) && !/아[프파픈]|통증/.test(question) && !recent.some(mentionsInjury)) {
+    r = { intent: scoreIntent(question.replace(/\s+/g, ' ').trim()), injury: false };
+  }
   let intent = r.intent;
   // 인사 · 감사 · 맞장구는 주제를 이어받지 않는다
   const smalltalk = /^(고마|감사|안녕|넵|네[\s.!~]*$|알겠|오케이|ㅇㅋ|ㅇㅇ|ㅎㅎ|ㅋㅋ|잘\s?자|수고|좋아요?[\s.!~]*$)/.test(question.trim())
@@ -123,15 +230,33 @@ export function routeTurn(question: string, prevUser: string[]): Routed {
       if (p !== 'general') { intent = p; break; }
     }
   }
-  return { intent, injury: r.injury || recent.some(mentionsInjury) };
+  // 아픈 곳은 이어 간다 — 다만 그 뒤에 나았다고 했으면 거기서 멈춘다(가장 가까운 말부터 거꾸로 본다)
+  const injury = r.injury || (!r.healed && carried(recent));
+  return { intent, injury, ...(r.healed ? { healed: r.healed } : {}) };
+}
+
+/** 앞선 말들에서 아직 아픈 곳이 있나 — 부위를 짚어 나았다고 한 것만 지운다(부위 없이 "이제 안 아파요" 면 그 앞은 모두 지난 일) */
+function carried(prev: string[]): boolean {
+  const well = new Set<string>();
+  for (let i = prev.length - 1; i >= 0; i--) {
+    const h = healedIn(prev[i]);
+    if (mentionsInjury(prev[i])) {
+      const parts = injuryParts(prev[i]).filter((p) => !h?.includes(p));
+      if (!parts.length || parts.some((p) => !well.has(p))) return true;
+      continue;
+    }
+    if (h && !h.length) return false;
+    h?.forEach((p) => well.add(p));
+  }
+  return false;
 }
 
 function scoreIntent(t: string): Intent {
   let best: keyof typeof KEYS | null = null;
   let score = 0;
   for (const k of ORDER) {
-    const s = KEYS[k].reduce((n, r) => n + (r.test(t) ? 1 : 0), 0) + (STRONG[k]?.test(t) ? 2 : 0)
-      + foreignOf(t).reduce((acc, L) => acc + L.KEYS[k].reduce((n, r) => n + (r.test(t) ? 1 : 0), 0) + (L.STRONG[k]?.test(t) ? 2 : 0), 0);
+    const s = KEYS[k].reduce((n, r) => n + (r.test(t) ? 1 : 0), 0) + (STRONG[k]?.test(t) ? 2 : 0) + (k === 'workout' && SICK.test(t) ? 1 : 0)
+      + foreignOf(t).reduce((acc, L) => acc + L.KEYS[k].reduce((n, r) => n + (r.test(t) ? 1 : 0), 0) + (L.STRONG[k]?.test(t) ? 2 : 0) + (k === 'workout' && L.SICK.test(t) ? 1 : 0), 0);
     if (s > score) {
       best = k;
       score = s;
@@ -140,14 +265,33 @@ function scoreIntent(t: string): Intent {
   return best ?? 'general';
 }
 
-/** 질문에 나온 아픈 부위(되묻지 않으려고) — 없으면 null */
+/** 질문에 나온 아픈 부위(되묻지 않으려고) — 앞의 8개는 앱 '운동 조절' 의 여덟 곳, 순서가 언어별 PARTS 와 같다 */
 const PARTS: [RegExp, string][] = [
-  [/어깨/, '어깨'], [/무릎/, '무릎'], [/허리/, '허리'], [/손목/, '손목'], [/발목/, '발목'], [/팔꿈치/, '팔꿈치'],
-  [/고관절/, '고관절'], [/목(이|\s|$)/, '목'],
+  [/어깨/, '어깨'], [/무릎/, '무릎'], [/허리/, '허리'], [/손목/, '손목'], [/발목/, '발목'], [/팔꿈치|엘보/, '팔꿈치'],
+  [/고관절/, '고관절'], [/(?<![가-힣])목(이|은|는|도|에|뒤|\s|$)/, '목'],
+  // 여덟 곳 밖 — 고정 안내에서 "어느 부위인지" 되묻지 않으려고
+  [/사타구니|서혜부/, '사타구니'], [/골반/, '골반'], [/엉덩이/, '엉덩이'], [/햄스트링|허벅지/, '허벅지'], [/종아리/, '종아리'], [/정강이/, '정강이'],
+  [/발바닥|족저/, '발바닥'], [/발가락/, '발가락'], [/손가락/, '손가락'], [/날개뼈|견갑/, '날개뼈'], [/회전근개/, '어깨'],
+  [/(?<![가-힣])팔(이|은|도|에|뚝|\s|$)/, '팔'], [/(?<![가-힣])다리(가|는|도|에|\s|$)/, '다리'],
 ];
-export function injuryPart(q: string): string | null {
-  for (const [re, name] of PARTS) if (re.test(q)) return name;
-  return null;
+/** 부위 전부(말한 순서와 상관없이 표 순서) */
+export function injuryParts(q: string): string[] {
+  return [...new Set(PARTS.filter(([re]) => re.test(q)).map(([, name]) => name))];
+}
+export const injuryPart = (q: string): string | null => injuryParts(q)[0] ?? null;
+/** 글에 나온 부위의 번호(언어와 상관없이 같은 부위는 같은 번호) — 메모를 적은 말과 나았다고 한 말의 언어가 달라도 짝을 찾는다 */
+export function jointKeys(q: string): number[] {
+  const out = new Set<number>();
+  PARTS.forEach(([re, name], i) => { if (re.test(q)) out.add(name === '어깨' ? 0 : i); });
+  for (const L of FOREIGN) L.PARTS.forEach(([re], i) => { if (re.test(q)) out.add(i); });
+  return [...out];
+}
+/** 그 부위 바로 앞의 오른쪽 · 왼쪽 — "오른쪽 어깨 왼쪽 무릎" 을 섞지 않는다 */
+function sideOf(q: string, part: string): string {
+  const i = q.indexOf(part);
+  const near = i > 0 ? q.slice(Math.max(0, i - 6), i) : '';
+  const s = near.match(/(오른|왼)[^오왼]*$/)?.[1] ?? (injuryParts(q).length < 2 ? q.match(/오른|왼/)?.[0] : undefined);
+  return s === '오른' ? '오른쪽 ' : s === '왼' ? '왼쪽 ' : '';
 }
 function injuryPartOf(L: LangKeys, q: string): string | null {
   for (const [re, name] of L.PARTS) if (re.test(q)) return name;
@@ -158,6 +302,16 @@ function injuryPartOf(L: LangKeys, q: string): string | null {
  * 부상 고정 안내(AI 없음)를 낸 턴의 코치 메모 한 줄 — 다음 대화에서 그 부위를 빼게(coach/memory.ts, 12/14).
  * 부위를 모르면 null(무엇을 기억할지 모르는 메모는 남기지 않는다).
  */
+export function injuryNotes(q: string, lang: Lang): string[] {
+  if (lang !== 'ko') return [injuryNote(q, lang)].filter((x): x is string => !!x);
+  const well = healedIn(q) ?? [];
+  return injuryParts(q).filter((p) => !well.includes(p)).slice(0, 2).map((p) => koNote(q, p));
+}
+const koNote = (q: string, part: string): string => {
+  const c = part.charCodeAt(part.length - 1);
+  const josa = c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 !== 0 ? '이' : '가';
+  return `${sideOf(q, part)}${part}${josa} 아프다고 함`;
+};
 export function injuryNote(q: string, lang: Lang): string | null {
   if (lang === 'en') {
     const part = injuryPartOf(EN, q);
@@ -178,11 +332,7 @@ export function injuryNote(q: string, lang: Lang): string | null {
     return `说过${side}${part}疼`;
   }
   const part = injuryPart(q);
-  if (!part) return null;
-  const side = /오른/.test(q) ? '오른쪽 ' : /왼/.test(q) ? '왼쪽 ' : '';
-  const c = part.charCodeAt(part.length - 1);
-  const josa = c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 !== 0 ? '이' : '가';
-  return `${side}${part}${josa} 아프다고 함`;
+  return part ? koNote(q, part) : null;
 }
 
 /**
@@ -219,14 +369,16 @@ export const eulReulOf = (w: string): string => {
 
 /** 부상 안내 — 부위를 이미 말했으면 그 부위로 끝맺는다(검수 4: "오른쪽 어깨"라고 했는데 "어느 부위인지" 되묻던 것) */
 export function injuryReply(q: string): { text: string; warning: string } {
-  const part = injuryPart(q);
+  const well = healedIn(q) ?? [];
+  const parts = injuryParts(q).filter((p) => !well.includes(p)).slice(0, 3);
   const base = SAFETY_REPLY.injury;
-  if (!part) return base;
-  const side = /오른/.test(q) ? '오른쪽 ' : /왼/.test(q) ? '왼쪽 ' : '';
+  if (!parts.length) return base;
+  const where = parts.map((p) => `${sideOf(q, p)}${p}`).join(' · ');
+  const rest = parts.length > 1 ? '그 부위들을' : `${parts[0]}${eulReulOf(parts[0])}`;
   return {
     ...base,
     text: base.text.replace(/아프지 않은 부위 운동은 해도 됩니다 — 어느 부위인지 알려 주시면 그 부위를 뺀 오늘 운동을 짜 드릴게요\.$/,
-      `${side}${part}에 힘이 실리는 종목은 오늘 전부 빼고, ${part}${eulReulOf(part)} 쓰지 않는 종목만 하세요. 할 때 조금이라도 같은 통증이 오면 그 종목도 멈춥니다.`),
+      `${where}에 힘이 실리는 종목은 오늘 전부 빼고, ${rest} 쓰지 않는 종목만 하세요. 할 때 조금이라도 같은 통증이 오면 그 종목도 멈춥니다.`),
   };
 }
 

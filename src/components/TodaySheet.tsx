@@ -60,6 +60,8 @@ interface Source {
   dayIdx?: number;
   /** 아픈 곳이 거의 안 걸리는 다른 날로 바꾸기 */
   onOtherDay?: (idx: number) => void;
+  /** 이 값을 골라 둔 채로 연다(코치에게 "무릎 아파요" 라고 한 뒤) — 눌러야 바뀌는 것은 같다 */
+  preset?: Today;
 }
 
 /** 지금 걸린 것 한 줄 + '운동 조절'. quiet = 걸린 것이 있을 때만 보인다 */
@@ -90,7 +92,7 @@ export function TodaySheet({ onClose, ...src }: Source & { onClose: () => void }
   return <Sheet {...src} session={src.ids ? null : session} onClose={onClose} />;
 }
 
-function Sheet({ ids, days, dayIdx, onOtherDay, session, onClose }: Source & { session: SessionState | null; onClose: () => void }) {
+function Sheet({ ids, days, dayIdx, onOtherDay, preset, session, onClose }: Source & { session: SessionState | null; onClose: () => void }) {
   useThemeMode();
   const insets = useSafeAreaInsets();
   const profile = useAppStore((s) => s.profile);
@@ -102,10 +104,10 @@ function Sheet({ ids, days, dayIdx, onOtherDay, session, onClose }: Source & { s
   const [was] = useState<Today>(() => (session
     ? { pain: session.fit?.pain ?? [], light: session.fit?.light ?? false, mins: session.fit?.mins ?? null }
     : todayOf(care, localDate())));
-  const [pain, setPain] = useState<Joint[]>(was.pain);
-  const [light, setLight] = useState(was.light);
+  const [pain, setPain] = useState<Joint[]>(preset?.pain ?? was.pain);
+  const [light, setLight] = useState(preset?.light ?? was.light);
   /** undefined = 시간은 안 건드렸다(운동 중이면 처음 정한 끝 시각을 그대로 지킨다) */
-  const [picked, setPicked] = useState<number | null | undefined>(undefined);
+  const [picked, setPicked] = useState<number | null | undefined>(preset && preset.mins !== was.mins ? preset.mins : undefined);
   const [openedAt] = useState(() => Date.now());
   const chosen = picked === undefined ? was.mins : picked;
   // '짧게 20분' 같은 루틴은 아무것도 안 골라도 그 시간에 맞춰 시작한다
@@ -124,7 +126,9 @@ function Sheet({ ids, days, dayIdx, onOtherDay, session, onClose }: Source & { s
   // 원래 걸리는 시간보다 짧은 것만 고를 수 있게 — 45분짜리 운동에 '50분'은 아무 일도 안 한다
   const cap = ids ? minsFor(ids, null) : null;
   const plain = useMemo(() => fitToday(base, ctx, { pain, light, leftSec: cap != null ? cap * 60 : null }), [base, ctx, pain, light, cap]);
-  const opts = (session ? MINUTES_LEFT : MINUTES).filter((m) => m * 60 < plain.sec || m === chosen).sort((a, b) => b - a);
+  // 코치에게 "45분밖에 없어요" 라고 한 값도 그대로 고를 수 있게 넣는다
+  const opts = [...new Set([...(session ? MINUTES_LEFT : MINUTES), ...(chosen != null ? [chosen] : [])])]
+    .filter((m) => m * 60 < plain.sec || m === chosen).sort((a, b) => b - a);
 
   const restOf = (id: string) => {
     const e = exById(id);
