@@ -361,7 +361,7 @@ export default function MyScreen() {
           <PressableScale scaleTo={PRESS_SCALE.card} style={[s.subRow, s.gapTop]} onPress={() => router.push('/subscribe')} accessibilityRole="button">
             <View style={{ flex: 1 }}>
               <Text style={s.subTitle}>무료 플랜</Text>
-              <Text style={s.subSub}>AI 개인화 · 식단 · 루틴 추천은 구독 기능입니다</Text>
+              <Text style={s.subSub}>운동 · 식단 기록은 무료, AI 추천은 구독이에요</Text>
             </View>
             <Text style={s.subChev}>›</Text>
           </PressableScale>

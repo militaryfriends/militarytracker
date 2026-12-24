@@ -4,18 +4,21 @@ import { View, StyleSheet, SectionList, LayoutAnimation } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../src/theme';
-import { Screen, TopBar, EmptyState, useSafeBack } from '../../src/components/ui';
+import { Screen, TopBar, EmptyState, GhostBtn, useSafeBack } from '../../src/components/ui';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { exForLog, PART_LABEL } from '../../src/data/exercises';
 import { CARDIO_DAY_IDX, cardioById } from '../../src/data/cardio';
 import { WorkoutLog } from '../../src/types';
+import { LOGS_KEEP } from '../../src/services/session';
+import { getWorkoutLogsBefore } from '../../src/services/workoutService';
 import {
-  fmtDateKo, fmtDuration, fmtVolume, fmtSetDetail, totalSets, totalVolume,
+  fmtDateKo, fmtDuration, fmtVolume, fmtSetDetail, totalVolume,
 } from '../../src/utils/stats';
 import { PressableScale, PRESS_SCALE } from '../../src/ui';
-import { t } from '../../src/i18n';
+import { fmtDate, t } from '../../src/i18n';
 import { isHeld } from '../../src/utils/pendingHold';
+import { mergeByCreatedAt } from '../../src/utils/merge';
 
 export default function HistoryScreen() {
   const mode = useThemeMode();
@@ -26,21 +29,46 @@ export default function HistoryScreen() {
   // 서버가 여러 번 거절해 보류된 기록(12/21 통9) — '동기화 대기'가 아니라 '올리지 못함'(설정에서 다시 시도 · 지우기)
   const rejects = useAppStore((s) => s.pendingRejects);
   const stats = useAuthStore((s) => s.user?.stats);
+  const uid = useAuthStore((s) => s.user?.uid);
   const [openId, setOpenId] = useState<string | null>(null);
+  // 기기에는 최근 60건만 있다 — 그 앞은 누를 때 서버에서 이어 읽는다(12/25). 예전엔 60번째에서 목록이 말없이 끝나 옛 기록이 사라진 것 같았다
+  const [older, setOlder] = useState<WorkoutLog[]>([]);
+  const [more, setMore] = useState<'idle' | 'busy' | 'fail' | 'end'>('idle');
+  const canMore = !!uid && more !== 'end' && logs.length >= LOGS_KEEP;
+  const all = useMemo(() => (older.length ? mergeByCreatedAt(logs, older, Infinity) : logs), [logs, older]);
+
+  async function loadMore() {
+    const last = all[all.length - 1];
+    if (!uid || !last || more === 'busy') return;
+    setMore('busy');
+    try {
+      const r = await getWorkoutLogsBefore(uid, last.createdAt);
+      // 지금 보이는 것도 같이 든다 — 새 기록이 들어와 기기 60건이 밀려도 가운데가 비지 않게
+      setOlder([...all, ...r.logs]);
+      setMore(r.end ? 'end' : 'idle');
+    } catch {
+      setMore('fail');
+    }
+  }
 
   // 월별 그룹
   const sections = useMemo(() => {
     const map = new Map<string, WorkoutLog[]>();
-    logs.forEach((l) => {
+    all.forEach((l) => {
       const key = l.date.slice(0, 7); // YYYY-MM
       map.set(key, [...(map.get(key) ?? []), l]);
     });
-    return [...map.entries()].map(([key, data]) => ({
-      title: t('{n}월', { n: Number(key.slice(5, 7)) }),
-      key,
-      data,
-    }));
-  }, [logs]);
+    const thisYear = String(new Date().getFullYear());
+    return [...map.entries()].map(([key, data]) => {
+      const m = Number(key.slice(5, 7));
+      return {
+        // 올해가 아니면 연도까지 — 1월에 보면 작년 12월도 그냥 '12월'이었다
+        title: key.startsWith(thisYear) ? t('{n}월', { n: m }) : fmtDate(new Date(Number(key.slice(0, 4)), m - 1, 1), { year: 'numeric', month: 'long' }),
+        key,
+        data,
+      };
+    });
+  }, [all]);
 
   if (!logs.length) {
     return (
@@ -55,8 +83,7 @@ export default function HistoryScreen() {
     );
   }
 
-  const allSets = totalSets(logs);
-  // 누적치는 서버 요약이 있으면 그쪽 — 앱은 최근 60건만 들고 있다
+  // 누적치는 서버 요약이 있으면 그쪽 — 앱은 최근 60건만 들고 있다. '총 세트'는 요약에 없어 최근 60건 것만 셌다 → 뺐다(12/25)
   const allLogs = Math.max(stats?.totalLogs ?? 0, logs.length);
   const allVolume = Math.max(stats?.totalVolume ?? 0, totalVolume(logs));
 
@@ -74,7 +101,6 @@ export default function HistoryScreen() {
 
       <View style={s.summaryRow}>
         <Summary value={`${allLogs}`} label="총 운동" />
-        <Summary value={`${allSets}`} label="총 세트" />
         <Summary value={fmtVolume(allVolume)} label="누적 볼륨" />
       </View>
 
@@ -86,6 +112,10 @@ export default function HistoryScreen() {
         contentContainerStyle={[s.listInner, { paddingBottom: 40 + insets.bottom }]}
         showsVerticalScrollIndicator={false}
         stickySectionHeadersEnabled={false}
+        ListFooterComponent={canMore ? (
+          <GhostBtn label={more === 'fail' ? '불러오지 못했어요 · 다시 누르기' : '이전 기록 더 보기'}
+            loading={more === 'busy'} onPress={() => { void loadMore(); }} style={s.more} />
+        ) : undefined}
         renderSectionHeader={({ section }) => (
           <Text style={s.monthLabel}>{section.title}</Text>
         )}
@@ -197,6 +227,7 @@ const s = themed(() => StyleSheet.create({
   summaryLabel: { fontSize: 10, color: colors.muted, marginTop: 4 },
 
   listInner: { paddingHorizontal: 16, paddingBottom: 40, paddingTop: 10 },
+  more: { marginTop: 12 },
   monthLabel: {
     fontSize: 10, fontWeight: '800', color: colors.muted,
     letterSpacing: 2, marginTop: 14, marginBottom: 10,
