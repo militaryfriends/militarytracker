@@ -41,7 +41,7 @@ export function TonePicker({ value, onChange }: { value: CoachTone; onChange: (t
           <View style={s.bubble}><Text style={s.bubbleTxt} noTr>{TONE_SAMPLE[value.form][value.len]}</Text></View>
         </>
       ) : null}
-      <Text style={s.hint}>나중에 코치 탭 › 말투에서 언제든 바꿀 수 있어요. 아프다는 말에는 말투와 상관없이 존댓말로 안내해요.</Text>
+      <Text style={s.hint}>나중에 코치 탭 오른쪽 위 ⋯ 에서 언제든 바꿀 수 있어요. 아프다는 말에는 말투와 상관없이 존댓말로 안내해요.</Text>
     </View>
   );
 }
