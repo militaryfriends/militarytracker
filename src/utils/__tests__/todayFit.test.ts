@@ -402,3 +402,23 @@ test('가볍게 한 날의 낮춘 무게가 다음 운동의 기본값이 되지
   assert.deepEqual(lightDaysOf({ pain: [], lightDays: [3, '2026-12-01', null] }), ['2026-12-01']);
   assert.match(readFileSync('src/components/SessionPlayer.tsx', 'utf8'), /lastSetsOf\(logs, cur\.id, lightDaysOf\(care\)\)/);
 });
+
+test('앱을 켜 둔 채 날이 바뀌어도(오프라인에서도) 어제 고른 것이 화면에 남지 않는다', () => {
+  const sheet = readFileSync('src/components/TodaySheet.tsx', 'utf8');
+  assert.match(sheet, /const day = useCareDay\(\);/);
+  assert.match(sheet, /todayOf\(care, useCareDay\(\)\)/);
+  assert.match(readFileSync('src/components/CoachTune.tsx', 'utf8'), /const today = useCareDay\(\);/);
+  const hook = readFileSync('src/hooks/useCareDay.ts', 'utf8');
+  assert.match(hook, /AppState\.addEventListener\('change'/);
+  assert.match(hook, /sub\.remove\(\);\s+clearInterval\(iv\);/);
+});
+
+test('끝내기를 잊고 간 운동 — 앱이 대신 저장할 때도 가볍게 한 날이 남고, 앱을 안 꺼도 다음 날엔 닫힌다', () => {
+  const store = readFileSync('src/stores/appStore.ts', 'utf8');
+  const prune = store.slice(store.indexOf('pruneSession: () => {'), store.indexOf('queuePending: (log)'));
+  assert.match(prune, /care: afterWorkout\(st\.care, careDay\(s\.startedAt\), log\.date\)/);
+  const resume = readFileSync('src/services/session.ts', 'utf8');
+  const fn = resume.slice(resume.indexOf('export function resumeSession'), resume.indexOf('function syncWaitlist'));
+  // 밀린 기록을 올리기 전에 — 방금 닫은 운동도 같이 올라간다
+  assert.ok(fn.indexOf('pruneSession()') > 0 && fn.indexOf('pruneSession()') < fn.indexOf('flushPendingLogs('));
+});

@@ -10,7 +10,7 @@ import { useLayoutEffect, useState } from 'react';
 import { AppState, Linking, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
-  NUDGE_DEFAULT, isNudgeHour, isNudgeLevel, isWeekHours, nudgePlan, nudgeTimes, workoutNotice, workoutTimes,
+  NUDGE_DEFAULT, isNudgeHour, isNudgeLevel, isWeekHours, nudgeLevelFor, nudgePlan, nudgeTimes, workoutNotice, workoutTimes,
   type NudgeHour, type NudgeLevel,
 } from '../utils/nudge';
 import { keepWords } from '../utils/keepWords';
@@ -170,10 +170,10 @@ function serial<T>(tag: string, run: () => Promise<T>): Promise<T> {
  * 마지막 운동 기준으로 결석 알림을 다시 예약한다. 세기가 '끔'이면 예약된 것을 지우기만 한다.
  * dayName: 다음에 할 운동 이름(첫 알림에 넣는다).
  */
-export function scheduleComeback(lastWorkoutIso: string | null, askPermission: boolean, dayName?: string): Promise<void> {
-  return serial(TAG, () => scheduleComebackNow(lastWorkoutIso, askPermission, dayName));
+export function scheduleComeback(lastWorkoutIso: string | null, askPermission: boolean, dayName?: string, hurt = false): Promise<void> {
+  return serial(TAG, () => scheduleComebackNow(lastWorkoutIso, askPermission, dayName, hurt));
 }
-async function scheduleComebackNow(lastWorkoutIso: string | null, askPermission: boolean, dayName?: string): Promise<void> {
+async function scheduleComebackNow(lastWorkoutIso: string | null, askPermission: boolean, dayName?: string, hurt = false): Promise<void> {
   const n = notifications();
   if (!n || !lastWorkoutIso) return;
   try {
@@ -182,7 +182,7 @@ async function scheduleComebackNow(lastWorkoutIso: string | null, askPermission:
     await Promise.all(all
       .filter((x) => (x.content.data as { tag?: string } | undefined)?.tag === TAG)
       .map((x) => n.cancelScheduledNotificationAsync(x.identifier)));
-    const plan = nudgePlan(prefs.level, dayName);
+    const plan = nudgePlan(nudgeLevelFor(prefs.level, hurt), dayName);
     if (!plan.length) return;
     for (const { days, at } of nudgeTimes(lastWorkoutIso, prefs.hour, Date.now(), prefs.week)) {
       const p = plan.find((x) => x.days === days);
