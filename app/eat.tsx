@@ -30,7 +30,7 @@ import { fmtDateKo } from '../src/utils/stats';
 import { saveMeal, mealOfNow, sumItems, MEAL_SLOTS } from '../src/services/mealService';
 import { flushPendingMeals, queueMealSave } from '../src/services/mealSync';
 import {
-  eatTabOf, goalOf, guideBrand, guideSets, mealBudget, rankDishes, reusedQty, toItem, toMealItems, toStaple,
+  eatTabOf, goalOf, guideBrand, guideSets, isBrandEstimate, mealBudget, rankDishes, reusedQty, toItem, toMealItems, toStaple,
   type Combo, type EatData, type EatItem, type Part, type Reused, type Slot, type Staple,
 } from '../src/utils/eatGuide';
 import {
@@ -71,6 +71,16 @@ const TAG: Record<Combo['tag'], string> = {
 const BRAND_NOTE: Record<string, string> = {
   서브웨이: '15cm 샌드위치 값은 위트 빵 + 채소 + 고기 기준이에요. 치즈 · 소스는 빠져 있어 조합에 따로 더했어요. 랩은 치즈 · 소스가 든 값이에요.',
   샐러디: '공식 표에 드레싱이 포함됐는지 적혀 있지 않아요.',
+  배떡: '떡볶이는 한 통 전체 값이에요. 나눠 먹은 만큼 양을 맞춰 주세요.',
+  김가네: '돈까스는 고기튀김만의 값이에요. 같이 나온 밥은 따로 담아 주세요.',
+  역전우동: '돈까스는 고기튀김만의 값이에요. 같이 나온 밥은 따로 담아 주세요.',
+  바르다김선생: '돈까스는 고기튀김만의 값이에요. 같이 나온 밥은 따로 담아 주세요.',
+};
+/** 영양성분을 공개하지 않는 브랜드에 왜 추정치인지 — 브랜드마다 다르면 여기, 나머지는 EST_WHY */
+const EST_WHY = '이 브랜드는 영양성분을 공개하지 않아 모두 추정치예요. 식약처 표에 있는 같은 종류 음식의 값에 보통 1인분 무게를 곱했어요. 실제로 먹은 양이 다르면 양을 눌러 고쳐 주세요.';
+const EST_NOTE: Record<string, string> = {
+  신전떡볶이: '100g당 열량만 공개하는 브랜드예요. 1인분 무게와 나머지 성분은 식약처 표의 비슷한 음식으로 추정했어요. 실제로 먹은 양이 다르면 양을 눌러 고쳐 주세요.',
+  명랑핫도그: '매장 메뉴의 영양성분을 공개하지 않아 모두 추정치예요. 핫도그는 같은 회사가 만드는 포장 핫도그의 표시값을 썼어요. 실제로 먹은 양이 다르면 양을 눌러 고쳐 주세요.',
 };
 /** 감량 중 서브웨이는 조합에 치즈를 넣지 않는다(eatGuide withExtras) — 안내도 그 동작대로(12/21 7회차 B2) */
 const BRAND_NOTE_CUT: Record<string, string> = {
@@ -112,7 +122,7 @@ function amount(it: EatItem): string {
   if (isReused(it)) return qtyText(it.rec.q, it.rec.u);
   if (it.per100) return it.ml ? t('100ml당') : t('100g당');
   if (it.whole) return t('전체 {g}g', { g: num(it.g) });
-  return it.g > 0 ? `${num(it.g)}${unitOf(it)}` : '';
+  return it.g > 0 ? (it.ke ? t('약 {n}{u}', { n: num(it.g), u: unitOf(it) }) : `${num(it.g)}${unitOf(it)}`) : '';
 }
 /** 담은 것의 재료 양 — 세는 말이 있으면 그 말로("3/4공기 · 158g"), 없으면 무게만 */
 function stapleQty(it: Staple, q: number): string {
@@ -137,6 +147,16 @@ function partText({ it, q }: Part): string {
 const protein = (p: number | null, pe?: number) => (p != null ? t('단백질 {p}g', { p: Math.round(p) })
   : pe != null ? t('단백질 약 {p}g(추정)', { p: Math.round(pe) }) : t('단백질 정보 없음'));
 
+/** 열량 — 추정치면 '약'을 붙인다 */
+const kcalText = (n: number, est?: boolean) => (est ? t('약 {n}kcal', { n: num(n) }) : `${num(n)}kcal`);
+/** 음식 한 줄의 숫자 — "700g · 430kcal · 단백질 16g". 열량까지 추정이면 "약 700g · 약 430kcal · 단백질 약 16g · 추정치" */
+const itemFacts = (it: EatItem) => (it.ke
+  ? [amount(it), kcalText(it.kcal, true), it.pe != null ? t('단백질 약 {p}g', { p: Math.round(it.pe) }) : '', tr('추정치')]
+  : [amount(it), kcalText(it.kcal), protein(it.p, it.pe)]).filter(Boolean).join(' · ');
+/** 한 판 · 한 마리를 나눈 몫 — 8등분. 딱 떨어지지 않으면(무게를 직접 적었을 때) 빈 글 */
+const EIGHTHS = ['', '1/8', '1/4', '3/8', '1/2', '5/8', '3/4', '7/8'];
+const wholePart = (q: number) => { const n = q * 8; return Math.abs(n - Math.round(n)) > 1e-6 ? '' : n < 7.5 ? EIGHTHS[Math.round(n)] : Math.round(n) === 8 ? tr('전체') : ''; };
+
 /** 이 줄의 양을 숫자로 적을 때의 단위와 지금 값 — 무게로 재는 것은 g(ml), 메뉴 하나는 '개', 다시 담은 것은 기록의 단위 */
 function typed(it: EatItem, q: number): { v: number; u: string } {
   if (isReused(it)) return { v: reusedQty(it.rec, q), u: tr(it.rec.u) };
@@ -155,7 +175,7 @@ function fromTyped(it: EatItem, text: string): number | null {
 function qtyLabel(it: EatItem, q: number): string {
   if (isReused(it)) return qtyText(reusedQty(it.rec, q), it.rec.u);
   if (isStaple(it)) return stapleQty(it, q);
-  if (byWeight(it)) return `${num(it.g * q)}${unitOf(it)}`;
+  if (byWeight(it)) return [it.whole ? wholePart(q) : '', `${num(it.g * q)}${unitOf(it)}`].filter(Boolean).join(' · ');
   return t('{n}개', { n: Number(q.toFixed(2)) });
 }
 
@@ -211,7 +231,7 @@ const FoodRow = memo(function FoodRow({ it, prefix, inTray, first = 1, title, hi
       <View style={s.itemMain}>
         <Text style={s.itemName}>{name}</Text>
         <Text style={s.itemSub}>
-          {[amount(it), `${num(it.kcal)}kcal`, protein(it.p, it.pe)].filter(Boolean).join(' · ')}
+          {itemFacts(it)}
         </Text>
         {hint ? <Text style={s.itemHint}>{hint}</Text> : null}
       </View>
@@ -294,6 +314,9 @@ export default function EatScreen() {
 
   // ── 한 칸 검색 ── 찾기 표(1만 5천 줄)는 화면이 뜬 뒤 한가할 때 만든다. 먼저 치면 그때 만든다
   const brands = useMemo(() => orderBrands(data.brands), [data]);
+  // 한 판 · 한 마리는 통째로 담기지 않게 — 피자는 1/4(두 조각), 치킨 · 떡볶이 한 통은 절반부터
+  const pizza = useMemo(() => new Set(data.brands.filter((b) => b.c === 'pizza').map((b) => b.n)), [data]);
+  const firstOf = (r: FoundRow) => (!r.it.whole ? 1 : pizza.has(r.prefix) || /피자/.test(r.it.n) ? 0.25 : 0.5); // i18n-skip — 메뉴 이름에서 찾는 말
   const bKeys = useMemo(() => brandKeys(brands.map((b) => b.n)), [brands]);
   const staples = useMemo(() => Object.entries(data.staples).map(([k, r]) => toStaple(k, r)), [data]);
   const typing = q.trim().length > 0;
@@ -341,6 +364,7 @@ export default function EatScreen() {
   // ── 담은 것 ──
   const trayQ = useMemo(() => new Map(tray.map((r) => [r.id, r.q])), [tray]);
   const total = tray.reduce((a, r) => ({ kcal: a.kcal + r.it.kcal * r.q, p: a.p + (r.it.p ?? r.it.pe ?? 0) * r.q }), { kcal: 0, p: 0 });
+  const guessed = tray.some((r) => r.it.ke);
   const over = goal !== 'gain' && total.kcal > budget.kcal;
 
   const add = useCallback((it: EatItem, qty: number, prefix = '') => {
@@ -430,7 +454,7 @@ export default function EatScreen() {
   /** 다시 담는 줄 — 몇 번 기록했는지(자주 먹은 것), 기록에 추정 표시가 있으면 그대로 알린다 */
   const reuseRow = (x: ReuseRow, key: string, showCount: boolean) => row(
     x.it, key, '', 1,
-    [showCount ? t('{n}번 기록했어요', { n: x.count }) : '', x.it.rec.approx ? t('식품표에 없어 AI 어림값으로 계산했어요') : ''].filter(Boolean).join(' · ') || undefined,
+    [showCount ? t('{n}번 기록했어요', { n: x.count }) : '', isBrandEstimate(x.it.rec) ? t('브랜드가 영양성분을 공개하지 않아 추정한 값이에요.') : x.it.rec.approx ? t('식품표에 없어 AI 어림값으로 계산했어요') : ''].filter(Boolean).join(' · ') || undefined,
   );
   const brandChip = (n: string) => (
     <PressableScale key={n} haptic={false} onPress={() => openBrand(n)} style={s.chip} accessibilityRole="button">
@@ -451,7 +475,7 @@ export default function EatScreen() {
       <View style={s.cardFoot}>
         <Text style={s.cardNum}>
           {num(c.kcal)}<Text style={s.cardUnit}>kcal</Text>
-          <Text style={s.cardUnit}>{`  ${protein(c.p)}`}</Text>
+          <Text style={s.cardUnit}>{`  ${protein(c.p, c.pe)}`}</Text>
         </Text>
         <PressableScale haptic={false} onPress={() => addCombo(c, prefix)} style={s.addBtn} accessibilityRole="button">
           <Text style={s.addBtnTxt}>담기</Text>
@@ -492,8 +516,10 @@ export default function EatScreen() {
     <View style={s.guide}>
       {guide.noProtein ? (
         <Text style={s.fact}>
-          {goal === 'gain' ? t('이 브랜드는 단백질 정보가 없어요 — 기준 안에서 열량이 넉넉한 순으로 보여 드려요.')
-            : t('이 브랜드는 단백질 정보가 없어요 — 기준 안에서 열량이 낮은 순으로 보여 드려요.')}
+          {brand.items.some((it) => it.pe != null)
+            ? (goal === 'gain' ? t('단백질이 추정치라 열량만 보고 골랐어요 — 기준 안에서 열량이 넉넉한 순이에요.') : t('단백질이 추정치라 열량만 보고 골랐어요 — 기준 안에서 열량이 낮은 순이에요.'))
+            : goal === 'gain' ? t('이 브랜드는 단백질 정보가 없어요 — 기준 안에서 열량이 넉넉한 순으로 보여 드려요.')
+              : t('이 브랜드는 단백질 정보가 없어요 — 기준 안에서 열량이 낮은 순으로 보여 드려요.')}
         </Text>
       ) : null}
       {guide.picks.map((c, i) => card(c, `pick${i}`, brand.n))}
@@ -503,9 +529,11 @@ export default function EatScreen() {
           {guide.shares.map((x) => row(
             x.it, `sh${x.it.n}`, brand.n, x.it.whole ? (x.eighths ?? 1) / 8 : x.grams / x.it.g,
             [
-              x.eighths
-                ? t('8조각 중 {e}조각({g}g)이면 {n}kcal · {p}', { e: x.eighths, g: num(x.grams), n: num(x.kcal), p: protein(x.p) })
-                : t('{g}g이면 {n}kcal · {p}', { g: num(x.grams), n: num(x.kcal), p: protein(x.p) }),
+              x.eighths && brand.c === 'pizza'
+                ? t('8조각 중 {e}조각({g}g)이면 {n}kcal · {p}', { e: x.eighths, g: num(x.grams), n: num(x.kcal), p: protein(x.p, x.pe) })
+                : x.eighths && x.eighths < 8
+                  ? t('전체의 {f}({g}g)이면 {n}kcal · {p}', { f: EIGHTHS[x.eighths], g: num(x.grams), n: num(x.kcal), p: protein(x.p, x.pe) })
+                  : t('{g}g이면 {n}kcal · {p}', { g: num(x.grams), n: num(x.kcal), p: protein(x.p, x.pe) }),
               // 가장 작은 양도 기준을 넘을 때 — 남긴 하나에만 붙는다(eatGuide shares.over)
               x.over ? t('기준보다 {n}kcal 많아요', { n: num(x.over) }) : '',
             ].filter(Boolean).join(' · '),
@@ -566,11 +594,13 @@ export default function EatScreen() {
           <Text style={s.source}>
             {brand.s === 'o'
               ? t('{b} 공식 영양성분표 · {d} 확인', { b: brand.n, d: brand.r ?? data.v })
+              : brand.s === 'e' ? t('메뉴 이름은 {b} 공식 메뉴판 · {d} 확인', { b: brand.n, d: brand.r ?? data.v })
               : t('식품의약품안전처 식품영양성분 데이터베이스(외식 프랜차이즈)')}
             {brand.s === 'o' && brand.items.some((it) => it.mfds) ? ' · ' : ''}
             {brand.s === 'o' && brand.items.some((it) => it.mfds) ? t('공식 표에 없는 메뉴는 식약처 값') : ''}
           </Text>
-          {brand.items.some((it) => it.pe != null)
+          {brand.s === 'e' ? <Text style={s.estWhy}>{EST_NOTE[brand.n] ?? EST_WHY}</Text> : null}
+          {brand.items.some((it) => it.pe != null && !it.ke)
             ? <Text style={s.source}>{t('이 브랜드는 열량만 공개해요. 단백질 · 탄수화물 · 지방 · 나트륨은 식약처 표에 있는 비슷한 상품의 비율로 추정한 값이에요.')}</Text> : null}
           {brandNote ? <Text style={s.source}>{brandNote}</Text> : null}
           {fold('이번 끼니에 맞는 조합 보기', guideFor === brand.n, () => setGuideFor((v) => (v === brand.n ? null : brand.n)))}
@@ -620,7 +650,7 @@ export default function EatScreen() {
         <SectionList
           sections={sections}
           keyExtractor={(r, i) => `${rowId(r.it, r.prefix)}#${i}`}
-          renderItem={({ item: r, section }) => row(r.it, '', r.prefix, 1, undefined, r.prefix && section.key === 'menus' ? `${r.prefix} ${r.it.n}` : undefined)}
+          renderItem={({ item: r, section }) => row(r.it, '', r.prefix, firstOf(r), undefined, r.prefix && section.key === 'menus' ? `${r.prefix} ${r.it.n}` : undefined)}
           renderSectionHeader={({ section }) => (
             <View style={s.secHead}><Text style={s.secTxt}>{section.title}</Text><Text style={s.secCnt}>{`${num(section.data.length)}${section.key === 'menus' && section.data.length >= FOUND_LIMIT.menus ? '+' : ''}`}</Text></View>
           )}
@@ -742,7 +772,7 @@ export default function EatScreen() {
                 <View key={r.id} style={s.trayRow}>
                   <View style={s.itemMain}>
                     <Text style={s.trayName} numberOfLines={2}>{r.prefix ? `${r.prefix} ${r.it.n}` : shownName(r.it)}</Text>
-                    <Text style={s.traySub}>{`${num(r.it.kcal * r.q)}kcal`}</Text>
+                    <Text style={s.traySub}>{kcalText(r.it.kcal * r.q, r.it.ke)}</Text>
                   </View>
                   <QtyCtl it={r.it} q={r.q} onBump={(d) => bump(r.id, d)} onSet={(v) => setQty(r.id, v)} />
                 </View>
@@ -757,7 +787,7 @@ export default function EatScreen() {
             <PressableScale haptic="select" onPress={() => setOpen((v) => !v)} style={{ flex: 1 }} accessibilityRole="button"
               accessibilityLabel={t('담은 것 {n}가지 보기', { n: tray.length })}>
               <Text style={[s.trayNum, over && { color: colors.redText }]}>
-                {num(total.kcal)}<Text style={s.trayOf}>{t(' / {n}kcal', { n: num(budget.kcal) })}</Text>
+                {guessed ? t('약 {n}', { n: num(total.kcal) }) : num(total.kcal)}<Text style={s.trayOf}>{t(' / {n}kcal', { n: num(budget.kcal) })}</Text>
               </Text>
               <Text style={s.traySub}>
                 {t('{n}가지 · 단백질 {p}g', { n: tray.length, p: Math.round(total.p) })}
@@ -840,6 +870,8 @@ const s = themed(() => StyleSheet.create({
   foldTxt: { fontSize: 13.5, fontWeight: '700', color: colors.mid },
   guide: { marginBottom: 8 },
   source: { fontSize: 11.5, color: colors.muted, lineHeight: 17, marginBottom: 2 },
+  // 왜 추정치인지 — 출처 줄보다 눈에 띄게(숫자를 읽기 전에 알아야 한다)
+  estWhy: { fontSize: 12.5, color: colors.mid, lineHeight: 19, marginTop: 4, marginBottom: 2 },
   foot: { marginTop: 18 },
   field: {
     fontSize: 15, color: colors.ink, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14,

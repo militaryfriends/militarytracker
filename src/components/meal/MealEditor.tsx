@@ -16,6 +16,7 @@ import { FONT, PressableScale } from '../../ui';
 import { MEAL_SLOTS, lookupTextResult, relookupItems, sumItems, withQty } from '../../services/mealService';
 import type { MealEntryItem } from '../../types';
 import { withoutNut } from '../../utils/mealNut';
+import { isBrandEstimate } from '../../utils/eatGuide';
 import { t, tr } from '../../i18n';
 import { showAlert } from '../../utils/alert';
 
@@ -301,6 +302,8 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete }: {
                       {failed ? '지금은 값을 불러오지 못했어요. 칼로리와 단백질을 직접 넣어 주세요.' : '식품표에 없는 음식이에요. 칼로리와 단백질을 직접 넣어 주세요.'}
                     </Text>
                   </View>
+                ) : isBrandEstimate(it) ? (
+                  <Text style={s.sub}>브랜드가 영양성분을 공개하지 않아 추정한 값이에요.</Text>
                 ) : isGuess(it) && !allGuess ? (
                   <Text style={s.sub}>양은 어림한 기본값이에요. 먹은 만큼 고쳐 주세요.</Text>
                 ) : null}
