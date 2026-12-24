@@ -4,7 +4,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { offerOf, parseOfferCodes, waitlistOffer, OFFER_LABEL, OFFER_TAG } from '../waitlistOffer';
+import { offerOf, parseOfferCodes, phoneDashes, waitlistPhone, waitlistOffer, OFFER_LABEL, OFFER_TAG } from '../waitlistOffer';
 import * as server from '../../../functions/src/offerPure';
 import { normalizeSub } from '../subscription';
 
@@ -61,4 +61,22 @@ test('무료 자격은 eligible 일 때만 — 이미 시작했거나 명단에 
   assert.equal(waitlistOffer(normalizeSub({ waitlist: 'claimed', waitlistDays: 90 })), null);
   assert.equal(waitlistOffer(normalizeSub({ waitlist: 'none' })), null);
   assert.equal(waitlistOffer(null), null);
+});
+
+test('사전 신청 휴대폰 번호 — 하이픈 · 띄어쓰기 · +82 를 같은 번호로, 휴대폰이 아니면 null', () => {
+  for (const v of ['01012345678', '010-1234-5678', '010 1234 5678', '010.1234.5678', '+82 10-1234-5678', '821012345678']) {
+    assert.equal(waitlistPhone(v), '01012345678', v);
+  }
+  assert.equal(waitlistPhone('011-234-5678'), '0112345678');
+  for (const v of ['', '0212345678', '0101234567890', '010-1234', 'ABCD1234']) assert.equal(waitlistPhone(v), null, v);
+});
+
+test('번호를 치는 동안 하이픈 — 지워도 다시 붙여도 숫자는 그대로', () => {
+  assert.equal(phoneDashes('010'), '010');
+  assert.equal(phoneDashes('0101'), '010-1');
+  assert.equal(phoneDashes('0101234'), '010-1234');
+  assert.equal(phoneDashes('01012345'), '010-123-45');
+  assert.equal(phoneDashes('01012345678'), '010-1234-5678');
+  assert.equal(phoneDashes('010123456789'), '010-1234-5678');
+  assert.equal(phoneDashes('+82 10 1234 5678'), '010-1234-5678');
 });

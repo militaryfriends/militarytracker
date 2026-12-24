@@ -18,6 +18,7 @@ import { subNotices } from '../utils/subNotice';
 import type { Subscription } from '../types';
 import { tr } from '../i18n';
 import { checkinNotices } from '../utils/checkinNotice';
+import { showAlert } from '../utils/alert';
 
 type N = typeof import('expo-notifications');
 let mod: N | null | undefined;
@@ -431,6 +432,7 @@ export async function scheduleRestAlert(endsAt: number, body: string, oneTap = f
       await AsyncStorage.setItem(REST_ASKED, '1').catch(() => {});
       perm = await n.requestPermissionsAsync();
     }
+    if (perm.status === 'granted') void offerExactAlarm(() => { if (seq === restSeq) void scheduleRestAlert(endsAt, body, oneTap); });
     if (perm.status !== 'granted' || seq !== restSeq) return; // 묻는 사이에 휴식이 바뀌었으면 새 예약에 맡긴다
     const cats = await ensureCategories(n);
     if (seq !== restSeq) return;
@@ -465,6 +467,48 @@ export async function scheduleRestAlert(endsAt: number, body: string, oneTap = f
   } catch (e) {
     if (__DEV__) console.warn('[reminders:rest]', e);
   }
+}
+
+// ─── 휴식 알림을 제시간에(안드로이드, 12/25 · 1.1.4 빌드부터) ─────────────────
+// 안드로이드 14+ 는 '알람 및 리마인더'를 허용하지 않은 앱의 예약 알림을 몇 분씩 늦게 울린다. 권한 선언(SCHEDULE_EXACT_ALARM)이
+// 앱 안에 들어 있어야 켤 수 있어서, 선언이 없는 옛 빌드에서는 'na' 라 아무것도 보이지 않는다(코드 푸시로 받아도 안전).
+// 저절로 허용되는 USE_EXACT_ALARM 은 알람 · 캘린더 앱용이라 쓰지 않는다(Play 정책).
+const EXACT_ASKED = 'mt-exact-alarm-asked';
+
+/** granted = 제시간에 울린다 · ask = 폰 설정에서 켤 수 있다 · na = 안드로이드 12 미만 · iOS · 옛 빌드(물을 것 없음) */
+export async function exactAlarmState(): Promise<'granted' | 'ask' | 'na'> {
+  if (Platform.OS !== 'android') return 'na';
+  const n = notifications();
+  if (!n) return 'na';
+  try {
+    const r = await n.getExactAlarmPermissionsAsync();
+    return r.granted ? 'granted' : r.canAskAgain ? 'ask' : 'na';
+  } catch {
+    return 'na';
+  }
+}
+
+/** 폰 설정의 '알람 및 리마인더' 화면을 연다 — 돌아왔을 때 허용됐으면 true */
+export async function askExactAlarm(): Promise<boolean> {
+  const n = notifications();
+  if (!n || Platform.OS !== 'android') return false;
+  try {
+    return (await n.requestExactAlarmPermissionsAsync()).granted;
+  } catch {
+    return false;
+  }
+}
+
+/** 첫 휴식에 한 번만 권한다 — 나중엔 설정 › 알림에서 켤 수 있다. 앱을 보고 있을 때만 */
+async function offerExactAlarm(again: () => void): Promise<void> {
+  if (Platform.OS !== 'android' || AppState.currentState !== 'active') return;
+  if (await AsyncStorage.getItem(EXACT_ASKED).catch(() => '1')) return;
+  if ((await exactAlarmState()) !== 'ask') return;
+  await AsyncStorage.setItem(EXACT_ASKED, '1').catch(() => {});
+  showAlert('휴식 알림을 제시간에 울릴까요?', "폰이 화면을 끄면 휴식 끝 알림이 늦게 올 수 있어요. 다음 화면에서 '알람 및 리마인더'를 켜면 제시간에 울려요.", [
+    { text: '나중에', style: 'cancel' },
+    { text: '켜러 가기', onPress: () => { void askExactAlarm().then((ok) => { if (ok) again(); }); } },
+  ]);
 }
 
 // ─── 상단바에서 운동 이어 가기(12/23 대표) ───────────────────────────────────

@@ -172,6 +172,20 @@ export function resumeSession(): void {
   // 플랜을 아직 못 받았으면 기다리지 않고 바로 다시 읽는다
   void refreshData(l.uid, { force: !useAuthStore.getState().planChecked });
   syncWaitlist(l.uid);
+  recheckVerified(l.uid);
+}
+
+/** 인증 메일의 링크를 누르고 앱으로 돌아온 사람 — 다시 켜지 않아도 대기자 혜택이 바로 확인되게(12/25). 인증 전 계정만, 20초에 한 번 */
+const VERIFY_RECHECK_MS = 20_000;
+let verifyCheckedAt = 0;
+function recheckVerified(uid: string) {
+  const fu = auth.currentUser;
+  const u = useAuthStore.getState().user;
+  if (!fu || fu.uid !== uid || u?.uid !== uid || fu.emailVerified !== false) return;
+  if (u.sub?.waitlist === 'eligible' || u.sub?.waitlist === 'claimed') return;
+  if (Date.now() - verifyCheckedAt < VERIFY_RECHECK_MS) return;
+  verifyCheckedAt = Date.now();
+  void checkWaitlist(u, u.sub);
 }
 
 /** 대기자 자격자 — App Store 에서 코드를 쓰고 돌아왔으면(앱이 꺼졌다 켜졌어도) 구독을 적는다(billingService) */

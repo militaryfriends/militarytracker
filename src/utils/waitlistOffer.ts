@@ -36,3 +36,24 @@ export function parseOfferCodes(text: string): string[] {
   }
   return [...out];
 }
+
+/**
+ * 사전 신청 때 적은 휴대폰 번호 — 숫자만, +82 는 0 으로. 휴대폰 번호가 아니면 null.
+ * 서버 사본: functions/src/waitlist.ts normPhone · isPhone (서버가 다시 검사한다)
+ */
+export function waitlistPhone(text: string): string | null {
+  let d = String(text ?? '').replace(/[^0-9]/g, '');
+  if (d.startsWith('82')) d = `0${d.slice(2)}`;
+  return /^01[016789][0-9]{7,8}$/.test(d) ? d : null;
+}
+
+/** 입력하는 동안 하이픈을 넣어 보인다 — 010-1234-5678 */
+export function phoneDashes(text: string): string {
+  let d = String(text ?? '').replace(/[^0-9]/g, '');
+  if (d.startsWith('82')) d = `0${d.slice(2)}`;
+  d = d.slice(0, 11);
+  if (d.length <= 3) return d;
+  if (d.length <= 7) return `${d.slice(0, 3)}-${d.slice(3)}`;
+  const mid = d.length === 11 ? 7 : 6;
+  return `${d.slice(0, 3)}-${d.slice(3, mid)}-${d.slice(mid)}`;
+}
