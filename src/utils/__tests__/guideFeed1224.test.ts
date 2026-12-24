@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  FEED_PATH, IgError, MARK, MAX_GUIDES, coverPath, hashtagsOf, partsOf, readMedia, redact, runSync, selectGuides, titleOf,
+  FEED_PATH, IgError, MARK, MAX_GUIDES, PAST, coverPath, hashtagsOf, partsOf, readMedia, redact, runSync, selectGuides, titleOf,
   type Feed, type IgMedia, type SyncIo,
 } from '../../../functions/src/guideFeed';
 import { GUIDE_FEED_URL, guideCoverUrl, mergeGuides, parseGuideFeed } from '../guideFeed';
@@ -42,10 +42,12 @@ test('가이드 연동: 첫 줄이 두 문장이면 나눠 쓴다 — 소수점 
 });
 
 test('가이드 연동: 목록 줄은 한 줄 설명으로 쓰지 않는다', () => {
-  for (const line of ['1. 줄 끝을 잡고, 손등이 위로 오게 돌려 잡기', '1 무릎 당기기 30초', '▪️ 월요일 가슴 순서', '✔ 광배: 팔꿈치를 옆구리로', '- 티바 로우']) {
+  for (const line of ['1. 줄 끝을 잡고, 손등이 위로 오게 돌려 잡기', '1 무릎 당기기 30초', '▪️ 월요일 가슴 순서', '✔ 광배: 팔꿈치를 옆구리로', '- 티바 로우',
+    '1주 차 — 3분. 무릎은 굽혀도 괜찮아요.', '1주: 허벅지 앞이 떨릴 수 있어요']) {
     assert.deepEqual(titleOf(`페이스풀, 얼굴로 당기지 마세요.\n\n${line}`), { title: '페이스풀, 얼굴로 당기지 마세요.', hook: '' }, line);
   }
   assert.equal(titleOf('푸시업 30일\n30일 하면 이렇게 됩니다').hook, '30일 하면 이렇게 됩니다');
+  assert.equal(titleOf('푸시업 30일\n4주 하면 이렇게 됩니다').hook, '4주 하면 이렇게 됩니다');
 });
 
 test('가이드 연동: 글에 섞인 해시태그 — 문장 안 하나는 # 만 떼고, 뭉치와 표시 해시태그는 뺀다', () => {
@@ -89,6 +91,15 @@ test('가이드 연동: 표시 해시태그가 있는 릴스만, 최신 먼저, 
     ig: 'AAAAAAAAAA3', title: '다이아몬드 푸시업, 매일 30일 하면 어떻게 될까요?', hook: '힌트는 팔꿈치예요.', tags: ['삼두', '맨몸'],
     at: '2026-12-24T09:05:00.000Z', thumb: 'https://example.test/AAAAAAAAAA3.jpg',
   });
+});
+
+test('가이드 연동: 연동 전에 올린 편(PAST)은 해시태그 없이도 싣고, 목록 밖은 그대로 뺀다', () => {
+  const plain = BENCH.replace(` #${MARK}`, '');
+  assert.equal(hashtagsOf(plain).includes(MARK), false);
+  const got = selectGuides([...PAST, 'DDDDDDDDDD1'].map((code) => post(code, '2026-12-20', plain)));
+  assert.deepEqual(got.map((g) => g.ig), [...PAST]);
+  assert.equal(new Set(PAST).size, PAST.length);
+  assert.ok(PAST.every((code) => /^[\w-]{11}$/.test(code))); // 한 글자라도 빠지면 그 편만 조용히 안 뜬다
 });
 
 test('가이드 연동: shortcode · media_product_type 이 안 와도 싣고, 편수는 최대까지만', () => {

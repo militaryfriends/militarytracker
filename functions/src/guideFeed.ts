@@ -12,6 +12,31 @@
 
 /** 이 해시태그가 캡션에 있는 릴스만 싣는다 */
 export const MARK = '밀터프가이드';
+/**
+ * 연동이 생기기 전에 올린 편(릴스 코드) — 지난 캡션을 하나하나 고치지 않아도 되게 해시태그 없이 싣는다.
+ * 2026-11-30 ~ 12-24 에 올린 릴스 28편에서 위 기준에 맞는 편만 골랐고, 음악 · 효과음은 편마다 제작 기록으로 확인했다.
+ * 앞으로 올리는 편은 여기 적지 않고 캡션에 MARK 를 단다.
+ */
+export const PAST: readonly string[] = [
+  'DhU5QQ6qAp9', // 12-24 로프 하나로 3부위
+  'DhSReoWqfwB', // 12-23 손목 풀고 푸시업
+  'DhQBU9oKoeu', // 12-22 멸치 팔
+  'DhHUIjSBpQl', // 12-19 인클라인 컬 vs 프리처 컬
+  'DhCudIXhzom', // 12-17 스미스 머신 무게
+  'DhAIAbmgaYd', // 12-16 다이아몬드 푸시업 30일
+  'Dg9jYIiBWl1', // 12-15 목 · 날개뼈 · 고양이 100개
+  'Dg6-m_mBZRY', // 12-14 월요일 가슴날
+  'Dg4S0crp7eC', // 12-13 같은 근육 매일
+  'Dg1KC0FNRyr', // 12-12 벽에 다리 30일
+  'Dgw34MziDjR', // 12-10 사이드 레터럴 레이즈
+  'DgpJdhspAz6', // 12-07 불가리안 스플릿 스쿼트
+  'Dgmdto6N_Du', // 12-06 의자 다리 버티기 30일
+  'DgloJsooyF5', // 12-06 상완근
+  'DghjUTSKXZ6', // 12-04 키와 스쿼트
+  'DgZ8JAfhidh', // 12-01 페이스풀
+  'DgZn2oONYNv', // 12-01 한쪽만 꽂은 레그프레스
+  'DgW00LxguLj', // 11-30 후면 어깨
+];
 /** 토큰에 다른 계정이 섞여 있어도 이 계정만 읽는다 */
 export const IG_USERNAME = 'militaryfriends_official';
 /** 앱에 싣는 최대 편수(최신부터) — 표지를 한 화면에 다 그리므로 끝없이 늘리지 않는다 */
@@ -102,8 +127,8 @@ const MARK_TAG = new RegExp(`#${MARK}(?![\\p{L}\\p{N}_])`, 'gu');
 const TAGS_ONLY = new RegExp(`^(?:${TAG}\\s*)+$`, 'u');
 const TAGS_TAIL = new RegExp(`(?:\\s+${TAG}){2,}$`, 'u');
 const HAS_WORD = /[\p{L}\p{N}]/u;
-/** 목록 줄('1. 티바 로우' · '1 무릎 당기기' · '✔ 광배: …') — 한 줄 설명으로 쓰면 앞뒤가 없다 */
-const LIST_LINE = /^(?:\d+[.)]|\d\s|[①-⑳✔✓✅☑▪▫■□●○•·▶►→\-–—*])\s*/u;
+/** 목록 줄('1. 티바 로우' · '1 무릎 당기기' · '1주 차 — 3분' · '✔ 광배: …') — 한 줄 설명으로 쓰면 앞뒤가 없다 */
+const LIST_LINE = /^(?:\d+[.)]|\d\s|\d+주(?:\s*차)?\s*[:\-–—]|[①-⑳✔✓✅☑▪▫■□●○•·▶►→\-–—*])\s*/u;
 /** 첫 줄이 두 문장이면 첫 문장만 제목으로. '1.5배' · '1. 목 들기' · 'vs.' 는 문장 끝이 아니다 */
 const FIRST_SENTENCE = /^(.{5,}?(?:[가-힣)%]\.|[?!…]))\s+(.+)$/u;
 
@@ -199,7 +224,7 @@ export function selectGuides(media: readonly IgMedia[]): Candidate[] {
     if (!ig || !at || seen.has(ig) || !isReel(m)) continue;
     const caption = m.caption ?? '';
     const tags = hashtagsOf(caption);
-    if (!tags.includes(MARK)) continue;
+    if (!tags.includes(MARK) && !PAST.includes(ig)) continue;
     const { title, hook } = titleOf(caption);
     if (!title) continue;
     seen.add(ig);
