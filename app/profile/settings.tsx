@@ -170,7 +170,7 @@ export default function SettingsScreen() {
             <Text style={s.subSub}>
               {pro
                 ? t('{SUB_STATUS_LABEL}{v}', { SUB_STATUS_LABEL: SUB_STATUS_LABEL[sub.status], v: left !== null ? t(' · {left}일 남음', { left }) : '' })
-                : 'AI 개인화 · 식단 · 루틴 추천은 구독 기능입니다'}
+                : '운동 · 식단 기록은 무료, AI 추천은 구독이에요'}
             </Text>
           </View>
           <Text style={s.subChev}>›</Text>
