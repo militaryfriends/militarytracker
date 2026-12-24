@@ -6,8 +6,9 @@ import { useKeyboardOpen } from '../../src/hooks/useKeyboardInset';
 import { useAppStore } from '../../src/stores/appStore';
 import SessionPlayer from '../../src/components/SessionPlayer';
 import SessionSummary from '../../src/components/SessionSummary';
-import { useCallback, useEffect, useRef } from 'react';
-import { scheduleComeback, scheduleSubNotices, scheduleWorkoutTimes, useNudgePrefs } from '../../src/services/reminders';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { scheduleCheckinNotices, scheduleComeback, scheduleSubNotices, scheduleWorkoutTimes, useNudgePrefs } from '../../src/services/reminders';
+import { checkinDueIn } from '../../src/components/body/progress';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { nextDayIdx } from '../../src/utils/stats';
 
@@ -31,10 +32,18 @@ export default function TabLayout() {
     void scheduleWorkoutTimes(lastAt, nextName);
   }, [lastAt, nudge.week, nudge.remind, nextName]);
   // 무료 체험 · 해지 예약이 끝나기 전 알림 — 구독 상태나 설정이 바뀌면 다시 예약한다
-  const { sub } = useEntitlement();
+  const { sub, pro } = useEntitlement();
   useEffect(() => {
     void scheduleSubNotices(sub);
   }, [sub.status, sub.expiresAt, sub.source, nudge.sub]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 4주 체크인 날 알림 — 프로젝트 · 체크인 · 구독 · 설정(켬/끔 · 운동 시간)이 바뀌면 다시 예약한다.
+  // 체크인을 마치면 남은 '아직이에요' 알림이 지워지고 다음 체크인 날로 다시 걸린다
+  const project = useAppStore((s) => s.project);
+  const checkins = useAppStore((s) => s.checkins);
+  const dueIn = useMemo(() => checkinDueIn(project, checkins, pro), [project, checkins, pro]);
+  useEffect(() => {
+    void scheduleCheckinNotices(dueIn);
+  }, [dueIn, nudge.checkin, nudge.hour, nudge.week]);
   const kbOpen = useKeyboardOpen();
 
   // 안드로이드 뒤로 버튼 — 탭이 맨 위일 때는 앱 스택 아래로 내려가지 않는다(12/23).

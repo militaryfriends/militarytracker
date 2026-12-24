@@ -17,6 +17,7 @@ import { keepWords } from '../utils/keepWords';
 import { subNotices } from '../utils/subNotice';
 import type { Subscription } from '../types';
 import { tr } from '../i18n';
+import { checkinNotices } from '../utils/checkinNotice';
 
 type N = typeof import('expo-notifications');
 let mod: N | null | undefined;
@@ -90,14 +91,14 @@ export async function notifPermission(): Promise<NotifPerm> {
 }
 
 // ─── 설정(세기 · 시간) ──────────────────────────────────────────────────────
-/** sub = 구독 알림(무료 체험 · 구독이 끝나기 전) 켬/끔 — 기본 켬 */
+/** sub = 구독 알림(무료 체험 · 구독이 끝나기 전) 켬/끔 — 기본 켬. checkin = 4주 체크인 날 알림 켬/끔 — 기본 켬 */
 /**
  * week = 요일별 운동 시간(일~토 7칸, 시 또는 null=쉬는 날). null 이면 매일 같은 시간(hour).
  * remind = 정해 둔 요일 · 시간에 '운동 시간' 알림 — 요일별로 정했을 때만 쓴다. 기본 끔
  */
-export interface NudgePrefs { level: NudgeLevel; hour: NudgeHour; sub: boolean; week: (number | null)[] | null; remind: boolean }
+export interface NudgePrefs { level: NudgeLevel; hour: NudgeHour; sub: boolean; week: (number | null)[] | null; remind: boolean; checkin: boolean }
 const KEY = 'mt-nudge';
-let prefs: NudgePrefs = { ...NUDGE_DEFAULT, sub: true, week: null, remind: false };
+let prefs: NudgePrefs = { ...NUDGE_DEFAULT, sub: true, week: null, remind: false, checkin: true };
 const listeners = new Set<(p: NudgePrefs) => void>();
 
 export function getNudgePrefs(): NudgePrefs {
@@ -116,13 +117,14 @@ export async function restoreNudgePrefs(): Promise<void> {
   try {
     const raw = await AsyncStorage.getItem(KEY);
     if (!raw) return;
-    const v = JSON.parse(raw) as { level?: unknown; hour?: unknown; sub?: unknown; week?: unknown; remind?: unknown };
+    const v = JSON.parse(raw) as { level?: unknown; hour?: unknown; sub?: unknown; week?: unknown; remind?: unknown; checkin?: unknown };
     setNudgePrefs({
       ...(isNudgeLevel(v.level) ? { level: v.level } : {}),
       ...(isNudgeHour(v.hour) ? { hour: v.hour } : {}),
       ...(typeof v.sub === 'boolean' ? { sub: v.sub } : {}),
       ...(isWeekHours(v.week) ? { week: v.week } : {}),
       ...(typeof v.remind === 'boolean' ? { remind: v.remind } : {}),
+      ...(typeof v.checkin === 'boolean' ? { checkin: v.checkin } : {}),
     }, false);
   } catch {
     /* 기본값 */
@@ -279,6 +281,38 @@ async function scheduleSubNoticesNow(sub: Subscription | null | undefined, askPe
   }
 }
 
+// ─── 4주 체크인 날 알림(12/24) ───────────────────────────────────────────────
+const CHECKIN_TAG = 'checkin';
+
+/**
+ * 체크인 날과 사흘 뒤, 운동하기로 한 시간에 한 번씩 예약한다(utils/checkinNotice.ts). 누르면 체크인 화면으로 간다.
+ * dueIn = 다음 체크인까지 남은 날(components/body/progress.ts checkinDueIn) — null 이면 예약된 것을 지우기만 한다.
+ * 권한은 여기서 묻지 않는다. askPermission: 설정에서 사용자가 직접 켰을 때만 true.
+ */
+export function scheduleCheckinNotices(dueIn: number | null, askPermission = false): Promise<void> {
+  return serial(CHECKIN_TAG, () => scheduleCheckinNoticesNow(dueIn, askPermission));
+}
+async function scheduleCheckinNoticesNow(dueIn: number | null, askPermission: boolean): Promise<void> {
+  const n = notifications();
+  if (!n) return;
+  try {
+    if (await ensurePerm(n, askPermission && prefs.checkin) !== 'granted') return;
+    const all = await n.getAllScheduledNotificationsAsync();
+    await Promise.all(all
+      .filter((x) => (x.content.data as { tag?: string } | undefined)?.tag === CHECKIN_TAG)
+      .map((x) => n.cancelScheduledNotificationAsync(x.identifier)));
+    if (!prefs.checkin || dueIn === null) return;
+    for (const p of checkinNotices(dueIn, true, prefs.hour, new Date(), prefs.week)) {
+      await n.scheduleNotificationAsync({
+        content: { title: keepWords(tr(p.title)), body: keepWords(tr(p.body)), data: { tag: CHECKIN_TAG, url: '/project/checkin' } },
+        trigger: { type: n.SchedulableTriggerInputTypes.DATE, date: p.at, channelId: CH_REMIND },
+      });
+    }
+  } catch (e) {
+    if (__DEV__) console.warn('[reminders:checkin]', e);
+  }
+}
+
 // ─── 허리 재기 알림(온보딩 '줄자가 없어요', 12/15) ────────────────────────────
 const WAIST_TAG = 'waist';
 
@@ -326,7 +360,7 @@ async function scheduleWaistReminderNow(): Promise<'ok' | 'denied' | 'unsupporte
  */
 export async function cancelAccountNotices(): Promise<void> {
   // 휴식 끝 태그는 아래에서 선언된다 — 모듈을 읽을 때가 아니라 부를 때 모은다
-  const tags = new Set<string>([TAG, WORKOUT_TAG, SUB_TAG, WAIST_TAG, 'preview', REST_TAG]);
+  const tags = new Set<string>([TAG, WORKOUT_TAG, SUB_TAG, WAIST_TAG, CHECKIN_TAG, 'preview', REST_TAG]);
   restSeq++;
   const n = notifications();
   if (!n) return;
@@ -524,7 +558,7 @@ export function onWorkoutAction(run: (a: WorkoutAction) => void): () => void {
 
 // ─── 알림을 눌러 열기(12/21 시스템 검수 7) ────────────────────────────────────
 // 예약할 때 data.url 을 넣었지만 받는 곳이 없어, '무료 체험이 곧 끝나요'를 눌러도 설정이 아니라 마지막 화면이 열렸다.
-const TAP_ROUTES = ['/tabs/home', '/profile/settings', '/profile/edit'];
+const TAP_ROUTES = ['/tabs/home', '/profile/settings', '/profile/edit', '/project/checkin'];
 type Response = import('expo-notifications').NotificationResponse;
 
 /** 알림을 눌렀을 때(앱이 꺼져 있다 켜진 경우 포함) 허용한 화면이면 go(url). 돌려준 함수로 끊는다 */

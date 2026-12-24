@@ -113,6 +113,19 @@ export function checkinSchedule(
   return { days, dueIn: dueDay - days, nextMonthIndex, overCap: month > MAX_MONTH_INDEX, ended };
 }
 
+/**
+ * 다음 체크인까지 남은 날 — 체크인을 받을 수 없으면 null(프로젝트 없음 · 멈춤 · 구독 끝 · 기간 끝). 알림 예약에 쓴다.
+ * 홈 카드(projectNow)와 같은 기준: 서버 판정을 받은 마지막 체크인에서 센다.
+ */
+export function checkinDueIn(
+  p: BodyProject | null | undefined, checkins: readonly Checkin[], pro: boolean, now = Date.now(),
+): number | null {
+  if (!p || p.status !== 'active' || !pro) return null;
+  const latest = checkins.find((c) => !!c.reportId) ?? null;
+  const sch = checkinSchedule(p.startedAt, latest?.createdAt ?? null, latest?.monthIndex ?? 0, p.months, now);
+  return sch.ended ? null : sch.dueIn;
+}
+
 export interface ProjectNow {
   /** 시작 후 지난 날 */
   days: number;
