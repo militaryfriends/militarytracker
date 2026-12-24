@@ -2,12 +2,15 @@
  * 감량 목표면 유산소를 추천한다 (2026-12-05 대표: "체중 감량 목표인 사람들에게는 개인화 때 추천").
  *  · 감량 방식이 cut_fast(최대 감량)면 주 3~4회, cut(근육 유지 감량)면 주 2~3회.
  *    방식을 아직 안 골랐으면 목표(goal = 'cut')로 짐작해서 cut 처럼.
+ *  · 방식은 목표 이름(goalLabel) · 하루 칼로리(calcBodyStats)와 같은 순서로 본다(12/24):
+ *    진행 중인 프로젝트의 방식 → 내 정보에 저장된 방식. 만 15~17세가 예전에 저장한 '최대 감량'은 근육 유지 감량으로.
  *  · 처음(레벨 1)이거나 BMI 30 이상이면 무릎 편한 판(경사 6)부터.
  *  · 집에서만 운동하면(러닝머신 · 천국의 계단 없음) 추천하지 않는다.
  * 칼로리는 엔진(하루 목표 · 예상 몸)에 넣지 않는다 — 참고 표시만(src/data/cardio.ts).
  */
 import { cardioById, type CardioRoutine } from '../data/cardio';
-import type { UserProfile } from '../types';
+import { youngForFastCut, type Strategy } from './projection';
+import type { BodyProject, UserProfile } from '../types';
 
 export interface CardioRec {
   routine: CardioRoutine;
@@ -28,10 +31,22 @@ export function bmiOf(p: Pick<UserProfile, 'height' | 'weight'>): number | null 
   return w / ((h / 100) ** 2);
 }
 
+/**
+ * 유산소를 고를 때 보는 방식 — 화면의 목표 이름과 어긋나지 않게 같은 순서로 정한다.
+ * 프로젝트를 벌크업으로 바꿨는데 내 정보에 예전 감량 방식이 남아 있으면 유산소를 권하지 않는다(반대도 같다).
+ */
+export function cardioStrategy(p: UserProfile, project?: BodyProject | null): Strategy | undefined {
+  // 체크인에서 목표 몸에 닿았으면 감량은 끝났다 — 식단이 '고정'으로 바뀌는 것과 같은 기준(12/24)
+  if (project && project.status === 'active' && project.reachedAt) return undefined;
+  if (project && project.status === 'active' && project.strategy) return project.strategy;
+  const st: Strategy | undefined = p.strategy ?? (p.goal === 'cut' ? 'cut' : undefined);
+  return st === 'cut_fast' && youngForFastCut(Number(p.age)) ? 'cut' : st;
+}
+
 /** 이 사람한테 유산소를 추천할지 — 아니면 null */
-export function cardioRec(p: UserProfile | null | undefined): CardioRec | null {
+export function cardioRec(p: UserProfile | null | undefined, project?: BodyProject | null): CardioRec | null {
   if (!p) return null;
-  const strategy = p.strategy ?? (p.goal === 'cut' ? 'cut' : undefined);
+  const strategy = cardioStrategy(p, project);
   if (strategy !== 'cut_fast' && strategy !== 'cut') return null;
   if (p.env === 'home') return null;
 
@@ -51,4 +66,4 @@ export function cardioRec(p: UserProfile | null | undefined): CardioRec | null {
 }
 
 /** 감량 방식이면 루틴 목록에서 유산소 묶음을 위로 올린다 */
-export const cardioFirst = (p: UserProfile | null | undefined) => cardioRec(p) != null;
+export const cardioFirst = (p: UserProfile | null | undefined, project?: BodyProject | null) => cardioRec(p, project) != null;

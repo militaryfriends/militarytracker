@@ -99,12 +99,14 @@ export interface SubProduct {
   amount?: number;
   /** 통화(스토어 값) — 'KRW' 가 아니면 환산 문구를 숨긴다 */
   currency?: string;
+  /** 정가(원) — 출시 기념가가 끝나면 받을 가격. 화면에서 줄을 그어 지금 가격 옆에 보인다(12/23 대표). 결제 금액은 그대로 스토어 가격 */
+  listAmount?: number;
   /** 연간 상품 */
   yearly?: boolean;
 }
 
 export const PRODUCTS: readonly SubProduct[] = [
-  { id: 'mt_pro_monthly', label: '프리미엄', price: '₩9,900', period: '/월', amount: 9900, currency: 'KRW' },
+  { id: 'mt_pro_monthly', label: '프리미엄', price: '₩9,900', period: '/월', amount: 9900, currency: 'KRW', listAmount: 12900 },
   { id: 'mt_max_monthly', label: '맥스', price: '₩19,900', period: '/월', best: true, amount: 19900, currency: 'KRW' },
 ];
 /**
@@ -115,6 +117,13 @@ export const YEARLY_PRODUCTS: readonly SubProduct[] = [
   { id: 'mt_pro_yearly', label: '프리미엄', price: '₩79,000', period: '/년', amount: 79000, currency: 'KRW', yearly: true },
   { id: 'mt_max_yearly', label: '맥스', price: '₩159,000', period: '/년', best: true, amount: 159000, currency: 'KRW', yearly: true },
 ];
+/**
+ * 줄 그어 보일 정가 숫자('12,900') — 원화이고 지금 가격이 정가보다 쌀 때만. 스토어가 다른 통화 · 정가 이상을 주면 null(줄 긋지 않는다).
+ */
+export function listPriceOf(p: Pick<SubProduct, 'amount' | 'currency' | 'listAmount'>): string | null {
+  if (p.currency !== 'KRW' || !p.listAmount || !p.amount || p.amount >= p.listAmount) return null;
+  return String(p.listAmount).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
 /** 맥스 상품 id — 서버 entitlement.ts MAX_PRODUCT */
 export const MAX_PRODUCT = 'mt_max_monthly';
 /** 맥스 상품(월간 · 연간) — 서버 entitlement.ts MAX_PRODUCTS 와 같게 */

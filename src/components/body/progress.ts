@@ -7,8 +7,27 @@
  */
 import { cellWithHysteresis, toCell, updateComp, type BodyComp } from '../../utils/bodyComp';
 import { lastKnownWeight } from '../../utils/body';
-import { lossPace, type LossPace } from '../../utils/projection';
+import { lossPace, progressPct, type LossPace } from '../../utils/projection';
+import { goalReached, REACH_BF_PCT, REACH_NFFMI } from '../../utils/reach';
 import type { BodyProject, BodyReportBody, Checkin, WeightRecord } from '../../types';
+
+// ─── 목표 몸 도착 (12/23 실사용 검수) ───────────────────────────────────────
+// 판정(goalReached)과 도착 폭은 utils/reach.ts 로 옮겼다 — 서버 체크인 판정 · AI 식단도 같은 함수를 쓴다(12/24)
+export { goalReached, REACH_BF_PCT, REACH_NFFMI };
+
+type CompPoint = Pick<BodyComp, 'bfPct' | 'nffmi' | 'fmKg' | 'ffmKg'>;
+type ReachProject = Pick<BodyProject, 'baseline' | 'goal' | 'input' | 'end'>;
+
+/** 화면에 보이는 '목표 몸까지 %' — 엔진 값(progressPct)을 반올림, 목표 몸에 닿았으면 100 */
+export function shownPct(p: ReachProject, comp: CompPoint, measured = false): number {
+  if (goalReached(p, comp, measured)) return 100;
+  return Math.min(99, Math.max(0, Math.round(progressPct(p.input.sex, p.baseline, comp, p.goal))));
+}
+
+/** 계획에 남은 '고정'(뺀 체중을 지키는) 구간이 있나 — month: 지금 몇 개월째(1부터) */
+export function keepAhead(p: Pick<BodyProject, 'phases'>, month: number): boolean {
+  return (p.phases ?? []).some((ph) => ph.phase === 'keep' && ph.to >= month);
+}
 
 export const CHECKIN_EVERY_DAYS = 28;
 /** 마지막 체크인과 다음 체크인 사이 최소 간격 — 늦게 한 체크인 바로 뒤에 또 뜨지 않게(12/21 검수 S1-1) */
@@ -94,6 +113,19 @@ export function checkinSchedule(
   return { days, dueIn: dueDay - days, nextMonthIndex, overCap: month > MAX_MONTH_INDEX, ended };
 }
 
+/**
+ * 다음 체크인까지 남은 날 — 체크인을 받을 수 없으면 null(프로젝트 없음 · 멈춤 · 구독 끝 · 기간 끝). 알림 예약에 쓴다.
+ * 홈 카드(projectNow)와 같은 기준: 서버 판정을 받은 마지막 체크인에서 센다.
+ */
+export function checkinDueIn(
+  p: BodyProject | null | undefined, checkins: readonly Checkin[], pro: boolean, now = Date.now(),
+): number | null {
+  if (!p || p.status !== 'active' || !pro) return null;
+  const latest = checkins.find((c) => !!c.reportId) ?? null;
+  const sch = checkinSchedule(p.startedAt, latest?.createdAt ?? null, latest?.monthIndex ?? 0, p.months, now);
+  return sch.ended ? null : sch.dueIn;
+}
+
 export interface ProjectNow {
   /** 시작 후 지난 날 */
   days: number;
@@ -116,7 +148,24 @@ export interface ProjectNow {
   latest: Checkin | null;
   /** 마지막 체크인(또는 시작) 뒤에 잰 체중 — 없으면 null */
   loggedKg: number | null;
+  /** 지금 몸이 목표 몸에 닿았다(goalReached) — 화면은 100% · '목표 몸 도착'으로 보인다 */
+  reached: boolean;
+  /** 화면에 보이는 '목표 몸까지 %'(shownPct) */
+  pct: number;
+  /**
+   * 다음 몸으로 넘어갈 때다 — 기간이 끝났거나, 마지막 달이거나, 목표 몸에 닿았고 남은 고정 구간이 없다.
+   * (감량 카드는 도착 뒤 고정 3개월이 계획의 일부라, 그 구간이 남아 있으면 아직 아니다)
+   */
+  nextReady: boolean;
 }
+
+/**
+ * 지금의 '예상'을 볼 달 — 달력으로 지난 달과 마지막 판정 체크인의 달 중 큰 쪽.
+ * 체크인은 28일마다라 3번째 체크인(84일째)은 달력으로 2개월인데, 리포트는 3개월 예상과 견준다.
+ * 홈 · 내 몸이 달력만 보면 같은 날 "예상 40%"라고 해 리포트의 "예상 64% · 실제 57%"와 어긋났다(12/24 처음 보는 유저 검수).
+ */
+export const expectedMonthNow = (n: Pick<ProjectNow, 'days' | 'latest'>): number =>
+  Math.max(Math.floor(n.days / MONTH_DAYS), n.latest?.monthIndex ?? 0);
 
 export function projectNow(p: BodyProject, checkins: readonly Checkin[], weights: readonly WeightRecord[], now = Date.now()): ProjectNow {
   const sex = p.input.sex;
@@ -133,6 +182,12 @@ export function projectNow(p: BodyProject, checkins: readonly Checkin[], weights
   const tw = lastKnownWeight(after as WeightRecord[]);
   const nowComp = tw ? updateComp(prevComp, p.input.heightCm, tw) : prevComp;
   const nowCell = tw ? cellWithHysteresis(sex, nowComp.bfPct, nowComp.nffmi, prevCell) : prevCell;
+  // 지금 몸이 인바디로 잰 체크인 그대로면(그 뒤 체중 기록 없음) 잰 값으로 도착을 본다
+  const measured = !!latest?.inbody && !tw;
+  const reached = goalReached(p, nowComp, measured);
+  // 지금 몇 개월째(1부터) — 마지막 달이면 '다음 몸'을 시작할 수 있다(NextBody 가 쓰던 기준 그대로)
+  const month = Math.floor(days / MONTH_DAYS) + 1;
+  const nextReady = sch.ended || month >= p.months || (reached && !keepAhead(p, month));
 
   return {
     days,
@@ -147,6 +202,9 @@ export function projectNow(p: BodyProject, checkins: readonly Checkin[], weights
     nowCell,
     latest,
     loggedKg: tw,
+    reached,
+    pct: shownPct(p, nowComp, measured),
+    nextReady,
   };
 }
 

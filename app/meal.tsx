@@ -24,6 +24,7 @@ import {
 import { flushPendingMeals, queueMealSave } from '../src/services/mealSync';
 import { PHOTO_PER_DAY, PHOTO_PER_DAY_OVER_BUDGET } from '../src/config/entitlements';
 import type { MealEntryItem } from '../src/types';
+import { withoutNut } from '../src/utils/mealNut';
 import { t, tr } from '../src/i18n';
 
 type Step = 'start' | 'busy' | 'confirm' | 'none';
@@ -43,7 +44,7 @@ const isMass = (u: string) => u === 'g' || u === 'ml';
 
 /** 칼로리를 몰라 직접 넣게 하는 줄 — 옛 음식 값을 남기지 않는다 */
 const manualRow = (x: Row, name: string): Row => ({
-  ...x, n: name, _d: undefined, _m: true,
+  ...withoutNut(x), n: name, _d: undefined, _m: true,
   ...(x._m ? {} : { _mk: '', kcal: 0, p: 0, k1: 0, p1: 0 }),
   approx: true, sure: 'low',
 });
@@ -153,7 +154,7 @@ export default function MealPhotoScreen() {
     setRows((xs) => xs.map((x) => {
       if (x._k !== k) return x;
       const kcal = Number(digits) || 0;
-      return { ...x, _mk: digits, kcal, k1: x.q > 0 ? kcal / x.q : 0, p: 0, p1: 0 };
+      return { ...withoutNut(x), _mk: digits, kcal, k1: x.q > 0 ? kcal / x.q : 0, p: 0, p1: 0 };
     }));
   }
 

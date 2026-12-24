@@ -9,6 +9,7 @@
  *  · 영상이 끝나면 같은 그림의 사진으로 덮는다 — 고르기 화면이 영상의 마지막 프레임에 기대지 않게.
  *  · 고른 뒤 한 번 더 누르면 바로 기능 슬라이드.
  *  · 3D 엔진 · 모델은 영상이 끝나고 고르기를 기다리는 동안 데운다 — 영상 중에는 아무것도 안 돌린다.
+ *  · 12/24 영상 · 소리를 v7 B(별이 모여 숫자 → 공이 치고 → 부서져 쏟아지고 → 두 사람이 선다, 3.9초)로 바꿨다 — 흐름 · 자리 · 끝 사진은 그대로, 시각만 timeline.ts 에서.
  * 언제 보이나: 로그아웃 상태 · 이 기기에서 아직 안 봤을 때만(라우팅 가드, src/stores/introStore.ts).
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -120,7 +121,7 @@ export default function IntroScreen() {
       toEnd(true);
       return clear;
     }
-    const snd = openIntroSound();
+    const snd = openIntroSound(ver);
     sound.current = snd;
     /** 지금 영상 시각 기준으로 남은 일들을 (다시) 건다. 글자는 있던 자리에서 이어 간다 — 뒤로 튀지 않게 */
     const run = (from: number) => {
@@ -128,7 +129,11 @@ export default function IntroScreen() {
       t.value = withTiming(REST, { duration: (REST - from) * 1000, easing: Easing.linear });
       const at = (sec: number, fn: () => void) => { if (sec >= from) timers.current.push(setTimeout(fn, (sec - from) * 1000)); };
       const once = (key: string, fn: () => void) => () => { if (!fired.current.has(key)) { fired.current.add(key); fn(); } };
-      SOUNDS.forEach(([n, sec]) => at(sec, once(n, () => snd.play(n))));
+      // 첫 소리는 0초 — 영상이 먼저 몇 프레임 가 있으면(0.4초 안) 그만큼 건너뛰어 지금 낸다. 그보다 늦었으면 내지 않는다
+      SOUNDS.forEach(([n, sec]) => {
+        if (sec >= from) at(sec, once(n, () => snd.play(n)));
+        else if (from - sec < 0.4) once(n, () => snd.play(n, from - sec))();
+      });
       HAPTICS.forEach(([sec, k]) => at(sec, once(`h${sec}`, () => haptic[k]())));
       at(Math.max(from, T.skipIn[0]), () => setSkipOn(true));
       at(T.ready, () => toChoose(T.end + 0.1 - T.ready));

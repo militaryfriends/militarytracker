@@ -26,10 +26,11 @@
  "평평한 배": "Flat stomach",
  "배·옆구리 살": "Belly · love handles",
  "배 나옴": "Belly out",
- "고중량 다관절 종목 — 실패 직전까지 가지 말고 2회 정도 남기세요. 자세가 무너지는 시점이 곧 한계입니다.": "Heavy compound lift — don't go to failure; leave about 2 reps. The moment your form breaks is your limit.",
+ "고중량 다관절 종목 — 실패 직전까지 가지 말고 {rir}회 정도 남기세요. 자세가 무너지는 시점이 곧 한계입니다.": "Heavy compound lift — don't go to failure; leave about {rir} in reserve. The moment your form breaks is your limit.",
  "자세 유지 한계까지": "Until you can't hold form",
  "시간 기반 종목은 반복 수가 아니라 정렬이 무너지기 직전까지를 한 세트로 봅니다.": "For timed exercises, a set lasts until just before your alignment breaks, not a rep count.",
- "고립 종목은 실패에 가깝게 가도 회복 부담이 적습니다. 마지막 세트는 한계까지 밀어도 좋습니다.": "Isolation exercises have low recovery cost even close to failure. You can push the last set to your limit.",
+ "고중량 다관절 종목보다 회복 부담이 적은 종목입니다. 자세가 유지된다면 마지막 세트는 한계 가까이 가도 좋습니다.": "This exercise has a lower recovery cost than heavy compound lifts. If your form holds, you can take the last set close to your limit.",
+ "고중량 다관절 종목보다 회복 부담이 적은 종목입니다. 지금은 동작을 익히는 단계라 {rir}회 정도 남기고, 익숙해지면 마지막 세트는 한계 가까이 가도 좋습니다.": "This exercise has a lower recovery cost than heavy compound lifts. You're still learning the movement, so leave about {rir} in reserve; once it feels familiar, you can take the last set close to your limit.",
  "상완을 어깨 높이 위로 올리면 견봉하 충돌 위험이 커집니다. 그립을 어깨너비보다 넓게 잡고 가슴 높이까지만 당기세요. 어깨 통증 이력이 있다면 페이스풀로 대체하는 편이 낫습니다.": "Raising your upper arms above shoulder height increases the risk of subacromial impingement. Grip wider than shoulder width and pull only to chest height. If you have a history of shoulder pain, face pulls are a better choice.",
  "바를 목 뒤로 내리는 동작은 어깨 외회전·외전이 극단으로 가면서 전방 불안정성과 충돌 위험을 높입니다. 어깨 가동범위가 충분하지 않다면 일반 오버헤드 프레스를 쓰세요.": "Lowering the bar behind your neck pushes shoulder external rotation and abduction to the extreme, raising the risk of anterior instability and impingement. If your shoulder mobility isn't enough, use a regular overhead press.",
  "바를 목 쪽으로 내려 가슴 상부 신장을 키우는 변형입니다. 어깨 전방 스트레스가 매우 크므로 반드시 가벼운 중량과 보조자를 두고 수행하세요.": "A variation that lowers the bar toward your neck to stretch the upper chest more. It puts very high stress on the front of the shoulder, so always use a light weight and have a spotter.",
@@ -704,5 +705,7 @@
  "내려가는 깊이를 줄이거나 벤치딥스로 대체하세요.": "Reduce the depth or switch to bench dips.",
  "덤벨 프리처컬": "Dumbbell preacher curl",
  "덤벨 사이드 벤드": "Dumbbell side bend",
- "힙 어덕션 머신": "Hip adduction machine"
+ "힙 어덕션 머신": "Hip adduction machine",
+ "홈 푸시 · 풀 · 레그 + 상하체": "Home push · pull · legs + upper/lower",
+ "홈 푸시 · 풀 · 레그 × 2": "Home push · pull · legs × 2"
 }

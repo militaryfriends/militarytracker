@@ -17,9 +17,10 @@ import { colors, themed, useThemeMode } from '../../src/theme';
 import { PressableScale, PRESS_SCALE } from '../../src/ui';
 import { useAuthStore } from '../../src/stores/authStore';
 import { useAppStore } from '../../src/stores/appStore';
+import { projectNow } from '../../src/components/body/progress';
 import { useOnboardDraft } from '../../src/stores/onboardDraft';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
-import { PRODUCTS, TRIAL_DAYS } from '../../src/config/entitlements';
+import { PRODUCTS, TRIAL_DAYS, listPriceOf } from '../../src/config/entitlements';
 import { OFFER_LABEL, waitlistOffer } from '../../src/utils/waitlistOffer';
 import { proStartLine } from '../../src/utils/proStartLine';
 import { saveOnboarding, saveProfile } from '../../src/services/authService';
@@ -102,13 +103,17 @@ export default function ProjectsScreen() {
   const monthly = PRODUCTS.find((p) => p.id === 'mt_pro_monthly') ?? PRODUCTS[0];
   const yearly = PRODUCTS.find((p) => p.id === 'mt_pro_yearly');
   // 관리자는 구독이 만료여도 권한이 열린다 — 그땐 '구독 중이라'가 아니라 관리자라서라고 말한다(표시만, 12/22 실기기)
+  // 정가에 줄을 긋고 지금 가격을 보인다(12/23 대표) — 문장 속 가격 자리(WAS)에 줄 그은 정가를 끼운다
+  const was = pro ? null : listPriceOf(monthly);
+  const WAS = '\u2063';
+  const now = (was ? WAS : '') + monthly.price.replace('₩', '');
   const priceLine = pro
     ? proStartLine(sub, isAdmin)
     : wl
-    ? tx('대기자 혜택 {OFFER_LABEL} 무료 후 월 {replace}원', { OFFER_LABEL: OFFER_LABEL[wl], replace: monthly.price.replace('₩', '') })
+    ? tx('대기자 혜택 {OFFER_LABEL} 무료 후 월 {replace}원', { OFFER_LABEL: OFFER_LABEL[wl], replace: now })
     : trial
-    ? tx('{TRIAL_DAYS}일 무료 체험 후 월 {replace}원', { TRIAL_DAYS, replace: monthly.price.replace('₩', '') })
-    : tx('월 {replace}원{v}', { replace: monthly.price.replace('₩', ''), v: yearly ? tx(' · 연 {replace}원', { replace: yearly.price.replace('₩', '') }) : '' });
+    ? tx('{TRIAL_DAYS}일 무료 체험 후 월 {replace}원', { TRIAL_DAYS, replace: now })
+    : tx('월 {replace}원{v}', { replace: now, v: yearly ? tx(' · 연 {replace}원', { replace: yearly.price.replace('₩', '') }) : '' });
 
   // 허리둘레를 넣으러 O3 로 — 입력 흐름이 스택에 있으면 그 화면까지 닫고, 없으면 새로 연다
   function addWaist() {
@@ -136,7 +141,10 @@ export default function ProjectsScreen() {
     };
     // 진행 중인 다른 프로젝트가 있으면 한 번 묻는다 — 서버는 새로 시작하면 이전 프로젝트를 '그만둠'으로 바꾼다(되돌릴 수 없다).
     // 예전엔 '바로 시작하기' 한 번에 진행 중이던 프로젝트가 말없이 끝났다(11/27 화면 점검)
-    if (project && (project.status === 'active' || project.status === 'paused') && project.analysisId !== a.id) {
+    // 기간이 끝난 프로젝트면 묻지 않는다 — '지금 하던 프로젝트는 끝나고 되돌릴 수 없어요'는 이미 끝난 프로젝트엔 틀린 말이다(12/23 실사용 검수)
+    const st = useAppStore.getState();
+    const over = !!project && projectNow(project, st.checkins, st.weights).ended;
+    if (project && (project.status === 'active' || project.status === 'paused') && project.analysisId !== a.id && !over) {
       showAlert(
         '진행 중인 프로젝트가 있어요',
         tx('새로 시작하면 지금 하던 \'{name} · {months}개월\'은 끝나고 되돌릴 수 없어요. 새 프로젝트는 처음부터 시작해요.', { name: project.name, months: project.months }),
@@ -300,7 +308,11 @@ export default function ProjectsScreen() {
               accessibilityLabel={curCard.fit?.block ? tx('{selName}, 시작할 수 없음, {v}', { selName, v: curCard.fit.reason ?? '' }) : tx('{selName}{v}', { selName, v: pro ? ' 프로젝트 바로 시작하기' : ' 프로젝트로 시작하기, 결제 후 바로 진행' })}>
               <Text style={s.ctaTxt}>{curCard.fit?.block ? '이 카드로는 시작할 수 없어요' : pro ? tx('{selName} 프로젝트 바로 시작하기', { selName }) : tx('{selName}으로 시작하기', { selName })}</Text>
             </PressableScale>
-            <Text style={s.price}>{priceLine}</Text>
+            {was ? (
+              <Text style={s.price} accessibilityLabel={tx('{line}, 정가 {was}원', { line: priceLine.replace(WAS, ''), was })}>
+                {priceLine.split(WAS)[0]}<Text noTr style={s.priceWas}>{was}</Text>{' '}{priceLine.split(WAS)[1]}{' · '}{tx('출시 기념가')}
+              </Text>
+            ) : <Text style={s.price}>{priceLine}</Text>}
             <PressableScale scaleTo={PRESS_SCALE.card} dimDisabled={false} onPress={askDecline} disabled={busy} style={s.decline} accessibilityRole="button">
               {/* 저장하는 동안 눌린 걸 보인다(12/21 — 아무 반응이 없어 멈춘 것처럼 보였다) */}
               {busy ? <ActivityIndicator size="small" color={colors.mid} /> : <Text style={s.declineTxt}>아니에요, 괜찮아요 운동 자세만 볼래요</Text>}
@@ -341,6 +353,7 @@ const s = themed(() => StyleSheet.create({
   cta: { backgroundColor: colors.red, borderRadius: 26, paddingVertical: 15, paddingHorizontal: 12, alignItems: 'center' },
   ctaTxt: { color: colors.onRed, fontSize: 15, fontWeight: '800', textAlign: 'center' },
   price: { fontSize: 11.5, color: colors.muted, textAlign: 'center', marginTop: 6 },
+  priceWas: { textDecorationLine: 'line-through' },
   // 시작 버튼과 거리를 둔다 — 붙어 있어 시작하려다 거절이 눌렸다(10/31 녹화 0:56)
   decline: { alignItems: 'center', minHeight: 44, justifyContent: 'center', marginTop: 14 },
   declineTxt: { fontSize: 13, color: colors.mid, fontWeight: '600' },

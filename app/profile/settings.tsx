@@ -16,6 +16,7 @@ import { Screen, TopBar, Body, useSafeBack } from '../../src/components/ui';
 import { showAlert } from '../../src/utils/alert';
 import { webSwitch } from '../../src/ui/webSwitch';
 import { NudgeSettings } from '../../src/components/NudgeSettings';
+import { setRestAwake, useRestAwake } from '../../src/services/restAwake';
 import { LanguagePicker } from '../../src/components/LanguagePicker';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
@@ -48,6 +49,7 @@ export default function SettingsScreen() {
   useThemeMode();
   const themePref = useThemePref();
   const hapticsOn = useHapticsEnabled();
+  const restAwakeOn = useRestAwake();
   const router = useRouter();
   const goBack = useSafeBack('/tabs/my');
   const user = useAuthStore((s) => s.user);
@@ -230,6 +232,25 @@ export default function SettingsScreen() {
               {...webSwitch(colors.bg)}
               ios_backgroundColor={colors.panel3}
               accessibilityLabel={t('누를 때 진동')}
+            />
+          </View>
+          {/* 쉬는 동안 화면 켜 두기(12/24) — 세트마다 폰을 다시 풀지 않게. 규칙은 src/utils/restAwake.ts */}
+          <View style={s.setRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.setTitle}>쉬는 동안 화면 켜 두기</Text>
+              <Text style={s.setSub}>세트를 기록하면 휴식이 끝나고 1분 뒤까지 화면이 꺼지지 않아요.</Text>
+            </View>
+            <Switch
+              value={restAwakeOn}
+              onValueChange={(v) => {
+                setRestAwake(v);
+                haptic.select();
+              }}
+              trackColor={{ false: colors.panel3, true: colors.ink }}
+              thumbColor={restAwakeOn ? colors.bg : '#FFFFFF'}
+              {...webSwitch(colors.bg)}
+              ios_backgroundColor={colors.panel3}
+              accessibilityLabel={t('쉬는 동안 화면 켜 두기')}
             />
           </View>
           <PressableScale style={s.setRow} onPress={() => { resetGuides(); haptic.success(); showAlert('사용법을 다시 보여 드려요', '홈 · 식단 · 코치 · 내 몸 화면에 처음 보던 사용법 말풍선이 다시 떠요.'); }}
@@ -479,7 +500,7 @@ function AiConsentRow() {
     <View style={s.consentRow}>
       <View style={{ flex: 1 }}>
         <Text style={s.setTitle}>AI 기능 데이터 전송 동의</Text>
-        <Text style={s.setSub}>AI 플랜 · 식단 · 코치 · 체크인 리포트에 신체 · 운동 정보와 질문을 Anthropic(미국)으로 보냅니다. 끄면 AI 없이 기본 구성으로 씁니다.</Text>
+        <Text style={s.setSub}>AI 플랜 · 식단 · 코치 · 체크인 리포트에 신체 · 운동 정보와 질문을 외부 AI 서비스(미국)로 보냅니다. 끄면 AI 없이 기본 구성으로 씁니다.</Text>
       </View>
       <Switch
         value={on}

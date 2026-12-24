@@ -54,6 +54,7 @@ export default function RoutineListScreen() {
   const router = useRouter();
   const goBack = useSafeBack();
   const profile = useAppStore((st) => st.profile);
+  const project = useAppStore((st) => st.project);
   const plan = useAppStore((st) => st.plan);
   const [q, setQ] = useState('');
   const { focus: focusParam } = useLocalSearchParams<{ focus?: string }>();
@@ -72,7 +73,7 @@ export default function RoutineListScreen() {
   const focusFirst = searching || focusParam === '1';
   const lv = (profile?.level ?? 2) as 1 | 2 | 3;
   // 감량 방식(최대 감량 · 근육 유지 감량)이면 유산소를 맨 위에, 추천 하나에 표시
-  const rec = cardioRec(profile);
+  const rec = cardioRec(profile, project);
   const cardio = useMemo(() => {
     const t = q.trim().replace(/\s+/g, '');
     if (!t) return CARDIO_ROUTINES;

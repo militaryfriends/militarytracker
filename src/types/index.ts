@@ -223,6 +223,14 @@ export interface MealEntryItem {
   /** 표에 없어 AI 어림값을 쓴 항목 */
   approx?: boolean;
   sure?: 'high' | 'mid' | 'low';
+  /** 단위 1 당 나머지 성분(탄수화물 c · 지방 f · 당류 su · 나트륨 na …, 12/23) — 공식 자료에 있는 것만. 열쇠는 utils/mealNut NUT_KEYS */
+  x?: Partial<Record<string, number>>;
+  /** x 중 공식 값이 아니라 어림한 성분의 열쇠들(12/24) */
+  xe?: string[];
+  /** 서버가 붙이는 표시 — 저장하지 않는다(mealService cleanItems 가 뗀다). miss: 표에 없어 0kcal 로 돌려준 줄 */
+  miss?: boolean;
+  /** kept: 이름을 고쳤는데 표에 없어 옛 값을 그대로 둔 줄 */
+  kept?: boolean;
 }
 
 /** 먹은 것 기록(meals, 12/15) — 사진은 저장하지 않는다 */
@@ -349,6 +357,8 @@ export interface BodyProject {
   phases: PhaseSpan[];
   nutrition: Nutrition;
   lastCheckinId?: string | null;
+  /** 체크인에서 목표 몸에 닿았다고 판정된 때 — 서버(judgeCheckin)만 적고, 다음 체크인에서 못 미치면 비운다. 식단이 '고정' 칼로리로 바뀌는 기준(reach.ts nutritionPoint, 12/24) */
+  reachedAt?: string | null;
   engineVersion: string;
   /** 카드 방식(2.0) — 하루 칼로리의 속도(감량 1% · 0.5%, 증량 +300 · +500). 옛 프로젝트는 없다 */
   strategy?: Strategy;

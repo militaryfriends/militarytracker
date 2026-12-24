@@ -3,7 +3,7 @@
  * 반올림 규칙은 엔진의 roundTo(검산표와 같은 "딱 절반이면 짝수 쪽").
  */
 import { parseCell, roundTo } from '../../utils/bodyComp';
-import { legacyGoal, legacyGoalOf, muscleLabel, type Nutrition, type Phase, type Strategy } from '../../utils/projection';
+import { legacyGoal, legacyGoalOf, muscleLabel, type Nutrition, type Strategy } from '../../utils/projection';
 import type { BodyAnalysis, StoredProject, UserProfile } from '../../types';
 import type { AnalysisInput } from '../../utils/bodyAnalysis';
 import { GYM_KIT } from '../../data/equipment';
@@ -23,7 +23,7 @@ export const signedKg = (v: number): string => `${v < 0 ? '−' : '+'}${kg(Math.
 
 export const kcal = (v: number): string => `${Math.round(v).toLocaleString('ko-KR')}kcal`;
 
-export const PHASE_LABEL: Record<Phase, string> = { cut: '감량', gain: '린매스업', keep: '고정' };
+export { phaseLabel } from '../../utils/phaseLabel';
 
 /** "목표 체형 도달" · "목표 체형 거의 도달 (83%)" · "목표의 70% 지점" — 다음 목표 프로젝트는 "다음 목표…" */
 export function reachLine(p: StoredProject): string {

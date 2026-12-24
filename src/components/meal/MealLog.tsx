@@ -6,10 +6,10 @@
  *  · 기록 줄을 누르면 고치기 · 지우기. 끼니 옆 '+' 는 그 끼니로 바로 적기.
  *  · '내 식단'에 그 끼니가 적혀 있고 아직 기록이 없으면, 한 번 눌러 그대로 기록한다(오늘만).
  */
-import { useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, AppState, StyleSheet, TextInput, View } from 'react-native';
 import type { TextInputInstance } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '../Text';
 import { colors, themed, useThemeMode } from '../../theme';
@@ -17,7 +17,7 @@ import { PressableScale, PRESS_SCALE, haptic } from '../../ui';
 import { showAlert } from '../../utils/alert';
 import { useAppStore } from '../../stores/appStore';
 import {
-  MEAL_SLOTS, lookupText, mealClock, mealOfNow, saveMeal, splitFoods, updateMeal,
+  MEAL_SLOTS, lookupTextResult, mealClock, mealOfNow, saveMeal, splitFoods, updateMeal,
 } from '../../services/mealService';
 import { queueMealSave, removeMealEverywhere } from '../../services/mealSync';
 import { localDate } from '../../services/workoutService';
@@ -25,6 +25,8 @@ import { fmtDateKo } from '../../utils/stats';
 import type { DietPlan, MealEntryItem, MealRecord } from '../../types';
 import { t, tr } from '../../i18n';
 import { MealEditor, type MealDraft } from './MealEditor';
+import { barcodeCameraAvailable } from '../scan/BarcodeCamera';
+import { barcodeEnabled } from '../../services/barcode';
 
 /** 며칠 전까지 넘겨 볼 수 있나 — 기기에 들고 있는 기록 범위 안에서 */
 const BACK_DAYS = 30;
@@ -58,6 +60,19 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse }: {
   const [saving, setSaving] = useState(false);
   const input = useRef<TextInputInstance>(null);
 
+  // 끼니는 '지금 시각'의 것으로 — 아침에 탭을 열어 둔 채 저녁에 적으면 '아침'에 들어갔다(12/24).
+  // 직접 고른 끼니는 30분 동안 그대로 두고, 그 뒤 이 화면에 돌아오면 지금 끼니로 다시 맞춘다
+  const pickedAt = useRef(0);
+  const pickSlot = (m: string) => { pickedAt.current = Date.now(); setSlot(m); };
+  const syncSlot = useCallback(() => { if (Date.now() - pickedAt.current > 30 * 60_000) setSlot(mealOfNow()); }, []);
+  useFocusEffect(syncSlot);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') syncSlot(); });
+    return () => sub.remove();
+  }, [syncSlot]);
+  /** 초안으로 넘어간 글 — 기록하지 않고 닫으면 입력 칸에 되돌린다 */
+  const typed = useRef('');
+
   const dayMeals = useMemo(
     () => meals.filter((m) => m.date === date && m.userId === uid).sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1)),
     [meals, date, uid],
@@ -65,19 +80,30 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse }: {
   const bySlot = (sl: string) => dayMeals.filter((m) => slotOf(m.t) === sl);
 
   const close = () => { setDraft(null); setEditing(null); };
+  /** 기록하지 않고 닫기 — 적었던 글을 입력 칸에 되돌린다(X 한 번에 적은 것이 사라졌다, 12/24) */
+  const dismiss = () => { if (typed.current && !text.trim()) setText(typed.current); typed.current = ''; close(); };
 
   // 사진 기록 · 식사 가이드 화면에 넘기는 자리 — 여기서 고른 끼니와 보고 있는 날에 담긴다
   const dest = `slot=${encodeURIComponent(slot)}&date=${date}`;
+  // 바코드로 담기(12/24) — 카메라 모듈이 든 빌드이고 서버가 켜져 있을 때만 버튼이 보인다(serverConfig/barcode)
+  const [barcodeOn, setBarcodeOn] = useState(false);
+  useEffect(() => {
+    if (!barcodeCameraAvailable) return;
+    let live = true;
+    void barcodeEnabled().then((on) => { if (live) setBarcodeOn(on); });
+    return () => { live = false; };
+  }, []);
 
   async function submitText(src?: string, toSlot?: string) {
     const names = splitFoods(src ?? text);
     if (!names.length || busy) return;
     setBusy('text');
     try {
-      const items = await lookupText(names);
+      const { items, failed } = await lookupTextResult(names);
       haptic.select();
       setEditing(null);
-      setDraft({ slot: toSlot ?? slot, items });
+      typed.current = src ? '' : text;
+      setDraft({ slot: toSlot ?? slot, items, ...(failed ? { failed: true } : {}) });
       if (!src) setText('');
     } finally {
       setBusy(null);
@@ -99,6 +125,7 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse }: {
         : await saveMeal(uid, sl, items, draft?.fromPhoto ? 'photo' : 'manual', date);
       addMeal(record);
       haptic.success();
+      typed.current = '';
       close();
       // 서버에 못 올렸으면 기기 대기열에 넣는다 — 식단 탭을 열 때 · 연결이 돌아오면 다시 올린다(services/mealSync)
       if (queued) { queueMealSave(record); showAlert('기록했어요', '연결이 돌아오면 서버에도 저장돼요.'); }
@@ -156,7 +183,7 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse }: {
       <View style={s.composer}>
         <View style={s.slotRow} accessibilityRole="radiogroup">
           {MEAL_SLOTS.map((m) => (
-            <PressableScale key={m} haptic="select" style={[s.slotChip, slot === m && s.slotOn]} onPress={() => setSlot(m)}
+            <PressableScale key={m} haptic="select" style={[s.slotChip, slot === m && s.slotOn]} onPress={() => pickSlot(m)}
               accessibilityRole="radio" accessibilityState={{ selected: slot === m }}>
               <Text style={[s.slotTxt, slot === m && s.slotTxtOn]}>{m}</Text>
             </PressableScale>
@@ -167,7 +194,7 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse }: {
             ref={input}
             value={text}
             onChangeText={setText}
-            placeholder={t('예: 김치찌개, 밥 1공기')}
+            placeholder={t('예: 김치찌개, 계란 2개')}
             placeholderTextColor={colors.placeholder}
             style={s.input}
             returnKeyType="done"
@@ -200,6 +227,12 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse }: {
             <PressableScale haptic="select" style={s.pickBtn} onPress={() => router.push(`/eat?tab=recent&${dest}` as never)} accessibilityRole="button">
               <Ionicons name="time-outline" size={15} color={colors.ink} />
               <Text style={s.pickTxt} numberOfLines={1}>최근 먹은 것</Text>
+            </PressableScale>
+          ) : null}
+          {barcodeOn ? (
+            <PressableScale haptic="select" style={s.pickBtn} onPress={() => router.push(`/barcode?${dest}` as never)} accessibilityRole="button">
+              <Ionicons name="barcode-outline" size={15} color={colors.ink} />
+              <Text style={s.pickTxt} numberOfLines={1}>바코드로 담기</Text>
             </PressableScale>
           ) : null}
         </View>
@@ -247,7 +280,7 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse }: {
         );
       })}
 
-      <MealEditor draft={draft} saving={saving} onClose={close} onSave={save} onDelete={editing ? askDelete : undefined} />
+      <MealEditor draft={draft} saving={saving} onClose={dismiss} onSave={save} onDelete={editing ? askDelete : undefined} />
     </View>
   );
 }

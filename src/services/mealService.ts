@@ -13,6 +13,7 @@ import { stableDocId } from '../utils/merge';
 import { showAlert } from '../utils/alert';
 import { t } from '../i18n';
 import type { MealEntryItem, MealRecord } from '../types';
+import { nutFields } from '../utils/mealNut';
 import { QuotaExceeded, SubscriptionRequired } from './aiService';
 
 export interface PhotoResult {
@@ -31,7 +32,7 @@ const TIMEOUT_MS = 58_000;
 const KEY = (uid: string) => `mt-photo-consent-v1:${uid}`;
 
 export const photoConsentText = () =>
-  t('고른 음식 사진이 Anthropic(미국, AI 서비스 제공사)으로 전송되어 음식 이름과 양을 어림하는 데에만 쓰입니다.\n\n사진은 저장하지 않으며, 기록에는 확인한 음식 · 양 · 칼로리만 남습니다. 칼로리는 사진으로 어림한 추정값이에요.');
+  t('고른 음식 사진이 외부 AI 서비스(미국)로 전송되어 음식 이름과 양을 어림하는 데에만 쓰입니다.\n\n사진은 저장하지 않으며, 기록에는 확인한 음식 · 양 · 칼로리만 남습니다. 칼로리는 사진으로 어림한 추정값이에요.');
 
 export async function askPhotoConsent(): Promise<boolean> {
   const uid = auth.currentUser?.uid;
@@ -108,16 +109,24 @@ export async function relookupItems(items: MealEntryItem[]): Promise<PhotoResult
  * 서버에 닿지 않거나(오프라인 · 옛 서버) 표에 없는 이름은 0kcal 줄로 돌려준다 — 확인 카드에서 칼로리를 직접 넣는다.
  */
 export async function lookupText(names: string[]): Promise<MealEntryItem[]> {
+  return (await lookupTextResult(names)).items;
+}
+
+/**
+ * lookupText 와 같되 서버에서 값을 못 불러왔는지(failed)를 같이 알려 준다(12/24) — 확인 카드가
+ * '식품표에 없는 음식'과 '지금은 못 불러옴'을 가려 안내한다(전에는 연결이 끊겨도 '식품표에 없는 음식이에요'였다).
+ */
+export async function lookupTextResult(names: string[]): Promise<{ items: MealEntryItem[]; failed: boolean }> {
   const list = names.map((n) => n.trim()).filter(Boolean).slice(0, 12);
-  if (!list.length) return [];
+  if (!list.length) return { items: [], failed: false };
   const blank = (n: string): MealEntryItem => ({ n: n.slice(0, 40), q: 100, u: 'g', kcal: 0, p: 0, k1: 0, p1: 0, approx: true, sure: 'low' });
   try {
     const call = httpsCallable(functions, 'aiCoach', { timeout: 15_000 });
     const res = await call({ mealText: list });
     const items = cleanResult((res.data as { photo?: unknown })?.photo).items;
-    return items.length ? items : list.map(blank);
+    return { items: items.length ? items : list.map(blank), failed: false };
   } catch {
-    return list.map(blank);
+    return { items: list.map(blank), failed: true };
   }
 }
 
@@ -163,9 +172,9 @@ export function mealOfNow(d = new Date()): string {
 export const MEAL_SLOTS = ['아침', '점심', '저녁', '간식'] as const;
 
 // ─── 저장 ──────────────────────────────────────────────────────────────────
-const cleanItems = (items: MealEntryItem[]) => items.slice(0, 12).map(({ n, q, u, kcal, p, k1, p1, approx, sure }) => ({
+const cleanItems = (items: MealEntryItem[]) => items.slice(0, 12).map(({ n, q, u, kcal, p, k1, p1, approx, sure, x, xe }) => ({
   n: n.trim().slice(0, 40), q, u, kcal: Math.max(0, Math.round(kcal)), p: Math.max(0, Math.round(p)), k1, p1,
-  ...(approx ? { approx: true } : {}), ...(sure ? { sure } : {}),
+  ...(approx ? { approx: true } : {}), ...(sure ? { sure } : {}), ...nutFields({ x, xe }),
 }));
 
 /**

@@ -8,7 +8,8 @@
  * 사진은 저장하지 않는다(요청 안에서만 쓰고 버린다).
  */
 import { isFoodsExact, lookupFoodTail as lookupFood } from './coachMeal';
-import { findFood } from './foodDb';
+import { findFood, type DbFood } from './foodDb';
+import { foodNut, nutPerUnit, type NutKey, type NutVals } from './foodNut';
 
 const PIECE_UNITS = ['개', '조각', '줄', '장', '스쿱', '큰술'];
 export const PHOTO_UNITS = ['g', 'ml', ...PIECE_UNITS] as const;
@@ -28,6 +29,10 @@ export interface PhotoItem {
   approx?: boolean;
   /** 이름을 고쳤는데 표에 없어 앱이 보낸 옛 값(k1 · p1)을 그대로 둔 항목 — 새 음식의 값이 아니다(12/21, 앱이 '칼로리를 알 수 없어요'로) */
   kept?: boolean;
+  /** 단위 1 당 나머지 성분(탄수화물 c · 지방 f · 당류 su · 나트륨 na …) — 공식 자료에 있는 것만. 없는 성분은 열쇠가 없다(12/23) */
+  x?: NutVals;
+  /** x 중 공식 값이 아니라 어림한 성분들(프랜차이즈 메뉴의 탄수화물 · 지방, 브랜드 메뉴 · 상품의 무기질 · 비타민) */
+  xe?: NutKey[];
   /** 사진에서 얼마나 분명히 보였는지 */
   sure: 'high' | 'mid' | 'low';
 }
@@ -44,6 +49,9 @@ export interface PhotoMeal {
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const r1 = (v: number) => Math.round(v * 10) / 10;
+
+/** 항목에 싣는 나머지 성분 — 표에서 온 값일 때만(AI 어림 · 옛 값에는 붙이지 않는다) */
+const nutOut = (per: { approx?: boolean; x1?: NutVals; xe?: NutKey[] }) => (per.x1 && !per.approx ? { x: per.x1, ...(per.xe ? { xe: per.xe } : {}) } : {});
 
 /** 단위 1 당 값 — 표에서 찾고, 없으면 AI 의 100g 당 어림값(fallback). 못 정하면 null */
 /** 음식표에서 찾되, 이 단위로 쓰면 안 되는 줄은 버린다 — 마른 면을 g 로(라면 500g × 마른 면 값),
@@ -70,23 +78,39 @@ const POWDER = /(가루|분말|파우더)$/;
 /** 컵라면 · 사발면 — 이름 끝 '라면'(끓인 그릇 값)으로 맞으면 AI 의 g 어림이 마른 면(65~115g)인지 끓인 그릇인지 몰라 4배까지 틀린다(12/21) */
 const CUP_NOODLE = /(컵|사발)/;
 
-function perUnit(n: string, u: string, fallback?: { kcal100: number; p100: number }, q = 0): { k1: number; p1: number; approx?: boolean } | null {
+type Per = { k1: number; p1: number; approx?: boolean; x1?: NutVals; xe?: NutKey[] };
+
+/** 음식표 줄의 나머지 성분을 단위 1 의 무게(g1)만큼 */
+function withNut(d: DbFood, g1: number, k1: number, p1: number): Per {
+  const nut = foodNut(d);
+  const x1 = nutPerUnit(nut, g1);
+  return { k1, p1, ...(x1 ? { x1, ...(nut?.est ? { xe: nut.est } : {}) } : {}) };
+}
+
+/** 식품표(1개 값)로 정한 항목 — 음식표에 이름 그대로 있으면 그 100g 값을 같은 열량만큼 늘려 나머지 성분을 붙인다 */
+function nutByKcal(n: string, per: Per): Per {
+  const d = findFood(n);
+  if (!d?.exact || d.kcal < 10 || per.k1 <= 0) return per;
+  return withNut(d, (per.k1 * 100) / d.kcal, per.k1, per.p1);
+}
+
+function perUnit(n: string, u: string, fallback?: { kcal100: number; p100: number }, q = 0): Per | null {
   if (u === 'g' && q > 120 && fallback && COOKED_GRAIN.test(n.replace(/\s+/g, '')) && !findFood(n)?.exact) {
     return { k1: clamp(fallback.kcal100, 0, 900) / 100, p1: clamp(fallback.p100, 0, 90) / 100, approx: true };
   }
   const f = lookupFood(n, u);
-  if (f && f.unit === u && FOOD_TABLE_UNITS.includes(u)) return { k1: f.kcal, p1: f.p };
+  if (f && f.unit === u && FOOD_TABLE_UNITS.includes(u)) return nutByKcal(n, { k1: f.kcal, p1: f.p });
   const d = dbFor(n, u);
   if (d) {
-    if (u === 'g' || u === 'ml') return { k1: d.kcal / 100, p1: d.p / 100 };
-    if (d.exact && d.piece && d.piece.u === u) return { k1: (d.kcal * d.piece.g) / 100, p1: (d.p * d.piece.g) / 100 };
+    if (u === 'g' || u === 'ml') return withNut(d, 1, d.kcal / 100, d.p / 100);
+    if (d.exact && d.piece && d.piece.u === u) return withNut(d, d.piece.g, (d.kcal * d.piece.g) / 100, (d.p * d.piece.g) / 100);
     // 음식표의 100g 값 × 식품표의 1개 무게(계란 · 바나나 · 사과)
-    if (f && f.unit === u && f.grams) return { k1: (d.kcal * f.grams) / 100, p1: (d.p * f.grams) / 100 };
+    if (f && f.unit === u && f.grams) return withNut(d, f.grams, (d.kcal * f.grams) / 100, (d.p * f.grams) / 100);
   }
   if (f) {
-    if (u === f.unit) return { k1: f.kcal, p1: f.p };
-    if (f.grams && (u === 'g' || u === 'ml')) return { k1: f.kcal / f.grams, p1: f.p / f.grams };
-    if ((f.unit === 'g' || f.unit === 'ml') && (u === 'g' || u === 'ml')) return { k1: f.kcal, p1: f.p };
+    if (u === f.unit) return nutByKcal(n, { k1: f.kcal, p1: f.p });
+    if (f.grams && (u === 'g' || u === 'ml')) return nutByKcal(n, { k1: f.kcal / f.grams, p1: f.p / f.grams });
+    if ((f.unit === 'g' || f.unit === 'ml') && (u === 'g' || u === 'ml')) return nutByKcal(n, { k1: f.kcal, p1: f.p });
   }
   // 표에 없는 음식 — AI 의 100g 당 어림값. 개 · 조각 단위면 무게를 모르니 g 로만 받는다(normalizePhotoItem 이 맞춤)
   if (fallback && (u === 'g' || u === 'ml')) {
@@ -142,7 +166,7 @@ export function normalizePhotoItem(raw: unknown): PhotoItem | null {
   return {
     n, q, u, k1: r1(per.k1 * 1000) / 1000, p1: r1(per.p1 * 1000) / 1000,
     kcal: Math.round(q * per.k1), p: Math.round(q * per.p1),
-    ...(per.approx ? { approx: true } : {}), sure,
+    ...(per.approx ? { approx: true } : {}), ...nutOut(per), sure,
   };
 }
 
@@ -193,7 +217,7 @@ export function relookupItem(raw: unknown): PhotoItem | null {
   return {
     n, q, u, k1: r1(per.k1 * 1000) / 1000, p1: r1(per.p1 * 1000) / 1000,
     kcal: Math.round(q * per.k1), p: Math.round(q * per.p1),
-    ...(per.approx ? { approx: true } : {}), ...(!tab && old ? { kept: true } : {}), sure,
+    ...(per.approx ? { approx: true } : {}), ...(!tab && old ? { kept: true } : {}), ...(tab ? nutOut(per) : {}), sure,
   };
 }
 

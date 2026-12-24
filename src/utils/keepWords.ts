@@ -11,3 +11,57 @@ const GLUE = /([가-힣])(?=[가-힣0-9A-Za-z%])|([0-9A-Za-z%])(?=[가-힣])/g;
 export function keepWords(s: string): string {
   return s.replace(GLUE, (m) => m + WJ);
 }
+
+/**
+ * 끊기면 안 되는 띄어쓰기 — '줄 안 바뀌는 빈칸'(U+00A0)으로 바꾼다. 화면에서는 보통 빈칸과 똑같이 보인다.
+ * 12/24 대표 폰: "…5종목 19세트 · 약 / 45분", "…5세트 / × 6-10회", 마지막 줄에 "시작하세요."만 남았다.
+ * 웹 · 네이티브 둘 다 쓴다(src/components/Text.tsx). 한글 단어 안을 잇는 keepWords 와는 별개다.
+ */
+export const NBSP = '\u00A0';
+
+const TIE: [RegExp, string][] = [
+  // 기호가 줄 맨 앞에 오지 않게 — "플라이 / · 5종목", "5세트 / × 6-10회", "기록 보기 / ›"
+  [/ (?=[·×—–›→~/](?: |$))/g, NBSP],
+  // 곱하기 · 나누기 · 물결은 뒤도 붙인다 — "5 × 6-10회", "0 / 5일"
+  [/([×/~]) (?=\S)/g, `$1${NBSP}`],
+  // "약 45분" · "총 12세트"
+  [/(^|[\s(])(약|총) (?=\d)/g, `$1$2${NBSP}`],
+  // "70 kg" · "15 %"
+  [/(\d) (?=(?:kg|g|kcal|cm|%|분|초|회|세트|일|주|개월)(?![가-힣A-Za-z]))/g, `$1${NBSP}`],
+];
+
+/**
+ * 마지막 줄에 짧은 한 단어만 남지 않게 끝 단어들을 붙인다 — "…남는 무게로 / 시작하세요." → "…남는 / 무게로 시작하세요."
+ * 네 단어 이상인 문장만, 묶음이 12자를 넘지 않는 데까지(많아야 세 단어: "세트마다 3회 여유"). 앞에 두 단어는 남긴다.
+ */
+const SEP_END = /[·×—–›→~/]$/;
+function tieTail(line: string): string {
+  const words = line.split(' ');
+  if (words.length < 4) return line;
+  let tail = words[words.length - 1];
+  if (!tail || tail.length > 6) return line;
+  let n = 1;
+  while (n < 3 && words.length - n > 2) {
+    const prev = words[words.length - n - 1];
+    // 구분 기호(·)로 끝난 단어는 넘지 않는다 — 거기는 끊겨도 되는 자리다. 넘으면 앞쪽 말("인클라인 걷기")이 대신 끊긴다
+    if (!prev || SEP_END.test(prev) || prev.length + 1 + tail.length > 12) break;
+    tail = `${prev}${NBSP}${tail}`;
+    n += 1;
+  }
+  return n === 1 ? line : `${words.slice(0, -n).join(' ')} ${tail}`;
+}
+
+/** whole: 글 전체(문장 끝까지)일 때만 끝 두 단어를 붙인다 — 다른 글자와 이어지는 조각이면 false */
+export function tieWords(s: string, whole = true): string {
+  if (s.indexOf(' ') < 0) return tieHyphen(s);
+  let out = s;
+  for (const [re, to] of TIE) out = out.replace(re, to);
+  return tieHyphen(whole ? out.split('\n').map(tieTail).join('\n') : out);
+}
+
+// "8-12회" · "6-10회" — 숫자 사이 붙임표 뒤에서 줄이 바뀌지 않게 단어 잇기 문자를 넣는다("8- / 12회", 12/24 독립 검수).
+// 끝 단어 길이를 재는 tieTail 뒤에 한다(글자 수에 끼지 않게)
+const HYPHEN = /(\d)-(?=\d)/g;
+function tieHyphen(s: string): string {
+  return s.indexOf('-') < 0 ? s : s.replace(HYPHEN, `$1-${WJ}`);
+}

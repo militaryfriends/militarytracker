@@ -21,7 +21,7 @@ import { expectedPoint, progressPct } from '../../utils/projection';
 import { AvatarView } from './AvatarView';
 import { has3D } from './avatar3d/Avatar3D';
 import { coordOf } from './avatar3d/morph';
-import { projectNow } from './progress';
+import { expectedMonthNow, projectNow } from './progress';
 import { kg, pct0 } from './format';
 import { NextBody, nextCardOf } from './NextBody';
 import type { AvatarBadge } from './AvatarView';
@@ -89,9 +89,10 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
     const nowKg = now.nowComp.ffmKg + now.nowComp.fmKg;
     // 진행 막대 = 몸 변화(지금 몸이 목표 몸까지 온 비율) — 체중을 기록하면 지금 몸과 함께 움직인다(10/31 피드백 8절 2).
     // 눈금 = 이 날짜의 예상 진행률(기간 기준)
-    const bodyPct = Math.round(progressPct(sex, project.baseline, now.nowComp, project.goal));
+    // 목표 몸에 닿았으면 100(progress.ts shownPct) — 계획대로 와도 99% 에서 멈추던 것(12/23 실사용 검수)
+    const bodyPct = now.pct;
     const expPct = Math.round(progressPct(sex, project.baseline,
-      expectedPoint(project.track, project.trackOffset, Math.floor(now.days / 30.44)), project.goal));
+      expectedPoint(project.track, project.trackOffset, expectedMonthNow(now)), project.goal));
     const stopped = project.status === 'paused' || !pro;
     const totalWeeks = Math.max(1, Math.round((project.months * 30.44) / 7));
     // 이번 주(로컬 7일) 체중 기록이 없으면 한 줄 안내 — 홈 '오늘 할 일'과 같은 판정(12/21 검수 S3-1)
@@ -160,7 +161,7 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
             <View style={[s.barFill, { width: `${Math.max(3, bodyPct)}%` }]} />
             <View style={[s.barTick, { left: `${Math.min(99, expPct)}%` }]} />
           </View>
-          <Text style={s.barTxt}>{tx('목표 몸까지 {bodyPct}% · 예상 {expPct}%', { bodyPct, expPct })}</Text>
+          <Text style={[s.barTxt, now.reached && s.barDone]}>{now.reached ? '목표 몸 도착 · 100%' : tx('목표 몸까지 {bodyPct}% · 예상 {expPct}%', { bodyPct, expPct })}</Text>
           <View style={s.kgRow}>
             {[['시작', project.input.weightKg], ['지금', nowKg], ['예상', project.end.weightKg]].map(([k, v]) => (
               <View key={k as string} style={s.kgCell}>
@@ -178,13 +179,18 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
         ) : null}
         <View style={s.btnRow}>
           <Btn title="진행률 보기" sub={tx('{bodyPct}% · 그래프', { bodyPct })} onPress={() => router.push('/project/checkin')} />
-          <Btn title={now.ended ? '결과 보기' : now.dueIn <= 0 ? '체크인' : '다음 체크인'} sub={now.ended ? '기간 끝' : now.dueIn <= 0 ? '오늘 할 차례' : tx('{dueIn}일 뒤', { dueIn: now.dueIn })} onPress={() => router.push('/project/checkin')} />
+          {/* 구독이 끝나 멈춘 프로젝트는 체크인이 안 된다 — '다음 체크인 27일 뒤' 대신 다시 시작하기(12/24 검수) */}
+          {stopped ? (
+            <Btn title="이어서 하기" sub="구독" onPress={() => router.push(pro ? '/project/checkin' : '/subscribe')} />
+          ) : (
+            <Btn title={now.ended ? '결과 보기' : now.dueIn <= 0 ? '체크인' : '다음 체크인'} sub={now.ended ? '기간 끝' : now.dueIn <= 0 ? '오늘 할 차례' : tx('{dueIn}일 뒤', { dueIn: now.dueIn })} onPress={() => router.push('/project/checkin')} />
+          )}
           <Btn title="체중 기록" sub={weighDue ? '이번 주 아직' : '오늘 몸무게'} onPress={onWeigh} />
         </View>
         {/* 다음 몸 — 프로젝트가 끝나는 날이 구독이 끝나는 날이 되지 않게(11/27) */}
         {!stopped ? (
-          <NextBody project={project} width={inner}
-            monthIndex={Math.floor((Date.now() - Date.parse(project.startedAt)) / (30.44 * 86_400_000))} />
+          <NextBody project={project} width={inner} ready={now.nextReady} reached={now.reached} short={now.ended && !now.reached}
+            from={now.reached ? { weightKg: nowKg, bfPct: now.nowComp.bfPct } : null} />
         ) : null}
       </View>
     );
@@ -275,6 +281,7 @@ const s = themed(() => StyleSheet.create({
   bar: { height: 8, borderRadius: 4, backgroundColor: colors.panel3, marginTop: 10, overflow: 'hidden' },
   barTick: { position: 'absolute', top: 0, bottom: 0, width: 2, marginLeft: -1, backgroundColor: colors.mid },
   barTxt: { fontSize: 11.5, color: colors.muted, marginTop: 5, fontWeight: '600' },
+  barDone: { color: colors.redText, fontWeight: '800' },
   barFill: { height: 6, borderRadius: 3, backgroundColor: colors.ink },
   btnRow: { flexDirection: 'row', gap: 8, marginTop: 14 },
   kgRow: { flexDirection: 'row', marginTop: 12, gap: 8 },

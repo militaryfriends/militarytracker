@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { keepWords, WJ } from '../keepWords';
+import { keepWords, NBSP, tieWords, WJ } from '../keepWords';
 
 const show = (s: string) => s.split(WJ).join('|');
 
@@ -16,4 +16,50 @@ test('숫자 · 영문 · % 와 붙은 한글도 한 단어로', () => {
 
 test('한글이 없으면 그대로', () => {
   assert.equal(keepWords('MILITARY TRACKER 2027'), 'MILITARY TRACKER 2027');
+});
+
+const tied = (s: string, whole = true) => tieWords(s, whole).split(NBSP).join('_').split(WJ).join('');
+
+test('끊기면 안 되는 띄어쓰기는 묶는다 — 12/24 대표 폰에서 본 세 가지', () => {
+  // 운동 탭: "…5종목 19세트 · 약 / 45분"
+  assert.equal(tied('벤치 · 인클라인 · 플라이 · 5종목 19세트 · 약 45분'), '벤치_· 인클라인_· 플라이_· 5종목 19세트_· 약_45분');
+  // 홈 오늘의 팁: "…5세트 / × 6-10회", 마지막 줄에 "시작하세요."만
+  assert.equal(
+    tied('오늘은 가슴입니다. 첫 종목 벤치프레스는 5세트 × 6-10회 — 세트마다 1회쯤 여유가 남는 무게로 시작하세요.'),
+    '오늘은 가슴입니다. 첫 종목 벤치프레스는 5세트_×_6-10회_— 세트마다 1회쯤 여유가 남는 무게로_시작하세요.',
+  );
+  assert.equal(tied('0세트 · 기록 보기 ›'), '0세트_· 기록 보기_›');
+  assert.equal(tied('1일차 / 5일'), '1일차_/_5일');
+  // 날짜도 끝에서 갈라지지 않는다
+  assert.equal(tied('최근 70 kg · 12월 3일'), '최근 70_kg_· 12월_3일');
+  assert.equal(tied('세트를 완료하면 90초 휴식이 시작됩니다'), '세트를 완료하면 90초 휴식이_시작됩니다');
+  // 끝 단어 묶기는 구분 기호를 넘지 않는다(홈 유산소 줄: "…인클라인 / 걷기 · 무릎 편하게")
+  assert.equal(tied('유산소 · 인클라인 걷기 · 무릎 편하게'), '유산소_· 인클라인 걷기_· 무릎_편하게');
+  // 숫자 사이 붙임표 뒤에서 끊기지 않는다("8- / 12회") — 띄어쓰기가 없는 글자도
+  assert.ok(tieWords('3세트 × 8-12회').includes(`8-${WJ}12회`));
+  assert.equal(tieWords('8-12회'), `8-${WJ}12회`);
+  assert.equal(tieWords('벤치-프레스 하기'), '벤치-프레스 하기');
+  // 운동 화면 종목 설명: "…세트마다 / 3회 여유" — 세 단어까지 묶는다(12자 안)
+  assert.equal(tied('가슴 · 3세트 × 8-12회 · 세트마다 3회 여유'), '가슴_· 3세트_×_8-12회_· 세트마다_3회_여유');
+});
+
+test('짧은 글 · 조각 · 긴 끝 단어는 그대로 둔다', () => {
+  // 버튼 글자(세 단어 이하)는 묶지 않는다 — 좁은 버튼에서 줄이 못 바뀌면 밖으로 나간다
+  assert.equal(tied('운동 시작'), '운동 시작');
+  assert.equal(tied('저장하지 않고 나가기'), '저장하지 않고 나가기');
+  // 다른 글자와 이어지는 조각은 끝 단어를 묶지 않는다
+  assert.equal(tied('오늘 한 운동을 다시 한 번', false), '오늘 한 운동을 다시 한 번');
+  assert.equal(tied('오늘 한 운동을 다시 한 번'), '오늘 한 운동을 다시_한_번');
+  // 끝 단어가 길면(7자 이상) 혼자 남아도 어색하지 않다
+  assert.equal(tied('이 종목은 아직 기록이 없어 처음부터 시작하겠습니다.'), '이 종목은 아직 기록이 없어 처음부터 시작하겠습니다.');
+  assert.equal(tied('Start with a weight that leaves room.'), 'Start with a weight that leaves_room.');
+  assert.equal(tieWords('MILITARY'), 'MILITARY');
+});
+
+test('글자 부품이 줄바꿈 규칙을 웹 · 네이티브 둘 다에 쓴다', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync('src/components/Text.tsx', 'utf8');
+  assert.match(src, /const tied = tieWords\(s, whole\);\s*return Platform\.OS === 'web' \? tied : glue\(tied\);/);
+  // 배열 조각에는 끝 단어 묶기를 하지 않는다(map 의 둘째 인자 = 번호가 whole 로 들어가면 안 된다)
+  assert.match(src, /c\.map\(\(x\) => fix\(x, false\)\)/);
 });

@@ -224,7 +224,8 @@ export function splitLabel(place: Place, days: number, level: 1 | 2 | 3): string
   const d = Math.min(7, Math.max(1, Math.round(days)));
   if (d === 1) return place === 'home' ? '홈 전신' : '전신';
   if (d === 7) return place === 'home' ? '홈 푸시 · 풀 · 레그 × 2 + 코어' : '푸시 · 풀 · 레그 × 2 + 코어';
-  if (place === 'home') return d === 2 ? '홈 상하체 2분할' : d === 4 ? '홈 상하체 + 푸시 · 레그' : '홈 푸시 · 풀 · 레그';
+  // 5일 = 푸시 · 풀 · 레그 + 상체 · 하체, 6일 = × 2 — 예전엔 셋 다 '홈 푸시 · 풀 · 레그'로 나왔다(12/24 표기 점검)
+  if (place === 'home') return d === 2 ? '홈 상하체 2분할' : d === 4 ? '홈 상하체 + 푸시 · 레그' : d === 5 ? '홈 푸시 · 풀 · 레그 + 상하체' : d === 6 ? '홈 푸시 · 풀 · 레그 × 2' : '홈 푸시 · 풀 · 레그';
   return d === 2 ? '상하체 2분할' : d === 3 ? '푸시 · 풀 · 레그' : d === 4 ? '상하체 2분할 × 2' : d === 5 ? '부위별 5분할' : '푸시 · 풀 · 레그 × 2';
 }
 

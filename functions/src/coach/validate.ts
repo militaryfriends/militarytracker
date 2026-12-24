@@ -6,9 +6,10 @@
 
 import { BANNED_EN } from './en';
 import { BANNED_JA } from './ja';
+import { BANNED_ZH } from './zh';
 
 /** 단위가 붙은 숫자 — 범위("350~400kcal")는 앞 숫자(1)도 함께 본다. 영어 답(calories · grams …) · 일본어 답(カロリー · グラム …)도 같이 */
-const NUM_UNIT = /(?:(\d[\d,]*(?:\.\d+)?)\s?(?:[~∼〜\-–]|to)\s?)?(\d[\d,]*(?:\.\d+)?)\s?(kcal|킬로칼로리|칼로리|キロカロリー|カロリー|kilocalories?|calories?|cals?\b|kg|킬로그램|킬로|キログラム|キロ|kilograms?|kilos?\b|g(?![a-z])|그램|グラム|grams?\b|%|％|퍼센트|パーセント|percent)/gi;
+const NUM_UNIT = /(?:(\d[\d,]*(?:\.\d+)?)\s?(?:[~∼〜\-–]|to)\s?)?(\d[\d,]*(?:\.\d+)?)\s?(kcal|킬로칼로리|칼로리|キロカロリー|カロリー|千卡|大卡|卡路里|kilocalories?|calories?|cals?\b|kg|킬로그램|킬로|キログラム|キロ|公斤|千克|kilograms?|kilos?\b|g(?![a-z])|그램|グラム|克|grams?\b|%|％|퍼센트|パーセント|percent)/gi;
 const ANY_NUM = /\d[\d,]*(?:\.\d+)?/g;
 
 /** 금지 — 결과 약속 · 약물 · 극단 식단 */
@@ -22,6 +23,7 @@ const BANNED = [
   /(물|단)\s?단식을?\s?(하세요|해\s?보|추천|권)|굶(으세요|어\s?보|어도\s?(돼|됩|괜찮)|는\s?게\s?(좋|낫|빠))|하루\s?한\s?끼만\s?(드세요|먹으면\s?됩|먹어도)/,
   ...BANNED_EN,
   ...BANNED_JA,
+  ...BANNED_ZH,
 ];
 
 const toNum = (s: string) => Number(s.replace(/,/g, ''));

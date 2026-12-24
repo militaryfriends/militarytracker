@@ -37,6 +37,8 @@ import { t, tr } from '../src/i18n';
 type Where = EatTab;
 interface TrayRow { id: string; it: EatItem; q: number; step: number; prefix: string }
 
+/** 찾기에서 견주는 글자 — 띄어쓰기 · 대소문자를 없애고, 흔히 다르게 적는 말은 표의 표기로('돈까스' → '돈가스': 찾기 칸 예시가 0건이었다, 12/24) */
+const findKey = (x: string) => x.replace(/\s+/g, '').toLowerCase().replace(/까스/g, '가스'); // i18n-skip
 const WHERE: [Where, string][] = [['home', '집밥'], ['solo', '자취'], ['cvs', '편의점'], ['brand', '프랜차이즈'], ['dish', '식당'], ['find', '찾기 · 직접 입력']];
 const CATS: [BrandCat | 'all', string][] = [
   ['all', '전체'], ['burger', '버거'], ['sandwich', '샌드위치'], ['salad', '샐러드'], ['dosirak', '도시락'],
@@ -206,8 +208,8 @@ export default function EatScreen() {
   const riceStaple = useMemo(() => staples.find((x) => x.key === 'rice'), [staples]);
   const dishes = useMemo(() => {
     // 찾는 글자가 있으면 종류(국 · 면 …)를 가리지 않고 식당 메뉴 전체에서 찾는다
-    const k = q.replace(/\s+/g, '').toLowerCase();
-    const pool = where === 'dish' && k ? data.dishes.filter((d) => d[0].replace(/\s+/g, '').toLowerCase().includes(k)) : data.dishes.filter((d) => d[4] === group);
+    const k = findKey(q);
+    const pool = where === 'dish' && k ? data.dishes.filter((d) => findKey(d[0]).includes(k)) : data.dishes.filter((d) => d[4] === group);
     const ranked = rankDishes(pool.map(toItem), budget, goal);
     return abc ? [...ranked].sort((a, b) => a.it.n.localeCompare(b.it.n, 'ko')) : ranked;
   }, [data, group, budget, goal, q, where, abc]);
@@ -221,19 +223,21 @@ export default function EatScreen() {
   // 전체 찾기 — 재료 · 식당 메뉴 · 브랜드 메뉴를 한 번에(찾기 탭을 열 때 한 번 만든다)
   const index = useMemo(() => {
     if (where !== 'find') return [];
-    const norm = (x: string) => x.replace(/\s+/g, '').toLowerCase();
     const out: { prefix: string; it: EatItem; nk: string }[] = [];
-    for (const x of staples) out.push({ prefix: '', it: x, nk: norm(x.n) });
-    for (const d of data.dishes) out.push({ prefix: '', it: toItem(d), nk: norm(d[0]) });
-    for (const b of data.brands) for (const r of b.i) out.push({ prefix: b.n, it: toItem(r), nk: norm(b.n + r[0]) });
+    for (const x of staples) out.push({ prefix: '', it: x, nk: findKey(x.n) });
+    for (const d of data.dishes) out.push({ prefix: '', it: toItem(d), nk: findKey(d[0]) });
+    for (const b of data.brands) for (const r of b.i) out.push({ prefix: b.n, it: toItem(r), nk: findKey(b.n + r[0]) });
     return out;
   }, [data, staples, where]);
   const found = useMemo(() => {
-    const k = q.replace(/\s+/g, '').toLowerCase();
+    const words = q.trim().split(/\s+/).map(findKey).filter(Boolean);
+    const k = words.join('');
     if (where !== 'find' || k.length < 2) return [];
+    // 붙여 쓴 글자가 통째로 들어 있거나, 띄어 쓴 낱말이 각각 들어 있으면 찾는다
+    // ('스타벅스 아메리카노'는 표 이름이 '스타벅스 카페 아메리카노'라 통째로는 0건이었다, 12/24)
     const out: typeof index = [];
     for (const x of index) {
-      if (x.nk.includes(k)) { out.push(x); if (out.length >= 60) break; }
+      if (x.nk.includes(k) || (words.length > 1 && words.every((w) => x.nk.includes(w)))) { out.push(x); if (out.length >= 60) break; }
     }
     return out;
   }, [index, q, where]);
@@ -322,8 +326,14 @@ export default function EatScreen() {
     const xs = data.brands.filter((b) => cat === 'all' || b.c === cat);
     return searchItems(xs, q, 200);
   }, [data, cat, q]);
-  const menu = brand ? searchItems(brand.items.filter((it) => (q ? true : kindOf(it.k) === kind)), q, 120) : [];
   const kinds = brand ? KINDS.filter(([k]) => brand.items.some((it) => kindOf(it.k) === k)) : [];
+  // 메인이 없는 브랜드(카페 · 디저트 23곳 — 메가커피 · 컴포즈 · 배스킨라빈스 …)는 처음 고른 '메인'에 메뉴가 없어
+  // 열자마자 "찾는 메뉴가 없어요"가 떴다(12/24) — 그 브랜드에 있는 첫 종류를 보여 준다
+  const kindOn = kinds.some(([k]) => k === kind) ? kind : kinds[0]?.[0] ?? kind;
+  const menuPool = brand ? brand.items.filter((it) => (q ? true : kindOf(it.k) === kindOn)) : [];
+  const menu = searchItems(menuPool, q, 120);
+  // 메뉴가 많은 브랜드(12/24 — 120개로 자르던 것을 풀었다): 목록은 120개까지, 나머지는 이름으로 찾는다
+  const menuMore = Math.max(0, searchItems(menuPool, q, 100000).length - menu.length);
 
   const row = (it: EatItem, key: string, prefix: string, qty = 1, hint?: string, title?: string) => (
     <View key={key} style={s.item}>
@@ -334,9 +344,11 @@ export default function EatScreen() {
         </Text>
         {hint ? <Text style={s.itemHint}>{hint}</Text> : null}
       </View>
-      <PressableScale haptic={false} onPress={() => add(it, qty, prefix)} style={s.plus} hitSlop={8}
+      <PressableScale haptic={false} onPress={() => add(it, qty, prefix)} style={[s.plus, qty < 1 && s.plusPart]} hitSlop={8}
         accessibilityRole="button" accessibilityLabel={t('{n} 담기', { n: shownName(it) })}>
-        <Ionicons name="add" size={20} color={colors.ink} />
+        {qty < 1
+          ? <Text style={s.plusPartTxt}>{qty <= 0.25 ? '+ ¼' : qty <= 0.5 ? '+ ½' : '+ ¾'}</Text>
+          : <Ionicons name="add" size={20} color={colors.ink} />}
       </PressableScale>
     </View>
   );
@@ -399,14 +411,14 @@ export default function EatScreen() {
           </Text>
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
+        <View style={s.whereWrap}>
           {tabs.map(([w, label]) => (
             <PressableScale key={w} haptic="select" onPress={() => pick(w)} style={[s.chip, view === w && s.chipOn]}
               accessibilityRole="button" accessibilityState={{ selected: view === w }}>
               <Text style={[s.chipTxt, view === w && s.chipTxtOn]}>{label}</Text>
             </PressableScale>
           ))}
-        </ScrollView>
+        </View>
         {!brand ? <Text style={s.lead}>{LEAD[view]}</Text> : null}
 
         {/* 최근 — 지난 기록에서 다시 담기 */}
@@ -563,13 +575,14 @@ export default function EatScreen() {
             {!q && (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
                 {kinds.map(([k, label]) => (
-                  <PressableScale key={k} haptic="select" onPress={() => setKind(k)} style={[s.chipSm, kind === k && s.chipOn]} accessibilityRole="button">
-                    <Text style={[s.chipSmTxt, kind === k && s.chipTxtOn]}>{label}</Text>
+                  <PressableScale key={k} haptic="select" onPress={() => setKind(k)} style={[s.chipSm, kindOn === k && s.chipOn]} accessibilityRole="button">
+                    <Text style={[s.chipSmTxt, kindOn === k && s.chipTxtOn]}>{label}</Text>
                   </PressableScale>
                 ))}
               </ScrollView>
             )}
             {menu.map((it, i) => row(it, `m${i}`, brand.n))}
+            {menuMore > 0 ? <Text style={s.fact}>{t('{n}개 더 있어요 — 위 칸에 메뉴 이름을 적어 찾아 보세요.', { n: menuMore })}</Text> : null}
             {menu.length === 0 ? <Text style={s.empty}>{t('찾는 메뉴가 없어요.')}</Text> : null}
             <Text style={s.note}>
               {brand.s === 'o'
@@ -630,6 +643,7 @@ export default function EatScreen() {
             <TextInput value={q} onChangeText={setQ} placeholder={t('음식 · 브랜드 이름')} placeholderTextColor={colors.placeholder}
               style={s.search} returnKeyType="search" autoCorrect={false} />
             {found.map((x, i) => row(x.it, `f${i}`, x.prefix, 1, undefined, x.prefix ? `${x.prefix} ${x.it.n}` : undefined))}
+            {q.replace(/\s+/g, '').length === 1 ? <Text style={s.empty}>{t('두 글자 이상 적어 주세요.')}</Text> : null}
             {q.replace(/\s+/g, '').length >= 2 && found.length === 0
               ? <Text style={s.empty}>{t('찾는 음식이 없어요. 아래에 숫자를 직접 넣을 수 있어요.')}</Text> : null}
             {found.length >= 60 ? <Text style={s.note}>{t('60개까지 보여 드려요. 이름을 더 길게 넣어 보세요.')}</Text> : null}
@@ -709,6 +723,8 @@ const s = themed(() => StyleSheet.create({
   budgetUnit: { fontFamily: undefined, fontSize: 13, fontWeight: '600', color: colors.mid, letterSpacing: 0 },
   budgetSub: { fontSize: 12.5, color: colors.mid, lineHeight: 19, marginTop: 6 },
   chips: { gap: 8, paddingBottom: 10, paddingRight: 8 },
+  // '어디서 먹어요?' 고르는 칩 — 전부 한눈에 보이게 줄바꿈(넓은 화면에서는 한 줄)
+  whereWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingBottom: 10 },
   chip: { paddingVertical: 10, paddingHorizontal: 16, borderRadius: 999, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.panel },
   chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   chipTxt: { fontSize: 14, fontWeight: '700', color: colors.mid },
@@ -734,6 +750,9 @@ const s = themed(() => StyleSheet.create({
   itemSub: { fontSize: 12.5, color: colors.mid, marginTop: 2 },
   itemHint: { fontSize: 12.5, color: colors.ink, marginTop: 4 },
   plus: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line },
+  // 일부만 담는 + — 담기는 양(¼ · ½ · ¾)을 버튼에 적는다
+  plusPart: { width: 58 },
+  plusPartTxt: { fontSize: 14, fontWeight: '800', color: colors.ink },
   search: {
     fontSize: 15, color: colors.ink, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 14,
     borderWidth: 1, borderColor: colors.line, backgroundColor: colors.panel, marginBottom: 10,

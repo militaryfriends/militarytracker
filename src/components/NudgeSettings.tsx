@@ -8,7 +8,8 @@ import { AppState, Linking, StyleSheet, Switch, View } from 'react-native';
 import { Text } from './Text';
 import { colors, themed, useThemeMode } from '../theme';
 import { PressableScale, Segmented } from '../ui';
-import { canNudge, notifPermission, previewNotice, scheduleSubNotices, scheduleWorkoutTimes, setNudgePrefs, useNudgePrefs } from '../services/reminders';
+import { canNudge, notifPermission, previewNotice, scheduleCheckinNotices, scheduleSubNotices, scheduleWorkoutTimes, setNudgePrefs, useNudgePrefs } from '../services/reminders';
+import { checkinDueIn } from './body/progress';
 import { useAppStore } from '../stores/appStore';
 import { useEntitlement } from '../hooks/useEntitlement';
 import { webSwitch } from '../ui/webSwitch';
@@ -32,7 +33,9 @@ export function NudgeSettings() {
   const prefs = useNudgePrefs();
   const [open, setOpen] = useState(false);
   const plan = nudgePlan(prefs.level);
-  const { sub } = useEntitlement();
+  const { sub, pro } = useEntitlement();
+  const project = useAppStore((st) => st.project);
+  const checkins = useAppStore((st) => st.checkins);
   const daysPerWeek = useAppStore((st) => st.profile?.days ?? 3);
   const lastAt = useAppStore((st) => st.logs[0]?.createdAt ?? null);
   const week = prefs.week;
@@ -69,6 +72,10 @@ export function NudgeSettings() {
     setNudgePrefs({ sub: on });
     // 직접 켰을 때만 알림 권한을 묻는다
     if (on) void scheduleSubNotices(sub, true).then(refreshPerm);
+  };
+  const toggleCheckin = (on: boolean) => {
+    setNudgePrefs({ checkin: on });
+    if (on) void scheduleCheckinNotices(checkinDueIn(project, checkins, pro), true).then(refreshPerm);
   };
 
   return (
@@ -190,6 +197,18 @@ export function NudgeSettings() {
         <Switch value={prefs.sub} onValueChange={toggleSub} accessibilityLabel={t('구독 알림')}
           trackColor={{ false: colors.panel3, true: colors.ink }}
           thumbColor={prefs.sub ? colors.bg : '#FFFFFF'}
+          {...webSwitch(colors.bg)}
+          ios_backgroundColor={colors.panel3} />
+      </View>
+      {/* 4주 체크인 날 알림(12/24) — 체크인 날을 놓치면 계획 판정이 밀린다. 규칙은 utils/checkinNotice.ts */}
+      <View style={s.subRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={s.title}>체크인 알림</Text>
+          <Text style={s.subHint}>4주 체크인 날, 운동하기로 한 시간에 알려 드려요. 사흘이 지나도 안 했으면 한 번 더 알려요.</Text>
+        </View>
+        <Switch value={prefs.checkin} onValueChange={toggleCheckin} accessibilityLabel={t('체크인 알림')}
+          trackColor={{ false: colors.panel3, true: colors.ink }}
+          thumbColor={prefs.checkin ? colors.bg : '#FFFFFF'}
           {...webSwitch(colors.bg)}
           ios_backgroundColor={colors.panel3} />
       </View>

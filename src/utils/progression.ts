@@ -53,6 +53,18 @@ export function repTarget(r: string | number | null | undefined): RepTarget | nu
   return { top: Math.max(...nums), timed: r.includes('초') };
 }
 
+/**
+ * 계획 반복 글자의 낮은 쪽 숫자('12-20' → 12 · '8' → 8 · '30-60초' → 30). 못 읽으면 0.
+ * 지난 기록이 없는 종목의 횟수 칸에 흐리게 깔아 두는 값(setPad.setHint 의 planR) — 낮은 쪽이라
+ * 이 값만으로는 '목표를 다 채웠다'(무게 올리기 제안, top 기준)가 되지 않는다.
+ */
+export function repFloor(r: string | number | null | undefined): number {
+  if (typeof r === 'number') return Number.isFinite(r) && r > 0 ? Math.round(r) : 0;
+  if (typeof r !== 'string') return 0;
+  const nums = (r.match(/\d+(?:\.\d+)?/g) ?? []).map(Number).filter((n) => Number.isFinite(n) && n > 0);
+  return nums.length ? Math.round(Math.min(...nums)) : 0;
+}
+
 export interface Suggestion {
   /** 지난번 무게 */
   from: number;

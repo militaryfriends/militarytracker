@@ -11,7 +11,7 @@ import { Screen, TopBar, Body, SectionLabel, PrimaryBtn, useSafeBack } from '../
 import { showAlert } from '../src/utils/alert';
 import { useAuthStore } from '../src/stores/authStore';
 import { useEntitlement } from '../src/hooks/useEntitlement';
-import { INVITE_CODE_IN_APP, PRODUCTS, YEARLY_PRODUCTS, TRIAL_DAYS, NO_CARD_TRIAL, PRO_NAME, LEGAL, COACH_PER_DAY, isMaxProduct, type SubProduct } from '../src/config/entitlements';
+import { INVITE_CODE_IN_APP, PRODUCTS, YEARLY_PRODUCTS, TRIAL_DAYS, listPriceOf, NO_CARD_TRIAL, PRO_NAME, LEGAL, COACH_PER_DAY, isMaxProduct, type SubProduct } from '../src/config/entitlements';
 import { COFFEE_KRW, yearlyMath } from '../src/utils/pricing';
 import {
   purchase, restore, startTrial, redeemPromo, canPurchase, getOfferings, manageSubscriptionUrl,
@@ -24,6 +24,7 @@ import { SUB_STATUS_LABEL, isProSub } from '../src/utils/subscription';
 import { OFFER_LABEL, waitlistOffer } from '../src/utils/waitlistOffer';
 import type { Subscription } from '../src/types';
 import { useAppStore } from '../src/stores/appStore';
+import { projectNow } from '../src/components/body/progress';
 import { AvatarView } from '../src/components/body/AvatarView';
 import { coordOf } from '../src/components/body/avatar3d/morph';
 import { useNowBody } from '../src/components/body/nowBody';
@@ -74,9 +75,11 @@ function PlanTable({ products, picked, current, onPick, selectable }: {
     if (!p.yearly) return p.price;
     return p.currency === 'KRW' && p.amount ? `₩${fmtNum(Math.floor(p.amount / 12))}` : p.price;
   };
-  const cols: { key: Col; name: string; price: string; id?: string; off?: boolean }[] = [
+  // 월간 프리미엄은 정가에 줄을 긋고 지금 가격을 보인다(12/23 대표) — 연간 · 다른 통화는 그대로
+  const premWas = prem.yearly ? null : listPriceOf(prem);
+  const cols: { key: Col; name: string; price: string; id?: string; off?: boolean; was?: string }[] = [
     { key: 'free', name: '무료', price: '₩0' },
-    { key: 'premium', name: '프리미엄', price: shown(prem), id: prem.id, off: prem.unavailable },
+    { key: 'premium', name: '프리미엄', price: shown(prem), id: prem.id, off: prem.unavailable, ...(premWas ? { was: `₩${premWas}` } : {}) },
     { key: 'max', name: '맥스', price: shown(max), id: max.id, off: max.unavailable },
   ];
   const on = (c: (typeof cols)[number]) => !!c.id && c.id === picked;
@@ -92,8 +95,9 @@ function PlanTable({ products, picked, current, onPick, selectable }: {
           <PressableScale key={c.key} haptic="select" dimDisabled={false} disabled={!selectable || !c.id || c.off || c.key === current}
             style={[s.tHead, on(c) && s.tColOn]} onPress={() => pick(c)}
             accessibilityRole="button" accessibilityState={{ selected: on(c), disabled: !c.id || !!c.off }}
-            accessibilityLabel={t('{name} {price}', { name: c.name, price: c.price })}>
+            accessibilityLabel={c.was ? t('{name} {price}, 정가 {was}', { name: c.name, price: c.price, was: c.was }) : t('{name} {price}', { name: c.name, price: c.price })}>
             <Text style={[s.tName, on(c) && s.tNameOn]}>{c.name}</Text>
+            {premWas ? <Text noTr style={s.tWas}>{c.was ?? ' '}</Text> : null}
             <Text style={[s.tPrice, on(c) && s.tNameOn]} numberOfLines={1} adjustsFontSizeToFit>{c.price}</Text>
             <Text style={s.tPer}>{c.key === 'free' ? ' ' : c.off ? '준비 중' : prem.yearly && prem.currency === 'KRW' ? '/월 · 연 결제' : prem.yearly ? '/년' : '/월'}</Text>
             {c.key === current ? <Text style={s.tNow}>지금</Text> : null}
@@ -162,6 +166,13 @@ export default function SubscribeScreen() {
     }
   }, [chosen, bodyProject, analysis, profile?.strategy]);
   const dayKcal = calcBodyStats(profile, weights, bodyProject)?.kcal ?? chosen?.nutrition.kcal;
+  // 멈춘 프로젝트로 돌아온 사람 — '9개월 · 56.6kg → 52.5kg'만 보이면 9개월을 새로 하는 줄 안다(12/24 검수)
+  const checkins = useAppStore((st) => st.checkins);
+  const resumePct = useMemo(() => {
+    if (chosen || !bodyProject || (bodyProject.status !== 'active' && bodyProject.status !== 'paused')) return null;
+    const n = projectNow(bodyProject, checkins, weights);
+    return n.ended || n.pct <= 0 ? null : n.pct;
+  }, [chosen, bodyProject, checkins, weights]);
   const patchUser = useAuthStore((s) => s.patchUser);
   const isAdmin = useAuthStore((s) => s.user?.role === 'admin');
   const { sub, pro, max, plan, left } = useEntitlement();
@@ -363,9 +374,12 @@ export default function SubscribeScreen() {
             <AvatarView sex={now.sex} cell={target.end.cell} coord={coordOf(now.sex, target.end.bfPct, target.end.nffmi)} width={avW} badge="예상" />
           </View>
         ) : null}
-        <Text style={s.headline}>이 몸까지, 가는 길을 엽니다.</Text>
+        {/* 멈춘 프로젝트로 돌아온 사람에게는 어디까지 왔는지가 제목(12/24 재검수: 작은 회색 줄이라 안 읽혔다) */}
+        <Text style={s.headline}>{resumePct && !pro ? t('{pct}%까지 왔어요. 이어서 가요.', { pct: resumePct }) : '이 몸까지, 가는 길을 엽니다.'}</Text>
         {target && now ? (
-          <Text style={s.headSub}>{t('{name} · {months}개월 · {kg}kg → {kg2}kg', { name: target.name, months: target.months, kg: kg(now.weightKg), kg2: kg(target.end.weightKg) })}</Text>
+          <Text style={s.headSub}>{resumePct && !pro
+            ? t('{name} · {kg}kg → {kg2}kg', { name: target.name, kg: kg(now.weightKg), kg2: kg(target.end.weightKg) })
+            : t('{name} · {months}개월 · {kg}kg → {kg2}kg', { name: target.name, months: target.months, kg: kg(now.weightKg), kg2: kg(target.end.weightKg) })}</Text>
         ) : null}
         {chosen && pro ? (
           <PrimaryBtn label="맞춤형 프로젝트 바로 시작하기" onPress={() => router.replace(`/project/start?${startQ}`)} style={{ marginTop: 14 }} />
@@ -710,6 +724,7 @@ const s = themed(() => StyleSheet.create({
   tNameOn: { color: colors.ink },
   tPrice: { fontSize: 15, fontWeight: '800', color: colors.mid, marginTop: 4, letterSpacing: -0.3 },
   tPer: { fontSize: 10.5, color: colors.muted, marginTop: 1 },
+  tWas: { fontSize: 10.5, color: colors.muted, marginTop: 4, marginBottom: -3, textDecorationLine: 'line-through' },
   tNow: { fontSize: 10, fontWeight: '800', color: colors.mid, marginTop: 4 },
   tCell: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.line },
   tYes: { fontSize: 15, fontWeight: '800', color: colors.mid },

@@ -29,6 +29,7 @@ import {
   youngForFastCut, type Strategy, type TargetAsk,
 } from './engine/projection';
 import { allergyRegex, dropFromMenu } from './engine/allergy';
+import { goalReached, nutritionPoint } from './engine/reach';
 import {
   BodyProjectDoc, BodyReportDoc, FOOD_LABEL, Judgement, LEVEL_LABEL, MealTarget, PHASE_LABEL, ReportBody,
   docId, loadActiveProject, macrosOf, mealK, mealTargets, mergePhases, monthsElapsed, r1, sanitizeInput,
@@ -43,7 +44,7 @@ import {
 } from './coach/context';
 import { COACH_DEADLINE_MS, coachBudget, questionKey, reqIdOf } from './coach/request';
 import { pickFocus, statusFor, kstDate } from './coach/signals';
-import { memoryInjury, memoryText, shownNotes } from './coach/memory';
+import { memoryInjury, memoryText, shownNotes, notesFor } from './coach/memory';
 import { isFallbackReply, runCoach } from './coach/answer';
 import { knowFor, stepFor, warnFor } from './coach/know';
 import { systemFor, buildTurn, STOP, PROMPT_VERSION, STATIC_NUMBERS } from './coach/prompt';
@@ -63,8 +64,12 @@ setGlobalOptions({ region: 'asia-northeast3', maxInstances: 10 });
 export {
   subStatus, subStartTrial, subRedeemPromo, subGrant, subApplyReceipt, accountDelete,
 } from './subscription';
+// 프로젝트 완주 보상 — serverConfig/reward 문서가 있어야 켜진다(기본 꺼짐)
+export { projectReward } from './reward';
 export { warmCallables } from './warm';
 export { otaNudge } from './otaNudge';
+// 바코드로 상품 찾기 — serverConfig/barcode 문서가 있어야 켜진다(기본 꺼짐)
+export { barcodeLookup } from './barcode';
 
 // 기능마다 성격이 달라 모델을 나눈다.
 //  플랜·식단: 한 번에 유효한 JSON 을 만들어야 해서 정확도가 중요하고 호출이 드물다.
@@ -377,7 +382,8 @@ async function projectPlanHead(uid: string, projectId: unknown): Promise<{ head:
   const i = pj.input;
   const days = Math.min(7, Math.max(1, int(i.days, 3)));
   const month = monthsElapsed(pj.startedAt);
-  const now = expectedPoint(pj.track, pj.trackOffset, month);
+  // 체크인에서 목표 몸에 닿은 프로젝트는 '유지'로 본다(식단과 같은 기준)
+  const now = nutritionPoint(pj, month);
   return {
     days,
     head: [
@@ -401,6 +407,7 @@ export const aiPlan = onCall(
     const planLang = langOf(req.data?.lang);
     const en = planLang === 'en';
     const ja = planLang === 'ja';
+    const zh = planLang === 'zh';
     const catalog = sanitizeCatalog(req.data?.catalog);
     if (!catalog) throw new HttpsError('invalid-argument', '요청 정보가 부족합니다.');
 
@@ -448,6 +455,7 @@ export const aiPlan = onCall(
         // 데이 이름 · 부위는 템플릿 그대로(앱이 화면에서 바꾼다), 이유 한 문장만 영어
         ...(en ? ['reason 은 자연스러운 영어 한 문장으로 써라. name · focus 는 위 템플릿 그대로(한국어).'] : []),
         ...(ja ? ['reason 은 자연스러운 일본어(です・ます체) 한 문장으로 써라. name · focus 는 위 템플릿 그대로(한국어).'] : []),
+        ...(zh ? ['reason 은 자연스러운 중국어 간체(简体中文) 한 문장으로 써라. 「分析」「扫描」 같은 말은 쓰지 마라. name · focus 는 위 템플릿 그대로(한국어).'] : []),
         '출력 형식(JSON만, 데이는 위 순서 그대로, ids 는 슬롯 순서대로):',
         '{"days":[{"id":"d1","name":"가슴","focus":"가슴","ids":["bench","..."]}],"reason":"이 구성으로 고른 이유 한 문장(고른 종목 기준)"}',
       ].join('\n')
@@ -462,6 +470,7 @@ export const aiPlan = onCall(
         '',
         ...(en ? ['name · focus · reason 은 자연스러운 영어로 써라(예: "Push day", "Chest · shoulders · triceps").'] : []),
         ...(ja ? ['name · focus · reason 은 자연스러운 일본어로 써라(예: "プッシュデイ", "胸・肩・上腕三頭筋").'] : []),
+        ...(zh ? ['name · focus · reason 은 자연스러운 중국어 간체(简体中文)로 써라(예: "推日", "胸 · 肩 · 肱三头肌").'] : []),
         '출력 형식(JSON만):',
         '{"days":[{"id":"push","name":"푸시데이","focus":"가슴·어깨·삼두","ids":["bench","..."]}],"reason":"이 분할을 추천한 이유 한 문장"}',
       ].join('\n');
@@ -519,6 +528,7 @@ function projectMeals(raw: unknown, targets: MealTarget[], avoid: RegExp | null 
 function dietLang(lang: Lang): string[] {
   if (lang === 'en') return ['m(음식 구성)과 tip 은 자연스러운 영어로 써라(예: 150g chicken breast, 2 boiled eggs). t 는 위 예시 그대로 한국어.'];
   if (lang === 'ja') return ['m(음식 구성)과 tip 은 자연스러운 일본어(です・ます체)로 써라(예: 鶏むね肉150g、ゆで卵2個). 「分析」「スキャン」 같은 말은 쓰지 마라. t 는 위 예시 그대로 한국어.'];
+  if (lang === 'zh') return ['m(음식 구성)과 tip 은 자연스러운 중국어 간체(简体中文)로 써라(예: 鸡胸肉150g、水煮蛋2个). 「分析」「扫描」 같은 말은 쓰지 마라. t 는 위 예시 그대로 한국어.'];
   return [];
 }
 
@@ -547,8 +557,9 @@ async function projectDiet(acc: { uid: string; isAdmin: boolean }, projectId: un
   const { data: pj } = await loadActiveProject(acc.uid, projectId);
   const i = pj.input;
   // 지금 개월의 예측 체중 · 단계로 계산한다 — 감량이 진행되면 칼로리도 따라 내려간다
+  // 체크인에서 목표 몸에 닿았으면(reachedAt) 달력이 감량 달이어도 '유지'로 — 앱 식단 탭(calcBodyStats)과 같은 함수(12/24)
   const month = monthsElapsed(pj.startedAt);
-  const pt = expectedPoint(pj.track, pj.trackOffset, month);
+  const pt = nutritionPoint(pj, month);
   const n = phaseNutrition(pt.phase, {
     sex: i.sex, age: i.age, heightCm: i.heightCm, weightKg: pt.weightKg, days: i.days, level: i.level, nffmi: pt.nffmi,
   }, pj.strategy);
@@ -779,7 +790,7 @@ export const aiCoach = onCall(
       ]);
       const { focus, win } = pickFocus(routed.intent, sig, said, Date.now(), question);
       // 코치 메모 — 앱 사용법 질문에는 주지 않는다(쓸 일이 없다)
-      const shown = routed.intent === 'app' ? [] : shownNotes(notes);
+      const shown = routed.intent === 'app' ? [] : notesFor(routed.intent, question, shownNotes(notes));
       const memory = memoryText(shown);
 
       // ③ 가변부는 마지막 user 턴 — 고정부(systemFor: 공통 + 질문 종류별 묶음)는 모두에게 같아 캐시된다.
@@ -1120,7 +1131,10 @@ async function judgeCheckin(uid: string, checkinId: string, reportId: string, no
 
     // 두 번 연속 뒤처지면 지금 실측에서 다시 계산한다(몰래 바꾸지 않고 몇 개월 늦어졌는지 알린다).
     // 재계산한 체크인 다음부터는 새 트랙 기준으로 다시 두 번을 센다.
-    const pUpdate: Partial<BodyProjectDoc> = { lastCheckinId: checkinId };
+    // 목표 몸에 닿았나 — 앱 화면과 같은 함수(engine/reach goalReached). 닿았으면 프로젝트에 적어 두고, 식단(projectDiet · 앱 calcBodyStats)이
+    // 그날부터 '유지' 칼로리로 바뀐다. 다음 체크인에서 못 미치면 비운다(화면도 그때는 '도착'이 아니다). 처음 닿은 때는 지키고 있는 동안 그대로 둔다.
+    const reached = goalReached(pj, comp, inbodyBf !== undefined);
+    const pUpdate: Partial<BodyProjectDoc> = { lastCheckinId: checkinId, reachedAt: reached ? (pj.reachedAt ?? now) : null };
     let recalculated: Judgement['recalculated'] = null;
     if (status === 'behind' && prev?.status === 'behind' && !prev.recalculated) {
       const rc = recalcFrom(i.sex, i.heightCm, i.level, comp, pj.goal, monthIndex, pj.months, pj.strategy);
@@ -1195,7 +1209,7 @@ export const bodyCheckinReport = onCall(
 
     const j = report.judged;
     const w = await workoutSummary(uid);
-    const phaseNow = expectedPoint(pj.track, pj.trackOffset, j.monthIndex).phase;
+    const phaseNow = nutritionPoint(pj, j.monthIndex).phase;
     const startW = pj.baseline.fmKg + pj.baseline.ffmKg;
     const rc = j.recalculated;
     const recalcLine = !rc
@@ -1217,7 +1231,8 @@ export const bodyCheckinReport = onCall(
     // 답 언어(2026-12-05 다국어) — 형식 · 숫자는 그대로, 글만 영어
     const rLang = langOf(req.data?.lang);
     const langLine = rLang === 'en' ? '\n글(문장 값)은 모두 자연스러운 영어로 써라. 키 이름과 숫자는 그대로.'
-      : rLang === 'ja' ? '\n글(문장 값)은 모두 자연스러운 일본어(です・ます체)로 써라. 「分析」「スキャン」 같은 말은 쓰지 마라. 키 이름과 숫자는 그대로.' : '';
+      : rLang === 'ja' ? '\n글(문장 값)은 모두 자연스러운 일본어(です・ます체)로 써라. 「分析」「スキャン」 같은 말은 쓰지 마라. 키 이름과 숫자는 그대로.'
+      : rLang === 'zh' ? '\n글(문장 값)은 모두 자연스러운 중국어 간체(简体中文)로 써라. 「分析」「扫描」 같은 말은 쓰지 마라. 키 이름과 숫자는 그대로.' : '';
     const prompt = `<data>\n${data}\n</data>\n\n위 기록으로 이번 체크인 리포트를 써라.${langLine}\n출력 형식(JSON만):\n${REPORT_FORMAT}`;
 
     let body: ReportBody | null = null;

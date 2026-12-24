@@ -43,7 +43,16 @@ test('이번 끼니 기준 — 남은 양이 적으면 줄이고, 증량은 줄�
 test('데이터 — 값이 말이 되는 범위', () => {
   assert.ok(data.brands.length >= 100);
   for (const b of data.brands) {
-    assert.ok(b.i.length >= 12, `${b.n} 메뉴 수`);
+    // 12/24: 12개 → 5개. 치킨 브랜드(BHC · 멕시카나 …)는 식약처 표에 5~10개뿐이지만 찾는 사람이 많다(대표: 브랜드를 넓힌다)
+    assert.ok(b.i.length >= 5, `${b.n} 메뉴 수`);
+    for (const r of b.i) {
+      const n = r[6];
+      if (!n) continue;
+      assert.equal(n.length, 6, `${b.n} ${r[0]} 성분 칸 수`);
+      for (const v of n.slice(0, 5)) assert.ok(v === null || (typeof v === 'number' && v >= 0), `${b.n} ${r[0]} 성분 값`);
+      if (n[0] != null && n[2] != null) assert.ok(n[2] <= n[0] + 0.11, `${b.n} ${r[0]} 당류가 탄수화물보다 많다`);
+      if (n[1] != null && n[3] != null) assert.ok(n[3] <= n[1] + 0.11, `${b.n} ${r[0]} 포화지방이 지방보다 많다`);
+    }
     for (const r of b.i) {
       assert.ok(typeof r[0] === 'string' && r[0].length > 0);
       assert.ok(r[1] >= 0 && r[1] < 8000, `${b.n} ${r[0]} kcal ${r[1]}`);
@@ -128,7 +137,9 @@ test('카페 · 베이커리 — 음료 · 디저트의 가벼운 것과 무거�
   const pb = guideBrand(brand('파리바게뜨'), bud, 'cut');
   assert.ok(pb.extremes.some((x) => x.k === 't'));
   // 종류가 6개 미만이면 만들지 않는다(가벼운 3과 무거운 3이 겹치지 않게)
-  assert.equal(guideBrand(brand('맘스터치'), bud, 'cut').extremes.some((x) => x.k === 's'), false);
+  // (12/24) 맘스터치는 공식 표의 사이드가 들어와 6개를 넘는다 — 사이드가 3개뿐인 KFC 로 본다
+  assert.equal(guideBrand(brand('KFC'), bud, 'cut').extremes.some((x) => x.k === 's'), false);
+  assert.equal(guideBrand(brand('맘스터치'), bud, 'cut').extremes.some((x) => x.k === 's'), true);
 });
 
 test('한솥 — 단백질이 없는 표는 열량만으로 고르고 그렇게 알린다', () => {
@@ -282,3 +293,19 @@ test("처음 열 탭 — 주소의 tab 값('/eat?tab=recent'). 없거나 모르�
   assert.equal(eatTabOf(['nope', 'cvs']), 'home');
   assert.equal(eatTabOf([]), 'home');
 });
+
+test('성분(12/24): 담은 메뉴의 탄수화물 · 지방 · 나트륨이 기록 항목에 단위 1 당 값으로 실린다', () => {
+  const brand = data.brands.find((b) => b.n === '맘스터치')!;
+  const raw = brand.i.find((r) => r[6] && !(r[5] ?? '').includes('h') && !(r[5] ?? '').includes('w'))!;
+  const it = toItem(raw);
+  assert.ok(it.x && it.x.na != null, '성분이 읽힌다');
+  const [e] = toMealItems([{ it, q: 2 }]);
+  assert.equal(e.u, '개');
+  assert.equal(e.x?.na, it.x.na, '개 단위는 한 개 값 그대로');
+  if (raw[6]![5]) assert.deepEqual(e.xe, ['c', 'f'].filter((k) => it.x![k as 'c' | 'f'] != null));
+  const per100 = toItem(data.brands.find((b) => b.i.some((r) => r[6] && (r[5] ?? '').includes('h')))!.i.find((r) => r[6] && (r[5] ?? '').includes('h'))!);
+  const [w] = toMealItems([{ it: per100, q: 2 }]);
+  assert.equal(w.u === 'g' || w.u === 'ml', true);
+  assert.ok(Math.abs(w.x!.na! * w.q - per100.x!.na! * 2) <= Math.max(1, per100.x!.na! * 0.01), '무게 단위는 g 당 값 × 양');
+});
+

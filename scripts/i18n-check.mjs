@@ -173,6 +173,24 @@ console.log(`일본어 사전 ${ja.size}개 · 빠짐 ${jaMissing.length} · 자
 if (jaMissing.length) console.log(`  일본어 빠짐: ${jaMissing.slice(0, 8).join(' | ')}`);
 if (jaPh.length) console.log(`  자리 불일치: ${jaPh.slice(0, 8).join(' | ')}`);
 if (jaBanned.length) console.log(`  일본어 금지어: ${jaBanned.slice(0, 5).join(' | ')}`);
+// 중국어(간체) 사전(2026-12-23) — 일본어와 같은 검사 + 한글 · 가나가 남지 않았는지. 금지어(扫描 · 分析 · 解析 · 保证 · 诊断)
+const zhDir = path.join(ROOT, 'src/i18n/zh');
+const zh = new Map();
+if (fs.existsSync(zhDir)) {
+  for (const f of fs.readdirSync(zhDir).filter((x) => x.endsWith('.json')).sort()) {
+    for (const [k, v] of Object.entries(JSON.parse(fs.readFileSync(path.join(zhDir, f), 'utf8')))) zh.set(k, v);
+  }
+}
+const zhMissing = [...dict.keys()].filter((k) => !zh.has(k) || !String(zh.get(k)).trim());
+const zhPh = [...zh].filter(([k, v]) => dict.has(k) && ph(v) !== ph(dict.get(k)) && ph(v) !== ph(k)).map(([k]) => k);
+const zhBanned = [...zh].filter(([, v]) => /扫描|分析|解析|保证|诊断/.test(v)).map(([k, v]) => `${k} → ${v}`);
+const zhLeft = [...zh].filter(([, v]) => /[가-힣ぁ-んァ-ヶ]/.test(v)).map(([k, v]) => `${k} → ${v}`);
+report.zh = { size: zh.size, missing: zhMissing, placeholder: zhPh, banned: zhBanned, leftover: zhLeft };
+console.log(`중국어 사전 ${zh.size}개 · 빠짐 ${zhMissing.length} · 자리 불일치 ${zhPh.length} · 금지어 ${zhBanned.length} · 한글/가나 남음 ${zhLeft.length}`);
+if (zhMissing.length) console.log(`  중국어 빠짐: ${zhMissing.slice(0, 8).join(' | ')}`);
+if (zhPh.length) console.log(`  자리 불일치: ${zhPh.slice(0, 8).join(' | ')}`);
+if (zhBanned.length) console.log(`  중국어 금지어: ${zhBanned.slice(0, 5).join(' | ')}`);
+if (zhLeft.length) console.log(`  한글/가나 남음: ${zhLeft.slice(0, 5).join(' | ')}`);
 if (args.has('--json')) {
   fs.mkdirSync(path.join(ROOT, 'scripts/i18n'), { recursive: true });
   fs.writeFileSync(path.join(ROOT, 'scripts/i18n/report.json'), JSON.stringify(report, null, 1));
@@ -181,4 +199,4 @@ if (args.has('--json')) {
   console.log('\n파일별(빠짐 + 바꿀 곳):');
   for (const [f, n] of byFile([...missing, ...compose, ...attr]).slice(0, 25)) console.log(`  ${n}\t${f}`);
 }
-if (args.has('--strict') && (report.missing.length || compose.length || attr.length || banned.length || jaMissing.length || jaPh.length || jaBanned.length)) process.exit(1);
+if (args.has('--strict') && (report.missing.length || compose.length || attr.length || banned.length || jaMissing.length || jaPh.length || jaBanned.length || zhMissing.length || zhPh.length || zhBanned.length || zhLeft.length)) process.exit(1);

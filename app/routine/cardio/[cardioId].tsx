@@ -35,8 +35,9 @@ export default function CardioScreen() {
   const { cardioId } = useLocalSearchParams<{ cardioId: string }>();
   const c = cardioById(String(cardioId ?? ''));
   const profile = useAppStore((s) => s.profile);
+  const project = useAppStore((s) => s.project);
   const user = useAuthStore((s) => s.user);
-  const rec = cardioRec(profile);
+  const rec = cardioRec(profile, project);
 
   // 타이머: 쌓인 시간(ms) + 지금 돌고 있으면 시작 시각
   const [acc, setAcc] = useState(0);

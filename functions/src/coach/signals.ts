@@ -88,6 +88,8 @@ export interface Signal {
   sayEn?: string;
   /** say 의 일본어판(2026-12-09, coach/ja.ts) */
   sayJa?: string;
+  /** say 의 중국어(간체)판(2026-12-23, coach/zh.ts) */
+  sayZh?: string;
 }
 
 /** 현황 줄 — 묶음(g)으로 질문 종류에 맞는 것만 모델에 준다 */
@@ -206,12 +208,14 @@ export function computeSignals(i: SignalInput): SignalResult {
       action: '비난하지 않는다. 오늘 할 가장 작은 운동(플랜 첫 종목 2~3세트, 10~20분)을 next 로 주고, 무엇이 막는지는 끝에 하나만 묻는다',
       say: `참고로 마지막 운동이 ${sinceLast}일 전입니다 — 오늘 10분만 해도 흐름이 이어집니다.`,
       sayEn: `By the way, your last workout was ${sinceLast} days ago — even 10 minutes today keeps the streak going.`,
-      sayJa: `ちなみに最後のトレーニングは${sinceLast}日前です。今日10分だけでも流れが続きます。` });
+      sayJa: `ちなみに最後のトレーニングは${sinceLast}日前です。今日10分だけでも流れが続きます。`,
+      sayZh: `顺便说一下，你上次训练是${sinceLast}天前。今天哪怕只练10分钟，节奏也能接上。` });
   } else if (sinceLast !== null && weekday >= 3 && thisWeek === 0) {
     signals.push({ key: 'missed', priority: 55, text: `이번 주 운동을 아직 한 번도 안 함(${WEEKDAYS[weekday]}요일)`,
       action: '비난하지 않는다. 남은 요일에 맞춘 현실적인 횟수 하나를 next 로',
       say: '참고로 이번 주는 아직 운동 기록이 없습니다.', sayEn: "By the way, you haven't logged a workout this week yet.",
-      sayJa: 'ちなみに今週はまだトレーニングの記録がありません。' });
+      sayJa: 'ちなみに今週はまだトレーニングの記録がありません。',
+      sayZh: '顺便说一下，这周还没有训练记录。' });
   }
 
   // 연속 달성 주
@@ -224,7 +228,8 @@ export function computeSignals(i: SignalInput): SignalResult {
     signals.push({ key: 'streak', priority: 25, text: `지난주까지 ${streak}주 연속 주 ${target}회 목표 달성`, action: '꾸준함을 짧게 인정',
       say: `지난주까지 ${streak}주 연속으로 주 ${target}회를 채우셨습니다.`,
       sayEn: `You've hit ${target} workouts a week for ${streak} weeks straight.`,
-      sayJa: `先週まで${streak}週連続で週${target}回を達成しています。` });
+      sayJa: `先週まで${streak}週連続で週${target}回を達成しています。`,
+      sayZh: `到上周为止，你已经连续${streak}周完成每周${target}次训练。` });
   }
 
   // 기록 갱신 — 최근 7일 기록이 그 전 최고(추정 1RM)를 넘은 종목
@@ -234,6 +239,7 @@ export function computeSignals(i: SignalInput): SignalResult {
   const prs: string[] = [];
   const prsEn: string[] = [];
   const prsJa: string[] = [];
+  const prsZh: string[] = [];
   for (const l of recent) {
     for (const ex of l.exercises) {
       if (!ex.best || !(ex.best.w > 0) || !(ex.best.r > 0) || !nameOf(ex.id)) continue;
@@ -244,13 +250,15 @@ export function computeSignals(i: SignalInput): SignalResult {
         prs.push(`${nm} ${ex.best.w}kg × ${ex.best.r}회`);
         prsEn.push(`${nm} ${ex.best.w}kg × ${ex.best.r} reps`);
         prsJa.push(`${nm} ${ex.best.w}kg × ${ex.best.r}回`);
+        prsZh.push(`${nm} ${ex.best.w}kg × ${ex.best.r}次`);
       }
     }
   }
   if (prs.length) {
     signals.push({ key: 'pr', priority: 30, text: `이번 주 개인 기록 갱신: ${prs.slice(0, 2).join(', ')}`, action: '종목과 숫자를 그대로 짚어 인정',
       say: `이번 주 ${prs[0]}, 개인 기록 갱신입니다.`, sayEn: `New personal record this week: ${prsEn[0]}.`,
-      sayJa: `今週、${prsJa[0]}で自己ベスト更新です。` });
+      sayJa: `今週、${prsJa[0]}で自己ベスト更新です。`,
+      sayZh: `这周${prsZh[0]}，刷新了个人最佳。` });
   }
 
   // 종목별 최근 기록 — "언제 올려요 · 몇 kg 해요" 에 답할 재료(앱이 보내는 최근 기록 줄에는 무게가 없다)
@@ -295,6 +303,9 @@ export function computeSignals(i: SignalInput): SignalResult {
   const recalcJa = dueIn === null
     ? '食べたものを1週間だけ漏れなく記録すると原因が見えてきます'
     : dueIn <= 0 ? '今チェックインするとエンジンが計画を計算し直します' : `${dueIn}日後のチェックインでエンジンが計画を計算し直します`;
+  const recalcZh = dueIn === null
+    ? '把吃的东西完整记录一周，就能看出原因'
+    : dueIn <= 0 ? '现在打卡，应用会重新计算计划' : `${dueIn}天后打卡时，应用会重新计算计划`;
 
   // ── 체중 ──
   const wsAll = i.weights
@@ -320,7 +331,8 @@ export function computeSignals(i: SignalInput): SignalResult {
         action: '추세를 말할 수 없다고 알리고, 내일 아침 공복 체중 기록을 next 로',
         say: `참고로 체중 기록이 ${ago}일째 없어서 추세가 최신이 아닙니다.`,
         sayEn: `By the way, you haven't logged your weight in ${ago} days, so the trend isn't up to date.`,
-        sayJa: `ちなみに体重の記録が${ago}日間ないので、推移が最新ではありません。` });
+        sayJa: `ちなみに体重の記録が${ago}日間ないので、推移が最新ではありません。`,
+        sayZh: `顺便说一下，你已经${ago}天没有记录体重了，所以趋势不是最新的。` });
     }
     const win = ws.filter((w) => i.now - w.t <= 21 * DAY);
     const span = win.length ? (win[win.length - 1].t - win[0].t) / DAY : 0;
@@ -341,14 +353,16 @@ export function computeSignals(i: SignalInput): SignalResult {
           action: '더 줄이려는 생각을 분명히 말린다. 하루 목표 칼로리를 다 채우는 것을 next 로',
           say: `그리고 지금 체중이 주 ${sgn(wk)}kg 으로 너무 빠르게 빠지고 있습니다 — 먹는 양은 더 줄이면 안 됩니다.`,
           sayEn: `Also, your weight is dropping too fast at ${sgn(wk)}kg a week — don't eat any less.`,
-          sayJa: `それと、今の体重は週${sgn(wk)}kgと速く落ちすぎています。食べる量をこれ以上減らさないでください。` });
+          sayJa: `それと、今の体重は週${sgn(wk)}kgと速く落ちすぎています。食べる量をこれ以上減らさないでください。`,
+          sayZh: `另外，现在体重每周${sgn(wk)}kg，掉得太快了。请不要再减少食量。` });
       } else if (long && phase === 'cut' && wk > -0.1) {
         verdict = '정체';
         signals.push({ key: 'plateau', priority: 55, text: `감량 단계인데 최근 ${days}일 체중이 제자리(주 ${sgn(wk)}kg) — 정체`,
           action: '가장 흔한 원인 하나(기록에 안 잡히는 음료 · 소스 · 간식)를 짚고, "7일 동안 전부 기록" 또는 "걸음 수 늘리기" 중 하나만 next 로. '
             + '하루 목표 칼로리는 그대로 — 체크인 때 엔진이 다시 계산한다고 알린다',
           say: `참고로 최근 ${days}일은 체중이 제자리입니다 — ${recalc}.`, sayEn: `By the way, your weight hasn't moved for the last ${days} days — ${recalcEn}.`,
-          sayJa: `ちなみに最近${days}日間、体重が横ばいです。${recalcJa}。` });
+          sayJa: `ちなみに最近${days}日間、体重が横ばいです。${recalcJa}。`,
+          sayZh: `顺便说一下，最近${days}天体重没有变化。${recalcZh}。` });
       } else if (long && phase === 'cut') {
         verdict = '적정 속도로 빠지는 중';
       }
@@ -362,7 +376,8 @@ export function computeSignals(i: SignalInput): SignalResult {
             action: '속도를 늦춰야 한다고 분명히 말한다. 하루 목표 칼로리를 넘기지 않게, 간식 · 야식 중 하나를 줄이는 것을 next 로',
             say: `참고로 체중이 주 ${sgn(wk)}kg 으로 ${planWk !== null ? '엔진 계획보다' : '권장보다'} 빠르게 늘고 있습니다 — 하루 목표 칼로리를 넘기고 있지 않은지 봐야 합니다.`,
             sayEn: `By the way, your weight is rising at ${sgn(wk)}kg a week, faster than ${planWk !== null ? 'the engine plan' : 'recommended'} — check that you're not going over your daily calorie target.`,
-            sayJa: `ちなみに体重が週${sgn(wk)}kgと${planWk !== null ? 'エンジンの計画' : '推奨'}より速く増えています。1日の目標カロリーを超えていないか確認しましょう。` });
+            sayJa: `ちなみに体重が週${sgn(wk)}kgと${planWk !== null ? 'エンジンの計画' : '推奨'}より速く増えています。1日の目標カロリーを超えていないか確認しましょう。`,
+            sayZh: `顺便说一下，体重每周${sgn(wk)}kg，比${planWk !== null ? '应用的计划' : '建议的速度'}涨得快。请确认有没有超过每日目标热量。` });
         } else {
           verdict = wk < 0.03 ? '거의 늘지 않는 중' : '적정 속도로 느는 중';
         }
@@ -410,7 +425,8 @@ export function computeSignals(i: SignalInput): SignalResult {
             action: '원인 후보 하나만 짚고(다른 원인은 꺼내지 않는다) 그것을 고치는 이번 주 행동 하나를 next 로. 체크인하면 계획이 다시 계산된다고 한 문장',
             say: `참고로 지금 체중은 엔진 예상보다 ${Math.abs(r1(diff))}kg ${diff > 0 ? '무겁습니다' : '가볍습니다'} — 체크인하면 계획이 다시 계산됩니다.`,
             sayEn: `By the way, you're ${Math.abs(r1(diff))}kg ${diff > 0 ? 'heavier' : 'lighter'} than the engine projected — checking in will recalculate your plan.`,
-            sayJa: `ちなみに今の体重はエンジンの予想より${Math.abs(r1(diff))}kg${diff > 0 ? '重い' : '軽い'}です。チェックインすると計画が計算し直されます。` });
+            sayJa: `ちなみに今の体重はエンジンの予想より${Math.abs(r1(diff))}kg${diff > 0 ? '重い' : '軽い'}です。チェックインすると計画が計算し直されます。`,
+            sayZh: `顺便说一下，你现在的体重比应用的预计${diff > 0 ? '重' : '轻'}${Math.abs(r1(diff))}kg。打卡后会重新计算计划。` });
         }
         const d = latest.kg - p.startWeightKg;
         status.push({ g: 'project', t: `프로젝트 시작 체중 ${r1(p.startWeightKg)}kg → 지금 ${r1(latest.kg)}kg (${sgn(d)}kg)` });
@@ -421,7 +437,8 @@ export function computeSignals(i: SignalInput): SignalResult {
             action: '지금까지 온 거리를 짧게 인정',
             say: `프로젝트 시작 뒤 ${Math.abs(r1(d))}kg ${d < 0 ? '줄였습니다' : '늘렸습니다'}.`,
             sayEn: `You've ${d < 0 ? 'lost' : 'gained'} ${Math.abs(r1(d))}kg since starting your project.`,
-            sayJa: `プロジェクト開始から${Math.abs(r1(d))}kg${d < 0 ? '減らしました' : '増やしました'}。` });
+            sayJa: `プロジェクト開始から${Math.abs(r1(d))}kg${d < 0 ? '減らしました' : '増やしました'}。`,
+            sayZh: `项目开始以来，你${d < 0 ? '减了' : '增了'}${Math.abs(r1(d))}kg。` });
         }
       }
     }
@@ -439,7 +456,8 @@ export function computeSignals(i: SignalInput): SignalResult {
           action: '홈의 프로젝트 카드에서 체크인하는 것을 next 로 — 체크인하면 예상 트랙과 칼로리가 다시 계산된다',
           say: '참고로 4주 체크인을 할 때가 됐습니다 — 홈의 프로젝트 카드에서 할 수 있습니다.',
           sayEn: "By the way, it's time for your 4-week check-in — you can do it from the project card on Home.",
-          sayJa: 'ちなみに4週間のチェックインの時期です。ホームのプロジェクトカードからできます。' });
+          sayJa: 'ちなみに4週間のチェックインの時期です。ホームのプロジェクトカードからできます。',
+          sayZh: '顺便说一下，到了4周打卡的时间。可以在“今天”页的项目卡片上进行。' });
       }
     }
   }

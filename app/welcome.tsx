@@ -93,7 +93,7 @@ export default function WelcomeScreen() {
     { title: '내 기록을 읽고\n답하는 AI 코치', sub: '운동 · 체중 · 식단 기록을 보고 다음 할 일을 알려 줘요.', art: (w) => <ArtCoach w={w} /> },
     { title: '찍으면 칼로리를\n추정해 기록해요', sub: '음식과 양을 확인하면 범위로 기록돼요.', art: (w) => <ArtMeal w={w} /> },
     // 건강 앱 연동은 앱에만 있다
-    ...(Platform.OS === 'web' ? [] : [{ title: '워치 · 체중계 기록도\n알아서 가져와요', sub: 'Apple 건강 · Health Connect에 쌓인 기록을 읽어요.', art: (w: number) => <ArtHealth w={w} /> }]),
+    ...(Platform.OS === 'web' ? [] : [{ title: '워치 · 체중계 기록도\n알아서 가져와요', sub: Platform.OS === 'ios' ? 'Apple 건강에 쌓인 기록을 읽어요.' : 'Health Connect에 쌓인 기록을 읽어요.', art: (w: number) => <ArtHealth w={w} /> }]),
   ];
 
   // 저절로 넘기기 — 손으로 넘기면 멈춘다

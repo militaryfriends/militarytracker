@@ -7,7 +7,7 @@
  * expo-notifications 는 네이티브 모듈 — 1.0.0 이전 빌드 · 웹에서는 아무것도 하지 않는다.
  */
 import { useLayoutEffect, useState } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   NUDGE_DEFAULT, isNudgeHour, isNudgeLevel, isWeekHours, nudgePlan, nudgeTimes, workoutNotice, workoutTimes,
@@ -17,6 +17,7 @@ import { keepWords } from '../utils/keepWords';
 import { subNotices } from '../utils/subNotice';
 import type { Subscription } from '../types';
 import { tr } from '../i18n';
+import { checkinNotices } from '../utils/checkinNotice';
 
 type N = typeof import('expo-notifications');
 let mod: N | null | undefined;
@@ -28,8 +29,13 @@ function notifications(): N | null {
     mod.setNotificationHandler({
       // 휴식 끝 알림은 앱을 보고 있을 때는 띄우지 않는다 — 화면 안에서 진동 · 휴식 칸이 알려 준다(아래 scheduleRestAlert)
       handleNotification: async (nt) => {
-        const rest = (nt.request.content.data as { tag?: string } | undefined)?.tag === REST_TAG;
-        return { shouldShowBanner: !rest, shouldShowList: !rest, shouldPlaySound: false, shouldSetBadge: false };
+        const tag = (nt.request.content.data as { tag?: string } | undefined)?.tag;
+        // 운동 중 표시(아래 showWorkoutNotice)도 앱을 보고 있을 때는 띄우지 않는다.
+        // '보고 있을 때'는 AppState 로 가린다 — 앱을 막 떠난 직후(안드로이드는 0.7초쯤)에는 알림 쪽이 아직
+        // '앱이 앞에 있다'고 보고 여기로 묻는데, 그때 숨기면 나가자마자 띄우는 '휴식 중' 한 줄이 통째로 사라진다
+        // (12/24 에뮬레이터: 쉬는 중에 홈으로 나가도 알림 목록에 아무것도 없었다)
+        const hide = (tag === REST_TAG || tag === LIVE_TAG) && AppState.currentState === 'active';
+        return { shouldShowBanner: !hide, shouldShowList: !hide, shouldPlaySound: false, shouldSetBadge: false };
       },
     });
   } catch {
@@ -58,6 +64,15 @@ async function ensureChannels(n: N): Promise<void> {
     name: tr('휴식 끝 알림'), importance: n.AndroidImportance.HIGH, vibrationPattern: [0, 450, 180, 450], sound: 'default',
     lockscreenVisibility: n.AndroidNotificationVisibility.PUBLIC,
   });
+  // 운동 중 표시 — 소리 · 떨림 · 화면 위 배너는 없다. 중요도는 DEFAULT(12/24 에뮬레이터): LOW 는 알림창의 '무음' 묶음 아래에
+  // 접힌 채로 깔려서 [+30초] [휴식 끝내기] 버튼이 화살표를 눌러야 나왔다. DEFAULT + 소리 없음이면 위쪽 묶음에 올라와 펼쳐진 채로 보인다.
+  // 채널 중요도는 만든 뒤에 못 바꿔서 이름을 v2 로 새로 만들고 옛 채널은 지운다.
+  await n.setNotificationChannelAsync(CH_LIVE, {
+    name: tr('운동 중 표시'), importance: n.AndroidImportance.DEFAULT,
+    sound: null, enableVibrate: false, showBadge: false,
+    lockscreenVisibility: n.AndroidNotificationVisibility.PUBLIC,
+  });
+  await n.deleteNotificationChannelAsync('workout-live-v1').catch(() => {});
   await n.deleteNotificationChannelAsync('reminders').catch(() => {});
   await n.deleteNotificationChannelAsync('subscription').catch(() => {});
   channelsReady = true;
@@ -80,14 +95,14 @@ export async function notifPermission(): Promise<NotifPerm> {
 }
 
 // ─── 설정(세기 · 시간) ──────────────────────────────────────────────────────
-/** sub = 구독 알림(무료 체험 · 구독이 끝나기 전) 켬/끔 — 기본 켬 */
+/** sub = 구독 알림(무료 체험 · 구독이 끝나기 전) 켬/끔 — 기본 켬. checkin = 4주 체크인 날 알림 켬/끔 — 기본 켬 */
 /**
  * week = 요일별 운동 시간(일~토 7칸, 시 또는 null=쉬는 날). null 이면 매일 같은 시간(hour).
  * remind = 정해 둔 요일 · 시간에 '운동 시간' 알림 — 요일별로 정했을 때만 쓴다. 기본 끔
  */
-export interface NudgePrefs { level: NudgeLevel; hour: NudgeHour; sub: boolean; week: (number | null)[] | null; remind: boolean }
+export interface NudgePrefs { level: NudgeLevel; hour: NudgeHour; sub: boolean; week: (number | null)[] | null; remind: boolean; checkin: boolean }
 const KEY = 'mt-nudge';
-let prefs: NudgePrefs = { ...NUDGE_DEFAULT, sub: true, week: null, remind: false };
+let prefs: NudgePrefs = { ...NUDGE_DEFAULT, sub: true, week: null, remind: false, checkin: true };
 const listeners = new Set<(p: NudgePrefs) => void>();
 
 export function getNudgePrefs(): NudgePrefs {
@@ -106,13 +121,14 @@ export async function restoreNudgePrefs(): Promise<void> {
   try {
     const raw = await AsyncStorage.getItem(KEY);
     if (!raw) return;
-    const v = JSON.parse(raw) as { level?: unknown; hour?: unknown; sub?: unknown; week?: unknown; remind?: unknown };
+    const v = JSON.parse(raw) as { level?: unknown; hour?: unknown; sub?: unknown; week?: unknown; remind?: unknown; checkin?: unknown };
     setNudgePrefs({
       ...(isNudgeLevel(v.level) ? { level: v.level } : {}),
       ...(isNudgeHour(v.hour) ? { hour: v.hour } : {}),
       ...(typeof v.sub === 'boolean' ? { sub: v.sub } : {}),
       ...(isWeekHours(v.week) ? { week: v.week } : {}),
       ...(typeof v.remind === 'boolean' ? { remind: v.remind } : {}),
+      ...(typeof v.checkin === 'boolean' ? { checkin: v.checkin } : {}),
     }, false);
   } catch {
     /* 기본값 */
@@ -269,6 +285,38 @@ async function scheduleSubNoticesNow(sub: Subscription | null | undefined, askPe
   }
 }
 
+// ─── 4주 체크인 날 알림(12/24) ───────────────────────────────────────────────
+const CHECKIN_TAG = 'checkin';
+
+/**
+ * 체크인 날과 사흘 뒤, 운동하기로 한 시간에 한 번씩 예약한다(utils/checkinNotice.ts). 누르면 체크인 화면으로 간다.
+ * dueIn = 다음 체크인까지 남은 날(components/body/progress.ts checkinDueIn) — null 이면 예약된 것을 지우기만 한다.
+ * 권한은 여기서 묻지 않는다. askPermission: 설정에서 사용자가 직접 켰을 때만 true.
+ */
+export function scheduleCheckinNotices(dueIn: number | null, askPermission = false): Promise<void> {
+  return serial(CHECKIN_TAG, () => scheduleCheckinNoticesNow(dueIn, askPermission));
+}
+async function scheduleCheckinNoticesNow(dueIn: number | null, askPermission: boolean): Promise<void> {
+  const n = notifications();
+  if (!n) return;
+  try {
+    if (await ensurePerm(n, askPermission && prefs.checkin) !== 'granted') return;
+    const all = await n.getAllScheduledNotificationsAsync();
+    await Promise.all(all
+      .filter((x) => (x.content.data as { tag?: string } | undefined)?.tag === CHECKIN_TAG)
+      .map((x) => n.cancelScheduledNotificationAsync(x.identifier)));
+    if (!prefs.checkin || dueIn === null) return;
+    for (const p of checkinNotices(dueIn, true, prefs.hour, new Date(), prefs.week)) {
+      await n.scheduleNotificationAsync({
+        content: { title: keepWords(tr(p.title)), body: keepWords(tr(p.body)), data: { tag: CHECKIN_TAG, url: '/project/checkin' } },
+        trigger: { type: n.SchedulableTriggerInputTypes.DATE, date: p.at, channelId: CH_REMIND },
+      });
+    }
+  } catch (e) {
+    if (__DEV__) console.warn('[reminders:checkin]', e);
+  }
+}
+
 // ─── 허리 재기 알림(온보딩 '줄자가 없어요', 12/15) ────────────────────────────
 const WAIST_TAG = 'waist';
 
@@ -316,7 +364,7 @@ async function scheduleWaistReminderNow(): Promise<'ok' | 'denied' | 'unsupporte
  */
 export async function cancelAccountNotices(): Promise<void> {
   // 휴식 끝 태그는 아래에서 선언된다 — 모듈을 읽을 때가 아니라 부를 때 모은다
-  const tags = new Set<string>([TAG, WORKOUT_TAG, SUB_TAG, WAIST_TAG, 'preview', REST_TAG]);
+  const tags = new Set<string>([TAG, WORKOUT_TAG, SUB_TAG, WAIST_TAG, CHECKIN_TAG, 'preview', REST_TAG]);
   restSeq++;
   const n = notifications();
   if (!n) return;
@@ -337,24 +385,44 @@ export async function cancelAccountNotices(): Promise<void> {
 const REST_TAG = 'rest-end';
 const REST_ID = 'mt-rest-end';
 const REST_ASKED = 'mt-rest-notif-asked';
+// 휴식이 끝난 뒤에도 반응이 없으면(다음 세트 기록 · 앱으로 돌아오기) 한 번 더 알린다(12/23 통화: "3분 정도 반응 없으면")
+const NUDGE_ID = 'mt-rest-nudge';
+export const REST_NUDGE_SEC = 180;
 let restSeq = 0;
 
-export async function cancelRestAlert(): Promise<void> {
+/** keepNudge — 휴식이 제 시간에 끝나 지우는 것이면 '3분 무응답' 알림은 남긴다(건너뛰기 · 운동 종료면 같이 지운다) */
+export async function cancelRestAlert(o?: { keepNudge?: boolean }): Promise<void> {
   restSeq++;
   const n = notifications();
   if (!n) return;
   await n.cancelScheduledNotificationAsync(REST_ID).catch(() => {});
   await n.dismissNotificationAsync(REST_ID).catch(() => {});
+  if (!o?.keepNudge) await dropNudge(n);
 }
 
-/** endsAt(epoch ms)에 '휴식 끝' 알림. body = 다음에 할 것(예: '벤치프레스 3세트') */
-export async function scheduleRestAlert(endsAt: number, body: string): Promise<void> {
+async function dropNudge(n: N): Promise<void> {
+  await n.cancelScheduledNotificationAsync(NUDGE_ID).catch(() => {});
+  await n.dismissNotificationAsync(NUDGE_ID).catch(() => {});
+}
+
+/** 앱으로 돌아왔다 — '3분 무응답' 알림은 필요 없다 */
+export async function cancelRestNudge(): Promise<void> {
+  const n = notifications();
+  if (n) await dropNudge(n);
+}
+
+/**
+ * endsAt(epoch ms)에 '휴식 끝' 알림. body = 다음에 할 것(예: '다음: 벤치프레스 3세트 · 80kg × 10회').
+ * 알림에 버튼이 붙는다(12/23): oneTap 이면 [세트 완료] [+30초], 아니면 [+30초]만 — 아래 '상단바에서 운동 이어 가기'
+ */
+export async function scheduleRestAlert(endsAt: number, body: string, oneTap = false): Promise<void> {
   const seq = ++restSeq;
   const n = notifications();
   if (!n) return;
   try {
     await n.cancelScheduledNotificationAsync(REST_ID).catch(() => {});
     await n.dismissNotificationAsync(REST_ID).catch(() => {});
+    await dropNudge(n);
     const seconds = Math.round((endsAt - Date.now()) / 1000);
     if (seconds < 3) return;
     await ensureChannels(n);
@@ -364,6 +432,8 @@ export async function scheduleRestAlert(endsAt: number, body: string): Promise<v
       perm = await n.requestPermissionsAsync();
     }
     if (perm.status !== 'granted' || seq !== restSeq) return; // 묻는 사이에 휴식이 바뀌었으면 새 예약에 맡긴다
+    const cats = await ensureCategories(n);
+    if (seq !== restSeq) return;
     const left = Math.round((endsAt - Date.now()) / 1000);
     if (left < 2) return;
     await n.scheduleNotificationAsync({
@@ -373,18 +443,126 @@ export async function scheduleRestAlert(endsAt: number, body: string): Promise<v
         body: keepWords(body),
         sound: 'default',
         data: { tag: REST_TAG },
+        ...(cats ? { categoryIdentifier: oneTap ? CAT_SET : CAT_MORE } : {}),
         ...(Platform.OS === 'android' ? { vibrate: [0, 450, 180, 450], priority: n.AndroidNotificationPriority.MAX } : { interruptionLevel: 'active' as const }),
       },
       trigger: { type: n.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: left, channelId: CH_REST },
+    });
+    if (seq !== restSeq) return;
+    // 3분 무응답 — 다음 세트를 기록하거나(새 휴식이 다시 예약한다) 앱으로 돌아오면 지워진다
+    await n.scheduleNotificationAsync({
+      identifier: NUDGE_ID,
+      content: {
+        title: keepWords(tr('휴식이 끝나고 3분이 지났어요')),
+        body: keepWords(body),
+        sound: 'default',
+        data: { tag: REST_TAG },
+        ...(cats ? { categoryIdentifier: oneTap ? CAT_SET : CAT_MORE } : {}),
+        ...(Platform.OS === 'android' ? { priority: n.AndroidNotificationPriority.HIGH } : { interruptionLevel: 'active' as const }),
+      },
+      trigger: { type: n.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: left + REST_NUDGE_SEC, channelId: CH_REST },
     });
   } catch (e) {
     if (__DEV__) console.warn('[reminders:rest]', e);
   }
 }
 
+// ─── 상단바에서 운동 이어 가기(12/23 대표) ───────────────────────────────────
+// "유튜브 보면서도 바로 알림 오거나 체크" — 알림에 버튼을 달아, 앱을 열지 않고 세트를 기록하고 휴식을 늘린다.
+//  · '휴식 끝' 알림: [세트 완료] [+30초]
+//  · 앱을 떠나 있는 동안 알림 목록에 조용히 떠 있는 '운동 중' 한 줄(소리 · 배너 없음):
+//      쉬는 중 → 휴식이 끝나는 시각 + [+30초] [건너뛰기] / 세트 차례 → 다음 세트 + [세트 완료]
+//    [세트 완료]를 누르면 그 세트가 기록되고 다음 휴식이 시작된다 — 이렇게 한 종목을 알림에서 끝낼 수 있다.
+// 초 단위로 줄어드는 숫자(잠금 화면 · 다이내믹 아일랜드 · 상태바 카운트다운)는 코드만으로는 못 만든다 —
+// 새 빌드(iOS 라이브 액티비티 · 안드로이드 크로노미터 알림)가 필요하다.
+// 버튼은 앱을 앞으로 가져오지 않는다. 운동 화면(SessionPlayer)이 떠 있는 동안 onWorkoutAction 으로 듣는다.
+// 실기기에서 아직 확인하지 못했다(12/23): 앱이 뒤에 있을 때 버튼이 듣는 쪽에 닿는지 — 아이폰 · 안드로이드 둘 다 봐야 한다.
+export type WorkoutAction = 'done' | 'more' | 'skip';
+const ACT_DONE = 'mt-set-done';
+const ACT_MORE = 'mt-rest-more';
+const ACT_SKIP = 'mt-rest-skip';
+const ACT: Record<string, WorkoutAction> = { [ACT_DONE]: 'done', [ACT_MORE]: 'more', [ACT_SKIP]: 'skip' };
+const CAT_SET = 'mt-set-v1'; // [세트 완료] [+30초]
+const CAT_REST = 'mt-rest-v1'; // [+30초] [건너뛰기]
+const CAT_MORE = 'mt-more-v1'; // [+30초] — 값이 없어 버튼 한 번으로 기록할 수 없는 세트
+const LIVE_TAG = 'workout-live';
+const LIVE_ID = 'mt-workout-live';
+/** 운동 중 표시 채널(안드로이드) — 조용히 */
+export const CH_LIVE = 'workout-live-v2';
+/** 알림 버튼 [+30초] */
+export const NOTICE_MORE_SEC = 30;
+let catsFor = '';
+async function ensureCategories(n: N): Promise<boolean> {
+  // 버튼 글자는 등록할 때 정해진다 — 앱 언어가 바뀌면 다시 등록한다
+  const key = tr('세트 완료');
+  if (catsFor === key) return true;
+  try {
+    const bg = { opensAppToForeground: false };
+    const done = { identifier: ACT_DONE, buttonTitle: key, options: bg };
+    const more = { identifier: ACT_MORE, buttonTitle: tr('+30초'), options: bg };
+    const skip = { identifier: ACT_SKIP, buttonTitle: tr('휴식 끝내기'), options: bg };
+    await n.setNotificationCategoryAsync(CAT_SET, [done, more]);
+    await n.setNotificationCategoryAsync(CAT_REST, [more, skip]);
+    await n.setNotificationCategoryAsync(CAT_MORE, [more]);
+    catsFor = key;
+    return true;
+  } catch (e) {
+    if (__DEV__) console.warn('[reminders:cats]', e);
+    return false;
+  }
+}
+
+/**
+ * 앱을 떠나 있는 동안 알림 목록에 떠 있는 '운동 중' 한 줄 — 소리 · 배너 없이.
+ * kind 'rest' = 쉬는 중([+30초] [휴식 끝내기]), 'set' = 다음 세트 차례(oneTap 이면 [세트 완료] [+30초])
+ */
+export async function showWorkoutNotice(o: { title: string; body: string; kind: 'rest' | 'set'; oneTap: boolean }): Promise<void> {
+  const n = notifications();
+  if (!n) return;
+  try {
+    // 여기서는 권한을 묻지 않는다 — 첫 휴식 때 한 번 묻는다(scheduleRestAlert)
+    const perm = await n.getPermissionsAsync();
+    if (perm.status !== 'granted') return;
+    await ensureChannels(n);
+    const cats = await ensureCategories(n);
+    const cat = o.kind === 'rest' ? CAT_REST : o.oneTap ? CAT_SET : null;
+    await n.scheduleNotificationAsync({
+      identifier: LIVE_ID,
+      content: {
+        title: keepWords(o.title),
+        body: keepWords(o.body),
+        sound: false,
+        data: { tag: LIVE_TAG },
+        ...(cats && cat ? { categoryIdentifier: cat } : {}),
+        ...(Platform.OS === 'android' ? { priority: n.AndroidNotificationPriority.DEFAULT } : { interruptionLevel: 'passive' as const }),
+      },
+      trigger: Platform.OS === 'android' ? { channelId: CH_LIVE } : null,
+    });
+  } catch (e) {
+    if (__DEV__) console.warn('[reminders:live]', e);
+  }
+}
+
+export async function clearWorkoutNotice(): Promise<void> {
+  const n = notifications();
+  if (!n) return;
+  await n.dismissNotificationAsync(LIVE_ID).catch(() => {});
+}
+
+/** 알림 버튼을 눌렀을 때 — 운동 화면이 떠 있는 동안만 듣는다. 돌려준 함수로 끊는다 */
+export function onWorkoutAction(run: (a: WorkoutAction) => void): () => void {
+  const n = notifications();
+  if (!n) return () => {};
+  const sub = n.addNotificationResponseReceivedListener((r) => {
+    const a = ACT[r.actionIdentifier];
+    if (a) run(a);
+  });
+  return () => sub.remove();
+}
+
 // ─── 알림을 눌러 열기(12/21 시스템 검수 7) ────────────────────────────────────
 // 예약할 때 data.url 을 넣었지만 받는 곳이 없어, '무료 체험이 곧 끝나요'를 눌러도 설정이 아니라 마지막 화면이 열렸다.
-const TAP_ROUTES = ['/tabs/home', '/profile/settings', '/profile/edit'];
+const TAP_ROUTES = ['/tabs/home', '/profile/settings', '/profile/edit', '/project/checkin'];
 type Response = import('expo-notifications').NotificationResponse;
 
 /** 알림을 눌렀을 때(앱이 꺼져 있다 켜진 경우 포함) 허용한 화면이면 go(url). 돌려준 함수로 끊는다 */

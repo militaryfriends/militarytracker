@@ -1,5 +1,7 @@
-import { View, StyleSheet } from 'react-native';
+import { View, StyleSheet, useWindowDimensions } from 'react-native';
 import { Text } from '../../src/components/Text';
+import { recRest } from '../../src/utils/restRule';
+import { restFor } from '../../src/utils/restPref';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../src/theme';
@@ -9,9 +11,10 @@ import { exById, exByPart, EQUIP_LABEL, LEVEL_LABEL, PART_LABEL, PPL_LABEL } fro
 import { formByExId } from '../../src/data/formCheck';
 import { useMediaEntry } from '../../src/stores/mediaStore';
 import { rirFor, RISK_NOTE, ROM_NOTE } from '../../src/data/coaching';
-import { useAppStore } from '../../src/stores/appStore';
+import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { prescription, repsText } from '../../src/utils/prescription';
+import { repTarget } from '../../src/utils/progression';
 import { lastRecordOf, personalBest, e1rm, fmtSetDetail } from '../../src/utils/stats';
 import { PressableScale, PRESS_SCALE } from '../../src/ui';
 import { t, tr } from '../../src/i18n';
@@ -23,6 +26,8 @@ export default function ExerciseDetailScreen() {
   const goBack = useSafeBack();
   const logs = useAppStore((s) => s.logs);
   const profileLv = useAppStore((s) => s.profile?.level);
+  // 운동 화면 휴식 타이머가 실제로 시작하는 값 — 내가 ±15초로 맞춰 둔 값이 있으면 그 값(12/24)
+  const restPrefs = useRestPrefs();
   const stats = useAuthStore((s) => s.user?.stats);
   const hasVideo = !!useMediaEntry(String(exerciseId))?.video;
 
@@ -40,9 +45,10 @@ export default function ExerciseDetailScreen() {
   const last = lastRecordOf(logs, e.id);
   const pb = personalBest(logs, e.id, stats);
   const related = exByPart(e.part).filter((x) => x.id !== e.id).slice(0, 6);
-  const rir = rirFor(e);
   // 세트 · 반복 · 여유 횟수는 플랜 · 세션과 같은 처방(레벨 반영)
   const rx = prescription(e, (profileLv ?? 2) as 1 | 2 | 3);
+  // 설명 글의 남길 횟수도 같은 처방에서 — 위 줄은 '3회 여유'인데 설명은 '2회 정도 남기세요'이던 것(12/24)
+  const rir = rirFor(e, rx.rir);
   const risk = RISK_NOTE[e.id];
 
   return (
@@ -73,14 +79,14 @@ export default function ExerciseDetailScreen() {
           <View style={s.specRow}>
             <Spec value={`${rx.sets}`} unit="세트" label="내 레벨 세트" />
             <Spec value={repsText(rx.reps)} unit="" label="반복 수" />
-            <Spec value={`${e.rest}`} unit="초" label="세트간 휴식" />
+            <Spec value={`${restFor(restPrefs, e.id, recRest(e))}`} unit="초" label="세트간 휴식" />
           </View>
 
           {/* 강도 — 실패까지 남길 반복 수 */}
           <View style={s.rirBox}>
             <View style={s.rirHead}>
               <Text style={s.rirLabel}>강도</Text>
-              <Text style={s.rirRange}>{t('세트마다 {rir}회 여유', { rir: rx.rir })}</Text>
+              <Text style={s.rirRange}>{repTarget(rx.reps)?.timed ? t('자세가 무너지기 전까지') : t('세트마다 {rir}회 여유', { rir: rx.rir })}</Text>
             </View>
             <Text style={s.rirNote}>{rir.note}</Text>
           </View>
@@ -158,9 +164,11 @@ export default function ExerciseDetailScreen() {
 
 function Spec({ value, unit, label }: { value: string; unit: string; label: string }) {
   useThemeMode();
+  // 좁은 폰(320 · 344)에서 '12-15회' · '30-60초'의 끝 글자만 다음 줄로 떨어졌다(12/24) — 칸 안 여백을 줄이고 한 줄로, 안 들어가면 글자를 줄인다
+  const { width } = useWindowDimensions();
   return (
-    <View style={s.spec}>
-      <Text style={s.specVal}>
+    <View style={[s.spec, width < 350 && s.specTight]}>
+      <Text style={s.specVal} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
         {value}
         <Text style={s.specUnit}>{unit}</Text>
       </Text>
@@ -196,6 +204,7 @@ const s = themed(() => StyleSheet.create({
     flex: 1, backgroundColor: colors.panel, borderRadius: 14, padding: 14,
     borderWidth: 1, borderColor: colors.line,
   },
+  specTight: { paddingHorizontal: 10 },
   specVal: { fontSize: 18, fontWeight: '800', color: colors.ink },
   specUnit: { fontSize: 11, fontWeight: '600', color: colors.mid },
   specLabel: { fontSize: 10, color: colors.muted, marginTop: 4 },

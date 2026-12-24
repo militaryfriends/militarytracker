@@ -38,6 +38,8 @@ export interface BodyProjectDoc {
   phases: PhaseSpan[];
   nutrition: Nutrition;
   lastCheckinId: string | null;
+  /** 체크인에서 목표 몸에 닿았다고 판정된 때(judgeCheckin) — 다음 체크인에서 못 미치면 null. 식단 · 지금 단계가 '고정'으로 바뀌는 기준(engine/reach nutritionPoint, 12/24) */
+  reachedAt?: string | null;
   engineVersion: string;
   /** 카드 방식(엔진 2.0) — 하루 칼로리 속도. 옛 프로젝트는 없다 */
   strategy?: Strategy;
@@ -280,7 +282,7 @@ export const TOO_FAST_REPORT: ReportBody = {
  * 고정 안내의 영어 · 일본어 글 — 앱 1.1.3 은 한국어 글을 화면에서 옮기지만(ui.json 과 같은 문장), 그 전 버전은 서버가 준 글을 그대로 보여 준다.
  * 응답에만 쓴다(저장되는 리포트 문서는 한국어 그대로). 12/21 독립 검수 7회차 S3-1.
  */
-const TOO_FAST_REPORT_L10N: Record<'en' | 'ja', Pick<ReportBody, 'headline' | 'wins' | 'adjust' | 'nextFocus'>> = {
+const TOO_FAST_REPORT_L10N: Record<'en' | 'ja' | 'zh', Pick<ReportBody, 'headline' | 'wins' | 'adjust' | 'nextFocus'>> = {
   en: {
     headline: "You're losing too fast. Let's slow down a little",
     wins: ['You kept up with your check-ins, so we could check your pace.'],
@@ -299,11 +301,20 @@ const TOO_FAST_REPORT_L10N: Record<'en' | 'ja', Pick<ReportBody, 'headline' | 'w
     ],
     nextFocus: '次の4週間はペースを少し落とし、筋トレとたんぱく質で筋肉を守ることに集中しましょう。',
   },
+  zh: {
+    headline: '减得太快了。我们稍微放慢一点',
+    wins: ['你一次不落地完成了打卡，所以我们能确认你的速度。'],
+    adjust: [
+      '请吃够每日目标热量。如果之前吃得比目标少，就稍微多吃一点。',
+      '请确认是否在平时相同的条件下（早晨空腹）称重，输入的数字是否正确。',
+    ],
+    nextFocus: '接下来的4周稍微放慢速度，用力量训练和蛋白质专注守住肌肉。',
+  },
 };
 
 /** 너무 빠른 감량 고정 안내 — 답 언어에 맞춘 글(한국어면 저장된 것 그대로) */
 export function tooFastReportFor(lang: string, base: ReportBody): ReportBody {
-  const l = lang === 'en' || lang === 'ja' ? TOO_FAST_REPORT_L10N[lang] : null;
+  const l = lang === 'en' || lang === 'ja' || lang === 'zh' ? TOO_FAST_REPORT_L10N[lang] : null;
   return l ? { ...base, headline: l.headline, wins: [...l.wins], adjust: [...l.adjust], nextFocus: l.nextFocus } : base;
 }
 

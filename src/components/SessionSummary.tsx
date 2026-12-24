@@ -24,7 +24,7 @@ const fmtStatTime = (sec: number): string => (sec >= 60 ? tx('{v}분', { v: Math
 /** 운동 완료 직후 오버레이 — 그날의 결과와 기록 갱신을 보여준다 */
 export default function SessionSummary() {
   const summary = useAppStore((st) => st.summary);
-  // 완료 화면을 닫을 때 — 운동을 몇 번 끝냈으면 "밀프 어때요?"(별점 전 질문, 12/16)
+  // 완료 화면을 닫을 때 — 운동을 몇 번 끝냈으면 "밀터프 어때요?"(별점 전 질문, 12/16)
   const [ask, setAsk] = useState(false);
   const was = useRef(summary);
   useEffect(() => {
@@ -58,7 +58,7 @@ function RateAsk({ onClose }: { onClose: () => void }) {
     <Modal visible={!locked} transparent animationType="slide" onRequestClose={() => pick('later')} statusBarTranslucent>
       <Pressable style={s.rateDim} onPress={() => pick('later')} accessibilityLabel={tx('나중에')} />
       <View style={[s.rateSheet, { paddingBottom: insets.bottom + 18 }]}>
-        <Text style={s.rateTitle}>밀프, 써 보니 어때요?</Text>
+        <Text style={s.rateTitle}>밀터프, 써 보니 어때요?</Text>
         <Text style={s.rateSub}>솔직하게 알려 주시면 더 나은 앱을 만드는 데 써요.</Text>
         <View style={s.rateRow}>
           <PressableScale style={[s.rateBtn, s.rateMeh]} onPress={() => pick('meh')} accessibilityRole="button">

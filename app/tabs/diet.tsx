@@ -20,6 +20,7 @@ import { SourcesLink } from '../../src/components/SourcesLink';
 import { TabFade } from '../../src/components/TabBar';
 import { t } from '../../src/i18n';
 import { syncMeals } from '../../src/services/mealService';
+import { sumNut } from '../../src/utils/mealNut';
 import { flushPendingMeals, pendingMealMarks } from '../../src/services/mealSync';
 import { hasAiConsent } from '../../src/services/aiConsent';
 import { oneAtATime, shouldRefetch, type RefetchResult } from '../../src/utils/mealRefetch';
@@ -84,6 +85,7 @@ export default function DietScreen() {
   const dayMeals = meals.filter((m) => m.date === date && m.userId === user?.uid);
   const eaten = dayMeals.reduce((a, m) => a + m.kcal, 0);
   const eatenP = dayMeals.reduce((a, m) => a + m.p, 0);
+  const dayNut = sumNut(dayMeals.flatMap((m) => m.items));
 
   // 다시 담을 기록이 있을 때만 '최근 먹은 것 다시 담기'를 보인다 — 식사 가이드에 '최근' 탭이 생기는 조건과 같다
   const canReuse = useMemo(() => hasReusable(meals, user?.uid), [meals, user?.uid]);
@@ -106,7 +108,8 @@ export default function DietScreen() {
       // 이 기기의 기록 · 지우기는 스토어에 바로 들어가 있다. 다른 기기의 것은 5분 뒤 · 날짜가 바뀐 뒤 읽을 때,
       // 또는 당겨서 새로고침(force)했을 때 맞춰진다(utils/mealRefetch.ts)
       if (!shouldRefetch(st.syncMarks.mealsAt, Date.now(), { sameAccount: st.ownerUid === uid, force })) return 'skipped';
-      const ms = await syncMeals(uid, st.meals, 60, pendingMealMarks(uid));
+      // 날짜는 30일 전까지 넘길 수 있다 — 하루 8건까지 그 범위가 다 들어오게 240건(전에는 60건이라 기록이 많으면 지난 날이 '기록 없음'으로 보였다, 12/24)
+      const ms = await syncMeals(uid, st.meals, 240, pendingMealMarks(uid));
       // 읽지 못했으면(null) 마지막 읽은 시각을 갱신하지 않는다 — 다음에 탭을 열 때 다시 읽는다
       if (!ms) return 'failed';
       // 답이 오기 전에 화면을 떠났으면 버린다(마지막 읽은 시각도 그대로 — 다음에 다시 읽는다)
@@ -231,7 +234,7 @@ export default function DietScreen() {
       <ScrollView style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.mid} />}>
         {/* 하루 목표 — 고리 하나로(12/23). 계산식 · 계산 기준은 '계산 근거'를 눌러 펼친다 */}
-        <GoalCard st={st} eaten={eaten} eatenP={eatenP} logged={dayMeals.length > 0} dayLabel={date === today ? t('오늘') : fmtDateKo(date)}>
+        <GoalCard st={st} eaten={eaten} eatenP={eatenP} nut={dayNut} logged={dayMeals.length > 0} dayLabel={date === today ? t('오늘') : fmtDateKo(date)}>
           <Text style={s.tdeeTxt}>{t('유지 칼로리(TDEE) 약 {n}kcal · Mifflin-St Jeor × 활동계수 {activityFactor}(주 {days}일) · BMI {bmi} ({bodyType})', { n: Number(st.tdee).toLocaleString('ko-KR'), activityFactor: st.activityFactor, days: profile.days, bmi: st.bmi, bodyType: st.bodyType })}</Text>
           <PressableScale scaleTo={PRESS_SCALE.card} style={s.basisCard} onPress={() => router.push('/profile/edit')}>
             <View style={{ flex: 1 }}>

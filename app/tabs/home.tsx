@@ -54,6 +54,13 @@ export default function HomeScreen() {
   const project = useAppStore((s) => s.project);
   const { width } = useScreenSize();
   const startSession = useAppStore((s) => s.startSession);
+  // 오늘 할 날을 홈에서 바로 바꾼다(12/24 테스터: "무조건 푸시데이부터 시작해야 함? 풀 하고 싶은데" — 운동 탭 위쪽 번호를 못 찾았다)
+  const [pick, setPick] = useState<number | null>(null);
+  const [choosing, setChoosing] = useState(false);
+  const logCount = useAppStore((s) => s.logs.length);
+  const planDays = useAppStore((s) => s.plan?.days.length ?? 0);
+  // 운동을 끝냈거나 플랜이 바뀌면 고른 날을 잊는다 — 다음 차례부터 다시
+  useEffect(() => { setPick(null); setChoosing(false); }, [logCount, planDays]);
   const hydrating = useAuthStore((s) => s.hydrating);
   const uid = useAuthStore((s) => s.user?.uid);
 
@@ -104,8 +111,17 @@ export default function HomeScreen() {
     );
   }
 
-  const dayIdx = nextDayIdx(logs, plan);
+  const nextIdx = nextDayIdx(logs, plan);
+  const dayPicked = pick !== null && pick !== nextIdx && (plan.days[pick]?.ids.length ?? 0) > 0;
+  const dayIdx = dayPicked ? (pick as number) : nextIdx;
   const day = plan.days[dayIdx];
+  const dayChip = (d: { name: string; ids: string[] }, i: number, fill: boolean) => (d.ids.length ? (
+    <PressableScale key={`${d.name}-${i}`} haptic="select" style={[s.dayChip, fill && s.dayChipFill, i === dayIdx && s.dayChipOn]} onPress={() => setPick(i)}
+      accessibilityRole="button" accessibilityState={{ selected: i === dayIdx }} accessibilityLabel={t('{v}일차, {name}', { v: i + 1, name: d.name })}>
+      <Text noTr style={[s.dayChipNum, i === dayIdx && s.dayChipOnTxt]} maxFontSizeMultiplier={1.2}>{String(i + 1)}</Text>
+      <Text style={[s.dayChipTxt, fill && s.dayChipTxtFill, i === dayIdx && s.dayChipOnTxt]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} maxFontSizeMultiplier={1.2}>{d.name}</Text>
+    </PressableScale>
+  ) : null);
   const streak = weekStreak(logs);
   const streakDays = currentStreakDays(logs);
   const weekSets = totalSets(logs, { weekOnly: true });
@@ -148,7 +164,7 @@ export default function HomeScreen() {
   const guide = picked?.guide;
   const dateLine = fmtDate(new Date(), { month: 'long', day: 'numeric' });
   // 감량 방식이면 유산소 한 줄(2026-12-05) — 체크 칸 수(2)는 그대로, 보러 가는 줄
-  const cRec = cardioRec(profile);
+  const cRec = cardioRec(profile, project);
   const cardioToday = logs.filter((l) => l.date === todayStr && l.dayIdx === CARDIO_DAY_IDX)
     .reduce((a, l) => a + l.durationSec, 0);
 
@@ -174,7 +190,6 @@ export default function HomeScreen() {
         <HomeHero avatarW={Math.round(Math.min(168, (Math.min(width, 480) - 40) * 0.44))} />
         <RemeasureNote />
         <WaitlistNote />
-        <TesterCard />
         <InviteCard />
 
         {logs.length === 0 ? <FirstWorkoutTip /> : null}
@@ -198,9 +213,9 @@ export default function HomeScreen() {
               </PressableScale>
               <View style={s.mainTxt}>
                 {/* 끝낸 날은 '오늘 한 운동'을 보여 준다 — 예전엔 다음 날 루틴 이름 아래에 '오늘 3세트 완료'가 붙어 무엇을 끝냈는지 헷갈렸다 */}
-                <Text style={s.mainName} numberOfLines={1}>{workoutDone && doneName ? doneName : day.name}</Text>
+                <Text style={s.mainName} numberOfLines={1}>{workoutDone && doneName && !dayPicked ? doneName : day.name}</Text>
                 <Text style={s.mainSub} numberOfLines={2}>
-                  {workoutDone ? t('오늘 {todaySets}세트 완료', { todaySets }) : t('{length}종목 {daySets}세트 · 약 {dayMin}분', { length: day.ids.length, daySets, dayMin })}
+                  {workoutDone && !dayPicked ? t('오늘 {todaySets}세트 완료', { todaySets }) : t('{length}종목 {daySets}세트 · 약 {dayMin}분', { length: day.ids.length, daySets, dayMin })}
                 </Text>
               </View>
               <PressableScale
@@ -212,9 +227,32 @@ export default function HomeScreen() {
                 <Text style={[s.goTxt, workoutDone && s.goDoneTxt]}>{workoutDone ? '다음 운동' : '시작'}</Text>
               </PressableScale>
             </View>
-            <Text style={s.focus} numberOfLines={1}>
-              {workoutDone ? t('다음 차례 · {name} · {focus}', { name: day.name, focus: day.focus }) : t('{v}일차 / {length}일 · {focus}', { v: dayIdx + 1, length: plan.days.length, focus: day.focus })}
-            </Text>
+            <View style={s.focusRow}>
+              <Text style={s.focus} numberOfLines={1}>
+                {workoutDone && !dayPicked ? t('다음 차례 · {name} · {focus}', { name: day.name, focus: day.focus }) : t('{v}일차 / {length}일 · {focus}', { v: dayIdx + 1, length: plan.days.length, focus: day.focus })}
+              </Text>
+              {plan.days.length > 1 ? (
+                <PressableScale haptic="select" style={s.otherDay} hitSlop={6} onPress={() => setChoosing((v) => !v)}
+                  accessibilityRole="button" accessibilityState={{ expanded: choosing }} accessibilityLabel={t('다른 날 하기')}>
+                  <Text style={s.otherDayTxt} numberOfLines={1} maxFontSizeMultiplier={1.2}>다른 날 하기</Text>
+                  <Ionicons name={choosing ? 'chevron-up' : 'chevron-down'} size={13} color={colors.ink} />
+                </PressableScale>
+              ) : null}
+            </View>
+            {choosing ? (
+              <>
+                {/* 날 고르기 — 누르면 위 카드(이름 · 종목 수 · 시작)가 그 날로 바뀐다.
+                    4일 이하는 한 줄에 나눠 담고(오른쪽 칩이 잘려 보이지 않게), 5일부터는 가로로 넘긴다 */}
+                {plan.days.length <= 4 ? (
+                  <View style={s.dayChipsRow}>{plan.days.map((d, i) => dayChip(d, i, true))}</View>
+                ) : (
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.dayChips} keyboardShouldPersistTaps="handled">
+                    {plan.days.map((d, i) => dayChip(d, i, false))}
+                  </ScrollView>
+                )}
+                <Text style={s.dayHint}>고른 날을 하면 다음 차례는 그다음 날로 이어져요</Text>
+              </>
+            ) : null}
           </View>
 
           {/* 체크되는 일(운동 · 체중)을 먼저, 식단은 체크가 아니라 보러 가는 줄이라 아이콘으로 구분한다 — '2 / 2 완료'인데 빈 동그라미가 남던 문제 */}
@@ -233,6 +271,10 @@ export default function HomeScreen() {
             sub={stats ? t('하루 {n}kcal · 단백질 {protein}g', { n: stats.kcal.toLocaleString(), protein: stats.protein }) : '끼니별 식단 보기'} />
         </GuideBox>
 
+        {/* 테스터 카드는 '오늘 할 일' 아래 — 위에 있으면 360dp 폰에서 '시작' 버튼이 탭 바 뒤로 밀린다(12/24 에뮬레이터).
+            의견 보내기는 위 머리줄의 '의견' 버튼으로도 늘 열린다 */}
+        <TesterCard />
+
         {/* 이번 주 — 탭하면 운동 기록으로 */}
         <PressableScale scaleTo={PRESS_SCALE.card}
           style={s.card}
@@ -243,7 +285,7 @@ export default function HomeScreen() {
           <View style={s.weekRow}>
             <View style={s.weekBox}>
               <Text style={s.weekK}>이번 주</Text>
-              <Text style={s.weekV}>{t('{weekDone} / {weekGoal}일', { weekDone, weekGoal })}</Text>
+              <Text style={s.weekV} numberOfLines={1} maxFontSizeMultiplier={1.3}>{t('{weekDone} / {weekGoal}일', { weekDone, weekGoal })}</Text>
             </View>
             <View style={s.streakRow}>
               {DOW.map((d, i) => (
@@ -411,7 +453,21 @@ const s = themed(() => StyleSheet.create({
   goTxt: { fontSize: 15, fontWeight: '700', color: colors.onRed },
   goDone: { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.line2 },
   goDoneTxt: { color: colors.ink },
-  focus: { fontSize: 12, color: colors.mid, marginTop: 11, paddingTop: 9, borderTopWidth: 1, borderTopColor: colors.line },
+  // 몇 일차 · 부위 줄 + '다른 날 하기' — 버튼은 글자로 써 둔다(아이콘만 있으면 못 찾는다)
+  focusRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10, paddingTop: 6, minHeight: 44, borderTopWidth: 1, borderTopColor: colors.line },
+  focus: { flex: 1, minWidth: 0, fontSize: 12, color: colors.mid },
+  otherDay: { flexDirection: 'row', alignItems: 'center', gap: 3, height: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: colors.line2 },
+  otherDayTxt: { fontSize: 12, fontWeight: '700', color: colors.ink },
+  dayChips: { gap: 6, paddingTop: 6, paddingRight: 4 },
+  dayChipsRow: { flexDirection: 'row', gap: 6, paddingTop: 6 },
+  dayChipFill: { flex: 1, minWidth: 0, paddingHorizontal: 6, justifyContent: 'center' },
+  dayChipTxtFill: { flexShrink: 1 },
+  dayChip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 44, paddingHorizontal: 12, borderRadius: 14, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line },
+  dayChipOn: { backgroundColor: colors.panel3, borderColor: colors.ink, borderWidth: 1.5 },
+  dayChipNum: { fontFamily: FONT.num, fontSize: 16, lineHeight: 18, color: colors.muted },
+  dayChipTxt: { fontSize: 13, fontWeight: '600', color: colors.muted },
+  dayChipOnTxt: { color: colors.ink },
+  dayHint: { fontSize: 11, color: colors.muted, marginTop: 8 },
   todayRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 54, paddingLeft: 4, paddingRight: 2 },
   tick: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: colors.line2, alignItems: 'center', justifyContent: 'center' },
   tickOn: { backgroundColor: colors.ink, borderColor: colors.ink },
@@ -426,7 +482,7 @@ const s = themed(() => StyleSheet.create({
   },
   sectionLabel: { fontSize: 12, fontWeight: '700', color: colors.muted, marginBottom: 8 },
   weekRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  weekBox: { width: 62 },
+  weekBox: { minWidth: 62 },
   weekK: { fontSize: 12, fontWeight: '600', color: colors.muted },
   weekV: { fontFamily: FONT.num, fontSize: 20, color: colors.ink, marginTop: 1 },
   weekNote: { fontSize: 12, color: colors.mid, marginTop: 10 },
