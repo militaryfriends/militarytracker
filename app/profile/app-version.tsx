@@ -62,7 +62,7 @@ export default function AppVersionScreen() {
     const lines = [
       next.ios ? `iPhone: ${next.ios} 보다 낮은 앱에 알림` : 'iPhone: 알림 없음',
       next.android ? `Android: ${next.android} 보다 낮은 앱에 알림` : 'Android: 알림 없음',
-      next.force ? '꼭 업데이트 — 창을 닫을 수 없어요' : '닫을 수 있는 알림(다음에 켜면 다시 떠요)',
+      next.force ? '꼭 업데이트 — 창을 닫을 수 없어요' : '닫을 수 있는 알림(나중에를 누르면 7일 뒤 다시 떠요)',
     ];
     showAlert('업데이트 알림 저장', `${lines.join('\n')}\n\n스토어에 그 버전이 이미 공개됐나요? 공개 전에 저장하면 스토어에 업데이트가 없어 헷갈려요.`, [
       { text: '취소', style: 'cancel' },
