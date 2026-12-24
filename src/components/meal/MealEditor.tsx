@@ -159,7 +159,7 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete }: {
                         keyboardType={isMass(it.u) ? 'number-pad' : 'decimal-pad'}
                         selectTextOnFocus
                         maxLength={isMass(it.u) ? 4 : 5}
-                        style={s.qtyIn}
+                        style={[s.qtyIn, !isMass(it.u) && s.qtyInShort]}
                         accessibilityLabel={t('양')}
                       />
                       <Text style={s.kcalUnit}>{tr(it.u)}</Text>
@@ -267,14 +267,17 @@ const s = themed(() => StyleSheet.create({
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   name: { flex: 1, fontSize: 15, fontWeight: '700', color: colors.ink, paddingVertical: 4 },
   rowBottom: { flexDirection: 'row', alignItems: 'center', marginTop: 8 },
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   stepBtn: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line },
   // 양 — 직접 적는 칸(12/24). 320 폭에서도 ± 와 칼로리 칸이 한 줄에 들어가게 좁게
-  qtyBox: { minWidth: 62, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2, borderWidth: 1, borderColor: colors.line2, borderRadius: 12, paddingHorizontal: 8, minHeight: 36, backgroundColor: colors.panel2 },
-  qtyIn: { minWidth: 28, fontSize: 14, fontWeight: '700', color: colors.ink, textAlign: 'right', paddingVertical: 4, paddingHorizontal: 0 },
+  // 칸 너비는 고정한다 — 입력 칸은 너비를 안 주면 웹에서 170px 로 벌어져 + 버튼과 칼로리 칸을 화면 밖으로 밀었다
+  qtyBox: { minWidth: 60, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2, borderWidth: 1, borderColor: colors.line2, borderRadius: 12, paddingHorizontal: 6, minHeight: 36, backgroundColor: colors.panel2 },
+  qtyIn: { width: 38, fontSize: 14, fontWeight: '700', color: colors.ink, textAlign: 'right', paddingVertical: 4, paddingHorizontal: 0 },
+  // 개 · 인분 · 공기처럼 단위 글자가 긴 것은 숫자가 짧다('1.5')
+  qtyInShort: { width: 28 },
   pRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8, marginTop: 6 },
   pLabel: { fontSize: 12, color: colors.muted },
-  kcalBox: { width: 112, flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderColor: colors.line2, borderRadius: 12, paddingHorizontal: 10, minHeight: 36, backgroundColor: colors.panel2 },
+  kcalBox: { width: 112, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderColor: colors.line2, borderRadius: 12, paddingHorizontal: 10, minHeight: 36, backgroundColor: colors.panel2 },
   kcalIn: { flex: 1, minWidth: 0, fontSize: 15, fontWeight: '700', color: colors.ink, textAlign: 'right', paddingVertical: 4 },
   kcalUnit: { fontSize: 12, color: colors.muted },
   sub: { fontSize: 11.5, color: colors.muted, marginTop: 6, lineHeight: 16 },
