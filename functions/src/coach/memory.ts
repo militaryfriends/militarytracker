@@ -116,6 +116,20 @@ export function mergeNotes(
  * 메모에 아픈 곳 · 수술 · 못 하는 동작이 있나 — 있으면 운동 답에 <injury> 를 붙인다(12/15 평가: 메모의 "어깨가 아파 머리 위로
  * 미는 동작을 못 함" 이 있는데 오버헤드 프레스를 "이번 주 뒷부분에" 권했다). 회원이 나았다고 하면 모델이 forget 한다.
  */
+/** 아픈 곳 · 수술 메모인가 — 먹는 이야기(먹으면 배가 아프다 · 알레르기)는 아니다 */
+const painNote = (t: string): boolean =>
+  (mentionsInjury(t) || /수술|부상|재활|통증/.test(t)) && !/먹|마시|음식|알레르기|유당|소화|탈이/.test(t);
+
+/**
+ * 이번 질문에 넘길 메모. 음식 질문에는 아픈 곳 메모를 주지 않는다 — 12/24 대표 폰: "감튀는?" 에 "무릎 아픈 것도 있으니
+ * 튀김 대신 단백질" 이라고 엮었다. 질문이 아픈 곳을 말하면("무릎 아픈데 뭐 먹어?") 그대로 준다.
+ * forget 번호는 여기서 돌려준 목록 기준이라, 부르는 쪽은 이 결과를 memoryText · saveMemory 에 같이 넘긴다.
+ */
+export function notesFor(intent: string, question: string, shown: Note[]): Note[] {
+  if (intent !== 'diet' || mentionsInjury(question) || /아프|아픈|아파|통증|부상|다쳤|다친|수술|재활/.test(question)) return shown;
+  return shown.filter((n) => !painNote(n.t));
+}
+
 export const memoryInjury = (shown: Note[]): boolean =>
   shown.some((n) => mentionsInjury(n.t) || /수술|부상|재활|통증|못\s?(함|해|한다)/.test(n.t));
 

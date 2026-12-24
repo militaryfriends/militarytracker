@@ -44,7 +44,7 @@ import {
 } from './coach/context';
 import { COACH_DEADLINE_MS, coachBudget, questionKey, reqIdOf } from './coach/request';
 import { pickFocus, statusFor, kstDate } from './coach/signals';
-import { memoryInjury, memoryText, shownNotes } from './coach/memory';
+import { memoryInjury, memoryText, shownNotes, notesFor } from './coach/memory';
 import { isFallbackReply, runCoach } from './coach/answer';
 import { knowFor, stepFor, warnFor } from './coach/know';
 import { systemFor, buildTurn, STOP, PROMPT_VERSION, STATIC_NUMBERS } from './coach/prompt';
@@ -790,7 +790,7 @@ export const aiCoach = onCall(
       ]);
       const { focus, win } = pickFocus(routed.intent, sig, said, Date.now(), question);
       // 코치 메모 — 앱 사용법 질문에는 주지 않는다(쓸 일이 없다)
-      const shown = routed.intent === 'app' ? [] : shownNotes(notes);
+      const shown = routed.intent === 'app' ? [] : notesFor(routed.intent, question, shownNotes(notes));
       const memory = memoryText(shown);
 
       // ③ 가변부는 마지막 user 턴 — 고정부(systemFor: 공통 + 질문 종류별 묶음)는 모두에게 같아 캐시된다.
