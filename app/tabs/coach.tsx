@@ -219,6 +219,17 @@ export default function CoachScreen() {
     ]);
   }
 
+  /** 머리줄 ⋯ — 말투 · 기억(12/14, 대화에서 말한 아픈 곳 · 시간 · 못 먹는 음식) · 대화 지우기 */
+  function openMenu() {
+    showAlert('코치 설정', undefined, [
+      { text: '코치 말투', onPress: () => router.push('/profile/coach-tone' as never) },
+      { text: '코치가 기억하는 것', onPress: () => router.push('/profile/coach-memory') },
+      // 답을 기다리는 중에는 숨긴다 — 그때 지우면 질문은 사라지고 늦게 온 답만 홀로 남았다
+      ...(chat.length && !chatBusy ? [{ text: '대화 지우기', style: 'destructive' as const, onPress: confirmClear }] : []),
+      { text: '닫기', style: 'cancel' },
+    ]);
+  }
+
   async function askNow(text: string, history: CoachMessage[], preset?: string, reqId?: string) {
     // 보낸 계정 — 답을 기다리는 사이 로그아웃 · 계정 삭제 · 계정 바꾸기가 되면 늦게 온 답을 버린다(다음 계정 대화에 남던 것, 12/21 코치 검수 S1-3)
     const askedBy = useAuthStore.getState().user?.uid;
@@ -329,23 +340,12 @@ export default function CoachScreen() {
               accessibilityLabel={t('AI 코치 활용법')}>
               <Text style={s.clearTxt}>활용법</Text>
             </PressableScale>
-            <PressableScale onPress={() => router.push('/profile/coach-tone' as never)} hitSlop={TOP_SLOP} accessibilityRole="button"
-              accessibilityLabel={t('코치 말투')}>
-              <Text style={s.clearTxt}>말투</Text>
-            </PressableScale>
-            {canCoach ? (<>
-            {/* 코치가 기억하는 것(12/14) — 대화에서 말한 아픈 곳 · 시간 · 못 먹는 음식 */}
-            <PressableScale onPress={() => router.push('/profile/coach-memory')} hitSlop={TOP_SLOP} accessibilityRole="button"
-              accessibilityLabel={t('코치가 기억하는 것')}>
-              <Text style={s.clearTxt}>기억</Text>
-            </PressableScale>
-            {/* 답을 기다리는 중에는 숨긴다 — 그때 지우면 질문은 사라지고 늦게 온 답만 홀로 남았다 */}
-            {chat.length && !chatBusy ? (
-              <PressableScale onPress={confirmClear} hitSlop={TOP_SLOP} accessibilityRole="button" accessibilityLabel={t('대화 지우기')}>
-                <Text style={s.clearTxt}>지우기</Text>
+            {/* 말투 · 기억 · 지우기는 ⋯ 하나로(12/25) — 되돌릴 수 없는 '지우기'가 '활용법' 옆에 같은 모양으로 있었다 */}
+            {canCoach ? (
+              <PressableScale onPress={openMenu} hitSlop={TOP_SLOP} accessibilityRole="button" accessibilityLabel={t('코치 설정')}>
+                <Ionicons name="ellipsis-horizontal" size={20} color={colors.mid} />
               </PressableScale>
             ) : null}
-            </>) : null}
           </View>
         )}
       />

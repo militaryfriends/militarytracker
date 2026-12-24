@@ -206,7 +206,8 @@ export default function MyScreen() {
         {/* 의견 · 오류 보내기는 홈 위 · 설정에 둔다(12/23) — 이 탭 위의 말풍선 버튼은 뺐다. 관리자 글자도 뺐다(아래 탭에 '관리자'가 있다) */}
         <PressableScale hitSlop={8} style={s.gear} onPress={() => router.push('/profile/settings')}
           accessibilityRole="button" accessibilityLabel={tx('설정')}>
-          <Ionicons name="settings-outline" size={22} color={colors.mid} />
+          <Ionicons name="settings-outline" size={20} color={colors.mid} />
+          <Text style={s.gearTxt}>설정</Text>
         </PressableScale>
       </View>
 
@@ -216,17 +217,16 @@ export default function MyScreen() {
         <RemeasureNote />
         <MyBodyCard onWeigh={goWeigh} />
 
-        {/* Summary */}
+        {/* 이번 주 숫자 — 한 세트라도 기록이 있을 때만. 월요일 아침마다 0 · 0kg · −100% 가 뜨던 줄(12/25 빼기 점검) */}
+        {weekSets > 0 ? (
         <View style={s.summaryRow}>
           <Summary value={`${weekSets}`} label="이번 주 세트" delta={lastSets || weekSets ? tx('지난주 {signed}', { signed: signed(weekSets - lastSets) }) : undefined} />
           <Summary value={fmtVolume(weekVolume)} label="주간 볼륨" delta={volPct != null ? tx('지난주 {signed}%', { signed: signed(volPct) }) : undefined} />
           {streakDays >= 2
             ? <Summary value={plural('{n}일', '{n} day', '{n} days', streakDays)} label="연속 기록" />
-            : weekDays > 0
-              ? <Summary value={plural('{n}일', '{n} day', '{n} days', weekDays)} label="이번 주 운동한 날" />
-              // 0일을 큰 숫자로 내세우지 않는다(U5, 12/21 7회차 B2)
-              : <Summary value={tx('시작 전')} label="이번 주 첫 운동" />}
+            : <Summary value={plural('{n}일', '{n} day', '{n} days', weekDays)} label="이번 주 운동한 날" />}
         </View>
+        ) : null}
 
         {/* 빠른 진입 */}
         <View style={s.menuRow}>
@@ -246,11 +246,11 @@ export default function MyScreen() {
           </PressableScale>
         </View>
 
-        {/* Volume chart */}
-        <Text style={s.sectionLabel}>주간 부위별 세트 수</Text>
-        <View style={s.card}>
-          {weekSets > 0 ? (
-            <>
+        {/* 부위별 세트 수 — 기록이 생기면 나온다(빈 상자 + 안내 문장을 뺐다, 12/25) */}
+        {weekSets > 0 ? (
+          <>
+            <Text style={s.sectionLabel}>주간 부위별 세트 수</Text>
+            <View style={s.card}>
               <View style={s.barsRow}>
                 {PART_ORDER.map((p) => {
                   const val = vol[p];
@@ -281,11 +281,9 @@ export default function MyScreen() {
               {avgDuration > 0 && (
                 <Text style={s.subMeta}>{tx('평균 운동 시간 {fmtDuration}', { fmtDuration: fmtDuration(avgDuration) })}</Text>
               )}
-            </>
-          ) : (
-            <Text style={s.emptyTxt}>이번 주 운동을 완료하면 부위별 볼륨이 집계됩니다.</Text>
-          )}
-        </View>
+            </View>
+          </>
+        ) : null}
 
         {/* Weight */}
         <Text style={s.sectionLabel} onLayout={(e) => { weightY.current = e.nativeEvent.layout.y; }}>체중 기록</Text>
@@ -364,14 +362,6 @@ export default function MyScreen() {
             <Text style={s.subChev}>›</Text>
           </PressableScale>
         ) : null}
-        <PressableScale scaleTo={PRESS_SCALE.card} style={[s.subRow, pro && s.gapTop]} onPress={() => router.push('/profile/settings')}
-          accessibilityRole="button" accessibilityLabel={tx('설정 — 구독, 알림, 화면, 계정')}>
-          <View style={{ flex: 1 }}>
-            <Text style={s.subTitle}>설정</Text>
-            <Text style={s.subSub}>{tx('{v}알림 · 화면 · AI 데이터 · 계정', { v: pro ? '구독 · ' : '' })}</Text>
-          </View>
-          <Text style={s.subChev}>›</Text>
-        </PressableScale>
 
         <Text style={s.notice}>통증·부상·질환 관련 판단은 의료 전문가와 상의하세요.</Text>
         <SourcesLink style={{ alignSelf: 'center', marginTop: -8, marginBottom: 12 }} />
@@ -406,7 +396,9 @@ const s = themed(() => StyleSheet.create({
   title: { fontSize: 24, fontWeight: '800', color: colors.ink, letterSpacing: -0.5 },
   meta: { fontSize: 10, color: colors.muted, letterSpacing: 1 },
   fb: { minHeight: 44, minWidth: 40, alignItems: 'center', justifyContent: 'center', marginLeft: 'auto' },
-  gear: { minHeight: 44, minWidth: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8, marginLeft: 'auto' },
+  // 오늘 탭 '의견' 버튼과 같은 모양 — 톱니만으로는 못 찾을 수 있어 글자를 붙이고, 맨 아래 설정 카드는 뺐다(12/25)
+  gear: { minHeight: 40, paddingHorizontal: 10, borderRadius: 20, borderWidth: 1, borderColor: colors.line2, flexDirection: 'row', alignItems: 'center', gap: 5, marginLeft: 'auto' },
+  gearTxt: { fontSize: 12.5, fontWeight: '700', color: colors.mid },
   scroll: { flex: 1 },
   scrollInner: { paddingHorizontal: 16, paddingBottom: 132 },
 

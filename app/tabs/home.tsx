@@ -15,7 +15,7 @@ import { Text } from '../../src/components/Text';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { ThemeToggle, colors, themed, useThemeMode } from '../../src/theme';
+import { colors, themed, useThemeMode } from '../../src/theme';
 import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { GUIDES, secLabel } from '../../src/data/guides';
@@ -133,19 +133,11 @@ export default function HomeScreen() {
   const todaySets = logs.filter((l) => l.date === todayStr).reduce((a, l) => a + l.totalSets, 0);
 
   const lastLog = logs[0];
-  const comment = lastLog && lastLog.totalSets > 0
-    // '최근'이 언제인지 날짜를 붙인다 — 바로 위 이번 주 0세트와 어긋나 보이지 않게(검수 5)
-    // 오늘 이미 운동했으면 '오늘은 ○○ 차례'라고 또 시키지 않는다 — 방금 끝냈는데 다음 날 루틴을 오늘 하라고 읽혔다(11/27 화면 점검)
-    ? lastLog.date === todayStr
-      ? t('오늘 {dayName}에서 {totalSets}세트를 했어요. 다음은 {name} 차례예요.', { dayName: lastLog.dayName, totalSets: lastLog.totalSets, name: day.name })
-      : t('{n}/{n2} {dayName}에서 {totalSets}세트를 했어요. 오늘은 {name} 차례예요.', { n: Number(lastLog.date.slice(5, 7)), n2: Number(lastLog.date.slice(8, 10)), dayName: lastLog.dayName, totalSets: lastLog.totalSets, name: day.name })
-    : (() => {
-      const first = day.ids.map((id) => exById(id)).find(Boolean);
-      const rx = first ? prescription(first, (profile?.level ?? 2) as 1 | 2 | 3) : null;
-      return rx
-        ? t('오늘은 {name}입니다. 첫 종목 {n}{eun} {rxText} — 세트마다 {rir}회쯤 여유가 남는 무게로 시작하세요.', { name: day.name, n: first!.n, eun: eunNeunOf(first!.n), rxText: rxText(rx), rir: rx.rir })
-        : t('오늘은 {name}입니다.', { name: day.name });
-    })();
+  const firstEx = lastLog ? null : day.ids.map((id) => exById(id)).find(Boolean);
+  const firstRx = firstEx ? prescription(firstEx, (profile?.level ?? 2) as 1 | 2 | 3) : null;
+  const firstTip = firstEx && firstRx
+    ? t('첫 종목 {n}{eun} {rxText} — 세트마다 {rir}회쯤 여유가 남는 무게로 시작하세요.', { n: firstEx.n, eun: eunNeunOf(firstEx.n), rxText: rxText(firstRx), rir: firstRx.rir })
+    : null;
 
   // 오늘 할 일 — 운동 한 줄 + 식단 · 체중 (한 일은 흰 체크, 지금 할 것 하나만 빨강)
   const lv = (profile?.level ?? 2) as 1 | 2 | 3;
@@ -183,7 +175,6 @@ export default function HomeScreen() {
           <Ionicons name="chatbubble-ellipses-outline" size={20} color={colors.mid} />
           <Text style={s.fbTxt}>의견</Text>
         </PressableScale>
-        <ThemeToggle />
       </View>
 
       <ScrollView ref={scrollRef} style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false}>
@@ -298,11 +289,14 @@ export default function HomeScreen() {
           <Text style={s.weekNote}>{t('{weekSets}세트{v}{v2} · 기록 보기 ›', { weekSets, v: streakDays > 1 ? t(' · {streakDays}일 연속', { streakDays }) : '', v2: weekDone >= weekGoal ? ' · 이번 주 목표 달성' : '' })}</Text>
         </PressableScale>
 
-        {/* 오늘의 팁 — 유료 'AI 코치' 와 이름을 겹치지 않는다 */}
-        <View style={s.card}>
-          <Text style={s.sectionLabel}>오늘의 팁</Text>
-          <Text style={s.commentTxt}>{comment}</Text>
-        </View>
+        {/* 첫 운동 전에만 — 첫 종목을 얼마로 시작할지. 기록이 생기면 위 제목 · 운동 카드가 이미 하는 말이라 없앴다(12/25 빼기 점검).
+            이름은 유료 'AI 코치' 와 겹치지 않게 '오늘의 팁' */}
+        {firstTip ? (
+          <View style={s.card}>
+            <Text style={s.sectionLabel}>오늘의 팁</Text>
+            <Text style={s.commentTxt}>{firstTip}</Text>
+          </View>
+        ) : null}
 
         {/* 오늘의 가이드 — 게시한 VO 운동 꿀팁 릴스 한 편, 오늘 부위에 맞춰 날마다 바뀐다(11/28 라이브러리 자리를 바꿈).
             부위별 운동 정리(옛 라이브러리)는 운동 탭 아래로 옮겼다 */}
@@ -408,7 +402,7 @@ function TodayRow({ done = false, icon, title, sub, onPress }: {
 
 const s = themed(() => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  fbBtn: { minHeight: 40, paddingHorizontal: 10, borderRadius: 20, borderWidth: 1, borderColor: colors.line2, flexDirection: 'row', alignItems: 'center', gap: 5, marginRight: 8 },
+  fbBtn: { minHeight: 40, paddingHorizontal: 10, borderRadius: 20, borderWidth: 1, borderColor: colors.line2, flexDirection: 'row', alignItems: 'center', gap: 5 },
   fbTxt: { fontSize: 12.5, fontWeight: '700', color: colors.mid },
   topbar: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
