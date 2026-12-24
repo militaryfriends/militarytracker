@@ -18,7 +18,8 @@ import { useRouter } from 'expo-router';
 import { ThemeToggle, colors, themed, useThemeMode } from '../../src/theme';
 import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
-import { GUIDES, secLabel } from '../../src/data/guides';
+import { secLabel } from '../../src/data/guides';
+import { useGuides } from '../../src/stores/guideFeedStore';
 import { pickGuide } from '../../src/utils/guidePick';
 import { GuideCard } from '../../src/components/GuideCard';
 import { CARDIO_DAY_IDX } from '../../src/data/cardio';
@@ -63,6 +64,7 @@ export default function HomeScreen() {
   useEffect(() => { setPick(null); setChoosing(false); }, [logCount, planDays]);
   const hydrating = useAuthStore((s) => s.hydrating);
   const uid = useAuthStore((s) => s.user?.uid);
+  const guides = useGuides();
 
   // 오프라인에서 저장하고 앱을 꺼 기기에만 남은 체중을 다시 올린다(12/21 검수 system S1 체중) — 앱을 켜면 처음 보는 탭이 홈이다
   const hasLocalWeight = weights.some((w) => w.id?.startsWith('local-'));
@@ -160,7 +162,7 @@ export default function HomeScreen() {
   const doneCount = (workoutDone ? 1 : 0) + (weighed ? 1 : 0);
   const stats = calcBodyStats(profile, weights, project);
   const weekday = fmtDate(new Date(), { weekday: 'long' });
-  const picked = pickGuide(GUIDES, `${day.name} ${day.focus}`);
+  const picked = pickGuide(guides, `${day.name} ${day.focus}`);
   const guide = picked?.guide;
   const dateLine = fmtDate(new Date(), { month: 'long', day: 'numeric' });
   // 감량 방식이면 유산소 한 줄(2026-12-05) — 체크 칸 수(2)는 그대로, 보러 가는 줄
@@ -316,7 +318,9 @@ export default function HomeScreen() {
               </PressableScale>
             </View>
             <GuideCard guide={guide} onPress={() => openGuide(guide)}
-              kicker={picked?.part ? t('{part} 날 추천 · {secLabel}', { part: picked.part, secLabel: secLabel(guide.sec) }) : undefined} />
+              kicker={!picked?.part ? undefined
+                : guide.sec ? t('{part} 날 추천 · {secLabel}', { part: picked.part, secLabel: secLabel(guide.sec) })
+                  : t('{part} 날 추천', { part: picked.part })} />
           </>
         ) : null}
       </ScrollView>

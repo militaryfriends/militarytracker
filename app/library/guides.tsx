@@ -1,5 +1,5 @@
 /**
- * 가이드 전체 — 오늘 탭 '오늘의 가이드 › 전체 보기'. 게시한 VO 운동 꿀팁 릴스(src/data/guides.ts).
+ * 가이드 전체 — 오늘 탭 '오늘의 가이드 › 전체 보기'. 게시한 VO 운동 꿀팁 릴스, 최신 먼저(src/stores/guideFeedStore.ts).
  */
 import { Image, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -9,7 +9,8 @@ import { Screen, TopBar, Body, EmptyState, useSafeBack } from '../../src/compone
 import { PressableScale, PRESS_SCALE } from '../../src/ui';
 import { useScreenSize } from '../../src/ui/screenSize';
 import { guideGrid } from '../../src/utils/screenFit';
-import { GUIDES, secLabel } from '../../src/data/guides';
+import { secLabel } from '../../src/data/guides';
+import { useGuides } from '../../src/stores/guideFeedStore';
 import { openGuide } from '../../src/utils/openGuide';
 import { t } from '../../src/i18n';
 
@@ -17,25 +18,26 @@ export default function GuidesScreen() {
   useThemeMode();
   const router = useRouter();
   const goBack = useSafeBack();
+  const guides = useGuides();
   // 칸 수 · 칸 폭은 화면 폭에 맞춘다 — 좁은 폰에서 한 줄에 하나씩 떨어지고, 폴드 펼침에서 2편이 화면을 다 채우던 것(12/24, screenFit.ts)
   const { width } = useScreenSize();
   const grid = guideGrid(width);
   const cell = { flexBasis: `${grid.basis}%`, flexGrow: 1, maxWidth: `${grid.max}%` } as const;
   return (
     <Screen>
-      <TopBar title="가이드 전체" meta={t('{length}편', { length: GUIDES.length })} onBack={goBack} />
+      <TopBar title="가이드 전체" meta={t('{length}편', { length: guides.length })} onBack={goBack} />
       <Body>
-        {GUIDES.length === 0 ? <EmptyState text="영상을 준비하고 있어요." /> : null}
+        {guides.length === 0 ? <EmptyState text="영상을 준비하고 있어요." /> : null}
         <View style={s.grid}>
-          {GUIDES.map((g) => (
+          {guides.map((g) => (
             <PressableScale key={g.id} scaleTo={PRESS_SCALE.card} style={cell}
               onPress={() => openGuide(g)} accessibilityRole="link"
-              accessibilityLabel={t('{title}, {secLabel} 영상', { title: g.title, secLabel: secLabel(g.sec) })}>
+              accessibilityLabel={g.sec ? t('{title}, {secLabel} 영상', { title: g.title, secLabel: secLabel(g.sec) }) : g.title}>
               <View style={s.poster}>
                 <Image source={g.poster} style={s.posterImg} resizeMode="cover" accessibilityIgnoresInvertColors />
               </View>
-              <Text style={s.title} numberOfLines={2}>{g.title}</Text>
-              <Text style={s.meta}>{secLabel(g.sec)}</Text>
+              <Text style={s.title} numberOfLines={3}>{g.title}</Text>
+              {g.sec ? <Text style={s.meta}>{secLabel(g.sec)}</Text> : null}
             </PressableScale>
           ))}
         </View>

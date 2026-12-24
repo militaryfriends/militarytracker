@@ -10,6 +10,7 @@ import { startSession, signedOut, endSession, resumeSession } from '../src/servi
 import { useAuthStore } from '../src/stores/authStore';
 import { useAppStore } from '../src/stores/appStore';
 import { useMediaStore } from '../src/stores/mediaStore';
+import { useGuideFeedStore } from '../src/stores/guideFeedStore';
 import { ThemeProvider, colors, restoreThemePref, useThemeMode } from '../src/theme';
 import { onNotificationTap, restoreNudgePrefs } from '../src/services/reminders';
 import { restoreHealth } from '../src/services/health';
@@ -123,9 +124,10 @@ export default function RootLayout() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lang]);
 
-  // ─── 운동 영상 매니페스트 — 로그인과 무관하게 매 실행 갱신 ───────────────
+  // ─── 운동 영상 매니페스트 · 오늘의 가이드 목록 — 로그인과 무관하게 매 실행 갱신 ───
   useEffect(() => {
     useMediaStore.getState().refresh();
+    useGuideFeedStore.getState().refresh();
   }, []);
 
   // ─── 인증 + 사용자 데이터 (src/services/session.ts) ───────────────────────
@@ -149,10 +151,12 @@ export default function RootLayout() {
     };
   }, []);
 
-  // ─── 포그라운드 복귀 — 대기 기록 재시도 · 끊긴 구독 복구 · 30분 넘었으면 새 기록 확인 ───
+  // ─── 포그라운드 복귀 — 대기 기록 재시도 · 끊긴 구독 복구 · 30분 넘었으면 새 기록 확인 · 새 가이드 확인 ───
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') resumeSession();
+      if (state !== 'active') return;
+      resumeSession();
+      useGuideFeedStore.getState().refresh();
     });
     return () => sub.remove();
   }, []);

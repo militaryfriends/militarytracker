@@ -36,6 +36,15 @@ test('오늘의 가이드: 맞는 편이 1편뿐이면 매일 같은 영상이 �
   assert.ok(ids.size >= 3, [...ids].join(','));
 });
 
+test('오늘의 가이드: 새로 올린 편은 하루 동안 먼저 — 부위가 맞으면 머리글도, 하루가 지나면 원래대로 돌린다', () => {
+  const at = '2026-12-24T09:00:00.000Z';
+  const list = [{ id: 'new', tags: ['가슴'], at }, ...L.map((g) => ({ ...g, at: '2026-11-28' }))];
+  const t = (h: number) => new Date(Date.parse(at) + h * 3600_000);
+  assert.deepEqual(pickGuide(list, '레그데이 스쿼트', t(0.2)), { guide: list[0], part: undefined });
+  assert.deepEqual(pickGuide(list, '푸시데이 벤치', t(23)), { guide: list[0], part: '가슴' });
+  assert.notEqual(pickGuide(list, '레그데이 스쿼트', t(25))?.guide.id, 'new');
+});
+
 test('오늘의 가이드: 같은 날은 같은 편, 다음 날은 바뀐다, 맞는 부위가 없으면 part 없음', () => {
   const a = pickGuide(L, '스트레칭', new Date(2026, 10, 28, 8));
   const b = pickGuide(L, '스트레칭', new Date(2026, 10, 28, 23));

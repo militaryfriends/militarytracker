@@ -543,6 +543,17 @@ npm run media:r2 -- check              # R2 키 · 공개 주소 · CORS 확인
 - R2 키는 `media/r2.env`(gitignored)에만 — 앱 코드 · `EXPO_PUBLIC_*` 에 넣지 않는다. 앱은 공개 주소(`MEDIA_BASE`)로 읽기만 한다.
 - 버킷 CORS(`media/r2-cors.json`)가 없으면 웹이 매니페스트를 못 읽는다. 버킷을 새로 만들면 재적용.
 
+## 오늘의 가이드 — 인스타 자동 연동 (2026-12-24, 기본 꺼짐)
+
+대표가 릴스를 올리면 사람 손 없이 앱에 뜬다. 서버 `guideSync`(10분마다)가 @militaryfriends_official 의 최근 게시물을 읽어
+**캡션에 `#밀터프가이드` 가 있는 릴스만** 공개 버킷 `military-tracker-96bdd` 의 `exercise/guide/`(`feed.json` · `{릴스 코드}.jpg`)에 쓰고, 앱은 그 파일을 읽어 묶인 10편과 합친다(최신 먼저).
+
+- 서버: 규칙 `functions/src/guideFeed.ts`(순수) · 실행 `guideSync.ts`. 앱: 합치기 `src/utils/guideFeed.ts`(순수) · 저장 `src/stores/guideFeedStore.ts`. 화면은 `GUIDES` 말고 `useGuides()` 를 쓴다.
+- 제목 = 캡션 첫 줄, 한 줄 = 둘째 줄, 부위 = 해시태그(`#가슴운동` → 가슴, 없으면 상식). 게시물을 지우거나 해시태그를 떼면 다음 번에 빠진다. 새 편은 올린 지 하루 동안 홈 카드에 먼저 뜬다.
+- **켜는 순서**: ① 대표가 `firebase functions:secrets:set IG_GRAPH_TOKEN` ② `guideSync.ts` 의 `ON = true` ③ 함수 배포. 비밀값 없이 ON 을 켜서 배포하면 이 함수만이 아니라 함수 배포 전체가 멈춘다.
+- 토큰은 '만료 없음'으로 만든다(갱신 코드 없음). 마지막 실행 결과는 Firestore `serverConfig/guideSync` — 토큰이 죽으면 `error` 에 남고 앱 목록은 마지막 상태로 멈춘다.
+- 이 버킷은 '옛 GCS 버킷'이다. 목록 · 표지가 여기 있으니 지우지 않는다(R2 키는 서버에 없다).
+
 ## 안드로이드 릴리스 빌드와 R8 (2026-11-15 — 3D 로 앱이 죽던 원인)
 
 - SDK 58 템플릿(expo 58.0.2x)은 **릴리스 빌드에서 R8(코드 줄이기 · 이름 바꾸기)이 기본으로 켜진다**(`android.enableMinifyInReleaseBuilds=true`).

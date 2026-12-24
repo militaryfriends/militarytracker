@@ -3,12 +3,18 @@
  *  · 오늘 운동(plan day 의 이름 + focus)에서 부위를 읽는다. focus 는 "벤치 · 인클라인 · 플라이" 같은 종목 이름일 때가 많아서
  *    종목 · 요일 이름 낱말을 부위로 옮기는 표(PART_WORDS)를 쓴다.
  *  · 맞는 편이 2편 이상이면 그중에서 돌린다. 1편뿐이면 이틀에 한 번만 그 편, 나머지 날은 전체에서(매번 같은 영상 방지).
- *  · 같은 날에는 언제 열어도 같은 편이다(날짜로 정한다).
+ *  · 새로 올린 편은 하루 동안 부위와 상관없이 먼저다(2026-12-24 대표 "내가 업로드하면 바로 바로") —
+ *    돌려 보기만 하면 방금 올린 릴스가 며칠 뒤에야 홈에 뜬다.
+ *  · 그 밖에는 같은 날 언제 열어도 같은 편이다(날짜로 정한다).
  */
 export interface Pickable {
   id: string;
   tags: readonly string[];
+  /** 올린 시각 */
+  at?: string;
 }
+
+const FRESH_MS = 24 * 3600_000;
 
 /** 낱말(일부만 들어 있어도) → 부위. 위에서부터 본다 */
 const PART_WORDS: readonly [RegExp, readonly string[]][] = [
@@ -42,12 +48,15 @@ export interface Picked<T> {
   part?: string;
 }
 
+/** list 는 최신 먼저 */
 export function pickGuide<T extends Pickable>(list: readonly T[], today: string | undefined, date: Date = new Date()): Picked<T> | null {
   if (!list.length) return null;
   const n = dayNumber(date);
   const parts = partsOf(today);
   const match = parts.length ? list.filter((g) => g.tags.some((t) => parts.includes(t))) : [];
   const partOf = (g: T) => parts.find((p) => g.tags.includes(p));
+  const fresh = list.find((g) => g.at && date.getTime() - Date.parse(g.at) < FRESH_MS);
+  if (fresh) return { guide: fresh, part: partOf(fresh) };
   if (match.length >= 2) {
     const g = match[n % match.length];
     return { guide: g, part: partOf(g) };
