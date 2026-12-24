@@ -181,6 +181,47 @@ export function findFood(name: string, opts?: { tailOnly?: boolean }): DbFood | 
   return undefined;
 }
 
+/** 이름이 통째로(크기 · 세트 말을 떼지 않고) 표의 열쇠인가 — "맥너겟 4조각"처럼 메뉴 이름 안에 수량이 든 것을 가린다(12/24) */
+export function hasFoodKey(name: string): boolean {
+  const k = normFood(name);
+  if (!k) return false;
+  const db = load();
+  return !!db && (db.rep.has(k) || !!exact(db, k));
+}
+
+/** 원재료 이름인가(과일 · 생선 · 고기 · 채소) — 띄어 쓴 '재료 + 요리 이름'(소고기 미역국)을 한 음식으로 볼 때 쓴다(12/24) */
+export function isRawKey(name: string): boolean {
+  const k = normFood(name);
+  return !!k && !!load()?.raw.has(k);
+}
+
+/** 일반 이름 표(상품 · 브랜드 메뉴가 아닌 음식 이름 1만여 개)에 그대로 있는 이름인가 — 띄어 쓴 낱말을 따로 된 음식으로 볼 때 쓴다(12/24) */
+export function isGenericKey(name: string): boolean {
+  const k = normFood(name);
+  return !!k && !!load()?.rep.has(k);
+}
+
+const seenMemo = new Map<string, boolean>();
+/**
+ * 이 이름으로 '끝나는' 음식 이름이 표에 있는가(상품 · 메뉴 이름 포함) — 띄어 쓴 두 낱말이 한 음식인지 가린다(12/24).
+ * "치킨 마요"는 '…치킨마요' 메뉴가 있어 한 음식, "밥 김치"는 '…밥김치'로 끝나는 이름이 없어 두 음식.
+ */
+export function seenAsFoodTail(name: string): boolean {
+  const k = normFood(name);
+  if (!k) return false;
+  const hit = seenMemo.get(k);
+  if (hit !== undefined) return hit;
+  const db = load();
+  let seen = false;
+  if (db) {
+    seen = db.exk.endsWith(k) || db.exk.includes(`${k}\n`);
+    if (!seen) for (const key of db.rep.keys()) if (key.endsWith(k)) { seen = true; break; }
+  }
+  if (seenMemo.size > 5000) seenMemo.clear();
+  seenMemo.set(k, seen);
+  return seen;
+}
+
 /** 시험 · 로그용: 표 크기 */
 export function foodDbSize(): { rep: number; exact: number } | null {
   const db = load();

@@ -2771,5 +2771,6 @@
  "지금은 값을 불러오지 못했어요. 칼로리와 단백질을 직접 넣어 주세요.": "Couldn't load the values right now. Enter calories and protein yourself.",
  "0kcal 음식 {n}개는 합계에 안 들어 있어요.": "{n} food(s) at 0 kcal are not in the total.",
  "두 글자 이상 적어 주세요.": "Type at least two characters.",
- "예: 김치찌개, 계란 2개": "e.g. kimchi stew, 2 eggs"
+ "예: 김치찌개, 계란 2개": "e.g. kimchi stew, 2 eggs",
+ "{part}에는 없어서 전체에서 찾았어요": "None in {part} — showing all matches"
 }

@@ -14,6 +14,7 @@ import Animated, {
 import { colors, themed, useThemeMode } from '../theme';
 import { FONT, PressableScale, PRESS_SCALE, SPRING, haptic } from '../ui';
 import { showAlert } from '../utils/alert';
+import { exMatcher } from '../utils/exSearch';
 import { useAppStore } from '../stores/appStore';
 import { useAuthStore } from '../stores/authStore';
 import { exById, exFilter, Exercise, Part, PART_LABEL, PART_ORDER } from '../data/exercises';
@@ -1300,14 +1301,19 @@ export function ExercisePicker({
   const [part, setPart] = useState<Part | 'all'>(mode === 'swap' && cur ? cur.part : 'all');
   const [q, setQ] = useState('');
 
-  const list = useMemo(() => {
+  // wide = 고른 부위에는 없어서 전체에서 찾았다. 교체는 지금 부위로 시작해서, '스쿼트'를 치면 가슴 안에서만 찾고
+  // 이유 없이 '없습니다'가 나왔다(12/24)
+  const { list, wide } = useMemo(() => {
     const used = new Set(usedKey.split(',').filter(Boolean));
-    // 공백을 무시하고 비교 — "벤치 프레스" 로 "벤치프레스" 를 찾는다
-    const keyword = q.replace(/\s+/g, '');
-    return exFilter({ place, ...(part !== 'all' ? { part } : {}) })
+    const hit = exMatcher(q);
+    const pick = (only?: Part) => exFilter({ place, ...(only ? { part: only } : {}) })
       // 이미 세션에 들어있는 종목은 제외 — 중복되면 기록이 뭉개진다
       .filter((x) => (mode === 'swap' ? x.id !== currentId : true) && !used.has(x.id))
-      .filter((x) => !keyword || x.n.replace(/\s+/g, '').includes(keyword) || x.g.replace(/\s+/g, '').includes(keyword));
+      .filter(hit);
+    const here = pick(part === 'all' ? undefined : part);
+    if (here.length || part === 'all' || !q.trim()) return { list: here, wide: false };
+    const all = pick();
+    return { list: all, wide: all.length > 0 };
   }, [place, part, q, usedKey, mode, currentId]);
 
   return (
@@ -1355,6 +1361,9 @@ export function ExercisePicker({
         maxToRenderPerBatch={12}
         windowSize={7}
         keyboardShouldPersistTaps="handled"
+        ListHeaderComponent={wide && part !== 'all'
+          ? <Text style={p.wide}>{tx('{part}에는 없어서 전체에서 찾았어요', { part: PART_LABEL[part] })}</Text>
+          : undefined}
         ListEmptyComponent={<Text style={p.empty}>조건에 맞는 종목이 없습니다.</Text>}
         renderItem={({ item }) => <PickerRow ex={item} onPick={() => onPick(item.id)} />}
       />
@@ -1616,6 +1625,7 @@ const p = themed(() => StyleSheet.create({
   chipTxt: { fontSize: 12, fontWeight: '600', color: colors.muted },
   chipTxtOn: { color: colors.bg },
   listInner: { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 40 },
+  wide: { fontSize: 13, color: colors.mid, paddingBottom: 10 },
   empty: { color: colors.muted, fontSize: 13, textAlign: 'center', marginTop: 30 },
   row: {
     flexDirection: 'row', alignItems: 'center', gap: 12,

@@ -1,5 +1,5 @@
 import { memo, useCallback, useMemo, useState } from 'react';
-import { aliasTargets } from '../data/exerciseAlias';
+import { exMatcher } from '../utils/exSearch';
 import {
   View, TextInput, StyleSheet, FlatList,
 } from 'react-native';
@@ -41,16 +41,12 @@ export function FormLibrary({ guest = false }: { guest?: boolean }) {
   const media = useMediaItems();
 
   const list = useMemo(() => {
-    // 공백을 무시하고 비교 — "벤치 프레스" 로 "벤치프레스" 를 찾는다
-    const keyword = q.replace(/\s+/g, '');
-    // 줄임말 · 영어 별명(12/16) — '사레레', '데드', 'ohp' 로도 찾는다
-    const alias = aliasTargets(keyword);
+    // 공백 무시 · 줄임말 · 영어 별명 · 번역된 이름 — '벤치 프레스', '사레레', 'ohp' 로도 찾는다(src/utils/exSearch.ts)
+    const hit = exMatcher(q);
     return EX.filter((e) => {
       if (filter === '영상' && !media[e.id]?.video) return false;
       if (filter !== '전체' && filter !== '영상' && e.part !== filter) return false;
-      const name = e.n.replace(/\s+/g, '');
-      if (keyword && !(name.includes(keyword) || e.g.replace(/\s+/g, '').includes(keyword) || alias.some((x) => name.includes(x)))) return false;
-      return true;
+      return hit(e);
     });
   }, [filter, q, media]);
 
