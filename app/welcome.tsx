@@ -7,6 +7,7 @@
  *  · 인트로에서 넘어오면(?from=intro) 이어지는 장면 — 인트로는 고른 몸으로 다가간 채 끝나고, 슬라이드 1장은 그 장면(같은 사진 ·
  *    같은 자리 · 같은 크기, src/components/intro/endScene.tsx)을 그대로 뒤에 깔고 글자 → 아래 버튼만 올라온다(ENTER_MS).
  *    사람은 바뀌지 않는다(12/17 대표 '그 사람 그대로'). 장을 넘기면 사진도 장과 함께 밀려 나간다. 폭이 넓은 화면(태블릿 · 웹)은 예전처럼 3D.
+ *    사진 아래쪽(발)은 바탕으로 풀어 준다 — 장 점과 안내 칩이 다리 · 발 위에 겹쳐 보였다(12/25 가상 폰 녹화).
  *  · 아래: 사실만 적은 칩 · [Apple로 계속하기] [Google로 계속하기](1.1.3 빌드부터 · 설정이 있을 때만) · 이메일로 시작하기 ·
  *    이미 계정이 있어요 · 가입 없이 둘러보기(애플 5.1.1(v)).
  * 테마와 상관없이 항상 다크. 스플래시를 이어받는다(첫 화면이면 여기서 걷는다).
@@ -17,6 +18,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { Easing, useAnimatedScrollHandler, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { Text } from '../src/components/Text';
 import { D } from '../src/components/auth/palette';
@@ -29,6 +31,7 @@ import { LANG_NAME, t, useLang } from '../src/i18n';
 import { useIntroStore } from '../src/stores/introStore';
 import { IntroEndScene } from '../src/components/intro/endScene';
 import { introVersion } from '../src/components/intro/timeline';
+import { phaseNutrition } from '../src/utils/projection';
 
 type Slide = { title: string; sub: string; art: (w: number, h: number) => React.ReactNode };
 
@@ -37,11 +40,22 @@ const AUTO_MS = 4000;
 const ENTER_MS = 1000;
 /** 이어 들어왔을 때 저절로 넘기기를 늦게 시작한다 — 고른 몸을 잠깐 더 보여 준다(첫 넘김 ≈ 5.5초) */
 const FIRST_HOLD_MS = 500;
+/** 1장 사진이 바탕으로 풀리는 높이 — 점 줄 바로 위에서 다 가려진다 */
+const FADE_H = 130;
 
 /** 0~1 사이 구간 a~b 를 0~1 로 */
 function seg(v: number, a: number, b: number): number {
   'worklet';
   return Math.min(1, Math.max(0, (v - a) / (b - a)));
+}
+
+/**
+ * 그림을 그려 두는 장 — 지금 장과 양옆. 끝 장과 첫 장도 이웃으로 친다: 끝에서 처음으로 돌아갈 때
+ * 넘어가기도 전에 끝 장의 카드가 먼저 사라졌다(12/25 녹화). 첫 장의 3D 몸도 미리 그려 둔다
+ */
+function beside(i: number, page: number, total: number): boolean {
+  const d = Math.abs(i - page);
+  return Math.min(d, total - d) <= 1;
 }
 
 export default function WelcomeScreen() {
@@ -61,6 +75,8 @@ export default function WelcomeScreen() {
   const [busy, setBusy] = useState(false);
   // 가로 넘김 안의 장은 높이가 저절로 늘지 않는다 — 넘김 칸 높이를 재서 장마다 준다(그림이 가운데에 오게)
   const [pagerH, setPagerH] = useState(0);
+  // 넘김 칸의 아래끝(= 점 줄 윗선) — 1장 사진을 여기까지 바탕으로 푼다
+  const [pagerEnd, setPagerEnd] = useState(0);
   const paused = useRef(!!reduce);
   const ref = useRef<ScrollViewInstance>(null);
   // 인트로에서 이어 들어왔는지 — 들어오는 장면(enter 0 → 1)
@@ -86,6 +102,8 @@ export default function WelcomeScreen() {
     return () => clearTimeout(tm);
   }, [fromIntro, enter]);
   const sTop = useAnimatedStyle(() => ({ opacity: seg(enter.value, 0.1, 0.6) }));
+  // 버튼이 올라올 때 같이 — 이어 받은 첫 순간은 인트로 마지막 장면 그대로다
+  const sFade = useAnimatedStyle(() => ({ opacity: seg(enter.value, 0.2, 0.8) }));
   const sBottom = useAnimatedStyle(() => {
     const p = seg(enter.value, 0.4, 1);
     return { opacity: p, transform: [{ translateY: 14 * (1 - p) }] };
@@ -145,6 +163,12 @@ export default function WelcomeScreen() {
           <Animated.View style={[StyleSheet.absoluteFill, { transformOrigin: `${introSex === 'female' ? '100%' : '0%'} 84%` }, sBack]}>
             <IntroEndScene sex={introSex} ver={ver} w={size.w} h={size.h} bottomInset={insets.bottom} reduce={!!reduce} />
           </Animated.View>
+          {pagerEnd > FADE_H ? (
+            <Animated.View style={[s.sceneFade, { top: pagerEnd - FADE_H }, sFade]}>
+              <LinearGradient colors={[`${D.bg}00`, `${D.bg}99`, D.bg]} locations={[0, 0.6, 1]} style={{ height: FADE_H }} />
+              <View style={{ flex: 1, backgroundColor: D.bg }} />
+            </Animated.View>
+          ) : null}
         </Animated.View>
       ) : null}
       <Animated.View style={[s.top, sTop]}>
@@ -167,7 +191,11 @@ export default function WelcomeScreen() {
         onScrollBeginDrag={() => { paused.current = true; }}
         onMomentumScrollEnd={onEnd}
         style={s.pager}
-        onLayout={(e) => setPagerH(e.nativeEvent.layout.height)}
+        onLayout={(e) => {
+          const { y, height } = e.nativeEvent.layout;
+          setPagerH(height);
+          setPagerEnd(y + height);
+        }}
         contentContainerStyle={{ alignItems: 'stretch' }}
       >
         {slides.map((sl, i) => (
@@ -176,7 +204,7 @@ export default function WelcomeScreen() {
               <Text style={[s.title, W < 340 && s.titleSmall]} maxFontSizeMultiplier={1.2} accessibilityRole="header">{sl.title}</Text>
               <Text style={s.sub} maxFontSizeMultiplier={1.3}>{sl.sub}</Text>
             </Rise>
-            <ArtBox>{(h) => (Math.abs(i - page) <= 1 ? sl.art(artW, h) : null)}</ArtBox>
+            <ArtBox>{(h) => (beside(i, page, slides.length) ? sl.art(artW, h) : null)}</ArtBox>
           </View>
         ))}
       </Animated.ScrollView>
@@ -188,7 +216,7 @@ export default function WelcomeScreen() {
       <Animated.View style={[s.bottom, { paddingBottom: insets.bottom + 12 }, sBottom]}>
         <View style={s.chip}>
           <Ionicons name="checkmark-circle" size={14} color={D.mid} />
-          <Text style={s.chipTxt}>운동 · 체중 기록은 무료예요</Text>
+          <Text style={s.chipTxt}>운동 · 식단 · 체중 기록은 무료예요</Text>
         </View>
         <SocialButtons sup={sup} onBusy={setBusy} />
         <PressableScale style={[s.email, social ? s.emailGhost : s.emailMain]} onPress={() => go('/auth/signup')} disabled={busy}
@@ -275,17 +303,37 @@ function ArtBody({ w, h }: { w: number; h: number }) {
   );
 }
 
+/**
+ * 2장 — 식단 탭의 목표 카드와 같은 계산(phaseNutrition). 숫자를 손으로 적지 않는다: 예전 예시(2,150kcal · 130g · 주 -0.4kg)는
+ * 앱에서 한꺼번에 나올 수 없는 조합이었다(12/25). 6장의 체중(72.4kg)과 같은 사람이다.
+ */
+const EX = { sex: 'male', age: 30, heightCm: 175, weightKg: 72.4, days: 4, level: 2 } as const;
+const EX_N = phaseNutrition('cut', EX);
+/** 주에 줄어드는 체중 — 하루 모자란 열량으로 거꾸로 셈한다(1kg = 7,700kcal) */
+const EX_WEEK = (((EX_N.tdee - EX_N.kcal) * 7) / 7700).toFixed(1);
+
 function ArtProject({ w }: { w: number }) {
+  const rows: [string, string][] = [
+    [t('유지 칼로리'), t('{n}kcal', { n: EX_N.tdee.toLocaleString() })],
+    [t('감량 조정 · 주 -{v}kg', { v: EX_WEEK }), t('{n}kcal', { n: `−${(EX_N.tdee - EX_N.kcal).toLocaleString()}` })],
+    [t('단백질'), t('체중 {w}kg × {g}g', { w: EX.weightKg, g: Math.round(EX_N.proteinG / EX.weightKg) })],
+  ];
   return (
     <Frame w={w}>
-      <View style={s.rowBetween}><Text style={s.cardLabel}>하루 목표</Text><Example /></View>
+      <View style={s.rowBetween}><Text style={s.cardTitle}>하루 목표</Text><Example /></View>
       <View style={s.bigRow}>
-        <View><Text noTr style={s.big}>2,150</Text><Text style={s.unit}>kcal</Text></View>
-        <View><Text noTr style={s.big}>130</Text><Text style={s.unit}>단백질 g</Text></View>
+        <View><Text noTr style={s.big}>{EX_N.kcal.toLocaleString()}</Text><Text style={s.unit}>kcal</Text></View>
+        <View><Text noTr style={s.big}>{EX_N.proteinG}</Text><Text style={s.unit}>단백질 g</Text></View>
       </View>
-      <View style={s.bar}><View style={[s.barFill, { width: '62%' }]} /></View>
-      <Text style={s.small}>감량 단계 · 주 -0.4kg 속도</Text>
-      <View style={s.srcChip}><Ionicons name="document-text-outline" size={13} color={D.mid} /><Text style={s.srcTxt}>계산 근거</Text></View>
+      <View style={s.why}>
+        <Text style={s.small}>계산 근거</Text>
+        {rows.map(([k, v]) => (
+          <View key={k} style={s.rowBetween}>
+            <Text noTr style={s.mealName}>{k}</Text>
+            <Text noTr style={s.mealVal}>{v}</Text>
+          </View>
+        ))}
+      </View>
     </Frame>
   );
 }
@@ -323,7 +371,7 @@ function ArtCoach({ w }: { w: number }) {
       <View style={s.rowBetween}><Text style={s.cardTitle}>코치</Text><Example /></View>
       <View style={[s.bubble, s.me]}><Text style={s.meTxt}>벤치 무게 언제 올려요?</Text></View>
       <View style={[s.bubble, s.coach]}>
-        <Text style={s.coachTxt}>지난 3번 모두 목표 10회를 채우셨어요. 다음엔 가장 작은 단위로 한 단계 올려 보세요.</Text>
+        <Text style={s.coachTxt}>지난 3번 모두 목표 10회를 채우셨어요. 다음엔 가장 작은 원판으로 한 단계만 올려 보세요.</Text>
       </View>
       <View style={[s.bubble, s.me]}><Text style={s.meTxt}>오늘 저녁은 뭐 먹을까요?</Text></View>
     </Frame>
@@ -386,6 +434,7 @@ function ArtHealth({ w }: { w: number }) {
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: D.bg },
+  sceneFade: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   top: { height: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 22 },
   brand: { fontSize: 11, letterSpacing: 3, color: D.muted, fontWeight: '700' },
   langBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(244,244,245,0.18)' },
@@ -415,16 +464,12 @@ const s = StyleSheet.create({
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   example: { paddingHorizontal: 8, height: 22, borderRadius: 11, borderWidth: 1, borderColor: D.line2, justifyContent: 'center' },
   exampleTxt: { fontSize: 11, color: D.muted, fontWeight: '700' },
-  cardLabel: { fontSize: 13, color: D.muted, fontWeight: '600' },
   cardTitle: { fontSize: 16, color: D.ink, fontWeight: '700' },
   bigRow: { flexDirection: 'row', gap: 28 },
   big: { fontFamily: FONT.num, fontSize: 40, lineHeight: 44, color: D.ink },
   unit: { fontSize: 12, color: D.muted },
-  bar: { height: 8, borderRadius: 4, backgroundColor: D.panel3, overflow: 'hidden' },
-  barFill: { height: 8, borderRadius: 4, backgroundColor: D.red },
+  why: { borderTopWidth: 1, borderTopColor: D.line, paddingTop: 12, gap: 8 },
   small: { fontSize: 12.5, color: D.muted },
-  srcChip: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, height: 28, borderRadius: 14, backgroundColor: D.panel2 },
-  srcTxt: { fontSize: 12.5, color: D.mid, fontWeight: '600' },
   setRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 36, paddingHorizontal: 12, borderRadius: 12, backgroundColor: D.panel2 },
   setNow: { backgroundColor: D.red },
   setTxt: { fontSize: 13.5, color: D.mid, fontWeight: '600' },
