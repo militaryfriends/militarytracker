@@ -133,7 +133,8 @@ function partText({ it, q }: Part): string {
   if (byWeight(it)) return `${it.n} ${num(it.g * q)}${unitOf(it)}`;
   return q === 1 ? it.n : `${it.n} ×${q}`;
 }
-const protein = (p: number | null) => (p == null ? t('단백질 정보 없음') : t('단백질 {p}g', { p: Math.round(p) }));
+const protein = (p: number | null, pe?: number) => (p != null ? t('단백질 {p}g', { p: Math.round(p) })
+  : pe != null ? t('단백질 약 {p}g(추정)', { p: Math.round(pe) }) : t('단백질 정보 없음'));
 
 export default function EatScreen() {
   useThemeMode();
@@ -232,7 +233,7 @@ export default function EatScreen() {
   // 흔한 오타 · 다른 표기를 맞추고, 이름이 똑같은 것을 먼저(src/utils/foodFind.ts)
   const found = useMemo(() => (where === 'find' ? findFoods(index, q) : []), [index, q, where]);
 
-  const total = tray.reduce((a, r) => ({ kcal: a.kcal + r.it.kcal * r.q, p: a.p + (r.it.p ?? 0) * r.q }), { kcal: 0, p: 0 });
+  const total = tray.reduce((a, r) => ({ kcal: a.kcal + r.it.kcal * r.q, p: a.p + (r.it.p ?? r.it.pe ?? 0) * r.q }), { kcal: 0, p: 0 });
   const over = goal !== 'gain' && total.kcal > budget.kcal;
 
   function add(it: EatItem, qty: number, prefix = '') {
@@ -330,7 +331,7 @@ export default function EatScreen() {
       <View style={{ flex: 1 }}>
         <Text style={s.itemName}>{title ?? (isStaple(it) ? `${tr(it.n)} ${it.label}` : shownName(it))}</Text>
         <Text style={s.itemSub}>
-          {[amount(it), `${num(it.kcal)}kcal`, protein(it.p)].filter(Boolean).join(' · ')}
+          {[amount(it), `${num(it.kcal)}kcal`, protein(it.p, it.pe)].filter(Boolean).join(' · ')}
         </Text>
         {hint ? <Text style={s.itemHint}>{hint}</Text> : null}
       </View>
@@ -580,6 +581,9 @@ export default function EatScreen() {
                 : t('식품의약품안전처 식품영양성분 데이터베이스(외식 프랜차이즈)')}
               {brand.s === 'o' && brand.items.some((it) => it.mfds) ? ' · ' : ''}
               {brand.s === 'o' && brand.items.some((it) => it.mfds) ? t('공식 표에 없는 메뉴는 식약처 값') : ''}
+              {brand.items.some((it) => it.pe != null) ? '\n' : ''}
+              {brand.items.some((it) => it.pe != null)
+                ? t('이 브랜드는 열량만 공개해요. 단백질 · 탄수화물 · 지방 · 나트륨은 식약처 표에 있는 비슷한 상품의 비율로 추정한 값이에요.') : ''}
               {brand.items.some((it) => it.per100) ? '\n' : ''}
               {brand.items.some((it) => it.per100) ? t('100g당으로 적힌 메뉴는 1회 제공량이 표에 없는 메뉴예요.') : ''}
               {'\n'}{t('매장 · 조리 · 토핑에 따라 달라질 수 있어요.')}

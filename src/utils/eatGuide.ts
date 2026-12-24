@@ -16,7 +16,8 @@ import { nutFields, type MealNut, type NutKey } from './mealNut';
 // ─── 데이터 모양 ─────────────────────────────────────────────────────────────
 /** [이름, kcal, 단백질(g, 모르면 null), 양(g · ml), 종류, 깃발] */
 /** 7번째 칸(12/24): 그 줄 기준량의 [탄수화물, 지방, 당류, 포화지방, 나트륨, 탄 · 지 어림(1)] — 없는 값은 null. scripts/food-db/eatguide/extend.py */
-export type RawNut = [number | null, number | null, number | null, number | null, number | null, number];
+/** [탄수화물, 지방, 당류, 포화지방, 나트륨, 어림(0 공식 · 1 탄 · 지만 어림 · 2 다섯 모두 추정), 추정 단백질?] */
+export type RawNut = [number | null, number | null, number | null, number | null, number | null, number, (number | null)?];
 export type RawItem = [string, number, number | null, number, string, string?, RawNut?];
 /** [이름, kcal, 단백질, 양(g · ml), 양 표기, 묶음, 깃발] */
 export type RawStaple = [string, number, number, number, string, string, string?];
@@ -53,16 +54,19 @@ export interface EatItem {
   x?: MealNut;
   /** x 중 열량에서 어림한 성분 */
   xe?: NutKey[];
+  /** 추정 단백질(g) — 브랜드가 단백질을 공개하지 않아 비슷한 상품의 비율로 추정한 값(12/25). p 는 null 그대로 — 추천 계산은 공식 값만 쓴다 */
+  pe?: number;
 }
 
 const RAW_NUT: NutKey[] = ['c', 'f', 'su', 'sf', 'na'];
-function rawNut(n: RawNut | undefined): { x?: MealNut; xe?: NutKey[] } {
+function rawNut(n: RawNut | undefined): { x?: MealNut; xe?: NutKey[]; pe?: number } {
   if (!n) return {};
+  const pe = typeof n[6] === 'number' && n[6] >= 0 ? { pe: n[6] } : {};
   const x: MealNut = {};
   RAW_NUT.forEach((k, i) => { const v = n[i]; if (typeof v === 'number' && v >= 0) x[k] = v; });
-  if (!Object.keys(x).length) return {};
-  const xe = n[5] ? (['c', 'f'] as NutKey[]).filter((k) => x[k] != null) : [];
-  return { x, ...(xe.length ? { xe } : {}) };
+  if (!Object.keys(x).length) return pe;
+  const xe = n[5] === 2 ? RAW_NUT.filter((k) => x[k] != null) : n[5] ? (['c', 'f'] as NutKey[]).filter((k) => x[k] != null) : [];
+  return { x, ...(xe.length ? { xe } : {}), ...pe };
 }
 
 /** 기준량 값 → 기록 단위 1 당 값(mul 배) — 유효 숫자 4자리 */
@@ -495,7 +499,7 @@ export function toMealItems(parts: Part[], prefix = ''): MealEntryItem[] {
       continue;
     }
     const name = `${prefix ? `${prefix} ` : ''}${it.n}`.slice(0, 40);
-    const p = it.p ?? 0;
+    const p = it.p ?? it.pe ?? 0; // 공식 단백질이 없으면 추정 단백질로 적는다
     // 반 개 단위가 아닌 양(식당 메뉴의 3/4 등)은 무게로 적는다 — '0.75개'는 기록 화면이 다루지 않는다
     const odd = Math.abs(q * 2 - Math.round(q * 2)) > 1e-6;
     const byWeight = it.per100 || it.whole || (it as Partial<Staple>).key != null || odd;

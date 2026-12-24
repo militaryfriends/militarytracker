@@ -2772,5 +2772,7 @@
  "0kcal 음식 {n}개는 합계에 안 들어 있어요.": "{n} food(s) at 0 kcal are not in the total.",
  "두 글자 이상 적어 주세요.": "Type at least two characters.",
  "예: 김치찌개, 계란 2개": "e.g. kimchi stew, 2 eggs",
- "{part}에는 없어서 전체에서 찾았어요": "None in {part} — showing all matches"
+ "{part}에는 없어서 전체에서 찾았어요": "None in {part} — showing all matches",
+ "단백질 약 {p}g(추정)": "About {p}g protein (estimate)",
+ "이 브랜드는 열량만 공개해요. 단백질 · 탄수화물 · 지방 · 나트륨은 식약처 표에 있는 비슷한 상품의 비율로 추정한 값이에요.": "This brand publishes calories only. Protein, carbs, fat and sodium are estimates based on the ratios of similar products in the MFDS food table."
 }
