@@ -81,9 +81,9 @@ function normalOption(product: RcPackage['product']): Opt | null {
   return rest.find((o) => o.freePhase) ?? rest.find((o) => o.isBasePlan) ?? rest[0] ?? null;
 }
 
-const UNIT: Record<string, string> = { DAY: '일', WEEK: '주', MONTH: '개월', YEAR: '년' };
+const UNIT: Record<string, string> = { MONTH: '개월', YEAR: '년' };
 /** '2주' 대신 '14일' — 체험 안내 문구가 일 단위(무료 체험 14일, 12/25 대표 · 전에는 7일) */
-const span = (n: number, unit: string) => (unit === 'WEEK' ? tx('{v}일', { v: n * 7 }) : `${n}${UNIT[unit] ?? ''}`);
+const span = (n: number, unit: string) => (unit === 'WEEK' || unit === 'DAY' ? tx('{v}일', { v: unit === 'WEEK' ? n * 7 : n }) : `${n}${UNIT[unit] ?? ''}`);
 
 /** 스토어 상품의 무료 체험 기간 — iOS 는 introPrice(가격 0), Android 는 (실제로 살) 옵션의 무료 단계 */
 function trialOf(p: { introPrice?: { price: number; periodUnit: string; periodNumberOfUnits: number } | null;
