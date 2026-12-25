@@ -11,7 +11,7 @@ import { Screen, TopBar, Body, SectionLabel, PrimaryBtn, useSafeBack } from '../
 import { showAlert } from '../src/utils/alert';
 import { useAuthStore } from '../src/stores/authStore';
 import { useEntitlement } from '../src/hooks/useEntitlement';
-import { INVITE_CODE_IN_APP, PRODUCTS, YEARLY_PRODUCTS, TRIAL_DAYS, listPriceOf, NO_CARD_TRIAL, PRO_NAME, LEGAL, COACH_PER_DAY, isMaxProduct, isYearlyProduct, premiumTrialOf, type SubProduct } from '../src/config/entitlements';
+import { INVITE_CODE_IN_APP, PRODUCTS, YEARLY_PRODUCTS, TRIAL_DAYS, priceRiseOf, NO_CARD_TRIAL, PRO_NAME, LEGAL, COACH_PER_DAY, isMaxProduct, isYearlyProduct, premiumTrialOf, type SubProduct } from '../src/config/entitlements';
 import { COFFEE_KRW, yearlyMath } from '../src/utils/pricing';
 import {
   purchase, restore, startTrial, redeemPromo, canPurchase, getOfferings, manageSubscriptionUrl, openManageSubscription,
@@ -35,6 +35,7 @@ import { PressableScale, PRESS_SCALE } from '../src/ui';
 import { useScreenSize } from '../src/ui/screenSize';
 import { WaitlistPhoneSheet } from '../src/components/WaitlistPhone';
 import { fmtDate, fmtNum, t } from '../src/i18n';
+import { localDate } from '../src/services/workoutService';
 
 type Busy = null | 'buy' | 'trial' | 'promo' | 'restore' | 'waitlist';
 
@@ -80,11 +81,11 @@ function PlanTable({ products, picked, current, onPick, selectable }: {
   // 애플도 청구되는 금액이 가장 잘 보여야 한다고 안내한다(developer.apple.com/app-store/subscriptions)
   const perMonth = (p?: SubProduct) => (p?.yearly && p.currency === 'KRW' && p.amount
     ? t('월 {price}꼴', { price: `₩${fmtNum(Math.floor(p.amount / 12))}` }) : null);
-  // 월간 프리미엄은 정가에 줄을 긋고 지금 가격을 보인다(12/23 대표) — 연간 · 다른 통화는 그대로
-  const premWas = prem.yearly ? null : listPriceOf(prem);
-  const cols: { key: Col; name: string; price: string; id?: string; off?: boolean; was?: string; month?: string | null }[] = [
+  // 출시가 → 정한 날부터 오르는 가격을 미리 말한다(12/25 대표). 날짜가 없으면 아무 말도 하지 않는다
+  const rise = priceRiseOf(prem, localDate());
+  const cols: { key: Col; name: string; price: string; id?: string; off?: boolean; month?: string | null }[] = [
     { key: 'free', name: '무료', price: '₩0' },
-    { key: 'premium', name: '프리미엄', price: prem.price, id: prem.id, off: prem.unavailable, month: perMonth(prem), ...(premWas ? { was: `₩${premWas}` } : {}) },
+    { key: 'premium', name: '프리미엄', price: prem.price, id: prem.id, off: prem.unavailable, month: perMonth(prem) },
     // 스토어에 없는 맥스는 칸을 만들지 않는다 — '준비 중'인 상품을 가격과 함께 보이면 심사에서 걸린다(Apple 2.1(b)). 이미 맥스를 쓰는 사람에게는 보인다
     ...(max.unavailable && current !== 'max' ? [] : [{ key: 'max' as const, name: '맥스', price: max.price, id: max.id, off: max.unavailable, month: perMonth(max) }]),
   ];
@@ -102,10 +103,8 @@ function PlanTable({ products, picked, current, onPick, selectable }: {
           <PressableScale key={c.key} haptic="select" dimDisabled={false} disabled={!selectable || !c.id || c.off || c.key === current}
             style={[s.tHead, on(c) && s.tColOn]} onPress={() => pick(c)}
             accessibilityRole="button" accessibilityState={{ selected: on(c), disabled: !c.id || !!c.off }}
-            accessibilityLabel={c.was ? t('{name} {price}, 정가 {was}', { name: c.name, price: c.price, was: c.was }) : t('{name} {price}', { name: c.name, price: c.price })}>
+            accessibilityLabel={t('{name} {price}', { name: c.name, price: c.price })}>
             <Text style={[s.tName, on(c) && s.tNameOn]}>{c.name}</Text>
-            {/* 정가가 없는 칸은 자리만 — 빈칸에 줄이 그어지면 '-'처럼 보였다(12/25) */}
-            {premWas ? <Text noTr style={[s.tWas, !c.was && s.tWasNone]}>{c.was ?? ' '}</Text> : null}
             <Text style={[s.tPrice, on(c) && s.tNameOn]} numberOfLines={1} adjustsFontSizeToFit>{c.price}</Text>
             <Text style={s.tPer}>{c.key === 'free' ? ' ' : c.off ? '준비 중' : prem.yearly ? '/년' : '/월'}</Text>
             {c.month && !c.off ? <Text noTr style={s.tPer}>{c.month}</Text> : null}
@@ -126,6 +125,7 @@ function PlanTable({ products, picked, current, onPick, selectable }: {
           ))}
         </View>
       ))}
+      {rise ? <Text style={s.tFoot}>{t('프리미엄은 지금 출시가예요. {date}부터 월 {price}원이에요. 그 전에 시작하면 구독을 이어 가는 동안 지금 가격 그대로예요.', { date: fmtDate(`${rise.from}T00:00:00`, { month: 'long', day: 'numeric' }), price: rise.price })}</Text> : null}
       {hasMax ? <Text style={s.tFoot}>사진 칼로리는 사진으로 어림한 추정값이에요. 먹은 양 · 조리법에 따라 실제와 다를 수 있어요.</Text> : null}
     </View>
   );
@@ -798,8 +798,6 @@ const s = themed(() => StyleSheet.create({
   tNameOn: { color: colors.ink },
   tPrice: { fontSize: 15, fontWeight: '800', color: colors.mid, marginTop: 4, letterSpacing: -0.3 },
   tPer: { fontSize: 10.5, color: colors.muted, marginTop: 1, textAlign: 'center' },
-  tWas: { fontSize: 10.5, color: colors.muted, marginTop: 4, marginBottom: -3, textDecorationLine: 'line-through' },
-  tWasNone: { textDecorationLine: 'none' },
   tNow: { fontSize: 10, fontWeight: '800', color: colors.mid, marginTop: 4 },
   tCell: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 3, borderBottomWidth: 1, borderBottomColor: colors.line },
   tYes: { fontSize: 15, fontWeight: '800', color: colors.mid },
