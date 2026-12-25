@@ -104,14 +104,12 @@ export interface SubProduct {
   amount?: number;
   /** 통화(스토어 값) — 'KRW' 가 아니면 환산 문구를 숨긴다 */
   currency?: string;
-  /** 정가(원) — 출시 기념가가 끝나면 받을 가격. 화면에서 줄을 그어 지금 가격 옆에 보인다(12/23 대표). 결제 금액은 그대로 스토어 가격 */
-  listAmount?: number;
   /** 연간 상품 */
   yearly?: boolean;
 }
 
 export const PRODUCTS: readonly SubProduct[] = [
-  { id: 'mt_pro_monthly', label: '프리미엄', price: '₩9,900', period: '/월', amount: 9900, currency: 'KRW', listAmount: 12900 },
+  { id: 'mt_pro_monthly', label: '프리미엄', price: '₩9,900', period: '/월', amount: 9900, currency: 'KRW' },
   { id: 'mt_max_monthly', label: '맥스', price: '₩19,900', period: '/월', best: true, amount: 19900, currency: 'KRW' },
 ];
 /**
@@ -123,11 +121,17 @@ export const YEARLY_PRODUCTS: readonly SubProduct[] = [
   { id: 'mt_max_yearly', label: '맥스', price: '₩159,000', period: '/년', best: true, amount: 159000, currency: 'KRW', yearly: true },
 ];
 /**
- * 줄 그어 보일 정가 숫자('12,900') — 원화이고 지금 가격이 정가보다 쌀 때만. 스토어가 다른 통화 · 정가 이상을 주면 null(줄 긋지 않는다).
+ * 가격 인상 예고 — 출시가 9,900원으로 시작하고 정한 날부터 정말 12,900원으로 올린다(12/25 대표).
+ * 판 적 없는 정가에 줄을 긋지 않는다: 공정위 고시는 최근 20일쯤 실제로 판 가격 중 가장 낮은 값을 '할인 전 가격'으로 보고, 애플도 거짓 가격을 막는다(2.3.1).
+ * 날짜가 정해지면 from('2027-02-01' 처럼)을 채워 코드푸시한다. 비어 있으면 화면에 아무 말도 하지 않는다.
+ * 쓴 날짜에는 두 스토어 콘솔에서 꼭 올린다 — '기존 구독자는 지금 가격 유지'로(화면이 그렇게 약속한다).
  */
-export function listPriceOf(p: Pick<SubProduct, 'amount' | 'currency' | 'listAmount'>): string | null {
-  if (p.currency !== 'KRW' || !p.listAmount || !p.amount || p.amount >= p.listAmount) return null;
-  return String(p.listAmount).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+export const PRICE_RISE: { from: string; amount: number } = { from: '', amount: 12900 };
+/** 예고할 것이 있으면 { 날짜, '12,900' }. 월간 프리미엄 · 원화 · 아직 그 날 전 · 지금 더 쌀 때만 */
+export function priceRiseOf(p: Pick<SubProduct, 'id' | 'amount' | 'currency'>, today: string, rise = PRICE_RISE): { from: string; price: string } | null {
+  if (p.id.split(':')[0] !== 'mt_pro_monthly' || p.currency !== 'KRW' || !p.amount || p.amount >= rise.amount) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(rise.from) || today >= rise.from) return null;
+  return { from: rise.from, price: String(rise.amount).replace(/\B(?=(\d{3})+(?!\d))/g, ',') };
 }
 /** 맥스 상품 id — 서버 entitlement.ts MAX_PRODUCT */
 export const MAX_PRODUCT = 'mt_max_monthly';
