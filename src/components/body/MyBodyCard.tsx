@@ -14,8 +14,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, themed, useThemeMode } from '../../theme';
 import { PressableScale } from '../../ui';
 import { useAppStore } from '../../stores/appStore';
+import { useGuideSpots } from '../../stores/guideStore';
 import { useEntitlement } from '../../hooks/useEntitlement';
-import { cellWithHysteresis, updateComp } from '../../utils/bodyComp';
+import { cellWithHysteresis, updateComp, type Accuracy } from '../../utils/bodyComp';
 import { lastKnownWeight, weighedThisWeek } from '../../utils/body';
 import { analyzeBody } from '../../utils/bodyAnalysis';
 import { expectedPoint, progressPct } from '../../utils/projection';
@@ -48,6 +49,7 @@ function useMorphLoop(on: boolean, n: number): number {
 
 export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
   useThemeMode();
+  const guideSpot = useGuideSpots();
   const router = useRouter();
   const { width } = useScreenSize();
   const analysis = useAppStore((st) => st.analysis);
@@ -77,6 +79,7 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
       coord: tw ? coordOf(analysis.input.sex, c.bfPct, c.nffmi) : analysis.coord,
       kg: tw ?? analysis.input.weightKg,
       bf: c.bfPct,
+      acc: c.accuracy,
       rec: cards.find((x) => x.strategy === chosen && !x.fit?.block) ?? cards.find((x) => x.recommended) ?? cards[0],
     };
   }, [analysis, weights, chosen]);
@@ -98,11 +101,13 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
     const totalWeeks = Math.max(1, Math.round((project.months * 30.44) / 7));
     // 이번 주(로컬 7일) 체중 기록이 없으면 한 줄 안내 — 홈 '오늘 할 일'과 같은 판정(12/21 검수 S3-1)
     const weighDue = !weighedThisWeek(weights);
+    const askWeigh = weighDue && !stopped;
     const one = Math.round(Math.min(220, inner * 0.62));
     const two = Math.round(Math.min(150, (inner - 16) / 2));
     return (
       <View style={s.card}>
-        <Text style={s.label}>내 몸</Text>
+        <Head title="내 몸" acc={now.nowComp.accuracy} />
+        <View ref={has3D(sex) ? guideSpot('my-body') : undefined} style={s.tour} collapsable={false}>
         <View style={s.stage}>
           {view === 'morph' && !reduce ? (() => {
             const steps: { badge: AvatarBadge; when: string; body: typeof nowBody; w: number; bf: number }[] = [
@@ -154,6 +159,7 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
           )}
         </View>
         {has3D(sex) ? <FitLink /> : null}
+        </View>
 
         <View style={s.proj}>
           <Text style={s.projName} numberOfLines={1}>{tx('{name} · {months}개월', { name: project.name, months: project.months })}</Text>
@@ -163,19 +169,18 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
             <View style={[s.barTick, { left: `${Math.min(99, expPct)}%` }]} />
           </View>
           <Text style={[s.barTxt, now.reached && s.barDone]}>{now.reached ? '목표 몸 도착 · 100%' : tx('목표 몸까지 {bodyPct}% · 예상 {expPct}%', { bodyPct, expPct })}</Text>
-          <View style={s.kgRow}>
-            {[['시작', project.input.weightKg], ['지금', nowKg], ['예상', project.end.weightKg]].map(([k, v]) => (
-              <View key={k as string} style={s.kgCell}>
-                <Text style={s.kgK}>{k}</Text>
-                <Text style={s.kgV}>{kg(v as number)}kg</Text>
-              </View>
-            ))}
-          </View>
+          {/* 지금 · 예상 체중은 위 몸 아래에 이미 있다 — 여기는 시작보다 달라졌을 때만 한 줄(12/25 빼기 점검: 같은 74kg 이 여섯 번) */}
+          {kg(project.input.weightKg) !== kg(nowKg)
+            ? <Text style={s.kgLine}>{tx('시작 {a}kg → 지금 {b}kg', { a: kg(project.input.weightKg), b: kg(nowKg) })}</Text> : null}
         </View>
         {/* 체크인은 4주마다라 그 사이엔 주 1회 체중이 "지금" 몸을 움직이는 유일한 장면이다(10/31 피드백 8절 2) */}
-        {weighDue && !stopped ? (
-          <PressableScale onPress={onWeigh} style={s.nudge} accessibilityRole="button">
-            <Text style={s.nudgeTxt}>이번 주 체중을 기록하면 "지금" 몸과 진행 막대가 바로 바뀌어요 ›</Text>
+        {askWeigh ? (
+          <PressableScale onPress={onWeigh} style={s.nudge} accessibilityRole="button" accessibilityLabel={tx('이번 주 체중 적기')}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.nudgeTitle}>이번 주 체중 적기</Text>
+              <Text style={s.nudgeSub}>적으면 '지금' 몸과 진행 막대가 바로 바뀌어요</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.ink} />
           </PressableScale>
         ) : null}
         <View style={s.btnRow}>
@@ -186,7 +191,8 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
           ) : (
             <Btn title={now.ended ? '결과 보기' : now.dueIn <= 0 ? '체크인' : '다음 체크인'} sub={now.ended ? '기간 끝' : now.dueIn <= 0 ? '오늘 할 차례' : tx('{dueIn}일 뒤', { dueIn: now.dueIn })} onPress={() => router.push('/project/checkin')} />
           )}
-          <Btn title="체중 기록" sub={weighDue ? '이번 주 아직' : '오늘 몸무게'} onPress={onWeigh} />
+          {/* 이번 주 것이 아직이면 바로 위 큰 버튼 하나만 — 같은 일을 하는 버튼을 둘 두지 않는다 */}
+          {askWeigh ? null : <Btn title="체중 기록" sub={weighDue ? '이번 주 아직' : '오늘 몸무게'} onPress={onWeigh} />}
         </View>
         {/* 다음 몸 — 프로젝트가 끝나는 날이 구독이 끝나는 날이 되지 않게(11/27) */}
         {!stopped ? (
@@ -201,7 +207,8 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
     const sex = analysis.input.sex;
     return (
       <View style={s.card}>
-        <Text style={s.label}>지금 내 몸</Text>
+        <Head title="지금 내 몸" acc={free.acc} />
+        <View ref={has3D(sex) ? guideSpot('my-body') : undefined} style={s.tour} collapsable={false}>
         <View style={s.stage}>
           <View style={s.col}>
             <AvatarView sex={sex} cell={free.cell} coord={free.coord} own bfPct={free.bf} width={Math.round(Math.min(220, inner * 0.62))} badge="지금" live />
@@ -209,6 +216,7 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
           </View>
         </View>
         {has3D(sex) ? <FitLink /> : null}
+        </View>
         <PressableScale style={s.cta} onPress={() => router.push('/project')} accessibilityLabel={tx('프로젝트 4가지 보기')}>
           <Text style={s.ctaTxt}>프로젝트 4가지 보기</Text>
         </PressableScale>
@@ -218,7 +226,7 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
   }
 
   return (
-    <View style={s.card}>
+    <View ref={guideSpot('my-calc')} style={s.card} collapsable={false}>
       <Text style={s.label}>지금 내 몸</Text>
       <Text style={s.projName}>아직 계산하지 않았어요</Text>
       <Text style={s.projSub}>키 · 체중 · 허리로 지금 몸을 3D 로 만들고 목표 몸 4가지를 계산해요.</Text>
@@ -253,6 +261,18 @@ function FitLink() {
   );
 }
 
+/** 카드 이름 줄 — 오른쪽에 '추정'이라는 것과 얼마나 맞는지. 오늘 탭의 칩을 여기로 옮겼다(12/25): 보고 고칠 수 있는 곳 */
+const ACC: Record<Accuracy, string> = { high: '높음', good: '좋음', basic: '기본' };
+function Head({ title, acc }: { title: string; acc: Accuracy }) {
+  useThemeMode();
+  return (
+    <View style={s.head}>
+      <Text style={s.label}>{title}</Text>
+      <Text style={s.acc} numberOfLines={1}>{tx('추정 · 정확도 {ACC}', { ACC: ACC[acc] })}</Text>
+    </View>
+  );
+}
+
 function Btn({ title, sub, onPress }: { title: string; sub: string; onPress: () => void }) {
   useThemeMode();
   return (
@@ -268,7 +288,11 @@ const s = themed(() => StyleSheet.create({
     backgroundColor: colors.panel, borderRadius: 22, padding: 16, marginBottom: 14,
     borderWidth: 1, borderColor: colors.line,
   },
+  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   label: { fontSize: 10, fontWeight: '800', color: colors.muted, letterSpacing: 2 },
+  acc: { flexShrink: 1, fontSize: 11.5, fontWeight: '600', color: colors.muted },
+  // 둘러보기가 밝히는 자리(몸 + '내 몸 맞추기') — 테두리가 몸에 붙지 않게 카드 안쪽 여백만큼 넓힌다
+  tour: { marginHorizontal: -8, paddingHorizontal: 8, paddingBottom: 10, marginBottom: -10 },
   stage: { alignItems: 'center', marginTop: 10 },
   pair: { flexDirection: 'row', justifyContent: 'center', gap: 16 },
   col: { alignItems: 'center' },
@@ -297,12 +321,13 @@ const s = themed(() => StyleSheet.create({
   barDone: { color: colors.redText, fontWeight: '800' },
   barFill: { height: 6, borderRadius: 3, backgroundColor: colors.ink },
   btnRow: { flexDirection: 'row', gap: 8, marginTop: 14 },
-  kgRow: { flexDirection: 'row', marginTop: 12, gap: 8 },
-  kgCell: { flex: 1, alignItems: 'center' },
-  kgK: { fontSize: 11, color: colors.muted, fontWeight: '700' },
-  kgV: { fontSize: 15, color: colors.ink, fontWeight: '800', marginTop: 2 },
-  nudge: { marginTop: 12, minHeight: 44, justifyContent: 'center', backgroundColor: colors.panel2, borderRadius: 12, paddingVertical: 10, paddingHorizontal: 12, borderWidth: 1, borderColor: colors.line2 },
-  nudgeTxt: { fontSize: 12.5, color: colors.ink, fontWeight: '700', lineHeight: 18 },
+  kgLine: { fontSize: 13.5, color: colors.ink, fontWeight: '700', marginTop: 8 },
+  nudge: {
+    marginTop: 14, minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.panel2, borderRadius: 14,
+    paddingVertical: 10, paddingHorizontal: 14, borderWidth: 1, borderColor: colors.ink,
+  },
+  nudgeTitle: { fontSize: 14.5, color: colors.ink, fontWeight: '800' },
+  nudgeSub: { fontSize: 12, color: colors.mid, lineHeight: 17, marginTop: 2 },
   btn: {
     flex: 1, backgroundColor: colors.panel2, borderRadius: 12, paddingVertical: 11, paddingHorizontal: 6, alignItems: 'center',
     borderWidth: 1, borderColor: colors.line,

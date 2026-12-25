@@ -1,6 +1,6 @@
 /**
  * 코치가 기억하는 것(12/14) — 대화에서 회원이 말한 사실을 코치가 다음 답에도 쓴다. 여기서 보고 한 줄씩 · 전부 지운다.
- * 들어오는 곳: 코치 화면 오른쪽 위 '기억' · 답 아래 '기억함' 줄 · 설정 › AI 데이터.
+ * 들어오는 곳: 코치 화면 오른쪽 위 ⋯ · 답 아래 '기억함' 줄 · 설정 › AI 데이터.
  * 저장은 서버(coachMemory/{uid}), 읽기 · 지우기는 src/services/coachMemory.ts.
  */
 import { useCallback, useEffect, useState } from 'react';

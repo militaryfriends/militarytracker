@@ -116,6 +116,16 @@ export function weakestPart(vol: PartVolume): Part | null {
   return entries.reduce((a, b) => (a[1] <= b[1] ? a : b))[0];
 }
 
+/**
+ * '다음 주 1종목 추가'를 말할 부위 — 이번 주 운동(플랜의 날 수)을 다 마친 뒤에만.
+ * 그 전에는 아직 차례가 안 온 부위가 늘 '가장 적은 부위'다: 월요일에 가슴을 한 사람에게 "등을 더 하세요"가 떴다(12/25).
+ */
+export function partToAdd(logs: WorkoutLog[], planDays: number): Part | null {
+  const week = new Set(weekDates());
+  const done = new Set(logs.filter((l) => week.has(l.date) && l.totalSets > 0).map((l) => l.date)).size;
+  return planDays > 0 && done >= planDays ? weakestPart(setsByPart(logs, { weekOnly: true })) : null;
+}
+
 export function totalSets(logs: WorkoutLog[], opts: WeekOpts = {}): number {
   const inWeek = weekFilter(opts);
   return logs.filter((l) => inWeek(l.date)).reduce((a, l) => a + l.totalSets, 0);
@@ -141,13 +151,19 @@ export function lastRecordOf(
 /** 가장 최근에 이 종목을 한 날의 세트별 수치 — 세션 중 "지난 기록" 표시용 */
 export function lastSetsOf(
   logs: WorkoutLog[],
-  exId: string
+  exId: string,
+  /** 가볍게 한 날들 — 그 전 기록이 있으면 건너뛴다. 하루 낮춰 든 무게가 다음 운동의 기본값이 되지 않게(12/25) */
+  lightDays: readonly string[] = [],
 ): { date: string; detail: SetDetail[] } | null {
+  let light: { date: string; detail: SetDetail[] } | null = null;
   for (const l of logs) {
     const hit = l.exercises.find((x) => x.id === exId);
-    if (hit?.detail?.length) return { date: l.date, detail: hit.detail };
+    if (!hit?.detail?.length) continue;
+    const one = { date: l.date, detail: hit.detail };
+    if (!lightDays.includes(l.date)) return one;
+    light ??= one;
   }
-  return null;
+  return light;
 }
 
 /** Epley 추정 1RM */

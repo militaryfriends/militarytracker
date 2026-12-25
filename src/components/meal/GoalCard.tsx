@@ -71,6 +71,12 @@ export function GoalCard({ st, eaten, eatenP, dayLabel, logged, nut, onDetail, c
         </View>
       </View>
 
+      {st.thinCut ? (
+        <View style={s.care}>
+          <Ionicons name="alert-circle" size={15} color={colors.red} />
+          <Text style={s.careTxt}>지금 저체중이라 감량은 권하지 않아요. 목표 칼로리는 고른 대로 계산했어요.</Text>
+        </View>
+      ) : null}
       {have > 0 ? (
         <View style={s.nut}>
           {extra.length > 0 ? (
@@ -100,7 +106,7 @@ export function GoalCard({ st, eaten, eatenP, dayLabel, logged, nut, onDetail, c
         </PressableScale>
       ) : null}
       <PressableScale style={[s.more, logged && onDetail ? s.moreNext : null]} onPress={() => setOpen((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: open }}>
-        <Text style={s.moreTxt}>{open ? '계산 근거 접기' : t('계산 근거 — 유지 {a} {op} {b} = {c}kcal', { a: st.tdee.toLocaleString(), op: adj >= 0 ? '+' : '−', b: Math.abs(adj).toLocaleString(), c: st.kcal.toLocaleString() })}</Text>
+        <Text style={s.moreTxt}>{open ? '계산 근거 접기' : '목표 계산 근거 · 고치기'}</Text>
         <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color={colors.muted} />
       </PressableScale>
       {open ? (
@@ -139,6 +145,8 @@ const s = themed(() => StyleSheet.create({
   other: { flexDirection: 'row', alignItems: 'baseline', gap: 5 },
   otherK: { fontSize: 11.5, color: colors.muted },
   otherV: { fontSize: 13, fontWeight: '700', color: colors.mid },
+  care: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 12 },
+  careTxt: { flex: 1, fontSize: 12.5, fontWeight: '600', color: colors.ink, lineHeight: 17 },
   nut: { marginTop: 12 },
   nutRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 4 },
   nutNote: { fontSize: 11, lineHeight: 15, color: colors.muted, marginTop: 5 },

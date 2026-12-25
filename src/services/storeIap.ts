@@ -15,3 +15,4 @@ export async function buyWaitlistOffer(_uid: string, _productId: string, _tag: s
 }
 export async function syncStorePurchases(_uid: string): Promise<void> {}
 export async function buyWaitlistProduct(_uid: string, _productId: string): Promise<'done' | 'cancelled' | 'missing' | 'used'> { return 'missing'; }
+export async function waitlistTrialLeft(_uid: string, _productId: string): Promise<boolean | null> { return null; }

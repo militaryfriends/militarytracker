@@ -31,6 +31,15 @@ export function sceneFrame(w: number, hFull: number, bottomInset: number) {
   return { h, vw, x0: (w - vw) / 2, k: h / REF_H };
 }
 
+/** 끝 사진에서 더 높은 쪽 머리 꼭대기(사진 높이의 비율) — 두 판 · 두 사람 사진 네 장 모두 같은 자리(12/25 화소로 잼) */
+const HEAD_TOP = 0.2145;
+
+/** 다 다가간 장면에서 머리 꼭대기의 화면 높이(dp) — 글을 얹는 화면이 머리와 겹치는지 셈할 때 쓴다 */
+export function headTopY(hFull: number, bottomInset: number, ver: IntroVersion, reduce: boolean): number {
+  const h = hFull - Math.max(0, bottomInset - 34);
+  return h * (0.5 - (0.5 - HEAD_TOP) * (1 + (reduce ? 0 : ZOOM[ver])));
+}
+
 /** 고른 몸 쪽으로 다가가는 기준점 — 남성은 왼쪽, 여성은 오른쪽 */
 export const zoomOrigin = (sex: Sex | null) => (sex === 'female' ? '100% 50%' : '0% 50%');
 

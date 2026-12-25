@@ -10,6 +10,7 @@ import { startSession, signedOut, endSession, resumeSession } from '../src/servi
 import { useAuthStore } from '../src/stores/authStore';
 import { useAppStore } from '../src/stores/appStore';
 import { useMediaStore } from '../src/stores/mediaStore';
+import { useGuideFeedStore } from '../src/stores/guideFeedStore';
 import { ThemeProvider, colors, restoreThemePref, useThemeMode } from '../src/theme';
 import { onNotificationTap, restoreNudgePrefs } from '../src/services/reminders';
 import { restoreHealth } from '../src/services/health';
@@ -28,20 +29,24 @@ import { restoreIntro, useIntroStore } from '../src/stores/introStore';
 import { D } from '../src/components/auth/palette';
 import { restoreGuide } from '../src/stores/guideStore';
 import { restoreCoachTone } from '../src/stores/coachTone';
+import { mailSupport } from '../src/utils/contact';
 
 /**
  * 화면을 그리다 오류가 나면 — 빈 화면 · 앱 종료 대신 무슨 오류인지 보여 주고 다시 시도하게 한다(expo-router 가 이 이름을 찾는다).
- * 테마가 깨진 상태일 수도 있어 색은 고정(다크). 오류 글은 길게 눌러 복사할 수 있다 — 문의할 때 그대로 보내면 된다.
+ * 테마가 깨진 상태일 수도 있어 색은 고정(다크). 오류 글은 [메일로 보내기]가 그대로 담아 준다(12/25 — 예전엔 캡처해 보내 달라면서 보낼 곳이 없었다).
  */
 export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Promise<void> | void }) {
   useEffect(() => { hideSplash(); }, []);
   return (
     <View style={eb.root}>
       <Text style={eb.title}>화면을 여는 중 문제가 생겼습니다</Text>
-      <Text style={eb.sub}>아래 내용을 캡처해 보내 주시면 바로 확인하겠습니다.</Text>
+      <Text style={eb.sub}>다시 시도해도 그대로면 아래 내용을 메일로 보내 주세요.</Text>
       <Text style={eb.msg} selectable>{String(error?.message ?? error)}</Text>
       <PressableScale style={eb.btn} onPress={() => void retry()} accessibilityRole="button">
         <Text style={eb.btnTxt}>다시 시도</Text>
+      </PressableScale>
+      <PressableScale style={eb.mail} onPress={() => mailSupport('밀리터리트래커 오류', String(error?.stack ?? error).slice(0, 800))} accessibilityRole="link">
+        <Text style={eb.mailTxt}>메일로 보내기</Text>
       </PressableScale>
     </View>
   );
@@ -56,6 +61,8 @@ const eb = StyleSheet.create({
   },
   btn: { marginTop: 20, minHeight: 52, paddingHorizontal: 32, borderRadius: 26, backgroundColor: '#D13848', alignItems: 'center', justifyContent: 'center' },
   btnTxt: { color: '#FFFFFF', fontSize: 15.5, fontWeight: '700' },
+  mail: { marginTop: 6, minHeight: 48, paddingHorizontal: 16, justifyContent: 'center' },
+  mailTxt: { color: '#A6A6AD', fontSize: 14, fontWeight: '700' },
 });
 
 // 첫 화면이 스플래시와 같은 장면을 그려 둘 때까지 스플래시를 잡아둔다 — 걷는 쪽은 그 화면 (src/components/brand/splash.ts)
@@ -123,9 +130,10 @@ export default function RootLayout() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lang]);
 
-  // ─── 운동 영상 매니페스트 — 로그인과 무관하게 매 실행 갱신 ───────────────
+  // ─── 운동 영상 매니페스트 · 오늘의 팁 목록 — 로그인과 무관하게 매 실행 갱신 ───
   useEffect(() => {
     useMediaStore.getState().refresh();
+    useGuideFeedStore.getState().refresh();
   }, []);
 
   // ─── 인증 + 사용자 데이터 (src/services/session.ts) ───────────────────────
@@ -149,10 +157,12 @@ export default function RootLayout() {
     };
   }, []);
 
-  // ─── 포그라운드 복귀 — 대기 기록 재시도 · 끊긴 구독 복구 · 30분 넘었으면 새 기록 확인 ───
+  // ─── 포그라운드 복귀 — 대기 기록 재시도 · 끊긴 구독 복구 · 30분 넘었으면 새 기록 확인 · 새 가이드 확인 ───
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') resumeSession();
+      if (state !== 'active') return;
+      resumeSession();
+      useGuideFeedStore.getState().refresh();
     });
     return () => sub.remove();
   }, []);
@@ -239,6 +249,7 @@ export default function RootLayout() {
       <MobileFrame>
       <Stack key={lang} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
         <Stack.Screen name="index" />
+        <Stack.Screen name="+not-found" options={{ animation: 'none' }} />
         {/* 로그아웃 화면들은 테마와 상관없이 늘 어둡다 — 바탕도 어둡게 둬야 인트로 → 슬라이드 · 로그인으로 넘어갈 때(라이트 모드) 흰 화면이 번쩍이지 않는다 */}
         <Stack.Screen name="language" options={{ contentStyle: { backgroundColor: D.bg } }} />
         <Stack.Screen name="intro" options={{ animation: 'fade', contentStyle: { backgroundColor: D.bg } }} />

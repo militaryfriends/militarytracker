@@ -135,11 +135,40 @@ export const MAX_PRODUCT = 'mt_max_monthly';
 export const MAX_PRODUCTS: readonly string[] = ['mt_max_monthly', 'mt_max_yearly'];
 /** 'mt_max_yearly' · 'mt_max_monthly:p1m'(Play 기본 요금제) 모두 맥스 */
 export const isMaxProduct = (id?: string | null): boolean => !!id && MAX_PRODUCTS.includes(id.split(':')[0]);
+/**
+ * 맥스를 고른 사람에게 알려 줄, 무료 체험이 달린 프리미엄 상품(같은 결제 주기 먼저). 체험은 프리미엄에만 단다(12/25 대표).
+ * 이 사람에게 스토어가 체험을 주지 않으면(이미 씀) undefined — 없는 무료를 말하지 않는다.
+ * 콘솔에 맥스 체험이 남아 있어도 알려 준다 — 앱은 맥스에 무료라고 쓰지 않으므로, 이 줄이 없으면 체험이 있다는 말이 통째로 사라진다.
+ */
+export function premiumTrialOf(products: readonly SubProduct[], picked: SubProduct): SubProduct | undefined {
+  if (!isMaxProduct(picked.id)) return undefined;
+  const has = products.filter((p) => !!p.trial && !p.unavailable && !isMaxProduct(p.id));
+  return has.find((p) => !!p.yearly === !!picked.yearly) ?? has[0];
+}
+/**
+ * 목표 몸 화면의 '프리미엄 N일 무료 체험 후 월 …' — 스토어가 준 기간이 먼저다. 콘솔에 달린 기간과 다른 날짜를 말하지 않는다(12/25).
+ * 목록을 아직 못 받았으면(기본값 그대로) undefined — 화면이 TRIAL_DAYS 를 쓴다. 이 사람에게 스토어가 체험을 주지 않으면 null — 체험 말을 뺀다.
+ */
+export function monthlyTrialOf(list: readonly SubProduct[]): string | null | undefined {
+  const m = list.find((p) => p.id === PRODUCTS[0].id);
+  return !m || m === PRODUCTS[0] ? undefined : m.trial ?? null;
+}
+export const isYearlyProduct = (id?: string | null): boolean => !!id && YEARLY_PRODUCTS.some((p) => p.id === id.split(':')[0]);
+/**
+ * 구글에서 요금제를 올릴 때 돈을 계산하는 방식.
+ *  · 보통은 결제일을 그대로 두고 남은 기간의 차액만 낸다
+ *  · 1년 구독 → 월 구독은 새 가격(한 달 치)만 내고 남은 값은 날짜로 이어진다. 결제일을 그대로 두면 1년치에 가까운
+ *    차액이 한 번에 나가 버튼에 적힌 월 가격과 달라진다
+ * https://developer.android.com/google/play/billing/subscriptions
+ */
+export const playChangeMode = (from: string, to: string): 'CHARGE_PRORATED_PRICE' | 'CHARGE_FULL_PRICE' =>
+  (isYearlyProduct(from) && !isYearlyProduct(to) ? 'CHARGE_FULL_PRICE' : 'CHARGE_PRORATED_PRICE');
 
 /**
  * 앱 안 초대 코드 칸(12/16 지인 배포) — 지인에게 카톡으로 보낸 코드(서버 promoCodes, 맥스 3개월)를 앱에서 넣는다.
  * 홈 '초대 코드가 있나요?' 카드 · 구독 화면 코드 칸 · 설정 › 구독. 애플 3.1.1(앱 안 코드로 기능 열기) 때문에
  * 1.1.3 심사 전에 false 로 두고 코드 푸시하면 앱 안 칸이 모두 숨는다(웹 구독 화면 칸은 그대로).
+ * 2027-01-01(한국 시각)부터 코드는 무료 자격까지만 준다 — 결제 수단을 등록해야 시작된다(utils/waitlistOffer.ts codeNeedsCard, 판정은 서버 시계).
  */
 export const INVITE_CODE_IN_APP = false; // 1.1.3 심사용(12/22) — 앱 안 칸은 숨고, 링크 페이지 · 웹 구독 화면 코드는 그대로
 
@@ -154,8 +183,9 @@ export const FRIEND_CODE = 'MTFRIENDS';
 
 /**
  * 무료 체험 일수(12/25 대표: 대기자가 아닌 사람도 14일, 결제 수단 등록 뒤). 0 이면 체험 없음.
- * 실제 기간은 스토어 설정이 정한다 — App Store mt_pro_monthly 도입 혜택 2주 · Play 체험 혜택 14일. 바꿀 때 셋을 같이 바꾼다.
- * 구독 화면은 스토어가 준 값(storeTrial)을 쓰고, 이 숫자는 스토어 값을 받기 전 화면(프로젝트 시작)에 쓴다.
+ * **프리미엄(mt_pro_monthly · mt_pro_yearly)에만 있고 맥스에는 없다**(12/25 대표). 글로 적을 때는 '프리미엄'을 꼭 붙인다.
+ * 실제 기간은 스토어 설정이 정한다 — App Store 도입 혜택 2주 · Play 체험 혜택 14일. 바꿀 때 셋을 같이 바꾼다.
+ * 구독 화면과 목표 몸 화면은 스토어가 준 값(storeTrial · monthlyTrialOf)을 쓰고, 이 숫자는 스토어 값을 받기 전에만 쓴다.
  */
 export const TRIAL_DAYS = 14;
 
@@ -177,3 +207,6 @@ export const LEGAL = {
   /** 문의·지원 — 스토어 양식의 지원 URL/이메일과 같은 값으로 둘 것 */
   support: 'mailto:militaryfriends.official@gmail.com',
 } as const;
+
+/** 약관 1.2 · 방침 1.6 의 시행일(공고 2026-12-25) — 그 전까지 설정 맨 아래에 '바뀐다'고 알린다. 다음에 바꿀 때 이 날짜를 고친다 */
+export const LEGAL_NEXT_FROM = Date.parse('2027-01-01T00:00:00+09:00');

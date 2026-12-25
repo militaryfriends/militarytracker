@@ -1,5 +1,5 @@
 /**
- * 코치 말투(12/16) — 코치 탭 오른쪽 위 '말투'. 2×2 칸 + 미리보기(TonePicker). 기기에 저장, 다음 질문부터 그 말투.
+ * 코치 말투(12/16) — 코치 탭 오른쪽 위 ⋯ › 코치 말투. 2×2 칸 + 미리보기(TonePicker). 기기에 저장, 다음 질문부터 그 말투.
  */
 import { useState } from 'react';
 import { View } from 'react-native';

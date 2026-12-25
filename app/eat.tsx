@@ -37,7 +37,11 @@ import {
   frequentItems, recentItems, reuseAddMult, reuseName, reuseRowId, reuseStep, sameSlotYesterday, toReused, REUSE_MAX, type ReuseRow,
 } from '../src/utils/mealReuse';
 import { findKey, stapleKeys } from '../src/utils/foodFind';
-import { brandKeys, orderBrands, searchEat, type EatIndexRow } from '../src/utils/eatSearch';
+import { fmtQty, switchUnit, unitChoices } from '../src/utils/mealUnit';
+import { moreRows, whyText } from '../src/utils/moreItem';
+import { bareOfQty, brandKeys, orderBrands, searchEat, type EatIndexRow } from '../src/utils/eatSearch';
+import { useWideFood } from '../src/hooks/useWideFood';
+import { wholeBird } from '../src/utils/eatGuide';
 import { foodItem, type MyFood } from '../src/utils/myFoods';
 import { MEAL_KCAL_MAX, MEAL_P_MAX, readNum } from '../src/utils/mealText';
 import { useLeaveGuard } from '../src/hooks/useLeaveGuard';
@@ -106,7 +110,7 @@ const isReused = (it: EatItem): it is Reused => (it as Partial<Reused>).rec != n
 const byWeight = (it: EatItem) => it.per100 || it.whole || isStaple(it);
 const stepOf = (it: EatItem) => (isStaple(it) ? 0.25 : it.whole ? 0.125 : 0.5);
 /** 기록의 양 표기 — "210g" · "1.5개" · "2조각"(식단 탭 기록 목록과 같은 모양) */
-const qtyText = (q: number, u: string) => (u === 'g' || u === 'ml' ? `${num(q)}${u}` : `${Number.isInteger(q) ? q : q.toFixed(1)}${tr(u)}`);
+const qtyText = (q: number, u: string) => (u === 'g' || u === 'ml' ? `${num(q)}${u}` : `${fmtQty(q)}${tr(u)}`);
 
 /** 화면에 보이는 이름 — '최근' 목록 · 트레이 · 담기 버튼이 같은 규칙을 쓴다. 재료표 이름 · 다시 담은 것은 사전에 있으면 고른 언어로 */
 const shownName = (it: EatItem) => (isReused(it) ? reuseName(it.rec) : isStaple(it) ? tr(it.n) : it.n);
@@ -166,9 +170,12 @@ const itemFacts = (it: EatItem) => (it.ke
 const EIGHTHS = ['', '1/8', '1/4', '3/8', '1/2', '5/8', '3/4', '7/8'];
 const wholePart = (q: number) => { const n = q * 8; return Math.abs(n - Math.round(n)) > 1e-6 ? '' : n < 7.5 ? EIGHTHS[Math.round(n)] : Math.round(n) === 8 ? tr('전체') : ''; };
 
+/** 다시 담은 것의 지금 양 — 안 고쳤으면 기록 그대로(단위를 바꾼 4.9조각이 5조각으로 보이지 않게) */
+const nowQty = (rec: Reused['rec'], q: number) => (q === 1 ? Number(rec.q.toFixed(1)) : reusedQty(rec, q));
+
 /** 이 줄의 양을 숫자로 적을 때의 단위와 지금 값 — 무게로 재는 것은 g(ml), 메뉴 하나는 '개', 다시 담은 것은 기록의 단위 */
 function typed(it: EatItem, q: number): { v: number; u: string } {
-  if (isReused(it)) return { v: reusedQty(it.rec, q), u: tr(it.rec.u) };
+  if (isReused(it)) return { v: nowQty(it.rec, q), u: tr(it.rec.u) };
   if (byWeight(it) && it.g > 0) return { v: Math.round(it.g * q), u: unitOf(it) };
   return { v: q, u: tr(it.u ?? '개') };
 }
@@ -182,7 +189,7 @@ function fromTyped(it: EatItem, text: string): number | null {
 }
 /** 담은 양 표기 — 재료는 '3/4공기 · 158g', 무게는 '150g', 메뉴는 '1.5개' */
 function qtyLabel(it: EatItem, q: number): string {
-  if (isReused(it)) return qtyText(reusedQty(it.rec, q), it.rec.u);
+  if (isReused(it)) return qtyText(nowQty(it.rec, q), it.rec.u);
   if (isStaple(it)) return stapleQty(it, q);
   if (byWeight(it)) return [it.whole ? wholePart(q) : '', `${num(it.g * q)}${unitOf(it)}`].filter(Boolean).join(' · ');
   return it.u ? qtyText(q, it.u) : t('{n}개', { n: Number(q.toFixed(2)) });
@@ -236,7 +243,7 @@ interface FoodRowProps {
 const FoodRow = memo(function FoodRow({ it, prefix, inTray, first = 1, title, hint, onOpen, onAdd, onBump, onSet }: FoodRowProps) {
   useThemeMode();
   const id = rowId(it, prefix);
-  const name = title ?? (isStaple(it) ? `${tr(it.n)} ${it.label}` : shownName(it));
+  const name = title ?? (isStaple(it) ? `${tr(it.n)} ${tr(it.label)}` : shownName(it));
   const main = (
     <>
       <Text style={s.itemName}>{name}</Text>
@@ -368,7 +375,9 @@ export default function EatScreen() {
   const brands = useMemo(() => orderBrands(data.brands), [data]);
   // 한 판 · 한 마리는 통째로 담기지 않게 — 피자는 1/4(두 조각), 치킨 · 떡볶이 한 통은 절반부터
   const pizza = useMemo(() => new Set(data.brands.filter((b) => b.c === 'pizza').map((b) => b.n)), [data]);
-  const firstOf = (r: FoundRow) => (!r.it.whole ? 1 : pizza.has(r.prefix) || /피자/.test(r.it.n) ? 0.25 : 0.5); // i18n-skip — 메뉴 이름에서 찾는 말
+  // 100g당 값뿐인 치킨은 반 마리(440g)부터 — 글로 적은 '치킨'과 같게(12/25 대표 결정)
+  const birds = useMemo(() => new Set(data.brands.filter((b) => b.c === 'chicken').map((b) => b.n)), [data]);
+  const firstOf = (r: FoundRow) => (r.it.per100 && wholeBird(r.it, birds.has(r.prefix)) ? 4.4 : !r.it.whole ? 1 : pizza.has(r.prefix) || /피자/.test(r.it.n) ? 0.25 : 0.5); // i18n-skip — 메뉴 이름에서 찾는 말
   const bKeys = useMemo(() => brandKeys(brands.map((b) => b.n)), [brands]);
   const staples = useMemo(() => Object.entries(data.staples).map(([k, r]) => toStaple(k, r)), [data]);
   const typing = q.trim().length > 0;
@@ -382,11 +391,22 @@ export default function EatScreen() {
     // 재료는 화면에 번역된 이름(Egg)으로 보인다 — 보이는 이름으로도 찾는다(12/24)
     for (const x of staples) out.push({ prefix: '', it: x, ...stapleKeys(x.n, tr(x.n)) });
     for (const d of data.dishes) out.push({ prefix: '', it: toItem(d), nk: findKey(d[0]), name: findKey(d[0]) });
+    // 표에 없는 음식 — 믹스커피 · 박카스 · 하이볼 · 군대리아(12/25). 공식 값이 없는 것은 추정치와 까닭이 같이 보인다
+    out.push(...moreRows(new Set(out.map((r) => r.name))));
     for (const b of brands) for (const r of b.i) out.push({ prefix: b.n, it: toItem(r), nk: findKey(b.n + r[0]), name: findKey(r[0]), low: kindOf(r[4]) === 'x' });
     return out;
   }, [build, data, staples, brands, myFoods]);
   const late = useDeferredValue(q); // 치는 글자가 목록 계산을 기다리지 않게
   const found = useMemo(() => searchEat(index, bKeys, late, FOUND_LIMIT), [index, bKeys, late]);
+  // 이 표에 없거나('신라면') 양을 같이 적었으면('닭가슴살 200g') 글로 적기의 음식표에서도 찾는다(12/25)
+  const short = findKey(late).length < 2;
+  const nothing = found.brandMenus.length + found.foods.length + found.menus.length === 0;
+  // '치킨'처럼 브랜드 메뉴만 나오는 말도 음식표의 일반 값(치킨 반 마리)을 맨 위에 같이 보인다(12/25)
+  const lateKey = findKey(late);
+  const loose = !nothing && bareOfQty(late) == null;
+  const plainName = loose && !bKeys.some((b) => b.keys.includes(lateKey)) && !found.foods.some((r) => `${r.nk}|${r.alt ?? ''}`.split('|').includes(lateKey));
+  const wide = useWideFood(index.length > 0 && !short && (!loose || plainName) ? late : '');
+  const wideRows = useMemo(() => (loose ? wide.rows.filter((x) => findKey(x.n) === lateKey) : wide.rows), [loose, wide.rows, lateKey]);
   const brand = useMemo(() => {
     const b = found.brand ? data.brands.find((x) => x.n === found.brand) : null;
     return b ? { ...b, items: b.i.map(toItem) } : null;
@@ -406,13 +426,15 @@ export default function EatScreen() {
       out.push({ key: `b${k}`, title: `${found.brand} · ${tr(label)}`, data: found.brandMenus.filter((r) => kindOf(r.it.k) === k) });
     }
     // 내가 만들어 둔 것은 맨 위에 — 이름을 직접 지어 둔 음식이라 찾는 것이 이것일 때가 많다(12/25)
-    const mineRows = found.foods.filter((r) => isReused(r.it));
+    const isMine = (r: FoundRow) => isReused(r.it) && !r.it.more;
+    const mineRows = found.foods.filter(isMine);
+    if (wideRows.length) out.unshift({ key: 'wide', title: tr('음식표에서 찾은 것'), data: wideRows.map((x) => ({ prefix: '', it: { ...toReused(x), ...(whyText(x) ? { ke: true as const, pe: x.p } : {}) }, nk: '', name: '' })) });
     if (mineRows.length) out.unshift({ key: 'mine', title: tr('내 음식'), data: mineRows });
-    const rest = found.foods.filter((r) => !isReused(r.it));
+    const rest = found.foods.filter((r) => !isMine(r));
     if (rest.length) out.push({ key: 'foods', title: tr('음식 · 재료'), data: rest });
     if (found.menus.length) out.push({ key: 'menus', title: found.brand ? tr('다른 브랜드 메뉴') : tr('브랜드 메뉴'), data: found.menus });
     return out;
-  }, [found, kinds, kindOn]);
+  }, [found, kinds, kindOn, wideRows]);
 
   const sets = useMemo(
     () => (idea === 'home' || idea === 'solo' || idea === 'cvs' ? guideSets(data.sets[idea], data.staples, budget, goal) : []),
@@ -445,6 +467,9 @@ export default function EatScreen() {
     return next > 0 ? [{ ...r, q: next }] : [];
   })), []);
   const setQty = useCallback((id: string, v: number) => setTray((cur) => cur.map((r) => (r.id === id ? { ...r, q: v } : r))), []);
+  /** 조각 ↔ 마리 ↔ g — 담은 양(배수)은 그대로 두고 세는 단위만 바꾼다(12/25) */
+  const setUnitOf = (id: string, u: string) => setTray((cur) => cur.map((r) => (r.id === id && isReused(r.it)
+    ? { ...r, it: { ...r.it, ...toReused(switchUnit(r.it.rec, u)) } } : r)));
   /** 어제 같은 끼니 · 부대 식단 그대로 — 한 번에 담고, 자리가 모자라면 못 담은 수를 한 번만 알린다 */
   function addAll(items: EatItem[]) {
     haptic.select();
@@ -519,7 +544,7 @@ export default function EatScreen() {
   /** 다시 담는 줄 — 몇 번 기록했는지(자주 먹은 것), 기록에 추정 표시가 있으면 그대로 알린다 */
   const reuseRow = (x: ReuseRow, key: string, showCount: boolean) => row(
     x.it, key, '', 1,
-    [showCount ? t('{n}번 기록했어요', { n: x.count }) : '', isBrandEstimate(x.it.rec) ? t('브랜드가 영양성분을 공개하지 않아 추정한 값이에요.') : x.it.rec.approx ? t('식품표에 없어 AI 어림값으로 계산했어요') : ''].filter(Boolean).join(' · ') || undefined,
+    [showCount ? t('{n}번 기록했어요', { n: x.count }) : '', whyText(x.it.rec) ? whyText(x.it.rec) : isBrandEstimate(x.it.rec) ? t('브랜드가 영양성분을 공개하지 않아 추정한 값이에요.') : x.it.rec.approx ? t('식품표에 없어 AI 어림값으로 계산했어요') : ''].filter(Boolean).join(' · ') || undefined,
   );
   const brandChip = (n: string) => (
     <PressableScale key={n} haptic={false} onPress={() => openBrand(n)} style={s.chip} accessibilityRole="button">
@@ -672,6 +697,7 @@ export default function EatScreen() {
   const brandNote = brand ? (goal === 'cut' && BRAND_NOTE_CUT[brand.n]) || BRAND_NOTE[brand.n] : null;
   const foundHead: ReactNode = (
     <>
+      {found.set ? <Text style={s.source}>{t('세트 값은 따로 없어요. 버거 · 사이드 · 음료처럼 든 것을 하나씩 담아 주세요.')}</Text> : null}
       {found.brands.length > 0 ? <View style={s.chipsWrap}>{found.brands.slice(0, 12).map(brandChip)}</View> : null}
       {brand ? (
         <>
@@ -704,12 +730,11 @@ export default function EatScreen() {
       ) : null}
     </>
   );
-  const short = findKey(late).length < 2;
   const none = sections.length === 0 && found.brands.length === 0;
   const foundFoot: ReactNode = (
     <>
-      {none && late.trim() ? <Text style={s.empty}>{short ? t('두 글자 이상 적어 주세요.') : t('찾는 음식이 없어요. 아래에 숫자를 직접 넣거나, 만들어 두면 다음부터 찾아져요.')}</Text> : null}
-      {none && !short ? makeBtns : null}
+      {none && late.trim() ? <Text style={s.empty}>{short ? t('두 글자 이상 적어 주세요.') : wide.busy ? t('더 큰 음식표에서 찾는 중이에요…') : wide.failed ? t('인터넷에 연결되면 더 많은 음식을 찾을 수 있어요. 지금은 아래에 숫자를 직접 넣어 주세요.') : t('찾는 음식이 없어요. 아래에 숫자를 직접 넣거나, 만들어 두면 다음부터 찾아져요.')}</Text> : null}
+      {none && !short && !wide.busy ? makeBtns : null}
       <View style={s.foot}>{customForm}</View>
       {found.menus.length >= FOUND_LIMIT.menus ? <Text style={s.note}>{t('200개까지 보여 드려요. 이름을 더 길게 적으면 좁혀져요.')}</Text> : null}
       {brand?.items.some((it) => it.per100) ? <Text style={s.note}>{t('100g당으로 적힌 메뉴는 1회 제공량이 표에 없는 메뉴예요.')}</Text> : null}
@@ -736,7 +761,7 @@ export default function EatScreen() {
         <SectionList
           sections={sections}
           keyExtractor={(r, i) => `${rowId(r.it, r.prefix)}#${i}`}
-          renderItem={({ item: r, section }) => row(r.it, '', r.prefix, firstOf(r), undefined, r.prefix && section.key === 'menus' ? `${r.prefix} ${r.it.n}` : undefined)}
+          renderItem={({ item: r, section }) => row(r.it, '', r.prefix, firstOf(r), isReused(r.it) ? whyText(r.it.rec) : undefined, r.prefix && section.key === 'menus' ? `${r.prefix} ${r.it.n}` : undefined)}
           renderSectionHeader={({ section }) => (
             <View style={s.secHead}><Text style={s.secTxt}>{section.title}</Text><Text style={s.secCnt}>{`${num(section.data.length)}${section.key === 'menus' && section.data.length >= FOUND_LIMIT.menus ? '+' : ''}`}</Text></View>
           )}
@@ -914,6 +939,19 @@ export default function EatScreen() {
                   <View style={s.itemMain}>
                     <Text style={s.trayName} numberOfLines={2}>{r.prefix ? `${r.prefix} ${r.it.n}` : shownName(r.it)}</Text>
                     <Text style={s.traySub}>{kcalText(r.it.kcal * r.q, r.it.ke)}</Text>
+                    {isReused(r.it) && unitChoices(r.it.rec).length > 1 ? (
+                      <View style={s.units} accessibilityRole="radiogroup" accessibilityLabel={t('단위')}>
+                        {unitChoices(r.it.rec).map((u) => {
+                          const on = isReused(r.it) && u === r.it.rec.u;
+                          return (
+                            <PressableScale key={u} haptic="select" hitSlop={4} onPress={() => setUnitOf(r.id, u)} style={[s.unit, on && s.unitOn]}
+                              accessibilityRole="radio" accessibilityState={{ selected: on }}>
+                              <Text style={[s.unitTxt, on && s.unitTxtOn]}>{tr(u).trim()}</Text>
+                            </PressableScale>
+                          );
+                        })}
+                      </View>
+                    ) : null}
                   </View>
                   <QtyCtl it={r.it} q={r.q} onBump={(d) => bump(r.id, d)} onSet={(v) => setQty(r.id, v)} />
                 </View>
@@ -993,6 +1031,11 @@ const s = themed(() => StyleSheet.create({
   sub: { fontSize: 13, fontWeight: '700', color: colors.mid, marginTop: 14, marginBottom: 2 },
   item: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   itemMain: { flex: 1, minWidth: 0 },
+  units: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12 },
+  unit: { minHeight: 30, justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  unitOn: { borderBottomColor: colors.ink },
+  unitTxt: { fontSize: 12.5, color: colors.muted },
+  unitTxtOn: { color: colors.ink, fontWeight: '700' },
   itemName: { fontSize: 14.5, fontWeight: '600', color: colors.ink },
   itemSub: { fontSize: 12.5, color: colors.mid, marginTop: 2 },
   itemHint: { fontSize: 12.5, color: colors.ink, marginTop: 4 },

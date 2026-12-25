@@ -24,7 +24,7 @@ export function prescription(e: Exercise, level: Lv = 2): Rx {
   const sets = level === 1 ? Math.max(2, e.s - 1) : level === 3 && e.rest >= 120 ? e.s + 1 : e.s;
   const rir = level === 1 ? 3 : level === 3 ? 1 : 2;
   // 휴식은 종목 표 값이 아니라 권장 휴식(restRule.ts — 표의 크기 구분은 그대로, 값만 연구 범위로). 위 세트 +1 판정은 표 값 그대로
-  return { sets, reps: e.r, rir, rest: recRest(e) };
+  return { sets, reps: e.r, rir, rest: recRest(e, level) };
 }
 
 /** 처방 횟수의 첫 숫자 — '10-12' → '10', '30-60초' → '30'. 아무것도 안 넣고 ✓ 를 누르면 이 값으로 기록한다(12/21) */

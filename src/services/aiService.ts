@@ -18,6 +18,7 @@ import { exById, PART_LABEL } from '../data/exercises';
 import { allergyRegex, dropFromMenu } from '../utils/allergy';
 import { localDate } from './workoutService';
 import { t as tx, getLang, isKoreaMarket } from '../i18n';
+import type { CoachToday } from '../utils/coachToday';
 
 /** 끼니 나누기 — 서버 functions/src/bodyProject.ts 의 MEAL_SPLIT · mealTargets 와 같은 비율.
  *  메뉴는 후보를 위에서부터 보고 못 먹는 음식이 없는 첫 것을 쓴다(12/2 검수: 유제품 제외인데 그릭요거트 · 프로틴 음료).
@@ -368,6 +369,8 @@ export interface CoachMessage {
   reqId?: string;
   /** 앱이 붙인 안내(한도 소진 · 동의 거절, 12/21) — AI 답이 아니다: 신고 버튼 없음 · 서버로 보내지 않음 */
   notice?: boolean;
+  /** 말한 시각(12/25) — 기기에만 둔다. 며칠 전에 한 "40분밖에 없어요"로 오늘 운동을 바꾸자고 하지 않게 */
+  at?: number;
 }
 
 /** 남은 코치 대화 횟수 — 서버가 계산해서 내려 준다 (앱은 표시만) */
@@ -413,6 +416,8 @@ export async function askCoach(
   reqId?: string,
   /** 하루 단백질 목표(엔진 값) — 식단 기록을 견줄 때 쓴다 */
   dayProtein?: number,
+  /** 오늘 할 종목 · 휴식 · 남은 시간(utils/coachToday.ts) — 코치 답이 앱과 어긋나지 않게. 옛 서버는 무시한다 */
+  today?: CoachToday,
 ): Promise<CoachReply> {
   if (!(await askAiConsent())) throw new AiConsentDeclined();
   const pref = await loadDietPref(auth.currentUser?.uid);
@@ -423,7 +428,7 @@ export async function askCoach(
     // 지금 시각과 오늘 날짜(기기 달력) — "지금 뭐 먹어야 해?" 에 끼니를 맞추고, 해외에서도 '오늘' 기록이 하루 어긋나지 않게(12/25)
     const now = new Date();
     const clock = { d: localDate(now), h: now.getHours(), m: now.getMinutes() };
-    const res = await call({ messages: wire, clock, context, dayKcal, dayProtein, diet: pref === 'yes' ? true : pref === 'no' ? false : 'ask', exNames, lang: getLang(), tone: coachTone(), ...(reqId ? { reqId } : {}) });
+    const res = await call({ messages: wire, clock, context, dayKcal, dayProtein, diet: pref === 'yes' ? true : pref === 'no' ? false : 'ask', exNames, lang: getLang(), tone: coachTone(), ...(reqId ? { reqId } : {}), ...(today ? { today } : {}) });
     const d = res.data as CoachReply;
     const remembered = Array.isArray(d?.remembered) ? d.remembered.filter((x): x is string => typeof x === 'string').slice(0, 3) : null;
     if (d?.reply) return { reply: d.reply, meal: d.meal ?? null, warning: d.warning ?? null, cheer: d.cheer ?? null, next: d.next ?? null, quota: d.quota, remembered, dietAsk: d.dietAsk === true && pref === null };

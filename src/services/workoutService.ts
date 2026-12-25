@@ -9,6 +9,7 @@ import {
   orderBy,
   limit as fsLimit,
   getDocs,
+  getDocsFromServer,
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { WorkoutLog, WeightRecord, SetDetail } from '../types';
@@ -63,6 +64,25 @@ export async function getWorkoutLogs(userId: string, limitCount = 60): Promise<W
  */
 export async function getWorkoutLogsSince(userId: string, since: string, limitCount = 60): Promise<WorkoutLog[]> {
   return logsQuery(userId, since, limitCount);
+}
+
+/**
+ * before(createdAt) 보다 앞선 기록 — 지난 운동 화면의 [이전 기록 더 보기](12/25). 기기에는 최근 60건만 두니 그 앞은 누를 때 서버에서 읽는다.
+ * 서버 답만 믿는다 — 오프라인의 빈 캐시 답을 '더 없음'으로 보이면 옛 기록이 사라진 것 같다. 인덱스는 전체 조회와 같은 (userId, createdAt desc).
+ */
+export async function getWorkoutLogsBefore(userId: string, before: string, limitCount = 60): Promise<{ logs: WorkoutLog[]; end: boolean }> {
+  const snap = await withTimeout(getDocsFromServer(query(
+    collection(db, 'workoutLogs'),
+    where('userId', '==', userId),
+    where('createdAt', '<', before),
+    orderBy('createdAt', 'desc'),
+    fsLimit(limitCount)
+  )));
+  const logs: WorkoutLog[] = [];
+  for (const d of snap.docs) {
+    try { logs.push(normalizeLog(d.id, d.data())); } catch { /* 깨진 문서 하나가 나머지를 막지 않게 */ }
+  }
+  return { logs, end: snap.size < limitCount };
 }
 
 async function logsQuery(userId: string, since: string | null, limitCount: number): Promise<WorkoutLog[]> {

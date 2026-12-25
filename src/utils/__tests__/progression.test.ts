@@ -3,7 +3,8 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isSuggestOff, offerToday, repTarget, suggestNext, withOpenWeight, withSuggestOff, WEIGHT_STEP, stepFor, MAX_JUMP } from '../progression';
+import { readFileSync } from 'node:fs';
+import { isSuggestOff, offerToday, repTarget, suggestNext, withOpenWeight, withSuggestOff, WEIGHT_STEP, stepFor, MAX_JUMP, longGap } from '../progression';
 import { EX } from '../../data/exercises';
 import type { SetDetail, SetRecord } from '../../types';
 
@@ -153,10 +154,24 @@ test('12/21 독립 검수 — 가벼운 무게 · 머신 걸음 · 덜 한 날 �
   assert.equal(suggestNext(sets(60, 10, 10), '6-10', { minSets: 4 }), null);
   assert.ok(suggestNext(sets(60, 10, 10, 10, 10), '6-10', { minSets: 4 }));
   assert.ok(suggestNext(sets(60, 10, 10), '6-10', { minSets: 1 }));
+  // 시간에 맞춰 3세트를 2세트로 줄여 하는 사람은 2세트를 다 채웠으면 된다(화면이 오늘 세트 수를 넘긴다)
+  assert.equal(suggestNext(sets(60, 10, 10), '6-10', { minSets: 3 }), null);
+  assert.equal(suggestNext(sets(60, 10, 10), '6-10', { minSets: 2 })?.to, 62.5);
   // [적용] — 손으로 다른 무게를 쳐 둔 칸은 그대로, 비어 있거나 지난번 무게와 같은 칸만 바꾼다
   const today = [
     { w: '60', r: '10', done: true }, { w: '', r: '', done: false }, { w: '60', r: '', done: false }, { w: '55', r: '', done: false },
   ];
   assert.deepEqual(withOpenWeight(today, 62.5, 60).map((x) => x.w), ['60', '62.5', '62.5', '55']);
   assert.deepEqual(withOpenWeight(today, 62.5).map((x) => x.w), ['60', '62.5', '62.5', '62.5']);
+});
+
+test('오래 쉬었다 온 종목 · 막 나은 곳에 힘이 실리는 종목에는 올리자고 하지 않는다', () => {
+  assert.equal(longGap('2026-12-04', '2026-12-25'), false); // 21일
+  assert.equal(longGap('2026-12-03', '2026-12-25'), true);
+  assert.equal(longGap('2026-12-25', '2026-12-25'), false);
+  assert.equal(longGap('2027-01-02', '2026-12-25'), false, '폰 시계를 되돌린 사람');
+  assert.equal(longGap('', '2026-12-25'), false);
+  // 화면이 세 가지를 다 본다
+  assert.match(readFileSync('src/components/SessionPlayer.tsx', 'utf8'),
+    /const calm = !!session\.fit\?\.light \|\| hurts\(cur\.id, healedOf\(care, careDay\(\)\)\) \|\| \(!!last && longGap\(last\.date, careDay\(\)\)\);\s+const showSug = !!sug && !calm/);
 });

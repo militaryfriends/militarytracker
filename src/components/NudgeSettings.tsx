@@ -8,7 +8,7 @@ import { AppState, Linking, StyleSheet, Switch, View } from 'react-native';
 import { Text } from './Text';
 import { colors, themed, useThemeMode } from '../theme';
 import { PressableScale, Segmented } from '../ui';
-import { askExactAlarm, canNudge, exactAlarmState, notifPermission, previewNotice, scheduleCheckinNotices, scheduleSubNotices, scheduleWorkoutTimes, setNudgePrefs, useNudgePrefs } from '../services/reminders';
+import { askExactAlarm, canNudge, exactAlarmState, notifPermission, previewNotice, scheduleCheckinNotices, scheduleSubNotices, scheduleWorkoutTimes, setNudgePrefs, useNudgePrefs, type ExactAlarm } from '../services/reminders';
 import { checkinDueIn } from './body/progress';
 import { useAppStore } from '../stores/appStore';
 import { useEntitlement } from '../hooks/useEntitlement';
@@ -50,8 +50,8 @@ export function NudgeSettings() {
   };
   // 폰 알림 권한 — 꺼져 있으면 맨 위에 안내 + 폰 설정 열기(앱에서 다시 켤 수 없을 때가 많다)
   const [perm, setPerm] = useState<'granted' | 'denied' | 'unsupported'>('unsupported');
-  // 안드로이드 — '알람 및 리마인더'가 꺼져 있으면 휴식 알림이 늦을 수 있다
-  const [exact, setExact] = useState<'granted' | 'ask' | 'na'>('na');
+  // 안드로이드 — 휴식 알림이 늦을 수 있는 폰이면 켜는 길을 보인다(reminders.ts '제시간에')
+  const [exact, setExact] = useState<ExactAlarm>('na');
   const refreshPerm = useCallback(() => { void notifPermission().then(setPerm); void exactAlarmState().then(setExact); }, []);
   useEffect(() => {
     refreshPerm();
@@ -92,10 +92,12 @@ export function NudgeSettings() {
           </PressableScale>
         </View>
       )}
-      {perm === 'granted' && exact === 'ask' && (
+      {perm === 'granted' && (exact === 'ask' || exact === 'battery') && (
         <View style={s.permBox}>
           <Text style={s.permTitle}>휴식 알림이 늦게 올 수 있어요</Text>
-          <Text style={s.subHint}>폰 설정에서 &apos;알람 및 리마인더&apos;를 켜면 제시간에 울려요.</Text>
+          <Text style={s.subHint}>
+            {t(exact === 'ask' ? "폰 설정에서 '알람 및 리마인더'를 켜면 제시간에 울려요." : "폰 설정에서 '배터리'를 누르고 '제한 없음'을 고르면 제시간에 울려요.")}
+          </Text>
           <PressableScale onPress={() => void askExactAlarm().then(refreshPerm)} style={s.permBtn} accessibilityRole="button">
             <Text style={s.permBtnTxt}>켜러 가기</Text>
           </PressableScale>
@@ -156,23 +158,10 @@ export function NudgeSettings() {
             onChange={(h) => setNudgePrefs({ hour: Number(h) as NudgeHour })} />
         </View>
       )}
-      {canNudge() && (
-        <View style={s.previewRow}>
-          <PressableScale onPress={() => void tryPreview()} style={s.previewBtn}
-            accessibilityRole="button" accessibilityLabel={t('알림 미리 보기')}>
-            <Text style={s.previewTxt}>알림 미리 보기</Text>
-          </PressableScale>
-          <Text style={[s.subHint, { flexGrow: 1, flexShrink: 1, flexBasis: 170, marginTop: 0 }]}>
-            {preview === 'ok' ? '5초 뒤에 알림이 와요. 홈 화면으로 나가서 기다려 보세요.'
-              : preview === 'denied' ? '알림이 꺼져 있어요. 폰 설정 › 알림에서 밀리터리트래커를 켜 주세요.'
-              : '실제로 어떻게 오는지 5초 뒤에 한 번 보내 드려요.'}
-          </Text>
-        </View>
-      )}
 
       <View style={s.section}>
         <Text style={s.title}>결석 알림</Text>
-        <Text style={s.sub}>{t('운동을 3일 넘게 쉬면 정해 둔 시간에 불러요. 쉴수록 말이 세지고, 14일째가 마지막이에요.{v}', { v: week ? ' 쉬는 날에는 부르지 않아요.' : '' })}</Text>
+        <Text style={s.sub}>3일 넘게 쉬면 정해 둔 시간에 불러요.</Text>
       </View>
       <Segmented<NudgeLevel> label="알림 세기" options={LEVELS} value={prefs.level}
         onChange={(level) => setNudgePrefs({ level })} />
@@ -203,7 +192,7 @@ export function NudgeSettings() {
       <View style={s.subRow}>
         <View style={{ flex: 1 }}>
           <Text style={s.title}>구독 알림</Text>
-          <Text style={s.subHint}>무료 체험은 해지 마감 이틀 전과 마감 직전에, 해지한 구독은 끝나기 사흘 전과 하루 전에 알려 드려요.</Text>
+          <Text style={s.subHint}>무료 체험이나 구독이 끝나기 전에 알려 드려요.</Text>
         </View>
         <Switch value={prefs.sub} onValueChange={toggleSub} accessibilityLabel={t('구독 알림')}
           trackColor={{ false: colors.panel3, true: colors.ink }}
@@ -215,7 +204,7 @@ export function NudgeSettings() {
       <View style={s.subRow}>
         <View style={{ flex: 1 }}>
           <Text style={s.title}>체크인 알림</Text>
-          <Text style={s.subHint}>4주 체크인 날, 운동하기로 한 시간에 알려 드려요. 사흘이 지나도 안 했으면 한 번 더 알려요.</Text>
+          <Text style={s.subHint}>4주마다 체크인 날에 알려 드려요.</Text>
         </View>
         <Switch value={prefs.checkin} onValueChange={toggleCheckin} accessibilityLabel={t('체크인 알림')}
           trackColor={{ false: colors.panel3, true: colors.ink }}
@@ -223,7 +212,20 @@ export function NudgeSettings() {
           {...webSwitch(colors.bg)}
           ios_backgroundColor={colors.panel3} />
       </View>
-      {!canNudge() ? <Text style={s.hint}>알림은 앱에서만 울려요. 여기서는 설정과 미리 보기만 됩니다.</Text> : null}
+      {/* 알림이 오는지 바로 보는 길(12/3 대표) — 어느 알림을 켰든 한 곳. 결석 문구 목록 안에 두면 다른 문구가 와서 헷갈렸다(12/25 검수) */}
+      {canNudge() ? (
+        <View style={s.section}>
+          <PressableScale onPress={() => void tryPreview()} style={s.tryBtn} accessibilityRole="button">
+            <Text style={s.moreTxt}>알림이 잘 오는지 5초 뒤에 받아 보기 ›</Text>
+          </PressableScale>
+          {preview !== 'idle' ? (
+            <Text style={s.subHint}>
+              {preview === 'ok' ? '5초 뒤에 알림이 와요. 홈 화면으로 나가서 기다려 보세요.'
+                : '알림이 꺼져 있어요. 폰 설정 › 알림에서 밀리터리트래커를 켜 주세요.'}
+            </Text>
+          ) : null}
+        </View>
+      ) : <Text style={s.hint}>알림은 앱에서만 울려요. 여기서는 설정과 미리 보기만 됩니다.</Text>}
     </View>
   );
 }
@@ -263,12 +265,7 @@ const s = themed(() => StyleSheet.create({
   permTitle: { fontSize: 14, fontWeight: '800', color: colors.ink },
   permBtn: { alignSelf: 'flex-start', minHeight: 44, paddingHorizontal: 16, borderRadius: 12, marginTop: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.ink },
   permBtnTxt: { fontSize: 13, fontWeight: '800', color: colors.bg },
-  previewRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, marginTop: 12 },
-  previewBtn: {
-    minHeight: 44, paddingHorizontal: 14, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line,
-  },
-  previewTxt: { fontSize: 13, fontWeight: '700', color: colors.ink },
+  tryBtn: { minHeight: 44, justifyContent: 'center' },
   more: { minHeight: 44, justifyContent: 'center', marginTop: 6 },
   moreTxt: { fontSize: 12.5, color: colors.mid, fontWeight: '700' },
   list: { borderTopWidth: 1, borderTopColor: colors.line, marginTop: 2 },

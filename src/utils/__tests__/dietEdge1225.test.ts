@@ -107,15 +107,17 @@ test('화면 — 자정 · 기록하기 앞의 찾기 · 나가기 묻기', () =
   for (const f of ['app/my-food.tsx', 'app/meal.tsx']) assert.match(readFileSync(f, 'utf8'), /leave\(\);\s+goBack\(\);/);
 });
 
-test('저체중에게는 감량 칼로리를 내지 않는다 — 프로젝트의 감량 카드와 같은 기준', () => {
+test('저체중이 감량을 골라도 고른 대로 계산하고, 권하지 않는다는 표시만 붙인다(대표: 유저 바람대로)', () => {
   const P = (over: object) => ({ sex: 'male', age: '21', height: '175', weight: '75', goal: 'cut', env: 'gym', days: 3, level: 2, food: 'self', allergy: '', ...over }) as never;
   const thin = calcBodyStats(P({ height: '170', weight: '45' }), [], null)!;
-  assert.ok(Number(thin.kcal) >= Number(thin.tdee) - 10, `${thin.kcal} / ${thin.tdee}`);
-  assert.equal(thin.tagline, '지금 저체중이라 감량은 권하지 않아요');
-  const fast = calcBodyStats(P({ height: '170', weight: '50', strategy: 'cut_fast' }), [], null)!;
-  assert.ok(Number(fast.kcal) >= Number(fast.tdee) - 10);
+  assert.ok(Number(thin.kcal) < Number(thin.tdee), `${thin.kcal} / ${thin.tdee}`);
+  assert.equal(thin.thinCut, true);
+  assert.match(thin.tagline, /감량/);
   const ok = calcBodyStats(P({}), [], null)!;
   assert.ok(Number(ok.kcal) < Number(ok.tdee));
+  assert.equal(ok.thinCut, undefined);
+  assert.equal(calcBodyStats(P({ height: '170', weight: '45', goal: 'bulk' }), [], null)!.thinCut, undefined);
+  assert.match(readFileSync('src/components/meal/GoalCard.tsx', 'utf8'), /st\.thinCut \?/);
 });
 
 test('포장지 값 직접 적기 — 소수점 쉼표가 10배가 되지 않는다', () => {

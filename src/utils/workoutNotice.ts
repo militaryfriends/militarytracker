@@ -69,11 +69,15 @@ export function setLine(w: string, r: string, unit: string): string {
   return w ? `${w}kg` : '';
 }
 
-/** epoch ms → 그 기기 시각 'HH:MM:SS' — '휴식이 22:41:30 에 끝나요' */
-export function clockAt(ms: number): string {
+/**
+ * epoch ms → 그 기기 시각. 12시간 표기 + 오전/오후 — '휴식 중 · 오후 10:41:30에 끝나요'.
+ * 24시간 'HH:MM:SS' 로 쓰면 자정 뒤에 "00:10:08에 끝나요"가 10분 8초짜리 타이머처럼 읽혔다(12/25 에뮬레이터, 상태 표시줄은 12:10).
+ */
+export function clockAt(ms: number): { pm: boolean; t: string } {
   const d = new Date(ms);
   const p = (n: number) => String(n).padStart(2, '0');
-  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  const h = d.getHours();
+  return { pm: h >= 12, t: `${h % 12 === 0 ? 12 : h % 12}:${p(d.getMinutes())}:${p(d.getSeconds())}` };
 }
 
 /** 알림의 [+30초]: 쉬는 중이면 남은 시간에 더하고(left), 이미 끝났으면 30초를 새로 잰다 */

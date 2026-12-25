@@ -86,6 +86,7 @@ export const projectReward = onCall(
           ...(cur.plan === 'max' ? { plan: 'max' as const } : {}),
           ...(cur.waitlist ? { waitlist: cur.waitlist } : {}),
           ...(cur.waitlistDays ? { waitlistDays: cur.waitlistDays } : {}),
+          ...(cur.waitlistFrom ? { waitlistFrom: cur.waitlistFrom } : {}),
           ...(cur.maxUntil ? { maxUntil: cur.maxUntil } : {}),
         };
         tx.set(userRef, { sub: next }, { merge: true });

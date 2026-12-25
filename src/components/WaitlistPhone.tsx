@@ -73,8 +73,8 @@ export function WaitlistPhoneSheet({ open, onClose, onFound }: {
             <>
               <Text style={s.title}>대기자 명단에 있으시네요!</Text>
               <Text style={s.sub}>{Platform.OS === 'web'
-                ? t('{label} 무료 혜택이 확인됐어요. iOS·Android 앱의 구독 화면에서 결제 수단을 등록하면 시작되고, 무료 기간에 해지하면 결제되지 않아요.', { label })
-                : t('{label} 무료 혜택이 확인됐어요. 다음 화면에서 결제 수단을 등록하면 시작되고, 무료 기간에 해지하면 결제되지 않아요.', { label })}</Text>
+                ? t('{label} 무료 혜택이 확인됐어요. iOS·Android 앱의 구독 화면에서 결제 수단을 등록하면 시작되고, 무료가 끝나기 하루 전까지 취소하시면 결제되지 않아요.', { label })
+                : t('맥스 {label} 무료 혜택이 확인됐어요. 다음 화면에서 결제 수단만 등록하시면 시작돼요. 오늘은 0원이고, 불편하시면 바로 취소하실 수 있어요.', { label })}</Text>
               <PressableScale style={s.main} onPress={onClose} accessibilityRole="button">
                 <Text style={s.mainTxt}>확인</Text>
               </PressableScale>

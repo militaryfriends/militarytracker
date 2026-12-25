@@ -37,7 +37,8 @@ import {
   docId, loadActiveProject, macrosOf, mealK, mealTargets, mergePhases, monthsElapsed, r1, sanitizeInput,
   signed, templateReport, tooFastReportFor, timelineText, validateReport,
 } from './bodyProject';
-import { routeTurn, safetyReply, injuryNote } from './coach/intent';
+import { routeTurn, safetyReply, injuryNotes } from './coach/intent';
+import { todayOf, todayText } from './coach/today';
 import { langOf, type Lang } from './coach/en';
 import { DEFAULT_TONE, toneBlock, toneOf } from './coach/tone';
 import {
@@ -46,13 +47,13 @@ import {
 } from './coach/context';
 import { COACH_DEADLINE_MS, coachBudget, questionKey, reqIdOf } from './coach/request';
 import { pickFocus, statusFor } from './coach/signals';
-import { memoryInjury, memoryText, shownNotes, notesFor } from './coach/memory';
+import { healedNotes, memoryInjury, memoryText, mergeForget, shownNotes, notesFor } from './coach/memory';
 import { allergyFilter, isFallbackReply, memoryFoods, runCoach } from './coach/answer';
 import { knowFor, stepFor, warnFor } from './coach/know';
 import { systemFor, seesDietLog, buildTurn, STOP, PROMPT_VERSION, DIET_LOG_VERSION, STATIC_NUMBERS } from './coach/prompt';
 import { coachRequest } from './coach/model';
 import {
-  PHOTO_SCHEMA, PHOTO_SYSTEM, PHOTO_MAX_B64, PHOTO_TYPES, normalizePhoto, relookupItem, sumPhoto, textItems, type PhotoItem,
+  PHOTO_SCHEMA, PHOTO_SYSTEM, PHOTO_MAX_B64, PHOTO_TYPES, normalizePhoto, relookupItem, sumPhoto, textMeal, type PhotoItem,
 } from './photoMeal';
 import { LABEL_SCHEMA, LABEL_SYSTEM, normalizeLabel } from './labelPhoto';
 import { allowedNumbers } from './coach/validate';
@@ -71,6 +72,8 @@ export {
 export { projectReward } from './reward';
 export { warmCallables } from './warm';
 export { otaNudge } from './otaNudge';
+// 오늘의 팁 자동 연동 — 스위치가 꺼져 있으면 undefined 라 배포되지 않는다(guideSync.ts ON)
+export { guideSync } from './guideSync';
 // 바코드로 상품 찾기 — serverConfig/barcode 문서가 있어야 켜진다(기본 꺼짐)
 export { barcodeLookup } from './barcode';
 // 부대 식단 한 번에 담기 — serverConfig/mess 문서가 있어야 켜진다(기본 꺼짐)
@@ -641,6 +644,8 @@ interface CoachReq {
   exNames?: Record<string, string>;
   /** 답 언어 — 'en' 이면 영어(2026-12-05), 'ja' 면 일본어(12-09) */
   lang?: string;
+  /** 앱의 오늘 상태(12/25) — 아픈 곳 · 쓸 시간 · 컨디션 · 하는 중 운동 · 종목별 휴식(coach/today.ts). 저장하지 않는다 */
+  today?: unknown;
   /** 말투(12/16) — { form: 'formal'|'casual', len: 'short'|'long' }, 기기에 저장된 값 */
   tone?: unknown;
   /** 사진으로 기록(맥스, 12/15) — 있으면 코치 대화 대신 사진 속 음식 · 양을 어림한다 */
@@ -680,7 +685,7 @@ async function photoMeal(req: CallableRequest<CoachReq>) {
   if (Array.isArray(req.data?.mealText) || Array.isArray(req.data?.mealLookup)) {
     if (!req.auth?.uid) throw new HttpsError('unauthenticated', '로그인이 필요합니다.');
     const items = Array.isArray(req.data?.mealText)
-      ? req.data.mealText.slice(0, 12).flatMap(textItems).slice(0, 24)
+      ? textMeal(req.data.mealText.slice(0, 12)).slice(0, 24)
       : (req.data.mealLookup ?? []).slice(0, 12).map(relookupItem).filter((x): x is PhotoItem => !!x);
     return { photo: { food: items.length > 0, items, ...sumPhoto(items) } };
   }
@@ -848,8 +853,10 @@ export const aiCoach = onCall(
     if (routed.intent === 'emergency' || routed.intent === 'injury') {
       const s = safetyReply(routed.intent, question, lang);
       // 아픈 부위는 코치 메모에 남긴다 — 다음 대화에서 그 부위를 빼게(AI 를 안 부르니 서버가 직접)
-      const note = routed.intent === 'injury' ? injuryNote(question, lang) : null;
-      const remembered = note ? await saveMemory(acc.uid, await loadMemory(acc.uid), [], [note], [], today) : [];
+      // "어깨는 이제 안 아픈데 무릎이 아파요" — 나은 부위의 메모는 지우고 새로 아픈 곳만 적는다
+      const add = routed.intent === 'injury' ? injuryNotes(question, lang) : [];
+      const had = add.length || routed.healed ? await loadMemory(acc.uid) : [];
+      const remembered = add.length || routed.healed ? await saveMemory(acc.uid, had, had, add, healedNotes(had, routed.healed), today) : [];
       logger.info('coach', { uid: acc.uid, intent: routed.intent, safety: true, mem: remembered.length, v: PROMPT_VERSION });
       return { reply: s.text, meal: null, warning: s.warning, cheer: null, next: null, remembered };
     }
@@ -890,6 +897,10 @@ export const aiCoach = onCall(
       const { focus, win } = careOf(true).some((c) => c.hush) ? { focus: null, win: null } : pickFocus(routed.intent, sig, said, Date.now(), question);
       // 코치 메모 — 앱 사용법 질문에는 주지 않는다(쓸 일이 없다)
       const shown = routed.intent === 'app' ? [] : notesFor(routed.intent, question, shownNotes(notes));
+      // 앱의 오늘 상태 · 이번에 나았다고 한 부위(그 메모는 '아픈 곳' 으로 치지 않고, 답 뒤에 지운다)
+      const day = todayOf(req.data?.today);
+      const well = healedNotes(shown, routed.healed);
+      const stillHurt = memoryInjury(shown.filter((_, i) => !well.includes(i + 1))) || !!day?.pain.length;
       const memory = memoryText(shown);
 
       // ③ 가변부는 마지막 user 턴 — 고정부(systemFor: 공통 + 질문 종류별 묶음)는 모두에게 같아 캐시된다.
@@ -902,7 +913,8 @@ export const aiCoach = onCall(
         role: 'user',
         content: buildTurn({
           // 코치 메모에 아픈 곳이 있으면 운동 · 의욕 답에도 <injury>(그 부위 종목 제외)
-          intent: routed.intent, injury: routed.injury || ((routed.intent === 'workout' || routed.intent === 'motivation') && memoryInjury(shown)),
+          intent: routed.intent, injury: routed.injury || ((routed.intent === 'workout' || routed.intent === 'motivation') && stillHurt),
+          today: todayText(day, routed.intent), healed: routed.healed,
           status, focus, win, data: context,
           know: knowFor(routed.intent, question, context), step: stepFor(routed.intent, sig, context), warn,
           question: question.replace(TAGS, ''),
@@ -958,11 +970,11 @@ export const aiCoach = onCall(
       // 고정 문장 답에는 focus 문장이 붙지 않으므로(finishCoach) 꺼낸 것으로 적지 않는다
       // 코치 메모 — 모델이 낸 remember · forget 을 반영(회원에게는 새로 적은 줄만 알린다)
       const [remembered] = await Promise.all([
-        saveMemory(acc.uid, notes, shown, result!.remember, result!.forget, today, `${context}\n${sig ? signalsText(sig) : ''}`),
+        saveMemory(acc.uid, notes, shown, result!.remember, mergeForget(result!.forget, well), today, `${context}\n${sig ? signalsText(sig) : ''}`),
         focus && !empty ? markSaid(acc.uid, focus.key) : null, win ? markSaid(acc.uid, win.key) : null,
       ]);
       logger.info('coach', {
-        uid: acc.uid, intent: routed.intent, injury: routed.injury, signals: sig?.signals.map((x) => x.key) ?? null,
+        uid: acc.uid, intent: routed.intent, injury: routed.injury, healed: !!routed.healed, today: day ? { pain: day.pain.length, mins: day.mins, light: day.light, doing: !!day.doing } : null, signals: sig?.signals.map((x) => x.key) ?? null,
         focus: focus ? `${focus.key}:${focus.mode}` : null, win: win ? `${win.key}:${win.where}` : null, retried, stripped,
         tone: `${tone.form}/${tone.len}`, diet: req.data?.diet === true && dietEnabled,
         mem: { has: notes.length, add: remembered.length, forget: result!.forget?.length ?? 0 }, empty, ms: COACH_DEADLINE_MS - budget.left(), v: dietLog ? `${PROMPT_VERSION}+${DIET_LOG_VERSION}` : PROMPT_VERSION,

@@ -31,7 +31,10 @@ function fix(c: ReactNode, whole = true): ReactNode {
   return c;
 }
 
-/** noTr: 사전으로 바꾸지 않는다 — 두 언어를 나란히 보이는 언어 고르기 화면처럼 글자가 이미 그 언어일 때 */
-export function Text({ children, noTr, ...rest }: ComponentProps<typeof RNText> & { noTr?: boolean }) {
-  return <RNText {...rest}>{noTr ? (typeof children === 'string' ? keepWords(children) : children) : fix(children)}</RNText>;
+/**
+ * noTr: 사전으로 바꾸지 않는다 — 두 언어를 나란히 보이는 언어 고르기 화면처럼 글자가 이미 그 언어일 때
+ * loose: 끝 단어들을 묶지 않는다 — 좁은 칸에서 묶음이 한 줄보다 길면 안드로이드가 단어 안을 자른다("팔꿈 / 치", "Ea / sy on knee", 12/25 320 폭)
+ */
+export function Text({ children, noTr, loose, ...rest }: ComponentProps<typeof RNText> & { noTr?: boolean; loose?: boolean }) {
+  return <RNText {...rest}>{noTr ? (typeof children === 'string' ? shape(children, !loose) : children) : fix(children, !loose)}</RNText>;
 }

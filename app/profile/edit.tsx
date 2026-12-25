@@ -24,12 +24,14 @@ import { carryAddons } from '../../src/utils/planAddons';
 import { addonSkip } from '../../src/utils/addonFilter';
 import { addonSource } from '../../src/data/routines';
 import { useOnboardDraft } from '../../src/stores/onboardDraft';
+import { useFieldChain } from '../../src/hooks/useFieldChain';
 import { t } from '../../src/i18n';
 import { analyzeBody } from '../../src/utils/bodyAnalysis';
 import { saveAnalysis, toAnalysis } from '../../src/services/bodyService';
 
 export default function ProfileEditScreen() {
   useThemeMode();
+  const chain = useFieldChain();
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const patchUser = useAuthStore((s) => s.patchUser);
@@ -220,9 +222,9 @@ export default function ProfileEditScreen() {
           </View>
 
           <View style={s.grid3}>
-            <Field label="나이" value={p.age} onChange={(v) => update('age', v)} kb="numeric" placeholder="25" />
-            <Field label="키 (cm)" value={p.height} onChange={(v) => update('height', v)} kb="decimal-pad" placeholder="175" />
-            <Field label="몸무게 (kg)" value={p.weight} onChange={(v) => update('weight', v)} kb="decimal-pad" placeholder="70" />
+            <Field label="나이" value={p.age} onChange={(v) => update('age', v)} kb="numeric" placeholder="25" next={chain(0)} />
+            <Field label="키 (cm)" value={p.height} onChange={(v) => update('height', v)} kb="decimal-pad" placeholder="175" next={chain(1)} />
+            <Field label="몸무게 (kg)" value={p.weight} onChange={(v) => update('weight', v)} kb="decimal-pad" placeholder="70" next={chain(2, true)} />
           </View>
           {fieldError && changed ? <Text style={s.errTxt}>{fieldError}</Text> : null}
 
@@ -320,9 +322,6 @@ export default function ProfileEditScreen() {
             disabled={!changed || !valid}
             style={{ marginTop: 22 }}
           />
-          <Text style={s.hint}>
-            운동 플랜은 자동으로 바뀌지 않습니다. 새 조건에 맞추려면 운동 탭 아래쪽 '루틴 바꾸기'에서 다시 구성하세요.
-          </Text>
         </Body>
       </KeyboardAvoidingView>
     </Screen>
@@ -330,13 +329,18 @@ export default function ProfileEditScreen() {
 }
 
 function Field({
-  label, value, onChange, kb, placeholder,
-}: { label: string; value: string; onChange: (v: string) => void; kb: 'numeric' | 'decimal-pad'; placeholder?: string }) {
+  label, value, onChange, kb, placeholder, next,
+}: {
+  label: string; value: string; onChange: (v: string) => void; kb: 'numeric' | 'decimal-pad'; placeholder?: string;
+  /** 키보드의 [다음] → 옆 칸 */
+  next: ReturnType<ReturnType<typeof useFieldChain>>;
+}) {
   useThemeMode();
   return (
     <View style={{ flex: 1 }}>
       <Text style={s.label}>{label}</Text>
       <TextInput
+        {...next}
         style={s.input}
         value={value}
         onChangeText={onChange}
@@ -399,5 +403,4 @@ const s = themed(() => StyleSheet.create({
   },
   calcTxt: { fontSize: 13, color: colors.ink, fontWeight: '600' },
   calcSub: { fontSize: 11, color: colors.muted, marginTop: 5 },
-  hint: { fontSize: 11.5, color: colors.muted, lineHeight: 18, textAlign: 'center', marginTop: 12 },
 }));

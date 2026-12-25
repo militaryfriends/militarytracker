@@ -1,6 +1,5 @@
 import { View, StyleSheet, useWindowDimensions } from 'react-native';
 import { Text } from '../../src/components/Text';
-import { recRest } from '../../src/utils/restRule';
 import { restFor } from '../../src/utils/restPref';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -83,9 +82,10 @@ export default function ExerciseDetailScreen() {
           <Text style={s.target}>{e.g}</Text>
 
           <View style={s.specRow}>
-            <Spec value={`${rx.sets}`} unit="세트" label="내 레벨 세트" />
+            {/* 레벨을 고른 적 없는 사람(가입 없이 둘러보기)에게 '내 레벨'이라고 하지 않는다(12/24) */}
+            <Spec value={`${rx.sets}`} unit="세트" label={profileLv ? '내 레벨 세트' : '권장 세트'} />
             <Spec value={repsText(rx.reps)} unit="" label="반복 수" />
-            <Spec value={`${restFor(restPrefs, e.id, recRest(e))}`} unit="초" label="세트간 휴식" />
+            <Spec value={`${restFor(restPrefs, e.id, rx.rest)}`} unit="초" label="세트간 휴식" />
           </View>
 
           {/* 강도 — 실패까지 남길 반복 수 */}

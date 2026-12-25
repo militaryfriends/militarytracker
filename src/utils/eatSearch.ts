@@ -17,6 +17,8 @@ export interface EatIndexRow<T = unknown> {
   nk: string;
   /** 이름만의 열쇠 */
   name: string;
+  /** 같은 음식의 다른 이름들('|' 로) — 통째로 같으면 그 음식, 일부만 맞으면 맨 뒤('치킨'에 '치킨케밥'의 케밥이 맨 앞에 오지 않게) */
+  alt?: string;
   /** 소스 · 추가 토핑 — 찾은 줄의 맨 뒤로 보낸다('버거'에 '버거패티'가 맨 앞에 오지 않게) */
   low?: boolean;
 }
@@ -126,6 +128,12 @@ function ranked<R extends EatIndexRow>(rows: R[], k: string, words: string[], li
     // 재료는 번역된 이름으로도 찾는다(nk 가 '달걀|egg')
     const alt = r.prefix === '' && r.nk.includes('|') ? Math.min(...r.nk.split('|').map((x) => tierOf(x, k, words, r.nk))) : 3;
     const tier = Math.min(tierOf(r.name, k, words, r.nk), alt);
+    if (tier === 3 && r.alt) {
+      const names = r.alt.split('|');
+      if (names.includes(k)) out[0].push(r);
+      else if (names.some((x) => x.includes(k))) out[3].push(r);
+      continue;
+    }
     if (tier < 3) out[tier > 0 && r.low ? 3 : tier].push(r); // 소스 · 추가 토핑은 이름이 똑같지 않으면 맨 뒤
   }
   // 같은 단계 안에서는 이름이 짧은 것 먼저('와퍼' 다음 '와퍼주니어' …) — 길이가 같으면 원래 순서
@@ -133,7 +141,26 @@ function ranked<R extends EatIndexRow>(rows: R[], k: string, words: string[], li
   return out.flat().slice(0, limit);
 }
 
+/** 통째로 친 말 → 표에 있는 이름(12/25) — '공기밥' · '햇반' · '아아'가 전부 0건이거나 엉뚱한 메뉴였다 */
+const WHOLE: Record<string, string> = {
+  공기밥: '쌀밥', 공깃밥: '쌀밥', 흰밥: '쌀밥', 흰쌀밥: '쌀밥', 햇반: '즉석밥', 닭찌: '닭가슴살', // i18n-skip
+  아아: '아이스 아메리카노', 뜨아: '아메리카노', 제콜: '제로콜라', 콜라제로: '제로콜라', // i18n-skip
+};
+/** 이름 끝의 양 말('닭가슴살 100g' · '계란 2개' · '밥 한 공기') — 떼고 찾는다. 적은 양대로의 값은 음식표(useWideFood)가 준다 */
+const QTY_TAIL = /\s*(?:\d+(?:[.,]\d+)?|한|두|세|네|반)\s*(?:g|그램|그람|kg|ml|개|알|장|쪽|줄|인분|공기|그릇|접시|잔|컵|병|캔|팩|봉지|봉|조각|스쿱|마리|판|토막|큰술|숟갈)$/i; // i18n-skip
+/** '빅맥 세트' — 버거 세트는 표에 버거 · 사이드 · 음료가 따로 있다 */
+const SET_TAIL = /\s*(?:세트|셋트)(?:\s*메뉴)?$/; // i18n-skip
+
+/** 찾는 말에 양이 붙어 있나 — 그러면 뗀 이름, 아니면 null */
+export function bareOfQty(query: string): string | null {
+  const q = query.trim();
+  const b = q.replace(QTY_TAIL, '').trim();
+  return b !== q && findKey(b).length >= 1 ? b : null;
+}
+
 export interface EatFound<R> {
+  /** '세트'를 떼고 찾았다 — 세트 값이 아니라 버거 값이라, 하나씩 담으라고 알려 준다 */
+  set?: boolean;
   /** 메뉴를 통째로 펼칠 브랜드 — 없으면 null */
   brand: string | null;
   /** 그 브랜드의 메뉴(나머지 글자로 좁힌 것 · 표 순서) */
@@ -150,6 +177,28 @@ const EMPTY = { brand: null, brandMenus: [], brands: [], foods: [], menus: [] };
 
 /** 한 칸 검색 — index 는 재료 · 식당 메뉴(prefix '') 와 브랜드 메뉴를 한데 담은 것(브랜드는 orderBrands 순서로) */
 export function searchEat<R extends EatIndexRow>(index: R[], brands: BrandKeys[], query: string, limit = { foods: 60, menus: 200 }): EatFound<R> {
+  const said = WHOLE[findKey(query)] ?? query.trim();
+  const first = searchOnce(index, brands, said, limit);
+  // 친 말 그대로의 이름이 있으면 그것이 답이다
+  const k = findKey(said);
+  const rows = [...first.brandMenus, ...first.foods, ...first.menus];
+  if (rows.some((r) => r.name === k || r.nk === k || r.alt?.split('|').includes(k))) return first;
+  const qty = bareOfQty(said);
+  if (qty) {
+    const r = searchOnce(index, brands, WHOLE[findKey(qty)] ?? qty, limit);
+    if (r.brandMenus.length + r.foods.length + r.menus.length > 0) return r;
+  }
+  const one = said.replace(SET_TAIL, '').trim();
+  if (one !== said && findKey(one).length >= 2 && (rows.length === 0 || /버거|와퍼|맥/.test(one))) { // i18n-skip — 메뉴 이름에서 찾는 말
+    const r = searchOnce(index, brands, one, limit);
+    if (r.brandMenus.length + r.foods.length + r.menus.length > 0) return { ...r, set: true };
+  }
+  return first;
+}
+
+const FOOD_WORD = new Set(['치킨', '통닭', '피자', '버거', '햄버거', '커피', '김밥', '떡볶이', '샌드위치', '토스트', '핫도그', '도넛', '샐러드', '국밥', '보쌈', '족발', '만두', '라면', '우동', '돈가스', '파스타', '초밥', '빙수', '밥버거', '도시락', '아이스크림', '요거트', '베이글', '커리', '카레', '포케'].map(findKey)); // i18n-skip — 찾는 말
+
+function searchOnce<R extends EatIndexRow>(index: R[], brands: BrandKeys[], query: string, limit: { foods: number; menus: number }): EatFound<R> {
   const k = findKey(query);
   if (!k) return EMPTY;
   const words = query.trim().split(/\s+/).map(findKey).filter(Boolean);
@@ -180,7 +229,8 @@ export function searchEat<R extends EatIndexRow>(index: R[], brands: BrandKeys[]
   }
   // 이름을 덜 적었다('맥도' · '스타벅') — 그렇게 시작하는 브랜드가 하나뿐이면 그 브랜드로 본다
   const starting = brands.filter((b) => b.keys.some((x) => x.startsWith(k)));
-  if (!brand && starting.length === 1) {
+  // '치킨'은 치킨플러스를 덜 적은 말이 아니다 — 음식 이름이면 모든 브랜드에서 찾는다(12/25)
+  if (!brand && starting.length === 1 && !FOOD_WORD.has(k)) {
     brand = starting[0].n;
     brandMenus = index.filter((r) => r.prefix === brand);
   }

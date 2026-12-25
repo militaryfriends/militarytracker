@@ -6,7 +6,8 @@
  *  · iOS: 처음 3개월(1개월)이 무료인 전용 구독 상품 WAITLIST_IOS — 명단과 맞은 사람에게만 그 결제창을 연다.
  *    (12/25 대표 "코드 안 만든다, 이메일 아니면 번호랑 매칭" — 예전엔 애플 일회용 코드를 나눠 주려 했다. 코드는 쓰지 않는다)
  *  · Android: Play Console 개발자 지정 혜택 — 태그 OFFER_TAG(+ rc-ignore-offer)
- * 서버 사본: functions/src/offerPure.ts (offerOf). 고칠 때 둘 다 고칠 것.
+ * 초대 코드도 2027-01-01 부터 같은 길이다(sub.waitlistFrom === 'code' — 화면 글만 갈린다).
+ * 서버 사본: functions/src/offerPure.ts (offerOf · codeNeedsCard). 고칠 때 둘 다 고칠 것.
  */
 import type { Subscription } from '../types';
 
@@ -25,10 +26,25 @@ export const OFFER_TAG: Record<WaitlistOffer, string> = { m3: 'waitlist-3m', m1:
  */
 export const WAITLIST_IOS: Record<WaitlistOffer, string> = { m3: 'mt_pro_monthly_wait3m', m1: 'mt_pro_monthly_wait1m' };
 export const WAITLIST_TAGS: readonly string[] = [OFFER_TAG.m3, OFFER_TAG.m1];
+/**
+ * 구독 중인 상품을 가격표의 상품으로 — 아이폰 전용 상품은 가격표에 없지만 무료가 끝나면 프리미엄 월간과 같은 값이다.
+ * 안드로이드는 상품 뒤에 요금제 이름(:)이 붙는다.
+ */
+export const listedProductId = (id: string | null | undefined): string => {
+  const base = (id ?? '').split(':')[0];
+  return Object.values(WAITLIST_IOS).includes(base) ? 'mt_pro_monthly' : base;
+};
 
 /** 무료 자격이 있고 아직 시작 전이면 그 혜택, 아니면 null */
 export const waitlistOffer = (sub: Subscription | null | undefined): WaitlistOffer | null =>
   sub?.waitlist === 'eligible' ? offerOf(sub.waitlistDays) : null;
+
+/** 초대 코드도 이때부터 결제 수단을 등록해야 시작된다 — 실제 판정은 서버 시계, 앱은 넣기 전 안내 글만 가른다 */
+export const CODE_CARD_FROM = Date.parse('2027-01-01T00:00:00+09:00');
+export const codeNeedsCard = (now = Date.now()): boolean => now >= CODE_CARD_FROM;
+
+/** 자격이 초대 코드에서 왔나(아니면 대기자 명단) */
+export const byInviteCode = (sub: Subscription | null | undefined): boolean => sub?.waitlistFrom === 'code';
 
 /**
  * 사전 신청 때 적은 휴대폰 번호 — 숫자만, +82 는 0 으로. 휴대폰 번호가 아니면 null.

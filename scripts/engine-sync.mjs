@@ -25,6 +25,7 @@ const SOURCES = [
   'src/utils/allergy.ts',
   'src/utils/reach.ts',
   'src/utils/coachCare.ts',
+  'src/utils/moreFoods.ts',
 ];
 
 const byAbs = new Map(SOURCES.map((s) => [resolve(ROOT, s).replace(/\.ts$/, ''), basename(s, '.ts')]));

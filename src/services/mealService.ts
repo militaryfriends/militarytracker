@@ -14,6 +14,9 @@ import { showAlert } from '../utils/alert';
 import { t } from '../i18n';
 import type { MealEntryItem, MealRecord } from '../types';
 import { nutFields } from '../utils/mealNut';
+import { showUnit, unitFields } from '../utils/mealUnit';
+import { guideItem, saysBrand } from '../utils/guideText';
+import type { EatData } from '../utils/eatGuide';
 import { MEAL_READ_MAX, mergeMeals, type MealMarks } from '../utils/mealMerge';
 import { cleanLabel, type LabelRead } from '../utils/myFoods';
 import { QuotaExceeded, SubscriptionRequired } from './aiService';
@@ -75,7 +78,8 @@ function rethrow(e: unknown): never {
 
 function cleanResult(d: unknown): PhotoResult {
   const r = (d ?? {}) as Partial<PhotoResult>;
-  const items = Array.isArray(r.items) ? r.items.filter((i) => i && typeof i.n === 'string' && Number.isFinite(i.kcal)) : [];
+  // 서버는 옛 앱도 아는 단위(g · 조각)로 준다 — 먼저 보일 단위(마리 · 공기 · 인분)가 있으면 그것으로 바꿔 보인다(12/25)
+  const items = Array.isArray(r.items) ? r.items.filter((i) => i && typeof i.n === 'string' && Number.isFinite(i.kcal)).map(showUnit) : [];
   return {
     food: r.food === true && items.length > 0, items,
     kcal: Number(r.kcal) || 0, p: Number(r.p) || 0, lo: Number(r.lo) || 0, hi: Number(r.hi) || 0,
@@ -157,6 +161,20 @@ export async function lookupText(names: string[]): Promise<MealEntryItem[]> {
   return (await lookupTextResult(names)).items;
 }
 
+/** 서버 음식표에 없는 줄을 골라 담기의 브랜드 표에서 찾는다 — 표가 커서(1MB 안팎) 못 찾은 줄이 있을 때만 읽는다 */
+function fromGuide(items: MealEntryItem[], lines: string[]): MealEntryItem[] {
+  const missed = (x: MealEntryItem) => x.kcal === 0 && (x.miss === true || (x.miss === undefined && x.approx === true));
+  const same = items.length === lines.length;
+  if (!items.some(missed) && !(same && lines.some(saysBrand))) return items;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const data = require('../data/eatGuide.json') as EatData;
+  return items.map((x, i) => {
+    const line = same ? lines[i] : lines.find((l) => l.includes(x.n)) ?? x.n;
+    if (!missed(x)) return same && saysBrand(line) ? guideItem(data, line) ?? x : x;
+    return guideItem(data, line) ?? guideItem(data, x.n) ?? x;
+  });
+}
+
 /**
  * lookupText 와 같되 서버에서 값을 못 불러왔는지(failed)를 같이 알려 준다(12/24) — 확인 카드가
  * '식품표에 없는 음식'과 '지금은 못 불러옴'을 가려 안내한다(전에는 연결이 끊겨도 '식품표에 없는 음식이에요'였다).
@@ -169,7 +187,7 @@ export async function lookupTextResult(names: string[]): Promise<{ items: MealEn
     const call = httpsCallable(functions, 'aiCoach', { timeout: 15_000 });
     const res = await call({ mealText: list });
     const items = cleanResult((res.data as { photo?: unknown })?.photo).items;
-    return { items: items.length ? items : list.map(blank), failed: false };
+    return { items: fromGuide(items.length ? items : list.map(blank), list), failed: false };
   } catch {
     return { items: list.map(blank), failed: true };
   }
@@ -211,9 +229,9 @@ export function mealOfNow(d = new Date()): string {
 export const MEAL_SLOTS = ['아침', '점심', '저녁', '간식'] as const;
 
 // ─── 저장 ──────────────────────────────────────────────────────────────────
-const cleanItems = (items: MealEntryItem[]) => items.slice(0, 12).map(({ n, q, u, kcal, p, k1, p1, approx, sure, x, xe }) => ({
+const cleanItems = (items: MealEntryItem[]) => items.slice(0, 12).map(({ n, q, u, kcal, p, k1, p1, approx, sure, x, xe, us }) => ({
   n: n.trim().slice(0, 40), q, u, kcal: Math.max(0, Math.round(kcal)), p: Math.max(0, Math.round(p)), k1, p1,
-  ...(approx ? { approx: true } : {}), ...(sure ? { sure } : {}), ...nutFields({ x, xe }),
+  ...(approx ? { approx: true } : {}), ...(sure ? { sure } : {}), ...nutFields({ x, xe }), ...unitFields({ us, u }),
 }));
 
 /**

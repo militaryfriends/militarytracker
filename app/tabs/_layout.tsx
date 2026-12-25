@@ -6,7 +6,9 @@ import { useKeyboardOpen } from '../../src/hooks/useKeyboardInset';
 import { useAppStore } from '../../src/stores/appStore';
 import SessionPlayer from '../../src/components/SessionPlayer';
 import SessionSummary from '../../src/components/SessionSummary';
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import AppTour from '../../src/components/AppTour';
+import { GuideScope, newGuideScope, setGuideLayer, useGuideStore } from '../../src/stores/guideStore';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { scheduleCheckinNotices, scheduleComeback, scheduleSubNotices, scheduleWorkoutTimes, useNudgePrefs } from '../../src/services/reminders';
 import { checkinDueIn } from '../../src/components/body/progress';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
@@ -23,10 +25,12 @@ export default function TabLayout() {
   const lastAt = useAppStore((s) => s.logs[0]?.createdAt ?? null);
   // 세기 · 시간을 바꿔도 다시 예약한다. 첫 알림에는 다음에 할 운동 이름을 넣는다
   const nudge = useNudgePrefs();
-  const nextName = useAppStore((s) => (s.plan ? s.plan.days[nextDayIdx(s.logs, s.plan)]?.name : undefined));
+  // 아픈 곳이 있으면 이름을 뺀다 — 무릎이 아픈 사람에게 '오늘 차례는 하체예요'가 갔다(12/25)
+  const hurt = useAppStore((s) => s.care.pain.length > 0);
+  const nextName = useAppStore((s) => (s.plan && !s.care.pain.length ? s.plan.days[nextDayIdx(s.logs, s.plan)]?.name : undefined));
   useEffect(() => {
-    if (lastAt) void scheduleComeback(lastAt, true, nextName);
-  }, [lastAt, nudge.level, nudge.hour, nudge.week, nextName]);
+    if (lastAt) void scheduleComeback(lastAt, true, nextName, hurt);
+  }, [lastAt, nudge.level, nudge.hour, nudge.week, nextName, hurt]);
   // 요일별 운동 시간 알림 — 운동 기록이 없어도 예약한다(새 사용자). 권한은 설정에서 켤 때 묻는다
   useEffect(() => {
     void scheduleWorkoutTimes(lastAt, nextName);
@@ -45,10 +49,14 @@ export default function TabLayout() {
     void scheduleCheckinNotices(dueIn);
   }, [dueIn, nudge.checkin, nudge.hour, nudge.week]);
   const kbOpen = useKeyboardOpen();
+  const touring = useGuideStore((s) => s.tour > 0);
+  // 탭 화면이 두 벌 쌓여도 둘러보기는 보이는 벌에서만(src/stores/guideStore.ts)
+  const [scope] = useState(newGuideScope);
+  useFocusEffect(useCallback(() => { setGuideLayer(scope); }, [scope]));
 
   // 안드로이드 뒤로 버튼 — 탭이 맨 위일 때는 앱 스택 아래로 내려가지 않는다(12/23).
   // 온보딩 직후에는 탭 아래에 계산 · 목표 화면이 남아 있어 뒤로를 누르면 그 화면으로 돌아갔다.
-  // 다른 탭이면 '오늘'로, '오늘'이면 앱을 내린다. 운동 화면 · 요약이 떠 있으면 그쪽이 먼저 받는다(나중에 붙은 리스너가 먼저).
+  // 다른 탭이면 '오늘'로, '오늘'이면 앱을 내린다. 운동 화면 · 요약 · 둘러보기가 떠 있으면 그쪽이 받는다.
   const router = useRouter();
   const pathname = usePathname();
   const pathRef = useRef(pathname);
@@ -56,7 +64,7 @@ export default function TabLayout() {
   useFocusEffect(useCallback(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       const st = useAppStore.getState();
-      if (st.session || st.summary) return false;
+      if (st.session || st.summary || useGuideStore.getState().tour) return false;
       if (pathRef.current !== '/tabs/home') { router.navigate('/tabs/home'); return true; }
       BackHandler.exitApp();
       return true;
@@ -65,9 +73,12 @@ export default function TabLayout() {
   }, [router]));
 
   return (
+    <GuideScope.Provider value={scope}>
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       {/* 탭은 화면 위에 떠 있다(src/components/TabBar.tsx) — 운동 중 · 키보드가 떴을 때는 숨긴다.
-          form(종목과 자세)은 탭에 없고 운동 탭에서 들어간다. */}
+          form(종목과 자세)은 탭에 없고 운동 탭에서 들어간다.
+          감싼 View — 둘러보기 중에는 톡백이 밑의 화면을 읽지 않게. collapsable 을 꺼 둬야 떠 있는 탭의 그림자(elevation)가 둘러보기 위로 올라오지 않는다 */}
+      <View style={{ flex: 1 }} collapsable={false} importantForAccessibility={touring ? 'no-hide-descendants' : 'auto'}>
       <Tabs
         screenOptions={{ headerShown: false }}
         tabBar={(props) => <FloatingTabBar {...props} hidden={overlay || kbOpen} />}
@@ -81,9 +92,14 @@ export default function TabLayout() {
         <Tabs.Screen name="admin" options={{ title: '관리자' }} />
         <Tabs.Screen name="form" options={{ title: '종목과 자세' }} />
       </Tabs>
+      </View>
+
+      {/* 화면 둘러보기 — 탭 위에만(위에 쌓이는 설정 같은 화면은 덮지 않는다). Modal 로 바꾸지 말 것 */}
+      <AppTour path={pathname} busy={overlay} typing={kbOpen} />
 
       {session && <SessionPlayer />}
       <SessionSummary />
     </View>
+    </GuideScope.Provider>
   );
 }

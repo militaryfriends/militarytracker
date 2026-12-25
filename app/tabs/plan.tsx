@@ -12,12 +12,14 @@ import { useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { showAlert } from '../../src/utils/alert';
 import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
+import { TodayTune, useTodayFit } from '../../src/components/TodaySheet';
 import { useAuthStore } from '../../src/stores/authStore';
 import { exById, exByIds, EQUIP_LABEL, PART_LABEL } from '../../src/data/exercises';
 import { addonSource, routineById } from '../../src/data/routines';
 import { nextDayIdx } from '../../src/utils/stats';
 import { commitPlan } from '../../src/services/sync';
 import { useAppLocked } from '../../src/stores/lockStore';
+import { useGuideSpots } from '../../src/stores/guideStore';
 import { generatePlan, SubscriptionRequired, QuotaExceeded } from '../../src/services/aiService';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { buildLocalPlan } from '../../src/utils/planner';
@@ -35,6 +37,7 @@ import { ExercisePicker } from '../../src/components/SessionPlayer';
 import { moveInDay } from '../../src/utils/planEdit';
 import type { Plan } from '../../src/types';
 
+const NO_IDS: string[] = [];
 const SRC_LABEL: Record<string, string> = { AI: 'AI 구성', LOCAL: '자동 구성', PRESET: '프리셋 루틴' };
 
 /**
@@ -57,6 +60,7 @@ function RegenNote() {
 
 export default function PlanScreen() {
   useThemeMode();
+  const guideSpot = useGuideSpots();
   const tabSpace = useTabSpace();
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
@@ -198,6 +202,9 @@ export default function PlanScreen() {
     if (r === 'rejected') showAlert('오류', '플랜을 저장하지 못했어요.');
   }
 
+  // 목록 · 숫자는 '운동 조절' 에서 고른 것까지 얹은 오늘 운동 — '시작'을 누르면 나오는 그대로(12/25). 편집은 저장된 루틴으로 한다
+  const fit = useTodayFit(plan?.days[Math.min(activeDay, plan.days.length - 1)]?.ids ?? NO_IDS);
+
   const planChecked = useAuthStore((st) => st.planChecked);
   const loading = !plan && (hydrating || !planChecked || !hasHydrated());
   // 서버에서 플랜을 못 읽었다(12/21) — 자리 표시만 끝없이 보이지 않게 알리고 다시 읽게 한다
@@ -222,10 +229,12 @@ export default function PlanScreen() {
     return (
       <SafeAreaView style={s.root} edges={['top']}>
         <View style={s.empty}>
-          <Text style={s.emptyTxt}>{t('플랜이 없습니다.\n루틴을 선택해 시작하세요.')}</Text>
-          <PressableScale style={s.emptyBtn} onPress={() => router.push('/routine')}>
-            <Text style={s.emptyBtnTxt}>루틴 라이브러리</Text>
-          </PressableScale>
+          <View ref={guideSpot('plan-empty')} style={s.emptyBox} collapsable={false}>
+            <Text style={s.emptyTxt}>{t('플랜이 없습니다.\n루틴을 선택해 시작하세요.')}</Text>
+            <PressableScale style={s.emptyBtn} onPress={() => router.push('/routine')}>
+              <Text style={s.emptyBtnTxt}>루틴 라이브러리</Text>
+            </PressableScale>
+          </View>
         </View>
       </SafeAreaView>
     );
@@ -237,6 +246,7 @@ export default function PlanScreen() {
   const daySets = day.ids.reduce((a, id) => { const e = exById(id); return a + (e ? prescription(e, lv).sets : 0); }, 0);
   // 예전 '세트 × 2.4분'은 루틴 카드 · 하루 화면과 달랐다(12/22) — 한 곳(sessionMinutes)에서 센다
   const dayMin = sessionMinutes(exByIds(day.ids), lv, restPrefs);
+  const rows: { id: string; sets: number; from?: string }[] = editing ? day.ids.map((id) => ({ id, sets: 0 })) : fit.items;
 
   return (
     <SafeAreaView style={s.root} edges={['top']}>
@@ -251,7 +261,7 @@ export default function PlanScreen() {
       <WorkoutSwitch value="plan" />
 
       {/* Day 칸 — 한 줄에 다 보이게(가로 스크롤인 걸 몰라 Day5 를 못 찾던 문제, 10/31 피드백 7-9). 고른 날 하나만 빨강 */}
-      <View style={s.pillRow}>
+      <View ref={guideSpot('plan-days')} style={s.pillRow} collapsable={false}>
         {plan.days.map((d, i) => (
           <PressableScale
             key={`${d.id}-${i}`}
@@ -272,7 +282,12 @@ export default function PlanScreen() {
           <View style={{ flex: 1 }}>
             <Text style={s.dayKicker}>{t('{v}일차 / {length}일', { v: dayIdx + 1, length: plan.days.length })}</Text>
             <Text style={s.dayName}>{day.name}</Text>
-            <Text style={s.dayFocus}>{t('{focus} · {length}종목 {daySets}세트 · 약 {dayMin}분', { focus: day.focus, length: day.ids.length, daySets, dayMin })}</Text>
+            <Text style={s.dayFocus}>{t('{focus} · {length}종목 {daySets}세트 · 약 {dayMin}분', { focus: day.focus, length: rows.length, daySets: editing ? daySets : fit.sets, dayMin: editing ? dayMin : fit.minutes })}</Text>
+            {editing ? null : (
+              <View style={s.tune}>
+                <TodayTune ids={day.ids} days={plan.days} dayIdx={dayIdx} onOtherDay={(i) => { picked.current = true; setActiveDay(i); }} />
+              </View>
+            )}
           </View>
           <PressableScale haptic="select" hitSlop={4} style={[s.editBtn, editing && s.editBtnOn]} onPress={() => setEditing((v) => !v)}
             accessibilityRole="button" accessibilityState={{ selected: editing }} accessibilityLabel={editing ? t('편집 끝내기') : t('순서 바꾸기 · 종목 빼기')}>
@@ -282,7 +297,7 @@ export default function PlanScreen() {
         </View>
         {editing ? <Text style={s.editHint}>화살표로 순서를 바꾸고, 빼기로 오늘 루틴에서 뺄 수 있어요. 다음 운동부터 이 순서로 시작해요.</Text> : null}
 
-        {day.ids.map((id, i) => {
+        {rows.map(({ id, sets, from }, i) => {
           const e = exById(id);
           if (!e) return null;
           const rx = prescription(e, lv);
@@ -320,14 +335,19 @@ export default function PlanScreen() {
               <ExerciseMedia exId={id} rounded={12} style={s.exThumb} dim={0.3} prefetch />
               <View style={s.exInfo}>
                 <Text style={s.exName}>{e.n}</Text>
-                <Text style={s.exPart}>
-                  {PART_LABEL[e.part]} · {e.eq.map((q) => EQUIP_LABEL[q]).join('/')}
-                </Text>
+                {from ? <Text noTr style={s.exPart} numberOfLines={1}>← {tr(exById(from)?.n ?? '')}</Text> : (
+                  <Text style={s.exPart}>
+                    {PART_LABEL[e.part]} · {e.eq.map((q) => EQUIP_LABEL[q]).join('/')}
+                  </Text>
+                )}
               </View>
-              <Text style={s.exRx}>{rx.sets} × {repsText(rx.reps)}</Text>
+              <Text style={s.exRx}>{sets} × {repsText(rx.reps)}</Text>
             </PressableScale>
           );
         })}
+        {!editing && fit.dropped.length ? (
+          <Text style={s.dropped}>{t('오늘은 빼요 · {names}', { names: fit.dropped.map((d) => tr(exById(d.id)?.n ?? '')).join(', ') })}</Text>
+        ) : null}
 
         {/* 종목 직접 넣기 — 그날 루틴 맨 뒤에(운동 중 '종목 추가'와 같은 고르기 화면) */}
         <PressableScale style={s.addEx} accessibilityRole="button" onPress={() => {
@@ -425,7 +445,8 @@ const s = themed(() => StyleSheet.create({
   },
   title: { fontSize: 24, fontWeight: '800', color: colors.ink, letterSpacing: -0.5 },
   meta: { fontSize: 10, color: colors.muted, letterSpacing: 1 },
-  empty: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, gap: 16 },
+  empty: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
+  emptyBox: { alignItems: 'center', gap: 16, padding: 20 },
   emptyTxt: { color: colors.muted, fontSize: 14, textAlign: 'center', lineHeight: 22 },
   emptyBtn: { backgroundColor: colors.red, borderRadius: 26, paddingHorizontal: 22, paddingVertical: 12 },
   emptyBtnTxt: { color: colors.onRed, fontSize: 14, fontWeight: '700' },
@@ -433,7 +454,7 @@ const s = themed(() => StyleSheet.create({
   topLink: { minHeight: 44, justifyContent: 'center', maxWidth: '60%' },
   topLinkTxt: { fontSize: 13, fontWeight: '600', color: colors.mid },
 
-  pillRow: { flexDirection: 'row', gap: 6, paddingHorizontal: 16, paddingBottom: 14 },
+  pillRow: { flexDirection: 'row', gap: 6, marginHorizontal: 16, marginBottom: 14 },
   pill: {
     flex: 1, minWidth: 0, height: 56, borderRadius: 18, paddingHorizontal: 4,
     backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center',
@@ -469,6 +490,8 @@ const s = themed(() => StyleSheet.create({
   dayKicker: { fontFamily: FONT.num, fontSize: 15, color: colors.muted, letterSpacing: 0.3 },
   dayName: { fontSize: 34, fontWeight: '800', color: colors.ink, letterSpacing: -1.2, lineHeight: 40 },
   dayFocus: { fontSize: 13, color: colors.mid, marginTop: 4 },
+  tune: { alignItems: 'flex-start', marginTop: 8 },
+  dropped: { fontSize: 12.5, lineHeight: 18, color: colors.muted, paddingHorizontal: 4, paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.line },
 
   exCard: {
     flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingHorizontal: 4,

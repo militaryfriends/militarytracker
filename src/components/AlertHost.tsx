@@ -9,6 +9,7 @@ import { Modal, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from './Text';
 import { colors, themed, useThemeMode } from '../theme';
 import { PressableScale } from '../ui';
+import { usePopup } from '../stores/popupStore';
 import type { AlertButton } from '../utils/alert';
 import { mainIndex, stackButtons } from '../utils/alertLayout';
 
@@ -34,6 +35,7 @@ export function AlertHost() {
     push = (r) => setQueue((q) => [...q, r]);
     return () => { push = null; };
   }, []);
+  usePopup(queue.length > 0);
   if (!HOSTED) return null;
   const cur = queue[0];
   const close = (b?: AlertButton) => {

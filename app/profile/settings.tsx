@@ -4,7 +4,7 @@
  * 예전엔 내 몸 탭 아래로 9개 묶음이 이어져 로그아웃까지 화면 여러 장을 내려야 했다.
  */
 import { Ionicons } from '@expo/vector-icons';
-import { resetGuides } from '../../src/stores/guideStore';
+import { startTour } from '../../src/stores/guideStore';
 import { useEffect, useMemo, useState } from 'react';
 import { revokeApple, SocialCancel } from '../../src/services/socialAuth';
 import { Linking, StyleSheet, Switch, View } from 'react-native';
@@ -30,9 +30,9 @@ import { askAiConsent, hasAiConsent, revokeAiConsent } from '../../src/services/
 import { loadDietPref, setDietPref, useDietPref } from '../../src/services/coachDiet';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { ProBadge } from '../../src/components/ProLock';
-import { SUB_STATUS_LABEL } from '../../src/utils/subscription';
-import { PRO_NAME } from '../../src/config/entitlements';
-import { manageSubscriptionUrl } from '../../src/services/billingService';
+import { SUB_STATUS_LABEL, isProSub } from '../../src/utils/subscription';
+import { LEGAL, LEGAL_NEXT_FROM, PRO_NAME } from '../../src/config/entitlements';
+import { manageSubscriptionUrl, openManageSubscription } from '../../src/services/billingService';
 import {
   BioError, appLockOn, bioConfirm, bioName, bioOwner, bioSupport, disableBioLogin, enableBioLogin, forgetBioLocal, setAppLock,
   type BioSupport,
@@ -46,6 +46,7 @@ const THEME_OPTIONS = [
   { value: 'light', label: '라이트' },
   { value: 'dark', label: '다크' },
 ] as const satisfies readonly { value: ThemePref; label: string }[];
+const LEGAL_SLOP = { top: 16, bottom: 16, left: 6, right: 6 };
 
 export default function SettingsScreen() {
   useThemeMode();
@@ -126,11 +127,15 @@ export default function SettingsScreen() {
   }
 
   function confirmDelete() {
+    // 스토어 구독은 계정을 지워도 스토어에 남아 계속 결제된다 — 먼저 해지하게 알리고 길을 연다(애플 심사 5.1.1(v), 12/25)
+    const billing = !!manageUrl && isProSub(sub) && sub.status !== 'canceled';
+    const warn = t('운동 기록·체중·플랜이 모두 삭제되며 되돌릴 수 없습니다. 진행할까요?');
     showAlert(
       '계정 삭제',
-      '운동 기록·체중·플랜이 모두 삭제되며 되돌릴 수 없습니다. 진행할까요?',
+      billing ? [t('계정을 지워도 스토어 구독은 끝나지 않고 계속 결제돼요. 먼저 구독을 해지해 주세요.'), warn].join('\n\n') : warn,
       [
         { text: '취소', style: 'cancel' },
+        ...(billing ? [{ text: '구독 관리 · 해지', onPress: () => openManageSubscription(manageUrl) }] : []),
         {
           text: '삭제',
           style: 'destructive',
@@ -175,13 +180,13 @@ export default function SettingsScreen() {
             <Text style={s.subSub}>
               {pro
                 ? t('{SUB_STATUS_LABEL}{v}', { SUB_STATUS_LABEL: SUB_STATUS_LABEL[sub.status], v: left !== null ? t(' · {left}일 남음', { left }) : '' })
-                : 'AI 개인화 · 식단 · 루틴 추천은 구독 기능입니다'}
+                : '운동 · 식단 기록은 무료, AI 추천은 구독이에요'}
             </Text>
           </View>
           <Text style={s.subChev}>›</Text>
         </PressableScale>
         {manageUrl ? (
-          <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => Linking.openURL(manageUrl)}
+          <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => openManageSubscription(manageUrl)}
             accessibilityRole="link" accessibilityLabel={t('구독 관리 · 해지')}>
             <View style={{ flex: 1 }}>
               <Text style={s.subTitle}>구독 관리 · 해지</Text>
@@ -217,13 +222,11 @@ export default function SettingsScreen() {
             value={themePref}
             onChange={chooseTheme}
           />
-          <Text style={s.setHint}>
-            {themePref === 'system' ? '기기 설정을 따라 바뀝니다.' : '기기 설정과 상관없이 이 모드로 봅니다.'}
-          </Text>
+          {themePref === 'system' ? <Text style={s.setHint}>기기 설정을 따라 바뀝니다.</Text> : null}
           <View style={s.setRow}>
             <View style={{ flex: 1 }}>
               <Text style={s.setTitle}>누를 때 진동</Text>
-              <Text style={s.setSub}>버튼 · 세트 체크 · 기록 갱신. 휴식 끝 알림은 항상 울립니다.</Text>
+              <Text style={s.setSub}>휴식 끝 알림은 항상 울려요.</Text>
             </View>
             <Switch
               value={hapticsOn}
@@ -242,8 +245,7 @@ export default function SettingsScreen() {
           {/* 쉬는 동안 화면 켜 두기(12/24) — 세트마다 폰을 다시 풀지 않게. 규칙은 src/utils/restAwake.ts */}
           <View style={s.setRow}>
             <View style={{ flex: 1 }}>
-              <Text style={s.setTitle}>쉬는 동안 화면 켜 두기</Text>
-              <Text style={s.setSub}>세트를 기록하면 휴식이 끝나고 1분 뒤까지 화면이 꺼지지 않아요.</Text>
+              <Text style={[s.setTitle, s.setOnly]}>쉬는 동안 화면 켜 두기</Text>
             </View>
             <Switch
               value={restAwakeOn}
@@ -258,11 +260,15 @@ export default function SettingsScreen() {
               accessibilityLabel={t('쉬는 동안 화면 켜 두기')}
             />
           </View>
-          <PressableScale style={s.setRow} onPress={() => { resetGuides(); haptic.success(); showAlert('사용법을 다시 보여 드려요', '홈 · 식단 · 코치 · 내 몸 화면에 처음 보던 사용법 말풍선이 다시 떠요.'); }}
+          <PressableScale style={s.setRow} onPress={() => {
+            // 설정을 닫고 '오늘'로 가서 처음부터 — 예전엔 이 화면 위에 말풍선이 떴다(12/25 대표). 둘러보기는 탭 위에만 그려진다
+            startTour();
+            router.dismissTo('/tabs/home');
+          }}
             accessibilityRole="button">
             <View style={{ flex: 1 }}>
               <Text style={s.setTitle}>화면 사용법 다시 보기</Text>
-              <Text style={s.setSub}>홈 · 식단 · 코치 · 내 몸 화면에 처음 뜨던 사용법 말풍선을 다시 띄워요.</Text>
+              <Text style={s.setSub}>오늘 · 운동 · 코치 · 식단 · 내 몸 화면을 하나씩 다시 보여 드려요.</Text>
             </View>
             <Ionicons name="refresh" size={18} color={colors.mid} />
           </PressableScale>
@@ -317,6 +323,18 @@ export default function SettingsScreen() {
         <PressableScale style={s.deleteBtn} onPress={confirmDelete} accessibilityRole="button">
           <Text style={s.deleteTxt}>계정 삭제</Text>
         </PressableScale>
+
+        {/* 약관 · 방침 — 가입한 뒤에는 구독 화면에서만 열 수 있었다(12/25). 바뀌기 전에 앱에서도 알린다(방침 9절 '앱과 이 페이지') */}
+        <View style={s.legalRow}>
+          <PressableScale onPress={() => { void Linking.openURL(LEGAL.terms); }} hitSlop={LEGAL_SLOP} accessibilityRole="link">
+            <Text style={s.legalLink}>이용약관</Text>
+          </PressableScale>
+          <Text style={s.legalDot}>·</Text>
+          <PressableScale onPress={() => { void Linking.openURL(LEGAL.privacy); }} hitSlop={LEGAL_SLOP} accessibilityRole="link">
+            <Text style={s.legalLink}>개인정보처리방침</Text>
+          </PressableScale>
+        </View>
+        {Date.now() < LEGAL_NEXT_FROM && <Text style={s.legalNext}>둘 다 1월 1일부터 바뀌어요. 눌러서 미리 보세요.</Text>}
       </Body>
     </Screen>
   );
@@ -573,6 +591,8 @@ const s = themed(() => StyleSheet.create({
   consentRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   consentNext: { borderTopWidth: 1, borderTopColor: colors.line, marginTop: 16, paddingTop: 14 },
   setSub: { fontSize: 11.5, color: colors.muted, lineHeight: 17, marginTop: -6 },
+  /** 설명 없는 줄 — 이름만으로 뜻이 통한다 */
+  setOnly: { marginBottom: 0 },
 
   subRow: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
@@ -599,4 +619,8 @@ const s = themed(() => StyleSheet.create({
   logoutTxt: { color: colors.muted, fontSize: 14, fontWeight: '600' },
   deleteBtn: { paddingVertical: 16, alignItems: 'center' },
   deleteTxt: { color: colors.wrong, fontSize: 12.5, fontWeight: '600' },
+  legalRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, marginTop: 6, minHeight: 32 },
+  legalLink: { fontSize: 12, color: colors.mid, textDecorationLine: 'underline' },
+  legalDot: { color: colors.muted },
+  legalNext: { fontSize: 12, color: colors.muted, textAlign: 'center', lineHeight: 18 },
 }));

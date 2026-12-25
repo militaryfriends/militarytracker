@@ -37,5 +37,5 @@ test('알림창 — 안드로이드 · 웹은 앱 안 창, iOS 는 시스템 창
   assert.match(host, /onRequestClose=\{\(\) => close\(cancel\)\}/);
   const al = readFileSync('src/utils/alert.ts', 'utf8');
   // 호스트가 없으면(막 켜지는 중) 시스템 창으로 떨어진다 — 알림이 사라지지 않는다
-  assert.match(al, /if \(HOSTED && hostAlert\(\{ title, message, buttons: list \}\)\) return;\s*if \(Platform\.OS !== 'web'\) \{\s*Alert\.alert\(title, message, buttons\);/);
+  assert.match(al, /if \(HOSTED && hostAlert\(\{ title, message, buttons: list \}\)\) return;\s*if \(Platform\.OS !== 'web'\) \{[^}]*const own: AlertButton\[\] = buttons\?\.length \? buttons : [^;]+;\s*Alert\.alert\(title, message, own\.map\(/);
 });

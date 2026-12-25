@@ -5,6 +5,7 @@
  * appUserID = Firebase uid — 기기를 바꿔도 같은 구독.
  */
 import { Platform } from 'react-native';
+import { playChangeMode } from '../config/entitlements';
 import { REVENUECAT } from '../config/revenuecat';
 import { WAITLIST_TAGS } from '../utils/waitlistOffer';
 import { t as tx } from '../i18n';
@@ -80,9 +81,9 @@ function normalOption(product: RcPackage['product']): Opt | null {
   return rest.find((o) => o.freePhase) ?? rest.find((o) => o.isBasePlan) ?? rest[0] ?? null;
 }
 
-const UNIT: Record<string, string> = { DAY: '일', WEEK: '주', MONTH: '개월', YEAR: '년' };
+const UNIT: Record<string, string> = { MONTH: '개월', YEAR: '년' };
 /** '2주' 대신 '14일' — 체험 안내 문구가 일 단위(무료 체험 14일, 12/25 대표 · 전에는 7일) */
-const span = (n: number, unit: string) => (unit === 'WEEK' ? tx('{v}일', { v: n * 7 }) : `${n}${UNIT[unit] ?? ''}`);
+const span = (n: number, unit: string) => (unit === 'WEEK' || unit === 'DAY' ? tx('{v}일', { v: unit === 'WEEK' ? n * 7 : n }) : unit === 'MONTH' ? tx('{n}개월', { n }) : `${n}${UNIT[unit] ?? ''}`);
 
 /** 스토어 상품의 무료 체험 기간 — iOS 는 introPrice(가격 0), Android 는 (실제로 살) 옵션의 무료 단계 */
 function trialOf(p: { introPrice?: { price: number; periodUnit: string; periodNumberOfUnits: number } | null;
@@ -96,7 +97,7 @@ function trialOf(p: { introPrice?: { price: number; periodUnit: string; periodNu
 
 /**
  * oldProductId — 지금 스토어 구독(프리미엄)에서 맥스로 올릴 때(12/15). iOS 는 같은 구독 그룹이면 애플이 알아서 바꿔 준다.
- * Android 는 바꿀 옛 상품을 알려 줘야 한다 — 없으면 구독이 두 개가 된다(남은 기간은 일할 계산해 바로 맥스).
+ * Android 는 바꿀 옛 상품을 알려 줘야 한다 — 없으면 구독이 두 개가 된다(바로 맥스, 돈 계산은 playChangeMode).
  */
 export async function buyPackage(uid: string, pkg: StorePackage, oldProductId?: string | null): Promise<'done' | 'cancelled'> {
   const p = await ensure(uid);
@@ -106,7 +107,7 @@ export async function buyPackage(uid: string, pkg: StorePackage, oldProductId?: 
     const def = k.product.defaultOption;
     const pick = Platform.OS === 'android' && def && isWaitlistOpt(def) ? normalOption(k.product) : null;
     const change = Platform.OS === 'android' && oldProductId
-      ? { oldProductIdentifier: oldProductId.split(':')[0], replacementMode: p.STORE_REPLACEMENT_MODE.CHARGE_PRORATED_PRICE }
+      ? { oldProductIdentifier: oldProductId.split(':')[0], replacementMode: p.STORE_REPLACEMENT_MODE[playChangeMode(oldProductId, pkg.productId)] }
       : null;
     if (pick) await p.purchaseSubscriptionOption(pick, change);
     else await p.purchasePackage(k, null, change);
@@ -142,6 +143,7 @@ export async function buyWaitlistOffer(uid: string, productId: string, tag: stri
  * iOS 대기자 혜택 — 전용 상품(WAITLIST_IOS)의 결제창을 연다. 결제 수단 등록 · 확인은 애플이 한다.
  *  · missing: 상품이 아직 스토어에 없거나 무료 기간이 안 붙어 있다 — 대기자에게 바로 돈을 받지 않게 결제창을 열지 않는다
  *  · used: 이 App Store 계정이 무료 체험을 이미 썼다(애플은 구독 그룹마다 한 사람에 한 번) — 열면 무료 없이 바로 결제된다
+ * 받을 수 있는지 끝내 모르면 연다 — 막으면 정말 대상인 사람이 시작할 길이 없고, 애플 결제창이 무료 · 가격을 그대로 보여 준다.
  */
 export async function buyWaitlistProduct(uid: string, productId: string): Promise<'done' | 'cancelled' | 'missing' | 'used'> {
   if (Platform.OS !== 'ios') return 'missing';
@@ -149,7 +151,9 @@ export async function buyWaitlistProduct(uid: string, productId: string): Promis
   const product = (await p.getProducts([productId])).find((x) => x.identifier === productId);
   if (!product || product.introPrice?.price !== 0) return 'missing';
   const S = p.INTRO_ELIGIBILITY_STATUS;
-  const st = (await p.checkTrialOrIntroductoryPriceEligibility([productId]).catch(() => null))?.[productId]?.status;
+  const check = async () => (await p.checkTrialOrIntroductoryPriceEligibility([productId]).catch(() => null))?.[productId]?.status;
+  let st = await check();
+  if (st === undefined || st === S.INTRO_ELIGIBILITY_STATUS_UNKNOWN) st = await check(); // 모르면 한 번 더
   if (st === S.INTRO_ELIGIBILITY_STATUS_INELIGIBLE) return 'used';
   try {
     await p.purchaseStoreProduct(product);
@@ -158,6 +162,15 @@ export async function buyWaitlistProduct(uid: string, productId: string): Promis
     if ((e as { userCancelled?: boolean })?.userCancelled) return 'cancelled';
     throw e;
   }
+}
+
+/** iOS — 이 App Store 계정이 전용 상품의 무료 기간을 아직 받을 수 있나. 결제창은 열지 않는다. 모르면 null(막지 않는다) */
+export async function waitlistTrialLeft(uid: string, productId: string): Promise<boolean | null> {
+  if (Platform.OS !== 'ios') return null;
+  const p = await ensure(uid);
+  const S = p.INTRO_ELIGIBILITY_STATUS;
+  const st = (await p.checkTrialOrIntroductoryPriceEligibility([productId]))?.[productId]?.status;
+  return st === S.INTRO_ELIGIBILITY_STATUS_ELIGIBLE ? true : st === S.INTRO_ELIGIBILITY_STATUS_INELIGIBLE ? false : null;
 }
 
 /** 결제는 끝났는데 앱이 꺼져 서버에 못 적었을 때 — RevenueCat 에 다시 올린다 */

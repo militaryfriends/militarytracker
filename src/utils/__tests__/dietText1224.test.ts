@@ -106,7 +106,7 @@ test('이름 잇기: 줄임말 · 오타 · 브랜드 줄임말은 표에 있는
 test('서버: 한 줄이 여러 항목으로 돌아오고, 표에 없으면 miss 표시가 붙는다', () => {
   const idx = readFileSync('functions/src/index.ts', 'utf8');
   // 한 줄에 여러 음식을 적으면 줄 수보다 항목이 많아진다 — 24개까지(앱은 12개를 넘으면 '한 번에 12개까지'로 막는다. 2차: 12개로 자르면 뒤 음식이 말없이 사라졌다)
-  assert.match(idx, /req\.data\.mealText\.slice\(0, 12\)\.flatMap\(textItems\)\.slice\(0, 24\)/);
+  assert.match(idx, /textMeal\(req\.data\.mealText\.slice\(0, 12\)\)\.slice\(0, 24\)/);
   const pm = readFileSync('functions/src/photoMeal.ts', 'utf8');
   assert.match(pm, /miss\?: boolean/);
   // 표에 없어 0kcal 로 돌려주는 줄에만 miss — 표에 있는 진짜 0kcal 음식(제로콜라)은 buildItem 을 거쳐 붙지 않는다
@@ -135,13 +135,14 @@ test('음식표가 읽힌다(아래 시험의 전제)', () => {
 });
 
 test('A. 낱개 무게를 모르는 음식 × 개수 — 3개가 안 되면 곱하고, 3개부터는 1인분 한 번(어림)', () => {
-  assert.deepEqual(line('물만두 10개'), ['물만두 150g low']);
-  assert.equal(textItems('물만두 10개')[0].kcal, kcalG('물만두', 150));
+  // 물만두 · 새우는 12/25 2차부터 낱개 무게를 안다(12g · 15g) — 적은 개수대로
+  assert.deepEqual(line('물만두 10개'), ['물만두 120g low']);
+  assert.equal(textItems('물만두 10개')[0].kcal, kcalG('물만두', 120));
   assert.deepEqual(line('군만두 5개'), ['군만두 150g low']);
   assert.deepEqual(line('새우 10마리'), ['새우 150g low']);
   assert.deepEqual(line('어묵 3개'), ['어묵 150g low']);
-  assert.deepEqual(line('닭다리 2개'), ['닭다리 300g low']);
-  assert.deepEqual(line('닭다리 3개'), ['닭다리 150g low']);
+  assert.deepEqual(line('닭다리 2개'), ['닭다리 180g low']);
+  assert.deepEqual(line('닭다리 3개'), ['닭다리 270g low']);
   // 낱알이 작은 음식은 마리 · 알로 세도 곱하지 않는다
   assert.deepEqual(line('멸치 10마리'), line('멸치 2마리'));
   // 1차 수정이 2,000~3,600kcal 로 만든 줄 — 어느 것도 한 끼를 넘지 않는다
@@ -160,8 +161,9 @@ test('A. 낱개 무게를 모르는 음식 × 개수 — 3개가 안 되면 곱�
   }
   // 인분 · 곱하기는 적은 대로 곱한다
   assert.equal(textItems('돈까스 2인분')[0].q, textItems('돈까스')[0].q * 2);
-  // 이름을 고칠 때도 같은 규칙(군만두 5개 → 750g 1,507kcal 이었다)
-  assert.equal(relook({ n: '군만두', q: 5, u: '개', k1: 57, p1: 3 }), '군만두 150g low');
+  // 이름을 고칠 때도 같은 규칙(군만두 5개 → 750g 1,507kcal 이었다) — 1개 무게(30g)를 아니 5개로 남고 열량은 150g 값이다
+  assert.equal(relook({ n: '군만두', q: 5, u: '개', k1: 57, p1: 3 }), '군만두 5개 mid');
+  assert.ok(Math.abs(relookupItem({ n: '군만두', q: 5, u: '개', k1: 57, p1: 3, sure: 'mid' } as never)!.kcal - kcalG('군만두', 150)) <= 2);
 });
 
 test('A. 알류는 계란 1개 무게 × 개수, 열량은 그 음식 자신의 값 — 요리 · 명란은 아니다', () => {
@@ -325,6 +327,8 @@ test('상식 검사: 낱개 무게를 모르는 음식을 몇 개로 적어도 �
   const units = ['개', '마리', '알', '덩이', '봉지', '팩', '통', '박스', '판', '조각', '쪽', '점', ''];
   for (const fd of foods) for (const u of units) for (const n of [3, 5, 10, 20]) {
     for (const i of textItems(`${fd} ${n}${u}`)) {
+      // 낱개 무게를 아는 음식(닭다리 1개 90g · 연어초밥 1개 30g)은 적은 개수대로다 — 닭다리 10개 1,998kcal 은 맞는 값
+      if (i.us && n * 90 >= i.q * (i.us[i.u] ?? 1) && Object.values(i.us).some((w) => Math.abs(w * n - i.q * i.us![i.u]) < 1)) continue;
       assert.ok(i.kcal <= 1500, `${fd} ${n}${u} → ${i.kcal}kcal`);
       assert.ok(!(i.u === 'g' || i.u === 'ml') || i.q <= 1000, `${fd} ${n}${u} → ${i.q}${i.u}`);
     }

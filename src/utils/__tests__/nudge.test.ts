@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { NUDGE_DAYS, NUDGE_HOURS, lockScreenLines, nudgePlan, nudgeTimes } from '../nudge';
+import { readFileSync } from 'node:fs';
+import { NUDGE_DAYS, NUDGE_HOURS, lockScreenLines, nudgeLevelFor, nudgePlan, nudgeTimes } from '../nudge';
 
 test('결석 알림: 끔이면 하나도 없고, 순한맛 · 매운맛은 6단계', () => {
   assert.equal(nudgePlan('off').length, 0);
@@ -110,4 +111,16 @@ test('운동 시간 알림 문구: 약속 · 금지어 없이, 잠금화면 3줄
     assert.ok(lockScreenLines(p.body) <= 3, p.body);
   }
   assert.ok(workoutNotice('등').body.startsWith('오늘 차례는 등이에요.'));
+});
+
+test('아픈 곳을 켜 둔 사람 — 매운맛 말도, 오늘 차례 이름도 보내지 않는다', () => {
+  assert.equal(nudgeLevelFor('hot', true), 'mild');
+  assert.equal(nudgeLevelFor('hot', false), 'hot');
+  assert.equal(nudgeLevelFor('mild', true), 'mild');
+  assert.equal(nudgeLevelFor('off', true), 'off', '끈 사람에게 다시 보내지 않는다');
+  const tabs = readFileSync('app/tabs/_layout.tsx', 'utf8');
+  assert.match(tabs, /s\.plan && !s\.care\.pain\.length \?/);
+  // 켜고 끌 때마다 다시 예약한다
+  assert.match(tabs, /scheduleComeback\(lastAt, true, nextName, hurt\);\s+\}, \[[^\]]*nextName, hurt\]\);/);
+  assert.match(readFileSync('src/services/reminders.ts', 'utf8'), /nudgePlan\(nudgeLevelFor\(prefs\.level, hurt\), dayName\)/);
 });

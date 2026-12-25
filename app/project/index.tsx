@@ -4,10 +4,10 @@
  *
  * 블러 없음: 예상 몸 · 숫자는 결제 전에도 전부 보인다. 잠그는 건 그 몸을 만드는 실행(루틴 · 식단 · 체크인)뿐.
  * 결제 버튼 바로 위에 프로 혜택을 "이 몸을 만드는 도구"로 나열한다.
- * 거절해도 분석은 저장되고 홈의 "내 변화 프로젝트" 카드에서 이 화면으로 다시 온다.
+ * 거절해도 분석은 저장되고 오늘 탭의 [목표 몸 4가지 보기]로 이 화면에 다시 온다.
  */
 import { SourcesLink } from '../../src/components/SourcesLink';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,8 +20,10 @@ import { useAppStore } from '../../src/stores/appStore';
 import { projectNow } from '../../src/components/body/progress';
 import { useOnboardDraft } from '../../src/stores/onboardDraft';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
-import { PRODUCTS, TRIAL_DAYS, listPriceOf } from '../../src/config/entitlements';
-import { OFFER_LABEL, waitlistOffer } from '../../src/utils/waitlistOffer';
+import { PRODUCTS, TRIAL_DAYS, listPriceOf, monthlyTrialOf } from '../../src/config/entitlements';
+import { canPurchase, getOfferings } from '../../src/services/billingService';
+import { OFFER_LABEL, byInviteCode, waitlistOffer } from '../../src/utils/waitlistOffer';
+import { useFreeOffer } from '../../src/services/offerUsed';
 import { proStartLine } from '../../src/utils/proStartLine';
 import { saveOnboarding, saveProfile } from '../../src/services/authService';
 import { SaveTimeout } from '../../src/services/workoutService';
@@ -64,12 +66,24 @@ export default function ProjectsScreen() {
   const setPlan = useAppStore((st) => st.setPlan);
   const setProfile = useAppStore((st) => st.setProfile);
   const { pro, sub } = useEntitlement();
+  // 사전 신청(대기자) 무료 자격 — 결제 수단을 등록하면 그 기간만큼 무료(2026-11-28)
+  const wl = useFreeOffer(sub, pro);
   const isAdmin = user?.role === 'admin';
   const [picked, setPicked] = useState<string | null>(null);
   // 5번째 선택지 — 내 목표로 정하기(무게 · 기간)
   const [target, setTarget] = useState<{ plan: TargetPlan; ask: TargetAsk } | null>(null);
   const [busy, setBusy] = useState(false);
   const { width } = useScreenSize();
+  // 무료 체험은 앱의 스토어 결제창에서만(결제 수단 등록 뒤) — 웹에는 체험이 없다(2026-11-28 카드 없는 체험 닫음)
+  const mayTry = TRIAL_DAYS > 0 && !sub.trialUsed && !pro && Platform.OS !== 'web';
+  // 기간은 스토어가 준 값으로 — 결제창과 다른 날짜를 약속하지 않는다. 받기 전에는 TRIAL_DAYS(12/25)
+  const [storeTrial, setStoreTrial] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!mayTry || !canPurchase()) return;
+    let alive = true;
+    getOfferings().then((list) => { if (alive) setStoreTrial(monthlyTrialOf(list)); }).catch(() => {});
+    return () => { alive = false; };
+  }, [mayTry]);
 
   // 카드 4장은 저장된 값이 아니라 입력으로 다시 계산한다(결정론적) — 옛 엔진으로 저장된 분석도 지금 카드로 보인다.
   // 서버(bodyProjectStart)도 같은 입력으로 다시 계산해 고른 카드를 만든다.
@@ -98,10 +112,9 @@ export default function ProjectsScreen() {
   // 폴드 펼침 · 태블릿은 4장을 한 줄에 — 두 칸으로 묶어 두면 오른쪽이 비고 뒤의 두 목표가 화면 아래로 내려갔다(12/24, screenFit.ts)
   const colW = goalCardWidth(width);
   const running = !!project && project.analysisId === a.id && project.status === 'active';
-  // 무료 체험은 앱의 스토어 결제창에서만(결제 수단 등록 뒤) — 웹에는 체험이 없다(2026-11-28 카드 없는 체험 닫음)
-  const trial = TRIAL_DAYS > 0 && !sub.trialUsed && !pro && Platform.OS !== 'web';
-  // 사전 신청(대기자) 무료 자격 — 결제 수단을 등록하면 그 기간만큼 무료(2026-11-28)
-  const wl = pro ? null : waitlistOffer(sub);
+  // 무료 자격은 있는데 이 App Store 계정으로 못 쓰는 사람(offerUsed.ts)은 일반 체험도 못 받는다 — 스토어 답을 기다리는 동안에도 말하지 않는다
+  const cantTry = !!waitlistOffer(sub) && !wl;
+  const trial = mayTry && !cantTry && storeTrial !== null ? storeTrial ?? tx('{v}일', { v: TRIAL_DAYS }) : null;
   const monthly = PRODUCTS.find((p) => p.id === 'mt_pro_monthly') ?? PRODUCTS[0];
   const yearly = PRODUCTS.find((p) => p.id === 'mt_pro_yearly');
   // 관리자는 구독이 만료여도 권한이 열린다 — 그땐 '구독 중이라'가 아니라 관리자라서라고 말한다(표시만, 12/22 실기기)
@@ -112,9 +125,12 @@ export default function ProjectsScreen() {
   const priceLine = pro
     ? proStartLine(sub, isAdmin)
     : wl
-    ? tx('대기자 혜택 {OFFER_LABEL} 무료 후 월 {replace}원', { OFFER_LABEL: OFFER_LABEL[wl], replace: now })
+    ? (byInviteCode(sub)
+      ? tx('초대 코드 {OFFER_LABEL} 무료 후 월 {replace}원', { OFFER_LABEL: OFFER_LABEL[wl], replace: now })
+      : tx('대기자 혜택 {OFFER_LABEL} 무료 후 월 {replace}원', { OFFER_LABEL: OFFER_LABEL[wl], replace: now }))
     : trial
-    ? tx('{TRIAL_DAYS}일 무료 체험 후 월 {replace}원', { TRIAL_DAYS, replace: now })
+    // 무료 체험은 프리미엄에만 있다(12/25 대표) — 이름이 없으면 맥스도 14일 무료로 읽힌다
+    ? tx('프리미엄 {storeTrial} 무료 체험 후 월 {replace}원', { storeTrial: trial, replace: now })
     : tx('월 {replace}원{v}', { replace: now, v: yearly ? tx(' · 연 {replace}원', { replace: yearly.price.replace('₩', '') }) : '' });
 
   // 허리둘레를 넣으러 O3 로 — 입력 흐름이 스택에 있으면 그 화면까지 닫고, 없으면 새로 연다
@@ -160,16 +176,25 @@ export default function ProjectsScreen() {
     go();
   }
 
-  // "아니에요, 괜찮아요 운동 자세만 볼래요" — 시작 버튼 바로 아래라 잘못 눌리기 쉬워 한 번 확인한다(10/31 피드백 7-5)
+  // "무료로 시작할게요" — 시작 버튼 바로 아래라 잘못 눌리기 쉬워 한 번 확인한다(10/31 피드백 7-5).
+  // 예전 글은 "운동 자세만 볼래요"에 도착도 자세 목록이라, 루틴 · 운동 · 식단 기록이 무료인 걸 모르고 나갔다(12/25). 구독 중이면 '나중에'
   function askDecline() {
     if (busy) return;
-    showAlert('프로젝트 없이 둘러볼까요?', '계산 결과는 저장돼요. 오늘 탭의 "내 변화 프로젝트" 카드에서 언제든 다시 고를 수 있어요.', [
+    const go = () => { void decline(); };
+    if (pro) {
+      showAlert('나중에 고를까요?', '목표 몸은 오늘 탭의 [목표 몸 4가지 보기]에서 언제든 고를 수 있어요.', [
+        { text: '돌아가기', style: 'cancel' },
+        { text: '나중에', onPress: go },
+      ]);
+      return;
+    }
+    showAlert('무료로 시작할까요?', '루틴과 운동 · 식단 기록은 무료예요. 목표 몸은 오늘 탭의 [목표 몸 4가지 보기]에서 언제든 고를 수 있어요.', [
       { text: '돌아가기', style: 'cancel' },
-      { text: '자세만 볼게요', onPress: () => { void decline(); } },
+      { text: '무료로 시작', onPress: go },
     ]);
   }
 
-  // 분석은 그대로 저장, 무료로 들어간다(착지는 자세 탭)
+  // 분석은 그대로 저장, 무료로 들어간다(착지는 오늘 탭 — 방금 만든 루틴이 거기 있다)
   async function decline() {
     if (!user || !a || busy) return;
     setBusy(true);
@@ -199,7 +224,7 @@ export default function ProjectsScreen() {
       if (a.pending) saveAnalysis(next).then((ok) => ok && setAnalysis({ ...next, pending: undefined })).catch(() => {});
       else setAnalysisDecision(a.id, 'declined').catch(() => {});
       useOnboardDraft.getState().reset();
-      router.replace('/tabs/form');
+      router.replace('/tabs/home');
     } catch (e) {
       // 12/21 오프라인이면 저장이 끝나지 않아 화면이 멈췄다 — 이제 8초 뒤 SaveTimeout. 버튼을 풀고 다시 누르게 한다
       if (e instanceof SaveTimeout) showAlert('저장하지 못했어요', '인터넷 연결이 끊겨 저장하지 못했어요. 연결되면 다시 시도해 주세요.');
@@ -321,7 +346,7 @@ export default function ProjectsScreen() {
             ) : <Text style={s.price}>{priceLine}</Text>}
             <PressableScale scaleTo={PRESS_SCALE.card} dimDisabled={false} onPress={askDecline} disabled={busy} style={s.decline} accessibilityRole="button">
               {/* 저장하는 동안 눌린 걸 보인다(12/21 — 아무 반응이 없어 멈춘 것처럼 보였다) */}
-              {busy ? <ActivityIndicator size="small" color={colors.mid} /> : <Text style={s.declineTxt}>아니에요, 괜찮아요 운동 자세만 볼래요</Text>}
+              {busy ? <ActivityIndicator size="small" color={colors.mid} /> : <Text style={s.declineTxt}>{pro ? '나중에' : '무료로 시작할게요'}</Text>}
             </PressableScale>
           </>
         )}

@@ -70,7 +70,7 @@ test('유산소 추천(12/24): 만 15~17세가 예전에 저장한 최대 감량
 test('유산소 추천(12/24): 세 화면 모두 진행 중인 프로젝트를 같이 넘긴다', () => {
   for (const f of ['app/tabs/home.tsx', 'app/routine/index.tsx', 'app/routine/cardio/[cardioId].tsx']) {
     const src = readFileSync(f, 'utf8');
-    assert.match(src, /cardioRec\(profile, project\)/, f);
+    assert.match(src, /cardioRec\(profile, project(, [\w.]+)?\)/, f);
     assert.doesNotMatch(src, /cardioRec\(profile\)/, f);
   }
 });

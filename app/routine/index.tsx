@@ -15,7 +15,7 @@ import { colors, themed, useThemeMode } from '../../src/theme';
 import { Screen, TopBar, Body, useSafeBack } from '../../src/components/ui';
 import { FOCUS_GROUPS, FOCUS_ROUTINES, LEVEL_LABEL, ROUTINES, SPLIT_ROUTINES, recommendRoutine, routineExCount, type Routine } from '../../src/data/routines';
 import { exByIds } from '../../src/data/exercises';
-import { sessionMinutes } from '../../src/utils/prescription';
+import { dayMinutes } from '../../src/utils/todayFit';
 import { searchRoutines } from '../../src/utils/routineSearch';
 import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
@@ -73,7 +73,8 @@ export default function RoutineListScreen() {
   const focusFirst = searching || focusParam === '1';
   const lv = (profile?.level ?? 2) as 1 | 2 | 3;
   // 감량 방식(최대 감량 · 근육 유지 감량)이면 유산소를 맨 위에, 추천 하나에 표시
-  const rec = cardioRec(profile, project);
+  const pain = useAppStore((s) => s.care.pain);
+  const rec = cardioRec(profile, project, pain);
   const cardio = useMemo(() => {
     const t = q.trim().replace(/\s+/g, '');
     if (!t) return CARDIO_ROUTINES;
@@ -234,7 +235,7 @@ function FocusCard({ r, lv, attached, grid, onPress }: { r: Routine; lv: 1 | 2 |
       </View>
       <Text style={s.fName} numberOfLines={2}>{r.name}</Text>
       <Text style={s.fMeta}>
-        {r.days.length > 1 ? tx('{length}세션', { length: r.days.length }) : tx('{length}동작 · 약 {sessionMinutes}분', { length: ex.length, sessionMinutes: sessionMinutes(ex, lv, restPrefs) })} · {LEVEL_LABEL[r.level]}{home ? ' · 집' : ''}
+        {r.days.length > 1 ? tx('{length}세션', { length: r.days.length }) : tx('{length}동작 · 약 {sessionMinutes}분', { length: ex.length, sessionMinutes: dayMinutes(ex.map((x) => x.id), lv, restPrefs) })} · {LEVEL_LABEL[r.level]}{home ? ' · 집' : ''}
       </Text>
     </PressableScale>
   );
