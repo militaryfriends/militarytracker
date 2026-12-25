@@ -62,11 +62,14 @@ test('AI 동의 — 무엇을 · 누구에게 보내는지 묻기 전에 밝힌�
   const meal = readFileSync(join('src', 'services', 'mealService.ts'), 'utf8');
   assert.match(aiConsentTextSrc(), /외부 AI 서비스 Anthropic\(미국\)으로 전송됩니다/);
   assert.match(aiConsentTextSrc(), /개인정보처리방침 3절/);
+  // 식단 합계는 설정 스위치를 켜는 것이 곧 동의라, 코치 탭 카드와 같은 문장(받는 곳 이름이 있는 것)을 쓴다
+  for (const f of [join('app', 'tabs', 'coach.tsx'), join('app', 'profile', 'settings.tsx')]) assert.match(readFileSync(f, 'utf8'), /이 합계는 외부 AI 서비스 Anthropic\(미국\)으로 보내고/, f);
   assert.equal(meal.match(/사진이 외부 AI 서비스 Anthropic\(미국\)으로 전송되어/g)?.length, 2);
   for (const l of ['en', 'ja', 'zh']) {
     const d = JSON.parse(readFileSync(join('src', 'i18n', l, 'ui.json'), 'utf8')) as Record<string, string>;
     const rows = Object.entries(d).filter(([k]) => /외부 AI 서비스/.test(k));
-    assert.ok(rows.length >= 7, l);
+    // 동의를 받는 네 곳(AI 동의 창 · 음식 사진 · 영양성분표 사진 · 식단 합계)만 남긴다. 동의가 아닌 안내 세 곳에서는 뺐다(12/25 대표: 우리 것이 앞에 오게)
+    assert.ok(rows.length >= 4, l);
     for (const [k, v] of rows) assert.ok(k.includes('Anthropic') && v.includes('Anthropic'), `${l}: ${k.slice(0, 40)}`);
   }
   assert.match(readFileSync(join('public', 'privacy.html'), 'utf8'), /Anthropic, PBC/);
