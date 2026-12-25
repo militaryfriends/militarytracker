@@ -11,6 +11,7 @@
 import { readNum } from './mealText';
 import type { MealEntryItem } from '../types';
 import { NUT_KEYS, cleanNut, nutFields, type MealNut, type NutKey } from './mealNut';
+import { unitFields } from './mealUnit';
 
 /** 한 계정이 둘 수 있는 수 · 레시피 한 개의 재료 수 — firestore.rules myFoods 와 문서 크기(1MB)를 보고 정했다 */
 export const MY_FOOD_MAX = 100;
@@ -56,7 +57,7 @@ function cleanPart(x: unknown): MealEntryItem | null {
   const n = cleanName(i.n);
   const q = fin(i.q), kcal = fin(i.kcal), p = fin(i.p), k1 = fin(i.k1), p1 = fin(i.p1);
   if (!n || typeof i.u !== 'string' || !i.u || q == null || q <= 0 || kcal == null || kcal < 0) return null;
-  return { n, q, u: i.u.slice(0, 6), kcal, p: p ?? 0, k1: k1 ?? kcal / q, p1: p1 ?? (p ?? 0) / q, ...nutFields(i) };
+  return { n, q, u: i.u.slice(0, 6), kcal, p: p ?? 0, k1: k1 ?? kcal / q, p1: p1 ?? (p ?? 0) / q, ...nutFields(i), ...unitFields(i) };
 }
 
 /** 저장소 · 서버에서 온 한 줄을 믿을 수 있는 꼴로 — 모양이 틀리면 null. 없는 칸은 열쇠를 만들지 않는다(Firestore 는 undefined 를 받지 않는다) */
@@ -219,9 +220,10 @@ export function recipePer(parts: readonly MealEntryItem[], serv: number): Pick<M
     x[k] = r3(parts.reduce((a, i) => a + (i.x?.[k] ?? 0) * i.q, 0) / s);
     if (parts.some((i) => i.xe?.includes(k))) xe.push(k);
   }
-  // 무게는 모든 재료를 무게로 적었을 때만 안다
-  const allMass = parts.length > 0 && parts.every((i) => i.u === 'g' || i.u === 'ml');
-  const g = allMass ? parts.reduce((a, i) => a + i.q, 0) / s : 0;
+  // 무게는 모든 재료의 무게를 알 때만 — 무게로 적었거나, 세는 단위의 무게(us)를 안다(치킨 0.5마리 = 440g, 12/25)
+  const gramsOf = (i: MealEntryItem) => (i.u === 'g' || i.u === 'ml' ? i.q : i.us?.g === 1 || i.us?.ml === 1 ? i.q * (i.us[i.u] ?? NaN) : NaN);
+  const sum = parts.reduce((a, i) => a + gramsOf(i), 0);
+  const g = parts.length > 0 && Number.isFinite(sum) ? sum / s : 0;
   return { kcal: r1(kcal), p: r1(p), ...(g > 0 ? { g: r1(g) } : {}), ...nutFields({ x, xe }) };
 }
 

@@ -28,7 +28,7 @@ test('양 칸: 직접 적는다 — ± 는 그대로, 비우거나 0 이면 원�
   assert.match(src, /function setQtyText\(k: number, text: string\) \{/);
   assert.match(src, /if \(!v \|\| Number\.isNaN\(v\)\) return;/);
   assert.match(src, /Math\.min\(9999, Math\.max\(isMass\(x\.u\) \? 1 : 0\.1/);
-  assert.match(src, /value=\{fmtQ\(it\.q\)\}/);
+  assert.match(src, /value=\{fmtQty\(it\.q\)\}/);
   assert.match(src, /accessibilityLabel=\{t\('양 줄이기'\)\}/);
   assert.match(src, /accessibilityLabel=\{t\('양 늘리기'\)\}/);
   // 그램 · ml 은 숫자판, 개 · 인분 같은 단위는 소수점 숫자판

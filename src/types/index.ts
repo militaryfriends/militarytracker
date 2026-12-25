@@ -231,6 +231,8 @@ export interface MealEntryItem {
   x?: Partial<Record<string, number>>;
   /** x 중 공식 값이 아니라 어림한 성분의 열쇠들(12/24) */
   xe?: string[];
+  /** 이 음식을 셀 수 있는 단위마다의 무게(g · ml, 12/25) — 조각 ↔ 마리 ↔ g 로 바꿔 적는다(utils/mealUnit) */
+  us?: Record<string, number>;
   /** 서버가 붙이는 표시 — 저장하지 않는다(mealService cleanItems 가 뗀다). miss: 표에 없어 0kcal 로 돌려준 줄 */
   miss?: boolean;
   /** kept: 이름을 고쳤는데 표에 없어 옛 값을 그대로 둔 줄 */
@@ -291,6 +293,8 @@ export interface BodyStats {
   activityFactor: number;
   kcal: number;
   tagline: string;
+  /** 저체중(BMI 18.5 미만)인데 감량을 골랐다 — 목표는 고른 대로 내고, 화면이 권하지 않는다는 말을 띄운다(12/25) */
+  thinCut?: boolean;
   protein: number;
   fat: number;
   carb: number;
