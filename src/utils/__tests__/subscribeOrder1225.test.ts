@@ -23,8 +23,9 @@ test('[무료 받기]와 이용 상태가 소개 · 요금제 표보다 위에 �
 
 test('고를 것이 없는 사람에게는 연간 · 월간 토글과 결제 버튼이 없다', () => {
   assert.match(src, /const choosing = !wl && \(!pro \|\| upgrade\);/);
-  assert.match(body, /\{yearlyOpen && choosing \? \(/);
-  assert.match(body, /\{choosing && storeReady && \(/);
+  // 토글의 자리와 때는 planPick 이 정한다(planPick1225.test.ts) — 화면은 그 답만 그린다
+  assert.match(src, /planPick\(\{ products, store: storeReady, sub, pro, max, upgrade, here: !isAdmin && !elsewhere, choosing, tier, yearly: yearlyPick \}\)/);
+  assert.match(body, /\{\(choosing \|\| period\) && storeReady && \(/);
   assert.match(body, /selectable=\{storeReady && choosing\}/);
 });
 

@@ -72,11 +72,12 @@ test('무료 체험 일수를 말하는 글에는 프리미엄이라는 이름�
 });
 
 test('약관 1.2(12/25 밤 고침): 대기자 · 초대 코드의 무료는 프리미엄, 출시 가격에 시작한 구독은 이어 가는 동안 그대로', () => {
-  // 웹에는 12/25 22:28 에 이 약관만 먼저 올라갔다(대표 "약관만 올려"). 앱 화면 글과 서버는 가지 claude/waitlist-plan-1225 가 들어올 때 맞춘다.
+  // 웹에는 12/25 22:28 에 앞 문장("다른 구독으로 바꿨다가 돌아오면 그때 가격")으로 먼저 올라갔다(대표 "약관만 올려"). 이 문장은 그 뒤에 더 너그럽게 고친 것이라 한 번 더 올려야 한다.
   const terms = read('public/terms.html');
   assert.match(terms, /사전 신청과 초대 코드 혜택은 프리미엄 월 구독을 무료 기간 동안 먼저 이용하는 것이며/);
   assert.doesNotMatch(terms, /무료 기간에 맥스 기능/);
-  assert.match(terms, /출시 가격\(한국 기준 월 9,900원\)에 프리미엄 월 구독을 시작한 회원에게는 그 구독을 이어 가는 동안 가격을 올리지 않습니다/);
+  assert.match(terms, /출시 가격\(한국 기준 월 9,900원\)에 프리미엄 월 구독을 시작한 회원에게는 구독을 이어 가는 동안 그 가격을 올리지 않습니다/);
+  assert.match(terms, /다른 구독으로 바꿨다가 프리미엄 월 구독으로 돌아와도 같은 가격입니다/);
   assert.match(terms, /공고일 2026-12-25 · 시행일 2027-01-01 · 버전 1\.2/);
 });
 
@@ -94,7 +95,8 @@ test('맥스를 고르면 체험이 달린 프리미엄을 알려 준다 — 같
   const withTrial = (ids: string[]) => all.map((p) => (ids.includes(p.id) ? { ...p, trial: '14일' } : { ...p }));
   const by = (l: SubProduct[], id: string) => l.find((p) => p.id === id)!;
   const both = withTrial(['mt_pro_monthly', 'mt_pro_yearly']);
-  assert.equal(premiumTrialOf(both, by(both, 'mt_max_yearly'))?.id, 'mt_pro_yearly');
+  // 프리미엄 연간은 지금 팔지 않는다(YEARLY_ON_SALE) — 연간 맥스에서도 살 수 있는 월간 프리미엄을 알려 준다
+  assert.equal(premiumTrialOf(both, by(both, 'mt_max_yearly'))?.id, 'mt_pro_monthly');
   assert.equal(premiumTrialOf(both, by(both, 'mt_max_monthly'))?.id, 'mt_pro_monthly');
   // 월간에만 달렸으면 연간 맥스에서도 월간 프리미엄으로
   const m = withTrial(['mt_pro_monthly']);
@@ -120,8 +122,10 @@ test('목표 몸 화면의 체험 기간은 스토어가 준 값이다 — 콘�
 });
 
 test("맥스로 올리기 버튼의 가격은 늘 맥스 가격이다 — 프리미엄을 막 산 화면에 프리미엄 가격이 남지 않게", () => {
-  assert.match(sub, /const tierOn = upgrade \? 'max' : tier;/);
-  assert.match(sub, /const pickedProduct = productOf\(list, tierOn\);/);
+  // 올리는 사람의 상품은 맥스 하나다. 경우마다의 답은 planPick1225.test.ts
+  assert.match(read('src/utils/planPick.ts'), /const tier: Tier = turnMax \|\| \(o\.upgrade && !\(turnPremium && o\.tier === 'premium'\)\) \? 'max' : o\.tier;/);
+  assert.match(sub, /label=\{period\s+\? t\(pickedProduct\.yearly \? '연간으로 바꾸기 · 연 \{price\}' : '월간으로 바꾸기 · 월 \{price\}'/);
+  assert.match(sub, /const \{ product: pickedProduct, period, toggle \} = pick;/);
   assert.doesNotMatch(sub, /productOf\((?:list|monthlyList), tier\)/);
 });
 

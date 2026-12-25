@@ -28,7 +28,7 @@ test('스토어 콘솔에 맥스 체험이 남아 있어도 앱은 맥스에 무
   assert.match(sub, /const storeTrial = upgrade \|\| isMaxProduct\(pickedProduct\.id\) \? undefined : pickedProduct\.trial;/);
   // 그때도 '무료 체험은 프리미엄에만 있어요'는 보인다 — 첫 화면은 맥스 칸이라 이 줄이 없으면 체험이 있는 줄 모른다
   const all = [...PRODUCTS, ...YEARLY_PRODUCTS].map((p) => ({ ...p, trial: '14일' }));
-  assert.equal(premiumTrialOf(all, all.find((p) => p.id === 'mt_max_yearly')!)?.id, 'mt_pro_yearly');
+  assert.equal(premiumTrialOf(all, all.find((p) => p.id === 'mt_max_yearly')!)?.id, 'mt_pro_monthly');
   assert.equal(premiumTrialOf(all, all.find((p) => p.id === 'mt_pro_yearly')!), undefined);
 });
 

@@ -120,18 +120,30 @@ export const PRODUCTS: readonly SubProduct[] = [
 ];
 /**
  * 연간 상품(12/16, 필라이즈 벤치마크 4절 — 대표 OK). 스토어(App Store 같은 구독 그룹 · Play 새 구독)와 RevenueCat
- * offering 'default' 에 연간 패키지로 올리면 결제 화면 위 [연간 · 월간] 토글이 열린다(스토어에 없으면 '준비 중').
+ * offering 'default' 에 연간 패키지로 올리고 아래 YEARLY_ON_SALE 에 있으면 결제 화면에서 [연간 · 월간]을 고를 수 있다.
  */
 export const YEARLY_PRODUCTS: readonly SubProduct[] = [
   { id: 'mt_pro_yearly', label: '프리미엄', price: '₩79,000', period: '/년', best: true, amount: 79000, currency: 'KRW', yearly: true },
   { id: 'mt_max_yearly', label: '맥스', price: '₩159,000', period: '/년', amount: 159000, currency: 'KRW', yearly: true },
 ];
 /**
+ * 지금 파는 연간 — 출시 때는 맥스만(12/25 대표). 프리미엄은 월 9,900원 하나로 말하고, 연간은 값을 올리는 날 여기에 'mt_pro_yearly' 를 더해 연다.
+ * 스토어에 상품이 있어도 여기 없으면 앱은 팔지 않는다. 이미 쓰는 사람의 연간은 그대로 읽고 보여 준다.
+ */
+export const YEARLY_ON_SALE: readonly string[] = ['mt_max_yearly'];
+/** 지금 살 수 있는 상품 — 스토어에 있고, 연간이면 파는 것만 */
+export const onSale = (p: SubProduct): boolean => !p.unavailable && (!p.yearly || YEARLY_ON_SALE.includes(p.id));
+/** 스토어가 답하기 전의 목록 — 월간은 기본값으로 보이고, 연간은 스토어가 '있다'고 답한 뒤에만 연다 */
+export const DEFAULT_PRODUCTS: readonly SubProduct[] = [...PRODUCTS, ...YEARLY_PRODUCTS.map((p) => ({ ...p, unavailable: true }))];
+/**
  * 가격 인상 예고 — 출시가 9,900원으로 시작하고 정한 날부터 정말 12,900원으로 올린다(12/25 대표).
  * 판 적 없는 정가에 줄을 긋지 않는다: 공정위 고시는 최근 20일쯤 실제로 판 가격 중 가장 낮은 값을 '할인 전 가격'으로 보고, 애플도 거짓 가격을 막는다(2.3.1).
  * 날짜가 정해지면 from('2027-02-01' 처럼)을 채워 코드푸시한다. 비어 있으면 화면에 아무 말도 하지 않는다.
- * 쓴 날짜에는 두 스토어 콘솔에서 꼭 올린다 — '기존 구독자는 지금 가격 유지'로(화면과 약관 제4조가 그렇게 약속한다).
- * 먼저 시작한 사람의 가격은 그 뒤에도 올리지 않는다(12/25 대표 '평생 9900원') — Play 의 옛 가격 묶음(legacy price cohort)을 끝내지 말 것.
+ * **지금 상품(mt_pro_monthly · _wait3m · _wait1m)의 값은 올리지 않는다.** 쓴 날짜부터 새로 오는 사람에게 팔 12,900원 상품을 따로 열고,
+ * 지금 상품은 스토어에 그대로 둔 채 먼저 시작한 사람에게만 보인다. 먼저 시작한 사람은 구독만 안 끊으면 맥스 · 연간으로 갔다 와도
+ * 월 9,900원이다(12/25 대표 '평생 9900원' · 약관 제4조). 스토어의 '기존 구독자 가격 유지'로는 이 약속을 못 지킨다 —
+ * 구글은 요금제를 바꾸면 옛 값이 없어진다(https://support.google.com/googleplay/android-developer/answer/12154973).
+ * 지금 상품을 스토어에서 내리지도 말 것 — 애플은 쓰던 사람의 갱신까지 멈춘다(https://www.revenuecat.com/docs/subscription-guidance/price-changes).
  */
 export const PRICE_RISE: { from: string; amount: number } = { from: '', amount: 12900 };
 /** 예고할 것이 있으면 { 날짜, '12,900' }. 월간 프리미엄 · 원화 · 아직 그 날 전 · 지금 더 쌀 때만 */
@@ -153,7 +165,7 @@ export const isMaxProduct = (id?: string | null): boolean => !!id && MAX_PRODUCT
  */
 export function premiumTrialOf(products: readonly SubProduct[], picked: SubProduct): SubProduct | undefined {
   if (!isMaxProduct(picked.id)) return undefined;
-  const has = products.filter((p) => !!p.trial && !p.unavailable && !isMaxProduct(p.id));
+  const has = products.filter((p) => !!p.trial && onSale(p) && !isMaxProduct(p.id));
   return has.find((p) => !!p.yearly === !!picked.yearly) ?? has[0];
 }
 /**
@@ -166,14 +178,29 @@ export function monthlyTrialOf(list: readonly SubProduct[]): string | null | und
 }
 export const isYearlyProduct = (id?: string | null): boolean => !!id && YEARLY_PRODUCTS.some((p) => p.id === id.split(':')[0]);
 /**
- * 구글에서 요금제를 올릴 때 돈을 계산하는 방식.
- *  · 보통은 결제일을 그대로 두고 남은 기간의 차액만 낸다
+ * 요금제 갈아타기(12/25 대표 — "9900쓰다가 갑자기 연간으로 끊거나, 연간 쓰다가 갑자기 맥스로가거나"). 규칙은 둘이고, 낸 돈은 어느 쪽이든 버려지지 않는다.
+ *  · up 맥스로 올리기: 바로 바뀐다. 남은 값은 애플이 돌려주고, 구글은 새 요금에서 빼거나 날짜로 잇는다(playChangeMode)
+ *  · period 월간 ↔ 연간 · down 맥스에서 내리기: 낸 기간을 다 쓰고 다음 결제일부터
+ * 애플은 구독 그룹의 단계로 이렇게 한다 — 맥스 상품은 모두 1단계, 프리미엄 상품(대기자용 둘까지)은 모두 2단계여야 한다.
+ * 같은 단계에 두면 연간을 쓰다 맥스 월간을 산 사람이 1년이 끝난 뒤에야 맥스가 된다(https://developer.apple.com/app-store/subscriptions/).
+ * down 은 앱에서 팔지 않는다: 아이폰은 App Store 구독 화면에서, 안드로이드는 해지하고 끝난 뒤 시작한다(구독 화면이 그렇게 안내한다).
+ */
+export type SwitchKind = 'same' | 'up' | 'period' | 'down';
+export function switchKind(from: string | null | undefined, to: string): SwitchKind {
+  if (isMaxProduct(from) !== isMaxProduct(to)) return isMaxProduct(to) ? 'up' : 'down';
+  return isYearlyProduct(from) === isYearlyProduct(to) ? 'same' : 'period';
+}
+/**
+ * 구글에서 요금제를 바꿀 때 돈을 계산하는 방식.
+ *  · 주기만 바꾸면 결제일은 그대로고 그날부터 새 값을 낸다. 차액 방식은 한 달 값이 비싸질 때만 되는데, 월간 → 연간은 싸진다
+ *  · 올릴 때는 결제일을 그대로 두고 남은 기간의 차액만 낸다
  *  · 1년 구독 → 월 구독은 새 가격(한 달 치)만 내고 남은 값은 날짜로 이어진다. 결제일을 그대로 두면 1년치에 가까운
  *    차액이 한 번에 나가 버튼에 적힌 월 가격과 달라진다
  * https://developer.android.com/google/play/billing/subscriptions
  */
-export const playChangeMode = (from: string, to: string): 'CHARGE_PRORATED_PRICE' | 'CHARGE_FULL_PRICE' =>
-  (isYearlyProduct(from) && !isYearlyProduct(to) ? 'CHARGE_FULL_PRICE' : 'CHARGE_PRORATED_PRICE');
+export const playChangeMode = (from: string, to: string): 'CHARGE_PRORATED_PRICE' | 'CHARGE_FULL_PRICE' | 'WITHOUT_PRORATION' =>
+  (switchKind(from, to) !== 'up' ? 'WITHOUT_PRORATION'
+    : isYearlyProduct(from) && !isYearlyProduct(to) ? 'CHARGE_FULL_PRICE' : 'CHARGE_PRORATED_PRICE');
 
 /**
  * 앱 안 초대 코드 칸(12/16 지인 배포) — 지인에게 카톡으로 보낸 코드(서버 promoCodes, 맥스 3개월)를 앱에서 넣는다.
