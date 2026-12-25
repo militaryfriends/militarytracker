@@ -45,6 +45,7 @@ import { isRecentAccount, onboardFirst, onboardedKey } from '../utils/newAccount
 import { forgetMyFoods } from './myFoods';
 import { saveMessUnit } from './mess';
 import type { User } from '../types';
+import { keepPieces } from '../data/equipment';
 import { t } from '../i18n';
 
 /** 기기에 들고 있는 개수 — appStore partialize 와 같다 */
@@ -355,7 +356,9 @@ function applyUser(u: User) {
     app.setCachedUser(u);
   }
   // 온보딩에서 저장한 신체 정보 — 식단·코치·플랜 재생성이 모두 여기에 의존
-  if (u.profile && JSON.stringify(u.profile) !== JSON.stringify(app.profile)) app.setProfile(u.profile);
+  // 서버 프로필에는 기구 낱개 이름이 없다 — 같은 헬스장 설정이면 이 기기에서 고른 낱개를 그대로 둔다(keepPieces)
+  const prof = u.profile ? keepPieces(u.profile, app.profile) : null;
+  if (prof && JSON.stringify(prof) !== JSON.stringify(app.profile)) app.setProfile(prof);
   if (!authState.isInitialized) authState.setInitialized(true);
 }
 

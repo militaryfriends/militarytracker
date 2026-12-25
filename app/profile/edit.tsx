@@ -13,7 +13,7 @@ import { saveProfile } from '../../src/services/authService';
 import { commitPlan } from '../../src/services/sync';
 import { recordProfileWeight } from '../../src/services/profileWeight';
 import { buildLocalPlan } from '../../src/utils/planner';
-import { kitSummary } from '../../src/data/equipment';
+import { kitSummary, sameKit } from '../../src/data/equipment';
 import { EquipPicker, defaultEquip, equipFits } from '../../src/components/onboard/EquipPicker';
 import { DaysPicker } from '../../src/components/onboard/DaysPicker';
 import { calcBodyStats, effectiveWeight, normalizeProfileNums, parseNum, validateProfile } from '../../src/utils/body';
@@ -175,7 +175,7 @@ export default function ProfileEditScreen() {
         } else router.back();
       };
       // 장소 · 기구 · 주 운동 일수 · 경력이 바뀌었으면 지금 루틴을 새 값에 맞출지 묻는다(없는 기구 종목이 남거나, 주 5일로 바꿨는데 3일 루틴이 남지 않게)
-      const kitChanged = profile && (profile.env !== p.env || kitSummary(profile) !== kitSummary(p));
+      const kitChanged = profile && (profile.env !== p.env || !sameKit(profile, p));
       const splitChanged = profile && (profile.days !== p.days || profile.level !== p.level);
       if ((kitChanged || splitChanged) && plan) {
         const basis = kitChanged ? kitSummary(p) : t('주 {d}일', { d: p.days });

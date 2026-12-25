@@ -104,6 +104,8 @@ export interface UserProfile {
   /**
    * 가진 기구(2026-11-25) — 헬스장: GYM_KIT 중 있는 것(없으면 일반 헬스장 = 전부), 집: HOME_KIT 중 있는 것(빈 배열 = 맨몸만).
    * 없는 기구가 필요한 종목은 자동 루틴에 넣지 않는다(src/data/equipment.ts). 없으면 예전 가정.
+   * 헬스장에서 케이블 · 머신이 몇 가지만 있으면 'cb' · 'mc' 대신 낱개 이름('cb.lat' · 'mc.legpress' …)이 든다(12/25).
+   * 낱개 이름은 이 기기에만 있고 서버에는 올리지 않는다(serverProfile).
    */
   equip?: string[];
 }
