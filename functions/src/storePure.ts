@@ -91,7 +91,7 @@ export function nextStoreSub(cur: Subscription, s: RcSubscriber, now = Date.now(
   // 무료 기간을 시작했든 일반 구독을 했든, 결제 수단이 등록된 구독이 됐다(waitlist.ts)
   const starting = live && cur.waitlist === 'eligible';
   const waitlist = starting ? 'claimed' as const : cur.waitlist;
-  // 대기자 · 초대 코드의 무료 기간은 산 상품 그대로 프리미엄이다. 이미 맥스로 약속해 적어 둔 날(maxUntil)은 줄이지 않는다
+  // 대기자 · 초대 코드의 무료 기간은 맥스가 아니라 산 상품 그대로 프리미엄이다(대표 12/25). 이미 적어 둔 맥스 기간(maxUntil)은 줄이지 않는다
   // 코드 · 관리자 지급으로 맥스를 쓰던 사람 — 스토어 구독이 생겨도 약속한 날까지는 맥스
   const granted = live && !isStoreSub(cur) && cur.plan === 'max' && isProSub(cur, now) ? cur.expiresAt ?? undefined : undefined;
   const maxUntil = later(cur.maxUntil, granted);
