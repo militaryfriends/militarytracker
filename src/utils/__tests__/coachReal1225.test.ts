@@ -142,6 +142,12 @@ test('기억 — 못 먹는 음식 · 병은 앱이 보낸 글과 글자가 겹�
     const added = mergeNotes([], [], allergyNotes(q, saidNotes(said, q), []), [], '2026-12-25', sentWith('없음'), [])?.added ?? [];
     assert.ok(added.length === 1 && added[0].includes('땅콩 알레르기'), JSON.stringify([said, added]));
   }
+  // 한 글자 음식은 낱말 그대로 견준다 — 프로필이나 메모에 "땅콩" 이 있다고 "콩" 을 아는 것은 아니다
+  assert.deepEqual(kept('콩 알레르기가 있음', '땅콩'), ['콩 알레르기가 있음']);
+  assert.deepEqual(kept('콩 알레르기가 있음', '콩, 우유'), []);
+  const nut: Note[] = [{ t: '땅콩 알레르기가 있음', at: '2026-12-01' }];
+  assert.deepEqual(mergeNotes(nut, nut, allergyNotes('저 콩 알레르기도 있어요', [], nut), [], '2026-12-25', sentWith('없음'), nut)?.notes.map((n) => n.t), ['땅콩 알레르기가 있음', '콩 알레르기가 있음']);
+  assert.deepEqual(allergyNotes('저 콩 알레르기 있어요', [], [{ t: '콩 알레르기가 있음', at: '2026-12-01' }]), []);
   // 한 글자 음식이라도 다르면 두 번째 알레르기도 적는다
   const has: Note[] = [{ t: '게 알레르기가 있음', at: '2026-12-01' }];
   assert.deepEqual(mergeNotes(has, has, allergyNotes('굴 알레르기도 있어요', [], has), [], '2026-12-25', sentWith('없음'), has)?.notes.map((n) => n.t), ['게 알레르기가 있음', '굴 알레르기가 있음']);

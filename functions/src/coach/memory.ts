@@ -224,6 +224,9 @@ function allergyFoods(t: string): string[] {
   const f = foodsByLang(t);
   return foodNames([...f.ko, ...f.en, ...f.ja, ...f.zh]);
 }
+/** 이 음식이 글에 이미 있나 — 한 글자 음식(콩 · 게 · 밀)은 낱말 그대로 견준다. "땅콩" 이 적혀 있다고 "콩" 을 아는 것은 아니다 */
+const hasFood = (f: string, text: string): boolean => (f.length > 1 || !/[가-힣]/.test(f) ? text.includes(f)
+  : (text.match(/[가-힣]+/g) ?? []).some((w) => w === f || w.replace(/(?:이랑|랑|하고|은|는|이|가|을|를|도|에|와|과)$/, '') === f));
 export function allergyNotes(question: string, keep: string[], shown: Note[]): string[] {
   const q = question.replace(/\s+/g, ' ').trim();
   if (ALLERGY_ASK.test(q) || (ALLERGY_OTHER.test(q) && !ME_TOO.test(q))) return keep;
@@ -231,7 +234,7 @@ export function allergyNotes(question: string, keep: string[], shown: Note[]): s
   const { ko, en, ja, zh } = foodsByLang(q);
   const foods = foodNames([...ko, ...en, ...ja, ...zh]).slice(0, 3);
   const have = [...keep, ...shown.map((n) => n.t)].filter((x) => ALLERGIC.test(x) || /못\s?(?:먹|마)|can'?t eat|食べられない|不能吃/i.test(x)).join(' ').toLowerCase();
-  const fresh = foods.filter((f) => !have.includes(f.toLowerCase()));
+  const fresh = foods.filter((f) => !hasFood(f.toLowerCase(), have));
   if (!fresh.length) return keep;
   const line = ko.length ? `${fresh.join(' · ')} 알레르기가 있음` : en.length ? `Allergic to ${fresh.join(', ')}` : ja.length ? `${fresh.join('・')}アレルギーがある` : `对${fresh.join('、')}过敏`;
   return [line, ...keep].slice(0, 3);
@@ -250,13 +253,14 @@ const ALLERGY_CELL = /알레르기\s?·\s?못 먹는 음식\s*([^\n]*)/;
 function isKnown(t: string, known: string): boolean {
   if (!known.trim()) return false;
   if (ALLERGIC.test(t)) {
-    const cell = norm(known.match(ALLERGY_CELL)?.[1] ?? '');
+    const raw = (known.match(ALLERGY_CELL)?.[1] ?? '').toLowerCase();
+    const cell = norm(raw);
     // 한 글자 음식(게 · 밀 · 콩)은 낱말 첫머리로는 안 잡힌다 — "○○ 알레르기" 꼴에서 먼저 뽑는다
     const named = allergyFoods(t);
     const foods = named.length ? named : heads(t.replace(/알레르기|알러지|\ballerg\w*|アレルギー|过敏|過敏/gi, ' ')).filter((x) => !COMMON.has(x));
     // 음식 이름 없이 "알레르기 없음" — 프로필 칸과 같은 말이라 옮겨 적지 않는다
     if (!foods.length) return /없|\bno(?:ne)?\b|なし|ない|没有/i.test(t);
-    return foods.every((x) => cell.includes(norm(x)));
+    return foods.every((x) => { const f = norm(x); return hasFood(f, f.length === 1 ? raw : cell); });
   }
   if (newRisk(t, known)) return false;
   const lines = known.split('\n');
