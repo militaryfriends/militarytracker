@@ -535,11 +535,11 @@ export default function SubscribeScreen() {
         ) : null}
 
         {/* 이메일 인증 전 — 대기자 명단은 인증된 가입 이메일로만 확인된다. 모른 채 일반 구독을 하면 대기자 무료 기간을 놓친다(12/13) */}
-        {!pro && !offer && sub.waitlist !== 'claimed' && auth.currentUser && !auth.currentUser.emailVerified ? (
+        {!pro && !offer && sub.waitlist !== 'claimed' && auth.currentUser && auth.currentUser.email && !auth.currentUser.emailVerified ? (
           <UnverifiedHint onVerified={(next) => patchUser({ sub: next })} onPhone={() => setPhoneOpen(true)} />
         ) : null}
-        {/* 인증은 됐는데 명단에 없는 이메일(다른 이메일 · Apple 가림 이메일로 가입) — 번호로 확인. 웹은 아래 코드 칸이 번호도 받는다 */}
-        {!pro && !offer && sub.waitlist !== 'claimed' && Platform.OS !== 'web' && auth.currentUser?.emailVerified ? (
+        {/* 인증은 됐는데 명단에 없는 이메일(다른 이메일 · Apple 가림 이메일로 가입), 이메일이 없는 계정(카카오 · 네이버) — 번호로 확인. 웹은 아래 코드 칸이 번호도 받는다 */}
+        {!pro && !offer && sub.waitlist !== 'claimed' && Platform.OS !== 'web' && auth.currentUser && (auth.currentUser.emailVerified || !auth.currentUser.email) ? (
           <PressableScale style={s.phoneLink} onPress={() => setPhoneOpen(true)} accessibilityRole="button">
             <Text style={s.phoneLinkTxt}>사전 신청하셨나요? 휴대폰 번호로 확인하기</Text>
           </PressableScale>

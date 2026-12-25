@@ -9,6 +9,7 @@
  * 사용자 문서는 세션(session.ts)이 만든다(ensureUserDoc 이 authProvider 를 providerData 에서 읽는다).
  * 약관 동의는 화면(SocialConsent)이 로그인 전에 받는다.
  * 계정 삭제 때 애플 토큰 끊기(애플 심사 5.1.1(v))는 revokeApple().
+ * 카카오 · 네이버(12/25)는 웹 창으로 다녀온다 — socialKr.ts. 스위치는 SOCIAL.kakao · SOCIAL.naver(기본 꺼짐).
  */
 import { Platform } from 'react-native';
 import {
@@ -17,8 +18,13 @@ import {
 import { auth } from './firebase';
 import { SOCIAL } from '../config/social';
 import { hasNativePart, nativeRev, NATIVE_REV_SOCIAL } from '../utils/nativeBuild';
+import { KrFail, krLinks, krPartOk, signInKr, unlinkNaver } from './socialKr';
 
-export type SocialKind = 'apple' | 'google';
+export type SocialKind = 'apple' | 'google' | 'kakao' | 'naver';
+/** 버튼이 하나도 없는 상태 */
+export const NO_SOCIAL: Record<SocialKind, boolean> = { apple: false, google: false, kakao: false, naver: false };
+/** 보일 버튼이 하나라도 있는가 — 화면이 '또는' 줄을 같이 숨길 때 */
+export const anySocial = (s: Record<SocialKind, boolean> | null | undefined): boolean => !!s && (s.apple || s.google || s.kakao || s.naver);
 
 /** 사용자가 창을 닫았다 — 오류 안내 없이 조용히 */
 export class SocialCancel extends Error {
@@ -45,10 +51,12 @@ const googleMod = (): GoogleMod => require('@react-native-google-signin/google-s
 
 /** 이 기기 · 이 빌드에서 보일 버튼 */
 export async function socialSupport(): Promise<Record<SocialKind, boolean>> {
-  if (Platform.OS === 'web') return { apple: false, google: SOCIAL.googleOnWeb };
+  if (Platform.OS === 'web') {
+    const kr = SOCIAL.krOnWeb && krPartOk();
+    return { apple: false, google: SOCIAL.googleOnWeb, kakao: kr && SOCIAL.kakao, naver: kr && SOCIAL.naver };
+  }
   const appleOk = partOk('appleSignIn');
   const googleOk = partOk('googleSignIn');
-  if (!appleOk && !googleOk) return { apple: false, google: false };
   let apple = false;
   if (appleOk && Platform.OS === 'ios' && SOCIAL.apple) {
     try {
@@ -57,9 +65,12 @@ export async function socialSupport(): Promise<Record<SocialKind, boolean>> {
       apple = false;
     }
   }
-  // 아이폰은 애플 로그인이 같이 보일 때만 구글을 연다 — 다른 회사 로그인만 있으면 애플 심사(4.8)에서 걸린다
+  // 아이폰은 애플 로그인이 같이 보일 때만 다른 회사 로그인을 연다 — 다른 회사 로그인만 있으면 애플 심사(4.8)에서 걸린다
+  const withApple = Platform.OS !== 'ios' || apple;
   const google = googleOk && !!SOCIAL.googleWebClientId && (Platform.OS !== 'ios' || (!!SOCIAL.googleIosClientId && apple));
-  return { apple, google };
+  // 카카오 · 네이버는 웹 창으로 다녀온다 — 창을 여는 부품이 든 빌드(1.1.4, nativeParts.webBrowser)에서만
+  const kr = (SOCIAL.kakao || SOCIAL.naver) && withApple && krPartOk();
+  return { apple, google, kakao: kr && SOCIAL.kakao, naver: kr && SOCIAL.naver };
 }
 
 let googleReady = false;
@@ -139,7 +150,19 @@ async function apple(): Promise<void> {
 /** 소셜 로그인 — 처음이면 가입. 취소면 SocialCancel */
 export async function signInWithSocial(kind: SocialKind): Promise<void> {
   if (kind === 'google') await google();
-  else await apple();
+  else if (kind === 'apple') await apple();
+  else if (!(await signInKr(kind))) throw new SocialCancel();
+}
+
+/**
+ * 계정 삭제 직전 — 네이버로 이어진 계정이면 네이버 창으로 한 번 더 확인받아 네이버 쪽 연결을 끊는다(카카오는 서버가 끊는다).
+ * false = 네이버 연결을 못 끊었다(창을 닫음 등) — 화면이 그대로 삭제할지 묻는다. 이어진 게 없으면 아무것도 하지 않고 true.
+ */
+export async function revokeKr(): Promise<boolean> {
+  if (!SOCIAL.kakao && !SOCIAL.naver) return true;
+  const links = await krLinks();
+  if (!links.includes('naver')) return true;
+  return (await unlinkNaver()) !== 'undone';
 }
 
 /** 이 계정이 애플로 들어온 계정인지 */
@@ -161,6 +184,11 @@ export async function revokeApple(): Promise<void> {
 
 /** 로그인 오류 → 안내 문장(한국어 원문 — 화면이 사전으로 바꾼다) */
 export function socialMessage(e: unknown): string {
+  if (e instanceof KrFail) {
+    if (e.code === 'taken') return '이 이메일로 가입한 계정이 있어요. 이메일과 비밀번호로 로그인해 주세요.';
+    if (e.code === 'off') return '이 로그인 방법은 아직 준비 중이에요. 이메일로 시작해 주세요.';
+    return '로그인에 실패했습니다. 다시 시도해주세요.';
+  }
   const code = (e as { code?: string })?.code ?? '';
   if (code === 'auth/account-exists-with-different-credential' || code === 'auth/email-already-in-use') {
     return '이 이메일로 가입한 계정이 있어요. 이메일과 비밀번호로 로그인해 주세요.';

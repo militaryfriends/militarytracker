@@ -15,6 +15,7 @@ import { User, UserProfile, Plan, UserStats } from '../types';
 import { normalizePlan } from '../utils/planner';
 import { isServerConfirmed } from '../utils/serverTruth';
 import { normalizeSub } from '../utils/subscription';
+import { krOfUid } from '../utils/socialKrUrl';
 import { withTimeout, SaveTimeout } from './workoutService';
 
 const nowIso = () => new Date().toISOString();
@@ -24,7 +25,8 @@ export function providerOf(fu: FirebaseUser): User['authProvider'] {
   const ids = fu.providerData.map((p) => p.providerId);
   if (ids.includes('apple.com')) return 'apple';
   if (ids.includes('google.com')) return 'google';
-  return 'email';
+  // 카카오 · 네이버로 새로 가입한 계정은 id 가 '회사:회원번호'다(서버가 만든다)
+  return krOfUid(fu.uid) ?? 'email';
 }
 
 function baseUserDoc(partial: Partial<User>): Omit<User, 'uid'> {
@@ -156,7 +158,7 @@ export function normalizeUser(uid: string, data: Record<string, unknown> | undef
     email: d.email ?? null,
     displayName: d.displayName ?? null,
     photoURL: d.photoURL ?? null,
-    authProvider: d.authProvider === 'google' || d.authProvider === 'apple' ? d.authProvider : 'email',
+    authProvider: d.authProvider === 'google' || d.authProvider === 'apple' || d.authProvider === 'kakao' || d.authProvider === 'naver' ? d.authProvider : 'email',
     role: d.role === 'admin' ? 'admin' : 'user',
     onboardingDone: d.onboardingDone ?? false,
     profile: d.profile ?? null,

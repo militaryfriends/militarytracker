@@ -25,6 +25,15 @@ export const SOCIAL = {
   googleIosClientId: '',
   /** 웹(Firebase 팝업)에서 구글 로그인 — Google 사용 설정만 하면 된다 */
   googleOnWeb: false,
+  /**
+   * 카카오 · 네이버 로그인 버튼(12/25) — 웹 창으로 다녀오는 방식이라 1.1.4 빌드(nativeParts.webBrowser)부터 코드 푸시로 열 수 있다.
+   * 켜기 전에: 카카오 디벨로퍼스 · 네이버 개발자 센터 등록, 서버 문서(serverConfig/socialKr)에 값 넣기, 서버 배포, 실제 폰 확인.
+   * 순서와 화면 이름은 docs/social-kr.md. 아이폰은 애플 버튼이 같이 보일 때만 뜬다(애플 심사 4.8).
+   */
+  kakao: false,
+  naver: false,
+  /** 웹(브라우저)에서도 카카오 · 네이버 버튼 — 앱에서 확인한 뒤에 */
+  krOnWeb: false,
   /** 애플 로그인 버튼 — 파이어베이스에서 Apple 을 켜고 실제 폰에서 확인한 뒤 true 로(12/25: 부품만 든 빌드에서 안 돌려 본 버튼이 보이지 않게 꺼 둠) */
   apple: false,
 } as const;
