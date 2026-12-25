@@ -120,7 +120,7 @@ export const PRODUCTS: readonly SubProduct[] = [
 ];
 /**
  * 연간 상품(12/16, 필라이즈 벤치마크 4절 — 대표 OK). 스토어(App Store 같은 구독 그룹 · Play 새 구독)와 RevenueCat
- * offering 'default' 에 연간 패키지로 올리고 아래 YEARLY_ON_SALE 에 있으면 결제 화면에서 [연간 · 월간]을 고를 수 있다.
+ * offering 'yearly' 에 연간 패키지로 올리고(revenuecat.ts) 아래 YEARLY_ON_SALE 에 있으면 결제 화면에서 [연간 · 월간]을 고를 수 있다.
  */
 export const YEARLY_PRODUCTS: readonly SubProduct[] = [
   { id: 'mt_pro_yearly', label: '프리미엄', price: '₩79,000', period: '/년', best: true, amount: 79000, currency: 'KRW', yearly: true },
