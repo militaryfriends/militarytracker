@@ -38,11 +38,12 @@ import {
   signed, templateReport, tooFastReportFor, timelineText, validateReport,
 } from './bodyProject';
 import { aboutOther, routeTurn, safetyReply, injuryNotes, urgentKind } from './coach/intent';
+import { dropLine, hasLine, lineBlock, lineFor, LINE_STOP, stopsLine } from './coach/line';
 import { todayOf, todayText, tuneLine } from './coach/today';
 import { langOf, type Lang } from './coach/en';
 import { DEFAULT_TONE, toneBlock, toneOf } from './coach/tone';
 import {
-  loadSignals, loadSaid, markSaid, cleanExNames, signalsText, loadMemory, saveMemory,
+  loadSignals, loadSaid, markSaid, loadLines, saveLines, cleanExNames, signalsText, loadMemory, saveMemory,
   claimRequest, waitRequest, finishRequest, dropRequest, dietOn, dietTarget, hasRecentMeals,
 } from './coach/context';
 import { COACH_DEADLINE_MS, coachBudget, questionKey, reqIdOf } from './coach/request';
@@ -832,6 +833,9 @@ export const aiCoach = onCall(
     if (!messages.length) throw new HttpsError('invalid-argument', '메시지가 비어 있습니다.');
     const last = messages.length - 1;
     const question = messages[last].content;
+    // 바로 앞 답에 붙인 한마디(coach/line.ts) — 이어서 또 붙이지 않게 본 다음, 모델에게는 떼고 준다
+    const hadLine = last > 0 && hasLine(messages[last - 1].content);
+    for (const m of messages) if (m.role === 'assistant') m.content = dropLine(m.content);
 
     // ⓪ 스스로를 해치고 싶다는 말 · 섭식장애 · 약으로 빼기 · 음식 알레르기 반응 · 더위 먹음 — AI 없이 고정 안내(12/25, coach/care.ts)
     const clock = clockOf(req.data?.clock, Date.now());
@@ -895,11 +899,13 @@ export const aiCoach = onCall(
       // 먹은 것 기록은 회원이 켰을 때만(12/25). 아직 안 물어본 회원이 식단 · 진행을 물었고 기록이 있으면, 답과 함께 물어보라고 앱에 알린다
       const dietAsked = req.data?.diet === true || req.data?.diet === 'ask';
       const dietEnabled = dietAsked && await dietOn();
-      const [sig, said, notes, dietAsk] = await Promise.all([
+      const wantsLine = routed.intent === 'motivation' && lang === 'ko';
+      const [sig, said, notes, dietAsk, usedLines] = await Promise.all([
         loadSignals(acc.uid, cleanExNames(req.data?.exNames), Date.now(),
           dietEnabled && req.data?.diet === true ? dietTarget(req.data?.dayKcal, req.data?.dayProtein) : null, today),
         loadSaid(acc.uid), loadMemory(acc.uid),
         dietEnabled && req.data?.diet === 'ask' && (routed.intent === 'diet' || routed.intent === 'progress') ? hasRecentMeals(acc.uid) : false,
+        wantsLine ? loadLines(acc.uid) : { seen: [], off: false },
       ]);
       // 조심할 것(12/25) — 임신 · 지병 · 약 · 굶기 · 못 먹는 음식을 물음 … (coach/care.ts). 못 먹는 음식은 내 정보 + 코치 메모
       const foods = textFoods(allergyFilter(context, memoryText(shownNotes(notes))));
@@ -922,6 +928,14 @@ export const aiCoach = onCall(
       const status = statusFor(routed.intent, sig, focus, question).filter((s) => !toldGap || !/^마지막 운동: \d+일 전/.test(s));
       const dietLog = seesDietLog(status, focus);
       const cares = careOf(dietLog);
+      const nearGoal = !!sig?.progress && sig.progress.pct >= 0.75 && sig.progress.onPlan;
+      // 의욕 답의 첫 줄 한마디(12/26 대표) — 서버가 고르고 붙인다. 모델은 그다음 문장부터 쓴다
+      const line = lineFor({
+        intent: routed.intent, question, lang, hurt: routed.injury || stillHurt, careful: cares.length > 0, sig, nearGoal, streak: win?.key === 'streak',
+        home: /환경:\s*집/.test(context), had: hadLine, before, off: usedLines.off, seen: usedLines.seen, seed: acc.uid,
+      });
+      // '명언 그만 보내 주세요' — 이번 답에서 그러겠다고 하고, 다시 달라고 할 때까지 붙이지 않는다
+      const stop = lang === 'ko' && stopsLine(question);
       // '운동 조절' 은 회원이 아픈 곳 · 시간 · 몸 상태를 말했을 때만 꺼낸다(12/25)
       const adjust = !!day?.tune || routed.injury || !!routed.healed || stillHurt
         || adjustAsked(routed.intent, messages.filter((m) => m.role === 'user').map((m) => m.content));
@@ -936,6 +950,7 @@ export const aiCoach = onCall(
           question: question.replace(TAGS, ''),
           lang, memory, tone: toneBlock(tone, lang),
           care: cares.map((c) => c.guide), now: nowLine(routed.intent, clock),
+          line: line ? lineBlock(line) : stop ? LINE_STOP : null,
         }),
       };
 
@@ -965,8 +980,8 @@ export const aiCoach = onCall(
         async () => {
           const r = await runCoach({
             call, messages, allowed, dayKcal: dk, intent: routed.intent, focus, win, data: context, warnTarget: warn, lang, memory, tone, cares, foods,
-            canRetry: budget.canRetry,
-            cheer: { question, phase: sig?.phase, nearGoal: !!sig?.progress && sig.progress.pct >= 0.75 && sig.progress.onPlan },
+            canRetry: budget.canRetry, line: line?.text ?? null,
+            cheer: { question, phase: sig?.phase, nearGoal },
           });
           retried = r.retried;
           stripped = r.stripped;
@@ -992,10 +1007,11 @@ export const aiCoach = onCall(
       const [remembered] = await Promise.all([
         saveMemory(acc.uid, notes, shown, keep, drop, today, `${context}\n${sig ? signalsText(sig) : ''}`),
         focus && !empty ? markSaid(acc.uid, focus.key) : null, win ? markSaid(acc.uid, win.key) : null,
+        line && !empty ? saveLines(acc.uid, { lines: line.seen, lineOff: false }) : stop ? saveLines(acc.uid, { lineOff: true }) : null,
       ]);
       logger.info('coach', {
         uid: acc.uid, intent: routed.intent, injury: routed.injury, healed: !!routed.healed, today: day ? { pain: day.pain.length, mins: day.mins, light: day.light, doing: !!day.doing } : null, signals: sig?.signals.map((x) => x.key) ?? null,
-        focus: focus ? `${focus.key}:${focus.mode}` : null, win: win ? `${win.key}:${win.where}` : null, retried, stripped,
+        focus: focus ? `${focus.key}:${focus.mode}` : null, win: win ? `${win.key}:${win.where}` : null, retried, stripped, line: line?.id ?? null,
         tone: `${tone.form}/${tone.len}`, diet: req.data?.diet === true && dietEnabled,
         mem: { has: notes.length, add: remembered.length, forget: Array.isArray(drop) ? drop.length : 0, asked: `${result!.remember?.length ?? 0}/${result!.forget?.length ?? 0}` }, empty, ms: COACH_DEADLINE_MS - budget.left(), v: dietLog ? `${PROMPT_VERSION}+${DIET_LOG_VERSION}` : PROMPT_VERSION,
       });

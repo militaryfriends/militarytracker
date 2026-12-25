@@ -8,14 +8,14 @@ import { AppState, Linking, StyleSheet, Switch, View } from 'react-native';
 import { Text } from './Text';
 import { colors, themed, useThemeMode } from '../theme';
 import { PressableScale, Segmented } from '../ui';
-import { askExactAlarm, canNudge, exactAlarmState, notifPermission, previewNotice, scheduleCheckinNotices, scheduleSubNotices, scheduleWorkoutTimes, setNudgePrefs, useNudgePrefs, type ExactAlarm } from '../services/reminders';
+import { askExactAlarm, canNudge, exactAlarmState, notifPermission, nudgePreview, previewNotice, scheduleCheckinNotices, scheduleSubNotices, scheduleWorkoutTimes, setNudgePrefs, useNudgePrefs, type ExactAlarm } from '../services/reminders';
 import { checkinDueIn } from './body/progress';
 import { useAppStore } from '../stores/appStore';
 import { useEntitlement } from '../hooks/useEntitlement';
 import { webSwitch } from '../ui/webSwitch';
 import {
   NUDGE_HOURS, NUDGE_HOUR_LABEL, NUDGE_LEVEL_LABEL, WEEK_HOUR_MAX, WEEK_HOUR_MIN, WEEK_LABEL, WEEK_ORDER,
-  defaultWeek, hourLabel, nudgePlan, weekSummary, type NudgeHour, type NudgeLevel,
+  defaultWeek, hourLabel, weekSummary, type NudgeHour, type NudgeLevel,
 } from '../utils/nudge';
 import { t } from '../i18n';
 
@@ -32,7 +32,10 @@ export function NudgeSettings() {
   useThemeMode();
   const prefs = useNudgePrefs();
   const [open, setOpen] = useState(false);
-  const plan = nudgePlan(prefs.level);
+  // 실제로 나갈 말과 같은 길로 고른다 — 아픈 곳을 켜 두었거나 집에서 운동하면 그에 맞게(12/26)
+  const hurt = useAppStore((st) => st.care.pain.length > 0);
+  const home = useAppStore((st) => st.profile?.env === 'home');
+  const plan = open ? nudgePreview(prefs.level, hurt, home) : [];
   const { sub, pro } = useEntitlement();
   const project = useAppStore((st) => st.project);
   const checkins = useAppStore((st) => st.checkins);

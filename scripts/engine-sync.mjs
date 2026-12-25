@@ -26,6 +26,9 @@ const SOURCES = [
   'src/utils/reach.ts',
   'src/utils/coachCare.ts',
   'src/utils/moreFoods.ts',
+  // 한마디 모음과 고르는 규칙(12/26) — 앱의 결석 알림과 코치의 의욕 답이 같은 것을 쓴다
+  'src/data/quotes.ts',
+  'src/utils/quotePick.ts',
 ];
 
 const byAbs = new Map(SOURCES.map((s) => [resolve(ROOT, s).replace(/\.ts$/, ''), basename(s, '.ts')]));

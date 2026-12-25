@@ -713,6 +713,8 @@ export function buildTurn(o: {
   today?: string[];
   /** 이번에 다 나았다고 한 부위(intent.healedIn) — 부위 없이 말했으면 빈 배열 */
   healed?: string[];
+  /** 서버가 답 맨 앞에 붙일 한마디 안내(coach/line.lineBlock) */
+  line?: string | null;
 }): string {
   const data = sliceData(o.intent, o.data);
   return [
@@ -738,6 +740,7 @@ export function buildTurn(o: {
     ...(o.memory ? [`<memory>\n${o.memory.replace(/<\/?memory>/g, '')}\n</memory>`] : []),
     ...(data ? [`<data>\n${data}\n</data>`] : []),
     ...(o.lang === 'en' ? [LANG_BLOCK_EN] : o.lang === 'ja' ? [LANG_BLOCK_JA] : o.lang === 'zh' ? [LANG_BLOCK_ZH] : []),
+    ...(o.line ? [o.line] : []),
     ...(o.tone ? [o.tone] : []),
     `<question>${o.question}</question>`,
   ].join('\n');

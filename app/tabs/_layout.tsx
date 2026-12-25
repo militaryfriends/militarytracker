@@ -28,9 +28,11 @@ export default function TabLayout() {
   // 아픈 곳이 있으면 이름을 뺀다 — 무릎이 아픈 사람에게 '오늘 차례는 하체예요'가 갔다(12/25)
   const hurt = useAppStore((s) => s.care.pain.length > 0);
   const nextName = useAppStore((s) => (s.plan && !s.care.pain.length ? s.plan.days[nextDayIdx(s.logs, s.plan)]?.name : undefined));
+  // 집에서 운동하는 사람에게 헬스장 이야기를 보내지 않는다(12/26)
+  const home = useAppStore((s) => s.profile?.env === 'home');
   useEffect(() => {
-    if (lastAt) void scheduleComeback(lastAt, true, nextName, hurt);
-  }, [lastAt, nudge.level, nudge.hour, nudge.week, nextName, hurt]);
+    if (lastAt) void scheduleComeback(lastAt, true, nextName, hurt, home);
+  }, [lastAt, nudge.level, nudge.hour, nudge.week, nextName, hurt, home]);
   // 요일별 운동 시간 알림 — 운동 기록이 없어도 예약한다(새 사용자). 권한은 설정에서 켤 때 묻는다
   useEffect(() => {
     void scheduleWorkoutTimes(lastAt, nextName);

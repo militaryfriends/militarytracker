@@ -11,12 +11,13 @@ import { AppState, Linking, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   NUDGE_DEFAULT, isNudgeHour, isNudgeLevel, isWeekHours, nudgeLevelFor, nudgePlan, nudgeTimes, workoutNotice, workoutTimes,
-  type NudgeHour, type NudgeLevel,
+  type Nudge, type NudgeHour, type NudgeLevel,
 } from '../utils/nudge';
+import { comebackLines, newMemo, parseMemo, type QuoteMemo } from '../utils/comebackLines';
 import { keepWords } from '../utils/keepWords';
 import { subNotices } from '../utils/subNotice';
 import type { Subscription } from '../types';
-import { tr } from '../i18n';
+import { getLang, tr } from '../i18n';
 import { checkinNotices } from '../utils/checkinNotice';
 import { showAlert } from '../utils/alert';
 import { hasNativePart } from '../utils/nativeBuild';
@@ -138,6 +139,7 @@ export function setNudgePrefs(next: Partial<NudgePrefs>, remember = true) {
 }
 
 export async function restoreNudgePrefs(): Promise<void> {
+  void loadQuotes();
   try {
     const raw = await AsyncStorage.getItem(KEY);
     if (!raw) return;
@@ -171,6 +173,35 @@ export function useNudgePrefs(): NudgePrefs {
 /** 이 기기에서 알림이 울릴 수 있는지 — 웹은 못 울린다(설정 화면 안내용) */
 export const canNudge = (): boolean => notifications() !== null;
 
+// ─── 한마디(12/26) ──────────────────────────────────────────────────────────
+// 결석 알림 본문은 한마디 모음에서 고른다(utils/comebackLines.ts). 이미 받은 문장은 이 기기에 적어 두고 다 돌기 전에는 다시 보내지 않는다.
+const QUOTES_KEY = 'mt-quotes';
+let quoteMemo: QuoteMemo | null = null;
+let quoteLoad: Promise<void> | null = null;
+/** 마지막으로 예약한 시각 — 미리 보기도 같은 요일의 말을 고르게 */
+let booked: ReturnType<typeof nudgeTimes> = [];
+/** 저장된 기억을 한 번만 읽는다 — 앱을 켤 때와 첫 예약이 겹쳐도 두 번 읽어 서로 덮지 않게 */
+async function loadQuotes(): Promise<QuoteMemo> {
+  quoteLoad ??= AsyncStorage.getItem(QUOTES_KEY).catch(() => null).then((raw) => { quoteMemo = parseMemo(raw); });
+  await quoteLoad;
+  return quoteMemo ?? newMemo();
+}
+
+/** 설정 화면의 '어떤 알림이 오는지' — 한국어는 다음에 나갈 한마디로 보여 준다(고르기만 하고 적지 않는다) */
+export function nudgePreview(level: NudgeLevel, hurt: boolean, home: boolean): Nudge[] {
+  const lv = nudgeLevelFor(level, hurt);
+  const plan = nudgePlan(lv);
+  if (lv === 'off' || getLang() !== 'ko') return plan;
+  const now = Date.now();
+  // 예약된 알림은 그 날짜로, 이미 지났거나 아직 예약이 없으면 오늘 운동한 것으로 친 날짜로
+  const times = plan.map(({ days }) => {
+    const at = new Date(now + days * 86_400_000);
+    at.setHours(prefs.hour, 0, 0, 0);
+    return booked.find((x) => x.days === days) ?? { days, at };
+  });
+  return comebackLines({ plan, level: lv, times, hurt, home, memo: quoteMemo ?? { ...newMemo(), seed: 'mt' }, now }).plan;
+}
+
 // ─── 예약 ───────────────────────────────────────────────────────────────────
 const TAG = 'comeback';
 
@@ -187,12 +218,12 @@ function serial<T>(tag: string, run: () => Promise<T>): Promise<T> {
 
 /**
  * 마지막 운동 기준으로 결석 알림을 다시 예약한다. 세기가 '끔'이면 예약된 것을 지우기만 한다.
- * dayName: 다음에 할 운동 이름(첫 알림에 넣는다).
+ * dayName: 다음에 할 운동 이름(첫 알림에 넣는다). home: 집에서 운동하는 사람(헬스장 이야기를 뺀다).
  */
-export function scheduleComeback(lastWorkoutIso: string | null, askPermission: boolean, dayName?: string, hurt = false): Promise<void> {
-  return serial(TAG, () => scheduleComebackNow(lastWorkoutIso, askPermission, dayName, hurt));
+export function scheduleComeback(lastWorkoutIso: string | null, askPermission: boolean, dayName?: string, hurt = false, home = false): Promise<void> {
+  return serial(TAG, () => scheduleComebackNow(lastWorkoutIso, askPermission, dayName, hurt, home));
 }
-async function scheduleComebackNow(lastWorkoutIso: string | null, askPermission: boolean, dayName?: string, hurt = false): Promise<void> {
+async function scheduleComebackNow(lastWorkoutIso: string | null, askPermission: boolean, dayName?: string, hurt = false, home = false): Promise<void> {
   const n = notifications();
   if (!n || !lastWorkoutIso) return;
   try {
@@ -201,9 +232,19 @@ async function scheduleComebackNow(lastWorkoutIso: string | null, askPermission:
     await Promise.all(all
       .filter((x) => (x.content.data as { tag?: string } | undefined)?.tag === TAG)
       .map((x) => n.cancelScheduledNotificationAsync(x.identifier)));
-    const plan = nudgePlan(nudgeLevelFor(prefs.level, hurt), dayName);
+    let plan = nudgePlan(nudgeLevelFor(prefs.level, hurt), dayName);
     if (!plan.length) return;
-    for (const { days, at } of nudgeTimes(lastWorkoutIso, prefs.hour, Date.now(), prefs.week)) {
+    const now = Date.now();
+    const times = nudgeTimes(lastWorkoutIso, prefs.hour, now, prefs.week);
+    booked = times;
+    // 한마디는 한국어만 — 다른 언어는 nudge.ts 의 글이 사전을 거쳐 그대로 나간다
+    if (getLang() === 'ko') {
+      const said = comebackLines({ plan, level: prefs.level === 'hot' ? 'hot' : 'mild', times, dayName, hurt, home, memo: await loadQuotes(), now });
+      plan = said.plan;
+      quoteMemo = said.memo;
+      await AsyncStorage.setItem(QUOTES_KEY, JSON.stringify(said.memo)).catch(() => {});
+    }
+    for (const { days, at } of times) {
       const p = plan.find((x) => x.days === days);
       if (!p) continue;
       await n.scheduleNotificationAsync({

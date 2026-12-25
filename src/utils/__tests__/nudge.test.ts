@@ -121,6 +121,6 @@ test('아픈 곳을 켜 둔 사람 — 매운맛 말도, 오늘 차례 이름도
   const tabs = readFileSync('app/tabs/_layout.tsx', 'utf8');
   assert.match(tabs, /s\.plan && !s\.care\.pain\.length \?/);
   // 켜고 끌 때마다 다시 예약한다
-  assert.match(tabs, /scheduleComeback\(lastAt, true, nextName, hurt\);\s+\}, \[[^\]]*nextName, hurt\]\);/);
+  assert.match(tabs, /scheduleComeback\(lastAt, true, nextName, hurt, home\);\s+\}, \[[^\]]*nextName, hurt, home\]\);/);
   assert.match(readFileSync('src/services/reminders.ts', 'utf8'), /nudgePlan\(nudgeLevelFor\(prefs\.level, hurt\), dayName\)/);
 });

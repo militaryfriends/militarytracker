@@ -7,6 +7,7 @@ import { t as tx, tr } from '../i18n';
  *  · 마지막 운동 뒤 3 · 4 · 5 · 7 · 10 · 14일째, 사용자가 고른 시간에 한 번씩. 14일째가 마지막이다(그 뒤로는 부르지 않는다).
  *  · 세기: 끔 · 순한맛 · 매운맛. 매운맛은 헬스장 트레이너가 회원을 부르는 말투로 점점 세진다.
  *  · 문구 끝의 한마디는 밀리터리프렌즈가 쓴 말이다 — 실제 인물의 명언처럼 이름을 붙이지 않는다(출처를 확인 못 한 인용 금지).
+ *  · 한국어는 본문을 한마디 모음에서 매번 다르게 고른다(12/26, utils/comebackLines.ts). 여기 본문은 다른 언어와 비상용이다.
  *  · 숫자 · 효과를 약속하는 말은 쓰지 않는다("3일이면 근손실" 같은 문구 금지).
  */
 
@@ -28,7 +29,7 @@ export interface Nudge {
 }
 
 /** 받침이 있으면 '이에요', 없으면 '예요' (영문 · 숫자로 끝나면 '예요') */
-function copula(word: string): string {
+export function copula(word: string): string {
   const c = word.trim().charCodeAt(word.trim().length - 1);
   if (c >= 0xac00 && c <= 0xd7a3) return (c - 0xac00) % 28 ? '이에요' : '예요';
   return '예요';
