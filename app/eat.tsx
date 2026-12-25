@@ -87,6 +87,7 @@ const TAG: Record<Combo['tag'], string> = {
 const BRAND_NOTE: Record<string, string> = {
   서브웨이: '15cm 샌드위치 값은 위트 빵 + 채소 + 고기 기준이에요. 치즈 · 소스는 빠져 있어 조합에 따로 더했어요. 랩은 치즈 · 소스가 든 값이에요.',
   샐러디: '공식 표에 드레싱이 포함됐는지 적혀 있지 않아요.',
+  파이브가이즈: '버거 값에는 소스와 채소가 빠져 있어요. 넣은 소스는 같이 담아 주세요.',
   배떡: '떡볶이는 한 통 전체 값이에요. 나눠 먹은 만큼 양을 맞춰 주세요.',
   김가네: '돈까스는 고기튀김만의 값이에요. 같이 나온 밥은 따로 담아 주세요.',
   역전우동: '돈까스는 고기튀김만의 값이에요. 같이 나온 밥은 따로 담아 주세요.',
@@ -98,6 +99,11 @@ const EST_NOTE: Record<string, string> = {
   신전떡볶이: '100g당 열량만 공개하는 브랜드예요. 1인분 무게와 나머지 성분은 식약처 표의 비슷한 음식으로 추정했어요. 실제로 먹은 양이 다르면 양을 눌러 고쳐 주세요.',
   명랑핫도그: '매장 메뉴의 영양성분을 공개하지 않아 모두 추정치예요. 핫도그는 같은 회사가 만드는 포장 핫도그의 표시값을 썼어요. 실제로 먹은 양이 다르면 양을 눌러 고쳐 주세요.',
   홍콩반점: '매장 메뉴의 영양성분을 공개하지 않아 모두 추정치예요. 같은 이름으로 파는 포장 제품의 표시값을 썼어요. 실제로 먹은 양이 다르면 양을 눌러 고쳐 주세요.',
+  쉐이크쉑: '한국 매장은 영양성분을 공개하지 않아요. 미국 본사가 공개한 표에서 같은 메뉴의 값을 옮긴 추정치라 한국 매장과 다를 수 있어요.',
+  김밥천국: '같은 이름을 쓰는 회사가 여럿이라 가게마다 메뉴와 양이 달라요. 메뉴는 정다믄김밥천국 메뉴판이고, 값은 식약처 표에 있는 같은 종류 음식으로 추정했어요. 돈까스는 고기튀김만의 값이에요. 실제로 먹은 양이 다르면 양을 눌러 고쳐 주세요.',
+  탕화쿵푸마라탕: '재료를 골라 담는 곳이라 값이 사람마다 크게 달라요. 마라탕 한 그릇은 식약처 표의 마라탕 값으로 추정했어요. 실제로 먹은 양이 다르면 양을 눌러 고쳐 주세요.',
+  명륜진사갈비: '무한리필이라 고기는 구운 것 100g 값이에요. 영양성분을 공개하지 않아 식약처 표에 있는 같은 종류 음식으로 추정했어요. 먹은 만큼 양을 눌러 고쳐 주세요.',
+  아웃백: '영양성분을 공개하지 않아 모두 추정치예요. 스테이크는 메뉴판에 적힌 조리 전 무게로 계산했고, 소스와 곁들이는 빠져 있어요. 실제로 먹은 양이 다르면 양을 눌러 고쳐 주세요.',
 };
 /** 감량 중 서브웨이는 조합에 치즈를 넣지 않는다(eatGuide withExtras) — 안내도 그 동작대로(12/21 7회차 B2) */
 const BRAND_NOTE_CUT: Record<string, string> = {
@@ -631,7 +637,8 @@ export default function EatScreen() {
     <View style={s.guide}>
       {guide.noProtein ? (
         <Text style={s.fact}>
-          {brand.items.some((it) => it.pe != null)
+          {goal === 'cut' && guide.picks.some((c) => c.over > 0) ? t('이번 끼니 기준에 드는 메뉴가 없어요.')
+            : brand.items.some((it) => it.pe != null)
             ? (goal === 'gain' ? t('단백질이 추정치라 열량만 보고 골랐어요. 기준 안에서 열량이 넉넉한 순이에요.') : t('단백질이 추정치라 열량만 보고 골랐어요. 기준 안에서 열량이 낮은 순이에요.'))
             : goal === 'gain' ? t('이 브랜드는 단백질 정보가 없어서, 기준 안에서 열량이 넉넉한 순으로 보여 드려요.')
               : t('이 브랜드는 단백질 정보가 없어서, 기준 안에서 열량이 낮은 순으로 보여 드려요.')}
@@ -711,6 +718,7 @@ export default function EatScreen() {
             {brand.s === 'o'
               ? t('{b} 공식 영양성분표 · {d} 확인', { b: brand.n, d: brand.r ?? data.v })
               : brand.s === 'e' ? t('메뉴 이름은 {b} 공식 메뉴판 · {d} 확인', { b: brand.n, d: brand.r ?? data.v })
+              : brand.c === 'pack' ? t('포장에 적힌 값(식품의약품안전처 식품영양성분 데이터베이스) · {d} 확인', { d: brand.r ?? data.v })
               : t('식품의약품안전처 식품영양성분 데이터베이스(외식 프랜차이즈)')}
             {brand.s === 'o' && brand.items.some((it) => it.mfds) ? ' · ' : ''}
             {brand.s === 'o' && brand.items.some((it) => it.mfds) ? t('공식 표에 없는 메뉴는 식약처 값') : ''}
@@ -718,6 +726,7 @@ export default function EatScreen() {
           {brand.s === 'e' ? <Text style={s.estWhy}>{EST_NOTE[brand.n] ?? EST_WHY}</Text> : null}
           {brand.items.some((it) => it.pe != null && !it.ke)
             ? <Text style={s.source}>{t('이 브랜드는 열량만 공개해요. 단백질 · 탄수화물 · 지방 · 나트륨은 식약처 표에 있는 비슷한 상품의 비율로 추정한 값이에요.')}</Text> : null}
+          {brand.c === 'pack' ? <Text style={s.source}>{t('제품이 자주 바뀌어요. 포장 뒷면 숫자가 다르면 그 숫자가 맞아요.')}</Text> : null}
           {brandNote ? <Text style={s.source}>{brandNote}</Text> : null}
           {fold('이번 끼니에 맞는 조합 보기', guideFor === brand.n, () => setGuideFor((v) => (v === brand.n ? null : brand.n)))}
           {guideView}

@@ -5,6 +5,7 @@
  *  · 브랜드 메뉴 = 식약처 식품영양성분 DB(외식 프랜차이즈) 또는 브랜드 공식 영양성분표
  *  · 일반 식당 메뉴 = 식약처 DB 외식 1인분(100g 당 × 식품중량)
  *  · 집밥 · 자취 · 편의점 재료 = 앱 음식표(사진 기록과 같은 값)
+ *  · 편의점 도시락 · 닭가슴살처럼 포장해 파는 것(분류 pack) = 식약처 가공식품 표에 실린 포장 표시값
  *  · 영양성분을 공개하지 않는 브랜드(본죽 · 이삭토스트 …) = 같은 종류 음식의 식약처 값 × 보통 1인분 무게로 추정(ke — 화면 · 기록에 '추정치')
  * 여기서 정하는 것은 "이번 끼니에 얼마까지"와 "그 안에서 무엇이 단백질이 많은가"뿐이다.
  * 추천 문장에 들어가는 숫자(더하면 +N kcal, 3/4 만 먹으면 N kcal)도 전부 그 데이터로 계산한다.
@@ -40,7 +41,8 @@ export interface EatData {
   micro: RawMicro;
 }
 
-export type BrandCat = 'burger' | 'sandwich' | 'salad' | 'chicken' | 'pizza' | 'cafe' | 'bakery' | 'dosirak' | 'korean';
+/** 화면에는 안 보이는 분류 — pack 은 포장해 파는 것(편의점 · 닭가슴살), korean 은 그 밖의 식당 전부 */
+export type BrandCat = 'burger' | 'sandwich' | 'salad' | 'chicken' | 'pizza' | 'cafe' | 'bakery' | 'dosirak' | 'korean' | 'pack';
 /** m 메인 · s 사이드 · d 음료 · t 디저트 · a 소스 · b 빵(바꿔 고르는 것) · c 치즈 · x 추가 토핑 · e 세트 */
 export type Kind = 'm' | 's' | 'd' | 't' | 'a' | 'b' | 'c' | 'x' | 'e';
 
@@ -372,6 +374,8 @@ export function guideBrand(brand: { c: BrandCat; items: EatItem[] }, b: Budget, 
   const topDense = Math.max(0, ...picks.filter((x) => x.tag !== 'light').map((x) => density(x)));
   for (const x of picks) {
     if (x.tag === 'dense' && density(x) < topDense - 1e-9) x.tag = x.kcal <= cap ? 'fit' : 'set';
+    // '기준보다 n kcal 많아요'가 붙는 카드에는 '기준 안'이라고 적지 않는다 — 단백질이 추정인 브랜드에 기준에 드는 메뉴가 없으면 둘이 같이 나왔다
+    if (x.tag === 'fit' && x.over > 0) x.tag = 'set';
   }
 
   const byKcal = mains.slice().sort((x, y) => x.kcal - y.kcal);

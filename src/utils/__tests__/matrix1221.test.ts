@@ -73,6 +73,18 @@ test('식사 가이드 — 감량 아침 300kcal: 기준 안 메뉴가 있으면
   assert.ok(!pb.picks.some((c) => c.parts.some((x) => x.it.n === '마늘토스트')), '마늘토스트(505kcal) 권하지 않음');
 });
 
+test("식사 가이드 — '기준보다 n kcal 많아요'가 붙는 카드에 '기준 안' 꼬리표를 같이 달지 않는다", () => {
+  let seen = 0;
+  for (const goal of ['cut', 'keep', 'gain'] as const) for (const day of [1200, 2000, 2800]) {
+    const b = mealBudget(day, 120, '점심', 0, goal);
+    for (const br of brands) for (const c of guideBrand(br, b, goal).picks) {
+      if (c.over > 0) seen += 1;
+      assert.ok(!(c.tag === 'fit' && c.over > 0), `${br.n} ${goal} ${day}: ${c.kcal}kcal`);
+    }
+  }
+  assert.ok(seen > 0, '기준을 넘는 카드가 하나는 있어야 이 시험이 뜻이 있다');
+});
+
 test('식사 가이드 — 나눠 먹는 양: 한 조각도 기준 35% 넘게 넘으면 빼고, 남기면 over 로 알린다', () => {
   const b = mealBudget(1200, 110, '아침', 0, 'cut');
   for (const br of brands) {
