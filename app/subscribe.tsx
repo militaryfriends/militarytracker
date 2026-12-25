@@ -517,13 +517,11 @@ export default function SubscribeScreen() {
           onPick={setPicked} selectable={storeReady && choosing} />
         {ym && choosing ? (
           <View style={s.yearBox}>
-            <View style={s.dayPill}>
-              <Text style={s.dayPillTxt}>
-                {ym.perDay < COFFEE_KRW
-                  ? t('{name} 하루 약 {n}원 · 커피 한 잔보다 적어요', { name: pickedName, n: fmtNum(ym.perDay) })
-                  : t('{name} 하루 약 {n}원', { name: pickedName, n: fmtNum(ym.perDay) })}
-              </Text>
-            </View>
+            <Text style={s.dayTxt}>
+              {ym.perDay < COFFEE_KRW
+                ? t('{name} 하루 약 {n}원 · 커피 한 잔보다 적어요', { name: pickedName, n: fmtNum(ym.perDay) })
+                : t('{name} 하루 약 {n}원', { name: pickedName, n: fmtNum(ym.perDay) })}
+            </Text>
             <Text style={s.yearSub}>
               {t('연 {price} 한 번 결제 · 월간({m}원 × 12)보다 {save}원 절약', {
                 price: pickedProduct.price, m: fmtNum(productOf(monthlyList, tierOn).amount ?? 0), save: fmtNum(ym.save),
@@ -785,8 +783,8 @@ const s = themed(() => StyleSheet.create({
   periodTxtOn: { color: colors.bg },
   periodSave: { fontSize: 11.5, fontWeight: '600', color: colors.muted, marginTop: 1 },
   yearBox: { marginTop: 12, alignItems: 'center', gap: 6 },
-  dayPill: { paddingHorizontal: 14, minHeight: 32, borderRadius: 16, backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line2, justifyContent: 'center' },
-  dayPillTxt: { fontSize: 13.5, fontWeight: '700', color: colors.ink },
+  // 알약 상자는 쓰지 않는다(대표 규칙) — 글만 진하게
+  dayTxt: { fontSize: 14, fontWeight: '700', color: colors.ink, textAlign: 'center' },
   yearSub: { fontSize: 12.5, color: colors.muted, textAlign: 'center' },
   tRow: { flexDirection: 'row', alignItems: 'stretch' },
   tLabelCell: { flex: 1.25, justifyContent: 'center', paddingVertical: 10, paddingRight: 6, borderBottomWidth: 1, borderBottomColor: colors.line },
