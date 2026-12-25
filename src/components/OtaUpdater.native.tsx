@@ -52,7 +52,8 @@ export function OtaUpdater() {
       if (st.session || st.summary || deferOtaOn(pathRef.current)) { pendingRequired.current = true; return; }
       if (show) setApplying(true);
       try {
-        await Updates.reloadAsync();
+        // 다시 켜는 동안 폰이 잠깐 덮는 화면 — 정하지 않으면 흰 바탕에 파란 동그라미다. 이 색은 다시 켜기 직전에 돌던 코드가 정한다(12/25)
+        await Updates.reloadAsync({ reloadScreenOptions: { backgroundColor: colors.bg, spinner: { color: colors.ink } } });
       } catch {
         setApplying(false);
       }
