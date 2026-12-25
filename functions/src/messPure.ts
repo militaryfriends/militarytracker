@@ -16,6 +16,25 @@ export const COLS: [MessSlot, string][] = [['b', 'brst'], ['l', 'lunc'], ['d', '
 /** 저장하는 모양 — 날짜 → 끼니 → [이름, 열량] */
 export type MessDays = Record<string, Partial<Record<MessSlot, [string, number][]>>>;
 
+/** 부대 하나의 식단과 받은 때 — functions/data/mess.json · Firestore messMenu/{부대}(days 를 json 글자로) */
+export interface MessSaved { at: number; days: MessDays }
+
+/** 배포에 든 것과 Firestore 에 넣어 둔 것 중 새로 받은 쪽. Firestore 값이 깨졌으면 배포에 든 것 */
+export function newerMess(base: MessSaved | undefined, doc: unknown): MessSaved | null {
+  const d = (doc && typeof doc === 'object' ? doc : {}) as { at?: unknown; json?: unknown };
+  const at = Number(d.at);
+  if (typeof d.json === 'string' && at > (base?.at ?? 0)) {
+    try {
+      const days = JSON.parse(d.json) as MessDays;
+      if (days && typeof days === 'object' && Object.keys(days).length) return { at, days };
+    } catch { /* 아래에서 배포에 든 것 */ }
+  }
+  return base ?? null;
+}
+
+/** 식단이 있는 마지막 날('YYYY-MM-DD'). 없으면 '' */
+export const lastDay = (m?: MessSaved | null): string => Object.keys(m?.days ?? {}).sort().pop() ?? '';
+
 /** 메뉴 이름 다듬기 — 알레르기 번호 · 조달 표기를 뗀다. '우유(백색우유(200ML,연간))(02)' → '백색우유', '가공우유(딸기맛)' → '가공우유(딸기맛)' */
 export function cleanMenu(raw: unknown): string {
   let s = String(raw ?? '').normalize('NFKC').replace(/\((\d{1,2})\)/g, '').replace(/\s+/g, ' ').trim();
