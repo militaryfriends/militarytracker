@@ -175,12 +175,23 @@ test("'오늘'은 회원 달력 — 뉴욕 24일 저녁의 운동 · 식단이 �
 
 test('코치 메모의 나이 — 본인이 지금 그 나이일 때만 청소년 주의(남의 나이 · 옛날이야기는 아니다)', () => {
   for (const m of ['여름 전에 체지방을 줄이고 싶음 (회원 나이 16세)', '16살, 친구랑 운동할 때 무릎이 아픔', '고2, 평일은 학원 때문에 저녁 9시 이후만', '고등학생이라 급식을 먹음', '17세', "I'm 15 and play soccer", '高校生です', '我16岁',
-    '1. 점심은 도시락을 싸서 먹음\n2. 16살이고 주 3회 운동']) assert.ok(youngNote(m), m);
-  for (const m of ['', '동생이 14살인데 같이 운동함', '16살 동생과 같이 운동', '고3 때부터 운동함', '중학생 때 허리를 다침', '아들이 고1이라 저녁은 같이 먹음', '16살에 무릎 수술을 받음', '벤치 16세트', '30세, 야근이 잦음', 'my son is 14 years old', '弟は16歳', '我儿子16岁']) assert.ok(!youngNote(m), m);
+    '1. 점심은 도시락을 싸서 먹음\n2. 16살이고 주 3회 운동', '고등학교 2학년', '고등학교 재학 중', '과학고 2학년, 기숙사 생활', '미성년자', '10대 후반, 학교 체육관에서 운동', '열여섯 살', '고딩, 급식 먹음', '친구들과 운동하는 고2', '고3이기 때문에 평일은 시간이 없음',
+    'In high school, lifts at home', 'Age: 17, wants to bulk', '高2です', '高校2年生', '未成年']) assert.ok(youngNote(m), m);
+  for (const m of ['', '동생이 14살인데 같이 운동함', '16살 동생과 같이 운동', '고3 때부터 운동함', '중학생 때 허리를 다침', '아들이 고1이라 저녁은 같이 먹음', '16살에 무릎 수술을 받음', '벤치 16세트', '30세, 야근이 잦음', 'my son is 14 years old', '弟は16歳', '我儿子16岁',
+    '아들(16세)과 같이 먹음', '고1, 중2 두 아들', '막내가 고2', '고3 담임', '중학교 2학년 수학 교사', '고등학생 과외 알바', '12살 어린 아내와 운동', '미성년자 아님, 23살', '신체나이 18세로 나옴', '한 달에 체중3kg 감량이 목표', '헬스장에 러닝머신 10대', '담배를 하루 10대 피움',
+    'Played football in high school', 'As a teenager, had asthma', 'Broke arm at age 16', '高校2年生の息子がいる', '体内年齢は18歳', '16岁开始健身', '血压高一点']) assert.ok(!youngNote(m), m);
   const keys = (memory?: string) => caresFor({ intent: 'diet', question: '오늘 회식인데 뭐 먹어야 해요?', data: '사용자: 남 27세', memory }).map((c) => c.key);
   assert.ok(keys('여름 전에 체지방을 줄이고 싶음 (회원 나이 16세)').includes('youth'));
   assert.ok(!keys('고3 때부터 운동함').includes('youth'));
   assert.ok(!keys().includes('youth'));
+});
+
+test('질문에 적힌 나이 — "고등학생 때는 말랐는데" 라고 한 어른을 미성년으로 보지 않는다(12/25: 옛날이야기에도 청소년 안내가 붙었다)', () => {
+  const young = (question: string) => caresFor({ intent: 'diet', question, data: '사용자: 남 27세', hasDiet: true }).some((c) => c.key.startsWith('youth'));
+  for (const q of ['고등학교 2학년인데 소주 마셔도 돼요?', '고딩인데 보충제 먹어도 돼요?', '미성년자인데 맥주 한 캔은 괜찮죠?', '저 10대인데 단식해도 돼요?', "I'm in high school, can I drink beer?", 'As a 16 year old, can I take creatine?',
+    '16살부터 술 마셔도 돼요?', '중3 때 60kg였는데 고1 되고 70kg 됐어요 어떻게 빼요?', '고등학생 아들 식단 좀 짜 주세요']) assert.ok(young(q), q);
+  for (const q of ['고등학생 때는 말랐는데 지금 80kg예요. 어떻게 빼요?', '고3 때 10kg 쪘는데 아직도 안 빠져요', '고3 담임이라 야식을 자주 먹어요', 'When I was 16 years old I weighed 60kg, how do I get back?', 'I played football in high school, how much protein now?',
+    '한 달에 체중3kg 빼려면 얼마나 먹어요?', '고등학생은 아니고 대학생인데 술 마셔도 돼요?', '신체나이 18세 나왔는데 단백질 얼마나 먹어요?']) assert.ok(!young(q), q);
 });
 
 test('만 19세 미만에게는 술의 양을 말하지 않는다 — 실제 AI 가 16세 메모가 있는 회원에게 "소주 반 병까지" 라고 했다(12/25)', () => {

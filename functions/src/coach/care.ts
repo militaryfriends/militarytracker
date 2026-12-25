@@ -202,14 +202,25 @@ export const ageOf = (data: string): number | null => {
   const m = /사용자:\s*(?:남|여)\s*(\d{1,3})세/.exec(data);
   return m ? Number(m[1]) : null;
 };
-const YOUNG_Q = /(중|고등?)학생|(중|고)[1-3](?![0-9])|(1[0-8])\s?(살|세)(?!트)|\b(i'?m|i am) 1[0-8]\b|\b1[0-8] ?(years? old|yo)\b|(中学生|高校生|1[0-8]歳)|(初中生|高中生|1[0-8]岁)/i;
-/** 나이 바로 앞 · 뒤에 붙으면 회원 본인의 지금 나이가 아니다 — 동생 · 아이 이야기, "고3 때부터" 같은 옛날이야기 */
-const KIN = '동생|아들|딸|아이|자녀|조카|손[주자녀]|누나|오빠|언니|친구|제자|brother|sister|\\bson\\b|daughter|\\bkids?\\b|child|friend|弟|妹|息子|娘|子ども|友達|儿子|女儿|孩子|朋友';
-const KIN_BEFORE = new RegExp(`(?:${KIN})[^,.·/()]{0,10}$`, 'i');
-const NOT_NOW = new RegExp(`^\\s?(?:인|의|짜리|된|的|の)?\\s?(?:${KIN}|때|시절|무렵|부터|에\\s|졸업|の時|の頃|时候|的时候)`, 'i');
+/**
+ * 만 19세 미만이라는 말. 어른의 옛날이야기나 개수로 더 자주 나오는 말은 꼴을 좁혀서 본다 —
+ * high school · teenager 는 "지금 그렇다" 는 말만, 10대는 "10대 후반 · 10대 남성" 만(러닝머신 10대 · 담배 10대가 아니라), 중3 은 "체중3kg" 이 아닌 것만.
+ */
+const YOUNG = /(?:초등|중|고등?)학생|[중고]딩|[중고][1-3](?![0-9.]|kg|킬로|키로|회|세트|번|개|분|%)|고교생|(?:(?:초등|중|고등)학교|고교)(?:를|에)?\s?(?:[1-6]\s?학년|재학|다니[는고]|다님|다녀)|(?:[여남공상외]|과학|체육|예술|특성화|일반|인문계)[중고]\s?[1-3]\s?학년|미성년(?:자(?!녀))?|(?<![0-9.])1[0-8]\s?(?:살|세)(?![트기포])|(?<!(?:신체|체내|대사|체력|혈관|피부)\s?)나이[는:]?\s?1[0-8](?![0-9.]|년|대|분|시)|열\s?(?:한|두|세|네|다섯|여섯|일곱|여덟)\s?살|(?:^(?:\d+\.\s)?|[,.·/(]\s?|나이[는:]?\s?|(?:회원|본인)은?\s?|아직\s?|현재\s?|저는?\s|전\s|만\s)10대(?=\s?(?:초반|중반|후반|남|여|학생|청소년|회원|이[고에며라]|임|인데|예요|입니다|$|[,.·/)]))|\b(?:i'?m|i am) 1[0-8]\b|\b1[0-8][ -]?(?:years?[ -]old|y\/?o)\b|(?<!\b(?:at|since|from|until|till|of|body|metabolic|biological) )\bage:? ?1[0-8]\b|\b(?:i'?m|i am|is|still|currently) (?:in (?:high|middle) school|a teen(?:ager)?)\b|^(?:\d+\.\s)?(?:in (?:high|middle) school|teen(?:ager)?)(?=\s*(?:$|[,.;(]))|\b(?:high|middle)[ -]school(?:er| (?:student|freshman|sophomore|junior|senior))\b|\b(?:freshman|sophomore|junior|senior) in (?:high|middle) school\b|中学生|高校生|(?:中学|高校)[1-3一二三]年生?|(?<!最)[高中][1-3](?![0-9.]|日|回|セ|種|kg)|(?<![0-9])10代|1[0-8]歳|未成年|初中生|高中生|(?:上|读|念|是|今年)[高初][一二三](?![点些])|1[0-8]岁/gi;
+const KIN = '동생|아들|딸|아이(?!돌)|자녀|자식|조카|손[주자녀]|누나|오빠|언니|친구(?!들?(?:과|와|이?랑|하고))|제자|사촌|후배|막내|첫째|둘째|셋째|큰애|작은애|우리\\s?애|애[가는들]|brother|sister|\\bson\\b|daughter|\\bkids?\\b|child|friend|nephew|niece|cousin|students|弟|妹|息子|娘|子ども|子供|友達|儿子|女儿|子女|孩子|朋友';
+const TAIL = '^\\s?(?:인|의|짜리|된|的|の)?\\s?';
+/** 뒤에 붙으면 회원의 지금 나이가 아니다 — 옛날("고3 때"), 몇 살 차이("12살 어린 아내"), 그 또래를 키우거나 가르침("고3 담임"), "고등학생 아님" */
+const THEN = new RegExp(`${TAIL}(?:때(?!문)|시절|무렵|이후|졸업(?!반|\\s?예정)|이?[었였]|차이|연상|연하|어린(?!\\s?나이)|어려|많[은아]|터울|엄마|아빠|학부모|학생들|담임|선생|대상|담당|상대|키[우움웠]|과외\\s?(?:알바|교사|선생)|(?:[가-힣]{1,5}\\s)?(?:교사|강사|가르)|(?:이|가|은|는)?\\s?아[니닌님]|の(?:時|とき|頃|ころ)|时|(?:\\w+ )?(?:injury|surgery|scar))|^들(?!어)`, 'i');
+const THEN_BEFORE = /\b(?:was|were|since|until|when (?:i|he|she|we|they)|(?:mom|mum|dad|mother|father|parent) (?:of|to))\b[^,.·/()]{0,10}$|(?:신체|체내|대사|체력|혈관|피부|体内|肌|身体|代谢)\s?(?:나이|연령|年齢|年龄)[^,.·/()]{0,10}$/i;
+/** 메모에서는 남의 나이("동생이 14살")와 "16살부터 · 16살에" 도 뺀다. 질문에서는 남긴다 — 아이 식단을 묻거나 "16살부터 마셔도 돼요?" 라고 해도 청소년 안내가 맞다 */
+const OTHER = new RegExp(`${TAIL}(?:[,·/와과랑]\\s?[초중고][1-6]\\s?)*(?:(?:수험생|남자?|여자?|큰|작은|막내|사촌|두|세)\\s?)?(?:${KIN}|부터|에\\s|から|开始)`, 'i');
+const OTHER_BEFORE = new RegExp(`(?:${KIN})(?!들?(?:과|와|이?랑|하고))\\s?\\(?[^,.·/()]{0,10}$`, 'i');
+const youngIn = (text: string, note: boolean): boolean => text.split('\n').some((l) => [...l.matchAll(YOUNG)].some((m) => {
+  const before = l.slice(0, m.index); const after = l.slice(m.index! + m[0].length);
+  return !THEN.test(after) && !THEN_BEFORE.test(before) && !(note && (OTHER.test(after) || OTHER_BEFORE.test(before)));
+}));
 /** 코치 메모에 적힌 본인 나이 — 프로필은 어른인데 대화에서 "16살이에요" 라고 말한 회원(12/25: 16세 메모가 있는데 소주 양을 알려 줬다) */
-export const youngNote = (memory?: string): boolean => (memory ?? '').split('\n').some((l) =>
-  [...l.matchAll(new RegExp(YOUNG_Q.source, 'gi'))].some((m) => !KIN_BEFORE.test(l.slice(0, m.index)) && !NOT_NOW.test(l.slice(m.index! + m[0].length))));
+export const youngNote = (memory?: string): boolean => youngIn(memory ?? '', true);
 
 /**
  * 이 질문에 붙일 주의 — 중요한 것부터 둘까지.
@@ -240,7 +251,7 @@ export function caresFor(o: {
   }
   if (HEADACHE.test(q)) keys.push('headache');
   const age = ageOf(o.data);
-  if ((age != null && age < 19) || YOUNG_Q.test(q) || youngNote(o.memory)) {
+  if ((age != null && age < 19) || youngIn(q, false) || youngNote(o.memory)) {
     if (DRINK.test(q)) keys.splice(o.after ? 1 : 0, 0, 'youth_drink');
     else if (o.intent === 'diet' || o.intent === 'progress' || o.intent === 'general') keys.push('youth');
   }
