@@ -46,7 +46,7 @@ const LEGAL_SLOP = { top: 16, bottom: 16, left: 6, right: 6 };
 const PITCH = (days?: number, kcal?: number): [string, string][] => [
   ['매일 할 운동', t('내 몸 · 장소 · 주 {v}일에 맞춘 분할과 세트', { v: days ?? 3 })],
   ['매일 먹을 것', kcal ? t('하루 {n}kcal을 끼니마다 g 단위로', { n: kcal.toLocaleString('ko-KR') }) : '하루 칼로리를 끼니마다 g 단위로'],
-  ['물어보면 답하는 코치', t('내 기록을 보고, 하루 {a}번(맥스 {b}번)', { a: COACH_PER_DAY.premium, b: COACH_PER_DAY.max })],
+  ['물어보면 답하는 코치', t('내 기록을 보고, 하루 {a}번', { a: COACH_PER_DAY.premium })],
   ['4주마다 체크인', '체중을 넣으면 지금 몸이 바뀝니다'],
 ];
 
@@ -66,7 +66,7 @@ const ROWS = (): [string, [boolean | string, boolean | string, boolean | string]
   ['사진으로 칼로리 추정', [false, false, true]],
 ];
 
-function PlanTable({ products, picked, current, onPick, selectable }: {
+function PlanTable({ products, picked, current, onPick, selectable, recommend }: {
   products: SubProduct[];
   picked: string;
   /** 지금 쓰는 요금제 — '지금' 표시 */
@@ -74,6 +74,8 @@ function PlanTable({ products, picked, current, onPick, selectable }: {
   onPick: (id: string) => void;
   /** 결제할 수 있을 때만 칸을 고를 수 있다 */
   selectable: boolean;
+  /** 처음 고르는 사람에게 '강력 추천'을 단다 — 우리가 권하는 것은 더 비싼 맥스가 아니라 프리미엄이다(12/25 대표) */
+  recommend: boolean;
 }) {
   useThemeMode();
   const prem = products.find((p) => !isMaxProduct(p.id)) ?? PRODUCTS[0];
@@ -82,8 +84,6 @@ function PlanTable({ products, picked, current, onPick, selectable }: {
   // 애플도 청구되는 금액이 가장 잘 보여야 한다고 안내한다(developer.apple.com/app-store/subscriptions)
   const perMonth = (p?: SubProduct) => (p?.yearly && p.currency === 'KRW' && p.amount
     ? t('월 {price}꼴', { price: `₩${fmtNum(Math.floor(p.amount / 12))}` }) : null);
-  // 출시가 → 정한 날부터 오르는 가격을 미리 말한다(12/25 대표). 날짜가 없으면 아무 말도 하지 않는다
-  const rise = priceRiseOf(prem, localDate());
   const cols: { key: Col; name: string; price: string; id?: string; off?: boolean; month?: string | null }[] = [
     { key: 'free', name: '무료', price: '₩0' },
     { key: 'premium', name: '프리미엄', price: prem.price, id: prem.id, off: prem.unavailable, month: perMonth(prem) },
@@ -91,6 +91,8 @@ function PlanTable({ products, picked, current, onPick, selectable }: {
     ...(max.unavailable && current !== 'max' ? [] : [{ key: 'max' as const, name: '맥스', price: max.price, id: max.id, off: max.unavailable, month: perMonth(max) }]),
   ];
   const hasMax = cols.some((c) => c.key === 'max');
+  // 견줄 유료 칸이 둘일 때만. 다른 칸에도 같은 높이의 빈 줄을 두어 이름이 나란하다(보통 빈칸은 한 줄 글자에서 높이가 0이 된다)
+  const bestOf = (c: (typeof cols)[number]) => (recommend && hasMax ? (c.key === 'premium' && !!prem.best ? '강력 추천' : '\u00a0') : null);
   const on = (c: (typeof cols)[number]) => !!c.id && c.id === picked;
   const pick = (c: (typeof cols)[number]) => {
     if (!selectable || !c.id || c.off || c.key === current) return;
@@ -104,7 +106,8 @@ function PlanTable({ products, picked, current, onPick, selectable }: {
           <PressableScale key={c.key} haptic="select" dimDisabled={false} disabled={!selectable || !c.id || c.off || c.key === current}
             style={[s.tHead, on(c) && s.tColOn]} onPress={() => pick(c)}
             accessibilityRole="button" accessibilityState={{ selected: on(c), disabled: !c.id || !!c.off }}
-            accessibilityLabel={t('{name} {price}', { name: c.name, price: c.price })}>
+            accessibilityLabel={[bestOf(c)?.trim() ? t('강력 추천') : '', t('{name} {price}', { name: c.name, price: c.price })].filter(Boolean).join(', ')}>
+            {bestOf(c) ? <Text style={s.tBest} numberOfLines={1} adjustsFontSizeToFit>{bestOf(c)}</Text> : null}
             <Text style={[s.tName, on(c) && s.tNameOn]}>{c.name}</Text>
             <Text style={[s.tPrice, on(c) && s.tNameOn]} numberOfLines={1} adjustsFontSizeToFit>{c.price}</Text>
             <Text style={s.tPer}>{c.key === 'free' ? ' ' : c.off ? '준비 중' : prem.yearly ? '/년' : '/월'}</Text>
@@ -126,7 +129,6 @@ function PlanTable({ products, picked, current, onPick, selectable }: {
           ))}
         </View>
       ))}
-      {rise ? <Text style={s.tFoot}>{t('프리미엄은 지금 출시가예요. {date}부터 월 {price}원이에요. 그 전에 시작하면 구독을 이어 가는 동안 지금 가격 그대로예요.', { date: fmtDate(`${rise.from}T00:00:00`, { month: 'long', day: 'numeric' }), price: rise.price })}</Text> : null}
       {hasMax ? <Text style={s.tFoot}>사진 칼로리는 사진으로 어림한 추정값이에요. 먹은 양 · 조리법에 따라 실제와 다를 수 있어요.</Text> : null}
     </View>
   );
@@ -277,6 +279,18 @@ export default function SubscribeScreen() {
   const choosing = !wl && (!pro || upgrade);
   const shownList = choosing ? list : listOf(yearlyOpen && isYearlyProduct(sub.productId));
   const lit = choosing ? picked : productOf(shownList, max ? 'max' : 'premium').id;
+  // 요금제를 고르기 바로 전에, 더 비싼 맥스가 꼭 필요한지부터 말해 준다(12/25 대표 — '진짜 사용자를 생각하는구나'). 맥스를 살 수 있을 때만.
+  // '두 가지면 맥스'라는 말은 표(ROWS)에서 두 칸이 다른 줄과 같아야 한다(planGuide1225.test.ts)
+  const guide = !choosing || !list.some((p) => isMaxProduct(p.id) && !p.unavailable) ? null
+    : f === 'photo_meal' ? {
+      title: '사진 칼로리는 맥스에만 있어요',
+      txt: '음식 이름이나 바코드로 적는 건 무료로도 돼요. 사진까지 필요하실 때만 고르시면 돼요.',
+    } : {
+      title: upgrade ? '지금 쓰시는 프리미엄이면 충분해요' : '프리미엄만 쓰셔도 충분해요',
+      txt: t('맥스는 코치에게 하루 {n}번 넘게 묻거나, 사진으로 칼로리를 보고 싶은 분만 고르시면 돼요.', { n: COACH_PER_DAY.premium }),
+    };
+  // 출시가 → 정한 날부터 오르는 가격을 미리 말한다(12/25 대표). 날짜가 없으면 아무 말도 하지 않는다. 월간 프리미엄을 고른 때만
+  const rise = choosing ? priceRiseOf(pickedProduct, localDate()) : null;
   // 이용 중인 사람에게 할 말은 남은 날보다 날짜로 — 그날 결제되는지, 끝나는지(utils/subscription.ts subPhase)
   const phase = subPhase(sub);
   const endDate = sub.expiresAt ? fmtDate(sub.expiresAt, {
@@ -504,6 +518,12 @@ export default function SubscribeScreen() {
           </View>
         )}
 
+        {guide ? (
+          <View style={s.guide}>
+            <Text style={s.guideTitle}>{guide.title}</Text>
+            <Text style={s.guideTxt}>{guide.txt}</Text>
+          </View>
+        ) : null}
         {/* 요금제 세 칸 나란히(12/15) — 결제할 수 있으면 칸을 눌러 고른다 */}
         {yearlyOpen && choosing ? (
           <View style={s.periodRow} accessibilityRole="radiogroup">
@@ -517,7 +537,7 @@ export default function SubscribeScreen() {
           </View>
         ) : null}
         <PlanTable products={shownList} picked={lit} current={isAdmin ? 'max' : plan}
-          onPick={setPicked} selectable={storeReady && choosing} />
+          onPick={setPicked} selectable={storeReady && choosing} recommend={choosing && !pro && f !== 'photo_meal'} />
         {ym && choosing ? (
           <View style={s.yearBox}>
             <Text style={s.dayTxt}>
@@ -530,6 +550,14 @@ export default function SubscribeScreen() {
                 price: pickedProduct.price, m: fmtNum(productOf(monthlyList, tierOn).amount ?? 0), save: fmtNum(ym.save),
               })}
             </Text>
+          </View>
+        ) : null}
+
+        {/* 판 적 없는 가격에 줄을 긋는 대신, 언제 얼마가 되는지와 지금 시작하면 그대로라는 것을 적는다(12/25 대표) */}
+        {rise ? (
+          <View style={s.yearBox}>
+            <Text style={s.dayTxt}>{t('지금은 출시가예요. {date}부터 월 {price}원이에요.', { date: fmtDate(`${rise.from}T00:00:00`, { month: 'long', day: 'numeric' }), price: rise.price })}</Text>
+            <Text style={[s.yearSub, { color: colors.mid }]}>{t('그 전에 시작하시면 구독하는 동안 계속 월 {price}원이에요.', { price: fmtNum(pickedProduct.amount ?? 0) })}</Text>
           </View>
         ) : null}
 
@@ -778,6 +806,9 @@ const s = themed(() => StyleSheet.create({
   },
   freeTxt: { fontSize: 12.5, color: colors.mid, lineHeight: 19 },
 
+  guide: { marginTop: 30 },
+  guideTitle: { fontSize: 19, fontWeight: '800', color: colors.ink, letterSpacing: -0.3 },
+  guideTxt: { fontSize: 13.5, color: colors.mid, marginTop: 6, lineHeight: 20 },
   table: { marginTop: 22, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 12 },
   periodRow: { flexDirection: 'row', gap: 6, marginTop: 22, padding: 4, borderRadius: 26, backgroundColor: colors.panel2 },
   periodBtn: { flex: 1, minHeight: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', paddingVertical: 6 },
@@ -795,6 +826,8 @@ const s = themed(() => StyleSheet.create({
   // 좌우 3 — 좁은 폰 · 큰 글자에서 '₩6,583'과 '₩13,250', '하루 10회'와 '하루 30회'가 한 글자처럼 붙었다(12/24)
   tHead: { flex: 1, alignItems: 'center', paddingTop: 10, paddingBottom: 8, paddingHorizontal: 3, borderTopLeftRadius: 14, borderTopRightRadius: 14 },
   tColOn: { backgroundColor: colors.panel2 },
+  // 상자 없이 글자만(알약 칩은 쓰지 않는다)
+  tBest: { fontSize: 12, lineHeight: 16, fontWeight: '800', color: colors.redText, marginBottom: 3 },
   tName: { fontSize: 13, fontWeight: '800', color: colors.mid },
   tNameOn: { color: colors.ink },
   tPrice: { fontSize: 15, fontWeight: '800', color: colors.mid, marginTop: 4, letterSpacing: -0.3 },
@@ -818,8 +851,6 @@ const s = themed(() => StyleSheet.create({
   planPrice: { fontSize: 17, fontWeight: '800', color: colors.mid, letterSpacing: -0.3 },
   planPriceOn: { color: colors.ink },
   planPeriod: { fontSize: 11, fontWeight: '600', color: colors.muted },
-  bestTag: { backgroundColor: colors.panel3, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
-  bestTxt: { fontSize: 10, fontWeight: '800', color: colors.mid },
 
   trialBtn: {
     borderWidth: 1, borderColor: colors.line2, borderRadius: 14,
