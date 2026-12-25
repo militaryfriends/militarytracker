@@ -1,7 +1,7 @@
 /**
  * 구글 · 애플 로그인(12/16) — 소셜 계정으로 Firebase 에 로그인한다. 처음이면 가입, 이미 있으면 로그인.
  *
- *  · 앱: 1.1.3 빌드(nativeRev 5)부터. 모듈은 `nativeRev() >= NATIVE_REV_SOCIAL` 일 때만 불러온다 — 옛 빌드가 코드 푸시를 받아도 안 깨지게.
+ *  · 앱: 1.1.3 빌드(nativeRev 5)부터, 또는 부품 표시(nativeParts googleSignIn · appleSignIn)가 든 12/25 빌드부터. 모듈은 `nativeRev() >= NATIVE_REV_SOCIAL` 일 때만 불러온다 — 옛 빌드가 코드 푸시를 받아도 안 깨지게.
  *    애플 = expo-apple-authentication(아이폰만) → OAuthProvider('apple.com') 자격 증명(nonce 는 expo-crypto 로 sha256).
  *    구글 = @react-native-google-signin/google-signin → GoogleAuthProvider 자격 증명.
  *  · 웹: 구글만 Firebase 팝업(SOCIAL.googleOnWeb). 애플 웹 로그인은 서비스 ID 설정이 따로 필요해 넣지 않았다.
@@ -16,7 +16,7 @@ import {
 } from 'firebase/auth';
 import { auth } from './firebase';
 import { SOCIAL } from '../config/social';
-import { nativeRev, NATIVE_REV_SOCIAL } from '../utils/nativeBuild';
+import { hasNativePart, nativeRev, NATIVE_REV_SOCIAL } from '../utils/nativeBuild';
 
 export type SocialKind = 'apple' | 'google';
 
@@ -27,7 +27,12 @@ export class SocialCancel extends Error {
   }
 }
 
-const nativeOk = () => Platform.OS !== 'web' && nativeRev() >= NATIVE_REV_SOCIAL;
+/**
+ * 이 빌드에 그 로그인의 부품이 들었는가 — nativeRev 5 이거나, 12/25 빌드의 부품 표시(app.json extra.nativeParts).
+ * 부품만 미리 넣은 빌드는 src/config/social.ts 의 값을 채워 코드 푸시하면 버튼이 열린다(새 빌드 없이).
+ */
+const partOk = (part: 'googleSignIn' | 'appleSignIn') =>
+  Platform.OS !== 'web' && (nativeRev() >= NATIVE_REV_SOCIAL || hasNativePart(part));
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 type AppleMod = typeof import('expo-apple-authentication');
@@ -41,16 +46,19 @@ const googleMod = (): GoogleMod => require('@react-native-google-signin/google-s
 /** 이 기기 · 이 빌드에서 보일 버튼 */
 export async function socialSupport(): Promise<Record<SocialKind, boolean>> {
   if (Platform.OS === 'web') return { apple: false, google: SOCIAL.googleOnWeb };
-  if (!nativeOk()) return { apple: false, google: false };
+  const appleOk = partOk('appleSignIn');
+  const googleOk = partOk('googleSignIn');
+  if (!appleOk && !googleOk) return { apple: false, google: false };
   let apple = false;
-  if (Platform.OS === 'ios' && SOCIAL.apple) {
+  if (appleOk && Platform.OS === 'ios' && SOCIAL.apple) {
     try {
       apple = await appleMod().isAvailableAsync();
     } catch {
       apple = false;
     }
   }
-  const google = !!SOCIAL.googleWebClientId && (Platform.OS !== 'ios' || !!SOCIAL.googleIosClientId);
+  // 아이폰은 애플 로그인이 같이 보일 때만 구글을 연다 — 다른 회사 로그인만 있으면 애플 심사(4.8)에서 걸린다
+  const google = googleOk && !!SOCIAL.googleWebClientId && (Platform.OS !== 'ios' || (!!SOCIAL.googleIosClientId && apple));
   return { apple, google };
 }
 
@@ -145,7 +153,7 @@ export function isAppleAccount(): boolean {
  * 사용자가 애플 창을 닫으면 SocialCancel — 삭제를 멈춘다.
  */
 export async function revokeApple(): Promise<void> {
-  if (!isAppleAccount() || Platform.OS !== 'ios' || !nativeOk()) return;
+  if (!isAppleAccount() || Platform.OS !== 'ios' || !partOk('appleSignIn')) return;
   const c = await appleCredential();
   if (!c.code) return;
   await revokeAccessToken(auth, c.code).catch(() => {});

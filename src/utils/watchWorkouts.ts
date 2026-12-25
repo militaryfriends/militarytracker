@@ -65,14 +65,17 @@ export const WATCH_KIND_NAME: Record<WatchKind, string> = {
 interface Span { start: string; end: string }
 const spanMs = (w: Span): number => Date.parse(w.end) - Date.parse(w.start);
 
-/** 걸린 시간 — '32분' · '1시간 5분' */
-export function durationText(w: Span): string {
-  const min = Math.max(0, Math.round(spanMs(w) / 60_000));
+/** 분 → '32분' · '1시간 5분' */
+export function minutesText(total: number): string {
+  const min = Math.max(0, Math.round(total));
   const h = Math.floor(min / 60);
   const m = min % 60;
   if (!h) return t('{n}분', { n: m });
   return m ? t('{h}시간 {m}분', { h, m }) : t('{h}시간', { h });
 }
+
+/** 걸린 시간 — '32분' · '1시간 5분' */
+export const durationText = (w: Span): string => minutesText(spanMs(w) / 60_000);
 
 /** 거리 — '850m' · '5.2km'. 없으면 null */
 export function distanceText(meters: number | null): string | null {
@@ -115,4 +118,52 @@ export function tidyWorkouts<T extends Span & { id: string }>(rows: readonly T[]
     .sort((a, b) => Date.parse(b.start) - Date.parse(a.start))
     .filter((w) => !seen.has(w.id) && !!seen.add(w.id))
     .slice(0, max);
+}
+
+export interface DayBar {
+  /** 며칠 전 — 0 오늘 */
+  ago: number;
+  /** 요일 — 0 월 … 6 일 */
+  dow: number;
+  /** 그날 운동한 분(여러 번이면 더한 값) */
+  min: number;
+}
+
+/** 최근 7일 막대 — 오늘이 맨 뒤. 자정을 걸친 운동은 시작한 날로 친다 */
+export function weekBars(rows: readonly Span[], now: Date = new Date()): { days: DayBar[]; count: number; min: number } {
+  const ms = [0, 0, 0, 0, 0, 0, 0];
+  let count = 0;
+  for (const w of rows) {
+    const ago = daysAgo(w.start, now);
+    const len = spanMs(w);
+    if (!(ago >= 0 && ago < 7) || !(len > 0)) continue;
+    ms[ago] += len;
+    count += 1;
+  }
+  const days = ms.map((v, ago) => ({
+    ago,
+    dow: (new Date(now.getFullYear(), now.getMonth(), now.getDate() - ago).getDay() + 6) % 7,
+    min: Math.round(v / 60_000),
+  })).reverse();
+  return { days, count, min: Math.round(ms.reduce((a, b) => a + b, 0) / 60_000) };
+}
+
+/**
+ * 목록에 최근 7일이 빠짐없이 들었는지 — 목록은 최신 max 개까지만 온다.
+ * 7일 안에 max 개를 넘게 했으면 앞쪽 날이 잘려 합계가 실제보다 적게 나오므로 막대 · 합계를 보이지 않는다.
+ */
+export function weekComplete(rows: readonly Span[], now: Date = new Date(), max = WATCH_MAX): boolean {
+  return rows.length < max || rows.some((w) => daysAgo(w.start, now) >= 7);
+}
+
+/** 날짜로 묶기 — 들어온 순서(최신순) 그대로 */
+export function groupByDay<T extends Span>(rows: readonly T[], now: Date = new Date()): { ago: number; rows: T[] }[] {
+  const out: { ago: number; rows: T[] }[] = [];
+  for (const w of rows) {
+    const ago = daysAgo(w.start, now);
+    const last = out[out.length - 1];
+    if (last?.ago === ago) last.rows.push(w);
+    else out.push({ ago, rows: [w] });
+  }
+  return out;
 }
