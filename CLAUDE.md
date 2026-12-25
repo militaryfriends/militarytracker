@@ -331,7 +331,7 @@ npm run secrets:pull     # 금고 → 이 기기
 ## 요금제 3단 · 사진으로 기록 · 온보딩 카드 (2026-12-15, 브랜치 claude/tiers — 아직 main 아님)
 
 - **무료 · 프리미엄(₩9,900 `mt_pro_monthly`) · 맥스(₩19,900 `mt_max_monthly`)**. 운동 · 체중 기록은 무조건 무료(대표 12/15).
-  `sub.tier: 'pro'` = 유료(옛 앱 호환 그대로), 맥스는 `sub.plan: 'max'` 또는 `sub.maxUntil`(대기자 3개월 = 맥스, `syncStore` 가 eligible → claimed 때 넣는다).
+  `sub.tier: 'pro'` = 유료(옛 앱 호환 그대로), 맥스는 `sub.plan: 'max'` 또는 `sub.maxUntil`(테스터 — 12월 코드 · 관리자 지급으로 맥스를 쓰던 사람이 스토어 구독을 시작해도 약속한 날까지. 대기자 · 초대 코드의 무료 기간은 프리미엄이다).
   판정 `isMaxSub`(앱 `src/utils/subscription.ts` · 서버 `functions/src/entitlement.ts` 두 벌), 맥스 기능 `MAX_FEATURES = ['photo_meal']`(`requirePro` 가 max 를 본다).
   RevenueCat: entitlement `pro` 는 두 상품 모두, `max` 는 맥스 상품만(서버는 상품 id 로도 맥스를 알아본다). 안드로이드 올리기는 `buyPackage(…, oldProductId)` → `CHARGE_PRORATED_PRICE`, iOS 는 같은 구독 그룹 안에서 스토어가 바꾼다.
   한도(`quota.ts` `maxLimit`): 코치 하루 10 / 맥스 30, 사진 0 / 맥스 10, 원가 상한 5,000 / 맥스 10,000원. 결제 화면(`app/subscribe.tsx`)은 세 칸 표. 스토어에 맥스 상품이 없으면 '준비 중'.

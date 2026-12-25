@@ -264,7 +264,7 @@ export default function SubscribeScreen() {
   // 무료 체험은 프리미엄에만 단다(12/25 대표) — 맥스를 고른 사람에게 그렇게 말하고, 누르면 체험이 있는 프리미엄을 고른다.
   // 스토어가 이 사람에게 체험을 줄 때만 뜬다(이미 쓴 계정이면 값이 없다)
   const trialPremium = upgrade ? undefined : premiumTrialOf(products, pickedProduct);
-  // 대기자 무료 기간은 프리미엄 상품으로 받고, 그 기간 동안은 맥스를 쓴다(서버 maxUntil) — 무료 뒤 가격은 프리미엄 값
+  // 대기자 · 초대 코드의 무료 기간은 프리미엄 상품 그대로다 — 무료 뒤 가격도 프리미엄 값
   const premiumProduct = productOf(monthlyList, 'premium') ?? PRODUCTS[0];
   const manageUrl = manageSubscriptionUrl(sub.source, sub.productId);
   // 사전 신청(대기자) 무료 자격 — 스토어 결제창에서 결제 수단을 등록해야 무료 기간이 시작된다(2026-11-28)
@@ -277,7 +277,7 @@ export default function SubscribeScreen() {
   // 연간 · 월간은 고를 것이 있는 사람에게만 — 이미 쓰는 사람 · 무료 자격에는 자기 주기의 값만 보이고, 쓰는(받을) 칸이 밝다(12/25)
   const choosing = !wl && (!pro || upgrade);
   const shownList = choosing ? list : listOf(yearlyOpen && isYearlyProduct(sub.productId));
-  const lit = choosing ? picked : productOf(shownList, wl || max ? 'max' : 'premium').id;
+  const lit = choosing ? picked : productOf(shownList, max ? 'max' : 'premium').id;
   // 이용 중인 사람에게 할 말은 남은 날보다 날짜로 — 그날 결제되는지, 끝나는지(utils/subscription.ts subPhase)
   const phase = subPhase(sub);
   const endDate = sub.expiresAt ? fmtDate(sub.expiresAt, {
@@ -327,7 +327,7 @@ export default function SubscribeScreen() {
       const label = OFFER_LABEL[w];
       showAlert(
         byInviteCode(next) ? '초대 코드가 확인됐어요' : '대기자 명단에 있으시네요!',
-        t('결제 수단만 등록하시면 맥스 {wlLabel}이 무료예요. 오늘은 0원이고, 쓰다가 불편하시면 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { wlLabel: label }),
+        t('결제 수단만 등록하시면 프리미엄 {wlLabel}이 무료예요. 오늘은 0원이고, 쓰다가 불편하시면 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { wlLabel: label }),
         [
           { text: '나중에', style: 'cancel' },
           { text: t('{wlLabel} 무료 받기', { wlLabel: label }), onPress: () => { void onWaitlist(next); } },
@@ -377,7 +377,7 @@ export default function SubscribeScreen() {
       if (!alive.current) return;
       const w = waitlistOffer(target);
       // 무료라는 말은 스토어가 무료 기간으로 적었을 때만 — 바로 결제됐는데 무료라고 하지 않게
-      if (r.kind === 'done') applied(r.sub, r.sub.status === 'trial' ? t('맥스 {wlLabel} 무료가 시작됐어요. 오늘 결제된 돈은 없어요. 쓰다가 불편하시면 설정 › 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { wlLabel: w ? OFFER_LABEL[w] : wlLabel }) : '구독이 시작되었습니다.');
+      if (r.kind === 'done') applied(r.sub, r.sub.status === 'trial' ? t('프리미엄 {wlLabel} 무료가 시작됐어요. 오늘 결제된 돈은 없어요. 쓰다가 불편하시면 설정 › 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { wlLabel: w ? OFFER_LABEL[w] : wlLabel }) : '구독이 시작되었습니다.');
       else if (r.kind === 'restored') applied(r.sub, '이미 구독 중인 스토어 계정이라 그 구독을 이 계정으로 불러왔어요.');
       else if (r.kind === 'used') {
         showAlert('안내', "이 App Store 계정은 무료 체험을 이미 쓴 적이 있어 무료로 시작할 수 없습니다. 오늘 탭 오른쪽 위 '의견'으로 알려 주세요.");
@@ -417,7 +417,7 @@ export default function SubscribeScreen() {
             {inTrial && !isAdmin ? (
               <>
                 <Text style={[s.activeTxt, { marginTop: 0 }]}>{phase === 'checking' ? checking : t('무료 체험 {v}일 남음', { v: left ?? 0 })}</Text>
-                {/* 끝난 뒤 무엇이 얼마로 이어지는지(12/25) — 대기자 · 코드는 무료 동안 맥스, 끝나면 프리미엄이라 이름까지 적는다 */}
+                {/* 끝난 뒤 무엇이 얼마로 이어지는지(12/25) — 이름까지 적는다 */}
                 {nextProduct && phase === 'renews' ? (
                   <Text style={s.activeLine}>
                     {nextProduct.yearly
@@ -466,7 +466,7 @@ export default function SubscribeScreen() {
         {wl ? (
           <View style={s.wlBox}>
             <Text style={s.wlTitle}>{byInviteCode(sub) ? '초대 코드가 확인됐어요' : '대기자 명단에 있으시네요!'}</Text>
-            <Text style={s.wlTxt}>{t('결제 수단만 등록하시면 맥스 {wlLabel}이 무료예요. 오늘은 0원이고, 쓰다가 불편하시면 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { wlLabel })}</Text>
+            <Text style={s.wlTxt}>{t('결제 수단만 등록하시면 프리미엄 {wlLabel}이 무료예요. 오늘은 0원이고, 쓰다가 불편하시면 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { wlLabel })}</Text>
             {!storeReady ? <Text style={s.wlSub}>결제 수단 등록은 iOS·Android 앱에서 할 수 있어요.</Text> : null}
             {storeReady ? (
               <>
@@ -479,7 +479,7 @@ export default function SubscribeScreen() {
                 />
                 {/* 무료 기간 뒤 가격 · 자동 결제는 버튼 가까이 꼭 적는다(스토어 심사 — Apple 3.1.2) */}
                 <Text style={s.trialNote}>
-                  {t('맥스 {wlLabel} 무료 뒤 프리미엄 매월 {price} 자동 결제 · 끝나기 하루 전까지 취소하시면 결제되지 않아요', { wlLabel, price: premiumProduct.price })}
+                  {t('프리미엄 {wlLabel} 무료 뒤 매월 {price} 자동 결제 · 끝나기 하루 전까지 취소하시면 결제되지 않아요', { wlLabel, price: premiumProduct.price })}
                 </Text>
               </>
             ) : null}

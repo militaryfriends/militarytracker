@@ -91,7 +91,7 @@ export default function SignupScreen() {
             if (w) {
               showAlert(
                 byInviteCode(sub) ? '초대 코드가 확인됐어요' : '대기자 명단에 있으시네요!',
-                t('오늘 탭에서 결제 수단만 등록하시면 맥스 {label}이 무료예요. 지금 내시는 돈은 0원이고, 불편하시면 바로 취소하실 수 있어요.', { label: OFFER_LABEL[w] }),
+                t('오늘 탭에서 결제 수단만 등록하시면 프리미엄 {label}이 무료예요. 지금 내시는 돈은 0원이고, 불편하시면 바로 취소하실 수 있어요.', { label: OFFER_LABEL[w] }),
               );
               return;
             }

@@ -35,7 +35,7 @@ export interface Subscription {
   waitlistFrom?: 'code';
   /** 요금제 — 'max' 면 맥스, 없으면 프리미엄(유료일 때). 12/15 */
   plan?: 'max';
-  /** 이 시각까지는 상품과 상관없이 맥스(지인 테스터 · 대기자 무료 기간 — 대표 12/15 "테스터는 맥스") */
+  /** 이 시각까지는 상품과 상관없이 맥스(테스터 — 12월 코드 · 관리자 지급. 대표 12/15 "테스터는 맥스") */
   maxUntil?: string;
   /** RevenueCat 에 마지막으로 물어본 때 — 스토어 구독만. 앱은 쓰지 않는다 */
   checkedAt?: string;
