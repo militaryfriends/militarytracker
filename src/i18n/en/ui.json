@@ -266,6 +266,7 @@
  "구독은 기간 만료 24시간 전까지 해지하지 않으면 자동으로 갱신됩니다. 해지는 기기의 구독 관리 화면에서 언제든 할 수 있습니다.": "Your subscription renews automatically unless you cancel at least 24 hours before the period ends. You can cancel anytime in your device's subscription settings.",
  "이용약관": "Terms of Service",
  "개인정보처리방침": "Privacy Policy",
+ "둘 다 1월 1일부터 바뀌어요. 눌러서 미리 보세요.": "Both change on January 1. Tap to read them now.",
  "코드푸시 모두 적용": "Apply all code pushes",
  "맥에서 eas update 가 다 끝났나요? 지금 앱을 쓰는 모든 사람에게 새 버전을 바로 적용합니다.": "Has eas update finished on the Mac? This applies the new version right away for everyone using the app.",
  "모두 적용": "Apply to all",

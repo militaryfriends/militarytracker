@@ -206,3 +206,6 @@ export const LEGAL = {
   /** 문의·지원 — 스토어 양식의 지원 URL/이메일과 같은 값으로 둘 것 */
   support: 'mailto:militaryfriends.official@gmail.com',
 } as const;
+
+/** 약관 1.2 · 방침 1.6 의 시행일(공고 2026-12-25) — 그 전까지 설정 맨 아래에 '바뀐다'고 알린다. 다음에 바꿀 때 이 날짜를 고친다 */
+export const LEGAL_NEXT_FROM = Date.parse('2027-01-01T00:00:00+09:00');
