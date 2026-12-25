@@ -19,6 +19,12 @@ test('두 글의 시행일이 앱이 알리는 날짜와 같고, 공고는 7일 
     // 무엇이 바뀌는지, 그 전까지 어느 판이 적용되는지
     assert.match(src, new RegExp(`버전 ${v.replace('.', '\\.')}에서 바뀌는 내용`), name);
     assert.match(src, /12월 31일까지는 버전 1\.\d[이가] 적용됩니다/, name);
+    // 그 전까지 적용되는 앞 버전도 읽을 수 있다
+    const prev = src.match(/12월 31일까지는 버전 (1\.\d)[이가] 적용됩니다\. <a href="\/([a-z]+-2026)">버전 \1 보기/);
+    assert.ok(prev, name);
+    const old = readFileSync(`public/${prev[2]}.html`, 'utf8');
+    assert.match(old, new RegExp(`<div class="meta">[^<]*버전 ${prev[1].replace('.', '\\.')}`), name);
+    assert.match(old, new RegExp(`<a href="/${name}">새 버전 보기</a>`), name);
   }
 });
 
