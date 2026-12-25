@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as app from '../subscription';
-import { doingLine, endRow, givenLine, parseReward, rewardOn, rewardSpan, startLines, REWARD_PLAN } from '../rewardText';
+import { doingLine, endRow, givenLine, parseReward, rewardOn, rewardSpan, startLines, voucherLine, REWARD_PLAN } from '../rewardText';
 import { subNotices } from '../subNotice';
 import { checkinSchedule } from '../../components/body/progress';
 import { useLangStore } from '../../i18n';
@@ -270,6 +270,26 @@ test('끝난 카드: 받기 전 · 받은 뒤 · 모자랄 때', () => {
   assert.equal(row({ why: 'left' })?.big, null);
   for (const why of ['before', 'off', 'short']) assert.equal(row({ why }), null);
   assert.equal(givenLine({ mode: 'max', days: 30, at: '' }), '받았어요.');
+});
+
+test('구독 화면의 한 줄: 프리미엄을 결제하면서 이용권을 쓰는 사람에게만, 돌아가는 요금제는 서버와 같다', () => {
+  const store = { tier: 'pro', status: 'active', source: 'android', productId: 'mt_pro_monthly:p1m' } as const;
+  const now = T0 + D;
+  const got = (over: Partial<srv.Subscription>, days = 30) => give(sub({ ...store, expiresAt: iso(T0 + 20 * D), ...over }), days).sub;
+  const line = (s: srv.Subscription, at = now) => voucherLine(app.normalizeSub(s), at);
+  assert.deepEqual(line(got({})), { line: '8월 4일까지 맥스로 쓰시고, 그 뒤에는 다시 프리미엄이에요. 요금은 지금 그대로예요.', last: false });
+  // 해지해 둔 사람은 이용권이 끝나면 무료다 — 구독이 끝나는 날(7월 25일)과 날짜가 둘이 되지 않게 이 줄만 보인다
+  assert.deepEqual(line(got({ status: 'canceled' })), { line: '8월 4일까지 맥스로 쓰세요. 끝나도 자동 결제는 없어요.', last: true });
+  for (const over of [{}, { source: 'ios' as const }, { status: 'canceled' as const }, { status: 'canceled' as const, expiresAt: iso(T0 + 300 * D) },
+    { status: 'grace' as const }, { source: 'promo' as const, productId: 'x', expiresAt: iso(T0 + 5 * D) }]) {
+    const s = got(over);
+    const after = afterMax(s, s.maxUntil!, now);
+    assert.deepEqual(line(s), { line: givenLine({ mode: 'max', days: 30, at: '', until: s.maxUntil, after }, now), last: after === 'free' }, JSON.stringify(over));
+  }
+  // 이용권이 없거나 다 썼거나, 맥스를 결제하는 사람 · 맥스만 받은 사람(상자가 이미 맞는 말을 한다)에게는 붙이지 않는다
+  for (const s of [sub({ ...store, expiresAt: iso(T0 + 20 * D) }), sub({ ...store, plan: 'max', expiresAt: iso(T0 + 20 * D), maxUntil: iso(T0 + 40 * D) }), give(sub()).sub, sub()]) assert.equal(line(s), null);
+  assert.equal(line(got({ expiresAt: iso(T0 + 60 * D) }), T0 + 31 * D), null);
+  assert.equal(voucherLine(null), null);
 });
 
 test('줄표 · 100% · 재촉하는 말이 없고, 영 · 일 · 중 사전에 모두 있다', () => {

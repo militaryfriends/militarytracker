@@ -6,6 +6,8 @@
  * 목표 몸에 닿았는지(100%)는 조건이 아니라서 글에 쓰지 않는다. 조건은 '끝까지'와 체크인 횟수뿐이다.
  */
 import { fmtDate, plural, t } from '../i18n';
+import type { Subscription } from '../types';
+import { isProSub, isStoreSub } from './subscription';
 
 /** 요청에 실어 보내는 표시 — 서버 rewardPure.ts REWARD_PLAN 과 같은 값 */
 export const REWARD_PLAN = 'max' as const;
@@ -112,6 +114,19 @@ export function givenLine(g: RewardGiven, now = Date.now()): string {
   if (g.until && g.after === 'premium') return t('{date}까지 맥스로 쓰시고, 그 뒤에는 다시 프리미엄이에요. 요금은 지금 그대로예요.', { date: day(g.until, now) });
   if (g.until && g.after === 'free') return t('{date}까지 맥스로 쓰세요. 끝나도 자동 결제는 없어요.', { date: day(g.until, now) });
   return t('받았어요.');
+}
+
+/**
+ * 구독 화면의 이용 중 상자에 붙이는 한 줄 — 프리미엄을 쓰면서 맥스 기간이 따로 있는 사람.
+ * 상자가 '맥스 · 구독 중 · 다음 결제일은 …'이라고만 하면 맥스 값이 나가는 줄 안다. 받은 뒤 카드와 같은 글을 쓴다.
+ * last = 해지해 둬서 이용권이 마지막인 사람 — 구독이 끝나는 날을 같이 적으면 날짜가 둘이 되니 이 줄만 보인다.
+ * 맥스를 결제하는 사람 · 맥스 기간이 없는 사람은 null. 돌아가는 요금제는 서버 rewardPure.ts afterMax 와 같은 규칙.
+ */
+export function voucherLine(sub: Subscription | null | undefined, now = Date.now()): { line: string; last: boolean } | null {
+  const until = sub?.maxUntil;
+  if (!sub || !until || !(Date.parse(until) > now) || sub.plan === 'max' || !isProSub(sub, now)) return null;
+  const stays = !sub.expiresAt || (isStoreSub(sub) && sub.status !== 'canceled') || Date.parse(sub.expiresAt) > Date.parse(until);
+  return { line: givenLine({ mode: 'max', days: 0, at: '', until, after: stays ? 'premium' : 'free' }, now), last: !stays };
 }
 
 /** 받기 전 */
