@@ -3,11 +3,12 @@
  *  · 휴대폰이면 그 기기의 스토어(App Store · Google Play)로 바로 보낸다.
  *  · ?code=초대코드 가 붙어 있으면 바로 보내지 않고 코드를 먼저 보여 준다(복사 → 앱에서 '초대 코드가 있나요?'에 붙여 넣기).
  *  · 컴퓨터에서 열면 두 스토어 버튼.
+ * 웹 전용 — 앱 안에서 이 주소가 열리면 첫 화면으로 보낸다(다른 스토어 이름 · 앱 밖 코드 안내를 앱에 두지 않는다, Apple 2.3.10 · 3.1.1).
  * 로그인과 상관없이 열린다(라우팅 가드가 그대로 둔다). 서버를 읽거나 쓰지 않는다. 항상 다크.
  */
 import { useEffect, useState } from 'react';
 import { Linking, Platform, StyleSheet, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { Redirect, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '../src/components/Text';
@@ -42,6 +43,7 @@ export default function AppLinkScreen() {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
+    if (Platform.OS !== 'web') return;
     hideSplash();
     const o = osOf();
     setOs(o);
@@ -61,6 +63,8 @@ export default function AppLinkScreen() {
       /* 복사가 막힌 브라우저 — 코드는 화면에 크게 보인다 */
     }
   };
+
+  if (Platform.OS !== 'web') return <Redirect href="/" />;
 
   const btn = (which: 'ios' | 'android', main: boolean) => (
     <PressableScale key={which} style={[s.btn, main ? s.btnMain : s.btnSub]} onPress={() => go(STORE_LINKS[which])} accessibilityRole="link">

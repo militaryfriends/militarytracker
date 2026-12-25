@@ -152,7 +152,7 @@ git merge --ff-only --autostash FETCH_HEAD && git update-ref refs/remotes/origin
   턴마다 `LANG_BLOCK_EN` 을 붙여 영어로 답하게 한다. 코드가 고르는 문장(안전 안내 · 응원 · 경고 · 신호 `sayEn`)은 `functions/src/coach/en.ts`.
   영어 의도 분류도 같은 파일(EN 정규식). 식단 카드 음식 이름 · 단위는 서버가 한국어로 맞추고 앱이 tr() 로 보인다. 영어 확인: `node scripts/coach-eval/run-en.cjs`.
 - 웹뷰(사진으로 내 몸 맞추기)는 `lang` 을 `window.__MT_PF` 로 받는다 — hosting 배포가 있어야 앱의 그 화면도 영어.
-- 아직 한국어: iOS 권한 문구 · 앱 이름(네이티브 — 새 빌드), 스토어 등록정보 · 약관 · 개인정보처리방침 본문, 운동 영상 속 말.
+- 아직 한국어: 앱 이름, 스토어 등록정보 · 약관 · 개인정보처리방침 본문, 운동 영상 속 말.
 
 ## Firebase 읽기 · 쓰기 (`src/services/session.ts`)
 
@@ -203,7 +203,7 @@ O6~O8 은 `/project` 아래라 온보딩이 끝난 뒤에도 홈에서 다시 �
   **내 몸 맞추기(2026-11-15)** `/project/fit`(MY › 내 몸 카드의 '내 몸과 다른가요? 맞추기'): 배 · 엉덩이/허벅지 · 근육이 붙은 곳 · 어깨 · 골반을 보고 골라
   `profile.bodyShape`(다섯 축 전부 숫자로 — saveProfile 이 merge 라 축을 빼면 서버에 옛 값이 남는다)에 저장. **그림 전용 — 엔진 숫자에는 안 들어간다.**
   **12/4: 칸 대신 막대**(`src/ui/Slider.tsx` — 눈금 = 예전 칸 값, 사이 값도 0.05 단위로. 가로로 끌 때만 잡고 세로는 스크롤에 넘긴다). 고도 체지방(xl)일수록 배 집중은 덜 먹인다(`morphFor` — 배 끝이 뾰족해지고 남성 허리띠가 튀어나와서).
-  **12/4: 사진으로 내 몸 맞추기(웹은 바로 · 앱은 웹뷰가 든 nativeRev 3 빌드부터, '시험 중' 표시)** — `app/project/photo-fit.tsx`. 정면 · 옆 사진 두 장 → 브라우저 안에서 윤곽(MediaPipe, `src/services/photoFit/`) → 3D 몸을 윤곽에 맞춰(`src/utils/photoFit/`) 배 · 하체 · 골반 막대 값을 정한다. **그림만 바꾼다**: 체지방 · 칼로리는 엔진 그대로, 허리는 "약 N cm"로 보여 주고 사용자가 '내 몸 다시 계산'의 허리 칸에서 확인해야 바뀐다. 사진은 올리지도 저장하지도 않는다. '분석 · 스캔 · 측정'이라는 말은 쓰지 않는다(맞추기 · 어림). 합성 검증만 했고 실제 사람 사진 정확도는 아직 모른다(스토어 출시 전이라 먼저 열었다) — 스토어에 내기 전에 `scripts/body-fit-eval/README.md` 3절을.
+  **12/4: 사진으로 내 몸 맞추기(웹은 바로 · 앱은 웹뷰가 든 nativeRev 3 빌드부터, '시험 중' 표시는 12/25 에 뺌 — Apple 2.2)** — `app/project/photo-fit.tsx`. 정면 · 옆 사진 두 장 → 브라우저 안에서 윤곽(MediaPipe, `src/services/photoFit/`) → 3D 몸을 윤곽에 맞춰(`src/utils/photoFit/`) 배 · 하체 · 골반 막대 값을 정한다. **그림만 바꾼다**: 체지방 · 칼로리는 엔진 그대로, 허리는 "약 N cm"로 보여 주고 사용자가 '내 몸 다시 계산'의 허리 칸에서 확인해야 바뀐다. 사진은 올리지도 저장하지도 않는다. '분석 · 스캔 · 측정'이라는 말은 쓰지 않는다(맞추기 · 어림). 합성 검증만 했고 실제 사람 사진 정확도는 아직 모른다(스토어 출시 전이라 먼저 열었다) — 스토어에 내기 전에 `scripts/body-fit-eval/README.md` 3절을.
   사용자 자신의 몸을 그리는 `AvatarView` 에는 `own`(+ 있으면 `bfPct`)을 준다 → `morph.ts shapeAt()` 이 좌표에 맞게 입힌다
   (배 · 하체 살은 살이 빠지면 같이 줄고, 어깨 · 골반 · 근육 분포는 그대로, 지도 끝 너머 체지방은 `bfPct` 에서). 목표 체형 카드(StepGoal)처럼 남의 몸에는 주지 않는다.
   `firestore.rules validProfile` 에 `bodyShape` 가 있다 — **이 기능이 든 앱을 내보내기 전에 규칙을 먼저 배포**(안 하면 프로필 저장 전체가 거절된다).
@@ -502,13 +502,13 @@ node scripts/coach-eval/run-live.cjs --tag <이름> --judge   # 실제 모델 �
 - 저장 `src/services/feedback.ts`: `feedback/{id}`(본문 + `app` = 플랫폼 · OS · 기기 · 버전 · 코드 푸시 id · nativeRev, `appInfo.ts`/`.native.ts`) · `feedbackPhotos/{id}_{n}`(긴 변 1280px JPEG data URL ≤ 700KB).
   **Storage 가 아니라 Firestore** — RN 의 firebase JS SDK Blob 업로드가 기기에 따라 깨져서. 규칙: 본인 생성만 · 관리자만 읽기 · 관리자는 status · note 만 고침. 계정 삭제가 둘 다 지운다(`accountDelete`).
 - 사진 고르기: 웹은 `<input type=file>`, 앱은 **웹뷰(nativeRev ≥ 3) 안의 `<input type=file>`**(`components/feedback/PhotoPicker.native.tsx`) — 1.1.x 빌드에 사진 고르기 네이티브 모듈이 없어서. 줄이기는 `shrink.ts` 한 벌(웹 · 웹뷰 같은 코드). 1.1.0(nativeRev 2)은 글만.
-- 아이폰 사진 고르기 창의 '사진 찍기'는 카메라 권한 문구(`NSCameraUsageDescription`, 지금은 사진으로 내 몸 맞추기 설명)를 쓴다 — 다음 빌드 때 문구에 의견 보내기도 넣을 것.
+- 아이폰 사진 고르기 창의 '사진 찍기'는 카메라 권한 문구(`NSCameraUsageDescription`, 지금은 사진으로 내 몸 맞추기 설명)를 쓴다 — 12/25(1.1.4 빌드부터) 음식 · 의견 사진까지 적고 영 · 일 · 중 문구를 넣었다(app.json `locales` · `locales/*.json`).
 
 ## 스토어 심사 대비 (2026-11-16)
 
 - **AI 데이터 전송 동의**(Apple 5.1.2(i)) — `src/services/aiConsent.ts` `askAiConsent()`. AI 플랜 · 식단 · 코치 · 체크인 리포트가 서버를 부르기 전에
   처음 한 번 묻고 계정별로 기기에 기억한다(MY › 설정 스위치로 철회). 거절하면 AI 를 안 부른다(플랜 · 식단 기본 구성, 체크인 `noAi` → 템플릿, 코치 안내 문장).
-  동의 글 · 화면 글자에는 제공사 이름(Anthropic)을 쓰지 않고 '외부 AI 서비스(미국)'라고만 한다(12/23 대표) — 이름은 개인정보처리방침 3절에만.
+  **동의 글 · 사진 동의 글에는 받는 곳 이름(Anthropic)을 꼭 적는다**(12/25 심사 점검에서 되돌림 — 12/23 에 뺐었다). 애플은 '무엇을 · 누구에게' 보내는지 밝히지 않으면 반려한다(5.1.1(i) · 5.1.2(i)).
   **새 AI 호출을 더하면 반드시 이 동의를 먼저 거친다.** 보내는 항목을 바꾸면 동의 문구(`AI_CONSENT_TEXT`)와 개인정보처리방침 3절도 같이.
 - **AI 답변 신고**(Google Play 생성형 AI 정책) — 코치 답 아래 '신고' → `aiReports`(본인 생성만, 관리자만 읽음, 계정 삭제 때 삭제).
 - 최소 나이 14세(`body.ts` FIELD_RANGE, 약관 · 개인정보처리방침과 같게).

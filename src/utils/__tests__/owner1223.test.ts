@@ -1,4 +1,4 @@
-/** 12/23 대표 지시 — 정가 줄 긋기 · 진동 기본 끔 · 줄임말 '밀터프' · AI 동의 글에 제공사 이름 빼기 */
+/** 12/23 대표 지시 — 정가 줄 긋기 · 진동 기본 끔 · 줄임말 '밀터프' · AI 동의 글(12/25 되돌림) */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
@@ -55,17 +55,16 @@ test("줄임말 — 화면 글자 · 번역 사전 · 코치 문구에 '밀프'�
   assert.deepEqual(linesWith(files, '밀프').filter((l) => !/exerciseAlias/.test(l)), []);
 });
 
-test("AI 동의 — 화면 글자 · 번역 사전에 제공사 이름을 쓰지 않는다('외부 AI 서비스'), 이름은 개인정보처리방침에", () => {
-  const files: string[] = [];
-  const walk = (d: string) => {
-    for (const n of readdirSync(d)) {
-      const p = join(d, n);
-      if (statSync(p).isDirectory()) { if (n !== 'node_modules' && n !== '__tests__') walk(p); } else if (/\.(tsx?|json)$/.test(n)) files.push(p);
-    }
-  };
-  ['app', 'src'].forEach(walk);
-  assert.deepEqual(linesWith(files, 'Anthropic'), []);
-  assert.match(aiConsentTextSrc(), /외부 AI 서비스\(미국\)로 전송됩니다/);
-  assert.match(aiConsentTextSrc(), /개인정보처리방침에 적혀 있습니다/);
+test('AI 동의 — 무엇을 · 누구에게 보내는지 묻기 전에 밝힌다(Apple 5.1.2(i), 12/25 심사 점검에서 되돌림)', () => {
+  const meal = readFileSync(join('src', 'services', 'mealService.ts'), 'utf8');
+  assert.match(aiConsentTextSrc(), /외부 AI 서비스 Anthropic\(미국\)으로 전송됩니다/);
+  assert.match(aiConsentTextSrc(), /개인정보처리방침 3절/);
+  assert.equal(meal.match(/사진이 외부 AI 서비스 Anthropic\(미국\)으로 전송되어/g)?.length, 2);
+  for (const l of ['en', 'ja', 'zh']) {
+    const d = JSON.parse(readFileSync(join('src', 'i18n', l, 'ui.json'), 'utf8')) as Record<string, string>;
+    const rows = Object.entries(d).filter(([k]) => /외부 AI 서비스/.test(k));
+    assert.ok(rows.length >= 7, l);
+    for (const [k, v] of rows) assert.ok(k.includes('Anthropic') && v.includes('Anthropic'), `${l}: ${k.slice(0, 40)}`);
+  }
   assert.match(readFileSync(join('public', 'privacy.html'), 'utf8'), /Anthropic, PBC/);
 });

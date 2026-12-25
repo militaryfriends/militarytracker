@@ -49,6 +49,7 @@ import { openMyFoods, setRecipeSeed, useMyFoods } from '../src/services/myFoods'
 import { MESS_SLOT, messSum, type MessDay, type MessUnit } from '../src/utils/mess';
 import { messDay, messUnits, saveMessUnit, savedMessUnit } from '../src/services/mess';
 import { t, tr } from '../src/i18n';
+import { SourcesLink } from '../src/components/SourcesLink';
 
 interface TrayRow { id: string; it: EatItem; q: number; step: number; prefix: string }
 
@@ -739,6 +740,7 @@ export default function EatScreen() {
       {found.menus.length >= FOUND_LIMIT.menus ? <Text style={s.note}>{t('200개까지 보여 드려요. 이름을 더 길게 적으면 좁혀져요.')}</Text> : null}
       {brand?.items.some((it) => it.per100) ? <Text style={s.note}>{t('100g당으로 적힌 메뉴는 1회 제공량이 표에 없는 메뉴예요.')}</Text> : null}
       <Text style={s.note}>{t('매장 · 조리 · 토핑에 따라 달라질 수 있어요.')}</Text>
+      <SourcesLink />
     </>
   );
   const pad = { paddingBottom: 140 + insets.bottom };

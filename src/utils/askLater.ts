@@ -22,7 +22,7 @@ export function updateSnoozed(later: UpdateLater | null, latest: string, now: nu
 }
 
 /** n = '나중에'를 누른 횟수(12/25 전에 저장된 값에는 없다 — 한 번으로 본다) */
-export interface RateSaved { at: string; answer: 'good' | 'meh' | 'later'; n?: number }
+export interface RateSaved { at: string; answer: 'asked' | 'good' | 'meh' | 'later'; n?: number }
 
 export const rateLaterCount = (v: RateSaved | null): number => (v?.answer === 'later' ? v.n ?? 1 : 0);
 
