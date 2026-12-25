@@ -2,7 +2,7 @@
   "ios": {
     "NSCameraUsageDescription": "The camera is used to take front and side photos to fit your 3D body, to photograph food, product barcodes and nutrition labels for your meal log, and to attach photos to feedback. Body photos are processed only on this device and are never stored or sent.",
     "NSFaceIDUsageDescription": "Face ID is used to sign in quickly with your saved login and to unlock the app.",
-    "NSHealthShareUsageDescription": "Reads your weight, steps, active energy and workout heart rate from Health to show your body changes and workout records. Never used for advertising.",
+    "NSHealthShareUsageDescription": "Reads your weight, steps, active energy, heart rate and workouts recorded on your watch from Health to show your body changes and workout records. Never used for advertising.",
     "NSHealthUpdateUsageDescription": "Saves your finished workouts to Health so you can also see them on Apple Watch and in the Fitness app."
   }
 }

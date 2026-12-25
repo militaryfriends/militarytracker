@@ -2,8 +2,9 @@
  * Apple 건강(HealthKit) — @kingstinct/react-native-healthkit.
  * 모듈은 nativeRev 4(1.1.2) 빌드부터 들어 있다 — 옛 빌드가 코드 푸시를 받아도 켜지다 죽지 않게 그때만 불러온다.
  */
-import { nativeRev, NATIVE_REV_HEALTH, NATIVE_REV_SOCIAL } from '../../utils/nativeBuild';
-import type { HealthDays, HealthImpl, HealthProfile, WorkoutKind } from './types';
+import { hasNativePart, nativeRev, NATIVE_REV_HEALTH, NATIVE_REV_SOCIAL } from '../../utils/nativeBuild';
+import { kindFromHealthKit } from '../../utils/watchWorkouts';
+import { OWN_APP, type ExternalWorkout, type HealthDays, type HealthImpl, type HealthProfile, type WorkoutKind } from './types';
 
 type HK = typeof import('@kingstinct/react-native-healthkit');
 let HK: HK | null = null;
@@ -28,6 +29,9 @@ const SLEEP = 'HKCategoryTypeIdentifierSleepAnalysis' as const;
 const DOB = 'HKCharacteristicTypeIdentifierDateOfBirth' as const;
 const SEX = 'HKCharacteristicTypeIdentifierBiologicalSex' as const;
 const more = () => nativeRev() >= NATIVE_REV_SOCIAL;
+// 워치 운동 읽기(12/25) — 그 권한이 든 빌드에서만
+const DISTANCE = 'HKQuantityTypeIdentifierDistanceWalkingRunning' as const;
+const watch = () => hasNativePart('healthWorkouts');
 /** HKWorkoutActivityType */
 const TYPE: Record<WorkoutKind, number> = { strength: 50, walk: 52, stair: 44, run: 37 };
 
@@ -52,7 +56,8 @@ export const impl: HealthImpl = {
   async connect() {
     if (!HK) return false;
     const extra = more() ? [HEIGHT, BODY_FAT, RESTING, SLEEP, DOB, SEX, WORKOUT] as const : [];
-    await HK.requestAuthorization({ toRead: [WEIGHT, STEPS, ACTIVE, HEART, ...extra], toShare: [WORKOUT] });
+    const workouts = watch() ? [WORKOUT, DISTANCE] as const : [];
+    await HK.requestAuthorization({ toRead: [WEIGHT, STEPS, ACTIVE, HEART, ...extra, ...workouts], toShare: [WORKOUT] });
     return true;
   },
 
@@ -131,6 +136,35 @@ export const impl: HealthImpl = {
     const max = r.maximumQuantity?.quantity;
     if (!avg || !max || !Number.isFinite(avg) || !Number.isFinite(max)) return null;
     return { avg: Math.round(avg), max: Math.round(max) };
+  },
+
+  async workouts(since, until) {
+    if (!HK || !watch()) return [];
+    try {
+      const rows = await HK.queryWorkoutSamples({ limit: 100, ascending: false, filter: { date: { startDate: since, endDate: until } } });
+      const pos = (v?: number) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
+      return await Promise.all(rows
+        .filter((w) => w.sourceRevision.source.bundleIdentifier !== OWN_APP)
+        .map(async (w): Promise<ExternalWorkout> => {
+          const kind = kindFromHealthKit(w.workoutActivityType);
+          let distanceM = pos(w.totalDistance?.quantity); // 미터
+          // 합계 칸이 빈 기록 — 걷고 뛰는 운동만 그 운동의 거리 표본을 더한 값으로
+          if (distanceM === null && (kind === 'run' || kind === 'walk' || kind === 'hike')) {
+            distanceM = pos((await w.getStatistic(DISTANCE, 'm').catch(() => undefined))?.sumQuantity?.quantity);
+          }
+          return {
+            id: w.uuid,
+            kind,
+            start: new Date(w.startDate).toISOString(),
+            end: new Date(w.endDate).toISOString(),
+            distanceM,
+            kcal: pos(w.totalEnergyBurned?.quantity),
+            source: w.sourceRevision.source.name || null,
+          };
+        }));
+    } catch {
+      return [];
+    }
   },
 
   async saveWorkout(kind, start, end, title) {
