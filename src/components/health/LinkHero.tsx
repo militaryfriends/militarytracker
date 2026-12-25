@@ -94,7 +94,7 @@ const s = themed(() => StyleSheet.create({
   wrap: { alignItems: 'center', paddingTop: 20, paddingBottom: 28 },
   row: { flexDirection: 'row', alignItems: 'center' },
   ring: {
-    width: RING, height: RING, borderRadius: RING / 2, borderWidth: 1, borderColor: colors.line,
+    width: RING, height: RING, borderRadius: RING / 2, borderWidth: 1, borderColor: colors.line2,
     alignItems: 'center', justifyContent: 'center',
   },
   // 바깥 테두리와 겹치게 1px 밖으로
@@ -105,8 +105,8 @@ const s = themed(() => StyleSheet.create({
   // 그림 안의 M 이 가운데보다 5% 위에 있다
   mark: { width: 42, height: 42, marginTop: 4 },
   track: { width: LINE, height: RING, marginHorizontal: 6, justifyContent: 'center' },
-  line: { height: 1, backgroundColor: colors.line },
-  lineLit: { position: 'absolute', left: 0, right: 0, top: (RING - 1) / 2, height: 1, backgroundColor: colors.line2 },
+  line: { height: 1, backgroundColor: colors.line2 },
+  lineLit: { position: 'absolute', left: 0, right: 0, top: (RING - 1) / 2, height: 1, backgroundColor: colors.mid },
   dot: { position: 'absolute', left: 0, top: (RING - DOT) / 2, width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: colors.red },
   title: { fontSize: 23, lineHeight: 30, fontWeight: '800', color: colors.ink, letterSpacing: -0.5, textAlign: 'center', marginTop: 22, alignSelf: 'stretch' },
   sub: { fontSize: 13, lineHeight: 20, color: colors.mid, textAlign: 'center', marginTop: 6 },
