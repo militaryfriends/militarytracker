@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  WATCH_KIND_NAME, clockText, daysAgo, distanceText, durationText, kindFromHealthConnect, kindFromHealthKit, paceText, tidyWorkouts,
+  WATCH_KIND_NAME, clockText, daysAgo, distanceText, durationText, groupByDay, kindFromHealthConnect, kindFromHealthKit, minutesText, paceText,
+  tidyWorkouts, weekBars, weekComplete,
 } from '../watchWorkouts';
 
 const T0 = Date.parse('2026-12-25T07:00:00.000Z');
@@ -70,6 +71,46 @@ test('날짜 · 시각은 그 기기 기준', () => {
   assert.equal(daysAgo(new Date(2026, 11, 24, 23, 50).toISOString(), now), 1);
   assert.equal(daysAgo(new Date(2026, 11, 20, 7, 0).toISOString(), now), 5);
   assert.equal(clockText(new Date(2026, 11, 25, 7, 5).toISOString()), '07:05');
+});
+
+// 2026-12-25 는 금요일
+const NOW = new Date(2026, 11, 25, 21, 0);
+const local = (day: number, h: number, m: number, min: number) => {
+  const start = new Date(2026, 11, day, h, m);
+  return { start: start.toISOString(), end: new Date(start.getTime() + min * 60_000).toISOString() };
+};
+
+test('7일 막대: 오늘이 맨 뒤 · 같은 날은 더하기 · 7일 밖은 제외', () => {
+  const w = weekBars([local(25, 7, 0, 30), local(25, 19, 0, 45), local(23, 7, 0, 20), local(19, 0, 0, 10), local(18, 23, 59, 90)], NOW);
+  assert.deepEqual(w.days.map((d) => d.ago), [6, 5, 4, 3, 2, 1, 0]);
+  assert.deepEqual(w.days.map((d) => d.min), [10, 0, 0, 0, 20, 0, 75]);
+  assert.deepEqual(w.days.map((d) => d.dow), [5, 6, 0, 1, 2, 3, 4]); // 토 … 금
+  assert.equal(w.count, 4);
+  assert.equal(w.min, 105);
+});
+
+test('7일 막대: 자정을 걸치면 시작한 날로, 빈 목록 · 깨진 시각 · 내일 것은 0', () => {
+  assert.deepEqual(weekBars([local(24, 23, 40, 60)], NOW).days.map((d) => d.min), [0, 0, 0, 0, 0, 60, 0]);
+  for (const rows of [[], [{ start: 'x', end: 'y' }], [local(26, 7, 0, 30)]]) {
+    const w = weekBars(rows, NOW);
+    assert.equal(w.count, 0);
+    assert.equal(w.min, 0);
+    assert.equal(w.days.length, 7);
+  }
+});
+
+test('목록이 10개에서 잘려 7일이 다 안 들었으면 합계를 믿지 않는다', () => {
+  const nine = Array.from({ length: 9 }, () => local(24, 7, 0, 30));
+  assert.equal(weekComplete(nine, NOW), true);
+  assert.equal(weekComplete([...nine, local(19, 7, 0, 30)], NOW), false);
+  assert.equal(weekComplete([...nine, local(18, 7, 0, 30)], NOW), true);
+});
+
+test('날짜 묶음 · 분 글자', () => {
+  const g = groupByDay([local(25, 19, 0, 45), local(25, 7, 0, 30), local(24, 7, 0, 30), local(20, 7, 0, 30)], NOW);
+  assert.deepEqual(g.map((x) => [x.ago, x.rows.length]), [[0, 2], [1, 1], [5, 1]]);
+  assert.deepEqual(groupByDay([], NOW), []);
+  assert.equal(minutesText(105), '1시간 45분');
 });
 
 test('빌드 설정: 권한과 표시가 함께 들어 있고, 권한은 표시가 있는 빌드에서만 묻는다', () => {
