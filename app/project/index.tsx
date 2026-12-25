@@ -22,7 +22,8 @@ import { useOnboardDraft } from '../../src/stores/onboardDraft';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { PRODUCTS, TRIAL_DAYS, listPriceOf, monthlyTrialOf } from '../../src/config/entitlements';
 import { canPurchase, getOfferings } from '../../src/services/billingService';
-import { OFFER_LABEL, byInviteCode, waitlistOffer } from '../../src/utils/waitlistOffer';
+import { OFFER_LABEL, byInviteCode } from '../../src/utils/waitlistOffer';
+import { useFreeOffer } from '../../src/services/offerUsed';
 import { proStartLine } from '../../src/utils/proStartLine';
 import { saveOnboarding, saveProfile } from '../../src/services/authService';
 import { SaveTimeout } from '../../src/services/workoutService';
@@ -65,6 +66,8 @@ export default function ProjectsScreen() {
   const setPlan = useAppStore((st) => st.setPlan);
   const setProfile = useAppStore((st) => st.setProfile);
   const { pro, sub } = useEntitlement();
+  // 사전 신청(대기자) 무료 자격 — 결제 수단을 등록하면 그 기간만큼 무료(2026-11-28)
+  const wl = useFreeOffer(sub, pro);
   const isAdmin = user?.role === 'admin';
   const [picked, setPicked] = useState<string | null>(null);
   // 5번째 선택지 — 내 목표로 정하기(무게 · 기간)
@@ -110,8 +113,6 @@ export default function ProjectsScreen() {
   const colW = goalCardWidth(width);
   const running = !!project && project.analysisId === a.id && project.status === 'active';
   const trial = mayTry && storeTrial !== null ? storeTrial ?? tx('{v}일', { v: TRIAL_DAYS }) : null;
-  // 사전 신청(대기자) 무료 자격 — 결제 수단을 등록하면 그 기간만큼 무료(2026-11-28)
-  const wl = pro ? null : waitlistOffer(sub);
   const monthly = PRODUCTS.find((p) => p.id === 'mt_pro_monthly') ?? PRODUCTS[0];
   const yearly = PRODUCTS.find((p) => p.id === 'mt_pro_yearly');
   // 관리자는 구독이 만료여도 권한이 열린다 — 그땐 '구독 중이라'가 아니라 관리자라서라고 말한다(표시만, 12/22 실기기)
