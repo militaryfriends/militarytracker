@@ -224,10 +224,11 @@ const IDS = ['bench', 'inclinebench', 'pecdeck', 'dipschest'];
 test('오늘 상태 — 앱이 넘긴 것이 코치 답 재료가 된다. 아픈 곳 이름은 보내지 않는다', () => {
   const ctx = fitCtx({ env: 'gym', equip: [], level: 2, sex: 'male', height: 175, weight: 75 } as never, { [IDS[0]]: 200 });
   const name = (id: string) => exById(id)?.n ?? '';
-  // 어깨가 아픈 가슴날은 통째로 빠진다 — 무엇을 뺐는지도 넘겨야 코치가 다시 시키지 않는다
+  // 어깨가 아픈 가슴날 — 어깨에 덜 실리는 가슴 종목으로 바꾸고(12/25 밤부터), 바꿀 것이 없는 종목은 뺀다. 무엇을 뺐는지도 넘겨야 코치가 다시 시키지 않는다
   const s = coachToday({ ids: IDS, today: { pain: ['shoulder'], light: false, mins: null }, ctx, now: 0, name });
-  assert.ok(s?.drops.includes('벤치프레스') && !s.list.includes('벤치프레스'));
-  assert.ok(todayText(serverToday(s), 'workout').some((l) => /^오늘만 뺀 종목: .*벤치프레스/.test(l)));
+  assert.ok(s && !s.list.includes('벤치프레스') && s.swaps.some((x) => x.from === '벤치프레스'), JSON.stringify(s));
+  assert.ok(s.drops.includes('딥스 (가슴)') && !s.list.includes('딥스 (가슴)'), JSON.stringify(s));
+  assert.ok(todayText(serverToday(s), 'workout').some((l) => /^오늘만 뺀 종목: .*딥스/.test(l)));
   assert.doesNotMatch(JSON.stringify(s), new RegExp([...JOINTS, '아픈', 'pain'].join('|')));
   const p = coachToday({ ids: IDS, today: { pain: ['elbow'], light: false, mins: 30 }, ctx, now: 0, name });
   assert.ok(p && p.list.length && p.swaps.length, '팔꿈치를 피해 바꾼 종목이 있어야 한다');
