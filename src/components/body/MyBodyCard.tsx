@@ -12,7 +12,7 @@ import { Text } from '../Text';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, themed, useThemeMode } from '../../theme';
-import { PressableScale } from '../../ui';
+import { PressableScale, TYPE } from '../../ui';
 import { useAppStore } from '../../stores/appStore';
 import { useGuideSpots } from '../../stores/guideStore';
 import { useEntitlement } from '../../hooks/useEntitlement';
@@ -289,7 +289,7 @@ const s = themed(() => StyleSheet.create({
     borderWidth: 1, borderColor: colors.line,
   },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  label: { fontSize: 10, fontWeight: '800', color: colors.muted, letterSpacing: 2 },
+  label: { ...TYPE.label, color: colors.muted },
   acc: { flexShrink: 1, fontSize: 11.5, fontWeight: '600', color: colors.muted },
   // 둘러보기가 밝히는 자리(몸 + '내 몸 맞추기') — 테두리가 몸에 붙지 않게 카드 안쪽 여백만큼 넓힌다
   tour: { marginHorizontal: -8, paddingHorizontal: 8, paddingBottom: 10, marginBottom: -10 },

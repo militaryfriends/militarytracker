@@ -9,7 +9,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../theme';
 import { useTabSpace } from './TabBar';
-import { PressableScale } from '../ui';
+import { PressableScale, TYPE } from '../ui';
 import { t, tr } from '../i18n';
 
 export function Screen({ children }: { children: ReactNode }) {
@@ -158,17 +158,14 @@ const s = themed(() => StyleSheet.create({
   backWrap: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, minHeight: 44 },
   back: { fontSize: 20, color: colors.ink, fontWeight: '600' },
   backTitle: { fontSize: 17, fontWeight: '700', color: colors.ink, flexShrink: 1 },
-  meta: { fontSize: 10, color: colors.muted, letterSpacing: 1, flexShrink: 0 },
+  meta: { ...TYPE.meta, color: colors.muted, flexShrink: 0 },
   scroll: { flex: 1 },
   scrollInner: { paddingHorizontal: 16, paddingBottom: 40 },
   card: {
     backgroundColor: colors.panel, borderRadius: 22, padding: 18,
     borderWidth: 1, borderColor: colors.line, marginBottom: 12,
   },
-  sectionLabel: {
-    fontSize: 10, fontWeight: '800', color: colors.muted,
-    letterSpacing: 2, marginBottom: 10, marginTop: 8,
-  },
+  sectionLabel: { ...TYPE.label, color: colors.muted, marginBottom: 10, marginTop: 8 },
   // 주 버튼 = 지금 할 한 가지 — 빨강 알약(B3 레드 포인트)
   primary: {
     backgroundColor: colors.red, borderRadius: 27,

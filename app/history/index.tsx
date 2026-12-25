@@ -15,7 +15,7 @@ import { getWorkoutLogsBefore } from '../../src/services/workoutService';
 import {
   fmtDateKo, fmtDuration, fmtVolume, fmtSetDetail, totalVolume,
 } from '../../src/utils/stats';
-import { PressableScale, PRESS_SCALE } from '../../src/ui';
+import { PressableScale, PRESS_SCALE, TYPE } from '../../src/ui';
 import { fmtDate, t } from '../../src/i18n';
 import { isHeld } from '../../src/utils/pendingHold';
 import { mergeByCreatedAt } from '../../src/utils/merge';
@@ -228,10 +228,7 @@ const s = themed(() => StyleSheet.create({
 
   listInner: { paddingHorizontal: 16, paddingBottom: 40, paddingTop: 10 },
   more: { marginTop: 12 },
-  monthLabel: {
-    fontSize: 10, fontWeight: '800', color: colors.muted,
-    letterSpacing: 2, marginTop: 14, marginBottom: 10,
-  },
+  monthLabel: { ...TYPE.label, color: colors.muted, marginTop: 14, marginBottom: 10 },
   card: {
     backgroundColor: colors.panel, borderRadius: 16, padding: 14,
     borderWidth: 1, borderColor: colors.line, marginBottom: 8,

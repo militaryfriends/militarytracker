@@ -27,7 +27,7 @@ import ExerciseMedia from '../../src/components/ExerciseMedia';
 import { GhostBtn, Notice } from '../../src/components/ui';
 import { WorkoutSwitch } from '../../src/components/WorkoutSwitch';
 import { FADE_RISE, TabFade, useTabSpace } from '../../src/components/TabBar';
-import { FONT, PressableScale, PRESS_SCALE, haptic } from '../../src/ui';
+import { FONT, PressableScale, PRESS_SCALE, haptic, TYPE } from '../../src/ui';
 import { Ionicons } from '@expo/vector-icons';
 import { LibrarySection } from '../../src/components/LibrarySection';
 import { addExercise, carryAddons, detachAddon, detachEmpties, removeExercise, MAX_DAY_EX } from '../../src/utils/planAddons';
@@ -444,7 +444,7 @@ const s = themed(() => StyleSheet.create({
     paddingHorizontal: 20, paddingTop: 14, paddingBottom: 8,
   },
   title: { fontSize: 24, fontWeight: '800', color: colors.ink, letterSpacing: -0.5 },
-  meta: { fontSize: 10, color: colors.muted, letterSpacing: 1 },
+  meta: { ...TYPE.meta, color: colors.muted },
   empty: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
   emptyBox: { alignItems: 'center', gap: 16, padding: 20 },
   emptyTxt: { color: colors.muted, fontSize: 14, textAlign: 'center', lineHeight: 22 },

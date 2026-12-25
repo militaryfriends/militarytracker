@@ -20,7 +20,7 @@ import { Text } from '../../src/components/Text';
 import { useRouter } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { colors, themed, useThemeMode } from '../../src/theme';
-import { PressableScale, haptic } from '../../src/ui';
+import { PressableScale, haptic, TYPE } from '../../src/ui';
 import { dashDate } from '../../src/utils/dateInput';
 import { Screen, TopBar, Body, SectionLabel, EmptyState, useSafeBack } from '../../src/components/ui';
 import { useAuthStore } from '../../src/stores/authStore';
@@ -633,6 +633,6 @@ const s = themed(() => StyleSheet.create({
   recalc: { fontSize: 13, color: colors.pr, fontWeight: '700', marginTop: 8, lineHeight: 19 },
   report: { marginTop: 12, gap: 3 },
   headline: { fontSize: 15, fontWeight: '800', color: colors.ink, lineHeight: 22 },
-  repLabel: { fontSize: 11, fontWeight: '800', color: colors.muted, letterSpacing: 1, marginTop: 10 },
+  repLabel: { ...TYPE.label, color: colors.muted, marginTop: 10 },
   repItem: { fontSize: 13, color: colors.mid, lineHeight: 20 },
 }));

@@ -9,3 +9,4 @@ export { ConfettiLayer, celebrate } from './Confetti';
 export { haptic, setHapticsEnabled, restoreHaptics, useHapticsEnabled, type HapticKind } from './haptics';
 export { SPRING, DURATION, EASE, PRESS_SCALE } from './motion';
 export { FONT, FONT_ASSETS } from './fonts';
+export { TYPE } from './type';

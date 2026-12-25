@@ -11,7 +11,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { colors, themed, useThemeMode } from '../../src/theme';
-import { PressableScale } from '../../src/ui';
+import { PressableScale, TYPE } from '../../src/ui';
 import { Slider } from '../../src/ui/Slider';
 import { shapeAt } from '../../src/components/body/avatar3d/morph';
 import { SHAPE_GROUPS, SHAPE_STEP, fullShape, shapeName } from '../../src/components/body/shapeAxes';
@@ -185,7 +185,7 @@ const s = themed(() => StyleSheet.create({
   cellK: { fontSize: 11.5, color: colors.muted, fontWeight: '700' },
   cellV: { fontSize: 18, color: colors.ink, fontWeight: '800', marginTop: 4 },
   rec: { marginTop: 14, backgroundColor: colors.panel, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: colors.line },
-  recLabel: { fontSize: 11, fontWeight: '800', color: colors.muted, letterSpacing: 1 },
+  recLabel: { ...TYPE.label, color: colors.muted },
   recName: { fontSize: 17, fontWeight: '800', color: colors.ink, marginTop: 6 },
   recHow: { fontSize: 13, color: colors.mid, marginTop: 6, lineHeight: 19 },
   recSub: { fontSize: 12, color: colors.muted, marginTop: 8, lineHeight: 17 },

@@ -6,7 +6,7 @@ import { Text } from '../../src/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../src/theme';
-import { FONT, PressableScale, PRESS_SCALE } from '../../src/ui';
+import { FONT, PressableScale, PRESS_SCALE, TYPE } from '../../src/ui';
 import { showAlert } from '../../src/utils/alert';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
@@ -324,7 +324,7 @@ const s = themed(() => StyleSheet.create({
   },
   title: { fontSize: 24, fontWeight: '800', color: colors.ink, letterSpacing: -0.5 },
   // 영어는 목표 이름이 길다 — 한 줄로 줄이고 제목과 겹치지 않게
-  meta: { fontSize: 10, color: colors.muted, letterSpacing: 1, flexShrink: 1, marginLeft: 12, textAlign: 'right' },
+  meta: { ...TYPE.meta, color: colors.muted, flexShrink: 1, marginLeft: 12, textAlign: 'right' },
   scroll: { flex: 1 },
   scrollInner: { paddingHorizontal: 16, paddingBottom: 132 },
   empty: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, gap: 16 },
@@ -337,7 +337,7 @@ const s = themed(() => StyleSheet.create({
     backgroundColor: colors.panel2, borderRadius: 14, padding: 14,
     borderWidth: 1, borderColor: colors.line2, marginTop: 8, marginBottom: 10,
   },
-  basisLabel: { fontSize: 10, fontWeight: '800', color: colors.muted, letterSpacing: 1.5 },
+  basisLabel: { ...TYPE.label, color: colors.muted },
   basisMain: { fontSize: 14, fontWeight: '700', color: colors.ink, marginTop: 5 },
   basisSub: { fontSize: 11, color: colors.muted, marginTop: 4 },
   basisChev: { fontSize: 20, color: colors.muted },
@@ -353,10 +353,7 @@ const s = themed(() => StyleSheet.create({
   },
   driftBtnTxt: { fontSize: 12, fontWeight: '700', color: colors.bg },
 
-  sectionLabel: {
-    fontSize: 10, fontWeight: '800', color: colors.muted,
-    letterSpacing: 2, marginBottom: 12, marginTop: 8,
-  },
+  sectionLabel: { ...TYPE.label, color: colors.muted, marginBottom: 12, marginTop: 8 },
   sectionRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 8, flexWrap: 'wrap' },
   sectionSub: { fontSize: 11, color: colors.muted },
 

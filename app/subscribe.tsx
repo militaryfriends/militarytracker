@@ -32,7 +32,7 @@ import { coordOf } from '../src/components/body/avatar3d/morph';
 import { useNowBody } from '../src/components/body/nowBody';
 import { kg } from '../src/components/body/format';
 import { calcBodyStats } from '../src/utils/body';
-import { PressableScale, PRESS_SCALE } from '../src/ui';
+import { PressableScale, PRESS_SCALE, TYPE } from '../src/ui';
 import { useScreenSize } from '../src/ui/screenSize';
 import { WaitlistPhoneSheet } from '../src/components/WaitlistPhone';
 import { fmtDate, fmtNum, t } from '../src/i18n';
@@ -793,7 +793,7 @@ function UnverifiedHint({ onVerified, onPhone }: { onVerified: (sub: Subscriptio
 
 const s = themed(() => StyleSheet.create({
   chosen: { marginTop: 4, marginBottom: 6 },
-  chosenLabel: { fontSize: 10, fontWeight: '800', color: colors.muted, letterSpacing: 2, marginBottom: 8 },
+  chosenLabel: { ...TYPE.label, color: colors.muted, marginBottom: 8 },
   lead: { fontSize: 14, color: colors.ink, lineHeight: 22, marginTop: 4, marginBottom: 4 },
 
   activeBox: {

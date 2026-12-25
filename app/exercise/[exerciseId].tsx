@@ -15,7 +15,7 @@ import { useAuthStore } from '../../src/stores/authStore';
 import { prescription, repsText } from '../../src/utils/prescription';
 import { repTarget } from '../../src/utils/progression';
 import { lastRecordOf, personalBest, e1rm, fmtSetDetail } from '../../src/utils/stats';
-import { PressableScale, PRESS_SCALE } from '../../src/ui';
+import { PressableScale, PRESS_SCALE, TYPE } from '../../src/ui';
 import { useScreenSize } from '../../src/ui/screenSize';
 import { heroWidth } from '../../src/utils/screenFit';
 import { t, tr } from '../../src/i18n';
@@ -220,7 +220,7 @@ const s = themed(() => StyleSheet.create({
     borderWidth: 1, borderColor: colors.line2, marginTop: 10,
   },
   rirHead: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginBottom: 6 },
-  rirLabel: { fontSize: 10, fontWeight: '800', color: colors.muted, letterSpacing: 1.5 },
+  rirLabel: { ...TYPE.label, color: colors.muted },
   rirRange: { fontSize: 15, fontWeight: '800', color: colors.ink },
   rirNote: { fontSize: 12.5, color: colors.mid, lineHeight: 19 },
 
@@ -235,7 +235,7 @@ const s = themed(() => StyleSheet.create({
     backgroundColor: colors.goodBg, borderRadius: 12, padding: 12,
     borderWidth: 1, borderColor: colors.goodLine, marginTop: 10,
   },
-  pbLabel: { fontSize: 10, fontWeight: '800', color: colors.good, letterSpacing: 1.5 },
+  pbLabel: { ...TYPE.label, color: colors.good },
   pbVal: { fontSize: 15, fontWeight: '800', color: colors.ink, marginTop: 5 },
   pbEst: { fontSize: 11, fontWeight: '600', color: colors.mid },
   lastBox: {
@@ -258,7 +258,7 @@ const s = themed(() => StyleSheet.create({
   pTxtC: { color: colors.mid },
   // flex: 1(기준 0)은 웹에서 줄 높이를 낮게 잡아 셋째 줄이 잘렸다(검수 2) — 남는 폭만 채우고 높이는 글이 정한다
   pointTxt: { fontSize: 14, color: colors.ink, lineHeight: 21, flexGrow: 1, flexShrink: 1, flexBasis: 'auto', minWidth: 0 },
-  emptyForm: { fontSize: 13, color: colors.muted, lineHeight: 21 },
+  emptyForm: { fontSize: 13, color: colors.muted, lineHeight: 21, marginBottom: 10 },
 
   relGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   relCard: { width: '31%' },
