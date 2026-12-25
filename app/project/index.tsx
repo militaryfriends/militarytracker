@@ -20,13 +20,13 @@ import { useAppStore } from '../../src/stores/appStore';
 import { projectNow } from '../../src/components/body/progress';
 import { useOnboardDraft } from '../../src/stores/onboardDraft';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
-import { PRODUCTS, TRIAL_DAYS, listPriceOf, monthlyTrialOf } from '../../src/config/entitlements';
+import { PRODUCTS, TRIAL_DAYS, priceRiseOf, monthlyTrialOf } from '../../src/config/entitlements';
 import { canPurchase, getOfferings } from '../../src/services/billingService';
 import { OFFER_LABEL, byInviteCode, waitlistOffer } from '../../src/utils/waitlistOffer';
 import { useFreeOffer } from '../../src/services/offerUsed';
 import { proStartLine } from '../../src/utils/proStartLine';
 import { saveOnboarding, saveProfile } from '../../src/services/authService';
-import { SaveTimeout } from '../../src/services/workoutService';
+import { SaveTimeout, localDate } from '../../src/services/workoutService';
 import { recordProfileWeight } from '../../src/services/profileWeight';
 import { saveAnalysis, setAnalysisDecision } from '../../src/services/bodyService';
 import { buildLocalPlan } from '../../src/utils/planner';
@@ -42,7 +42,7 @@ import { practiceLine, profileFromAnalysis } from '../../src/components/body/for
 import { EmptyState, useSafeBack } from '../../src/components/ui';
 import { useScreenSize } from '../../src/ui/screenSize';
 import { goalCardWidth } from '../../src/utils/screenFit';
-import { t as tx } from '../../src/i18n';
+import { fmtDate, t as tx } from '../../src/i18n';
 
 /** 이 몸을 만드는 도구 — 프리미엄 혜택 (서버 한도와 같은 값: 코치 하루 10회 = functions/src/quota.ts, 맥스는 30회) */
 const TOOLS: { icon: keyof typeof Ionicons.glyphMap; label: string }[] = [
@@ -118,10 +118,9 @@ export default function ProjectsScreen() {
   const monthly = PRODUCTS.find((p) => p.id === 'mt_pro_monthly') ?? PRODUCTS[0];
   const yearly = PRODUCTS.find((p) => p.id === 'mt_pro_yearly');
   // 관리자는 구독이 만료여도 권한이 열린다 — 그땐 '구독 중이라'가 아니라 관리자라서라고 말한다(표시만, 12/22 실기기)
-  // 정가에 줄을 긋고 지금 가격을 보인다(12/23 대표) — 문장 속 가격 자리(WAS)에 줄 그은 정가를 끼운다
-  const was = pro ? null : listPriceOf(monthly);
-  const WAS = '\u2063';
-  const now = (was ? WAS : '') + monthly.price.replace('₩', '');
+  // 출시가 → 정한 날부터 오르는 가격을 미리 말한다(12/25 대표). 날짜가 없으면 아무 말도 하지 않는다
+  const rise = pro ? null : priceRiseOf(monthly, localDate());
+  const now = monthly.price.replace('₩', '');
   const priceLine = pro
     ? proStartLine(sub, isAdmin)
     : wl
@@ -339,11 +338,8 @@ export default function ProjectsScreen() {
               accessibilityLabel={curCard.fit?.block ? tx('{selName}, 시작할 수 없음, {v}', { selName, v: curCard.fit.reason ?? '' }) : tx('{selName}{v}', { selName, v: pro ? ' 프로젝트 바로 시작하기' : ' 프로젝트로 시작하기, 결제 후 바로 진행' })}>
               <Text style={s.ctaTxt}>{curCard.fit?.block ? '이 카드로는 시작할 수 없어요' : pro ? tx('{selName} 프로젝트 바로 시작하기', { selName }) : tx('{selName}으로 시작하기', { selName })}</Text>
             </PressableScale>
-            {was ? (
-              <Text style={s.price} accessibilityLabel={tx('{line}, 정가 {was}원', { line: priceLine.replace(WAS, ''), was })}>
-                {priceLine.split(WAS)[0]}<Text noTr style={s.priceWas}>{was}</Text>{' '}{priceLine.split(WAS)[1]}{' · '}{tx('출시 기념가')}
-              </Text>
-            ) : <Text style={s.price}>{priceLine}</Text>}
+            <Text style={s.price}>{priceLine}</Text>
+            {rise ? <Text style={s.price}>{tx('출시가예요 · {date}부터 월 {price}원', { date: fmtDate(`${rise.from}T00:00:00`, { month: 'long', day: 'numeric' }), price: rise.price })}</Text> : null}
             <PressableScale scaleTo={PRESS_SCALE.card} dimDisabled={false} onPress={askDecline} disabled={busy} style={s.decline} accessibilityRole="button">
               {/* 저장하는 동안 눌린 걸 보인다(12/21 — 아무 반응이 없어 멈춘 것처럼 보였다) */}
               {busy ? <ActivityIndicator size="small" color={colors.mid} /> : <Text style={s.declineTxt}>{pro ? '나중에' : '무료로 시작할게요'}</Text>}
@@ -384,7 +380,6 @@ const s = themed(() => StyleSheet.create({
   cta: { backgroundColor: colors.red, borderRadius: 26, paddingVertical: 15, paddingHorizontal: 12, alignItems: 'center' },
   ctaTxt: { color: colors.onRed, fontSize: 15, fontWeight: '800', textAlign: 'center' },
   price: { fontSize: 11.5, color: colors.muted, textAlign: 'center', marginTop: 6 },
-  priceWas: { textDecorationLine: 'line-through' },
   // 시작 버튼과 거리를 둔다 — 붙어 있어 시작하려다 거절이 눌렸다(10/31 녹화 0:56)
   decline: { alignItems: 'center', minHeight: 44, justifyContent: 'center', marginTop: 14 },
   declineTxt: { fontSize: 13, color: colors.mid, fontWeight: '600' },
