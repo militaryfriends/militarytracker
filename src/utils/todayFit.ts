@@ -413,6 +413,12 @@ export function betterDay(days: readonly { ids: readonly string[] }[], cur: numb
  * 이 루틴에서 아픈 곳 때문에 달라지는 종목 수 — 날마다 운동할 때와 같은 계산(fitToday)으로 센다. 여러 날에 나오는 종목은 한 번만.
  * 온보딩 끝에 "어깨에 부담이 큰 종목 3개는 다른 종목으로 바꿨어요" 한 줄에 쓴다.
  */
+/**
+ * 루틴이 적어 둔 날 소개('벤치 · 인클라인 · 플라이')가 오늘 목록에도 맞나 — 아픈 곳 때문에 종목을 바꾸거나 빼거나 다른 부위에서 채웠으면 아니다.
+ * 어깨를 골라 둔 가슴 날에 소개는 벤치인데 목록은 플로어 프레스였다(12/26). 그럴 때 화면은 소개를 적지 않는다. 시간 · 가볍게로 줄인 것은 같은 종목이라 그대로 둔다.
+ */
+export const focusFits = (r: Pick<FitResult, 'hit'>): boolean => r.hit === 0;
+
 export function painChanges(days: readonly { ids: readonly string[] }[], ctx: FitCtx, pain: readonly Joint[]): { swapped: number; dropped: number } {
   const swapped = new Set<string>();
   const dropped = new Set<string>();

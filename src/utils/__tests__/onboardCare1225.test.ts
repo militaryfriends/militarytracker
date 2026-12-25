@@ -11,7 +11,7 @@ import type { UserProfile } from '../../types';
 import { asksTime, flowPath } from '../../components/onboard/flowPath';
 import { buildLocalPlan } from '../planner';
 import {
-  MINUTES, afterWorkout, baseItems, fitCtx, fitToday, healedOf, isOn, minsFor, normCare, onboardCare, painChanges, staysOn, todayOf, withCare,
+  MINUTES, afterWorkout, baseItems, fitCtx, fitToday, focusFits, healedOf, isOn, minsFor, normCare, onboardCare, painChanges, staysOn, todayOf, withCare,
 } from '../todayFit';
 import { todayWords } from '../tunePlan';
 import { coachToday } from '../coachToday';
@@ -163,4 +163,23 @@ test('어깨를 골라도 가슴 날은 가슴 날이다(12/25 밤 대표: "좁�
   const sh = buildLocalPlan(gym).days.find((d) => d.name === '어깨')!;
   const r = fitToday(baseItems(sh.ids, 2), fitCtx(gym), { pain: ['shoulder'] });
   assert.ok(r.items.length >= 3 && r.items.every((x) => exById(x.id)?.part !== 'shoulders'), r.items.map((x) => x.id).join());
+});
+
+test("날 소개 줄('벤치 · 인클라인 · 플라이')은 목록이 그대로일 때만 적는다", () => {
+  const p = person({ env: 'gym', level: 2, days: 5 });
+  const ctx = fitCtx(p);
+  const chest = buildLocalPlan(p).days.find((d) => d.name === '가슴')!;
+  const base = baseItems(chest.ids, ctx.level);
+  // 아무것도 안 골랐을 때 · 시간만 줄였을 때 · 가볍게는 같은 종목이라 소개가 맞다
+  assert.equal(focusFits(fitToday(base, ctx, { pain: [] })), true);
+  assert.equal(focusFits(fitToday(base, ctx, { pain: [], leftSec: 30 * 60 })), true);
+  assert.equal(focusFits(fitToday(base, ctx, { pain: [], light: true })), true);
+  // 가슴 날에 무릎이 아픈 것도 걸리는 종목이 없어 그대로
+  assert.equal(focusFits(fitToday(base, ctx, { pain: ['knee'] })), true);
+  // 어깨가 아프면 벤치 대신 다른 종목이라 소개를 적지 않는다
+  const sore = fitToday(base, ctx, { pain: ['shoulder'] });
+  assert.ok(sore.swapped.length > 0);
+  assert.equal(focusFits(sore), false);
+  // 두 화면이 이 판정을 쓴다
+  for (const f of ['app/tabs/home.tsx', 'app/tabs/plan.tsx']) assert.match(readFileSync(f, 'utf8'), /focusFits\(fit\)/, f);
 });

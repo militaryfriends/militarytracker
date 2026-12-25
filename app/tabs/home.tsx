@@ -18,6 +18,7 @@ import { useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { useAppStore } from '../../src/stores/appStore';
 import { TodayTune, useTodayFit } from '../../src/components/TodaySheet';
+import { focusFits } from '../../src/utils/todayFit';
 import { useAuthStore } from '../../src/stores/authStore';
 import { TodayTip, useTipInView } from '../../src/components/TodayTip';
 import { doneIds } from '../../src/utils/guidePick';
@@ -150,7 +151,8 @@ export default function HomeScreen() {
   const firstId = fit.items[0]?.id ?? day.ids[0];
   // 이름이 이미 부위를 말하면('하체' · '가슴 · 어깨') 부위 줄을 또 적지 않는다
   const parts = (x: string) => x.split(/\s*·\s*/);
-  const focus = parts(day.name).some((p) => parts(day.focus).includes(p)) ? '' : day.focus;
+  // 아픈 곳 때문에 종목이 바뀐 날은 루틴의 소개 줄('벤치 · 인클라인')이 목록과 달라 적지 않는다
+  const focus = !focusFits(fit) || parts(day.name).some((p) => parts(day.focus).includes(p)) ? '' : day.focus;
   const doneName = logs.find((l) => l.date === todayStr && l.totalSets > 0)?.dayName;
   const lastW = weights.reduce<(typeof weights)[number] | null>((a, w) => (!a || w.date > a.date ? w : a), null);
   // 내 몸 카드와 같은 판정(12/21 검수 S3-1)
