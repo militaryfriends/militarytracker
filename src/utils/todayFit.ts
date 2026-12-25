@@ -212,7 +212,9 @@ const REST_BIG_MIN = 90;
 
 const usable = (id: string, ctx: FitCtx, pain: readonly Joint[]): boolean => {
   const e = exById(id);
-  return !!e && e.pl.includes(ctx.place) && e.lv <= ctx.level && !DANGER.has(id) && !SHOWY.has(id) && !easyBlocked(id, !!ctx.easy)
+  // 아픈 곳이 있으면 쉬운 대체 종목(무릎 푸시업)도 후보다 — 맨몸뿐인 집에서 어깨를 고르면 가슴 종목이 하나도 안 남았다(12/25)
+  const easyOk = !easyBlocked(id, !!ctx.easy) || (pain.length > 0 && !ctx.easy);
+  return !!e && e.pl.includes(ctx.place) && e.lv <= ctx.level && !DANGER.has(id) && !SHOWY.has(id) && easyOk
     && canDo(id, ctx.kit) && !hurts(id, pain);
 };
 /** 이미 하는 종목과 겹치나 — 같은 종목 · 사실상 같은 동작 · 허리에 힘이 많이 실리는 종목 두 개째 */

@@ -138,3 +138,29 @@ test('아픈 곳 · 시간은 서버 프로필에 넣지 않는다(기기에만)
   assert.ok(!/shoulder"|pain/.test(JSON.stringify(out)), JSON.stringify(out));
   assert.equal(out?.mins, 40);
 });
+
+test('어깨를 골라도 가슴 날은 가슴 날이다(12/25 밤 대표: "좁히고 … 어깨부담이 없는 일단 최소한으로 넣고")', () => {
+  // 덜 실리는 것만 남긴다 — 머신 프레스 둘 · 플로어 프레스 · 무릎 · 인클라인 푸시업. 나머지 가슴 · 어깨 종목은 그대로 걸린다
+  for (const id of ['chestpressmc', 'inclinechestpressmc', 'floorpress', 'kneepushup', 'inclinepushup']) assert.ok(!hurts(id, ['shoulder']), id);
+  for (const id of ['bench', 'dbbench', 'inclinebench', 'pushup', 'widepushup', 'dipschest', 'pecdeck', 'dbfly', 'crossover', 'ohp', 'latraise', 'facepull']) assert.ok(hurts(id, ['shoulder']), id);
+  const chestLeft = (p: UserProfile, pick: (name: string) => boolean) => {
+    const ctx = fitCtx(p);
+    const day = buildLocalPlan(p).days.find((d) => pick(d.name))!;
+    const r = fitToday(baseItems(day.ids, ctx.level), ctx, { pain: ['shoulder'] });
+    assert.ok(r.items.every((x) => !hurts(x.id, ['shoulder'])), `${day.name}: ${r.items.map((x) => x.id)}`);
+    return r.items.filter((x) => exById(x.id)?.part === 'chest').map((x) => x.id);
+  };
+  // 헬스장: 가슴 날에 가슴 종목이 둘은 남는다(전에는 0 — 크런치 · 스쿼트 · 데드리프트로 채워졌다)
+  assert.ok(chestLeft(person({ env: 'gym', level: 2, days: 5 }), (n) => n === '가슴').length >= 2);
+  assert.ok(chestLeft(person({ env: 'gym', level: 1, days: 3 }), (n) => /푸시/.test(n)).length >= 2);
+  // 맨몸뿐인 집: 무릎 푸시업 하나는 남는다(쉬운 대체 종목도 아픈 곳이 있으면 후보)
+  assert.deepEqual(chestLeft(person({ env: 'home', level: 1, days: 3, equip: ['bw'] } as Partial<UserProfile>), (n) => /푸시/.test(n)), ['kneepushup']);
+  // 아픈 곳이 없으면 무릎 푸시업은 여전히 저절로 들어가지 않는다
+  const p = person({ env: 'home', level: 1, days: 3, equip: ['bw'] } as Partial<UserProfile>);
+  for (const d of buildLocalPlan(p).days) assert.ok(!fitToday(baseItems(d.ids, 1), fitCtx(p), { pain: ['knee'] }).items.some((x) => x.id === 'kneepushup' && !d.ids.includes('kneepushup')), d.name);
+  // 어깨 날은 지금처럼 다른 부위로 채운다(어깨 종목은 하나도 안 남는다)
+  const gym = person({ env: 'gym', level: 2, days: 5 });
+  const sh = buildLocalPlan(gym).days.find((d) => d.name === '어깨')!;
+  const r = fitToday(baseItems(sh.ids, 2), fitCtx(gym), { pain: ['shoulder'] });
+  assert.ok(r.items.length >= 3 && r.items.every((x) => exById(x.id)?.part !== 'shoulders'), r.items.map((x) => x.id).join());
+});
