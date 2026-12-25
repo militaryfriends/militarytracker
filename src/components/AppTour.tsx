@@ -81,12 +81,14 @@ function Tour({ scope, path, busy, hold }: { scope: number; path: string; busy: 
   const [at, setAt] = useState<{ i: number; dir: 1 | -1 }>({ i: 0, dir: 1 });
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [icon, setIcon] = useState<Box | null>(null);
-  const [view, setView] = useState<TourView | null>(null);
+  const [shown, setShown] = useState<{ i: number; view: TourView } | null>(null);
   const [place, setPlace] = useState<{ box: Box | null; area: Area } | null>(null);
   const [bubbleH, setBubbleH] = useState(0);
   const [litAt, setLitAt] = useState(-1);
   // 몇 번째를 밝혔는지로 적는다 — 단계가 바뀌는 순간 저절로 '안 밝힘'이 된다
   const lit = litAt === at.i;
+  // 말풍선도 몇 번째 것인지로 — 앞 단계 글이 새 단계의 첫 그림에 남아, 자리를 재기 전이라 화면 맨 위에 잠깐 비쳤다(12/25)
+  const view = shown?.i === at.i ? shown.view : null;
   const step = TOUR[at.i];
   const last = at.i === TOUR.length - 1;
 
@@ -139,7 +141,7 @@ function Tour({ scope, path, busy, hold }: { scope: number; path: string; busy: 
     let live = true;
     const here = `/tabs/${step.tab}`;
     setLitAt(-1);
-    setView(null);
+    setShown(null);
     heightRef.current = 0;
     /**
      * 두 번 이어 같은 자리가 나올 때까지 잰다(스크롤 · 전환이 끝났다는 뜻).
@@ -195,7 +197,7 @@ function Tour({ scope, path, busy, hold }: { scope: number; path: string; busy: 
       if (!live) return;
 
       // 2) 말풍선을 안 보이게 먼저 그려 높이를 잰다
-      setView(v);
+      setShown({ i: at.i, view: v });
       for (let k = 0; k < 20 && live && !heightRef.current; k += 1) await sleep(30);
       const [bar, tab, page] = await Promise.all([rel('tabbar'), rel(`tab-${step.tab}`), within(root.current, measurePage(scope, step.tab))]);
       const top = insets.top + 8;

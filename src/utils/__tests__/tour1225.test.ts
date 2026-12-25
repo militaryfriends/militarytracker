@@ -209,6 +209,13 @@ test('저절로 끝나는 때: 마지막 장의 버튼으로 떠나면 끝난 �
   assert.equal(tourEnds({ ...mid, lit: false, path: '/tabs/home' }), null, '옮기는 중');
 });
 
+test('단계가 바뀌는 순간: 앞 단계 말풍선을 그리지 않는다 — 자리를 재기 전이라 화면 맨 위에 비쳤다', () => {
+  const tour = read('src/components/AppTour.tsx');
+  assert.match(tour, /const view = shown\?\.i === at\.i \? shown\.view : null;/);
+  assert.match(tour, /setShown\(\{ i: at\.i, view: v \}\);/);
+  assert.doesNotMatch(tour, /setView\(/);
+});
+
 // ── 코드 모양 ──
 
 test('둘러보기는 Modal 이 아니고, 탭 위 · 운동 화면 아래에 얹힌다', () => {
