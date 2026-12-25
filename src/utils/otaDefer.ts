@@ -3,8 +3,9 @@
  * 한가운데서 앱을 다시 켜면 인트로가 처음부터 나오고 가입 입력이 날아간다. 이 화면들에서는 운동 세션처럼 미뤘다가
  * 다른 화면(탭 등)에 닿으면 적용한다. 경로는 expo-router usePathname 값(그룹 괄호 없음).
  */
+// '/subscribe' = 첫 프로젝트를 시작하면 바로 이어지는 화면 — 결제 도중에 다시 켜지면 결제 결과를 놓치고 화면도 사라진다(12/26)
 // '/social' = 안드로이드에서 카카오 · 네이버 로그인을 마치고 돌아오는 순간의 주소 — 여기서 다시 켜지면 로그인이 끊긴다(12/25)
-const FIRST_RUN = ['/intro', '/language', '/welcome', '/auth', '/onboard', '/project/new', '/project/analysis', '/project/start', '/project/fit', '/project/photo-fit', '/social'];
+const FIRST_RUN = ['/intro', '/language', '/welcome', '/auth', '/onboard', '/project/new', '/project/analysis', '/project/start', '/project/fit', '/project/photo-fit', '/social', '/subscribe'];
 
 export function deferOtaOn(path: string | null | undefined): boolean {
   if (!path) return false;
