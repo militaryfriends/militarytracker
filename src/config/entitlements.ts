@@ -21,7 +21,9 @@ export type Feature =
   /** 사진으로 기록 — 음식 사진으로 칼로리 추정(맥스 전용, 12/15) */
   | 'photo_meal'
   /** 영양 상세의 비타민 · 무기질 · 7일 평균에서 적은 성분(12/25). 탄단지 · 나트륨 · 당류 등 기본 성분은 누구나 */
-  | 'nutrition';
+  | 'nutrition'
+  /** 워치 · 건강 앱 연동(Apple 건강 · Health Connect) — 프리미엄부터(12/25 대표 '연동은 프리미엄부터 가자'). 기기 안에서만 도는 기능이라 서버가 막을 것은 없다 */
+  | 'health_sync';
 
 /**
  * 유료 기능 목록. 여기서 빼면 즉시 무료가 된다(서버도 같이 고칠 것).
@@ -39,6 +41,7 @@ export const PRO_FEATURES: readonly Feature[] = [
   'body_project',
   'photo_meal',
   'nutrition',
+  'health_sync',
 ];
 
 /**
@@ -65,6 +68,7 @@ export const FEATURE_LABEL: Record<Feature, string> = {
   body_project: '내 변화 프로젝트',
   photo_meal: '사진으로 기록',
   nutrition: '비타민 · 무기질',
+  health_sync: '워치 · 건강 앱 연동',
 };
 
 export const FEATURE_DESC: Record<Feature, string> = {
@@ -75,6 +79,7 @@ export const FEATURE_DESC: Record<Feature, string> = {
   body_project: '목표 몸까지의 맞춤 루틴·단계별 식단·4주 체크인을 진행합니다.',
   photo_meal: '먹은 음식을 찍으면 칼로리 · 단백질을 추정해 오늘 기록에 넣습니다.',
   nutrition: '기록한 음식의 비타민 · 무기질을 성별 · 나이 기준과 견줘 봅니다.',
+  health_sync: '워치 · 체중계가 건강 앱에 남긴 기록을 가져오고, 끝낸 운동을 건강 앱에 남깁니다.',
 };
 
 /** 잠금 화면에서 "무료로도 됩니다" 를 보여 주기 위한 목록 */

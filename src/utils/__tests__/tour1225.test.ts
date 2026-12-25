@@ -58,7 +58,7 @@ const at = (y: number, h: number): Box => ({ x: 16, y, w: 288, h });
 /** 내린 다음 화면에 보이는 모양 */
 const after = (b: Box, bubble: number, keep?: 'start' | 'end', area = AREA) => {
   const d = scrollFor(b, bubble, area, { keep });
-  return { d, ...placeBubble({ ...b, y: b.y - d }, bubble, area, keep) };
+  return { d, ...placeBubble({ ...b, y: b.y - d }, bubble, area, { keep }) };
 };
 
 test('내리기: 이미 다 보이면 안 움직인다', () => {
@@ -108,7 +108,7 @@ test('위에 붙은 제목 줄은 밝히지 않는다 — 긴 대상은 제목 �
 test('내릴 수 없는 화면(코치)에서 자리가 모자라면 끝의 입력 칸을 남기고 말풍선은 위로', () => {
   assert.equal(views.find((v) => v.mark === 'coach-ask')?.keep, 'end');
   const box = at(120, 400);
-  const end = placeBubble(box, 200, AREA, 'end');
+  const end = placeBubble(box, 200, AREA, { keep: 'end' });
   assert.equal(end.top, AREA.top);
   assert.equal((end.hole?.y ?? 0) + (end.hole?.h ?? 0), 520);
   assert.equal(end.hole?.y, AREA.top + 200 + BUBBLE_GAP);
@@ -207,6 +207,13 @@ test('저절로 끝나는 때: 마지막 장의 버튼으로 떠나면 끝난 �
   assert.equal(tourEnds({ ...mid, path: '/meal' }), null);
   assert.equal(tourEnds({ ...mid, path: '/tabs/my' }), 'skip', '알림을 눌러 다른 탭이 열렸다');
   assert.equal(tourEnds({ ...mid, lit: false, path: '/tabs/home' }), null, '옮기는 중');
+});
+
+test('단계가 바뀌는 순간: 앞 단계 말풍선을 그리지 않는다 — 자리를 재기 전이라 화면 맨 위에 비쳤다', () => {
+  const tour = read('src/components/AppTour.tsx');
+  assert.match(tour, /const view = shown\?\.i === at\.i \? shown\.view : null;/);
+  assert.match(tour, /setShown\(\{ i: at\.i, view: v \}\);/);
+  assert.doesNotMatch(tour, /setView\(/);
 });
 
 // ── 코드 모양 ──

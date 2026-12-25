@@ -39,7 +39,7 @@ import { preload3D } from '../body/avatar3d/Avatar3D';
 import { PressableScale, ProgressRing, haptic } from '../../ui';
 import { t as tx } from '../../i18n';
 import { kitSummary } from '../../data/equipment';
-import { connectHealth, healthKind, healthOn, healthProfile } from '../../services/health';
+import { connectHealth, healthAllowed, healthKind, healthOn, healthProfile } from '../../services/health';
 import type { UserProfile } from '../../types';
 import { TonePicker } from '../TonePicker';
 import { coachTone, setCoachTone, type CoachTone } from '../../stores/coachTone';
@@ -127,8 +127,8 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
   const user = useAuthStore((st) => st.user);
   const savedProfile = useAppStore((s) => s.profile);
   const d = useOnboardDraft();
-  // 건강 앱 연결 질문 — 앱 · 처음 가입 · 아직 안 켰을 때만(켜져 있으면 바로 채운다)
-  const [askHealth] = useState(() => mode === 'first' && !!healthKind && !healthOn(user?.uid));
+  // 건강 앱 연결 질문 — 앱 · 처음 가입 · 아직 안 켰을 때만(켜져 있으면 바로 채운다). 연동은 프리미엄부터라 무료 회원에게는 묻지 않는다(12/25)
+  const [askHealth] = useState(() => mode === 'first' && !!healthKind && healthAllowed() && !healthOn(user?.uid));
   // 처음 가입이면 마지막에 코치 말투를 묻는다(12/16) — 다시 계산 · 처음부터 다시 하기에서는 묻지 않는다(코치 탭 › 말투)
   const path = useMemo<StepKey[]>(() => [...(askHealth ? ['health' as const] : []), ...BASE_PATH, ...(mode === 'first' ? ['tone' as const] : [])], [askHealth, mode]);
   const [tone, setTone] = useState<CoachTone>(() => coachTone());

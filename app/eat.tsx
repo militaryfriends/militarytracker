@@ -49,6 +49,7 @@ import { openMyFoods, setRecipeSeed, useMyFoods } from '../src/services/myFoods'
 import { MESS_SLOT, messSum, type MessDay, type MessUnit } from '../src/utils/mess';
 import { messDay, messUnits, saveMessUnit, savedMessUnit } from '../src/services/mess';
 import { t, tr } from '../src/i18n';
+import { doneKey, useFieldChain } from '../src/hooks/useFieldChain';
 import { SourcesLink } from '../src/components/SourcesLink';
 
 interface TrayRow { id: string; it: EatItem; q: number; step: number; prefix: string }
@@ -211,7 +212,7 @@ function QtyCtl({ it, q, onBump, onSet }: { it: EatItem; q: number; onBump: (d: 
         </PressableScale>
       ) : (
         <View style={s.qtyEdit}>
-          <TextInput value={text} autoFocus selectTextOnFocus keyboardType="decimal-pad" returnKeyType="done" maxLength={5} style={s.qtyIn}
+          <TextInput {...doneKey()} value={text} autoFocus selectTextOnFocus keyboardType="decimal-pad" maxLength={5} style={s.qtyIn}
             accessibilityLabel={t('양 직접 적기')}
             onChangeText={(v) => { const x = v.replace(/[^0-9.,]/g, ''); setText(x); const n = fromTyped(it, x); if (n != null) onSet(n); }}
             onBlur={() => setText(null)} onSubmitEditing={() => setText(null)} />
@@ -315,6 +316,7 @@ export default function EatScreen() {
     title: '담은 것을 버리고 나갈까요?', message: '아직 기록하지 않았어요. 나가면 담은 것이 사라져요.', stay: '계속 담기',
   });
   // 직접 입력(표에 없는 음식)
+  const chain = useFieldChain(); // 직접 적기 — 이름 · 칼로리 · 단백질
   const [cName, setCName] = useState('');
   const [cKcal, setCKcal] = useState('');
   const [cP, setCP] = useState('');
@@ -605,12 +607,12 @@ export default function EatScreen() {
       {fold('표에 없는 음식 직접 입력', custom, () => { if (!custom && !cName && typing) setCName(q.trim().slice(0, 30)); setCustom((v) => !v); })}
       {custom ? (
         <>
-          <TextInput value={cName} onChangeText={setCName} placeholder={t('음식 이름')} placeholderTextColor={colors.placeholder}
+          <TextInput {...chain(0)} value={cName} onChangeText={setCName} placeholder={t('음식 이름')} placeholderTextColor={colors.placeholder}
             style={s.field} maxLength={30} />
           <View style={s.customRow}>
-            <TextInput value={cKcal} onChangeText={(v) => setCKcal(v.replace(/[^0-9]/g, '').slice(0, 4))} placeholder="kcal"
+            <TextInput {...chain(1)} value={cKcal} onChangeText={(v) => setCKcal(v.replace(/[^0-9]/g, '').slice(0, 4))} placeholder="kcal"
               placeholderTextColor={colors.placeholder} keyboardType="number-pad" style={[s.field, s.customIn]} />
-            <TextInput value={cP} onChangeText={(v) => setCP(v.replace(/[^0-9]/g, '').slice(0, 3))} placeholder={t('단백질 g')}
+            <TextInput {...chain(2, true)} value={cP} onChangeText={(v) => setCP(v.replace(/[^0-9]/g, '').slice(0, 3))} placeholder={t('단백질 g')}
               placeholderTextColor={colors.placeholder} keyboardType="number-pad" style={[s.field, s.customIn]} />
             <PressableScale haptic={false} onPress={addCustom} style={[s.addBtn, { minHeight: 46 }]} accessibilityRole="button">
               <Text style={s.addBtnTxt}>담기</Text>

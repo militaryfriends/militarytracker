@@ -13,6 +13,7 @@
     "expo-audio": "~58.0.11",
     "expo-build-properties": "~58.0.12",
     "expo-camera": "~58.0.14",
+    "expo-clipboard": "~58.0.4",
     "expo-constants": "~58.0.15",
     "expo-crypto": "~58.0.9",
     "expo-dev-client": "~58.0.18",
@@ -24,14 +25,18 @@
     "expo-linking": "~58.0.16",
     "expo-local-authentication": "~58.0.3",
     "expo-notifications": "~58.1.8",
+    "expo-observe": "~58.1.2",
     "expo-router": "~58.0.30",
     "expo-secure-store": "~58.0.3",
+    "expo-sensors": "~58.0.5",
+    "expo-speech": "~58.0.4",
     "expo-splash-screen": "~58.0.13",
     "expo-status-bar": "~58.0.4",
     "expo-store-review": "~58.0.3",
     "expo-system-ui": "~58.0.7",
     "expo-updates": "~58.0.21",
     "expo-video": "~58.0.13",
+    "expo-web-browser": "~58.0.7",
     "firebase": "^11.0.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
@@ -82,6 +87,11 @@
     "secrets:push": "node scripts/bw-sync.mjs push",
     "secrets:pull": "node scripts/bw-sync.mjs pull",
     "i18n:check": "node scripts/i18n-check.mjs"
+  },
+  "expo": {
+    "install": {
+      "exclude": ["expo-observe"]
+    }
   },
   "private": true
 }

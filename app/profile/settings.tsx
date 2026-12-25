@@ -287,7 +287,7 @@ export default function SettingsScreen() {
         <PressableScale scaleTo={PRESS_SCALE.card} style={[s.subRow, { marginTop: 12 }]} onPress={() => router.push('/profile/coach-memory')} accessibilityRole="button">
           <View style={{ flex: 1 }}>
             <Text style={s.subTitle}>코치가 기억하는 것</Text>
-            <Text style={s.subSub}>코치 대화에서 말한 아픈 곳 · 운동 시간 등 — 보고 지울 수 있어요</Text>
+            <Text style={s.subSub}>대화에서 말한 아픈 곳 · 운동 시간을 보고 지울 수 있어요</Text>
           </View>
           <Text style={s.subChev}>›</Text>
         </PressableScale>
@@ -423,7 +423,9 @@ function HealthRow() {
   useThemeMode();
   const router = useRouter();
   const uid = useAuthStore((st) => st.user?.uid);
-  const on = useHealthStore((st) => !!uid && st.on && st.uid === uid);
+  const linked = useHealthStore((st) => !!uid && st.on && st.uid === uid);
+  const allowed = useEntitlement().can('health_sync');
+  const on = linked && allowed;
   if (!healthKind) return null;
   const name = healthKind === 'apple' ? 'Apple 건강' : 'Health Connect'; // i18n-skip
   return (

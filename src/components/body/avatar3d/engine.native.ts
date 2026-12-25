@@ -17,6 +17,7 @@ import { MODEL_SEXES, morphFor, type Shape } from './morph';
 import { buildStage, makeDriver, prepareModel, styleRenderer, texSetup, toFloat32, type Loaded, type THREE } from './stage';
 import { ensureTextDecoder } from './textDecoder';
 import { t as tx } from '../../../i18n';
+import { reportProblem } from '../../../services/observe';
 
 const MODEL_SRC: Partial<Record<Sex, number>> = {
   male: require('../../../../assets/avatar/avatar_m_native.glb'),
@@ -97,7 +98,10 @@ if (Platform.OS === 'android' && !__DEV__ && nativeConst().executionEnvironment 
 export const native3D = (sex: Sex) => !broken && MODEL_SEXES.includes(sex) && !!MODEL_SRC[sex];
 export function markBroken(e?: unknown) {
   if (!broken && __DEV__) console.warn('[avatar3d] 3D 를 끄고 자리 표시로 그립니다', e);
-  if (!broken) brokenWhy = e instanceof Error ? e.message : e == null ? 'unknown' : String(e);
+  if (!broken) {
+    brokenWhy = e instanceof Error ? e.message : e == null ? 'unknown' : String(e);
+    reportProblem(e ?? 'unknown', 'avatar3d'); // 한 번 켤 때 한 번만 — 그 뒤로는 3D 를 부르지 않는다
+  }
   broken = true;
 }
 /** 3D 를 끈 이유(처음 실패한 오류 메시지) — 없으면 null. MY 탭 아래에 작게 보여 준다(기기 진단용) */

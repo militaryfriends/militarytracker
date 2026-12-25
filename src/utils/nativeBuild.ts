@@ -7,6 +7,7 @@
  * 새 네이티브 모듈을 쓰는 화면은 `nativeRev() >= N` 일 때만 연다(옛 빌드가 코드 푸시를 받아도 안 깨지게).
  * 카메라(expo-camera, 12/24 — 바코드 · 영양표시)는 번호를 올리지 않고 `hasNativeCamera()` 로 모듈이 실제로 있는지 본다:
  *   5 는 이미 소셜 로그인 빌드 번호라, 카메라 빌드에 5 를 주면 소셜 버튼이 모듈 없이 켜진다.
+ * 번호 없이 '이 빌드에 이게 들었나'만 적는 표가 따로 있다 — app.json `extra.nativeParts`(아래 hasNativePart, 12/25).
  * 웹은 0.
  */
 import { Platform } from 'react-native';
@@ -51,3 +52,57 @@ export function hasNativeCamera(): boolean {
   return camera;
 }
 
+let observe: boolean | null = null;
+/**
+ * 이 빌드에 오류 기록 부품(expo-observe)이 들어 있는가 — 12/25 뒤에 만든 빌드부터. 카메라와 같은 방식이다(번호를 올리지 않는다).
+ * 부품은 둘이 한 벌이다. 하나라도 없는 빌드에서 부르면 앱이 죽는다.
+ */
+export function hasNativeObserve(): boolean {
+  if (observe !== null) return observe;
+  observe = false;
+  if (Platform.OS === 'web') return observe;
+  try {
+    observe = !!requireOptionalNativeModule('ExpoObserve') && !!requireOptionalNativeModule('ExpoAppMetrics');
+  } catch {
+    observe = false;
+  }
+  return observe;
+}
+
+
+/** app.json `extra.nativeParts` 에 적는 이름 — 그 빌드에 든 파일 · 권한 */
+export type NativePart =
+  /** 휴식 끝 알림 전용 소리(assets/sounds/rest_end.wav)와 알림 아이콘 — 12/25 뒤에 만든 빌드 */
+  | 'restSound'
+  /** 아이폰 잠금 화면 · 다이내믹 아일랜드의 '운동 중' 표시(위젯 확장이 든 빌드) */
+  | 'liveActivity'
+  /** 아이폰 '시간에 민감한 알림' 권한 — 집중 모드 · 알림 요약 중에도 휴식 끝 알림이 바로 뜬다 */
+  | 'timeSensitive'
+  /** 건강 앱의 운동 · 거리 읽기 권한(워치 운동) — 12/25 뒤에 만든 빌드. 안드로이드는 선언 안 된 권한을 물으면 실패한다 */
+  | 'healthWorkouts'
+  /** 구글 로그인이 돌아올 주소(아이폰 Info.plist 의 URL 스킴)가 든 빌드 — 12/25 뒤에 만든 빌드. 버튼은 src/config/social.ts 값이 채워져야 보인다 */
+  | 'googleSignIn'
+  /** 애플 로그인 권한(Sign in with Apple)이 든 빌드 — 애플 계정으로 서명을 새로 만든 빌드에만 */
+  | 'appleSignIn'
+  /** 앱 안 브라우저 창(expo-web-browser) — 카카오 · 네이버 로그인처럼 웹 창으로 다녀오는 일을 나중에 코드 푸시로 붙일 때 쓴다. 지금 쓰는 화면은 없다 */
+  | 'webBrowser';
+let parts: Record<string, unknown> | null = null;
+/**
+ * 이 빌드에 그 파일 · 권한이 들었는가. 코드 푸시를 받아도 그 빌드의 값 그대로다(nativeRev 와 같은 자리에서 읽는다).
+ * 소리 파일이 없는 빌드에서 그 소리로 알림 채널을 만들면 안드로이드에서 소리 없는 채널이 된다 — 쓰는 쪽은 이 값이 참일 때만.
+ */
+export function hasNativePart(name: NativePart): boolean {
+  if (parts === null) {
+    parts = {};
+    if (Platform.OS !== 'web') {
+      try {
+        const raw = (requireOptionalNativeModule('ExponentConstants') as { manifest?: unknown } | null)?.manifest;
+        const cfg = (typeof raw === 'string' ? JSON.parse(raw) : raw) as { extra?: { nativeParts?: Record<string, unknown> } } | null;
+        parts = cfg?.extra?.nativeParts ?? {};
+      } catch {
+        parts = {};
+      }
+    }
+  }
+  return parts[name] === true;
+}

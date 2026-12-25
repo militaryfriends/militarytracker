@@ -44,13 +44,16 @@
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
-        "android.permission.SYSTEM_ALERT_WINDOW"
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.ACTIVITY_RECOGNITION"
       ],
       "permissions": [
         "android.permission.health.READ_WEIGHT",
         "android.permission.health.READ_STEPS",
         "android.permission.health.READ_ACTIVE_CALORIES_BURNED",
         "android.permission.health.READ_HEART_RATE",
+        "android.permission.health.READ_EXERCISE",
+        "android.permission.health.READ_DISTANCE",
         "android.permission.health.WRITE_EXERCISE",
         "android.permission.SCHEDULE_EXACT_ALARM"
       ]
@@ -72,7 +75,12 @@
         }
       ],
       "expo-font",
-      "expo-status-bar",
+      [
+        "expo-status-bar",
+        {
+          "style": "light"
+        }
+      ],
       "expo-video",
       [
         "expo-audio",
@@ -93,7 +101,23 @@
       [
         "expo-notifications",
         {
-          "color": "#09090A"
+          "color": "#09090A",
+          "icon": "./assets/notification-icon.png",
+          "sounds": [
+            "./assets/sounds/rest_end.wav"
+          ]
+        }
+      ],
+      [
+        "expo-sensors",
+        {
+          "motionPermission": false
+        }
+      ],
+      [
+        "expo-observe",
+        {
+          "consent": "not-granted"
         }
       ],
       [
@@ -123,13 +147,19 @@
       [
         "@kingstinct/react-native-healthkit",
         {
-          "NSHealthShareUsageDescription": "체중 · 걸음 수 · 활동 칼로리 · 운동 중 심박을 건강 앱에서 가져와 내 몸 변화와 운동 기록에 보여 줍니다. 광고에 쓰지 않습니다.",
+          "NSHealthShareUsageDescription": "체중 · 걸음 수 · 활동 칼로리 · 심박과 워치로 기록한 운동을 건강 앱에서 가져와 내 몸 변화와 운동 기록에 보여 줍니다. 광고에 쓰지 않습니다.",
           "NSHealthUpdateUsageDescription": "끝낸 운동을 건강 앱에 기록해 Apple Watch · 피트니스 앱에서도 볼 수 있게 합니다.",
           "background": false
         }
       ],
       "./plugins/withHealthRationale",
       "react-native-health-connect",
+      [
+        "@react-native-google-signin/google-signin",
+        {
+          "iosUrlScheme": "com.googleusercontent.apps.958822539189-hjurv42hnolqdco47hjjm4bttg13jcfv"
+        }
+      ],
       "./plugins/withoutAppleSignIn",
       "./plugins/withOptionalCamera"
     ],
@@ -138,6 +168,12 @@
     },
     "extra": {
       "nativeRev": 4,
+      "nativeParts": {
+        "restSound": true,
+        "healthWorkouts": true,
+        "webBrowser": true,
+        "googleSignIn": true
+      },
       "router": {},
       "eas": {
         "projectId": "cfaeff49-5bc0-49a6-9a8b-34f6d040b3f4"

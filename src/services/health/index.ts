@@ -3,6 +3,7 @@
  * 스마트워치 · 체중계는 각자 이 두 곳에 기록을 쌓는다 → 이 연동 하나로 Apple Watch · 갤럭시 워치 · 가민 · 핏빗 · 스마트 체중계를 함께 받는다.
  *
  *  가져오기  체중(→ weights, src 'health') · 오늘 걸음 · 활동 칼로리(화면 표시만, 저장 안 함) · 운동 중 심박(완료 화면 표시만)
+ *            워치 · 다른 앱의 운동(최근 14일, 화면 표시만 — 12/25 빌드부터)
  *  보내기    끝낸 운동(근력 · 유산소) 한 번 — 워치 · 피트니스 앱의 활동 기록에 잡힌다
  *
  * 설정은 기기에만(AsyncStorage 'mt-health') — 연결한 계정(uid)이 다르면 꺼진 것으로 본다(한 기기 두 계정).
@@ -19,9 +20,13 @@ import { mergeByCreatedAt, stableDocId } from '../../utils/merge';
 import { CARDIO_DAY_IDX, cardioById } from '../../data/cardio';
 import type { WeightRecord, WorkoutLog } from '../../types';
 import { impl } from './impl';
-import type { HealthAvail, HealthDays, HealthHeart, HealthProfile, HealthToday, WorkoutKind } from './types';
+import { useAuthStore } from '../../stores/authStore';
+import { isProSub, normalizeSub } from '../../utils/subscription';
+import { hasNativePart } from '../../utils/nativeBuild';
+import { tidyWorkouts } from '../../utils/watchWorkouts';
+import type { ExternalWorkout, HealthAvail, HealthDays, HealthHeart, HealthProfile, HealthToday, WorkoutKind } from './types';
 
-export type { HealthAvail, HealthDays, HealthHeart, HealthProfile, HealthToday } from './types';
+export type { ExternalWorkout, HealthAvail, HealthDays, HealthHeart, HealthProfile, HealthToday } from './types';
 
 const KEY = 'mt-health';
 /** 처음 연결하면 지난 30일 체중을 가져온다 */
@@ -82,10 +87,19 @@ export const healthKind = impl.kind;
 export const healthAvailable = (): Promise<HealthAvail> => impl.available();
 export const openHealthSettings = (): boolean => impl.openSettings();
 
-/** 지금 계정으로 켜져 있는지 */
+/**
+ * 연동은 프리미엄부터(12/25 대표 '연동은 프리미엄부터 가자') — 화면은 useEntitlement().can('health_sync') 로 같은 판정을 한다.
+ * 구독이 끝나면 읽고 쓰기만 멈춘다. 연결 설정은 남아서 다시 구독하면 그대로 이어진다.
+ */
+export function healthAllowed(): boolean {
+  const u = useAuthStore.getState().user;
+  return u?.role === 'admin' || isProSub(normalizeSub(u?.sub));
+}
+
+/** 지금 계정으로 켜져 있는지(구독이 없으면 꺼진 것으로 본다) */
 export function healthOn(uid: string | null | undefined): boolean {
   const s = useHealthStore.getState();
-  return !!impl.kind && !!uid && s.on && s.uid === uid;
+  return !!impl.kind && !!uid && s.on && s.uid === uid && healthAllowed();
 }
 
 /**
@@ -201,6 +215,22 @@ export async function healthDays(uid: string | null | undefined): Promise<Health
     return d.stepsAvg == null && d.sleepMin == null ? null : d;
   } catch {
     return null;
+  }
+}
+
+/** 이 빌드에 운동 읽기 권한이 들었는지 — 아니면 워치 운동 구역을 보이지 않는다 */
+export const canReadWorkouts = (): boolean => !!impl.kind && hasNativePart('healthWorkouts');
+/** 워치 운동을 며칠 전까지 읽을지 */
+const WATCH_DAYS = 14;
+
+/** 워치 · 다른 앱의 최근 운동(최신순, 최대 10개) — 화면 표시만(저장 · AI 전송 안 함). 못 읽으면 빈 목록 */
+export async function healthWorkouts(uid: string | null | undefined): Promise<ExternalWorkout[]> {
+  if (!healthOn(uid) || !canReadWorkouts()) return [];
+  try {
+    const now = new Date();
+    return tidyWorkouts(await impl.workouts(new Date(now.getTime() - WATCH_DAYS * 86_400_000), now));
+  } catch {
+    return [];
   }
 }
 
