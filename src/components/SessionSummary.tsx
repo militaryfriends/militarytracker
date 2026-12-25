@@ -253,7 +253,7 @@ const s = themed(() => StyleSheet.create({
   statRow: { flexDirection: 'row', gap: 8, marginTop: 22 },
   stat: {
     flex: 1, backgroundColor: colors.panel2, borderRadius: 16, paddingVertical: 16, paddingHorizontal: 14,
-    borderWidth: 1, borderColor: colors.line2,
+    borderWidth: 1, borderColor: colors.tileLine,
   },
   statVal: { fontFamily: FONT.num, fontSize: 34, lineHeight: 36, color: colors.ink },
   statPart: { fontSize: 15, lineHeight: 18, fontWeight: '600', color: colors.mid },

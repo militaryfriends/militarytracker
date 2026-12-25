@@ -244,8 +244,8 @@ const s = themed(() => StyleSheet.create({
   desc: { fontSize: 13, color: colors.muted, lineHeight: 21, marginTop: 8 },
   statRow: { flexDirection: 'row', gap: 8, marginTop: 16, marginBottom: 4 },
   stat: {
-    flex: 1, backgroundColor: colors.panel, borderRadius: 14, padding: 14,
-    borderWidth: 1, borderColor: colors.line,
+    flex: 1, backgroundColor: colors.panel2, borderRadius: 14, padding: 14,
+    borderWidth: 1, borderColor: colors.tileLine,
   },
   statVal: { fontSize: 16, fontWeight: '800', color: colors.ink },
   statLabel: { fontSize: 10, color: colors.muted, marginTop: 4 },

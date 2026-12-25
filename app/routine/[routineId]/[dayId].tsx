@@ -11,7 +11,7 @@ import { routineById, routineDay, routineExercises } from '../../../src/data/rou
 import { EQUIP_LABEL, LEVEL_LABEL, PART_LABEL } from '../../../src/data/exercises';
 import { useAppStore, useRestPrefs } from '../../../src/stores/appStore';
 import { showAlert } from '../../../src/utils/alert';
-import { PressableScale, PRESS_SCALE } from '../../../src/ui';
+import { FONT, PressableScale, PRESS_SCALE } from '../../../src/ui';
 import { t } from '../../../src/i18n';
 
 export default function RoutineDayScreen() {
@@ -115,9 +115,13 @@ export default function RoutineDayScreen() {
 
 function Stat({ value, label }: { value: string; label: string }) {
   useThemeMode();
+  // '40분' 의 '분' 처럼 값에 붙어 온 단위는 떼어 작게 쓴다(종목 상세의 수치 칸과 같게)
+  const m = /^([0-9][0-9\s.,\-–~×]*)(\D.*)?$/.exec(value);
+  const main = m ? m[1] : value;
+  const tail = m?.[2] ?? '';
   return (
     <View style={s.stat}>
-      <Text style={s.statVal}>{value}</Text>
+      <Text style={s.statVal} numberOfLines={1}>{main}{tail ? <Text style={s.statUnit}>{tail}</Text> : null}</Text>
       <Text style={s.statLabel}>{label}</Text>
     </View>
   );
@@ -128,10 +132,11 @@ const s = themed(() => StyleSheet.create({
   desc: { fontSize: 13, color: colors.muted, lineHeight: 21, marginTop: 8 },
   statRow: { flexDirection: 'row', gap: 8, marginTop: 16, marginBottom: 14 },
   stat: {
-    flex: 1, backgroundColor: colors.panel, borderRadius: 14, padding: 14,
-    borderWidth: 1, borderColor: colors.line,
+    flex: 1, backgroundColor: colors.panel2, borderRadius: 14, padding: 14,
+    borderWidth: 1, borderColor: colors.tileLine,
   },
-  statVal: { fontSize: 18, fontWeight: '800', color: colors.ink },
+  statVal: { fontFamily: FONT.num, fontSize: 24, lineHeight: 26, color: colors.ink, fontVariant: ['tabular-nums'] },
+  statUnit: { fontSize: 11, fontWeight: '600', color: colors.mid },
   statLabel: { fontSize: 10, color: colors.muted, marginTop: 4 },
 
   go: { gap: 8, marginBottom: 14 },
