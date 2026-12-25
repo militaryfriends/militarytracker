@@ -6,61 +6,42 @@
  * 자료: 국방부 공개 식단(opendata.mnd.go.kr, 열쇠 없음). 부대마다 이용 조건이 다르다 — '제한 없음 · 자유이용(제0유형)' 부대만 넣었다(MESS_UNITS).
  *  '출처표시 · 변경금지(제3유형)' 부대는 이름을 다듬고 성분을 붙이는 것이 '변경'일 수 있어 넣지 않는다. 조건은 공공데이터포털에서 12/23 에 확인.
  * 값: 메뉴별 열량은 식단표에 적힌 그대로. 단백질 · 탄수화물 · 지방 · 나트륨 …은 식단표에 없어, 같은 이름 음식(foodDb)의 열량 대비 비율로 추정한다(xe).
- * 받는 법: 물어볼 때 받아 하루 동안 Firestore messMenu/{부대} 에 둔다. 못 받으면 전에 받아 둔 것을 준다.
+ * 받는 법: 국방부 사이트는 구글 클라우드에서 오는 접속에 답하지 않는다(12/25 운영에서 확인 — 10초 뒤 끊김, 맥에서는 0.3초).
+ *  그래서 서버는 사이트를 부르지 않고, 국내 PC 에서 `npm run mess:update` 로 받아 둔 functions/data/mess.json 을 읽는다. 한 달에 한 번 새로 받아 함수를 다시 낸다.
+ *  배포 없이 급히 바꿀 때는 Firestore messMenu/{부대} { at, json } — 둘 중 새로 받은 쪽(at)을 쓴다.
+ *  오늘 이후 식단이 없는 부대는 목록에서 뺀다. 모두 없으면 앱에 칸이 나오지 않는다.
  * 누가 어느 부대를 골랐는지는 저장하지도, 로그에 적지도 않는다.
  */
 import { onCall, CallableRequest, HttpsError } from 'firebase-functions/v2/https';
-import * as logger from 'firebase-functions/logger';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { db, requireAuth } from './entitlement';
-import { COLS, DAY, MESS_UNITS, messItem, parseMess, type MessDays, type MessItem, type MessSlot } from './messPure';
+import { COLS, DAY, MESS_UNITS, lastDay, messItem, newerMess, type MessItem, type MessSaved, type MessSlot } from './messPure';
 
-const opts = { region: 'asia-northeast3', maxInstances: 5, timeoutSeconds: 40, memory: '512MiB' as const };
+const opts = { region: 'asia-northeast3', maxInstances: 5, timeoutSeconds: 20, memory: '512MiB' as const };
 
 const ymd = (ms: number) => new Date(ms + 9 * 3600_000).toISOString().slice(0, 10);
-const BASE = 'https://opendata.mnd.go.kr/openinf';
-const UA = { 'User-Agent': 'Mozilla/5.0 (compatible; MilitaryTracker)' };
 
-/** 공개 시트의 화면을 열어 숨은 칸을 읽고, 화면의 JSON 버튼과 같은 주소로 받는다 */
-async function fetchUnit(id: string): Promise<unknown> {
-  const page = `${BASE}/sheetview2.jsp?infId=${id}`;
-  const html = await (await fetch(page, { headers: UA, signal: AbortSignal.timeout(10_000) })).text();
-  const form = new URLSearchParams();
-  for (const m of html.matchAll(/<input[^>]*type="hidden"[^>]*name="([^"]+)"[^>]*value="([^"]*)"/g)) {
-    if (!form.has(m[1])) form.set(m[1], m[2].replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'));
-  }
-  if (form.get('infId') !== id) throw new Error('form');
-  const res = await fetch(`${BASE}/opencom/down2json.jsp`, { method: 'POST', body: form, headers: { ...UA, Referer: page }, signal: AbortSignal.timeout(20_000) });
-  if (!res.ok) throw new Error(`http ${res.status}`);
-  return JSON.parse(await res.text());
-}
+/** 배포에 같이 들어 있는 식단 — 만드는 곳 scripts/mess-fetch.cjs */
+let bundled: Record<string, MessSaved> | null = null;
+const bundle = (): Record<string, MessSaved> => (bundled ??= JSON.parse(readFileSync(join(__dirname, '..', 'data', 'mess.json'), 'utf8')) as Record<string, MessSaved>);
 
-const FRESH_MS = 24 * 3600_000;
-/** 못 받았으면 이만큼은 다시 시도하지 않는다 — 사이트가 멈췄을 때 부를 때마다 기다리지 않게 */
-const RETRY_MS = 15 * 60_000;
-interface Saved { at: number; tried?: number; days: MessDays }
-const mem = new Map<string, Saved>();
+/** Firestore 에 더 새로 넣어 둔 것이 있는지는 한 시간에 한 번만 본다 */
+const LOOK_MS = 3600_000;
+let looked: { at: number; units: Record<string, MessSaved> } | null = null;
 
-async function unitDays(id: string): Promise<Saved | null> {
+async function allUnits(): Promise<Record<string, MessSaved>> {
   const now = Date.now();
-  let cur = mem.get(id) ?? null;
-  const ref = db.collection('messMenu').doc(id);
-  if (!cur || now - cur.at > FRESH_MS) {
-    const d = (await ref.get()).data() as { at?: number; tried?: number; json?: string } | undefined;
-    if (d?.json && (!cur || (d.at ?? 0) > cur.at)) cur = { at: d.at ?? 0, tried: d.tried, days: JSON.parse(d.json) as MessDays };
+  if (looked && now - looked.at < LOOK_MS) return looked.units;
+  const base = bundle();
+  const snaps = await db.getAll(...MESS_UNITS.map(([id]) => db.collection('messMenu').doc(id)));
+  const units: Record<string, MessSaved> = {};
+  for (const s of snaps) {
+    const best = newerMess(base[s.id], s.data());
+    if (best) units[s.id] = best;
   }
-  if (cur && now - cur.at <= FRESH_MS) { mem.set(id, cur); return cur; }
-  if (cur?.tried && now - cur.tried < RETRY_MS) return cur;
-  try {
-    const days = parseMess(await fetchUnit(id), ymd(now - 8 * 86400_000), ymd(now + 40 * 86400_000));
-    if (!Object.keys(days).length && cur && Object.keys(cur.days).length) throw new Error('empty');
-    cur = { at: now, days };
-    mem.set(id, cur);
-    await ref.set({ at: now, json: JSON.stringify(days) });
-  } catch (e) {
-    logger.warn('mess fetch', { unit: id, err: String((e as Error)?.message ?? e).slice(0, 80) });
-    if (cur) { cur = { ...cur, tried: now }; mem.set(id, cur); }
-  }
-  return cur;
+  looked = { at: now, units };
+  return units;
 }
 
 export interface MessAnswer {
@@ -76,15 +57,16 @@ export const messMenu = onCall(opts, async (req: CallableRequest<{ unit?: string
   requireAuth(req);
   const cfg = (await db.collection('serverConfig').doc('mess').get()).data();
   if (cfg?.enabled !== true) return { enabled: false };
+  const all = await allUnits();
+  const today = ymd(Date.now());
+  const units = MESS_UNITS.filter(([id]) => lastDay(all[id]) >= today);
   const unit = String(req.data?.unit ?? '');
-  if (!unit) return { enabled: true, units: MESS_UNITS };
+  if (!unit) return { enabled: true, units };
   if (!MESS_UNITS.some(([id]) => id === unit)) throw new HttpsError('invalid-argument', '공개된 부대가 아닙니다.');
-  const date = DAY.exec(String(req.data?.date ?? ''))?.[1] ?? ymd(Date.now());
-  const saved = await unitDays(unit);
-  if (!saved) throw new HttpsError('unavailable', '식단을 받지 못했습니다.');
-  const src = saved.days[date] ?? {};
+  const date = DAY.exec(String(req.data?.date ?? ''))?.[1] ?? today;
+  const src = all[unit]?.days[date] ?? {};
   const day: MessAnswer['day'] = {};
   for (const [slot] of COLS) if (src[slot]?.length) day[slot] = src[slot]!.map(messItem);
-  const all = Object.keys(saved.days).sort();
-  return { enabled: true, units: MESS_UNITS, day, ...(all.length ? { until: all[all.length - 1] } : {}) };
+  const until = lastDay(all[unit]);
+  return { enabled: true, units, day, ...(until ? { until } : {}) };
 });
