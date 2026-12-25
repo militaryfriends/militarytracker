@@ -319,7 +319,7 @@ const s = themed(() => StyleSheet.create({
   barTick: { position: 'absolute', top: 0, bottom: 0, width: 2, marginLeft: -1, backgroundColor: colors.mid },
   barTxt: { fontSize: 11.5, color: colors.muted, marginTop: 5, fontWeight: '600' },
   barDone: { color: colors.redText, fontWeight: '800' },
-  barFill: { height: 6, borderRadius: 3, backgroundColor: colors.ink },
+  barFill: { height: 8, borderRadius: 4, backgroundColor: colors.ink },
   btnRow: { flexDirection: 'row', gap: 8, marginTop: 14 },
   kgLine: { fontSize: 13.5, color: colors.ink, fontWeight: '700', marginTop: 8 },
   nudge: {
