@@ -328,3 +328,10 @@ test('좁은 폰: 몸 배지는 머리를 안 가리고, 운동 끝 숫자는 �
   assert.doesNotMatch(read('app/tabs/my.tsx'), /barsRow: \{[^}]*height:/);
   assert.match(read('src/components/body/NextBody.tsx'), /width < 290 \? line\.replace\(' · ', '\\n'\) : line/);
 });
+
+test('둘러보기: 말풍선은 그 단계에서 고른 것일 때만 그린다 — 단계가 바뀔 때 앞 말풍선이 맨 위에 비치지 않게', () => {
+  const tour = read('src/components/AppTour.tsx');
+  assert.match(tour, /const view = seen && seen\.i === at\.i \? seen\.v : null;/);
+  assert.match(tour, /setSeen\(\{ i: at\.i, v \}\)/);
+  assert.doesNotMatch(tour, /setView\(/);
+});
