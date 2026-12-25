@@ -55,7 +55,7 @@ type Row = CoachMessage & { pending?: boolean };
 
 const WELCOME: CoachMessage = {
   role: 'assistant',
-  content: '안녕하세요, AI 코치입니다.\n"지금 뭐 먹어야 해?"처럼 물어보면 한 끼를 g 단위로 짜 드립니다. 루틴 조정 · 대체 운동도 물어보세요.',
+  content: '안녕하세요, AI 코치예요.\n내 운동 · 체중 기록을 읽고 밀리터리프렌즈의 운동 기준으로 답해요. "지금 뭐 먹어야 해?"처럼 물어보세요.',
 };
 
 /** 머리말 글자 버튼(활용법 · 말투 · 기억 · 지우기) — 높이 18dp 글자라 위아래로 넓힌다. 옆은 간격(16)의 반까지만: 겹치면 '기억'을 누르다 '지우기'가 눌린다 */
@@ -319,7 +319,7 @@ export default function CoachScreen() {
         return;
       }
       if (e instanceof AiConsentDeclined) {
-        addChat({ role: 'assistant', notice: true, content: 'AI 코치는 질문과 기록 요약을 외부 AI 서비스(Anthropic)로 보내야 답할 수 있어요. 다시 보내면 동의 안내가 나옵니다.' });
+        addChat({ role: 'assistant', notice: true, content: '동의해야 코치가 답할 수 있어요. 다시 보내면 동의 안내가 나와요.' });
         return;
       }
       // 실패 말풍선을 대화에 남기지 않는다 — 질문은 그대로 두고 그 아래 '다시 보내기' 줄(답이 없는 마지막 질문이면 늘 보인다)
