@@ -39,6 +39,25 @@ ok('메모: 지우면서 같은 말을 다시 적으면 그대로', () => {
   const r0 = mem.mergeNotes(notes, notes, [], [0], '2026-12-14');
   assert.deepStrictEqual(r0.notes.map((x) => x.t), ['평일은 점심시간 40분만 운동 가능'], '0부터 센 번호');
 });
+ok('메모: 값만 바뀐 말은 다른 사실이다(12/25) — 횟수 · 장소 · 시간대 · 요일 · 알레르기 음식', () => {
+  const day = '2026-12-25';
+  const known = '환경: 집(덤벨) · 주 4회 · 운동 가능 · 헬스장에서 주 4회 운동 가능';
+  for (const [a, b] of [
+    ['집에서 주 2회 운동 가능', '헬스장에서 주 4회 운동 가능'], ['주 3회 운동 가능', '주 5회 운동 가능'], ['일주일에 세 번 운동 가능', '일주일에 다섯 번 운동 가능'],
+    ['평일은 저녁 9시 이후만 운동 가능', '평일은 저녁 7시 이후만 운동 가능'], ['평일 저녁만 운동 가능', '평일 아침만 운동 가능'], ['집에서 운동함', '헬스장에서 운동함'],
+    ['새우 알레르기가 있음', '땅콩 알레르기가 있음'], ['Can train 3 days a week', 'Can train 5 days a week'], ['週3回トレーニングできる', '週5回トレーニングできる'], ['每周能练3次', '每周能练5次'],
+  ]) {
+    const n = [{ t: a, at: '2026-12-01' }];
+    // 지우고 새로 적기 → 바뀐다. 앱이 이미 아는 글과 겹쳐도 옛 줄만 없어지고 끝나지 않는다
+    for (const k of ['', known]) assert.deepStrictEqual(mem.mergeNotes(n, n, [b], [1], day, k, n)?.notes.map((x) => x.t), [b], `${a} → ${b}`);
+    // 새로 적기만 하면 둘 다 남는다(모델이 날짜를 보고 고른다) — 새 말이 사라지지 않는다
+    assert.deepStrictEqual(mem.mergeNotes(n, n, [b], [], day, '', n)?.notes.map((x) => x.t), [a, b], `${a} + ${b}`);
+  }
+  for (const [a, b] of [['집에서 주 2회 운동 가능', '주 2회 집에서 운동 가능'], ['주 2회 운동 가능', '일주일에 두 번 운동 가능'], ['왼쪽 어깨가 아픔', '왼쪽 어깨 아픔'], ['땅콩 알레르기가 있음', '땅콩에 알레르기 있음']]) {
+    const n = [{ t: a, at: '2026-12-01' }];
+    assert.strictEqual(mem.mergeNotes(n, n, [b], [], day, '', n), null, `같은 말 ${a} = ${b}`);
+  }
+});
 ok('메모: 최대 개수', () => {
   const notes = Array.from({ length: mem.MEMORY_MAX }, (_, i) => ({ t: `사실 번호 ${i}`, at: '2026-12-01' }));
   const r = mem.mergeNotes(notes, mem.shownNotes(notes), ['새로운 사실 하나'], [], '2026-12-14');
@@ -125,5 +144,68 @@ ok('메모의 못 먹는 음식 → 식단 카드에서 거름', () => {
   assert.strictEqual(memoryFoods('1. (x) 우유 좋아함'), '');
   const re = allergyFilter('환경: 헬스장, 알레르기 · 못 먹는 음식 없음', '1. (x) 우유를 마시면 배가 아픔');
   assert.ok(re.test('프로틴 쉐이크') && re.test('그릭요거트') && !re.test('두부'));
+});
+ok('메모: 회원이 한 말만 남긴다 — 오늘 하루 일 · AI 가 붙인 날짜는 버린다(12/25 실제 AI 점검)', () => {
+  const keep = (q, m) => mem.saidNotes([m], q);
+  assert.deepStrictEqual(keep('저 점심은 도시락 싸서 먹어요', '점심은 도시락을 싸서 먹음'), ['점심은 도시락을 싸서 먹음']);
+  assert.deepStrictEqual(keep('새우 알레르기 있어요', '새우 알레르기가 있음'), ['새우 알레르기가 있음']);
+  assert.deepStrictEqual(keep('My right knee hurts when I squat', 'Right knee hurts when squatting'), ['Right knee hurts when squatting']);
+  assert.deepStrictEqual(keep('오늘 회식인 거 기억해 줘', '오늘 회식이 있음'), ['오늘 회식이 있음'], '기억해 달라고 하면 하루 일도');
+  assert.deepStrictEqual(keep('어제 3시간밖에 못 잤어요', '수면이 부족한 날이 있음'), [], '하루 일');
+  assert.ok(!/12-22/.test(keep('고관절이 뻐근해요', '고관절이 뻐근함(2026-12-22 이후)').join()), '지어낸 날짜');
+  assert.ok(/16세/.test(keep('16세이고 여름 전에 체지방을 줄이고 싶다는 걸 기억해 주세요', '여름 전에 체지방을 줄이고 싶음 (회원 나이 16세)').join()), '회원이 말한 나이는 남는다');
+});
+ok('메모: 지우라고 한 적 없으면 AI 가 번호를 내도 지우지 않는다(12/25 실제로 세 줄이 사라졌다)', () => {
+  const N = ['집에서 주 3회 운동 가능', '점심은 도시락을 싸서 먹음', '우유를 마시면 배가 아픔', '오른쪽 무릎이 아프다고 함', '새우 알레르기가 있음'].map((t) => ({ t, at: '2026-12-01' }));
+  const all = [1, 2, 3, 4, 5];
+  const f = (q, ids, remember = []) => mem.sureForget(ids, N, q, remember);
+  for (const q of ['운동 40분 전에 뭐 먹어요?', '오늘 운동 안 가도 된다고 말해줘', '이제 뭐 먹어요?', '이제 운동 뭐 해요?', '새우 먹어도 돼요?', '다이어트 그만하고 싶어요']) assert.deepStrictEqual(f(q, all), [], q);
+  assert.deepStrictEqual(f('무릎 다 나았어요', [4, 1]), [4]);
+  assert.deepStrictEqual(f('이제 우유 마셔도 괜찮아요', [3]), [3]);
+  assert.deepStrictEqual(f('이제 헬스장 등록했어요', [1], ['헬스장 등록함']), [1]);
+  assert.deepStrictEqual(f('내 메모에서 새우 빼줘', [5]), [5]);
+  assert.deepStrictEqual(f('기억한 거 다 지워 줘', all), all);
+});
+ok('메모: 알레르기 · 수술 줄은 AI 가 번호를 잘못 내도 지워지지 않는다', () => {
+  const N = ['땅콩 알레르기가 있음', '평일은 저녁 9시 이후만 운동 가능', '집에서 주 2회 운동 가능', '작년에 무릎 수술을 받음'].map((t) => ({ t, at: '2026-12-01' }));
+  for (const [q, ids, remember, want] of [
+    ['이제 월수금에 운동할게요', [1], ['월수금에 운동함'], []], ['이제 월수금에 운동할게요', [3], ['월수금에 운동함'], [3]],
+    ['헬스장 등록했어요 이제 주 4회 가요', [4], ['헬스장에서 주 4회 운동 가능'], []], ['헬스장 등록했어요 이제 주 4회 가요', [3], ['헬스장에서 주 4회 운동 가능'], [3]],
+    ['이제 땅콩 먹어도 돼요?', [1], [], []], ['이제 땅콩 먹어도 될까요', [1], [], []], ['이제 땅콩 먹어도 괜찮아요', [1], [], []],
+    ['땅콩 알레르기 아니에요 잘못 적었어요', [1], [], [1]], ['땅콩 알레르기는 없어졌어요', [1], [], [1]], ['무릎 수술한 데는 이제 다 나았어요', [4], [], [4]],
+    ['알레르기 메모 지워줘', [1, 2], [], [1]], ['저녁 9시 메모 지워줘', [1], [], []], ['기억한 거 지워줘', [1, 2], [], [2]], ['기억 다 지워줘', [1, 2, 3, 4], [], [1, 2, 3, 4]],
+  ]) assert.deepStrictEqual(mem.sureForget(ids, N, q, remember), want, q);
+});
+ok('메모: 알레르기는 AI 가 빠뜨려도 적는다', () => {
+  const al = (q, keep = [], shown = []) => mem.allergyNotes(q, keep, shown.map((t) => ({ t, at: '2026-12-01' })));
+  assert.deepStrictEqual(al('저 땅콩 알레르기 있어요 간식 추천'), ['땅콩 알레르기가 있음']);
+  assert.deepStrictEqual(al('새우랑 게 알레르기가 있는데 뭐 먹죠'), ['새우 · 게 알레르기가 있음']);
+  assert.deepStrictEqual(al('우유에 알러지 있어요'), ['우유 알레르기가 있음']);
+  assert.deepStrictEqual(al('포도 알레르기 있어요'), ['포도 알레르기가 있음']);
+  assert.deepStrictEqual(al("I'm allergic to peanuts, what can I eat?"), ['Allergic to peanuts']);
+  assert.deepStrictEqual(al('えびアレルギーがあります'), ['えびアレルギーがある']);
+  assert.deepStrictEqual(al('我对花生过敏'), ['对花生过敏']);
+  for (const q of ['알레르기는 없어요 뭐 먹을까요', '무슨 알레르기 조심해야 해요?', 'I have no food allergies', '我没有过敏']) assert.deepStrictEqual(al(q), [], q);
+  assert.deepStrictEqual(al('땅콩 알레르기 있어요', [], ['땅콩 알레르기가 있음']), [], '이미 적혀 있으면 그대로');
+  // 무엇인지 묻는 말 · 가족과 친구 이야기는 회원 것이 아니다. "저도" 가 있으면 적는다
+  for (const q of ['땅콩 알레르기가 뭐예요?', '우유 알레르기 증상이 뭐예요', '밀가루 알레르기 생길 수 있어요?', '계란 알레르기인지 어떻게 알아요', '친구가 땅콩 알레르기 있어요', '아이가 우유 알레르기 있는데 뭐 먹여요', 'my son has a peanut allergy']) assert.deepStrictEqual(al(q), [], q);
+  assert.deepStrictEqual(al('저도 친구처럼 새우 알레르기 있어요').length, 1);
+});
+ok('할 일 줄: 메뉴 이름의 따옴표는 남기고 통째로 감싼 것만 뗀다', () => {
+  const { cleanNext } = require('../../functions/lib/coach/answer');
+  assert.strictEqual(cleanNext("'운동 조절' 에서 무릎을 고르고 '이대로 하기'"), "'운동 조절' 에서 무릎을 고르고 '이대로 하기'");
+  assert.strictEqual(cleanNext("'운동 조절' 에서 무릎을 고르고 '이대로 하기"), "'운동 조절' 에서 무릎을 고르고 '이대로 하기'");
+  assert.strictEqual(cleanNext('"오늘 저녁 밥 반 공기 덜기"'), '오늘 저녁 밥 반 공기 덜기');
+  assert.strictEqual(cleanNext("오늘 푸시업 3세트'"), '오늘 푸시업 3세트');
+  assert.strictEqual(cleanNext('""'), null);
+});
+ok('시간이 모자란 날: 앱에 운동 조절이 있으면 코치가 종목 · 초를 따로 정하지 않는다', () => {
+  const { knowFor } = require('../../functions/lib/coach/know');
+  const D = '환경: 집, 주 4회, 경력 입문';
+  const has = (q, app, re) => knowFor('workout', q, D, app).some((x) => re.test(x));
+  assert.ok(has('40분밖에 없어요', null, /큰 종목은 2분/), '운동 조절이 없는 앱');
+  assert.ok(has('40분밖에 없어요', 'sheet', /앱의 '운동 조절' 이/) && !has('40분밖에 없어요', 'sheet', /큰 종목은 2분/));
+  assert.ok(!has('40분밖에 없어요', 'tune', /^시간이 모자란 날/), '버튼 결과가 <today> 에 있다');
+  assert.ok(!has('오늘 컨디션 너무 좋아요 뭐 해요?', 'sheet', /몸이 무거운 날/));
 });
 console.log(`\n${n}개 통과`);

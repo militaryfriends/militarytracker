@@ -1,3 +1,4 @@
+import { CARDIO_DAY_IDX } from '../data/cardio';
 import { exForLog, Part, PART_ORDER } from '../data/exercises';
 import { Plan, WorkoutLog, PartVolume, SetDetail, UserStats } from '../types';
 import { localDate } from '../services/workoutService';
@@ -41,6 +42,12 @@ export function currentStreakDays(logs: WorkoutLog[]): number {
   }
   return streak;
 }
+
+/** 오늘 루틴 운동을 끝냈나 — 유산소만 한 날은 아니다(코치에게 '오늘은 끝냈다' 를 알릴 때 · 끝낸 날의 시간 · 컨디션 버튼을 숨길 때). 날짜는 기록에 적힌 날짜와 같은 기준이다 */
+export const doneToday = (logs: readonly WorkoutLog[]): boolean => {
+  const day = localDate();
+  return logs.some((l) => l.date === day && l.dayIdx !== CARDIO_DAY_IDX && l.totalSets > 0);
+};
 
 // ─── 다음 운동 데이 ────────────────────────────────────────────────────────
 export function nextDayIdx(logs: WorkoutLog[], plan: Plan | null): number {
