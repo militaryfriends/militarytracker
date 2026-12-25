@@ -105,24 +105,29 @@ export default function ExerciseDetailScreen() {
             </View>
           ) : null}
 
-          {pb && (
-            <View style={s.pbBox}>
-              <Text style={s.pbLabel}>개인 기록</Text>
-              <Text style={s.pbVal}>
-                {pb.w > 0 ? `${pb.w}kg × ${pb.r}` : fmtSetDetail(pb)}
-                {pb.w > 0 ? <Text style={s.pbEst}>{'  '}{t('·  추정 1RM {e1rm}kg', { e1rm: Math.round(e1rm(pb.w, pb.r)) })}</Text> : null}
-              </Text>
+          {/* 내 기록 — 개인 기록과 지난 기록을 한 칸에(초록 상자 + 회색 상자 두 개였다, 12/26) */}
+          {pb || last ? (
+            <View style={s.recBox}>
+              {pb ? (
+                <View style={s.recRow}>
+                  <Text style={s.recK}>개인 기록</Text>
+                  <Text style={s.recV} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                    {pb.w > 0 ? `${pb.w}kg × ${pb.r}` : fmtSetDetail(pb)}
+                    {pb.w > 0 ? <Text style={s.recSub}>{'  '}{t('·  추정 1RM {e1rm}kg', { e1rm: Math.round(e1rm(pb.w, pb.r)) })}</Text> : null}
+                  </Text>
+                </View>
+              ) : null}
+              {last ? (
+                <View style={[s.recRow, pb ? s.recRowLine : null]}>
+                  <Text style={s.recK}>지난 기록</Text>
+                  <Text style={s.recV} numberOfLines={1}>
+                    {t('{sets}세트', { sets: last.sets })}
+                    {last.volume > 0 ? <Text style={s.recSub}>{'  '}{t('총 {n}kg', { n: last.volume.toLocaleString('ko-KR') })}</Text> : null}
+                  </Text>
+                </View>
+              ) : null}
             </View>
-          )}
-
-          {last && (
-            <View style={s.lastBox}>
-              <Text style={s.lastTxt}>
-                최근 기록 · <Text style={s.lastHi}>{t('{sets}세트', { sets: last.sets })}</Text>
-                {last.volume > 0 ? <Text style={s.lastHi}>{'  '}{t('총 {n}kg', { n: last.volume.toLocaleString('ko-KR') })}</Text> : null}
-              </Text>
-            </View>
-          )}
+          ) : null}
 
           {form ? (
             <>
@@ -232,22 +237,18 @@ const s = themed(() => StyleSheet.create({
     backgroundColor: colors.wrongBg, borderRadius: 14, padding: 14,
     borderWidth: 1, borderColor: colors.wrongLine, marginTop: 10,
   },
-  riskTitle: { fontSize: 11, fontWeight: '800', color: colors.wrong, letterSpacing: 0.5, marginBottom: 6 },
+  riskTitle: { fontSize: 12, fontWeight: '700', color: colors.wrong, marginBottom: 6 },
   riskTxt: { fontSize: 13, color: colors.ink, lineHeight: 20 },
 
-  pbBox: {
-    backgroundColor: colors.goodBg, borderRadius: 12, padding: 12,
-    borderWidth: 1, borderColor: colors.goodLine, marginTop: 10,
+  recBox: {
+    backgroundColor: colors.panel2, borderRadius: 14, paddingHorizontal: 14,
+    borderWidth: 1, borderColor: colors.line2, marginTop: 10,
   },
-  pbLabel: { ...TYPE.label, color: colors.good },
-  pbVal: { fontSize: 15, fontWeight: '800', color: colors.ink, marginTop: 5 },
-  pbEst: { fontSize: 11, fontWeight: '600', color: colors.mid },
-  lastBox: {
-    backgroundColor: colors.panel2, borderRadius: 12, padding: 12,
-    borderWidth: 1, borderColor: colors.line, marginTop: 10,
-  },
-  lastTxt: { fontSize: 12, color: colors.muted },
-  lastHi: { color: colors.ink, fontWeight: '700' },
+  recRow: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  recRowLine: { borderTopWidth: 1, borderTopColor: colors.line },
+  recK: { ...TYPE.label, color: colors.muted, flexShrink: 0 },
+  recV: { flexShrink: 1, fontSize: 15, fontWeight: '700', color: colors.ink, textAlign: 'right', fontVariant: ['tabular-nums'] },
+  recSub: { fontSize: 12, fontWeight: '500', color: colors.mid },
 
   pointRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 12 },
   pointIcon: {
