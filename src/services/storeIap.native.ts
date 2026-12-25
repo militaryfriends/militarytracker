@@ -6,7 +6,7 @@
  */
 import { Platform } from 'react-native';
 import { playChangeMode } from '../config/entitlements';
-import { REVENUECAT } from '../config/revenuecat';
+import { pickPackages, REVENUECAT } from '../config/revenuecat';
 import { WAITLIST_TAGS } from '../utils/waitlistOffer';
 import { t as tx } from '../i18n';
 
@@ -37,8 +37,7 @@ async function ensure(uid: string): Promise<RC> {
 export async function loadPackages(uid: string): Promise<StorePackage[]> {
   if (!storeIapReady()) return [];
   const p = await ensure(uid);
-  const off = await p.getOfferings();
-  const pkgs = off.current?.availablePackages ?? [];
+  const pkgs = pickPackages(await p.getOfferings());
   // iOS: 무료 체험은 처음 구독하는 사람만 받는다 — 이미 쓴 사람에게 '7일 무료' 를 보여 주면 오해(Apple 3.1.2).
   // 자격이 '받을 수 있음' 일 때만 체험 문구를 띄운다(모름 · 못 받음이면 바로 결제 문구). Android 는 스토어가 자격 있는 사람에게만 체험 옵션을 준다.
   let eligible: Record<string, boolean> | null = null;
