@@ -24,6 +24,15 @@
       "ios": {
         "uploadDebugSymbols": true
       }
+    },
+    "simulator": {
+      "extends": "production",
+      "autoIncrement": false,
+      "environment": "production",
+      "ios": {
+        "simulator": true
+      },
+      "channel": "store-test"
     }
   },
   "submit": {
