@@ -116,8 +116,12 @@ export default function RootLayout() {
   // 첫 실행 인트로(app/intro.tsx) — 이 기기에서 아직 안 봤으면 언어 다음 · 가입 앞에 한 번(12/14)
   const introSeen = useIntroStore((st) => st.seen);
   const pathname = usePathname();
-  // 구독 화면을 본 직후에는 별점을 부탁하지 않는다(services/rating.ts)
-  useEffect(() => { if (pathname.startsWith('/subscribe')) noteRatingTrouble(); }, [pathname]);
+  // 구독 화면을 본 직후에는 별점을 부탁하지 않는다(services/rating.ts). 들어올 때와 나갈 때 둘 다 적는다
+  useEffect(() => {
+    if (!pathname.startsWith('/subscribe')) return;
+    noteRatingTrouble();
+    return noteRatingTrouble;
+  }, [pathname]);
   useEffect(() => {
     if (!returnTo) return;
     const to = returnTo;

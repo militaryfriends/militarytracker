@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { KAKAO_CHAT_URL, KAKAO_CS_ON, kakaoCsOpen } from '../supportWay';
 import { LEGAL, LEGAL_NEXT_FROM } from '../../config/entitlements';
-import { RATE_QUIET_MS, rateMoment, weekHitToday, type RateMoment } from '../rateMoment';
+import { RATE_QUIET_MS, daysSinceFirst, prsBeaten, rateMoment, weekHitToday, type RateMoment } from '../rateMoment';
 
 const src = (p: string) => readFileSync(p, 'utf8');
 
@@ -119,6 +119,22 @@ test('별점: 이번 주 계획한 날 수를 오늘 운동으로 막 채웠을 
   assert.equal(weekHitToday(['2027-01-08'], week, 0, '2027-01-08'), false);
 });
 
+test('별점: 처음 해 본 종목의 기록은 세지 않는다(가입 첫 주에 매일 걸리지 않게)', () => {
+  const before = new Set(['bench', 'latpull']);
+  assert.equal(prsBeaten(['bench', 'pecdeck', 'dips'], before), 1);
+  assert.equal(prsBeaten(['pecdeck', 'dips'], before), 0);
+  // 세 번째 운동, 전 종목이 처음, 3세트 남김: 기록으로 치지 않아 다음 기회로
+  assert.equal(at({ setsDone: 12, setsLeft: 3, prs: prsBeaten(['pecdeck', 'dips'], before) }), null);
+});
+
+test('별점: 쓰기 시작한 날은 가입한 때와 첫 기록 중 이른 쪽', () => {
+  const now = Date.parse('2027-01-10T09:00:00Z');
+  assert.equal(daysSinceFirst(now, ['2027-01-10T08:00:00Z']) < 1, true);
+  // 가입 칸이 빠져 '방금'으로 채워진 계정도 사흘 전 기록이 있으면 첫날이 아니다
+  assert.equal(daysSinceFirst(now, ['2027-01-10T09:00:00Z', '2027-01-07T09:00:00Z', '2027-01-09T09:00:00Z']), 3);
+  assert.equal(Number.isNaN(daysSinceFirst(now, [undefined, null, 'x'])), true);
+});
+
 test('별점: 스토어 별점 창만 부르고, 먼저 묻는 창과 보상은 넣지 않는다', () => {
   const rating = src('src/services/rating.ts');
   assert.match(rating, /if \(!rateMoment\(\{ \.\.\.m, sinceTroubleMs: troubleAt \? Date\.now\(\) - troubleAt : null \}\)\) return;/);
@@ -131,9 +147,14 @@ test('별점: 스토어 별점 창만 부르고, 먼저 묻는 창과 보상은 
 test('별점: 완료 화면을 닫을 때 그날의 결과를 넘기고, 구독 · 오류 화면은 표시해 둔다', () => {
   const sum = src('src/components/SessionSummary.tsx');
   assert.match(sum, /setsLeft: prev\.left \?\? null/);
-  assert.match(sum, /prs: prev\.prIds\.length/);
+  // 처음 해 본 종목의 기록은 세지 않고, 유산소만 적은 날은 운동 수에서 빼고, 경고가 떴던 날은 다시 올렸어도 미룬다
+  assert.match(sum, /prs: prsBeaten\(prev\.prIds, new Set\(earlier\.flatMap/);
+  assert.match(sum, /const earlier = st\.logs\.filter\(\(l\) => Date\.parse\(l\.createdAt\) < t0\);/);
+  assert.match(sum, /workouts: lifted\.length/);
+  assert.match(sum, /if \(summary\) \{ if \(!summary\.saved\) warned\.current = true; return; \}/);
+  assert.match(sum, /if \(!prev\?\.saved \|\| hadWarn\) return;/);
   assert.match(src('src/components/SessionPlayer.tsx'), /left: \(session\?\.data \?\? \[\]\)\.reduce\(/);
   const layout = src('app/_layout.tsx');
-  assert.match(layout, /if \(pathname\.startsWith\('\/subscribe'\)\) noteRatingTrouble\(\);/);
+  assert.match(layout, /if \(!pathname\.startsWith\('\/subscribe'\)\) return;\s+noteRatingTrouble\(\);\s+return noteRatingTrouble;/);
   assert.match(layout, /reportProblem\(error, 'screen'\); noteRatingTrouble\(\);/);
 });
