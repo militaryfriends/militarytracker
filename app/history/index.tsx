@@ -221,7 +221,7 @@ const s = themed(() => StyleSheet.create({
   summaryRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 6 },
   summary: {
     flex: 1, backgroundColor: colors.panel2, borderRadius: 14, padding: 14,
-    borderWidth: 1, borderColor: colors.line2,
+    borderWidth: 1, borderColor: colors.tileLine,
   },
   summaryVal: { fontFamily: FONT.num, fontSize: 24, lineHeight: 26, color: colors.ink, fontVariant: ['tabular-nums'] },
   summaryLabel: { fontSize: 10, color: colors.muted, marginTop: 4 },

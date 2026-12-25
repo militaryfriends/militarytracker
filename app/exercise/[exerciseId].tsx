@@ -216,8 +216,8 @@ const s = themed(() => StyleSheet.create({
 
   specRow: { flexDirection: 'row', gap: 8, marginTop: 14 },
   spec: {
-    flex: 1, backgroundColor: colors.panel, borderRadius: 14, padding: 14,
-    borderWidth: 1, borderColor: colors.line,
+    flex: 1, backgroundColor: colors.panel2, borderRadius: 14, padding: 14,
+    borderWidth: 1, borderColor: colors.tileLine,
   },
   specTight: { paddingHorizontal: 10 },
   specVal: { fontFamily: FONT.num, fontSize: 24, lineHeight: 26, color: colors.ink, fontVariant: ['tabular-nums'] },
@@ -226,7 +226,7 @@ const s = themed(() => StyleSheet.create({
 
   rirBox: {
     backgroundColor: colors.panel2, borderRadius: 14, padding: 14,
-    borderWidth: 1, borderColor: colors.line2, marginTop: 10,
+    borderWidth: 1, borderColor: colors.tileLine, marginTop: 10,
   },
   rirHead: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginBottom: 6 },
   rirLabel: { ...TYPE.label, color: colors.muted },
@@ -242,7 +242,7 @@ const s = themed(() => StyleSheet.create({
 
   recBox: {
     backgroundColor: colors.panel2, borderRadius: 14, paddingHorizontal: 14,
-    borderWidth: 1, borderColor: colors.line2, marginTop: 10,
+    borderWidth: 1, borderColor: colors.tileLine, marginTop: 10,
   },
   recRow: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   recRowLine: { borderTopWidth: 1, borderTopColor: colors.line },
