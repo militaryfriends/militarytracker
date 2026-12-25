@@ -713,7 +713,7 @@ export function buildTurn(o: {
   today?: string[];
   /** 이번에 다 나았다고 한 부위(intent.healedIn) — 부위 없이 말했으면 빈 배열 */
   healed?: string[];
-  /** 서버가 답 맨 앞에 붙일 한마디 안내(coach/line.lineBlock) */
+  /** 서버가 답 맨 앞에 붙일 한마디 안내(coach/line.lineNote) */
   line?: string | null;
 }): string {
   const data = sliceData(o.intent, o.data);

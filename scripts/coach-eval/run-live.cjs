@@ -23,7 +23,8 @@ const { computeSignals, signalsText, pickFocus, statusFor } = require('../../fun
 const { allowedNumbers, checkText } = require('../../functions/lib/coach/validate');
 const { runCoach } = require('../../functions/lib/coach/answer');
 const { knowFor, stepFor, warnFor } = require('../../functions/lib/coach/know');
-const { dropLine, lineFor, lineBlock } = require('../../functions/lib/coach/line');
+const { dropLine, lineFor, lineNote } = require('../../functions/lib/coach/line');
+const { stopsLine } = require('../../functions/lib/coach/lineTalk');
 const { CHEERS } = require('../../functions/lib/coach/answer');
 const { memoryText, shownNotes, mergeNotes, memoryInjury } = require('../../functions/lib/coach/memory');
 const { P } = require('./personas.cjs');
@@ -122,9 +123,9 @@ function prepare(c) {
   const cheer = { question: c.q, phase: sig.phase, nearGoal: !!sig.progress && sig.progress.pct >= 0.75 && sig.progress.onPlan };
   const line = lineFor({ intent: r.intent, question: c.q, lang: 'ko', hurt: injury || (!!memory && memoryInjury(shownNotes(notes))), careful: false, sig, nearGoal: cheer.nearGoal,
     streak: fw.win?.key === 'streak', home: /환경:\s*집/.test(p.data), had: false, seen: [], seed: String(c.id) });
-  const turn = buildTurn({ line: line ? lineBlock(line) : null, intent: r.intent, injury: injury || ((r.intent === 'workout' || r.intent === 'motivation') && !!memory && memoryInjury(shownNotes(notes))), status, focus: fw.focus, win: fw.win, data: p.data, question: c.q, know, step, warn, memory });
+  const turn = buildTurn({ line: lineNote({ line, stop: stopsLine(c.q), intent: r.intent, question: c.q, lang: 'ko', careful: false, prev: null, step: line?.side ? stepFor('motivation', sig, p.data) : null }), intent: r.intent, injury: injury || ((r.intent === 'workout' || r.intent === 'motivation') && !!memory && memoryInjury(shownNotes(notes))), status, focus: fw.focus, win: fw.win, data: p.data, question: c.q, know, step, warn, memory });
   const dk = Number((p.data.match(/하루 목표 ([\d,]+)\s?kcal/) ?? [])[1]?.replace(/,/g, '')) || undefined;
-  return { line: line?.text ?? null, p, r, sig, sigText, status, know, step, warn, cheer, memory, notes, ...fw, injury, dk, messages: [...hist, { role: 'user', content: turn }] };
+  return { line: line?.text ?? null, offer: !!line && !line.sure, p, r, sig, sigText, status, know, step, warn, cheer, memory, notes, ...fw, injury, dk, messages: [...hist, { role: 'user', content: turn }] };
 }
 
 /** 코치(모델)가 쓴 부분만 — 서버가 끝에 붙인 문장을 뗀다 */
@@ -142,7 +143,8 @@ function codeChecks(c, prep, out, raw, meta) {
   const full = out;
   if (prep.line) {
     out = { ...out, reply: dropLine(out.reply) };
-    if (out.reply === full.reply) issues.push('한마디 없음');
+    // 후보로만 건넨 한마디(coach/line.lineOffer)는 모델이 안 붙여도 된다
+    if (out.reply === full.reply && !prep.offer) issues.push('한마디 없음');
     if (/[“"「][^”"」]{6,}[”"」]/.test(out.reply)) issues.push('격언 더함');
   }
   const all = [out.reply, out.warning, out.cheer, out.next].filter(Boolean).join(' ');
@@ -221,7 +223,7 @@ function judgeInput(c, prep, out) {
     `질문 종류: ${prep.r.intent}`,
     `[짚을 문제 — 답의 중심] ${prep.focus?.mode === 'main' ? `${prep.focus.text} → ${prep.focus.action}` : '없음'}`,
     `[서버가 끝에 붙인 문장] ${prep.focus?.mode === 'mention' ? prep.focus.say : '없음'}`,
-    ...(prep.line ? [`[서버가 답 맨 앞에 붙인 한마디] ${prep.line} — 이 문장이 있다는 것, 코치 글이 공감 문장 없이 바로 작은 행동으로 시작하는 것은 감점하지 않는다. 그 상황에 맞지 않거나 코치 글이 되풀이할 때만 감점`] : []),
+    ...(prep.line && dropLine(out.reply) !== out.reply ? [`[서버가 답 맨 앞에 붙인 한마디] ${prep.line} — 이 문장이 있다는 것, 코치 글이 공감 문장 없이 바로 작은 행동으로 시작하는 것은 감점하지 않는다. 그 상황에 맞지 않거나 코치 글이 되풀이할 때만 감점`] : []),
     `[성과] ${prep.win ? `${prep.win.text} (${prep.win.where === 'cheer' ? '서버가 cheer 줄로 붙임' : '코치가 글에 한 문장으로'})` : '없음'}`,
     ...(prep.injury ? ['[부상] 회원이 아픈 곳을 말함 — 그 부위 운동 제외'] : []),
     ...(prep.know.length ? [`[서버가 준 운동 지식 — 코치는 이것을 따라야 한다] ${prep.know.join(' / ')}`] : []),
@@ -304,7 +306,7 @@ async function main() {
         return r.text ? PREFILL + r.text : '';
       };
       const allowed = allowedNumbers(prep.p.data, prep.sigText, prompt.STATIC_NUMBERS ?? '', prep.dk, prep.memory, ...prep.messages.map((m) => m.content));
-      const r = await runCoach({ line: prep.line, call, messages: prep.messages, allowed, dayKcal: prep.dk, intent: prep.r.intent, focus: prep.focus, win: prep.win, data: prep.p.data, warnTarget: prep.warn, cheer: prep.cheer, memory: prep.memory });
+      const r = await runCoach({ line: prep.line, offer: prep.offer, call, messages: prep.messages, allowed, dayKcal: prep.dk, intent: prep.r.intent, focus: prep.focus, win: prep.win, data: prep.p.data, warnTarget: prep.warn, cheer: prep.cheer, memory: prep.memory });
       out = r.out;
       raw = r.raw;
       meta = { retried: r.retried, stripped: r.stripped };
