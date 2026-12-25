@@ -598,9 +598,36 @@ async function ensureCategories(n: N): Promise<boolean> {
  * 앱을 떠나 있는 동안 알림 목록에 떠 있는 '운동 중' 한 줄 — 소리 · 배너 없이.
  * kind 'rest' = 쉬는 중([+30초] [휴식 끝내기]), 'set' = 다음 세트 차례(oneTap 이면 [세트 완료] [+30초])
  * endsAt — 쉬는 중이면 휴식이 끝나는 시각. 부품이 든 안드로이드 빌드에서는 남은 시간이 알림에서 스스로 줄고,
- * 끝나는 순간 이 한 줄이 사라진다(services/restCountdown). 그 밖의 빌드에서는 쓰지 않는다.
+ * 끝나는 순간 이 한 줄이 사라진다(services/restCountdown).
+ * 부품이 없는 안드로이드 빌드(1.1.2 · 1.1.3 · 1.1.4)에서는 끝나는 시각에 이 한 줄을 '다음 세트 차례'로 바꿔 끼울 것을 폰에 맡겨 둔다(아래 swapAtRestEnd).
  */
 let liveSeq = 0;
+/**
+ * 휴식이 끝나는 시각에 '휴식 중 · 오전 2:16:18에 끝나요' 한 줄을 '다음 세트 차례'로 바꿔 끼운다(12/26 에뮬레이터).
+ * 화면을 끄면 폰이 앱을 얼려 두어, 그 시각에 한 줄을 고쳐 줄 코드가 돌지 않는다. 끝난 휴식의 시각이 알림 목록에 그대로 남았다.
+ * 같은 이름(LIVE_ID)으로 예약해 두면 폰이 그 시각에 앞의 한 줄을 덮어쓴다. 소리 · 배너 없는 채널이라 조용히 바뀐다.
+ * 안드로이드만: 아이폰은 같은 이름의 예약이 떠 있는 한 줄을 어떻게 다루는지 실기기에서 보지 못했다.
+ */
+async function swapAtRestEnd(n: N, endsAt: number, body: string, cat: string | null): Promise<void> {
+  const left = Math.round((endsAt - Date.now()) / 1000);
+  if (left < 2) return;
+  await n.scheduleNotificationAsync({
+    identifier: LIVE_ID,
+    content: {
+      title: keepWords(tr('운동 중 · 다음 세트 차례')),
+      body: keepWords(body),
+      sound: false,
+      data: { tag: LIVE_TAG },
+      ...(cat ? { categoryIdentifier: cat } : {}),
+      priority: n.AndroidNotificationPriority.DEFAULT, color: NOTICE_COLOR, subtitle: keepWords(tr('운동 중')),
+    },
+    trigger: { type: n.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: left, channelId: CH_LIVE },
+  });
+}
+/** 맡겨 둔 바꿔 끼우기를 거둔다. 한 줄을 새로 띄우거나 지울 때마다 */
+async function dropSwap(n: N): Promise<void> {
+  await n.cancelScheduledNotificationAsync(LIVE_ID).catch(() => {});
+}
 export async function showWorkoutNotice(o: {
   title: string; body: string; kind: 'rest' | 'set'; oneTap: boolean; endsAt?: number | null;
 }): Promise<void> {
@@ -618,6 +645,9 @@ export async function showWorkoutNotice(o: {
     await ensureChannels(n);
     const cats = await ensureCategories(n);
     const cat = o.kind === 'rest' ? CAT_REST : o.oneTap ? CAT_SET : null;
+    // 앞의 휴식에 맡겨 둔 바꿔 끼우기부터 거둔다(휴식을 늘렸거나 건너뛰었거나 세트를 기록했다)
+    await dropSwap(n);
+    if (seq !== liveSeq) return;
     await n.scheduleNotificationAsync({
       identifier: LIVE_ID,
       content: {
@@ -636,6 +666,12 @@ export async function showWorkoutNotice(o: {
     });
     // 그 사이 다른 한 줄을 띄웠거나 지웠으면(liveSeq) 얹지 않는다
     if (count && o.endsAt && seq === liveSeq) startRestCountdown(LIVE_ID, o.endsAt);
+    // 스스로 줄어드는 부품이 없으면 끝나는 시각에 바꿔 끼울 것을 맡긴다(부품이 있으면 그쪽이 끝나는 순간 한 줄을 지운다)
+    if (o.kind === 'rest' && o.endsAt && !count && Platform.OS === 'android' && seq === liveSeq) {
+      await swapAtRestEnd(n, o.endsAt, o.body, cats && o.oneTap ? CAT_SET : null);
+      // 맡기는 사이에 한 줄을 지웠으면(앱으로 돌아왔다) 맡긴 것도 거둔다. 새 한 줄을 띄운 것이면 그쪽이 다시 맡긴다
+      if (seq !== liveSeq) await dropSwap(n);
+    }
   } catch (e) {
     if (__DEV__) console.warn('[reminders:live]', e);
   }
@@ -646,7 +682,18 @@ export async function clearWorkoutNotice(): Promise<void> {
   stopRestCountdown();
   const n = notifications();
   if (!n) return;
+  await dropSwap(n);
   await n.dismissNotificationAsync(LIVE_ID).catch(() => {});
+}
+
+/**
+ * 운동이 없는데 알림 목록에 남은 운동 알림을 치운다. 탭 화면이 뜰 때 한 번(12/26).
+ * 폰이 앱을 내렸다 다시 띄우면 운동 화면이 사라질 때 하던 뒷정리가 돌지 않아, 끝난 운동의 '휴식 중' 한 줄이 남았다.
+ * 운동이 이어지는 중이면 부르지 않는다(운동 화면이 뜨면서 제 것을 정리한다).
+ */
+export async function clearStaleWorkoutNotices(): Promise<void> {
+  await clearWorkoutNotice();
+  await cancelRestAlert();
 }
 
 /** 알림 버튼을 눌렀을 때 — 운동 화면이 떠 있는 동안만 듣는다. 돌려준 함수로 끊는다 */

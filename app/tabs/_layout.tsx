@@ -9,7 +9,7 @@ import SessionSummary from '../../src/components/SessionSummary';
 import AppTour from '../../src/components/AppTour';
 import { GuideScope, newGuideScope, setGuideLayer, useGuideStore } from '../../src/stores/guideStore';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { scheduleCheckinNotices, scheduleComeback, scheduleSubNotices, scheduleWorkoutTimes, useNudgePrefs } from '../../src/services/reminders';
+import { clearStaleWorkoutNotices, scheduleCheckinNotices, scheduleComeback, scheduleSubNotices, scheduleWorkoutTimes, useNudgePrefs } from '../../src/services/reminders';
 import { checkinDueIn } from '../../src/components/body/progress';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { nextDayIdx } from '../../src/utils/stats';
@@ -21,6 +21,13 @@ export default function TabLayout() {
   const session = useAppStore((s) => s.session);
   const summary = useAppStore((s) => s.summary);
   const overlay = !!session || !!summary;
+  // 운동이 없는데 알림 목록에 남은 운동 알림을 치운다(12/26). 폰이 운동 중인 앱을 내리면 뒷정리가 돌지 않아 끝난 '휴식 중' 한 줄이 남았다.
+  // 저장된 운동을 다 읽은 뒤에 본다: 읽기 전에는 이어 갈 운동이 있어도 없는 것으로 보인다
+  useEffect(() => {
+    const sweep = () => { if (!useAppStore.getState().session) void clearStaleWorkoutNotices(); };
+    if (useAppStore.persist.hasHydrated()) { sweep(); return; }
+    return useAppStore.persist.onFinishHydration(sweep);
+  }, []);
   // 마지막 운동이 바뀔 때마다 "다시 시작" 알림을 다시 예약 (첫 운동을 마친 뒤 권한을 묻는다)
   const lastAt = useAppStore((s) => s.logs[0]?.createdAt ?? null);
   // 세기 · 시간을 바꿔도 다시 예약한다. 첫 알림에는 다음에 할 운동 이름을 넣는다

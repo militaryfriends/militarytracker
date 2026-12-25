@@ -501,6 +501,8 @@ const SessionBody = memo(function SessionBody() {
   const actRef = useRef<(a: WorkoutAction) => void>(() => {});
   useEffect(() => onWorkoutAction((a) => actRef.current(a)), []);
   useEffect(() => {
+    // 폰이 앱을 내렸다 다시 띄우면 '돌아왔다'는 신호 없이 이 화면이 바로 뜬다. 알림 목록에 남아 있던 한 줄을 여기서 지운다(12/26 에뮬레이터)
+    if (AppState.currentState !== 'background') void clearWorkoutNotice();
     const sub = AppState.addEventListener('change', (st) => {
       if (st === 'background') liveRef.current();
       else if (st === 'active') { void clearWorkoutNotice(); void cancelRestNudge(); }
