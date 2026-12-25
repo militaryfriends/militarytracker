@@ -6,7 +6,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { PRODUCTS, YEARLY_PRODUCTS, isMaxProduct, premiumTrialOf, type SubProduct } from '../../config/entitlements';
+import { PRODUCTS, YEARLY_PRODUCTS, isMaxProduct, monthlyTrialOf, premiumTrialOf, type SubProduct } from '../../config/entitlements';
 
 const read = (p: string) => readFileSync(p, 'utf8');
 const files = (dir: string): string[] => readdirSync(dir).flatMap((n) => {
@@ -63,8 +63,8 @@ test('오늘 0원이라는 말은 스토어가 이 사람에게 무료를 준다
 
 test('무료 체험 일수를 말하는 글에는 프리미엄이라는 이름이 붙는다 — 맥스도 무료로 읽히지 않게', () => {
   const goal = read('app/project/index.tsx');
-  assert.match(goal, /tx\('프리미엄 \{TRIAL_DAYS\}일 무료 체험 후 월 \{replace\}원'/);
-  for (const { p, x } of sentences(/\{TRIAL_DAYS\}일 무료 체험 후/)) assert.match(x, /^프리미엄 /, `${p}: ${x}`);
+  assert.match(goal, /tx\('프리미엄 \{storeTrial\} 무료 체험 후 월 \{replace\}원'/);
+  for (const { p, x } of sentences(/무료 체험 후 월/)) assert.match(x, /^프리미엄 /, `${p}: ${x}`);
   assert.deepEqual(sentences(/무료 체험으로 모든 기능/), []);
   const terms = read('public/terms.html');
   assert.match(terms, /무료 체험은 프리미엄 구독\(월간 · 연간\)에만 있고 맥스 구독에는 없으며/);
@@ -86,4 +86,28 @@ test('맥스를 고르면 체험이 달린 프리미엄을 알려 준다 — 같
   assert.equal(premiumTrialOf(all, by(all, 'mt_max_yearly')), undefined);
   const off = both.map((p) => (isMaxProduct(p.id) ? p : { ...p, unavailable: true }));
   assert.equal(premiumTrialOf(off, by(off, 'mt_max_yearly')), undefined);
+});
+
+test('목표 몸 화면의 체험 기간은 스토어가 준 값이다 — 콘솔과 다른 날짜, 이 사람에게 없는 체험을 말하지 않는다', () => {
+  const list = (trial?: string, more: Partial<SubProduct> = {}) => [...PRODUCTS, ...YEARLY_PRODUCTS].map((p) => (p.id === 'mt_pro_monthly' ? { ...p, trial, ...more } : { ...p }));
+  assert.equal(monthlyTrialOf(list('14일')), '14일');
+  assert.equal(monthlyTrialOf(list('7일')), '7일');   // 콘솔이 아직 옛 7일이면 7일이라고 말한다
+  assert.equal(monthlyTrialOf(list(undefined)), null);   // 체험을 이미 쓴 스토어 계정
+  assert.equal(monthlyTrialOf(list(undefined, { unavailable: true })), null);
+  assert.equal(monthlyTrialOf([...PRODUCTS, ...YEARLY_PRODUCTS]), undefined);   // 스토어 값을 못 받음 — 기본값 그대로
+  const goal = read('app/project/index.tsx');
+  assert.match(goal, /storeTrial !== null \? storeTrial \?\? tx\('\{v\}일', \{ v: TRIAL_DAYS \}\) : null/);
+  // 훅은 '계산 결과가 없어요' 로 일찍 끝나는 자리보다 앞에 있어야 한다
+  assert.ok(goal.indexOf('getOfferings()') < goal.indexOf('계산 결과가 없어요'));
+});
+
+test("맥스로 올리기 버튼의 가격은 늘 맥스 가격이다 — 프리미엄을 막 산 화면에 프리미엄 가격이 남지 않게", () => {
+  assert.match(sub, /const tierOn = upgrade \? 'max' : tier;/);
+  assert.match(sub, /const pickedProduct = productOf\(list, tierOn\);/);
+  assert.doesNotMatch(sub, /productOf\((?:list|monthlyList), tier\)/);
+});
+
+test('이미 해지한 사람에게 해지를 또 권하지 않는다 — 끊은 게 맞는지 헷갈리지 않게', () => {
+  assert.match(sub, /sub\.status === 'canceled' \? '구독 관리' : '구독 관리 · 해지'/);
+  assert.match(sub, /더 결제되지 않아요\. 남은 기간은 그대로 쓰시면 돼요\./);
 });

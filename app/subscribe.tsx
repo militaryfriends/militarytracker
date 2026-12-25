@@ -202,7 +202,9 @@ export default function SubscribeScreen() {
   );
   // 연간 · 월간 토글(12/16) — 연간이 기본. 스토어에 연간 상품이 하나도 없으면 토글을 숨기고 월간만.
   // 프리미엄을 쓰는 사람은 자기 주기로 연다 — 월간을 내는데 '지금' 칸에 연간 가격이 보였다(12/25)
-  const [yearlyPick, setYearlyPick] = useState(() => !fromGoal && (!pro || max || isYearlyProduct(sub.productId)));
+  // 구독 정보가 화면보다 늦게 오기도 해서(앱을 막 켠 때) 처음 값을 굳히지 않는다 — 사람이 누른 뒤에는 누른 대로
+  const [periodTap, setYearlyPick] = useState<boolean | null>(null);
+  const yearlyPick = periodTap ?? (!fromGoal && (!pro || max || isYearlyProduct(sub.productId)));
   // 연간은 스토어에 연간 상품이 실제로 있을 때만 — 웹 · 스토어 전에는 없는 가격을 기본으로 보이던 것(12/16)
   const yearlyOpen = storeReady && products.some((p) => p.yearly && !p.unavailable);
   const yearly = yearlyOpen && yearlyPick;
@@ -210,7 +212,9 @@ export default function SubscribeScreen() {
   const list = listOf(yearly);
   const monthlyList = listOf(false);
   const productOf = (lst: SubProduct[], tr: 'premium' | 'max') => lst.find((p) => isMaxProduct(p.id) === (tr === 'max')) ?? lst[0];
-  const picked = productOf(list, tier).id;
+  // 올리는 사람이 살 것은 맥스 하나다 — 프리미엄을 막 산 화면 뒤에 '맥스로 올리기 · 연 ₩79,000'(프리미엄 가격)이 남았다(12/25)
+  const tierOn = upgrade ? 'max' : tier;
+  const picked = productOf(list, tierOn).id;
   const setPicked = (id: string) => setTier(isMaxProduct(id) ? 'max' : 'premium');
   // 무료 기간 중인 사람에게도 끝난 뒤 낼 가격을 스토어 값으로 보여 준다(12/25) — 맥스라 살 것이 없어도 상품을 받는다
   const inTrial = pro && sub.status === 'trial';
@@ -237,11 +241,11 @@ export default function SubscribeScreen() {
   // 카드 없는 서버 체험은 스토어 결제가 없을 때(웹 · 키 전)만 — 앱 결제가 열리면 스토어 무료 체험이 대신한다.
   // 2026-11-28 부터는 그것도 닫았다(NO_CARD_TRIAL) — 무료 기간도 결제 수단을 등록해야 시작한다
   const trialAvailable = NO_CARD_TRIAL && TRIAL_DAYS > 0 && !sub.trialUsed && !pro && !storeReady;
-  const pickedProduct = productOf(list, tier);
+  const pickedProduct = productOf(list, tierOn);
   const pickedName = isMaxProduct(pickedProduct.id) ? '맥스' : '프리미엄';
   // 연간 환산 — 원화일 때만(다른 통화면 숫자를 나눠 보이지 않는다)
   const ym = pickedProduct.yearly && pickedProduct.currency === 'KRW' && pickedProduct.amount
-    ? yearlyMath(pickedProduct.amount, productOf(monthlyList, tier).amount ?? 0) : null;
+    ? yearlyMath(pickedProduct.amount, productOf(monthlyList, tierOn).amount ?? 0) : null;
   const per = pickedProduct.yearly ? '연' : '월';
   const bestSave = (() => {
     const pcts = (['premium', 'max'] as const).map((tr) => {
@@ -449,7 +453,7 @@ export default function SubscribeScreen() {
               </>
             ) : manageUrl ? (
               <PressableScale onPress={() => openManageSubscription(manageUrl)} hitSlop={8} accessibilityRole="link">
-                <Text style={s.manageTxt}>구독 관리 · 해지</Text>
+                <Text style={s.manageTxt}>{sub.status === 'canceled' ? '구독 관리' : '구독 관리 · 해지'}</Text>
               </PressableScale>
             ) : null}
           </View>
@@ -515,7 +519,7 @@ export default function SubscribeScreen() {
             </View>
             <Text style={s.yearSub}>
               {t('연 {price} 한 번 결제 · 월간({m}원 × 12)보다 {save}원 절약', {
-                price: pickedProduct.price, m: fmtNum(productOf(monthlyList, tier).amount ?? 0), save: fmtNum(ym.save),
+                price: pickedProduct.price, m: fmtNum(productOf(monthlyList, tierOn).amount ?? 0), save: fmtNum(ym.save),
               })}
             </Text>
           </View>

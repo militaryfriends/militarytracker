@@ -7,7 +7,7 @@
  * 거절해도 분석은 저장되고 오늘 탭의 [목표 몸 4가지 보기]로 이 화면에 다시 온다.
  */
 import { SourcesLink } from '../../src/components/SourcesLink';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,7 +20,8 @@ import { useAppStore } from '../../src/stores/appStore';
 import { projectNow } from '../../src/components/body/progress';
 import { useOnboardDraft } from '../../src/stores/onboardDraft';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
-import { PRODUCTS, TRIAL_DAYS, listPriceOf } from '../../src/config/entitlements';
+import { PRODUCTS, TRIAL_DAYS, listPriceOf, monthlyTrialOf } from '../../src/config/entitlements';
+import { canPurchase, getOfferings } from '../../src/services/billingService';
 import { OFFER_LABEL, byInviteCode, waitlistOffer } from '../../src/utils/waitlistOffer';
 import { proStartLine } from '../../src/utils/proStartLine';
 import { saveOnboarding, saveProfile } from '../../src/services/authService';
@@ -70,6 +71,16 @@ export default function ProjectsScreen() {
   const [target, setTarget] = useState<{ plan: TargetPlan; ask: TargetAsk } | null>(null);
   const [busy, setBusy] = useState(false);
   const { width } = useScreenSize();
+  // 무료 체험은 앱의 스토어 결제창에서만(결제 수단 등록 뒤) — 웹에는 체험이 없다(2026-11-28 카드 없는 체험 닫음)
+  const mayTry = TRIAL_DAYS > 0 && !sub.trialUsed && !pro && Platform.OS !== 'web';
+  // 기간은 스토어가 준 값으로 — 결제창과 다른 날짜를 약속하지 않는다. 받기 전에는 TRIAL_DAYS(12/25)
+  const [storeTrial, setStoreTrial] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!mayTry || !canPurchase()) return;
+    let alive = true;
+    getOfferings().then((list) => { if (alive) setStoreTrial(monthlyTrialOf(list)); }).catch(() => {});
+    return () => { alive = false; };
+  }, [mayTry]);
 
   // 카드 4장은 저장된 값이 아니라 입력으로 다시 계산한다(결정론적) — 옛 엔진으로 저장된 분석도 지금 카드로 보인다.
   // 서버(bodyProjectStart)도 같은 입력으로 다시 계산해 고른 카드를 만든다.
@@ -98,8 +109,7 @@ export default function ProjectsScreen() {
   // 폴드 펼침 · 태블릿은 4장을 한 줄에 — 두 칸으로 묶어 두면 오른쪽이 비고 뒤의 두 목표가 화면 아래로 내려갔다(12/24, screenFit.ts)
   const colW = goalCardWidth(width);
   const running = !!project && project.analysisId === a.id && project.status === 'active';
-  // 무료 체험은 앱의 스토어 결제창에서만(결제 수단 등록 뒤) — 웹에는 체험이 없다(2026-11-28 카드 없는 체험 닫음)
-  const trial = TRIAL_DAYS > 0 && !sub.trialUsed && !pro && Platform.OS !== 'web';
+  const trial = mayTry && storeTrial !== null ? storeTrial ?? tx('{v}일', { v: TRIAL_DAYS }) : null;
   // 사전 신청(대기자) 무료 자격 — 결제 수단을 등록하면 그 기간만큼 무료(2026-11-28)
   const wl = pro ? null : waitlistOffer(sub);
   const monthly = PRODUCTS.find((p) => p.id === 'mt_pro_monthly') ?? PRODUCTS[0];
@@ -117,7 +127,7 @@ export default function ProjectsScreen() {
       : tx('대기자 혜택 {OFFER_LABEL} 무료 후 월 {replace}원', { OFFER_LABEL: OFFER_LABEL[wl], replace: now }))
     : trial
     // 무료 체험은 프리미엄에만 있다(12/25 대표) — 이름이 없으면 맥스도 14일 무료로 읽힌다
-    ? tx('프리미엄 {TRIAL_DAYS}일 무료 체험 후 월 {replace}원', { TRIAL_DAYS, replace: now })
+    ? tx('프리미엄 {storeTrial} 무료 체험 후 월 {replace}원', { storeTrial: trial, replace: now })
     : tx('월 {replace}원{v}', { replace: now, v: yearly ? tx(' · 연 {replace}원', { replace: yearly.price.replace('₩', '') }) : '' });
 
   // 허리둘레를 넣으러 O3 로 — 입력 흐름이 스택에 있으면 그 화면까지 닫고, 없으면 새로 연다

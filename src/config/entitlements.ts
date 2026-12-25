@@ -144,6 +144,14 @@ export function premiumTrialOf(products: readonly SubProduct[], picked: SubProdu
   const has = products.filter((p) => !!p.trial && !p.unavailable && !isMaxProduct(p.id));
   return has.find((p) => !!p.yearly === !!picked.yearly) ?? has[0];
 }
+/**
+ * 목표 몸 화면의 '프리미엄 N일 무료 체험 후 월 …' — 스토어가 준 기간이 먼저다. 콘솔에 달린 기간과 다른 날짜를 말하지 않는다(12/25).
+ * 목록을 아직 못 받았으면(기본값 그대로) undefined — 화면이 TRIAL_DAYS 를 쓴다. 이 사람에게 스토어가 체험을 주지 않으면 null — 체험 말을 뺀다.
+ */
+export function monthlyTrialOf(list: readonly SubProduct[]): string | null | undefined {
+  const m = list.find((p) => p.id === PRODUCTS[0].id);
+  return !m || m === PRODUCTS[0] ? undefined : m.trial ?? null;
+}
 export const isYearlyProduct = (id?: string | null): boolean => !!id && YEARLY_PRODUCTS.some((p) => p.id === id.split(':')[0]);
 /**
  * 구글에서 요금제를 올릴 때 돈을 계산하는 방식.
@@ -176,7 +184,7 @@ export const FRIEND_CODE = 'MTFRIENDS';
  * 무료 체험 일수(12/25 대표: 대기자가 아닌 사람도 14일, 결제 수단 등록 뒤). 0 이면 체험 없음.
  * **프리미엄(mt_pro_monthly · mt_pro_yearly)에만 있고 맥스에는 없다**(12/25 대표). 글로 적을 때는 '프리미엄'을 꼭 붙인다.
  * 실제 기간은 스토어 설정이 정한다 — App Store 도입 혜택 2주 · Play 체험 혜택 14일. 바꿀 때 셋을 같이 바꾼다.
- * 구독 화면은 스토어가 준 값(storeTrial)을 쓰고, 이 숫자는 스토어 값을 받기 전 화면(프로젝트 시작)에 쓴다.
+ * 구독 화면과 목표 몸 화면은 스토어가 준 값(storeTrial · monthlyTrialOf)을 쓰고, 이 숫자는 스토어 값을 받기 전에만 쓴다.
  */
 export const TRIAL_DAYS = 14;
 
