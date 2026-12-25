@@ -79,6 +79,9 @@ body {
   word-break: keep-all;
   overflow-wrap: break-word;
 }
+/* 일본어 · 중국어는 띄어쓰기가 없어 keep-all 이면 한 줄이 통째로 한 낱말이 된다. 좁은 칸에서 글이 밖으로 나갔다(12/26, 코치 잠금 카드).
+   네이티브는 한글 낱말만 묶으니(keepWords) 원래 글자 단위로 바뀐다 */
+html:lang(ja) body, html:lang(zh) body { word-break: normal; }
 /* maximum-scale=1 로 핀치줌을 막지 않는다(접근성). 대신 입력창을 16px 이상으로 두어 iOS Safari 자동 줌을 피한다 */
 input, textarea { font-size: max(16px, 1em); }
 /* 프레임 안에서 스크롤바가 레이아웃을 흔들지 않도록 */

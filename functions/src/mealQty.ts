@@ -229,6 +229,9 @@ const SOFT_END = /(?:\s*(?:이에요|예요|입니다|입니당|이었음|였음
 /** 이름을 못 찾았을 때만 떼어 보는 머리("점심에 김치찌개" · "아침: 계란") — '아침햇살' · '오늘의 커피'는 붙어 있어 안 걸린다 */
 const SOFT_HEAD = /^(?:(?:오늘|어제|아까|방금|아침|점심|저녁|간식|야식|새벽|브런치|아점|점저)(?:에는|에|엔|은|는|으로|:)?|(?:편의점|피엑스|px|마트|회사|학교|집|식당|배달)(?:에서)?)\s+/i;
 
+/** 머리 말만 뗀다('편의점 삼각김밥' → '삼각김밥') — 뗄 것이 없으면 그대로 */
+export const stripHead = (name: string): string => name.trim().replace(SOFT_HEAD, '').trim();
+
 export function stripSoft(name: string): string {
   let s = name.trim();
   for (let i = 0; i < 3; i++) {

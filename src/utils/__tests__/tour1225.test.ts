@@ -33,9 +33,9 @@ test('글 고르기: 그 화면에 그려진 자리로 고른다', () => {
   assert.match(pick(5, 'my-body', 'my-weight')?.body ?? '', /바로 바뀌어요/);
   // 사진 읽기는 맥스만 — 맥스가 아니면 카메라를 누르라고 하지 않고, 어느 요금제든 밖에서 먹은 것을 적는 법은 말한다
   const [free, max] = [pick(3, 'diet-log'), pick(3, 'diet-log', 'diet-photo')];
-  assert.match(free?.body ?? '', /맥스 요금제는 사진으로도/);
+  assert.match(free?.body ?? '', /맥스 요금제는 사진만 찍어도 계산해요/);
   assert.doesNotMatch(free?.body ?? '', /카메라/);
-  assert.match(max?.body ?? '', /카메라를 누르면 사진으로도/);
+  assert.match(max?.body ?? '', /카메라로 찍으면 칼로리를 바로 계산해요/);
   assert.doesNotMatch(max?.body ?? '', /맥스/);
   for (const v of [free, max]) assert.match(v?.body ?? '', /^밖에서 먹은 것도 '빅맥 세트'처럼 적어요\./);
   // 오늘 운동을 마친 날은 버튼이 '시작'이 아니다

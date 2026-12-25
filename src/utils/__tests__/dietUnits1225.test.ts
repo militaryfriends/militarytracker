@@ -206,6 +206,11 @@ test('서버 표에 없는 브랜드 메뉴는 앱의 브랜드 표에서', () =
   assert.equal(guideItem(guide, '네네치킨 후라이드 1마리')!.kcal, Math.round(fried[1]));
   assert.equal(guideItem(guide, '없는 브랜드 메뉴'), null);
   assert.equal(guideItem(guide, 'BHC'), null);
+  // 샌드위치 길이 — 표의 값이 15cm 하나라 30cm 는 두 개(12/26, 전에는 길이를 붙이면 못 찾았다)
+  const egg = guideItem(guide, '서브웨이 에그마요')!;
+  assert.ok(egg.kcal > 0);
+  assert.equal(guideItem(guide, '서브웨이 에그마요 15cm')!.kcal, egg.kcal);
+  assert.equal(guideItem(guide, '서브웨이 에그마요 30cm')!.kcal, egg.kcal * 2);
   assert.equal(guideItem(guide, ''), null);
   // 컵으로 파는 메뉴는 반 마리가 아니다 · 100g당 값뿐인 치킨은 마리로
   assert.ok(guideItem(guide, 'BHC 콜팝치킨')!.kcal < 700);
