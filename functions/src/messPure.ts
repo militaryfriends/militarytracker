@@ -96,11 +96,15 @@ function sameFood(n: string) {
   return (to ? findFood(to) : undefined) ?? d;
 }
 
+/** 한 사람 몫으로 보는 가장 큰 무게(g) — 국 · 탕 한 그릇 */
+const MAX_SERVING_G = 700;
+
 /** 메뉴 하나에 성분을 붙인다 — 열량은 식단표 값 그대로, 나머지는 같은 음식의 '열량 대비' 비율 */
 export function messItem([n, kcal]: [string, number]): MessItem {
   const d = sameFood(n);
   if (!d || !(d.kcal > 0)) return { n, kcal };
-  const grams = (kcal / d.kcal) * 100;
+  // 기름진 고기가 든 국은 열량만으로 되짚으면 꼬리곰탕 한 그릇이 2kg(단백질 91g)이 된다 — 한 그릇은 700g 까지만
+  const grams = Math.min((kcal / d.kcal) * 100, MAX_SERVING_G);
   const x = nutPerUnit(foodNut(d), grams);
   return {
     n, kcal, p: Number(((d.p * grams) / 100).toFixed(1)),
