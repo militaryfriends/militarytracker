@@ -32,6 +32,7 @@ import {
   cancelRestAlert, cancelRestNudge, clearWorkoutNotice, NOTICE_MORE_SEC, onWorkoutAction, scheduleRestAlert, showWorkoutNotice, type WorkoutAction,
 } from '../services/reminders';
 import { screenAwake, useRestAwake } from '../services/restAwake';
+import { liveEnd, liveShow } from '../services/liveActivity';
 import { awakeUntil } from '../utils/restAwake';
 import { clockAt, mainStep, moreRest, nextSet, restRingFits, setLine, tooSoon } from '../utils/workoutNotice';
 import { ProgressRing } from '../ui/ProgressRing';
@@ -505,6 +506,17 @@ const SessionBody = memo(function SessionBody() {
     });
     return () => { sub.remove(); void clearWorkoutNotice(); };
   }, []);
+  // 아이폰 잠금 화면 · 다이내믹 아일랜드(12/25) — 운동 화면이 뜨면 띄우고, 휴식 · 세트가 바뀔 때마다 고치고, 떠나면 지운다.
+  // 글자는 아래(값을 아는 자리)에서 렌더마다 채운다. 부품이 없는 빌드 · 안드로이드에서는 아무 일도 없다(services/liveActivity)
+  const islandRef = useRef<() => void>(() => {});
+  const setsDone = session ? session.data.reduce((n, ex) => n + ex.sets.filter((st) => st.done).length, 0) : 0;
+  const setsAll = session ? session.data.reduce((n, ex) => n + ex.sets.length, 0) : 0;
+  const hasSession = !!session;
+  const exAt = session?.exIdx ?? -1;
+  useEffect(() => {
+    if (hasSession) islandRef.current();
+  }, [hasSession, restEndsAt, setsDone, setsAll, exAt]);
+  useEffect(() => () => liveEnd(), []);
   // 쉬는 동안 화면 켜 두기(12/24) — 세트를 기록해 휴식이 시작되면 켜고, 휴식이 끝난 뒤 1분까지 둔다(src/utils/restAwake.ts).
   // 운동을 끝내거나 화면을 떠나면 끈다. 이른 반환(if (!session) return null)보다 앞에 둔다(훅 순서)
   const restAwakeOn = useRestAwake();
@@ -826,6 +838,13 @@ const SessionBody = memo(function SessionBody() {
     const restTitle = (ends: number) => {
       const c = clockAt(ends);
       return c.pm ? tx('휴식 중 · 오후 {t}에 끝나요', { t: c.t }) : tx('휴식 중 · 오전 {t}에 끝나요', { t: c.t });
+    };
+    islandRef.current = () => {
+      liveShow({
+        restEndsAt: useAppStore.getState().session?.restEndsAt ?? null,
+        restTitle: tx('휴식 중'), setTitle: tx('운동 중'),
+        body: noticeRef.current.body, done: setsDone, total: setsAll,
+      });
     };
     liveRef.current = () => {
       const ends = useAppStore.getState().session?.restEndsAt ?? null;

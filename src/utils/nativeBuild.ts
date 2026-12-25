@@ -74,6 +74,8 @@ export function hasNativeObserve(): boolean {
 export type NativePart =
   /** 휴식 끝 알림 전용 소리(assets/sounds/rest_end.wav)와 알림 아이콘 — 12/25 뒤에 만든 빌드 */
   | 'restSound'
+  /** 아이폰 잠금 화면 · 다이내믹 아일랜드의 '운동 중' 표시(위젯 확장이 든 빌드) */
+  | 'liveActivity'
   /** 아이폰 '시간에 민감한 알림' 권한 — 집중 모드 · 알림 요약 중에도 휴식 끝 알림이 바로 뜬다 */
   | 'timeSensitive'
   /** 건강 앱의 운동 · 거리 읽기 권한(워치 운동) — 12/25 뒤에 만든 빌드. 안드로이드는 선언 안 된 권한을 물으면 실패한다 */
