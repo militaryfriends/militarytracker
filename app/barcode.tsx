@@ -176,7 +176,7 @@ export default function BarcodeLog() {
               </View>
               <Text style={s.lead}>포장지의 바코드를 네모 안에 비추세요.</Text>
               <PressableScale style={s.linkBtn} onPress={() => { lock.current = true; setStage('done'); }} accessibilityRole="button">
-                <Text style={s.linkTxt}>바코드가 없어요 — 이름으로 찾기</Text>
+                <Text style={s.linkTxt}>바코드가 없으면 이름으로 찾기</Text>
               </PressableScale>
             </View>
           )
@@ -218,7 +218,7 @@ export default function BarcodeLog() {
                       : '상품이나 음식 이름으로 찾아요.'}
                 </Text>
                 <View style={s.findRow}>
-                  <TextInput value={name} onChangeText={(v) => { setName(v); setMiss(false); }} placeholder={t('상품 이름 — 신라면, 바나나맛우유')}
+                  <TextInput value={name} onChangeText={(v) => { setName(v); setMiss(false); }} placeholder={t('상품 이름(예: 신라면, 바나나맛우유)')}
                     placeholderTextColor={colors.placeholder} style={s.input} returnKeyType="search" onSubmitEditing={() => { void findByName(); }} maxLength={40} />
                   <PressableScale style={s.findBtn} onPress={() => { void findByName(); }} disabled={finding || !name.trim()} accessibilityRole="button">
                     {finding ? <ActivityIndicator size="small" color={colors.onAccent} /> : <Text style={s.findTxt}>찾기</Text>}

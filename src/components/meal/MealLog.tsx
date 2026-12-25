@@ -235,7 +235,7 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse }: {
             </PressableScale>
           ) : (
             <PressableScale style={s.iconBtn} onPress={() => void takePhoto()} disabled={!!busy} accessibilityRole="button"
-              accessibilityLabel={canPhoto ? t('사진으로 기록') : t('사진으로 기록 — 맥스 요금제')}>
+              accessibilityLabel={canPhoto ? t('사진으로 기록') : t('사진으로 기록 · 맥스 요금제')}>
               <Ionicons name="camera-outline" size={20} color={colors.ink} />
             </PressableScale>
           )}

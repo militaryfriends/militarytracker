@@ -101,7 +101,7 @@ export function GoalCard({ st, eaten, eatenP, dayLabel, logged, nut, onDetail, c
 
       {logged && onDetail ? (
         <PressableScale style={s.more} onPress={onDetail} accessibilityRole="button">
-          <Text style={[s.moreTxt, s.detailTxt]}>영양 상세 — 비타민 · 무기질까지</Text>
+          <Text style={[s.moreTxt, s.detailTxt]}>영양 상세, 비타민 · 무기질까지</Text>
           <Ionicons name="chevron-forward" size={14} color={colors.mid} />
         </PressableScale>
       ) : null}

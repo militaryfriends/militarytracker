@@ -245,7 +245,7 @@ function Form({ uid, editing }: { uid: string | undefined; editing?: MyFood }) {
     <View key={label} style={s.row}>
       <Text style={s.rowK}>{label}{must ? <Text style={s.must}>{' '}{tr('필수')}</Text> : null}{look ? <Text style={s.look}>{' '}{tr('확인해 주세요')}</Text> : null}</Text>
       <TextInput {...chain(at++, last)} value={value} onChangeText={(v) => onChange(v.replace(/[^0-9.,]/g, ''))} style={s.rowIn} keyboardType="decimal-pad" maxLength={7}
-        placeholder="–" placeholderTextColor={colors.placeholder} accessibilityLabel={`${tr(label)} ${unit}`} selectTextOnFocus />
+        placeholder="-" placeholderTextColor={colors.placeholder} accessibilityLabel={`${tr(label)} ${unit}`} selectTextOnFocus />
       <Text style={s.rowU}>{unit}</Text>
     </View>
   );

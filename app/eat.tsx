@@ -630,15 +630,15 @@ export default function EatScreen() {
       {guide.noProtein ? (
         <Text style={s.fact}>
           {brand.items.some((it) => it.pe != null)
-            ? (goal === 'gain' ? t('단백질이 추정치라 열량만 보고 골랐어요 — 기준 안에서 열량이 넉넉한 순이에요.') : t('단백질이 추정치라 열량만 보고 골랐어요 — 기준 안에서 열량이 낮은 순이에요.'))
-            : goal === 'gain' ? t('이 브랜드는 단백질 정보가 없어요 — 기준 안에서 열량이 넉넉한 순으로 보여 드려요.')
-              : t('이 브랜드는 단백질 정보가 없어요 — 기준 안에서 열량이 낮은 순으로 보여 드려요.')}
+            ? (goal === 'gain' ? t('단백질이 추정치라 열량만 보고 골랐어요. 기준 안에서 열량이 넉넉한 순이에요.') : t('단백질이 추정치라 열량만 보고 골랐어요. 기준 안에서 열량이 낮은 순이에요.'))
+            : goal === 'gain' ? t('이 브랜드는 단백질 정보가 없어서, 기준 안에서 열량이 넉넉한 순으로 보여 드려요.')
+              : t('이 브랜드는 단백질 정보가 없어서, 기준 안에서 열량이 낮은 순으로 보여 드려요.')}
         </Text>
       ) : null}
       {guide.picks.map((c, i) => card(c, `pick${i}`, brand.n))}
       {guide.shares.length > 0 && (
         <>
-          <Text style={s.h}>나눠 먹는 메뉴 — 이번 끼니 양</Text>
+          <Text style={s.h}>나눠 먹는 메뉴 · 이번 끼니 양</Text>
           {guide.shares.map((x) => row(
             x.it, `sh${x.it.n}`, brand.n, x.it.whole ? (x.eighths ?? 1) / 8 : x.grams / x.it.g,
             [
@@ -681,8 +681,8 @@ export default function EatScreen() {
         const k = x.k === 's' ? tr('사이드') : x.k === 'd' ? tr('음료') : brand.c === 'bakery' ? tr('빵 · 디저트') : tr('디저트');
         return (
           <View key={x.k}>
-            <Text style={s.fact}>{t('{k} 가벼운 순 — {v}', { k, v: x.light.map((it) => `${it.n} ${num(it.kcal)}`).join(' · ') })}</Text>
-            <Text style={s.fact}>{t('{k} 무거운 순 — {v}', { k, v: x.heavy.map((it) => `${it.n} ${num(it.kcal)}`).join(' · ') })}</Text>
+            <Text style={s.fact}>{t('{k} 가벼운 순: {v}', { k, v: x.light.map((it) => `${it.n} ${num(it.kcal)}`).join(' · ') })}</Text>
+            <Text style={s.fact}>{t('{k} 무거운 순: {v}', { k, v: x.heavy.map((it) => `${it.n} ${num(it.kcal)}`).join(' · ') })}</Text>
           </View>
         );
       })}
@@ -797,9 +797,9 @@ export default function EatScreen() {
             {!st ? t('신체 정보가 없어 영양성분표 1일 기준(2,000kcal)으로 보여 드려요.')
               : budget.full ? t('오늘 기준을 이미 채웠어요. 가볍게 고르는 쪽으로 보여 드려요.')
                 : budget.capped ? t('오늘 남은 {n}kcal에 맞춰 줄였어요.', { n: num(dayKcal - eaten) })
-                  : goal === 'cut' ? t('감량 중 — 기준 안에서 단백질이 많은 순으로 보여 드려요.')
-                    : goal === 'gain' ? t('증량 중 — 단백질 합이 많은 순으로, 기준은 넉넉히 잡았어요.')
-                      : t('유지 — 기준 안에서 단백질이 많은 순으로 보여 드려요.')}
+                  : goal === 'cut' ? t('감량 중이라 기준 안에서 단백질이 많은 순으로 보여 드려요.')
+                    : goal === 'gain' ? t('증량 중이라 단백질 합이 많은 순으로 보여 드리고, 기준은 넉넉히 잡았어요.')
+                      : t('유지 중이라 기준 안에서 단백질이 많은 순으로 보여 드려요.')}
           </Text>
 
           {/* 부대 식단 — 국방부 공개 식단이 있는 부대만(서버 functions/src/mess.ts). 한 번에 담고 안 먹은 것은 뺀다 */}
