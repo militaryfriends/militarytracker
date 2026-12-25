@@ -258,8 +258,8 @@ test('12/21 표 검증 — 원자료가 말이 안 되는 줄 · 틀린 분류�
       if (!(it.g > 0) || !(it.kcal > 0)) continue;
       const dens = it.kcal / it.g;
       assert.ok(dens <= 9.2, `${b.n} ${it.n}: ${dens.toFixed(1)}kcal/g`);
-      // 껍질튀김은 지방이 많아 100g 에 550kcal 이 공식 값이다(바른치킨 — 탄 39 · 단 13 · 지 38g 과 맞는다)
-      if (it.k === 'm' || it.k === 's') assert.ok(dens <= (/껍질튀김/.test(it.n) ? 6 : 5), `${b.n} ${it.n}: 식사 메뉴가 ${dens.toFixed(1)}kcal/g`);
+      // 껍질튀김은 지방이 많아 100g 에 550kcal 이 공식 값이다(바른치킨 — 탄 39 · 단 13 · 지 38g 과 맞는다). 칩도 그렇다(또래오래 카사바칩 512kcal)
+      if (it.k === 'm' || it.k === 's') assert.ok(dens <= (/껍질튀김|카사바칩/.test(it.n) ? 6 : 5), `${b.n} ${it.n}: 식사 메뉴가 ${dens.toFixed(1)}kcal/g`);
       if (it.p != null) assert.ok(it.p * 4 <= it.kcal * 1.3, `${b.n} ${it.n}: 단백질 ${it.p}g 이 열량 ${it.kcal} 보다 많다`);
     }
   }
@@ -310,6 +310,23 @@ test('12/25 더한 브랜드 — 공식 표가 있는 곳은 공식 값, 없는 
   const it = brand('설빙').items.find((x) => x.n === '팥인절미설빙')!;
   assert.deepEqual([it.kcal, it.p, it.x?.su, it.x?.na], [710, 26, 76, 330]);
   assert.equal(brand('KFC').items.find((x) => x.n === '징거더블다운')?.p, 67);
+});
+
+test('12/25 편의점 · 닭가슴살 · 빠진 브랜드 28곳 — 근거에 맞는 표시로 들어 있다', () => {
+  const by = (n: string) => { const b = data.brands.find((x) => x.n === n); assert.ok(b, n); return b; };
+  assert.ok(data.brands.length >= 182);
+  // 포장 표시값 — 식약처 표가 근거라 추정이 아니고, 확인한 날이 있다
+  for (const n of ['CU', 'GS25', '세븐일레븐', '이마트24', '하림', '허닭', '맛있닭', '한끼통살', '잇메이트', '랭커', '바르닭', '햇살닭', '미트리']) {
+    const b = by(n);
+    assert.deepEqual([b.c, b.s, typeof b.r], ['pack', 'm', 'string'], n);
+    for (const r of b.i) assert.ok(r[2] !== null && r[6]?.[5] === 0, `${n} ${r[0]}: 표시값은 어림이 아니다`);
+  }
+  for (const n of ['포케올데이', '폴바셋', '또래오래', '파이브가이즈', '지코바']) assert.equal(by(n).s, 'o', n);
+  for (const n of ['김밥천국', '두찜', '깐부치킨', '땅땅치킨', '훌랄라참숯치킨', '탕화쿵푸마라탕', '명륜진사갈비', '큰맘할매순대국', '아웃백', '쉐이크쉑']) assert.equal(by(n).s, 'e', n);
+  // 여러 번 나눠 먹는 큰 봉지를 한 끼로 권하지 않는다
+  for (const n of ['하림', '한끼통살']) for (const it of brand(n).items) if (/텐더|비엔나|꿔바로우/.test(it.n)) assert.ok(it.per100 || it.g <= 250, `${n} ${it.n} ${it.g}g`);
+  // 또래오래의 100g 당 값이 한 마리 값으로 읽히지 않는다
+  assert.ok(brand('또래오래').items.every((it) => !/한마리/.test(it.n)));
 });
 
 test('찾기 — 띄어쓰기를 무시한다', () => {

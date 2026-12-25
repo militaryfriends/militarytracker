@@ -41,8 +41,8 @@ export function guideItem(data: EatData, text: string): MealEntryItem | null {
       const it = toItem(r);
       const chicken = b.c === 'chicken' && wholeBird(it, true);
       const n = t.n && t.n > 0 ? t.n : undefined;
-      // 이름만 적었으면 한 판 · 한 마리는 절반(피자는 두 조각), 100g당 값뿐인 치킨은 반 마리(440g)
-      let q = it.whole ? (/피자/.test(it.n) || b.c === 'pizza' ? 0.25 : 0.5) : it.per100 ? (chicken ? 4.4 : it.k === 'm' ? 2 : 1) : 1; // i18n-skip — 메뉴 이름에서 찾는 말
+      // 이름만 적었으면 한 판 · 한 마리는 절반(피자는 두 조각), 100g당 값뿐인 치킨은 반 마리(440g), 닭가슴살 같은 포장 식품은 100g(한 팩)
+      let q = it.whole ? (/피자/.test(it.n) || b.c === 'pizza' ? 0.25 : 0.5) : it.per100 ? (chicken ? 4.4 : it.k === 'm' && b.c !== 'pack' ? 2 : 1) : 1; // i18n-skip — 메뉴 이름에서 찾는 말
       if (n && t.u && /^(g|그램|ml)$/i.test(t.u) && it.g > 0) q = n / it.g; // i18n-skip
       else if (n && it.whole) q = t.u === '조각' ? n / 8 : n; // i18n-skip
       else if (n && it.per100) q = chicken && t.u === '마리' ? n * 8.8 : chicken && t.u === '조각' ? n * 0.9 : n; // i18n-skip

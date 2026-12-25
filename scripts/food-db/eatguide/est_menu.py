@@ -9,6 +9,8 @@
 
 묶음의 표(t): E 외식(식약처 분석 · 산출) · C 외식 프랜차이즈(업체 제공) · P 가공식품. fix 가 있으면 그 값을 그대로 쓴다(src 에 출처).
 cf = 탄수화물 · 지방이 둘 다 없는 묶음이 몫을 빌려 올 묶음.
+메뉴의 묶음 자리에 {k, p, c, f, su, sf, na} 를 적으면 그 한 개의 값을 그대로 쓴다 — 같은 회사의 다른 나라 공식 표를 옮길 때(쉐이크쉑).
+무게를 모르면 g 는 0(화면에 무게를 적지 않는다).
 """
 import csv, io, json, os, re, statistics as st
 
@@ -112,8 +114,10 @@ def rows(cfg, refs):
     for it in cfg['items']:
         name, kind, ref, g = it[:4]
         flags = it[4] if len(it) > 4 else ''
-        parts = [[ref, g]] if isinstance(ref, str) else ref
-        v, total = refs.sum(parts)
+        if isinstance(ref, dict):  # 이 메뉴 한 개의 값을 그대로
+            v, total = {a: ref.get(a) for a in COL}, g
+        else:
+            v, total = refs.sum([[ref, g]] if isinstance(ref, str) else ref)
         out.append([name, soft(v['k']), None, 100 if 'h' in flags else total, kind, flags,
                     [r1(v['c']), r1(v['f']), r1(v['su']), r1(v['sf']), r1(v['na'], 0), 3, r1(v['p'])]])
     return out
