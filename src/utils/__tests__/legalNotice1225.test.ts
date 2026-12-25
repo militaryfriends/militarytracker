@@ -59,3 +59,18 @@ test('휴대폰 번호로 사전 신청을 확인하는 화면이 있으면 방�
   const fn = readFileSync('functions/src/waitlist.ts', 'utf8');
   assert.match(fn, /createHash\('sha256'\)/);
 });
+
+test('오류 · 비정상 종료 기록 — 무엇을 · 어디로 · 얼마나 · 무엇이 바뀌는지 네 자리에 모두, 삭제 안내에도 적혀 있다', () => {
+  const src = readFileSync('public/privacy.html', 'utf8');
+  const part = (n: number) => src.split(`<h2>${n}. `)[1].split('<h2>')[0];
+  const row = (html: string, head: string) => html.split('\n').find((l) => l.includes(`<tr><td>${head}`)) ?? '';
+  const what = row(part(1), '오류 · 비정상 종료 기록');
+  for (const w of ['코드에서 난 자리', '앱 버전', '기기 모델', '운영체제', '언어 설정', '임의 번호', 'IP 주소', '국가']) assert.ok(what.includes(w), w);
+  const where = row(part(3), 'Expo (650 Industries, Inc.)');
+  for (const w of ['제1항의 오류 · 비정상 종료 기록', '미국', '최대 93일']) assert.ok(where.includes(w), w);
+  assert.match(part(4), /오류 · 비정상 종료 기록은 회원 정보와 연결하지 않아[^<]*최대 93일/);
+  assert.match(row(part(9), '오류 · 비정상 종료 기록'), /<td>모으지 않음<\/td>/);
+  // IP 로 국가를 알 수 있으니 '위치정보를 전혀 수집하지 않는다'고 적지 않는다
+  assert.doesNotMatch(src, /회사는 위치정보,/);
+  assert.match(readFileSync('public/delete-account.html', 'utf8'), /모으는 앱의 오류 · 비정상 종료 기록은[^<]*최대 93일/);
+});
