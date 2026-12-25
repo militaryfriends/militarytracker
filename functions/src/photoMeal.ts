@@ -988,7 +988,8 @@ function readLine(text: string, depth: number): Read[] {
   // ①-2 머리 말('편의점 삼각김밥' · '점심에 삼각김밥')만 떼면 표에 그대로 있는 이름 — 이름 끝 맞춤(③)보다 먼저.
   //      붙은 채로는 세는 단위(1개)를 놓쳐 삼각김밥 하나가 350g 588kcal 로 적혔다(12/26)
   const bareHead = stripHead(s);
-  if (bareHead && bareHead !== s) {
+  // 도시락은 뗀 이름의 한 개(표의 낱개 무게)보다 편의점 도시락 한 판이 커서 예전처럼 둔다('편의점 도시락' 350g)
+  if (bareHead && bareHead !== s && !/도시락/.test(bareHead)) {
     const hit = done(readOne(bareHead, parseQty(bareHead), true));
     if (hit) return hit;
   }
