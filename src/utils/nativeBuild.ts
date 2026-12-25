@@ -7,6 +7,7 @@
  * 새 네이티브 모듈을 쓰는 화면은 `nativeRev() >= N` 일 때만 연다(옛 빌드가 코드 푸시를 받아도 안 깨지게).
  * 카메라(expo-camera, 12/24 — 바코드 · 영양표시)는 번호를 올리지 않고 `hasNativeCamera()` 로 모듈이 실제로 있는지 본다:
  *   5 는 이미 소셜 로그인 빌드 번호라, 카메라 빌드에 5 를 주면 소셜 버튼이 모듈 없이 켜진다.
+ * 번호 없이 '이 빌드에 이게 들었나'만 적는 표가 따로 있다 — app.json `extra.nativeParts`(아래 hasNativePart, 12/25).
  * 웹은 0.
  */
 import { Platform } from 'react-native';
@@ -68,3 +69,30 @@ export function hasNativeObserve(): boolean {
   return observe;
 }
 
+
+/** app.json `extra.nativeParts` 에 적는 이름 — 그 빌드에 든 파일 · 권한 */
+export type NativePart =
+  /** 휴식 끝 알림 전용 소리(assets/sounds/rest_end.wav)와 알림 아이콘 — 12/25 뒤에 만든 빌드 */
+  | 'restSound'
+  /** 아이폰 '시간에 민감한 알림' 권한 — 집중 모드 · 알림 요약 중에도 휴식 끝 알림이 바로 뜬다 */
+  | 'timeSensitive';
+let parts: Record<string, unknown> | null = null;
+/**
+ * 이 빌드에 그 파일 · 권한이 들었는가. 코드 푸시를 받아도 그 빌드의 값 그대로다(nativeRev 와 같은 자리에서 읽는다).
+ * 소리 파일이 없는 빌드에서 그 소리로 알림 채널을 만들면 안드로이드에서 소리 없는 채널이 된다 — 쓰는 쪽은 이 값이 참일 때만.
+ */
+export function hasNativePart(name: NativePart): boolean {
+  if (parts === null) {
+    parts = {};
+    if (Platform.OS !== 'web') {
+      try {
+        const raw = (requireOptionalNativeModule('ExponentConstants') as { manifest?: unknown } | null)?.manifest;
+        const cfg = (typeof raw === 'string' ? JSON.parse(raw) : raw) as { extra?: { nativeParts?: Record<string, unknown> } } | null;
+        parts = cfg?.extra?.nativeParts ?? {};
+      } catch {
+        parts = {};
+      }
+    }
+  }
+  return parts[name] === true;
+}

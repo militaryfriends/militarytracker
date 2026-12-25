@@ -44,7 +44,8 @@
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
-        "android.permission.SYSTEM_ALERT_WINDOW"
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.ACTIVITY_RECOGNITION"
       ],
       "permissions": [
         "android.permission.health.READ_WEIGHT",
@@ -72,7 +73,12 @@
         }
       ],
       "expo-font",
-      "expo-status-bar",
+      [
+        "expo-status-bar",
+        {
+          "style": "light"
+        }
+      ],
       "expo-video",
       [
         "expo-audio",
@@ -93,7 +99,17 @@
       [
         "expo-notifications",
         {
-          "color": "#09090A"
+          "color": "#09090A",
+          "icon": "./assets/notification-icon.png",
+          "sounds": [
+            "./assets/sounds/rest_end.wav"
+          ]
+        }
+      ],
+      [
+        "expo-sensors",
+        {
+          "motionPermission": false
         }
       ],
       [
@@ -144,6 +160,9 @@
     },
     "extra": {
       "nativeRev": 4,
+      "nativeParts": {
+        "restSound": true
+      },
       "router": {},
       "eas": {
         "projectId": "cfaeff49-5bc0-49a6-9a8b-34f6d040b3f4"
