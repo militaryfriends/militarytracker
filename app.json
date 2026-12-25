@@ -154,6 +154,12 @@
       ],
       "./plugins/withHealthRationale",
       "react-native-health-connect",
+      [
+        "@react-native-google-signin/google-signin",
+        {
+          "iosUrlScheme": "com.googleusercontent.apps.958822539189-hjurv42hnolqdco47hjjm4bttg13jcfv"
+        }
+      ],
       "./plugins/withoutAppleSignIn",
       "./plugins/withOptionalCamera"
     ],
@@ -164,7 +170,9 @@
       "nativeRev": 4,
       "nativeParts": {
         "restSound": true,
-        "healthWorkouts": true
+        "healthWorkouts": true,
+        "webBrowser": true,
+        "googleSignIn": true
       },
       "router": {},
       "eas": {

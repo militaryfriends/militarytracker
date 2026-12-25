@@ -83,7 +83,9 @@ export type NativePart =
   /** 구글 로그인이 돌아올 주소(아이폰 Info.plist 의 URL 스킴)가 든 빌드 — 12/25 뒤에 만든 빌드. 버튼은 src/config/social.ts 값이 채워져야 보인다 */
   | 'googleSignIn'
   /** 애플 로그인 권한(Sign in with Apple)이 든 빌드 — 애플 계정으로 서명을 새로 만든 빌드에만 */
-  | 'appleSignIn';
+  | 'appleSignIn'
+  /** 앱 안 브라우저 창(expo-web-browser) — 카카오 · 네이버 로그인처럼 웹 창으로 다녀오는 일을 나중에 코드 푸시로 붙일 때 쓴다. 지금 쓰는 화면은 없다 */
+  | 'webBrowser';
 let parts: Record<string, unknown> | null = null;
 /**
  * 이 빌드에 그 파일 · 권한이 들었는가. 코드 푸시를 받아도 그 빌드의 값 그대로다(nativeRev 와 같은 자리에서 읽는다).

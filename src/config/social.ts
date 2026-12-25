@@ -11,6 +11,14 @@
  *  3. Firebase 콘솔 › Authentication › Apple 사용 설정(앱만이면 서비스 ID 없이 저장 가능).
  *     계정 삭제 때 애플 토큰을 끊으려면(애플 심사 5.1.1(v)) 같은 화면의 'OAuth 코드 흐름 구성'에 팀 ID · 키 ID · 개인 키(.p8, Sign in with Apple 사용)를 넣는다.
  *     Apple Developer › Identifiers › 이 앱 › Sign in with Apple 사용(eas build 가 자동으로 켜 주기도 한다).
+ *
+ * 12/25 콘솔에서 확인 · 만든 것(1.1.4 빌드에 부품만 싣고 버튼은 꺼 둠):
+ *  · Firebase 의 Google · Apple 로그인은 이미 '사용 설정됨'
+ *  · iOS 클라이언트(번들 ID com.militaryfriends.militarytracker): 958822539189-hjurv42hnolqdco47hjjm4bttg13jcfv.apps.googleusercontent.com
+ *    → 그 역방향 주소는 app.json 의 google-signin 플러그인 iosUrlScheme 에 들어 있다(1.1.4 빌드부터)
+ *  · 아직 없는 것: Android 클라이언트(패키지 com.militaryfriends.militarytracker + Play 앱 서명 키 SHA-1). 콘솔에 있는 옛 것들은 com.onmindlabs… 용이다
+ * 켜는 순서: Android 클라이언트 만들기 → 아래 두 값 채우기(웹 클라이언트 ID 는 Firebase › Google › 웹 SDK 구성) → apple 을 true → 테스트플라이트에서 확인 → 코드 푸시.
+ * 아이폰은 애플 버튼이 같이 보일 때만 구글 버튼이 뜬다(애플 심사 4.8) — 애플 로그인 권한이 든 빌드(nativeParts.appleSignIn)여야 한다.
  */
 export const SOCIAL = {
   googleWebClientId: '',

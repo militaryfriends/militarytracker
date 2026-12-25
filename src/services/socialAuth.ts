@@ -57,7 +57,8 @@ export async function socialSupport(): Promise<Record<SocialKind, boolean>> {
       apple = false;
     }
   }
-  const google = googleOk && !!SOCIAL.googleWebClientId && (Platform.OS !== 'ios' || !!SOCIAL.googleIosClientId);
+  // 아이폰은 애플 로그인이 같이 보일 때만 구글을 연다 — 다른 회사 로그인만 있으면 애플 심사(4.8)에서 걸린다
+  const google = googleOk && !!SOCIAL.googleWebClientId && (Platform.OS !== 'ios' || (!!SOCIAL.googleIosClientId && apple));
   return { apple, google };
 }
 
