@@ -80,6 +80,15 @@ test('약관 1.2(12/25 밤 고침): 대기자 · 초대 코드의 무료는 프�
   assert.match(terms, /공고일 2026-12-25 · 시행일 2027-01-01 · 버전 1\.2/);
 });
 
+test('대기자 · 초대 코드의 무료는 어디서나 프리미엄이라고 말한다 — 앱 · 약관 · 산 상품이 같은 말', () => {
+  const free = [...sentences(/등록하시면 .*무료예요/), ...sentences(/무료 뒤 .*자동 결제/), ...sentences(/무료 혜택이 확인됐어요\. 다음 화면/), ...sentences(/결제 수단을 등록하면 .*3개월/)];
+  assert.ok(free.length >= 6, `${free.length}`);
+  for (const { p, x } of free) assert.ok(/프리미엄|^\{/.test(x) && !/맥스/.test(x), `${p}: ${x}`);
+  const terms = read('public/terms.html');
+  assert.match(terms, /사전 신청과 초대 코드 혜택은 프리미엄 월 구독을 무료 기간 동안 먼저 이용하는 것이며/);
+  assert.doesNotMatch(terms, /무료 기간에 맥스 기능/);
+});
+
 test('맥스를 고르면 체험이 달린 프리미엄을 알려 준다 — 같은 결제 주기 먼저, 없는 무료는 말하지 않는다', () => {
   const all: SubProduct[] = [...PRODUCTS, ...YEARLY_PRODUCTS];
   const withTrial = (ids: string[]) => all.map((p) => (ids.includes(p.id) ? { ...p, trial: '14일' } : { ...p }));

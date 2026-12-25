@@ -80,7 +80,8 @@ git merge --ff-only --autostash FETCH_HEAD && git update-ref refs/remotes/origin
 - **처음 설치하면 기기 설정과 상관없이 블랙(다크)으로 시작한다(12/23 대표)** — 규칙은 `src/theme/pref.ts` 한 곳, 웹 첫 바탕(`app/+html.tsx`)도 같은 규칙. '시스템'은 설정에서 직접 골랐을 때만.
 - **줄임말은 '밀터프'**(12/23 대표 — '밀프'는 오해 소지). 화면 글자 · 코치 문구 · 번역 사전에 '밀프'를 쓰지 않는다(종목 별명 '밀프 = 밀리터리프레스'만 예외, 시험 `owner1223.test.ts`). 온보딩 진행 고리 가운데는 글자 대신 로고(`assets/brand/m-mark.png`).
 - **누를 때 진동은 기본 끔**(12/23 대표) — 설정에서 켠 사람만(`src/ui/hapticsPref.ts`). 휴식 끝 알림 진동은 그대로.
-- **가격 표시**: 월간 프리미엄은 9,900원만 보인다. **판 적 없는 12,900원에 줄을 긋지 않는다**(12/25 대표가 12/23 지시를 바꿈 — 공정위 고시 20일 기준 · 애플 2.3.1). 올릴 날짜가 정해지면 `entitlements.ts` 의 `PRICE_RISE.from` 을 채워 코드푸시하면 '출시가 · ○월 ○일부터 12,900원'이 나온다. 그 날 두 스토어에서 '기존 구독자 가격 유지'로 정말 올린다.
+- **가격 표시**: 월간 프리미엄은 9,900원만 보인다. **판 적 없는 12,900원에 줄을 긋지 않는다**(12/25 대표가 12/23 지시를 바꿈 — 공정위 고시 20일 기준 · 애플 2.3.1). 올릴 날짜가 정해지면 `entitlements.ts` 의 `PRICE_RISE.from` 을 채워 코드푸시하면 구독 화면의 결제 버튼 위와 목표 화면에 '지금은 출시가예요. ○월 ○일부터 월 12,900원이에요.'가 나온다. 그 날 두 스토어에서 '기존 구독자 가격 유지'로 정말 올리고, 먼저 시작한 사람의 가격은 그 뒤에도 올리지 않는다(약관 제4조 · 12/25 대표).
+- **요금제는 프리미엄을 권한다(12/25 대표)**: 구독 화면 표의 '강력 추천'은 프리미엄에만 붙고(`entitlements.ts` 의 `best`), 고르기 전에 "프리미엄만 쓰셔도 충분해요"와 맥스가 꼭 필요한 사람을 말한다. 맥스를 떠미는 말 · 표시는 넣지 않는다. 맥스만의 기능이 늘면 안내 글도 같이 고친다(시험 `planGuide1225.test.ts`).
 - 모드 전환은 `toggleTheme()`(홈 토글) · `chooseTheme()`(MY › 화면). 옛 바탕 막이 240ms 동안 걷힌다(ThemeProvider).
   앱 전체를 한 번에 다시 그리므로, 언젠가 토글이 굼떠지면 smiscamp `ThemeLane` 처럼 안 보이는 화면을 뒤로 미룬다.
 - 상태 표시줄은 ThemeProvider 가 맡는다. 루트 레이아웃에서 모드를 구독하는 것을 늘리지 않는다.
@@ -331,7 +332,7 @@ npm run secrets:pull     # 금고 → 이 기기
 ## 요금제 3단 · 사진으로 기록 · 온보딩 카드 (2026-12-15, 브랜치 claude/tiers — 아직 main 아님)
 
 - **무료 · 프리미엄(₩9,900 `mt_pro_monthly`) · 맥스(₩19,900 `mt_max_monthly`)**. 운동 · 체중 기록은 무조건 무료(대표 12/15).
-  `sub.tier: 'pro'` = 유료(옛 앱 호환 그대로), 맥스는 `sub.plan: 'max'` 또는 `sub.maxUntil`(대기자 3개월 = 맥스, `syncStore` 가 eligible → claimed 때 넣는다).
+  `sub.tier: 'pro'` = 유료(옛 앱 호환 그대로), 맥스는 `sub.plan: 'max'` 또는 `sub.maxUntil`(테스터 — 12월 코드 · 관리자 지급으로 맥스를 쓰던 사람이 스토어 구독을 시작해도 약속한 날까지. 대기자 · 초대 코드의 무료 기간은 프리미엄이다, 대표 12/25).
   판정 `isMaxSub`(앱 `src/utils/subscription.ts` · 서버 `functions/src/entitlement.ts` 두 벌), 맥스 기능 `MAX_FEATURES = ['photo_meal']`(`requirePro` 가 max 를 본다).
   RevenueCat: entitlement `pro` 는 두 상품 모두, `max` 는 맥스 상품만(서버는 상품 id 로도 맥스를 알아본다). 안드로이드 올리기는 `buyPackage(…, oldProductId)` → `CHARGE_PRORATED_PRICE`, iOS 는 같은 구독 그룹 안에서 스토어가 바꾼다.
   한도(`quota.ts` `maxLimit`): 코치 하루 10 / 맥스 30, 사진 0 / 맥스 10, 원가 상한 5,000 / 맥스 10,000원. 결제 화면(`app/subscribe.tsx`)은 세 칸 표. 스토어에 맥스 상품이 없으면 '준비 중'.
