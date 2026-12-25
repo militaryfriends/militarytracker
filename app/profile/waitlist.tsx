@@ -229,7 +229,7 @@ export default function WaitlistAdmin() {
             Tally 응답을 CSV 로 내려받아 그대로 붙여 넣으세요. 이메일 · 휴대폰 번호는 서버에 해시로만 저장됩니다.
             명단에 있는 사람은 결제 수단을 등록하면 무료 기간을 받고, 무료 기간이 끝나면 월 구독으로 자동 결제됩니다(그 전에 언제든 취소).
           </Text>
-          <SectionLabel>지인 테스터 — 바로 맥스 주기</SectionLabel>
+          <SectionLabel>지인 테스터 · 바로 맥스 주기</SectionLabel>
           <Text style={s.lead}>
             가입한 계정 이메일을 넣으면 그 계정에 맥스를 바로 줍니다. 결제 수단 등록이 필요 없고, 기간이 끝나면 저절로 무료로 돌아갑니다(자동 결제 없음).
           </Text>

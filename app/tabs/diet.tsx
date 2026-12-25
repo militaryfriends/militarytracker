@@ -259,7 +259,7 @@ export default function DietScreen() {
               <Text style={s.basisMain}>{t('{weightUsed}kg · {height}cm · {age}세 · {goalLabel}', { weightUsed: st.weightUsed, height: profile.height, age: profile.age, goalLabel: goalLabel(profile, bodyProject) })}</Text>
               <Text style={s.basisSub}>
                 {st.weightSrc === 'project'
-                  ? '내 변화 프로젝트의 이번 달 예상 체중 기준 — 단계가 바뀌면 칼로리도 따라 바뀌어요'
+                  ? '내 변화 프로젝트의 이번 달 예상 체중 기준이에요. 단계가 바뀌면 칼로리도 따라 바뀌어요'
                   : st.weightSrc === 'trend'
                   ? t('최근 체중 기록의 추세값 · 기준 {baseline}kg', { baseline: eff?.baseline })
                   : '내 정보에 저장된 기준 체중'}

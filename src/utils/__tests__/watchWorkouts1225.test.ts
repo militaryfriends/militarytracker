@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   WATCH_KIND_NAME, clockText, daysAgo, distanceText, durationText, groupByDay, kindFromHealthConnect, kindFromHealthKit, minutesText, paceText,
-  tidyWorkouts, weekBars, weekComplete,
+  WATCH_KEEP, tidyWorkouts, weekBars, weekComplete,
 } from '../watchWorkouts';
 
 const T0 = Date.parse('2026-12-25T07:00:00.000Z');
@@ -104,6 +104,20 @@ test('목록이 10개에서 잘려 7일이 다 안 들었으면 합계를 믿지
   assert.equal(weekComplete(nine, NOW), true);
   assert.equal(weekComplete([...nine, local(19, 7, 0, 30)], NOW), false);
   assert.equal(weekComplete([...nine, local(18, 7, 0, 30)], NOW), true);
+});
+
+test('7일에 10번 넘게 해도 막대와 합계가 나온다: 목록 개수가 아니라 읽어 온 개수로 판단한다', () => {
+  // 7일 안에 12번(하루 두 번씩 엿새). 예전엔 10개에서 잘려 막대가 통째로 숨었다
+  const twelve = Array.from({ length: 12 }, (_, i) => ({ id: `t${i}`, ...local(25 - Math.floor(i / 2), 7 + (i % 2) * 10, 0, 30) }));
+  const kept = tidyWorkouts(twelve, WATCH_KEEP);
+  assert.equal(kept.length, 12);
+  assert.equal(weekComplete(kept, NOW, WATCH_KEEP), true);
+  const w = weekBars(kept, NOW);
+  assert.equal(w.count, 12);
+  assert.equal(w.min, 12 * 30);
+  // 읽어 온 개수를 꽉 채웠고 7일 넘은 것이 없으면 여전히 믿지 않는다
+  const full = Array.from({ length: WATCH_KEEP }, (_, i) => ({ id: `f${i}`, ...local(25, 0, i, 5) }));
+  assert.equal(weekComplete(full, NOW, WATCH_KEEP), false);
 });
 
 test('날짜 묶음 · 분 글자', () => {

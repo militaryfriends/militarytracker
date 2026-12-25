@@ -27,7 +27,7 @@ export function rirFor(e: Exercise, rir = 2): { range: string; note: string } {
   if (e.rest >= 120) {
     return {
       range: '1~3 RIR',
-      note: t('고중량 다관절 종목 — 실패 직전까지 가지 말고 {rir}회 정도 남기세요. 자세가 무너지는 시점이 곧 한계입니다.', { rir }),
+      note: t('고중량 다관절 종목이라 실패 직전까지 가지 말고 {rir}회 정도 남기세요. 자세가 무너지는 시점이 곧 한계입니다.', { rir }),
     };
   }
   if (e.ppl === 'core' || e.r.includes('초')) {

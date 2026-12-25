@@ -97,7 +97,7 @@ export default function SignupScreen() {
             }
             showAlert('초대 코드 적용', "맥스를 무료로 쓰실 수 있어요. 쓰다가 불편한 점은 오늘 탭 오른쪽 위 '의견'에 마음껏 남겨 주세요.");
           })
-          .catch((e: unknown) => showAlert('초대 코드', t("{msg} 가입은 완료됐어요 — 오늘 탭의 '초대 코드가 있나요?'에서 다시 넣을 수 있어요.", { msg: e instanceof Error ? e.message : t('코드를 확인하지 못했습니다.') })));
+          .catch((e: unknown) => showAlert('초대 코드', t("{msg} 가입은 완료됐어요. 오늘 탭의 '초대 코드가 있나요?'에서 다시 넣을 수 있어요.", { msg: e instanceof Error ? e.message : t('코드를 확인하지 못했습니다.') })));
       }
     } catch (e: any) {
       haptic.error();

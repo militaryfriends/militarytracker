@@ -120,7 +120,7 @@ function PlanTable({ products, picked, current, onPick, selectable }: {
             <PressableScale key={i} haptic={false} scaleTo={1} dimDisabled={false} disabled={!selectable || !cols[i].id}
               style={[s.tCell, on(cols[i]) && s.tColOn]} onPress={() => pick(cols[i])} accessibilityRole="text">
               {v === true ? <Text style={[s.tYes, on(cols[i]) && s.tNameOn]}>✓</Text>
-                : v === false ? <Text style={s.tNo}>–</Text>
+                : v === false ? <Text style={s.tNo}>-</Text>
                 : <Text style={[s.tVal, on(cols[i]) && s.tNameOn]}>{v}</Text>}
             </PressableScale>
           ))}
@@ -441,7 +441,7 @@ export default function SubscribeScreen() {
                   <Text style={s.activeLine}>더 결제되지 않아요. 남은 기간은 그대로 쓰시면 돼요.</Text>
                 )}
                 {sub.status === 'grace' && (
-                  <Text style={s.activeLine}>결제가 실패했습니다. 스토어의 결제 수단을 확인해 주세요 — 확인되는 동안은 그대로 사용합니다.</Text>
+                  <Text style={s.activeLine}>결제가 실패했습니다. 스토어의 결제 수단을 확인해 주세요. 확인되는 동안은 그대로 사용합니다.</Text>
                 )}
               </>
             )}

@@ -72,7 +72,7 @@ export default function ScanTest() {
               <View key={h.code} style={s.row}>
                 <View style={{ flex: 1 }}>
                   <Text style={s.code}>{h.code}</Text>
-                  <Text style={s.meta}>{h.ok ? t('검증 숫자 맞음') : t('검증 숫자 틀림 — 다시 비춰 보세요')}{h.type ? ` · ${h.type}` : ''}</Text>
+                  <Text style={s.meta}>{h.ok ? t('검증 숫자 맞음') : t('검증 숫자가 틀려요. 다시 비춰 보세요')}{h.type ? ` · ${h.type}` : ''}</Text>
                 </View>
                 <Text style={s.count}>{t('{n}번', { n: h.n })}</Text>
               </View>

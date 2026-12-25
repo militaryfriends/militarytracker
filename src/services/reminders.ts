@@ -459,7 +459,7 @@ export async function scheduleRestAlert(endsAt: number, body: string, oneTap = f
     await n.scheduleNotificationAsync({
       identifier: REST_ID,
       content: {
-        title: keepWords(tr('휴식 끝 — 다음 세트 시작!')),
+        title: keepWords(tr('휴식 끝, 다음 세트 시작!')),
         body: keepWords(body),
         sound: restSound() ? REST_SOUND : 'default',
         data: { tag: REST_TAG },

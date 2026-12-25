@@ -22,7 +22,7 @@ export const EN_PATTERNS: readonly [RegExp, string][] = [
   [/^(\d+)개월 안에 근육 위주로 늘릴 수 있는 건 약 ([\d.]+)kg이에요$/, 'Within {1} months you can gain about {2} kg, mostly muscle'],
   [/^([\d.]+)kg 만들기$/, 'Reach {1} kg'],
   [/^(\d+)개월 안에$/, 'Within {1} months'],
-  [/^(감량|근육 채우기) 먼저 → (감량|근육 채우기) 순서가 가장 빠릅니다$/, '{1} first, then {2} — fastest order'],
+  [/^(감량|근육 채우기) 먼저 → (감량|근육 채우기) 순서가 가장 빠릅니다$/, 'Fastest order: {1} first, then {2}'],
   // 유산소 기구 값(src/data/cardio.ts) — '30분 · 속도 6 ↔ 속도 4' 같은 이어 붙인 조각마다
   [/^속도 ([\d.]+)$/, 'Speed {1}'],
   [/^시속 ([\d.]+)$/, '{1} km/h'],
