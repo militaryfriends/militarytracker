@@ -7,6 +7,7 @@
 import { normalizeCheer, normalizeMeal, normalizeWarning, type CoachMeal } from '../coachMeal';
 import { allergyRegex, ALLERGY_FAMILY } from '../engine/allergy';
 import type { Intent } from './intent';
+import { takeMarks, withLine } from './line';
 import { firstJson } from './parse';
 import { SAID_ALREADY, type Focus } from './signals';
 import { checkText, stripSentences } from './validate';
@@ -31,6 +32,9 @@ export interface CoachOut {
   /** 코치 메모에 더할 것 · 지울 번호 — 회원에게는 보내지 않는다(서버가 저장 후 뗀다, coach/memory.ts) */
   remember?: string[];
   forget?: number[];
+  /** 모델이 한마디를 붙이자고 했다 / 회원이 한마디를 그만 보내 달라고 했다(coach/line.takeMarks) — 회원에게는 보내지 않는다 */
+  mark?: boolean;
+  lineOff?: boolean;
 }
 
 const strList = (x: unknown) => (Array.isArray(x) ? x.filter((v): v is string => typeof v === 'string').slice(0, 2) : []);
@@ -79,18 +83,19 @@ export function parseCoach(raw: string, dayKcal?: number, lang: Lang = 'ko'): Co
   const fixed = raw.replace(/^\s*\{"next":"null\s*,\s*"text"/, '{"next":null,"text"');
   const d = firstJson(fixed);
   if (d) {
-    const reply = clip(d.text, 1200).trim();
+    const { text: reply, mark, off } = takeMarks(clip(d.text, 1200).trim());
+    const bare = (x: unknown) => (typeof x === 'string' ? takeMarks(x).text : x);
     const meal = normalizeMeal(d.meal, dayKcal);
     if (reply || meal) {
       return {
-        reply: reply || mealOnly(lang), meal, warning: normalizeWarning(d.warning), cheer: normalizeCheer(d.cheer), next: cleanNext(d.next),
-        remember: strList(d.remember), forget: intList(d.forget),
+        reply: reply || mealOnly(lang), meal, warning: normalizeWarning(bare(d.warning)), cheer: normalizeCheer(bare(d.cheer)), next: cleanNext(bare(d.next)),
+        remember: strList(d.remember), forget: intList(d.forget), ...(mark ? { mark } : {}), ...(off ? { lineOff: true } : {}),
       };
     }
     return null;
   }
   // JSON 이 아니라 그냥 글로 답한 경우만 그대로 쓴다
-  const plain = raw.replace(/```(json)?/g, '').trim();
+  const plain = takeMarks(raw.replace(/```(json)?/g, '').trim()).text;
   return plain && !/^\s*[{[]/.test(plain) && !plain.includes('"text"')
     ? { reply: plain.slice(0, 1200), meal: null, warning: null, cheer: null, next: null }
     : null;
@@ -195,7 +200,7 @@ export interface CheerCtx {
  * 응원 줄 고르기. 순서: 목표 근접(데이터가 받칠 때만) → 기록 갱신 · 연속 달성(운동 질문) → 승인 문장 → 모델이 쓴 응원.
  * "목표까지 얼마 안 남았습니다" 는 근거가 없으면 절대 쓰지 않는다.
  */
-export function pickCheer(out: CoachOut, o: { intent: Intent; win: Focus['win']; cheer?: CheerCtx; lang?: Lang }): string | null {
+export function pickCheer(out: CoachOut, o: { intent: Intent; win: Focus['win']; cheer?: CheerCtx; lang?: Lang; line?: string | null }): string | null {
   const q = o.cheer?.question ?? '';
   const C = o.lang === 'en' ? CHEERS_EN : o.lang === 'ja' ? CHEERS_JA : o.lang === 'zh' ? CHEERS_ZH : CHEERS;
   const hard = o.intent === 'motivation' || /힘들|힘드|어렵|어려워|지쳤|지쳐|지치|버겁|하기\s?싫/.test(q)
@@ -213,7 +218,8 @@ export function pickCheer(out: CoachOut, o: { intent: Intent; win: Focus['win'];
     } else return o.win.say;
   }
   if (o.intent === 'app' || o.intent === 'general') return out.cheer;
-  if (hard) return C.hard;
+  // 답 맨 앞에 한마디가 있으면 늘 같은 응원 문장을 또 붙이지 않는다(12/26)
+  if (hard) return o.line ? null : C.hard;
   if (o.intent === 'diet' && out.meal && o.cheer?.phase === 'gain') return C.eat;
   if (o.intent === 'diet' && (/치팅|폭식|과식|많이\s?먹|다시\s?시작/.test(q) || /\b(cheat|binge|overate|overeat\w*|ate too much|start(ing)? over)\b/i.test(q) || /チート|ドカ食い|食べ過ぎ|やり直/.test(q) || /欺骗餐|放纵餐|暴食|吃多了|重新开始/.test(q))) return C.body;
   // 운동 처방을 준 답(모델이 응원 줄을 붙였다는 것이 처방을 줬다는 표시)
@@ -229,6 +235,7 @@ const noEngine = <T extends string | null>(s: T): T => (s ? s.replace(/(?:앱\s?
  *  · focus(mention): 서버가 쓴 한 문장을 답 끝에. 모델은 이 내용을 쓰지 않도록 안내받는다(prompt <aside>).
  *  · win(cheer): 성과를 응원 줄로. 모델이 쓴 응원 줄보다 실제 기록이 낫다.
  *  · 앱 사용법 답에는 다음 행동을 붙이지 않는다.
+ *  · line(의욕 답): 한마디를 답 맨 앞 줄에(coach/line.ts, 12/26).
  */
 export function finishCoach(
   src: CoachOut, o: {
@@ -240,8 +247,11 @@ export function finishCoach(
     tone?: CoachTone;
     /** 조심할 것(coach/care.ts, 12/25) — 꼭 있어야 하는 한 문장을 붙인다 */
     cares?: readonly Care[];
+    /** 답 맨 앞에 붙일 한마디(coach/line.ts, 12/26). offer = 후보일 뿐이라 모델이 표시(src.mark)했을 때만 붙인다 */
+    line?: string | null; offer?: boolean;
   },
 ): CoachOut {
+  const line = !o.line || src.lineOff || (o.offer && !src.mark) ? null : o.line;
   const en = o.lang === 'en';
   const ja = o.lang === 'ja';
   const zh = o.lang === 'zh';
@@ -277,10 +287,12 @@ export function finishCoach(
     && (en || ja || zh || !SAID_ALREADY[o.focus.key]?.test(reply))) {
     reply = ja || zh ? `${reply.trimEnd()}${say}` : `${reply.trimEnd()} ${toneSay(say, o.tone, o.lang)}`;
   }
-  const picked = pickCheer(out, o);
+  const picked = pickCheer(out, { ...o, line });
   // 서버가 고른 응원 문장(승인 문장 · 성과)만 바꾼다 — 모델이 쓴 응원은 이미 그 말투
   const cheer = picked && picked !== out.cheer ? toneSay(picked, o.tone, o.lang) : picked;
   if (L === 'ko') { reply = noEngine(reply); next = noEngine(next); warning = noEngine(warning); }
+  // 의욕 답의 첫 줄 한마디. 고정 문장만 남은 답과 조심할 이야기에는 붙이지 않는다
+  if (line && !fell && !o.cares?.length) reply = withLine(line, reply);
   // 위기 이야기 바로 뒤 — 할 일 · 식단 카드 · 경고 · 응원을 붙이지 않는다
   if (o.cares?.some((c) => c.key === 'after_crisis')) return { ...out, reply, meal: null, cheer: null, next: null, warning: null };
   return { ...out, reply, cheer: o.cares?.some((c) => c.hush) ? null : cheer, next, warning };
@@ -312,6 +324,8 @@ export async function runCoach(o: {
   tone?: CoachTone;
   /** 조심할 것(coach/care.ts, 12/25) */
   cares?: readonly Care[];
+  /** 답 맨 앞에 붙일 한마디 · 후보인가(coach/line.ts, 12/26) */
+  line?: string | null; offer?: boolean;
   /** 회원이 못 먹는다고 한 음식 이름(care.textFoods) — 글에서 권했는지 본다 */
   foods?: RegExp | null;
   /**
