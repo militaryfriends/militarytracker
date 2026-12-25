@@ -199,17 +199,16 @@ export default function SubscribeScreen() {
   const [products, setProducts] = useState<SubProduct[]>([...PRODUCTS, ...YEARLY_PRODUCTS]);
   // 처음 고른 칸: 사진 기록에서 왔거나 ?plan=max · 프리미엄 사용자(올리기)면 맥스, 나머지는 모두 프리미엄 —
   // 14일 무료가 프리미엄에만 있어, 맥스로 열면 큰 버튼에서 무료 체험이 사라진다(12/25)
-  // 목표 화면에서 온 사람은 월간 — 바로 앞에서 '프리미엄 14일 무료 체험 후 월 9,900원'을 보고 눌렀다(12/25)
-  const fromGoal = !!project && !pro;
   const [tier, setTier] = useState<'premium' | 'max'>(
     f === 'photo_meal' || planQ === 'max' || (pro && !max) ? 'max'
       : 'premium',
   );
-  // 연간 · 월간 토글(12/16) — 연간이 기본. 스토어에 연간 상품이 하나도 없으면 토글을 숨기고 월간만.
+  // 연간 · 월간 토글(12/16) — 어디서 열든 월간이 먼저 골라져 있다(12/25 대표). 연간은 스스로 고를 때만.
+  // 목표 화면이 말하는 '프리미엄 14일 무료 체험 후 월 9,900원'과도 같다. 스토어에 연간 상품이 하나도 없으면 토글을 숨긴다.
   // 프리미엄을 쓰는 사람은 자기 주기로 연다 — 월간을 내는데 '지금' 칸에 연간 가격이 보였다(12/25)
   // 구독 정보가 화면보다 늦게 오기도 해서(앱을 막 켠 때) 처음 값을 굳히지 않는다 — 사람이 누른 뒤에는 누른 대로
   const [periodTap, setYearlyPick] = useState<boolean | null>(null);
-  const yearlyPick = periodTap ?? (!fromGoal && (!pro || max || isYearlyProduct(sub.productId)));
+  const yearlyPick = periodTap ?? (pro && isYearlyProduct(sub.productId));
   // 연간은 스토어에 연간 상품이 실제로 있을 때만 — 웹 · 스토어 전에는 없는 가격을 기본으로 보이던 것(12/16)
   const yearlyOpen = storeReady && products.some((p) => p.yearly && !p.unavailable);
   const yearly = yearlyOpen && yearlyPick;

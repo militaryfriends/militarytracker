@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { isYearlyProduct } from '../../config/entitlements';
 
 const src = readFileSync('app/subscribe.tsx', 'utf8');
 const body = src.slice(src.indexOf('<TopBar title={PRO_NAME}'), src.indexOf('function UnverifiedHint'));
@@ -37,12 +38,25 @@ test("불편한 점은 오늘 탭 오른쪽 위 '의견'으로 — 화면에 있
   }
 });
 
-test('목표 화면에서 온 사람은 방금 본 값(프리미엄 월간)으로 연다', () => {
-  assert.match(src, /const fromGoal = !!project && !pro;/);
+test('어디서 열든 월간이 먼저 골라져 있다. 연간을 쓰는 사람만 자기 주기로, 누른 뒤에는 누른 대로(12/25 대표)', () => {
+  const expr = /const yearlyPick = ([^;]+);/.exec(src)?.[1];
+  assert.ok(expr, 'yearlyPick 을 못 찾음');
+  type Sub = { productId: string | null };
+  const pick = new Function('periodTap', 'pro', 'sub', 'isYearlyProduct', `return ${expr};`) as
+    (periodTap: boolean | null, pro: boolean, sub: Sub, is: typeof isYearlyProduct) => boolean;
+  const at = (tap: boolean | null, pro: boolean, productId: string | null) => pick(tap, pro, { productId }, isYearlyProduct);
+  assert.equal(at(null, false, null), false, '처음 온 사람');
+  assert.equal(at(null, false, 'mt_pro_yearly'), false, '연간을 쓰다 끝난 사람');
+  assert.equal(at(null, true, 'mt_pro_monthly:p1m'), false, '프리미엄 월간');
+  assert.equal(at(null, true, 'mt_pro_yearly'), true, '프리미엄 연간');
+  assert.equal(at(null, true, 'mt_pro_yearly:p1y'), true, '프리미엄 연간(안드로이드)');
+  assert.equal(at(true, false, null), true, '연간을 누름');
+  assert.equal(at(false, true, 'mt_pro_yearly'), false, '월간을 누름');
+});
+
+test('목표 화면이 말하는 값(프리미엄 월간)과 구독 화면이 처음 고른 것이 같다', () => {
   // 사진 기록 · ?plan=max · 프리미엄이 올릴 때만 맥스로 열고, 나머지는 14일 무료가 있는 프리미엄으로 연다
   assert.match(src, /f === 'photo_meal' \|\| planQ === 'max' \|\| \(pro && !max\) \? 'max'\s+: 'premium',/);
-  // 직접 누른 적이 없으면 목표 화면에서 온 사람은 월간으로(periodTap 이 비어 있을 때의 값)
-  assert.match(src, /const yearlyPick = periodTap \?\? \(!fromGoal && /);
   // 목표 화면이 말하는 값은 프리미엄 월간이고, 구독 화면으로 갈 때 project 를 싣는다
   const goal = readFileSync('app/project/index.tsx', 'utf8');
   assert.match(goal, /PRODUCTS\.find\(\(p\) => p\.id === 'mt_pro_monthly'\)/);
