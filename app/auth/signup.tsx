@@ -22,6 +22,7 @@ import { showAlert } from '../../src/utils/alert';
 import { BrandMark } from '../../src/components/brand/BrandMark';
 import { AuthField } from '../../src/components/auth/AuthField';
 import { SocialButtons, useSocialSupport } from '../../src/components/auth/SocialButtons';
+import { NO_SOCIAL, anySocial } from '../../src/services/socialAuth';
 import { D } from '../../src/components/auth/palette';
 import { FONT, PressableScale, haptic } from '../../src/ui';
 import { t, tr } from '../../src/i18n';
@@ -47,7 +48,7 @@ export default function SignupScreen() {
   // 건강(신체) 정보는 민감정보라 별도 동의가 필요하다 — 셋 다 필수
   const [agree, setAgree] = useState({ terms: false, privacy: false, health: false });
   const allAgreed = agree.terms && agree.privacy && agree.health;
-  const social = useSocialSupport() ?? { apple: false, google: false };
+  const social = useSocialSupport() ?? NO_SOCIAL;
   const emailRef = useRef<TextInputInstance>(null);
   const pwRef = useRef<TextInputInstance>(null);
 
@@ -143,7 +144,7 @@ export default function SignupScreen() {
           </Animated.View>
 
           {/* 구글 · 애플로 바로(1.1.3 빌드부터 · 설정이 있을 때만) — 입력칸 없이 끝난다 */}
-          {social.apple || social.google ? (
+          {anySocial(social) ? (
             <Animated.View entering={enter(1)} style={styles.socialBox}>
               <SocialButtons sup={social} />
               <View style={styles.orRow}><View style={styles.orLine} /><Text style={styles.orTxt}>또는 이메일로 가입</Text><View style={styles.orLine} /></View>

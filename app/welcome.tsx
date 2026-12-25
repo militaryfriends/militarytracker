@@ -27,6 +27,7 @@ import { hideSplash } from '../src/components/brand/splash';
 import { AvatarView } from '../src/components/body/AvatarView';
 import ExerciseMedia from '../src/components/ExerciseMedia';
 import { SocialButtons, useSocialSupport } from '../src/components/auth/SocialButtons';
+import { anySocial } from '../src/services/socialAuth';
 import { FONT, PressableScale, haptic } from '../src/ui';
 import { LANG_NAME, t, useLang } from '../src/i18n';
 import { useIntroStore } from '../src/stores/introStore';
@@ -76,7 +77,7 @@ export default function WelcomeScreen() {
   const W = Math.min((joined && winW) || 390, 520);
   const artW = Math.min(W - 48, 340);
   const sup = useSocialSupport();
-  const social = !!sup && (sup.apple || sup.google);
+  const social = anySocial(sup);
   const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
   // 가로 넘김 안의 장은 높이가 저절로 늘지 않는다 — 넘김 칸 높이를 재서 장마다 준다(그림이 가운데에 오게)
