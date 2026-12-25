@@ -45,3 +45,11 @@ test('출시가 안내는 월간 프리미엄을 고른 때만, 표 바로 아�
   assert.ok(i > body.indexOf('<PlanTable products') && i < body.indexOf('<PrimaryBtn\n              label={upgrade'));
   assert.doesNotMatch(src, /line-through/);
 });
+
+test('먼저 시작한 사람의 가격은 올리지 않는다 — 앱과 약관이 같은 약속', () => {
+  const [law, changes] = readFileSync('public/terms.html', 'utf8').split('버전 1.2에서 바뀌는 내용');
+  assert.match(screen, /그 전에 시작하시면 구독하는 동안 계속 월 \{price\}원이에요\./);
+  assert.match(law, /출시 가격\(한국 기준 월 9,900원\)에 프리미엄 월 구독을 시작한 회원에게는 그 구독을 이어 가는 동안 가격을 올리지 않습니다\./);
+  assert.match(law, /다시 시작하거나 다른 구독으로 바꿨다가 돌아오면 그때 스토어에 표시된 가격이 적용됩니다\./);
+  assert.match(changes, /출시 가격에 프리미엄 월 구독을 시작한 회원은 구독을 이어 가는 동안 가격이 오르지 않는다/);
+});
