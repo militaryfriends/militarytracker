@@ -205,6 +205,16 @@ test('켜 둔 동안은 방침에 적혀 있어야 한다 — 방침 글 없이 
   assert.ok(from && OBSERVE_FROM >= Date.parse(`${from}T00:00:00+09:00`));
   const [y, m, d] = new Date(OBSERVE_FROM + 9 * 3600_000).toISOString().slice(0, 10).split('-').map(Number); // 한국 날짜
   assert.ok(readFileSync('public/delete-account.html', 'utf8').includes(`${y}년 ${m}월 ${d}일부터 모으는 앱의 오류`));
+  // 방침 9항 — 불리한 변경은 30일 전에 공지: 공고일 + 30일보다 먼저 켜지 않는다
+  const told = privacy.match(/공고 (\d{4}-\d{2}-\d{2})/)?.[1];
+  assert.ok(told && OBSERVE_FROM >= Date.parse(`${told}T00:00:00+09:00`) + 30 * 86400_000, '공고 뒤 30일');
+  // 방침의 다른 내용보다 늦게 시작하면 그 날짜가 방침 세 자리(모으는 정보 표 · 바뀌는 내용 글 · 바뀌는 내용 표)에 적혀 있다
+  if (OBSERVE_FROM > Date.parse(`${from}T00:00:00+09:00`)) {
+    const day = `${y}년 ${m}월 ${d}일부터`;
+    assert.ok(privacy.split('\n').find((l) => l.includes('<tr><td>오류 · 비정상 종료 기록</td><td>오류의 종류'))?.includes(`(${day})`), '모으는 정보 표');
+    assert.ok(privacy.includes(`오류 · 비정상 종료 기록은 알린 날부터 30일 뒤인 ${day} 모읍니다`), '바뀌는 내용 글');
+    assert.ok(privacy.split('\n').find((l) => l.includes('<tr><td>오류 · 비정상 종료 기록</td><td>모으지 않음'))?.includes(`${day},`), '바뀌는 내용 표');
+  }
 });
 
 // ─── 넣어 둔 자리 — 다른 데서 그냥 부르거나, 설정 하나가 빠지면 여기서 걸린다 ───

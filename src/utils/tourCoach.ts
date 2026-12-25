@@ -30,9 +30,9 @@ const FROM_RIGHT = 76;
 export const COACH_PAD = 6;
 
 /** 머리와 어깨 — 이보다 더 올라오면 몸에 그려진 엄지 끝이 보인다 */
-const BUST = 84;
+export const BUST = 84;
 /** 엄지 든 손까지 */
-const THUMB = 130;
+export const THUMB = 130;
 
 /** 코치가 설 수 있는가. roof = 위 안전 영역 아래 */
 export function coachStand(pose: CoachPose | undefined, put: { top: number; hole: Box | null }, roof: number): CoachStand | null {

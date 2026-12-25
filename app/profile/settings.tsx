@@ -287,7 +287,7 @@ export default function SettingsScreen() {
         <PressableScale scaleTo={PRESS_SCALE.card} style={[s.subRow, { marginTop: 12 }]} onPress={() => router.push('/profile/coach-memory')} accessibilityRole="button">
           <View style={{ flex: 1 }}>
             <Text style={s.subTitle}>코치가 기억하는 것</Text>
-            <Text style={s.subSub}>코치 대화에서 말한 아픈 곳 · 운동 시간 등 — 보고 지울 수 있어요</Text>
+            <Text style={s.subSub}>대화에서 말한 아픈 곳 · 운동 시간을 보고 지울 수 있어요</Text>
           </View>
           <Text style={s.subChev}>›</Text>
         </PressableScale>
