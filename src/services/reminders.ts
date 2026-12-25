@@ -557,7 +557,8 @@ async function offerExactAlarm(again: () => void): Promise<void> {
 //    [세트 완료]를 누르면 그 세트가 기록되고 다음 휴식이 시작된다 — 이렇게 한 종목을 알림에서 끝낼 수 있다.
 // 초 단위로 줄어드는 숫자(잠금 화면 · 다이내믹 아일랜드 · 상태바 카운트다운)는 코드만으로는 못 만든다 —
 // 새 빌드(iOS 라이브 액티비티 · 안드로이드 크로노미터 알림)가 필요하다.
-// 버튼은 앱을 앞으로 가져오지 않는다. 운동 화면(SessionPlayer)이 떠 있는 동안 onWorkoutAction 으로 듣는다.
+// 버튼은 아이폰에서는 앱을 앞으로 가져오지 않는다. 운동 화면(SessionPlayer)이 떠 있는 동안 onWorkoutAction 으로 듣는다.
+// 안드로이드에서는 버튼이 앱을 열면서 기록한다(12/26, 아래 BUTTON_OPENS_APP).
 // 실기기에서 아직 확인하지 못했다(12/23): 앱이 뒤에 있을 때 버튼이 듣는 쪽에 닿는지 — 아이폰 · 안드로이드 둘 다 봐야 한다.
 export type WorkoutAction = 'done' | 'more' | 'skip';
 const ACT_DONE = 'mt-set-done';
@@ -573,13 +574,21 @@ const LIVE_ID = 'mt-workout-live';
 export const CH_LIVE = 'workout-live-v2';
 /** 알림 버튼 [+30초] */
 export const NOTICE_MORE_SEC = 30;
+/**
+ * 안드로이드: 알림 버튼을 누르면 앱이 열리면서 기록된다(12/26 에뮬레이터, 안드로이드 15).
+ * 화면이 꺼지면 폰이 뒤에 있는 앱을 얼려 두는데, 앱을 열지 않는 버튼은 얼린 앱에 닿지 못하고 폰이 앱을 내려 버렸다(2번 해서 2번).
+ * 앱을 여는 버튼은 폰이 앱을 깨운 뒤에 전하고, 앱이 내려가 있었으면 다시 뜬 운동 화면이 받는다(onWorkoutAction).
+ * 잃는 것: 보던 화면(유튜브 등)에서 우리 앱으로 넘어온다. 잠금 화면에서는 잠금을 풀어야 한다.
+ * 아이폰은 그대로 둔다(실기기에서 보기 전).
+ */
+export const BUTTON_OPENS_APP = Platform.OS === 'android';
 let catsFor = '';
 async function ensureCategories(n: N): Promise<boolean> {
   // 버튼 글자는 등록할 때 정해진다 — 앱 언어가 바뀌면 다시 등록한다
   const key = tr('세트 완료');
   if (catsFor === key) return true;
   try {
-    const bg = { opensAppToForeground: false };
+    const bg = { opensAppToForeground: BUTTON_OPENS_APP };
     const done = { identifier: ACT_DONE, buttonTitle: key, options: bg };
     const more = { identifier: ACT_MORE, buttonTitle: tr('+30초'), options: bg };
     const skip = { identifier: ACT_SKIP, buttonTitle: tr('휴식 끝내기'), options: bg };
@@ -692,18 +701,42 @@ export async function clearWorkoutNotice(): Promise<void> {
  * 운동이 이어지는 중이면 부르지 않는다(운동 화면이 뜨면서 제 것을 정리한다).
  */
 export async function clearStaleWorkoutNotices(): Promise<void> {
+  // 이어 갈 운동이 없는데 버튼이 앱을 띄운 경우: 그 누름은 버린다. 남겨 두면 나중에 시작한 새 운동의 첫 세트가 기록된다
+  const n = notifications();
+  try {
+    const r = n?.getLastNotificationResponse();
+    if (n && r && ACT[r.actionIdentifier]) { actedOn = actKey(r); n.clearLastNotificationResponse(); }
+  } catch { /* 옛 빌드 */ }
   await clearWorkoutNotice();
   await cancelRestAlert();
 }
 
-/** 알림 버튼을 눌렀을 때 — 운동 화면이 떠 있는 동안만 듣는다. 돌려준 함수로 끊는다 */
+/** 같은 누름을 두 번 처리하지 않게: 앱을 띄운 누름은 '마지막 응답'으로도 남아 있다 */
+let actedOn = '';
+const actKey = (r: Response) => `${r.notification.request.identifier}:${r.notification.date}:${r.actionIdentifier}`;
+/** 앱이 뜬 시각. 버튼이 띄운 앱은 곧바로 운동 화면이 뜬다. 한참 뒤에 뜬 운동 화면(새 운동)이 옛 누름을 받지 않게 */
+const BOOT_AT = Date.now();
+const LATE_MS = 120_000;
+/**
+ * 알림 버튼을 눌렀을 때 — 운동 화면이 떠 있는 동안 듣는다. 돌려준 함수로 끊는다.
+ * 버튼이 앱을 띄운 경우(앱이 내려가 있었다)에는 듣는 쪽이 붙기 전에 눌린 것이라, 붙을 때 '마지막 응답'에서 꺼내 처리한다.
+ */
 export function onWorkoutAction(run: (a: WorkoutAction) => void): () => void {
   const n = notifications();
   if (!n) return () => {};
-  const sub = n.addNotificationResponseReceivedListener((r) => {
-    const a = ACT[r.actionIdentifier];
-    if (a) run(a);
-  });
+  const take = (r: Response | null) => {
+    const a = r ? ACT[r.actionIdentifier] : undefined;
+    if (!r || !a) return;
+    const key = actKey(r);
+    try { n.clearLastNotificationResponse(); } catch { /* 옛 빌드 */ }
+    if (key === actedOn) return;
+    actedOn = key;
+    run(a);
+  };
+  const sub = n.addNotificationResponseReceivedListener(take);
+  if (BUTTON_OPENS_APP && Date.now() - BOOT_AT < LATE_MS) {
+    try { take(n.getLastNotificationResponse()); } catch { /* 옛 빌드 */ }
+  }
   return () => sub.remove();
 }
 
@@ -718,6 +751,8 @@ export function onNotificationTap(go: (url: string) => void): () => void {
   if (!n) return () => {};
   const handle = (r: Response | null) => {
     if (!r) return;
+    // 운동 알림의 버튼은 운동 화면이 받는다(onWorkoutAction). 여기서 '마지막 응답'을 지우면 그쪽이 못 받는다
+    if (ACT[r.actionIdentifier]) return;
     const url = (r.notification.request.content.data as { url?: unknown } | undefined)?.url;
     // 같은 응답을 두 번 처리하지 않게 — 꺼진 앱을 연 응답은 마지막 응답으로 남아 있다
     try { n.clearLastNotificationResponse(); } catch { /* 옛 빌드 */ }

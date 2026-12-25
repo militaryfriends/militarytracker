@@ -71,7 +71,9 @@ test('알림 버튼이 붙어 있다 — 휴식 끝 알림 · 운동 중 표시 
     assert.ok(rem.includes(`'${id}'`), id);
   }
   // 버튼은 앱을 앞으로 가져오지 않는다(유튜브를 보던 채로)
-  assert.match(rem, /opensAppToForeground: false/);
+  // 안드로이드는 버튼이 앱을 열면서 기록한다(12/26, notifOpen1226.test), 아이폰은 앱을 열지 않는다
+  assert.match(rem, /opensAppToForeground: BUTTON_OPENS_APP/);
+  assert.match(rem, /export const BUTTON_OPENS_APP = Platform\.OS === 'android';/);
   // 휴식 끝 알림에 묶음이 붙는다
   assert.match(rem, /categoryIdentifier: oneTap \? CAT_SET : CAT_MORE/);
   // 운동 중 표시는 휴식 끝 알림과 이름이 달라야 한다 — 같으면 예약된 휴식 끝 알림을 갈아치운다
