@@ -11,7 +11,7 @@ import { firstJson } from './parse';
 import { SAID_ALREADY, type Focus } from './signals';
 import { checkText, stripSentences } from './validate';
 import { warnLine } from './know';
-import { allergenLines, careSay, dropDrink, dropDrinkNext, dropPermit, drySay, isYoung, type Care } from './care';
+import { allergenLines, careSay, dropDrink, dropDrinkNext, dropPermit, drySay, isYoung, saidDry, type Care } from './care';
 import { toneSay, type CoachTone } from './tone';
 import { CHEERS_EN, FALLBACK_REPLY_EN, MEAL_ONLY_REPLY_EN, RETRY_LANG_EN, warnLineEn, type Lang } from './en';
 import { CHEERS_JA, FALLBACK_REPLY_JA, MEAL_ONLY_REPLY_JA, RETRY_LANG_JA, WARN_LINE_JA, warnLineJa } from './ja';
@@ -264,7 +264,7 @@ export function finishCoach(
   if (isYoung(o.cares) && !fell) {
     const asked = o.cares!.some((c) => c.key === 'youth_drink');
     const dry = dropDrink(asked ? dropPermit(reply) : reply);
-    if (dry.length < reply.trim().length) reply = [drySay(L), dry].filter(Boolean).join(ja || zh ? '' : ' ');
+    if (dry.length < reply.trim().length) reply = [saidDry(dry) ? '' : drySay(L), dry].filter(Boolean).join(ja || zh ? '' : ' ');
     next = dropDrinkNext(next);
   }
   const caution = !fell && o.cares?.length ? careSay(o.cares.filter((c) => c.key !== 'allergen'), reply, warning, L) : null;
