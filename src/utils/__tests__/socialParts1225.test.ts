@@ -36,9 +36,9 @@ test('구글 로그인이 돌아올 주소가 빌드 설정에 들어 있고, �
   assert.match(plug[1].iosUrlScheme, /^com\.googleusercontent\.apps\.\d+-[a-z0-9]+$/);
   assert.equal(cfg.expo.extra.nativeParts.googleSignIn, true);
   assert.equal(cfg.expo.extra.nativeParts.webBrowser, true);
-  // 애플 로그인 권한은 애플 계정으로 서명을 새로 만든 빌드에만 — main 은 권한을 빼는 플러그인을 그대로 둔다
-  assert.ok(cfg.expo.plugins.includes('./plugins/withoutAppleSignIn'));
-  assert.equal(cfg.expo.extra.nativeParts.appleSignIn, undefined);
+  // 애플 로그인 권한은 애플 계정으로 서명을 새로 만든 빌드에만 — 권한을 빼는 플러그인과 그 표시는 늘 반대로 짝이 맞아야 한다
+  // (main 은 플러그인을 두고 표시가 없다. 애플 계정으로 서명하는 가지는 플러그인을 빼고 표시를 넣는다)
+  assert.equal(cfg.expo.plugins.includes('./plugins/withoutAppleSignIn'), cfg.expo.extra.nativeParts.appleSignIn !== true);
 });
 
 test('nativeRev 는 4 그대로 — 5 로 올리면 건강 앱 새 권한(키 · 체지방 · 잠)까지 같이 켜진다', () => {
