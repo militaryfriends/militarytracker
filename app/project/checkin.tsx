@@ -111,12 +111,13 @@ export default function CheckinScreen() {
   // 구독이 끝난 사람도 기간이 끝난 프로젝트의 보상은 받는다 — 1년 구독과 12개월 프로젝트는 거의 같은 날 끝난다
   const ended = now?.ended === true;
   const judgedCount = checkins.filter((c) => !!c.reportId).length;
+  const uid = user?.uid; // 회원 문서는 화면을 여는 동안 여러 번 새로 온다 — 그때마다 서버에 다시 묻지 않게 번호만 본다
   useEffect(() => {
-    if (!user || !projectId || !(pro || ended)) return;
+    if (!uid || !projectId || !(pro || ended)) return;
     let live = true;
     fetchReward(projectId, ended).then((r) => { if (live) setReward(r); });
     return () => { live = false; };
-  }, [user, projectId, pro, ended, judgedCount]);
+  }, [uid, projectId, pro, ended, judgedCount]);
   // 목표 몸에 닿았고 식단이 '고정'으로 바뀌었으면 그 칼로리 — 홈 · 식단 탭과 같은 계산(calcBodyStats, 엔진 값).
   // 바뀌는 때: 계획이 고정 구간이거나, 서버가 이 체크인을 도착으로 판정했을 때(project.reachedAt, 12/24)
   const keepKcal = useMemo(() => {
@@ -597,8 +598,8 @@ const s = themed(() => StyleSheet.create({
   weigh: { marginTop: 12, alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.panel2 },
   weighTxt: { fontSize: 13.5, fontWeight: '700', color: colors.ink },
   rewardLine: { fontSize: 13, color: colors.ink, marginTop: 16, lineHeight: 20 },
-  reward: { marginTop: 14, paddingTop: 14, borderTopWidth: 1, borderTopColor: colors.line, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  rewardKicker: { fontSize: 12, fontWeight: '800', color: colors.redText },
+  reward: { marginTop: 14, marginBottom: 8, paddingTop: 14, borderTopWidth: 1, borderTopColor: colors.line, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  rewardKicker: { fontSize: 12, fontWeight: '800', color: colors.mid }, // 빨간 작은 제목은 카드 맨 위(결과) 하나로 둔다
   rewardBig: { fontSize: 16, fontWeight: '800', color: colors.ink, marginTop: 3 },
   rewardSub: { fontSize: 12, color: colors.muted, marginTop: 3, lineHeight: 17 },
   rewardBtn: { minHeight: 44, minWidth: 76, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, borderColor: colors.ink, alignItems: 'center', justifyContent: 'center' },

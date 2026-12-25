@@ -2859,6 +2859,7 @@
  "체크인 {need}번을 채우셨어요. 끝까지 이어 가시면 맥스 {v} 이용권을 드려요.": "You've reached {need} check-ins. Keep going to the end and get {v} of Max free.",
  "맥스 {v} 이용권": "{v} of Max",
  "이미 맥스를 결제 중이시라, 저희가 확인하고 따로 더해 드려요.": "You're already paying for Max, so we'll review this and add the extra time for you.",
+ "신청됐어요. 저희가 확인하고 맥스 기간을 더해 드려요.": "Request received. We'll review it and add the extra Max time for you.",
  "이미 기간 제한 없이 맥스를 쓰고 계세요.": "You already have Max with no end date.",
  "{date}까지 맥스로 쓰시고, 그 뒤에는 다시 프리미엄이에요. 요금은 지금 그대로예요.": "You're on Max until {date}, then back to Premium. What you pay doesn't change.",
  "{date}까지 맥스로 쓰세요. 끝나도 자동 결제는 없어요.": "Enjoy Max until {date}. No automatic charge when it ends.",

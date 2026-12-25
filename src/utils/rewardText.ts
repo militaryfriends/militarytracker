@@ -107,7 +107,7 @@ const KEPT = '이미 기간 제한 없이 맥스를 쓰고 계세요.';
 
 /** 받은 뒤 — 언제까지 맥스이고, 그 뒤에 무엇이 되고, 돈이 더 나가는지 */
 export function givenLine(g: RewardGiven, now = Date.now()): string {
-  if (g.mode === 'queued') return t(QUEUED);
+  if (g.mode === 'queued') return t('신청됐어요. 저희가 확인하고 맥스 기간을 더해 드려요.');
   if (g.mode === 'kept') return t(KEPT);
   if (g.until && g.after === 'premium') return t('{date}까지 맥스로 쓰시고, 그 뒤에는 다시 프리미엄이에요. 요금은 지금 그대로예요.', { date: day(g.until, now) });
   if (g.until && g.after === 'free') return t('{date}까지 맥스로 쓰세요. 끝나도 자동 결제는 없어요.', { date: day(g.until, now) });

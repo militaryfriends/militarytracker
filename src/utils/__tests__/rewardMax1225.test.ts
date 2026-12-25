@@ -262,7 +262,8 @@ test('끝난 카드: 받기 전 · 받은 뒤 · 모자랄 때', () => {
   assert.deepEqual(row({ given: { mode: 'max', until, after: 'premium', days: 90, at: iso(T0) } }),
     { big: '맥스 3개월 이용권', sub: '10월 3일까지 맥스로 쓰시고, 그 뒤에는 다시 프리미엄이에요. 요금은 지금 그대로예요.', claim: false });
   assert.match(row({ given: { mode: 'max', until, after: 'free', days: 90, at: iso(T0) } })!.sub, /끝나도 자동 결제는 없어요/);
-  assert.match(row({ given: { mode: 'queued', days: 90, at: iso(T0) } })!.sub, /따로 더해 드려요/);
+  // 맥스를 결제 중인 사람 — 누르기 전과 누른 뒤의 글이 달라야 눌린 줄 안다
+  assert.match(row({ given: { mode: 'queued', days: 90, at: iso(T0) } })!.sub, /^신청됐어요/);
   // 다 쓴 이용권은 남겨 두지 않는다
   assert.equal(endRow(parseReward(answer({ given: { mode: 'max', until, after: 'free', days: 90, at: iso(T0) } })), Date.parse(until) + H), null);
   assert.deepEqual(row({ why: 'checkins' }), { big: null, sub: '완주 보상(맥스 3개월 이용권)은 체크인을 9번 이상 하셨을 때 드려요. 이번엔 3번이었어요.', claim: false });
