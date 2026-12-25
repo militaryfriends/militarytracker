@@ -18,6 +18,8 @@ import {
 } from '../../src/services/health';
 import { WATCH_KIND_NAME, clockText, daysAgo, distanceText, durationText, paceText } from '../../src/utils/watchWorkouts';
 import { fmtDate, fmtNum, plural, t } from '../../src/i18n';
+import { useEntitlement } from '../../src/hooks/useEntitlement';
+import { ProLock } from '../../src/components/ProLock';
 
 const HC_STORE = 'market://details?id=com.google.android.apps.healthdata';
 
@@ -26,7 +28,9 @@ export default function HealthScreen() {
   const goBack = useSafeBack('/profile/settings');
   const uid = useAuthStore((st) => st.user?.uid ?? null);
   const st = useHealthStore();
-  const on = !!uid && st.on && st.uid === uid;
+  // 연동은 프리미엄부터(12/25) — 무료면 잠금 카드, 구독이 끝난 사람은 연결 설정은 남고 읽기만 멈춘다
+  const allowed = useEntitlement().can('health_sync');
+  const on = allowed && !!uid && st.on && st.uid === uid;
   const apple = healthKind === 'apple';
   const name = apple ? 'Apple 건강' : 'Health Connect'; // i18n-skip
   const [avail, setAvail] = useState<HealthAvail | null>(null);
@@ -158,7 +162,9 @@ export default function HealthScreen() {
           <Line title="끝낸 운동" sub="근력 · 유산소 한 번(시작 · 끝 시각과 종류). 워치의 활동 기록에 같이 잡혀요." />
         </View>
 
-        {!on ? (
+        {!allowed ? (
+          <ProLock feature="health_sync" cta="프리미엄으로 연결하기" />
+        ) : !on ? (
           <>
             {avail === 'install' || avail === 'update' ? (
               <>

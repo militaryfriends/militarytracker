@@ -19,7 +19,7 @@ export * from './subPure';
 if (!getApps().length) initializeApp();
 export const db = getFirestore();
 
-export type Feature = 'ai_plan' | 'ai_coach' | 'ai_diet' | 'routine_reco' | 'body_project' | 'photo_meal' | 'nutrition';
+export type Feature = 'ai_plan' | 'ai_coach' | 'ai_diet' | 'routine_reco' | 'body_project' | 'photo_meal' | 'nutrition' | 'health_sync';
 
 export const FEATURE_LABEL: Record<Feature, string> = {
   ai_plan: 'AI 개인화 플랜',
@@ -29,6 +29,7 @@ export const FEATURE_LABEL: Record<Feature, string> = {
   body_project: '내 변화 프로젝트',
   photo_meal: '사진으로 기록',
   nutrition: '비타민 · 무기질', // 앱 안 계산이라 서버가 막을 것은 없다 — 열쇠만 앱과 맞춘다(12/25)
+  health_sync: '워치 · 건강 앱 연동', // 기기 안에서만 도는 기능이라 서버가 막을 것은 없다 — 열쇠만 앱과 맞춘다(12/25)
 };
 
 /**

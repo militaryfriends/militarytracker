@@ -74,3 +74,9 @@ test('오류 · 비정상 종료 기록 — 무엇을 · 어디로 · 얼마나 
   assert.doesNotMatch(src, /회사는 위치정보,/);
   assert.match(readFileSync('public/delete-account.html', 'utf8'), /모으는 앱의 오류 · 비정상 종료 기록은[^<]*최대 93일/);
 });
+
+test('방침 1.6: 건강 앱 연동으로 워치 운동 기록을 읽는다고 적는다(1.1.4 빌드부터 읽는다) — 본문과 바뀐 점 표 둘 다', () => {
+  const src = readFileSync('public/privacy.html', 'utf8');
+  assert.match(src, /운동 기록\(종류 · 시작 · 끝 시각 · 거리 · 칼로리\)<\/strong>도 기기에서 읽어 화면에 보여 줄 뿐 회사 서버에 저장하지 않습니다/);
+  assert.match(src, /<td>워치 운동 기록\(건강 앱 연동\)<\/td><td>읽지 않음<\/td>/);
+});

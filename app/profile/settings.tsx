@@ -423,7 +423,9 @@ function HealthRow() {
   useThemeMode();
   const router = useRouter();
   const uid = useAuthStore((st) => st.user?.uid);
-  const on = useHealthStore((st) => !!uid && st.on && st.uid === uid);
+  const linked = useHealthStore((st) => !!uid && st.on && st.uid === uid);
+  const allowed = useEntitlement().can('health_sync');
+  const on = linked && allowed;
   if (!healthKind) return null;
   const name = healthKind === 'apple' ? 'Apple 건강' : 'Health Connect'; // i18n-skip
   return (
