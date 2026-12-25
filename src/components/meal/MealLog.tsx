@@ -216,7 +216,8 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse }: {
             </PressableScale>
           ))}
         </View>
-        <View style={s.inputRow}>
+        {/* 'diet-photo' — 사진 읽기가 되는 요금제(맥스)일 때만 단다. 둘러보기가 이 자리로 사진 글을 고른다(src/utils/tour.ts) */}
+        <View ref={canPhoto ? guideSpot('diet-photo') : undefined} style={s.inputRow} collapsable={false}>
           <TextInput
             ref={input}
             value={text}

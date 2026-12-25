@@ -11,7 +11,7 @@ const H = { finger: 84, nod: 84, thumb: 130 } as const;
 const near = (a: number, b: number, why?: string) => assert.ok(Math.abs(a - b) < 1e-6, `${a} ≠ ${b} ${why ?? ''}`);
 
 test('세 단계에만 나온다: 첫인사 · 코치 소개 · 마지막', () => {
-  assert.deepEqual(TOUR.map((s) => s.views.map((v) => v.coach ?? '-').join(' ')), ['finger', '- -', 'nod -', '- -', '- -', '- -', 'thumb thumb thumb']);
+  assert.deepEqual(TOUR.map((s) => s.views.map((v) => v.coach ?? '-').join(' ')), ['finger', '- -', 'nod -', '- - -', '- -', '- -', 'thumb thumb thumb']);
   // 구독해야 쓸 수 있다는 글에는 나오지 않는다 — 사라고 조르는 것처럼 보인다
   assert.equal(TOUR.flatMap((s) => s.views).find((v) => v.mark === 'coach-lock')?.coach, undefined);
 });

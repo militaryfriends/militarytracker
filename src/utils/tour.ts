@@ -71,7 +71,10 @@ export const TOUR: readonly TourStep[] = [
   {
     tab: 'diet',
     views: [
-      { mark: 'diet-log', radius: 22, pad: 0, title: '먹은 걸 글로 적으면 칼로리를 계산해요', body: "'김치찌개, 계란 2개'처럼 편하게 적어 주세요." },
+      // 사진 읽기는 맥스만 된다 — 'diet-photo' 는 맥스일 때만 달린다(MealLog). 집밥 예시는 적는 칸에 이미 보인다(예: 김치찌개, 계란 2개).
+      // 두 문장 사이에서 줄을 바꾼다 — 360 폭에서 둘째 문장의 첫 낱말만 윗줄 끝에 걸렸다
+      { mark: 'diet-log', unless: 'diet-photo', radius: 22, pad: 0, title: '먹은 걸 글로 적으면 칼로리를 계산해요', body: "밖에서 먹은 것도 '빅맥 세트'처럼 적어요.\n맥스 요금제는 사진으로도 기록해요." },
+      { mark: 'diet-log', radius: 22, pad: 0, title: '먹은 걸 글로 적으면 칼로리를 계산해요', body: "밖에서 먹은 것도 '빅맥 세트'처럼 적어요.\n카메라를 누르면 사진으로도 기록해요." },
       { mark: null, title: '식단은 여기서 적고 봐요', body: '내 정보를 넣으면 하루에 먹을 칼로리를 계산해요.' },
     ],
   },
