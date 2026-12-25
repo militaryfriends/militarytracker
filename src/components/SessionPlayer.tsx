@@ -511,11 +511,11 @@ const SessionBody = memo(function SessionBody() {
   const islandRef = useRef<() => void>(() => {});
   const setsDone = session ? session.data.reduce((n, ex) => n + ex.sets.filter((st) => st.done).length, 0) : 0;
   const setsAll = session ? session.data.reduce((n, ex) => n + ex.sets.length, 0) : 0;
-  const hasSession = !!session;
+  const liveOn = !!session;
   const exAt = session?.exIdx ?? -1;
   useEffect(() => {
-    if (hasSession) islandRef.current();
-  }, [hasSession, restEndsAt, setsDone, setsAll, exAt]);
+    if (liveOn) islandRef.current();
+  }, [liveOn, restEndsAt, setsDone, setsAll, exAt]);
   useEffect(() => () => liveEnd(), []);
   // 쉬는 동안 화면 켜 두기(12/24) — 세트를 기록해 휴식이 시작되면 켜고, 휴식이 끝난 뒤 1분까지 둔다(src/utils/restAwake.ts).
   // 운동을 끝내거나 화면을 떠나면 끈다. 이른 반환(if (!session) return null)보다 앞에 둔다(훅 순서)

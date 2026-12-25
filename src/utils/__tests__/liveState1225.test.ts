@@ -40,3 +40,10 @@ test('잠금 화면 그림: 설정에 적은 이름의 파일이 있고 4KB 아�
   if (!existsSync(file)) return; // 그림은 잠금 화면 표시가 든 빌드 가지에만 있다
   assert.ok(statSync(file).size < 4096);
 });
+
+test('운동 화면: 잠금 화면 표시용 변수 이름이 원래 있던 것과 겹치지 않는다(12/25 — 겹쳐서 빌드의 묶기 단계가 떨어졌다)', () => {
+  const src = readFileSync('src/components/SessionPlayer.tsx', 'utf8');
+  for (const name of ['hasSession', 'liveOn', 'setsDone', 'setsAll', 'exAt', 'islandRef']) {
+    assert.equal(src.split(`const ${name} = `).length - 1, 1, name);
+  }
+});
