@@ -13,6 +13,7 @@ import type { BodyAnalysis } from '../../types';
 import { ProjectGridCard } from './ProjectCard';
 import { kg } from './format';
 import { t } from '../../i18n';
+import { doneKey } from '../../hooks/useFieldChain';
 
 /** 날짜 칩은 3개월부터 — 감량 + 고정 3개월이 붙어 어떤 목표도 6개월 아래 프로젝트가 되지 않는다(대표 결정 "전부 최소 6개월") */
 const MONTH_CHIPS = [3, 6, 9, 12] as const;
@@ -85,6 +86,7 @@ export function TargetPanel({
           onChangeText={setKgText}
           placeholder={`${Math.round(w0 - 5)}`}
           placeholderTextColor={colors.placeholder}
+          {...doneKey()}
           keyboardType="decimal-pad"
           maxLength={5}
           accessibilityLabel={t('목표 몸무게 (kg)')}

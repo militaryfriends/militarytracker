@@ -13,6 +13,7 @@ import { Text } from './Text';
 import { colors, themed, useThemeMode } from '../theme';
 import { PressableScale, haptic } from '../ui';
 import { t } from '../i18n';
+import { doneKey } from '../hooks/useFieldChain';
 import { useKeyboardInset } from '../hooks/useKeyboardInset';
 import { PromoError, redeemPromo } from '../services/billingService';
 import { OFFER_LABEL, phoneDashes, waitlistOffer, waitlistPhone, type WaitlistOffer } from '../utils/waitlistOffer';
@@ -93,7 +94,7 @@ export function WaitlistPhoneSheet({ open, onClose, onFound }: {
                 textContentType="telephoneNumber"
                 autoComplete="tel"
                 autoFocus
-                returnKeyType="done"
+                {...doneKey()}
                 onSubmitEditing={submit}
                 accessibilityLabel={t('휴대폰 번호')}
               />

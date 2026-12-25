@@ -17,7 +17,7 @@
  * 다크가 아닌 사람은 app/+html.tsx 의 스크립트가 그동안 바탕만 칠하고 화면을 가려 둔다 (깜빡임 없음).
  */
 import { useLayoutEffect, useState } from 'react';
-import { Appearance } from 'react-native';
+import { Appearance, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import PALETTE from './palette.json';
 import { DEFAULT_THEME_PREF, modeFor, prefFromSaved, type ThemeMode, type ThemePref } from './pref';
@@ -64,6 +64,9 @@ export function setThemePref(next: ThemePref, remember = true) {
     pref = next;
     [...prefListeners].forEach((l) => l(next));
   }
+  // 아이폰 — 키보드 · 공유 창 같은 시스템 화면은 앱이 아니라 폰의 밝은/어두운 모드를 따른다. 앱은 검정인데 키보드만 하얗게 떴다(12/25).
+  // 고른 모드를 창에도 알린다('기기 설정'이면 폰에 맡긴다). 안드로이드 키보드는 폰의 키보드 앱이 정하고, 이걸 부르면 화면이 다시 만들어져 뺀다.
+  if (Platform.OS === 'ios') Appearance.setColorScheme(next === 'system' ? 'auto' : next);
   applyMode(resolveMode(next));
   if (remember) {
     AsyncStorage.setItem(THEME_STORAGE_KEY, next).catch((e) => console.warn('[theme] 저장 실패', e));

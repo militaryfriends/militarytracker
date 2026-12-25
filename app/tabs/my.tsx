@@ -27,6 +27,7 @@ import { applyWeightEdit } from '../../src/utils/weightEdit';
 import type { WeightRecord } from '../../src/types';
 import { saveProfile } from '../../src/services/authService';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
+import { doneKey } from '../../src/hooks/useFieldChain';
 import { calcBodyStats, effectiveWeight, validateField, weightJump } from '../../src/utils/body';
 import { weekDates, weekStreak, setsByPart, partToAdd, totalSets, totalVolume, currentStreakDays, fmtDuration, fmtVolume } from '../../src/utils/stats';
 import { plural, t as tx } from '../../src/i18n';
@@ -344,7 +345,7 @@ export default function MyScreen() {
               value={weightInput}
               onChangeText={setWeightInput}
               onSubmitEditing={() => handleSaveWeight()}
-              returnKeyType="done"
+              {...doneKey()}
               accessibilityLabel={tx('오늘 체중')}
             />
             <PressableScale dimDisabled={false}
