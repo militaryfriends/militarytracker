@@ -2,22 +2,22 @@
  * 오류 · 비정상 종료 기록(expo-observe)을 언제 켜고 무엇을 보내는가(12/25). React Native 를 부르지 않는 순수 규칙 — 시험: __tests__/observe1225.test.ts.
  *
  * 네 겹으로 막는다. 하나라도 안 맞으면 아무 일도 하지 않는다.
- *  ① 시행일(OBSERVE_FROM) 전에는 부품을 부르지도 않는다.
+ *  ① 모으기 시작하는 날(OBSERVE_FROM) 전에는 부품을 부르지도 않는다.
  *  ② 이 빌드에 부품이 있을 때만 — 1.1.3 까지의 앱도 같은 코드를 업데이트로 받는데, 부품이 없는 앱에서 부르면 앱이 죽는다.
  *  ③ app.json 의 consent "not-granted" — 여기서 'granted' 를 부르기 전에는 폰에 적지도 보내지도 않는다.
  *  ④ 앱이 죽는 오류의 글을 지우는 문(scrubError)을 못 끼우면 켜지 않는다.
  */
-import { LEGAL_NEXT_FROM } from '../config/entitlements';
 import { cleanError, scrubError } from './errorScrub';
 
 /** 끄는 스위치 — false 로 바꿔 업데이트하면 그만 모으고 폰에 남은 기록도 지운다 */
 export const OBSERVE_ON = true;
 
 /**
- * 이 날부터 모은다. 방침(public/privacy.html)에 적은 시행일과 같아야 한다.
- * 방침을 늦게 걸면 이 날도 '건 날 + 7일' 뒤로 늦춘다(방침 9항).
+ * 이 날부터 모은다 — 방침(public/privacy.html)과 삭제 안내(public/delete-account.html)에 적은 날과 같아야 한다.
+ * 방침 9항 "이용자에게 불리한 변경은 30일 전에 공지"에 맞춰 공고일(2026-12-25) + 30일로 잡았다(12/25 대표 결정).
+ * 방침 1.6 의 다른 내용(1/1 시행)보다 늦다. 방침을 12/25 뒤에 걸면 이 날도 '건 날 + 30일' 뒤로 늦춘다.
  */
-export const OBSERVE_FROM = LEGAL_NEXT_FROM;
+export const OBSERVE_FROM = Date.parse('2027-01-24T00:00:00+09:00');
 
 export const observeOpen = (now: number, from: number = OBSERVE_FROM): boolean => Number.isFinite(now) && now >= from;
 

@@ -46,7 +46,7 @@ test('움직임 감지 부품은 권한 창이 뜨는 것을 넣지 않는다', 
 
 test('옛 빌드가 같은 코드를 받아도 안 깨진다: 새 부품은 코드에서 바로 import 하지 않는다', () => {
   // expo-speech · expo-sensors · expo-clipboard 는 1.1.3 까지의 빌드에 없다 — 쓰는 화면을 만들 때 requireOptionalNativeModule 로 확인하고 부른다
-  for (const name of ['expo-speech', 'expo-sensors', 'expo-clipboard', 'expo-live-activity']) {
+  for (const name of ['expo-speech', 'expo-sensors', 'expo-clipboard', 'expo-live-activity', 'expo-web-browser']) {
     assert.doesNotMatch(reminders, new RegExp(`from '${name}'`));
   }
 });
