@@ -53,6 +53,7 @@ import { allergyNotes, healedNotes, memoryInjury, memoryText, mergeForget, saidN
 import { allergyFilter, isFallbackReply, memoryFoods, runCoach } from './coach/answer';
 import { adjustAsked, knowFor, stepFor, warnFor } from './coach/know';
 import { systemFor, seesDietLog, buildTurn, STOP, PROMPT_VERSION, DIET_LOG_VERSION, STATIC_NUMBERS } from './coach/prompt';
+import { toldCrisis } from './coach/sos';
 import { coachRequest } from './coach/model';
 import {
   PHOTO_SCHEMA, PHOTO_SYSTEM, PHOTO_MAX_B64, PHOTO_TYPES, normalizePhoto, relookupItem, sumPhoto, textMeal, type PhotoItem,
@@ -859,7 +860,8 @@ export const aiCoach = onCall(
     const before = messages.slice(0, last).filter((m) => m.role === 'user').map((m) => m.content);
     const routed = routeTurn(question, before);
     // 조금 전 대화에서 위기 · 섭식 이야기를 했으면 그 뒤 몇 마디도 조심한다. 섭식 이야기 뒤의 식단 · 감량 질문에는 숫자로 답하지 않는다
-    const after = careAfter(before);
+    // 규칙이 놓치고 모델이 알아들은 위기 말은 회원 말만 봐서는 모른다 — 앞에서 안내가 나갔는지로 본다(coach/sos.ts)
+    const after = toldCrisis(messages.slice(0, last).filter((m) => m.role === 'assistant').map((m) => m.content)) ? 'crisis' : careAfter(before);
     // 위기 이야기를 한 뒤에는 반말 · 짧은 말투를 쓰지 않는다
     if (after === 'crisis') tone = DEFAULT_TONE;
     if (after === 'eating' && (routed.intent === 'diet' || routed.intent === 'progress')) {
@@ -995,6 +997,14 @@ export const aiCoach = onCall(
         (r) => !r || !r.reply,
         acc.max,
       );
+      // 규칙이 놓친 위기 말을 모델이 알아들었다(coach/sos.ts, 12/26) — 규칙으로 잡았을 때와 똑같이 답한다: 한도를 쓰지 않고,
+      // 메모 · 신호 · 한마디 · 저장된 답을 남기지 않고, 로그에도 종류를 적지 않는다
+      if (result!.sos) {
+        await refundQuota(acc.uid, 'coach', quota);
+        if (reqId) await dropRequest(acc.uid, reqId);
+        logger.info('coach', { uid: acc.uid, safety: true, mem: 0, v: PROMPT_VERSION });
+        return { reply: result!.reply, meal: null, warning: result!.warning, cheer: null, next: null, remembered: [] };
+      }
       // 다듬다 다 지워 고정 문장만 남은 답(식단 카드도 없음)은 한 번으로 치지 않는다(12/21 S2-4) — 답은 그대로 보여 준다
       const empty = isFallbackReply(result!.reply) && !result!.meal;
       let q = quota;

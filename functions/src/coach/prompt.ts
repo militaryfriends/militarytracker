@@ -19,8 +19,9 @@ import { CATALOG } from './catalog';
 import { FOOD_FACTS } from './facts';
 import type { Intent } from './intent';
 import type { Focus } from './signals';
+import { SOS_RULE } from './sos';
 
-export const PROMPT_VERSION = 'coach-2026-12-25-tune2';
+export const PROMPT_VERSION = 'coach-2026-12-26-net';
 /** 답의 첫 글자들 — 모델이 이어 쓴다. 파싱할 때 앞에 다시 붙인다. */
 export const PREFILL = '{"next":"';
 /** JSON 한 줄 뒤에 붙는 군더더기(닫는 태그 흉내 · 두 번째 답)를 끊는다. 공백만으로 된 값은 API 가 거부한다 */
@@ -595,7 +596,8 @@ ${ex(`
  * 공통 — 규칙 + 앱 사용법 · 인사 가이드(짧아서 따로 묶지 않는다).
  * Haiku 4.5 는 4,096토큰이 넘어야 캐시된다 — 공통이 그보다 짧으면 "공통만 캐시에서 읽기" 가 안 된다(지금 약 4,900토큰).
  */
-const BASE = [ROLE, INPUTS, HOW, RULES, OUTPUT, NEVER, APP, GENERAL].join('\n\n');
+// SOS_RULE(coach/sos.ts, 12/26) — 규칙이 놓친 위기 말을 모델이 알아듣는 줄. 다른 안내보다 먼저 읽히게 앞에 둔다
+const BASE = [ROLE, SOS_RULE, INPUTS, HOW, RULES, OUTPUT, NEVER, APP, GENERAL].join('\n\n');
 
 const PACKS: Record<string, string> = { diet: DIET, workout: WORKOUT, progress: PROGRESS, motivation: MOTIVATION };
 

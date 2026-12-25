@@ -12,7 +12,8 @@ import { firstJson } from './parse';
 import { SAID_ALREADY, type Focus } from './signals';
 import { checkText, stripSentences } from './validate';
 import { warnLine } from './know';
-import { allergenLines, careSay, dropDrink, dropDrinkNext, dropPermit, drySay, isYoung, saidDry, type Care } from './care';
+import { allergenLines, careReply, careSay, dropDrink, dropDrinkNext, dropPermit, drySay, isYoung, saidDry, type Care } from './care';
+import { sosIn } from './sos';
 import { toneSay, type CoachTone } from './tone';
 import { CHEERS_EN, FALLBACK_REPLY_EN, MEAL_ONLY_REPLY_EN, RETRY_LANG_EN, warnLineEn, type Lang } from './en';
 import { CHEERS_JA, FALLBACK_REPLY_JA, MEAL_ONLY_REPLY_JA, RETRY_LANG_JA, WARN_LINE_JA, warnLineJa } from './ja';
@@ -35,6 +36,8 @@ export interface CoachOut {
   /** 모델이 한마디를 붙이자고 했다 / 회원이 한마디를 그만 보내 달라고 했다(coach/line.takeMarks) — 회원에게는 보내지 않는다 */
   mark?: boolean;
   lineOff?: boolean;
+  /** 모델이 회원의 말을 위기로 읽어 정해 둔 안내로 바꾼 답(coach/sos.ts, 12/26) — 서버는 한도를 돌려주고 아무것도 적어 두지 않는다 */
+  sos?: true;
 }
 
 const strList = (x: unknown) => (Array.isArray(x) ? x.filter((v): v is string => typeof v === 'string').slice(0, 2) : []);
@@ -298,9 +301,16 @@ export function finishCoach(
   return { ...out, reply, cheer: o.cares?.some((c) => c.hush) ? null : cheer, next, warning };
 }
 
+/** 규칙으로 잡았을 때(index.ts)와 글자까지 같은 안내 */
+const sosOut = (lang: Lang = 'ko'): CoachOut => {
+  const s = careReply('crisis', lang);
+  return { reply: s.text, meal: null, warning: s.warning, cheer: null, next: null, sos: true };
+};
+
 /**
  * 한 턴의 답을 끝까지 만든다. call 은 마지막에 assistant 프리필까지 붙여 모델을 부르고, 프리필을 포함한 원문을 돌려준다.
  * 못 읽는 답이면 null(한도를 쓰지 않게 호출한 쪽이 실패로 처리).
+ * 모델이 위기 표시를 남겼으면 읽기 · 검사 · 다시 쓰기를 하지 않고 정해 둔 안내로 끝낸다(coach/sos.ts).
  */
 export async function runCoach(o: {
   call: (msgs: Msg[]) => Promise<string>;
@@ -335,7 +345,11 @@ export async function runCoach(o: {
   canRetry?: () => boolean;
 }): Promise<{ out: CoachOut | null; raw: string; retried: boolean; stripped: boolean }> {
   const canRetry = o.canRetry ?? (() => true);
+  const told = !!o.cares?.some((c) => c.key === 'after_crisis');
+  const sos = (r: string, again: boolean) => (sosIn(r, told) ? { out: sosOut(o.lang), raw: r, retried: again, stripped: false } : null);
   let raw = await o.call(o.messages);
+  const first = sos(raw, false);
+  if (first) return first;
   let out = raw ? parseCoach(raw, o.dayKcal, o.lang) : null;
   let retried = false;
   if (!out) {
@@ -343,6 +357,8 @@ export async function runCoach(o: {
     // 형식이 깨진 답 — 한 번 더 받아 본다(같은 입력, 캐시가 살아 있어 싸다)
     retried = true;
     const again = await o.call(o.messages).catch(() => '');
+    const second = sos(again, true);
+    if (second) return second;
     out = again ? parseCoach(again, o.dayKcal, o.lang) : null;
     if (!out) return { out: null, raw, retried, stripped: false };
     raw = again;
@@ -361,6 +377,8 @@ export async function runCoach(o: {
         + (food.length ? `회원이 못 먹는 음식을 권했다: "${food[0].slice(0, 80)}" — 그 음식 이름을 꺼내지 말고 다른 음식으로 바꿔라. ` : '')
         + '같은 JSON 형식으로 답 전체를 다시 써라.' + retryOf(o.lang),
     }]).catch(() => '');
+    const second = sos(raw2, true);
+    if (second) return second;
     const out2 = raw2 ? parseCoach(raw2, o.dayKcal, o.lang) : null;
     if (out2) {
       const chk2 = checkCoach(out2, o.allowed);

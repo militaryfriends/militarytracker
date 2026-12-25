@@ -340,4 +340,5 @@ async function main() {
   report(rows.filter((r) => list.some((c) => c.id === r.id)));
   console.log('저장', file);
 }
-main();
+if (require.main === module) main();
+module.exports = { prepare, codeChecks }; // run-care.cjs 가 같은 질문 · 같은 검사로 견준다
