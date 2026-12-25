@@ -5,14 +5,18 @@ import { colors, themed, useThemeMode } from '../../theme';
 import { FONT, Skeleton, useCountUp } from '../../ui';
 import { fmtNum, t } from '../../i18n';
 import { minutesText } from '../../utils/watchWorkouts';
+import { NBSP } from '../../utils/keepWords';
 import type { HealthDays, HealthToday } from '../../services/health';
+
+/** 한 덩이는 줄 안에서 갈라지지 않게, 줄은 가운뎃점에서만 바뀐다. 영어 320 폭에서 "sleep 6 / h 42 min"으로 끊겼다(12/25) */
+const whole = (text: string) => text.replace(/ /g, NBSP);
 
 /** today: undefined = 읽는 중 · null = 읽힌 값 없음 */
 export function TodayStats({ today, days }: { today: HealthToday | null | undefined; days: HealthDays | null }) {
   useThemeMode();
   const more = [
-    days?.stepsAvg != null ? t('30일 평균 {n}걸음', { n: fmtNum(days.stepsAvg) }) : null,
-    days?.sleepMin != null ? t('어젯밤 잠 {time}', { time: minutesText(days.sleepMin) }) : null,
+    days?.stepsAvg != null ? whole(t('30일 평균 {n}걸음', { n: fmtNum(days.stepsAvg) })) : null,
+    days?.sleepMin != null ? whole(t('어젯밤 잠 {time}', { time: minutesText(days.sleepMin) })) : null,
   ].filter(Boolean).join(' · ');
   const steps = today?.steps ?? null;
   const kcal = today?.activeKcal ?? null;

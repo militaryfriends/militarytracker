@@ -61,7 +61,7 @@ function Row({ name, unit, v, ref_, pct, est, ok = true, cap, detail }: {
             <Text style={[s.valNum, over && s.over]}>{est ? ' ' : ''}{v}</Text>
             <Text style={s.valRef}>{ref_ ? ` / ${ref_}` : ''}{unit}</Text>
           </Text>
-          <Text style={[s.pct, over && s.over, !ok && s.pctOff]}>{pct == null ? '' : ok ? `${pct}%` : '–'}</Text>
+          <Text style={[s.pct, over && s.over, !ok && s.pctOff]}>{pct == null ? '' : ok ? `${pct}%` : '-'}</Text>
           <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={13} color={colors.muted} />
         </View>
         {pct != null ? (
@@ -209,7 +209,7 @@ export default function NutritionScreen() {
                   {micro.map(nutRow)}
                   {blank.length ? (
                     <Text style={s.blank}>
-                      {t('비타민 · 무기질 정보가 없어 빠진 음식 {n}개 — {names}', { n: blank.length, names: blank.slice(0, 3).map((n) => tr(n)).join(', ') + (blank.length > 3 ? ' …' : '') })}
+                      {t('비타민 · 무기질 정보가 없어 빠진 음식 {n}개: {names}', { n: blank.length, names: blank.slice(0, 3).map((n) => tr(n)).join(', ') + (blank.length > 3 ? ' …' : '') })}
                     </Text>
                   ) : null}
                 </Card>
@@ -223,7 +223,7 @@ export default function NutritionScreen() {
                           const rich = richFoods(r.k, foods, refOf(r.k, who, kcal)!);
                           return (
                             <View key={r.k} style={s.low}>
-                              <Text style={s.lowName}>{t('{name} — 하루 평균이 기준의 {pct}%', { name: t(NUT_META[r.k].name), pct: r.pct! })}</Text>
+                              <Text style={s.lowName}>{t('{name}: 하루 평균이 기준의 {pct}%', { name: t(NUT_META[r.k].name), pct: r.pct! })}</Text>
                               {rich.length ? (
                                 <Text style={s.lowFood}>
                                   {rich.map((f) => `${tr(f.n)} ${tr(f.label)}(${f.pct}%)`).join(' · ')}
@@ -240,7 +240,7 @@ export default function NutritionScreen() {
             ) : <ProLock feature="nutrition" />}
 
             <Text style={s.foot}>
-              기준은 2025 한국인 영양소 섭취기준(보건복지부)의 성별 · 나이 값이에요. '약'이 붙은 값은 같은 종류 음식의 공식 값으로 어림한 것이 섞였어요 — 브랜드 메뉴는 비타민 · 무기질을 표시하지 않아요. 임신 · 수유 중이거나 질환이 있으면 기준이 다르니 의료 전문가와 상의하세요.
+              기준은 2025 한국인 영양소 섭취기준(보건복지부)의 성별 · 나이 값이에요. '약'이 붙은 값은 같은 종류 음식의 공식 값으로 어림한 것이 섞였어요. 브랜드 메뉴는 비타민 · 무기질을 표시하지 않아서예요. 임신 · 수유 중이거나 질환이 있으면 기준이 다르니 의료 전문가와 상의하세요.
             </Text>
             <SourcesLink />
           </>

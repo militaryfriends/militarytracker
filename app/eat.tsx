@@ -48,7 +48,7 @@ import { useLeaveGuard } from '../src/hooks/useLeaveGuard';
 import { openMyFoods, setRecipeSeed, useMyFoods } from '../src/services/myFoods';
 import { MESS_SLOT, messSum, type MessDay, type MessUnit } from '../src/utils/mess';
 import { messDay, messUnits, saveMessUnit, savedMessUnit } from '../src/services/mess';
-import { t, tr } from '../src/i18n';
+import { getLang, t, tr } from '../src/i18n';
 import { doneKey, useFieldChain } from '../src/hooks/useFieldChain';
 import { SourcesLink } from '../src/components/SourcesLink';
 
@@ -69,6 +69,8 @@ const STAPLE_GROUPS: [string, string][] = [
 ];
 const KINDS: [string, string][] = [['m', '메인'], ['e', '세트'], ['s', '사이드'], ['d', '음료'], ['t', '디저트'], ['x', '소스 · 추가']];
 const kindOf = (k: string) => ('abcx'.includes(k) ? 'x' : k);
+/** 종류 이름 — '세트'는 운동 세트와 같은 글자라 외국어에서는 따로 옮긴다(중국어로 组 이 나오던 것, 12/25) */
+const kindName = ([k, label]: [string, string]): [string, string] => [k, k === 'e' && getLang() !== 'ko' ? t('세트(메뉴)') : label];
 /** 처음 화면에 먼저 보이는 브랜드 수 */
 const BRAND_SHOW = 14;
 /** 이름으로 찾은 줄은 이만큼까지 — 넘으면 이름을 더 적게 한다 */
@@ -419,7 +421,7 @@ export default function EatScreen() {
   const kinds = useMemo(() => {
     const count = (k: string) => found.brandMenus.reduce((a, r) => a + (kindOf(r.it.k) === k ? 1 : 0), 0);
     const has = KINDS.map((x) => [x, count(x[0])] as const).filter(([, n]) => n > 0);
-    return (brand?.c === 'cafe' || brand?.c === 'bakery' ? has.sort((a, b) => b[1] - a[1]) : has).map(([x]) => x);
+    return (brand?.c === 'cafe' || brand?.c === 'bakery' ? has.sort((a, b) => b[1] - a[1]) : has).map(([x]) => kindName(x));
   }, [found, brand?.c]);
   const guide = useMemo(() => (brand && guideFor === brand.n ? guideBrand(brand, budget, goal) : null), [brand, guideFor, budget, goal]);
   const sections = useMemo<FoundSection[]>(() => {
@@ -630,15 +632,15 @@ export default function EatScreen() {
       {guide.noProtein ? (
         <Text style={s.fact}>
           {brand.items.some((it) => it.pe != null)
-            ? (goal === 'gain' ? t('단백질이 추정치라 열량만 보고 골랐어요 — 기준 안에서 열량이 넉넉한 순이에요.') : t('단백질이 추정치라 열량만 보고 골랐어요 — 기준 안에서 열량이 낮은 순이에요.'))
-            : goal === 'gain' ? t('이 브랜드는 단백질 정보가 없어요 — 기준 안에서 열량이 넉넉한 순으로 보여 드려요.')
-              : t('이 브랜드는 단백질 정보가 없어요 — 기준 안에서 열량이 낮은 순으로 보여 드려요.')}
+            ? (goal === 'gain' ? t('단백질이 추정치라 열량만 보고 골랐어요. 기준 안에서 열량이 넉넉한 순이에요.') : t('단백질이 추정치라 열량만 보고 골랐어요. 기준 안에서 열량이 낮은 순이에요.'))
+            : goal === 'gain' ? t('이 브랜드는 단백질 정보가 없어서, 기준 안에서 열량이 넉넉한 순으로 보여 드려요.')
+              : t('이 브랜드는 단백질 정보가 없어서, 기준 안에서 열량이 낮은 순으로 보여 드려요.')}
         </Text>
       ) : null}
       {guide.picks.map((c, i) => card(c, `pick${i}`, brand.n))}
       {guide.shares.length > 0 && (
         <>
-          <Text style={s.h}>나눠 먹는 메뉴 — 이번 끼니 양</Text>
+          <Text style={s.h}>나눠 먹는 메뉴 · 이번 끼니 양</Text>
           {guide.shares.map((x) => row(
             x.it, `sh${x.it.n}`, brand.n, x.it.whole ? (x.eighths ?? 1) / 8 : x.grams / x.it.g,
             [
@@ -681,8 +683,8 @@ export default function EatScreen() {
         const k = x.k === 's' ? tr('사이드') : x.k === 'd' ? tr('음료') : brand.c === 'bakery' ? tr('빵 · 디저트') : tr('디저트');
         return (
           <View key={x.k}>
-            <Text style={s.fact}>{t('{k} 가벼운 순 — {v}', { k, v: x.light.map((it) => `${it.n} ${num(it.kcal)}`).join(' · ') })}</Text>
-            <Text style={s.fact}>{t('{k} 무거운 순 — {v}', { k, v: x.heavy.map((it) => `${it.n} ${num(it.kcal)}`).join(' · ') })}</Text>
+            <Text style={s.fact}>{t('{k} 가벼운 순: {v}', { k, v: x.light.map((it) => `${it.n} ${num(it.kcal)}`).join(' · ') })}</Text>
+            <Text style={s.fact}>{t('{k} 무거운 순: {v}', { k, v: x.heavy.map((it) => `${it.n} ${num(it.kcal)}`).join(' · ') })}</Text>
           </View>
         );
       })}
@@ -797,9 +799,9 @@ export default function EatScreen() {
             {!st ? t('신체 정보가 없어 영양성분표 1일 기준(2,000kcal)으로 보여 드려요.')
               : budget.full ? t('오늘 기준을 이미 채웠어요. 가볍게 고르는 쪽으로 보여 드려요.')
                 : budget.capped ? t('오늘 남은 {n}kcal에 맞춰 줄였어요.', { n: num(dayKcal - eaten) })
-                  : goal === 'cut' ? t('감량 중 — 기준 안에서 단백질이 많은 순으로 보여 드려요.')
-                    : goal === 'gain' ? t('증량 중 — 단백질 합이 많은 순으로, 기준은 넉넉히 잡았어요.')
-                      : t('유지 — 기준 안에서 단백질이 많은 순으로 보여 드려요.')}
+                  : goal === 'cut' ? t('감량 중이라 기준 안에서 단백질이 많은 순으로 보여 드려요.')
+                    : goal === 'gain' ? t('증량 중이라 단백질 합이 많은 순으로 보여 드리고, 기준은 넉넉히 잡았어요.')
+                      : t('유지 중이라 기준 안에서 단백질이 많은 순으로 보여 드려요.')}
           </Text>
 
           {/* 부대 식단 — 국방부 공개 식단이 있는 부대만(서버 functions/src/mess.ts). 한 번에 담고 안 먹은 것은 뺀다 */}

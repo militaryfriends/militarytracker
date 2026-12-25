@@ -149,11 +149,11 @@ export default function ProjectStartScreen() {
       try {
         const r = await timed(() => generatePlan(profile, { projectId: proj.id }));
         plan = r.plan;
-        planNote = r.fallback ? "자동 구성으로 시작 — 운동 탭 '루틴 바꾸기'에서 다시 시도할 수 있어요" : tx('{length}개 데이 구성 완료', { length: plan.days.length });
+        planNote = r.fallback ? "자동 구성으로 시작했어요. 운동 탭 '루틴 바꾸기'에서 다시 시도할 수 있어요" : tx('{length}개 데이 구성 완료', { length: plan.days.length });
       } catch (e) {
         if (e instanceof SubscriptionRequired) throw e;
         plan = d.localPlan ?? buildLocalPlan(profile);
-        planNote = "자동 구성으로 시작 — 운동 탭 '루틴 바꾸기'에서 다시 시도할 수 있어요";
+        planNote = "자동 구성으로 시작했어요. 운동 탭 '루틴 바꾸기'에서 다시 시도할 수 있어요";
       }
       haptic.tap();
       note(2, planNote);

@@ -107,7 +107,13 @@ export function clockText(iso: string): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
+/** 목록에 보이는 개수 */
 export const WATCH_MAX = 10;
+/**
+ * 7일 막대와 합계를 세려고 들고 있는 개수. 목록에는 앞의 WATCH_MAX 개만 보인다.
+ * 목록 개수(10)에서 자르면 7일에 10번 넘게 한 사람은 막대가 통째로 안 보였다(12/25). 14일에 40번은 하루 세 번꼴이다.
+ */
+export const WATCH_KEEP = 40;
 const MIN_MS = 3 * 60_000;
 
 /** 목록 정리 — 최신순 · 같은 id 하나만 · 3분 미만 제외 · 최대 10개 */
@@ -151,6 +157,7 @@ export function weekBars(rows: readonly Span[], now: Date = new Date()): { days:
 /**
  * 목록에 최근 7일이 빠짐없이 들었는지 — 목록은 최신 max 개까지만 온다.
  * 7일 안에 max 개를 넘게 했으면 앞쪽 날이 잘려 합계가 실제보다 적게 나오므로 막대 · 합계를 보이지 않는다.
+ * 화면은 max 에 WATCH_KEEP 을 넣는다(읽어 온 개수와 같아야 한다).
  */
 export function weekComplete(rows: readonly Span[], now: Date = new Date(), max = WATCH_MAX): boolean {
   return rows.length < max || rows.some((w) => daysAgo(w.start, now) >= 7);

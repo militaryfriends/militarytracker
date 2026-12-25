@@ -169,7 +169,7 @@ export default function HomeScreen() {
   // 시간 · 컨디션에 맞춰 준 세트까지 — 운동 화면과 같은 수로 말한다
   const firstRx = baseRx && { ...baseRx, sets: fit.items[0]?.sets ?? baseRx.sets, rir: baseRx.rir + (fit.today.light ? 1 : 0) };
   const startNote = firstEx && firstRx
-    ? t('첫 종목 {n}{eun} {rxText} — 세트마다 {rir}회쯤 여유가 남는 무게로 시작하세요.', { n: firstEx.n, eun: eunNeunOf(firstEx.n), rxText: rxText(firstRx), rir: firstRx.rir })
+    ? t('첫 종목 {n}{eun} {rxText}. 세트마다 {rir}회쯤 여유가 남는 무게로 시작하세요.', { n: firstEx.n, eun: eunNeunOf(firstEx.n), rxText: rxText(firstRx), rir: firstRx.rir })
     : undefined;
   const dateLine = fmtDate(new Date(), { month: 'long', day: 'numeric' });
   // 감량 방식이면 유산소 한 줄(2026-12-05) — 체크 칸 수(2)는 그대로, 보러 가는 줄
@@ -183,7 +183,7 @@ export default function HomeScreen() {
         <View style={s.titleBox}>
           <Text style={s.date}>{dateLine}</Text>
           <Text style={s.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} accessibilityRole="header">
-            {workoutDone ? t('{weekday}, 오늘 운동 끝', { weekday }) : `${weekday}, ${tr(day.name)}`}
+            {workoutDone ? t('{weekday}, 오늘 운동 끝', { weekday }) : t('{weekday}, {name}', { weekday, name: tr(day.name) })}
           </Text>
         </View>
         {/* 의견 · 오류 보내기 — 누구나 홈에서 바로(12/23, 예전엔 '내 몸' 탭 위에 있었다) */}

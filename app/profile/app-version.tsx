@@ -62,7 +62,7 @@ export default function AppVersionScreen() {
     const lines = [
       next.ios ? `iPhone: ${next.ios} 보다 낮은 앱에 알림` : 'iPhone: 알림 없음',
       next.android ? `Android: ${next.android} 보다 낮은 앱에 알림` : 'Android: 알림 없음',
-      next.force ? '꼭 업데이트 — 창을 닫을 수 없어요' : '닫을 수 있는 알림(나중에를 누르면 7일 뒤 다시 떠요)',
+      next.force ? '꼭 업데이트(창을 닫을 수 없어요)' : '닫을 수 있는 알림(나중에를 누르면 7일 뒤 다시 떠요)',
     ];
     showAlert('업데이트 알림 저장', `${lines.join('\n')}\n\n스토어에 그 버전이 이미 공개됐나요? 공개 전에 저장하면 스토어에 업데이트가 없어 헷갈려요.`, [
       { text: '취소', style: 'cancel' },
@@ -78,7 +78,7 @@ export default function AppVersionScreen() {
           스토어에 새 버전이 공개되면 여기에 그 버전을 넣으세요. 그보다 낮은 앱을 쓰는 사람에게 '새 버전이 나왔어요' 창이 뜨고, 버튼을 누르면 스토어 업데이트 화면으로 바로 가요. 운동 중에는 끝난 뒤에 떠요.
         </Text>
         <View style={s.now}>
-          <Text style={s.nowTxt}>{loaded ? `지금 저장된 값 — iPhone ${live.ios || '없음'} · Android ${live.android || '없음'}${live.force ? ' · 꼭 업데이트' : ''}` : '불러오는 중…'}</Text>
+          <Text style={s.nowTxt}>{loaded ? `지금 저장된 값: iPhone ${live.ios || '없음'} · Android ${live.android || '없음'}${live.force ? ' · 꼭 업데이트' : ''}` : '불러오는 중…'}</Text>
         </View>
 
         <SectionLabel>iPhone (App Store 공개 버전)</SectionLabel>

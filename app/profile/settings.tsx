@@ -6,7 +6,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { startTour } from '../../src/stores/guideStore';
 import { useEffect, useMemo, useState } from 'react';
-import { revokeApple, SocialCancel } from '../../src/services/socialAuth';
+import { revokeApple, revokeKr, SocialCancel } from '../../src/services/socialAuth';
 import { Linking, StyleSheet, Switch, View } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { useRouter } from 'expo-router';
@@ -149,16 +149,28 @@ export default function SettingsScreen() {
             } catch (e) {
               if (e instanceof SocialCancel) return;
             }
-            try {
-              // 서버(Admin SDK)가 지운다 — 재로그인 요구 없음
-              await deleteUserAccount();
-              await forgetBioLocal();
-              if (user?.uid) await forgetMyFoods(user.uid, true);
-              resetAll();
-              router.replace('/welcome' as never);
-            } catch {
-              showAlert('삭제 실패', '계정 삭제에 실패했습니다. 네트워크를 확인하고 잠시 후 다시 시도해주세요.');
+            const run = async () => {
+              try {
+                // 서버(Admin SDK)가 지운다 — 재로그인 요구 없음
+                await deleteUserAccount();
+                await forgetBioLocal();
+                if (user?.uid) await forgetMyFoods(user.uid, true);
+                resetAll();
+                router.replace('/welcome' as never);
+              } catch {
+                showAlert('삭제 실패', '계정 삭제에 실패했습니다. 네트워크를 확인하고 잠시 후 다시 시도해주세요.');
+              }
+            };
+            // 네이버로 이어진 계정이면 네이버 창으로 확인받아 네이버 쪽 연결을 끊는다(카카오는 서버가 끊는다).
+            // 못 끊었으면(창을 닫음 · 네이버 비밀번호를 잊음) 막지 않고 그대로 지울지 묻는다
+            if (!(await revokeKr().catch(() => true))) {
+              showAlert('네이버 연결', '네이버 연결을 끊지 못했어요. 그대로 계정을 삭제할까요?', [
+                { text: '취소', style: 'cancel' },
+                { text: '그대로 삭제', style: 'destructive', onPress: run },
+              ]);
+              return;
             }
+            await run();
           },
         },
       ]
@@ -427,7 +439,7 @@ function HealthRow() {
   const allowed = useEntitlement().can('health_sync');
   const on = linked && allowed;
   if (!healthKind) return null;
-  const name = healthKind === 'apple' ? 'Apple 건강' : 'Health Connect'; // i18n-skip
+  const name = healthKind === 'apple' ? t('Apple 건강') : 'Health Connect';
   return (
     <>
       <Text style={s.sectionLabel}>연결</Text>

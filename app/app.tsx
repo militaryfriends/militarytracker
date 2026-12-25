@@ -84,7 +84,7 @@ export default function AppLinkScreen() {
 
         {code ? (
           <View style={s.codeBox}>
-            <Text style={s.codeLabel}>{codeNeedsCard() ? '초대 코드 · 프리미엄 3개월 무료' : '초대 코드 — 맥스 3개월 무료'}</Text>
+            <Text style={s.codeLabel}>{codeNeedsCard() ? '초대 코드 · 프리미엄 3개월 무료' : '초대 코드 · 맥스 3개월 무료'}</Text>
             <Text noTr selectable style={s.code}>{code}</Text>
             {Platform.OS === 'web' ? (
               <PressableScale style={s.copy} onPress={copy} accessibilityRole="button">

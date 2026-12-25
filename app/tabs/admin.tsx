@@ -50,12 +50,12 @@ export default function AdminTab() {
       }, {
         icon: 'arrow-up-circle-outline',
         title: '스토어 최신 버전 알림',
-        sub: '스토어에 새 버전이 공개되면 버전 번호를 넣어요 — 낮은 버전을 쓰는 사람에게 업데이트 창이 뜨고 스토어로 바로 가요',
+        sub: '스토어에 새 버전이 공개되면 버전 번호를 넣어요. 낮은 버전을 쓰는 사람에게 업데이트 창이 뜨고 스토어로 바로 가요',
         onPress: () => router.push('/profile/app-version'),
       }, {
         icon: 'barcode-outline',
         title: '바코드 읽기 시험',
-        sub: '카메라 모듈이 든 새 빌드인지 확인 — 상품 바코드를 비추면 번호가 보여요(아직 회원 화면에는 없어요)',
+        sub: '카메라 모듈이 든 새 빌드인지 확인해요. 상품 바코드를 비추면 번호가 보여요(아직 회원 화면에는 없어요)',
         onPress: () => router.push('/profile/scan-test'),
       }],
     },
@@ -69,7 +69,7 @@ export default function AdminTab() {
       }, {
         icon: 'chatbubble-ellipses-outline',
         title: '테스터 의견',
-        sub: '의견 · 오류 보내기로 들어온 글 · 사진 · 기기 정보 — 상태(새 의견 · 확인함 · 고침)와 메모',
+        sub: '의견 · 오류 보내기로 들어온 글 · 사진 · 기기 정보, 그리고 상태(새 의견 · 확인함 · 고침)와 메모',
         onPress: () => router.push('/profile/feedback-admin'),
       }],
     },

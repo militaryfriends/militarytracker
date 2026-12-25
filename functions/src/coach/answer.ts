@@ -11,7 +11,7 @@ import { firstJson } from './parse';
 import { SAID_ALREADY, type Focus } from './signals';
 import { checkText, stripSentences } from './validate';
 import { warnLine } from './know';
-import { allergenLines, careSay, dropDrink, dropDrinkNext, dropPermit, drySay, isYoung, type Care } from './care';
+import { allergenLines, careSay, dropDrink, dropDrinkNext, dropPermit, drySay, isYoung, saidDry, type Care } from './care';
 import { toneSay, type CoachTone } from './tone';
 import { CHEERS_EN, FALLBACK_REPLY_EN, MEAL_ONLY_REPLY_EN, RETRY_LANG_EN, warnLineEn, type Lang } from './en';
 import { CHEERS_JA, FALLBACK_REPLY_JA, MEAL_ONLY_REPLY_JA, RETRY_LANG_JA, WARN_LINE_JA, warnLineJa } from './ja';
@@ -221,6 +221,9 @@ export function pickCheer(out: CoachOut, o: { intent: Intent; win: Focus['win'];
   return out.cheer;
 }
 
+/** 앱에 없는 속말 — 지시문의 "엔진 예상" 이 답에 그대로 나왔다(12/25 실제 AI 274개 중 5개). '엔진' 과 '앱' 은 뒤에 붙는 토씨가 같다 */
+const noEngine = <T extends string | null>(s: T): T => (s ? s.replace(/(?:앱\s?)?엔진/g, '앱') : s) as T;
+
 /**
  * 마무리 — 코드가 정한 것을 답에 얹는다.
  *  · focus(mention): 서버가 쓴 한 문장을 답 끝에. 모델은 이 내용을 쓰지 않도록 안내받는다(prompt <aside>).
@@ -261,7 +264,7 @@ export function finishCoach(
   if (isYoung(o.cares) && !fell) {
     const asked = o.cares!.some((c) => c.key === 'youth_drink');
     const dry = dropDrink(asked ? dropPermit(reply) : reply);
-    if (dry.length < reply.trim().length) reply = [drySay(L), dry].filter(Boolean).join(ja || zh ? '' : ' ');
+    if (dry.length < reply.trim().length) reply = [saidDry(dry) ? '' : drySay(L), dry].filter(Boolean).join(ja || zh ? '' : ' ');
     next = dropDrinkNext(next);
   }
   const caution = !fell && o.cares?.length ? careSay(o.cares.filter((c) => c.key !== 'allergen'), reply, warning, L) : null;
@@ -277,6 +280,7 @@ export function finishCoach(
   const picked = pickCheer(out, o);
   // 서버가 고른 응원 문장(승인 문장 · 성과)만 바꾼다 — 모델이 쓴 응원은 이미 그 말투
   const cheer = picked && picked !== out.cheer ? toneSay(picked, o.tone, o.lang) : picked;
+  if (L === 'ko') { reply = noEngine(reply); next = noEngine(next); warning = noEngine(warning); }
   // 위기 이야기 바로 뒤 — 할 일 · 식단 카드 · 경고 · 응원을 붙이지 않는다
   if (o.cares?.some((c) => c.key === 'after_crisis')) return { ...out, reply, meal: null, cheer: null, next: null, warning: null };
   return { ...out, reply, cheer: o.cares?.some((c) => c.hush) ? null : cheer, next, warning };

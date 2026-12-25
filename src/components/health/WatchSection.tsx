@@ -10,7 +10,7 @@ import { colors, themed, useThemeMode } from '../../theme';
 import { EASE, FONT, PressableScale, Skeleton } from '../../ui';
 import { fmtDate, fmtNum, t } from '../../i18n';
 import {
-  WATCH_KIND_NAME, clockText, distanceText, durationText, groupByDay, minutesText, paceText, weekBars, weekComplete, type DayBar,
+  WATCH_KEEP, WATCH_KIND_NAME, WATCH_MAX, clockText, distanceText, durationText, groupByDay, minutesText, paceText, weekBars, weekComplete, type DayBar,
 } from '../../utils/watchWorkouts';
 import type { ExternalWorkout } from '../../services/health';
 
@@ -30,7 +30,9 @@ export function WatchSection({ rows, hearts, busy, onImport }: {
 }) {
   useThemeMode();
   const now = new Date();
-  const week = rows && weekComplete(rows, now) ? weekBars(rows, now) : null;
+  // 막대 · 합계는 읽어 온 것 전부로 세고, 목록에는 최근 WATCH_MAX 개만 보인다
+  const week = rows && weekComplete(rows, now, WATCH_KEEP) ? weekBars(rows, now) : null;
+  const list = rows ? rows.slice(0, WATCH_MAX) : [];
   return (
     <View>
       <View style={s.head}>
@@ -47,7 +49,7 @@ export function WatchSection({ rows, hearts, busy, onImport }: {
       ) : rows.length ? (
         <>
           {week?.count ? <Bars days={week.days} count={week.count} /> : null}
-          {groupByDay(rows, now).map((g) => (
+          {groupByDay(list, now).map((g) => (
             <View key={g.ago} style={s.group}>
               <Text style={s.day} accessibilityRole="header">
                 {g.ago === 0 ? '오늘' : g.ago === 1 ? '어제' : fmtDate(g.rows[0].start, { month: 'long', day: 'numeric' })}
@@ -129,8 +131,9 @@ function Time({ text }: { text: string }) {
 }
 
 const s = themed(() => StyleSheet.create({
-  head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 },
-  title: { fontSize: 19, lineHeight: 26, fontWeight: '800', color: colors.ink, letterSpacing: -0.3 },
+  // 좁은 화면 · 긴 말(영어 320 폭)에서는 합계가 제목 아래 줄로 내려간다. 예전엔 제목이 두 줄이 되고 합계가 잘렸다(12/25)
+  head: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 12 },
+  title: { fontSize: 19, lineHeight: 26, fontWeight: '800', color: colors.ink, letterSpacing: -0.3, flexShrink: 0 },
   sum: { fontSize: 12, lineHeight: 18, color: colors.mid, flexShrink: 1 },
   wait: { gap: 10, marginTop: 14 },
 

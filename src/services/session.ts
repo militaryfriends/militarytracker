@@ -184,7 +184,8 @@ let verifyCheckedAt = 0;
 function recheckVerified(uid: string) {
   const fu = auth.currentUser;
   const u = useAuthStore.getState().user;
-  if (!fu || fu.uid !== uid || u?.uid !== uid || fu.emailVerified !== false) return;
+  // 이메일이 없는 계정(카카오 · 네이버로 가입, 이메일을 안 받음)은 기다릴 인증 메일이 없다 — 번호로 확인한다
+  if (!fu || fu.uid !== uid || u?.uid !== uid || fu.emailVerified !== false || !fu.email) return;
   if (u.sub?.waitlist === 'eligible' || u.sub?.waitlist === 'claimed') return;
   if (Date.now() - verifyCheckedAt < VERIFY_RECHECK_MS) return;
   verifyCheckedAt = Date.now();

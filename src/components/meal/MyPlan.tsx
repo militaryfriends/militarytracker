@@ -107,7 +107,7 @@ export function MyPlan({ plan, onChange, onAi, aiBusy, canAi }: {
               placeholder={t('예: 닭가슴살 150g, 현미밥 1공기, 샐러드')} placeholderTextColor={colors.placeholder} style={s.input}
               accessibilityLabel={t('메뉴')} />
             <TextInput value={edit?.k ?? ''} onChangeText={(v) => edit && setEdit({ ...edit, k: v })}
-              placeholder={t('메모 (선택) — 약 600kcal · 단백질 45g')} placeholderTextColor={colors.placeholder} style={[s.input, s.inputOne]}
+              placeholder={t('메모 (선택) 예: 약 600kcal · 단백질 45g')} placeholderTextColor={colors.placeholder} style={[s.input, s.inputOne]}
               accessibilityLabel={t('메모')} />
             <Text style={s.note}>쉼표로 나눠 적으면 기록할 때 음식별로 계산돼요.</Text>
             <View style={s.btns}>

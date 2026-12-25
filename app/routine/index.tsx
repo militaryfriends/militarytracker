@@ -16,14 +16,14 @@ import { Screen, TopBar, Body, useSafeBack } from '../../src/components/ui';
 import { FOCUS_GROUPS, FOCUS_ROUTINES, LEVEL_LABEL, ROUTINES, SPLIT_ROUTINES, recommendRoutine, routineExCount, type Routine } from '../../src/data/routines';
 import { exByIds } from '../../src/data/exercises';
 import { dayMinutes } from '../../src/utils/todayFit';
-import { searchRoutines } from '../../src/utils/routineSearch';
+import { searchCardio, searchRoutines } from '../../src/utils/routineSearch';
 import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { ProBadge } from '../../src/components/ProLock';
 import { PressableScale, PRESS_SCALE } from '../../src/ui';
 import { t as tx, tr } from '../../src/i18n';
 import CardioMedia from '../../src/components/CardioMedia';
-import { CARDIO_ROUTINES, MACHINE_LABEL, cardioMinutes, type CardioRoutine } from '../../src/data/cardio';
+import { CARDIO_ROUTINES, cardioMinutes, type CardioRoutine } from '../../src/data/cardio';
 import { cardioRec } from '../../src/utils/cardioRec';
 
 /** 루틴마다 대표 종목 하나 — 앞 루틴이 이미 쓴 종목이면 그다음(카드마다 다른 그림) */
@@ -77,12 +77,7 @@ export default function RoutineListScreen() {
   // 감량 방식(최대 감량 · 근육 유지 감량)이면 유산소를 맨 위에, 추천 하나에 표시
   const pain = useAppStore((s) => s.care.pain);
   const rec = cardioRec(profile, project, pain);
-  const cardio = useMemo(() => {
-    const t = q.trim().replace(/\s+/g, '');
-    if (!t) return CARDIO_ROUTINES;
-    return CARDIO_ROUTINES.filter((c) => [c.name, MACHINE_LABEL[c.machine], '유산소 체중감량 다이어트 걷기 계단 러닝머신 인터벌 천계']
-      .some((x) => x.replace(/\s+/g, '').includes(t)));
-  }, [q]);
+  const cardio = useMemo(() => searchCardio(CARDIO_ROUTINES, q), [q]);
   const cardioSection = cardio.length > 0 ? (
     <>
       <SectionHead title="체중 감량 · 유산소" desc={rec ? tx('내 감량 계획엔 {perWeek} · 근력 운동 뒤나 쉬는 날에', { perWeek: rec.perWeek }) : '근력 운동 뒤나 쉬는 날에, 기구 설정 그대로 따라 해요'} />

@@ -4,7 +4,7 @@
  * Health Connect 는 Android 14 부터 시스템에 들어 있고, 그 아래는 Play 스토어 앱을 깔아야 한다.
  */
 import { hasNativePart, nativeRev, NATIVE_REV_HEALTH, NATIVE_REV_SOCIAL } from '../../utils/nativeBuild';
-import { kindFromHealthConnect, tidyWorkouts } from '../../utils/watchWorkouts';
+import { WATCH_KEEP, WATCH_MAX, kindFromHealthConnect, tidyWorkouts } from '../../utils/watchWorkouts';
 import { OWN_APP, type ExternalWorkout, type HealthAvail, type HealthDays, type HealthImpl, type HealthProfile, type WorkoutKind } from './types';
 
 type HC = typeof import('react-native-health-connect');
@@ -183,8 +183,10 @@ export const impl: HealthImpl = {
           source: r.metadata?.dataOrigin || null,
         }));
       const pos = (v?: number) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
-      // 운동 기록에는 거리 · 칼로리 칸이 없다 — 보일 것만 골라, 같은 앱이 그 시간에 남긴 값을 더한다
-      return await Promise.all(tidyWorkouts(rows).map(async (w): Promise<ExternalWorkout> => {
+      // 운동 기록에는 거리 · 칼로리 칸이 없다 — 목록에 보일 것(앞 WATCH_MAX 개)만, 같은 앱이 그 시간에 남긴 값을 더한다.
+      // 그 뒤 것은 7일 막대 · 합계에만 쓰여 시각만 있으면 된다
+      return await Promise.all(tidyWorkouts(rows, WATCH_KEEP).map(async (w, i): Promise<ExternalWorkout> => {
+        if (i >= WATCH_MAX) return { ...w, distanceM: null, kcal: null };
         const range = {
           timeRangeFilter: between(new Date(w.start), new Date(w.end)),
           ...(w.source ? { dataOriginFilter: [w.source] } : {}),
