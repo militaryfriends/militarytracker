@@ -316,7 +316,7 @@ export default function CoachScreen() {
         return;
       }
       if (e instanceof AiConsentDeclined) {
-        addChat({ role: 'assistant', notice: true, content: 'AI 코치는 질문과 기록 요약을 외부 AI 서비스로 보내야 답할 수 있어요. 다시 보내면 동의 안내가 나옵니다.' });
+        addChat({ role: 'assistant', notice: true, content: 'AI 코치는 질문과 기록 요약을 외부 AI 서비스(Anthropic)로 보내야 답할 수 있어요. 다시 보내면 동의 안내가 나옵니다.' });
         return;
       }
       // 실패 말풍선을 대화에 남기지 않는다 — 질문은 그대로 두고 그 아래 '다시 보내기' 줄(답이 없는 마지막 질문이면 늘 보인다)
@@ -479,7 +479,7 @@ export default function CoachScreen() {
           {askDiet && !chatBusy ? (
             <View style={s.dietAsk}>
               <Text style={s.dietAskT} accessibilityRole="header">코치가 식단 기록도 볼까요?</Text>
-              <Text style={s.dietAskD}>켜면 오늘과 지난 7일에 먹은 칼로리 · 단백질 · 나트륨 합계를 목표와 견줘 답해요. 이 합계는 외부 AI 서비스(미국)로 보내고, 음식 이름은 보내지 않아요.</Text>
+              <Text style={s.dietAskD}>켜면 오늘과 지난 7일에 먹은 칼로리 · 단백질 · 나트륨 합계를 목표와 견줘 답해요. 이 합계는 외부 AI 서비스 Anthropic(미국)으로 보내고, 음식 이름은 보내지 않아요.</Text>
               <View style={s.dietAskRow}>
                 <PressableScale style={s.dietNo} onPress={() => pickDiet('no')} accessibilityRole="button">
                   <Text style={s.dietNoT}>괜찮아요</Text>

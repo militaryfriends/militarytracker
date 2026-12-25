@@ -11,6 +11,12 @@
       "fallbackToCacheTimeout": 0,
       "checkAutomatically": "ON_LOAD"
     },
+    "locales": {
+      "ko": "./locales/ko.json",
+      "en": "./locales/en.json",
+      "ja": "./locales/ja.json",
+      "zh-Hans": "./locales/zh.json"
+    },
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -21,8 +27,9 @@
       "bundleIdentifier": "com.militaryfriends.militarytracker",
       "userInterfaceStyle": "automatic",
       "infoPlist": {
+        "CFBundleAllowMixedLocalizations": true,
         "ITSAppUsesNonExemptEncryption": false,
-        "NSCameraUsageDescription": "사진으로 내 몸 맞추기에서 정면 · 옆 사진을 찍을 때, 식단 기록에서 상품 바코드와 영양표시를 읽을 때 카메라를 사용합니다. 내 몸 사진은 기기 안에서만 처리되고 저장되거나 전송되지 않습니다.",
+        "NSCameraUsageDescription": "사진으로 내 몸 맞추기에서 정면 · 옆 사진을 찍을 때, 식단 기록에서 음식 · 상품 바코드 · 영양성분표를 찍을 때, 의견에 사진을 붙일 때 카메라를 사용합니다. 내 몸 사진은 기기 안에서만 처리되고 저장되거나 전송되지 않습니다.",
         "NSFaceIDUsageDescription": "저장된 로그인 정보로 빠르게 로그인하고 앱 잠금을 푸는 데 Face ID를 사용합니다."
       }
     },
@@ -78,7 +85,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "사진으로 내 몸 맞추기에서 정면 · 옆 사진을 찍을 때, 식단 기록에서 상품 바코드와 영양표시를 읽을 때 카메라를 사용합니다. 내 몸 사진은 기기 안에서만 처리되고 저장되거나 전송되지 않습니다.",
+          "cameraPermission": "사진으로 내 몸 맞추기에서 정면 · 옆 사진을 찍을 때, 식단 기록에서 음식 · 상품 바코드 · 영양성분표를 찍을 때, 의견에 사진을 붙일 때 카메라를 사용합니다. 내 몸 사진은 기기 안에서만 처리되고 저장되거나 전송되지 않습니다.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }
