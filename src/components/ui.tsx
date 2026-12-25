@@ -1,5 +1,6 @@
 import { ReactNode } from 'react';
 import {
+  Platform,
   View, StyleSheet, ActivityIndicator,
   ScrollView, StyleProp, ViewStyle, TextStyle,
 } from 'react-native';
@@ -68,6 +69,8 @@ export function Body({ children, style, tab }: { children: ReactNode; style?: St
       contentContainerStyle={[s.scrollInner, { paddingBottom: tab ? 24 + tabSpace : 40 + insets.bottom }, style]}
       showsVerticalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
+      // 아이폰 키보드에는 내리는 키가 없다 — 화면을 밀면 닫힌다(안드로이드는 뒤로 버튼)
+      keyboardDismissMode={Platform.OS === 'ios' ? 'on-drag' : 'none'}
     >
       {children}
     </ScrollView>

@@ -6,7 +6,7 @@
  *  · 체중 감량 · 유산소(2026-12-05): 인클라인 · 천국의 계단 구간 타이머(src/data/cardio.ts). 감량 방식이면 맨 위로.
  */
 import { useMemo, useState } from 'react';
-import { View, StyleSheet, ScrollView, TextInput } from 'react-native';
+import { Keyboard, View, StyleSheet, ScrollView, TextInput } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '../../src/components/Text';
 import ExerciseMedia from '../../src/components/ExerciseMedia';
@@ -52,6 +52,8 @@ const coverOf: Map<string, string> = (() => {
 export default function RoutineListScreen() {
   useThemeMode();
   const router = useRouter();
+  // 검색하던 키보드를 닫고 연다 — 아이폰은 뒤로 오면 다시 떠서 결과를 가린다
+  const go = (to: string) => { Keyboard.dismiss(); router.push(to as never); };
   const goBack = useSafeBack();
   const profile = useAppStore((st) => st.profile);
   const project = useAppStore((st) => st.project);
@@ -86,7 +88,7 @@ export default function RoutineListScreen() {
       <SectionHead title="체중 감량 · 유산소" desc={rec ? tx('내 감량 계획엔 {perWeek} · 근력 운동 뒤나 쉬는 날에', { perWeek: rec.perWeek }) : '근력 운동 뒤나 쉬는 날에, 기구 설정 그대로 따라 해요'} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.row} style={[s.rowScroll, { marginBottom: 6 }]}>
         {cardio.map((c) => (
-          <CardioCard key={c.id} c={c} recommended={rec?.routine.id === c.id} onPress={() => router.push(`/routine/cardio/${c.id}`)} />
+          <CardioCard key={c.id} c={c} recommended={rec?.routine.id === c.id} onPress={() => go(`/routine/cardio/${c.id}`)} />
         ))}
       </ScrollView>
     </>
@@ -97,7 +99,7 @@ export default function RoutineListScreen() {
       <SectionHead title="분할 루틴" desc="일주일 플랜을 통째로 바꿔요" />
       {splits.map((r) => (
         <SplitCard key={r.id} r={r} current={plan?.routineId === r.id} recommended={r.id === recommendedId}
-          onPress={() => router.push(`/routine/${r.id}`)} />
+          onPress={() => go(`/routine/${r.id}`)} />
       ))}
     </>
   ) : null;
@@ -108,7 +110,7 @@ export default function RoutineListScreen() {
       {searching ? (
         <View style={s.grid}>
           {focus.map((r) => (
-            <FocusCard key={r.id} r={r} lv={lv} attached={isAttached(plan, r.id)} grid onPress={() => router.push(`/routine/${r.id}`)} />
+            <FocusCard key={r.id} r={r} lv={lv} attached={isAttached(plan, r.id)} grid onPress={() => go(`/routine/${r.id}`)} />
           ))}
         </View>
       ) : (
@@ -120,7 +122,7 @@ export default function RoutineListScreen() {
               <Text style={s.groupTitle}>{g}</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.row} style={s.rowScroll}>
                 {list.map((r) => (
-                  <FocusCard key={r.id} r={r} lv={lv} attached={isAttached(plan, r.id)} onPress={() => router.push(`/routine/${r.id}`)} />
+                  <FocusCard key={r.id} r={r} lv={lv} attached={isAttached(plan, r.id)} onPress={() => go(`/routine/${r.id}`)} />
                 ))}
               </ScrollView>
             </View>
