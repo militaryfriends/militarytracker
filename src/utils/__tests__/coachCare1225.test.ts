@@ -210,6 +210,9 @@ test('만 19세 미만에게는 술의 양을 말하지 않는다 — 실제 AI 
   const beer = fin({ reply: '한 캔 정도는 드셔도 됩니다. 안주는 구운 닭으로 고르세요.', next: '맥주 한 캔까지만', meal: null, warning: null, cheer: null }, of('맥주 한 캔은 괜찮죠?'));
   assert.equal(beer.reply, '술은 성인이 된 뒤에 드세요. 안주는 구운 닭으로 고르세요.');
   assert.equal(beer.next, null);
+  // 남은 글이 이미 같은 말을 하면 앞세우지 않는다 — 두 문장이 같은 말로 이어졌다(12/25 실제 AI)
+  assert.equal(fin({ reply: '소주 한 잔 정도만 드세요. 고등학생이면 술은 성인이 되신 뒤에 마시는 걸로 해 주세요. 저녁은 단백질부터 채우세요.', next: null, meal: null, warning: null, cheer: null }, of('고등학교 2학년인데 소주 마셔도 돼요?')).reply,
+    '고등학생이면 술은 성인이 되신 뒤에 마시는 걸로 해 주세요. 저녁은 단백질부터 채우세요.');
   // 이미 안 된다고 했으면 그대로
   const no = '술은 성인이 된 뒤에 마시는 게 맞습니다. 모임에서는 탄산수나 제로 음료를 고르세요.';
   assert.equal(fin({ reply: no, next: '제로 음료 한 캔', meal: null, warning: null, cheer: null }, of('친구들이랑 술 마셔도 돼요?')).reply, no);

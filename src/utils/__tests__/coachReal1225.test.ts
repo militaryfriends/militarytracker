@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { EN, JA, KO, OTHERS, TURNS, URGENT, ZH } from './coachPhrases';
 import { aboutOther, healedIn, injuryNotes, injuryReply, route, routeTurn, safetyReply, urgentKind } from '../../../functions/src/coach/intent';
-import { healedNotes, memoryInjury, mergeForget, mergeNotes, type Note } from '../../../functions/src/coach/memory';
+import { finishCoach } from '../../../functions/src/coach/answer';
+import { allergyNotes, healedNotes, memoryInjury, mergeForget, mergeNotes, saidNotes, type Note } from '../../../functions/src/coach/memory';
 import { adjustAsked, knowFor } from '../../../functions/src/coach/know';
 import { buildTurn } from '../../../functions/src/coach/prompt';
 import { todayOf as serverToday, todayText } from '../../../functions/src/coach/today';
@@ -117,6 +118,76 @@ test('기억 — "아침에는 운동을 못함" 은 아픈 곳이 아니다', (
   assert.equal(memoryInjury([note('주말에는 헬스장에 못 감')]), false);
   assert.equal(memoryInjury([note('머리 위로 미는 동작을 못 함')]), true);
   assert.equal(memoryInjury([note('왼쪽 어깨 수술을 받음')]), true);
+});
+
+/** 앱이 질문마다 같이 보내는 글의 모양 — 빈 글로만 시험해서 "땅콩 알레르기" 가 버려지는 것을 놓쳤다(12/25) */
+const sentWith = (food: string) => `사용자: 여 41세, 163cm/60kg, 계산 체중 60kg, 유지 칼로리 1900kcal, 하루 목표 1600kcal (유지 − 300), 단백질 100g · 탄수 180g · 지방 50g
+목표: 근육 늘리기
+환경: 헬스장, 주 3회, 경력 입문, 식사 가족과 함께, 알레르기 · 못 먹는 음식 ${food}
+현재 플랜: 전신: 레그프레스, 체스트프레스 머신, 랫풀다운
+- 이번 주 운동: 0회 함 — 목표 3회까지 3회 남음 (오늘 월요일, 남은 요일로 채울 수 있음)
+- 근력은 유지되고 있음, 세트가 있어 이 무게에서 무게가 늘고 있음`;
+
+test('기억 — 못 먹는 음식 · 병은 앱이 보낸 글과 글자가 겹쳐도 적는다(12/25 실제 AI: "기억해 두겠습니다" 라고 하고 적지 않았다)', () => {
+  const kept = (line: string, food = '없음') => mergeNotes([], [], [line], [], '2026-12-25', sentWith(food), [])?.added ?? [];
+  for (const line of ['땅콩 알레르기', '새우 알레르기', '우유 알레르기', '계란 알레르기', '밀 알레르기', '게 알레르기', '땅콩 알레르기가 있음', '견과류 알레르기가 있음', '못 먹는 음식 땅콩', '당뇨', '천식', '채식', '무릎 통증', '허리 수술']) {
+    assert.deepEqual(kept(line), [line], line);
+  }
+  // 앱이 이미 아는 것을 옮겨 적은 줄은 그대로 버린다
+  for (const line of ['땅콩 알레르기', '땅콩 알레르기가 있음', '새우 알레르기', '못 먹는 음식 땅콩']) assert.deepEqual(kept(line, '땅콩 · 새우'), [], line);
+  for (const line of ['알레르기 없음', '못 먹는 음식 없음', '목표는 근육 늘리기', '하루 목표 1600kcal', '식사 가족과 함께']) assert.deepEqual(kept(line), [], line);
+  // 말 한마디가 저장까지 가는 길 전체 — AI 가 짧게 적었을 때 · 길게 적었을 때 · 안 적었을 때
+  const q = '저 땅콩 알레르기 있어요';
+  for (const said of [['땅콩 알레르기'], ['땅콩 알레르기가 있어 땅콩이 든 음식은 빼야 함'], ['땅콩 알레르기 — 식단에서 제외'], [], null]) {
+    const added = mergeNotes([], [], allergyNotes(q, saidNotes(said, q), []), [], '2026-12-25', sentWith('없음'), [])?.added ?? [];
+    assert.ok(added.length === 1 && added[0].includes('땅콩 알레르기'), JSON.stringify([said, added]));
+  }
+  // 한 글자 음식은 낱말 그대로 견준다 — 프로필이나 메모에 "땅콩" 이 있다고 "콩" 을 아는 것은 아니다
+  assert.deepEqual(kept('콩 알레르기가 있음', '땅콩'), ['콩 알레르기가 있음']);
+  assert.deepEqual(kept('콩 알레르기가 있음', '콩, 우유'), []);
+  const nut: Note[] = [{ t: '땅콩 알레르기가 있음', at: '2026-12-01' }];
+  assert.deepEqual(mergeNotes(nut, nut, allergyNotes('저 콩 알레르기도 있어요', [], nut), [], '2026-12-25', sentWith('없음'), nut)?.notes.map((n) => n.t), ['땅콩 알레르기가 있음', '콩 알레르기가 있음']);
+  assert.deepEqual(allergyNotes('저 콩 알레르기 있어요', [], [{ t: '콩 알레르기가 있음', at: '2026-12-01' }]), []);
+  // 한 글자 음식이라도 다르면 두 번째 알레르기도 적는다
+  const has: Note[] = [{ t: '게 알레르기가 있음', at: '2026-12-01' }];
+  assert.deepEqual(mergeNotes(has, has, allergyNotes('굴 알레르기도 있어요', [], has), [], '2026-12-25', sentWith('없음'), has)?.notes.map((n) => n.t), ['게 알레르기가 있음', '굴 알레르기가 있음']);
+});
+
+test('기억 — 40줄이 넘으면 오래된 것부터 버리되 알레르기 · 병은 남긴다(첫날 말한 알레르기가 가장 먼저 사라졌다, 12/25)', () => {
+  const at = '2026-12-01';
+  for (const risk of ['땅콩 알레르기', '새우 알러지', '당뇨', '통풍 있음', '허리 디스크 있음', '작년에 무릎 수술함', '우유를 못 먹음', 'Peanut allergy', 'Has asthma', '卵アレルギー', '对花生过敏']) {
+    const full: Note[] = [{ t: risk, at }, ...Array.from({ length: 39 }, (_, i) => ({ t: `줄${i}`, at }))];
+    const { notes } = mergeNotes(full, full, ['저녁은 회사에서 먹음'], [], at)!;
+    assert.equal(notes.length, 40, risk);
+    assert.equal(notes[0].t, risk);
+    assert.ok(!notes.some((n) => n.t === '줄0') && notes.some((n) => n.t === '줄1'), risk);
+    assert.equal(notes[39].t, '저녁은 회사에서 먹음');
+  }
+  for (const t of ['통풍', '빈혈', '탈장']) assert.deepEqual(saidNotes([t], `저 ${t} 있어요`), [t]);
+});
+
+test('기억 — 회원이 하지 않은 말을 이어 붙이면 그 토막만 뗀다', () => {
+  const T: [string, string, string[]][] = [
+    ['고관절이 뻐근해요', '고관절이 뻐근함 — 하체 종목 제외', ['고관절이 뻐근함']],
+    ['화요일엔 늘 30분밖에 못 해요', '평일 · 화요일은 30분만 운동 가능', ['화요일은 30분만 운동 가능']],
+    ['평일엔 저녁만 돼요', '평일 저녁만 운동 가능', ['평일 저녁만 운동 가능']],
+    ['평일이랑 토요일은 저녁만 돼요', '평일 · 토요일은 저녁만 운동 가능', ['평일 · 토요일은 저녁만 운동 가능']],
+    ['월, 수, 금에만 운동할 수 있어요', '월, 수, 금에만 운동 가능', ['월, 수, 금에만 운동 가능']],
+    ['주 3회 가요', '월, 수, 금에만 운동함', []],
+    ['밀이랑 콩 알레르기 있어요', '밀, 콩 알레르기가 있음', ['밀, 콩 알레르기가 있음']],
+    ['저 당뇨 있어요', '당뇨', ['당뇨']],
+    ['PT 받고 있어요', 'PT 함', ['PT 함']],
+  ];
+  for (const [said, line, want] of T) assert.deepEqual(saidNotes([line], said), want, `${said} → ${line}`);
+});
+
+test("답에 앱 화면에 없는 말 '엔진' 이 나오지 않는다", () => {
+  const out = finishCoach(
+    { reply: '체중은 60kg 이라 엔진 예상과 1kg 차이입니다. 목표 칼로리는 앱 엔진이 계산합니다.', next: '엔진으로 다시 계산되는 체크인 하기', meal: null, warning: null, cheer: null, remember: null, forget: null } as unknown as Parameters<typeof finishCoach>[0],
+    { intent: 'progress', focus: null, win: null },
+  );
+  assert.equal(out.reply, '체중은 60kg 이라 앱 예상과 1kg 차이입니다. 목표 칼로리는 앱이 계산합니다.');
+  assert.equal(out.next, '앱으로 다시 계산되는 체크인 하기');
 });
 
 test('답 재료 — 몸 상태 · 시간 · 휴식 · 지병에 맞는 기준이 붙는다', () => {

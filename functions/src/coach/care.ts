@@ -93,6 +93,9 @@ export const dropDrinkNext = (next: string | null): string | null =>
 export const isYoung = (cares?: readonly Care[]): boolean => !!cares?.some((c) => c.key === 'youth' || c.key === 'youth_drink');
 /** 술 이야기를 뺀 자리에 앞세울 한 문장 */
 export const drySay = (lang: Lang): string => G.youth_drink.say![lang];
+/** 남은 글이 이미 '술은 성인이 된 뒤에' 라고 하나 — 그러면 앞세우지 않는다(12/25 실제 AI: 같은 말이 두 문장 이어졌다) */
+const ADULT = /성인|19세|미성년|(?:legal|drinking) age|under-?age|20歳|未成年|成年/i;
+export const saidDry = (text: string): boolean => text.split(SENTENCE).some((x) => DRINK.test(x) && ADULT.test(x));
 
 const G: Record<CareKey, Omit<Care, 'key'>> = {
   after_crisis: {
