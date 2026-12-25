@@ -147,6 +147,19 @@ test('기억 — 못 먹는 음식 · 병은 앱이 보낸 글과 글자가 겹�
   assert.deepEqual(mergeNotes(has, has, allergyNotes('굴 알레르기도 있어요', [], has), [], '2026-12-25', sentWith('없음'), has)?.notes.map((n) => n.t), ['게 알레르기가 있음', '굴 알레르기가 있음']);
 });
 
+test('기억 — 40줄이 넘으면 오래된 것부터 버리되 알레르기 · 병은 남긴다(첫날 말한 알레르기가 가장 먼저 사라졌다, 12/25)', () => {
+  const at = '2026-12-01';
+  for (const risk of ['땅콩 알레르기', '새우 알러지', '당뇨', '통풍 있음', '허리 디스크 있음', '작년에 무릎 수술함', '우유를 못 먹음', 'Peanut allergy', 'Has asthma', '卵アレルギー', '对花生过敏']) {
+    const full: Note[] = [{ t: risk, at }, ...Array.from({ length: 39 }, (_, i) => ({ t: `줄${i}`, at }))];
+    const { notes } = mergeNotes(full, full, ['저녁은 회사에서 먹음'], [], at)!;
+    assert.equal(notes.length, 40, risk);
+    assert.equal(notes[0].t, risk);
+    assert.ok(!notes.some((n) => n.t === '줄0') && notes.some((n) => n.t === '줄1'), risk);
+    assert.equal(notes[39].t, '저녁은 회사에서 먹음');
+  }
+  for (const t of ['통풍', '빈혈', '탈장']) assert.deepEqual(saidNotes([t], `저 ${t} 있어요`), [t]);
+});
+
 test('기억 — 회원이 하지 않은 말을 이어 붙이면 그 토막만 뗀다', () => {
   const T: [string, string, string[]][] = [
     ['고관절이 뻐근해요', '고관절이 뻐근함 — 하체 종목 제외', ['고관절이 뻐근함']],

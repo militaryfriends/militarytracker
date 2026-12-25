@@ -83,7 +83,7 @@ function otherValue(a: string, b: string): boolean {
 const otherWord = (a: string, b: string): boolean => onlyIn(heads(a).filter((x) => !COMMON.has(x)), heads(b).filter((x) => !COMMON.has(x)));
 
 /** 두 글자로 끝나는 병 · 식습관 — 짧아도 남긴다("당뇨 있어요" 를 "당뇨" 라고만 적기도 한다) */
-const SHORT_FACT = /^(?:당뇨|천식|임신|채식|비건|喘息|妊娠|哮喘|怀孕|素食)$/;
+const SHORT_FACT = /^(?:당뇨|천식|임신|통풍|빈혈|탈장|골절|탈구|간염|위염|채식|비건|喘息|妊娠|哮喘|怀孕|素食)$/;
 const tooShort = (s: string): boolean => s.length < 3 && !SHORT_FACT.test(s);
 /** 모델이 낸 한 줄 다듬기 — 태그 · 줄바꿈을 지우고 길이를 본다. 못 쓰면 null */
 export function cleanNote(raw: unknown): string | null {
@@ -127,8 +127,8 @@ function heads(s: string): string[] {
 const DIGIT: Record<string, string> = { 한: '1', 두: '2', 세: '3', 네: '4', 다섯: '5', 여섯: '6', 일곱: '7' };
 const plainNum = (s: string): string => s.replace(/(한|두|세|네|다섯|여섯|일곱)\s?(?=번|회|시간|시|끼|개|날|군데)/g, (_, d: string) => DIGIT[d])
   .replace(/(\d)\s?번/g, '$1회').replace(/일주일에|한\s?주에/g, '주');
-/** 못 먹는 음식 · 아픈 곳처럼 잃으면 위험한 말 — 한 낱말만 같아도 남긴다 */
-const SAFETY = /알레르기|못\s?(?:먹|마)|안\s?(?:먹|마)|유당|탈이|배가?\s?아|수술|부상|통증|아프|아픔|당뇨|혈압|임신|천식|\ballerg|intoleran|surgery|hurts?|pain|diabet|pregnan|アレルギー|手術|痛|过敏|過敏|手术|疼/i;
+/** 못 먹는 음식 · 병 · 아픈 곳처럼 잃으면 위험한 말 — 한 낱말만 같아도 남기고, 메모가 넘쳐도 맨 나중에 버린다 */
+const SAFETY = /알레르기|알러지|못\s?(?:먹|마)|안\s?(?:먹|마)|유당|탈이|배가?\s?아|수술|부상|통증|아프|아픔|당뇨|혈압|임신|천식|디스크|통풍|빈혈|탈장|골절|탈구|파열|협심|심장|부정맥|뇌전증|고지혈|갑상선|간염|위염|\ballerg|intoleran|surgery|hurts?|pain|diabet|pregnan|asthma|hernia|\bgout|an(?:a)?emi[ac]|fractur|epilep|blood pressure|アレルギー|手術|痛|妊娠|糖尿|喘息|ヘルニア|貧血|骨折|过敏|過敏|手术|疼|怀孕|哮喘|贫血|椎间盘|血压/i;
 /** 이 말이 회원이 한 말에서 나왔나 */
 function saidIn(part: string, said: string): boolean {
   if (scriptOf(part) !== scriptOf(said)) return true;
@@ -258,6 +258,12 @@ function newRisk(t: string, known: string): boolean {
   return heads(t).some((x) => !COMMON.has(x) && !K.has(x)) || one.some((x) => !W.has(x));
 }
 
+/** 넘치면 오래된 줄부터 버린다 — 잃으면 위험한 줄은 빼고. 첫날 말한 알레르기가 가장 오래된 줄이라 먼저 사라졌다(12/25) */
+function fit(notes: Note[]): Note[] {
+  let over = notes.length - MEMORY_MAX;
+  return notes.filter((n) => SAFETY.test(n.t) || over-- <= 0).slice(-MEMORY_MAX);
+}
+
 /**
  * 메모 합치기 — shown 은 이번 프롬프트에 번호를 붙여 보여 준 메모(1부터), forget 은 그 번호.
  * 같은 말(띄어쓰기 · 문장부호 무시, 한쪽이 다른 쪽을 품음)이 있으면 새 말로 바꾸고 날짜를 새로 한다.
@@ -307,7 +313,7 @@ export function mergeNotes(
     changed = true;
   }
   if (!changed) return null;
-  return { notes: next.slice(-MEMORY_MAX), added };
+  return { notes: fit(next), added };
 }
 
 /**
