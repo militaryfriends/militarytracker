@@ -193,7 +193,8 @@ const s = themed(() => StyleSheet.create({
   },
   badgeTxt: { fontSize: 10, fontWeight: '800', color: colors.onMedia, letterSpacing: 0.5 },
   pending: { fontSize: 12.5, fontWeight: '600', color: colors.onMediaSub },
-  pendingAt: { position: 'absolute', left: 16, right: 16, bottom: 14 },
+  // 위 왼쪽 — 아래에는 매트 로고와 발이 있어 글자가 겹친다(사진 180장 중 아래 31장 · 위 12장, 360폭)
+  pendingAt: { position: 'absolute', left: 16, right: 16, top: 10 },
   label: { position: 'absolute', left: 12, right: 12, bottom: 12 },
   labelName: { fontSize: 15, fontWeight: '800', color: colors.onMedia },
   labelPart: { fontSize: 11, color: colors.onMediaSub, marginTop: 2 },

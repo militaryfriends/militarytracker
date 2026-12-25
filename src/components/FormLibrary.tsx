@@ -11,10 +11,10 @@ import { TopBar, useSafeBack } from './ui';
 import { colors, themed, useThemeMode } from '../theme';
 import { WorkoutSwitch } from './WorkoutSwitch';
 import {
-  EX, Exercise, Part, PART_LABEL, PART_ORDER, EQUIP_LABEL, LEVEL_LABEL,
+  Exercise, Part, PART_LABEL, PART_ORDER, EQUIP_LABEL, LEVEL_LABEL,
 } from '../data/exercises';
 import { formByExId } from '../data/formCheck';
-import { useMediaItems, useMediaEntry } from '../stores/mediaStore';
+import { useExerciseList, useMediaItems, useMediaEntry } from '../stores/mediaStore';
 import ExerciseMedia from './ExerciseMedia';
 import { PressableScale, PRESS_SCALE } from '../ui';
 import { TabFade } from './TabBar';
@@ -40,16 +40,17 @@ export function FormLibrary({ guest = false }: { guest?: boolean }) {
   const [q, setQ] = useState('');
   // 영상 목록은 버킷 매니페스트에서 온다 — 앱 실행 중에 갱신될 수 있다
   const media = useMediaItems();
+  const all = useExerciseList();
 
   const list = useMemo(() => {
     // 공백 무시 · 줄임말 · 영어 별명 · 번역된 이름 — '벤치 프레스', '사레레', 'ohp' 로도 찾는다(src/utils/exSearch.ts)
     const hit = exMatcher(q);
-    return EX.filter((e) => {
+    return all.filter((e) => {
       if (filter === '영상' && !media[e.id]?.video) return false;
       if (filter !== '전체' && filter !== '영상' && e.part !== filter) return false;
       return hit(e);
     });
-  }, [filter, q, media]);
+  }, [filter, q, media, all]);
 
   // 키보드를 닫고 연다 — 아이폰은 뒤로 오면 검색칸이 다시 잡혀 키보드가 결과 절반을 가렸다(12/25 아이폰 시뮬레이터)
   const open = useCallback((id: string) => { Keyboard.dismiss(); router.push(`/exercise/${id}`); }, [router]);

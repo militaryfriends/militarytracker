@@ -3,10 +3,82 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { mediaIdOf, videoIdsOf } from '../../data/mediaAlias';
-import { EX } from '../../data/exercises';
+import { mediaIdOf, videoIdsOf, withStills } from '../../data/mediaAlias';
+import { EX, STILLS, exById, exFilter } from '../../data/exercises';
+import { formByExId } from '../../data/formCheck';
+import { JOINTS } from '../../data/joints';
+import type { UserProfile } from '../../types';
+import { normalizePlan, planFromAI } from '../planner';
+import { fitCtx, fitToday, substitute } from '../todayFit';
 
 const read = (...p: string[]) => readFileSync(join(...p), 'utf8');
+const person = (p: Partial<UserProfile> = {}): UserProfile => ({
+  sex: 'male', age: '28', height: '175', weight: '72', goal: 'muscle', days: 5, level: 2, food: 'self', allergy: '', env: 'gym', ...p,
+} as UserProfile);
+const stillIds = new Set(STILLS.map((e) => e.id));
+
+test('사진이 올라온 것만 목록 뒤에 보인다 — 하나도 없으면 지금 목록 그대로', () => {
+  assert.equal(withStills({}), EX);
+  assert.equal(withStills({ bench: { video: '1', poster: '1' }, curl21s: {}, scorpion: undefined }), EX);
+  const l = withStills({ hollowrock: { poster: '1' }, curl21s: { poster: '2' }, lsit: { video: '3', poster: '3' } });
+  assert.deepEqual(l.slice(0, EX.length), EX);
+  assert.deepEqual(l.slice(EX.length).map((e) => e.id), STILLS.filter((e) => ['curl21s', 'hollowrock', 'lsit'].includes(e.id)).map((e) => e.id));
+});
+
+test('목록을 보여 주는 세 화면이 모두 그 목록을 쓴다', () => {
+  assert.match(read('src', 'components', 'FormLibrary.tsx'), /useExerciseList\(\)/);
+  assert.match(read('src', 'components', 'SessionPlayer.tsx'), /exFilter\(\{[^\n]*\}, all\)/);
+  assert.match(read('app', 'history', 'records.tsx'), /all\.filter\(\(e\) => done\.has\(e\.id\)\)/);
+});
+
+test('앱이 스스로 고를 때는 영상이 있는 종목만 — 자동 루틴 · AI 루틴 · 오늘 운동 조절 · 코치', () => {
+  assert.equal(EX.some((e) => stillIds.has(e.id)), false);
+  for (const place of ['gym', 'home'] as const) assert.equal(exFilter({ place }).some((e) => stillIds.has(e.id)), false);
+  // 코치 서버의 종목 목록(npm run coach:catalog 로 만든 파일)에도 없다
+  const coach = read('functions', 'src', 'coach', 'catalog.ts');
+  assert.ok(coach.includes('"plank":'));
+  for (const id of stillIds) assert.ok(!coach.includes(`"${id}":`), id);
+  const ai = planFromAI({ days: [{ ids: ['curl21s', 'bbcurl', 'hollowrock', 'plank'] }] }, person());
+  assert.deepEqual(ai?.days[0].ids, ['bbcurl', 'plank']);
+  for (const env of ['gym', 'home'] as const) {
+    const ctx = fitCtx(person({ env }));
+    for (const e of [...EX, ...STILLS]) for (const j of JOINTS) {
+      const to = substitute(e.id, ctx, [j], []);
+      assert.ok(!to || !stillIds.has(to), `${e.id} → ${to}`);
+    }
+  }
+});
+
+test('저장한 루틴 — 사람이 넣은 사진 종목은 남고, 예전 앱이 넣어 둔 것은 지금처럼 빠진다', () => {
+  // 11/1 ~ 12/3 의 자동 루틴에는 숄더프레스 머신이 들어갔다. 그 문서는 서버에 그대로 있어서 날짜를 안 보면 사진도 없이 되살아난다
+  const ids = (updatedAt?: unknown) => normalizePlan({
+    routineId: null, planSrc: 'LOCAL', planReason: '', updatedAt,
+    days: [{ id: 'day1', name: '어깨', focus: '', ids: ['ohp', 'shoulderpressmc', '없는종목', 'plank', 'hollowrock'] }],
+  } as never)?.days[0].ids;
+  for (const old of ['2026-11-20T09:00:00.000Z', '2026-12-25T23:59:59.999Z', undefined, null, { seconds: 1 }]) assert.deepEqual(ids(old), ['ohp', 'plank']);
+  for (const now of ['2026-12-26T00:00:00.000Z', '2027-03-01T09:00:00.000Z']) assert.deepEqual(ids(now), ['ohp', 'shoulderpressmc', 'plank', 'hollowrock']);
+  // 옛 날의 종목이 전부 그런 것이면 그날째로 빠진다(전과 같다)
+  assert.equal(normalizePlan({ days: [{ ids: ['shoulderpressmc'] }], updatedAt: '2026-11-20T09:00:00.000Z' } as never), null);
+});
+
+test('아픈 곳은 사진 종목도 그 관절을 쓸 때만 걸린다', () => {
+  const items = ['plank', 'hollowrock'].map((id) => ({ id, sets: 3 }));
+  assert.ok(fitToday(items, fitCtx(person()), { pain: ['knee'] }).items.some((x) => x.id === 'hollowrock'));
+  assert.ok(!fitToday(items, fitCtx(person()), { pain: ['back'] }).items.some((x) => x.id === 'hollowrock'));
+});
+
+test('사진 종목 18개 — 두 목록에 겹치지 않고, 자세 안내와 세 나라 말 이름이 있다', () => {
+  assert.equal(STILLS.length, 18);
+  assert.equal(new Set([...EX, ...STILLS].map((e) => e.id)).size, EX.length + STILLS.length);
+  for (const lang of ['en', 'ja', 'zh']) {
+    const dict = { ...JSON.parse(read('src', 'i18n', lang, 'ui.json')), ...JSON.parse(read('src', 'i18n', lang, 'data.json')) } as Record<string, string>;
+    for (const e of STILLS) for (const k of [e.n, e.g]) assert.ok(dict[k], `${lang} ${k}`);
+  }
+  for (const e of STILLS) {
+    assert.equal(exById(e.id), e);
+    assert.ok(formByExId(e.id), e.id);
+  }
+});
 
 test('사진만 올린 종목은 영상 있는 종목으로 세지 않는다 — 자동 루틴이 그 종목을 앞으로 당기지 않게', () => {
   const ids = videoIdsOf({ bench: { video: '1' }, curl21s: {}, scorpion: undefined });
@@ -35,7 +107,7 @@ test('영상이 자동으로 나오는 자리는 셋 — 새로 생기면 사진
 
 test('앱에 든 목록 — 영상도 사진도 없는 이름은 없고, 모르는 종목도 없다', () => {
   const items = JSON.parse(read('src', 'data', 'mediaManifest.json')).items as Record<string, { video?: string; poster?: string }>;
-  const known = new Set(EX.map((e) => e.id));
+  const known = new Set([...EX, ...STILLS].map((e) => e.id));
   for (const [id, e] of Object.entries(items)) {
     assert.ok(known.has(id), id);
     assert.ok(e.video || e.poster, id);

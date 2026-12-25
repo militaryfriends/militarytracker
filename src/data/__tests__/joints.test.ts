@@ -1,13 +1,14 @@
 /** 관절 부담표(data/joints.ts) — 새 종목을 넣고 표를 잊으면 여기서 걸린다 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { EX } from '../exercises';
+import { EX, STILLS } from '../exercises';
 import { FILL_ORDER, JOINTS, hurts, hurtsWhere, isBig, jointName, jointTableIds, loadOn, patternOf } from '../joints';
 
-test('지금 쓰는 종목은 모두 표에 있고, 표에만 있는 종목은 없다', () => {
-  const ids = new Set(EX.map((e) => e.id));
+test('앱의 종목은 모두 표에 있고, 표에만 있는 종목은 없다', () => {
+  const all = [...EX, ...STILLS];
+  const ids = new Set(all.map((e) => e.id));
   const table = new Set(jointTableIds());
-  assert.deepEqual(EX.filter((e) => !table.has(e.id)).map((e) => e.id), []);
+  assert.deepEqual(all.filter((e) => !table.has(e.id)).map((e) => e.id), []);
   assert.deepEqual([...table].filter((id) => !ids.has(id)), []);
 });
 

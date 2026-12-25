@@ -5,7 +5,8 @@
  *   node scripts/upload-stills.mjs <폴더>         무엇이 올라갈지 표만 보여 준다(열쇠 파일도 읽지 않는다)
  *   node scripts/upload-stills.mjs <폴더> --go    실제로 올린다
  *
- * 올리는 즉시 모든 버전의 사용자에게 보인다(앱이 켤 때 버킷의 목록을 읽는다).
+ * 올리면 그 종목이 앱의 종목 목록에 생긴다 — 앱이 켤 때 버킷의 목록을 읽는다(exercises.ts STILLS · mediaStore.ts useExerciseList).
+ * 이 코드가 없는 옛 버전에서는 아무것도 안 바뀐다(그 종목이 목록에 없다).
  *
  * 폴더의 <종목 id>.jpg(512x512 JPEG) → exercise/poster/<id>.jpg, 목록에는 { poster } 만 넣는다.
  *  · 영상이 이미 있는 종목이 섞여 있으면 하나도 올리지 않고 멈춘다 — 영상의 첫 장면 사진을 덮지 않게.

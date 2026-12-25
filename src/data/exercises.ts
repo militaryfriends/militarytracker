@@ -1,5 +1,5 @@
 /**
- * 운동 종목 DB — 181종 (2026-12-23 무릎 푸시업 추가 · 백익스텐션은 기구(로만체어)가 필요해 헬스장만 · 2026-12-03 숄더프레스 머신은 영상이 없어 뺌 · 기본 종목 난이도 3→2: 바벨로우 · 풀업 · 바벨 스쿼트 · 데드리프트 · 가슴 딥스)
+ * 운동 종목 DB — 영상이 있는 181종(EX) + 영상이 아직 없는 18종(STILLS, 맨 아래) (2026-12-23 무릎 푸시업 추가 · 백익스텐션은 기구(로만체어)가 필요해 헬스장만 · 2026-12-03 숄더프레스 머신은 영상이 없어 뺌 · 기본 종목 난이도 3→2: 바벨로우 · 풀업 · 바벨 스쿼트 · 데드리프트 · 가슴 딥스)
  * 가슴 30 · 등 30 · 하체 30 · 어깨 30 · 이두 15 · 삼두 15 · 복근 30
  *
  * 필드
@@ -263,14 +263,16 @@ export const EX: Exercise[] = [
 
 // ─── 조회 헬퍼 ──────────────────────────────────────────────────────────────
 /**
- * 앱에서 뺀 종목(2026-11-13 밀프 요청 — 다른 종목으로 바꿨거나 영상이 아직 없는 칸). 고르기 · 플랜 · 코치에는 나오지 않고,
- * 예전 운동 기록에 이 id 가 남아 있을 때 이름 · 부위를 보여 주는 데만 쓴다(exForLog). 다시 넣으려면 이 줄을 EX 로 옮긴다.
- * 할로우락 자리는 할로우홀드, 다이아몬드 푸시업(삼두)은 가슴 다이아몬드 푸시업 영상을 같이 쓴다.
+ * 영상이 아직 없는 종목(2026-11-13 · 12-03 · 12-09 에 목록에서 뺐던 18개).
+ * 2026-12-26 대표 "라이브러리에는 모든 운동종목이 있으면 좋으니까 … 사진으로라도 준비해놓고 영상이 준비중입니다 띄우자":
+ * 사진(poster)이 버킷에 올라온 것만 종목 목록 · 종목 바꾸기 · 개인 기록에 보인다(mediaStore.ts useExerciseList).
+ * 목록에서는 영상 있는 종목 뒤, 종목 바꾸기에서는 바꿀 만한 순서(pickOrder) 그대로.
+ * 사진도 없으면 어디에도 안 보인다. 자동 루틴 · 오늘 운동 조절 · 오늘의 팁 · 코치는 영상이 있는 EX 에서만 고른다.
+ * 영상이 생기면 그 줄을 EX 로 옮긴다(코치 목록도 npm run coach:catalog 로 다시 만든다).
+ * 다이아몬드 푸시업(삼두)은 가슴 다이아몬드 푸시업 영상을 같이 쓴다.
  */
-const RETIRED: Exercise[] = [
-  // 2026-12-09 최종 수정본에도 영상 없음 — 영상이 생기면 EX 로 되돌린다
+export const STILLS: Exercise[] = [
   { id: 'woodchop',         n: '우드찹',            part: 'abs', g: '복사근',     eq: ['db', 'band'], pl: ['gym', 'home'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'core' },
-  // 2026-12-03 영상 원본 없음(Twice 클립에 머신 숄더프레스가 없다) — 영상이 생기면 EX 로 되돌린다
   { id: 'shoulderpressmc', n: '숄더프레스 머신',        part: 'shoulders', g: '전면삼각', eq: ['mc'],         pl: ['gym'],         s: 3, r: '8-12',  rest: 90, lv: 1, ppl: 'push' },
   { id: 'curl21s',           n: '21s 컬',            part: 'biceps', g: '이두 전체', eq: ['bb'],        pl: ['gym'],         s: 3, r: '21',    rest: 75, lv: 2, ppl: 'pull' },
   { id: 'dragcurl',          n: '드래그컬',          part: 'biceps', g: '이두 장두',  eq: ['bb'],        pl: ['gym'],         s: 3, r: '10-12', rest: 60, lv: 2, ppl: 'pull' },
@@ -290,21 +292,21 @@ const RETIRED: Exercise[] = [
   { id: 'hangingwiper',     n: '행잉 윈드쉴드와이퍼', part: 'abs', g: '복사근',   eq: ['bw'],         pl: ['gym'],         s: 3, r: '8-10',  rest: 75, lv: 3, ppl: 'core' },
 ];
 
-const EX_MAP: Map<string, Exercise> = new Map(EX.map((e) => [e.id, e]));
-const RETIRED_MAP: Map<string, Exercise> = new Map(RETIRED.map((e) => [e.id, e]));
-/** 운동 기록 표시용 — 지금 목록에 없으면 뺀 종목에서도 찾는다 */
-export const exForLog = (id: string): Exercise | undefined => EX_MAP.get(id) ?? RETIRED_MAP.get(id);
+const EX_MAP: Map<string, Exercise> = new Map([...EX, ...STILLS].map((e) => [e.id, e]));
 
+/** 사진만 있는 종목도 찾는다 — 운동에 넣은 종목이 다음에 열 때 사라지지 않게 */
 export const exById = (id: string): Exercise | undefined => EX_MAP.get(id);
+/** 운동 기록 표시용 — 예전 기록에 남은 이름. 지금은 exById 와 같다 */
+export const exForLog = exById;
 
 export const exByIds = (ids: string[]): Exercise[] =>
   ids.map((id) => EX_MAP.get(id)).filter((e): e is Exercise => !!e);
 
 export const exByPart = (part: Part): Exercise[] => EX.filter((e) => e.part === part);
 
-/** 장소·난이도 조건으로 필터 */
-export function exFilter(opts: { place?: Place; maxLevel?: 1 | 2 | 3; part?: Part; ppl?: PPL }): Exercise[] {
-  return EX.filter((e) => {
+/** 장소·난이도 조건으로 필터 — list 를 안 주면 영상이 있는 종목(EX)에서만 */
+export function exFilter(opts: { place?: Place; maxLevel?: 1 | 2 | 3; part?: Part; ppl?: PPL }, list: readonly Exercise[] = EX): Exercise[] {
+  return list.filter((e) => {
     if (opts.place && !e.pl.includes(opts.place)) return false;
     if (opts.maxLevel && e.lv > opts.maxLevel) return false;
     if (opts.part && e.part !== opts.part) return false;

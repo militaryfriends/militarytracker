@@ -7,10 +7,13 @@
  *
  * 두 파일 모두 scripts/upload-videos.mjs 가 같은 내용으로 쓴다.
  */
+import { useMemo } from 'react';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import bundled from '../data/mediaManifest.json';
+import type { Exercise } from '../data/exercises';
+import { withStills } from '../data/mediaAlias';
 import { MANIFEST_URL, MediaEntry, mediaIdOf, posterSource } from '../data/media';
 
 export interface MediaManifest {
@@ -93,6 +96,12 @@ export const useVideoPending = (id: string): boolean => {
 
 export const useMediaItems = (): Record<string, MediaEntry> =>
   useMediaStore((s) => s.manifest.items);
+
+/** 사람이 고르는 목록(종목과 자세 · 종목 바꾸기 · 개인 기록) — 영상이 있는 종목 + 사진이 올라온 종목 */
+export const useExerciseList = (): readonly Exercise[] => {
+  const items = useMediaItems();
+  return useMemo(() => withStills(items), [items]);
+};
 
 export const useVideoCount = (): number =>
   useMediaStore((s) => {

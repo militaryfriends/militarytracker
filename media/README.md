@@ -36,10 +36,12 @@ npm run media:upload -- back         # 인코딩 · 업로드 · 매니페스트
 
 ```bash
 node scripts/upload-stills.mjs <폴더>        # <종목 id>.jpg(512x512) 가 어디로 가는지 표만
-node scripts/upload-stills.mjs <폴더> --go   # 올리기 — 그 즉시 모든 버전의 사용자에게 보인다
+node scripts/upload-stills.mjs <폴더> --go   # 올리기 — 앱을 다시 켜면 그 종목이 목록에 생긴다
 ```
 
-앱은 사진 위에 "영상 준비 중입니다"를 적는다(상세 · 운동 화면). 나중에 영상을 올리면 저절로 영상으로 바뀐다.
+대상은 `src/data/exercises.ts` 의 `STILLS`(영상이 아직 없는 종목). 사진이 올라온 것만 종목 목록 · 종목 바꾸기 · 개인 기록에 보이고,
+상세 · 운동 화면의 사진 위에 "영상 준비 중입니다"를 적는다. 자동 루틴 · 코치는 고르지 않는다. 이 코드가 없는 옛 버전에서는 아무것도 안 바뀐다.
+나중에 영상을 올리면 저절로 영상으로 바뀐다. 그때 그 종목의 줄을 `EX` 로 옮기면 자동 루틴 · 코치도 쓴다.
 
 ## R2 버킷 `militarytracker` (Cloudflare 계정 militaryfriends.official)
 
