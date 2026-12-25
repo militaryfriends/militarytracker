@@ -16,6 +16,25 @@ export const COLS: [MessSlot, string][] = [['b', 'brst'], ['l', 'lunc'], ['d', '
 /** 저장하는 모양 — 날짜 → 끼니 → [이름, 열량] */
 export type MessDays = Record<string, Partial<Record<MessSlot, [string, number][]>>>;
 
+/** 부대 하나의 식단과 받은 때 — functions/data/mess.json · Firestore messMenu/{부대}(days 를 json 글자로) */
+export interface MessSaved { at: number; days: MessDays }
+
+/** 배포에 든 것과 Firestore 에 넣어 둔 것 중 새로 받은 쪽. Firestore 값이 깨졌으면 배포에 든 것 */
+export function newerMess(base: MessSaved | undefined, doc: unknown): MessSaved | null {
+  const d = (doc && typeof doc === 'object' ? doc : {}) as { at?: unknown; json?: unknown };
+  const at = Number(d.at);
+  if (typeof d.json === 'string' && at > (base?.at ?? 0)) {
+    try {
+      const days = JSON.parse(d.json) as MessDays;
+      if (days && typeof days === 'object' && Object.keys(days).length) return { at, days };
+    } catch { /* 아래에서 배포에 든 것 */ }
+  }
+  return base ?? null;
+}
+
+/** 식단이 있는 마지막 날('YYYY-MM-DD'). 없으면 '' */
+export const lastDay = (m?: MessSaved | null): string => Object.keys(m?.days ?? {}).sort().pop() ?? '';
+
 /** 메뉴 이름 다듬기 — 알레르기 번호 · 조달 표기를 뗀다. '우유(백색우유(200ML,연간))(02)' → '백색우유', '가공우유(딸기맛)' → '가공우유(딸기맛)' */
 export function cleanMenu(raw: unknown): string {
   let s = String(raw ?? '').normalize('NFKC').replace(/\((\d{1,2})\)/g, '').replace(/\s+/g, ' ').trim();
@@ -77,11 +96,15 @@ function sameFood(n: string) {
   return (to ? findFood(to) : undefined) ?? d;
 }
 
+/** 한 사람 몫으로 보는 가장 큰 무게(g) — 국 · 탕 한 그릇 */
+const MAX_SERVING_G = 700;
+
 /** 메뉴 하나에 성분을 붙인다 — 열량은 식단표 값 그대로, 나머지는 같은 음식의 '열량 대비' 비율 */
 export function messItem([n, kcal]: [string, number]): MessItem {
   const d = sameFood(n);
   if (!d || !(d.kcal > 0)) return { n, kcal };
-  const grams = (kcal / d.kcal) * 100;
+  // 기름진 고기가 든 국은 열량만으로 되짚으면 꼬리곰탕 한 그릇이 2kg(단백질 91g)이 된다 — 한 그릇은 700g 까지만
+  const grams = Math.min((kcal / d.kcal) * 100, MAX_SERVING_G);
   const x = nutPerUnit(foodNut(d), grams);
   return {
     n, kcal, p: Number(((d.p * grams) / 100).toFixed(1)),
