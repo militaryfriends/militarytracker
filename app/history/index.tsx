@@ -152,7 +152,7 @@ export default function HistoryScreen() {
                 <View style={s.cardStats}>
                   <Text style={s.statMain}>{cardio ? t('{mins}분', { mins }) : t('{totalSets}세트', { totalSets: item.totalSets })}</Text>
                   <Text style={s.statSub}>
-                    {cardio ? '유산소' : item.totalVolume > 0 ? t('볼륨 {fmtVolume}', { fmtVolume: fmtVolume(item.totalVolume) }) : '—'}
+                    {cardio ? '유산소' : item.totalVolume > 0 ? t('볼륨 {fmtVolume}', { fmtVolume: fmtVolume(item.totalVolume) }) : '-'}
                     {!cardio && item.durationSec > 0 ? ` · ${fmtDuration(item.durationSec)}` : ''}
                   </Text>
                 </View>

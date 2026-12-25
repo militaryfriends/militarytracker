@@ -70,7 +70,7 @@ export function TargetPanel({
     return (
       <PressableScale style={s.openBtn} onPress={() => setOpen(true)} disabled={disabled} accessibilityRole="button" accessibilityLabel={t('내 목표로 정하기')}>
         <Text style={s.openTitle}>내 목표로 정하기</Text>
-        <Text style={s.openSub}>"10kg 빼고 싶어요" · "3개월 뒤 결혼식" — 몸무게와 기간을 정하면 현실적인 길을 계산해요</Text>
+        <Text style={s.openSub}>"10kg 빼고 싶어요", "3개월 뒤 결혼식"처럼 몸무게와 기간을 정하면 현실적인 길을 계산해요</Text>
       </PressableScale>
     );
   }
@@ -117,7 +117,7 @@ export function TargetPanel({
           {/* '3개월'을 골랐는데 카드에 '6개월'이 떠서 헷갈린다 — 감량 뒤에 고정 기간이 붙는다는 걸 숫자로 먼저 말한다(11/27 화면 점검) */}
           {plan.dir === 'cut' && plan.card.keepMonths > 0 && plan.card.track[plan.card.cutMonths]
             && plan.card.track[0].weightKg - plan.card.track[plan.card.cutMonths].weightKg >= 0.5 ? (
-            <Text style={s.note}>{t('감량은 {cutMonths}개월 — 그때 예상 {kg}kg이에요.\n 그 뒤 {keepMonths}개월은 뺀 체중을 지키는 고정 기간이라, 프로젝트는 모두 {months}개월이에요.', { cutMonths: plan.card.cutMonths, kg: kg(plan.card.track[plan.card.cutMonths].weightKg), keepMonths: plan.card.keepMonths, months: plan.card.months })}</Text>
+            <Text style={s.note}>{t('감량은 {cutMonths}개월이고, 그때 예상 {kg}kg이에요.\n 그 뒤 {keepMonths}개월은 뺀 체중을 지키는 고정 기간이라, 프로젝트는 모두 {months}개월이에요.', { cutMonths: plan.card.cutMonths, kg: kg(plan.card.track[plan.card.cutMonths].weightKg), keepMonths: plan.card.keepMonths, months: plan.card.months })}</Text>
           ) : null}
           <View style={{ marginTop: 10, alignItems: 'center' }}>
             <ProjectGridCard sex={analysis.input.sex} project={plan.card} selected={selected} width={Math.min(width, 260)}

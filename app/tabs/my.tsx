@@ -302,7 +302,7 @@ export default function MyScreen() {
               {weights.slice(0, 10).map((w, i) => (
                 <PressableScale key={w.id ?? w.createdAt ?? i} haptic="select" onPress={() => openWeight(w)}
                   style={[s.weightChip, editing && editing === w && s.weightChipOn]}
-                  accessibilityRole="button" accessibilityLabel={tx('{label} 체중 기록 — 눌러서 고치기 · 지우기', { label: chipLabel(w) })}>
+                  accessibilityRole="button" accessibilityLabel={tx('{label} 체중 기록, 눌러서 고치기 · 지우기', { label: chipLabel(w) })}>
                   <Text style={s.weightChipDate}>{w.date.slice(5)}</Text>
                   <Text style={s.weightChipVal}>{w.kg}<Text style={s.weightChipUnit}>kg</Text></Text>
                 </PressableScale>

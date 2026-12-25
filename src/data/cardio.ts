@@ -50,7 +50,7 @@ export const CARDIO_ROUTINES: CardioRoutine[] = [
     steps: [{ min: 30, set: '경사 12 · 시속 4.8' }],
     kcal80: 345,
     basis: 'ACSM 보행식 · 80kg · 30분 계산값',
-    note: '손잡이를 잡으면 덜 쓰인다 — 팔은 자연스럽게 흔들기',
+    note: '손잡이를 잡으면 덜 쓰이니 팔은 자연스럽게 흔들기',
   },
   {
     id: 'cardio_incline_easy',
