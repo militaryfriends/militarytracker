@@ -162,16 +162,25 @@ export default function ProjectsScreen() {
     go();
   }
 
-  // "아니에요, 괜찮아요 운동 자세만 볼래요" — 시작 버튼 바로 아래라 잘못 눌리기 쉬워 한 번 확인한다(10/31 피드백 7-5)
+  // "무료로 시작할게요" — 시작 버튼 바로 아래라 잘못 눌리기 쉬워 한 번 확인한다(10/31 피드백 7-5).
+  // 예전 글은 "운동 자세만 볼래요"에 도착도 자세 목록이라, 루틴 · 운동 · 식단 기록이 무료인 걸 모르고 나갔다(12/25). 구독 중이면 '나중에'
   function askDecline() {
     if (busy) return;
-    showAlert('프로젝트 없이 둘러볼까요?', '계산 결과는 저장돼요. 오늘 탭의 [목표 몸 4가지 보기]에서 언제든 다시 고를 수 있어요.', [
+    const go = () => { void decline(); };
+    if (pro) {
+      showAlert('나중에 고를까요?', '목표 몸은 오늘 탭에서 언제든 고를 수 있어요.', [
+        { text: '돌아가기', style: 'cancel' },
+        { text: '나중에', onPress: go },
+      ]);
+      return;
+    }
+    showAlert('무료로 시작할까요?', '루틴과 운동 · 식단 기록은 무료예요. 목표 몸은 오늘 탭에서 언제든 고를 수 있어요.', [
       { text: '돌아가기', style: 'cancel' },
-      { text: '자세만 볼게요', onPress: () => { void decline(); } },
+      { text: '무료로 시작', onPress: go },
     ]);
   }
 
-  // 분석은 그대로 저장, 무료로 들어간다(착지는 자세 탭)
+  // 분석은 그대로 저장, 무료로 들어간다(착지는 오늘 탭 — 방금 만든 루틴이 거기 있다)
   async function decline() {
     if (!user || !a || busy) return;
     setBusy(true);
@@ -201,7 +210,7 @@ export default function ProjectsScreen() {
       if (a.pending) saveAnalysis(next).then((ok) => ok && setAnalysis({ ...next, pending: undefined })).catch(() => {});
       else setAnalysisDecision(a.id, 'declined').catch(() => {});
       useOnboardDraft.getState().reset();
-      router.replace('/tabs/form');
+      router.replace('/tabs/home');
     } catch (e) {
       // 12/21 오프라인이면 저장이 끝나지 않아 화면이 멈췄다 — 이제 8초 뒤 SaveTimeout. 버튼을 풀고 다시 누르게 한다
       if (e instanceof SaveTimeout) showAlert('저장하지 못했어요', '인터넷 연결이 끊겨 저장하지 못했어요. 연결되면 다시 시도해 주세요.');
@@ -323,7 +332,7 @@ export default function ProjectsScreen() {
             ) : <Text style={s.price}>{priceLine}</Text>}
             <PressableScale scaleTo={PRESS_SCALE.card} dimDisabled={false} onPress={askDecline} disabled={busy} style={s.decline} accessibilityRole="button">
               {/* 저장하는 동안 눌린 걸 보인다(12/21 — 아무 반응이 없어 멈춘 것처럼 보였다) */}
-              {busy ? <ActivityIndicator size="small" color={colors.mid} /> : <Text style={s.declineTxt}>아니에요, 괜찮아요 운동 자세만 볼래요</Text>}
+              {busy ? <ActivityIndicator size="small" color={colors.mid} /> : <Text style={s.declineTxt}>{pro ? '나중에' : '무료로 시작할게요'}</Text>}
             </PressableScale>
           </>
         )}
