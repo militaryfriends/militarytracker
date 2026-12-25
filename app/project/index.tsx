@@ -22,7 +22,7 @@ import { useOnboardDraft } from '../../src/stores/onboardDraft';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { PRODUCTS, TRIAL_DAYS, listPriceOf, monthlyTrialOf } from '../../src/config/entitlements';
 import { canPurchase, getOfferings } from '../../src/services/billingService';
-import { OFFER_LABEL, byInviteCode } from '../../src/utils/waitlistOffer';
+import { OFFER_LABEL, byInviteCode, waitlistOffer } from '../../src/utils/waitlistOffer';
 import { useFreeOffer } from '../../src/services/offerUsed';
 import { proStartLine } from '../../src/utils/proStartLine';
 import { saveOnboarding, saveProfile } from '../../src/services/authService';
@@ -112,7 +112,9 @@ export default function ProjectsScreen() {
   // 폴드 펼침 · 태블릿은 4장을 한 줄에 — 두 칸으로 묶어 두면 오른쪽이 비고 뒤의 두 목표가 화면 아래로 내려갔다(12/24, screenFit.ts)
   const colW = goalCardWidth(width);
   const running = !!project && project.analysisId === a.id && project.status === 'active';
-  const trial = mayTry && storeTrial !== null ? storeTrial ?? tx('{v}일', { v: TRIAL_DAYS }) : null;
+  // 무료 자격은 있는데 이 App Store 계정으로 못 쓰는 사람(offerUsed.ts)은 일반 체험도 못 받는다 — 스토어 답을 기다리는 동안에도 말하지 않는다
+  const cantTry = !!waitlistOffer(sub) && !wl;
+  const trial = mayTry && !cantTry && storeTrial !== null ? storeTrial ?? tx('{v}일', { v: TRIAL_DAYS }) : null;
   const monthly = PRODUCTS.find((p) => p.id === 'mt_pro_monthly') ?? PRODUCTS[0];
   const yearly = PRODUCTS.find((p) => p.id === 'mt_pro_yearly');
   // 관리자는 구독이 만료여도 권한이 열린다 — 그땐 '구독 중이라'가 아니라 관리자라서라고 말한다(표시만, 12/22 실기기)
