@@ -18,7 +18,7 @@ import { canNudge, scheduleWaistReminder } from '../../services/reminders';
 import { ChatMode, StepHead } from './basicSteps';
 import { o } from './styles';
 import { t } from '../../i18n';
-import { useFieldChain } from '../../hooks/useFieldChain';
+import { doneKey, useFieldChain } from '../../hooks/useFieldChain';
 
 export interface BodyErrors {
   waist?: string | null;
@@ -161,6 +161,7 @@ export function StepBody({
             </PressableScale>
           </View>
           <TextInput
+            {...doneKey()}
             style={[o.input, errors.waist && o.inputErr]}
             placeholder={t('예: 84')} placeholderTextColor={colors.muted} keyboardType="decimal-pad"
             value={waist} onChangeText={onWaist} accessibilityLabel={t('허리둘레 (cm)')}
@@ -223,7 +224,7 @@ export function StepBody({
           <Text style={s.sheetTxt}>배꼽 높이로 한 바퀴 감아 겹치는 곳을 손가락으로 잡고, 펴서 자로 재요. 자가 없으면 A4 용지 긴 변(29.7cm)으로 몇 번인지 세면 돼요.</Text>
           <Text style={[o.label, { marginTop: 18 }]}>바지 허리 사이즈(인치) × 2.54</Text>
           <View style={s.inchRow}>
-            <TextInput style={[o.input, { flex: 1 }]} placeholder={t('예: 32')} placeholderTextColor={colors.muted}
+            <TextInput {...doneKey()} style={[o.input, { flex: 1 }]} placeholder={t('예: 32')} placeholderTextColor={colors.muted}
               keyboardType="decimal-pad" value={inch} onChangeText={setInch} accessibilityLabel={t('바지 허리 사이즈 (인치)')} />
             <PressableScale dimDisabled={false}
               style={[s.inchBtn, !(inchCm > 0) && o.btnOff]}

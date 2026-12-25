@@ -1,10 +1,11 @@
 import { memo, useCallback, useMemo, useState } from 'react';
 import { exMatcher } from '../utils/exSearch';
 import {
-  View, TextInput, StyleSheet, FlatList,
+  View, TextInput, StyleSheet, FlatList, Keyboard,
 } from 'react-native';
 import { Text } from './Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { TopBar, useSafeBack } from './ui';
 import { colors, themed, useThemeMode } from '../theme';
@@ -50,7 +51,8 @@ export function FormLibrary({ guest = false }: { guest?: boolean }) {
     });
   }, [filter, q, media]);
 
-  const open = useCallback((id: string) => router.push(`/exercise/${id}`), [router]);
+  // 키보드를 닫고 연다 — 아이폰은 뒤로 오면 검색칸이 다시 잡혀 키보드가 결과 절반을 가렸다(12/25 아이폰 시뮬레이터)
+  const open = useCallback((id: string) => { Keyboard.dismiss(); router.push(`/exercise/${id}`); }, [router]);
 
   // 인라인 엘리먼트로 두면 검색어를 칠 때마다 헤더가 리마운트된다
   const Header = useCallback(
@@ -88,7 +90,7 @@ export function FormLibrary({ guest = false }: { guest?: boolean }) {
         />
         {q.length > 0 && (
           <PressableScale style={s.clear} onPress={() => setQ('')} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('검색어 지우기')}>
-            <Text style={s.clearTxt}>✕</Text>
+            <Ionicons name="close-circle" size={18} color={colors.muted} />
           </PressableScale>
         )}
       </View>
@@ -116,6 +118,7 @@ export function FormLibrary({ guest = false }: { guest?: boolean }) {
         contentContainerStyle={[s.listInner, guest && { paddingBottom: 40 }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         initialNumToRender={12}
         maxToRenderPerBatch={8}
         windowSize={7}
@@ -173,8 +176,8 @@ const s = themed(() => StyleSheet.create({
     borderRadius: 12, paddingHorizontal: 14, paddingVertical: 11,
     fontSize: 14, color: colors.ink,
   },
-  clear: { position: 'absolute', right: 28, padding: 6 },
-  clearTxt: { color: colors.muted, fontSize: 13 },
+  // 아래 여백(searchWrap 10)까지 넣고 가운데를 잡아 X 가 5 처져 있었다 — 입력칸 높이에만 맞춘다
+  clear: { position: 'absolute', right: 16, top: 0, bottom: 10, width: 44, alignItems: 'center', justifyContent: 'center' },
 
   // 칩은 가로 스크롤 대신 줄바꿈으로 전부 노출한다.
   // 스크롤바를 전역 CSS 로 숨겨 둔 웹에서는 더 넘어가는지 알 방법이 없고,

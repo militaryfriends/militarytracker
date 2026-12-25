@@ -6,6 +6,8 @@
  * 워치(Apple Watch · 갤럭시 워치 · 가민 · 핏빗 …)는 각자 이 두 곳에 기록을 쌓으므로 이 연동 하나로 함께 읽힌다.
  */
 
+import type { WatchKind } from '../../utils/watchWorkouts';
+
 /** ok = 쓸 수 있음 · install = Health Connect 설치 필요 · update = 업데이트 필요 · no = 이 기기에서 못 씀 */
 export type HealthAvail = 'ok' | 'install' | 'update' | 'no';
 
@@ -52,6 +54,22 @@ export interface HealthDays {
 /** strength = 근력 · walk = 인클라인 걷기 · stair = 천국의 계단 · run = 트레드밀 */
 export type WorkoutKind = 'strength' | 'walk' | 'stair' | 'run';
 
+/** 워치 · 다른 앱이 건강 앱에 남긴 운동 한 번 — 화면 표시만(저장 · AI 전송 안 함) */
+export interface ExternalWorkout {
+  id: string;
+  kind: WatchKind;
+  /** 시작 · 끝(ISO) */
+  start: string;
+  end: string;
+  distanceM: number | null;
+  kcal: number | null;
+  /** 기록한 앱(아이폰은 앱 이름, 안드로이드는 패키지 이름) */
+  source: string | null;
+}
+
+/** 우리 앱이 보낸 운동을 가려내는 이름 — app.json 의 bundleIdentifier · package */
+export const OWN_APP = 'com.militaryfriends.militarytracker';
+
 export interface HealthImpl {
   /** apple = Apple 건강 · hc = Health Connect · null = 없음 */
   kind: 'apple' | 'hc' | null;
@@ -63,6 +81,8 @@ export interface HealthImpl {
   heartRate(start: Date, end: Date): Promise<HealthHeart | null>;
   profile(): Promise<HealthProfile>;
   days(): Promise<HealthDays>;
+  /** 다른 앱 · 워치가 남긴 운동(우리 앱이 보낸 것은 뺀다) */
+  workouts(since: Date, until: Date): Promise<ExternalWorkout[]>;
   /** 끝낸 운동 한 번을 기록한다 */
   saveWorkout(kind: WorkoutKind, start: Date, end: Date, title: string): Promise<boolean>;
   /** 권한을 바꾸는 곳(iOS 는 건강 앱 안이라 열 수 없어 false) */

@@ -19,6 +19,8 @@ import type { Subscription } from '../types';
 import { tr } from '../i18n';
 import { checkinNotices } from '../utils/checkinNotice';
 import { showAlert } from '../utils/alert';
+import { hasNativePart } from '../utils/nativeBuild';
+import PALETTE from '../theme/palette.json';
 
 type N = typeof import('expo-notifications');
 let mod: N | null | undefined;
@@ -54,6 +56,19 @@ export const CH_REMIND = 'reminders-v2';
 export const CH_SUB = 'subscription-v2';
 /** 휴식 끝 — 화면 위에 뜨고(HIGH) 길게 두 번 떤다 */
 export const CH_REST = 'rest-v1';
+/**
+ * 휴식 끝 전용 소리(12/25 대표: "알림 소리도 일단 나중에 꺼도 되니까 한 번 넣어보고") — 책상을 두 번 두드리고 한 번 치는 1초짜리.
+ * 소리 파일은 빌드에 들어 있어야 한다(app.json expo-notifications `sounds`) → 그 빌드에서만 쓴다(hasNativePart).
+ * 끄려면 REST_SOUND_ON 을 false 로 바꿔 업데이트한다 — 기본 알림음으로 돌아간다.
+ */
+export const REST_SOUND_ON = true;
+export const REST_SOUND = 'rest_end.wav';
+/** 전용 소리를 쓰는 채널 — 안드로이드는 한 번 만든 채널의 소리를 앱이 못 바꿔서 새 이름으로 만든다 */
+export const CH_REST_SOUND = 'rest-v2';
+const restSound = (): boolean => REST_SOUND_ON && hasNativePart('restSound');
+const restChannel = (): string => (restSound() ? CH_REST_SOUND : CH_REST);
+/** 운동 알림(휴식 끝 · 운동 중 표시)의 아이콘 · 버튼 글자 색 — 안드로이드. 앱의 포인트 색 */
+const NOTICE_COLOR = PALETTE.dark.red;
 let channelsReady = false;
 async function ensureChannels(n: N): Promise<void> {
   if (Platform.OS !== 'android' || channelsReady) return;
@@ -61,10 +76,13 @@ async function ensureChannels(n: N): Promise<void> {
     name: tr('운동 알림'), importance: n.AndroidImportance.HIGH, vibrationPattern: [0, 200, 120, 200],
   });
   await n.setNotificationChannelAsync(CH_SUB, { name: tr('구독 알림'), importance: n.AndroidImportance.HIGH });
-  await n.setNotificationChannelAsync(CH_REST, {
-    name: tr('휴식 끝 알림'), importance: n.AndroidImportance.HIGH, vibrationPattern: [0, 450, 180, 450], sound: 'default',
+  // 전용 소리가 든 빌드면 새 채널(rest-v2)만, 아니면 옛 채널(rest-v1)만 둔다 — 설정의 알림 목록에 같은 이름이 둘 보이지 않게
+  const withSound = restSound();
+  await n.setNotificationChannelAsync(withSound ? CH_REST_SOUND : CH_REST, {
+    name: tr('휴식 끝 알림'), importance: n.AndroidImportance.HIGH, vibrationPattern: [0, 450, 180, 450], sound: withSound ? REST_SOUND : 'default',
     lockscreenVisibility: n.AndroidNotificationVisibility.PUBLIC,
   });
+  await n.deleteNotificationChannelAsync(withSound ? CH_REST : CH_REST_SOUND).catch(() => {});
   // 운동 중 표시 — 소리 · 떨림 · 화면 위 배너는 없다. 중요도는 DEFAULT(12/24 에뮬레이터): LOW 는 알림창의 '무음' 묶음 아래에
   // 접힌 채로 깔려서 [+30초] [휴식 끝내기] 버튼이 화살표를 눌러야 나왔다. DEFAULT + 소리 없음이면 위쪽 묶음에 올라와 펼쳐진 채로 보인다.
   // 채널 중요도는 만든 뒤에 못 바꿔서 이름을 v2 로 새로 만들고 옛 채널은 지운다.
@@ -443,12 +461,15 @@ export async function scheduleRestAlert(endsAt: number, body: string, oneTap = f
       content: {
         title: keepWords(tr('휴식 끝 — 다음 세트 시작!')),
         body: keepWords(body),
-        sound: 'default',
+        sound: restSound() ? REST_SOUND : 'default',
         data: { tag: REST_TAG },
         ...(cats ? { categoryIdentifier: oneTap ? CAT_SET : CAT_MORE } : {}),
-        ...(Platform.OS === 'android' ? { vibrate: [0, 450, 180, 450], priority: n.AndroidNotificationPriority.MAX } : { interruptionLevel: 'active' as const }),
+        ...(Platform.OS === 'android'
+          ? { vibrate: [0, 450, 180, 450], priority: n.AndroidNotificationPriority.MAX, color: NOTICE_COLOR }
+          // 권한이 든 빌드에서는 집중 모드 · 알림 요약 중에도 바로 뜬다 — 쉬는 시간은 지나면 소용없는 알림이라
+          : { interruptionLevel: hasNativePart('timeSensitive') ? ('timeSensitive' as const) : ('active' as const) }),
       },
-      trigger: { type: n.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: left, channelId: CH_REST },
+      trigger: { type: n.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: left, channelId: restChannel() },
     });
     if (seq !== restSeq) return;
     // 3분 무응답 — 다음 세트를 기록하거나(새 휴식이 다시 예약한다) 앱으로 돌아오면 지워진다
@@ -460,9 +481,9 @@ export async function scheduleRestAlert(endsAt: number, body: string, oneTap = f
         sound: 'default',
         data: { tag: REST_TAG },
         ...(cats ? { categoryIdentifier: oneTap ? CAT_SET : CAT_MORE } : {}),
-        ...(Platform.OS === 'android' ? { priority: n.AndroidNotificationPriority.HIGH } : { interruptionLevel: 'active' as const }),
+        ...(Platform.OS === 'android' ? { priority: n.AndroidNotificationPriority.HIGH, color: NOTICE_COLOR } : { interruptionLevel: 'active' as const }),
       },
-      trigger: { type: n.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: left + REST_NUDGE_SEC, channelId: CH_REST },
+      trigger: { type: n.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: left + REST_NUDGE_SEC, channelId: restChannel() },
     });
   } catch (e) {
     if (__DEV__) console.warn('[reminders:rest]', e);
@@ -595,7 +616,10 @@ export async function showWorkoutNotice(o: { title: string; body: string; kind: 
         sound: false,
         data: { tag: LIVE_TAG },
         ...(cats && cat ? { categoryIdentifier: cat } : {}),
-        ...(Platform.OS === 'android' ? { priority: n.AndroidNotificationPriority.DEFAULT } : { interruptionLevel: 'passive' as const }),
+        // 안드로이드: 앱 이름 옆에 '운동 중', 아이콘 · 버튼 글자는 포인트 색 — 알림 목록에서 다른 알림과 한눈에 갈리게(12/25)
+        ...(Platform.OS === 'android'
+          ? { priority: n.AndroidNotificationPriority.DEFAULT, color: NOTICE_COLOR, subtitle: keepWords(tr('운동 중')) }
+          : { interruptionLevel: 'passive' as const }),
       },
       trigger: Platform.OS === 'android' ? { channelId: CH_LIVE } : null,
     });
