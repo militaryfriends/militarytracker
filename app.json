@@ -2,7 +2,7 @@
   "expo": {
     "name": "밀리터리트래커",
     "slug": "militarytracker",
-    "version": "1.1.3",
+    "version": "1.1.4",
     "runtimeVersion": {
       "policy": "appVersion"
     },
@@ -26,6 +26,9 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.militaryfriends.militarytracker",
       "userInterfaceStyle": "automatic",
+      "entitlements": {
+        "com.apple.developer.usernotifications.time-sensitive": true
+      },
       "infoPlist": {
         "CFBundleAllowMixedLocalizations": true,
         "ITSAppUsesNonExemptEncryption": false,
@@ -106,6 +109,7 @@
           ]
         }
       ],
+      "expo-live-activity",
       [
         "expo-sensors",
         {
@@ -161,7 +165,9 @@
     "extra": {
       "nativeRev": 4,
       "nativeParts": {
-        "restSound": true
+        "restSound": true,
+        "liveActivity": true,
+        "timeSensitive": true
       },
       "router": {},
       "eas": {

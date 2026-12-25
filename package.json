@@ -23,6 +23,7 @@
     "expo-haptics": "~58.0.7",
     "expo-linear-gradient": "~58.0.3",
     "expo-linking": "~58.0.16",
+    "expo-live-activity": "0.4.2",
     "expo-local-authentication": "~58.0.3",
     "expo-notifications": "~58.1.8",
     "expo-observe": "~58.1.2",
@@ -90,6 +91,11 @@
   "expo": {
     "install": {
       "exclude": ["expo-observe"]
+    },
+    "autolinking": {
+      "android": {
+        "exclude": ["expo-live-activity"]
+      }
     }
   },
   "private": true
