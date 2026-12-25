@@ -17,6 +17,8 @@ export interface EatIndexRow<T = unknown> {
   nk: string;
   /** 이름만의 열쇠 */
   name: string;
+  /** 같은 음식의 다른 이름들('|' 로) — 통째로 같으면 그 음식, 일부만 맞으면 맨 뒤('치킨'에 '치킨케밥'의 케밥이 맨 앞에 오지 않게) */
+  alt?: string;
   /** 소스 · 추가 토핑 — 찾은 줄의 맨 뒤로 보낸다('버거'에 '버거패티'가 맨 앞에 오지 않게) */
   low?: boolean;
 }
@@ -126,6 +128,12 @@ function ranked<R extends EatIndexRow>(rows: R[], k: string, words: string[], li
     // 재료는 번역된 이름으로도 찾는다(nk 가 '달걀|egg')
     const alt = r.prefix === '' && r.nk.includes('|') ? Math.min(...r.nk.split('|').map((x) => tierOf(x, k, words, r.nk))) : 3;
     const tier = Math.min(tierOf(r.name, k, words, r.nk), alt);
+    if (tier === 3 && r.alt) {
+      const names = r.alt.split('|');
+      if (names.includes(k)) out[0].push(r);
+      else if (names.some((x) => x.includes(k))) out[3].push(r);
+      continue;
+    }
     if (tier < 3) out[tier > 0 && r.low ? 3 : tier].push(r); // 소스 · 추가 토핑은 이름이 똑같지 않으면 맨 뒤
   }
   // 같은 단계 안에서는 이름이 짧은 것 먼저('와퍼' 다음 '와퍼주니어' …) — 길이가 같으면 원래 순서
@@ -174,7 +182,7 @@ export function searchEat<R extends EatIndexRow>(index: R[], brands: BrandKeys[]
   // 친 말 그대로의 이름이 있으면 그것이 답이다
   const k = findKey(said);
   const rows = [...first.brandMenus, ...first.foods, ...first.menus];
-  if (rows.some((r) => r.name === k || r.nk === k)) return first;
+  if (rows.some((r) => r.name === k || r.nk === k || r.alt?.split('|').includes(k))) return first;
   const qty = bareOfQty(said);
   if (qty) {
     const r = searchOnce(index, brands, WHOLE[findKey(qty)] ?? qty, limit);
@@ -187,6 +195,8 @@ export function searchEat<R extends EatIndexRow>(index: R[], brands: BrandKeys[]
   }
   return first;
 }
+
+const FOOD_WORD = new Set(['치킨', '통닭', '피자', '버거', '햄버거', '커피', '김밥', '떡볶이', '샌드위치', '토스트', '핫도그', '도넛', '샐러드', '국밥', '보쌈', '족발', '만두', '라면', '우동', '돈가스', '파스타', '초밥', '빙수', '밥버거', '도시락', '아이스크림', '요거트', '베이글', '커리', '카레', '포케'].map(findKey)); // i18n-skip — 찾는 말
 
 function searchOnce<R extends EatIndexRow>(index: R[], brands: BrandKeys[], query: string, limit: { foods: number; menus: number }): EatFound<R> {
   const k = findKey(query);
@@ -219,7 +229,8 @@ function searchOnce<R extends EatIndexRow>(index: R[], brands: BrandKeys[], quer
   }
   // 이름을 덜 적었다('맥도' · '스타벅') — 그렇게 시작하는 브랜드가 하나뿐이면 그 브랜드로 본다
   const starting = brands.filter((b) => b.keys.some((x) => x.startsWith(k)));
-  if (!brand && starting.length === 1) {
+  // '치킨'은 치킨플러스를 덜 적은 말이 아니다 — 음식 이름이면 모든 브랜드에서 찾는다(12/25)
+  if (!brand && starting.length === 1 && !FOOD_WORD.has(k)) {
     brand = starting[0].n;
     brandMenus = index.filter((r) => r.prefix === brand);
   }

@@ -18,6 +18,8 @@ import type { MealEntryItem } from '../../types';
 import { withoutNut } from '../../utils/mealNut';
 import { isBrandEstimate } from '../../utils/eatGuide';
 import { MEAL_ITEMS_MAX, mealTooBig, readNum } from '../../utils/mealText';
+import { fmtQty, isMassUnit as isMass, stepped, switchUnit, unitChoices } from '../../utils/mealUnit';
+import { whyText } from '../../utils/moreItem';
 import { t, tr } from '../../i18n';
 import { showAlert } from '../../utils/alert';
 
@@ -43,7 +45,6 @@ type Row = MealEntryItem & { _k: number; _d?: string; _f?: boolean };
 let seq = 0;
 const keyed = (xs: MealEntryItem[], failed: boolean): Row[] => xs.map((x) => ({ ...x, _k: ++seq, ...(failed ? { _f: true } : {}) }));
 const bare = ({ _k: _1, _d: _2, _f: _3, ...x }: Row): MealEntryItem => x;
-const isMass = (u: string) => u === 'g' || u === 'ml';
 /**
  * 표에서 못 찾아 0kcal 로 온 줄. 새 서버는 miss 를 붙여 주고, 옛 서버는 '어림 + 0kcal'로 가린다
  * (표에 있는 진짜 0kcal 음식 — 제로콜라 — 은 approx 가 없어 여기 안 걸린다. 전에는 그것도 '식품표에 없는 음식'이라고 했다).
@@ -52,8 +53,6 @@ const isMiss = (x: MealEntryItem) => !!x.n.trim() && x.kcal === 0 && (x.miss ===
 /** 양을 기본값으로 어림한 줄 */
 const isGuess = (x: MealEntryItem) => x.sure === 'low' && !x.approx && !isMiss(x);
 const plain = (xs: Row[]) => JSON.stringify(xs.map(bare));
-const stepOf = (i: MealEntryItem) => (isMass(i.u) ? Math.max(5, Math.round((i.q * 0.1) / 5) * 5) : 0.5);
-const fmtQ = (q: number) => (Number.isInteger(q) ? String(q) : q.toFixed(1));
 
 /**
  * 적는 칸 하나 — 적는 동안에는 적던 글을 지키고(그 사이 표에서 찾은 값이 들어와도), 칸을 떠날 때 한 번 넣는다.
@@ -203,12 +202,10 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete, onRecipe 
   const edit = (k: number, fn: (x: Row) => Row) => setRows((xs) => xs.map((x) => (x._k === k ? fn(x) : x)));
 
   /** ± 한 걸음 — 최소 5g · 0.5개. 그보다 적게 직접 적어 둔 양(3g)은 줄일 때 늘어나지 않게 그대로 둔다 */
-  function stepQty(k: number, d: 1 | -1) {
-    edit(k, (x) => {
-      const min = Math.min(x.q, isMass(x.u) ? 5 : 0.5);
-      return { ...x, ...withQty(x, Math.max(min, Math.round((x.q + d * stepOf(x)) * 10) / 10)) };
-    });
-  }
+  function stepQty(k: number, d: 1 | -1) { edit(k, (x) => ({ ...x, ...withQty(x, stepped(x, d)) })); }
+
+  /** 조각 ↔ 마리 ↔ g — 단위만 바꾸고 먹은 열량은 그대로(12/25 대표: "양에 따라서 조절 가능하도록") */
+  function setUnit(k: number, u: string) { edit(k, (x) => ({ ...x, ...switchUnit(x, u) })); }
 
   /** 칼로리를 직접 고치면 그 값이 기준이 된다(단위 1 당 값도 다시 잡는다 — 그 뒤 양을 바꾸면 같이 움직인다). 비우면 원래 값으로 */
   function setKcal(k: number, text: string) {
@@ -338,7 +335,7 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete, onRecipe 
                     </PressableScale>
                     <View style={s.qtyBox}>
                       <Cell
-                        value={fmtQ(it.q)}
+                        value={fmtQty(it.q)}
                         onCommit={(v) => setQtyText(it._k, v)}
                         keyboardType={isMass(it.u) ? 'number-pad' : 'decimal-pad'}
                         selectTextOnFocus
@@ -371,6 +368,15 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete, onRecipe 
                 </View>
                 {/* 단백질 — 칼로리 칸 아래 같은 너비로. 표에 없는 음식도 여기서 적는다(12/24) */}
                 <View style={s.pRow}>
+                  {/* 단위 바꾸기 — 그 음식을 셀 수 있는 말들(조각 · 마리 · g). 바꿀 것이 없으면 비어 있다 */}
+                  <View style={s.units} accessibilityRole="radiogroup" accessibilityLabel={t('단위')}>
+                    {unitChoices(it).map((u) => (
+                      <PressableScale key={u} haptic="select" hitSlop={4} onPress={() => setUnit(it._k, u)} style={[s.unit, u === it.u && s.unitOn]}
+                        accessibilityRole="radio" accessibilityState={{ selected: u === it.u }}>
+                        <Text style={[s.unitTxt, u === it.u && s.unitTxtOn]}>{tr(u).trim()}</Text>
+                      </PressableScale>
+                    ))}
+                  </View>
                   <Text style={s.pLabel}>단백질</Text>
                   <View style={s.kcalBox}>
                     <Cell
@@ -392,6 +398,8 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete, onRecipe 
                       {it._f ? '지금은 값을 불러오지 못했어요. 칼로리와 단백질을 직접 넣어 주세요.' : '식품표에 없는 음식이에요. 칼로리와 단백질을 직접 넣어 주세요.'}
                     </Text>
                   </View>
+                ) : whyText(it) ? (
+                  <Text style={s.sub}><Text style={s.est}>추정치</Text>{`  ${whyText(it)}`}</Text>
                 ) : isBrandEstimate(it) ? (
                   <Text style={s.sub}>브랜드가 영양성분을 공개하지 않아 추정한 값이에요.</Text>
                 ) : isGuess(it) && !allGuess ? (
@@ -478,6 +486,13 @@ const s = themed(() => StyleSheet.create({
   qtyInShort: { width: 28 },
   pRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8, marginTop: 6 },
   pLabel: { fontSize: 12, color: colors.muted },
+  // 단위 — 정보가 아니라 고르는 것이라 밑줄로 고른 것을 보인다(알약 칩은 쓰지 않는다)
+  units: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', columnGap: 12 },
+  unit: { minHeight: 32, justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  unitOn: { borderBottomColor: colors.ink },
+  unitTxt: { fontSize: 13, color: colors.muted },
+  unitTxtOn: { color: colors.ink, fontWeight: '700' },
+  est: { fontSize: 11.5, fontWeight: '700', color: colors.ink },
   kcalBox: { width: 112, flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderColor: colors.line2, borderRadius: 12, paddingHorizontal: 10, minHeight: 36, backgroundColor: colors.panel2 },
   kcalIn: { flex: 1, minWidth: 0, fontSize: 15, fontWeight: '700', color: colors.ink, textAlign: 'right', paddingVertical: 4 },
   kcalUnit: { fontSize: 12, color: colors.muted },

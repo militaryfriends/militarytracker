@@ -13,6 +13,7 @@ import { localDate } from '../services/workoutService';
 import { reusedQty, type Reused } from './eatGuide';
 import { tr } from '../i18n';
 import { nutFields } from './mealNut';
+import { unitFields } from './mealUnit';
 
 /** 한 끼에 담는 가짓수 — 트레이 · firestore.rules validMeal(items 12개)과 같다 */
 export const REUSE_MAX = 12;
@@ -40,7 +41,7 @@ export function cleanEntry(x: unknown): MealEntryItem | null {
     n: i.n, q, u: i.u, kcal, p, k1, p1,
     ...(i.approx === true ? { approx: true } : {}),
     ...(i.sure === 'high' || i.sure === 'mid' || i.sure === 'low' ? { sure: i.sure } : {}),
-    ...nutFields(i),
+    ...nutFields(i), ...unitFields(i),
   };
 }
 
@@ -134,7 +135,7 @@ function mergeEntry(a: MealEntryItem, b: MealEntryItem): MealEntryItem {
     ...(a.approx || b.approx ? { approx: true } : {}),
     ...(sure ? { sure } : {}),
     // 나머지 성분은 단위당 값이 같은 줄끼리 합칠 때만 남긴다(다르면 어느 쪽 값인지 알 수 없다)
-    ...(sameRate && a.x && b.x ? nutFields(a) : {}),
+    ...(sameRate && a.x && b.x ? nutFields(a) : {}), ...unitFields(a),
   };
 }
 

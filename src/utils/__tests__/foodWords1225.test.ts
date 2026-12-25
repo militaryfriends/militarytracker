@@ -2,11 +2,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { toItem, toStaple, type EatData, type EatItem } from '../eatGuide';
 import { findKey, stapleKeys } from '../foodFind';
 import { bareOfQty, brandKeys, orderBrands, searchEat, type EatIndexRow } from '../eatSearch';
 import { textItems, textMeal } from '../../../functions/src/photoMeal';
 
+// 서버 음식표(functions/data)는 __dirname 옆에서 읽는다 — 시험은 ESM 이라 자리를 알려 준다
+(globalThis as { __dirname?: string }).__dirname = resolve('functions/src');
 const data = JSON.parse(readFileSync('src/data/eatGuide.json', 'utf8')) as EatData;
 const ordered = orderBrands(data.brands);
 const keys = brandKeys(ordered.map((b) => b.n));

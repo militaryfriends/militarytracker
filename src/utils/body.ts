@@ -302,6 +302,7 @@ export function calcBodyStats(
   let kcal: number;
   let protein: number;
   let tagline: string;
+  let thinCut = false;
   let weightUsed = W;
   let weightSrc: BodyStats['weightSrc'] = eff?.src ?? 'profile';
   /** 체지방 — 허리둘레 · 인바디로 구한 값이 있을 때만(BMI 로 추정한 체지방으로는 근육형을 가려낼 수 없다) */
@@ -330,18 +331,17 @@ export function calcBodyStats(
     const st0: Strategy | null = p.strategy ?? strategyOfGoal(p.goal);
     // 만 15~17세는 '최대 감량' 속도로 계산하지 않는다 — 예전에 저장된 방식이어도 근육 유지 감량 숫자로(12/21 대표 결정, 저장값은 그대로 둔다)
     const st: Strategy | null = st0 === 'cut_fast' && youngForFastCut(A) ? 'cut' : st0;
-    // 저체중(BMI 18.5 미만)에게는 감량 칼로리를 내지 않는다 — 내 변화 프로젝트의 감량 카드는 막혀 있는데(projection UNDERWEIGHT_BMI)
-    // 프로젝트 없이 쓰는 하루 목표는 170cm 45kg 에게도 유지보다 250kcal 적게 먹으라고 했다(12/25 엣지 점검)
-    const under = !!st && STRATEGY[st].phase === 'cut' && bmiOf(W, H) < UNDERWEIGHT_BMI;
+    // 저체중(BMI 18.5 미만)인데 감량을 골랐다 — 숫자는 고른 대로 낸다(12/25 대표: "유저 바람대로 해야지"). 권하지 않는다는 말만 카드에 띄운다(GoalCard)
+    thinCut = !!st && STRATEGY[st].phase === 'cut' && bmiOf(W, H) < UNDERWEIGHT_BMI;
     // 증량 카드는 근육이 이미 많은 몸일수록 잉여 칼로리가 작다 — 카드와 같은 숫자가 나오게 지금 몸의 근육 지수를 넣는다
     const nffmi = st && STRATEGY[st].phase === 'gain'
       ? estimateBodyComp({ sex: p.sex, age: A, heightCm: H, weightKg: W, ...(p.waistCm ? { waistCm: p.waistCm } : {}) }).nffmi
       : undefined;
-    const n = phaseNutrition(st && !under ? STRATEGY[st].phase : 'keep', { ...ctx, ...(nffmi !== undefined ? { nffmi } : {}) }, st && !under ? st : undefined);
+    const n = phaseNutrition(st ? STRATEGY[st].phase : 'keep', { ...ctx, ...(nffmi !== undefined ? { nffmi } : {}) }, st ?? undefined);
     tdee = n.tdee;
     kcal = n.kcal;
     protein = n.proteinG;
-    tagline = under ? '지금 저체중이라 감량은 권하지 않아요' : st ? `${STRATEGY[st].name} (${STRATEGY[st].how})` : '유지 칼로리';
+    tagline = st ? `${STRATEGY[st].name} (${STRATEGY[st].how})` : '유지 칼로리';
   }
 
   // 유지 칼로리 · BMI 도 하루 목표와 같은 체중으로 — 예전엔 이 줄만 체중 기록 평균으로 계산해
@@ -365,6 +365,7 @@ export function calcBodyStats(
     activityFactor: factor,
     kcal,
     tagline,
+    ...(thinCut ? { thinCut } : {}),
     protein,
     fat,
     carb,
