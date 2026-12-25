@@ -1,0 +1,30 @@
+/** 약관 · 방침을 바꿀 때(12/25) — 두 글의 시행일, 앱이 알리는 날짜, 바뀌는 내용이 서로 맞는지 */
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { LEGAL_NEXT_FROM } from '../../config/entitlements';
+
+const DAY = new Date(LEGAL_NEXT_FROM + 9 * 3600_000).toISOString().slice(0, 10); // 한국 날짜
+const pages = { terms: '1.2', privacy: '1.6' } as const;
+
+test('두 글의 시행일이 앱이 알리는 날짜와 같고, 공고는 7일 전이다', () => {
+  for (const [name, v] of Object.entries(pages)) {
+    const src = readFileSync(`public/${name}.html`, 'utf8');
+    const meta = src.match(/<div class="meta">([^<]+)<\/div>/)?.[1] ?? '';
+    assert.match(meta, new RegExp(`시행일 ${DAY}`), name);
+    assert.match(meta, new RegExp(`버전 ${v.replace('.', '\\.')}`), name);
+    const told = meta.match(/공고일? (\d{4}-\d{2}-\d{2})/)?.[1] ?? '';
+    assert.ok(Date.parse(DAY) - Date.parse(told) >= 7 * 86_400_000, `${name} 공고 ${told}`);
+    assert.doesNotMatch(src, /날짜 정하기/, name);
+    // 무엇이 바뀌는지, 그 전까지 어느 판이 적용되는지
+    assert.match(src, new RegExp(`버전 ${v.replace('.', '\\.')}에서 바뀌는 내용`), name);
+    assert.match(src, /12월 31일까지는 버전 1\.\d[이가] 적용됩니다/, name);
+  }
+});
+
+test('가입한 뒤에도 설정에서 두 글을 열 수 있고, 바뀌기 전까지 알린다', () => {
+  const src = readFileSync('app/profile/settings.tsx', 'utf8');
+  assert.match(src, /Linking\.openURL\(LEGAL\.terms\)/);
+  assert.match(src, /Linking\.openURL\(LEGAL\.privacy\)/);
+  assert.match(src, /Date\.now\(\) < LEGAL_NEXT_FROM && <Text/);
+});

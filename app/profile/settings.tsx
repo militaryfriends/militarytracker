@@ -7,7 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { startTour } from '../../src/stores/guideStore';
 import { useEffect, useMemo, useState } from 'react';
 import { revokeApple, SocialCancel } from '../../src/services/socialAuth';
-import { StyleSheet, Switch, View } from 'react-native';
+import { Linking, StyleSheet, Switch, View } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { useRouter } from 'expo-router';
 import { chooseTheme, colors, themed, useThemePref, useThemeMode, type ThemePref } from '../../src/theme';
@@ -31,7 +31,7 @@ import { loadDietPref, setDietPref, useDietPref } from '../../src/services/coach
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { ProBadge } from '../../src/components/ProLock';
 import { SUB_STATUS_LABEL, isProSub } from '../../src/utils/subscription';
-import { PRO_NAME } from '../../src/config/entitlements';
+import { LEGAL, LEGAL_NEXT_FROM, PRO_NAME } from '../../src/config/entitlements';
 import { manageSubscriptionUrl, openManageSubscription } from '../../src/services/billingService';
 import {
   BioError, appLockOn, bioConfirm, bioName, bioOwner, bioSupport, disableBioLogin, enableBioLogin, forgetBioLocal, setAppLock,
@@ -46,6 +46,7 @@ const THEME_OPTIONS = [
   { value: 'light', label: '라이트' },
   { value: 'dark', label: '다크' },
 ] as const satisfies readonly { value: ThemePref; label: string }[];
+const LEGAL_SLOP = { top: 16, bottom: 16, left: 6, right: 6 };
 
 export default function SettingsScreen() {
   useThemeMode();
@@ -322,6 +323,18 @@ export default function SettingsScreen() {
         <PressableScale style={s.deleteBtn} onPress={confirmDelete} accessibilityRole="button">
           <Text style={s.deleteTxt}>계정 삭제</Text>
         </PressableScale>
+
+        {/* 약관 · 방침 — 가입한 뒤에는 구독 화면에서만 열 수 있었다(12/25). 바뀌기 전에 앱에서도 알린다(방침 9절 '앱과 이 페이지') */}
+        <View style={s.legalRow}>
+          <PressableScale onPress={() => { void Linking.openURL(LEGAL.terms); }} hitSlop={LEGAL_SLOP} accessibilityRole="link">
+            <Text style={s.legalLink}>이용약관</Text>
+          </PressableScale>
+          <Text style={s.legalDot}>·</Text>
+          <PressableScale onPress={() => { void Linking.openURL(LEGAL.privacy); }} hitSlop={LEGAL_SLOP} accessibilityRole="link">
+            <Text style={s.legalLink}>개인정보처리방침</Text>
+          </PressableScale>
+        </View>
+        {Date.now() < LEGAL_NEXT_FROM && <Text style={s.legalNext}>둘 다 1월 1일부터 바뀌어요. 눌러서 미리 보세요.</Text>}
       </Body>
     </Screen>
   );
@@ -606,4 +619,8 @@ const s = themed(() => StyleSheet.create({
   logoutTxt: { color: colors.muted, fontSize: 14, fontWeight: '600' },
   deleteBtn: { paddingVertical: 16, alignItems: 'center' },
   deleteTxt: { color: colors.wrong, fontSize: 12.5, fontWeight: '600' },
+  legalRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, marginTop: 6, minHeight: 32 },
+  legalLink: { fontSize: 12, color: colors.mid, textDecorationLine: 'underline' },
+  legalDot: { color: colors.muted },
+  legalNext: { fontSize: 12, color: colors.muted, textAlign: 'center', lineHeight: 18 },
 }));
