@@ -2,11 +2,11 @@
 // AI 는 부르지 않는다: 규칙으로 정해지는 부분만 본다.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { EN, JA, KO, TURNS, ZH } from './coachPhrases';
-import { healedIn, injuryNotes, injuryReply, route, routeTurn } from '../../../functions/src/coach/intent';
+import { readFileSync, readdirSync } from 'node:fs';
+import { EN, JA, KO, OTHERS, TURNS, URGENT, ZH } from './coachPhrases';
+import { aboutOther, healedIn, injuryNotes, injuryReply, route, routeTurn, safetyReply, urgentKind } from '../../../functions/src/coach/intent';
 import { healedNotes, memoryInjury, mergeForget, mergeNotes, type Note } from '../../../functions/src/coach/memory';
-import { knowFor } from '../../../functions/src/coach/know';
+import { adjustAsked, knowFor } from '../../../functions/src/coach/know';
 import { buildTurn } from '../../../functions/src/coach/prompt';
 import { todayOf as serverToday, todayText } from '../../../functions/src/coach/today';
 import { askOf, askToday } from '../coachAsk';
@@ -24,6 +24,24 @@ test('실제 말 — 가야 할 길로 간다(한 · 영 · 일 · 중)', () => 
     }
   }
   assert.deepEqual(bad, []);
+});
+
+test('바로 진료 · 119 — 맞는 안내로 가고, 흔한 말은 가지 않는다', () => {
+  for (const [q, kind] of URGENT) {
+    if (kind === null) { assert.notEqual(route(q).intent, 'emergency', q); continue; }
+    assert.equal(route(q).intent, 'emergency', q);
+    assert.equal(urgentKind(q) ?? '', kind, q);
+    // 멈추고 진료부터라는 답 아래에 운동 버튼이 붙지 않는다 — 시간 이야기를 같이 해도
+    assert.equal(askOf(q), null, `버튼: ${q}`);
+    assert.equal(askOf(`${q} 오늘 40분밖에 없어요`), null, `버튼(시간): ${q}`);
+  }
+});
+
+test('가족 · 친구 이야기 — 내 아픈 곳으로 읽지 않는다', () => {
+  for (const [q, other] of OTHERS) {
+    assert.equal(aboutOther(q), other, q);
+    if (other) assert.equal(route(q).injury, false, q);
+  }
 });
 
 test('이어지는 대화 — 아픈 곳은 이어 가고, 나았다고 하면 거기서 멈춘다', () => {
@@ -197,7 +215,7 @@ test('화면 연결 — 오늘 · 운동 · 코치 · 운동 중 화면이 같�
     assert.ok(src.indexOf('useTodayFit(') < src.indexOf('if (loading)'), `${n}: 훅 자리`);
   }
   assert.match(home, /cardioRec\(profile, project, fit\.today\.pain\)/, '아픈 무릎이면 유산소도 바뀐다');
-  assert.match(coach, /(st\?\.protein|reqId), todayState\(\)/);
+  assert.match(coach, /(st\?\.protein|reqId), todayState\(history\)/);
   assert.match(coach, /<CoachTune question=/);
   assert.match(read('src/components/SessionPlayer.tsx'), /<TodaySheet/);
 });
@@ -262,4 +280,53 @@ test('오늘 상태 — 운동을 끝낸 뒤에 물으면 다음 차례라고 �
   const lines = todayText(serverToday(p), 'workout');
   assert.ok(lines[0].startsWith('오늘 운동은 이미 끝냈다'));
   assert.ok(lines.some((l) => l.startsWith('다음 차례 종목')) && !lines.some((l) => l.startsWith('오늘 할 종목')));
+});
+
+test('코치가 알려 주는 메뉴 이름은 앱 화면에 있는 이름이다(12/25 실제 AI 가 없는 메뉴 "종목별 휴식 설정" · "시간 부족" 을 말했다)', () => {
+  const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => {
+    const p = `${d}/${e.name}`;
+    return e.isDirectory() ? (/__tests__|i18n/.test(e.name) ? [] : walk(p)) : /\.tsx?$/.test(e.name) ? [p] : [];
+  });
+  const flat = (x: string) => x.replace(/\s+/g, '');
+  const screens = flat([...walk('app'), ...walk('src')].map((f) => readFileSync(f, 'utf8')).join('\n'));
+  const prompt = readFileSync('functions/src/coach/prompt.ts', 'utf8');
+  const guide = prompt.slice(prompt.indexOf('const APP = '), prompt.indexOf('</guide>', prompt.indexOf('const APP = ')));
+  const names = [...new Set([...guide.matchAll(/'([^'\n]{2,40})'/g)].map((m) => m[1]).filter((x) => /[가-힣]/.test(x)))];
+  assert.ok(names.length > 15, `이름 ${names.length}개`);
+  assert.deepEqual(names.filter((n) => !screens.includes(flat(n))), []);
+});
+
+test("'운동 조절' 은 아픈 곳 · 시간 · 몸 상태를 말했을 때만 꺼낸다 — 실제 AI 가 '반말로 해줘' · '푸시업 몇 개?' 에도 꺼내고 30분으로 줄이라고 했다(12/25)", () => {
+  const on: [string, string[]][] = [['workout', ['40분밖에 없어요']], ['workout', ['무릎이 아픈데 오늘 운동 뭐 해요?', '스쿼트는요?']], ['workout', ['근육통이 심한데 오늘 또 해도 돼요?']], ['workout', ['생리 중인데 운동해도 돼요?']],
+    ['workout', ['어제 잠을 못 잤어요', '그래도 하고 싶은데요', '무게는요?']], ['workout', ['I only have 30 minutes']], ['workout', ['膝が痛いです']], ['workout', ['只有30分钟']], ['motivation', ['운동 가기 싫어요']], ['app', ['운동 조절은 어디서 해요?']], ['app', ['아픈 곳은 어디서 골라요?']]];
+  const off: [string, string[]][] = [['app', ['반말로 해줘']], ['workout', ['반말로 해줘', '오늘 운동 뭐 해?']], ['workout', ['오늘 운동 뭐예요?']], ['workout', ['푸시업 몇 개 해야 돼요?']], ['workout', ['운동 안 하고 근육 키우는 법']],
+    ['app', ['휴식 시간은 어디서 바꿔요?']], ['app', ['구독 해지는 어디서 해요?']], ['workout', ['오늘 종목마다 얼마나 쉬어요?']], ['workout', ['컨디션 너무 좋아요 더 해도 돼요?']],
+    ['workout', ['무릎이 아파요', '알겠어요', '무게 언제 올려요?', '오늘 운동 뭐예요?']]]; // 세 마디 전 이야기는 지났다
+  for (const [i, u] of on) assert.ok(adjustAsked(i, u), u.join(' / '));
+  for (const [i, u] of off) assert.ok(!adjustAsked(i, u), u.join(' / '));
+  const plain = serverToday({ list: ['스쿼트', '레그 프레스'], est: 54, rest: [] });
+  const quiet = todayText(plain, 'workout', false).join('\n');
+  assert.match(quiet, /'운동 조절' 이라는 말을 꺼내지 않고/);
+  assert.match(quiet, /오늘 할 종목\(앱이 맞춰 둔 것\): 스쿼트 · 레그 프레스/);
+  assert.doesNotMatch(quiet, /아직 아무것도 고르지/);
+  assert.deepEqual(todayText(plain, 'app', false), []);
+  assert.equal(todayText(plain, 'app').length, 1);
+  // 이미 골라 둔 것이 있으면 그 줄이 그대로 간다
+  assert.doesNotMatch(todayText(serverToday({ list: ['스쿼트'], mins: 40, est: 40 }), 'workout', false).join('\n'), /꺼내지 않고/);
+  // 서버가 이 판별을 실제로 쓴다
+  assert.match(readFileSync('functions/src/index.ts', 'utf8'), /today: todayText\(day, routed\.intent, adjust\)/);
+});
+
+test('앱 언어와 다른 말로 적은 부위 — 안내 · 메모 · 버튼이 같은 곳을 말한다("knee 아픈데 squat 해도 돼요?" 에 어느 부위냐고 되물었다, 12/25)', () => {
+  const rows: [string, string, string, string][] = [
+    ['knee 아픈데 squat 해도 돼요?', 'knee', '무릎', 'knee'], ['膝盖疼怎么练', 'knee', '무릎', 'knee'], ['chest day hurts my shoulder', 'shoulder', '어깨', 'shoulder'],
+    ['back day hurts my elbow', 'elbow', '팔꿈치', 'elbow'], ['hip thrust hurts my knee', 'knee', '무릎', 'knee'], ['腰が痛い', 'back', '허리', 'lower back'],
+  ];
+  for (const [q, joint, ko, en] of rows) {
+    assert.equal(routeTurn(q, []).intent, 'injury', q);
+    assert.ok(safetyReply('injury', q, 'ko').text.includes(`${ko}에 힘이 실리는 종목은`), q);
+    assert.ok(safetyReply('injury', q, 'en').text.includes(en), q);
+    assert.ok(injuryNotes(q, 'ko').join().includes(ko) && injuryNotes(q, 'en').join().includes(en), q);
+    assert.deepEqual(askOf(q)?.pain, [joint], q);
+  }
 });

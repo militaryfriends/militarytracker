@@ -11,7 +11,7 @@ import { firstJson } from './parse';
 import { SAID_ALREADY, type Focus } from './signals';
 import { checkText, stripSentences } from './validate';
 import { warnLine } from './know';
-import { allergenLines, careSay, dropPermit, type Care } from './care';
+import { allergenLines, careSay, dropDrink, dropDrinkNext, dropPermit, drySay, isYoung, type Care } from './care';
 import { toneSay, type CoachTone } from './tone';
 import { CHEERS_EN, FALLBACK_REPLY_EN, MEAL_ONLY_REPLY_EN, RETRY_LANG_EN, warnLineEn, type Lang } from './en';
 import { CHEERS_JA, FALLBACK_REPLY_JA, MEAL_ONLY_REPLY_JA, RETRY_LANG_JA, WARN_LINE_JA, warnLineJa } from './ja';
@@ -43,10 +43,31 @@ export interface Msg {
 
 const clip = (x: unknown, max: number) => (typeof x === 'string' ? x : '').slice(0, max);
 
+const QUOTE = /["'“”‘’`「」『』]/;
+/**
+ * 앞뒤 따옴표 — 문장을 통째로 감싼 것과 짝 없는 것만 뗀다. "'운동 조절' 에서 무릎을 고르고 '이대로 하기'" 의 메뉴 이름 따옴표는 남긴다
+ * (12/25 실제 AI 점검: 앞뒤를 무조건 떼서 "운동 조절' 에서 …" 로 보였다). 끝에서 닫는 따옴표만 빠졌으면 채운다.
+ */
+function unquote(x: string): string {
+  let s = x.trim();
+  for (let i = 0; i < 3; i++) {
+    const n = (s.match(/["'“”‘’`「」『』]/g) ?? []).length;
+    const open = QUOTE.test(s[0] ?? '');
+    const close = QUOTE.test(s[s.length - 1] ?? '');
+    if (open && close && n === 2) s = s.slice(1, -1).trim();
+    else if (n % 2 === 1 && close && !open && n === 1) s = s.slice(0, -1).trim();
+    else if (n % 2 === 1 && open && n === 1) s = s.slice(1).trim();
+    else break;
+  }
+  // "'운동 조절' 에서 무릎을 고르고 '이대로 하기" — 마지막 이름의 닫는 따옴표
+  const m = /(?:^|\s)(['"‘“「])([^'"’”」\s][^'"’”」]{0,17})$/.exec(s);
+  return m && (s.match(/["'“”‘’`「」『』]/g) ?? []).length % 2 === 1 ? `${s}${({ '‘': '’', '“': '”', '「': '」' } as Record<string, string>)[m[1]] ?? m[1]}` : s;
+}
+
 /** 할 일 한 줄 — 모델이 앞뒤에 붙인 따옴표 · 괄호 · 기호를 뗀다. 비었으면 null */
 export function cleanNext(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
-  const s0 = raw.replace(/\s+/g, ' ').replace(/^[\s"'“”‘’`.,+\-–—:;()[\]{}]+/, '').replace(/[\s"'“”‘’`,;:([{]+$/, '');
+  const s0 = unquote(raw.replace(/\s+/g, ' ').replace(/^[\s.,+\-–—:;()[\]{}]+/, '').replace(/[\s,;:([{]+$/, ''));
   // 영어는 같은 말이 길다 — 120자까지, 넘으면 단어에서 자른다(한국어는 80자 안이 대부분)
   const s = s0.length <= 120 ? s0 : s0.slice(0, 120).replace(/\s+\S*$/, '');
   return s.length >= 3 && !/^(null|없음|none)$/i.test(s) ? s : null;
@@ -235,6 +256,13 @@ export function finishCoach(
   if (allergen && !fell) {
     const kept = dropPermit(reply);
     reply = allergen.has?.test(kept) ? kept : [allergen.say![L], kept].filter(Boolean).join(ja || zh ? '' : ' ');
+  }
+  // 만 19세 미만 — 술의 양을 말한 문장을 지우고 성인이 된 뒤라고 앞세운다. 술을 직접 물었으면 '마셔도 된다' 도 지운다
+  if (isYoung(o.cares) && !fell) {
+    const asked = o.cares!.some((c) => c.key === 'youth_drink');
+    const dry = dropDrink(asked ? dropPermit(reply) : reply);
+    if (dry.length < reply.trim().length) reply = [drySay(L), dry].filter(Boolean).join(ja || zh ? '' : ' ');
+    next = dropDrinkNext(next);
   }
   const caution = !fell && o.cares?.length ? careSay(o.cares.filter((c) => c.key !== 'allergen'), reply, warning, L) : null;
   if (caution) reply = ja || zh ? `${reply.trimEnd()}${caution}` : `${reply.trimEnd()} ${caution}`;

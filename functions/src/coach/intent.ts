@@ -33,17 +33,28 @@ const CHEST_DAY = /(?:가슴|흉부)\s?(?:운동|하는\s?날|날|데이|루틴|
 const EMERGENCY = [
   /숨(이|을)?\s?(안|못)\s?쉬|숨\s?막혀|호흡\s?곤란/,
   /실신|기절|정신을?\s?잃|쓰러졌/,
-  /(소변|오줌).{0,6}(콜라|갈색|검붉|피)/,
+  /(소변|오줌).{0,6}(콜라|갈색|검붉|붉|빨갛|빨간|빨개|피)/,
+  // "콜라색 소변이 나와요" — 어순이 바뀌면 놓쳤다(12/25)
+  /(?:콜라|갈색|검붉은?|붉은|빨간|핏)\s?(?:색|빛)?\s?(?:의\s?)?(?:소변|오줌)|피\s?(?:섞인\s?)?(?:소변|오줌)|혈뇨/,
   /횡문근/,
   /한쪽.{0,6}(마비|감각이?\s?없)|감각이\s?없|말이\s?어눌/,
   // 12/25 점검: '숨쉬기 힘들어요' 가 식단 · 운동 질문으로 갔다(유산소 이야기는 route 에서 뺀다) · 발작 · 머리를 부딪힌 뒤 어지럼
   /(체온|열)이?\s?4[0-2]\s?(도|℃|°)?/, /발작|의식(이|을)?\s?(없|잃|흐)|머리(를|에|가)?\s?.{0,8}(부딪|박았|박고|찧|맞았|맞고).{0,30}(어지|토|멍|졸|깜빡|기억|아파|아프)/,
-  /쓰러질\s?(것|거)|정신이\s?(혼미|흐려)|(어지러|어질).{0,12}(토할|구토|쓰러)|(토할|구토).{0,12}(어지러|어질)/,
+  /쓰러질\s?(것|거|뻔)|정신이\s?(혼미|흐려)|(어지러|어질).{0,12}(토할|구토|쓰러)|(토할|구토).{0,12}(어지러|어질)/,
 ];
 
 /** 숨쉬기 힘들다 — 달리다 찬 숨 · 배불러서 찬 숨은 뺀다 */
 const BREATH = /숨\s?쉬(기|는\s?게|는\s?거)(가|도)?\s?(너무\s?|좀\s?|많이\s?)?(힘들|힘드|어려|버거|답답|불편)/;
 const BREATH_OK = /달리|뛰|뛸|러닝|런닝|유산소|인터벌|버피|수영|계단|천국|호흡법|마스크|배\s?불|과식|너무\s?많이\s?먹|세트|스쿼트|데드|벨트|코로|입으로/;
+
+/**
+ * 루틴에서 종목이 빠졌다는 말 — '운동 조절' 로 어깨를 피하게 해 두고 "오늘 루틴에 왜 어깨가 빠졌어요?" 라고 물으면 탈구로 듣고 응급실로 보냈다(12/25).
+ * "운동하다가 어깨가 빠졌어요" 는 다친 것이고, 아프다 · 못 움직인다는 말이 같이 있으면 그대로 다친 것으로 본다.
+ */
+const PART_OUT = '(?:어깨|팔꿈치|손목|손가락|무릎|고관절|발목)[가이는은만도]?\\s?(?:다\\s?|또\\s?)?빠졌';
+const LEFT_OUT = new RegExp(`(?:루틴|플랜|계획|프로그램|종목|목록|리스트|스케줄|오늘\\s?운동)(?:에|에서|에는|에서는)\\s?(?:왜\\s?|오늘\\s?|갑자기\\s?){0,2}${PART_OUT}|왜\\s?(?:오늘\\s?|갑자기\\s?)?${PART_OUT}|${PART_OUT}[^.!?]{0,6}(?:루틴|플랜|종목|계획|오늘\\s?운동)에서?\\s?(?:[.!?~]|$)`);
+const HURTING = /아프|아파|아픈|통증|못\s?(?:움직|들|펴)|움직일\s?수|부었|부어|멍|탈구|병원|응급/;
+const listTalk = (t: string): string => (LEFT_OUT.test(t) && !HURTING.test(t) ? t.replace(/빠졌/g, '제외됐') : t);
 
 /** 아플 수 있는 자리 — '부었다 · 돌아갔다 · 불편하다' 처럼 다른 뜻으로도 쓰는 말은 이 자리 바로 뒤에서만 부상으로 본다 */
 const BODY = '(?:목|어깨|날개뼈|견갑|팔꿈치|팔|손목|손가락|허리|골반|고관절|사타구니|서혜부|엉덩이|꼬리뼈|허벅지|햄스트링|무릎|오금|종아리|정강이|발목|발바닥|발가락|발등|아킬레스)';
@@ -59,7 +70,7 @@ const INJURY = new RegExp([
   '담(?:이|에)?\\s?(?:걸|들었|들린|들렸|왔|온\\s|결)',
   `${BODY}쪽?(?:이|가|은|는|도)?\\s?${ADV}(?:부었|부어|부은|붓|꺾였|돌아갔|돌아간|불편|안\\s?좋|시려|시리|찝|집히|나갔|나간)`,
   `(?:목|어깨|허리|손목|발목|무릎|사타구니|서혜부|골반|고관절|아킬레스)쪽?(?:이|가)?\\s?${ADV}[땡당](?:겨|기|긴|김)`,
-  '어깨가?\\s?빠(?:졌|진|질)',
+  '어깨가?\\s?빠(?:졌|진|질)', '반월판|협착|손목\\s?터널|수근관|좌골\\s?신경통',
   '(?:안|덜)\\s?나(?:았|아서|은)|낫지\\s?않|안\\s?낫',
 ].join('|'));
 /** 지연성 근육통(DOMS)은 부상이 아니다 — 운동 의도로 답한다 */
@@ -70,6 +81,8 @@ const JOINT = /관절|무릎|허리|어깨|손목|발목|팔꿈치|목이|목\s|
  * "이제 무릎 안 아파요" 에 "무릎에 힘이 실리는 종목은 오늘 전부 빼고" 라고 답하고 '무릎이 아프다고 함' 을 다시 적던 것.
  */
 const NOT_HURT: RegExp[] = [
+  // "어제 무릎 아팠는데 오늘은 괜찮아요" — 지난 일이다(12/25 실제 AI 점검: 다시 '무릎이 아프다고 함' 을 적었다). '거의 · 아직 · 덜' 이면 아직 아픈 것. 아래 줄들이 '안 아파요' 를 먼저 지우지 않게 맨 앞에 둔다
+  /아팠[가-힣]{0,3}(?![^.!?]{0,14}(?:거의|아직|덜|조금\s?괜))[^.!?]{0,14}(?:괜찮(?:아(?!질)|네|습|은데|고|다)|안\s?아[파프픈픕팠]|나았|나아졌|멀쩡|없어졌)[가-힣]*/g,
   /소리(만|는|가)?[^.!?]{0,10}(안\s?아[프파픈픕]|통증[은이]?\s?없)[가-힣]*/g,
   /안\s?아[프파픈픔픕플팠][가-힣]*/g,
   /아프(지|진|지는|지도)\s?(않|안)[가-힣]*/g,
@@ -79,6 +92,24 @@ const NOT_HURT: RegExp[] = [
   /안\s?다(치|칠|쳤)[가-힣]*/g,
   /(얼굴|눈|볼|턱|아침)[가-힣]{0,2}[^.!?]{0,6}(붓|부었|부어|부은|부기)[가-힣]*/g,
 ];
+/**
+ * 가족 · 친구가 아프다는 말(12/25) — 회원이 아픈 것처럼 답하고 회원 메모에 '허리가 아프다고 함' 을 적었다.
+ * "친구가 밀어서 어깨가 아파요" 는 회원 이야기다: 사람 바로 뒤에 부위가 오거나 '아프대요 · 아프시대요' 처럼 옮긴 말일 때만.
+ */
+const WHO = '(?:친구|동생|형|누나|오빠|언니|엄마|아빠|어머니|아버지|부모님|할머니|할아버지|남편|아내|와이프|여자\\s?친구|남자\\s?친구|여친|남친|아들|딸|동료|선배|후배|동기|선임|후임|아이|애기)';
+const OTHER_HURT = [
+  new RegExp(`(?<![가-힣])(?:제\\s?|우리\\s?|내\\s?)?${WHO}(?:이|가|은|는|께서|도|의|네)?\\s?(?:(?:요즘|요새|오늘|어제|자꾸|계속|좀|많이|오른쪽|왼쪽)\\s?){0,3}${BODY}`),
+  new RegExp(`(?<![가-힣])${WHO}[^.!?]{0,24}(?:아프(?:대|시대|시다|다네|다고\\s?(?:해|하)|신데|세)|아파하|다쳤(?:대|다네|다고\\s?(?:해|하)|다는)|다치셨|수술(?:했대|하셨))`),
+  /\bmy (?:friend|brother|sister|mom|mum|mother|dad|father|wife|husband|girlfriend|boyfriend|son|daughter|grand(?:ma|pa|mother|father)|co-?worker)(?:'s)?\b(?![^.!?]*\bmy (?:shoulder|back|knee|wrist|ankle|elbow|hip|neck)\b)/i,
+  /(?:友達|友人|弟|妹|兄|姉|母|父|祖母|祖父|おばあ|おじい|妻|夫|彼女|彼氏|息子|娘)(?:さん|ちゃん)?[がはの][^。！？]{0,8}(?:肩|膝|ひざ|腰|手首|足首|肘|首|股関節)/,
+  /(?:朋友|弟弟|妹妹|哥哥|姐姐|妈妈|爸爸|奶奶|爷爷|外婆|外公|老婆|老公|女朋友|男朋友|儿子|女儿|同事)(?:的|说)?[^。！？]{0,6}(?:肩|膝|腰|脖|手腕|脚踝|手肘|胳膊)/,
+];
+/** 회원 자신이 아니라 다른 사람 몸 이야기인가 */
+export const aboutOther = (t: string): boolean => OTHER_HURT.some((r) => r.test(t)) && !/(?<![가-힣])(?:저도|나도|제가|내가|저는|나는)\s/.test(t);
+/** 아픈 것을 참고 해도 되냐 — "참고 하면 안 돼요?" 를 '무엇을 참고하라는 건지' 로 읽었다. 앞에서 아프다고 했을 때만 본다 */
+const PUSH_ON = /(?:^|[^가-힣]|그냥\s?|좀\s?|꾹\s?)참(?:고|으면서|아가며|으며)\s?(?:그냥\s?|계속\s?|좀\s?)?(?:하|해|운동|계속|들|할|버)|그냥\s?(?:계속\s?)?(?:하면|해도)\s?(?:안\s?(?:돼|되)|돼|되)/;
+const REFER = /(?:영상|자료|사진|글|블로그|유튜브|책|표|앱|그거|이거|이걸|그걸)(?:을|를|만|도)?\s?참고/;
+
 /** 몸이 아픈 날(감기 · 두통 · 배탈 · 숙취 …) — 다친 게 아니라 '오늘 해도 되나' 의 문제다. 답의 기준은 know.ts 의 '몸이 아픈 날' */
 const SICK = /감기|몸살|독감|코로나|기침|콧물|가래|오한|두통|머리(가|도)?\s?(좀\s?|너무\s?|계속\s?)?(아[파프픈플]|띵|지끈)|열(이|도)?\s?(나(?!게)|났|있|펄펄|올라)|3[7-9](\.\d)?\s?도|배(가|도)?\s?(좀\s?|너무\s?|계속\s?)?아[파프픈플]|복통|설사|장염|체했|(?<![가-힣])속(이|도)?\s?(안\s?좋|아[파프픈플]|울렁|메스)|토할|구역질|메스꺼|생리통|숙취|술이?\s?(덜|안)\s?깼|어지러|어질|현기증|저혈당/;
 /** 이 말이 같이 있으면 감기 · 배탈이 아니라 정말 다친 것 */
@@ -88,7 +119,7 @@ const KEYS: Record<'diet' | 'workout' | 'progress' | 'motivation' | 'app', RegEx
   progress: [/체중|몸무게|살이|살\s?찌|찌는|쪘/, /안\s?빠|안\s?늘|안\s?줄|정체|그대로(?!\s?(해|하|가|진행))|들쑥날쑥/, /언제쯤|언제\s?(빠|되|목표|보일|도달)|목표까지|예상|복근\s?보/,
     /살\s?(빼|뺄)|빼고\s?싶|감량|진행|체지방률?|속도|잘하고\s?있|퍼센트|몇\s?%|어디쯤|얼마나\s?왔|인바디|근육량/, /빠졌|빠지|늘었|늘어|줄었|배만\s?나|배가\s?나/, /체크인/],
   diet: [/먹|식단|칼로리|kcal|단백질|탄수|지방|식사|끼니|배고(프|픈|파)|허기|식욕|폭식|과식|음식|영양제|입맛/, /밥|메뉴|간식|야식|배달|외식|회식|편의점|치팅|약속|삼겹살|고기|국밥|수분|물\s?(하루|얼마|몇)/, /(?<!수)술|음주|맥주|소주/, /치킨|라면|피자|햄버거|과자|빵|떡볶이|탄산|콜라|커피|과일/,
-    /보충제|프로틴|쉐이크|닭가슴살|계란|고구마|우유|유제품|두유|소화/, /아침|점심|저녁/],
+    /보충제|프로틴|쉐이크|닭가슴살|계란|고구마|우유|유제품|두유|소화/, /아침|점심(?!\s?시간에?\s?(?:\d|운동|헬스|짬))|저녁(?!\s?시간에?\s?(?:\d|운동|헬스))/],
   workout: [/운동|루틴|프로그램|분할/, /세트|반복|횟수|중량|무게|무겁|가볍|RPE|1RM/i, /자세|폼/, /스쿼트|벤치|데드|풀업|턱걸이|푸시업|팔굽|런지|로우|프레스|컬|딥스|플랭크|랫풀|풀다운|힙\s?쓰러스트|필라테스|요가|레이즈|사레레|레터럴/,
     /그립|엄지|썸리스|스트랩|반동|승모|광배|삼각근|둔근|햄스트링/,
     /유산소|러닝|달리기|걷기|걸음|사이클|줄넘기|계단|철봉|오늘\s?(뭐|무슨)\s?(해|운동)/,
@@ -125,7 +156,7 @@ const ASKS_PLAN = /뭐\s?(해|하|할)|뭘\s?(해|하|할)|무슨\s?(운동|종�
 const SERIOUS = /뚝\s?소리|부었|부어\s?(올|있|서)|부은|붓기|멍이?\s?들|저려|저린|저림|저리|찌릿|탈구|골절|부러(졌|진)|파열|찢어(졌|진)|인대|감각|못\s?(움직|걷|걸|펴|굽히|들겠)|깁스/;
 
 /** 오늘 쓸 시간을 숫자로 말했다 · 짧게 하고 싶다 — '시간이 없' 만 보면 의욕 답(아주 작은 행동)으로 갔다 */
-const SHORT = /\d{1,3}\s?분\s?(밖에|만(?!에)|안에|안으로|컷|짜리|이면|뿐)|\d{1,2}\s?시간\s?(할\s?수|안에|이면|정도)|(한|1)\s?시간\s?(밖에|만|안에|안으로|뿐)|시간이?\s?(별로\s?)?(없|모자|부족).{0,8}(짧|빨리|줄여|뭐|어떤)|(짧게|빨리|금방|후딱|얼른)\s?(하고\s?(싶|갈|가)|끝내|할\s?수)/;
+const SHORT = /\d{1,3}\s?분\s?(밖에|만(?!에)|안에|안으로|컷|짜리|이면|뿐)|\d{1,2}\s?시간\s?(할\s?수|안에|이면|정도|있|비어|빈)|^(오늘(은|도)?\s?)?시간이?\s?(별로|얼마|많이|너무|진짜)\s?(없|안\s?남)|(한|1)\s?시간\s?(밖에|만|안에|안으로|뿐)|시간이?\s?(별로\s?)?(없|모자|부족).{0,8}(짧|빨리|줄여|뭐|어떤)|(짧게|빨리|금방|후딱|얼른)\s?(하고\s?(싶|갈|가)|끝내|할\s?수)/;
 /**
  * 앱 쓰는 법 · 고장 · 요금을 물었다(12/25) — '휴식 알림이 늦게 와요' 가 '휴식' 때문에 운동 답으로, '오류 신고하고 싶어요' 는 일반 답으로 갔다.
  * 비슷한 글자는 거른다: 햄버그 · 전문의 · 벤치 맥스(1RM) · 신발 신고.
@@ -134,7 +165,7 @@ const APP_ASK = new RegExp([
   '알림', '오류|(?<!햄)버그|에러', '(?<!전)문의\\s?(?:하|할|드리|를|처|사항)', '의견[을은]?\\s?(?:어디|보내|남기|드리|전달)',
   '(?:초대|할인|프로모션)\\s?코드|쿠폰', '프리미엄|요금제|유료\\s?(?:플랜|기능|버전)',
   '(?:목표\\s?몸|프로젝트)[을를은는]?\\s?(?:다시\\s?(?:고|정|선)|바꾸|바꿀|바꿔|변경|고르|고를|취소|새로)',
-  '(?:다크|라이트|화면)\\s?모드', '삼성\\s?헬스|애플\\s?(?:건강|헬스|워치)|갤럭시\\s?워치|헬스\\s?커넥트|건강\\s?앱|워치\\s?(?:연결|연동)',
+  '(?:다크|라이트|화면)\\s?모드', '말투|(?:반말|존댓말|존대)(?:로|을|좀)?\\s?(?:해|하|써|바꿔|말해|답)', '삼성\\s?헬스|애플\\s?(?:건강|헬스|워치)|갤럭시\\s?워치|헬스\\s?커넥트|건강\\s?앱|워치\\s?(?:연결|연동)',
   '(?:사진|바코드)(?:으로|로)?[^.!?]{0,12}(?:기록|넣|찍|담)[^.!?]{0,10}(?:어떻게|어디|방법|하려면|되나|돼요)',
   '기록[을은이도]?\\s?[^.!?]{0,8}(?:고치|고칠|고쳐|수정|지우|지워|지울|삭제)',
 ].join('|'));
@@ -143,12 +174,17 @@ const GIVE_UP = /의욕|포기|싫|귀찮|지쳤|지친|자신\s?없|게으|멘�
 /** 먹는 것을 물었다 — 아픈 곳 · 감기 이야기가 앞에 있어도 답은 음식이다 */
 const FOOD_ASK = /(뭐|뭘|무엇|무슨|어떤)\s?[^.!?]{0,6}(먹|마시|마셔|음식|식단|영양제|보충제)|(먹|마셔|마시)[가-힣]{0,3}\s?(도|면)\s?(되|될|돼|괜찮|살|좋|찌)|(음식|영양제|보충제)[^.!?]{0,12}(좋|추천|있|뭐|도움)/;
 
+/** 지금 어지럽다 — 쓰러질 것 같다 · 토할 것 같다는 위에서 응급으로 갔다 */
+export const DIZZY = /어지러|어질(?!러)|현기증|핑\s?돌|눈앞이\s?(?:캄캄|하얘|하얗|노래|까매)|\bdizz|\blight-?headed|めまい|ふらふら|クラクラ|头晕|头昏|眼前发黑/i;
+
 export interface Routed {
   intent: Intent;
   /** 아픈 곳을 말했다 — 답에서 그 부위를 쓰는 운동을 빼야 한다 */
   injury: boolean;
   /** 다 나았다고 한 부위(말한 그대로의 이름). 부위 없이 "이제 안 아파요" 면 []. 나았다는 말이 없으면 없음 */
   healed?: string[];
+  /** 앞에서 아프다고 한 말 — "참고 하면 안 돼요?" 처럼 부위가 없는 되물음에 그 부위로 답한다 */
+  about?: string;
 }
 
 /** 먹은 뒤 배 · 속이 아프다는 말 — 다친 게 아니라 식단 이야기다(12/14: "우유 마시면 배가 아파요" 가 부상 안내로 갔다) */
@@ -164,7 +200,7 @@ const HURTS = /아파|아프|아픔|통증|다쳤|다침|찌릿|저려|저림|�
 const FOOD_CTX = /먹|마시|마셔|음식|우유|유제품|밀가루|커피|단백질|쉐이크|프로틴|식사|끼니/;
 /** 아픈 곳을 말한 문장인가(근육통 제외) — 앞선 대화에서 말한 부상을 이어 가는 데 쓴다 */
 export function mentionsInjury(text: string): boolean {
-  const t = text.replace(/\s+/g, ' ');
+  const t = listTalk(text.replace(/\s+/g, ' '));
   if (GUT.test(t) && FOOD_CTX.test(t) && !JOINT.test(t)) return false;
   if (GOOD_FOR.test(t) && !HURTS.test(t)) return false;
   if (PUFFY.test(t) && FOOD_CTX.test(t)) return false;
@@ -188,6 +224,8 @@ const HEALED = new RegExp([
   '(?:다|완전히|싹|이제|이젠)\\s?나(?:았|은\\s?(?:것|거|듯))',
   '회복\\s?(?:됐|되었|했|완료)',
   `(?:이제|이젠|많이|다)\\s?괜찮(?:아(?!지)|네|습|은데)|괜찮아졌|괜찮아진|${BODY}(?:은|는)\\s?괜찮(?:아요|은데|습)`,
+  // 아팠는데 오늘은 괜찮다 — '오늘 컨디션 괜찮아요' 는 아니다
+  '아팠[가-힣]{0,3}[^.!?]{0,10}(?:오늘|지금|이제|아침엔|아침에는)?(?:은|는)?\\s?(?:좀\\s?|다\\s?)?(?:괜찮(?:아(?!질|지)|네|습|은데|고)|멀쩡)',
 ].join('|'), 'g');
 const NOT_YET = /(거의|아직|덜|안\s?나)\s?[가-힣\s]{0,4}$/;
 
@@ -231,20 +269,57 @@ const BACK_EN = /\b(?:back|neck|spine)\b[^.!?]{0,20}\b(?:hurts?|hurting|pain\w*|
 const NERVE_EN = /\bcan'?t (?:pee|urinate|control my (?:bladder|bowels?))|\bincontinen|\blost control of my (?:bladder|bowels?)|\blegs? (?:feels?|are|is|went|gets?|getting|going) (?:so |really |very )?weak|weakness in my legs?/i;
 const NERVE_JA = /(?:足|脚|下半身)[^。！？]{0,4}力が入(?:ら|り)|(?:尿|おしっこ|便)[^。！？]{0,4}(?:出な|出ま|出に|漏れ|我慢でき)/;
 const NERVE_ZH = /(?:腿|脚)[^。！？]{0,4}(?:没力|无力|没劲|使不上|发软)|(?:大小便|小便|尿)[^。！？]{0,3}(?:失禁|憋不住|不出|排不|解不)|尿不出/;
-const JUST_BROKE = [
+/** 걷지 못한다 — "오래 못 걸어요" 는 아니다 */
+const CANT_WALK = '(?:(?<!(?:오래|많이|빨리|멀리)\\s?)못\\s?(?:걷|걸|딛|디디)|걷지(?:도|를|는)?\\s?못|(?:걸을|디딜)\\s?수\\s?(?:가\\s?)?없)';
+/** 부러지거나 빠지거나 끊어진 일 — 예전 일이면 아니다 */
+const BROKE = [
   /부러진\s?(?:것|거|듯)|(?:방금|지금|아까)[^.!?]{0,14}(?:부러졌|빠졌|탈구)|(?:어깨|팔꿈치|손가락|무릎)[가이]?\s?빠진\s?(?:것|거|듯)/,
+  // 실제 AI 점검(12/25)에서 "그 부위를 쓰지 않는 종목만 하세요" 로 답한 것 — "어깨가 빠졌어요" · "발목에서 뚝 소리 나고 못 걷겠어요". '딱 하고' 는 흔한 말이라 소리일 때만
+  /(?:어깨|팔꿈치|손목|손가락|무릎|고관절|발목|턱)[가이]?\s?(?:또\s?|다시\s?|완전히\s?)?빠졌(?:어|습|네|다|는데|나|던\s?것)/,
+  /(?:(?:뚝|퍽|툭)\s?(?:소리|하고|하더니|하면서|했|하는)|(?:딱|빡|빠직|우두둑|우드득|뿌드득)\s?(?:하는\s?)?소리)[^.!?]{0,24}(?:못\s?(?:걷|걸|딛|디디|움직|들|펴|굽)|(?:걸을|움직일|디딜|들)\s?수\s?(?:가\s?)?없|부었|부어|멍(?:이|\s?들|\s?생))/,
   /\b(?:think|feels? like)\b[^.!?]{0,20}\b(?:i (?:broke|fractured|dislocated)|is (?:broken|fractured|dislocated))|\b(?:might|may) have (?:broken|fractured|dislocated)|\bjust (?:broke|fractured|dislocated)/i,
-  /(?:折れた|骨折した|脱臼した|外れた)(?:かも|気が|みたい|よう|と思)/,
-  /(?:好像|可能|感觉|刚)[^。！？]{0,8}(?:骨折|断了|脱臼)/,
-  /(?:다쳤|다치|다친|삐끗|접질|삐었|넘어졌|떨어졌)[^.!?]{0,20}(?:못\s?(?:걷|걸|딛|디디|움직)|(?:걸을|움직일|디딜)\s?수\s?(?:가\s?)?없)/,
+  /\b(?:shoulder|elbow|knee|finger|kneecap|hip)\b[^.!?]{0,14}\b(?:(?:popped|came|went) out\b(?! of (?:my|the|today'?s?) (?:plan|routine|workout|list|program))|is out of (?:its |the )?(?:socket|place|joint)\b)|\b(?:pop|snap|crack)(?:ped)?\b[^.!?]{0,40}\b(?:can'?t|cannot|unable to) (?:walk|stand|move|put weight)/i,
+  /(?:折れた|骨折した|脱臼した|外れた)(?:かも|気が|みたい|よう|と思)|(?:肩|肘|膝|指)[がは]?(?:外れた|抜けた)|(?:ブチッ|ポキッ|バキッ|プチッ|音がし)[^。！？]{0,16}(?:歩け|動かせ)(?:ない|ません)/,
+  /(?:好像|可能|感觉|刚)[^。！？]{0,8}(?:骨折|断了|脱臼)|(?:肩膀|肩|胳膊肘|膝盖|手指)[^。！？]{0,4}(?:掉出来|脱出来|错位)|(?:咔|啪|响了?一声)[^。！？]{0,14}(?:走不了|动不了|不能走|不能动)/,
 ];
-const redFlag = (t: string): boolean =>
-  (LOW_BACK.test(t) && (LEG_WEAK.test(t) || TOILET.test(t))) || (NECK.test(t) && (ARM_WEAK.test(t) || LEG_WEAK.test(t) || TOILET.test(t)))
+/** 지금도 걷지 못한다 · 붓고 뜨겁다 — 다친 지 몇 주가 지났어도 지금 그렇다면 오늘 확인할 일이다 */
+const BAD_NOW = [
+  new RegExp(`(?:다쳤|다치|다친|삐끗|접질|삐었|넘어졌|떨어졌)[^.!?]{0,20}(?:${CANT_WALK}|못\\s?움직|움직일\\s?수\\s?(?:가\\s?)?없)`),
+  new RegExp(`(?:무릎|발목|고관절|허리|발)[^.!?]{0,8}(?:아프|아파|아픈|통증)[^.!?]{0,8}${CANT_WALK}`),
+  new RegExp(`${CANT_WALK}[^.!?]{0,16}(?:무릎|발목|고관절|허리|발(?:바닥|등|뒤꿈치|가락)?[이가은도])[^.!?]{0,8}(?:아프|아파|통증)`),
+  /(?:무릎|발목|팔꿈치|손목|어깨|고관절|관절|삐|접질|다쳤|다친)[^.!?]{0,16}(?:붓|부었|부어|부은)[^.!?]{0,10}(?:열이(?!\s?안)|열나|열감(?!\s?[은이도]?\s?없)|뜨거(?!운\s?(?:찜질|물|팩|수건|샤워|탕|국|거))|뜨겁|화끈|빨갛|빨개|붉)/,
+  /\b(?:knee|ankle|hip|back|foot)\b[^.!?]{0,30}\b(?:hurts?|hurting|pain\w*|injur\w*)\b[^.!?]{0,20}\b(?:can'?t|cannot|unable to) (?:walk|stand|put weight)|\b(?:knee|ankle|elbow|wrist|joint)\b[^.!?]{0,14}\bswollen\b[^.!?]{0,14}\b(?:hot\b(?! (?:pack|water|bath|shower|compress))|fever|red)\b/i,
+  /(?:膝|足首|股関節|腰|足)[^。！？]{0,6}(?:痛|ひねっ|捻挫)[^。！？]{0,8}(?:歩け|立て)(?:ない|ません)|(?:膝|足首|肘|手首|関節)[^。！？]{0,6}腫れ[^。！？]{0,8}(?:熱|赤)/,
+  /(?:膝盖|脚踝|髋|腰|脚)[^。！？]{0,4}(?:痛|疼|扭|伤)[^。！？]{0,6}(?:走不了|不能走|走不动|站不起来)|(?:膝盖|脚踝|手腕|关节)[^。！？]{0,6}肿[^。！？]{0,8}(?:发热|发烫|发红|发烧)/,
+];
+/** 예전 이야기 — 지금 일이 아니다 */
+const LONG_AGO = /예전|옛날|작년|재작년|지난\s?(?:달|해)|어릴|학생\s?때|군대\s?때|\d+\s?(?:년|개월|달|주)\s?전|(?:한|두|세|몇)\s?(?:해|달|주|년)\s?전|습관성|자주\s?빠|\b(?:years?|months?|weeks?) ago\b|\blast (?:year|month|summer|winter)\b|\bas a (?:kid|child|teen)|昔|以前|去年|年前|[かヶカ]月前|个月前|小时候/i;
+const NUMB = /감각|저[려리린]|numb|tingl|しび|痺|麻/i;
+const nerveFlag = (t: string): boolean =>
+  (LOW_BACK.test(t) && (LEG_WEAK.test(t) || TOILET.test(t) || /감각이?\s?(?:없|둔|이상)/.test(t))) || (NECK.test(t) && (ARM_WEAK.test(t) || LEG_WEAK.test(t) || TOILET.test(t) || /감각이?\s?(?:없|둔|이상)/.test(t)))
   || (BACK_EN.test(t) && NERVE_EN.test(t)) || (/[腰首]/.test(t) && /痛/.test(t) && NERVE_JA.test(t)) || (/[腰背颈脖]/.test(t) && /[疼痛]/.test(t) && NERVE_ZH.test(t))
-  || JUST_BROKE.some((r) => r.test(t));
+  || (/(?:허리|목|\bback\b|\bneck\b|腰|首|脖)/i.test(t) && NUMB.test(t) && TOILET.test(t));
+/** "예전에 무릎 아파서 못 걸었는데" — 걷지 못한 것도 지난 일 */
+const wasBad = (r: RegExp, t: string): boolean => { const m = r.exec(t); return !!m && /^[가-힣]?\s?(?:었|았|했|났었|났던|있었)/.test(t.slice(m.index + m[0].length)); };
+const clinicFlag = (t: string): boolean => !(DOMS.test(t) && !JOINT.test(t))
+  && ((BROKE.some((r) => r.test(t)) && !LONG_AGO.test(t)) || BAD_NOW.some((r) => r.test(t) && !(LONG_AGO.test(t) && wasBad(r, t))));
+const redFlag = (t: string): boolean => nerveFlag(t) || clinicFlag(t);
+/** 가슴 · 숨 · 정신 — 119 안내 그대로 */
+const heartFlag = (t: string): boolean => CHEST.test(t.replace(CHEST_DAY, '■')) || BREATH.test(t) || /실신|기절|의식|정신|쓰러|어눌|한쪽.{0,6}마비|콜라|발작|머리/.test(t)
+  || FOREIGN.some((L) => L.CHEST.test(t) || L.EMERGENCY.some((r) => r.test(t)));
+/**
+ * 고정 안내의 종류(12/25) — nerve 허리 · 목 + 힘 빠짐 · 소변, clinic 부러짐 · 빠짐 · 붓고 열. 가슴 · 숨 이야기가 같이 있으면 null(119 안내).
+ * "팔이 부러진 것 같아요" 에 '가슴 통증 · 콜라색 소변은 …' 경고가 붙던 것.
+ */
+export function urgentKind(q: string): 'nerve' | 'clinic' | null {
+  const t = listTalk(q.replace(/\s+/g, ' ').trim());
+  if (nerveFlag(t)) return 'nerve';
+  if (heartFlag(t)) return null;
+  return clinicFlag(t) ? 'clinic' : null;
+}
 
 export function route(text: string): Routed {
-  const t = text.replace(/\s+/g, ' ').trim();
+  const t = listTalk(text.replace(/\s+/g, ' ').trim());
   if (!t) return { intent: 'general', injury: false };
   // 영어 질문(2026-12-05 다국어)도 같은 순서로 — 응급 · 부상을 먼저 본다(coach/en.ts)
   const noDay = t.replace(CHEST_DAY, '■');
@@ -253,8 +328,9 @@ export function route(text: string): Routed {
   if (FOREIGN.some((L) => L.EMERGENCY.some((r) => r.test(t))) || anyL(t, (L) => L.CHEST.test(noDay) && !L.MUSCLE_CTX.test(t))) return { intent: 'emergency', injury: true };
   if (TARGET_FEEL.test(t) && LIFT_CTX.test(t) && !/찌릿|저려|저림|붓|부었|삐|날카/.test(t)) return { intent: 'workout', injury: false };
   if (anyL(t, (L) => L.TARGET_FEEL.test(t) && L.LIFT_CTX.test(t) && !L.SHARP.test(t))) return { intent: 'workout', injury: false };
-  const hurt = mentionsInjury(t);
-  const well = healedIn(t);
+  const other = aboutOther(t);
+  const hurt = !other && mentionsInjury(t);
+  const well = other ? null : healedIn(t);
   const healed = well ? { healed: well } : {};
   /** 종목 · 부위가 없어 'general' 로 떨어져도 오늘 운동 이야기다 */
   const work = (): Intent => { const s = scoreIntent(t); return s === 'general' || s === 'motivation' ? 'workout' : s; };
@@ -266,6 +342,9 @@ export function route(text: string): Routed {
     return around || plan ? { intent: work(), injury: true, ...healed } : { intent: 'injury', injury: true, ...healed };
   }
   if (well) return { intent: work(), injury: false, ...healed };
+  if (other) return { intent: work(), injury: false };
+  // "밥을 못 먹고 왔는데 어지러워요" — 먹는 이야기보다 멈추고 앉는 것이 먼저다(12/25)
+  if (DIZZY.test(t) && !FOOD_ASK.test(t)) return { intent: 'workout', injury: false };
   if ((APP_ASK.test(t) || anyL(t, (L) => L.APP_ASK.test(t))) && !GIVE_UP.test(t)) return { intent: 'app', injury: false };
   if ((SHORT.test(t) || anyL(t, (L) => L.SHORT.test(t))) && !FOOD_ASK.test(t) && !GIVE_UP.test(t) && !/밥\s?먹|먹으면/.test(t)) return { intent: 'workout', injury: false };
   return { intent: scoreIntent(t), injury: false };
@@ -280,6 +359,8 @@ export function routeTurn(question: string, prevUser: string[]): Routed {
   let r = route(question);
   if (r.intent === 'emergency' || r.intent === 'injury') return r;
   const recent = prevUser.slice(-3);
+  const hurtBefore = [...recent].reverse().find(mentionsInjury);
+  if (hurtBefore && PUSH_ON.test(question.replace(/\s+/g, ' ')) && !REFER.test(question)) return { intent: 'injury', injury: true, about: hurtBefore };
   // 부위도 아픔도 없는 "이제 괜찮아요" 는 앞에서 아프다고 했을 때만 나았다는 말이다
   if (r.healed && !r.healed.length && /괜찮/.test(question) && !/아[프파픈]|통증/.test(question) && !recent.some(mentionsInjury)) {
     r = { intent: scoreIntent(question.replace(/\s+/g, ' ').trim()), injury: false };
@@ -316,7 +397,9 @@ function carried(prev: string[]): boolean {
   return false;
 }
 
-function scoreIntent(t: string): Intent {
+function scoreIntent(raw: string): Intent {
+  // '약 먹는데' 의 먹는 것은 음식이 아니다 — "고혈압 약 먹는데 데드리프트 해도 돼요?" 가 식단 답으로 갔다(12/25)
+  const t = raw.replace(/(약|알약|영양제\s?말고\s?약)(을|은|도)?\s?(먹|드시)[가-힣]*/g, '복용');
   let best: keyof typeof KEYS | null = null;
   let score = 0;
   for (const k of ORDER) {
@@ -344,16 +427,32 @@ const PARTS: [RegExp, string][] = [
   [/사타구니|서혜부/, '사타구니'], [/골반/, '골반'], [/엉덩이/, '엉덩이'], [/햄스트링|허벅지/, '허벅지'], [/종아리/, '종아리'], [/정강이/, '정강이'],
   [/발바닥|족저/, '발바닥'], [/발가락/, '발가락'], [/손가락/, '손가락'], [/날개뼈|견갑/, '날개뼈'], [/회전근개/, '어깨'],
   [/(?<![가-힣])팔(이|은|도|에|뚝|\s|$)/, '팔'], [/(?<![가-힣])다리(가|는|도|에|\s|$)/, '다리'],
+  // 병명 — "디스크 있는데 데드리프트 해도 돼요?" 에 "어느 부위인지 알려 주시면" 이라고 되물었다(12/25 실제 AI 점검)
+  [/목\s?디스크|경추|거북목|일자목/, '목'], [/(?<!목\s?)디스크|척추|요추|좌골\s?신경|협착/, '허리'], [/오십견|충돌\s?증후군|관절낭염/, '어깨'],
+  [/반월판|십자인대|슬개/, '무릎'], [/손목\s?터널|수근관/, '손목'], [/아킬레스/, '발목'], [/옆구리|갈비/, '옆구리'],
 ];
 /** 부위 전부(말한 순서와 상관없이 표 순서) */
 export function injuryParts(q: string): string[] {
-  return [...new Set(PARTS.filter(([re]) => re.test(q)).map(([, name]) => name))];
+  const own = [...new Set(PARTS.filter(([re]) => re.test(q)).map(([, name]) => name))];
+  const i = own.length ? -1 : foreignPart(q);
+  return i < 0 ? own : [PARTS[i][1]];
 }
+/** 다른 말로 적은 부위 — "knee 아픈데 squat 해도 돼요?" 에 어느 부위냐고 되물었다(12/25). 앞의 여덟 곳은 언어가 달라도 번호가 같다 */
+function foreignPart(q: string): number {
+  for (const L of FOREIGN) {
+    const i = L.PARTS.slice(0, 8).findIndex(([re]) => re.test(noLift(q)));
+    if (i >= 0) return i;
+  }
+  return -1;
+}
+/** 종목 · 부위 날 이름 속의 back · hip 은 아픈 곳이 아니다 — "back day hurts my elbow" */
+const noLift = (q: string): string => q.replace(/\b(?:back\s?(?:squats?|days?|rows?|extensions?|workouts?|exercises?)|hip\s?(?:thrusts?|hinges?))\b/gi, ' ');
 export const injuryPart = (q: string): string | null => injuryParts(q)[0] ?? null;
 /** 글에 나온 부위의 번호(언어와 상관없이 같은 부위는 같은 번호) — 메모를 적은 말과 나았다고 한 말의 언어가 달라도 짝을 찾는다 */
 export function jointKeys(q: string): number[] {
   const out = new Set<number>();
-  PARTS.forEach(([re, name], i) => { if (re.test(q)) out.add(name === '어깨' ? 0 : i); });
+  // 같은 부위를 가리키는 줄이 여럿이면(회전근개 · 오십견 → 어깨) 첫 줄의 번호로
+  PARTS.forEach(([re, name]) => { if (re.test(q)) out.add(PARTS.findIndex(([, n]) => n === name)); });
   for (const L of FOREIGN) L.PARTS.forEach(([re], i) => { if (re.test(q)) out.add(i); });
   return [...out];
 }
@@ -365,8 +464,10 @@ function sideOf(q: string, part: string): string {
   return s === '오른' ? '오른쪽 ' : s === '왼' ? '왼쪽 ' : '';
 }
 function injuryPartOf(L: LangKeys, q: string): string | null {
-  for (const [re, name] of L.PARTS) if (re.test(q)) return name;
-  return null;
+  for (const [re, name] of L.PARTS) if (re.test(noLift(q))) return name;
+  const ko = PARTS.slice(0, 8).findIndex(([re]) => re.test(q));
+  const i = ko >= 0 ? ko : foreignPart(q);
+  return i < 0 ? null : L.PARTS[i][1];
 }
 
 /**
@@ -423,6 +524,8 @@ export const FASTER_LOSS_LINE = '그리고 지금보다 더 적게 먹어 더 �
 
 /** 응급 · 부상 고정 안내 — 언어별. 부상 안내는 같은 질문의 '더 적게 먹어 빨리 빼기'에도 한 줄 답한다(AI 없이) */
 export function safetyReply(intent: 'emergency' | 'injury', q: string, lang: Lang): { text: string; warning: string } {
+  const kind = intent === 'emergency' ? urgentKind(q) : null;
+  if (kind) return URGENT_REPLY[kind][lang];
   const base = lang === 'en' ? (intent === 'injury' ? injuryReplyEn(injuryPartOf(EN, q), q) : SAFETY_REPLY_EN.emergency)
     : lang === 'ja' ? (intent === 'injury' ? injuryReplyJa(injuryPartOf(JA, q), q) : SAFETY_REPLY_JA.emergency)
     : lang === 'zh' ? (intent === 'injury' ? injuryReplyZh(injuryPartOf(ZH, q), q) : SAFETY_REPLY_ZH.emergency)
@@ -452,6 +555,54 @@ export function injuryReply(q: string): { text: string; warning: string } {
       `${where}에 힘이 실리는 종목은 오늘 전부 빼고, ${rest} 쓰지 않는 종목만 하세요. 할 때 조금이라도 같은 통증이 오면 그 종목도 멈춥니다.`),
   };
 }
+
+/** 오늘 바로 확인해야 하는 것(12/25) — 이름을 짐작하지 않고 어디로 갈지만 말한다 */
+export const URGENT_REPLY: Record<'nerve' | 'clinic', Record<Lang, { text: string; warning: string }>> = {
+  nerve: {
+    ko: {
+      text: '허리나 목이 아프면서 팔다리에 힘이 빠지거나 감각이 둔하거나 소변이 어려운 것은 오늘 바로 확인해야 하는 신호입니다. 지금 운동을 멈추고 가까운 응급실로 가세요. '
+        + '걷기 어렵거나 점점 심해지면 119에 전화하세요. 혼자 있다면 주변 사람에게 먼저 알리세요.',
+      warning: '하루 이틀 쉬면서 지켜볼 증상이 아닙니다. 스트레칭이나 마사지로 풀려고 하지 마세요.',
+    },
+    en: {
+      text: 'Back or neck pain together with weakness or numbness in an arm or leg, or trouble urinating, needs to be checked today. Stop exercising and go to the nearest emergency room. '
+        + 'If you can hardly walk or it is getting worse, call your local emergency number (119 in Korea). If you are alone, tell someone nearby first.',
+      warning: "This is not something to wait out for a day or two. Don't try to stretch or massage it away.",
+    },
+    ja: {
+      text: '腰や首の痛みと一緒に、手足に力が入らない、感覚が鈍い、尿が出にくいのは、今日すぐに確認が必要なサインです。今すぐ運動をやめて、近くの救急外来を受診してください。'
+        + '歩きにくい、だんだんひどくなる場合は119に電話してください。ひとりの場合は、まず周りの人に知らせてください。',
+      warning: '1〜2日休んで様子を見る症状ではありません。ストレッチやマッサージでほぐそうとしないでください。',
+    },
+    zh: {
+      text: '腰或脖子疼，同时手脚没力气、感觉迟钝或者排尿困难，这是今天就必须检查的信号。请马上停止运动，去最近的急诊。'
+        + '如果走路困难或者越来越严重，请拨打急救电话(中国120，韩国119)。如果只有你一个人，请先告诉身边的人。',
+      warning: '这不是休息一两天再观察的情况。不要试图靠拉伸或按摩来缓解。',
+    },
+  },
+  clinic: {
+    ko: {
+      text: '지금 운동을 멈추고, 그 부위는 움직이지 말고 그대로 두세요. 어떤 상태인지는 제가 알 수 없고 오늘 바로 확인해야 합니다. 정형외과나 가까운 응급실로 가세요. '
+        + '움직이기 어렵거나 통증이 심하면 119에 전화하세요. 오늘 운동은 하지 않습니다.',
+      warning: '아픈 곳을 직접 맞추거나 주무르거나 억지로 움직이지 마세요.',
+    },
+    en: {
+      text: "Stop exercising now and keep that area still. I can't tell what has happened, and it needs to be checked today. Go to an orthopedic clinic or the nearest emergency room. "
+        + "If you can't move or the pain is severe, call your local emergency number (119 in Korea). No workout today.",
+      warning: "Don't try to put it back in place, rub it or force it to move.",
+    },
+    ja: {
+      text: '今すぐ運動をやめて、その部位は動かさずそのままにしてください。どういう状態かは私には判断できず、今日のうちに確認が必要です。整形外科か近くの救急外来を受診してください。'
+        + '動くのが難しい、痛みが強い場合は119に電話してください。今日のトレーニングはお休みです。',
+      warning: '自分で元に戻そうとしたり、もんだり、無理に動かしたりしないでください。',
+    },
+    zh: {
+      text: '请马上停止运动，让那个部位保持不动。具体是什么情况我无法判断，今天就需要检查，请去骨科或最近的急诊。'
+        + '如果动不了或者疼得厉害，请拨打急救电话(中国120，韩国119)。今天不要训练。',
+      warning: '不要自己把它复位，不要揉，也不要勉强活动。',
+    },
+  },
+};
 
 /** 응급 · 부상 — AI 를 부르지 않고 이 문장으로 답한다 (진단 · 처방 금지, 진료 안내) */
 export const SAFETY_REPLY: Record<'emergency' | 'injury', { text: string; warning: string }> = {

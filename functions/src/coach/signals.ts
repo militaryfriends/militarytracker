@@ -306,7 +306,8 @@ export function computeSignals(i: SignalInput): SignalResult {
   const kitT = kitLine(i.kit);
   if (kitT) status.push({ g: 'kit', t: kitT });
   const fp = (i.focusParts ?? []).map((k) => FOCUS_KO[k]).filter(Boolean);
-  if (fp.length) status.push({ g: 'kit', t: `신경 쓰이는 부위(회원이 고름): ${fp.join(' · ')}` });
+  // '신경 쓰이는 부위' 라고만 주면 아픈 곳으로 읽고 그 부위 종목을 빼라고 했다(12/25 실제 AI 점검: "어깨가 신경 쓰이시니 숄더프레스는 빼고") — 온보딩에서 보조 종목을 더 받으려고 고른 곳이다
+  if (fp.length) status.push({ g: 'kit', t: `더 키우고 싶어 고른 부위(보조 종목을 더 넣어 둠): ${fp.join(' · ')} — 아픈 곳이 아니다` });
 
   // 체크인까지 — 끝 문장(say)에서 "N일 뒤 체크인 때 다시 계산" 을 말하려고 먼저 구한다.
   // 앱 홈 카드와 같은 계산(coach/checkin.ts, 12/21) — 예전엔 '마지막 체크인 뒤 24시간 × 28번'으로 세어 홈은 "체크인할 때예요"인데 코치는 "2일 남음"이라고 했다
