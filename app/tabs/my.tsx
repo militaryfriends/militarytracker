@@ -417,7 +417,7 @@ const s = themed(() => StyleSheet.create({
     borderWidth: 1, borderColor: colors.line,
   },
   menuTitle: { fontSize: 14, fontWeight: '700', color: colors.ink },
-  menuSub: { fontSize: 10.5, color: colors.muted, marginTop: 4 },
+  menuSub: { fontSize: 11, color: colors.muted, marginTop: 4 },
   summary: {
     flex: 1, backgroundColor: colors.panel2, borderRadius: 14, padding: 14,
     borderWidth: 1, borderColor: colors.line2,
@@ -498,5 +498,5 @@ const s = themed(() => StyleSheet.create({
   gapTop: { marginTop: 18 },
 
 
-  notice: { fontSize: 10.5, color: colors.muted, lineHeight: 16, textAlign: 'center', marginTop: 18, marginBottom: 16 },
+  notice: { fontSize: 11, color: colors.muted, lineHeight: 16, textAlign: 'center', marginTop: 18, marginBottom: 16 },
 }));

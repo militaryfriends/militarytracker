@@ -153,6 +153,6 @@ const s = themed(() => StyleSheet.create({
   tagTxt: { fontSize: 10, color: colors.muted, fontWeight: '600' },
   exSets: { alignItems: 'center', minWidth: 44 },
   exSetsNum: { fontSize: 19, fontWeight: '800', color: colors.ink, lineHeight: 23 },
-  exSetsSub: { fontSize: 10, color: colors.muted, letterSpacing: 0.5 },
-  exRep: { fontSize: 10.5, color: colors.mid, marginTop: 2 },
+  exSetsSub: { fontSize: 11, color: colors.muted },
+  exRep: { fontSize: 11, color: colors.mid, marginTop: 2 },
 }));

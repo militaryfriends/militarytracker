@@ -1604,7 +1604,7 @@ const s = themed(() => StyleSheet.create({
   setRow: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 16, paddingVertical: 2 },
   setRowNow: { backgroundColor: colors.panel2 },
   colHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2 },
-  colTxt: { fontSize: 10.5, fontWeight: '700', color: colors.muted, textAlign: 'center' },
+  colTxt: { fontSize: 11, fontWeight: '700', color: colors.muted, textAlign: 'center' },
   colNum: { width: 18, textAlign: 'right' },
   colFlex: { flex: 1 },
   colCk: { width: 56 },
@@ -1709,7 +1709,7 @@ const p = themed(() => StyleSheet.create({
   },
   thumb: { width: 48, height: 48 },
   name: { fontSize: 14, fontWeight: '600', color: colors.ink },
-  meta: { fontSize: 10.5, color: colors.muted, marginTop: 2 },
+  meta: { fontSize: 11, color: colors.muted, marginTop: 2 },
   hurt: { fontSize: 11.5, color: colors.mid, marginTop: 3 },
   pick: { fontSize: 12, color: colors.mid, fontWeight: '700' },
 }));

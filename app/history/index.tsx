@@ -239,7 +239,7 @@ const s = themed(() => StyleSheet.create({
   dayName: { fontSize: 15, fontWeight: '700', color: colors.ink, marginTop: 3 },
   cardStats: { alignItems: 'flex-end' },
   statMain: { fontSize: 14, fontWeight: '700', color: colors.ink },
-  statSub: { fontSize: 10.5, color: colors.muted, marginTop: 3 },
+  statSub: { fontSize: 11, color: colors.muted, marginTop: 3 },
   chev: { fontSize: 20, color: colors.muted, marginLeft: 2 },
   chevOpen: { color: colors.ink },
 
@@ -247,6 +247,6 @@ const s = themed(() => StyleSheet.create({
   noDetail: { fontSize: 12, color: colors.muted },
   exRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   exName: { fontSize: 13.5, fontWeight: '600', color: colors.ink },
-  exPart: { fontSize: 10.5, color: colors.muted, marginTop: 2 },
+  exPart: { fontSize: 11, color: colors.muted, marginTop: 2 },
   exSets: { fontSize: 11, color: colors.mid, textAlign: 'right', maxWidth: 140 },
 }));

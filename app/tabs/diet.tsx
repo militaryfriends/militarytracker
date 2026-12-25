@@ -368,5 +368,5 @@ const s = themed(() => StyleSheet.create({
   dietNote: { fontSize: 12, color: colors.mid, textAlign: 'center', marginTop: 8, lineHeight: 18 },
   linkSub: { fontSize: 11, color: colors.muted, marginTop: 3 },
 
-  notice: { fontSize: 10.5, color: colors.muted, lineHeight: 16, textAlign: 'center', marginTop: 14 },
+  notice: { fontSize: 11, color: colors.muted, lineHeight: 16, textAlign: 'center', marginTop: 14 },
 }));

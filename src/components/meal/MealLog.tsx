@@ -359,7 +359,7 @@ const s = themed(() => StyleSheet.create({
   recKcal: { fontSize: 13, fontWeight: '700', color: colors.ink },
   none: { fontSize: 12, color: colors.muted, paddingBottom: 4 },
   planned: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
-  plannedK: { fontSize: 10.5, fontWeight: '800', color: colors.muted },
+  plannedK: { fontSize: 11, fontWeight: '800', color: colors.muted },
   plannedM: { fontSize: 13, color: colors.mid, lineHeight: 18, marginTop: 1 },
   plannedBtn: { borderWidth: 1, borderColor: colors.ink, borderRadius: 16, paddingHorizontal: 11, minHeight: 32, justifyContent: 'center' },
   plannedBtnTxt: { fontSize: 12, fontWeight: '800', color: colors.ink },

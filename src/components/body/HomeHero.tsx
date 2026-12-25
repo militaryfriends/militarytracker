@@ -197,7 +197,7 @@ const s = themed(() => StyleSheet.create({
   },
   rowKL: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 5 },
   rowK: { fontSize: 12, fontWeight: '600', color: colors.muted },
-  rowEst: { fontSize: 10.5, color: colors.muted },
+  rowEst: { fontSize: 11, color: colors.muted },
   rowV: { flexDirection: 'row', alignItems: 'baseline', gap: 3 },
   rowNum: { fontFamily: FONT.num, fontSize: 24, color: colors.ink, fontVariant: ['tabular-nums'] },
   rowUnit: { fontSize: 12, color: colors.mid },
