@@ -24,9 +24,10 @@ import { isProSub, normalizeSub } from '../utils/subscription';
 import { PRODUCTS, YEARLY_PRODUCTS, SubProduct, isMaxProduct } from '../config/entitlements';
 import { auth } from './firebase';
 import {
-  storeIapReady, loadPackages, buyPackage, restoreStore, buyWaitlistOffer, buyWaitlistProduct, syncStorePurchases, StorePackage,
+  storeIapReady, loadPackages, buyPackage, restoreStore, buyWaitlistOffer, buyWaitlistProduct, waitlistTrialLeft, syncStorePurchases, StorePackage,
 } from './storeIap';
 import { OFFER_TAG, WAITLIST_IOS, offerOf } from '../utils/waitlistOffer';
+import { setOfferUsed } from './offerUsed';
 import { storeErrorCode } from '../utils/storeError';
 import { opened, storeAsk, waitMark, type Want } from '../utils/storeWait';
 import { t } from '../i18n';
@@ -301,7 +302,19 @@ export async function startWaitlistOffer(sub: Subscription): Promise<WaitlistSta
   if (r === 'done') return { kind: 'done', sub: await settle(uid, 'pro') };
   await undo();
   if (r === 'missing') throw new BillingUnavailable(WAITLIST_NOT_READY);
+  if (r === 'used') setOfferUsed(uid, true);
   return { kind: r };
+}
+
+/**
+ * 아이폰 — 이 App Store 계정이 무료를 아직 받을 수 있는지 스토어에 묻고 적어 둔다(offerUsed.ts). 결제창은 열지 않는다.
+ * 눌러 본 뒤에야 "무료로 시작할 수 없어요"를 듣지 않게, 구독 화면이 "오늘은 0원"이라고 말하는 동안 확인한다. 모르면 그대로 둔다.
+ */
+export async function checkOfferUsed(sub: Subscription): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid || Platform.OS !== 'ios' || !canPurchase() || sub.waitlist !== 'eligible') return;
+  const left = await waitlistTrialLeft(uid, WAITLIST_IOS[offerOf(sub.waitlistDays)]).catch(() => null);
+  if (left !== null && auth.currentUser?.uid === uid) setOfferUsed(uid, !left);
 }
 
 let lastWaitSync = 0;

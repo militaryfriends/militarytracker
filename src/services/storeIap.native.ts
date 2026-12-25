@@ -164,6 +164,15 @@ export async function buyWaitlistProduct(uid: string, productId: string): Promis
   }
 }
 
+/** iOS — 이 App Store 계정이 전용 상품의 무료 기간을 아직 받을 수 있나. 결제창은 열지 않는다. 모르면 null(막지 않는다) */
+export async function waitlistTrialLeft(uid: string, productId: string): Promise<boolean | null> {
+  if (Platform.OS !== 'ios') return null;
+  const p = await ensure(uid);
+  const S = p.INTRO_ELIGIBILITY_STATUS;
+  const st = (await p.checkTrialOrIntroductoryPriceEligibility([productId]))?.[productId]?.status;
+  return st === S.INTRO_ELIGIBILITY_STATUS_ELIGIBLE ? true : st === S.INTRO_ELIGIBILITY_STATUS_INELIGIBLE ? false : null;
+}
+
 /** 결제는 끝났는데 앱이 꺼져 서버에 못 적었을 때 — RevenueCat 에 다시 올린다 */
 export async function syncStorePurchases(uid: string): Promise<void> {
   const p = await ensure(uid);

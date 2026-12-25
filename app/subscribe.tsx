@@ -15,13 +15,14 @@ import { INVITE_CODE_IN_APP, PRODUCTS, YEARLY_PRODUCTS, TRIAL_DAYS, listPriceOf,
 import { COFFEE_KRW, yearlyMath } from '../src/utils/pricing';
 import {
   purchase, restore, startTrial, redeemPromo, canPurchase, getOfferings, manageSubscriptionUrl, openManageSubscription,
-  startWaitlistOffer,
+  startWaitlistOffer, checkOfferUsed,
   BillingUnavailable, PromoError, EmailUnverified, STORE_BILLING_READY, refreshSub,
 } from '../src/services/billingService';
 import { refreshIdToken, resendVerification } from '../src/services/authService';
 import { auth } from '../src/services/firebase';
 import { SUB_STATUS_LABEL, fromOtherStore, isProSub, subPhase } from '../src/utils/subscription';
 import { OFFER_LABEL, byInviteCode, codeNeedsCard, listedProductId, waitlistOffer } from '../src/utils/waitlistOffer';
+import { useFreeOffer } from '../src/services/offerUsed';
 import type { Subscription } from '../src/types';
 import { useAppStore } from '../src/stores/appStore';
 import { projectNow } from '../src/components/body/progress';
@@ -246,7 +247,6 @@ export default function SubscribeScreen() {
   // 연간 환산 — 원화일 때만(다른 통화면 숫자를 나눠 보이지 않는다)
   const ym = pickedProduct.yearly && pickedProduct.currency === 'KRW' && pickedProduct.amount
     ? yearlyMath(pickedProduct.amount, productOf(monthlyList, tierOn).amount ?? 0) : null;
-  const per = pickedProduct.yearly ? '연' : '월';
   const bestSave = (() => {
     const pcts = (['premium', 'max'] as const).map((tr) => {
       const y = productOf(listOf(true), tr);
@@ -255,8 +255,8 @@ export default function SubscribeScreen() {
     });
     return Math.max(...pcts);
   })();
-  // 올리기는 체험이 없다(이미 구독 중)
-  const storeTrial = upgrade ? undefined : pickedProduct?.trial;
+  // 올리기는 체험이 없다(이미 구독 중). 맥스도 없다(12/25 대표) — 콘솔에 옛 체험이 남아 있어도 맥스에 '무료'라고 쓰지 않는다
+  const storeTrial = upgrade || isMaxProduct(pickedProduct.id) ? undefined : pickedProduct.trial;
   // 무료 체험은 프리미엄에만 단다(12/25 대표) — 맥스를 고른 사람에게 그렇게 말하고, 누르면 체험이 있는 프리미엄을 고른다.
   // 스토어가 이 사람에게 체험을 줄 때만 뜬다(이미 쓴 계정이면 값이 없다)
   const trialPremium = upgrade ? undefined : premiumTrialOf(products, pickedProduct);
@@ -265,9 +265,10 @@ export default function SubscribeScreen() {
   const manageUrl = manageSubscriptionUrl(sub.source, sub.productId);
   // 사전 신청(대기자) 무료 자격 — 스토어 결제창에서 결제 수단을 등록해야 무료 기간이 시작된다(2026-11-28)
   const offer = pro ? null : waitlistOffer(sub);
-  // 아이폰 — 무료 체험을 이미 쓴 App Store 계정은 이 혜택으로 시작할 수 없다. 일반 구독은 할 수 있게 연다(12/25 — 버튼이 하나도 없었다)
-  const [offerUsed, setOfferUsed] = useState(false);
-  const wl = offerUsed ? null : offer;
+  // 아이폰 — 무료 체험을 이미 쓴 App Store 계정은 이 혜택으로 시작할 수 없다. 일반 구독은 할 수 있게 연다(12/25 — 버튼이 하나도 없었다).
+  // 그런지는 화면을 열 때 스토어에 조용히 묻는다 — "오늘은 0원"을 누른 뒤에 안 된다고 하지 않게
+  const wl = useFreeOffer(sub, pro);
+  useEffect(() => { if (offer && storeReady) void checkOfferUsed(sub); }, [offer, storeReady]);
   const wlLabel = wl ? OFFER_LABEL[wl] : '';
   // 연간 · 월간은 고를 것이 있는 사람에게만 — 이미 쓰는 사람 · 무료 자격에는 자기 주기의 값만 보이고, 쓰는(받을) 칸이 밝다(12/25)
   const choosing = !wl && (!pro || upgrade);
@@ -333,7 +334,7 @@ export default function SubscribeScreen() {
     if (w) {
       showAlert(
         byInviteCode(next) ? '초대 코드가 확인됐어요' : '대기자 명단 확인',
-        t('{OFFER_LABEL} 무료 혜택이 확인됐어요. iOS·Android 앱의 구독 화면에서 결제 수단을 등록하면 시작되고, 무료 기간에 해지하면 결제되지 않아요.', { OFFER_LABEL: OFFER_LABEL[w] }),
+        t('{OFFER_LABEL} 무료 혜택이 확인됐어요. iOS·Android 앱의 구독 화면에서 결제 수단을 등록하면 시작되고, 무료가 끝나기 하루 전까지 취소하시면 결제되지 않아요.', { OFFER_LABEL: OFFER_LABEL[w] }),
       );
       return;
     }
@@ -372,10 +373,9 @@ export default function SubscribeScreen() {
       if (!alive.current) return;
       const w = waitlistOffer(target);
       // 무료라는 말은 스토어가 무료 기간으로 적었을 때만 — 바로 결제됐는데 무료라고 하지 않게
-      if (r.kind === 'done') applied(r.sub, r.sub.status === 'trial' ? t('맥스 {wlLabel} 무료가 시작됐어요. 오늘 결제된 돈은 없어요. 쓰다가 불편하시면 설정 › 구독에서 [취소하기] 버튼을 바로 누르시면 돼요.', { wlLabel: w ? OFFER_LABEL[w] : wlLabel }) : '구독이 시작되었습니다.');
+      if (r.kind === 'done') applied(r.sub, r.sub.status === 'trial' ? t('맥스 {wlLabel} 무료가 시작됐어요. 오늘 결제된 돈은 없어요. 쓰다가 불편하시면 설정 › 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { wlLabel: w ? OFFER_LABEL[w] : wlLabel }) : '구독이 시작되었습니다.');
       else if (r.kind === 'restored') applied(r.sub, '이미 구독 중인 스토어 계정이라 그 구독을 이 계정으로 불러왔어요.');
       else if (r.kind === 'used') {
-        setOfferUsed(true);
         showAlert('안내', "이 App Store 계정은 무료 체험을 이미 쓴 적이 있어 무료로 시작할 수 없습니다. 오늘 탭 오른쪽 위 '의견'으로 알려 주세요.");
       }
     } catch (e) {
@@ -449,7 +449,7 @@ export default function SubscribeScreen() {
                 <PressableScale style={s.cancelBtn} onPress={() => openManageSubscription(manageUrl)} accessibilityRole="button">
                   <Text style={s.cancelTxt}>취소하기</Text>
                 </PressableScale>
-                <Text style={s.cancelSub}>누르시면 스토어의 구독 화면이 열려요. 취소하셔도 남은 무료 기간은 그대로 쓰실 수 있어요.</Text>
+                {phase === 'checking' ? null : <Text style={s.cancelSub}>누르시면 스토어의 구독 화면이 열려요. 취소하셔도 남은 무료 기간은 그대로 쓰실 수 있어요.</Text>}
               </>
             ) : manageUrl ? (
               <PressableScale onPress={() => openManageSubscription(manageUrl)} hitSlop={8} accessibilityRole="link">
@@ -479,6 +479,13 @@ export default function SubscribeScreen() {
                 </Text>
               </>
             ) : null}
+          </View>
+        ) : null}
+
+        {/* 자격은 있는데 이 App Store 계정으로는 못 쓰는 사람 — 상자가 말없이 사라지지 않게 까닭을 적고, 아래에 일반 구독을 연다 */}
+        {offer && !wl ? (
+          <View style={s.wlBox}>
+            <Text style={[s.wlTxt, { marginTop: 0 }]}>이 App Store 계정은 무료 체험을 이미 쓴 적이 있어 무료로 시작할 수 없습니다. 오늘 탭 오른쪽 위 '의견'으로 알려 주세요.</Text>
           </View>
         ) : null}
 
@@ -542,17 +549,21 @@ export default function SubscribeScreen() {
                 구글 developer.android.com/google/play/billing/subscriptions 'ending access to the free trial' */}
             {upgrade && inTrial ? (
               <Text style={s.trialEnds}>맥스에는 무료 체험이 없어요. 올리면 남은 무료 기간은 끝나고 결제가 시작돼요.</Text>
+            ) : upgrade && sub.status === 'canceled' ? (
+              // 위 상자가 "더 결제되지 않아요"라고 한 사람 — 올리면 그 말이 더는 맞지 않는다(12/25 검수)
+              <Text style={s.trialEnds}>올리면 취소가 풀리고 맥스 결제가 시작돼요.</Text>
             ) : null}
             <PrimaryBtn
               label={upgrade
-                ? t('맥스로 올리기 · {per} {price}', { per, price: pickedProduct.price })
+                // 월 · 연만 낱말로 끼우면 사전이 월요일(Mon · 一)로 옮긴다 — 문장째로 둔다(12/25 검수)
+                ? t(pickedProduct.yearly ? '맥스로 올리기 · 연 {price}' : '맥스로 올리기 · 월 {price}', { price: pickedProduct.price })
                 : storeTrial ? t('{name} {storeTrial} 무료로 시작하기', { name: pickedName, storeTrial })
-                : t('{name} {per} {price}으로 시작하기', { name: pickedName, per, price: pickedProduct.price })}
+                : t(pickedProduct.yearly ? '{name} 연 {price}으로 시작하기' : '{name} 월 {price}으로 시작하기', { name: pickedName, price: pickedProduct.price })}
               loading={busy === 'buy'}
               disabled={!!busy || !canPurchase() || !!pickedProduct.unavailable || (upgrade && !isMaxProduct(pickedProduct.id))}
               onPress={() => run('buy',
                 () => purchase(picked, upgrade ? { upgradeFrom: sub.source === 'android' || sub.source === 'ios' ? sub.productId : null } : undefined),
-                (next) => (upgrade ? '맥스로 바뀌었습니다.' : storeTrial && next.status === 'trial' ? t('{storeTrial} 무료 체험이 시작됐어요. 오늘 결제된 돈은 없어요. 쓰다가 불편하시면 설정 › 구독에서 [취소하기] 버튼을 바로 누르시면 돼요.', { storeTrial }) : '구독이 시작되었습니다.'))}
+                (next) => (upgrade ? '맥스로 바뀌었습니다.' : storeTrial && next.status === 'trial' ? t('{storeTrial} 무료 체험이 시작됐어요. 오늘 결제된 돈은 없어요. 쓰다가 불편하시면 설정 › 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { storeTrial }) : '구독이 시작되었습니다.'))}
               style={{ marginTop: 14 }}
             />
             {/* 카드를 꺼내기 전에 걱정부터 덜어 준다 — 오늘은 0원, 불편하면 바로 취소(12/25 대표). 스토어가 무료라고 한 사람에게만 */}

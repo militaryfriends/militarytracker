@@ -15,6 +15,7 @@ import { colors, themed, useThemeMode } from '../theme';
 import { PressableScale } from '../ui';
 import { useEntitlement } from '../hooks/useEntitlement';
 import { auth } from '../services/firebase';
+import { useFreeOffer } from '../services/offerUsed';
 import { OFFER_LABEL, byInviteCode, waitlistOffer } from '../utils/waitlistOffer';
 import { t } from '../i18n';
 
@@ -24,8 +25,9 @@ export function WaitlistNote() {
   useThemeMode();
   const router = useRouter();
   const { sub, pro } = useEntitlement();
-  const offer = pro ? null : waitlistOffer(sub);
-  if (!offer) return !pro && sub.waitlist !== 'claimed' ? <VerifyNote /> : null;
+  const offer = useFreeOffer(sub, pro);
+  // 자격은 있는데 이 App Store 계정으로 못 쓰는 사람에게는 아무 말도 하지 않는다(까닭은 구독 화면에 있다)
+  if (!offer) return !pro && !waitlistOffer(sub) && sub.waitlist !== 'claimed' ? <VerifyNote /> : null;
   const label = OFFER_LABEL[offer];
   const code = byInviteCode(sub);
   return (

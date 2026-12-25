@@ -38,6 +38,7 @@ import { useAuthStore } from '../stores/authStore';
 import { useAppStore, waitForHydration } from '../stores/appStore';
 import { isProSub, recheckEvery } from '../utils/subscription';
 import { OFFER_LABEL, byInviteCode, waitlistOffer } from '../utils/waitlistOffer';
+import { isOfferUsed } from './offerUsed';
 import { showAlert } from '../utils/alert';
 import { latestServerCreatedAt, mergeByCreatedAt, replaceWithFresh, userSignature } from '../utils/merge';
 import { isRecentAccount, onboardFirst, onboardedKey } from '../utils/newAccount';
@@ -403,6 +404,7 @@ async function checkWaitlist(u: User, sub: User['sub']) {
         const w = isProSub(next) ? null : waitlistOffer(next);
         if (w) {
           if (await AsyncStorage.getItem(wlOfferKey(u.uid)).catch(() => null)) return;
+          if (await isOfferUsed(u.uid)) return; // 이 App Store 계정으로는 못 쓰는 사람에게 다시 무료라고 하지 않는다
           if (useAuthStore.getState().user?.uid !== u.uid) return;
           AsyncStorage.setItem(wlOfferKey(u.uid), String(Date.now())).catch(() => {});
           showAlert(
