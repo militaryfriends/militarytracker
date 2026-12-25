@@ -95,12 +95,9 @@ export default function RoutineDayScreen() {
               <Text style={s.exMeta}>
                 {PART_LABEL[e.part]} · {e.g}
               </Text>
-              <View style={s.tagRow}>
-                {e.eq.map((q) => (
-                  <View key={q} style={s.tag}><Text style={s.tagTxt}>{EQUIP_LABEL[q]}</Text></View>
-                ))}
-                <View style={s.tag}><Text style={s.tagTxt}>{LEVEL_LABEL[e.lv]}</Text></View>
-              </View>
+              <Text style={s.tagLine} numberOfLines={1}>
+                {[...e.eq.map((q) => t(EQUIP_LABEL[q])), t(LEVEL_LABEL[e.lv])].join(' · ')}
+              </Text>
             </View>
             <View style={s.exSets}>
               <Text style={s.exSetsNum}>{prescription(e, lv).sets}</Text>
@@ -148,9 +145,7 @@ const s = themed(() => StyleSheet.create({
   exOrder: { fontSize: 10, fontWeight: '800', color: colors.muted, letterSpacing: 1 },
   exName: { fontSize: 15, fontWeight: '700', color: colors.ink, marginTop: 2 },
   exMeta: { fontSize: 11, color: colors.muted, marginTop: 2 },
-  tagRow: { flexDirection: 'row', gap: 4, marginTop: 6, flexWrap: 'wrap' },
-  tag: { backgroundColor: colors.panel3, borderRadius: 5, paddingHorizontal: 6, paddingVertical: 2 },
-  tagTxt: { fontSize: 10, color: colors.muted, fontWeight: '600' },
+  tagLine: { fontSize: 11, color: colors.muted, marginTop: 3 },
   exSets: { alignItems: 'center', minWidth: 44 },
   exSetsNum: { fontSize: 19, fontWeight: '800', color: colors.ink, lineHeight: 23 },
   exSetsSub: { fontSize: 11, color: colors.muted },
