@@ -35,3 +35,20 @@ test("불편한 점은 오늘 탭 오른쪽 위 '의견'으로 — 화면에 있
     assert.match(f, /오늘 탭 오른쪽 위 '의견'/, p);
   }
 });
+
+test('목표 화면에서 온 사람은 방금 본 값(프리미엄 월간)으로 연다', () => {
+  assert.match(src, /const fromGoal = !!project && !pro;/);
+  assert.match(src, /planQ === 'premium' \|\| fromGoal \? 'premium'/);
+  assert.match(src, /useState\(\(\) => !fromGoal && /);
+  // 목표 화면이 말하는 값은 프리미엄 월간이고, 구독 화면으로 갈 때 project 를 싣는다
+  const goal = readFileSync('app/project/index.tsx', 'utf8');
+  assert.match(goal, /PRODUCTS\.find\(\(p\) => p\.id === 'mt_pro_monthly'\)/);
+  assert.match(goal, /router\.push\(`\/subscribe\?f=body_project&\$\{q\}`\)/);
+  assert.match(goal, /const q = targetOn\s+\? `project=[\s\S]*?: `project=/);
+});
+
+test('연간은 실제로 내는 금액이 크게, 월로 나눈 값은 작게', () => {
+  assert.match(src, /name: '맥스', price: max\.price/);
+  assert.match(src, /name: '프리미엄', price: prem\.price/);
+  assert.doesNotMatch(src, /\/월 · 연 결제/);
+});
