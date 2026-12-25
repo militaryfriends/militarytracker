@@ -17,7 +17,7 @@ import * as logger from 'firebase-functions/logger';
 import { db, requireAuth, loadAccount, normalizeSub, storeCheckDue, logGrant, REPLACE_SUB, Subscription } from './entitlement';
 import { docId, BodyProjectDoc } from './bodyProject';
 import { syncStore } from './revenuecat';
-import { afterMax, knowsMaxReward, rewardConfig, rewardCheck, rewardSub, RewardCheck, RewardVoucher, REWARD_PLAN } from './rewardPure';
+import { afterMax, knowsMaxReward, mayHaveMovedOn, rewardConfig, rewardCheck, rewardSub, RewardCheck, RewardVoucher, REWARD_PLAN } from './rewardPure';
 
 const opts = { region: 'asia-northeast3', maxInstances: 10, timeoutSeconds: 20, memory: '256MiB' as const };
 
@@ -76,8 +76,8 @@ export const projectReward = onCall(
         const { days, at, mode, until } = pj.reward;
         return { ...on, ...check, ok: false, given: { days, at, ...voucher({ mode, until, after: until && afterMax(cur, until) || undefined }) } };
       }
-      if (check.ok) {
-        // 받을 수 있을 때만 다른 프로젝트를 읽는다 — 끝나기 전에 갈아탄 프로젝트는 완주가 아니고, 기간이 겹친 프로젝트마다 받을 수도 없다
+      if (check.ok || mayHaveMovedOn(check)) {
+        // 답이 달라질 수 있을 때만 다른 프로젝트를 읽는다 — 마지막 달 전에 갈아탄 프로젝트는 완주가 아니고, 기간이 겹친 프로젝트마다 받을 수도 없다
         const mine = await tx.get(db.collection('bodyProjects').where('userId', '==', uid));
         check = rewardCheck(p, times, cfg, Date.now(), mine.docs.filter((d) => d.id !== projectId).map((d) => String(d.get('startedAt') ?? '')));
       }

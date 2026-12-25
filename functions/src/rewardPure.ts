@@ -68,6 +68,11 @@ const GAP_DAYS = 21;
 const MIN_GAP_MS = (GAP_DAYS - 1) * DAY_MS;
 /** 시작 뒤 이만큼 지난 때는 몇 개월째인가 — 앱 progress.ts monthOf 와 같다. 달력 날짜로 세는 앱보다 빡빡하지 않게 하루를 올려 본다 */
 const monthAt = (ms: number): number => Math.max(1, Math.round(Math.ceil(ms / DAY_MS) / MONTH_DAYS));
+/**
+ * 마지막 달의 시작 — 앱은 이때부터 '다음 몸 시작하기'를 보여 준다(progress.ts nextReady). 앱이 권한 버튼을 눌렀다고 보상을 잃으면 안 된다.
+ * 앱은 달력 날짜로 세서 밤에 시작한 사람에게는 하루 가까이 먼저 보인다. 그만큼 앞당겨 본다.
+ */
+const lastMonthFrom = (end: number): number => end - MONTH_MS - DAY_MS;
 
 const num = (v: unknown, lo: number, hi: number, d: number): number => {
   const n = Number(v);
@@ -167,10 +172,11 @@ export interface RewardCheck {
 
 /**
  * 완주 판정.
- *  · 끝났다 — 기간(시작일 + 개월 수)이 지났거나, 마지막 달 체크인을 했다. 앱은 그 체크인을 하면 바로 '프로젝트 완료'로 바꾸고
- *    '다음 몸 시작하기'를 보여 준다. 6개월 프로젝트는 그날이 기간 끝보다 보름 빨라서, 날짜만 보면 완료한 사람이 못 받고 넘어갔다(12/25)
+ *  · 끝났다 — 기간(시작일 + 개월 수)이 지났거나, 마지막 달 체크인을 했거나, 마지막 달에 다음 몸을 시작했다.
+ *    앱은 마지막 달 체크인을 하면 바로 '프로젝트 완료'로 바꾸고, 마지막 달에 들어서면 '다음 몸 시작하기'를 보여 준다.
+ *    날짜만 보면 앱이 하라는 대로 한 사람이 못 받고 넘어간다(12/25)
  *  · 체크인을 필요한 만큼 했다(3주 간격으로, 끝난 뒤 4주까지 센다)
- *  · 마지막 체크인이 끝나기 두 달 안쪽이고, 그 전에 다른 프로젝트로 갈아타지 않았다(중간에 그만둔 프로젝트는 날짜만 지나도 완주가 아니다)
+ *  · 마지막 체크인이 끝나기 두 달 안쪽이고, 마지막 달 전에 다른 프로젝트로 갈아타지 않았다(중간에 그만둔 프로젝트는 날짜만 지나도 완주가 아니다)
  * 목표 몸에 닿았는지는 묻지 않는다 — 보상은 '끝까지 한 것'에 준다(결과에 걸면 무리한 감량을 부추긴다).
  */
 export function rewardCheck(
@@ -191,17 +197,22 @@ export function rewardCheck(
   const need = rewardNeed(months, cfg);
   const { n: have, lastAt } = spacedCount(reportTimes, p.startedAt, end + (SLOT_DAYS + 1) * DAY_MS);
   const lastDone = lastAt != null && monthAt(lastAt - t0) >= months;
-  const doneAt = lastDone ? Math.min(lastAt, end) : end;
+  const next = otherStarts.map((s) => Date.parse(s)).filter((s) => s > t0);
+  const movedOn = next.some((s) => s >= lastMonthFrom(end));
   const base = { days, need, have, reach: rewardReach({ t0, months, need, have, lastAt }, now), endsAt: new Date(end).toISOString() };
   if (!cfg.enabled) return { ok: false, why: 'off', ...base };
   if (!days) return { ok: false, why: 'short', ...base };
   if (cfg.since && !(started >= Date.parse(cfg.since))) return { ok: false, why: 'before', ...base };
-  if (!lastDone && now < end) return { ok: false, why: 'running', ...base };
+  if (!lastDone && !movedOn && now < end) return { ok: false, why: 'running', ...base };
   if (have < need) return { ok: false, why: 'checkins', ...base };
-  const switched = otherStarts.some((s) => Date.parse(s) > t0 && Date.parse(s) < doneAt);
+  const switched = next.some((s) => s < lastMonthFrom(end));
   if (switched || lastAt == null || lastAt < end - 2 * MONTH_MS) return { ok: false, why: 'left', ...base };
   return { ok: true, why: 'ok', ...base };
 }
+
+/** 아직 하는 중으로 보이지만 마지막 달이다 — 다음 몸을 시작했는지(rewardCheck 의 otherStarts) 봐야 답이 정해진다 */
+export const mayHaveMovedOn = (c: Pick<RewardCheck, 'why' | 'endsAt'>, now = Date.now()): boolean =>
+  c.why === 'running' && now >= lastMonthFrom(Date.parse(c.endsAt));
 
 /** 이용권을 받으면 어떻게 되나 */
 export interface RewardVoucher {

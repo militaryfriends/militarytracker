@@ -13,7 +13,7 @@ import { useLangStore } from '../../i18n';
 import * as srv from '../../../functions/src/subPure';
 import { nextStoreSub, sameSub, type RcSub, type RcSubscriber } from '../../../functions/src/storePure';
 import {
-  REWARD_PLAN as SRV_PLAN, afterMax, knowsMaxReward, rewardCheck, rewardConfig, rewardReach, rewardSub, spacedCount,
+  REWARD_PLAN as SRV_PLAN, afterMax, knowsMaxReward, mayHaveMovedOn, rewardCheck, rewardConfig, rewardReach, rewardSub, spacedCount,
 } from '../../../functions/src/rewardPure';
 
 const H = 3_600_000;
@@ -189,6 +189,30 @@ test('끝나기 전에 다음 프로젝트로 갈아타면 받지 않고, 끝낸
   // 겹쳐서 여러 개를 돌려도 한 기간에 하나만
   assert.equal(check(6, slots(6), 190, { others: [at(1)] }).why, 'left');
   assert.equal(check(6, slots(4), 200).why, 'left'); // 두 달 넘게 멈춘 뒤 날짜만 지났다
+});
+
+test('마지막 달에 앱의 "다음 몸 시작하기"를 누른 사람은 끝까지 한 것이다 — 마지막 체크인 전이라도', () => {
+  // 앱이 그 버튼을 보여 주는 날부터다. 앱의 규칙이 바뀌면 서버(rewardPure.ts lastMonthFrom)도 같이 바꾼다
+  assert.match(readFileSync('src/components/body/progress.ts', 'utf8'),
+    /const month = Math\.floor\(days \/ MONTH_DAYS\) \+ 1;\n\s*const nextReady = sch\.ended \|\| month >= p\.months \|\| /);
+  for (const months of [6, 9, 12, 15, 24]) {
+    for (let day = 100; day <= months * 30.44; day += 1) {
+      const shown = Math.floor(day / 30.44) + 1 >= months;
+      const c = check(months, slots(Math.floor(day / 28)), day, { others: [at(day)] });
+      if (shown) assert.equal(c.why, 'ok', `${months}개월 ${day}일`);
+      else if (day < (months - 1) * 30.44 - 1) assert.equal(c.why, 'running', `${months}개월 ${day}일`);
+    }
+  }
+  // 밤에 시작한 사람 — 335일째 새벽은 334일 남짓이지만 앱은 335일로 센다
+  assert.equal(check(12, slots(11), 340, { others: [at(334, 2)] }).why, 'ok');
+  // 버튼을 눌러도 조건은 그대로다: 횟수가 모자라거나, 두 달 넘게 멈췄거나, 그 전에 이미 갈아탔으면 아니다
+  assert.equal(check(12, slots(12).slice(4), 340, { others: [at(339)] }).why, 'checkins');
+  assert.equal(check(12, slots(9), 340, { others: [at(339)] }).why, 'left');
+  assert.equal(check(12, slots(12), 340, { others: [at(200), at(339)] }).why, 'left');
+  // 다른 프로젝트는 마지막 달에만 읽는다
+  const c = check(12, slots(12), 340);
+  assert.deepEqual([c.why, mayHaveMovedOn(c, S + 340 * D), mayHaveMovedOn(c, S + 300 * D)], ['running', true, false]);
+  assert.equal(mayHaveMovedOn(check(12, slots(3), 90), S + 90 * D), false);
 });
 
 test('체크인 세기: 몰아서 한 것은 한 번, 앱이 받아 준 21일 간격은 다 센다, 끝난 뒤 늦은 것은 안 센다', () => {
