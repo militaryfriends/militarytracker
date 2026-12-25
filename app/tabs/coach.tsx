@@ -16,7 +16,7 @@ import {
 import { Text } from '../../src/components/Text';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { nextDayIdx } from '../../src/utils/stats';
+import { doneToday, nextDayIdx } from '../../src/utils/stats';
 import { phaseLabel } from '../../src/utils/phaseLabel';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, themed, useThemeMode } from '../../src/theme';
@@ -28,6 +28,7 @@ import { showAlert } from '../../src/utils/alert';
 import { CoachThinking } from '../../src/components/CoachThinking';
 import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
 import { CoachTune } from '../../src/components/CoachTune';
+import { saidBefore, tuneAsk } from '../../src/utils/coachAsk';
 import { coachToday } from '../../src/utils/coachToday';
 import { careDay, fitCtx, todayOf } from '../../src/utils/todayFit';
 import { useAuthStore } from '../../src/stores/authStore';
@@ -35,7 +36,7 @@ import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { useKeyboardInset, useKeyboardOpen } from '../../src/hooks/useKeyboardInset';
 import { useTabSpace } from '../../src/components/TabBar';
 import { LEVEL_LABEL, PART_LABEL, PART_ORDER, exById } from '../../src/data/exercises';
-import { CARDIO_DAY_IDX, cardioById } from '../../src/data/cardio';
+import { cardioById } from '../../src/data/cardio';
 import { calcBodyStats, FOOD_LABEL, goalLabel } from '../../src/utils/body';
 import { setsByPart } from '../../src/utils/stats';
 import {
@@ -181,14 +182,16 @@ export default function CoachScreen() {
   }
 
   /** 오늘 할 종목 · 휴식 · 남은 시간 — 코치 답이 앱과 어긋나지 않게(12/25). 아픈 곳은 넣지 않는다(utils/coachToday.ts) */
-  const todayState = () => {
+  const todayState = (history: readonly CoachMessage[]) => {
+    const q = history[history.length - 1];
     const now = useAppStore.getState();
-    const day = localDate();
     return coachToday({
       ids: now.plan?.days[nextDayIdx(now.logs, now.plan)]?.ids ?? [],
       today: todayOf(now.care, careDay()), ctx: fitCtx(now.profile, restPrefs), session: now.session, now: Date.now(),
       name: (id) => tr(exById(id)?.n ?? ''),
-      done: now.logs.some((l) => l.date === day && l.dayIdx !== CARDIO_DAY_IDX && l.totalSets > 0),
+      done: doneToday(now.logs),
+      // 답 아래에 뜰 버튼의 결과도 같이 — 코치가 다른 종목 · 휴식을 말하지 않게(utils/tunePlan)
+      ask: q?.role === 'user' ? tuneAsk(q.content, q.at ?? Date.now(), saidBefore(history)) : null,
     });
   };
 
@@ -293,7 +296,7 @@ export default function CoachScreen() {
         if (n) exNames[e.id] = tr(n);
       }
       const { reply, meal, warning, cheer, next, quota: q, remembered, dietAsk } = await askCoach(
-        history, context(), st?.kcal, exNames, reqId, st?.protein, todayState(),
+        history, context(), st?.kcal, exNames, reqId, st?.protein, todayState(history),
       );
       if (!sameUser()) return;
       if (dietAsk) setAskDiet(true);
@@ -427,7 +430,7 @@ export default function CoachScreen() {
                     </View>
                   ) : null}
                   {/* 방금 한 말에 아픈 곳 · 시간이 있었으면 그 자리에서 오늘 운동까지 바꾼다 — 마지막 답에만 */}
-                  {index === 0 && item !== WELCOME && data[1]?.role === 'user' ? <CoachTune question={data[1].content} at={data[1].at} /> : null}
+                  {index === 0 && item !== WELCOME && data[1]?.role === 'user' ? <CoachTune question={data[1].content} at={data[1].at} before={saidBefore(chat)} /> : null}
                   {item.cheer ? <Text style={s.cheer}>{item.cheer}</Text> : null}
                   {item.remembered?.length ? (
                     <PressableScale haptic={false} hitSlop={6} style={s.memRow} onPress={() => router.push('/profile/coach-memory')}
@@ -491,7 +494,7 @@ export default function CoachScreen() {
             </View>
           ) : null}
           {/* 연결이 끊겨 답을 못 받아도 오늘 운동은 바꿀 수 있다 */}
-          {unanswered ? <View style={s.tuneRow}><CoachTune question={chat[chat.length - 1].content} at={chat[chat.length - 1].at} /></View> : null}
+          {unanswered ? <View style={s.tuneRow}><CoachTune question={chat[chat.length - 1].content} at={chat[chat.length - 1].at} before={saidBefore(chat)} /></View> : null}
           {leftLabel ? <Text style={s.left}>{leftLabel}</Text> : null}
           <View style={[s.inRow, { paddingBottom: 8 }, leftLabel ? { paddingTop: 4 } : null]}>
             <TextInput

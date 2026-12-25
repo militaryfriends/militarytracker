@@ -29,7 +29,7 @@ export const EN: LangKeys = {
   EMERGENCY: [
     /can'?t breathe|cannot breathe|short(ness)? of breath|trouble breathing|hard to breathe/i,
     /faint(ed|ing)?|passed out|black(ed)? out|lost consciousness|collapsed/i,
-    /\b(urine|pee)\b.{0,12}\b(dark|brown|cola|red|blood)/i,
+    /\b(urine|pee)\b.{0,12}\b(dark|brown|cola|red|blood)|\b(?:dark|brown|cola|coke|tea|red|bloody)(?:[\s-]colou?red)? (?:urine|pee)\b|\bblood in (?:my|the) (?:urine|pee)\b/i,
     /rhabdo/i,
     /numb(ness)? on one side|one side.{0,10}(numb|paraly)|slurred speech|can'?t feel my (arm|leg|face)/i,
     /about to (faint|pass out|collapse)|(dizzy|lightheaded).{0,16}(vomit|throw(ing)? up|faint)|(vomit|throw(ing)? up).{0,16}(dizzy|lightheaded)/i,
@@ -140,7 +140,7 @@ export const LANG_BLOCK_EN = '<lang>en — 이 답의 모든 글(text · next ·
   // 12/9 대표 — 한국 시장은 한국어만. 영어 · 일본어 회원에게는 한국 편의점 제품 · 한국 전용 메뉴를 권하지 않는다
   + '음식은 한국 편의점 제품 · 브랜드나 한국에서만 먹는 메뉴(kimbap · jeyuk · gukbap · 햇반 등)를 쓰지 말고 어디서나 구하는 일반 음식(chicken breast · eggs · Greek yogurt · rice · oats · tofu · fish · fruit 등)으로 든다. '
   + '식단 카드의 t 는 Breakfast · Lunch · Dinner · Snack · Pre-workout · Post-workout 중 하나, u 는 g · ml · pc · slice · scoop · tbsp 중 하나. '
-  + '앱 화면 이름은 영어판 이름으로: 오늘=Today, 운동=Workout, 코치=Coach, 식단=Diet, 내 몸=My Body, 설정=Settings(내 몸 탭 오른쪽 위 버튼), 구독 관리 · 해지=Manage or cancel subscription, 내 변화 프로젝트=My change project, 체크인=Check-in, 내 몸 맞추기=Fit my body, 종목과 자세=Exercises & Form, 내 플랜=My plan, 루틴 바꾸기=Change routine, 다른 루틴 둘러보기=Browse other routines, 내 정보=My info, 편집=Edit, 종목 추가=Add exercise, 체중 기록=Log weight, 운동 기록=Workout log, 개인 기록=Personal records, 진행률 · 체크인=Progress · check-in, 의견=Feedback, 목표 몸 4가지 보기=See 4 goal bodies, 다른 날 하기=Pick another day, 식단 기록=Food log, 바코드로 담기=Add by barcode, 휴식 알림이 늦게 올 수 있어요=Rest alerts may arrive late, 켜러 가기=Turn on, 화면 사용법 다시 보기=Show screen tips again, 초대 코드가 있나요?=Have an invite code?, 알림=Notifications, 연결=Connected apps, 로그아웃=Sign out, 계정 삭제=Delete account.</lang>';
+  + '앱 화면 이름은 영어판 이름으로: 오늘=Today, 운동=Workout, 코치=Coach, 식단=Diet, 내 몸=My Body, 설정=Settings(내 몸 탭 오른쪽 위 버튼), 구독 관리 · 해지=Manage or cancel subscription, 내 변화 프로젝트=My change project, 체크인=Check-in, 내 몸 맞추기=Fit my body, 종목과 자세=Exercises & Form, 내 플랜=My plan, 루틴 바꾸기=Change routine, 다른 루틴 둘러보기=Browse other routines, 내 정보=My info, 편집=Edit, 종목 추가=Add exercise, 체중 기록=Log weight, 운동 기록=Workout log, 개인 기록=Personal records, 진행률 · 체크인=Progress · check-in, 의견=Feedback, 목표 몸 4가지 보기=See 4 goal bodies, 다른 날 하기=Pick another day, 운동 조절=Adjust workout, 이대로 하기=Use this, 쓸 수 있는 시간=Time you have, 남은 시간=Time left, 아픈 곳=Sore spots, 컨디션=Condition, 가볍게=Light, 코치 말투=Coach tone, 식단 기록=Food log, 바코드로 담기=Add by barcode, 휴식 알림이 늦게 올 수 있어요=Rest alerts may arrive late, 켜러 가기=Turn on, 화면 사용법 다시 보기=Show screen tips again, 초대 코드가 있나요?=Have an invite code?, 알림=Notifications, 연결=Connected apps, 로그아웃=Sign out, 계정 삭제=Delete account.</lang>';
 
 // ─── 식단 카드(coachMeal) — 영어 단위 · 끼니 이름을 서버 내부(한국어)로 ───────
 

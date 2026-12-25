@@ -39,7 +39,8 @@ test("불편한 점은 오늘 탭 오른쪽 위 '의견'으로 — 화면에 있
 
 test('목표 화면에서 온 사람은 방금 본 값(프리미엄 월간)으로 연다', () => {
   assert.match(src, /const fromGoal = !!project && !pro;/);
-  assert.match(src, /planQ === 'premium' \|\| fromGoal \? 'premium'/);
+  // 사진 기록 · ?plan=max · 프리미엄이 올릴 때만 맥스로 열고, 나머지는 14일 무료가 있는 프리미엄으로 연다
+  assert.match(src, /f === 'photo_meal' \|\| planQ === 'max' \|\| \(pro && !max\) \? 'max'\s+: 'premium',/);
   // 직접 누른 적이 없으면 목표 화면에서 온 사람은 월간으로(periodTap 이 비어 있을 때의 값)
   assert.match(src, /const yearlyPick = periodTap \?\? \(!fromGoal && /);
   // 목표 화면이 말하는 값은 프리미엄 월간이고, 구독 화면으로 갈 때 project 를 싣는다
