@@ -48,7 +48,7 @@ import { useLeaveGuard } from '../src/hooks/useLeaveGuard';
 import { openMyFoods, setRecipeSeed, useMyFoods } from '../src/services/myFoods';
 import { MESS_SLOT, messSum, type MessDay, type MessUnit } from '../src/utils/mess';
 import { messDay, messUnits, saveMessUnit, savedMessUnit } from '../src/services/mess';
-import { t, tr } from '../src/i18n';
+import { getLang, t, tr } from '../src/i18n';
 import { doneKey, useFieldChain } from '../src/hooks/useFieldChain';
 import { SourcesLink } from '../src/components/SourcesLink';
 
@@ -69,6 +69,8 @@ const STAPLE_GROUPS: [string, string][] = [
 ];
 const KINDS: [string, string][] = [['m', '메인'], ['e', '세트'], ['s', '사이드'], ['d', '음료'], ['t', '디저트'], ['x', '소스 · 추가']];
 const kindOf = (k: string) => ('abcx'.includes(k) ? 'x' : k);
+/** 종류 이름 — '세트'는 운동 세트와 같은 글자라 외국어에서는 따로 옮긴다(중국어로 组 이 나오던 것, 12/25) */
+const kindName = ([k, label]: [string, string]): [string, string] => [k, k === 'e' && getLang() !== 'ko' ? t('세트(메뉴)') : label];
 /** 처음 화면에 먼저 보이는 브랜드 수 */
 const BRAND_SHOW = 14;
 /** 이름으로 찾은 줄은 이만큼까지 — 넘으면 이름을 더 적게 한다 */
@@ -419,7 +421,7 @@ export default function EatScreen() {
   const kinds = useMemo(() => {
     const count = (k: string) => found.brandMenus.reduce((a, r) => a + (kindOf(r.it.k) === k ? 1 : 0), 0);
     const has = KINDS.map((x) => [x, count(x[0])] as const).filter(([, n]) => n > 0);
-    return (brand?.c === 'cafe' || brand?.c === 'bakery' ? has.sort((a, b) => b[1] - a[1]) : has).map(([x]) => x);
+    return (brand?.c === 'cafe' || brand?.c === 'bakery' ? has.sort((a, b) => b[1] - a[1]) : has).map(([x]) => kindName(x));
   }, [found, brand?.c]);
   const guide = useMemo(() => (brand && guideFor === brand.n ? guideBrand(brand, budget, goal) : null), [brand, guideFor, budget, goal]);
   const sections = useMemo<FoundSection[]>(() => {

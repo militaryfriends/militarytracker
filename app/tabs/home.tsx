@@ -183,7 +183,7 @@ export default function HomeScreen() {
         <View style={s.titleBox}>
           <Text style={s.date}>{dateLine}</Text>
           <Text style={s.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} accessibilityRole="header">
-            {workoutDone ? t('{weekday}, 오늘 운동 끝', { weekday }) : `${weekday}, ${tr(day.name)}`}
+            {workoutDone ? t('{weekday}, 오늘 운동 끝', { weekday }) : t('{weekday}, {name}', { weekday, name: tr(day.name) })}
           </Text>
         </View>
         {/* 의견 · 오류 보내기 — 누구나 홈에서 바로(12/23, 예전엔 '내 몸' 탭 위에 있었다) */}

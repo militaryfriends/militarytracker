@@ -19,9 +19,11 @@ import { Avatar3DLive, Avatar3DStill, has3D } from './avatar3d/Avatar3D';
 import { cellCoord, shapeAt, type Shape } from './avatar3d/morph';
 import { stillFor } from './avatar3d/stills';
 import { useAppStore } from '../../stores/appStore';
-import { t as tx } from '../../i18n';
+import { getLang, t as tx } from '../../i18n';
 
 export type AvatarBadge = '지금' | '예상' | '목표' | '시작' | '다음';
+/** 배지 글 — '다음'은 버튼의 '다음'과 같은 글자라 외국어에서는 따로 옮긴다(次へ · 下一步 로 나오던 것, 12/25) */
+const badgeText = (b: AvatarBadge): string => (b === '다음' && getLang() !== 'ko' ? tx('다음(몸)') : b);
 
 const FADE_MS = 600;
 
@@ -143,10 +145,10 @@ export function AvatarView({
         </>
       )}
       {badge && small ? (
-        <Text style={[s.caption, { top: height + 2 }, badge === '예상' && s.badgeEstTxt]} maxFontSizeMultiplier={1.2}>{badge}</Text>
+        <Text style={[s.caption, { top: height + 2 }, badge === '예상' && s.badgeEstTxt]} maxFontSizeMultiplier={1.2}>{badgeText(badge)}</Text>
       ) : badge ? (
         <View style={[s.badge, badge === '예상' && s.badgeEst, { left: badgeX }]} onLayout={(e) => setBadgeW(e.nativeEvent.layout.width)}>
-          <Text style={[s.badgeTxt, badge === '예상' && s.badgeEstTxt]} maxFontSizeMultiplier={1.3}>{badge}</Text>
+          <Text style={[s.badgeTxt, badge === '예상' && s.badgeEstTxt]} maxFontSizeMultiplier={1.3}>{badgeText(badge)}</Text>
         </View>
       ) : null}
     </View>
