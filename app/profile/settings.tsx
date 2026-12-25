@@ -427,7 +427,7 @@ function HealthRow() {
   const allowed = useEntitlement().can('health_sync');
   const on = linked && allowed;
   if (!healthKind) return null;
-  const name = healthKind === 'apple' ? 'Apple 건강' : 'Health Connect'; // i18n-skip
+  const name = healthKind === 'apple' ? t('Apple 건강') : 'Health Connect';
   return (
     <>
       <Text style={s.sectionLabel}>연결</Text>

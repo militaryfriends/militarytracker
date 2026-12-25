@@ -1757,7 +1757,7 @@
  "Apple Watch · 체중계 · 다른 운동 앱이 건강 앱에 남긴 기록을 받아오고, 여기서 끝낸 운동을 건강 앱에 남깁니다.": "Brings in what Apple Watch, smart scales and other workout apps saved to Health, and saves the workouts you finish here to Health.",
  "갤럭시 워치 · 체중계 · 다른 운동 앱이 Health Connect 에 남긴 기록을 받아오고, 여기서 끝낸 운동을 Health Connect 에 남깁니다.": "Brings in what Galaxy Watch, smart scales and other workout apps saved to Health Connect, and saves the workouts you finish here to Health Connect.",
  "받아오는 것": "What comes in",
- "하루에 한 번 — 그날 마지막으로 잰 값을 체중 기록에 넣어요. 처음 연결하면 지난 30일치.": "Once a day — the last weigh-in of the day goes into your weight log. The first time you connect, the past 30 days.",
+ "하루에 한 번, 그날 마지막으로 잰 값을 체중 기록에 넣어요. 처음 연결하면 지난 30일치.": "Once a day, the last weigh-in of the day goes into your weight log. The first time you connect, the past 30 days.",
  "오늘 걸음 · 활동 칼로리": "Today's steps · active calories",
  "이 화면에 보여 주기만 해요. 저장하지 않아요.": "Shown on this screen only. Not saved.",
  "운동 중 심박": "Heart rate during workouts",
@@ -3207,5 +3207,6 @@
  "최근 7일 {n}번 · {time}": "Last 7 days {n}× · {time}",
  "최근 7일 운동 {n}번": "Workouts in the last 7 days: {n}",
  "심박 {n}": "HR {n}",
- "어젯밤 잠 {time}": "Last night's sleep {time}"
+ "어젯밤 잠 {time}": "Last night's sleep {time}",
+ "Apple 건강": "Apple Health"
 }
