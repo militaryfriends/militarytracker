@@ -17,7 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, themed, useThemeMode } from '../../src/theme';
-import { PressableScale, PRESS_SCALE, TYPE } from '../../src/ui';
+import { PressableScale, PRESS_SCALE, TYPE, FONT } from '../../src/ui';
 import { showAlert } from '../../src/utils/alert';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
@@ -422,7 +422,8 @@ const s = themed(() => StyleSheet.create({
     flex: 1, backgroundColor: colors.panel2, borderRadius: 14, padding: 14,
     borderWidth: 1, borderColor: colors.line2,
   },
-  summaryVal: { fontSize: 18, fontWeight: '800', color: colors.ink },
+  // 숫자는 숫자 글꼴로(오늘 · 운동 탭과 같게, 12/26) — 폭이 좁은 글꼴이라 크기를 올린다
+  summaryVal: { fontFamily: FONT.num, fontSize: 24, lineHeight: 26, color: colors.ink, fontVariant: ['tabular-nums'] },
   summaryLabel: { fontSize: 10, color: colors.muted, marginTop: 4 },
   summaryDelta: { fontSize: 10, color: colors.mid, marginTop: 3, fontWeight: '700' },
 
@@ -455,7 +456,7 @@ const s = themed(() => StyleSheet.create({
     borderWidth: 1, borderColor: colors.line,
   },
   weightChipDate: { fontSize: 10, color: colors.muted, marginBottom: 3 },
-  weightChipVal: { fontSize: 16, fontWeight: '700', color: colors.ink },
+  weightChipVal: { fontFamily: FONT.num, fontSize: 20, lineHeight: 22, color: colors.ink, fontVariant: ['tabular-nums'] },
   weightChipUnit: { fontSize: 11, fontWeight: '400', color: colors.mid },
   weightRow: { flexDirection: 'row', gap: 8 },
   weightChipOn: { borderColor: colors.ink },

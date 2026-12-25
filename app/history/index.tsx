@@ -15,7 +15,7 @@ import { getWorkoutLogsBefore } from '../../src/services/workoutService';
 import {
   fmtDateKo, fmtDuration, fmtVolume, fmtSetDetail, totalVolume,
 } from '../../src/utils/stats';
-import { PressableScale, PRESS_SCALE, TYPE } from '../../src/ui';
+import { PressableScale, PRESS_SCALE, TYPE, FONT } from '../../src/ui';
 import { fmtDate, t } from '../../src/i18n';
 import { isHeld } from '../../src/utils/pendingHold';
 import { mergeByCreatedAt } from '../../src/utils/merge';
@@ -223,7 +223,7 @@ const s = themed(() => StyleSheet.create({
     flex: 1, backgroundColor: colors.panel2, borderRadius: 14, padding: 14,
     borderWidth: 1, borderColor: colors.line2,
   },
-  summaryVal: { fontSize: 17, fontWeight: '800', color: colors.ink },
+  summaryVal: { fontFamily: FONT.num, fontSize: 24, lineHeight: 26, color: colors.ink, fontVariant: ['tabular-nums'] },
   summaryLabel: { fontSize: 10, color: colors.muted, marginTop: 4 },
 
   listInner: { paddingHorizontal: 16, paddingBottom: 40, paddingTop: 10 },

@@ -1625,11 +1625,12 @@ const s = themed(() => StyleSheet.create({
   setInputDone: { borderColor: colors.line, backgroundColor: colors.panel },
   // 숫자판이 고치고 있는 칸
   setInputOn: { borderColor: colors.ink, borderWidth: 2 },
-  setVal: { fontSize: 17, color: colors.ink, textAlign: 'center', fontWeight: '600', fontVariant: ['tabular-nums'] },
+  // 굴림자 · 숫자판과 같은 숫자 글꼴(12/26) — 적는 곳과 적힌 곳의 숫자 모양이 달랐다
+  setVal: { fontFamily: FONT.num, fontSize: 21, lineHeight: 24, color: colors.ink, textAlign: 'center', fontVariant: ['tabular-nums'] },
   setValDone: { color: colors.mid },
   setPlan: { fontSize: 10.5, fontWeight: '700', color: colors.muted },
   // 빈 칸의 흐린 값 — 지난 기록은 흐리게, 오늘 앞 세트에서 이어진 값은 조금 진하게
-  setValHint: { color: colors.placeholder, fontWeight: '500' },
+  setValHint: { color: colors.placeholder },
   setValToday: { color: colors.mid, fontWeight: '500' },
   setX: { fontSize: 12, color: colors.muted },
   ck: {

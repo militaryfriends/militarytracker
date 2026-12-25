@@ -199,7 +199,7 @@ const s = themed(() => StyleSheet.create({
   rowK: { fontSize: 12, fontWeight: '600', color: colors.muted },
   rowEst: { fontSize: 10.5, color: colors.muted },
   rowV: { flexDirection: 'row', alignItems: 'baseline', gap: 3 },
-  rowNum: { fontFamily: FONT.num, fontSize: 24, color: colors.ink },
+  rowNum: { fontFamily: FONT.num, fontSize: 24, color: colors.ink, fontVariant: ['tabular-nums'] },
   rowUnit: { fontSize: 12, color: colors.mid },
   rowL: { flexShrink: 1, minWidth: 0, paddingRight: 6 },
   rowNote: { fontSize: 11, color: colors.muted, marginTop: 2, fontVariant: ['tabular-nums'] },
