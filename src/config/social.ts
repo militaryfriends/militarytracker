@@ -17,5 +17,6 @@ export const SOCIAL = {
   googleIosClientId: '',
   /** 웹(Firebase 팝업)에서 구글 로그인 — Google 사용 설정만 하면 된다 */
   googleOnWeb: false,
-  apple: true,
+  /** 애플 로그인 버튼 — 파이어베이스에서 Apple 을 켜고 실제 폰에서 확인한 뒤 true 로(12/25: 부품만 든 빌드에서 안 돌려 본 버튼이 보이지 않게 꺼 둠) */
+  apple: false,
 } as const;

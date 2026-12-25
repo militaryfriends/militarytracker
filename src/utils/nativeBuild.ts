@@ -79,7 +79,11 @@ export type NativePart =
   /** 아이폰 '시간에 민감한 알림' 권한 — 집중 모드 · 알림 요약 중에도 휴식 끝 알림이 바로 뜬다 */
   | 'timeSensitive'
   /** 건강 앱의 운동 · 거리 읽기 권한(워치 운동) — 12/25 뒤에 만든 빌드. 안드로이드는 선언 안 된 권한을 물으면 실패한다 */
-  | 'healthWorkouts';
+  | 'healthWorkouts'
+  /** 구글 로그인이 돌아올 주소(아이폰 Info.plist 의 URL 스킴)가 든 빌드 — 12/25 뒤에 만든 빌드. 버튼은 src/config/social.ts 값이 채워져야 보인다 */
+  | 'googleSignIn'
+  /** 애플 로그인 권한(Sign in with Apple)이 든 빌드 — 애플 계정으로 서명을 새로 만든 빌드에만 */
+  | 'appleSignIn';
 let parts: Record<string, unknown> | null = null;
 /**
  * 이 빌드에 그 파일 · 권한이 들었는가. 코드 푸시를 받아도 그 빌드의 값 그대로다(nativeRev 와 같은 자리에서 읽는다).
