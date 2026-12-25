@@ -31,10 +31,10 @@ test("'맥스는 코치 횟수 · 사진 칼로리만 더 있다'가 표와 같�
 });
 
 test('안내는 맥스를 살 수 있는 사람에게만, 요금제 표보다 먼저', () => {
-  assert.match(screen, /const guide = !choosing \|\| !list\.some\(\(p\) => isMaxProduct\(p\.id\) && !p\.unavailable\) \? null/);
+  assert.match(screen, /const guide = !choosing \|\| pick\.month\.max\.unavailable \? null/);
   const body = screen.slice(screen.indexOf('<TopBar title={PRO_NAME}'));
   const at = (x: string) => { const i = body.indexOf(x); assert.ok(i > 0, x); return i; };
-  assert.ok(at('{guide ? (') < at('s.periodRow}') && at('s.periodRow}') < at('<PlanTable products'));
+  assert.ok(at('{guide ? (') < at("{toggle === 'both'") && at("{toggle === 'both'") < at('<PlanTable products'));
 });
 
 test('출시가 안내는 월간 프리미엄을 고른 때만, 표 바로 아래 결제 버튼 가까이. 줄은 긋지 않는다', () => {

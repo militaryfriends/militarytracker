@@ -2103,6 +2103,7 @@
  "/년": "/yr",
  "연": "yearly",
  "연간": "Yearly",
+ "{n}% 절약": "Save {n}%",
  "최대 {n}% 절약": "Save up to {n}%",
  "{name} 하루 약 {n}원 · 커피 한 잔보다 적어요": "{name}: about ₩{n} a day · less than a coffee",
  "{name} 하루 약 {n}원": "{name} about ₩{n} a day",

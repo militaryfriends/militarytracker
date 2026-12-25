@@ -21,7 +21,7 @@ import { functions } from './firebase';
 import { refreshIdToken } from './authService';
 import type { Subscription } from '../types';
 import { isProSub, normalizeSub } from '../utils/subscription';
-import { PRODUCTS, YEARLY_PRODUCTS, SubProduct, isMaxProduct } from '../config/entitlements';
+import { DEFAULT_PRODUCTS, PRODUCTS, SubProduct, isMaxProduct } from '../config/entitlements';
 import { auth } from './firebase';
 import {
   storeIapReady, loadPackages, buyPackage, restoreStore, buyWaitlistOffer, buyWaitlistProduct, waitlistTrialLeft, syncStorePurchases, StorePackage,
@@ -87,8 +87,8 @@ const LATE_MSG = '결제는 끝났는데 확인이 늦어지고 있어요. 잠�
 
 /** 스토어에서 받아온 상품 목록(가격은 스토어 값). 결제 SDK 가 없거나 못 받으면 기본값 */
 export async function getOfferings(): Promise<SubProduct[]> {
-  // 월간 + 연간(12/16). 연간이 스토어에 없으면 '준비 중' — 화면이 토글을 숨긴다
-  const all = [...PRODUCTS, ...YEARLY_PRODUCTS];
+  // 월간 + 연간(12/16). 연간은 스토어가 '있다'고 답한 것만 — 못 받았으면 화면이 연간을 숨긴다
+  const all = [...DEFAULT_PRODUCTS];
   if (!canPurchase()) return all;
   try {
     packages = await loadPackages(uidOrThrow());
@@ -101,7 +101,7 @@ export async function getOfferings(): Promise<SubProduct[]> {
     const hit = packages.find((k) => k.productId === p.id || k.productId.startsWith(`${p.id}:`));
     // 스토어에 아직 없는 상품(맥스를 콘솔에 올리기 전) — 화면에서 '준비 중'으로, 사지 못하게
     return hit
-      ? { ...p, price: hit.price, trial: hit.trial, amount: hit.amount ?? p.amount, currency: hit.currency ?? p.currency }
+      ? { ...p, unavailable: undefined, price: hit.price, trial: hit.trial, amount: hit.amount ?? p.amount, currency: hit.currency ?? p.currency }
       : { ...p, unavailable: true };
   });
 }

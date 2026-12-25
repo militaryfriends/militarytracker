@@ -120,12 +120,21 @@ export const PRODUCTS: readonly SubProduct[] = [
 ];
 /**
  * 연간 상품(12/16, 필라이즈 벤치마크 4절 — 대표 OK). 스토어(App Store 같은 구독 그룹 · Play 새 구독)와 RevenueCat
- * offering 'default' 에 연간 패키지로 올리면 결제 화면 위 [연간 · 월간] 토글이 열린다(스토어에 없으면 '준비 중').
+ * offering 'default' 에 연간 패키지로 올리고 아래 YEARLY_ON_SALE 에 있으면 결제 화면에서 [연간 · 월간]을 고를 수 있다.
  */
 export const YEARLY_PRODUCTS: readonly SubProduct[] = [
   { id: 'mt_pro_yearly', label: '프리미엄', price: '₩79,000', period: '/년', best: true, amount: 79000, currency: 'KRW', yearly: true },
   { id: 'mt_max_yearly', label: '맥스', price: '₩159,000', period: '/년', amount: 159000, currency: 'KRW', yearly: true },
 ];
+/**
+ * 지금 파는 연간 — 출시 때는 맥스만(12/25 대표). 프리미엄은 월 9,900원 하나로 말하고, 연간은 값을 올리는 날 여기에 'mt_pro_yearly' 를 더해 연다.
+ * 스토어에 상품이 있어도 여기 없으면 앱은 팔지 않는다. 이미 쓰는 사람의 연간은 그대로 읽고 보여 준다.
+ */
+export const YEARLY_ON_SALE: readonly string[] = ['mt_max_yearly'];
+/** 지금 살 수 있는 상품 — 스토어에 있고, 연간이면 파는 것만 */
+export const onSale = (p: SubProduct): boolean => !p.unavailable && (!p.yearly || YEARLY_ON_SALE.includes(p.id));
+/** 스토어가 답하기 전의 목록 — 월간은 기본값으로 보이고, 연간은 스토어가 '있다'고 답한 뒤에만 연다 */
+export const DEFAULT_PRODUCTS: readonly SubProduct[] = [...PRODUCTS, ...YEARLY_PRODUCTS.map((p) => ({ ...p, unavailable: true }))];
 /**
  * 가격 인상 예고 — 출시가 9,900원으로 시작하고 정한 날부터 정말 12,900원으로 올린다(12/25 대표).
  * 판 적 없는 정가에 줄을 긋지 않는다: 공정위 고시는 최근 20일쯤 실제로 판 가격 중 가장 낮은 값을 '할인 전 가격'으로 보고, 애플도 거짓 가격을 막는다(2.3.1).
@@ -156,7 +165,7 @@ export const isMaxProduct = (id?: string | null): boolean => !!id && MAX_PRODUCT
  */
 export function premiumTrialOf(products: readonly SubProduct[], picked: SubProduct): SubProduct | undefined {
   if (!isMaxProduct(picked.id)) return undefined;
-  const has = products.filter((p) => !!p.trial && !p.unavailable && !isMaxProduct(p.id));
+  const has = products.filter((p) => !!p.trial && onSale(p) && !isMaxProduct(p.id));
   return has.find((p) => !!p.yearly === !!picked.yearly) ?? has[0];
 }
 /**

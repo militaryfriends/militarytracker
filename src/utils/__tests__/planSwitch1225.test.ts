@@ -3,9 +3,7 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PRODUCTS, YEARLY_PRODUCTS, isYearlyProduct, playChangeMode, switchKind } from '../../config/entitlements';
-import { isStoreSub, normalizeSub, subPhase } from '../subscription';
 import { mainIndex } from '../alertLayout';
-import type { Subscription } from '../../types';
 
 const src = readFileSync('app/subscribe.tsx', 'utf8');
 const ALL = [...PRODUCTS, ...YEARLY_PRODUCTS];
@@ -46,23 +44,7 @@ test('대기자 전용 상품도 프리미엄 월간과 같이 움직인다', ()
   }
 });
 
-test('월간 ↔ 연간 버튼은 결제가 이어지거나 취소해 둔 스토어 프리미엄이, 쓰는 주기와 다른 쪽을 볼 때만 나온다', () => {
-  const expr = /const otherPeriod = ([^;]+);/.exec(src)?.[1];
-  assert.ok(expr, 'otherPeriod 를 못 찾음');
-  const run = new Function('upgrade', 'yearlyOpen', 'isStoreSub', 'sub', 'phase', 'yearly', 'isYearlyProduct', `return ${expr};`);
-  const later = new Date(Date.now() + 20 * 86_400_000).toISOString();
-  const S = (o: Partial<Subscription>) => normalizeSub({ tier: 'pro', status: 'active', source: 'android', productId: 'mt_pro_monthly:p1m', expiresAt: later, trialUsed: true, updatedAt: '', ...o });
-  const at = (o: Partial<Subscription>, yearly: boolean, upgrade = true, open = true) => { const sub = S(o); return run(upgrade, open, isStoreSub, sub, subPhase(sub), yearly, isYearlyProduct); };
-  assert.equal(at({}, true), true, '월간을 쓰며 연간을 봄');
-  assert.equal(at({}, false), false, '월간을 쓰며 월간을 봄');
-  assert.equal(at({ productId: 'mt_pro_yearly:p1y' }, false), true, '연간을 쓰며 월간을 봄');
-  assert.equal(at({ productId: 'mt_pro_yearly:p1y' }, true), false, '연간을 쓰며 연간을 봄');
-  assert.equal(at({ status: 'trial', source: 'ios', productId: 'mt_pro_monthly_wait3m' }, true), true, '무료 기간 중');
-  assert.equal(at({ status: 'canceled' }, true), true, '취소해 둠');
-  assert.equal(at({ status: 'grace' }, true), false, '결제가 안 된 상태');
-  assert.equal(at({ source: 'promo', productId: 'CODE' }, true), false, '초대 코드로 받은 사람은 바꿀 스토어 구독이 없다');
-  assert.equal(at({}, true, false), false, '맥스를 쓰거나 다른 스토어에서 산 사람');
-  assert.equal(at({}, true, true, false), false, '스토어에 연간이 없으면');
+test('바꾸기로 한 뒤에는 같은 버튼이 또 눌리지 않는다', () => {
   // 애플은 다음 결제일까지 옛 상품으로 알려 온다 — 바꾸기로 한 뒤 같은 버튼이 또 눌리지 않게
   assert.match(src, /if \(r && period\) setAsked\(picked\); return r;/);
   assert.match(src, /disabled=\{!!busy \|\| asked === picked \|\|/);

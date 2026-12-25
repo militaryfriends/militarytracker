@@ -86,7 +86,8 @@ test('맥스를 고르면 체험이 달린 프리미엄을 알려 준다 — 같
   const withTrial = (ids: string[]) => all.map((p) => (ids.includes(p.id) ? { ...p, trial: '14일' } : { ...p }));
   const by = (l: SubProduct[], id: string) => l.find((p) => p.id === id)!;
   const both = withTrial(['mt_pro_monthly', 'mt_pro_yearly']);
-  assert.equal(premiumTrialOf(both, by(both, 'mt_max_yearly'))?.id, 'mt_pro_yearly');
+  // 프리미엄 연간은 지금 팔지 않는다(YEARLY_ON_SALE) — 연간 맥스에서도 살 수 있는 월간 프리미엄을 알려 준다
+  assert.equal(premiumTrialOf(both, by(both, 'mt_max_yearly'))?.id, 'mt_pro_monthly');
   assert.equal(premiumTrialOf(both, by(both, 'mt_max_monthly'))?.id, 'mt_pro_monthly');
   // 월간에만 달렸으면 연간 맥스에서도 월간 프리미엄으로
   const m = withTrial(['mt_pro_monthly']);
@@ -112,17 +113,10 @@ test('목표 몸 화면의 체험 기간은 스토어가 준 값이다 — 콘�
 });
 
 test("맥스로 올리기 버튼의 가격은 늘 맥스 가격이다 — 프리미엄을 막 산 화면에 프리미엄 가격이 남지 않게", () => {
-  const expr = /const tierOn = ([^;]+);/.exec(sub)?.[1];
-  assert.ok(expr, 'tierOn 을 못 찾음');
-  const tierOn = new Function('upgrade', 'otherPeriod', 'tier', `return ${expr};`) as (upgrade: boolean, otherPeriod: boolean, tier: string) => string;
-  assert.equal(tierOn(true, false, 'premium'), 'max', '프리미엄을 막 산 화면');
-  assert.equal(tierOn(true, true, 'max'), 'max');
-  assert.equal(tierOn(false, false, 'premium'), 'premium', '처음 고르는 사람');
-  // 이용 중인 사람에게 프리미엄이 골라지는 것은 월간 ↔ 연간을 바꿀 때뿐이고, 그때 버튼은 '올리기'가 아니라 '바꾸기'라고 말한다
-  assert.equal(tierOn(true, true, 'premium'), 'premium');
-  assert.match(sub, /const period = otherPeriod && switchKind\(sub\.productId, picked\) === 'period';/);
+  // 올리는 사람의 상품은 맥스 하나다. 경우마다의 답은 planPick1225.test.ts
+  assert.match(read('src/utils/planPick.ts'), /const tier: Tier = turnMax \|\| \(o\.upgrade && !\(turnPremium && o\.tier === 'premium'\)\) \? 'max' : o\.tier;/);
   assert.match(sub, /label=\{period\s+\? t\(pickedProduct\.yearly \? '연간으로 바꾸기 · 연 \{price\}' : '월간으로 바꾸기 · 월 \{price\}'/);
-  assert.match(sub, /const pickedProduct = productOf\(list, tierOn\);/);
+  assert.match(sub, /const \{ product: pickedProduct, period, toggle \} = pick;/);
   assert.doesNotMatch(sub, /productOf\((?:list|monthlyList), tier\)/);
 });
 
