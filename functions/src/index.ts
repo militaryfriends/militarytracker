@@ -37,8 +37,8 @@ import {
   docId, loadActiveProject, macrosOf, mealK, mealTargets, mergePhases, monthsElapsed, r1, sanitizeInput,
   signed, templateReport, tooFastReportFor, timelineText, validateReport,
 } from './bodyProject';
-import { routeTurn, safetyReply, injuryNotes } from './coach/intent';
-import { todayOf, todayText } from './coach/today';
+import { aboutOther, routeTurn, safetyReply, injuryNotes, urgentKind } from './coach/intent';
+import { todayOf, todayText, tuneLine } from './coach/today';
 import { langOf, type Lang } from './coach/en';
 import { DEFAULT_TONE, toneBlock, toneOf } from './coach/tone';
 import {
@@ -47,9 +47,9 @@ import {
 } from './coach/context';
 import { COACH_DEADLINE_MS, coachBudget, questionKey, reqIdOf } from './coach/request';
 import { pickFocus, statusFor } from './coach/signals';
-import { healedNotes, memoryInjury, memoryText, mergeForget, shownNotes, notesFor } from './coach/memory';
+import { allergyNotes, healedNotes, memoryInjury, memoryText, mergeForget, saidNotes, shownNotes, sureForget, notesFor } from './coach/memory';
 import { allergyFilter, isFallbackReply, memoryFoods, runCoach } from './coach/answer';
-import { knowFor, stepFor, warnFor } from './coach/know';
+import { adjustAsked, knowFor, stepFor, warnFor } from './coach/know';
 import { systemFor, seesDietLog, buildTurn, STOP, PROMPT_VERSION, DIET_LOG_VERSION, STATIC_NUMBERS } from './coach/prompt';
 import { coachRequest } from './coach/model';
 import {
@@ -799,11 +799,17 @@ function trimMessages(incoming: unknown, budget: number): AnthropicMessage[] {
   const merged: AnthropicMessage[] = [];
   for (const m of kept) {
     const last = merged[merged.length - 1];
-    if (last && last.role === m.role) last.content += `\n${m.content}`;
-    else merged.push({ ...m });
+    if (!last || last.role !== m.role) { merged.push({ ...m }); continue; }
+    // 답을 못 받은 옛 질문이 이번 질문에 붙어 함께 읽혔다(12/25: "감튀는?" 뒤의 "무릎이 아파요" 가 한 질문이 됐다). 같은 말을 다시 보낸 것이면 하나만 남긴다
+    if (m.role === 'user' && last.content.trim() === m.content.trim()) continue;
+    if (m.role === 'user') merged.push({ role: 'assistant', content: UNANSWERED }, { ...m });
+    else last.content += `\n${m.content}`;
   }
   return merged;
 }
+
+/** 답을 못 보낸 질문 자리 — 회원에게는 보이지 않고 모델만 본다 */
+const UNANSWERED = '(이 질문에는 답을 보내지 못했다.)';
 
 export const aiCoach = onCall(
   // 첫 호출 지연은 warm.ts(5분마다 깨우기)로 막는다
@@ -851,14 +857,17 @@ export const aiCoach = onCall(
       return { reply: eatingHold(lang), meal: null, warning: null, cheer: null, next: null, remembered: [] };
     }
     if (routed.intent === 'emergency' || routed.intent === 'injury') {
-      const s = safetyReply(routed.intent, question, lang);
+      // "참고 하면 안 돼요?" 처럼 부위가 없는 되물음은 앞에서 아프다고 한 말의 부위로 답한다
+      const s = safetyReply(routed.intent, routed.about ?? question, lang);
+      // 앱이 이 답 아래에 띄우는 '운동 조절' 버튼 — 누르면 오늘 운동이 어떻게 되는지 한 줄(12/25). 오늘 바로 진료받을 말에는 붙이지 않는다
+      const tuned = routed.intent === 'injury' ? tuneLine(todayOf(req.data?.today), lang) : null;
       // 아픈 부위는 코치 메모에 남긴다 — 다음 대화에서 그 부위를 빼게(AI 를 안 부르니 서버가 직접)
       // "어깨는 이제 안 아픈데 무릎이 아파요" — 나은 부위의 메모는 지우고 새로 아픈 곳만 적는다
-      const add = routed.intent === 'injury' ? injuryNotes(question, lang) : [];
+      const add = routed.intent === 'injury' || urgentKind(question) === 'clinic' ? injuryNotes(question, lang) : [];
       const had = add.length || routed.healed ? await loadMemory(acc.uid) : [];
       const remembered = add.length || routed.healed ? await saveMemory(acc.uid, had, had, add, healedNotes(had, routed.healed), today) : [];
       logger.info('coach', { uid: acc.uid, intent: routed.intent, safety: true, mem: remembered.length, v: PROMPT_VERSION });
-      return { reply: s.text, meal: null, warning: s.warning, cheer: null, next: null, remembered };
+      return { reply: tuned ? `${s.text} ${tuned}` : s.text, meal: null, warning: s.warning, cheer: null, next: null, remembered };
     }
 
     // 요청 id — 같은 요청의 답이 이미 있으면 한도를 쓰지 않고 그것을, 만드는 중이면 기다린다(12/21 S1-1 · '다시 보내기' 이중 차감)
@@ -892,7 +901,7 @@ export const aiCoach = onCall(
       ]);
       // 조심할 것(12/25) — 임신 · 지병 · 약 · 굶기 · 못 먹는 음식을 물음 … (coach/care.ts). 못 먹는 음식은 내 정보 + 코치 메모
       const foods = textFoods(allergyFilter(context, memoryText(shownNotes(notes))));
-      const careOf = (hasDiet: boolean) => caresFor({ intent: routed.intent, question, data: context, foods, hasDiet, after });
+      const careOf = (hasDiet: boolean) => caresFor({ intent: routed.intent, question, data: context, foods, hasDiet, after, memory: memoryText(shownNotes(notes)) });
       // 임신 · 위기 · 섭식 이야기에는 체중 신호 · 성과를 꺼내지 않는다("속도를 늦추세요" · "목표를 다 채우세요" 가 맞지 않는다)
       const { focus, win } = careOf(true).some((c) => c.hush) ? { focus: null, win: null } : pickFocus(routed.intent, sig, said, Date.now(), question);
       // 코치 메모 — 앱 사용법 질문에는 주지 않는다(쓸 일이 없다)
@@ -906,17 +915,22 @@ export const aiCoach = onCall(
       // ③ 가변부는 마지막 user 턴 — 고정부(systemFor: 공통 + 질문 종류별 묶음)는 모두에게 같아 캐시된다.
       // 앱이 만든 사용자 데이터는 system 이 아니라 user 턴의 <data> — 클라이언트가 규칙을 덧쓸 수 없다.
       const warn = warnFor(routed.intent, sig?.phase, question);
-      const status = statusFor(routed.intent, sig, focus, question);
+      // 며칠 쉬었다는 말은 한 대화에서 한 번이면 된다 — 답마다 "27일 만이니" 가 붙었다(12/25)
+      const toldGap = messages.slice(0, last).some((m) => m.role === 'assistant' && /\d+일\s?(만|동안|째|넘게|전|쉬)/.test(m.content));
+      const status = statusFor(routed.intent, sig, focus, question).filter((s) => !toldGap || !/^마지막 운동: \d+일 전/.test(s));
       const dietLog = seesDietLog(status, focus);
       const cares = careOf(dietLog);
+      // '운동 조절' 은 회원이 아픈 곳 · 시간 · 몸 상태를 말했을 때만 꺼낸다(12/25)
+      const adjust = !!day?.tune || routed.injury || !!routed.healed || stillHurt
+        || adjustAsked(routed.intent, messages.filter((m) => m.role === 'user').map((m) => m.content));
       messages[last] = {
         role: 'user',
         content: buildTurn({
           // 코치 메모에 아픈 곳이 있으면 운동 · 의욕 답에도 <injury>(그 부위 종목 제외)
           intent: routed.intent, injury: routed.injury || ((routed.intent === 'workout' || routed.intent === 'motivation') && stillHurt),
-          today: todayText(day, routed.intent), healed: routed.healed,
+          today: todayText(day, routed.intent, adjust), healed: routed.healed,
           status, focus, win, data: context,
-          know: knowFor(routed.intent, question, context), step: stepFor(routed.intent, sig, context), warn,
+          know: knowFor(routed.intent, question, context, day?.tune ? 'tune' : day ? 'sheet' : null), step: stepFor(routed.intent, sig, context), warn,
           question: question.replace(TAGS, ''),
           lang, memory, tone: toneBlock(tone, lang),
           care: cares.map((c) => c.guide), now: nowLine(routed.intent, clock),
@@ -969,15 +983,19 @@ export const aiCoach = onCall(
       // 꺼낸 신호 · 성과를 적어 둔다 — 다음 답에서 같은 말을 되풀이하지 않게(진행 질문은 예외, signals.pickFocus)
       // 고정 문장 답에는 focus 문장이 붙지 않으므로(finishCoach) 꺼낸 것으로 적지 않는다
       // 코치 메모 — 모델이 낸 remember · forget 을 반영(회원에게는 새로 적은 줄만 알린다)
+      // 둘 다 회원이 이번에(짧은 되답이면 바로 앞 말까지) 한 말에서 나온 것만 — 지어낸 기억 · 엉뚱한 지우기를 막는다(coach/memory.ts, 12/25)
+      // 알레르기는 AI 가 빠뜨려도 남긴다("저 땅콩 알레르기 있어요" 에 답만 하고 적지 않았다). 가족 · 친구 이야기는 적지 않는다
+      const keep = aboutOther(question) ? [] : allergyNotes(question, saidNotes(result!.remember, [...before.slice(-1), question].join(' ')), shown);
+      const drop = mergeForget(sureForget(result!.forget, shown, question, keep), well);
       const [remembered] = await Promise.all([
-        saveMemory(acc.uid, notes, shown, result!.remember, mergeForget(result!.forget, well), today, `${context}\n${sig ? signalsText(sig) : ''}`),
+        saveMemory(acc.uid, notes, shown, keep, drop, today, `${context}\n${sig ? signalsText(sig) : ''}`),
         focus && !empty ? markSaid(acc.uid, focus.key) : null, win ? markSaid(acc.uid, win.key) : null,
       ]);
       logger.info('coach', {
         uid: acc.uid, intent: routed.intent, injury: routed.injury, healed: !!routed.healed, today: day ? { pain: day.pain.length, mins: day.mins, light: day.light, doing: !!day.doing } : null, signals: sig?.signals.map((x) => x.key) ?? null,
         focus: focus ? `${focus.key}:${focus.mode}` : null, win: win ? `${win.key}:${win.where}` : null, retried, stripped,
         tone: `${tone.form}/${tone.len}`, diet: req.data?.diet === true && dietEnabled,
-        mem: { has: notes.length, add: remembered.length, forget: result!.forget?.length ?? 0 }, empty, ms: COACH_DEADLINE_MS - budget.left(), v: dietLog ? `${PROMPT_VERSION}+${DIET_LOG_VERSION}` : PROMPT_VERSION,
+        mem: { has: notes.length, add: remembered.length, forget: Array.isArray(drop) ? drop.length : 0, asked: `${result!.remember?.length ?? 0}/${result!.forget?.length ?? 0}` }, empty, ms: COACH_DEADLINE_MS - budget.left(), v: dietLog ? `${PROMPT_VERSION}+${DIET_LOG_VERSION}` : PROMPT_VERSION,
       });
       const resp = { reply: result!.reply, meal: result!.meal, warning: result!.warning, cheer: result!.cheer, next: result!.next, quota: q, remembered,
         ...(dietAsk ? { dietAsk: true } : {}) };

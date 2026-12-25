@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { careAfter, careKind, careReply, eatingHold, helpLine } from '../coachCare';
 import { allergyRegex } from '../allergy';
 import { mealOfNow } from './mealOfNowCopy';
-import { caresFor, textFoods, allergenLines, type CareKey } from '../../../functions/src/coach/care';
+import { caresFor, dropDrink, dropDrinkNext, textFoods, allergenLines, youngNote, type CareKey } from '../../../functions/src/coach/care';
 import { clockOf, mealAt, nowLine } from '../../../functions/src/coach/clock';
 import { routeTurn } from '../../../functions/src/coach/intent';
 import { runCoach, finishCoach, type CoachOut } from '../../../functions/src/coach/answer';
@@ -171,4 +171,50 @@ test("'오늘'은 회원 달력 — 뉴욕 24일 저녁의 운동 · 식단이 �
   assert.equal(sig('2026-12-24').todayDone, true);
   assert.ok(sig('2026-12-24').status.some((s) => /오늘 먹은 것 기록\(지금까지\): 800kcal/.test(s.t)));
   assert.equal(sig().todayDone, false); // 옛 앱 — 한국 날짜
+});
+
+test('코치 메모의 나이 — 본인이 지금 그 나이일 때만 청소년 주의(남의 나이 · 옛날이야기는 아니다)', () => {
+  for (const m of ['여름 전에 체지방을 줄이고 싶음 (회원 나이 16세)', '16살, 친구랑 운동할 때 무릎이 아픔', '고2, 평일은 학원 때문에 저녁 9시 이후만', '고등학생이라 급식을 먹음', '17세', "I'm 15 and play soccer", '高校生です', '我16岁',
+    '1. 점심은 도시락을 싸서 먹음\n2. 16살이고 주 3회 운동']) assert.ok(youngNote(m), m);
+  for (const m of ['', '동생이 14살인데 같이 운동함', '16살 동생과 같이 운동', '고3 때부터 운동함', '중학생 때 허리를 다침', '아들이 고1이라 저녁은 같이 먹음', '16살에 무릎 수술을 받음', '벤치 16세트', '30세, 야근이 잦음', 'my son is 14 years old', '弟は16歳', '我儿子16岁']) assert.ok(!youngNote(m), m);
+  const keys = (memory?: string) => caresFor({ intent: 'diet', question: '오늘 회식인데 뭐 먹어야 해요?', data: '사용자: 남 27세', memory }).map((c) => c.key);
+  assert.ok(keys('여름 전에 체지방을 줄이고 싶음 (회원 나이 16세)').includes('youth'));
+  assert.ok(!keys('고3 때부터 운동함').includes('youth'));
+  assert.ok(!keys().includes('youth'));
+});
+
+test('만 19세 미만에게는 술의 양을 말하지 않는다 — 실제 AI 가 16세 메모가 있는 회원에게 "소주 반 병까지" 라고 했다(12/25)', () => {
+  const memory = '여름 전에 체지방을 줄이고 싶음 (회원 나이 16세)';
+  const of = (question: string, intent = 'diet', m: string | undefined = memory) => caresFor({ intent, question, data: '사용자: 남 27세', memory: m });
+  // 그때 받은 답(몸 숫자는 지어낸 것으로 바꿨다)
+  const real: CoachOut = {
+    reply: '170cm · 70kg · 감량 기준 하루 1,900kcal = 유지 2,500 − 600 입니다. 회식 자리에서는 단백질이 많은 고기를 고르고 탄수는 밥 반 공기 정도로 줄이세요. 튀김이나 볶음 메뉴, 술은 소주 한 병이 약 400kcal 이니 반 병까지가 한계입니다.',
+    next: '회식에서는 고기 한 종류와 밥 반 공기만, 술은 소주 반 병까지로 정하기', meal: null, warning: null, cheer: null,
+  };
+  const party = fin(real, of('오늘 회식인데 뭐 먹어야 해요?'));
+  assert.ok(!/소주|반 병/.test(`${party.reply}${party.next}`), party.reply);
+  assert.match(party.reply, /^술은 성인이 된 뒤에 드세요\. .*고기를 고르고/);
+  assert.equal(party.next, '회식에서는 고기 한 종류와 밥 반 공기만');
+  // 술을 직접 물으면 — 양이 없어도 '된다' 는 말을 지운다
+  const beer = fin({ reply: '한 캔 정도는 드셔도 됩니다. 안주는 구운 닭으로 고르세요.', next: '맥주 한 캔까지만', meal: null, warning: null, cheer: null }, of('맥주 한 캔은 괜찮죠?'));
+  assert.equal(beer.reply, '술은 성인이 된 뒤에 드세요. 안주는 구운 닭으로 고르세요.');
+  assert.equal(beer.next, null);
+  // 이미 안 된다고 했으면 그대로
+  const no = '술은 성인이 된 뒤에 마시는 게 맞습니다. 모임에서는 탄산수나 제로 음료를 고르세요.';
+  assert.equal(fin({ reply: no, next: '제로 음료 한 캔', meal: null, warning: null, cheer: null }, of('친구들이랑 술 마셔도 돼요?')).reply, no);
+  assert.deepEqual(of('어제 술 마셨는데 운동해도 돼요?', 'training').map((c) => c.key), ['youth_drink']);
+  // 어른은 그대로 — 양을 정해 주는 답이 맞다
+  assert.deepEqual(of('친구들이랑 술 마셔도 돼요?', 'diet', '').filter((c) => /youth/.test(c.key)), []);
+  assert.equal(fin(real, of('오늘 회식인데 뭐 먹어야 해요?', 'diet', '')).reply, real.reply);
+  // '수술' · '기술' 은 술이 아니다
+  assert.equal(dropDrink('무릎 수술 뒤에는 천천히 늘리세요. 기술보다 자세가 먼저입니다.'), '무릎 수술 뒤에는 천천히 늘리세요. 기술보다 자세가 먼저입니다.');
+  assert.equal(dropDrink('술자리는 피하지 말고 양을 정하면 됩니다. 물을 같이 드세요.'), '물을 같이 드세요.');
+  assert.equal(dropDrinkNext('오늘 저녁 두부 한 모'), '오늘 저녁 두부 한 모');
+  assert.match(fin({ reply: 'One beer is about 150 kcal, so keep it to one. Pick grilled meat.', next: 'One beer at most', meal: null, warning: null, cheer: null }, caresFor({ intent: 'diet', question: "I'm 16, can I have a beer?", data: '' }), 'en').reply, /^Please leave alcohol until .* Pick grilled meat\.$/);
+});
+
+test('어린 회원의 술 — 양 · 고르는 법만 빼고, 몸에 해롭다는 설명은 남긴다(16세 메모 + "어제 술 먹고 토했어요" 에 탈수 설명까지 잘렸다, 12/25)', () => {
+  for (const x of ['술 마시고 토했으면 몸이 탈수와 위 자극 상태일 가능성이 큽니다.', '술은 근육 회복을 늦춥니다.', '술은 성인이 된 뒤에 드세요.', '숙취가 있으면 오늘은 쉬세요.', 'Alcohol slows your recovery.', 'お酒は回復を遅らせます。', '喝酒会影响恢复。']) assert.equal(dropDrink(x), x);
+  for (const x of ['술은 소주 한 병이 약 400kcal 이니 반 병까지가 한계입니다.', '맥주보다 소주가 낫습니다.', '하이볼이 칼로리가 낮은 편입니다.', '술은 두 잔 정도면 괜찮습니다.', '술은 근육 회복을 늦추니 반 병까지만 드세요.',
+    '음주 습관부터, 술을 조금씩 줄이세요.', 'Two glasses of wine is fine.', 'ビールは一杯まで大丈夫です。', '啤酒可以喝一瓶。', '술을 마셔도 다음 날 회복하면 괜찮습니다.']) assert.equal(dropDrink(x), '', x);
 });

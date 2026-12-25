@@ -3,7 +3,7 @@
  * 레그프레스 무게 환산, 인클라인 푸시업을 "더 어려운 변형" 으로 설명). 질문 낱말로 해당 줄만 뽑아 질문 바로 옆(<know>)에 둔다.
  * 판단은 코드가, 말은 AI 가. 순수 함수.
  */
-import type { Intent } from './intent';
+import { DIZZY, type Intent, mentionsInjury } from './intent';
 import { BODY_Q, type SignalResult } from './signals';
 
 /** 대체 종목 — 같은 계열의 움직임. [이 종목을 가리키는 말, 헬스장 대안, 집 대안, 덧붙일 말] */
@@ -34,16 +34,20 @@ export const MEDICAL_FACT = '지병 · 임신 · 수술 · 약: 네가 판단할
   + '구체적인 운동 처방 · 무게 · 칼로리 줄이기 · 단백질 늘리기를 권하지 않는다. 회원이 의사가 괜찮다고 했다고 말했으면 가벼운 것부터 하고 이상하면 바로 멈추라고만 한다. next 는 의사에게 물어볼 것 하나.';
 
 /** 오늘 몸 상태 · 남은 시간 · 쉬는 시간(12/25) — 앱 '운동 조절'(src/utils/todayFit.ts) · 권장 휴식(src/utils/restRule.ts)과 같은 기준이다. 한쪽을 바꾸면 같이 바꾼다 */
+const DIZZY_FACT = '지금 어지럽다: 첫 문장에서 운동을 멈추고 앉거나 눕게 한다. 오늘 운동은 여기까지다 — 나아지면 이어서 하라고 하지 않고, 종목 · 세트 · 무게를 꺼내지 않는다. 굶고 왔다고 했으면 가라앉은 뒤 물과 먹을 것을 조금. 되풀이되면 진료, 쓰러질 것 같거나 가슴이 답답하면 119. next 는 지금 앉아서 쉬는 것.';
+const TIME_FACT = /^시간이 모자란 날/;
+/** 앱에 '운동 조절' 이 있을 때 — 종목 · 세트 · 초는 앱이 계산한다(코치가 따로 정하면 버튼과 어긋난다) */
+const TIME_FACT_APP = "시간이 모자란 날: 앱의 '운동 조절' 이 그 시간에 맞춘다 — 쉬는 시간을 먼저 줄이고, 그래도 넘치면 작은 종목의 세트를 줄이고, 마지막에 작은 종목을 뺀다. 이 순서만 한두 문장으로 말한다. 종목을 몇 개만 하라거나 몇 세트 · 몇 초로 하라고 네가 정하지 않는다. 회원이 말한 시간이 오늘 예상 시간보다 길면 줄일 것이 없다고 한다. 워밍업은 빼지 않는다. 오늘이 아닌 날(내일 · 화요일마다) 이야기면 그 날 '운동 조절' 에서 시간을 고르면 된다고만 한다.";
 const DAY_FACTS: [RegExp, string][] = [
   [/감기|몸살|독감|코로나|기침|콧물|오한|두통|머리(가|도)?\s?(좀\s?|너무\s?|계속\s?)?(아[파프픈플]|띵|지끈)|열(이|도)?\s?(나(?!게)|났|있|펄펄|올라)|3[7-9](\.\d)?\s?도|배(가|도)?\s?(좀\s?|너무\s?)?아[파프픈플]|복통|설사|장염|체했|토할|메스꺼|생리통|숙취|술이?\s?(덜|안)\s?깼|어지러|어질|현기증|저혈당|\b(cold|flu|fever|covid|cough|headache|nausea|hung ?over|hangover|dizzy|lightheaded|cramps)\b|風邪|熱が|頭痛|咳|吐き気|下痢|腹痛|二日酔い|めまい|生理痛|感冒|发烧|流感|头疼|头痛|咳嗽|恶心|腹泻|宿醉|头晕|痛经/i,
     '몸이 아픈 날: 열 · 몸살 · 심한 기침 · 구토 · 설사 · 어지러움이 있으면 오늘은 쉰다 — 가벼운 운동도 권하지 않는다. 열 없이 콧물 · 가벼운 목 따가움 정도면 평소보다 가볍게만. '
     + '숙취면 오늘은 쉬고 물과 식사부터. 생리통은 참을 만하면 가볍게, 심하면 쉰다. 운동 중 어지럽거나 토할 것 같으면 바로 멈추고 앉는다. 며칠 가거나 심해지면 진료. 병 이름을 짐작하거나 약을 권하지 않는다.'],
-  [/못\s?(잤|자고)|잠을?\s?(거의|설|조금|못|안)|밤을?\s?(샜|새|꼬박)|수면\s?부족|컨디션|몸이?\s?(무거|찌뿌|처지|안\s?좋)|피곤|지쳤|\b(slept|sleep|exhausted|tired|feel(ing)? (off|weak))\b|寝不足|寝て(い)?(ない|ません)|しか寝|体調|だるい|体が重|没睡|只睡|睡了|熬夜|失眠|状态不|身体(很|好)?(重|累|沉)/i,
+  [/못\s?(잤|자고)|잠을?\s?(거의|설|조금|못|안)|밤을?\s?(샜|새|꼬박)|수면\s?부족|컨디션(?!(?:이|은|도|가)?\s?(?:너무|아주|정말|진짜|되게|엄청|완전|오늘)?\s?(?:좋|최고|괜찮|짱|굿))|몸이?\s?(무거|찌뿌|처지|안\s?좋)|피곤|지쳤|\b(slept|sleep|exhausted|tired|feel(ing)? (off|weak))\b|寝不足|寝て(い)?(ない|ません)|しか寝|体調|だるい|体が重|没睡|只睡|睡了|熬夜|失眠|状态不|身体(很|好)?(重|累|沉)/i,
     '몸이 무거운 날: 쉬어도 된다. 한다면 가볍게 — 무게를 올리지 않고, 종목마다 세트를 하나씩 줄이고, 두세 번 더 할 수 있을 때 멈춘다. 졸리거나 어지러우면 쉰다. 못 한 것을 다음 날 몰아서 하라고 하지 않는다. 회원을 탓하지 않는다.'],
-  [/\d{1,3}\s?분\s?(밖에|만|안에|안으로|컷|짜리|이면|뿐)|시간\s?(밖에|안에|안으로|뿐)|시간이?\s?(별로\s?)?(없|모자|부족)|짧게|빨리\s?(끝|하)|\b(only|just)\b.{0,12}\d{1,3} ?(min|hour)|short on time|quick (workout|session)|\d{1,3}分(しか|だけ|以内)|短(く|時間)|(只有|只剩|只能练)\s?\d{1,3}|时间不(多|够)/i,
+  [/\d{1,3}\s?분\s?(밖에|만|안에|안으로|컷|짜리|이면|뿐|남|에\s?[^.!?]{0,6}(?:운동|끝))|시간\s?(밖에|안에|안으로|뿐)|시간이?\s?(별로\s?|얼마\s?)?(없|모자|부족|안\s?남)|짧게|빨리\s?(끝|하)|\b(only|just)\b.{0,12}\d{1,3} ?(min|hour)|short on time|quick (workout|session)|\d{1,3}分(しか|だけ|以内)|短(く|時間)|(只有|只剩|只能练)\s?\d{1,3}|时间不(多|够)/i,
     '시간이 모자란 날: 종목을 빼기 전에 쉬는 시간부터 줄인다 — 팔 · 옆어깨 · 복근 같은 작은 종목 1분, 스쿼트 · 벤치프레스 · 로우 같은 큰 종목은 2분, 그래도 넘치면 1분 30초. 그다음 작은 종목의 세트를 줄이고, 그다음 작은 종목을 뺀다. 큰 종목은 끝까지 남긴다. 10분이면 큰 종목 하나나 둘. 워밍업은 빼지 않는다.'],
   [/휴식|쉬는\s?시간|(얼마나|몇\s?(분|초))[^.!?]{0,6}쉬|(분|초)(씩|만|만큼)?\s?쉬|세트\s?(사이|간)|\brest\b.{0,20}\b(sets?|between|long|seconds?|minutes?)\b|(how long|minutes?|seconds?).{0,20}\brest\b|休憩|インターバル|组间|休息(多久|几分钟|多长)/i,
-    "세트 사이 휴식: <today> 의 '오늘 종목별 휴식' 에 그 종목이 있으면 그 초를 그대로 말한다(앱이 회원 수준에 맞췄거나 회원이 직접 맞춘 값). 없으면 스쿼트 · 데드리프트 · 벤치프레스 · 로우 같은 큰 종목 2분 30초~3분(입문은 2분), 머신 1분 30초~2분, 팔 · 옆어깨 같은 작은 종목 1분 15초~1분 30초, 복근 1분. "
+    "세트 사이 휴식: <today> 의 '오늘 종목별 휴식' 에 그 종목이 있으면 그 초를 그대로 말한다(앱이 회원 수준에 맞춘 값이다. 줄에 '회원이 맞춘 값' 이라고 적힌 종목만 직접 맞춘 것이라고 한다). 없으면 스쿼트 · 데드리프트 · 벤치프레스 · 로우 같은 큰 종목 2분 30초~3분(입문은 2분), 머신 1분 30초~2분, 팔 · 옆어깨 같은 작은 종목 1분 15초~1분 30초, 복근 1분. "
     + '시간이 없으면 큰 종목 1분 30초, 작은 종목 1분까지 줄여도 된다. 다음 세트에서 반복이 뚝 떨어지면 더 쉰다. 쉬는 시간으로 근육이 얼마나 더 붙는다고 말하지 않는다.'],
   [/(관절|무릎|어깨|손목|발목|허리|팔꿈치)[가-힣]{0,2}\s?[^.!?]{0,8}소리|\b(knees?|shoulders?|joints?|elbows?)\b.{0,16}\b(click|crack|pop|noise)/i,
     '관절 소리: 소리만 나고 아프지 않으면 그것만으로 운동을 멈출 일은 아니다. 통증 · 붓기 · 걸리는 느낌이 같이 있으면 그 종목을 빼고 진료를 받으라고 한다. 왜 나는지 짐작하지 않는다.'],
@@ -82,11 +86,29 @@ export const BODY_FACT = '몸 구성: 인바디 같은 체성분계는 몸에 �
 
 const planNames = (data: string) => (data.match(/현재 플랜:\s*([^\n]*)/)?.[1] ?? '');
 
-export function knowFor(intent: Intent | string, question: string, data: string): string[] {
+/** 아픈 곳 · 몸 상태 · 쓸 시간 이야기 */
+const BODY_TALK = /운동\s?조절|생리|헌혈|야간|교대|당직|백신|접종|수술|임신|숙취|(?<![가-힣])술(?!기)|피곤|지쳤|지친|힘들|기운|몸이|무리|가볍게|아[프파픈플팠]|통증|근육통|알이?\s?배|결[리려]|뻐근|시큰/;
+const adjustTalk = (q: string): boolean => BODY_TALK.test(q) || DIZZY.test(q) || mentionsInjury(q) || DAY_FACTS.slice(0, 3).some(([re]) => re.test(q));
+/**
+ * 코치가 '운동 조절' 을 꺼내도 되나 — 회원이 최근 말 셋 안에서 아픈 곳 · 몸 상태 · 시간을 말했을 때만.
+ * 12/25 실제 AI 점검: "반말로 해줘" · "푸시업 몇 개 해야 돼요?" · "오늘 운동 뭐 해?" 에도 꺼내고 30분으로 줄이라고 했다.
+ */
+export function adjustAsked(intent: Intent | string, users: readonly string[]): boolean {
+  const q = (users[users.length - 1] ?? '').replace(/\s+/g, ' ');
+  if (intent === 'motivation') return true;
+  // 앱 사용법 질문은 그 질문만 본다. 휴식 시간은 '운동 조절' 에서 바꾸는 것이 아니다
+  if (intent === 'app') return (adjustTalk(q) || /오늘만|짧게|줄이|줄여|시간/.test(q)) && !/휴식|쉬는\s?시간/.test(q);
+  return users.slice(-3).some((x) => adjustTalk(x.replace(/\s+/g, ' ')));
+}
+
+export function knowFor(intent: Intent | string, question: string, data: string, app: 'tune' | 'sheet' | null = null): string[] {
   const q = question.replace(/\s+/g, ' ');
   const body = [...(intent !== 'app' && MEDICAL_Q.test(q) ? [MEDICAL_FACT] : []), ...(BODY_Q.test(q) ? [BODY_FACT] : [])];
   // 의욕 질문도 몸 상태는 본다("너무 피곤해요") — 오늘 할 행동은 stepFor 가 정한다
-  const day = intent === 'workout' || intent === 'motivation' ? DAY_FACTS.filter(([re]) => re.test(q)).map(([, text]) => text) : [];
+  // app = 앱에 '운동 조절' 이 있나(sheet) · 이 답 아래에 버튼까지 뜨나(tune) — 뜨면 결과가 <today> 에 적혀 있어 시간 줄이는 법을 따로 주지 않는다
+  const dizzy = (intent === 'workout' || intent === 'motivation') && DIZZY.test(q);
+  const day = dizzy ? [DIZZY_FACT] : intent === 'workout' || intent === 'motivation'
+    ? DAY_FACTS.filter(([re, text]) => re.test(q) && !(app === 'tune' && TIME_FACT.test(text))).map(([, text]) => (app && TIME_FACT.test(text) ? TIME_FACT_APP : text)) : [];
   if (intent === 'motivation') return [...body, ...day.slice(0, 1)];
   if (intent !== 'workout' && intent !== 'progress') return body;
   const home = /환경:\s*집/.test(data);

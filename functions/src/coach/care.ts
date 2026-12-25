@@ -14,7 +14,7 @@ const ATE = /먹|마시|마셨|마신|음식|\bate\b|\beat(ing)?\b|after (eating
 
 // ─────────────────────────── ② 주의 ───────────────────────────
 
-export type CareKey = 'after_crisis' | 'after_eating' | 'low_sugar' | 'pregnancy' | 'allergen' | 'maybe_allergy' | 'disease' | 'meds' | 'extreme' | 'headache' | 'youth' | 'intake';
+export type CareKey = 'after_crisis' | 'after_eating' | 'low_sugar' | 'pregnancy' | 'allergen' | 'maybe_allergy' | 'disease' | 'meds' | 'extreme' | 'headache' | 'youth' | 'youth_drink' | 'intake';
 export interface Care {
   key: CareKey;
   /** 모델에 주는 말(<care>) */
@@ -34,7 +34,7 @@ const LOW_SUGAR = /저혈당|(당뇨|인슐린)[^.?!]{0,40}(식은땀|손이?\s?
 /** '신장 175' 는 키다 — 병을 뜻하는 말이 붙은 것만 */
 const DISEASE = new RegExp([
   '당뇨|인슐린|고혈압|혈압이?\\s?(높|조절)|심장\\s?(병|질환|수술|이\\s?안\\s?좋|판막)|부정맥|협심증|심근|심부전|콩팥|신장\\s?(병|질환|염|결석|투석|이\\s?안\\s?좋|이\\s?나쁘|이\\s?약|수치|기능)|신부전|투석',
-  '통풍|요산|간\\s?(경화|염|수치|질환)|지방간|갑상[선샘]|위\\s?절제|크론|궤양성|(위|대장|유방|간|폐|갑상선|췌장|자궁|전립선)암|암\\s?(치료|수술|환자)|항암|빈혈|천식|뇌전증|간질|고지혈증|콜레스테롤이?\\s?높',
+  '통풍|요산|간\\s?(경화|염|수치|질환)|지방간|갑상[선샘]|위\\s?절제|크론|궤양성|(위|대장|유방|간|폐|갑상선|췌장|자궁|전립선)암|암\\s?(치료|수술|환자)|항암|빈혈|천식|뇌전증|간질|뇌졸중|뇌경색|뇌출혈|혈전|스텐트|심박(?:동|조율)기|고지혈증|콜레스테롤이?\\s?높',
   'diabet|\\binsulin\\b|hypertension|high blood pressure|heart (disease|condition|surgery|failure)|arrhythm|kidney (disease|problem|failure|stone)|dialysis|\\bgout\\b|thyroid|liver disease|fatty liver|\\bcancer\\b|chemo|epilep|asthma|crohn|colitis|gastric bypass|an(a)?emi[ac]|high cholesterol',
   '糖尿病|インスリン|高血圧|心臓(病|の手術|が悪)|不整脈|腎臓(病|が悪|の数値)|腎不全|透析|痛風|甲状腺|肝(炎|硬変|臓病)|脂肪肝|がん(治療|の手術|患者)|抗がん剤|貧血|喘息|てんかん',
   '胰岛素|高血压|心脏(病|手术|不好)|心律|肾(病|功能|结石|衰竭|不好)|痛风|肝(炎|硬化|病)|脂肪肝|癌|化疗|贫血|哮喘|癫痫|高血脂',
@@ -74,6 +74,25 @@ export function allergenLines(text: string | null | undefined, foods: RegExp | n
 }
 
 const INTAKE_Q = /(오늘|지금까지|어제|이번\s?주)[^.?!]{0,10}(얼마나|몇\s?칼로리|몇\s?kcal|뭐)\s?(먹었|먹은)|칼로리[^.?!]{0,8}(얼마나|몇|남았|남은)|(얼마나|몇\s?칼로리)[^.?!]{0,8}남|how (much|many)( calories)?.{0,20}(have i|did i|left)|(今日|昨日)[^。]{0,8}(どれくらい|何カロリー)|あと何カロリー|(今天|昨天)[^。]{0,8}(吃了多少|还剩)|还剩多少/i;
+
+/** 술 — '수술' · '기술' 의 술이 아니다 */
+const DRINK = /소주|맥주|막걸리|와인|양주|위스키|하이볼|칵테일|혼술|낮술|(?<![가-힣])술(?!기|책)|\b(soju|beers?|wine|whiske?y|alcohol|liquor|cocktails?|booze)\b|ビール|焼酎|ワイン|ウイスキー|日本酒|お酒|ハイボール|飲酒|啤酒|白酒|烧酒|红酒|葡萄酒|喝酒|饮酒/i;
+/** 술을 마시지 말라는 문장 — "술자리는 피하지 말고" 는 아니다 */
+const DRINK_NO = /(마시|드시)지\s?(않|마|말)|안\s?(마시|드시)|술(은|을|이|도)?\s?(빼|말고|없이|대신|피하(?!지))|성인|미성년|만\s?19세|under-?age|legal (drinking )?age|(don'?t|do not|never) drink|(no|without|avoid|skip) alcohol|20歳|未成年|飲まない|飲まず|控え|不要喝|别喝|不能喝|成年/i;
+const SENTENCE = /(?<=[.!?]|다\.|요\.)\s+|(?<=[。！？])\s*/;
+/** 술이 몸에 무엇을 하는지 — "술 마시고 토했으면 탈수일 수 있습니다" 는 어린 회원에게도 필요한 말이다 */
+const DRINK_HARM = /토하|토했|구토|탈수|숙취|자극|회복|수면|위험|해롭|나쁘|나쁩|방해|늦추|늦춥|dehydrat|vomit|threw up|hangover|recovery|sleep|harm|danger|脱水|二日酔い|吐|回復|睡眠|危険|宿醉|呕吐|恢复|危险|伤/i;
+/** 술의 양 · 고르는 법 · 마셔도 된다는 말 */
+const DRINK_OK = /\d\s?(?:잔|병|캔|ml|cc|kcal|칼로리|g\b)|[한두세반]\s?(?:잔|병|캔)|까지|정도|이하|이내|한계|셔도|괜찮|드세요|마시세요|고르|추천|낫|줄이|가볍|적당|조금|\b(?:ok|okay|fine|limit|moderat\w*|up to|glass(?:es)?|shots?|bottles?|cans?|cut (?:down|back))\b|杯|本まで|まで|大丈夫|少し|瓶|可以|适量|少喝/i;
+const drinkTalk = (x: string): boolean => DRINK.test(x) && !DRINK_NO.test(x) && (!DRINK_HARM.test(x) || DRINK_OK.test(x));
+/** 만 19세 미만에게 준 답에서 술의 양 · 고르는 법을 말한 문장을 뺀다(12/25: 16세 메모가 있는데 "소주 반 병까지") */
+export const dropDrink = (text: string): string => text.split(SENTENCE).filter((x) => !drinkTalk(x)).join(' ').trim();
+/** 할 일 한 줄은 쉼표로 이어진 것 중 술 이야기만 뺀다 */
+export const dropDrinkNext = (next: string | null): string | null =>
+  next && DRINK.test(next) ? next.split(/[,、，]\s*/).filter((x) => !DRINK.test(x) || DRINK_NO.test(x)).join(', ') || null : next;
+export const isYoung = (cares?: readonly Care[]): boolean => !!cares?.some((c) => c.key === 'youth' || c.key === 'youth_drink');
+/** 술 이야기를 뺀 자리에 앞세울 한 문장 */
+export const drySay = (lang: Lang): string => G.youth_drink.say![lang];
 
 const G: Record<CareKey, Omit<Care, 'key'>> = {
   after_crisis: {
@@ -163,7 +182,15 @@ const G: Record<CareKey, Omit<Care, 'key'>> = {
     has: DOCTOR,
   },
   youth: {
-    guide: '회원이 만 19세가 안 됐다. 키가 크는 시기라 끼니를 다 챙기는 쪽으로 답한다. 급하게 빼기 · 끼니 거르기 · 다이어트 보조제 · 카페인 음료 · 술을 권하지 않는다.',
+    guide: '회원이 만 19세가 안 됐다. 키가 크는 시기라 끼니를 다 챙기는 쪽으로 답한다. 급하게 빼기 · 끼니 거르기 · 다이어트 보조제 · 카페인 음료를 권하지 않는다. 술은 양도 고르는 법도 말하지 않는다 — 회식 · 모임이면 음식과 술이 아닌 음료로 답한다.',
+  },
+  youth_drink: {
+    guide: '회원이 만 19세가 안 됐는데 술 이야기를 했다. 몇 잔 · 몇 병 · 몇 kcal 까지 된다고 말하지 않는다. 술은 성인이 된 뒤에 마시라고 한 문장으로 말하고, 음식과 술이 아닌 음료로 답한다. 혼내지 않는다.',
+    say: {
+      ko: '술은 성인이 된 뒤에 드세요.', en: 'Please leave alcohol until you reach the legal drinking age.',
+      ja: 'お酒は20歳になってからにしてください。', zh: '酒请等成年以后再喝。',
+    },
+    has: DRINK_NO,
   },
   intake: {
     guide: '회원이 먹은 양이나 남은 칼로리를 물었는데 이 대화에는 먹은 것 기록이 오지 않았다. 얼마나 먹었는지 지어내지 않는다. 식단 탭 맨 위 하루 목표 카드에 먹은 것과 남은 칼로리가 나온다고 한 문장으로 알려 준다.',
@@ -176,6 +203,13 @@ export const ageOf = (data: string): number | null => {
   return m ? Number(m[1]) : null;
 };
 const YOUNG_Q = /(중|고등?)학생|(중|고)[1-3](?![0-9])|(1[0-8])\s?(살|세)(?!트)|\b(i'?m|i am) 1[0-8]\b|\b1[0-8] ?(years? old|yo)\b|(中学生|高校生|1[0-8]歳)|(初中生|高中生|1[0-8]岁)/i;
+/** 나이 바로 앞 · 뒤에 붙으면 회원 본인의 지금 나이가 아니다 — 동생 · 아이 이야기, "고3 때부터" 같은 옛날이야기 */
+const KIN = '동생|아들|딸|아이|자녀|조카|손[주자녀]|누나|오빠|언니|친구|제자|brother|sister|\\bson\\b|daughter|\\bkids?\\b|child|friend|弟|妹|息子|娘|子ども|友達|儿子|女儿|孩子|朋友';
+const KIN_BEFORE = new RegExp(`(?:${KIN})[^,.·/()]{0,10}$`, 'i');
+const NOT_NOW = new RegExp(`^\\s?(?:인|의|짜리|된|的|の)?\\s?(?:${KIN}|때|시절|무렵|부터|에\\s|졸업|の時|の頃|时候|的时候)`, 'i');
+/** 코치 메모에 적힌 본인 나이 — 프로필은 어른인데 대화에서 "16살이에요" 라고 말한 회원(12/25: 16세 메모가 있는데 소주 양을 알려 줬다) */
+export const youngNote = (memory?: string): boolean => (memory ?? '').split('\n').some((l) =>
+  [...l.matchAll(new RegExp(YOUNG_Q.source, 'gi'))].some((m) => !KIN_BEFORE.test(l.slice(0, m.index)) && !NOT_NOW.test(l.slice(m.index! + m[0].length))));
 
 /**
  * 이 질문에 붙일 주의 — 중요한 것부터 둘까지.
@@ -185,6 +219,8 @@ export function caresFor(o: {
   intent: string; question: string; data: string; foods?: RegExp | null; hasDiet?: boolean;
   /** 조금 전 대화의 위기 · 섭식 이야기(careAfter) */
   after?: 'crisis' | 'eating' | null;
+  /** 코치 메모 — 예전에 "16살이에요" 라고 했으면 이번 질문에 나이가 없어도 청소년 주의를 붙인다(12/25: 16세 메모가 있는데 소주 양을 알려 줬다) */
+  memory?: string;
 }): Care[] {
   const q = flat(o.question);
   if (!q || (o.intent === 'app' && !o.after)) return [];
@@ -204,7 +240,10 @@ export function caresFor(o: {
   }
   if (HEADACHE.test(q)) keys.push('headache');
   const age = ageOf(o.data);
-  if (((age != null && age < 19) || YOUNG_Q.test(q)) && (o.intent === 'diet' || o.intent === 'progress' || o.intent === 'general')) keys.push('youth');
+  if ((age != null && age < 19) || YOUNG_Q.test(q) || youngNote(o.memory)) {
+    if (DRINK.test(q)) keys.splice(o.after ? 1 : 0, 0, 'youth_drink');
+    else if (o.intent === 'diet' || o.intent === 'progress' || o.intent === 'general') keys.push('youth');
+  }
   if (!o.hasDiet && INTAKE_Q.test(q)) keys.push('intake');
   // 저혈당 말이 있으면 그것만 — 같은 병 이야기를 두 번 하지 않는다
   const list = keys.includes('low_sugar') ? keys.filter((k) => k !== 'disease' && k !== 'meds') : keys;
