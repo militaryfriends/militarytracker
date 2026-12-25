@@ -20,6 +20,8 @@ import { mergeByCreatedAt, stableDocId } from '../../utils/merge';
 import { CARDIO_DAY_IDX, cardioById } from '../../data/cardio';
 import type { WeightRecord, WorkoutLog } from '../../types';
 import { impl } from './impl';
+import { useAuthStore } from '../../stores/authStore';
+import { isProSub, normalizeSub } from '../../utils/subscription';
 import { hasNativePart } from '../../utils/nativeBuild';
 import { tidyWorkouts } from '../../utils/watchWorkouts';
 import type { ExternalWorkout, HealthAvail, HealthDays, HealthHeart, HealthProfile, HealthToday, WorkoutKind } from './types';
@@ -85,10 +87,19 @@ export const healthKind = impl.kind;
 export const healthAvailable = (): Promise<HealthAvail> => impl.available();
 export const openHealthSettings = (): boolean => impl.openSettings();
 
-/** 지금 계정으로 켜져 있는지 */
+/**
+ * 연동은 프리미엄부터(12/25 대표 '연동은 프리미엄부터 가자') — 화면은 useEntitlement().can('health_sync') 로 같은 판정을 한다.
+ * 구독이 끝나면 읽고 쓰기만 멈춘다. 연결 설정은 남아서 다시 구독하면 그대로 이어진다.
+ */
+export function healthAllowed(): boolean {
+  const u = useAuthStore.getState().user;
+  return u?.role === 'admin' || isProSub(normalizeSub(u?.sub));
+}
+
+/** 지금 계정으로 켜져 있는지(구독이 없으면 꺼진 것으로 본다) */
 export function healthOn(uid: string | null | undefined): boolean {
   const s = useHealthStore.getState();
-  return !!impl.kind && !!uid && s.on && s.uid === uid;
+  return !!impl.kind && !!uid && s.on && s.uid === uid && healthAllowed();
 }
 
 /**
