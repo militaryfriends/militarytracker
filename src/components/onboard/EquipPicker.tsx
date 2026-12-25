@@ -1,14 +1,21 @@
 /**
  * 가진 기구 고르기 (2026-11-25 클라이언트 요청) — 온보딩 '운동 장소' 다음 한 화면과 MY › 내 정보에서 같이 쓴다.
  *  헬스장: "일반 헬스장이에요"(기본 · 누르면 바로 다음) / "작은 헬스장이에요" → 없는 기구를 끈다
+ *          케이블 · 머신이 몇 가지만 있으면(12/25 대표) 칩 아래 "일부만 있어요"를 펼쳐 있는 것만 남긴다.
+ *          안 펼치면 예전 그대로 칩 다섯 개뿐이다(온보딩은 단순하게, 필요한 사람만 한 번 더).
  *  홈트  : 맨몸만 · 덤벨 · 밴드 · 턱걸이바 · 벤치(또는 의자) 체크
  * 저장값은 늘 배열이다(헬스장 기본 = GYM_KIT 전부) — 프로필은 merge 로 저장돼 undefined 로는 예전 값이 안 지워진다.
  */
 import { useState } from 'react';
 import { View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { Text } from '../Text';
-import { useThemeMode } from '../../theme';
-import { GYM_KIT, HOME_KIT, KIT_LABEL, type Kit } from '../../data/equipment';
+import { colors, useThemeMode } from '../../theme';
+import { t } from '../../i18n';
+import {
+  GYM_KIT, GYM_PIECES, HOME_KIT, KIT_LABEL, PIECE_KINDS, PIECE_LABEL, isPartial, isPiece, piecesHeld, withPieces,
+  type GymPiece, type Kit, type PieceKind,
+} from '../../data/equipment';
 import { Opt } from './basicSteps';
 import { o } from './styles';
 import { PressableScale } from '../../ui';
@@ -17,7 +24,7 @@ import { PressableScale } from '../../ui';
 export function equipFits(env: 'gym' | 'home', equip: string[] | undefined): equip is string[] {
   if (!Array.isArray(equip)) return false;
   const pool = (env === 'gym' ? GYM_KIT : HOME_KIT) as string[];
-  return equip.every((k) => pool.includes(k));
+  return equip.every((k) => pool.includes(k) || (env === 'gym' && isPiece(k)));
 }
 
 export function defaultEquip(env: 'gym' | 'home'): string[] | undefined {
@@ -44,8 +51,22 @@ export function EquipPicker({ env, equip, onChange, onGeneralGym }: {
   const fits = equipFits(env, equip);
   const list = fits ? equip : env === 'gym' ? [...GYM_KIT] : [];
   const has = new Set(list);
+  const partial = env === 'gym' && PIECE_KINDS.some((k) => isPartial(k, list));
   const gymMissing = GYM_KIT.filter((k) => !has.has(k));
   const [small, setSmall] = useState(env === 'gym' && fits && gymMissing.length > 0);
+  // 낱개 고르기 — 이미 일부만 골라 둔 사람은 펼친 채로 연다
+  const [detail, setDetail] = useState(partial);
+  /** 이 종류가 켜져 있나(다 있거나 일부 있거나) */
+  const kindOn = (k: Kit) => has.has(k) || ((k === 'cb' || k === 'mc') && isPartial(k, list));
+  const toggleKind = (k: Kit) => {
+    if (k !== 'cb' && k !== 'mc') return toggle(k);
+    onChange(withPieces(list, k, kindOn(k) ? [] : GYM_PIECES[k]));
+  };
+  const togglePiece = (kind: PieceKind, k: GymPiece) => {
+    const held = piecesHeld(kind, list);
+    onChange(withPieces(list, kind, held.includes(k) ? held.filter((x) => x !== k) : [...held, k]));
+  };
+  const openKinds = PIECE_KINDS.filter(kindOn);
 
   const toggle = (k: Kit) => {
     const next = new Set(list);
@@ -64,8 +85,26 @@ export function EquipPicker({ env, equip, onChange, onGeneralGym }: {
           <>
             <Text style={[o.desc, { marginTop: 10, marginBottom: 10 }]}>있는 기구만 켜 두세요. 꺼진 기구가 필요한 운동은 루틴에 넣지 않아요.</Text>
             <View style={o.chipRow}>
-              {GYM_KIT.map((k) => <Chip key={k} label={KIT_LABEL[k]} on={has.has(k)} onPress={() => toggle(k)} />)}
+              {GYM_KIT.map((k) => <Chip key={k} label={KIT_LABEL[k]} on={kindOn(k)} onPress={() => toggleKind(k)} />)}
             </View>
+            {openKinds.length ? (
+              <PressableScale haptic="select" style={o.moreRow} onPress={() => setDetail((v) => !v)}
+                accessibilityRole="button" accessibilityState={{ expanded: detail }}>
+                <Text style={o.moreTxt}>{t('{join} 일부만 있어요', { join: openKinds.map((k) => t(KIT_LABEL[k])).join(' · ') })}</Text>
+                <Ionicons name={detail ? 'chevron-up' : 'chevron-down'} size={14} color={colors.muted} />
+              </PressableScale>
+            ) : null}
+            {detail ? openKinds.map((kind) => {
+              const held = piecesHeld(kind, list);
+              return (
+                <View key={kind} style={o.pieceBlock}>
+                  <Text style={o.pieceHead}>{KIT_LABEL[kind]}</Text>
+                  <View style={o.chipRow}>
+                    {GYM_PIECES[kind].map((k) => <Chip key={k} label={PIECE_LABEL[k]} on={held.includes(k)} onPress={() => togglePiece(kind, k)} />)}
+                  </View>
+                </View>
+              );
+            }) : null}
           </>
         ) : null}
       </View>

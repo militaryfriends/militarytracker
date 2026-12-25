@@ -50,6 +50,11 @@ export const o = themed(() => StyleSheet.create({
   chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   chipTxt: { fontSize: 13, color: colors.mid },
   chipOnTxt: { color: colors.bg, fontWeight: '600' },
+  /** 작은 헬스장 — 케이블 · 머신 낱개 고르기(12/25). 조용한 한 줄로 열고, 연 뒤에도 칩 다섯 개보다 한 단계 아래로 보이게 */
+  moreRow: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', minHeight: 44, marginTop: 6 },
+  moreTxt: { fontSize: 13, color: colors.mid, fontWeight: '600' },
+  pieceBlock: { marginTop: 6 },
+  pieceHead: { fontSize: 11.5, color: colors.muted, marginBottom: 7 },
   textBtn: { alignItems: 'center', paddingVertical: 12, minHeight: 44, justifyContent: 'center' },
   textBtnTxt: { fontSize: 13.5, color: colors.mid, fontWeight: '600', textDecorationLine: 'underline' },
 }));
