@@ -27,6 +27,7 @@ import { PHOTO_PER_DAY, PHOTO_PER_DAY_OVER_BUDGET } from '../src/config/entitlem
 import type { MealEntryItem } from '../src/types';
 import { withoutNut } from '../src/utils/mealNut';
 import { t, tr } from '../src/i18n';
+import { doneKey } from '../src/hooks/useFieldChain';
 
 type Step = 'start' | 'busy' | 'confirm' | 'none';
 /**
@@ -357,6 +358,7 @@ export default function MealPhotoScreen() {
                           onChangeText={(v) => setManualKcal(it._k, v)}
                           placeholder="0"
                           placeholderTextColor={colors.muted}
+                          {...doneKey()}
                           keyboardType="number-pad"
                           style={s.manualInput}
                           accessibilityLabel={t('칼로리 직접 입력')}

@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
-import { MESS_UNITS, cleanMenu, messItem, parseMess } from '../../../functions/src/messPure';
+import { readFileSync } from 'node:fs';
+import { MESS_UNITS, cleanMenu, lastDay, messItem, newerMess, parseMess, type MessSaved } from '../../../functions/src/messPure';
 import { messSum, parseMessAnswer } from '../mess';
 import { toMealItems } from '../eatGuide';
 
@@ -46,6 +47,10 @@ test('성분 붙이기 — 열량은 식단표 값 그대로, 나머지는 추�
   assert.ok(messItem(['우삼겹버섯볶음', 288]).p! > 15);
   assert.ok(messItem(['돈육마늘간장볶음', 553]).p! > 25);
   assert.equal(messItem(['블랙타이거치즈새우', 200]).p, undefined);
+  // 기름진 국 — 열량만으로 되짚으면 한 그릇이 2kg 이 된다(고치기 전 91g · 64g)
+  assert.ok(messItem(['꼬리곰탕', 715]).p! < 40);
+  assert.ok(messItem(['육개장', 500]).p! < 30);
+  assert.equal(messItem(['꼬리곰탕', 715]).kcal, 715);
 });
 
 test('앱 — 서버 답을 거르고, 기록은 1인분 단위로 적힌다', () => {
@@ -62,4 +67,32 @@ test('앱 — 서버 답을 거르고, 기록은 1인분 단위로 적힌다', (
   const [rec] = toMealItems([{ it: d.meals.l![0], q: 0.5 }]);
   assert.deepEqual([rec.n, rec.q, rec.u, rec.kcal], ['오므라이스', 0.5, '인분', 243]);
   assert.ok(rec.x?.na != null && rec.xe?.includes('na'), '나트륨은 추정 표시와 함께');
+});
+
+test('배포에 든 식단 — 고를 수 있는 부대가 모두 있고, 세 끼가 있고, 성분이 붙는다(12/25: 서버에서는 국방부 사이트가 열리지 않는다)', () => {
+  const all = JSON.parse(readFileSync('functions/data/mess.json', 'utf8')) as Record<string, MessSaved>;
+  assert.deepEqual(Object.keys(all).sort(), MESS_UNITS.map(([id]) => id).sort());
+  for (const [id, name] of MESS_UNITS) {
+    assert.ok(all[id].at > Date.parse('2026-12-25'), name);
+    const days = Object.entries(all[id].days);
+    assert.ok(days.length >= 10, name);
+    const full = days.filter(([, m]) => m.b?.length && m.l?.length && m.d?.length);
+    assert.ok(full.length / days.length > 0.8, `${name} 세 끼 있는 날 ${full.length}/${days.length}`);
+    for (const [, m] of days) for (const list of Object.values(m)) for (const [n, kcal] of list ?? []) assert.ok(n && kcal > 0 && kcal <= 3000, `${name} ${n} ${kcal}`);
+  }
+  // 서버 코드가 다시 사이트를 부르지 않는다
+  assert.doesNotMatch(readFileSync('functions/src/mess.ts', 'utf8'), /fetch\(/);
+});
+
+test('배포에 든 것과 Firestore 에 넣은 것 중 새로 받은 쪽을 쓴다', () => {
+  const base: MessSaved = { at: 100, days: { '2026-12-31': { b: [['밥', 360]] } } };
+  const days = { '2027-01-31': { b: [['쌀밥', 360]] } };
+  assert.equal(newerMess(base, undefined), base);
+  assert.equal(newerMess(base, { at: 50, json: JSON.stringify(days) }), base);
+  assert.deepEqual(newerMess(base, { at: 200, json: JSON.stringify(days) }), { at: 200, days });
+  assert.equal(newerMess(base, { at: 200, json: '{깨짐' }), base);
+  assert.equal(newerMess(base, { at: 200, json: '{}' }), base);
+  assert.equal(newerMess(undefined, undefined), null);
+  assert.equal(lastDay({ at: 1, days: { '2027-01-02': {}, '2026-12-31': {} } }), '2027-01-02');
+  assert.equal(lastDay(null), '');
 });

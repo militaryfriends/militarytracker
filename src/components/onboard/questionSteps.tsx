@@ -13,6 +13,7 @@ import { o } from './styles';
 import { EquipPicker, defaultEquip, equipFits } from './EquipPicker';
 import { DaysPicker } from './DaysPicker';
 import { PressableScale } from '../../ui';
+import { t } from '../../i18n';
 
 export function StepSex({ p, update, num, total }: { p: UserProfile; update: Update; num: number; total: number }) {
   useThemeMode();
@@ -36,8 +37,8 @@ export function StepNumber({
   const ref = useRef<TextInputInstance>(null);
   // 단계가 바뀌어 다시 그려질 때도 키패드를 띄운다
   useEffect(() => {
-    const t = setTimeout(() => ref.current?.focus(), 250);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => ref.current?.focus(), 250);
+    return () => clearTimeout(timer);
   }, [q]);
   return (
     <View>
@@ -50,6 +51,7 @@ export function StepNumber({
           placeholderTextColor={colors.placeholder}
           keyboardType={decimal ? 'decimal-pad' : 'number-pad'}
           returnKeyType="next"
+          inputAccessoryViewButtonLabel={t('다음')}
           value={value}
           onChangeText={onChange}
           onSubmitEditing={onSubmit}

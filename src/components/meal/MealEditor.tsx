@@ -21,6 +21,7 @@ import { MEAL_ITEMS_MAX, mealTooBig, readNum } from '../../utils/mealText';
 import { fmtQty, isMassUnit as isMass, stepped, switchUnit, unitChoices } from '../../utils/mealUnit';
 import { whyText } from '../../utils/moreItem';
 import { t, tr } from '../../i18n';
+import { doneKey } from '../../hooks/useFieldChain';
 import { showAlert } from '../../utils/alert';
 
 export interface MealDraft {
@@ -337,6 +338,7 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete, onRecipe 
                       <Cell
                         value={fmtQty(it.q)}
                         onCommit={(v) => setQtyText(it._k, v)}
+                        {...doneKey()}
                         keyboardType={isMass(it.u) ? 'number-pad' : 'decimal-pad'}
                         selectTextOnFocus
                         maxLength={isMass(it.u) ? 4 : 5}
@@ -356,6 +358,7 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete, onRecipe 
                       <Cell
                         value={String(it.kcal)}
                         onCommit={(v) => setKcal(it._k, v)}
+                        {...doneKey()}
                         keyboardType="number-pad"
                         selectTextOnFocus
                         maxLength={4}
@@ -382,6 +385,7 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete, onRecipe 
                     <Cell
                       value={String(it.p)}
                       onCommit={(v) => setProtein(it._k, v)}
+                      {...doneKey()}
                       keyboardType="number-pad"
                       selectTextOnFocus
                       maxLength={3}

@@ -191,6 +191,20 @@ ok('메모: 알레르기는 AI 가 빠뜨려도 적는다', () => {
   for (const q of ['땅콩 알레르기가 뭐예요?', '우유 알레르기 증상이 뭐예요', '밀가루 알레르기 생길 수 있어요?', '계란 알레르기인지 어떻게 알아요', '친구가 땅콩 알레르기 있어요', '아이가 우유 알레르기 있는데 뭐 먹여요', 'my son has a peanut allergy']) assert.deepStrictEqual(al(q), [], q);
   assert.deepStrictEqual(al('저도 친구처럼 새우 알레르기 있어요').length, 1);
 });
+ok('메모: 회원이 말한 알레르기 · 아픈 곳이 프로필 · 상태 글과 글자가 겹친다고 버려지지 않는다', () => {
+  const add = (t, known) => (mem.mergeNotes([], [], [t], [], '2026-12-25', known) ?? { added: [] }).added.length;
+  const prof = (no) => `사용자: 남 26세, 175cm/74kg\n환경: 집(홈트), 주 2회, 경력 초보, 식사 직접 요리, 알레르기 · 못 먹는 음식 ${no}\n현재 플랜: 홈 상체: 푸시업, 원암 덤벨로우`;
+  const st = '- 이번 주 운동: 0회 함 (남은 요일로 채울 수 있음)\n* 지난번보다 무게를 올림 — 목표 하한보다 적은 세트가 있어 이 무게에서 반복부터 채울 것';
+  for (const t of ['땅콩 알레르기가 있음', '새우 알레르기가 있음', '게 알레르기가 있음', '우유를 마시면 배가 아픔', '오른쪽 어깨가 아픔']) assert.strictEqual(add(t, `${prof('없음')}\n${st}`), 1, t);
+  assert.strictEqual(add('땅콩 알레르기가 있음', `${prof('땅콩, 우유')}\n${st}`), 0, '프로필에 적혀 있으면 옮겨 적지 않는다');
+  assert.strictEqual(add('땅콩 · 새우 알레르기가 있음', `${prof('땅콩')}\n${st}`), 1, '새로 말한 음식이 있으면 적는다');
+  assert.strictEqual(add('식사는 직접 요리', `${prof('없음')}\n${st}`), 0, '프로필에 있는 말은 그대로 안 적는다');
+  // 영어로 쓰는 회원 — 종목 이름이 긴 줄로 온다
+  const en = `환경: Gym, 주 4회, 식사 Mostly eats out, 알레르기 · 못 먹는 음식 peanuts\n현재 플랜: Bench press, Overhead press, Side lateral raise, Lat pulldown, Barbell row, Seated cable row, Face pull, Hammer curl, Barbell squat, Leg press, Romanian deadlift, Hanging leg raise, Plank\n${st}`;
+  for (const t of ['Shoulder hurts when pressing overhead', 'Gets a stomach ache from milk', 'Had knee surgery last year', 'Allergic to shrimp']) assert.strictEqual(add(t, en), 1, t);
+  assert.strictEqual(add('Allergic to peanuts', en), 0);
+  assert.strictEqual(add('Mostly eats out', en), 0);
+});
 ok('할 일 줄: 메뉴 이름의 따옴표는 남기고 통째로 감싼 것만 뗀다', () => {
   const { cleanNext } = require('../../functions/lib/coach/answer');
   assert.strictEqual(cleanNext("'운동 조절' 에서 무릎을 고르고 '이대로 하기'"), "'운동 조절' 에서 무릎을 고르고 '이대로 하기'");
