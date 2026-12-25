@@ -10,9 +10,10 @@ import {
   BodyAnalysis, BodyProject, Checkin,
 } from '../types';
 import { exById } from '../data/exercises';
+import type { Joint } from '../data/joints';
 import { mergeRest, nudgePlan, prefsOf, rememberedRest, restFor, validRest, withRest, withoutRest, withoutUser, REST_FALLBACK, type RestByUser } from '../utils/restPref';
 import { recRest } from '../utils/restRule';
-import { NO_CARE, afterWorkout, careDay, fitCtx, fitSession, minsFor, todayOf, withCare, withData, type Care, type SessionFit, type Today } from '../utils/todayFit';
+import { NO_CARE, afterWorkout, careDay, fitCtx, fitSession, minsFor, onboardCare, todayOf, withCare, withData, type Care, type SessionFit, type Today } from '../utils/todayFit';
 import { putMeal, savedMeals } from '../utils/mealMerge';
 import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
 import { markReject, normMarks, unmark, type RejectMarks } from '../utils/pendingHold';
@@ -42,6 +43,9 @@ export interface OnboardSave {
   inbody: InbodyDraft;
   /** 지금 몸을 어떻게 넣었는지(12/21) — '줄자가 없어요'가 이어 하기에서 사라져 결과 화면 '내 몸 맞추기'가 안 나왔다 */
   bodyWay?: 'inbody' | 'waist' | 'none' | null;
+  /** 아픈 곳 · 한 번에 쓸 수 있는 시간(12/25) — 온보딩이 끝날 때 운동 조절(care)로 옮긴다 */
+  pain?: Joint[];
+  mins?: number | null;
 }
 
 export interface SessionState {
@@ -188,6 +192,8 @@ interface AppState {
    * 운동 중에 고른 시간은 '지금부터 N분'이고 이번 운동에만 쓴다.
    */
   applyToday: (patch: Partial<Today>) => void;
+  /** 온보딩에서 고른 아픈 곳 · 한 번에 쓸 수 있는 시간 — 운동 조절과 같은 자리(care)에, 끌 때까지 */
+  applyOnboard: (pick: { pain: readonly Joint[]; mins: number | null }) => void;
   setVal: (si: number, field: 'w' | 'r', v: string) => void;
   toggleSet: (si: number) => void;
   addSet: () => void;
@@ -559,6 +565,8 @@ export const useAppStore = create<AppState>()(
         set({ summary: null, session: startFitted(get(), { dayIdx: -1, dayName: name.slice(0, 40), exIdx: 0, data }) });
         return true;
       },
+
+      applyOnboard: (pick) => set((st) => ({ care: onboardCare(st.care, pick) })),
 
       applyToday: (patch) => {
         const { care, session: s, profile } = get();

@@ -5,11 +5,12 @@
  */
 import { create } from 'zustand';
 import type { Plan, UserProfile } from '../types';
+import type { Joint } from '../data/joints';
 import type { GoalPick } from '../utils/bodyAnalysis';
 import { localDate } from '../services/workoutService';
 import { useAppStore } from './appStore';
 
-export type StepKey = 'health' | 'basic' | 'sex' | 'age' | 'height' | 'weight' | 'body' | 'level' | 'place' | 'equip' | 'days' | 'food' | 'focus' | 'tone';
+export type StepKey = 'health' | 'basic' | 'sex' | 'age' | 'height' | 'weight' | 'body' | 'level' | 'place' | 'equip' | 'days' | 'pain' | 'food' | 'focus' | 'tone';
 
 /** 현재 체형 단계에서 고른 길(12/15 — 카드 3장): 인바디 · 허리 재기 · 둘 다 없음(키 · 체중으로 시작, 결과에서 그림으로 맞추기) */
 export type BodyWay = 'inbody' | 'waist' | 'none';
@@ -62,10 +63,16 @@ interface DraftState {
   prev: PrevValues | null;
   /** 체중 · 성별이 바뀌어 비운 예전 허리 값 — 허리 칸 아래에 '예전 값'으로 보인다 */
   oldWaist: string | null;
+  /**
+   * 아픈 곳 · 한 번에 쓸 수 있는 시간(분, null = 넉넉해요) — 처음 가입 때만 묻는다(12/25).
+   * 프로필(서버)에는 넣지 않는다 — 질문이 끝나면 운동 조절이 쓰는 자리(appStore.care, 기기에만)로 옮긴다.
+   */
+  pain: Joint[];
+  mins: number | null;
 
   patch: (p: Partial<Omit<DraftState, 'patch' | 'reset' | 'setProfile'>>) => void;
   setProfile: <K extends keyof UserProfile>(k: K, v: UserProfile[K]) => void;
-  reset: (seed?: Partial<Pick<DraftState, 'profile' | 'waist' | 'pick' | 'restart' | 'resume' | 'bodyWay' | 'prev'>>) => void;
+  reset: (seed?: Partial<Pick<DraftState, 'profile' | 'waist' | 'pick' | 'restart' | 'resume' | 'bodyWay' | 'prev' | 'pain' | 'mins'>>) => void;
 }
 
 const empty = () => ({
@@ -81,6 +88,8 @@ const empty = () => ({
   restart: false,
   prev: null as PrevValues | null,
   oldWaist: null as string | null,
+  pain: [] as Joint[],
+  mins: null as number | null,
 });
 
 export const useOnboardDraft = create<DraftState>()((set) => ({

@@ -3215,5 +3215,19 @@
  "최근 7일 운동 {n}번": "Workouts in the last 7 days: {n}",
  "심박 {n}": "HR {n}",
  "어젯밤 잠 {time}": "Last night's sleep {time}",
- "Apple 건강": "Apple Health"
+ "Apple 건강": "Apple Health",
+ "아픈 곳이 있나요?": "Do you have any sore spots?",
+ "없으면 그대로 넘어가세요. 있으면 그곳에 부담이 큰 종목을 피해서 짜요.": "If not, just move on. If so, I'll avoid exercises that put heavy load on it.",
+ "일주일에 며칠, 한 번에 얼마나 운동할 수 있나요?": "How many days a week, and how long each time, can you work out?",
+ "무리 없이 지킬 수 있는 만큼 골라 주세요.": "Pick what you can keep up without strain.",
+ "주 {d}일 · 한 번에 {n}분": "{d} days a week · {n} min each",
+ "주 {d}일로 나누고, 한 번에 {n}분 안에 끝나게 맞출게요.": "I'll split your routine across {d} days a week and fit each workout into {n} min.",
+ "{j}에 부담이 큰 종목은 다른 종목으로 바꾸고, 바꿀 종목이 없으면 뺄게요. 운동 조절에서 언제든 끌 수 있어요.": "Sore spots: {j}. I'll swap exercises that load them heavily for other ones, and drop any with no swap. You can turn this off anytime in Adjust workout.",
+ "좋아요. 나중에 아픈 곳이 생기면 운동 조절에서 고르면 돼요.": "Great. If something starts to hurt later, pick it in Adjust workout.",
+ "한 번에 쓸 수 있는 시간": "Time per workout",
+ "넉넉": "Plenty",
+ "운동할 때마다 이 시간에 맞춰 휴식 · 세트 · 종목을 줄여요. 운동 조절에서 바꿀 수 있어요.": "Each workout trims rests, sets and exercises to fit this time. You can change it in Adjust workout.",
+ "{j}에 부담이 큰 종목 {a}개는 바꾸고 {b}개는 뺐어요": "Exercises heavy on your {j}: {a} swapped, {b} dropped",
+ "{j}에 부담이 큰 종목 {n}개는 다른 종목으로 바꿨어요": "Exercises heavy on your {j}: {n} swapped for others",
+ "{j}에 부담이 큰 종목 {n}개는 뺐어요": "Exercises heavy on your {j}: {n} dropped"
 }

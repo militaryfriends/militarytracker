@@ -133,6 +133,20 @@ export function afterWorkout(raw: unknown, day: string, logDay: string = day): C
   delete next.lightOn; delete next.mins; delete next.minsOn;
   return next;
 }
+/**
+ * 온보딩에서 고른 것(12/25) — 운동 조절과 같은 자리에 같은 모양으로 넣는다. 아픈 곳은 끌 때까지, 시간은 '늘 이 시간'(always)이라
+ * 그날만 살고 사라지지 않는다. 그날만 가는 값(오늘 고른 시간 · 가볍게)은 처음 가입이라 없지만, 있더라도 시간 쪽만 새 값으로 바꾼다.
+ */
+export function onboardCare(raw: unknown, pick: { pain: readonly Joint[]; mins: number | null }): Care {
+  const c = normCare(raw);
+  const next: Care = { ...c, pain: joints(pick.pain) };
+  delete next.mins; delete next.minsOn; delete next.asks; delete next.always;
+  if (isMins(pick.mins)) next.always = pick.mins;
+  // 다시 아프다고 고른 곳은 '나은 곳'에서 뺀다
+  const healed = (c.healed ?? []).filter((h) => !next.pain.includes(h.j));
+  if (healed.length) next.healed = healed; else delete next.healed;
+  return next;
+}
 /** 가볍게 한 날들 — 다음 운동의 기본 무게를 고를 때 건너뛴다(stats.lastSetsOf) */
 export const lightDaysOf = (raw: unknown): string[] => normCare(raw).lightDays ?? [];
 /** 최근에 나았다고 끈 곳 */
@@ -391,6 +405,23 @@ export function betterDay(days: readonly { ids: readonly string[] }[], cur: numb
     if (r < low) { best = i; low = r; }
   }
   return best;
+}
+
+/**
+ * 이 루틴에서 아픈 곳 때문에 달라지는 종목 수 — 날마다 운동할 때와 같은 계산(fitToday)으로 센다. 여러 날에 나오는 종목은 한 번만.
+ * 온보딩 끝에 "어깨에 부담이 큰 종목 3개는 다른 종목으로 바꿨어요" 한 줄에 쓴다.
+ */
+export function painChanges(days: readonly { ids: readonly string[] }[], ctx: FitCtx, pain: readonly Joint[]): { swapped: number; dropped: number } {
+  const swapped = new Set<string>();
+  const dropped = new Set<string>();
+  if (pain.length) for (const d of days) {
+    const r = fitToday(baseItems(d.ids, ctx.level), ctx, { pain });
+    r.swapped.forEach((x) => swapped.add(x.from));
+    r.dropped.filter((x) => x.why === 'pain').forEach((x) => dropped.add(x.id));
+  }
+  // 어떤 날은 바꾸고 어떤 날은 뺀 종목은 '바꾼 것'으로 센다
+  for (const id of swapped) dropped.delete(id);
+  return { swapped: swapped.size, dropped: dropped.size };
 }
 
 // ─── 진행 중인 운동에 얹기 ────────────────────────────────────────────────
