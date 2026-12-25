@@ -180,8 +180,7 @@ export interface RewardCheck {
  * 목표 몸에 닿았는지는 묻지 않는다 — 보상은 '끝까지 한 것'에 준다(결과에 걸면 무리한 감량을 부추긴다).
  */
 export function rewardCheck(
-  /** firstMonths: 처음 정한 개월 수 — 체크인에서 기간을 다시 계산한 프로젝트에만 있다 */
-  p: { months: number; startedAt: string; firstMonths?: number },
+  p: { months: number; startedAt: string },
   reportTimes: readonly string[],
   cfg: RewardConfig,
   now = Date.now(),
@@ -192,8 +191,8 @@ export function rewardCheck(
   const started = Date.parse(p.startedAt);
   const t0 = Number.isFinite(started) ? started : now;
   const end = t0 + months * MONTH_MS;
-  // 다시 계산하면서 기간이 짧아져도(12개월 → 10개월) 처음 알려 준 보상보다 줄이지 않는다 — 줄인 것은 우리 계산이다
-  const days = rewardDays(Math.max(months, Math.round(Number(p.firstMonths) || 0)), cfg);
+  // 보상은 실제로 채우는 기간으로 정한다 — 체크인에서 다시 계산해 10개월이 됐으면 10개월짜리 보상이다
+  const days = rewardDays(months, cfg);
   const need = rewardNeed(months, cfg);
   const { n: have, lastAt } = spacedCount(reportTimes, p.startedAt, end + (SLOT_DAYS + 1) * DAY_MS);
   const lastDone = lastAt != null && monthAt(lastAt - t0) >= months;

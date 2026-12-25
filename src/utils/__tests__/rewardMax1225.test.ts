@@ -153,8 +153,8 @@ const S = Date.parse('2027-01-03T05:00:00.000Z');
 const at = (days: number, hours = 0) => iso(S + days * D + hours * H);
 /** 4주마다 빠짐없이 */
 const slots = (n: number) => Array.from({ length: n }, (_, i) => at(28 * (i + 1)));
-const check = (months: number, times: string[], day: number, over: { firstMonths?: number; others?: string[] } = {}) =>
-  rewardCheck({ months, startedAt: iso(S), firstMonths: over.firstMonths }, times, ON, S + day * D, over.others);
+const check = (months: number, times: string[], day: number, over: { others?: string[] } = {}) =>
+  rewardCheck({ months, startedAt: iso(S) }, times, ON, S + day * D, over.others);
 
 test('마지막 달 체크인을 하면 그날 받는다 — 앱이 "프로젝트 완료"로 바꾸는 날과 같다', () => {
   assert.equal(check(6, slots(5), 141).why, 'running');
@@ -234,11 +234,11 @@ test('이제 채울 수 없는 사람은 가려낸다', () => {
   assert.equal(reach(6, 4, 4, 112, 120), true);
 });
 
-test('다시 계산해 기간이 짧아져도 처음 알려 준 맥스 기간보다 줄지 않는다', () => {
-  const c = check(10, slots(11), 308, { firstMonths: 12 });
-  assert.deepEqual([c.why, c.days, c.need], ['ok', 90, 7]);
-  assert.equal(check(10, slots(11), 308).days, 30);
-  assert.equal(check(15, slots(5), 141, { firstMonths: 12 }).days, 90);
+test('다시 계산해 기간이 바뀌면 바뀐 기간의 보상이다', () => {
+  const c = check(10, slots(11), 308);
+  assert.deepEqual([c.why, c.days, c.need], ['ok', 30, 7]);
+  assert.equal(check(15, slots(5), 141).days, 90);
+  assert.equal(check(5, slots(6), 160).days, 0);
 });
 
 // ─── ③ 화면 글 ───────────────────────────────────────────────────────────
