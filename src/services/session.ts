@@ -407,7 +407,7 @@ async function checkWaitlist(u: User, sub: User['sub']) {
           AsyncStorage.setItem(wlOfferKey(u.uid), String(Date.now())).catch(() => {});
           showAlert(
             '대기자 명단에 있으시네요!',
-            t('결제 수단을 등록하시면 {OFFER_LABEL}이 무료로 지급됩니다. 언제든 취소하실 수 있습니다.', { OFFER_LABEL: OFFER_LABEL[w] }),
+            t('결제 수단만 등록하시면 맥스 {wlLabel}이 무료예요. 오늘은 0원이고, 쓰다가 불편하시면 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { wlLabel: OFFER_LABEL[w] }),
             [
               { text: '나중에', style: 'cancel' },
               { text: t('{OFFER_LABEL} 무료 받기', { OFFER_LABEL: OFFER_LABEL[w] }), onPress: () => router.push('/subscribe') },

@@ -209,7 +209,7 @@ export async function purchase(productId: string, opts?: { upgradeFrom?: string 
     throw new BillingUnavailable(
       Platform.OS === 'web'
         ? '구독은 앱에서만 결제할 수 있습니다. iOS·Android 앱에서 진행해주세요.'
-        : '스토어 결제가 아직 연결되지 않았습니다. 지금은 무료 체험으로 이용할 수 있습니다.'
+        : '스토어 결제가 아직 연결되지 않았습니다.'
     );
   }
   const uid = uidOrThrow();

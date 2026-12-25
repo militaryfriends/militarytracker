@@ -34,7 +34,7 @@ export function WaitlistNote() {
       <Text style={s.title}>{code
         ? t('초대 코드가 확인됐어요! {label} 무료 혜택이 있어요', { label })
         : t('대기자 명단에 있으시네요! {label} 무료 혜택이 있어요', { label })}</Text>
-      <Text style={s.sub}>결제 수단을 등록하시면 바로 지급 · 언제든 취소 가능 ›</Text>
+      <Text style={s.sub}>결제 수단만 등록하시면 돼요 · 오늘은 0원, 바로 취소하실 수 있어요 ›</Text>
     </PressableScale>
   );
 }

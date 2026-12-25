@@ -116,7 +116,8 @@ export default function ProjectsScreen() {
       ? tx('초대 코드 {OFFER_LABEL} 무료 후 월 {replace}원', { OFFER_LABEL: OFFER_LABEL[wl], replace: now })
       : tx('대기자 혜택 {OFFER_LABEL} 무료 후 월 {replace}원', { OFFER_LABEL: OFFER_LABEL[wl], replace: now }))
     : trial
-    ? tx('{TRIAL_DAYS}일 무료 체험 후 월 {replace}원', { TRIAL_DAYS, replace: now })
+    // 무료 체험은 프리미엄에만 있다(12/25 대표) — 이름이 없으면 맥스도 14일 무료로 읽힌다
+    ? tx('프리미엄 {TRIAL_DAYS}일 무료 체험 후 월 {replace}원', { TRIAL_DAYS, replace: now })
     : tx('월 {replace}원{v}', { replace: now, v: yearly ? tx(' · 연 {replace}원', { replace: yearly.price.replace('₩', '') }) : '' });
 
   // 허리둘레를 넣으러 O3 로 — 입력 흐름이 스택에 있으면 그 화면까지 닫고, 없으면 새로 연다
@@ -168,13 +169,13 @@ export default function ProjectsScreen() {
     if (busy) return;
     const go = () => { void decline(); };
     if (pro) {
-      showAlert('나중에 고를까요?', '목표 몸은 오늘 탭에서 언제든 고를 수 있어요.', [
+      showAlert('나중에 고를까요?', '목표 몸은 오늘 탭의 [목표 몸 4가지 보기]에서 언제든 고를 수 있어요.', [
         { text: '돌아가기', style: 'cancel' },
         { text: '나중에', onPress: go },
       ]);
       return;
     }
-    showAlert('무료로 시작할까요?', '루틴과 운동 · 식단 기록은 무료예요. 목표 몸은 오늘 탭에서 언제든 고를 수 있어요.', [
+    showAlert('무료로 시작할까요?', '루틴과 운동 · 식단 기록은 무료예요. 목표 몸은 오늘 탭의 [목표 몸 4가지 보기]에서 언제든 고를 수 있어요.', [
       { text: '돌아가기', style: 'cancel' },
       { text: '무료로 시작', onPress: go },
     ]);
