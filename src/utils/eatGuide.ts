@@ -13,6 +13,7 @@
  */
 import type { MealEntryItem } from '../types';
 import { NUT_KEYS, nutFields, type MealNut, type NutKey } from './mealNut';
+import { unitFields } from './mealUnit';
 
 // ─── 데이터 모양 ─────────────────────────────────────────────────────────────
 /** [이름, kcal, 단백질(g, 모르면 null), 양(g · ml), 종류, 깃발] */
@@ -70,6 +71,8 @@ export interface EatItem {
   ke?: true;
   /** 세는 말 — 없으면 '개'. 부대 식단은 '인분'(12/25) */
   u?: '인분';
+  /** 음식표에 없는 음식 표(moreFoods)에서 온 줄 — '내 음식'과 가른다 */
+  more?: true;
 }
 
 const RAW_NUT: NutKey[] = ['c', 'f', 'su', 'sf', 'na'];
@@ -529,6 +532,21 @@ export function reusedQty(rec: Pick<MealEntryItem, 'q' | 'u'>, mult: number): nu
   return rec.u === 'g' || rec.u === 'ml' ? Math.max(1, Math.round(raw)) : Math.max(0.5, Math.round(raw * 2) / 2);
 }
 
+/** 한 마리로 안 파는 치킨집 메뉴 · 치킨이 든 다른 음식 */
+const CUP_BIRD = /(콜팝|너겟|텐더|버거|밥|윙|톡|볼|스틱|컵|강정|슈림프|샌드|피자|떡|탄두리|케이준|샐러드|감자|무$)/; // i18n-skip — 메뉴 이름에서 찾는 말
+/** 한 마리로 파는 치킨인가 — 치킨 브랜드의 메인이거나 이름이 치킨으로 끝난다. 이름만 고르면 반 마리부터 담는다 */
+export const wholeBird = (it: Pick<EatItem, 'n' | 'k'>, brand = false): boolean =>
+  !CUP_BIRD.test(it.n) && (brand ? it.k === 'm' : /(치킨|통닭)$/.test(it.n)); // i18n-skip — 메뉴 이름에서 찾는 말
+
+/** 무게로 적는 줄을 세는 말로도 고칠 수 있게(12/25) — 재료는 표기의 말(공기 · 개), 한 판 · 한 마리는 그 말 */
+function countUnits(it: EatItem): { us?: Record<string, number> } {
+  const mass = it.ml ? 'ml' : 'g';
+  if (it.per100 && wholeBird(it)) return unitFields({ u: mass, us: { 조각: 90, 마리: 880, g: 1 } }); // i18n-skip — 단위 이름
+  const m = /^(\d+)([^\d\s]+)$/.exec((it as Partial<Staple>).label ?? '');
+  const unit = m && !/^(g|ml)$/i.test(m[2]) ? m[2] : it.whole ? (/피자/.test(it.n) ? '판' : /(치킨|통닭|후라이드|콤보|닭)/.test(it.n) ? '마리' : '') : ''; // i18n-skip — 메뉴 이름에서 찾는 말
+  return unit && it.g > 0 ? unitFields({ u: mass, us: { [unit]: m ? it.g / Number(m[1]) : it.g, [mass]: 1 } }) : {};
+}
+
 /**
  * 조합 → 식사 기록 항목(최대 12개). 무게로 재는 것(g · ml)은 무게로, 메뉴 하나는 '개'로 적는다.
  * prefix = 브랜드 이름(메뉴 이름 앞에 붙여 나중에 알아보게). micro = 표의 micro(브랜드 메뉴의 무기질 · 비타민 어림). 지난 기록에서 다시 담은 것(Reused)은 기록에 적힌 대로 옮긴다.
@@ -546,7 +564,7 @@ export function toMealItems(parts: Part[], prefix = '', micro?: RawMicro): MealE
       out.push({
         n: rec.n, q: qq, u: rec.u,
         kcal: same ? rec.kcal : Math.round(qq * rec.k1), p: same ? rec.p : Math.round(qq * rec.p1),
-        k1: rec.k1, p1: rec.p1, ...(rec.approx ? { approx: true } : {}), ...(rec.sure ? { sure: rec.sure } : {}), ...nutFields(rec),
+        k1: rec.k1, p1: rec.p1, ...(rec.approx ? { approx: true } : {}), ...(rec.sure ? { sure: rec.sure } : {}), ...nutFields(rec), ...unitFields(rec),
       });
       continue;
     }
@@ -561,10 +579,10 @@ export function toMealItems(parts: Part[], prefix = '', micro?: RawMicro): MealE
       const grams = Math.max(1, Math.round(it.g * q));
       const k1 = it.kcal / it.g;
       const p1 = p / it.g;
-      out.push({ n: name, q: grams, u: it.ml ? 'ml' : 'g', kcal: Math.round(grams * k1), p: Math.round(grams * p1), k1: r3(k1), p1: r3(p1), ...how, ...scaleNut(it, 1 / it.g) });
+      out.push({ n: name, q: grams, u: it.ml ? 'ml' : 'g', kcal: Math.round(grams * k1), p: Math.round(grams * p1), k1: r3(k1), p1: r3(p1), ...how, ...scaleNut(it, 1 / it.g), ...countUnits(it) });
     } else {
       const qq = Math.max(0.5, Math.round(q * 2) / 2);
-      out.push({ n: name, q: qq, u: it.u ?? '개', kcal: Math.round(it.kcal * qq), p: Math.round(p * qq), k1: it.kcal, p1: r3(p), ...how, ...scaleNut(it, 1) });
+      out.push({ n: name, q: qq, u: it.u ?? '개', kcal: Math.round(it.kcal * qq), p: Math.round(p * qq), k1: it.kcal, p1: r3(p), ...how, ...scaleNut(it, 1), ...(it.g > 0 ? unitFields({ u: it.u ?? '개', us: { [it.u ?? '개']: it.g, [it.ml ? 'ml' : 'g']: 1 } }) : {}) });
     }
   }
   return out;
