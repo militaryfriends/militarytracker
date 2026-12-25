@@ -2923,6 +2923,8 @@
  "내 운동 · 체중 기록을 읽고 답해 주는 AI 코치예요.": "An AI coach that reads your workout and weight logs to answer.",
  "먹은 걸 글로 적으면 칼로리를 계산해요": "Type your meal, get calories",
  "'김치찌개, 계란 2개'처럼 편하게 적어 주세요.": "Just write it like 'kimchi stew, 2 eggs'.",
+ "밖에서 먹은 것도 '빅맥 세트'처럼 적어요. 맥스 요금제는 사진으로도 기록해요.": "Eating out? Just type it, like 'burger, fries'. On the Max plan you can also log with a photo.",
+ "밖에서 먹은 것도 '빅맥 세트'처럼 적어요. 카메라를 누르면 사진으로도 기록해요.": "Eating out? Just type it, like 'burger, fries'. Tap the camera to log with a photo instead.",
  "식단은 여기서 적고 봐요": "Log and check your meals here",
  "내 정보를 넣으면 하루에 먹을 칼로리를 계산해요.": "Add your info to get your daily calorie target.",
  "내 몸을 3D로 볼 수 있어요": "See your body in 3D",
