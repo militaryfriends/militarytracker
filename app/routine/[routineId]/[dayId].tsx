@@ -4,7 +4,7 @@ import { View, StyleSheet } from 'react-native';
 import { Text } from '../../../src/components/Text';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../../src/theme';
-import { Screen, TopBar, Body, SectionLabel, PrimaryBtn, EmptyState, Notice, useSafeBack } from '../../../src/components/ui';
+import { Screen, TopBar, Body, SectionLabel, PrimaryBtn, EmptyState, Notice, StatFigure, useSafeBack } from '../../../src/components/ui';
 import ExerciseMedia from '../../../src/components/ExerciseMedia';
 import { TodayTune } from '../../../src/components/TodaySheet';
 import { routineById, routineDay, routineExercises } from '../../../src/data/routines';
@@ -115,13 +115,9 @@ export default function RoutineDayScreen() {
 
 function Stat({ value, label }: { value: string; label: string }) {
   useThemeMode();
-  // '40분' 의 '분' 처럼 값에 붙어 온 단위는 떼어 작게 쓴다(종목 상세의 수치 칸과 같게)
-  const m = /^([0-9][0-9\s.,\-–~×]*)(\D.*)?$/.exec(value);
-  const main = m ? m[1] : value;
-  const tail = m?.[2] ?? '';
   return (
     <View style={s.stat}>
-      <Text style={s.statVal} numberOfLines={1}>{main}{tail ? <Text style={s.statUnit}>{tail}</Text> : null}</Text>
+      <StatFigure value={value} />
       <Text style={s.statLabel}>{label}</Text>
     </View>
   );
@@ -135,8 +131,6 @@ const s = themed(() => StyleSheet.create({
     flex: 1, backgroundColor: colors.panel2, borderRadius: 14, padding: 14,
     borderWidth: 1, borderColor: colors.tileLine,
   },
-  statVal: { fontFamily: FONT.num, fontSize: 24, lineHeight: 26, color: colors.ink, fontVariant: ['tabular-nums'] },
-  statUnit: { fontSize: 11, fontWeight: '600', color: colors.mid },
   statLabel: { fontSize: 10, color: colors.muted, marginTop: 4 },
 
   go: { gap: 8, marginBottom: 14 },
@@ -152,7 +146,7 @@ const s = themed(() => StyleSheet.create({
   exMeta: { fontSize: 11, color: colors.muted, marginTop: 2 },
   tagLine: { fontSize: 11, color: colors.muted, marginTop: 3 },
   exSets: { alignItems: 'center', minWidth: 44 },
-  exSetsNum: { fontSize: 19, fontWeight: '800', color: colors.ink, lineHeight: 23 },
+  exSetsNum: { fontFamily: FONT.num, fontSize: 24, lineHeight: 26, color: colors.ink },
   exSetsSub: { fontSize: 11, color: colors.muted },
   exRep: { fontSize: 11, color: colors.mid, marginTop: 2 },
 }));

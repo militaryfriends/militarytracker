@@ -4,7 +4,7 @@ import { View, StyleSheet, SectionList, LayoutAnimation } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../src/theme';
-import { Screen, TopBar, EmptyState, GhostBtn, useSafeBack } from '../../src/components/ui';
+import { Screen, TopBar, EmptyState, GhostBtn, StatFigure, useSafeBack } from '../../src/components/ui';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { exForLog, PART_LABEL } from '../../src/data/exercises';
@@ -15,7 +15,7 @@ import { getWorkoutLogsBefore } from '../../src/services/workoutService';
 import {
   fmtDateKo, fmtDuration, fmtVolume, fmtSetDetail, totalVolume,
 } from '../../src/utils/stats';
-import { PressableScale, PRESS_SCALE, TYPE, FONT } from '../../src/ui';
+import { PressableScale, PRESS_SCALE, TYPE } from '../../src/ui';
 import { fmtDate, t } from '../../src/i18n';
 import { isHeld } from '../../src/utils/pendingHold';
 import { mergeByCreatedAt } from '../../src/utils/merge';
@@ -209,7 +209,7 @@ function Summary({ value, label }: { value: string; label: string }) {
   useThemeMode();
   return (
     <View style={s.summary}>
-      <Text style={s.summaryVal}>{value}</Text>
+      <StatFigure value={value} />
       <Text style={s.summaryLabel}>{label}</Text>
     </View>
   );
@@ -223,7 +223,6 @@ const s = themed(() => StyleSheet.create({
     flex: 1, backgroundColor: colors.panel2, borderRadius: 14, padding: 14,
     borderWidth: 1, borderColor: colors.tileLine,
   },
-  summaryVal: { fontFamily: FONT.num, fontSize: 24, lineHeight: 26, color: colors.ink, fontVariant: ['tabular-nums'] },
   summaryLabel: { fontSize: 10, color: colors.muted, marginTop: 4 },
 
   listInner: { paddingHorizontal: 16, paddingBottom: 40, paddingTop: 10 },

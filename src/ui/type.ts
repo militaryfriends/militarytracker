@@ -7,5 +7,14 @@
  */
 export const TYPE = {
   label: { fontSize: 13, fontWeight: '600', letterSpacing: 0 },
-  meta: { fontSize: 12, fontWeight: '500', letterSpacing: 0 },
+  meta: { fontSize: 11, fontWeight: '500', letterSpacing: 0 },
 } as const;
+
+/**
+ * 값에서 숫자만 떼어 낸다 — 숫자는 숫자 글꼴로 크게, 앞말 · 단위는 작게 쓰려고.
+ * "주 3일" → ['주 ', '3', '일'] · "35.4t" → ['', '35.4', 't'] · "6-10회" → ['', '6-10', '회'] · 숫자가 없으면 ['', 값, '']
+ */
+export function splitNum(value: string): [string, string, string] {
+  const m = /^(\D*)([0-9][0-9.,\-–~×]*)(.*)$/.exec(value);
+  return m ? [m[1], m[2], m[3]] : ['', value, ''];
+}

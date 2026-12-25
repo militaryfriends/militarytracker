@@ -1630,7 +1630,7 @@ const s = themed(() => StyleSheet.create({
   setValDone: { color: colors.mid },
   setPlan: { fontSize: 10.5, fontWeight: '700', color: colors.muted },
   // 빈 칸의 흐린 값 — 지난 기록은 흐리게, 오늘 앞 세트에서 이어진 값은 조금 진하게
-  setValHint: { color: colors.placeholder },
+  setValHint: { fontFamily: FONT.numSemi, color: colors.placeholder },
   setValToday: { color: colors.mid, fontWeight: '500' },
   setX: { fontSize: 12, color: colors.muted },
   ck: {

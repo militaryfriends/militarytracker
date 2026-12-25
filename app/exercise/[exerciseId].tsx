@@ -15,7 +15,7 @@ import { useAuthStore } from '../../src/stores/authStore';
 import { prescription, repsText } from '../../src/utils/prescription';
 import { repTarget } from '../../src/utils/progression';
 import { lastRecordOf, personalBest, e1rm, fmtSetDetail } from '../../src/utils/stats';
-import { PressableScale, PRESS_SCALE, TYPE, FONT } from '../../src/ui';
+import { PressableScale, PRESS_SCALE, TYPE, FONT, splitNum } from '../../src/ui';
 import { useScreenSize } from '../../src/ui/screenSize';
 import { heroWidth } from '../../src/utils/screenFit';
 import { t, tr } from '../../src/i18n';
@@ -173,9 +173,8 @@ function Spec({ value, unit, label }: { value: string; unit: string; label: stri
   // 좁은 폰(320 · 344)에서 '12-15회' · '30-60초'의 끝 글자만 다음 줄로 떨어졌다(12/24) — 칸 안 여백을 줄이고 한 줄로, 안 들어가면 글자를 줄인다
   const { width } = useWindowDimensions();
   // '6-10회' 의 '회' 처럼 값에 붙어 온 단위는 숫자에서 떼어 작게 쓴다(숫자 글꼴에는 한글이 없어 같은 크기로 두면 굵기가 어긋난다)
-  const m = /^([0-9][0-9\s.,\-–~×]*)(\D.*)?$/.exec(value);
-  const main = m ? m[1] : value;
-  const tail = (m?.[2] ?? '') + unit;
+  const [, main, post] = splitNum(value);
+  const tail = post + unit;
   return (
     <View style={[s.spec, width < 350 && s.specTight]}>
       <Text style={s.specVal} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>

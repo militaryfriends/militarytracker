@@ -304,7 +304,7 @@ export default function MyScreen() {
                   style={[s.weightChip, editing && editing === w && s.weightChipOn]}
                   accessibilityRole="button" accessibilityLabel={tx('{label} 체중 기록, 눌러서 고치기 · 지우기', { label: chipLabel(w) })}>
                   <Text style={s.weightChipDate}>{w.date.slice(5)}</Text>
-                  <Text style={s.weightChipVal}>{w.kg}<Text style={s.weightChipUnit}>kg</Text></Text>
+                  <Text style={s.weightChipVal}>{w.kg}<Text style={s.weightChipUnit}> kg</Text></Text>
                 </PressableScale>
               ))}
             </ScrollView>
@@ -457,7 +457,7 @@ const s = themed(() => StyleSheet.create({
   },
   weightChipDate: { fontSize: 10, color: colors.muted, marginBottom: 3 },
   weightChipVal: { fontFamily: FONT.num, fontSize: 20, lineHeight: 22, color: colors.ink, fontVariant: ['tabular-nums'] },
-  weightChipUnit: { fontSize: 11, fontWeight: '400', color: colors.mid },
+  weightChipUnit: { fontSize: 12, color: colors.mid },
   weightRow: { flexDirection: 'row', gap: 8 },
   weightChipOn: { borderColor: colors.ink },
   editRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
