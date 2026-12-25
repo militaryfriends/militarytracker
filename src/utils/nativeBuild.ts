@@ -77,7 +77,9 @@ export type NativePart =
   /** 아이폰 잠금 화면 · 다이내믹 아일랜드의 '운동 중' 표시(위젯 확장이 든 빌드) */
   | 'liveActivity'
   /** 아이폰 '시간에 민감한 알림' 권한 — 집중 모드 · 알림 요약 중에도 휴식 끝 알림이 바로 뜬다 */
-  | 'timeSensitive';
+  | 'timeSensitive'
+  /** 건강 앱의 운동 · 거리 읽기 권한(워치 운동) — 12/25 뒤에 만든 빌드. 안드로이드는 선언 안 된 권한을 물으면 실패한다 */
+  | 'healthWorkouts';
 let parts: Record<string, unknown> | null = null;
 /**
  * 이 빌드에 그 파일 · 권한이 들었는가. 코드 푸시를 받아도 그 빌드의 값 그대로다(nativeRev 와 같은 자리에서 읽는다).

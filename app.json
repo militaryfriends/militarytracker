@@ -55,6 +55,8 @@
         "android.permission.health.READ_STEPS",
         "android.permission.health.READ_ACTIVE_CALORIES_BURNED",
         "android.permission.health.READ_HEART_RATE",
+        "android.permission.health.READ_EXERCISE",
+        "android.permission.health.READ_DISTANCE",
         "android.permission.health.WRITE_EXERCISE",
         "android.permission.SCHEDULE_EXACT_ALARM"
       ]
@@ -149,7 +151,7 @@
       [
         "@kingstinct/react-native-healthkit",
         {
-          "NSHealthShareUsageDescription": "체중 · 걸음 수 · 활동 칼로리 · 운동 중 심박을 건강 앱에서 가져와 내 몸 변화와 운동 기록에 보여 줍니다. 광고에 쓰지 않습니다.",
+          "NSHealthShareUsageDescription": "체중 · 걸음 수 · 활동 칼로리 · 심박과 워치로 기록한 운동을 건강 앱에서 가져와 내 몸 변화와 운동 기록에 보여 줍니다. 광고에 쓰지 않습니다.",
           "NSHealthUpdateUsageDescription": "끝낸 운동을 건강 앱에 기록해 Apple Watch · 피트니스 앱에서도 볼 수 있게 합니다.",
           "background": false
         }
@@ -166,6 +168,7 @@
       "nativeRev": 4,
       "nativeParts": {
         "restSound": true,
+        "healthWorkouts": true,
         "liveActivity": true,
         "timeSensitive": true
       },

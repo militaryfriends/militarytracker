@@ -3,8 +3,8 @@
  * 워치 · 체중계 기록을 받아오고(체중 · 오늘 걸음 · 활동 칼로리 · 운동 중 심박), 끝낸 운동을 보낸다.
  * 동작은 src/services/health — 이 화면은 켜고 끄기 · 지금 가져오기 · 권한 바꾸는 곳 안내만.
  */
-import { useEffect, useState } from 'react';
-import { Linking, StyleSheet, Switch, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, Linking, StyleSheet, Switch, View } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { PressableScale, haptic } from '../../src/ui';
@@ -13,10 +13,11 @@ import { Screen, TopBar, Body, PrimaryBtn, GhostBtn, useSafeBack } from '../../s
 import { showAlert } from '../../src/utils/alert';
 import { useAuthStore } from '../../src/stores/authStore';
 import {
-  connectHealth, disconnectHealth, healthAvailable, healthKind, healthDays, healthToday, openHealthSettings, setHealthOpt,
-  syncHealthWeights, useHealthStore, type HealthAvail, type HealthDays, type HealthToday,
+  canReadWorkouts, connectHealth, disconnectHealth, healthAvailable, healthHeart, healthKind, healthDays, healthToday, healthWorkouts,
+  openHealthSettings, setHealthOpt, syncHealthWeights, useHealthStore, type ExternalWorkout, type HealthAvail, type HealthDays, type HealthToday,
 } from '../../src/services/health';
-import { fmtNum, plural, t } from '../../src/i18n';
+import { WATCH_KIND_NAME, clockText, daysAgo, distanceText, durationText, paceText } from '../../src/utils/watchWorkouts';
+import { fmtDate, fmtNum, plural, t } from '../../src/i18n';
 
 const HC_STORE = 'market://details?id=com.google.android.apps.healthdata';
 
@@ -32,6 +33,22 @@ export default function HealthScreen() {
   const [today, setToday] = useState<HealthToday | null>(null);
   const [days, setDays] = useState<HealthDays | null>(null);
   const [busy, setBusy] = useState<'connect' | 'pull' | null>(null);
+  // null = 아직 읽는 중(빈 안내를 먼저 번쩍이지 않게)
+  const [watch, setWatch] = useState<ExternalWorkout[] | null>(null);
+  const [hearts, setHearts] = useState<Record<string, number>>({});
+  const watchSeq = useRef(0);
+
+  const loadWatch = useCallback(async (): Promise<number> => {
+    const seq = ++watchSeq.current;
+    const rows = await healthWorkouts(uid);
+    if (seq !== watchSeq.current) return rows.length; // 더 늦게 부른 것이 있으면 그쪽을 따른다
+    setWatch(rows);
+    const avg = await Promise.all(rows.map((w) => healthHeart(uid, new Date(w.start), new Date(w.end))));
+    const next: Record<string, number> = {};
+    avg.forEach((h, i) => { if (h) next[rows[i].id] = h.avg; });
+    if (seq === watchSeq.current) setHearts(next);
+    return rows.length;
+  }, [uid]);
 
   useEffect(() => {
     healthAvailable().then(setAvail).catch(() => setAvail('no'));
@@ -46,9 +63,19 @@ export default function HealthScreen() {
     healthDays(uid).then((v) => alive && setDays(v));
     return () => { alive = false; };
   }, [on, uid]);
+  // 워치 운동 — 화면을 열 때와 앱으로 돌아올 때
+  useEffect(() => {
+    if (!on || !canReadWorkouts()) return setWatch(null);
+    void loadWatch();
+    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') void loadWatch(); });
+    return () => {
+      sub.remove();
+      watchSeq.current++;
+    };
+  }, [on, loadWatch]);
 
-  async function connect() {
-    if (!uid || busy) return;
+  async function connect(): Promise<boolean> {
+    if (!uid || busy) return false;
     setBusy('connect');
     try {
       const r = await connectHealth(uid);
@@ -56,6 +83,7 @@ export default function HealthScreen() {
         haptic.success();
         healthToday(uid).then(setToday);
         healthDays(uid).then(setDays);
+        return true;
       } else if (r === 'install' || r === 'update') {
         setAvail(r);
       } else if (r === 'denied') {
@@ -70,6 +98,13 @@ export default function HealthScreen() {
     } finally {
       setBusy(null);
     }
+    return false;
+  }
+
+  /** 이미 연결한 사람은 운동 읽기 권한이 없다 — 다시 연결하면 늘어난 권한만 묻는 창이 뜬다 */
+  async function importWatch() {
+    if (!(await connect())) return;
+    if (!(await loadWatch())) showAlert('가져올 운동이 없어요', '최근 14일 운동이 없거나, 운동 읽기 권한이 꺼져 있어요.');
   }
 
   async function pull() {
@@ -157,6 +192,18 @@ export default function HealthScreen() {
               </View>
             ) : null}
 
+            {watch ? (
+              <View style={s.card}>
+                <Text style={s.cardTitle}>워치 운동</Text>
+                {watch.length ? watch.map((w, i) => <WatchRow key={w.id} w={w} heart={hearts[w.id]} first={i === 0} />) : (
+                  <>
+                    <Text style={s.empty}>워치로 운동하면 여기에 자동으로 떠요</Text>
+                    <GhostBtn label="워치 운동 가져오기" loading={busy === 'connect'} onPress={importWatch} />
+                  </>
+                )}
+              </View>
+            ) : null}
+
             <View style={s.card}>
               <View style={[s.row, s.rowFirst]}>
                 <View style={{ flex: 1 }}>
@@ -202,6 +249,28 @@ function Line({ title, sub }: { title: string; sub: string }) {
   );
 }
 
+function WatchRow({ w, heart, first }: { w: ExternalWorkout; heart?: number; first: boolean }) {
+  useThemeMode();
+  const ago = daysAgo(w.start);
+  const day = ago === 0 ? t('오늘') : ago === 1 ? t('어제') : fmtDate(w.start, { month: 'long', day: 'numeric' });
+  const meta = [
+    distanceText(w.distanceM),
+    paceText(w),
+    w.kcal ? `${fmtNum(Math.round(w.kcal))}kcal` : null,
+    heart ? t('평균 심박 {n}', { n: heart }) : null,
+  ].filter(Boolean).join(' · ');
+  return (
+    <View style={[s.watch, first && s.watchFirst]}>
+      <View style={s.watchTop}>
+        <Text style={s.watchName}>{WATCH_KIND_NAME[w.kind]}</Text>
+        <Text style={s.watchWhen}>{`${day} ${clockText(w.start)}`}</Text>
+        <Text style={s.watchTime}>{durationText(w)}</Text>
+      </View>
+      {meta ? <Text style={s.watchMeta}>{meta}</Text> : null}
+    </View>
+  );
+}
+
 function Stat({ label, value, unit }: { label: string; value: string; unit?: string }) {
   useThemeMode();
   return (
@@ -240,6 +309,14 @@ const s = themed(() => StyleSheet.create({
   rowFirst: { borderTopWidth: 0, marginTop: 0, paddingTop: 0 },
   rowTitle: { fontSize: 14, fontWeight: '700', color: colors.ink },
   rowSub: { fontSize: 11.5, color: colors.muted, lineHeight: 17, marginTop: 2 },
+  empty: { fontSize: 13.5, color: colors.mid, lineHeight: 20, marginTop: 6, marginBottom: 14 },
+  watch: { borderTopWidth: 1, borderTopColor: colors.line, paddingVertical: 12 },
+  watchFirst: { borderTopWidth: 0, paddingTop: 8 },
+  watchTop: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+  watchName: { fontSize: 15, fontWeight: '800', color: colors.ink, flexShrink: 1 },
+  watchWhen: { fontSize: 12, color: colors.muted, flex: 1 },
+  watchTime: { fontSize: 15, fontWeight: '700', color: colors.ink },
+  watchMeta: { fontSize: 12, color: colors.mid, lineHeight: 18, marginTop: 3 },
   link: { paddingVertical: 14, alignItems: 'center' },
   linkTxt: { fontSize: 13.5, color: colors.mid, fontWeight: '600' },
   danger: { color: colors.wrong },

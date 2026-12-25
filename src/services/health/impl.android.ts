@@ -3,8 +3,9 @@
  * 모듈은 nativeRev 4(1.1.2) 빌드부터 들어 있다 — 그때만 불러온다.
  * Health Connect 는 Android 14 부터 시스템에 들어 있고, 그 아래는 Play 스토어 앱을 깔아야 한다.
  */
-import { nativeRev, NATIVE_REV_HEALTH, NATIVE_REV_SOCIAL } from '../../utils/nativeBuild';
-import type { HealthDays, HealthImpl, HealthAvail, HealthProfile, WorkoutKind } from './types';
+import { hasNativePart, nativeRev, NATIVE_REV_HEALTH, NATIVE_REV_SOCIAL } from '../../utils/nativeBuild';
+import { kindFromHealthConnect, tidyWorkouts } from '../../utils/watchWorkouts';
+import { OWN_APP, type ExternalWorkout, type HealthAvail, type HealthDays, type HealthImpl, type HealthProfile, type WorkoutKind } from './types';
 
 type HC = typeof import('react-native-health-connect');
 let HC: HC | null = null;
@@ -34,6 +35,12 @@ const MORE = [
   { accessType: 'read', recordType: 'RestingHeartRate' },
 ] as const;
 const more = () => nativeRev() >= NATIVE_REV_SOCIAL;
+// 워치 운동 읽기(12/25) — 그 권한이 든 빌드에서만(선언 안 된 권한을 물으면 실패한다)
+const WATCH = [
+  { accessType: 'read', recordType: 'ExerciseSession' },
+  { accessType: 'read', recordType: 'Distance' },
+] as const;
+const watch = () => hasNativePart('healthWorkouts');
 
 let ready: Promise<boolean> | null = null;
 function init(): Promise<boolean> {
@@ -74,7 +81,7 @@ export const impl: HealthImpl = {
 
   async connect() {
     if (!HC || !(await init())) return false;
-    const got = await HC.requestPermission(more() ? [...PERMS, ...MORE] : [...PERMS]);
+    const got = await HC.requestPermission([...PERMS, ...(more() ? MORE : []), ...(watch() ? WATCH : [])]);
     return got.length > 0;
   },
 
@@ -159,6 +166,38 @@ export const impl: HealthImpl = {
     const max = r.BPM_MAX;
     if (!avg || !max) return null;
     return { avg: Math.round(avg), max: Math.round(max) };
+  },
+
+  async workouts(since, until) {
+    try {
+      if (!HC || !watch() || !(await init())) return [];
+      const hc = HC;
+      const res = await hc.readRecords('ExerciseSession', { timeRangeFilter: between(since, until), ascendingOrder: false, pageSize: 100 });
+      const rows = res.records
+        .filter((r) => r.metadata?.dataOrigin !== OWN_APP)
+        .map((r) => ({
+          id: r.metadata?.id || `${r.startTime}|${r.metadata?.dataOrigin ?? ''}`,
+          kind: kindFromHealthConnect(r.exerciseType),
+          start: new Date(r.startTime).toISOString(),
+          end: new Date(r.endTime).toISOString(),
+          source: r.metadata?.dataOrigin || null,
+        }));
+      const pos = (v?: number) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
+      // 운동 기록에는 거리 · 칼로리 칸이 없다 — 보일 것만 골라, 같은 앱이 그 시간에 남긴 값을 더한다
+      return await Promise.all(tidyWorkouts(rows).map(async (w): Promise<ExternalWorkout> => {
+        const range = {
+          timeRangeFilter: between(new Date(w.start), new Date(w.end)),
+          ...(w.source ? { dataOriginFilter: [w.source] } : {}),
+        };
+        const [dist, kcal] = await Promise.all([
+          hc.aggregateRecord({ recordType: 'Distance', ...range }).catch(() => null),
+          hc.aggregateRecord({ recordType: 'ActiveCaloriesBurned', ...range }).catch(() => null),
+        ]);
+        return { ...w, distanceM: pos(dist?.DISTANCE?.inMeters), kcal: pos(kcal?.ACTIVE_CALORIES_TOTAL?.inKilocalories) };
+      }));
+    } catch {
+      return [];
+    }
   },
 
   async saveWorkout(kind, start, end, title) {
