@@ -9,6 +9,7 @@
  *  · 저절로 넘기기는 '이전'을 누르거나 · 동작 줄이기 · 화면 읽어 주기면 끈다. 앱을 내렸거나 잠금 · 창 · 다른 화면이 위에 있으면 멈춘다.
  *  · 마지막 단계만 밝힌 곳을 진짜로 누를 수 있다('시작'을 바로 누르게). 나머지는 '다음'으로만 넘어간다.
  *  · 탭 화면이 두 벌 쌓여도 보이는 벌(guideStore 의 layer) 하나에서만 돈다.
+ *  · 첫인사 · 코치 소개 · 마지막, 세 단계에는 말풍선 위에 2D 코치가 선다(TourCoach). 그 밖의 단계는 밝힌 곳이 말풍선 바로 위라 세우지 않는다.
  */
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, BackHandler, Keyboard, Platform, StyleSheet, View, type ViewInstance } from 'react-native';
@@ -18,6 +19,7 @@ import Svg, { Path } from 'react-native-svg';
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Text } from './Text';
 import { useTabSpace } from './TabBar';
+import TourCoach from './TourCoach';
 import { colors, themed, useThemeMode } from '../theme';
 import { PressableScale } from '../ui';
 import { t } from '../i18n';
@@ -25,6 +27,7 @@ import { useAppLocked } from '../stores/lockStore';
 import { useAnyPopup } from '../stores/popupStore';
 import { GuideScope, endTour, measurePage, measureSpot, measureView, scrollTab, startTour, useGuideDue, useGuideStore } from '../stores/guideStore';
 import { spotKey } from '../utils/spotBook';
+import { coachStand } from '../utils/tourCoach';
 import { BUBBLE_GAP, TOUR, frame, lastResort, maskPath, onTabs, pickView, placeBubble, readMs, scrollFor, tourEnds, type Area, type Box, type TourView } from '../utils/tour';
 
 /** 화면이 다 그려지고 3D 가 자리 잡은 뒤에 시작한다 */
@@ -318,6 +321,7 @@ function Tour({ scope, path, busy, hold }: { scope: number; path: string; busy: 
     ...(icon && view?.mark !== 'tabbar' ? [{ ...icon, r: 25 }] : []),
   ];
   const bw = Math.min(W - 28, 452);
+  const stand = put && place ? coachStand(view?.coach, put, place.area.top) : null;
 
   return (
     <View ref={root} style={StyleSheet.absoluteFill} collapsable={false} pointerEvents="box-none" accessibilityViewIsModal
@@ -342,6 +346,8 @@ function Tour({ scope, path, busy, hold }: { scope: number; path: string; busy: 
       {hole ? (
         <Animated.View pointerEvents="none" style={[s.ring, { left: hole.x, top: hole.y, width: hole.w, height: hole.h, borderRadius: radius }, sOn]} />
       ) : null}
+
+      {stand && put ? <TourCoach key={`${at.i}-${stand.pose}`} stand={stand} right={(W + bw) / 2} bottom={put.top} reduce={reduce} /> : null}
 
       {view && W ? (
         <Animated.View key={`${at.i}-${view.mark}`} pointerEvents={lit ? 'auto' : 'none'} accessibilityLiveRegion="polite"
