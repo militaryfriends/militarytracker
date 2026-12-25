@@ -20,7 +20,7 @@ import { useAuthStore } from '../src/stores/authStore';
 import { askLabelConsent, labelEnabled, lookupTextResult, readLabel, splitFoods, withQty } from '../src/services/mealService';
 import { QuotaExceeded, SubscriptionRequired } from '../src/services/aiService';
 import { useEntitlement } from '../src/hooks/useEntitlement';
-import { useFieldChain } from '../src/hooks/useFieldChain';
+import { doneKey, useFieldChain } from '../src/hooks/useFieldChain';
 import { useLeaveGuard } from '../src/hooks/useLeaveGuard';
 import { usePhotoPicker } from '../src/components/feedback/PhotoPicker';
 import { pickFailText } from '../src/components/feedback/shrink';
@@ -377,7 +377,7 @@ function PartRow({ x, onBump, onQty, onKcal, onDrop }: {
         <Text style={s.partN} numberOfLines={2}>{tr(x.n)}</Text>
         {zero ? (
           <View style={s.zero}>
-            <TextInput style={s.zeroIn} keyboardType="decimal-pad" maxLength={5} placeholder="kcal" placeholderTextColor={colors.placeholder} onChangeText={onKcal}
+            <TextInput {...doneKey()} style={s.zeroIn} keyboardType="decimal-pad" maxLength={5} placeholder="kcal" placeholderTextColor={colors.placeholder} onChangeText={onKcal}
               accessibilityLabel={t('{n} 칼로리', { n: x.n })} />
             <Text style={s.partS}>표에 없는 재료예요</Text>
           </View>
@@ -391,7 +391,7 @@ function PartRow({ x, onBump, onQty, onKcal, onDrop }: {
           <Text style={s.qtyTxt}>{fmt(x.q)}{tr(x.u)}</Text>
         </PressableScale>
       ) : (
-        <TextInput value={edit} autoFocus selectTextOnFocus style={s.qtyIn} keyboardType="decimal-pad" maxLength={5} accessibilityLabel={t('양 직접 적기')}
+        <TextInput {...doneKey()} value={edit} autoFocus selectTextOnFocus style={s.qtyIn} keyboardType="decimal-pad" maxLength={5} accessibilityLabel={t('양 직접 적기')}
           onChangeText={(v) => { setEdit(v); onQty(v); }} onBlur={() => setEdit(null)} onSubmitEditing={() => setEdit(null)} />
       )}
       <PressableScale style={s.step} haptic="select" onPress={() => { setEdit(null); onBump(1); }} hitSlop={6} accessibilityRole="button" accessibilityLabel={t('늘리기')}>

@@ -1407,6 +1407,7 @@ export function ExercisePicker({
         maxToRenderPerBatch={12}
         windowSize={7}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         ListHeaderComponent={wide && part !== 'all'
           ? <Text style={p.wide}>{tx('{part}에는 없어서 전체에서 찾았어요', { part: PART_LABEL[part] })}</Text>
           : undefined}

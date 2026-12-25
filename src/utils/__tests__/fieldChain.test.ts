@@ -1,7 +1,7 @@
 /** 숫자 칸 여러 개(12/25) — 키보드의 [다음]으로 옆 칸에 간다. 새 칸을 끼워 넣고 잇는 것을 잊으면 여기서 걸린다. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 
 const read = (p: string) => readFileSync(p, 'utf8');
 /** 한 화면에 이어지는 숫자 칸 — 파일 · 칸 수 */
@@ -11,6 +11,7 @@ const FORMS: [string, number][] = [
   ['app/profile/edit.tsx', 3],
   ['app/project/checkin.tsx', 5],
   ['app/barcode.tsx', 2],
+  ['app/eat.tsx', 3], // 직접 적기 — 이름 · 칼로리 · 단백질
 ];
 
 test('숫자 칸: 차례가 0부터 빠짐없이 이어지고 마지막 칸은 하나뿐', () => {
@@ -40,4 +41,28 @@ test('가입: 동의를 빼먹고 눌러도 버튼이 받아서 까닭을 말한
   const src = read('app/auth/signup.tsx');
   assert.match(src, /disabled=\{loading\}/);
   assert.ok(src.indexOf("'비밀번호 오류'") < src.indexOf("'동의 필요'"));
+});
+
+test('아이폰: 숫자 키보드가 뜨는 칸은 모두 키보드 위에 [완료] · [다음]이 붙고, 글자는 앱 언어로 나온다', () => {
+  const files = ['app', 'src'].flatMap((d) => (readdirSync(d, { recursive: true }) as string[]).map((f) => `${d}/${f.replace(/\\/g, '/')}`))
+    .filter((f) => f.endsWith('.tsx') && !f.includes('__tests__'));
+  const bare: string[] = []; let seen = 0;
+  for (const f of files) {
+    const src = read(f);
+    for (const m of src.matchAll(/keyboardType=(?:"(?:number-pad|decimal-pad|numeric|phone-pad)"|\{[^}]*(?:number|decimal)-pad[^}]*\}|\{kb\})/g)) {
+      const from = Math.max(src.lastIndexOf('<TextInput', m.index), src.lastIndexOf('<Cell', m.index));
+      const to = src.indexOf('/>', m.index); const tag = src.slice(from, to); seen += 1;
+      // chain · doneKey 가 returnKeyType 과 글자를 같이 준다. 관리자 화면(app/profile/waitlist.tsx)은 뺀다
+      if (!/\{\.\.\.(?:chain\(|doneKey\(\)|next\b)|inputAccessoryViewButtonLabel=/.test(tag) && f !== 'app/profile/waitlist.tsx') bare.push(`${f}: ${tag.slice(0, 70).replace(/\s+/g, ' ')}`);
+    }
+  }
+  assert.ok(seen >= 25, `숫자 칸을 ${seen}개만 찾았다`);
+  assert.deepEqual(bare, []);
+  assert.match(read('src/hooks/useFieldChain.ts'), /inputAccessoryViewButtonLabel: last \? t\('완료'\) : t\('다음'\)/);
+});
+
+test('아이폰: 키보드 같은 시스템 화면도 앱이 고른 모드(처음엔 블랙)를 따른다', () => {
+  const src = read('src/theme/tokens.ts');
+  const set = src.indexOf("if (Platform.OS === 'ios') Appearance.setColorScheme(next === 'system' ? 'auto' : next);");
+  assert.ok(set > 0 && set < src.indexOf('applyMode(resolveMode(next));'), '모드를 정하기 전에 창에 알려야 기기 설정을 다시 읽는다');
 });
