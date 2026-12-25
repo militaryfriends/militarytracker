@@ -170,6 +170,7 @@
       "nativeRev": 4,
       "nativeParts": {
         "restSound": true,
+        "restCountdown": true,
         "healthWorkouts": true,
         "webBrowser": true,
         "googleSignIn": true

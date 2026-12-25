@@ -33,6 +33,7 @@ import {
 } from '../services/reminders';
 import { screenAwake, useRestAwake } from '../services/restAwake';
 import { liveEnd, liveShow } from '../services/liveActivity';
+import { restCountdownOn } from '../services/restCountdown';
 import { awakeUntil } from '../utils/restAwake';
 import { clockAt, mainStep, moreRest, nextSet, restRingFits, setLine, tooSoon } from '../utils/workoutNotice';
 import { ProgressRing } from '../ui/ProgressRing';
@@ -835,7 +836,9 @@ const SessionBody = memo(function SessionBody() {
       oneTap: !!nxt?.oneTap,
     };
     // 끝나는 시각은 오전/오후를 붙여서 — "00:10:08에 끝나요"는 타이머처럼 읽힌다(workoutNotice.clockAt)
+    // 남은 시간이 알림에서 스스로 줄어드는 빌드(안드로이드, services/restCountdown)에서는 시각을 적지 않는다(12/25 대표: "얼마나 남았는지를 알아야")
     const restTitle = (ends: number) => {
+      if (restCountdownOn()) return tx('휴식 중');
       const c = clockAt(ends);
       return c.pm ? tx('휴식 중 · 오후 {t}에 끝나요', { t: c.t }) : tx('휴식 중 · 오전 {t}에 끝나요', { t: c.t });
     };
@@ -852,6 +855,7 @@ const SessionBody = memo(function SessionBody() {
       void showWorkoutNotice({
         kind: resting ? 'rest' : 'set',
         title: resting && ends ? restTitle(ends) : tx('운동 중 · 다음 세트 차례'),
+        endsAt: resting ? ends : null,
         body: noticeRef.current.body,
         oneTap: noticeRef.current.oneTap,
       });

@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <!-- 휴식이 끝나는 시각의 예비 알람을 받아 그 한 줄을 지운다(앱이 뒤에 있어 JS 가 못 도는 동안). 밖에서 부를 수 없다 -->
+    <receiver
+      android:name=".RestCountdownReceiver"
+      android:exported="false" />
+  </application>
+</manifest>
