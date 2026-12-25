@@ -15,8 +15,13 @@ import { findKey } from './foodFind';
 const QTY = /\s*(\d+(?:\.\d+)?|한|두|세|네|반)\s*(g|그램|ml|개|조각|마리|판|잔|컵|인분|세트|줄|봉지)?$/i; // i18n-skip
 const KO: Record<string, number> = { 한: 1, 두: 2, 세: 3, 네: 4, 반: 0.5 }; // i18n-skip
 
+/** 샌드위치 길이 — 표의 값은 15cm 하나 기준이라 30cm 는 두 개로 센다('서브웨이 에그마요 15cm' 를 못 찾았다, 12/26) */
+const CM = /\s*(15|30)\s?(?:cm|센티|센치)$/i; // i18n-skip
+
 function split(text: string): { name: string; n?: number; u?: string } {
   const s = text.trim();
+  const cm = CM.exec(s);
+  if (cm && s.slice(0, cm.index).trim()) return { name: s.slice(0, cm.index).trim(), n: cm[1] === '30' ? 2 : 1, u: '개' }; // i18n-skip
   const m = QTY.exec(s);
   const name = m ? s.slice(0, m.index).trim() : s;
   if (!m || !name || (!m[2] && !/^\d/.test(m[1]))) return { name: s };

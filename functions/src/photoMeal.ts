@@ -11,7 +11,7 @@ import { isFoodsExact, lookupFoodTail as lookupFood } from './coachMeal';
 import { findFood, hasFoodKey, isGenericKey, isRawKey, seenAsFoodTail, type DbFood } from './foodDb';
 import {
   BAKED, BASIC_FOOD, BUNDLE_UNITS, DISH_HEAD, EGG, JOIN_INNER, JOIN_TAILS, PLAIN_TAILS, PRODUCT_HEAD, SMALL_GRAIN, TOPPING_WORD, aliasFirst, aliasOf, cleanLine, fixBrand, fixTypo,
-  isDigitToken, isJoinWord, isNumToken, isQtyToken, isRoughToken, isServeDish, isStopWord, isUnitToken, isWholeChicken, own, parseQty, serveOf, smallDefault, stripSoft,
+  isDigitToken, isJoinWord, isNumToken, isQtyToken, isRoughToken, isServeDish, isStopWord, isUnitToken, isWholeChicken, own, parseQty, serveOf, smallDefault, stripHead, stripSoft,
   UNIT_TABLE, unitRow,
   type Qty, type QtyCand,
 } from './mealQty';
@@ -984,6 +984,13 @@ function readLine(text: string, depth: number): Read[] {
       const again = readLine(bare, 1);
       if (again.length && again.some((r) => r.lvl > 0)) return again;
     }
+  }
+  // ①-2 머리 말('편의점 삼각김밥' · '점심에 삼각김밥')만 떼면 표에 그대로 있는 이름 — 이름 끝 맞춤(③)보다 먼저.
+  //      붙은 채로는 세는 단위(1개)를 놓쳐 삼각김밥 하나가 350g 588kcal 로 적혔다(12/26)
+  const bareHead = stripHead(s);
+  if (bareHead && bareHead !== s) {
+    const hit = done(readOne(bareHead, parseQty(bareHead), true));
+    if (hit) return hit;
   }
   // ② 한 줄에 음식이 여럿
   if (depth < 2 && !paren) {
