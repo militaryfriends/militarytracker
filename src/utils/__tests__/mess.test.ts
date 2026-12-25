@@ -47,6 +47,10 @@ test('성분 붙이기 — 열량은 식단표 값 그대로, 나머지는 추�
   assert.ok(messItem(['우삼겹버섯볶음', 288]).p! > 15);
   assert.ok(messItem(['돈육마늘간장볶음', 553]).p! > 25);
   assert.equal(messItem(['블랙타이거치즈새우', 200]).p, undefined);
+  // 기름진 국 — 열량만으로 되짚으면 한 그릇이 2kg 이 된다(고치기 전 91g · 64g)
+  assert.ok(messItem(['꼬리곰탕', 715]).p! < 40);
+  assert.ok(messItem(['육개장', 500]).p! < 30);
+  assert.equal(messItem(['꼬리곰탕', 715]).kcal, 715);
 });
 
 test('앱 — 서버 답을 거르고, 기록은 1인분 단위로 적힌다', () => {
