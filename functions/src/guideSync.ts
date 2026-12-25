@@ -24,7 +24,7 @@ import { getStorage } from 'firebase-admin/storage';
 import { db } from './entitlement';
 import { coverPath, FEED_PATH, IgError, readMedia, redact, runSync, type Feed, type SyncIo } from './guideFeed';
 
-const ON: boolean = false;
+const ON: boolean = true;
 
 const BUCKET = 'military-tracker-96bdd';
 /** 마지막 실행 기록 + 손으로 적는 skip · add — 규칙상 관리자만 읽는다 */
