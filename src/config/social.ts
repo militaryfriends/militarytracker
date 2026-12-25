@@ -29,6 +29,8 @@ export const SOCIAL = {
    * 카카오 · 네이버 로그인 버튼(12/25) — 웹 창으로 다녀오는 방식이라 1.1.4 빌드(nativeParts.webBrowser)부터 코드 푸시로 열 수 있다.
    * 켜기 전에: 카카오 디벨로퍼스 · 네이버 개발자 센터 등록, 서버 문서(serverConfig/socialKr)에 값 넣기, 서버 배포, 실제 폰 확인.
    * 순서와 화면 이름은 docs/social-kr.md. 아이폰은 애플 버튼이 같이 보일 때만 뜬다(애플 심사 4.8).
+   * 아이폰 1.1.4 는 심사에 낸 빌드 (25, 가지 claude/live-1225)에 애플 로그인 권한(nativeParts.appleSignIn)이 들어 있어
+   * 그 빌드가 승인되면 코드 푸시로 켤 수 있다. 예비 (26)으로 나가면 아이폰은 다음 빌드부터다.
    */
   kakao: false,
   naver: false,
