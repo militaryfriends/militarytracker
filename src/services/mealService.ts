@@ -37,7 +37,7 @@ const TIMEOUT_MS = 58_000;
 const KEY = (uid: string) => `mt-photo-consent-v1:${uid}`;
 
 export const photoConsentText = () =>
-  t('고른 음식 사진이 외부 AI 서비스(미국)로 전송되어 음식 이름과 양을 어림하는 데에만 쓰입니다.\n\n사진은 저장하지 않으며, 기록에는 확인한 음식 · 양 · 칼로리만 남습니다. 칼로리는 사진으로 어림한 추정값이에요.');
+  t('고른 음식 사진이 외부 AI 서비스 Anthropic(미국)으로 전송되어 음식 이름과 양을 어림하는 데에만 쓰입니다.\n\n사진은 저장하지 않으며, 기록에는 확인한 음식 · 양 · 칼로리만 남습니다. 칼로리는 사진으로 어림한 추정값이에요.');
 
 export async function askPhotoConsent(): Promise<boolean> {
   const uid = auth.currentUser?.uid;
@@ -103,7 +103,7 @@ export async function recognizePhoto(dataUrl: string): Promise<PhotoResult> {
 // 음식 사진과 쓰임이 달라(숫자를 옮겨 적기) 동의를 따로 받는다. 서버 스위치(serverConfig/labelPhoto)가 꺼져 있으면 버튼이 없다
 const LABEL_KEY = (uid: string) => `mt-label-consent-v1:${uid}`;
 export const labelConsentText = () =>
-  t('고른 영양성분표 사진이 외부 AI 서비스(미국)로 전송되어 표에 적힌 숫자를 옮겨 적는 데에만 쓰입니다.\n\n사진은 저장하지 않으며, 내 음식에는 확인한 이름과 숫자만 남습니다.');
+  t('고른 영양성분표 사진이 외부 AI 서비스 Anthropic(미국)으로 전송되어 표에 적힌 숫자를 옮겨 적는 데에만 쓰입니다.\n\n사진은 저장하지 않으며, 내 음식에는 확인한 이름과 숫자만 남습니다.');
 
 export async function askLabelConsent(): Promise<boolean> {
   const uid = auth.currentUser?.uid;

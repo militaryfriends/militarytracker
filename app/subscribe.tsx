@@ -85,8 +85,10 @@ function PlanTable({ products, picked, current, onPick, selectable }: {
   const cols: { key: Col; name: string; price: string; id?: string; off?: boolean; was?: string; month?: string | null }[] = [
     { key: 'free', name: '무료', price: '₩0' },
     { key: 'premium', name: '프리미엄', price: prem.price, id: prem.id, off: prem.unavailable, month: perMonth(prem), ...(premWas ? { was: `₩${premWas}` } : {}) },
-    { key: 'max', name: '맥스', price: max.price, id: max.id, off: max.unavailable, month: perMonth(max) },
+    // 스토어에 없는 맥스는 칸을 만들지 않는다 — '준비 중'인 상품을 가격과 함께 보이면 심사에서 걸린다(Apple 2.1(b)). 이미 맥스를 쓰는 사람에게는 보인다
+    ...(max.unavailable && current !== 'max' ? [] : [{ key: 'max' as const, name: '맥스', price: max.price, id: max.id, off: max.unavailable, month: perMonth(max) }]),
   ];
+  const hasMax = cols.some((c) => c.key === 'max');
   const on = (c: (typeof cols)[number]) => !!c.id && c.id === picked;
   const pick = (c: (typeof cols)[number]) => {
     if (!selectable || !c.id || c.off || c.key === current) return;
@@ -111,10 +113,10 @@ function PlanTable({ products, picked, current, onPick, selectable }: {
           </PressableScale>
         ))}
       </View>
-      {ROWS().map(([label, vals]) => (
+      {ROWS().filter(([, vals]) => hasMax || vals[0] || vals[1]).map(([label, vals]) => (
         <View key={label} style={s.tRow}>
           <View style={s.tLabelCell}><Text style={s.tLabel}>{label}</Text></View>
-          {vals.map((v, i) => (
+          {vals.slice(0, cols.length).map((v, i) => (
             <PressableScale key={i} haptic={false} scaleTo={1} dimDisabled={false} disabled={!selectable || !cols[i].id}
               style={[s.tCell, on(cols[i]) && s.tColOn]} onPress={() => pick(cols[i])} accessibilityRole="text">
               {v === true ? <Text style={[s.tYes, on(cols[i]) && s.tNameOn]}>✓</Text>
@@ -124,7 +126,7 @@ function PlanTable({ products, picked, current, onPick, selectable }: {
           ))}
         </View>
       ))}
-      <Text style={s.tFoot}>사진 칼로리는 사진으로 어림한 추정값이에요. 먹은 양 · 조리법에 따라 실제와 다를 수 있어요.</Text>
+      {hasMax ? <Text style={s.tFoot}>사진 칼로리는 사진으로 어림한 추정값이에요. 먹은 양 · 조리법에 따라 실제와 다를 수 있어요.</Text> : null}
     </View>
   );
 }

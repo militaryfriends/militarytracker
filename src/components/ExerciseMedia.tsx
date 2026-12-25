@@ -132,7 +132,7 @@ function StaticMedia({
           {/* 사람 사진 대신 회색 얼굴 없는 몸(10/31 피드백 7-3) — 영상이 올라오면 그 첫 프레임으로 바뀐다 */}
           <View style={s.phCenter} onLayout={(e) => setPh(Math.round(Math.min(e.nativeEvent.layout.height * 0.62, e.nativeEvent.layout.width * 0.42)))}>
             {ph > 24 ? <Silhouette sex="male" f={2.5} m={3} width={ph / 1.5} height={ph} /> : null}
-            <Text style={ph > 24 ? s.phSubSmall : s.phTxt}>{ex ? PART_LABEL[ex.part] : '?'}{ph > 60 ? ' · 영상 준비 중' : ''}</Text>
+            <Text style={ph > 24 ? s.phSubSmall : s.phTxt}>{ex ? PART_LABEL[ex.part] : '?'}</Text>
           </View>
         </LinearGradient>
       )}

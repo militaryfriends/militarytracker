@@ -160,7 +160,7 @@ export default function FitScreen() {
         {canPhoto && !changed ? (
           <PressableScale style={s.tip} accessibilityRole="button"
             onPress={() => { touched.current = false; router.push('/project/photo-fit'); }}>
-            <Text style={s.tipTitle}>사진으로 내 몸 맞추기 · 시험 중</Text>
+            <Text style={s.tipTitle}>사진으로 내 몸 맞추기</Text>
             <Text style={s.tipSub}>정면 · 옆 사진 두 장으로 배 · 하체 · 골반 막대를 대신 맞춰요. 사진은 이 기기 안에서만 쓰고 올리지 않습니다 ›</Text>
           </PressableScale>
         ) : null}

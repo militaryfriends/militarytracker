@@ -8,7 +8,7 @@
  *  · 허리둘레는 "약 N cm" 로 보여 주기만 한다. 사용자가 '다시 계산하기'를 눌러 내 몸 다시 계산의 허리 칸에서
  *    확인(고칠 수 있다)하고 넘어가야 숫자가 바뀐다.
  *  · 어깨 · 근육이 붙은 곳은 사진으로 풀지 않는다 — 저장값 그대로 두고, 막대로 직접 맞춘다.
- * 실제 사람 사진으로 정확도를 잰 적이 없다 — 화면에 '시험 중'이라고 적는다. 풀이: src/utils/photoFit.
+ * 실제 사람 사진으로 정확도를 잰 적이 없다 — 화면에 '어림한 값'이라고 적는다('시험 중'이라고 쓰지 않는다 — 스토어는 시험판 표시를 받지 않는다, Apple 2.2). 풀이: src/utils/photoFit.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Image, ScrollView, StyleSheet, View } from 'react-native';
@@ -181,7 +181,7 @@ export function PhotoFitFlow({ now, heightCm, stored, waistSaved, onBack: back, 
       <TopBar title="사진으로 내 몸 맞추기" onBack={back} />
       <ScrollView style={s.scroll} contentContainerStyle={s.inner} showsVerticalScrollIndicator={false}>
         <Text style={s.lead}>정면과 옆, 사진 두 장으로 3D 몸의 배 · 하체 · 골반을 맞춥니다. 사진은 이 기기 안에서만 쓰고, 올리거나 저장하지 않아요.</Text>
-        <Text style={s.beta}>아직 시험 중인 기능이에요. 결과가 내 몸과 다르면 저장하지 말고 막대로 직접 맞춰 주세요. 처음 한 번은 사진을 읽는 도구(약 40MB)를 내려받아요 — 와이파이를 권해요.</Text>
+        <Text style={s.beta}>사진으로 어림한 값이라 실제와 다를 수 있어요. 결과가 내 몸과 다르면 저장하지 말고 막대로 직접 맞춰 주세요. 처음 한 번은 사진을 읽는 도구(약 40MB)를 내려받아요 — 와이파이를 권해요.</Text>
 
         <View style={s.tiles}>
           {SLOTS.map(({ kind, title, pose }) => {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { BackHandler, Modal, Pressable, View, ScrollView, StyleSheet } from 'react-native';
+import { BackHandler, View, ScrollView, StyleSheet } from 'react-native';
 import { Text } from './Text';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,8 +13,7 @@ import { useScreenSize } from '../ui/screenSize';
 import { t as tx, fmtDate } from '../i18n';
 import { useAuthStore } from '../stores/authStore';
 import { healthHeart, type HealthHeart } from '../services/health';
-import { answerRating, shouldAskRating } from '../services/rating';
-import { useAppLocked } from '../stores/lockStore';
+import { askRating } from '../services/rating';
 import { flushPendingLogs } from '../services/sync';
 import { withDeadline } from '../utils/deadline';
 
@@ -24,56 +23,16 @@ const fmtStatTime = (sec: number): string => (sec >= 60 ? tx('{v}분', { v: Math
 /** 운동 완료 직후 오버레이 — 그날의 결과와 기록 갱신을 보여준다 */
 export default function SessionSummary() {
   const summary = useAppStore((st) => st.summary);
-  // 완료 화면을 닫을 때 — 운동을 몇 번 끝냈으면 "밀터프 어때요?"(별점 전 질문, 12/16)
-  const [ask, setAsk] = useState(false);
+  // 완료 화면을 닫을 때 — 운동을 몇 번 끝냈으면 스토어 별점 창(먼저 묻지 않는다, services/rating.ts)
   const was = useRef(summary);
   useEffect(() => {
     const prev = was.current;
     was.current = summary;
     if (!prev?.saved || summary) return;
-    const n = useAppStore.getState().logs.length;
-    shouldAskRating(n).then((v) => { if (v) setAsk(true); }).catch(() => {});
+    void askRating(useAppStore.getState().logs.length);
   }, [summary]);
   // 내용은 요약이 생길 때 새로 올라온다(등장 모션 · 숫자 올라오기 · 폭죽이 그때 한 번)
-  return (
-    <>
-      {summary ? <SummaryBody /> : null}
-      {ask ? <RateAsk onClose={() => setAsk(false)} /> : null}
-    </>
-  );
-}
-
-function RateAsk({ onClose }: { onClose: () => void }) {
-  useThemeMode();
-  const router = useRouter();
-  const insets = useSafeAreaInsets();
-  // 앱 잠금 가림막 위로 뜨지 않게 — 잠긴 동안 숨었다가 풀리면 다시(12/21 7회차 A · 시14)
-  const locked = useAppLocked();
-  const pick = (a: 'good' | 'meh' | 'later') => {
-    answerRating(a);
-    onClose();
-    if (a === 'meh') router.push('/profile/feedback?from=rate' as never);
-  };
-  return (
-    <Modal visible={!locked} transparent animationType="slide" onRequestClose={() => pick('later')} statusBarTranslucent>
-      <Pressable style={s.rateDim} onPress={() => pick('later')} accessibilityLabel={tx('나중에')} />
-      <View style={[s.rateSheet, { paddingBottom: insets.bottom + 18 }]}>
-        <Text style={s.rateTitle}>밀터프, 써 보니 어때요?</Text>
-        <Text style={s.rateSub}>솔직하게 알려 주시면 더 나은 앱을 만드는 데 써요.</Text>
-        <View style={s.rateRow}>
-          <PressableScale style={[s.rateBtn, s.rateMeh]} onPress={() => pick('meh')} accessibilityRole="button">
-            <Text style={s.rateMehTxt}>아쉬워요</Text>
-          </PressableScale>
-          <PressableScale style={[s.rateBtn, s.rateGood]} onPress={() => pick('good')} accessibilityRole="button">
-            <Text style={s.rateGoodTxt}>좋아요</Text>
-          </PressableScale>
-        </View>
-        <PressableScale onPress={() => pick('later')} hitSlop={8} style={s.rateLater} accessibilityRole="button">
-          <Text style={s.rateLaterTxt}>나중에</Text>
-        </PressableScale>
-      </View>
-    </Modal>
-  );
+  return summary ? <SummaryBody /> : null;
 }
 
 /**
@@ -270,18 +229,6 @@ function Stat({ value, format, unit }: { value: number; format: (v: number) => s
 }
 
 const s = themed(() => StyleSheet.create({
-  rateDim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' },
-  rateSheet: { backgroundColor: colors.panel, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 22, paddingTop: 22 },
-  rateTitle: { fontSize: 20, fontWeight: '800', color: colors.ink },
-  rateSub: { marginTop: 6, fontSize: 13.5, color: colors.muted, lineHeight: 19 },
-  rateRow: { flexDirection: 'row', gap: 10, marginTop: 18 },
-  rateBtn: { flex: 1, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
-  rateMeh: { borderWidth: 1, borderColor: colors.line2 },
-  rateMehTxt: { fontSize: 15.5, fontWeight: '700', color: colors.mid },
-  rateGood: { backgroundColor: colors.ink },
-  rateGoodTxt: { fontSize: 15.5, fontWeight: '700', color: colors.bg },
-  rateLater: { alignSelf: 'center', marginTop: 10, minHeight: 40, justifyContent: 'center' },
-  rateLaterTxt: { fontSize: 13.5, color: colors.muted, fontWeight: '600' },
   heart: { fontSize: 12.5, color: colors.muted, marginTop: 10 },
   root: {
     position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,

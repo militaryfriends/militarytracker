@@ -75,6 +75,23 @@ export const SOURCES: SourceItem[] = [
     ],
   },
   {
+    // 2026-12-25 심사 점검 — 골라 담기(app/eat.tsx · src/data/eatGuide.json) · 추정치 음식(src/utils/moreFoods.ts) · 상표(Apple 5.2.1)
+    what: '브랜드 메뉴 · 추정치',
+    how: '브랜드가 공개한 영양성분표의 값을 씁니다. 공개하지 않는 메뉴와 표에 없는 음식은 식약처 · 농촌진흥청 자료에 있는 같은 종류 음식의 값과 보통 1인분 무게로 추정하고, 화면에 추정치라고 적습니다. 브랜드 · 상품 이름은 각 회사의 상표이고 메뉴를 알아볼 수 있게 적은 것입니다. 그 회사들이 이 앱을 만들거나 보증하지 않습니다.',
+    refs: [
+      { cite: '식품의약품안전처. 식품영양성분 데이터베이스.', url: 'https://various.foodsafetykorea.go.kr/nutrient/' },
+      { cite: '농촌진흥청 국립농업과학원. 국가표준식품성분표 10개정판.', url: 'https://koreanfood.rda.go.kr' },
+    ],
+  },
+  {
+    // 2026-12-25 — 바코드로 담기(app/barcode.tsx · functions/src/barcode.ts)
+    what: '바코드 상품',
+    how: '바코드 번호로 식품안전나라의 상품 정보를 찾고, 값은 식품의약품안전처 가공식품 영양성분을 씁니다. 값이 없는 상품은 포장지의 숫자를 직접 적습니다.',
+    refs: [
+      { cite: '식품의약품안전처. 식품안전나라.', url: 'https://www.foodsafetykorea.go.kr' },
+    ],
+  },
+  {
     // 2026-12-25 — 영양 상세 화면(app/nutrition.tsx). 기준 값은 src/utils/kdri.ts
     what: '비타민 · 무기질 하루 기준',
     how: '보건복지부 2025 한국인 영양소 섭취기준의 성별 · 나이 값과 견줍니다. 음식 값은 식약처 · 농촌진흥청 공식 자료이고, 비타민 · 무기질을 표시하지 않는 브랜드 메뉴는 같은 종류 음식의 열량당 함량으로 어림합니다. 정보가 없는 음식은 0으로 치지 않고 빼고 셉니다.',
