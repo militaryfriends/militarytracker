@@ -237,6 +237,39 @@ export function allergyNotes(question: string, keep: string[], shown: Note[]): s
   return [line, ...keep].slice(0, 3);
 }
 
+/** 앱이 보내는 프로필 줄의 알레르기 칸 — "…, 알레르기 · 못 먹는 음식 땅콩"(다른 언어로 써도 이름표는 한국어다) */
+const ALLERGY_CELL = /알레르기\s?·\s?못 먹는 음식\s*([^\n]*)/;
+/**
+ * 앱 · 서버가 이미 아는 말인가 — 그런 줄은 메모로 옮겨 적지 않는다.
+ * 전에는 글 전체와 글자 묶음을 견줬다. 프로필 줄의 "알레르기 · 못 먹는 음식 없음" 과 상태 줄의 "…가 있어 · …있음" 이 합쳐져 63% 가 겹치면
+ * "땅콩 알레르기가 있음" 이 아는 말로 버려졌다 — 코치는 "기억해 두겠습니다" 라고 답하고 남지 않았다(12/25 실제 AI).
+ * 그래서 한 줄씩 견주고, 알레르기는 프로필 칸에 그 음식이 있을 때만 아는 것으로 본다. 영어는 철자가 몇 안 돼 긴 종목 이름 줄과 늘
+ * 겹쳐서("Shoulder hurts when pressing overhead" 72%) 낱말로 견준다.
+ * 병 · 못 먹는 음식 · 아픈 곳은 앱이 모르는 낱말이 하나라도 있으면 새 말이다(newRisk) — "못 먹는 음식 땅콩" 은 프로필 줄 하나와 67% 가 겹친다.
+ */
+function isKnown(t: string, known: string): boolean {
+  if (!known.trim()) return false;
+  if (ALLERGIC.test(t)) {
+    const cell = norm(known.match(ALLERGY_CELL)?.[1] ?? '');
+    // 한 글자 음식(게 · 밀 · 콩)은 낱말 첫머리로는 안 잡힌다 — "○○ 알레르기" 꼴에서 먼저 뽑는다
+    const named = allergyFoods(t);
+    const foods = named.length ? named : heads(t.replace(/알레르기|알러지|\ballerg\w*|アレルギー|过敏|過敏/gi, ' ')).filter((x) => !COMMON.has(x));
+    // 음식 이름 없이 "알레르기 없음" — 프로필 칸과 같은 말이라 옮겨 적지 않는다
+    if (!foods.length) return /없|\bno(?:ne)?\b|なし|ない|没有/i.test(t);
+    return foods.every((x) => cell.includes(norm(x)));
+  }
+  if (newRisk(t, known)) return false;
+  const lines = known.split('\n');
+  const words = /[가-힣ぁ-んァ-ヶ一-鿿]/.test(t) ? null : [...new Set(t.toLowerCase().match(/[a-z]{4,}|\d+/g) ?? [])];
+  if (!words) {
+    // "주 4회 운동" — 흔한 낱말(운동 · 가능)을 떼면 프로필의 "주 4회" 그대로다
+    const core = t.split(/\s+/).filter((w) => !COMMON.has(w.replace(/^[^가-힣]+/, '').slice(0, 2))).join(' ');
+    const lean = core !== t && bigrams(core).size >= 2;
+    return lines.some((l) => overlap(t, l) >= SAME || (lean && overlap(core, l) >= SAME));
+  }
+  return words.length > 1 && lines.some((l) => { const has = l.toLowerCase(); return words.every((w) => has.includes(w)); });
+}
+
 export function validNotes(raw: unknown): Note[] {
   if (!Array.isArray(raw)) return [];
   return raw
@@ -246,8 +279,8 @@ export function validNotes(raw: unknown): Note[] {
 }
 
 /**
- * 잃으면 위험한 줄에 앱이 모르는 낱말이 있나 — "땅콩 알레르기" 는 다섯 묶음 중 셋이 앱이 늘 보내는 "알레르기 · 못 먹는 음식 없음" 과 같아
- * '이미 아는 말' 로 버려졌고, 코치는 "기억해 두겠습니다" 라고 했다(12/25 실제 AI). 겹친 비율이 아니라 그 음식 · 그 부위 · 그 병이 정말 적혀 있는지로 본다.
+ * 잃으면 위험한 줄(병 · 못 먹는 음식 · 아픈 곳)에 앱이 모르는 낱말이 있나 — 겹친 비율이 아니라 그 음식 · 그 부위 · 그 병이 정말 적혀 있는지로 본다.
+ * 알레르기 줄은 isKnown 이 프로필 칸과 먼저 견준다.
  */
 function newRisk(t: string, known: string): boolean {
   if (!SAFETY.test(t)) return false;
@@ -279,7 +312,6 @@ export function mergeNotes(
    */
   seen: Note[] = [],
 ): { notes: Note[]; added: string[] } | null {
-  const knownB = bigrams(known);
   let gone: Note[] = [];
   let next = [...notes];
   let changed = false;
@@ -307,7 +339,7 @@ export function mergeNotes(
     // 방금 지운 줄은 견주지 않는다 — 그 줄을 바꿔 적은 것이라, 여기서 거르면 옛 줄 · 새 줄이 다 없어진다(12/25)
     const old = seen.filter((n) => !gone.some((d) => d.t === n.t));
     if ([...next, ...old].some((n) => { const nk = norm(n.t); return nk === k || same(t, n.t) || (nk.length >= 4 && k.includes(nk)); })) continue;
-    if (knownB.size && overlap(t, knownB) >= SAME && !newRisk(t, known) && !gone.some((d) => alike(t, d.t))) continue;
+    if (isKnown(t, known) && !gone.some((d) => alike(t, d.t))) continue;
     next.push({ t, at: today });
     added.push(t);
     changed = true;
