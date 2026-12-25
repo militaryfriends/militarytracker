@@ -64,6 +64,8 @@ const later = (a?: string, b?: string): string | undefined => (!a || !b ? a ?? b
 /**
  * 스토어 구독이 끝났는데 받아 둔 맥스 기간(maxUntil: 완주 보상 · 코드 · 관리자 지급)이 남았다 — 받은 것은 그날까지 카드 없는 맥스로 쓴다(12/25).
  * 자동 결제는 없고, 끝나면 무료다. 다시 구독하면 아래 granted 가 이 날짜를 그대로 이어 준다.
+ * 새로 적는 기록이라 아래에 적은 칸만 남는다. 구독이 끝난 뒤에도 지켜야 할 칸(먼저 시작한 사람의 출시가 표시 등)이 생기면
+ * 여기와 rewardPure.ts rewardSub 에도 옮겨 적는다 — 이용권을 쓰는 동안에는 구독이 끝난 것을 본인이 모를 수 있다.
  */
 function leftMax(cur: Subscription, now: number, trialUsed: boolean): Omit<Subscription, 'updatedAt'> | null {
   if (!cur.maxUntil || !(ms(cur.maxUntil) > now)) return null;

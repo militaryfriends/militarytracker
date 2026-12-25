@@ -308,7 +308,9 @@ test('구독 화면의 한 줄: 프리미엄을 결제하면서 이용권을 쓰
     { status: 'grace' as const }, { source: 'promo' as const, productId: 'x', expiresAt: iso(T0 + 5 * D) }]) {
     const s = got(over);
     const after = afterMax(s, s.maxUntil!, now);
-    assert.deepEqual(line(s), { line: givenLine({ mode: 'max', days: 30, at: '', until: s.maxUntil, after }, now), last: after === 'free' }, JSON.stringify(over));
+    // 해지해 둔 사람에게는 '요금은 지금 그대로'라고 하지 않는다 — 같은 상자가 '더 결제되지 않아요'라고 말한다
+    const say = s.status === 'canceled' ? 'free' : after;
+    assert.deepEqual(line(s), { line: givenLine({ mode: 'max', days: 30, at: '', until: s.maxUntil, after: say }, now), last: after === 'free' }, JSON.stringify(over));
   }
   // 이용권이 없거나 다 썼거나, 맥스를 결제하는 사람 · 맥스만 받은 사람(상자가 이미 맞는 말을 한다)에게는 붙이지 않는다
   for (const s of [sub({ ...store, expiresAt: iso(T0 + 20 * D) }), sub({ ...store, plan: 'max', expiresAt: iso(T0 + 20 * D), maxUntil: iso(T0 + 40 * D) }), give(sub()).sub, sub()]) assert.equal(line(s), null);
