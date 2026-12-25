@@ -2,7 +2,7 @@
   "ios": {
     "NSCameraUsageDescription": "사진으로 내 몸 맞추기에서 정면 · 옆 사진을 찍을 때, 식단 기록에서 음식 · 상품 바코드 · 영양성분표를 찍을 때, 의견에 사진을 붙일 때 카메라를 사용합니다. 내 몸 사진은 기기 안에서만 처리되고 저장되거나 전송되지 않습니다.",
     "NSFaceIDUsageDescription": "저장된 로그인 정보로 빠르게 로그인하고 앱 잠금을 푸는 데 Face ID를 사용합니다.",
-    "NSHealthShareUsageDescription": "체중 · 걸음 수 · 활동 칼로리 · 운동 중 심박을 건강 앱에서 가져와 내 몸 변화와 운동 기록에 보여 줍니다. 광고에 쓰지 않습니다.",
+    "NSHealthShareUsageDescription": "체중 · 걸음 수 · 활동 칼로리 · 심박과 워치로 기록한 운동을 건강 앱에서 가져와 내 몸 변화와 운동 기록에 보여 줍니다. 광고에 쓰지 않습니다.",
     "NSHealthUpdateUsageDescription": "끝낸 운동을 건강 앱에 기록해 Apple Watch · 피트니스 앱에서도 볼 수 있게 합니다."
   }
 }

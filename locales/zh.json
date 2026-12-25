@@ -2,7 +2,7 @@
   "ios": {
     "NSCameraUsageDescription": "相机用于拍摄正面和侧面照片以调整3D体型、在饮食记录中拍摄食物、商品条码和营养成分表，以及在意见反馈中附上照片。身体照片仅在本设备上处理，不会保存或发送。",
     "NSFaceIDUsageDescription": "Face ID用于通过已保存的登录信息快速登录，以及解锁应用。",
-    "NSHealthShareUsageDescription": "从健康App读取体重、步数、活动能量和运动心率，用于显示身体变化和训练记录。不会用于广告。",
+    "NSHealthShareUsageDescription": "从健康App读取体重、步数、活动能量、心率以及手表记录的训练，用于显示身体变化和训练记录。不会用于广告。",
     "NSHealthUpdateUsageDescription": "将完成的训练写入健康App，以便在Apple Watch和健身App中查看。"
   }
 }
