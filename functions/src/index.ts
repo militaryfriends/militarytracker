@@ -1282,6 +1282,7 @@ async function judgeCheckin(uid: string, checkinId: string, reportId: string, no
       pUpdate.trackHistory = [...(pj.trackHistory ?? []), { at: now, offset: pj.trackOffset, track: pj.track }];
       pUpdate.track = rc.sim.track;
       pUpdate.trackOffset = monthIndex;
+      pUpdate.firstMonths = pj.firstMonths ?? pj.months;
       pUpdate.months = months;
       pUpdate.phases = mergePhases(pj.phases ?? [], rc.sim.track, monthIndex, months);
     }

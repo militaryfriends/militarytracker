@@ -61,7 +61,7 @@ export async function syncStore(uid: string, timeoutMs = TIMEOUT_MS): Promise<{ 
     const next = nextStoreSub(cur, subscriber);
     if (!next || sameSub(cur, next)) {
       // 바뀐 것이 없다 — 물어본 때만 적는다(storeCheckDue)
-      if (isStoreSub(cur)) tx.set(userRef, { sub: { checkedAt: asked } }, { merge: true });
+      if (isStoreSub(cur) || cur.checkedAt) tx.set(userRef, { sub: { checkedAt: asked } }, { merge: true });
       return { sub: cur, changed: false };
     }
     const sub: Subscription = { ...next, checkedAt: asked, updatedAt: new Date().toISOString() };

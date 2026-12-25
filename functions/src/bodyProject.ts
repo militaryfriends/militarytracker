@@ -27,6 +27,8 @@ export interface BodyProjectDoc {
   startedAt: string;
   name: string;
   months: number;
+  /** 처음 정한 개월 수 — 체크인에서 기간을 다시 계산한 프로젝트에만. 완주 보상이 처음 알려 준 것보다 줄지 않게 본다(rewardPure.ts, 12/25) */
+  firstMonths?: number;
   kind: ProjectKind;
   goal: AnalysisGoal;
   baseline: BodyComp;

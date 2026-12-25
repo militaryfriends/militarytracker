@@ -46,10 +46,12 @@ export const subOverdue = (sub: Subscription | null | undefined, now = Date.now(
  *  · 기간이 지났는데 아직 정리되지 않았다 — 1분
  *  · 끝난 스토어 구독 — 10분. 늦게 결제했거나 스토어에서 다시 구독한 사람이 잠긴 채로 있지 않게(서버도 10분마다 스토어에 묻는다)
  *  · 살아 있는 스토어 구독(갱신 · 해지 · 환불 · 다른 기기에서 바꾼 것) — 6시간
+ *  · 스토어 구독이 끝나고 받은 맥스(완주 보상 등)로 쓰는 계정 — 6시간. 밀린 결제가 되살아나거나 스토어에서 다시 구독했는데
+ *    화면이 계속 '자동 결제는 없습니다'라고 말하지 않게(서버 storePure.ts leftMax · rewardPure.ts rewardSub, 12/25)
  */
 export function recheckEvery(sub: Subscription | null | undefined, now = Date.now()): number | null {
   if (subOverdue(sub, now)) return 60_000;
-  if (!isStoreSub(sub)) return null;
+  if (!isStoreSub(sub) && !(isProSub(sub, now) && /^(max_left$|reward:)/.test(sub!.productId ?? ''))) return null;
   return sub!.status === 'expired' ? 10 * 60_000 : 6 * 3_600_000;
 }
 

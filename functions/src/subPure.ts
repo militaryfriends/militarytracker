@@ -35,9 +35,9 @@ export interface Subscription {
   waitlistFrom?: 'code';
   /** 요금제 — 'max' 면 맥스, 없으면 프리미엄(유료일 때). 12/15 */
   plan?: 'max';
-  /** 이 시각까지는 상품과 상관없이 맥스(테스터 — 12월 코드 · 관리자 지급. 대표 12/15 "테스터는 맥스") */
+  /** 이 시각까지는 상품과 상관없이 맥스(테스터 — 12월 코드 · 관리자 지급. 대표 12/15 "테스터는 맥스" · 완주 보상 12/25) */
   maxUntil?: string;
-  /** RevenueCat 에 마지막으로 물어본 때 — 스토어 구독만. 앱은 쓰지 않는다 */
+  /** RevenueCat 에 마지막으로 물어본 때 — 스토어 구독이 있거나 있었던 사람만. 앱은 쓰지 않는다 */
   checkedAt?: string;
 }
 
@@ -120,9 +120,13 @@ export const STORE_RECHECK_MS = 12 * 3_600_000;
 /** 기간이 지났거나 끝난 스토어 구독 — 갱신 · 늦은 결제 · 다시 구독한 것을 알아채려고 더 자주 */
 export const STORE_RECHECK_ENDED_MS = 10 * 60_000;
 
-/** RevenueCat 에 다시 물어볼 때가 됐나(서버 전용) */
+/**
+ * RevenueCat 에 다시 물어볼 때가 됐나(서버 전용).
+ * 스토어 구독이 끝나고 받아 둔 맥스로 쓰는 사람(storePure.ts leftMax)도 묻는다 — 밀린 결제가 되살아났는데 모르면 돈은 나가고 화면에는 구독이 없다.
+ * 그런 사람에게만 물은 때(checkedAt)가 남아 있다.
+ */
 export function storeCheckDue(sub: Subscription, now = Date.now()): boolean {
-  if (!isStoreSub(sub)) return false;
+  if (!isStoreSub(sub) && !sub.checkedAt) return false;
   const last = Date.parse(sub.checkedAt ?? '');
   const since = Number.isFinite(last) ? Math.abs(now - last) : Infinity;
   const ended = sub.status === 'expired' || (!!sub.expiresAt && !(Date.parse(sub.expiresAt) > now));

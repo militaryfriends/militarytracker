@@ -1,15 +1,27 @@
 /**
- * 프로젝트 완주 보상 — 순수 계산(아무것도 불러오지 않는다). 앱 테스트(src/utils/__tests__/projectReward.test.ts)가 이 파일을 직접 읽는다.
+ * 프로젝트 완주 보상 — 순수 계산(구독 규칙 subPure.ts 만 불러온다). 앱 시험(src/utils/__tests__/projectReward · rewardMax1225)이 이 파일을 직접 읽는다.
  *
  * 2026-12-23 대표: "프로젝트 완수하면 프로젝트 기간 단위 별로 보상주자 1개월 무료 구독권 등".
+ * 2026-12-25 대표: 보상은 "업그레이드된 max 무료 이용권" — 쓰던 요금제를 늘려 주는 대신 그 기간 동안 맥스로 쓴다(rewardSub).
  * 숫자(며칠을 줄지 · 조건)는 Firestore serverConfig/reward 문서에서 읽는다 — 문서가 없거나 enabled 가 true 가 아니면 꺼져 있다.
  * 2026-12-24 클라이언트: 12개월을 끝까지 하면 3개월, 6개월을 끝까지 하면 1개월 무료(REWARD_TIERS). 그보다 짧으면 없음.
  * 문서에 daysPerMonth 나 flatDays 를 적으면 단계표 대신 그 방식으로 준다.
  */
 
+import type { Subscription } from './subPure';
+import { isProSub, isStoreSub } from './subPure';
+
+/** 보상으로 주는 요금제. 답에 실어 보내고, 앱도 요청에 같은 값을 실어 보낸다 */
+export const REWARD_PLAN = 'max' as const;
+/**
+ * 맥스 이용권을 아는 앱인가. 모르는 앱(12/23 ~ 12/25 판)은 같은 답을 받으면 "구독 1개월 무료"라고 말한다 — 다른 약속이라
+ * 그런 앱에는 꺼진 것과 같은 답을 준다.
+ */
+export const knowsMaxReward = (data: unknown): boolean => (data as { plan?: unknown } | null | undefined)?.plan === REWARD_PLAN;
+
 export interface RewardTier { months: number; days: number }
 
-/** 12개월 → 3개월 무료, 6개월 → 1개월 무료. 7~11개월은 6개월과 같다 */
+/** 12개월 → 맥스 3개월, 6개월 → 맥스 1개월. 7~11개월은 6개월과 같다 */
 export const REWARD_TIERS: readonly RewardTier[] = [{ months: 12, days: 90 }, { months: 6, days: 30 }];
 
 export interface RewardConfig {
@@ -42,10 +54,20 @@ export const REWARD_DEFAULTS: RewardConfig = {
   since: null,
 };
 
+const DAY_MS = 86_400_000;
 /** 한 달 = 30.44일(bodyProject.monthsElapsed 와 같은 값) */
-const MONTH_MS = 30.44 * 86_400_000;
-/** 체크인은 4주에 한 번이다 — 3주 안에 또 한 것은 한 번으로 센다(몰아서 채우기 방지) */
-const MIN_GAP_MS = 21 * 86_400_000;
+const MONTH_DAYS = 30.44;
+const MONTH_MS = MONTH_DAYS * DAY_MS;
+/** 앱의 체크인 칸 — 시작일부터 28일마다, 앞 체크인에서 21일 뒤부터(src/components/body/progress.ts checkinSchedule) */
+const SLOT_DAYS = 28;
+const GAP_DAYS = 21;
+/**
+ * 체크인은 4주에 한 번이다 — 3주 안에 또 한 것은 한 번으로 센다(몰아서 채우기 방지).
+ * 앱은 달력 날짜로 21일을 센다. 밤에 한 체크인에서 3주 뒤 아침까지는 20일 남짓이라, 앱이 받아 준 체크인을 여기서 빼지 않게 하루를 덜 본다.
+ */
+const MIN_GAP_MS = (GAP_DAYS - 1) * DAY_MS;
+/** 시작 뒤 이만큼 지난 때는 몇 개월째인가 — 앱 progress.ts monthOf 와 같다. 달력 날짜로 세는 앱보다 빡빡하지 않게 하루를 올려 본다 */
+const monthAt = (ms: number): number => Math.max(1, Math.round(Math.ceil(ms / DAY_MS) / MONTH_DAYS));
 
 const num = (v: unknown, lo: number, hi: number, d: number): number => {
   const n = Number(v);
@@ -93,10 +115,10 @@ export function rewardNeed(months: number, cfg: RewardConfig = REWARD_DEFAULTS):
   return Math.max(1, Math.floor(Math.round(Number(months) || 0) * cfg.minCheckinRatio));
 }
 
-/** 3주 넘게 떨어진 체크인만 센다. times = 서버가 리포트를 쓴 시각(ISO)들 */
-export function spacedCount(times: readonly string[], startedAt: string): { n: number; lastAt: number | null } {
+/** 3주 넘게 떨어진 체크인만 센다. times = 서버가 리포트를 쓴 시각(ISO)들, until 뒤의 것은 세지 않는다 */
+export function spacedCount(times: readonly string[], startedAt: string, until = Infinity): { n: number; lastAt: number | null } {
   const t0 = Date.parse(startedAt);
-  const ts = times.map((t) => Date.parse(t)).filter((t) => Number.isFinite(t) && t >= t0).sort((a, b) => a - b);
+  const ts = times.map((t) => Date.parse(t)).filter((t) => Number.isFinite(t) && t >= t0 && t <= until).sort((a, b) => a - b);
   let n = 0;
   let last = -Infinity;
   for (const t of ts) {
@@ -106,6 +128,24 @@ export function spacedCount(times: readonly string[], startedAt: string): { n: n
     }
   }
   return { n, lastAt: n ? last : null };
+}
+
+/**
+ * 지금부터 빠짐없이 하면 필요한 횟수를 채울 수 있나 — 앱의 체크인 칸으로 센다(마지막 달 체크인을 하거나 끝 + 4주가 지나면 더 할 수 없다).
+ * 이미 채울 수 없게 된 사람에게 "끝까지 하시면 드려요"라고 말하지 않으려고 본다.
+ */
+export function rewardReach(p: { t0: number; months: number; need: number; have: number; lastAt: number | null }, now: number): boolean {
+  let n = p.have;
+  let last = p.lastAt == null ? null : Math.floor((p.lastAt - p.t0) / DAY_MS);
+  const today = Math.floor((now - p.t0) / DAY_MS);
+  while (n < p.need) {
+    if (last != null && monthAt(last * DAY_MS) >= p.months) return false;
+    const due = Math.max(1, Math.ceil((last == null ? SLOT_DAYS : last + GAP_DAYS) / SLOT_DAYS)) * SLOT_DAYS;
+    last = Math.max(today, due);
+    if (last > p.months * MONTH_DAYS + SLOT_DAYS) return false;
+    n += 1;
+  }
+  return true;
 }
 
 export type RewardWhy = 'ok' | 'off' | 'short' | 'running' | 'checkins' | 'left' | 'before';
@@ -119,35 +159,112 @@ export interface RewardCheck {
   /** 필요한 체크인 · 지금까지 한 체크인(3주 간격으로 센 것) */
   need: number;
   have: number;
+  /** 지금부터 빠짐없이 하면 횟수를 채울 수 있다 */
+  reach: boolean;
   /** 프로젝트가 끝나는 시각(ISO) */
   endsAt: string;
 }
 
 /**
  * 완주 판정.
- *  · 기간이 끝났다(시작일 + 개월 수)
- *  · 체크인을 필요한 만큼 했다(3주 간격으로 센다)
- *  · 마지막 체크인이 끝나기 두 달 안쪽이다(중간에 그만둔 프로젝트는 날짜만 지나도 완주가 아니다)
+ *  · 끝났다 — 기간(시작일 + 개월 수)이 지났거나, 마지막 달 체크인을 했다. 앱은 그 체크인을 하면 바로 '프로젝트 완료'로 바꾸고
+ *    '다음 몸 시작하기'를 보여 준다. 6개월 프로젝트는 그날이 기간 끝보다 보름 빨라서, 날짜만 보면 완료한 사람이 못 받고 넘어갔다(12/25)
+ *  · 체크인을 필요한 만큼 했다(3주 간격으로, 끝난 뒤 4주까지 센다)
+ *  · 마지막 체크인이 끝나기 두 달 안쪽이고, 그 전에 다른 프로젝트로 갈아타지 않았다(중간에 그만둔 프로젝트는 날짜만 지나도 완주가 아니다)
  * 목표 몸에 닿았는지는 묻지 않는다 — 보상은 '끝까지 한 것'에 준다(결과에 걸면 무리한 감량을 부추긴다).
  */
 export function rewardCheck(
-  p: { months: number; startedAt: string },
+  /** firstMonths: 처음 정한 개월 수 — 체크인에서 기간을 다시 계산한 프로젝트에만 있다 */
+  p: { months: number; startedAt: string; firstMonths?: number },
   reportTimes: readonly string[],
   cfg: RewardConfig,
   now = Date.now(),
+  /** 이 사람의 다른 프로젝트가 시작한 때(ISO)들 */
+  otherStarts: readonly string[] = [],
 ): RewardCheck {
   const months = Math.round(Number(p.months) || 0);
-  const t0 = Date.parse(p.startedAt);
-  const end = (Number.isFinite(t0) ? t0 : now) + months * MONTH_MS;
-  const days = rewardDays(months, cfg);
+  const started = Date.parse(p.startedAt);
+  const t0 = Number.isFinite(started) ? started : now;
+  const end = t0 + months * MONTH_MS;
+  // 다시 계산하면서 기간이 짧아져도(12개월 → 10개월) 처음 알려 준 보상보다 줄이지 않는다 — 줄인 것은 우리 계산이다
+  const days = rewardDays(Math.max(months, Math.round(Number(p.firstMonths) || 0)), cfg);
   const need = rewardNeed(months, cfg);
-  const { n: have, lastAt } = spacedCount(reportTimes, p.startedAt);
-  const base = { days, need, have, endsAt: new Date(end).toISOString() };
+  const { n: have, lastAt } = spacedCount(reportTimes, p.startedAt, end + (SLOT_DAYS + 1) * DAY_MS);
+  const lastDone = lastAt != null && monthAt(lastAt - t0) >= months;
+  const doneAt = lastDone ? Math.min(lastAt, end) : end;
+  const base = { days, need, have, reach: rewardReach({ t0, months, need, have, lastAt }, now), endsAt: new Date(end).toISOString() };
   if (!cfg.enabled) return { ok: false, why: 'off', ...base };
   if (!days) return { ok: false, why: 'short', ...base };
-  if (cfg.since && !(t0 >= Date.parse(cfg.since))) return { ok: false, why: 'before', ...base };
-  if (now < end) return { ok: false, why: 'running', ...base };
+  if (cfg.since && !(started >= Date.parse(cfg.since))) return { ok: false, why: 'before', ...base };
+  if (!lastDone && now < end) return { ok: false, why: 'running', ...base };
   if (have < need) return { ok: false, why: 'checkins', ...base };
-  if (lastAt == null || lastAt < end - 2 * MONTH_MS) return { ok: false, why: 'left', ...base };
+  const switched = otherStarts.some((s) => Date.parse(s) > t0 && Date.parse(s) < doneAt);
+  if (switched || lastAt == null || lastAt < end - 2 * MONTH_MS) return { ok: false, why: 'left', ...base };
   return { ok: true, why: 'ok', ...base };
+}
+
+/** 이용권을 받으면 어떻게 되나 */
+export interface RewardVoucher {
+  /** max = 맥스 기간을 준다 · queued = 맥스를 결제 중이라 따로 처리한다 · kept = 이미 기한 없는 맥스 */
+  mode: 'max' | 'queued' | 'kept';
+  /** 맥스로 쓰는 마지막 때(ISO) — mode 가 max 일 때만 */
+  until?: string;
+  /** 그 뒤에 돌아가는 요금제 */
+  after?: 'premium' | 'free';
+}
+
+/** 맥스 기간이 끝나는 날(until) 무엇으로 돌아가나. 스토어에서 맥스를 결제 중이면 돌아갈 것이 없다(undefined) */
+export function afterMax(sub: Subscription, until: string, now = Date.now()): RewardVoucher['after'] {
+  if (!isProSub(sub, now)) return 'free';
+  const renews = isStoreSub(sub) && sub.status !== 'canceled';
+  if (sub.plan === 'max') return renews ? undefined : 'free';
+  return !sub.expiresAt || renews || Date.parse(sub.expiresAt) > Date.parse(until) ? 'premium' : 'free';
+}
+
+/**
+ * 맥스 이용권 days 일을 지금 구독 위에 얹는다. sub 가 없으면 구독은 그대로다.
+ *  · 프리미엄을 스토어로 결제 중: 구독 · 요금 · 결제일은 그대로 두고 맥스 기간(maxUntil)만 적는다. 끝나면 저절로 프리미엄이다.
+ *    그 사이 구독이 끝나도 받은 날까지는 맥스다(storePure.ts leftMax)
+ *  · 맥스를 스토어로 결제 중: 더 얹을 것이 없다. 기간을 적어 두면 이미 돈을 낸 기간과 겹쳐 사라지므로 따로 처리한다(queued)
+ *  · 기간이 정해진 지급(코드 · 관리자): 맥스는 그만큼 뒤로 늘리고, 프리미엄은 맥스를 쓰는 동안 줄지 않게 남은 날을 뒤로 민다
+ *  · 구독이 없는 사람: 카드 없이 맥스를 쓰고, 끝나면 무료로 돌아간다. 자동 결제는 없다
+ * 이미 받은 맥스 기간이 남아 있으면 그 뒤에 이어 붙인다.
+ */
+export function rewardSub(
+  cur: Subscription, days: number, productId: string, now = Date.now(),
+): RewardVoucher & { sub?: Omit<Subscription, 'updatedAt'> } {
+  const { updatedAt: _u, ...keep } = cur;
+  const iso = (t: number): string => new Date(t).toISOString();
+  const ends = Date.parse(cur.expiresAt ?? '');
+  const got = Date.parse(cur.maxUntil ?? '');
+  const from = got > now ? got : now;
+  const long = days * DAY_MS;
+
+  if (!isProSub(cur, now)) {
+    const until = iso(from + long);
+    return {
+      mode: 'max', until, after: 'free',
+      sub: {
+        tier: 'pro', status: 'active', expiresAt: until, source: 'promo', productId, trialUsed: cur.trialUsed, plan: 'max',
+        ...(cur.waitlist ? { waitlist: cur.waitlist } : {}),
+        ...(cur.waitlistDays ? { waitlistDays: cur.waitlistDays } : {}),
+        ...(cur.waitlistFrom ? { waitlistFrom: cur.waitlistFrom } : {}),
+        // 스토어 구독이 있던 사람 — 늦게 결제됐거나 다시 구독한 것을 계속 알아채게 물은 때를 남긴다(subPure.ts storeCheckDue)
+        ...(cur.checkedAt ? { checkedAt: cur.checkedAt } : {}),
+      },
+    };
+  }
+
+  const store = isStoreSub(cur);
+  if (cur.plan === 'max') {
+    if (!cur.expiresAt) return { mode: 'kept' };
+    if (store && cur.status !== 'canceled') return { mode: 'queued' };
+    const until = iso(Math.max(ends, from) + long);
+    return { mode: 'max', until, after: 'free', sub: store ? { ...keep, maxUntil: until } : { ...keep, expiresAt: until } };
+  }
+
+  const until = iso(from + long);
+  const expiresAt = cur.expiresAt && !store ? iso(Math.max(ends + long, from + long)) : cur.expiresAt;
+  const next = { ...keep, expiresAt, maxUntil: until };
+  return { mode: 'max', until, after: afterMax({ ...next, updatedAt: '' }, until, now), sub: next };
 }

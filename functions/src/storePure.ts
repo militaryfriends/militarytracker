@@ -62,6 +62,20 @@ function pickEntitlement(s: RcSubscriber, now: number): RcEntitlement | null {
 const later = (a?: string, b?: string): string | undefined => (!a || !b ? a ?? b : ms(a) >= ms(b) ? a : b);
 
 /**
+ * 스토어 구독이 끝났는데 받아 둔 맥스 기간(maxUntil: 완주 보상 · 코드 · 관리자 지급)이 남았다 — 받은 것은 그날까지 카드 없는 맥스로 쓴다(12/25).
+ * 자동 결제는 없고, 끝나면 무료다. 다시 구독하면 아래 granted 가 이 날짜를 그대로 이어 준다.
+ */
+function leftMax(cur: Subscription, now: number, trialUsed: boolean): Omit<Subscription, 'updatedAt'> | null {
+  if (!cur.maxUntil || !(ms(cur.maxUntil) > now)) return null;
+  return {
+    tier: 'pro', status: 'active', expiresAt: cur.maxUntil, source: 'promo', productId: 'max_left', trialUsed, plan: 'max',
+    ...(cur.waitlist ? { waitlist: cur.waitlist } : {}),
+    ...(cur.waitlistDays ? { waitlistDays: cur.waitlistDays } : {}),
+    ...(cur.waitlistFrom ? { waitlistFrom: cur.waitlistFrom } : {}),
+  };
+}
+
+/**
  * 다음 sub. 고칠 것이 없으면 null.
  * 스토어 구독이 없거나 끝났으면 다른 경로(체험 · 코드 · 관리자 지급)의 sub 는 건드리지 않는다.
  */
@@ -72,7 +86,8 @@ export function nextStoreSub(cur: Subscription, s: RcSubscriber, now = Date.now(
   const ent = pickEntitlement(s, now);
   if (!ent?.product_identifier) {
     // 스토어 구독으로 알고 있었는데 이 계정에는 이제 없다 — 다른 계정으로 옮겼거나 지워졌다
-    return isStoreSub(cur) && cur.status !== 'expired' ? { ...keep, tier: 'free', status: 'expired' } : null;
+    if (!isStoreSub(cur)) return null;
+    return leftMax(cur, now, cur.trialUsed) ?? (cur.status !== 'expired' ? { ...keep, tier: 'free', status: 'expired' } : null);
   }
 
   const product = ent.product_identifier;
@@ -96,6 +111,8 @@ export function nextStoreSub(cur: Subscription, s: RcSubscriber, now = Date.now(
   const granted = live && !isStoreSub(cur) && cur.plan === 'max' && isProSub(cur, now) ? cur.expiresAt ?? undefined : undefined;
   const maxUntil = later(cur.maxUntil, granted);
   const free = rs.period_type === 'trial' || rs.price?.amount === 0;
+  const left = live ? null : leftMax(cur, now, cur.trialUsed || free);
+  if (left) return left;
 
   return {
     tier: live ? 'pro' : 'free',

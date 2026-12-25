@@ -352,6 +352,8 @@ export interface BodyProject {
   startedAt: string;
   name: string;
   months: number;
+  /** 처음 정한 개월 수 — 체크인에서 기간을 다시 계산한 프로젝트에만. 서버만 적고 읽는다(완주 보상, 12/25) */
+  firstMonths?: number;
   kind: Project['kind'];
   goal: AnalysisGoal;
   /** 시작 체성분 */
