@@ -11,7 +11,7 @@ import { Screen, TopBar, Body, SectionLabel, PrimaryBtn, useSafeBack } from '../
 import { showAlert } from '../src/utils/alert';
 import { useAuthStore } from '../src/stores/authStore';
 import { useEntitlement } from '../src/hooks/useEntitlement';
-import { INVITE_CODE_IN_APP, PRODUCTS, YEARLY_PRODUCTS, TRIAL_DAYS, priceRiseOf, NO_CARD_TRIAL, PRO_NAME, LEGAL, COACH_PER_DAY, isMaxProduct, isYearlyProduct, premiumTrialOf, type SubProduct } from '../src/config/entitlements';
+import { INVITE_CODE_IN_APP, PRODUCTS, YEARLY_PRODUCTS, TRIAL_DAYS, priceRiseOf, NO_CARD_TRIAL, PRO_NAME, LEGAL, COACH_PER_DAY, isMaxProduct, isYearlyProduct, premiumTrialOf, switchKind, type SubProduct } from '../src/config/entitlements';
 import { COFFEE_KRW, yearlyMath } from '../src/utils/pricing';
 import {
   purchase, restore, startTrial, redeemPromo, canPurchase, getOfferings, manageSubscriptionUrl, openManageSubscription,
@@ -20,7 +20,7 @@ import {
 } from '../src/services/billingService';
 import { refreshIdToken, resendVerification } from '../src/services/authService';
 import { auth } from '../src/services/firebase';
-import { SUB_STATUS_LABEL, fromOtherStore, isProSub, subPhase } from '../src/utils/subscription';
+import { SUB_STATUS_LABEL, fromOtherStore, isProSub, isStoreSub, subPhase } from '../src/utils/subscription';
 import { OFFER_LABEL, byInviteCode, codeNeedsCard, listedProductId, waitlistOffer } from '../src/utils/waitlistOffer';
 import { useFreeOffer } from '../src/services/offerUsed';
 import type { Subscription } from '../src/types';
@@ -69,8 +69,8 @@ const ROWS = (): [string, [boolean | string, boolean | string, boolean | string]
 function PlanTable({ products, picked, current, onPick, selectable, recommend }: {
   products: SubProduct[];
   picked: string;
-  /** 지금 쓰는 요금제 — '지금' 표시 */
-  current: Col;
+  /** 지금 쓰는 요금제 — '지금' 표시. 쓰는 주기와 다른 쪽을 보고 있으면 없다 */
+  current: Col | null;
   onPick: (id: string) => void;
   /** 결제할 수 있을 때만 칸을 고를 수 있다 */
   selectable: boolean;
@@ -218,8 +218,13 @@ export default function SubscribeScreen() {
   const list = listOf(yearly);
   const monthlyList = listOf(false);
   const productOf = (lst: SubProduct[], tr: 'premium' | 'max') => lst.find((p) => isMaxProduct(p.id) === (tr === 'max')) ?? lst[0];
-  // 올리는 사람이 살 것은 맥스 하나다 — 프리미엄을 막 산 화면 뒤에 '맥스로 올리기 · 연 ₩79,000'(프리미엄 가격)이 남았다(12/25)
-  const tierOn = upgrade ? 'max' : tier;
+  // 이용 중인 사람에게 할 말은 남은 날보다 날짜로 — 그날 결제되는지, 끝나는지(utils/subscription.ts subPhase)
+  const phase = subPhase(sub);
+  // 프리미엄 월간 ↔ 연간(12/25 대표) — 쓰는 주기와 다른 쪽을 열었을 때만 프리미엄 칸도 고를 수 있다. 결제가 이어지거나 취소해 둔 스토어 구독만
+  const otherPeriod = upgrade && yearlyOpen && isStoreSub(sub) && (phase === 'renews' || sub.status === 'canceled')
+    && yearly !== isYearlyProduct(sub.productId);
+  // 그 밖에 올리는 사람이 살 것은 맥스 하나다 — 프리미엄을 막 산 화면 뒤에 '맥스로 올리기 · 연 ₩79,000'(프리미엄 가격)이 남았다(12/25)
+  const tierOn = upgrade && !(otherPeriod && tier === 'premium') ? 'max' : tier;
   const picked = productOf(list, tierOn).id;
   const setPicked = (id: string) => setTier(isMaxProduct(id) ? 'max' : 'premium');
   // 무료 기간 중인 사람에게도 끝난 뒤 낼 가격을 스토어 값으로 보여 준다(12/25) — 맥스라 살 것이 없어도 상품을 받는다
@@ -243,12 +248,16 @@ export default function SubscribeScreen() {
   const codeOpen = (Platform.OS === 'web' || INVITE_CODE_IN_APP) && !(codeCard && sub.waitlist === 'claimed');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState<Busy>(null);
+  /** 방금 월간 ↔ 연간을 바꾸기로 한 상품 — 애플은 다음 결제일까지 옛 상품으로 알려 와, 적어 두지 않으면 바꾼 뒤에도 같은 버튼이 또 눌린다 */
+  const [asked, setAsked] = useState<string | null>(null);
 
   // 카드 없는 서버 체험은 스토어 결제가 없을 때(웹 · 키 전)만 — 앱 결제가 열리면 스토어 무료 체험이 대신한다.
   // 2026-11-28 부터는 그것도 닫았다(NO_CARD_TRIAL) — 무료 기간도 결제 수단을 등록해야 시작한다
   const trialAvailable = NO_CARD_TRIAL && TRIAL_DAYS > 0 && !sub.trialUsed && !pro && !storeReady;
   const pickedProduct = productOf(list, tierOn);
   const pickedName = isMaxProduct(pickedProduct.id) ? '맥스' : '프리미엄';
+  /** 월간 ↔ 연간만 바꾸는 중 — 맥스로 올리는 것과 말 · 때가 다르다(entitlements.ts switchKind) */
+  const period = otherPeriod && switchKind(sub.productId, picked) === 'period';
   // 연간 환산 — 원화일 때만(다른 통화면 숫자를 나눠 보이지 않는다)
   const ym = pickedProduct.yearly && pickedProduct.currency === 'KRW' && pickedProduct.amount
     ? yearlyMath(pickedProduct.amount, productOf(monthlyList, tierOn).amount ?? 0) : null;
@@ -291,8 +300,6 @@ export default function SubscribeScreen() {
     };
   // 출시가 → 정한 날부터 오르는 가격을 미리 말한다(12/25 대표). 날짜가 없으면 아무 말도 하지 않는다. 월간 프리미엄을 고른 때만
   const rise = choosing ? priceRiseOf(pickedProduct, localDate()) : null;
-  // 이용 중인 사람에게 할 말은 남은 날보다 날짜로 — 그날 결제되는지, 끝나는지(utils/subscription.ts subPhase)
-  const phase = subPhase(sub);
   const endDate = sub.expiresAt ? fmtDate(sub.expiresAt, {
     month: 'long', day: 'numeric', ...(new Date(sub.expiresAt).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' as const } : {}),
   }) : '';
@@ -302,6 +309,12 @@ export default function SubscribeScreen() {
     : phase === 'renews' ? t('다음 결제일은 {date}입니다.', { date: endDate })
     : phase === 'gift' ? t('{date}까지 쓸 수 있습니다. 자동 결제는 없습니다.', { date: endDate })
     : t('{date}까지 쓸 수 있습니다.', { date: endDate });
+  // 맥스를 결제하는 사람이 프리미엄으로 내리는 길 — 아이폰은 App Store 구독 화면이 다 하고, 구글은 해지한 뒤 여기서 시작한다(12/25)
+  const downHint = phase === 'renews' && isMaxProduct(sub.productId) && !elsewhere
+    ? t(sub.source === 'ios'
+      ? '프리미엄으로 바꾸실 때도 여기서 하시면 돼요. {date}까지는 맥스 그대로예요.'
+      : '프리미엄으로 바꾸시려면 여기서 해지해 주세요. {date}까지는 맥스 그대로고, 그 뒤 이 화면에서 프리미엄을 시작하시면 돼요.', { date: endDate })
+    : null;
   // 무료 기간이 끝나면 이어질 상품 — 스토어에서 가격을 받았을 때만(못 받으면 목록이 기본값 그대로다)
   const nextProduct = inTrial && products[0] !== PRODUCTS[0]
     ? products.find((p) => p.id === listedProductId(sub.productId) && !p.unavailable) : undefined;
@@ -379,6 +392,18 @@ export default function SubscribeScreen() {
     } finally {
       setBusy(null);
     }
+  }
+
+  /** 무료 기간 중에 맥스로 올리면 남은 무료가 없어지고 되돌릴 수 없다(대기자는 석 달까지) — 결제창 앞에서 한 번 묻는다(12/25) */
+  function keepFreeFirst(go: () => void) {
+    if (busy) return;
+    if (!upgrade || period || !inTrial || !left) { go(); return; }
+    showAlert(
+      t('남은 무료 {n}일이 끝나요', { n: left }),
+      t('맥스에는 무료 기간이 없어서 바로 결제가 시작돼요.\n프리미엄으로 쓰시면 {date}까지 무료예요.', { date: endDate }),
+      // 끝에 둔 버튼이 채워져 '권하는 답'으로 읽힌다(alertLayout.ts mainIndex) — 맥스를 권하지 않는다(12/25 대표)
+      [{ text: '맥스로 올리기', onPress: go }, { text: '프리미엄으로 계속' }],
+    );
   }
 
   /** 무료 시작(대기자 · 초대 코드) — 두 스토어 모두 앱 안에서 결제창이 뜬다. target: 방금 확인된 자격 */
@@ -473,6 +498,7 @@ export default function SubscribeScreen() {
                 <Text style={s.manageTxt}>{sub.status === 'canceled' ? '구독 관리' : '구독 관리 · 해지'}</Text>
               </PressableScale>
             ) : null}
+            {downHint ? <Text style={s.cancelSub}>{downHint}</Text> : null}
           </View>
         ) : null}
         {/* 무료 자격(대기자 · 초대 코드) — 결제 수단을 등록해야 무료 기간이 시작된다(2026-11-28 대표 결정 · 문구) */}
@@ -528,7 +554,7 @@ export default function SubscribeScreen() {
         {yearlyOpen && choosing ? (
           <View style={s.periodRow} accessibilityRole="radiogroup">
             {([true, false] as const).map((y) => (
-              <PressableScale key={String(y)} haptic="select" style={[s.periodBtn, yearly === y && s.periodOn]} onPress={() => setYearlyPick(y)}
+              <PressableScale key={String(y)} haptic="select" style={[s.periodBtn, yearly === y && s.periodOn]} onPress={() => { setYearlyPick(y); if (upgrade && f !== 'photo_meal') setTier('premium'); }}
                 accessibilityRole="radio" accessibilityState={{ selected: yearly === y }}>
                 <Text style={[s.periodTxt, yearly === y && s.periodTxtOn]}>{y ? '연간' : '월간'}</Text>
                 {y && bestSave > 0 ? <Text style={[s.periodSave, yearly === y && s.periodTxtOn]}>{t('최대 {n}% 절약', { n: bestSave })}</Text> : null}
@@ -536,7 +562,7 @@ export default function SubscribeScreen() {
             ))}
           </View>
         ) : null}
-        <PlanTable products={shownList} picked={lit} current={isAdmin ? 'max' : plan}
+        <PlanTable products={shownList} picked={lit} current={isAdmin ? 'max' : otherPeriod ? null : plan}
           onPick={setPicked} selectable={storeReady && choosing} recommend={choosing && !pro && f !== 'photo_meal'} />
         {ym && choosing ? (
           <View style={s.yearBox}>
@@ -576,29 +602,36 @@ export default function SubscribeScreen() {
           <>
             {/* 체험 중에 올리면 무료가 거기서 끝난다 — 바로 위에 '무료 체험 12일 남음'이 있어 맥스도 남은 날만큼 무료로 읽혔다(12/25).
                 구글 developer.android.com/google/play/billing/subscriptions 'ending access to the free trial' */}
-            {upgrade && inTrial ? (
+            {period ? (
+              sub.status === 'canceled' ? <Text style={s.trialEnds}>{t('바꾸시면 취소가 풀리고, {date}부터 결제돼요.', { date: endDate })}</Text> : null
+            ) : upgrade && inTrial ? (
               <Text style={s.trialEnds}>맥스에는 무료 체험이 없어요. 올리면 남은 무료 기간은 끝나고 결제가 시작돼요.</Text>
             ) : upgrade && sub.status === 'canceled' ? (
               // 위 상자가 "더 결제되지 않아요"라고 한 사람 — 올리면 그 말이 더는 맞지 않는다(12/25 검수)
               <Text style={s.trialEnds}>올리면 취소가 풀리고 맥스 결제가 시작돼요.</Text>
             ) : null}
             <PrimaryBtn
-              label={upgrade
+              label={period
+                ? t(pickedProduct.yearly ? '연간으로 바꾸기 · 연 {price}' : '월간으로 바꾸기 · 월 {price}', { price: pickedProduct.price })
+                : upgrade
                 // 월 · 연만 낱말로 끼우면 사전이 월요일(Mon · 一)로 옮긴다 — 문장째로 둔다(12/25 검수)
                 ? t(pickedProduct.yearly ? '맥스로 올리기 · 연 {price}' : '맥스로 올리기 · 월 {price}', { price: pickedProduct.price })
                 : storeTrial ? t('{name} {storeTrial} 무료로 시작하기', { name: pickedName, storeTrial })
                 : t(pickedProduct.yearly ? '{name} 연 {price}으로 시작하기' : '{name} 월 {price}으로 시작하기', { name: pickedName, price: pickedProduct.price })}
               loading={busy === 'buy'}
-              disabled={!!busy || !canPurchase() || !!pickedProduct.unavailable || (upgrade && !isMaxProduct(pickedProduct.id))}
-              onPress={() => run('buy',
-                () => purchase(picked, upgrade ? { upgradeFrom: sub.source === 'android' || sub.source === 'ios' ? sub.productId : null } : undefined),
-                (next) => (upgrade ? '맥스로 바뀌었습니다.' : storeTrial && next.status === 'trial' ? t('{storeTrial} 무료 체험이 시작됐어요. 오늘 결제된 돈은 없어요. 쓰다가 불편하시면 설정 › 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { storeTrial }) : '구독이 시작되었습니다.'))}
+              disabled={!!busy || asked === picked || !canPurchase() || !!pickedProduct.unavailable || (upgrade && !period && !isMaxProduct(pickedProduct.id))}
+              onPress={() => keepFreeFirst(() => run('buy',
+                () => purchase(picked, upgrade ? { upgradeFrom: isStoreSub(sub) ? sub.productId : null } : undefined).then((r) => { if (r && period) setAsked(picked); return r; }),
+                (next) => (period ? t(pickedProduct.yearly ? '{date}부터 연간으로 바뀌어요. 그때까지는 지금 구독 그대로예요.' : '{date}부터 월간으로 바뀌어요. 그때까지는 지금 구독 그대로예요.', { date: endDate })
+                  : upgrade ? '맥스로 바뀌었습니다.' : storeTrial && next.status === 'trial' ? t('{storeTrial} 무료 체험이 시작됐어요. 오늘 결제된 돈은 없어요. 쓰다가 불편하시면 설정 › 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { storeTrial }) : '구독이 시작되었습니다.')))}
               style={{ marginTop: 14 }}
             />
             {/* 카드를 꺼내기 전에 걱정부터 덜어 준다 — 오늘은 0원, 불편하면 바로 취소(12/25 대표). 스토어가 무료라고 한 사람에게만 */}
             {storeTrial ? <Text style={s.ease}>오늘은 0원이에요. 쓰다가 불편하시면 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.</Text> : null}
             <Text style={s.trialNote}>
-              {upgrade
+              {period
+                ? t(pickedProduct.yearly ? '지금 구독은 {date}까지 그대로 쓰시고, 그날부터 1년마다 {price} 자동 결제' : '지금 구독은 {date}까지 그대로 쓰시고, 그날부터 매월 {price} 자동 결제', { date: endDate, price: pickedProduct.price })
+                : upgrade
                 ? (pickedProduct.yearly
                   ? t('지금 구독이 바로 맥스로 바뀌고, 1년마다 {price} 자동 결제 · 남은 기간 요금은 스토어가 계산합니다', { price: pickedProduct.price })
                   : t('지금 구독이 바로 맥스로 바뀌고, 매월 {price} 자동 결제 · 남은 기간 요금은 스토어가 계산합니다', { price: pickedProduct.price }))

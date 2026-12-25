@@ -42,7 +42,7 @@ test('출시가 안내는 월간 프리미엄을 고른 때만, 표 바로 아�
   assert.equal(src.split('priceRiseOf(').length - 1, 1);
   const body = screen.slice(screen.indexOf('<TopBar title={PRO_NAME}'));
   const i = body.indexOf('{rise ? (');
-  assert.ok(i > body.indexOf('<PlanTable products') && i < body.indexOf('<PrimaryBtn\n              label={upgrade'));
+  assert.ok(i > body.indexOf('<PlanTable products') && i < body.indexOf('<PrimaryBtn\n              label={period'));
   assert.doesNotMatch(src, /line-through/);
 });
 

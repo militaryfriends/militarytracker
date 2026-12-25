@@ -169,14 +169,29 @@ export function monthlyTrialOf(list: readonly SubProduct[]): string | null | und
 }
 export const isYearlyProduct = (id?: string | null): boolean => !!id && YEARLY_PRODUCTS.some((p) => p.id === id.split(':')[0]);
 /**
- * 구글에서 요금제를 올릴 때 돈을 계산하는 방식.
- *  · 보통은 결제일을 그대로 두고 남은 기간의 차액만 낸다
+ * 요금제 갈아타기(12/25 대표 — "9900쓰다가 갑자기 연간으로 끊거나, 연간 쓰다가 갑자기 맥스로가거나"). 규칙은 둘이고, 낸 돈은 어느 쪽이든 버려지지 않는다.
+ *  · up 맥스로 올리기: 바로 바뀐다. 남은 값은 애플이 돌려주고, 구글은 새 요금에서 빼거나 날짜로 잇는다(playChangeMode)
+ *  · period 월간 ↔ 연간 · down 맥스에서 내리기: 낸 기간을 다 쓰고 다음 결제일부터
+ * 애플은 구독 그룹의 단계로 이렇게 한다 — 맥스 상품은 모두 1단계, 프리미엄 상품(대기자용 둘까지)은 모두 2단계여야 한다.
+ * 같은 단계에 두면 연간을 쓰다 맥스 월간을 산 사람이 1년이 끝난 뒤에야 맥스가 된다(https://developer.apple.com/app-store/subscriptions/).
+ * down 은 앱에서 팔지 않는다: 아이폰은 App Store 구독 화면에서, 안드로이드는 해지하고 끝난 뒤 시작한다(구독 화면이 그렇게 안내한다).
+ */
+export type SwitchKind = 'same' | 'up' | 'period' | 'down';
+export function switchKind(from: string | null | undefined, to: string): SwitchKind {
+  if (isMaxProduct(from) !== isMaxProduct(to)) return isMaxProduct(to) ? 'up' : 'down';
+  return isYearlyProduct(from) === isYearlyProduct(to) ? 'same' : 'period';
+}
+/**
+ * 구글에서 요금제를 바꿀 때 돈을 계산하는 방식.
+ *  · 주기만 바꾸면 결제일은 그대로고 그날부터 새 값을 낸다. 차액 방식은 한 달 값이 비싸질 때만 되는데, 월간 → 연간은 싸진다
+ *  · 올릴 때는 결제일을 그대로 두고 남은 기간의 차액만 낸다
  *  · 1년 구독 → 월 구독은 새 가격(한 달 치)만 내고 남은 값은 날짜로 이어진다. 결제일을 그대로 두면 1년치에 가까운
  *    차액이 한 번에 나가 버튼에 적힌 월 가격과 달라진다
  * https://developer.android.com/google/play/billing/subscriptions
  */
-export const playChangeMode = (from: string, to: string): 'CHARGE_PRORATED_PRICE' | 'CHARGE_FULL_PRICE' =>
-  (isYearlyProduct(from) && !isYearlyProduct(to) ? 'CHARGE_FULL_PRICE' : 'CHARGE_PRORATED_PRICE');
+export const playChangeMode = (from: string, to: string): 'CHARGE_PRORATED_PRICE' | 'CHARGE_FULL_PRICE' | 'WITHOUT_PRORATION' =>
+  (switchKind(from, to) !== 'up' ? 'WITHOUT_PRORATION'
+    : isYearlyProduct(from) && !isYearlyProduct(to) ? 'CHARGE_FULL_PRICE' : 'CHARGE_PRORATED_PRICE');
 
 /**
  * 앱 안 초대 코드 칸(12/16 지인 배포) — 지인에게 카톡으로 보낸 코드(서버 promoCodes, 맥스 3개월)를 앱에서 넣는다.
