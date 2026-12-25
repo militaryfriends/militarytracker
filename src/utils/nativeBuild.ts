@@ -51,3 +51,20 @@ export function hasNativeCamera(): boolean {
   return camera;
 }
 
+let observe: boolean | null = null;
+/**
+ * 이 빌드에 오류 기록 부품(expo-observe)이 들어 있는가 — 12/25 뒤에 만든 빌드부터. 카메라와 같은 방식이다(번호를 올리지 않는다).
+ * 부품은 둘이 한 벌이다. 하나라도 없는 빌드에서 부르면 앱이 죽는다.
+ */
+export function hasNativeObserve(): boolean {
+  if (observe !== null) return observe;
+  observe = false;
+  if (Platform.OS === 'web') return observe;
+  try {
+    observe = !!requireOptionalNativeModule('ExpoObserve') && !!requireOptionalNativeModule('ExpoAppMetrics');
+  } catch {
+    observe = false;
+  }
+  return observe;
+}
+

@@ -24,6 +24,7 @@
     "expo-linking": "~58.0.16",
     "expo-local-authentication": "~58.0.3",
     "expo-notifications": "~58.1.8",
+    "expo-observe": "~58.1.2",
     "expo-router": "~58.0.30",
     "expo-secure-store": "~58.0.3",
     "expo-splash-screen": "~58.0.13",
@@ -81,6 +82,11 @@
     "secrets:push": "node scripts/bw-sync.mjs push",
     "secrets:pull": "node scripts/bw-sync.mjs pull",
     "i18n:check": "node scripts/i18n-check.mjs"
+  },
+  "expo": {
+    "install": {
+      "exclude": ["expo-observe"]
+    }
   },
   "private": true
 }

@@ -1,3 +1,4 @@
+import { reportProblem } from '../src/services/observe'; // 맨 첫 줄 — 불러오는 순간 시작해서, 아래 파일들을 불러오다 난 오류까지 잡는다
 import { useEffect, useState } from 'react';
 import { AppState, Platform, StyleSheet, View } from 'react-native';
 import { Text } from '../src/components/Text';
@@ -37,6 +38,7 @@ import { mailSupport } from '../src/utils/contact';
  */
 export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Promise<void> | void }) {
   useEffect(() => { hideSplash(); }, []);
+  useEffect(() => { reportProblem(error, 'screen'); }, [error]);
   return (
     <View style={eb.root}>
       <Text style={eb.title}>화면을 여는 중 문제가 생겼습니다</Text>
