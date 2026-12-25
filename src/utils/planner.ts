@@ -1,6 +1,6 @@
 import { exById, exFilter, type Place } from '../data/exercises';
 import { canDo, kitOf } from '../data/equipment';
-import { mediaIdOf } from '../data/mediaAlias';
+import { mediaIdOf, videoIdsOf } from '../data/mediaAlias';
 import { DANGER, LUMBAR, WEEKLY_ONCE, allSlotIds, splitLabel, splitTemplates, type DayTemplate, type Slot } from '../data/planTemplates';
 import mediaSnapshot from '../data/mediaManifest.json';
 import { routineById } from '../data/routines';
@@ -37,7 +37,7 @@ export function planFromRoutine(routineId: string): Plan | null {
 // 무작위 생성은 쓰지 않는다: 레벨이 높을수록 변형 · 고난도 종목(길로틴 · 아처 · 플라이오)만 뽑히던 문제(10/31 피드백 3절).
 // 템플릿(src/data/planTemplates.ts)의 슬롯을 채운다. seed 를 주면 슬롯 안의 대체 종목으로 바꾼다('자동 재구성').
 
-const VIDEO_IDS: Set<string> = new Set(Object.keys((mediaSnapshot as { items?: Record<string, unknown> }).items ?? {}));
+const VIDEO_IDS = videoIdsOf((mediaSnapshot as { items?: Record<string, { video?: string }> }).items ?? {});
 /** 영상을 빌려 쓰는 종목(무릎 푸시업 → 푸시업)도 영상 있는 종목으로 본다 */
 const HAS_VIDEO = { has: (id: string): boolean => VIDEO_IDS.has(mediaIdOf(id)) };
 

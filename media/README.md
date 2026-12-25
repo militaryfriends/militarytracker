@@ -32,6 +32,15 @@ npm run media:upload -- back         # 인코딩 · 업로드 · 매니페스트
 - 같은 종목을 다시 올리면 교체된다. 내용이 바뀌면 URL 이 바뀌어 기기 캐시도 새 파일을 받는다.
 - 필요: `ffmpeg`, Node 22+, `media/r2.env` (R2 키).
 
+### 영상이 없는 종목은 사진만 먼저 (2026-12-26)
+
+```bash
+node scripts/upload-stills.mjs <폴더>        # <종목 id>.jpg(512x512) 가 어디로 가는지 표만
+node scripts/upload-stills.mjs <폴더> --go   # 올리기 — 그 즉시 모든 버전의 사용자에게 보인다
+```
+
+앱은 사진 위에 "영상 준비 중입니다"를 적는다(상세 · 운동 화면). 나중에 영상을 올리면 저절로 영상으로 바뀐다.
+
 ## R2 버킷 `militarytracker` (Cloudflare 계정 militaryfriends.official)
 
 앱은 R2 에서 영상을 읽는다(2026-10-13 전환, 가슴 30개 이전). R2 는 내려받기(이그레스) 요금이 없다.

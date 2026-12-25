@@ -3262,5 +3262,8 @@
  "운동할 때마다 이 시간에 맞춰 휴식 · 세트 · 종목을 줄여요. 운동 조절에서 바꿀 수 있어요.": "Each workout trims rests, sets and exercises to fit this time. You can change it in Adjust workout.",
  "{j}에 부담이 큰 종목 {a}개는 바꾸고 {b}개는 뺐어요": "Exercises heavy on your {j}: {a} swapped, {b} dropped",
  "{j}에 부담이 큰 종목 {n}개는 다른 종목으로 바꿨어요": "Exercises heavy on your {j}: {n} swapped for others",
- "{j}에 부담이 큰 종목 {n}개는 뺐어요": "Exercises heavy on your {j}: {n} dropped"
+ "{j}에 부담이 큰 종목 {n}개는 뺐어요": "Exercises heavy on your {j}: {n} dropped",
+ "영상 준비 중입니다": "Video coming soon",
+ "사진 보기": "View photo",
+ "사진 다시 펼치기": "Expand photo again"
 }

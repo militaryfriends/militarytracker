@@ -24,7 +24,8 @@ import { bestSet, fmtClock, fmtSetDetail, lastSetsOf, personalBest, prIdsIn, set
 import { isSuggestOff, longGap, offerToday, repFloor, repTarget, stepFor, suggestNext } from '../utils/progression';
 import { exerciseHistory, HISTORY_MIN } from '../utils/exHistory';
 import type { SetDetail } from '../types';
-import ExerciseMedia from './ExerciseMedia';
+import ExerciseMedia, { VideoPendingNote } from './ExerciseMedia';
+import { useVideoPending } from '../stores/mediaStore';
 import ExHistoryPanel from './ExHistoryPanel';
 import { TodaySheet } from './TodaySheet';
 import { todayWords } from '../utils/tunePlan';
@@ -588,6 +589,8 @@ const SessionBody = memo(function SessionBody() {
   // 맨몸 종목에 무게 칸을 연 것 · 운동 조절 시트 — 이른 반환보다 앞에 둔다(훅 순서)
   const [plusW, setPlusW] = useState<Record<string, boolean>>({});
   const [tune, setTune] = useState(false);
+  // 사진만 있는 종목(12/26) — 이름 위에 "영상 준비 중입니다", 접었을 때 단추는 '사진 보기'
+  const pending = useVideoPending(session?.data[session.exIdx]?.id ?? '');
 
   if (!session) return null;
 
@@ -1015,11 +1018,12 @@ const SessionBody = memo(function SessionBody() {
           시트를 올리면 같은 영상이 왼쪽 작은 칸으로 줄고, 옆에 종목 이름 한 줄이 나온다 */}
       <Animated.View style={[s.mediaArea, boxAnim]} {...sheetPan.panHandlers}>
         <Animated.View style={[s.mediaVid, { left: (winW - mediaSize) / 2, width: mediaSize, height: mediaSize }, vidAnim]}>
-          <ExerciseMedia key={cur.id} exId={cur.id} autoPlay rounded={20} dim={0.15} style={{ width: mediaSize, height: mediaSize }} />
+          <ExerciseMedia key={cur.id} exId={cur.id} autoPlay ownNote rounded={20} dim={0.15} style={{ width: mediaSize, height: mediaSize }} />
           {/* 종목 이름 · 처방은 영상 아래쪽에 겹쳐 — 세트 칸에 자리를 더 준다 */}
           {!kb ? (
             <Animated.View style={[s.mediaMeta, metaAnim]} pointerEvents={up ? 'none' : 'box-none'}>
               <View style={{ flex: 1 }} pointerEvents="none">
+                {pending ? <VideoPendingNote style={s.exPending} /> : null}
                 <Text style={s.exName} numberOfLines={2}>{e?.n ?? ''}</Text>
                 {/* 글자를 크게 쓰는 폰(1.3배)은 두 줄로는 '세트마다 2회 여유'가 … 로 잘렸다(12/24 에뮬레이터) → 세 줄까지 */}
                 <Text style={s.exPart} numberOfLines={3}>{!e || !shown ? '' : timed
@@ -1046,8 +1050,8 @@ const SessionBody = memo(function SessionBody() {
             <Text style={s.compactName} numberOfLines={2}>{e?.n ?? ''}</Text>
             <Text style={s.compactSub} numberOfLines={1}>{e && shown ? `${PART_LABEL[e.part]} · ${rxText(shown)}` : ''}</Text>
           </View>
-          <PressableScale onPress={() => settle(0)} hitSlop={10} accessibilityLabel={tx('영상 다시 펼치기')} style={s.compactBtn}>
-            <Text style={s.compactBtnTxt}>영상 보기</Text>
+          <PressableScale onPress={() => settle(0)} hitSlop={10} accessibilityLabel={pending ? tx('사진 다시 펼치기') : tx('영상 다시 펼치기')} style={s.compactBtn}>
+            <Text style={s.compactBtnTxt}>{pending ? '사진 보기' : '영상 보기'}</Text>
           </PressableScale>
         </Animated.View>
       </Animated.View>
@@ -1496,6 +1500,7 @@ const s = themed(() => StyleSheet.create({
   },
   exName: { fontSize: 19, fontWeight: '800', color: colors.onMedia, letterSpacing: -0.3 },
   exPart: { fontSize: 12, color: colors.onMediaSub, marginTop: 3 },
+  exPending: { fontSize: 12, marginBottom: 3 },
   // 테두리는 약하게(12/25) — 영상 위에서 세트 버튼만큼 세 보였다. 글자는 그대로
   swapBtn: { borderWidth: 1, borderColor: colors.mediaBadgeLine, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 7 },
   swapTop: { position: 'absolute', top: 10, right: 10 },

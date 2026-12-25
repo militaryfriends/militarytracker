@@ -11,7 +11,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import bundled from '../data/mediaManifest.json';
-import { MANIFEST_URL, MediaEntry, mediaIdOf } from '../data/media';
+import { MANIFEST_URL, MediaEntry, mediaIdOf, posterSource } from '../data/media';
 
 export interface MediaManifest {
   /** ISO 시각 — 비교용 */
@@ -84,6 +84,12 @@ export const useMediaStore = create<MediaState>()(
 // ─── 훅 ────────────────────────────────────────────────────────────────────
 export const useMediaEntry = (id: string): MediaEntry | undefined =>
   useMediaStore((s) => s.manifest.items[mediaIdOf(id)]);
+
+/** 사진은 있는데 영상이 아직 없는 종목 — 영상이 나올 자리에 "영상 준비 중입니다"를 띄운다(12/26 대표). 둘 다 없으면 아니다 */
+export const useVideoPending = (id: string): boolean => {
+  const entry = useMediaEntry(id);
+  return !entry?.video && !!posterSource(mediaIdOf(id), entry);
+};
 
 export const useMediaItems = (): Record<string, MediaEntry> =>
   useMediaStore((s) => s.manifest.items);
