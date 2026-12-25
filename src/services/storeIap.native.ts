@@ -96,8 +96,8 @@ function trialOf(p: { introPrice?: { price: number; periodUnit: string; periodNu
 }
 
 /**
- * oldProductId — 지금 스토어 구독(프리미엄)에서 맥스로 올릴 때(12/15). iOS 는 같은 구독 그룹이면 애플이 알아서 바꿔 준다.
- * Android 는 바꿀 옛 상품을 알려 줘야 한다 — 없으면 구독이 두 개가 된다(바로 맥스, 돈 계산은 playChangeMode).
+ * oldProductId — 지금 스토어 구독에서 맥스로 올리거나(12/15) 월간 ↔ 연간을 바꿀 때(12/25). iOS 는 같은 구독 그룹이면 애플이 알아서 바꿔 준다.
+ * Android 는 바꿀 옛 상품을 알려 줘야 한다 — 없으면 구독이 두 개가 된다(언제 바뀌는지 · 돈 계산은 playChangeMode).
  */
 export async function buyPackage(uid: string, pkg: StorePackage, oldProductId?: string | null): Promise<'done' | 'cancelled'> {
   const p = await ensure(uid);

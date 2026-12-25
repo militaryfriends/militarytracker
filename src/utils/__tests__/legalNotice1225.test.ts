@@ -80,3 +80,14 @@ test('방침 1.6: 건강 앱 연동으로 워치 운동 기록을 읽는다고 �
   assert.match(src, /운동 기록\(종류 · 시작 · 끝 시각 · 거리 · 칼로리\)<\/strong>도 기기에서 읽어 화면에 보여 줄 뿐 회사 서버에 저장하지 않습니다/);
   assert.match(src, /<td>워치 운동 기록\(건강 앱 연동\)<\/td><td>읽지 않음<\/td>/);
 });
+
+test('방침 1.6: 카카오톡 채널 문의 — 무엇을 · 누구에게 맡기고 · 얼마나 · 무엇이 바뀌는지 네 자리에 모두 적는다', () => {
+  const src = readFileSync('public/privacy.html', 'utf8');
+  const part = (n: number) => src.split(`<h2>${n}. `)[1].split('<h2>')[0];
+  assert.match(part(1), /<tr><td>카카오톡 문의\(선택\)<\/td><td>[^<]*대화 내용[^<]*<\/td><td>[^<]*2027년 1월 1일부터/);
+  assert.match(part(3), /카카오톡 채널로 주신 문의는 국내 사업자인 \(주\)카카오에 맡겨/);
+  assert.match(part(4), /카카오톡 채널 문의 기록은 답변을 마친 날부터 3년/);
+  assert.match(part(9), /<tr><td>카카오톡 문의<\/td><td>없음<\/td>/);
+  // 국내 업체라 국외 이전 표에는 넣지 않는다
+  assert.doesNotMatch(part(3).split('</table>')[0], /카카오/);
+});

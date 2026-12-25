@@ -78,6 +78,7 @@ test('대기자 · 초대 코드의 무료는 어디서나 프리미엄이라고
   const terms = read('public/terms.html');
   assert.match(terms, /사전 신청과 초대 코드 혜택은 프리미엄 월 구독을 무료 기간 동안 먼저 이용하는 것이며/);
   assert.doesNotMatch(terms, /무료 기간에 맥스 기능/);
+  assert.match(terms, /공고일 2026-12-25 · 시행일 2027-01-01 · 버전 1\.2/);
 });
 
 test('맥스를 고르면 체험이 달린 프리미엄을 알려 준다 — 같은 결제 주기 먼저, 없는 무료는 말하지 않는다', () => {
@@ -111,7 +112,16 @@ test('목표 몸 화면의 체험 기간은 스토어가 준 값이다 — 콘�
 });
 
 test("맥스로 올리기 버튼의 가격은 늘 맥스 가격이다 — 프리미엄을 막 산 화면에 프리미엄 가격이 남지 않게", () => {
-  assert.match(sub, /const tierOn = upgrade \? 'max' : tier;/);
+  const expr = /const tierOn = ([^;]+);/.exec(sub)?.[1];
+  assert.ok(expr, 'tierOn 을 못 찾음');
+  const tierOn = new Function('upgrade', 'otherPeriod', 'tier', `return ${expr};`) as (upgrade: boolean, otherPeriod: boolean, tier: string) => string;
+  assert.equal(tierOn(true, false, 'premium'), 'max', '프리미엄을 막 산 화면');
+  assert.equal(tierOn(true, true, 'max'), 'max');
+  assert.equal(tierOn(false, false, 'premium'), 'premium', '처음 고르는 사람');
+  // 이용 중인 사람에게 프리미엄이 골라지는 것은 월간 ↔ 연간을 바꿀 때뿐이고, 그때 버튼은 '올리기'가 아니라 '바꾸기'라고 말한다
+  assert.equal(tierOn(true, true, 'premium'), 'premium');
+  assert.match(sub, /const period = otherPeriod && switchKind\(sub\.productId, picked\) === 'period';/);
+  assert.match(sub, /label=\{period\s+\? t\(pickedProduct\.yearly \? '연간으로 바꾸기 · 연 \{price\}' : '월간으로 바꾸기 · 월 \{price\}'/);
   assert.match(sub, /const pickedProduct = productOf\(list, tierOn\);/);
   assert.doesNotMatch(sub, /productOf\((?:list|monthlyList), tier\)/);
 });
