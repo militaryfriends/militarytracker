@@ -1096,7 +1096,7 @@ const s = themed(() => StyleSheet.create({
   makeTxt: { fontSize: 13, fontWeight: '700', color: colors.ink },
   clearTxt: { fontSize: 12.5, color: colors.muted, fontWeight: '600' },
   customRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  customIn: { flex: 1, marginBottom: 0 },
+  customIn: { flex: 1, minWidth: 0, marginBottom: 0 }, // minWidth 0: 웹에서 입력칸이 기본 너비(약 200) 밑으로 안 줄어 담기 버튼이 화면 밖으로 밀렸다(12/25)
   trayBar: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   trayNum: { fontFamily: FONT.numSemi, fontSize: 20, color: colors.ink },
   trayOf: { fontFamily: undefined, fontSize: 12.5, fontWeight: '600', color: colors.mid },

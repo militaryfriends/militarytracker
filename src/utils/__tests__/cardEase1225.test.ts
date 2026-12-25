@@ -78,6 +78,7 @@ test('대기자 · 초대 코드의 무료는 어디서나 프리미엄이라고
   const terms = read('public/terms.html');
   assert.match(terms, /사전 신청과 초대 코드 혜택은 프리미엄 월 구독을 무료 기간 동안 먼저 이용하는 것이며/);
   assert.doesNotMatch(terms, /무료 기간에 맥스 기능/);
+  assert.match(terms, /공고일 2026-12-25 · 시행일 2027-01-01 · 버전 1\.2/);
 });
 
 test('맥스를 고르면 체험이 달린 프리미엄을 알려 준다 — 같은 결제 주기 먼저, 없는 무료는 말하지 않는다', () => {

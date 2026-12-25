@@ -283,7 +283,7 @@
  "지금 뭐 먹어야 해?": "What should I eat right now?",
  "운동 후에 뭐 먹을까?": "What should I eat after my workout?",
  "오늘 운동 뭐 하지?": "What should I train today?",
- "안녕하세요, AI 코치예요.\n내 운동 · 체중 기록을 읽고 밀리터리프렌즈의 운동 기준으로 답해요. \"지금 뭐 먹어야 해?\"처럼 물어보세요.": "Hi, I'm your AI coach.\nI read your workout and weight records and answer using Military Friends' training standards. Try asking \"What should I eat right now?\"",
+ "안녕하세요, AI 코치예요.\n내 운동 · 체중 기록을 읽고 밀리터리프렌즈의 운동 기준으로 답해요.\n편하게 물어보세요.": "Hi, I'm your AI coach.\nI read your workout and weight records and answer using Military Friends' training standards.\nAsk me anything.",
  "기록 없음": "No records",
  "신체 정보 없음": "No body info",
  "남": "M",
