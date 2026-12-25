@@ -58,7 +58,7 @@ const at = (y: number, h: number): Box => ({ x: 16, y, w: 288, h });
 /** 내린 다음 화면에 보이는 모양 */
 const after = (b: Box, bubble: number, keep?: 'start' | 'end', area = AREA) => {
   const d = scrollFor(b, bubble, area, { keep });
-  return { d, ...placeBubble({ ...b, y: b.y - d }, bubble, area, keep) };
+  return { d, ...placeBubble({ ...b, y: b.y - d }, bubble, area, { keep }) };
 };
 
 test('내리기: 이미 다 보이면 안 움직인다', () => {
@@ -108,7 +108,7 @@ test('위에 붙은 제목 줄은 밝히지 않는다 — 긴 대상은 제목 �
 test('내릴 수 없는 화면(코치)에서 자리가 모자라면 끝의 입력 칸을 남기고 말풍선은 위로', () => {
   assert.equal(views.find((v) => v.mark === 'coach-ask')?.keep, 'end');
   const box = at(120, 400);
-  const end = placeBubble(box, 200, AREA, 'end');
+  const end = placeBubble(box, 200, AREA, { keep: 'end' });
   assert.equal(end.top, AREA.top);
   assert.equal((end.hole?.y ?? 0) + (end.hole?.h ?? 0), 520);
   assert.equal(end.hole?.y, AREA.top + 200 + BUBBLE_GAP);
