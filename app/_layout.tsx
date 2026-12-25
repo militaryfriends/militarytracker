@@ -17,6 +17,7 @@ import { onNotificationTap, restoreNudgePrefs } from '../src/services/reminders'
 import { restoreHealth } from '../src/services/health';
 import { ConfettiLayer, FONT_ASSETS, restoreHaptics, PressableScale } from '../src/ui';
 import { restoreRestAwake } from '../src/services/restAwake';
+import { liveSweep } from '../src/services/liveActivity';
 import MobileFrame from '../src/components/MobileFrame';
 import { BootCurtain } from '../src/components/brand/BootCurtain';
 import { OtaUpdater } from '../src/components/OtaUpdater';
@@ -96,6 +97,8 @@ export default function RootLayout() {
     Promise.allSettled([restoreThemePref(), restoreHaptics(), restoreRestAwake(), restoreNudgePrefs(), restoreLangPref(), restoreHealth(), restoreIntro(), restoreGuide(), restoreCoachTone(),]).finally(() => setPrefsReady(true));
     // 숫자 글꼴 — 기다리지 않는다 (불러오기 전엔 시스템 글꼴). 파일 맨 위에서 부르면 웹 정적 렌더링이 깨진다
     Font.loadAsync(FONT_ASSETS).catch(() => {});
+    // 지난번에 앱이 강제로 꺼져 아이폰 잠금 화면에 남은 '운동 중' 표시를 지운다(없는 빌드에서는 아무 일도 없다)
+    void liveSweep();
   }, []);
 
   // 웹 — 제 모드로 그린 다음 프레임에 가려 둔 화면을 연다 (app/+html.tsx 의 mt-wait)
