@@ -15,7 +15,7 @@ import { PressableScale, haptic } from '../../ui';
 import { t } from '../../i18n';
 import { LEGAL } from '../../config/entitlements';
 import { showAlert } from '../../utils/alert';
-import { mailSupport } from '../../utils/contact';
+import { askSupport } from '../../utils/contact';
 import { hasSocialConsent, saveSocialConsent } from '../../services/socialConsent';
 import { NO_SOCIAL, anySocial, signInWithSocial, socialMessage, socialSupport, SocialCancel, type SocialKind } from '../../services/socialAuth';
 import { finishKrWebReturn } from '../../services/socialKr';
@@ -55,7 +55,7 @@ export function SocialButtons({ sup, onBusy }: { sup: Record<SocialKind, boolean
       if (!(e instanceof SocialCancel)) {
         haptic.error();
         showAlert('로그인 실패', socialMessage(e), [
-          { text: '문의하기', onPress: () => mailSupport('밀리터리트래커 로그인 문의') },
+          { text: '문의하기', onPress: () => askSupport('밀리터리트래커 로그인 문의') },
           { text: '확인' },
         ]);
       }

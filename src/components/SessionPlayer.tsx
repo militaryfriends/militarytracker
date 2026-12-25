@@ -912,6 +912,7 @@ const SessionBody = memo(function SessionBody() {
       prIds: [...new Set(prIds)],
       saved,
       endedAt: log.createdAt,
+      left: (session?.data ?? []).reduce((n, x) => n + x.sets.filter((t) => !t.done).length, 0),
     });
   }
 

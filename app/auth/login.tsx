@@ -29,7 +29,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { signInWithEmail, resetPassword } from '../../src/services/authService';
 import { showAlert } from '../../src/utils/alert';
-import { mailSupport } from '../../src/utils/contact';
+import { askSupport, kakaoCsNow } from '../../src/utils/contact';
 import { BrandMark, type BrandPhase } from '../../src/components/brand/BrandMark';
 import { HANDOFF, INTRO, easeInOutQuart, easeOutQuart, seg, type Timeline } from '../../src/components/brand/intro';
 import { SPLASH_DY, SPLASH_FRAME } from '../../src/components/brand/geometry';
@@ -378,8 +378,8 @@ export default function LoginScreen() {
                 <Text style={styles.resetTxt}>비밀번호를 잊으셨나요?</Text>
               </PressableScale>
               {stuck ? (
-                <PressableScale haptic={false} scaleTo={0.97} onPress={() => mailSupport('밀리터리트래커 로그인 문의')} style={styles.textBtn} accessibilityRole="link">
-                  <Text style={styles.resetTxt}>계속 안 되면 메일로 문의하기</Text>
+                <PressableScale haptic={false} scaleTo={0.97} onPress={() => askSupport('밀리터리트래커 로그인 문의')} style={styles.textBtn} accessibilityRole="link">
+                  <Text style={styles.resetTxt}>{kakaoCsNow() ? t('계속 안 되면 문의하기') : t('계속 안 되면 메일로 문의하기')}</Text>
                 </PressableScale>
               ) : null}
             </Rise>

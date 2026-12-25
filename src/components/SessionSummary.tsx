@@ -8,7 +8,9 @@ import { colors, themed, useThemeMode } from '../theme';
 import { useCountUp, DURATION, EASE, FONT, PressableScale, celebrate, haptic } from '../ui';
 import { useAppStore } from '../stores/appStore';
 import { exForLog, PART_LABEL } from '../data/exercises';
-import { fmtVolume, fmtSetDetail } from '../utils/stats';
+import { fmtVolume, fmtSetDetail, weekDates } from '../utils/stats';
+import { weekHitToday } from '../utils/rateMoment';
+import { localDate } from '../services/workoutService';
 import { useScreenSize } from '../ui/screenSize';
 import { t as tx, fmtDate } from '../i18n';
 import { useAuthStore } from '../stores/authStore';
@@ -23,13 +25,22 @@ const fmtStatTime = (sec: number): string => (sec >= 60 ? tx('{v}분', { v: Math
 /** 운동 완료 직후 오버레이 — 그날의 결과와 기록 갱신을 보여준다 */
 export default function SessionSummary() {
   const summary = useAppStore((st) => st.summary);
-  // 완료 화면을 닫을 때 — 운동을 몇 번 끝냈으면 스토어 별점 창(먼저 묻지 않는다, services/rating.ts)
+  // 완료 화면을 닫을 때 : 기분 좋게 끝낸 날이면 스토어 별점 창(먼저 묻지 않는다, services/rating.ts · 때는 utils/rateMoment.ts)
   const was = useRef(summary);
   useEffect(() => {
     const prev = was.current;
     was.current = summary;
     if (!prev?.saved || summary) return;
-    void askRating(useAppStore.getState().logs.length);
+    const st = useAppStore.getState();
+    void askRating({
+      workouts: st.logs.length,
+      saved: prev.saved,
+      setsDone: prev.totalSets,
+      setsLeft: prev.left ?? null,
+      prs: prev.prIds.length,
+      weekHit: weekHitToday(st.logs.filter((l) => l.totalSets > 0).map((l) => l.date), weekDates(), st.plan?.days.length ?? 0, localDate(new Date())),
+      joinedDays: (Date.now() - Date.parse(useAuthStore.getState().user?.createdAt ?? '')) / 86_400_000,
+    });
   }, [summary]);
   // 내용은 요약이 생길 때 새로 올라온다(등장 모션 · 숫자 올라오기 · 폭죽이 그때 한 번)
   return summary ? <SummaryBody /> : null;
