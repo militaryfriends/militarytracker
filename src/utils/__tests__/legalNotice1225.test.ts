@@ -28,9 +28,34 @@ test('두 글의 시행일이 앱이 알리는 날짜와 같고, 공고는 7일 
   }
 });
 
+test('약관 · 방침 · 삭제 안내가 말하는 계정 삭제 길이 앱에 있는 이름과 같다', () => {
+  const tab = readFileSync('app/tabs/_layout.tsx', 'utf8').match(/name="my" options=\{\{ title: '([^']+)'/)?.[1];
+  assert.ok(tab);
+  assert.match(readFileSync('app/tabs/my.tsx', 'utf8'), />설정<\/Text>/);
+  assert.match(readFileSync('app/profile/settings.tsx', 'utf8'), />계정 삭제<\/Text>/);
+  for (const name of ['terms', 'privacy']) {
+    const src = readFileSync(`public/${name}.html`, 'utf8');
+    assert.ok(src.includes(`<b>${tab} → 설정 → 계정 삭제</b>`), name);
+    assert.doesNotMatch(src, /<b>MY/, name);
+  }
+  const steps = readFileSync('public/delete-account.html', 'utf8').match(/<ol>[\s\S]*?<\/ol>/)?.[0] ?? '';
+  assert.match(steps, new RegExp(`<b>${tab}</b>[\\s\\S]*<b>설정</b>[\\s\\S]*<b>계정 삭제</b>`));
+});
+
 test('가입한 뒤에도 설정에서 두 글을 열 수 있고, 바뀌기 전까지 알린다', () => {
   const src = readFileSync('app/profile/settings.tsx', 'utf8');
   assert.match(src, /Linking\.openURL\(LEGAL\.terms\)/);
   assert.match(src, /Linking\.openURL\(LEGAL\.privacy\)/);
   assert.match(src, /Date\.now\(\) < LEGAL_NEXT_FROM && <Text/);
+});
+
+test('휴대폰 번호로 사전 신청을 확인하는 화면이 있으면 방침에도 적혀 있다 — 원문은 저장하지 않고 해시로만', () => {
+  assert.match(readFileSync('app/subscribe.tsx', 'utf8'), /휴대폰 번호로 확인하기/);
+  const src = readFileSync('public/privacy.html', 'utf8');
+  assert.match(src, /<td>사전 신청 확인\(선택\)<\/td><td>[^<]*휴대폰 번호[^<]*원문은 저장하지 않습니다[^<]*해시/);
+  // '연락처를 수집하지 않는다' 만 적으면 번호를 받는 화면과 어긋난다 — 연락처 목록이라고 분명히
+  assert.doesNotMatch(src, /위치정보, 연락처, 광고 식별자/);
+  // 서버 — 원문을 문서에 넣지 않는다
+  const fn = readFileSync('functions/src/waitlist.ts', 'utf8');
+  assert.match(fn, /createHash\('sha256'\)/);
 });
