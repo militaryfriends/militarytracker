@@ -9,6 +9,8 @@
  * 상태를 따로 계산하지 않고 '그 상태에서만 그려지는 자리(mark)가 있는가'로 고른다. 그래서 화면과 글이 어긋나지 않는다.
  * 따옴표로 부르는 이름은 그 화면의 버튼 글자 그대로(src/utils/__tests__/tour1225.test.ts 가 지킨다).
  */
+import type { CoachPose } from './tourCoach';
+
 export interface Box { x: number; y: number; w: number; h: number }
 /**
  * 말풍선 · 대상이 놓일 수 있는 세로 범위(위 안전 영역 ~ 탭 바 위).
@@ -36,6 +38,8 @@ export interface TourView {
   /** 구멍의 모서리 · 바깥 여백 — 대상 카드에 맞춘다 */
   radius?: number;
   pad?: number;
+  /** 말풍선 위에 서는 2D 코치의 몸짓(src/utils/tourCoach.ts) — 밝힌 곳이 말풍선 아래에 오는 단계에만 */
+  coach?: CoachPose;
 }
 
 export interface TourStep { tab: TourTab; views: readonly TourView[] }
@@ -44,7 +48,7 @@ export const TOUR: readonly TourStep[] = [
   {
     tab: 'home',
     views: [{
-      mark: 'tabbar', fixed: true, radius: 31, pad: 0,
+      mark: 'tabbar', fixed: true, radius: 31, pad: 0, coach: 'finger',
       title: '메뉴는 아래 {n}개가 전부예요',
       body: '하나씩 보여 드릴게요. 가만히 있으면 저절로 넘어가요.',
       bodyManual: "'다음'을 누르면 하나씩 보여 드려요.",
@@ -60,7 +64,7 @@ export const TOUR: readonly TourStep[] = [
   {
     tab: 'coach',
     views: [
-      { mark: 'coach-ask', keep: 'end', radius: 22, pad: 6, title: '궁금하면 코치에게 물어보세요', body: '내 운동 · 체중 기록을 읽고 답해요.' },
+      { mark: 'coach-ask', keep: 'end', radius: 22, pad: 6, coach: 'nod', title: '궁금하면 코치에게 물어보세요', body: '내 운동 · 체중 기록을 읽고 답해요.' },
       { mark: 'coach-lock', iconOnly: true, title: '코치는 구독하면 쓸 수 있어요', body: '내 운동 · 체중 기록을 읽고 답해 주는 AI 코치예요.' },
     ],
   },
@@ -88,9 +92,9 @@ export const TOUR: readonly TourStep[] = [
   {
     tab: 'home',
     views: [
-      { mark: 'home-today', radius: 28, pad: 0, title: '이제 여기서 시작하면 돼요', body: "'시작'을 누르면 자세 영상과 함께 세트를 하나씩 안내해요." },
-      { mark: 'home-done', radius: 28, pad: 0, title: '오늘 할 일은 늘 여기에 있어요', body: "'다음 운동'을 누르면 다음 차례를 미리 할 수 있어요." },
-      { mark: 'home-empty', radius: 22, pad: 0, title: '루틴을 고르면 시작할 수 있어요', body: "'루틴 선택하기'를 누르면 바로 고를 수 있어요." },
+      { mark: 'home-today', radius: 28, pad: 0, coach: 'thumb', title: '이제 여기서 시작하면 돼요', body: "'시작'을 누르면 자세 영상과 함께 세트를 하나씩 안내해요." },
+      { mark: 'home-done', radius: 28, pad: 0, coach: 'thumb', title: '오늘 할 일은 늘 여기에 있어요', body: "'다음 운동'을 누르면 다음 차례를 미리 할 수 있어요." },
+      { mark: 'home-empty', radius: 22, pad: 0, coach: 'thumb', title: '루틴을 고르면 시작할 수 있어요', body: "'루틴 선택하기'를 누르면 바로 고를 수 있어요." },
     ],
   },
 ];

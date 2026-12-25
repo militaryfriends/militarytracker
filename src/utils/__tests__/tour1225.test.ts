@@ -209,6 +209,13 @@ test('저절로 끝나는 때: 마지막 장의 버튼으로 떠나면 끝난 �
   assert.equal(tourEnds({ ...mid, lit: false, path: '/tabs/home' }), null, '옮기는 중');
 });
 
+test('단계가 바뀌는 순간: 앞 단계 말풍선을 그리지 않는다 — 자리를 재기 전이라 화면 맨 위에 비쳤다', () => {
+  const tour = read('src/components/AppTour.tsx');
+  assert.match(tour, /const view = shown\?\.i === at\.i \? shown\.view : null;/);
+  assert.match(tour, /setShown\(\{ i: at\.i, view: v \}\);/);
+  assert.doesNotMatch(tour, /setView\(/);
+});
+
 // ── 코드 모양 ──
 
 test('둘러보기는 Modal 이 아니고, 탭 위 · 운동 화면 아래에 얹힌다', () => {
@@ -327,11 +334,4 @@ test('좁은 폰: 몸 배지는 머리를 안 가리고, 운동 끝 숫자는 �
   // 막대 위 숫자 두 줄(이번 주 · 지난주와 차이)이 카드 밖으로 나가던 것 — 줄 높이를 못 박지 않는다
   assert.doesNotMatch(read('app/tabs/my.tsx'), /barsRow: \{[^}]*height:/);
   assert.match(read('src/components/body/NextBody.tsx'), /width < 290 \? line\.replace\(' · ', '\\n'\) : line/);
-});
-
-test('둘러보기: 말풍선은 그 단계에서 고른 것일 때만 그린다 — 단계가 바뀔 때 앞 말풍선이 맨 위에 비치지 않게', () => {
-  const tour = read('src/components/AppTour.tsx');
-  assert.match(tour, /const view = seen && seen\.i === at\.i \? seen\.v : null;/);
-  assert.match(tour, /setSeen\(\{ i: at\.i, v \}\)/);
-  assert.doesNotMatch(tour, /setView\(/);
 });
