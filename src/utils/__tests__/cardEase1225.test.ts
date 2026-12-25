@@ -68,7 +68,16 @@ test('무료 체험 일수를 말하는 글에는 프리미엄이라는 이름�
   assert.deepEqual(sentences(/무료 체험으로 모든 기능/), []);
   const terms = read('public/terms.html');
   assert.match(terms, /무료 체험은 프리미엄 구독\(월간 · 연간\)에만 있고 맥스 구독에는 없으며/);
-  assert.match(terms, /무료 체험 중에 맥스 구독으로 바꾸면 남은 체험 기간은 끝나고/);
+  assert.match(terms, /무료 기간 중에 맥스 구독으로 바꾸면 남은 무료 기간은 끝나고/);
+});
+
+test('약관 1.2(12/25 밤 고침): 대기자 · 초대 코드의 무료는 프리미엄, 출시 가격에 시작한 구독은 이어 가는 동안 그대로', () => {
+  // 웹에는 12/25 22:28 에 이 약관만 먼저 올라갔다(대표 "약관만 올려"). 앱 화면 글과 서버는 가지 claude/waitlist-plan-1225 가 들어올 때 맞춘다.
+  const terms = read('public/terms.html');
+  assert.match(terms, /사전 신청과 초대 코드 혜택은 프리미엄 월 구독을 무료 기간 동안 먼저 이용하는 것이며/);
+  assert.doesNotMatch(terms, /무료 기간에 맥스 기능/);
+  assert.match(terms, /출시 가격\(한국 기준 월 9,900원\)에 프리미엄 월 구독을 시작한 회원에게는 그 구독을 이어 가는 동안 가격을 올리지 않습니다/);
+  assert.match(terms, /공고일 2026-12-25 · 시행일 2027-01-01 · 버전 1\.2/);
 });
 
 test('맥스를 고르면 체험이 달린 프리미엄을 알려 준다 — 같은 결제 주기 먼저, 없는 무료는 말하지 않는다', () => {
