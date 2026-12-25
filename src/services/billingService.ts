@@ -314,6 +314,8 @@ export async function checkOfferUsed(sub: Subscription): Promise<void> {
   const uid = auth.currentUser?.uid;
   if (!uid || Platform.OS !== 'ios' || !canPurchase() || sub.waitlist !== 'eligible') return;
   const left = await waitlistTrialLeft(uid, WAITLIST_IOS[offerOf(sub.waitlistDays)]).catch(() => null);
+  // 방금 무료를 시작했는데 서버 확인이 늦은 사람 — 애플은 그 무료 때문에 '못 받음'이라고 답한다. 이미 쓴 사람으로 적지 않는다
+  if (left === false && (await AsyncStorage.getItem(waitKey(uid)).catch(() => null))) return;
   if (left !== null && auth.currentUser?.uid === uid) setOfferUsed(uid, !left);
 }
 

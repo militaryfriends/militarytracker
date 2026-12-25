@@ -137,10 +137,11 @@ export const MAX_PRODUCTS: readonly string[] = ['mt_max_monthly', 'mt_max_yearly
 export const isMaxProduct = (id?: string | null): boolean => !!id && MAX_PRODUCTS.includes(id.split(':')[0]);
 /**
  * 맥스를 고른 사람에게 알려 줄, 무료 체험이 달린 프리미엄 상품(같은 결제 주기 먼저). 체험은 프리미엄에만 단다(12/25 대표).
- * 고른 상품에 체험이 있거나 · 이 사람에게 스토어가 체험을 주지 않으면(이미 씀) undefined — 없는 무료를 말하지 않는다.
+ * 이 사람에게 스토어가 체험을 주지 않으면(이미 씀) undefined — 없는 무료를 말하지 않는다.
+ * 콘솔에 맥스 체험이 남아 있어도 알려 준다 — 앱은 맥스에 무료라고 쓰지 않으므로, 이 줄이 없으면 체험이 있다는 말이 통째로 사라진다.
  */
 export function premiumTrialOf(products: readonly SubProduct[], picked: SubProduct): SubProduct | undefined {
-  if (picked.trial || !isMaxProduct(picked.id)) return undefined;
+  if (!isMaxProduct(picked.id)) return undefined;
   const has = products.filter((p) => !!p.trial && !p.unavailable && !isMaxProduct(p.id));
   return has.find((p) => !!p.yearly === !!picked.yearly) ?? has[0];
 }
