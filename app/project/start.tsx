@@ -26,6 +26,8 @@ import { SaveTimeout } from '../../src/services/workoutService';
 import { buildLocalPlan } from '../../src/utils/planner';
 import { profileFromAnalysis } from '../../src/components/body/format';
 import { recordProfileWeight } from '../../src/services/profileWeight';
+import { rewardAtStart } from '../../src/services/reward';
+import { givenLine, rewardSpan, startLines } from '../../src/utils/rewardText';
 import type { BodyProject, DietPlan, Plan } from '../../src/types';
 import { STRATEGIES, type Strategy } from '../../src/utils/projection';
 import { t as tx } from '../../src/i18n';
@@ -55,6 +57,8 @@ export default function ProjectStartScreen() {
   const [lines, setLines] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  /** 완주 보상 — 큰 줄 · 작은 줄. 서버가 꺼져 있으면 비어 있다(아무것도 안 보인다) */
+  const [gift, setGift] = useState<readonly [string, string] | null>(null);
   const running = useRef(false);
   /**
    * 5단계(저장)까지 만든 것 — 저장만 실패했으면 '다시 시도'는 저장만 다시 한다(12/21). 처음부터 다시 돌면
@@ -77,6 +81,7 @@ export default function ProjectStartScreen() {
       setLines([]);
     }
     const st = useAppStore.getState();
+    const prevId = st.project?.id ?? null;
     const a = st.analysis;
     const ref = (STRATEGIES as readonly string[]).includes(projectRef ?? '') ? (projectRef as Strategy) : null;
     const note = (i: number, t: string) => setLines((l) => { const n = [...l]; n[i] = t; return n; });
@@ -138,6 +143,12 @@ export default function ProjectStartScreen() {
       haptic.tap();
       note(1, tx('{name} · {months}개월', { name: proj.name, months: proj.months }));
       setStep(2);
+      // 완주 보상(12/25 대표) — 루틴 · 식단을 만드는 동안 조건을 한 번 보여 준다. 앞 프로젝트에서 안 받은 것이 있으면 그것부터. 기다리지 않는다
+      rewardAtStart(prevId === proj.id ? null : prevId, proj.id).then(({ got, next }) => {
+        if (got?.sub) patchUser({ sub: got.sub });
+        const g = got?.status.given;
+        setGift(g ? [tx('지난 프로젝트를 끝까지 하셔서 맥스 {v} 이용권을 드렸어요', { v: rewardSpan(g.days) }), givenLine(g)] : startLines(next, proj.months));
+      }).catch(() => {});
 
       const d = useOnboardDraft.getState();
       // 고른 카드의 방식이 프로필 목표가 된다(감량 카드 → cut, 증량 카드 → muscle) — 식단 · 코치 · 루틴이 같은 방향
@@ -220,6 +231,13 @@ export default function ProjectStartScreen() {
           })}
         </View>
 
+        {gift && !error ? (
+          <Animated.View entering={FadeIn.duration(260)} style={s.gift}>
+            <Text style={s.giftBig}>{gift[0]}</Text>
+            <Text style={s.sub}>{gift[1]}</Text>
+          </Animated.View>
+        ) : null}
+
         {error ? (
           <View style={s.err}>
             <Text style={s.errTxt} accessibilityRole="alert">{error}</Text>
@@ -250,6 +268,8 @@ const s = themed(() => StyleSheet.create({
   stepNow: { color: colors.ink, fontWeight: '800' },
   stepWait: { color: colors.placeholder },
   sub: { fontSize: 12.5, color: colors.muted, marginTop: 3, lineHeight: 18 },
+  gift: { marginTop: 34 },
+  giftBig: { fontSize: 15, color: colors.ink, fontWeight: '700', lineHeight: 22 },
   err: { marginTop: 30, gap: 10 },
   errTxt: { fontSize: 13.5, color: colors.wrong, lineHeight: 20 },
   retry: { backgroundColor: colors.red, borderRadius: 26, paddingVertical: 15, alignItems: 'center' },

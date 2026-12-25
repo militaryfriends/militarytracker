@@ -1,5 +1,5 @@
 /**
- * 프로젝트 완주 보상(12/23 대표) — 서버 판정 규칙(functions/src/rewardPure.ts)과 앱 표기(services/reward.ts rewardLabel).
+ * 프로젝트 완주 보상(12/23 대표) — 서버 판정 규칙(functions/src/rewardPure.ts). 맥스 이용권 · 화면 글은 rewardMax1225.test.ts.
  * 기본은 꺼짐이어야 하고, 날짜만 지난 프로젝트 · 체크인을 몰아서 한 프로젝트에는 주지 않아야 한다.
  */
 import { test } from 'node:test';
