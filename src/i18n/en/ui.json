@@ -3203,5 +3203,18 @@
  "워치로 운동하면 여기에 자동으로 떠요": "Work out with your watch and it shows up here automatically",
  "워치 운동 가져오기": "Import watch workouts",
  "가져올 운동이 없어요": "No workouts to import",
- "최근 14일 운동이 없거나, 운동 읽기 권한이 꺼져 있어요.": "There are no workouts from the last 14 days, or permission to read workouts is off."
+ "최근 14일 운동이 없거나, 운동 읽기 권한이 꺼져 있어요.": "There are no workouts from the last 14 days, or permission to read workouts is off.",
+ "{name} 연결됨": "{name} connected",
+ "워치가 잰 것까지 한곳에": "Your watch data, all here",
+ "러닝 · 걷기 · 체중 · 심박을 {name}에서 가져와요": "Runs, walks, weight and heart rate come in from {name}",
+ "체중 · 걸음 · 심박을 {name}에서 가져와요": "Weight, steps and heart rate come in from {name}",
+ "워치로 한 러닝 · 걷기 · 자전거 기록": "Runs, walks and rides from your watch",
+ "체중계로 잰 체중이 하루 한 번": "Weight from your scale, once a day",
+ "운동을 끝내면 평균 · 최고 심박": "Average and peak heart rate after workouts",
+ "러닝 · 걷기 · 자전거 등 최근 14일 기록을 이 화면에 보여 줘요. 저장하지 않아요.": "Shows runs, walks, rides and more from the last 14 days on this screen. Not saved.",
+ "30일 평균 {n}걸음": "30-day average {n} steps",
+ "최근 7일 {n}번 · {time}": "Last 7 days {n}× · {time}",
+ "최근 7일 운동 {n}번": "Workouts in the last 7 days: {n}",
+ "심박 {n}": "HR {n}",
+ "어젯밤 잠 {time}": "Last night's sleep {time}"
 }
