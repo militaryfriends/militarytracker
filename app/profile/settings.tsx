@@ -526,7 +526,7 @@ function AiConsentRow() {
     <View style={s.consentRow}>
       <View style={{ flex: 1 }}>
         <Text style={s.setTitle}>AI 기능 데이터 전송 동의</Text>
-        <Text style={s.setSub}>AI 플랜 · 식단 · 코치 · 체크인 리포트에 신체 · 운동 정보와 질문을 외부 AI 서비스 Anthropic(미국)으로 보냅니다. 끄면 AI 없이 기본 구성으로 씁니다.</Text>
+        <Text style={s.setSub}>켜면 내 기록으로 AI 플랜 · 식단 · 코치 · 체크인 리포트를 만들어요. 끄면 AI 없이 기본 구성으로 써요.</Text>
       </View>
       <Switch
         value={on}
@@ -556,7 +556,7 @@ function CoachDietRow() {
     <View style={[s.consentRow, s.consentNext]}>
       <View style={{ flex: 1 }}>
         <Text style={s.setTitle}>코치가 식단 기록 보기</Text>
-        <Text style={s.setSub}>오늘과 지난 7일에 먹은 칼로리 · 단백질 · 나트륨 합계를 외부 AI 서비스 Anthropic(미국)으로 보내 목표와 견줘 답해요. 음식 이름은 보내지 않아요.</Text>
+        <Text style={s.setSub}>켜면 오늘과 지난 7일에 먹은 칼로리 · 단백질 · 나트륨 합계를 목표와 견줘 답해요. 이 합계는 외부 AI 서비스 Anthropic(미국)으로 보내고, 음식 이름은 보내지 않아요.</Text>
       </View>
       <Switch
         value={on}
