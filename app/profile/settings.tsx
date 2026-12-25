@@ -14,6 +14,7 @@ import { chooseTheme, colors, themed, useThemePref, useThemeMode, type ThemePref
 import { Segmented, haptic, setHapticsEnabled, useHapticsEnabled, PressableScale, PRESS_SCALE } from '../../src/ui';
 import { Screen, TopBar, Body, useSafeBack } from '../../src/components/ui';
 import { showAlert } from '../../src/utils/alert';
+import { askSupport, kakaoCsNow } from '../../src/utils/contact';
 import { webSwitch } from '../../src/ui/webSwitch';
 import { NudgeSettings } from '../../src/components/NudgeSettings';
 import { setRestAwake, useRestAwake } from '../../src/services/restAwake';
@@ -217,6 +218,16 @@ export default function SettingsScreen() {
           </View>
           <Text style={s.subChev}>›</Text>
         </PressableScale>
+        {/* 문의하기(12/26) : 카카오톡 채널이 열린 뒤 · 한국어 화면에만(utils/supportWay.ts). 결제 · 계정처럼 답이 필요한 일의 창구 */}
+        {kakaoCsNow() ? (
+          <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => askSupport('밀리터리트래커 문의')} accessibilityRole="button">
+            <View style={{ flex: 1 }}>
+              <Text style={s.subTitle}>문의하기</Text>
+              <Text style={s.subSub}>결제 · 계정처럼 답이 필요한 일은 여기로</Text>
+            </View>
+            <Text style={s.subChev}>›</Text>
+          </PressableScale>
+        ) : null}
 
         {/* 결석 알림 — 쉴수록 세지는 알림(11/27) */}
         <Text style={s.sectionLabel}>알림</Text>

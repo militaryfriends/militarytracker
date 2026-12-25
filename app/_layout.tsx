@@ -26,12 +26,13 @@ import { AlertHost } from '../src/components/AlertHost';
 import { BioGate } from '../src/components/BioGate';
 import { preload3D } from '../src/components/body/avatar3d/Avatar3D';
 import { hideSplash, holdSplash } from '../src/components/brand/splash';
-import { clearReturnTo, restoreLangPref, useLang, useLangStore } from '../src/i18n';
+import { clearReturnTo, restoreLangPref, t, useLang, useLangStore } from '../src/i18n';
 import { restoreIntro, useIntroStore } from '../src/stores/introStore';
 import { D } from '../src/components/auth/palette';
 import { restoreGuide } from '../src/stores/guideStore';
 import { restoreCoachTone } from '../src/stores/coachTone';
-import { mailSupport } from '../src/utils/contact';
+import { askSupport, kakaoCsNow } from '../src/utils/contact';
+import { noteRatingTrouble } from '../src/services/rating';
 
 /**
  * 화면을 그리다 오류가 나면 — 빈 화면 · 앱 종료 대신 무슨 오류인지 보여 주고 다시 시도하게 한다(expo-router 가 이 이름을 찾는다).
@@ -39,17 +40,17 @@ import { mailSupport } from '../src/utils/contact';
  */
 export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Promise<void> | void }) {
   useEffect(() => { hideSplash(); }, []);
-  useEffect(() => { reportProblem(error, 'screen'); }, [error]);
+  useEffect(() => { reportProblem(error, 'screen'); noteRatingTrouble(); }, [error]);
   return (
     <View style={eb.root}>
       <Text style={eb.title}>화면을 여는 중 문제가 생겼습니다</Text>
-      <Text style={eb.sub}>다시 시도해도 그대로면 아래 내용을 메일로 보내 주세요.</Text>
+      <Text style={eb.sub}>{kakaoCsNow() ? t('다시 시도해도 그대로면 이 화면을 찍어 문의해 주세요.') : t('다시 시도해도 그대로면 아래 내용을 메일로 보내 주세요.')}</Text>
       <Text style={eb.msg} selectable>{String(error?.message ?? error)}</Text>
       <PressableScale style={eb.btn} onPress={() => void retry()} accessibilityRole="button">
         <Text style={eb.btnTxt}>다시 시도</Text>
       </PressableScale>
-      <PressableScale style={eb.mail} onPress={() => mailSupport('밀리터리트래커 오류', String(error?.stack ?? error).slice(0, 800))} accessibilityRole="link">
-        <Text style={eb.mailTxt}>메일로 보내기</Text>
+      <PressableScale style={eb.mail} onPress={() => askSupport('밀리터리트래커 오류', String(error?.stack ?? error).slice(0, 800))} accessibilityRole="link">
+        <Text style={eb.mailTxt}>{kakaoCsNow() ? t('문의하기') : t('메일로 보내기')}</Text>
       </PressableScale>
     </View>
   );
@@ -115,6 +116,12 @@ export default function RootLayout() {
   // 첫 실행 인트로(app/intro.tsx) — 이 기기에서 아직 안 봤으면 언어 다음 · 가입 앞에 한 번(12/14)
   const introSeen = useIntroStore((st) => st.seen);
   const pathname = usePathname();
+  // 구독 화면을 본 직후에는 별점을 부탁하지 않는다(services/rating.ts). 들어올 때와 나갈 때 둘 다 적는다
+  useEffect(() => {
+    if (!pathname.startsWith('/subscribe')) return;
+    noteRatingTrouble();
+    return noteRatingTrouble;
+  }, [pathname]);
   useEffect(() => {
     if (!returnTo) return;
     const to = returnTo;
