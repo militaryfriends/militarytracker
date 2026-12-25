@@ -314,7 +314,7 @@ function Tour({ scope, path, busy, hold }: { scope: number; path: string; busy: 
 
   const pad = view?.pad ?? 0;
   const radius = (view?.radius ?? 18) + pad;
-  const put = lit && place ? placeBubble(place.box ? frame(place.box, pad, W) : null, bubbleH, place.area, view?.keep) : null;
+  const put = lit && place ? placeBubble(place.box ? frame(place.box, pad, W) : null, bubbleH, place.area, view ?? {}) : null;
   const hole = put?.hole ?? null;
   const holes = [
     ...(hole ? [{ ...hole, r: radius }] : []),

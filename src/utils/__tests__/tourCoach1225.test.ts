@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { BUBBLE_GAP, TOUR, placeBubble, scrollFor, type Area, type Box } from '../tour';
-import { COACH_ART, COACH_END, COACH_PAD, coachAt, coachBox, coachStand, type CoachPose } from '../tourCoach';
+import { BUST, COACH_ART, COACH_END, COACH_PAD, THUMB, coachAt, coachBox, coachStand, type CoachPose } from '../tourCoach';
 
 const read = (p: string) => readFileSync(p, 'utf8');
 const POSES: readonly CoachPose[] = ['finger', 'nod', 'thumb'];
@@ -39,8 +39,10 @@ test('어떤 폰 · 글자 크기에서도: 말풍선과 밝힌 곳을 덮지 �
     const right = (W + bw) / 2;
     for (const h of [60, 160, 420]) for (const y of [top, 180, 320, bottom + BUBBLE_GAP]) for (const keep of ['start', 'end'] as const) {
       const box: Box = { x: 16, y, w: W - 32, h };
-      const put = placeBubble({ ...box, y: y - scrollFor(box, bubble, area, { keep, fixed: y > bottom }) }, bubble, area, keep);
       for (const p of POSES) {
+        const put = placeBubble({ ...box, y: y - scrollFor(box, bubble, area, { keep, coach: p, fixed: y > bottom }) }, bubble, area, { keep, coach: p });
+        assert.ok(put.top >= top && put.top + bubble <= Math.max(bottom, y - BUBBLE_GAP) + 0.5, '말풍선이 화면 밖');
+        assert.ok(!put.hole || put.hole.y + put.hole.h <= put.top || put.top + bubble <= put.hole.y, '말풍선이 밝힌 곳을 덮는다');
         const st = coachStand(p, put, top);
         if (!st) continue;
         n += 1;
@@ -54,6 +56,49 @@ test('어떤 폰 · 글자 크기에서도: 말풍선과 밝힌 곳을 덮지 �
     }
   }
   assert.ok(n > 500, `${n}`);
+});
+
+// 폰 [이름, 폭, 높이, 위 안전 영역, 아래 안전 영역] · 카드 [언어, 화면 맨 위에서의 자리, 높이, '시작' 버튼 아래 끝] — 12/25 실제 화면에서 잰 값(안전 영역 0일 때)
+const PHONES = [['갤럭시 S', 360, 780, 30, 24], ['갤럭시 S 버튼 세 개', 360, 780, 30, 48], ['아이폰', 390, 844, 47, 34], ['아이폰 프로', 393, 852, 59, 34], ['아이폰 프로 맥스', 430, 932, 59, 34],
+  ['갤럭시 A · 울트라', 412, 915, 36, 24], ['아이폰 SE', 375, 667, 20, 0], ['작은 안드로이드', 360, 640, 24, 0], ['폴드 겉 화면', 344, 882, 36, 24], ['웹', 360, 780, 0, 0]] as const;
+const CARDS = { 360: [['ko', 342, 384, 128], ['en', 336, 392, 131], ['ja', 351, 455, 159], ['zh', 336, 376, 123]], 390: [['ko', 342, 367, 120], ['en', 336, 392, 131], ['ja', 351, 388, 126], ['zh', 336, 360, 115]] } as const;
+
+test("마지막 장: 요즘 폰 어디서나 '시작' 버튼이 밝혀지고 코치가 그 위에 선다", () => {
+  for (const [phone, W, H, up, down] of PHONES) for (const [lang, y0, h, start] of CARDS[W < 380 ? 360 : 390]) for (const bubble of [148, 170]) {
+    const area: Area = { top: up + 8, page: up + 8, bottom: H - Math.max(down, 12) - 62 - BUBBLE_GAP };
+    const v = TOUR[6].views[0];
+    const box: Box = { x: 16, y: y0 + up, w: W - 32, h };
+    const d = scrollFor(box, bubble, area, v);
+    const put = placeBubble({ ...box, y: box.y - d }, bubble, area, v);
+    const why = JSON.stringify({ phone, lang, bubble, d, put, area });
+    assert.ok(d >= 0 && Number.isInteger(d), why);
+    assert.ok(coachStand(v.coach, put, area.top), `코치 없음 ${why}`);
+    // 제목부터 '시작' 버튼까지 다 밝다
+    assert.ok(put.hole && Math.abs(put.hole.y - (box.y - d)) < 1 && put.hole.h >= start + 24, why);
+  }
+});
+
+test('마지막 장: 엄지까지 세우느라 카드를 자르는 건 아래 여백까지만, 더 잘리면 머리와 어깨만', () => {
+  const area: Area = { top: 8, page: 8, bottom: 694 };
+  const at = (h: number, y = 342) => {
+    const box: Box = { x: 16, y, w: 328, h };
+    const d = scrollFor(box, 169, area, { coach: 'thumb' });
+    const put = placeBubble({ ...box, y: y - d }, 169, area, { coach: 'thumb' });
+    return { d, put, st: coachStand('thumb', put, area.top) };
+  };
+  const yThumb = area.top + THUMB + 169 + BUBBLE_GAP;
+  assert.deepEqual(at(694 - yThumb + 16).st, { pose: 'thumb', h: THUMB });
+  assert.deepEqual(at(694 - yThumb + 17).st, { pose: 'nod', h: BUST });
+  // 다 보일 수 있으면 다 보일 만큼만 민다
+  assert.equal(at(392).put.hole?.h, 392);
+  assert.equal(at(200).d, 0);
+  // 화면 맨 위 가까이 있어 말풍선 · 코치가 위에 못 들어가면 예전처럼 아래에 — 코치는 없다
+  const near = at(300, 120);
+  assert.equal(near.st, null);
+  assert.ok(near.put.top > (near.put.hole?.y ?? 0));
+  // 코치가 없는 단계는 예전 그대로 아래가 먼저
+  const plain = placeBubble({ x: 16, y: 300, w: 328, h: 100 }, 169, area);
+  assert.equal(plain.top, 412);
 });
 
 test('움직임: 안 보이는 데서 올라와 한 번 움직이고, 끝난 뒤에는 그대로 있다', () => {

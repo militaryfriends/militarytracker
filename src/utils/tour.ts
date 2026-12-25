@@ -9,7 +9,7 @@
  * 상태를 따로 계산하지 않고 '그 상태에서만 그려지는 자리(mark)가 있는가'로 고른다. 그래서 화면과 글이 어긋나지 않는다.
  * 따옴표로 부르는 이름은 그 화면의 버튼 글자 그대로(src/utils/__tests__/tour1225.test.ts 가 지킨다).
  */
-import type { CoachPose } from './tourCoach';
+import { BUST, THUMB, type CoachPose } from './tourCoach';
 
 export interface Box { x: number; y: number; w: number; h: number }
 /**
@@ -38,7 +38,7 @@ export interface TourView {
   /** 구멍의 모서리 · 바깥 여백 — 대상 카드에 맞춘다 */
   radius?: number;
   pad?: number;
-  /** 말풍선 위에 서는 2D 코치의 몸짓(src/utils/tourCoach.ts) — 밝힌 곳이 말풍선 아래에 오는 단계에만 */
+  /** 말풍선 위에 서는 2D 코치의 몸짓(src/utils/tourCoach.ts). 이 단계는 말풍선을 밝힌 곳 위에 둔다 — 아래에 두면 코치가 밝힌 곳을 가려 설 수 없다 */
   coach?: CoachPose;
 }
 
@@ -140,14 +140,34 @@ export const BUBBLE_GAP = 12;
 const EDGE = 8;
 /** 이보다 조금 보이는 대상은 비추지 않는다 */
 const MIN_HOLE = 48;
+/** 엄지까지 세우느라 대상의 아래 끝을 잘라도 되는 만큼 — '오늘 할 일' 카드의 아래 여백이라 글은 안 잘린다 */
+const TRIM = 16;
+/** 대상이 길어 다 못 보여도 이만큼은 보인다 — '오늘 할 일' 제목부터 '시작' 버튼까지(버튼 아래 끝이 115 ~ 171) */
+const LIT_MIN = 200;
+
+/**
+ * 코치가 서는 단계에서 대상의 윗변이 올 자리 — 그 위에 말풍선, 그 위에 코치. 엄지까지 설 자리를 먼저 찾고, 그러느라 대상이 잘리면 머리와 어깨만.
+ * 화면은 위로만 밀 수 있으니 지금 자리보다 아래로는 못 간다. 자리가 안 나면 null — 코치 없이 여느 단계처럼 둔다.
+ */
+function underCoach(box: Box, bubbleH: number, area: Area, coach?: CoachPose): number | null {
+  if (!coach) return null;
+  for (const [room, cut] of coach === 'thumb' ? [[THUMB, TRIM], [BUST, box.h - LIT_MIN]] : [[BUST, box.h - LIT_MIN]]) {
+    const y = area.top + room + bubbleH + BUBBLE_GAP;
+    if (y <= box.y && y + box.h - area.bottom <= Math.max(0, cut)) return Math.max(y, Math.min(box.y, area.bottom - box.h));
+  }
+  return null;
+}
 
 /**
  * 대상과 말풍선이 같이 보이려면 얼마나 더 내려야 하는가(지금 자리 기준, 0 이상).
  * 화면보다 긴 대상은 keep 쪽을 남긴다 — 'start' 면 위쪽이 화면 밖으로 나가지 않는 만큼만 내린다.
  * 고정된 자리(탭 바)는 내려도 안 움직인다 — 내리면 뒤 화면만 밀려 있게 된다.
  */
-export function scrollFor(box: Box, bubbleH: number, area: Area, { keep, fixed }: Pick<TourView, 'keep' | 'fixed'> = {}): number {
+export function scrollFor(box: Box, bubbleH: number, area: Area, { keep, fixed, coach }: Pick<TourView, 'keep' | 'fixed' | 'coach'> = {}): number {
   if (fixed) return 0;
+  const y = underCoach(box, bubbleH, area, coach);
+  // 반올림하면 코치 자리가 모자랄 수 있다 — 버린다
+  if (y !== null) return Math.floor(box.y - y);
   const inView = box.y >= area.page && box.y + box.h <= area.bottom;
   const under = box.y + box.h + BUBBLE_GAP + bubbleH <= area.bottom;
   const over = box.y - BUBBLE_GAP - bubbleH >= area.top;
@@ -165,9 +185,9 @@ export function frame(b: Box, pad: number, screenW: number): Box {
 
 /**
  * 말풍선 자리와 실제로 밝힐 구멍 — 대상 아래에 두고, 안 들어가면 위. 둘 다 안 되면 남길 쪽(keep)의 반대편에 두고 대상을 그만큼만 밝힌다.
- * 대상이 없으면(탭 아이콘만) 탭 바 바로 위. 탭 바 자체(area 아래)를 비출 때는 그 위.
+ * 대상이 없으면(탭 아이콘만) 탭 바 바로 위. 탭 바 자체(area 아래)를 비출 때는 그 위. 코치가 서는 단계는 코치까지 들어가면 위가 먼저.
  */
-export function placeBubble(box: Box | null, bubbleH: number, area: Area, keep: 'start' | 'end' = 'start'): { top: number; hole: Box | null } {
+export function placeBubble(box: Box | null, bubbleH: number, area: Area, { keep, coach }: Pick<TourView, 'keep' | 'coach'> = {}): { top: number; hole: Box | null } {
   const low = Math.max(area.top, area.bottom - bubbleH);
   if (!box) return { top: low, hole: null };
   if (box.y >= area.bottom) return { top: Math.max(area.top, box.y - BUBBLE_GAP - bubbleH), hole: box };
@@ -175,9 +195,11 @@ export function placeBubble(box: Box | null, bubbleH: number, area: Area, keep: 
   const y1 = Math.min(box.y + box.h, area.bottom);
   if (y1 - y0 < MIN_HOLE && box.h >= MIN_HOLE) return { top: low, hole: null };
   const hole = { ...box, y: y0, h: Math.max(0, y1 - y0) };
+  const over = y0 - BUBBLE_GAP - bubbleH;
+  if (coach && over - area.top >= BUST && y1 - y0 >= Math.min(box.h, LIT_MIN)) return { top: over, hole };
   // 1 은 화면을 내릴 때 반올림한 만큼 — 그 차이로 말풍선이 반대쪽으로 튀지 않게
   if (y1 + BUBBLE_GAP + bubbleH <= area.bottom + 1) return { top: Math.min(low, y1 + BUBBLE_GAP), hole };
-  if (y0 - BUBBLE_GAP - bubbleH >= area.top - 1) return { top: Math.max(area.top, y0 - BUBBLE_GAP - bubbleH), hole };
+  if (over >= area.top - 1) return { top: Math.max(area.top, over), hole };
   if (keep === 'end') {
     const from = area.top + bubbleH + BUBBLE_GAP;
     return { top: area.top, hole: y1 - from >= MIN_HOLE ? { ...hole, y: from, h: y1 - from } : null };
