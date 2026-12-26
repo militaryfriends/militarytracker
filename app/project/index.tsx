@@ -14,11 +14,11 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, themed, useThemeMode } from '../../src/theme';
-import { PressableScale, PRESS_SCALE } from '../../src/ui';
+import { PressableScale, PRESS_SCALE, TYPE } from '../../src/ui';
 import { useAuthStore } from '../../src/stores/authStore';
 import { useAppStore } from '../../src/stores/appStore';
 import { projectNow } from '../../src/components/body/progress';
-import { useOnboardDraft } from '../../src/stores/onboardDraft';
+import { reviveDraft, useOnboardDraft } from '../../src/stores/onboardDraft';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { PRODUCTS, TRIAL_DAYS, priceRiseOf, monthlyTrialOf } from '../../src/config/entitlements';
 import { canPurchase, getOfferings } from '../../src/services/billingService';
@@ -84,6 +84,10 @@ export default function ProjectsScreen() {
     getOfferings().then((list) => { if (alive) setStoreTrial(monthlyTrialOf(list)); }).catch(() => {});
     return () => { alive = false; };
   }, [mayTry]);
+
+  // 가입하던 사람이 계산까지 마치고 앱이 다시 켜지면 여기로 바로 온다 — 질문에 답한 것을 되살린다(12/26)
+  const signingUp = !!user && !user.onboardingDone;
+  useEffect(() => { if (signingUp) reviveDraft(); }, [signingUp]);
 
   // 카드 4장은 저장된 값이 아니라 입력으로 다시 계산한다(결정론적) — 옛 엔진으로 저장된 분석도 지금 카드로 보인다.
   // 서버(bodyProjectStart)도 같은 입력으로 다시 계산해 고른 카드를 만든다.
@@ -368,7 +372,7 @@ const s = themed(() => StyleSheet.create({
   foot: {
     paddingHorizontal: 18, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.bg,
   },
-  toolsHead: { fontSize: 11, fontWeight: '800', color: colors.muted, letterSpacing: 1, marginTop: 4 },
+  toolsHead: { ...TYPE.label, color: colors.muted, marginTop: 4 },
   tools: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8, marginBottom: 10 },
   tool: {
     flexDirection: 'row', alignItems: 'center', gap: 6, width: '48.8%',

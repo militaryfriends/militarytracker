@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { Text } from './Text';
 import { colors, themed, useThemeMode } from '../theme';
-import { PressableScale, haptic } from '../ui';
+import { PressableScale } from '../ui';
 import { t } from '../i18n';
 import { markGuide, useGuideDue, type GuideKey } from '../stores/guideStore';
 
@@ -18,7 +18,7 @@ export function ScreenTip({ k, text }: { k: GuideKey; text: string }) {
     <Animated.View entering={FadeIn.duration(200)} style={s.tip}>
       <Ionicons name="bulb-outline" size={16} color={colors.ink} />
       <Text style={s.tipTxt}>{text}</Text>
-      <PressableScale onPress={() => { haptic.select(); markGuide(k); }} hitSlop={15} accessibilityRole="button" accessibilityLabel={t('안내 닫기')}>
+      <PressableScale haptic="select" onPress={() => markGuide(k)} hitSlop={15} accessibilityRole="button" accessibilityLabel={t('안내 닫기')}>
         <Ionicons name="close" size={18} color={colors.muted} />
       </PressableScale>
     </Animated.View>

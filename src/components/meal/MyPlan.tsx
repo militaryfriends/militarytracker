@@ -146,7 +146,7 @@ const s = themed(() => StyleSheet.create({
   footBtn: { flex: 1, flexDirection: 'row', gap: 6, minHeight: 44, borderRadius: 22, borderWidth: 1, borderColor: colors.line2, alignItems: 'center', justifyContent: 'center' },
   footTxt: { fontSize: 13, fontWeight: '700', color: colors.ink },
 
-  dim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: 22 },
+  dim: { flex: 1, backgroundColor: colors.scrim, justifyContent: 'center', padding: 22 },
   card: { backgroundColor: colors.panel, borderRadius: 26, padding: 20, width: '100%', maxWidth: 420, alignSelf: 'center' },
   title: { fontSize: 17, fontWeight: '800', color: colors.ink },
   chips: { flexDirection: 'row', gap: 6, marginTop: 14 },

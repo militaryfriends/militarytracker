@@ -106,7 +106,7 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
     const two = Math.round(Math.min(150, (inner - 16) / 2));
     return (
       <View style={s.card}>
-        <Head title="내 몸" acc={now.nowComp.accuracy} />
+        <AccNote acc={now.nowComp.accuracy} />
         <View ref={has3D(sex) ? guideSpot('my-body') : undefined} style={s.tour} collapsable={false}>
         <View style={s.stage}>
           {view === 'morph' && !reduce ? (() => {
@@ -207,7 +207,7 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
     const sex = analysis.input.sex;
     return (
       <View style={s.card}>
-        <Head title="지금 내 몸" acc={free.acc} />
+        <AccNote acc={free.acc} />
         <View ref={has3D(sex) ? guideSpot('my-body') : undefined} style={s.tour} collapsable={false}>
         <View style={s.stage}>
           <View style={s.col}>
@@ -227,8 +227,7 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
 
   return (
     <View ref={guideSpot('my-calc')} style={s.card} collapsable={false}>
-      <Text style={s.label}>지금 내 몸</Text>
-      <Text style={s.projName}>아직 계산하지 않았어요</Text>
+      <Text style={[s.projName, s.first]}>아직 계산하지 않았어요</Text>
       <Text style={s.projSub}>키 · 체중 · 허리로 지금 몸을 3D 로 만들고 목표 몸 4가지를 계산해요.</Text>
       <PressableScale style={s.cta} onPress={() => router.push('/project/new')} accessibilityLabel={tx('내 몸 계산하기')}>
         <Text style={s.ctaTxt}>내 몸 계산하기</Text>
@@ -261,16 +260,14 @@ function FitLink() {
   );
 }
 
-/** 카드 이름 줄 — 오른쪽에 '추정'이라는 것과 얼마나 맞는지. 오늘 탭의 칩을 여기로 옮겼다(12/25): 보고 고칠 수 있는 곳 */
+/**
+ * 카드 맨 위 오른쪽 작은 글 — '추정'이라는 것과 얼마나 맞는지. 오늘 탭의 칩을 여기로 옮겼다(12/25): 보고 고칠 수 있는 곳.
+ * 왼쪽에 있던 카드 이름('내 몸' · '지금 내 몸')은 뺐다 — 바로 위 화면 제목과 같은 말이었다(12/26 대표).
+ */
 const ACC: Record<Accuracy, string> = { high: '높음', good: '좋음', basic: '기본' };
-function Head({ title, acc }: { title: string; acc: Accuracy }) {
+function AccNote({ acc }: { acc: Accuracy }) {
   useThemeMode();
-  return (
-    <View style={s.head}>
-      <Text style={s.label}>{title}</Text>
-      <Text style={s.acc} numberOfLines={1}>{tx('추정 · 정확도 {ACC}', { ACC: ACC[acc] })}</Text>
-    </View>
-  );
+  return <Text style={s.acc} numberOfLines={1}>{tx('추정 · 정확도 {ACC}', { ACC: ACC[acc] })}</Text>;
 }
 
 function Btn({ title, sub, onPress }: { title: string; sub: string; onPress: () => void }) {
@@ -288,9 +285,7 @@ const s = themed(() => StyleSheet.create({
     backgroundColor: colors.panel, borderRadius: 22, padding: 16, marginBottom: 14,
     borderWidth: 1, borderColor: colors.line,
   },
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  label: { fontSize: 10, fontWeight: '800', color: colors.muted, letterSpacing: 2 },
-  acc: { flexShrink: 1, fontSize: 11.5, fontWeight: '600', color: colors.muted },
+  acc: { fontSize: 11.5, fontWeight: '600', color: colors.muted, textAlign: 'right' },
   // 둘러보기가 밝히는 자리(몸 + '내 몸 맞추기') — 테두리가 몸에 붙지 않게 카드 안쪽 여백만큼 넓힌다
   tour: { marginHorizontal: -8, paddingHorizontal: 8, paddingBottom: 10, marginBottom: -10 },
   stage: { alignItems: 'center', marginTop: 10 },
@@ -314,12 +309,13 @@ const s = themed(() => StyleSheet.create({
   fitTxt: { fontSize: 13.5, color: colors.ink, fontWeight: '800' },
   proj: { marginTop: 16 },
   projName: { fontSize: 16, fontWeight: '800', color: colors.ink, marginTop: 6 },
+  first: { marginTop: 0 },
   projSub: { fontSize: 12.5, color: colors.mid, marginTop: 4, lineHeight: 18 },
   bar: { height: 8, borderRadius: 4, backgroundColor: colors.panel3, marginTop: 10, overflow: 'hidden' },
   barTick: { position: 'absolute', top: 0, bottom: 0, width: 2, marginLeft: -1, backgroundColor: colors.mid },
   barTxt: { fontSize: 11.5, color: colors.muted, marginTop: 5, fontWeight: '600' },
   barDone: { color: colors.redText, fontWeight: '800' },
-  barFill: { height: 6, borderRadius: 3, backgroundColor: colors.ink },
+  barFill: { height: 8, borderRadius: 4, backgroundColor: colors.ink },
   btnRow: { flexDirection: 'row', gap: 8, marginTop: 14 },
   kgLine: { fontSize: 13.5, color: colors.ink, fontWeight: '700', marginTop: 8 },
   nudge: {

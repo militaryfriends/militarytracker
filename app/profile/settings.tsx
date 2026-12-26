@@ -11,7 +11,7 @@ import { Linking, StyleSheet, Switch, View } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { useRouter } from 'expo-router';
 import { chooseTheme, colors, themed, useThemePref, useThemeMode, type ThemePref } from '../../src/theme';
-import { Segmented, haptic, setHapticsEnabled, useHapticsEnabled, PressableScale, PRESS_SCALE } from '../../src/ui';
+import { Segmented, haptic, setHapticsEnabled, useHapticsEnabled, PressableScale, PRESS_SCALE, TYPE } from '../../src/ui';
 import { Screen, TopBar, Body, useSafeBack } from '../../src/components/ui';
 import { showAlert } from '../../src/utils/alert';
 import { askSupport, kakaoCsNow } from '../../src/utils/contact';
@@ -596,10 +596,7 @@ function CoachDietRow() {
 }
 
 const s = themed(() => StyleSheet.create({
-  sectionLabel: {
-    fontSize: 10, fontWeight: '800', color: colors.muted,
-    letterSpacing: 2, marginBottom: 10, marginTop: 18,
-  },
+  sectionLabel: { ...TYPE.label, color: colors.muted, marginBottom: 10, marginTop: 18 },
   first: { marginTop: 6 },
   card: {
     backgroundColor: colors.panel, borderRadius: 22, padding: 18,

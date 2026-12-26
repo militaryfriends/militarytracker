@@ -6,16 +6,18 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { Screen, TopBar, Body, SectionLabel, EmptyState, Notice, useSafeBack } from '../../src/components/ui';
 import ExerciseMedia from '../../src/components/ExerciseMedia';
-import { exById, exByPart, EQUIP_LABEL, LEVEL_LABEL, PART_LABEL, PPL_LABEL } from '../../src/data/exercises';
+import { exById, exByPart, isOneSide, ofPart, EQUIP_LABEL, LEVEL_LABEL, PART_LABEL, PART_ORDER, PPL_LABEL } from '../../src/data/exercises';
 import { formByExId } from '../../src/data/formCheck';
-import { useMediaEntry } from '../../src/stores/mediaStore';
-import { rirFor, RISK_NOTE, ROM_NOTE } from '../../src/data/coaching';
+import { mediaRank } from '../../src/data/mediaAlias';
+import { ExRow } from '../../src/components/ExRow';
+import { useExerciseList, useMediaItems, useMediaKind } from '../../src/stores/mediaStore';
+import { rirFor, RISK_NOTE, romNote } from '../../src/data/coaching';
 import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { prescription, repsText } from '../../src/utils/prescription';
 import { repTarget } from '../../src/utils/progression';
-import { lastRecordOf, personalBest, e1rm, fmtSetDetail } from '../../src/utils/stats';
-import { PressableScale, PRESS_SCALE } from '../../src/ui';
+import { lastRecordOf, personalBest, e1rm, fmtBest, isTimed } from '../../src/utils/stats';
+import { PressableScale, PRESS_SCALE, TYPE, FONT, splitNum } from '../../src/ui';
 import { useScreenSize } from '../../src/ui/screenSize';
 import { heroWidth } from '../../src/utils/screenFit';
 import { t, tr } from '../../src/i18n';
@@ -30,7 +32,10 @@ export default function ExerciseDetailScreen() {
   // 운동 화면 휴식 타이머가 실제로 시작하는 값 — 내가 ±15초로 맞춰 둔 값이 있으면 그 값(12/24)
   const restPrefs = useRestPrefs();
   const stats = useAuthStore((s) => s.user?.stats);
-  const hasVideo = !!useMediaEntry(String(exerciseId))?.video;
+  // 영상도 사진도 없는 종목(words) — 큰 그림 칸 대신 낮은 칸에 어디에 힘이 들어가는지를 크게, 하는 법을 먼저(12/26)
+  const words = useMediaKind(String(exerciseId)) === 'none';
+  const all = useExerciseList();
+  const media = useMediaItems();
   // 넓은 화면(폴드 펼침 · 태블릿)에서는 정사각 영상이 첫 화면을 다 차지해 세트 · 횟수가 안 보였다(12/24)
   // — 넓은 화면에서만 화면 높이의 반까지, 가운데에. 보통 폰(키 작은 폰 포함)은 그대로 폭을 꽉 채운다(screenFit.ts)
   const win = useScreenSize();
@@ -49,7 +54,11 @@ export default function ExerciseDetailScreen() {
   const form = formByExId(e.id);
   const last = lastRecordOf(logs, e.id);
   const pb = personalBest(logs, e.id, stats);
-  const related = exByPart(e.part).filter((x) => x.id !== e.id).slice(0, 6);
+  // 전완 · 전신은 영상 있는 종목이 거의 없다 — 그림 있는 것 셋까지, 나머지는 글 줄로
+  const usual = PART_ORDER.includes(e.part);
+  const same = usual ? exByPart(e.part).filter((x) => x.id !== e.id) : ofPart(all, e.part).filter((x) => x.id !== e.id);
+  const related = same.filter((x) => usual || mediaRank(media, x.id) < 2).slice(0, usual ? 6 : 3);
+  const relatedRows = usual ? [] : same.filter((x) => mediaRank(media, x.id) === 2).slice(0, 5);
   // 세트 · 반복 · 여유 횟수는 플랜 · 세션과 같은 처방(레벨 반영)
   const rx = prescription(e, (profileLv ?? 2) as 1 | 2 | 3);
   // 설명 글의 남길 횟수도 같은 처방에서 — 위 줄은 '3회 여유'인데 설명은 '2회 정도 남기세요'이던 것(12/24)
@@ -66,12 +75,12 @@ export default function ExerciseDetailScreen() {
           rounded={0}
           dim={0.2}
           badge={undefined}
-          style={heroW < win.width ? [s.hero, { width: heroW, alignSelf: 'center' }] : s.hero}
+          style={words ? s.band : heroW < win.width ? [s.hero, { width: heroW, alignSelf: 'center' }] : s.hero}
         />
 
         <View style={s.pad}>
           <View style={s.tagRow}>
-            <View style={s.tagDark}><Text style={s.tagDarkTxt}>{PPL_LABEL[e.ppl]}</Text></View>
+            {PPL_LABEL[e.ppl] === PART_LABEL[e.part] ? null : <View style={s.tagDark}><Text style={s.tagDarkTxt}>{PPL_LABEL[e.ppl]}</Text></View>}
             {e.eq.map((q) => (
               <View key={q} style={s.tag}><Text style={s.tagTxt}>{EQUIP_LABEL[q]}</Text></View>
             ))}
@@ -79,12 +88,13 @@ export default function ExerciseDetailScreen() {
             <View style={s.tag}><Text style={s.tagTxt}>{e.pl.includes('home') ? '홈트 가능' : '헬스장'}</Text></View>
           </View>
 
-          <Text style={s.target}>{e.g}</Text>
+          {/* 영상도 사진도 없는 종목은 위 칸이 이미 크게 말한다 */}
+          {words ? null : <Text style={s.target}>{e.g}</Text>}
 
           <View style={s.specRow}>
             {/* 레벨을 고른 적 없는 사람(가입 없이 둘러보기)에게 '내 레벨'이라고 하지 않는다(12/24) */}
             <Spec value={`${rx.sets}`} unit="세트" label={profileLv ? '내 레벨 세트' : '권장 세트'} />
-            <Spec value={repsText(rx.reps)} unit="" label="반복 수" />
+            <Spec value={repsText(rx.reps)} unit="" label={isTimed(e.id) ? (isOneSide(e.id) ? '한쪽 시간' : '세트당 시간') : isOneSide(e.id) ? '한쪽 반복 수' : '반복 수'} />
             <Spec value={`${restFor(restPrefs, e.id, rx.rest)}`} unit="초" label="세트간 휴식" />
           </View>
 
@@ -105,42 +115,47 @@ export default function ExerciseDetailScreen() {
             </View>
           ) : null}
 
-          {pb && (
-            <View style={s.pbBox}>
-              <Text style={s.pbLabel}>개인 기록</Text>
-              <Text style={s.pbVal}>
-                {pb.w > 0 ? `${pb.w}kg × ${pb.r}` : fmtSetDetail(pb)}
-                {pb.w > 0 ? <Text style={s.pbEst}>{'  '}{t('·  추정 1RM {e1rm}kg', { e1rm: Math.round(e1rm(pb.w, pb.r)) })}</Text> : null}
-              </Text>
+          {/* 내 기록 — 개인 기록과 지난 기록을 한 칸에(초록 상자 + 회색 상자 두 개였다, 12/26) */}
+          {pb || last ? (
+            <View style={s.recBox}>
+              {pb ? (
+                <View style={s.recRow}>
+                  <Text style={s.recK}>개인 기록</Text>
+                  <Text style={s.recV} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                    {fmtBest(e.id, pb)}
+                    {pb.w > 0 && !isTimed(e.id) ? <Text style={s.recSub}>{'  '}{t('·  추정 1RM {e1rm}kg', { e1rm: Math.round(e1rm(pb.w, pb.r)) })}</Text> : null}
+                  </Text>
+                </View>
+              ) : null}
+              {last ? (
+                <View style={[s.recRow, pb ? s.recRowLine : null]}>
+                  <Text style={s.recK}>지난 기록</Text>
+                  <Text style={s.recV} numberOfLines={1}>
+                    {t('{sets}세트', { sets: last.sets })}
+                    {last.volume > 0 ? <Text style={s.recSub}>{'  '}{t('총 {n}kg', { n: last.volume.toLocaleString('ko-KR') })}</Text> : null}
+                  </Text>
+                </View>
+              ) : null}
             </View>
-          )}
-
-          {last && (
-            <View style={s.lastBox}>
-              <Text style={s.lastTxt}>
-                최근 기록 · <Text style={s.lastHi}>{t('{sets}세트', { sets: last.sets })}</Text>
-                {last.volume > 0 ? <Text style={s.lastHi}>{'  '}{t('총 {n}kg', { n: last.volume.toLocaleString('ko-KR') })}</Text> : null}
-              </Text>
-            </View>
-          )}
+          ) : null}
 
           {form ? (
             <>
-              <SectionLabel>자주 하는 실수</SectionLabel>
-              {form.w.map((w, i) => (
-                <Point key={i} text={w} mode="w" />
-              ))}
-              <SectionLabel>올바른 수행</SectionLabel>
-              {form.c.map((c, i) => (
-                <Point key={i} text={c} mode="c" />
-              ))}
+              {/* 영상이 없으면 하는 법이 먼저다 */}
+              {words ? <Points title="올바른 수행" list={form.c} mode="c" /> : null}
+              <Points title="자주 하는 실수" list={form.w} mode="w" />
+              {words ? null : <Points title="올바른 수행" list={form.c} mode="c" />}
             </>
           ) : null}
 
-          <SectionLabel>수행 원칙</SectionLabel>
-          <Text style={s.emptyForm}>{ROM_NOTE}</Text>
+          {romNote(e) ? (
+            <>
+              <SectionLabel>수행 원칙</SectionLabel>
+              <Text style={s.emptyForm}>{romNote(e)}</Text>
+            </>
+          ) : null}
 
-          {related.length > 0 && (
+          {related.length + relatedRows.length > 0 && (
             <>
               <SectionLabel>같은 부위 다른 종목</SectionLabel>
               <View style={s.relGrid}>
@@ -158,6 +173,11 @@ export default function ExerciseDetailScreen() {
                   </PressableScale>
                 ))}
               </View>
+              {relatedRows.length ? (
+                <View style={related.length ? s.relRows : null}>
+                  {relatedRows.map((r) => <ExRow key={r.id} ex={r} part={false} onPress={(id) => router.replace(`/exercise/${id}`)} />)}
+                </View>
+              ) : null}
             </>
           )}
 
@@ -172,14 +192,26 @@ function Spec({ value, unit, label }: { value: string; unit: string; label: stri
   useThemeMode();
   // 좁은 폰(320 · 344)에서 '12-15회' · '30-60초'의 끝 글자만 다음 줄로 떨어졌다(12/24) — 칸 안 여백을 줄이고 한 줄로, 안 들어가면 글자를 줄인다
   const { width } = useWindowDimensions();
+  // '6-10회' 의 '회' 처럼 값에 붙어 온 단위는 숫자에서 떼어 작게 쓴다(숫자 글꼴에는 한글이 없어 같은 크기로 두면 굵기가 어긋난다)
+  const [, main, post] = splitNum(value);
+  const tail = post + unit;
   return (
     <View style={[s.spec, width < 350 && s.specTight]}>
       <Text style={s.specVal} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
-        {value}
-        <Text style={s.specUnit}>{unit}</Text>
+        {main}
+        <Text style={s.specUnit}>{tail}</Text>
       </Text>
       <Text style={s.specLabel}>{label}</Text>
     </View>
+  );
+}
+
+function Points({ title, list, mode }: { title: string; list: readonly string[]; mode: 'w' | 'c' }) {
+  return (
+    <>
+      <SectionLabel>{title}</SectionLabel>
+      {list.map((x, i) => <Point key={i} text={x} mode={mode} />)}
+    </>
   );
 }
 
@@ -197,6 +229,8 @@ function Point({ text, mode }: { text: string; mode: 'w' | 'c' }) {
 
 const s = themed(() => StyleSheet.create({
   hero: { width: '100%', aspectRatio: 1 },
+  // 영상도 사진도 없는 종목 — 정사각형 빈 칸 대신 낮은 칸
+  band: { width: '100%', height: 132 },
   pad: { paddingHorizontal: 16, paddingTop: 16 },
   tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   tag: { backgroundColor: colors.panel3, borderRadius: 7, paddingHorizontal: 8, paddingVertical: 4 },
@@ -207,20 +241,20 @@ const s = themed(() => StyleSheet.create({
 
   specRow: { flexDirection: 'row', gap: 8, marginTop: 14 },
   spec: {
-    flex: 1, backgroundColor: colors.panel, borderRadius: 14, padding: 14,
-    borderWidth: 1, borderColor: colors.line,
+    flex: 1, backgroundColor: colors.panel2, borderRadius: 14, padding: 14,
+    borderWidth: 1, borderColor: colors.tileLine,
   },
   specTight: { paddingHorizontal: 10 },
-  specVal: { fontSize: 18, fontWeight: '800', color: colors.ink },
+  specVal: { fontFamily: FONT.num, fontSize: 24, lineHeight: 26, color: colors.ink, fontVariant: ['tabular-nums'] },
   specUnit: { fontSize: 11, fontWeight: '600', color: colors.mid },
   specLabel: { fontSize: 10, color: colors.muted, marginTop: 4 },
 
   rirBox: {
     backgroundColor: colors.panel2, borderRadius: 14, padding: 14,
-    borderWidth: 1, borderColor: colors.line2, marginTop: 10,
+    borderWidth: 1, borderColor: colors.tileLine, marginTop: 10,
   },
   rirHead: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginBottom: 6 },
-  rirLabel: { fontSize: 10, fontWeight: '800', color: colors.muted, letterSpacing: 1.5 },
+  rirLabel: { ...TYPE.label, color: colors.muted },
   rirRange: { fontSize: 15, fontWeight: '800', color: colors.ink },
   rirNote: { fontSize: 12.5, color: colors.mid, lineHeight: 19 },
 
@@ -228,22 +262,18 @@ const s = themed(() => StyleSheet.create({
     backgroundColor: colors.wrongBg, borderRadius: 14, padding: 14,
     borderWidth: 1, borderColor: colors.wrongLine, marginTop: 10,
   },
-  riskTitle: { fontSize: 11, fontWeight: '800', color: colors.wrong, letterSpacing: 0.5, marginBottom: 6 },
+  riskTitle: { fontSize: 12, fontWeight: '700', color: colors.wrong, marginBottom: 6 },
   riskTxt: { fontSize: 13, color: colors.ink, lineHeight: 20 },
 
-  pbBox: {
-    backgroundColor: colors.goodBg, borderRadius: 12, padding: 12,
-    borderWidth: 1, borderColor: colors.goodLine, marginTop: 10,
+  recBox: {
+    backgroundColor: colors.panel2, borderRadius: 14, paddingHorizontal: 14,
+    borderWidth: 1, borderColor: colors.tileLine, marginTop: 10,
   },
-  pbLabel: { fontSize: 10, fontWeight: '800', color: colors.good, letterSpacing: 1.5 },
-  pbVal: { fontSize: 15, fontWeight: '800', color: colors.ink, marginTop: 5 },
-  pbEst: { fontSize: 11, fontWeight: '600', color: colors.mid },
-  lastBox: {
-    backgroundColor: colors.panel2, borderRadius: 12, padding: 12,
-    borderWidth: 1, borderColor: colors.line, marginTop: 10,
-  },
-  lastTxt: { fontSize: 12, color: colors.muted },
-  lastHi: { color: colors.ink, fontWeight: '700' },
+  recRow: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  recRowLine: { borderTopWidth: 1, borderTopColor: colors.line },
+  recK: { ...TYPE.label, color: colors.muted, flexShrink: 0 },
+  recV: { flexShrink: 1, fontSize: 15, fontWeight: '700', color: colors.ink, textAlign: 'right', fontVariant: ['tabular-nums'] },
+  recSub: { fontSize: 12, fontWeight: '500', color: colors.mid },
 
   pointRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 12 },
   pointIcon: {
@@ -258,9 +288,10 @@ const s = themed(() => StyleSheet.create({
   pTxtC: { color: colors.mid },
   // flex: 1(기준 0)은 웹에서 줄 높이를 낮게 잡아 셋째 줄이 잘렸다(검수 2) — 남는 폭만 채우고 높이는 글이 정한다
   pointTxt: { fontSize: 14, color: colors.ink, lineHeight: 21, flexGrow: 1, flexShrink: 1, flexBasis: 'auto', minWidth: 0 },
-  emptyForm: { fontSize: 13, color: colors.muted, lineHeight: 21 },
+  emptyForm: { fontSize: 13, color: colors.muted, lineHeight: 21, marginBottom: 10 },
 
   relGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  relRows: { marginTop: 14 },
   relCard: { width: '31%' },
   relThumb: { width: '100%', aspectRatio: 1, marginBottom: 6 },
   relName: { fontSize: 11, color: colors.mid, lineHeight: 15 },

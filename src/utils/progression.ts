@@ -20,12 +20,19 @@ export const STACK_STEP = 5;
 /** 한 번에 올리자고 하는 폭의 한도 — 지난 무게의 12.5%. 5kg 덤벨에 +2.5kg(50%) 같은 제안을 막는다 */
 export const MAX_JUMP = 0.125;
 
-/** 종목의 기구로 걸음을 고른다 — 머신 · 케이블로만 하는 종목은 5kg, 바벨 · 덤벨 · 스미스 · 원판이 끼면 2.5kg */
+/** 케틀벨은 보통 4kg 간격(8 · 12 · 16 · 20 · 24)이다 */
+export const KB_STEP = 4;
+
+/** 종목의 기구로 걸음을 고른다 — 머신 · 케이블로만 하는 종목은 5kg, 케틀벨만 쓰는 종목은 4kg, 바벨 · 덤벨 · 스미스 · 원판이 끼면 2.5kg */
 export function stepFor(eq: readonly string[] | null | undefined): number {
   if (!Array.isArray(eq) || eq.length === 0) return WEIGHT_STEP;
+  if (eq.every((x) => x === 'kb')) return KB_STEP;
   const stackOnly = eq.every((x) => x === 'mc' || x === 'cb');
   return stackOnly ? STACK_STEP : WEIGHT_STEP;
 }
+/** 증량을 제안할 걸음 — 전용 도구(메디신볼 · 악력기 · 슬레드)는 무게 간격이 제각각이라 제안하지 않는다(0) */
+export const suggestStep = (eq: readonly string[] | null | undefined): number =>
+  (Array.isArray(eq) && eq.length > 0 && eq.every((x) => x === 'etc') ? 0 : stepFor(eq));
 /** 세트 칸 입력 상한(appStore 의 MAX_INPUT 과 같다) — 이 위로는 제안하지 않는다 */
 const MAX_WEIGHT = 1000;
 const EPS = 1e-6;

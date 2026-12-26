@@ -150,14 +150,16 @@ export interface WheelSpec { step: number; count: number; major: number; mid: nu
 /**
  * 칸 · 종목에 맞는 눈금.
  *  · 횟수: 1회씩, 100회까지. 버티는 종목: 5초씩, 10분까지.
- *  · 무게: 덤벨만 쓰는 종목은 0.5kg 씩 100kg 까지(7.5 · 12.5kg 덤벨도 눈금에 있다),
+ *  · 무게: 덤벨 · 케틀벨만 쓰는 종목은 0.5kg 씩 100kg 까지(7.5 · 12.5kg 덤벨도 눈금에 있다),
+ *          전용 도구(메디신볼 · 악력기 · 슬레드)는 1kg 씩 200kg 까지,
  *          그 밖(바벨 · 스미스 · 머신 · 케이블 · 원판)은 2.5kg 씩 400kg 까지.
  * 눈금에 없는 값(예: 7kg 원판 머신)은 [숫자로 입력]으로 넣는다 — 굴림자는 그 값을 눈금 사이에 두고 건드리지 않는다.
  */
 export function wheelSpec(field: PadField, timed: boolean, eq: readonly string[] | null | undefined): WheelSpec {
   if (field === 'r') return timed ? { step: 5, count: 121, major: 6, mid: 2 } : { step: 1, count: 101, major: 5, mid: 0 };
-  const dbOnly = Array.isArray(eq) && eq.length > 0 && eq.every((x) => x === 'db');
-  return dbOnly ? { step: 0.5, count: 201, major: 10, mid: 2 } : { step: 2.5, count: 161, major: 4, mid: 2 };
+  const only = (...k: string[]) => Array.isArray(eq) && eq.length > 0 && eq.every((x) => k.includes(x));
+  if (only('etc')) return { step: 1, count: 201, major: 10, mid: 5 };
+  return only('db', 'kb') ? { step: 0.5, count: 201, major: 10, mid: 2 } : { step: 2.5, count: 161, major: 4, mid: 2 };
 }
 
 /** 값에 가장 가까운 눈금 번호(범위 밖이면 끝 눈금) */

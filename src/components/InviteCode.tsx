@@ -38,7 +38,7 @@ export function InviteCard() {
   if (!INVITE_CODE_IN_APP || ((pro || used) && !open)) return null;
   return (
     <>
-      <PressableScale onPress={() => { haptic.tap(); setOpen(true); }} style={s.card} accessibilityRole="button"
+      <PressableScale onPress={() => setOpen(true)} style={s.card} accessibilityRole="button"
         accessibilityLabel={t('초대 코드 넣기')}>
         <View style={s.cardIcon}><Ionicons name="gift-outline" size={20} color={colors.ink} /></View>
         <View style={{ flex: 1 }}>
@@ -176,13 +176,12 @@ export function TesterCard() {
       <View style={{ flex: 1 }}>
         <Text style={s.testerTitle}>테스터로 함께해 주셔서 고마워요</Text>
         <Text style={s.testerSub}>불편한 점 · 오류 · 바라는 점, 사소한 것도 마음껏 남겨 주세요.</Text>
-        <PressableScale style={s.testerBtn} onPress={() => { haptic.tap(); router.push('/profile/feedback?from=home' as never); }} accessibilityRole="button">
+        <PressableScale style={s.testerBtn} onPress={() => router.push('/profile/feedback?from=home' as never)} accessibilityRole="button">
           <Ionicons name="chatbox-ellipses-outline" size={16} color={colors.bg} />
           <Text style={s.testerBtnTxt}>의견 보내기</Text>
         </PressableScale>
       </View>
-      <PressableScale hitSlop={15} onPress={() => {
-        haptic.select();
+      <PressableScale hitSlop={15} haptic="select" onPress={() => {
         setHidden(true);
         AsyncStorage.setItem(TESTER_HIDE_KEY, String(Date.now())).catch(() => {});
       }} accessibilityRole="button" accessibilityLabel={t('3일 동안 숨기기')}>
@@ -200,7 +199,7 @@ const s = themed(() => StyleSheet.create({
   cardIcon: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.panel2, alignItems: 'center', justifyContent: 'center' },
   cardTitle: { fontSize: 15.5, fontWeight: '700', color: colors.ink },
   cardSub: { marginTop: 2, fontSize: 13, color: colors.muted },
-  dim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' },
+  dim: { flex: 1, backgroundColor: colors.scrim },
   sheet: { backgroundColor: colors.panel, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 22, paddingTop: 10 },
   grab: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.line2, marginBottom: 16 },
   title: { fontSize: 20, fontWeight: '800', color: colors.ink },

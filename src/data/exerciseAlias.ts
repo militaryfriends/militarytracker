@@ -1,80 +1,318 @@
+/* i18n-skip-file */
 /**
- * 종목 별명 검색(12/16, 필라이즈 2.5.8 '운동 별칭 검색') — 헬스장에서 줄여 부르는 말 · 영어 · 다른 이름으로도 종목을 찾는다.
- * 검색어(공백 뺀 것)가 별명을 포함하거나 별명이 검색어로 시작하면 → 그 별명이 가리키는 종목 이름 조각으로 다시 찾는다.
- * 별명을 더할 때: 왼쪽 = 사람이 치는 말(공백 없이), 오른쪽 = 종목 이름에 들어 있는 조각(공백 없이) 여러 개.
+ * 종목마다 사람들이 부르는 다른 이름(12/26) — 줄임말 · 도구나 손잡이만 다른 이름 · 영어. 찾기(utils/exSearch.ts)만 쓴다.
+ * 왼쪽은 종목 id, 오른쪽은 쉼표로 나눈 이름들. 화면에 보이는 이름과 그 번역은 저절로 찾아지니 여기 적지 않는다.
+ * 띄어쓰기 · 대소문자 · 맞춤법 차이(래터럴/레터럴, 푸쉬업/푸시업, 스러스트/쓰러스트)는 찾을 때 알아서 맞춘다.
+ * 종목을 더하면 여기도 한 줄(exSearch 시험이 빠진 종목을 잡는다). 없는 종목을 엉뚱한 종목으로 보내지 않는다 — 도구만 다르고 자세가 같은 것만.
  */
-export const EX_ALIAS: Record<string, string[]> = {
-  벤치: ['벤치프레스'], // i18n-skip
-  벤프: ['벤치프레스'], // i18n-skip
-  인클벤치: ['인클라인벤치프레스', '인클라인덤벨프레스'], // i18n-skip
-  인클: ['인클라인'], // i18n-skip
-  덤벤: ['덤벨벤치프레스'], // i18n-skip
-  데드: ['데드리프트'], // i18n-skip
-  루데: ['루마니안데드리프트'], // i18n-skip
-  rdl: ['루마니안데드리프트'], // i18n-skip
-  스쿼트: ['스쿼트'], // i18n-skip
-  스퀏: ['스쿼트'], // i18n-skip
-  불스: ['불가리안스플릿스쿼트'], // i18n-skip
-  불가리안: ['불가리안스플릿스쿼트'], // i18n-skip
-  랫풀: ['랫풀다운'], // i18n-skip
-  렛풀: ['랫풀다운'], // i18n-skip
-  랫풀다운: ['랫풀다운'], // i18n-skip
-  턱걸이: ['풀업', '친업'], // i18n-skip
-  풀업: ['풀업'], // i18n-skip
-  친업: ['친업'], // i18n-skip
-  밀프: ['밀리터리프레스'], // i18n-skip
-  ohp: ['오버헤드프레스'], // i18n-skip
-  숄프: ['숄더프레스', '오버헤드프레스'], // i18n-skip
-  사레레: ['사이드레터럴레이즈', '케이블사이드레터럴', '원암레터럴레이즈'], // i18n-skip
-  사이드레이즈: ['사이드레터럴레이즈', '레터럴레이즈'], // i18n-skip
-  레레: ['레터럴레이즈'], // i18n-skip
-  프레레: ['프론트레이즈'], // i18n-skip
-  벤오레: ['벤트오버레터럴레이즈'], // i18n-skip
-  후면: ['리어델트', '리버스플라이', '페이스풀'], // i18n-skip
-  리어: ['리어델트'], // i18n-skip
-  레그익스: ['레그익스텐션'], // i18n-skip
-  레익: ['레그익스텐션'], // i18n-skip
-  레그프레스: ['레그프레스'], // i18n-skip
-  레프: ['레그프레스'], // i18n-skip
-  힙쓰: ['힙쓰러스트'], // i18n-skip
-  힙스러스트: ['힙쓰러스트'], // i18n-skip
-  바벨로: ['바벨로우'], // i18n-skip
-  원덤로: ['원암덤벨로우'], // i18n-skip
-  케이블로: ['시티드케이블로우'], // i18n-skip
-  시티드로우: ['시티드케이블로우'], // i18n-skip
-  푸쉬업: ['푸시업'], // i18n-skip
-  팔굽혀펴기: ['푸시업'], // i18n-skip
-  삼두: ['트라이셉스', '푸시다운', '딥스(삼두)', '스컬크러셔', '킥백'], // i18n-skip
-  이두: ['컬'], // i18n-skip
-  푸다: ['푸시다운'], // i18n-skip
-  스컬: ['스컬크러셔'], // i18n-skip
-  복근: ['크런치', '플랭크', '레그레이즈', '싯업', '롤아웃'], // i18n-skip
-  윗몸일으키기: ['싯업', '크런치'], // i18n-skip
-  카프: ['카프레이즈'], // i18n-skip
-  종아리: ['카프레이즈'], // i18n-skip
-  런지: ['런지'], // i18n-skip
-  딥스: ['딥스'], // i18n-skip
-  케이블크로스: ['케이블크로스오버'], // i18n-skip
-  펙덱: ['펙덱플라이'], // i18n-skip
-  체프: ['체스트프레스'], // i18n-skip
-  슈러그: ['슈러그'], // i18n-skip
-  bench: ['벤치프레스'], // i18n-skip
-  deadlift: ['데드리프트'], // i18n-skip
-  squat: ['스쿼트'], // i18n-skip
-  pullup: ['풀업'], // i18n-skip
-  latpulldown: ['랫풀다운'], // i18n-skip
-  row: ['로우'], // i18n-skip
-  curl: ['컬'], // i18n-skip
-  press: ['프레스'], // i18n-skip
+export const EX_AKA: Record<string, string> = {
+  pushup: '팔굽혀펴기, 팔굽, 핸드릴리즈 푸시업, 중량 푸시업, 링 푸시업, TRX 푸시업, 밴드 푸시업, 티푸시업, press up, weighted push up, ring push up, hand release push up',
+  kneepushup: '니 푸시업, 무릎 대고 푸시업, 무릎 팔굽혀펴기, 여자 푸시업, knee push up',
+  widepushup: '넓은 푸시업, wide push up',
+  diamondpushup: '클로즈그립 푸시업, 내로우 푸시업, 좁은 푸시업, 삼각 푸시업, close grip push up, narrow push up',
+  declinepushup: '발 올린 푸시업, 짐볼 푸시업, feet elevated push up',
+  inclinepushup: '벽 푸시업, 벽 팔굽혀펴기, 의자 푸시업, 벤치 푸시업, wall push up',
+  bench: '벤치, 벤프, 평벤치, 플랫 벤치, 바벨 벤치프레스, 바벨 체스트프레스, 와이드그립 벤치프레스, 포즈 벤치프레스, 스포토 프레스, 핀 프레스, bench, bb bench, flat bench press, barbell bench press, pause bench press',
+  inclinebench: '인클 벤치, 인벤, 바벨 인클라인, 인클라인 바벨프레스, 윗가슴 벤치, incline barbell bench press',
+  declinebench: '디클라인 바벨프레스, 스미스 디클라인 벤치프레스, 아랫가슴 벤치, smith machine decline press, decline barbell bench press',
+  dbbench: '덤벤, 덤벨프레스, 덤벨 체스트프레스, 플랫 덤벨프레스, 원암 덤벨프레스, 뉴트럴 덤벨프레스, 덤벨 벤치, db bench, dumbbell press, db press, one arm dumbbell bench press',
+  incdbpress: '인클라인 덤벨프레스, 인덤프, 인클 덤벨, 인클라인 덤벨 벤치프레스, incline db press, incline dumbbell bench press',
+  decdbpress: '디클라인 덤벨프레스, 디클라인 덤벨 벤치프레스, decline db press',
+  dbfly: '덤벨 플라이, 디클라인 덤벨 플라이, 플랫 플라이, 가슴 플라이, db fly, chest fly, decline dumbbell fly',
+  incdbfly: '인클라인 플라이, incline fly, incline db fly',
+  crossover: '케이블 플라이, 케이블 크로스, 케크, 케이블 가슴, 케이블 체스트 플라이, cable fly, cable crossover, cable cross',
+  lowcablefly: '로우 투 하이 플라이, 로우 풀리 플라이, 로우 케이블 크로스오버, low to high cable fly',
+  highcablefly: '하이 투 로우 플라이, 하이 풀리 플라이, 하이 케이블 크로스오버, high to low cable fly',
+  pecdeck: '펙덱, 버터플라이, 버터플라이 머신, 플라이 머신, 나비 머신, 나비기구, 펙덱 머신, 체스트 플라이 머신, 가슴 모으는 기구, pec deck fly, butterfly machine, machine fly, chest fly machine',
+  chestpressmc: '체프, 가슴 프레스 머신, 해머스트렝스 체스트프레스, 해머 체스트프레스, 플랫 머신 프레스, 수평 체스트프레스, 멀티프레스, 가슴 미는 기구, machine chest press, hammer strength chest press',
+  dipschest: '딥스, 평행봉, 중량 딥스, 링 딥스, 체스트 딥, 바 딥스, dip, weighted dips, ring dips, parallel bar dip',
+  smithbench: '스미스 벤치, 스미스 벤치프레스, 스미스 플랫 벤치, smith bench',
+  svend: '플레이트 프레스, 플레이트 스퀴즈, 원판 프레스, 원판 모으기, plate squeeze press',
+  floorpress: '바닥 프레스, 덤벨 플로어 프레스, 바벨 플로어 프레스, dumbbell floor press',
+  pikepushup: '어깨 푸시업, 파이크 프레스',
+  archerpushup: '활쏘기 푸시업',
+  plyopushup: '클랩 푸시업, 박수 푸시업, 점프 푸시업, clap push up, explosive push up',
+  spiderpushup: '스파이더 푸시업',
+  hindupushup: '다이브 바머 푸시업, 인도 푸시업, dive bomber push up',
+  revbench: '리버스 벤치프레스, 언더그립 벤치프레스, reverse grip bench',
+  squeezepress: '헥스 프레스, 덤벨 스퀴즈 프레스, 클로즈그립 덤벨프레스, 덤벨 모아 밀기, hex press, close grip dumbbell press',
+  guillotine: '넥 프레스, 목 벤치프레스, neck press',
+  pullup: '턱걸이, 풀업, 와이드 풀업, 중량 풀업, 중량 턱걸이, 뉴트럴 풀업, 뉴트럴그립 풀업, 체스트 투 바, 키핑 풀업, 오버그립 풀업, 정자세 턱걸이, 커맨도 풀업, wide grip pull up, weighted pull up, neutral grip pull up, chest to bar, kipping pull up',
+  chinup: '언더그립 풀업, 언더그립 턱걸이, 언더 턱걸이, 역수 턱걸이, 중량 친업, underhand pull up, weighted chin up',
+  latpull: '랫풀, 렛풀다운, 랫풀다운 머신, 비하인드넥 랫풀다운, 풀다운, 등 당기는 기구, 랫 풀 다운, lat pull, pulldown, behind the neck pulldown',
+  widelatpull: '와이드 랫풀, 넓은 랫풀다운, wide grip pulldown',
+  closelatpull: '클로즈 랫풀, V바 랫풀다운, 브이바 랫풀다운, 내로우 랫풀다운, 뉴트럴그립 랫풀다운, 패러럴그립 랫풀다운, 맥그립 랫풀다운, v bar pulldown, neutral grip pulldown, narrow grip pulldown',
+  revlatpull: '언더그립 랫풀다운, 언더 랫풀, 리버스 랫풀다운, underhand lat pulldown, supinated pulldown',
+  deadlift: '데드, 컨벤셔널 데드리프트, 컨벤, 바벨 데드리프트, 데피싯 데드리프트, 포즈 데드리프트, 클래식 데드리프트, conventional deadlift, deficit deadlift, pause deadlift',
+  rdl: '루데, 루마니안, 바벨 루마니안 데드리프트, 덤벨 루마니안 데드리프트, 케틀벨 루마니안 데드리프트, 덤벨 rdl, barbell rdl, dumbbell romanian deadlift, db rdl',
+  bbrow: '바로우, 바벨로, 벤트오버 바벨로우, 벤트오버 로우, 언더그립 바벨로우, 예이츠 로우, 리버스그립 바벨로우, 바벨 벤트오버 로우, bent over row, yates row, underhand barbell row',
+  pendlay: '펜들레이, 펜들리 로우, 데드스톱 로우, pendlay',
+  dbrow: '덤벨 벤트오버 로우, 투암 덤벨로우, 고릴라 로우, 케틀벨 로우, 양손 덤벨로우, dumbbell bent over row, gorilla row, kettlebell row',
+  onearmdbrow: '원덤로, 원암로우, 한팔 덤벨로우, 한손 덤벨로우, 덤벨 원암 로우, 크로크 로우, 싱글암 덤벨로우, one arm row, single arm dumbbell row, kroc row',
+  cablerow: '케이블로, 롱풀, 롱 풀, 시티드로우, 케이블 로우, 시티드 롱풀 로우, 롱풀 머신, 스탠딩 케이블로우, long pull, seated row, low cable row',
+  tbarrow: '티바로우, 티바, 티바 로우 머신, 티바로우 머신, T바 로우, t bar row machine, t bar',
+  chestsupportedrow: '실로우, 씰로우, 씰 로우, 인클라인 덤벨로우, 인클라인 로우, 벤치 풀, 체서로, 엎드려 로우, seal row, incline dumbbell row, bench pull',
+  invertedrow: '호주식 풀업, 오스트레일리안 풀업, 바디 로우, TRX 로우, 링 로우, 누워서 턱걸이, 슬링 로우, australian pull up, body row, trx row, ring row',
+  facepull: '페풀, 페이스 풀, 로프 페이스풀, 밴드 페이스풀, 케이블 페이스풀, 어깨 후면 당기기, rope face pull, band face pull',
+  straightarmpull: '암풀다운, 랫 프레이어, 랫프레이어, 스트레이트 암 풀다운, 로프 풀다운, 스암풀, lat prayer, straight arm lat pulldown, arm pulldown, stiff arm pulldown',
+  cablepullover: '로프 풀오버, 케이블 랫 풀오버, cable lat pullover',
+  backext: '하이퍼익스텐션, 로만체어, 백익스, 허리 운동 기구, 하이퍼 익스텐션, 45도 백익스텐션, 허리 펴기, hyperextension, roman chair',
+  shrug: '덤벨 슈러그, 케이블 슈러그, 스미스 슈러그, 승모근 운동, 어깨 으쓱, dumbbell shrug, cable shrug, smith machine shrug',
+  bbshrug: '바벨슈러그, 비하인드백 슈러그, barbell shrug behind the back',
+  negativepullup: '네거티브 턱걸이, 내려오기 턱걸이, negative pull up',
+  landminerow: '랜드마인 티바로우, 투암 랜드마인 로우, landmine row',
+  seatedshrug: '앉아서 슈러그, 앉은 슈러그',
+  reversefly: '덤벨 리버스 플라이, 리버스 덤벨 플라이, 후면 플라이, rear delt fly, reverse dumbbell fly',
+  bandedpulldown: '밴드 랫풀다운, 밴드 풀다운, 밴드 랫풀, band lat pulldown',
+  rackpull: '랙 데드리프트, 블록 풀, 하프 데드리프트, 랙데드, block pull, rack deadlift',
+  goodmorning: '바벨 굿모닝, 굿모닝 엑서사이즈, 시티드 굿모닝, 밴드 굿모닝, barbell good morning',
+  bwsquat: '에어 스쿼트, 맨몸스쿼트, 밴드 스쿼트, 스쿼트 맨몸, 홈트 스쿼트, air squat, bodyweight squat, band squat',
+  backsquat: '스쾃, 스퀏, 백스쿼트, 백 스쿼트, 하이바 스쿼트, 로우바 스쿼트, 포즈 스쿼트, 파워리프팅 스쿼트, 풀 스쿼트, 하프 스쿼트, back squat, high bar squat, low bar squat, pause squat',
+  frontsquat: '프스쿼, 프론트스쿼트, 케틀벨 프론트 스쿼트, front squat',
+  sumosquat: '와이드 스쿼트, 플리에 스쿼트, 덤벨 스모 스쿼트, 케틀벨 스모 스쿼트, wide squat, plie squat',
+  bulgarian: '불스, 불스스, 불가리안, 불가리안스쿼트, 불가리안 스쿼트, 브스스, 뒷발 올린 스쿼트, bss, rear foot elevated split squat',
+  dbsquat: '덤벨스쿼트, 덤벨 들고 스쿼트',
+  legpress: '레그 프레스, 레프, 파워 레그프레스, 45도 레그프레스, 시티드 레그프레스, 원레그 레그프레스, 싱글레그 레그프레스, 다리 미는 기구, single leg press, seated leg press',
+  legext: '레익, 레그익스, 레그 익스텐션, 원레그 익스텐션, 앞허벅지 기구, 허벅지 펴는 기구, leg extension machine, quad extension',
+  legcurl: '스탠딩 레그컬, 니링 레그컬, 원레그컬, 뒷허벅지 기구, standing leg curl, kneeling leg curl',
+  lyinglegcurl: '라잉레그컬, 누워서 레그컬, 엎드려 레그컬, 프론 레그컬, prone leg curl',
+  seatedlegcurl: '앉아서 레그컬, 시티드레그컬',
+  rdlleg: '하체 루마니안, 햄스트링 데드리프트',
+  lunge: '덤벨 런지, 바벨 런지, 프론트 런지, 프론트랙 런지, 제자리 런지, 포워드 런지, dumbbell lunge, barbell lunge, forward lunge',
+  walkinglunge: '워킹 런지, 덤벨 워킹런지, 샌드백 런지, 걷는 런지, dumbbell walking lunge, sandbag lunge',
+  reverselunge: '백런지, 백 런지, 뒤로 런지, 리버스 런지, 덤벨 리버스런지, back lunge, step back lunge',
+  sidelunge: '래터럴 런지, 옆 런지, 사이드 런지, lateral lunge',
+  hipadduction: '이너타이, 이너싸이, 안쪽 허벅지 기구, 힙 어덕터, 케이블 힙 어덕션, 다리 모으는 기구, 내전근 운동, inner thigh, adductor machine, hip adductor',
+  stepup: '박스 스텝업, 스텝 다운, 피터슨 스텝업, 계단 오르기 동작, 덤벨 스텝업, step down, box step up, peterson step up',
+  hipthrust: '힙쓰, 바벨 힙쓰러스트, 힙 쓰러스트, 힙트러스트, 덤벨 힙쓰러스트, 엉덩이 들어올리기, barbell hip thrust, dumbbell hip thrust',
+  glutebridge: '브릿지, 힙브릿지, 힙 브릿지, 프로그 펌프, 바벨 글루트 브릿지, 브리지, hip bridge, frog pump, barbell glute bridge',
+  calfraise: '카프, 종아리 운동, 발뒤꿈치 들기, 까치발, 덤벨 카프레이즈, 싱글레그 카프레이즈, 맨몸 카프레이즈, 카프 레이즈, bodyweight calf raise, single leg calf raise, dumbbell calf raise',
+  seatedcalf: '시티드카프, 앉아서 카프레이즈, 시티드 카프, 가자미근 운동',
+  hacksquat: '핵스, 핵스쿼트 머신, 핵 스쿼트, 리버스 핵스쿼트, 바벨 핵스쿼트, 핵프레스, hack squat machine, reverse hack squat, barbell hack squat',
+  smithsquat: '스미스 스쿼트, 스미스머신스쿼트, smith squat',
+  sldl: '원레그 데드리프트, 한다리 데드리프트, 한발 데드리프트, 싱글레그 루마니안 데드리프트, 싱글레그 rdl, single leg rdl, one leg deadlift, single leg romanian deadlift',
+  glutekickback: '케이블 글루트 킥백, 케이블 힙 익스텐션, 엉덩이 킥백, 케이블 킥백 엉덩이, cable glute kickback, cable hip extension',
+  hipabduction: '케이블 힙 어브덕션, 스탠딩 힙 어브덕션, 스탠딩 어브덕터, cable hip abduction, standing hip abduction',
+  jumpsquat: '점프 스쿼트, 스쿼트 점프, 턱 점프, 무릎 모아 뛰기, squat jump, tuck jump',
+  wallsit: '벽 스쿼트, 투명의자, 투명 의자, 월 시트, wall squat',
+  boxsquat: '의자 스쿼트, 벤치 스쿼트, 박스 스쿼트, 의자에 앉았다 일어나기, chair squat',
+  goblet: '고블렛 스쿼트, 케틀벨 스쿼트, 케틀벨 고블릿 스쿼트, 덤벨 고블릿 스쿼트, kettlebell squat, goblet',
+  ohp: 'ohp, 오헤프, 숄프, 바벨 숄더프레스, 스탠딩 프레스, 스탠딩 바벨프레스, 바벨 오버헤드프레스, 오버헤드프레스, barbell shoulder press, standing press, strict press',
+  dbshoulderpress: '덤숄프, 덤벨 오버헤드 프레스, 원암 숄더프레스, 케틀벨 프레스, 케틀벨 숄더프레스, 스탠딩 덤벨프레스, 덤벨숄더프레스, db shoulder press, dumbbell overhead press, kettlebell press, one arm shoulder press',
+  seateddbpress: '시티드 덤벨 숄더프레스, 앉아서 덤벨프레스, seated dumbbell shoulder press',
+  arnold: '아놀드, 아놀드프레스, 아널드 프레스',
+  militarypress: '밀프, 밀리터리프레스, 시티드 바벨프레스, 시티드 바벨 숄더프레스, seated barbell press',
+  pushpress: '푸쉬프레스, 푸시 저크, 푸쉬 저크, 저크, push jerk',
+  latraise: '사레레, 사이드레이즈, 사이드 레이즈, 레레, 레터럴 레이즈, 래터럴 레이즈, 사이드 래터럴 레이즈, 덤벨 사레레, 시티드 사레레, 옆으로 들기, side raise, lateral raise, side lateral raise, seated lateral raise',
+  frontraise: '프레레, 프론트 레이즈, 덤벨 프론트레이즈, 바벨 프론트레이즈, 앞으로 들기, front raise, dumbbell front raise',
+  bentoverraise: '벤오레, 벤트오버 사레레, 벤트오버 레터럴 레이즈, 후면 레이즈, 숙여서 사레레, rear delt raise, bent over lateral raise',
+  cablelatraise: '케이블 사레레, 케사레, 케이블 레터럴레이즈, 케이블 사이드 레이즈, cable lateral raise, cable side raise',
+  reardeltfly: '리어델트, 리어델트 레이즈, 후면 어깨 덤벨, 리어 델트, 덤벨 리어델트 플라이, rear delt fly',
+  cablereardelt: '케이블 리어델트, 케이블 후면 어깨, 케이블 리버스 플라이, cable rear delt fly, cable reverse fly',
+  uprow: '업라이트 로우, 업라, 바벨 업라이트로우, 케이블 업라이트로우, 덤벨 업라이트로우, 이지바 업라이트로우, upright row, cable upright row',
+  facepullsh: '어깨 페이스풀, 페이스풀 어깨',
+  smithshoulderpress: '스미스 숄더프레스, 스미스 숄프, 스미스 오버헤드프레스, 스미스 밀리터리 프레스, smith shoulder press, smith overhead press',
+  landminepress: '랜드마인 숄더프레스, 하프닐링 랜드마인 프레스, landmine shoulder press',
+  platefrontraise: '원판 프론트레이즈, 플레이트 레이즈, plate raise',
+  sixwayraise: '식스웨이 레이즈, 6way 레이즈, six way raise',
+  cubanrotation: '쿠반 프레스, 큐반 프레스, 큐반 로테이션, cuban press',
+  onearmlatraise: '원암 사레레, 한팔 사레레, single arm lateral raise',
+  leaninglatraise: '기대서 사레레, 리닝 사레레, 린 어웨이 레터럴 레이즈, lean away lateral raise',
+  zpress: '지프레스, 제트프레스, Z 프레스, 앉아서 오버헤드프레스, z press',
+  bradford: '브래드포드, 브래드포드 록키 프레스, bradford',
+  handstandhold: '물구나무서기, 물구나무, 핸드스탠드, 벽 물구나무, handstand, wall handstand',
+  pikepushupsh: '파이크 푸시업 어깨',
+  bandedlatraise: '밴드 사레레, 밴드 레터럴레이즈, 밴드 사이드 레이즈, band lateral raise',
+  inclinereardelt: '인클라인 리어델트, 엎드려 후면 레이즈, incline rear delt raise',
+  cablefrontraise: '케이블 프레레, cable front raise',
+  behindneckpress: '비하인드넥프레스, 목 뒤 프레스, 비하인드 넥, btn press, behind the neck press',
+  scaption: '스캡션, 스캐이션 레이즈, scaption',
+  bbcurl: '바컬, 바벨 컬, 스탠딩 바벨컬, 클로즈그립 바벨컬, 치팅 컬, 스트레이트바 컬, 이두 바벨, barbell bicep curl, straight bar curl, cheat curl',
+  dbcurl: '덤컬, 덤벨 컬, 얼터네이트 덤벨컬, 얼터 컬, 시티드 덤벨컬, 웨이터 컬, 이두컬, 바이셉스 컬, 아령 운동, bicep curl, alternating dumbbell curl, seated dumbbell curl, waiter curl',
+  hammercurl: '해머 컬, 덤벨 해머컬, 크로스바디 해머컬, 인클라인 해머컬, 햄머컬, cross body hammer curl, incline hammer curl',
+  preachercurl: '프리처 컬, 프리쳐컬, 프리쳐 컬, EZ바 프리처컬, 이지바 프리처컬, 바벨 프리처컬, ez bar preacher curl',
+  dbpreachercurl: '원암 프리처컬, 덤벨 프리쳐컬, one arm preacher curl',
+  concentrationcurl: '컨센컬, 컨센트레이션 컬, 콘센트레이션 컬',
+  cablecurl: '케이블 컬, 케이블 바이셉스 컬, 케이블 이두, 케이블 프리처컬, cable bicep curl',
+  incdbcurl: '인클라인 컬, 인클 컬, 인클라인 덤벨 컬, incline curl',
+  spidercurl: '스파이더 컬, 인클라인 엎드려 컬',
+  cablehammer: '로프 해머컬, 케이블 로프 해머컬, 로프 컬, rope hammer curl, rope curl',
+  reversecurl: '리버스 컬, 리버스 바벨컬, 오버그립 컬, 리버스 이지바컬, 전완 컬, reverse barbell curl, reverse ez bar curl',
+  onearmcablecurl: '원암 케이블 컬, 한팔 케이블컬, single arm cable curl',
+  pushdown: '푸다, 푸쉬다운, 푸시다운, 케푸, 트라이셉스 푸시다운, V바 푸시다운, 스트레이트바 푸시다운, 프레스다운, tricep pushdown, v bar pushdown, press down',
+  ropepushdown: '로프 푸쉬다운, 로프푸다, 로프 프레스다운, rope tricep pushdown',
+  ohext: '오버헤드 익스텐션, 트라이셉스 익스텐션, 덤벨 오버헤드 익스텐션, 프렌치 프레스, 시티드 트라이셉스 익스텐션, 투암 덤벨 익스텐션, 오트익, overhead tricep extension, french press, dumbbell tricep extension',
+  lyingext: '라잉 익스텐션, 라트익, 덤벨 라잉 익스텐션, 누워서 삼두, lying tricep extension',
+  dipstri: '삼두 딥스, 트라이셉스 딥스, 바디 딥스, tricep dips',
+  closegripbench: '클그벤, 클벤, 클로즈그립 벤치, 내로우 벤치프레스, 좁은 벤치프레스, 스미스 클로즈그립 벤치프레스, narrow grip bench press, cgbp, smith close grip bench press',
+  kickback: '킥백, 덤벨 킥백, 삼두 킥백, dumbbell kickback, tricep kickback',
+  benchdip: '벤치 딥스, 체어 딥스, 의자 딥스, 바닥 딥스, 플로어 딥스, chair dips, floor dips',
+  skullcrusher: '스컬, 스컬 크러셔, 덤벨 스컬크러셔, 이지바 스컬크러셔, 이마 찧기, ez bar skull crusher, dumbbell skull crusher',
+  revpushdown: '언더그립 푸시다운, 리버스 푸시다운, underhand pushdown',
+  diamondpushuptri: '삼두 푸시업, 트라이셉스 푸시업, tricep push up',
+  ohropeext: '로프 오버헤드 익스텐션, 케이블 오버헤드 익스텐션, 케이블 오버헤드 트라이셉스 익스텐션, cable overhead extension, overhead cable tricep extension',
+  onearmohext: '원암 오버헤드 익스텐션, 한팔 오버헤드 익스텐션, 원암 덤벨 익스텐션, one arm overhead extension, single arm overhead tricep extension',
+  crunch: '크런치, 짐볼 크런치, 중량 크런치, 스위스볼 크런치, 상복부 운동, ab crunch, weighted crunch, stability ball crunch',
+  revcrunch: '리버스 크런치, 힙 레이즈, 힙레이즈, 리버스 크런치 머신, reverse crunch',
+  bicyclecrunch: '바이시클 크런치, 자전거 크런치, 크로스 크런치, 엘보 투 니, 바이시클, bicycle, cross crunch, elbow to knee',
+  plank: '엘보 플랭크, 하이 플랭크, 풀 플랭크, 중량 플랭크, 플랭크 트위스트, 플랭크 니터치, 버티기, high plank, forearm plank, weighted plank',
+  sideplank: '사이드 플랭크, 옆 플랭크, 사이드 플랭크 힙딥, 옆구리 플랭크, side plank hip dip',
+  legraise: '레그 레이즈, 라잉 레그레이즈, 누워서 다리 들기, 다리 들기, 하복부 운동, lying leg raise',
+  hanginglegraise: '행잉레그레이즈, 행레레, 매달려 다리 들기, 철봉 다리 들기, hanging leg raise',
+  russiantwist: '러시안 트위스트, 메디신볼 트위스트, 플레이트 트위스트, 옆구리 트위스트, weighted russian twist, plate twist',
+  mountainclimber: '마클, 마운틴 클라이머, 스파이더 플랭크, 크로스바디 마운틴클라이머, 산타기, mountain climbers, spider plank',
+  deadbug: '데드 버그, 죽은 벌레',
+  hollowhold: '할로우 홀드, 할로우 바디 홀드, 할로우바디, hollow body hold',
+  vup: '브이 업, V업, 브이싯, V싯, 잭나이프, 파이크 크런치, v sit up, jackknife, v sit',
+  cablecrunch: '케이블크런치, 로프 크런치, 니링 케이블 크런치, 케크런치, kneeling cable crunch, rope crunch',
+  abwheel: '앱휠, 앱롤러, 앱슬라이드, 슬라이드 휠, AB 슬라이드, 복근 바퀴, 롤아웃, 앱 롤아웃, 바벨 롤아웃, 스탠딩 앱휠, ab roller, rollout, barbell rollout',
+  seatedknee: '레그 풀인, 니업, 니턱, 시티드 레그턱, 벤치 니업, seated knee tuck, leg pull in, knee tuck',
+  dbsidebend: '사이드 벤드, 덤벨 사이드벤드, 옆구리 덤벨, 케이블 사이드 벤드, side bend, cable side bend',
+  heeltouch: '힐 터치, 발뒤꿈치 터치, 얼터네이트 힐터치, heel taps, heel touches',
+  flutterkick: '플러터 킥, 시저 킥, 시저킥, 물장구, 가위차기, scissor kick, flutter kicks',
+  pallofpress: '팔로프, 팔로프프레스, 밴드 팔로프 프레스, 안티로테이션 프레스, pallof, anti rotation press',
+  cablewoodchop: '케이블우드찹, 우드 찹, 우드촙, 케이블 로테이션, 케이블 우드촙, 케이블 트위스트, cable rotation, cable twist, cable wood chopper',
+  assistedpullup: '어시스트 풀업, 턱걸이 머신, 풀업 머신, 풀업 어시스트, 그라비톤, 밴드 풀업, 밴디드 풀업, 보조 턱걸이, 어시스트 턱걸이, assisted pull up machine, band assisted pull up, gravitron',
+  ezcurl: '이지바컬, 이지바 컬, EZ바컬, 이지컬, 이바컬, ez curl, ez bar bicep curl',
+  machinepreacher: '암컬 머신, 이두 머신, 프리처컬 머신, 머신 컬, 바이셉스 컬 머신, 이두 기구, 암컬, arm curl machine, bicep curl machine, machine bicep curl',
+  onearmpushdown: '원암 푸시다운, 한팔 푸시다운, 싱글암 푸시다운, single arm pushdown',
+  dipmachine: '딥 머신, 딥스머신, 시티드 딥스, 트라이셉스 프레스 머신, 삼두 머신, seated dip, tricep press machine',
+  cablekickback: '케이블 트라이셉스 킥백, 케이블 삼두 킥백, cable tricep kickback',
+  abcrunchmc: '복근 머신, 크런치 머신, 앱도미널 머신, 복근 기구, 앱도미널 크런치 머신, 뱃살 기구, ab machine, crunch machine, abdominal machine',
+  declinesitup: '디클라인싯업, 디클라인 크런치, 디클라인 벤치 싯업, 경사 윗몸일으키기, decline crunch, decline sit up',
+  hangingkneeraise: '행잉니레이즈, 행잉 니업, 매달려 무릎 들기, hanging knee raise, knee raise',
+  captainschair: '캡틴체어, 캡틴스체어, 로만체어 레그레이즈, 버티컬 니레이즈, 캡틴체어 레그레이즈, 딥스대 레그레이즈, vertical knee raise, captain chair leg raise',
+  onearmlatpull: '한팔 랫풀다운, 원암 랫풀, 싱글암 랫풀다운, single arm lat pulldown',
+  seatedrowmc: '로우 머신, 아이소레터럴 로우, 머신 로우, 해머스트렝스 로우, 등 로우 머신, row machine, machine row, hammer strength row',
+  highrowmc: '하이로우, 하이로우 머신, 하이 로우, high row',
+  inclinechestpressmc: '인클라인 머신, 인클라인 해머프레스, 윗가슴 머신, incline machine press',
+  seatedhipabd: '아웃타이, 아웃싸이, 힙 어브덕션 머신, 어브덕터, 다리 벌리는 기구, 중둔근 기구, outer thigh, abductor machine, hip abductor',
+  woodchop: '덤벨 우드찹, 밴드 우드찹, 덤벨 우드촙, dumbbell woodchop, band woodchop',
+  shoulderpressmc: '숄더프레스머신, 머신 숄더프레스, 바이킹 프레스, 어깨 프레스 머신, 어깨 머신, 해머 숄더프레스, 어깨 미는 기구, machine shoulder press, viking press',
+  curl21s: '21컬, 트웬티원 컬, 이십일 컬, 21s, 21 curl',
+  dragcurl: '드래그 컬, 바벨 드래그컬',
+  zottman: '조트만, 조트만 컬, 자트만 컬, zottman',
+  widecurl: '와이드 바벨컬, 와이드그립 바벨컬, wide grip barbell curl',
+  jmpress: '제이엠 프레스, JM 프레스',
+  bandedpushdown: '밴드 푸시다운, 밴드 삼두, 밴드 푸쉬다운, band pushdown',
+  toetouch: '토 터치, 토터치 크런치, 발끝 터치, toe touch crunch, toe touches',
+  plankjack: '플랭크 잭, 플랭크 점핑잭, plank jack',
+  scorpion: '스콜피온 트위스트, scorpion twist',
+  dragonflag: '드래곤 플래그, 용깃발, dragon flag',
+  lsit: '엘싯, 엘 싯, L 싯, L 시트, l sit',
+  windshieldwiper: '와이퍼, 윈드실드 와이퍼, 바닥 와이퍼, floor wipers',
+  copenhagen: '코펜하겐, 코펜하겐 사이드플랭크, 내전근 플랭크, copenhagen adductor',
+  hollowrock: '할로우 락, 할로우 바디 락, hollow body rock',
+  bandedcrunch: '밴드 크런치, band crunch',
+  hangingwiper: '행잉 와이퍼, 매달려 와이퍼, hanging wipers',
+  dbpullover: '풀오버, 벤치 풀오버, 바벨 풀오버, db pullover, bench pullover, barbell pullover',
+  smithinclinebench: '스미스 인클라인, 스미스 인클라인 벤치, 스인벤, 인클라인 스미스, smith incline bench, smith incline press',
+  declinechestpressmc: '디클라인 머신, 디클라인 해머프레스, 아랫가슴 머신, 디클라인 프레스 머신, decline machine press',
+  cablechestpress: '케이블 프레스, 스탠딩 케이블 프레스, 인클라인 케이블 프레스, standing cable press',
+  inclinecablefly: '벤치 케이블 플라이, 플랫 케이블 플라이, 케이블 벤치 플라이, bench cable fly',
+  onearmpushup: '한손 푸시업, 한팔 푸시업, 원핸드 푸시업, 한손 팔굽혀펴기, single arm push up',
+  assisteddip: '어시스트 딥스, 딥스 머신, 딥스 어시스트, 보조 딥스, 밴드 딥스, 딥 어시스트, dip assist, machine assisted dips, band assisted dips',
+  bandedchestpress: '밴드 체스트프레스, 밴드 벤치프레스, 밴드 가슴운동, band chest press',
+  meadowsrow: '메도우즈 로우, 메도스 로우, 원암 랜드마인 로우, 원암 티바로우, one arm landmine row, single arm t bar row',
+  smithrow: '스미스 로우, 스미스 바벨로우, 스미스머신 벤트오버 로우, smith row, smith machine bent over row',
+  onearmcablerow: '한팔 케이블로우, 원암 시티드로우, 싱글암 케이블로우, single arm cable row, one arm seated row',
+  lowrowmc: '로우로우, 로로우, 로우로우 머신, 해머 로우로우, low row',
+  pullovermc: '머신 풀오버, 노틸러스 풀오버, nautilus pullover, machine pullover',
+  scappullup: '스캐플라 풀업, 스카풀라 풀업, 견갑 풀업, 날개뼈 풀업, 숄더 풀업, scap pull up',
+  muscleup: '링 머슬업, 바 머슬업, ring muscle up, bar muscle up',
+  superman: '슈퍼맨 자세, 엎드려 등 들기, 백 익스텐션 맨몸, superman hold',
+  backextmc: '백익스 머신, 허리 머신, 로우백 머신, 허리 기구, lower back machine',
+  bandedrow: '밴드 로우, 밴드 시티드로우, 밴드 등운동, band row, resistance band row',
+  renegaderow: '레네게이드 로우, 플랭크 로우, 덤벨 플랭크 로우, plank row',
+  neckcurl: '넥컬, 목 운동, 목 앞쪽 운동, 넥 플렉션, neck flexion',
+  neckext: '넥 익스, 목 뒤쪽 운동, 넥 하네스, neck harness',
+  sumodeadlift: '스모데드, 스모 데드, 스모, 덤벨 스모 데드리프트, 케틀벨 스모 데드리프트, 와이드 데드리프트, sumo dl, kettlebell sumo deadlift',
+  trapbardeadlift: '헥스바 데드리프트, 트랩바, 헥사바 데드리프트, 트랩바데드, hex bar deadlift, trap bar',
+  stiffdeadlift: '스티프 데드리프트, 스티프레그드 데드리프트, 스티프, 스데, 덤벨 스티프 데드리프트, 스트레이트레그 데드리프트, stiff legged deadlift, straight leg deadlift, sldl barbell',
+  dbdeadlift: '덤벨데드, 덤벨 데드, 케틀벨 데드리프트, 케틀벨 데드, db deadlift, kettlebell deadlift',
+  smithrdl: '스미스 데드리프트, 스미스머신 데드리프트, 스미스 루마니안, 스미스 루데, 스미스 스티프 데드리프트, smith machine rdl, smith deadlift, smith machine deadlift',
+  vsquat: 'V스쿼트, 브이 스쿼트, 파워 스쿼트, 파워스쿼트 머신, 스쿼트 머신, 머신 스쿼트, power squat, squat machine, v squat',
+  pendulumsquat: '팬듈럼 스쿼트, 펜듈럼스쿼트, 팬듈럼, pendulum',
+  beltsquat: '벨트스쿼트, 힙벨트 스쿼트, 벨트 스쿼트 머신, hip belt squat, belt squat machine',
+  hipthrustmc: '힙쓰 머신, 힙쓰러스트머신, 엉덩이 머신, 스탠딩 힙쓰러스트 머신, machine hip thrust, glute drive',
+  smithhipthrust: '스미스 힙쓰러스트, 스미스 힙쓰, smith hip thrust',
+  nordiccurl: '노르딕컬, 노르딕 컬, 노르딕, 햄스트링 노르딕, nordic curl, nordic ham curl',
+  ghr: '글루트햄, 글햄, GHD 레이즈, 글루트햄레이즈, glute ham developer',
+  slidinglegcurl: '슬라이더 레그컬, 짐볼 레그컬, 스위스볼 레그컬, 수건 레그컬, TRX 레그컬, 햄스트링 슬라이드, slider leg curl, stability ball leg curl, swiss ball leg curl',
+  sissysquat: '시시스쿼트, 씨씨 스쿼트, 시시 스쿼트 머신, sissy squat machine',
+  pistolsquat: '원레그 스쿼트, 한발 스쿼트, 한다리 스쿼트, 싱글레그 스쿼트, 피스톨스쿼트, one leg squat, single leg squat',
+  zerchersquat: '제르처 스쿼트, 저쳐 스쿼트, 젤처 스쿼트, zercher',
+  overheadsquat: '오버헤드스쿼트, ohs',
+  splitsquat: '스플릿스쿼트, 덤벨 스플릿 스쿼트, 스태틱 런지, 고정 런지, static lunge, dumbbell split squat',
+  smithsplitsquat: '스미스 런지, 스미스머신 런지, 스미스 스플릿, 스미스 불가리안, 스미스 불가리안 스플릿 스쿼트, smith machine lunge, smith bulgarian split squat',
+  curtsylunge: '커트시런지, 커시 런지, 크로스 런지, 코스케이터 런지, curtsey lunge',
+  cossacksquat: '코사크, 카자크 스쿼트, 코작 스쿼트',
+  pullthrough: '케이블 풀스루, 풀 스루, 풀쓰루, 케이블 풀쓰루, 로프 풀스루, 케이블 힙힌지, rope pull through, cable hip hinge',
+  glutekickbackmc: '킥백 머신, 힙 익스텐션 머신, 토탈힙, 토탈 힙 머신, 몬스터 글루트, 덩키킥 머신, 엉덩이 차는 기구, 글루트 머신, glute machine, hip extension machine, total hip',
+  donkeykick: '동키킥, 덩키 킥, 쿼드러플 힙 익스텐션, 네발 킥백, 엉덩이 차기, quadruped hip extension',
+  firehydrant: '파이어하이드런트, 소화전 운동, 네발 옆으로 다리 들기',
+  sidelegraise: '사이드 레그 레이즈, 옆으로 누워 다리 들기, 라잉 사이드 레그레이즈, 사이드라잉 레그레이즈, 다리 옆으로 들기, side lying leg raise, hip abduction bodyweight',
+  clamshell: '클램쉘 운동, 클램셸, 조개 운동, clam',
+  bandwalk: '몬스터 워크, 밴드 워크, 사이드 밴드 워크, 래터럴 밴드 워크, 사이드 워크, monster walk, lateral band walk, band side step',
+  singlelegbridge: '원레그 브릿지, 한다리 브릿지, 싱글레그 브릿지, 한발 브릿지, 싱글레그 힙쓰러스트, single leg hip thrust, one leg bridge',
+  calfraisemc: '카프 머신, 카프레이즈 머신, 덩키 카프레이즈, 스미스 카프레이즈, 스미스머신 카프레이즈, 종아리 머신, calf machine, donkey calf raise, smith machine calf raise',
+  legpresscalf: '카프 프레스, 레그프레스 카프, 레그프레스 종아리, calf press, leg press calf',
+  tibialisraise: '토레이즈, 토 레이즈, 전경골근 운동, 정강이 운동, 티비알리스, 발끝 들기, tib raise, toe raise, shin raise',
+  boxjump: '박스점프, 뜀틀 점프, box jumps',
+  jumplunge: '점핑 런지, 스플릿 점프, 런지 점프, jumping lunge, split jump, plyo lunge',
+  reversehyper: '리버스하이퍼, 리버스 하이퍼, 리버스 백익스텐션, reverse hyper, reverse back extension',
+  reversepecdeck: '리버스펙덱, 리버스 펙덱 플라이, 리어델트 머신, 리어 델트 머신, 후면 어깨 머신, 후면 펙덱, 리버스 버터플라이, 후면 삼각근 기구, rear delt machine, reverse fly machine, rear delt fly machine',
+  latraisemc: '사레레 머신, 사이드 레터럴 레이즈 머신, 레터럴 레이즈 머신, 머신 사레레, 숄더 플라이 머신, 사이드레이즈 머신, 머신 레터럴 레이즈, machine lateral raise, side raise machine',
+  yraise: '와이 레이즈, YTW, YTW 레이즈, 와이티더블유, Y 레이즈, 인클라인 Y레이즈, 하부 승모 운동, prone y raise, ytw raise',
+  bandpullapart: '밴드 풀 어파트, 밴드풀어파트, 밴드 벌리기, 풀어파트, 밴드 후면 어깨, band pull aparts',
+  externalrotation: '외회전, 어깨 외회전, 회전근개 운동, 익스터널로테이션, 밴드 외회전, 로테이터 커프, rotator cuff, band external rotation, cable external rotation',
+  internalrotation: '내회전, 어깨 내회전, 인터널로테이션, 밴드 내회전, band internal rotation, cable internal rotation',
+  handstandpushup: '물구나무 푸시업, 물구나무 팔굽혀펴기, HSPU, 핸푸, 벽 물구나무 푸시업, hspu',
+  bandedshoulderpress: '밴드 숄더프레스, 밴드 어깨 운동, 밴드 오버헤드 프레스, band shoulder press',
+  bayesiancurl: '베이지안컬, 베이지안 컬, 비하인드 케이블컬, 뒤로 케이블컬, bayesian curl, behind the back cable curl',
+  highcablecurl: '하이 풀리 컬, 오버헤드 케이블컬, 크루시픽스 컬, 양팔 케이블컬, overhead cable curl, crucifix curl',
+  bandedcurl: '밴드 컬, 밴드 이두, 밴드 이두컬, band curl, resistance band curl',
+  tatepress: '테이트프레스, 엘보아웃 익스텐션, elbows out extension',
+  triextmc: '삼두 익스텐션 머신, 트라이셉스 머신, 삼두 기구, 삼두 펴는 기구, 트라이셉스익스텐션 머신, tricep machine, tricep extension machine',
+  crossbodycableext: '크로스 케이블 익스텐션, 크로스 케이블 푸시다운, 크로스바디 익스텐션, 케이블 크로스 삼두, cross cable tricep extension, cross cable pushdown',
+  situp: '윗몸일으키기, 씻업, 윗몸 일으키기, GHD 싯업, 싯 업, 중량 싯업, 버터플라이 싯업, sit ups, ghd sit up, weighted sit up',
+  toestobar: '토투바, 토즈투바, 행잉 파이크, TTB, 발끝 철봉 닿기, t2b, ttb, hanging pike',
+  birddog: '버드 독, 버드도그, 새개 운동, 슈퍼맨 네발, bird dogs',
+  rotarytorsomc: '토르소 머신, 로터리토르소, 로터리 토르소, 옆구리 머신, 트위스트 머신, 옆구리 기구, 회전 복근 머신, torso rotation machine, twist machine',
+  reverseplank: '리버스플랭크, 역플랭크, 거꾸로 플랭크',
+  plankupdown: '업다운 플랭크, 플랭크업다운, 플랭크 투 푸시업, up down plank, plank to push up, commando plank',
+  plankshouldertap: '숄더탭, 숄더 탭, 어깨 터치 플랭크, 플랭크 어깨치기, shoulder tap, shoulder taps',
+  sidecrunch: '사이드크런치, 옆구리 크런치, 오블리크 크런치, 옆구리 운동, oblique crunch',
+  stomachvacuum: '배큠, 스토막배큠, 스토마크 배큠, 드로인, 드로우인, 복횡근 운동, 배 집어넣기, vacuum, draw in, abdominal vacuum',
+  landminetwist: '랜드마인 로테이션, 랜드마인 180, 랜드마인 레인보우, landmine rotation, landmine 180, landmine rainbow',
+  suitcasecarry: '수트케이스캐리, 한손 파머스 워크, 원암 파머스 캐리, single arm farmer carry, one arm farmers walk',
+  wristcurl: '손목 컬, 손목컬, 전완 운동, 바벨 리스트컬, 덤벨 리스트컬, 케이블 리스트컬, 비하인드백 리스트컬, 핑거 컬, 손목 운동, forearm curl, barbell wrist curl, dumbbell wrist curl, finger curl',
+  revwristcurl: '손등 컬, 리버스 손목컬, 리스트 익스텐션, 손목 펴기, wrist extension',
+  wristroller: '손목 롤러, 전완 롤러, 줄 감기, 리스트롤러, forearm roller',
+  handgripper: '악력 운동, 완력기, 그리퍼, 핸드 그리퍼, 히트그리퍼, 캡틴 오브 크러쉬, 악력, gripper, grip trainer, hand grip',
+  farmerwalk: '파머스워크, 파머스 캐리, 농부 걷기, 파머 워크, 파머워크, 케틀벨 캐리, farmers carry, farmer carry, farmers walk',
+  deadhang: '데드 행, 철봉 매달리기, 매달리기, 오래 매달리기, 타월 행, 원암 데드행, bar hang, towel hang, hang',
+  platepinch: '핀치 그립, 원판 집기, 플레이트 핀치 그립, 핀치그립, pinch grip, plate pinch hold',
+  kbswing: '케틀벨스윙, 덤벨 스윙, 러시안 스윙, 아메리칸 스윙, 원암 스윙, 스윙, 케틀벨, kb swing, dumbbell swing, russian swing, one arm swing',
+  kbclean: '덤벨 클린, 케틀벨클린, 원암 클린, dumbbell clean, kb clean',
+  powerclean: '클린, 행클린, 행 클린, 행 파워클린, 스쿼트 클린, 바벨 클린, 파워 클린, 역도, hang clean, hang power clean, squat clean',
+  cleanjerk: '용상, 클린앤저크, 클린 저크, 스플릿 저크, 덤벨 클린 앤 저크, 역도 용상, clean jerk, split jerk',
+  snatch: '인상, 파워 스내치, 행 스내치, 스네치, 역도 인상, power snatch, hang snatch',
+  cleanpress: '클린앤프레스, 클린 프레스, 덤벨 클린 앤 프레스, 케틀벨 클린 앤 프레스, 바벨 클린 앤 프레스, dumbbell clean and press, kettlebell clean and press',
+  highpull: '하이 풀, 케틀벨 하이풀, 스모 데드리프트 하이풀, 행 하이풀, 클린 하이풀, kettlebell high pull, sumo deadlift high pull, clean high pull',
+  thruster: '스러스터, 트러스터, 덤벨 쓰러스터, 바벨 쓰러스터, 케틀벨 쓰러스터, 스쿼트 프레스, dumbbell thruster, barbell thruster, squat to press',
+  burpee: '버피테스트, 버피 테스트, 버핏, 버핏테스트, 버피 브로드 점프, 푸시업 버피, 하프 버피, burpee broad jump, burpees',
+  turkishgetup: '터키쉬 겟업, 터키시겟업, 겟업, 케틀벨 겟업, TGU, 터키쉬겟업, tgu, get up, turkish get up',
+  wallball: '월 볼, 월볼샷, 월볼 샷, 메디신볼 스쿼트 던지기, wall balls, wall ball shot',
+  ballslam: '볼슬램, 메디신볼 슬램, 슬램볼, 메디신볼 던지기, medicine ball slam, slam ball',
+  battlerope: '배틀 로프, 베틀로프, 로프 웨이브, 밧줄 운동, battle rope, rope waves',
+  sledpush: '슬레드푸시, 슬레드, 썰매 밀기, 프라울러, 스레드 푸시, 프롤러, prowler push, sled',
+  sledpull: '썰매 끌기, 슬레드 드래그, 백워드 슬레드, 뒤로 슬레드 끌기, sled drag, backward sled drag',
+  bearcrawl: '베어크롤, 곰 걷기, 곰걸음, 네발 기기, bear crawls',
+  jumpingjack: '팔벌려뛰기, 팔 벌려 뛰기, PT체조, 점핑 잭, 피티체조, 스타 점프, star jump, jumping jacks',
+  dbsnatch: '덤벨스내치, 케틀벨 스내치, 원암 스내치, kettlebell snatch, one arm snatch',
+  inchworm: '인치웜 워크, 워크아웃 플랭크, 자벌레 운동, walkout, plank walkout',
+  highknees: '하이 니, 제자리 뛰기, 무릎 높이 들기, 제자리 달리기, 버트킥, 버트 킥, high knee run, butt kicks, running in place',
+  jumprope: '줄넘기 운동, 쌈바, 이단뛰기, 이단 줄넘기, 쌩쌩이, 더블언더, 스키핑, skipping, skipping rope, double unders',
+  skaterjump: '스케이터점프, 스케이터 런지, 스케이터, 래터럴 바운드, 옆으로 점프, skaters, lateral bound, speed skater',
 };
-
-/** 검색어 → 별명이 가리키는 종목 이름 조각들(없으면 빈 배열) */
-export function aliasTargets(keyword: string): string[] {
-  const k = keyword.toLowerCase().replace(/\s+/g, '');
-  if (k.length < 2) return [];
-  const out = new Set<string>();
-  for (const [a, targets] of Object.entries(EX_ALIAS)) {
-    if (a === k || (k.length >= 2 && a.startsWith(k))) targets.forEach((x) => out.add(x));
-  }
-  return [...out];
-}

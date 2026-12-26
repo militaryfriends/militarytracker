@@ -4,7 +4,7 @@ import { Text } from '../../../src/components/Text';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../../src/theme';
 import { showAlert } from '../../../src/utils/alert';
-import { Screen, TopBar, Body, SectionLabel, PrimaryBtn, EmptyState, useSafeBack } from '../../../src/components/ui';
+import { Screen, TopBar, Body, SectionLabel, PrimaryBtn, EmptyState, StatFigure, useSafeBack } from '../../../src/components/ui';
 import ExerciseMedia from '../../../src/components/ExerciseMedia';
 import { LEVEL_LABEL, addonSource, isFocus, routineById, routineExCount } from '../../../src/data/routines';
 import { carryAddons } from '../../../src/utils/planAddons';
@@ -224,7 +224,7 @@ function Stat({ value, label }: { value: string; label: string }) {
   useThemeMode();
   return (
     <View style={s.stat}>
-      <Text style={s.statVal}>{value}</Text>
+      <StatFigure value={value} />
       <Text style={s.statLabel}>{label}</Text>
     </View>
   );
@@ -244,10 +244,9 @@ const s = themed(() => StyleSheet.create({
   desc: { fontSize: 13, color: colors.muted, lineHeight: 21, marginTop: 8 },
   statRow: { flexDirection: 'row', gap: 8, marginTop: 16, marginBottom: 4 },
   stat: {
-    flex: 1, backgroundColor: colors.panel, borderRadius: 14, padding: 14,
-    borderWidth: 1, borderColor: colors.line,
+    flex: 1, backgroundColor: colors.panel2, borderRadius: 14, padding: 14,
+    borderWidth: 1, borderColor: colors.tileLine,
   },
-  statVal: { fontSize: 16, fontWeight: '800', color: colors.ink },
   statLabel: { fontSize: 10, color: colors.muted, marginTop: 4 },
 
   dayCard: {

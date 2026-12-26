@@ -187,4 +187,6 @@ export const partTint: Record<string, string> = {
   biceps: '#A66F76',
   triceps: '#6F93A6',
   abs: '#8C8C93',
+  forearms: '#9A7F6C',
+  full: '#7E8A94',
 };

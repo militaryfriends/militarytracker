@@ -249,7 +249,7 @@ const s = themed(() => StyleSheet.create({
   tune: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 30, flexShrink: 1 },
   tuneTxt: { fontSize: 12.5, fontWeight: '700', color: colors.ink, flexShrink: 1 },
 
-  dim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
+  dim: { flex: 1, backgroundColor: colors.scrim, justifyContent: 'flex-end' },
   dimTap: { flex: 1, minHeight: 40 },
   sheet: { backgroundColor: colors.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: 18, paddingHorizontal: 18, maxHeight: '92%' },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },

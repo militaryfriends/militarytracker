@@ -35,10 +35,10 @@ import { useAuthStore } from '../../src/stores/authStore';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { useKeyboardInset, useKeyboardOpen } from '../../src/hooks/useKeyboardInset';
 import { useTabSpace } from '../../src/components/TabBar';
-import { LEVEL_LABEL, PART_LABEL, PART_ORDER, exById } from '../../src/data/exercises';
+import { LEVEL_LABEL, PART_LABEL, exById } from '../../src/data/exercises';
 import { cardioById } from '../../src/data/cardio';
 import { calcBodyStats, FOOD_LABEL, goalLabel } from '../../src/utils/body';
-import { setsByPart } from '../../src/utils/stats';
+import { coachKey, setsByPart, shownParts } from '../../src/utils/stats';
 import {
   askCoach, AIUnavailable, AiConsentDeclined, SubscriptionRequired, QuotaExceeded, CoachQuota, CoachMessage, newCoachReqId,
 } from '../../src/services/aiService';
@@ -158,7 +158,7 @@ export default function CoachScreen() {
       // 오늘 할 데이 — "어깨가 아픈데 오늘 가슴?" 에 오늘이 등 데이라는 걸 답에 쓰게(검수 4)
       ...(plan?.days.length ? [t('오늘 할 데이: {v} ({length}종목)', { v: plan.days[nextDayIdx(logs, plan)]?.name ?? '-', length: (plan.days[nextDayIdx(logs, plan)]?.ids ?? []).length })] : []),
       t('최근 기록: {logTxt}', { logTxt }),
-      t('이번 주 부위별 세트: {join}', { join: PART_ORDER.map((p) => `${PART_LABEL[p]} ${vol[p]}`).join(', ') }),
+      t('이번 주 부위별 세트: {join}', { join: shownParts(vol).map((p) => `${PART_LABEL[p]} ${vol[p]}`).join(', ') }),
       // 내 변화 프로젝트 요약 한 단락 — 숫자는 엔진 값(서버 프롬프트 규칙: 바꾸거나 새로 만들지 않는다)
       ...(bodyProject && bodyProject.status === 'active'
         ? [t('내 변화 프로젝트: {name}({months}개월, {slice} 시작). ', { name: bodyProject.name, months: bodyProject.months, slice: bodyProject.startedAt.slice(0, 10) })
@@ -293,7 +293,7 @@ export default function CoachScreen() {
       const exNames: Record<string, string> = {};
       for (const l of logs.slice(0, 12)) for (const e of l.exercises) {
         const n = exById(e.id)?.n ?? cardioById(e.id)?.name;
-        if (n) exNames[e.id] = tr(n);
+        if (n) exNames[coachKey(e.id)] = tr(n);
       }
       const { reply, meal, warning, cheer, next, quota: q, remembered, dietAsk } = await askCoach(
         history, context(), st?.kcal, exNames, reqId, st?.protein, todayState(history),

@@ -7,8 +7,9 @@ import { colors, themed, useThemeMode } from '../../src/theme';
 import { Screen, TopBar, EmptyState, useSafeBack } from '../../src/components/ui';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
-import { EX, Part, PART_LABEL, PART_ORDER } from '../../src/data/exercises';
-import { personalBest, e1rm, setScore, fmtDateKo, fmtSetDetail } from '../../src/utils/stats';
+import { useExerciseList } from '../../src/stores/mediaStore';
+import { Part, PART_ALL, PART_LABEL } from '../../src/data/exercises';
+import { personalBest, e1rm, setScore, fmtBest, fmtDateKo, isTimed } from '../../src/utils/stats';
 import { WorkoutLog, SetDetail, UserStats } from '../../src/types';
 import { PressableScale, PRESS_SCALE } from '../../src/ui';
 import { t } from '../../src/i18n';
@@ -41,6 +42,7 @@ export default function RecordsScreen() {
   const logs = useAppStore((s) => s.logs);
   const stats = useAuthStore((s) => s.user?.stats);
   const [part, setPart] = useState<Part | '전체'>('전체');
+  const all = useExerciseList();
 
   const rows = useMemo<RecordRow[]>(() => {
     // 최근 로그 + 서버 요약(stats.pr) 양쪽에 있는 종목 — 오래된 PR 도 빠지지 않는다
@@ -48,7 +50,7 @@ export default function RecordsScreen() {
       ...logs.flatMap((l) => l.exercises.map((x) => x.id)),
       ...Object.keys(stats?.pr ?? {}),
     ]);
-    return EX.filter((e) => done.has(e.id))
+    return all.filter((e) => done.has(e.id))
       .map((e) => {
         const best = personalBest(logs, e.id, stats);
         if (!best) return null;
@@ -57,17 +59,19 @@ export default function RecordsScreen() {
           name: e.n,
           part: e.part,
           best,
-          est1rm: Math.round(e1rm(best.w, best.r)),
+          // 버티는 종목(초)은 1RM 이 없다
+          est1rm: isTimed(e.id) ? 0 : Math.round(e1rm(best.w, best.r)),
           date: dateOfBest(logs, e.id, best, stats),
         };
       })
       .filter((r): r is RecordRow => r !== null)
       // 무게 종목은 추정 1RM, 맨몸·시간 종목은 반복/초 — 무게 종목이 위로
-      .sort((a, b) => (b.best.w > 0 ? 1 : 0) - (a.best.w > 0 ? 1 : 0) || setScore(b.best) - setScore(a.best));
-  }, [logs, stats]);
+      .sort((a, b) => (b.est1rm > 0 ? 1 : 0) - (a.est1rm > 0 ? 1 : 0) || b.est1rm - a.est1rm
+        || (b.best.w > 0 ? 1 : 0) - (a.best.w > 0 ? 1 : 0) || setScore(b.best, isTimed(b.id)) - setScore(a.best, isTimed(a.id)));
+  }, [logs, stats, all]);
 
   const filtered = part === '전체' ? rows : rows.filter((r) => r.part === part);
-  const parts = PART_ORDER.filter((p) => rows.some((r) => r.part === p));
+  const parts = PART_ALL.filter((p) => rows.some((r) => r.part === p));
 
   if (!rows.length) {
     return (
@@ -126,8 +130,8 @@ export default function RecordsScreen() {
               </Text>
             </View>
             <View style={s.right}>
-              <Text style={s.best}>{item.best.w > 0 ? `${item.best.w}kg × ${item.best.r}` : fmtSetDetail(item.best)}</Text>
-              <Text style={s.est}>{item.best.w > 0 ? t('추정 1RM {est1rm}kg', { est1rm: item.est1rm }) : '맨몸 · 최고 기록'}</Text>
+              <Text style={s.best}>{fmtBest(item.id, item.best)}</Text>
+              <Text style={s.est}>{item.est1rm > 0 ? t('추정 1RM {est1rm}kg', { est1rm: item.est1rm }) : item.best.w > 0 ? '최고 기록' : '맨몸 · 최고 기록'}</Text>
             </View>
           </PressableScale>
         )}
@@ -164,5 +168,5 @@ const s = themed(() => StyleSheet.create({
   meta: { fontSize: 11, color: colors.muted, marginTop: 3 },
   right: { alignItems: 'flex-end' },
   best: { fontSize: 15, fontWeight: '800', color: colors.ink },
-  est: { fontSize: 10.5, color: colors.mid, marginTop: 3 },
+  est: { fontSize: 11, color: colors.mid, marginTop: 3 },
 }));

@@ -464,7 +464,7 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete, onRecipe 
 }
 
 const s = themed(() => StyleSheet.create({
-  dim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
+  dim: { flex: 1, backgroundColor: colors.scrim, justifyContent: 'flex-end' },
   dimTap: { flex: 1 },
   sheet: { backgroundColor: colors.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: 18, paddingHorizontal: 18, maxHeight: '88%' },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

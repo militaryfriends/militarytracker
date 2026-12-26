@@ -46,7 +46,7 @@ export function WarningCard({ text }: { text: string }) {
   useThemeMode();
   return (
     <View style={s.warn} accessible accessibilityRole="alert" accessibilityLabel={t('경고. {text}', { text })}>
-      <Text style={s.warnTag}>WARNING</Text>
+      <Text style={s.warnTag}>주의</Text>
       <Text style={s.warnTxt}>{text}</Text>
     </View>
   );
@@ -75,6 +75,6 @@ const s = themed(() => StyleSheet.create({
     backgroundColor: colors.wrongBg, borderWidth: 1, borderColor: colors.wrongLine,
     borderRadius: 14, padding: 14, gap: 4,
   },
-  warnTag: { fontSize: 11, fontWeight: '800', letterSpacing: 1.2, color: colors.wrong },
+  warnTag: { fontSize: 12, fontWeight: '700', color: colors.wrong },
   warnTxt: { fontSize: 14, lineHeight: 21, color: colors.ink, fontWeight: '600' },
 }));

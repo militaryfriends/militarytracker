@@ -113,7 +113,7 @@ export function WaitlistPhoneSheet({ open, onClose, onFound }: {
 
 const s = themed(() => StyleSheet.create({
   wrap: { flex: 1 },
-  dim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' },
+  dim: { flex: 1, backgroundColor: colors.scrim },
   sheet: { backgroundColor: colors.panel, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 22, paddingTop: 10 },
   grab: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.line2, marginBottom: 16 },
   title: { fontSize: 20, fontWeight: '800', color: colors.ink },

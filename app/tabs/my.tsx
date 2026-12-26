@@ -17,11 +17,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, themed, useThemeMode } from '../../src/theme';
-import { PressableScale, PRESS_SCALE } from '../../src/ui';
+import { PressableScale, PRESS_SCALE, TYPE, FONT } from '../../src/ui';
 import { showAlert } from '../../src/utils/alert';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
-import { PART_LABEL, PART_ORDER } from '../../src/data/exercises';
+import { PART_LABEL } from '../../src/data/exercises';
 import { deleteWeight, saveWeight, updateWeight } from '../../src/services/workoutService';
 import { applyWeightEdit } from '../../src/utils/weightEdit';
 import type { WeightRecord } from '../../src/types';
@@ -29,7 +29,7 @@ import { saveProfile } from '../../src/services/authService';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { doneKey } from '../../src/hooks/useFieldChain';
 import { calcBodyStats, effectiveWeight, validateField, weightJump } from '../../src/utils/body';
-import { weekDates, weekStreak, setsByPart, partToAdd, totalSets, totalVolume, currentStreakDays, fmtDuration, fmtVolume } from '../../src/utils/stats';
+import { weekDates, weekStreak, setsByPart, shownParts, partToAdd, totalSets, totalVolume, currentStreakDays, fmtDuration, fmtVolume } from '../../src/utils/stats';
 import { plural, t as tx } from '../../src/i18n';
 
 export default function MyScreen() {
@@ -72,7 +72,7 @@ export default function MyScreen() {
   const st = calcBodyStats(profile, weights, bodyProject);
   const eff = effectiveWeight(profile, weights);
   const vol = setsByPart(logs, { weekOnly: true });
-  const maxVol = Math.max(4, ...PART_ORDER.map((p) => vol[p]));
+  const maxVol = Math.max(4, ...Object.values(vol));
   // 이번 주 운동을 다 마친 뒤에만 말하고, 아픈 곳이 있는 동안에는 안 한다 — 앱이 빼 준 부위를 더 하라고 했다(12/25)
   const planDays = useAppStore((s) => s.plan?.days.length ?? 0);
   const hurt = useAppStore((s) => s.care.pain.length > 0);
@@ -83,6 +83,7 @@ export default function MyScreen() {
   const lastSets = totalSets(logs, { lastWeek: true });
   const lastVolume = totalVolume(logs, { lastWeek: true });
   const lastVol = setsByPart(logs, { lastWeek: true });
+  const volParts = shownParts(vol, lastVol);
   const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '±0');
   const volPct = lastVolume > 0 ? Math.round(((weekVolume - lastVolume) / lastVolume) * 100) : null;
   // 체중 — 이번 주 평균 vs 지난주 평균(광고 UI ⑧)
@@ -258,8 +259,8 @@ export default function MyScreen() {
           <>
             <Text style={s.sectionLabel}>주간 부위별 세트 수</Text>
             <View style={s.card}>
-              <View style={s.barsRow}>
-                {PART_ORDER.map((p) => {
+              <View style={[s.barsRow, volParts.length > 7 && s.barsMany]}>
+                {volParts.map((p) => {
                   const val = vol[p];
                   const heightPct = Math.max(Math.round((val / maxVol) * 100), 3);
                   const isTop = val === maxVol && val > 0;
@@ -304,7 +305,7 @@ export default function MyScreen() {
                   style={[s.weightChip, editing && editing === w && s.weightChipOn]}
                   accessibilityRole="button" accessibilityLabel={tx('{label} 체중 기록, 눌러서 고치기 · 지우기', { label: chipLabel(w) })}>
                   <Text style={s.weightChipDate}>{w.date.slice(5)}</Text>
-                  <Text style={s.weightChipVal}>{w.kg}<Text style={s.weightChipUnit}>kg</Text></Text>
+                  <Text style={s.weightChipVal}>{w.kg}<Text style={s.weightChipUnit}> kg</Text></Text>
                 </PressableScale>
               ))}
             </ScrollView>
@@ -402,7 +403,7 @@ const s = themed(() => StyleSheet.create({
     paddingHorizontal: 20, paddingTop: 14, paddingBottom: 8,
   },
   title: { fontSize: 24, fontWeight: '800', color: colors.ink, letterSpacing: -0.5 },
-  meta: { fontSize: 10, color: colors.muted, letterSpacing: 1 },
+  meta: { ...TYPE.meta, color: colors.muted },
   fb: { minHeight: 44, minWidth: 40, alignItems: 'center', justifyContent: 'center', marginLeft: 'auto' },
   // 오늘 탭 '의견' 버튼과 같은 모양 — 톱니만으로는 못 찾을 수 있어 글자를 붙이고, 맨 아래 설정 카드는 뺐다(12/25)
   gear: { minHeight: 40, paddingHorizontal: 10, borderRadius: 20, borderWidth: 1, borderColor: colors.line2, flexDirection: 'row', alignItems: 'center', gap: 5, marginLeft: 'auto' },
@@ -417,19 +418,17 @@ const s = themed(() => StyleSheet.create({
     borderWidth: 1, borderColor: colors.line,
   },
   menuTitle: { fontSize: 14, fontWeight: '700', color: colors.ink },
-  menuSub: { fontSize: 10.5, color: colors.muted, marginTop: 4 },
+  menuSub: { fontSize: 11, color: colors.muted, marginTop: 4 },
   summary: {
     flex: 1, backgroundColor: colors.panel2, borderRadius: 14, padding: 14,
-    borderWidth: 1, borderColor: colors.line2,
+    borderWidth: 1, borderColor: colors.tileLine,
   },
-  summaryVal: { fontSize: 18, fontWeight: '800', color: colors.ink },
+  // 숫자는 숫자 글꼴로(오늘 · 운동 탭과 같게, 12/26) — 폭이 좁은 글꼴이라 크기를 올린다
+  summaryVal: { fontFamily: FONT.num, fontSize: 24, lineHeight: 26, color: colors.ink, fontVariant: ['tabular-nums'] },
   summaryLabel: { fontSize: 10, color: colors.muted, marginTop: 4 },
   summaryDelta: { fontSize: 10, color: colors.mid, marginTop: 3, fontWeight: '700' },
 
-  sectionLabel: {
-    fontSize: 10, fontWeight: '800', color: colors.muted,
-    letterSpacing: 2, marginBottom: 10, marginTop: 18,
-  },
+  sectionLabel: { ...TYPE.label, color: colors.muted, marginBottom: 10, marginTop: 18 },
   card: {
     backgroundColor: colors.panel, borderRadius: 22, padding: 18,
     borderWidth: 1, borderColor: colors.line, marginBottom: 4,
@@ -438,6 +437,8 @@ const s = themed(() => StyleSheet.create({
 
   // 높이를 104 로 못 박았더니 숫자 두 줄이 카드 위로 삐져나왔다(12/25) — 내용만큼 자란다
   barsRow: { flexDirection: 'row', gap: 6, alignItems: 'flex-end', marginBottom: 14 },
+  // 전완 · 전신까지 아홉 칸이면 사이를 좁혀 이름 칸을 넓힌다('Shoulders' · 'Forearms')
+  barsMany: { gap: 3 },
   barCol: { flex: 1, alignItems: 'center' },
   barValTxt: { fontSize: 10, color: colors.muted, marginBottom: 3 },
   barDelta: { fontSize: 9, color: colors.muted, marginBottom: 2, fontVariant: ['tabular-nums'] },
@@ -458,8 +459,8 @@ const s = themed(() => StyleSheet.create({
     borderWidth: 1, borderColor: colors.line,
   },
   weightChipDate: { fontSize: 10, color: colors.muted, marginBottom: 3 },
-  weightChipVal: { fontSize: 16, fontWeight: '700', color: colors.ink },
-  weightChipUnit: { fontSize: 11, fontWeight: '400', color: colors.mid },
+  weightChipVal: { fontFamily: FONT.num, fontSize: 20, lineHeight: 22, color: colors.ink, fontVariant: ['tabular-nums'] },
+  weightChipUnit: { fontSize: 12, color: colors.mid },
   weightRow: { flexDirection: 'row', gap: 8 },
   weightChipOn: { borderColor: colors.ink },
   editRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
@@ -500,5 +501,5 @@ const s = themed(() => StyleSheet.create({
   gapTop: { marginTop: 18 },
 
 
-  notice: { fontSize: 10.5, color: colors.muted, lineHeight: 16, textAlign: 'center', marginTop: 18, marginBottom: 16 },
+  notice: { fontSize: 11, color: colors.muted, lineHeight: 16, textAlign: 'center', marginTop: 18, marginBottom: 16 },
 }));

@@ -1,25 +1,25 @@
 /**
- * 운동 종목 DB — 181종 (2026-12-23 무릎 푸시업 추가 · 백익스텐션은 기구(로만체어)가 필요해 헬스장만 · 2026-12-03 숄더프레스 머신은 영상이 없어 뺌 · 기본 종목 난이도 3→2: 바벨로우 · 풀업 · 바벨 스쿼트 · 데드리프트 · 가슴 딥스)
+ * 운동 종목 DB — 영상이 있는 181종(EX) + 영상이 아직 없는 18종(STILLS) · 110종(MORE, 맨 아래) (2026-12-23 무릎 푸시업 추가 · 백익스텐션은 기구(로만체어)가 필요해 헬스장만 · 2026-12-03 숄더프레스 머신은 영상이 없어 뺌 · 기본 종목 난이도 3→2: 바벨로우 · 풀업 · 바벨 스쿼트 · 데드리프트 · 가슴 딥스)
  * 가슴 30 · 등 30 · 하체 30 · 어깨 30 · 이두 15 · 삼두 15 · 복근 30
  *
  * 필드
  *  id   : 미디어 파일명과 1:1로 매칭되는 키 (assets/exercise/{id}.mp4 / .png)
  *  n    : 한글 종목명
- *  part : 대분류 부위
+ *  part : 대분류 부위(전완 · 전신은 MORE 에만 — 자동 루틴과 주간 균형은 예전 7부위로 본다)
  *  g    : 세부 타겟
- *  eq   : 필요 장비 (bw 맨몸 / bb 바벨 / db 덤벨 / mc 머신 / cb 케이블 / sm 스미스 / band 밴드 / plate 원판)
+ *  eq   : 필요 장비 (bw 맨몸 / bb 바벨 / db 덤벨 / mc 머신 / cb 케이블 / sm 스미스 / band 밴드 / plate 원판 / kb 케틀벨 / etc 전용 도구)
  *  pl   : 수행 가능 장소
  *  s    : 권장 세트
  *  r    : 권장 반복
  *  rest : 권장 세트간 휴식(초)
  *  lv   : 난이도 1 입문 / 2 중급 / 3 상급
- *  ppl  : 푸시·풀·레그·코어 분류 (루틴 자동 구성에 사용)
+ *  ppl  : 푸시·풀·레그·코어·전신 분류 (루틴 자동 구성에 사용)
  */
 
-export type Part = 'chest' | 'back' | 'legs' | 'shoulders' | 'biceps' | 'triceps' | 'abs';
-export type Equip = 'bw' | 'bb' | 'db' | 'mc' | 'cb' | 'sm' | 'band' | 'plate';
+export type Part = 'chest' | 'back' | 'legs' | 'shoulders' | 'biceps' | 'triceps' | 'abs' | 'forearms' | 'full';
+export type Equip = 'bw' | 'bb' | 'db' | 'mc' | 'cb' | 'sm' | 'band' | 'plate' | 'kb' | 'etc';
 export type Place = 'gym' | 'home';
-export type PPL = 'push' | 'pull' | 'legs' | 'core';
+export type PPL = 'push' | 'pull' | 'legs' | 'core' | 'full';
 
 export interface Exercise {
   id: string;
@@ -43,9 +43,14 @@ export const PART_LABEL: Record<Part, string> = {
   biceps: '이두',
   triceps: '삼두',
   abs: '복근',
+  forearms: '전완',
+  full: '전신',
 };
 
+/** 균형을 보는 일곱 부위 — 주간 막대 · '가장 적은 부위' · 자동 루틴. 전완 · 전신은 안 했다고 모자란 것이 아니라 넣지 않는다 */
 export const PART_ORDER: Part[] = ['chest', 'back', 'legs', 'shoulders', 'biceps', 'triceps', 'abs'];
+/** 사람이 고르는 부위 — 종목 목록 · 종목 바꾸기 · 개인 기록의 칩 */
+export const PART_ALL: Part[] = [...PART_ORDER, 'forearms', 'full'];
 
 export const EQUIP_LABEL: Record<Equip, string> = {
   bw: '맨몸',
@@ -56,11 +61,13 @@ export const EQUIP_LABEL: Record<Equip, string> = {
   sm: '스미스',
   band: '밴드',
   plate: '원판',
+  kb: '케틀벨',
+  etc: '전용 도구',
 };
 
 export const LEVEL_LABEL: Record<1 | 2 | 3, string> = { 1: '입문', 2: '중급', 3: '상급' };
 
-export const PPL_LABEL: Record<PPL, string> = { push: '푸시', pull: '풀', legs: '레그', core: '코어' };
+export const PPL_LABEL: Record<PPL, string> = { push: '푸시', pull: '풀', legs: '레그', core: '코어', full: '전신' };
 
 export const EX: Exercise[] = [
   // ─── 가슴 (30) ────────────────────────────────────────────────────────────
@@ -263,14 +270,16 @@ export const EX: Exercise[] = [
 
 // ─── 조회 헬퍼 ──────────────────────────────────────────────────────────────
 /**
- * 앱에서 뺀 종목(2026-11-13 밀프 요청 — 다른 종목으로 바꿨거나 영상이 아직 없는 칸). 고르기 · 플랜 · 코치에는 나오지 않고,
- * 예전 운동 기록에 이 id 가 남아 있을 때 이름 · 부위를 보여 주는 데만 쓴다(exForLog). 다시 넣으려면 이 줄을 EX 로 옮긴다.
- * 할로우락 자리는 할로우홀드, 다이아몬드 푸시업(삼두)은 가슴 다이아몬드 푸시업 영상을 같이 쓴다.
+ * 영상이 아직 없는 종목(2026-11-13 · 12-03 · 12-09 에 목록에서 뺐던 18개).
+ * 2026-12-26 대표 "라이브러리에는 모든 운동종목이 있으면 좋으니까 … 사진으로라도 준비해놓고 영상이 준비중입니다 띄우자":
+ * 같은 날 저녁 "영상은 없더라도 구현은 다 해놓아야지" 로 아래 MORE 와 함께 늘 보인다(mediaAlias.ts pickList):
+ * 사진(poster)이 버킷에 있으면 사진과 "영상 준비 중입니다", 없으면 글로 안내한다. 목록에서는 영상 있는 종목 뒤.
+ * 자동 루틴 · 오늘 운동 조절 · 오늘의 팁 · 코치는 영상이 있는 EX 에서만 고른다.
+ * 영상이 생기면 그 줄을 EX 로 옮긴다(코치 목록도 npm run coach:catalog 로 다시 만든다).
+ * 다이아몬드 푸시업(삼두)은 가슴 다이아몬드 푸시업 영상을 같이 쓴다.
  */
-const RETIRED: Exercise[] = [
-  // 2026-12-09 최종 수정본에도 영상 없음 — 영상이 생기면 EX 로 되돌린다
+export const STILLS: Exercise[] = [
   { id: 'woodchop',         n: '우드찹',            part: 'abs', g: '복사근',     eq: ['db', 'band'], pl: ['gym', 'home'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'core' },
-  // 2026-12-03 영상 원본 없음(Twice 클립에 머신 숄더프레스가 없다) — 영상이 생기면 EX 로 되돌린다
   { id: 'shoulderpressmc', n: '숄더프레스 머신',        part: 'shoulders', g: '전면삼각', eq: ['mc'],         pl: ['gym'],         s: 3, r: '8-12',  rest: 90, lv: 1, ppl: 'push' },
   { id: 'curl21s',           n: '21s 컬',            part: 'biceps', g: '이두 전체', eq: ['bb'],        pl: ['gym'],         s: 3, r: '21',    rest: 75, lv: 2, ppl: 'pull' },
   { id: 'dragcurl',          n: '드래그컬',          part: 'biceps', g: '이두 장두',  eq: ['bb'],        pl: ['gym'],         s: 3, r: '10-12', rest: 60, lv: 2, ppl: 'pull' },
@@ -290,24 +299,176 @@ const RETIRED: Exercise[] = [
   { id: 'hangingwiper',     n: '행잉 윈드쉴드와이퍼', part: 'abs', g: '복사근',   eq: ['bw'],         pl: ['gym'],         s: 3, r: '8-10',  rest: 75, lv: 3, ppl: 'core' },
 ];
 
-const EX_MAP: Map<string, Exercise> = new Map(EX.map((e) => [e.id, e]));
-const RETIRED_MAP: Map<string, Exercise> = new Map(RETIRED.map((e) => [e.id, e]));
-/** 운동 기록 표시용 — 지금 목록에 없으면 뺀 종목에서도 찾는다 */
-export const exForLog = (id: string): Exercise | undefined => EX_MAP.get(id) ?? RETIRED_MAP.get(id);
+/**
+ * 영상도 사진도 아직 없는 종목 110개(2026-12-26 대표 "영상은 없더라도 구현은 다 해놓아야지").
+ * 헬스장에서 흔히 하는데 앱에 이름조차 없던 것들 — 공개 종목 목록 셋(이름 1,355개)과 맞대 보고 골랐다. 손잡이 · 도구만 다른 것은 새로 넣지 않고 별명(exerciseAlias.ts)으로 찾아지게 했다.
+ * 검색 · 종목 바꾸기 · 내 루틴 · 기록은 다른 종목과 똑같이 되고, 영상이 나올 자리에는 "영상 준비 중입니다"와 글 안내가 나온다. 다른 종목의 사진을 대신 보여 주지 않는다.
+ * 앱이 스스로 고르는 자리는 STILLS 와 같이 EX 만 본다. 영상이 생기면 그 줄을 EX 로 옮긴다.
+ */
+export const MORE: Exercise[] = [
+  // ─── 가슴 (8) ───
+  { id: 'dbpullover', n: '덤벨 풀오버', part: 'chest', g: '가슴·광배', eq: ['db'], pl: ['gym', 'home'], s: 3, r: '10-12', rest: 75, lv: 2, ppl: 'push' },
+  { id: 'smithinclinebench', n: '스미스머신 인클라인 벤치프레스', part: 'chest', g: '가슴 상부', eq: ['sm'], pl: ['gym'], s: 4, r: '8-12', rest: 90, lv: 1, ppl: 'push' },
+  { id: 'declinechestpressmc', n: '디클라인 체스트프레스 머신', part: 'chest', g: '가슴 하부', eq: ['mc'], pl: ['gym'], s: 3, r: '8-12', rest: 90, lv: 1, ppl: 'push' },
+  { id: 'cablechestpress', n: '케이블 체스트프레스', part: 'chest', g: '가슴 중부', eq: ['cb'], pl: ['gym'], s: 3, r: '10-12', rest: 75, lv: 1, ppl: 'push' },
+  { id: 'inclinecablefly', n: '인클라인 케이블 플라이', part: 'chest', g: '가슴 상부', eq: ['cb'], pl: ['gym'], s: 3, r: '12-15', rest: 60, lv: 2, ppl: 'push' },
+  { id: 'onearmpushup', n: '원암 푸시업', part: 'chest', g: '가슴·코어', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '5-8', rest: 90, lv: 3, ppl: 'push' },
+  { id: 'assisteddip', n: '어시스티드 딥스', part: 'chest', g: '가슴·삼두', eq: ['mc', 'band'], pl: ['gym'], s: 3, r: '8-12', rest: 90, lv: 1, ppl: 'push' },
+  { id: 'bandedchestpress', n: '밴디드 체스트프레스', part: 'chest', g: '가슴 중부', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 60, lv: 1, ppl: 'push' },
+  // ─── 등 (13) ───
+  { id: 'meadowsrow', n: '메도우 로우', part: 'back', g: '광배', eq: ['bb'], pl: ['gym'], s: 3, r: '8-12', rest: 90, lv: 2, ppl: 'pull' },
+  { id: 'smithrow', n: '스미스머신 로우', part: 'back', g: '광배·등 상부', eq: ['sm'], pl: ['gym'], s: 3, r: '8-12', rest: 90, lv: 1, ppl: 'pull' },
+  { id: 'onearmcablerow', n: '원암 케이블로우', part: 'back', g: '광배', eq: ['cb'], pl: ['gym'], s: 3, r: '10-12', rest: 75, lv: 1, ppl: 'pull' },
+  { id: 'lowrowmc', n: '로우 로우 머신', part: 'back', g: '광배 하부', eq: ['mc'], pl: ['gym'], s: 3, r: '8-12', rest: 90, lv: 1, ppl: 'pull' },
+  { id: 'pullovermc', n: '풀오버 머신', part: 'back', g: '광배', eq: ['mc'], pl: ['gym'], s: 3, r: '10-12', rest: 75, lv: 1, ppl: 'pull' },
+  { id: 'scappullup', n: '스캐풀라 풀업', part: 'back', g: '광배·승모 하부', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '8-12', rest: 60, lv: 1, ppl: 'pull' },
+  { id: 'muscleup', n: '머슬업', part: 'back', g: '광배·가슴', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '3-6', rest: 150, lv: 3, ppl: 'pull' },
+  { id: 'superman', n: '슈퍼맨', part: 'back', g: '척추기립근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'pull' },
+  { id: 'backextmc', n: '백익스텐션 머신', part: 'back', g: '척추기립근', eq: ['mc'], pl: ['gym'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'pull' },
+  { id: 'bandedrow', n: '밴디드 로우', part: 'back', g: '광배', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 60, lv: 1, ppl: 'pull' },
+  { id: 'renegaderow', n: '레니게이드 로우', part: 'back', g: '광배·코어', eq: ['db'], pl: ['gym', 'home'], s: 3, r: '12-16', rest: 75, lv: 2, ppl: 'pull' },
+  { id: 'neckcurl', n: '넥 컬', part: 'back', g: '목 앞쪽', eq: ['bw', 'plate'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 60, lv: 2, ppl: 'pull' },
+  { id: 'neckext', n: '넥 익스텐션', part: 'back', g: '목 뒤쪽', eq: ['bw', 'plate'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 60, lv: 2, ppl: 'pull' },
+  // ─── 하체 (35) ───
+  { id: 'sumodeadlift', n: '스모 데드리프트', part: 'legs', g: '둔근·내전근', eq: ['bb'], pl: ['gym'], s: 4, r: '5-8', rest: 150, lv: 2, ppl: 'legs' },
+  { id: 'trapbardeadlift', n: '트랩바 데드리프트', part: 'legs', g: '둔근·대퇴사두', eq: ['bb'], pl: ['gym'], s: 4, r: '6-10', rest: 150, lv: 2, ppl: 'legs' },
+  { id: 'stiffdeadlift', n: '스티프레그 데드리프트', part: 'legs', g: '햄스트링', eq: ['bb', 'db'], pl: ['gym', 'home'], s: 3, r: '8-10', rest: 120, lv: 2, ppl: 'legs' },
+  { id: 'dbdeadlift', n: '덤벨 데드리프트', part: 'legs', g: '둔근·햄스트링', eq: ['db', 'kb'], pl: ['gym', 'home'], s: 3, r: '8-12', rest: 90, lv: 1, ppl: 'legs' },
+  { id: 'smithrdl', n: '스미스머신 루마니안 데드리프트', part: 'legs', g: '햄스트링·둔근', eq: ['sm'], pl: ['gym'], s: 3, r: '8-12', rest: 90, lv: 1, ppl: 'legs' },
+  { id: 'vsquat', n: '브이스쿼트 머신', part: 'legs', g: '대퇴사두·둔근', eq: ['mc'], pl: ['gym'], s: 4, r: '8-12', rest: 120, lv: 1, ppl: 'legs' },
+  { id: 'pendulumsquat', n: '펜듈럼 스쿼트', part: 'legs', g: '대퇴사두', eq: ['mc'], pl: ['gym'], s: 3, r: '8-12', rest: 120, lv: 2, ppl: 'legs' },
+  { id: 'beltsquat', n: '벨트 스쿼트', part: 'legs', g: '대퇴사두·둔근', eq: ['mc'], pl: ['gym'], s: 3, r: '10-15', rest: 90, lv: 1, ppl: 'legs' },
+  { id: 'hipthrustmc', n: '힙쓰러스트 머신', part: 'legs', g: '둔근', eq: ['mc'], pl: ['gym'], s: 4, r: '8-12', rest: 90, lv: 1, ppl: 'legs' },
+  { id: 'smithhipthrust', n: '스미스머신 힙쓰러스트', part: 'legs', g: '둔근', eq: ['sm'], pl: ['gym'], s: 4, r: '8-12', rest: 90, lv: 1, ppl: 'legs' },
+  { id: 'nordiccurl', n: '노르딕 햄스트링 컬', part: 'legs', g: '햄스트링', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '3-6', rest: 120, lv: 3, ppl: 'legs' },
+  { id: 'ghr', n: '글루트 햄 레이즈', part: 'legs', g: '햄스트링·둔근', eq: ['bw'], pl: ['gym'], s: 3, r: '6-10', rest: 120, lv: 3, ppl: 'legs' },
+  { id: 'slidinglegcurl', n: '슬라이딩 레그컬', part: 'legs', g: '햄스트링', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '8-12', rest: 75, lv: 2, ppl: 'legs' },
+  { id: 'sissysquat', n: '시시 스쿼트', part: 'legs', g: '대퇴사두', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '8-12', rest: 90, lv: 3, ppl: 'legs' },
+  { id: 'pistolsquat', n: '피스톨 스쿼트', part: 'legs', g: '대퇴사두·둔근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '5-8', rest: 90, lv: 3, ppl: 'legs' },
+  { id: 'zerchersquat', n: '저처 스쿼트', part: 'legs', g: '대퇴사두·코어', eq: ['bb'], pl: ['gym'], s: 3, r: '6-10', rest: 150, lv: 3, ppl: 'legs' },
+  { id: 'overheadsquat', n: '오버헤드 스쿼트', part: 'legs', g: '하체·어깨 안정화', eq: ['bb'], pl: ['gym'], s: 3, r: '5-8', rest: 120, lv: 3, ppl: 'legs' },
+  { id: 'splitsquat', n: '스플릿 스쿼트', part: 'legs', g: '대퇴사두·둔근', eq: ['bw', 'db', 'bb'], pl: ['gym', 'home'], s: 3, r: '10-12', rest: 75, lv: 1, ppl: 'legs' },
+  { id: 'smithsplitsquat', n: '스미스머신 스플릿 스쿼트', part: 'legs', g: '대퇴사두·둔근', eq: ['sm'], pl: ['gym'], s: 3, r: '8-12', rest: 90, lv: 1, ppl: 'legs' },
+  { id: 'curtsylunge', n: '커트시 런지', part: 'legs', g: '둔근·중둔근', eq: ['bw', 'db'], pl: ['gym', 'home'], s: 3, r: '10-12', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'cossacksquat', n: '코사크 스쿼트', part: 'legs', g: '내전근·둔근', eq: ['bw', 'db', 'kb'], pl: ['gym', 'home'], s: 3, r: '10-12', rest: 75, lv: 2, ppl: 'legs' },
+  { id: 'pullthrough', n: '케이블 풀스루', part: 'legs', g: '둔근·햄스트링', eq: ['cb'], pl: ['gym'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'glutekickbackmc', n: '글루트 킥백 머신', part: 'legs', g: '둔근', eq: ['mc'], pl: ['gym'], s: 3, r: '10-15', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'donkeykick', n: '덩키킥', part: 'legs', g: '둔근', eq: ['bw', 'band'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 45, lv: 1, ppl: 'legs' },
+  { id: 'firehydrant', n: '파이어 하이드런트', part: 'legs', g: '중둔근', eq: ['bw', 'band'], pl: ['gym', 'home'], s: 3, r: '12-15', rest: 45, lv: 1, ppl: 'legs' },
+  { id: 'sidelegraise', n: '사이드 레그레이즈', part: 'legs', g: '중둔근', eq: ['bw', 'band'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 45, lv: 1, ppl: 'legs' },
+  { id: 'clamshell', n: '클램쉘', part: 'legs', g: '중둔근', eq: ['bw', 'band'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 45, lv: 1, ppl: 'legs' },
+  { id: 'bandwalk', n: '밴드 사이드워크', part: 'legs', g: '중둔근', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '12-20', rest: 45, lv: 1, ppl: 'legs' },
+  { id: 'singlelegbridge', n: '싱글레그 글루트 브릿지', part: 'legs', g: '둔근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '10-15', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'calfraisemc', n: '스탠딩 카프레이즈 머신', part: 'legs', g: '종아리', eq: ['mc', 'sm'], pl: ['gym'], s: 4, r: '10-15', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'legpresscalf', n: '레그프레스 카프레이즈', part: 'legs', g: '종아리', eq: ['mc'], pl: ['gym'], s: 3, r: '12-20', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'tibialisraise', n: '티비알리스 레이즈', part: 'legs', g: '정강이 앞', eq: ['bw', 'band'], pl: ['gym', 'home'], s: 3, r: '15-25', rest: 45, lv: 1, ppl: 'legs' },
+  { id: 'boxjump', n: '박스 점프', part: 'legs', g: '하체 파워', eq: ['bw'], pl: ['gym'], s: 3, r: '5-8', rest: 90, lv: 2, ppl: 'legs' },
+  { id: 'jumplunge', n: '점프 런지', part: 'legs', g: '하체 파워', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '10-16', rest: 75, lv: 2, ppl: 'legs' },
+  { id: 'reversehyper', n: '리버스 하이퍼익스텐션', part: 'legs', g: '둔근·척추기립근', eq: ['mc', 'bw'], pl: ['gym', 'home'], s: 3, r: '12-15', rest: 60, lv: 2, ppl: 'legs' },
+  // ─── 어깨 (8) ───
+  { id: 'reversepecdeck', n: '리버스 펙덱', part: 'shoulders', g: '후면삼각', eq: ['mc'], pl: ['gym'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'pull' },
+  { id: 'latraisemc', n: '사이드 레터럴 머신', part: 'shoulders', g: '측면삼각', eq: ['mc'], pl: ['gym'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'push' },
+  { id: 'yraise', n: 'Y레이즈', part: 'shoulders', g: '승모 하부·후면삼각', eq: ['db', 'bw'], pl: ['gym', 'home'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'pull' },
+  { id: 'bandpullapart', n: '밴드 풀어파트', part: 'shoulders', g: '후면삼각·승모', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 45, lv: 1, ppl: 'pull' },
+  { id: 'externalrotation', n: '익스터널 로테이션', part: 'shoulders', g: '회전근개', eq: ['cb', 'band', 'db'], pl: ['gym', 'home'], s: 3, r: '12-15', rest: 45, lv: 1, ppl: 'pull' },
+  { id: 'internalrotation', n: '인터널 로테이션', part: 'shoulders', g: '회전근개', eq: ['cb', 'band'], pl: ['gym', 'home'], s: 3, r: '12-15', rest: 45, lv: 1, ppl: 'push' },
+  { id: 'handstandpushup', n: '핸드스탠드 푸시업', part: 'shoulders', g: '삼각근 전체·삼두', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '3-8', rest: 120, lv: 3, ppl: 'push' },
+  { id: 'bandedshoulderpress', n: '밴디드 숄더프레스', part: 'shoulders', g: '전면·측면', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 60, lv: 1, ppl: 'push' },
+  // ─── 이두 (3) ───
+  { id: 'bayesiancurl', n: '베이지안 케이블컬', part: 'biceps', g: '이두 장두', eq: ['cb'], pl: ['gym'], s: 3, r: '10-15', rest: 60, lv: 2, ppl: 'pull' },
+  { id: 'highcablecurl', n: '하이 케이블컬', part: 'biceps', g: '이두 피크', eq: ['cb'], pl: ['gym'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'pull' },
+  { id: 'bandedcurl', n: '밴디드 컬', part: 'biceps', g: '이두 전체', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 45, lv: 1, ppl: 'pull' },
+  // ─── 삼두 (3) ───
+  { id: 'tatepress', n: '테이트 프레스', part: 'triceps', g: '삼두 내측', eq: ['db'], pl: ['gym', 'home'], s: 3, r: '10-12', rest: 60, lv: 2, ppl: 'push' },
+  { id: 'triextmc', n: '트라이셉스 익스텐션 머신', part: 'triceps', g: '삼두 전체', eq: ['mc'], pl: ['gym'], s: 3, r: '10-15', rest: 60, lv: 1, ppl: 'push' },
+  { id: 'crossbodycableext', n: '크로스바디 케이블 익스텐션', part: 'triceps', g: '삼두 전체', eq: ['cb'], pl: ['gym'], s: 3, r: '12-15', rest: 60, lv: 2, ppl: 'push' },
+  // ─── 복근 (11) ───
+  { id: 'situp', n: '싯업', part: 'abs', g: '복직근', eq: ['bw', 'plate'], pl: ['gym', 'home'], s: 3, r: '12-20', rest: 60, lv: 1, ppl: 'core' },
+  { id: 'toestobar', n: '토즈투바', part: 'abs', g: '하복부', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '5-12', rest: 90, lv: 3, ppl: 'core' },
+  { id: 'birddog', n: '버드독', part: 'abs', g: '코어 안정화', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '12-16', rest: 45, lv: 1, ppl: 'core' },
+  { id: 'rotarytorsomc', n: '로터리 토르소 머신', part: 'abs', g: '복사근', eq: ['mc'], pl: ['gym'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'core' },
+  { id: 'reverseplank', n: '리버스 플랭크', part: 'abs', g: '코어·둔근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '20-40초', rest: 60, lv: 1, ppl: 'core' },
+  { id: 'plankupdown', n: '플랭크 업다운', part: 'abs', g: '코어·어깨', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '8-12', rest: 60, lv: 2, ppl: 'core' },
+  { id: 'plankshouldertap', n: '플랭크 숄더탭', part: 'abs', g: '코어 안정화', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '16-24', rest: 60, lv: 2, ppl: 'core' },
+  { id: 'sidecrunch', n: '사이드 크런치', part: 'abs', g: '복사근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '12-20', rest: 45, lv: 1, ppl: 'core' },
+  { id: 'stomachvacuum', n: '스토막 배큠', part: 'abs', g: '복횡근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '10-20초', rest: 45, lv: 1, ppl: 'core' },
+  { id: 'landminetwist', n: '랜드마인 트위스트', part: 'abs', g: '복사근', eq: ['bb'], pl: ['gym'], s: 3, r: '10-16', rest: 75, lv: 2, ppl: 'core' },
+  { id: 'suitcasecarry', n: '수트케이스 캐리', part: 'abs', g: '복사근·전완', eq: ['db', 'kb'], pl: ['gym', 'home'], s: 3, r: '20-40초', rest: 60, lv: 1, ppl: 'core' },
+  // ─── 전완 (7) ───
+  { id: 'wristcurl', n: '리스트컬', part: 'forearms', g: '전완 안쪽', eq: ['db', 'bb', 'cb'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 45, lv: 1, ppl: 'pull' },
+  { id: 'revwristcurl', n: '리버스 리스트컬', part: 'forearms', g: '전완 바깥쪽', eq: ['db', 'bb', 'cb'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 45, lv: 1, ppl: 'pull' },
+  { id: 'wristroller', n: '리스트 롤러', part: 'forearms', g: '전완 전체', eq: ['etc'], pl: ['gym', 'home'], s: 3, r: '2-4', rest: 75, lv: 1, ppl: 'pull' },
+  { id: 'handgripper', n: '악력기', part: 'forearms', g: '악력', eq: ['etc'], pl: ['gym', 'home'], s: 3, r: '10-15', rest: 60, lv: 1, ppl: 'pull' },
+  { id: 'farmerwalk', n: '파머스 워크', part: 'forearms', g: '악력·전신', eq: ['db', 'kb'], pl: ['gym', 'home'], s: 3, r: '20-40초', rest: 90, lv: 1, ppl: 'pull' },
+  { id: 'deadhang', n: '데드행', part: 'forearms', g: '악력·광배', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '20-60초', rest: 60, lv: 1, ppl: 'pull' },
+  { id: 'platepinch', n: '플레이트 핀치', part: 'forearms', g: '악력', eq: ['plate'], pl: ['gym', 'home'], s: 3, r: '15-30초', rest: 60, lv: 1, ppl: 'pull' },
+  // ─── 전신 (22) ───
+  { id: 'kbswing', n: '케틀벨 스윙', part: 'full', g: '둔근·햄스트링', eq: ['kb', 'db'], pl: ['gym', 'home'], s: 3, r: '12-20', rest: 75, lv: 2, ppl: 'full' },
+  { id: 'kbclean', n: '케틀벨 클린', part: 'full', g: '파워', eq: ['kb', 'db'], pl: ['gym', 'home'], s: 3, r: '6-10', rest: 75, lv: 2, ppl: 'full' },
+  { id: 'powerclean', n: '파워클린', part: 'full', g: '파워', eq: ['bb'], pl: ['gym'], s: 4, r: '3-5', rest: 150, lv: 3, ppl: 'full' },
+  { id: 'cleanjerk', n: '클린 앤 저크', part: 'full', g: '파워', eq: ['bb'], pl: ['gym'], s: 4, r: '1-3', rest: 180, lv: 3, ppl: 'full' },
+  { id: 'snatch', n: '스내치', part: 'full', g: '파워', eq: ['bb'], pl: ['gym'], s: 4, r: '1-3', rest: 180, lv: 3, ppl: 'full' },
+  { id: 'cleanpress', n: '클린 앤 프레스', part: 'full', g: '둔근·어깨', eq: ['bb', 'db', 'kb'], pl: ['gym', 'home'], s: 3, r: '5-8', rest: 120, lv: 3, ppl: 'full' },
+  { id: 'highpull', n: '하이풀', part: 'full', g: '파워', eq: ['bb', 'kb'], pl: ['gym'], s: 3, r: '5-8', rest: 120, lv: 2, ppl: 'full' },
+  { id: 'thruster', n: '쓰러스터', part: 'full', g: '하체·어깨', eq: ['bb', 'db', 'kb'], pl: ['gym', 'home'], s: 3, r: '8-12', rest: 120, lv: 2, ppl: 'full' },
+  { id: 'burpee', n: '버피', part: 'full', g: '유산소', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '8-15', rest: 60, lv: 2, ppl: 'full' },
+  { id: 'turkishgetup', n: '터키시 겟업', part: 'full', g: '코어·어깨', eq: ['kb', 'db'], pl: ['gym', 'home'], s: 3, r: '1-3', rest: 90, lv: 3, ppl: 'full' },
+  { id: 'wallball', n: '월볼', part: 'full', g: '하체·어깨', eq: ['etc'], pl: ['gym'], s: 3, r: '12-20', rest: 75, lv: 2, ppl: 'full' },
+  { id: 'ballslam', n: '볼 슬램', part: 'full', g: '광배·코어', eq: ['etc'], pl: ['gym'], s: 3, r: '10-15', rest: 60, lv: 1, ppl: 'full' },
+  { id: 'battlerope', n: '배틀로프', part: 'full', g: '어깨·유산소', eq: ['etc'], pl: ['gym'], s: 3, r: '20-30초', rest: 60, lv: 1, ppl: 'full' },
+  { id: 'sledpush', n: '슬레드 푸시', part: 'full', g: '하체·유산소', eq: ['etc'], pl: ['gym'], s: 3, r: '15-30초', rest: 90, lv: 2, ppl: 'full' },
+  { id: 'sledpull', n: '슬레드 풀', part: 'full', g: '등·하체', eq: ['etc'], pl: ['gym'], s: 3, r: '15-30초', rest: 90, lv: 2, ppl: 'full' },
+  { id: 'bearcrawl', n: '베어 크롤', part: 'full', g: '코어·어깨', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '20-40초', rest: 60, lv: 1, ppl: 'full' },
+  { id: 'jumpingjack', n: '점핑잭', part: 'full', g: '유산소', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '30-60초', rest: 45, lv: 1, ppl: 'full' },
+  { id: 'dbsnatch', n: '덤벨 스내치', part: 'full', g: '파워', eq: ['db', 'kb'], pl: ['gym', 'home'], s: 3, r: '6-10', rest: 90, lv: 2, ppl: 'full' },
+  { id: 'inchworm', n: '인치웜', part: 'full', g: '코어·햄스트링', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '6-10', rest: 45, lv: 1, ppl: 'full' },
+  { id: 'highknees', n: '하이니', part: 'full', g: '유산소', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '20-40초', rest: 45, lv: 1, ppl: 'full' },
+  { id: 'jumprope', n: '줄넘기', part: 'full', g: '유산소·종아리', eq: ['bw', 'etc'], pl: ['gym', 'home'], s: 3, r: '30-60초', rest: 45, lv: 1, ppl: 'full' },
+  { id: 'skaterjump', n: '스케이터 점프', part: 'full', g: '하체·유산소', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '12-20', rest: 60, lv: 2, ppl: 'full' },
+];
 
+/** 앱이 아는 종목 전부 — 사람이 찾고 넣고 기록하는 자리는 이것을 본다 */
+export const ALL_EX: readonly Exercise[] = [...EX, ...STILLS, ...MORE];
+
+/** 한 번에 한쪽만 하는 종목 — 횟수 옆에 '한쪽씩'을 적는다(횟수는 한쪽 기준). 런지처럼 두 다리를 번갈아 하는 것은 넣지 않는다 */
+const ONE_SIDE: ReadonlySet<string> = new Set((
+  'onearmdbrow onearmlatpull onearmlatraise leaninglatraise onearmcablecurl concentrationcurl onearmpushdown onearmohext ' +
+  'bulgarian sldl glutekickback hipabduction sideplank copenhagen dbsidebend cablewoodchop woodchop pallofpress ' +
+  // MORE
+  'onearmpushup meadowsrow onearmcablerow pistolsquat splitsquat smithsplitsquat glutekickbackmc donkeykick firehydrant sidelegraise clamshell singlelegbridge ' +
+  'externalrotation internalrotation bayesiancurl crossbodycableext rotarytorsomc sidecrunch suitcasecarry handgripper platepinch kbclean turkishgetup dbsnatch'
+).split(' '));
+export const isOneSide = (id: string): boolean => ONE_SIDE.has(id);
+
+/** 무게를 적을 일이 없는 종목 — 맨몸뿐이거나, 도구는 있어도 무게가 없는 것(줄넘기 · 배틀로프) */
+const NO_LOAD: ReadonlySet<string> = new Set(['jumprope', 'battlerope']);
+export const isNoLoad = (e: Exercise): boolean => NO_LOAD.has(e.id) || (e.eq.length === 1 && e.eq[0] === 'bw');
+
+const EX_MAP: Map<string, Exercise> = new Map(ALL_EX.map((e) => [e.id, e]));
+
+/** 영상이 없는 종목도 찾는다 — 운동에 넣은 종목이 다음에 열 때 사라지지 않게 */
 export const exById = (id: string): Exercise | undefined => EX_MAP.get(id);
+/** 운동 기록 표시용 — 예전 기록에 남은 이름. 지금은 exById 와 같다 */
+export const exForLog = exById;
 
 export const exByIds = (ids: string[]): Exercise[] =>
   ids.map((id) => EX_MAP.get(id)).filter((e): e is Exercise => !!e);
 
 export const exByPart = (part: Part): Exercise[] => EX.filter((e) => e.part === part);
 
-/** 장소·난이도 조건으로 필터 */
-export function exFilter(opts: { place?: Place; maxLevel?: 1 | 2 | 3; part?: Part; ppl?: PPL }): Exercise[] {
-  return EX.filter((e) => {
+/** 그 부위에 드는가 — 전완은 전완을 같이 쓰는 종목(리버스컬 · 조트만컬 · 수트케이스 캐리)도 보여 준다 */
+export const inPart = (e: Exercise, part: Part): boolean => e.part === part || (part === 'forearms' && e.g.includes('전완')); // i18n-skip
+
+/** 그 부위의 종목만 — 제 부위가 먼저, 같이 쓰는 종목은 뒤(전완을 눌렀는데 리스트컬보다 수트케이스 캐리가 먼저 나오지 않게) */
+export const ofPart = (list: readonly Exercise[], part: Part): Exercise[] =>
+  [...list.filter((e) => e.part === part), ...list.filter((e) => e.part !== part && inPart(e, part))];
+
+/** 장소·난이도 조건으로 필터 — list 를 안 주면 영상이 있는 종목(EX)에서만 */
+export function exFilter(opts: { place?: Place; maxLevel?: 1 | 2 | 3; part?: Part; ppl?: PPL }, list: readonly Exercise[] = EX): Exercise[] {
+  return list.filter((e) => {
     if (opts.place && !e.pl.includes(opts.place)) return false;
     if (opts.maxLevel && e.lv > opts.maxLevel) return false;
-    if (opts.part && e.part !== opts.part) return false;
+    if (opts.part && !inPart(e, opts.part)) return false;
     if (opts.ppl && e.ppl !== opts.ppl) return false;
     return true;
   });

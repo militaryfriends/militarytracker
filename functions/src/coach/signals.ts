@@ -180,7 +180,8 @@ const PHASE_KO: Record<Phase, string> = { cut: '감량', gain: '증량', keep: '
 
 export function computeSignals(i: SignalInput): SignalResult {
   // 이름표 — 앱이 보낸 이름(언어에 맞춘 것) 먼저, 없으면 서버 종목표
-  const nameOf = (id: string): string | undefined => i.exNames[id] ?? EX_META[id]?.[0];
+  // `${id}_sec` — 초로 재는 새 종목의 이름(앱 coach.tsx). 옛 서버가 초를 횟수로 읽지 않게 열쇠를 다르게 보낸다
+  const nameOf = (id: string): string | undefined => i.exNames[id] ?? i.exNames[`${id}_sec`] ?? EX_META[id]?.[0];
   const today = i.today ?? kstDate(i.now);
   const todayN = dayNum(today);
   const phase = phaseNow(i.project, i.now, i.fallbackPhase);
@@ -263,7 +264,7 @@ export function computeSignals(i: SignalInput): SignalResult {
   const prsZh: string[] = [];
   for (const l of recent) {
     for (const ex of l.exercises) {
-      if (!ex.best || !(ex.best.w > 0) || !(ex.best.r > 0) || !nameOf(ex.id)) continue;
+      if (!ex.best || !(ex.best.w > 0) || !(ex.best.r > 0) || !nameOf(ex.id) || timedId(ex.id)) continue;
       const prev = older.flatMap((o) => o.exercises.filter((x) => x.id === ex.id && x.best).map((x) => e1(x.best!)));
       if (!prev.length) continue;
       const nm = nameOf(ex.id)!;
@@ -552,6 +553,9 @@ export function repRange(r: string | undefined): [number, number] | null {
   return lo > 0 && hi >= lo ? [lo, hi] : null;
 }
 
+/** 초로 재는 종목(플랭크 · 파머스 워크) — 기록의 r 이 횟수가 아니라 초다 */
+const timedId = (id: string): boolean => (EX_META[id]?.[2] ?? '').includes('초');
+
 /** 한 번의 세트 기록 — 세트별(detail)이 없으면 최고 세트 하나(옛 기록) */
 function setsOf(ex: SigLog['exercises'][number]): { w: number; r: number }[] {
   const raw = ex.sets?.length ? ex.sets : ex.best ? [ex.best] : [];
@@ -559,14 +563,14 @@ function setsOf(ex: SigLog['exercises'][number]): { w: number; r: number }[] {
 }
 
 /** "50kg 12·11·10" — 무게가 섞이면 무게별로 묶는다. 맨몸은 "12·11·10회" */
-function fmtSession(sets: { w: number; r: number }[]): string {
+function fmtSession(sets: { w: number; r: number }[], unit = '회'): string {
   const groups: { w: number; reps: number[] }[] = [];
   for (const x of sets) {
     const g = groups[groups.length - 1];
     if (g && g.w === x.w) g.reps.push(x.r);
     else groups.push({ w: x.w, reps: [x.r] });
   }
-  return groups.map((g) => (g.w > 0 ? `${g.w}kg ${g.reps.join('·')}` : `${g.reps.join('·')}회`)).join(' / ');
+  return groups.map((g) => (g.w > 0 ? `${g.w}kg ${g.reps.join('·')}${unit === '회' ? '' : unit}` : `${g.reps.join('·')}${unit}`)).join(' / ');
 }
 
 /**
@@ -597,8 +601,9 @@ export function liftTrends(logs: SigLog[], nameOf: (id: string) => string | unde
     const meta = EX_META[id];
     const range = repRange(meta?.[2]);
     const goal = range ? `목표 ${range[0] === range[1] ? range[0] : `${range[0]}~${range[1]}`}회${meta?.[1] ? ` × ${meta[1]}세트` : ''}` : '';
+    const unit = timedId(id) ? '초' : '회';
     // 세트별 기록이 없는 날(옛 기록)은 최고 세트 하나만 안다 — "모든 세트" 판정을 하지 않는다
-    const line = h.map((x) => `${md(x.date)} ${x.best ? `최고 세트 ${x.sets[0].w > 0 ? `${x.sets[0].w}kg × ` : ''}${x.sets[0].r}회` : fmtSession(x.sets)}`).join(' → ');
+    const line = h.map((x) => `${md(x.date)} ${x.best ? `최고 세트 ${x.sets[0].w > 0 ? `${x.sets[0].w}kg × ` : ''}${x.sets[0].r}${unit}` : fmtSession(x.sets, unit)}`).join(' → ');
     const last = h[h.length - 1];
     const top = Math.max(...last.sets.map((x) => x.w));
     const atTop = last.sets.filter((x) => x.w === top).map((x) => x.r);
@@ -647,7 +652,7 @@ export function strengthLine(logs: SigLog[], nameOf: (id: string) => string | un
     const ago = todayN - dayNum(l.date);
     for (const ex of l.exercises) {
       const best = Math.max(0, ...setsOf(ex).filter((x) => x.w > 0).map(e1));
-      if (!best || !nameOf(ex.id)) continue;
+      if (!best || !nameOf(ex.id) || timedId(ex.id)) continue;
       count.set(ex.id, (count.get(ex.id) ?? 0) + 1);
       if (ago <= 13) nowBest.set(ex.id, Math.max(nowBest.get(ex.id) ?? 0, best));
       else if (ago >= 22 && ago <= 42) oldBest.set(ex.id, Math.max(oldBest.get(ex.id) ?? 0, best));

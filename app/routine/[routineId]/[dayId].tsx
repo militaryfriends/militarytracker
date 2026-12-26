@@ -4,7 +4,7 @@ import { View, StyleSheet } from 'react-native';
 import { Text } from '../../../src/components/Text';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../../src/theme';
-import { Screen, TopBar, Body, SectionLabel, PrimaryBtn, EmptyState, Notice, useSafeBack } from '../../../src/components/ui';
+import { Screen, TopBar, Body, SectionLabel, PrimaryBtn, EmptyState, Notice, StatFigure, useSafeBack } from '../../../src/components/ui';
 import ExerciseMedia from '../../../src/components/ExerciseMedia';
 import { TodayTune } from '../../../src/components/TodaySheet';
 import { routineById, routineDay, routineExercises } from '../../../src/data/routines';
@@ -12,7 +12,7 @@ import { EQUIP_LABEL, LEVEL_LABEL, PART_LABEL } from '../../../src/data/exercise
 import { useAppStore, useRestPrefs } from '../../../src/stores/appStore';
 import { undockSession } from '../../../src/stores/sessionDock';
 import { showAlert } from '../../../src/utils/alert';
-import { PressableScale, PRESS_SCALE } from '../../../src/ui';
+import { FONT, PressableScale, PRESS_SCALE } from '../../../src/ui';
 import { t } from '../../../src/i18n';
 
 export default function RoutineDayScreen() {
@@ -122,7 +122,7 @@ function Stat({ value, label }: { value: string; label: string }) {
   useThemeMode();
   return (
     <View style={s.stat}>
-      <Text style={s.statVal}>{value}</Text>
+      <StatFigure value={value} />
       <Text style={s.statLabel}>{label}</Text>
     </View>
   );
@@ -133,10 +133,9 @@ const s = themed(() => StyleSheet.create({
   desc: { fontSize: 13, color: colors.muted, lineHeight: 21, marginTop: 8 },
   statRow: { flexDirection: 'row', gap: 8, marginTop: 16, marginBottom: 14 },
   stat: {
-    flex: 1, backgroundColor: colors.panel, borderRadius: 14, padding: 14,
-    borderWidth: 1, borderColor: colors.line,
+    flex: 1, backgroundColor: colors.panel2, borderRadius: 14, padding: 14,
+    borderWidth: 1, borderColor: colors.tileLine,
   },
-  statVal: { fontSize: 18, fontWeight: '800', color: colors.ink },
   statLabel: { fontSize: 10, color: colors.muted, marginTop: 4 },
 
   go: { gap: 8, marginBottom: 14 },
@@ -154,7 +153,7 @@ const s = themed(() => StyleSheet.create({
   tag: { backgroundColor: colors.panel3, borderRadius: 5, paddingHorizontal: 6, paddingVertical: 2 },
   tagTxt: { fontSize: 10, color: colors.muted, fontWeight: '600' },
   exSets: { alignItems: 'center', minWidth: 44 },
-  exSetsNum: { fontSize: 19, fontWeight: '800', color: colors.ink, lineHeight: 23 },
-  exSetsSub: { fontSize: 10, color: colors.muted, letterSpacing: 0.5 },
-  exRep: { fontSize: 10.5, color: colors.mid, marginTop: 2 },
+  exSetsNum: { fontFamily: FONT.num, fontSize: 24, lineHeight: 26, color: colors.ink },
+  exSetsSub: { fontSize: 11, color: colors.muted },
+  exRep: { fontSize: 11, color: colors.mid, marginTop: 2 },
 }));

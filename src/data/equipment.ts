@@ -51,6 +51,8 @@ const PIECE_OF: Record<string, GymPiece[]> = {
   legpress: ['mc.legpress'], legext: ['mc.legext'],
   legcurl: ['mc.legcurl'], lyinglegcurl: ['mc.legcurl'], seatedlegcurl: ['mc.legcurl'],
   chestpressmc: ['mc.chest'], pecdeck: ['mc.fly'],
+  // 12/26 넓힌 종목 — 나머지 케이블 · 머신은 위 규칙대로 '높이 조절 케이블' · '그 밖의 머신'
+  onearmcablerow: ['cb.row', 'cb.free'], declinechestpressmc: ['mc.chest'], reversepecdeck: ['mc.fly'], legpresscalf: ['mc.legpress'],
 };
 function piecesOf(id: string, eq: readonly string[]): GymPiece[] {
   return PIECE_OF[id] ?? (eq.includes('cb') ? ['cb.free'] : eq.includes('mc') ? ['mc.etc'] : []);
@@ -103,7 +105,7 @@ export function noteSaving(p: Held): void {
 }
 
 /** 헬스장 기본(일반 헬스장 — 전부 있음) */
-export const GYM_FULL: Kit[] = ['bb', 'db', 'mc', 'cb', 'sm', 'plate', 'band', 'bar', 'bench'];
+export const GYM_FULL: Kit[] = ['bb', 'db', 'mc', 'cb', 'sm', 'plate', 'kb', 'band', 'bar', 'bench'];
 /** 집에서 고르는 것 — 맨몸만이면 빈 배열 */
 export const HOME_KIT: Kit[] = ['db', 'band', 'bar', 'bench'];
 /** 기구를 묻기 전(예전 사용자)의 홈트 가정 — 예전 템플릿이 전제하던 덤벨 · 밴드 · 턱걸이바 · 벤치 */
@@ -111,7 +113,7 @@ const HOME_LEGACY: Kit[] = ['db', 'band', 'bar', 'bench'];
 
 export const KIT_LABEL: Record<Kit, string> = {
   bb: '바벨', db: '덤벨', mc: '머신', cb: '케이블', sm: '스미스', plate: '원판', band: '밴드',
-  bar: '턱걸이바', bench: '벤치(또는 의자)',
+  bar: '턱걸이바', bench: '벤치(또는 의자)', kb: '케틀벨', etc: '전용 도구',
 };
 
 /** eq 밖에서 더 필요한 받침 기구 */
@@ -123,19 +125,22 @@ const NEEDS: Record<string, ('bar' | 'bench')[]> = {
   bulgarian: ['bench'], stepup: ['bench'], boxsquat: ['bench'], lyingext: ['bench'], dragonflag: ['bench'],
   declinepushup: ['bench'], inclinepushup: ['bench'], concentrationcurl: ['bench'],
   hangingkneeraise: ['bar'], declinesitup: ['bench'],
+  // 영상이 아직 없는 종목 넓힘(12/26, exercises.ts MORE)
+  dbpullover: ['bench'], inclinecablefly: ['bench'], scappullup: ['bar'], muscleup: ['bar'], neckcurl: ['bench'], neckext: ['bench'],
+  smithhipthrust: ['bench'], reversehyper: ['bench'], yraise: ['bench'], tatepress: ['bench'], toestobar: ['bar'], deadhang: ['bar'],
 };
 
 /** 이 사람이 가진 기구(맨몸 포함) */
 export function kitOf(p: Pick<UserProfile, 'env' | 'equip'>): Set<string> {
   const list = Array.isArray(p.equip)
     ? p.env === 'gym'
-      // 헬스장: 고른 것(GYM_KIT 중 남긴 것) + 헬스장이면 늘 있는 것(원판 · 턱걸이바 · 벤치).
+      // 헬스장: 고른 것(GYM_KIT 중 남긴 것) + 헬스장이면 늘 있는 것(원판 · 케틀벨 · 턱걸이바 · 벤치). 썰매 · 배틀로프 같은 전용 도구(etc)는 있다고 보지 않는다.
       // 밴드는 늘 있다고 보지 않는다 — 덤벨 · 머신만 켠 작은 헬스장에 페이스풀(케이블 · 밴드)이 들어갔다(12/2 검수)
       // 케이블 · 머신이 일부만 있으면 낱개 이름('cb.lat' …)이 대신 들어 있다. 다 있으면 종류 이름과 낱개 전부를 같이 넣는다(canDo 가 낱개로 본다)
       ? [
         ...p.equip.filter((k) => (GYM_KIT as string[]).includes(k) || isPiece(k)),
         ...PIECE_KINDS.flatMap((kind) => (p.equip!.includes(kind) ? GYM_PIECES[kind] : [])),
-        'plate', 'bar', 'bench',
+        'plate', 'kb', 'bar', 'bench',
       ]
       : p.equip.filter((k): k is Kit => (HOME_KIT as string[]).includes(k))
     : p.env === 'gym' ? GYM_FULL : HOME_LEGACY;
