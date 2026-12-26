@@ -18,6 +18,7 @@ import { colors, themed, useThemeMode } from '../theme';
 import { exById } from '../data/exercises';
 import { JOINTS, jointName, jointWords, type Joint } from '../data/joints';
 import { useAppStore, useRestPrefs, type SessionState } from '../stores/appStore';
+import { usePopup } from '../stores/popupStore';
 import { useCareDay } from '../hooks/useCareDay';
 import { prescription, roundMinutes, type Lv } from '../utils/prescription';
 import { restFor } from '../utils/restPref';
@@ -90,6 +91,7 @@ export function TodaySheet({ onClose, ...src }: Source & { onClose: () => void }
 
 function Sheet({ ids, days, dayIdx, onOtherDay, preset, onApplied, session, onClose }: Source & { session: SessionState | null; onClose: () => void }) {
   useThemeMode();
+  usePopup(true);
   const insets = useSafeAreaInsets();
   const profile = useAppStore((s) => s.profile);
   const care = useAppStore((s) => s.care);

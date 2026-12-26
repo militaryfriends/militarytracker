@@ -14,6 +14,7 @@ import { Text } from '../Text';
 import { colors, themed, useThemeMode } from '../../theme';
 import { FONT, PressableScale } from '../../ui';
 import { MEAL_SLOTS, lookupTextResult, relookupItems, sumItems, withQty } from '../../services/mealService';
+import { usePopup } from '../../stores/popupStore';
 import type { MealEntryItem } from '../../types';
 import { withoutNut } from '../../utils/mealNut';
 import { isBrandEstimate } from '../../utils/eatGuide';
@@ -84,6 +85,7 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete, onRecipe 
   onRecipe?: (items: MealEntryItem[]) => void;
 }) {
   useThemeMode();
+  usePopup(!!draft);
   const insets = useSafeAreaInsets();
   const [slot, setSlot] = useState<string>(MEAL_SLOTS[0]);
   const [items, setItems] = useState<Row[]>([]);

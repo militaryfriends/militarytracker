@@ -11,6 +11,7 @@ import { Text } from '../Text';
 import { colors, themed, useThemeMode } from '../../theme';
 import { PressableScale, PRESS_SCALE, haptic } from '../../ui';
 import { MEAL_SLOTS } from '../../services/mealService';
+import { usePopup } from '../../stores/popupStore';
 import type { DietPlan, MealItem } from '../../types';
 import { t } from '../../i18n';
 
@@ -26,6 +27,7 @@ export function MyPlan({ plan, onChange, onAi, aiBusy, canAi }: {
 }) {
   useThemeMode();
   const [edit, setEdit] = useState<{ i: number; t: string; m: string; k: string } | null>(null);
+  usePopup(!!edit);
   const meals = plan?.meals ?? [];
 
   const put = (next: MealItem[]) => onChange(next.length ? { ...(plan ?? { tip: '' }), meals: next, tip: plan?.tip ?? '', createdAt: plan?.createdAt ?? new Date().toISOString() } : null);

@@ -35,6 +35,9 @@ export const listedProductId = (id: string | null | undefined): string => {
   return Object.values(WAITLIST_IOS).includes(base) ? 'mt_pro_monthly' : base;
 };
 
+/** 홈의 '사전 신청하셨나요?'(WaitlistNote.tsx)를 닫은 계정을 기기에 적는 열쇠. 사전 신청을 안 했다는 답이다 */
+export const noSignupKey = (uid: string) => `mt-wl-verify-hide:${uid}`;
+
 /**
  * 서버에 무료 자격을 물을 때 같이 보낸다 — 이 앱은 대기자 무료를 '프리미엄'이라고 말한다는 표시(대표 12/25).
  * 없으면 서버가 '맥스'라고 말하는 옛 앱(1.1.4 빌드 속 코드)으로 보고, 껐다 켜서 이 코드가 될 때까지 자격을 미룬다(12/26, offerPure.ts holdOffer).

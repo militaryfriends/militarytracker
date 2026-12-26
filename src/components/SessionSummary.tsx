@@ -16,6 +16,7 @@ import { t as tx, fmtDate } from '../i18n';
 import { useAuthStore } from '../stores/authStore';
 import { healthHeart, type HealthHeart } from '../services/health';
 import { askRating } from '../services/rating';
+import { signalNudge } from '../services/subNudge';
 import { flushPendingLogs } from '../services/sync';
 import { withDeadline } from '../utils/deadline';
 
@@ -49,6 +50,11 @@ export default function SessionSummary() {
       prs: prsBeaten(prev.prIds, new Set(earlier.flatMap((l) => l.exercises.map((x) => x.id)))),
       weekHit: weekHitToday(lifted.map((l) => l.date), weekDates(), st.plan?.days.length ?? 0, localDate(new Date())),
       joinedDays: daysSinceFirst(Date.now(), [useAuthStore.getState().user?.createdAt, ...st.logs.map((l) => l.createdAt)]),
+    }).then(() => {
+      // 별점이 먼저다. 별점 창을 부른 날은 구독 안내 창이 스스로 비킨다(utils/subNudge.ts)
+      const did = new Set(earlier.flatMap((l) => l.exercises.map((x) => x.id)));
+      const top = prev.exercises.find((x) => prev.prIds.includes(x.id) && did.has(x.id) && x.best);
+      if (top?.best) signalNudge({ kind: 'record', exId: top.id, best: top.best });
     });
   }, [summary]);
   // 내용은 요약이 생길 때 새로 올라온다(등장 모션 · 숫자 올라오기 · 폭죽이 그때 한 번)

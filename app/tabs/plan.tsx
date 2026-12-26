@@ -21,6 +21,7 @@ import { nextDayIdx } from '../../src/utils/stats';
 import { commitPlan } from '../../src/services/sync';
 import { useAppLocked } from '../../src/stores/lockStore';
 import { useGuideSpots } from '../../src/stores/guideStore';
+import { usePopup } from '../../src/stores/popupStore';
 import { generatePlan, SubscriptionRequired, QuotaExceeded } from '../../src/services/aiService';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { buildLocalPlan } from '../../src/utils/planner';
@@ -89,6 +90,7 @@ export default function PlanScreen() {
   const [adding, setAdding] = useState(false);
   // 종목 추가 화면(Modal)이 앱 잠금 가림막 위로 뜨지 않게 — 잠긴 동안 숨었다가 풀리면 다시(12/21 7회차 A · 시14)
   const locked = useAppLocked();
+  usePopup(adding && !locked);
   useEffect(() => { setEditing(false); }, [activeDay]);
   // '자동 재구성'(결정형 알고리즘)은 무료다 — 구독 없이도 플랜을 새로 짤 수 있어야 한다
   const { can } = useEntitlement();

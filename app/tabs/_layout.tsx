@@ -9,6 +9,7 @@ import SessionSummary from '../../src/components/SessionSummary';
 import AppTour from '../../src/components/AppTour';
 import { sessionDocked, useSessionDocked } from '../../src/stores/sessionDock';
 import { GuideScope, newGuideScope, setGuideLayer, useGuideStore } from '../../src/stores/guideStore';
+import { useCovered } from '../../src/stores/popupStore';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { clearStaleWorkoutNotices, scheduleCheckinNotices, scheduleComeback, scheduleSubNotices, scheduleWorkoutTimes, useNudgePrefs } from '../../src/services/reminders';
 import { checkinDueIn } from '../../src/components/body/progress';
@@ -63,6 +64,7 @@ export default function TabLayout() {
   }, [dueIn, nudge.checkin, nudge.hour, nudge.week]);
   const kbOpen = useKeyboardOpen();
   const touring = useGuideStore((s) => s.tour > 0);
+  const covered = useCovered();
   // 탭 화면이 두 벌 쌓여도 둘러보기는 보이는 벌에서만(src/stores/guideStore.ts)
   const [scope] = useState(newGuideScope);
   useFocusEffect(useCallback(() => { setGuideLayer(scope); }, [scope]));
@@ -92,7 +94,7 @@ export default function TabLayout() {
       {/* 탭은 화면 위에 떠 있다(src/components/TabBar.tsx) — 운동 중 · 키보드가 떴을 때는 숨긴다.
           form(종목과 자세)은 탭에 없고 운동 탭에서 들어간다.
           감싼 View — 둘러보기 중에는 톡백이 밑의 화면을 읽지 않게. collapsable 을 꺼 둬야 떠 있는 탭의 그림자(elevation)가 둘러보기 위로 올라오지 않는다 */}
-      <View style={{ flex: 1 }} collapsable={false} importantForAccessibility={touring ? 'no-hide-descendants' : 'auto'}>
+      <View style={{ flex: 1 }} collapsable={false} importantForAccessibility={touring || covered ? 'no-hide-descendants' : 'auto'}>
       <Tabs
         screenOptions={{ headerShown: false }}
         tabBar={(props) => <FloatingTabBar {...props} hidden={overlay || kbOpen} />}
