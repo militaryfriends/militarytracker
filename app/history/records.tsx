@@ -164,5 +164,5 @@ const s = themed(() => StyleSheet.create({
   meta: { fontSize: 11, color: colors.muted, marginTop: 3 },
   right: { alignItems: 'flex-end' },
   best: { fontSize: 15, fontWeight: '800', color: colors.ink },
-  est: { fontSize: 10.5, color: colors.mid, marginTop: 3 },
+  est: { fontSize: 11, color: colors.mid, marginTop: 3 },
 }));

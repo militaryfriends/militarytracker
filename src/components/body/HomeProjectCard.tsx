@@ -11,7 +11,7 @@ import { Text } from '../Text';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, themed, useThemeMode } from '../../theme';
-import { PressableScale, PRESS_SCALE } from '../../ui';
+import { PressableScale, PRESS_SCALE, TYPE } from '../../ui';
 import { useAppStore } from '../../stores/appStore';
 import { useEntitlement } from '../../hooks/useEntitlement';
 import { cellWithHysteresis, updateComp } from '../../utils/bodyComp';
@@ -131,7 +131,7 @@ const s = themed(() => StyleSheet.create({
     backgroundColor: colors.panel, borderRadius: 18, padding: 18,
     marginBottom: 12, borderWidth: 1, borderColor: colors.line,
   },
-  label: { fontSize: 10, fontWeight: '800', color: colors.muted, letterSpacing: 2, marginBottom: 12 },
+  label: { ...TYPE.label, color: colors.muted, marginBottom: 12 },
   pair: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 18, marginTop: 14 },
   bar: { height: 6, borderRadius: 3, backgroundColor: colors.panel3, marginTop: 14, overflow: 'hidden' },
   barFill: { height: 6, borderRadius: 3, backgroundColor: colors.ink },

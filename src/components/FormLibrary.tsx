@@ -223,6 +223,6 @@ const s = themed(() => StyleSheet.create({
   },
   errBadgeTxt: { fontSize: 10, color: colors.wrong, fontWeight: '700' },
   name: { fontSize: 13, fontWeight: '700', color: colors.ink, marginTop: 7 },
-  sub: { fontSize: 10.5, color: colors.mid, marginTop: 2 },
-  meta2: { fontSize: 10, color: colors.muted, marginTop: 2 },
+  sub: { fontSize: 11, color: colors.mid, marginTop: 2 },
+  meta2: { fontSize: 11, color: colors.muted, marginTop: 2 },
 }));

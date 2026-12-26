@@ -378,7 +378,8 @@ const s = themed(() => StyleSheet.create({
   sheetNum: { fontFamily: FONT.num, fontSize: 18, color: colors.ink },
   mainBox: {
     paddingHorizontal: 12, paddingTop: 12, paddingBottom: 10, marginBottom: 4,
-    borderRadius: 20, backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line,
+    // 시트 테두리 안에 테두리가 한 번 더 있었다 — 안쪽 칸은 바탕 밝기로만 구분한다(12/26)
+    borderRadius: 20, backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.tileLine,
   },
   mainRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52 },
   thumbTick: { position: 'absolute', right: -6, bottom: -6, width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.panel2 },

@@ -288,7 +288,7 @@ const s = themed(() => StyleSheet.create({
   remindOk: { fontSize: 12.5, color: colors.mid, marginTop: 14, fontWeight: '600' },
   scrim: { flex: 1, backgroundColor: colors.scrim },
   sheet: {
-    backgroundColor: colors.panel, borderTopLeftRadius: 22, borderTopRightRadius: 22,
+    backgroundColor: colors.panel, borderTopLeftRadius: 28, borderTopRightRadius: 28,
     padding: 22, paddingBottom: 34, borderTopWidth: 1, borderColor: colors.line2,
   },
   sheetTitle: { fontSize: 18, fontWeight: '800', color: colors.ink },

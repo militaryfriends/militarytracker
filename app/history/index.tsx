@@ -4,7 +4,7 @@ import { View, StyleSheet, SectionList, LayoutAnimation } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../src/theme';
-import { Screen, TopBar, EmptyState, GhostBtn, useSafeBack } from '../../src/components/ui';
+import { Screen, TopBar, EmptyState, GhostBtn, StatFigure, useSafeBack } from '../../src/components/ui';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { exForLog, PART_LABEL } from '../../src/data/exercises';
@@ -15,7 +15,7 @@ import { getWorkoutLogsBefore } from '../../src/services/workoutService';
 import {
   fmtDateKo, fmtDuration, fmtVolume, fmtSetDetail, totalVolume,
 } from '../../src/utils/stats';
-import { PressableScale, PRESS_SCALE } from '../../src/ui';
+import { PressableScale, PRESS_SCALE, TYPE } from '../../src/ui';
 import { fmtDate, t } from '../../src/i18n';
 import { isHeld } from '../../src/utils/pendingHold';
 import { mergeByCreatedAt } from '../../src/utils/merge';
@@ -209,7 +209,7 @@ function Summary({ value, label }: { value: string; label: string }) {
   useThemeMode();
   return (
     <View style={s.summary}>
-      <Text style={s.summaryVal}>{value}</Text>
+      <StatFigure value={value} />
       <Text style={s.summaryLabel}>{label}</Text>
     </View>
   );
@@ -221,17 +221,13 @@ const s = themed(() => StyleSheet.create({
   summaryRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 6 },
   summary: {
     flex: 1, backgroundColor: colors.panel2, borderRadius: 14, padding: 14,
-    borderWidth: 1, borderColor: colors.line2,
+    borderWidth: 1, borderColor: colors.tileLine,
   },
-  summaryVal: { fontSize: 17, fontWeight: '800', color: colors.ink },
   summaryLabel: { fontSize: 10, color: colors.muted, marginTop: 4 },
 
   listInner: { paddingHorizontal: 16, paddingBottom: 40, paddingTop: 10 },
   more: { marginTop: 12 },
-  monthLabel: {
-    fontSize: 10, fontWeight: '800', color: colors.muted,
-    letterSpacing: 2, marginTop: 14, marginBottom: 10,
-  },
+  monthLabel: { ...TYPE.label, color: colors.muted, marginTop: 14, marginBottom: 10 },
   card: {
     backgroundColor: colors.panel, borderRadius: 16, padding: 14,
     borderWidth: 1, borderColor: colors.line, marginBottom: 8,
@@ -242,7 +238,7 @@ const s = themed(() => StyleSheet.create({
   dayName: { fontSize: 15, fontWeight: '700', color: colors.ink, marginTop: 3 },
   cardStats: { alignItems: 'flex-end' },
   statMain: { fontSize: 14, fontWeight: '700', color: colors.ink },
-  statSub: { fontSize: 10.5, color: colors.muted, marginTop: 3 },
+  statSub: { fontSize: 11, color: colors.muted, marginTop: 3 },
   chev: { fontSize: 20, color: colors.muted, marginLeft: 2 },
   chevOpen: { color: colors.ink },
 
@@ -250,6 +246,6 @@ const s = themed(() => StyleSheet.create({
   noDetail: { fontSize: 12, color: colors.muted },
   exRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   exName: { fontSize: 13.5, fontWeight: '600', color: colors.ink },
-  exPart: { fontSize: 10.5, color: colors.muted, marginTop: 2 },
+  exPart: { fontSize: 11, color: colors.muted, marginTop: 2 },
   exSets: { fontSize: 11, color: colors.mid, textAlign: 'right', maxWidth: 140 },
 }));

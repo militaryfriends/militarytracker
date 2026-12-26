@@ -5,7 +5,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } fro
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePathname, useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../theme';
-import { useCountUp, DURATION, EASE, FONT, PressableScale, celebrate, haptic } from '../ui';
+import { useCountUp, DURATION, EASE, FONT, PressableScale, celebrate, haptic, TYPE } from '../ui';
 import { useAppStore } from '../stores/appStore';
 import { exForLog, PART_LABEL } from '../data/exercises';
 import { fmtVolume, fmtSetDetail, weekDates } from '../utils/stats';
@@ -273,7 +273,7 @@ const s = themed(() => StyleSheet.create({
   statRow: { flexDirection: 'row', gap: 8, marginTop: 22 },
   stat: {
     flex: 1, backgroundColor: colors.panel2, borderRadius: 16, paddingVertical: 16, paddingHorizontal: 14,
-    borderWidth: 1, borderColor: colors.line2,
+    borderWidth: 1, borderColor: colors.tileLine,
   },
   statVal: { fontFamily: FONT.num, fontSize: 34, lineHeight: 36, color: colors.ink },
   statPart: { fontSize: 15, lineHeight: 18, fontWeight: '600', color: colors.mid },
@@ -287,10 +287,7 @@ const s = themed(() => StyleSheet.create({
   prLine: { fontSize: 14, color: colors.ink, lineHeight: 23 },
   prVal: { color: colors.ink, fontWeight: '800' },
 
-  section: {
-    fontSize: 10, fontWeight: '800', color: colors.muted,
-    letterSpacing: 2, marginTop: 26, marginBottom: 12,
-  },
+  section: { ...TYPE.label, color: colors.muted, marginTop: 26, marginBottom: 12 },
   exRow: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
     backgroundColor: colors.panel, borderRadius: 14, padding: 14,
