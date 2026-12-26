@@ -399,6 +399,11 @@ npm run secrets:pull     # 금고 → 이 기기
   자동 갱신 중인 스토어 구독은 만료일 뒤 3일까지 열어 두고(`RENEW_LEEWAY_MS`), 서버(`requirePro` · `subStatus`)가 `storeCheckDue` 때(살아 있으면 12시간, 지났거나 끝났으면 10분) RevenueCat 에 스스로 묻는다. 앱은 켤 때 · 돌아올 때 `session.ts` `recheckSub`.
   기기의 구매를 올리는 `syncStorePurchases`(RevenueCat `syncPurchases`)는 **구매 복원과 같다** — 스토어 구독이 지금 로그인한 계정으로 옮겨진다. 그래서 결제창을 연 계정에만 부른다(`storeWait.ts` `storeAsk`).
   **RevenueCat 이 답하지 않은 날에는 만료로 적지 않는다.** `sub` 는 통째로 바꿔 쓴다(`REPLACE_SUB`) — 지킬 칸(`waitlist*` · `maxUntil`)을 새 값에 다 담을 것.
+- **구독 안내 창**(12/26 대표) — 무료로 쓰는 사람이 막힌 순간 넷에만 뜬다: 같은 부위 자세를 네 개째 보고 목록으로 돌아옴 · 같은 종목을 7일 안에 세 번째 봄 ·
+  최고 기록을 세운 운동을 마침 · 저녁까지 적었는데 단백질이 20g 넘게 모자람. 규칙은 `src/utils/subNudge.ts`(시험 `subNudge1226.test.ts`), 저장 · 상태는
+  `src/services/subNudge.ts`, 창은 `src/components/SubNudge.tsx`(뿌리에 얹는 View, **Modal 로 바꾸지 말 것**). 7일에 한 번, 세 번 닫으면 30일을 쉰다.
+  **끄기**: RevenueCat › Offerings › `default` › Metadata 에 `{ "sub_nudge": false }`. `appConfig/main` 에 칸을 더하면 규칙이 막아 관리자 화면의 저장이 깨진다.
+  탭 위에 뜨는 Modal 을 새로 만들면 `usePopup(visible)` 한 줄을 넣는다(안 넣으면 이 창이 그 밑에 깔린다).
 
 ## AI 원가 (2026-10-26)
 

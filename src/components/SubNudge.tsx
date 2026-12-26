@@ -59,7 +59,11 @@ function words(sig: NudgeSignal, uid: string): Omit<Shown, 'sig' | 'price'> | nu
   const name = t(exById(sig.exId)?.n ?? '');
   if (!name) return null;
   if (sig.kind === 'pick') {
-    return { big: null, title: t('{part} 운동, 뭘 할지 고르는 중이세요?', { part: t(PART_LABEL[sig.part]) }), body: t('내 조건에 맞는 루틴을 골라 드려요.') };
+    const part = t(PART_LABEL[sig.part]);
+    return {
+      big: null, body: t('내 조건에 맞는 루틴을 골라 드려요.'),
+      title: t('{part} 운동, 뭘 할지 고르는 중이세요?', { part: getLang() === 'en' ? part.toLowerCase() : part }),
+    };
   }
   if (sig.kind === 'stuck') {
     return { big: null, title: t('{name}, 어디가 어려우세요?', { name }), body: t('코치에게 바로 물어보세요.') };
@@ -201,7 +205,7 @@ const s = themed(() => StyleSheet.create({
   },
   scroll: { flexGrow: 0, flexShrink: 1 },
   words: { alignItems: 'center' },
-  num: { fontFamily: FONT.num, fontSize: 84, lineHeight: 88, color: colors.ink },
+  num: { fontFamily: FONT.num, fontSize: 84, lineHeight: 88, color: colors.ink, marginBottom: -12 },
   unit: { fontSize: 24, fontWeight: '700', color: colors.mid },
   under: { marginTop: 18 },
   title: { fontSize: 20, lineHeight: 27, fontWeight: '800', color: colors.ink, textAlign: 'center' },
