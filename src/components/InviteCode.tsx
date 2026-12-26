@@ -19,6 +19,7 @@ import { useEntitlement } from '../hooks/useEntitlement';
 import { useKeyboardInset } from '../hooks/useKeyboardInset';
 import { useAuthStore } from '../stores/authStore';
 import { usePopup } from '../stores/popupStore';
+import { useAppLocked } from '../stores/lockStore';
 import { INVITE_CODE_IN_APP } from '../config/entitlements';
 import { PromoError, redeemPromo } from '../services/billingService';
 import { isMaxSub, isProSub } from '../utils/subscription';
@@ -56,6 +57,7 @@ export function InviteCard() {
 export function InviteSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   useThemeMode();
   usePopup(open);
+  const locked = useAppLocked();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const kb = useKeyboardInset();
@@ -94,7 +96,7 @@ export function InviteSheet({ open, onClose }: { open: boolean; onClose: () => v
   const offer = done && !isProSub(done) ? waitlistOffer(done) : null;
   const wlLabel = offer ? OFFER_LABEL[offer] : '';
   return (
-    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={open && !locked} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       {/* 창이 키보드를 피하지 않아 입력칸 · 버튼이 가려진다 — iOS 는 KeyboardAvoidingView, 안드로이드는 키보드 높이만큼 */}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Pressable style={s.dim} onPress={onClose} accessibilityLabel={t('닫기')} />

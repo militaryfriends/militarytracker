@@ -13,6 +13,7 @@ import { PressableScale, PRESS_SCALE, haptic } from '../../src/ui';
 import { Screen, TopBar, useSafeBack } from '../../src/components/ui';
 import { showAlert } from '../../src/utils/alert';
 import { useAuthStore } from '../../src/stores/authStore';
+import { useAppLocked } from '../../src/stores/lockStore';
 import {
   listFeedback, loadFeedbackPhotos, updateFeedback, type Feedback, type FeedbackStatus,
 } from '../../src/services/feedback';
@@ -26,6 +27,7 @@ const FILTERS: Filter[] = ['new', 'seen', 'fixed', 'all'];
 export default function FeedbackAdmin() {
   const mode = useThemeMode();
   const goBack = useSafeBack('/tabs/admin');
+  const locked = useAppLocked();
   const user = useAuthStore((st) => st.user);
   const [items, setItems] = useState<Feedback[] | null>(null);
   const [filter, setFilter] = useState<Filter>('new');
@@ -84,7 +86,7 @@ export default function FeedbackAdmin() {
             onReply={(reply) => { haptic.success(); patch(item.id, { reply, ...((item.status ?? 'new') === 'new' ? { status: 'seen' as const } : {}) }); }} />
         )}
       />
-      <Modal visible={!!big} transparent animationType="fade" onRequestClose={() => setBig(null)}>
+      <Modal visible={!!big && !locked} transparent animationType="fade" onRequestClose={() => setBig(null)}>
         <PressableScale style={s.bigWrap} onPress={() => setBig(null)} scaleTo={1} accessibilityRole="button" accessibilityLabel={t('닫기')}>
           {big ? <Image source={{ uri: big }} style={s.big} resizeMode="contain" /> : null}
         </PressableScale>

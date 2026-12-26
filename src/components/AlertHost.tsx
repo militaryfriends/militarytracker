@@ -10,6 +10,7 @@ import { Text } from './Text';
 import { colors, themed, useThemeMode } from '../theme';
 import { PressableScale } from '../ui';
 import { usePopup } from '../stores/popupStore';
+import { useAppLocked } from '../stores/lockStore';
 import type { AlertButton } from '../utils/alert';
 import { mainIndex, stackButtons } from '../utils/alertLayout';
 
@@ -36,6 +37,7 @@ export function AlertHost() {
     return () => { push = null; };
   }, []);
   usePopup(queue.length > 0);
+  const locked = useAppLocked();
   if (!HOSTED) return null;
   const cur = queue[0];
   const close = (b?: AlertButton) => {
@@ -51,7 +53,7 @@ export function AlertHost() {
   const mainAt = mainIndex(buttons);
   return (
     // 안드로이드: 상태바 · 내비게이션 바 아래까지 어둡게 덮는다. 뒤로 가기는 '취소'와 같다(취소가 없으면 닫기만)
-    <Modal visible={!!cur} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent
+    <Modal visible={!!cur && !locked} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent
       onRequestClose={() => close(cancel)}>
       <View style={s.scrim}>
         {cur ? (

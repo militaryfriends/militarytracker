@@ -18,6 +18,7 @@ import { useKeyboardInset } from '../hooks/useKeyboardInset';
 import { PromoError, redeemPromo } from '../services/billingService';
 import { OFFER_LABEL, phoneDashes, waitlistOffer, waitlistPhone, type WaitlistOffer } from '../utils/waitlistOffer';
 import type { Subscription } from '../types';
+import { useAppLocked } from '../stores/lockStore';
 
 export function WaitlistPhoneSheet({ open, onClose, onFound }: {
   open: boolean;
@@ -28,6 +29,7 @@ export function WaitlistPhoneSheet({ open, onClose, onFound }: {
   useThemeMode();
   const insets = useSafeAreaInsets();
   const kb = useKeyboardInset();
+  const locked = useAppLocked();
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -65,7 +67,7 @@ export function WaitlistPhoneSheet({ open, onClose, onFound }: {
 
   const label = found ? OFFER_LABEL[found] : '';
   return (
-    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={open && !locked} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <KeyboardAvoidingView style={s.wrap} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Pressable style={s.dim} onPress={onClose} accessibilityRole="button" accessibilityLabel={t('닫기')} />
         <View style={[s.sheet, { paddingBottom: kb > 0 ? kb + 18 : insets.bottom + 18 }]}>

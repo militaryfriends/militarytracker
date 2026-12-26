@@ -12,6 +12,7 @@ import { colors, themed, useThemeMode } from '../../theme';
 import { PressableScale, PRESS_SCALE, haptic } from '../../ui';
 import { MEAL_SLOTS } from '../../services/mealService';
 import { usePopup } from '../../stores/popupStore';
+import { useAppLocked } from '../../stores/lockStore';
 import type { DietPlan, MealItem } from '../../types';
 import { t } from '../../i18n';
 
@@ -28,6 +29,7 @@ export function MyPlan({ plan, onChange, onAi, aiBusy, canAi }: {
   useThemeMode();
   const [edit, setEdit] = useState<{ i: number; t: string; m: string; k: string } | null>(null);
   usePopup(!!edit);
+  const locked = useAppLocked();
   const meals = plan?.meals ?? [];
 
   const put = (next: MealItem[]) => onChange(next.length ? { ...(plan ?? { tip: '' }), meals: next, tip: plan?.tip ?? '', createdAt: plan?.createdAt ?? new Date().toISOString() } : null);
@@ -93,7 +95,7 @@ export function MyPlan({ plan, onChange, onAi, aiBusy, canAi }: {
         </>
       )}
 
-      <Modal visible={!!edit} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setEdit(null)}>
+      <Modal visible={!!edit && !locked} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setEdit(null)}>
         <KeyboardAvoidingView style={s.dim} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <View style={s.card}>
             <Text style={s.title}>{edit && edit.i >= meals.length ? '끼니 더하기' : '끼니 고치기'}</Text>

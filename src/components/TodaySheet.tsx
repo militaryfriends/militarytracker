@@ -19,6 +19,7 @@ import { exById } from '../data/exercises';
 import { JOINTS, jointName, jointWords, type Joint } from '../data/joints';
 import { useAppStore, useRestPrefs, type SessionState } from '../stores/appStore';
 import { usePopup } from '../stores/popupStore';
+import { useAppLocked } from '../stores/lockStore';
 import { useCareDay } from '../hooks/useCareDay';
 import { prescription, roundMinutes, type Lv } from '../utils/prescription';
 import { restFor } from '../utils/restPref';
@@ -92,6 +93,7 @@ export function TodaySheet({ onClose, ...src }: Source & { onClose: () => void }
 function Sheet({ ids, days, dayIdx, onOtherDay, preset, onApplied, session, onClose }: Source & { session: SessionState | null; onClose: () => void }) {
   useThemeMode();
   usePopup(true);
+  const locked = useAppLocked();
   const insets = useSafeAreaInsets();
   const profile = useAppStore((s) => s.profile);
   const care = useAppStore((s) => s.care);
@@ -160,7 +162,7 @@ function Sheet({ ids, days, dayIdx, onOtherDay, preset, onApplied, session, onCl
   // 남는 종목이 없는데 '약 10분'이라고 하면 거짓말이다(어깨 · 팔꿈치가 다 아픈 가슴날)
   const none = rows.length === 0 && base.length > 0;
   return (
-    <Modal visible transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
+    <Modal visible={!locked} transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
       <View style={s.dim}>
         <PressableScale haptic={false} scaleTo={1} style={s.dimTap} onPress={onClose} accessibilityLabel={t('닫기')} />
         <View style={[s.sheet, { paddingBottom: Math.max(insets.bottom, 14) + 6 }]}>

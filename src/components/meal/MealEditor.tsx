@@ -15,6 +15,7 @@ import { colors, themed, useThemeMode } from '../../theme';
 import { FONT, PressableScale } from '../../ui';
 import { MEAL_SLOTS, lookupTextResult, relookupItems, sumItems, withQty } from '../../services/mealService';
 import { usePopup } from '../../stores/popupStore';
+import { useAppLocked, useLockStore } from '../../stores/lockStore';
 import type { MealEntryItem } from '../../types';
 import { withoutNut } from '../../utils/mealNut';
 import { isBrandEstimate } from '../../utils/eatGuide';
@@ -68,6 +69,13 @@ function Cell({ value, onCommit, onType, ...rest }: Omit<TextInputProps, 'value'
   const [text, setText] = useState<string | null>(null);
   const live = useRef<string | null>(null);
   const put = (v: string | null) => { live.current = v; setText(v); };
+  // 앱이 잠기면 이 시트가 통째로 숨는다(lockStore). 적다 만 글자는 그때 담아 둬서, 풀고 돌아오면 그대로 있다(12/27)
+  const now = useRef({ value, onCommit });
+  now.current = { value, onCommit };
+  useEffect(() => () => {
+    const v = live.current;
+    if (useLockStore.getState().locked && v !== null && v !== now.current.value) now.current.onCommit(v);
+  }, []);
   return (
     <TextInput {...rest} value={text ?? value}
       onChangeText={(v) => { put(v); onType?.(v); }}
@@ -98,6 +106,7 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete, onRecipe 
   const typing = useRef(new Map<number, string>());
   /** [기록하기]를 눌러 찾기가 끝나기를 기다리는 중 */
   const [waiting, setWaiting] = useState(false);
+  const locked = useAppLocked();
   const draftRef = useRef(draft);
   draftRef.current = draft;
   /** 열렸을 때의 내용 — 닫을 때 고친 것이 있는지 본다 */
@@ -286,7 +295,7 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete, onRecipe 
   }
 
   return (
-    <Modal visible={!!draft} transparent animationType="slide" statusBarTranslucent onRequestClose={tryClose}>
+    <Modal visible={!!draft && !locked} transparent animationType="slide" statusBarTranslucent onRequestClose={tryClose}>
       <KeyboardAvoidingView style={s.dim} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <PressableScale haptic={false} scaleTo={1} style={s.dimTap} onPress={tryClose} accessibilityLabel={t('닫기')} />
         <View style={[s.sheet, { paddingBottom: Math.max(insets.bottom, 14) + 6 }]}>
