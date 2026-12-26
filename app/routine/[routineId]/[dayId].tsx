@@ -10,6 +10,7 @@ import { TodayTune } from '../../../src/components/TodaySheet';
 import { routineById, routineDay, routineExercises } from '../../../src/data/routines';
 import { EQUIP_LABEL, LEVEL_LABEL, PART_LABEL } from '../../../src/data/exercises';
 import { useAppStore, useRestPrefs } from '../../../src/stores/appStore';
+import { undockSession } from '../../../src/stores/sessionDock';
 import { showAlert } from '../../../src/utils/alert';
 import { PressableScale, PRESS_SCALE } from '../../../src/ui';
 import { t } from '../../../src/i18n';
@@ -68,8 +69,9 @@ export default function RoutineDayScreen() {
               onPress={() => {
                 if (session) {
                   // 진행 중인 세션을 덮어쓰면 입력하던 세트가 전부 사라진다
-                  showAlert('진행 중인 운동이 있습니다', '오늘 탭에서 진행 중인 운동을 마치거나 종료한 뒤 시작할 수 있습니다.', [
-                    { text: '확인', onPress: () => router.replace('/tabs/home') },
+                  showAlert('진행 중인 운동이 있습니다', '하던 운동을 끝낸 뒤 시작할 수 있어요.', [
+                    { text: '닫기', style: 'cancel' },
+                    { text: '하던 운동으로 가기', onPress: () => { undockSession(); router.replace('/tabs/home'); } },
                   ]);
                   return;
                 }

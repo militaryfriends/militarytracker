@@ -130,10 +130,10 @@ test('④ 같은 날 다시 넣은 체중 — 그날 가장 최근이 앱의 프
   assert.deepEqual(ws.map((x) => x.kg).sort((a, b) => a - b), [84.6, 91.8, 92]);
 });
 
-test('⑤ 운동 중 뒤로 가기 — 시트면 시트만, 저장 중이면 무시, 아니면 나가기 확인(늘 운동 화면이 받는다)', () => {
+test('⑤ 운동 중 뒤로 가기 — 시트면 시트만, 저장 중이면 무시, 아니면 잠깐 접어 두기(늘 운동 화면이 받는다)', () => {
   assert.equal(sessionBackAction({ picker: true, saving: false }), 'closePicker');
   assert.equal(sessionBackAction({ picker: false, saving: true }), 'ignore');
-  assert.equal(sessionBackAction({ picker: false, saving: false }), 'askClose');
+  assert.equal(sessionBackAction({ picker: false, saving: false }), 'dock');
 });
 
 test('⑦ 다시 하기 — 체중 · 성별이 바뀌면 미리 채운 허리를 비우고, 기구 · 음식은 지난번 값이라고 알린다', () => {

@@ -3273,5 +3273,16 @@
  "이어 쓰시면 월 {price}원 그대로예요": "Keep your plan and it stays ₩{price} a month",
  "{date}부터 새로 시작하는 분은 월 {price}원이에요. 해지하고 그 뒤에 다시 시작하시면 이 가격이 돼요.\n해지는 다음 화면에서 바로 하실 수 있어요.": "From {date}, new subscribers pay ₩{price} a month. If you cancel and start again after that, you'd pay the new price.\nYou can cancel right on the next screen.",
  "지금 새로 시작하는 분은 월 {price}원이에요. 해지하고 나중에 다시 시작하시면 이 가격이 돼요.\n해지는 다음 화면에서 바로 하실 수 있어요.": "New subscribers now pay ₩{price} a month. If you cancel and start again later, you'd pay the new price.\nYou can cancel right on the next screen.",
- "구독 화면 열기": "Open subscription screen"
+ "구독 화면 열기": "Open subscription screen",
+ "{v}세트 하는 중": "Set {v} in progress",
+ "마지막 세트예요": "Last set",
+ "힘내요!": "You've got this!",
+ "휴식 끝": "Rest over",
+ "{v}세트 할 차례예요": "Time for set {v}",
+ "{v}세트 시작": "Start set {v}",
+ "운동 잠깐 접어 두기": "Minimise workout",
+ "운동 끝내기": "Finish workout",
+ "운동으로 돌아가기": "Back to workout",
+ "하던 운동을 끝낸 뒤 시작할 수 있어요.": "Finish your current workout before starting this one.",
+ "하던 운동으로 가기": "Go to my workout"
 }

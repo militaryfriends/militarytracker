@@ -13,6 +13,7 @@ import { exById } from '../data/exercises';
 import type { Joint } from '../data/joints';
 import { mergeRest, nudgePlan, prefsOf, rememberedRest, restFor, validRest, withRest, withoutRest, withoutUser, REST_FALLBACK, type RestByUser } from '../utils/restPref';
 import { recRest } from '../utils/restRule';
+import type { SetOn } from '../utils/setPhase';
 import { NO_CARE, afterWorkout, careDay, fitCtx, fitSession, minsFor, onboardCare, todayOf, withCare, withData, type Care, type SessionFit, type Today } from '../utils/todayFit';
 import { putMeal, savedMeals } from '../utils/mealMerge';
 import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
@@ -75,6 +76,8 @@ export interface SessionState {
   suggestOff?: string[];
   /** '운동 조절'로 걸어 둔 것(12/25, utils/todayFit.ts) — 아픈 곳 · 시간 · 가볍게와 바꾸기 전 목록. 기기에만. 안 걸었으면 없다 */
   fit?: SessionFit;
+  /** [세트 시작]을 누른 세트(12/26, utils/setPhase.ts) — 'N세트 하는 중' 표시에 쓴다. 기기에만. 옛 저장본에는 없다 */
+  setOn?: SetOn | null;
 }
 
 /** 중단된 세션을 복구할 최대 시간 — 이보다 오래되면 기록만 남기고 닫는다 */
@@ -207,6 +210,8 @@ interface AppState {
   hideSuggest: (exId: string) => void;
   startRest: (sec: number) => void;
   stopRest: () => void;
+  /** 이 종목의 si 번째 세트를 시작한다 — 쉬는 시간은 끝난다 */
+  beginSet: (si: number) => void;
   /** 진행 중인 휴식에 ±초 — left 는 화면에 보이는 남은 초. 남은 시간을 바꾸고, 그 종목의 휴식으로 기억한다 */
   /** once — 이번 휴식만(알림의 [+30초]). 다음 세트의 휴식으로 기억하지 않는다 */
   nudgeRest: (delta: number, left: number, once?: boolean) => void;
@@ -615,6 +620,7 @@ export const useAppStore = create<AppState>()(
             ...s, data, lastActiveAt: Date.now(),
             restEndsAt: justDone ? Date.now() + restSec * 1000 : s.restEndsAt,
             restOf: justDone ? { id: exId, sec: restSec, start: restSec } : s.restOf,
+            setOn: null,
           },
         });
       },
@@ -664,6 +670,15 @@ export const useAppStore = create<AppState>()(
         const s = get().session;
         if (!s) return;
         set({ session: { ...s, restEndsAt: null } });
+      },
+
+      // 세트 시작(12/26) — 쉬는 중이면 쉬는 시간을 끝내고 그 세트를 '하는 중'으로
+      beginSet: (si) => {
+        const s = get().session;
+        const ex = s?.data[s.exIdx];
+        if (!s || !ex?.sets[si] || ex.sets[si].done) return;
+        const now = Date.now();
+        set({ session: { ...s, restEndsAt: null, lastActiveAt: now, setOn: { ex: ex.id, si, at: now } } });
       },
 
       // ±15초(12/21) — 남은 시간은 예전과 똑같이 바뀌고(남은 시간보다 많이 줄이면 건너뛰기), 바꾼 길이를 그 종목의 휴식으로 기억한다
@@ -718,7 +733,8 @@ export const useAppStore = create<AppState>()(
         const s = get().session;
         if (!s) return;
         const idx = Math.max(0, Math.min(s.data.length - 1, exIdx));
-        set({ session: { ...s, exIdx: idx } });
+        // 다른 종목으로 가면 하던 세트 표시는 내린다 — 돌아왔을 때 몇 분째 '하는 중'으로 보이지 않게
+        set({ session: { ...s, exIdx: idx, ...(idx !== s.exIdx && s.setOn ? { setOn: null } : {}) } });
       },
 
       moveEx: (delta) => get().goToEx((get().session?.exIdx ?? 0) + delta),

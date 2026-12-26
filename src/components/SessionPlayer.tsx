@@ -1,6 +1,6 @@
 import { prescription, repsText, rxText } from '../utils/prescription';
 import { Ionicons } from '@expo/vector-icons';
-import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   View, TextInput, StyleSheet, ScrollView, FlatList,
   Vibration, Platform, ActivityIndicator, KeyboardAvoidingView, PanResponder, BackHandler, AppState, PixelRatio,
@@ -47,6 +47,9 @@ import { sessionBackAction } from '../utils/sessionBack';
 import { nextCell, PAD_MIN_MEDIA, padMediaSize, padPress, padStep, padSteps, padTidy, setHint, wheelSpec, type PadKey, planGate, repsOpen, asksWeight } from '../utils/setPad';
 import { SetPad } from './session/SetPad';
 import { SetWheel } from './session/SetWheel';
+import { SessionMini } from './session/SessionMini';
+import { CHEER_SEC, onAt, setPhase, type SetPhase } from '../utils/setPhase';
+import { dockSession, undockSession, useDock, useSessionDocked } from '../stores/sessionDock';
 import { usePathname } from 'expo-router';
 
 /** 휴식 종료 알림 — 네이티브는 진동, 웹은 지원 브라우저에서만 */
@@ -132,11 +135,49 @@ function ElapsedClock({ startedAt, idx, count }: { startedAt: number; idx: numbe
  * 남은 휴식(초)과 이번 휴식의 전체 길이 — 시계는 맨 아래 SessionPlayer 에서 한 번만 돌고, 이 값을 읽는 두 곳
  * (휴식 칸 RestBox · 숫자판 위 한 줄 PadRestBar)만 1초마다 다시 그린다(12/21 시스템 검수 9 — 휴식 중엔 화면 전체가 다시 그려졌다)
  */
-const RestCtx = createContext<{ rest: number; total: number }>({ rest: 0, total: 0 });
+const RestCtx = createContext<{ rest: number; total: number; phase: SetPhase; since: number | null; rested: boolean; pressed: boolean }>({
+  rest: 0, total: 0, phase: 'ready', since: null, rested: false, pressed: false,
+});
+
+/**
+ * 세트를 하는 중(12/26 대표: "실제 세트를 하고 있는 중이라는 표시가 없어서 헷갈려") — 'N세트 하는 중'과 흐른 시간.
+ * [시작]을 눌러 들어왔으면 오른쪽에 잠깐 '힘내요!'가 튀어나온다. 1초마다 이 칸만 다시 그린다.
+ */
+function DoingLeft({ no, since }: { no: number; since: number }) {
+  useThemeMode();
+  const sec = useElapsed(since);
+  return (
+    <View style={s.restLeft} accessible accessibilityLabel={tx('{v}세트 하는 중', { v: no })}>
+      <View>
+        <View style={s.doingRow}>
+          <View style={s.doingDot} />
+          <Text noTr style={s.doingLabel} numberOfLines={1} maxFontSizeMultiplier={1.2}>{tx('{v}세트 하는 중', { v: no })}</Text>
+        </View>
+        <Text style={s.restTime} maxFontSizeMultiplier={1.2}>{fmtClock(sec)}</Text>
+      </View>
+    </View>
+  );
+}
+function Cheer({ since, last, children }: { since: number; last: boolean; children: ReactNode }) {
+  useThemeMode();
+  const sec = useElapsed(since);
+  const pop = useSharedValue(0.7);
+  useEffect(() => { pop.value = 0.7; pop.value = withSpring(1, SPRING.bounce); }, [since]); // eslint-disable-line react-hooks/exhaustive-deps
+  const anim = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
+  if (sec >= CHEER_SEC) return <>{children}</>;
+  return (
+    <Animated.View style={[s.cheer, anim]}>
+      {last ? <Text style={s.cheerSub} numberOfLines={1} maxFontSizeMultiplier={1.2}>마지막 세트예요</Text> : null}
+      <Text style={s.cheerTxt} numberOfLines={1} maxFontSizeMultiplier={1.2}>힘내요!</Text>
+    </Animated.View>
+  );
+}
 
 /** 휴식 칸 — 쉬는 동안은 원형 타이머 · 남은 시간 · ±15초 · 건너뛰기, 아닐 땐 세트 수와 휴식 안내. 그림은 예전 그대로 */
-function RestBox({ completedSets, setCount, exId, baseRest, myRest, today, nextLabel, onNudge, onSkip, onReset }: {
-  completedSets: number; setCount: number; exId: string; baseRest: number; myRest: number;
+function RestBox({ completedSets, setCount, nextNo, exId, baseRest, myRest, today, nextLabel, onNudge, onSkip, onReset }: {
+  completedSets: number; setCount: number;
+  /** 지금 할 세트의 번호(1 부터). 다 끝냈으면 0 */
+  nextNo: number; exId: string; baseRest: number; myRest: number;
   /** 운동 조절로 오늘만 짧게 잡은 휴식인가 — 내가 맞춰 둔 휴식과 말이 다르다 */
   today: boolean;
   /** 쉬는 동안 시간 위에 뜨는 한 줄 — '다음 2세트' · 세트를 다 끝냈으면 '다음 종목'(12/24) */
@@ -144,15 +185,28 @@ function RestBox({ completedSets, setCount, exId, baseRest, myRest, today, nextL
   onNudge: (delta: number, left: number) => void; onSkip: () => void; onReset: (exId: string) => void;
 }) {
   useThemeMode();
-  const { rest, total } = useContext(RestCtx);
+  const { rest, total, phase, since, rested, pressed } = useContext(RestCtx);
   const { width: winW } = useScreenSize();
+  const doing = phase === 'doing' && since !== null && nextNo > 0;
   // 좁은 폰(360 이하 · 폴드 커버 화면) · 글자 크게 설정에서는 고리를 뺀다 — 고리까지 넣으면 '건너뛰기'가 칸 밖으로 나간다(12/24 대표 폰)
   const ring = restRingFits(winW, PixelRatio.getFontScale());
   // 320 폭(작은 폰)에서는 버튼 여백도 줄인다 — 글자가 '−15…' 로 잘렸다(12/24 독립 검수)
   const skipBtn = winW < 350 ? [s.skipBtn, s.skipBtnTight] : s.skipBtn;
   const skipTxt = winW < 350 ? [s.skipTxt, s.skipTxtTight] : s.skipTxt;
+  // 쉬고 있지 않을 때 오른쪽 — 이 종목의 휴식 길이
+  const hint = myRest !== baseRest ? (
+    // ±15초로 맞춰 둔 종목 — 지금 값과 권장값을 같이 보이고, 누르면 권장값으로 돌아간다. 칸 높이는 그대로(68)
+    <PressableScale haptic="select" style={s.restMine} onPress={() => onReset(exId)} accessibilityRole="button"
+      accessibilityLabel={tx('휴식을 권장 {v}초로 되돌리기', { v: baseRest })}>
+      <Text style={s.restHint} numberOfLines={1}>{today ? tx('오늘은 휴식 {v}초', { v: myRest }) : tx('내가 맞춘 휴식 {v}초', { v: myRest })}</Text>
+      <Text style={s.restBack} numberOfLines={1}>{tx('권장 {v}초로 되돌리기', { v: baseRest })}</Text>
+    </PressableScale>
+  ) : (
+    // 긴 문장을 한 마디로(12/25 빼기 점검) — 한 세트 하면 바로 보이는 일이다
+    <Text style={s.restHint}>{tx('휴식 {v}초', { v: baseRest })}</Text>
+  );
   return (
-    <View style={[s.restBox, rest > 0 && s.restBoxOn]}>
+    <View style={[s.restBox, rest > 0 && s.restBoxOn, doing && s.restBoxDoing]}>
       {rest > 0 ? (
         <>
           <View style={s.restLeft}>
@@ -180,21 +234,21 @@ function RestBox({ completedSets, setCount, exId, baseRest, myRest, today, nextL
         </>
       ) : (
         <>
-          <View style={s.restLeft}>
-            <Text style={s.restLabel}>세트</Text>
-            <Text style={s.restTime} maxFontSizeMultiplier={1.2}>{completedSets}/{setCount}</Text>
-          </View>
-          {myRest !== baseRest ? (
-            // ±15초로 맞춰 둔 종목 — 지금 값과 권장값을 같이 보이고, 누르면 권장값으로 돌아간다. 칸 높이는 그대로(68)
-            <PressableScale haptic="select" style={s.restMine} onPress={() => onReset(exId)} accessibilityRole="button"
-              accessibilityLabel={tx('휴식을 권장 {v}초로 되돌리기', { v: baseRest })}>
-              <Text style={s.restHint} numberOfLines={1}>{today ? tx('오늘은 휴식 {v}초', { v: myRest }) : tx('내가 맞춘 휴식 {v}초', { v: myRest })}</Text>
-              <Text style={s.restBack} numberOfLines={1}>{tx('권장 {v}초로 되돌리기', { v: baseRest })}</Text>
-            </PressableScale>
+          {doing ? <DoingLeft no={nextNo} since={since} /> : rested && nextNo > 0 ? (
+            // 쉬는 시간이 막 끝났다 — 아래 빨간 버튼 'N세트 시작'과 짝
+            <View style={s.restLeft}>
+              <View>
+                <Text style={s.restLabel} maxFontSizeMultiplier={1.2}>휴식 끝</Text>
+                <Text noTr style={s.readyTxt} numberOfLines={1} maxFontSizeMultiplier={1.2}>{tx('{v}세트 할 차례예요', { v: nextNo })}</Text>
+              </View>
+            </View>
           ) : (
-            // 긴 문장을 한 마디로(12/25 빼기 점검) — 한 세트 하면 바로 보이는 일이다
-            <Text style={s.restHint}>{tx('휴식 {v}초', { v: baseRest })}</Text>
+            <View style={s.restLeft}>
+              <Text style={s.restLabel}>세트</Text>
+              <Text style={s.restTime} maxFontSizeMultiplier={1.2}>{completedSets}/{setCount}</Text>
+            </View>
           )}
+          {doing && pressed ? <Cheer since={since} last={nextNo === setCount && setCount > 1}>{hint}</Cheer> : hint}
         </>
       )}
     </View>
@@ -239,21 +293,29 @@ function PadRestBar({ completedSets, setCount, nextLabel, onNudge, onSkip }: {
 }
 
 /**
- * 아래 큰 버튼(12/24) — 세트마다 누르는 '세트 완료'를 엄지가 닿는 자리에 하나로 둔다. 윗줄은 할 일, 아랫줄은 기록될 값.
- * 쉬는 동안은 테두리만, 휴식이 끝나면(또는 쉬고 있지 않으면) 빨강 — 빨강 = 지금 할 일. 남은 휴식은 RestCtx 에서 읽어 이 버튼만 다시 그린다.
+ * 아래 큰 버튼(12/24) — 세트마다 누르는 버튼을 엄지가 닿는 자리에 하나로 둔다. 윗줄은 할 일, 아랫줄은 기록될 값.
+ * 하는 일은 지금 상태를 따라간다(12/26, utils/setPhase.ts):
+ *  · 쉬는 중 → 'N세트 시작'(테두리만 — 누르면 쉬는 시간이 끝난다)  · 세트 차례 → 'N세트 시작'(빨강)  · 하는 중 → '세트 완료'(빨강)
+ * 빨강 = 지금 할 일. 남은 휴식은 RestCtx 에서 읽어 이 버튼만 다시 그린다.
  */
-function MainSetBtn({ title, sub, check, onPress }: { title: string; sub: string; check: boolean; onPress: () => void }) {
+function MainSetBtn({ no, title, sub, line, check, onPress, onStart }: {
+  no: number; title: string; sub: string; /** 이번 세트에 할 값('80kg × 10회') */ line: string; check: boolean; onPress: () => void; onStart: () => void;
+}) {
   useThemeMode();
-  const { rest } = useContext(RestCtx);
+  const { rest, phase } = useContext(RestCtx);
   const wait = rest > 0;
+  const start = phase !== 'doing';
+  const head = start ? tx('{v}세트 시작', { v: no }) : title;
+  const foot = !start ? sub : wait ? tx('휴식 끝내기') : line;
+  const icon = start ? 'play' : check ? 'checkmark' : null;
   return (
-    <PressableScale haptic={false} style={[s.navBtn, s.navMain, wait ? s.navNext : s.navSolid]} onPress={onPress}
-      accessibilityRole="button" accessibilityLabel={sub ? `${title} · ${sub}` : title}>
+    <PressableScale haptic={false} style={[s.navBtn, s.navMain, wait ? s.navNext : s.navSolid]} onPress={start ? onStart : onPress}
+      accessibilityRole="button" accessibilityLabel={foot ? `${head} · ${foot}` : head}>
       <View style={s.navLine}>
-        {check ? <Ionicons name="checkmark" size={18} color={wait ? colors.ink : colors.onRed} /> : null}
-        <Text noTr style={wait ? s.navNextTxt : s.navSolidTxt} numberOfLines={1} maxFontSizeMultiplier={1.2}>{title}</Text>
+        {icon ? <Ionicons name={icon} size={start ? 16 : 18} color={wait ? colors.ink : colors.onRed} /> : null}
+        <Text noTr style={wait ? s.navNextTxt : s.navSolidTxt} numberOfLines={1} maxFontSizeMultiplier={1.2}>{head}</Text>
       </View>
-      {sub ? <Text noTr style={[s.navSub, !wait && s.navSubOn]} numberOfLines={1} maxFontSizeMultiplier={1.2}>{sub}</Text> : null}
+      {foot ? <Text noTr style={[s.navSub, !wait && s.navSubOn]} numberOfLines={1} maxFontSizeMultiplier={1.2}>{foot}</Text> : null}
     </PressableScale>
   );
 }
@@ -279,6 +341,11 @@ const SessionBody = memo(function SessionBody() {
   const goToEx = useAppStore((s) => s.goToEx);
   const moveEx = useAppStore((s) => s.moveEx);
   const stopRest = useAppStore((s) => s.stopRest);
+  const beginSet = useAppStore((s) => s.beginSet);
+  // 잠깐 접어 두기(12/26) — 접으면 이 화면은 아래로 내려가 있고 타이머 · 알림은 그대로 돈다(stores/sessionDock.ts)
+  const docked = useSessionDocked();
+  const dockedRef = useRef(docked);
+  dockedRef.current = docked;
   // 휴식 ±15초는 그 종목의 휴식으로 기억한다(12/21) — 기기에만, 계정별로
   const nudgeRest = useAppStore((s) => s.nudgeRest);
   const resetRest = useAppStore((s) => s.resetRest);
@@ -374,12 +441,12 @@ const SessionBody = memo(function SessionBody() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // 운동을 시작하면 화면이 아래에서 올라온다
+  // 운동을 시작하면(접어 뒀다 돌아오면) 화면이 아래에서 올라오고, 접으면 아래로 내려간다
   const enter = useSharedValue(0);
   useEffect(() => {
-    enter.value = withSpring(1, SPRING.snap);
+    enter.value = docked ? withTiming(0, { duration: 220 }) : withSpring(1, SPRING.snap);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [docked]);
   const rootAnim = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - enter.value) * winH }] }));
 
   // 영상 칸의 크기 — 아래 본문과 같은 계산(훅은 조건문 위에 있어야 해서 여기서 미리)
@@ -499,7 +566,7 @@ const SessionBody = memo(function SessionBody() {
   // 알림의 버튼([세트 완료] · [+30초] · [건너뛰기])을 듣는다. 하는 일은 아래 liveRef · actRef 에(값을 아는 자리)
   const liveRef = useRef<() => void>(() => {});
   const actRef = useRef<(a: WorkoutAction) => void>(() => {});
-  useEffect(() => onWorkoutAction((a) => actRef.current(a)), []);
+  useEffect(() => onWorkoutAction((a) => actRef.current(a), undockSession), []);
   useEffect(() => {
     // 폰이 앱을 내렸다 다시 띄우면 '돌아왔다'는 신호 없이 이 화면이 바로 뜬다. 알림 목록에 남아 있던 한 줄을 여기서 지운다(12/26 에뮬레이터)
     if (AppState.currentState !== 'background') void clearWorkoutNotice();
@@ -518,7 +585,7 @@ const SessionBody = memo(function SessionBody() {
   const exAt = session?.exIdx ?? -1;
   useEffect(() => {
     if (liveOn) islandRef.current();
-  }, [liveOn, restEndsAt, setsDone, setsAll, exAt]);
+  }, [liveOn, restEndsAt, setsDone, setsAll, exAt, session?.setOn?.at]);
   useEffect(() => () => liveEnd(), []);
   // 쉬는 동안 화면 켜 두기(12/24) — 세트를 기록해 휴식이 시작되면 켜고, 휴식이 끝난 뒤 1분까지 둔다(src/utils/restAwake.ts).
   // 운동을 끝내거나 화면을 떠나면 끈다. 이른 반환(if (!session) return null)보다 앞에 둔다(훅 순서)
@@ -563,9 +630,10 @@ const SessionBody = memo(function SessionBody() {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => { setPicker(null); return true; });
     return () => sub.remove();
   }, [picker]);
-  // 시트가 없을 때의 뒤로 가기 = ✕(나가기)와 같은 확인 창(12/22 실기기 S2 — 묻지 않고 화면이 빠져 세션이 숨은 채 타이머가 흘렀다).
-  // 시트 쪽 리스너가 나중에 붙어 먼저 불리므로 시트가 열려 있으면 그쪽이 받는다. 확인 창 함수는 렌더마다 최신으로(closeRef)
-  const closeRef = useRef<() => void>(() => {});
+  // 시트가 없을 때의 뒤로 가기 = 왼쪽 위 ⌄ 와 같다(12/26). 예전(12/22 실기기 S2)에는 묻지 않고 화면이 빠져 세션이 숨은 채 타이머가 흘렀다 —
+  // 이제는 탭 바 위에 '운동 중' 한 줄이 남는다.
+  // 시트 쪽 리스너가 나중에 붙어 먼저 불리므로 시트가 열려 있으면 그쪽이 받는다. 접는 함수는 렌더마다 최신으로(hideRef)
+  const hideRef = useRef<() => void>(() => {});
   const backState = useRef({ picker: false, pad: false, saving: false });
   backState.current = { picker: !!picker, pad: sel, saving };
   // 탭 화면 위에 다른 화면(알림으로 연 설정 등)이 떠 있으면 그 화면이 뒤로 가기를 받게 — 운동 나가기 창을 띄우지 않는다(12/22 검수 S3-1)
@@ -575,11 +643,11 @@ const SessionBody = memo(function SessionBody() {
   useEffect(() => {
     if (!session) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!onTabs.current) return false;
+      if (!onTabs.current || dockedRef.current) return false;
       const act = sessionBackAction(backState.current);
       if (act === 'closePicker') setPicker(null);
       else if (act === 'closePad') padApi.current.close();
-      else if (act === 'askClose') closeRef.current();
+      else if (act === 'dock') hideRef.current();
       return true;
     });
     return () => sub.remove();
@@ -628,6 +696,8 @@ const SessionBody = memo(function SessionBody() {
   // 지금 할 세트(아직 안 한 첫 세트)와 거기 기록될 값 — 아래 큰 버튼 · 휴식 칸 · 알림이 같이 쓴다
   const nxt = nextSet(cur.sets, last?.detail, showW, planR);
   // 무게 없이 해 온 종목(맨몸 런지 · 밴드)은 큰 버튼이 세트마다 무게 굴림자를 띄우지 않는다(src/utils/setPad.ts asksWeight)
+  // [시작]을 누른 세트 — 잠금 화면 · 알림 글자에 쓴다
+  const doingNo = nxt && onAt(session.setOn, cur.id, nxt.si) ? nxt.si + 1 : 0;
   const step = mainStep(nxt, asksWeight(showW && !bwOnly, cur.sets, last?.detail));
   const unit = timed ? tx('초') : tx('회');
   const nextEx = isLast ? undefined : exById(session.data[session.exIdx + 1]?.id ?? '');
@@ -821,6 +891,19 @@ const SessionBody = memo(function SessionBody() {
   padApi.current = { key: padKey, next: padNext, done: padDone, close: closePad };
 
   /** 아래 큰 버튼 — 값이 비었으면 그 칸의 굴림자를 열고, 있으면 ✓ 와 같은 길로 기록한다(src/utils/workoutNotice.ts mainStep) */
+  /** 세트 시작 — 쉬는 중이면 쉬는 시간을 끝낸다. 바로 이어 눌린 것이 '세트 완료'가 되지 않게 시각을 남긴다(tooSoon) */
+  function startSet() {
+    if (!nxt) return;
+    beginSet(nxt.si);
+    mainAt.current = Date.now();
+    haptic.success();
+  }
+  /** 휴식 건너뛰기 — 할 세트가 남았으면 그 세트를 시작한 것이다. 다 끝낸 종목이면 쉬는 시간만 끝낸다 */
+  function skipRest() {
+    if (nxt) startSet();
+    else stopRest();
+  }
+
   function mainPress() {
     if (step.kind === 'next') return;
     const now = Date.now();
@@ -847,7 +930,7 @@ const SessionBody = memo(function SessionBody() {
     islandRef.current = () => {
       liveShow({
         restEndsAt: useAppStore.getState().session?.restEndsAt ?? null,
-        restTitle: tx('휴식 중'), setTitle: tx('운동 중'),
+        restTitle: tx('휴식 중'), setTitle: doingNo ? tx('{v}세트 하는 중', { v: doingNo }) : tx('운동 중'),
         body: noticeRef.current.body, done: setsDone, total: setsAll,
       });
     };
@@ -856,7 +939,7 @@ const SessionBody = memo(function SessionBody() {
       const resting = !!ends && ends > Date.now();
       void showWorkoutNotice({
         kind: resting ? 'rest' : 'set',
-        title: resting && ends ? restTitle(ends) : tx('운동 중 · 다음 세트 차례'),
+        title: resting && ends ? restTitle(ends) : doingNo ? tx('{v}세트 하는 중', { v: doingNo }) : tx('운동 중 · 다음 세트 차례'),
         endsAt: resting ? ends : null,
         body: noticeRef.current.body,
         oneTap: noticeRef.current.oneTap,
@@ -871,7 +954,7 @@ const SessionBody = memo(function SessionBody() {
         if (more === 'start') useAppStore.getState().startRest(NOTICE_MORE_SEC);
         else nudgeRest(NOTICE_MORE_SEC, more.left, true);
       } else {
-        stopRest();
+        skipRest();
       }
       // 알림 목록의 한 줄은 위 liveKey effect 가 새 상태로 바꾼다(다시 그려진 뒤에)
     };
@@ -916,24 +999,21 @@ const SessionBody = memo(function SessionBody() {
     });
   }
 
-  // 맨 위 '완료'는 손이 쉽게 닿는 자리다 — 세트가 남았으면 한 번 묻는다(15세트 중 3세트만 하고 눌러도 바로 저장 · 종료됐다, 11/27 화면 점검)
-  function askFinish() {
-    const left = (session?.data ?? []).reduce((n, x) => n + x.sets.filter((t) => !t.done).length, 0);
-    // 남은 세트가 없거나, 완료한 세트가 하나도 없으면(= handleFinish 가 '저장 없이 닫기'를 묻는다) 바로
-    if (left === 0 || !anyRecorded) { void handleFinish(); return; }
-    showAlert('여기까지 하고 끝낼까요?', plural('아직 {n}세트가 남았어요. 완료한 세트는 저장돼요.', '{n} set left. Completed sets will be saved.', '{n} sets left. Completed sets will be saved.', left), [
-      { text: '계속하기', style: 'cancel' },
-      { text: '저장하고 끝내기', onPress: () => { void handleFinish(); } },
-    ]);
-  }
-
   /**
-   * ✕ = 나가기(12/21 7회차 A · U20 — 끝내기 버튼 셋이 헷갈렸다). 역할을 나눈다:
-   *  · 위 '완료' · 마지막 종목의 아래 버튼 = 저장하고 끝내기(둘 다 askFinish — 세트가 남았으면 한 번 묻는다)
-   *  · ✕ = 나가기 — 완료한 세트가 있으면 [계속하기] [저장하고 끝내기] [저장하지 않고 나가기] 중에서 고른다.
-   *    예전엔 ✕ 의 빨간 '종료'가 실제로는 저장이었다. 저장하지 않고 나가기는 확인을 한 번 더 받는다(실수로 기록을 잃지 않게).
+   * 나가는 길은 둘(12/26 대표: "저장하고 끝내기 말고 잠깐 쉬는 건 안 되나 … 다른 탭을 보고 오고 싶을 수 있잖아"):
+   *  · 왼쪽 위 ⌄ · 안드로이드 뒤로 가기 = 잠깐 접어 두기(hide). 묻지 않는다 — 잃는 것이 없고 탭 바 위 한 줄로 돌아온다
+   *  · 오른쪽 위 [끝내기] · 마지막 종목의 큰 버튼 = 끝내기(askFinish). 저장하지 않고 나가기도 여기 있다
+   * 예전엔 왼쪽이 ✕(나가기)라 '계속하기 · 저장하지 않고 나가기 · 저장하고 끝내기'만 있었고, 잠깐 다녀올 길이 없었다.
    */
-  function handleClose() {
+  function hide() {
+    closePad();
+    setPicker(null);
+    dockSession();
+  }
+  hideRef.current = hide;
+
+  // [끝내기]는 손이 쉽게 닿는 자리다 — 세트가 남았으면 한 번 묻는다(15세트 중 3세트만 하고 눌러도 바로 저장 · 종료됐다, 11/27 화면 점검)
+  function askFinish() {
     if (!anyRecorded) {
       showAlert('운동 종료', '기록된 세트가 없습니다. 저장하지 않고 닫을까요?', [
         { text: '계속하기', style: 'cancel' },
@@ -941,17 +1021,16 @@ const SessionBody = memo(function SessionBody() {
       ]);
       return;
     }
+    const left = (session?.data ?? []).reduce((n, x) => n + x.sets.filter((t) => !t.done).length, 0);
+    if (left === 0) { void handleFinish(); return; }
     const n = (session?.data ?? []).reduce((a, x) => a + x.sets.filter((t) => t.done).length, 0);
-    // 순서: 저장이 맨 끝 — 안드로이드는 오른쪽(긍정) 자리, 웹 창(AlertHost)은 끝 버튼을 주 버튼으로 그린다.
-    // '저장하지 않고 나가기'는 어느 창에서 골라도 한 번 더 묻는다(askDiscard)
-    showAlert('운동 나가기', tx('완료한 세트가 {n}개 있어요. 저장하고 끝낼까요?', { n }), [
+    // 순서: 저장이 맨 끝 — 앱 안 대화상자는 끝 버튼을 주 버튼으로 그린다. '저장하지 않고 나가기'는 한 번 더 묻는다(askDiscard)
+    showAlert('여기까지 하고 끝낼까요?', plural('아직 {n}세트가 남았어요. 완료한 세트는 저장돼요.', '{n} set left. Completed sets will be saved.', '{n} sets left. Completed sets will be saved.', left), [
       { text: '계속하기', style: 'cancel' },
       { text: '저장하지 않고 나가기', style: 'destructive', onPress: () => askDiscard(n) },
       { text: '저장하고 끝내기', onPress: () => { void handleFinish(); } },
     ]);
   }
-
-  closeRef.current = handleClose;
 
   /** 저장하지 않고 나가기 — 한 번 더 묻는다. 기본(취소)은 운동 화면에 남는 것 */
   function askDiscard(n: number) {
@@ -975,19 +1054,20 @@ const SessionBody = memo(function SessionBody() {
   );
 
   return (
-    <Animated.View style={[s.root, rootAnim]}>
+    <Animated.View style={[s.root, rootAnim]} pointerEvents={docked ? 'none' : 'auto'}
+      accessibilityElementsHidden={docked} importantForAccessibility={docked ? 'no-hide-descendants' : 'auto'} aria-hidden={docked}>
       {/* 저장하는 동안(최대 8초)은 입력을 막는다 — 로그는 이미 만들어져 그 사이 친 세트는 버려졌다(12/21) */}
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} pointerEvents={saving ? 'none' : 'auto'}>
+      <KeyboardAvoidingView style={{ flex: 1 }} enabled={!docked} behavior={Platform.OS === 'ios' ? 'padding' : undefined} pointerEvents={saving ? 'none' : 'auto'}>
       <View style={[s.header, { paddingTop: insets.top + 12 }]}>
         <PressableScale
           style={s.closeBtn}
-          onPress={handleClose}
+          onPress={hide}
           disabled={saving}
           hitSlop={8}
           accessibilityRole="button"
-          accessibilityLabel={anyRecorded ? tx('운동 나가기') : tx('운동 취소')}
+          accessibilityLabel={tx('운동 잠깐 접어 두기')}
         >
-          <Ionicons name="close" size={20} color={colors.mid} />
+          <Ionicons name="chevron-down" size={22} color={colors.ink} />
         </PressableScale>
         {/* 가운데 = 운동 조절(12/25) — 시간이 모자라거나 아픈 곳이 생겼을 때. 걸어 둔 것이 있으면 그것을 보여 준다 */}
         <PressableScale haptic="select" style={s.headerCenter} onPress={() => setTune(true)} disabled={saving} dimDisabled={false}
@@ -1003,10 +1083,10 @@ const SessionBody = memo(function SessionBody() {
         <PressableScale
           style={s.finishBtn}
           onPress={askFinish}
-          disabled={!anyRecorded}
+          disabled={saving}
           hitSlop={8}
           accessibilityRole="button"
-          accessibilityLabel={tx('운동 완료하고 저장')}
+          accessibilityLabel={tx('운동 끝내기')}
         >
           {saving ? <ActivityIndicator color={colors.ink} size="small" /> : <Text style={s.finishTxt}>끝내기</Text>}
         </PressableScale>
@@ -1016,7 +1096,7 @@ const SessionBody = memo(function SessionBody() {
           시트를 올리면 같은 영상이 왼쪽 작은 칸으로 줄고, 옆에 종목 이름 한 줄이 나온다 */}
       <Animated.View style={[s.mediaArea, boxAnim]} {...sheetPan.panHandlers}>
         <Animated.View style={[s.mediaVid, { left: (winW - mediaSize) / 2, width: mediaSize, height: mediaSize }, vidAnim]}>
-          <ExerciseMedia key={cur.id} exId={cur.id} autoPlay rounded={20} dim={0.15} style={{ width: mediaSize, height: mediaSize }} />
+          <ExerciseMedia key={cur.id} exId={cur.id} autoPlay={!docked} rounded={20} dim={0.15} style={{ width: mediaSize, height: mediaSize }} />
           {/* 종목 이름 · 처방은 영상 아래쪽에 겹쳐 — 세트 칸에 자리를 더 준다 */}
           {!kb ? (
             <Animated.View style={[s.mediaMeta, metaAnim]} pointerEvents={up ? 'none' : 'box-none'}>
@@ -1103,12 +1183,12 @@ const SessionBody = memo(function SessionBody() {
           </PressableScale>
 
         {/* 휴식 슬롯은 항상 같은 높이로 자리를 잡는다 — 마운트/언마운트되면 방금 누른 ✓ 가 손가락 아래서 밀린다 */}
-        <RestBox completedSets={completedSets} setCount={cur.sets.length} exId={cur.id} baseRest={baseRest} myRest={myRest} today={todayRest !== undefined}
-          nextLabel={nextLabel} onNudge={nudgeRest} onSkip={stopRest} onReset={resetRest} />
+        <RestBox completedSets={completedSets} setCount={cur.sets.length} nextNo={nxt ? nxt.si + 1 : 0} exId={cur.id} baseRest={baseRest} myRest={myRest} today={todayRest !== undefined}
+          nextLabel={nextLabel} onNudge={nudgeRest} onSkip={skipRest} onReset={resetRest} />
         </View>
 
         {/* 숫자판이 떠 있을 땐 큰 휴식 칸 대신 한 줄 — 목록 밖에 고정이라 입력하는 동안에도 남은 휴식이 늘 보인다 */}
-        {kb ? <PadRestBar completedSets={completedSets} setCount={cur.sets.length} nextLabel={nextLabel} onNudge={nudgeRest} onSkip={stopRest} /> : null}
+        {kb ? <PadRestBar completedSets={completedSets} setCount={cur.sets.length} nextLabel={nextLabel} onNudge={nudgeRest} onSkip={skipRest} /> : null}
 
         <ScrollView
           ref={setsRef}
@@ -1262,8 +1342,11 @@ const SessionBody = memo(function SessionBody() {
               // 윗줄(할 일)은 늘 '세트 완료' — 번호를 윗줄에 두면 누른 직후 '2세트 완료'가 '2세트를 끝냈다'로 읽힌다. 몇 세트 · 무엇이 기록되는지는 아랫줄
               title={step.kind === 'done' ? tx('세트 완료') : tx('{v}세트 기록하기', { v: step.si + 1 })}
               sub={step.kind === 'done' && nxt ? [tx('{n}세트', { n: step.si + 1 }), setLine(nxt.w, nxt.r, unit)].filter(Boolean).join(' · ') : ''}
+              no={step.si + 1}
+              line={nxt ? setLine(nxt.w, nxt.r, unit) : ''}
               check={step.kind === 'done'}
               onPress={mainPress}
+              onStart={startSet}
             />
           ) : isLast ? (
             // 위 '끝내기'와 같은 길(askFinish)
@@ -1338,10 +1421,26 @@ export default function SessionPlayer() {
   }, [rest]);
 
   const total = restTotal.current;
-  const value = useMemo(() => ({ rest, total }), [rest, total]);
+  // 쉬는 중 · 세트 차례 · 하는 중(12/26, utils/setPhase.ts) — 저절로 바뀌는 시각에 한 번만 다시 그린다
+  const docked = useSessionDocked();
+  const backAt = useDock((d) => d.backAt);
+  const on = useAppStore((s) => {
+    const ex = s.session?.data[s.session.exIdx];
+    return ex ? onAt(s.session?.setOn, ex.id, ex.sets.findIndex((x) => !x.done)) : null;
+  });
+  const [, flip] = useState(0);
+  const { phase, since, rested, flipAt } = setPhase({ restEndsAt, on, now: Date.now(), away: docked, backAt });
+  useEffect(() => {
+    if (phase === 'rest' || flipAt === null) return;
+    const t = setTimeout(() => flip((n) => n + 1), Math.max(0, flipAt - Date.now()) + 30);
+    return () => clearTimeout(t);
+  }, [phase, flipAt]);
+  const pressed = on !== null;
+  const value = useMemo(() => ({ rest, total, phase: rest > 0 ? 'rest' as const : phase, since, rested, pressed }), [rest, total, phase, since, rested, pressed]);
   return (
     <RestCtx.Provider value={value}>
       <SessionBody />
+      {docked ? <SessionMini rest={rest} total={total} phase={value.phase} since={since} rested={rested} /> : null}
     </RestCtx.Provider>
   );
 }
@@ -1571,6 +1670,15 @@ const s = themed(() => StyleSheet.create({
     paddingHorizontal: 12, paddingVertical: 8, marginBottom: 12, minHeight: 68, gap: 8,
   },
   restBoxOn: { backgroundColor: colors.panel3 },
+  // 세트를 하는 중 — '지금' 표시와 같은 흰 테두리(폭은 안쪽으로, 높이 그대로)
+  restBoxDoing: { borderWidth: 1.5, borderColor: colors.ink, paddingHorizontal: 10.5 },
+  doingRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  doingDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.red },
+  doingLabel: { fontSize: 13, fontWeight: '700', color: colors.ink },
+  readyTxt: { fontSize: 17, fontWeight: '700', color: colors.ink, marginTop: 2 },
+  cheer: { flexShrink: 1, alignItems: 'flex-end' },
+  cheerSub: { fontSize: 12, color: colors.mid, marginBottom: 2 },
+  cheerTxt: { fontSize: 20, fontWeight: '800', color: colors.ink },
   restLeft: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 0 },
   ringWrap: { width: 52, height: 52 },
   restLabel: { fontSize: 12, color: colors.muted },

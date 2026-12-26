@@ -7,6 +7,7 @@ import { useAppStore } from '../../src/stores/appStore';
 import SessionPlayer from '../../src/components/SessionPlayer';
 import SessionSummary from '../../src/components/SessionSummary';
 import AppTour from '../../src/components/AppTour';
+import { sessionDocked, useSessionDocked } from '../../src/stores/sessionDock';
 import { GuideScope, newGuideScope, setGuideLayer, useGuideStore } from '../../src/stores/guideStore';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { clearStaleWorkoutNotices, scheduleCheckinNotices, scheduleComeback, scheduleSubNotices, scheduleWorkoutTimes, useNudgePrefs } from '../../src/services/reminders';
@@ -20,7 +21,10 @@ export default function TabLayout() {
   // 개별 탭 화면에 두면 해당 탭을 떠나는 순간 진행 중인 운동이 사라진다.
   const session = useAppStore((s) => s.session);
   const summary = useAppStore((s) => s.summary);
-  const overlay = !!session || !!summary;
+  // 운동을 잠깐 접어 두면(12/26) 탭을 다시 보인다. 둘러보기는 그동안에도 시작하지 않는다(busy)
+  const docked = useSessionDocked();
+  const busy = !!session || !!summary;
+  const overlay = (!!session && !docked) || !!summary;
   // 운동이 없는데 알림 목록에 남은 운동 알림을 치운다(12/26). 폰이 운동 중인 앱을 내리면 뒷정리가 돌지 않아 끝난 '휴식 중' 한 줄이 남았다.
   // 저장된 운동을 다 읽은 뒤에 본다: 읽기 전에는 이어 갈 운동이 있어도 없는 것으로 보인다
   useEffect(() => {
@@ -73,7 +77,8 @@ export default function TabLayout() {
   useFocusEffect(useCallback(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       const st = useAppStore.getState();
-      if (st.session || st.summary || useGuideStore.getState().tour) return false;
+      // 접어 둔 운동은 뒤로 가기를 받지 않는다 — 탭이 평소처럼 받는다
+      if ((st.session && !sessionDocked()) || st.summary || useGuideStore.getState().tour) return false;
       if (pathRef.current !== '/tabs/home') { router.navigate('/tabs/home'); return true; }
       BackHandler.exitApp();
       return true;
@@ -104,7 +109,7 @@ export default function TabLayout() {
       </View>
 
       {/* 화면 둘러보기 — 탭 위에만(위에 쌓이는 설정 같은 화면은 덮지 않는다). Modal 로 바꾸지 말 것 */}
-      <AppTour path={pathname} busy={overlay} typing={kbOpen} />
+      <AppTour path={pathname} busy={busy} typing={kbOpen} />
 
       {session && <SessionPlayer />}
       <SessionSummary />

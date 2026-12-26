@@ -29,7 +29,7 @@ test('홈 — 오늘 할 날을 그 자리에서 고른다', () => {
   assert.match(home, /plan\.days\.length > 1 \? \([\s\S]{0,400}다른 날 하기/);
   // 고른 날이 카드(이름 · 종목 수)와 시작 버튼에 그대로 쓰인다
   assert.match(home, /const dayIdx = dayPicked \? \(pick as number\) : nextIdx;/);
-  assert.match(home, /onPress=\{\(\) => startSession\(dayIdx\)\}/);
+  assert.match(home, /onPress=\{\(\) => \{ if \(going\) undockSession\(\); else startSession\(dayIdx\); \}\}/);
   // 빈 날은 고를 수 없고, 운동을 끝내거나 플랜이 바뀌면 고른 날을 잊는다
   assert.match(home, /const dayChip = \(d: \{ name: string; ids: string\[\] \}, i: number, fill: boolean\) => \(d\.ids\.length \? \(/);
   // 4일 이하는 한 줄에 나눠 담는다 — 가로로 넘기는 줄이면 오른쪽 칩이 잘려 보였다

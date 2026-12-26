@@ -17,6 +17,7 @@ import { colors, themed, useThemeMode } from '../theme';
 import { haptic, PressableScale, PRESS_SCALE, SPRING } from '../ui';
 import { useAuthStore } from '../stores/authStore';
 import { useGuideSpots } from '../stores/guideStore';
+import { useSessionDocked } from '../stores/sessionDock';
 
 type IoniconName = ComponentProps<typeof Ionicons>['name'];
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
@@ -59,8 +60,16 @@ function TabIcon({ on, name }: { on: boolean; name: IoniconName }) {
 /** 떠 있는 탭이 가리는 높이 — 탭 화면의 스크롤 끝 여백 · 아래 고정 버튼의 bottom 에 쓴다 */
 export function useTabSpace(): number {
   const insets = useSafeAreaInsets();
-  return BAR_H + GAP + Math.max(insets.bottom, 12);
+  // 운동을 접어 두면 탭 바 위에 '운동 중' 한 줄이 더 뜬다(components/session/SessionMini)
+  const docked = useSessionDocked();
+  return BAR_H + GAP + Math.max(insets.bottom, 12) + (docked ? MINI_H + MINI_GAP : 0);
 }
+
+/** 접어 둔 운동 한 줄(SessionMini)의 높이 · 탭 바와의 간격 */
+export const MINI_H = 60;
+export const MINI_GAP = 8;
+/** 접어 둔 운동 한 줄의 bottom — 떠 있는 탭 바로 위 */
+export const miniBottom = (insetBottom: number): number => Math.max(insetBottom, 12) + BAR_H + MINI_GAP;
 
 /** TabFade 가 탭 · 버튼 위로 올라오는 높이 — 스크롤 끝 여백을 이만큼 더 둔다 */
 export const FADE_RISE = 44;
