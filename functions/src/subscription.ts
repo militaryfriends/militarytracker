@@ -61,15 +61,16 @@ async function closeEnded(uid: string): Promise<Subscription> {
   });
 }
 
-export const subStatus = onCall(opts, async (req: CallableRequest<{ claim?: boolean; bio?: BioRequest }>) => {
+export const subStatus = onCall(opts, async (req: CallableRequest<{ claim?: boolean; v?: number; bio?: BioRequest }>) => {
   // 생체 로그인 — 로그인 전에도 불러야 해서 인증 확인보다 앞에 둔다(biometric.ts. 콜러블을 새로 만들면 공개 호출 설정을 콘솔에서 따로 켜야 한다)
   if (req.data?.bio) return handleBio(req);
   const uid = requireAuth(req);
   const acc = await loadAccount(uid, hasAdminClaim(req));
 
   // 대기자 명단 — 인증된 가입 이메일이 명단에 있으면 무료 자격을 건다(결제 수단을 등록하면 시작, 계정당 한 번 확인)
+  // v 를 안 보내는 옛 앱에는 하루까지 미룬다(offerPure.ts OFFER_V)
   if (req.data?.claim === true) {
-    const got = await claimByEmail(uid, req.auth?.token?.email, req.auth?.token?.email_verified === true, acc.sub);
+    const got = await claimByEmail(uid, req.auth?.token?.email, req.auth?.token?.email_verified === true, acc.sub, req.data.v);
     if (got) return { sub: got, pro: acc.isAdmin || isProSub(got), waitlist: got.waitlist };
   }
 
@@ -171,6 +172,12 @@ const CODE_BLOCK_MSG: Record<CodeBlock, string> = {
   using: '지금 이용 중인 기간이 있어 코드를 쓸 수 없습니다. 기간이 끝난 뒤 다시 넣어 주세요.',
 };
 
+/**
+ * 옛 앱에서 번호로 확인한 대기자에게(offerPure.ts OFFER_V) — 앱이 번호 칸 아래에 이 글을 그대로 보인다. 다시 켜면 새 코드가
+ * 번호를 또 묻지 않고 혜택을 알려 준다. 일반 무료를 먼저 시작하면 아이폰에서는 대기자 무료를 못 받아(그룹마다 한 번) 그것도 말한다.
+ */
+const PHONE_RESTART = '사전 신청이 확인됐어요! 앱을 완전히 껐다가 다시 켜시면 무료 혜택이 바로 떠요. 그 전에 14일 무료를 먼저 시작하시면 이 혜택을 못 받으실 수 있어요.';
+
 /** 하루 시도 횟수 — 맞든 틀리든 확인하기 전에 따로 먼저 적는다. 코드 · 휴대폰 번호가 함께 쓴다 */
 async function countAttempt(uid: string): Promise<void> {
   const ref = db.collection('promoAttempts').doc(uid);
@@ -187,7 +194,7 @@ async function countAttempt(uid: string): Promise<void> {
 
 export const subRedeemPromo = onCall(
   { ...opts, timeoutSeconds: 30 },
-  async (req: CallableRequest<{ code?: string }>) => {
+  async (req: CallableRequest<{ code?: string; v?: number }>) => {
     const uid = requireAuth(req);
     const code = String(req.data?.code ?? '').trim().toUpperCase().slice(0, 40);
     if (!code) throw new HttpsError('invalid-argument', '코드를 입력해주세요.');
@@ -196,8 +203,9 @@ export const subRedeemPromo = onCall(
     const phone = normPhone(code);
     if (/^[0-9+\-\s]+$/.test(code) && isPhone(phone)) {
       await countAttempt(uid);
-      const sub = await claimByPhone(uid, phone);
+      const sub = await claimByPhone(uid, phone, req.data?.v);
       if (!sub) throw new HttpsError('failed-precondition', '대기자 명단에서 이 번호를 찾지 못했습니다.');
+      if (sub === 'held') throw new HttpsError('failed-precondition', PHONE_RESTART, { reason: 'restart' });
       // 무료 자격만 건다 — 무료 기간은 앱에서 결제 수단을 등록하면 시작된다(waitlist.ts)
       return { sub, pro: isProSub(sub), waitlist: sub.waitlist };
     }

@@ -25,6 +25,7 @@ import { createHash } from 'crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { db, normalizeSub, REPLACE_SUB, type Subscription, logGrant } from './entitlement';
+import { holdOffer, saysPremium } from './offerPure';
 
 /** 명단 한 줄이 줄 수 있는 최대 일수 */
 const MAX_WAITLIST_DAYS = 400;
@@ -47,6 +48,8 @@ const listDays = (v: unknown): number => Math.min(MAX_WAITLIST_DAYS, Math.max(1,
 /** 지금 방식으로 이 사람이 받을 일수 — listed 는 명단에 적힌 일수 */
 const effectiveDays = (mode: WaitlistMode, listed: unknown): number => (mode === 'date' ? listDays(listed) : MODE_DAYS[mode]);
 const cfgRef = () => db.collection('serverConfig').doc('waitlist');
+/** 계정마다 적어 두는 것 — at: '명단에 없음'으로 확인한 때 · heldAt: 옛 앱이 물어 처음 기다리게 한 때 · phone: 그때 번호로 확인된 명단 항목(offerPure.ts OFFER_V) */
+const checkRef = (uid: string) => db.collection('waitlistChecks').doc(uid);
 
 const key = (kind: 'email' | 'phone', v: string) =>
   createHash('sha256').update(`${SALT}${kind}:${v}`).digest('hex');
@@ -87,12 +90,13 @@ export async function importWaitlist(rows: unknown): Promise<{ added: number; sk
  * 명단 항목 하나로 무료 자격(eligible)을 건다. 없는 항목이면 null.
  * 프리미엄은 여기서 켜지 않는다 — 결제 수단을 등록하고 스토어 무료 기간을 시작해야 켜진다(위 머리말).
  * 같은 사람이 이메일 · 번호 두 항목을 갖고 있어도 계정의 sub.waitlist 가 이미 eligible · claimed 라 한 번만 받는다.
+ * 명단에는 있는데 대기자 무료를 '맥스'라고 말하는 옛 앱이 물었으면(v 가 없다, offerPure.ts OFFER_V) 자격을 걸지 않고 'held'.
  */
-async function claim(uid: string, kind: 'email' | 'phone', value: string): Promise<Subscription | null> {
-  const ref = db.collection('waitlist').doc(key(kind, value));
+async function claim(uid: string, kind: 'email' | 'phone', id: string, v: unknown): Promise<Subscription | 'held' | null> {
+  const ref = db.collection('waitlist').doc(id);
   const userRef = db.collection('users').doc(uid);
   const out = await db.runTransaction(async (tx) => {
-    const [w, u, cfg] = await Promise.all([tx.get(ref), tx.get(userRef), tx.get(cfgRef())]);
+    const [w, u, cfg, chk] = await Promise.all([tx.get(ref), tx.get(userRef), tx.get(cfgRef()), tx.get(checkRef(uid))]);
     if (!w.exists) return null;
     const d = w.data() as { days?: number; claimedBy?: string; row?: string };
     // 같은 신청 줄의 다른 항목(이메일 ↔ 번호) — 같이 묶어, 다른 계정이 나머지 항목으로 또 받지 못하게 한다
@@ -108,14 +112,20 @@ async function claim(uid: string, kind: 'email' | 'phone', value: string): Promi
     }
     const taken = [w, ...sibs].map((s) => (s.data() as { claimedBy?: string } | undefined)?.claimedBy).find((c) => c && c !== uid);
     if (taken) throw new HttpsError('already-exists', '이미 다른 계정에서 받은 혜택입니다.');
-    const days = Math.max(effectiveDays(modeIn(cfg.data()?.mode), d.days), byCode ? cur.waitlistDays ?? 0 : 0);
     const at = new Date().toISOString();
+    const heldAt = chk.data()?.heldAt;
+    if (holdOffer(v, heldAt)) {
+      // sub 와 명단은 건드리지 않는다. 번호로 확인한 사람은 그 항목을 적어 두어, 새 코드로 켜면 번호를 또 넣지 않아도 되게 한다
+      tx.set(checkRef(uid), { heldAt: heldAt ?? at, ...(kind === 'phone' ? { phone: id } : {}) }, { merge: true });
+      return 'held' as const;
+    }
+    const days = Math.max(effectiveDays(modeIn(cfg.data()?.mode), d.days), byCode ? cur.waitlistDays ?? 0 : 0);
     const next: Subscription = { ...cur, updatedAt: at, waitlist: 'eligible', waitlistDays: days };
     tx.set(userRef, { sub: next }, REPLACE_SUB);
     for (const s of [w, ...sibs]) tx.set(s.ref, { claimedBy: uid, claimedAt: at }, { merge: true });
     return { sub: next, days };
   });
-  if (!out) return null;
+  if (!out || out === 'held') return out;
   await logGrant(uid, 'waitlist_eligible', { kind, days: out.days });
   return out.sub;
 }
@@ -124,22 +134,29 @@ async function claim(uid: string, kind: 'email' | 'phone', value: string): Promi
  * 인증된 이메일로 자동 확인 (subStatus).
  * '명단에 없음(none)'으로 확인된 계정도 그 뒤에 명단이 새로 들어왔으면 한 번 더 본다(12/13 — 출시 직전까지 대기자가
  * 늘어 명단을 여러 번 넣는데, 먼저 가입한 사람이 이메일로는 영영 못 받던 문제). 확인한 시각은 waitlistChecks/{uid}.
+ * v: 앱이 보낸 표시(offerPure.ts OFFER_V). 옛 앱이 물었으면 '명단에 없음'도 적지 않는다 — 새 코드가 처음부터 다시 묻게(12/26)
  */
-export async function claimByEmail(uid: string, email: unknown, verified: boolean, cur: Subscription): Promise<Subscription | null> {
+export async function claimByEmail(uid: string, email: unknown, verified: boolean, cur: Subscription, v?: unknown): Promise<Subscription | null> {
   // 초대 코드로 받은 자격은 시작 전이면 명단도 본다 — 명단에 적힌 기간이 더 길 수 있다(claim)
   if (cur.waitlist === 'claimed' || (cur.waitlist === 'eligible' && cur.waitlistFrom !== 'code')) return null;
+  const chk = (await checkRef(uid).get()).data() as { at?: string; phone?: string } | undefined;
+  // 옛 앱에서 번호로 확인해 둔 사람 — 이메일 인증과 상관없이 여기서 자격을 건다. 그새 다른 계정이 받았으면 이메일로 보고,
+  // 잠깐 끊긴 것이면 적어 둔 번호를 지우지 않게 그대로 멈춘다(다음에 켤 때 다시)
+  if (saysPremium(v) && chk?.phone) {
+    const got = await claim(uid, 'phone', chk.phone, v).catch((e) => { if ((e as HttpsError).code === 'already-exists') return null; throw e; });
+    if (got && got !== 'held') return got;
+  }
   const e = normEmail(email);
   if (!verified || !isEmail(e)) return null;
-  const checkRef = db.collection('waitlistChecks').doc(uid);
   if (cur.waitlist) {
-    const [cfg, chk] = await Promise.all([db.collection('serverConfig').doc('waitlist').get(), checkRef.get()]);
-    const importedAt = String(cfg.data()?.importedAt ?? '');
-    const checkedAt = String(chk.data()?.at ?? '');
+    const importedAt = String((await cfgRef().get()).data()?.importedAt ?? '');
+    const checkedAt = String(chk?.at ?? '');
     // 마지막 확인 뒤에 들어온 명단이 없으면 볼 것이 없다
     if (!importedAt || (checkedAt && importedAt <= checkedAt)) return null;
   }
-  const sub = await claim(uid, 'email', e);
-  if (sub) return sub;
+  const sub = await claim(uid, 'email', key('email', e), v);
+  if (sub) return sub === 'held' ? null : sub;
+  if (!saysPremium(v)) return null;
   // 명단에 없음 — 표시만(번호로는 나중에 받을 수 있고, 새 명단이 들어오면 다시 본다).
   // sub.waitlist 한 칸만 쓴다 — 예전엔 읽어 둔 sub 전체를 다시 써서, 그 사이 바뀐 구독 값을 옛 값으로 덮을 수 있었다.
   // 그 칸도 아직 비어 있을 때만 — 가입하며 넣은 코드 · 번호가 같은 순간에 자격을 걸었을 수 있다(12/25)
@@ -150,14 +167,14 @@ export async function claimByEmail(uid: string, email: unknown, verified: boolea
       const u = await tx.get(userRef);
       if (u.exists && !normalizeSub(u.data()?.sub).waitlist) tx.set(userRef, { sub: { waitlist: 'none' } }, { merge: true });
     }),
-    checkRef.set({ at }),
+    checkRef(uid).set({ at }),
   ]);
   return null;
 }
 
-/** 코드 칸에 넣은 휴대폰 번호 (subRedeemPromo) */
-export async function claimByPhone(uid: string, phone: string): Promise<Subscription | null> {
-  return claim(uid, 'phone', phone);
+/** 코드 칸에 넣은 휴대폰 번호 (subRedeemPromo). 'held' = 명단에 있는데 옛 앱이라 기다리게 했다 */
+export async function claimByPhone(uid: string, phone: string, v?: unknown): Promise<Subscription | 'held' | null> {
+  return claim(uid, 'phone', key('phone', phone), v);
 }
 
 /** 계정 삭제 — 무료를 시작하지 않은 사람의 명단 자리를 비운다(subscription.ts accountDelete) */

@@ -374,13 +374,16 @@ function greet(u: User) {
     // 대기자 명단 — 인증된 가입 이메일이 명단에 있으면 서버가 무료 자격을 건다.
     // 무료 기간은 결제 수단을 등록하면 시작된다(2026-11-28 대표 결정 · 문구) — 알림에서 바로 구독 화면으로
     // 초대 코드로 자격을 받은 사람도 시작 전이면 본다 — 명단에 적힌 기간이 더 길 수 있다
-    if ((!waitlistOffer(sub) || byInviteCode(sub)) && sub?.waitlist !== 'claimed' && auth.currentUser?.uid === u.uid) void checkWaitlist(u, sub);
+    if ((!waitlistOffer(sub) || byInviteCode(sub)) && sub?.waitlist !== 'claimed' && auth.currentUser?.uid === u.uid) void checkWaitlist(u, sub, true);
   });
 }
 
-/** 이미 확인한 계정('명단에 없음' · 초대 코드)은 하루 한 번만 다시 묻는다(그 사이 새 명단이 들어왔는지는 서버가 안다) */
+/**
+ * 이미 확인한 계정('명단에 없음' · 초대 코드)은 하루 한 번만 다시 묻는다(그 사이 새 명단이 들어왔는지는 서버가 안다).
+ * 열쇠에 2 를 붙였다(12/26) — 빌드 속 옛 코드가 적은 때에 막혀, 껐다 켠 새 코드가 하루를 못 묻지 않게(waitlistOffer.ts OFFER_V)
+ */
 const WAITLIST_RECHECK_MS = 24 * 60 * 60 * 1000;
-const wlKey = (uid: string) => `mt-wl-check:${uid}`;
+const wlKey = (uid: string) => `mt-wl-check2:${uid}`;
 /** '대기자 명단에 있으시네요!' 창을 이 기기에서 이미 보였다(12/21 — 로그인마다 뜨던 결제 유도 창은 한 번만, 그 뒤엔 홈 안내만) */
 const wlOfferKey = (uid: string) => `mt-wl-offer-shown:${uid}`;
 
@@ -388,8 +391,9 @@ const wlOfferKey = (uid: string) => `mt-wl-offer-shown:${uid}`;
  * 대기자 확인(12/13 보강)
  *  · 이메일 인증을 가입 뒤에 했으면 기기의 로그인 정보가 옛 값(미인증)이라 확인을 건너뛰었다 → 인증 전이면 새로 받아 본다.
  *  · 명단을 넣기 전에 가입한 사람은 '명단에 없음'으로 끝났다 → 하루 한 번 다시 묻는다(서버가 새 명단이 없으면 바로 끝낸다).
+ *  · 켤 때(atStart)는 인증 전이어도 묻는다(12/26) — 옛 코드에서 휴대폰 번호로 확인해 둔 사람은 서버가 이메일과 상관없이 자격을 건다.
  */
-async function checkWaitlist(u: User, sub: User['sub']) {
+async function checkWaitlist(u: User, sub: User['sub'], atStart = false) {
   try {
     if (sub?.waitlist) {
       const last = Number(await AsyncStorage.getItem(wlKey(u.uid)).catch(() => null)) || 0;
@@ -397,7 +401,7 @@ async function checkWaitlist(u: User, sub: User['sub']) {
     }
     let verified = auth.currentUser?.emailVerified === true;
     if (!verified) verified = await refreshIdToken();
-    if (!verified || auth.currentUser?.uid !== u.uid) return;
+    if ((!verified && !atStart) || auth.currentUser?.uid !== u.uid) return;
     if (sub?.waitlist) AsyncStorage.setItem(wlKey(u.uid), String(Date.now())).catch(() => {});
     refreshSub({ claim: true })
       .then(async (next) => {

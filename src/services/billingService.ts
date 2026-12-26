@@ -26,7 +26,7 @@ import { auth } from './firebase';
 import {
   storeIapReady, loadPackages, buyPackage, restoreStore, buyWaitlistOffer, buyWaitlistProduct, waitlistTrialLeft, syncStorePurchases, StorePackage,
 } from './storeIap';
-import { OFFER_TAG, WAITLIST_IOS, offerOf } from '../utils/waitlistOffer';
+import { OFFER_V, OFFER_TAG, WAITLIST_IOS, offerOf } from '../utils/waitlistOffer';
 import { setOfferUsed } from './offerUsed';
 import { storeErrorCode } from '../utils/storeError';
 import { opened, storeAsk, waitMark, type Want } from '../utils/storeWait';
@@ -160,7 +160,7 @@ async function attachExisting(uid: string, want: Want, undo: () => Promise<void>
 export async function refreshSub(opts?: { claim?: boolean }): Promise<Subscription | null> {
   try {
     const call = httpsCallable(functions, 'subStatus', { timeout: 15_000 });
-    const res = await call(opts?.claim ? { claim: true } : {});
+    const res = await call(opts?.claim ? { claim: true, v: OFFER_V } : {});
     return normalizeSub((res.data as { sub?: unknown })?.sub);
   } catch {
     // 함수 미배포·오프라인 — 기존 상태를 유지한다
@@ -191,7 +191,7 @@ export async function redeemPromo(code: string): Promise<Subscription> {
   if (!clean) throw new PromoError('코드를 입력해주세요.');
   try {
     const call = httpsCallable(functions, 'subRedeemPromo', { timeout: 20_000 });
-    const res = await call({ code: clean });
+    const res = await call({ code: clean, v: OFFER_V });
     return normalizeSub((res.data as { sub?: unknown })?.sub);
   } catch (e) {
     throw new PromoError(msg(e, '코드를 확인하지 못했습니다.'));

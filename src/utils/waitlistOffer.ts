@@ -7,7 +7,7 @@
  *    (12/25 대표 "코드 안 만든다, 이메일 아니면 번호랑 매칭" — 예전엔 애플 일회용 코드를 나눠 주려 했다. 코드는 쓰지 않는다)
  *  · Android: Play Console 개발자 지정 혜택 — 태그 OFFER_TAG(+ rc-ignore-offer)
  * 초대 코드도 2027-01-01 부터 같은 길이다(sub.waitlistFrom === 'code' — 화면 글만 갈린다).
- * 서버 사본: functions/src/offerPure.ts (offerOf · codeNeedsCard). 고칠 때 둘 다 고칠 것.
+ * 서버 사본: functions/src/offerPure.ts (offerOf · codeNeedsCard · OFFER_V). 고칠 때 둘 다 고칠 것.
  */
 import type { Subscription } from '../types';
 
@@ -34,6 +34,12 @@ export const listedProductId = (id: string | null | undefined): string => {
   const base = (id ?? '').split(':')[0];
   return Object.values(WAITLIST_IOS).includes(base) ? 'mt_pro_monthly' : base;
 };
+
+/**
+ * 서버에 무료 자격을 물을 때 같이 보낸다 — 이 앱은 대기자 무료를 '프리미엄'이라고 말한다는 표시(대표 12/25).
+ * 없으면 서버가 '맥스'라고 말하는 옛 앱(1.1.4 빌드 속 코드)으로 보고, 껐다 켜서 이 코드가 될 때까지 자격을 미룬다(12/26, offerPure.ts holdOffer).
+ */
+export const OFFER_V = 2;
 
 /** 무료 자격이 있고 아직 시작 전이면 그 혜택, 아니면 null */
 export const waitlistOffer = (sub: Subscription | null | undefined): WaitlistOffer | null =>
