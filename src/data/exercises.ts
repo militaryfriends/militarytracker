@@ -399,7 +399,7 @@ export const MORE: Exercise[] = [
   { id: 'revwristcurl', n: '리버스 리스트컬', part: 'forearms', g: '전완 바깥쪽', eq: ['db', 'bb', 'cb'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 45, lv: 1, ppl: 'pull' },
   { id: 'wristroller', n: '리스트 롤러', part: 'forearms', g: '전완 전체', eq: ['etc'], pl: ['gym', 'home'], s: 3, r: '2-4', rest: 75, lv: 1, ppl: 'pull' },
   { id: 'handgripper', n: '악력기', part: 'forearms', g: '악력', eq: ['etc'], pl: ['gym', 'home'], s: 3, r: '10-15', rest: 60, lv: 1, ppl: 'pull' },
-  { id: 'farmerwalk', n: '파머스 워크', part: 'forearms', g: '악력·전신', eq: ['db', 'kb', 'bb'], pl: ['gym', 'home'], s: 3, r: '20-40초', rest: 90, lv: 1, ppl: 'pull' },
+  { id: 'farmerwalk', n: '파머스 워크', part: 'forearms', g: '악력·전신', eq: ['db', 'kb'], pl: ['gym', 'home'], s: 3, r: '20-40초', rest: 90, lv: 1, ppl: 'pull' },
   { id: 'deadhang', n: '데드행', part: 'forearms', g: '악력·광배', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '20-60초', rest: 60, lv: 1, ppl: 'pull' },
   { id: 'platepinch', n: '플레이트 핀치', part: 'forearms', g: '악력', eq: ['plate'], pl: ['gym', 'home'], s: 3, r: '15-30초', rest: 60, lv: 1, ppl: 'pull' },
   // ─── 전신 (22) ───
