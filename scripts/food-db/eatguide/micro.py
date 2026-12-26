@@ -169,7 +169,13 @@ def attach(guide, F, src_dir, by_brand, norm, clean_name, stat, group=None):
         names = group(b, it)
         if names is None:  # 공식 값이 있는 줄 — 이름의 끝이 음식이다. '스윗마요치킨'이 치킨마요(덮밥)로 가지 않게
             core = re.sub(r'\(.*?\)', '', it[0]).strip()
-            return '닭튀김' if b['c'] == 'chicken' and core.endswith('치킨') else '햄버거' if re.search(r'(?<!밥)(?<!라이스)버거$', core) else None
+            if re.search(r'(?<!밥)(?<!라이스)버거$', core):
+                return '햄버거'
+            if core.endswith('샌드위치'):
+                return '샌드위치'
+            if re.search(r'밥|도시락|새우', core):
+                return None
+            return '닭튀김' if b['c'] == 'chicken' and re.search('치킨$|마요', core) or b['c'] == 'burger' and re.search('치킨박스$|^Chicken leg', core) else None
         return next((r for r in (ALIAS.get(n, n) for n in names) if r and values(r)), None)
 
     index, table = {}, []
