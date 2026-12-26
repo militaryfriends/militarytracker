@@ -126,8 +126,8 @@ const NEEDS: Record<string, ('bar' | 'bench')[]> = {
   declinepushup: ['bench'], inclinepushup: ['bench'], concentrationcurl: ['bench'],
   hangingkneeraise: ['bar'], declinesitup: ['bench'],
   // 영상이 아직 없는 종목 넓힘(12/26, exercises.ts MORE)
-  dbpullover: ['bench'], inclinecablefly: ['bench'], scappullup: ['bar'], muscleup: ['bar'], smithhipthrust: ['bench'], yraise: ['bench'],
-  tatepress: ['bench'], toestobar: ['bar'], deadhang: ['bar'],
+  dbpullover: ['bench'], inclinecablefly: ['bench'], scappullup: ['bar'], muscleup: ['bar'], neckcurl: ['bench'], neckext: ['bench'],
+  smithhipthrust: ['bench'], reversehyper: ['bench'], yraise: ['bench'], tatepress: ['bench'], toestobar: ['bar'], deadhang: ['bar'],
 };
 
 /** 이 사람이 가진 기구(맨몸 포함) */
