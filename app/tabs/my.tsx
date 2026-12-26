@@ -73,7 +73,6 @@ export default function MyScreen() {
   const eff = effectiveWeight(profile, weights);
   const vol = setsByPart(logs, { weekOnly: true });
   const maxVol = Math.max(4, ...Object.values(vol));
-  const volParts = shownParts(vol, lastVol);
   // 이번 주 운동을 다 마친 뒤에만 말하고, 아픈 곳이 있는 동안에는 안 한다 — 앱이 빼 준 부위를 더 하라고 했다(12/25)
   const planDays = useAppStore((s) => s.plan?.days.length ?? 0);
   const hurt = useAppStore((s) => s.care.pain.length > 0);
@@ -84,6 +83,7 @@ export default function MyScreen() {
   const lastSets = totalSets(logs, { lastWeek: true });
   const lastVolume = totalVolume(logs, { lastWeek: true });
   const lastVol = setsByPart(logs, { lastWeek: true });
+  const volParts = shownParts(vol, lastVol);
   const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '±0');
   const volPct = lastVolume > 0 ? Math.round(((weekVolume - lastVolume) / lastVolume) * 100) : null;
   // 체중 — 이번 주 평균 vs 지난주 평균(광고 UI ⑧)
