@@ -14,7 +14,7 @@ import { JOINTS, loadOn, patternOf } from '../../data/joints';
 import { cardioById } from '../../data/cardio';
 import type { UserProfile, WorkoutLog } from '../../types';
 import { buildLocalPlan, normalizePlan, planFromAI } from '../planner';
-import { cardioFor, exFind, exSearch } from '../exSearch';
+import { cardioFor, cardioOnly, exFind, exSearch } from '../exSearch';
 import { fitCtx, fitToday, substitute } from '../todayFit';
 import { stepFor, suggestStep } from '../progression';
 import { computeSignals, statusFor } from '../../../functions/src/coach/signals';
@@ -124,7 +124,24 @@ test('고른 칸에 없으면 넓혀 찾고, 어디까지 넓혔는지 알려 �
   assert.equal(exSearch('', [chest, ALL_EX], same).list.length, chest.length);
   // 유산소는 종목이 아니라 유산소 루틴으로 보낸다 — 길이 끊기지 않게
   for (const q of ['러닝머신', '트레드밀', '천국의 계단', '스텝밀', '인클라인 걷기', '유산소', 'treadmill', 'stairmaster']) assert.ok(cardioById(cardioFor(q) ?? ''), q);
-  for (const q of ['벤치', '계란', '인클라인 벤치', '파머스 워크', 'walking lunge']) assert.equal(cardioFor(q), null, q);
+  for (const q of ['벤치', '계란', '인클라인 벤치', '파머스 워크', 'walking lunge', '매달리기', '철봉에 매달리기']) assert.equal(cardioFor(q), null, q);
+  // 유산소를 찾는 말이면 그 길이 맨 위 — 종목을 찾는 말에는 끼어들지 않는다
+  for (const q of ['달리기', '걷기', '걷기 운동', '유산소 운동', '계단', '계단 오르기', '러닝머신 30분', 'running', 'run', 'walk', 'stair climbing', '有酸素', 'ランニング', '跑步机']) assert.ok(cardioOnly(q) && cardioFor(q), q);
+  for (const q of ['계단 카프레이즈', '제자리 달리기', '농부 걷기', '곰 걷기', '옆으로 걷기', '워킹 런지', '버피', 'incline', '']) assert.ok(!cardioOnly(q), q);
+  assert.ok(!exFind('달리기', ALL_EX, same).some((e) => e.id === 'deadhang'), "'매달리기'에 든 달리기");
+  assert.equal(exSearch('계단 카프레이즈', [ALL_EX], same).list[0]?.id, 'calfraise');
+});
+
+test('찾는 말에 붙은 군말 — 운동 · 근 · 영어 기구 이름이 붙어도 같은 답이 나온다(12/26 독립 검수)', () => {
+  const ids = (q: string) => exSearch(q, [ALL_EX], same).list.map((e) => e.id);
+  for (const [long, short] of [['가슴 운동', '가슴'], ['가슴운동', '가슴'], ['팔 운동', '팔'], ['엉덩이 운동', '엉덩이'], ['전신 운동', '전신'], ['chest workout', 'chest'], ['back exercises', 'back'],
+    ['광배근', '광배'], ['이두근', '이두'], ['대퇴사두근', '대퇴사두'], ['전완근', '전완']] as const) {
+    assert.ok(ids(short).length > 5, short);
+    assert.deepEqual(ids(long), ids(short), long);
+  }
+  for (const [q, part] of [['대흉근', 'chest'], ['삼각근', 'shoulders'], ['이두박근', 'biceps'], ['삼두박근', 'triceps']] as const) assert.ok(ids(q).length > 10 && exSearch(q, [ALL_EX], same).list.every((e) => e.part === part), q);
+  for (const q of ['대둔근', '비복근', '능형근']) assert.ok(ids(q).length > 2, q);
+  for (const [q, id] of [['barbell deadlift', 'deadlift'], ['barbell squat', 'backsquat'], ['barbell row', 'bbrow'], ['barbell curl', 'bbcurl'], ['바벨 데드리프트', 'deadlift'], ['운동화', undefined]] as const) assert.equal(ids(q)[0], id, q);
 });
 
 test('부위 칸 — 전완 · 전신이 생겨도 지금 일곱 칸은 그대로, 해 본 뒤에만 기록 그래프에 붙는다', () => {

@@ -28,6 +28,8 @@ import { cardioRec, cardioStrategy } from '../../src/utils/cardioRec';
 import { STRATEGY } from '../../src/utils/projection';
 import { exById } from '../../src/data/exercises';
 import ExerciseMedia from '../../src/components/ExerciseMedia';
+import { mediaRank } from '../../src/data/mediaAlias';
+import { useMediaItems } from '../../src/stores/mediaStore';
 import { nextDayIdx, weekStreak, currentStreakDays, totalSets } from '../../src/utils/stats';
 import { HomeHero } from '../../src/components/body/HomeHero';
 import { FONT, PressableScale, PRESS_SCALE } from '../../src/ui';
@@ -53,6 +55,7 @@ export default function HomeScreen() {
   const touring = useGuideStore((s) => s.tour > 0);
   const tipView = useTipInView();
   const plan = useAppStore((s) => s.plan);
+  const media = useMediaItems();
   const profile = useAppStore((s) => s.profile);
   const logs = useAppStore((s) => s.logs);
   const weights = useAppStore((s) => s.weights);
@@ -151,7 +154,9 @@ export default function HomeScreen() {
   const workoutDone = todaySets > 0;
   // 오늘 운동을 끝냈고 다른 날도 안 골랐다 — 카드는 '한 운동'을 보여 준다
   const finished = workoutDone && !dayPicked;
+  // 그림 자리 — 그날 종목 가운데 영상이나 사진이 있는 첫 종목. 첫 종목이 글로 안내하는 종목이면 '하체'라는 글자만 떠서 요일 이름과 어긋났다(12/26)
   const firstId = fit.items[0]?.id ?? day.ids[0];
+  const picId = fit.items.find((x) => mediaRank(media, x.id) < 2)?.id ?? null;
   // 이름이 이미 부위를 말하면('하체' · '가슴 · 어깨') 부위 줄을 또 적지 않는다
   const parts = (x: string) => x.split(/\s*·\s*/);
   // 아픈 곳 때문에 종목이 바뀐 날은 루틴의 소개 줄('벤치 · 인클라인')이 목록과 달라 적지 않는다
@@ -216,14 +221,14 @@ export default function HomeScreen() {
           {/* 운동 칸 — 썸네일 · 이름 · 버튼, 그 아래에 몇 일차 · 부위를 같은 칸 안에 둔다(칸 밖에 떠 있던 한 줄, 11/27 배치 점검) */}
           <View style={s.mainBox}>
             <View style={[s.mainRow, workoutDone && s.mainRowDone]}>
-              <PressableScale onPress={() => router.push(`/exercise/${firstId}`)} accessibilityLabel={t('첫 종목 자세 보기')}>
-                <ExerciseMedia exId={firstId} rounded={13} style={s.mainThumb} dim={0.2} />
+              {picId || workoutDone ? <PressableScale onPress={() => router.push(`/exercise/${picId ?? firstId}`)} accessibilityLabel={picId === firstId ? t('첫 종목 자세 보기') : t('자세 보기')}>
+                <ExerciseMedia exId={picId ?? firstId} rounded={13} style={s.mainThumb} dim={0.2} />
                 {workoutDone ? (
                   <View style={[s.tick, s.tickOn, s.thumbTick]}>
                     <Ionicons name="checkmark" size={13} color={colors.bg} />
                   </View>
                 ) : null}
-              </PressableScale>
+              </PressableScale> : null}
               <View style={workoutDone ? s.mainTxtDone : s.mainTxt}>
                 {/* 끝낸 날은 '오늘 한 운동'을 보여 준다 — 예전엔 다음 날 루틴 이름 아래에 '오늘 3세트 완료'가 붙어 무엇을 끝냈는지 헷갈렸다 */}
                 <Text style={s.mainName} numberOfLines={2}>{finished && doneName ? doneName : day.name}</Text>

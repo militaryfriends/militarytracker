@@ -8,7 +8,7 @@ import { Screen, TopBar, EmptyState, useSafeBack } from '../../src/components/ui
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { useExerciseList } from '../../src/stores/mediaStore';
-import { Part, PART_ALL, PART_LABEL } from '../../src/data/exercises';
+import { Part, PART_ALL, PART_LABEL, usesGear } from '../../src/data/exercises';
 import { personalBest, e1rm, setScore, fmtBest, fmtDateKo, isTimed } from '../../src/utils/stats';
 import { WorkoutLog, SetDetail, UserStats } from '../../src/types';
 import { PressableScale, PRESS_SCALE } from '../../src/ui';
@@ -131,7 +131,7 @@ export default function RecordsScreen() {
             </View>
             <View style={s.right}>
               <Text style={s.best}>{fmtBest(item.id, item.best)}</Text>
-              <Text style={s.est}>{item.est1rm > 0 ? t('추정 1RM {est1rm}kg', { est1rm: item.est1rm }) : item.best.w > 0 ? '최고 기록' : '맨몸 · 최고 기록'}</Text>
+              <Text style={s.est}>{item.est1rm > 0 ? t('추정 1RM {est1rm}kg', { est1rm: item.est1rm }) : item.best.w > 0 || usesGear(item.id) ? '최고 기록' : '맨몸 · 최고 기록'}</Text>
             </View>
           </PressableScale>
         )}

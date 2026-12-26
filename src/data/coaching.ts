@@ -18,8 +18,8 @@ import { Exercise } from './exercises';
 import { t } from '../i18n';
 
 // ─── 실패까지 남길 반복 수 (RIR) ────────────────────────────────────────────
-/** 지칠 때까지 밀어붙이면 안 되는 종목 — 목은 약한 부위, 점프는 지치면 착지가 무너진다 */
-const FORM_FIRST = new Set(['neckcurl', 'neckext', 'boxjump', 'jumplunge', 'jumpsquat']);
+/** 지칠 때까지 밀어붙이면 안 되는 종목 — 목은 약한 부위, 점프는 지치면 착지가 무너지고, 시시 스쿼트는 무릎에 힘이 크게 실린다 */
+const FORM_FIRST = new Set(['neckcurl', 'neckext', 'boxjump', 'jumplunge', 'jumpsquat', 'sissysquat']);
 /**
  * 근비대는 실패에 가까울수록 유리하나, 고중량 컴파운드에서 실패까지 가는 것은
  * 피로 대비 이득이 낮고 부상 위험이 크다. 종목 성격에 따라 범위를 나눈다.

@@ -1,5 +1,5 @@
 import { memo, useCallback, useMemo, useState } from 'react';
-import { cardioFor, exSearch } from '../utils/exSearch';
+import { cardioFor, cardioOnly, exSearch } from '../utils/exSearch';
 import {
   View, TextInput, StyleSheet, FlatList, Keyboard,
 } from 'react-native';
@@ -61,13 +61,15 @@ export function FormLibrary({ guest = false }: { guest?: boolean }) {
     // 찾는 중에 가장 잘 맞는 것이 글로 안내하는 종목이면 그쪽이 먼저
     const wordsFirst = !!q.trim() && !!found.list[0] && mediaRank(media, found.list[0].id) === 2;
     const out = wordsFirst ? [...b, ...a] : [...a, ...b];
-    // 러닝머신 · 천국의 계단은 종목이 아니라 유산소 루틴에 있다
-    const cardio = q.trim() && !guest && (!found.list.length || found.near) ? cardioFor(q) : null;
-    if (cardio) out.splice(0, out.length, { key: cardio, cardio });
+    // 러닝머신 · 천국의 계단은 종목이 아니라 유산소 루틴에 있다 — '달리기' · '걷기'처럼 유산소를 찾는 말이면 맨 위에 그 길을 한 줄.
+    // 가까운 종목으로 어림잡은 것은 빼고, 그대로 맞은 종목은 아래에 둔다('계단 카프레이즈'처럼 종목을 찾는 말이면 이 줄이 없다)
+    const only = cardioOnly(q);
+    const cardio = q.trim() && !guest && (only || !found.list.length) ? cardioFor(q) : null;
+    if (cardio) out.splice(0, found.near ? out.length : 0, { key: cardio, cardio });
     const label = filter === '영상' ? '영상 있는 종목' : filter === '전체' ? '' : PART_LABEL[filter];
     return {
       rows: out,
-      note: cardio ? '' : found.near ? t('같은 이름은 없어서 가까운 종목을 찾았어요')
+      note: cardio && found.near ? '' : found.near ? t('같은 이름은 없어서 가까운 종목을 찾았어요')
         : found.at > 0 && found.list.length ? t('{part}에는 없어서 전체에서 찾았어요', { part: label }) : '',
     };
   }, [filter, q, media, all, guest]);

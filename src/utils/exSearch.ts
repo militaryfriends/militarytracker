@@ -36,12 +36,13 @@ const PLACE_WORD: Record<string, readonly string[]> = {
   허벅지: ['대퇴사두', '햄스트링', '내전근'], 앞벅지: ['대퇴사두'], 쿼드: ['대퇴사두'], 대퇴: ['대퇴사두'], 앞허벅지: ['대퇴사두'], '허벅지 앞': ['대퇴사두'], 뒷벅지: ['햄스트링'], 뒷허벅지: ['햄스트링'], '허벅지 뒤': ['햄스트링'],
   햄스: ['햄스트링'], 안벅지: ['내전근'], '허벅지 안쪽': ['내전근'], '안쪽 허벅지': ['내전근'],
   윗가슴: ['가슴 상부'], 아랫가슴: ['가슴 하부'], 안쪽가슴: ['가슴 내측'], 허리: ['척추기립근'], 날개뼈: ['등 중부', '회전근개'], 목: ['목 '],
+  대흉근: ['chest'], 흉근: ['chest'], 삼각근: ['shoulders'], 대둔근: ['둔근'], 비복근: ['종아리'], 가자미근: ['종아리'], 능형근: ['등 중부'], 이두박근: ['biceps'], 삼두박근: ['triceps'], 식스팩: ['abs'],
   앞어깨: ['전면'], '전면 어깨': ['전면'], 옆어깨: ['측면'], '측면 어깨': ['측면'], 뒷어깨: ['후면삼각'], '후면 어깨': ['후면삼각'],
   옆구리: ['복사근'], 아랫배: ['하복부'], 윗배: ['상복부'], 손목: ['forearms'], arms: ['biceps', 'triceps', 'forearms'], butt: ['둔근', '중둔근'], thighs: ['대퇴사두', '햄스트링', '내전근'],
 };
 
-/** 낱글자로 푼 말 — t: 낱글자 줄, at: 글자(영어는 낱말)가 시작하는 자리 */
-interface Say { t: string; at: Set<number> }
+/** 낱글자로 푼 말 — t: 낱글자 줄, at: 글자(영어는 낱말)가 시작하는 자리, word: 띄어 쓴 낱말이 시작하는 자리 */
+interface Say { t: string; at: Set<number>; word: Set<number> }
 function spell(raw: string, near: boolean): Say {
   let s = raw.normalize('NFC').toLowerCase();
   if (near) for (const [a, b] of SPELL) s = s.replace(a, b);
@@ -49,9 +50,10 @@ function spell(raw: string, near: boolean): Say {
   s = s.replace(/(ch|sh|ss|x)es\b/g, '$1').replace(/([a-z]{2,}?)s\b/g, (w, a: string) => (a.endsWith('s') ? w : a));
   const f = near ? fold : (x: string) => x;
   let t = '';
-  const at = new Set<number>();
+  const at = new Set<number>(), begin = new Set<number>([0]);
   let inWord = false; // 영어 · 숫자 낱말 한가운데인가
   for (const c of s) {
+    if (/\s/.test(c)) begin.add(t.length);
     const u = c.charCodeAt(0);
     if (u >= 0xac00 && u <= 0xd7a3) {
       const k = u - 0xac00;
@@ -76,7 +78,7 @@ function spell(raw: string, near: boolean): Say {
       inWord = false;
     }
   }
-  return { t, at };
+  return { t, at, word: begin };
 }
 
 /** 적힌 그대로(raw)와 소리로 모은 것(near). 그대로 맞는 쪽이 먼저다 — '밴드'에 사이드 벤드가 먼저 나오지 않게 */
@@ -97,6 +99,8 @@ function find(a: Say, q: Say, head: boolean): 0 | 1 | 2 {
   }
   return half;
 }
+/** 낱말의 첫 글자에서 시작해 맞는가 — '달리기'가 '매달리기'에 걸리지 않게 */
+const starts = (a: Say, q: Say) => { for (let i = a.t.indexOf(q.t); i >= 0; i = a.t.indexOf(q.t, i + 1)) if (a.word.has(i)) return true; return false; };
 const headOf = (a: Say, q: Say) => (a.t.startsWith(q.t) ? find(a, q, true) : 0);
 const tailOf = (a: Say, q: Say) => a.t.endsWith(q.t) && a.at.has(a.t.length - q.t.length);
 
@@ -116,15 +120,15 @@ function table(show: Show): Map<string, Row> {
     t = new Map(ALL_EX.map((e) => [e.id, {
       names: uniq([e.n, show(e.n), EN[e.n]].flatMap((n) => (n ? [n, plain(n)] : []))),
       nicks: uniq((EX_AKA[e.id] ?? '').split(',').map((x) => x.trim())),
-      labels: uniq([PART_LABEL[e.part], show(PART_LABEL[e.part]), e.g, show(e.g), EN[e.g], ...e.eq.flatMap((k) => [EQUIP_LABEL[k], show(EQUIP_LABEL[k])])]),
+      labels: uniq([PART_LABEL[e.part], show(PART_LABEL[e.part]), e.g, show(e.g), EN[e.g], ...e.eq.flatMap((k) => [EQUIP_LABEL[k], show(EQUIP_LABEL[k]), EN[EQUIP_LABEL[k]]])]),
     }]));
     by.set(lang, t);
   }
   return t;
 }
 
-/** 한 가지 읽기로 잰 점수 — 0 이면 안 맞는다. family: 찾는 말이 여러 종목의 끝말인가(로우 · 컬 · 프레스) */
-function rate(names: Say[], nicks: Say[], labels: Say[], q: Say, words: Say[], family: boolean): number {
+/** 한 가지 읽기로 잰 점수 — 0 이면 안 맞는다. family: 찾는 말이 여러 종목의 끝말인가(로우 · 컬 · 프레스) · whole: 별명 한가운데에 걸린 것은 안 친다 */
+function rate(names: Say[], nicks: Say[], labels: Say[], q: Say, words: Say[], family: boolean, whole: boolean): number {
   const best = (l: Say[], f: (n: Say) => 0 | 1 | 2) => l.reduce<number>((a, n) => { const k = f(n); return Math.max(a, k === 1 ? 3 : k ? 1 : 0); }, 0);
   if (names.some((n) => n.t === q.t)) return 90;
   if (nicks.some((n) => n.t === q.t)) return 80;
@@ -142,7 +146,7 @@ function rate(names: Say[], nicks: Say[], labels: Say[], q: Say, words: Say[], f
   // 낱말이 여럿이면 순서는 안 본다. 마지막 낱말만 치는 중일 수 있다
   const every = (l: Say[]) => words.every((w, i) => l.some((n) => { const f = find(n, w, false); return f === 1 || (f === 2 && i === words.length - 1); }));
   if (words.length > 1 && [...names, ...nicks].some((n) => every([n]))) return 45;
-  if (q.t.length > 2 && nicks.some((n) => find(n, q, false))) return 40;
+  if (q.t.length > 2 && nicks.some((n) => (whole ? starts(n, q) : find(n, q, false)))) return 40;
   if (words.length > 1 && every([...names, ...nicks, ...labels])) return 30;
   if (q.t.length > 2 && labels.some((n) => find(n, q, false))) return 20;
   return 0;
@@ -164,10 +168,15 @@ function byPlace(kw: Word, show: Show): ((e: Exercise) => number) | null {
   };
 }
 
+/** 말끝의 '운동'은 뜻이 없다 — '가슴 운동' · '엉덩이운동' · 'back workout' · '胸の筋トレ' · '背部训练' */
+const TAIL = /(?:\s*운동|\s+(?:exercise|workout)s?|の?(?:種目|筋トレ|トレーニング|トレ)|部(?:训练|动作|锻炼)?|(?:训练|动作|锻炼))\s*$/i;
+
 /** 맞는 것만, 잘 맞는 순서로. 빈 말이면 받은 목록 그대로 */
-export function exFind(q: string, list: readonly Exercise[], show: Show = tr): Exercise[] {
+export function exFind(text: string, list: readonly Exercise[], show: Show = tr): Exercise[] {
+  const q = text.replace(TAIL, '').trim() || text;
   const kw = word(q);
   if (!kw.raw.t) return [...list];
+  const whole = cardioOnly(q);
   const words = q.split(/\s+/).map(word).filter((w) => w.raw.t);
   const rows = table(show);
   const place = byPlace(kw, show);
@@ -177,7 +186,7 @@ export function exFind(q: string, list: readonly Exercise[], show: Show = tr): E
   for (const e of list) {
     const r = rows.get(e.id);
     if (!r) continue;
-    const of = (k: 'raw' | 'near') => rate(r.names.map((n) => n[k]), r.nicks.map((n) => n[k]), r.labels.map((n) => n[k]), kw[k], words.map((w) => w[k]), family[k]);
+    const of = (k: 'raw' | 'near') => rate(r.names.map((n) => n[k]), r.nicks.map((n) => n[k]), r.labels.map((n) => n[k]), kw[k], words.map((w) => w[k]), family[k], whole);
     const n = Math.max(place?.(e) ?? 0, of('raw'), of('near') - FAR);
     if (n > 0) out.push([e, n]);
   }
@@ -268,9 +277,13 @@ export interface Found { list: Exercise[]; at: number; near: boolean }
 
 /** 고른 범위부터 찾고, 없으면 다음 범위로 — 있는 종목인데 '없습니다'가 나오지 않게. 끝까지 없으면 가장 가까운 종목 */
 export function exSearch(q: string, scopes: readonly (readonly Exercise[])[], show: Show = tr): Found {
-  for (let at = 0; at < scopes.length; at++) {
-    const list = exFind(q, scopes[at], show);
-    if (list.length || !q.trim()) return { list, at, near: false };
+  // '광배근' · '이두근' · '대퇴사두근' — 앱은 '광배' · '이두'라고 적는다
+  const muscle = q.trim().replace(/([가-힣]{2,})근$/, '$1');
+  for (const say of new Set([q, muscle])) {
+    for (let at = 0; at < scopes.length; at++) {
+      const list = exFind(say, scopes[at], show);
+      if (list.length || !q.trim()) return { list, at, near: false };
+    }
   }
   const list = exNear(q, scopes[scopes.length - 1], show);
   return { list, at: 0, near: list.length > 0 };
@@ -278,8 +291,14 @@ export function exSearch(q: string, scopes: readonly (readonly Exercise[])[], sh
 
 /** 유산소를 찾는 말 → 앱의 유산소 루틴. 종목이 아니라 따로 있는 화면이라 길을 알려 준다 */
 const CARDIO_WORD: readonly (readonly [RegExp, string])[] = [
-  [/천국|천계|계단|스텝\s?밀|스테어|stair|階段|楼梯|爬楼/i, 'cardio_stair30'],
-  [/경사\s?걷|인클라인\s?(?:걷|워)|^\s?걷기|^\s?워킹\s?$|incline walk|^\s?walk(?:ing)?\s?$|ウォーキング|走路/i, 'cardio_incline30'],
-  [/러닝|런닝|트레드밀|달리기|조깅|유산소|treadmill|running|jog|cardio|ランニング|有酸素|跑步|有氧/i, 'cardio_treadmill_interval'],
+  [/천국|천계|계단|스텝\s?밀|스테어|stair|step\s?mill|階段|楼梯|爬楼/i, 'cardio_stair30'],
+  [/경사\s?걷|인클라인\s?(?:걷|워)|^\s*걷기|^\s*워킹\s*$|incline walk|^\s*walk(?:ing)?\s*$|ウォーキング|走路/i, 'cardio_incline30'],
+  // '매달리기'는 달리기가 아니다
+  [/러닝|런닝|트레드밀|(?:^|[^매])달리기|조깅|유산소|treadmill|running|^\s*run\s*$|jog|cardio|ランニング|ジョギング|有酸素|跑步|有氧/i, 'cardio_treadmill_interval'],
 ];
 export const cardioFor = (q: string): string | null => CARDIO_WORD.find(([re]) => re.test(q))?.[1] ?? null;
+
+/** 유산소 말과 군말만 있는가 — '러닝머신 30분' · '걷기 운동'은 그렇고, '계단 카프레이즈' · '철봉에 매달리기'는 종목을 찾는 말이다 */
+const CARDIO_ALL = /천국의?|천계|계단|스텝\s?밀|스테어|stairs?|step\s?mill|階段|楼梯|爬楼|경사|인클라인|incline|걷기|워킹|walk(?:ing)?|ウォーキング|走路|러닝|런닝|트레드밀|달리기|조깅|유산소|treadmill|run(?:ning)?|jog(?:ging)?|cardio|ランニング|ジョギング|有酸素|跑步|有氧/gi;
+const CARDIO_REST = /머신|기계|기구|운동|루틴|인터벌|하기|오르기|타기|빠르게|천천히|\d+|분|machine|climb(?:er|ing)?|master|interval|workout|exercise|min(?:ute)?s?|マシン|運動|昇降|分|机|器|运动|训练/gi;
+export const cardioOnly = (q: string): boolean => !!cardioFor(q) && !q.replace(CARDIO_ALL, ' ').replace(CARDIO_REST, ' ').replace(/[\s·\-()]/g, '');

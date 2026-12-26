@@ -3312,5 +3312,6 @@
  "한쪽 시간": "Time per side",
  "세트당 시간": "Time per set",
  "자세 보기": "View form",
- "자세 다시 펼치기": "Expand form guide again"
+ "자세 다시 펼치기": "Expand form guide again",
+ "{n} · 이미 이 목록에 있어요": "{n} is already on this list"
 }
