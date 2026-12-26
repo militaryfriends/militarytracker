@@ -165,5 +165,8 @@ export function nudgePrice(list: readonly SubProduct[]): NudgePrice | null {
   return !m || m === PRODUCTS[0] || !onSale(m) ? null : { price: m.price, trial: m.trial ?? null };
 }
 
+/** 끄는 스위치. 콘솔에서 손으로 적는 값이라 글자("false" · "off")로 적어도 꺼진다. 적은 것이 없으면 켜짐 */
+export const switchedOff = (v: unknown): boolean => /^(false|off|0)$/i.test(String(v).trim());
+
 /** 한국어 글에서는 ₩9,900 을 9,900원으로. 다른 돈은 스토어가 준 글자 그대로 */
 export const wonText = (price: string): string => (/^₩[\d,]+$/.test(price) ? `${price.slice(1)}원` : price); // i18n-skip

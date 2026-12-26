@@ -30,7 +30,7 @@ import { OFFER_V, OFFER_TAG, WAITLIST_IOS, offerOf } from '../utils/waitlistOffe
 import { setOfferUsed } from './offerUsed';
 import { storeErrorCode } from '../utils/storeError';
 import { opened, storeAsk, waitMark, type Want } from '../utils/storeWait';
-import { nudgePrice, type NudgePrice } from '../utils/subNudge';
+import { nudgePrice, switchedOff, type NudgePrice } from '../utils/subNudge';
 import { t } from '../i18n';
 
 export class BillingUnavailable extends Error {}
@@ -114,7 +114,7 @@ export async function getOfferings(): Promise<SubProduct[]> {
  */
 export async function getNudgePrice(): Promise<NudgePrice | null> {
   const p = nudgePrice(await getOfferings());
-  return p && (await offeringNote(uidOrThrow())).sub_nudge !== false ? p : null;
+  return p && !switchedOff((await offeringNote(uidOrThrow())).sub_nudge) ? p : null;
 }
 
 /** 서버가 RevenueCat 에 직접 확인해 sub 를 기록한다 */

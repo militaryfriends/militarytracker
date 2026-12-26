@@ -8,7 +8,7 @@ import { resolve } from 'node:path';
 import { DEFAULT_PRODUCTS, FEATURE_DESC, isMaxFeature, isProFeature, PRODUCTS, type SubProduct } from '../../config/entitlements';
 import type { MealRecord } from '../../types';
 import {
-  addView, normNudge, nudgePrice, nudgeStop, NUDGE_FEATURE, pickingPart, proteinShort, stuckOn, wonText,
+  addView, normNudge, nudgePrice, nudgeStop, NUDGE_FEATURE, pickingPart, proteinShort, stuckOn, switchedOff, wonText,
   type NudgeGate, type NudgeKind, type NudgeSaved,
 } from '../subNudge';
 
@@ -179,6 +179,11 @@ test('한국 돈만 한국말로 고쳐 쓴다', () => {
   assert.equal(wonText('₩9,900'), '9,900원');
   assert.equal(wonText('$6.99'), '$6.99');
   assert.equal(wonText('¥1,000'), '¥1,000');
+});
+
+test('끄는 스위치는 어떻게 적어도 꺼지고, 안 적으면 켜져 있다', () => {
+  for (const v of [false, 'false', 'False', ' off ', 0, '0']) assert.equal(switchedOff(v), true, String(v));
+  for (const v of [undefined, null, true, 'true', 'on', 1, '']) assert.equal(switchedOff(v), false, String(v));
 });
 
 // ─── 다른 창과 겹치지 않게 ───
