@@ -54,7 +54,7 @@ function words(sig: NudgeSignal, uid: string): Omit<Shown, 'sig' | 'price'> | nu
   if (sig.kind === 'protein') {
     const short = shortNow(uid);
     return short === null ? null
-      : { big: `${short}g`, title: t('오늘 단백질이 이만큼 모자라요.'), body: t('목표에 맞춘 하루 식단을 짜 드려요.') };
+      : { big: `${short}g`, title: t('오늘 적은 식단에 모자란 단백질이에요.'), body: t('목표에 맞춘 하루 식단을 짜 드려요.') };
   }
   const name = t(exById(sig.exId)?.n ?? '');
   if (!name) return null;
