@@ -5,9 +5,13 @@
  */
 // '/subscribe' = 첫 프로젝트를 시작하면 바로 이어지는 화면 — 결제 도중에 다시 켜지면 결제 결과를 놓치고 화면도 사라진다(12/26)
 // '/social' = 안드로이드에서 카카오 · 네이버 로그인을 마치고 돌아오는 순간의 주소 — 여기서 다시 켜지면 로그인이 끊긴다(12/25)
-const FIRST_RUN = ['/intro', '/language', '/welcome', '/auth', '/onboard', '/project/new', '/project/analysis', '/project/start', '/project/fit', '/project/photo-fit', '/social', '/subscribe'];
+const FIRST_RUN = ['/intro', '/language', '/welcome', '/auth', '/onboard', '/project/new', '/project/analysis', '/project/compare', '/project/start', '/project/fit', '/project/photo-fit', '/social', '/subscribe'];
+
+// '/project' = 목표 몸 고르기 — 가입하던 사람이 첫 계산 결과('/project/compare')를 막 보거나 여기서 카드를 고르는 중에 다시 켜졌다(12/26).
+// 이미 쓰는 사람도 오는 화면이지만 벗어나는 순간 적용되니 늦어지는 것은 그동안뿐이다. 체크인처럼 아래 화면까지 번지지 않게 이 주소 하나만 본다.
+const FIRST_RUN_EXACT = ['/project'];
 
 export function deferOtaOn(path: string | null | undefined): boolean {
   if (!path) return false;
-  return FIRST_RUN.some((p) => path === p || path.startsWith(`${p}/`));
+  return FIRST_RUN_EXACT.includes(path) || FIRST_RUN.some((p) => path === p || path.startsWith(`${p}/`));
 }
