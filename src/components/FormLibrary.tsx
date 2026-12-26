@@ -133,7 +133,7 @@ export function FormLibrary({ guest = false }: { guest?: boolean }) {
         windowSize={7}
         // 찾는 중에는 결과가 바로 보이게 소개 한 줄을 뺀다. 넓혀서 찾았으면 그 말만
         ListHeaderComponent={note ? <Text style={s.descTxt}>{note}</Text>
-          : q.trim() ? null : <Text style={s.descTxt}>전 종목에 자주 하는 실수와 교정 포인트가 있습니다.</Text>}
+          : q.trim() ? undefined : <Text style={s.descTxt}>전 종목에 자주 하는 실수와 교정 포인트가 있습니다.</Text>}
         ListEmptyComponent={<Text style={s.empty}>검색 결과가 없습니다.</Text>}
         renderItem={({ item }) => ('cards' in item ? (
           <View style={s.row}>{item.cards.map((e) => <Card key={e.id} ex={e} onPress={open} />)}</View>
