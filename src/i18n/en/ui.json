@@ -3284,5 +3284,16 @@
  "운동 끝내기": "Finish workout",
  "운동으로 돌아가기": "Back to workout",
  "하던 운동을 끝낸 뒤 시작할 수 있어요.": "Finish your current workout before starting this one.",
- "하던 운동으로 가기": "Go to my workout"
+ "하던 운동으로 가기": "Go to my workout",
+ "브랜드 {n}곳": "{n} brands",
+ "{k} {n}곳 전체 보기": "See all {n}: {k}",
+ "자주 찾는 곳": "Popular",
+ "버거 · 샌드위치": "Burgers · Sandwiches",
+ "분식 · 김밥": "Gimbap · Tteokbokki",
+ "한식 · 국밥": "Korean · Soups",
+ "면 · 중식 · 일식": "Noodles · Chinese · Japanese",
+ "족발 · 찜닭": "Jokbal · Jjimdak",
+ "샐러드 · 도시락": "Salads · Lunch boxes",
+ "술집": "Pubs",
+ "양식 · 뷔페": "Western · Buffets"
 }

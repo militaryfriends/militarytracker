@@ -6,7 +6,8 @@
  *  · 맨 위 검색 칸 하나. 브랜드 이름을 치면 그 브랜드 메뉴 전체, 이어 적으면 그 안에서 좁힌다. 음식 이름이면 음식 · 재료 → 모든 브랜드 메뉴(src/utils/eatSearch.ts).
  *  · 담은 줄은 그 자리에서 − 양 + 로 바뀐다. 양을 누르면 숫자를 직접 적는다. 아래 담은 목록에서도 같다.
  *  · 검색 전 화면: 부대 식단(serverConfig/mess 가 켜졌을 때만, src/services/mess.ts) → 최근 먹은 것 → 내 음식(만들어 둔 음식 · 레시피, app/my-food.tsx) → 브랜드 → 추천(집밥 · 자취 · 편의점 · 식당 · 재료, 접혀 있음) → 직접 입력(접혀 있음).
- * 숫자는 전부 번들 표(src/data/eatGuide.json) 값 — 식약처 식품영양성분 DB · 브랜드 공식 영양성분표 · 앱 음식표.
+ * 숫자는 전부 번들 표(src/data/eatGuide.json · eatMore.json, 읽는 곳은 src/services/eatTable.ts) 값 — 식약처 식품영양성분 DB · 브랜드 공식 영양성분표 · 앱 음식표.
+ * 브랜드는 업종으로 고른다(12/26, 수백 곳이 되어 '전체 보기' 한 덩어리로는 못 찾는다) — 업종 이름과 차례는 src/data/eatKinds.json.
  * 계산은 src/utils/eatGuide.ts(순수 함수). 서버를 쓰지 않아 요금제와 무관하게 열린다.
  * 지난 기록 다시 담기는 기록에 적힌 값 그대로다(src/utils/mealReuse.ts). '/eat?tab=recent' 로 들어오면 최근 먹은 것을 펼쳐 연다.
  */
@@ -31,7 +32,7 @@ import { saveMeal, mealOfNow, sumItems, MEAL_SLOTS } from '../src/services/mealS
 import { flushPendingMeals, queueMealSave } from '../src/services/mealSync';
 import {
   eatTabOf, goalOf, guideBrand, guideSets, isBrandEstimate, mealBudget, rankDishes, reusedQty, toItem, toMealItems, toStaple,
-  type Combo, type EatData, type EatItem, type Part, type Reused, type Slot, type Staple,
+  type Combo, type EatItem, type Part, type Reused, type Slot, type Staple,
 } from '../src/utils/eatGuide';
 import {
   frequentItems, recentItems, reuseAddMult, reuseName, reuseRowId, reuseStep, sameSlotYesterday, toReused, REUSE_MAX, type ReuseRow,
@@ -39,7 +40,8 @@ import {
 import { findKey, stapleKeys } from '../src/utils/foodFind';
 import { fmtQty, switchUnit, unitChoices } from '../src/utils/mealUnit';
 import { moreRows, whyText } from '../src/utils/moreItem';
-import { bareOfQty, brandKeys, orderBrands, searchEat, type EatIndexRow } from '../src/utils/eatSearch';
+import { bareOfQty, BRAND_FIRST, brandKeys, kindOfWord, orderBrands, searchEat, type EatIndexRow } from '../src/utils/eatSearch';
+import { brandKinds, eatTable, NO_TABLE } from '../src/services/eatTable';
 import { useWideFood } from '../src/hooks/useWideFood';
 import { wholeBird } from '../src/utils/eatGuide';
 import { foodItem, type MyFood } from '../src/utils/myFoods';
@@ -71,8 +73,11 @@ const KINDS: [string, string][] = [['m', '메인'], ['e', '세트'], ['s', '사�
 const kindOf = (k: string) => ('abcx'.includes(k) ? 'x' : k);
 /** 종류 이름 — '세트'는 운동 세트와 같은 글자라 외국어에서는 따로 옮긴다(중국어로 组 이 나오던 것, 12/25) */
 const kindName = ([k, label]: [string, string]): [string, string] => [k, k === 'e' && getLang() !== 'ko' ? t('세트(메뉴)') : label];
-/** 처음 화면에 먼저 보이는 브랜드 수 */
-const BRAND_SHOW = 14;
+/** 업종을 고르기 전에 보이는 브랜드 — 자주 찾는 곳 */
+const FIRST_SHOW = 14;
+/** 업종 하나에 브랜드가 많을 때 먼저 보이는 수 — 업종을 골랐을 때 · '치킨'처럼 쳤을 때(음식 줄이 바로 아래 보이게 적게) */
+const BRAND_SHOW = 18;
+const ASKED_SHOW = 8;
 /** 이름으로 찾은 줄은 이만큼까지 — 넘으면 이름을 더 적게 한다 */
 const FOUND_LIMIT = { foods: 60, menus: 200 };
 /** 식당 메뉴 추천은 기준에 맞는 순서로 이만큼만 — 나머지는 이름으로 찾는다 */
@@ -298,8 +303,6 @@ export default function EatScreen() {
   const meals = useAppStore((st) => st.meals);
   const addMeal = useAppStore((st) => st.addMeal);
 
-  // 표는 화면을 열 때 읽는다(앱 시작을 무겁게 하지 않게)
-  const data = useMemo(() => require('../src/data/eatGuide.json') as EatData, []);
   // 끼니 · 날짜 · 처음 펼칠 것은 주소로 받는다 — 식단 탭 기록 칸에서 고른 끼니 · 보고 있는 날에 담는다('/eat?tab=recent&slot=저녁&date=2026-12-22')
   const { tab, slot: slotParam, date: dateParam } = useLocalSearchParams<{ tab?: string; slot?: string; date?: string }>();
   const from = eatTabOf(tab);
@@ -310,7 +313,9 @@ export default function EatScreen() {
   const [q, setQ] = useState('');
   const [moreRecent, setMoreRecent] = useState(from === 'recent');
   const [moreMine, setMoreMine] = useState(from === 'mine');
-  const [allBrands, setAllBrands] = useState(false);
+  // 브랜드 — 고른 업종(없으면 자주 찾는 곳) · 끝까지 펼친 업종
+  const [brandKind, setBrandKind] = useState<string | null>(null);
+  const [wholeKind, setWholeKind] = useState<string | null>(null);
   const [idea, setIdea] = useState<Idea | null>(from === 'recent' || from === 'mine' ? null : from);
   const [custom, setCustom] = useState(false);
   // 브랜드를 펼쳤을 때 — 종류로 거르기(안 골라도 전부 보인다) · 추천 조합 펼치기. 다른 브랜드로 가면 저절로 풀린다
@@ -382,7 +387,15 @@ export default function EatScreen() {
       .filter(({ x }) => !seen.has(x.key) && !!seen.add(x.key)).slice(0, 4);
   }, [frequent, recent]);
 
-  // ── 한 칸 검색 ── 찾기 표(1만 5천 줄)는 화면이 뜬 뒤 한가할 때 만든다. 먼저 치면 그때 만든다
+  // ── 한 칸 검색 ── 큰 표와 찾기 표(2만 줄 안팎)는 화면이 뜬 뒤 한가할 때 읽고 만든다. 먼저 치거나 추천을 펼치면 그때 한다.
+  // 화면을 처음 그릴 때 필요한 것은 브랜드 이름뿐이다(12/26)
+  const kindList = useMemo(brandKinds, []);
+  const brandCount = useMemo(() => kindList.reduce((a, [, v]) => a + v.length, 0), [kindList]);
+  const typing = q.trim().length > 0;
+  const [warm, setWarm] = useState(false);
+  useEffect(() => { const h = setTimeout(() => setWarm(true), 400); return () => clearTimeout(h); }, []);
+  const build = warm || typing;
+  const data = useMemo(() => (build || idea ? eatTable() : NO_TABLE), [build, idea]);
   const brands = useMemo(() => orderBrands(data.brands), [data]);
   // 한 판 · 한 마리는 통째로 담기지 않게 — 피자는 1/4(두 조각), 치킨 · 떡볶이 한 통은 절반부터
   const pizza = useMemo(() => new Set(data.brands.filter((b) => b.c === 'pizza').map((b) => b.n)), [data]);
@@ -391,10 +404,6 @@ export default function EatScreen() {
   const firstOf = (r: FoundRow) => (r.it.per100 && wholeBird(r.it, birds.has(r.prefix)) ? 4.4 : !r.it.whole ? 1 : pizza.has(r.prefix) || /피자/.test(r.it.n) ? 0.25 : 0.5); // i18n-skip — 메뉴 이름에서 찾는 말
   const bKeys = useMemo(() => brandKeys(brands.map((b) => b.n)), [brands]);
   const staples = useMemo(() => Object.entries(data.staples).map(([k, r]) => toStaple(k, r)), [data]);
-  const typing = q.trim().length > 0;
-  const [warm, setWarm] = useState(false);
-  useEffect(() => { const h = setTimeout(() => setWarm(true), 400); return () => clearTimeout(h); }, []);
-  const build = warm || typing;
   const index = useMemo<FoundRow[]>(() => {
     if (!build) return [];
     const out: FoundRow[] = [];
@@ -422,6 +431,8 @@ export default function EatScreen() {
     const b = found.brand ? data.brands.find((x) => x.n === found.brand) : null;
     return b ? { ...b, items: b.i.map(toItem) } : null;
   }, [data, found.brand]);
+  // '술집' · '고깃집'처럼 업종을 치면 그 업종의 브랜드를 위에
+  const askedKind = useMemo(() => { const k = kindOfWord(late); return k ? kindList.find(([n]) => n === k) ?? null : null; }, [late, kindList]);
   const kindOn = brand && kindSel?.brand === brand.n ? kindSel.k : null;
   // 카페 · 베이커리는 많이 파는 종류부터(설빙 = 빙수, 스타벅스 = 음료) — 나머지는 메인부터(12/25)
   const kinds = useMemo(() => {
@@ -514,7 +525,7 @@ export default function EatScreen() {
       router.push(`/subscribe?f=${EAT_GUIDE_LOG_FEATURE}` as never);
       return;
     }
-    const items = tray.flatMap((r) => toMealItems([{ it: r.it, q: r.q }], r.prefix, data.micro)).slice(0, 12);
+    const items = tray.flatMap((r) => toMealItems([{ it: r.it, q: r.q }], r.prefix, eatTable().micro)).slice(0, 12);
     // 서버가 받는 한 끼 범위(칼로리 2만 · 단백질 2천 미만)를 넘으면 저장 전에 이유를 말한다(7차 새10) — 예전엔 '형식' 오류만 떴다
     const sum = sumItems(items);
     if (sum.kcal >= MEAL_KCAL_MAX || sum.p >= MEAL_P_MAX) {
@@ -568,6 +579,13 @@ export default function EatScreen() {
       <Text style={s.foldTxt}>{label}</Text>
       <Ionicons name={on ? 'chevron-up' : 'chevron-down'} size={16} color={colors.mid} />
     </PressableScale>
+  );
+  /** 업종 하나의 브랜드들 — 많으면 앞의 몇 곳만 보이고 이어서 펼친다 */
+  const kindBrands = ([k, names]: [string, string[]], show: number) => (
+    <>
+      <View style={s.chipsWrap}>{(wholeKind === k ? names : names.slice(0, show)).map(brandChip)}</View>
+      {names.length > show ? fold(wholeKind === k ? '접기' : t('{k} {n}곳 전체 보기', { k: tr(k), n: names.length }), wholeKind === k, () => setWholeKind((v) => (v === k ? null : k))) : null}
+    </>
   );
   const card = (c: Combo, key: string, prefix: string) => (
     <View key={key} style={s.card}>
@@ -710,7 +728,7 @@ export default function EatScreen() {
   const foundHead: ReactNode = (
     <>
       {found.set ? <Text style={s.source}>{t('세트 값은 따로 없어요. 버거 · 사이드 · 음료처럼 든 것을 하나씩 담아 주세요.')}</Text> : null}
-      {found.brands.length > 0 ? <View style={s.chipsWrap}>{found.brands.slice(0, 12).map(brandChip)}</View> : null}
+      {askedKind ? kindBrands(askedKind, ASKED_SHOW) : found.brands.length > 0 ? <View style={s.chipsWrap}>{found.brands.slice(0, 12).map(brandChip)}</View> : null}
       {brand ? (
         <>
           <Text style={s.brandTitle}>{brand.n}</Text>
@@ -744,7 +762,7 @@ export default function EatScreen() {
       ) : null}
     </>
   );
-  const none = sections.length === 0 && found.brands.length === 0;
+  const none = sections.length === 0 && found.brands.length === 0 && !askedKind;
   const foundFoot: ReactNode = (
     <>
       {none && late.trim() ? <Text style={s.empty}>{short ? t('두 글자 이상 적어 주세요.') : wide.busy ? t('더 큰 음식표에서 찾는 중이에요…') : wide.failed ? t('인터넷에 연결되면 더 많은 음식을 찾을 수 있어요. 지금은 아래에 숫자를 직접 넣어 주세요.') : t('찾는 음식이 없어요. 아래에 숫자를 직접 넣거나, 만들어 두면 다음부터 찾아져요.')}</Text> : null}
@@ -903,10 +921,17 @@ export default function EatScreen() {
           {myFoods.length > MINE_SHOW ? fold(moreMine ? '접기' : t('내 음식 {n}개 전체 보기', { n: myFoods.length }), moreMine, () => setMoreMine((v) => !v)) : null}
           {makeBtns}
 
-          {/* 브랜드 — 누르면 메뉴 전체가 열린다 */}
-          <Text style={s.h}>브랜드</Text>
-          <View style={s.chipsWrap}>{(allBrands ? brands : brands.slice(0, BRAND_SHOW)).map((b) => brandChip(b.n))}</View>
-          {fold(allBrands ? '접기' : t('브랜드 {n}곳 전체 보기', { n: brands.length }), allBrands, () => setAllBrands((v) => !v))}
+          {/* 브랜드 — 업종을 고르면 그 업종만. 이름을 누르면 메뉴 전체가 열린다 */}
+          <Text style={s.h}>{t('브랜드 {n}곳', { n: brandCount })}</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips} keyboardShouldPersistTaps="handled">
+            {[null, ...kindList.map(([k]) => k)].map((k) => (
+              <PressableScale key={k ?? ''} haptic="select" onPress={() => setBrandKind(k)} style={[s.chipSm, brandKind === k && s.chipOn]}
+                accessibilityRole="button" accessibilityState={{ selected: brandKind === k }}>
+                <Text style={[s.chipSmTxt, brandKind === k && s.chipTxtOn]}>{k ?? '자주 찾는 곳'}</Text>
+              </PressableScale>
+            ))}
+          </ScrollView>
+          {brandKind ? kindBrands(kindList.find(([k]) => k === brandKind) ?? [brandKind, []], BRAND_SHOW) : <View style={s.chipsWrap}>{BRAND_FIRST.slice(0, FIRST_SHOW).map(brandChip)}</View>}
 
           {/* 추천 — 고른 것만 펼친다. 다시 누르면 접힌다 */}
           <Text style={s.h}>뭘 먹을지 고민이라면</Text>
@@ -978,7 +1003,7 @@ export default function EatScreen() {
                 </PressableScale>
                 {tray.length > 1 ? (
                   <PressableScale haptic="select" style={s.clear} accessibilityRole="button"
-                    onPress={() => { setRecipeSeed({ parts: tray.flatMap((r) => toMealItems([{ it: r.it, q: r.q }], r.prefix, data.micro)) }); router.push('/my-food?mode=recipe' as never); }}>
+                    onPress={() => { setRecipeSeed({ parts: tray.flatMap((r) => toMealItems([{ it: r.it, q: r.q }], r.prefix, eatTable().micro)) }); router.push('/my-food?mode=recipe' as never); }}>
                     <Text style={s.clearTxt}>이대로 레시피로 저장</Text>
                   </PressableScale>
                 ) : null}
