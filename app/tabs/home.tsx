@@ -17,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { useAppStore } from '../../src/stores/appStore';
+import { undockSession } from '../../src/stores/sessionDock';
 import { TodayTune, useTodayFit } from '../../src/components/TodaySheet';
 import { useAuthStore } from '../../src/stores/authStore';
 import { TodayTip, useTipInView } from '../../src/components/TodayTip';
@@ -57,6 +58,8 @@ export default function HomeScreen() {
   const project = useAppStore((s) => s.project);
   const { width } = useScreenSize();
   const startSession = useAppStore((s) => s.startSession);
+  // 운동을 잠깐 접어 두고 온 동안(12/26) — 새로 시작하지 않고 하던 운동으로 돌아간다
+  const going = useAppStore((s) => !!s.session);
   // 오늘 할 날을 홈에서 바로 바꾼다(12/24 테스터: "무조건 푸시데이부터 시작해야 함? 풀 하고 싶은데" — 운동 탭 위쪽 번호를 못 찾았다)
   const [pick, setPick] = useState<number | null>(null);
   const [choosing, setChoosing] = useState(false);
@@ -229,11 +232,11 @@ export default function HomeScreen() {
               </View>
               <PressableScale
                 style={[s.go, workoutDone && s.goDone]}
-                onPress={() => startSession(dayIdx)}
-                accessibilityLabel={workoutDone ? t('다음 운동 {name} 미리 하기', { name: day.name }) : t('{name} 운동 시작', { name: day.name })}
+                onPress={() => { if (going) undockSession(); else startSession(dayIdx); }}
+                accessibilityLabel={going ? t('운동으로 돌아가기') : workoutDone ? t('다음 운동 {name} 미리 하기', { name: day.name }) : t('{name} 운동 시작', { name: day.name })}
               >
                 {workoutDone ? null : <Ionicons name="play" size={15} color={colors.onRed} />}
-                <Text style={[s.goTxt, workoutDone && s.goDoneTxt]}>{workoutDone ? '다음 운동' : '시작'}</Text>
+                <Text style={[s.goTxt, workoutDone && s.goDoneTxt]}>{going ? '돌아가기' : workoutDone ? '다음 운동' : '시작'}</Text>
               </PressableScale>
             </View>
             <View style={s.focusRow}>

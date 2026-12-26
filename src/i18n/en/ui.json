@@ -3216,5 +3216,16 @@
  "최근 7일 {n}번 · {time}": "Last 7 days {n}× · {time}",
  "최근 7일 운동 {n}번": "Workouts in the last 7 days: {n}",
  "심박 {n}": "HR {n}",
- "어젯밤 잠 {time}": "Last night's sleep {time}"
+ "어젯밤 잠 {time}": "Last night's sleep {time}",
+ "{v}세트 하는 중": "Set {v} in progress",
+ "마지막 세트예요": "Last set",
+ "힘내요!": "You've got this!",
+ "휴식 끝": "Rest over",
+ "{v}세트 할 차례예요": "Time for set {v}",
+ "{v}세트 시작": "Start set {v}",
+ "운동 잠깐 접어 두기": "Minimise workout",
+ "운동 끝내기": "Finish workout",
+ "운동으로 돌아가기": "Back to workout",
+ "하던 운동을 끝낸 뒤 시작할 수 있어요.": "Finish your current workout before starting this one.",
+ "하던 운동으로 가기": "Go to my workout"
 }

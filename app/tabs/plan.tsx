@@ -425,14 +425,14 @@ export default function PlanScreen() {
       </Modal>
 
       {/* 버튼 밑으로 지나가는 목록은 바탕색으로 서서히 가린다 — 버튼과 글자가 겹쳐 보이지 않게 */}
-      <TabFade extra={8 + 54} />
-      {/* 지금 할 한 가지 — 떠 있는 탭 바로 위 */}
-      <View style={[s.goWrap, { bottom: tabSpace + 8 }]} pointerEvents="box-none">
+      <TabFade extra={session ? 0 : 8 + 54} />
+      {/* 지금 할 한 가지 — 떠 있는 탭 바로 위. 운동을 접어 두고 온 동안에는 그 자리에 '운동 중' 한 줄(SessionMini)이 있어 내린다 */}
+      {session ? null : <View style={[s.goWrap, { bottom: tabSpace + 8 }]} pointerEvents="box-none">
         <PressableScale style={s.go} onPress={() => startSession(dayIdx)} accessibilityLabel={t('{name} 운동 시작', { name: day.name })}>
           <Ionicons name="play" size={17} color={colors.onRed} />
           <Text style={s.goTxt}>{t('{name} 운동 시작', { name: day.name })}</Text>
         </PressableScale>
-      </View>
+      </View>}
     </SafeAreaView>
   );
 }

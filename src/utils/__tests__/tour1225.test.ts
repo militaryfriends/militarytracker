@@ -228,7 +228,7 @@ test('둘러보기는 Modal 이 아니고, 탭 위 · 운동 화면 아래에 �
   const [tabs, over, player] = ['</Tabs>', '<AppTour ', '<SessionPlayer />'].map((x) => layout.indexOf(x));
   assert.ok(tabs > 0 && over > tabs && player > over);
   // 안드로이드 뒤로 버튼은 둘러보기가 먼저 받는다
-  assert.match(layout, /if \(st\.session \|\| st\.summary \|\| useGuideStore\.getState\(\)\.tour\) return false;/);
+  assert.match(layout, /if \(\(st\.session && !sessionDocked\(\)\) \|\| st\.summary \|\| useGuideStore\.getState\(\)\.tour\) return false;/);
 });
 
 test("설정 '화면 사용법 다시 보기': 설정을 닫고 오늘 탭에서 처음부터, 알림창 없음", () => {

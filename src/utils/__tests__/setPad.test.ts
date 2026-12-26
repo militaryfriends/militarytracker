@@ -146,12 +146,12 @@ test('숫자판이 떴을 때 영상 — 보통 폰은 보이고, 작은 폰만 
   assert.ok(padMediaSize(430, 932, 93) <= Math.round(932 * 0.26));
 });
 
-test('안드로이드 뒤로 가기 — 고르기 시트 → 숫자판 → 저장 중 → 나가기 확인 순서', () => {
+test('안드로이드 뒤로 가기 — 고르기 시트 → 숫자판 → 저장 중 → 접어 두기 순서', () => {
   assert.equal(sessionBackAction({ picker: true, pad: true, saving: false }), 'closePicker');
   assert.equal(sessionBackAction({ picker: false, pad: true, saving: false }), 'closePad');
   assert.equal(sessionBackAction({ picker: false, pad: true, saving: true }), 'closePad');
   assert.equal(sessionBackAction({ picker: false, pad: false, saving: true }), 'ignore');
-  assert.equal(sessionBackAction({ picker: false, saving: false }), 'askClose');
+  assert.equal(sessionBackAction({ picker: false, saving: false }), 'dock');
 });
 
 test('굴림자 눈금 — 종목 기구와 칸에 맞춘 걸음', () => {

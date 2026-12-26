@@ -634,13 +634,18 @@ export async function clearWorkoutNotice(): Promise<void> {
   await n.dismissNotificationAsync(LIVE_ID).catch(() => {});
 }
 
-/** 알림 버튼을 눌렀을 때 — 운동 화면이 떠 있는 동안만 듣는다. 돌려준 함수로 끊는다 */
-export function onWorkoutAction(run: (a: WorkoutAction) => void): () => void {
+/**
+ * 알림 버튼을 눌렀을 때 — 운동 화면이 떠 있는 동안만 듣는다. 돌려준 함수로 끊는다.
+ * onOpen = 버튼이 아니라 운동 알림(휴식 끝 · 운동 중) 자체를 눌러 앱을 열었다 — 접어 둔 운동 화면을 다시 편다(12/26)
+ */
+export function onWorkoutAction(run: (a: WorkoutAction) => void, onOpen?: () => void): () => void {
   const n = notifications();
   if (!n) return () => {};
   const sub = n.addNotificationResponseReceivedListener((r) => {
     const a = ACT[r.actionIdentifier];
-    if (a) run(a);
+    if (a) { run(a); return; }
+    const tag = (r.notification.request.content.data as { tag?: unknown } | undefined)?.tag;
+    if (tag === REST_TAG || tag === LIVE_TAG) onOpen?.();
   });
   return () => sub.remove();
 }

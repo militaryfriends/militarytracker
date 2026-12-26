@@ -21,6 +21,7 @@ import { attachAddon, attachedDay, detachAddon, detachEmpties, suggestDay } from
 import { addonSkip } from '../utils/addonFilter';
 import { commitPlan } from '../services/sync';
 import { useAppStore } from '../stores/appStore';
+import { undockSession } from '../stores/sessionDock';
 import { useAuthStore } from '../stores/authStore';
 import { addonSource, type Routine, type RoutineDay } from '../data/routines';
 import { t } from '../i18n';
@@ -102,7 +103,10 @@ export function FocusActions({ routine, day }: { routine: Routine; day: RoutineD
   function now() {
     const ok = startCustom(src.name, day.exIds);
     if (!ok) {
-      showAlert('진행 중인 운동이 있어요', '지금 하던 운동을 마치거나 끝낸 뒤에 시작해 주세요.');
+      showAlert('진행 중인 운동이 있어요', '하던 운동을 끝낸 뒤 시작할 수 있어요.', [
+        { text: '닫기', style: 'cancel' },
+        { text: '하던 운동으로 가기', onPress: () => { undockSession(); router.navigate('/tabs/plan'); } },
+      ]);
       return;
     }
     router.navigate('/tabs/plan');
