@@ -14,7 +14,7 @@ import Animated, {
 import { colors, themed, useThemeMode } from '../theme';
 import { FONT, PressableScale, PRESS_SCALE, SPRING, haptic } from '../ui';
 import { showAlert } from '../utils/alert';
-import { cardioFor, exSearch } from '../utils/exSearch';
+import { cardioFor, cardioOnly, exFind, exSearch } from '../utils/exSearch';
 import { useAppStore } from '../stores/appStore';
 import { useAuthStore } from '../stores/authStore';
 import { exById, Exercise, isNoLoad, isOneSide, ofPart, Part, PART_ALL, PART_LABEL } from '../data/exercises';
@@ -452,10 +452,15 @@ const SessionBody = memo(function SessionBody() {
   }, [docked]);
   const rootAnim = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - enter.value) * winH }] }));
 
+  // 영상이 없는 종목(12/26) — 사진만 있으면 이름 위에 "영상 준비 중입니다", 사진도 없으면(words) 그 자리에 자세 글을 보여 준다
+  const kind = useMediaKind(session?.data[session.exIdx]?.id ?? '');
+  const pending = kind === 'photo';
+  const words = kind === 'none';
   // 영상 칸의 크기 — 아래 본문과 같은 계산(훅은 조건문 위에 있어야 해서 여기서 미리)
   const rawMedia = mediaSizeFor(winW, winH, insets.top + insets.bottom, kb ? 'keys' : sel ? 'wheel' : null);
-  // 숫자판이 떴는데 영상 자리가 너무 좁으면(작은 폰) 영상을 작은 칸으로 접는다 — 아래 effect
-  const padSmall = kb && rawMedia < PAD_MIN_MEDIA;
+  // 숫자판이 떴는데 영상 자리가 너무 좁으면(작은 폰) 영상을 작은 칸으로 접는다 — 아래 effect.
+  // 자세 글만 있는 종목은 언제나 이름 줄로 접는다 — 줄어든 칸에 볼 것이 없어 빈 칸만 남았다(12/26 독립 검수)
+  const padSmall = kb && (words || rawMedia < PAD_MIN_MEDIA);
   const mediaSize = Math.max(PAD_MIN_MEDIA, rawMedia);
   // 영상이 작으면(작은 폰 320x640 에서 180 쯤) 겹친 칸에 '종목 교체' 버튼까지 두면 제목 자리가 65 뿐이라 잘렸다 — 버튼을 영상 오른쪽 위로 올린다
   const metaTight = mediaSize < 220;
@@ -661,10 +666,6 @@ const SessionBody = memo(function SessionBody() {
   // 맨몸 종목에 무게 칸을 연 것 · 운동 조절 시트 — 이른 반환보다 앞에 둔다(훅 순서)
   const [plusW, setPlusW] = useState<Record<string, boolean>>({});
   const [tune, setTune] = useState(false);
-  // 영상이 없는 종목(12/26) — 사진만 있으면 이름 위에 "영상 준비 중입니다", 사진도 없으면(words) 그 자리에 자세 글을 보여 준다
-  const kind = useMediaKind(session?.data[session.exIdx]?.id ?? '');
-  const pending = kind === 'photo';
-  const words = kind === 'none';
   const [metaH, setMetaH] = useState(0);
 
   if (!session) return null;
@@ -1112,7 +1113,7 @@ const SessionBody = memo(function SessionBody() {
           : [s.mediaVid, { left: (winW - mediaSize) / 2, width: mediaSize, height: mediaSize }, vidAnim]}>
           <ExerciseMedia key={cur.id} exId={cur.id} autoPlay={!docked} ownNote rounded={20} dim={0.15} style={{ width: words ? wordsW : mediaSize, height: mediaSize }} />
           {/* 영상도 사진도 없는 종목 — 빈 칸 대신 올바른 수행 글. 칸에 다 들어가는 줄만 보인다(글이 가운데서 잘리지 않게, s.guideTips) */}
-          {words && !kb ? (
+          {words ? (
             <View style={s.guide} pointerEvents="none">
               <VideoPendingNote style={s.guideNote} />
               <View style={[s.guideTips, { height: Math.max(0, mediaSize - metaH - 44) }]}>
@@ -1126,7 +1127,7 @@ const SessionBody = memo(function SessionBody() {
             </View>
           ) : null}
           {/* 종목 이름 · 처방은 영상 아래쪽에 겹쳐 — 세트 칸에 자리를 더 준다 */}
-          {!kb ? (
+          {!kb || words ? (
             <Animated.View style={[s.mediaMeta, words && s.mediaMetaWords, metaAnim]} pointerEvents={up ? 'none' : 'box-none'} onLayout={(ev) => setMetaH(Math.round(ev.nativeEvent.layout.height))}>
               <View style={{ flex: 1 }} pointerEvents="none">
                 {pending ? <VideoPendingNote style={s.exPending} /> : null}
@@ -1137,7 +1138,7 @@ const SessionBody = memo(function SessionBody() {
                   ? tx('{PART_LABEL} · {rxText} · 자세가 무너지기 전까지', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(shown) })
                   : tx('{PART_LABEL} · {rxText} · 세트마다 {rir}회 여유', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(shown), rir: shown.rir })}</Text>}
               </View>
-              {metaTight ? null : (
+              {metaTight || kb ? null : (
                 <PressableScale onPress={() => setPicker('swap')} hitSlop={10} accessibilityLabel={tx('종목 교체')} style={s.swapBtn}>
                   <Text style={s.swapLink}>종목 교체</Text>
                 </PressableScale>
@@ -1157,7 +1158,7 @@ const SessionBody = memo(function SessionBody() {
             <Text style={s.compactName} numberOfLines={2}>{e?.n ?? ''}</Text>
             <Text style={s.compactSub} numberOfLines={1}>{e && shown ? `${PART_LABEL[e.part]} · ${rxText(shown)}` : ''}</Text>
           </View>
-          <PressableScale onPress={() => settle(0)} hitSlop={10} accessibilityLabel={words ? tx('자세 다시 펼치기') : pending ? tx('사진 다시 펼치기') : tx('영상 다시 펼치기')} style={s.compactBtn}>
+          <PressableScale onPress={() => { if (kb && words) closePad(); settle(0); }} hitSlop={10} accessibilityLabel={words ? tx('자세 다시 펼치기') : pending ? tx('사진 다시 펼치기') : tx('영상 다시 펼치기')} style={s.compactBtn}>
             <Text style={s.compactBtnTxt}>{words ? '자세 보기' : pending ? '사진 보기' : '영상 보기'}</Text>
           </PressableScale>
         </Animated.View>
@@ -1503,7 +1504,7 @@ export function ExercisePicker({
   // 고른 부위에 없으면 전체 → 집에서 하는 사람이면 헬스장 종목까지 → 그래도 없으면 가까운 종목. 어디서 찾았는지 한 줄로 말한다.
   // 교체는 지금 부위로 시작해서, '스쿼트'를 치면 가슴 안에서만 찾고 이유 없이 '없습니다'가 나왔다(12/24)
   const media = useMediaItems();
-  const { list, note } = useMemo(() => {
+  const { list, note, none } = useMemo(() => {
     const used = new Set(usedKey.split(',').filter(Boolean));
     // 이미 세션에 들어있는 종목은 제외 — 중복되면 기록이 뭉개진다
     const free = all.filter((x) => (mode === 'swap' ? x.id !== currentId : true) && !used.has(x.id));
@@ -1512,18 +1513,26 @@ export function ExercisePicker({
     if (q.trim()) {
       const found = exSearch(q, [here, mine, free]);
       const n = found.list.length;
+      const run = tx('유산소는 운동 탭의 루틴에 따로 있어요.');
+      if (!n || found.near) {
+        // 이미 들어 있어서 뺀 종목을 찾는 중이면 그렇다고 — '없습니다'는 앱에 없는 종목처럼 읽혔다
+        const had = exFind(q, all.filter((x) => x.id === currentId || used.has(x.id)))[0];
+        if (had) return { list: [], note: '', none: tx('{n} · 이미 이 목록에 있어요', { n: had.n }) };
+        if (cardioOnly(q) || (!n && cardioFor(q))) return { list: [], note: '', none: run };
+      }
       return {
         list: found.list as (Exercise | null)[],
-        note: !n ? '' : found.near ? tx('같은 이름은 없어서 가까운 종목을 찾았어요')
+        note: !n ? '' : cardioOnly(q) ? run : found.near ? tx('같은 이름은 없어서 가까운 종목을 찾았어요')
           : found.at === 2 ? tx('집에서 하는 종목에는 없어서 전체에서 찾았어요')
           : found.at === 1 && part !== 'all' ? tx('{part}에는 없어서 전체에서 찾았어요', { part: PART_LABEL[part] }) : '',
+        none: '',
       };
     }
     // 바꿀 만한 것부터(12/25) — 같은 움직임이 위, 아픈 곳에 힘이 실리거나 내 기구로 못 하는 것은 맨 뒤.
     // 그 안에서 영상 있는 종목이 먼저, 글로 안내하는 종목은 머리말(null) 아래에(12/26)
     const l = byMedia(media, pickOrder(here, mode === 'swap' && part === cur?.part ? currentId : null, fitCtx(profile), pain));
     const cut = l.findIndex((x) => mediaRank(media, x.id) === 2);
-    return { list: cut > 0 ? [...l.slice(0, cut), null, ...l.slice(cut)] : l, note: '' };
+    return { list: cut > 0 ? [...l.slice(0, cut), null, ...l.slice(cut)] : l, note: '', none: '' };
   }, [place, part, q, usedKey, mode, currentId, cur?.part, profile, pain, all, media]);
 
   return (
@@ -1573,7 +1582,7 @@ export function ExercisePicker({
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         ListHeaderComponent={note ? <Text style={p.wide}>{note}</Text> : undefined}
-        ListEmptyComponent={<Text style={p.empty}>{q.trim() && cardioFor(q) ? '유산소는 운동 탭의 루틴에 따로 있어요.' : '조건에 맞는 종목이 없습니다.'}</Text>}
+        ListEmptyComponent={<Text style={p.empty}>{none || '조건에 맞는 종목이 없습니다.'}</Text>}
         renderItem={({ item }) => (item
           ? <PickerRow ex={item} hurt={jointWords(hurtsWhere(item.id, pain))} onPick={() => onPick(item.id)} />
           : <Text style={p.group} accessibilityRole="header">글로 안내하는 종목</Text>)}

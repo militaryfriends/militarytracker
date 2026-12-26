@@ -443,6 +443,8 @@ export const isOneSide = (id: string): boolean => ONE_SIDE.has(id);
 /** 무게를 적을 일이 없는 종목 — 맨몸뿐이거나, 도구는 있어도 무게가 없는 것(줄넘기 · 배틀로프) */
 const NO_LOAD: ReadonlySet<string> = new Set(['jumprope', 'battlerope']);
 export const isNoLoad = (e: Exercise): boolean => NO_LOAD.has(e.id) || (e.eq.length === 1 && e.eq[0] === 'bw');
+/** 무게는 안 적지만 맨몸은 아닌 종목(줄넘기 · 배틀로프) */
+export const usesGear = (id: string): boolean => NO_LOAD.has(id);
 
 const EX_MAP: Map<string, Exercise> = new Map(ALL_EX.map((e) => [e.id, e]));
 
