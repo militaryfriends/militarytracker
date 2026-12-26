@@ -8,7 +8,7 @@ import { colors, themed, useThemeMode } from '../theme';
 import { useCountUp, DURATION, EASE, FONT, PressableScale, celebrate, haptic, TYPE } from '../ui';
 import { useAppStore } from '../stores/appStore';
 import { exForLog, PART_LABEL } from '../data/exercises';
-import { fmtVolume, fmtSetDetail, weekDates } from '../utils/stats';
+import { fmtVolume, fmtSetDetail, fmtSets, isTimed, weekDates } from '../utils/stats';
 import { daysSinceFirst, prsBeaten, weekHitToday } from '../utils/rateMoment';
 import { localDate } from '../services/workoutService';
 import { useScreenSize } from '../ui/screenSize';
@@ -166,7 +166,7 @@ function SummaryBody() {
               return (
                 <Text key={id} style={s.prLine}>
                   {exForLog(id)?.n ?? id}
-                  {ex?.best ? <Text style={s.prVal}>  {fmtSetDetail(ex.best)}</Text> : null}
+                  {ex?.best ? <Text style={s.prVal}>  {fmtSetDetail(ex.best, isTimed(id))}</Text> : null}
                 </Text>
               );
             })}
@@ -187,7 +187,7 @@ function SummaryBody() {
                 <Text style={s.exMeta}>{tx('{v} · {sets}세트 {v2}', { v: e ? PART_LABEL[e.part] : '', sets: x.sets, v2: x.volume > 0 ? tx(' · 볼륨 {fmtVolume}', { fmtVolume: fmtVolume(x.volume) }) : '' })}</Text>
               </View>
               <Text style={s.exSets} numberOfLines={2}>
-                {(x.detail ?? []).map(fmtSetDetail).join('  ')}
+                {fmtSets(x.id, x.detail ?? [])}
               </Text>
             </View>
           );

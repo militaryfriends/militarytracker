@@ -20,7 +20,7 @@ import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
 import { markReject, normMarks, unmark, type RejectMarks } from '../utils/pendingHold';
 import { withOpenWeight, withSuggestOff } from '../utils/progression';
 import { localDate } from '../services/workoutService';
-import { bestSet } from '../utils/stats';
+import { bestSet, isTimed } from '../utils/stats';
 import { applySalvage, mergeLateHydration, salvagePersisted } from '../utils/storeRecovery';
 import type { CoachMessage, CoachQuota } from '../services/aiService';
 import type { InbodyDraft } from './onboardDraft';
@@ -284,11 +284,13 @@ function logFromSession(s: SessionState, userId: string): Omit<WorkoutLog, 'id'>
     // 무게·횟수가 모두 비어 있는 세트는 기록으로 치지 않는다
     const done = x.sets.filter((t) => t.done && (num(t.w) > 0 || num(t.r) > 0));
     const detail: SetDetail[] = done.map((t) => ({ w: num(t.w), r: num(t.r) }));
-    const best = bestSet(detail);
+    // 버티는 종목(초)은 볼륨이 없다 — kg × 초를 kg × 횟수에 더하면 총 볼륨이 부풀려진다
+    const timed = isTimed(x.id);
+    const best = bestSet(detail, timed);
     return {
       id: x.id,
       sets: done.length,
-      volume: Math.round(detail.reduce((a, d) => a + d.w * d.r, 0)),
+      volume: timed ? 0 : Math.round(detail.reduce((a, d) => a + d.w * d.r, 0)),
       ...(detail.length ? { detail } : {}),
       ...(best ? { best } : {}),
     };

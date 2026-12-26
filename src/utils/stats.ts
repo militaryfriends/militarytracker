@@ -1,5 +1,5 @@
 import { CARDIO_DAY_IDX } from '../data/cardio';
-import { exForLog, Part, PART_ORDER } from '../data/exercises';
+import { EX, exForLog, Part, PART_ALL, PART_ORDER } from '../data/exercises';
 import { Plan, WorkoutLog, PartVolume, SetDetail, UserStats } from '../types';
 import { localDate } from '../services/workoutService';
 import { t } from '../i18n';
@@ -85,7 +85,11 @@ function nextDayRaw(logs: WorkoutLog[], plan: Plan): number {
 
 // ─── 볼륨 집계 ─────────────────────────────────────────────────────────────
 const emptyVolume = (): PartVolume =>
-  PART_ORDER.reduce((acc, p) => ({ ...acc, [p]: 0 }), {} as PartVolume);
+  PART_ALL.reduce((acc, p) => ({ ...acc, [p]: 0 }), {} as PartVolume);
+
+/** 화면에 늘어놓을 부위 — 늘 보이는 일곱에, 전완 · 전신은 한 적이 있을 때만 붙인다 */
+export const shownParts = (...vols: readonly PartVolume[]): Part[] =>
+  PART_ALL.filter((p) => PART_ORDER.includes(p) || vols.some((v) => v[p] > 0));
 
 /** weekOnly = 이번 주 월~일, lastWeek = 지난주 월~일(주간 리포트의 "지난주 대비") */
 type WeekOpts = { weekOnly?: boolean; lastWeek?: boolean };
@@ -173,22 +177,37 @@ export function lastSetsOf(
   return light;
 }
 
+/** 초로 재는 종목인가(플랭크 · 파머스 워크) — 이 종목의 기록 r 은 횟수가 아니라 초다 */
+export const isTimed = (exId: string): boolean => !!exForLog(exId)?.r.includes('초'); // i18n-skip
+
+const FIRST = new Set(EX.map((e) => e.id));
+/**
+ * 코치에게 보내는 종목 이름표의 열쇠. 12/26 에 늘린 종목 가운데 초로 재는 것(파머스 워크)만 '_sec' 를 붙인다 —
+ * 아직 그 종목을 모르는 서버는 초를 횟수로 읽어 "28kg × 40회, 개인 기록" 이라고 말한다. 모르는 열쇠면 그 종목 이야기를 안 하고,
+ * 새 서버(functions/src/coach/signals.ts nameOf)는 알아듣는다.
+ */
+export const coachKey = (exId: string): string => (isTimed(exId) && !FIRST.has(exId) ? `${exId}_sec` : exId);
+
 /** Epley 추정 1RM */
 export const e1rm = (w: number, r: number): number => (w > 0 && r > 0 ? w * (1 + r / 30) : 0);
 
 /**
  * 세트 점수 — 개인 기록 비교의 단일 기준.
  * 무게가 있으면 추정 1RM, 맨몸·시간 종목(무게 0)은 반복/초 그 자체.
+ * 무게를 들고 버티는 종목(timed)은 무게가 먼저, 같은 무게면 더 오래 — 초를 횟수로 보고 1RM 을 지어내지 않는다.
  * 두 종류를 섞어 비교할 일은 없다(같은 종목은 늘 같은 종류다).
  */
-export const setScore = (d: SetDetail): number => (d.w > 0 ? e1rm(d.w, d.r) : d.r > 0 ? d.r : 0);
+export const setScore = (d: SetDetail, timed = false): number => {
+  if (timed && d.w > 0) return d.r > 0 ? d.w * 1e4 + Math.min(d.r, 9999) : 0;
+  return d.w > 0 ? e1rm(d.w, d.r) : d.r > 0 ? d.r : 0;
+};
 
 /** 후보 중 최고 세트. 점수 0(빈 세트)은 후보에서 뺀다 */
-export function bestSet(cands: SetDetail[]): SetDetail | undefined {
+export function bestSet(cands: SetDetail[], timed = false): SetDetail | undefined {
   let best: SetDetail | undefined;
   for (const d of cands) {
-    if (setScore(d) <= 0) continue;
-    if (!best || setScore(d) > setScore(best)) best = d;
+    if (setScore(d, timed) <= 0) continue;
+    if (!best || setScore(d, timed) > setScore(best, timed)) best = d;
   }
   return best;
 }
@@ -206,7 +225,7 @@ export function personalBest(logs: WorkoutLog[], exId: string, stats?: UserStats
       .filter((x) => x.id === exId)
       .forEach((x) => cands.push(...(x.best ? [x.best] : x.detail ?? [])));
   });
-  return bestSet(cands) ?? null;
+  return bestSet(cands, isTimed(exId)) ?? null;
 }
 
 /** 이번 로그에서 개인 기록을 갱신한 종목 id 목록 */
@@ -217,9 +236,10 @@ export function prIdsIn(
 ): string[] {
   return newLog.exercises
     .filter((x) => {
-      if (!x.best || setScore(x.best) <= 0) return false;
+      const timed = isTimed(x.id);
+      if (!x.best || setScore(x.best, timed) <= 0) return false;
       const prev = personalBest(past, x.id, stats);
-      return !prev || setScore(x.best) > setScore(prev);
+      return !prev || setScore(x.best, timed) > setScore(prev, timed);
     })
     .map((x) => x.id);
 }
@@ -232,9 +252,10 @@ export function nextStats(
 ): UserStats {
   const pr = { ...(prev?.pr ?? {}) };
   for (const x of log.exercises) {
-    if (!x.best || setScore(x.best) <= 0) continue;
+    const timed = isTimed(x.id);
+    if (!x.best || setScore(x.best, timed) <= 0) continue;
     const cur = personalBest(past, x.id, prev);
-    if (!cur || setScore(x.best) > setScore(cur)) pr[x.id] = { w: x.best.w, r: x.best.r, date: log.date };
+    if (!cur || setScore(x.best, timed) > setScore(cur, timed)) pr[x.id] = { w: x.best.w, r: x.best.r, date: log.date };
   }
   // 누적치는 서버 요약이 없던 계정이면 들고 있는 로그로 초기화한다
   const baseLogs = prev?.totalLogs ?? past.length;
@@ -259,8 +280,22 @@ export const fmtClock = (sec: number): string =>
 export const fmtVolume = (kg: number): string =>
   kg >= 1000 ? `${(kg / 1000).toFixed(1)}t` : `${Math.round(kg)}kg`;
 
-export const fmtSetDetail = (d: SetDetail): string =>
-  d.w > 0 ? `${d.w}×${d.r}` : t('{r}회', { r: d.r });
+/** 세트 하나 '60×8' · '12회' · 버티는 종목은 '45초' · '20×40초' */
+export const fmtSetDetail = (d: SetDetail, timed = false): string => {
+  const r = timed ? t('{s}초', { s: d.r }) : '';
+  return d.w > 0 ? `${d.w}×${r || d.r}` : r || t('{r}회', { r: d.r });
+};
+/** 한 종목의 세트들 — '60×8  60×8' */
+export const fmtSets = (exId: string, detail: readonly SetDetail[]): string => {
+  const timed = isTimed(exId);
+  return detail.map((d) => fmtSetDetail(d, timed)).join('  ');
+};
+/** 최고 기록 한 줄 — '60kg × 8' · '20kg × 40초' · '45초' */
+export const fmtBest = (exId: string, d: SetDetail): string => {
+  const timed = isTimed(exId);
+  const r = timed ? t('{s}초', { s: d.r }) : String(d.r);
+  return d.w > 0 ? `${d.w}kg × ${r}` : fmtSetDetail(d, timed);
+};
 
 /** 'YYYY-MM-DD' → '9월 19일 (토)' */
 export function fmtDateKo(date: string): string {

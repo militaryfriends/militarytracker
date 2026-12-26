@@ -3287,5 +3287,18 @@
  "하던 운동으로 가기": "Go to my workout",
  "영상 준비 중입니다": "Video coming soon",
  "사진 보기": "View photo",
- "사진 다시 펼치기": "Expand photo again"
+ "사진 다시 펼치기": "Expand photo again",
+ "최고 기록": "Best",
+ "글로 안내하는 종목": "Written guides",
+ "같은 이름은 없어서 가까운 종목을 찾았어요": "No exact match, so here are the closest exercises",
+ "집에서 하는 종목에는 없어서 전체에서 찾았어요": "None among home exercises, so showing all matches",
+ "영상 있는 종목": "exercises with video",
+ "유산소는 운동 탭의 루틴에 따로 있어요.": "Cardio has its own routines in the Workout tab.",
+ "한쪽 횟수": "Reps per side",
+ "한쪽 시간(초)": "Time per side (s)",
+ "한쪽 반복 수": "Reps per side",
+ "한쪽 시간": "Time per side",
+ "세트당 시간": "Time per set",
+ "자세 보기": "View form",
+ "자세 다시 펼치기": "Expand form guide again"
 }

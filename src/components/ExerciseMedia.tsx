@@ -4,15 +4,13 @@ import {
 } from 'react-native';
 import { Text } from './Text';
 import { VideoView, type VideoSource } from 'expo-video';
-import { LinearGradient } from 'expo-linear-gradient';
-import { colors, partTint, themed, useThemeMode } from '../theme';
+import { colors, themed, useThemeMode } from '../theme';
 import { exById, PART_LABEL } from '../data/exercises';
 import { mediaIdOf, posterSource } from '../data/media';
-import { useMediaEntry, useMediaStore, useVideoPending } from '../stores/mediaStore';
+import { useMediaEntry, useMediaStore } from '../stores/mediaStore';
 import { useLoopVideo } from '../hooks/useLoopVideo';
 import { startPosterWarm } from '../stores/mediaWarm';
 import { hintVideo, playableVideoSource, saveVideo, startVideoCache } from '../stores/videoCache';
-import { Silhouette } from './body/Silhouette';
 
 // 썸네일을 미리 받아 둔다(한 번만) — src/stores/mediaWarm.ts
 startPosterWarm();
@@ -31,7 +29,7 @@ interface Props {
   dim?: number;
   /** 썸네일이 보이면 영상도 미리 받아 둔다(누를 것 같은 곳만 — 루틴 상세 · 종목 바꾸기 · 관련 종목) */
   prefetch?: boolean;
-  /** 사진만 있는 종목의 "영상 준비 중입니다"를 부르는 쪽이 직접 그린다(운동 화면 — 종목 이름 위) */
+  /** 영상 없는 종목의 "영상 준비 중입니다"를 부르는 쪽이 직접 그린다(운동 화면) */
   ownNote?: boolean;
 }
 
@@ -57,7 +55,7 @@ export default function ExerciseMedia(props: Props) {
   const poster = posterSource(mid, entry);
   const src = props.autoPlay && entry?.video ? playableVideoSource(mid, entry.video) : null;
   // 영상이 나올 자리(상세 · 운동 화면)에서만 적는다 — 목록의 작은 그림은 원래 멈춰 있어 적을 것이 없다
-  const pending = useVideoPending(props.exId) && !!props.autoPlay && !props.ownNote;
+  const pending = !entry?.video && !!props.autoPlay && !props.ownNote;
 
   // key: 종목이 바뀌면 플레이어를 새로 만든다. iOS 의 player.replace() 는
   // 메인 스레드에서 동기로 로드해 화면이 멈출 수 있다.
@@ -68,7 +66,7 @@ export default function ExerciseMedia(props: Props) {
   );
 }
 
-/** 사진만 있는 종목의 한 줄 — 이 문구는 여기 한 곳에만 둔다(storeReview1225.test.ts) */
+/** 영상 없는 종목의 한 줄 — 이 문구는 여기 한 곳에만 둔다(storeReview1225.test.ts) */
 export function VideoPendingNote({ style }: { style?: StyleProp<TextStyle> }) {
   useThemeMode();
   return <Text style={[s.pending, style]} numberOfLines={1} maxFontSizeMultiplier={1.3}>영상 준비 중입니다</Text>;
@@ -121,14 +119,12 @@ function VideoMedia({
 }
 
 function StaticMedia({
-  exId, poster, rounded = 16, style, badge, badgeColor, showLabel, dim = 0.35, prefetch, pending,
+  exId, poster, rounded = 16, style, badge, badgeColor, showLabel, dim = 0.35, prefetch, pending, ownNote,
 }: Props & { poster: ImageSourcePropType | null; pending?: boolean }) {
   useThemeMode();
   useEffect(() => { if (prefetch) hintVideo(mediaIdOf(exId)); }, [prefetch, exId]);
   const ex = exById(exId);
   const imageSrc = poster;
-  const [ph, setPh] = useState(0);
-  const tint = ex ? partTint[ex.part] ?? colors.panel3 : colors.panel3;
 
   return (
     <View style={[s.wrap, { borderRadius: rounded }, style]}>
@@ -139,13 +135,18 @@ function StaticMedia({
           {pending ? <VideoPendingNote style={s.pendingAt} /> : null}
         </>
       ) : (
-        <LinearGradient colors={[tint, colors.mediaPh]} style={s.fill} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
-          {/* 사람 사진 대신 회색 얼굴 없는 몸(10/31 피드백 7-3) — 영상이 올라오면 그 첫 프레임으로 바뀐다 */}
-          <View style={s.phCenter} onLayout={(e) => setPh(Math.round(Math.min(e.nativeEvent.layout.height * 0.62, e.nativeEvent.layout.width * 0.42)))}>
-            {ph > 24 ? <Silhouette sex="male" f={2.5} m={3} width={ph / 1.5} height={ph} /> : null}
-            <Text style={ph > 24 ? s.phSubSmall : s.phTxt}>{ex ? PART_LABEL[ex.part] : '?'}</Text>
+        // 사진도 없는 종목 — 다른 종목의 사진을 빌려 오지 않는다(틀린 자세를 가르치게 된다).
+        // 상세의 큰 칸은 어디에 힘이 들어가는지를 크게, 목록의 작은 칸은 부위만
+        pending ? (
+          <View style={s.wordBig}>
+            <VideoPendingNote style={{ color: colors.muted }} />
+            <Text style={s.wordTarget} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={1.3}>{ex?.g ?? ''}</Text>
           </View>
-        </LinearGradient>
+        ) : (
+          <View style={s.word}>
+            <Text style={s.wordTxt} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} maxFontSizeMultiplier={1.2}>{ex && !ownNote ? PART_LABEL[ex.part] : ''}</Text>
+          </View>
+        )
       )}
       <Overlay ex={ex} badge={badge} badgeColor={badgeColor} showLabel={showLabel} />
     </View>
@@ -181,10 +182,10 @@ function Overlay({
 const s = themed(() => StyleSheet.create({
   wrap: { overflow: 'hidden', backgroundColor: colors.panel2, position: 'relative' },
   fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' },
-  phCenter: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  phTxt: { fontSize: 15, fontWeight: '800', color: colors.onMediaSub, letterSpacing: 1 },
-  phSub: { fontSize: 11, color: colors.onMediaSub, marginTop: 4, letterSpacing: 0.5 },
-  phSubSmall: { fontSize: 10.5, color: colors.onMediaSub, marginTop: 4, fontWeight: '700' },
+  word: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  wordTxt: { fontSize: 12.5, fontWeight: '700', color: colors.mid },
+  wordBig: { flex: 1, justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 18 },
+  wordTarget: { fontSize: 28, lineHeight: 34, fontWeight: '800', color: colors.ink, letterSpacing: -0.6 },
   badge: {
     position: 'absolute', top: 10, right: 10,
     backgroundColor: colors.mediaBadge, borderRadius: 7,

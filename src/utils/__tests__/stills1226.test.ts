@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { mediaIdOf, videoIdsOf, withStills } from '../../data/mediaAlias';
-import { EX, STILLS, exById, exFilter } from '../../data/exercises';
+import { byMedia, mediaIdOf, mediaRank, pickList, videoIdsOf } from '../../data/mediaAlias';
+import { ALL_EX, EX, STILLS, exById, exFilter } from '../../data/exercises';
 import { formByExId } from '../../data/formCheck';
 import { JOINTS } from '../../data/joints';
 import type { UserProfile } from '../../types';
@@ -17,27 +17,37 @@ const person = (p: Partial<UserProfile> = {}): UserProfile => ({
 } as UserProfile);
 const stillIds = new Set(STILLS.map((e) => e.id));
 
-test('사진이 올라온 것만 목록 뒤에 보인다 — 하나도 없으면 지금 목록 그대로', () => {
-  assert.equal(withStills({}), EX);
-  assert.equal(withStills({ bench: { video: '1', poster: '1' }, curl21s: {}, scorpion: undefined }), EX);
-  const l = withStills({ hollowrock: { poster: '1' }, curl21s: { poster: '2' }, lsit: { video: '3', poster: '3' } });
-  assert.deepEqual(l.slice(0, EX.length), EX);
-  assert.deepEqual(l.slice(EX.length).map((e) => e.id), STILLS.filter((e) => ['curl21s', 'hollowrock', 'lsit'].includes(e.id)).map((e) => e.id));
+test('전부 보인다 — 영상 있는 것이 먼저, 그다음 사진만, 끝에 글로 안내하는 것. 같은 묶음 안에서는 원래 순서', () => {
+  const items = { bench: { video: '1', poster: '1' }, squat: {}, hollowrock: { poster: '1' }, curl21s: { poster: '2' }, lsit: { video: '3', poster: '3' }, scorpion: undefined };
+  const l = pickList(items);
+  assert.equal(l.length, ALL_EX.length);
+  assert.deepEqual(new Set(l), new Set(ALL_EX));
+  assert.deepEqual(l.slice(0, 2).map((e) => e.id), ['bench', 'lsit']);
+  assert.deepEqual(new Set(l.slice(2, 4).map((e) => e.id)), new Set(['hollowrock', 'curl21s']));
+  assert.deepEqual(l.slice(4), ALL_EX.filter((e) => mediaRank(items, e.id) === 2));
+  assert.deepEqual(byMedia({}, ALL_EX), [...ALL_EX]);
+  // 영상을 빌려 쓰는 종목은 빌린 쪽 영상으로 센다
+  assert.equal(mediaRank({ pushup: { video: '1' } }, 'kneepushup'), 0);
 });
 
 test('목록을 보여 주는 세 화면이 모두 그 목록을 쓴다', () => {
   assert.match(read('src', 'components', 'FormLibrary.tsx'), /useExerciseList\(\)/);
-  assert.match(read('src', 'components', 'SessionPlayer.tsx'), /exFilter\(\{[^\n]*\}, all\)/);
+  assert.match(read('src', 'components', 'SessionPlayer.tsx'), /const free = all\.filter\(/);
   assert.match(read('app', 'history', 'records.tsx'), /all\.filter\(\(e\) => done\.has\(e\.id\)\)/);
 });
 
 test('앱이 스스로 고를 때는 영상이 있는 종목만 — 자동 루틴 · AI 루틴 · 오늘 운동 조절 · 코치', () => {
   assert.equal(EX.some((e) => stillIds.has(e.id)), false);
   for (const place of ['gym', 'home'] as const) assert.equal(exFilter({ place }).some((e) => stillIds.has(e.id)), false);
-  // 코치 서버의 종목 목록(npm run coach:catalog 로 만든 파일)에도 없다
+  // 코치가 권하는 목록(npm run coach:catalog 로 만든 CATALOG)에도 없다. 기록을 이름으로 읽는 표(EX_META)에는 전부 있다
   const coach = read('functions', 'src', 'coach', 'catalog.ts');
-  assert.ok(coach.includes('"plank":'));
-  for (const id of stillIds) assert.ok(!coach.includes(`"${id}":`), id);
+  const text = JSON.parse(/export const CATALOG = (".*");/.exec(coach)?.[1] ?? '""') as string;
+  const bare = (n: string) => n.replace(/\s*\(.*\)$/, '');
+  const listed = new Set(text.split(/[,:\/\]\n]/).map((x) => bare(x.trim())));
+  assert.ok(listed.has('벤치프레스'));
+  const video = new Set(EX.map((e) => bare(e.n)));
+  assert.deepEqual(ALL_EX.filter((e) => !video.has(bare(e.n)) && listed.has(bare(e.n))).map((e) => e.n), []);
+  for (const e of ALL_EX) assert.ok(coach.includes(`"${e.id}":`), e.id);
   const ai = planFromAI({ days: [{ ids: ['curl21s', 'bbcurl', 'hollowrock', 'plank'] }] }, person());
   assert.deepEqual(ai?.days[0].ids, ['bbcurl', 'plank']);
   for (const env of ['gym', 'home'] as const) {
@@ -107,7 +117,7 @@ test('영상이 자동으로 나오는 자리는 셋 — 새로 생기면 사진
 
 test('앱에 든 목록 — 영상도 사진도 없는 이름은 없고, 모르는 종목도 없다', () => {
   const items = JSON.parse(read('src', 'data', 'mediaManifest.json')).items as Record<string, { video?: string; poster?: string }>;
-  const known = new Set([...EX, ...STILLS].map((e) => e.id));
+  const known = new Set(ALL_EX.map((e) => e.id));
   for (const [id, e] of Object.entries(items)) {
     assert.ok(known.has(id), id);
     assert.ok(e.video || e.poster, id);

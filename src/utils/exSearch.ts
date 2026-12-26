@@ -1,22 +1,285 @@
+/* i18n-skip-file */
 /**
  * 종목 찾기 — 도감(FormLibrary)과 운동 중 종목 교체 · 추가 시트(ExercisePicker)가 같이 쓴다(12/24).
- * 전에는 시트가 별명을 몰라 '사레레' · '데드'가 도감에서는 나오고 운동 중에는 안 나왔고,
- * 외국어 화면에서는 보이는 이름(번역)으로 쳐도 한국어 이름만 뒤져서 아무것도 안 나왔다.
+ * 12/26 다시 씀. 종목이 309개로 늘자 '맞나 아니나'로는 모자랐다: '이두'에 레그컬이 섞였고 '밴드'는 하나도 안 나왔다.
+ *  · 잘 맞는 순서로 세운다. 똑같이 맞으면 받은 목록의 순서(영상 있는 종목 먼저) 그대로
+ *  · 부위 · 기구 · 세부 타겟 · 흔히 부르는 자리로도 찾는다('전완', '가슴 머신', '엉덩이')
+ *  · 맞춤법이 조금 달라도 찾는다(래터럴 · 푸쉬업 · 스러스트 · 스쾃). 한글을 치는 중간('슼')에도 목록이 비지 않는다
+ *  · 영어 이름은 어느 언어 화면에서도 통한다
+ *  · 딱 맞는 것이 없으면 뒤쪽 말이 같은 종목을 보여 준다('케틀벨 아놀드 프레스' → 아놀드 프레스). 우리말 종목 이름은 끝말이 동작이다
  */
-import { aliasTargets } from '../data/exerciseAlias';
+import { ALL_EX, EQUIP_LABEL, PART_LABEL, inPart, type Exercise, type Part } from '../data/exercises';
+import { EX_AKA } from '../data/exerciseAlias';
 import { tr } from '../i18n';
+import { EN } from '../i18n/en';
 
-const norm = (s: string) => s.replace(/[\s\-·]+/g, '').toLowerCase();
+const CHO = [...'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'];
+const JUNG = ['ㅏ', 'ㅐ', 'ㅑ', 'ㅒ', 'ㅓ', 'ㅔ', 'ㅕ', 'ㅖ', 'ㅗ', 'ㅗㅏ', 'ㅗㅐ', 'ㅗㅣ', 'ㅛ', 'ㅜ', 'ㅜㅓ', 'ㅜㅔ', 'ㅜㅣ', 'ㅠ', 'ㅡ', 'ㅡㅣ', 'ㅣ'];
+const JONG = ['', 'ㄱ', 'ㄲ', 'ㄱㅅ', 'ㄴ', 'ㄴㅈ', 'ㄴㅎ', 'ㄷ', 'ㄹ', 'ㄹㄱ', 'ㄹㅁ', 'ㄹㅂ', 'ㄹㅅ', 'ㄹㅌ', 'ㄹㅍ', 'ㄹㅎ', 'ㅁ', 'ㅂ', 'ㅂㅅ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ'];
+/** 귀로는 같은 소리 — 양쪽을 같은 글자로 모은다 */
+const SAME: Record<string, string> = { ㅐ: 'ㅔ', ㅒ: 'ㅔ', ㅖ: 'ㅔ', ㄲ: 'ㄱ', ㄸ: 'ㄷ', ㅃ: 'ㅂ', ㅆ: 'ㅅ', ㅉ: 'ㅈ' };
+const fold = (s: string): string =>
+  s.replace(/[ㅐㅒㅖㄲㄸㅃㅆㅉ]/g, (c) => SAME[c])
+    .replace(/([ㅅㅈㅊ])([ㅑㅕㅛㅠ])/g, (_, a: string, b: string) => a + ({ ㅑ: 'ㅏ', ㅕ: 'ㅓ', ㅛ: 'ㅗ', ㅠ: 'ㅜ' } as Record<string, string>)[b])
+    .replace(/ㅅㅜㅣ/g, 'ㅅㅣ');
 
-/** 찾는 말 → 종목이 맞는지. 빈 말이면 전부 맞다. show = 화면에 보이는 이름(번역) */
-export function exMatcher(q: string, show: (s: string) => string = tr): (e: { n: string; g: string }) => boolean {
-  const kw = norm(q);
-  if (!kw) return () => true;
-  const words = q.split(/\s+/).map(norm).filter(Boolean);
-  const alias = aliasTargets(kw).map(norm);
+/** 사람들이 다르게 적는 낱말 */
+const SPELL: readonly [RegExp, string][] = [
+  [/스쾃|스퀏|스쿼드|스퀘트|스퀴트/g, '스쿼트'], [/트러스트/g, '쓰러스트'], [/벤취/g, '벤치'], [/푸샵|푸시압/g, '푸시업'], [/프레쓰/g, '프레스'],
+  [/dumb+el+s?\b/g, 'dumbbell'], [/\bdbs?\b/g, 'dumbbell'], [/\bbb\b/g, 'barbell'], [/\bkb\b/g, 'kettlebell'], [/\bfly(e|es)\b|\bflies\b/g, 'fly'],
+];
+
+/** 부위를 흔히 부르는 말 → 부위 또는 세부 타겟의 앞말 */
+const PLACE_WORD: Record<string, readonly string[]> = {
+  팔: ['biceps', 'triceps', 'forearms'], 다리: ['legs'], 상체: ['chest', 'back', 'shoulders', 'biceps', 'triceps'], 뱃살: ['abs'], 배: ['abs'], 팔뚝: ['forearms', 'biceps', 'triceps'],
+  엉덩이: ['둔근', '중둔근'], 힙업: ['둔근', '중둔근'], 힙: ['둔근', '중둔근'], 애플힙: ['둔근', '중둔근'],
+  허벅지: ['대퇴사두', '햄스트링', '내전근'], 앞벅지: ['대퇴사두'], 쿼드: ['대퇴사두'], 대퇴: ['대퇴사두'], 앞허벅지: ['대퇴사두'], '허벅지 앞': ['대퇴사두'], 뒷벅지: ['햄스트링'], 뒷허벅지: ['햄스트링'], '허벅지 뒤': ['햄스트링'],
+  햄스: ['햄스트링'], 안벅지: ['내전근'], '허벅지 안쪽': ['내전근'], '안쪽 허벅지': ['내전근'],
+  윗가슴: ['가슴 상부'], 아랫가슴: ['가슴 하부'], 안쪽가슴: ['가슴 내측'], 허리: ['척추기립근'], 날개뼈: ['등 중부', '회전근개'], 목: ['목 '],
+  앞어깨: ['전면'], '전면 어깨': ['전면'], 옆어깨: ['측면'], '측면 어깨': ['측면'], 뒷어깨: ['후면삼각'], '후면 어깨': ['후면삼각'],
+  옆구리: ['복사근'], 아랫배: ['하복부'], 윗배: ['상복부'], 손목: ['forearms'], arms: ['biceps', 'triceps', 'forearms'], butt: ['둔근', '중둔근'], thighs: ['대퇴사두', '햄스트링', '내전근'],
+};
+
+/** 낱글자로 푼 말 — t: 낱글자 줄, at: 글자(영어는 낱말)가 시작하는 자리 */
+interface Say { t: string; at: Set<number> }
+function spell(raw: string, near: boolean): Say {
+  let s = raw.normalize('NFC').toLowerCase();
+  if (near) for (const [a, b] of SPELL) s = s.replace(a, b);
+  // 영어 여럿꼴 — pull ups · dips · crunches. 양쪽 다 떼니 어긋나지 않는다
+  s = s.replace(/(ch|sh|ss|x)es\b/g, '$1').replace(/([a-z]{2,}?)s\b/g, (w, a: string) => (a.endsWith('s') ? w : a));
+  const f = near ? fold : (x: string) => x;
+  let t = '';
+  const at = new Set<number>();
+  let inWord = false; // 영어 · 숫자 낱말 한가운데인가
+  for (const c of s) {
+    const u = c.charCodeAt(0);
+    if (u >= 0xac00 && u <= 0xd7a3) {
+      const k = u - 0xac00;
+      at.add(t.length);
+      t += f(CHO[Math.floor(k / 588)] + JUNG[Math.floor((k % 588) / 28)] + JONG[k % 28]);
+      inWord = false;
+    } else if (/[a-z0-9]/.test(c)) {
+      if (!inWord) at.add(t.length);
+      t += c;
+      inWord = true;
+    } else if (/[ㄱ-ㅎㅏ-ㅣ]/.test(c)) {
+      // 치는 중인 낱자('벤ㅊ')
+      t += f(c);
+      inWord = false;
+    } else if (/[぀-ヿ㐀-鿿]/.test(c) && c !== 'ー' && c !== '・') {
+      at.add(t.length);
+      // 히라가나로 쳐도 가타카나 이름을 찾는다
+      t += u >= 0x3041 && u <= 0x3096 ? String.fromCharCode(u + 0x60) : c;
+      inWord = false;
+    } else if (c !== "'" && c !== '’') {
+      // 띄어쓰기 · 붙임표 · 가운뎃점 · 괄호 — 버린다(영어는 낱말이 나뉜다)
+      inWord = false;
+    }
+  }
+  return { t, at };
+}
+
+/** 적힌 그대로(raw)와 소리로 모은 것(near). 그대로 맞는 쪽이 먼저다 — '밴드'에 사이드 벤드가 먼저 나오지 않게 */
+interface Word { raw: Say; near: Say }
+const word = (s: string): Word => ({ raw: spell(s, false), near: spell(s, true) });
+
+const FAR = 20;
+/** 0 = 안 맞음, 1 = 그대로, 2 = 글자가 덜 찬 채 끝남(치는 중) */
+function find(a: Say, q: Say, head: boolean): 0 | 1 | 2 {
+  let half: 0 | 2 = 0;
+  for (let i = a.t.indexOf(q.t); i >= 0; i = a.t.indexOf(q.t, i + 1)) {
+    if (a.at.has(i)) {
+      const end = i + q.t.length;
+      if (end === a.t.length || a.at.has(end)) return 1;
+      half = 2;
+    }
+    if (head) break; // 맨 앞만 본다
+  }
+  return half;
+}
+const headOf = (a: Say, q: Say) => (a.t.startsWith(q.t) ? find(a, q, true) : 0);
+const tailOf = (a: Say, q: Say) => a.t.endsWith(q.t) && a.at.has(a.t.length - q.t.length);
+
+interface Row { names: Word[]; nicks: Word[]; labels: Word[] }
+type Show = (s: string) => string;
+const uniq = (l: (string | undefined)[]): Word[] => [...new Set(l.filter((x): x is string => !!x))].map(word);
+
+/** 종목마다 이름 · 별명 · 꼬리표를 풀어 둔다 — 언어마다 한 번. 화면을 켤 때가 아니라 처음 찾을 때 만든다 */
+const cache = new WeakMap<Show, Map<string, Map<string, Row>>>();
+function table(show: Show): Map<string, Row> {
+  const lang = show('가슴');
+  let by = cache.get(show);
+  if (!by) cache.set(show, (by = new Map()));
+  let t = by.get(lang);
+  if (!t) {
+    const plain = (n: string) => n.replace(/\s*\([^)]*\)/g, '');
+    t = new Map(ALL_EX.map((e) => [e.id, {
+      names: uniq([e.n, show(e.n), EN[e.n]].flatMap((n) => (n ? [n, plain(n)] : []))),
+      nicks: uniq((EX_AKA[e.id] ?? '').split(',').map((x) => x.trim())),
+      labels: uniq([PART_LABEL[e.part], show(PART_LABEL[e.part]), e.g, show(e.g), EN[e.g], ...e.eq.flatMap((k) => [EQUIP_LABEL[k], show(EQUIP_LABEL[k])])]),
+    }]));
+    by.set(lang, t);
+  }
+  return t;
+}
+
+/** 한 가지 읽기로 잰 점수 — 0 이면 안 맞는다. family: 찾는 말이 여러 종목의 끝말인가(로우 · 컬 · 프레스) */
+function rate(names: Say[], nicks: Say[], labels: Say[], q: Say, words: Say[], family: boolean): number {
+  const best = (l: Say[], f: (n: Say) => 0 | 1 | 2) => l.reduce<number>((a, n) => { const k = f(n); return Math.max(a, k === 1 ? 3 : k ? 1 : 0); }, 0);
+  if (names.some((n) => n.t === q.t)) return 90;
+  if (nicks.some((n) => n.t === q.t)) return 80;
+  // 끝말이 같은 것이 먼저 — '로우'를 치면 로우 케이블 플라이보다 바벨로우
+  if (family && names.some((n) => tailOf(n, q))) return 72;
+  let k = best(names, (n) => headOf(n, q));
+  if (k) return 65 + k;
+  k = best(names, (n) => find(n, q, false));
+  if (k) return 58 + k;
+  if (labels.some((n) => n.t === q.t)) return 57;
+  k = best(labels, (n) => headOf(n, q));
+  if (k && q.t.length > 2) return 52 + k;
+  k = best(nicks, (n) => headOf(n, q));
+  if (k) return 48 + k;
+  // 낱말이 여럿이면 순서는 안 본다. 마지막 낱말만 치는 중일 수 있다
+  const every = (l: Say[]) => words.every((w, i) => l.some((n) => { const f = find(n, w, false); return f === 1 || (f === 2 && i === words.length - 1); }));
+  if (words.length > 1 && [...names, ...nicks].some((n) => every([n]))) return 45;
+  if (q.t.length > 2 && nicks.some((n) => find(n, q, false))) return 40;
+  if (words.length > 1 && every([...names, ...nicks, ...labels])) return 30;
+  if (q.t.length > 2 && labels.some((n) => find(n, q, false))) return 20;
+  return 0;
+}
+
+const PARTS = Object.keys(PART_LABEL) as Part[];
+/** 찾는 말이 통째로 부위(또는 부위를 부르는 말)인가 — 맞으면 종목마다 점수를 주는 함수 */
+function byPlace(kw: Word, show: Show): ((e: Exercise) => number) | null {
+  const isWord = (s: string | undefined) => !!s && word(s).raw.t === kw.raw.t;
+  const part = PARTS.filter((p) => [PART_LABEL[p], show(PART_LABEL[p]), EN[PART_LABEL[p]]].some(isWord));
+  // 그 부위 종목이 먼저, 같이 쓰는 종목(전완 → 해머컬)은 그다음
+  if (part.length) return (e) => (part.includes(e.part) ? 100 : part.some((p) => inPart(e, p)) ? 95 : 0);
+  const key = Object.keys(PLACE_WORD).find(isWord);
+  if (!key) return null;
   return (e) => {
-    const names = [norm(e.n), norm(show(e.n))];
-    if (names.some((n) => n.includes(kw) || words.every((w) => n.includes(w)) || alias.some((a) => n.includes(a)))) return true;
-    return norm(e.g).includes(kw) || norm(show(e.g)).includes(kw);
+    const to = PLACE_WORD[key];
+    if (to.some((x) => e.part === x)) return 85;
+    return to.includes(e.g) ? 86 : to.some((x) => e.g.startsWith(x)) ? 85 : to.some((x) => e.g.includes(x)) ? 57 : 0;
   };
 }
+
+/** 맞는 것만, 잘 맞는 순서로. 빈 말이면 받은 목록 그대로 */
+export function exFind(q: string, list: readonly Exercise[], show: Show = tr): Exercise[] {
+  const kw = word(q);
+  if (!kw.raw.t) return [...list];
+  const words = q.split(/\s+/).map(word).filter((w) => w.raw.t);
+  const rows = table(show);
+  const place = byPlace(kw, show);
+  const tails = (k: 'raw' | 'near') => { let n = 0; for (const r of rows.values()) if (r.names.some((x) => tailOf(x[k], kw[k])) && ++n >= 3) return true; return false; };
+  const family = { raw: tails('raw'), near: tails('near') };
+  const out: [Exercise, number][] = [];
+  for (const e of list) {
+    const r = rows.get(e.id);
+    if (!r) continue;
+    const of = (k: 'raw' | 'near') => rate(r.names.map((n) => n[k]), r.nicks.map((n) => n[k]), r.labels.map((n) => n[k]), kw[k], words.map((w) => w[k]), family[k]);
+    const n = Math.max(place?.(e) ?? 0, of('raw'), of('near') - FAR);
+    if (n > 0) out.push([e, n]);
+  }
+  // 점수가 같으면 받은 순서 — 정렬은 순서를 지킨다
+  return out.sort((a, b) => b[1] - a[1]).map(([e]) => e);
+}
+
+/** 두 말이 몇 글자 다른가 — max 를 넘으면 그만 센다 */
+function apart(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    if (Math.min(...row) > max) return max + 1;
+    prev = row;
+  }
+  return prev[b.length];
+}
+
+/** 뜻이 없는 낱말 */
+const EMPTY = new Set(['with', 'of', 'to', 'a', 'an', 'the', 'on', 'in', 'for', 'and', 'from', 'by', 'at', 'grip', 'style', 'exercise', '운동', '동작', '자세', '하는', '하기', '그립', '으로', '로']);
+
+/**
+ * 딱 맞는 것이 없을 때 가장 가까운 종목 — 세 가지를 차례로 본다. 억지로 늘어놓지 않는다(없으면 빈 배열).
+ *  1. 한두 글자 잘못 친 이름('렛플다운')
+ *  2. 낱말이 여럿이면 동작 낱말(기구가 아닌 끝 낱말)이 같은 종목 가운데, 드문 낱말을 무겁게 쳐서 가장 많이 겹치는 것('케틀벨 아놀드 프레스' → 아놀드 프레스)
+ *  3. 붙여 쓴 말은 앞에서부터 한 글자씩 떼어 남은 말이 종목 이름과 같을 때('케틀벨아놀드프레스')
+ */
+export function exNear(q: string, list: readonly Exercise[], show: Show = tr): Exercise[] {
+  const all = table(show);
+  const rows = list.map((e) => ({ e, r: all.get(e.id) })).filter((x): x is { e: Exercise; r: Row } => !!x.r);
+  const says = (r: Row) => [...r.names, ...r.nicks].map((n) => n.near);
+  const kw = word(q).near;
+
+  const max = Math.min(2, Math.floor(kw.t.length / 6));
+  if (max > 0) {
+    const hit = rows.map(({ e, r }) => ({ e, d: Math.min(...says(r).map((n) => apart(n.t, kw.t, max))) })).filter((x) => x.d <= max).sort((a, b) => a.d - b.d);
+    if (hit.length) return hit.slice(0, 6).map((x) => x.e);
+  }
+
+  // 'Crunch - Legs On Exercise Ball' · 'Squat (To A Bench)' — 뒤에 붙은 풀이는 떼고 본다
+  const main = q.split(/\s-\s|[(,]|\s(?:with|to a|to|on|from|against|using)\s/i)[0].trim();
+  if (main && main !== q.trim()) {
+    const hit = exFind(main, list, show);
+    if (hit.length) return hit.slice(0, 6);
+  }
+  const text = (main || q).split(/[\s\-·/]+/).filter((w) => w && !EMPTY.has(w.toLowerCase()));
+  const words = text.map((w) => word(w).near).filter((w) => w.t);
+  if (words.length > 1) {
+    // 기구와 부위 이름은 동작이 아니다. 앱이 모르는 낱말도 건너뛴다('Good Morning off Pins' → morning)
+    const gear = [...Object.values(EQUIP_LABEL), ...Object.values(PART_LABEL)].flatMap((x) => [x, show(x), EN[x] ?? '']).map((x) => word(x).near.t);
+    const has = (n: Say, w: Say) => find(n, w, false) === 1;
+    const rowsAll = [...all.values()];
+    const known = words.map((w) => rowsAll.filter((r) => says(r).some((n) => has(n, w))).length);
+    const move = words.filter((w, i) => known[i] > 0 && !gear.includes(w.t)).pop();
+    // 한 글자 동작('컬')은 이름의 끝말일 때만 — '등'이 '손등 컬'에 걸리지 않게
+    const same = (n: Say) => !!move && (move.at.size < 2 && !/[a-z]/.test(move.t) ? tailOf(n, move) : has(n, move));
+    // 여러 종목에 나오는 낱말(바벨 · 프레스)은 가볍게, 드문 낱말(아놀드)은 무겁게. 앱이 모르는 낱말은 중간
+    const weight = known.map((c) => (c ? Math.log(rowsAll.length / c) + 0.3 : 2));
+    const sum = weight.reduce((a, b) => a + b, 0);
+    const hit = rows.map(({ e, r }) => {
+      const label = words.map((w) => r.labels.some((n) => has(n.near, w)));
+      let best = 0, left = 0;
+      for (const n of says(r)) {
+        if (!same(n)) continue;
+        const got = words.reduce((a, w, i) => a + (has(n, w) ? weight[i] : label[i] ? weight[i] * 0.7 : 0), 0) / sum;
+        const rest = Math.max(0, n.t.length - words.reduce((a, w) => a + (has(n, w) ? w.t.length : 0), 0));
+        if (got > best || (got === best && rest < left)) { best = got; left = rest; }
+      }
+      return { e, best, left };
+    }).filter((x) => x.best >= 0.25).sort((a, b) => b.best - a.best || a.left - b.left);
+    if (hit.length) return hit.filter((x) => x.best >= hit[0].best * 0.9).slice(0, 6).map((x) => x.e);
+  }
+
+  if (/[a-z]/i.test(q)) return [];
+  const one = [...q.replace(/\s+/g, '')];
+  for (let i = 1; i <= one.length - 3; i++) {
+    const k = word(one.slice(i).join('')).near;
+    const hit = rows.filter(({ r }) => says(r).some((n) => n.t === k.t));
+    if (hit.length) return hit.slice(0, 6).map((x) => x.e);
+  }
+  return [];
+}
+
+/** 찾은 것 + 어디까지 넓혀서 찾았나(at: 0 = 고른 범위 그대로, 1 · 2 = 그다음 범위) · near: 같은 이름이 없어 가까운 것 */
+export interface Found { list: Exercise[]; at: number; near: boolean }
+
+/** 고른 범위부터 찾고, 없으면 다음 범위로 — 있는 종목인데 '없습니다'가 나오지 않게. 끝까지 없으면 가장 가까운 종목 */
+export function exSearch(q: string, scopes: readonly (readonly Exercise[])[], show: Show = tr): Found {
+  for (let at = 0; at < scopes.length; at++) {
+    const list = exFind(q, scopes[at], show);
+    if (list.length || !q.trim()) return { list, at, near: false };
+  }
+  const list = exNear(q, scopes[scopes.length - 1], show);
+  return { list, at: 0, near: list.length > 0 };
+}
+
+/** 유산소를 찾는 말 → 앱의 유산소 루틴. 종목이 아니라 따로 있는 화면이라 길을 알려 준다 */
+const CARDIO_WORD: readonly (readonly [RegExp, string])[] = [
+  [/천국|천계|계단|스텝\s?밀|스테어|stair|階段|楼梯|爬楼/i, 'cardio_stair30'],
+  [/경사\s?걷|인클라인\s?(?:걷|워)|^\s?걷기|^\s?워킹\s?$|incline walk|^\s?walk(?:ing)?\s?$|ウォーキング|走路/i, 'cardio_incline30'],
+  [/러닝|런닝|트레드밀|달리기|조깅|유산소|treadmill|running|jog|cardio|ランニング|有酸素|跑步|有氧/i, 'cardio_treadmill_interval'],
+];
+export const cardioFor = (q: string): string | null => CARDIO_WORD.find(([re]) => re.test(q))?.[1] ?? null;

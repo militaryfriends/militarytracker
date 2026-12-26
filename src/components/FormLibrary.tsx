@@ -1,5 +1,5 @@
 import { memo, useCallback, useMemo, useState } from 'react';
-import { exMatcher } from '../utils/exSearch';
+import { cardioFor, exSearch } from '../utils/exSearch';
 import {
   View, TextInput, StyleSheet, FlatList, Keyboard,
 } from 'react-native';
@@ -11,11 +11,14 @@ import { TopBar, useSafeBack } from './ui';
 import { colors, themed, useThemeMode } from '../theme';
 import { WorkoutSwitch } from './WorkoutSwitch';
 import {
-  Exercise, Part, PART_LABEL, PART_ORDER, EQUIP_LABEL, LEVEL_LABEL,
+  Exercise, Part, PART_ALL, PART_LABEL, EQUIP_LABEL, LEVEL_LABEL, inPart,
 } from '../data/exercises';
 import { formByExId } from '../data/formCheck';
+import { cardioById } from '../data/cardio';
+import { mediaRank } from '../data/mediaAlias';
 import { useExerciseList, useMediaItems, useMediaEntry } from '../stores/mediaStore';
 import ExerciseMedia from './ExerciseMedia';
+import { ExRow, LineRow } from './ExRow';
 import { PressableScale, PRESS_SCALE } from '../ui';
 import { TabFade } from './TabBar';
 import { t, tr } from '../i18n';
@@ -25,8 +28,11 @@ type Filter = Part | '전체' | '영상';
 const FILTERS: { key: Filter; label: string }[] = [
   { key: '전체', label: '전체' },
   { key: '영상', label: '영상 있음' },
-  ...PART_ORDER.map((p) => ({ key: p as Filter, label: PART_LABEL[p] })),
+  ...PART_ALL.map((p) => ({ key: p as Filter, label: PART_LABEL[p] })),
 ];
+
+/** 목록 한 줄 — 그림 있는 종목 두 칸 · 글로 안내하는 종목 한 줄 · 그 머리말 · 유산소로 가는 줄 */
+type Row = { key: string } & ({ cards: Exercise[] } | { ex: Exercise } | { head: true } | { cardio: string });
 
 /**
  * 종목과 자세 목록 — 운동 탭의 한 갈래(/tabs/form)와 가입 없이 둘러보기(/browse/form)가 같이 쓴다.
@@ -42,28 +48,32 @@ export function FormLibrary({ guest = false }: { guest?: boolean }) {
   const media = useMediaItems();
   const all = useExerciseList();
 
-  const list = useMemo(() => {
-    // 공백 무시 · 줄임말 · 영어 별명 · 번역된 이름 — '벤치 프레스', '사레레', 'ohp' 로도 찾는다(src/utils/exSearch.ts)
-    const hit = exMatcher(q);
-    return all.filter((e) => {
-      if (filter === '영상' && !media[e.id]?.video) return false;
-      if (filter !== '전체' && filter !== '영상' && e.part !== filter) return false;
-      return hit(e);
-    });
-  }, [filter, q, media, all]);
+  // 이름 · 줄임말 · 영어 별명 · 오타까지 — 고른 칸에 없으면 전체에서, 그래도 없으면 가까운 종목(src/utils/exSearch.ts)
+  const { rows, note } = useMemo(() => {
+    const here = filter === '전체' ? all : all.filter((e) => (filter === '영상' ? mediaRank(media, e.id) === 0 : inPart(e, filter)));
+    const found = exSearch(q, filter === '전체' ? [all] : [here, all]);
+    const cards = found.list.filter((e) => mediaRank(media, e.id) < 2);
+    const words = found.list.filter((e) => mediaRank(media, e.id) === 2);
+    const a: Row[] = [];
+    for (let i = 0; i < cards.length; i += 2) a.push({ key: cards[i].id, cards: cards.slice(i, i + 2) });
+    const b: Row[] = words.map((ex) => ({ key: ex.id, ex }));
+    if (a.length && b.length) b.unshift({ key: 'head', head: true });
+    // 찾는 중에 가장 잘 맞는 것이 글로 안내하는 종목이면 그쪽이 먼저
+    const wordsFirst = !!q.trim() && !!found.list[0] && mediaRank(media, found.list[0].id) === 2;
+    const out = wordsFirst ? [...b, ...a] : [...a, ...b];
+    // 러닝머신 · 천국의 계단은 종목이 아니라 유산소 루틴에 있다
+    const cardio = q.trim() && !guest && (!found.list.length || found.near) ? cardioFor(q) : null;
+    if (cardio) out.splice(0, out.length, { key: cardio, cardio });
+    const label = filter === '영상' ? '영상 있는 종목' : filter === '전체' ? '' : PART_LABEL[filter];
+    return {
+      rows: out,
+      note: cardio ? '' : found.near ? t('같은 이름은 없어서 가까운 종목을 찾았어요')
+        : found.at > 0 && found.list.length ? t('{part}에는 없어서 전체에서 찾았어요', { part: label }) : '',
+    };
+  }, [filter, q, media, all, guest]);
 
   // 키보드를 닫고 연다 — 아이폰은 뒤로 오면 검색칸이 다시 잡혀 키보드가 결과 절반을 가렸다(12/25 아이폰 시뮬레이터)
   const open = useCallback((id: string) => { Keyboard.dismiss(); router.push(`/exercise/${id}`); }, [router]);
-
-  // 인라인 엘리먼트로 두면 검색어를 칠 때마다 헤더가 리마운트된다
-  const Header = useCallback(
-    () => (
-      <Text style={s.descTxt}>
-        전 종목에 자주 하는 실수와 교정 포인트가 있습니다.
-      </Text>
-    ),
-    [list.length]
-  );
 
   return (
     <SafeAreaView style={s.root} edges={['top']}>
@@ -112,22 +122,26 @@ export function FormLibrary({ guest = false }: { guest?: boolean }) {
       </View>
 
       <FlatList
-        data={list}
-        keyExtractor={(e) => e.id}
-        numColumns={2}
-        columnWrapperStyle={s.row}
+        data={rows}
+        keyExtractor={(r) => r.key}
         contentContainerStyle={[s.listInner, guest && { paddingBottom: 40 }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        initialNumToRender={12}
-        maxToRenderPerBatch={8}
+        initialNumToRender={8}
+        maxToRenderPerBatch={6}
         windowSize={7}
-        // removeClippedSubviews 는 numColumns 와 함께 쓰면 안드로이드에서
-        // 빠르게 스크롤할 때 셀이 빈 칸으로 남는 문제가 있어 쓰지 않는다
-        ListHeaderComponent={Header}
+        // 찾는 중에는 결과가 바로 보이게 소개 한 줄을 뺀다. 넓혀서 찾았으면 그 말만
+        ListHeaderComponent={note ? <Text style={s.descTxt}>{note}</Text>
+          : q.trim() ? null : <Text style={s.descTxt}>전 종목에 자주 하는 실수와 교정 포인트가 있습니다.</Text>}
         ListEmptyComponent={<Text style={s.empty}>검색 결과가 없습니다.</Text>}
-        renderItem={({ item }) => <Card ex={item} onPress={open} />}
+        renderItem={({ item }) => ('cards' in item ? (
+          <View style={s.row}>{item.cards.map((e) => <Card key={e.id} ex={e} onPress={open} />)}</View>
+        ) : 'ex' in item ? <ExRow ex={item.ex} onPress={open} />
+          : 'cardio' in item ? (
+            <LineRow name={cardioById(item.cardio)?.name ?? '유산소'} meta={tr('유산소')}
+              onPress={() => { Keyboard.dismiss(); router.push(`/routine/cardio/${item.cardio}`); }} />
+          ) : <Text style={s.head} accessibilityRole="header">글로 안내하는 종목</Text>)}
       />
       {guest ? null : <TabFade />}
     </SafeAreaView>
@@ -183,13 +197,14 @@ const s = themed(() => StyleSheet.create({
   // 칩은 가로 스크롤 대신 줄바꿈으로 전부 노출한다.
   // 스크롤바를 전역 CSS 로 숨겨 둔 웹에서는 더 넘어가는지 알 방법이 없고,
   // ScrollView 기본값(flexShrink:1) 탓에 아래 리스트에 눌려 잘리기도 했다
+  // 전완 · 전신이 늘어 열한 칸(12/26) — 390 폭에서 두 줄에 들어가게 칸 여백을 15 → 12, 사이를 8 → 6 으로
   pillWrap: {
     flexDirection: 'row', flexWrap: 'wrap', flexShrink: 0,
-    paddingHorizontal: 16, paddingBottom: 12, gap: 8,
+    paddingHorizontal: 16, paddingBottom: 12, gap: 6,
   },
   pill: {
     backgroundColor: colors.panel2, borderRadius: 20,
-    paddingHorizontal: 15, paddingVertical: 8, minHeight: 40, justifyContent: 'center',
+    paddingHorizontal: 12, paddingVertical: 8, minHeight: 40, justifyContent: 'center',
     borderWidth: 1, borderColor: colors.line,
   },
   pillActive: { backgroundColor: colors.ink, borderColor: colors.ink },
@@ -197,7 +212,8 @@ const s = themed(() => StyleSheet.create({
   pillTxtActive: { color: colors.bg },
 
   listInner: { paddingHorizontal: 16, paddingBottom: 132 },
-  row: { gap: 10, marginBottom: 16 },
+  row: { flexDirection: 'row', gap: 10, marginBottom: 16 },
+  head: { fontSize: 13, fontWeight: '700', color: colors.ink, marginTop: 10, marginBottom: 12 },
   descTxt: { fontSize: 12.5, color: colors.muted, lineHeight: 19, marginBottom: 14 },
   empty: { color: colors.muted, fontSize: 14, textAlign: 'center', marginTop: 40 },
 

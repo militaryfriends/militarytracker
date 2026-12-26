@@ -6,15 +6,17 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { Screen, TopBar, Body, SectionLabel, EmptyState, Notice, useSafeBack } from '../../src/components/ui';
 import ExerciseMedia from '../../src/components/ExerciseMedia';
-import { exById, exByPart, EQUIP_LABEL, LEVEL_LABEL, PART_LABEL, PPL_LABEL } from '../../src/data/exercises';
+import { exById, exByPart, inPart, isOneSide, EQUIP_LABEL, LEVEL_LABEL, PART_LABEL, PART_ORDER, PPL_LABEL } from '../../src/data/exercises';
 import { formByExId } from '../../src/data/formCheck';
-import { useMediaEntry } from '../../src/stores/mediaStore';
+import { mediaRank } from '../../src/data/mediaAlias';
+import { ExRow } from '../../src/components/ExRow';
+import { useExerciseList, useMediaItems, useMediaKind } from '../../src/stores/mediaStore';
 import { rirFor, RISK_NOTE, ROM_NOTE } from '../../src/data/coaching';
 import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { prescription, repsText } from '../../src/utils/prescription';
 import { repTarget } from '../../src/utils/progression';
-import { lastRecordOf, personalBest, e1rm, fmtSetDetail } from '../../src/utils/stats';
+import { lastRecordOf, personalBest, e1rm, fmtBest, isTimed } from '../../src/utils/stats';
 import { PressableScale, PRESS_SCALE, TYPE, FONT, splitNum } from '../../src/ui';
 import { useScreenSize } from '../../src/ui/screenSize';
 import { heroWidth } from '../../src/utils/screenFit';
@@ -30,7 +32,10 @@ export default function ExerciseDetailScreen() {
   // 운동 화면 휴식 타이머가 실제로 시작하는 값 — 내가 ±15초로 맞춰 둔 값이 있으면 그 값(12/24)
   const restPrefs = useRestPrefs();
   const stats = useAuthStore((s) => s.user?.stats);
-  const hasVideo = !!useMediaEntry(String(exerciseId))?.video;
+  // 영상도 사진도 없는 종목(words) — 큰 그림 칸 대신 낮은 칸에 어디에 힘이 들어가는지를 크게, 하는 법을 먼저(12/26)
+  const words = useMediaKind(String(exerciseId)) === 'none';
+  const all = useExerciseList();
+  const media = useMediaItems();
   // 넓은 화면(폴드 펼침 · 태블릿)에서는 정사각 영상이 첫 화면을 다 차지해 세트 · 횟수가 안 보였다(12/24)
   // — 넓은 화면에서만 화면 높이의 반까지, 가운데에. 보통 폰(키 작은 폰 포함)은 그대로 폭을 꽉 채운다(screenFit.ts)
   const win = useScreenSize();
@@ -49,7 +54,11 @@ export default function ExerciseDetailScreen() {
   const form = formByExId(e.id);
   const last = lastRecordOf(logs, e.id);
   const pb = personalBest(logs, e.id, stats);
-  const related = exByPart(e.part).filter((x) => x.id !== e.id).slice(0, 6);
+  // 전완 · 전신은 영상 있는 종목이 거의 없다 — 그림 있는 것 셋까지, 나머지는 글 줄로
+  const usual = PART_ORDER.includes(e.part);
+  const same = usual ? exByPart(e.part).filter((x) => x.id !== e.id) : all.filter((x) => x.id !== e.id && inPart(x, e.part));
+  const related = same.filter((x) => usual || mediaRank(media, x.id) < 2).slice(0, usual ? 6 : 3);
+  const relatedRows = usual ? [] : same.filter((x) => mediaRank(media, x.id) === 2).slice(0, 5);
   // 세트 · 반복 · 여유 횟수는 플랜 · 세션과 같은 처방(레벨 반영)
   const rx = prescription(e, (profileLv ?? 2) as 1 | 2 | 3);
   // 설명 글의 남길 횟수도 같은 처방에서 — 위 줄은 '3회 여유'인데 설명은 '2회 정도 남기세요'이던 것(12/24)
@@ -66,20 +75,20 @@ export default function ExerciseDetailScreen() {
           rounded={0}
           dim={0.2}
           badge={undefined}
-          style={heroW < win.width ? [s.hero, { width: heroW, alignSelf: 'center' }] : s.hero}
+          style={words ? s.band : heroW < win.width ? [s.hero, { width: heroW, alignSelf: 'center' }] : s.hero}
         />
 
         <View style={s.pad}>
           {/* 어디에 힘이 들어가는지를 먼저, 분류는 그 아래 글 한 줄로(칩 상자 네댓 개였다, 12/26) */}
-          <Text style={s.target}>{e.g}</Text>
+          {words ? null : <Text style={s.target}>{e.g}</Text>}
           <Text style={s.tagLine}>
-            {[tr(PPL_LABEL[e.ppl]), ...e.eq.map((q) => tr(EQUIP_LABEL[q])), tr(LEVEL_LABEL[e.lv]), e.pl.includes('home') ? t('홈트 가능') : t('헬스장')].join(' · ')}
+            {[...(PPL_LABEL[e.ppl] === PART_LABEL[e.part] ? [] : [tr(PPL_LABEL[e.ppl])]), ...e.eq.map((q) => tr(EQUIP_LABEL[q])), tr(LEVEL_LABEL[e.lv]), e.pl.includes('home') ? t('홈트 가능') : t('헬스장')].join(' · ')}
           </Text>
 
           <View style={s.specRow}>
             {/* 레벨을 고른 적 없는 사람(가입 없이 둘러보기)에게 '내 레벨'이라고 하지 않는다(12/24) */}
             <Spec value={`${rx.sets}`} unit="세트" label={profileLv ? '내 레벨 세트' : '권장 세트'} />
-            <Spec value={repsText(rx.reps)} unit="" label="반복 수" />
+            <Spec value={repsText(rx.reps)} unit="" label={isTimed(e.id) ? (isOneSide(e.id) ? '한쪽 시간' : '세트당 시간') : isOneSide(e.id) ? '한쪽 반복 수' : '반복 수'} />
             <Spec value={`${restFor(restPrefs, e.id, rx.rest)}`} unit="초" label="세트간 휴식" />
           </View>
 
@@ -107,8 +116,8 @@ export default function ExerciseDetailScreen() {
                 <View style={s.recRow}>
                   <Text style={s.recK}>개인 기록</Text>
                   <Text style={s.recV} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-                    {pb.w > 0 ? `${pb.w}kg × ${pb.r}` : fmtSetDetail(pb)}
-                    {pb.w > 0 ? <Text style={s.recSub}>{'  '}{t('·  추정 1RM {e1rm}kg', { e1rm: Math.round(e1rm(pb.w, pb.r)) })}</Text> : null}
+                    {fmtBest(e.id, pb)}
+                    {pb.w > 0 && !isTimed(e.id) ? <Text style={s.recSub}>{'  '}{t('·  추정 1RM {e1rm}kg', { e1rm: Math.round(e1rm(pb.w, pb.r)) })}</Text> : null}
                   </Text>
                 </View>
               ) : null}
@@ -126,21 +135,17 @@ export default function ExerciseDetailScreen() {
 
           {form ? (
             <>
-              <SectionLabel>자주 하는 실수</SectionLabel>
-              {form.w.map((w, i) => (
-                <Point key={i} text={w} mode="w" />
-              ))}
-              <SectionLabel>올바른 수행</SectionLabel>
-              {form.c.map((c, i) => (
-                <Point key={i} text={c} mode="c" />
-              ))}
+              {/* 영상이 없으면 하는 법이 먼저다 */}
+              {words ? <Points title="올바른 수행" list={form.c} mode="c" /> : null}
+              <Points title="자주 하는 실수" list={form.w} mode="w" />
+              {words ? null : <Points title="올바른 수행" list={form.c} mode="c" />}
             </>
           ) : null}
 
           <SectionLabel>수행 원칙</SectionLabel>
           <Text style={s.emptyForm}>{ROM_NOTE}</Text>
 
-          {related.length > 0 && (
+          {related.length + relatedRows.length > 0 && (
             <>
               <SectionLabel>같은 부위 다른 종목</SectionLabel>
               <View style={s.relGrid}>
@@ -158,6 +163,11 @@ export default function ExerciseDetailScreen() {
                   </PressableScale>
                 ))}
               </View>
+              {relatedRows.length ? (
+                <View style={related.length ? s.relRows : null}>
+                  {relatedRows.map((r) => <ExRow key={r.id} ex={r} part={false} onPress={(id) => router.replace(`/exercise/${id}`)} />)}
+                </View>
+              ) : null}
             </>
           )}
 
@@ -186,6 +196,15 @@ function Spec({ value, unit, label }: { value: string; unit: string; label: stri
   );
 }
 
+function Points({ title, list, mode }: { title: string; list: readonly string[]; mode: 'w' | 'c' }) {
+  return (
+    <>
+      <SectionLabel>{title}</SectionLabel>
+      {list.map((x, i) => <Point key={i} text={x} mode={mode} />)}
+    </>
+  );
+}
+
 function Point({ text, mode }: { text: string; mode: 'w' | 'c' }) {
   useThemeMode();
   return (
@@ -200,6 +219,8 @@ function Point({ text, mode }: { text: string; mode: 'w' | 'c' }) {
 
 const s = themed(() => StyleSheet.create({
   hero: { width: '100%', aspectRatio: 1 },
+  // 영상도 사진도 없는 종목 — 정사각형 빈 칸 대신 낮은 칸
+  band: { width: '100%', height: 132 },
   pad: { paddingHorizontal: 16, paddingTop: 16 },
   tagLine: { fontSize: 12, color: colors.muted, marginTop: 4, lineHeight: 18 },
   target: { fontSize: 15, fontWeight: '600', color: colors.ink },
@@ -256,6 +277,7 @@ const s = themed(() => StyleSheet.create({
   emptyForm: { fontSize: 13, color: colors.muted, lineHeight: 21, marginBottom: 10 },
 
   relGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  relRows: { marginTop: 14 },
   relCard: { width: '31%' },
   relThumb: { width: '100%', aspectRatio: 1, marginBottom: 6 },
   relName: { fontSize: 11, color: colors.mid, lineHeight: 15 },

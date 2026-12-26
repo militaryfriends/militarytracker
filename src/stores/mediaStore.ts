@@ -13,7 +13,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import bundled from '../data/mediaManifest.json';
 import type { Exercise } from '../data/exercises';
-import { withStills } from '../data/mediaAlias';
+import { pickList } from '../data/mediaAlias';
 import { MANIFEST_URL, MediaEntry, mediaIdOf, posterSource } from '../data/media';
 
 export interface MediaManifest {
@@ -88,19 +88,20 @@ export const useMediaStore = create<MediaState>()(
 export const useMediaEntry = (id: string): MediaEntry | undefined =>
   useMediaStore((s) => s.manifest.items[mediaIdOf(id)]);
 
-/** 사진은 있는데 영상이 아직 없는 종목 — 영상이 나올 자리에 "영상 준비 중입니다"를 띄운다(12/26 대표). 둘 다 없으면 아니다 */
-export const useVideoPending = (id: string): boolean => {
+/** 이 종목에 보여 줄 것 — 영상이 없으면(photo · none) 영상이 나올 자리에 "영상 준비 중입니다"를 띄운다(12/26 대표) */
+export type MediaKind = 'video' | 'photo' | 'none';
+export const useMediaKind = (id: string): MediaKind => {
   const entry = useMediaEntry(id);
-  return !entry?.video && !!posterSource(mediaIdOf(id), entry);
+  return entry?.video ? 'video' : posterSource(mediaIdOf(id), entry) ? 'photo' : 'none';
 };
 
 export const useMediaItems = (): Record<string, MediaEntry> =>
   useMediaStore((s) => s.manifest.items);
 
-/** 사람이 고르는 목록(종목과 자세 · 종목 바꾸기 · 개인 기록) — 영상이 있는 종목 + 사진이 올라온 종목 */
+/** 사람이 고르는 목록(종목과 자세 · 종목 바꾸기 · 개인 기록) — 앱이 아는 종목 전부, 영상 있는 것이 먼저 */
 export const useExerciseList = (): readonly Exercise[] => {
   const items = useMediaItems();
-  return useMemo(() => withStills(items), [items]);
+  return useMemo(() => pickList(items), [items]);
 };
 
 export const useVideoCount = (): number =>

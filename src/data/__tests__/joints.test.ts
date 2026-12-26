@@ -1,11 +1,11 @@
 /** 관절 부담표(data/joints.ts) — 새 종목을 넣고 표를 잊으면 여기서 걸린다 */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { EX, STILLS } from '../exercises';
+import { ALL_EX, EX } from '../exercises';
 import { FILL_ORDER, JOINTS, hurts, hurtsWhere, isBig, jointName, jointTableIds, loadOn, patternOf } from '../joints';
 
 test('앱의 종목은 모두 표에 있고, 표에만 있는 종목은 없다', () => {
-  const all = [...EX, ...STILLS];
+  const all = ALL_EX;
   const ids = new Set(all.map((e) => e.id));
   const table = new Set(jointTableIds());
   assert.deepEqual(all.filter((e) => !table.has(e.id)).map((e) => e.id), []);
@@ -26,7 +26,7 @@ test('누구나 아는 것 몇 가지 — 무릎은 스쿼트, 허리는 데드�
 });
 
 test('모든 종목에 움직임 묶음이 있고, 부위마다 큰 종목이 하나는 있다(코어 · 팔은 빼고)', () => {
-  for (const e of EX) assert.ok(patternOf(e.id), e.id);
+  for (const e of ALL_EX) assert.ok(patternOf(e.id), e.id);
   for (const p of ['chest', 'back', 'legs', 'shoulders'] as const) assert.ok(EX.some((e) => e.part === p && isBig(e.id)), p);
   assert.equal(new Set(FILL_ORDER).size, FILL_ORDER.length);
 });

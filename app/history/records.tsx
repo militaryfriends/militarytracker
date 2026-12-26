@@ -8,8 +8,8 @@ import { Screen, TopBar, EmptyState, useSafeBack } from '../../src/components/ui
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { useExerciseList } from '../../src/stores/mediaStore';
-import { Part, PART_LABEL, PART_ORDER } from '../../src/data/exercises';
-import { personalBest, e1rm, setScore, fmtDateKo, fmtSetDetail } from '../../src/utils/stats';
+import { Part, PART_ALL, PART_LABEL } from '../../src/data/exercises';
+import { personalBest, e1rm, setScore, fmtBest, fmtDateKo, isTimed } from '../../src/utils/stats';
 import { WorkoutLog, SetDetail, UserStats } from '../../src/types';
 import { PressableScale, PRESS_SCALE } from '../../src/ui';
 import { t } from '../../src/i18n';
@@ -59,17 +59,19 @@ export default function RecordsScreen() {
           name: e.n,
           part: e.part,
           best,
-          est1rm: Math.round(e1rm(best.w, best.r)),
+          // 버티는 종목(초)은 1RM 이 없다
+          est1rm: isTimed(e.id) ? 0 : Math.round(e1rm(best.w, best.r)),
           date: dateOfBest(logs, e.id, best, stats),
         };
       })
       .filter((r): r is RecordRow => r !== null)
       // 무게 종목은 추정 1RM, 맨몸·시간 종목은 반복/초 — 무게 종목이 위로
-      .sort((a, b) => (b.best.w > 0 ? 1 : 0) - (a.best.w > 0 ? 1 : 0) || setScore(b.best) - setScore(a.best));
+      .sort((a, b) => (b.est1rm > 0 ? 1 : 0) - (a.est1rm > 0 ? 1 : 0) || b.est1rm - a.est1rm
+        || (b.best.w > 0 ? 1 : 0) - (a.best.w > 0 ? 1 : 0) || setScore(b.best, isTimed(b.id)) - setScore(a.best, isTimed(a.id)));
   }, [logs, stats, all]);
 
   const filtered = part === '전체' ? rows : rows.filter((r) => r.part === part);
-  const parts = PART_ORDER.filter((p) => rows.some((r) => r.part === p));
+  const parts = PART_ALL.filter((p) => rows.some((r) => r.part === p));
 
   if (!rows.length) {
     return (
@@ -128,8 +130,8 @@ export default function RecordsScreen() {
               </Text>
             </View>
             <View style={s.right}>
-              <Text style={s.best}>{item.best.w > 0 ? `${item.best.w}kg × ${item.best.r}` : fmtSetDetail(item.best)}</Text>
-              <Text style={s.est}>{item.best.w > 0 ? t('추정 1RM {est1rm}kg', { est1rm: item.est1rm }) : '맨몸 · 최고 기록'}</Text>
+              <Text style={s.best}>{fmtBest(item.id, item.best)}</Text>
+              <Text style={s.est}>{item.est1rm > 0 ? t('추정 1RM {est1rm}kg', { est1rm: item.est1rm }) : item.best.w > 0 ? '최고 기록' : '맨몸 · 최고 기록'}</Text>
             </View>
           </PressableScale>
         )}
