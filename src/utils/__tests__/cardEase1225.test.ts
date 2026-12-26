@@ -34,7 +34,7 @@ test('약속한 [취소하기]는 무료 기간 화면 맨 위 상자에 진짜 
   const at = sub.indexOf('manageUrl && inTrial && !isAdmin ? (');
   assert.ok(at > 0);
   const box = sub.slice(at, at + 700);
-  assert.match(box, /<PressableScale style=\{s\.cancelBtn\} onPress=\{\(\) => openManageSubscription\(manageUrl\)\} accessibilityRole="button">/);
+  assert.match(box, /<PressableScale style=\{s\.cancelBtn\} onPress=\{\(\) => \{ void openManage\(manageUrl, sub\); \}\} accessibilityRole="button">/);
   assert.match(box, /<Text style=\{s\.cancelTxt\}>취소하기<\/Text>/);
   assert.ok(at < sub.indexOf('s.wlBox}') && at < sub.indexOf('s.pitch}') && at < sub.indexOf('<PlanTable products'));
   // 해지했으면 더 결제되지 않는다고 바로 말해 준다

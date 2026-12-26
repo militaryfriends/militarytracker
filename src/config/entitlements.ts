@@ -138,19 +138,38 @@ export const DEFAULT_PRODUCTS: readonly SubProduct[] = [...PRODUCTS, ...YEARLY_P
 /**
  * 가격 인상 예고 — 출시가 9,900원으로 시작하고 정한 날부터 정말 12,900원으로 올린다(12/25 대표).
  * 판 적 없는 정가에 줄을 긋지 않는다: 공정위 고시는 최근 20일쯤 실제로 판 가격 중 가장 낮은 값을 '할인 전 가격'으로 보고, 애플도 거짓 가격을 막는다(2.3.1).
- * 날짜가 정해지면 from('2027-02-01' 처럼)을 채워 코드푸시한다. 비어 있으면 화면에 아무 말도 하지 않는다.
+ * 날짜는 2027년 4월 1일(12/26 대표). 이 줄이 코드푸시로 나가면 화면이 그 날짜를 약속하므로, 그 날 정말 올린다. 비우면 화면에 아무 말도 하지 않는다.
  * **지금 상품(mt_pro_monthly · _wait3m · _wait1m)의 값은 올리지 않는다.** 쓴 날짜부터 새로 오는 사람에게 팔 12,900원 상품을 따로 열고,
  * 지금 상품은 스토어에 그대로 둔 채 먼저 시작한 사람에게만 보인다. 먼저 시작한 사람은 구독만 안 끊으면 맥스 · 연간으로 갔다 와도
  * 월 9,900원이다(12/25 대표 '평생 9900원' · 약관 제4조). 스토어의 '기존 구독자 가격 유지'로는 이 약속을 못 지킨다 —
  * 구글은 요금제를 바꾸면 옛 값이 없어진다(https://support.google.com/googleplay/android-developer/answer/12154973).
  * 지금 상품을 스토어에서 내리지도 말 것 — 애플은 쓰던 사람의 갱신까지 멈춘다(https://www.revenuecat.com/docs/subscription-guidance/price-changes).
  */
-export const PRICE_RISE: { from: string; amount: number } = { from: '', amount: 12900 };
+export const PRICE_RISE: { from: string; amount: number } = { from: '2027-04-01', amount: 12900 };
+const comma = (n: number): string => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 /** 예고할 것이 있으면 { 날짜, '12,900' }. 월간 프리미엄 · 원화 · 아직 그 날 전 · 지금 더 쌀 때만 */
 export function priceRiseOf(p: Pick<SubProduct, 'id' | 'amount' | 'currency'>, today: string, rise = PRICE_RISE): { from: string; price: string } | null {
   if (p.id.split(':')[0] !== 'mt_pro_monthly' || p.currency !== 'KRW' || !p.amount || p.amount >= rise.amount) return null;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(rise.from) || today >= rise.from) return null;
-  return { from: rise.from, price: String(rise.amount).replace(/\B(?=(\d{3})+(?!\d))/g, ',') };
+  return { from: rise.from, price: comma(rise.amount) };
+}
+/** 출시가(9,900원)로 시작한 프리미엄 월간 — 대기자용 둘까지 */
+const LAUNCH_PRODUCTS: readonly string[] = ['mt_pro_monthly', 'mt_pro_monthly_wait3m', 'mt_pro_monthly_wait1m'];
+/**
+ * 해지하러 가기 전에 한 번 알릴 것(12/26 대표 "구독 취소 전에 한 번 다 알림") — 출시가로 쓰는 사람이 해지했다가 다시 시작하면 오른 가격이다.
+ * list 는 스토어가 준 목록이어야 한다: 원화가 아니거나 값을 못 받았으면 null(없는 가격을 말하지 않는다).
+ * 올리는 날부터는 12,900원 상품이 정말 팔리고 있을 때만 말한다 — 날짜만 지나고 아직 안 올렸으면 거짓말이 된다.
+ */
+export function keepPriceOf(productId: string | null | undefined, list: readonly SubProduct[], today: string, rise = PRICE_RISE):
+  { now: string; from: string; price: string; raised: boolean } | null {
+  if (!productId || !LAUNCH_PRODUCTS.includes(productId.split(':')[0])) return null;
+  const mine = list.find((p) => p.id === LAUNCH_PRODUCTS[0]);
+  // 기본값 그대로면 스토어가 아직 답하지 않은 것(monthlyTrialOf 와 같은 구분)
+  if (!mine || mine === PRODUCTS[0] || mine.currency !== 'KRW' || !mine.amount || mine.amount >= rise.amount) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(rise.from)) return null;
+  const raised = list.some((p) => p.id !== mine.id && !p.yearly && !p.unavailable && !isMaxProduct(p.id) && p.currency === 'KRW' && p.amount === rise.amount);
+  if (today >= rise.from && !raised) return null;
+  return { now: comma(mine.amount), from: rise.from, price: comma(rise.amount), raised };
 }
 /** 맥스 상품 id — 서버 entitlement.ts MAX_PRODUCT */
 export const MAX_PRODUCT = 'mt_max_monthly';

@@ -15,7 +15,7 @@ import { DEFAULT_PRODUCTS, INVITE_CODE_IN_APP, PRODUCTS, TRIAL_DAYS, priceRiseOf
 import { COFFEE_KRW, yearlyMath } from '../src/utils/pricing';
 import { planPick } from '../src/utils/planPick';
 import {
-  purchase, restore, startTrial, redeemPromo, canPurchase, getOfferings, manageSubscriptionUrl, openManageSubscription,
+  purchase, restore, startTrial, redeemPromo, canPurchase, getOfferings, manageSubscriptionUrl,
   startWaitlistOffer, checkOfferUsed,
   BillingUnavailable, PromoError, EmailUnverified, STORE_BILLING_READY, refreshSub,
 } from '../src/services/billingService';
@@ -35,6 +35,7 @@ import { calcBodyStats } from '../src/utils/body';
 import { PressableScale, PRESS_SCALE } from '../src/ui';
 import { useScreenSize } from '../src/ui/screenSize';
 import { WaitlistPhoneSheet } from '../src/components/WaitlistPhone';
+import { openManage } from '../src/services/manageSub';
 import { fmtDate, fmtNum, t } from '../src/i18n';
 import { localDate } from '../src/services/workoutService';
 
@@ -485,13 +486,13 @@ export default function SubscribeScreen() {
                 전에는 작은 밑줄 글이었다. 글 속 이름([취소하기])과 버튼 이름을 같게 둔다(cardEase1225.test.ts) */}
             {manageUrl && inTrial && !isAdmin ? (
               <>
-                <PressableScale style={s.cancelBtn} onPress={() => openManageSubscription(manageUrl)} accessibilityRole="button">
+                <PressableScale style={s.cancelBtn} onPress={() => { void openManage(manageUrl, sub); }} accessibilityRole="button">
                   <Text style={s.cancelTxt}>취소하기</Text>
                 </PressableScale>
                 {phase === 'checking' ? null : <Text style={s.cancelSub}>누르시면 스토어의 구독 화면이 열려요. 취소하셔도 남은 무료 기간은 그대로 쓰실 수 있어요.</Text>}
               </>
             ) : manageUrl ? (
-              <PressableScale onPress={() => openManageSubscription(manageUrl)} hitSlop={8} accessibilityRole="link">
+              <PressableScale onPress={() => { void openManage(manageUrl, sub); }} hitSlop={8} accessibilityRole="link">
                 <Text style={s.manageTxt}>{sub.status === 'canceled' ? '구독 관리' : '구독 관리 · 해지'}</Text>
               </PressableScale>
             ) : null}
