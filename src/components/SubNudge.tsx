@@ -193,8 +193,8 @@ function Sheet({ sig, big, title, body, price, onGo, onClose }: Shown & { onGo: 
 }
 
 const s = themed(() => StyleSheet.create({
-  root: { ...StyleSheet.absoluteFillObject, justifyContent: 'flex-end' },
-  scrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.6)' },
+  root: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'flex-end' },
+  scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)' },
   sheet: {
     width: '100%', maxWidth: 480, alignSelf: 'center', backgroundColor: colors.panel,
     borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 22, paddingTop: 26,
@@ -212,6 +212,6 @@ const s = themed(() => StyleSheet.create({
   btnTxt: { fontSize: 15.5, fontWeight: '800', textAlign: 'center' },
   go: { marginTop: 20, backgroundColor: colors.red },
   goTxt: { color: colors.onRed },
-  no: { marginTop: 8, backgroundColor: colors.panel2 },
+  no: { marginTop: 8, backgroundColor: colors.line2 },
   noTxt: { color: colors.ink },
 }));

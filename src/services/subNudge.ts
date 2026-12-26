@@ -81,6 +81,7 @@ export async function nudgeStopNow(uid: string, kind: NudgeKind, path: () => str
     busy: anyPopup() || !!useGuideStore.getState().tour || Keyboard.isVisible() || (AppState.currentState ?? 'active') !== 'active',
     unsaved: st.pendingLogs.length > 0 || st.pendingMeals.length > 0,
     troubleMs: sinceTrouble(),
+    endedAt: (sub.status === 'expired' && Date.parse(sub.expiresAt ?? '')) || 0,
     ratedToday: rated,
     saved,
   });

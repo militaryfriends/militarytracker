@@ -23,7 +23,7 @@ const seen = (...list: [string, number][]) => list.reduce<NudgeSaved['views']>((
 const saved = (p: Partial<NudgeSaved> = {}): NudgeSaved => ({ views: [], last: 0, closes: 0, paywall: 0, ...p });
 const gate = (p: Partial<NudgeGate> = {}): NudgeGate => ({
   now: NOW, kind: 'stuck', path: '/tabs/form', known: true, pro: false, checking: false, offer: false, joinedDays: 5,
-  inWorkout: false, busy: false, unsaved: false, troubleMs: null, ratedToday: false, saved: saved(), ...p,
+  inWorkout: false, busy: false, unsaved: false, troubleMs: null, endedAt: 0, ratedToday: false, saved: saved(), ...p,
 });
 
 // ─── 띄우는 순간 넷 ───
@@ -55,7 +55,7 @@ test('동작이 어려울 때 : 7일 안에 세 번째부터, 10분 안에 다�
 });
 
 const meal = (date: string, t: string, p: number, src: MealRecord['src'] = 'manual', userId = 'u1'): MealRecord =>
-  ({ userId, date, t, p, src, kcal: 0, items: [], createdAt: `${date}T10:00:00.000Z` });
+  ({ userId, date, t, p, src, kcal: 400, items: [], createdAt: `${date}T10:00:00.000Z` });
 const TWO_DAYS = [meal('2027-01-08', '점심', 30), meal('2027-01-09', '점심', 30)];
 const ask = (meals: MealRecord[], hour = 19, target = 140) => proteinShort(meals, { uid: 'u1', target, today: '2027-01-10', hour });
 
@@ -75,6 +75,10 @@ test('단백질 : 직접 적은 사흘째, 17시 뒤, 저녁까지 적었는데 
   assert.equal(ask(day, 19, 128), 20);
   assert.equal(ask(day, 19, 127), null);
   assert.equal(ask(day, 19, 90), null);
+  // 값을 못 찾아 0kcal 로 남은 음식이 하나라도 있으면 합계가 틀린다. 모자라다고 말하지 않는다
+  assert.equal(ask([...day, { ...meal('2027-01-10', '간식', 0), kcal: 0 }]), null);
+  const item = { n: '김치찌개', q: 1, u: '인분', kcal: 0, p: 0, k1: 0, p1: 0 };
+  assert.equal(ask([...TWO_DAYS, { ...meal('2027-01-10', '저녁', 48), items: [{ ...item, kcal: 400, p: 48 }, item] }]), null);
 });
 
 test('순간마다 여는 기능은 프리미엄에 있는 것만(맥스 전용은 권하지 않는다)', () => {
@@ -107,6 +111,7 @@ test('안 띄우는 때 : 하나만 걸려도 멈춘다', () => {
     [{ ratedToday: true }, 'rated'],
     [{ saved: saved({ paywall: NOW - DAY }) }, 'paywall'],
     [{ saved: saved({ last: NOW - DAY }) }, 'rest'],
+    [{ endedAt: NOW - DAY }, 'rest'],
   ];
   for (const [p, why] of stops) assert.equal(nudgeStop(gate(p)), why, JSON.stringify(p));
   assert.equal(nudgeStop(gate({ joinedDays: 1 })), null);
@@ -137,9 +142,13 @@ test('7일에 한 번, 세 번 닫으면 30일', () => {
   }
 });
 
-test('구독 화면을 본 지 7일', () => {
+test('구독 화면을 본 지 · 해지해서 끝난 지 7일', () => {
   assert.equal(nudgeStop(gate({ saved: saved({ paywall: NOW - 7 * DAY + 1 }) })), 'paywall');
   assert.equal(nudgeStop(gate({ saved: saved({ paywall: NOW - 7 * DAY }) })), null);
+  assert.equal(nudgeStop(gate({ endedAt: NOW - 7 * DAY + 1 })), 'rest');
+  assert.equal(nudgeStop(gate({ endedAt: NOW - 7 * DAY })), null);
+  // 환불처럼 남은 기간을 두고 끝난 것도 쉰다
+  assert.equal(nudgeStop(gate({ endedAt: NOW + 20 * DAY })), 'rest');
 });
 
 test('저장해 둔 것 : 망가졌거나 비었으면 처음부터, 앞날에 적힌 때는 지금으로', () => {

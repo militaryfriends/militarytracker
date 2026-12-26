@@ -8,7 +8,7 @@
  *  · record   전에도 하던 종목에서 최고 기록을 세운 운동을 마쳤다
  *  · protein  저녁까지 적었는데 오늘 단백질이 모자라다. 저녁을 적기 전에는 누구나 모자라니 묻지 않는다
  *
- * 닫은 사람을 조르지 않는다(전자상거래법의 반복간섭) : 7일에 한 번까지, 세 번 닫으면 30일을 쉰다.
+ * 닫은 사람을 조르지 않는다(전자상거래법의 반복간섭) : 7일에 한 번까지, 세 번 닫으면 30일을 쉰다. 해지해서 끝난 사람도 7일을 쉰다.
  * 모르는 것(구독 상태 · 가입한 때 · 스토어 값)이 하나라도 있으면 띄우지 않는다.
  */
 import { onSale, PRODUCTS, type Feature, type SubProduct } from '../config/entitlements';
@@ -94,6 +94,8 @@ export function proteinShort(
   const eaten = mine.filter((m) => m.date === o.today);
   if (o.hour < PROTEIN_HOUR || !eaten.some((m) => m.t === '저녁')) return null; // i18n-skip
   if (new Set(mine.filter((m) => m.src === 'manual').map((m) => m.date)).size < PROTEIN_DAYS) return null;
+  // 값을 못 찾아 0kcal 로 남은 음식이 있으면 합계를 믿을 수 없다
+  if (eaten.some((m) => !(m.kcal > 0) || m.items?.some((x) => !(x.kcal > 0)))) return null;
   const short = Math.round(o.target - eaten.reduce((a, m) => a + m.p, 0));
   return short >= PROTEIN_SHORT_G ? short : null;
 }
@@ -120,6 +122,8 @@ export interface NudgeGate {
   unsaved: boolean;
   /** 오류 화면을 본 지 몇 ms(services/rating.ts). 본 적 없으면 null */
   troubleMs: number | null;
+  /** 해지해서 구독(무료 포함)이 끝난 때. 없으면 0. 끊은 것도 한 번 거절한 것이다 */
+  endedAt: number;
   /** 오늘 별점 창을 불렀나. 별점은 한 기기에 한 번뿐이라 그쪽이 먼저다 */
   ratedToday: boolean;
   saved: NudgeSaved;
@@ -149,7 +153,7 @@ export function nudgeStop(g: NudgeGate): NudgeStop | null {
   if (g.unsaved || (g.troubleMs !== null && g.troubleMs < TROUBLE_QUIET_MS)) return 'trouble';
   if (g.ratedToday) return 'rated';
   if (resting(g.now, g.saved.paywall, REST_DAYS)) return 'paywall';
-  if (resting(g.now, g.saved.last, g.saved.closes >= LONG_REST_CLOSES ? LONG_REST_DAYS : REST_DAYS)) return 'rest';
+  if (resting(g.now, g.endedAt, REST_DAYS) || resting(g.now, g.saved.last, g.saved.closes >= LONG_REST_CLOSES ? LONG_REST_DAYS : REST_DAYS)) return 'rest';
   return null;
 }
 
