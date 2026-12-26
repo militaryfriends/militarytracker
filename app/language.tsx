@@ -19,7 +19,7 @@ import { Text } from '../src/components/Text';
 import { D } from '../src/components/auth/palette';
 import { BrandMark } from '../src/components/brand/BrandMark';
 import { hideSplash } from '../src/components/brand/splash';
-import { PressableScale, haptic } from '../src/ui';
+import { PressableScale } from '../src/ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { chooseLang, deviceLang, getLang, LANG_NAME, LANGS, useLangStore, type Lang } from '../src/i18n';
 import { useAuthStore } from '../src/stores/authStore';
@@ -87,7 +87,6 @@ export default function LanguageScreen() {
       <PressableScale
         style={s.btn}
         onPress={() => {
-          haptic.tap();
           const same = sel === getLang();
           // 기능 슬라이드 · 로그인에서 열었으면(back) 그 화면으로 돌아간다 — 예전엔 같은 언어를 고르면 기능 슬라이드를 하나 더 쌓았다(12/16)
           const ret = typeof back === 'string' && back.startsWith('/') ? back : null;

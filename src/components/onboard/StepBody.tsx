@@ -173,7 +173,7 @@ export function StepBody({
           ) : null}
           {!waist.trim() ? (
             <>
-              <Text style={s.hint}>지금 줄자가 없으면 비워 두고 넘어가도 돼요 — 키 · 체중으로 먼저 계산해요.</Text>
+              <Text style={s.hint}>지금 줄자가 없으면 비워 두고 넘어가도 돼요. 키 · 체중으로 먼저 계산해요.</Text>
               {remindBtn}
             </>
           ) : null}
@@ -220,7 +220,7 @@ export function StepBody({
         <View style={s.sheet}>
           <Text style={s.sheetTitle}>허리둘레 재는 법</Text>
           <Text style={s.sheetTxt}>배꼽 높이에서, 숨을 편하게 내쉬고, 줄자가 파고들지 않게 잽니다.</Text>
-          <Text style={[o.label, { marginTop: 18 }]}>줄자가 없으면 — 끈이나 충전 케이블로</Text>
+          <Text style={[o.label, { marginTop: 18 }]}>줄자가 없으면 끈이나 충전 케이블로</Text>
           <Text style={s.sheetTxt}>배꼽 높이로 한 바퀴 감아 겹치는 곳을 손가락으로 잡고, 펴서 자로 재요. 자가 없으면 A4 용지 긴 변(29.7cm)으로 몇 번인지 세면 돼요.</Text>
           <Text style={[o.label, { marginTop: 18 }]}>바지 허리 사이즈(인치) × 2.54</Text>
           <View style={s.inchRow}>
@@ -288,7 +288,7 @@ const s = themed(() => StyleSheet.create({
   remindOk: { fontSize: 12.5, color: colors.mid, marginTop: 14, fontWeight: '600' },
   scrim: { flex: 1, backgroundColor: colors.scrim },
   sheet: {
-    backgroundColor: colors.panel, borderTopLeftRadius: 22, borderTopRightRadius: 22,
+    backgroundColor: colors.panel, borderTopLeftRadius: 28, borderTopRightRadius: 28,
     padding: 22, paddingBottom: 34, borderTopWidth: 1, borderColor: colors.line2,
   },
   sheetTitle: { fontSize: 18, fontWeight: '800', color: colors.ink },

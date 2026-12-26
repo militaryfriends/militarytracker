@@ -564,7 +564,7 @@ export function strategyFit(sex: Sex, start: BodyComp, s: Strategy, heightCm?: n
   const under = !!heightCm && bmiOf(start.fmKg + start.ffmKg, heightCm) < 18.5;
   if (s === 'cut_fast' && f <= 2) return { ok: false, reason: '체지방이 이미 낮아 빠른 감량은 근손실 위험이 커요' };
   // 마른 몸(F2 · 근육 M1~M2)이 더 빼면 더 마른 몸이 된다
-  if (s === 'cut' && (f <= 1 || (f === 2 && m <= 2))) return { ok: false, reason: '지금 체지방이 충분히 낮아요 — 근육을 채울 때예요' };
+  if (s === 'cut' && (f <= 1 || (f === 2 && m <= 2))) return { ok: false, reason: '지금 체지방이 충분히 낮아요. 근육을 채울 때예요' };
   if (s === 'leanmass' && f >= 4) return { ok: false, reason: '지금은 감량 먼저가 빠릅니다' };
   // F4 이상은 린매스업 카드도 '감량 먼저'라고 하므로, 여기서 린매스업을 권하면 같은 화면에서 서로 다른 말이 된다(12/22 실기기)
   if (s === 'bulk' && f >= 4 && !under) return { ok: false, reason: '지금은 살이 더 붙기 쉬워요. 감량을 먼저 권해요' };

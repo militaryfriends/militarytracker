@@ -65,9 +65,12 @@ test('팁 연동: 부위는 해시태그에서 — #가슴 도 #가슴운동 도
   assert.deepEqual(parts('#페이스풀 #어깨운동 #후면삼각근 #등운동 #케이블운동'), ['등', '어깨']);
   assert.deepEqual(parts('#팔운동'), ['이두', '삼두']);
   assert.deepEqual(parts('#팔운동 #삼두운동 #장두'), ['삼두']);
+  // 전완 편은 '#팔운동'이 같이 붙어도 가슴 · 삼두 날에는 안 뜬다(12/25 '가는 전완?')
+  assert.deepEqual(parts('#전완운동 #팔운동'), ['이두']);
   assert.deepEqual(parts('#허리스트레칭 #자기전스트레칭'), ['스트레칭']);
   assert.deepEqual(parts('#윗가슴'), ['가슴']);
   assert.deepEqual(parts('#앞허벅지'), ['하체']);
+  assert.deepEqual(parts('#정강이운동'), ['하체']);
   // '#홈트'는 덤벨 편에도 붙는다 — 맨몸이 아니다
   assert.deepEqual(parts('#이두운동 #해머컬 #홈트'), ['이두']);
   // 위아래를 다 적은 편은 한 부위 이야기가 아니다

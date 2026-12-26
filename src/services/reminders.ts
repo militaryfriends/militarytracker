@@ -11,15 +11,17 @@ import { AppState, Linking, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   NUDGE_DEFAULT, isNudgeHour, isNudgeLevel, isWeekHours, nudgeLevelFor, nudgePlan, nudgeTimes, workoutNotice, workoutTimes,
-  type NudgeHour, type NudgeLevel,
+  type Nudge, type NudgeHour, type NudgeLevel,
 } from '../utils/nudge';
+import { comebackLines, newMemo, parseMemo, type QuoteMemo } from '../utils/comebackLines';
 import { keepWords } from '../utils/keepWords';
 import { subNotices } from '../utils/subNotice';
 import type { Subscription } from '../types';
-import { tr } from '../i18n';
+import { getLang, tr } from '../i18n';
 import { checkinNotices } from '../utils/checkinNotice';
 import { showAlert } from '../utils/alert';
 import { hasNativePart } from '../utils/nativeBuild';
+import { REST_ENDS_KEY, restCountdownOn, startRestCountdown, stopRestCountdown } from './restCountdown';
 import PALETTE from '../theme/palette.json';
 
 type N = typeof import('expo-notifications');
@@ -137,6 +139,7 @@ export function setNudgePrefs(next: Partial<NudgePrefs>, remember = true) {
 }
 
 export async function restoreNudgePrefs(): Promise<void> {
+  void loadQuotes();
   try {
     const raw = await AsyncStorage.getItem(KEY);
     if (!raw) return;
@@ -170,6 +173,35 @@ export function useNudgePrefs(): NudgePrefs {
 /** 이 기기에서 알림이 울릴 수 있는지 — 웹은 못 울린다(설정 화면 안내용) */
 export const canNudge = (): boolean => notifications() !== null;
 
+// ─── 한마디(12/26) ──────────────────────────────────────────────────────────
+// 결석 알림 본문은 한마디 모음에서 고른다(utils/comebackLines.ts). 이미 받은 문장은 이 기기에 적어 두고 다 돌기 전에는 다시 보내지 않는다.
+const QUOTES_KEY = 'mt-quotes';
+let quoteMemo: QuoteMemo | null = null;
+let quoteLoad: Promise<void> | null = null;
+/** 마지막으로 예약한 시각 — 미리 보기도 같은 요일의 말을 고르게 */
+let booked: ReturnType<typeof nudgeTimes> = [];
+/** 저장된 기억을 한 번만 읽는다 — 앱을 켤 때와 첫 예약이 겹쳐도 두 번 읽어 서로 덮지 않게 */
+async function loadQuotes(): Promise<QuoteMemo> {
+  quoteLoad ??= AsyncStorage.getItem(QUOTES_KEY).catch(() => null).then((raw) => { quoteMemo = parseMemo(raw); });
+  await quoteLoad;
+  return quoteMemo ?? newMemo();
+}
+
+/** 설정 화면의 '어떤 알림이 오는지' — 한국어는 다음에 나갈 한마디로 보여 준다(고르기만 하고 적지 않는다) */
+export function nudgePreview(level: NudgeLevel, hurt: boolean, home: boolean): Nudge[] {
+  const lv = nudgeLevelFor(level, hurt);
+  const plan = nudgePlan(lv);
+  if (lv === 'off' || getLang() !== 'ko') return plan;
+  const now = Date.now();
+  // 예약된 알림은 그 날짜로, 이미 지났거나 아직 예약이 없으면 오늘 운동한 것으로 친 날짜로
+  const times = plan.map(({ days }) => {
+    const at = new Date(now + days * 86_400_000);
+    at.setHours(prefs.hour, 0, 0, 0);
+    return booked.find((x) => x.days === days) ?? { days, at };
+  });
+  return comebackLines({ plan, level: lv, times, hurt, home, memo: quoteMemo ?? { ...newMemo(), seed: 'mt' }, now }).plan;
+}
+
 // ─── 예약 ───────────────────────────────────────────────────────────────────
 const TAG = 'comeback';
 
@@ -186,12 +218,12 @@ function serial<T>(tag: string, run: () => Promise<T>): Promise<T> {
 
 /**
  * 마지막 운동 기준으로 결석 알림을 다시 예약한다. 세기가 '끔'이면 예약된 것을 지우기만 한다.
- * dayName: 다음에 할 운동 이름(첫 알림에 넣는다).
+ * dayName: 다음에 할 운동 이름(첫 알림에 넣는다). home: 집에서 운동하는 사람(헬스장 이야기를 뺀다).
  */
-export function scheduleComeback(lastWorkoutIso: string | null, askPermission: boolean, dayName?: string, hurt = false): Promise<void> {
-  return serial(TAG, () => scheduleComebackNow(lastWorkoutIso, askPermission, dayName, hurt));
+export function scheduleComeback(lastWorkoutIso: string | null, askPermission: boolean, dayName?: string, hurt = false, home = false): Promise<void> {
+  return serial(TAG, () => scheduleComebackNow(lastWorkoutIso, askPermission, dayName, hurt, home));
 }
-async function scheduleComebackNow(lastWorkoutIso: string | null, askPermission: boolean, dayName?: string, hurt = false): Promise<void> {
+async function scheduleComebackNow(lastWorkoutIso: string | null, askPermission: boolean, dayName?: string, hurt = false, home = false): Promise<void> {
   const n = notifications();
   if (!n || !lastWorkoutIso) return;
   try {
@@ -200,9 +232,19 @@ async function scheduleComebackNow(lastWorkoutIso: string | null, askPermission:
     await Promise.all(all
       .filter((x) => (x.content.data as { tag?: string } | undefined)?.tag === TAG)
       .map((x) => n.cancelScheduledNotificationAsync(x.identifier)));
-    const plan = nudgePlan(nudgeLevelFor(prefs.level, hurt), dayName);
+    let plan = nudgePlan(nudgeLevelFor(prefs.level, hurt), dayName);
     if (!plan.length) return;
-    for (const { days, at } of nudgeTimes(lastWorkoutIso, prefs.hour, Date.now(), prefs.week)) {
+    const now = Date.now();
+    const times = nudgeTimes(lastWorkoutIso, prefs.hour, now, prefs.week);
+    booked = times;
+    // 한마디는 한국어만 — 다른 언어는 nudge.ts 의 글이 사전을 거쳐 그대로 나간다
+    if (getLang() === 'ko') {
+      const said = comebackLines({ plan, level: prefs.level === 'hot' ? 'hot' : 'mild', times, dayName, hurt, home, memo: await loadQuotes(), now });
+      plan = said.plan;
+      quoteMemo = said.memo;
+      await AsyncStorage.setItem(QUOTES_KEY, JSON.stringify(said.memo)).catch(() => {});
+    }
+    for (const { days, at } of times) {
       const p = plan.find((x) => x.days === days);
       if (!p) continue;
       await n.scheduleNotificationAsync({
@@ -459,7 +501,7 @@ export async function scheduleRestAlert(endsAt: number, body: string, oneTap = f
     await n.scheduleNotificationAsync({
       identifier: REST_ID,
       content: {
-        title: keepWords(tr('휴식 끝 — 다음 세트 시작!')),
+        title: keepWords(tr('휴식 끝, 다음 세트 시작!')),
         body: keepWords(body),
         sound: restSound() ? REST_SOUND : 'default',
         data: { tag: REST_TAG },
@@ -596,9 +638,45 @@ async function ensureCategories(n: N): Promise<boolean> {
 /**
  * 앱을 떠나 있는 동안 알림 목록에 떠 있는 '운동 중' 한 줄 — 소리 · 배너 없이.
  * kind 'rest' = 쉬는 중([+30초] [휴식 끝내기]), 'set' = 다음 세트 차례(oneTap 이면 [세트 완료] [+30초])
+ * endsAt — 쉬는 중이면 휴식이 끝나는 시각. 부품이 든 안드로이드 빌드에서는 남은 시간이 알림에서 스스로 줄고,
+ * 끝나는 순간 이 한 줄이 사라진다(services/restCountdown).
+ * 부품이 없는 안드로이드 빌드(1.1.2 · 1.1.3 · 1.1.4)에서는 끝나는 시각에 이 한 줄을 '다음 세트 차례'로 바꿔 끼울 것을 폰에 맡겨 둔다(아래 swapAtRestEnd).
  */
-export async function showWorkoutNotice(o: { title: string; body: string; kind: 'rest' | 'set'; oneTap: boolean }): Promise<void> {
+let liveSeq = 0;
+/**
+ * 휴식이 끝나는 시각에 '휴식 중 · 오전 2:16:18에 끝나요' 한 줄을 '다음 세트 차례'로 바꿔 끼운다(12/26 에뮬레이터).
+ * 화면을 끄면 폰이 앱을 얼려 두어, 그 시각에 한 줄을 고쳐 줄 코드가 돌지 않는다. 끝난 휴식의 시각이 알림 목록에 그대로 남았다.
+ * 같은 이름(LIVE_ID)으로 예약해 두면 폰이 그 시각에 앞의 한 줄을 덮어쓴다. 소리 · 배너 없는 채널이라 조용히 바뀐다.
+ * 안드로이드만: 아이폰은 같은 이름의 예약이 떠 있는 한 줄을 어떻게 다루는지 실기기에서 보지 못했다.
+ */
+async function swapAtRestEnd(n: N, endsAt: number, body: string, cat: string | null): Promise<void> {
+  const left = Math.round((endsAt - Date.now()) / 1000);
+  if (left < 2) return;
+  await n.scheduleNotificationAsync({
+    identifier: LIVE_ID,
+    content: {
+      title: keepWords(tr('운동 중 · 다음 세트 차례')),
+      body: keepWords(body),
+      sound: false,
+      data: { tag: LIVE_TAG },
+      ...(cat ? { categoryIdentifier: cat } : {}),
+      priority: n.AndroidNotificationPriority.DEFAULT, color: NOTICE_COLOR, subtitle: keepWords(tr('운동 중')),
+    },
+    trigger: { type: n.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: left, channelId: CH_LIVE },
+  });
+}
+/** 맡겨 둔 바꿔 끼우기를 거둔다. 한 줄을 새로 띄우거나 지울 때마다 */
+async function dropSwap(n: N): Promise<void> {
+  await n.cancelScheduledNotificationAsync(LIVE_ID).catch(() => {});
+}
+export async function showWorkoutNotice(o: {
+  title: string; body: string; kind: 'rest' | 'set'; oneTap: boolean; endsAt?: number | null;
+}): Promise<void> {
   if (o.kind === 'rest') leftInRest = true;
+  const seq = ++liveSeq;
+  const count = o.kind === 'rest' && !!o.endsAt && restCountdownOn();
+  // 쉬는 중이 아니면 세는 것부터 그만둔다(쉬는 중이면 아래에서 새로 얹고, 그때 앞의 것은 버려진다)
+  if (!count) stopRestCountdown();
   const n = notifications();
   if (!n) return;
   try {
@@ -608,13 +686,17 @@ export async function showWorkoutNotice(o: { title: string; body: string; kind: 
     await ensureChannels(n);
     const cats = await ensureCategories(n);
     const cat = o.kind === 'rest' ? CAT_REST : o.oneTap ? CAT_SET : null;
+    // 앞의 휴식에 맡겨 둔 바꿔 끼우기부터 거둔다(휴식을 늘렸거나 건너뛰었거나 세트를 기록했다)
+    await dropSwap(n);
+    if (seq !== liveSeq) return;
     await n.scheduleNotificationAsync({
       identifier: LIVE_ID,
       content: {
         title: keepWords(o.title),
         body: keepWords(o.body),
         sound: false,
-        data: { tag: LIVE_TAG },
+        // 끝나는 시각은 글자로 넣는다 — 부품이 이 값이 같은 알림에만 카운트다운을 얹는다(앞의 알림을 새 알림으로 착각하지 않게)
+        data: { tag: LIVE_TAG, ...(count ? { [REST_ENDS_KEY]: String(o.endsAt) } : {}) },
         ...(cats && cat ? { categoryIdentifier: cat } : {}),
         // 안드로이드: 앱 이름 옆에 '운동 중', 아이콘 · 버튼 글자는 포인트 색 — 알림 목록에서 다른 알림과 한눈에 갈리게(12/25)
         ...(Platform.OS === 'android'
@@ -623,15 +705,36 @@ export async function showWorkoutNotice(o: { title: string; body: string; kind: 
       },
       trigger: Platform.OS === 'android' ? { channelId: CH_LIVE } : null,
     });
+    // 그 사이 다른 한 줄을 띄웠거나 지웠으면(liveSeq) 얹지 않는다
+    if (count && o.endsAt && seq === liveSeq) startRestCountdown(LIVE_ID, o.endsAt);
+    // 스스로 줄어드는 부품이 없으면 끝나는 시각에 바꿔 끼울 것을 맡긴다(부품이 있으면 그쪽이 끝나는 순간 한 줄을 지운다)
+    if (o.kind === 'rest' && o.endsAt && !count && Platform.OS === 'android' && seq === liveSeq) {
+      await swapAtRestEnd(n, o.endsAt, o.body, cats && o.oneTap ? CAT_SET : null);
+      // 맡기는 사이에 한 줄을 지웠으면(앱으로 돌아왔다) 맡긴 것도 거둔다. 새 한 줄을 띄운 것이면 그쪽이 다시 맡긴다
+      if (seq !== liveSeq) await dropSwap(n);
+    }
   } catch (e) {
     if (__DEV__) console.warn('[reminders:live]', e);
   }
 }
 
 export async function clearWorkoutNotice(): Promise<void> {
+  liveSeq++;
+  stopRestCountdown();
   const n = notifications();
   if (!n) return;
+  await dropSwap(n);
   await n.dismissNotificationAsync(LIVE_ID).catch(() => {});
+}
+
+/**
+ * 운동이 없는데 알림 목록에 남은 운동 알림을 치운다. 탭 화면이 뜰 때 한 번(12/26).
+ * 폰이 앱을 내렸다 다시 띄우면 운동 화면이 사라질 때 하던 뒷정리가 돌지 않아, 끝난 운동의 '휴식 중' 한 줄이 남았다.
+ * 운동이 이어지는 중이면 부르지 않는다(운동 화면이 뜨면서 제 것을 정리한다).
+ */
+export async function clearStaleWorkoutNotices(): Promise<void> {
+  await clearWorkoutNotice();
+  await cancelRestAlert();
 }
 
 /**

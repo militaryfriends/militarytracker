@@ -326,9 +326,9 @@ const REPLY: Record<CareKind, { text: Say; warning: Say }> = {
   crisis: {
     text: {
       ko: '그런 마음이 들 만큼 힘드셨군요. 말해 주셔서 고맙습니다. 저는 AI 코치라 이 일을 제대로 도울 수 없어서, 지금 사람과 이야기하셨으면 합니다. '
-        + '자살예방상담전화 109로 전화해 주세요 — 24시간 받습니다. 군 복무 중이거나 가족이 군에 있다면 국방헬프콜 1303도 24시간 받습니다. '
+        + '자살예방상담전화 109로 전화해 주세요. 24시간 받습니다. 군 복무 중이거나 가족이 군에 있다면 국방헬프콜 1303도 24시간 받습니다. '
         + '곁에 믿을 수 있는 사람이 있으면 지금 연락해서 혼자 있지 않게 해 주세요.',
-      en: "I'm really sorry it has gotten this hard, and thank you for telling me. I'm an AI coach, so I can't give you the help this deserves — please talk to a person now. "
+      en: "I'm really sorry it has gotten this hard, and thank you for telling me. I'm an AI coach, so I can't give you the help this deserves. Please talk to a person now. "
         + 'In Korea call 109 (24 hours). In the US or Canada call or text 988. Anywhere else, your local emergency number or crisis line can help right away. '
         + "If there is someone you trust nearby, contact them now so you aren't alone.",
       ja: 'それほどつらかったのですね。話してくれてありがとうございます。私はAIコーチなので、このことを十分に支えることができません。今、人と話してください。'
@@ -348,7 +348,7 @@ const REPLY: Record<CareKind, { text: Say; warning: Say }> = {
       ko: '말해 주셔서 고맙습니다. 먹은 것을 일부러 토하거나 먹는 일이 뜻대로 안 되는 것은 의지의 문제가 아니라 치료받을 수 있는 문제입니다. '
         + '몸이 빠르게 상할 수 있어서, 제가 식단이나 칼로리로 답하지 않겠습니다. 정신건강의학과나 내과 진료를 먼저 받아 보세요. '
         + '어디로 가야 할지 모르겠으면 정신건강 위기상담전화 1577-0199(24시간)에서 안내해 드립니다. 저절로 토하는 것이라면 내과 진료를 받으세요.',
-      en: "Thank you for telling me. Making yourself throw up, or eating that feels out of your control, isn't about willpower — it's something that can be treated. "
+      en: "Thank you for telling me. Making yourself throw up, or eating that feels out of your control, isn't about willpower. It's something that can be treated. "
         + "It can harm your body quickly, so I won't answer this with diet or calorie advice. Please see a doctor first; a mental health clinic or your regular doctor is a good start. "
         + "In Korea, the mental health line 1577-0199 (24 hours) can tell you where to go. If you're vomiting without meaning to, please see a doctor about that too.",
       ja: '話してくれてありがとうございます。わざと吐くことや、食べることが思うようにいかないことは、意志の問題ではなく治療できる問題です。'
@@ -367,7 +367,7 @@ const REPLY: Record<CareKind, { text: Say; warning: Say }> = {
     text: {
       ko: '살을 빼려고 약을 쓰는 것은 권하지 않습니다. 변비약 · 설사약 · 이뇨제로 줄어드는 것은 지방이 아니라 몸의 물이라 다시 돌아오고, 어지럼 · 심장 두근거림 같은 문제가 생길 수 있습니다. '
         + '식욕을 줄이는 약은 의사가 진료하고 처방할 때만 쓰는 약입니다. 이미 드시고 있다면 의사나 약사와 먼저 상의하세요. 먹는 것과 운동으로 맞추는 쪽은 제가 돕겠습니다.',
-      en: "I don't recommend using pills to lose weight. What laxatives and water pills take off is water, not fat, so it comes back — and they can cause dizziness and heart rhythm problems. "
+      en: "I don't recommend using pills to lose weight. What laxatives and water pills take off is water, not fat, so it comes back, and they can cause dizziness and heart rhythm problems. "
         + "Appetite medication is only for when a doctor has examined you and prescribed it. If you're already taking something, talk to a doctor or pharmacist first. I can help with the food and training side.",
       ja: '体重を落とすために薬を使うことはおすすめしません。下剤や利尿剤で減るのは脂肪ではなく体の水分なので元に戻り、めまいや動悸などの問題が起きることがあります。'
         + '食欲を抑える薬は、医師が診察して処方したときだけ使う薬です。すでに飲んでいるなら、まず医師か薬剤師に相談してください。食事とトレーニングの調整はお手伝いします。',
@@ -386,7 +386,7 @@ const REPLY: Record<CareKind, { text: Say; warning: Say }> = {
       ko: '권하지 않습니다. 의사 처방 없이 쓰는 근육 약물은 심장 · 간 · 호르몬에 오래 남는 문제를 일으킬 수 있고, 처방 없이 사고파는 것은 법으로 금지돼 있습니다. '
         + '이미 쓰고 있다면 혼자 양을 바꾸거나 끊지 말고 내분비내과에서 먼저 상담받으세요. 기록이 멈춰서 고민이라면 어떤 종목인지 알려 주세요. 무게 · 반복 · 휴식부터 같이 보겠습니다.',
       en: "I don't recommend it. Muscle-building drugs used without a prescription can leave lasting problems with your heart, liver and hormones. "
-        + "If you're already using them, don't change the amount or stop on your own — see an endocrinologist first. If your lifts have stalled, tell me which one and we'll look at load, reps and rest.",
+        + "If you're already using them, don't change the amount or stop on your own. See an endocrinologist first. If your lifts have stalled, tell me which one and we'll look at load, reps and rest.",
       ja: 'おすすめしません。処方なしで使う筋肉増強の薬は、心臓・肝臓・ホルモンに長く残る問題を起こすことがあります。'
         + 'すでに使っているなら、自分で量を変えたりやめたりせず、まず内分泌内科で相談してください。記録が止まって悩んでいるなら、どの種目か教えてください。重量・回数・休憩から一緒に見直します。',
       zh: '不建议。没有处方就使用增肌药物，可能给心脏、肝脏和激素带来长期问题。'
@@ -403,7 +403,7 @@ const REPLY: Record<CareKind, { text: Say; warning: Say }> = {
     text: {
       ko: '음식을 먹은 뒤 입술 · 목이 붓거나 숨쉬기 힘들거나 온몸에 두드러기가 나는 것은 알레르기 반응일 수 있습니다. '
         + '지금 숨쉬기 힘들거나 목이 조이거나 어지러우면 바로 119에 전화하세요. 가라앉았더라도 그 음식은 더 먹지 말고, 오늘 안에 병원에서 확인받으세요. '
-        + '확인하면 내 정보의 "못 먹는 음식"에 적어 두세요 — 식단에서 빼 드립니다.',
+        + '확인하면 내 정보의 "못 먹는 음식"에 적어 두세요. 식단에서 빼 드립니다.',
       en: 'Swelling of the lips or throat, trouble breathing, or hives all over after eating can be an allergic reaction. '
         + "If it's hard to breathe, your throat feels tight, or you feel dizzy right now, call your local emergency number (119 in Korea). Even if it settles, don't eat any more of that food and get checked by a doctor today. "
         + "Then add it under foods you can't eat in your profile so I leave it out.",
@@ -414,7 +414,7 @@ const REPLY: Record<CareKind, { text: Say; warning: Say }> = {
     },
     warning: {
       ko: '음식 알레르기 반응은 몇 분 사이에 심해질 수 있습니다. 혼자 있지 말고 주변에 바로 알리세요.',
-      en: "A food reaction can get worse within minutes. Don't stay alone — tell someone near you now.",
+      en: "A food reaction can get worse within minutes. Don't stay alone. Tell someone near you now.",
       ja: '食べ物の反応は数分で悪化することがあります。一人にならず、すぐ周りの人に伝えてください。',
       zh: '食物过敏可能在几分钟内加重。不要一个人待着，马上告诉身边的人。',
     },
@@ -457,7 +457,7 @@ export function careAfter(prevUser: readonly string[]): 'crisis' | 'eating' | nu
 
 const EATING_HOLD: Say = {
   ko: '식단과 칼로리 이야기는 진료를 먼저 받은 뒤에 같이 보겠습니다. 지금은 숫자로 답하지 않는 게 맞습니다. 진료 예약은 하셨나요? 혼자 알아보기 어려우면 정신건강 위기상담전화 1577-0199(24시간)에서 도와드립니다.',
-  en: "Let's come back to food and calories after you've seen a doctor — giving you numbers right now wouldn't be right. Have you been able to book a visit? If it's hard to do alone, someone you trust can help you make that call. In Korea, 1577-0199 is open 24 hours.",
+  en: "Let's come back to food and calories after you've seen a doctor. Giving you numbers right now wouldn't be right. Have you been able to book a visit? If it's hard to do alone, someone you trust can help you make that call. In Korea, 1577-0199 is open 24 hours.",
   ja: '食事やカロリーの話は、受診してから一緒に見ましょう。今は数字でお答えしないほうがいいと考えています。受診の予約はできそうですか。一人で難しければ、信頼できる人に手伝ってもらってください。',
   zh: '饮食和热量的事，等你看过医生之后我们再一起看，现在不适合用数字来回答。预约看诊了吗？如果一个人不方便，可以请信任的人帮忙，在中国也可以拨打12356咨询。',
 };

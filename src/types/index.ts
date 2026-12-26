@@ -38,7 +38,7 @@ export interface Subscription {
   waitlistFrom?: 'code';
   /** 요금제 — 'max' 면 맥스(₩19,900), 없으면 프리미엄(유료일 때). 서버만 쓴다(12/15) */
   plan?: 'max';
-  /** 이 시각까지는 맥스(지인 테스터 · 대기자 무료 기간) */
+  /** 이 시각까지는 맥스(테스터 — 12월 코드 · 관리자 지급) */
   maxUntil?: string;
 }
 
@@ -58,7 +58,7 @@ export interface User {
   email: string | null;
   displayName: string | null;
   photoURL: string | null;
-  authProvider: 'email' | 'google' | 'apple';
+  authProvider: 'email' | 'google' | 'apple' | 'kakao' | 'naver';
   /** 'admin' 인 계정은 보안 규칙에서 전체 권한을 가진다 */
   role: Role;
   onboardingDone: boolean;
@@ -104,6 +104,8 @@ export interface UserProfile {
   /**
    * 가진 기구(2026-11-25) — 헬스장: GYM_KIT 중 있는 것(없으면 일반 헬스장 = 전부), 집: HOME_KIT 중 있는 것(빈 배열 = 맨몸만).
    * 없는 기구가 필요한 종목은 자동 루틴에 넣지 않는다(src/data/equipment.ts). 없으면 예전 가정.
+   * 헬스장에서 케이블 · 머신이 몇 가지만 있으면 'cb' · 'mc' 대신 낱개 이름('cb.lat' · 'mc.legpress' …)이 든다(12/25).
+   * 낱개 이름은 이 기기에만 있고 서버에는 올리지 않는다(serverProfile).
    */
   equip?: string[];
 }
@@ -211,6 +213,8 @@ export interface SessionSummary {
   saved: boolean;
   /** 끝난 시각(로그 createdAt) — 건강 앱에서 운동 중 심박을 찾을 때 */
   endedAt?: string;
+  /** 계획에 남기고 끝낸 세트 수(12/26) : 별점을 부탁할 때를 고르는 데만 쓴다(utils/rateMoment.ts) */
+  left?: number;
 }
 
 // ─── Weight ────────────────────────────────────────────────────────────────

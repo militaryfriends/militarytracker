@@ -23,7 +23,7 @@ import { impl } from './impl';
 import { useAuthStore } from '../../stores/authStore';
 import { isProSub, normalizeSub } from '../../utils/subscription';
 import { hasNativePart } from '../../utils/nativeBuild';
-import { tidyWorkouts } from '../../utils/watchWorkouts';
+import { WATCH_KEEP, tidyWorkouts } from '../../utils/watchWorkouts';
 import type { ExternalWorkout, HealthAvail, HealthDays, HealthHeart, HealthProfile, HealthToday, WorkoutKind } from './types';
 
 export type { ExternalWorkout, HealthAvail, HealthDays, HealthHeart, HealthProfile, HealthToday } from './types';
@@ -223,12 +223,15 @@ export const canReadWorkouts = (): boolean => !!impl.kind && hasNativePart('heal
 /** 워치 운동을 며칠 전까지 읽을지 */
 const WATCH_DAYS = 14;
 
-/** 워치 · 다른 앱의 최근 운동(최신순, 최대 10개) — 화면 표시만(저장 · AI 전송 안 함). 못 읽으면 빈 목록 */
+/**
+ * 워치 · 다른 앱의 최근 운동(최신순, 최대 WATCH_KEEP 개) — 화면 표시만(저장 · AI 전송 안 함). 못 읽으면 빈 목록.
+ * 목록에는 앞의 10개만 보이고, 나머지는 7일 막대 · 합계를 세는 데만 쓴다.
+ */
 export async function healthWorkouts(uid: string | null | undefined): Promise<ExternalWorkout[]> {
   if (!healthOn(uid) || !canReadWorkouts()) return [];
   try {
     const now = new Date();
-    return tidyWorkouts(await impl.workouts(new Date(now.getTime() - WATCH_DAYS * 86_400_000), now));
+    return tidyWorkouts(await impl.workouts(new Date(now.getTime() - WATCH_DAYS * 86_400_000), now), WATCH_KEEP);
   } catch {
     return [];
   }

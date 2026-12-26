@@ -6,7 +6,7 @@ import { Text } from '../../src/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../src/theme';
-import { FONT, PressableScale, PRESS_SCALE } from '../../src/ui';
+import { FONT, PressableScale, PRESS_SCALE, TYPE } from '../../src/ui';
 import { showAlert } from '../../src/utils/alert';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
@@ -259,7 +259,7 @@ export default function DietScreen() {
               <Text style={s.basisMain}>{t('{weightUsed}kg · {height}cm · {age}세 · {goalLabel}', { weightUsed: st.weightUsed, height: profile.height, age: profile.age, goalLabel: goalLabel(profile, bodyProject) })}</Text>
               <Text style={s.basisSub}>
                 {st.weightSrc === 'project'
-                  ? '내 변화 프로젝트의 이번 달 예상 체중 기준 — 단계가 바뀌면 칼로리도 따라 바뀌어요'
+                  ? '내 변화 프로젝트의 이번 달 예상 체중 기준이에요. 단계가 바뀌면 칼로리도 따라 바뀌어요'
                   : st.weightSrc === 'trend'
                   ? t('최근 체중 기록의 추세값 · 기준 {baseline}kg', { baseline: eff?.baseline })
                   : '내 정보에 저장된 기준 체중'}
@@ -324,7 +324,7 @@ const s = themed(() => StyleSheet.create({
   },
   title: { fontSize: 24, fontWeight: '800', color: colors.ink, letterSpacing: -0.5 },
   // 영어는 목표 이름이 길다 — 한 줄로 줄이고 제목과 겹치지 않게
-  meta: { fontSize: 10, color: colors.muted, letterSpacing: 1, flexShrink: 1, marginLeft: 12, textAlign: 'right' },
+  meta: { ...TYPE.meta, color: colors.muted, flexShrink: 1, marginLeft: 12, textAlign: 'right' },
   scroll: { flex: 1 },
   scrollInner: { paddingHorizontal: 16, paddingBottom: 132 },
   empty: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, gap: 16 },
@@ -337,7 +337,7 @@ const s = themed(() => StyleSheet.create({
     backgroundColor: colors.panel2, borderRadius: 14, padding: 14,
     borderWidth: 1, borderColor: colors.line2, marginTop: 8, marginBottom: 10,
   },
-  basisLabel: { fontSize: 10, fontWeight: '800', color: colors.muted, letterSpacing: 1.5 },
+  basisLabel: { ...TYPE.label, color: colors.muted },
   basisMain: { fontSize: 14, fontWeight: '700', color: colors.ink, marginTop: 5 },
   basisSub: { fontSize: 11, color: colors.muted, marginTop: 4 },
   basisChev: { fontSize: 20, color: colors.muted },
@@ -353,10 +353,7 @@ const s = themed(() => StyleSheet.create({
   },
   driftBtnTxt: { fontSize: 12, fontWeight: '700', color: colors.bg },
 
-  sectionLabel: {
-    fontSize: 10, fontWeight: '800', color: colors.muted,
-    letterSpacing: 2, marginBottom: 12, marginTop: 8,
-  },
+  sectionLabel: { ...TYPE.label, color: colors.muted, marginBottom: 12, marginTop: 8 },
   sectionRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 8, flexWrap: 'wrap' },
   sectionSub: { fontSize: 11, color: colors.muted },
 
@@ -371,5 +368,5 @@ const s = themed(() => StyleSheet.create({
   dietNote: { fontSize: 12, color: colors.mid, textAlign: 'center', marginTop: 8, lineHeight: 18 },
   linkSub: { fontSize: 11, color: colors.muted, marginTop: 3 },
 
-  notice: { fontSize: 10.5, color: colors.muted, lineHeight: 16, textAlign: 'center', marginTop: 14 },
+  notice: { fontSize: 11, color: colors.muted, lineHeight: 16, textAlign: 'center', marginTop: 14 },
 }));

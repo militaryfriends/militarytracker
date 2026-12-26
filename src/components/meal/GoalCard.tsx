@@ -101,7 +101,7 @@ export function GoalCard({ st, eaten, eatenP, dayLabel, logged, nut, onDetail, c
 
       {logged && onDetail ? (
         <PressableScale style={s.more} onPress={onDetail} accessibilityRole="button">
-          <Text style={[s.moreTxt, s.detailTxt]}>영양 상세 — 비타민 · 무기질까지</Text>
+          <Text style={[s.moreTxt, s.detailTxt]}>영양 상세, 비타민 · 무기질까지</Text>
           <Ionicons name="chevron-forward" size={14} color={colors.mid} />
         </PressableScale>
       ) : null}
@@ -137,8 +137,8 @@ const s = themed(() => StyleSheet.create({
   eaten: { fontSize: 15, fontWeight: '800', color: colors.ink, marginTop: 3 },
   pRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 12 },
   pLabel: { fontSize: 12, fontWeight: '700', color: colors.mid },
-  pNum: { fontFamily: FONT.num, fontSize: 17, color: colors.ink },
-  pOf: { fontFamily: FONT.num, fontSize: 13, color: colors.muted },
+  pNum: { fontFamily: FONT.num, fontSize: 17, color: colors.ink, fontVariant: ['tabular-nums'] },
+  pOf: { fontFamily: FONT.num, fontSize: 13, color: colors.muted, fontVariant: ['tabular-nums'] },
   bar: { height: 7, borderRadius: 4, backgroundColor: colors.panel3, marginTop: 5, overflow: 'hidden' },
   fill: { height: 7, borderRadius: 4, backgroundColor: colors.ink },
   others: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 3, marginTop: 10 },

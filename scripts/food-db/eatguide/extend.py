@@ -14,6 +14,7 @@ gen_brands.py 는 브랜드 공식 표(맥도날드 · 버거킹 …) 파일이 
     열량을 손본 줄(원자료와 3% 넘게 다름)에는 붙이지 않는다 — 어느 값이 맞는지 모른다.
  4. 셋째 인자 폴더의 <브랜드>.json(공식 홈페이지 표를 옮긴 것, 형식은 README)을 브랜드에 얹는다 — 이름이 같은 줄은 공식 값으로,
     없는 줄은 보태고, 표에 없는 기존 줄은 둔다. 공식 표에 탄수화물 · 지방이 없으면 같은 종류 비율로 어림한다(어림 1).
+    pack/<브랜드>.json 은 편의점 · 닭가슴살처럼 포장해 파는 식품 — 식약처 가공식품 표의 표시값(pack_1225.py 가 만든다). 분류 pack, s = 'm'.
  5. estimate/<브랜드>.json — 공개하지 않는 값의 추정. mode kcal 은 열량만 공개한 브랜드(est_similar.py, 어림 2), mode menu 는 아무것도
     공개하지 않은 브랜드(est_menu.py, 어림 3 · 브랜드 s = 'e'). 공개된 값이 있는 브랜드에는 mode menu 를 쓰지 못한다.
  6. 무기질 · 비타민: 브랜드 줄에는 종류 번호(8번째 칸), 식당 메뉴 · 재료에는 20가지 성분을 붙인다(micro.py). 재료 이름을 바꾸면
@@ -311,6 +312,25 @@ if EXTRA and os.path.isdir(EXTRA):
             guide['brands'].append(cur)
             stat['새 브랜드(공식 홈페이지 표)'] += 1
         merge_official(cur, o)
+
+# ─── 포장 식품(편의점 도시락 · 닭가슴살 …): 식약처 가공식품 표에 실린 포장 표시값(pack/<브랜드>.json · pack_1225.py) ──────
+# 분류는 pack, 값의 근거가 식약처 표라 s = 'm'. 파일이 언제나 전체 목록이라 전에 넣은 줄은 통째로 갈아 넣는다
+PACK_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pack')
+if os.path.isdir(PACK_DIR):
+    for fn in sorted(os.listdir(PACK_DIR)):
+        if not fn.endswith('.json'):
+            continue
+        o = json.load(io.open(os.path.join(PACK_DIR, fn), encoding='utf-8'))
+        cur = next((b for b in guide['brands'] if b['n'] == o['n']), None)
+        if cur is None:
+            cur = {}
+            guide['brands'].append(cur)
+        cur.clear()
+        cur.update({'n': o['n'], 'c': 'pack', 's': 'o', 'r': o['read'], 'i': []})
+        merge_official(cur, o)
+        cur['s'] = 'm'
+        cur.pop('u', None)
+        stat['포장 식품 브랜드'] += 1; stat['포장 식품 메뉴'] += len(cur['i'])
 
 # ─── 영양성분을 공개하지 않는 브랜드: 비슷한 상품의 비율로 추정(estimate/<브랜드>.json · est_similar.py) ───────────
 # 열량이 공식 값인 브랜드(mode kcal)에서, 단백질이 없는 줄에 추정 단백질과 성분을 붙인다 — 성분 묶음 [탄, 지, 당, 포화, 나트륨, 2, 추정 단백질].

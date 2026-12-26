@@ -29,7 +29,7 @@ export function planFromRoutine(routineId: string): Plan | null {
     routineId: r.id,
     days: r.days.map<PlanDay>((d) => ({ id: d.id, name: d.name, focus: d.focus, ids: d.exIds })),
     planSrc: 'PRESET',
-    planReason: `${r.name} — ${r.subtitle}`,
+    planReason: `${r.name} · ${r.subtitle}`,
   };
 }
 
@@ -263,7 +263,7 @@ export function buildLocalPlan(p: UserProfile, seed?: number): Plan {
     planSrc: 'LOCAL',
     planReason:
       p.goal === 'habit'
-        ? tx('습관 형성 목표 — {splitLabel} 구성을 하루 3종목으로 짧게 줄였습니다.', { splitLabel: splitLabel(p.env, p.days, level) })
+        ? tx('습관 형성 목표라서 {splitLabel} 구성을 하루 3종목으로 짧게 줄였습니다.', { splitLabel: splitLabel(p.env, p.days, level) })
         : tx('{v} 주 {days}일 · {splitLabel} 정석 구성입니다.', { v: p.env === 'home' ? '홈트' : '헬스장', days: p.days, splitLabel: splitLabel(p.env, p.days, level) }),
   };
 }

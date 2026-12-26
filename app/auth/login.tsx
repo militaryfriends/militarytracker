@@ -29,13 +29,14 @@ import Animated, {
 } from 'react-native-reanimated';
 import { signInWithEmail, resetPassword } from '../../src/services/authService';
 import { showAlert } from '../../src/utils/alert';
-import { mailSupport } from '../../src/utils/contact';
+import { askSupport, kakaoCsNow } from '../../src/utils/contact';
 import { BrandMark, type BrandPhase } from '../../src/components/brand/BrandMark';
 import { HANDOFF, INTRO, easeInOutQuart, easeOutQuart, seg, type Timeline } from '../../src/components/brand/intro';
 import { SPLASH_DY, SPLASH_FRAME } from '../../src/components/brand/geometry';
 import { hideSplash, splashUp } from '../../src/components/brand/splash';
 import { AuthField } from '../../src/components/auth/AuthField';
 import { SocialButtons, useSocialSupport } from '../../src/components/auth/SocialButtons';
+import { NO_SOCIAL, anySocial } from '../../src/services/socialAuth';
 import { D } from '../../src/components/auth/palette';
 import { FONT, PressableScale, haptic } from '../../src/ui';
 import { BioError, bioLogin, bioName, bioOwner, bioSupport, markLogin, maskEmail, type BioKind } from '../../src/services/biometric';
@@ -104,7 +105,7 @@ export default function LoginScreen() {
   const pwRef = useRef<TextInputInstance>(null);
   // 이 기기에 생체 로그인을 켜 둔 계정이 있으면 버튼을 보인다(1.1.1 빌드부터 — 모듈이 없으면 안 보인다)
   const [bio, setBio] = useState<{ kind: BioKind; email: string } | null>(null);
-  const social = useSocialSupport() ?? { apple: false, google: false };
+  const social = useSocialSupport() ?? NO_SOCIAL;
   useEffect(() => {
     let alive = true;
     Promise.all([bioSupport(), bioOwner()]).then(([sup, owner]) => {
@@ -377,13 +378,13 @@ export default function LoginScreen() {
                 <Text style={styles.resetTxt}>비밀번호를 잊으셨나요?</Text>
               </PressableScale>
               {stuck ? (
-                <PressableScale haptic={false} scaleTo={0.97} onPress={() => mailSupport('밀리터리트래커 로그인 문의')} style={styles.textBtn} accessibilityRole="link">
-                  <Text style={styles.resetTxt}>계속 안 되면 메일로 문의하기</Text>
+                <PressableScale haptic={false} scaleTo={0.97} onPress={() => askSupport('밀리터리트래커 로그인 문의')} style={styles.textBtn} accessibilityRole="link">
+                  <Text style={styles.resetTxt}>{kakaoCsNow() ? t('계속 안 되면 문의하기') : t('계속 안 되면 메일로 문의하기')}</Text>
                 </PressableScale>
               ) : null}
             </Rise>
             {/* 구글 · 애플(1.1.3 빌드부터 · 설정이 있을 때만) */}
-            {social.apple || social.google ? (
+            {anySocial(social) ? (
               <Rise clock={clock} T={T} i={4}>
                 <View style={styles.orRow}><View style={styles.orLine} /><Text style={styles.orTxt}>또는</Text><View style={styles.orLine} /></View>
                 <SocialButtons sup={social} />

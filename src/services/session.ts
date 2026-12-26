@@ -45,6 +45,7 @@ import { isRecentAccount, onboardFirst, onboardedKey } from '../utils/newAccount
 import { forgetMyFoods } from './myFoods';
 import { saveMessUnit } from './mess';
 import type { User } from '../types';
+import { keepPieces } from '../data/equipment';
 import { t } from '../i18n';
 
 /** 기기에 들고 있는 개수 — appStore partialize 와 같다 */
@@ -184,7 +185,8 @@ let verifyCheckedAt = 0;
 function recheckVerified(uid: string) {
   const fu = auth.currentUser;
   const u = useAuthStore.getState().user;
-  if (!fu || fu.uid !== uid || u?.uid !== uid || fu.emailVerified !== false) return;
+  // 이메일이 없는 계정(카카오 · 네이버로 가입, 이메일을 안 받음)은 기다릴 인증 메일이 없다 — 번호로 확인한다
+  if (!fu || fu.uid !== uid || u?.uid !== uid || fu.emailVerified !== false || !fu.email) return;
   if (u.sub?.waitlist === 'eligible' || u.sub?.waitlist === 'claimed') return;
   if (Date.now() - verifyCheckedAt < VERIFY_RECHECK_MS) return;
   verifyCheckedAt = Date.now();
@@ -354,7 +356,9 @@ function applyUser(u: User) {
     app.setCachedUser(u);
   }
   // 온보딩에서 저장한 신체 정보 — 식단·코치·플랜 재생성이 모두 여기에 의존
-  if (u.profile && JSON.stringify(u.profile) !== JSON.stringify(app.profile)) app.setProfile(u.profile);
+  // 서버 프로필에는 기구 낱개 이름이 없다 — 같은 헬스장 설정이면 이 기기에서 고른 낱개를 그대로 둔다(keepPieces)
+  const prof = u.profile ? keepPieces(u.profile, app.profile) : null;
+  if (prof && JSON.stringify(prof) !== JSON.stringify(app.profile)) app.setProfile(prof);
   if (!authState.isInitialized) authState.setInitialized(true);
 }
 
@@ -409,7 +413,7 @@ async function checkWaitlist(u: User, sub: User['sub']) {
           AsyncStorage.setItem(wlOfferKey(u.uid), String(Date.now())).catch(() => {});
           showAlert(
             '대기자 명단에 있으시네요!',
-            t('결제 수단만 등록하시면 맥스 {wlLabel}이 무료예요. 오늘은 0원이고, 쓰다가 불편하시면 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { wlLabel: OFFER_LABEL[w] }),
+            t('결제 수단만 등록하시면 프리미엄 {wlLabel}이 무료예요. 오늘은 0원이고, 쓰다가 불편하시면 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { wlLabel: OFFER_LABEL[w] }),
             [
               { text: '나중에', style: 'cancel' },
               { text: t('{OFFER_LABEL} 무료 받기', { OFFER_LABEL: OFFER_LABEL[w] }), onPress: () => router.push('/subscribe') },

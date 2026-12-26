@@ -38,12 +38,12 @@ export function InviteCard() {
   if (!INVITE_CODE_IN_APP || ((pro || used) && !open)) return null;
   return (
     <>
-      <PressableScale onPress={() => { haptic.tap(); setOpen(true); }} style={s.card} accessibilityRole="button"
+      <PressableScale onPress={() => setOpen(true)} style={s.card} accessibilityRole="button"
         accessibilityLabel={t('초대 코드 넣기')}>
         <View style={s.cardIcon}><Ionicons name="gift-outline" size={20} color={colors.ink} /></View>
         <View style={{ flex: 1 }}>
           <Text style={s.cardTitle}>초대 코드가 있나요?</Text>
-          <Text style={s.cardSub}>{card ? '결제 수단을 등록하면 맥스 3개월 무료 · 언제든 취소' : '받은 코드를 넣으면 맥스 3개월을 무료로 써요'}</Text>
+          <Text style={s.cardSub}>{card ? '결제 수단을 등록하면 프리미엄 3개월 무료 · 언제든 취소' : '받은 코드를 넣으면 맥스 3개월을 무료로 써요'}</Text>
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.muted} />
       </PressableScale>
@@ -101,7 +101,7 @@ export function InviteSheet({ open, onClose }: { open: boolean; onClose: () => v
         {done && offer ? (
           <>
             <Text style={s.title}>{byInviteCode(done) ? '초대 코드가 확인됐어요' : '대기자 명단에 있으시네요!'}</Text>
-            <Text style={s.sub}>{t('결제 수단만 등록하시면 맥스 {wlLabel}이 무료예요. 오늘은 0원이고, 쓰다가 불편하시면 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { wlLabel })}</Text>
+            <Text style={s.sub}>{t('결제 수단만 등록하시면 프리미엄 {wlLabel}이 무료예요. 오늘은 0원이고, 쓰다가 불편하시면 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { wlLabel })}</Text>
             <PressableScale style={s.main} onPress={() => { onClose(); router.push('/subscribe'); }} accessibilityRole="button">
               <Text style={s.mainTxt}>{t('{wlLabel} 무료 받기', { wlLabel })}</Text>
             </PressableScale>
@@ -176,13 +176,12 @@ export function TesterCard() {
       <View style={{ flex: 1 }}>
         <Text style={s.testerTitle}>테스터로 함께해 주셔서 고마워요</Text>
         <Text style={s.testerSub}>불편한 점 · 오류 · 바라는 점, 사소한 것도 마음껏 남겨 주세요.</Text>
-        <PressableScale style={s.testerBtn} onPress={() => { haptic.tap(); router.push('/profile/feedback?from=home' as never); }} accessibilityRole="button">
+        <PressableScale style={s.testerBtn} onPress={() => router.push('/profile/feedback?from=home' as never)} accessibilityRole="button">
           <Ionicons name="chatbox-ellipses-outline" size={16} color={colors.bg} />
           <Text style={s.testerBtnTxt}>의견 보내기</Text>
         </PressableScale>
       </View>
-      <PressableScale hitSlop={15} onPress={() => {
-        haptic.select();
+      <PressableScale hitSlop={15} haptic="select" onPress={() => {
         setHidden(true);
         AsyncStorage.setItem(TESTER_HIDE_KEY, String(Date.now())).catch(() => {});
       }} accessibilityRole="button" accessibilityLabel={t('3일 동안 숨기기')}>
@@ -200,7 +199,7 @@ const s = themed(() => StyleSheet.create({
   cardIcon: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.panel2, alignItems: 'center', justifyContent: 'center' },
   cardTitle: { fontSize: 15.5, fontWeight: '700', color: colors.ink },
   cardSub: { marginTop: 2, fontSize: 13, color: colors.muted },
-  dim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' },
+  dim: { flex: 1, backgroundColor: colors.scrim },
   sheet: { backgroundColor: colors.panel, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 22, paddingTop: 10 },
   grab: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: colors.line2, marginBottom: 16 },
   title: { fontSize: 20, fontWeight: '800', color: colors.ink },

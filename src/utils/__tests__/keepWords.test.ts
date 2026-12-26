@@ -90,3 +90,11 @@ test('좁은 칸의 짧은 글(Text loose)은 끝 단어를 묶지 않는다 —
   assert.equal(tied('40분 안에 · 팔꿈치, 고관절 피해서', false), '40분 안에_· 팔꿈치, 고관절 피해서');
   assert.equal(tied('40 min · Easy on knee', false), '40 min_· Easy on knee');
 });
+
+test('얼마마다와 값은 갈라지지 않는다 — "월 12,900원"(12/25 구독 화면, 좁은 폰)', () => {
+  assert.equal(tieWords('지금은 출시가예요. 4월 1일부터 월 12,900원이에요.'), `지금은 출시가예요. 4월 1일부터 월${NBSP}12,900원이에요.`);
+  assert.ok(tieWords('맥스 연 ₩159,000으로 시작하기').includes(`연${NBSP}₩159,000`));
+  assert.ok(tieWords('14일 무료 뒤 매월 ₩9,900 자동 결제', false).includes(`매월${NBSP}₩9,900`));
+  // 날짜의 '월'은 그대로 — 좁은 칸에서 날짜가 통째로 넘어가지 않게
+  assert.equal(tieWords('12월 25일 금요일', false), '12월 25일 금요일');
+});

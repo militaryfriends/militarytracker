@@ -24,6 +24,8 @@ import { generateDiet, generatePlan, startProject, SubscriptionRequired } from '
 import { saveOnboarding } from '../../src/services/authService';
 import { SaveTimeout } from '../../src/services/workoutService';
 import { buildLocalPlan } from '../../src/utils/planner';
+import { fitCtx, painChanges } from '../../src/utils/todayFit';
+import { jointWords } from '../../src/data/joints';
 import { profileFromAnalysis } from '../../src/components/body/format';
 import { recordProfileWeight } from '../../src/services/profileWeight';
 import type { BodyProject, DietPlan, Plan } from '../../src/types';
@@ -149,14 +151,21 @@ export default function ProjectStartScreen() {
       try {
         const r = await timed(() => generatePlan(profile, { projectId: proj.id }));
         plan = r.plan;
-        planNote = r.fallback ? "자동 구성으로 시작 — 운동 탭 '루틴 바꾸기'에서 다시 시도할 수 있어요" : tx('{length}개 데이 구성 완료', { length: plan.days.length });
+        planNote = r.fallback ? tx("자동 구성으로 시작했어요. 운동 탭 '루틴 바꾸기'에서 다시 시도할 수 있어요") : tx('{length}개 데이 구성 완료', { length: plan.days.length });
       } catch (e) {
         if (e instanceof SubscriptionRequired) throw e;
         plan = d.localPlan ?? buildLocalPlan(profile);
-        planNote = "자동 구성으로 시작 — 운동 탭 '루틴 바꾸기'에서 다시 시도할 수 있어요";
+        planNote = tx("자동 구성으로 시작했어요. 운동 탭 '루틴 바꾸기'에서 다시 시도할 수 있어요");
       }
       haptic.tap();
-      note(2, planNote);
+      // 아픈 곳을 골라 둔 사람에게는 무엇이 달라졌는지 여기서 한 번 말한다(12/25) — 홈 · 운동 탭이 보여 줄 목록과 같은 계산
+      const pain = useAppStore.getState().care.pain;
+      const ch = painChanges(plan.days, fitCtx(profile), pain);
+      const j = jointWords(pain);
+      const painNote = ch.swapped && ch.dropped ? tx('{j}에 부담이 큰 종목 {a}개는 바꾸고 {b}개는 뺐어요', { j, a: ch.swapped, b: ch.dropped })
+        : ch.swapped ? tx('{j}에 부담이 큰 종목 {n}개는 다른 종목으로 바꿨어요', { j, n: ch.swapped })
+        : ch.dropped ? tx('{j}에 부담이 큰 종목 {n}개는 뺐어요', { j, n: ch.dropped }) : '';
+      note(2, painNote ? `${planNote}\n${painNote}` : planNote);
       setStep(3);
 
       // 4) 식단 — 숫자는 서버가 정한다(target)

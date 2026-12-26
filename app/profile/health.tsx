@@ -25,6 +25,7 @@ import { LinkHero } from '../../src/components/health/LinkHero';
 import { Rise } from '../../src/components/health/Rise';
 import { TodayStats } from '../../src/components/health/TodayStats';
 import { WatchSection } from '../../src/components/health/WatchSection';
+import { WATCH_MAX } from '../../src/utils/watchWorkouts';
 
 const HC_STORE = 'market://details?id=com.google.android.apps.healthdata';
 
@@ -38,7 +39,8 @@ export default function HealthScreen() {
   const allowed = useEntitlement().can('health_sync');
   const on = allowed && !!uid && st.on && st.uid === uid;
   const apple = healthKind === 'apple';
-  const name = apple ? 'Apple 건강' : 'Health Connect'; // i18n-skip
+  // 영어 · 일본어 · 중국어 화면에 'Apple 건강'이 한글로 남았다(12/25 미리보기)
+  const name = apple ? t('Apple 건강') : 'Health Connect';
   const [avail, setAvail] = useState<HealthAvail | null>(null);
   // undefined = 아직 읽는 중, null = 읽힌 값 없음
   const [today, setToday] = useState<HealthToday | null | undefined>(undefined);
@@ -54,9 +56,11 @@ export default function HealthScreen() {
     const rows = await healthWorkouts(uid);
     if (seq !== watchSeq.current) return rows.length; // 더 늦게 부른 것이 있으면 그쪽을 따른다
     setWatch(rows);
-    const avg = await Promise.all(rows.map((w) => healthHeart(uid, new Date(w.start), new Date(w.end))));
+    // 심박은 목록에 보이는 것만 읽는다(그 뒤 것은 7일 합계용)
+    const shown = rows.slice(0, WATCH_MAX);
+    const avg = await Promise.all(shown.map((w) => healthHeart(uid, new Date(w.start), new Date(w.end))));
     const next: Record<string, number> = {};
-    avg.forEach((h, i) => { if (h) next[rows[i].id] = h.avg; });
+    avg.forEach((h, i) => { if (h) next[shown[i].id] = h.avg; });
     if (seq === watchSeq.current) setHearts(next);
     return rows.length;
   }, [uid]);
@@ -183,7 +187,7 @@ export default function HealthScreen() {
             <Rise key="what" order={1}>
               <Text style={s.group}>받아오는 것</Text>
               {reads ? <Line first title="워치 운동" sub="러닝 · 걷기 · 자전거 등 최근 14일 기록을 이 화면에 보여 줘요. 저장하지 않아요." /> : null}
-              <Line first={!reads} title="체중" sub="하루에 한 번 — 그날 마지막으로 잰 값을 체중 기록에 넣어요. 처음 연결하면 지난 30일치." />
+              <Line first={!reads} title="체중" sub="하루에 한 번, 그날 마지막으로 잰 값을 체중 기록에 넣어요. 처음 연결하면 지난 30일치." />
               <Line title="오늘 걸음 · 활동 칼로리" sub="이 화면에 보여 주기만 해요. 저장하지 않아요." />
               <Line title="운동 중 심박" sub="워치를 차고 운동하면 완료 화면에 평균 · 최고 심박이 나와요." />
               <Text style={[s.group, s.groupNext]}>보내는 것</Text>

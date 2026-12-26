@@ -84,6 +84,8 @@ export type NativePart =
   | 'googleSignIn'
   /** 애플 로그인 권한(Sign in with Apple)이 든 빌드 — 애플 계정으로 서명을 새로 만든 빌드에만 */
   | 'appleSignIn'
+  /** 안드로이드 알림의 '휴식 중' 한 줄에 스스로 줄어드는 남은 시간(modules/rest-countdown) — 1.1.4 다음 빌드부터. 쓰는 곳: services/restCountdown */
+  | 'restCountdown'
   /** 앱 안 브라우저 창(expo-web-browser) — 카카오 · 네이버 로그인처럼 웹 창으로 다녀오는 일을 나중에 코드 푸시로 붙일 때 쓴다. 지금 쓰는 화면은 없다 */
   | 'webBrowser';
 let parts: Record<string, unknown> | null = null;

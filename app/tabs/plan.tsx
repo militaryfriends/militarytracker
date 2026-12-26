@@ -13,6 +13,7 @@ import { colors, themed, useThemeMode } from '../../src/theme';
 import { showAlert } from '../../src/utils/alert';
 import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
 import { TodayTune, useTodayFit } from '../../src/components/TodaySheet';
+import { focusFits } from '../../src/utils/todayFit';
 import { useAuthStore } from '../../src/stores/authStore';
 import { exById, exByIds, EQUIP_LABEL, PART_LABEL } from '../../src/data/exercises';
 import { addonSource, routineById } from '../../src/data/routines';
@@ -27,7 +28,7 @@ import ExerciseMedia from '../../src/components/ExerciseMedia';
 import { GhostBtn, Notice } from '../../src/components/ui';
 import { WorkoutSwitch } from '../../src/components/WorkoutSwitch';
 import { FADE_RISE, TabFade, useTabSpace } from '../../src/components/TabBar';
-import { FONT, PressableScale, PRESS_SCALE, haptic } from '../../src/ui';
+import { FONT, PressableScale, PRESS_SCALE, haptic, TYPE } from '../../src/ui';
 import { Ionicons } from '@expo/vector-icons';
 import { LibrarySection } from '../../src/components/LibrarySection';
 import { addExercise, carryAddons, detachAddon, detachEmpties, removeExercise, MAX_DAY_EX } from '../../src/utils/planAddons';
@@ -282,7 +283,10 @@ export default function PlanScreen() {
           <View style={{ flex: 1 }}>
             <Text style={s.dayKicker}>{t('{v}일차 / {length}일', { v: dayIdx + 1, length: plan.days.length })}</Text>
             <Text style={s.dayName}>{day.name}</Text>
-            <Text style={s.dayFocus}>{t('{focus} · {length}종목 {daySets}세트 · 약 {dayMin}분', { focus: day.focus, length: rows.length, daySets: editing ? daySets : fit.sets, dayMin: editing ? dayMin : fit.minutes })}</Text>
+            {/* 아픈 곳 때문에 종목이 바뀐 날은 루틴의 소개('벤치 · 인클라인')가 아래 목록과 달라 적지 않는다. 편집 중에는 원래 목록이라 그대로 */}
+            <Text style={s.dayFocus}>{editing || focusFits(fit)
+              ? t('{focus} · {length}종목 {daySets}세트 · 약 {dayMin}분', { focus: day.focus, length: rows.length, daySets: editing ? daySets : fit.sets, dayMin: editing ? dayMin : fit.minutes })
+              : t('{length}종목 {daySets}세트 · 약 {dayMin}분', { length: rows.length, daySets: fit.sets, dayMin: fit.minutes })}</Text>
             {editing ? null : (
               <View style={s.tune}>
                 <TodayTune ids={day.ids} days={plan.days} dayIdx={dayIdx} onOtherDay={(i) => { picked.current = true; setActiveDay(i); }} />
@@ -444,7 +448,7 @@ const s = themed(() => StyleSheet.create({
     paddingHorizontal: 20, paddingTop: 14, paddingBottom: 8,
   },
   title: { fontSize: 24, fontWeight: '800', color: colors.ink, letterSpacing: -0.5 },
-  meta: { fontSize: 10, color: colors.muted, letterSpacing: 1 },
+  meta: { ...TYPE.meta, color: colors.muted },
   empty: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
   emptyBox: { alignItems: 'center', gap: 16, padding: 20 },
   emptyTxt: { color: colors.muted, fontSize: 14, textAlign: 'center', lineHeight: 22 },

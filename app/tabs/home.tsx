@@ -19,6 +19,7 @@ import { colors, themed, useThemeMode } from '../../src/theme';
 import { useAppStore } from '../../src/stores/appStore';
 import { undockSession } from '../../src/stores/sessionDock';
 import { TodayTune, useTodayFit } from '../../src/components/TodaySheet';
+import { focusFits } from '../../src/utils/todayFit';
 import { useAuthStore } from '../../src/stores/authStore';
 import { TodayTip, useTipInView } from '../../src/components/TodayTip';
 import { doneIds } from '../../src/utils/guidePick';
@@ -153,7 +154,8 @@ export default function HomeScreen() {
   const firstId = fit.items[0]?.id ?? day.ids[0];
   // 이름이 이미 부위를 말하면('하체' · '가슴 · 어깨') 부위 줄을 또 적지 않는다
   const parts = (x: string) => x.split(/\s*·\s*/);
-  const focus = parts(day.name).some((p) => parts(day.focus).includes(p)) ? '' : day.focus;
+  // 아픈 곳 때문에 종목이 바뀐 날은 루틴의 소개 줄('벤치 · 인클라인')이 목록과 달라 적지 않는다
+  const focus = !focusFits(fit) || parts(day.name).some((p) => parts(day.focus).includes(p)) ? '' : day.focus;
   const doneName = logs.find((l) => l.date === todayStr && l.totalSets > 0)?.dayName;
   const lastW = weights.reduce<(typeof weights)[number] | null>((a, w) => (!a || w.date > a.date ? w : a), null);
   // 내 몸 카드와 같은 판정(12/21 검수 S3-1)
@@ -172,7 +174,7 @@ export default function HomeScreen() {
   // 시간 · 컨디션에 맞춰 준 세트까지 — 운동 화면과 같은 수로 말한다
   const firstRx = baseRx && { ...baseRx, sets: fit.items[0]?.sets ?? baseRx.sets, rir: baseRx.rir + (fit.today.light ? 1 : 0) };
   const startNote = firstEx && firstRx
-    ? t('첫 종목 {n}{eun} {rxText} — 세트마다 {rir}회쯤 여유가 남는 무게로 시작하세요.', { n: firstEx.n, eun: eunNeunOf(firstEx.n), rxText: rxText(firstRx), rir: firstRx.rir })
+    ? t('첫 종목 {n}{eun} {rxText}. 세트마다 {rir}회쯤 여유가 남는 무게로 시작하세요.', { n: firstEx.n, eun: eunNeunOf(firstEx.n), rxText: rxText(firstRx), rir: firstRx.rir })
     : undefined;
   const dateLine = fmtDate(new Date(), { month: 'long', day: 'numeric' });
   // 감량 방식이면 유산소 한 줄(2026-12-05) — 체크 칸 수(2)는 그대로, 보러 가는 줄
@@ -186,7 +188,7 @@ export default function HomeScreen() {
         <View style={s.titleBox}>
           <Text style={s.date}>{dateLine}</Text>
           <Text style={s.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} accessibilityRole="header">
-            {workoutDone ? t('{weekday}, 오늘 운동 끝', { weekday }) : `${weekday}, ${tr(day.name)}`}
+            {workoutDone ? t('{weekday}, 오늘 운동 끝', { weekday }) : t('{weekday}, {name}', { weekday, name: tr(day.name) })}
           </Text>
         </View>
         {/* 의견 · 오류 보내기 — 누구나 홈에서 바로(12/23, 예전엔 '내 몸' 탭 위에 있었다) */}
@@ -376,7 +378,8 @@ const s = themed(() => StyleSheet.create({
   sheetNum: { fontFamily: FONT.num, fontSize: 18, color: colors.ink },
   mainBox: {
     paddingHorizontal: 12, paddingTop: 12, paddingBottom: 10, marginBottom: 4,
-    borderRadius: 20, backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line,
+    // 시트 테두리 안에 테두리가 한 번 더 있었다 — 안쪽 칸은 바탕 밝기로만 구분한다(12/26)
+    borderRadius: 20, backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.tileLine,
   },
   mainRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52 },
   thumbTick: { position: 'absolute', right: -6, bottom: -6, width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.panel2 },

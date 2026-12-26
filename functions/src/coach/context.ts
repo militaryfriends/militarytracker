@@ -214,6 +214,21 @@ export function markSaid(uid: string, key: SignalKey): Promise<unknown> {
     .catch((e) => logger.warn('coachState write failed', { uid, e: String(e) }));
 }
 
+/** 의욕 답에 이미 쓴 한마디 id 와 '그만 보내 달라' 고 했는지 — coachState/{uid}.lines · lineOff(coach/line.ts, 12/26). 못 읽으면 이번에는 붙이지 않는다 */
+export async function loadLines(uid: string): Promise<{ seen: string[]; off: boolean }> {
+  try {
+    const d = await db.collection('coachState').doc(uid).get();
+    const v = d.get('lines');
+    return { seen: Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [], off: d.get('lineOff') === true };
+  } catch {
+    return { seen: [], off: true };
+  }
+}
+export function saveLines(uid: string, patch: { lines?: string[]; lineOff?: boolean }): Promise<unknown> {
+  return db.collection('coachState').doc(uid).set(patch, { merge: true })
+    .catch((e) => logger.warn('coachState lines write failed', { uid, e: String(e) }));
+}
+
 // ── 코치 메모(coach/memory.ts) ──
 
 export async function loadMemory(uid: string): Promise<Note[]> {

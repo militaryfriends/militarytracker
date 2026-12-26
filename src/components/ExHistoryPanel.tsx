@@ -64,7 +64,7 @@ const s = themed(() => StyleSheet.create({
     backgroundColor: colors.panel2, borderRadius: 12, borderWidth: 1, borderColor: colors.line,
     paddingHorizontal: 14, paddingTop: 10, paddingBottom: 6,
   },
-  title: { fontSize: 10.5, fontWeight: '700', color: colors.muted, letterSpacing: 0.8 },
+  title: { fontSize: 11, fontWeight: '700', color: colors.muted },
   chart: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, marginTop: 8, marginBottom: 6 },
   col: { flex: 1, minWidth: 0, alignItems: 'center' },
   val: { fontFamily: FONT.num, fontSize: 14, lineHeight: 16, color: colors.mid, fontVariant: ['tabular-nums'] },

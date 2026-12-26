@@ -31,6 +31,13 @@ test('글 고르기: 그 화면에 그려진 자리로 고른다', () => {
   assert.match(pick(5, 'my-calc', 'my-weight')?.body ?? '', /모아서/);
   assert.match(pick(4, 'my-body', 'my-weight')?.body ?? '', /'내 몸 맞추기'/);
   assert.match(pick(5, 'my-body', 'my-weight')?.body ?? '', /바로 바뀌어요/);
+  // 사진 읽기는 맥스만 — 맥스가 아니면 카메라를 누르라고 하지 않고, 어느 요금제든 밖에서 먹은 것을 적는 법은 말한다
+  const [free, max] = [pick(3, 'diet-log'), pick(3, 'diet-log', 'diet-photo')];
+  assert.match(free?.body ?? '', /맥스 요금제는 사진만 찍어도 계산해요/);
+  assert.doesNotMatch(free?.body ?? '', /카메라/);
+  assert.match(max?.body ?? '', /카메라로 찍으면 칼로리를 바로 계산해요/);
+  assert.doesNotMatch(max?.body ?? '', /맥스/);
+  for (const v of [free, max]) assert.match(v?.body ?? '', /^밖에서 먹은 것도 '빅맥 세트'처럼 적어요\./);
   // 오늘 운동을 마친 날은 버튼이 '시작'이 아니다
   assert.match(pick(6, 'home-today')?.body ?? '', /'시작'/);
   assert.match(pick(6, 'home-done')?.body ?? '', /'다음 운동'/);
@@ -243,7 +250,9 @@ const SCREENS = ['app/tabs/home.tsx', 'app/tabs/plan.tsx', 'app/tabs/coach.tsx',
   'src/components/body/MyBodyCard.tsx', 'src/components/meal/MealLog.tsx'].map(read).join('\n');
 
 test('비출 자리는 전부 화면에 달려 있다', () => {
-  for (const v of views) if (v.mark) assert.ok(SCREENS.includes(`'${v.mark}'`), v.mark);
+  for (const v of views) for (const m of [v.mark, v.unless]) if (m) assert.ok(SCREENS.includes(`'${m}'`), m);
+  // 사진 글을 고르는 자리는 맥스일 때만 달린다
+  assert.match(read('src/components/meal/MealLog.tsx'), /ref=\{canPhoto \? guideSpot\('diet-photo'\) : undefined\}/);
   for (const tab of ['home', 'diet', 'my']) assert.match(read(`app/tabs/${tab}.tsx`), new RegExp(`useGuideScroll\\('${tab}', scrollRef\\)`));
 });
 
@@ -261,7 +270,7 @@ test('글이 따옴표로 부르는 버튼은 화면 글자 그대로 있고, �
   for (const text of views.flatMap(texts)) {
     for (const d of dict) assert.ok(d[text], text);
     for (const [, name] of text.matchAll(/'([^']+)'/g)) {
-      if (name === '김치찌개, 계란 2개') continue; // 버튼이 아니라 적는 예
+      if (name === '빅맥 세트') continue; // 버튼이 아니라 적는 예 — 글 계산이 정말 찾는지는 dietText 쪽 시험이 본다
       n += 1;
       assert.ok(where[name], `${text} → ${name}`);
       assert.ok(where[name].includes(`'${name}'`) || where[name].includes(`>${name}<`), name);

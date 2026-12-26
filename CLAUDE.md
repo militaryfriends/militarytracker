@@ -80,7 +80,8 @@ git merge --ff-only --autostash FETCH_HEAD && git update-ref refs/remotes/origin
 - **처음 설치하면 기기 설정과 상관없이 블랙(다크)으로 시작한다(12/23 대표)** — 규칙은 `src/theme/pref.ts` 한 곳, 웹 첫 바탕(`app/+html.tsx`)도 같은 규칙. '시스템'은 설정에서 직접 골랐을 때만.
 - **줄임말은 '밀터프'**(12/23 대표 — '밀프'는 오해 소지). 화면 글자 · 코치 문구 · 번역 사전에 '밀프'를 쓰지 않는다(종목 별명 '밀프 = 밀리터리프레스'만 예외, 시험 `owner1223.test.ts`). 온보딩 진행 고리 가운데는 글자 대신 로고(`assets/brand/m-mark.png`).
 - **누를 때 진동은 기본 끔**(12/23 대표) — 설정에서 켠 사람만(`src/ui/hapticsPref.ts`). 휴식 끝 알림 진동은 그대로.
-- **가격 표시**: 월간 프리미엄은 9,900원만 보인다. **판 적 없는 12,900원에 줄을 긋지 않는다**(12/25 대표가 12/23 지시를 바꿈 — 공정위 고시 20일 기준 · 애플 2.3.1). 올릴 날짜가 정해지면 `entitlements.ts` 의 `PRICE_RISE.from` 을 채워 코드푸시하면 '출시가 · ○월 ○일부터 12,900원'이 나온다. 그 날 두 스토어에서 '기존 구독자 가격 유지'로 정말 올린다.
+- **가격 표시**: 월간 프리미엄은 9,900원만 보인다. **판 적 없는 12,900원에 줄을 긋지 않는다**(12/25 대표가 12/23 지시를 바꿈 — 공정위 고시 20일 기준 · 애플 2.3.1). 올리는 날은 **2027년 4월 1일**(12/26 대표, `entitlements.ts` 의 `PRICE_RISE.from`). 구독 화면의 결제 버튼 위와 목표 화면에 '지금은 출시가예요. 4월 1일부터 월 12,900원이에요.'가 나온다. 출시가로 쓰는 사람이 해지 버튼을 누르면 다시 시작할 때 오른 가격이라는 것을 **한 번만** 알리고 스토어를 연다(`services/manageSub.ts` — 두 번 띄우거나 막지 않는다). 그 날 지금 상품의 값을 올리지 말고 **새로 오는 사람에게 팔 12,900원 상품을 따로 연다**. 먼저 시작한 사람은 구독만 안 끊으면 맥스 · 연간으로 갔다 와도 월 9,900원이다(약관 제4조 · 12/25 대표, 까닭은 `PRICE_RISE` 주석).
+- **요금제는 프리미엄을 권한다(12/25 대표)**: 구독 화면 표의 '강력 추천'은 프리미엄에만 붙고(`entitlements.ts` 의 `best`), 고르기 전에 "프리미엄만 쓰셔도 충분해요"와 맥스가 꼭 필요한 사람을 말한다. 맥스를 떠미는 말 · 표시는 넣지 않는다. 맥스만의 기능이 늘면 안내 글도 같이 고친다(시험 `planGuide1225.test.ts`).
 - 모드 전환은 `toggleTheme()`(홈 토글) · `chooseTheme()`(MY › 화면). 옛 바탕 막이 240ms 동안 걷힌다(ThemeProvider).
   앱 전체를 한 번에 다시 그리므로, 언젠가 토글이 굼떠지면 smiscamp `ThemeLane` 처럼 안 보이는 화면을 뒤로 미룬다.
 - 상태 표시줄은 ThemeProvider 가 맡는다. 루트 레이아웃에서 모드를 구독하는 것을 늘리지 않는다.
@@ -334,7 +335,7 @@ npm run secrets:pull     # 금고 → 이 기기
 ## 요금제 3단 · 사진으로 기록 · 온보딩 카드 (2026-12-15, 브랜치 claude/tiers — 아직 main 아님)
 
 - **무료 · 프리미엄(₩9,900 `mt_pro_monthly`) · 맥스(₩19,900 `mt_max_monthly`)**. 운동 · 체중 기록은 무조건 무료(대표 12/15).
-  `sub.tier: 'pro'` = 유료(옛 앱 호환 그대로), 맥스는 `sub.plan: 'max'` 또는 `sub.maxUntil`(대기자 3개월 = 맥스, `syncStore` 가 eligible → claimed 때 넣는다).
+  `sub.tier: 'pro'` = 유료(옛 앱 호환 그대로), 맥스는 `sub.plan: 'max'` 또는 `sub.maxUntil`(테스터 — 12월 코드 · 관리자 지급으로 맥스를 쓰던 사람이 스토어 구독을 시작해도 약속한 날까지. 대기자 · 초대 코드의 무료 기간은 프리미엄이다, 대표 12/25).
   판정 `isMaxSub`(앱 `src/utils/subscription.ts` · 서버 `functions/src/entitlement.ts` 두 벌), 맥스 기능 `MAX_FEATURES = ['photo_meal']`(`requirePro` 가 max 를 본다).
   RevenueCat: entitlement `pro` 는 두 상품 모두, `max` 는 맥스 상품만(서버는 상품 id 로도 맥스를 알아본다). 안드로이드 올리기는 `buyPackage(…, oldProductId)` → `CHARGE_PRORATED_PRICE`, iOS 는 같은 구독 그룹 안에서 스토어가 바꾼다.
   한도(`quota.ts` `maxLimit`): 코치 하루 10 / 맥스 30, 사진 0 / 맥스 10, 원가 상한 5,000 / 맥스 10,000원. 결제 화면(`app/subscribe.tsx`)은 세 칸 표. 스토어에 맥스 상품이 없으면 '준비 중'.
@@ -358,7 +359,10 @@ npm run secrets:pull     # 금고 → 이 기기
 - **채팅 온보딩** `OnboardFlow.tsx` — (건강 앱 연결) → 기본 정보 한 장(StepBasic) → 지금 몸 → 경력 → 장소 → 기구 → 일수 → 식사 → 부위 → (처음 가입만) 코치 말투. 각 질문의 입력은 예전 Step* 그대로, `ChatMode` 로 머리글만 숨긴다. 코치 말은 미리 쓴 문장(AI 0회). 이어 하기는 `onboardSave.key`(질문 이름).
 - **건강 앱** `profile()`(체중 · 1.1.3 권한부터 키 · 체지방 · 생일 · 성별) · `days()`(30일 평균 걸음 · 어젯밤 잠). 온보딩이 미리 채우고 사용자가 확인. 1.1.3 새 권한: iOS 키 · 체지방 · 안정 심박 · 수면 · 생일 · 성별 · 운동 읽기, Android READ_HEIGHT · BODY_FAT · SLEEP · EXERCISE · RESTING_HEART_RATE(**Play Console Health Connect 데이터 유형 추가 신청**).
 - **화면 둘러보기**(12/25, 첫 진입 가이드 3단계를 대체) — `src/components/AppTour.tsx`(탭 레이아웃 안의 View, **Modal 로 바꾸지 말 것**: 설정 위에 그려진다) · 단계와 글 `src/utils/tour.ts` · 자리와 본 것 `src/stores/guideStore.ts`. 오늘 → 운동 → 코치 → 식단 → 내 몸(2) → 오늘 일곱 단계, 저절로 넘어간다. 글은 '그 상태에서만 그려지는 자리'로 고른다(플랜 없음 · 코치 잠김 · 몸 계산 전). 새 자리는 화면에서 `const guideSpot = useGuideSpots()` 뒤 `<View ref={guideSpot('id')} collapsable={false}>`(탭 화면이 두 벌 쌓여도 보이는 벌에서만 돈다), 저절로 뜨는 Modal 을 새로 만들면 `usePopup(visible)`(`src/stores/popupStore.ts` — 떠 있는 동안 둘러보기가 멈춘다), 글이 따옴표로 부르는 버튼 이름은 화면 글자 그대로(`tour1225.test.ts` 가 지킨다). 다시 보기는 설정 › 화면 '화면 사용법 다시 보기' = `startTour()` 뒤 '오늘' 탭으로. 건너뛴 사람에게는 다음 날부터 코치 · 내 몸 · 첫 운동 한 줄 팁(`src/components/ScreenTip.tsx`). **2D 코치**(12/25 대표 "응 ㄱㄱ 넣어보자"): 첫인사 · 코치 소개 · 마지막 세 단계에만 말풍선 위에 선다(`TourView.coach`, 자리 · 움직임 `src/utils/tourCoach.ts`, 그림 `assets/tour/`). 다른 단계는 밝힌 곳이 말풍선 바로 위라 가리므로 붙이지 않는다. 한 번 움직이고 멈춘다(튀지 않게), 글은 더하지 않는다. 결제 화면에는 쓰지 않는다.
-- **연간 결제** `mt_pro_yearly` ₩79,000 · `mt_max_yearly` ₩159,000(`YEARLY_PRODUCTS`). 결제 화면 [연간 · 월간] 토글(스토어에 연간이 없으면 숨김), 월 · 하루 환산은 `src/utils/pricing.ts`(내림, 원화일 때만). 맥스 판정은 `isMaxProduct`(앱 · 서버 두 벌) — 상품 id 를 더하면 둘 다.
+- **연간 결제**: 출시 때 **프리미엄은 월간만, 맥스는 월간과 연간**을 판다(12/25 대표). 상품은 `mt_max_yearly` ₩159,000 · `mt_pro_yearly` ₩79,000(`YEARLY_PRODUCTS`)이고, 지금 파는 것은 `entitlements.ts` 의 `YEARLY_ON_SALE` 이 정한다 — 스토어에 있어도 여기 없으면 앱은 팔지 않는다. 프리미엄 연간은 값을 올리는 날 여기에 더한다. [연간 · 월간]은 맥스에만 있으면 맥스를 고른 뒤 표 아래에, 둘 다 있으면 표 위에 나온다. 무엇을 보이고 살지는 `src/utils/planPick.ts` 가 정하고 화면은 그리기만 한다(경우 표는 `planPick1225.test.ts`). 월 · 하루 환산은 `src/utils/pricing.ts`(내림, 원화일 때만). 맥스 판정은 `isMaxProduct`(앱 · 서버 두 벌) — 상품 id 를 더하면 둘 다.
+- **요금제 갈아타기**(12/25 대표): 맥스로 올리면 바로, 월간 ↔ 연간(맥스를 쓰는 사람도 구독 화면에서 바꾼다)과 맥스에서 내리기는 낸 기간을 다 쓰고 다음 결제일부터. 판정은 `entitlements.ts` 의 `switchKind` · `playChangeMode`(구글이 돈을 계산하는 방식).
+  App Store 구독 그룹에서 **맥스 상품은 모두 1단계, 프리미엄 상품(대기자용 둘까지)은 모두 2단계**여야 이대로 된다. 무료 기간 중에 맥스로 올리면 남은 무료가 없어진다고 한 번 묻는다.
+  맥스 → 프리미엄은 앱에서 팔지 않고 길만 알려 준다(아이폰은 App Store 구독 화면, 안드로이드는 해지하고 끝난 뒤). 시험 `planSwitch1225`.
 - **코치 말투** 기기 저장 `src/stores/coachTone.ts` → aiCoach `tone`. 서버 `functions/src/coach/tone.ts`: 가변부 `<tone>`(기본 말투면 없음), 서버가 붙이는 문장은 반말이면 `casualKo`(새 존댓말 문장을 더하면 `node scripts/coach-eval/tone-check.cjs`). 안전 안내는 늘 존댓말. 프로필이 아니라 기기 — 규칙 배포 없이 열린다.
 - 종목 별명 검색 `src/data/exerciseAlias.ts` · 운동 3번 뒤 '밀프 어때요?'(`src/services/rating.ts`, expo-store-review, 1.1.3부터).
 - 배포: 함수(맥스 판정 · 말투) → 코드 푸시. 규칙 변경 없음. 맥에서 **`npm install`**(새 패키지 4개) 뒤 빌드.
@@ -585,7 +589,7 @@ npm run media:r2 -- check              # R2 키 · 공개 주소 · CORS 확인
 - R2 키는 `media/r2.env`(gitignored)에만 — 앱 코드 · `EXPO_PUBLIC_*` 에 넣지 않는다. 앱은 공개 주소(`MEDIA_BASE`)로 읽기만 한다.
 - 버킷 CORS(`media/r2-cors.json`)가 없으면 웹이 매니페스트를 못 읽는다. 버킷을 새로 만들면 재적용.
 
-## 오늘의 팁 — 인스타 자동 연동과 개인별 추천 (2026-12-24, 연동은 기본 꺼짐)
+## 오늘의 팁 — 인스타 자동 연동과 개인별 추천 (2026-12-24, 연동 스위치는 12-25 켬)
 
 대표가 릴스를 올리면 사람 손 없이 앱에 뜨고, 홈 '오늘의 팁'이 그중 그 사람의 오늘 운동에 맞는 한 편을 고른다.
 
@@ -601,7 +605,7 @@ npm run media:r2 -- check              # R2 키 · 공개 주소 · CORS 확인
 - 첫 운동 전에만 제목 밑에 한 줄(`note`) — 첫 종목을 얼마나 무겁게 시작할지. 운동 화면에는 없는 말이라 남겼고, 맨몸 종목이면 비운다. '오늘의 팁' 이름의 카드를 따로 만들지 않는다.
 - 화면은 `GUIDES` 말고 `useGuides()` 를 쓴다. 자동으로 들어온 편(길이 `sec` 가 없다)의 제목 · 한 줄은 캡션 그대로라 `noTr` 로 보인다.
 
-**켜는 순서**: ① 대표가 `firebase functions:secrets:set IG_GRAPH_TOKEN` ② `guideSync.ts` 의 `ON = true` ③ 함수 배포. 비밀값 없이 ON 을 켜서 배포하면 이 함수만이 아니라 함수 배포 전체가 멈춘다.
+**켜는 순서**: ① 대표가 비밀값 `IG_GRAPH_TOKEN` 을 넣는다(2026-12-25 넣음) ② `guideSync.ts` 의 `ON = true`(같은 날) ③ 함수 배포 — 이 함수만 올려도 된다(`firebase deploy --only functions:guideSync`). 비밀값 없이 ON 을 켜서 배포하면 이 함수만이 아니라 함수 배포 전체가 멈춘다 — 비밀값을 지우려면 ON 을 먼저 false 로 되돌려 배포한다.
 - 토큰은 '만료 없음'으로 만든다(갱신 코드 없음). 마지막 실행 결과는 Firestore `serverConfig/guideSync` — 토큰이 죽으면 `error` 에 남고 앱 목록은 마지막 상태로 멈춘다.
 - 이 버킷은 '옛 GCS 버킷'이다. 목록 · 표지가 여기 있으니 지우지 않는다(R2 키는 서버에 없다).
 

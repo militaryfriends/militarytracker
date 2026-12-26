@@ -6,14 +6,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { startTour } from '../../src/stores/guideStore';
 import { useEffect, useMemo, useState } from 'react';
-import { revokeApple, SocialCancel } from '../../src/services/socialAuth';
+import { revokeApple, revokeKr, SocialCancel } from '../../src/services/socialAuth';
 import { Linking, StyleSheet, Switch, View } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { useRouter } from 'expo-router';
 import { chooseTheme, colors, themed, useThemePref, useThemeMode, type ThemePref } from '../../src/theme';
-import { Segmented, haptic, setHapticsEnabled, useHapticsEnabled, PressableScale, PRESS_SCALE } from '../../src/ui';
+import { Segmented, haptic, setHapticsEnabled, useHapticsEnabled, PressableScale, PRESS_SCALE, TYPE } from '../../src/ui';
 import { Screen, TopBar, Body, useSafeBack } from '../../src/components/ui';
 import { showAlert } from '../../src/utils/alert';
+import { askSupport, kakaoCsNow } from '../../src/utils/contact';
 import { webSwitch } from '../../src/ui/webSwitch';
 import { NudgeSettings } from '../../src/components/NudgeSettings';
 import { setRestAwake, useRestAwake } from '../../src/services/restAwake';
@@ -33,6 +34,7 @@ import { ProBadge } from '../../src/components/ProLock';
 import { SUB_STATUS_LABEL, isProSub } from '../../src/utils/subscription';
 import { LEGAL, LEGAL_NEXT_FROM, PRO_NAME } from '../../src/config/entitlements';
 import { manageSubscriptionUrl, openManageSubscription } from '../../src/services/billingService';
+import { openManage } from '../../src/services/manageSub';
 import {
   BioError, appLockOn, bioConfirm, bioName, bioOwner, bioSupport, disableBioLogin, enableBioLogin, forgetBioLocal, setAppLock,
   type BioSupport,
@@ -149,16 +151,28 @@ export default function SettingsScreen() {
             } catch (e) {
               if (e instanceof SocialCancel) return;
             }
-            try {
-              // 서버(Admin SDK)가 지운다 — 재로그인 요구 없음
-              await deleteUserAccount();
-              await forgetBioLocal();
-              if (user?.uid) await forgetMyFoods(user.uid, true);
-              resetAll();
-              router.replace('/welcome' as never);
-            } catch {
-              showAlert('삭제 실패', '계정 삭제에 실패했습니다. 네트워크를 확인하고 잠시 후 다시 시도해주세요.');
+            const run = async () => {
+              try {
+                // 서버(Admin SDK)가 지운다 — 재로그인 요구 없음
+                await deleteUserAccount();
+                await forgetBioLocal();
+                if (user?.uid) await forgetMyFoods(user.uid, true);
+                resetAll();
+                router.replace('/welcome' as never);
+              } catch {
+                showAlert('삭제 실패', '계정 삭제에 실패했습니다. 네트워크를 확인하고 잠시 후 다시 시도해주세요.');
+              }
+            };
+            // 네이버로 이어진 계정이면 네이버 창으로 확인받아 네이버 쪽 연결을 끊는다(카카오는 서버가 끊는다).
+            // 못 끊었으면(창을 닫음 · 네이버 비밀번호를 잊음) 막지 않고 그대로 지울지 묻는다
+            if (!(await revokeKr().catch(() => true))) {
+              showAlert('네이버 연결', '네이버 연결을 끊지 못했어요. 그대로 계정을 삭제할까요?', [
+                { text: '취소', style: 'cancel' },
+                { text: '그대로 삭제', style: 'destructive', onPress: run },
+              ]);
+              return;
             }
+            await run();
           },
         },
       ]
@@ -186,7 +200,7 @@ export default function SettingsScreen() {
           <Text style={s.subChev}>›</Text>
         </PressableScale>
         {manageUrl ? (
-          <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => openManageSubscription(manageUrl)}
+          <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => { void openManage(manageUrl, sub); }}
             accessibilityRole="link" accessibilityLabel={t('구독 관리 · 해지')}>
             <View style={{ flex: 1 }}>
               <Text style={s.subTitle}>구독 관리 · 해지</Text>
@@ -205,6 +219,16 @@ export default function SettingsScreen() {
           </View>
           <Text style={s.subChev}>›</Text>
         </PressableScale>
+        {/* 문의하기(12/26) : 카카오톡 채널이 열린 뒤 · 한국어 화면에만(utils/supportWay.ts). 결제 · 계정처럼 답이 필요한 일의 창구 */}
+        {kakaoCsNow() ? (
+          <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => askSupport('밀리터리트래커 문의')} accessibilityRole="button">
+            <View style={{ flex: 1 }}>
+              <Text style={s.subTitle}>문의하기</Text>
+              <Text style={s.subSub}>결제 · 계정처럼 답이 필요한 일은 여기로</Text>
+            </View>
+            <Text style={s.subChev}>›</Text>
+          </PressableScale>
+        ) : null}
 
         {/* 결석 알림 — 쉴수록 세지는 알림(11/27) */}
         <Text style={s.sectionLabel}>알림</Text>
@@ -427,7 +451,7 @@ function HealthRow() {
   const allowed = useEntitlement().can('health_sync');
   const on = linked && allowed;
   if (!healthKind) return null;
-  const name = healthKind === 'apple' ? 'Apple 건강' : 'Health Connect'; // i18n-skip
+  const name = healthKind === 'apple' ? t('Apple 건강') : 'Health Connect';
   return (
     <>
       <Text style={s.sectionLabel}>연결</Text>
@@ -526,7 +550,7 @@ function AiConsentRow() {
     <View style={s.consentRow}>
       <View style={{ flex: 1 }}>
         <Text style={s.setTitle}>AI 기능 데이터 전송 동의</Text>
-        <Text style={s.setSub}>AI 플랜 · 식단 · 코치 · 체크인 리포트에 신체 · 운동 정보와 질문을 외부 AI 서비스 Anthropic(미국)으로 보냅니다. 끄면 AI 없이 기본 구성으로 씁니다.</Text>
+        <Text style={s.setSub}>켜면 내 기록으로 AI 플랜 · 식단 · 코치 · 체크인 리포트를 만들어요. 끄면 AI 없이 기본 구성으로 써요.</Text>
       </View>
       <Switch
         value={on}
@@ -556,7 +580,7 @@ function CoachDietRow() {
     <View style={[s.consentRow, s.consentNext]}>
       <View style={{ flex: 1 }}>
         <Text style={s.setTitle}>코치가 식단 기록 보기</Text>
-        <Text style={s.setSub}>오늘과 지난 7일에 먹은 칼로리 · 단백질 · 나트륨 합계를 외부 AI 서비스 Anthropic(미국)으로 보내 목표와 견줘 답해요. 음식 이름은 보내지 않아요.</Text>
+        <Text style={s.setSub}>켜면 오늘과 지난 7일에 먹은 칼로리 · 단백질 · 나트륨 합계를 목표와 견줘 답해요. 이 합계는 외부 AI 서비스 Anthropic(미국)으로 보내고, 음식 이름은 보내지 않아요.</Text>
       </View>
       <Switch
         value={on}
@@ -572,10 +596,7 @@ function CoachDietRow() {
 }
 
 const s = themed(() => StyleSheet.create({
-  sectionLabel: {
-    fontSize: 10, fontWeight: '800', color: colors.muted,
-    letterSpacing: 2, marginBottom: 10, marginTop: 18,
-  },
+  sectionLabel: { ...TYPE.label, color: colors.muted, marginBottom: 10, marginTop: 18 },
   first: { marginTop: 6 },
   card: {
     backgroundColor: colors.panel, borderRadius: 22, padding: 18,

@@ -94,7 +94,7 @@ export default function CoachMemoryScreen() {
             <Text style={s.clearTxt}>모두 지우기</Text>
           </PressableScale>
         ) : null}
-        <Text style={s.foot}>기억한 내용은 이 계정의 서버에 저장되고, 코치에게 질문할 때 함께 외부 AI 서비스(Anthropic)로 전송됩니다. 계정을 삭제하면 함께 지워집니다.</Text>
+        <Text style={s.foot}>기억한 내용은 내 계정에 저장되고 코치가 답할 때 같이 써요. 계정을 삭제하면 함께 지워져요.</Text>
       </ScrollView>
     </Screen>
   );

@@ -22,7 +22,6 @@ export interface RcSubscriber {
 /** RevenueCat 권한 이름 — 'pro' = 유료(두 요금제 모두), 'max' = 맥스 상품만(12/15) */
 const ENT_PRO = 'pro';
 const ENT_MAX = 'max';
-const DAY = 86_400_000;
 /**
  * 구글은 갱신 순간 새 기간을 몇 분 ~ 몇 시간 늦게 알려 준다. 자동 갱신이 켜진 채 막 지났으면 '확인 중'으로 보고 만료로 적지 않는다.
  * https://www.revenuecat.com/docs/customers/google-play-renewal-extensions
@@ -59,15 +58,6 @@ function pickEntitlement(s: RcSubscriber, now: number): RcEntitlement | null {
   return ended?.product_identifier ? ended : null;
 }
 
-/**
- * 무료 기간 동안은 맥스 — 그 끝을 스토어가 끝내는 때에 맞춘다.
- * 스토어는 달력으로 세어 3개월이 89 ~ 92일, 1개월이 28 ~ 31일이라, 90 · 30일로 세면 맥스가 먼저 꺼지거나 더 남는다.
- */
-function freeMaxUntil(days: number, startedAt: number, end: string | null): string {
-  const want = startedAt + days * DAY;
-  return end && Math.abs(ms(end) - want) <= 4 * DAY ? end : new Date(want).toISOString();
-}
-
 /** 둘 중 더 늦은 때 */
 const later = (a?: string, b?: string): string | undefined => (!a || !b ? a ?? b : ms(a) >= ms(b) ? a : b);
 
@@ -101,14 +91,10 @@ export function nextStoreSub(cur: Subscription, s: RcSubscriber, now = Date.now(
   // 무료 기간을 시작했든 일반 구독을 했든, 결제 수단이 등록된 구독이 됐다(waitlist.ts)
   const starting = live && cur.waitlist === 'eligible';
   const waitlist = starting ? 'claimed' as const : cur.waitlist;
-  const paid = typeof rs.price?.amount === 'number' && rs.price.amount > 0 && rs.period_type !== 'trial';
-  // 무료 기간은 맥스로(대표 12/15). 초대 코드는 무료 기간을 시작했을 때만
-  const freeMax = starting && !(paid && cur.waitlistFrom === 'code')
-    ? freeMaxUntil(cur.waitlistDays ?? 90, paid ? now : ms(rs.purchase_date) || now, expires)
-    : cur.maxUntil;
+  // 대기자 · 초대 코드의 무료 기간은 맥스가 아니라 산 상품 그대로 프리미엄이다(대표 12/25). 이미 적어 둔 맥스 기간(maxUntil)은 줄이지 않는다
   // 코드 · 관리자 지급으로 맥스를 쓰던 사람 — 스토어 구독이 생겨도 약속한 날까지는 맥스
   const granted = live && !isStoreSub(cur) && cur.plan === 'max' && isProSub(cur, now) ? cur.expiresAt ?? undefined : undefined;
-  const maxUntil = later(freeMax, granted);
+  const maxUntil = later(cur.maxUntil, granted);
   const free = rs.period_type === 'trial' || rs.price?.amount === 0;
 
   return {

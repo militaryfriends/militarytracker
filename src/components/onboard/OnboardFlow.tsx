@@ -5,7 +5,10 @@
  *  restart = 마이 "온보딩 처음부터 다시 하기" — 거절해도 처음 가입처럼 루틴을 새로 정한다(draft.restart)
  *
  *  (건강 앱 연결 — 앱 · 처음 가입 · 아직 안 켰을 때만) → 기본 정보(성별 · 나이 · 키 · 체중 한 장) → 지금 몸(카드 3장) → 운동 경력
- *  → 장소 → 가진 기구 → 주 운동 일수 → 식사 환경 → 신경 쓰이는 부위 → 계산 중(/project/analysis) → 지금 내 몸 → 프로젝트 카드
+ *  → 장소 → 가진 기구 → 주 운동 일수(처음 가입이면 한 번에 쓸 수 있는 시간도) → (아픈 곳 — 처음 가입만) → 식사 환경 → 신경 쓰이는 부위
+ *  → 계산 중(/project/analysis) → 지금 내 몸 → 프로젝트 카드
+ *
+ *  · 아픈 곳 · 시간(12/25)은 프로필이 아니라 운동 조절이 쓰는 자리(appStore.care, 기기에만)로 간다 — 마지막 질문을 넘길 때 옮긴다(flowPath.ts).
  *
  *  · 묻는 것 · 입력 범위 · 검증 · 이어 하기 · 엔진은 예전(질문 하나에 화면 하나)과 같고 껍데기만 대화다. 각 질문의 입력 칸은 예전 Step* 를 그대로 쓴다(ChatMode 로 머리글만 숨김).
  *  · 코치 말은 미리 쓴 문장을 답에 따라 고른다 — AI 호출 0회(온보딩 원칙 그대로).
@@ -31,7 +34,9 @@ import { nativeRev, NATIVE_REV_SOCIAL } from '../../utils/nativeBuild';
 import { effectiveWeight, validateField, validateProfile } from '../../utils/body';
 import { draftAccuracy, prevKept, staleSeedWaist, validateBodyDraft, waistWarn } from './draftInput';
 import { ChatMode, StepBasic, StepFood } from './basicSteps';
-import { StepDays, StepEquip, StepFocus, StepLevel, StepPlace } from './questionSteps';
+import { StepDays, StepEquip, StepFocus, StepLevel, StepPain, StepPlace } from './questionSteps';
+import { asksTime, flowPath, type FlowMode } from './flowPath';
+import { jointWords } from '../../data/joints';
 import { StepBody, type BodyErrors } from './StepBody';
 import { o } from './styles';
 import { equipFits } from './EquipPicker';
@@ -44,13 +49,12 @@ import type { UserProfile } from '../../types';
 import { TonePicker } from '../TonePicker';
 import { coachTone, setCoachTone, type CoachTone } from '../../stores/coachTone';
 
-const BASE_PATH: StepKey[] = ['basic', 'body', 'level', 'place', 'equip', 'days', 'food', 'focus'];
 /** 이보다 오래된 답은 이어 쓰지 않는다 — 체중이 달라졌을 수 있다 */
 const SAVE_TTL_MS = 7 * 86_400_000;
 const MARK = require('../../../assets/brand/m-mark.png');
 const TYPING_MS = 600;
 
-export type FlowMode = 'first' | 'redo' | 'restart';
+export type { FlowMode };
 
 /** 코치가 묻는 말 — 예전 각 단계의 질문 · 설명과 같은 문장 */
 const ASK: Partial<Record<StepKey, { q: string; desc?: string }>> = {
@@ -62,6 +66,7 @@ const ASK: Partial<Record<StepKey, { q: string; desc?: string }>> = {
   place: { q: '어디서 운동하나요?' },
   equip: { q: '가진 기구를 알려 주세요.', desc: '없는 기구가 필요한 운동은 루틴에 넣지 않아요.' },
   days: { q: '일주일에 며칠 운동할 수 있나요?', desc: '무리 없이 지킬 수 있는 날짜로 골라 주세요.' },
+  pain: { q: '아픈 곳이 있나요?', desc: '없으면 그대로 넘어가세요. 있으면 그곳에 부담이 큰 종목을 피해서 짜요.' },
   food: { q: '평소 어떻게 드세요?', desc: '먹는 환경에 맞춰 식단을 짜요.' },
   focus: { q: '특히 신경 쓰이는 부위가 있나요?', desc: '선택 사항이에요. 루틴에 그 부위 보조 종목을 하나씩 더해요.' },
   tone: { q: '마지막으로, 제가 어떻게 말하면 편하세요?' },
@@ -72,6 +77,9 @@ const FOOD: Record<UserProfile['food'], string> = { convenience: '편의점 위�
 const FOCUS_LABEL: Record<string, string> = { chest: '가슴', back: '등', shoulders: '어깨', arms: '팔', abs: '복근 · 뱃살', legs: '하체 · 엉덩이' };
 
 type DraftView = ReturnType<typeof useOnboardDraft.getState>;
+
+/** 처음 가입이면 며칠과 함께 한 번에 얼마나 할 수 있는지도 묻는다 */
+const ASK_DAYS_TIME = { q: '일주일에 며칠, 한 번에 얼마나 운동할 수 있나요?', desc: '무리 없이 지킬 수 있는 만큼 골라 주세요.' };
 
 /** 답 말풍선 — 고른 것을 한 줄로 */
 function answerOf(key: StepKey, d: DraftView, healthNote: string | null): string {
@@ -89,7 +97,8 @@ function answerOf(key: StepKey, d: DraftView, healthNote: string | null): string
     case 'level': return LEVEL[(p.level || 1) - 1] ?? '입문';
     case 'place': return p.env === 'gym' ? '헬스장' : '홈트레이닝';
     case 'equip': return kitSummary(p);
-    case 'days': return tx('주 {d}일', { d: p.days });
+    case 'days': return d.mins != null ? tx('주 {d}일 · 한 번에 {n}분', { d: p.days, n: d.mins }) : tx('주 {d}일', { d: p.days });
+    case 'pain': return d.pain.length ? jointWords(d.pain) : '없어요';
     case 'food': return p.allergy?.trim() ? tx('{food} · 빼고 싶은 것 {allergy}', { food: tx(FOOD[p.food]), allergy: p.allergy.trim() }) : FOOD[p.food];
     case 'focus': return p.focus?.length ? p.focus.map((f) => tx(FOCUS_LABEL[f] ?? f)).join(' · ') : '없어요';
     case 'tone': {
@@ -112,7 +121,11 @@ function reactOf(key: StepKey, d: DraftView, healthNote: string | null): string 
       return '괜찮아요. 결과 화면에서 3D 몸을 보고 직접 맞출 수 있어요.';
     case 'level': return '경력에 맞춰 세트 수와 강도를 정할게요.';
     case 'place': return p.env === 'gym' ? '헬스장 기구로 루틴을 짤게요.' : '집에서 할 수 있는 종목으로 짤게요.';
-    case 'days': return tx('주 {d}일에 맞춰 루틴을 나눌게요.', { d: p.days });
+    case 'days': return d.mins != null ? tx('주 {d}일로 나누고, 한 번에 {n}분 안에 끝나게 맞출게요.', { d: p.days, n: d.mins }) : tx('주 {d}일에 맞춰 루틴을 나눌게요.', { d: p.days });
+    // 실제 규칙 그대로(todayFit) — 같은 부위의 다른 종목으로 바꾸고, 없으면 뺀다. 어디서 끄는지도 한 번 말한다
+    case 'pain': return d.pain.length
+      ? tx('{j}에 부담이 큰 종목은 다른 종목으로 바꾸고, 바꿀 종목이 없으면 뺄게요. 운동 조절에서 언제든 끌 수 있어요.', { j: jointWords(d.pain) })
+      : '좋아요. 나중에 아픈 곳이 생기면 운동 조절에서 고르면 돼요.';
     case 'food': return '먹는 환경에 맞는 메뉴로 식단을 짤게요.';
     case 'focus': return '좋아요. 거의 다 왔어요.';
     default: return null;
@@ -130,7 +143,8 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
   // 건강 앱 연결 질문 — 앱 · 처음 가입 · 아직 안 켰을 때만(켜져 있으면 바로 채운다). 연동은 프리미엄부터라 무료 회원에게는 묻지 않는다(12/25)
   const [askHealth] = useState(() => mode === 'first' && !!healthKind && healthAllowed() && !healthOn(user?.uid));
   // 처음 가입이면 마지막에 코치 말투를 묻는다(12/16) — 다시 계산 · 처음부터 다시 하기에서는 묻지 않는다(코치 탭 › 말투)
-  const path = useMemo<StepKey[]>(() => [...(askHealth ? ['health' as const] : []), ...BASE_PATH, ...(mode === 'first' ? ['tone' as const] : [])], [askHealth, mode]);
+  const path = useMemo<StepKey[]>(() => flowPath(mode, askHealth), [askHealth, mode]);
+  const withTime = asksTime(mode);
   const [tone, setTone] = useState<CoachTone>(() => coachTone());
   const [idx, setIdx] = useState(0);
   /** 연필로 돌아갔을 때 돌아올 자리 */
@@ -184,9 +198,12 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
       // 답하다가 앱이 꺼졌으면 그 질문부터 이어서
       const saved = mode === 'first' ? useAppStore.getState().onboardSave : null;
       if (saved && Date.now() - saved.at < SAVE_TTL_MS) {
-        st.reset({ profile: { ...DEFAULT_PROFILE, ...saved.profile }, waist: saved.waist, resume });
+        st.reset({ profile: { ...DEFAULT_PROFILE, ...saved.profile }, waist: saved.waist, resume, pain: saved.pain ?? [], mins: saved.mins ?? null });
         st.patch({ inbody: saved.inbody, bodyWay: saved.bodyWay ?? null });
-        const at = saved.key ? path.indexOf(saved.key as StepKey) : -1;
+        const was = saved.key ? path.indexOf(saved.key as StepKey) : -1;
+        // 시간 · 아픈 곳을 묻기 전에 저장한 답(pain 칸이 없다)이 그 뒤 질문에서 멈춰 있으면 '며칠'부터 다시 — 두 질문을 건너뛰지 않게
+        const days = path.indexOf('days');
+        const at = saved.pain === undefined && was > days ? days : was;
         const i = at >= 0 ? at : Math.min(path.length - 1, path.indexOf('basic'));
         setIdx(i);
         setFar(i);
@@ -215,8 +232,8 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
   const saving = mode === 'first' && d.seeded && !user?.onboardingDone;
   useEffect(() => {
     if (!saving) return;
-    useAppStore.getState().setOnboardSave({ at: Date.now(), idx, key, profile: d.profile, waist: d.waist, inbody: d.inbody, bodyWay: d.bodyWay ?? null });
-  }, [saving, idx, key, d.profile, d.waist, d.inbody, d.bodyWay]);
+    useAppStore.getState().setOnboardSave({ at: Date.now(), idx, key, profile: d.profile, waist: d.waist, inbody: d.inbody, bodyWay: d.bodyWay ?? null, pain: d.pain, mins: d.mins });
+  }, [saving, idx, key, d.profile, d.waist, d.inbody, d.bodyWay, d.pain, d.mins]);
 
   // O7 "허리둘레를 넣으면 더 정확해져요" → 지금 몸 질문으로 돌아온다
   useEffect(() => {
@@ -393,6 +410,8 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
       // 빠르게 두 번 누르면 계산 화면이 두 장 쌓이고 분석이 두 건 저장됐다(12/21) — 잠깐 막는다
       if (Date.now() - pushedAt.current < 1500) return;
       pushedAt.current = Date.now();
+      // 아픈 곳 · 시간은 운동 조절이 쓰는 자리로 — 계산 화면부터 홈 · 운동 탭 · 운동 화면이 같은 값을 읽는다. 돌아와 고치면 다시 옮긴다
+      if (path.includes('pain')) useAppStore.getState().applyOnboard({ pain: d.pain, mins: withTime ? d.mins : null });
       // 가입한 사용자(redo · restart)는 redo=1 — 뒤로 가기 · 빈 화면 처리가 홈 기준이 된다
       router.push(mode === 'first' ? '/project/analysis' : '/project/analysis?redo=1');
       return;
@@ -452,7 +471,8 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
             {prevKept(d, 'equip') ? <Text style={o.warn}>지난번에 고른 기구가 그대로 골라져 있어요. 지금과 다르면 바꿔 주세요.</Text> : null}
           </>
         );
-      case 'days': return <StepDays p={d.profile} update={d.setProfile} num={num} total={total} />;
+      case 'days': return <StepDays p={d.profile} update={d.setProfile} num={num} total={total} {...(withTime ? { mins: d.mins, onMins: (m: number | null) => d.patch({ mins: m }) } : {})} />;
+      case 'pain': return <StepPain pain={d.pain} onChange={(v) => d.patch({ pain: v })} num={num} total={total} />;
       case 'food':
         return (
           <>
@@ -466,7 +486,8 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
     }
   };
 
-  const ask = ASK[key];
+  const askOf = (k: StepKey) => (k === 'days' && withTime ? ASK_DAYS_TIME : ASK[k]);
+  const ask = askOf(key);
   const done = path.slice(0, idx);
   // 연필로 돌아간 동안에도 뒤의 답은 그대로 보인다(고치는 질문만 아래에 열린다)
   const later = far > idx ? path.slice(idx + 1, far) : [];
@@ -494,7 +515,7 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
           onLayout={(e) => { viewH.current = e.nativeEvent.layout.height; }}>
           {done.map((k, i) => (
             <View key={k}>
-              <CoachBubble text={ASK[k]?.q ?? ''} />
+              <CoachBubble text={askOf(k)?.q ?? ''} />
               <AnswerBubble text={answerOf(k, d, healthNote)} onEdit={k === 'health' ? undefined : () => edit(i)} />
               {reactOf(k, d, healthNote) ? <CoachBubble text={reactOf(k, d, healthNote)!} small /> : null}
             </View>
@@ -519,7 +540,7 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
 
           {later.map((k) => (
             <View key={`later-${k}`} style={{ opacity: 0.45 }}>
-              <CoachBubble text={ASK[k]?.q ?? ''} />
+              <CoachBubble text={askOf(k)?.q ?? ''} />
               <AnswerBubble text={answerOf(k, d, healthNote)} />
             </View>
           ))}
@@ -535,6 +556,7 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
                   : far > idx ? '고쳤어요'
                   : key === 'basic' ? '맞아요'
                   : key === 'body' && way === 'waist' && !d.waist.trim() ? '건너뛰기'
+                  : key === 'pain' && !d.pain.length ? '없어요'
                   : '다음'}
               </Text>
             </PressableScale>

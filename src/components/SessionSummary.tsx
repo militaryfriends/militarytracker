@@ -5,10 +5,12 @@ import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } fro
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePathname, useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../theme';
-import { useCountUp, DURATION, EASE, FONT, PressableScale, celebrate, haptic } from '../ui';
+import { useCountUp, DURATION, EASE, FONT, PressableScale, celebrate, haptic, TYPE } from '../ui';
 import { useAppStore } from '../stores/appStore';
 import { exForLog, PART_LABEL } from '../data/exercises';
-import { fmtVolume, fmtSetDetail } from '../utils/stats';
+import { fmtVolume, fmtSetDetail, weekDates } from '../utils/stats';
+import { daysSinceFirst, prsBeaten, weekHitToday } from '../utils/rateMoment';
+import { localDate } from '../services/workoutService';
 import { useScreenSize } from '../ui/screenSize';
 import { t as tx, fmtDate } from '../i18n';
 import { useAuthStore } from '../stores/authStore';
@@ -23,13 +25,31 @@ const fmtStatTime = (sec: number): string => (sec >= 60 ? tx('{v}분', { v: Math
 /** 운동 완료 직후 오버레이 — 그날의 결과와 기록 갱신을 보여준다 */
 export default function SessionSummary() {
   const summary = useAppStore((st) => st.summary);
-  // 완료 화면을 닫을 때 — 운동을 몇 번 끝냈으면 스토어 별점 창(먼저 묻지 않는다, services/rating.ts)
+  // 완료 화면을 닫을 때 : 기분 좋게 끝낸 날이면 스토어 별점 창(먼저 묻지 않는다, services/rating.ts · 때는 utils/rateMoment.ts)
   const was = useRef(summary);
+  // 이 완료 화면에 '서버에 못 올렸어요' 경고가 한 번이라도 떴나. 그 자리에서 다시 올려 성공했어도 그날은 부탁하지 않는다
+  const warned = useRef(false);
   useEffect(() => {
     const prev = was.current;
     was.current = summary;
-    if (!prev?.saved || summary) return;
-    void askRating(useAppStore.getState().logs.length);
+    if (summary) { if (!summary.saved) warned.current = true; return; }
+    const hadWarn = warned.current;
+    warned.current = false;
+    if (!prev?.saved || hadWarn) return;
+    const st = useAppStore.getState();
+    const lifted = st.logs.filter((l) => l.totalSets > 0);
+    // 이 운동보다 먼저 적은 기록(나눠 담은 조각은 끝난 시각 뒤라 빠진다)
+    const t0 = Date.parse(prev.endedAt ?? '');
+    const earlier = st.logs.filter((l) => Date.parse(l.createdAt) < t0);
+    void askRating({
+      workouts: lifted.length,
+      saved: prev.saved,
+      setsDone: prev.totalSets,
+      setsLeft: prev.left ?? null,
+      prs: prsBeaten(prev.prIds, new Set(earlier.flatMap((l) => l.exercises.map((x) => x.id)))),
+      weekHit: weekHitToday(lifted.map((l) => l.date), weekDates(), st.plan?.days.length ?? 0, localDate(new Date())),
+      joinedDays: daysSinceFirst(Date.now(), [useAuthStore.getState().user?.createdAt, ...st.logs.map((l) => l.createdAt)]),
+    });
   }, [summary]);
   // 내용은 요약이 생길 때 새로 올라온다(등장 모션 · 숫자 올라오기 · 폭죽이 그때 한 번)
   return summary ? <SummaryBody /> : null;
@@ -253,7 +273,7 @@ const s = themed(() => StyleSheet.create({
   statRow: { flexDirection: 'row', gap: 8, marginTop: 22 },
   stat: {
     flex: 1, backgroundColor: colors.panel2, borderRadius: 16, paddingVertical: 16, paddingHorizontal: 14,
-    borderWidth: 1, borderColor: colors.line2,
+    borderWidth: 1, borderColor: colors.tileLine,
   },
   statVal: { fontFamily: FONT.num, fontSize: 34, lineHeight: 36, color: colors.ink },
   statPart: { fontSize: 15, lineHeight: 18, fontWeight: '600', color: colors.mid },
@@ -267,10 +287,7 @@ const s = themed(() => StyleSheet.create({
   prLine: { fontSize: 14, color: colors.ink, lineHeight: 23 },
   prVal: { color: colors.ink, fontWeight: '800' },
 
-  section: {
-    fontSize: 10, fontWeight: '800', color: colors.muted,
-    letterSpacing: 2, marginTop: 26, marginBottom: 12,
-  },
+  section: { ...TYPE.label, color: colors.muted, marginTop: 26, marginBottom: 12 },
   exRow: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
     backgroundColor: colors.panel, borderRadius: 14, padding: 14,

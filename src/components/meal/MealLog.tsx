@@ -216,7 +216,8 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse }: {
             </PressableScale>
           ))}
         </View>
-        <View style={s.inputRow}>
+        {/* 'diet-photo' — 사진 읽기가 되는 요금제(맥스)일 때만 단다. 둘러보기가 이 자리로 사진 글을 고른다(src/utils/tour.ts) */}
+        <View ref={canPhoto ? guideSpot('diet-photo') : undefined} style={s.inputRow} collapsable={false}>
           <TextInput
             ref={input}
             value={text}
@@ -235,7 +236,7 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse }: {
             </PressableScale>
           ) : (
             <PressableScale style={s.iconBtn} onPress={() => void takePhoto()} disabled={!!busy} accessibilityRole="button"
-              accessibilityLabel={canPhoto ? t('사진으로 기록') : t('사진으로 기록 — 맥스 요금제')}>
+              accessibilityLabel={canPhoto ? t('사진으로 기록') : t('사진으로 기록 · 맥스 요금제')}>
               <Ionicons name="camera-outline" size={20} color={colors.ink} />
             </PressableScale>
           )}
@@ -358,7 +359,7 @@ const s = themed(() => StyleSheet.create({
   recKcal: { fontSize: 13, fontWeight: '700', color: colors.ink },
   none: { fontSize: 12, color: colors.muted, paddingBottom: 4 },
   planned: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
-  plannedK: { fontSize: 10.5, fontWeight: '800', color: colors.muted },
+  plannedK: { fontSize: 11, fontWeight: '800', color: colors.muted },
   plannedM: { fontSize: 13, color: colors.mid, lineHeight: 18, marginTop: 1 },
   plannedBtn: { borderWidth: 1, borderColor: colors.ink, borderRadius: 16, paddingHorizontal: 11, minHeight: 32, justifyContent: 'center' },
   plannedBtnTxt: { fontSize: 12, fontWeight: '800', color: colors.ink },

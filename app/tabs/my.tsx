@@ -17,7 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, themed, useThemeMode } from '../../src/theme';
-import { PressableScale, PRESS_SCALE } from '../../src/ui';
+import { PressableScale, PRESS_SCALE, TYPE, FONT } from '../../src/ui';
 import { showAlert } from '../../src/utils/alert';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
@@ -302,9 +302,9 @@ export default function MyScreen() {
               {weights.slice(0, 10).map((w, i) => (
                 <PressableScale key={w.id ?? w.createdAt ?? i} haptic="select" onPress={() => openWeight(w)}
                   style={[s.weightChip, editing && editing === w && s.weightChipOn]}
-                  accessibilityRole="button" accessibilityLabel={tx('{label} 체중 기록 — 눌러서 고치기 · 지우기', { label: chipLabel(w) })}>
+                  accessibilityRole="button" accessibilityLabel={tx('{label} 체중 기록, 눌러서 고치기 · 지우기', { label: chipLabel(w) })}>
                   <Text style={s.weightChipDate}>{w.date.slice(5)}</Text>
-                  <Text style={s.weightChipVal}>{w.kg}<Text style={s.weightChipUnit}>kg</Text></Text>
+                  <Text style={s.weightChipVal}>{w.kg}<Text style={s.weightChipUnit}> kg</Text></Text>
                 </PressableScale>
               ))}
             </ScrollView>
@@ -402,7 +402,7 @@ const s = themed(() => StyleSheet.create({
     paddingHorizontal: 20, paddingTop: 14, paddingBottom: 8,
   },
   title: { fontSize: 24, fontWeight: '800', color: colors.ink, letterSpacing: -0.5 },
-  meta: { fontSize: 10, color: colors.muted, letterSpacing: 1 },
+  meta: { ...TYPE.meta, color: colors.muted },
   fb: { minHeight: 44, minWidth: 40, alignItems: 'center', justifyContent: 'center', marginLeft: 'auto' },
   // 오늘 탭 '의견' 버튼과 같은 모양 — 톱니만으로는 못 찾을 수 있어 글자를 붙이고, 맨 아래 설정 카드는 뺐다(12/25)
   gear: { minHeight: 40, paddingHorizontal: 10, borderRadius: 20, borderWidth: 1, borderColor: colors.line2, flexDirection: 'row', alignItems: 'center', gap: 5, marginLeft: 'auto' },
@@ -417,19 +417,17 @@ const s = themed(() => StyleSheet.create({
     borderWidth: 1, borderColor: colors.line,
   },
   menuTitle: { fontSize: 14, fontWeight: '700', color: colors.ink },
-  menuSub: { fontSize: 10.5, color: colors.muted, marginTop: 4 },
+  menuSub: { fontSize: 11, color: colors.muted, marginTop: 4 },
   summary: {
     flex: 1, backgroundColor: colors.panel2, borderRadius: 14, padding: 14,
-    borderWidth: 1, borderColor: colors.line2,
+    borderWidth: 1, borderColor: colors.tileLine,
   },
-  summaryVal: { fontSize: 18, fontWeight: '800', color: colors.ink },
+  // 숫자는 숫자 글꼴로(오늘 · 운동 탭과 같게, 12/26) — 폭이 좁은 글꼴이라 크기를 올린다
+  summaryVal: { fontFamily: FONT.num, fontSize: 24, lineHeight: 26, color: colors.ink, fontVariant: ['tabular-nums'] },
   summaryLabel: { fontSize: 10, color: colors.muted, marginTop: 4 },
   summaryDelta: { fontSize: 10, color: colors.mid, marginTop: 3, fontWeight: '700' },
 
-  sectionLabel: {
-    fontSize: 10, fontWeight: '800', color: colors.muted,
-    letterSpacing: 2, marginBottom: 10, marginTop: 18,
-  },
+  sectionLabel: { ...TYPE.label, color: colors.muted, marginBottom: 10, marginTop: 18 },
   card: {
     backgroundColor: colors.panel, borderRadius: 22, padding: 18,
     borderWidth: 1, borderColor: colors.line, marginBottom: 4,
@@ -458,8 +456,8 @@ const s = themed(() => StyleSheet.create({
     borderWidth: 1, borderColor: colors.line,
   },
   weightChipDate: { fontSize: 10, color: colors.muted, marginBottom: 3 },
-  weightChipVal: { fontSize: 16, fontWeight: '700', color: colors.ink },
-  weightChipUnit: { fontSize: 11, fontWeight: '400', color: colors.mid },
+  weightChipVal: { fontFamily: FONT.num, fontSize: 20, lineHeight: 22, color: colors.ink, fontVariant: ['tabular-nums'] },
+  weightChipUnit: { fontSize: 12, color: colors.mid },
   weightRow: { flexDirection: 'row', gap: 8 },
   weightChipOn: { borderColor: colors.ink },
   editRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
@@ -500,5 +498,5 @@ const s = themed(() => StyleSheet.create({
   gapTop: { marginTop: 18 },
 
 
-  notice: { fontSize: 10.5, color: colors.muted, lineHeight: 16, textAlign: 'center', marginTop: 18, marginBottom: 16 },
+  notice: { fontSize: 11, color: colors.muted, lineHeight: 16, textAlign: 'center', marginTop: 18, marginBottom: 16 },
 }));

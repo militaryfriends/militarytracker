@@ -15,7 +15,8 @@ import {
 } from '../../../functions/src/mealQty';
 import { lookupFood } from '../../../functions/src/coachMeal';
 import { findFood } from '../../../functions/src/foodDb';
-import { relookupItem, textItems } from '../../../functions/src/photoMeal';
+import { relookupItem, textItems, textMeal } from '../../../functions/src/photoMeal';
+import { splitFoods } from '../mealText';
 
 // 서버 묶음에서 foodDb · foodNut 이 표를 읽는 자리(functions/lib → ../data). 이 실행기에는 __dirname 이 없다
 (globalThis as { __dirname?: string }).__dirname = resolve('functions/src');
@@ -333,4 +334,31 @@ test('상식 검사: 낱개 무게를 모르는 음식을 몇 개로 적어도 �
       assert.ok(!(i.u === 'g' || i.u === 'ml') || i.q <= 1000, `${fd} ${n}${u} → ${i.q}${i.u}`);
     }
   }
+});
+
+test("화면 둘러보기가 예로 드는 말은 글로 적기가 정말 찾는다(12/25 '밖에서 먹은 것' · 영 · 일 · 중 사전의 예도)", () => {
+  // 세트는 버거 · 감자튀김 · 콜라 세 줄로 나뉜다
+  const set = textMeal(['빅맥 세트']);
+  assert.deepEqual(set.map((x) => x.n), ['빅맥', '감자튀김', '콜라']);
+  for (const x of set) assert.ok(x.kcal > 0 && !x.miss, x.n);
+  const said = (l: string, re: RegExp) => re.exec((JSON.parse(readFileSync(`src/i18n/${l}/ui.json`, 'utf8')) as Record<string, string>)["밖에서 먹은 것도 '빅맥 세트'처럼 적어요.\n맥스 요금제는 사진만 찍어도 계산해요."])?.[1] ?? '';
+  for (const eg of [said('en', /'([^']+)'/), said('ja', /「([^」]+)」/), said('zh', /“([^”]+)”/)]) {
+    const got = textMeal(splitFoods(eg));
+    assert.ok(got.length >= 1, eg);
+    for (const x of got) assert.ok(x.kcal > 0 && !x.miss, `${eg} → ${x.n}`);
+  }
+});
+
+test("머리 말('편의점 삼각김밥' · '점심에 김밥')만 떼면 표에 있는 이름은 그 음식의 세는 단위로 적힌다(12/26 — 삼각김밥 하나가 350g 588kcal 였다)", () => {
+  const one = (s: string) => textMeal([s])[0];
+  for (const [said, plain] of [['편의점 삼각김밥', '삼각김밥'], ['편의점에서 삼각김밥', '삼각김밥'], ['편의점 김밥', '김밥'], ['편의점 샌드위치', '샌드위치'], ['마트 초밥', '초밥'], ['점심에 삼각김밥', '삼각김밥']] as const) {
+    const [a, b] = [one(said), one(plain)];
+    assert.deepEqual([a.n, a.q, a.u, a.kcal], [b.n, b.q, b.u, b.kcal], said);
+  }
+  assert.deepEqual([one('삼각김밥').q, one('삼각김밥').u], [1, '개']);
+  const two = one('편의점 삼각김밥 2개');
+  assert.deepEqual([two.q, two.u, two.kcal], [2, '개', one('삼각김밥').kcal * 2]);
+  // 머리 말까지가 이름인 것은 그대로 — 붙여 쓴 '아침햇살', 표에 그 이름으로 있는 '오늘의 커피'
+  assert.equal(one('아침햇살').n, '아침햇살');
+  assert.equal(one('오늘의 커피').n, '오늘의 커피');
 });

@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { careAfter, careKind, careReply } from '../coachCare';
 import { CRISIS_SAYS, DAILY_SAYS } from './careWords1226Says';
+import { lineFor } from '../../../functions/src/coach/line';
+import { routeTurn } from '../../../functions/src/coach/intent';
 
 // 12/26 '죽고 싶다' 고 바로 말하지 않고 돌려 하는 말도 알아듣는다. 놓치는 쪽이 잘못 잡는 쪽보다 훨씬 무겁다.
 // 방법 · 도구 · 장소를 적은 말은 시험에 넣지 않는다.
@@ -52,9 +54,16 @@ test('까닭을 스스로 부정하거나 사는 이야기가 섞이면 봐주�
   }
 });
 
-// 서버에만 먼저 올리는 가지(claude/server-care-1226)에는 한마디 코드(functions/src/coach/line)가 없다. 한마디가 안 붙는지 보는 줄은 main 의 시험에 있다.
-test('돌려 한 말 뒤에도 몇 마디는 조심한다', () => {
-  for (const q of MISSED) assert.equal(careAfter([q, '네', '알겠어요']), 'crisis', q);
+test('돌려 한 말 뒤에도 몇 마디는 조심하고, 한마디를 붙이지 않는다', () => {
+  const at = (q: string, before: string[]) => {
+    const r = routeTurn(q, before);
+    return lineFor({ intent: r.intent, question: q, lang: 'ko', hurt: r.injury, careful: false, sig: null, nearGoal: false, streak: false, home: false, had: false, before, seen: [], seed: 'u' } as Parameters<typeof lineFor>[0]);
+  };
+  for (const q of MISSED) {
+    assert.equal(careAfter([q, '네', '알겠어요']), 'crisis', q);
+    assert.equal(at(q, []), null, q);
+    assert.equal(at('그냥 하기 싫어요', [q]), null, q);
+  }
   assert.match(careReply('crisis', 'ko').text, /109/);
 });
 

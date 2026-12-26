@@ -84,7 +84,7 @@ export default function AppLinkScreen() {
 
         {code ? (
           <View style={s.codeBox}>
-            <Text style={s.codeLabel}>초대 코드 — 맥스 3개월 무료</Text>
+            <Text style={s.codeLabel}>{codeNeedsCard() ? '초대 코드 · 프리미엄 3개월 무료' : '초대 코드 · 맥스 3개월 무료'}</Text>
             <Text noTr selectable style={s.code}>{code}</Text>
             {Platform.OS === 'web' ? (
               <PressableScale style={s.copy} onPress={copy} accessibilityRole="button">
@@ -93,7 +93,7 @@ export default function AppLinkScreen() {
               </PressableScale>
             ) : null}
             <Text style={s.steps}>1. 아래에서 앱을 받아 가입해요{'\n'}2. 오늘 탭의 '초대 코드가 있나요?'를 눌러요{'\n'}{codeNeedsCard()
-              ? '3. 이 코드를 넣고 결제 수단을 등록하면 맥스 3개월이 무료로 시작돼요. 언제든 취소할 수 있어요'
+              ? '3. 이 코드를 넣고 결제 수단을 등록하면 프리미엄 3개월이 무료로 시작돼요. 언제든 취소할 수 있어요'
               : '3. 이 코드를 붙여 넣으면 맥스 3개월이 바로 시작돼요'}</Text>
           </View>
         ) : null}

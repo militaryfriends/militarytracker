@@ -14,6 +14,7 @@ import {
   isProSub, isStoreSub, normalizeSub, storeCheckDue, REPLACE_SUB, type Subscription,
 } from './entitlement';
 import { syncStore } from './revenuecat';
+import { forgetSocialLinks } from './socialKr';
 import { claimByEmail, claimByPhone, importWaitlist, isPhone, normPhone, releaseWaitlist, setWaitlistMode, waitlistInfo } from './waitlist';
 import { codeBlock, codeNeedsCard, offerDays, type CodeBlock } from './offerPure';
 import { deleteBioDevices, handleBio, type BioRequest } from './biometric';
@@ -399,6 +400,8 @@ export const accountDelete = onCall({ ...opts, timeoutSeconds: 120 }, async (req
       .map((c) => deleteByQuery(db.collection(c).where('userId', '==', uid)))
   )).reduce((a, b) => a + b, 0);
   await deleteBioDevices(uid);
+  // 카카오 · 네이버로 이어진 계정 — 카카오 쪽 연결을 끊고 연결 기록을 지운다(실패해도 삭제는 계속)
+  await forgetSocialLinks(uid).catch((e) => logger.warn('social unlink skipped', { uid, e: String(e) }));
   await db.collection('promoAttempts').doc(uid).delete();
   await db.collection('aiCost').doc(uid).delete();
   await db.collection('coachState').doc(uid).delete();

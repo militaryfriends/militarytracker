@@ -206,6 +206,11 @@ test('서버 표에 없는 브랜드 메뉴는 앱의 브랜드 표에서', () =
   assert.equal(guideItem(guide, '네네치킨 후라이드 1마리')!.kcal, Math.round(fried[1]));
   assert.equal(guideItem(guide, '없는 브랜드 메뉴'), null);
   assert.equal(guideItem(guide, 'BHC'), null);
+  // 샌드위치 길이 — 표의 값이 15cm 하나라 30cm 는 두 개(12/26, 전에는 길이를 붙이면 못 찾았다)
+  const egg = guideItem(guide, '서브웨이 에그마요')!;
+  assert.ok(egg.kcal > 0);
+  assert.equal(guideItem(guide, '서브웨이 에그마요 15cm')!.kcal, egg.kcal);
+  assert.equal(guideItem(guide, '서브웨이 에그마요 30cm')!.kcal, egg.kcal * 2);
   assert.equal(guideItem(guide, ''), null);
   // 컵으로 파는 메뉴는 반 마리가 아니다 · 100g당 값뿐인 치킨은 마리로
   assert.ok(guideItem(guide, 'BHC 콜팝치킨')!.kcal < 700);
@@ -213,6 +218,12 @@ test('서버 표에 없는 브랜드 메뉴는 앱의 브랜드 표에서', () =
   assert.deepEqual([gold.q, gold.u], [0.5, '마리']); assert.ok(gold.kcal > 900 && gold.kcal < 1200);
   assert.deepEqual([guideItem(guide, '굽네치킨 고추바사삭 치킨 3조각')!.q, guideItem(guide, '굽네치킨 고추바사삭 치킨 300g')!.u], [3, 'g']);
   assert.equal(saysBrand('BHC 콜팝치킨'), true); assert.equal(saysBrand('치킨'), false); assert.equal(saysBrand('맥도날드'), false);
+  // 편의점 · 닭가슴살(12/25) — 별명으로 적어도 그 상품, 큰 봉지(100g당)는 이름만 적으면 한 팩 100g
+  const cu = menu('CU').find((r) => /삼각김밥/.test(r[0]))!;
+  assert.equal(guideItem(guide, `씨유 ${cu[0]}`)?.n, `CU ${cu[0]}`);
+  const bag = menu('하림').find((r) => r[4] === 'm' && r[5].includes('h'))!;
+  assert.equal(guideItem(guide, `하림 ${bag[0]}`)!.kcal, Math.round(bag[1]));
+  assert.equal(guideItem(guide, '하림 닭가슴살'), null); // 어느 상품인지 모르면 비슷한 것으로 바꿔 적지 않는다
   let ok = 0, all = 0;
   for (const b of guide.brands) for (const r of b.i.slice(0, 20)) { all++; if (guideItem(guide, `${b.n} ${r[0]}`)) ok++; }
   assert.ok(ok / all > 0.97, `${ok}/${all}`);

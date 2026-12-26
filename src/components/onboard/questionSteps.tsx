@@ -12,8 +12,10 @@ import { Opt, StepHead, type Update } from './basicSteps';
 import { o } from './styles';
 import { EquipPicker, defaultEquip, equipFits } from './EquipPicker';
 import { DaysPicker } from './DaysPicker';
-import { PressableScale } from '../../ui';
+import { PressableScale, Segmented } from '../../ui';
 import { t } from '../../i18n';
+import { JOINTS, jointName, type Joint } from '../../data/joints';
+import { MINUTES } from '../../utils/todayFit';
 
 export function StepSex({ p, update, num, total }: { p: UserProfile; update: Update; num: number; total: number }) {
   useThemeMode();
@@ -107,12 +109,54 @@ export function StepEquip({ p, update, num, total, onNext }: { p: UserProfile; u
   );
 }
 
-export function StepDays({ p, update, num, total }: { p: UserProfile; update: Update; num: number; total: number }) {
+/** 넉넉 + 세 칸 — 다섯 칸이면 320 폭에서 영어 · 중국어 글자('50 min')가 잘렸다. 50분은 보통 루틴 길이와 비슷해 줄어드는 것이 거의 없어 뺐다 */
+const ONBOARD_MINUTES: readonly number[] = MINUTES.filter((m) => m <= 40).sort((a, b) => b - a);
+/**
+ * 주 운동 일수. onMins 를 주면(처음 가입) 그 아래에 한 번에 쓸 수 있는 시간도 같이 묻는다 — 며칠 · 얼마나는 한 생각이라 질문을 하나 더 늘리지 않는다(12/25).
+ * 시간 칸은 운동 조절의 '쓸 수 있는 시간'과 같은 모양 · 같은 값이다. 기본은 '넉넉'(줄이지 않음)라 그대로 넘겨도 된다.
+ */
+export function StepDays({ p, update, num, total, mins, onMins }: {
+  p: UserProfile; update: Update; num: number; total: number; mins?: number | null; onMins?: (m: number | null) => void;
+}) {
   useThemeMode();
   return (
     <View>
       <StepHead num={num} total={total} q={'일주일에 며칠\n운동할 수 있나요?'} desc="무리 없이 지킬 수 있는 날짜로 골라 주세요." />
       <DaysPicker value={p.days} onChange={(d) => update('days', d)} />
+      {onMins ? (
+        <>
+          <Text style={[o.label, { marginTop: 18, marginBottom: 8 }]}>한 번에 쓸 수 있는 시간</Text>
+          <Segmented label={t('한 번에 쓸 수 있는 시간')} value={String(mins ?? 0)} onChange={(v) => onMins(v === '0' ? null : Number(v))}
+            options={[{ value: '0', label: t('넉넉') }, ...ONBOARD_MINUTES.map((m) => ({ value: String(m), label: t('{n}분', { n: m }) }))]} />
+          {mins != null ? <Text style={[o.desc, { marginTop: 8, marginBottom: 0 }]}>운동할 때마다 이 시간에 맞춰 휴식 · 세트 · 종목을 줄여요. 운동 조절에서 바꿀 수 있어요.</Text> : null}
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * 아픈 곳(12/25 대표: "아픈 곳이 있나요? 없으면 넘기기") — 운동 조절의 '아픈 곳'과 같은 여덟 곳, 같은 규칙.
+ * 아무것도 안 고르면 '없어요'다(아래 버튼이 그 말이 된다).
+ */
+export function StepPain({ pain, onChange, num, total }: { pain: readonly Joint[]; onChange: (v: Joint[]) => void; num: number; total: number }) {
+  useThemeMode();
+  const toggle = (j: Joint) => onChange(JOINTS.filter((x) => (x === j ? !pain.includes(j) : pain.includes(x))));
+  return (
+    <View>
+      <StepHead num={num} total={total} q="아픈 곳이 있나요?" desc="없으면 그대로 넘어가세요. 있으면 그곳에 부담이 큰 종목을 피해서 짜요." />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7 }}>
+        {JOINTS.map((j) => {
+          const on = pain.includes(j);
+          return (
+            <PressableScale haptic="select" key={j} style={[o.chip, { flexBasis: '22%', flexGrow: 1, paddingHorizontal: 2, alignItems: 'center', minHeight: 44 }, on && o.chipOn]}
+              onPress={() => toggle(j)} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={jointName(j)}>
+              <Text noTr style={[o.chipTxt, on && o.chipOnTxt]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={1.3}>{jointName(j)}</Text>
+            </PressableScale>
+          );
+        })}
+      </View>
+      {pain.length ? <Text style={[o.desc, { marginTop: 10, marginBottom: 0 }]}>끌 때까지 계속 피해요. 하다가 아프면 멈추고, 오래가면 진료부터 받으세요.</Text> : null}
     </View>
   );
 }

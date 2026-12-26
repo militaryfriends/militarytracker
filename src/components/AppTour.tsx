@@ -321,6 +321,7 @@ function Tour({ scope, path, busy, hold }: { scope: number; path: string; busy: 
     ...(icon && view?.mark !== 'tabbar' ? [{ ...icon, r: 25 }] : []),
   ];
   const bw = Math.min(W - 28, 452);
+  const big = W > 0 && W < NARROW ? 1 : BIG;
   const stand = put && place ? coachStand(view?.coach, put, place.area.top) : null;
 
   return (
@@ -363,23 +364,23 @@ function Tour({ scope, path, busy, hold }: { scope: number; path: string; busy: 
               </View>
             ))}
           </View>
-          <Text style={s.title} accessibilityRole="header" maxFontSizeMultiplier={1.5}>{title}</Text>
-          <Text style={s.body} maxFontSizeMultiplier={1.5}>{body}</Text>
+          <Text style={s.title} accessibilityRole="header" maxFontSizeMultiplier={big}>{title}</Text>
+          <Text style={s.body} maxFontSizeMultiplier={big}>{body}</Text>
           <View style={s.row}>
             {last ? null : (
               <PressableScale haptic="select" onPress={skip} hitSlop={6} style={s.link} accessibilityRole="button">
-                <Text style={s.skipTxt} maxFontSizeMultiplier={1.4}>건너뛰기</Text>
+                <Text style={s.skipTxt} maxFontSizeMultiplier={big}>건너뛰기</Text>
               </PressableScale>
             )}
             <View style={{ flex: 1 }} />
             {at.i > 0 ? (
               <PressableScale haptic="select" onPress={back} hitSlop={6} style={s.link} accessibilityRole="button">
-                <Text style={s.backTxt} maxFontSizeMultiplier={1.4}>이전</Text>
+                <Text style={s.backTxt} maxFontSizeMultiplier={big}>이전</Text>
               </PressableScale>
             ) : null}
             <PressableScale haptic="select" onPress={next} style={s.next} accessibilityRole="button"
               accessibilityLabel={last ? t('알겠어요') : t('다음, {i} / {n}', { i: at.i + 1, n: TOUR.length })}>
-              <Text style={s.nextTxt} maxFontSizeMultiplier={1.4}>{last ? '알겠어요' : '다음'}</Text>
+              <Text style={s.nextTxt} maxFontSizeMultiplier={big}>{last ? '알겠어요' : '다음'}</Text>
             </PressableScale>
           </View>
         </Animated.View>
@@ -409,6 +410,11 @@ function useActive(): boolean {
   }, []);
   return on;
 }
+
+/** 기기 글자를 키워도 말풍선 글자는 이만큼까지만 — 1.5배면 320 폭에서 말풍선이 화면 절반을 덮어 밝힌 칸이 잘렸다(12/26 대표 '글자는 덜 큰 게 낫다') */
+const BIG = 1.2;
+/** 이보다 좁은 화면(320 폭)에서는 말풍선 글자를 키우지 않는다 — 1.2배로도 한 줄이 두 줄이 되어 밝힌 칸의 아래 버튼이 반쯤 잘렸다 */
+const NARROW = 350;
 
 const s = themed(() => StyleSheet.create({
   block: { position: 'absolute' },

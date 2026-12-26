@@ -22,6 +22,7 @@ import { showAlert } from '../../src/utils/alert';
 import { BrandMark } from '../../src/components/brand/BrandMark';
 import { AuthField } from '../../src/components/auth/AuthField';
 import { SocialButtons, useSocialSupport } from '../../src/components/auth/SocialButtons';
+import { NO_SOCIAL, anySocial } from '../../src/services/socialAuth';
 import { D } from '../../src/components/auth/palette';
 import { FONT, PressableScale, haptic } from '../../src/ui';
 import { t, tr } from '../../src/i18n';
@@ -47,7 +48,7 @@ export default function SignupScreen() {
   // 건강(신체) 정보는 민감정보라 별도 동의가 필요하다 — 셋 다 필수
   const [agree, setAgree] = useState({ terms: false, privacy: false, health: false });
   const allAgreed = agree.terms && agree.privacy && agree.health;
-  const social = useSocialSupport() ?? { apple: false, google: false };
+  const social = useSocialSupport() ?? NO_SOCIAL;
   const emailRef = useRef<TextInputInstance>(null);
   const pwRef = useRef<TextInputInstance>(null);
 
@@ -91,13 +92,13 @@ export default function SignupScreen() {
             if (w) {
               showAlert(
                 byInviteCode(sub) ? '초대 코드가 확인됐어요' : '대기자 명단에 있으시네요!',
-                t('오늘 탭에서 결제 수단만 등록하시면 맥스 {label}이 무료예요. 지금 내시는 돈은 0원이고, 불편하시면 바로 취소하실 수 있어요.', { label: OFFER_LABEL[w] }),
+                t('오늘 탭에서 결제 수단만 등록하시면 프리미엄 {label}이 무료예요. 지금 내시는 돈은 0원이고, 불편하시면 바로 취소하실 수 있어요.', { label: OFFER_LABEL[w] }),
               );
               return;
             }
             showAlert('초대 코드 적용', "맥스를 무료로 쓰실 수 있어요. 쓰다가 불편한 점은 오늘 탭 오른쪽 위 '의견'에 마음껏 남겨 주세요.");
           })
-          .catch((e: unknown) => showAlert('초대 코드', t("{msg} 가입은 완료됐어요 — 오늘 탭의 '초대 코드가 있나요?'에서 다시 넣을 수 있어요.", { msg: e instanceof Error ? e.message : t('코드를 확인하지 못했습니다.') })));
+          .catch((e: unknown) => showAlert('초대 코드', t("{msg} 가입은 완료됐어요. 오늘 탭의 '초대 코드가 있나요?'에서 다시 넣을 수 있어요.", { msg: e instanceof Error ? e.message : t('코드를 확인하지 못했습니다.') })));
       }
     } catch (e: any) {
       haptic.error();
@@ -143,7 +144,7 @@ export default function SignupScreen() {
           </Animated.View>
 
           {/* 구글 · 애플로 바로(1.1.3 빌드부터 · 설정이 있을 때만) — 입력칸 없이 끝난다 */}
-          {social.apple || social.google ? (
+          {anySocial(social) ? (
             <Animated.View entering={enter(1)} style={styles.socialBox}>
               <SocialButtons sup={social} />
               <View style={styles.orRow}><View style={styles.orLine} /><Text style={styles.orTxt}>또는 이메일로 가입</Text><View style={styles.orLine} /></View>

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { toItem, toStaple, type EatData, type EatItem } from '../eatGuide';
 import { findKey, stapleKeys } from '../foodFind';
-import { BRAND_ALIAS, brandKeys, orderBrands, searchEat, splitBrand, type EatIndexRow } from '../eatSearch';
+import { BRAND_ALIAS, BRAND_FIRST, BRAND_GROUP, BRAND_OF_FOOD, brandKeys, orderBrands, searchEat, splitBrand, type EatIndexRow } from '../eatSearch';
 
 const data = JSON.parse(readFileSync('src/data/eatGuide.json', 'utf8')) as EatData;
 const ordered = orderBrands(data.brands);
@@ -44,6 +44,54 @@ test('줄임말 · 덜 적은 이름 · 영어 이름으로도 브랜드를 찾�
   for (const [q, n] of pairs) assert.equal(find(q).brand, n, q);
   assert.ok(find('스벅 아메리카노').brandMenus.length >= 1);
   assert.ok(find('메가 커피 아메리카노').brandMenus.every((x) => x.name.includes('아메리카노')));
+});
+
+test('흔히 부르는 이름(12/25) — 표에 적힌 이름과 달라도 그 브랜드가 열린다', () => {
+  const pairs: [string, string][] = [
+    ['요아정', '요거트아이스크림의정석'], ['BBQ', '비비큐'], ['써브웨이', '서브웨이'], ['맥날', '맥도날드'], ['스벅', '스타벅스'],
+    ['씨유', 'CU'], ['cu', 'CU'], ['지에스', 'GS25'], ['gs25', 'GS25'], ['세븐', '세븐일레븐'], ['이마트', '이마트24'],
+    ['쉑쉑', '쉐이크쉑'], ['셰이크쉑', '쉐이크쉑'], ['파이브 가이즈', '파이브가이즈'], ['김천', '김밥천국'], ['깐부', '깐부치킨'], ['명륜진사', '명륜진사갈비'],
+    ['탕화쿵푸', '탕화쿵푸마라탕'], ['아웃백스테이크하우스', '아웃백'], ['훌랄라', '훌랄라참숯치킨'],
+    ['할리스커피', '할리스'], ['엔젤리너스', '엔제리너스'], ['매머드커피', '매머드익스프레스'], ['파스쿠치', '파스쿠찌'], ['탐탐', '탐앤탐스'], ['알볼로', '피자알볼로'], ['피나치공', '피자나라치킨공주'],
+  ];
+  for (const [q, n] of pairs) assert.equal(find(q).brand, n, q);
+  // 이어 적은 말은 그 브랜드 안에서
+  assert.ok(find('씨유 샌드위치').brandMenus.length > 5 && find('씨유 샌드위치').brandMenus.every((x) => x.name.includes('샌드위치')));
+  assert.ok(find('한끼통살 닭가슴살 갈릭맛').brandMenus.some((x) => x.it.n === '갈릭맛'));
+  // 두 글자 영문 이름은 낱말째 맞을 때만
+  for (const q of ['cup', 'curry', 'cucumber']) assert.notEqual(find(q).brand, 'CU', q);
+  assert.equal(find('cu 김밥').brand, 'CU');
+  // 'pascucci' 가운데에 든 'cu' 때문에 CU 위에 파스쿠찌가 뜨던 것(12/25 화면 점검)
+  assert.deepEqual(find('cu').brands, []);
+  assert.equal(find('pascucci').brand, '파스쿠찌');
+});
+
+test("'편의점' — 네 곳을 나란히, 이어 적으면 그 안에서, 거기 없으면 그 말만으로 찾는다", () => {
+  assert.deepEqual(find('편의점').brands, BRAND_GROUP['편의점']);
+  const box = find('편의점 도시락');
+  assert.ok(box.menus.length > 10 && box.menus.every((x) => BRAND_GROUP['편의점'].includes(x.prefix) && x.name.includes('도시락')));
+  assert.deepEqual(find('편 의점 도시락').menus, box.menus);
+  const cola = find('편의점 콜라');
+  assert.ok(cola.foods.some((x) => x.it.n === '콜라'));
+});
+
+test("'닭가슴살' — 재료가 먼저, 위에 닭가슴살 브랜드들. '쉐이크' · '파이'는 브랜드가 아니라 음식을 찾는다", () => {
+  const r = find('닭가슴살');
+  assert.equal(r.brand, null);
+  assert.equal(r.foods[0].it.n, '닭가슴살');
+  assert.deepEqual(r.brands, BRAND_OF_FOOD['닭가슴살']);
+  // 음식 이름의 앞부분이 브랜드 하나와만 맞아도('파이' → 파이브가이즈, '미트' → 미트리) 브랜드로 넘어가지 않고 그 음식을 찾는다
+  for (const [w, n] of [['쉐이크', '쉐이크쉑'], ['파이', '파이브가이즈'], ['미트', '미트리']]) {
+    const x = find(w);
+    assert.equal(x.brand, null, w);
+    assert.ok(x.brands.includes(n) && x.menus.length > 10, w);
+  }
+});
+
+test('처음 화면의 브랜드 · 묶음 말에 적은 이름은 모두 표에 있다', () => {
+  const have = new Set(data.brands.map((b) => b.n));
+  for (const n of [...BRAND_FIRST, ...Object.values(BRAND_GROUP).flat(), ...Object.values(BRAND_OF_FOOD).flat(), ...Object.keys(BRAND_ALIAS)]) assert.ok(have.has(n), n);
+  assert.equal(new Set(BRAND_FIRST).size, BRAND_FIRST.length);
 });
 
 test('이름이 겹치는 브랜드가 여럿이면 고르게 하고, 메뉴는 이름으로 찾는다', () => {

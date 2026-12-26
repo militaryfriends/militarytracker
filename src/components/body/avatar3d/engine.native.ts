@@ -92,7 +92,7 @@ function nativeRev(): number {
 const NATIVE_REV = nativeRev();
 if (Platform.OS === 'android' && !__DEV__ && nativeConst().executionEnvironment !== 'storeClient' && NATIVE_REV < NEED_NATIVE_REV) {
   broken = true;
-  brokenWhy = '이 안드로이드 빌드는 3D 를 그릴 수 없습니다 — 새 빌드로 업데이트하면 켜집니다';
+  brokenWhy = '이 안드로이드 빌드는 3D 를 그릴 수 없습니다. 새 빌드로 업데이트하면 켜집니다';
 }
 
 export const native3D = (sex: Sex) => !broken && MODEL_SEXES.includes(sex) && !!MODEL_SRC[sex];

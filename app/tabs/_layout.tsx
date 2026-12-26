@@ -10,7 +10,7 @@ import AppTour from '../../src/components/AppTour';
 import { sessionDocked, useSessionDocked } from '../../src/stores/sessionDock';
 import { GuideScope, newGuideScope, setGuideLayer, useGuideStore } from '../../src/stores/guideStore';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { scheduleCheckinNotices, scheduleComeback, scheduleSubNotices, scheduleWorkoutTimes, useNudgePrefs } from '../../src/services/reminders';
+import { clearStaleWorkoutNotices, scheduleCheckinNotices, scheduleComeback, scheduleSubNotices, scheduleWorkoutTimes, useNudgePrefs } from '../../src/services/reminders';
 import { checkinDueIn } from '../../src/components/body/progress';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { nextDayIdx } from '../../src/utils/stats';
@@ -25,6 +25,13 @@ export default function TabLayout() {
   const docked = useSessionDocked();
   const busy = !!session || !!summary;
   const overlay = (!!session && !docked) || !!summary;
+  // 운동이 없는데 알림 목록에 남은 운동 알림을 치운다(12/26). 폰이 운동 중인 앱을 내리면 뒷정리가 돌지 않아 끝난 '휴식 중' 한 줄이 남았다.
+  // 저장된 운동을 다 읽은 뒤에 본다: 읽기 전에는 이어 갈 운동이 있어도 없는 것으로 보인다
+  useEffect(() => {
+    const sweep = () => { if (!useAppStore.getState().session) void clearStaleWorkoutNotices(); };
+    if (useAppStore.persist.hasHydrated()) { sweep(); return; }
+    return useAppStore.persist.onFinishHydration(sweep);
+  }, []);
   // 마지막 운동이 바뀔 때마다 "다시 시작" 알림을 다시 예약 (첫 운동을 마친 뒤 권한을 묻는다)
   const lastAt = useAppStore((s) => s.logs[0]?.createdAt ?? null);
   // 세기 · 시간을 바꿔도 다시 예약한다. 첫 알림에는 다음에 할 운동 이름을 넣는다
@@ -32,9 +39,11 @@ export default function TabLayout() {
   // 아픈 곳이 있으면 이름을 뺀다 — 무릎이 아픈 사람에게 '오늘 차례는 하체예요'가 갔다(12/25)
   const hurt = useAppStore((s) => s.care.pain.length > 0);
   const nextName = useAppStore((s) => (s.plan && !s.care.pain.length ? s.plan.days[nextDayIdx(s.logs, s.plan)]?.name : undefined));
+  // 집에서 운동하는 사람에게 헬스장 이야기를 보내지 않는다(12/26)
+  const home = useAppStore((s) => s.profile?.env === 'home');
   useEffect(() => {
-    if (lastAt) void scheduleComeback(lastAt, true, nextName, hurt);
-  }, [lastAt, nudge.level, nudge.hour, nudge.week, nextName, hurt]);
+    if (lastAt) void scheduleComeback(lastAt, true, nextName, hurt, home);
+  }, [lastAt, nudge.level, nudge.hour, nudge.week, nextName, hurt, home]);
   // 요일별 운동 시간 알림 — 운동 기록이 없어도 예약한다(새 사용자). 권한은 설정에서 켤 때 묻는다
   useEffect(() => {
     void scheduleWorkoutTimes(lastAt, nextName);

@@ -33,6 +33,7 @@ import {
 } from '../services/reminders';
 import { screenAwake, useRestAwake } from '../services/restAwake';
 import { liveEnd, liveShow } from '../services/liveActivity';
+import { restCountdownOn } from '../services/restCountdown';
 import { awakeUntil } from '../utils/restAwake';
 import { clockAt, mainStep, moreRest, nextSet, restRingFits, setLine, tooSoon } from '../utils/workoutNotice';
 import { ProgressRing } from '../ui/ProgressRing';
@@ -567,6 +568,8 @@ const SessionBody = memo(function SessionBody() {
   const actRef = useRef<(a: WorkoutAction) => void>(() => {});
   useEffect(() => onWorkoutAction((a) => actRef.current(a), undockSession), []);
   useEffect(() => {
+    // 폰이 앱을 내렸다 다시 띄우면 '돌아왔다'는 신호 없이 이 화면이 바로 뜬다. 알림 목록에 남아 있던 한 줄을 여기서 지운다(12/26 에뮬레이터)
+    if (AppState.currentState !== 'background') void clearWorkoutNotice();
     const sub = AppState.addEventListener('change', (st) => {
       if (st === 'background') liveRef.current();
       else if (st === 'active') { void clearWorkoutNotice(); void cancelRestNudge(); }
@@ -918,7 +921,9 @@ const SessionBody = memo(function SessionBody() {
       oneTap: !!nxt?.oneTap,
     };
     // 끝나는 시각은 오전/오후를 붙여서 — "00:10:08에 끝나요"는 타이머처럼 읽힌다(workoutNotice.clockAt)
+    // 남은 시간이 알림에서 스스로 줄어드는 빌드(안드로이드, services/restCountdown)에서는 시각을 적지 않는다(12/25 대표: "얼마나 남았는지를 알아야")
     const restTitle = (ends: number) => {
+      if (restCountdownOn()) return tx('휴식 중');
       const c = clockAt(ends);
       return c.pm ? tx('휴식 중 · 오후 {t}에 끝나요', { t: c.t }) : tx('휴식 중 · 오전 {t}에 끝나요', { t: c.t });
     };
@@ -935,6 +940,7 @@ const SessionBody = memo(function SessionBody() {
       void showWorkoutNotice({
         kind: resting ? 'rest' : 'set',
         title: resting && ends ? restTitle(ends) : doingNo ? tx('{v}세트 하는 중', { v: doingNo }) : tx('운동 중 · 다음 세트 차례'),
+        endsAt: resting ? ends : null,
         body: noticeRef.current.body,
         oneTap: noticeRef.current.oneTap,
       });
@@ -989,6 +995,7 @@ const SessionBody = memo(function SessionBody() {
       prIds: [...new Set(prIds)],
       saved,
       endedAt: log.createdAt,
+      left: (session?.data ?? []).reduce((n, x) => n + x.sets.filter((t) => !t.done).length, 0),
     });
   }
 
@@ -1171,7 +1178,7 @@ const SessionBody = memo(function SessionBody() {
         {/* 끄는 자리 — 손잡이 + 휴식 칸. 세로로 끌면 시트가 따라오고, 손잡이는 눌러도 오르내린다 */}
         <View {...sheetPan.panHandlers} style={[s.dragZone, kb && s.gone]}>
           <PressableScale haptic={false} scaleTo={1} style={s.grabZone} onPress={() => settle(up ? 0 : 1)}
-            accessibilityLabel={up ? tx('세트 칸 내리기 — 영상 펼치기') : tx('세트 칸 올리기 — 영상 접기')}>
+            accessibilityLabel={up ? tx('세트 칸 내리기, 영상 펼치기') : tx('세트 칸 올리기, 영상 접기')}>
             <Animated.View style={[s.grab, grabAnim]} />
           </PressableScale>
 
@@ -1708,7 +1715,7 @@ const s = themed(() => StyleSheet.create({
   setRow: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 16, paddingVertical: 2 },
   setRowNow: { backgroundColor: colors.panel2 },
   colHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2 },
-  colTxt: { fontSize: 10.5, fontWeight: '700', color: colors.muted, textAlign: 'center' },
+  colTxt: { fontSize: 11, fontWeight: '700', color: colors.muted, textAlign: 'center' },
   colNum: { width: 18, textAlign: 'right' },
   colFlex: { flex: 1 },
   colCk: { width: 56 },
@@ -1729,11 +1736,12 @@ const s = themed(() => StyleSheet.create({
   setInputDone: { borderColor: colors.line, backgroundColor: colors.panel },
   // 숫자판이 고치고 있는 칸
   setInputOn: { borderColor: colors.ink, borderWidth: 2 },
-  setVal: { fontSize: 17, color: colors.ink, textAlign: 'center', fontWeight: '600', fontVariant: ['tabular-nums'] },
+  // 굴림자 · 숫자판과 같은 숫자 글꼴(12/26) — 적는 곳과 적힌 곳의 숫자 모양이 달랐다
+  setVal: { fontFamily: FONT.num, fontSize: 21, lineHeight: 24, color: colors.ink, textAlign: 'center', fontVariant: ['tabular-nums'] },
   setValDone: { color: colors.mid },
   setPlan: { fontSize: 10.5, fontWeight: '700', color: colors.muted },
   // 빈 칸의 흐린 값 — 지난 기록은 흐리게, 오늘 앞 세트에서 이어진 값은 조금 진하게
-  setValHint: { color: colors.placeholder, fontWeight: '500' },
+  setValHint: { fontFamily: FONT.numSemi, color: colors.placeholder },
   setValToday: { color: colors.mid, fontWeight: '500' },
   setX: { fontSize: 12, color: colors.muted },
   ck: {
@@ -1812,7 +1820,7 @@ const p = themed(() => StyleSheet.create({
   },
   thumb: { width: 48, height: 48 },
   name: { fontSize: 14, fontWeight: '600', color: colors.ink },
-  meta: { fontSize: 10.5, color: colors.muted, marginTop: 2 },
+  meta: { fontSize: 11, color: colors.muted, marginTop: 2 },
   hurt: { fontSize: 11.5, color: colors.mid, marginTop: 3 },
   pick: { fontSize: 12, color: colors.mid, fontWeight: '700' },
 }));
