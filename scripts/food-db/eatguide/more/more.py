@@ -214,7 +214,7 @@ def est_row(it, cat, refs, cup):
         cat = 'burger'
     if cat in FAM and re.search(r'제로|슈가프리|무가당|0\s?kcal', n, re.I):  # 단맛을 뺀 음료를 같은 이름의 단 음료 값으로 적지 않는다
         return None, '제로 음료는 값을 모름'
-    if cat in FAM:
+    if cat in FAM and 'fix' not in it:
         v, why = by_name(cat, rd)
         if v:
             vol = it.get('ml') or it.get('g') or (cup if FAM[cat] == 'cafe' and not re.search(FOODISH + '|에스프레소', n) else None) or v['g']
@@ -223,7 +223,7 @@ def est_row(it, cat, refs, cup):
             if it.get('h'):
                 vol = 100
             total = {a: None if v.get(a) is None else v[a] * vol / 100 for a in M.COL}
-            drink = FAM[cat] == 'cafe' and (it.get('ml') or (cup and vol == cup) or not re.search(FOODISH, n))
+            drink = FAM[cat] == 'cafe' and (it.get('ml') or (cup and vol == cup) or not re.search(FOODISH, rd))
             kind = 'd' if drink else 'm' if cat in ('pizza', 'burger', 'sandwich') or re.search(r'샌드위치|토스트|파니니|베이글', n) else 't'
             return row(n, total, vol, kind, 'h' if it.get('h') else 'w' if cat == 'pizza' else 'l' if drink else ''), f"{why} × {vol:.0f}"
     if 'fix' in it:  # 손으로 고친 줄 — [[묶음, 그램], …], o 는 규칙과 같은 옵션
@@ -248,6 +248,10 @@ def est_row(it, cat, refs, cup):
     kind, parts, o, src, where = hit
     if '꼬마' in rd and parts[0][0].startswith('김밥') and 'fix' not in it:  # 꼬마김밥은 맛이 달라도 한 접시 200g
         parts = [(parts[0][0], 200)] + parts[1:]
+    if re.match(r'\(?미니', rd) and parts[0][1] >= 400 and 'fix' not in it and not it.get('g'):  # '미니우동' 은 한 그릇의 절반
+        parts = [(p[0], p[1] / 2, *p[2:]) for p in parts]
+    if re.search(r'컵(떡볶이|볶이|라볶이)', sq(rd)) and 'fix' not in it and not it.get('g'):  # 카페의 컵떡볶이
+        parts = [(parts[0][0], 200)]
     if re.search(r'1/2|½|반\s?마리', n) and cat != 'chicken' and not it.get('g'):
         parts = [(p[0], p[1] / 2, *p[2:]) for p in parts]
     g, per = it.get('g') or next((float(x) for x in GRAM.findall(text)), None), max(1, it.get('for') or 1)
@@ -279,6 +283,8 @@ def est_row(it, cat, refs, cup):
         nm += ' (구운 것)'
     if 'h' not in flags and (o.get('w') or per > 1) and (per > 1 or v['k'] >= 700):
         flags += 'w'
+    if it.get('k') == 'd':
+        flags += 'l'  # 마시는 것은 ml 로 보인다
     return row(nm, v, 100 if 'h' in flags else total, it.get('k') or kind, flags), f"{'+'.join(f'{p[0]} {p[1]:.0f}g' for p in parts)}" + ('' if where == 'n' else f' ({where}로 찾음)') + (' ?맛' if '못 읽어' in src else '')
 
 
