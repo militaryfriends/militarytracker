@@ -14,7 +14,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, themed, useThemeMode } from '../../src/theme';
-import { PressableScale, PRESS_SCALE } from '../../src/ui';
+import { PressableScale, PRESS_SCALE, TYPE } from '../../src/ui';
 import { useAuthStore } from '../../src/stores/authStore';
 import { useAppStore } from '../../src/stores/appStore';
 import { projectNow } from '../../src/components/body/progress';
@@ -368,7 +368,7 @@ const s = themed(() => StyleSheet.create({
   foot: {
     paddingHorizontal: 18, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.bg,
   },
-  toolsHead: { fontSize: 11, fontWeight: '800', color: colors.muted, letterSpacing: 1, marginTop: 4 },
+  toolsHead: { ...TYPE.label, color: colors.muted, marginTop: 4 },
   tools: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8, marginBottom: 10 },
   tool: {
     flexDirection: 'row', alignItems: 'center', gap: 6, width: '48.8%',

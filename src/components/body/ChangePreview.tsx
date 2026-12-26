@@ -148,5 +148,5 @@ const s = themed(() => StyleSheet.create({
     backgroundColor: colors.ink, borderWidth: 3, borderColor: colors.bg,
   },
   ends: { flexDirection: 'row', justifyContent: 'space-between', marginHorizontal: 2 },
-  endTxt: { fontSize: 10.5, color: colors.muted, fontWeight: '700' },
+  endTxt: { fontSize: 11, color: colors.muted, fontWeight: '700' },
 }));

@@ -100,7 +100,6 @@ export default function CardioScreen() {
     setRunFrom(null);
   };
   const toggle = () => {
-    haptic.tap();
     if (runFrom != null) pause();
     else { const t = Date.now(); setNow(t); setRunFrom(t); }
   };

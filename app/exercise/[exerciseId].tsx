@@ -15,7 +15,7 @@ import { useAuthStore } from '../../src/stores/authStore';
 import { prescription, repsText } from '../../src/utils/prescription';
 import { repTarget } from '../../src/utils/progression';
 import { lastRecordOf, personalBest, e1rm, fmtSetDetail } from '../../src/utils/stats';
-import { PressableScale, PRESS_SCALE } from '../../src/ui';
+import { PressableScale, PRESS_SCALE, TYPE, FONT, splitNum } from '../../src/ui';
 import { useScreenSize } from '../../src/ui/screenSize';
 import { heroWidth } from '../../src/utils/screenFit';
 import { t, tr } from '../../src/i18n';
@@ -70,16 +70,11 @@ export default function ExerciseDetailScreen() {
         />
 
         <View style={s.pad}>
-          <View style={s.tagRow}>
-            <View style={s.tagDark}><Text style={s.tagDarkTxt}>{PPL_LABEL[e.ppl]}</Text></View>
-            {e.eq.map((q) => (
-              <View key={q} style={s.tag}><Text style={s.tagTxt}>{EQUIP_LABEL[q]}</Text></View>
-            ))}
-            <View style={s.tag}><Text style={s.tagTxt}>{LEVEL_LABEL[e.lv]}</Text></View>
-            <View style={s.tag}><Text style={s.tagTxt}>{e.pl.includes('home') ? '홈트 가능' : '헬스장'}</Text></View>
-          </View>
-
+          {/* 어디에 힘이 들어가는지를 먼저, 분류는 그 아래 글 한 줄로(칩 상자 네댓 개였다, 12/26) */}
           <Text style={s.target}>{e.g}</Text>
+          <Text style={s.tagLine}>
+            {[tr(PPL_LABEL[e.ppl]), ...e.eq.map((q) => tr(EQUIP_LABEL[q])), tr(LEVEL_LABEL[e.lv]), e.pl.includes('home') ? t('홈트 가능') : t('헬스장')].join(' · ')}
+          </Text>
 
           <View style={s.specRow}>
             {/* 레벨을 고른 적 없는 사람(가입 없이 둘러보기)에게 '내 레벨'이라고 하지 않는다(12/24) */}
@@ -105,24 +100,29 @@ export default function ExerciseDetailScreen() {
             </View>
           ) : null}
 
-          {pb && (
-            <View style={s.pbBox}>
-              <Text style={s.pbLabel}>개인 기록</Text>
-              <Text style={s.pbVal}>
-                {pb.w > 0 ? `${pb.w}kg × ${pb.r}` : fmtSetDetail(pb)}
-                {pb.w > 0 ? <Text style={s.pbEst}>{'  '}{t('·  추정 1RM {e1rm}kg', { e1rm: Math.round(e1rm(pb.w, pb.r)) })}</Text> : null}
-              </Text>
+          {/* 내 기록 — 개인 기록과 지난 기록을 한 칸에(초록 상자 + 회색 상자 두 개였다, 12/26) */}
+          {pb || last ? (
+            <View style={s.recBox}>
+              {pb ? (
+                <View style={s.recRow}>
+                  <Text style={s.recK}>개인 기록</Text>
+                  <Text style={s.recV} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                    {pb.w > 0 ? `${pb.w}kg × ${pb.r}` : fmtSetDetail(pb)}
+                    {pb.w > 0 ? <Text style={s.recSub}>{'  '}{t('·  추정 1RM {e1rm}kg', { e1rm: Math.round(e1rm(pb.w, pb.r)) })}</Text> : null}
+                  </Text>
+                </View>
+              ) : null}
+              {last ? (
+                <View style={[s.recRow, pb ? s.recRowLine : null]}>
+                  <Text style={s.recK}>지난 기록</Text>
+                  <Text style={s.recV} numberOfLines={1}>
+                    {t('{sets}세트', { sets: last.sets })}
+                    {last.volume > 0 ? <Text style={s.recSub}>{'  '}{t('총 {n}kg', { n: last.volume.toLocaleString('ko-KR') })}</Text> : null}
+                  </Text>
+                </View>
+              ) : null}
             </View>
-          )}
-
-          {last && (
-            <View style={s.lastBox}>
-              <Text style={s.lastTxt}>
-                최근 기록 · <Text style={s.lastHi}>{t('{sets}세트', { sets: last.sets })}</Text>
-                {last.volume > 0 ? <Text style={s.lastHi}>{'  '}{t('총 {n}kg', { n: last.volume.toLocaleString('ko-KR') })}</Text> : null}
-              </Text>
-            </View>
-          )}
+          ) : null}
 
           {form ? (
             <>
@@ -172,11 +172,14 @@ function Spec({ value, unit, label }: { value: string; unit: string; label: stri
   useThemeMode();
   // 좁은 폰(320 · 344)에서 '12-15회' · '30-60초'의 끝 글자만 다음 줄로 떨어졌다(12/24) — 칸 안 여백을 줄이고 한 줄로, 안 들어가면 글자를 줄인다
   const { width } = useWindowDimensions();
+  // '6-10회' 의 '회' 처럼 값에 붙어 온 단위는 숫자에서 떼어 작게 쓴다(숫자 글꼴에는 한글이 없어 같은 크기로 두면 굵기가 어긋난다)
+  const [, main, post] = splitNum(value);
+  const tail = post + unit;
   return (
     <View style={[s.spec, width < 350 && s.specTight]}>
       <Text style={s.specVal} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
-        {value}
-        <Text style={s.specUnit}>{unit}</Text>
+        {main}
+        <Text style={s.specUnit}>{tail}</Text>
       </Text>
       <Text style={s.specLabel}>{label}</Text>
     </View>
@@ -198,29 +201,25 @@ function Point({ text, mode }: { text: string; mode: 'w' | 'c' }) {
 const s = themed(() => StyleSheet.create({
   hero: { width: '100%', aspectRatio: 1 },
   pad: { paddingHorizontal: 16, paddingTop: 16 },
-  tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  tag: { backgroundColor: colors.panel3, borderRadius: 7, paddingHorizontal: 8, paddingVertical: 4 },
-  tagTxt: { fontSize: 10, color: colors.muted, fontWeight: '600' },
-  tagDark: { backgroundColor: colors.ink, borderRadius: 7, paddingHorizontal: 8, paddingVertical: 4 },
-  tagDarkTxt: { fontSize: 10, color: colors.bg, fontWeight: '800' },
-  target: { fontSize: 14, color: colors.mid, marginTop: 12 },
+  tagLine: { fontSize: 12, color: colors.muted, marginTop: 4, lineHeight: 18 },
+  target: { fontSize: 15, fontWeight: '600', color: colors.ink },
 
   specRow: { flexDirection: 'row', gap: 8, marginTop: 14 },
   spec: {
-    flex: 1, backgroundColor: colors.panel, borderRadius: 14, padding: 14,
-    borderWidth: 1, borderColor: colors.line,
+    flex: 1, backgroundColor: colors.panel2, borderRadius: 14, padding: 14,
+    borderWidth: 1, borderColor: colors.tileLine,
   },
   specTight: { paddingHorizontal: 10 },
-  specVal: { fontSize: 18, fontWeight: '800', color: colors.ink },
+  specVal: { fontFamily: FONT.num, fontSize: 24, lineHeight: 26, color: colors.ink, fontVariant: ['tabular-nums'] },
   specUnit: { fontSize: 11, fontWeight: '600', color: colors.mid },
   specLabel: { fontSize: 10, color: colors.muted, marginTop: 4 },
 
   rirBox: {
     backgroundColor: colors.panel2, borderRadius: 14, padding: 14,
-    borderWidth: 1, borderColor: colors.line2, marginTop: 10,
+    borderWidth: 1, borderColor: colors.tileLine, marginTop: 10,
   },
   rirHead: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginBottom: 6 },
-  rirLabel: { fontSize: 10, fontWeight: '800', color: colors.muted, letterSpacing: 1.5 },
+  rirLabel: { ...TYPE.label, color: colors.muted },
   rirRange: { fontSize: 15, fontWeight: '800', color: colors.ink },
   rirNote: { fontSize: 12.5, color: colors.mid, lineHeight: 19 },
 
@@ -228,22 +227,18 @@ const s = themed(() => StyleSheet.create({
     backgroundColor: colors.wrongBg, borderRadius: 14, padding: 14,
     borderWidth: 1, borderColor: colors.wrongLine, marginTop: 10,
   },
-  riskTitle: { fontSize: 11, fontWeight: '800', color: colors.wrong, letterSpacing: 0.5, marginBottom: 6 },
+  riskTitle: { fontSize: 12, fontWeight: '700', color: colors.wrong, marginBottom: 6 },
   riskTxt: { fontSize: 13, color: colors.ink, lineHeight: 20 },
 
-  pbBox: {
-    backgroundColor: colors.goodBg, borderRadius: 12, padding: 12,
-    borderWidth: 1, borderColor: colors.goodLine, marginTop: 10,
+  recBox: {
+    backgroundColor: colors.panel2, borderRadius: 14, paddingHorizontal: 14,
+    borderWidth: 1, borderColor: colors.tileLine, marginTop: 10,
   },
-  pbLabel: { fontSize: 10, fontWeight: '800', color: colors.good, letterSpacing: 1.5 },
-  pbVal: { fontSize: 15, fontWeight: '800', color: colors.ink, marginTop: 5 },
-  pbEst: { fontSize: 11, fontWeight: '600', color: colors.mid },
-  lastBox: {
-    backgroundColor: colors.panel2, borderRadius: 12, padding: 12,
-    borderWidth: 1, borderColor: colors.line, marginTop: 10,
-  },
-  lastTxt: { fontSize: 12, color: colors.muted },
-  lastHi: { color: colors.ink, fontWeight: '700' },
+  recRow: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  recRowLine: { borderTopWidth: 1, borderTopColor: colors.line },
+  recK: { ...TYPE.label, color: colors.muted, flexShrink: 0 },
+  recV: { flexShrink: 1, fontSize: 15, fontWeight: '700', color: colors.ink, textAlign: 'right', fontVariant: ['tabular-nums'] },
+  recSub: { fontSize: 12, fontWeight: '500', color: colors.mid },
 
   pointRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: 12 },
   pointIcon: {
@@ -258,7 +253,7 @@ const s = themed(() => StyleSheet.create({
   pTxtC: { color: colors.mid },
   // flex: 1(기준 0)은 웹에서 줄 높이를 낮게 잡아 셋째 줄이 잘렸다(검수 2) — 남는 폭만 채우고 높이는 글이 정한다
   pointTxt: { fontSize: 14, color: colors.ink, lineHeight: 21, flexGrow: 1, flexShrink: 1, flexBasis: 'auto', minWidth: 0 },
-  emptyForm: { fontSize: 13, color: colors.muted, lineHeight: 21 },
+  emptyForm: { fontSize: 13, color: colors.muted, lineHeight: 21, marginBottom: 10 },
 
   relGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   relCard: { width: '31%' },
