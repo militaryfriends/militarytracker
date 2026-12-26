@@ -96,7 +96,7 @@ test('사진만 올린 종목은 영상 있는 종목으로 세지 않는다 —
   assert.match(read('src', 'utils', 'planner.ts'), /const VIDEO_IDS = videoIdsOf\(/);
 });
 
-test('영상이 자동으로 나오는 자리는 셋 — 새로 생기면 사진만 있는 종목도 같이 챙긴다', () => {
+test('영상이 자동으로 나오는 자리는 넷 — 새로 생기면 사진만 있는 종목도 같이 챙긴다', () => {
   const spots: string[] = [];
   const walk = (d: string) => {
     for (const n of readdirSync(d)) {
@@ -112,7 +112,9 @@ test('영상이 자동으로 나오는 자리는 셋 — 새로 생기면 사진
     }
   };
   walk('app'); walk('src');
-  assert.deepEqual(spots.sort(), ['SessionPlayer.tsx', '[exerciseId].tsx', 'welcome.tsx']);
+  assert.deepEqual(spots.sort(), ['SessionPlayer.tsx', 'SubNudge.tsx', '[exerciseId].tsx', 'welcome.tsx']);
+  // 구독 안내 창은 영상이 있을 때만 튼다. 사진만 있는 종목이면 사진만 보여 준다
+  assert.match(read('src', 'components', 'SubNudge.tsx'), /autoPlay=\{mediaRank\(media, clip\) === 0\}/);
 });
 
 test('앱에 든 목록 — 영상도 사진도 없는 이름은 없고, 모르는 종목도 없다', () => {

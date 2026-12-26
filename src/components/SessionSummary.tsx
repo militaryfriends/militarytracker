@@ -42,18 +42,18 @@ export default function SessionSummary() {
     // 이 운동보다 먼저 적은 기록(나눠 담은 조각은 끝난 시각 뒤라 빠진다)
     const t0 = Date.parse(prev.endedAt ?? '');
     const earlier = st.logs.filter((l) => Date.parse(l.createdAt) < t0);
-    const doneBefore = new Set(earlier.flatMap((l) => l.exercises.map((x) => x.id)));
     void askRating({
       workouts: lifted.length,
       saved: prev.saved,
       setsDone: prev.totalSets,
       setsLeft: prev.left ?? null,
-      prs: prsBeaten(prev.prIds, doneBefore),
+      prs: prsBeaten(prev.prIds, new Set(earlier.flatMap((l) => l.exercises.map((x) => x.id)))),
       weekHit: weekHitToday(lifted.map((l) => l.date), weekDates(), st.plan?.days.length ?? 0, localDate(new Date())),
       joinedDays: daysSinceFirst(Date.now(), [useAuthStore.getState().user?.createdAt, ...st.logs.map((l) => l.createdAt)]),
     }).then(() => {
       // 별점이 먼저다. 별점 창을 부른 날은 구독 안내 창이 스스로 비킨다(utils/subNudge.ts)
-      const top = prev.exercises.find((x) => prev.prIds.includes(x.id) && doneBefore.has(x.id) && x.best);
+      const did = new Set(earlier.flatMap((l) => l.exercises.map((x) => x.id)));
+      const top = prev.exercises.find((x) => prev.prIds.includes(x.id) && did.has(x.id) && x.best);
       if (top?.best) signalNudge({ kind: 'record', exId: top.id, best: top.best });
     });
   }, [summary]);

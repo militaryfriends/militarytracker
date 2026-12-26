@@ -41,7 +41,7 @@ export async function ratedToday(): Promise<boolean> {
 /** 운동을 끝내고 완료 화면을 닫았을 때 부른다. 좋은 때가 아니면 적지 않고 다음 기회로 미룬다. 스토어 창이 실제로 뜨는지는 OS 가 정한다 */
 export async function askRating(m: Omit<RateMoment, 'sinceTroubleMs'>): Promise<void> {
   if (Platform.OS === 'web' || nativeRev() < NATIVE_REV_SOCIAL) return;
-  if (!rateMoment({ ...m, sinceTroubleMs: sinceTrouble() })) return;
+  if (!rateMoment({ ...m, sinceTroubleMs: troubleAt ? Date.now() - troubleAt : null })) return;
   try {
     if (!mayAskRating(await saved(), Date.now()) || !(await sr().isAvailableAsync())) return;
     await AsyncStorage.setItem(KEY, JSON.stringify({ at: new Date().toISOString(), answer: 'asked' } satisfies RateSaved));

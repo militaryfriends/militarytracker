@@ -177,7 +177,8 @@ function Sheet({ sig, big, title, body, price, onGo, onClose }: Shown & { onGo: 
       >
         <ScrollView style={s.scroll} contentContainerStyle={s.words} bounces={false}>
           {big ? <Text style={s.num}>{num}<Text style={s.unit}>{unit}</Text></Text> : null}
-          {clip ? <ExerciseMedia exId={clip} autoPlay rounded={24} dim={0} style={{ width: side, height: side }} /> : null}
+          {/* 사진만 있는 종목은 사진만. '영상 준비 중'은 권하는 자리에 붙이지 않는다 */}
+          {clip ? <ExerciseMedia exId={clip} autoPlay={mediaRank(media, clip) === 0} rounded={24} dim={0} style={{ width: side, height: side }} /> : null}
           <Text style={[s.title, (big || clip) && s.under]} accessibilityRole="header">{title}</Text>
           <Text style={s.body}>{body}</Text>
           <Text style={s.price}>
