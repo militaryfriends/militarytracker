@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { joinTables, toItem, toMealItems, toStaple, type BrandKind, type EatData, type EatItem, type EatMore } from '../eatGuide';
 import { findKey, stapleKeys } from '../foodFind';
-import { BRAND_ALIAS, BRAND_FIRST, BRAND_GROUP, BRAND_OF_FOOD, brandKeys, KIND_WORD, kindOfWord, orderBrands, searchEat, type EatIndexRow } from '../eatSearch';
+import { BRAND_ALIAS, BRAND_FIRST, BRAND_GROUP, BRAND_OF_FOOD, brandKeys, KIND_WORD, kindOfWord, orderAsked, orderBrands, searchEat, type EatIndexRow } from '../eatSearch';
 
 const read = <T,>(f: string) => JSON.parse(readFileSync(`src/data/${f}.json`, 'utf8')) as T;
 const guide = read<EatData>('eatGuide');
@@ -39,7 +39,7 @@ test('브랜드 이름은 겹치지 않고, 업종마다 한 번씩 빠짐없이
 
 test('줄마다 열량과 탄수화물 · 단백질 · 지방이 맞고, 추정은 추정이라고 적혀 있다', () => {
   for (const b of more.brands) {
-    assert.ok(b.i.length >= 4, b.n);
+    assert.ok(b.i.length >= 2, b.n); // 꽈배기집처럼 공식 메뉴가 원래 둘뿐인 곳이 있다
     assert.equal(new Set(b.i.map((r) => r[0])).size, b.i.length, b.n);
     let est = 0;
     for (const r of b.i) {
@@ -61,6 +61,23 @@ test('줄마다 열량과 탄수화물 · 단백질 · 지방이 맞고, 추정�
     if (b.s === 'm') assert.equal(est, 0, b.n); // 식약처 표에서만 온 곳 — 추정이 섞이지 않는다
     else assert.equal(b.s, est * 2 >= b.i.length ? 'e' : 'o', b.n); // 절반 넘게 공식 값이어야 '공식 영양성분표'라고 말한다
   }
+});
+
+test('업종 안의 한 음식을 부르면 그 음식을 파는 곳부터 — 빠지거나 겹치는 곳은 없다', () => {
+  const menus = (n: string) => data.brands.find((b) => b.n === n)?.i.map((r) => r[0]) ?? [];
+  const asked = (w: string) => orderAsked(w, kinds.find(([k]) => k === kindOfWord(w))![1], menus);
+  for (const [k, words] of Object.entries(KIND_WORD)) {
+    const names = kinds.find(([n]) => n === k)![1];
+    for (const w of words) assert.deepEqual([...asked(w)].sort(), [...names].sort(), w);
+  }
+  const first = (w: string, want: string[]) => { const got = asked(w).slice(0, 8); for (const n of want) assert.ok(got.includes(n), `${w}: ${n} / ${got.join(' ')}`); };
+  first('국밥집', ['큰맘할매순대국', '신의주찹쌀순대', '한촌설렁탕']);
+  first('중국집', ['홍콩반점', '교동짬뽕']);
+  first('초밥집', ['미카도스시', '스시로']);
+  first('국수집', ['국수나무', '미분당', '현풍닭칼국수']);
+  first('뷔페', ['애슐리', '쿠우쿠우', '빕스']);
+  assert.ok(!asked('국밥집').slice(0, 8).includes('본죽')); // 죽집은 국밥집이 아니다
+  assert.deepEqual(asked('치킨집'), kinds.find(([k]) => k === '치킨')![1]); // 업종 전체를 부르는 말은 차례를 안 바꾼다
 });
 
 test('업종을 부르는 말 — 가리키는 업종이 있고, 한 말이 두 업종을 가리키지 않는다', () => {

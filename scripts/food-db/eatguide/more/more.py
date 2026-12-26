@@ -77,7 +77,7 @@ for b in guide['brands']:
             continue
         POOL[fam][bare(r[0])].append((b['n'], r[1] / g, r[2] / g, [None if a is None else a / g for a in nut[:5]], g if 'h' not in fl_ else None, r[4], r[1] / g < .005 or r[1] > 0))
 KIND_OF_CAT = {'cafe': '카페', 'bakery': '빵 · 디저트', 'burger': '버거 · 샌드위치', 'sandwich': '버거 · 샌드위치', 'chicken': '치킨', 'pizza': '피자', 'salad': '샐러드 · 도시락', 'dosirak': '샐러드 · 도시락'}
-SHAPE = [('cafe', r) for r in (r'에이드', r'스무디', r'요거트', r'프라페|프라푸치노|프랍|블렌디드|쿨러|스노우|플랫치노|프레치노', r'셰이크', r'버블티|마블티|흑당|블랙슈가|타피오카', r'밀크티', r'녹차라떼', r'고구마라떼', r'초코라떼|핫초코|코코아|아이스초코', r'딸기라떼', r'곡물라떼|미숫가루|오곡', r'바닐라라떼|바닐라빈라떼', r'돌체라떼|연유라떼', r'캐러멜마끼아또|캐러멜마키아또', r'헤이즐넛라떼', r'카페모카|모카', r'콜드브루라떼', r'카푸치노', r'슈페너|크림라떼|비엔나|크림커피', r'콜드브루', r'헤이즐넛아메리카노', r'꿀아메리카노|허니아메리카노', r'아메리카노', r'에스프레소', r'라떼', r'아이스티', r'유자차|레몬차|자몽차|생강차|대추차|모과차|한라봉차|매실차', r'티$|차$|캐모마일|페퍼민트|얼그레이|루이보스|히비스커스', r'주스|쥬스', r'크로플', r'와플', r'허니브레드|브레드', r'케이크', r'마카롱|뚱카롱', r'쿠키', r'스콘', r'머핀', r'크루아상|크로와상', r'베이글', r'샌드위치|토스트|파니니', r'도넛|도너츠', r'소금빵|소금버터', r'붕어빵|잉어빵', r'[휘피]낭시에', r'브라우니', r'카스텔라|카스테라', r'모카번|번$', r'계란빵|에그빵', r'타르트', r'바게트', r'크룽지|누룽지', r'꽈배기', r'빙수', r'아이스크림|젤라또|소프트')]
+SHAPE = [('cafe', r) for r in (r'에이드', r'스무디', r'요거트', r'프라페|프라푸치노|프랍|블렌디드|쿨러|스노우|플랫치노|프레치노', r'셰이크', r'버블티|마블티|흑당|블랙슈가|타피오카', r'밀크티', r'녹차라떼', r'고구마라떼', r'초코라떼|핫초코|코코아|아이스초코', r'딸기라떼', r'곡물라떼|미숫가루|오곡', r'바닐라라떼|바닐라빈라떼', r'돌체라떼|연유라떼', r'캐러멜마끼아또|캐러멜마키아또', r'헤이즐넛라떼', r'카페모카|모카', r'콜드브루라떼', r'카푸치노', r'슈페너|크림라떼|비엔나|크림커피', r'콜드브루', r'헤이즐넛아메리카노', r'꿀아메리카노|허니아메리카노', r'아메리카노', r'에스프레소', r'라떼', r'아이스티', r'유자차|레몬차|자몽차|생강차|대추차|모과차|한라봉차|매실차', r'티$|차$|캐모마일|페퍼민트|얼그레이|루이보스|히비스커스', r'주스|쥬스', r'크로플', r'와플', r'허니브레드|브레드', r'케이크', r'마카롱|뚱카롱', r'쿠키', r'스콘', r'머핀', r'크루아상|크로와상', r'베이글', r'샌드위치|토스트|파니니', r'도넛|도너츠', r'소금빵|소금버터', r'붕어빵|잉어빵', r'[휘피]낭시에', r'브라우니', r'카스텔라|카스테라', r'모카번|번$', r'계란빵|에그빵', r'타르트', r'바게트', r'크룽지|누룽지', r'꽈배기', r'마들렌', r'빙수', r'아이스크림|젤라또|소프트')]
 SHAPE += [('pizza', r) for r in (r'페퍼로니', r'포테이토|감자', r'고구마', r'불고기', r'콤비', r'슈프림|수프림', r'치즈', r'고르곤졸라', r'쉬림프|새우', r'베이컨', r'치킨|닭', r'스테이크', r'파인애플|하와이안', r'핫|매운|불닭|디아블로')]
 SHAPE += [('burger', r) for r in (r'새우|쉬림프|슈림프', r'(더블|트리플).*(치즈|비프|패티)', r'불고기', r'(치킨|닭|크리스피|통살|징거|싸이|스파이시)', r'베이컨', r'치즈', r'머쉬룸|버섯', r'에그|계란', r'버거|와퍼|비프|클래식')]
 
@@ -106,7 +106,7 @@ def pool_get(rows, fam, name, kind=None):
     v['g'] = md([o[3] for o in one if o[3]]); v['cnt'] = len(by)
     return v
 
-FOODISH = r'크로플|와플|브레드|케이크|케익|롱$|쿠키|스콘|머핀|크루아상|크로와상|크로와|베이글|샌드위치|토스트|파니니|도넛|도너츠|빵|빙수|아이스크림|젤라또|소프트|핫도그|떡|번$|만두|호두과자|크룽지|누룽지|카스텔라|카스테라|[휘피]낭시에|브라우니|바게트|만쥬|과자|타르트|꽈배기|쿠아망|몽블랑|츄러스|추러스|파이$|버터바|슈$'
+FOODISH = r'크로플|와플|브레드|케이크|케익|롱$|쿠키|스콘|머핀|크루아상|크로와상|크로와|베이글|샌드위치|토스트|파니니|도넛|도너츠|빵|빙수|아이스크림|젤라또|소프트|핫도그|떡|번$|만두|호두과자|크룽지|누룽지|카스텔라|카스테라|[휘피]낭시에|브라우니|바게트|만쥬|과자|타르트|꽈배기|쿠아망|몽블랑|츄러스|추러스|파이$|버터바|슈$|마들렌|인절미|경단|송편|약밥'
 FOODSHAPE = SHAPE.index(('cafe', r'크로플'))  # 여기부터가 먹는 것의 꼴
 TEA0 = re.compile(r'녹차|캐모마일|캐머마일|카모마일|페퍼민트|루이보스|얼그레이|히비스커스|브렉퍼스트|보이차|우롱|다[즐질]링|홍차|자스민|재스민|허브티|허브차|보리차|메밀차|둥굴레|옥수수수염')
 SWEET = re.compile(r'라떼|라테|밀크|크림|꿀|허니|레몬|자몽|유자|청귤|스무디|프라페|쉐이크|셰이크|에이드|복숭아|피치|시럽|버블|블랙티|펀치|사과|애플|오렌지|베리|망고|아이스티|빙수|케이크|빵|롤|아이스크림|프레치노|슈페너')
@@ -141,14 +141,14 @@ for ln in io.open(os.path.join(HERE, 'rules.txt'), encoding='utf-8'):
     parts = [(p.split(':')[0], float(p.split(':')[1])) for p in parts.split('+')]
     o = dict((x.split('=') + [True])[:2] for x in opt.split())
     RULES.append((re.compile(pat), kind, parts, o, pat))
-COUNT = re.compile(r'(?<![\d.])(\d{1,2})\s*(?:개|pcs?|p|pieces?|알|피스|조각|꼬치|구|마리|줄|ps)(?![a-z가-힣])', re.I)
+COUNT = re.compile(r'(?<![\d.])(\d{1,2})\s*(?:개|pcs?|p|pieces?|알|피스|조각|꼬치|구|점|마리|줄|ps)(?![a-z가-힣])', re.I)
 GRAM = re.compile(r'(?<![\d.])(\d{2,4})\s*(?:g|그램)(?![a-z])', re.I)
 DROP = re.compile(r'세트|셋트|SET\b|콤보|패키지|코스|무한리필|이용권|추가|리필|곱빼기|소스|음료|콜라|사이다|환타|주류|소주|맥주|생맥|막걸리|하이볼|와인|사케|칵테일|선물|상품권|굿즈|원두|드립백|스틱커피|MD|텀블러|키즈|어린이|쿠폰|포장용|사리$|사이즈업|변경|커스텀', re.I)
 
 # ── 치킨집 — 이름이 맛 이름뿐인 메뉴가 많다. 부위(무게)와 맛(묶음)을 따로 읽는다. 무게는 첫 표의 치킨집과 같다: 외식표 후라이드 한 마리 870g · 순살 520g · 윙 530g · 콤보 650g · 다리 640g · 구이 600g ──
 SIDE_AT_CHICKEN = re.compile(r'떡볶이|떡뽀끼|샐러드|감자|포테이토|프라이즈|감튀|치즈볼|치즈스틱|치즈볼|소떡|떡꼬치|골뱅이|탕$|탕(?!수)|국$|면$|우동|파스타|스파게티|밥|만두|똥집|모래집|근위|닭발|오돌뼈|버거|핫도그|치킨무|너겟|너깃|김말이|어묵|오뎅|계란|황도|먹태|노가리|오징어|쥐포|한치|육포|나쵸|나초|쏘시지|소시지|소세지|피자|돈까스|새우|고로케|츄러스|꽈배기|호떡|아이스크림|족발|보쌈|곱창|막창|두부|전$|찜닭|닭갈비|오리(?!지|엔)|쫄|뱅이|퀘사디아|화히타|튀김$(?<!닭튀김)|꼬치|껍질|코울슬로|콘치즈|콘버터|스프|빵|떡$|어포|황태|과일|회$|무침|볶음$')
 PART = [(r'콤보', 650), (r'윙|봉(?!구)|날개', 530), (r'순살|텐더|안심|찹스|강정|스틱|큐브|팝콘|가슴살|한입', 520), (r'닭다리|다리살|통다리|북채|(?<!순)다리', 640)]
-GRILL = re.compile(r'구이|바[베비]큐|BBQ|로스트|숯불|훈제|직화|그릴|장작|참숯|화덕|전기|오븐(?!.*후라이드)', re.I)
+GRILL = re.compile(r'구이|바[베비]큐|BBQ|로스트|숯불|훈제|직화|그릴|장작|참숯|화덕|전기|구운|베이크|오븐(?!.*후라이드)', re.I)
 TASTE = [(r'반반|양반후반|후반양반', None), (r'파닭|파채|파\s*치킨', '치킨_파닭'), (r'마늘|갈릭|알리오', '치킨_마늘'), (r'마요|크림|투움바|슈프림|요거트|로제|어니언(?!스노|시즈닝)|양파|타르타르|랜치|허니머스타드|까르보', '치킨_마요'),
          (r'치즈|시즈닝|뿌|가루|스노|콘소메|커리|카레|파우더|체다|파마산|인절미|눈꽃|치토스|콘스프', '치킨_시즈닝'), (r'간장|소이|데리|오리엔탈|간지|유자', '치킨_간장'),
          (r'매운|불|핫|고추|청양|레드|스파이|땡초|마라|볼케이노|매콤|화끈|양념치킨\(매|칠리|얼큰|할라', '치킨_매운양념'), (r'강정|깐풍|양념|허니|꿀|달콤|케[찹첩]|스[위윗]트|올리고당|칸풍|탕수|스모크', '치킨_양념'),
@@ -206,6 +206,8 @@ def by_rule(it):
 def est_row(it, cat, refs, cup):
     """추정 한 줄 → (줄, 근거 글) 또는 (None, 까닭)"""
     n, text = it['n'], f"{it['n']} {it.get('d') or ''}"
+    rd = re.sub(*it['sub'], n) if it.get('sub') else n  # 규칙이 읽을 이름 — 화면에는 메뉴판 이름 그대로 적는다
+    rd = rd.replace('규돈부리', '규동').replace('돈부리', '덮밥')
     r1 = lambda a, d=1: None if a is None else (round(a, d) if d else int(round(a)))
     row = lambda nm, v, g, kind, fl: [nm, M.soft(v['k']), None, int(round(g)), kind, fl, [r1(v['c']), r1(v['f']), r1(v['su']), r1(v['sf']), r1(v['na'], 0), 3, r1(v['p'])]]
     if cat not in FAM and re.search(r'버거$', sq(re.sub(r'\([^)]*\)', '', n))) and 'fix' not in it:  # 치킨집 · 분식집의 버거는 버거 브랜드의 같은 이름 · 같은 꼴로
@@ -213,41 +215,48 @@ def est_row(it, cat, refs, cup):
     if cat in FAM and re.search(r'제로|슈가프리|무가당|0\s?kcal', n, re.I):  # 단맛을 뺀 음료를 같은 이름의 단 음료 값으로 적지 않는다
         return None, '제로 음료는 값을 모름'
     if cat in FAM:
-        v, why = by_name(cat, n)
+        v, why = by_name(cat, rd)
         if v:
             vol = it.get('ml') or it.get('g') or (cup if FAM[cat] == 'cafe' and not re.search(FOODISH + '|에스프레소', n) else None) or v['g']
             if not vol:
                 return None, '용량을 모름'
+            if it.get('h'):
+                vol = 100
             total = {a: None if v.get(a) is None else v[a] * vol / 100 for a in M.COL}
             drink = FAM[cat] == 'cafe' and (it.get('ml') or (cup and vol == cup) or not re.search(FOODISH, n))
             kind = 'd' if drink else 'm' if cat in ('pizza', 'burger', 'sandwich') or re.search(r'샌드위치|토스트|파니니|베이글', n) else 't'
-            return row(n, total, vol, kind, 'w' if cat == 'pizza' else 'l' if drink else ''), f"{why} × {vol:.0f}"
+            return row(n, total, vol, kind, 'h' if it.get('h') else 'w' if cat == 'pizza' else 'l' if drink else ''), f"{why} × {vol:.0f}"
     if 'fix' in it:  # 손으로 고친 줄 — [[묶음, 그램], …], o 는 규칙과 같은 옵션
         hit = ('m', [tuple(x) for x in it['fix']], it.get('o') or {}, '', 'n')  # 셋째 값은 브랜드가 공개한 100g 당 열량
     else:
-        hit = (cat == 'chicken' and chicken(it)) or by_rule({'n': n} if cat in FAM else it)  # 카페의 설명 · 분류에는 재료 말이 많아 이름으로만
+        hit = (cat == 'chicken' and chicken({**it, 'n': rd})) or by_rule({'n': rd} if cat in FAM else {**it, 'n': rd})  # 카페의 설명 · 분류에는 재료 말이 많아 이름으로만
         # 두 음식을 묶은 정식('국수 + 돈까스') — 앞의 것은 1인분, 곁들임은 절반
         if '+' in (it.get('d') or '') and (not hit or hit[4] != 'n' or re.search(r'정식$|세트$', sq(n))):
             two = [h for h in (by_rule({'n': x}) for x in re.sub(r'\([^)]*\)', '', it['d']).split('+')[:3]) if h and h[4] == 'n']
             if len(two) > 1:
-                hit = ('m', two[0][1] + [(p[0], p[1] / 2) for h in two[1:] for p in h[1]], {'w': True} if two[0][2].get('w') else {}, '묶음', 'n')
+                hit = ('m', two[0][1] + [(p[0], p[1] if p[0] == '쌀밥' else p[1] / 2) for h in two[1:] for p in h[1]], {'w': True} if two[0][2].get('w') else {}, '묶음', 'n')
         # 두 음식을 묶은 이름('떡볶이&순살후라이드&감자튀김' · '소시지와 감자') — 앞의 것은 그대로, 뒤의 것은 절반
-        bare = re.sub(r'\([^)]*\)', '', n)
+        bare = re.sub(r'\([^)]*\)', '', rd)
         segs = re.split(r'\s*[&+]\s*', bare) if re.search('[&+]', bare) else [x for i, x in enumerate(AND.split(sq(bare))) if i % 2 == 0]
         if hit and hit[4] == 'n' and cat != 'chicken' and 1 < len(segs) < 5 and not it.get('g'):
             each = [by_rule({'n': x}) for x in segs]
             if each[0] and each[0][3] == hit[3] and each[0][1] == hit[1]:
-                more = [(p[0], p[1] / 2) for h in each[1:] if h and h[4] == 'n' for p in h[1]]
+                more = [(p[0], p[1] if p[0] == '쌀밥' else p[1] / 2) for h in each[1:] if h and h[4] == 'n' for p in h[1]]
                 hit = (hit[0], hit[1] + more, {k: x for k, x in hit[2].items() if k in ('w', 'rice')}, hit[3], 'n') if more else hit
     if not hit:
         return None, '맞는 규칙이 없음'
     kind, parts, o, src, where = hit
+    if '꼬마' in rd and parts[0][0].startswith('김밥') and 'fix' not in it:  # 꼬마김밥은 맛이 달라도 한 접시 200g
+        parts = [(parts[0][0], 200)] + parts[1:]
     if re.search(r'1/2|½|반\s?마리', n) and cat != 'chicken' and not it.get('g'):
         parts = [(p[0], p[1] / 2, *p[2:]) for p in parts]
     g, per = it.get('g') or next((float(x) for x in GRAM.findall(text)), None), max(1, it.get('for') or 1)
     cnt = next((int(x) for x in COUNT.findall(text)), None)
     flags, nm, sure = '', n, True
-    if g and g >= 30:
+    if it.get('h'):  # 뷔페처럼 정해진 1인분이 없는 곳 · 무게를 알 수 없는 것은 100g 당으로만
+        flags, o = 'h', {**o, 'plain': not o.get('h')}
+        parts = [(p[0], p[1] * 100 / sum(x[1] for x in parts), *p[2:]) for p in parts]
+    elif g and g >= 30:
         if o.get('raw'):
             parts = [(o['raw'], g)]
         elif len(parts) == 1:
@@ -300,8 +309,11 @@ if __name__ == '__main__':
         cup = next(iter((d.get('cup') or {}).values()), None)
         cup = cup if isinstance(cup, (int, float)) else None
         for it in d['items']:
+            for rx, opt in f.items():  # '/정규식' 은 이름이나 '분류:…' 에 맞는 줄 모두에
+                if rx[0] == '/' and it['n'] not in f and re.search(rx[1:], f"{it['n']} 분류:{it.get('c') or ''}"):
+                    it = {**it, **opt}
             it = {**it, **f.get(it['n'], {})}
-            n = it['n'] = re.sub(r'\s+', ' ', it.get('as') or it['n']).strip()
+            n = it['n'] = re.sub(r'\s+', ' ', (it.get('as') or it['n']) + it.get('tail', '')).strip()
             if it.get('drop') or sq(n) in seen or it.get('c') == '재료':  # 마라탕집의 100g 재료는 완성 메뉴가 아니다
                 stat['뺀 줄'] += 1; continue
             if it.get('kcal') is not None and (it['kcal'] > 0 or it.get('p') is not None):
@@ -309,7 +321,7 @@ if __name__ == '__main__':
             elif DROP.search(n) and 'fix' not in it:
                 log.append((d['n'], n, '빼는 말')); stat['빼는 말'] += 1; continue
             else:
-                r, why = est_row(it, 'pub' if d['n'] in PUB else d['cat'], refs, cup)
+                r, why = est_row(it, 'pub' if d['n'] in PUB else it.get('cat') or d['cat'], refs, cup)
             if not r:
                 log.append((d['n'], n, why)); stat['못 넣은 줄'] += 1; continue
             seen.add(sq(n)); out.append(r); stat['공식 줄' if why == '공식' else '추정 줄'] += 1
@@ -318,7 +330,7 @@ if __name__ == '__main__':
         if d['n'] in SHOW:
             print('==', d['n'], len(out), '/', len(d['items']))
         off = sum(1 for r in out if len(r) < 7 or r[6][5] != 3)
-        if len(out) >= 4:
+        if len(out) >= (2 if d.get('whole') else 4):  # whole: 공식 메뉴가 원래 두셋뿐인 곳
             brands.append({'n': d['n'], 'c': d['cat'], 's': 'm' if d.get('nut') == 'mfds' else 'o' if off * 2 > len(out) else 'e', 'r': d['read'], 'i': out})
         else:
             log.append((d['n'], '—', f'메뉴 {len(out)}개뿐이라 브랜드를 넣지 않음'))

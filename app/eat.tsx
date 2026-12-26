@@ -40,7 +40,7 @@ import {
 import { findKey, stapleKeys } from '../src/utils/foodFind';
 import { fmtQty, switchUnit, unitChoices } from '../src/utils/mealUnit';
 import { moreRows, whyText } from '../src/utils/moreItem';
-import { bareOfQty, BRAND_FIRST, brandKeys, kindOfWord, orderBrands, searchEat, type EatIndexRow } from '../src/utils/eatSearch';
+import { bareOfQty, BRAND_FIRST, brandKeys, kindOfWord, orderAsked, orderBrands, searchEat, type EatIndexRow } from '../src/utils/eatSearch';
 import { brandKinds, eatTable, NO_TABLE } from '../src/services/eatTable';
 import { useWideFood } from '../src/hooks/useWideFood';
 import { wholeBird } from '../src/utils/eatGuide';
@@ -432,7 +432,11 @@ export default function EatScreen() {
     return b ? { ...b, items: b.i.map(toItem) } : null;
   }, [data, found.brand]);
   // '술집' · '고깃집'처럼 업종을 치면 그 업종의 브랜드를 위에
-  const askedKind = useMemo(() => { const k = kindOfWord(late); return k ? kindList.find(([n]) => n === k) ?? null : null; }, [late, kindList]);
+  const askedKind = useMemo<[string, string[]] | null>(() => {
+    const kind = kindOfWord(late);
+    const list = kind ? kindList.find(([n]) => n === kind) : null;
+    return list ? [list[0], orderAsked(late, list[1], (n) => data.brands.find((x) => x.n === n)?.i.map((r) => r[0]) ?? [])] : null;
+  }, [late, kindList, data]);
   const kindOn = brand && kindSel?.brand === brand.n ? kindSel.k : null;
   // 카페 · 베이커리는 많이 파는 종류부터(설빙 = 빙수, 스타벅스 = 음료) — 나머지는 메인부터(12/25)
   const kinds = useMemo(() => {
