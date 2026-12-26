@@ -203,10 +203,11 @@ function SplitCard({ r, current, recommended, onPress }: { r: Routine; current: 
         <Text style={s.chev}>›</Text>
       </View>
       <Text style={s.desc} numberOfLines={2}>{r.desc}</Text>
-      {/* 분류는 글 한 줄로(칩 상자 네 개였다, 12/26) */}
-      <Text style={s.tagLine} numberOfLines={1}>
-        {[...r.tags.map((x) => tr(x)), tx('{routineExCount}종목', { routineExCount: routineExCount(r) })].join(' · ')}
-      </Text>
+      {/* 분할 수 · 주 며칠은 이름과 설명이 이미 말한다('주 4일'이 카드 하나에 세 번 나왔다) — 여기서만 아는 것만 남긴다(12/26 대표) */}
+      <View style={s.tagRow}>
+        {r.level === 3 ? <View style={s.tag}><Text style={s.tagTxt}>{LEVEL_LABEL[r.level]}</Text></View> : null}
+        <View style={s.tag}><Text style={s.tagTxt}>{tx('{routineExCount}종목', { routineExCount: routineExCount(r) })}</Text></View>
+      </View>
     </PressableScale>
   );
 }
@@ -289,7 +290,9 @@ const s = themed(() => StyleSheet.create({
   badgeGhost: { backgroundColor: colors.panel3, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
   badgeGhostTxt: { fontSize: 10, fontWeight: '800', color: colors.mid },
   desc: { fontSize: 12.5, color: colors.mid, lineHeight: 19, marginTop: 12 },
-  tagLine: { fontSize: 12, color: colors.muted, marginTop: 10 },
+  tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 },
+  tag: { backgroundColor: colors.panel3, borderRadius: 7, paddingHorizontal: 8, paddingVertical: 4 },
+  tagTxt: { fontSize: 10, color: colors.muted, fontWeight: '600' },
 
   secHead: { marginTop: 22, marginBottom: 12 },
   secTitle: { fontSize: 18, fontWeight: '800', color: colors.ink },
