@@ -182,7 +182,8 @@ function Sheet({ sig, big, title, body, price, onGo, onClose }: Shown & { onGo: 
         style={[s.sheet, { maxHeight: height - insets.top - 16, paddingBottom: insets.bottom + 16 }]}
       >
         <ScrollView style={s.scroll} contentContainerStyle={s.words} bounces={false}>
-          {big ? <Text style={s.num}>{num}<Text style={s.unit}>{unit}</Text></Text> : null}
+          {/* 이미 큰 숫자라 폰의 큰 글자 설정에 더 키우지 않는다. 작은 폰에서 그만큼 아래 글이 밀려난다 */}
+          {big ? <Text style={s.num} maxFontSizeMultiplier={1}>{num}<Text style={s.unit}>{unit}</Text></Text> : null}
           {/* 사진만 있는 종목은 사진만. '영상 준비 중'은 권하는 자리에 붙이지 않는다 */}
           {clip ? <ExerciseMedia exId={clip} autoPlay={mediaRank(media, clip) === 0} rounded={24} dim={0} style={{ width: side, height: side }} /> : null}
           <Text style={[s.title, (big || clip) && s.under]} accessibilityRole="header">{title}</Text>
