@@ -13,7 +13,7 @@ import { WorkoutLog } from '../../src/types';
 import { LOGS_KEEP } from '../../src/services/session';
 import { getWorkoutLogsBefore } from '../../src/services/workoutService';
 import {
-  fmtDateKo, fmtDuration, fmtVolume, fmtSetDetail, totalVolume,
+  fmtDateKo, fmtDuration, fmtVolume, fmtSets, totalVolume,
 } from '../../src/utils/stats';
 import { PressableScale, PRESS_SCALE, TYPE } from '../../src/ui';
 import { fmtDate, t } from '../../src/i18n';
@@ -189,7 +189,7 @@ export default function HistoryScreen() {
                         </View>
                         <Text style={s.exSets} numberOfLines={2}>
                           {x.detail?.length
-                            ? x.detail.map(fmtSetDetail).join('  ')
+                            ? fmtSets(x.id, x.detail)
                             : t('{sets}세트', { sets: x.sets })}
                         </Text>
                       </PressableScale>

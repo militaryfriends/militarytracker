@@ -71,9 +71,9 @@ export function suggestDay(plan: Plan, src: Pick<AddonSource, 'attach'>): number
 const SIMILAR: readonly string[][] = [
   ['pushdown', 'ropepushdown', 'bandedpushdown'],
   ['facepull', 'facepullsh'],
-  ['reversefly', 'reardeltfly', 'inclinereardelt'],
+  ['reversefly', 'reardeltfly', 'inclinereardelt', 'reversepecdeck', 'bandpullapart'],
   ['ohext', 'ohropeext', 'onearmohext'],
-  ['rdl', 'rdlleg'],
+  ['rdl', 'rdlleg', 'smithrdl', 'stiffdeadlift'],
   ['hammercurl', 'cablehammer'],
   ['dipschest', 'dipstri'],
   ['pikepushup', 'pikepushupsh'],
@@ -81,6 +81,16 @@ const SIMILAR: readonly string[][] = [
   ['shrug', 'bbshrug'],
   ['latpull', 'widelatpull'],
   ['pullup', 'assistedpullup', 'negativepullup'],
+  // 영상이 아직 없는 종목(12/26, exercises.ts MORE) — 기구만 다른 같은 동작
+  ['deadlift', 'sumodeadlift', 'trapbardeadlift', 'dbdeadlift'],
+  ['hipthrust', 'hipthrustmc', 'smithhipthrust'],
+  ['glutebridge', 'singlelegbridge'],
+  ['calfraise', 'calfraisemc', 'legpresscalf'],
+  ['glutekickback', 'glutekickbackmc', 'donkeykick'],
+  ['splitsquat', 'smithsplitsquat', 'bulgarian'],
+  ['backext', 'backextmc'],
+  ['cablepullover', 'pullovermc', 'dbpullover'],
+  ['latraise', 'latraisemc'],
 ];
 const familyOf = new Map<string, string[]>();
 for (const g of SIMILAR) for (const id of g) familyOf.set(id, g);

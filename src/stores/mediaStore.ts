@@ -7,11 +7,14 @@
  *
  * 두 파일 모두 scripts/upload-videos.mjs 가 같은 내용으로 쓴다.
  */
+import { useMemo } from 'react';
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import bundled from '../data/mediaManifest.json';
-import { MANIFEST_URL, MediaEntry, mediaIdOf } from '../data/media';
+import type { Exercise } from '../data/exercises';
+import { pickList } from '../data/mediaAlias';
+import { MANIFEST_URL, MediaEntry, mediaIdOf, posterSource } from '../data/media';
 
 export interface MediaManifest {
   /** ISO 시각 — 비교용 */
@@ -85,8 +88,21 @@ export const useMediaStore = create<MediaState>()(
 export const useMediaEntry = (id: string): MediaEntry | undefined =>
   useMediaStore((s) => s.manifest.items[mediaIdOf(id)]);
 
+/** 이 종목에 보여 줄 것 — 영상이 없으면(photo · none) 영상이 나올 자리에 "영상 준비 중입니다"를 띄운다(12/26 대표) */
+export type MediaKind = 'video' | 'photo' | 'none';
+export const useMediaKind = (id: string): MediaKind => {
+  const entry = useMediaEntry(id);
+  return entry?.video ? 'video' : posterSource(mediaIdOf(id), entry) ? 'photo' : 'none';
+};
+
 export const useMediaItems = (): Record<string, MediaEntry> =>
   useMediaStore((s) => s.manifest.items);
+
+/** 사람이 고르는 목록(종목과 자세 · 종목 바꾸기 · 개인 기록) — 앱이 아는 종목 전부, 영상 있는 것이 먼저 */
+export const useExerciseList = (): readonly Exercise[] => {
+  const items = useMediaItems();
+  return useMemo(() => pickList(items), [items]);
+};
 
 export const useVideoCount = (): number =>
   useMediaStore((s) => {

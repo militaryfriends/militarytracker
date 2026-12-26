@@ -3,5 +3,30 @@
  * 무릎 푸시업 → 푸시업(자세 안내 글이 '무릎을 바닥에 대고'를 말한다). 제 영상이 올라오면 이 줄을 지운다.
  * (React Native 를 끌어오지 않는 파일 — 플래너 · 테스트가 같이 쓴다)
  */
+import { ALL_EX, type Exercise } from './exercises';
+
 export const MEDIA_ALIAS: Record<string, string> = { kneepushup: 'pushup' };
 export const mediaIdOf = (id: string): string => MEDIA_ALIAS[id] ?? id;
+
+/**
+ * 목록에서 영상이 있는 종목만(12/26) — 사진만 먼저 올린 종목('영상 준비 중입니다')이 생기면
+ * 목록에 이름이 있다는 것만으로는 영상 있는 종목이 아니다.
+ */
+export const videoIdsOf = (items: Record<string, { video?: string } | undefined>): Set<string> =>
+  new Set(Object.keys(items).filter((id) => !!items[id]?.video));
+
+type MediaItems = Record<string, { video?: string; poster?: string } | undefined>;
+/** 무엇이 있나 — 0 영상 · 1 사진만 · 2 둘 다 없음(글로 안내) */
+export const mediaRank = (items: MediaItems, id: string): 0 | 1 | 2 => {
+  const m = items[mediaIdOf(id)];
+  return m?.video ? 0 : m?.poster ? 1 : 2;
+};
+
+/**
+ * 사람이 고르는 목록(12/26 대표: "영상은 없더라도 구현은 다 해놓아야지") — 앱이 아는 종목 전부. 영상 있는 종목이 먼저, 그다음 사진만, 끝에 글로 안내하는 종목.
+ * 앱이 스스로 고르는 자리(자동 루틴 · AI 루틴 · 코치)는 이것이 아니라 EX 를 본다.
+ */
+export const pickList = (items: MediaItems): readonly Exercise[] => byMedia(items, ALL_EX);
+/** 받은 순서를 지키면서 영상 → 사진 → 글 차례로 */
+export const byMedia = (items: MediaItems, list: readonly Exercise[]): Exercise[] =>
+  ([0, 1, 2] as const).flatMap((r) => list.filter((e) => mediaRank(items, e.id) === r));

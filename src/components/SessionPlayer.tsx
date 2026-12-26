@@ -14,17 +14,20 @@ import Animated, {
 import { colors, themed, useThemeMode } from '../theme';
 import { FONT, PressableScale, PRESS_SCALE, SPRING, haptic } from '../ui';
 import { showAlert } from '../utils/alert';
-import { exMatcher } from '../utils/exSearch';
+import { cardioFor, exSearch } from '../utils/exSearch';
 import { useAppStore } from '../stores/appStore';
 import { useAuthStore } from '../stores/authStore';
-import { exById, exFilter, Exercise, Part, PART_LABEL, PART_ORDER } from '../data/exercises';
+import { exById, Exercise, inPart, isOneSide, Part, PART_ALL, PART_LABEL } from '../data/exercises';
+import { formByExId } from '../data/formCheck';
+import { byMedia, mediaRank } from '../data/mediaAlias';
 import { persistLog } from '../services/sync';
 import { useCountdown, useElapsed } from '../hooks/useCountdown';
-import { bestSet, fmtClock, fmtSetDetail, lastSetsOf, personalBest, prIdsIn, setScore } from '../utils/stats';
-import { isSuggestOff, longGap, offerToday, repFloor, repTarget, stepFor, suggestNext } from '../utils/progression';
+import { bestSet, fmtClock, fmtSetDetail, fmtSets, lastSetsOf, personalBest, prIdsIn, setScore } from '../utils/stats';
+import { isSuggestOff, longGap, offerToday, repFloor, repTarget, stepFor, suggestNext, suggestStep } from '../utils/progression';
 import { exerciseHistory, HISTORY_MIN } from '../utils/exHistory';
 import type { SetDetail } from '../types';
-import ExerciseMedia from './ExerciseMedia';
+import ExerciseMedia, { VideoPendingNote } from './ExerciseMedia';
+import { useExerciseList, useMediaItems, useMediaKind } from '../stores/mediaStore';
 import ExHistoryPanel from './ExHistoryPanel';
 import { TodaySheet } from './TodaySheet';
 import { todayWords } from '../utils/tunePlan';
@@ -458,6 +461,8 @@ const SessionBody = memo(function SessionBody() {
   const metaTight = mediaSize < 220;
   travel.current = Math.max(1, mediaSize - COMPACT_H);
   const thumbK = THUMB / mediaSize;
+  // 글로 안내하는 종목은 정사각형일 까닭이 없다 — 글이 들어가게 폭을 넓힌다
+  const wordsW = Math.min(winW - 32, 520);
   const boxAnim = useAnimatedStyle(() => ({
     // 끝을 조금 넘겨도(고무줄) 높이는 따라가게 — 영상 · 글자는 0~1 안에서만 움직인다
     height: mediaSize + (COMPACT_H - mediaSize) * pos.value,
@@ -656,6 +661,11 @@ const SessionBody = memo(function SessionBody() {
   // 맨몸 종목에 무게 칸을 연 것 · 운동 조절 시트 — 이른 반환보다 앞에 둔다(훅 순서)
   const [plusW, setPlusW] = useState<Record<string, boolean>>({});
   const [tune, setTune] = useState(false);
+  // 영상이 없는 종목(12/26) — 사진만 있으면 이름 위에 "영상 준비 중입니다", 사진도 없으면(words) 그 자리에 자세 글을 보여 준다
+  const kind = useMediaKind(session?.data[session.exIdx]?.id ?? '');
+  const pending = kind === 'photo';
+  const words = kind === 'none';
+  const [metaH, setMetaH] = useState(0);
 
   if (!session) return null;
 
@@ -693,6 +703,9 @@ const SessionBody = memo(function SessionBody() {
   const hintOf = (si: number, f: 'w' | 'r') => setHint(cur.sets, last?.detail, si, f, planR).v;
   // 버티는 종목(플랭크 '30-60초')은 횟수 대신 초
   const timed = !!(rx && repTarget(rx.reps)?.timed);
+  // 한쪽씩 하는 종목 — 횟수 칸 이름에 '한쪽'을 붙인다(양쪽을 더해 적어야 하나 헷갈리지 않게)
+  const oneSide = isOneSide(cur.id);
+  const tips = words ? formByExId(cur.id)?.c ?? [] : [];
   // 지금 할 세트(아직 안 한 첫 세트)와 거기 기록될 값 — 아래 큰 버튼 · 휴식 칸 · 알림이 같이 쓴다
   const nxt = nextSet(cur.sets, last?.detail, showW, planR);
   // 무게 없이 해 온 종목(맨몸 런지 · 밴드)은 큰 버튼이 세트마다 무게 굴림자를 띄우지 않는다(src/utils/setPad.ts asksWeight)
@@ -708,7 +721,7 @@ const SessionBody = memo(function SessionBody() {
   // 걸음은 기구로(머신 · 케이블 5kg, 그 밖 2.5kg), 지난번에 계획한 세트 수만큼 했을 때만, 올림 폭이 지난 무게의 12.5% 안일 때만
   // 시간에 맞춰 세트를 줄여 하는 사람은 그 줄인 만큼 채웠으면 된다 — 늘 40분인 사람에게 제안이 영영 안 뜨지 않게(12/25)
   const sugSets = rx ? (session.fit?.mins != null ? Math.min(rx.sets, cur.sets.length) : rx.sets) : 0;
-  const sug = rx && last ? suggestNext(last.detail, rx.reps, { step: stepFor(e?.eq), minSets: sugSets }) : null;
+  const sug = rx && last ? suggestNext(last.detail, rx.reps, { step: suggestStep(e?.eq), minSets: sugSets }) : null;
   // 가볍게 하기로 한 날 · 막 나은 곳에 힘이 실리는 종목 · 오래 쉬었다 온 종목에는 무게를 올리자고 하지 않는다(12/25)
   const calm = !!session.fit?.light || hurts(cur.id, healedOf(care, careDay())) || (!!last && longGap(last.date, careDay()));
   const showSug = !!sug && !calm && !isSuggestOff(session.suggestOff, cur.id) && offerToday(sug, cur.sets);
@@ -777,9 +790,9 @@ const SessionBody = memo(function SessionBody() {
       const nowSet: SetDetail = { w: toNum(w), r: toNum(r) };
       const hist = personalBest(logs, cur.id, user?.stats);
       const before = hist
-        ? bestSet([hist, ...cur.sets.filter((t, i) => i !== si && t.done).map((t) => ({ w: toNum(t.w), r: toNum(t.r) }))])
+        ? bestSet([hist, ...cur.sets.filter((t, i) => i !== si && t.done).map((t) => ({ w: toNum(t.w), r: toNum(t.r) }))], timed)
         : undefined;
-      if (before && setScore(nowSet) > setScore(before)) {
+      if (before && setScore(nowSet, timed) > setScore(before, timed)) {
         haptic.success();
         setLivePr({ ex: cur.id, si, prev: before, now: nowSet });
         if (prTimer.current) clearTimeout(prTimer.current);
@@ -1044,7 +1057,7 @@ const SessionBody = memo(function SessionBody() {
   const lastLine = last ? (
     <Text style={s.lastTxt} numberOfLines={1}>
       지난 기록 <Text style={s.lastDate}>{last.date.slice(5)}</Text>{'  '}
-      <Text style={s.lastSets}>{last.detail.map(fmtSetDetail).join('  ')}</Text>
+      <Text style={s.lastSets}>{fmtSets(cur.id, last.detail)}</Text>
     </Text>
   ) : (
     <Text style={s.lastEmpty} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
@@ -1095,17 +1108,34 @@ const SessionBody = memo(function SessionBody() {
       {/* 영상은 1:1 로 위에 고정, 자동 재생 — 아래 세트 기록만 스크롤된다(10/31 피드백 4절). 종목 탭을 누르면 영상이 바뀐다.
           시트를 올리면 같은 영상이 왼쪽 작은 칸으로 줄고, 옆에 종목 이름 한 줄이 나온다 */}
       <Animated.View style={[s.mediaArea, boxAnim]} {...sheetPan.panHandlers}>
-        <Animated.View style={[s.mediaVid, { left: (winW - mediaSize) / 2, width: mediaSize, height: mediaSize }, vidAnim]}>
-          <ExerciseMedia key={cur.id} exId={cur.id} autoPlay={!docked} rounded={20} dim={0.15} style={{ width: mediaSize, height: mediaSize }} />
+        <Animated.View style={words ? [s.mediaVid, { left: (winW - wordsW) / 2, width: wordsW, height: mediaSize }, metaAnim]
+          : [s.mediaVid, { left: (winW - mediaSize) / 2, width: mediaSize, height: mediaSize }, vidAnim]}>
+          <ExerciseMedia key={cur.id} exId={cur.id} autoPlay={!docked} ownNote rounded={20} dim={0.15} style={{ width: words ? wordsW : mediaSize, height: mediaSize }} />
+          {/* 영상도 사진도 없는 종목 — 빈 칸 대신 올바른 수행 글. 칸에 다 들어가는 줄만 보인다(글이 가운데서 잘리지 않게, s.guideTips) */}
+          {words && !kb ? (
+            <View style={s.guide} pointerEvents="none">
+              <VideoPendingNote style={s.guideNote} />
+              <View style={[s.guideTips, { height: Math.max(0, mediaSize - metaH - 44) }]}>
+                {tips.map((c, i) => (
+                  <View key={i} style={s.guideTip}>
+                    <Ionicons name="checkmark" size={14} color={colors.mid} style={{ marginTop: 3 }} />
+                    <Text style={s.guideTxt} maxFontSizeMultiplier={1.3}>{c}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          ) : null}
           {/* 종목 이름 · 처방은 영상 아래쪽에 겹쳐 — 세트 칸에 자리를 더 준다 */}
           {!kb ? (
-            <Animated.View style={[s.mediaMeta, metaAnim]} pointerEvents={up ? 'none' : 'box-none'}>
+            <Animated.View style={[s.mediaMeta, words && s.mediaMetaWords, metaAnim]} pointerEvents={up ? 'none' : 'box-none'} onLayout={(ev) => setMetaH(Math.round(ev.nativeEvent.layout.height))}>
               <View style={{ flex: 1 }} pointerEvents="none">
+                {pending ? <VideoPendingNote style={s.exPending} /> : null}
                 <Text style={s.exName} numberOfLines={2}>{e?.n ?? ''}</Text>
-                {/* 글자를 크게 쓰는 폰(1.3배)은 두 줄로는 '세트마다 2회 여유'가 … 로 잘렸다(12/24 에뮬레이터) → 세 줄까지 */}
-                <Text style={s.exPart} numberOfLines={3}>{!e || !shown ? '' : timed
+                {/* 글자를 크게 쓰는 폰(1.3배)은 두 줄로는 '세트마다 2회 여유'가 … 로 잘렸다(12/24 에뮬레이터) → 세 줄까지.
+                    작은 칸 + 준비 중 문구면 이 줄이 '종목 교체' 버튼과 겹쳐서(320폭 1.3배) 뺀다 — 세트 · 횟수는 바로 아래 칸에 있다(12/26) */}
+                {(pending || words) && metaTight ? null : <Text style={s.exPart} numberOfLines={3}>{!e || !shown ? '' : timed
                   ? tx('{PART_LABEL} · {rxText} · 자세가 무너지기 전까지', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(shown) })
-                  : tx('{PART_LABEL} · {rxText} · 세트마다 {rir}회 여유', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(shown), rir: shown.rir })}</Text>
+                  : tx('{PART_LABEL} · {rxText} · 세트마다 {rir}회 여유', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(shown), rir: shown.rir })}</Text>}
               </View>
               {metaTight ? null : (
                 <PressableScale onPress={() => setPicker('swap')} hitSlop={10} accessibilityLabel={tx('종목 교체')} style={s.swapBtn}>
@@ -1122,13 +1152,13 @@ const SessionBody = memo(function SessionBody() {
             </Animated.View>
           ) : null}
         </Animated.View>
-        <Animated.View style={[s.compact, compactAnim]} pointerEvents={up ? 'auto' : 'none'}>
+        <Animated.View style={[s.compact, words && s.compactWords, compactAnim]} pointerEvents={up ? 'auto' : 'none'}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={s.compactName} numberOfLines={2}>{e?.n ?? ''}</Text>
             <Text style={s.compactSub} numberOfLines={1}>{e && shown ? `${PART_LABEL[e.part]} · ${rxText(shown)}` : ''}</Text>
           </View>
-          <PressableScale onPress={() => settle(0)} hitSlop={10} accessibilityLabel={tx('영상 다시 펼치기')} style={s.compactBtn}>
-            <Text style={s.compactBtnTxt}>영상 보기</Text>
+          <PressableScale onPress={() => settle(0)} hitSlop={10} accessibilityLabel={words ? tx('자세 다시 펼치기') : pending ? tx('사진 다시 펼치기') : tx('영상 다시 펼치기')} style={s.compactBtn}>
+            <Text style={s.compactBtnTxt}>{words ? '자세 보기' : pending ? '사진 보기' : '영상 보기'}</Text>
           </PressableScale>
         </Animated.View>
       </Animated.View>
@@ -1232,7 +1262,7 @@ const SessionBody = memo(function SessionBody() {
           <View style={s.colHead}>
             <Text style={[s.colTxt, s.colNum]}> </Text>
             {showW ? <><Text style={[s.colTxt, s.colFlex]}>무게(kg)</Text><Text style={s.setX}> </Text></> : null}
-            <Text style={[s.colTxt, s.colFlex]}>{timed ? '시간(초)' : '횟수'}</Text>
+            <Text style={[s.colTxt, s.colFlex]}>{timed ? (oneSide ? '한쪽 시간(초)' : '시간(초)') : oneSide ? '한쪽 횟수' : '횟수'}</Text>
             <Text style={[s.colTxt, s.colCk]}>완료</Text>
           </View>
           {cur.sets.map((st, si) => {
@@ -1277,7 +1307,7 @@ const SessionBody = memo(function SessionBody() {
               {/* 개인 기록 — 숫자 비교만(폭죽 · 빨강 없음), 4초 뒤 사라진다 */}
               {prHere ? (
                 <Text style={s.prLine} accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.3}>
-                  {tx('최고 기록 · {a} → {b}', { a: fmtSetDetail(prHere.prev), b: fmtSetDetail(prHere.now) })}
+                  {tx('최고 기록 · {a} → {b}', { a: fmtSetDetail(prHere.prev, timed), b: fmtSetDetail(prHere.now, timed) })}
                 </Text>
               ) : null}
               </View>
@@ -1465,27 +1495,36 @@ export function ExercisePicker({
   // 아픈 곳 — 운동 중에 고른 것이 먼저, 없으면 켜 둔 것
   const pain = useAppStore((st) => st.session?.fit?.pain ?? st.care.pain);
   const cur = exById(currentId);
+  const all = useExerciseList();
   // 부위 칸 — 교체는 지금 부위로 시작하고, 다른 부위(다른 계열)로 바로 넘어갈 수 있다(12/18 선웅 님 노션). 추가는 전체로 시작
   const [part, setPart] = useState<Part | 'all'>(mode === 'swap' && cur ? cur.part : 'all');
   const [q, setQ] = useState('');
 
-  // wide = 고른 부위에는 없어서 전체에서 찾았다. 교체는 지금 부위로 시작해서, '스쿼트'를 치면 가슴 안에서만 찾고
-  // 이유 없이 '없습니다'가 나왔다(12/24)
-  const { list, wide } = useMemo(() => {
+  // 고른 부위에 없으면 전체 → 집에서 하는 사람이면 헬스장 종목까지 → 그래도 없으면 가까운 종목. 어디서 찾았는지 한 줄로 말한다.
+  // 교체는 지금 부위로 시작해서, '스쿼트'를 치면 가슴 안에서만 찾고 이유 없이 '없습니다'가 나왔다(12/24)
+  const media = useMediaItems();
+  const { list, note } = useMemo(() => {
     const used = new Set(usedKey.split(',').filter(Boolean));
-    const hit = exMatcher(q);
-    const pick = (only?: Part) => exFilter({ place, ...(only ? { part: only } : {}) })
-      // 이미 세션에 들어있는 종목은 제외 — 중복되면 기록이 뭉개진다
-      .filter((x) => (mode === 'swap' ? x.id !== currentId : true) && !used.has(x.id))
-      .filter(hit);
-    // 바꿀 만한 것부터(12/25) — 같은 움직임이 위, 아픈 곳에 힘이 실리거나 내 기구로 못 하는 것은 맨 뒤. 예전엔 종목표 순서 그대로였다
-    const ctx = fitCtx(profile);
-    const sort = (l: Exercise[]) => (q.trim() ? l : pickOrder(l, mode === 'swap' && part === cur?.part ? currentId : null, ctx, pain));
-    const here = pick(part === 'all' ? undefined : part);
-    if (here.length || part === 'all' || !q.trim()) return { list: sort(here), wide: false };
-    const all = pick();
-    return { list: all, wide: all.length > 0 };
-  }, [place, part, q, usedKey, mode, currentId, cur?.part, profile, pain]);
+    // 이미 세션에 들어있는 종목은 제외 — 중복되면 기록이 뭉개진다
+    const free = all.filter((x) => (mode === 'swap' ? x.id !== currentId : true) && !used.has(x.id));
+    const mine = free.filter((x) => x.pl.includes(place));
+    const here = part === 'all' ? mine : mine.filter((x) => inPart(x, part));
+    if (q.trim()) {
+      const found = exSearch(q, [here, mine, free]);
+      const n = found.list.length;
+      return {
+        list: found.list as (Exercise | null)[],
+        note: !n ? '' : found.near ? tx('같은 이름은 없어서 가까운 종목을 찾았어요')
+          : found.at === 2 ? tx('집에서 하는 종목에는 없어서 전체에서 찾았어요')
+          : found.at === 1 && part !== 'all' ? tx('{part}에는 없어서 전체에서 찾았어요', { part: PART_LABEL[part] }) : '',
+      };
+    }
+    // 바꿀 만한 것부터(12/25) — 같은 움직임이 위, 아픈 곳에 힘이 실리거나 내 기구로 못 하는 것은 맨 뒤.
+    // 그 안에서 영상 있는 종목이 먼저, 글로 안내하는 종목은 머리말(null) 아래에(12/26)
+    const l = byMedia(media, pickOrder(here, mode === 'swap' && part === cur?.part ? currentId : null, fitCtx(profile), pain));
+    const cut = l.findIndex((x) => mediaRank(media, x.id) === 2);
+    return { list: cut > 0 ? [...l.slice(0, cut), null, ...l.slice(cut)] : l, note: '' };
+  }, [place, part, q, usedKey, mode, currentId, cur?.part, profile, pain, all, media]);
 
   return (
     <View style={[p.root, { paddingTop: insets.top + 16 }]}>
@@ -1511,7 +1550,7 @@ export function ExercisePicker({
       />
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={p.filterScroll} contentContainerStyle={p.filterRow} keyboardShouldPersistTaps="handled">
-        {(['all', ...(cur ? [cur.part] : []), ...PART_ORDER.filter((x) => x !== cur?.part)] as (Part | 'all')[]).map((k) => {
+        {(['all', ...(cur ? [cur.part] : []), ...PART_ALL.filter((x) => x !== cur?.part)] as (Part | 'all')[]).map((k) => {
           const on = part === k;
           const label = k === 'all' ? tx('전체') : k === cur?.part && mode === 'swap' ? tx('{PART_LABEL} (지금)', { PART_LABEL: PART_LABEL[k] }) : PART_LABEL[k];
           return (
@@ -1525,7 +1564,7 @@ export function ExercisePicker({
 
       <FlatList
         data={list}
-        keyExtractor={(x) => x.id}
+        keyExtractor={(x) => x?.id ?? 'head'}
         contentContainerStyle={p.listInner}
         showsVerticalScrollIndicator={false}
         initialNumToRender={12}
@@ -1533,11 +1572,11 @@ export function ExercisePicker({
         windowSize={7}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        ListHeaderComponent={wide && part !== 'all'
-          ? <Text style={p.wide}>{tx('{part}에는 없어서 전체에서 찾았어요', { part: PART_LABEL[part] })}</Text>
-          : undefined}
-        ListEmptyComponent={<Text style={p.empty}>조건에 맞는 종목이 없습니다.</Text>}
-        renderItem={({ item }) => <PickerRow ex={item} hurt={jointWords(hurtsWhere(item.id, pain))} onPick={() => onPick(item.id)} />}
+        ListHeaderComponent={note ? <Text style={p.wide}>{note}</Text> : undefined}
+        ListEmptyComponent={<Text style={p.empty}>{q.trim() && cardioFor(q) ? '유산소는 운동 탭의 루틴에 따로 있어요.' : '조건에 맞는 종목이 없습니다.'}</Text>}
+        renderItem={({ item }) => (item
+          ? <PickerRow ex={item} hurt={jointWords(hurtsWhere(item.id, pain))} onPick={() => onPick(item.id)} />
+          : <Text style={p.group} accessibilityRole="header">글로 안내하는 종목</Text>)}
       />
     </View>
   );
@@ -1550,7 +1589,7 @@ function PickerRow({ ex, hurt, onPick }: { ex: Exercise; hurt: string; onPick: (
       <ExerciseMedia exId={ex.id} rounded={10} style={p.thumb} dim={0.3} prefetch />
       <View style={{ flex: 1 }}>
         <Text style={p.name}>{ex.n}</Text>
-        <Text style={p.meta}>{PART_LABEL[ex.part]} · {ex.g} · {repsText(ex.r)}</Text>
+        <Text style={p.meta}>{PART_LABEL[ex.part]} · {ex.g} · {repsText(ex.r)}{isOneSide(ex.id) ? [' · ', '한쪽씩'] : null}</Text>
         {hurt ? <Text style={p.hurt}>{tx('{j}에 힘이 실려요', { j: hurt })}</Text> : null}
       </View>
       <Text style={p.pick}>선택</Text>
@@ -1596,6 +1635,15 @@ const s = themed(() => StyleSheet.create({
   },
   exName: { fontSize: 19, fontWeight: '800', color: colors.onMedia, letterSpacing: -0.3 },
   exPart: { fontSize: 12, color: colors.onMediaSub, marginTop: 3 },
+  exPending: { fontSize: 12, marginBottom: 3 },
+  // 영상도 사진도 없는 종목 — 자세 글(위) + 이름 · 처방(아래, 영상 위에 겹치던 것과 같은 자리)
+  guide: { position: 'absolute', left: 14, right: 14, top: 14 },
+  guideNote: { color: colors.muted, fontSize: 12 },
+  // 세로로 넘치면 옆 칸으로 넘겨 가린다 — 들어가는 글만 통째로 보인다
+  guideTips: { marginTop: 10, flexDirection: 'column', flexWrap: 'wrap', overflow: 'hidden' },
+  guideTip: { width: '100%', flexDirection: 'row', gap: 8, paddingBottom: 8 },
+  guideTxt: { flex: 1, minWidth: 0, fontSize: 13.5, lineHeight: 20, color: colors.ink },
+  mediaMetaWords: { paddingTop: 12 },
   // 테두리는 약하게(12/25) — 영상 위에서 세트 버튼만큼 세 보였다. 글자는 그대로
   swapBtn: { borderWidth: 1, borderColor: colors.mediaBadgeLine, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 7 },
   swapTop: { position: 'absolute', top: 10, right: 10 },
@@ -1658,6 +1706,7 @@ const s = themed(() => StyleSheet.create({
   grabZone: { height: 32, alignItems: 'center', justifyContent: 'center' },
   grab: { width: 44, height: 5, borderRadius: 3, backgroundColor: colors.line2 },
   compact: { position: 'absolute', left: 16 + THUMB + 12, right: 16, top: 8, height: THUMB, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  compactWords: { left: 16 },
   compactName: { fontSize: 18, lineHeight: 22, fontWeight: '800', color: colors.ink, letterSpacing: -0.3 },
   compactSub: { fontSize: 12.5, color: colors.mid, marginTop: 2 },
   compactBtn: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1, borderColor: colors.line2, justifyContent: 'center' },
@@ -1812,6 +1861,7 @@ const p = themed(() => StyleSheet.create({
   chipTxtOn: { color: colors.bg },
   listInner: { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 40 },
   wide: { fontSize: 13, color: colors.mid, paddingBottom: 10 },
+  group: { fontSize: 13, fontWeight: '700', color: colors.ink, marginTop: 10, marginBottom: 10 },
   empty: { color: colors.muted, fontSize: 13, textAlign: 'center', marginTop: 30 },
   row: {
     flexDirection: 'row', alignItems: 'center', gap: 12,

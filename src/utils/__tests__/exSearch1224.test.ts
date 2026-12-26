@@ -6,12 +6,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { EX } from '../../data/exercises';
-import { exMatcher } from '../exSearch';
+import { exFind } from '../exSearch';
 
 const EN = JSON.parse(readFileSync('src/i18n/en/data.json', 'utf8')) as Record<string, string>;
 const en = (s: string) => EN[s] ?? s;
 const same = (s: string) => s;
-const found = (q: string, show = same) => EX.filter(exMatcher(q, show)).map((e) => e.n);
+const found = (q: string, show = same) => exFind(q, EX, show).map((e) => e.n);
 
 test('빈 말이면 전부, 띄어쓰기는 상관없다', () => {
   assert.equal(found('').length, EX.length);
@@ -36,7 +36,9 @@ test('화면에 보이는 외국어 이름으로 찾는다 — 대소문자 · �
 test('시트와 도감이 같은 찾기를 쓰고, 고른 부위에 없으면 전체에서 찾는다고 알려 준다', () => {
   const player = readFileSync('src/components/SessionPlayer.tsx', 'utf8');
   const lib = readFileSync('src/components/FormLibrary.tsx', 'utf8');
-  assert.match(player, /const hit = exMatcher\(q\)/);
-  assert.match(lib, /const hit = exMatcher\(q\)/);
-  assert.match(player, /에는 없어서 전체에서 찾았어요/);
+  for (const src of [player, lib]) {
+    assert.match(src, /exSearch\(q, /);
+    assert.match(src, /에는 없어서 전체에서 찾았어요/);
+    assert.match(src, /같은 이름은 없어서 가까운 종목을 찾았어요/);
+  }
 });

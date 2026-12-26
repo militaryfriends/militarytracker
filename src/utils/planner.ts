@@ -1,6 +1,6 @@
-import { exById, exFilter, type Place } from '../data/exercises';
+import { exById, exFilter, STILLS, type Place } from '../data/exercises';
 import { canDo, kitOf } from '../data/equipment';
-import { mediaIdOf } from '../data/mediaAlias';
+import { mediaIdOf, videoIdsOf } from '../data/mediaAlias';
 import { DANGER, LUMBAR, WEEKLY_ONCE, allSlotIds, splitLabel, splitTemplates, type DayTemplate, type Slot } from '../data/planTemplates';
 import mediaSnapshot from '../data/mediaManifest.json';
 import { routineById } from '../data/routines';
@@ -37,7 +37,7 @@ export function planFromRoutine(routineId: string): Plan | null {
 // 무작위 생성은 쓰지 않는다: 레벨이 높을수록 변형 · 고난도 종목(길로틴 · 아처 · 플라이오)만 뽑히던 문제(10/31 피드백 3절).
 // 템플릿(src/data/planTemplates.ts)의 슬롯을 채운다. seed 를 주면 슬롯 안의 대체 종목으로 바꾼다('자동 재구성').
 
-const VIDEO_IDS: Set<string> = new Set(Object.keys((mediaSnapshot as { items?: Record<string, unknown> }).items ?? {}));
+const VIDEO_IDS = videoIdsOf((mediaSnapshot as { items?: Record<string, { video?: string }> }).items ?? {});
 /** 영상을 빌려 쓰는 종목(무릎 푸시업 → 푸시업)도 영상 있는 종목으로 본다 */
 const HAS_VIDEO = { has: (id: string): boolean => VIDEO_IDS.has(mediaIdOf(id)) };
 
@@ -347,19 +347,27 @@ export function planFromAI(
 }
 
 /**
+ * 사진 종목(STILLS)은 이 날부터 저장한 루틴에서만 남긴다(12/26). 그 전 문서에 있는 것은 예전 앱이 자동으로 넣은 것이라
+ * 지금까지처럼 걸러 낸다 — 안 그러면 사진을 올리기도 전에, 뺐던 종목이 옛 루틴에 되살아난다.
+ */
+const STILLS_SINCE = '2026-12-26';
+
+/**
  * 구버전 플랜 문서 보정.
  * 이전 스키마의 PlanDay 에는 id 가 없어 key 가 NaN 이 되고 중복 키 에러가 발생한다.
  * 존재하지 않는 종목 id 도 함께 걸러낸다.
  */
 export function normalizePlan(plan: Plan | null | undefined): Plan | null {
   if (!plan || !Array.isArray(plan.days) || plan.days.length === 0) return null;
+  const picked = typeof plan.updatedAt === 'string' && plan.updatedAt >= STILLS_SINCE;
+  const known = (id: string) => !!exById(id) && (picked || !STILLS.some((e) => e.id === id));
   const days: PlanDay[] = plan.days
     .map((d, i) => ({
       id: str(d?.id, 24) || `day${i + 1}`,
       name: str(d?.name, 24) || `Day ${i + 1}`,
       focus: str(d?.focus, 40),
       // 같은 종목이 두 번 들어오면 세션에 같은 종목이 두 개 생기고 '지난 기록' 은 첫 것만 본다
-      ids: Array.isArray(d?.ids) ? [...new Set(d.ids.filter((x) => typeof x === 'string' && !!exById(x)))] : [],
+      ids: Array.isArray(d?.ids) ? [...new Set(d.ids.filter((x) => typeof x === 'string' && known(x)))] : [],
       addons: Array.isArray(d?.addons) ? d.addons : undefined,
     }))
     .map((d) => {

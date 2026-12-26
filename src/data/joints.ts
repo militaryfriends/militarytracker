@@ -7,7 +7,7 @@
  *
  * 숫자: 2 = 그 관절로 버티거나 움직이는 종목(아프면 뺀다) · 1 = 조금 쓴다(남기되, 바꿀 종목을 고를 때는 뒤로) · 안 적음 = 거의 안 쓴다.
  * 동작을 보고 정한 우리 규칙이다 — 진단도 처방도 아니다. 헷갈리면 2(빼는 쪽)로 적는다. 코치의 규칙("아픈 부위를 쓰는 종목은 넣지 않는다")과 같은 방향.
- * 현역 종목은 빠짐없이 여기 있어야 한다(joints.test.ts) — 종목을 더하면 여기도 한 칸.
+ * 앱의 종목은 빠짐없이 여기 있어야 한다(joints.test.ts) — 종목을 더하면 여기도 한 칸.
  *
  * 어깨 · 가슴(12/25 밤 대표: "좁히고 … 어깨부담이 없는 일단 최소한으로 넣고"): 가슴 종목이 전부 어깨 2 라, 어깨를 고르면 가슴 날이 통째로 빠지고
  * 다른 부위로 채워졌다(주 5일 25종목 중 13개). 온보딩에서 고르면 끌 때까지 그렇게 된다. 그래서 가슴에서 어깨에 덜 실리는 것만 1 로 내렸다:
@@ -41,10 +41,12 @@ export type Pattern =
   | 'vpull' | 'hrow' | 'pullover' | 'hinge' | 'backext'
   | 'squat' | 'lunge' | 'legext' | 'legcurl' | 'bridge' | 'kickback' | 'abduct' | 'adduct' | 'calf'
   | 'curl' | 'triext' | 'tripress'
-  | 'absflex' | 'absleg' | 'abshold' | 'absrot';
+  | 'absflex' | 'absleg' | 'abshold' | 'absrot'
+  // 전완 · 목 · 전신(12/26, 아직 영상이 없는 종목에만 있다)
+  | 'wrist' | 'carry' | 'neck' | 'power' | 'cardio';
 
 /** 여러 관절을 함께 쓰는 큰 종목 — 시간이 없는 날 끝까지 남긴다 */
-const BIG: ReadonlySet<Pattern> = new Set<Pattern>(['hpush', 'ipush', 'dpush', 'vpush', 'vpull', 'hrow', 'hinge', 'squat', 'lunge', 'bridge']);
+const BIG: ReadonlySet<Pattern> = new Set<Pattern>(['hpush', 'ipush', 'dpush', 'vpush', 'vpull', 'hrow', 'hinge', 'squat', 'lunge', 'bridge', 'power']);
 
 const KEY: Record<string, Joint> = { n: 'neck', s: 'shoulder', e: 'elbow', w: 'wrist', b: 'back', h: 'hip', k: 'knee', a: 'ankle' };
 
@@ -144,6 +146,112 @@ const ROWS: readonly [Pattern, string, string][] = [
   ['absrot', 'n2 b1 h1', 'bicyclecrunch heeltouch'],
   ['absrot', 'b2 n1 h1', 'russiantwist'],
   ['absrot', 'b2', 'dbsidebend cablewoodchop'],
+  // ── 영상이 아직 없는 종목(exercises.ts STILLS, 12/26) — 같은 움직임의 종목과 같은 값에서 시작해, 더 쓰는 관절만 더했다 ──
+  ['curl', 'e2 w2', 'curl21s dragcurl widecurl zottman'],
+  ['triext', 'e2 s1 w2', 'jmpress'],
+  ['triext', 'e2 w1', 'bandedpushdown'],
+  ['vpush', 's2 e1 w1 n2', 'shoulderpressmc'],
+  ['absflex', 'n2 b1 h1', 'toetouch'],
+  ['absflex', 'b2 n1 h1', 'bandedcrunch'],
+  ['absleg', 'b2 n2 s1 h2', 'dragonflag'],
+  ['abshold', 'b2 n1 h1', 'hollowrock'],
+  ['abshold', 's1 w2 b1 h2 k1 a1', 'plankjack'],
+  ['abshold', 's1 e1 w2 h2', 'lsit'],
+  ['abshold', 's2 b1 h2 k2', 'copenhagen'],
+  ['absrot', 'b2 s1', 'woodchop'],
+  ['absrot', 'b2 h2', 'scorpion windshieldwiper'],
+  ['absrot', 's2 e1 w1 b2 h2', 'hangingwiper'],
+  // ── 영상이 아직 없는 종목 넓힘(12/26, exercises.ts MORE) — 같은 움직임의 종목과 같은 값에서 시작해, 더 쓰는 관절만 더했다 ──
+  ['pullover', 's2 e1', 'dbpullover pullovermc'],
+  ['ipush', 's2 e1 w2', 'smithinclinebench'],
+  ['dpush', 's1 e1', 'declinechestpressmc'],
+  ['dpush', 's2 e2 w1', 'assisteddip'],
+  ['hpush', 's2 e1 b1', 'cablechestpress'],
+  ['hpush', 's2 e1 w2 b1', 'onearmpushup'],
+  ['hpush', 's2 e1 w1', 'bandedchestpress'],
+  ['fly', 's2 e1', 'inclinecablefly'],
+  ['hrow', 's1 e1 w1 b2', 'meadowsrow smithrow'],
+  ['hrow', 's1 e1 b1', 'onearmcablerow'],
+  ['hrow', 's1 e1', 'lowrowmc bandedrow'],
+  ['hrow', 's2 e1 w2 b1', 'renegaderow'],
+  ['vpull', 's2 w1', 'scappullup'],
+  ['vpull', 's2 e2 w2', 'muscleup'],
+  ['backext', 'b2 n1', 'superman'],
+  ['backext', 'b2', 'backextmc'],
+  ['backext', 'b2 h1', 'reversehyper'],
+  ['neck', 'n2', 'neckcurl neckext'],
+  ['hinge', 'b2 h2 k1 w1 s1', 'sumodeadlift'],
+  ['hinge', 'b2 h2 k2 w1 s1', 'trapbardeadlift'],
+  ['hinge', 'b2 h2', 'stiffdeadlift'],
+  ['hinge', 'b2 h2 k1', 'dbdeadlift smithrdl'],
+  ['hinge', 'b1 h2', 'pullthrough'],
+  ['squat', 'k2 h2 a1 b1 s1', 'vsquat'],
+  ['squat', 'k2 h2 a2 b1 s1', 'pendulumsquat'],
+  ['squat', 'k2 h2 a1', 'beltsquat'],
+  ['squat', 'k2 h2 a2 b2 e2', 'zerchersquat'],
+  ['squat', 'k2 h2 a2 b2 s2 w2', 'overheadsquat'],
+  ['squat', 'k2 h2 a2', 'boxjump'],
+  ['bridge', 'h2 k1 b1', 'hipthrustmc smithhipthrust singlelegbridge'],
+  ['legcurl', 'k2 h1', 'nordiccurl'],
+  ['legcurl', 'k2 b1 h1', 'ghr'],
+  ['legcurl', 'k2 h2 b1', 'slidinglegcurl'],
+  ['legext', 'k2 a1', 'sissysquat'],
+  ['lunge', 'k2 h2 a2', 'pistolsquat cossacksquat jumplunge'],
+  ['lunge', 'k2 h2 a1', 'splitsquat curtsylunge'],
+  ['lunge', 'k2 h2 a1 b1', 'smithsplitsquat'],
+  ['kickback', 'h2 b1', 'glutekickbackmc'],
+  ['kickback', 'h2 b1 w1', 'donkeykick'],
+  ['abduct', 'h2 w1', 'firehydrant'],
+  ['abduct', 'h2', 'sidelegraise clamshell'],
+  ['abduct', 'h2 k1', 'bandwalk'],
+  ['calf', 'a2', 'calfraisemc tibialisraise'],
+  ['calf', 'a2 k1', 'legpresscalf'],
+  ['rear', 's2', 'reversepecdeck bandpullapart externalrotation internalrotation'],
+  ['rear', 's2 n1', 'yraise'],
+  ['lateral', 's2 n1', 'latraisemc'],
+  ['vpush', 's2 e1 w2 n2', 'handstandpushup'],
+  ['vpush', 's2 e1 w1 b1 n1', 'bandedshoulderpress'],
+  ['curl', 'e2 w1 s1', 'bayesiancurl highcablecurl'],
+  ['curl', 'e2 w1', 'bandedcurl'],
+  ['triext', 'e2 s1 w1', 'tatepress'],
+  ['triext', 'e2 w1', 'triextmc'],
+  ['triext', 'e2', 'crossbodycableext'],
+  ['absflex', 'n2 b2 h2', 'situp'],
+  ['absflex', 'n1 b1', 'sidecrunch'],
+  ['absleg', 's2 e1 w1 b1 h2', 'toestobar'],
+  ['abshold', 's1 w1 b1', 'birddog'],
+  ['abshold', 's2 w2 b1', 'reverseplank plankshouldertap'],
+  ['abshold', 's2 e1 w2 b1', 'plankupdown'],
+  ['abshold', '', 'stomachvacuum'],
+  ['abshold', 'w1 b1', 'suitcasecarry'],
+  ['absrot', 'b2', 'rotarytorsomc'],
+  ['absrot', 's1 b2', 'landminetwist'],
+  ['wrist', 'w2 e1', 'wristcurl revwristcurl'],
+  ['wrist', 'w2 s1', 'wristroller'],
+  ['wrist', 'w2', 'handgripper'],
+  ['carry', 'w1 b1 k1 n1', 'farmerwalk'],
+  ['carry', 's2 w1 e1', 'deadhang'],
+  ['carry', 'w2', 'platepinch'],
+  ['power', 'b2 h2 k1 s1 w1', 'kbswing kbclean'],
+  ['power', 'b2 h2 k2 s1 e1 w2', 'powerclean'],
+  ['power', 'b2 h2 k2 s2 e1 w2', 'cleanjerk snatch'],
+  ['power', 'b2 h2 k1 s2 e1 w2 n1', 'cleanpress'],
+  ['power', 'b2 h2 k1 s2 e1 w1 n1', 'highpull'],
+  ['power', 'k2 h2 a2 b1 s2 e1 w1 n1', 'thruster'],
+  ['power', 's2 w1 b1 h1 k1', 'turkishgetup'],
+  ['power', 'k2 h2 a2 s2 w1', 'wallball'],
+  ['power', 's2 b2 k1 h1', 'ballslam'],
+  ['power', 'b2 h2 k1 s2 w1', 'dbsnatch'],
+  ['cardio', 's1 w1 k1 b1 a1', 'burpee'],
+  ['cardio', 's2 e1 w1 b1 k1', 'battlerope'],
+  ['cardio', 'k2 h1 a2 s1', 'sledpush'],
+  ['cardio', 'k2 a1 b1 s1 e1', 'sledpull'],
+  ['cardio', 's2 w2 k1', 'bearcrawl'],
+  ['cardio', 'a1 k1 s1', 'jumpingjack'],
+  ['cardio', 's1 w1 b1', 'inchworm'],
+  ['cardio', 'k1 a1 h1', 'highknees'],
+  ['cardio', 'a2 k1', 'jumprope'],
+  ['cardio', 'k2 h1 a2', 'skaterjump'],
 ];
 
 interface Row { pattern: Pattern; load: Partial<Record<Joint, 1 | 2>> }

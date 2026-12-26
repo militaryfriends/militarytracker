@@ -21,7 +21,7 @@ import { PressableScale, PRESS_SCALE, TYPE, FONT } from '../../src/ui';
 import { showAlert } from '../../src/utils/alert';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
-import { PART_LABEL, PART_ORDER } from '../../src/data/exercises';
+import { PART_LABEL } from '../../src/data/exercises';
 import { deleteWeight, saveWeight, updateWeight } from '../../src/services/workoutService';
 import { applyWeightEdit } from '../../src/utils/weightEdit';
 import type { WeightRecord } from '../../src/types';
@@ -29,7 +29,7 @@ import { saveProfile } from '../../src/services/authService';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { doneKey } from '../../src/hooks/useFieldChain';
 import { calcBodyStats, effectiveWeight, validateField, weightJump } from '../../src/utils/body';
-import { weekDates, weekStreak, setsByPart, partToAdd, totalSets, totalVolume, currentStreakDays, fmtDuration, fmtVolume } from '../../src/utils/stats';
+import { weekDates, weekStreak, setsByPart, shownParts, partToAdd, totalSets, totalVolume, currentStreakDays, fmtDuration, fmtVolume } from '../../src/utils/stats';
 import { plural, t as tx } from '../../src/i18n';
 
 export default function MyScreen() {
@@ -72,7 +72,7 @@ export default function MyScreen() {
   const st = calcBodyStats(profile, weights, bodyProject);
   const eff = effectiveWeight(profile, weights);
   const vol = setsByPart(logs, { weekOnly: true });
-  const maxVol = Math.max(4, ...PART_ORDER.map((p) => vol[p]));
+  const maxVol = Math.max(4, ...Object.values(vol));
   // 이번 주 운동을 다 마친 뒤에만 말하고, 아픈 곳이 있는 동안에는 안 한다 — 앱이 빼 준 부위를 더 하라고 했다(12/25)
   const planDays = useAppStore((s) => s.plan?.days.length ?? 0);
   const hurt = useAppStore((s) => s.care.pain.length > 0);
@@ -259,7 +259,7 @@ export default function MyScreen() {
             <Text style={s.sectionLabel}>주간 부위별 세트 수</Text>
             <View style={s.card}>
               <View style={s.barsRow}>
-                {PART_ORDER.map((p) => {
+                {shownParts(vol, lastVol).map((p) => {
                   const val = vol[p];
                   const heightPct = Math.max(Math.round((val / maxVol) * 100), 3);
                   const isTop = val === maxVol && val > 0;
