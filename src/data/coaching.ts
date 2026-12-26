@@ -24,8 +24,9 @@ const FORM_FIRST = new Set(['neckcurl', 'neckext', 'boxjump', 'jumplunge', 'jump
  * 근비대는 실패에 가까울수록 유리하나, 고중량 컴파운드에서 실패까지 가는 것은
  * 피로 대비 이득이 낮고 부상 위험이 크다. 종목 성격에 따라 범위를 나눈다.
  * rir = 이 사람 레벨의 처방(prescription) 여유 횟수 — 설명 글의 숫자가 화면의 '세트마다 N회 여유'와 같게(12/24).
+ * form = 횟수가 아니라 자세로 끝을 정하는 종목 — 화면의 한 줄도 '자세가 무너지기 전까지'로 적는다. 전에는 '세트마다 3회 여유' 바로 아래에 '무너지기 직전까지'가 나왔다(12/26)
  */
-export function rirFor(e: Exercise, rir = 2): { range: string; note: string } {
+export function rirFor(e: Exercise, rir = 2): { range: string; note: string; form?: boolean } {
   if (e.rest >= 120) {
     return {
       range: '1~3 RIR',
@@ -35,6 +36,7 @@ export function rirFor(e: Exercise, rir = 2): { range: string; note: string } {
   if (e.ppl === 'core' || e.ppl === 'full' || e.r.includes('초') || FORM_FIRST.has(e.id)) {
     return {
       range: '자세 유지 한계까지',
+      form: true,
       note: '횟수나 시간을 채우는 것보다 자세가 먼저입니다. 정렬이 무너지기 직전까지를 한 세트로 봅니다.',
     };
   }

@@ -14,10 +14,11 @@ import Animated, {
 import { colors, themed, useThemeMode } from '../theme';
 import { FONT, PressableScale, PRESS_SCALE, SPRING, haptic } from '../ui';
 import { showAlert } from '../utils/alert';
-import { cardioFor, cardioOnly, exFind, exSearch } from '../utils/exSearch';
+import { cardioFor, cardioOnly, exFind, exSame, exSearch } from '../utils/exSearch';
 import { useAppStore } from '../stores/appStore';
 import { useAuthStore } from '../stores/authStore';
 import { exById, Exercise, isNoLoad, isOneSide, ofPart, Part, PART_ALL, PART_LABEL } from '../data/exercises';
+import { rirFor } from '../data/coaching';
 import { formByExId } from '../data/formCheck';
 import { byMedia, mediaRank } from '../data/mediaAlias';
 import { persistLog } from '../services/sync';
@@ -1134,7 +1135,7 @@ const SessionBody = memo(function SessionBody() {
                 <Text style={s.exName} numberOfLines={2}>{e?.n ?? ''}</Text>
                 {/* 글자를 크게 쓰는 폰(1.3배)은 두 줄로는 '세트마다 2회 여유'가 … 로 잘렸다(12/24 에뮬레이터) → 세 줄까지.
                     작은 칸 + 준비 중 문구면 이 줄이 '종목 교체' 버튼과 겹쳐서(320폭 1.3배) 뺀다 — 세트 · 횟수는 바로 아래 칸에 있다(12/26) */}
-                {(pending || words) && metaTight ? null : <Text style={s.exPart} numberOfLines={3}>{!e || !shown ? '' : timed
+                {(pending || words) && metaTight ? null : <Text style={s.exPart} numberOfLines={3}>{!e || !shown ? '' : timed || rirFor(e).form
                   ? tx('{PART_LABEL} · {rxText} · 자세가 무너지기 전까지', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(shown) })
                   : tx('{PART_LABEL} · {rxText} · 세트마다 {rir}회 여유', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(shown), rir: shown.rir })}</Text>}
               </View>
@@ -1514,17 +1515,19 @@ export function ExercisePicker({
       const found = exSearch(q, [here, mine, free]);
       const n = found.list.length;
       const run = tx('유산소는 운동 탭의 루틴에 따로 있어요.');
+      // 이미 들어 있어서 뺀 종목을 찾는 중이면 그렇다고 — '없습니다'는 앱에 없는 종목처럼 읽혔고, 이름을 그대로 쳤는데 다른 종목만 나오기도 했다
+      const gone = all.filter((x) => x.id === currentId || used.has(x.id));
+      const had = gone.find((x) => exSame(q, x)) ?? (!n || found.near ? exFind(q, gone)[0] : undefined);
+      const already = had ? tx('{n} · 이미 이 목록에 있어요', { n: had.n }) : '';
       if (!n || found.near) {
-        // 이미 들어 있어서 뺀 종목을 찾는 중이면 그렇다고 — '없습니다'는 앱에 없는 종목처럼 읽혔다
-        const had = exFind(q, all.filter((x) => x.id === currentId || used.has(x.id)))[0];
-        if (had) return { list: [], note: '', none: tx('{n} · 이미 이 목록에 있어요', { n: had.n }) };
+        if (had) return { list: [], note: '', none: already };
         if (cardioOnly(q) || (!n && cardioFor(q))) return { list: [], note: '', none: run };
       }
       return {
         list: found.list as (Exercise | null)[],
-        note: !n ? '' : cardioOnly(q) ? run : found.near ? tx('같은 이름은 없어서 가까운 종목을 찾았어요')
+        note: !n ? '' : already || (cardioOnly(q) ? run : found.near ? tx('같은 이름은 없어서 가까운 종목을 찾았어요')
           : found.at === 2 ? tx('집에서 하는 종목에는 없어서 전체에서 찾았어요')
-          : found.at === 1 && part !== 'all' ? tx('{part}에는 없어서 전체에서 찾았어요', { part: PART_LABEL[part] }) : '',
+          : found.at === 1 && part !== 'all' ? tx('{part}에는 없어서 전체에서 찾았어요', { part: PART_LABEL[part] }) : ''),
         none: '',
       };
     }

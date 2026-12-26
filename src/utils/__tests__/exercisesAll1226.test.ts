@@ -7,14 +7,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ALL_EX, EQUIP_LABEL, EX, PART_ALL, PART_LABEL, PART_ORDER, STILLS, exById, inPart, isNoLoad, isOneSide, ofPart } from '../../data/exercises';
-import { romNote } from '../../data/coaching';
+import { rirFor, romNote } from '../../data/coaching';
 import { EX_AKA } from '../../data/exerciseAlias';
 import { formByExId } from '../../data/formCheck';
 import { JOINTS, loadOn, patternOf } from '../../data/joints';
 import { cardioById } from '../../data/cardio';
 import type { UserProfile, WorkoutLog } from '../../types';
 import { buildLocalPlan, normalizePlan, planFromAI } from '../planner';
-import { cardioFor, cardioOnly, exFind, exSearch } from '../exSearch';
+import { cardioFor, cardioOnly, exFind, exSame, exSearch } from '../exSearch';
 import { fitCtx, fitToday, substitute } from '../todayFit';
 import { stepFor, suggestStep } from '../progression';
 import { computeSignals, statusFor } from '../../../functions/src/coach/signals';
@@ -130,6 +130,10 @@ test('고른 칸에 없으면 넓혀 찾고, 어디까지 넓혔는지 알려 �
   for (const q of ['계단 카프레이즈', '제자리 달리기', '농부 걷기', '곰 걷기', '옆으로 걷기', '워킹 런지', '버피', 'incline', '']) assert.ok(!cardioOnly(q), q);
   assert.ok(!exFind('달리기', ALL_EX, same).some((e) => e.id === 'deadhang'), "'매달리기'에 든 달리기");
   assert.equal(exSearch('계단 카프레이즈', [ALL_EX], same).list[0]?.id, 'calfraise');
+  // 이름을 그대로 쳤는가 — 교체 창이 '이미 이 목록에 있어요'라고 말하는 기준
+  const walk = ALL_EX.find((e) => e.id === 'farmerwalk')!;
+  for (const q of ['파머스 워크', '파머스워크', "farmer's walk"]) assert.ok(exSame(q, walk, same), q);
+  for (const q of ['파머스', '워크', '']) assert.ok(!exSame(q, walk, same), q);
 });
 
 test('찾는 말에 붙은 군말 — 운동 · 근 · 영어 기구 이름이 붙어도 같은 답이 나온다(12/26 독립 검수)', () => {
@@ -189,6 +193,10 @@ test('한쪽씩 하는 종목 — 표시가 있고, 두 다리를 번갈아 하�
 test('그 종목에 맞는 말과 칸만 — 버티기 · 나르기 · 전신 · 목에는 늘리며 내리라고 하지 않고, 줄에는 무게 칸이 없다', () => {
   for (const id of ['burpee', 'farmerwalk', 'plank', 'neckcurl', 'jumplunge', 'deadhang']) assert.equal(romNote(exById(id)!), null, id);
   for (const id of ['sumodeadlift', 'bbcurl', 'dbpullover', 'latpull']) assert.ok(romNote(exById(id)!), id);
+  // 강도 — 제목 줄(form 이면 '자세가 무너지기 전까지', 아니면 '세트마다 N회 여유')과 설명이 같은 말을 한다. 한계까지 밀라는 말은 시시 스쿼트에 없다
+  for (const e of ALL_EX) { const r = rirFor(e, 3); assert.equal(!!r.form, /무너지기 직전까지를/.test(r.note), e.id); assert.equal(!!r.form, !/3회 정도 남기/.test(r.note), e.id); }
+  for (const id of ['burpee', 'sissysquat', 'crunch', 'plank', 'farmerwalk']) assert.ok(rirFor(exById(id)!).form, id);
+  for (const id of ['sumodeadlift', 'bbcurl', 'powerclean']) assert.ok(!rirFor(exById(id)!).form, id);
   for (const id of ['jumprope', 'battlerope', 'burpee', 'pullup']) assert.equal(isNoLoad(exById(id)!), true, id);
   for (const id of ['goblet', 'wristroller', 'sledpush', 'bandedrow', 'farmerwalk']) assert.equal(isNoLoad(exById(id)!), false, id);
 });
