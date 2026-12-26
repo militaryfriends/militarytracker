@@ -25,7 +25,7 @@ import { colors, themed, useThemeMode } from '../../theme';
 import { showAlert } from '../../utils/alert';
 import { useAuthStore } from '../../stores/authStore';
 import { useAppStore } from '../../stores/appStore';
-import { useOnboardDraft, DEFAULT_PROFILE, type BodyWay, type StepKey } from '../../stores/onboardDraft';
+import { useOnboardDraft, DEFAULT_PROFILE, fillDraft, type BodyWay, type StepKey } from '../../stores/onboardDraft';
 import { takeIntroSex } from '../../stores/introStore';
 import { nativeRev, NATIVE_REV_SOCIAL } from '../../utils/nativeBuild';
 import { effectiveWeight, validateField, validateProfile } from '../../utils/body';
@@ -184,8 +184,7 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
       // 답하다가 앱이 꺼졌으면 그 질문부터 이어서
       const saved = mode === 'first' ? useAppStore.getState().onboardSave : null;
       if (saved && Date.now() - saved.at < SAVE_TTL_MS) {
-        st.reset({ profile: { ...DEFAULT_PROFILE, ...saved.profile }, waist: saved.waist, resume });
-        st.patch({ inbody: saved.inbody, bodyWay: saved.bodyWay ?? null });
+        fillDraft(saved, resume);
         const at = saved.key ? path.indexOf(saved.key as StepKey) : -1;
         const i = at >= 0 ? at : Math.min(path.length - 1, path.indexOf('basic'));
         setIdx(i);

@@ -7,7 +7,7 @@ import { create } from 'zustand';
 import type { Plan, UserProfile } from '../types';
 import type { GoalPick } from '../utils/bodyAnalysis';
 import { localDate } from '../services/workoutService';
-import { useAppStore } from './appStore';
+import { useAppStore, type OnboardSave } from './appStore';
 
 export type StepKey = 'health' | 'basic' | 'sex' | 'age' | 'height' | 'weight' | 'body' | 'level' | 'place' | 'equip' | 'days' | 'food' | 'focus' | 'tone';
 
@@ -93,3 +93,20 @@ export const useOnboardDraft = create<DraftState>()((set) => ({
     if (!seed) useAppStore.getState().setOnboardSave(null);
   },
 }));
+
+/** 기기에 남긴 답(appStore.onboardSave)으로 초안을 채운다 — 저장하는 칸이 늘면 여기도 함께 고친다(시험이 빠진 칸을 잡는다) */
+export function fillDraft(saved: OnboardSave, resume: StepKey | null = null): void {
+  const d = useOnboardDraft.getState();
+  d.reset({ profile: { ...DEFAULT_PROFILE, ...saved.profile }, waist: saved.waist, resume });
+  d.patch({ inbody: saved.inbody, bodyWay: saved.bodyWay ?? null });
+}
+
+/**
+ * 가입하던 사람이 계산까지 마친 뒤 앱이 다시 켜지면(코드푸시 적용 · 앱을 껐다 켬) 질문 화면을 거치지 않고 목표 몸 화면으로 바로 온다.
+ * 초안은 메모리에만 있어 비어 있고, 그대로 시작하면 빼고 싶은 음식 · 가진 기구 · 신경 쓰이는 부위가 '없음'으로 저장됐다(12/26).
+ * 온보딩을 마친 사람은 저장된 프로필이 맞는 값이라 부르지 않는다.
+ */
+export function reviveDraft(): void {
+  const saved = useAppStore.getState().onboardSave;
+  if (saved && !useOnboardDraft.getState().seeded) fillDraft(saved);
+}
