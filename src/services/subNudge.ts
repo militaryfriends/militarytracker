@@ -10,6 +10,7 @@ import type { SetDetail } from '../types';
 import { useAppStore } from '../stores/appStore';
 import { useAuthStore } from '../stores/authStore';
 import { useGuideStore } from '../stores/guideStore';
+import { useLockStore } from '../stores/lockStore';
 import { anyPopup } from '../stores/popupStore';
 import { daysSinceFirst } from '../utils/rateMoment';
 import { isProSub, normalizeSub, subOverdue } from '../utils/subscription';
@@ -78,7 +79,7 @@ export async function nudgeStopNow(uid: string, kind: NudgeKind, path: () => str
     offer: !!waitlistOffer(sub),
     joinedDays: nudgeJoinedDays(),
     inWorkout: !!st.session || !!st.summary,
-    busy: anyPopup() || !!useGuideStore.getState().tour || Keyboard.isVisible() || (AppState.currentState ?? 'active') !== 'active',
+    busy: anyPopup() || !!useGuideStore.getState().tour || useLockStore.getState().locked || Keyboard.isVisible() || (AppState.currentState ?? 'active') !== 'active',
     unsaved: st.pendingLogs.length > 0 || st.pendingMeals.length > 0,
     troubleMs: sinceTrouble(),
     endedAt: (sub.status === 'expired' && Date.parse(sub.expiresAt ?? '')) || 0,
