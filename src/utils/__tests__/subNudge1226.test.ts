@@ -67,10 +67,11 @@ test('단백질 : 직접 적은 사흘째, 17시 뒤, 저녁까지 적었는데 
   assert.equal(ask(day, 16), null);
   // 저녁을 아직 안 적었으면 누구나 모자라다
   assert.equal(ask([...TWO_DAYS, meal('2027-01-10', '점심', 60)]), null);
-  // 저녁만 적었으면 낮에 먹은 것을 빠뜨린 것이다. 간식이라도 하나 더 적었으면 묻는다
+  // 저녁만 적었으면 낮에 먹은 것을 빠뜨린 것이다. 간식을 더 적었어도 마찬가지고, 아침이나 점심이 있으면 묻는다
   assert.equal(ask([...TWO_DAYS, meal('2027-01-10', '저녁', 48)]), null);
   assert.equal(ask([...TWO_DAYS, meal('2027-01-10', '저녁', 48), meal('2027-01-10', '저녁', 10)]), null);
-  assert.equal(ask([...TWO_DAYS, meal('2027-01-10', '간식', 20), meal('2027-01-10', '저녁', 48)]), 72);
+  assert.equal(ask([...TWO_DAYS, meal('2027-01-10', '간식', 20), meal('2027-01-10', '저녁', 48)]), null);
+  assert.equal(ask([...TWO_DAYS, meal('2027-01-10', '아침', 20), meal('2027-01-10', '저녁', 48)]), 72);
   // 이틀째
   assert.equal(ask(day.slice(1)), null);
   // 사진으로 적은 날은 '직접 적은 날'이 아니다. 남의 기록도 세지 않는다
