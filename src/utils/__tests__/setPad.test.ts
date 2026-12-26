@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  PAD_MIN_MEDIA, nextCell, padMediaSize, padPress, padStep, padSteps, padTidy, setHint, wheelIdx, wheelSpec, wheelVal,
+  PAD_MIN_MEDIA, nextCell, padMediaSize, padPress, padStep, padSteps, padTidy, setHint, wheelIdx, wheelMove, wheelSpec, wheelVal,
   type PadKey, type PadSet,
 } from '../setPad';
 import { sessionBackAction } from '../sessionBack';
@@ -188,6 +188,35 @@ test('굴림자 눈금 번호 ↔ 값 — 눈금 사이 값은 가까운 눈금,
   assert.equal(wheelVal(-3, sp), '0');
   const db = wheelSpec('w', false, ['db']);
   for (let i = 0; i < db.count; i++) assert.match(wheelVal(i, db), /^\d+(\.5)?$/);
+});
+
+test('굴림자 끌기 — 눈금 사이에서 떨려도 숫자가 앞뒤로 바뀌지 않고, 멈춘 값은 그 눈금이다(12/26 아이폰)', () => {
+  const sp = wheelSpec('r', false, null);
+  // 11.5 근처의 떨림: 한 번도 안 바뀐다 / 이미 12 로 넘어갔으면 12 그대로
+  for (const start of [11, 12]) {
+    let at = start;
+    for (const p of [11.48, 11.52, 11.46, 11.55, 11.49, 11.51]) { at = wheelMove(p, at, sp); assert.equal(at, start); }
+  }
+  // 천천히 · 빠르게 굴려도 눈금에 멈추면 그 값
+  for (const step of [0.03, 0.4, 2.7]) {
+    let at = 11;
+    for (let p = 11; p < 30; p += step) { const n = wheelMove(p, at, sp); assert.ok(n >= at); at = n; }
+    assert.equal(wheelMove(30, at, sp), 30);
+  }
+  // 끝을 넘겨 당겨도 범위 안, 이상한 값은 무시
+  assert.equal(wheelMove(-2.4, 3, sp), 0);
+  assert.equal(wheelMove(sp.count + 5, 90, sp), sp.count - 1);
+  assert.equal(wheelMove(NaN, 7, sp), 7);
+});
+
+test('굴림자는 끄는 중에 화면이 자리를 되돌리지 않는다 — contentOffset 은 처음 값 하나로 고정', () => {
+  const w = readFileSync('src/components/session/SetWheel.tsx', 'utf8');
+  assert.match(w, /const \[startX\] = useState\(idx0 \* WHEEL_TICK\);/);
+  assert.match(w, /contentOffset=\{\{ x: startX, y: 0 \}\}/);
+  assert.equal(w.split('contentOffset={').length - 1, 1);
+  assert.doesNotMatch(w, /animated: true/);
+  // 밖에서 바뀐 값은 끄는 중이 아닐 때만 따라간다
+  assert.match(w, /if \(dragging\.current \|\| want\.current === at\.current\) return;/);
 });
 
 test('운동 화면은 세트 칸에 시스템 키보드를 쓰지 않는다 — 입력칸(TextInput)은 종목 찾기 하나뿐', () => {

@@ -166,6 +166,15 @@ export function wheelIdx(value: number, spec: WheelSpec): number {
   return Math.max(0, Math.min(spec.count - 1, Math.round(v / spec.step)));
 }
 
+/**
+ * 굴리는 중 — 지금 자리(눈금 단위, 11.4 처럼 사이도 온다)에서 고를 눈금 번호. at = 방금까지 고른 눈금.
+ * 눈금 한가운데(11.5)에 손가락을 두면 떨림만으로 11 ↔ 12 가 번갈아 바뀐다. 그래서 조금(0.1 눈금) 더 넘어가야 바꾼다. 멈추면 눈금에 딱 붙으므로 끝난 값은 같다.
+ */
+export function wheelMove(pos: number, at: number, spec: WheelSpec): number {
+  if (!Number.isFinite(pos) || Math.abs(pos - at) < 0.6) return at;
+  return Math.max(0, Math.min(spec.count - 1, Math.round(pos)));
+}
+
 /** 눈금 번호 → 칸에 넣는 글자('62.5' · '12'). 0 번 눈금은 '0' */
 export function wheelVal(idx: number, spec: WheelSpec): string {
   const i = Math.max(0, Math.min(spec.count - 1, Math.round(idx)));

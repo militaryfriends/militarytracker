@@ -14,7 +14,7 @@ import { Text } from '../Text';
 import { colors, themed, useThemeMode } from '../../theme';
 import { FONT, PressableScale, haptic } from '../../ui';
 import { t as tx } from '../../i18n';
-import { wheelIdx, wheelVal, type WheelSpec } from '../../utils/setPad';
+import { wheelIdx, wheelMove, wheelVal, type WheelSpec } from '../../utils/setPad';
 
 /** 눈금 하나의 폭(px) */
 export const WHEEL_TICK = 14;
@@ -69,6 +69,12 @@ export function SetWheel({
   const at = useRef(idx0);
   // 자리를 잡기 전에 오는 스크롤(0 에서 시작)을 값으로 읽지 않게 — 자리를 잡았거나 손가락으로 끌기 시작하면 켠다
   const armed = useRef(false);
+  /**
+   * 처음 자리 — 한 번 정하면 바꾸지 않는다(12/26). 지금 값으로 contentOffset 을 주면 값이 바뀔 때마다 iOS · 안드로이드가
+   * 끌고 있는 눈금자를 그 눈금으로 되돌려 놓아, 손가락과 서로 밀며 숫자가 앞뒤로 떨렸다(아이폰). 칸이 바뀌면 아래 effect 가 옮긴다.
+   */
+  const [startX] = useState(idx0 * WHEEL_TICK);
+  const settleT = useRef<ReturnType<typeof setTimeout> | null>(null);
   const changeRef = useRef(onChange);
   changeRef.current = onChange;
 
@@ -80,17 +86,42 @@ export function SetWheel({
     const x = idx0 * WHEEL_TICK;
     ref.current?.scrollTo({ x, y: 0, animated: false });
     const t = setTimeout(() => { ref.current?.scrollTo({ x, y: 0, animated: false }); armed.current = true; }, 80);
+    settleT.current = t;
     return () => clearTimeout(t);
     // 값이 바뀔 때마다 다시 잡지 않는다 — 굴리는 중에 눈금이 튄다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cellKey, half, spec.step]);
 
+  /**
+   * 굴림자 밖에서 값이 바뀐 때(증량 제안 [적용] · 앞 세트를 끝내 흐린 값이 달라짐 · 0 으로 굴려 빈 칸이 되면 다시 보이는 흐린 값)만 눈금을 그 값으로.
+   * 끄는 중 · 굴러가는 중에는 절대 옮기지 않는다 — 마지막으로 움직이고 0.4초가 지난 뒤에 본다.
+   */
+  const want = useRef(idx0);
+  want.current = idx0;
+  const dragging = useRef(false);
+  const followT = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const follow = () => {
+    if (followT.current) clearTimeout(followT.current);
+    followT.current = setTimeout(() => {
+      if (dragging.current || want.current === at.current) return;
+      at.current = want.current;
+      ref.current?.scrollTo({ x: want.current * WHEEL_TICK, y: 0, animated: false });
+    }, 400);
+  };
+  useEffect(() => {
+    if (idx0 !== at.current) follow();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idx0]);
+  useEffect(() => () => { if (followT.current) clearTimeout(followT.current); }, []);
+
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const i = Math.max(0, Math.min(spec.count - 1, Math.round(e.nativeEvent.contentOffset.x / WHEEL_TICK)));
-    if (!armed.current) { if (i === at.current) armed.current = true; return; }
+    const pos = e.nativeEvent.contentOffset.x / WHEEL_TICK;
+    if (!armed.current) { if (Math.round(pos) === at.current) armed.current = true; return; }
+    const i = wheelMove(pos, at.current, spec);
     if (i === at.current) return;
     at.current = i;
     haptic.select();
+    follow();
     changeRef.current(Number(wheelVal(i, spec)));
   };
   const nudge = (d: number) => {
@@ -98,7 +129,8 @@ export function SetWheel({
     if (i === at.current) return;
     at.current = i;
     armed.current = true;
-    ref.current?.scrollTo({ x: i * WHEEL_TICK, y: 0, animated: true });
+    // 부드럽게 옮기면 가는 동안의 자리가 옛 값으로 읽혀 숫자가 되돌아갔다 온다
+    ref.current?.scrollTo({ x: i * WHEEL_TICK, y: 0, animated: false });
     changeRef.current(Number(wheelVal(i, spec)));
   };
 
@@ -130,10 +162,16 @@ export function SetWheel({
             snapToInterval={WHEEL_TICK}
             decelerationRate="fast"
             scrollEventThrottle={16}
-            contentOffset={{ x: idx0 * WHEEL_TICK, y: 0 }}
+            contentOffset={{ x: startX, y: 0 }}
             contentContainerStyle={{ paddingHorizontal: half - WHEEL_TICK / 2 }}
             onScroll={onScroll}
-            onScrollBeginDrag={() => { armed.current = true; }}
+            onScrollBeginDrag={() => {
+              armed.current = true;
+              dragging.current = true;
+              // 칸을 열자마자 끌기 시작했다 — 남은 자리 잡기(80ms)가 손가락을 되돌리지 않게
+              if (settleT.current) clearTimeout(settleT.current);
+            }}
+            onScrollEndDrag={() => { dragging.current = false; follow(); }}
             keyboardShouldPersistTaps="always"
             accessible
             accessibilityRole="adjustable"
