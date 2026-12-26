@@ -5,6 +5,7 @@ import {
 import { Text } from '../../src/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { FONT, PressableScale, PRESS_SCALE, TYPE } from '../../src/ui';
 import { showAlert } from '../../src/utils/alert';
@@ -28,7 +29,7 @@ import { oneAtATime, shouldRefetch, type RefetchResult } from '../../src/utils/m
 import { hasReusable } from '../../src/utils/mealReuse';
 import { fmtDateKo } from '../../src/utils/stats';
 import { GoalCard } from '../../src/components/meal/GoalCard';
-import { MealLog } from '../../src/components/meal/MealLog';
+import { MealLog, type DietLook } from '../../src/components/meal/MealLog';
 import { MyPlan } from '../../src/components/meal/MyPlan';
 
 /**
@@ -57,9 +58,15 @@ function DietWaitNote({ hasDiet }: { hasDiet: boolean }) {
   );
 }
 
+/** 시안 고르기(이 가지에서만) — 웹 시험에서 localStorage 'mt-diet-look' 에 A · B 를 넣으면 그 시안이 보인다. 없으면 지금 화면 */
+function dietLook(): DietLook {
+  try { const v = globalThis.localStorage?.getItem('mt-diet-look'); return v === 'A' || v === 'B' ? v : 'now'; } catch { return 'now'; }
+}
 
 export default function DietScreen() {
   useThemeMode();
+  const look = dietLook();
+  const [planOpen, setPlanOpen] = useState(false);
   const router = useRouter();
   const scrollRef = useRef<ScrollViewInstance>(null);
   useGuideScroll('diet', scrollRef);
@@ -283,19 +290,29 @@ export default function DietScreen() {
         )}
 
         {/* 식단 기록 — 글 · 사진을 한 칸에서, 끼니 · 시각별로(12/23). 글로 적기는 누구나, 사진 읽기는 맥스 */}
-        <View style={s.sectionRow}>
-          <Text style={s.sectionLabel}>식단 기록</Text>
-          <Text style={s.sectionSub}>글로 적거나 사진으로 · 누르면 고쳐요</Text>
-        </View>
-        {user ? <MealLog uid={user.uid} date={date} onDate={setDate} canPhoto={canPhoto} plan={diet} canReuse={canReuse} /> : null}
+        {look === 'now' ? (
+          <View style={s.sectionRow}>
+            <Text style={s.sectionLabel}>식단 기록</Text>
+            <Text style={s.sectionSub}>글로 적거나 사진으로 · 누르면 고쳐요</Text>
+          </View>
+        ) : null}
+        {user ? <MealLog uid={user.uid} date={date} onDate={setDate} canPhoto={canPhoto} plan={diet} canReuse={canReuse} look={look} /> : null}
 
         {/* 내 식단 — 평소 먹을 끼니. 직접 적고 고친다. AI 로 채우기는 구독 */}
+        {look !== 'now' && diet?.meals.length ? (
+          <PressableScale scaleTo={PRESS_SCALE.card} style={s.linkRow} onPress={() => setPlanOpen((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: planOpen }}>
+            <Text style={[s.linkTitle, { flex: 1 }]}>내 식단 고치기</Text>
+            <Ionicons name={planOpen ? 'chevron-up' : 'chevron-down'} size={16} color={colors.muted} />
+          </PressableScale>
+        ) : null}
+        {look === 'now' || planOpen || !diet?.meals.length ? (<>
         <View style={s.sectionRow}>
           <Text style={s.sectionLabel}>내 식단</Text>
           {!canDiet && <ProBadge style={{ marginBottom: 12 }} />}
           <Text style={s.sectionSub}>{diet?.src === 'AI' ? t('{FOOD_LABEL} 기준 · AI가 채움 · 고칠 수 있어요', { FOOD_LABEL: FOOD_LABEL[profile.food] }) : '직접 적고 언제든 고쳐요'}</Text>
         </View>
         <MyPlan plan={diet} onChange={setDiet} onAi={askAi} aiBusy={dietLoading} canAi={canDiet} />
+        </>) : null}
         {dietLoading ? <DietWaitNote hasDiet={!!diet} /> : null}
         {!dietLoading && dietFail ? <Text style={s.dietNote} accessibilityLiveRegion="polite">{dietFail}</Text> : null}
 
@@ -308,7 +325,7 @@ export default function DietScreen() {
           <Text style={s.basisChev}>›</Text>
         </PressableScale>
 
-        <Text style={s.notice}>일반적 영양 가이드이며 의학적 조언이 아닙니다.</Text>
+        <Text style={s.notice}>{look === 'now' ? '일반적 영양 가이드이며 의학적 조언이 아닙니다.' : '숫자는 추정값이에요. 일반적 영양 가이드이며 의학적 조언이 아닙니다.'}</Text>
       </ScrollView>
       </KeyboardAvoidingView>
       <TabFade />
