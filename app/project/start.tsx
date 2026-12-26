@@ -18,7 +18,7 @@ import { colors, themed, useThemeMode } from '../../src/theme';
 import { PressableScale, haptic } from '../../src/ui';
 import { useAuthStore } from '../../src/stores/authStore';
 import { useAppStore } from '../../src/stores/appStore';
-import { useOnboardDraft } from '../../src/stores/onboardDraft';
+import { reviveDraft, useOnboardDraft } from '../../src/stores/onboardDraft';
 import { saveAnalysis } from '../../src/services/bodyService';
 import { generateDiet, generatePlan, startProject, SubscriptionRequired } from '../../src/services/aiService';
 import { saveOnboarding } from '../../src/services/authService';
@@ -73,6 +73,7 @@ export default function ProjectStartScreen() {
     if (running.current || !user) return;
     running.current = true;
     setError(null);
+    if (!user.onboardingDone) reviveDraft();
     // 저장만 다시 할 때는 앞 단계 표시(체크 · 설명)를 그대로 둔다
     if (!ready.current) {
       setStep(0);

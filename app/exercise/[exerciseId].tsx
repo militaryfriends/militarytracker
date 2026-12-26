@@ -79,11 +79,17 @@ export default function ExerciseDetailScreen() {
         />
 
         <View style={s.pad}>
-          {/* 어디에 힘이 들어가는지를 먼저, 분류는 그 아래 글 한 줄로(칩 상자 네댓 개였다, 12/26) */}
+          <View style={s.tagRow}>
+            {PPL_LABEL[e.ppl] === PART_LABEL[e.part] ? null : <View style={s.tagDark}><Text style={s.tagDarkTxt}>{PPL_LABEL[e.ppl]}</Text></View>}
+            {e.eq.map((q) => (
+              <View key={q} style={s.tag}><Text style={s.tagTxt}>{EQUIP_LABEL[q]}</Text></View>
+            ))}
+            <View style={s.tag}><Text style={s.tagTxt}>{LEVEL_LABEL[e.lv]}</Text></View>
+            <View style={s.tag}><Text style={s.tagTxt}>{e.pl.includes('home') ? '홈트 가능' : '헬스장'}</Text></View>
+          </View>
+
+          {/* 영상도 사진도 없는 종목은 위 칸이 이미 크게 말한다 */}
           {words ? null : <Text style={s.target}>{e.g}</Text>}
-          <Text style={s.tagLine}>
-            {[...(PPL_LABEL[e.ppl] === PART_LABEL[e.part] ? [] : [tr(PPL_LABEL[e.ppl])]), ...e.eq.map((q) => tr(EQUIP_LABEL[q])), tr(LEVEL_LABEL[e.lv]), e.pl.includes('home') ? t('홈트 가능') : t('헬스장')].join(' · ')}
-          </Text>
 
           <View style={s.specRow}>
             {/* 레벨을 고른 적 없는 사람(가입 없이 둘러보기)에게 '내 레벨'이라고 하지 않는다(12/24) */}
@@ -222,8 +228,12 @@ const s = themed(() => StyleSheet.create({
   // 영상도 사진도 없는 종목 — 정사각형 빈 칸 대신 낮은 칸
   band: { width: '100%', height: 132 },
   pad: { paddingHorizontal: 16, paddingTop: 16 },
-  tagLine: { fontSize: 12, color: colors.muted, marginTop: 4, lineHeight: 18 },
-  target: { fontSize: 15, fontWeight: '600', color: colors.ink },
+  tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  tag: { backgroundColor: colors.panel3, borderRadius: 7, paddingHorizontal: 8, paddingVertical: 4 },
+  tagTxt: { fontSize: 10, color: colors.muted, fontWeight: '600' },
+  tagDark: { backgroundColor: colors.ink, borderRadius: 7, paddingHorizontal: 8, paddingVertical: 4 },
+  tagDarkTxt: { fontSize: 10, color: colors.bg, fontWeight: '800' },
+  target: { fontSize: 14, color: colors.mid, marginTop: 12 },
 
   specRow: { flexDirection: 'row', gap: 8, marginTop: 14 },
   spec: {

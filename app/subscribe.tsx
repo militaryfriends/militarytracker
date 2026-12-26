@@ -9,6 +9,7 @@ import { targetPlanOf } from '../src/components/body/TargetPanel';
 import { colors, themed, useThemeMode } from '../src/theme';
 import { Screen, TopBar, Body, SectionLabel, PrimaryBtn, useSafeBack } from '../src/components/ui';
 import { showAlert } from '../src/utils/alert';
+import { askSupport } from '../src/utils/contact';
 import { useAuthStore } from '../src/stores/authStore';
 import { useEntitlement } from '../src/hooks/useEntitlement';
 import { DEFAULT_PRODUCTS, INVITE_CODE_IN_APP, PRODUCTS, TRIAL_DAYS, priceRiseOf, NO_CARD_TRIAL, PRO_NAME, LEGAL, COACH_PER_DAY, isMaxProduct, isYearlyProduct, premiumTrialOf, type SubProduct } from '../src/config/entitlements';
@@ -312,6 +313,14 @@ export default function SubscribeScreen() {
     return () => { alive.current = false; };
   }, []);
 
+  /** 결제 · 복원에서 막힌 사람이 그 자리에서 물어볼 길(12/26 대표). 화면에 보인 안내 글만 메일 본문에 담긴다 */
+  function stuck(m: string) {
+    showAlert('안내', m, [
+      { text: '문의하기', onPress: () => askSupport('밀리터리트래커 결제 문의', m) },
+      { text: '확인' },
+    ]);
+  }
+
   function fail(e: unknown, fallback: string) {
     if (e instanceof EmailUnverified) {
       showAlert('이메일 인증 필요', t('{message}\n인증 후 앱으로 돌아와 다시 눌러주세요.', { message: e.message }), [
@@ -325,8 +334,9 @@ export default function SubscribeScreen() {
       ]);
       return;
     }
-    const m = e instanceof BillingUnavailable || e instanceof PromoError ? e.message : fallback;
-    showAlert('안내', m);
+    // 코드를 잘못 넣은 것은 다시 넣으면 되는 일이라 문의 버튼을 달지 않는다
+    if (e instanceof PromoError) { showAlert('안내', e.message); return; }
+    stuck(e instanceof BillingUnavailable ? e.message : fallback);
   }
 
   /** 서버가 돌려준 새 sub 를 반영한다 */
@@ -370,7 +380,7 @@ export default function SubscribeScreen() {
         applied(next, typeof done === 'string' ? done : done(next));
       } else if (none) {
         // 예전엔 복원 실패가 무반응이었다 — 버튼이 눌리지 않았다고 느낀다
-        showAlert('안내', none);
+        stuck(none);
       }
     } catch (e) {
       fail(e, '처리하지 못했습니다. 잠시 후 다시 시도해주세요.');

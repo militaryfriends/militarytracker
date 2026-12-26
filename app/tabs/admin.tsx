@@ -26,10 +26,11 @@ export default function AdminTab() {
   function confirmOtaNow() {
     const uid = user?.uid;
     if (!uid) return;
-    showAlert('코드푸시 모두 적용', '맥에서 eas update 가 다 끝났나요? 지금 앱을 쓰는 모든 사람에게 새 버전을 바로 적용합니다.', [
+    // 1.1.4 스토어 빌드에 든 옛 OtaUpdater 는 다시 켜기를 여러 번 불러 아이폰이 꺼질 수 있다(고침은 1.1.5 빌드부터). 새로 깐 앱의 첫 실행이 여기 걸린다(12/26)
+    showAlert('코드푸시 모두 적용', '스토어 1.1.4를 새로 깐 아이폰은 이걸 누르면 가입하다가 앱이 꺼질 수 있습니다. 누르지 않아도 다음에 켤 때 새 버전이 적용되니, 급한 고침일 때만 누르세요.', [
       { text: '취소', style: 'cancel' },
       {
-        text: '모두 적용',
+        text: '그래도 적용', style: 'destructive',
         onPress: () => {
           requireLatestOtaNow(uid)
             .then(() => showAlert('적용했습니다', '켜져 있는 앱은 곧 새 코드를 받아 다시 열립니다. 이 기기도 새 코드가 있으면 바로 다시 열립니다.'))
@@ -45,7 +46,7 @@ export default function AdminTab() {
       rows: [{
         icon: 'cloud-download-outline',
         title: '방금 올린 코드푸시 모두 적용',
-        sub: 'eas update 가 끝난 뒤 누르면, 켜져 있는 앱까지 새 코드를 받아 저절로 다시 열립니다(운동 중이면 끝난 뒤)',
+        sub: '급한 고침일 때만 누르세요. 켜져 있는 앱까지 새 코드를 받아 저절로 다시 열립니다(운동 중이면 끝난 뒤)',
         onPress: confirmOtaNow,
       }, {
         icon: 'arrow-up-circle-outline',
