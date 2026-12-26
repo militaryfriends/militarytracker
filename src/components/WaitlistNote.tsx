@@ -16,10 +16,8 @@ import { PressableScale } from '../ui';
 import { useEntitlement } from '../hooks/useEntitlement';
 import { auth } from '../services/firebase';
 import { useFreeOffer } from '../services/offerUsed';
-import { OFFER_LABEL, byInviteCode, waitlistOffer } from '../utils/waitlistOffer';
+import { OFFER_LABEL, byInviteCode, noSignupKey, waitlistOffer } from '../utils/waitlistOffer';
 import { t } from '../i18n';
-
-const hideKey = (uid: string) => `mt-wl-verify-hide:${uid}`;
 
 export function WaitlistNote() {
   useThemeMode();
@@ -48,7 +46,7 @@ function VerifyNote() {
   useEffect(() => {
     let live = true;
     if (!uid) return;
-    AsyncStorage.getItem(hideKey(uid)).then((v) => { if (live) setHidden(!!v); }).catch(() => { if (live) setHidden(false); });
+    AsyncStorage.getItem(noSignupKey(uid)).then((v) => { if (live) setHidden(!!v); }).catch(() => { if (live) setHidden(false); });
     return () => { live = false; };
   }, [uid]);
   if (!uid || hidden || auth.currentUser?.emailVerified !== false) return null;
@@ -58,7 +56,7 @@ function VerifyNote() {
         <Text style={s.title}>사전 신청하셨나요?</Text>
         <Text style={s.sub}>가입 이메일이나 휴대폰 번호로 무료 혜택을 확인하세요 ›</Text>
       </PressableScale>
-      <PressableScale hitSlop={12} onPress={() => { setHidden(true); AsyncStorage.setItem(hideKey(uid), '1').catch(() => {}); }}
+      <PressableScale hitSlop={12} onPress={() => { setHidden(true); AsyncStorage.setItem(noSignupKey(uid), '1').catch(() => {}); }}
         accessibilityRole="button" accessibilityLabel={t('닫기')}>
         <Ionicons name="close" size={18} color={colors.muted} />
       </PressableScale>

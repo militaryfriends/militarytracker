@@ -14,8 +14,8 @@ import { useLockStore } from '../stores/lockStore';
 import { anyPopup } from '../stores/popupStore';
 import { daysSinceFirst } from '../utils/rateMoment';
 import { isProSub, normalizeSub, subOverdue } from '../utils/subscription';
-import { normNudge, nudgeStop, type NudgeKind, type NudgeSaved, type NudgeStop } from '../utils/subNudge';
-import { waitlistOffer } from '../utils/waitlistOffer';
+import { freeWaiting, normNudge, nudgeStop, type NudgeKind, type NudgeSaved, type NudgeStop } from '../utils/subNudge';
+import { noSignupKey } from '../utils/waitlistOffer';
 import { purchasePending } from './billingService';
 import { ratedToday, sinceTrouble } from './rating';
 import { sawMyDoc } from './session';
@@ -65,7 +65,9 @@ export const nudgeJoinedDays = (): number =>
 
 /** 지금 띄우면 안 되는 까닭. 띄워도 되면 null */
 export async function nudgeStopNow(uid: string, kind: NudgeKind, path: () => string): Promise<NudgeStop | null> {
-  const [saved, pending, rated] = await Promise.all([load(uid), purchasePending(uid), ratedToday()]);
+  const [saved, pending, rated, saidNo] = await Promise.all([
+    load(uid), purchasePending(uid), ratedToday(), AsyncStorage.getItem(noSignupKey(uid)).catch(() => null),
+  ]);
   const { user, hydrating } = useAuthStore.getState();
   const st = useAppStore.getState();
   const sub = normalizeSub(user?.sub);
@@ -76,7 +78,7 @@ export async function nudgeStopNow(uid: string, kind: NudgeKind, path: () => str
     known: user?.uid === uid && sawMyDoc(uid) && !hydrating,
     pro: user?.role === 'admin' || isProSub(sub),
     checking: pending || subOverdue(sub),
-    offer: !!waitlistOffer(sub),
+    offer: freeWaiting(sub, !!saidNo),
     joinedDays: nudgeJoinedDays(),
     inWorkout: !!st.session || !!st.summary,
     busy: anyPopup() || !!useGuideStore.getState().tour || useLockStore.getState().locked || Keyboard.isVisible() || (AppState.currentState ?? 'active') !== 'active',

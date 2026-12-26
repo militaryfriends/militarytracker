@@ -3320,7 +3320,7 @@
  "코치에게 바로 물어보세요.": "Ask your coach right now.",
  "{name} 최고 기록이에요.": "A new best on {name}.",
  "목표 몸까지 맞춤 루틴으로 이어 가요.": "Keep going with a routine built for your goal body.",
- "오늘 적은 식단에 모자란 단백질이에요.": "Protein missing from today's log.",
+ "오늘 기록으로는 단백질이 이만큼 모자라요.": "Today's log is short on protein by this much.",
  "목표에 맞춘 하루 식단을 짜 드려요.": "We'll plan a day of meals around your goal.",
  "프리미엄 {trial} 무료, 그 뒤 월 {price}": "Premium: {trial} free, then {price}/month",
  "프리미엄 월 {price}": "Premium {price}/month",

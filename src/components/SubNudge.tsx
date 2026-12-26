@@ -18,7 +18,7 @@ import { mediaRank } from '../data/mediaAlias';
 import { useAppStore } from '../stores/appStore';
 import { useAuthStore } from '../stores/authStore';
 import { useMediaItems } from '../stores/mediaStore';
-import { useOtherPopup, usePopup } from '../stores/popupStore';
+import { useCover, useOtherPopup, usePopup } from '../stores/popupStore';
 import { getNudgePrice } from '../services/billingService';
 import { nudgeJoinedDays, nudgeStopNow, onNudgeSignal, patchNudge, type NudgeSignal } from '../services/subNudge';
 import { localDate } from '../services/workoutService';
@@ -54,7 +54,7 @@ function words(sig: NudgeSignal, uid: string): Omit<Shown, 'sig' | 'price'> | nu
   if (sig.kind === 'protein') {
     const short = shortNow(uid);
     return short === null ? null
-      : { big: `${short}g`, title: t('오늘 적은 식단에 모자란 단백질이에요.'), body: t('목표에 맞춘 하루 식단을 짜 드려요.') };
+      : { big: `${short}g`, title: t('오늘 기록으로는 단백질이 이만큼 모자라요.'), body: t('목표에 맞춘 하루 식단을 짜 드려요.') };
   }
   const name = t(exById(sig.exId)?.n ?? '');
   if (!name) return null;
@@ -131,11 +131,17 @@ export function SubNudge() {
 
   // 다른 창이 뜨거나 화면 · 계정이 바뀌거나 앱을 내려 두면 거둔다. 닫은 것으로 치지 않는다
   usePopup(!!cur);
+  useCover(!!cur);
   const other = useOtherPopup(!!cur);
   useEffect(() => { if (other) setCur(null); }, [other]);
   useEffect(() => { setCur(null); }, [path, uid]);
   useEffect(() => {
-    const sub = AppState.addEventListener('change', (st) => { if (st === 'background') setCur(null); });
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st !== 'background') return;
+      // 기다리던 것도 버린다. 앱을 내리면 시계가 멈춰서, 저녁에 다시 켰을 때 아까 일로 뜰 수 있다
+      turn.current += 1;
+      setCur(null);
+    });
     return () => sub.remove();
   }, []);
 

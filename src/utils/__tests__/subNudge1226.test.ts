@@ -7,8 +7,9 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { DEFAULT_PRODUCTS, FEATURE_DESC, isMaxFeature, isProFeature, PRODUCTS, type SubProduct } from '../../config/entitlements';
 import type { MealRecord } from '../../types';
+import { FREE_SUB } from '../subscription';
 import {
-  addView, normNudge, nudgePrice, nudgeStop, NUDGE_FEATURE, pickingPart, proteinShort, stuckOn, switchedOff, wonText,
+  addView, freeWaiting, normNudge, nudgePrice, nudgeStop, NUDGE_FEATURE, pickingPart, proteinShort, stuckOn, switchedOff, wonText,
   type NudgeGate, type NudgeKind, type NudgeSaved,
 } from '../subNudge';
 
@@ -59,7 +60,7 @@ const meal = (date: string, t: string, p: number, src: MealRecord['src'] = 'manu
 const TWO_DAYS = [meal('2027-01-08', '점심', 30), meal('2027-01-09', '점심', 30)];
 const ask = (meals: MealRecord[], hour = 19, target = 140) => proteinShort(meals, { uid: 'u1', target, today: '2027-01-10', hour });
 
-test('단백질 : 직접 적은 사흘째, 17시 뒤, 저녁까지 적었는데 20g 넘게 모자랄 때', () => {
+test('단백질 : 직접 적은 사흘째, 17시 뒤, 저녁까지 적었는데 20g 이상 모자랄 때', () => {
   const day = [...TWO_DAYS, meal('2027-01-10', '점심', 60), meal('2027-01-10', '저녁', 48)];
   assert.equal(ask(day), 32);
   assert.equal(ask(day, 17), 32);
@@ -79,6 +80,24 @@ test('단백질 : 직접 적은 사흘째, 17시 뒤, 저녁까지 적었는데 
   assert.equal(ask([...day, { ...meal('2027-01-10', '간식', 0), kcal: 0 }]), null);
   const item = { n: '김치찌개', q: 1, u: '인분', kcal: 0, p: 0, k1: 0, p1: 0 };
   assert.equal(ask([...TWO_DAYS, { ...meal('2027-01-10', '저녁', 48), items: [{ ...item, kcal: 400, p: 48 }, item] }]), null);
+  // 단백질을 비워 두고 적은 음식은 0g 이 아니라 모르는 것이다. 합쳐서 100kcal 부터는 말하지 않는다.
+  // 콜라처럼 정말 0g 인 음식도 같이 걸리지만, 틀린 숫자를 말하는 것보다 낫다
+  const plus = (...kcals: number[]) => ask([...TWO_DAYS, { ...meal('2027-01-10', '저녁', 48), items: [{ ...item, kcal: 400, p: 48 }, ...kcals.map((kcal) => ({ ...item, kcal }))] }]);
+  assert.equal(plus(99), 92);
+  assert.equal(plus(100), null);
+  assert.equal(plus(50, 50), null);
+  assert.equal(ask([...TWO_DAYS, { ...meal('2027-01-10', '저녁', 0), kcal: 650 }]), null);
+});
+
+test('대기자 명단을 아직 확인하지 못했으면 모른다', () => {
+  const sub = (p: object = {}) => ({ ...FREE_SUB, ...p });
+  assert.equal(freeWaiting(sub({ waitlist: 'eligible', waitlistDays: 90 }), false), true);
+  // 자격이 있으면 '사전 신청하셨나요?'를 닫았어도 있는 것이다
+  assert.equal(freeWaiting(sub({ waitlist: 'eligible', waitlistDays: 90, waitlistFrom: 'code' }), true), true);
+  assert.equal(freeWaiting(sub({ waitlist: 'none' }), false), false);
+  assert.equal(freeWaiting(sub({ waitlist: 'claimed' }), false), false);
+  assert.equal(freeWaiting(sub(), false), null);
+  assert.equal(freeWaiting(sub(), true), false);
 });
 
 test('순간마다 여는 기능은 프리미엄에 있는 것만(맥스 전용은 권하지 않는다)', () => {
@@ -101,6 +120,7 @@ test('안 띄우는 때 : 하나만 걸려도 멈춘다', () => {
     [{ checking: true }, 'unknown'],
     [{ pro: true }, 'pro'],
     [{ offer: true }, 'offer'],
+    [{ offer: null }, 'unknown'],
     [{ joinedDays: 0.99 }, 'firstDay'],
     [{ joinedDays: NaN }, 'firstDay'],
     [{ inWorkout: true }, 'workout'],

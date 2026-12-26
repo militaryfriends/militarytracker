@@ -12,7 +12,8 @@
  * 모르는 것(구독 상태 · 가입한 때 · 스토어 값)이 하나라도 있으면 띄우지 않는다.
  */
 import { onSale, PRODUCTS, type Feature, type SubProduct } from '../config/entitlements';
-import type { MealRecord } from '../types';
+import type { MealRecord, Subscription } from '../types';
+import { waitlistOffer } from './waitlistOffer';
 
 const DAY_MS = 86_400_000;
 
@@ -36,6 +37,8 @@ export const STUCK_DAYS = 7;
 export const PROTEIN_HOUR = 17;
 export const PROTEIN_DAYS = 3;
 export const PROTEIN_SHORT_G = 20;
+/** 단백질이 0 으로 적힌 음식이 합쳐서 이만큼이면 정말 0 인지 안 적은 것인지 모른다 */
+export const NO_PROTEIN_KCAL = 100;
 export const JOINED_DAYS = 1;
 export const TROUBLE_QUIET_MS = 10 * 60_000;
 export const REST_DAYS = 7;
@@ -94,11 +97,20 @@ export function proteinShort(
   const eaten = mine.filter((m) => m.date === o.today);
   if (o.hour < PROTEIN_HOUR || !eaten.some((m) => m.t === '저녁')) return null; // i18n-skip
   if (new Set(mine.filter((m) => m.src === 'manual').map((m) => m.date)).size < PROTEIN_DAYS) return null;
-  // 값을 못 찾아 0kcal 로 남은 음식이 있으면 합계를 믿을 수 없다
-  if (eaten.some((m) => !(m.kcal > 0) || m.items?.some((x) => !(x.kcal > 0)))) return null;
+  // 모르는 것이 섞이면 합계를 믿을 수 없다 : 값을 못 찾아 0kcal 로 남은 음식, 단백질을 비워 두고 적은 음식
+  const foods = eaten.flatMap((m) => (m.items?.length ? m.items : [m]));
+  if (foods.some((x) => !(x.kcal > 0))) return null;
+  if (foods.reduce((a, x) => a + (x.p > 0 ? 0 : x.kcal), 0) >= NO_PROTEIN_KCAL) return null;
   const short = Math.round(o.target - eaten.reduce((a, m) => a + m.p, 0));
   return short >= PROTEIN_SHORT_G ? short : null;
 }
+
+/**
+ * 대기자 · 초대 코드로 무료를 받을 사람인가. 명단을 아직 확인하지 못했으면 null(이메일 인증 전 · 확인 실패).
+ * 모르고 14일 무료로 시작하면 3개월을 놓친다. 홈의 '사전 신청하셨나요?'를 닫은 사람은 신청하지 않은 것으로 본다.
+ */
+export const freeWaiting = (sub: Subscription, saidNo: boolean): boolean | null =>
+  (waitlistOffer(sub) ? true : sub.waitlist || saidNo ? false : null);
 
 export interface NudgeGate {
   now: number;
@@ -111,8 +123,8 @@ export interface NudgeGate {
   pro: boolean;
   /** 기간이 지났는데 갱신됐는지 아직 모르거나, 결제는 했는데 아직 안 열린 계정 */
   checking: boolean;
-  /** 대기자 · 초대 코드로 무료를 받을 수 있는 사람. 그 안내가 따로 있다 */
-  offer: boolean;
+  /** 대기자 · 초대 코드로 무료를 받을 수 있는 사람. 그 안내가 따로 있다. 아직 모르면 null */
+  offer: boolean | null;
   /** 쓰기 시작한 지 며칠(rateMoment.ts daysSinceFirst). 모르면 NaN */
   joinedDays: number;
   inWorkout: boolean;
@@ -145,7 +157,7 @@ const resting = (now: number, at: number, days: number): boolean => at > 0 && no
 export function nudgeStop(g: NudgeGate): NudgeStop | null {
   if (!g.known || g.checking) return 'unknown';
   if (g.pro) return 'pro';
-  if (g.offer) return 'offer';
+  if (g.offer !== false) return g.offer ? 'offer' : 'unknown';
   if (!(g.joinedDays >= JOINED_DAYS)) return 'firstDay';
   if (g.inWorkout) return 'workout';
   if (!PLACE[g.kind].test(g.path)) return 'place';
