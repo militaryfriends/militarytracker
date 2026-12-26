@@ -3,7 +3,7 @@
  * 로그인하고 1~2초 뒤에 저절로 뜨는 창이 있다(생체 로그인 안내 · 대기자 명단 · 스토어 새 버전). 화면 둘러보기(AppTour)가 그 뒤에서
  * 시작하거나 혼자 넘어가면 창을 읽는 사이 앞 장이 지나가 버린다 — 떠 있는 동안은 시작하지 않고, 하던 중이면 시계를 멈춘다.
  *  · showAlert 는 전부 여기에 잡힌다(앱 안 창은 AlertHost, 시스템 창은 src/utils/alert.ts).
- *  · 저절로 뜨는 Modal 을 새로 그리면 usePopup(visible) 한 줄을 넣는다.
+ *  · Modal 을 새로 그리면 usePopup(visible) 한 줄을 넣는다. 손으로 연 창 위에 저절로 뜨는 창(구독 안내)이 겹치지 않게(12/26).
  */
 import { useEffect } from 'react';
 import { create } from 'zustand';

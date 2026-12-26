@@ -18,6 +18,7 @@ import { t } from '../i18n';
 import { useEntitlement } from '../hooks/useEntitlement';
 import { useKeyboardInset } from '../hooks/useKeyboardInset';
 import { useAuthStore } from '../stores/authStore';
+import { usePopup } from '../stores/popupStore';
 import { INVITE_CODE_IN_APP } from '../config/entitlements';
 import { PromoError, redeemPromo } from '../services/billingService';
 import { isMaxSub, isProSub } from '../utils/subscription';
@@ -54,6 +55,7 @@ export function InviteCard() {
 
 export function InviteSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   useThemeMode();
+  usePopup(open);
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const kb = useKeyboardInset();

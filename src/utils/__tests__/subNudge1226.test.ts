@@ -3,6 +3,8 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { DEFAULT_PRODUCTS, FEATURE_DESC, isMaxFeature, isProFeature, PRODUCTS, type SubProduct } from '../../config/entitlements';
 import type { MealRecord } from '../../types';
 import {
@@ -168,4 +170,15 @@ test('한국 돈만 한국말로 고쳐 쓴다', () => {
   assert.equal(wonText('₩9,900'), '9,900원');
   assert.equal(wonText('$6.99'), '$6.99');
   assert.equal(wonText('¥1,000'), '¥1,000');
+});
+
+// ─── 다른 창과 겹치지 않게 ───
+
+test('탭 화면 위에 열리는 창은 모두 "떠 있음"에 들어간다', () => {
+  // 하나라도 빠지면 구독 안내 창이 그 밑에 깔렸다가, 그 창을 닫을 때 뜬금없이 보인다
+  for (const f of ['app/tabs/plan.tsx', 'src/components/AlertHost.tsx', 'src/components/InviteCode.tsx', 'src/components/OtaUpdater.native.tsx',
+    'src/components/StoreUpdate.native.tsx', 'src/components/TodaySheet.tsx', 'src/components/meal/MealEditor.tsx', 'src/components/meal/MyPlan.tsx']) {
+    const src = readFileSync(resolve(process.cwd(), f), 'utf8');
+    assert.equal(src.match(/<Modal\b/g)?.length, src.match(/\busePopup\(/g)?.length, f);
+  }
 });

@@ -78,7 +78,7 @@ export async function nudgeStopNow(uid: string, kind: NudgeKind, path: () => str
     offer: !!waitlistOffer(sub),
     joinedDays: nudgeJoinedDays(),
     inWorkout: !!st.session || !!st.summary,
-    busy: anyPopup() || !!useGuideStore.getState().tour || Keyboard.isVisible() || AppState.currentState === 'background',
+    busy: anyPopup() || !!useGuideStore.getState().tour || Keyboard.isVisible() || (AppState.currentState ?? 'active') !== 'active',
     unsaved: st.pendingLogs.length > 0 || st.pendingMeals.length > 0,
     troubleMs: sinceTrouble(),
     ratedToday: rated,
