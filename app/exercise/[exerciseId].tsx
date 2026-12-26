@@ -102,7 +102,7 @@ export default function ExerciseDetailScreen() {
           <View style={s.rirBox}>
             <View style={s.rirHead}>
               <Text style={s.rirLabel}>강도</Text>
-              <Text style={s.rirRange}>{repTarget(rx.reps)?.timed ? t('자세가 무너지기 전까지') : t('세트마다 {rir}회 여유', { rir: rx.rir })}</Text>
+              <Text style={s.rirRange}>{rir.form || repTarget(rx.reps)?.timed ? t('자세가 무너지기 전까지') : t('세트마다 {rir}회 여유', { rir: rx.rir })}</Text>
             </View>
             <Text style={s.rirNote}>{rir.note}</Text>
           </View>

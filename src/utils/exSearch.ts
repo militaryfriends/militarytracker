@@ -194,6 +194,12 @@ export function exFind(text: string, list: readonly Exercise[], show: Show = tr)
   return out.sort((a, b) => b[1] - a[1]).map(([e]) => e);
 }
 
+/** 이 종목의 이름이나 별명을 그대로 쳤는가 */
+export function exSame(q: string, e: Exercise, show: Show = tr): boolean {
+  const kw = word(q), r = table(show).get(e.id);
+  return !!r && !!kw.raw.t && [...r.names, ...r.nicks].some((n) => n.raw.t === kw.raw.t || n.near.t === kw.near.t);
+}
+
 /** 두 말이 몇 글자 다른가 — max 를 넘으면 그만 센다 */
 function apart(a: string, b: string, max: number): number {
   if (Math.abs(a.length - b.length) > max) return max + 1;
