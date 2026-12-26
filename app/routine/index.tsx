@@ -203,10 +203,9 @@ function SplitCard({ r, current, recommended, onPress }: { r: Routine; current: 
         <Text style={s.chev}>›</Text>
       </View>
       <Text style={s.desc} numberOfLines={2}>{r.desc}</Text>
+      {/* 분할 수 · 주 며칠은 이름과 설명이 이미 말한다('주 4일'이 카드 하나에 세 번 나왔다) — 여기서만 아는 것만 남긴다(12/26 대표) */}
       <View style={s.tagRow}>
-        {r.tags.map((t) => (
-          <View key={t} style={s.tag}><Text style={s.tagTxt}>{t}</Text></View>
-        ))}
+        {r.level === 3 ? <View style={s.tag}><Text style={s.tagTxt}>{LEVEL_LABEL[r.level]}</Text></View> : null}
         <View style={s.tag}><Text style={s.tagTxt}>{tx('{routineExCount}종목', { routineExCount: routineExCount(r) })}</Text></View>
       </View>
     </PressableScale>
