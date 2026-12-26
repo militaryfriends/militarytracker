@@ -28,7 +28,7 @@ import { colors, themed, useThemeMode } from '../../theme';
 import { showAlert } from '../../utils/alert';
 import { useAuthStore } from '../../stores/authStore';
 import { useAppStore } from '../../stores/appStore';
-import { useOnboardDraft, DEFAULT_PROFILE, type BodyWay, type StepKey } from '../../stores/onboardDraft';
+import { useOnboardDraft, DEFAULT_PROFILE, fillDraft, type BodyWay, type StepKey } from '../../stores/onboardDraft';
 import { takeIntroSex } from '../../stores/introStore';
 import { nativeRev, NATIVE_REV_SOCIAL } from '../../utils/nativeBuild';
 import { effectiveWeight, validateField, validateProfile } from '../../utils/body';
@@ -198,8 +198,7 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
       // 답하다가 앱이 꺼졌으면 그 질문부터 이어서
       const saved = mode === 'first' ? useAppStore.getState().onboardSave : null;
       if (saved && Date.now() - saved.at < SAVE_TTL_MS) {
-        st.reset({ profile: { ...DEFAULT_PROFILE, ...saved.profile }, waist: saved.waist, resume, pain: saved.pain ?? [], mins: saved.mins ?? null });
-        st.patch({ inbody: saved.inbody, bodyWay: saved.bodyWay ?? null });
+        fillDraft(saved, resume);
         const was = saved.key ? path.indexOf(saved.key as StepKey) : -1;
         // 시간 · 아픈 곳을 묻기 전에 저장한 답(pain 칸이 없다)이 그 뒤 질문에서 멈춰 있으면 '며칠'부터 다시 — 두 질문을 건너뛰지 않게
         const days = path.indexOf('days');
