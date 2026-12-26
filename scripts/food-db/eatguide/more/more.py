@@ -36,10 +36,10 @@ class Refs(M.Refs):
         both = set(more) & set(self.spec)
         assert not both, both
         self.spec.update(more)
-        self.raw = {}
+        self.raw, self.rep, self.seen = {}, {}, {}
         for fn in ('raw_rda_15100065.csv', 'raw_fisheries_15100065.csv'):
             for r in csv.DictReader(open(os.path.join(SRC, fn), encoding='utf-8-sig', newline='')):
-                self.raw[r['식품명']] = {a: M.fl(r[b]) for a, b in M.COL.items()}
+                self.raw[r['식품명']] = {a: M.fl(r[b]) for a, b in M.COL.items()}; self.rep[r['식품명']] = r['대표식품명']
 
     def get(self, key):
         s = self.spec[key]
@@ -52,6 +52,22 @@ class Refs(M.Refs):
                 m[a] *= m['k'] / e
             m['cnt'] = len(v); self.memo[key] = m
         return super().get(key)
+
+    def kinds(self, key):
+        """묶음에 든 줄들의 대표식품명(절반 넘게 같을 때만) — 비타민 · 무기질도 열량을 어림한 그 음식의 것을 붙인다.
+        가공식품 표(P)의 대표식품명은 엉뚱한 것이 많아(먹태가 '햄버거') 쓰지 않는다"""
+        if key not in self.seen:
+            s = self.spec[key]
+            q, x, rep, mk = (re.compile(s[a]) if s.get(a) else None for a in ('q', 'x', 'r', 'mk'))
+            names = [self.rep[n] for n in s['raw']] if 'raw' in s else [] if not q else [
+                r[2] for r in self.rows if r[0] in s['t'] and r[0] != 'P' and q.search(r[1]) and not (x and x.search(r[1]))
+                and (not rep or rep.search(r[2]) or rep.search(r[3])) and (not mk or mk.search(r[1] + ' ' + r[4]))]
+            self.seen[key] = [n for n, c in collections.Counter(names).items() if c * 2 > len(names)]
+        return self.seen[key]
+
+
+BASE = {}  # (브랜드, 메뉴 이름) → 열량이 가장 많이 나온 묶음. 어림한 줄만
+LAST = {'key': None}
 
 
 # ── 같은 이름 메뉴의 가운데 값(카페 · 빵 · 피자 · 버거) ──
@@ -283,6 +299,7 @@ def est_row(it, cat, refs, cup):
         nm += ' (구운 것)'
     if 'h' not in flags and (o.get('w') or per > 1) and (per > 1 or v['k'] >= 700):
         flags += 'w'
+    LAST['key'] = max([p for p in parts if p[0] != '쌀밥'] or parts, key=lambda p: refs.get(p[0])['k'] * p[1])[0]
     if it.get('k') == 'd':
         flags += 'l'  # 마시는 것은 ml 로 보인다
     return row(nm, v, 100 if 'h' in flags else total, it.get('k') or kind, flags), f"{'+'.join(f'{p[0]} {p[1]:.0f}g' for p in parts)}" + ('' if where == 'n' else f' ({where}로 찾음)') + (' ?맛' if '못 읽어' in src else '')
@@ -327,9 +344,12 @@ if __name__ == '__main__':
             elif DROP.search(n) and 'fix' not in it:
                 log.append((d['n'], n, '빼는 말')); stat['빼는 말'] += 1; continue
             else:
+                LAST['key'] = None
                 r, why = est_row(it, 'pub' if d['n'] in PUB else it.get('cat') or d['cat'], refs, cup)
             if not r:
                 log.append((d['n'], n, why)); stat['못 넣은 줄'] += 1; continue
+            if why != '공식' and LAST['key']:
+                BASE[d['n'], r[0]] = LAST['key']
             seen.add(sq(n)); out.append(r); stat['공식 줄' if why == '공식' else '추정 줄'] += 1
             if d['n'] in SHOW:
                 print(f"{r[0]}|{r[1]}|{r[3]}{r[4]}{r[5] if len(r) > 5 else ''}|{why}")
@@ -356,7 +376,7 @@ if __name__ == '__main__':
     sys.argv, sys.stdout = argv, keep
     F = list(csv.DictReader(open(os.path.join(SRC, 'food_15100070.csv'), encoding='utf-8-sig', newline='')))
     tmp = {'brands': brands, 'dishes': [], 'staples': {}}
-    micro.attach(tmp, F, SRC, G['by_brand'], G['norm'], G['clean_name'], stat)
+    micro.attach(tmp, F, SRC, G['by_brand'], G['norm'], G['clean_name'], stat, lambda b, it: refs.kinds(BASE[b['n'], it[0]]) if (b['n'], it[0]) in BASE else None)
     old, new, mb = guide['micro'], tmp['micro'], len(guide['micro']['t'])
     assert old['k'] == new['k']
     to, mt, mn = {}, [], []
