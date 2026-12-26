@@ -95,7 +95,9 @@ export function proteinShort(
 ): number | null {
   const mine = meals.filter((m) => m.userId === o.uid);
   const eaten = mine.filter((m) => m.date === o.today);
-  if (o.hour < PROTEIN_HOUR || !eaten.some((m) => m.t === '저녁')) return null; // i18n-skip
+  const dinners = eaten.filter((m) => m.t === '저녁').length; // i18n-skip
+  // 저녁만 적었으면 낮에 먹은 것을 안 적은 것이다
+  if (o.hour < PROTEIN_HOUR || !dinners || dinners === eaten.length) return null;
   if (new Set(mine.filter((m) => m.src === 'manual').map((m) => m.date)).size < PROTEIN_DAYS) return null;
   // 모르는 것이 섞이면 합계를 믿을 수 없다 : 값을 못 찾아 0kcal 로 남은 음식, 단백질을 비워 두고 적은 음식
   const foods = eaten.flatMap((m): { kcal: number; p: number }[] => (m.items?.length ? m.items : [m]));

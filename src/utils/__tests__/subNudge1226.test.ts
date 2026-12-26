@@ -67,6 +67,10 @@ test('단백질 : 직접 적은 사흘째, 17시 뒤, 저녁까지 적었는데 
   assert.equal(ask(day, 16), null);
   // 저녁을 아직 안 적었으면 누구나 모자라다
   assert.equal(ask([...TWO_DAYS, meal('2027-01-10', '점심', 60)]), null);
+  // 저녁만 적었으면 낮에 먹은 것을 빠뜨린 것이다. 간식이라도 하나 더 적었으면 묻는다
+  assert.equal(ask([...TWO_DAYS, meal('2027-01-10', '저녁', 48)]), null);
+  assert.equal(ask([...TWO_DAYS, meal('2027-01-10', '저녁', 48), meal('2027-01-10', '저녁', 10)]), null);
+  assert.equal(ask([...TWO_DAYS, meal('2027-01-10', '간식', 20), meal('2027-01-10', '저녁', 48)]), 72);
   // 이틀째
   assert.equal(ask(day.slice(1)), null);
   // 사진으로 적은 날은 '직접 적은 날'이 아니다. 남의 기록도 세지 않는다
@@ -79,14 +83,16 @@ test('단백질 : 직접 적은 사흘째, 17시 뒤, 저녁까지 적었는데 
   // 값을 못 찾아 0kcal 로 남은 음식이 하나라도 있으면 합계가 틀린다. 모자라다고 말하지 않는다
   assert.equal(ask([...day, { ...meal('2027-01-10', '간식', 0), kcal: 0 }]), null);
   const item = { n: '김치찌개', q: 1, u: '인분', kcal: 0, p: 0, k1: 0, p1: 0 };
-  assert.equal(ask([...TWO_DAYS, { ...meal('2027-01-10', '저녁', 48), items: [{ ...item, kcal: 400, p: 48 }, item] }]), null);
+  const lunch = [...TWO_DAYS, meal('2027-01-10', '점심', 60)];
+  assert.equal(ask([...lunch, { ...meal('2027-01-10', '저녁', 48), items: [{ ...item, kcal: 400, p: 48 }, item] }]), null);
   // 단백질을 비워 두고 적은 음식은 0g 이 아니라 모르는 것이다. 합쳐서 100kcal 부터는 말하지 않는다.
   // 콜라처럼 정말 0g 인 음식도 같이 걸리지만, 틀린 숫자를 말하는 것보다 낫다
-  const plus = (...kcals: number[]) => ask([...TWO_DAYS, { ...meal('2027-01-10', '저녁', 48), items: [{ ...item, kcal: 400, p: 48 }, ...kcals.map((kcal) => ({ ...item, kcal }))] }]);
-  assert.equal(plus(99), 92);
+  const plus = (...kcals: number[]) => ask([...lunch, { ...meal('2027-01-10', '저녁', 48), items: [{ ...item, kcal: 400, p: 48 }, ...kcals.map((kcal) => ({ ...item, kcal }))] }]);
+  assert.equal(plus(), 32);
+  assert.equal(plus(99), 32);
   assert.equal(plus(100), null);
   assert.equal(plus(50, 50), null);
-  assert.equal(ask([...TWO_DAYS, { ...meal('2027-01-10', '저녁', 0), kcal: 650 }]), null);
+  assert.equal(ask([...lunch, { ...meal('2027-01-10', '저녁', 0), kcal: 650 }]), null);
 });
 
 test('대기자 명단을 아직 확인하지 못했으면 모른다', () => {
