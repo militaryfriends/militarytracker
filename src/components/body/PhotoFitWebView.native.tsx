@@ -77,6 +77,6 @@ export function PhotoFitWebView({ params, onMessage }: PhotoFitHostProps) {
 
 const s = themed(() => StyleSheet.create({
   fill: { flex: 1 },
-  cover: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 },
+  cover: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 },
   txt: { fontSize: 13.5, color: colors.muted, lineHeight: 20, textAlign: 'center', marginTop: 10 },
 }));
