@@ -24,7 +24,8 @@ import { bestSet, fmtClock, fmtSetDetail, lastSetsOf, personalBest, prIdsIn, set
 import { isSuggestOff, longGap, offerToday, repFloor, repTarget, stepFor, suggestNext } from '../utils/progression';
 import { exerciseHistory, HISTORY_MIN } from '../utils/exHistory';
 import type { SetDetail } from '../types';
-import ExerciseMedia from './ExerciseMedia';
+import ExerciseMedia, { VideoPendingNote } from './ExerciseMedia';
+import { useExerciseList, useVideoPending } from '../stores/mediaStore';
 import ExHistoryPanel from './ExHistoryPanel';
 import { TodaySheet } from './TodaySheet';
 import { todayWords } from '../utils/tunePlan';
@@ -656,6 +657,8 @@ const SessionBody = memo(function SessionBody() {
   // 맨몸 종목에 무게 칸을 연 것 · 운동 조절 시트 — 이른 반환보다 앞에 둔다(훅 순서)
   const [plusW, setPlusW] = useState<Record<string, boolean>>({});
   const [tune, setTune] = useState(false);
+  // 사진만 있는 종목(12/26) — 이름 위에 "영상 준비 중입니다", 접었을 때 단추는 '사진 보기'
+  const pending = useVideoPending(session?.data[session.exIdx]?.id ?? '');
 
   if (!session) return null;
 
@@ -1096,16 +1099,18 @@ const SessionBody = memo(function SessionBody() {
           시트를 올리면 같은 영상이 왼쪽 작은 칸으로 줄고, 옆에 종목 이름 한 줄이 나온다 */}
       <Animated.View style={[s.mediaArea, boxAnim]} {...sheetPan.panHandlers}>
         <Animated.View style={[s.mediaVid, { left: (winW - mediaSize) / 2, width: mediaSize, height: mediaSize }, vidAnim]}>
-          <ExerciseMedia key={cur.id} exId={cur.id} autoPlay={!docked} rounded={20} dim={0.15} style={{ width: mediaSize, height: mediaSize }} />
+          <ExerciseMedia key={cur.id} exId={cur.id} autoPlay={!docked} ownNote rounded={20} dim={0.15} style={{ width: mediaSize, height: mediaSize }} />
           {/* 종목 이름 · 처방은 영상 아래쪽에 겹쳐 — 세트 칸에 자리를 더 준다 */}
           {!kb ? (
             <Animated.View style={[s.mediaMeta, metaAnim]} pointerEvents={up ? 'none' : 'box-none'}>
               <View style={{ flex: 1 }} pointerEvents="none">
+                {pending ? <VideoPendingNote style={s.exPending} /> : null}
                 <Text style={s.exName} numberOfLines={2}>{e?.n ?? ''}</Text>
-                {/* 글자를 크게 쓰는 폰(1.3배)은 두 줄로는 '세트마다 2회 여유'가 … 로 잘렸다(12/24 에뮬레이터) → 세 줄까지 */}
-                <Text style={s.exPart} numberOfLines={3}>{!e || !shown ? '' : timed
+                {/* 글자를 크게 쓰는 폰(1.3배)은 두 줄로는 '세트마다 2회 여유'가 … 로 잘렸다(12/24 에뮬레이터) → 세 줄까지.
+                    작은 칸 + 준비 중 문구면 이 줄이 '종목 교체' 버튼과 겹쳐서(320폭 1.3배) 뺀다 — 세트 · 횟수는 바로 아래 칸에 있다(12/26) */}
+                {pending && metaTight ? null : <Text style={s.exPart} numberOfLines={3}>{!e || !shown ? '' : timed
                   ? tx('{PART_LABEL} · {rxText} · 자세가 무너지기 전까지', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(shown) })
-                  : tx('{PART_LABEL} · {rxText} · 세트마다 {rir}회 여유', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(shown), rir: shown.rir })}</Text>
+                  : tx('{PART_LABEL} · {rxText} · 세트마다 {rir}회 여유', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(shown), rir: shown.rir })}</Text>}
               </View>
               {metaTight ? null : (
                 <PressableScale onPress={() => setPicker('swap')} hitSlop={10} accessibilityLabel={tx('종목 교체')} style={s.swapBtn}>
@@ -1127,8 +1132,8 @@ const SessionBody = memo(function SessionBody() {
             <Text style={s.compactName} numberOfLines={2}>{e?.n ?? ''}</Text>
             <Text style={s.compactSub} numberOfLines={1}>{e && shown ? `${PART_LABEL[e.part]} · ${rxText(shown)}` : ''}</Text>
           </View>
-          <PressableScale onPress={() => settle(0)} hitSlop={10} accessibilityLabel={tx('영상 다시 펼치기')} style={s.compactBtn}>
-            <Text style={s.compactBtnTxt}>영상 보기</Text>
+          <PressableScale onPress={() => settle(0)} hitSlop={10} accessibilityLabel={pending ? tx('사진 다시 펼치기') : tx('영상 다시 펼치기')} style={s.compactBtn}>
+            <Text style={s.compactBtnTxt}>{pending ? '사진 보기' : '영상 보기'}</Text>
           </PressableScale>
         </Animated.View>
       </Animated.View>
@@ -1465,6 +1470,7 @@ export function ExercisePicker({
   // 아픈 곳 — 운동 중에 고른 것이 먼저, 없으면 켜 둔 것
   const pain = useAppStore((st) => st.session?.fit?.pain ?? st.care.pain);
   const cur = exById(currentId);
+  const all = useExerciseList();
   // 부위 칸 — 교체는 지금 부위로 시작하고, 다른 부위(다른 계열)로 바로 넘어갈 수 있다(12/18 선웅 님 노션). 추가는 전체로 시작
   const [part, setPart] = useState<Part | 'all'>(mode === 'swap' && cur ? cur.part : 'all');
   const [q, setQ] = useState('');
@@ -1474,7 +1480,7 @@ export function ExercisePicker({
   const { list, wide } = useMemo(() => {
     const used = new Set(usedKey.split(',').filter(Boolean));
     const hit = exMatcher(q);
-    const pick = (only?: Part) => exFilter({ place, ...(only ? { part: only } : {}) })
+    const pick = (only?: Part) => exFilter({ place, ...(only ? { part: only } : {}) }, all)
       // 이미 세션에 들어있는 종목은 제외 — 중복되면 기록이 뭉개진다
       .filter((x) => (mode === 'swap' ? x.id !== currentId : true) && !used.has(x.id))
       .filter(hit);
@@ -1483,9 +1489,9 @@ export function ExercisePicker({
     const sort = (l: Exercise[]) => (q.trim() ? l : pickOrder(l, mode === 'swap' && part === cur?.part ? currentId : null, ctx, pain));
     const here = pick(part === 'all' ? undefined : part);
     if (here.length || part === 'all' || !q.trim()) return { list: sort(here), wide: false };
-    const all = pick();
-    return { list: all, wide: all.length > 0 };
-  }, [place, part, q, usedKey, mode, currentId, cur?.part, profile, pain]);
+    const every = pick();
+    return { list: every, wide: every.length > 0 };
+  }, [place, part, q, usedKey, mode, currentId, cur?.part, profile, pain, all]);
 
   return (
     <View style={[p.root, { paddingTop: insets.top + 16 }]}>
@@ -1596,6 +1602,7 @@ const s = themed(() => StyleSheet.create({
   },
   exName: { fontSize: 19, fontWeight: '800', color: colors.onMedia, letterSpacing: -0.3 },
   exPart: { fontSize: 12, color: colors.onMediaSub, marginTop: 3 },
+  exPending: { fontSize: 12, marginBottom: 3 },
   // 테두리는 약하게(12/25) — 영상 위에서 세트 버튼만큼 세 보였다. 글자는 그대로
   swapBtn: { borderWidth: 1, borderColor: colors.mediaBadgeLine, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 7 },
   swapTop: { position: 'absolute', top: 10, right: 10 },

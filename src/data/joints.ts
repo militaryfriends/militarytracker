@@ -7,7 +7,7 @@
  *
  * 숫자: 2 = 그 관절로 버티거나 움직이는 종목(아프면 뺀다) · 1 = 조금 쓴다(남기되, 바꿀 종목을 고를 때는 뒤로) · 안 적음 = 거의 안 쓴다.
  * 동작을 보고 정한 우리 규칙이다 — 진단도 처방도 아니다. 헷갈리면 2(빼는 쪽)로 적는다. 코치의 규칙("아픈 부위를 쓰는 종목은 넣지 않는다")과 같은 방향.
- * 현역 종목은 빠짐없이 여기 있어야 한다(joints.test.ts) — 종목을 더하면 여기도 한 칸.
+ * 앱의 종목은 빠짐없이 여기 있어야 한다(joints.test.ts) — 종목을 더하면 여기도 한 칸.
  *
  * 어깨 · 가슴(12/25 밤 대표: "좁히고 … 어깨부담이 없는 일단 최소한으로 넣고"): 가슴 종목이 전부 어깨 2 라, 어깨를 고르면 가슴 날이 통째로 빠지고
  * 다른 부위로 채워졌다(주 5일 25종목 중 13개). 온보딩에서 고르면 끌 때까지 그렇게 된다. 그래서 가슴에서 어깨에 덜 실리는 것만 1 로 내렸다:
@@ -144,6 +144,21 @@ const ROWS: readonly [Pattern, string, string][] = [
   ['absrot', 'n2 b1 h1', 'bicyclecrunch heeltouch'],
   ['absrot', 'b2 n1 h1', 'russiantwist'],
   ['absrot', 'b2', 'dbsidebend cablewoodchop'],
+  // ── 영상이 아직 없는 종목(exercises.ts STILLS, 12/26) — 같은 움직임의 종목과 같은 값에서 시작해, 더 쓰는 관절만 더했다 ──
+  ['curl', 'e2 w2', 'curl21s dragcurl widecurl zottman'],
+  ['triext', 'e2 s1 w2', 'jmpress'],
+  ['triext', 'e2 w1', 'bandedpushdown'],
+  ['vpush', 's2 e1 w1 n2', 'shoulderpressmc'],
+  ['absflex', 'n2 b1 h1', 'toetouch'],
+  ['absflex', 'b2 n1 h1', 'bandedcrunch'],
+  ['absleg', 'b2 n2 s1 h2', 'dragonflag'],
+  ['abshold', 'b2 n1 h1', 'hollowrock'],
+  ['abshold', 's1 w2 b1 h2 k1 a1', 'plankjack'],
+  ['abshold', 's1 e1 w2 h2', 'lsit'],
+  ['abshold', 's2 b1 h2 k2', 'copenhagen'],
+  ['absrot', 'b2 s1', 'woodchop'],
+  ['absrot', 'b2 h2', 'scorpion windshieldwiper'],
+  ['absrot', 's2 e1 w1 b2 h2', 'hangingwiper'],
 ];
 
 interface Row { pattern: Pattern; load: Partial<Record<Joint, 1 | 2>> }

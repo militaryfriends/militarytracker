@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  View, Image, StyleSheet, StyleProp, ViewStyle, ImageSourcePropType,
+  View, Image, StyleSheet, StyleProp, TextStyle, ViewStyle, ImageSourcePropType,
 } from 'react-native';
 import { Text } from './Text';
 import { VideoView, type VideoSource } from 'expo-video';
@@ -8,7 +8,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { colors, partTint, themed, useThemeMode } from '../theme';
 import { exById, PART_LABEL } from '../data/exercises';
 import { mediaIdOf, posterSource } from '../data/media';
-import { useMediaEntry, useMediaStore } from '../stores/mediaStore';
+import { useMediaEntry, useMediaStore, useVideoPending } from '../stores/mediaStore';
 import { useLoopVideo } from '../hooks/useLoopVideo';
 import { startPosterWarm } from '../stores/mediaWarm';
 import { hintVideo, playableVideoSource, saveVideo, startVideoCache } from '../stores/videoCache';
@@ -31,6 +31,8 @@ interface Props {
   dim?: number;
   /** 썸네일이 보이면 영상도 미리 받아 둔다(누를 것 같은 곳만 — 루틴 상세 · 종목 바꾸기 · 관련 종목) */
   prefetch?: boolean;
+  /** 사진만 있는 종목의 "영상 준비 중입니다"를 부르는 쪽이 직접 그린다(운동 화면 — 종목 이름 위) */
+  ownNote?: boolean;
 }
 
 // 관리자 진단(12/11): 화면이 생긴 뒤 영상 첫 프레임까지 · 기기 파일이었는지 — 내 몸 탭 맨 아래 줄
@@ -54,14 +56,22 @@ export default function ExerciseMedia(props: Props) {
   const mid = mediaIdOf(props.exId);
   const poster = posterSource(mid, entry);
   const src = props.autoPlay && entry?.video ? playableVideoSource(mid, entry.video) : null;
+  // 영상이 나올 자리(상세 · 운동 화면)에서만 적는다 — 목록의 작은 그림은 원래 멈춰 있어 적을 것이 없다
+  const pending = useVideoPending(props.exId) && !!props.autoPlay && !props.ownNote;
 
   // key: 종목이 바뀌면 플레이어를 새로 만든다. iOS 의 player.replace() 는
   // 메인 스레드에서 동기로 로드해 화면이 멈출 수 있다.
   return src ? (
     <VideoMedia key={`${props.exId}@${entry?.video}`} {...props} src={src} poster={poster} />
   ) : (
-    <StaticMedia {...props} poster={poster} />
+    <StaticMedia {...props} poster={poster} pending={pending} />
   );
+}
+
+/** 사진만 있는 종목의 한 줄 — 이 문구는 여기 한 곳에만 둔다(storeReview1225.test.ts) */
+export function VideoPendingNote({ style }: { style?: StyleProp<TextStyle> }) {
+  useThemeMode();
+  return <Text style={[s.pending, style]} numberOfLines={1} maxFontSizeMultiplier={1.3}>영상 준비 중입니다</Text>;
 }
 
 function VideoMedia({
@@ -111,8 +121,8 @@ function VideoMedia({
 }
 
 function StaticMedia({
-  exId, poster, rounded = 16, style, badge, badgeColor, showLabel, dim = 0.35, prefetch,
-}: Props & { poster: ImageSourcePropType | null }) {
+  exId, poster, rounded = 16, style, badge, badgeColor, showLabel, dim = 0.35, prefetch, pending,
+}: Props & { poster: ImageSourcePropType | null; pending?: boolean }) {
   useThemeMode();
   useEffect(() => { if (prefetch) hintVideo(mediaIdOf(exId)); }, [prefetch, exId]);
   const ex = exById(exId);
@@ -126,6 +136,7 @@ function StaticMedia({
         <>
           <Image source={imageSrc} style={s.fill} resizeMode="cover" fadeDuration={0} />
           {dim > 0 && <View style={[s.fill, { backgroundColor: `rgba(0,0,0,${dim})` }]} pointerEvents="none" />}
+          {pending ? <VideoPendingNote style={s.pendingAt} /> : null}
         </>
       ) : (
         <LinearGradient colors={[tint, colors.mediaPh]} style={s.fill} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
@@ -181,6 +192,9 @@ const s = themed(() => StyleSheet.create({
     borderWidth: 0.5, borderColor: colors.mediaBadgeLine,
   },
   badgeTxt: { fontSize: 10, fontWeight: '800', color: colors.onMedia, letterSpacing: 0.5 },
+  pending: { fontSize: 12.5, fontWeight: '600', color: colors.onMediaSub },
+  // 위 왼쪽 — 아래에는 매트 로고와 발이 있어 글자가 겹친다(사진 180장 중 아래 31장 · 위 12장, 360폭)
+  pendingAt: { position: 'absolute', left: 16, right: 16, top: 10 },
   label: { position: 'absolute', left: 12, right: 12, bottom: 12 },
   labelName: { fontSize: 15, fontWeight: '800', color: colors.onMedia },
   labelPart: { fontSize: 11, color: colors.onMediaSub, marginTop: 2 },
