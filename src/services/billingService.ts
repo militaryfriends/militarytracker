@@ -24,12 +24,13 @@ import { isProSub, normalizeSub } from '../utils/subscription';
 import { DEFAULT_PRODUCTS, PRODUCTS, SubProduct, isMaxProduct } from '../config/entitlements';
 import { auth } from './firebase';
 import {
-  storeIapReady, loadPackages, buyPackage, restoreStore, buyWaitlistOffer, buyWaitlistProduct, waitlistTrialLeft, syncStorePurchases, StorePackage,
+  storeIapReady, loadPackages, offeringNote, buyPackage, restoreStore, buyWaitlistOffer, buyWaitlistProduct, waitlistTrialLeft, syncStorePurchases, StorePackage,
 } from './storeIap';
 import { OFFER_V, OFFER_TAG, WAITLIST_IOS, offerOf } from '../utils/waitlistOffer';
 import { setOfferUsed } from './offerUsed';
 import { storeErrorCode } from '../utils/storeError';
 import { opened, storeAsk, waitMark, type Want } from '../utils/storeWait';
+import { nudgePrice, type NudgePrice } from '../utils/subNudge';
 import { t } from '../i18n';
 
 export class BillingUnavailable extends Error {}
@@ -106,6 +107,16 @@ export async function getOfferings(): Promise<SubProduct[]> {
   });
 }
 
+/**
+ * 구독 안내 창(components/SubNudge.tsx, 12/26)에 쓰는 값 — 스토어가 지금 준 것만. 못 받았거나 꺼 두었으면 null.
+ * 끄는 스위치: RevenueCat › Offerings › default › Metadata 에 { "sub_nudge": false }. 앱이 가격표를 다시 받을 때부터 안 뜬다.
+ * (appConfig/main 에 칸을 더하면 안 된다 — 규칙이 정해진 칸만 받아 관리자 화면의 저장이 거절된다)
+ */
+export async function getNudgePrice(): Promise<NudgePrice | null> {
+  const p = nudgePrice(await getOfferings());
+  return p && (await offeringNote(uidOrThrow())).sub_nudge !== false ? p : null;
+}
+
 /** 서버가 RevenueCat 에 직접 확인해 sub 를 기록한다 */
 async function applyStore(): Promise<Subscription | null> {
   try {
@@ -124,6 +135,8 @@ async function applyStore(): Promise<Subscription | null> {
  */
 const waitKey = (uid: string) => `mt-iap-check:${uid}`;
 const clearWaiting = (uid: string) => AsyncStorage.removeItem(waitKey(uid)).catch(() => {});
+/** 결제창을 넘겼는데 아직 안 열린 계정인가. 읽지 못하면 그렇다고 본다(돈을 낸 사람에게 또 사라고 하지 않게) */
+export const purchasePending = (uid: string): Promise<boolean> => AsyncStorage.getItem(waitKey(uid)).then((v) => !!v, () => true);
 /** 결제창을 열기 전에 적는다(떠 있는 사이 앱이 꺼져도 이어서 확인하게). 돌려주는 함수는 되돌리기 — 사지 않았을 때, 전에 적은 것은 남긴다 */
 async function markWaiting(uid: string, want: Want): Promise<() => Promise<void>> {
   const before = await AsyncStorage.getItem(waitKey(uid)).catch(() => null);

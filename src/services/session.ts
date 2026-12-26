@@ -91,6 +91,9 @@ let refreshing: { gen: number; done: Promise<void> } | null = null;
 
 const isCurrent = (g: number) => g === gen && live?.gen === g;
 
+/** 이번에 서버가 준 내 문서를 받았나. 받기 전의 구독 상태는 기기에 남아 있던 옛것일 수 있다(구독 안내 창이 본다, 12/26) */
+export const sawMyDoc = (uid: string): boolean => live?.uid === uid && live.seenDoc;
+
 // ─── 시작 · 끝 ───────────────────────────────────────────────────────────
 
 /** onAuthStateChanged(user) 에서 부른다 */

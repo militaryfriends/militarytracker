@@ -63,6 +63,11 @@ export async function loadPackages(uid: string): Promise<StorePackage[]> {
   }));
 }
 
+/** RevenueCat 기본 가격표에 적어 둔 쪽지(Offerings › default › Metadata) */
+export async function offeringNote(uid: string): Promise<Record<string, unknown>> {
+  return (await (await ensure(uid)).getOfferings()).current?.metadata ?? {};
+}
+
 type Opt = NonNullable<RcPackage['product']['subscriptionOptions']>[number];
 type RcPackage = Parameters<RC['purchasePackage']>[0];
 const isWaitlistOpt = (o: { tags?: string[] | null }): boolean => (o.tags ?? []).some((t) => WAITLIST_TAGS.includes(t));

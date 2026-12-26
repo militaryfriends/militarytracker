@@ -3313,5 +3313,18 @@
  "세트당 시간": "Time per set",
  "자세 보기": "View form",
  "자세 다시 펼치기": "Expand form guide again",
- "{n} · 이미 이 목록에 있어요": "{n} is already on this list"
+ "{n} · 이미 이 목록에 있어요": "{n} is already on this list",
+ "{part} 운동, 뭘 할지 고르는 중이세요?": "Not sure which {part} exercise to do?",
+ "내 조건에 맞는 루틴을 골라 드려요.": "We'll pick the routine that fits you.",
+ "{name}, 어디가 어려우세요?": "Stuck on {name}?",
+ "코치에게 바로 물어보세요.": "Ask your coach right now.",
+ "{name} 최고 기록이에요.": "A new best on {name}.",
+ "목표 몸까지 맞춤 루틴으로 이어 가요.": "Keep going with a routine built for your goal body.",
+ "오늘 단백질이 이만큼 모자라요.": "That's how much protein you're short today.",
+ "목표에 맞춘 하루 식단을 짜 드려요.": "We'll plan a day of meals around your goal.",
+ "프리미엄 {trial} 무료, 그 뒤 월 {price}": "Premium: {trial} free, then {price}/month",
+ "프리미엄 월 {price}": "Premium {price}/month",
+ "오늘은 0원이고 바로 취소하실 수 있어요.": "You pay nothing today and can cancel right away.",
+ "프리미엄 시작하기": "Start Premium",
+ "7일 동안 안 보기": "Don't show for 7 days"
 }

@@ -24,6 +24,9 @@ export function popupUp(): () => void {
 export const anyPopup = (): boolean => useStore.getState().up > 0;
 export const useAnyPopup = (): boolean => useStore((s) => s.up > 0);
 
+/** 내 창 말고 다른 창이 떠 있나 — 저절로 뜬 창이 스스로 물러날 때 본다(components/SubNudge.tsx) */
+export const useOtherPopup = (mine: boolean): boolean => useStore((s) => s.up > (mine ? 1 : 0));
+
 /** 직접 그린 창 — Modal 의 visible 을 그대로 넘긴다 */
 export function usePopup(visible: boolean): void {
   useEffect(() => (visible ? popupUp() : undefined), [visible]);

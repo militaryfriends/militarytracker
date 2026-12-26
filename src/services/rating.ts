@@ -16,6 +16,7 @@ const KEY = 'mt-rate-v1';
 // 구독 화면 · 오류 화면을 마지막으로 본 때(앱이 켜져 있는 동안만 기억한다). 그 직후에는 별점을 부탁하지 않는다
 let troubleAt = 0;
 export function noteRatingTrouble(): void { troubleAt = Date.now(); }
+export const sinceTrouble = (): number | null => (troubleAt ? Date.now() - troubleAt : null);
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 type SR = typeof import('expo-store-review');
@@ -27,10 +28,20 @@ async function saved(): Promise<RateSaved | null> {
   return raw ? (JSON.parse(raw) as RateSaved) : null;
 }
 
+/** 오늘 별점 창을 불렀나. 그날은 구독 안내 창이 비켜 준다(12/26). 읽지 못하면 부른 것으로 본다 */
+export async function ratedToday(): Promise<boolean> {
+  try {
+    const at = (await saved())?.at;
+    return !!at && new Date(at).toDateString() === new Date().toDateString();
+  } catch {
+    return true;
+  }
+}
+
 /** 운동을 끝내고 완료 화면을 닫았을 때 부른다. 좋은 때가 아니면 적지 않고 다음 기회로 미룬다. 스토어 창이 실제로 뜨는지는 OS 가 정한다 */
 export async function askRating(m: Omit<RateMoment, 'sinceTroubleMs'>): Promise<void> {
   if (Platform.OS === 'web' || nativeRev() < NATIVE_REV_SOCIAL) return;
-  if (!rateMoment({ ...m, sinceTroubleMs: troubleAt ? Date.now() - troubleAt : null })) return;
+  if (!rateMoment({ ...m, sinceTroubleMs: sinceTrouble() })) return;
   try {
     if (!mayAskRating(await saved(), Date.now()) || !(await sr().isAvailableAsync())) return;
     await AsyncStorage.setItem(KEY, JSON.stringify({ at: new Date().toISOString(), answer: 'asked' } satisfies RateSaved));

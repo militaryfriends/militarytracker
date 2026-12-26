@@ -22,6 +22,7 @@ import MobileFrame from '../src/components/MobileFrame';
 import { BootCurtain } from '../src/components/brand/BootCurtain';
 import { OtaUpdater } from '../src/components/OtaUpdater';
 import { StoreUpdate } from '../src/components/StoreUpdate';
+import { SubNudge } from '../src/components/SubNudge';
 import { AlertHost } from '../src/components/AlertHost';
 import { BioGate } from '../src/components/BioGate';
 import { preload3D } from '../src/components/body/avatar3d/Avatar3D';
@@ -297,6 +298,7 @@ export default function RootLayout() {
       <ConfettiLayer />
       <OtaUpdater />
       <StoreUpdate />
+      <SubNudge />
       <BioGate />
       <AlertHost />
       {boot && ready && user ? <BootCurtain onDone={() => setBoot(false)} /> : null}
