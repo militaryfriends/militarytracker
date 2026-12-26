@@ -16,7 +16,7 @@ import type { MealEntryItem, MealRecord } from '../types';
 import { nutFields } from '../utils/mealNut';
 import { showUnit, unitFields } from '../utils/mealUnit';
 import { guideItem, saysBrand } from '../utils/guideText';
-import type { EatData } from '../utils/eatGuide';
+import { eatTable } from './eatTable';
 import { MEAL_READ_MAX, mergeMeals, type MealMarks } from '../utils/mealMerge';
 import { cleanLabel, type LabelRead } from '../utils/myFoods';
 import { QuotaExceeded, SubscriptionRequired } from './aiService';
@@ -161,13 +161,12 @@ export async function lookupText(names: string[]): Promise<MealEntryItem[]> {
   return (await lookupTextResult(names)).items;
 }
 
-/** 서버 음식표에 없는 줄을 골라 담기의 브랜드 표에서 찾는다 — 표가 커서(1MB 안팎) 못 찾은 줄이 있을 때만 읽는다 */
+/** 서버 음식표에 없는 줄을 골라 담기의 브랜드 표에서 찾는다 — 표가 커서(2MB 안팎) 못 찾은 줄이 있을 때만 읽는다 */
 function fromGuide(items: MealEntryItem[], lines: string[]): MealEntryItem[] {
   const missed = (x: MealEntryItem) => x.kcal === 0 && (x.miss === true || (x.miss === undefined && x.approx === true));
   const same = items.length === lines.length;
   if (!items.some(missed) && !(same && lines.some(saysBrand))) return items;
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const data = require('../data/eatGuide.json') as EatData;
+  const data = eatTable();
   return items.map((x, i) => {
     const line = same ? lines[i] : lines.find((l) => l.includes(x.n)) ?? x.n;
     if (!missed(x)) return same && saysBrand(line) ? guideItem(data, line) ?? x : x;

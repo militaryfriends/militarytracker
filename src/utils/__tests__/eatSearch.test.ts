@@ -90,7 +90,7 @@ test("'닭가슴살' — 재료가 먼저, 위에 닭가슴살 브랜드들. '�
 
 test('처음 화면의 브랜드 · 묶음 말에 적은 이름은 모두 표에 있다', () => {
   const have = new Set(data.brands.map((b) => b.n));
-  for (const n of [...BRAND_FIRST, ...Object.values(BRAND_GROUP).flat(), ...Object.values(BRAND_OF_FOOD).flat(), ...Object.keys(BRAND_ALIAS)]) assert.ok(have.has(n), n);
+  for (const n of [...BRAND_FIRST, ...Object.values(BRAND_GROUP).flat(), ...Object.values(BRAND_OF_FOOD).flat()]) assert.ok(have.has(n), n); // 줄임말은 둘째 표(eatMore.json)의 브랜드에도 있다 — eatMore.test.ts
   assert.equal(new Set(BRAND_FIRST).size, BRAND_FIRST.length);
 });
 
