@@ -23,6 +23,7 @@ import { colors, themed, useThemeMode } from '../theme';
 
 const RESUME_APPLY_MS = 30 * 60 * 1000;
 const CHECK_GAP_MS = 10 * 60 * 1000;
+const RELOAD_RETRY_MS = 30 * 1000;
 
 export function OtaUpdater() {
   useThemeMode();
@@ -33,6 +34,7 @@ export function OtaUpdater() {
   const lastCheck = useRef(0);
   const bgAt = useRef<number | null>(null);
   const pendingRequired = useRef(false);
+  const reloading = useRef(false);
   // 12/21 운동 결과 화면(summary)을 보는 중에도 미룬다 — 끝내자마자 다시 켜져 결과 · PR 화면이 사라졌다
   const inSession = useAppStore((st) => !!st.session || !!st.summary);
   const pathname = usePathname();
@@ -50,11 +52,18 @@ export function OtaUpdater() {
       // 운동 중이면 끝날 때까지 미룬다 — 첫 실행 흐름(인트로 · 가입 · 온보딩) 중에도 그 화면을 벗어날 때까지(온9, 12/21 7회차 B2)
       const st = useAppStore.getState();
       if (st.session || st.summary || deferOtaOn(pathRef.current)) { pendingRequired.current = true; return; }
+      // 12/26 다시 켜기는 한 번만 부른다 — 같은 받기를 기다리던 곳(켤 때 · 설정 문서 · 앞으로 올 때)이 끝나는 순간 저마다 불렀다.
+      // 안드로이드는 하나로 합치지만 아이폰은 부른 만큼 차례로 다시 켜서, 막 뜨던 새 코드가 다음 다시 켜기에 밀려 꺼질 수 있다.
+      if (reloading.current) return;
+      reloading.current = true;
+      // 불렀는데도 이 코드가 계속 돌고 있으면(다시 켜지지 않았으면) 다음 기회에 또 부를 수 있게 푼다
+      setTimeout(() => { reloading.current = false; }, RELOAD_RETRY_MS);
       if (show) setApplying(true);
       try {
         // 다시 켜는 동안 폰이 잠깐 덮는 화면 — 정하지 않으면 흰 바탕에 파란 동그라미다. 이 색은 다시 켜기 직전에 돌던 코드가 정한다(12/25)
         await Updates.reloadAsync({ reloadScreenOptions: { backgroundColor: colors.bg, spinner: { color: colors.ink } } });
       } catch {
+        reloading.current = false;
         setApplying(false);
       }
     };
