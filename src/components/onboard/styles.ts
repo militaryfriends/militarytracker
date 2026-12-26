@@ -55,6 +55,12 @@ export const o = themed(() => StyleSheet.create({
   moreTxt: { fontSize: 13, color: colors.mid, fontWeight: '600' },
   pieceBlock: { marginTop: 6 },
   pieceHead: { fontSize: 11.5, color: colors.muted, marginBottom: 7 },
+  /** 이미 아는 답 한 줄(12/26) — 앞 화면에서 고른 성별. 묻는 칸이 아니라 확인하는 줄이라 테두리 없이 */
+  known: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
+  knownLabel: { fontSize: 12, color: colors.muted },
+  knownVal: { flex: 1, fontSize: 15, fontWeight: '600', color: colors.ink },
+  knownBtn: { minHeight: 44, justifyContent: 'center' },
+  labelTight: { marginTop: 4 },
   textBtn: { alignItems: 'center', paddingVertical: 12, minHeight: 44, justifyContent: 'center' },
   textBtnTxt: { fontSize: 13.5, color: colors.mid, fontWeight: '600', textDecorationLine: 'underline' },
 }));

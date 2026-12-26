@@ -47,6 +47,8 @@ export interface OnboardSave {
   /** 아픈 곳 · 한 번에 쓸 수 있는 시간(12/25) — 온보딩이 끝날 때 운동 조절(care)로 옮긴다 */
   pain?: Joint[];
   mins?: number | null;
+  /** 성별을 첫 실행 인트로에서 이미 골랐다(12/26) — 앱이 꺼졌다 켜져도 다시 묻지 않게 */
+  sexKnown?: boolean;
 }
 
 export interface SessionState {

@@ -2,7 +2,7 @@
  * 온보딩에서 예전 그대로 쓰는 단계 — O1 기본 정보 · O4 환경·경력 · O5 식사 환경 · (습관 경로) 루틴 선택.
  * 화면 문구 · 검증은 예전 app/onboard.tsx 와 같다. 단계 번호만 바깥에서 받는다.
  */
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useState } from 'react';
 import {
   ActivityIndicator, StyleSheet, TextInput, View,
 } from 'react-native';
@@ -63,18 +63,31 @@ function oneDecimal(v: string): string {
   return rest.length ? `${head}.${rest.join('').slice(0, 1)}` : head;
 }
 
-export function StepBasic({ p, update, num, total }: { p: UserProfile; update: Update; num: number; total: number }) {
+/** sexKnown = 첫 실행 인트로에서 이미 고른 성별 — 다시 묻지 않고 한 줄로만 보여 준다. 그림을 눌러도 골라지는 화면이라 잘못 눌렀으면 '바꾸기'로 연다(12/26 테스터) */
+export function StepBasic({ p, update, num, total, sexKnown }: { p: UserProfile; update: Update; num: number; total: number; sexKnown?: boolean }) {
   useThemeMode();
   const chain = useFieldChain();
+  const [askSex, setAskSex] = useState(!sexKnown);
   return (
     <View>
       <StepHead num={num} total={total} q={'기본 신체 정보를\n알려주세요'} desc="지금 몸을 계산하는 기준이 됩니다." />
-      <View style={o.grid2}>
-        <Opt label="남성" on={p.sex === 'male'} onPress={() => update('sex', 'male')} />
-        <Opt label="여성" on={p.sex === 'female'} onPress={() => update('sex', 'female')} />
-      </View>
+      {askSex ? (
+        <View style={o.grid2}>
+          <Opt label="남성" on={p.sex === 'male'} onPress={() => update('sex', 'male')} />
+          <Opt label="여성" on={p.sex === 'female'} onPress={() => update('sex', 'female')} />
+        </View>
+      ) : (
+        <View style={o.known}>
+          <Text style={o.knownLabel}>성별</Text>
+          <Text style={o.knownVal}>{p.sex === 'male' ? '남성' : '여성'}</Text>
+          <PressableScale haptic="select" style={o.knownBtn} hitSlop={{ left: 12, right: 12 }} onPress={() => setAskSex(true)}
+            accessibilityRole="button" accessibilityLabel={t('성별 바꾸기')}>
+            <Text style={o.textBtnTxt}>바꾸기</Text>
+          </PressableScale>
+        </View>
+      )}
 
-      <Text style={o.label}>나이</Text>
+      <Text style={[o.label, !askSex && o.labelTight]}>나이</Text>
       <TextInput {...chain(0)} style={o.input} placeholder="25" placeholderTextColor={colors.muted} keyboardType="numeric" value={p.age}
         onChangeText={(v) => update('age', intOnly(v))} accessibilityLabel={t('나이')} />
 

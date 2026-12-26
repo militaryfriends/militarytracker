@@ -1,6 +1,6 @@
 /**
  * 첫 실행 인트로(app/intro.tsx)를 이 기기에서 봤는지 · 인트로 끝에서 고른 몸(성별).
- * 기기에만 둔다(AsyncStorage 'mt-intro-v1'). 고른 성별은 가입 뒤 온보딩 첫 질문(성별)을 채우고 지운다.
+ * 기기에만 둔다(AsyncStorage 'mt-intro-v1'). 고른 성별은 가입 뒤 온보딩이 이어받고 지운다 — 온보딩은 성별을 다시 묻지 않는다(12/26, onboardDraft.sexKnown).
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
@@ -40,7 +40,7 @@ export function finishIntro(sex: Sex | null): void {
   save(next);
 }
 
-/** 온보딩이 첫 질문을 채울 때 한 번 읽고 지운다 */
+/** 온보딩이 시작할 때 한 번 읽고 지운다 */
 export function takeIntroSex(): Sex | null {
   const { sex } = useIntroStore.getState();
   if (!sex) return null;

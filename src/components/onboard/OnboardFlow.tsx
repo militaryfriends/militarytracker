@@ -4,7 +4,7 @@
  *  redo    = 홈 "내 몸 계산하기" — 저장된 프로필로 채움
  *  restart = 마이 "온보딩 처음부터 다시 하기" — 거절해도 처음 가입처럼 루틴을 새로 정한다(draft.restart)
  *
- *  (건강 앱 연결 — 앱 · 처음 가입 · 아직 안 켰을 때만) → 기본 정보(성별 · 나이 · 키 · 체중 한 장) → 지금 몸(카드 3장) → 운동 경력
+ *  (건강 앱 연결 — 앱 · 처음 가입 · 아직 안 켰을 때만) → 기본 정보(성별 · 나이 · 키 · 체중 한 장, 인트로에서 고른 성별은 다시 안 묻고 한 줄로만) → 지금 몸(카드 3장) → 운동 경력
  *  → 장소 → 가진 기구 → 주 운동 일수(처음 가입이면 한 번에 쓸 수 있는 시간도) → (아픈 곳 — 처음 가입만) → 식사 환경 → 신경 쓰이는 부위
  *  → 계산 중(/project/analysis) → 지금 내 몸 → 프로젝트 카드
  *
@@ -208,9 +208,9 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
         setFar(i);
         return;
       }
-      // 첫 실행 인트로 끝에서 고른 몸(성별)은 기본 정보 칸에 미리 넣는다(12/14, app/intro.tsx)
+      // 첫 실행 인트로 끝에서 고른 몸(성별)은 이어받고 다시 묻지 않는다(12/14 · 12/26, app/intro.tsx)
       const introSex = mode === 'first' ? takeIntroSex() : null;
-      st.reset({ restart: mode === 'restart', resume, ...(introSex ? { profile: { ...DEFAULT_PROFILE, sex: introSex } } : {}) });
+      st.reset({ restart: mode === 'restart', resume, ...(introSex ? { profile: { ...DEFAULT_PROFILE, sex: introSex }, sexKnown: true } : {}) });
       // 이미 켜 둔 건강 앱이 있으면 묻지 않고 채운다
       if (mode === 'first' && healthOn(user?.uid)) fillFromHealth(false).catch(() => {});
     }
@@ -231,8 +231,8 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
   const saving = mode === 'first' && d.seeded && !user?.onboardingDone;
   useEffect(() => {
     if (!saving) return;
-    useAppStore.getState().setOnboardSave({ at: Date.now(), idx, key, profile: d.profile, waist: d.waist, inbody: d.inbody, bodyWay: d.bodyWay ?? null, pain: d.pain, mins: d.mins });
-  }, [saving, idx, key, d.profile, d.waist, d.inbody, d.bodyWay, d.pain, d.mins]);
+    useAppStore.getState().setOnboardSave({ at: Date.now(), idx, key, profile: d.profile, waist: d.waist, inbody: d.inbody, bodyWay: d.bodyWay ?? null, pain: d.pain, mins: d.mins, sexKnown: d.sexKnown });
+  }, [saving, idx, key, d.profile, d.waist, d.inbody, d.bodyWay, d.pain, d.mins, d.sexKnown]);
 
   // O7 "허리둘레를 넣으면 더 정확해져요" → 지금 몸 질문으로 돌아온다
   useEffect(() => {
@@ -296,7 +296,7 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
     }
     const st = useOnboardDraft.getState();
     const got: string[] = [];
-    if (hp.sex) st.setProfile('sex', hp.sex);
+    if (hp.sex && !st.sexKnown) st.setProfile('sex', hp.sex); // 인트로에서 직접 고른 성별이 먼저다
     if (hp.birthYear) {
       const age = new Date().getFullYear() - hp.birthYear;
       if (age >= 14 && age <= 90) st.setProfile('age', String(age));
@@ -451,7 +451,7 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
       case 'basic':
         return (
           <>
-            <StepBasic p={d.profile} update={(kk, v) => { d.setProfile(kk, v); setNumErr(null); }} num={num} total={total} />
+            <StepBasic p={d.profile} update={(kk, v) => { d.setProfile(kk, v); setNumErr(null); }} num={num} total={total} sexKnown={d.sexKnown} />
             {numErr ? <Text style={o.err}>{numErr}</Text> : null}
           </>
         );
