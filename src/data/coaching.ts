@@ -79,7 +79,7 @@ export const RISK_NOTE: Record<string, string> = {
     '손목 신전 부하가 큽니다. 손목 통증이 있으면 일반 푸시업의 하강 속도를 늦추는 방식으로 대체하세요.',
   // ── 영상이 아직 없는 종목 넓힘(12/26, exercises.ts MORE) ──
   muscleup:
-    '풀업과 딥스가 편해진 다음에. 넘어가는 순간 어깨와 팔꿈치에 힘이 크게 실립니다.',
+    '풀업과 딥스가 편해진 뒤에 하세요. 넘어가는 순간 어깨와 팔꿈치에 힘이 크게 실립니다.',
   neckcurl:
     '목은 약한 부위라 맨몸으로 천천히 시작하세요. 목 통증이나 팔 저림이 있으면 하지 마세요.',
   neckext:
@@ -87,7 +87,7 @@ export const RISK_NOTE: Record<string, string> = {
   sissysquat:
     '무릎에 힘이 크게 실립니다. 무릎에 통증이 있으면 이 종목은 하지 마세요.',
   handstandpushup:
-    '머리로 떨어지지 않게 매트를 깔고 하세요. 목이나 어깨가 불편하면 하지 마세요.',
+    '머리부터 떨어질 수 있으니 매트를 깔고 하세요. 목이나 어깨가 불편하면 하지 마세요.',
   stomachvacuum:
     '식사 직후에는 하지 마세요. 고혈압이 있거나 임신 중이면 전문의와 먼저 상의하세요.',
   powerclean:
@@ -103,3 +103,6 @@ export const RISK_NOTE: Record<string, string> = {
 // 번역은 화면(Text)이 한다 — 여기서 t() 로 감싸면 앱을 켤 때의 언어로 굳어, 언어를 바꿔도 안 바뀐다(12/25 에뮬레이터: 중국어 화면에 영어)
 export const ROM_NOTE =
   '근육이 늘어난 구간(스트레치 포지션)에서의 부하가 성장에 특히 중요합니다. 무게를 올리려고 가동범위를 줄이는 것보다, 늘어나는 구간을 확보하고 천천히 내리는 편이 낫습니다.';
+/** 버티기 · 나르기 · 뛰기 · 전신 동작과 목 운동에는 맞지 않는 말이라 보여 주지 않는다(12/26 — 파머스 워크와 버피에 '천천히 내린다'가 나왔다) */
+export const romNote = (e: Exercise): string | null =>
+  (e.part === 'full' || e.r.includes('초') || FORM_FIRST.has(e.id) ? null : ROM_NOTE);

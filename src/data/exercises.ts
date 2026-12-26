@@ -326,7 +326,7 @@ export const MORE: Exercise[] = [
   { id: 'superman', n: '슈퍼맨', part: 'back', g: '척추기립근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'pull' },
   { id: 'backextmc', n: '백익스텐션 머신', part: 'back', g: '척추기립근', eq: ['mc'], pl: ['gym'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'pull' },
   { id: 'bandedrow', n: '밴디드 로우', part: 'back', g: '광배', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 60, lv: 1, ppl: 'pull' },
-  { id: 'renegaderow', n: '레니게이드 로우', part: 'back', g: '광배·코어', eq: ['db'], pl: ['gym', 'home'], s: 3, r: '8-12', rest: 75, lv: 2, ppl: 'pull' },
+  { id: 'renegaderow', n: '레니게이드 로우', part: 'back', g: '광배·코어', eq: ['db'], pl: ['gym', 'home'], s: 3, r: '12-16', rest: 75, lv: 2, ppl: 'pull' },
   { id: 'neckcurl', n: '넥 컬', part: 'back', g: '목 앞쪽', eq: ['bw', 'plate'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 60, lv: 2, ppl: 'pull' },
   { id: 'neckext', n: '넥 익스텐션', part: 'back', g: '목 뒤쪽', eq: ['bw', 'plate'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 60, lv: 2, ppl: 'pull' },
   // ─── 하체 (35) ───
@@ -346,11 +346,11 @@ export const MORE: Exercise[] = [
   { id: 'sissysquat', n: '시시 스쿼트', part: 'legs', g: '대퇴사두', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '8-12', rest: 90, lv: 3, ppl: 'legs' },
   { id: 'pistolsquat', n: '피스톨 스쿼트', part: 'legs', g: '대퇴사두·둔근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '5-8', rest: 90, lv: 3, ppl: 'legs' },
   { id: 'zerchersquat', n: '저처 스쿼트', part: 'legs', g: '대퇴사두·코어', eq: ['bb'], pl: ['gym'], s: 3, r: '6-10', rest: 150, lv: 3, ppl: 'legs' },
-  { id: 'overheadsquat', n: '오버헤드 스쿼트', part: 'legs', g: '하체·어깨 안정화', eq: ['bb', 'db', 'kb'], pl: ['gym'], s: 3, r: '5-8', rest: 120, lv: 3, ppl: 'legs' },
+  { id: 'overheadsquat', n: '오버헤드 스쿼트', part: 'legs', g: '하체·어깨 안정화', eq: ['bb'], pl: ['gym'], s: 3, r: '5-8', rest: 120, lv: 3, ppl: 'legs' },
   { id: 'splitsquat', n: '스플릿 스쿼트', part: 'legs', g: '대퇴사두·둔근', eq: ['bw', 'db', 'bb'], pl: ['gym', 'home'], s: 3, r: '10-12', rest: 75, lv: 1, ppl: 'legs' },
   { id: 'smithsplitsquat', n: '스미스머신 스플릿 스쿼트', part: 'legs', g: '대퇴사두·둔근', eq: ['sm'], pl: ['gym'], s: 3, r: '8-12', rest: 90, lv: 1, ppl: 'legs' },
   { id: 'curtsylunge', n: '커트시 런지', part: 'legs', g: '둔근·중둔근', eq: ['bw', 'db'], pl: ['gym', 'home'], s: 3, r: '10-12', rest: 60, lv: 1, ppl: 'legs' },
-  { id: 'cossacksquat', n: '코사크 스쿼트', part: 'legs', g: '내전근·둔근', eq: ['bw', 'db', 'kb'], pl: ['gym', 'home'], s: 3, r: '8-10', rest: 75, lv: 2, ppl: 'legs' },
+  { id: 'cossacksquat', n: '코사크 스쿼트', part: 'legs', g: '내전근·둔근', eq: ['bw', 'db', 'kb'], pl: ['gym', 'home'], s: 3, r: '10-12', rest: 75, lv: 2, ppl: 'legs' },
   { id: 'pullthrough', n: '케이블 풀스루', part: 'legs', g: '둔근·햄스트링', eq: ['cb'], pl: ['gym'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'legs' },
   { id: 'glutekickbackmc', n: '글루트 킥백 머신', part: 'legs', g: '둔근', eq: ['mc'], pl: ['gym'], s: 3, r: '10-15', rest: 60, lv: 1, ppl: 'legs' },
   { id: 'donkeykick', n: '덩키킥', part: 'legs', g: '둔근', eq: ['bw', 'band'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 45, lv: 1, ppl: 'legs' },
@@ -368,7 +368,7 @@ export const MORE: Exercise[] = [
   // ─── 어깨 (8) ───
   { id: 'reversepecdeck', n: '리버스 펙덱', part: 'shoulders', g: '후면삼각', eq: ['mc'], pl: ['gym'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'pull' },
   { id: 'latraisemc', n: '사이드 레터럴 머신', part: 'shoulders', g: '측면삼각', eq: ['mc'], pl: ['gym'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'push' },
-  { id: 'yraise', n: 'Y레이즈', part: 'shoulders', g: '승모 하부·후면삼각', eq: ['db', 'bw', 'band'], pl: ['gym', 'home'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'pull' },
+  { id: 'yraise', n: 'Y레이즈', part: 'shoulders', g: '승모 하부·후면삼각', eq: ['db', 'bw'], pl: ['gym', 'home'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'pull' },
   { id: 'bandpullapart', n: '밴드 풀어파트', part: 'shoulders', g: '후면삼각·승모', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 45, lv: 1, ppl: 'pull' },
   { id: 'externalrotation', n: '익스터널 로테이션', part: 'shoulders', g: '회전근개', eq: ['cb', 'band', 'db'], pl: ['gym', 'home'], s: 3, r: '12-15', rest: 45, lv: 1, ppl: 'pull' },
   { id: 'internalrotation', n: '인터널 로테이션', part: 'shoulders', g: '회전근개', eq: ['cb', 'band'], pl: ['gym', 'home'], s: 3, r: '12-15', rest: 45, lv: 1, ppl: 'push' },
@@ -381,11 +381,11 @@ export const MORE: Exercise[] = [
   // ─── 삼두 (3) ───
   { id: 'tatepress', n: '테이트 프레스', part: 'triceps', g: '삼두 내측', eq: ['db'], pl: ['gym', 'home'], s: 3, r: '10-12', rest: 60, lv: 2, ppl: 'push' },
   { id: 'triextmc', n: '트라이셉스 익스텐션 머신', part: 'triceps', g: '삼두 전체', eq: ['mc'], pl: ['gym'], s: 3, r: '10-15', rest: 60, lv: 1, ppl: 'push' },
-  { id: 'crossbodycableext', n: '크로스바디 케이블 익스텐션', part: 'triceps', g: '삼두 장두', eq: ['cb'], pl: ['gym'], s: 3, r: '12-15', rest: 60, lv: 2, ppl: 'push' },
+  { id: 'crossbodycableext', n: '크로스바디 케이블 익스텐션', part: 'triceps', g: '삼두 전체', eq: ['cb'], pl: ['gym'], s: 3, r: '12-15', rest: 60, lv: 2, ppl: 'push' },
   // ─── 복근 (11) ───
   { id: 'situp', n: '싯업', part: 'abs', g: '복직근', eq: ['bw', 'plate'], pl: ['gym', 'home'], s: 3, r: '12-20', rest: 60, lv: 1, ppl: 'core' },
   { id: 'toestobar', n: '토즈투바', part: 'abs', g: '하복부', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '5-12', rest: 90, lv: 3, ppl: 'core' },
-  { id: 'birddog', n: '버드독', part: 'abs', g: '코어 안정화', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '8-12', rest: 45, lv: 1, ppl: 'core' },
+  { id: 'birddog', n: '버드독', part: 'abs', g: '코어 안정화', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '12-16', rest: 45, lv: 1, ppl: 'core' },
   { id: 'rotarytorsomc', n: '로터리 토르소 머신', part: 'abs', g: '복사근', eq: ['mc'], pl: ['gym'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'core' },
   { id: 'reverseplank', n: '리버스 플랭크', part: 'abs', g: '코어·둔근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '20-40초', rest: 60, lv: 1, ppl: 'core' },
   { id: 'plankupdown', n: '플랭크 업다운', part: 'abs', g: '코어·어깨', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '8-12', rest: 60, lv: 2, ppl: 'core' },
@@ -423,7 +423,7 @@ export const MORE: Exercise[] = [
   { id: 'dbsnatch', n: '덤벨 스내치', part: 'full', g: '파워', eq: ['db', 'kb'], pl: ['gym', 'home'], s: 3, r: '6-10', rest: 90, lv: 2, ppl: 'full' },
   { id: 'inchworm', n: '인치웜', part: 'full', g: '코어·햄스트링', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '6-10', rest: 45, lv: 1, ppl: 'full' },
   { id: 'highknees', n: '하이니', part: 'full', g: '유산소', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '20-40초', rest: 45, lv: 1, ppl: 'full' },
-  { id: 'jumprope', n: '줄넘기', part: 'full', g: '유산소·종아리', eq: ['etc'], pl: ['gym', 'home'], s: 3, r: '30-60초', rest: 45, lv: 1, ppl: 'full' },
+  { id: 'jumprope', n: '줄넘기', part: 'full', g: '유산소·종아리', eq: ['bw', 'etc'], pl: ['gym', 'home'], s: 3, r: '30-60초', rest: 45, lv: 1, ppl: 'full' },
   { id: 'skaterjump', n: '스케이터 점프', part: 'full', g: '하체·유산소', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '12-20', rest: 60, lv: 2, ppl: 'full' },
 ];
 
@@ -440,6 +440,10 @@ const ONE_SIDE: ReadonlySet<string> = new Set((
 ).split(' '));
 export const isOneSide = (id: string): boolean => ONE_SIDE.has(id);
 
+/** 무게를 적을 일이 없는 종목 — 맨몸뿐이거나, 도구는 있어도 무게가 없는 것(줄넘기 · 배틀로프) */
+const NO_LOAD: ReadonlySet<string> = new Set(['jumprope', 'battlerope']);
+export const isNoLoad = (e: Exercise): boolean => NO_LOAD.has(e.id) || (e.eq.length === 1 && e.eq[0] === 'bw');
+
 const EX_MAP: Map<string, Exercise> = new Map(ALL_EX.map((e) => [e.id, e]));
 
 /** 영상이 없는 종목도 찾는다 — 운동에 넣은 종목이 다음에 열 때 사라지지 않게 */
@@ -452,8 +456,12 @@ export const exByIds = (ids: string[]): Exercise[] =>
 
 export const exByPart = (part: Part): Exercise[] => EX.filter((e) => e.part === part);
 
-/** 그 부위에 드는가 — 전완은 전완을 같이 쓰는 이두 종목(해머컬 · 리버스컬)도 보여 준다 */
+/** 그 부위에 드는가 — 전완은 전완을 같이 쓰는 종목(리버스컬 · 조트만컬 · 수트케이스 캐리)도 보여 준다 */
 export const inPart = (e: Exercise, part: Part): boolean => e.part === part || (part === 'forearms' && e.g.includes('전완')); // i18n-skip
+
+/** 그 부위의 종목만 — 제 부위가 먼저, 같이 쓰는 종목은 뒤(전완을 눌렀는데 리스트컬보다 수트케이스 캐리가 먼저 나오지 않게) */
+export const ofPart = (list: readonly Exercise[], part: Part): Exercise[] =>
+  [...list.filter((e) => e.part === part), ...list.filter((e) => e.part !== part && inPart(e, part))];
 
 /** 장소·난이도 조건으로 필터 — list 를 안 주면 영상이 있는 종목(EX)에서만 */
 export function exFilter(opts: { place?: Place; maxLevel?: 1 | 2 | 3; part?: Part; ppl?: PPL }, list: readonly Exercise[] = EX): Exercise[] {

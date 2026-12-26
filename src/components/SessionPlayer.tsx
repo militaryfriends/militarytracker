@@ -17,7 +17,7 @@ import { showAlert } from '../utils/alert';
 import { cardioFor, exSearch } from '../utils/exSearch';
 import { useAppStore } from '../stores/appStore';
 import { useAuthStore } from '../stores/authStore';
-import { exById, Exercise, inPart, isOneSide, Part, PART_ALL, PART_LABEL } from '../data/exercises';
+import { exById, Exercise, isNoLoad, isOneSide, ofPart, Part, PART_ALL, PART_LABEL } from '../data/exercises';
 import { formByExId } from '../data/formCheck';
 import { byMedia, mediaRank } from '../data/mediaAlias';
 import { persistLog } from '../services/sync';
@@ -693,7 +693,7 @@ const SessionBody = memo(function SessionBody() {
     : session.fit ? todayWords({ ...session.fit, mins: timeLeft(session.fit, Date.now()) != null ? session.fit.mins : null }, true) : '';
   // 맨몸 종목(푸시업 · 딥스 · 플랭크 …)은 무게 칸을 숨긴다 — 횟수만 적으면 된다(12/23). 중량을 달고 하면 '+ 중량 추가'로 연다.
   // 지난 기록이나 이번 세트에 무게가 있으면 처음부터 보인다
-  const bwOnly = !!e && e.eq.length === 1 && e.eq[0] === 'bw';
+  const bwOnly = !!e && isNoLoad(e);
   const hasW = cur.sets.some((x) => x.w.trim()) || !!last?.detail.some((x) => x.w > 0);
   const showW = !bwOnly || hasW || !!plusW[cur.id];
   // 빈 칸에 흐리게 보이는 값 — 화면 · ✓ · 숫자판 걸음이 같은 함수(setHint)를 쓴다
@@ -1508,7 +1508,7 @@ export function ExercisePicker({
     // 이미 세션에 들어있는 종목은 제외 — 중복되면 기록이 뭉개진다
     const free = all.filter((x) => (mode === 'swap' ? x.id !== currentId : true) && !used.has(x.id));
     const mine = free.filter((x) => x.pl.includes(place));
-    const here = part === 'all' ? mine : mine.filter((x) => inPart(x, part));
+    const here = part === 'all' ? mine : ofPart(mine, part);
     if (q.trim()) {
       const found = exSearch(q, [here, mine, free]);
       const n = found.list.length;

@@ -11,7 +11,7 @@ import { TopBar, useSafeBack } from './ui';
 import { colors, themed, useThemeMode } from '../theme';
 import { WorkoutSwitch } from './WorkoutSwitch';
 import {
-  Exercise, Part, PART_ALL, PART_LABEL, EQUIP_LABEL, LEVEL_LABEL, inPart,
+  Exercise, Part, PART_ALL, PART_LABEL, EQUIP_LABEL, LEVEL_LABEL, ofPart,
 } from '../data/exercises';
 import { formByExId } from '../data/formCheck';
 import { cardioById } from '../data/cardio';
@@ -50,7 +50,7 @@ export function FormLibrary({ guest = false }: { guest?: boolean }) {
 
   // 이름 · 줄임말 · 영어 별명 · 오타까지 — 고른 칸에 없으면 전체에서, 그래도 없으면 가까운 종목(src/utils/exSearch.ts)
   const { rows, note } = useMemo(() => {
-    const here = filter === '전체' ? all : all.filter((e) => (filter === '영상' ? mediaRank(media, e.id) === 0 : inPart(e, filter)));
+    const here = filter === '전체' ? all : filter === '영상' ? all.filter((e) => mediaRank(media, e.id) === 0) : ofPart(all, filter);
     const found = exSearch(q, filter === '전체' ? [all] : [here, all]);
     const cards = found.list.filter((e) => mediaRank(media, e.id) < 2);
     const words = found.list.filter((e) => mediaRank(media, e.id) === 2);

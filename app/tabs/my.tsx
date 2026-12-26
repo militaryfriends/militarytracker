@@ -73,6 +73,7 @@ export default function MyScreen() {
   const eff = effectiveWeight(profile, weights);
   const vol = setsByPart(logs, { weekOnly: true });
   const maxVol = Math.max(4, ...Object.values(vol));
+  const volParts = shownParts(vol, lastVol);
   // 이번 주 운동을 다 마친 뒤에만 말하고, 아픈 곳이 있는 동안에는 안 한다 — 앱이 빼 준 부위를 더 하라고 했다(12/25)
   const planDays = useAppStore((s) => s.plan?.days.length ?? 0);
   const hurt = useAppStore((s) => s.care.pain.length > 0);
@@ -258,8 +259,8 @@ export default function MyScreen() {
           <>
             <Text style={s.sectionLabel}>주간 부위별 세트 수</Text>
             <View style={s.card}>
-              <View style={s.barsRow}>
-                {shownParts(vol, lastVol).map((p) => {
+              <View style={[s.barsRow, volParts.length > 7 && s.barsMany]}>
+                {volParts.map((p) => {
                   const val = vol[p];
                   const heightPct = Math.max(Math.round((val / maxVol) * 100), 3);
                   const isTop = val === maxVol && val > 0;
@@ -436,6 +437,8 @@ const s = themed(() => StyleSheet.create({
 
   // 높이를 104 로 못 박았더니 숫자 두 줄이 카드 위로 삐져나왔다(12/25) — 내용만큼 자란다
   barsRow: { flexDirection: 'row', gap: 6, alignItems: 'flex-end', marginBottom: 14 },
+  // 전완 · 전신까지 아홉 칸이면 사이를 좁혀 이름 칸을 넓힌다('Shoulders' · 'Forearms')
+  barsMany: { gap: 3 },
   barCol: { flex: 1, alignItems: 'center' },
   barValTxt: { fontSize: 10, color: colors.muted, marginBottom: 3 },
   barDelta: { fontSize: 9, color: colors.muted, marginBottom: 2, fontVariant: ['tabular-nums'] },

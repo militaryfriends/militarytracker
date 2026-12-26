@@ -6,12 +6,12 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { Screen, TopBar, Body, SectionLabel, EmptyState, Notice, useSafeBack } from '../../src/components/ui';
 import ExerciseMedia from '../../src/components/ExerciseMedia';
-import { exById, exByPart, inPart, isOneSide, EQUIP_LABEL, LEVEL_LABEL, PART_LABEL, PART_ORDER, PPL_LABEL } from '../../src/data/exercises';
+import { exById, exByPart, isOneSide, ofPart, EQUIP_LABEL, LEVEL_LABEL, PART_LABEL, PART_ORDER, PPL_LABEL } from '../../src/data/exercises';
 import { formByExId } from '../../src/data/formCheck';
 import { mediaRank } from '../../src/data/mediaAlias';
 import { ExRow } from '../../src/components/ExRow';
 import { useExerciseList, useMediaItems, useMediaKind } from '../../src/stores/mediaStore';
-import { rirFor, RISK_NOTE, ROM_NOTE } from '../../src/data/coaching';
+import { rirFor, RISK_NOTE, romNote } from '../../src/data/coaching';
 import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { prescription, repsText } from '../../src/utils/prescription';
@@ -56,7 +56,7 @@ export default function ExerciseDetailScreen() {
   const pb = personalBest(logs, e.id, stats);
   // 전완 · 전신은 영상 있는 종목이 거의 없다 — 그림 있는 것 셋까지, 나머지는 글 줄로
   const usual = PART_ORDER.includes(e.part);
-  const same = usual ? exByPart(e.part).filter((x) => x.id !== e.id) : all.filter((x) => x.id !== e.id && inPart(x, e.part));
+  const same = usual ? exByPart(e.part).filter((x) => x.id !== e.id) : ofPart(all, e.part).filter((x) => x.id !== e.id);
   const related = same.filter((x) => usual || mediaRank(media, x.id) < 2).slice(0, usual ? 6 : 3);
   const relatedRows = usual ? [] : same.filter((x) => mediaRank(media, x.id) === 2).slice(0, 5);
   // 세트 · 반복 · 여유 횟수는 플랜 · 세션과 같은 처방(레벨 반영)
@@ -148,8 +148,12 @@ export default function ExerciseDetailScreen() {
             </>
           ) : null}
 
-          <SectionLabel>수행 원칙</SectionLabel>
-          <Text style={s.emptyForm}>{ROM_NOTE}</Text>
+          {romNote(e) ? (
+            <>
+              <SectionLabel>수행 원칙</SectionLabel>
+              <Text style={s.emptyForm}>{romNote(e)}</Text>
+            </>
+          ) : null}
 
           {related.length + relatedRows.length > 0 && (
             <>

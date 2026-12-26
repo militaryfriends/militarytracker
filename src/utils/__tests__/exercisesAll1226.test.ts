@@ -6,7 +6,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ALL_EX, EQUIP_LABEL, EX, PART_ALL, PART_LABEL, PART_ORDER, STILLS, exById, inPart, isOneSide } from '../../data/exercises';
+import { ALL_EX, EQUIP_LABEL, EX, PART_ALL, PART_LABEL, PART_ORDER, STILLS, exById, inPart, isNoLoad, isOneSide, ofPart } from '../../data/exercises';
+import { romNote } from '../../data/coaching';
 import { EX_AKA } from '../../data/exerciseAlias';
 import { formByExId } from '../../data/formCheck';
 import { JOINTS, loadOn, patternOf } from '../../data/joints';
@@ -166,6 +167,23 @@ test('무게 걸음 — 케틀벨은 4kg, 전용 도구는 권하지 않는다. 
 test('한쪽씩 하는 종목 — 표시가 있고, 두 다리를 번갈아 하는 것에는 없다', () => {
   for (const id of ['onearmcablerow', 'pistolsquat', 'suitcasecarry', 'bulgarian', 'clamshell']) assert.ok(isOneSide(id), id);
   for (const id of ['lunge', 'bench', 'burpee', 'farmerwalk', 'renegaderow', 'bandwalk']) assert.ok(!isOneSide(id), id);
+});
+
+test('그 종목에 맞는 말과 칸만 — 버티기 · 나르기 · 전신 · 목에는 늘리며 내리라고 하지 않고, 줄에는 무게 칸이 없다', () => {
+  for (const id of ['burpee', 'farmerwalk', 'plank', 'neckcurl', 'jumplunge', 'deadhang']) assert.equal(romNote(exById(id)!), null, id);
+  for (const id of ['sumodeadlift', 'bbcurl', 'dbpullover', 'latpull']) assert.ok(romNote(exById(id)!), id);
+  for (const id of ['jumprope', 'battlerope', 'burpee', 'pullup']) assert.equal(isNoLoad(exById(id)!), true, id);
+  for (const id of ['goblet', 'wristroller', 'sledpush', 'bandedrow', 'farmerwalk']) assert.equal(isNoLoad(exById(id)!), false, id);
+});
+
+test('부위를 누르면 그 부위 종목이 먼저 — 같이 쓰는 종목은 뒤에', () => {
+  const fore = ofPart(ALL_EX, 'forearms');
+  const own = fore.filter((e) => e.part === 'forearms').length;
+  assert.ok(own >= 7 && fore.length > own && fore.slice(0, own).every((e) => e.part === 'forearms'), fore.map((e) => e.n).join());
+  for (const p of PART_ORDER) assert.deepEqual(ofPart(ALL_EX, p), ALL_EX.filter((e) => e.part === p), p);
+  // 바꿀 종목을 먼저 보여 주는 묶음 — 카프레이즈 자리에 정강이 앞 운동이, 후면삼각 자리에 회전근개 운동이 먼저 뜨지 않게
+  assert.notEqual(patternOf('tibialisraise'), patternOf('calfraise'));
+  assert.notEqual(patternOf('externalrotation'), patternOf('facepull'));
 });
 
 test('코치 서버 — 초로 재는 종목을 횟수나 1RM 으로 말하지 않는다', () => {
