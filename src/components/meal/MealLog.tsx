@@ -9,7 +9,7 @@
  *  · '내 식단'에 그 끼니가 적혀 있고 아직 기록이 없으면, 흰 버튼 한 번으로 그대로 기록한다(오늘만).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Keyboard, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, AppState, Keyboard, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
 import type { TextInputInstance } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -69,6 +69,8 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse, onWrite }
   const [editing, setEditing] = useState<MealRecord | null>(null);
   const [saving, setSaving] = useState(false);
   const input = useRef<TextInputInstance>(null);
+  /** 폭 320 폰에서는 카메라 옆 '맥스'를 뺀다 — 안내 글이 끝까지 안 들어갔다. 눌러 보면 구독 안내가 말해 준다 */
+  const narrow = useWindowDimensions().width < 350;
   /** 확인 시트를 연 날 — 자정 앞에 연 시트를 자정 뒤에 눌러도 그날 기록으로(12/25) */
   const day = useRef(date);
   /** 저장 중 — 버튼이 흐려지기 전에 두 번 눌려도 한 번만 저장한다 */
@@ -262,7 +264,7 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse, onWrite }
             </View>
             {planned ? (
               <View style={s.plan}>
-                <Text style={s.planM} numberOfLines={4}>{planned}</Text>
+                <Text style={[s.planM, tr(planned).length > 20 && s.planLong]} numberOfLines={6}>{planned}</Text>
                 <PressableScale style={s.planBtn} onPress={() => void submitText(planned, sl)} disabled={!!busy}
                   accessibilityRole="button" accessibilityLabel={t('내 식단대로 기록: {m}', { m: planned })}>
                   <Text style={[s.planBtnTxt, busy === 'plan' && { opacity: 0 }]}>이대로 먹었어요</Text>
@@ -293,7 +295,7 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse, onWrite }
                 <PressableScale style={s.cam} onPress={() => void takePhoto()} disabled={!!busy} accessibilityRole="button"
                   accessibilityLabel={canPhoto ? t('사진으로 기록') : t('사진으로 기록 · 맥스 요금제')}>
                   <Ionicons name="camera-outline" size={20} color={colors.mid} />
-                  {canPhoto ? null : <Text style={s.camTxt}>맥스</Text>}
+                  {canPhoto || narrow ? null : <Text style={s.camTxt}>맥스</Text>}
                 </PressableScale>
               )}
             </View>
@@ -351,10 +353,11 @@ const s = themed(() => StyleSheet.create({
   recItems: { fontSize: 14, color: colors.ink, lineHeight: 20 },
   recSub: { fontSize: 11, color: colors.muted, marginTop: 1 },
 
-  // 짜 둔 식단 — 큰 글자 · 좁은 폰에서 글이 눌리면 버튼이 아랫줄로 내려간다
+  // 짜 둔 식단 — 큰 글자 · 좁은 폰에서 글이 눌리면 버튼이 아랫줄로 내려간다. 긴 식단은 더 일찍 내려서 끝까지 보인다(버튼은 안 보이는 것까지 기록하니까)
   planK: { fontSize: 12, fontWeight: '600', color: colors.muted },
   plan: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 10, marginBottom: 12 },
   planM: { flexGrow: 1, flexShrink: 1, flexBasis: 120, fontSize: 14, color: colors.ink, lineHeight: 20 },
+  planLong: { flexBasis: 150 },
   planBtn: { minHeight: 42, borderRadius: 21, paddingHorizontal: 14, justifyContent: 'center', backgroundColor: colors.ink },
   planBtnTxt: { fontSize: 13, fontWeight: '800', color: colors.bg },
 

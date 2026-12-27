@@ -16,6 +16,9 @@ import type { BodyStats } from '../../types';
 import { t } from '../../i18n';
 import { fmtNut, NUT_META, type NutKey, type sumNut } from '../../utils/mealNut';
 
+/** 두 줄이 될 때 '목표 / 1,710kcal'처럼 숫자만 떨어지지 않게 — 마지막 숫자 앞은 안 끊기는 빈칸(지난 날은 날짜가 길어 두 줄이 된다) */
+const keepNum = (x: string) => x.replace(/ (?=[\d.,]+kcal$)/, '\u00a0');
+
 export function GoalCard({ st, eaten, eatenP, dayLabel, logged, nut, onDetail, children }: {
   st: BodyStats;
   eaten: number;
@@ -55,9 +58,9 @@ export function GoalCard({ st, eaten, eatenP, dayLabel, logged, nut, onDetail, c
           </View>
         </View>
         <View style={s.side}>
-          <Text style={s.day}>{t('{d} · 목표 {n}kcal', { d: dayLabel, n: st.kcal.toLocaleString() })}</Text>
+          <Text style={s.day}>{keepNum(t('{d} · 목표 {n}kcal', { d: dayLabel, n: st.kcal.toLocaleString() }))}</Text>
           <Text style={s.eaten}>
-            {logged ? t('먹은 것 약 {n}kcal', { n: eaten.toLocaleString() }) : '아직 기록이 없어요'}
+            {logged ? keepNum(t('먹은 것 약 {n}kcal', { n: eaten.toLocaleString() })) : '아직 기록이 없어요'}
           </Text>
           <View style={s.pRow}>
             <Text style={s.pLabel}>단백질</Text>
@@ -142,7 +145,8 @@ const s = themed(() => StyleSheet.create({
   bar: { height: 7, borderRadius: 4, backgroundColor: colors.panel3, marginTop: 5, overflow: 'hidden' },
   fill: { height: 7, borderRadius: 4, backgroundColor: colors.ink },
   others: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 3, marginTop: 10 },
-  other: { flexDirection: 'row', alignItems: 'baseline', gap: 5 },
+  // 폭 320 + 큰 글자에서 '170 / 200g'이 카드 밖으로 나갔다 — 좁으면 숫자가 이름 아래로
+  other: { flexDirection: 'row', flexWrap: 'wrap', maxWidth: '100%', alignItems: 'baseline', columnGap: 5 },
   otherK: { fontSize: 11.5, color: colors.muted },
   otherV: { fontSize: 13, fontWeight: '700', color: colors.mid },
   care: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 12 },
