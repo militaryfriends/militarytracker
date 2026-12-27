@@ -404,7 +404,7 @@ function ArtMeal({ w }: { w: number }) {
       <View style={s.rowBetween}><Text style={s.cardTitle}>식단</Text><Example /></View>
       {/* 식단 탭의 적는 칸과 같은 모양(MealLog) */}
       <View style={s.mealIn}>
-        <View style={s.mealBox}><Text style={s.mealTyped} numberOfLines={1}>김치찌개, 계란 2개</Text></View>
+        <Text style={s.mealTyped} numberOfLines={1}>김치찌개, 계란 2개</Text>
         <View style={s.mealSend}><Ionicons name="arrow-up" size={18} color={D.bg} /></View>
       </View>
       {MEAL.map((x) => (
@@ -491,10 +491,9 @@ const s = StyleSheet.create({
   coach: { alignSelf: 'flex-start', backgroundColor: D.panel2, borderBottomLeftRadius: 4, borderWidth: 1, borderColor: D.line },
   meTxt: { fontSize: 13.5, color: D.ink },
   coachTxt: { fontSize: 13.5, color: D.ink, lineHeight: 19 },
-  mealIn: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  mealBox: { flex: 1, minWidth: 0, height: 44, borderRadius: 16, paddingHorizontal: 14, justifyContent: 'center', backgroundColor: D.panel2, borderWidth: 1, borderColor: D.line },
-  mealTyped: { fontSize: 15, color: D.ink },
-  mealSend: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: D.ink },
+  mealIn: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 48, borderRadius: 17, paddingLeft: 14, paddingRight: 6, backgroundColor: D.panel3, borderWidth: 1, borderColor: D.line },
+  mealTyped: { flex: 1, minWidth: 0, fontSize: 15, color: D.ink },
+  mealSend: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: D.ink },
   mealName: { flexShrink: 1, fontSize: 14, color: D.mid },
   mealVal: { fontSize: 14, color: D.mid, fontWeight: '600' },
   mealSum: { borderTopWidth: 1, borderTopColor: D.line, paddingTop: 10, gap: 2 },

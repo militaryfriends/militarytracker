@@ -3,7 +3,7 @@
  *  · 한 칸에 글로 적거나(김치찌개, 밥 1공기) 카메라를 눌러 사진으로 — 둘 다 같은 확인 시트(MealEditor)로 이어진다.
  *    글은 서버 표로 계산하고(AI 없음 · 누구나), 사진 읽기는 맥스.
  *  · 하루 네 끼가 한 목록이고 한 끼만 펼친다(12/27 대표가 고른 시안 B). 처음엔 지금 시각의 끼니가 펼쳐져 있다.
- *    적는 칸은 늘 펼친 끼니 안에 하나뿐이다. 전에는 끼니 고르는 버튼 · 적는 칸 · 끼니 카드 넷이 따로라 첫 화면에 같은 힘의 상자가 11개였다.
+ *    적는 칸은 늘 펼친 끼니 안에 하나뿐이고, 적은 것은 그 아래에 쌓인다(적을 때마다 칸이 밀려 내려가지 않는다). 전에는 끼니 고르는 버튼 · 적는 칸 · 끼니 카드 넷이 따로라 첫 화면에 같은 힘의 상자가 11개였다.
  *  · 닫힌 줄은 한 줄이다. 적었으면 음식과 열량, 안 적었으면 '기록 없음'(짜 둔 식단을 여기 보이면 이미 적은 것으로 읽힌다).
  *  · 날짜를 앞뒤로 넘겨 지난 날도 보고 채운다. 펼친 끼니의 기록 줄을 누르면 고치기 · 지우기.
  *  · '내 식단'에 그 끼니가 적혀 있고 아직 기록이 없으면, 흰 버튼 한 번으로 그대로 기록한다(오늘만).
@@ -260,17 +260,6 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse, onWrite }
               {planned ? <Text style={s.planK}>내 식단</Text> : null}
               {list.length > 1 ? <Text style={s.openKcal}>{kcalOf(list)}</Text> : null}
             </View>
-            {list.map((m) => (
-              <PressableScale key={m.createdAt} scaleTo={PRESS_SCALE.card} style={s.rec} onPress={() => openEdit(m)}
-                accessibilityRole="button" accessibilityHint={t('누르면 고치거나 지울 수 있어요')}>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={s.recItems} numberOfLines={2}>{m.items.map((i) => tr(i.n)).join(', ')}</Text>
-                  <Text style={s.recSub}>{mealClock(m)} · {t('단백질 {p}g', { p: m.p })}{m.src === 'photo' ? t(' · 사진') : ''}</Text>
-                </View>
-                <Text style={s.kcal}>{kcalOf([m])}</Text>
-                <Ionicons name="chevron-forward" size={14} color={colors.muted} />
-              </PressableScale>
-            ))}
             {planned ? (
               <View style={s.plan}>
                 <Text style={s.planM} numberOfLines={4}>{planned}</Text>
@@ -308,6 +297,18 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse, onWrite }
                 </PressableScale>
               )}
             </View>
+            {/* 적은 것 — 적는 칸 아래에 쌓인다. 위에 두면 밤에 간식을 두 번 적은 날 적는 칸이 첫 화면 밖으로 밀렸다(360×780) */}
+            {list.map((m) => (
+              <PressableScale key={m.createdAt} scaleTo={PRESS_SCALE.card} style={s.rec} onPress={() => openEdit(m)}
+                accessibilityRole="button" accessibilityHint={t('누르면 고치거나 지울 수 있어요')}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={s.recItems} numberOfLines={2}>{m.items.map((i) => tr(i.n)).join(', ')}</Text>
+                  <Text style={s.recSub}>{mealClock(m)} · {t('단백질 {p}g', { p: m.p })}{m.src === 'photo' ? t(' · 사진') : ''}</Text>
+                </View>
+                <Text style={s.kcal}>{kcalOf([m])}</Text>
+                <Ionicons name="chevron-forward" size={14} color={colors.muted} />
+              </PressableScale>
+            ))}
             {/* 적기 어려울 때 — 메뉴에서 골라 담기(식사 가이드, 12/21) · 지난 기록 다시 담기. 펼친 끼니 · 보고 있는 날에 담긴다 */}
             <View style={s.ways}>
               {way('search', '브랜드 · 음식 골라 담기', `/eat?${dest}`)}
@@ -346,7 +347,7 @@ const s = themed(() => StyleSheet.create({
   openHead: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginBottom: 8 },
   openName: { fontSize: 18, fontWeight: '800', color: colors.ink },
   openKcal: { marginLeft: 'auto', fontSize: 14, fontWeight: '700', color: colors.ink },
-  rec: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, marginBottom: 8 },
+  rec: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, marginTop: 8 },
   recItems: { fontSize: 14, color: colors.ink, lineHeight: 20 },
   recSub: { fontSize: 11, color: colors.muted, marginTop: 1 },
 

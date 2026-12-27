@@ -17,6 +17,8 @@ test('적는 칸은 펼친 끼니 안에 하나뿐이고, 끼니 고르는 버�
   assert.equal(log.match(/<TextInput\s/g)?.length, 1);
   assert.match(open, /<TextInput\s/);
   assert.doesNotMatch(log, /accessibilityRole="radio"/);
+  // 적은 것은 적는 칸 아래에 — 위에 쌓으면 많이 적은 끼니에서 적는 칸이 첫 화면 밖으로 밀린다
+  assert.ok(open.indexOf('<TextInput') < open.indexOf('{list.map('), '기록 줄이 적는 칸보다 위에 있다');
   // 골라 담기 · 최근 · 바코드도 펼친 끼니로 담긴다
   assert.equal(open.match(/\$\{dest\}/g)?.length, 4);
 });
