@@ -69,7 +69,7 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse, onWrite }
   const [editing, setEditing] = useState<MealRecord | null>(null);
   const [saving, setSaving] = useState(false);
   const input = useRef<TextInputInstance>(null);
-  /** 폭 320 폰에서는 카메라 옆 '맥스'를 뺀다 — 안내 글이 끝까지 안 들어갔다. 눌러 보면 구독 안내가 말해 준다 */
+  /** 폭 320 폰에서는 카메라 옆 '맥스'를 빼고 큰 글자도 조금만 키운다 — 안내 글이 끝까지 안 들어갔다. 카메라를 누르면 구독 안내가 말해 준다 */
   const narrow = useWindowDimensions().width < 350;
   /** 확인 시트를 연 날 — 자정 앞에 연 시트를 자정 뒤에 눌러도 그날 기록으로(12/25) */
   const day = useRef(date);
@@ -282,6 +282,7 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse, onWrite }
                 placeholder={list.length ? t('더 먹었다면 여기에') : planned ? t('다르게 먹었다면 여기에') : t('예: 김치찌개, 계란 2개')}
                 placeholderTextColor={colors.muted}
                 style={s.input}
+                maxFontSizeMultiplier={narrow ? 1.1 : undefined}
                 returnKeyType="done"
                 onSubmitEditing={() => void submitText()}
                 editable={!busy}
