@@ -32,6 +32,7 @@ import { barcodeCameraAvailable } from '../scan/BarcodeCamera';
 import { barcodeEnabled } from '../../services/barcode';
 import { matchMyFood } from '../../utils/myFoods';
 import { MEAL_ITEMS_MAX } from '../../utils/mealText';
+import { menuInTable } from '../../data/basicMenus';
 import { myFoodsNow, openMyFoods, setRecipeSeed, useMyFoods } from '../../services/myFoods';
 
 /** 며칠 전까지 넘겨 볼 수 있나 — 기기에 들고 있는 기록 범위 안에서 */
@@ -126,7 +127,8 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse, onWrite }
     try {
       // 만들어 둔 내 음식 이름이면 그 값으로(12/25), 나머지만 서버 음식표로 — 적은 순서를 지킨다
       const mine = names.map((n) => matchMyFood(n, myFoodsNow(uid)));
-      const rest = names.filter((_, i) => !mine[i]);
+      // 전에 권한 식단에는 음식표에 없는 이름이 남아 있다 — 표에 있는 이름으로 찾는다(12/27)
+      const rest = names.filter((_, i) => !mine[i]).map((n) => (src ? menuInTable(n) : n));
       const { items: looked, failed } = rest.length ? await lookupTextResult(rest) : { items: [], failed: false };
       // 서버가 한 줄을 두 음식으로 나누면 줄 수가 달라진다 — 그때는 내 음식을 앞에 모은다
       const items = looked.length === rest.length ? mine.map((x) => x ?? looked.shift()!) : [...mine.filter((x): x is MealEntryItem => !!x), ...looked];
