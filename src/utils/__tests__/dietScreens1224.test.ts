@@ -58,11 +58,12 @@ test('어림 안내는 줄마다 되풀이하지 않는다', () => {
 });
 
 test('식단 탭 입력: 예시는 그대로 쳐도 값이 나오는 것 · 끼니는 지금 시각으로 다시 맞춘다', () => {
-  assert.match(log, /placeholder=\{t\('예: 김치찌개, 계란 2개'\)\}/);
-  assert.doesNotMatch(log, /placeholder=\{t\('[^']*밥 1공기/);
+  assert.match(log, /: t\('예: 김치찌개, 계란 2개'\)\}/);
+  assert.doesNotMatch(log, /t\('예: [^']*밥 1공기/);
   assert.match(log, /if \(Date\.now\(\) - pickedAt\.current > 30 \* 60_000\) setSlot\(mealOfNow\(\)\);/);
   assert.match(log, /useFocusEffect\(syncSlot\);/);
-  assert.match(log, /onPress=\{\(\) => pickSlot\(m\)\}/);
+  assert.match(log, /function openSlot\(sl: string\) \{\s+pickSlot\(sl\);/);
+  assert.match(log, /onPress=\{\(\) => openSlot\(sl\)\}/);
 });
 
 test('골라 담기(12/25 개편): 검색 칸 하나가 늘 위에 있고, 담은 줄은 그 자리에서 양을 고친다', () => {
