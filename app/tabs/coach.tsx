@@ -23,6 +23,7 @@ import { colors, themed, useThemeMode } from '../../src/theme';
 import { Screen, TopBar } from '../../src/components/ui';
 import { ProLock } from '../../src/components/ProLock';
 import { MealCard, WarningCard } from '../../src/components/CoachCards';
+import { CoachMealLog } from '../../src/components/CoachMealLog';
 import { reportAiReply, REPORT_REASONS } from '../../src/services/aiReport';
 import { showAlert } from '../../src/utils/alert';
 import { CoachThinking } from '../../src/components/CoachThinking';
@@ -421,7 +422,7 @@ export default function CoachScreen() {
               ) : (
                 <View>
                   <View style={s.msgA}><Text style={s.msgATxt}>{item.content}</Text></View>
-                  {item.meal ? <MealCard meal={item.meal} /> : null}
+                  {item.meal ? <MealCard meal={item.meal}><CoachMealLog msg={item} /></MealCard> : null}
                   {item.warning ? <WarningCard text={item.warning} /> : null}
                   {item.next ? (
                     <View style={s.next} accessibilityLabel={t('다음 행동: {next}', { next: item.next })}>

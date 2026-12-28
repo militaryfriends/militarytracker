@@ -261,6 +261,8 @@ interface AppState {
   setDietLoading: (v: boolean) => void;
 
   addChat: (msg: CoachMessage) => void;
+  /** 코치 식단 카드를 식단에 담았다(12/28) — 그 말풍선에 기록의 createdAt 을 남긴다 */
+  markCoachMeal: (msg: CoachMessage, logged: string) => void;
   clearChat: () => void;
   setChatBusy: (v: boolean) => void;
   setCoachQuota: (v: { q: CoachQuota; day: string; plan?: string } | null) => void;
@@ -857,6 +859,7 @@ export const useAppStore = create<AppState>()(
       setDietLoading: (v) => set({ dietLoading: v }),
 
       addChat: (msg) => set((s) => ({ chat: [...s.chat, { at: Date.now(), ...msg }].slice(-CHAT_KEEP) })),
+      markCoachMeal: (msg, logged) => set((s) => ({ chat: s.chat.map((m) => (m === msg ? { ...m, logged } : m)) })),
       clearChat: () => set({ chat: [] }),
       setChatBusy: (v) => set({ chatBusy: v }),
       setCoachQuota: (coachQuota) => set({ coachQuota }),

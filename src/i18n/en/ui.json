@@ -3340,5 +3340,8 @@
  "프리미엄 월 {price}": "Premium {price}/month",
  "오늘은 0원이고 바로 취소하실 수 있어요.": "You pay nothing today and can cancel right away.",
  "프리미엄 시작하기": "Start Premium",
- "7일 동안 안 보기": "Don't show for 7 days"
+ "7일 동안 안 보기": "Don't show for 7 days",
+  "식단에 담기": "Add to diet",
+  "{sl}에 담았어요": "Added to {sl}",
+  "되돌리기": "Undo"
 }

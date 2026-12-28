@@ -342,6 +342,8 @@ export interface CoachMessage {
   reqId?: string;
   /** 앱이 붙인 안내(한도 소진 · 동의 거절, 12/21) — AI 답이 아니다: 신고 버튼 없음 · 서버로 보내지 않음 */
   notice?: boolean;
+  /** 이 식단을 [식단에 담기]로 기록했으면 그 기록의 createdAt(12/28) — 기기에만 둔다. 두 번 담기지 않게 */
+  logged?: string;
   /** 말한 시각(12/25) — 기기에만 둔다. 며칠 전에 한 "40분밖에 없어요"로 오늘 운동을 바꾸자고 하지 않게 */
   at?: number;
 }
