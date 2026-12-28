@@ -14,6 +14,7 @@ import { colors, themed, useThemeMode } from '../../theme';
 import { FONT, PressableScale } from '../../ui';
 import { useAppStore } from '../../stores/appStore';
 import { useEntitlement } from '../../hooks/useEntitlement';
+import { useToday } from '../../hooks/useToday';
 import { analyzeBody } from '../../utils/bodyAnalysis';
 import { checkinStatus, expectedPoint, progressPct } from '../../utils/projection';
 import { AvatarView } from './AvatarView';
@@ -56,6 +57,8 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
   const checkins = useAppStore((st) => st.checkins);
   const weights = useAppStore((st) => st.weights);
   const chosen = useAppStore((st) => st.profile?.strategy);
+  // 주차 · 예상 % · 체크인 D-n 은 날짜로 센다 — 켜 둔 채 자정이 지나면 다시 셈한다
+  const today = useToday();
   const { pro } = useEntitlement();
 
   const running = !!project && (project.status === 'active' || project.status === 'paused');
@@ -72,7 +75,7 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
       body, exp, week: Math.min(n.week, totalWeeks), totalWeeks, dueIn: n.dueIn, ended: n.ended,
       reached: n.reached, nextReady: n.nextReady,
     };
-  }, [running, project, checkins, weights]);
+  }, [running, project, checkins, weights, today]);
 
   const rec = useMemo(() => {
     if (!analysis || running) return null;

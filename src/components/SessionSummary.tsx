@@ -14,6 +14,9 @@ import { localDate } from '../services/workoutService';
 import { useScreenSize } from '../ui/screenSize';
 import { t as tx, fmtDate } from '../i18n';
 import { useAuthStore } from '../stores/authStore';
+import { calcBodyStats } from '../utils/body';
+import { proteinLeft } from '../utils/leftAsk';
+import { eatenOn } from '../utils/todayEaten';
 import { healthHeart, type HealthHeart } from '../services/health';
 import { askRating } from '../services/rating';
 import { signalNudge } from '../services/subNudge';
@@ -109,6 +112,22 @@ function UnsavedNote() {
   );
 }
 
+/**
+ * '운동 후 식단 보기' 아래 한 마디 — 오늘 남은 단백질(12/28). 오늘 · 식단 탭과 같은 목표 · 같은 기록에서 센다.
+ * 오늘 적은 끼니가 있을 때만: 안 적은 날의 '120g 남음'은 사실이 아닐 수 있다.
+ */
+function useProteinLeft(): number | null {
+  const uid = useAuthStore((st) => st.user?.uid);
+  const meals = useAppStore((st) => st.meals);
+  const profile = useAppStore((st) => st.profile);
+  const weights = useAppStore((st) => st.weights);
+  const project = useAppStore((st) => st.project);
+  const eaten = eatenOn(meals, uid, localDate());
+  const goal = eaten ? calcBodyStats(profile, weights, project) : null;
+  const left = eaten && goal ? proteinLeft(goal, eaten.p) : 0;
+  return left >= 5 ? left : null;
+}
+
 function SummaryBody() {
   useThemeMode();
   const insets = useSafeAreaInsets();
@@ -127,6 +146,7 @@ function SummaryBody() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const heart = useWorkoutHeart(summary?.endedAt, summary?.durationSec);
+  const protein = useProteinLeft();
   // 안드로이드 뒤로 버튼 = 확인. 듣는 곳이 없어 앱이 내려가거나 탭 아래 화면으로 넘어가고, 돌아오면 이 화면이 그대로 떠 있었다(12/25)
   // 알림으로 연 화면이 위에 떠 있으면 그 화면이 뒤로 가기를 받는다(운동 화면과 같은 규칙)
   const onTabs = usePathname().startsWith('/tabs');
@@ -206,9 +226,10 @@ function SummaryBody() {
 
       {/* 방금 끝낸 사람이 할 일은 확인하고 닫기 — 채운 버튼은 그것 하나(12/25). 개인 기록은 위 상자를 누르면, 지난 기록은 오늘 · 내 몸 탭에 있다 */}
       <View style={[s.foot, { paddingBottom: insets.bottom + 20 }]}>
-        <PressableScale style={s.ghost} accessibilityRole="button"
+        <PressableScale style={[s.ghost, protein !== null && s.ghostTwo]} accessibilityRole="button"
           onPress={() => { setSummary(null); router.push('/tabs/diet'); }}>
           <Text style={s.ghostTxt}>운동 후 식단 보기</Text>
+          {protein !== null ? <Text style={s.ghostSub}>{tx('단백질 {p}g 남음', { p: protein })}</Text> : null}
         </PressableScale>
         <PressableScale style={s.primary} accessibilityRole="button"
           onPress={() => setSummary(null)}>
@@ -314,6 +335,9 @@ const s = themed(() => StyleSheet.create({
     paddingVertical: 15, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center',
   },
   ghostTxt: { color: colors.mid, fontSize: 14, fontWeight: '600', textAlign: 'center' },
+  // 두 줄이어도 옆 '확인'과 같은 높이
+  ghostTwo: { paddingVertical: 8 },
+  ghostSub: { color: colors.muted, fontSize: 11, marginTop: 1, textAlign: 'center', fontVariant: ['tabular-nums'] },
   primary: {
     flex: 1, backgroundColor: colors.red, borderRadius: 26,
     paddingVertical: 15, alignItems: 'center', justifyContent: 'center',

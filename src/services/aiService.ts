@@ -16,7 +16,8 @@ import { MEAL_SPLIT } from '../data/basicMenus';
 import { calcBodyStats, FOOD_LABEL, goalLabel } from '../utils/body';
 import type { BodyStats } from '../types';
 import { exById, PART_LABEL } from '../data/exercises';
-import { allergyRegex, dropFromMenu } from '../utils/allergy';
+import { dropFromMenu } from '../utils/allergy';
+import { avoidOf } from '../utils/myPlan';
 import { localDate } from './workoutService';
 import { t as tx, getLang, isKoreaMarket } from '../i18n';
 import type { CoachToday } from '../utils/coachToday';
@@ -38,7 +39,7 @@ export function fallbackDiet(
   kcal?: number, protein?: number, why: 'offline' | 'noConsent' = 'offline',
   who?: { allergy?: string; food?: UserProfile['food'] },
 ): DietPlan {
-  const re = allergyRegex(who?.allergy);
+  const re = avoidOf(who?.allergy);
   // 왜 예시 메뉴인지 사실대로 — AI 동의를 안 한 사람에게도 '연결에 실패해'라고 나왔다(11/27 화면 점검)
   const lead = why === 'noConsent'
     ? 'AI 데이터 전송에 동의하지 않아 기본 예시 메뉴를 보여 드려요.'
@@ -253,6 +254,9 @@ export async function generateDiet(
   // 실패 때 보여 줄 예시도 같은 하루 목표로(프로젝트면 호출 측 stats 가 프로젝트 단계 값)
   const target = stats ?? st;
   const who = { allergy: p.allergy, food: p.food };
+  // 무엇을 기준으로 짠 식단인지 — 프로젝트 식단은 서버가 프로젝트를 시작할 때의 취향으로 짠다(functions projectDiet, 12/28)
+  const pj = useAppStore.getState().project;
+  const food = !projectId ? p.food : pj?.id === projectId ? pj.input.food : undefined;
   if (!projectId && !st) return fallbackDiet(undefined, undefined, 'offline', who);
   if (!(await askAiConsent())) return fallbackDiet(target?.kcal, target?.protein, 'noConsent', who);
   try {
@@ -273,7 +277,7 @@ export async function generateDiet(
         : { projectId, allergy: p.allergy || '없음', lang: getLang() },
     );
     const j = normalizeDiet(res.data);
-    if (j) return { ...j, src: 'AI', createdAt: new Date().toISOString() };
+    if (j) return { ...j, src: 'AI', food, createdAt: new Date().toISOString() };
   } catch (e) {
     const need = asSubRequired(e);
     if (need) throw need;

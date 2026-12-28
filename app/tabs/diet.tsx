@@ -13,9 +13,11 @@ import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { calcBodyStats, effectiveWeight, FOOD_LABEL, goalLabel } from '../../src/utils/body';
 import { leftAsk } from '../../src/utils/leftAsk';
+import { avoidOf, planToEat } from '../../src/utils/myPlan';
 import { generateDiet, SubscriptionRequired, QuotaExceeded } from '../../src/services/aiService';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { useKeyboardInset } from '../../src/hooks/useKeyboardInset';
+import { useToday } from '../../src/hooks/useToday';
 import { ProBadge } from '../../src/components/ProLock';
 import { localDate } from '../../src/services/workoutService';
 import { SourcesLink } from '../../src/components/SourcesLink';
@@ -71,6 +73,9 @@ export default function DietScreen() {
   // 진행 중인 내 변화 프로젝트가 있으면 칼로리 · 단백질은 지금 단계 값(엔진)
   const bodyProject = useAppStore((s) => s.project);
   const diet = useAppStore((s) => s.diet);
+  // 짜 둔 끼니도 지금의 못 먹는 음식에 맞춘다 — 적어 둔 글은 두고 권할 때만 뺀다(12/28)
+  const avoid = useMemo(() => avoidOf(profile?.allergy), [profile?.allergy]);
+  const planned = useMemo(() => planToEat(diet, avoid), [diet, avoid]);
   const dietLoading = useAppStore((s) => s.dietLoading);
   const setDiet = useAppStore((s) => s.setDiet);
   const setDietLoading = useAppStore((s) => s.setDietLoading);
@@ -81,22 +86,16 @@ export default function DietScreen() {
   const canPhoto = can('photo_meal');
   const meals = useAppStore((s) => s.meals);
   const setMeals = useAppStore((s) => s.setMeals);
-  const today = localDate();
+  // 앱을 켜 둔 채 자정을 넘기거나 다음 날 돌아와도 새 오늘(다른 탭과 같은 한 곳에서 본다)
+  const today = useToday();
   // 보고 있는 날 — 식단 기록의 날짜를 넘기면 위 하루 목표 카드도 그날 먹은 양으로 바뀐다(12/23).
   // 오늘을 보고 있으면 'null'로 둔다 — 자정을 넘겨 돌아오면 새 오늘이 보인다(전에는 어제에 머물러 아침이 어제 기록으로 들어갔다, 12/25)
   const [pickedDate, setPickedDate] = useState<string | null>(null);
   const date = pickedDate ?? today;
   const setDate = useCallback((d: string) => setPickedDate(d === localDate() ? null : d), []);
-  // 앱을 켜 둔 채 자정을 넘기면 화면이 저절로 다시 그려지지 않는다 — 탭에 돌아올 때 · 앱에 돌아올 때 · 자정에 한 번 그린다
-  const [, setDayTick] = useState(0);
-  useFocusEffect(useCallback(() => {
-    const seen = { day: localDate() };
-    const check = () => { const d = localDate(); if (d !== seen.day) { seen.day = d; setDayTick((n) => n + 1); } };
-    setDayTick((n) => n + 1);
-    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') check(); });
-    const every = setInterval(check, 60_000);
-    return () => { sub.remove(); clearInterval(every); };
-  }, []));
+  // 탭에 돌아올 때 한 번 다시 그린다 — 지금 시각으로 정하는 것(다음에 적을 끼니)이 옛 시각에 머물지 않게
+  const [, setFocusTick] = useState(0);
+  useFocusEffect(useCallback(() => { setFocusTick((n) => n + 1); }, []));
   const dayMeals = meals.filter((m) => m.date === date && m.userId === user?.uid);
   const eaten = dayMeals.reduce((a, m) => a + m.kcal, 0);
   const eatenP = dayMeals.reduce((a, m) => a + m.p, 0);
@@ -274,7 +273,7 @@ export default function DietScreen() {
         {/* 식단 기록 — 하루 네 끼가 한 목록, 고른 끼니만 펼쳐서 글 · 사진을 한 칸에서(12/23, 12/27). 글로 적기는 누구나, 사진 읽기는 맥스 */}
         {user ? (
           <View onLayout={(e) => { logY.current = e.nativeEvent.layout.y; }}>
-            <MealLog uid={user.uid} date={date} onDate={setDate} canPhoto={canPhoto} plan={diet} canReuse={canReuse} onWrite={liftLog} />
+            <MealLog uid={user.uid} date={date} onDate={setDate} canPhoto={canPhoto} plan={planned} canReuse={canReuse} onWrite={liftLog} />
           </View>
         ) : null}
 
@@ -293,8 +292,8 @@ export default function DietScreen() {
         )}
         {planOpen || !hasPlan ? (
           <View style={hasPlan ? s.planBody : null}>
-            {diet?.src === 'AI' ? <Text style={s.planSrc}>{t('{FOOD_LABEL} 기준 · AI가 채움 · 고칠 수 있어요', { FOOD_LABEL: FOOD_LABEL[profile.food] })}</Text> : null}
-            <MyPlan plan={diet} onChange={(p) => { setPlanOpen(true); setDiet(p); }} onAi={askAi} aiBusy={dietLoading} canAi={canDiet} />
+            {diet?.src === 'AI' ? <Text style={s.planSrc}>{diet.food ? t('{FOOD_LABEL} 기준 · AI가 채움 · 고칠 수 있어요', { FOOD_LABEL: FOOD_LABEL[diet.food] }) : t('AI가 채움 · 고칠 수 있어요')}</Text> : null}
+            <MyPlan plan={diet} avoid={avoid} onChange={(p) => { setPlanOpen(true); setDiet(p); }} onAi={askAi} aiBusy={dietLoading} canAi={canDiet} />
           </View>
         ) : null}
         {dietLoading ? <DietWaitNote hasDiet={!!diet} /> : null}

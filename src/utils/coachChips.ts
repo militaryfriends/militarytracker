@@ -48,7 +48,7 @@ export const CHECKIN_NEAR_DAYS = 3;
 export const DIET_DAYS = 3;
 
 export interface CoachChipState {
-  /** 오늘 날짜의 운동 기록이 있다 */
+  /** 오늘 운동을 끝냈다 — 유산소만 한 날은 아직(utils/stats.ts doneToday, 오늘 탭과 같다) */
   workoutDone: boolean;
   /** 오늘 식사 기록 수(이 기기가 아는 것) */
   mealCount: number;

@@ -4,6 +4,7 @@
  */
 import { useMemo } from 'react';
 import { useAppStore } from '../../stores/appStore';
+import { useToday } from '../../hooks/useToday';
 import { cellWithHysteresis, updateComp, type Accuracy, type Coord, type Sex } from '../../utils/bodyComp';
 import { lastKnownWeight } from '../../utils/body';
 import { coordOf } from './avatar3d/morph';
@@ -23,6 +24,7 @@ export function useNowBody(): NowBody | null {
   const project = useAppStore((st) => st.project);
   const checkins = useAppStore((st) => st.checkins);
   const weights = useAppStore((st) => st.weights);
+  const today = useToday();
   return useMemo(() => {
     if (project && (project.status === 'active' || project.status === 'paused')) {
       const sex = project.input.sex;
@@ -45,5 +47,5 @@ export function useNowBody(): NowBody | null {
       weightKg: tw ?? analysis.input.weightKg,
       accuracy: c.accuracy,
     };
-  }, [analysis, project, checkins, weights]);
+  }, [analysis, project, checkins, weights, today]);
 }
