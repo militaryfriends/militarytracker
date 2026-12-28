@@ -21,7 +21,7 @@ import { avoidOf } from '../utils/myPlan';
 import { localDate } from './workoutService';
 import { t as tx, getLang, isKoreaMarket } from '../i18n';
 import type { CoachToday } from '../utils/coachToday';
-import type { CoachMoved, CoachWant } from '../utils/coachEx';
+import type { CoachMoved, CoachChange, CoachWant } from '../utils/coachEx';
 
 /** 못 먹는 음식이 없는 첫 후보 — 다 걸리면 첫 후보에서 걸리는 항목만 뺀다 */
 function pickMenu(cands: string[], re: RegExp | null): string {
@@ -344,6 +344,8 @@ export interface CoachMessage {
   next?: string | null;
   /** 회원이 바란 것(새 서버 12/28~) — '다음 행동' 을 버튼으로 바꿀지 볼 때 쓴다(utils/coachEx.ts) */
   want?: CoachWant | null;
+  /** 그때 코치가 따로 적어 준 바꿀 종목(새 서버 12/28~) — 버튼은 글보다 이것을 먼저 본다 */
+  change?: CoachChange | null;
   /** 이번 답에서 코치가 새로 기억한 것(12/14 코치 메모) — 답 아래 작게 보인다 */
   remembered?: string[] | null;
   /** 내 질문의 요청 id(12/21) — 기기에만 둔다(서버로는 reqId 로 따로). 앱을 껐다 켠 뒤 '다시 보내기'도 같은 id */
@@ -375,6 +377,7 @@ export interface CoachReply {
   cheer?: string | null;
   next?: string | null;
   want?: CoachWant | null;
+  change?: CoachChange | null;
   quota?: CoachQuota;
   remembered?: string[] | null;
   /** 이 답 아래에서 '식단 기록도 볼까요?'를 물어볼 때다(12/25, services/coachDiet) */
@@ -382,6 +385,12 @@ export interface CoachReply {
 }
 
 const WANTS: readonly CoachWant[] = ['body', 'today', 'plan', 'none'];
+const changeIn = (x: unknown): CoachChange | null => {
+  const c = x as Partial<Record<'day' | 'out' | 'in', unknown>> | null | undefined;
+  const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
+  const into = s(c?.in);
+  return into ? { day: s(c!.day), out: s(c!.out), in: into } : null;
+};
 const fmtQ = (i: CoachMealItem) => `${i.n} ${i.q}${i.u}`;
 
 /** 서버로 보내는 대화 — 카드 내용은 글로 붙여 코치가 앞서 제안한 식단을 기억하게 한다 */
@@ -420,7 +429,7 @@ export async function askCoach(
     const res = await call({ messages: wire, clock, context, dayKcal, dayProtein, diet: pref === 'yes' ? true : pref === 'no' ? false : 'ask', exNames, lang: getLang(), tone: coachTone(), ...(reqId ? { reqId } : {}), ...(today ? { today } : {}) });
     const d = res.data as CoachReply;
     const remembered = Array.isArray(d?.remembered) ? d.remembered.filter((x): x is string => typeof x === 'string').slice(0, 3) : null;
-    if (d?.reply) return { reply: d.reply, meal: d.meal ?? null, warning: d.warning ?? null, cheer: d.cheer ?? null, next: d.next ?? null, want: WANTS.find((x) => x === d.want) ?? null, quota: d.quota, remembered, dietAsk: d.dietAsk === true && pref === null };
+    if (d?.reply) return { reply: d.reply, meal: d.meal ?? null, warning: d.warning ?? null, cheer: d.cheer ?? null, next: d.next ?? null, want: WANTS.find((x) => x === d.want) ?? null, change: changeIn(d.change), quota: d.quota, remembered, dietAsk: d.dietAsk === true && pref === null };
     throw new AIUnavailable(undefined, 'server');
   } catch (e) {
     if (e instanceof AIUnavailable) throw e;

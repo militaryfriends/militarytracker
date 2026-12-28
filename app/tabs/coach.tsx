@@ -307,12 +307,12 @@ export default function CoachScreen() {
         const n = exById(e.id)?.n ?? cardioById(e.id)?.name;
         if (n) exNames[coachKey(e.id)] = tr(n);
       }
-      const { reply, meal, warning, cheer, next, want, quota: q, remembered, dietAsk } = await askCoach(
+      const { reply, meal, warning, cheer, next, want, change, quota: q, remembered, dietAsk } = await askCoach(
         history, context(), st?.kcal, exNames, reqId, st?.protein, todayState(history),
       );
       if (!sameUser()) return;
       if (dietAsk) setAskDiet(true);
-      addChat({ role: 'assistant', content: reply, meal, warning, cheer, next, ...(want ? { want } : {}), ...(remembered?.length ? { remembered } : {}) });
+      addChat({ role: 'assistant', content: reply, meal, warning, cheer, next, ...(want ? { want } : {}), ...(change ? { change } : {}), ...(remembered?.length ? { remembered } : {}) });
       if (q) setQuota(q);
     } catch (e) {
       if (!sameUser()) return;

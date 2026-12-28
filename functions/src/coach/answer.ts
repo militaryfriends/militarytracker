@@ -8,7 +8,7 @@ import { normalizeCheer, normalizeMeal, normalizeWarning, type CoachMeal } from 
 import { allergyRegex, ALLERGY_FAMILY } from '../engine/allergy';
 import type { Intent } from './intent';
 import { takeMarks, withLine } from './line';
-import { COACH_WANTS, type CoachWant } from './model';
+import { COACH_WANTS, type CoachChange, type CoachWant } from './model';
 import { firstJson } from './parse';
 import { SAID_ALREADY, type Focus } from './signals';
 import { checkText, stripSentences } from './validate';
@@ -32,6 +32,8 @@ export interface CoachOut {
   next: string | null;
   /** 회원이 바라는 것 — 앱이 '다음 행동' 을 버튼으로 바꿀지 정할 때 본다(12/28). 모델이 안 썼으면 없다 */
   want?: CoachWant;
+  /** 그때 플랜에서 바꾸거나 넣을 종목(12/28) — 앱이 이것으로 버튼을 만든다. want 가 plan 일 때만 있다 */
+  change?: CoachChange;
   /** 코치 메모에 더할 것 · 지울 번호 — 회원에게는 보내지 않는다(서버가 저장 후 뗀다, coach/memory.ts) */
   remember?: string[];
   forget?: number[];
@@ -80,6 +82,15 @@ export function cleanNext(raw: unknown): string | null {
   return s.length >= 3 && !/^(null|없음|none)$/i.test(s) ? s : null;
 }
 
+/** 이름 한 칸 — 비었거나 너무 길면 이름이 아니다 */
+const nameIn = (x: unknown): string | null => { const s = typeof x === 'string' ? x.trim() : ''; return s && s !== 'null' && s.length <= 40 ? s : null; };
+function changeIn(x: unknown, want: CoachWant | undefined): CoachChange | null {
+  if (want !== 'plan' || !x || typeof x !== 'object') return null;
+  const c = x as Record<string, unknown>;
+  const into = nameIn(c.in);
+  return into ? { day: nameIn(c.day), out: nameIn(c.out), in: into } : null;
+}
+
 /** 모델 답(JSON) → 글 · 식단 카드 · 경고 · 응원 · 다음 행동. 깨진 JSON 을 회원에게 보여 주지 않는다(null → 실패 처리) */
 export function parseCoach(raw: string, dayKcal?: number, lang: Lang = 'ko'): CoachOut | null {
   // `{"next":"` 로 시작시켰는데 null 을 쓴 경우
@@ -90,9 +101,10 @@ export function parseCoach(raw: string, dayKcal?: number, lang: Lang = 'ko'): Co
     const bare = (x: unknown) => (typeof x === 'string' ? takeMarks(x).text : x);
     const meal = normalizeMeal(d.meal, dayKcal);
     const want = COACH_WANTS.find((x) => x === d.want);
+    const change = changeIn(d.change, want);
     if (reply || meal) {
       return {
-        reply: reply || mealOnly(lang), meal, warning: normalizeWarning(bare(d.warning)), cheer: normalizeCheer(bare(d.cheer)), next: cleanNext(bare(d.next)), ...(want ? { want } : {}),
+        reply: reply || mealOnly(lang), meal, warning: normalizeWarning(bare(d.warning)), cheer: normalizeCheer(bare(d.cheer)), next: cleanNext(bare(d.next)), ...(want ? { want } : {}), ...(change ? { change } : {}),
         remember: strList(d.remember), forget: intList(d.forget), ...(mark ? { mark } : {}), ...(off ? { lineOff: true } : {}),
       };
     }

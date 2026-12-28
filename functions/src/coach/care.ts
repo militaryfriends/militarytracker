@@ -32,7 +32,13 @@ export interface Care {
 
 const DOCTOR = /의사|병원|진료|주치의|약사|산부인과|영양사|전문의|doctor|physician|clinic|ob-?gyn|pharmacist|dietitian|医師|病院|受診|薬剤師|産婦人科|医生|医院|就医|药师|妇产科/i;
 
-const PREGNANT = /임신|임산부|임부|모유|수유|산후|출산\s?(후|한|하고)|\bpregnan|\bbreast-?feed|\bnursing (mom|mother)|\bpostpartum|妊娠|妊婦|授乳|産後|怀孕|孕期|孕妇|哺乳|产后/i;
+/** 돌려 말하는 것까지('안정기에 들어갔어요 · 막달 · 입덧', 12/28). '16주차예요' 는 운동 주차와, '아이 낳고' 는 오래전 일과 가를 수 없어 넣지 않는다 — 그 뜻은 모델이 읽는다(prompt.ts 의 want) */
+const PREGNANT = new RegExp([
+  '임신|임산부|임부|산모|만삭|막달|입덧|태동|산후|조리원|제왕\\s?절개|모유|수유|출산\\s?(후|한|하고|예정)|안정기(에\\s?(들어|접어)|예요|에요|이에요|입니다|라서|인데)|(둘째|셋째|아기|아이)(를|가)?\\s?(가졌|생겼)',
+  "\\bpregnan|\\btrimester|\\bbaby bump|\\bmorning sickness|\\bdue date\\b|\\bi'?m expecting\\b(?! (?:to|more|a|some|the|that|better|it)\\b)|\\bexpecting (?:a baby|our|my (?:first|second|third))|\\bbreast-?feed|\\bnursing (mom|mother|my)|\\bpost-?partum|\\bc-section",
+  '妊娠|妊婦|妊活|つわり|臨月|産休|安定期に(入|なり)|お腹の(子|赤ちゃん)|帝王切開|出産(後|予定)|授乳|産後',
+  '怀孕|怀上|孕[期妇吐早中晚]|有喜了|预产期|产[检后]|剖[腹宫]产?|显怀|哺乳|喂奶',
+].join('|'), 'i');
 const LOW_SUGAR = /저혈당|(당뇨|인슐린)[^.?!]{0,40}(식은땀|손이?\s?떨|떨려|어지|멍)|\blow blood sugar|\bhypoglyc|(insulin|diabet)\w*.{0,40}(shak|sweat|dizz)|低血糖/i;
 /** '신장 175' 는 키다 — 병을 뜻하는 말이 붙은 것만 */
 const DISEASE = new RegExp([

@@ -19,13 +19,15 @@ import { isAck, isFood, strangeWords } from './coachLead';
 export interface AskTopic {
   /** 오늘 · 지금 이야기. 오늘 운동을 끝낸 뒤에 돌아보는 말이 아니면 루틴을 바꾸지 않는다 */
   once: boolean;
-  /** 다른 하루 · 잠깐의 사정 · 남의 이야기 · 그대로 두겠다는 말. 루틴을 바꾸지 않는다 */
+  /** 다른 하루 · 잠깐의 사정 · 그대로 두겠다는 말. 루틴을 바꾸지 않는다 */
   away: boolean;
+  /** 남이 나온다("친구가 하래요"). 남의 이야기인지 그냥 사정("여친이랑 번갈아 하고 싶어요")인지 앱은 모른다 — AI 가 뜻을 알려 줬으면(want) 그것을 믿는다 */
+  someone: boolean;
   /** 못 알아들은 말이 섞였다(바로 앞 두 마디까지). 루틴을 바꾸지 않는다 */
   strange: boolean;
   /** "스쿼트하면 눈앞이 노래져요" — 그걸 하면 어떻다는 말인데 모르는 말이 섞였다. 몸 이야기일 수 있어 어떤 버튼도 띄우지 않는다 */
   odd: boolean;
-  /** 그대로 두겠다는 말 · 이미 바꾼 것이 좋다는 말 · 둘을 견주는 물음 · 남의 이야기. 하는 중인 운동도 바꾸지 않는다 */
+  /** 그대로 두겠다는 말 · 이미 바꾼 것이 좋다는 말 · 둘을 견주는 물음. 하는 중인 운동도 바꾸지 않는다 */
   keep: boolean;
   /** 다음부터 하겠다는 말 · 다른 날 이야기. 하는 중인 운동을 바꾸지 않는다 */
   later: boolean;
@@ -99,7 +101,7 @@ const SWITCH = /지겨|지겹|질[려렸리림린]|재미\s?없|바꾸|바꿔|�
 /** 그 종목을 두고 바꾸고 싶다 · 잘 안 된다 · 넣고 싶다는 뜻 */
 const TROUBLE = /말고|대신|바꾸|바꿔|바꿀|바뀌|교체|대체|다른|딴\s|비슷한|추천|뭐로|뭘로|빼(?=고|면|도|려|줘|주|야|는|자|기|요|\s)|뺄|뺐|그만|(?:^|[^가-힣])안\s?(?:하|할|해|했|맞|돼|되|됐|된|될|올|늘|커|크|먹|와|왔|오|느)|잘\s?안|못\s?(?:하|해|할|함|올|들|버)|싫|질[려렸리림린]|지겹|지겨|재미\s?없|지루|별로|어려|어렵|힘들|힘겨|무서|무섭|두려|겁|불안|부담|귀찮|버거|버겁|자신\s?없|자극|느낌이?\s?(?:안|없)|없(?:어|는|대|네|으|을|다|습|나|고)|차\s?있|사람이?\s?(?:너무|늘|항상|맨날)?\s?(?:많|있)|기다|줄이?\s?(?:길|서)|정체|제자리|멈[췄춰]|넣|추가|고\s?싶|언제|어때|어떨까|해도\s?(?:돼|될)|\b(?:instead|swap\w*|switch\w*|replac\w*|alternative\w*|substitut\w*|other|another|else|different|change|drop\w*|skip\w*|remove|cut out|stop|quit|hate|bor(?:e|es|ed|ing)|tired of|sick of|sucks?|worst|can'?t|cannot|couldn'?t|hard(?:er)?|difficult|tough|struggl\w*|scared|afraid|awkward|weird|don'?t (?:like|enjoy|feel|want)|dislike|(?:doesn|don)'?t have|not (?:working|a fan|feeling)|stuck|stall\w*|plateau\w*|won'?t (?:go|move|budge)|taken|busy|full|crowded|no (?:\w+ )?(?:bench|rack|bar|barbell|machine|cable|dumbbells?|space|room)|without|add|include|throw in|fit in|more)\b|代わ|かわり|変え|替え|以外|他の|他に|ほか|別の|やめ|外し|飽き|つまら|嫌|苦手|難し|きつ|怖|でき(?:ま|な|ず)|合[いわ]|効か|効き|埋ま|空い|空か|空き|ない|ありません|なく|伸び|上がら|入れ|追加|足し|たい|换|代替|替代|别的|其他|除了|不想|不做|不喜欢|讨厌|腻|无聊|没意思|难|怕|不敢|做不|拉不|不会|没感觉|不适合|没有|有人|占|排队|加|去掉|删|上不去|卡住/i;
 /** 그대로 두겠다는 말 · 마음에 든다는 말 */
-const KEEP = /(?:제일|가장|너무|진짜|정말|완전)\s?(?:좋아요|좋습니다|좋네요|좋더라|재[미밌]|잘\s?맞|마음에)|좋아졌|재밌어[졌요]|\b(?:i|now i|really) (?:love|enjoy|like)(?:d|s)? (?:them|it|this|that|the)\b|(?:大好き|好きに|気に入)|(?:很|挺|越来越)喜欢|안\s?바[꾸꿀꿔]|바꿀\s?(?:필요|생각)|알아서\s?(?:할|하)|(?:바꾸|빼|없애|넣|추가하)지\s?(?:는\s?)?(?:말|마|않)|그대로\s?(?:둘|두|할|갈|하|유지)|계속\s?(?:할|하고|하려|갈)|유지(?:할|하고\s?싶|하려)|\bkeep\w*\b[^.!?]{0,24}\b(?:as (?:is|they are|it is)|the same|going)\b|(?:don'?t|not|won'?t|rather not|no need to) (?:want to |need to )?(?:change|swap|drop|replace|remove|cut|take out)|自分で(?:でき|やれ|やり)|は大丈夫|このまま|そのまま|変えたくな|変えずに|(?:変え|替え|代え)なくて|(?:変え|替え|外さ|抜か|減らさ|入れ)ないで|保持|不变|不(?:用|需要|想|必|要)?换|(?:别|不要)(?:换|删|去掉|减|加)|不想换|继续(?:做|练)/i;
+const KEEP = /(?:제일|가장|너무|진짜|정말|완전)\s?(?:좋아요|좋습니다|좋네요|좋더라|재[미밌]|잘\s?맞|마음에)|좋아졌|재밌어[졌요]|\b(?:i|now i|really) (?:love|enjoy|like)(?:d|s)? (?:them|it|this|that|the)\b|(?:大好き|好きに|気に入)|(?:很|挺|越来越)喜欢|안\s?바[꾸꿀꿔]|바꿀\s?(?:필요|생각)|알아서\s?(?:할|하)|(?:바꾸|빼|없애|넣|추가하)지\s?(?:는\s?)?(?:말|마|않)|그대로\s?(?:둘|두|할|갈|하|유지)|계속\s?(?:할(?!\s?만한)|하고|하려|갈)|유지(?:할|하고\s?싶|하려)|\bkeep\w*\b[^.!?]{0,24}\b(?:as (?:is|they are|it is)|the same|going)\b|(?:don'?t|not|won'?t|rather not|no need to) (?:want to |need to )?(?:change|swap|drop|replace|remove|cut|take out)|自分で(?:でき|やれ|やり)|は大丈夫|このまま|そのまま|変えたくな|変えずに|(?:変え|替え|代え)なくて|(?:変え|替え|外さ|抜か|減らさ|入れ)ないで|保持|不变|不(?:用|需要|想|必|要)?换|(?:别|不要)(?:换|删|去掉|减|加)|不想换|继续(?:做|练)/i;
 /** 바꿔 준 것 · 바꾼 뒤가 좋다는 말("지난번에 바꿔 주신 거 좋아요") — '별로 · 안 좋아요' 는 아니다 */
 const LIKED = /(?:(?:바꿔|넣어|추가해|빼)\s?(?:주신|준|주셔서|줘서)|바꾼\s?(?:뒤|후|다음|거|게|덕)|바꿨더니|바꾸고\s?나(?:서|니))(?:(?!별로|안\s?좋|불편|재미\s?없)[^.!?]){0,20}(?:좋|재미\s?[있붙]|재밌|잘\s?(?:맞|되|돼)|편[하해한]|훨씬|감사|고마)|\b(?:swapp?(?:ed|ing)|chang(?:ed|ing)|switch(?:ed|ing)|replac(?:ed|ing)|add(?:ed|ing))\b[^.!?]{0,40}\b(?:work(?:ed|s) (?:great|well|better)|help(?:ed|s)|(?:feels?|felt|was|is) (?:so |much |way )?(?:great|good|better|amazing|perfect)|love|thanks?)\b|(?:変え|替え|入れ|追加し)て(?:もらって|いただいて|くれて)?(?:から|以来|よかった|ありがと)|(?:换|改|加)的[^。！？]{0,12}(?:好用|不错|喜欢|舒服|很好)|(?:换|改)(?:了|完|成)?[^。！？]{0,8}(?:以后|之后)[^。！？]{0,10}(?:好|喜欢|不错|舒服|轻松)|[很挺真]好用/i;
 /** 둘을 견주는 물음("풀업이랑 랫풀다운 중에 뭐가 더 어려워요?") · 힘들지만 좋다는 말 — 바꾸고 싶다는 말이 같이 있으면 아니다 */
@@ -116,13 +118,17 @@ const PLAN = /루틴|플랜|프로그램|분할|운동표|운동\s?(?:계획|구
 const DO_IT = /(?:바꿔|바꾸어|교체해|넣어|추가해|빼)\s?(?:줘|주세요|주라|주실|주시|줄래|주면|달라)|\b(?:swap|switch|change|replace|add|put) (?:it|that|them|this|those)\b|(?:変えて|替えて|入れて|追加して|外して)(?:ください|下さい|ほしい|欲しい|もらえ|くれ|$|[。！!])|(?:换|加|改)(?:一下|掉|上|进去)?吧|帮我(?:换|加|改)/i;
 
 /** 오늘 · 지금. '지금 제 루틴 · 지금까지' · '오늘부터 · 이번 주부터' 는 하루 이야기가 아니다. '힘이 남아요 · 다 끝냈어요' 는 오늘 조금 더 하겠다는 말이다 */
-const ONCE = /오늘(?!\s?부터)|지금(?!\s?(?:까지|껏)|[^.!?]{0,8}(?:루틴|플랜|프로그램|분할|짠|주\s?\d))|방금|아까|이번(?!\s?(?:(?:주|달)\s?부터|루틴|플랜|프로그램|분할))|(?:힘|체력|기운)이?\s?남|끝났|끝냈|끝내고|다\s?했는데|\b(?:today|tonight|right now|just now|at the moment)\b|\bthis (?:time|morning|afternoon|evening|session|workout)\b|(?:energy|gas|strength) (?:left|in the tank)|(?:just finished|done with|finished) (?:my|the|today)|今日(?!から)|今(?!日|天|の?(?:ルーティン|ルーチン|メニュー|プラン)|の?ところ|週?から|[年後后]|まで)|さっき|今夜|今晩|余力|まだ(?:動け|でき|いけ|やれ|元気)|終わ(?:った|りました)(?:けど|んですが|のですが|ので|が|、)|今天(?!开始|起)|现在(?!的?(?:计划|训练|课表)|开始)|刚才|刚刚|今晚|这次|没练够|练完|还有(?:力气|劲|体力)/i;
+const ONCE = /오늘(?!\s?부터)|지금(?!\s?(?:까지|껏)|[^.!?]{0,8}(?:루틴|플랜|프로그램|분할|짠|주\s?\d))|방금|아까|이번(?!\s?(?:(?:주|달)\s?부터|루틴|플랜|프로그램|분할))|(?:힘|체력|기운)이?\s?남|끝났|끝냈|끝내고|다\s?했는데|\b(?:today|tonight|right now|just now|at the moment)\b|\bthis (?:time|morning|afternoon|evening|session|workout)\b|(?:energy|gas|strength) (?:left|in the tank)|(?:just finished|done with|finished) (?:my|the|today)|今日(?!から)|今(?!日|天|でも|だに|の?(?:ルーティン|ルーチン|メニュー|プラン)|の?ところ|週?から|[年後后]|まで)|さっき|今夜|今晩|余力|まだ(?:動け|でき|いけ|やれ|元気)|終わ(?:った|りました)(?:けど|んですが|のですが|ので|が|、)|今天(?!开始|起)|现在(?!的?(?:计划|训练|课表)|开始)|刚才|刚刚|今晚|这次|没练够|练完|还有(?:力气|劲|体力)/i;
 /** 다른 하루 */
 const OTHER = /내일(?!\s?부터)|모레|글피|주말(?!\s?마다)|[월화수목금토일]요일(?!\s?마다)|\btomorrow\b|weekend|\b(?:mon|tues|wednes|thurs|fri|satur|sun)days?\b|明日|あした|明後日|あさって|週末|[月火水木金土日]曜|明天|后天|周末|(?:周|星期|礼拜)[一二三四五六日天](?![次回个天])/i;
 /** 며칠의 사정 · 잠깐 못 쓰는 기구 · 이번 한 번만 */
-const SPELL = /(?:오늘|지금|이번)(?:에)?\s?만(?!큼)|이번\s?주(?!\s?부터)|이번\s?한\s?번|하루만|한\s?번만|당분간|잠시|잠깐|임시|이따|여행|출장|호텔|숙소|휴가|명절|연휴|처가|시댁|본가|친정|고향|친구네|일일권|회식|이사(?=\s|하|를|가|때)|시험\s?(?:기간|공부|때)|공휴일|생일|결혼식|약속|모임|장례|제사|김장|야유회|워크숍|예비군|파견|입원|면접|마감|방학|휴무|쉬는\s?날|문\s?(?:을\s?)?닫|단축|비가?\s?(?:와|오|많)|눈이?\s?(?:와|오|많)|못\s?(?:가|갈|갔|나가)(?![다르])|못\s?(?:할|갈|올)\s?(?:것|거|듯)|(?:다른|딴)\s?(?:헬스장|체육관|짐|데서|곳)|고장|공사|수리\s?중|점검\s?(?:중|한다|이래|이라|하느라)|휴관|망가졌|망가져\s?있|망가진|부서졌|부서져\s?있|부서진|this week(?! on)|(?:this|just) once|for now|just (?:for )?(?:today|tonight)|\b(?:only|just)\b[^.!?]{0,30}\b(?:this (?:session|workout|time)|today|tonight)\b|later (?:today|tonight)|\btravel\w*|\btrip\b|\bhotel\b|vacation|holidays?|out of town|day pass|(?:another|different) gym|my (?:parents|folks|in-?laws)|\bbroken\b|out of order|under (?:repair|construction|maintenance)|今週(?!から)|(?:今日|今回|一回|一度)だけ|(?:^|[^の])あとで|このあと|でかけ|こども|いそが|ようじ|よてい|しごと|がっこう|しばらく|当分|とりあえず|旅行|出張|ホテル|実家|帰省|(?:別|違う|他)の?ジム|故障|壊れ|工事|修理|点検|休館|这周(?!开始)|这星期|就(?:今天|这次|这一次)|暂时|待会|等下|旅行|旅游|出差|酒店|老家|回家|度假|(?:别的|其他|另一家)健身房|坏了|维修|施工|检修|停业/i;
+const SPELL = /(?:오늘|지금|이번)(?:에)?\s?만(?!큼)|이번\s?주(?!\s?부터)|이번\s?한\s?번|하루만|한\s?번만|당분간|(?:잠시|잠깐|임시)(?!\s?(?:만\s?)?말고)|이따|여행|출장|호텔|숙소|휴가|명절|연휴|처가|시댁|본가|친정|고향|친구네|일일권|회식|이사(?=\s|하|를|가|때)|시험\s?(?:기간|공부|때)|공휴일|생일|결혼식|약속|모임|장례|제사|김장|야유회|워크숍|예비군|파견|입원|면접|마감|방학|휴무|쉬는\s?날|문\s?(?:을\s?)?닫|단축|비가?\s?(?:와|오|많)|눈이?\s?(?:와|오|많)|못\s?(?:가|갈|갔|나가)(?![다르])|못\s?(?:할|갈|올)\s?(?:것|거|듯)|(?:다른|딴)\s?(?:헬스장|체육관|짐|데서|곳)|고장|공사|수리\s?중|점검\s?(?:중|한다|이래|이라|하느라)|휴관|망가졌|망가져\s?있|망가진|부서졌|부서져\s?있|부서진|this week(?! on)|(?:this|just) once|for now|just (?:for )?(?:today|tonight)|\b(?:only|just)\b[^.!?]{0,30}\b(?:this (?:session|workout|time)|today|tonight)\b|later (?:today|tonight)|\btravel\w*|\btrip\b|\bhotel\b|vacation|holidays?|out of town|day pass|(?:another|different) gym|my (?:parents|folks|in-?laws)|\bbroken\b|out of order|under (?:repair|construction|maintenance)|今週(?!から)|(?:今日|今回|一回|一度)だけ|(?:^|[^の])あとで|このあと|でかけ|こども|いそが|ようじ|よてい|しごと|がっこう|しばらく|当分|とりあえず|旅行|出張|ホテル|実家|帰省|(?:別|違う|他)の?ジム|故障|壊れ|工事|修理|点検|休館|这周(?!开始)|这星期|就(?:今天|这次|这一次)|暂时|待会|等下|旅行|旅游|出差|酒店|老家|回家|度假|(?:别的|其他|另一家)健身房|坏了|维修|施工|检修|停业/i;
 /** 늘 그런 요일("월요일마다 · every Monday · 毎週月曜 · 每周一")은 하루 사정이 아니다 */
 const WEEKLY = /\bevery \w+day\b|\bon (?:mon|tues|wednes|thurs|fri|satur|sun)days\b|毎週[月火水木金土日]曜日?|每(?:个)?(?:周|星期|礼拜)[一二三四五六日天]/gi;
+
+/** '오늘도 자리가 없네요, 한 달 내내 이래요' — 오늘 하루가 아니라 늘 그렇다는 말이다. 둘이 같이 있을 때만 '오늘도' 를 지운다 */
+const AGAIN = /오늘도|\b(?:again today|today (?:again|too))\b|今日(?:も|もまた)|今天(?:又|也|还是)/gi;
+const ALWAYS = /매번|맨날|만날|(?:^|[^오])늘\s|항상|언제나|내내|(?:하는|할|올|갈)\s?때마다|몇\s?(?:주|달|번)째|\d+\s?(?:주|달|번)째|\b(?:every (?:time|week|single|day)|always|all (?:month|week)|for (?:weeks|months))\b|いつも|毎回|毎週|毎日|ずっと|何週|每次|每天|天天|总是|老是|一直|整个月/i;
 
 /** 다음부터. '무릎이 앞으로 나가요' 는 방향이고, '벤치 다음에 풀업인데' 는 순서다 */
 const LATER = /다음\s?(?:부터|번|주|달|날)|(?:^|[은는을를도,.!?]\s?)다음에(?!\s?(?:뭐|뭘|무엇|할|하|어떤|[가-힣]+인데))|앞으로(?!\s?(?:(?:너무|자꾸|계속|좀|많이)\s?)?(?:나[가오와]|쏠|쏟|말[려리]|굽|숙|기[울우]|밀|넘어|빠))|이제부터|\b(?:next (?:time|week|workout|session)|from now on|going forward)\b|次(?:から|回)|今後|これから(?:は|も|ずっと)|来週|下次|(?:^|[，。,!？?\s]|我|想|打算)以后|今后|下周/i;
@@ -147,7 +153,7 @@ const MUSCLE = '(?:어깨|등|가슴|팔|이두|삼두|엉덩이|둔근|종아�
 /** 키우는 근육이 '~가 · ~은' 으로 나오면 상태 이야기다("어깨가 영 시원찮아요"). 약하다 · 작다 · 자극이 없다는 말만 괜찮다 */
 const STATE: readonly (readonly [RegExp, RegExp])[] = [
   [new RegExp(`${MUSCLE}(?:이(?!나|랑|라|면|든)|가|은|는|쪽이|쪽은)\\s?`, 'g'),
-    /^(?:아예\s?|하나도\s?|전혀\s?)?없(?:네|는데|어요|더라|습니)|^[^.!?]{0,14}?(?:비어\s?보|이쑤시개|젓가락|약|작[아은]|좁|부족|빈약|모자|안\s?(?:커|크|자라|늘|붙)|안\s?나[와오]|안\s?생|덜\s?(?:자|크|커|발달|먹|나)|얇|가늘|짧|길어|처[져진졌]|납작|밋밋|뒤처|뒤떨|부실|커지|커졌|넓|두꺼|두껍|자극|안\s?먹|잘\s?먹|고민|콤플렉스|욕심|목표|싶|언제|뭐(?!랄)|몇\s?(?:종목|번|세트|개|일)|없는\s?날|따로|안\s?하|해야|넣|추가|빼|빠져|빠졌|운동|키우|키워)/],
+    /^(?:아예\s?|하나도\s?|전혀\s?)?없(?:네|는데|어요|더라|습니)|^(?![^.!?]{0,14}?(?:이상(?!하게\s?안|향)|시원찮|말썽|삐걱|묘하|불편|뻐근))[^.!?]{0,14}?(?:비어\s?보|이쑤시개|젓가락|약|작[아은]|좁|부족|빈약|모자|안\s?(?:커|크|자라|늘|붙)|안\s?나[와오]|안\s?생|덜\s?(?:자|크|커|발달|먹|나)|얇|가늘|짧|길어|처[져진졌]|납작|밋밋|뒤처|뒤떨|부실|커지|커졌|넓|두꺼|두껍|자극|안\s?먹|잘\s?먹|고민|콤플렉스|욕심|목표|싶|언제|뭐(?!랄)|몇\s?(?:종목|번|세트|개|일)|없는\s?날|따로|안\s?하|해야|넣|추가|빼|빠져|빠졌|운동|키우|키워)/],
   [/\b(?:my|the) (?:(?:upper|mid|front|rear) )?(?:back|shoulders|chest|pecs|lats|traps|arms|biceps|triceps|legs|quads|hamstrings|glutes|calves|abs)\b(?:'(?:s|re))?\s?/gi,
     /^(?!(?:is|are|was|were|has|have|had|feels?|felt|gets?|got|keeps?|kept|still|not|been|acting|seems?|kinda|kind of|a bit|a little|hates?|won'?t|can'?t|starts?|started|(?:is|are)n'?t)\b)|^[^.!?]{0,36}?\b(?:small\w*|weak\w*|narrow\w*|lag\w*|behind|flat|skinny|thin|tiny|puny|stubborn|undertrained|not growing|never grow\w*|(?:isn'?t|aren'?t|won'?t) grow\w*|bigger|wider|stronger|growing|feel (?:it|anything|nothing))\b/i],
   // 한쪽만 말하면("my shoulder · my left arm") 거의 언제나 그 몸이 이상하다는 말이다
@@ -159,6 +165,21 @@ const STATE: readonly (readonly [RegExp, RegExp])[] = [
   [/(?:肩膀?|后背|背部?|胸部?|大腿|小腿|腿部?|手臂|胳膊|臀部?)(?=有点|有些|怪|卡|不|好像|一直|老是|总是|感觉|发|很|太|也)/g,
     /^[^。！？，]{0,8}?(?:窄|小|弱|薄|细|瘦|厚|不够|不明显|练不|想练|要练|没感觉|不发达|落后|大一?点|宽)/],
 ];
+/**
+ * '등은 걍 기구로 · 삼두는 로프 없이 · 三頭はディップス派' — 부위를 앞세우고(은 · 는 · は) **바로 뒤에** 무엇으로 할지 말하는 것은 상태가 아니라 부탁이다.
+ * 사이에 다른 말이 끼면('어깨는 후들거려서 다른 걸로') 까닭이 몸일 수 있으니 풀어 주지 않는다. 그 부탁 뒤에 이상하다는 말 · 어떻게 하면 그렇다는 말이 와도 마찬가지다.
+ * 넓게 풀었더니 증상을 넣은 2,256줄 가운데 1,441줄이 새어 나갔다(12/28)
+ */
+const LEAD = /(?:은|는|は)\s*$/;
+const ABOUT = new RegExp([
+  '^(?![^.!?]{0,40}(?:이상|시원찮|말썽|삐걱|묘하|소리|느낌|(?:들|잡|밀|기|하|쓰|앉|리|펴)면|때마다|(?:할|들|밀|쓸|릴)\\s?때|나면|해도|바꿔도))'
+    + '(?:(?:이제|걍|그냥|차라리|좀|앞으로는?|다음부턴?|다음부터는?|그럼|일단|아예|혹시|보통|주로|계속|따로)\\s?){0,4}'
+    + '(?:(?:다른|딴)\\s?(?:거|걸|것|운동|종목)|[뭘뭐]로|뭘\\s?[하해]|(?:무슨|어떤)\\s?(?:운동|종목|거|걸|것)'
+    + '|(?:기구|머신|맨몸|케이블|덤벨|바벨|로프|밴드|프리웨이트|스미스)\\s?(?:으로|로|만|위주|말고|대신|없이|쪽|운동|종목|[이가]\\s?(?:(?:더|제일|훨씬)\\s?)?(?:좋|낫|나을|편|속편|맞|재밌|재미|쉬))|(?:앉아|서|누워|엎드려|매달려)서\\s?(?:하는|미는|당기는))',
+  '^(?![^。！？]{0,24}(?:おかし|変な|違和|時|とき|たび|すると|やると|ても(?![らい])))(?:もう|これからは|今後は|次から|やっぱり|普通に|とりあえず)?'
+    + '(?:(?:別|他|ほか|違う)の?(?:種目|やつ|メニュー|もの|ので|のに|のが|のを)|何(?:に|が|を)(?:し|いい|やれ|すれ|やる)'
+    + '|[ァ-ヴー]{3,16}(?:派|で(?:固定|いい|お願い|いき|行)|に(?:変|替|した|して|統一)|が(?:いい|好き|楽)))',
+].join('|'));
 /** 몸 · 컨디션이 이상하다는 말, 그 근육 때문에 · 그 근육에 부담이 간다는 말 */
 const BODY = new RegExp([
   '(?:몸|컨디션)(?:이|은|도|가)?\\s?(?:(?:좀|영|너무|많이|계속|요즘)\\s?){0,2}(?:이상|별로|무거|처[져지]|꽝|최악|그[래렇]|나쁘|나빠)',
@@ -179,10 +200,23 @@ const BODY = new RegExp([
 /** 몸 이야기가 아닌 말 — 보기 전에 지운다 */
 const NOT_BODY = /\b(?:back|legs?|chest|arms?|shoulders?|push|pull|upper|lower) (?:days?|workouts?|routine|exercises?|session)\b|\b(?:wider|bigger|rounder|fuller) hips?\b|\b(?:multi|single|compound)-?\s?joint\b|\bhigh knees\b|\bshoulder taps?\b|膝つき|提膝|屈膝礼|(?:어깨|등|가슴|팔|하체|상체)\s?(?:운동|날|데이|종목)|(?:다|단|단일|복합)\s?관절|[多単单](?:関節|关节)/gi;
 
+/**
+ * 관절 이름으로 근육이 붙는 자리나 굵기를 말할 때("무릎 위에 물방울 같은 근육" · "목이라도 굵어야" · "elbow room"). 보기 전에 지운다.
+ * 여기에는 아픈 뜻이 될 수 없는 꼴만 넣는다. 'AI 가 바꾸고 싶다고 읽었으면 관절 이름은 봐주자' 는 해 봤더니
+ * 증상 문장 4,024개 중 1,691개가 샜다(12-28). 막을 말을 모으는 것으로는 못 막는다
+ */
+const LOOKS = new RegExp([
+  '무릎\\s?(?:바로\\s?)?위(?:에|의|쪽에?)?\\s?(?:있는\\s?|붙은\\s?)?(?:물방울|눈물|티어드롭|근육|볼록)',
+  '허리\\s?(?:양\\s?옆|양쪽|옆|뒤)(?:에|의|으로)?\\s?(?:서는\\s?|있는\\s?)?(?:두\\s?줄|기둥|근육|기립근)',
+  '목(?:을|이|도|만|이라도)?\\s?(?:좀\\s?|더\\s?)?(?:굵|두껍|두꺼|키우|키워)|목(?:이랑|하고)\\s?(?:승모|어깨|등)\\s?(?:쪽|운동)?도?\\s?(?:넣|키우|추가|운동)',
+  '\\belbow room\\b|\\b(?:thick(?:er)?|big(?:ger)?|wide(?:r)?) neck\\b|\\bneck (?:size|day|training|work)\\b|\\b(?:muscles?|teardrops?) (?:just )?above (?:the|my) knees?\\b',
+  '膝の?上の(?:筋肉|ティアドロップ)|首(?:を|も)(?:太く|鍛え)|膝盖上(?:面|方|边)的?(?:肌肉|水滴)|(?:练|把)?脖子(?:练粗|变粗)',
+].join('|'), 'gi');
+
 /** 관절이나 몸 상태 이야기인가. 이런 말에 준 답에는 버튼을 띄우지 않는다(하루 아픈 것은 '운동 조절' 이 오늘만 바꾼다) */
 export function jointTalk(text: string): boolean {
-  const s = text.replace(NOT_BODY, ' ');
-  return JOINT.test(s) || BODY.test(s) || STATE.some(([who, fine]) => [...s.matchAll(who)].some((m) => !fine.test(s.slice(m.index! + m[0].length))));
+  const s = text.replace(LOOKS, ' ').replace(NOT_BODY, ' ');
+  return JOINT.test(s) || BODY.test(s) || STATE.some(([who, fine]) => [...s.matchAll(who)].some((m) => { const rest = s.slice(m.index! + m[0].length); return !fine.test(rest) && !(LEAD.test(m[0]) && ABOUT.test(rest)); }));
 }
 
 /** 그걸 하면 · 할 때마다 · 하고 나서 — 뒤에 몸 이야기가 오는 꼴 */
@@ -222,7 +256,7 @@ function strange(said: string, names: ExNames): boolean {
 /** said: 회원이 한 말들(오래된 것부터, 마지막이 이 답의 질문). 마지막 세 마디만 본다. show: 화면 언어의 종목 이름 */
 export function askTopic(said: readonly string[], show: (ko: string) => string): AskTopic {
   // '3 days in a row' 는 로우가 아니고, '大腿' 의 大 는 크다는 말이 아니다
-  const last = said.slice(-3).map((x) => x.replace(/\bin a row\b/gi, ' ').replace(/大腿/g, '腿').replace(WEEKLY, ' '));
+  const last = said.slice(-3).map((x) => (ALWAYS.test(x) ? x.replace(AGAIN, ' ') : x).replace(/\bin a row\b/gi, ' ').replace(/大腿/g, '腿').replace(WEEKLY, ' '));
   const ask = last[last.length - 1] ?? '';
   const any = (re: RegExp) => last.some((x) => re.test(x));
   const words = last.map(flat);
@@ -246,8 +280,8 @@ export function askTopic(said: readonly string[], show: (ko: string) => string):
   return {
     odd: last.some(odd),
     strange: last.some((x, i) => !isAck(x) && !(i < end && isFood(x)) && strange(x, names)),
-    keep: keep || SOMEONE.test(ask),
-    once: any(ONCE), away: any(OTHER) || any(SPELL) || any(SOMEONE) || keep, later: LATER.test(ask) || OTHER.test(ask), also: ALSO.test(ask.replace(NOT_MO, ' ')),
+    keep, someone: any(SOMEONE),
+    once: any(ONCE), away: any(OTHER) || any(SPELL) || keep, later: LATER.test(ask) || OTHER.test(ask), also: ALSO.test(ask.replace(NOT_MO, ' ')),
     plan: any(PLAN) || DO_IT.test(ask),
     // 그 종목을 말한 마디에 뜻이 같이 있거나, 앞에서 말하고 마지막에 "그럼 뭐로 바꿔요?" 라고 했거나
     named: (id) => last.some((x, i) => says(id, i) && (TROUBLE.test(x) || TROUBLE.test(ask))),

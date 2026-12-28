@@ -12,12 +12,29 @@ import { PREFILL } from './prompt';
 export const COACH_WANTS = ['body', 'today', 'plan', 'none'] as const;
 export type CoachWant = (typeof COACH_WANTS)[number];
 
+/**
+ * 플랜에서 바꾸거나 넣을 종목(12/28) — 앱은 next 의 글을 풀어 읽는 대신 이 칸으로 버튼을 만든다. 글로만 보내던 때는 답을 조금만 다르게 써도,
+ * 한국어가 아니면 더 자주 버튼이 안 떴다. 이름은 답의 언어와 상관없이 플랜 · 종목표에 적힌 한국어 그대로다
+ */
+export interface CoachChange { day: string | null; out: string | null; in: string }
+
 /** 답 JSON 스키마 — prompt.ts <output> 과 같은 키 · 같은 순서 */
 export const COACH_SCHEMA = {
   type: 'object',
   properties: {
     next: { type: 'string' },
     want: { type: 'string', enum: COACH_WANTS },
+    change: {
+      anyOf: [
+        { type: 'null' },
+        {
+          type: 'object',
+          properties: { day: { type: ['string', 'null'] }, out: { type: ['string', 'null'] }, in: { type: 'string' } },
+          required: ['day', 'out', 'in'],
+          additionalProperties: false,
+        },
+      ],
+    },
     text: { type: 'string' },
     meal: {
       anyOf: [
@@ -47,7 +64,7 @@ export const COACH_SCHEMA = {
     remember: { type: 'array', items: { type: 'string' } },
     forget: { type: 'array', items: { type: 'integer' } },
   },
-  required: ['next', 'want', 'text', 'meal', 'warning', 'cheer', 'remember', 'forget'],
+  required: ['next', 'want', 'change', 'text', 'meal', 'warning', 'cheer', 'remember', 'forget'],
   additionalProperties: false,
 } as const;
 

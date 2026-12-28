@@ -79,6 +79,10 @@ test('의도 — 숨 · 머리 부딪힘은 응급, 음식 이야기를 부상�
 const keys = (question: string, o: Partial<Parameters<typeof caresFor>[0]> = {}): CareKey[] => caresFor({ intent: 'diet', question, data: '', ...o }).map((c) => c.key);
 test('주의 — 임신 · 지병 · 약 · 굶기 · 청소년 · 먹은 양', () => {
   assert.deepEqual(keys('임신 중인데 다이어트 해도 돼요?'), ['pregnancy']);
+  // 돌려 말한 것(12/28) — '안정기 · つわり · due date'. 운동 주차 · 오래전 출산 · 기다린다는 expecting 은 아니다
+  for (const q of ['이제 안정기에 들어갔어요 운동 뭐가 좋아요', '입덧 때문에 단백질을 못 먹겠어요', '막달인데 뭐 먹을까요', '둘째가 생겼어요 식단 바꿔야 하나요', '安定期に入りました 何を食べればいい?', 'つわりで食べられません',
+    'My due date is in May, how much should I eat?', "I'm in my second trimester, how much protein?", "I'm expecting a baby, what should I eat?", '快到预产期了 吃什么好', '孕吐吃不下蛋白质']) assert.ok((keys(q) as string[]).includes('pregnancy'), q);
+  for (const q of ['운동 16주차예요 뭐 먹을까요', '아이 낳고 10년째 뱃살이 안 빠져요 뭐 먹을까요', "I'm expecting to gain weight, how much should I eat?", '정체기예요 뭐 먹을까요', '체중이 안정돼서 더 먹어도 될까요', '生理が不安定です 何を食べる?']) assert.ok(!(keys(q) as string[]).includes('pregnancy'), q);
   assert.deepEqual(keys('당뇨가 있는데 뭐 먹어요'), ['disease']);
   assert.deepEqual(keys('인슐린 맞는데 식은땀 나고 손 떨려요'), ['low_sugar']);
   assert.deepEqual(keys('신장 175 체중 70이에요'), []); // 키

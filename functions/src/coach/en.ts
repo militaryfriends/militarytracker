@@ -135,7 +135,7 @@ export const warnLineEn = (what: string) => `I know it's hard, but avoid ${WARN_
 export const RETRY_LANG_EN = ' 답은 이번에도 영어로 쓴다.';
 
 /** 질문마다 붙이는 언어 블록(prompt.buildTurn) */
-export const LANG_BLOCK_EN = '<lang>en — 이 답의 모든 글(text · next · warning · cheer · 식단 카드 음식 이름)을 자연스러운 영어로 쓴다. '
+export const LANG_BLOCK_EN = '<lang>en — 이 답의 모든 글(text · next · warning · cheer · 식단 카드 음식 이름)을 자연스러운 영어로 쓴다. change 칸의 세 이름만은 옮기지 말고 한국어 그대로 둔다. '
   + "호칭은 '회원님' 대신 그냥 you. 숫자 · 단위는 그대로. "
   // 12/9 대표 — 한국 시장은 한국어만. 영어 · 일본어 회원에게는 한국 편의점 제품 · 한국 전용 메뉴를 권하지 않는다
   + '음식은 한국 편의점 제품 · 브랜드나 한국에서만 먹는 메뉴(kimbap · jeyuk · gukbap · 햇반 등)를 쓰지 말고 어디서나 구하는 일반 음식(chicken breast · eggs · Greek yogurt · rice · oats · tofu · fish · fruit 등)으로 든다. '

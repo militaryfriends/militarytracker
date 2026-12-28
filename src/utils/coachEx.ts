@@ -4,6 +4,7 @@
  * "다음 상체 날 시티드 케이블로우 대신 덤벨로우 3세트" 라고 해 놓고 바꾸는 일은 회원이 운동 탭에서 직접 찾아 해야 했다.
  * 그 줄 바로 아래에 버튼을 띄워 누르면 바뀌게, 글에서 바꿀 종목 · 넣을 종목 · 오늘 할 날을 읽는다.
  *
+ * 새 서버의 코치는 바꿀 종목을 따로 칸(change)에 적어 보낸다 → 그것을 먼저 본다(changeMove). 칸이 없는 답 · 오늘 하는 운동 · 오늘 할 날은 글에서 읽는다.
  * AI 를 부르지 않고 기기 안에서만 본다. 버튼은 틀리게 뜨는 것이 안 뜨는 것보다 나쁘다. 그래서
  *  · 앱에 있는 종목 이름이 그대로 적혀 있을 때만, 말의 틀(○○ 대신 △△ · △△ 추가)이 분명할 때만
  *  · 후보를 여럿 준 답("덤벨로우나 바벨로우")에는 뜨지 않는다. 무엇을 넣을지 앱이 고르지 않는다
@@ -32,6 +33,9 @@ export type CoachMove =
  */
 export type CoachWant = 'body' | 'today' | 'plan' | 'none';
 
+/** 코치 AI 가 따로 적은 바꿀 종목(12/28 새 서버, prompt.ts 의 change). 이름은 어느 언어의 답에서든 앱에 저장된 한국어 이름 그대로다. out 이 없으면 새로 넣기 */
+export interface CoachChange { day: string | null; out: string | null; in: string }
+
 export interface CoachMoveCtx {
   plan: Plan | null;
   /** 오늘 할 날 */
@@ -48,6 +52,8 @@ export interface CoachMoveCtx {
   done?: boolean;
   /** 코치 AI 가 읽은 회원의 바람. 옛 서버의 답에는 없다 → 앱이 회원의 말을 다 알아들었을 때만 루틴을 바꾼다 */
   want?: CoachWant | null;
+  /** 코치 AI 가 따로 적은 바꿀 종목 — want 가 plan 일 때만 본다 */
+  change?: CoachChange | null;
   /** 무엇을 물은 답인가(coachTopic askTopic). null 이면 가리지 않는다 — 문장 꼴만 보는 시험에서만 쓴다 */
   topic: AskTopic | null;
   place: Place;
@@ -338,8 +344,41 @@ export function coachMove(next: string | null | undefined, c: CoachMoveCtx): Coa
   if (c.want === 'body' || c.want === 'none') return null;
   if (c.topic?.odd && !c.want) return null; // "스쿼트하면 눈앞이 노래져요" — 몸 이야기일 수 있다
   const seen = read(next.replace(EACH, ''), c.show);
+  if (seen.hits.length > 2) return null;
+  const said = textMove(seen, c, plan);
+  return c.want === 'plan' && c.change ? changeMove(c.change, said, seen, c, plan) : said;
+}
+
+/**
+ * 칸에 적힌 바꾸기. 날 이름이 틀렸어도(하체 B 의 종목인데 '하체') 뺄 종목이 있는 날은 루틴이 안다.
+ * 글과 어긋나면 어느 쪽이 코치의 말인지 알 수 없으니 띄우지 않는다: 글에서 읽은 바꾸기와 종목 · 날이 다르거나, 글에 적힌 종목이 칸에 하나도 없을 때.
+ */
+function changeMove(ch: CoachChange, said: CoachMove | null, seen: { s: string; hits: string[][] }, c: CoachMoveCtx, plan: Plan): CoachMove | null {
+  const hits = seen.hits.flat();
+  // '딥스 (삼두)' 처럼 괄호까지 적힌 이름이 먼저다 — 괄호를 떼면 가슴 쪽 딥스와 섞인다
+  const idsOf = (name: string) => [name, name.replace(/\s*[(（][^)）]*[)）]/g, '')].map((x) => names(c.show).find(([n]) => n === flat(x).s)?.[1]).find(Boolean);
+  const to = idsOf(ch.in);
+  const from = ch.out ? idsOf(ch.out) : undefined;
+  if (!to || (ch.out && !from)) return said;
+  const told = (ids: readonly string[]) => ids.some((id) => hits.includes(id));
+  if (said) {
+    if (said.kind !== (from ? 'swap' : 'add') || !told(to) || (from && !told(from)) || (said.kind === 'swap' && to.includes(said.out))) return null;
+  } else if (hits.length && !told(to) && !(from && told(from))) return null;
+  const named = ch.day ? withDay(flat(ch.day).s, plan, c.show).find((x) => x.days) : undefined;
+  const sure = named?.days && (!from || named.days.some((d) => from.some((id) => plan.days[d].ids.includes(id)))) ? named.days : null;
+  // 날이 글에만 있으면 글의 날을 쓴다. 운동 중에 받은, 날을 대지 않은 답은 지금 하는 운동 이야기일 수 있다 — 글이 말하는 대로 둔다
+  const inText = said?.where === 'plan' ? said.day : undefined;
+  if (!sure && inText === undefined && (c.now || c.during)) return said;
+  const days = sure ?? (inText === undefined ? null : [inText]);
+  // 날이 정해지지 않은 '다음 운동에 ○○ 추가' 는 바로 다음 운동 이야기고, 그 말도 없으면 같은 부위를 하는 가장 가까운 날이다
+  const l: Line = { s: days || NEXT.test(seen.s) ? '다음⟪⟫' : '⟪⟫', days, exact: sure ? !!named?.exact : inText !== undefined };
+  const m = from ? swapMove(from, to, false, l, c, plan) : addMove(to, undefined, false, l, c, plan);
+  return m && inText !== undefined && m.kind !== 'day' && m.day !== inText ? null : m;
+}
+
+/** 글의 꼴에서 읽은 바꾸기 */
+function textMove(seen: { s: string; hits: string[][] }, c: CoachMoveCtx, plan: Plan): CoachMove | null {
   const { hits } = seen;
-  if (hits.length > 2) return null;
   const s = seen.s.replace(/[∼〜～]/g, '~').replace(/[，、]/g, ',').replace(/：/g, ':').replace(/[()（）\[\]'"‘’“”「」『』]/g, '').replace(/[.!。！]+$/, '');
   for (const l of withDay(s, plan, c.show)) {
     for (const r of RULES) {
@@ -401,7 +440,7 @@ function mayPlan(l: Line, c: CoachMoveCtx, asked: (k: AskTopic) => boolean): boo
   const k = c.topic;
   if (c.want && c.want !== 'plan') return false;
   if (!k) return true;
-  if (k.away || (k.once && !(c.done && NEXT.test(l.s)))) return false;
+  if (k.away || (k.someone && !c.want) || (k.once && !(c.done && NEXT.test(l.s)))) return false;
   return !!c.want || (!k.strange && (k.plan || asked(k)));
 }
 
@@ -416,7 +455,7 @@ function swapMove(from: readonly string[], to: readonly string[], onlyNow: boole
   if (place === 'now') {
     const out = from.find((id) => c.now!.includes(id)) ?? nick(from, to, c.now!);
     // "풀업은 제가 알아서 할게요. 호흡만 알려 주세요" — 그대로 하겠다는 말이다
-    if (c.topic?.keep) return null;
+    if (c.topic?.keep || (c.topic?.someone && !c.want)) return null;
     const into = out && (c.left ?? c.now!).includes(out) ? pick(to, c, [out]) : null;
     return into && !c.now!.includes(into) ? { kind: 'swap', where: 'now', day: c.today, out: out!, in: into } : null;
   }

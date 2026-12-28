@@ -64,13 +64,13 @@ export function CoachNext({ msg, said }: { msg: CoachMessage; said: readonly str
     // 한 번 누른 답은 끝이다 — 운동이 끝나거나 그 날을 손으로 고친 뒤에 다른 버튼으로 다시 살아나지 않게
     if (!ok || msg.moved) return null;
     const m = coachMove(msg.next, {
-      plan, today, now, during: !!msg.during, past: !!msg.during && msg.during !== session?.startedAt, done: !!msg.at && doneBy(logs, msg.at), want: msg.want, topic, left: session?.data.filter((d) => d.sets.some((x) => !x.done)).map((d) => d.id),
+      plan, today, now, during: !!msg.during, past: !!msg.during && msg.during !== session?.startedAt, done: !!msg.at && doneBy(logs, msg.at), want: msg.want, change: msg.change, topic, left: session?.data.filter((d) => d.sets.some((x) => !x.done)).map((d) => d.id),
       place: profile?.env ?? 'gym', kit: profile ? kitOf(profile) : undefined,
       pain: session?.fit?.pain ?? todayOf(care, day).pain, show: tr,
     });
     // 오늘 운동을 이미 끝냈으면 '오늘은 다른 날'을 권하지 않는다
     return m && moveFresh(m, msg.at, Date.now(), careDay) && !(m.kind === 'day' && doneToday(logs)) ? m : null;
-  }, [msg.next, msg.want, msg.at, msg.moved, msg.during, plan, today, now, session, profile, care, day, logs, ok, topic]);
+  }, [msg.next, msg.want, msg.change, msg.at, msg.moved, msg.during, plan, today, now, session, profile, care, day, logs, ok, topic]);
   if (!msg.next) return null;
 
   const moved = msg.moved;
