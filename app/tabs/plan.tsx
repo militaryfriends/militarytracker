@@ -2,13 +2,13 @@ import { prescription, repsText, sessionMinutes } from '../../src/utils/prescrip
 import { LoadingSkeleton } from '../../src/components/LoadingSkeleton';
 import { PlanRetry } from '../../src/components/PlanRetry';
 import { hasHydrated } from '../../src/stores/appStore';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   View, ScrollView, StyleSheet, ActivityIndicator, Modal,
 } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { usePathname, useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { showAlert } from '../../src/utils/alert';
 import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
@@ -17,7 +17,8 @@ import { focusFits } from '../../src/utils/todayFit';
 import { useAuthStore } from '../../src/stores/authStore';
 import { exById, exByIds, EQUIP_LABEL, PART_LABEL } from '../../src/data/exercises';
 import { addonSource, routineById } from '../../src/data/routines';
-import { nextDayIdx } from '../../src/utils/stats';
+import { useTodayDay } from '../../src/hooks/useTodayDay';
+import { planKey } from '../../src/utils/todayDay';
 import { commitPlan } from '../../src/services/sync';
 import { useAppLocked } from '../../src/stores/lockStore';
 import { useGuideSpots } from '../../src/stores/guideStore';
@@ -74,14 +75,17 @@ export default function PlanScreen() {
   const restPrefs = useRestPrefs();
   const session = useAppStore((s) => s.session);
   const startSession = useAppStore((s) => s.startSession);
-  // 처음 열면 오늘 할 날(다음 차례)이 골라져 있다 — 홈의 '오늘 할 일'과 같은 날
-  const logs = useAppStore((s) => s.logs);
-  const [activeDay, setActiveDay] = useState(() => nextDayIdx(logs, plan));
-  // 플랜이 화면보다 늦게 오면(앱을 막 켰을 때) 그때 오늘 차례로 맞춘다 — 직접 고른 뒤에는 건드리지 않는다
-  const picked = useRef(false);
-  useEffect(() => {
-    if (plan && !picked.current) setActiveDay(nextDayIdx(logs, plan));
-  }, [plan, logs]);
+  // 열면 오늘 할 날이 골라져 있다 — 오늘 탭 · 코치와 같은 날(12/28).
+  // 위의 날 칸을 누르는 것은 그 날 루틴을 보고 고치는 것이라 오늘 할 날을 바꾸지 않는다. 그 날을 '시작'하면 그때 오늘 운동이 된다
+  const { idx: todayIdx } = useTodayDay();
+  const pickDay = useAppStore((s) => s.pickDay);
+  const [viewDay, setViewDay] = useState<number | null>(null);
+  const activeDay = viewDay ?? todayIdx;
+  // 오늘 할 날 · 플랜이 바뀌었거나 다른 탭에 다녀오면 다시 오늘 할 날부터. 종목 자세를 보고 돌아올 때는 보던 날 그대로
+  const pkey = planKey(plan);
+  useEffect(() => { setViewDay(null); }, [todayIdx, pkey]);
+  const pathname = usePathname();
+  useEffect(() => { if (/^\/tabs\/(?!plan|form)/.test(pathname)) setViewDay(null); }, [pathname]);
   const [busy, setBusy] = useState<'ai' | 'local' | null>(null);
   // 다시 구성이 실패한 방식 — 경고창 대신 버튼 아래에 '다시 시도'(12/21 UX 4-2: 모달은 닫으면 재시도 길이 사라진다)
   const [regenFail, setRegenFail] = useState<'ai' | 'local' | null>(null);
@@ -95,11 +99,6 @@ export default function PlanScreen() {
   // '자동 재구성'(결정형 알고리즘)은 무료다 — 구독 없이도 플랜을 새로 짤 수 있어야 한다
   const { can } = useEntitlement();
   const canAI = can('ai_plan');
-
-  // 다른 화면에서 루틴을 바꾸면 선택된 데이가 범위를 벗어날 수 있다
-  useEffect(() => {
-    if (plan && activeDay > plan.days.length - 1) setActiveDay(0);
-  }, [plan]);
 
   function regenerate(mode: 'ai' | 'local') {
     if (!profile || !user) {
@@ -153,7 +152,9 @@ export default function PlanScreen() {
       void commitPlan(user.uid, () => fresh).then((r) => {
         if (r === 'rejected') showAlert('저장하지 못했어요', '서버가 이 플랜을 받지 않았어요. 다시 구성해 주세요.');
       });
-      setActiveDay(0);
+      // 날 이름이 같은 구성이 나와도 새 플랜이다 — 고른 날을 푼다
+      pickDay(null);
+      setViewDay(null);
       if (carried.moved.length && !fallbackReason) showAlert('새 플랜으로 바꿨어요', t('붙여 둔 {join}도 맞는 요일로 옮겼어요.', { join: carried.moved.join(' · ') }));
       if (fallbackReason) {
         showAlert('자동 구성으로 대체', t('{fallbackReason} 자동 알고리즘으로 구성했습니다.', { fallbackReason }));
@@ -269,7 +270,7 @@ export default function PlanScreen() {
           <PressableScale
             key={`${d.id}-${i}`}
             style={[s.pill, activeDay === i && s.pillActive]}
-            onPress={() => { picked.current = true; setActiveDay(i); }}
+            onPress={() => setViewDay(i)}
             accessibilityRole="tab"
             accessibilityState={{ selected: activeDay === i }}
             accessibilityLabel={t('{v}일차, {name}', { v: i + 1, name: d.name })}
@@ -291,7 +292,7 @@ export default function PlanScreen() {
               : t('{length}종목 {daySets}세트 · 약 {dayMin}분', { length: rows.length, daySets: fit.sets, dayMin: fit.minutes })}</Text>
             {editing ? null : (
               <View style={s.tune}>
-                <TodayTune ids={day.ids} days={plan.days} dayIdx={dayIdx} onOtherDay={(i) => { picked.current = true; setActiveDay(i); }} />
+                <TodayTune ids={day.ids} days={plan.days} dayIdx={dayIdx} onOtherDay={(i) => { pickDay(i); setViewDay(null); }} />
               </View>
             )}
           </View>

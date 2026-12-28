@@ -28,11 +28,11 @@ test('홈 — 오늘 할 날을 그 자리에서 고른다', () => {
   // 글자로 쓴 버튼이 카드 안에 있고, 날이 하나뿐이면 안 보인다
   assert.match(home, /plan\.days\.length > 1 \? \([\s\S]{0,400}다른 날 하기/);
   // 고른 날이 카드(이름 · 종목 수)와 시작 버튼에 그대로 쓰인다
-  assert.match(home, /const dayIdx = dayPicked \? \(pick as number\) : nextIdx;/);
+  assert.match(home, /const \{ idx: dayIdx, other: dayPicked \} = useTodayDay\(\);/);
   assert.match(home, /onPress=\{\(\) => \{ if \(going\) undockSession\(\); else startSession\(dayIdx\); \}\}/);
-  // 빈 날은 고를 수 없고, 운동을 끝내거나 플랜이 바뀌면 고른 날을 잊는다
+  // 빈 날은 고를 수 없고, 운동을 끝내거나 플랜이 바뀌면 날 고르기를 접는다(고른 날이 풀리는 것은 tabsOne1228.test.ts)
   assert.match(home, /const dayChip = \(d: \{ name: string; ids: string\[\] \}, i: number, fill: boolean\) => \(d\.ids\.length \? \(/);
   // 4일 이하는 한 줄에 나눠 담는다 — 가로로 넘기는 줄이면 오른쪽 칩이 잘려 보였다
   assert.match(home, /plan\.days\.length <= 4 \? \(\s*<View style=\{s\.dayChipsRow\}>/);
-  assert.match(home, /useEffect\(\(\) => \{ setPick\(null\); setChoosing\(false\); \}, \[logCount, planDays\]\);/);
+  assert.match(home, /useEffect\(\(\) => \{ setChoosing\(false\); \}, \[logCount, planDays, going\]\);/);
 });

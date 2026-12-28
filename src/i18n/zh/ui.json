@@ -1276,11 +1276,9 @@
  "이 AI 답변 신고": "举报此AI回答",
  "코치에게 질문": "向教练提问",
  "보내기": "发送",
- "{trend}kg으로 갱신했습니다. 목표 칼로리가 다시 계산됩니다.": "已更新为{trend}kg。目标热量将重新计算。",
  "신체 정보가 필요합니다.\n내 정보를 입력하면 목표 칼로리를 계산합니다.": "需要身体信息。\n填写“我的信息”后，即可计算目标热量。",
  "{weightUsed}kg · {height}cm · {age}세 · {goalLabel}": "{weightUsed}kg · {height}cm · {age}岁 · {goalLabel}",
  "최근 체중 기록의 추세값 · 기준 {baseline}kg": "最近体重记录的趋势值 · 基准{baseline}kg",
- "최근 추세 {trend}kg 로 기준({baseline}kg)과 {drift}kg 차이가 납니다.": "最近趋势为{trend}kg，与基准（{baseline}kg）相差{drift}kg。",
  "유지 칼로리 {tdee}, 조정 {v}, 하루 목표 {n}킬로칼로리": "维持热量{tdee}，调整{v}，每天目标{n}千卡",
  "유지 칼로리(TDEE) 약 {n}kcal · Mifflin-St Jeor × 활동계수 {activityFactor}(주 {days}일) · BMI {bmi} ({bodyType})": "维持热量（TDEE）约{n}kcal · Mifflin-St Jeor × 活动系数{activityFactor}（每周{days}天） · BMI {bmi}（{bodyType}）",
  "{FOOD_LABEL} 기준 {v} {v2}": "按{FOOD_LABEL} {v} {v2}",
@@ -3343,5 +3341,6 @@
  "7일 동안 안 보기": "7天内不再显示",
   "식단에 담기": "加入饮食",
   "{sl}에 담았어요": "已加入{sl}",
-  "되돌리기": "撤销"
+  "되돌리기": "撤销",
+  "{a} / {n}kcal · 단백질 {p} / {protein}g": "{a} / {n}kcal · 蛋白质 {p} / {protein}g"
 }

@@ -14,6 +14,7 @@ import type { Joint } from '../data/joints';
 import { mergeRest, nudgePlan, prefsOf, rememberedRest, restFor, validRest, withRest, withoutRest, withoutUser, REST_FALLBACK, type RestByUser } from '../utils/restPref';
 import { recRest } from '../utils/restRule';
 import type { SetOn } from '../utils/setPhase';
+import { pickDayOf, type PickedDay } from '../utils/todayDay';
 import { NO_CARE, afterWorkout, careDay, fitCtx, fitSession, minsFor, onboardCare, todayOf, withCare, withData, type Care, type SessionFit, type Today } from '../utils/todayFit';
 import { putMeal, savedMeals } from '../utils/mealMerge';
 import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
@@ -123,6 +124,8 @@ interface AppState {
    * 몸 상태라 로그아웃 · 계정 바뀜에는 프로필과 같이 비운다.
    */
   care: Care;
+  /** 오늘 하기로 고른 날 — 오늘 · 운동 · 코치가 같이 본다. 읽을 때는 useTodayDay(언제 풀리는지는 utils/todayDay.ts). 기기에만 둔다 */
+  pickedDay: PickedDay | null;
 
   profile: UserProfile | null;
   plan: Plan | null;
@@ -190,6 +193,8 @@ interface AppState {
 
   /** 진행 중인 세션이 있으면 false 를 돌려준다(덮어쓰지 않는다). replace=true 면 덮어쓴다 */
   startSession: (dayIdx: number, replace?: boolean) => boolean;
+  /** 오늘 할 날을 바꾼다. null 이면 다음 차례로 */
+  pickDay: (idx: number | null) => void;
   /** 플랜 밖 운동 한 번(부위 집중 루틴 '지금 한 번만 하기') — 기록의 dayIdx 는 −1, 다음 차례 계산에서 건너뛴다 */
   startCustom: (name: string, ids: readonly string[], replace?: boolean) => boolean;
   /**
@@ -460,6 +465,7 @@ function partializeState(s: AppState) {
     // 내가 맞춘 휴식 — 계정별(uid 열쇠)이라 로그아웃 · 계정 바뀜에도 남긴다
     restByUser: s.restByUser,
     care: s.care,
+    pickedDay: s.pickedDay,
     profile: s.profile,
     plan: s.plan,
     planDirtyAt: s.planDirtyAt,
@@ -500,6 +506,7 @@ export const useAppStore = create<AppState>()(
       cachedUser: null,
       restByUser: {},
       care: NO_CARE,
+      pickedDay: null,
       profile: null,
       plan: null,
       planDirtyAt: null,
@@ -528,7 +535,7 @@ export const useAppStore = create<AppState>()(
         // restByUser(내가 맞춘 휴식)도 uid 열쇠라 남긴다 — 새 계정은 자기 칸만 읽는다.
         if (uid && get().ownerUid && get().ownerUid !== uid) {
           set({
-            cachedUser: null, profile: null, care: NO_CARE, plan: null, planDirtyAt: null, logs: [], weights: [], meals: [],
+            cachedUser: null, profile: null, care: NO_CARE, pickedDay: null, plan: null, planDirtyAt: null, logs: [], weights: [], meals: [],
             session: null, summary: null, diet: null, chat: [], coachQuota: null, syncMarks: NO_SYNC,
             analysis: null, project: null, checkins: [], onboardSave: null,
           });
@@ -564,6 +571,8 @@ export const useAppStore = create<AppState>()(
         set({ summary: null, session: startFitted(get(), { dayIdx, dayName: day.name, exIdx: 0, data }) });
         return true;
       },
+
+      pickDay: (idx) => set((s) => ({ pickedDay: pickDayOf(idx, s.plan, s.logs, careDay()) })),
 
       startCustom: (name, ids, replace = false) => {
         const { session, profile } = get();
@@ -879,7 +888,7 @@ export const useAppStore = create<AppState>()(
       // restByUser(내가 맞춘 휴식)도 uid 열쇠라 남긴다 — 같은 계정으로 다시 들어오면 그대로, 다른 계정은 자기 칸만 읽는다.
       resetAll: () =>
         set({
-          ownerUid: null, cachedUser: null, profile: null, care: NO_CARE, plan: null, planDirtyAt: null,
+          ownerUid: null, cachedUser: null, profile: null, care: NO_CARE, pickedDay: null, plan: null, planDirtyAt: null,
           session: null, summary: null,
           logs: [], weights: [], meals: [],
           diet: null, dietLoading: false,

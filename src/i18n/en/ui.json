@@ -1276,11 +1276,9 @@
  "이 AI 답변 신고": "Report this AI answer",
  "코치에게 질문": "Question for the coach",
  "보내기": "Send",
- "{trend}kg으로 갱신했습니다. 목표 칼로리가 다시 계산됩니다.": "Updated to {trend}kg. Your calorie target will be recalculated.",
  "신체 정보가 필요합니다.\n내 정보를 입력하면 목표 칼로리를 계산합니다.": "Body info is needed.\nEnter your info and we'll calculate your calorie target.",
  "{weightUsed}kg · {height}cm · {age}세 · {goalLabel}": "{weightUsed}kg · {height}cm · {age} yrs · {goalLabel}",
  "최근 체중 기록의 추세값 · 기준 {baseline}kg": "Your recent weight trend · baseline {baseline}kg",
- "최근 추세 {trend}kg 로 기준({baseline}kg)과 {drift}kg 차이가 납니다.": "Your recent trend of {trend}kg is {drift}kg off your baseline ({baseline}kg).",
  "유지 칼로리 {tdee}, 조정 {v}, 하루 목표 {n}킬로칼로리": "Maintenance {tdee}, adjustment {v}, daily target {n} kilocalories",
  "유지 칼로리(TDEE) 약 {n}kcal · Mifflin-St Jeor × 활동계수 {activityFactor}(주 {days}일) · BMI {bmi} ({bodyType})": "Maintenance calories (TDEE) about {n}kcal · Mifflin-St Jeor × activity factor {activityFactor} ({days} days/week) · BMI {bmi} ({bodyType})",
  "{FOOD_LABEL} 기준 {v} {v2}": "{FOOD_LABEL} · {v} {v2}",
@@ -3343,5 +3341,6 @@
  "7일 동안 안 보기": "Don't show for 7 days",
   "식단에 담기": "Add to diet",
   "{sl}에 담았어요": "Added to {sl}",
-  "되돌리기": "Undo"
+  "되돌리기": "Undo",
+  "{a} / {n}kcal · 단백질 {p} / {protein}g": "{a} / {n}kcal · protein {p} / {protein}g"
 }
