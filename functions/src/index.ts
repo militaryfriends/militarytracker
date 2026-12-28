@@ -19,14 +19,14 @@ import { onCall, HttpsError, CallableRequest } from 'firebase-functions/v2/https
 import { setGlobalOptions } from 'firebase-functions/v2';
 import { defineSecret } from 'firebase-functions/params';
 import * as logger from 'firebase-functions/logger';
-import { db, requirePro } from './entitlement';
+import { db, requireAuth, requirePro } from './entitlement';
 import { consumeQuota, refundQuota, periodKey, Quota, QuotaKind } from './quota';
 import { FieldValue } from 'firebase-admin/firestore';
 import { analyzeBody } from './engine/bodyAnalysis';
 import { cellWithHysteresis, targetBody, toCell, toCoord, updateComp } from './engine/bodyComp';
 import {
-  STATUS_TEXT, STRATEGIES, TOO_FAST_TEXT, checkinStatus, expectedPoint, lossPace, muscleLabel, phaseNutrition, planTarget, progressPct, recalcFrom,
-  youngForFastCut, type Strategy, type TargetAsk,
+  STATUS_TEXT, TOO_FAST_TEXT, checkinStatus, expectedPoint, lossPace, muscleLabel, parseStartRef, phaseNutrition, planTarget, progressPct, recalcFrom,
+  startRefOf, youngForFastCut, type TargetAsk,
 } from './engine/projection';
 import { allergyRegex, dropFromMenu } from './engine/allergy';
 import { careAfter, careKind, careReply, caresFor, eatingHold, textFoods } from './coach/care';
@@ -1044,8 +1044,13 @@ export const aiCoach = onCall(
 // ─── 4. 내 변화 프로젝트 — 시작 ─────────────────────────────────────────────
 interface ProjectStartReq {
   analysisId: string;
-  /** 카드 방식(엔진 2.0) — cut_fast · cut · leanmass · bulk. 옛 앱의 p1 · p2 는 추천 카드로 받는다 */
-  projectId: Strategy | 'p1' | 'p2';
+  /**
+   * 카드 방식(엔진 2.0) — cut_fast · cut · leanmass · bulk. 옛 앱의 p1 · p2 는 추천 카드로 받는다.
+   * 감량 카드의 '감량만'은 cut_fast_only · cut_only(engine startRefOf, 12/29)
+   */
+  projectId: string;
+  /** 앱이 기간 고르기를 보여도 되는지 묻는 것 — 아무것도 만들지 않고 이 서버가 아는 것만 답한다(12/29) */
+  probe?: boolean;
   /** 내 목표(2026-11-27) — 목표 체중 · 남은 개월. 있으면 카드 대신 같은 엔진(planTarget)으로 그 목표 프로젝트를 만든다 */
   target?: { kg?: number; months?: number };
 }
@@ -1063,7 +1068,7 @@ function sanitizeTarget(raw: unknown): TargetAsk | null {
  * 결제 후 프로젝트 시작. AI 를 부르지 않으므로 한도도 쓰지 않는다.
  * 분석 문서는 본인이 쓰는 문서라 거기 적힌 계산 결과(트랙·프로젝트)는 믿지 않고,
  * 원본 입력과 목표 선택만 꺼내 엔진으로 다시 계산한다.
- * 문서 id 가 (uid, 분석, p1/p2) 로 정해져 있어 두 번 눌러도 하나만 생긴다.
+ * 문서 id 가 (uid, 분석, 고른 카드 · 기간) 로 정해져 있어 두 번 눌러도 하나만 생긴다.
  */
 /**
  * 배포 이름은 bodyProjectStart (명세의 projectStart). 처음 배포 때 projectStart · aiReport 가 공개 호출 설정에
@@ -1074,12 +1079,18 @@ export const bodyProjectStart = onCall(
   // invoker 'public': 앱(로그인 사용자)이 부를 수 있게 — 인증 · 구독은 안에서 확인한다.
   { timeoutSeconds: 30, memory: '256MiB', invoker: 'public' },
   async (req: CallableRequest<ProjectStartReq>) => {
+    // 결제 전 화면이 묻는다 — 로그인만 확인하고, 읽기 · 쓰기 없이 답한다. 이 길을 모르는 옛 서버는 오류를 내고, 앱은 고르기를 숨긴다
+    if (req.data?.probe === true) {
+      requireAuth(req);
+      return { cutOnly: true };
+    }
     const acc = await requirePro(req, 'body_project');
     const uid = acc.uid;
     const analysisId = docId(req.data?.analysisId, '계산 결과');
     const raw = req.data?.projectId;
     const legacy = raw === 'p1' || raw === 'p2';
-    if (!legacy && !(STRATEGIES as readonly string[]).includes(String(raw))) {
+    const picked = legacy ? null : parseStartRef(raw);
+    if (!legacy && !picked) {
       throw new HttpsError('invalid-argument', '프로젝트를 골라주세요.');
     }
 
@@ -1091,12 +1102,14 @@ export const bodyProjectStart = onCall(
 
     const input = sanitizeInput(a.input);
     // 카드 4장은 입력만으로 정해진다 — 앱이 보낸 숫자는 쓰지 않는다
-    const core = analyzeBody(input);
+    // '감량만'은 고른 카드 이름으로만 정해진다(저장된 입력의 표시는 sanitizeInput 이 버린다)
+    const cutOnly = !!picked?.cutOnly;
+    const core = analyzeBody(cutOnly ? { ...input, cutOnly } : input);
     const ask = legacy ? null : sanitizeTarget(req.data?.target);
     const plan = ask
       ? planTarget({ sex: input.sex, age: input.age, heightCm: input.heightCm, level: input.level, days: input.days, start: core.comp, waistCm: input.waistCm }, ask)
       : null;
-    const p = plan ? plan.card : legacy ? core.projects.find((x) => x.recommended) : core.projects.find((x) => x.id === raw);
+    const p = plan ? plan.card : legacy ? core.projects.find((x) => x.recommended) : core.projects.find((x) => x.id === picked?.strategy);
     if (!p) throw new HttpsError('not-found', '프로젝트를 찾을 수 없습니다.');
     // 안전 하한 — 저체중 · 체중 하한 근처의 감량은 시작하지 않는다(앱도 막지만 서버가 다시 본다, 12/2 검수)
     const fit = (p as { fit?: { block?: boolean; reason?: string } }).fit;
@@ -1134,9 +1147,10 @@ export const bodyProjectStart = onCall(
       lastCheckinId: null,
       engineVersion: core.engineVersion,
       strategy: p.strategy,
+      ...(cutOnly && !plan ? { cutOnly } : {}),
     };
 
-    const id = `${uid}_${analysisId}_${projectId}`;
+    const id = `${uid}_${analysisId}_${plan ? projectId : startRefOf(p.strategy, cutOnly)}`;
     const ref = db.collection('bodyProjects').doc(id);
     const saved = await db.runTransaction(async (tx) => {
       const cur = await tx.get(ref);
@@ -1306,7 +1320,7 @@ async function judgeCheckin(uid: string, checkinId: string, reportId: string, no
     if (tail && monthIndex < tail.gainFrom) pUpdate.cutDoneAt = cutDone(pj, comp, inbodyBf !== undefined, monthIndex) ? (pj.cutDoneAt ?? now) : null;
     let recalculated: Judgement['recalculated'] = null;
     if (status === 'behind' && prev?.status === 'behind' && !prev.recalculated) {
-      const rc = recalcFrom(i.sex, i.heightCm, i.level, comp, pj.goal, monthIndex, pj.months, pj.strategy, { track: pj.track, offset: pj.trackOffset });
+      const rc = recalcFrom(i.sex, i.heightCm, i.level, comp, pj.goal, monthIndex, pj.months, pj.strategy, { track: pj.track, offset: pj.trackOffset, cutOnly: pj.cutOnly });
       const months = rc.months ?? monthIndex + 24;
       recalculated = { delayMonths: rc.delayMonths, months };
       pUpdate.trackHistory = [...(pj.trackHistory ?? []), { at: now, offset: pj.trackOffset, track: pj.track }];

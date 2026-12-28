@@ -237,6 +237,8 @@ export interface ProjectCtx {
   days: number;
   start: BodyComp;
   waistCm?: number;
+  /** '감량만' — 감량 카드 뒤에 린매스업을 붙이지 않는다(감량 + 고정, 12/29 대표). 없으면 지금처럼 12개월 */
+  cutOnly?: boolean;
 }
 
 /** 기간은 3개월 단위로 올림 — 18개월을 넘으면 null */
@@ -587,6 +589,36 @@ export interface CardProject extends Project {
   gainMonths?: number;
   /** 첫 달 체중 변화(kg, 감량은 음수) — "첫 달 −2.1kg" */
   firstMonthKg: number;
+  /**
+   * 처음부터 끝 달까지 체중 변화(kg, 감량은 음수) — 증량 카드에 보이는 숫자(12/29).
+   * 증량은 한 달에 0.1~0.6kg 이라 '첫 달'로 적으면 린매스업 0.155 와 벌크업 0.246 이 둘 다 +0.2kg 으로 보였다. 예전에 저장된 카드에는 없다
+   */
+  totalKg?: number;
+}
+
+/**
+ * 감량 카드의 기간 고르기(12/29 대표 "감량만 원하는 사람도 있을 거고 카드 내에서 조금 조정 못해?")
+ * — '감량만'(감량 + 고정)과 '근육까지'(12개월). 고정 3개월은 어느 쪽에서도 빠지지 않는다.
+ * 감량이 길어 두 길이 같은 카드(9개월 넘는 감량)와 시작할 수 없는 카드에는 고를 것이 없다 → null.
+ */
+export function cutSpanOf(c: Pick<CardProject, 'fit'> & { strategy?: Strategy; cutMonths?: number; keepMonths?: number }): { only: number; full: number } | null {
+  if (!c.strategy || STRATEGY[c.strategy].phase !== 'cut' || c.fit?.block) return null;
+  const only = (c.cutMonths ?? 0) + (c.keepMonths ?? 0);
+  return (c.cutMonths ?? 0) > 0 && (c.keepMonths ?? 0) > 0 && only < CUT_CARD_MONTHS ? { only, full: CUT_CARD_MONTHS } : null;
+}
+
+/**
+ * 시작할 때 서버로 보내는 카드 이름. '감량만'은 방식 이름과 다른 이름으로 보낸다 —
+ * 이 길을 모르는 옛 서버가 조용히 12개월 프로젝트를 만들지 않고 거절하게(12/29).
+ */
+const CUT_ONLY_TAG = '_only';
+export const startRefOf = (s: Strategy, cutOnly?: boolean): string => (cutOnly && STRATEGY[s].phase === 'cut' ? `${s}${CUT_ONLY_TAG}` : s);
+export function parseStartRef(raw: unknown): { strategy: Strategy; cutOnly: boolean } | null {
+  if (typeof raw !== 'string') return null;
+  const cutOnly = raw.endsWith(CUT_ONLY_TAG);
+  const strategy = STRATEGIES.find((s) => s === (cutOnly ? raw.slice(0, -CUT_ONLY_TAG.length) : raw));
+  if (!strategy || (cutOnly && STRATEGY[strategy].phase !== 'cut')) return null;
+  return { strategy, cutOnly };
 }
 
 /**
@@ -618,6 +650,7 @@ const nutCtxOf = (ctx: ProjectCtx): NutritionCtx => ({
  * 증량 카드의 목표 = 근육 한 단계 위 칸 가운데(M5 면 +0.5). 그 목표에 처음 닿는 달(3개월 단위, 최대 12개월)의 몸이 카드의 예상 몸이다.
  * 감량 카드는 그 뒤에 고정 3개월이 붙고(체중 그대로), 12개월보다 짧으면 남는 달을 린매스업으로 채운다(12/23, CUT_CARD_MONTHS).
  * 그래서 감량 카드의 예상 몸은 '감량이 끝난 몸'이 아니라 '끝 달의 몸'(살을 빼고 근육을 채운 몸)이다. 증량 카드는 최소 6개월이다.
+ * ctx.cutOnly('감량만', 12/29)면 남는 달을 채우지 않고 고정에서 끝난다 — 예상 몸은 감량이 끝난 몸.
  */
 export function buildCards(ctx: ProjectCtx, nameFor?: (cell: string) => string): CardProject[] {
   const g = GRID[ctx.sex];
@@ -658,7 +691,7 @@ export function buildCards(ctx: ProjectCtx, nameFor?: (cell: string) => string):
     const isCut = st.phase === 'cut';
     // 감량 카드: 감량 n개월 뒤는 고정(체중 그대로) — 목표 근처에서 조금씩 더 빠지거나, 목표에 못 가 계속 빠지는 일이 없게
     // 그 뒤 12개월까지 남는 달은 린매스업(12/23)
-    const gainMonths = isCut ? Math.max(0, CUT_CARD_MONTHS - reach - KEEP_MONTHS) : 0;
+    const gainMonths = isCut && !ctx.cutOnly ? Math.max(0, CUT_CARD_MONTHS - reach - KEEP_MONTHS) : 0;
     const track = isCut ? cutCardTrack(ctx.sex, ctx.heightCm, ctx.level, raw, reach, KEEP_MONTHS, gainMonths) : raw;
     const months = isCut ? reach + KEEP_MONTHS + gainMonths : Math.max(MIN_CARD_MONTHS, reach);
     const pt = track[months];
@@ -679,6 +712,7 @@ export function buildCards(ctx: ProjectCtx, nameFor?: (cell: string) => string):
       keepMonths: isCut ? KEEP_MONTHS : 0,
       gainMonths,
       firstMonthKg: Math.round((track[1].weightKg - first.weightKg) * 10) / 10,
+      totalKg: Math.round((pt.weightKg - first.weightKg) * 10) / 10,
       months,
       kind: 'complete' as ProjectKind,
       goal,
@@ -847,6 +881,7 @@ export function planTarget(ctx: ProjectCtx, ask: TargetAsk): TargetPlan | null {
     cutMonths: cutM,
     keepMonths: dir === 'cut' ? Math.max(0, endM - cutM) : 0,
     firstMonthKg: kRound(track[1].weightKg - first.weightKg),
+    totalKg: kRound(pt.weightKg - first.weightKg),
     months: endM,
     kind: 'complete',
     goal: { archetypeId: `target:${strategy}`, name, cell: pt.cell, bfPct: pt.bfPct, nffmi: pt.nffmi },
@@ -995,28 +1030,37 @@ function simulateStrategyTo(sex: Sex, heightCm: number, level: Level, start: Bod
 }
 
 /**
- * 린매스업 단계가 붙은 감량 카드(12/23)를 지금 실측에서 다시 — 지금이 어느 단계냐에 따라 남은 계획을 같은 순서로 잇는다.
+ * 고정이 있는 감량 카드(12/23)를 지금 실측에서 다시 — 지금이 어느 단계냐에 따라 남은 계획을 같은 순서로 잇는다.
  *  · 감량 중: 같은 감량 목표(고정할 때의 체지방)까지 다시 감량 → 고정 → 린매스업(개월 수는 처음 계획 그대로)
  *  · 고정 중: 남은 고정 → 린매스업
  *  · 린매스업 중: 끝 몸의 근육 지수까지 린매스업
- * reachedAt = 지금부터 끝까지 개월. 린매스업 단계가 없는 계획(예전 카드)이면 null — 부르는 쪽이 예전 방식으로 계산한다.
+ * '감량만'(plan.cutOnly, 12/29)도 고정을 지킨다 — 예전 방식은 목표 체지방에 닿는 달을 끝으로 봐서 고정 3개월이 빠지고, 뒤처진 사람의
+ * 완료 예상이 오히려 당겨진다. 이 계획의 트랙은 끝난 뒤도 'keep' 이라 끝 달(total)은 부르는 쪽이 준다.
+ * reachedAt = 지금부터 끝까지 개월. 그 밖에 린매스업이 없는 계획(예전 카드 · 감량이 긴 카드)이나 이미 끝난 '감량만'이면 null — 부르는 쪽이 예전 방식으로 계산한다.
  */
 function recalcCutCard(
   sex: Sex, heightCm: number, level: Level, now: BodyComp, goal: Goal, monthIndex: number, strategy: Strategy,
-  plan: { track: readonly MonthPoint[]; offset: number },
+  plan: { track: readonly MonthPoint[]; offset: number; cutOnly?: boolean },
+  /** 이 트랙의 끝 달(트랙 첫 달부터 센 개월) */
+  total: number,
 ): SimResult | null {
   const t = plan.track;
-  const g0 = t.findIndex((pt) => pt.phase === 'gain');
-  if (g0 < 0) return null;
   const gainM = t.filter((pt) => pt.phase === 'gain').length;
   const k0 = t.findIndex((pt) => pt.phase === 'keep');
+  // 고정이 끝나는 달 — 린매스업이 시작하는 달, 없으면 계획의 끝
+  const g0 = gainM > 0 ? t.findIndex((pt) => pt.phase === 'gain') : total;
   const i = Math.max(0, Math.min(t.length - 1, monthIndex - plan.offset));
+  if (gainM === 0 && (!plan.cutOnly || k0 < 0 || k0 >= total || monthIndex - plan.offset >= total)) return null;
   const cur = t[i].phase;
   const W = now.fmKg + now.ffmKg;
   const here: MonthPoint = { m: 0, weightKg: W, bfPct: now.bfPct, nffmi: now.nffmi, cell: toCell(sex, now.bfPct, now.nffmi), phase: 'keep' };
-  if (cur === 'cut' && k0 >= 0 && k0 <= g0) {
+  // '감량만'은 뒤에 남은 단계가 없다 — 고정 달에 들어섰어도 목표 체지방에 못 닿았으면 감량을 잇고 고정을 다시 붙인다(체중 하한이면 그대로 고정)
+  const more = !!plan.cutOnly && k0 > 0 && i < g0 && now.bfPct > t[k0].bfPct + 0.3 && W > cutMinKg(heightCm) + 0.05;
+  if ((cur === 'cut' || more) && k0 >= 0 && k0 <= g0) {
     const keepBf = t[k0].bfPct;
-    const raw = simulateStrategy(sex, heightCm, level, now, strategy, 24, keepBf);
+    // '감량만'은 처음 계획의 속도로 — 칼로리 바닥에 걸려 늦춘 몸을 기본 속도로 다시 짜면 못 지킬 만큼 빨라진다(마지막 달은 덜 빠지니 가장 빠른 달)
+    const rate = plan.cutOnly ? Math.max(...t.slice(0, k0).map((pt, n) => (pt.weightKg - t[n + 1].weightKg) / pt.weightKg)) / WEEKS : undefined;
+    const raw = simulateStrategy(sex, heightCm, level, now, strategy, 24, keepBf, rate);
     const hit = raw.findIndex((pt, n) => pt.bfPct <= keepBf + 0.3 || (n > 0 && pt.phase === 'keep'));
     if (hit < 0) return { track: raw, reachedAt: null };
     const keepM = g0 - k0;
@@ -1038,10 +1082,10 @@ export function recalcFrom(
   sex: Sex, heightCm: number, level: Level, now: BodyComp, goal: Goal, monthIndex: number, oldMonths: number,
   /** 카드 방식(2.0) — 있으면 그 속도(감량 1% · 0.5%, 증량 +300 · +500)로 다시 계산한다. 없으면(옛 프로젝트) 옛 모델 */
   strategy?: Strategy,
-  /** 지금 계획(트랙 · 시작 달) — 감량 카드에 린매스업 단계가 붙어 있으면 그 단계까지 다시 잇는다(12/23). 없으면 예전 그대로 */
-  plan?: { track: readonly MonthPoint[]; offset: number },
+  /** 지금 계획(트랙 · 시작 달) — 감량 카드에 린매스업 단계가 붙어 있으면 그 단계까지, '감량만'이면 고정까지 다시 잇는다. 없으면 예전 그대로 */
+  plan?: { track: readonly MonthPoint[]; offset: number; cutOnly?: boolean },
 ): { sim: SimResult; months: number | null; delayMonths: number } {
-  const tail = strategy && STRATEGY[strategy].phase === 'cut' && plan ? recalcCutCard(sex, heightCm, level, now, goal, monthIndex, strategy, plan) : null;
+  const tail = strategy && STRATEGY[strategy].phase === 'cut' && plan ? recalcCutCard(sex, heightCm, level, now, goal, monthIndex, strategy, plan, oldMonths - plan.offset) : null;
   if (tail && tail.reachedAt !== null) {
     const months = monthIndex + tail.reachedAt;
     return { sim: tail, months, delayMonths: months - oldMonths };

@@ -84,7 +84,9 @@ export default function AnalysisScreen() {
   const work = useMemo(() => {
     const d = useOnboardDraft.getState();
     if (!d.seeded || validateProfile(d.profile)) return null;
-    const input = buildAnalysisInput(d);
+    // 시작 전에 허리 · 인바디를 다시 넣으러 온 사람 — 카드에서 고른 '감량만'을 지킨다. 이미 시작한 프로젝트의 선택은 새 계획에 잇지 않는다
+    const before = useAppStore.getState().analysis;
+    const input = { ...buildAnalysisInput(d), ...(before?.input.cutOnly && before.decision !== 'started' ? { cutOnly: true } : {}) };
     const core = analyzeBody(input);
     // 거절 경로에서 쓸 무료 자동 구성 플랜도 지금 만들어 둔다(O6 "맞춤 루틴" 단계)
     const rec = core.projects.find((x) => x.recommended) ?? core.projects[0];
@@ -155,7 +157,8 @@ export default function AnalysisScreen() {
     saveAnalysis(a)
       .then((ok) => {
         const cur = useAppStore.getState().analysis;
-        if (ok && cur?.id === a.id) {
+        // 저장하는 사이 목표 몸 화면에서 기간을 바꿨으면(input 이 새것) 올릴 것이 남았다(12/29)
+        if (ok && cur?.id === a.id && cur.input === a.input) {
           const { pending: _p, ...rest } = cur;
           setAnalysis(rest);
         }

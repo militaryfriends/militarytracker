@@ -28,14 +28,15 @@ import { proStartLine } from '../../src/utils/proStartLine';
 import { saveOnboarding, saveProfile } from '../../src/services/authService';
 import { SaveTimeout, localDate } from '../../src/services/workoutService';
 import { recordProfileWeight } from '../../src/services/profileWeight';
-import { saveAnalysis, setAnalysisDecision } from '../../src/services/bodyService';
+import { cutOnlyNow, cutOnlyReady } from '../../src/services/aiService';
+import { saveAnalysis, setAnalysisDecision, toAnalysis } from '../../src/services/bodyService';
 import { buildLocalPlan } from '../../src/utils/planner';
 import { splitLabel } from '../../src/data/planTemplates';
 import { showAlert } from '../../src/utils/alert';
 import { ProjectGridCard } from '../../src/components/body/ProjectCard';
 import { ChangePreview } from '../../src/components/body/ChangePreview';
 import { analyzeBody } from '../../src/utils/bodyAnalysis';
-import type { CardProject, TargetAsk, TargetPlan } from '../../src/utils/projection';
+import { cutSpanOf, type CardProject, type TargetAsk, type TargetPlan } from '../../src/utils/projection';
 import { TargetPanel } from '../../src/components/body/TargetPanel';
 import { AccuracyMeter } from '../../src/components/onboard/StepBody';
 import { practiceLine, profileFromAnalysis } from '../../src/components/body/format';
@@ -89,6 +90,14 @@ export default function ProjectsScreen() {
   const signingUp = !!user && !user.onboardingDone;
   useEffect(() => { if (signingUp) reviveDraft(); }, [signingUp]);
 
+  // 감량 카드의 기간 고르기(감량만 · 근육까지) — 서버가 그 길을 알 때만 보인다(aiService cutOnlyReady)
+  const [spanOk, setSpanOk] = useState(cutOnlyNow);
+  useEffect(() => {
+    let alive = true;
+    cutOnlyReady().then((ok) => { if (alive) setSpanOk(ok); });
+    return () => { alive = false; };
+  }, []);
+
   // 카드 4장은 저장된 값이 아니라 입력으로 다시 계산한다(결정론적) — 옛 엔진으로 저장된 분석도 지금 카드로 보인다.
   // 서버(bodyProjectStart)도 같은 입력으로 다시 계산해 고른 카드를 만든다.
   const cards = useMemo<CardProject[] | null>(() => {
@@ -135,6 +144,17 @@ export default function ProjectsScreen() {
     // 무료 체험은 프리미엄에만 있다(12/25 대표) — 이름이 없으면 맥스도 14일 무료로 읽힌다
     ? tx('프리미엄 {storeTrial} 무료 체험 후 월 {replace}원', { storeTrial: trial, replace: now })
     : tx('월 {replace}원{v}', { replace: now, v: yearly ? tx(' · 연 {replace}원', { replace: yearly.price.replace('₩', '') }) : '' });
+
+  /**
+   * 감량만 · 근육까지 — 고른 값을 분석 입력에 둔다. 카드를 다시 그리는 화면(구독 · 오늘 탭 · 내 몸)과 프로젝트 시작이 모두 이 입력을 읽는다.
+   * 서버에는 시작하거나 나갈 때 한 번에 올린다(pending)
+   */
+  function pickSpan(only: boolean) {
+    if (!a || !!a.input.cutOnly === only) return;
+    const { cutOnly: _c, ...input } = a.input;
+    const core = analyzeBody(only ? { ...input, cutOnly: true } : input);
+    setAnalysis({ ...toAnalysis(a.userId, core, a.createdAt), id: a.id, decision: a.decision, pending: true });
+  }
 
   // 허리둘레를 넣으러 O3 로 — 입력 흐름이 스택에 있으면 그 화면까지 닫고, 없으면 새로 연다
   function addWaist() {
@@ -258,6 +278,9 @@ export default function ProjectsScreen() {
               selected={p.id === sel}
               onPress={running ? undefined : () => setPicked(p.id)}
               width={colW}
+              span={p.id === sel && !running && (spanOk || a.input.cutOnly) ? cutSpanOf(p) : null}
+              cutOnly={!!a.input.cutOnly}
+              onSpan={pickSpan}
             />
           ))}
         </View>

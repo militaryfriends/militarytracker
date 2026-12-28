@@ -29,6 +29,8 @@ export interface AnalysisInput {
   days: number;
   env: 'gym' | 'home';
   food: 'convenience' | 'self' | 'family' | 'out';
+  /** 목표 몸 화면에서 고른 '감량만'(감량 + 고정, 12/29) — 없으면 12개월. 카드를 다시 그리는 화면이 모두 같은 기간을 보이게 입력에 둔다 */
+  cutOnly?: boolean;
 }
 
 export interface GoalPick {
@@ -104,7 +106,7 @@ export function analyzeBody(input0: AnalysisInput, pick?: GoalPick): AnalysisCor
   const comp = estimateBodyComp(input);
   const coord = toCoord(input.sex, comp.bfPct, comp.nffmi);
   const cell = toCell(input.sex, comp.bfPct, comp.nffmi);
-  const ctx = { sex: input.sex, age: input.age, heightCm: input.heightCm, level: input.level, days: input.days, start: comp, waistCm: input.waistCm };
+  const ctx = { sex: input.sex, age: input.age, heightCm: input.heightCm, level: input.level, days: input.days, start: comp, waistCm: input.waistCm, cutOnly: input.cutOnly };
   const cards = buildCards(ctx);
   const rec = cards.find((c) => c.recommended) ?? cards[0];
   const g = pick ? resolveGoal(input, comp, pick) : { mode: 'auto' as const, ...rec.goal, name: rec.name };
