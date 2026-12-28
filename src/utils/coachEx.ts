@@ -337,15 +337,20 @@ function withDay(s: string, plan: Plan, show: (ko: string) => string): Line[] {
 
 /** 끝에 붙인 '(한쪽씩)' — 하는 방법이라 무엇을 바꿀지는 그대로다 */
 const EACH = /[(（]?\s*(?:한\s?(?:쪽|팔|손|다리)씩|(?:양쪽|좌우)\s?각각|(?:each|per) (?:side|arm|leg)|片[側手足]ずつ|左右(?:各|ずつ)|每[侧边]|单侧)\s*[)）]?\s*[.。]?\s*$/i;
+/** "오늘은 A 대신 B" · "A 를 B 로 바꾸지 말고 그대로" · "기구가 차 있으면 A 대신 B" — 저장된 루틴을 바꾸라는 말이 아니다(빈칸을 없앤 글에서 본다) */
+const ONLY_NOW = /^(?:오늘|지금|이번|today|tonight|now|今日|今|今天|现在)|그대로|바꾸지|필요없|아직|(?:있|없|차|붐비|바쁘)으?면|^if|don'?t|\byet\b|횟?회추가/i;
 /** 코치의 '다음 행동' 한 줄에서 앱이 대신 해 줄 수 있는 일. 없으면 null */
 export function coachMove(next: string | null | undefined, c: CoachMoveCtx): CoachMove | null {
   const { plan } = c;
   if (!next || next.length > 160 || !plan?.days.length || /[⟦⟧⟪⟫]/.test(next)) return null;
   if (c.want === 'body' || c.want === 'none') return null;
-  if (c.topic?.odd && !c.want) return null; // "스쿼트하면 눈앞이 노래져요" — 몸 이야기일 수 있다
+  // "스쿼트하면 눈앞이 노래져요" — 몸 이야기일 수 있다. AI 가 바꾸고 싶다는 말로 읽었어도 마찬가지다(12/28 재검수)
+  if (c.topic?.odd) return null;
   const seen = read(next.replace(EACH, ''), c.show);
   if (seen.hits.length > 2) return null;
   const said = textMove(seen, c, plan);
+  // 글이 바꾸기로 읽히지 않는데 오늘만 · 조건 · 그대로 두라는 말이면, 칸에 종목이 적혀 있어도 띄우지 않는다
+  if (!said && ONLY_NOW.test(seen.s)) return null;
   return c.want === 'plan' && c.change ? changeMove(c.change, said, seen, c, plan) : said;
 }
 
@@ -477,7 +482,9 @@ function addMove(all: readonly string[], anchor: readonly string[] | undefined, 
   const place = placeOf(l, onlyNow, c);
   // "삼두가 약해요" 에 준 '딥스' 는 삼두 쪽 딥스다 — 이름이 같은 종목 가운데 회원이 말한 부위로 좁힌다
   const mine = c.topic && mixed(all) ? all.filter(c.topic.wants) : [];
-  const ids = mine.length ? mine : all;
+  // "집에서 어깨는 뭐로 운동해요?" — 키우고 싶다는 말이 없어도 말한 부위 쪽이다. AI 가 바꾸고 싶다고 읽었을 때만
+  const said = !mine.length && c.want === 'plan' && c.topic && mixed(all) ? all.filter(c.topic.part) : [];
+  const ids = mine.length ? mine : said.length ? said : all;
   // 이미 하는 종목에 '2세트 추가' 는 세트를 늘리라는 말이다 — 루틴에 있거나, 오늘만 손으로 넣어 하는 중이거나
   if (!place || [...plan.days.map((d) => d.ids), c.now ?? []].some((x) => ids.some((id) => x.includes(id))) || /(?:^|\D)1(?:세트|sets?|セット|组)/.test(l.s)) return null;
   if (place === 'now') {

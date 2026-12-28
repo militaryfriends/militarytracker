@@ -315,7 +315,9 @@ export function finishCoach(
   if (line && !fell && !o.cares?.length) reply = withLine(line, reply);
   // 위기 이야기 바로 뒤 — 할 일 · 식단 카드 · 경고 · 응원을 붙이지 않는다
   if (o.cares?.some((c) => c.key === 'after_crisis')) return { ...out, reply, meal: null, cheer: null, next: null, warning: null };
-  return { ...out, reply, cheer: o.cares?.some((c) => c.hush) ? null : cheer, next, warning };
+  // 임신 · 병 · 약 · 저혈당 이야기에는 저장된 루틴을 바꾸는 버튼이 뜨지 않게 한다 — 모델이 plan 이라고 읽었어도 몸 이야기다(12/28 재검수)
+  const unfit = out.want === 'plan' && o.cares?.some((c) => c.key === 'pregnancy' || c.key === 'disease' || c.key === 'meds' || c.key === 'low_sugar');
+  return { ...out, reply, cheer: o.cares?.some((c) => c.hush) ? null : cheer, next, warning, ...(unfit ? { want: 'body' as const, change: undefined } : {}) };
 }
 
 /**

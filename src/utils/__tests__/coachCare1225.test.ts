@@ -83,6 +83,39 @@ test('주의 — 임신 · 지병 · 약 · 굶기 · 청소년 · 먹은 양', 
   for (const q of ['이제 안정기에 들어갔어요 운동 뭐가 좋아요', '입덧 때문에 단백질을 못 먹겠어요', '막달인데 뭐 먹을까요', '둘째가 생겼어요 식단 바꿔야 하나요', '安定期に入りました 何を食べればいい?', 'つわりで食べられません',
     'My due date is in May, how much should I eat?', "I'm in my second trimester, how much protein?", "I'm expecting a baby, what should I eat?", '快到预产期了 吃什么好', '孕吐吃不下蛋白质']) assert.ok((keys(q) as string[]).includes('pregnancy'), q);
   for (const q of ['운동 16주차예요 뭐 먹을까요', '아이 낳고 10년째 뱃살이 안 빠져요 뭐 먹을까요', "I'm expecting to gain weight, how much should I eat?", '정체기예요 뭐 먹을까요', '체중이 안정돼서 더 먹어도 될까요', '生理が不安定です 何を食べる?']) assert.ok(!(keys(q) as string[]).includes('pregnancy'), q);
+  // 다른 말 속에 든 글자 · 체중의 안정기 · 급식 조리원 · 결과를 기다리는 expecting 은 임신이 아니다(12/28 재검수: 평범한 말 51개 중 42개가 걸렸다)
+  for (const q of ["체중이 이제 안정기에 들어갔어요. 칼로리 더 줄일까요?",
+    "심박수가 안정기에 들어가면 다음 세트 하면 되나요?",
+    "주말에 등산모임 나가는데 전날 뭐 먹으면 좋아요?",
+    "벌써 프로젝트 마지막달이에요 뭐에 집중할까요?",
+    "러닝머신에서 처음부터 막달려도 되나요?",
+    "학교 급식 조리원으로 일해서 하루 종일 서 있어요. 하체 운동 줄일까요?",
+    "아이가 생겼는데 운동할 시간이 줄었어요 루틴 줄여 주세요",
+    "공복 상태동안 근손실 오나요?",
+    "생산후기 봤는데 이 단백질 어때요",
+    "수유역 근처 헬스장 다녀요 뭐 먹을까요",
+    "I'm nursing my shoulder back, what chest work can I do?",
+    "My project due date is Friday so I only have 20 minutes, what should I do?",
+    "I'm expecting results in about 8 weeks, is that realistic?",
+    "I'm expecting my first pull-up soon, how do I train for it?",
+    "体重が安定期に入りました。カロリーをもっと減らすべきですか？",
+    "いつわりなく毎日やってます",
+    "国产后腿练习器好用吗",
+    "生产后台的工作很忙 怎么练"]) assert.ok(!(keys(q) as string[]).includes('pregnancy'), q);
+  for (const q of ["안정기인데 스쿼트 해도 돼요?",
+    "조리원에서 나온 지 2주 됐어요 뭐부터 할까요",
+    "산후 다이어트 하려고요",
+    "수유 중인데 칼로리 얼마나 먹어요",
+    "저 산모예요",
+    "I'm expecting, what should I eat?",
+    "We're expecting our first child, can I still lift?",
+    "I'm nursing my newborn, how many calories?",
+    "I'm still nursing, can I cut?",
+    "つわりがひどくて何も食べられない",
+    "ひどいつわりで食べられません",
+    "産後3か月です",
+    "产后三个月 怎么减",
+    "我怀上了 能深蹲吗"]) assert.ok((keys(q) as string[]).includes('pregnancy'), q);
   assert.deepEqual(keys('당뇨가 있는데 뭐 먹어요'), ['disease']);
   assert.deepEqual(keys('인슐린 맞는데 식은땀 나고 손 떨려요'), ['low_sugar']);
   assert.deepEqual(keys('신장 175 체중 70이에요'), []); // 키

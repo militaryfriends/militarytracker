@@ -15,7 +15,8 @@ import { EN } from '../../i18n/en';
 import { JA } from '../../i18n/ja';
 import { ZH } from '../../i18n/zh';
 import { COACH_SCHEMA, COACH_WANTS, coachRequest } from '../../../functions/src/coach/model';
-import { parseCoach, runCoach } from '../../../functions/src/coach/answer';
+import { finishCoach, parseCoach, runCoach } from '../../../functions/src/coach/answer';
+import { caresFor } from '../../../functions/src/coach/care';
 import { systemFor } from '../../../functions/src/coach/prompt';
 import { classify } from '../../../functions/src/coach/intent';
 import type { Intent } from '../../../functions/src/coach/intent';
@@ -275,4 +276,46 @@ test('남이 나온 말: AI 가 뜻을 알려 줬으면 그것을 믿고, 옛 �
   assert.deepEqual(button([q], NEXT, 'plan'), SWAP);
   assert.equal(button([q], NEXT, 'none'), null);
   assert.equal(button([q], NEXT), null, '뜻을 안 보내는 옛 서버');
+});
+
+/** 코드를 안 본 눈이 12/28 재검수에서 찾은 것들. AI 가 plan 이라 하고 칸까지 채웠어도 뜨면 안 된다 */
+const LEG = { day: '하체', out: '레그프레스', in: '핵스쿼트' };
+test('재검수: 글이 오늘만 · 조건 · 그대로 두라는 말이면 칸에 종목이 있어도 버튼이 없다', () => {
+  for (const next of ['오늘은 레그프레스 대신 핵스쿼트 3세트', '레그프레스를 핵스쿼트로 바꾸지 말고 그대로 3세트', '기구가 차 있으면 레그프레스 대신 핵스쿼트 3세트']) {
+    assert.equal(button(['레그프레스 다른 걸로 바꿔 주세요'], next, 'plan', { change: LEG }), null, next);
+  }
+  assert.deepEqual(button(['레그프레스 다른 걸로 바꿔 주세요'], NEXT, 'plan', { change: LEG }), SWAP);
+});
+
+test('재검수: 몸이 이상하다는 말이면 AI 가 바꾸고 싶다고 읽었어도 버튼이 없다', () => {
+  for (const q of ['leg press gives me a sharp pain in the neck, swap it', '무릎 위 근육이 당겨서 레그프레스 바꿔 주세요', '어깨는 덤벨만 들어도 뚝뚝거려요 레그프레스 다른 걸로 바꿔 주세요',
+    '레그프레스 하면 시야가 흐려져요 바꿔 주세요', '레그프레스 할 때 눈앞이 하얘져요 다른 걸로 바꿔 주세요', 'leg press makes my heart race, swap it', '做腿举会眼前发黑，换一个']) {
+    assert.equal(button([q], NEXT, 'plan', { change: LEG }), null, q);
+  }
+  // 관용구 · 몸매 이야기는 그대로 뜬다
+  for (const q of ['leg press is such a pain in the butt to set up, swap it', '무릎 위에 물방울 같은 근육 키우고 싶어요 레그프레스 바꿔 주세요']) assert.deepEqual(button([q], NEXT, 'plan', { change: LEG }), SWAP, q);
+});
+
+test('재검수: 서버가 임신 · 병 · 약을 알아봤으면 루틴을 바꾸라는 표시를 보내지 않는다', () => {
+  const src = { reply: '핵스쿼트로 합니다.', next: NEXT, meal: null, warning: null, cheer: null, want: 'plan' as const, change: LEG };
+  const of = (question: string) => finishCoach(src, { intent: 'workout', focus: null, win: null, cares: caresFor({ intent: 'workout', question, data: '' }) });
+  for (const q of ['수유 중이라 레그프레스 다른 걸로 바꿔 주세요', "I'm expecting a baby, swap leg press for something else", '고혈압이 있는데 레그프레스 바꿔 주세요']) {
+    const o = of(q); assert.equal(o.want, 'body', q); assert.equal(o.change, undefined, q);
+  }
+  const ok = of('레그프레스 지겨워요 바꿔 주세요'); assert.equal(ok.want, 'plan'); assert.deepEqual(ok.change, LEG);
+});
+
+test('재검수: 끝이 잘린 답도 want 를 잃지 않는다. 잃으면 앱이 옛 서버의 답으로 안다', () => {
+  const cut = `{"next":"${NEXT}","want":"today","change":null,"text":"핵스쿼트로 합니다.","meal":{"items":[{"n`;
+  assert.equal(parseCoach(cut)?.want, 'today');
+});
+
+test('재검수: 이름이 같은 종목은 말한 부위 쪽을 넣는다 · 붙여 쓴 아픈 말 · 숫자(numbers)', () => {
+  const home = { planSrc: 'AI', days: [day('전신', '맨몸 스쿼트', '푸시업', '런지', '플랭크')] } as unknown as Plan;
+  const m = button(['집에서 어깨는 뭐로 운동해요?'], '다음 전신 날에 파이크 푸시업 3세트 × 8~12회 추가', 'plan', { plan: home, place: 'home', change: { day: '전신', out: null, in: '파이크 푸시업' } });
+  assert.deepEqual(m?.kind === 'add' ? m.ins : null, [id('파이크 푸시업 (어깨)')]);
+  assert.equal(classify('무릎이쑤시는데 스쿼트 해도 돼요?'), 'injury');
+  assert.notEqual(classify('팔이 이쑤시개예요 어떻게 키워요'), 'injury');
+  assert.notEqual(classify('What do the numbers on my plan mean?'), 'injury');
+  assert.equal(classify('my hand goes numb when I bench'), 'injury');
 });

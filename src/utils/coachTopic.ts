@@ -41,6 +41,8 @@ export interface AskTopic {
   wants: (id: string) => boolean;
   /** 다른 것으로 하고 싶다고 한 부위의 종목인가("가슴 운동이 지겨워요") — 바꾸기 */
   bored: (id: string) => boolean;
+  /** 회원이 말한 부위의 종목인가 — 이름이 같은 종목(어깨 · 가슴의 파이크 푸시업) 가운데 고를 때만 쓴다 */
+  part: (id: string) => boolean;
 }
 
 /** 종목 갈래: ['부위 앱이름' 에서 찾는 말, 회원이 부르는 말(한 · 영 · 일 · 중)]. 여기 없는 종목은 앱 이름 그대로 말했을 때만 알아듣는다 */
@@ -172,7 +174,7 @@ const STATE: readonly (readonly [RegExp, RegExp])[] = [
  */
 const LEAD = /(?:은|는|は)\s*$/;
 const ABOUT = new RegExp([
-  '^(?![^.!?]{0,40}(?:이상|시원찮|말썽|삐걱|묘하|소리|느낌|(?:들|잡|밀|기|하|쓰|앉|리|펴)면|때마다|(?:할|들|밀|쓸|릴)\\s?때|나면|해도|바꿔도))'
+  '^(?![^.!?]{0,40}(?:이상|시원찮|말썽|삐걱|묘하|소리|느낌|(?:들|잡|밀|기|하|쓰|앉|리|펴)면|때마다|(?:할|들|밀|쓸|릴)\\s?때|나면|해도|바꿔도|(?:들어|잡아|당겨|밀어|써|매달려|앉아|누워|돌려|올려|내려|닿아)도|뚝|덜컥))'
     + '(?:(?:이제|걍|그냥|차라리|좀|앞으로는?|다음부턴?|다음부터는?|그럼|일단|아예|혹시|보통|주로|계속|따로)\\s?){0,4}'
     + '(?:(?:다른|딴)\\s?(?:거|걸|것|운동|종목)|[뭘뭐]로|뭘\\s?[하해]|(?:무슨|어떤)\\s?(?:운동|종목|거|걸|것)'
     + '|(?:기구|머신|맨몸|케이블|덤벨|바벨|로프|밴드|프리웨이트|스미스)\\s?(?:으로|로|만|위주|말고|대신|없이|쪽|운동|종목|[이가]\\s?(?:(?:더|제일|훨씬)\\s?)?(?:좋|낫|나을|편|속편|맞|재밌|재미|쉬))|(?:앉아|서|누워|엎드려|매달려)서\\s?(?:하는|미는|당기는))',
@@ -183,7 +185,7 @@ const ABOUT = new RegExp([
 /** 몸 · 컨디션이 이상하다는 말, 그 근육 때문에 · 그 근육에 부담이 간다는 말 */
 const BODY = new RegExp([
   '(?:몸|컨디션)(?:이|은|도|가)?\\s?(?:(?:좀|영|너무|많이|계속|요즘)\\s?){0,2}(?:이상|별로|무거|처[져지]|꽝|최악|그[래렇]|나쁘|나빠)',
-  `${MUSCLE}\\s?(?:때문|(?:쪽)?에\\s?(?:무리|부담|힘이?\\s?안|뭔가)|에서\\s?(?:[가-힣]+\\s?){0,3}(?:소리|뚝|딱|뿌드득|우두둑))|(?:손가락|손끝|손발|발끝|발바닥|눈앞|귀에서|머리가)`,
+  `${MUSCLE}\\s?(?:때문|(?:쪽)?에\\s?(?:무리|부담|힘이?\\s?안|뭔가)|에서\\s?(?:[가-힣]{1,12}\\s?){0,3}(?:소리|뚝|딱|뿌드득|우두둑))|(?:손가락|손끝|손발|발끝|발바닥|눈앞|귀에서|머리가)`,
   '\\b(?:tingl\\w*|pins and needles|zaps?|jolts?|electric\\w*|see(?:ing)? (?:stars|spots)|ears? (?:ring\\w*|pop\\w*)|(?:my )?(?:fingers?|toes?|vision|head) (?:go(?:es)?|gets?|feels?|is|are)\\b)',
   // 그걸 하고 나면 힘 · 기운이 없다("힘이 없어서 풀업이 안 돼요" 는 근력 이야기다)
   // 한쪽만 — 힘 · 자극이 한쪽에만 온다('한쪽씩 하는 운동' 은 아니다)
@@ -215,7 +217,8 @@ const LOOKS = new RegExp([
 
 /** 관절이나 몸 상태 이야기인가. 이런 말에 준 답에는 버튼을 띄우지 않는다(하루 아픈 것은 '운동 조절' 이 오늘만 바꾼다) */
 export function jointTalk(text: string): boolean {
-  const s = text.replace(LOOKS, ' ').replace(NOT_BODY, ' ');
+  // 지우지 않고 근육 이름으로 바꾼다 — "무릎 위 근육이 당겨서" 는 근육이 당긴다는 말로 남아야 한다(12/28 재검수)
+  const s = text.replace(LOOKS, (m) => (/[가-힣]/.test(m) ? ' 근육' : /[a-z]/i.test(m) ? ' my quads' : /[ぁ-ん]/.test(m) ? '太もも' : '大腿')).replace(NOT_BODY, ' ');
   return JOINT.test(s) || BODY.test(s) || STATE.some(([who, fine]) => [...s.matchAll(who)].some((m) => { const rest = s.slice(m.index! + m[0].length); return !fine.test(rest) && !(LEAD.test(m[0]) && ABOUT.test(rest)); }));
 }
 
@@ -286,6 +289,7 @@ export function askTopic(said: readonly string[], show: (ko: string) => string):
     // 그 종목을 말한 마디에 뜻이 같이 있거나, 앞에서 말하고 마지막에 "그럼 뭐로 바꿔요?" 라고 했거나
     named: (id) => last.some((x, i) => says(id, i) && (TROUBLE.test(x) || TROUBLE.test(ask))),
     wants: (id) => partAnd(id, GROW) || pushed(id),
+    part: (id) => partAnd(id, /(?:)/),
     bored: (id) => partAnd(id, SWITCH),
   };
 }

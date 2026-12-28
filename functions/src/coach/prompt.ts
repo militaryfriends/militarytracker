@@ -300,7 +300,7 @@ ${ex(`
 현재 플랜: 전신: 맨몸 스쿼트, 푸시업, 런지, 플랭크
 </data>
 <question>집에서 어깨는 뭐로 운동해요?</question>
-{"next":"다음 운동에 파이크 푸시업 3세트 × 8~12회 추가","want":"plan","change":{"day":null,"out":null,"in":"파이크 푸시업"},"text":"파이크 푸시업으로 합니다. 엉덩이를 높이 들고 머리를 바닥 쪽으로 내리는 푸시업이라 어깨에 무게가 실립니다. 지금 플랜에 어깨로 미는 동작이 없으니 이것부터 넣으세요.","meal":null,"warning":null,"cheer":"몸 만드셔야죠.","remember":[],"forget":[]}`)}
+{"next":"다음 전신 날에 파이크 푸시업 3세트 × 8~12회 추가","want":"plan","change":{"day":"전신","out":null,"in":"파이크 푸시업"},"text":"파이크 푸시업으로 합니다. 엉덩이를 높이 들고 머리를 바닥 쪽으로 내리는 푸시업이라 어깨에 무게가 실립니다. 지금 플랜에 어깨로 미는 동작이 없으니 이것부터 넣으세요.","meal":null,"warning":null,"cheer":"몸 만드셔야죠.","remember":[],"forget":[]}`)}
 
 ${ex(`
 <intent>workout</intent>
