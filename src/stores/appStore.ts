@@ -232,7 +232,7 @@ interface AppState {
   /** at: 몇 번째 종목을 바꾸나. 안 주면 지금 보는 종목. 다른 종목을 바꾸면 보던 종목은 그대로 둔다(12/28 코치가 권한 바꾸기) */
   swapExercise: (newId: string, at?: number) => void;
   /** stay: 보던 종목에 그대로 있는다(12/28 코치가 권한 넣기). 안 주면 새 종목으로 간다 */
-  appendExercise: (newId: string, stay?: boolean) => boolean;
+  appendExercise: (newId: string, stay?: boolean, sets?: number) => boolean;
   /** 코치 버튼으로 하는 중인 운동에 넣은(out 이 있으면 바꾼) 종목을 되돌린다(12/28). 그 종목에 이미 적은 것이 있으면 그대로 두고 false */
   undoCoachEx: (ins: readonly string[], out?: string, was?: readonly SetRecord[]) => boolean;
   /** 운동 중 종목 순서 바꾸기 — from 번째를 to 자리로. 지금 하던 종목은 그대로 지금 종목으로 남는다 */
@@ -784,7 +784,7 @@ export const useAppStore = create<AppState>()(
         set({ session: withData(s, data, { exIdx: done.length && pos <= s.exIdx ? s.exIdx + 1 : s.exIdx }) });
       },
 
-      appendExercise: (newId, stay) => {
+      appendExercise: (newId, stay, sets) => {
         const s = get().session;
         const target = exById(newId);
         if (!s || !target) return false;
@@ -792,7 +792,7 @@ export const useAppStore = create<AppState>()(
         if (s.data.length >= LOG_MAX_EX) return false; // 12/21 기록 한 건 종목 상한(서버 규칙 30) — 안내는 화면이
         const data = [
           ...s.data,
-          { id: newId, sets: Array.from({ length: prescription(target, (get().profile?.level ?? 2) as 1 | 2 | 3).sets }, () => ({ w: '', r: '', done: false })) },
+          { id: newId, sets: Array.from({ length: sets ?? prescription(target, (get().profile?.level ?? 2) as 1 | 2 | 3).sets }, () => ({ w: '', r: '', done: false })) },
         ];
         set({ session: withData(s, data, { exIdx: stay ? s.exIdx : data.length - 1 }) });
         return true;
@@ -898,7 +898,7 @@ export const useAppStore = create<AppState>()(
       setDiet: (d) => set({ diet: d }),
       setDietLoading: (v) => set({ dietLoading: v }),
 
-      addChat: (msg) => set((s) => ({ chat: [...s.chat, { at: Date.now(), ...(msg.next && s.session ? { during: true } : {}), ...msg }].slice(-CHAT_KEEP) })),
+      addChat: (msg) => set((s) => ({ chat: [...s.chat, { at: Date.now(), ...(msg.next && s.session ? { during: s.session.startedAt } : {}), ...msg }].slice(-CHAT_KEEP) })),
       markCoachMeal: (msg, logged) => set((s) => ({ chat: s.chat.map((m) => (m === msg ? { ...m, logged } : m)) })),
       markCoachMove: (msg, moved) => set((s) => ({ chat: s.chat.map((m) => (m === msg ? { ...m, moved: moved ?? undefined } : m)) })),
       clearChat: () => set({ chat: [] }),

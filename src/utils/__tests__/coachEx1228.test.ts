@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { coachMove, type CoachMoveCtx } from '../coachEx';
-import { planAsk } from '../coachAsk';
+import { askWhen, planAsk } from '../coachAsk';
 import { ALL_EX } from '../../data/exercises';
 import { EN } from '../../i18n/en';
 import { JA } from '../../i18n/ja';
@@ -52,10 +52,12 @@ test('바꾸기 — 하는 중인 운동에 그 종목이 있으면 지금 운�
 });
 
 test('넣기 — 루틴에 없는 종목만, 같은 부위를 하는 가까운 날에', () => {
-  assert.deepEqual(go('다음 운동에 파이크 푸시업 3세트 × 8~12회 추가'),
-    { kind: 'add', where: 'plan', day: 1, ins: [id('파이크 푸시업')] });
+  assert.deepEqual(go('푸시업 3세트 × 8~12회 추가'), { kind: 'add', where: 'plan', day: 1, ins: [id('푸시업')] });
+  // '다음 운동에' 면 바로 다음 운동이 그 부위를 하는 날일 때만 — 하체 날 차례인데 상체 날에 넣지 않는다
+  assert.deepEqual(go('다음 운동에 푸시업 3세트 × 8~12회 추가', { today: 1 }), { kind: 'add', where: 'plan', day: 1, ins: [id('푸시업')] });
+  assert.equal(go('다음 운동에 푸시업 3세트 × 8~12회 추가'), null);
   assert.deepEqual(go('상체 A 끝에 딥스 3세트 넣기') && (go('상체 A 끝에 딥스 3세트 넣기') as { day: number }).day, 1);
-  assert.deepEqual((go('벤치프레스 뒤에 딥스 3세트 추가') as { day: number }).day, 1);
+  assert.deepEqual((go('다음 상체 A 날 벤치프레스 뒤에 딥스 3세트 추가') as { day: number }).day, 1);
 });
 
 test('뜨지 않아야 하는 말', () => {
@@ -100,10 +102,10 @@ test('영어 · 일본어 · 중국어 답에서도 같은 뜻으로', () => {
   assert.deepEqual(go(`Swap ${en(out)} for ${en(into)}, 3 sets`, { show: en }), want);
   assert.deepEqual(go(`次の上半身の日は${ja(out)}の代わりに${ja(into)}を3セット`, { show: ja }), want);
   assert.deepEqual(go(`下次上肢日把${zh(out)}换成${zh(into)}，3组`, { show: zh }), want);
-  const pike = '파이크 푸시업';
-  assert.equal(go(`Add ${en(pike)} to your next workout, 3 sets of 8-12`, { show: en })?.kind, 'add');
-  assert.equal(go(`次のトレーニングに${ja(pike)}を3セット追加`, { show: ja })?.kind, 'add');
-  assert.equal(go(`下次训练加上3组${zh(pike)}`, { show: zh })?.kind, 'add');
+  const push = '푸시업';
+  assert.equal(go(`Add ${en(push)} to your next workout, 3 sets of 8-12`, { show: en, today: 1 })?.kind, 'add');
+  assert.equal(go(`次のトレーニングに${ja(push)}を3セット追加`, { show: ja, today: 1 })?.kind, 'add');
+  assert.equal(go(`下次训练加上3组${zh(push)}`, { show: zh, today: 1 })?.kind, 'add');
 });
 
 test('바꾸고 되돌리면 처음 그대로 — 자리 · 붙인 묶음까지', () => {
@@ -125,8 +127,9 @@ test('서버 보기 글에 있는 다음 행동으로 — 뜰 것만 뜬다', ()
   // 보기 글 속 회원의 루틴(A 상체 · A 하체 · B 상체 · B 하체, 오늘은 B 상체)
   const plan = { planSrc: 'AI', days: ['A 상체', 'A 하체', 'B 상체', 'B 하체'].map((name, i) => ({ ...PLAN.days[i % 2 ? 0 : 1], id: name, name })) } as unknown as Plan;
   const hit = all.filter((s) => go(s, { plan, today: 2 }));
-  assert.equal(hit.length, 2, hit.join(' / '));
-  assert.ok(hit.some((s) => /상체 날 시티드 케이블로우 대신 덤벨로우 3세트/.test(s)) && hit.some((s) => /파이크 푸시업 3세트 × 8~12회 추가/.test(s)), hit.join(' / '));
+  // "다음 운동에 파이크 푸시업 추가" 에는 뜨지 않는다 — 그 이름의 종목이 가슴 · 어깨에 하나씩 있어 날을 말해야 고를 수 있다(12/28 재검수)
+  assert.equal(hit.length, 1, hit.join(' / '));
+  assert.match(hit[0], /상체 날 시티드 케이블로우 대신 덤벨로우 3세트/);
 });
 
 test('다른 말이 한마디라도 섞이면 버튼이 없다(12/28 검수에서 틀린 버튼이 뜨던 말들)', () => {
@@ -156,7 +159,7 @@ test('다른 말이 한마디라도 섞이면 버튼이 없다(12/28 검수에�
 test('말한 날에서만 바꾼다', () => {
   const b = { kind: 'swap', where: 'plan', day: 2, out: id('시티드 케이블로우'), in: id('덤벨로우') };
   assert.deepEqual(go('다음 상체 B 날 시티드 케이블로우 대신 덤벨로우 3세트', { today: 1 }), b);
-  assert.deepEqual(go('상체 B 날 끝에 딥스 3세트 추가', { today: 0 }) && (go('상체 B 날 끝에 딥스 3세트 추가', { today: 0 }) as { day: number }).day, 2);
+  assert.equal((go('상체 B 날 끝에 푸시업 3세트 추가', { today: 0 }) as { day: number }).day, 2);
   assert.equal(go('다음 하체 날 시티드 케이블로우 대신 덤벨로우 3세트'), null); // 그 날에 없는 종목
   // 오늘이 상체 B 인데 '오늘 상체 5종목' 은 오늘 것을 말한다
   assert.equal(go('오늘 상체 5종목, 50분', { today: 2 }), null);
@@ -175,7 +178,7 @@ test('아프다 · 병 · 약 · 시간 없다는 말과 그 뒤 세 마디까�
 
 test('운동 중에 받은 답은 지금 운동만 — 저장된 루틴을 바꾸지 않는다(12/28 검수: 41줄 가운데 41줄이 루틴을 바꿨다)', () => {
   const now = PLAN.days[1].ids; // 상체 A 를 하는 중
-  const add = { kind: 'add', where: 'now', day: 1, ins: [id('푸시업')] };
+  const add = { kind: 'add', where: 'now', day: 1, ins: [id('푸시업')], sets: 3 };
   for (const s of ['마지막에 푸시업 3세트 추가', '벤치프레스 뒤에 푸시업 3세트 추가', '푸시업 3세트 넣기']) assert.deepEqual(go(s, { today: 1, now }), add, s);
   assert.deepEqual(go('Finish with Push-ups, 3 sets', { today: 1, now, show: say(EN) }), add);
   // '다음' 이 다음 종목인지 다음 운동인지 모르는 말
@@ -222,4 +225,72 @@ test('힙쓰러스트 · 이두근을 물은 답에는 버튼이 뜬다, 몸 이
     'Tired of lunges. Any swap?', '胸だけが育ちません', '怎样不受伤地做深蹲？']) assert.equal(planAsk(q), true, q);
   for (const q of ['근육통이 심한데 벤치 대신 뭐 해요?', '두통이 있는데 해도 돼요?', '관절염이 있어요', '진통제 먹고 해도 돼요?', '혈압이 높아요', '위고비 맞고 있어요', '시간 부족해요', '힙쓰러스트 하다가 쓰러졌어요',
     'My back is bad, what instead of deadlifts?', 'I have a bad knee', 'My knee is swollen', 'I took painkillers, can I lift?', "I don't have time today", '膝が悪いのですがスクワットの代わりは？', '時間がありません', '腰不好，硬拉换什么？', '肌肉拉伤了', '我没有时间']) assert.equal(planAsk(q), false, q);
+});
+
+test('이름은 같은데 부위가 다른 종목 — 그날 하는 부위로, 모르면 버튼이 없다(12/28 재검수)', () => {
+  const [backRdl, legRdl] = [id('루마니안 데드리프트', 'back'), id('루마니안 데드리프트 (하체)', 'legs')];
+  // 하체 날에 등 쪽 것이 들어가 세트가 등으로 세어졌다. 코치에게 가는 종목표에는 괄호 없는 이름만 있다
+  assert.deepEqual(go('다음 하체 날에 루마니안 데드리프트 3세트 × 8~12회 추가'), { kind: 'add', where: 'plan', day: 0, ins: [legRdl] });
+  assert.deepEqual((go('레그익스텐션 대신 루마니안 데드리프트 3세트') as { in: string }).in, legRdl);
+  assert.deepEqual((go('다음 상체 A 날 랫풀다운 대신 루마니안 데드리프트 3세트') as { in: string }).in, backRdl);
+  const five = { planSrc: 'AI', days: [day('가슴', '벤치프레스', '펙덱 플라이'), day('등', '랫풀다운'), day('어깨', '오버헤드 프레스', '사이드 레터럴레이즈')] } as unknown as Plan;
+  assert.deepEqual(go('다음 어깨 날에 파이크 푸시업 3세트 추가', { plan: five }), { kind: 'add', where: 'plan', day: 2, ins: [id('파이크 푸시업 (어깨)')] });
+  assert.equal(go('다음 등 날에 파이크 푸시업 3세트 추가', { plan: five }), null);
+  for (const s of ['다음 운동에 파이크 푸시업 3세트 × 8~12회 추가', '파이크 푸시업 3세트 추가', '페이스풀 3세트 추가']) assert.equal(go(s, { plan: five }), null, s);
+  assert.deepEqual((go('마지막에 페이스풀 3세트 추가', { plan: five, today: 2, now: five.days[2].ids }) as { ins: string[] }).ins, [id('페이스풀 (어깨)')]);
+});
+
+test("운동 밖에서 '마지막에 · ○○ 끝나고' 는 오늘 조금 더 하라는 말일 수 있다 — 날을 말했을 때만", () => {
+  for (const s of ['마지막에 푸시업 2세트 추가', '맨 끝에 푸시업 3세트 넣기', '벤치프레스 끝나고 푸시업 3세트 추가', '벤치프레스 다음에 푸시업 3세트 추가']) assert.equal(go(s, { today: 1 }), null, s);
+  assert.equal(go('Finish with Push-ups, 3 sets', { today: 1, show: say(EN) }), null);
+  assert.equal(go(`Add ${say(EN)('푸시업')} after ${say(EN)('벤치프레스')}, 3 sets`, { today: 1, show: say(EN) }), null);
+  assert.equal(go('最後に腕立て伏せを3セット追加', { today: 1, show: say(JA) }), null);
+  assert.equal((go('상체 A 날 마지막에 푸시업 3세트 추가') as { day: number }).day, 1);
+  // 하는 중인 운동에는 코치가 말한 세트 수만큼
+  assert.equal((go('마지막에 푸시업 2세트 추가', { today: 1, now: PLAN.days[1].ids }) as { sets?: number }).sets, 2);
+});
+
+test("질문에만 있는 '때' — 오늘만 · 다음부터 · 조금 더", () => {
+  const swap = '벤치프레스 대신 덤벨 벤치프레스 4세트';
+  assert.ok(go(swap, { when: askWhen('벤치프레스가 재미없어요') }));
+  for (const [q, before] of [['오늘 여행지 헬스장인데 벤치가 없어요', []], ['여기는 벤치가 없네요', ['출장 와서 호텔 헬스장이에요']], ['지금 벤치에 사람이 있어요', []],
+    ["I'm travelling and there's no bench", []], ['今日はベンチが空いていません', []], ['今天没有卧推架', []]] as [string, string[]][]) {
+    assert.equal(go(swap, { when: askWhen(q, before) }), null, q);
+    // 답이 다음 날을 콕 집었으면 루틴이다
+    assert.ok(go(`다음 상체 날 ${swap}`, { when: askWhen(q, before) }), q);
+  }
+  // '지금 루틴' 의 지금은 때가 아니다
+  assert.ok(go(swap, { when: askWhen('지금 루틴에서 벤치 말고 다른 거 하고 싶어요') }));
+  const run = { today: 1, now: PLAN.days[1].ids };
+  assert.ok(go(swap, { ...run, when: askWhen('벤치에 자리가 없어요') }));
+  for (const q of ['벤치는 다음부터 뺄래요', '앞으로 벤치 안 하고 싶어요', 'I want to drop bench from next time', '次からベンチをやめたい', '以后不想做卧推了']) {
+    assert.equal(go(swap, { ...run, when: askWhen(q) }), null, q);
+  }
+  assert.ok(go('오늘은 상체 A 40분', { when: askWhen('오늘 하체 말고 뭐 해요?') }));
+  for (const q of ['오늘 상체도 조금 하고 싶어요', '컨디션 좋은데 더 할 거 없어요?', 'Can I train upper today too?', '今日は上半身も少しやりたい', '今天也想练上肢']) {
+    assert.equal(go('오늘은 상체 A 40분', { when: askWhen(q) }), null, q);
+  }
+  assert.equal(go('오늘은 상체 A 20분'), null);
+});
+
+test("'다음 주엔' 은 그 한 주만 · 일본어의 下半身 은 '다음' 이 아니다 · 하루 두 번 운동", () => {
+  assert.equal(go('다음 주엔 벤치프레스 대신 덤벨 벤치프레스 3세트'), null);
+  assert.ok(go('다음 주부터 벤치프레스 대신 덤벨 벤치프레스 3세트'));
+  const four = { planSrc: 'AI', days: [day('상체', '벤치프레스', '풀업'), day('하체', '바벨 스쿼트', '힙쓰러스트'), day('상체 B', '덤벨 벤치프레스', '풀업'), day('하체 B', '레그프레스', '힙쓰러스트')] } as unknown as Plan;
+  const ja = say(JA);
+  const at = (s: string) => (go(s, { plan: four, today: 2, show: ja }) as { day: number }).day;
+  assert.equal(at(`下半身の日は${ja('힙쓰러스트')}の代わりに${ja('글루트 브릿지')}を3セット`), 1);
+  assert.equal(at(`次の下半身の日は${ja('힙쓰러스트')}の代わりに${ja('글루트 브릿지')}を3セット`), 3);
+  // 첫 운동에서 받은 답은 그날 두 번째 운동에 넣지 않는다
+  const two = { today: 1, now: PLAN.days[1].ids, during: true, past: true };
+  assert.equal(go('마지막에 푸시업 3세트 추가', two), null);
+  assert.equal((go('다음 하체 날 레그프레스 대신 런지 3세트', two) as { where: string }).where, 'plan');
+});
+
+test('몸 이야기 — 재검수에서 놓친 말과 괜히 막던 말', () => {
+  for (const q of ['발목이 꺾였어요', '허리가 묵직해서 데드는 좀 그래요', '승모가 뭉쳐서 고개를 못 돌리겠어요', '물리치료 다니는 중인데 하체 해도 돼요?', '목에 담이 온 것 같아요',
+    'My knee keeps flaring up', 'I rolled my ankle yesterday', 'Pinched nerve in my neck', "I'm completely wiped out", 'My shoulder has been cranky lately',
+    'ぎっくり腰になりました', '肩が上がりません', '腱鞘炎っぽいです', '昨日あまり眠れませんでした', '昨天闪了腰', '早上落枕了', '脚崴了', '昨晚熬夜了', '浑身没力气']) assert.equal(planAsk(q), false, q);
+  for (const q of ['벤치 무게가 3주째 안 올라가요', '쉬는 시간 짧게 가져가도 돼요?', '가동범위를 짧게 하는 게 나아요?', '스쿼트 자세가 안 좋은 것 같아요', "I'm sick of leg press, anything else?",
+    'How do I stop my hips coming off the bench?', 'My back day feels a bit off, what should I change?', '练背没有感觉怎么办', '器械太忙了排不到']) assert.equal(planAsk(q), true, q);
 });

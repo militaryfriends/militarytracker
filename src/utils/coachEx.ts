@@ -14,12 +14,14 @@ import { canDo } from '../data/equipment';
 import { ALL_EX, exById, type Place } from '../data/exercises';
 import { hurtsWhere, type Joint } from '../data/joints';
 import { hasSimilar, MAX_DAY_EX } from './planAddons';
+import type { AskWhen } from './coachAsk';
 import type { Plan, SetRecord } from '../types';
 
 export type CoachMove =
   /** where: 'now' = 하는 중인 운동에서, 'plan' = 루틴의 그 날에서 */
   | { kind: 'swap'; where: 'plan' | 'now'; day: number; out: string; in: string }
-  | { kind: 'add'; where: 'plan' | 'now'; day: number; ins: string[] }
+  /** sets: 하는 중인 운동에 넣을 때 코치가 말한 세트 수("푸시업 2세트 추가") */
+  | { kind: 'add'; where: 'plan' | 'now'; day: number; ins: string[]; sets?: number }
   /** 오늘은 이 날을 한다 — 루틴은 그대로 */
   | { kind: 'day'; day: number };
 
@@ -33,6 +35,10 @@ export interface CoachMoveCtx {
   left?: readonly string[] | null;
   /** 운동 중에 받은 답 — 그 운동이 끝난 뒤에는 '다음 상체 날' 처럼 루틴의 날을 콕 집은 말에만 버튼을 띄운다 */
   during?: boolean;
+  /** 그 답을 받은 운동은 끝났고 지금은 다른 운동을 하는 중이다(하루 두 번) — 지금 운동에는 넣지 않는다 */
+  past?: boolean;
+  /** 질문에 있는 '때' 말(coachAsk askWhen) — 답 한 줄에 날이 안 적혔을 때 본다 */
+  when?: AskWhen;
   place: Place;
   /** 가진 기구(kitOf) — 안 주면 장소만 본다 */
   kit?: Set<string>;
@@ -171,7 +177,8 @@ const JA_SETS = `(?:,?${N}セット(?:ずつ)?(?:,?${X}${N}回)?|,?${N}回,?${X}
 const ZH_SETS = `(?:,?(?:做)?${N}组(?:,?${X}(?:每组)?${N}[次下])?|,?${N}[次下],?${X}${N}组)?`;
 const LANGS: readonly Lang[] = [
   {
-    pre: '(?:다음(?:번|주)?(?:에|엔|에는|부터|부터는)?(?:운동(?:에|엔|에는|부터|때)?)?,?)?(?:⟪⟫(?:날|데이|운동|루틴)?(?:에|의|에서|에는|엔|은|부터)?[,:]?)?',
+    // '다음 주엔 …' 은 그 한 주만 하자는 말일 때가 많다 — '다음 주부터' 만 루틴이다(12/28 재검수)
+    pre: '(?:(?:다음주부터(?:는)?|다음번?(?:에|엔|에는|부터|부터는)?(?:운동(?:에|엔|에는|부터|때)?)?),?)?(?:⟪⟫(?:날|데이|운동|루틴)?(?:에|의|에서|에는|엔|은|부터)?[,:]?)?',
     now: '(?:(?:오늘|지금|이번)(?:은|엔|에는)?(?:운동(?:에|에서|엔)?)?,?)',
     swap: [
       [`⟦a⟧(?:을|를|은|는)?(?:대신(?:에|으로)?|말고|빼고),?⟦b⟧(?:을|를)?${KO_SET}(?:으로|로|을|를)?(?:하기|하세요|해요|합니다|해보세요|넣기|넣으세요|진행|진행하기|이어가기|${KO_CHANGE})?`, 'ab'],
@@ -247,7 +254,9 @@ const PARTS: readonly (readonly [RegExp, readonly string[]])[] = [
   [/힙|둔근/, ['힙', 'glutes', 'glute', 'ヒップ', '臀部', '臀']], [/푸시/, ['푸시', 'push', 'プッシュ', '推']], [/풀(?!바디)/, ['풀', 'pull', 'プル', '拉']],
 ];
 /** 다음 운동을 말한 줄 — 하는 중인 운동이 아니라 루틴이다 */
-const NEXT = /^(?:다음|次|下)|next/;
+const NEXT = /^(?:다음|次|下(?!半身|肢|体))|next/;
+/** 그날 운동 안의 자리를 말한 줄("마지막에 · 벤치프레스 끝나고") */
+const SPOT = /끝에|마지막에|뒤에|⟧다음에|끝나고|finishwith|attheend|after|最後|最后|末尾/;
 /** 날 이름이어도 날로 읽지 않는 낱말("오늘" 이라는 날이 있는 루틴) */
 const TALK = /^(?:오늘|지금|이번|다음|내일|운동|루틴|날|today|tonight|now|next|workout|session|routine|今日|本日|今|次|今天|现在|下次|运动|训练)$/;
 /** 이름 뒤에 붙는 '날' — '푸시데이' 와 'push day' 를 부위 이름으로 줄여 본다 */
@@ -306,10 +315,19 @@ export function coachMove(next: string | null | undefined, c: CoachMoveCtx): Coa
   return null;
 }
 
-/** 같은 이름의 종목이 둘이면(어깨 · 등의 페이스풀) 할 수 있는 것, 그중 부위가 맞는 것 */
-function pick(ids: readonly string[], c: CoachMoveCtx, part?: string): string | null {
+const partOf = (id: string) => exById(id)?.part;
+/** 이름은 같은데 부위가 다른 종목들인가 — 다이아몬드 푸시업 · 딥스 · 파이크 푸시업 · 루마니안 데드리프트 · 페이스풀 */
+const mixed = (ids: readonly string[]): boolean => new Set(ids.map(partOf)).size > 1;
+/**
+ * 그중 지금 장소 · 기구 · 몸으로 할 수 있는 하나. 부위가 갈리면 near(그날 종목, 바꾸기면 빼는 종목)와 같은 부위로 고르고,
+ * 같은 부위가 없으면 고르지 않는다 — 하체 날에 등 쪽 루마니안 데드리프트가 들어가 세트가 등으로 세어졌다(12/28 재검수)
+ */
+function pick(ids: readonly string[], c: CoachMoveCtx, near: readonly string[]): string | null {
   const ok = ids.filter((id) => { const e = exById(id); return !!e && e.pl.includes(c.place) && (!c.kit || canDo(id, c.kit)) && !hurtsWhere(id, c.pain).length; });
-  return ok.find((id) => exById(id)?.part === part) ?? ok[0] ?? null;
+  if (!mixed(ids)) return ok[0] ?? null;
+  const n = (id: string) => near.filter((x) => partOf(x) === partOf(id)).length;
+  const best = [...ok].sort((a, b) => n(b) - n(a))[0];
+  return best && n(best) ? best : null;
 }
 /** 오늘부터 차례대로 본 날 번호 — 날을 말했으면 그 날들만. 운동 중이면 오늘 것은 맨 뒤다('다음 상체 날' 은 지금 하는 상체가 아니다) */
 const order = (plan: Plan, c: CoachMoveCtx, l: Line): number[] =>
@@ -320,26 +338,28 @@ const order = (plan: Plan, c: CoachMoveCtx, l: Line): number[] =>
  *  · 운동 중에 받은 답은 지금 하는 운동 이야기다. '다음 상체 날' 처럼 루틴의 날을 콕 집었을 때만 루틴이다
  *  · 운동 중의 '다음' 은 다음 종목인지 다음 운동인지 알 수 없고, 그 운동이 끝난 뒤에는 바꿀 것이 없다 → 버튼 없음
  *  · 운동 중이 아닐 때 '오늘 · 지금' 은 오늘만 바꾸라는 말이다. 루틴을 바꾸지 않는다
+ *  · 때가 질문에만 있기도 하다: "오늘 여행지라 스미스머신이 없어요" 의 답에 '다음' 이 없으면 오늘 이야기고,
+ *    운동 중에 "풀업은 다음부터 뺄래요" 라고 물었으면 지금 운동을 바꾸지 않는다(12/28 재검수)
  */
 function placeOf(l: Line, onlyNow: boolean, c: CoachMoveCtx): 'plan' | 'now' | null {
-  if (!c.now && !c.during) return onlyNow ? null : 'plan';
   const next = NEXT.test(l.s);
+  if (!c.now && !c.during) return onlyNow || (!next && c.when?.once) ? null : 'plan';
   if (l.days && next) return 'plan';
-  return c.now && !l.days && !next ? 'now' : null;
+  return c.now && !c.past && !l.days && !next && !c.when?.later ? 'now' : null;
 }
 
 function swapMove(from: readonly string[], to: readonly string[], onlyNow: boolean, l: Line, c: CoachMoveCtx, plan: Plan): CoachMove | null {
   const place = placeOf(l, onlyNow, c);
   if (place === 'now') {
     const out = from.find((id) => c.now!.includes(id));
-    const into = out && (c.left ?? c.now!).includes(out) ? pick(to, c, exById(out)?.part) : null;
+    const into = out && (c.left ?? c.now!).includes(out) ? pick(to, c, [out]) : null;
     return into && !c.now!.includes(into) ? { kind: 'swap', where: 'now', day: c.today, out: out!, in: into } : null;
   }
   if (!place) return null;
   for (const day of order(plan, c, l)) {
     const out = from.find((id) => plan.days[day].ids.includes(id));
     if (!out) continue;
-    const into = pick(to, c, exById(out)?.part);
+    const into = pick(to, c, [out]);
     // 빼는 종목과 같은 계열(랫풀다운 ↔ 와이드 랫풀다운)은 바꾸기라 괜찮고, 그날 남는 종목과 겹치면 넣지 않는다
     const rest = plan.days[day].ids.filter((id) => id !== out);
     return into && into !== out && !hasSimilar(rest, into) ? { kind: 'swap', where: 'plan', day, out, in: into } : null;
@@ -351,25 +371,33 @@ function addMove(ids: readonly string[], anchor: readonly string[] | undefined, 
   const place = placeOf(l, onlyNow, c);
   // 이미 하는 종목에 '2세트 추가' 는 세트를 늘리라는 말이다 — 루틴에 있거나, 오늘만 손으로 넣어 하는 중이거나
   if (!place || [...plan.days.map((d) => d.ids), c.now ?? []].some((x) => ids.some((id) => x.includes(id))) || /(?:^|\D)1(?:세트|sets?|セット|组)/.test(l.s)) return null;
-  const one = pick(ids, c);
-  if (!one) return null;
-  if (place === 'now') return !hasSimilar(c.now!, one) ? { kind: 'add', where: 'now', day: c.today, ins: [one] } : null;
+  if (place === 'now') {
+    const one = pick(ids, c, c.now!);
+    const n = Number(/(\d+)(?:세트|sets?|セット|组)/.exec(l.s)?.[1] ?? 0);
+    return one && !hasSimilar(c.now!, one) ? { kind: 'add', where: 'now', day: c.today, ins: [one], ...(n > 1 && n < 7 ? { sets: n } : {}) } : null;
+  }
+  // 날을 말하지 않은 '마지막에 · 벤치프레스 끝나고' 는 오늘 조금 더 하라는 말일 때가 많고, 부위가 갈리는 이름은 어느 쪽인지 알 수 없다
+  const next = NEXT.test(l.s);
+  if (!l.days && ((!next && SPOT.test(l.s)) || mixed(ids))) return null;
   const days = order(plan, c, l);
-  const part = exById(one)!.part;
-  // 날을 말하지 않았으면 — 자리를 알려 준 종목이 있는 날, 같은 부위를 하는 가장 가까운 날. 둘 다 없으면 어디에 넣을지 앱이 고르지 않는다
+  const same = (d: number) => plan.days[d].ids.some((x) => ids.some((id) => partOf(id) === partOf(x)));
+  // 날을 말하지 않았으면 — 자리를 알려 준 종목이 있는 날, 같은 부위를 하는 가장 가까운 날('다음 운동에' 면 바로 다음 운동이 그런 날일 때만).
+  // 둘 다 없으면 어디에 넣을지 앱이 고르지 않는다
   const day = anchor ? days.find((d) => anchor.some((id) => plan.days[d].ids.includes(id)))
-    : l.days ? (l.exact ? days[0] : days.find((d) => plan.days[d].ids.some((id) => exById(id)?.part === part)) ?? days[0])
-      : days.find((d) => plan.days[d].ids.some((id) => exById(id)?.part === part));
+    : l.days ? (l.exact ? days[0] : days.find(same) ?? days[0])
+      : (next ? days.slice(0, 1) : days).find(same);
   if (day === undefined) return null;
   const has = plan.days[day].ids;
-  return hasSimilar(has, one) || has.length >= MAX_DAY_EX ? null : { kind: 'add', where: 'plan', day, ins: [one] };
+  const one = pick(ids, c, has);
+  return !one || hasSimilar(has, one) || has.length >= MAX_DAY_EX ? null : { kind: 'add', where: 'plan', day, ins: [one] };
 }
 
 /** 오늘은 다른 날 하기 — 하는 중인 운동이 있으면 바꾸지 않는다. 부위로 불렀으면 그런 날이 하나뿐일 때만 */
 function dayMove(l: Line, c: CoachMoveCtx, plan: Plan): CoachMove | null {
-  // "오늘 코어 10분 · 오늘 팔 1종목" 은 조금 더 하라는 말이지 그날 운동을 통째로 바꾸라는 말이 아니다
+  // "오늘 코어 10분 · 오늘 팔 1종목" 은 조금 더 하라는 말이지 그날 운동을 통째로 바꾸라는 말이 아니다.
+  // "오늘 팔도 조금 하고 싶어요" 에 준 "오늘은 팔 운동 20분" 도 그렇다(12/28 재검수)
   const few = (re: RegExp, n: number) => { const m = re.exec(l.s); return !!m && Number(m[1]) < n; };
-  if (c.now || c.during || !l.days || few(/(\d+)분/, 20) || few(/(\d+)종목/, 3)) return null;
+  if (c.now || c.during || c.when?.also || !l.days || few(/(\d+)분/, 21) || few(/(\d+)종목/, 3)) return null;
   const days = order(plan, c, l);
   // 오늘이 '상체 B' 인데 "오늘 상체 5종목" 은 오늘 것을 말한다
   const mine = flat(plan.days[c.today]?.name ?? '').s;
