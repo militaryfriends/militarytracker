@@ -23,8 +23,8 @@
  * 아이폰은 애플 버튼이 같이 보일 때만 구글 버튼이 뜬다(애플 심사 4.8) — 애플 로그인 권한이 든 빌드(nativeParts.appleSignIn)여야 한다.
  */
 export const SOCIAL = {
-  googleWebClientId: '',
-  googleIosClientId: '',
+  googleWebClientId: '958822539189-5r52alqcktl442nj49egsl67klbbcb72.apps.googleusercontent.com',
+  googleIosClientId: '958822539189-hjurv42hnolqdco47hjjm4bttg13jcfv.apps.googleusercontent.com',
   /** 웹(Firebase 팝업)에서 구글 로그인 — Google 사용 설정만 하면 된다 */
   googleOnWeb: false,
   /**

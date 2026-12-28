@@ -9,9 +9,9 @@ import { SOCIAL } from '../../config/social';
 
 const read = (p: string): string => readFileSync(p, 'utf8');
 
-test('버튼은 꺼져 있다 — 값이 비어 있고 애플도 false(안 돌려 본 버튼이 심사 · 유저에게 보이지 않게)', () => {
-  assert.equal(SOCIAL.googleWebClientId, '');
-  assert.equal(SOCIAL.googleIosClientId, '');
+test('안드로이드 새 빌드(12/28): 구글 값은 채우고(대표 폰에서 먼저 확인), 애플은 아직 꺼 둔다', () => {
+  assert.match(SOCIAL.googleWebClientId, /^958822539189-5r52/);
+  assert.match(SOCIAL.googleIosClientId, /^958822539189-hjur/);
   assert.equal(SOCIAL.apple, false);
 });
 
