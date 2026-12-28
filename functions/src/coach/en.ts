@@ -66,7 +66,7 @@ export const EN: LangKeys = {
       /\bgrip\b|thumbless|straps?\b|momentum|traps|lats|delts?|glutes?|hamstrings?/i,
       /cardio|running|\brun\b|walking|steps|cycling|jump rope|stairs|what (should i|to) (do|train) today/i,
       /substitut|alternative|swap|equipment|dumbbell|barbell|machine|band|bodyweight|gym|at home/i,
-      /\brest\b|rest day|stretch|warm-?up|body part/i, /\bchest\b|\bback\b|shoulders?|\barms?\b|\blegs?\b|\bbutt\b|\babs\b|\bcore\b/i],
+      /\brest\b|rest day|stretch|warm-?up|body part/i, /\bchest\b|\bback\b|shoulders?|\barms?\b|\blegs?\b|\bbutt\b|\babs\b|\bcore\b|\bcal(?:f|ves)\b|\b(?:bi|tri)ceps?\b|\bquads?\b|\bforearms?\b|\bcrunch(?:es)?\b/i],
     motivation: [/tired|exhausted|lazy|motivat|give up|quit|hate|don'?t want to|don'?t feel like|not in the mood|can'?t be bothered|can'?t do (it|this)|stress|burn(ed|t)? out|no time|bored|boring|depress|annoy|unmotivated|haven'?t (worked out|been to the gym|trained)/i],
     app: [/\bapp\b/i, /button|screen|tab\b|setting/i, /subscri|payment|refund|cancel|notification|log ?in|sign ?in|log ?out|sign ?out|delete (my )?account/i],
   } as Record<'diet' | 'workout' | 'progress' | 'motivation' | 'app', RegExp[]>,

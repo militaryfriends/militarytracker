@@ -137,7 +137,7 @@ const NOT_MO = /(?:^|[、。,.!?！？\s])もし(?!も?[たてま])|いつも/g;
 const JOINT = new RegExp([
   '무릎(?!\\s?(?:푸[시쉬]업|대고|꿇고))|손목(?!\\s?(?:컬|스트랩|보호대|운동))|발목|팔꿈치|고관절|사타구니|서혜부|척추(?!\\s?기립)|꼬리뼈|관절|인대|힘줄|아킬레스|정강이',
   '골반(?!\\s?(?:을|이|도|좀)?\\s?(?:(?:더|좀)\\s?)?(?:넓|키|라인|만들|운동|작|좁))',
-  '허리(?!\\s?(?:라인|둘레|사이즈|살|통|벨트|군살|운동|(?:[가를도은는]\\s?)?(?:더\\s?)?(?:얇|가늘|잘록|들어)))|(?:^|[\\s,.!?])목(?=이|은|도|에|뒤|\\s|$)',
+  '허리(?!\\s?(?:에\\s?비[해하]|보다|라인|둘레|사이즈|살|통|벨트|군살|운동|(?:[가를도은는]\\s?)?(?:더\\s?)?(?:얇|가늘|잘록|들어)))|(?:^|[\\s,.!?])목(?=이|은|도|에|뒤|\\s|$)',
   '\\b(?:knees?(?! (?:raises?|push-?ups?|tucks?))|wrists?(?! (?:curls?|straps?|wraps?|rollers?))|elbows?|ankles?|groin|(?:lower|low) back|spine|tailbone|joints?|tendons?|ligaments?|achilles|shins?)\\b',
   '\\bhips?\\b(?! (?:thrusts?|hinges?|abduct\\w*|adduct\\w*|bridges?|dips?|machines?))|\\bneck\\b(?! (?:curls?|extensions?|press\\w*))',
   '膝|ひざ|手首|足首|肘|ひじ|股関節|腰(?!回り|まわり|围|线|带)|(?:^|[^手足乳])首(?![先选次要都页届])|関節|靭帯|アキレス|背骨',
@@ -147,11 +147,11 @@ const MUSCLE = '(?:어깨|등|가슴|팔|이두|삼두|엉덩이|둔근|종아�
 /** 키우는 근육이 '~가 · ~은' 으로 나오면 상태 이야기다("어깨가 영 시원찮아요"). 약하다 · 작다 · 자극이 없다는 말만 괜찮다 */
 const STATE: readonly (readonly [RegExp, RegExp])[] = [
   [new RegExp(`${MUSCLE}(?:이(?!나|랑|라|면|든)|가|은|는|쪽이|쪽은)\\s?`, 'g'),
-    /^[^.!?]{0,14}?(?:약|작[아은]|좁|부족|빈약|모자|안\s?(?:커|크|자라|늘|붙)|안\s?나[와오]|안\s?생|덜\s?(?:자|크|커|발달|먹|나)|얇|가늘|짧|길어|처[져진졌]|납작|밋밋|뒤처|뒤떨|부실|커지|커졌|넓|두꺼|두껍|자극|안\s?먹|잘\s?먹|고민|콤플렉스|욕심|목표|싶|언제|뭐(?!랄)|몇\s?(?:종목|번|세트|개|일)|없는\s?날|따로|안\s?하|해야|넣|추가|빼|빠져|빠졌|운동|키우|키워)/],
+    /^(?:아예\s?|하나도\s?|전혀\s?)?없(?:네|는데|어요|더라|습니)|^[^.!?]{0,14}?(?:비어\s?보|이쑤시개|젓가락|약|작[아은]|좁|부족|빈약|모자|안\s?(?:커|크|자라|늘|붙)|안\s?나[와오]|안\s?생|덜\s?(?:자|크|커|발달|먹|나)|얇|가늘|짧|길어|처[져진졌]|납작|밋밋|뒤처|뒤떨|부실|커지|커졌|넓|두꺼|두껍|자극|안\s?먹|잘\s?먹|고민|콤플렉스|욕심|목표|싶|언제|뭐(?!랄)|몇\s?(?:종목|번|세트|개|일)|없는\s?날|따로|안\s?하|해야|넣|추가|빼|빠져|빠졌|운동|키우|키워)/],
   [/\b(?:my|the) (?:(?:upper|mid|front|rear) )?(?:back|shoulders|chest|pecs|lats|traps|arms|biceps|triceps|legs|quads|hamstrings|glutes|calves|abs)\b(?:'(?:s|re))?\s?/gi,
     /^(?!(?:is|are|was|were|has|have|had|feels?|felt|gets?|got|keeps?|kept|still|not|been|acting|seems?|kinda|kind of|a bit|a little|hates?|won'?t|can'?t|starts?|started|(?:is|are)n'?t)\b)|^[^.!?]{0,36}?\b(?:small\w*|weak\w*|narrow\w*|lag\w*|behind|flat|skinny|thin|tiny|puny|stubborn|undertrained|not growing|never grow\w*|(?:isn'?t|aren'?t|won'?t) grow\w*|bigger|wider|stronger|growing|feel (?:it|anything|nothing))\b/i],
   // 한쪽만 말하면("my shoulder · my left arm") 거의 언제나 그 몸이 이상하다는 말이다
-  [/\b(?:(?:my|the) )?(?:(?:left|right) )?(?:shoulder|calf|hamstring|quad|glute|bicep|tricep|pec|lat|trap)\b(?:'s)?(?![- ](?:press\w*|pull\w*|push\w*|days?|workouts?|work|routine|exercises?|training|curls?|raises?|muscles?|size|width|development|dominant|focus\w*|activation|machine|bridges?|kickbacks?|extensions?|dips?|deck|fl(?:y|ye|ies|yes)|ham|bar))\s?/gi,
+  [/\b(?:(?:my|the) )?(?:(?:left|right) )?(?:shoulder|calf|hamstring|quad|glute|bicep|tricep|pec|lat|trap)\b(?:'s)?(?![- ](?:moves?|movements?|isolation|finishers?|press\w*|pull\w*|push\w*|days?|workouts?|work|routine|exercises?|training|curls?|raises?|muscles?|size|width|development|dominant|focus\w*|activation|machine|bridges?|kickbacks?|extensions?|dips?|deck|fl(?:y|ye|ies|yes)|ham|bar))\s?/gi,
     /^[^.!?]{0,36}?\b(?:small\w*|weak\w*|narrow\w*|lag\w*|behind|flat|skinny|thin|bigger|growing)\b/i],
   [/\b(?:my|the) (?:left|right|other) (?:arm|leg|side|hand|foot|forearm|hip)\b\s?/gi, /^[^.!?]{0,30}?\b(?:smaller|weaker|thinner|skinnier|narrower|lag\w*|behind|bigger|growing)\b/i],
   [/(?:肩|背中|胸|腕|もも(?:裏|前)?|太もも|お尻|ハム(?:スト)?|ふくらはぎ|二頭|三頭|僧帽筋|広背筋)(?:が|は)/g,
@@ -165,6 +165,8 @@ const BODY = new RegExp([
   `${MUSCLE}\\s?(?:때문|(?:쪽)?에\\s?(?:무리|부담|힘이?\\s?안|뭔가)|에서\\s?(?:[가-힣]+\\s?){0,3}(?:소리|뚝|딱|뿌드득|우두둑))|(?:손가락|손끝|손발|발끝|발바닥|눈앞|귀에서|머리가)`,
   '\\b(?:tingl\\w*|pins and needles|zaps?|jolts?|electric\\w*|see(?:ing)? (?:stars|spots)|ears? (?:ring\\w*|pop\\w*)|(?:my )?(?:fingers?|toes?|vision|head) (?:go(?:es)?|gets?|feels?|is|are)\\b)',
   // 그걸 하고 나면 힘 · 기운이 없다("힘이 없어서 풀업이 안 돼요" 는 근력 이야기다)
+  // 한쪽만 — 힘 · 자극이 한쪽에만 온다('한쪽씩 하는 운동' 은 아니다)
+  '(?:왼|오른|한)\\s?(?:쪽|팔|손|다리)(?:에)?만\\s?(?:[가-힣]+\\s?){0,2}(?:힘|자극|먼저|아|뻐|당|땡|굵|지[치쳐])|\\bmy (?:left|right|weak(?:er)?) side\\b|\\b(?:one|left|right) side (?:only|gives|does|takes|feels|gets)\\b',
   '(?:하면|하고\\s?나(?:면|서|니)|할\\s?때(?:마다)?|하다가?)[^.!?]{0,8}(?:힘|기운)이?\\s?(?:[가-힣]+\\s?){0,2}(?:없|빠지|빠져|풀리|풀려|안\\s?나)',
   "\\b(?:i|i'?m|me) (?:\\w+ )?feel(?:ing)? (?:so |really |very |a bit |kinda |super )?(?:sick|dead|off|faint|shaky|woozy|queasy|weird|funny|ill|bad|terrible|awful)\\b",
   '(?:体|カラダ)が(?:変|重|おかし)|身体(?:有点|很|好)?(?:怪|重|累|不对)',

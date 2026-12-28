@@ -8,11 +8,16 @@
  */
 import { PREFILL } from './prompt';
 
+/** 회원이 바라는 것(12/28) — 앱은 'plan' 일 때만 루틴을 바꾸는 버튼을 띄운다(src/utils/coachEx.ts). 뜻은 prompt.ts <output> 의 want */
+export const COACH_WANTS = ['body', 'today', 'plan', 'none'] as const;
+export type CoachWant = (typeof COACH_WANTS)[number];
+
 /** 답 JSON 스키마 — prompt.ts <output> 과 같은 키 · 같은 순서 */
 export const COACH_SCHEMA = {
   type: 'object',
   properties: {
     next: { type: 'string' },
+    want: { type: 'string', enum: COACH_WANTS },
     text: { type: 'string' },
     meal: {
       anyOf: [
@@ -42,7 +47,7 @@ export const COACH_SCHEMA = {
     remember: { type: 'array', items: { type: 'string' } },
     forget: { type: 'array', items: { type: 'integer' } },
   },
-  required: ['next', 'text', 'meal', 'warning', 'cheer', 'remember', 'forget'],
+  required: ['next', 'want', 'text', 'meal', 'warning', 'cheer', 'remember', 'forget'],
   additionalProperties: false,
 } as const;
 

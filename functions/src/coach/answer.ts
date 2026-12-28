@@ -8,6 +8,7 @@ import { normalizeCheer, normalizeMeal, normalizeWarning, type CoachMeal } from 
 import { allergyRegex, ALLERGY_FAMILY } from '../engine/allergy';
 import type { Intent } from './intent';
 import { takeMarks, withLine } from './line';
+import { COACH_WANTS, type CoachWant } from './model';
 import { firstJson } from './parse';
 import { SAID_ALREADY, type Focus } from './signals';
 import { checkText, stripSentences } from './validate';
@@ -29,6 +30,8 @@ export interface CoachOut {
   warning: string | null;
   cheer: string | null;
   next: string | null;
+  /** 회원이 바라는 것 — 앱이 '다음 행동' 을 버튼으로 바꿀지 정할 때 본다(12/28). 모델이 안 썼으면 없다 */
+  want?: CoachWant;
   /** 코치 메모에 더할 것 · 지울 번호 — 회원에게는 보내지 않는다(서버가 저장 후 뗀다, coach/memory.ts) */
   remember?: string[];
   forget?: number[];
@@ -80,15 +83,16 @@ export function cleanNext(raw: unknown): string | null {
 /** 모델 답(JSON) → 글 · 식단 카드 · 경고 · 응원 · 다음 행동. 깨진 JSON 을 회원에게 보여 주지 않는다(null → 실패 처리) */
 export function parseCoach(raw: string, dayKcal?: number, lang: Lang = 'ko'): CoachOut | null {
   // `{"next":"` 로 시작시켰는데 null 을 쓴 경우
-  const fixed = raw.replace(/^\s*\{"next":"null\s*,\s*"text"/, '{"next":null,"text"');
+  const fixed = raw.replace(/^\s*\{"next":"null\s*,\s*"(want|text)"/, '{"next":null,"$1"');
   const d = firstJson(fixed);
   if (d) {
     const { text: reply, mark, off } = takeMarks(clip(d.text, 1200).trim());
     const bare = (x: unknown) => (typeof x === 'string' ? takeMarks(x).text : x);
     const meal = normalizeMeal(d.meal, dayKcal);
+    const want = COACH_WANTS.find((x) => x === d.want);
     if (reply || meal) {
       return {
-        reply: reply || mealOnly(lang), meal, warning: normalizeWarning(bare(d.warning)), cheer: normalizeCheer(bare(d.cheer)), next: cleanNext(bare(d.next)),
+        reply: reply || mealOnly(lang), meal, warning: normalizeWarning(bare(d.warning)), cheer: normalizeCheer(bare(d.cheer)), next: cleanNext(bare(d.next)), ...(want ? { want } : {}),
         remember: strList(d.remember), forget: intList(d.forget), ...(mark ? { mark } : {}), ...(off ? { lineOff: true } : {}),
       };
     }

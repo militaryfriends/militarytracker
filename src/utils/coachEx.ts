@@ -26,6 +26,12 @@ export type CoachMove =
   /** 오늘은 이 날을 한다 — 루틴은 그대로 */
   | { kind: 'day'; day: number };
 
+/**
+ * 회원이 바란 것 — 코치 AI 가 답과 같이 알려 준다(12/28 새 서버, functions/src/coach/prompt.ts 의 want).
+ * body 몸이 이상하다는 말 · today 오늘이나 며칠의 이야기 · plan 앞으로 루틴이 달라지기를 바란다 · none 그 밖
+ */
+export type CoachWant = 'body' | 'today' | 'plan' | 'none';
+
 export interface CoachMoveCtx {
   plan: Plan | null;
   /** 오늘 할 날 */
@@ -40,6 +46,8 @@ export interface CoachMoveCtx {
   past?: boolean;
   /** 이 답을 받기 전에 오늘 루틴 운동을 끝냈다(stats.ts doneBy) — '오늘 …' 이 돌아보는 말이 되는 때다 */
   done?: boolean;
+  /** 코치 AI 가 읽은 회원의 바람. 옛 서버의 답에는 없다 → 앱이 회원의 말을 다 알아들었을 때만 루틴을 바꾼다 */
+  want?: CoachWant | null;
   /** 무엇을 물은 답인가(coachTopic askTopic). null 이면 가리지 않는다 — 문장 꼴만 보는 시험에서만 쓴다 */
   topic: AskTopic | null;
   place: Place;
@@ -120,7 +128,8 @@ function names(show: (ko: string) => string): [string, string[]][] {
     // AI 가 흔히 줄여 적는 이름('스미스머신 벤치' · 'Smith bench') — 다른 종목의 이름과 겹치면 쓰지 않는다
     const press = (n: string) => n.replace(/(.(?:벤치|bench))(?:프레스|press)$/, '$1');
     const smith = (n: string) => n.replace(/^(스미스|smith)(?:머신|machine)/, '$1');
-    for (const [n, ids] of [...by]) for (const s of [press(n), smith(n), press(smith(n))]) if (!by.has(s)) by.set(s, ids);
+    const lateral = (n: string) => n.replace(/레터럴$/, '레터럴레이즈').replace(/推举$/, '肩推');
+    for (const [n, ids] of [...by]) for (const s of [press(n), smith(n), press(smith(n)), lateral(n), n === '사이드레터럴레이즈' ? `덤벨${n}` : n]) if (!by.has(s)) by.set(s, ids);
     list = [...by].sort((a, b) => b[0].length - a[0].length);
     nameCache.set(key, list);
   }
@@ -139,11 +148,11 @@ function read(text: string, show: (ko: string) => string): { s: string; hits: st
     for (let i = s.indexOf(n); i >= 0; i = s.indexOf(n, i + 1)) {
       const end = i + n.length;
       if (!(head[i] || glued(s, i)) || used.some((u) => i < u.end && end > u.at)) continue;
-      // 영어는 낱말 한가운데서 끝나지 않는다('row' 가 'rowing' 에) — 여럿꼴 s 는 이름에 붙여 읽는다
+      // 영어는 낱말 한가운데서 끝나지 않는다('row' 가 'rowing' 에) — 여럿꼴(lunges · crunches)은 이름에 붙여 읽는다
       const tail = /[a-z]/.test(n[n.length - 1]) && end < s.length && /[a-z]/.test(s[end]) && !head[end];
-      const plural = tail && s[end] === 's' && (end + 1 >= s.length || head[end + 1] || !/[a-z]/.test(s[end + 1]));
-      if (tail && !plural) continue;
-      used.push({ at: i, end: plural ? end + 1 : end, ids });
+      const many = !tail ? 0 : /^s(?![a-z])/.test(s.slice(end)) || (s[end] === 's' && head[end + 1]) ? 1 : /(?:ch|sh|s|x)$/.test(n) && s.startsWith('es', end) && (head[end + 2] || !/[a-z]/.test(s[end + 2] ?? '')) ? 2 : 0;
+      if (tail && !many) continue;
+      used.push({ at: i, end: end + many, ids });
     }
   }
   used.sort((a, b) => a.at - b.at);
@@ -178,12 +187,13 @@ interface Lang {
   day: readonly string[];
 }
 const KO_KG = '(?:,?\\d+(?:\\.\\d+)?(?:kg|킬로|파운드|lbs?))?';
-const KO_SETS = `(?:,?${N}세트(?:씩)?(?:,?${X}${N}회(?:씩)?)?|,?${N}회(?:씩)?,?${X}${N}세트(?:씩)?)`;
+// 버티는 종목은 초로 적는다. 세트 없이 초만 있는 줄('플랭크 10초 추가')은 더 버티라는 말이라 읽지 않는다
+const KO_SETS = `(?:,?${N}세트(?:씩)?(?:,?${X}${N}[회초](?:씩)?)?|,?${N}[회초](?:씩)?,?${X}${N}세트(?:씩)?)`;
 const KO_SET = `${KO_KG}(?:${KO_SETS}|,?${N}회(?:씩)?)?`;
 const KO_CHANGE = '(?:바꾸기|바꾸세요|바꿔요|바꿔보세요|바꿔보기|바꿉니다|교체|교체하기|교체하세요|대체|대체하기|대체하세요|변경|변경하기)';
-const EN_SETS = `(?:,?(?:for|do)?${N}sets?(?:of|${X})?(?:${N}(?:to\\d+)?(?:reps?)?)?|,?\\d+[×x*✕]${N}(?:reps?)?)?`;
-const JA_SETS = `(?:,?${N}セット(?:ずつ)?(?:,?${X}${N}回)?|,?${N}回,?${X}${N}セット)?`;
-const ZH_SETS = `(?:,?(?:做)?${N}组(?:,?${X}(?:每组)?${N}[次下])?|,?${N}[次下],?${X}${N}组)?`;
+const EN_SETS = `(?:,?(?:for|do)?${N}sets?(?:of|${X})?(?:${N}(?:to\\d+)?(?:reps?|seconds?|secs?)?)?|,?\\d+[×x*✕]${N}(?:reps?|seconds?|secs?)?)?`;
+const JA_SETS = `(?:,?${N}セット(?:ずつ)?(?:,?${X}${N}[回秒])?|,?${N}[回秒],?${X}${N}セット)?`;
+const ZH_SETS = `(?:,?(?:做)?${N}组(?:,?${X}(?:每组)?${N}[次下秒])?|,?${N}[次下秒],?${X}${N}组)?`;
 const LANGS: readonly Lang[] = [
   {
     // '다음 주엔 …' 은 그 한 주만 하자는 말일 때가 많다 — '다음 주부터' 만 루틴이다(12/28 재검수)
@@ -266,7 +276,7 @@ const RULES: readonly Rule[] = LANGS.flatMap((l) => {
  * 루틴의 날 이름은 어느 언어에서든 한국어로 저장돼 있다. 하체 날과 레그데이는 같은 날이다(영어로는 둘 다 leg day).
  */
 const PARTS: readonly (readonly [RegExp, readonly string[]])[] = [
-  [/상체/, ['상체', 'upperbody', 'upper', '上半身', '上肢', '上身']], [/하체|레그|다리/, ['하체', '레그', '다리', 'lowerbody', 'lower', 'legs', 'leg', '下半身', '下肢', '下身', 'レッグ', '腿部', '腿', '脚']],
+  [/상체/, ['상체', 'upperbody', 'upper', '上半身', '上肢', '上身', '上体']], [/하체|레그|다리/, ['하체', '레그', '다리', 'lowerbody', 'lower', 'legs', 'leg', '下半身', '下肢', '下身', '下体', 'レッグ', '腿部', '腿', '脚']],
   [/전신|풀바디/, ['전신', '풀바디', 'fullbody', '全身']], [/가슴/, ['가슴', 'chest', '胸部', '胸']], [/등/, ['등', 'back', '背中', '背部', '背']],
   [/어깨/, ['어깨', 'shoulders', 'shoulder', '肩部', '肩']], [/팔/, ['팔', 'arms', 'arm', '手臂', '腕']], [/복근/, ['복근', 'abs', '腹筋', '腹肌']], [/코어/, ['코어', 'core', '体幹', '核心']],
   [/힙|둔근/, ['힙', 'glutes', 'glute', 'ヒップ', '臀部', '臀']], [/푸시/, ['푸시', 'push', 'プッシュ', '推']], [/풀(?!바디)/, ['풀', 'pull', 'プル', '拉']],
@@ -307,8 +317,11 @@ function withDay(s: string, plan: Plan, show: (ko: string) => string): Line[] {
     const w = all.length ? say.find((x) => s.includes(x)) : undefined;
     if (!w) continue;
     // '脚B日 · 上半身B日' — 갈래 뒤의 글자는 이름에 그 글자가 든 날이다. 그런 날이 없으면 읽지 않는다
-    const tag = /^[a-d](?![a-z])/.exec(s.slice(s.indexOf(w) + w.length))?.[0] ?? '';
-    const days = tag ? all.filter((i) => new RegExp(`(?:^|[^a-z])${tag}(?![a-z])`).test(flat(plan.days[i].name).s)) : all;
+    const tag = /^[a-d](?=day|workout|session|[^a-z]|$)/.exec(s.slice(s.indexOf(w) + w.length))?.[0] ?? '';
+    const has = (i: number, t: string) => new RegExp(`(?:^|[^a-z])${t}(?![a-z])`).test(flat(plan.days[i].name).s);
+    let days = tag ? all.filter((i) => has(i, tag)) : all;
+    // '하체 · 하체 B' 인 루틴의 하체를 AI 는 '하체 A' 라고 부른다 — 갈래 글자가 없는 날이 하나뿐일 때만
+    if (tag === 'a' && !days.length) { const bare = all.filter((i) => !has(i, '[a-d]')); if (bare.length === 1) days = bare; }
     const c = days.length ? cut(w + tag) : null;
     if (c) out.push({ s: c, days, exact: false });
   }
@@ -322,7 +335,8 @@ const EACH = /[(（]?\s*(?:한\s?(?:쪽|팔|손|다리)씩|(?:양쪽|좌우)\s?�
 export function coachMove(next: string | null | undefined, c: CoachMoveCtx): CoachMove | null {
   const { plan } = c;
   if (!next || next.length > 160 || !plan?.days.length || /[⟦⟧⟪⟫]/.test(next)) return null;
-  if (c.topic?.odd) return null; // "스쿼트하면 눈앞이 노래져요" — 몸 이야기일 수 있다
+  if (c.want === 'body' || c.want === 'none') return null;
+  if (c.topic?.odd && !c.want) return null; // "스쿼트하면 눈앞이 노래져요" — 몸 이야기일 수 있다
   const seen = read(next.replace(EACH, ''), c.show);
   const { hits } = seen;
   if (hits.length > 2) return null;
@@ -380,9 +394,16 @@ function placeOf(l: Line, onlyNow: boolean, c: CoachMoveCtx): 'plan' | 'now' | n
  * 저장된 루틴을 바꿔도 되는 물음인가 — 회원이 그 종목 · 부위(asked)를 말했거나 루틴을 통째로 물었고, 하루 사정이 아닐 때(12/28 네 번째 검수).
  * 서버 코치는 언제나 '다음 ○○ 날' 로 답하니 답에 '다음' 이 있다고 봐주면 "오늘은 스쿼트 말고 다른 거 하고 싶어요" 가 루틴을 영구히 바꾼다(여섯 번째 검수).
  * '오늘' 은 오늘 운동을 끝낸 뒤("오늘 레그컬이 제일 별로였어요")에만 다음 이야기다.
+ * 말뜻은 AI 가 읽어 준다(want). 앱이 아는 낱말만으로 가리면 코드를 안 본 사람이 쓴 부탁 60줄 중 6줄에만 버튼이 떴다.
+ * 그래도 앱이 아는 하루 사정 · 그대로 두겠다는 말이 섞였으면 AI 가 뭐라고 했든 띄우지 않는다 — 둘 다 맞다고 할 때만이다.
  */
-const mayPlan = (l: Line, c: CoachMoveCtx, asked: (k: AskTopic) => boolean): boolean =>
-  !c.topic || (!c.topic.away && !c.topic.strange && !(c.topic.once && !(c.done && NEXT.test(l.s))) && (c.topic.plan || asked(c.topic)));
+function mayPlan(l: Line, c: CoachMoveCtx, asked: (k: AskTopic) => boolean): boolean {
+  const k = c.topic;
+  if (c.want && c.want !== 'plan') return false;
+  if (!k) return true;
+  if (k.away || (k.once && !(c.done && NEXT.test(l.s)))) return false;
+  return !!c.want || (!k.strange && (k.plan || asked(k)));
+}
 
 /** "벤치프레스 대신" 인데 그날 벤치프레스가 '스미스머신 벤치프레스' 하나뿐이면 그것을 말한다. 둘이거나, 넣을 종목이 그것이면 알 수 없다 */
 function nick(from: readonly string[], to: readonly string[], ids: readonly string[]): string | undefined {

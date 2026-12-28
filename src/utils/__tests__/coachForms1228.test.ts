@@ -96,3 +96,39 @@ test('운동 중에 AI 가 이름을 줄여 적거나 끝에 한마디 붙인 �
   assert.deepEqual(go('ko', '케이블 크런치 뒤에 시티드 힙 어브덕션 머신 3세트 × 10~15회', 1), { kind: 'add', where: 'now', day: 1, ins: [ids('시티드 힙 어브덕션 머신')], sets: 3 });
   assert.equal(go('ko', '케이블 크런치 뒤에 시티드 힙 어브덕션 머신', 1), null);
 });
+
+/** 코드를 안 본 사람이 쓴 부탁 60줄에 새 지시문을 그대로 준 AI 가 쓴 답에서(12/28) — 뜻은 다 맞는데 앱이 못 읽던 꼴 */
+test("AI 가 고쳐 부른 이름을 읽는다: '하체' 를 '하체 A' 로 · 버티는 종목의 초 · 다른 말로 옮긴 날 이름", () => {
+  const ids = (n: string) => { const e = ALL_EX.find((x) => x.n === n); assert.ok(e, n); return e.id; };
+  const d = (name: string, ...ex: string[]) => ({ id: name, name, focus: '', ids: ex.map(ids) });
+  const days = [d('상체', '스미스머신 벤치프레스', '풀업', '로프 푸시다운'), d('하체', '바벨 스쿼트', '레그컬'), d('상체 B', '시티드 케이블로우', '사이드 레터럴레이즈'), d('하체 B', '레그프레스', '불가리안 스플릿 스쿼트')];
+  const by: Record<string, (x: string) => string> = { ko: (x) => x, en: (x) => (EN as Record<string, string>)[x] ?? x, ja: (x) => (JA as Record<string, string>)[x] ?? x, zh: (x) => (ZH as Record<string, string>)[x] ?? x };
+  const go = (lang: string, next: string, plan = days) => coachMove(next.replace(/\{([^}]+)\}/g, (_, k) => by[lang](k)), { plan: { planSrc: 'AI', days: plan } as unknown as Plan, today: 0, now: null, place: 'gym', pain: [], topic: null, show: by[lang] });
+  const swap = (day: number, out: string, into: string) => ({ kind: 'swap', where: 'plan', day, out: ids(out), in: ids(into) });
+  const add = (day: number, name: string) => ({ kind: 'add', where: 'plan', day, ins: [ids(name)] });
+  assert.deepEqual(go('ko', '다음 하체 A 날에 런지 3세트 × 8~12회 추가'), add(1, '런지'));
+  assert.deepEqual(go('ko', '다음 상체 A 날 풀업 대신 랫풀다운 3세트 × 8~12회'), swap(0, '풀업', '랫풀다운'));
+  assert.deepEqual(go('en', 'Next Lower A day: add {런지}s, 3 sets x 8-12 per leg.'), add(1, '런지'));
+  assert.deepEqual(go('en', 'Next Upper A day: swap {로프 푸시다운} for {클로즈그립 벤치프레스}, 3 sets x 8-12.'), swap(0, '로프 푸시다운', '클로즈그립 벤치프레스'));
+  assert.deepEqual(go('ja', '次の下半身Aの日、{바벨 스쿼트}の代わりに{고블릿 스쿼트} 3セット×8〜12回'), swap(1, '바벨 스쿼트', '고블릿 스쿼트'));
+  assert.deepEqual(go('zh', '下次上体B日，{시티드 케이블로우}换成{덤벨로우}，3组×8~12次'), swap(2, '시티드 케이블로우', '덤벨로우'));
+  // 어깨를 하는 상체 날('상체 B') — 날을 부위로 불렀으면 같은 부위를 하는 날이다
+  assert.deepEqual(go('zh', '下次上体日加入{덤벨 숄더프레스}，3组×8~12次'), add(2, '덤벨 숄더프레스'));
+  // 그런 갈래가 없으면 읽지 않는다. 이름에 글자가 든 루틴이면 그 글자의 날이다
+  assert.equal(go('ko', '다음 상체 C 날 풀업 대신 랫풀다운 3세트'), null);
+  assert.equal(go('ko', '다음 하체 A 날에 런지 3세트 추가', [d('상체 A', '풀업'), d('하체 B', '레그컬'), d('하체 C', '레그프레스')]), null);
+  assert.deepEqual(go('ko', '다음 하체 A 날에 런지 3세트 추가', [d('A 하체', '레그컬'), d('B 하체', '레그프레스')]), add(0, '런지'));
+  // 두 날을 한꺼번에 말한 답은 한 날만 바꾸는 버튼이 되지 않는다
+  assert.equal(go('ko', '상체 A·B 날의 풀업 대신 랫풀다운 3세트 × 8~12회'), null);
+  // 버티는 종목은 초로 적는다. 세트 없이 초만 있으면 더 버티라는 말이다
+  assert.deepEqual(go('ko', '다음 상체 B 날 끝에 플랭크 3세트 × 40~60초 추가'), add(2, '플랭크'));
+  assert.deepEqual(go('en', 'Next Upper B day: add {플랭크}s, 3 sets x 40-60 seconds at the end.'), add(2, '플랭크'));
+  assert.deepEqual(go('ja', '次の下半身Bの日に{플랭크}を3セット × 40〜60秒追加'), add(3, '플랭크'));
+  assert.deepEqual(go('zh', '下次下肢日加{플랭크}，3组×40~60秒'), add(1, '플랭크'));
+  for (const x of ['플랭크 10초 추가', '다음 하체 날 플랭크 40초 추가', '다음 하체 날 플랭크 10초씩 추가']) assert.equal(go('ko', x), null, x);
+  // 이름을 조금 달리 적은 것 · 영어의 여럿꼴 es
+  assert.deepEqual(go('en', 'Next Lower day: swap leg curls for hanging knee raises, 3 sets x 10-12.', [d('상체', '풀업'), d('하체', '레그컬')]), swap(1, '레그컬', '행잉 니레이즈'));
+  assert.deepEqual(go('en', 'Next Lower day: swap cable crunches for planks, 3 sets x 40-60 seconds.', [d('상체', '풀업'), d('하체', '케이블 크런치')]), swap(1, '케이블 크런치', '플랭크'));
+  assert.deepEqual(go('zh', '下次上体日，杠铃推举换成哑铃肩推，3组×8~12次', [d('상체', '오버헤드 프레스'), d('하체', '레그컬')]), swap(0, '오버헤드 프레스', '덤벨 숄더프레스'));
+  assert.deepEqual(go('ko', '다음 상체 B 날 덤벨 사이드 레터럴레이즈 대신 케이블 사이드 레터럴레이즈 3세트 × 12~15회'), swap(2, '사이드 레터럴레이즈', '케이블 사이드레터럴'));
+});

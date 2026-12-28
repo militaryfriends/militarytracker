@@ -1027,7 +1027,7 @@ export const aiCoach = onCall(
         tone: `${tone.form}/${tone.len}`, diet: req.data?.diet === true && dietEnabled,
         mem: { has: notes.length, add: remembered.length, forget: Array.isArray(drop) ? drop.length : 0, asked: `${result!.remember?.length ?? 0}/${result!.forget?.length ?? 0}` }, empty, ms: COACH_DEADLINE_MS - budget.left(), v: dietLog ? `${PROMPT_VERSION}+${DIET_LOG_VERSION}` : PROMPT_VERSION,
       });
-      const resp = { reply: result!.reply, meal: result!.meal, warning: result!.warning, cheer: result!.cheer, next: result!.next, quota: q, remembered,
+      const resp = { reply: result!.reply, meal: result!.meal, warning: result!.warning, cheer: result!.cheer, next: result!.next, ...(result!.want ? { want: result!.want } : {}), quota: q, remembered,
         ...(dietAsk ? { dietAsk: true } : {}) };
       if (reqId) await finishRequest(acc.uid, reqId, qKey, resp);
       return resp;
