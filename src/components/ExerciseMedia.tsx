@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import {
   View, Image, StyleSheet, StyleProp, TextStyle, ViewStyle, ImageSourcePropType,
 } from 'react-native';
@@ -77,12 +77,12 @@ function VideoMedia({
 }: Props & { src: VideoSource; poster: ImageSourcePropType | null }) {
   useThemeMode();
   const ex = exById(exId);
-  // 첫 프레임이 그려질 때까지 썸네일로 덮어 둔다 — 영상을 받는 동안 검은 화면 방지.
-  // 오프라인이라 영상을 못 받으면 썸네일이 그대로 남는다.
-  const [ready, setReady] = useState(false);
   const mountedAt = useRef(Date.now()).current;
+  const timed = useRef(false);
 
-  const { player, onLayout } = useLoopVideo(src, (p) => {
+  // 영상 장면이 그려질 때까지(drawn) 썸네일로 덮어 둔다 — 영상을 받는 동안 검은 화면 방지.
+  // 오프라인이라 영상을 못 받으면 썸네일이 그대로 남는다.
+  const { player, onLayout, drawn, onDrawn } = useLoopVideo(src, (p) => {
     // 처음 여는 영상이 1초 넘게 썸네일로 멈춰 있던 것(12/11) — 안드로이드 기본은 영상 2초 분량을 받아야 재생을 시작한다.
     // 클립이 3~6초라 절반 가까이 받을 때까지 기다린 셈. 0.3초 분량이면 시작한다(받는 속도가 재생보다 훨씬 빨라 끊김 없음).
     // iOS 도 끊김 방지 대기를 끄고 바로 시작. (두 번째부터는 기기에 저장된 파일이라 원래 빨랐다)
@@ -103,7 +103,9 @@ function VideoMedia({
         // 아이폰 웹(사파리 · 인앱 브라우저)은 playsinline 이 없으면 자동 재생을 막거나 전체 화면으로 띄운다
         playsInline
         onFirstFrameRender={() => {
-          setReady(true);
+          onDrawn();
+          if (timed.current) return; // 앱을 나갔다 와서 다시 넣은 영상 — 처음 여는 데 걸린 시간을 다시 재지 않는다
+          timed.current = true;
           noteVideoTiming(Date.now() - mountedAt, String((src as { uri?: string } | null)?.uri ?? '').startsWith('file:'));
           // 한 번 본 영상은 기기에 받아 둔다 — 다음엔 네트워크를 기다리지 않는다
           const mid = mediaIdOf(exId);
@@ -111,7 +113,7 @@ function VideoMedia({
           if (rev) saveVideo(mid, rev);
         }}
       />
-      {!ready && poster && <Image source={poster} style={s.fill} resizeMode="cover" fadeDuration={0} />}
+      {!drawn && poster && <Image source={poster} style={s.fill} resizeMode="cover" fadeDuration={0} />}
       {dim > 0 && <View style={[s.fill, { backgroundColor: `rgba(0,0,0,${dim})` }]} pointerEvents="none" />}
       <Overlay ex={ex} badge={badge} badgeColor={badgeColor} showLabel={showLabel} />
     </View>
