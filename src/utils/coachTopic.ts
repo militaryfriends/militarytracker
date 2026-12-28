@@ -3,7 +3,9 @@
  * 코치에게 한 말 → 루틴을 바꿔도 되는 이야기인가(12/28 네 번째 검수).
  * 막을 말을 하나씩 더해서는 끝이 없었다. "내일 하체인데 랙이 공사 중이래요" · "어제부터 고관절이 찝혀요" · "아직 힘이 남는데 뭐 더 할까요?" 에
  * 저장된 루틴을 영구히 바꾸는 버튼이 떴다(새 문장 80줄에서 18개). 그래서 거꾸로 본다. 루틴을 바꾸는 버튼은
- *  · 회원이 그 종목을 말했거나(넣기면 '어깨를 키우고 싶어요' 처럼 그 부위도), 루틴 · 기록을 통째로 물었거나, 바꿔 달라고 시켰을 때만
+ *  · 회원이 그 종목을 두고 바꾸고 싶다 · 잘 안 된다 · 넣고 싶다고 했거나(넣기면 '어깨를 키우고 싶어요' 처럼 그 부위도), 루틴 · 기록을 통째로 물었거나,
+ *    바꿔 달라고 시켰을 때만. 이름만 나온 말("스쿼트는 그대로 둘게요" · "예전에 스쿼트 많이 했어요")은 아니다
+ *  · 남의 이야기("남편은 스쿼트 대신 뭐 하면 돼요?")가 아닐 때만
  *  · 하루짜리 사정(내일 · 주말 · 여행 · 고장)이 섞이지 않았을 때만
  * 관절 이야기와 '어깨가 영 이상해요' 같은 말에는 어떤 버튼도 띄우지 않는다(jointTalk — coachAsk planAsk 가 본다).
  * 못 알아들으면 잃는 것은 버튼 하나다. 글은 그대로 보인다. 말을 더할 때는 coachTopic1228.test.ts 에 뜨면 안 되는 문장도 같이 넣는다.
@@ -14,7 +16,7 @@ import { ALL_EX, exById } from '../data/exercises';
 export interface AskTopic {
   /** 오늘 · 지금 이야기. 답이 '다음 상체 날' 이라고 콕 집지 않았으면 루틴을 바꾸지 않는다 */
   once: boolean;
-  /** 다른 하루 · 잠깐의 사정. 루틴을 바꾸지 않는다 */
+  /** 다른 하루 · 잠깐의 사정 · 남의 이야기 · 그대로 두겠다는 말. 루틴을 바꾸지 않는다 */
   away: boolean;
   /** 다음부터 하겠다는 말 · 다른 날 이야기. 하는 중인 운동을 바꾸지 않는다 */
   later: boolean;
@@ -22,7 +24,7 @@ export interface AskTopic {
   also: boolean;
   /** 루틴 · 기록을 통째로 물었거나 바꿔 달라고 시켰다 */
   plan: boolean;
-  /** 회원이 말한 종목인가(같은 갈래까지: '로우' → 시티드 케이블로우) */
+  /** 회원이 바꾸고 싶다 · 안 된다 · 넣고 싶다고 말한 종목인가(같은 갈래까지: '로우' → 시티드 케이블로우) */
   named: (id: string) => boolean;
   /** 키우고 싶다 · 약하다고 한 부위의 종목인가 */
   wants: (id: string) => boolean;
@@ -46,7 +48,7 @@ const KIN: readonly (readonly [RegExp, RegExp])[] = [
   [/슈러그/, /슈러그|\bshrugs?\b|シュラッグ|耸肩/i],
   [/데드리프트|랙풀|굿모닝|풀스루/, /데드(?!\s?(?:버그|행))|루마니안|루데|컨벤|랙\s?풀|굿\s?모닝|풀\s?스루|deadlifts?|\bdeads\b|\brdls?\b|romanian|rack pulls?|good mornings?|pull-?through|デッド(?!バグ|ハング)|ルーマニアン|ラックプル|グッドモーニング|硬拉|早安/i],
   [/백익스텐션|하이퍼|슈퍼맨/, /백\s?익|하이퍼|슈퍼맨|(?:back|hyper)\s?extensions?|superman|バックエクステンション|ハイパーエクステ|スーパーマン|挺身/i],
-  [/스쿼트/, /스쿼트|스쾃|스쿼드|\bsquats?\b|スクワット|深蹲/i],
+  [/스쿼트/, /스쿼트(?!화)|스쾃|스쿼드|\bsquats?\b|スクワット|深蹲/i],
   [/런지|스플릿|스텝업/, /런지|스플릿|불가리안|불스스|스텝\s?업|\blunges?\b|split squats?|bulgarian|step-?\s?ups?\b|ランジ|スプリット|ブルガリアン|ステップアップ|弓步|分腿|保加利亚/i],
   [/^legs 레그프레스$|^legs 핵스쿼트$/, /레그\s?프레스|핵\s?스쿼트|leg press|hack squat|レッグプレス|ハックスクワット|腿举|倒蹬|哈克/i],
   [/레그익스텐션/, /레그\s?익|레익|leg extensions?|レッグエクステ|腿屈伸|伸腿/i],
@@ -85,8 +87,15 @@ const STUCK = /안\s?(?:올라|늘)|제자리|멈췄|멈춰|그대로예요|\b(?
 /** 다른 것으로 하고 싶다 */
 const SWITCH = /지겨|지겹|질[려렸리]|재미\s?없|바꾸|바꿔|바꿀|다른|딴\s|말고|교체|싫|\b(?:bor(?:ed|ing)|tired of|sick of|switch\w*|swap\w*|change|replace|different|other|another|alternative\w*|instead)\b|飽き|つまら|変え|替え|別の|他の|ほかの|以外|换|别的|其他|腻|无聊/i;
 
+/** 그 종목을 두고 바꾸고 싶다 · 잘 안 된다 · 넣고 싶다는 뜻 */
+const TROUBLE = /말고|대신|바꾸|바꿔|바꿀|바뀌|교체|대체|다른|딴\s|비슷한|추천|뭐로|뭘로|빼(?=고|면|도|려|줘|주|야|는|자|기|요|\s)|뺄|뺐|그만|(?:^|[^가-힣])안\s?(?:하|할|해|했|맞|돼|되|됐|된|될|올|늘|커|크|먹|와|왔|오|느)|잘\s?안|못\s?(?:하|해|할|함|올|들|버)|싫|질[려렸리]|지겹|지겨|재미\s?없|지루|별로|어려|어렵|힘들|힘겨|무서|무섭|두려|겁|불안|부담|버거|버겁|자신\s?없|자극|느낌이?\s?(?:안|없)|없(?:어|는|대|네|으|다|습|나|고)|차\s?있|사람이?\s?(?:너무|늘|항상|맨날)?\s?(?:많|있)|기다|줄이?\s?(?:길|서)|정체|제자리|멈[췄춰]|넣|추가|고\s?싶|언제|어때|어떨까|해도\s?(?:돼|될)|\b(?:instead|swap\w*|switch\w*|replac\w*|alternative\w*|substitut\w*|other|another|else|different|change|drop\w*|skip\w*|remove|cut out|stop|quit|hate|bor(?:e|es|ed|ing)|tired of|sick of|sucks?|worst|can'?t|cannot|couldn'?t|hard(?:er)?|difficult|tough|struggl\w*|scared|afraid|awkward|weird|don'?t (?:like|enjoy|feel|want)|dislike|not (?:working|a fan|feeling)|stuck|stall\w*|plateau\w*|won'?t (?:go|move|budge)|taken|busy|full|crowded|no (?:\w+ )?(?:bench|rack|bar|barbell|machine|cable|dumbbells?|space|room)|without|add|include|throw in|fit in|more)\b|代わ|かわり|変え|替え|以外|他の|他に|ほか|別の|やめ|外し|飽き|つまら|嫌|苦手|難し|きつ|怖|でき(?:ま|な|ず)|合[いわ]|効か|効き|埋ま|空い|空か|空き|ない|ありません|なく|伸び|上がら|入れ|追加|足し|たい|换|代替|替代|别的|其他|除了|不想|不做|不喜欢|讨厌|腻|无聊|没意思|难|怕|不敢|做不|拉不|不会|没感觉|不适合|没有|有人|占|排队|加|去掉|删|上不去|卡住/i;
+/** 그대로 두겠다는 말 */
+const KEEP = /안\s?바[꾸꿀꿔]|바꾸지\s?(?:말|마|않|는\s?않)|그대로\s?(?:둘|두|할|갈|하|유지)|계속\s?(?:할|하고|하려|갈)|유지(?:할|하고\s?싶|하려)|\bkeep\w*\b[^.!?]{0,24}\b(?:as (?:is|they are|it is)|the same|going)\b|(?:don'?t|not|won'?t|rather not) (?:want to )?(?:change|swap|drop|replace)|このまま|そのまま|変えたくな|変えずに|保持|不变|不换|不想换|继续(?:做|练)/i;
+/** 남의 이야기 — 내 루틴을 바꿀 말이 아니다 */
+const SOMEONE = /(?:친구|남편|아내|와이프|신랑|여친|남친|엄마|아빠|어머니|아버지|부모님|동생|언니|누나|오빠|할머니|할아버지|딸|아들|애들|아이|동료|선배|후배)(?:가|이|는|은|한테|에게|께서|께|랑|이랑|네|분|들)|\bmy (?:friend|buddy|husband|wife|girlfriend|boyfriend|partner|mom|mum|dad|mother|father|parents|brother|sister|son|daughter|kids?|client|coworker|roommate|grandma|grandpa)s?\b|(?:友達|友人|夫|妻|旦那|主人|奥さん|嫁|彼女|彼氏|母|父|両親|弟|妹|兄|姉|息子|娘|子ども|子供|同僚|先輩|後輩)(?:さん)?(?:が|は|に|も|と|の)|(?:朋友|老公|老婆|女朋友|男朋友|对象|妈妈?|爸爸?|父母|弟弟|妹妹|哥哥|姐姐|儿子|女儿|孩子|同事|同学)/i;
+
 /** 루틴 · 기록을 통째로 묻는 말. 앱이 내미는 칩('요즘 잘하고 있어?' · '오늘 운동 기록 어땠어?')도 여기 걸린다 */
-const PLAN = /루틴|플랜|프로그램|분할|운동표|운동\s?(?:계획|구성|순서)|종목\s?(?:구성|추천)|(?:어떤|무슨)\s?(?:운동|종목)|추천해|짜\s?[줘주준]|부족한\s?(?:부위|곳|데|게|거|점|운동)|(?:약한|빠진|모자란)\s?(?:부위|곳|데|게|거|운동)|균형|밸런스|기록\s?어[땠때]|잘\s?하고\s?있|정체|\b(?:routine|program(?:me)?|(?:my|workout|training) (?:plan|split)|workout log|doing well|weak (?:spots?|points?|parts?)|balanced?|plateau\w*|recommend\w*)\b|ルーティン|ルーチン|メニュー|プログラム|分割|トレーニング記録|うまくいって|バランス|停滞|おすすめ|(?:训练)?计划|课表|分化|训练记录|做得好|薄弱|平衡|瓶颈|平台期|推荐/i;
+const PLAN = /루틴|플랜|프로그램|분할|운동표|운동\s?(?:계획|구성|순서)|종목\s?(?:구성|추천)|(?:어떤|무슨)\s?(?:운동|종목)|(?:운동|종목|부위|거|걸|것|뭐)[^.!?]{0,8}추천|짜\s?[줘주준]|부족한\s?(?:부위|곳|데|게|거|점|운동)|(?:약한|빠진|모자란)\s?(?:부위|곳|데|게|거|운동)|균형|밸런스|기록\s?어[땠때]|잘\s?하고\s?있|정체|\b(?:routine|program(?:me)?|(?:my|workout|training) (?:plan|split)|workout log|doing well|weak (?:spots?|points?|parts?)|balanced?|plateau\w*|recommend\w*)\b|ルーティン|ルーチン|メニュー|プログラム|分割|トレーニング記録|うまくいって|バランス|停滞|おすすめ|(?:训练)?计划|课表|分化|训练记录|做得好|薄弱|平衡|瓶颈|平台期|推荐/i;
 /** 바꿔 달라 · 넣어 달라고 시키는 말("그렇게 바꿔 주세요"). 마지막 말에서만 본다 */
 const DO_IT = /(?:바꿔|바꾸어|교체해|넣어|추가해|빼)\s?(?:줘|주세요|주라|주실|주시|줄래|주면|달라)|\b(?:swap|switch|change|replace|add|put) (?:it|that|them|this|those)\b|(?:変えて|替えて|入れて|追加して|外して)(?:ください|下さい|ほしい|欲しい|もらえ|くれ|$|[。！!])|(?:换|加|改)(?:一下|掉|上|进去)?吧|帮我(?:换|加|改)/i;
 
@@ -95,7 +104,7 @@ const ONCE = /오늘(?!\s?부터)|지금(?!\s?(?:까지|껏)|[^.!?]{0,8}(?:루�
 /** 다른 하루 */
 const OTHER = /내일(?!\s?부터)|모레|글피|주말(?!\s?마다)|[월화수목금토일]요일(?!\s?마다)|\btomorrow\b|weekend|\b(?:mon|tues|wednes|thurs|fri|satur|sun)days?\b|明日|あした|明後日|あさって|週末|[月火水木金土日]曜|明天|后天|周末|(?:周|星期|礼拜)[一二三四五六日天](?![次回个天])/i;
 /** 며칠의 사정 · 잠깐 못 쓰는 기구 · 이번 한 번만 */
-const SPELL = /(?:오늘|지금|이번)(?:에)?\s?만(?!큼)|이번\s?주(?!\s?부터)|이번\s?한\s?번|하루만|한\s?번만|당분간|잠시|잠깐|임시|이따|여행|출장|호텔|숙소|휴가|명절|연휴|처가|시댁|본가|친정|고향|친구네|일일권|(?:다른|딴)\s?(?:헬스장|체육관|짐|데서|곳)|고장|공사|수리\s?중|점검\s?(?:중|한다|이래|이라|하느라)|휴관|망가졌|망가져\s?있|망가진|부서졌|부서져\s?있|부서진|this week(?! on)|(?:this|just) once|for now|just (?:for )?(?:today|tonight)|later (?:today|tonight)|\btravel\w*|\btrip\b|\bhotel\b|vacation|holidays?|out of town|day pass|(?:another|different) gym|my (?:parents|folks|in-?laws)|\bbroken\b|out of order|under (?:repair|construction|maintenance)|今週(?!から)|(?:今日|今回|一回|一度)だけ|しばらく|当分|とりあえず|旅行|出張|ホテル|実家|帰省|(?:別|違う|他)の?ジム|故障|壊れ|工事|修理|点検|休館|这周(?!开始)|这星期|就(?:今天|这次|这一次)|暂时|待会|等下|旅行|旅游|出差|酒店|老家|回家|度假|(?:别的|其他|另一家)健身房|坏了|维修|施工|检修|停业/i;
+const SPELL = /(?:오늘|지금|이번)(?:에)?\s?만(?!큼)|이번\s?주(?!\s?부터)|이번\s?한\s?번|하루만|한\s?번만|당분간|잠시|잠깐|임시|이따|여행|출장|호텔|숙소|휴가|명절|연휴|처가|시댁|본가|친정|고향|친구네|일일권|회식|이사(?=\s|하|를|가|때)|시험\s?(?:기간|공부|때)|공휴일|생일|결혼식|약속|모임|장례|제사|김장|야유회|워크숍|예비군|파견|입원|면접|마감|방학|휴무|쉬는\s?날|문\s?(?:을\s?)?닫|단축|비가?\s?(?:와|오|많)|눈이?\s?(?:와|오|많)|못\s?(?:가|갈|갔|나가)(?![다르])|못\s?(?:할|갈|올)\s?(?:것|거|듯)|(?:다른|딴)\s?(?:헬스장|체육관|짐|데서|곳)|고장|공사|수리\s?중|점검\s?(?:중|한다|이래|이라|하느라)|휴관|망가졌|망가져\s?있|망가진|부서졌|부서져\s?있|부서진|this week(?! on)|(?:this|just) once|for now|just (?:for )?(?:today|tonight)|later (?:today|tonight)|\btravel\w*|\btrip\b|\bhotel\b|vacation|holidays?|out of town|day pass|(?:another|different) gym|my (?:parents|folks|in-?laws)|\bbroken\b|out of order|under (?:repair|construction|maintenance)|今週(?!から)|(?:今日|今回|一回|一度)だけ|しばらく|当分|とりあえず|旅行|出張|ホテル|実家|帰省|(?:別|違う|他)の?ジム|故障|壊れ|工事|修理|点検|休館|这周(?!开始)|这星期|就(?:今天|这次|这一次)|暂时|待会|等下|旅行|旅游|出差|酒店|老家|回家|度假|(?:别的|其他|另一家)健身房|坏了|维修|施工|检修|停业/i;
 /** 늘 그런 요일("월요일마다 · every Monday · 毎週月曜 · 每周一")은 하루 사정이 아니다 */
 const WEEKLY = /\bevery \w+day\b|\bon (?:mon|tues|wednes|thurs|fri|satur|sun)days\b|毎週[月火水木金土日]曜日?|每(?:个)?(?:周|星期|礼拜)[一二三四五六日天]/gi;
 
@@ -171,13 +180,15 @@ export function askTopic(said: readonly string[], show: (ko: string) => string):
     return last.some((x) => (GROW.test(x) || STUCK.test(x)) && KIN.some(([, say], i) => say.test(x) && partsOfKin(i).has(part)));
   };
   return {
-    once: any(ONCE), away: any(OTHER) || any(SPELL), later: LATER.test(ask) || OTHER.test(ask), also: ALSO.test(ask.replace(NOT_MO, ' ')),
+    once: any(ONCE), away: any(OTHER) || any(SPELL) || any(SOMEONE) || KEEP.test(ask), later: LATER.test(ask) || OTHER.test(ask), also: ALSO.test(ask.replace(NOT_MO, ' ')),
     plan: any(PLAN) || DO_IT.test(ask),
     named: (id) => {
       const e = exById(id);
       if (!e) return false;
-      return [e.n, show(e.n)].some((n) => { const f = flat(n).replace(/s$/, ''); return f.length > 1 && words.some((w) => w.includes(f)); })
-        || KIN.some(([what, say]) => what.test(`${e.part} ${e.n}`) && any(say));
+      const own = [e.n, show(e.n)].map((n) => flat(n).replace(/s$/, '')).filter((f) => f.length > 1);
+      const kin = KIN.filter(([what]) => what.test(`${e.part} ${e.n}`));
+      // 그 종목을 말한 마디에 뜻이 같이 있거나, 앞에서 말하고 마지막에 "그럼 뭐로 바꿔요?" 라고 했거나
+      return last.some((x, i) => (own.some((f) => words[i].includes(f)) || kin.some(([, say]) => say.test(x))) && (TROUBLE.test(x) || TROUBLE.test(ask)));
     },
     wants: (id) => partAnd(id, GROW) || pushed(id),
     bored: (id) => partAnd(id, SWITCH),

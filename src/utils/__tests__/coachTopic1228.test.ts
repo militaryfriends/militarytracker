@@ -102,6 +102,19 @@ test('관절 이야기 · 몸이 이상하다는 말 뒤의 답에는 어떤 버
     'My shoulders look small', 'My back is lagging', 'My left bicep is smaller, how do I fix that?', 'I want wider hips', 'hip thrust is boring', '腕が太くなりません', '腰回りを引き締めたい', '肩膀有点窄', '首先练什么']) assert.ok(!jointTalk(q), q);
 });
 
+test('이름만 나온 말 · 남의 이야기 · 그대로 두겠다는 말에는 루틴을 바꾸는 버튼이 없다', () => {
+  for (const [lang, ...said] of [
+    ['ko', '친구가 스쿼트를 무서워해요. 뭐 시킬까요?'], ['ko', '남편은 스쿼트 대신 뭐 하면 돼요?'], ['ko', '엄마한테 스쿼트 가르쳐도 돼요?'], ['en', 'My wife is scared of squats, what should she do?'], ['ja', '妻がスクワットを怖がっています'], ['zh', '我老婆不敢做深蹲'],
+    ['ko', '스쿼트는 그대로 둘게요'], ['ko', '스쿼트는 안 바꿀래요'], ['ko', '바꾸지 말고 스쿼트 계속할래요'], ['en', "I'll keep squats as they are"], ['ja', 'スクワットはこのまま続けます'], ['zh', '深蹲我想保持不变'],
+    ['ko', '예전에 스쿼트 많이 했어요'], ['ko', '스쿼트 잘 되고 있어요'], ['ko', '스쿼트화 추천해 주세요'], ['ko', '스쿼트랙 집에 사려고요'], ['en', 'I used to squat a lot in college'],
+    ['ko', '회식 있어서 스쿼트는 못 할 것 같아요'], ['ko', '이사 때문에 스쿼트 할 데가 없어요'], ['ko', '시험 기간이라 스쿼트가 부담돼요'], ['ko', '헬스장이 공휴일이라 문 닫았어요', '스쿼트는요?'],
+  ] as [L, ...string[]][]) assert.equal(card(lang, said, SQUAT[lang], { today: 1 }), null, said.join(' / '));
+  // 바꾸고 싶다 · 잘 안 된다는 뜻이 있으면 뜬다
+  for (const [lang, ...said] of [
+    ['ko', '스쿼트가 무서워요'], ['ko', '스쿼트가 잘 안 돼요', '그럼 뭐로 바꿔요?'], ['ko', '스쿼트 말고 다른 거 없어요?'], ['ko', '스쿼트랙에 사람이 늘 많아요'], ['en', 'Squats scare me, I hate them'], ['en', 'I struggle with squats'], ['ja', 'スクワットが苦手です'], ['zh', '深蹲太难了'],
+  ] as [L, ...string[]][]) assert.ok(card(lang, said, SQUAT[lang], { today: 1 }), said.join(' / '));
+});
+
 test('바꾸는 버튼 — 종목을 말했거나, 그 부위 운동을 바꾸고 싶다고 했을 때', () => {
   const s = '다음 상체 날 로프 푸시다운 대신 케이블 푸시다운 3세트';
   for (const q of ['로프 푸시다운이 질렸어요', '삼두 운동이 지겨워요', '팔이 약해요', '제 루틴 좀 봐 주세요']) assert.ok(card('ko', [q], s), q);
