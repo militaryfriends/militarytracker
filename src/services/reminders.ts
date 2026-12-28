@@ -21,7 +21,9 @@ import { getLang, tr } from '../i18n';
 import { checkinNotices } from '../utils/checkinNotice';
 import { showAlert } from '../utils/alert';
 import { hasNativePart } from '../utils/nativeBuild';
-import { REST_ENDS_KEY, SET_SINCE_KEY, restCountdownOn, setCountOn, startRestCountdown, startSetCount, stopRestCountdown } from './restCountdown';
+import {
+  REST_DROP_KEY, REST_ENDS_KEY, REST_NEXT_KEY, SET_SINCE_KEY, STATUS_TIME_KEY, restCountdownOn, setCountOn, startRestCountdown, startSetCount, statusTimeOn, stopRestCountdown,
+} from './restCountdown';
 import PALETTE from '../theme/palette.json';
 
 type N = typeof import('expo-notifications');
@@ -597,8 +599,9 @@ async function offerExactAlarm(again: () => void): Promise<void> {
 //  · 앱을 떠나 있는 동안 알림 목록에 조용히 떠 있는 '운동 중' 한 줄(소리 · 배너 없음):
 //      쉬는 중 → 휴식이 끝나는 시각 + [+30초] [건너뛰기] / 세트 차례 → 다음 세트 + [세트 완료]
 //    [세트 완료]를 누르면 그 세트가 기록되고 다음 휴식이 시작된다 — 이렇게 한 종목을 알림에서 끝낼 수 있다.
-// 초 단위로 줄어드는 숫자(잠금 화면 · 다이내믹 아일랜드 · 상태바 카운트다운)는 코드만으로는 못 만든다 —
-// 새 빌드(iOS 라이브 액티비티 · 안드로이드 크로노미터 알림)가 필요하다.
+// 초 단위로 줄어드는 · 올라가는 시간은 코드만으로는 못 만든다. 부품이 든 빌드에서만 나온다:
+//  · 안드로이드 services/restCountdown — 알림창의 한 줄(1.1.4 의 빌드 26 부터), 상태 표시줄 · 잠금 화면(안드로이드 16, 그다음 빌드부터)
+//  · 아이폰 services/liveActivity — 잠금 화면 · 다이내믹 아일랜드
 // 버튼은 앱을 앞으로 가져오지 않는다. 운동 화면(SessionPlayer)이 떠 있는 동안 onWorkoutAction 으로 듣는다.
 // 실기기에서 아직 확인하지 못했다(12/23): 앱이 뒤에 있을 때 버튼이 듣는 쪽에 닿는지 — 아이폰 · 안드로이드 둘 다 봐야 한다.
 export type WorkoutAction = 'done' | 'more' | 'skip';
@@ -615,6 +618,8 @@ const LIVE_ID = 'mt-workout-live';
 export const CH_LIVE = 'workout-live-v2';
 /** 알림 버튼 [+30초] */
 export const NOTICE_MORE_SEC = 30;
+/** 쉬는 중에만 붙는 버튼의 글자 — 휴식이 끝나면 부품이 이 글자의 버튼을 뺀다 */
+const skipLabel = () => tr('휴식 끝내기');
 let catsFor = '';
 async function ensureCategories(n: N): Promise<boolean> {
   // 버튼 글자는 등록할 때 정해진다 — 앱 언어가 바뀌면 다시 등록한다
@@ -624,7 +629,7 @@ async function ensureCategories(n: N): Promise<boolean> {
     const bg = { opensAppToForeground: false };
     const done = { identifier: ACT_DONE, buttonTitle: key, options: bg };
     const more = { identifier: ACT_MORE, buttonTitle: tr('+30초'), options: bg };
-    const skip = { identifier: ACT_SKIP, buttonTitle: tr('휴식 끝내기'), options: bg };
+    const skip = { identifier: ACT_SKIP, buttonTitle: skipLabel(), options: bg };
     await n.setNotificationCategoryAsync(CAT_SET, [done, more]);
     await n.setNotificationCategoryAsync(CAT_REST, [more, skip]);
     await n.setNotificationCategoryAsync(CAT_MORE, [more]);
@@ -640,7 +645,8 @@ async function ensureCategories(n: N): Promise<boolean> {
  * 앱을 떠나 있는 동안 알림 목록에 떠 있는 '운동 중' 한 줄 — 소리 · 배너 없이.
  * kind 'rest' = 쉬는 중([+30초] [휴식 끝내기]), 'set' = 다음 세트 차례(oneTap 이면 [세트 완료] [+30초])
  * endsAt — 쉬는 중이면 휴식이 끝나는 시각. 부품이 든 안드로이드 빌드에서는 남은 시간이 알림에서 스스로 줄고,
- * 끝나는 순간 이 한 줄이 사라진다(services/restCountdown).
+ * 끝나는 순간 '3세트 차례'와 끝난 뒤 흐른 시간으로 바뀐다(12/28, services/restCountdown). 쉬는 동안 폰을 잠그고 바로 세트를 시작해도 시간이 보이게.
+ * 옛 부품이 든 빌드 26 에서는 예전처럼 사라진다.
  * 부품이 없는 안드로이드 빌드(1.1.2 · 1.1.3 · 1.1.4)에서는 끝나는 시각에 이 한 줄을 '다음 세트 차례'로 바꿔 끼울 것을 폰에 맡겨 둔다(아래 swapAtRestEnd).
  */
 let liveSeq = 0;
@@ -674,6 +680,11 @@ export async function showWorkoutNotice(o: {
   title: string; body: string; kind: 'rest' | 'set'; oneTap: boolean; endsAt?: number | null;
   /** 세트를 시작한 시각 — 하는 중일 때만. 부품이 있으면 흐른 시간이 올라간다 */
   since?: number | null;
+  /**
+   * 쉬는 중일 때만: 휴식이 끝난 뒤의 제목(예: '3세트 차례' · '다음 종목 차례'). 안 주면 '다음 세트 차례'.
+   * 다음에 할 것이 없으면(마지막 종목의 마지막 세트 뒤) null — 끝나는 순간 예전처럼 사라진다
+   */
+  nextTitle?: string | null;
 }): Promise<void> {
   if (o.kind === 'rest') leftInRest = true;
   const seq = ++liveSeq;
@@ -700,7 +711,13 @@ export async function showWorkoutNotice(o: {
         body: keepWords(o.body),
         sound: false,
         // 끝나는 시각은 글자로 넣는다 — 부품이 이 값이 같은 알림에만 카운트다운을 얹는다(앞의 알림을 새 알림으로 착각하지 않게)
-        data: { tag: LIVE_TAG, ...(count ? { [REST_ENDS_KEY]: String(o.endsAt) } : {}), ...(up ? { [SET_SINCE_KEY]: String(o.since) } : {}) },
+        data: {
+          tag: LIVE_TAG, ...(count ? { [REST_ENDS_KEY]: String(o.endsAt) } : {}), ...(up ? { [SET_SINCE_KEY]: String(o.since) } : {}),
+          // 휴식이 끝나는 순간에는 앱이 얼려져 있기 쉽다 — 바꿔 쓸 제목과 뺄 버튼을 미리 맡긴다(12/28)
+          ...(count && o.nextTitle !== null ? { [REST_NEXT_KEY]: keepWords(o.nextTitle || tr('다음 세트 차례')), [REST_DROP_KEY]: skipLabel() } : {}),
+          // 시간이 있는 한 줄이면 상태 표시줄 · 잠금 화면에도 띄워 달라고 부탁한다(안드로이드 16, 12/28)
+          ...((count || up) && statusTimeOn() ? { [STATUS_TIME_KEY]: '1' } : {}),
+        },
         ...(cats && cat ? { categoryIdentifier: cat } : {}),
         // 안드로이드: 앱 이름 옆에 '운동 중', 아이콘 · 버튼 글자는 포인트 색 — 알림 목록에서 다른 알림과 한눈에 갈리게(12/25)
         ...(Platform.OS === 'android'
@@ -712,7 +729,7 @@ export async function showWorkoutNotice(o: {
     // 그 사이 다른 한 줄을 띄웠거나 지웠으면(liveSeq) 얹지 않는다
     if (count && o.endsAt && seq === liveSeq) startRestCountdown(LIVE_ID, o.endsAt);
     if (up && o.since && seq === liveSeq) startSetCount(LIVE_ID, o.since);
-    // 스스로 줄어드는 부품이 없으면 끝나는 시각에 바꿔 끼울 것을 맡긴다(부품이 있으면 그쪽이 끝나는 순간 한 줄을 지운다)
+    // 스스로 줄어드는 부품이 없으면 끝나는 시각에 바꿔 끼울 것을 맡긴다(부품이 있으면 그쪽이 끝나는 순간 한 줄을 바꾼다)
     if (o.kind === 'rest' && o.endsAt && !count && Platform.OS === 'android' && seq === liveSeq) {
       await swapAtRestEnd(n, o.endsAt, o.body, cats && o.oneTap ? CAT_SET : null);
       // 맡기는 사이에 한 줄을 지웠으면(앱으로 돌아왔다) 맡긴 것도 거둔다. 새 한 줄을 띄운 것이면 그쪽이 다시 맡긴다
