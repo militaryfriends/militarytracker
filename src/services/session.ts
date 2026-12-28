@@ -40,7 +40,7 @@ import { useAuthStore } from '../stores/authStore';
 import { forgetDraft } from '../stores/onboardDraft';
 import { useAppStore, waitForHydration } from '../stores/appStore';
 import { isProSub, recheckEvery } from '../utils/subscription';
-import { OFFER_LABEL, byInviteCode, waitlistOffer } from '../utils/waitlistOffer';
+import { OFFER_LABEL, SIGNUP_ASK_UNTIL, byInviteCode, waitlistOffer } from '../utils/waitlistOffer';
 import { isOfferUsed } from './offerUsed';
 import { showAlert } from '../utils/alert';
 import { latestServerCreatedAt, mergeByCreatedAt, replaceWithFresh, userSignature } from '../utils/merge';
@@ -190,14 +190,18 @@ export function resumeSession(): void {
   recheckVerified(l.uid);
 }
 
-/** 인증 메일의 링크를 누르고 앱으로 돌아온 사람 — 다시 켜지 않아도 대기자 혜택이 바로 확인되게(12/25). 인증 전 계정만, 20초에 한 번 */
+/**
+ * 앱으로 돌아온 사람 — 다시 켜지 않아도 대기자 혜택이 확인되게, 20초에 한 번.
+ *  · 인증 메일의 링크를 누르고 온 사람(12/25)
+ *  · 인증된 이메일인데 '명단에 없음'이던 사람(12/29). 그 사이 명단이 들어왔거나 문의를 받고 관리자가 넣어 준 경우다. checkWaitlist 가 더 뜸하게 거른다
+ */
 const VERIFY_RECHECK_MS = 20_000;
 let verifyCheckedAt = 0;
 function recheckVerified(uid: string) {
   const fu = auth.currentUser;
   const u = useAuthStore.getState().user;
   // 이메일이 없는 계정(카카오 · 네이버로 가입, 이메일을 안 받음)은 기다릴 인증 메일이 없다 — 번호로 확인한다
-  if (!fu || fu.uid !== uid || u?.uid !== uid || fu.emailVerified !== false || !fu.email) return;
+  if (!fu || fu.uid !== uid || u?.uid !== uid || !fu.email) return;
   if (u.sub?.waitlist === 'eligible' || u.sub?.waitlist === 'claimed') return;
   if (Date.now() - verifyCheckedAt < VERIFY_RECHECK_MS) return;
   verifyCheckedAt = Date.now();
@@ -427,9 +431,10 @@ function greet(u: User) {
 
 /**
  * 이미 확인한 계정('명단에 없음' · 초대 코드)은 하루 한 번만 다시 묻는다(그 사이 새 명단이 들어왔는지는 서버가 안다).
+ * 사전 신청을 묻는 동안(SIGNUP_ASK_UNTIL 까지)은 한 시간에 한 번. 출시 날 명단이 들어온 뒤에도 하루를 못 찾던 것(12/29)
  * 열쇠에 2 를 붙였다(12/26) — 빌드 속 옛 코드가 적은 때에 막혀, 껐다 켠 새 코드가 하루를 못 묻지 않게(waitlistOffer.ts OFFER_V)
  */
-const WAITLIST_RECHECK_MS = 24 * 60 * 60 * 1000;
+const waitlistRecheckMs = (now: number) => (now < SIGNUP_ASK_UNTIL ? 1 : 24) * 60 * 60 * 1000;
 const wlKey = (uid: string) => `mt-wl-check2:${uid}`;
 /** '대기자 명단에 있으시네요!' 창을 이 기기에서 이미 보였다(12/21 — 로그인마다 뜨던 결제 유도 창은 한 번만, 그 뒤엔 홈 안내만) */
 const wlOfferKey = (uid: string) => `mt-wl-offer-shown:${uid}`;
@@ -441,18 +446,22 @@ const wlOfferKey = (uid: string) => `mt-wl-offer-shown:${uid}`;
  *  · 켤 때(atStart)는 인증 전이어도 묻는다(12/26) — 옛 코드에서 휴대폰 번호로 확인해 둔 사람은 서버가 이메일과 상관없이 자격을 건다.
  */
 async function checkWaitlist(u: User, sub: User['sub'], atStart = false) {
+  // 14일 무료 · 구독을 쓰는 동안은 묻지 않는다(12/29). 지금 자격을 걸면 다음 확인 때 '사용함'이 되어 써 보지도 못하고 없어진다. 끝난 뒤에 묻는다
+  if (isProSub(useAuthStore.getState().user?.sub ?? sub)) return;
   try {
     if (sub?.waitlist) {
       const last = Number(await AsyncStorage.getItem(wlKey(u.uid)).catch(() => null)) || 0;
-      if (Date.now() - last < WAITLIST_RECHECK_MS) return;
+      if (Date.now() - last < waitlistRecheckMs(Date.now())) return;
     }
     let verified = auth.currentUser?.emailVerified === true;
     if (!verified) verified = await refreshIdToken();
     if ((!verified && !atStart) || auth.currentUser?.uid !== u.uid) return;
-    if (sub?.waitlist) AsyncStorage.setItem(wlKey(u.uid), String(Date.now())).catch(() => {});
+    AsyncStorage.setItem(wlKey(u.uid), String(Date.now())).catch(() => {});
     refreshSub({ claim: true })
       .then(async (next) => {
         if (!next || useAuthStore.getState().user?.uid !== u.uid) return;
+        // 묻는 사이에 결제가 끝났으면 늦게 온 옛 답으로 방금 열린 구독을 덮지 않는다(12/29 검수)
+        if (isProSub(useAuthStore.getState().user?.sub) && !isProSub(next)) return;
         useAuthStore.getState().patchUser({ sub: next });
         // 아래 두 창은 대기자에게 하는 말 — 초대 코드로 온 사람은 코드를 넣은 화면이 이미 알렸다
         if (byInviteCode(next)) return;

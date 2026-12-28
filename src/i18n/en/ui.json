@@ -3453,5 +3453,18 @@
   "껐어요": "Turned off",
   "로그아웃하면 로그인 화면에 버튼이 보여요. 앱에 가입하지 않은 계정으로 눌러 보세요.": "Log out and the buttons show on the sign-in screen. Try them with an account that hasn't joined the app.",
   "이 폰에서도 버튼이 안 보여요.": "The buttons are hidden on this phone too.",
-  "다시 한 번 눌러 주세요.": "Please tap once more."
+  "다시 한 번 눌러 주세요.": "Please tap once more.",
+  "명단에서 이 번호를 찾지 못했어요.": "We couldn't find this number on the waitlist.",
+  "이미 다른 계정에서 확인된 번호예요.": "This number was already confirmed on another account.",
+  "사전 신청 혜택 확인": "Waitlist offer check",
+  "사전 신청 때 적은 이메일이나 번호: \n로그인한 이메일: {mail}": "Email or number used on the waitlist: \nSigned-in email: {mail}",
+  "전에 이 앱에 가입한 계정이 있으면 그 계정으로 로그인해 주세요. 무료 혜택이 거기 있어요.": "If you signed up here before, please log in with that account. Your free offer is there.",
+  "사전 신청 때 적은 이메일로 가입하고 인증하시면 저절로 확인돼요. 그래도 안 되시면 저희가 찾아 드릴게요.": "Sign up with the email you used on the waitlist and verify it, and your offer shows up on its own. If that doesn't work, we'll find it for you.",
+  "번호를 안 적으셨나요?": "Didn't leave a number?",
+  "이메일 인증으로 확인하기": "Verify by email instead",
+  "신청할 때 적은 휴대폰 번호로 확인하시면 더 길게 무료로 쓰실 수 있어요. 먼저 시작하시면 그 혜택을 못 받으실 수 있어요.": "Check with the phone number you gave on the waitlist and you can use it free for longer. If you start now, you may lose that offer.",
+  "신청 안 했어요": "I didn't join",
+  "번호로 확인": "Use my number",
+  "인증 메일을 보냈어요. 메일의 링크를 누르고 돌아오시면 저절로 확인돼요. 안 보이면 스팸함도 봐 주세요.": "We sent a verification email. Tap the link in it and come back, and it's checked on its own. If you don't see it, check your spam folder.",
+  "메일을 보내지 못했어요. 잠시 후 다시 시도해 주세요.": "Couldn't send the email. Please try again in a moment."
 }

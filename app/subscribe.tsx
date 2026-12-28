@@ -5,6 +5,7 @@ import {
 } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { Text } from '../src/components/Text';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { targetPlanOf } from '../src/components/body/TargetPanel';
 import { colors, themed, useThemeMode } from '../src/theme';
@@ -24,7 +25,7 @@ import {
 import { refreshIdToken, resendVerification } from '../src/services/authService';
 import { auth } from '../src/services/firebase';
 import { SUB_STATUS_LABEL, fromOtherStore, isProSub, isStoreSub, subPhase } from '../src/utils/subscription';
-import { OFFER_LABEL, byInviteCode, codeNeedsCard, listedProductId, waitlistOffer } from '../src/utils/waitlistOffer';
+import { OFFER_LABEL, SIGNUP_ASK_UNTIL, askedBuyKey, byInviteCode, codeNeedsCard, listedProductId, noSignupKey, waitlistOffer } from '../src/utils/waitlistOffer';
 import { useFreeOffer } from '../src/services/offerUsed';
 import type { Subscription } from '../src/types';
 import { useAppStore } from '../src/stores/appStore';
@@ -468,6 +469,19 @@ export default function SubscribeScreen() {
     );
   }
 
+  /** 사전 신청했는지 결제창 앞에서 한 번 묻는다(12/29). 첫 실행은 홈보다 이 화면이 먼저라, 모르고 14일 무료를 시작하면 대기자 무료를 놓친다 */
+  async function askSignupFirst(go: () => void) {
+    const u = auth.currentUser;
+    // 홈 안내와 달리 출시 전에도 묻는다. 12월에 14일 무료를 시작해도 놓치는 것은 같다
+    if (!u || pro || upgrade || period || sub.waitlist === 'eligible' || sub.waitlist === 'claimed' || Date.now() >= SIGNUP_ASK_UNTIL) { go(); return; }
+    if (await AsyncStorage.getItem(askedBuyKey(u.uid)).catch(() => null)) { go(); return; }
+    const done = () => { AsyncStorage.setItem(askedBuyKey(u.uid), '1').catch(() => {}); };
+    showAlert('사전 신청하셨나요?', '신청할 때 적은 휴대폰 번호로 확인하시면 더 길게 무료로 쓰실 수 있어요. 먼저 시작하시면 그 혜택을 못 받으실 수 있어요.', [
+      { text: '신청 안 했어요', onPress: () => { done(); AsyncStorage.setItem(noSignupKey(u.uid), '1').catch(() => {}); go(); } },
+      { text: '번호로 확인', onPress: () => { done(); setPhoneOpen(true); } },
+    ]);
+  }
+
   /** 무료 시작(대기자 · 초대 코드) — 두 스토어 모두 앱 안에서 결제창이 뜬다. target: 방금 확인된 자격 */
   async function onWaitlist(target: Subscription = sub) {
     if (busy) return;
@@ -699,10 +713,10 @@ export default function SubscribeScreen() {
                 : t(pickedProduct.yearly ? '{name} 연 {price}으로 시작하기' : '{name} 월 {price}으로 시작하기', { name: pickedName, price: pickedProduct.price })}
               loading={busy === 'buy'}
               disabled={!!busy || asked === picked || !canPurchase() || !!pickedProduct.unavailable || (upgrade && !period && !isMaxProduct(pickedProduct.id))}
-              onPress={() => keepFreeFirst(() => run('buy',
+              onPress={() => askSignupFirst(() => keepFreeFirst(() => run('buy',
                 () => purchase(picked, upgrade || period ? { upgradeFrom: isStoreSub(sub) ? sub.productId : null } : undefined).then((r) => { if (r && period) setAsked(picked); return r; }),
                 (next) => (period ? t(pickedProduct.yearly ? '{date}부터 연간으로 바뀌어요. 그때까지는 지금 구독 그대로예요.' : '{date}부터 월간으로 바뀌어요. 그때까지는 지금 구독 그대로예요.', { date: endDate })
-                  : upgrade ? 'MAX로 바뀌었습니다.' : storeTrial && next.status === 'trial' ? t('{storeTrial} 무료 체험이 시작됐어요. 오늘 결제된 돈은 없어요. 쓰다가 불편하시면 설정 › 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { storeTrial }) : '구독이 시작되었습니다.')))}
+                  : upgrade ? 'MAX로 바뀌었습니다.' : storeTrial && next.status === 'trial' ? t('{storeTrial} 무료 체험이 시작됐어요. 오늘 결제된 돈은 없어요. 쓰다가 불편하시면 설정 › 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { storeTrial }) : '구독이 시작되었습니다.'))))}
               style={{ marginTop: 14 }}
             />
             {/* 카드를 꺼내기 전에 걱정부터 덜어 준다 — 오늘은 0원, 불편하면 바로 취소(12/25 대표). 스토어가 무료라고 한 사람에게만 */}
@@ -819,7 +833,8 @@ export default function SubscribeScreen() {
           </PressableScale>
         </View>
       </Body>
-      <WaitlistPhoneSheet open={phoneOpen} onClose={() => setPhoneOpen(false)} onFound={(next) => patchUser({ sub: next })} />
+      <WaitlistPhoneSheet open={phoneOpen} onClose={() => setPhoneOpen(false)} onFound={(next) => patchUser({ sub: next })}
+        onNext={() => { setPhoneOpen(false); if (storeReady) setTimeout(() => void onWaitlist(), 400); /* 창이 닫힌 뒤에 결제창. '무료 받기' 버튼은 맨 위라 아래에서 찾은 사람은 못 본다 */ }} />
     </Screen>
   );
 }

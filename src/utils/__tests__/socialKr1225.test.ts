@@ -319,5 +319,5 @@ test('이메일 없는 계정(카카오 · 네이버)은 "인증 메일" 안내 
   const sub = read('app/subscribe.tsx');
   assert.match(sub, /auth\.currentUser && auth\.currentUser\.email && !auth\.currentUser\.emailVerified \? \(/);
   assert.match(sub, /auth\.currentUser && \(auth\.currentUser\.emailVerified \|\| !auth\.currentUser\.email\) \? \(/);
-  assert.match(read('src/services/session.ts'), /fu\.emailVerified !== false \|\| !fu\.email\) return;/);
+  assert.match(read('src/services/session.ts'), /u\?\.uid !== uid \|\| !fu\.email\) return;/);
 });

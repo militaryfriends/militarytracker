@@ -4,9 +4,10 @@
  *
  * 12/25: 이메일 인증 전이면 '사전 신청하셨나요?'를 보인다. 인증해야 명단이 확인되는데, 가입할 때 인증 메일을 보낸다는 말이
  * 앱 어디에도 없어 모르고 지나갔다. 사전 신청을 안 한 사람은 닫으면 다시 안 뜬다.
+ * 12/29: 신청한 이메일과 다른 이메일로 로그인한 사람에게도 묻는다(askSignup). 누르면 바로 번호 확인 창이 열린다.
  */
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from './Text';
@@ -15,18 +16,36 @@ import { colors, themed, useThemeMode } from '../theme';
 import { PressableScale } from '../ui';
 import { useEntitlement } from '../hooks/useEntitlement';
 import { auth } from '../services/firebase';
+import { useAuthStore } from '../stores/authStore';
 import { useFreeOffer } from '../services/offerUsed';
-import { OFFER_LABEL, byInviteCode, noSignupKey, waitlistOffer } from '../utils/waitlistOffer';
-import { hiddenMail } from '../utils/socialLogin';
+import { OFFER_LABEL, askSignup, byInviteCode, noSignupKey, waitlistOffer } from '../utils/waitlistOffer';
+import { WaitlistPhoneSheet } from './WaitlistPhone';
 import { t } from '../i18n';
 
+/** 서버가 명단을 확인할 시간. 이만큼 지나도 답이 없으면 물어본다 */
+const ANSWER_WAIT_MS = 6000;
+
 export function WaitlistNote() {
+  const router = useRouter();
+  const patchUser = useAuthStore((st) => st.patchUser);
+  const [phone, setPhone] = useState(false);
+  // 창은 여기에 둔다. 자격이 확인되는 순간 안내가 바뀌어도 확인됐다는 글이 남는다
+  return (
+    <>
+      <Note onPhone={() => setPhone(true)} />
+      <WaitlistPhoneSheet open={phone} onClose={() => setPhone(false)} onFound={(next) => patchUser({ sub: next })}
+        onNext={() => { setPhone(false); if (Platform.OS !== 'web') router.push('/subscribe'); }} />
+    </>
+  );
+}
+
+function Note({ onPhone }: { onPhone: () => void }) {
   useThemeMode();
   const router = useRouter();
   const { sub, pro } = useEntitlement();
   const offer = useFreeOffer(sub, pro);
   // 자격은 있는데 이 App Store 계정으로 못 쓰는 사람에게는 아무 말도 하지 않는다(까닭은 구독 화면에 있다)
-  if (!offer) return !pro && !waitlistOffer(sub) && sub.waitlist !== 'claimed' ? <VerifyNote /> : null;
+  if (!offer) return !pro && !waitlistOffer(sub) && sub.waitlist !== 'claimed' ? <AskNote waitlist={sub.waitlist} onPhone={onPhone} /> : null;
   const label = OFFER_LABEL[offer];
   const code = byInviteCode(sub);
   return (
@@ -40,24 +59,27 @@ export function WaitlistNote() {
   );
 }
 
-function VerifyNote() {
-  const router = useRouter();
+function AskNote({ waitlist, onPhone }: { waitlist?: string; onPhone: () => void }) {
   const uid = auth.currentUser?.uid ?? null;
   const [hidden, setHidden] = useState(true);
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setWaited(true), ANSWER_WAIT_MS);
+    return () => clearTimeout(id);
+  }, [uid]);
   useEffect(() => {
     let live = true;
     if (!uid) return;
     AsyncStorage.getItem(noSignupKey(uid)).then((v) => { if (live) setHidden(!!v); }).catch(() => { if (live) setHidden(false); });
     return () => { live = false; };
   }, [uid]);
-  // 애플 로그인에서 이메일을 가린 계정 — 인증은 끝난 것으로 오지만 명단의 이메일과 맞을 수 없어, 번호로 확인하라고 알려 준다(12/28)
-  const byPhone = hiddenMail(auth.currentUser?.email);
-  if (!uid || hidden || (auth.currentUser?.emailVerified !== false && !byPhone)) return null;
+  const fu = auth.currentUser;
+  if (!uid || hidden || !askSignup({ waitlist, verified: fu?.emailVerified !== false, email: fu?.email, waited })) return null;
   return (
     <View style={[s.box, s.row]}>
-      <PressableScale style={{ flex: 1 }} onPress={() => router.push('/subscribe')} accessibilityRole="button">
+      <PressableScale style={{ flex: 1 }} onPress={onPhone} accessibilityRole="button">
         <Text style={s.title}>사전 신청하셨나요?</Text>
-        <Text style={s.sub}>{byPhone ? '휴대폰 번호로 무료 혜택을 확인하세요 ›' : '가입 이메일이나 휴대폰 번호로 무료 혜택을 확인하세요 ›'}</Text>
+        <Text style={s.sub}>휴대폰 번호로 무료 혜택을 확인하세요 ›</Text>
       </PressableScale>
       <PressableScale hitSlop={12} onPress={() => { setHidden(true); AsyncStorage.setItem(noSignupKey(uid), '1').catch(() => {}); }}
         accessibilityRole="button" accessibilityLabel={t('닫기')}>
