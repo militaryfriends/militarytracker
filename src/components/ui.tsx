@@ -128,8 +128,12 @@ export function PrimaryBtn({
 }
 
 export function GhostBtn({
-  label, onPress, loading, disabled, style,
-}: { label: string; onPress: () => void; loading?: boolean; disabled?: boolean; style?: StyleProp<ViewStyle> }) {
+  label, onPress, loading, disabled, style, mark, markLabel,
+}: {
+  label: string; onPress: () => void; loading?: boolean; disabled?: boolean; style?: StyleProp<ViewStyle>;
+  /** 글자 뒤의 작은 그림(구독 마크)과 그것을 읽어 줄 말 */
+  mark?: ReactNode; markLabel?: string;
+}) {
   useThemeMode();
   const off = loading || disabled;
   return (
@@ -138,10 +142,12 @@ export function GhostBtn({
       onPress={onPress}
       disabled={off}
       accessibilityRole="button"
-      accessibilityLabel={tr(label)}
+      accessibilityLabel={markLabel ? `${tr(label)}, ${tr(markLabel)}` : tr(label)}
       accessibilityState={{ disabled: !!off, busy: !!loading }}
     >
-      {loading ? <ActivityIndicator color={colors.mid} /> : <Text style={s.ghostTxt}>{label}</Text>}
+      {loading ? <ActivityIndicator color={colors.mid} /> : mark ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Text style={[s.ghostTxt, { flexShrink: 1 }]}>{label}</Text>{mark}</View>
+      ) : <Text style={s.ghostTxt}>{label}</Text>}
     </PressableScale>
   );
 }

@@ -7,6 +7,7 @@ import {
   View, ScrollView, StyleSheet, ActivityIndicator, Modal,
 } from 'react-native';
 import { Text } from '../../src/components/Text';
+import { ProBadge } from '../../src/components/ProLock';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { usePathname, useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../src/theme';
@@ -383,7 +384,9 @@ export default function PlanScreen() {
         <Text style={s.regenLabel}>루틴 바꾸기</Text>
         <View style={s.regenRow}>
           <GhostBtn
-            label={canAI ? 'AI로 다시 구성' : 'AI로 다시 구성 · PRO'}
+            label="AI로 다시 구성"
+            mark={canAI ? undefined : <ProBadge />}
+            markLabel={canAI ? undefined : '구독 기능'}
             onPress={() => regenerate('ai')}
             loading={busy === 'ai'}
             disabled={busy !== null}

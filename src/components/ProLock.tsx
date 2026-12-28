@@ -1,5 +1,6 @@
 import { View, StyleSheet, StyleProp, ViewStyle } from 'react-native';
 import { Text } from './Text';
+import { PlanMark } from './PlanMark';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../theme';
@@ -7,12 +8,12 @@ import { Feature, FEATURE_LABEL, FEATURE_DESC } from '../config/entitlements';
 import { PressableScale } from '../ui';
 import { t as tx } from '../i18n';
 
-/** 목록·헤더 옆에 붙이는 작은 구독 표식 — 화면 글자는 한국어(11/27 대표 규칙)라 'PRO' 대신 '구독' */
-export function ProBadge({ style, label = '구독' }: { style?: StyleProp<ViewStyle>; label?: string }) {
+/** 잠긴 기능 옆에 붙이는 작은 구독 마크(12/28 — 글자 '구독' · 'PRO' 대신 계급장 두 줄) */
+export function ProBadge({ style }: { style?: StyleProp<ViewStyle> }) {
   useThemeMode();
   return (
-    <View style={[s.badge, style]} accessibilityLabel={tx('구독 기능')}>
-      <Text style={s.badgeTxt}>{label}</Text>
+    <View style={style} accessible accessibilityLabel={tx('구독 기능')}>
+      <PlanMark plan="premium" size={15} color={colors.mid} />
     </View>
   );
 }
@@ -86,12 +87,6 @@ export function ProLock({
 }
 
 const s = themed(() => StyleSheet.create({
-  badge: {
-    backgroundColor: colors.panel3, borderRadius: 5,
-    paddingHorizontal: 6, paddingVertical: 2,
-    borderWidth: 0.5, borderColor: colors.line2,
-  },
-  badgeTxt: { fontSize: 10, fontWeight: '800', color: colors.mid },
 
   card: {
     backgroundColor: colors.panel, borderRadius: 16, padding: 18,

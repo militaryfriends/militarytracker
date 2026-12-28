@@ -3342,5 +3342,7 @@
   "식단에 담기": "Add to diet",
   "{sl}에 담았어요": "Added to {sl}",
   "되돌리기": "Undo",
-  "{a} / {n}kcal · 단백질 {p} / {protein}g": "{a} / {n}kcal · protein {p} / {protein}g"
+  "{a} / {n}kcal · 단백질 {p} / {protein}g": "{a} / {n}kcal · protein {p} / {protein}g",
+  "내 요금제": "My plan",
+  "{left}일 남음": "{left} days left"
 }

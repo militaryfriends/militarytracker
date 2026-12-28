@@ -3342,5 +3342,7 @@
   "식단에 담기": "加入饮食",
   "{sl}에 담았어요": "已加入{sl}",
   "되돌리기": "撤销",
-  "{a} / {n}kcal · 단백질 {p} / {protein}g": "{a} / {n}kcal · 蛋白质 {p} / {protein}g"
+  "{a} / {n}kcal · 단백질 {p} / {protein}g": "{a} / {n}kcal · 蛋白质 {p} / {protein}g",
+  "내 요금제": "我的套餐",
+  "{left}일 남음": "剩余{left}天"
 }

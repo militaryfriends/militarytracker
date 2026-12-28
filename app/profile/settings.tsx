@@ -30,9 +30,9 @@ import { heldOf } from '../../src/utils/pendingHold';
 import { askAiConsent, hasAiConsent, revokeAiConsent } from '../../src/services/aiConsent';
 import { loadDietPref, setDietPref, useDietPref } from '../../src/services/coachDiet';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
-import { ProBadge } from '../../src/components/ProLock';
-import { SUB_STATUS_LABEL, isProSub } from '../../src/utils/subscription';
-import { LEGAL, LEGAL_NEXT_FROM, PRO_NAME } from '../../src/config/entitlements';
+import { PlanName } from '../../src/components/PlanMark';
+import { planOf, SUB_STATUS_LABEL, isProSub } from '../../src/utils/subscription';
+import { LEGAL, LEGAL_NEXT_FROM } from '../../src/config/entitlements';
 import { manageSubscriptionUrl, openManageSubscription } from '../../src/services/billingService';
 import { openManage } from '../../src/services/manageSub';
 import {
@@ -61,6 +61,7 @@ export default function SettingsScreen() {
   const bodyProject = useAppStore((s) => s.project);
   const resetAll = useAppStore((s) => s.resetAll);
   const { pro, sub, left } = useEntitlement();
+  const plan = planOf(sub);
   const manageUrl = manageSubscriptionUrl(sub.source, sub.productId);
 
   // 로그아웃 전에 못 올린 것을 먼저 올려 보는 중(최대 약 9초)
@@ -188,8 +189,7 @@ export default function SettingsScreen() {
         <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => router.push('/subscribe')} accessibilityRole="button">
           <View style={{ flex: 1 }}>
             <View style={s.subHead}>
-              <Text style={s.subTitle}>{pro ? PRO_NAME : '무료 플랜'}</Text>
-              {pro && <ProBadge />}
+              {plan === 'free' ? <Text style={s.subTitle}>무료 플랜</Text> : <PlanName plan={plan} />}
             </View>
             <Text style={s.subSub}>
               {pro

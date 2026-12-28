@@ -252,7 +252,7 @@ export const TRIAL_DAYS = 14;
  */
 export const NO_CARD_TRIAL = false;
 
-export const PRO_NAME = 'MILITARY TRACKER PRO';
+export const PRO_NAME = '구독';
 
 // ─── 법적 고지 링크 ─────────────────────────────────────────────────────────
 // 자동갱신 구독은 심사에서 이용약관(EULA)·개인정보처리방침 링크가 필수다(Apple 3.1.2).

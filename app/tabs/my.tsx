@@ -5,6 +5,7 @@ import { videoTiming } from '../../src/components/ExerciseMedia';
 import { RemeasureNote } from '../../src/components/body/RemeasureNote';
 import { useEffect, useRef, useState } from 'react';
 import { SourcesLink } from '../../src/components/SourcesLink';
+import { MyPlan } from '../../src/components/PlanMark';
 import { TabFade } from '../../src/components/TabBar';
 import { MyBodyCard } from '../../src/components/body/MyBodyCard';
 import {
@@ -212,6 +213,7 @@ export default function MyScreen() {
         <Text style={s.title} accessibilityRole="header">내 몸</Text>
         {/* 설정(구독 · 알림 · 화면 · 계정)은 별도 화면 — 이 탭에는 몸 · 기록만 남긴다(11/27 배치 점검) */}
         {/* 의견 · 오류 보내기는 홈 위 · 설정에 둔다(12/23) — 이 탭 위의 말풍선 버튼은 뺐다. 관리자 글자도 뺐다(아래 탭에 '관리자'가 있다) */}
+        <MyPlan onPress={() => router.push('/subscribe')} />
         <PressableScale hitSlop={8} style={s.gear} onPress={() => router.push('/profile/settings')}
           accessibilityRole="button" accessibilityLabel={tx('설정')}>
           <Ionicons name="settings-outline" size={20} color={colors.mid} />

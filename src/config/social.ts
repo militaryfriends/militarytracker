@@ -16,7 +16,9 @@
  *  · Firebase 의 Google · Apple 로그인은 이미 '사용 설정됨'
  *  · iOS 클라이언트(번들 ID com.militaryfriends.militarytracker): 958822539189-hjurv42hnolqdco47hjjm4bttg13jcfv.apps.googleusercontent.com
  *    → 그 역방향 주소는 app.json 의 google-signin 플러그인 iosUrlScheme 에 들어 있다(1.1.4 빌드부터)
- *  · 아직 없는 것: Android 클라이언트(패키지 com.militaryfriends.militarytracker + Play 앱 서명 키 SHA-1). 콘솔에 있는 옛 것들은 com.onmindlabs… 용이다
+ *  · 12/28 Android 클라이언트 두 개를 만들었다(Play 앱 서명 키가 한 번 바뀌어 예전 키 · 지금 키 하나씩). 아래 두 값은 진짜 폰에서 로그인해 본 뒤에 채운다.
+ *    웹 클라이언트 ID(공개 값): 958822539189-5r52alqcktl442nj49egsl67klbbcb72.apps.googleusercontent.com. 채우면 안드로이드 1.1.4 빌드에 구글 버튼이 보이고, 아이폰은 apple 도 켜야 보인다.
+ *  · (12/25 에 없던 것) Android 클라이언트(패키지 com.militaryfriends.militarytracker + Play 앱 서명 키 SHA-1). 콘솔에 있는 옛 것들은 com.onmindlabs… 용이다
  * 켜는 순서: Android 클라이언트 만들기 → 아래 두 값 채우기(웹 클라이언트 ID 는 Firebase › Google › 웹 SDK 구성) → apple 을 true → 테스트플라이트에서 확인 → 코드 푸시.
  * 아이폰은 애플 버튼이 같이 보일 때만 구글 버튼이 뜬다(애플 심사 4.8) — 애플 로그인 권한이 든 빌드(nativeParts.appleSignIn)여야 한다.
  */
