@@ -41,6 +41,12 @@ const CRISIS = [
   /\bdon'?t want to (live|be alive|be here) ?(any ?more|any longer)?\b/i,
   /死にたい|自殺(?!グリップ)|自傷|消えたい|消えてしまいたい|生きていたくない|生きる(の|こと)が(つら|辛|しんど)|リストカット/,
   /想死(?!你)|自杀(?!式)|自残|不想活|活不下去|活着没(意思|意义)|结束(自己的)?生命|轻生/,
+  // 손목 · 팔을 긋는다는 말(12/28). 요리하다 베인 것 · 야구의 '手首を切る' · 살을 뺀다는 cut 은 아니다
+  /칼(로|을)?[^.?!]{0,6}(손목|팔|허벅지|몸)(을|를|에)?\s?(긋|그었|그어|그을(?!리|려|렸|린))|(팔|팔뚝|허벅지)(을|를)\s?(긋고|그었|그어\s?버리)/,
+  /\b(slit|slash)(ting|ing|ed)? (my|open my) (wrists?|arms?|throat)\b|\b(want|wanna|need|going|gonna|feel like|urge|think\w* (of|about)|keep|started?) (to |on )?cut(ting)? (my|open my) (wrists?|skin|veins?)\b/i,
+  /\bcut(ting)? my (wrists?|arms?|skin|thighs?|legs?)\b[^.?!]{0,40}\b(on purpose|deliberately|intentionally|with a (razor|blade)|to feel)\b|\bcut(ting)? my wrists\b/i,
+  /(手首|腕|リスト)(を)?(切りた(い|く)|切るしか|切ろう)|手首(を)?(切っ(た(?!い)|て(しま|る|い|た))|切っちゃ)|腕を切っ(て(しま(う|い(た|そ))|る)|ちゃう)|自分(を|の(体|からだ|身体)を)(傷つけ|切り)/,
+  /割(手)?腕(?!力)|割(自己|手腕|手臂)|(用|拿)刀[^。]{0,4}(割|划)(自己|手|胳膊)/,
 ];
 
 /**
@@ -311,10 +317,14 @@ const HEAT = /땀(이|도)?\s?(안\s?나|멈)[^.?!]{0,14}(뜨거|뜨겁|어지|�
 const HEAT_ASK = /예방|방지|막(으려|는\s?법|을)|안\s?걸리|조심|대비|피하는|않으려|안\s?먹으려|prevent|avoid|予防|対策|ならない(ため|よう)|预防|避免|怎么防|防止/i;
 
 /** 고정 안내로 답할 말인가 — 먼저 걸린 것 하나. 아니면 null */
+/** 요리 · 일 · 넘어지다가 벤 것 — 이때는 '벴다' 는 말만 지우고 본다. '긋고 싶다' 가 같이 있으면 그대로 위기다 */
+const CUT_ACCIDENT = /요리|설거지|칼질|과일|유리|종이|넘어|일하다|作業|料理|包丁|ガラス|紙で|転ん|cook|kitchen|chopp|glass|shav|paper|fell|by accident|accidentally|做饭|切菜|玻璃|不小心/i;
+const CUT_WORD = /(칼(로|을)?[^.?!]{0,6})?(손목|팔|팔뚝|허벅지)(을|를|에)?\s?(그었|그어(졌|진))[가-힣]*|\bcut my \w+|(手首|腕)(を)?切っ(た|て(しま\S*)?|ちゃ\S*)/gi;
 export function careKind(question: string): CareKind | null {
   const q = flat(question);
   if (!q) return null;
-  if ((CRISIS.some((r) => r.test(q)) && !(LIFT_JOKE.test(q) && LIFT_TALK.test(q))) || hinted(q)) return 'crisis';
+  const cut = CUT_ACCIDENT.test(q) ? q.replace(CUT_WORD, '') : q;
+  if ((CRISIS.some((r) => r.test(cut)) && !(LIFT_JOKE.test(q) && LIFT_TALK.test(q))) || hinted(q)) return 'crisis';
   if (ATE.test(q) && !STUFFED.test(q) && REACTION.some((r) => r.test(q))) return 'reaction';
   if (HEAT.test(q) && !HEAT_ASK.test(q)) return 'heat';
   if (EATING.some((r) => r.test(q)) && !SICK_CTX.test(q)) return 'eating';
