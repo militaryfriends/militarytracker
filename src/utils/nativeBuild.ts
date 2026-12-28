@@ -88,6 +88,8 @@ export type NativePart =
   | 'restCountdown'
   /** '세트 하는 중' 알림에 올라가는 시간(modules/rest-countdown 의 startUp, 12/28) */
   | 'setCount'
+  /** 그 시간을 상태 표시줄 · 잠금 화면에도(안드로이드 16 의 '실시간 알림' 권한과 부탁, 12/28) — 1.1.4 의 빌드 26 다음부터. 쓰는 곳: services/restCountdown */
+  | 'statusTime'
   /** 앱 안 브라우저 창(expo-web-browser) — 카카오 · 네이버 로그인처럼 웹 창으로 다녀오는 일을 나중에 코드 푸시로 붙일 때 쓴다. 지금 쓰는 화면은 없다 */
   | 'webBrowser';
 let parts: Record<string, unknown> | null = null;
