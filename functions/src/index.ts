@@ -61,6 +61,7 @@ import { LABEL_SCHEMA, LABEL_SYSTEM, normalizeLabel } from './labelPhoto';
 import { allowedNumbers } from './coach/validate';
 
 // 12/14 키 교체(옛 키 폐기로 AI 전부 401) — 비밀값을 새로 넣으면 소스가 바뀌어야 재배포가 새 버전에 묶인다(같으면 'No changes')
+// 비밀값 8번(규케터 콘솔, 만료 없는 키). 비밀값만 바꾸면 함수는 옛 번호에 묶여 있어서, 바꿀 때마다 이 줄도 고쳐 다시 올린다
 const ANTHROPIC_API_KEY = defineSecret('ANTHROPIC_API_KEY');
 
 // 아래 export 보다 먼저 실행되어야 sub*/account* 콜러블도 이 옵션을 받는다.

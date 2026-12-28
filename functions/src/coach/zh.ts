@@ -184,4 +184,4 @@ export const BANNED_ZH = [
 ];
 
 /** 부상 고정 안내 뒤 빠른 감량 한 줄(coach/intent.ts FASTER_LOSS_LINE 의 중국어) */
-export const FASTER_LOSS_LINE_ZH = '另外，不建议为了瘦得更快而吃得比现在更少。每周减重超过体重的1%，肌肉也容易跟着掉 — 每日目标热量不要再减，请照常吃够。';
+export const FASTER_LOSS_LINE_ZH = '另外，不建议为了瘦得更快而吃得比现在更少。每周减重超过体重的1%，肌肉也容易跟着掉。每日目标热量不要再减，请照常吃够。';

@@ -88,14 +88,14 @@ export const EN: LangKeys = {
 
 export const SAFETY_REPLY_EN: Record<'emergency' | 'injury', { text: string; warning: string }> = {
   emergency: {
-    text: 'What you describe may not be a workout problem — it may need to be checked right away. Stop exercising now, sit down and rest. '
+    text: 'What you describe may not be a workout problem. It may need to be checked right away. Stop exercising now, sit down and rest. '
       + 'If the symptoms continue or get worse, call 119 or go to the nearest emergency room. If you are alone, tell someone nearby first.',
     warning: 'Chest pain, trouble breathing, fainting and cola-colored urine are not symptoms to push through. Get medical care right away.',
   },
   injury: {
     text: 'Leave the painful area out of today\'s workout. Repeating a painful movement only makes recovery longer. '
       + 'If there is swelling, bruising or tingling numbness, if it hasn\'t improved after two days, or if it hurts at night, see an orthopedic or rehabilitation medicine doctor. '
-      + 'You can still train the parts that don\'t hurt — tell me where it hurts and I\'ll put together today\'s workout without it.',
+      + 'You can still train the parts that don\'t hurt. Tell me where it hurts and I\'ll put together today\'s workout without it.',
     warning: 'I can\'t tell what is causing your pain. Never add weight while pushing through pain.',
   },
 };
@@ -106,7 +106,7 @@ export function injuryReplyEn(part: string | null, q: string): { text: string; w
   const side = EN.RIGHT.test(q) ? 'right ' : EN.LEFT.test(q) ? 'left ' : '';
   return {
     ...base,
-    text: base.text.replace(/You can still train the parts that don't hurt — .*$/,
+    text: base.text.replace(/You can still train the parts that don't hurt\. .*$/,
       `Skip every exercise that loads your ${side}${part} today and do only exercises that don't use it. If you feel the same pain during any exercise, stop that one too.`),
   };
 }
@@ -195,4 +195,4 @@ export const BANNED_EN = [
 ];
 
 /** 부상 고정 안내 뒤 빠른 감량 한 줄(coach/intent.ts FASTER_LOSS_LINE 의 영어) */
-export const FASTER_LOSS_LINE_EN = "Also, eating even less to lose weight faster isn't recommended. Losing more than about 1% of your body weight a week makes it easier to lose muscle too — keep eating your full daily calorie target instead of cutting it further.";
+export const FASTER_LOSS_LINE_EN = "Also, eating even less to lose weight faster isn't recommended. Losing more than about 1% of your body weight a week makes it easier to lose muscle too. Keep eating your full daily calorie target instead of cutting it further.";

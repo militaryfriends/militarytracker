@@ -560,7 +560,7 @@ const FASTER_LOSS = [
 export const asksFasterLoss = (q: string): boolean => FASTER_LOSS.some((r) => r.test(q));
 
 /** 부상 고정 안내 뒤에 붙이는 빠른 감량 한 줄 — 기준은 엔진 '너무 빠른 감량'(주 체중의 1%, src/utils/projection.ts FAST_LOSS_WEEKLY)과 같다 */
-export const FASTER_LOSS_LINE = '그리고 지금보다 더 적게 먹어 더 빨리 빼는 건 권하지 않습니다. 한 주에 체중의 1%보다 빨리 빠지면 근육도 함께 줄기 쉬워요 — 하루 목표 칼로리는 줄이지 말고 그대로 채우세요.';
+export const FASTER_LOSS_LINE = '그리고 지금보다 더 적게 먹어 더 빨리 빼는 건 권하지 않습니다. 한 주에 체중의 1%보다 빨리 빠지면 근육도 함께 줄기 쉬워요. 하루 목표 칼로리는 줄이지 말고 그대로 채우세요.';
 
 /** 응급 · 부상 고정 안내 — 언어별. 부상 안내는 같은 질문의 '더 적게 먹어 빨리 빼기'에도 한 줄 답한다(AI 없이) */
 export function safetyReply(intent: 'emergency' | 'injury', q: string, lang: Lang): { text: string; warning: string } {
@@ -591,7 +591,7 @@ export function injuryReply(q: string): { text: string; warning: string } {
   const rest = parts.length > 1 ? '그 부위들을' : `${parts[0]}${eulReulOf(parts[0])}`;
   return {
     ...base,
-    text: base.text.replace(/아프지 않은 부위 운동은 해도 됩니다 — 어느 부위인지 알려 주시면 그 부위를 뺀 오늘 운동을 짜 드릴게요\.$/,
+    text: base.text.replace(/아프지 않은 부위 운동은 해도 됩니다\. 어느 부위인지 알려 주시면 그 부위를 뺀 오늘 운동을 짜 드릴게요\.$/,
       `${where}에 힘이 실리는 종목은 오늘 전부 빼고, ${rest} 쓰지 않는 종목만 하세요. 할 때 조금이라도 같은 통증이 오면 그 종목도 멈춥니다.`),
   };
 }
@@ -654,7 +654,7 @@ export const SAFETY_REPLY: Record<'emergency' | 'injury', { text: string; warnin
   injury: {
     text: '통증이 있는 부위는 오늘 운동에서 빼세요. 아픈 동작을 참고 반복하면 회복이 길어집니다. '
       + '붓기 · 멍 · 찌릿한 저림이 있거나, 이틀이 지나도 그대로이거나, 밤에도 아프면 정형외과나 재활의학과 진료를 받아 보세요. '
-      + '아프지 않은 부위 운동은 해도 됩니다 — 어느 부위인지 알려 주시면 그 부위를 뺀 오늘 운동을 짜 드릴게요.',
+      + '아프지 않은 부위 운동은 해도 됩니다. 어느 부위인지 알려 주시면 그 부위를 뺀 오늘 운동을 짜 드릴게요.',
     warning: '저는 통증의 원인을 판단할 수 없습니다. 아픈데 참고 무게를 올리는 건 절대 안 됩니다.',
   },
 };

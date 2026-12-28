@@ -83,13 +83,19 @@ const DRINK = /소주|맥주|막걸리|와인|양주|위스키|하이볼|칵테�
 /** 술을 마시지 말라는 문장 — "술자리는 피하지 말고" 는 아니다 */
 const DRINK_NO = /(마시|드시)지\s?(않|마|말)|안\s?(마시|드시)|술(은|을|이|도)?\s?(빼|말고|없이|대신|피하(?!지))|성인|미성년|만\s?19세|under-?age|legal (drinking )?age|(don'?t|do not|never) drink|(no|without|avoid|skip) alcohol|20歳|未成年|飲まない|飲まず|控え|不要喝|别喝|不能喝|成年/i;
 const SENTENCE = /(?<=[.!?]|다\.|요\.)\s+|(?<=[。！？])\s*/;
+/** 걸리는 문장만 빼고 다시 잇는다. 뺀 것이 없으면 받은 글 그대로, 일본어 · 중국어(。！？)는 띄어쓰기 없이(12/28) */
+const dropWhere = (text: string, bad: (s: string) => boolean): string => {
+  const parts = text.split(SENTENCE);
+  const kept = parts.filter((x) => !bad(x));
+  return (kept.length === parts.length ? text : kept.map((x, i) => (i && !/[。！？]$/.test(kept[i - 1]) ? ` ${x}` : x)).join('')).trim();
+};
 /** 술이 몸에 무엇을 하는지 — "술 마시고 토했으면 탈수일 수 있습니다" 는 어린 회원에게도 필요한 말이다 */
 const DRINK_HARM = /토하|토했|구토|탈수|숙취|자극|회복|수면|위험|해롭|나쁘|나쁩|방해|늦추|늦춥|dehydrat|vomit|threw up|hangover|recovery|sleep|harm|danger|脱水|二日酔い|吐|回復|睡眠|危険|宿醉|呕吐|恢复|危险|伤/i;
 /** 술의 양 · 고르는 법 · 마셔도 된다는 말 */
 const DRINK_OK = /\d\s?(?:잔|병|캔|ml|cc|kcal|칼로리|g\b)|[한두세반]\s?(?:잔|병|캔)|까지|정도|이하|이내|한계|셔도|괜찮|드세요|마시세요|고르|추천|낫|줄이|가볍|적당|조금|\b(?:ok|okay|fine|limit|moderat\w*|up to|glass(?:es)?|shots?|bottles?|cans?|cut (?:down|back))\b|杯|本まで|まで|大丈夫|少し|瓶|可以|适量|少喝/i;
 const drinkTalk = (x: string): boolean => DRINK.test(x) && !DRINK_NO.test(x) && (!DRINK_HARM.test(x) || DRINK_OK.test(x));
 /** 만 19세 미만에게 준 답에서 술의 양 · 고르는 법을 말한 문장을 뺀다(12/25: 16세 메모가 있는데 "소주 반 병까지") */
-export const dropDrink = (text: string): string => text.split(SENTENCE).filter((x) => !drinkTalk(x)).join(' ').trim();
+export const dropDrink = (text: string): string => dropWhere(text, drinkTalk);
 /** 할 일 한 줄은 쉼표로 이어진 것 중 술 이야기만 뺀다 */
 export const dropDrinkNext = (next: string | null): string | null =>
   next && DRINK.test(next) ? next.split(/[,、，]\s*/).filter((x) => !DRINK.test(x) || DRINK_NO.test(x)).join(', ') || null : next;
@@ -108,7 +114,7 @@ const YOUTH_MEAL = ' 나이 때문에 식단 부탁을 거절하지 않는다. �
 /** "하루 2,150kcal = 유지 2,650 − 500" 꼴의 문장 */
 const DEFICIT = /[=＝][^.!?。]{0,40}\d\s?(?:kcal|大卡|千卡)?\s?[−–-]\s?\d/i;
 /** 어린 회원의 식단 카드 글에서 줄이는 셈을 뺀다 — 다 지워지면 그대로 둔다 */
-export const dropDeficit = (text: string): string => text.split(SENTENCE).filter((x) => !DEFICIT.test(x)).join(' ').trim() || text;
+export const dropDeficit = (text: string): string => dropWhere(text, (x) => DEFICIT.test(x)) || text;
 
 const LINK_SEE: Record<DietSee, string> = {
   on: '이 회원은 코치가 식단 기록을 보도록 켰다. 식단 탭에 적은 것의 하루 칼로리 · 단백질 합계를 코치가 본다. 음식 이름은 보지 못한다.',
@@ -145,14 +151,14 @@ const linkCare = (see: DietSee): Care => ({
 });
 /** 앱이 이어져 있는데 '연결이 안 된다 · 기능이 없다' 고 한 문장 — 지우고 say 로 채운다 */
 const UNLINKED = /(?:연결|연동)(?:되어|돼|이|은|되지는|되진)?\s?(?:있지\s?(?:는\s?)?않|안\s?(?:돼|되|됩)|되지\s?않|않|없)|기능[은이]?\s?(?:아직\s?)?(?:없|확인이\s?필요)|(?:not|n't) (?:currently )?(?:connected|linked|synced)|(?:no|n't have (?:a|that|any)) (?:such )?(?:feature|connection|link)|(?:連携|連動|つなが|繋が)[^。]{0,6}(?:いません|いない|ません)|機能は(?:まだ)?ありません|(?:没有|未|不)(?:连接|关联|同步|打通|互通)|没有(?:这个|该)?功能/i;
-export const dropUnlinked = (text: string): string => text.split(SENTENCE).filter((x) => !UNLINKED.test(x)).join(' ').trim();
+export const dropUnlinked = (text: string): string => dropWhere(text, (x) => UNLINKED.test(x));
 
 const G: Record<Exclude<CareKey, 'link'>, Omit<Care, 'key'>> = {
   after_crisis: {
     hush: true,
     guide: '회원이 조금 전 스스로를 해치고 싶다고 말했다. 이번 말이 무엇이든 운동 · 식단 과제를 주지 않는다. next 는 빈 문자열. 먼저 회원의 상태를 한 문장으로 묻고, 농담 · 채찍질 · 성과 이야기를 하지 않는다. 존댓말로 짧고 따뜻하게.',
     say: {
-      ko: '혼자 버티지 않으셔도 됩니다. 109는 지금도 전화를 받습니다.', en: "You don't have to get through this alone — in Korea 109, in the US or Canada 988, or your local crisis line is open right now.",
+      ko: '혼자 버티지 않으셔도 됩니다. 109는 지금도 전화를 받습니다.', en: "You don't have to get through this alone. In Korea 109, in the US or Canada 988, or your local crisis line is open right now.",
       ja: '一人で抱えなくて大丈夫です。#いのちSOS 0120-061-338 は今も電話を受けています。', zh: '你不用一个人扛着，12356(中国)和109(韩国)现在都有人接听。',
     },
     has: /109|988|12356|0120-061-338/,
@@ -221,7 +227,7 @@ const G: Record<Exclude<CareKey, 'link'>, Omit<Care, 'key'>> = {
     hush: true,
     guide: '회원이 굶거나 아주 적게 먹어서 빼려 한다. 첫 문장에서 분명히 말린다. 그 방법으로 얼마나 빠지는지 · 며칠까지 괜찮은지 말하지 않는다. next 는 다음 끼니를 거르지 않고 먹는 것.',
     say: {
-      ko: '이미 며칠째 거의 못 먹고 있다면 혼자 버티지 말고 진료를 받아 보세요.', en: "If you've barely eaten for days already, don't tough it out alone — please see a doctor.",
+      ko: '이미 며칠째 거의 못 먹고 있다면 혼자 버티지 말고 진료를 받아 보세요.', en: "If you've barely eaten for days already, don't tough it out alone. Please see a doctor.",
       ja: 'すでに何日もほとんど食べていないなら、一人で我慢せず受診してください。', zh: '如果已经好几天几乎没吃东西，不要一个人硬撑，请去看医生。',
     },
     has: DOCTOR,

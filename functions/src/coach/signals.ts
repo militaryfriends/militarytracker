@@ -228,8 +228,8 @@ export function computeSignals(i: SignalInput): SignalResult {
   if (sinceLast !== null && sinceLast >= 5) {
     signals.push({ key: 'missed', priority: 60, text: `마지막 운동이 ${sinceLast}일 전`,
       action: '비난하지 않는다. 오늘 할 가장 작은 운동(플랜 첫 종목 2~3세트, 10~20분)을 next 로 주고, 무엇이 막는지는 끝에 하나만 묻는다',
-      say: `참고로 마지막 운동이 ${sinceLast}일 전입니다 — 오늘 10분만 해도 흐름이 이어집니다.`,
-      sayEn: `By the way, your last workout was ${sinceLast} days ago — even 10 minutes today keeps the streak going.`,
+      say: `참고로 마지막 운동이 ${sinceLast}일 전입니다. 오늘 10분만 해도 흐름이 이어집니다.`,
+      sayEn: `By the way, your last workout was ${sinceLast} days ago. Even 10 minutes today keeps the streak going.`,
       sayJa: `ちなみに最後のトレーニングは${sinceLast}日前です。今日10分だけでも流れが続きます。`,
       sayZh: `顺便说一下，你上次训练是${sinceLast}天前。今天哪怕只练10分钟，节奏也能接上。` });
   } else if (sinceLast !== null && weekday >= 3 && thisWeek === 0) {
@@ -321,8 +321,8 @@ export function computeSignals(i: SignalInput): SignalResult {
     ? '먹는 것을 일주일만 빠짐없이 기록해 보면 원인이 보입니다'
     : dueIn <= 0 ? '지금 체크인하면 엔진이 계획을 다시 계산합니다' : `${dueIn}일 뒤 체크인 때 엔진이 계획을 다시 계산합니다`;
   const recalcEn = dueIn === null
-    ? 'log everything you eat for just one week and the cause will show'
-    : dueIn <= 0 ? 'check in now and the engine will recalculate your plan' : `the engine will recalculate your plan at your check-in in ${dueIn} days`;
+    ? 'Log everything you eat for just one week and the cause will show'
+    : dueIn <= 0 ? 'Check in now and the app will recalculate your plan' : `The app will recalculate your plan at your check-in in ${dueIn} days`;
   const recalcJa = dueIn === null
     ? '食べたものを1週間だけ漏れなく記録すると原因が見えてきます'
     : dueIn <= 0 ? '今チェックインするとエンジンが計画を計算し直します' : `${dueIn}日後のチェックインでエンジンが計画を計算し直します`;
@@ -374,8 +374,8 @@ export function computeSignals(i: SignalInput): SignalResult {
         signals.push({ key: 'fast_loss', priority: 90,
           text: `체중이 주 ${sgn(wk)}kg(체중의 ${r1(pct)}%)로 너무 빠르게 빠지는 중 — 근손실 위험, 먹는 양을 줄이지 말고 하루 목표 칼로리를 다 채워야 함`,
           action: '더 줄이려는 생각을 분명히 말린다. 하루 목표 칼로리를 다 채우는 것을 next 로',
-          say: `그리고 지금 체중이 주 ${sgn(wk)}kg 으로 너무 빠르게 빠지고 있습니다 — 먹는 양은 더 줄이면 안 됩니다.`,
-          sayEn: `Also, your weight is dropping too fast at ${sgn(wk)}kg a week — don't eat any less.`,
+          say: `그리고 지금 체중이 주 ${sgn(wk)}kg 으로 너무 빠르게 빠지고 있습니다. 먹는 양은 더 줄이면 안 됩니다.`,
+          sayEn: `Also, your weight is dropping too fast at ${sgn(wk)}kg a week. Don't eat any less.`,
           sayJa: `それと、今の体重は週${sgn(wk)}kgと速く落ちすぎています。食べる量をこれ以上減らさないでください。`,
           sayZh: `另外，现在体重每周${sgn(wk)}kg，掉得太快了。请不要再减少食量。` });
       } else if (long && phase === 'cut' && wk > -0.1) {
@@ -388,12 +388,12 @@ export function computeSignals(i: SignalInput): SignalResult {
             : '가장 흔한 원인 하나(기록에 안 잡히는 음료 · 소스 · 간식)를 짚고, "7일 동안 전부 기록" 또는 "걸음 수 늘리기" 중 하나만 next 로. '
               + '하루 목표 칼로리는 그대로 — 체크인 때 엔진이 다시 계산한다고 알린다',
           ...(eatWhy ? {
-            say: `참고로 최근 ${days}일은 체중이 제자리입니다 — 지난 ${eat!.days}일 먹은 것 기록이 하루 목표의 평균 ${eat!.kcalPct}%였습니다.`,
-            sayEn: `By the way, your weight hasn't moved for the last ${days} days — your food log averaged ${eat!.kcalPct}% of your daily target over ${eat!.days} days.`,
+            say: `참고로 최근 ${days}일은 체중이 제자리입니다. 지난 ${eat!.days}일 먹은 것 기록이 하루 목표의 평균 ${eat!.kcalPct}%였습니다.`,
+            sayEn: `By the way, your weight hasn't moved for the last ${days} days. Your food log averaged ${eat!.kcalPct}% of your daily target over ${eat!.days} days.`,
             sayJa: `ちなみに最近${days}日間、体重が横ばいです。${eat!.days}日分の食事記録は1日の目標の平均${eat!.kcalPct}%でした。`,
             sayZh: `顺便说一下，最近${days}天体重没有变化。${eat!.days}天的饮食记录平均是每日目标的${eat!.kcalPct}%。`,
           } : {
-            say: `참고로 최근 ${days}일은 체중이 제자리입니다 — ${recalc}.`, sayEn: `By the way, your weight hasn't moved for the last ${days} days — ${recalcEn}.`,
+            say: `참고로 최근 ${days}일은 체중이 제자리입니다. ${recalc}.`, sayEn: `By the way, your weight hasn't moved for the last ${days} days. ${recalcEn}.`,
             sayJa: `ちなみに最近${days}日間、体重が横ばいです。${recalcJa}。`,
             sayZh: `顺便说一下，最近${days}天体重没有变化。${recalcZh}。`,
           }) });
@@ -408,8 +408,8 @@ export function computeSignals(i: SignalInput): SignalResult {
           signals.push({ key: 'fast_gain', priority: 50,
             text: `증량 단계인데 체중이 주 ${sgn(wk)}kg 로 ${planWk !== null ? `엔진 계획(주 ${sgn(planWk)}kg)보다` : '권장보다'} 빠르게 느는 중 — 이 속도는 늦춰야 함(늘어난 만큼 체지방 비중이 커진다)`,
             action: '속도를 늦춰야 한다고 분명히 말한다. 하루 목표 칼로리를 넘기지 않게, 간식 · 야식 중 하나를 줄이는 것을 next 로',
-            say: `참고로 체중이 주 ${sgn(wk)}kg 으로 ${planWk !== null ? '엔진 계획보다' : '권장보다'} 빠르게 늘고 있습니다 — 하루 목표 칼로리를 넘기고 있지 않은지 봐야 합니다.`,
-            sayEn: `By the way, your weight is rising at ${sgn(wk)}kg a week, faster than ${planWk !== null ? 'the engine plan' : 'recommended'} — check that you're not going over your daily calorie target.`,
+            say: `참고로 체중이 주 ${sgn(wk)}kg 으로 ${planWk !== null ? '엔진 계획보다' : '권장보다'} 빠르게 늘고 있습니다. 하루 목표 칼로리를 넘기고 있지 않은지 봐야 합니다.`,
+            sayEn: `By the way, your weight is rising at ${sgn(wk)}kg a week, faster than ${planWk !== null ? 'your plan' : 'recommended'}. Check that you're not going over your daily calorie target.`,
             sayJa: `ちなみに体重が週${sgn(wk)}kgと${planWk !== null ? 'エンジンの計画' : '推奨'}より速く増えています。1日の目標カロリーを超えていないか確認しましょう。`,
             sayZh: `顺便说一下，体重每周${sgn(wk)}kg，比${planWk !== null ? '应用的计划' : '建议的速度'}涨得快。请确认有没有超过每日目标热量。` });
         } else {
@@ -460,8 +460,8 @@ export function computeSignals(i: SignalInput): SignalResult {
           signals.push({ key: 'off_track', priority: 70,
             text: `체중이 엔진 예상보다 ${Math.abs(r1(diff))}kg ${diff > 0 ? '무거움 — 예상보다 덜 빠짐' : '가벼움 — 예상보다 덜 늘어남'}. 원인 후보: ${cause}`,
             action: '원인 후보 하나만 짚고(다른 원인은 꺼내지 않는다) 그것을 고치는 이번 주 행동 하나를 next 로. 체크인하면 계획이 다시 계산된다고 한 문장',
-            say: `참고로 지금 체중은 엔진 예상보다 ${Math.abs(r1(diff))}kg ${diff > 0 ? '무겁습니다' : '가볍습니다'} — 체크인하면 계획이 다시 계산됩니다.`,
-            sayEn: `By the way, you're ${Math.abs(r1(diff))}kg ${diff > 0 ? 'heavier' : 'lighter'} than the engine projected — checking in will recalculate your plan.`,
+            say: `참고로 지금 체중은 엔진 예상보다 ${Math.abs(r1(diff))}kg ${diff > 0 ? '무겁습니다' : '가볍습니다'}. 체크인하면 계획이 다시 계산됩니다.`,
+            sayEn: `By the way, you're ${Math.abs(r1(diff))}kg ${diff > 0 ? 'heavier' : 'lighter'} than the app projected. Checking in will recalculate your plan.`,
             sayJa: `ちなみに今の体重はエンジンの予想より${Math.abs(r1(diff))}kg${diff > 0 ? '重い' : '軽い'}です。チェックインすると計画が計算し直されます。`,
             sayZh: `顺便说一下，你现在的体重比应用的预计${diff > 0 ? '重' : '轻'}${Math.abs(r1(diff))}kg。打卡后会重新计算计划。` });
         }
@@ -491,8 +491,8 @@ export function computeSignals(i: SignalInput): SignalResult {
       if (due) {
         signals.push({ key: 'checkin_due', priority: 40, text: '4주 체크인을 할 때가 됨',
           action: '홈의 프로젝트 카드에서 체크인하는 것을 next 로 — 체크인하면 예상 트랙과 칼로리가 다시 계산된다',
-          say: '참고로 4주 체크인을 할 때가 됐습니다 — 홈의 프로젝트 카드에서 할 수 있습니다.',
-          sayEn: "By the way, it's time for your 4-week check-in — you can do it from the project card on Home.",
+          say: '참고로 4주 체크인을 할 때가 됐습니다. 홈의 프로젝트 카드에서 할 수 있습니다.',
+          sayEn: "By the way, it's time for your 4-week check-in. You can do it from the project card on Home.",
           sayJa: 'ちなみに4週間のチェックインの時期です。ホームのプロジェクトカードからできます。',
           sayZh: '顺便说一下，到了4周打卡的时间。可以在“今天”页的项目卡片上进行。' });
       }
@@ -507,8 +507,8 @@ export function computeSignals(i: SignalInput): SignalResult {
       signals.push({ key: 'under_kcal', priority: hard ? 62 : phase === 'gain' ? 52 : 44,
         text: `${base.ko}이 하루 목표의 평균 ${base.k}% — 목표보다 적음`,
         action: '더 줄이지 않는다고 분명히 말하고, 하루 목표에 가까워지는 가장 쉬운 한 가지(거르는 끼니 채우기 · 간식 하나)를 next 로',
-        say: `참고로 ${base.ko}은 하루 목표의 평균 ${base.k}%입니다 — 목표만큼은 채우셔야 합니다.`,
-        sayEn: `By the way, your food log averaged ${base.k}% of your daily target over ${eat.days} days — make sure you eat up to the target.`,
+        say: `참고로 ${base.ko}은 하루 목표의 평균 ${base.k}%입니다. 목표만큼은 채우셔야 합니다.`,
+        sayEn: `By the way, your food log averaged ${base.k}% of your daily target over ${eat.days} days. Make sure you eat up to the target.`,
         sayJa: `ちなみに${eat.days}日分の食事記録は1日の目標の平均${base.k}%です。目標の分はしっかり食べましょう。`,
         sayZh: `顺便说一下，${eat.days}天的饮食记录平均是每日目标的${base.k}%。请至少吃够目标量。` });
     } else if (eat.v.kcal === 'high') {
