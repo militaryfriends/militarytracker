@@ -8,14 +8,16 @@
  *  · 건너뛰기 · 앱을 나갔다 옴 · 도중에 영상 오류 = 마지막 장면으로. 동작 줄이기 · 영상이 1.5초 안에 안 뜸 = 처음부터 사진(소리 · 진동 없음).
  *  · 영상이 끝나면 같은 그림의 사진으로 덮는다 — 고르기 화면이 영상의 마지막 프레임에 기대지 않게.
  *  · 고른 뒤 한 번 더 누르면 바로 기능 슬라이드.
+ *  · 되돌아오기(12/28 대표): 고른 뒤 장면 · 기능 슬라이드 · 로그인에서 뒤로 가면 고르기로. 영상 · 소리는 다시 내지 않고, 고른 성별은 지우고 새로 고르게 한다.
+ *    고르기에서 한 번 더 뒤로 가면 언어 고르기(안드로이드 뒤로 단추). 어디로 가는지는 src/utils/firstRunBack.ts.
  *  · 3D 엔진 · 모델은 영상이 끝나고 고르기를 기다리는 동안 데운다 — 영상 중에는 아무것도 안 돌린다.
  *  · 12/24 영상 · 소리를 v7 B(별이 모여 숫자 → 공이 치고 → 부서져 쏟아지고 → 두 사람이 선다, 3.9초)로 바꿨다 — 흐름 · 자리 · 끝 사진은 그대로, 시각만 timeline.ts 에서.
  * 언제 보이나: 로그아웃 상태 · 이 기기에서 아직 안 봤을 때만(라우팅 가드, src/stores/introStore.ts).
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { AppState, Image, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { AppState, BackHandler, Image, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
@@ -28,7 +30,9 @@ import { openIntroSound, type IntroSound } from '../src/components/intro/sound';
 import { INTRO_ART, REF_H, SceneEdge, sceneFrame, zoomOrigin } from '../src/components/intro/endScene';
 import { PressableScale, haptic } from '../src/ui';
 import { getLang } from '../src/i18n';
-import { finishIntro } from '../src/stores/introStore';
+import { finishIntro, reopenIntro, useIntroStore } from '../src/stores/introStore';
+import { useAuthStore } from '../src/stores/authStore';
+import { introBack, opensAtChoose } from '../src/utils/firstRunBack';
 import type { Sex } from '../src/utils/bodyComp';
 
 const ART = INTRO_ART;
@@ -51,10 +55,18 @@ function Rise({ t, u, at, out, gone = [0.02, 0.2], rise, style, children }: {
   return <Animated.View style={[style, a]}>{children}</Animated.View>;
 }
 
+/** '이미 계정이 있어요'로 연 로그인 아래에 이 화면이 남는다(뒤로 가면 고르기로). 로그인하고 나면 영상 · 사진을 들고 있지 않게 비운다 */
 export default function IntroScreen() {
+  const signedIn = useAuthStore((st) => !!st.user);
+  return signedIn ? <View style={s.root} /> : <Intro />;
+}
+
+function Intro() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const reduce = useReducedMotion();
+  const [again] = useState(() => opensAtChoose(useIntroStore.getState().seen)); // 되돌아왔다
+  const photo = reduce || again; // 영상 없이 마지막 장면 사진으로 시작
   const copy = COPY[getLang()];
   const [ver] = useState(() => introVersion(new Date()));
   const art = ART[ver];
@@ -77,8 +89,10 @@ export default function IntroScreen() {
   const started = useRef(false);
   const over = useRef(false); // 영상 구간이 끝났다(고르기로 넘어감)
   const picked = useRef<{ at: number; go: () => void } | null>(null);
+  const leaving = useRef(false); // 다음 화면을 열었다
+  const chimed = useRef(false); // 고를 때 소리는 한 번만
 
-  const player = useVideoPlayer(reduce ? null : art.video, (p) => {
+  const player = useVideoPlayer(photo ? null : art.video, (p) => {
     p.loop = false;
     p.muted = true;
     p.audioMixingMode = 'mixWithOthers'; // 듣던 음악을 끊지 않는다
@@ -115,7 +129,8 @@ export default function IntroScreen() {
 
   // 시간표 — 영상이 실제로 돌기 시작한 순간에 맞춘다
   useEffect(() => {
-    if (reduce) {
+    if (again) reopenIntro(); // 새로 고를 때까지는 '모름'. 여기서 앱을 꺼도 잘못 고른 성별이 남지 않는다
+    if (photo) {
       toEnd(true);
       return clear;
     }
@@ -188,13 +203,13 @@ export default function IntroScreen() {
   function pick(s: Sex | null) {
     if (picked.current) return;
     clear();
-    let left = false;
     const go = () => {
-      if (left) return;
-      left = true;
+      if (leaving.current) return;
+      leaving.current = true;
       clear();
       // 몸을 고르면 기능 슬라이드(app/welcome.tsx) → '이메일로 시작하기'가 가입으로(12/16). '이미 계정이 있어요'는 바로 로그인
-      router.replace(s ? ('/welcome?from=intro' as never) : '/auth/login');
+      // 로그인은 이 위에 연다 — 잘못 눌렀으면 뒤로 가서 고르기로(예전엔 뒤로 가면 앱이 꺼졌다)
+      if (s) router.replace('/welcome?from=intro' as never); else router.push('/auth/login');
       if (s) setTimeout(() => { preload3D(s); preload3D(s === 'male' ? 'female' : 'male'); }, 500); // 빨리 골라 못 데웠으면 기능 슬라이드 · 가입 화면에서
     };
     picked.current = { at: Date.now(), go };
@@ -207,10 +222,43 @@ export default function IntroScreen() {
     setSex(s);
     setPhase('picked');
     const snd = sound.current;
-    if (snd) snd.play('pick');
+    if (snd && !chimed.current) snd.play('pick');
+    chimed.current = true;
     u.value = withTiming(T.fade[1], { duration: T.fade[1] * 1000, easing: Easing.linear });
     timers.current.push(setTimeout(go, T.fade[1] * 1000));
   }
+
+  /** 고르기로 되돌린다 — 고른 뒤 장면에서 뒤로, 또는 로그인에서 뒤로 온 때. 이 화면이 살아 있는 채라 영상 · 소리는 그대로 멈춰 있다 */
+  const reopen = () => {
+    clear();
+    sound.current?.stop();
+    picked.current = null;
+    leaving.current = false;
+    reopenIntro();
+    still.value = withTiming(1, { duration: 200 });
+    all.value = withTiming(1, { duration: 260 });
+    u.value = withTiming(0, { duration: 260 });
+    toChoose();
+    timers.current.push(setTimeout(() => setSex(null), 270)); // 다가간 자리에서 물러난 뒤에
+  };
+  const focused = useRef<() => void>(() => {});
+  focused.current = () => { if (leaving.current) reopen(); };
+  const back = useRef<() => boolean>(() => false);
+  back.current = () => {
+    const to = introBack(phase, leaving.current);
+    if (to === 'choose') reopen();
+    if (to === 'language') {
+      leaving.current = true;
+      router.replace('/language?back=%2Fintro' as never);
+    }
+    return true;
+  };
+  // 위에 로그인 화면이 떠 있는 동안에는 그 화면의 뒤로를 가로채지 않는다
+  useFocusEffect(useCallback(() => {
+    focused.current();
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => back.current());
+    return () => sub.remove();
+  }, []));
 
   // 자리 — 화면 높이에 맞춘 한 배율(k). 넓은 화면(SE · 아이패드)은 양옆을 어둠으로 풀고, 긴 화면은 양옆이 조금 잘린다
   const { h, k, vw, x0 } = sceneFrame(size.w, size.h, insets.bottom); // 슬라이드(welcome)가 같은 식으로 같은 자리를 잇는다
@@ -256,7 +304,7 @@ export default function IntroScreen() {
         {/* 몸 장면 */}
         <Animated.View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden
           style={[full, { left: x0, transformOrigin: zoomOrigin(sex) }, sScene]}>
-          {reduce ? null : (
+          {photo ? null : (
             <VideoView player={player} style={full} contentFit="cover" nativeControls={false} playsInline surfaceType="textureView" />
           )}
           <Animated.View style={[full, sStill]}><Image source={art.end} style={full} fadeDuration={0} /></Animated.View>

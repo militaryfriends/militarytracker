@@ -9,12 +9,14 @@
  *    사람은 바뀌지 않는다(12/17 대표 '그 사람 그대로'). 장을 넘기면 사진도 장과 함께 밀려 나간다. 폭이 넓은 화면(태블릿 · 웹)은 예전처럼 3D.
  *    사진 아래쪽(발)은 바탕으로 풀어 준다 — 장 점과 안내 칩이 다리 · 발 위에 겹쳐 보였다(12/25 가상 폰 녹화).
  *    위쪽 머리가 설명 글에 닿는 폰(위 여백이 큰 아이폰 · 세로가 짧은 폰)에서는 닿는 만큼 사진을 내린다.
+ *  · 뒤로(12/28 대표): 인트로에서 고른 몸이 있으면 성별 고르기로 돌아간다 — 왼쪽 위 화살표 · 안드로이드 뒤로 단추 · 첫 장을 오른쪽으로 당기기(아이폰).
+ *    몇 번째 장이든 한 번에(까닭은 src/utils/firstRunBack.ts). 고른 몸이 없으면(로그아웃 뒤) 첫 화면이라 화살표가 없고 앱을 내린다.
  *  · 아래: 사실만 적은 칩 · [Apple로 계속하기] [Google로 계속하기](1.1.3 빌드부터 · 설정이 있을 때만) · 이메일로 시작하기 ·
  *    이미 계정이 있어요 · 가입 없이 둘러보기(애플 5.1.1(v)).
  * 테마와 상관없이 항상 다크. 스플래시를 이어받는다(첫 화면이면 여기서 걷는다).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
+import { BackHandler, Platform, Pressable, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -35,6 +37,7 @@ import { useIntroStore } from '../src/stores/introStore';
 import { IntroEndScene, headTopY } from '../src/components/intro/endScene';
 import { introVersion } from '../src/components/intro/timeline';
 import { phaseNutrition } from '../src/utils/projection';
+import { pulledBack, welcomeBack } from '../src/utils/firstRunBack';
 
 type Slide = { title: string; sub: string; art: (w: number, h: number) => React.ReactNode };
 
@@ -93,6 +96,8 @@ export default function WelcomeScreen() {
   // 인트로에서 이어 들어왔는지 — 들어오는 장면(enter 0 → 1)
   const { from } = useLocalSearchParams<{ from?: string }>();
   const introSex = useIntroStore((st) => st.sex);
+  const toIntro = useIntroStore((st) => welcomeBack(st.sex, st.repick)) === 'intro'; // 성별 고르기로 돌아갈 수 있다
+  const [sceneSex] = useState(introSex); // 뒤에 깐 사진의 몸 — 되돌아가며 고른 성별이 지워져도 사라지는 동안 그대로
   // 인트로가 끝난 장면을 그대로 잇는다 — 폰 폭에서만(인트로가 그린 자리와 넘김 칸이 같은 폭일 때)
   const [photo] = useState(() => from === 'intro' && !!introSex && (winW || 390) <= 520);
   const [ver] = useState(() => introVersion(new Date()));
@@ -169,6 +174,20 @@ export default function WelcomeScreen() {
     router.push(to as never);
   };
 
+  const goIntro = () => {
+    if (busy || Date.now() - wentAt.current < 1000) return;
+    wentAt.current = Date.now();
+    haptic.select();
+    router.replace('/intro' as never);
+  };
+  const back = useRef<() => void>(() => {});
+  back.current = () => { if (toIntro) goIntro(); else if (!busy) BackHandler.exitApp(); };
+  // 위에 가입 · 로그인 · 언어 화면이 떠 있는 동안에는 그 화면의 뒤로를 가로채지 않는다
+  useFocusEffect(useCallback(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { back.current(); return true; });
+    return () => sub.remove();
+  }, []));
+
   return (
     <View style={[s.root, { paddingTop: insets.top + 10 }]} onLayout={(e) => {
       const { width, height } = e.nativeEvent.layout;
@@ -177,10 +196,10 @@ export default function WelcomeScreen() {
     }}>
       <StatusBar style="light" />
       {/* 인트로가 끝난 장면 — 같은 사진을 같은 자리에. 1장과 함께 밀려 나간다 */}
-      {photo && introSex && size ? (
+      {photo && sceneSex && size ? (
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, sScene]}>
-          <Animated.View style={[StyleSheet.absoluteFill, { transformOrigin: `${introSex === 'female' ? '100%' : '0%'} ${FOOT * 100}%` }, sBack]}>
-            <IntroEndScene sex={introSex} ver={ver} w={size.w} h={size.h} bottomInset={insets.bottom} reduce={!!reduce} />
+          <Animated.View style={[StyleSheet.absoluteFill, { transformOrigin: `${sceneSex === 'female' ? '100%' : '0%'} ${FOOT * 100}%` }, sBack]}>
+            <IntroEndScene sex={sceneSex} ver={ver} w={size.w} h={size.h} bottomInset={insets.bottom} reduce={!!reduce} />
           </Animated.View>
           {pager.h ? (
             <Animated.View style={[s.sceneFade, { top: pagerEnd - fadeH }, sFade]}>
@@ -191,7 +210,14 @@ export default function WelcomeScreen() {
         </Animated.View>
       ) : null}
       <Animated.View style={[s.top, sTop]}>
-        <Text noTr style={s.brand}>MILITARY TRACKER</Text>
+        <View style={s.topLeft}>
+          {toIntro ? (
+            <PressableScale onPress={goIntro} haptic={false} hitSlop={10} style={s.back} accessibilityRole="button" accessibilityLabel={t('뒤로')}>
+              <Ionicons name="chevron-back" size={22} color={D.mid} />
+            </PressableScale>
+          ) : null}
+          <Text noTr style={s.brand}>MILITARY TRACKER</Text>
+        </View>
         <Pressable style={s.langBtn} hitSlop={12} onPress={() => router.push('/language?back=1' as never)} accessibilityRole="button"
           accessibilityLabel={`${LANG_NAME[lang]} · Language`} // i18n-skip — 언어 이름은 그 언어로
         >
@@ -208,6 +234,7 @@ export default function WelcomeScreen() {
         pagingEnabled
         showsHorizontalScrollIndicator={false}
         onScrollBeginDrag={() => { paused.current = true; }}
+        onScrollEndDrag={(e) => { if (toIntro && pulledBack(e.nativeEvent.contentOffset.x)) goIntro(); }}
         onMomentumScrollEnd={onEnd}
         style={s.pager}
         onLayout={(e) => {
@@ -453,6 +480,8 @@ const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: D.bg },
   sceneFade: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   top: { height: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 22 },
+  topLeft: { flexDirection: 'row', alignItems: 'center' },
+  back: { width: 32, height: 36, marginLeft: -8, justifyContent: 'center' },
   brand: { fontSize: 11, letterSpacing: 3, color: D.muted, fontWeight: '700' },
   langBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(244,244,245,0.18)' },
   langTxt: { color: D.mid, fontSize: 12.5, fontWeight: '600' },
