@@ -44,7 +44,7 @@ const CARDIO = /유산소|걷|걸어|러닝|런닝|달리|뛰|자전거|사이�
 const URGENT = [
   // 가슴 · 숨 · 정신 — '가슴 운동하면 어깨가 아파요' 는 가슴이 아픈 것이 아니라 바로 붙은 말만 본다
   /(?:가슴|흉부|심장|명치)(?:이|은|도|에|쪽이?)?\s?(?:너무|좀|계속|자꾸|갑자기|막)?\s?(?:통증|아프|아파|아픈|아픕|아팠|조이|조여|답답|쥐어짜|뻐근|두근|쿵쾅|압박|타는)|흉통/i,
-  /숨\s?(?:이|을)?\s?(?:안|못|막|차|가쁘|가빠)|숨\s?쉬|호흡\s?곤란|과호흡|실신|기절|정신을?\s?(?:잃|놓)|정신이\s?(?:혼미|흐)|쓰러|어지러|어질|발작|의식/i,
+  /숨\s?(?:이|을)?\s?(?:안|못|막|차|가쁘|가빠)|숨\s?쉬|호흡\s?곤란|과호흡|실신|기절|정신을?\s?(?:잃|놓)|정신이\s?(?:혼미|흐)|쓰러(?!스)|어지러|어질|발작|의식/i,
   // 신경 · 못 쓰는 다리 · 부러짐(파열 · 수술처럼 이미 진단받은 것은 그 부위를 피하는 게 맞아 뺐다)
   /마비|감각이?\s?(?:없|둔|이상)|어눌|소변|대변|오줌|혈뇨|횡문근|(?:다리|팔|손|발|한쪽)[^.!?]{0,8}힘이?\s?(?:안\s?들어|빠지|빠져|풀리|풀려|없)/i,
   /뚝\s?(?:소리|하|끊)|(?:우두둑|우드득|뿌드득|빠직|퍽|툭|딱|빡)\s?(?:하는\s?)?(?:소리|하고|하더니)[^.!?]{0,24}(?:못|없|부었|부어|멍)|(?:붓|부었|부어|부은)[^.!?]{0,10}(?:뜨거(?!운\s?(?:찜질|물|팩|수건|샤워|탕))|뜨겁|화끈|빨갛|빨개)|부러|골절|탈[구골]|(?:어깨|팔|팔꿈치|손목|손가락|무릎|고관절|발목)[이가]?\s?(?:또\s?|다시\s?)?빠[졌지진질]/i,
@@ -169,14 +169,28 @@ export const saidUntil = (list: readonly { role: string; content: string }[], i:
  * 잘못 걸려도 잃는 것은 버튼 하나다(글은 그대로 보인다).
  */
 const UNWELL: readonly RegExp[] = [
-  /아프|아파|아픈|아픕|아팠|통증|쓰라|저리|저려|저릿|찌릿|쑤시|쑤셔|결리|결려|뻐근|뻣뻣|욱신|시큰|삐끗|삐었|삔|접질|다쳤|다치|다친|부상|재활|수술|골절|염증|부었|부어|부딪|타박/i,
-  /어지러|어지럽|쓰러|기절|메스꺼|울렁|토할|토했|구토|숨이\s?(?:차|막|안)|두근|열이?\s?(?:나|있)|고열|미열|감기|몸살|독감|코로나|숙취|술\s?(?:을|먹|마|깨)|임신|출산|생리|병원|의사|진단|디스크|협착|고혈압|저혈압|당뇨|천식|심장|빈혈|갑상선/i,
-  /약\s?(?:을|이|은|먹|때문)|복용|주사|스테로이드|클렌|이뇨제|영양제\s?부작용/i,
-  /바쁘|바빠|바빴|시간이\s?(?:별로|없|얼마|부족|안|빠듯)|시간\s?없|급해|피곤|지쳤|지쳐|못\s?잤|잠을\s?(?:못|거의)|힘들어\s?죽/i,
-  /\b(?:hurts?|hurting|pain(?:ful)?|sore|ach(?:e|es|ing)|injur\w*|strain\w*|sprain\w*|dizz\w*|faint\w*|nause\w*|vomit\w*|threw up|fever|sick|ill|flu|surgery|pregnan\w*|hang ?over|medication|meds|steroids?|clen\w*|doctor|busy|tired|exhausted)\b|short on time|(?:no|not much|little) time/i,
-  /痛|疼|けが|怪我|ケガ|捻挫|めまい|吐|熱が|風邪|手術|妊娠|病院|薬|だるい|疲れ|時間がな|時間な|忙し/i,
-  /头晕|受伤|扭伤|发烧|感冒|生病|恶心|怀孕|医院|医生|吃药|没时间|时间不多|很忙|太忙|很累|太累/i,
+  // 아픈 곳 · 다친 것
+  /아프|아파|아픈|아픕|아팠|통증|쓰라(?!던)|저리|저려|저릿|찌릿|쑤시|쑤셔|결리|결려|뻐근|뻣뻣|욱신|시큰|시[려리](?:[요고네]|워)|삐끗|삐었|삔|접질|접지[르렀]|다쳤|다치|다친|부상|재활|수술|골절|깁스|염증|부었|부어|부딪|타박|멍이\s?(?:들|있)|인대|파열|불편|안\s?좋|물\s?찼/i,
+  /(?:근육|두|편두|복|요|치|생리|신경|관절)통(?:[^가-힣]|[이은을도]|$)|(?:관절|근막|건초|힘줄|인대|활액낭|점액낭|장|위|방광)염|담\s?(?:이\s?)?(?:걸|왔|들)|쥐가?\s?(?:나|났)|무리가?\s?(?:가[는요]|간|왔)|(?:허리|어깨|무릎|발목|손목|골반)[가이]?\s?(?:나갔|빠졌|나간)|안\s?올라가|피가\s?(?:나|났)/i,
+  // 몸 상태 · 병
+  /어지러|어지럽|핑\s?돌|현기증|캄캄|식은땀|쓰러(?!스)|기절|메스꺼|울렁|토할|토했|토\s?나|구토|구역질|숨이\s?(?:차|막|안)|숨쉬기|두근(?:거|두근|대(?!신))|(?:^|[^가-힣])열이?\s?(?:나|있|펄)|고열|미열|감기|몸살|독감|코로나|숙취|(?:^|[^가-힣])술\s?(?:을|먹|마|깨)|임신|출산|생리|체했|체한|체기|설사|배탈|기운이?\s?없|천근만근|무기력/i,
+  /병원|의사|진단\s?(?:을\s?)?받|디스크|협착|혈압|혈당|당뇨|천식|심장|빈혈|갑상선|테니스\s?엘보|골프\s?엘보/i,
+  /(?:^|[^가-힣])약(?:을|은|이\s|\s?먹|\s?때문)|복용|주사|스테로이드|클렌|이뇨제|진통제|소염제|항생제|수면제|타이레놀|이부프로펜|피임약|위고비|마운자로|삭센다|오젬픽|영양제\s?부작용/i,
+  // 시간 · 피로
+  /바쁘|바빠|바빴|시간(?:이|도|은)?\s?(?:(?:되게|너무|진짜|정말|많이|별로|좀|거의|얼마)\s?)?(?:없|부족|모자|빠듯|촉박|안\s?[나되돼])|금방\s?(?:나가|가야|끝)|빨리\s?(?:끝|가야|나가)|짧게|잠깐(?:만)?\s?(?:하|할)|야근|급해|급하|피곤|지쳤|지쳐|못\s?잤|밤\s?새|밤을\s?새|잠을?\s?(?:못|거의|한숨)|힘들어\s?죽/i,
+  /\b(?:hurts?|hurting|pain(?:ful)?|sore|ach(?:e|es|ing)|injur\w*|strain\w*|sprain\w*|tweaked|tore|torn|pulled (?:a|my)|dizz\w*|light-?headed|faint\w*|nause\w*|vomit\w*|threw up|fever|sick|ill|flu|covid|surgery|pregnan\w*|hang-?over|hungover|medication|meds|steroids?|clen(?:buterol)?|trt|testosterone|doctor|busy|tired|exhausted)\b/i,
+  /\b(?:head|stomach|back|tooth)-?\s?aches?\b|migraine|tend[io]n[io]tis|arthrit\w*|bursitis|fasciitis|sciatica|herniat\w*|rotator cuff|slipped dis[ck]|asthma|diabet\w*|blood pressure|hypertension|pain ?killers?|ibuprofen|tylenol|advil|ozempic|wegovy|mounjaro|semaglutide|tirzepatide|on my period|have a cold|caught a cold|not feeling (?:well|good|great)|swollen|cramp\w*|barely slept|didn'?t sleep|no sleep/i,
+  /\b(?:bad|stiff|numb|tight|bum) (?:lower )?(?:back|knees?|shoulders?|hips?|wrists?|elbows?|ankles?|neck|hamstrings?|joints?)\b|\b(?:back|knees?|shoulders?|hips?|wrists?|elbows?|ankles?|neck|hamstrings?|joints?|hands?|calf|calves)\b[^.!?]{0,18}\b(?:bad|stiff|numb|off|clicks?|clicking|pops|popping|uncomfortable|acting up|bother\w*|killing)\b/i,
+  /short on time|pressed for time|(?:no|not much|not enough|little|limited) time|(?:don'?t|do not|didn'?t) (?:really )?have (?:much |enough |a lot of |any )?time|in a (?:hurry|rush)|quick (?:workout|session|one)/i,
+  /痛|疼|けが|怪我|ケガ|捻挫|違和感|しびれ|痺れ|腫れ|つっ(?:た|て)|つり(?:ま|そう)|攣|[膝腰肩首肘](?:が|の調子が)悪|ヘルニア|めまい|フラフラ|ふらふら|吐|気持ち悪|気分が悪|体調|熱が|熱っぽ|風邪|手術|妊娠|生理|病院|薬|貧血|血圧|だる|疲れ|しんど|二日酔|寝不足|時間(?:が|も|は)?(?:な(?!ら)|ありま|少|足り)|急いで|忙し/i,
+  /晕|受伤|扭伤|拉伤|抽筋|发麻|麻木|肿|发烧|感冒|生病|恶心|怀孕|例假|月经|医院|医生|吃药|止痛药|司美格鲁肽|减肥针|血压|血糖|糖尿病|椎间盘|宿醉|没睡|拉肚子|(?:腰|膝盖?|肩膀?|背|脖子|手腕|脚踝|髋|肘|关节|身体)[^。！？]{0,3}不(?:太|怎么)?(?:好|舒服|行)|没(?:有)?时间|时间(?:不多|有限|不够|很少|很紧)|赶时间|(?:很|太|好|有点|特别)[忙累]/i,
 ];
+/**
+ * 위에 걸리지만 몸 이야기가 아닌 말 — 보기 전에 지운다. 기본 루틴에 있는 '힙쓰러스트'(쓰러) · '이두근'(두근) 을 물은 답에 버튼이 하나도 안 떴다(12/28 검수).
+ * 여기 넣는 것은 그 말만으로 뜻이 분명한 것만. 같은 줄에 아프다는 말이 또 있으면 그 말에 걸린다.
+ */
+const HARMLESS = /쓰러스[트터]|[이삼]두근|진열|만약|약\s?이\s?주|스트랩\s?감기|다치지\s?않(?:게|고|으려면)|부상\s?(?:없이|예방|방지|걱정)|예방|(?:헬스장|체육관|기구|머신|랙|벤치)[가이은는도]?\s?(?:(?:너무|늘|항상|맨날)\s?)?바[쁘빠][가-힣]*|\b(?:bench|rack|gym|machine|cable|station)s?\b[^.!?]{0,14}\bbusy\b|\btired of\b|\b(?:avoid|prevent)(?:ing)? (?:an? )?injur\w*|without (?:getting )?injur\w*|\bhow sore\b|\bill (?=skip|do|try|go|add|use|take|start|keep|swap)|\ba little time left\b|[だわ]けが|息[^。！？]{0,4}吐|筋肉痛が来な|不受伤|避免受伤|防止受伤/gi;
+const unwell = (text: string): boolean => { const t = text.replace(HARMLESS, ' '); return [...UNWELL, ...URGENT].some((r) => r.test(t)); };
 /**
  * 이 질문에 준 답 아래에 루틴을 바꾸는 버튼(CoachNext)을 띄워도 되나(12/28).
  *  · 위기 · 섭식 · 약 이야기에 준 답과 그 바로 뒤의 답에는 띄우지 않는다(위와 같은 까닭)
@@ -184,7 +198,7 @@ const UNWELL: readonly RegExp[] = [
  *    바로 앞 세 마디까지 본다 — "그럼 스쿼트 대신 뭐 해요?" 는 그 앞의 "무릎이 아파요" 에 이어진 말이다
  */
 export const planAsk = (text: string, before: readonly string[] = []): boolean =>
-  !careKind(text) && !careAfter(before) && ![text, ...before.slice(-3)].some((x) => [...UNWELL, ...URGENT].some((r) => r.test(x)) || !!askOf(x) || !!careKind(x));
+  !careKind(text) && !careAfter(before) && ![text, ...before.slice(-3)].some((x) => unwell(x) || !!askOf(x) || !!careKind(x));
 
 /** 오늘 한 말에서만 — 며칠 전에 한 말(시각이 없는 옛 대화 포함)로는 오늘 운동을 바꾸자고 하지 않는다 */
 export const askToday = (text: string, at: number | undefined, now: number = Date.now()): CoachAsk | null =>

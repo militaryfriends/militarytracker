@@ -33,23 +33,35 @@ export const HAPTICS: readonly (readonly [number, 'tap' | 'set' | 'select'])[] =
 /** 소리 파일 길이 — 늦게 시작해도 아직 들을 것이 남았는지 본다 */
 const SOUND_LEN: Record<SoundName, number> = { beats: 2.48, step: 2.17, pick: 1.7 };
 
+/** 글자 시계가 멈추는 곳(글자가 다 앉은 뒤) */
+export const REST = T.end + 1;
+
 /**
  * 영상이 from 초에 있을 때 할 일마다 몇 초 뒤인가(0 = 지금 바로). 영상이 돌기 시작한 순간과 1.15초 뒤 다시 맞출 때, 둘 다 이것으로 건다.
+ *  · shown = 화면의 글자 시계가 있는 곳. 영상이 멈칫해도 글자는 뒤로 튀지 않고 있던 자리에서 이어 가므로(REST 에 같이 닿는다) 단추가 보이는 때는 이 시계로 센다.
+ *    영상 시계로 세면 단추가 다 보이는데 1초 넘게 눌리지 않는다(12/28 검수).
  *  · 고르기로 넘어가는 일(ready)은 지났어도 빠지지 않는다. 빠지면 단추가 보이는데 눌리지 않는다
  *    (12/28 빌드 26 을 가상 폰에서 처음 켜다 잡음: 첫 실행에 폰이 바빠 다시 맞추기가 3.4초 뒤에 왔고, 지난 일이라며 버렸다).
  *  · 소리는 늦은 만큼 건너뛰어 그림과 맞춰 낸다. 들을 것이 0.3초도 안 남았으면 내지 않는다.
  *  · 진동은 지났으면 하지 않는다.
  */
-export function cues(from: number) {
+export function cues(from: number, shown: number = from) {
   const wait = (sec: number) => Math.max(0, sec - from);
+  const seen = (sec: number) => (shown >= sec ? 0 : ((sec - shown) / (REST - shown)) * Math.max(0, REST - from));
+  const ready = seen(T.ready);
   return {
     sounds: SOUNDS.filter(([n, sec]) => from < sec + SOUND_LEN[n] - 0.3).map(([n, sec]) => ({ n, wait: wait(sec), skip: Math.max(0, from - sec) })),
     haptics: HAPTICS.filter(([sec]) => sec >= from).map(([sec, k]) => ({ sec, k, wait: sec - from })),
-    skipOn: wait(T.skipIn[0]),
-    ready: wait(T.ready),
+    skipOn: seen(T.skipIn[0]),
+    ready,
     /** 고르기로 넘어간 뒤 영상이 끝 그림에 닿기까지. 그때 사진으로 덮는다 */
-    videoLeft: Math.max(0.01, T.end + 0.1 - Math.max(from, T.ready)),
+    videoLeft: Math.max(0.01, T.end + 0.1 - from - ready),
   };
+}
+/** 걸어 둔 소리가 late 초 늦게 불렸을 때 건너뛸 만큼. 들을 것이 0.3초도 안 남았으면 null(내지 않는다) */
+export function lateSkip(n: SoundName, skip: number, late: number): number | null {
+  const at = late < 0.05 ? skip : skip + late;
+  return at < SOUND_LEN[n] - 0.3 ? at : null;
 }
 /** 첫 줄 · 둘째 줄이 올라오는 시각 — 별이 모이는 동안 */
 const HELLO_AT = 0.22;

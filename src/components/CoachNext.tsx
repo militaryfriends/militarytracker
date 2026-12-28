@@ -56,19 +56,20 @@ export function CoachNext({ msg, said }: { msg: CoachMessage; said: readonly str
   const talk = said.join('\n');
   const ok = useMemo(() => { const list = talk.split('\n'); return planAsk(list[list.length - 1], list.slice(0, -1)); }, [talk]);
   const move = useMemo(() => {
-    if (!ok) return null;
+    // 한 번 누른 답은 끝이다 — 운동이 끝나거나 그 날을 손으로 고친 뒤에 다른 버튼으로 다시 살아나지 않게
+    if (!ok || msg.moved) return null;
     const m = coachMove(msg.next, {
-      plan, today, now, left: session?.data.filter((d) => d.sets.some((x) => !x.done)).map((d) => d.id),
+      plan, today, now, during: msg.during, left: session?.data.filter((d) => d.sets.some((x) => !x.done)).map((d) => d.id),
       place: profile?.env ?? 'gym', kit: profile ? kitOf(profile) : undefined,
       pain: session?.fit?.pain ?? todayOf(care, day).pain, show: tr,
     });
     // 오늘 운동을 이미 끝냈으면 '오늘은 다른 날'을 권하지 않는다
     return m && moveFresh(m, msg.at, Date.now(), careDay) && !(m.kind === 'day' && doneToday(logs)) ? m : null;
-  }, [msg.next, msg.at, plan, today, now, session, profile, care, day, logs, ok]);
+  }, [msg.next, msg.at, msg.moved, msg.during, plan, today, now, session, profile, care, day, logs, ok]);
   if (!msg.next) return null;
 
   const moved = msg.moved;
-  const at = moved && moveFresh(moved, msg.at, Date.now(), careDay) ? movedAt(moved, { plan, today, now }) : -1;
+  const at = moved && moveFresh(moved, msg.at, Date.now(), careDay) ? movedAt(moved, { plan, today, now, run: session?.startedAt }) : -1;
 
   const mark = (m: CoachMoved | null) => useAppStore.getState().markCoachMove(msg, m);
   function save(fn: (p: Plan) => Plan) {
@@ -82,22 +83,23 @@ export function CoachNext({ msg, said }: { msg: CoachMessage; said: readonly str
     const name = plan!.days[m.day].name;
     if (m.kind === 'day') {
       st.pickDay(m.day);
-      mark({ kind: 'day', where: 'plan', day: name, ins: [], was: today });
+      mark({ kind: 'day', where: 'plan', day: name, ins: [], was: today, wasDay: plan!.days[today].name });
     } else if (m.kind === 'swap') {
       if (m.where === 'now') {
         const pos = now!.indexOf(m.out);
-        const sets = st.session!.data[pos].sets;
+        const { startedAt: run, data } = st.session!;
         st.swapExercise(m.in, pos);
-        mark({ kind: 'swap', where: 'now', day: name, ins: [m.in], out: m.out, sets });
+        mark({ kind: 'swap', where: 'now', day: name, ins: [m.in], out: m.out, run, sets: data[pos].sets });
       } else {
         save((p) => swapInDay(p, m.day, m.out, m.in));
         mark({ kind: 'swap', where: 'plan', day: name, ins: [m.in], out: m.out, at: m.day, ids: swapInDay(plan!, m.day, m.out, m.in).days[m.day].ids });
       }
     } else {
       const put = (p: Plan) => m.ins.reduce((q, id) => addExercise(q, m.day, id), p);
-      if (m.where === 'now') m.ins.forEach((id) => st.appendExercise(id, true));
-      else save(put);
-      mark({ kind: 'add', where: m.where, day: name, ins: m.ins, ...(m.where === 'plan' ? { at: m.day, ids: put(plan!).days[m.day].ids } : {}) });
+      if (m.where === 'now') {
+        if (!m.ins.every((id) => st.appendExercise(id, true))) return; // 한 번에 할 수 있는 종목 수가 찼다 — 넣었다고 하지 않는다
+      } else save(put);
+      mark({ kind: 'add', where: m.where, day: name, ins: m.ins, ...(m.where === 'plan' ? { at: m.day, ids: put(plan!).days[m.day].ids } : { run: st.session!.startedAt }) });
     }
     haptic.success();
   }

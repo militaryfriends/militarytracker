@@ -23,7 +23,7 @@ import { Text } from '../src/components/Text';
 import { D } from '../src/components/auth/palette';
 import { hideSplash } from '../src/components/brand/splash';
 import { preload3D } from '../src/components/body/avatar3d/Avatar3D';
-import { COPY, T, ZOOM, cues, introHello, introVersion, type IntroVersion } from '../src/components/intro/timeline';
+import { COPY, REST, T, ZOOM, cues, introHello, introVersion, lateSkip, type IntroVersion } from '../src/components/intro/timeline';
 import { openIntroSound, type IntroSound } from '../src/components/intro/sound';
 import { INTRO_ART, REF_H, SceneEdge, sceneFrame, zoomOrigin } from '../src/components/intro/endScene';
 import { PressableScale, haptic } from '../src/ui';
@@ -32,8 +32,6 @@ import { finishIntro } from '../src/stores/introStore';
 import type { Sex } from '../src/utils/bodyComp';
 
 const ART = INTRO_ART;
-/** 화면 시각이 멈추는 곳(글자가 다 앉은 뒤) */
-const REST = T.end + 1;
 
 const clamp01 = (x: number) => { 'worklet'; return Math.min(1, Math.max(0, x)); };
 const ramp = (t: number, a: number, b: number) => { 'worklet'; const x = clamp01((t - a) / (b - a)); return x * x * (3 - 2 * x); };
@@ -123,16 +121,22 @@ export default function IntroScreen() {
     }
     const snd = openIntroSound(ver);
     sound.current = snd;
-    /** 지금 영상 시각 기준으로 남은 일들을 (다시) 건다. 글자는 있던 자리에서 이어 간다 — 뒤로 튀지 않게 */
-    const run = (from: number) => {
+    /** 지금 영상 시각 기준으로 남은 일들을 (다시) 건다. 글자는 있던 자리(shown)에서 이어 간다 — 뒤로 튀지 않게 */
+    const run = (from: number, shown = from) => {
       clear();
+      const set = Date.now();
+      /** 폰이 바빠 걸어 둔 때보다 몇 초 늦게 불렸나 */
+      const late = (wait: number) => Math.max(0, (Date.now() - set) / 1000 - wait);
       t.value = withTiming(REST, { duration: Math.max(0, REST - from) * 1000, easing: Easing.linear });
       const after = (sec: number, fn: () => void) => { timers.current.push(setTimeout(fn, sec * 1000)); };
       const once = (key: string, fn: () => void) => () => { if (!fired.current.has(key)) { fired.current.add(key); fn(); } };
       // 지난 일은 어떻게 하나 — 버릴 것 · 건너뛰어 낼 것 · 꼭 할 것을 cues 가 정한다(timeline.ts)
-      const c = cues(from);
-      c.sounds.forEach(({ n, wait, skip }) => { const go = once(n, () => snd.play(n, skip)); if (wait) after(wait, go); else go(); });
-      c.haptics.forEach(({ sec, k, wait }) => after(wait, once(`h${sec}`, () => haptic[k]())));
+      const c = cues(from, shown);
+      c.sounds.forEach(({ n, wait, skip }) => {
+        const go = once(n, () => { const at = lateSkip(n, skip, late(wait)); if (at !== null) snd.play(n, at); });
+        if (wait) after(wait, go); else go();
+      });
+      c.haptics.forEach(({ sec, k, wait }) => after(wait, once(`h${sec}`, () => { if (late(wait) < 0.25) haptic[k](); })));
       after(c.skipOn, () => setSkipOn(true));
       after(c.ready, () => toChoose(c.videoLeft));
     };
@@ -145,7 +149,7 @@ export default function IntroScreen() {
       // 첫 실행은 폰이 바쁘다 — 빛이 들어오기 전에 한 번 확인해 어긋났으면 맞춘다
       timers.current.push(setTimeout(() => {
         const now = player.currentTime;
-        if (!over.current && Math.abs(now - t.value) > 0.06) run(now);
+        if (!over.current && Math.abs(now - t.value) > 0.06) run(now, t.value);
       }, 1150));
     };
     const fail = () => { if (!started.current) toEnd(true); };

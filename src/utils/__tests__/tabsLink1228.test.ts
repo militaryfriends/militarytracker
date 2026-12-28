@@ -81,6 +81,14 @@ test('반영한 것이 그대로 있을 때만 했다고 한다', () => {
   assert.equal(movedAt({ kind: 'add', where: 'now', day: '풀데이', ins: [into] }, { plan, today: 0, now: null }), -1);
   assert.equal(movedAt({ kind: 'day', where: 'plan', day: '레그데이', ins: [] }, { plan, today: 2 }), 2);
   assert.equal(movedAt({ kind: 'day', where: 'plan', day: '레그데이', ins: [] }, { plan, today: 0 }), -1);
+  // 되돌리면 갈 날이 그대로일 때만 — 그사이 루틴을 다시 짜면 같은 번호가 다른 날이다
+  const day = { kind: 'day', where: 'plan', day: '레그데이', ins: [], was: 0, wasDay: '푸시데이' } as const;
+  assert.equal(movedAt({ ...day, ins: [] }, { plan, today: 2 }), 2);
+  assert.equal(movedAt({ ...day, ins: [] }, { plan: { ...plan, days: [{ ...plan.days[0], name: '코어' }, ...plan.days.slice(1)] }, today: 2 }), -1);
+  // 운동 중에 바꾼 것은 그 운동에서만 되돌린다 — 다음 번 운동에 같은 종목이 있어도
+  const now = { kind: 'swap', where: 'now', day: '풀데이', ins: [into], out, run: 111 } as const;
+  assert.equal(movedAt({ ...now, ins: [into] }, { plan, today: 0, now: [into], run: 111 }), 0);
+  assert.equal(movedAt({ ...now, ins: [into] }, { plan, today: 0, now: [into], run: 222 }), -1);
 });
 
 test('오래된 답에는 버튼이 없다 — 루틴은 이레, 오늘 이야기는 그날만', () => {

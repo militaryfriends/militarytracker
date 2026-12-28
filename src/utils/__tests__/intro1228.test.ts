@@ -1,7 +1,7 @@
 // 첫 실행 인트로 시간표 — 폰이 바빠 늦어도 성별 고르기까지는 꼭 간다(12/28: 단추가 보이는데 안 눌리던 것), 소리는 늦은 만큼 건너뛰어 낸다.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HAPTICS, SOUNDS, T, cues } from '../../components/intro/timeline';
+import { HAPTICS, REST, SOUNDS, T, cues, lateSkip } from '../../components/intro/timeline';
 
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
 
@@ -34,4 +34,21 @@ test('늦게 시작하면 앞 소리를 버리지 않고 늦은 만큼 건너뛰
 test('지난 진동은 하지 않는다', () => {
   assert.equal(cues(1).haptics.length, 1);
   assert.equal(cues(3).haptics.length, 0);
+});
+
+test('영상이 멈칫해도 단추는 보이는 때에 눌린다 — 글자 시계로 센다(12/28 검수: 다 보이는데 1.6초 안 눌렸다)', () => {
+  for (const from of [0, 0.15, 0.6, 1.1, 2, 3.2]) for (const shown of [from, from + 0.3, from + 1, from + 2]) {
+    const c = cues(from, shown);
+    // 글자 시계는 shown 에서 REST 까지, 영상이 REST 에 닿는 때까지 고르게 간다
+    const at = (wait: number) => shown + (wait / (REST - from)) * (REST - shown);
+    assert.ok(shown >= T.ready ? c.ready === 0 : near(at(c.ready), T.ready), `${from} ${shown}`);
+    assert.ok(c.videoLeft > 0 && c.skipOn <= c.ready);
+  }
+});
+
+test('걸어 둔 소리가 늦게 불리면 늦은 만큼 건너뛰어 낸다', () => {
+  assert.equal(lateSkip('step', 0, 0.01), 0);
+  assert.ok(near(lateSkip('step', 0, 1.17)!, 1.17));
+  assert.ok(near(lateSkip('beats', 0.9, 0.5)!, 1.4));
+  assert.equal(lateSkip('step', 0, 2), null);
 });
