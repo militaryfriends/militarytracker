@@ -7,6 +7,8 @@ import Foundation
 public class WorkoutLiveModule: Module {
   /// 이번 운동에서 한 번 띄웠는가. 띄웠는데 없어졌으면 회원이 밀어 지운 것이라 다시 띄우지 않는다
   private var started = false
+  /// 끝내라고 한 것들. 다 사라지기 전에 다시 띄우면 옛 것을 잡지 않게
+  private var ending = Set<String>()
   /// 고치기 · 끝내기는 부른 차례대로
   private var tail: Task<Void, Never>?
 
@@ -18,7 +20,7 @@ public class WorkoutLiveModule: Module {
       guard #available(iOS 16.2, *) else { return false }
       let state = try JSONDecoder().decode(WorkoutAttributes.ContentState.self, from: Data(json.utf8))
       let content = ActivityContent(state: state, staleDate: Self.stale(state))
-      if let live = Activity<WorkoutAttributes>.activities.first(where: { $0.activityState == .active || $0.activityState == .stale }) {
+      if let live = Activity<WorkoutAttributes>.activities.first(where: { !self.ending.contains($0.id) && ($0.activityState == .active || $0.activityState == .stale) }) {
         self.started = true
         self.enqueue { await live.update(content) }
         return true
@@ -36,6 +38,7 @@ public class WorkoutLiveModule: Module {
       guard #available(iOS 16.2, *) else { return }
       let old = Activity<WorkoutAttributes>.activities
       if old.isEmpty { return }
+      self.ending.formUnion(old.map { $0.id })
       self.enqueue { for a in old { await a.end(nil, dismissalPolicy: .immediate) } }
     }
   }

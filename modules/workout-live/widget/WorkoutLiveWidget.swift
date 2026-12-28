@@ -20,6 +20,8 @@ private struct Shown {
   let span: ClosedRange<Date>?
   let down: Bool
   let hot: Bool
+  /// 다시 그리지 않아도 끝까지 네 글자(9:59)로 남는가
+  var short: Bool { down && (span?.upperBound.timeIntervalSinceNow ?? 0) < 600 }
 
   init(_ s: WorkoutAttributes.ContentState, stale: Bool) {
     name = s.name
@@ -117,12 +119,14 @@ struct WorkoutLiveWidget: Widget {
       let s = Shown(context.state, stale: context.isStale)
       return DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
-          Text(s.label).font(.system(size: 15, weight: .medium)).foregroundStyle(dim).lineLimit(1).padding(.leading, 6)
+          // 카메라 옆이라 좁다. 긴 말(영어)은 줄임표 대신 글자를 조금 줄인다
+          Text(s.label).font(.system(size: 15, weight: .medium)).foregroundStyle(dim).lineLimit(1).minimumScaleFactor(0.7).padding(.leading, 6)
         }
         DynamicIslandExpandedRegion(.trailing) { Logo(size: 20).padding(.trailing, 6) }
         DynamicIslandExpandedRegion(.bottom) {
           VStack(alignment: .leading, spacing: 0) {
-            Digits(s: s, size: 52).frame(maxWidth: .infinity, alignment: .leading)
+            // 펼친 아일랜드는 높이가 정해져 있어 넘치면 아랫줄이 잘린다
+            Digits(s: s, size: 46).frame(maxWidth: .infinity, alignment: .leading).padding(.top, -8).padding(.bottom, -3)
             Foot(s: s)
           }
           .padding(.horizontal, 6)
@@ -131,7 +135,7 @@ struct WorkoutLiveWidget: Widget {
         Logo(size: 18)
       } compactTrailing: {
         // 시간 글자는 줄 수 있는 폭을 다 가져간다. 폭을 정해 주지 않으면 아일랜드가 길게 벌어진다
-        Digits(s: s, size: 15, align: .trailing).frame(width: s.span == nil ? 0 : 42, alignment: .trailing)
+        Digits(s: s, size: 15, align: .trailing).frame(width: s.span == nil ? 0 : s.short ? 40 : 50, alignment: .trailing)
       } minimal: {
         if s.span == nil { Logo(size: 18) } else { Digits(s: s, size: 11, align: .center) }
       }

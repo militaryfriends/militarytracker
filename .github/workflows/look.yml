@@ -17,7 +17,7 @@ jobs:
         run: |
           cd ioslook && xcodegen generate
           mkdir -p ../shots && rm -rf ../shots/*
-          for want in "Pro (" "SE (\|iPhone 17e (\|iPhone 16e ("; do
+          for want in "Pro ("; do
             line=$(xcrun simctl list devices available | grep "iPhone" | grep "$want" | grep -v Max | tail -1)
             [ -z "$line" ] && continue
             id=$(echo "$line" | grep -oE '[0-9A-F-]{36}')
