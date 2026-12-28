@@ -284,6 +284,8 @@ export interface DietPlan {
   src?: 'AI' | 'LOCAL';
   /** 생성 시점 — 오래된 식단인지 표시하는 데 사용 */
   createdAt?: string;
+  /** 짤 때 고른 음식 취향 — 내 정보에서 취향을 바꿔도 '무엇을 기준으로 짠 식단인지'는 그대로다(12/28) */
+  food?: UserProfile['food'];
   /** 내 변화 프로젝트 식단 — 서버가 지금 단계로 정한 하루 목표(엔진 값). 끼니별 k 도 서버가 쓴다 */
   target?: { kcal: number; protein: number; carb: number; fat: number; phase: Phase };
 }

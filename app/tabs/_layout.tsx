@@ -15,6 +15,7 @@ import { clearStaleWorkoutNotices, scheduleCheckinNotices, scheduleComeback, sch
 import { checkinDueIn } from '../../src/components/body/progress';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { nextDayIdx } from '../../src/utils/stats';
+import { useToday } from '../../src/hooks/useToday';
 import { useTodayDay } from '../../src/hooks/useTodayDay';
 
 export default function TabLayout() {
@@ -62,7 +63,9 @@ export default function TabLayout() {
   // 체크인을 마치면 남은 '아직이에요' 알림이 지워지고 다음 체크인 날로 다시 걸린다
   const project = useAppStore((s) => s.project);
   const checkins = useAppStore((s) => s.checkins);
-  const dueIn = useMemo(() => checkinDueIn(project, checkins, pro), [project, checkins, pro]);
+  // 남은 날은 날마다 하나씩 준다 — 어제 센 값으로 다시 예약하면(자정 뒤 알림 시간을 바꿨을 때) 알림이 하루 늦게 온다(12/28)
+  const today = useToday();
+  const dueIn = useMemo(() => checkinDueIn(project, checkins, pro), [project, checkins, pro, today]);
   useEffect(() => {
     void scheduleCheckinNotices(dueIn);
   }, [dueIn, nudge.checkin, nudge.hour, nudge.week]);

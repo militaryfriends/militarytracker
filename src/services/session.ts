@@ -29,7 +29,8 @@ import { checkAfterManage, refreshSub, syncIfWaiting } from './billingService';
 import { refreshIdToken } from './authService';
 import { logOutStore } from './storeIap';
 import { flushPendingLogs, mergePendingIntoLogs, reconcileServerPlan } from './sync';
-import { flushPendingMeals } from './mealSync';
+import { syncMealsToday } from './mealService';
+import { flushPendingMeals, localMeals } from './mealSync';
 import { cancelAccountNotices } from './reminders';
 import { clearSocialConsent } from './socialConsent';
 import { syncHealthWeights } from './health';
@@ -41,6 +42,7 @@ import { OFFER_LABEL, byInviteCode, waitlistOffer } from '../utils/waitlistOffer
 import { isOfferUsed } from './offerUsed';
 import { showAlert } from '../utils/alert';
 import { latestServerCreatedAt, mergeByCreatedAt, replaceWithFresh, userSignature } from '../utils/merge';
+import { pullBody } from '../utils/bodySync';
 import { isRecentAccount, onboardFirst, onboardedKey } from '../utils/newAccount';
 import { forgetMyFoods } from './myFoods';
 import { saveMessUnit } from './mess';
@@ -516,6 +518,7 @@ export function refreshData(uid: string, opts: { force?: boolean } = {}): Promis
         syncLogs(uid, g),
         syncWeights(uid, g),
         syncBody(uid, g),
+        syncTodayMeals(uid, g),
       ]);
       if (g !== gen) return;
       const auth0 = useAuthStore.getState();
@@ -602,45 +605,31 @@ async function syncBody(uid: string, g: number): Promise<void> {
       }
     }
   }
-  const { analysis, project, syncMarks } = useAppStore.getState();
-  const stale = Date.now() - (syncMarks.bodyAt ?? 0) > FULL_SYNC_EVERY_MS;
-  // 앱을 켤 때(웹은 새로고침)마다 한 번은 진행 중인 프로젝트만 서버와 맞춰 본다(읽기 최대 3건).
+  // 앱을 켤 때(웹은 새로고침)와 30분 넘게 뒤 돌아올 때 진행 중인 프로젝트만 서버와 맞춰 본다(읽기 최대 3건) — 기록 · 체중과 같은 때다.
   // 기기 캐시가 한 번 어긋나면(같은 주소를 연 다른 창이 옛 상태로 덮어씀 등) 사흘 동안 옛 프로젝트가 남았다(12/1 클라이언트 검수).
-  if (!stale && projectCheckedFor !== uid) {
-    const p = await fetchActiveProject(uid);
-    if (g !== gen) return;
-    projectCheckedFor = uid;
-    const cur = useAppStore.getState().project;
-    // 다른 기기에서 체크인했으면(마지막 체크인 · 기간이 다름) 같은 프로젝트여도 다시 받는다(12/21 내 몸 검수 S2-5)
-    if ((p?.id ?? null) === (cur?.id ?? null) && (p?.status ?? null) === (cur?.status ?? null)
-      && (p?.lastCheckinId ?? null) === (cur?.lastCheckinId ?? null) && (p?.months ?? null) === (cur?.months ?? null)) return;
-    // 프로젝트가 바뀌었으면 그 프로젝트를 만든 계산(분석)도 옛것이다
-    const [a, cs] = await Promise.all([fetchLatestAnalysis(uid), p ? fetchCheckins(uid, p.id) : Promise.resolve([])]);
-    if (g !== gen) return;
-    const st = useAppStore.getState();
-    if (a && !(st.analysis?.pending && st.analysis.createdAt > a.createdAt)) st.setAnalysis(a);
-    st.setProject(p);
-    if (p) useAppStore.getState().setCheckins(cs);
-    return;
-  }
-  if (!stale && (analysis || project)) return;
-  if (!stale && syncMarks.bodyAt) return; // 이미 받아 봤는데 없었다
-  const [a, p] = await Promise.all([fetchLatestAnalysis(uid), fetchActiveProject(uid)]);
-  if (g !== gen) return;
-  projectCheckedFor = uid;
-  const st = useAppStore.getState();
-  // 기기에서 막 만든(아직 안 올라간) 분석은 서버 것으로 덮지 않는다
-  if (a && !(st.analysis?.pending && st.analysis.createdAt > a.createdAt)) st.setAnalysis(a);
-  st.setProject(p);
-  if (p) {
-    const cs = await fetchCheckins(uid, p.id);
-    if (g === gen) useAppStore.getState().setCheckins(cs);
-  }
-  useAppStore.getState().setSyncMark('bodyAt', Date.now());
+  // 켤 때 한 번만 보면, 켜 둔 앱에는 다른 기기에서 한 체크인이 며칠이고 '체크인할 때예요'로 남았다(12/28).
+  // 받은 답을 얹을지는 utils/bodySync.ts — 읽는 사이 이 기기에서 한 체크인 · 새 프로젝트를 옛 답으로 덮지 않는다
+  const full = Date.now() - (useAppStore.getState().syncMarks.bodyAt ?? 0) > FULL_SYNC_EVERY_MS;
+  const done = await pullBody({
+    live: () => g === gen,
+    now: () => useAppStore.getState(),
+    project: () => fetchActiveProject(uid),
+    analysis: () => fetchLatestAnalysis(uid),
+    checkins: (id) => fetchCheckins(uid, id),
+    put: ({ project, analysis, checkins }) => {
+      if (analysis) useAppStore.getState().setAnalysis(analysis);
+      useAppStore.getState().setProject(project);
+      if (checkins) useAppStore.getState().setCheckins(checkins);
+    },
+  }, full);
+  if (full && done) useAppStore.getState().setSyncMark('bodyAt', Date.now());
 }
 
-/** 이번 실행에서 진행 중인 프로젝트를 서버와 맞춰 본 계정 — 앱을 켤 때마다 한 번 */
-let projectCheckedFor: string | null = null;
+/** 오늘 먹은 것 — 다른 기기에서 적은 끼니가 식단 탭을 열기 전에도 오늘 · 코치 탭에 보이게(12/28). 지난 날들은 식단 탭이 맞춘다 */
+async function syncTodayMeals(uid: string, g: number): Promise<void> {
+  const ms = await syncMealsToday(uid, () => localMeals(uid));
+  if (ms && g === gen) useAppStore.getState().setMeals(ms);
+}
 
 async function syncLogs(uid: string, g: number): Promise<void> {
   const { logs, syncMarks } = useAppStore.getState();

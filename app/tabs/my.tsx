@@ -29,6 +29,7 @@ import type { WeightRecord } from '../../src/types';
 import { saveProfile } from '../../src/services/authService';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { doneKey } from '../../src/hooks/useFieldChain';
+import { useToday } from '../../src/hooks/useToday';
 import { calcBodyStats, effectiveWeight, validateField, weightJump } from '../../src/utils/body';
 import { weekDates, weekStreak, setsByPart, shownParts, partToAdd, totalSets, totalVolume, currentStreakDays, fmtDuration, fmtVolume } from '../../src/utils/stats';
 import { plural, t as tx } from '../../src/i18n';
@@ -70,6 +71,8 @@ export default function MyScreen() {
   const [editing, setEditing] = useState<WeightRecord | null>(null);
   const setWeights = useAppStore((s) => s.setWeights);
 
+  // 이번 주 세트 · 연속 · 체중 평균은 그릴 때 날짜로 센다 — 켜 둔 채 월요일이 되면 지난주 것이 '이번 주'로 남았다(12/28)
+  useToday();
   const st = calcBodyStats(profile, weights, bodyProject);
   const eff = effectiveWeight(profile, weights);
   const vol = setsByPart(logs, { weekOnly: true });

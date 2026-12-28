@@ -11,11 +11,12 @@ import { useGuideSpots } from '../../src/stores/guideStore';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, TextInput, StyleSheet, FlatList,
-  KeyboardAvoidingView, Platform, ActivityIndicator,
+  KeyboardAvoidingView, Platform, ActivityIndicator, AppState,
 } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useToday } from '../../src/hooks/useToday';
 import { todayDayNow } from '../../src/hooks/useTodayDay';
 import { doneToday } from '../../src/utils/stats';
 import { phaseLabel } from '../../src/utils/phaseLabel';
@@ -117,11 +118,16 @@ export default function CoachScreen() {
   const aiWeights = useMemo(() => weights.filter((w) => w.src !== 'health'), [weights]);
 
   // 처음 화면의 빠른 질문 — 누르면 바로 보낸다. 기기에 있는 상태(오늘 운동 · 오늘 먹은 것 · 체크인 날)만 보고 고른다(12/21, utils/coachChips.ts).
-  // 서버를 읽지 않는다. 시각 · 날짜가 바뀌는 것은 탭에 들어올 때 다시 본다(seenAt)
+  // 서버를 읽지 않는다. 시각 · 날짜가 바뀌는 것은 탭에 들어올 때 · 앱에 돌아올 때 · 자정에 다시 본다(seenAt)
   const dietPref = useDietPref(uid);
   useEffect(() => { void loadDietPref(uid); }, [uid]);
   const [seenAt, setSeenAt] = useState(() => Date.now());
-  useFocusEffect(useCallback(() => { setSeenAt(Date.now()); }, []));
+  const day = useToday();
+  useFocusEffect(useCallback(() => {
+    setSeenAt(Date.now());
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') setSeenAt(Date.now()); });
+    return () => sub.remove();
+  }, [day]));
   const quick = useMemo(() => {
     const now = new Date(seenAt);
     const today = localDate(now);
@@ -130,7 +136,8 @@ export default function CoachScreen() {
     // 체크인 날 — 홈 카드와 같은 계산(progress.ts). 멈춘 프로젝트 · 기간이 끝난 프로젝트는 보지 않는다
     const proj = bodyProject && bodyProject.status === 'active' ? projectNow(bodyProject, checkins, aiWeights, seenAt) : null;
     return coachChips({
-      workoutDone: logs.some((l) => l.date === today),
+      // 유산소만 한 날은 아직 끝낸 것이 아니다 — 오늘 탭은 '풀데이 시작'인데 코치는 '오늘 운동 기록 어땠어?'를 내밀었다(12/28)
+      workoutDone: doneToday(logs),
       mealCount: eatenToday.length,
       eaten: eatenToday.reduce((a, m) => a + m.kcal, 0),
       target: st ? Number(st.kcal) : null,

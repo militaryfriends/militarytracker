@@ -16,6 +16,7 @@ import { PressableScale } from '../../ui';
 import { useAppStore } from '../../stores/appStore';
 import { useGuideSpots } from '../../stores/guideStore';
 import { useEntitlement } from '../../hooks/useEntitlement';
+import { useToday } from '../../hooks/useToday';
 import { cellWithHysteresis, updateComp, type Accuracy } from '../../utils/bodyComp';
 import { lastKnownWeight, weighedThisWeek } from '../../utils/body';
 import { analyzeBody } from '../../utils/bodyAnalysis';
@@ -64,8 +65,10 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
   // 고른 카드(식단 · 코치와 같은 카드), 없으면 추천
   const chosen = useAppStore((st) => st.profile?.strategy);
 
+  // 주차 · 체크인 n일 뒤 · '이번 주 체중 적기' 는 날짜로 센다 — 켜 둔 채 자정이 지나면 다시 셈한다
+  const today = useToday();
   const running = !!project && (project.status === 'active' || project.status === 'paused');
-  const now = useMemo(() => (running && project ? projectNow(project, checkins, weights) : null), [running, project, checkins, weights]);
+  const now = useMemo(() => (running && project ? projectNow(project, checkins, weights) : null), [running, project, checkins, weights, today]);
 
   // 계산만 있을 때: 계산 뒤 체중 기록으로 지금 몸을 따라 바꾼다
   const free = useMemo(() => {
@@ -82,7 +85,7 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
       acc: c.accuracy,
       rec: cards.find((x) => x.strategy === chosen && !x.fit?.block) ?? cards.find((x) => x.recommended) ?? cards[0],
     };
-  }, [analysis, weights, chosen]);
+  }, [analysis, weights, chosen, today]);
 
   const inner = Math.min(width, 480) - 40 - 32;
 

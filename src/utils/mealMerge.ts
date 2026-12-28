@@ -51,3 +51,17 @@ export function mergeMeals(
   for (const at of marks.dels) out.delete(at);
   return [...out.values()].sort(newestFirst);
 }
+
+/**
+ * from(createdAt) 뒤의 기록만 읽은 서버 답을 얹는다(12/28) — 그 구간은 위와 같은 규칙으로 서버와 맞추고, 그 앞 날들은 기기 것을 그대로 둔다.
+ * 오늘 것만 읽어 오늘 · 코치 탭의 '먹은 양'을 맞출 때 쓴다(services/mealService.ts syncMealsToday).
+ */
+export function mergeMealsSince(
+  userId: string, from: string, fresh: readonly MealRecord[], before: readonly MealRecord[], now: readonly MealRecord[], marks: MealMarks,
+): MealRecord[] {
+  const near = (m: MealRecord) => m.createdAt >= from;
+  const day = mergeMeals(userId, fresh.filter(near), before.filter(near), now.filter(near), {
+    saves: new Map([...marks.saves].filter(([, m]) => near(m))), dels: marks.dels,
+  });
+  return [...day, ...now.filter((m) => m.userId === userId && !near(m))];
+}
