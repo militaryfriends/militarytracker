@@ -117,8 +117,9 @@ test('앱: 세트 차례로 바뀌거나 알림을 지울 때 세는 것을 그�
   const show = reminders.slice(reminders.indexOf('export async function showWorkoutNotice('), reminders.indexOf('export async function clearWorkoutNotice('));
   // 쉬는 중이 아닌 한 줄을 올리기 전에 먼저 그만둔다
   assert.match(show, /const count = o\.kind === 'rest' && !!o\.endsAt && restCountdownOn\(\);/);
-  assert.ok(show.indexOf('if (!count) stopRestCountdown();') > 0);
-  assert.ok(show.indexOf('if (!count) stopRestCountdown();') < show.indexOf('scheduleNotificationAsync'));
+  // 쉬는 중이어도 먼저 그만둔다: 막 끝난 앞 휴식의 '세트 차례'가 새 한 줄을 덮지 않게(12/28)
+  assert.match(show, /\n  stopRestCountdown\(\);\n/);
+  assert.ok(show.indexOf('\n  stopRestCountdown();') < show.indexOf('await '));
   // 쉬는 중일 때만, 알림을 올린 뒤에, 그 사이 다른 한 줄을 띄우거나 지우지 않았을 때만 얹는다
   assert.ok(show.indexOf('if (count && o.endsAt && seq === liveSeq) startRestCountdown(') > show.indexOf('scheduleNotificationAsync'));
   const clear = reminders.slice(reminders.indexOf('export async function clearWorkoutNotice('), reminders.indexOf('export function onWorkoutAction('));
