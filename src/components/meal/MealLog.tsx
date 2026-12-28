@@ -28,6 +28,7 @@ import { fmtDateKo } from '../../utils/stats';
 import type { DietPlan, MealEntryItem, MealRecord } from '../../types';
 import { t, tr } from '../../i18n';
 import { MealEditor, type MealDraft } from './MealEditor';
+import { PlanMark } from '../PlanMark';
 import { barcodeCameraAvailable } from '../scan/BarcodeCamera';
 import { barcodeEnabled } from '../../services/barcode';
 import { matchMyFood } from '../../utils/myFoods';
@@ -298,7 +299,7 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse, onWrite }
                 <PressableScale style={s.cam} onPress={() => void takePhoto()} disabled={!!busy} accessibilityRole="button"
                   accessibilityLabel={canPhoto ? t('사진으로 기록') : t('사진으로 기록 · 맥스 요금제')}>
                   <Ionicons name="camera-outline" size={20} color={colors.mid} />
-                  {canPhoto || narrow ? null : <Text style={s.camTxt}>맥스</Text>}
+                  {canPhoto ? null : <PlanMark plan="max" size={narrow ? 13 : 15} />}
                 </PressableScale>
               )}
             </View>
@@ -368,7 +369,6 @@ const s = themed(() => StyleSheet.create({
   input: { flex: 1, minWidth: 0, minHeight: 52, fontSize: 16, color: colors.ink, padding: 0 },
   send: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.ink },
   cam: { minWidth: 44, height: 44, flexDirection: 'row', gap: 4, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
-  camTxt: { fontSize: 11, fontWeight: '600', color: colors.muted },
   ways: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 18, marginTop: 4, marginBottom: -6 },
   way: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40 },
   wayTxt: { fontSize: 13, fontWeight: '600', color: colors.mid },

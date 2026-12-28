@@ -20,6 +20,7 @@ import { allergyRegex, dropFromMenu } from '../utils/allergy';
 import { localDate } from './workoutService';
 import { t as tx, getLang, isKoreaMarket } from '../i18n';
 import type { CoachToday } from '../utils/coachToday';
+import type { CoachMoved } from '../utils/coachEx';
 
 /** 못 먹는 음식이 없는 첫 후보 — 다 걸리면 첫 후보에서 걸리는 항목만 뺀다 */
 function pickMenu(cands: string[], re: RegExp | null): string {
@@ -31,6 +32,7 @@ function pickMenu(cands: string[], re: RegExp | null): string {
 /**
  * 연결 실패 때의 예시 식단 — 끼니별 숫자는 내 하루 목표(엔진 값)를 나눈 것(10/31 피드백 "숫자는 한 곳에서만":
  * 예전엔 목표와 상관없이 늘 1,950kcal 였다). 메뉴는 예시라 양은 목표에 맞춰 조절하라고 쓴다.
+ * 숫자 앞말은 '목표'다(12/28): '약 700kcal'라고 적힌 끼니를 '이대로 먹었어요'로 담으면 적힌 양대로 510kcal 가 기록돼 앱이 틀린 것처럼 보였다.
  */
 export function fallbackDiet(
   kcal?: number, protein?: number, why: 'offline' | 'noConsent' = 'offline',
@@ -50,7 +52,7 @@ export function fallbackDiet(
       m: isKoreaMarket()
         ? pickMenu(who?.food === 'convenience' ? [...cv, ...list] : [...list, ...cv], re)
         : pickMenu(who?.food === 'convenience' ? [...gcv, ...g] : [...g, ...gcv], re),
-      k: kcal && protein ? tx('약 {v}kcal · 단백질 {v2}g', { v: Math.round((kcal * r) / 10) * 10, v2: Math.round(protein * r) }) : '',
+      k: kcal && protein ? tx('목표 {v}kcal · 단백질 {v2}g', { v: Math.round((kcal * r) / 10) * 10, v2: Math.round(protein * r) }) : '',
     })),
     tip: tx('{lead} 끼니별 숫자는 내 하루 목표를 나눈 값이라, 양을 그만큼 맞춰 드세요. {tail}', { lead, tail }),
     src: 'LOCAL',
@@ -344,6 +346,8 @@ export interface CoachMessage {
   notice?: boolean;
   /** 이 식단을 [식단에 담기]로 기록했으면 그 기록의 createdAt(12/28) — 기기에만 둔다. 두 번 담기지 않게 */
   logged?: string;
+  /** '다음 행동'을 버튼으로 루틴 · 하는 중인 운동에 반영했으면 무엇을 했는지(12/28, utils/coachEx.ts) — 기기에만 둔다 */
+  moved?: CoachMoved;
   /** 말한 시각(12/25) — 기기에만 둔다. 며칠 전에 한 "40분밖에 없어요"로 오늘 운동을 바꾸자고 하지 않게 */
   at?: number;
 }

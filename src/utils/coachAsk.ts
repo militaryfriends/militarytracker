@@ -160,6 +160,17 @@ export const saidBefore = (chat: readonly { role: string; content: string }[]): 
 export const tuneAsk = (text: string, at: number | undefined, before: readonly string[] = []): CoachAsk | null =>
   (careKind(text) || careAfter(before) ? null : askToday(text, at));
 
+/** 이 답까지 회원이 한 말들(오래된 것부터, 마지막이 이 답의 질문) — list 는 화면 순서(새것부터), i 는 그 답의 자리 */
+export const saidUntil = (list: readonly { role: string; content: string }[], i: number): string[] =>
+  list.slice(i + 1).filter((m) => m.role === 'user').slice(0, 11).map((m) => m.content.replace(/\s+/g, ' ')).reverse();
+/**
+ * 이 질문에 준 답 아래에 루틴을 바꾸는 버튼(CoachNext)을 띄워도 되나(12/28).
+ *  · 위기 · 섭식 · 약 이야기에 준 답과 그 바로 뒤의 답에는 띄우지 않는다(위와 같은 까닭)
+ *  · 아픈 곳 · 시간을 말했으면 '운동 조절'이 오늘만 바꾼다. 하루 아픈 것으로 루틴을 통째로 바꾸게 권하지 않는다
+ */
+export const planAsk = (text: string, before: readonly string[] = []): boolean =>
+  !careKind(text) && !careAfter(before) && !askOf(text);
+
 /** 오늘 한 말에서만 — 며칠 전에 한 말(시각이 없는 옛 대화 포함)로는 오늘 운동을 바꾸자고 하지 않는다 */
 export const askToday = (text: string, at: number | undefined, now: number = Date.now()): CoachAsk | null =>
   (at != null && careDay(at) === careDay(now) ? askOf(text) : null);

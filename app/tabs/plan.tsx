@@ -9,14 +9,14 @@ import {
 import { Text } from '../../src/components/Text';
 import { ProBadge } from '../../src/components/ProLock';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { usePathname, useRouter } from 'expo-router';
+import { useLocalSearchParams, usePathname, useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { showAlert } from '../../src/utils/alert';
 import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
 import { TodayTune, useTodayFit } from '../../src/components/TodaySheet';
 import { focusFits } from '../../src/utils/todayFit';
 import { useAuthStore } from '../../src/stores/authStore';
-import { exById, exByIds, EQUIP_LABEL, PART_LABEL } from '../../src/data/exercises';
+import { exById, exByIds, EQUIP_LABEL, PART_ALL, PART_LABEL, type Part } from '../../src/data/exercises';
 import { addonSource, routineById } from '../../src/data/routines';
 import { useTodayDay } from '../../src/hooks/useTodayDay';
 import { planKey } from '../../src/utils/todayDay';
@@ -38,7 +38,7 @@ import { addExercise, carryAddons, detachAddon, detachEmpties, removeExercise, M
 import { addonSkip } from '../../src/utils/addonFilter';
 import { t, tr } from '../../src/i18n';
 import { ExercisePicker } from '../../src/components/SessionPlayer';
-import { moveInDay } from '../../src/utils/planEdit';
+import { dayForPart, moveInDay } from '../../src/utils/planEdit';
 import type { Plan } from '../../src/types';
 
 const NO_IDS: string[] = [];
@@ -92,11 +92,24 @@ export default function PlanScreen() {
   const [regenFail, setRegenFail] = useState<'ai' | 'local' | null>(null);
   // 그날 루틴 직접 고치기(12/20) — 편집 = 순서 바꾸기 · 빼기, 종목 추가는 편집 밖에서도
   const [editing, setEditing] = useState(false);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<Part | 'all' | null>(null);
   // 종목 추가 화면(Modal)이 앱 잠금 가림막 위로 뜨지 않게 — 잠긴 동안 숨었다가 풀리면 다시(12/21 7회차 A · 시14)
   const locked = useAppLocked();
-  usePopup(adding && !locked);
+  usePopup(!!adding && !locked);
   useEffect(() => { setEditing(false); }, [activeDay]);
+  // 다른 탭에서 온 길(12/28) — ?day=2 는 그 날을 펴 두고(코치 '하체 날에 넣었어요'), ?add=chest 는 가슴을 하는 날에 넣을 종목을 고르게 한다(내 몸)
+  const { day: dayQ, add: addQ } = useLocalSearchParams<{ day?: string; add?: string }>();
+  useEffect(() => {
+    if (!plan || (!dayQ && !addQ)) return;
+    const part = PART_ALL.find((x) => x === addQ);
+    const to = part ? dayForPart(plan, part, todayIdx) : Number(dayQ);
+    if (plan.days[to]) {
+      setViewDay(to);
+      if (part) openAdd(part, to);
+    }
+    router.setParams({ day: undefined, add: undefined } as never);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dayQ, addQ, !plan]);
   // '자동 재구성'(결정형 알고리즘)은 무료다 — 구독 없이도 플랜을 새로 짤 수 있어야 한다
   const { can } = useEntitlement();
   const canAI = can('ai_plan');
@@ -179,6 +192,12 @@ export default function PlanScreen() {
       // 오프라인은 알리지 않는다(기기에 남고 연결되면 올라간다) — 서버가 거절했을 때만
       if (r === 'rejected') showAlert('저장하지 못했어요', '서버가 이 변경을 받지 않았어요. 다음에 앱을 열면 서버의 루틴으로 돌아가요.');
     });
+  }
+
+  /** 종목 고르기를 연다 — 하루 상한(12/21): 서버가 운동 기록 한 건에 종목 30개까지만 받는다 */
+  function openAdd(part: Part | 'all', at: number) {
+    if ((plan?.days[at]?.ids.length ?? 0) >= MAX_DAY_EX) showAlert('종목 추가', t('하루 루틴에 종목은 {v}개까지 넣을 수 있어요.', { v: MAX_DAY_EX }));
+    else setAdding(part);
   }
 
   /** 종목 빼기 — 확인 한 번(12/19 에 있던 확인 창이 12/20 편집 화면과 합치며 빠졌다, 12/21 검수 9) */
@@ -358,11 +377,7 @@ export default function PlanScreen() {
         ) : null}
 
         {/* 종목 직접 넣기 — 그날 루틴 맨 뒤에(운동 중 '종목 추가'와 같은 고르기 화면) */}
-        <PressableScale style={s.addEx} accessibilityRole="button" onPress={() => {
-          // 하루 상한(12/21) — 서버가 운동 기록 한 건에 종목 30개까지만 받는다
-          if (day.ids.length >= MAX_DAY_EX) { showAlert('종목 추가', t('하루 루틴에 종목은 {v}개까지 넣을 수 있어요.', { v: MAX_DAY_EX })); return; }
-          setAdding(true);
-        }}>
+        <PressableScale style={s.addEx} accessibilityRole="button" onPress={() => openAdd('all', dayIdx)}>
           <Ionicons name="add" size={18} color={colors.ink} />
           <Text style={s.addExTxt}>종목 추가</Text>
         </PressableScale>
@@ -418,18 +433,19 @@ export default function PlanScreen() {
         <Notice>일반적인 운동 가이드입니다. 통증이나 질환이 있다면 전문가와 상담하세요.</Notice>
       </ScrollView>
 
-      <Modal visible={adding && !locked} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => setAdding(false)}>
+      <Modal visible={!!adding && !locked} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => setAdding(null)}>
         <ExercisePicker
           mode="add"
           currentId={day.ids[0] ?? ''}
           sub={t('{name}에 추가됩니다', { name: day.name })}
           usedKey={day.ids.join(',')}
           place={profile?.env ?? 'gym'}
-          onClose={() => setAdding(false)}
+          part={adding === 'all' ? undefined : adding ?? undefined}
+          onClose={() => setAdding(null)}
           onPick={(id) => {
             editDay((p, d) => addExercise(p, d, id));
             haptic.success();
-            setAdding(false);
+            setAdding(null);
           }}
         />
       </Modal>

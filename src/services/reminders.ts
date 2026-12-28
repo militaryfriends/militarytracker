@@ -10,7 +10,7 @@ import { useLayoutEffect, useState } from 'react';
 import { AppState, Linking, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
-  NUDGE_DEFAULT, isNudgeHour, isNudgeLevel, isWeekHours, nudgeLevelFor, nudgePlan, nudgeTimes, workoutNotice, workoutTimes,
+  NUDGE_DEFAULT, firstName, isNudgeHour, isNudgeLevel, isWeekHours, nudgeLevelFor, nudgePlan, nudgeTimes, workoutNotice, workoutTimes,
   type Nudge, type NudgeHour, type NudgeLevel,
 } from '../utils/nudge';
 import { comebackLines, newMemo, parseMemo, type QuoteMemo } from '../utils/comebackLines';
@@ -265,11 +265,12 @@ const WORKOUT_TAG = 'workout-time';
  * 요일별로 정한 운동 시간에 부른다 — 오늘부터 7일 치를 예약하고, 앱을 열거나 운동을 기록할 때마다 다시 예약한다.
  * 꺼져 있거나 요일별 시간을 안 정했으면 예약된 것을 지우기만 한다.
  * askPermission: 설정에서 사용자가 직접 켰을 때만 true.
+ * todayName: 오늘 할 날의 이름(12/28) — 하체로 바꿔 둔 날에도 '오늘 차례는 가슴'이라고 불렀다. 첫 알림이 오늘 것일 때만 쓴다.
  */
-export function scheduleWorkoutTimes(lastWorkoutIso: string | null, dayName?: string, askPermission = false): Promise<void> {
-  return serial(WORKOUT_TAG, () => scheduleWorkoutTimesNow(lastWorkoutIso, dayName, askPermission));
+export function scheduleWorkoutTimes(lastWorkoutIso: string | null, dayName?: string, askPermission = false, todayName = dayName): Promise<void> {
+  return serial(WORKOUT_TAG, () => scheduleWorkoutTimesNow(lastWorkoutIso, dayName, askPermission, todayName));
 }
-async function scheduleWorkoutTimesNow(lastWorkoutIso: string | null, dayName?: string, askPermission = false): Promise<void> {
+async function scheduleWorkoutTimesNow(lastWorkoutIso: string | null, dayName: string | undefined, askPermission: boolean, todayName: string | undefined): Promise<void> {
   const n = notifications();
   if (!n) return;
   try {
@@ -282,7 +283,7 @@ async function scheduleWorkoutTimesNow(lastWorkoutIso: string | null, dayName?: 
     if (!on || !prefs.week) return;
     const times = workoutTimes(prefs.week, lastWorkoutIso);
     for (let i = 0; i < times.length; i++) {
-      const p = workoutNotice(i === 0 ? dayName : undefined);
+      const p = workoutNotice(i === 0 ? firstName(times[0], dayName, todayName) : undefined);
       await n.scheduleNotificationAsync({
         content: { title: keepWords(tr(p.title)), body: keepWords(tr(p.body)), data: { tag: WORKOUT_TAG, url: '/tabs/home' } },
         trigger: { type: n.SchedulableTriggerInputTypes.DATE, date: times[i], channelId: CH_REMIND },

@@ -25,12 +25,14 @@ import { Screen, TopBar } from '../../src/components/ui';
 import { ProLock } from '../../src/components/ProLock';
 import { MealCard, WarningCard } from '../../src/components/CoachCards';
 import { CoachMealLog } from '../../src/components/CoachMealLog';
+import { CoachNext } from '../../src/components/CoachNext';
+import { CoachText } from '../../src/components/CoachText';
 import { reportAiReply, REPORT_REASONS } from '../../src/services/aiReport';
 import { showAlert } from '../../src/utils/alert';
 import { CoachThinking } from '../../src/components/CoachThinking';
 import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
 import { CoachTune } from '../../src/components/CoachTune';
-import { saidBefore, tuneAsk } from '../../src/utils/coachAsk';
+import { saidBefore, saidUntil, tuneAsk } from '../../src/utils/coachAsk';
 import { coachToday } from '../../src/utils/coachToday';
 import { careDay, fitCtx, todayOf } from '../../src/utils/todayFit';
 import { useAuthStore } from '../../src/stores/authStore';
@@ -423,15 +425,10 @@ export default function CoachScreen() {
                 <View style={s.msgU}><Text style={s.msgUTxt}>{item.content}</Text></View>
               ) : (
                 <View>
-                  <View style={s.msgA}><Text style={s.msgATxt}>{item.content}</Text></View>
+                  <View style={s.msgA}><CoachText style={s.msgATxt}>{item.content}</CoachText></View>
                   {item.meal ? <MealCard meal={item.meal}><CoachMealLog msg={item} /></MealCard> : null}
                   {item.warning ? <WarningCard text={item.warning} /> : null}
-                  {item.next ? (
-                    <View style={s.next} accessibilityLabel={t('다음 행동: {next}', { next: item.next })}>
-                      <Text style={s.nextLbl}>다음 행동</Text>
-                      <Text style={s.nextTxt}>{item.next}</Text>
-                    </View>
-                  ) : null}
+                  <CoachNext msg={item} said={saidUntil(data, index)} />
                   {/* 방금 한 말에 아픈 곳 · 시간이 있었으면 그 자리에서 오늘 운동까지 바꾼다 — 마지막 답에만 */}
                   {index === 0 && item !== WELCOME && data[1]?.role === 'user' ? <CoachTune question={data[1].content} at={data[1].at} before={saidBefore(chat)} /> : null}
                   {item.cheer ? <Text style={s.cheer}>{item.cheer}</Text> : null}
@@ -572,13 +569,6 @@ const s = themed(() => StyleSheet.create({
     paddingHorizontal: 16, paddingVertical: 12,
   },
   msgATxt: { color: colors.ink, fontSize: 15, lineHeight: 23 },
-  next: {
-    alignSelf: 'flex-start', maxWidth: '88%', marginTop: 8,
-    borderWidth: 1, borderColor: colors.line2, borderRadius: 12,
-    paddingHorizontal: 12, paddingVertical: 9, gap: 2,
-  },
-  nextLbl: { fontSize: 11, fontWeight: '800', color: colors.muted, letterSpacing: 0.3 },
-  nextTxt: { fontSize: 14, fontWeight: '700', color: colors.ink, lineHeight: 20 },
   cheer: { color: colors.mid, fontSize: 13, fontWeight: '700', marginTop: 8, marginLeft: 4, lineHeight: 19 },
   inRow: {
     flexDirection: 'row', gap: 8, alignItems: 'flex-end',

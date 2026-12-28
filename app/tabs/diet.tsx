@@ -12,6 +12,7 @@ import { showAlert } from '../../src/utils/alert';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { calcBodyStats, effectiveWeight, FOOD_LABEL, goalLabel } from '../../src/utils/body';
+import { leftAsk } from '../../src/utils/leftAsk';
 import { generateDiet, SubscriptionRequired, QuotaExceeded } from '../../src/services/aiService';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { useKeyboardInset } from '../../src/hooks/useKeyboardInset';
@@ -236,6 +237,9 @@ export default function DietScreen() {
     );
   }
 
+  // 오늘 남은 양을 적은 질문 — 누르면 코치 입력칸에 그대로 적힌다(12/28)
+  const ask = date === today ? leftAsk(st, eaten, eatenP) : null;
+
   return (
     <SafeAreaView style={s.root} edges={['top']}>
       <View style={s.topbar}>
@@ -297,10 +301,11 @@ export default function DietScreen() {
         {!dietLoading && dietFail ? <Text style={s.dietNote} accessibilityLiveRegion="polite">{dietFail}</Text> : null}
 
         {/* 막다른 길 방지 — 다음 행동 */}
-        <PressableScale scaleTo={PRESS_SCALE.card} style={s.linkRow} onPress={() => router.push('/tabs/coach')} accessibilityRole="button">
+        <PressableScale scaleTo={PRESS_SCALE.card} style={s.linkRow} accessibilityRole="button"
+          onPress={() => router.navigate((ask ? { pathname: '/tabs/coach', params: { ask } } : '/tabs/coach') as never)}>
           <View style={{ flex: 1 }}>
             <Text style={s.linkTitle}>AI 코치에게 물어보기</Text>
-            <Text style={s.linkSub}>대체 음식, 외식 메뉴, 보충제 등</Text>
+            <Text style={s.linkSub}>{ask ?? '대체 음식, 외식 메뉴, 보충제 등'}</Text>
           </View>
           <Text style={s.basisChev}>›</Text>
         </PressableScale>

@@ -9,6 +9,7 @@ import ExerciseMedia from '../../src/components/ExerciseMedia';
 import { exById, exByPart, isOneSide, ofPart, EQUIP_LABEL, LEVEL_LABEL, PART_LABEL, PART_ORDER, PPL_LABEL } from '../../src/data/exercises';
 import { formByExId } from '../../src/data/formCheck';
 import { mediaRank } from '../../src/data/mediaAlias';
+import { AddToPlan } from '../../src/components/AddToPlan';
 import { ExRow } from '../../src/components/ExRow';
 import { useExerciseList, useMediaItems, useMediaKind } from '../../src/stores/mediaStore';
 import { rirFor, RISK_NOTE, romNote } from '../../src/data/coaching';
@@ -97,6 +98,7 @@ export default function ExerciseDetailScreen() {
             <Spec value={repsText(rx.reps)} unit="" label={isTimed(e.id) ? (isOneSide(e.id) ? '한쪽 시간' : '세트당 시간') : isOneSide(e.id) ? '한쪽 반복 수' : '반복 수'} />
             <Spec value={`${restFor(restPrefs, e.id, rx.rest)}`} unit="초" label="세트간 휴식" />
           </View>
+          <AddToPlan key={e.id} exId={e.id} />
 
           {/* 강도 — 실패까지 남길 반복 수 */}
           <View style={s.rirBox}>

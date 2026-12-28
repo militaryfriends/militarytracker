@@ -283,11 +283,10 @@ export default function MyScreen() {
                 <Text style={s.subMeta}>{tx('체중 지난주 평균 대비 {v}kg (이번 주 {v2}kg)', { v: wDelta > 0 ? `+${wDelta}` : wDelta < 0 ? `−${Math.abs(wDelta)}` : '±0', v2: Math.round(wNow! * 10) / 10 })}</Text>
               ) : null}
               {weakest && (
-                <View style={s.weakRow}>
-                  <Text style={s.weakTxt}>
-                    <Text style={s.weakPart}>{PART_LABEL[weakest]}</Text> 볼륨이 가장 적습니다. 다음 주 1종목 추가를 권장합니다.
-                  </Text>
-                </View>
+                <PressableScale haptic="select" style={s.weakRow} onPress={() => router.navigate(`/tabs/plan?add=${weakest}`)} accessibilityRole="button">
+                  <Text style={s.weakTxt}>{tx('{part} 세트가 가장 적어요', { part: PART_LABEL[weakest] })}</Text>
+                  <Text style={s.weakGo}>종목 넣기 ›</Text>
+                </PressableScale>
               )}
               {avgDuration > 0 && (
                 <Text style={s.subMeta}>{tx('평균 운동 시간 {fmtDuration}', { fmtDuration: fmtDuration(avgDuration) })}</Text>
@@ -448,9 +447,9 @@ const s = themed(() => StyleSheet.create({
   barFill: { width: '100%', backgroundColor: colors.panel3, borderRadius: 4 },
   barFillHi: { backgroundColor: colors.mid },
   barLabel: { fontSize: 10, color: colors.muted, marginTop: 5, textAlign: 'center' },
-  weakRow: { borderTopWidth: 1, borderTopColor: colors.line, marginTop: 12, paddingTop: 12 },
-  weakTxt: { fontSize: 12.5, color: colors.mid, lineHeight: 18 },
-  weakPart: { color: colors.ink, fontWeight: '700' },
+  weakRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, borderTopWidth: 1, borderTopColor: colors.line, marginTop: 12, paddingTop: 6 },
+  weakTxt: { flex: 1, fontSize: 13, color: colors.mid, lineHeight: 18 },
+  weakGo: { fontSize: 13, fontWeight: '700', color: colors.ink },
   subMeta: { fontSize: 11, color: colors.muted, marginTop: 10 },
 
   weightHistory: { flexGrow: 0, flexShrink: 0, marginBottom: 14 },

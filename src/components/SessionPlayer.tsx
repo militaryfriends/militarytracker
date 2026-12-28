@@ -1480,7 +1480,7 @@ export default function SessionPlayer() {
 
 // ─── 종목 선택 시트 ─────────────────────────────────────────────────────────
 export function ExercisePicker({
-  mode, currentId, usedKey, place, onClose, onPick, sub,
+  mode, currentId, usedKey, place, onClose, onPick, sub, part: first,
 }: {
   mode: 'swap' | 'add';
   currentId: string;
@@ -1491,6 +1491,8 @@ export function ExercisePicker({
   onPick: (id: string) => void;
   /** 머리 아래 한 줄(없으면 운동 화면 문구) — 루틴 탭은 '이 요일에 추가됩니다' */
   sub?: string;
+  /** 이 부위를 골라 둔 채로 연다(내 몸의 '가슴 종목 넣기') */
+  part?: Part;
 }) {
   useThemeMode();
   const insets = useSafeAreaInsets();
@@ -1500,7 +1502,9 @@ export function ExercisePicker({
   const cur = exById(currentId);
   const all = useExerciseList();
   // 부위 칸 — 교체는 지금 부위로 시작하고, 다른 부위(다른 계열)로 바로 넘어갈 수 있다(12/18 선웅 님 노션). 추가는 전체로 시작
-  const [part, setPart] = useState<Part | 'all'>(mode === 'swap' && cur ? cur.part : 'all');
+  const [part, setPart] = useState<Part | 'all'>(first ?? (mode === 'swap' && cur ? cur.part : 'all'));
+  // 지금 부위(교체) · 골라 온 부위(내 몸에서)는 '전체' 바로 뒤에 — 골라져 있는 칸이 화면 밖에 있지 않게
+  const lead = cur?.part ?? first;
   const [q, setQ] = useState('');
 
   // 고른 부위에 없으면 전체 → 집에서 하는 사람이면 헬스장 종목까지 → 그래도 없으면 가까운 종목. 어디서 찾았는지 한 줄로 말한다.
@@ -1563,7 +1567,7 @@ export function ExercisePicker({
       />
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={p.filterScroll} contentContainerStyle={p.filterRow} keyboardShouldPersistTaps="handled">
-        {(['all', ...(cur ? [cur.part] : []), ...PART_ALL.filter((x) => x !== cur?.part)] as (Part | 'all')[]).map((k) => {
+        {(['all', ...(lead ? [lead] : []), ...PART_ALL.filter((x) => x !== lead)] as (Part | 'all')[]).map((k) => {
           const on = part === k;
           const label = k === 'all' ? tx('전체') : k === cur?.part && mode === 'swap' ? tx('{PART_LABEL} (지금)', { PART_LABEL: PART_LABEL[k] }) : PART_LABEL[k];
           return (

@@ -9,10 +9,15 @@ import { SOCIAL } from '../../config/social';
 
 const read = (p: string): string => readFileSync(p, 'utf8');
 
-test('버튼은 꺼져 있다 — 값이 비어 있고 애플도 false(안 돌려 본 버튼이 심사 · 유저에게 보이지 않게)', () => {
-  assert.equal(SOCIAL.googleWebClientId, '');
-  assert.equal(SOCIAL.googleIosClientId, '');
+test('버튼은 꺼져 있다 — 진짜 폰에서 로그인해 보기 전에는 시험을 켠 폰에만 보인다(안 돌려 본 버튼이 심사 · 유저에게 보이지 않게)', () => {
+  assert.equal(SOCIAL.google, false);
   assert.equal(SOCIAL.apple, false);
+  const src = read('src/services/socialAuth.ts');
+  assert.match(src, /const test = await socialTestOn\(\);/);
+  assert.match(src, /Platform\.OS === 'ios' && \(SOCIAL\.apple \|\| test\)/);
+  assert.match(src, /googleOk && \(SOCIAL\.google \|\| test\)/);
+  // 시험 스위치는 관리자 탭에만 있다
+  assert.match(read('app/tabs/admin.tsx'), /setSocialTest\(/);
 });
 
 test('부품 표시가 든 빌드면 nativeRev 5 가 아니어도 열 수 있다 — 구글과 애플을 따로 본다', () => {
@@ -20,7 +25,7 @@ test('부품 표시가 든 빌드면 nativeRev 5 가 아니어도 열 수 있다
   assert.match(src, /nativeRev\(\) >= NATIVE_REV_SOCIAL \|\| hasNativePart\(part\)/);
   assert.match(src, /const appleOk = partOk\('appleSignIn'\);/);
   assert.match(src, /const googleOk = partOk\('googleSignIn'\);/);
-  assert.match(src, /const google = googleOk && !!SOCIAL\.googleWebClientId/);
+  assert.match(src, /const google = googleOk && .*!!SOCIAL\.googleWebClientId/);
   assert.doesNotMatch(src, /nativeOk\(/);
 });
 

@@ -3,6 +3,7 @@
  * 예전에는 내 몸 › 설정 맨 아래에 숨어 있어 찾기 어려웠다. 관리자 기능은 여기에만 둔다.
  * 관리자가 아닌 계정이 주소로 들어오면 오늘 탭으로 돌려보낸다.
  */
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Redirect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -13,6 +14,8 @@ import { Screen, TopBar, Body } from '../../src/components/ui';
 import { showAlert } from '../../src/utils/alert';
 import { useAuthStore } from '../../src/stores/authStore';
 import { requireLatestOtaNow } from '../../src/services/appConfig';
+import { setSocialTest, socialTestOn } from '../../src/services/socialTest';
+import { socialParts } from '../../src/services/socialAuth';
 import { t } from '../../src/i18n';
 
 type Row = { icon: React.ComponentProps<typeof Ionicons>['name']; title: string; sub: string; onPress: () => void };
@@ -21,6 +24,8 @@ export default function AdminTab() {
   useThemeMode();
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
+  const [social, setSocial] = useState(false);
+  useEffect(() => { void socialTestOn().then(setSocial); }, []);
   if (user && user.role !== 'admin') return <Redirect href="/tabs/home" />;
 
   function confirmOtaNow() {
@@ -38,6 +43,22 @@ export default function AdminTab() {
         },
       },
     ]);
+  }
+
+  /** 구글 · 애플 로그인 버튼을 이 폰에서만 — 진짜 폰에서 로그인해 본 뒤에 모두에게 연다(src/config/social.ts) */
+  function toggleSocial() {
+    const can = socialParts();
+    if (!social && !can.google && !can.apple) {
+      showAlert('이 앱에는 로그인 부품이 없어요', '안드로이드는 새 빌드 (26), 아이폰은 스토어 1.1.4부터 시험할 수 있어요.');
+      return;
+    }
+    const on = !social;
+    void setSocialTest(on).then(() => {
+      setSocial(on);
+      showAlert(on ? '이 폰에서만 켰어요' : '껐어요', on
+        ? '로그아웃하면 로그인 화면에 버튼이 보여요. 앱에 가입하지 않은 계정으로 눌러 보세요.'
+        : '이 폰에서도 버튼이 안 보여요.');
+    }).catch(() => showAlert('저장하지 못했습니다', '다시 한 번 눌러 주세요.'));
   }
 
   const groups: { label: string; rows: Row[] }[] = [
@@ -58,6 +79,11 @@ export default function AdminTab() {
         title: '바코드 읽기 시험',
         sub: '카메라 모듈이 든 새 빌드인지 확인해요. 상품 바코드를 비추면 번호가 보여요(아직 회원 화면에는 없어요)',
         onPress: () => router.push('/profile/scan-test'),
+      }, {
+        icon: social ? 'checkmark-circle' : 'log-in-outline',
+        title: '구글 · 애플 로그인 시험',
+        sub: social ? '이 폰에만 켜져 있어요. 누르면 꺼요' : '켜면 이 폰의 로그인 화면에만 버튼이 보여요. 회원에게는 안 보여요',
+        onPress: toggleSocial,
       }],
     },
     {

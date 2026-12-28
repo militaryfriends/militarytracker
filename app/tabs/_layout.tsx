@@ -15,6 +15,7 @@ import { clearStaleWorkoutNotices, scheduleCheckinNotices, scheduleComeback, sch
 import { checkinDueIn } from '../../src/components/body/progress';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { nextDayIdx } from '../../src/utils/stats';
+import { useTodayDay } from '../../src/hooks/useTodayDay';
 
 export default function TabLayout() {
   useThemeMode();
@@ -46,9 +47,12 @@ export default function TabLayout() {
     if (lastAt) void scheduleComeback(lastAt, true, nextName, hurt, home);
   }, [lastAt, nudge.level, nudge.hour, nudge.week, nextName, hurt, home]);
   // 요일별 운동 시간 알림 — 운동 기록이 없어도 예약한다(새 사용자). 권한은 설정에서 켤 때 묻는다
+  // 오늘 할 날을 바꿔 두었으면 오늘 알림은 그 이름으로(12/28)
+  const { idx: todayIdx } = useTodayDay();
+  const todayName = useAppStore((s) => (s.plan && !s.care.pain.length ? s.plan.days[todayIdx]?.name : undefined));
   useEffect(() => {
-    void scheduleWorkoutTimes(lastAt, nextName);
-  }, [lastAt, nudge.week, nudge.remind, nextName]);
+    void scheduleWorkoutTimes(lastAt, nextName, false, todayName);
+  }, [lastAt, nudge.week, nudge.remind, nextName, todayName]);
   // 무료 체험 · 해지 예약이 끝나기 전 알림 — 구독 상태나 설정이 바뀌면 다시 예약한다
   const { sub, pro } = useEntitlement();
   useEffect(() => {
@@ -96,7 +100,7 @@ export default function TabLayout() {
           감싼 View — 둘러보기 중에는 톡백이 밑의 화면을 읽지 않게. collapsable 을 꺼 둬야 떠 있는 탭의 그림자(elevation)가 둘러보기 위로 올라오지 않는다 */}
       <View style={{ flex: 1 }} collapsable={false} importantForAccessibility={touring || covered ? 'no-hide-descendants' : 'auto'}>
       <Tabs
-        screenOptions={{ headerShown: false }}
+        screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.bg } }}
         tabBar={(props) => <FloatingTabBar {...props} hidden={overlay || kbOpen} />}
       >
         <Tabs.Screen name="home" options={{ title: '오늘' }} />

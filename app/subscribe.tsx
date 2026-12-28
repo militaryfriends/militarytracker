@@ -29,6 +29,7 @@ import type { Subscription } from '../src/types';
 import { useAppStore } from '../src/stores/appStore';
 import { projectNow } from '../src/components/body/progress';
 import { AvatarView } from '../src/components/body/AvatarView';
+import { PlanMark, PlanName } from '../src/components/PlanMark';
 import { coordOf } from '../src/components/body/avatar3d/morph';
 import { useNowBody } from '../src/components/body/nowBody';
 import { kg } from '../src/components/body/format';
@@ -111,6 +112,7 @@ function PlanTable({ products, picked, current, onPick, selectable, recommend }:
             accessibilityRole="button" accessibilityState={{ selected: on(c), disabled: !c.id || !!c.off }}
             accessibilityLabel={[bestOf(c)?.trim() ? t('강력 추천') : '', t('{name} {price}', { name: c.name, price: c.price })].filter(Boolean).join(', ')}>
             {bestOf(c) ? <Text style={s.tBest} numberOfLines={1} adjustsFontSizeToFit>{bestOf(c)}</Text> : null}
+            <View style={s.tMark}>{c.key === 'free' ? null : <PlanMark plan={c.key} size={20} />}</View>
             <Text style={[s.tName, on(c) && s.tNameOn]}>{c.name}</Text>
             <Text style={[s.tPrice, on(c) && s.tNameOn]} numberOfLines={1} adjustsFontSizeToFit>{c.price}</Text>
             <Text style={s.tPer}>{c.key === 'free' ? ' ' : c.off ? '준비 중' : c.year ? '/년' : '/월'}</Text>
@@ -478,7 +480,12 @@ export default function SubscribeScreen() {
               </>
             ) : (
               <>
-                <Text style={s.activeLabel}>{isAdmin && !isProSub(sub) ? '관리자 계정' : t('{plan} · {status}', { plan: max ? '맥스' : '프리미엄', status: SUB_STATUS_LABEL[sub.status] })}</Text>
+                {isAdmin && !isProSub(sub) ? <Text style={s.activeLabel}>관리자 계정</Text> : (
+                  <View style={s.activeTop}>
+                    <PlanName plan={max ? 'max' : 'premium'} size={16} />
+                    <Text style={s.activeLabel}>{SUB_STATUS_LABEL[sub.status]}</Text>
+                  </View>
+                )}
                 <Text style={s.activeTxt}>
                   {isAdmin && !isProSub(sub)
                     ? '모든 기능을 제한 없이 사용합니다. 결제 시험은 일반 계정으로 해 주세요.'
@@ -811,6 +818,7 @@ const s = themed(() => StyleSheet.create({
     backgroundColor: colors.panel, borderRadius: 16, padding: 16,
     borderWidth: 1, borderColor: colors.line, marginTop: 18,
   },
+  activeTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   activeLabel: { fontSize: 12, fontWeight: '700', color: colors.mid },
   pair: { flexDirection: 'row', justifyContent: 'center', gap: 8, marginTop: 4 },
   headline: { fontSize: 24, fontWeight: '800', color: colors.ink, marginTop: 14, letterSpacing: -0.4 },
@@ -865,6 +873,7 @@ const s = themed(() => StyleSheet.create({
   tColOn: { backgroundColor: colors.panel2 },
   // 상자 없이 글자만(알약 칩은 쓰지 않는다)
   tBest: { fontSize: 12, lineHeight: 16, fontWeight: '800', color: colors.redText, marginBottom: 3 },
+  tMark: { height: 22, justifyContent: 'center' },
   tName: { fontSize: 13, fontWeight: '800', color: colors.mid },
   tNameOn: { color: colors.ink },
   tPrice: { fontSize: 15, fontWeight: '800', color: colors.mid, marginTop: 4, letterSpacing: -0.3 },

@@ -1,0 +1,127 @@
+/** 코치의 '다음 행동' → 내 루틴(12/28) — 버튼은 틀리게 뜨는 것이 안 뜨는 것보다 나쁘다 */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { coachMove, type CoachMoveCtx } from '../coachEx';
+import { ALL_EX } from '../../data/exercises';
+import { EN } from '../../i18n/en';
+import { JA } from '../../i18n/ja';
+import { ZH } from '../../i18n/zh';
+import { swapInDay } from '../planEdit';
+import { addExercise, removeExercise } from '../planAddons';
+import type { Plan } from '../../types';
+
+const id = (n: string, part?: string) => {
+  const e = ALL_EX.find((x) => x.n === n && (!part || x.part === part));
+  assert.ok(e, `없는 종목: ${n}`);
+  return e.id;
+};
+const day = (name: string, ...ex: string[]) => ({ id: name, name, focus: '', ids: ex.map((n) => id(n)) });
+const PLAN = {
+  planSrc: 'AI',
+  days: [
+    day('하체', '바벨 스쿼트', '레그프레스', '레그익스텐션'),
+    day('상체 A', '벤치프레스', '랫풀다운', '시티드 케이블로우'),
+    day('상체 B', '오버헤드 프레스', '시티드 케이블로우', '사이드 레터럴레이즈'),
+  ],
+} as unknown as Plan;
+const ko = (s: string) => s;
+const say = (d: Record<string, string>) => (s: string) => d[s] ?? s;
+const ctx = (o: Partial<CoachMoveCtx> = {}): CoachMoveCtx => ({ plan: PLAN, today: 0, now: null, place: 'gym', pain: [], show: ko, ...o });
+const go = (s: string, o: Partial<CoachMoveCtx> = {}) => coachMove(s, ctx(o));
+
+test('바꾸기 — 오늘부터 차례로 보아 그 종목이 있는 첫 날에서', () => {
+  const want = { kind: 'swap', where: 'plan', day: 1, out: id('시티드 케이블로우'), in: id('덤벨로우') };
+  for (const s of [
+    '다음 상체 날 시티드 케이블로우 대신 덤벨로우 3세트 × 8~12회',
+    '시티드 케이블로우를 덤벨로우로 바꾸기',
+    '시티드 케이블 로우 말고 덤벨 로우 3세트',
+    '덤벨로우로 시티드 케이블로우 대체하기',
+    '시티드 케이블로우 → 덤벨로우, 3세트',
+  ]) assert.deepEqual(go(s), want, s);
+  assert.deepEqual(go('시티드 케이블로우 대신 덤벨로우', { today: 2 }), { ...want, day: 2 });
+});
+
+test('바꾸기 — 하는 중인 운동에 그 종목이 있으면 지금 운동에서', () => {
+  const now = PLAN.days[1].ids;
+  assert.deepEqual(go('시티드 케이블로우 대신 덤벨로우 3세트', { today: 1, now }),
+    { kind: 'swap', where: 'now', day: 1, out: id('시티드 케이블로우'), in: id('덤벨로우') });
+  // 하는 중인 운동에 없는 종목이면 루틴에서
+  assert.equal(go('바벨 스쿼트 대신 고블릿 스쿼트', { today: 1, now })?.kind, 'swap');
+  assert.deepEqual((go('바벨 스쿼트 대신 고블릿 스쿼트', { today: 1, now }) as { where: string }).where, 'plan');
+});
+
+test('넣기 — 루틴에 없는 종목만, 같은 부위를 하는 가까운 날에', () => {
+  assert.deepEqual(go('다음 운동에 파이크 푸시업 3세트 × 8~12회 추가'),
+    { kind: 'add', where: 'plan', day: 1, ins: [id('파이크 푸시업')] });
+  assert.deepEqual(go('상체 A 끝에 딥스 3세트 넣기') && (go('상체 A 끝에 딥스 3세트 넣기') as { day: number }).day, 1);
+  assert.deepEqual((go('벤치프레스 뒤에 딥스 3세트 추가') as { day: number }).day, 1);
+});
+
+test('뜨지 않아야 하는 말', () => {
+  for (const s of [
+    '다음 하체 날 바벨 스쿼트 80kg 으로 3세트 모두 10회 도전', // 이미 있는 종목
+    '시티드 케이블로우 대신 덤벨로우나 바벨로우', // 후보가 여럿 — 앱이 고르지 않는다
+    '시티드 케이블로우 대신 덤벨로우 또는 바벨로우 3세트',
+    '벤치프레스 1세트 추가',
+    '벤치프레스 무게 2.5kg 추가',
+    '덤벨로우는 넣지 말고 그대로',
+    '덤벨로우 자세 영상 보기',
+    '딥스 대신 벤치프레스', // 뺄 종목이 루틴에 없다
+    '오늘 플랜 첫 종목만 3세트, 15분',
+    '오늘 저녁 밥 반 공기 덜기',
+    "아래 버튼을 누르고 '이대로 하기'",
+    '',
+  ]) assert.equal(go(s), null, s);
+  assert.equal(coachMove(null, ctx()), null);
+  assert.equal(go('시티드 케이블로우 대신 덤벨로우', { plan: null }), null);
+});
+
+test('아픈 곳에 힘이 실리는 종목 · 집에서 못 하는 종목에는 뜨지 않는다', () => {
+  assert.ok(go('레그프레스 대신 바벨 스쿼트') === null); // 그날 이미 있다
+  assert.ok(go('레그익스텐션 대신 런지'));
+  assert.equal(go('레그익스텐션 대신 런지', { pain: ['knee'] }), null);
+  assert.equal(go('시티드 케이블로우 대신 바벨로우', { place: 'home' }), null);
+});
+
+test('오늘은 다른 날 하기', () => {
+  assert.deepEqual(go('오늘은 상체 A 3종목, 40분'), { kind: 'day', day: 1 });
+  assert.deepEqual(go("오늘 탭 '다른 날 하기' 에서 상체 B 고르기"), { kind: 'day', day: 2 });
+  for (const s of ['내일 상체 A 하기', '오늘 하체 그대로', '오늘 상체 A 나 상체 B 하기', '상체 A 통증 있으면 오늘 쉬기', '다음 상체 A 날에 벤치 먼저']) assert.equal(go(s), null, s);
+  // 하는 중인 운동이 있으면 날을 바꾸지 않는다
+  assert.equal(go('오늘은 상체 A 3종목, 40분', { now: PLAN.days[0].ids }), null);
+});
+
+test('영어 · 일본어 · 중국어 답에서도 같은 뜻으로', () => {
+  const out = '시티드 케이블로우', into = '덤벨로우';
+  const [en, ja, zh] = [say(EN), say(JA), say(ZH)];
+  const want = { kind: 'swap', where: 'plan', day: 1, out: id(out), in: id(into) };
+  assert.deepEqual(go(`Next upper day, ${en(into)}s instead of ${en(out)}, 3 sets of 8-12`, { show: en }), want);
+  assert.deepEqual(go(`Swap ${en(out)} for ${en(into)}, 3 sets`, { show: en }), want);
+  assert.deepEqual(go(`次の上半身の日は${ja(out)}の代わりに${ja(into)}を3セット`, { show: ja }), want);
+  assert.deepEqual(go(`下次上肢日把${zh(out)}换成${zh(into)}，3组`, { show: zh }), want);
+  const pike = '파이크 푸시업';
+  assert.equal(go(`Add ${en(pike)} to your next workout, 3 sets of 8-12`, { show: en })?.kind, 'add');
+  assert.equal(go(`次のトレーニングに${ja(pike)}を3セット追加`, { show: ja })?.kind, 'add');
+  assert.equal(go(`下次训练加上3组${zh(pike)}`, { show: zh })?.kind, 'add');
+});
+
+test('바꾸고 되돌리면 처음 그대로 — 자리 · 붙인 묶음까지', () => {
+  const p = { ...PLAN, days: PLAN.days.map((d, i) => (i === 1 ? { ...d, addons: [{ rid: 'x', name: 'x', ids: [id('시티드 케이블로우')] }] } : d)) } as Plan;
+  const q = swapInDay(p, 1, id('시티드 케이블로우'), id('덤벨로우'));
+  assert.deepEqual(q.days[1].ids, [id('벤치프레스'), id('랫풀다운'), id('덤벨로우')]);
+  assert.deepEqual(q.days[1].addons?.[0].ids, [id('덤벨로우')]);
+  assert.deepEqual(swapInDay(q, 1, id('덤벨로우'), id('시티드 케이블로우')), p);
+  assert.equal(swapInDay(p, 1, id('바벨 스쿼트'), id('덤벨로우')), p);
+  assert.equal(swapInDay(p, 1, id('벤치프레스'), id('랫풀다운')), p);
+  const a = addExercise(PLAN, 1, id('딥스 (가슴)'));
+  assert.deepEqual(removeExercise(a, 1, a.days[1].ids.indexOf(id('딥스 (가슴)'))), PLAN);
+});
+
+test('서버 보기 글에 있는 다음 행동으로 — 뜰 것만 뜬다', () => {
+  const src = readFileSync('functions/src/coach/prompt.ts', 'utf8');
+  const all = [...src.matchAll(/\{"next":"([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(all.length > 20);
+  const hit = all.filter((s) => go(s));
+  assert.deepEqual(hit.sort(), ['다음 상체 날 시티드 케이블로우 대신 덤벨로우 3세트 × 8~12회', '다음 운동에 파이크 푸시업 3세트 × 8~12회 추가'].sort());
+});

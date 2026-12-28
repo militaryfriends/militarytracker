@@ -5,7 +5,7 @@
  *    애플 = expo-apple-authentication(아이폰만) → OAuthProvider('apple.com') 자격 증명(nonce 는 expo-crypto 로 sha256).
  *    구글 = @react-native-google-signin/google-signin → GoogleAuthProvider 자격 증명.
  *  · 웹: 구글만 Firebase 팝업(SOCIAL.googleOnWeb). 애플 웹 로그인은 서비스 ID 설정이 따로 필요해 넣지 않았다.
- *  · 설정 값(클라이언트 ID)은 src/config/social.ts — 비어 있으면 버튼이 숨는다.
+ *  · 설정 값(클라이언트 ID)과 모두에게 보일지(google · apple)는 src/config/social.ts — 꺼져 있으면 시험을 켠 폰에만 보인다(socialTest.ts).
  * 사용자 문서는 세션(session.ts)이 만든다(ensureUserDoc 이 authProvider 를 providerData 에서 읽는다).
  * 약관 동의는 화면(SocialConsent)이 로그인 전에 받는다.
  * 계정 삭제 때 애플 토큰 끊기(애플 심사 5.1.1(v))는 revokeApple().
@@ -17,6 +17,7 @@ import {
 } from 'firebase/auth';
 import { auth } from './firebase';
 import { SOCIAL } from '../config/social';
+import { socialTestOn } from './socialTest';
 import { hasNativePart, nativeRev, NATIVE_REV_SOCIAL } from '../utils/nativeBuild';
 import { KrFail, krLinks, krPartOk, signInKr, unlinkNaver } from './socialKr';
 
@@ -35,7 +36,7 @@ export class SocialCancel extends Error {
 
 /**
  * 이 빌드에 그 로그인의 부품이 들었는가 — nativeRev 5 이거나, 12/25 빌드의 부품 표시(app.json extra.nativeParts).
- * 부품만 미리 넣은 빌드는 src/config/social.ts 의 값을 채워 코드 푸시하면 버튼이 열린다(새 빌드 없이).
+ * 부품만 미리 넣은 빌드는 src/config/social.ts 를 켜고 코드 푸시하면 버튼이 열린다(새 빌드 없이).
  */
 const partOk = (part: 'googleSignIn' | 'appleSignIn') =>
   Platform.OS !== 'web' && (nativeRev() >= NATIVE_REV_SOCIAL || hasNativePart(part));
@@ -49,6 +50,12 @@ const cryptoMod = (): CryptoMod => require('expo-crypto');
 const googleMod = (): GoogleMod => require('@react-native-google-signin/google-signin');
 /* eslint-enable @typescript-eslint/no-require-imports */
 
+/** 이 빌드에서 시험해 볼 수 있는 로그인 — 관리자 탭의 시험 스위치가 쓴다 */
+export const socialParts = (): { google: boolean; apple: boolean } => {
+  const apple = Platform.OS === 'ios' && partOk('appleSignIn');
+  return { apple, google: partOk('googleSignIn') && (Platform.OS !== 'ios' || apple) };
+};
+
 /** 이 기기 · 이 빌드에서 보일 버튼 */
 export async function socialSupport(): Promise<Record<SocialKind, boolean>> {
   if (Platform.OS === 'web') {
@@ -57,8 +64,9 @@ export async function socialSupport(): Promise<Record<SocialKind, boolean>> {
   }
   const appleOk = partOk('appleSignIn');
   const googleOk = partOk('googleSignIn');
+  const test = await socialTestOn();
   let apple = false;
-  if (appleOk && Platform.OS === 'ios' && SOCIAL.apple) {
+  if (appleOk && Platform.OS === 'ios' && (SOCIAL.apple || test)) {
     try {
       apple = await appleMod().isAvailableAsync();
     } catch {
@@ -67,7 +75,7 @@ export async function socialSupport(): Promise<Record<SocialKind, boolean>> {
   }
   // 아이폰은 애플 로그인이 같이 보일 때만 다른 회사 로그인을 연다 — 다른 회사 로그인만 있으면 애플 심사(4.8)에서 걸린다
   const withApple = Platform.OS !== 'ios' || apple;
-  const google = googleOk && !!SOCIAL.googleWebClientId && (Platform.OS !== 'ios' || (!!SOCIAL.googleIosClientId && apple));
+  const google = googleOk && (SOCIAL.google || test) && !!SOCIAL.googleWebClientId && (Platform.OS !== 'ios' || (!!SOCIAL.googleIosClientId && apple));
   // 카카오 · 네이버는 웹 창으로 다녀온다 — 창을 여는 부품이 든 빌드(1.1.4, nativeParts.webBrowser)에서만
   const kr = (SOCIAL.kakao || SOCIAL.naver) && withApple && krPartOk();
   return { apple, google, kakao: kr && SOCIAL.kakao, naver: kr && SOCIAL.naver };

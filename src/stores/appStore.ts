@@ -24,6 +24,7 @@ import { localDate } from '../services/workoutService';
 import { bestSet, isTimed } from '../utils/stats';
 import { applySalvage, mergeLateHydration, salvagePersisted } from '../utils/storeRecovery';
 import type { CoachMessage, CoachQuota } from '../services/aiService';
+import type { CoachMoved } from '../utils/coachEx';
 import type { InbodyDraft } from './onboardDraft';
 
 /** 종목 id → 이 사람의 권장 휴식(초, restRule.ts). 표에 없는 종목이면 기본값 */
@@ -228,8 +229,12 @@ interface AppState {
   forgetRestOf: (uid: string) => void;
   goToEx: (exIdx: number) => void;
   moveEx: (delta: number) => void;
-  swapExercise: (newId: string) => void;
-  appendExercise: (newId: string) => boolean;
+  /** at: 몇 번째 종목을 바꾸나. 안 주면 지금 보는 종목. 다른 종목을 바꾸면 보던 종목은 그대로 둔다(12/28 코치가 권한 바꾸기) */
+  swapExercise: (newId: string, at?: number) => void;
+  /** stay: 보던 종목에 그대로 있는다(12/28 코치가 권한 넣기). 안 주면 새 종목으로 간다 */
+  appendExercise: (newId: string, stay?: boolean) => boolean;
+  /** 코치 버튼으로 하는 중인 운동에 넣은(out 이 있으면 바꾼) 종목을 되돌린다(12/28). 그 종목에 이미 적은 것이 있으면 그대로 두고 false */
+  undoCoachEx: (ins: readonly string[], out?: string) => boolean;
   /** 운동 중 종목 순서 바꾸기 — from 번째를 to 자리로. 지금 하던 종목은 그대로 지금 종목으로 남는다 */
   reorderEx: (from: number, to: number) => void;
   /** 저장할 로그를 만들어 반환. 세션은 아직 지우지 않는다 */
@@ -268,6 +273,8 @@ interface AppState {
   addChat: (msg: CoachMessage) => void;
   /** 코치 식단 카드를 식단에 담았다(12/28) — 그 말풍선에 기록의 createdAt 을 남긴다 */
   markCoachMeal: (msg: CoachMessage, logged: string) => void;
+  /** 코치의 '다음 행동'을 버튼으로 반영했다(12/28) — 그 말풍선에 무엇을 했는지 남긴다. null 이면 되돌렸다 */
+  markCoachMove: (msg: CoachMessage, moved: CoachMoved | null) => void;
   clearChat: () => void;
   setChatBusy: (v: boolean) => void;
   setCoachQuota: (v: { q: CoachQuota; day: string; plan?: string } | null) => void;
@@ -754,12 +761,13 @@ export const useAppStore = create<AppState>()(
 
       moveEx: (delta) => get().goToEx((get().session?.exIdx ?? 0) + delta),
 
-      swapExercise: (newId) => {
+      swapExercise: (newId, at) => {
         const s = get().session;
         const target = exById(newId);
-        if (!s || !target) return;
-        if (s.data.some((x, i) => x.id === newId && i !== s.exIdx)) return; // 중복 방지
-        const cur = s.data[s.exIdx];
+        const pos = at ?? s?.exIdx ?? -1;
+        if (!s || !target || !s.data[pos]) return;
+        if (s.data.some((x, i) => x.id === newId && i !== pos)) return; // 중복 방지
+        const cur = s.data[pos];
         // 이미 끝낸 세트는 원래 종목의 기록으로 남기고, 남은 세트만 새 종목으로 잇는다
         // (12/14 검수: 2세트를 하고 바꾸면 그 2세트가 말없이 지워졌다)
         const done = cur.sets.filter((st) => st.done);
@@ -771,11 +779,12 @@ export const useAppStore = create<AppState>()(
           id: newId,
           sets: Array.from({ length: otherPart ? rxSets : Math.max(1, total - done.length) }, () => ({ w: '', r: '', done: false })),
         };
-        const data = s.data.flatMap((ex, ei) => (ei !== s.exIdx ? [ex] : done.length ? [{ ...ex, sets: done }, next] : [next]));
-        set({ session: withData(s, data, { exIdx: done.length ? s.exIdx + 1 : s.exIdx }) });
+        const data = s.data.flatMap((ex, ei) => (ei !== pos ? [ex] : done.length ? [{ ...ex, sets: done }, next] : [next]));
+        // 끝낸 세트가 남아 한 칸 늘면, 바꾼 종목을 보던 사람은 새 종목으로 · 그 뒤를 보던 사람은 보던 종목 그대로
+        set({ session: withData(s, data, { exIdx: done.length && pos <= s.exIdx ? s.exIdx + 1 : s.exIdx }) });
       },
 
-      appendExercise: (newId) => {
+      appendExercise: (newId, stay) => {
         const s = get().session;
         const target = exById(newId);
         if (!s || !target) return false;
@@ -785,7 +794,27 @@ export const useAppStore = create<AppState>()(
           ...s.data,
           { id: newId, sets: Array.from({ length: prescription(target, (get().profile?.level ?? 2) as 1 | 2 | 3).sets }, () => ({ w: '', r: '', done: false })) },
         ];
-        set({ session: withData(s, data, { exIdx: data.length - 1 }) });
+        set({ session: withData(s, data, { exIdx: stay ? s.exIdx : data.length - 1 }) });
+        return true;
+      },
+
+      undoCoachEx: (ins, out) => {
+        const s = get().session;
+        const mine = s?.data.filter((x) => ins.includes(x.id)) ?? [];
+        if (!s || !mine.length || mine.some((x) => x.sets.some((st) => st.done || st.w || st.r))) return false;
+        const seen = s.data[s.exIdx]?.id;
+        const kept = out ? s.data.findIndex((x) => x.id === out) : -1;
+        if (out && kept < 0) {
+          // 끝낸 세트 없이 통째로 바뀐 것 — 같은 자리에서 거꾸로 바꾼다
+          get().swapExercise(out, s.data.findIndex((x) => x.id === mine[0].id));
+          return true;
+        }
+        // 끝낸 세트는 원래 종목에 남아 있다 — 남은 세트를 거기로 돌려준다
+        const data = s.data.filter((x) => !ins.includes(x.id))
+          .map((x) => (x.id === out ? { ...x, sets: [...x.sets, ...mine[0].sets] } : x));
+        if (!data.length) return false;
+        const at = data.findIndex((x) => x.id === (ins.includes(seen ?? '') ? out : seen));
+        set({ session: withData(s, data, { exIdx: at >= 0 ? at : Math.min(s.exIdx, data.length - 1) }) });
         return true;
       },
 
@@ -869,6 +898,7 @@ export const useAppStore = create<AppState>()(
 
       addChat: (msg) => set((s) => ({ chat: [...s.chat, { at: Date.now(), ...msg }].slice(-CHAT_KEEP) })),
       markCoachMeal: (msg, logged) => set((s) => ({ chat: s.chat.map((m) => (m === msg ? { ...m, logged } : m)) })),
+      markCoachMove: (msg, moved) => set((s) => ({ chat: s.chat.map((m) => (m === msg ? { ...m, moved: moved ?? undefined } : m)) })),
       clearChat: () => set({ chat: [] }),
       setChatBusy: (v) => set({ chatBusy: v }),
       setCoachQuota: (coachQuota) => set({ coachQuota }),

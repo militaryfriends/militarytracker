@@ -187,6 +187,10 @@ export function workoutTimes(week: WeekHours, lastWorkoutIso: string | null, now
   return out;
 }
 
+/** 첫 운동 시간 알림에 부를 날 이름 — 오늘 울리면 오늘 할 날(회원이 바꿔 둔 날일 수 있다), 아니면 다음 차례 */
+export const firstName = (at: Date, next: string | undefined, today: string | undefined, now: number = Date.now()): string | undefined =>
+  (at.toDateString() === new Date(now).toDateString() ? today : next);
+
 /** 운동 시간 알림 문구 — 첫 알림에만 오늘 차례 이름을 넣는다(그 뒤 차례는 운동하면 바뀐다) */
 export function workoutNotice(dayName?: string): { title: string; body: string } {
   return {
