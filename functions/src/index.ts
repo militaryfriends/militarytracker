@@ -1025,6 +1025,8 @@ export const aiCoach = onCall(
         uid: acc.uid, intent: routed.intent, injury: routed.injury, healed: !!routed.healed, today: day ? { pain: day.pain.length, mins: day.mins, light: day.light, doing: !!day.doing } : null, signals: sig?.signals.map((x) => x.key) ?? null,
         focus: focus ? `${focus.key}:${focus.mode}` : null, win: win ? `${win.key}:${win.where}` : null, retried, stripped, line: put?.id ?? null, lineAsk: line ? (line.sure ? 'sure' : 'offer') : stop ? 'stop' : result!.lineOff ? 'off' : null,
         tone: `${tone.form}/${tone.len}`, diet: req.data?.diet === true && dietEnabled,
+        // 버튼이 될 답인가(12/28) — 회원의 바람 한 낱말과 바꿀 종목 칸이 찼는지만. 종목 이름 · 말은 안 적는다
+        want: result!.want ?? null, change: result!.change ? (result!.change.out ? 'swap' : 'add') : null,
         mem: { has: notes.length, add: remembered.length, forget: Array.isArray(drop) ? drop.length : 0, asked: `${result!.remember?.length ?? 0}/${result!.forget?.length ?? 0}` }, empty, ms: COACH_DEADLINE_MS - budget.left(), v: dietLog ? `${PROMPT_VERSION}+${DIET_LOG_VERSION}` : PROMPT_VERSION,
       });
       const resp = { reply: result!.reply, meal: result!.meal, warning: result!.warning, cheer: result!.cheer, next: result!.next, ...(result!.want ? { want: result!.want } : {}), ...(result!.change && result!.next ? { change: result!.change } : {}), quota: q, remembered,
