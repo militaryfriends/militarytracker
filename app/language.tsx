@@ -95,7 +95,7 @@ export default function LanguageScreen() {
           chooseLang(sel, ret ?? next);
           if (same) {
             if (back && router.canGoBack()) router.back();
-            else router.replace(next as never);
+            else router.replace((ret ?? next) as never); // 인트로에서 뒤로 온 사람은 인트로로(12/28)
           }
         }}
         accessibilityRole="button"

@@ -22,10 +22,12 @@ import { AvatarView } from '../../src/components/body/AvatarView';
 import { has3D } from '../../src/components/body/avatar3d/Avatar3D';
 import { AccuracyMeter } from '../../src/components/onboard/StepBody';
 import { kg, muscleAmountOf, pct0 } from '../../src/components/body/format';
-import { EmptyState } from '../../src/components/ui';
+import { EmptyState, useSafeBack } from '../../src/components/ui';
 import { analyzeBody } from '../../src/utils/bodyAnalysis';
 import { useScreenSize } from '../../src/ui/screenSize';
 import { t } from '../../src/i18n';
+import { useAuthStore } from '../../src/stores/authStore';
+import { resultFallback } from '../../src/utils/firstRunBack';
 
 export default function CompareScreen() {
   useThemeMode();
@@ -33,6 +35,8 @@ export default function CompareScreen() {
   // 빠르게 두 번 누르면 같은 화면이 두 번 쌓였다 — 1.5초 안의 두 번째는 무시(온7, 온보딩 '내 몸 계산하기'와 같은 방식)
   const pushedAt = useRef(0);
   const insets = useSafeAreaInsets();
+  // 답한 질문으로 돌아가는 길 — 밀어서 뒤로가 꺼져 있어 아이폰에서는 못 돌아갔다(12/28)
+  const goBack = useSafeBack(resultFallback('compare', useAuthStore((st) => !!st.user?.onboardingDone)));
   const { redo } = useLocalSearchParams<{ redo?: string }>();
   const { width, height } = useScreenSize();
   const a = useAppStore((st) => st.analysis);
@@ -89,6 +93,9 @@ export default function CompareScreen() {
   return (
     <SafeAreaView style={s.root} edges={['top']}>
       <ScrollView contentContainerStyle={s.inner} showsVerticalScrollIndicator={false}>
+        <PressableScale onPress={goBack} hitSlop={12} style={s.back} accessibilityRole="button" accessibilityLabel={t('뒤로')}>
+          <Text style={s.backTxt}>←</Text>
+        </PressableScale>
         <Text style={s.title} accessibilityRole="header">계산이 끝났어요</Text>
         <Text style={s.sub}>지금 내 몸이에요</Text>
 
@@ -165,7 +172,9 @@ export default function CompareScreen() {
 
 const s = themed(() => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  inner: { paddingHorizontal: 20, paddingTop: 28, paddingBottom: 24 },
+  inner: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 24 },
+  back: { minHeight: 36, justifyContent: 'center', alignSelf: 'flex-start' },
+  backTxt: { fontSize: 20, color: colors.ink, fontWeight: '600' },
   title: { fontSize: 24, fontWeight: '800', color: colors.ink, letterSpacing: -0.3 },
   sub: { fontSize: 14, color: colors.muted, marginTop: 6 },
   hero: { alignItems: 'center', marginTop: 18 },

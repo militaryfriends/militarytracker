@@ -41,6 +41,7 @@ import { EmptyState, useSafeBack } from '../../src/components/ui';
 import { useScreenSize } from '../../src/ui/screenSize';
 import { goalCardWidth } from '../../src/utils/screenFit';
 import { fmtDate, t as tx } from '../../src/i18n';
+import { resultFallback } from '../../src/utils/firstRunBack';
 
 /** 이 몸을 만드는 도구 — 프리미엄 혜택 (서버 한도와 같은 값: 코치 하루 10회 = functions/src/quota.ts, 맥스는 30회) */
 const TOOLS: { icon: keyof typeof Ionicons.glyphMap; label: string }[] = [
@@ -53,7 +54,7 @@ const TOOLS: { icon: keyof typeof Ionicons.glyphMap; label: string }[] = [
 export default function ProjectsScreen() {
   useThemeMode();
   const router = useRouter();
-  const goBack = useSafeBack();
+  const goBack = useSafeBack(resultFallback('cards', useAuthStore((st) => !!st.user?.onboardingDone)));
   const insets = useSafeAreaInsets();
   const { redo } = useLocalSearchParams<{ redo?: string }>();
   const user = useAuthStore((st) => st.user);
@@ -213,11 +214,10 @@ export default function ProjectsScreen() {
   return (
     <SafeAreaView style={s.root} edges={['top']}>
       <ScrollView contentContainerStyle={s.inner} showsVerticalScrollIndicator={false}>
-        {user?.onboardingDone ? (
-          <PressableScale onPress={goBack} hitSlop={12} style={s.back} accessibilityRole="button" accessibilityLabel={tx('뒤로')}>
-            <Text style={s.backTxt}>←</Text>
-          </PressableScale>
-        ) : null}
+        {/* 가입 중에도 보인다 — 아이폰은 밀어서 뒤로가 꺼져 있어 지금 몸 · 질문으로 돌아갈 길이 없었다(12/28) */}
+        <PressableScale onPress={goBack} hitSlop={12} style={s.back} accessibilityRole="button" accessibilityLabel={tx('뒤로')}>
+          <Text style={s.backTxt}>←</Text>
+        </PressableScale>
         <Text style={s.title} accessibilityRole="header">목표 몸 4가지</Text>
         <Text style={s.sub}>지금 몸에서 실제로 갈 수 있는 몸이에요. 결제 전에도 숫자는 전부 보여 드려요</Text>
 

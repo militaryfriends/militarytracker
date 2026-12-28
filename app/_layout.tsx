@@ -269,7 +269,9 @@ export default function RootLayout() {
         {/* 로그아웃 화면들은 테마와 상관없이 늘 어둡다 — 바탕도 어둡게 둬야 인트로 → 슬라이드 · 로그인으로 넘어갈 때(라이트 모드) 흰 화면이 번쩍이지 않는다 */}
         <Stack.Screen name="language" options={{ contentStyle: { backgroundColor: D.bg } }} />
         <Stack.Screen name="intro" options={{ animation: 'fade', contentStyle: { backgroundColor: D.bg } }} />
-        <Stack.Screen name="welcome" options={{ animation: 'fade', contentStyle: { backgroundColor: D.bg } }} />
+        {/* 기능 슬라이드는 늘 맨 아래 화면 — 밀어서 뒤로를 끈다. 장을 옆으로 미는 손짓과 겹치고, 로그아웃 뒤에는 아래에 지난 화면이 남아 있을 수 있다.
+            성별 고르기로 돌아가는 길은 그 화면이 준다(12/28) */}
+        <Stack.Screen name="welcome" options={{ animation: 'fade', gestureEnabled: false, contentStyle: { backgroundColor: D.bg } }} />
         <Stack.Screen name="app" />
         <Stack.Screen name="auth" options={{ animation: 'fade', contentStyle: { backgroundColor: D.bg } }} />
         {/* 온보딩 · 탭 · 내 변화 프로젝트는 '밀어서 뒤로'를 끈다(12/23).

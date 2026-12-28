@@ -30,6 +30,7 @@ import { useAuthStore } from '../../stores/authStore';
 import { useAppStore } from '../../stores/appStore';
 import { useOnboardDraft, DEFAULT_PROFILE, fillDraft, type BodyWay, type StepKey } from '../../stores/onboardDraft';
 import { takeIntroSex } from '../../stores/introStore';
+import { askScrollY, onboardBack } from '../../utils/firstRunBack';
 import { nativeRev, NATIVE_REV_SOCIAL } from '../../utils/nativeBuild';
 import { effectiveWeight, validateField, validateProfile } from '../../utils/body';
 import { draftAccuracy, prevKept, staleSeedWaist, validateBodyDraft, waistWarn } from './draftInput';
@@ -262,7 +263,8 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
   const viewH = useRef(0);
   const reveal = (animated: boolean) => {
     const { y, h } = block.current;
-    if (viewH.current > 0 && h > viewH.current - 8) scroll.current?.scrollTo({ y: Math.max(0, y - 4), animated });
+    const top = askScrollY({ y, h, view: viewH.current, later: far - idx - 1 });
+    if (top !== null) scroll.current?.scrollTo({ y: top, animated });
     else scroll.current?.scrollToEnd({ animated });
   };
   useEffect(() => {
@@ -361,9 +363,11 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
   // 안드로이드 뒤로 가기 = 이전 질문(12/21) — 화면 밖(기능 슬라이드)으로 나갔다가 1번 질문부터 다시 시작됐다
   const backRef = useRef<() => boolean>(() => false);
   backRef.current = () => {
-    if (idx <= 0) return false;
-    edit(idx - 1);
-    return true;
+    const to = onboardBack(mode === 'first', idx);
+    if (to === 'prev') edit(idx - 1);
+    // 처음 가입의 첫 질문 — 아래는 가입 전 화면이라 가면 라우팅 가드가 온보딩을 새로 열었다(12/28). 홈의 뒤로처럼 앱을 내린다
+    if (to === 'exit') BackHandler.exitApp();
+    return to !== 'pop';
   };
   // 이 화면이 앞에 있을 때만 — 위에 계산 · 결과 화면이 쌓여 있으면 그 화면의 뒤로 가기를 가로채지 않는다
   useFocusEffect(useCallback(() => {
