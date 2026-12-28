@@ -123,8 +123,11 @@ test('서버 보기 글에 있는 다음 행동으로 — 뜰 것만 뜬다', ()
   const src = readFileSync('functions/src/coach/prompt.ts', 'utf8');
   const all = [...src.matchAll(/\{"next":"([^"]+)"/g)].map((m) => m[1]);
   assert.ok(all.length > 20);
-  const hit = all.filter((s) => go(s));
-  assert.deepEqual(hit.sort(), ['다음 상체 날 시티드 케이블로우 대신 덤벨로우 3세트 × 8~12회', '다음 운동에 파이크 푸시업 3세트 × 8~12회 추가'].sort());
+  // 보기 글 속 회원의 루틴(A 상체 · A 하체 · B 상체 · B 하체, 오늘은 B 상체)
+  const plan = { planSrc: 'AI', days: ['A 상체', 'A 하체', 'B 상체', 'B 하체'].map((name, i) => ({ ...PLAN.days[i % 2 ? 0 : 1], id: name, name })) } as unknown as Plan;
+  const hit = all.filter((s) => go(s, { plan, today: 2 }));
+  assert.equal(hit.length, 2, hit.join(' / '));
+  assert.ok(hit.some((s) => /상체 날 시티드 케이블로우 대신 덤벨로우 3세트/.test(s)) && hit.some((s) => /파이크 푸시업 3세트 × 8~12회 추가/.test(s)), hit.join(' / '));
 });
 
 test('다른 말이 한마디라도 섞이면 버튼이 없다(12/28 검수에서 틀린 버튼이 뜨던 말들)', () => {
