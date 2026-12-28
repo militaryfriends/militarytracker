@@ -269,7 +269,7 @@ test("질문에만 있는 '때' — 오늘만 · 다음부터 · 조금 더", ()
   // '지금 루틴' 의 지금 · '월요일마다' 는 하루 이야기가 아니다
   for (const q of ['지금 루틴에서 벤치 말고 다른 거 하고 싶어요', '월요일마다 벤치 자리가 없어요']) assert.ok(go(swap, asked(q)), q);
   const run = { today: 1, now: PLAN.days[1].ids };
-  for (const q of ['벤치에 자리가 없어요', '다음 운동이 벤치인데 자리가 없어요', '다음에 벤치인데 자리가 없어요', '다음에 뭐 해요?', '벤치 하면 어깨보다 팔이 앞으로 나가요', 'ベンチはこれからですが空いていません']) assert.ok(go(swap, { ...run, ...asked(q) }), q);
+  for (const q of ['벤치에 자리가 없어요', '다음 운동이 벤치인데 자리가 없어요', '다음에 벤치인데 자리가 없어요', '다음에 뭐 해요?', '팔이 앞으로 나가요. 벤치 말고 뭐 해요?', 'ベンチはこれからですが空いていません']) assert.ok(go(swap, { ...run, ...asked(q) }), q);
   for (const q of ['벤치는 다음부터 뺄래요', '앞으로 벤치 안 하고 싶어요', '내일 벤치 자리가 없으면 어떡해요', 'I want to drop bench from next time', '次からベンチをやめたい', '以后不想做卧推了']) {
     assert.equal(go(swap, { ...run, ...asked(q) }), null, q);
   }

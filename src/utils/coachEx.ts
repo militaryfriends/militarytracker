@@ -298,6 +298,7 @@ function withDay(s: string, plan: Plan, show: (ko: string) => string): Line[] {
 export function coachMove(next: string | null | undefined, c: CoachMoveCtx): CoachMove | null {
   const { plan } = c;
   if (!next || next.length > 160 || !plan?.days.length || /[⟦⟧⟪⟫]/.test(next)) return null;
+  if (c.topic?.odd) return null; // "스쿼트하면 눈앞이 노래져요" — 몸 이야기일 수 있다
   const seen = read(next, c.show);
   const { hits } = seen;
   if (hits.length > 2) return null;
@@ -352,12 +353,14 @@ function placeOf(l: Line, onlyNow: boolean, c: CoachMoveCtx): 'plan' | 'now' | n
  * '오늘' 이 섞였어도 답이 '다음 상체 날' 이라고 콕 집었으면 다음 이야기다("오늘 레그컬이 제일 별로였어요").
  */
 const mayPlan = (l: Line, c: CoachMoveCtx, asked: (k: AskTopic) => boolean): boolean =>
-  !c.topic || (!c.topic.away && !(c.topic.once && !NEXT.test(l.s)) && (c.topic.plan || asked(c.topic)));
+  !c.topic || (!c.topic.away && !c.topic.strange && !(c.topic.once && !NEXT.test(l.s)) && (c.topic.plan || asked(c.topic)));
 
 function swapMove(from: readonly string[], to: readonly string[], onlyNow: boolean, l: Line, c: CoachMoveCtx, plan: Plan): CoachMove | null {
   const place = placeOf(l, onlyNow, c);
   if (place === 'now') {
     const out = from.find((id) => c.now!.includes(id));
+    // "풀업은 제가 알아서 할게요. 호흡만 알려 주세요" — 그대로 하겠다는 말이다
+    if (c.topic?.keep) return null;
     const into = out && (c.left ?? c.now!).includes(out) ? pick(to, c, [out]) : null;
     return into && !c.now!.includes(into) ? { kind: 'swap', where: 'now', day: c.today, out: out!, in: into } : null;
   }

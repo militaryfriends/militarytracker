@@ -42,6 +42,7 @@ test('앱 종목 309개를 네 언어의 이름으로 말하면 모두 알아듣
       const k = askTopic([q], SHOW[lang]);
       assert.ok(k.named(e.id), `${lang} 못 알아들음: ${q}`);
       assert.ok(!k.away && !k.once, `${lang} 하루 사정으로 읽음: ${q}`);
+      assert.ok(!k.strange && !k.odd && !k.keep, `${lang} 모르는 말로 읽음: ${q}`);
       assert.ok(planAsk(q), `${lang} 몸 이야기로 막힘: ${q}`);
     }
   }
@@ -113,6 +114,35 @@ test('이름만 나온 말 · 남의 이야기 · 그대로 두겠다는 말에�
   for (const [lang, ...said] of [
     ['ko', '스쿼트가 무서워요'], ['ko', '스쿼트가 잘 안 돼요', '그럼 뭐로 바꿔요?'], ['ko', '스쿼트 말고 다른 거 없어요?'], ['ko', '스쿼트랙에 사람이 늘 많아요'], ['en', 'Squats scare me, I hate them'], ['en', 'I struggle with squats'], ['ja', 'スクワットが苦手です'], ['zh', '深蹲太难了'],
   ] as [L, ...string[]][]) assert.ok(card(lang, said, SQUAT[lang], { today: 1 }), said.join(' / '));
+});
+
+test('"그걸 하면 …" 에 모르는 말이 섞이면 몸 이야기일 수 있다 — 바꿔 달라고 해도 어떤 버튼도 없다', () => {
+  const NOW: Record<L, string> = { ko: '바벨 스쿼트 대신 고블릿 스쿼트 4세트', en: 'Do goblet squat instead of barbell squat, 4 sets', ja: 'バーベルスクワットの代わりにゴブレットスクワット4セット', zh: '用高脚杯深蹲代替杠铃深蹲，4组' };
+  for (const [lang, q] of [
+    ['ko', '스쿼트하면 눈앞이 노래져서 다른 걸로 바꾸고 싶어요'], ['ko', '스쿼트하면 세상이 빙 돌아서 딴 거 하고 싶어요'], ['ko', '스쿼트만 하면 머리가 띵해요 다른 거 없어요?'], ['ko', '스쿼트 할 때마다 귀에서 삐 소리가 나요 대신할 거 있어요?'], ['ko', '스쿼트 하고 나면 다리로 전기가 내려와서 빼고 싶어요'],
+    ['en', 'Squats make me see stars, what can I swap them for?'], ['en', 'Squats send a zap down my leg, what else can I do?'], ['en', 'My fingers go tingly on squats, can I replace them?'],
+    ['ja', 'スクワットすると目の前が白くなるので別の種目にしたいです'], ['ja', 'スクワットをすると足に電気が走るので外したいです'], ['zh', '一做深蹲眼前发黑，想换一个'], ['zh', '深蹲的时候腿像过电一样，想换掉'],
+  ] as [L, string][]) {
+    assert.equal(card(lang, [q], SQUAT[lang], { today: 1 }), null, q);
+    // 운동 중에도 — '지금 운동에서 바꾸기' 로 이어서 하게 두지 않는다
+    assert.equal(card(lang, [q], NOW[lang], { today: 1, now: PLAN.days[1].ids, during: true, left: PLAN.days[1].ids }), null, `운동 중: ${q}`);
+  }
+});
+
+test('종목 앞에 모르는 말이 붙었거나, 바로 앞에서 한 말을 못 알아들었으면 루틴을 바꾸지 않는다', () => {
+  for (const [lang, ...said] of [
+    ['ko', '이삿짐 나르고 와서 스쿼트는 못 하겠어요'], ['ko', '애 학예회라 스쿼트 할 시간이 안 나요'], ['ko', '비 맞고 와서 스쿼트는 별로예요'], ['ko', '정전이래요', '스쿼트 말고 뭐 해요?'], ['ko', '펜션인데 바벨이 없어요', '스쿼트 대신 뭐가 좋아요?'],
+    ['en', 'Power went out at the gym', 'half the machines are dead', 'Anything other than squats?'], ['en', "After moving furniture all day I can't do squats"], ['en', 'I hate squats, but only change it for this session'],
+    ['ja', '会員証を忘れて入れませんでした', '公園でやるしかないです', 'スクワットの代わりはありますか'], ['ja', '引っ越しのあとでスクワットは無理です、代わりは?'],
+    ['zh', '晚上要聚餐，深蹲想换个轻松的'], ['zh', '我在丈母娘家', '只有一对哑铃', '深蹲用什么代替好'],
+  ] as [L, ...string[]][]) assert.equal(card(lang, said, SQUAT[lang], { today: 1 }), null, said.join(' / '));
+  // 늘 하는 말 · 대답 · 먹는 이야기는 사정이 아니다
+  for (const [lang, ...said] of [
+    ['ko', '요즘 헬스장에 사람이 너무 많아서 스쿼트를 못 해요'], ['ko', '운동 3개월 했는데 아직도 스쿼트가 무서워요'], ['ko', '네 고마워요', '스쿼트 말고 다른 거 없어요?'], ['ko', '점심 뭐 먹을까요?', '스쿼트가 재미없어요'],
+    ['en', 'Honestly I just hate barbell squats'], ['en', "I've been training for two years and I still can't do squats"], ['en', 'Thanks coach!', 'Something else instead of squats?'], ['en', "I can't stand barbell squats"],
+    ['ja', 'ジムがいつも混んでいてスクワットができません'], ['ja', '夕食は何がいいですか', 'スクワットが嫌いです'], ['zh', '健身房人太多，深蹲老是排不上，想换一个'], ['zh', '谢谢教练', '深蹲太难了'],
+  ] as [L, ...string[]][]) assert.ok(card(lang, said, SQUAT[lang], { today: 1 }), said.join(' / '));
+  // 운동 중에 바꾸는 것은 이번 운동뿐이라 앞말을 가리지 않는다. 그대로 하겠다는 말만 막는다
 });
 
 test('바꾸는 버튼 — 종목을 말했거나, 그 부위 운동을 바꾸고 싶다고 했을 때', () => {
