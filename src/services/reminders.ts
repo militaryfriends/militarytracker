@@ -690,8 +690,9 @@ export async function showWorkoutNotice(o: {
   const seq = ++liveSeq;
   const count = o.kind === 'rest' && !!o.endsAt && restCountdownOn();
   const up = o.kind === 'set' && !!o.since && setCountOn();
-  // 쉬는 중이 아니면 세는 것부터 그만둔다(쉬는 중이면 아래에서 새로 얹고, 그때 앞의 것은 버려진다)
-  if (!count) stopRestCountdown();
+  // 앞의 것을 세는 일부터 그만둔다(쉬는 중이면 아래에서 새로 얹는다). 안 그러면 앞의 휴식이 막 끝나는 순간에 [+30초]를 눌렀을 때
+  // 부품이 앞 휴식의 '세트 차례'를 지금 올리는 새 한 줄 위에 덮어 쓸 수 있다(12/28)
+  stopRestCountdown();
   const n = notifications();
   if (!n) return;
   try {
