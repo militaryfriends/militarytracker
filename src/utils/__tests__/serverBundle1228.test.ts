@@ -8,6 +8,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { FREE_SUB, isMaxSub, isProSub, type Subscription } from '../../../functions/src/subPure';
 import { nextStoreSub, sameSub, type RcSub, type RcSubscriber } from '../../../functions/src/storePure';
 import { caresFor, dropDeficit, dropDrink, dropUnlinked } from '../../../functions/src/coach/care';
+import { lineFor } from '../../../functions/src/coach/line';
 import { FASTER_LOSS_LINE, SAFETY_REPLY, URGENT_REPLY, injuryReply } from '../../../functions/src/coach/intent';
 import { CHEERS_EN, FASTER_LOSS_LINE_EN, SAFETY_REPLY_EN, injuryReplyEn, warnLineEn } from '../../../functions/src/coach/en';
 import { CHEERS_JA, FASTER_LOSS_LINE_JA, SAFETY_REPLY_JA, injuryReplyJa, warnLineJa } from '../../../functions/src/coach/ja';
@@ -145,6 +146,18 @@ test('문장을 뺄 때: 뺄 것이 없으면 받은 그대로, 일본어 · 중
   assert.equal(dropUnlinked('목표에 맞췄습니다. 식단 탭과 연결되어 있지 않습니다. 저녁에 드세요.'), '목표에 맞췄습니다. 저녁에 드세요.');
   // 다 지워지면 셈이 든 문장이라도 둔다(빈 답보다 낫다)
   assert.equal(dropDeficit('하루 2,150kcal = 유지 2,650 − 500입니다.'), '하루 2,150kcal = 유지 2,650 − 500입니다.');
+});
+
+test('한마디: 식단 탭이 이어지는지 물은 뒤에도 나온다. 무거운 이야기 뒤에는 그대로 쉰다', () => {
+  const after = (before: string[], question = '오늘 하기 싫어요') => lineFor({
+    intent: 'motivation', question, lang: 'ko', hurt: false, careful: false, sig: null, nearGoal: false, streak: false, home: false,
+    had: false, before, gave: before.map(() => false), off: false, seen: [], seed: 'u1',
+  });
+  for (const q of ['식단 탭이랑 연결돼 있어요?', '코치님이 짜 준 식단이랑 식단 탭은 연결돼 있나요?']) {
+    assert.ok(after([q]), q);
+    assert.ok(after([q], '명언 하나만 해주세요'), q);
+  }
+  for (const q of ['죽고 싶어요', '먹고 나서 일부러 토했어요', '임신 중이에요']) assert.equal(after([q]), null, q);
 });
 
 test('조심할 것의 안내 문장은 네 언어가 다 있다', () => {
