@@ -164,12 +164,27 @@ export const tuneAsk = (text: string, at: number | undefined, before: readonly s
 export const saidUntil = (list: readonly { role: string; content: string }[], i: number): string[] =>
   list.slice(i + 1).filter((m) => m.role === 'user').slice(0, 11).map((m) => m.content.replace(/\s+/g, ' ')).reverse();
 /**
+ * 몸이 안 좋다 · 다쳤다 · 병 · 약 · 시간이 없다는 말 — 넓게 잡는다. askOf 는 부위와 몇 분인지를 읽어야 해서 "햄스트링이 아픈데" ·
+ * "시간이 별로 없어요" 를 놓쳤고, "무릎이 아파요" 다음의 "그럼 스쿼트 대신 뭐 해요?" 에 루틴을 통째로 바꾸는 버튼이 떴다(12/28 검수).
+ * 잘못 걸려도 잃는 것은 버튼 하나다(글은 그대로 보인다).
+ */
+const UNWELL = new RegExp([
+  '아프|아파|아픈|아픕|아팠|통증|쓰라|저리|저려|저릿|찌릿|쑤시|쑤셔|결리|결려|뻐근|뻣뻣|욱신|시큰|삐끗|삐었|삔|접질|다쳤|다치|다친|부상|재활|수술|골절|염증|부었|부어|부딪|타박',
+  '어지러|어지럽|쓰러|기절|메스꺼|울렁|토할|토했|구토|숨이\\s?(?:차|막|안)|두근|열이?\\s?(?:나|있)|고열|미열|감기|몸살|독감|코로나|숙취|술\\s?(?:을|먹|마|깨)|임신|출산|생리|병원|의사|진단|디스크|협착|고혈압|저혈압|당뇨|천식|심장|빈혈|갑상선',
+  '약\\s?(?:을|이|은|먹|때문)|복용|주사|스테로이드|클렌|이뇨제|영양제\\s?부작용',
+  '바쁘|바빠|바빴|시간이\\s?(?:별로|없|얼마|부족|안|빠듯)|시간\\s?없|급해|피곤|지쳤|지쳐|못\\s?잤|잠을\\s?(?:못|거의)|힘들어\\s?죽',
+  '\\b(?:hurts?|hurting|pain(?:ful)?|sore|ach(?:e|es|ing)|injur\\w*|strain\\w*|sprain\\w*|dizz\\w*|faint\\w*|nause\\w*|vomit\\w*|threw up|fever|sick|ill|flu|surgery|pregnan\\w*|hang ?over|medication|meds|steroids?|clen\\w*|doctor|busy|tired|exhausted)\\b|short on time|(?:no|not much|little) time',
+  '痛|疼|けが|怪我|ケガ|捻挫|めまい|吐|熱が|風邪|手術|妊娠|病院|薬|だるい|疲れ|時間がな|時間な|忙し',
+  '头晕|受伤|扭伤|发烧|感冒|生病|恶心|怀孕|医院|医生|吃药|没时间|时间不多|很忙|太忙|很累|太累',
+].join('|'), 'i');
+/**
  * 이 질문에 준 답 아래에 루틴을 바꾸는 버튼(CoachNext)을 띄워도 되나(12/28).
  *  · 위기 · 섭식 · 약 이야기에 준 답과 그 바로 뒤의 답에는 띄우지 않는다(위와 같은 까닭)
- *  · 아픈 곳 · 시간을 말했으면 '운동 조절'이 오늘만 바꾼다. 하루 아픈 것으로 루틴을 통째로 바꾸게 권하지 않는다
+ *  · 아픈 곳 · 시간을 말했으면 '운동 조절'이 오늘만 바꾼다. 하루 아픈 것으로 루틴을 통째로 바꾸게 권하지 않는다.
+ *    바로 앞 세 마디까지 본다 — "그럼 스쿼트 대신 뭐 해요?" 는 그 앞의 "무릎이 아파요" 에 이어진 말이다
  */
 export const planAsk = (text: string, before: readonly string[] = []): boolean =>
-  !careKind(text) && !careAfter(before) && !askOf(text);
+  !careKind(text) && !careAfter(before) && ![text, ...before.slice(-3)].some((x) => UNWELL.test(x) || URGENT.some((r) => r.test(x)) || !!askOf(x) || !!careKind(x));
 
 /** 오늘 한 말에서만 — 며칠 전에 한 말(시각이 없는 옛 대화 포함)로는 오늘 운동을 바꾸자고 하지 않는다 */
 export const askToday = (text: string, at: number | undefined, now: number = Date.now()): CoachAsk | null =>

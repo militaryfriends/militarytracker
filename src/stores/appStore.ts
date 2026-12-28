@@ -6,7 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import {
   UserProfile, Plan, ExerciseSession, WorkoutLog, WeightRecord, MealRecord,
-  DietPlan, LoggedExercise, SetDetail, SessionSummary, User,
+  DietPlan, LoggedExercise, SetDetail, SetRecord, SessionSummary, User,
   BodyAnalysis, BodyProject, Checkin,
 } from '../types';
 import { exById } from '../data/exercises';
@@ -234,7 +234,7 @@ interface AppState {
   /** stay: 보던 종목에 그대로 있는다(12/28 코치가 권한 넣기). 안 주면 새 종목으로 간다 */
   appendExercise: (newId: string, stay?: boolean) => boolean;
   /** 코치 버튼으로 하는 중인 운동에 넣은(out 이 있으면 바꾼) 종목을 되돌린다(12/28). 그 종목에 이미 적은 것이 있으면 그대로 두고 false */
-  undoCoachEx: (ins: readonly string[], out?: string) => boolean;
+  undoCoachEx: (ins: readonly string[], out?: string, was?: readonly SetRecord[]) => boolean;
   /** 운동 중 종목 순서 바꾸기 — from 번째를 to 자리로. 지금 하던 종목은 그대로 지금 종목으로 남는다 */
   reorderEx: (from: number, to: number) => void;
   /** 저장할 로그를 만들어 반환. 세션은 아직 지우지 않는다 */
@@ -798,20 +798,22 @@ export const useAppStore = create<AppState>()(
         return true;
       },
 
-      undoCoachEx: (ins, out) => {
+      undoCoachEx: (ins, out, was) => {
         const s = get().session;
         const mine = s?.data.filter((x) => ins.includes(x.id)) ?? [];
         if (!s || !mine.length || mine.some((x) => x.sets.some((st) => st.done || st.w || st.r))) return false;
         const seen = s.data[s.exIdx]?.id;
         const kept = out ? s.data.findIndex((x) => x.id === out) : -1;
         if (out && kept < 0) {
-          // 끝낸 세트 없이 통째로 바뀐 것 — 같은 자리에서 거꾸로 바꾼다
-          get().swapExercise(out, s.data.findIndex((x) => x.id === mine[0].id));
+          // 끝낸 세트 없이 통째로 바뀐 것 — 같은 자리에 바꾸기 전 세트 그대로(세트 수 · 적어 둔 무게)
+          const data = s.data.map((x) => (x.id === mine[0].id ? { id: out, sets: was?.length ? was.map((st) => ({ ...st })) : x.sets } : x));
+          set({ session: withData(s, data, { exIdx: s.exIdx }) });
           return true;
         }
-        // 끝낸 세트는 원래 종목에 남아 있다 — 남은 세트를 거기로 돌려준다
+        // 끝낸 세트는 원래 종목에 남아 있다 — 바꾸기 전에 남아 있던 세트를 거기로 돌려준다(새 종목의 세트 수가 아니라)
+        const left = was?.filter((st) => !st.done).map((st) => ({ ...st })) ?? mine[0].sets;
         const data = s.data.filter((x) => !ins.includes(x.id))
-          .map((x) => (x.id === out ? { ...x, sets: [...x.sets, ...mine[0].sets] } : x));
+          .map((x) => (x.id === out ? { ...x, sets: [...x.sets, ...left] } : x));
         if (!data.length) return false;
         const at = data.findIndex((x) => x.id === (ins.includes(seen ?? '') ? out : seen));
         set({ session: withData(s, data, { exIdx: at >= 0 ? at : Math.min(s.exIdx, data.length - 1) }) });

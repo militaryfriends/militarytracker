@@ -68,10 +68,15 @@ test('그 답까지 한 말 — 화면은 새것부터라 거꾸로 읽는다', 
 
 test('반영한 것이 그대로 있을 때만 했다고 한다', () => {
   const [out, into] = [plan.days[1].ids[0], ALL_EX.find((e) => e.part === 'back' && !plan.days[1].ids.includes(e.id))!.id];
-  const m = { kind: 'swap', where: 'plan', day: '풀데이', ins: [into], out } as const;
   const done = { ...plan, days: plan.days.map((d, i) => (i === 1 ? { ...d, ids: d.ids.map((x) => (x === out ? into : x)) } : d)) };
+  const m = { kind: 'swap', where: 'plan', day: '풀데이', ins: [into], out, at: 1, ids: done.days[1].ids } as const;
   assert.equal(movedAt({ ...m, ins: [into] }, { plan: done, today: 0 }), 1);
   assert.equal(movedAt({ ...m, ins: [into] }, { plan, today: 0 }), -1);
+  // 이름이 같은 날이 둘이어도 바꾼 그 날만(홈 푸시 · 홈 푸시), 그 뒤 손으로 고쳤거나 다시 짠 루틴이면 되돌리기를 보이지 않는다
+  const twin = { ...done, days: [done.days[1], done.days[1], done.days[0]] };
+  assert.equal(movedAt({ ...m, ins: [into] }, { plan: twin, today: 0 }), 1);
+  assert.equal(movedAt({ ...m, ins: [into] }, { plan: { ...done, days: done.days.map((d, i) => (i === 1 ? { ...d, ids: d.ids.slice(1) } : d)) }, today: 0 }), -1);
+  assert.equal(movedAt({ kind: 'swap', where: 'plan', day: '풀데이', ins: [into], out }, { plan: done, today: 0 }), -1);
   assert.equal(movedAt({ kind: 'add', where: 'now', day: '풀데이', ins: [into] }, { plan, today: 0, now: [out, into] }), 0);
   assert.equal(movedAt({ kind: 'add', where: 'now', day: '풀데이', ins: [into] }, { plan, today: 0, now: null }), -1);
   assert.equal(movedAt({ kind: 'day', where: 'plan', day: '레그데이', ins: [] }, { plan, today: 2 }), 2);

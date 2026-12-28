@@ -14,7 +14,7 @@ import { canDo } from '../data/equipment';
 import { ALL_EX, exById, type Place } from '../data/exercises';
 import { hurtsWhere, type Joint } from '../data/joints';
 import { hasSimilar, MAX_DAY_EX } from './planAddons';
-import type { Plan } from '../types';
+import type { Plan, SetRecord } from '../types';
 
 export type CoachMove =
   /** where: 'now' = 하는 중인 운동에서, 'plan' = 루틴의 그 날에서 */
@@ -39,15 +39,24 @@ export interface CoachMoveCtx {
   show: (ko: string) => string;
 }
 
-/** 버튼으로 반영한 것 — 코치 말풍선에 남긴다(기기에만). day 는 그 날 이름, was 는 날을 바꾸기 전에 할 날의 번호(되돌리기) */
-export interface CoachMoved { kind: CoachMove['kind']; where: 'plan' | 'now'; day: string; ins: string[]; out?: string; was?: number }
+/**
+ * 버튼으로 반영한 것 — 코치 말풍선에 남긴다(기기에만). day 는 그 날 이름, was 는 날을 바꾸기 전에 할 날의 번호.
+ * at · ids 는 루틴에서 바꾼 날의 번호와 바꾼 뒤 그 날의 종목, sets 는 운동 중에 바꾸기 전의 세트 — 되돌리기가 엉뚱한 날을 건드리지 않게.
+ */
+export interface CoachMoved {
+  kind: CoachMove['kind']; where: 'plan' | 'now'; day: string; ins: string[]; out?: string; was?: number;
+  at?: number; ids?: string[]; sets?: SetRecord[];
+}
 
-/** 반영한 것이 아직 그대로인가 — 그 뒤 회원이 손으로 바꿨으면 '넣었어요'라고 하지 않는다. 루틴이면 그 날 번호, 아니면 0. 그대로가 아니면 −1 */
+/**
+ * 반영한 것이 아직 그대로인가 — 루틴이면 그 날 번호, 아니면 0. 그대로가 아니면 −1(되돌리기도 '바꿨어요' 도 보이지 않는다).
+ * 이름이 같은 날이 둘인 루틴(홈 푸시 · 홈 푸시)과 다시 짠 루틴에서 다른 날을 되돌리지 않게 번호와 종목까지 본다(12/28 검수).
+ */
 export function movedAt(m: CoachMoved, c: Pick<CoachMoveCtx, 'plan' | 'today' | 'now'>): number {
-  const has = (ids: readonly string[] | null | undefined) => !!ids && m.ins.every((id) => ids.includes(id));
   if (m.kind === 'day') return c.plan?.days[c.today]?.name === m.day ? c.today : -1;
-  if (m.where === 'now') return has(c.now) ? 0 : -1;
-  return c.plan?.days.findIndex((d) => d.name === m.day && has(d.ids) && !(m.out && d.ids.includes(m.out))) ?? -1;
+  if (m.where === 'now') return c.now && m.ins.every((id) => c.now!.includes(id)) ? 0 : -1;
+  const d = m.at === undefined ? undefined : c.plan?.days[m.at];
+  return d && m.ids && d.name === m.day && d.ids.join() === m.ids.join() ? m.at! : -1;
 }
 
 /**
@@ -127,49 +136,127 @@ function read(text: string, show: (ko: string) => string): { s: string; hits: st
   return { s: out + s.slice(from), hits: used.map((u) => u.ids) };
 }
 
-// ─── 말의 틀 ───────────────────────────────────────────────────────────────
-
-/** 앞이 뺄 종목, 뒤가 넣을 종목 */
-const SWAP: readonly [RegExp, 'ab' | 'ba'][] = [
-  [/⟦(\d)⟧(?:을|를|은|는)?(?:대신(?:에|으로)?|말고|빼고)⟦(\d)⟧/, 'ab'],
-  [/⟦(\d)⟧(?:을|를|은|는)?⟦(\d)⟧(?:으로|로)(?:바꾸|바꿔|바꿉|교체|대체|변경)/, 'ab'],
-  [/⟦(\d)⟧(?:으로|로)⟦(\d)⟧(?:을|를)?(?:대신|대체|바꾸|바꿔|교체)/, 'ba'],
-  [/⟦(\d)⟧(?:→|->|⇒)⟦(\d)⟧/, 'ab'],
-  [/⟦(\d)⟧[^⟦.]{0,28}insteadof(?:the|your)?⟦(\d)⟧/, 'ba'],
-  [/(?:swap|replace|switch|change|sub)(?:out)?(?:the|your)?⟦(\d)⟧(?:for|with|to|by)(?:the|a)?⟦(\d)⟧/, 'ab'],
-  [/⟦(\d)⟧の?(?:代わり|かわり)に?⟦(\d)⟧/, 'ab'],
-  [/⟦(\d)⟧を⟦(\d)⟧に(?:変|替|切り?替|差し?替|入れ?替)/, 'ab'],
-  [/⟦(\d)⟧(?:来)?(?:代替|替代|替换|取代|换掉)⟦(\d)⟧/, 'ba'],
-  [/⟦(\d)⟧(?:换成|改成|改为|替换成|替换为|换为|改做|改练)⟦(\d)⟧/, 'ab'],
+// ─── 문장 꼴 ───────────────────────────────────────────────────────────────
+/**
+ * 종목은 ⟦0⟧ ⟦1⟧, 날 이름은 ⟪⟫ 로 바꾼 **한 줄 전체**가 아래 꼴과 딱 맞을 때만 버튼을 띄운다. 다른 말이 한마디라도 섞이면 띄우지 않는다.
+ * 처음에는 글 속에서 '대신 · 추가' 를 찾았는데, 검수(12/28)가 틀린 버튼을 쏟아 냈다: "바꾸지 말고 그대로", "기구가 차 있으면 … 대신",
+ * "오늘 … 푸시업 대신"(오늘만인데 루틴이 바뀐다), "플랭크 10초 더하기", "덤벨로우, 풀업 중 하나만 추가". 막을 말을 하나씩 적어서는 끝이 없다.
+ * 코치에게도 이 꼴로 쓰라고 시킨다(functions/src/coach/prompt.ts). 꼴을 바꾸면 양쪽을 같이 — coachForms1228.test.ts 가 지킨다.
+ */
+const N = '\\d+(?:~\\d+)?'; // '8-12' 는 flat 이 붙임표를 빼 812 가 된다
+const X = '[×x*✕]?';
+interface Lang {
+  /** 루틴을 말하는 앞말('다음 상체 날에') — ⟪⟫ 는 있어도 없어도 된다 */
+  pre: string;
+  /** 하는 중인 운동에서만 되는 앞말('지금 · 오늘은') */
+  now: string;
+  post?: string;
+  /** [꼴, 차례] — ab: 앞이 뺄 종목 · 뒤가 넣을 종목 */
+  swap: readonly (readonly [string, 'ab' | 'ba'])[];
+  /** 넣을 종목은 늘 하나 — ⟦n⟧. ⟦a⟧ 는 "벤치프레스 뒤에" 처럼 자리를 알려 주는, 이미 있는 종목 */
+  add: readonly string[];
+  /** 오늘은 이 날 하기 */
+  day: readonly string[];
+}
+const KO_KG = '(?:,?\\d+(?:\\.\\d+)?(?:kg|킬로|파운드|lbs?))?';
+const KO_SETS = `(?:,?${N}세트(?:씩)?(?:,?${X}${N}회(?:씩)?)?|,?${N}회(?:씩)?,?${X}${N}세트(?:씩)?)?`;
+const KO_SET = `${KO_KG}(?:${KO_SETS}|,?${N}회(?:씩)?)`;
+const KO_CHANGE = '(?:바꾸기|바꾸세요|바꿔요|바꿔보세요|바꿔보기|바꿉니다|교체|교체하기|교체하세요|대체|대체하기|대체하세요|변경|변경하기)';
+const EN_SETS = `(?:,?(?:for|do)?${N}sets?(?:of|${X})?(?:${N}(?:to\\d+)?(?:reps?)?)?|,?\\d+[×x*✕]${N}(?:reps?)?)?`;
+const JA_SETS = `(?:,?${N}セット(?:ずつ)?(?:,?${X}${N}回)?|,?${N}回,?${X}${N}セット)?`;
+const ZH_SETS = `(?:,?(?:做)?${N}组(?:,?${X}(?:每组)?${N}[次下])?|,?${N}[次下],?${X}${N}组)?`;
+const LANGS: readonly Lang[] = [
+  {
+    pre: '(?:다음(?:번|주)?(?:에|엔|에는|부터|부터는)?(?:운동(?:에|엔|에는|부터|때)?)?,?)?(?:⟪⟫(?:날|데이|운동|루틴)?(?:에|의|에서|에는|엔|은|부터)?[,:]?)?',
+    now: '(?:(?:오늘|지금|이번)(?:은|엔|에는)?(?:운동(?:에|에서|엔)?)?,?)',
+    swap: [
+      [`⟦a⟧(?:을|를|은|는)?(?:대신(?:에|으로)?|말고|빼고),?⟦b⟧(?:을|를)?${KO_SET}(?:으로|로|을|를)?(?:하기|하세요|해요|합니다|해보세요|넣기|넣으세요|진행|진행하기|이어가기|${KO_CHANGE})?`, 'ab'],
+      [`⟦a⟧(?:을|를|은|는|에서)?,?⟦b⟧${KO_SET}(?:으로|로)${KO_CHANGE}${KO_SET}`, 'ab'],
+      [`⟦b⟧(?:으로|로)⟦a⟧(?:을|를)?${KO_CHANGE}${KO_SET}`, 'ba'],
+      [`⟦a⟧(?:→|⇒|>)⟦b⟧${KO_SET}(?:(?:으로|로)${KO_CHANGE})?`, 'ab'],
+    ],
+    add: [`(?:(?:맨)?(?:끝에|마지막에|처음에)|⟦a⟧(?:뒤에|다음에|끝나고|앞에),?)?⟦n⟧(?:을|를)?${KO_KG}${KO_SETS}(?:을|를|씩)?(?:추가|추가하기|추가하세요|추가해요|추가해보세요|추가합니다|넣기|넣으세요|넣어요|넣어보세요|넣습니다|더하기|붙이기)`],
+    day: ['오늘탭(?:의|에서)?다른날하기(?:에서|로|를|을눌러|를눌러|눌러)?,?⟪⟫(?:날|데이|운동|루틴)?(?:을|를|으로|로)?(?:고르기|고르세요|선택|선택하기|선택하세요|하기|하세요)?',
+      `오늘(?:은|엔)?,?⟪⟫(?:날|데이|운동|루틴)?(?:을|를|으로|로)?(?:,?\\d+종목)?(?:,?\\d+분)?(?:하기|하세요|해요|합니다|해보세요|고르기|고르세요|선택|선택하기|선택하세요|바꾸기|바꿔하기|바꾸세요|진행|진행하기)?`],
+  },
+  {
+    pre: '(?:(?:on|for|in)?(?:your|the)?next(?:time|workout|session)?,?)?(?:(?:on|for|in)?(?:your|the)?⟪⟫(?:day|workout|session)?[,:]?)?',
+    now: '(?:(?:right)?(?:now|today|tonight),?)',
+    post: `(?:,?(?:on|for|in|to)(?:your|the)?(?:next)?(?:⟪⟫(?:day|workout|session)?|workout|session)${EN_SETS})?`,
+    swap: [
+      [`(?:do|try|use)?(?:the)?⟦b⟧${EN_SETS},?(?:insteadof|inplaceof)(?:the|your)?⟦a⟧${EN_SETS}`, 'ba'],
+      [`insteadof(?:the|your)?⟦a⟧,(?:do|try|use)?(?:the)?⟦b⟧${EN_SETS}`, 'ab'],
+      [`(?:switch|change|move)from(?:the|your)?⟦a⟧to(?:the)?⟦b⟧${EN_SETS}`, 'ab'],
+      [`(?:swap|replace|switch|change)(?:out)?(?:the|your)?⟦a⟧(?:for|with|to)(?:the|a)?⟦b⟧${EN_SETS}`, 'ab'],
+      [`⟦a⟧(?:→|⇒|>)⟦b⟧${EN_SETS}`, 'ab'],
+    ],
+    add: [`(?:finishwith|add|include)(?:${N}setsof)?(?:the|a)?⟦n⟧${EN_SETS}(?:after(?:the|your)?⟦a⟧|attheend)?`],
+    day: [
+      '(?:today|tonight),?(?:do|switchto|train|choose|pick)?(?:your|the)?⟪⟫(?:day|workout|session)?(?:instead)?',
+      '(?:do|switchto|train|choose|pick)(?:your|the)?⟪⟫(?:day|workout|session)?(?:instead)?(?:today|tonight)(?:instead)?',
+    ],
+  },
+  {
+    pre: '(?:次(?:回)?(?:の(?:トレーニング|ワークアウト|運動))?(?:には|の|は|に|で)?,?)?(?:⟪⟫(?:の日|日|デー)?(?:には|は|に|の|で)?,?)?',
+    now: '(?:(?:今日|今)(?:は|の)?,?)',
+    swap: [
+      [`⟦a⟧の?(?:代わり|かわり)に?,?⟦b⟧(?:を)?${JA_SETS}(?:を)?(?:する|行う|やる|入れる|しましょう)?`, 'ab'],
+      [`⟦a⟧(?:を|から),?⟦b⟧${JA_SETS}に(?:変更|変更する|変える|替える|切り?替え|切り?替える|差し?替え|差し?替える|入れ?替え|入れ?替える|置き換える|交換|交換する)${JA_SETS}`, 'ab'],
+      [`⟦a⟧(?:→|⇒|>)⟦b⟧${JA_SETS}`, 'ab'],
+    ],
+    add: [`(?:最後に)?⟦n⟧(?:を)?${JA_SETS}(?:を)?(?:追加|追加する|加える|入れる)`],
+    day: ['(?:今日|本日)は?,?⟪⟫(?:の日|日|トレ|トレーニング|メニュー)?(?:を|に)?(?:する|やる|行う|選ぶ|変更|変更する|しましょう)?'],
+  },
+  {
+    pre: '(?:下(?:次|一次|回|个)(?:训练|运动|锻炼)?(?:的|时|里)?,?)?(?:⟪⟫(?:训练日|训练|日|天)?(?:的|里|时)?,?)?',
+    now: '(?:(?:今天|现在)(?:的)?,?)',
+    swap: [
+      [`(?:把|将)?⟦a⟧(?:换成|改成|改为|替换成|替换为|换为|改做|改练|换)⟦b⟧${ZH_SETS}`, 'ab'],
+      [`(?:用)?⟦b⟧(?:来)?(?:代替|替代|替换|取代|换掉)⟦a⟧${ZH_SETS}`, 'ba'],
+      [`⟦a⟧(?:→|⇒|>)⟦b⟧${ZH_SETS}`, 'ab'],
+    ],
+    add: [`(?:最后|末尾)?(?:加|加上|加入|加做|添加|增加)(?:\\d+组)?⟦n⟧${ZH_SETS}`],
+    day: ['(?:今天|今日)(?:就|先)?(?:做|练|改练|改做|换成|选|选择)?⟪⟫(?:训练日|训练|日|天)?'],
+  },
 ];
+/** 꼴 하나를 정규식으로 — ⟦a⟧ ⟦b⟧ ⟦n⟧ 자리에 온 종목 번호를 차례로 잡는다(slots 가 그 차례). 다른 묶음은 모두 (?: ) 로 쓴다 */
+const line = (body: string): RegExp => new RegExp(`^${body.replace(/⟦[abn]⟧/g, '⟦(\\d)⟧')}$`);
+const slots = (body: string): string[] => (body.match(/⟦[abn]⟧/g) ?? []).map((x) => x[1]);
+interface Rule { kind: 'swap' | 'add' | 'day'; now: boolean; re: RegExp; slots: string[] }
+const RULES: readonly Rule[] = LANGS.flatMap((l) => {
+  const rule = (kind: Rule['kind'], now: boolean, body: string): Rule => ({ kind, now, re: line(body), slots: slots(body) });
+  return [
+    ...l.swap.flatMap(([b]) => [rule('swap', false, l.pre + b + (l.post ?? '')), rule('swap', true, l.now + b)]),
+    ...l.add.flatMap((b) => [rule('add', false, l.pre + b + (l.post ?? '')), rule('add', true, l.now + b)]),
+    ...l.day.map((b) => rule('day', false, b)),
+  ];
+});
 
-/** 넣는 말 — 앞에 오는 언어(영 · 중)와 뒤에 오는 언어(한 · 일 · 중) */
-const ADD_AFTER = /^[^⟦.。!?]{0,34}?(?:추가|넣기|넣으|넣어|넣고|더하기|더하세|더해|붙이기|붙여|追加|加え|入れ|加进|加入|加到)/;
-const ADD_BEFORE = /(?:^|[^a-z])(?:add|include)[^⟦.]{0,24}$|(?:加上|加入|添加|增加|加)[^⟦。]{0,12}$/;
-/** 넣지 말라는 말 · 무게나 세트를 더하라는 말 */
-const NOT_ADD = /지(?:말|않|마)|추가없|빼(?:기|세|고|는)|제외|그만|무게|중량|kg|킬로|without|don'?t|donot|avoid|weight|重量|重さ|ない|なし|不要|不加|别|去掉|取消/;
-/** 후보를 여럿 준 말 */
-const CHOICE = /⟦\d⟧(?:이나|나|또는|혹은|아니면|or|か|または|或者?|\/)⟦\d⟧/;
+/** 날 이름 말고 부위로 부르는 말 — "다음 상체 날" 은 이름에 상체가 든 날들. 루틴의 날 이름은 어느 언어에서든 한국어로 저장돼 있다 */
+const PARTS: readonly (readonly string[])[] = [
+  ['상체', 'upperbody', 'upper', '上半身', '上肢'], ['하체', 'lowerbody', 'lower', '下半身', '下肢'], ['전신', 'fullbody', '全身'],
+  ['가슴', 'chest', '胸部', '胸'], ['등', 'back', '背中', '背部', '背'], ['어깨', 'shoulders', 'shoulder', '肩部', '肩'], ['팔', 'arms', 'arm', '手臂', '腕'],
+  ['복근', 'abs', '腹筋', '腹肌'], ['코어', 'core', '体幹', '核心'], ['힙', 'glutes', 'glute', 'ヒップ', '臀部', '臀'],
+  ['푸시', 'push', 'プッシュ', '推'], ['풀', 'pull', 'プル', '拉'], ['레그', 'legs', 'leg', 'レッグ', '腿部', '腿', '脚'],
+];
+/** 다음 운동을 말한 줄 — 하는 중인 운동이 아니라 루틴이다 */
+const NEXT = /^(?:다음|次|下)|next/;
 
-/** 요일 이름 뒤에 와야 '그 날을 한다'로 읽는다 — '가슴 통증' · '하체가 뻐근' 이 날로 읽히지 않게 */
-const DAY_TAIL = /^(?:을|를|으로|로)?(?:날|데이|운동|루틴|하기|하세|하고|고르|고른|선택|\d+종목|[,，]|$|day|workout|の日|日|トレ|メニュー|训练)/;
-const TODAY = /오늘|지금|today|tonight|now|今日|今天|现在/;
-const LATER = /내일|모레|다음|이번주|주말|tomorrow|next|week|明日|次|来週|明天|下次|下周/;
-
-/** 오늘부터 차례대로 본 날 번호 */
-const order = (plan: Plan, today: number): number[] =>
-  plan.days.map((_, i) => (today + i) % plan.days.length).filter((i) => plan.days[i].ids.length > 0);
-
-/** 글에 이름이 적힌 날 — 긴 이름부터('상체 A' 를 '상체' 로 읽지 않게) */
-function namedDays(s: string, plan: Plan, show: (ko: string) => string): { day: number; end: number }[] {
-  const all = plan.days.flatMap((d, day) => [...new Set([d.name, show(d.name)])].map((n) => ({ day, n: flat(n).s })))
-    .filter((x) => x.n.length >= 1).sort((a, b) => b.n.length - a.n.length);
-  const out: { day: number; at: number; end: number }[] = [];
-  for (const { day, n } of all) {
-    const at = s.indexOf(n);
-    if (at < 0 || out.some((o) => at < o.end && at + n.length > o.at)) continue;
-    out.push({ day, at, end: at + n.length });
+/** 글에 적힌 날을 ⟪⟫ 로 바꾼 줄과 그 날들 — 이름이 똑같은 것(긴 이름부터) → 부위로 부른 것 → 날 말이 없는 줄 */
+function withDay(s: string, plan: Plan, show: (ko: string) => string): { s: string; days: number[] | null; exact: boolean }[] {
+  const nameOf = plan.days.map((d) => [...new Set([d.name, show(d.name)].map((n) => flat(n).s))]);
+  const cut = (n: string) => { const i = s.indexOf(n); return i < 0 ? null : `${s.slice(0, i)}⟪⟫${s.slice(i + n.length)}`; };
+  const out: { s: string; days: number[] | null; exact: boolean }[] = [];
+  for (const n of [...new Set(nameOf.flat())].filter(Boolean).sort((a, b) => b.length - a.length)) {
+    const c = cut(n);
+    if (c) out.push({ s: c, days: nameOf.flatMap((x, i) => (x.includes(n) ? [i] : [])), exact: true });
   }
+  for (const g of PARTS) {
+    const days = nameOf.flatMap((x, k) => (x.some((n) => g.some((w) => n.includes(w))) ? [k] : []));
+    const w = days.length ? g.find((x) => s.includes(x)) : undefined;
+    if (w) out.push({ s: cut(w)!, days, exact: false });
+  }
+  out.push({ s, days: null, exact: false });
   return out;
 }
 
@@ -177,73 +264,76 @@ function namedDays(s: string, plan: Plan, show: (ko: string) => string): { day: 
 export function coachMove(next: string | null | undefined, c: CoachMoveCtx): CoachMove | null {
   const { plan } = c;
   if (!next || next.length > 160 || !plan?.days.length) return null;
-  const { s, hits } = read(next, c.show);
-  const fits = (id: string): boolean => {
-    const e = exById(id);
-    return !!e && e.pl.includes(c.place) && (!c.kit || canDo(id, c.kit)) && !hurtsWhere(id, c.pain).length;
-  };
-  /** 같은 이름의 종목이 둘이면(어깨 · 등의 페이스풀) 할 수 있는 것, 그중 부위가 맞는 것 */
-  const pick = (ids: string[], part?: string): string | null => {
-    const ok = ids.filter(fits);
-    return ok.find((id) => exById(id)?.part === part) ?? ok[0] ?? null;
-  };
-  const days = order(plan, c.today);
-  if (hits.length && hits.length <= 5) {
-    if (CHOICE.test(s)) return null;
-    // ── 바꾸기 — 이름이 딱 둘일 때만
-    if (hits.length === 2) {
-      for (const [re, dir] of SWAP) {
-        const m = re.exec(s);
-        if (!m) continue;
-        const [from, to] = dir === 'ab' ? [hits[+m[1]], hits[+m[2]]] : [hits[+m[2]], hits[+m[1]]];
-        const nowOut = c.now ? from.find((id) => c.now!.includes(id)) : undefined;
-        if (nowOut) {
-          const into = pick(to, exById(nowOut)?.part);
-          return into && !c.now!.includes(into) && (c.left ?? c.now!).includes(nowOut) ? { kind: 'swap', where: 'now', day: c.today, out: nowOut, in: into } : null;
-        }
-        for (const day of days) {
-          const out = from.find((id) => plan.days[day].ids.includes(id));
-          if (!out) continue;
-          const into = pick(to, exById(out)?.part);
-          // 빼는 종목과 같은 계열(랫풀다운 ↔ 와이드 랫풀다운)은 바꾸기라 괜찮고, 그날 남는 종목과 겹치면 넣지 않는다
-          const rest = plan.days[day].ids.filter((id) => id !== out);
-          return into && !hasSimilar(rest, into) ? { kind: 'swap', where: 'plan', day, out, in: into } : null;
-        }
-        return null;
-      }
+  const seen = read(next, c.show);
+  const { hits } = seen;
+  if (hits.length > 2) return null;
+  const s = seen.s.replace(/[∼〜～]/g, '~').replace(/[，、]/g, ',').replace(/[()（）\[\]'"‘’“”「」『』]/g, '').replace(/[.!。！]+$/, '');
+  for (const l of withDay(s, plan, c.show)) {
+    for (const r of RULES) {
+      const m = r.re.exec(l.s);
+      if (!m) continue;
+      const at = (k: string): string[] | undefined => { const i = r.slots.indexOf(k); return i < 0 || m[i + 1] === undefined ? undefined : hits[+m[i + 1]]; };
+      if (r.kind === 'day') return dayMove(l, c, plan);
+      return r.kind === 'swap' ? swapMove(at('a')!, at('b')!, r.now, l, c, plan) : addMove(at('n')!, at('a'), r.now, l, c, plan);
     }
-    // ── 넣기 — 루틴에 없는 이름이 넣을 종목, 이미 있는 이름("벤치프레스 뒤에")은 어느 날인지 알려 주는 말
-    const inPlan = (ids: string[]) => plan.days.some((d) => ids.some((id) => d.ids.includes(id)));
-    const fresh = hits.map((ids, k) => ({ ids, k })).filter(({ ids }) => !inPlan(ids));
-    if (fresh.length && fresh.length <= 3 && !NOT_ADD.test(s)) {
-      const last = `⟦${fresh[fresh.length - 1].k}⟧`;
-      const first = `⟦${fresh[0].k}⟧`;
-      const after = s.slice(s.indexOf(last) + last.length);
-      const before = s.slice(0, s.indexOf(first));
-      if (ADD_AFTER.test(after) || ADD_BEFORE.test(before)) {
-        const ins = fresh.map(({ ids }) => pick(ids));
-        if (ins.some((x) => !x)) return null;
-        const list = ins as string[];
-        const parts = new Set(list.map((id) => exById(id)!.part));
-        if (c.now?.length && TODAY.test(s) && !LATER.test(s)) {
-          return list.some((id) => hasSimilar(c.now!, id)) ? null : { kind: 'add', where: 'now', day: c.today, ins: list };
-        }
-        const said = namedDays(s, plan, c.show)[0]?.day;
-        const anchor = days.find((d) => hits.some((ids) => ids.some((id) => plan.days[d].ids.includes(id))));
-        // 어느 날인지 말하지 않았으면 '오늘'이라고 했으면 오늘, 아니면 같은 부위를 하는 가장 가까운 날, 그것도 없으면 다음 운동
-        const onToday = TODAY.test(s) && !LATER.test(s) && days.includes(c.today) ? c.today : undefined;
-        const day = said ?? anchor ?? onToday ?? days.find((d) => plan.days[d].ids.some((id) => parts.has(exById(id)?.part as never))) ?? days[0];
-        if (day === undefined) return null;
-        const has = plan.days[day].ids;
-        if (list.some((id) => hasSimilar(has, id)) || has.length + list.length > MAX_DAY_EX) return null;
-        return { kind: 'add', where: 'plan', day, ins: list };
-      }
-    }
-    return null;
   }
-  // ── 오늘은 다른 날 하기 — 하는 중인 운동이 있으면 바꾸지 않는다
-  if (c.now || hits.length || !TODAY.test(s) || LATER.test(s)) return null;
-  const other = namedDays(s, plan, c.show).filter((x) => x.day !== c.today);
-  if (other.length !== 1 || !plan.days[other[0].day].ids.length || !DAY_TAIL.test(s.slice(other[0].end))) return null;
-  return { kind: 'day', day: other[0].day };
+  return null;
+}
+
+type Line = { s: string; days: number[] | null; exact: boolean };
+/** 같은 이름의 종목이 둘이면(어깨 · 등의 페이스풀) 할 수 있는 것, 그중 부위가 맞는 것 */
+function pick(ids: readonly string[], c: CoachMoveCtx, part?: string): string | null {
+  const ok = ids.filter((id) => { const e = exById(id); return !!e && e.pl.includes(c.place) && (!c.kit || canDo(id, c.kit)) && !hurtsWhere(id, c.pain).length; });
+  return ok.find((id) => exById(id)?.part === part) ?? ok[0] ?? null;
+}
+/** 오늘부터 차례대로 본 날 번호 — 날을 말했으면 그 날들만 */
+const order = (plan: Plan, today: number, l: Line): number[] =>
+  plan.days.map((_, i) => (today + i) % plan.days.length).filter((i) => plan.days[i].ids.length > 0 && (!l.days || l.days.includes(i)));
+
+function swapMove(from: readonly string[], to: readonly string[], onlyNow: boolean, l: Line, c: CoachMoveCtx, plan: Plan): CoachMove | null {
+  // 하는 중인 운동에 그 종목이 있으면 지금 운동에서 — '다음 상체 날' 처럼 루틴을 말한 줄은 빼고
+  const nowOut = c.now && !l.days && !NEXT.test(l.s) ? from.find((id) => c.now!.includes(id)) : undefined;
+  if (nowOut) {
+    const into = pick(to, c, exById(nowOut)?.part);
+    return into && !c.now!.includes(into) && (c.left ?? c.now!).includes(nowOut) ? { kind: 'swap', where: 'now', day: c.today, out: nowOut, in: into } : null;
+  }
+  // '오늘 … 대신' 은 오늘만 바꾸라는 말이다. 루틴을 바꾸지 않는다
+  if (onlyNow) return null;
+  for (const day of order(plan, c.today, l)) {
+    const out = from.find((id) => plan.days[day].ids.includes(id));
+    if (!out) continue;
+    const into = pick(to, c, exById(out)?.part);
+    // 빼는 종목과 같은 계열(랫풀다운 ↔ 와이드 랫풀다운)은 바꾸기라 괜찮고, 그날 남는 종목과 겹치면 넣지 않는다
+    const rest = plan.days[day].ids.filter((id) => id !== out);
+    return into && into !== out && !hasSimilar(rest, into) ? { kind: 'swap', where: 'plan', day, out, in: into } : null;
+  }
+  return null;
+}
+
+function addMove(ids: readonly string[], anchor: readonly string[] | undefined, onlyNow: boolean, l: Line, c: CoachMoveCtx, plan: Plan): CoachMove | null {
+  // 이미 하는 종목에 '1세트 추가' 는 세트를 늘리라는 말이다
+  if (plan.days.some((d) => ids.some((id) => d.ids.includes(id))) || /(?:^|\D)1(?:세트|sets?|セット|组)/.test(l.s)) return null;
+  const one = pick(ids, c);
+  if (!one) return null;
+  if (onlyNow) return c.now?.length && !hasSimilar(c.now, one) ? { kind: 'add', where: 'now', day: c.today, ins: [one] } : null;
+  const days = order(plan, c.today, l);
+  const part = exById(one)!.part;
+  // 날을 말하지 않았으면 — 자리를 알려 준 종목이 있는 날, 같은 부위를 하는 가장 가까운 날. 둘 다 없으면 어디에 넣을지 앱이 고르지 않는다
+  const day = anchor ? days.find((d) => anchor.some((id) => plan.days[d].ids.includes(id)))
+    : l.days ? (l.exact ? days[0] : days.find((d) => plan.days[d].ids.some((id) => exById(id)?.part === part)) ?? days[0])
+      : days.find((d) => plan.days[d].ids.some((id) => exById(id)?.part === part));
+  if (day === undefined) return null;
+  const has = plan.days[day].ids;
+  return hasSimilar(has, one) || has.length >= MAX_DAY_EX ? null : { kind: 'add', where: 'plan', day, ins: [one] };
+}
+
+/** 오늘은 다른 날 하기 — 하는 중인 운동이 있으면 바꾸지 않는다. 부위로 불렀으면 그런 날이 하나뿐일 때만 */
+function dayMove(l: Line, c: CoachMoveCtx, plan: Plan): CoachMove | null {
+  if (c.now || !l.days) return null;
+  const days = order(plan, c.today, l);
+  // 오늘이 '상체 B' 인데 "오늘 상체 5종목" 은 오늘 것을 말한다
+  const mine = flat(plan.days[c.today]?.name ?? '').s;
+  const said = days.map((d) => flat(plan.days[d].name).s);
+  if (!days.length || days.includes(c.today) || said.some((n) => mine.includes(n)) || (!l.exact && days.length !== 1)) return null;
+  return { kind: 'day', day: days[0] };
 }

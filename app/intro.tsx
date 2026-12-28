@@ -23,7 +23,7 @@ import { Text } from '../src/components/Text';
 import { D } from '../src/components/auth/palette';
 import { hideSplash } from '../src/components/brand/splash';
 import { preload3D } from '../src/components/body/avatar3d/Avatar3D';
-import { COPY, HAPTICS, SOUNDS, T, ZOOM, introHello, introVersion, type IntroVersion } from '../src/components/intro/timeline';
+import { COPY, T, ZOOM, cues, introHello, introVersion, type IntroVersion } from '../src/components/intro/timeline';
 import { openIntroSound, type IntroSound } from '../src/components/intro/sound';
 import { INTRO_ART, REF_H, SceneEdge, sceneFrame, zoomOrigin } from '../src/components/intro/endScene';
 import { PressableScale, haptic } from '../src/ui';
@@ -84,7 +84,7 @@ export default function IntroScreen() {
     p.loop = false;
     p.muted = true;
     p.audioMixingMode = 'mixWithOthers'; // 듣던 음악을 끊지 않는다
-    p.play();
+    // 돌리기는 아래에서, 소리 준비가 끝난 뒤에 — 여기서 돌리면 소리를 여는 동안 영상만 앞서 가 첫 소리가 잘린다
   });
 
   const clear = () => { timers.current.forEach(clearTimeout); timers.current = []; };
@@ -126,17 +126,15 @@ export default function IntroScreen() {
     /** 지금 영상 시각 기준으로 남은 일들을 (다시) 건다. 글자는 있던 자리에서 이어 간다 — 뒤로 튀지 않게 */
     const run = (from: number) => {
       clear();
-      t.value = withTiming(REST, { duration: (REST - from) * 1000, easing: Easing.linear });
-      const at = (sec: number, fn: () => void) => { if (sec >= from) timers.current.push(setTimeout(fn, (sec - from) * 1000)); };
+      t.value = withTiming(REST, { duration: Math.max(0, REST - from) * 1000, easing: Easing.linear });
+      const after = (sec: number, fn: () => void) => { timers.current.push(setTimeout(fn, sec * 1000)); };
       const once = (key: string, fn: () => void) => () => { if (!fired.current.has(key)) { fired.current.add(key); fn(); } };
-      // 첫 소리는 0초 — 영상이 먼저 몇 프레임 가 있으면(0.4초 안) 그만큼 건너뛰어 지금 낸다. 그보다 늦었으면 내지 않는다
-      SOUNDS.forEach(([n, sec]) => {
-        if (sec >= from) at(sec, once(n, () => snd.play(n)));
-        else if (from - sec < 0.4) once(n, () => snd.play(n, from - sec))();
-      });
-      HAPTICS.forEach(([sec, k]) => at(sec, once(`h${sec}`, () => haptic[k]())));
-      at(Math.max(from, T.skipIn[0]), () => setSkipOn(true));
-      at(T.ready, () => toChoose(T.end + 0.1 - T.ready));
+      // 지난 일은 어떻게 하나 — 버릴 것 · 건너뛰어 낼 것 · 꼭 할 것을 cues 가 정한다(timeline.ts)
+      const c = cues(from);
+      c.sounds.forEach(({ n, wait, skip }) => { const go = once(n, () => snd.play(n, skip)); if (wait) after(wait, go); else go(); });
+      c.haptics.forEach(({ sec, k, wait }) => after(wait, once(`h${sec}`, () => haptic[k]())));
+      after(c.skipOn, () => setSkipOn(true));
+      after(c.ready, () => toChoose(c.videoLeft));
     };
     const begin = () => {
       if (started.current || over.current) return;
@@ -162,8 +160,10 @@ export default function IntroScreen() {
         else if (status === 'error') { if (over.current) still.value = 1; else toEnd(!started.current); }
       }),
     ];
-    if (player.playing) begin();
+    if (player.playing) begin(); else player.play();
     const late = setTimeout(fail, T.videoTimeout * 1000);
+    // 무슨 일이 있어도 고르기까지는 간다 — 시간표(clear)와 따로 도는 마지막 그물
+    const net = setTimeout(() => toEnd(false), (T.videoTimeout + REST) * 1000);
     const away = AppState.addEventListener('change', (s) => {
       if (s === 'active') return;
       if (over.current) still.value = 1; // 안드로이드는 돌아왔을 때 멈춘 영상이 검을 수 있다
@@ -172,6 +172,7 @@ export default function IntroScreen() {
     return () => {
       clear();
       clearTimeout(late);
+      clearTimeout(net);
       subs.forEach((s) => s.remove());
       away.remove();
       setTimeout(snd.release, 2600); // 고를 때 난 소리가 다음 화면으로 넘어가며 끝까지 울린다

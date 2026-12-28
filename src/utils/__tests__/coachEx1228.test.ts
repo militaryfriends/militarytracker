@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { coachMove, type CoachMoveCtx } from '../coachEx';
+import { planAsk } from '../coachAsk';
 import { ALL_EX } from '../../data/exercises';
 import { EN } from '../../i18n/en';
 import { JA } from '../../i18n/ja';
@@ -124,4 +125,48 @@ test('서버 보기 글에 있는 다음 행동으로 — 뜰 것만 뜬다', ()
   assert.ok(all.length > 20);
   const hit = all.filter((s) => go(s));
   assert.deepEqual(hit.sort(), ['다음 상체 날 시티드 케이블로우 대신 덤벨로우 3세트 × 8~12회', '다음 운동에 파이크 푸시업 3세트 × 8~12회 추가'].sort());
+});
+
+test('다른 말이 한마디라도 섞이면 버튼이 없다(12/28 검수에서 틀린 버튼이 뜨던 말들)', () => {
+  const now = PLAN.days[1].ids;
+  for (const s of [
+    // 아니라는 말 · 조건
+    '시티드 케이블로우를 덤벨로우로 바꾸지 말고 그대로 3세트', '기구가 차 있으면 시티드 케이블로우 대신 덤벨로우 3세트', '시티드 케이블로우 대신 덤벨로우도 괜찮아요?',
+    '덤벨로우는 추가할 필요 없이 지금 플랜 그대로', '벤치프레스 대신 덤벨 벤치프레스는 아직 이르니 그대로',
+    // 오늘만 하라는 말로 루틴을 바꾸지 않는다
+    '오늘 상체 7종목, 벤치프레스 대신 덤벨 벤치프레스로 시작', '오늘은 시티드 케이블로우 대신 덤벨로우 3세트', '이번에는 시티드 케이블로우 대신 덤벨로우',
+    // 횟수 · 시간 · 자세 · 고르기
+    '플랭크 10초 더하기', '덤벨로우 1세트, 팔꿈치를 몸통에 붙여 당기기', '덤벨로우 2회 추가', '덤벨로우, 풀업 중 하나만 추가', '덤벨로우와 풀업 추가',
+    '시티드 케이블로우 대신 덤벨로우 넣고 마지막에 플랭크 추가', '덤벨로우 3세트 추가, 허리는 펴고',
+    // 쉬는 날 · 다른 날 · 음식
+    '오늘은 쉬고 수요일에 상체 A', '오늘은 상체 A 말고 하체 그대로', '오늘 간식은 견과류, 요거트 등', '어제 한 상체 A 하기',
+  ]) assert.equal(go(s), null, s);
+  for (const s of ['Add 2 reps to your Push-ups each week', "Don't swap Bench press for Dumbbell bench press yet", 'If the rack is busy, Dumbbell row instead of Seated cable row', 'Rest today, Upper A tomorrow']) {
+    assert.equal(go(s, { show: say(EN) }), null, s);
+  }
+  // 운동 중에도 '다음 상체 날' 은 루틴이다. '지금 · 오늘' 은 하는 중인 운동에서만
+  assert.equal((go('다음 상체 A 날 시티드 케이블로우 대신 덤벨로우 3세트', { today: 1, now }) as { where: string }).where, 'plan');
+  assert.equal((go('오늘은 시티드 케이블로우 대신 덤벨로우 3세트', { today: 1, now }) as { where: string }).where, 'now');
+  // 같은 종목끼리 바꾸지 않는다
+  assert.equal(go('벤치프레스 대신 벤치프레스 3세트'), null);
+});
+
+test('말한 날에서만 바꾼다', () => {
+  const b = { kind: 'swap', where: 'plan', day: 2, out: id('시티드 케이블로우'), in: id('덤벨로우') };
+  assert.deepEqual(go('다음 상체 B 날 시티드 케이블로우 대신 덤벨로우 3세트', { today: 1 }), b);
+  assert.deepEqual(go('상체 B 날 끝에 딥스 3세트 추가', { today: 0 }) && (go('상체 B 날 끝에 딥스 3세트 추가', { today: 0 }) as { day: number }).day, 2);
+  assert.equal(go('다음 하체 날 시티드 케이블로우 대신 덤벨로우 3세트'), null); // 그 날에 없는 종목
+  // 오늘이 상체 B 인데 '오늘 상체 5종목' 은 오늘 것을 말한다
+  assert.equal(go('오늘 상체 5종목, 50분', { today: 2 }), null);
+});
+
+test('아프다 · 병 · 약 · 시간 없다는 말과 그 뒤 세 마디까지는 루틴을 바꾸는 버튼이 없다', () => {
+  for (const [q, before] of [
+    ['그럼 스쿼트 대신 뭐 해요?', ['무릎이 아파요']], ['햄스트링이 아픈데 데드리프트 대신 뭐 해요?', []], ['어지러운데 상체 해도 돼요?', []],
+    ['시간이 별로 없어요', []], ['오늘 바빠서 짧게 하고 싶어요', []], ['그럼 뭐부터 해요?', ['오늘 40분밖에 없어요']], ['벤치 대신 뭐 해요?', ['클렌부테롤 먹어도 돼요?']],
+    ['그럼 로우 대신요?', ['38도 열 나는데 운동해도 돼요?', '네']], ['My hamstring hurts, what instead of deadlifts?', []], ['What instead of squats?', ['I feel dizzy today']],
+    ['スクワットの代わりは？', ['膝が痛いです']], ['深蹲换什么？', ['我膝盖受伤了']],
+  ] as [string, string[]][]) assert.equal(planAsk(q, before), false, `${before.join(' / ')} → ${q}`);
+  for (const q of ['시티드 케이블로우 기구가 늘 차 있어요', '벤치프레스 말고 다른 거 하고 싶어요', '어깨를 더 키우고 싶어요', 'The cable machine is always taken', '縄の機械がいつも埋まっています'])
+    assert.equal(planAsk(q, ['안녕하세요']), true, q);
 });

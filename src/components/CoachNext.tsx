@@ -84,13 +84,20 @@ export function CoachNext({ msg, said }: { msg: CoachMessage; said: readonly str
       st.pickDay(m.day);
       mark({ kind: 'day', where: 'plan', day: name, ins: [], was: today });
     } else if (m.kind === 'swap') {
-      if (m.where === 'now') st.swapExercise(m.in, now!.indexOf(m.out));
-      else save((p) => swapInDay(p, m.day, m.out, m.in));
-      mark({ kind: 'swap', where: m.where, day: name, ins: [m.in], out: m.out });
+      if (m.where === 'now') {
+        const pos = now!.indexOf(m.out);
+        const sets = st.session!.data[pos].sets;
+        st.swapExercise(m.in, pos);
+        mark({ kind: 'swap', where: 'now', day: name, ins: [m.in], out: m.out, sets });
+      } else {
+        save((p) => swapInDay(p, m.day, m.out, m.in));
+        mark({ kind: 'swap', where: 'plan', day: name, ins: [m.in], out: m.out, at: m.day, ids: swapInDay(plan!, m.day, m.out, m.in).days[m.day].ids });
+      }
     } else {
+      const put = (p: Plan) => m.ins.reduce((q, id) => addExercise(q, m.day, id), p);
       if (m.where === 'now') m.ins.forEach((id) => st.appendExercise(id, true));
-      else save((p) => m.ins.reduce((q, id) => addExercise(q, m.day, id), p));
-      mark({ kind: 'add', where: m.where, day: name, ins: m.ins });
+      else save(put);
+      mark({ kind: 'add', where: m.where, day: name, ins: m.ins, ...(m.where === 'plan' ? { at: m.day, ids: put(plan!).days[m.day].ids } : {}) });
     }
     haptic.success();
   }
@@ -98,7 +105,7 @@ export function CoachNext({ msg, said }: { msg: CoachMessage; said: readonly str
     const st = useAppStore.getState();
     if (m.kind === 'day') st.pickDay(m.was ?? null);
     else if (m.where === 'now') {
-      if (!st.undoCoachEx(m.ins, m.out)) {
+      if (!st.undoCoachEx(m.ins, m.out, m.sets)) {
         showAlert('이미 시작한 종목이에요', '적은 세트가 있어서 그대로 뒀어요. 운동 화면에서 바꿀 수 있어요.');
         return;
       }

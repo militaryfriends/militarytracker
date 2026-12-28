@@ -30,6 +30,27 @@ export const SOUNDS: readonly (readonly [SoundName, number])[] = [['beats', 0], 
 export const HAPTICS: readonly (readonly [number, 'tap' | 'set' | 'select'])[] = [
   [0.9, 'tap'], [2.6, 'set'],
 ];
+/** 소리 파일 길이 — 늦게 시작해도 아직 들을 것이 남았는지 본다 */
+const SOUND_LEN: Record<SoundName, number> = { beats: 2.48, step: 2.17, pick: 1.7 };
+
+/**
+ * 영상이 from 초에 있을 때 할 일마다 몇 초 뒤인가(0 = 지금 바로). 영상이 돌기 시작한 순간과 1.15초 뒤 다시 맞출 때, 둘 다 이것으로 건다.
+ *  · 고르기로 넘어가는 일(ready)은 지났어도 빠지지 않는다. 빠지면 단추가 보이는데 눌리지 않는다
+ *    (12/28 빌드 26 을 가상 폰에서 처음 켜다 잡음: 첫 실행에 폰이 바빠 다시 맞추기가 3.4초 뒤에 왔고, 지난 일이라며 버렸다).
+ *  · 소리는 늦은 만큼 건너뛰어 그림과 맞춰 낸다. 들을 것이 0.3초도 안 남았으면 내지 않는다.
+ *  · 진동은 지났으면 하지 않는다.
+ */
+export function cues(from: number) {
+  const wait = (sec: number) => Math.max(0, sec - from);
+  return {
+    sounds: SOUNDS.filter(([n, sec]) => from < sec + SOUND_LEN[n] - 0.3).map(([n, sec]) => ({ n, wait: wait(sec), skip: Math.max(0, from - sec) })),
+    haptics: HAPTICS.filter(([sec]) => sec >= from).map(([sec, k]) => ({ sec, k, wait: sec - from })),
+    skipOn: wait(T.skipIn[0]),
+    ready: wait(T.ready),
+    /** 고르기로 넘어간 뒤 영상이 끝 그림에 닿기까지. 그때 사진으로 덮는다 */
+    videoLeft: Math.max(0.01, T.end + 0.1 - Math.max(from, T.ready)),
+  };
+}
 /** 첫 줄 · 둘째 줄이 올라오는 시각 — 별이 모이는 동안 */
 const HELLO_AT = 0.22;
 const LINE2_AT = 0.72;
