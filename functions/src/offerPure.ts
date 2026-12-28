@@ -30,6 +30,17 @@ export const OFFER_HOLD_MS = 24 * 3_600_000;
 export const holdOffer = (v: unknown, heldAt: unknown, now = Date.now()): boolean =>
   !saysPremium(v) && !(now - Date.parse(String(heldAt ?? '')) >= OFFER_HOLD_MS);
 
+/**
+ * 같은 지메일 우편함의 대표 주소. 지메일은 @ 앞의 점과 + 뒤를 보지 않고, googlemail.com 도 같은 우편함이다(12/29).
+ * 구글 로그인은 계정을 만들 때 적은 모양으로 이메일을 주니, 사전 신청 때 점을 다르게 적은 사람을 이것으로 찾는다.
+ * 지메일이 아니면 null. 다른 곳은 점이 다르면 다른 사람이다. (email 은 소문자로 다듬은 것, waitlist.ts normEmail)
+ */
+export function gmailBox(email: string): string | null {
+  const m = /^([^@\s]+)@(?:gmail|googlemail)\.com$/.exec(email);
+  const box = m ? m[1].split('+')[0].replace(/\./g, '') : '';
+  return box ? `${box}@gmail.com` : null;
+}
+
 /** 코드에 적힌 일수 → 스토어 혜택 일수(3개월 = 90 · 1개월 = 30) */
 export const offerDays = (days: number | undefined | null): number => (offerOf(days) === 'm3' ? 90 : 30);
 

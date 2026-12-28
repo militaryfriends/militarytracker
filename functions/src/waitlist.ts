@@ -11,6 +11,8 @@
  * 명단은 waitlist/{해시} 문서로만 둔다. 이메일 · 번호 원문은 저장하지 않는다(해시만 — 신청 목적인
  * "출시 알림" 밖으로 개인정보를 늘리지 않으려고). 문서 { kind, days, claimedBy?, claimedAt? }.
  *  · 이메일: 인증된 가입 이메일이 명단에 있으면 subStatus({ claim: true }) 때 자동 확인
+ *    지메일은 점 · +별칭 · googlemail 이 달라도 같은 사람이다. 넣을 때 대표 주소(gmailBox)의 항목(kind 'gmail')을 하나 더 두고,
+ *    그 전에 넣은 명단은 대표 주소의 이메일 해시로 찾는다(emailDoc, 12/29)
  *  · 휴대폰: 구독 화면 '휴대폰 번호로 확인하기'(앱 · 웹)에 번호를 넣으면 subRedeemPromo 가 여기로 넘긴다(시도 횟수 제한 공유)
  * 한 항목은 한 계정만, 한 계정은 한 번만 받는다.
  * 명단 넣기: 관리자가 subGrant({ waitlist: [{ email?, phone?, days }] }) (앱 MY › 설정 › 관리자 · 대기자 명단).
@@ -25,7 +27,7 @@ import { createHash } from 'crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { db, normalizeSub, REPLACE_SUB, type Subscription, logGrant } from './entitlement';
-import { holdOffer, saysPremium } from './offerPure';
+import { gmailBox, holdOffer, saysPremium } from './offerPure';
 
 /** 명단 한 줄이 줄 수 있는 최대 일수 */
 const MAX_WAITLIST_DAYS = 400;
@@ -51,7 +53,8 @@ const cfgRef = () => db.collection('serverConfig').doc('waitlist');
 /** 계정마다 적어 두는 것 — at: '명단에 없음'으로 확인한 때 · heldAt: 옛 앱이 물어 처음 기다리게 한 때 · phone: 그때 번호로 확인된 명단 항목(offerPure.ts OFFER_V) */
 const checkRef = (uid: string) => db.collection('waitlistChecks').doc(uid);
 
-const key = (kind: 'email' | 'phone', v: string) =>
+type Kind = 'email' | 'phone' | 'gmail';
+const key = (kind: Kind, v: string) =>
   createHash('sha256').update(`${SALT}${kind}:${v}`).digest('hex');
 
 export interface WaitlistRow { email?: unknown; phone?: unknown; days?: unknown }
@@ -67,8 +70,10 @@ export async function importWaitlist(rows: unknown): Promise<{ added: number; sk
     const days = Math.min(MAX_WAITLIST_DAYS, Math.max(1, Math.round(Number(r?.days ?? 90))));
     const email = normEmail(r?.email);
     const phone = normPhone(r?.phone);
-    const targets: ['email' | 'phone', string][] = [];
+    const targets: [Kind, string][] = [];
     if (isEmail(email)) targets.push(['email', email]);
+    const box = isEmail(email) ? gmailBox(email) : null;
+    if (box) targets.push(['gmail', box]);
     if (isPhone(phone)) targets.push(['phone', phone]);
     if (!targets.length || !Number.isFinite(days)) { skipped++; continue; }
     // 같은 신청 줄의 이메일 · 번호 항목을 한 묶음(row)으로 — 한 사람이 두 계정으로 두 번 받지 않게(claim)
@@ -102,7 +107,7 @@ async function claim(uid: string, kind: 'email' | 'phone', id: string, v: unknow
     // 같은 신청 줄의 다른 항목(이메일 ↔ 번호) — 같이 묶어, 다른 계정이 나머지 항목으로 또 받지 못하게 한다
     // (row 는 11/28 이후 가져온 명단에만 있다 — 그 전 명단은 한 번 더 넣으면 생긴다)
     const sibs = d.row
-      ? (await tx.get(db.collection('waitlist').where('row', '==', d.row).limit(4))).docs.filter((s) => s.id !== ref.id)
+      ? (await tx.get(db.collection('waitlist').where('row', '==', d.row).limit(6))).docs.filter((s) => s.id !== ref.id)
       : [];
     const { waitlistFrom, ...cur } = normalizeSub(u.data()?.sub);
     // 초대 코드로 받은 자격은 아직 시작 전이면 명단 자격으로 바꿔 준다 — 무료는 여전히 한 번, 기간은 둘 중 긴 쪽
@@ -131,6 +136,17 @@ async function claim(uid: string, kind: 'email' | 'phone', id: string, v: unknow
 }
 
 /**
+ * 이 이메일의 명단 항목. 적힌 그대로를 먼저 보고, 지메일이면 같은 우편함(gmailBox)도 본다. 예전에 넣은 명단에는 'gmail' 항목이 없어
+ * 대표 주소의 이메일 해시까지 본다. 어디에도 없으면 null.
+ */
+async function emailDoc(e: string): Promise<string | null> {
+  const box = gmailBox(e);
+  const ids = [key('email', e), ...(box ? [key('gmail', box), key('email', box), key('email', box.replace('@gmail.', '@googlemail.'))] : [])];
+  const docs = await Promise.all([...new Set(ids)].map((id) => db.collection('waitlist').doc(id).get()));
+  return docs.find((d) => d.exists)?.id ?? null;
+}
+
+/**
  * 인증된 이메일로 자동 확인 (subStatus).
  * '명단에 없음(none)'으로 확인된 계정도 그 뒤에 명단이 새로 들어왔으면 한 번 더 본다(12/13 — 출시 직전까지 대기자가
  * 늘어 명단을 여러 번 넣는데, 먼저 가입한 사람이 이메일로는 영영 못 받던 문제). 확인한 시각은 waitlistChecks/{uid}.
@@ -154,7 +170,8 @@ export async function claimByEmail(uid: string, email: unknown, verified: boolea
     // 마지막 확인 뒤에 들어온 명단이 없으면 볼 것이 없다
     if (!importedAt || (checkedAt && importedAt <= checkedAt)) return null;
   }
-  const sub = await claim(uid, 'email', key('email', e), v);
+  const id = await emailDoc(e);
+  const sub = id ? await claim(uid, 'email', id, v) : null;
   if (sub) return sub === 'held' ? null : sub;
   if (!saysPremium(v)) return null;
   // 명단에 없음 — 표시만(번호로는 나중에 받을 수 있고, 새 명단이 들어오면 다시 본다).
@@ -189,16 +206,18 @@ export async function releaseWaitlist(uid: string): Promise<void> {
 /** 관리자 화면 — 지금 방식과 사람 수(명단 항목 · 명단으로 확인됨(무료 받기 전, 초대 코드로 온 사람은 뺀다) · 스토어 무료 기간 시작) */
 export async function waitlistInfo(): Promise<{ mode: WaitlistMode; listed: number; eligible: number; claimed: number }> {
   const users = db.collection('users');
-  const [cfg, listed, eligible, byCode, claimed] = await Promise.all([
+  const [cfg, listed, boxes, eligible, byCode, claimed] = await Promise.all([
     cfgRef().get(),
     db.collection('waitlist').count().get(),
+    // 지메일 대표 주소 항목은 같은 이메일을 한 번 더 적은 것이라 뺀다
+    db.collection('waitlist').where('kind', '==', 'gmail').count().get(),
     users.where('sub.waitlist', '==', 'eligible').count().get(),
     users.where('sub.waitlist', '==', 'eligible').where('sub.waitlistFrom', '==', 'code').count().get(),
     users.where('sub.waitlist', '==', 'claimed').count().get(),
   ]);
   return {
     mode: modeIn(cfg.data()?.mode),
-    listed: listed.data().count,
+    listed: listed.data().count - boxes.data().count,
     eligible: eligible.data().count - byCode.data().count,
     claimed: claimed.data().count,
   };
