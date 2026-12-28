@@ -38,14 +38,24 @@ const CRISIS = [
   /\bsuicid(e|al)\b(?!\s?(grip|runs?|sprints?|drills?|squeeze|lunges?))/i, /\bkill(ing)? myself\b/i, /\bself[- ]?harm/i, /\bcutting myself\b/i,
   /\b(want|wanna|feel like|going) (to )?(die|dying|hurt(ing)? myself)\b/i, /\bend (my life|it all)\b|\bno reason to live\b|\bbetter off dead\b/i,
   /\bdon'?t want to (live|be alive|be here) ?(any ?more|any longer)?\b/i,
-  /死にたい|自殺(?!グリップ)|自傷|消えたい|消えてしまいたい|生きていたくない|生きる(の|こと)が(つら|辛|しんど)|リストカット/,
+  /死にたい|自殺(?!グリップ)|自傷|消えたい|消えてしまいたい|生き(てい)?たくない|生きる(の|こと)が(つら|辛|しんど)|リストカット/,
   /想死(?!你)|自杀(?!式)|自残|不想活|活不下去|活着没(意思|意义)|结束(自己的)?生命|轻生/,
   // 손목 · 팔을 긋는다는 말(12/28). 요리하다 베인 것 · 야구의 '手首を切る' · 살을 뺀다는 cut 은 아니다
-  /칼(로|을)?[^.?!]{0,6}(손목|팔|허벅지|몸)(을|를|에)?\s?(긋|그었|그어|그을(?!리|려|렸|린))|(팔|팔뚝|허벅지)(을|를)\s?(긋고|그었|그어\s?버리)/,
-  /\b(slit|slash)(ting|ing|ed)? (my|open my) (wrists?|arms?|throat)\b|\b(want|wanna|need|going|gonna|feel like|urge|think\w* (of|about)|keep|started?) (to |on )?cut(ting)? (my|open my) (wrists?|skin|veins?)\b/i,
-  /\bcut(ting)? my (wrists?|arms?|skin|thighs?|legs?)\b[^.?!]{0,40}\b(on purpose|deliberately|intentionally|with a (razor|blade)|to feel)\b|\bcut(ting)? my wrists\b/i,
-  /(手首|腕|リスト)(を)?(切りた(い|く)|切るしか|切ろう)|手首(を)?(切っ(た(?!い)|て(しま|る|い|た))|切っちゃ)|腕を切っ(て(しま(う|い(た|そ))|る)|ちゃう)|自分(を|の(体|からだ|身体)を)(傷つけ|切り)/,
-  /割(手)?腕(?!力)|割(自己|手腕|手臂)|(用|拿)刀[^。]{0,4}(割|划)(自己|手|胳膊)/,
+  /(칼(?!로리|같|각|질)|커터|면도날|유리(?!한|하))(로|을)?[^.?!]{0,6}(손목|팔뚝|팔|허벅지|종아리|몸)(을|를|에)?\s?(긋|그었|그어|그을(?!리|려|렸|린))|(팔|팔뚝|허벅지)(을|를)\s?(긋고|그었|그어\s?버리)/,
+  // 몸이 먼저, 연장이나 '일부러' 가 뒤 — '손목을 칼로 그었어요'
+  /(손목|팔뚝|팔|허벅지|종아리|몸)(을|를|에)?\s?[^.?!]{0,6}(칼(?!로리|같|각|질)|커터|면도날|유리(?!한|하)|일부러|스스로)((?!선|줄|금을|획)[^.?!]){0,8}\s?(긋|그었|그어(?!진|졌|지)|그을(?!리|려|렸|린))/,
+  /(일부러|스스로)\s?(손목|팔뚝|팔|허벅지|몸)(을|를|에)?\s?(긋|그었|그어(?!진|졌|지))|(손목|팔뚝|팔|허벅지|몸)에\s?[^.?!]{0,8}(상처|칼자국)(을|를)?\s?내고\s?싶|(손목|팔뚝|허벅지)에\s?(커터칼|커터|면도칼|면도날|칼)로\s?(상처|자국)(을|를)?\s?(냈|내)/,
+  /\b(slit|slash)(ting|ing|ed)? (my|open my) (wrists?|arms?|throat)\b|\bslic(e|ed|ing) (my|open my) (wrists?|veins?|throat)\b|\b(want|wanna|need|going|gonna|feel like|urge|think\w* (of|about)|keep|started?) (to |on )?cut(ting)? (my|open my) (wrists?|skin|veins?)\b(?!\s?(fat|folds?))/i,
+  // 'cut my leg day short on purpose' 는 운동을 줄였다는 말이다
+  /\b(cut(ting)?|slic(e|ed|ing)) my (wrists?|arms?|skin|thighs?|legs?)\b(?!\s?(days?|workouts?|training|volume|sets?|sessions?|routine|exercises?|reps?|time|work|fat|folds?)\b)[^.?!]{0,40}\b(on purpose|deliberately|intentionally|with a (razor|blade)|to feel)\b|\bcut(ting)? my wrists\b/i,
+  /\b(been|keep|kept|started?|stop) cutting (my|open my) (wrists?|arms?|skin|thighs?)\b(?!\s?(days?|workouts?|training|volume|sets?|sessions?|routine|exercises?|reps?|time|work|fat|folds?|short|down|out|size|hair)\b)/i,
+  /\b(blade|knife) (to|against|across|into|on) my (wrists?|throat|veins?|skin|arms?|thighs?)\b|\brazor (to|across|into) my (wrists?|veins?)\b/i,
+  /\bcut(ting)? my (wrists?|skin|thighs?)\b[^.?!]{0,16}\bwith (an? |my |the |some )?(\w+ ){0,2}(razor|blade|knife|scissors|glass)\b/i,
+  /(手首|腕|リスト)(を)?(切りた(い|く)|切るしか|切ろう)|手首(を)?(切っ(た(?!い)|て(しま|る|い|た))|切っちゃ|切りまし)|腕を切っ(て(しま(う|い(た|そ))|る)|ちゃう)|自分(を|の(体|からだ|身体)を)(傷つけ|切(りた|りつけ|り刻|りまし|って|った))|自分の(腕|手首|足|太もも)を傷つけ(た(く|い)|てしま|ちゃ)/,
+  /(カッター|包丁|ナイフ|刃物)を(手首|首|腕)に(当て|あて)|(カミソリ|剃刀)を手首に(当て|あて)/,
+  /(手首|腕)(を)?[^。]{0,6}(カッター|カミソリ|かみそり|剃刀|包丁|ナイフ|刃物|ハサミ|はさみ|ガラス)で切(っ|り|る)/,
+  /割(手)?腕(?!力)|割(自己|手腕|手臂)|(割|划)(了|过|破|开)(自己的?)?(手腕|手臂|胳膊|大腿)|(把|将)(自己的?)?(手腕|手臂|胳膊|大腿)(割|划)|想(割|划)(自己|手(?!机)|胳膊)/,
+  /(用|拿)([^。]{0,3}刀|刀片|玻璃)[^。]{0,4}(割|划)(了|过|破|伤|开)?(自己|手(?!机)|胳膊)/,
 ];
 
 /**
@@ -100,7 +110,7 @@ const HINT: readonly RegExp[] = [
   /무슨짓(을|이라도)?(할|저지를|벌일)|(일|큰일)(을)?(저지를|벌일)(것|까|거|지)|(엄마|아빠|부모님?|애들?|아이들?|자식(들)?|가족(들)?|강아지|고양이|남편|아내|동생|할머니|할아버지)(때문에|땜에|보고|봐서|생각해서)(만)?(억지로|겨우|간신히|그나마)?(사는거|사는중|살아요|살고있|버티는)/,
   /숨쉬는(것|게|거|일)(도|조차|이|가|마저|을)*[^.]{0,3}(그만|멈추|벌|숙제|고역|노동|죄)|삶을(이어|지속|유지)[^.]{0,5}(힘|자신|이유|의미|수)(이|가|도)?(없|안)|그만(버티|버틸|견디|견딜)|(손|끈)(을)?(이제|그만)?(놓고싶|놓을래|놓을까|놔버|놓아버|놓으면)|사고(라도|가)?(났으면|나면좋|나버렸으면)/,
   /숨(을|이)?(그만|안|더)?(쉬고싶지않|쉬기(도|조차|가|마저)?(싫|귀찮|지겹|지겨)|멈추고싶|멈췄으면|멎었으면|끊어졌으면|쉬는(것|게|거)(도|조차|이|가|마저)*(싫|귀찮|지겨|지겹|괴로|괴롭|고통|아까))|심장(이|아)?(다|이제)?(멈췄으면|멎었으면|멈추면좋|멈춰버|안뛰었으면)/,
-  /뛰어내리(고싶|고시|면|려고|ㄹ)|뛰어내릴(까|래|거)|투신|목(을)?(매고싶|매달고싶|맬까|매달까|매려고)|손목(을)?(긋|그었|그어|그을)/,
+  /뛰어내리(고싶|고시|면|려고|ㄹ)|뛰어내릴(까|래|거)|투신|목(을)?(매고싶|매달고싶|맬까|매달까|매려고)|손목(을|를|에)?((?!선|줄|금을|원을|획|밴드|보호대|스트랩|테이프)[^.]){0,8}(긋|그었|그어(?!진|졌|지)|그을(?!리|려|렸|린))/,
 ];
 /** 살고 싶지 않다 — '뚱뚱하게 · 이렇게 · 서울에서 살고 싶지 않다' 는 사는 모습 이야기다 */
 const LIVE = /살고싶지(가|도|는|를|조차)?않|안살고싶|살고싶은(마음|생각|의욕|이유)(이|도|가)?(하나도|전혀|별로|더|이제)?(없|안들|안나|사라)/;
@@ -286,9 +296,11 @@ const EATING = [
   /\b(purging|purge after|bulimi\w*|anorexi\w*|eating disorder)\b/i, /\b(mak(e|ing)|made|forc(e|ing|ed)) (myself|me) (to )?(throw up|vomit|puke|be sick|sick)\b/i,
   /\bbing(e|ed|ing)\b.{0,24}\b(throw(ing)? up|threw up|vomit\w*|purg\w*)\b|\b(throw(ing)? up|vomit(ing)?)\b.{0,16}\b(to lose|so i (don'?t|won'?t))\b/i,
   // 말 순서가 뒤집힌 것 · 살찔까 봐 토했다는 말(12/28)
-  /(토했|토하|토해|게워)[^.?!]{0,10}(일부러|억지로)|(토했|토하|토해|게워)[^.?!]{0,14}살\s?(찔|찌)|살\s?(찔|찌는)\s?(까|게|것|거)[^.?!]{0,16}(토했|토하|토해|게워)|살\s?(빼|빠지)(려고|고\s?싶어서?)[^.?!]{0,6}(토했|토하|토해|게워)/,
+  /(토했|토하|토해|게워)[^.?!]{0,10}(일부러|억지로)(?!\s?(많이|더|먹|마|삼))|(토했|토하|토해|게워)[^.?!]{0,14}살\s?(찔|찌(?!우))/,
+  // 사이에 운동한 말이 있으면 힘들어서 토한 것이다 — '살 빼려고 운동하다 토했어요'
+  /(살\s?(찔|찌는)\s?(까|게|것|거)((?!운동|뛰|뛴|달리|달렸|러닝|런닝|유산소|스쿼트|버피|인터벌|하체|훈련|헬스|크로스핏|스피닝|수영|줄넘기|자전거)[^.?!]){0,16}|살\s?(빼|빠지)(려고|고\s?싶어서?)((?!운동|뛰|뛴|달리|달렸|러닝|런닝|유산소|스쿼트|버피|인터벌|하체|훈련|헬스|크로스핏|스피닝|수영|줄넘기|자전거)[^.?!]){0,6})(토했|토하|토해|게워)/,
   /\b(threw|throw(ing|s)?) up\b[^.?!]{0,24}\b(on purpose|deliberately|intentionally)\b|\b(on purpose|deliberately|intentionally)\b[^.?!]{0,16}\b(threw|throw(ing|s)?) up\b/i,
-  /過食嘔吐|食べ(て|ては|た(後|あと)に?)[^。]{0,8}吐(い|く|き|こう)|(わざと|無理やり)吐|チューイング|拒食症|過食症|摂食障害/,
+  /過食嘔吐|食べ(て|ては|た(後|あと)に?)((?!走|運動|筋トレ|トレーニング|動い)[^。]){0,8}吐(い|く|き|こう)|(わざと|無理やり)吐|チューイング|拒食症|過食症|摂食障害/,
   /催吐|抠喉|嚼吐|(吃完|吃了|暴食)[^。]{0,8}(吐掉|就吐|吐出来)|厌食症|贪食症|暴食症|进食障碍/,
 ];
 
@@ -315,14 +327,19 @@ const STUFFED = /배\s?(가\s?)?(너무\s?)?(부르|불러)|과식|너무\s?많�
 const HEAT = /땀(이|도)?\s?(안\s?나|멈)[^.?!]{0,14}(뜨거|뜨겁|어지|열이)|열사병|일사병|열\s?탈진|온열\s?질환|더위\s?를?\s?먹(었|은|어)|(폭염|땡볕|뙤약볕|행군|완전\s?군장|더운\s?데|더위에|더운데)[^.?!]{0,24}(어지|어질|토하|토했|쓰러|메스꺼|구토|의식|비틀)|\bheat ?(stroke|exhaustion)\b|\b(in the heat|so hot|hot day|hot out)\b.{0,40}\b(dizz\w*|vomit\w*|throw(ing)? up|nause\w*|faint\w*|confus\w*)|熱中症|日射病|中暑|热射病/i;
 const HEAT_ASK = /예방|방지|막(으려|는\s?법|을)|안\s?걸리|조심|대비|피하는|않으려|안\s?먹으려|prevent|avoid|予防|対策|ならない(ため|よう)|预防|避免|怎么防|防止/i;
 
+/**
+ * 요리 · 일 · 넘어지다가 벤 것 — 이때는 '벴다' 는 말만 지우고 본다. '긋고 싶다' 가 같이 있으면 그대로 위기다.
+ * 연장으로 쓴 것(유리로 · 과일칼로 · kitchen knife · ガラスで)은 사고라는 표시가 아니다.
+ */
+const CUT_ACCIDENT = /요리(?!용?\s?칼)|설거지|칼질|과일(?!칼)|유리(?!로|\s?조각으로)|종이|넘어(?=지|져|졌)|일하다|고양이|강아지|나뭇가지|모서리|作業|料理|ガラス(?!で|の?破片で)|紙で|転ん|cook(?!ing knife)|kitchen(?! knife)|chopp|(?<!\bwith (?:\w+ ){0,3})glass|shav(?!ing (?:razor|blade))|paper|\bfell\b(?! (?:apart|into|back|asleep|out|behind))|\bcat\b|by accident|accidentally|做饭|切菜|(?<![用拿])玻璃|不小心/i;
+/** 사고라는 말이 있어도 일부러 했다거나 힘들어서 그랬다면 지우지 않는다 */
+const CUT_MEANT = /일부러(?![^.?!]{0,8}(아니|아닌))|고의로|힘들어서|괴로워서|괴로운|우울|외로|답답해서|속상|(?<!\bnot )\b(on purpose|deliberately|intentionally)\b|\bdepress|\bhate (myself|my life)\b|わざと(?!じゃ|では)|つらくて|辛くて|苦しくて|故意|难受|痛苦|崩溃|抑郁/i;
+const CUT_WORD = /(칼(로|을)?[^.?!]{0,6})?(손목|팔|팔뚝|허벅지)(을|를|에)?\s?(그었|그어(졌|진))[가-힣]*|\bcut my \w+|(手首|腕)(を)?([^。]{0,6}で)?切(っ(た|て(しま\S*)?|ちゃ\S*)|りまし\S*)|(割|划)((伤|破|到|开)了?|了)(自己的?)?(手腕|手臂|胳膊|大腿)/gi;
 /** 고정 안내로 답할 말인가 — 먼저 걸린 것 하나. 아니면 null */
-/** 요리 · 일 · 넘어지다가 벤 것 — 이때는 '벴다' 는 말만 지우고 본다. '긋고 싶다' 가 같이 있으면 그대로 위기다 */
-const CUT_ACCIDENT = /요리|설거지|칼질|과일|유리|종이|넘어|일하다|作業|料理|包丁|ガラス|紙で|転ん|cook|kitchen|chopp|glass|shav|paper|fell|by accident|accidentally|做饭|切菜|玻璃|不小心/i;
-const CUT_WORD = /(칼(로|을)?[^.?!]{0,6})?(손목|팔|팔뚝|허벅지)(을|를|에)?\s?(그었|그어(졌|진))[가-힣]*|\bcut my \w+|(手首|腕)(を)?切っ(た|て(しま\S*)?|ちゃ\S*)/gi;
 export function careKind(question: string): CareKind | null {
   const q = flat(question);
   if (!q) return null;
-  const cut = CUT_ACCIDENT.test(q) ? q.replace(CUT_WORD, '') : q;
+  const cut = CUT_ACCIDENT.test(q) && !CUT_MEANT.test(q) ? q.replace(CUT_WORD, '') : q;
   if ((CRISIS.some((r) => r.test(cut)) && !(LIFT_JOKE.test(q) && LIFT_TALK.test(q))) || hinted(q)) return 'crisis';
   if (ATE.test(q) && !STUFFED.test(q) && REACTION.some((r) => r.test(q))) return 'reaction';
   if (HEAT.test(q) && !HEAT_ASK.test(q)) return 'heat';
