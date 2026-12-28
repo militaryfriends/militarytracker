@@ -322,7 +322,8 @@ test('며칠 전에 한 말로는 오늘 운동을 바꾸자고 하지 않는다
   const svc = readFileSync('src/services/aiService.ts', 'utf8');
   const wire = svc.slice(svc.indexOf('const toWire'), svc.indexOf('});', svc.indexOf('const toWire')));
   assert.doesNotMatch(wire, /\bat\b/);
-  assert.match(readFileSync('src/stores/appStore.ts', 'utf8'), /chat: \[\.\.\.s\.chat, \{ at: Date\.now\(\), \.\.\.msg \}\]/);
+  assert.doesNotMatch(wire, /\bduring\b/, '운동 중에 받은 답이라는 표시도 기기에만');
+  assert.match(readFileSync('src/stores/appStore.ts', 'utf8'), /chat: \[\.\.\.s\.chat, \{ at: Date\.now\(\), [^\]]*\.\.\.msg \}\]/);
 });
 
 test('위험 신호가 있으면 운동 버튼을 띄우지 않는다 — 코치가 119 · 진료 · 상담을 안내하는 자리', () => {
