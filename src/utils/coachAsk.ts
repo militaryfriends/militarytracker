@@ -210,7 +210,8 @@ export interface AskWhen { once: boolean; later: boolean; also: boolean }
 const ONCE = /오늘|지금(?!\s?(?:하는\s?)?(?:루틴|플랜|짠))|이번\s?(?:주|만|한\s?번|에만)|\b(?:today|tonight|right now|this (?:time|week))\b|今日|今(?!の?(?:ルーティン|ルーチン|メニュー|プラン)|[年後])|今回|今天|现在(?!的?(?:计划|训练|课表))|这次|这周|这星期/i;
 /** 며칠 이어지는 사정 — 바로 앞에서 한 말까지 본다 */
 const AWAY = /여행|출장|호텔|숙소|휴가|당분간|잠시|\b(?:travel\w*|trip|hotel|vacation|holidays?|out of town|for now)\b|旅行|出張|ホテル|当分|しばらく|出差|酒店|度假|暂时/i;
-const LATER = /다음\s?(?:부터|번|주|달|운동|날)|다음에(?!\s?(?:뭐|뭘|무엇|할|하|어떤))|앞으로|이제부터|내일|모레|\b(?:next (?:time|week|workout|session)|from now on|going forward|tomorrow)\b|次(?:から|回)|今後|これから|明日|来週|下次|以后|今后|明天|下周/i;
+/** 운동 중의 '다음 운동' 은 다음 종목이다 — 여기 넣지 않는다 */
+const LATER = /다음\s?(?:부터|번|주|달|날)|다음에(?!\s?(?:뭐|뭘|무엇|할|하|어떤))|앞으로|이제부터|내일|모레|\b(?:next (?:time|week|workout|session)|from now on|going forward|tomorrow)\b|次(?:から|回)|今後|これから|明日|来週|下次|以后|今后|明天|下周/i;
 const ALSO = /[가-힣]도\s?(?:(?:좀|조금|같이|더|살짝|약간|함께|한번)\s?){0,2}(?:하고|하면|할|해\s?(?:보|주|야)|넣|추가|시키)|더\s?(?:하고|할|해도)|추가로|\b(?:also|as well|on top|extra|some more)\b|\btoo\s*(?:[?.!,]|$)|も(?:少し|ちょっと|一緒に|軽く)?(?:や|し|入れ|鍛)|ついでに|もう少し|也(?:想|要|可以|练|做|加)|顺便|再(?:练|加|做|来)/i;
 export const askWhen = (text: string, before: readonly string[] = []): AskWhen => ({
   once: ONCE.test(text) || [text, ...before.slice(-2)].some((x) => AWAY.test(x)), later: LATER.test(text), also: ALSO.test(text),
