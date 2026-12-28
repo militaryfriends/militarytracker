@@ -19,7 +19,7 @@ import { OWN_APP } from './health/types';
 import { SOCIAL } from '../config/social';
 import { socialTestOn } from './socialTest';
 import { hasNativePart, nativeRev, NATIVE_REV_SOCIAL } from '../utils/nativeBuild';
-import { appleRevokeRequest, codeOf, loginWays, socialWhy } from '../utils/socialLogin';
+import { appleOnly, appleRevokeRequest, codeOf, loginWays, socialWhy } from '../utils/socialLogin';
 import { KrFail, krLinks, krPartOk, signInKr, unlinkNaver } from './socialKr';
 import { t } from '../i18n';
 
@@ -172,8 +172,15 @@ const providerIds = (): string[] => auth.currentUser?.providerData.map((p) => p.
 /** 계정을 지울 때 애플 창이 한 번 더 뜨는 계정 · 기기인가 */
 export const appleOnDelete = (): boolean => Platform.OS === 'ios' && partOk('appleSignIn') && providerIds().includes('apple.com');
 
-/** 지금 계정에 들어오는 방법('Google' · '이메일' …) — 설정이 보여 준다 */
-export const myLoginWays = (): string[] => (auth.currentUser ? loginWays(providerIds(), auth.currentUser.uid) : []);
+/** 지금 계정에 들어오는 방법('Google' · '이메일' …)과 이메일 — 설정이 보여 준다. apple = 애플로만 들어와 안드로이드에서는 못 여는 계정 */
+export function myLogin(): { ways: string[]; email: string; apple: boolean } {
+  const u = auth.currentUser;
+  const ids = providerIds();
+  return { ways: u ? loginWays(ids, u.uid) : [], email: u?.email ?? '', apple: appleOnly(ids) };
+}
+
+/** 애플 버튼이 없는 기기에서 구글로 들어온 계정인가 — 아이폰에서 Apple로 가입한 사람이 여기로 잘못 들어왔을 수 있다 */
+export const googleWithoutApple = (): boolean => Platform.OS !== 'ios' && providerIds().includes('google.com');
 
 /** 애플 서버가 답하지 않을 때 삭제가 멈춰 있지 않게 */
 const REVOKE_WAIT_MS = 10_000;

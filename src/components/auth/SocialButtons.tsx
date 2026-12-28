@@ -6,7 +6,7 @@
  * 항상 다크(로그인 화면 팔레트). 애플 · 구글 버튼 모양은 두 회사 지침대로다(12/28, 아래 GOOGLE · AppleButton).
  */
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Linking, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Image, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '../Text';
@@ -20,6 +20,7 @@ import { hasSocialConsent, saveSocialConsent } from '../../services/socialConsen
 import { lastLoginWays } from '../../services/socialWays';
 import { NO_SOCIAL, anySocial, appleMod, signInWithSocial, socialMessage, socialSupport, SocialCancel, type SocialKind } from '../../services/socialAuth';
 import { finishKrWebReturn } from '../../services/socialKr';
+import { makePress } from '../../utils/socialPress';
 import { SOCIAL } from '../../config/social';
 
 /** 동의 시트가 닫히는 시간보다 조금 길게 — 닫혔다는 신호(onDismiss)가 안 와도 이만큼 뒤에는 로그인을 시작한다 */
@@ -49,15 +50,32 @@ interface Props {
 export function SocialButtons({ sup, onBusy, disabled = false }: Props) {
   const [busy, setBusy] = useState<SocialKind | null>(null);
   const [ask, setAsk] = useState<SocialKind | null>(null);
-  // 로그아웃한 사람에게 그 계정이 어떻게 로그인하는지 — 다른 버튼을 누르면 빈 새 계정이 만들어진다
+  // 로그아웃한 사람에게 이 기기에서 어떻게 로그인했는지 — 다른 버튼을 누르면 빈 새 계정이 만들어진다
   const [ways, setWays] = useState<string[]>([]);
   useEffect(() => { lastLoginWays().then(setWays); }, []);
-  // 누르는 순간 잠근다 — busy 는 다음 그림부터라 빠르게 두 번 누르면 로그인이 두 번 시작됐다
-  const lock = useRef(false);
-  // 동의를 마친 로그인 — 시트가 다 닫힌 뒤에 시작한다
-  const next = useRef<SocialKind | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => { next.current = null; clearTimeout(timer.current); }, []);
+  const tell = useRef(onBusy);
+  tell.current = onBusy;
+  // 누른 뒤의 순서(잠금 → 동의 시트 → 로그인 창 → 풀기)는 utils/socialPress.ts
+  const [flow] = useState(() => makePress<SocialKind>({
+    // 동의 기록은 로그아웃 · 탈퇴 때 지운다(온10) — 다른 사람이 같은 폰으로 가입하면 시트를 다시 본다
+    agreed: hasSocialConsent,
+    sheet: setAsk,
+    signIn: signInWithSocial,
+    busy: (kind) => { setBusy(kind); tell.current?.(kind !== null); },
+    done: () => haptic.success(),
+    failed: (e) => {
+      if (e instanceof SocialCancel) return;
+      haptic.error();
+      showAlert('로그인 실패', socialMessage(e), [
+        { text: '문의하기', onPress: () => askSupport('밀리터리트래커 로그인 문의') },
+        { text: '확인' },
+      ]);
+    },
+    // 아이폰은 시트가 닫히는 중에 로그인 창을 띄우면 창이 시트와 함께 사라진다 — 다 닫힌 뒤(onDismiss)에 시작한다
+    sheetMs: Platform.OS === 'ios' ? SHEET_CLOSE_MS : 0,
+    holdMs: DONE_HOLD_MS,
+  }));
+  useEffect(() => flow.leave, [flow]);
   // 웹 — 카카오 · 네이버에 다녀와 이 화면으로 돌아왔으면(주소에 표가 붙어 있다) 로그인을 마무리한다
   useEffect(() => {
     if (!SOCIAL.krOnWeb) return;
@@ -67,53 +85,11 @@ export function SocialButtons({ sup, onBusy, disabled = false }: Props) {
   }, []);
   if (!sup || !anySocial(sup)) return null;
 
-  const free = () => {
-    lock.current = false;
-    setBusy(null);
-    onBusy?.(false);
-  };
-
-  const go = async (kind: SocialKind) => {
-    lock.current = true;
-    setBusy(kind);
-    onBusy?.(true);
-    try {
-      await signInWithSocial(kind);
-      haptic.success();
-      // 화면이 바뀔 때까지(계정 정보를 받는 1~3초) 도는 표시를 그대로 둔다 — 바로 풀면 안 된 줄 알고 또 누른다
-      timer.current = setTimeout(free, DONE_HOLD_MS);
-    } catch (e) {
-      free();
-      if (e instanceof SocialCancel) return;
-      haptic.error();
-      showAlert('로그인 실패', socialMessage(e), [
-        { text: '문의하기', onPress: () => askSupport('밀리터리트래커 로그인 문의') },
-        { text: '확인' },
-      ]);
-    }
-  };
-
-  const press = async (kind: SocialKind) => {
-    if (lock.current || disabled) return;
-    lock.current = true;
-    haptic.tap();
-    // 동의 기록은 로그아웃 · 탈퇴 때 지운다(온10) — 다른 사람이 같은 폰으로 가입하면 시트를 다시 본다
-    const agreed = await hasSocialConsent();
-    if (agreed) go(kind);
-    else setAsk(kind);
-  };
-
-  /** 동의를 마친 로그인을 시작한다 — 두 번 불려도 한 번만 */
-  const start = () => {
-    const kind = next.current;
-    next.current = null;
-    if (kind) go(kind);
-  };
-
+  const press = (kind: SocialKind) => { if (!disabled && flow.press(kind)) haptic.tap(); };
   const off = !!busy || disabled;
   return (
     <View style={s.wrap}>
-      {ways.length ? <Text style={s.ways}>{t('이 기기에서 쓰던 계정은 {ways}로 로그인해요.', { ways: ways.map((w) => t(w)).join(' · ') })}</Text> : null}
+      {ways.length ? <Text style={s.ways}>{t('이 기기에서는 {ways}로 로그인했어요.', { ways: ways.map((w) => t(w)).join(' · ') })}</Text> : null}
       {sup.kakao ? (
         <PressableScale style={[s.btn, s.kakao]} onPress={() => press('kakao')} disabled={off}
           accessibilityRole="button" accessibilityLabel={t('카카오 로그인')}>
@@ -154,16 +130,13 @@ export function SocialButtons({ sup, onBusy, disabled = false }: Props) {
       ) : null}
       <ConsentSheet
         open={ask !== null}
-        onClose={() => { lock.current = false; setAsk(null); }}
+        onClose={flow.cancel}
         onAgree={() => {
-          next.current = ask;
-          setAsk(null);
+          if (!ask) return;
           saveSocialConsent();
-          // 아이폰은 시트가 닫히는 중에 로그인 창을 띄우면 창이 시트와 함께 사라진다 — 다 닫힌 뒤(onDismiss)에 시작한다
-          if (Platform.OS === 'ios') timer.current = setTimeout(start, SHEET_CLOSE_MS);
-          else start();
+          flow.agree(ask);
         }}
-        onDismiss={start}
+        onDismiss={flow.sheetClosed}
       />
     </View>
   );
@@ -200,19 +173,22 @@ function ConsentSheet({ open, onClose, onAgree, onDismiss }: { open: boolean; on
   const close = () => { if (!sent.current) onClose(); };
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={close} onDismiss={onDismiss} statusBarTranslucent>
-      <Pressable style={s.dim} onPress={close} accessibilityLabel={t('닫기')} />
+      <Pressable style={[s.dim, { minHeight: insets.top + 24 }]} onPress={close} accessibilityLabel={t('닫기')} />
       <View style={[s.sheet, { paddingBottom: insets.bottom + 16 }]}>
         <View style={s.grab} />
-        <Text style={s.title}>시작하기 전에 확인해 주세요</Text>
-        <Text style={s.sub}>처음이면 새로 가입돼요. 이미 가입하셨다면 처음 가입한 방법으로 로그인해 주세요.</Text>
-        <Pressable style={s.allRow} onPress={() => { haptic.select(); const v = !all; setA({ terms: v, privacy: v, health: v }); }}
-          accessibilityRole="checkbox" accessibilityState={{ checked: all }}>
-          <Text style={[s.box, all && s.boxOn]}>{all ? '✓' : ''}</Text>
-          <Text style={s.allTxt}>모두 동의합니다</Text>
-        </Pressable>
-        <Row on={a.terms} onToggle={() => setA((x) => ({ ...x, terms: !x.terms }))} label="[필수] 만 14세 이상 · 이용약관 동의" url={LEGAL.terms} />
-        <Row on={a.privacy} onToggle={() => setA((x) => ({ ...x, privacy: !x.privacy }))} label="[필수] 개인정보 수집·이용 동의" url={LEGAL.privacy} />
-        <Row on={a.health} onToggle={() => setA((x) => ({ ...x, health: !x.health }))} label="[필수] 건강정보(신체·운동 기록) 수집·이용 동의" url={LEGAL.privacy} />
+        {/* 글만 스크롤되고 [동의하고 계속하기]는 늘 보인다 — 글자를 크게 쓰는 작은 폰에서는 버튼이 화면 밖으로 밀려 가입을 못 했다(12/28) */}
+        <ScrollView style={s.body} bounces={false} showsVerticalScrollIndicator={false}>
+          <Text style={s.title}>시작하기 전에 확인해 주세요</Text>
+          <Text style={s.sub}>처음이면 새로 가입돼요. 이미 가입하셨다면 처음 가입한 방법으로 로그인해 주세요.</Text>
+          <Pressable style={s.allRow} onPress={() => { haptic.select(); const v = !all; setA({ terms: v, privacy: v, health: v }); }}
+            accessibilityRole="checkbox" accessibilityState={{ checked: all }}>
+            <Text style={[s.box, all && s.boxOn]}>{all ? '✓' : ''}</Text>
+            <Text style={s.allTxt}>모두 동의합니다</Text>
+          </Pressable>
+          <Row on={a.terms} onToggle={() => setA((x) => ({ ...x, terms: !x.terms }))} label="[필수] 만 14세 이상 · 이용약관 동의" url={LEGAL.terms} />
+          <Row on={a.privacy} onToggle={() => setA((x) => ({ ...x, privacy: !x.privacy }))} label="[필수] 개인정보 수집·이용 동의" url={LEGAL.privacy} />
+          <Row on={a.health} onToggle={() => setA((x) => ({ ...x, health: !x.health }))} label="[필수] 건강정보(신체·운동 기록) 수집·이용 동의" url={LEGAL.privacy} />
+        </ScrollView>
         <PressableScale style={[s.go, !all && { opacity: 0.4 }]} disabled={!all} dimDisabled={false}
           onPress={() => {
             if (sent.current) return;
@@ -275,8 +251,9 @@ const s = StyleSheet.create({
   naverN: { fontSize: 17, fontWeight: '900', color: NAVER.ink },
   txt: { fontSize: 16, fontWeight: '700' },
   dim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
-  sheet: { backgroundColor: D.panel, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 22, paddingTop: 10 },
+  sheet: { flexShrink: 1, backgroundColor: D.panel, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 22, paddingTop: 10 },
   grab: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: D.line2, marginBottom: 14 },
+  body: { flexGrow: 0, flexShrink: 1 },
   title: { fontSize: 19, fontWeight: '800', color: D.ink },
   sub: { marginTop: 6, fontSize: 13.5, color: D.muted, lineHeight: 19 },
   allRow: { marginTop: 16, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, borderBottomWidth: 1, borderBottomColor: D.line },
