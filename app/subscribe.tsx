@@ -212,7 +212,8 @@ export default function SubscribeScreen() {
       return null;
     }
   }, [chosen, bodyProject, analysis, profile?.strategy]);
-  const dayKcal = calcBodyStats(profile, weights, bodyProject)?.kcal ?? chosen?.nutrition.kcal;
+  // 방금 고른 카드가 있으면 그 카드의 칼로리 — 앞 화면은 1,780인데 여기서는 지금 프로필로 계산한 2,200이 나왔다(12/29)
+  const dayKcal = chosen?.nutrition.kcal ?? calcBodyStats(profile, weights, bodyProject)?.kcal;
   // 멈춘 프로젝트로 돌아온 사람 — '9개월 · 56.6kg → 52.5kg'만 보이면 9개월을 새로 하는 줄 안다(12/24 검수)
   const checkins = useAppStore((st) => st.checkins);
   const resumePct = useMemo(() => {
