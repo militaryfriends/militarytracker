@@ -256,11 +256,10 @@ test("운동 밖에서 '마지막에 · ○○ 끝나고' 는 오늘 조금 더 
 test("질문에만 있는 '때' — 오늘만 · 다음부터 · 조금 더", () => {
   const swap = '벤치프레스 대신 덤벨 벤치프레스 4세트';
   assert.ok(go(swap, asked('벤치프레스가 재미없어요')));
-  // 오늘 · 지금 이야기 — 답이 다음 날을 콕 집었으면 루틴이다
-  for (const q of ['오늘 벤치가 너무 안 됐어요', '지금 벤치에 사람이 있어요', '今日はベンチが空いていません', '今天卧推架有人']) {
-    assert.equal(go(swap, asked(q)), null, q);
-    assert.ok(go(`다음 상체 날 ${swap}`, asked(q)), q);
-  }
+  // 오늘 · 지금 이야기 — 서버 코치는 언제나 '다음 ○○ 날' 로 답하니 그 말로는 가릴 수 없다(여섯 번째 검수). 오늘 운동을 끝낸 뒤에 돌아보는 말만 루틴이다
+  for (const q of ['오늘 벤치가 너무 안 됐어요', '지금 벤치에 사람이 있어요', '今日はベンチが空いていません', '今天卧推架有人']) for (const a of [swap, `다음 상체 날 ${swap}`]) assert.equal(go(a, asked(q)), null, `${q} → ${a}`);
+  assert.equal(go(swap, { ...asked('오늘 벤치가 너무 안 됐어요'), done: true }), null);
+  assert.ok(go(`다음 상체 날 ${swap}`, { ...asked('오늘 벤치가 너무 안 됐어요'), done: true }));
   // 며칠의 사정 · 다른 하루 — 답이 '다음' 이라고 해도 루틴을 바꾸지 않는다
   for (const said of [['오늘 여행지 헬스장인데 벤치가 없어요'], ['출장 와서 호텔 헬스장이에요', '여기는 벤치가 없네요'], ["I'm travelling and there's no bench"], ['내일 벤치가 공사 중이래요'], ['주말에는 다른 헬스장 가는데 벤치가 없어요']]) {
     assert.equal(go(swap, asked(...said)), null, said.join(' / '));

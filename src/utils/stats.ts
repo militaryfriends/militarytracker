@@ -48,6 +48,11 @@ export const doneToday = (logs: readonly WorkoutLog[]): boolean => {
   const day = localDate();
   return logs.some((l) => l.date === day && l.dayIdx !== CARDIO_DAY_IDX && l.totalSets > 0);
 };
+/** 그때(ms) 이미 그날 루틴 운동을 끝낸 뒤였나 — 운동 전에 코치에게 한 "오늘은 …" 과 끝내고 돌아본 "오늘은 …" 을 가린다 */
+export const doneBy = (logs: readonly WorkoutLog[], at: number): boolean => {
+  const day = localDate(new Date(at));
+  return logs.some((l) => l.date === day && l.dayIdx !== CARDIO_DAY_IDX && l.totalSets > 0 && Date.parse(l.createdAt) <= at);
+};
 
 // ─── 다음 운동 데이 ────────────────────────────────────────────────────────
 export function nextDayIdx(logs: WorkoutLog[], plan: Plan | null): number {

@@ -70,9 +70,78 @@ test('하루짜리 사정 — 내일 · 주말 · 요일 · 여행 · 고장에�
     ['ja', 'あさっては実家なのでスクワットができません'], ['ja', '週末は別のジムでスクワットラックがないです'], ['ja', 'ラックが壊れています', 'じゃあスクワットは何をすれば?'],
     ['zh', '后天回老家，那边不能深蹲'], ['zh', '周末去别的健身房，没有深蹲架'], ['zh', '深蹲架坏了', '那深蹲换什么'],
   ] as [L, ...string[]][]) for (const s of [SQUAT[lang], next[lang]]) assert.equal(card(lang, said, s, { today: 1 }), null, `${said.join(' / ')} → ${s}`);
-  // '오늘 · 지금' 은 답이 다음 날을 콕 집었을 때만
-  assert.equal(card('ko', ['오늘은 집이라 스쿼트를 못 해요'], SQUAT.ko, { today: 1 }), null);
-  assert.ok(card('ko', ['오늘 스쿼트가 제일 별로였어요'], next.ko, { today: 1 }));
+});
+
+/** 서버 코치는 언제나 '다음 ○○ 날' 로 답한다 — 그래서 답이 아니라 회원의 말로 오늘 이야기인지 가린다 */
+const NEXT_DAY: Record<'sq' | 'be' | 'pu' | 'hi' | 'lc', Record<L, string>> = {
+  sq: { ko: '다음 하체 날 바벨 스쿼트 대신 고블릿 스쿼트 4세트', en: 'On your next Legs day, do goblet squat instead of barbell squat, 4 sets', ja: '次の下半身の日はバーベルスクワットの代わりにゴブレットスクワット4セット', zh: '下次腿日把杠铃深蹲换成高脚杯深蹲，4组' },
+  be: { ko: '다음 상체 날 스미스머신 벤치프레스 대신 인클라인 벤치프레스 4세트', en: `On your next Upper body day, do ${SHOW.en('인클라인 벤치프레스')} instead of ${SHOW.en('스미스머신 벤치프레스')}, 4 sets`, ja: `次の上半身の日は${SHOW.ja('스미스머신 벤치프레스')}の代わりに${SHOW.ja('인클라인 벤치프레스')}を4セット`, zh: `下次上肢日把${SHOW.zh('스미스머신 벤치프레스')}换成${SHOW.zh('인클라인 벤치프레스')}，4组` },
+  pu: { ko: '다음 상체 날 풀업 대신 랫풀다운 3세트', en: `On your next Upper body day, do ${SHOW.en('랫풀다운')} instead of ${SHOW.en('풀업')}, 3 sets`, ja: `次の上半身の日は${SHOW.ja('풀업')}の代わりに${SHOW.ja('랫풀다운')}を3セット`, zh: `下次上肢日把${SHOW.zh('풀업')}换成${SHOW.zh('랫풀다운')}，3组` },
+  hi: { ko: '다음 하체 날 힙쓰러스트 대신 글루트 브릿지 4세트', en: `On your next Legs day, do ${SHOW.en('글루트 브릿지')} instead of ${SHOW.en('힙쓰러스트')}, 4 sets`, ja: `次の下半身の日は${SHOW.ja('힙쓰러스트')}の代わりに${SHOW.ja('글루트 브릿지')}を4セット`, zh: `下次腿日把${SHOW.zh('힙쓰러스트')}换成${SHOW.zh('글루트 브릿지')}，4组` },
+  lc: { ko: '다음 하체 날 레그컬 대신 루마니안 데드리프트 3세트', en: `On your next Legs day, do ${SHOW.en('루마니안 데드리프트 (하체)')} instead of ${SHOW.en('레그컬')}, 3 sets`, ja: `次の下半身の日は${SHOW.ja('레그컬')}の代わりに${SHOW.ja('루마니안 데드리프트 (하체)')}を3セット`, zh: `下次腿日把${SHOW.zh('레그컬')}换成${SHOW.zh('루마니안 데드리프트 (하체)')}，3组` },
+};
+type Row = [L, keyof typeof NEXT_DAY, string];
+/** 운동 전에 물은 것과(루틴), 운동 중에 물은 것('다음 ○○ 날' 을 뗀 답 = 지금 운동) */
+const before = (lang: L, k: keyof typeof NEXT_DAY, q: string, o: Partial<CoachMoveCtx> = {}) => card(lang, [q], NEXT_DAY[k][lang], { today: k === 'be' || k === 'pu' ? 0 : 1, ...o });
+const inRun = (lang: L, k: keyof typeof NEXT_DAY, q: string) => {
+  const d = k === 'be' || k === 'pu' ? 0 : 1;
+  return card(lang, [q], NEXT_DAY[k][lang].replace(/^다음 .*? 날 |^On your next .*? day, |^次の.*?の日は|^下次.*?日/, ''), { today: d, now: PLAN.days[d].ids, left: PLAN.days[d].ids, during: true });
+};
+
+test('"오늘은 스쿼트 말고" 는 오늘 이야기다 — 답이 "다음 하체 날" 이라고 해도 루틴을 바꾸지 않는다(12/28 여섯 번째 검수)', () => {
+  for (const [lang, k, q] of [
+    ['ko', 'sq', '오늘은 스쿼트 말고 다른 거 하고 싶어요'], ['ko', 'pu', '오늘은 풀업이 하기 싫어요 다른 거 없어요?'], ['ko', 'be', '오늘 벤치 자리가 없어요 다른 거 뭐 있어요?'], ['ko', 'sq', '지금 랙이 다 차서 스쿼트를 못 하겠어요'], ['ko', 'sq', '오늘은 집이라 스쿼트를 못 해요'],
+    ['en', 'sq', "I don't want to squat today, what else can I do?"], ['en', 'be', 'The bench is taken right now, can I swap it?'], ['en', 'pu', 'Pull-ups are too hard today, got something easier?'],
+    ['ja', 'sq', '今日はスクワットじゃないのがやりたいです'], ['ja', 'be', '今日はベンチが混んでいるのでベンチプレスを変えたいです'], ['ja', 'be', 'あとででかけるのでベンチプレスは別のがいいです'],
+    ['zh', 'sq', '今天不想做深蹲，有别的吗'], ['zh', 'be', '今天人太多，卧推换一个吧'],
+  ] as Row[]) assert.equal(before(lang, k, q), null, q);
+  // 오늘 운동을 끝낸 뒤의 '오늘' 은 돌아보는 말이다 — 그때는 다음 이야기다
+  for (const [lang, k, q] of [['ko', 'sq', '오늘 스쿼트가 제일 별로였어요'], ['ko', 'lc', '오늘 레그컬이 제일 별로였어요'], ['en', 'pu', 'Pull-ups were the worst today']] as Row[]) {
+    assert.equal(before(lang, k, q), null, `운동 전 ${q}`);
+    assert.ok(before(lang, k, q, { done: true }), `끝낸 뒤 ${q}`);
+  }
+  assert.equal(card('ko', ['오늘 스쿼트가 제일 별로였어요'], SQUAT.ko, { today: 1, done: true }), null);
+  // 루틴을 부르는 '이번' 은 하루 이야기가 아니다
+  for (const q of ['이번 루틴에서 스쿼트를 빼고 싶어요', '지금 루틴에서 스쿼트가 제일 싫어요']) assert.ok(before('ko', 'sq', q), q);
+});
+
+test('몸 이야기 — 히라가나로만 적은 것 · 한 글자짜리 중국어 · 한쪽만 이상한 것 · 다친 얼굴 그림에도 어떤 버튼도 없다', () => {
+  for (const [lang, k, q] of [
+    ['en', 'be', 'Bench makes my left arm feel heavy, change it please'], ['en', 'be', 'My left side feels weak on bench, swap it please'], ['en', 'sq', 'My right leg feels dead on squats, swap it'],
+    ['ko', 'pu', '풀업 하고 나서 힘이 전혀 없어요 다른 거 없어요?'], ['ko', 'sq', '스쿼트 다른 걸로 바꿔 주세요 🤕'], ['ko', 'sq', '스쿼트만 하면 기운이 다 빠져요 다른 거 없어요?'],
+    ['ja', 'sq', 'スクワットはくらくらするから別のがいいです'], ['ja', 'pu', '懸垂はてがつるので変えたいです'], ['ja', 'sq', 'スクワットはあしがむくむので別のがいいです'], ['ja', 'be', 'かぜをひいたのでベンチプレスを変えたいです'], ['ja', 'sq', 'ねむいのでスクワットを変えたいです'], ['ja', 'sq', 'スクワットするとひざがいたいので変えたいです'],
+    ['zh', 'sq', '做深蹲腿会抖，想换一个'], ['zh', 'sq', '今天很困，深蹲换一个吧'], ['zh', 'pu', '引体向上手会抽，换一个吧'],
+  ] as Row[]) {
+    assert.equal(before(lang, k, q), null, q);
+    assert.equal(inRun(lang, k, q), null, `운동 중 ${q}`);
+  }
+  // 하루 사정은 운동 중이면 지금 운동만 바꾸니 괜찮다. 루틴은 안 된다
+  for (const [lang, k, q] of [['ja', 'sq', 'こどもがいるのでスクワットは別のがいいです'], ['zh', 'sq', '我有课，深蹲换一个吧'], ['zh', 'sq', '后面还有课，深蹲换一个吧'], ['zh', 'be', '下雨了，卧推换一个吧']] as Row[]) assert.equal(before(lang, k, q), null, q);
+  // 근육의 이름 · 숫자 · '팔이나' 는 몸 이야기가 아니다
+  for (const q of ['背中を広くしたいです', '背中に厚みをつけたいです', "My bench numbers won't move", '팔이나 하자', '등이랑 가슴을 같이 해도 돼요?', '힘이 없어서 풀업이 안 돼요']) assert.ok(planAsk(q), q);
+  for (const q of ['背中を広くしたいです', '背中に厚みをつけたいです', '背中の種目を足したいです']) assert.ok(card('ja', [q], `次の上半身の日に${SHOW.ja('랫풀다운')}を3セット追加`), q);
+});
+
+test('견주는 물음 · 이미 바꾼 것이 좋다는 말 · 빼지 말라는 말은 바꿔 달라는 말이 아니다', () => {
+  for (const [lang, k, q] of [
+    ['ko', 'pu', '풀업이랑 랫풀다운 중에 뭐가 더 어려워요?'], ['en', 'pu', 'Which is harder, pull-ups or lat pulldowns?'], ['ja', 'pu', '懸垂とラットプルダウンはどちらが難しいですか'], ['zh', 'sq', '深蹲和腿举哪个更难'],
+    ['ja', 'be', 'ベンチプレスを変えてもらってから楽しいです、ありがとうございます'], ['zh', 'pu', '上次换的高位下拉很好用，谢谢'], ['ko', 'pu', '지난번에 풀업 바꿔 주신 거 좋아요'], ['en', 'pu', 'Swapping pull-ups last time worked great, thanks'],
+    ['ko', 'lc', '레그컬은 빼지 말아 주세요'], ['en', 'lc', "Please don't remove leg curls"], ['ja', 'lc', 'レッグカールは外さないでください'], ['zh', 'lc', '腿弯举别去掉'], ['ja', 'pu', '懸垂はきついけど好きです'],
+  ] as Row[]) {
+    assert.equal(before(lang, k, q), null, q);
+    assert.equal(inRun(lang, k, q), null, `운동 중 ${q}`);
+  }
+  // 견주는 말이 있어도 바꿔 달라고 했으면 바꾼다
+  for (const [lang, k, q] of [['ko', 'sq', '스쿼트 대신 뭐가 더 좋아요?'], ['en', 'sq', 'Which exercise is better instead of squats?'], ['ja', 'sq', 'スクワットの代わりはどれがいいですか'], ['zh', 'sq', '深蹲换成哪个更好']] as Row[]) assert.ok(before(lang, k, q), q);
+});
+
+test('헬스장에서 늘 쓰는 짧은 말 · 줄임말 · 그림글자가 섞여도 알아듣는다', () => {
+  for (const [lang, k, q] of [
+    ['ko', 'pu', '풀업 진짜 못하겠음 ㅠㅠ 딴거로 바꿔줘'], ['ko', 'lc', '레그컬 이제 좀 질림 다른거 추천좀'], ['ko', 'be', '벤치는 무게가 몇 달째 그대로라서 종목을 한번 바꿔 보고 싶어요'], ['ko', 'hi', '힙쓰러스트 세팅하는 거 너무 귀찮아 ㅋㅋ 간단한 걸로 바꿔줘'], ['ko', 'sq', '스쿼트 좀 더 안정적인 거 없을까요? 😅'], ['ko', 'sq', '걍 스쿼트 말고 딴거할래'], ['ko', 'lc', '레그컬 말고 다른 거 가능할까요'], ['ko', 'pu', '풀업은 다음부터 랫풀다운으로 바꿀래요'], ['ko', 'pu', '앞으로 풀업은 빼고 싶어요'],
+    ['en', 'sq', "lol I'm tired of squats tbh, can we switch it pls 😩"], ['en', 'be', "My bench numbers won't budge ngl, can we swap it?"], ['ja', 'sq', 'スクワットは飽きたので違う種目を試したいです💦'], ['zh', 'be', '卧推好几个月没涨了，想换个动作试试哈哈'],
+  ] as Row[]) assert.ok(before(lang, k, q), q);
+  // 그림이 있어도 못 알아들은 말은 그대로 못 알아들은 말이다
+  for (const [lang, k, q] of [['ko', 'sq', '이삿짐 나르고 와서 스쿼트는 못 하겠어요 😅'], ['en', 'sq', 'Not feeling squats after that flight 😩'], ['zh', 'sq', '找不到护腰，深蹲换一个吧']] as Row[]) assert.equal(before(lang, k, q), null, q);
 });
 
 test('"더 할까요?" 에는 루틴에 넣는 버튼이 없다 — 무엇을 키우고 싶은지 말했을 때만', () => {
@@ -163,6 +232,8 @@ test('화면이 이 판단을 늘 넘긴다 · 운동 중에 물은 말은 답�
   assert.match(card0, /planAsk\(ask, before\)/);
   assert.match(card0, /askTopic\(\[\.\.\.before, ask\], tr\)/);
   assert.match(card0, /coachMove\(msg\.next, \{[^}]*\btopic\b/);
+  // 답을 받을 때 이미 끝낸 운동만 본다 — 운동 전에 한 '오늘은 스쿼트 말고' 에 운동이 끝난 뒤 버튼이 살아나지 않게
+  assert.match(card0, /\bdone: !!msg\.at && doneBy\(logs, msg\.at\)/);
   assert.doesNotMatch(card0, /topic: null/);
   assert.match(readFileSync('src/stores/appStore.ts', 'utf8'), /msg\.role === 'user' \|\| msg\.next \? s\.session\?\.startedAt \?\? asked/);
   assert.deepEqual(saidUntil([{ role: 'assistant', content: 'b' }, { role: 'user', content: 'q' }], 0), ['q']);

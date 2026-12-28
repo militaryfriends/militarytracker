@@ -13,7 +13,7 @@ import { allergyRegex } from '../allergy';
 import { pullBody, type BodyDoor } from '../bodySync';
 import { avoidOf, hasAvoid, leftOut, menuToEat, planToEat } from '../myPlan';
 import { splitFoods } from '../mealText';
-import { doneToday } from '../stats';
+import { doneBy, doneToday } from '../stats';
 import { localDate } from '../../services/workoutService';
 import { CARDIO_DAY_IDX } from '../../data/cardio';
 import type { BodyAnalysis, BodyProject, Checkin, DietPlan, MealRecord, WorkoutLog } from '../../types';
@@ -107,6 +107,13 @@ test('유산소만 한 날: 코치도 오늘 탭처럼 아직 끝낸 것으로 �
   assert.equal(doneToday([log({ dayIdx: CARDIO_DAY_IDX, totalSets: 1 })]), false);
   assert.equal(doneToday([log({})]), true);
   assert.equal(doneToday([log({ date: '2020-01-01' })]), false);
+  // 코치에게 말한 때 이미 끝낸 뒤였나 — 운동 전에 한 "오늘은 스쿼트 말고" 가 운동을 끝낸 뒤에 루틴 버튼으로 살아나지 않게
+  const at = new Date(2026, 11, 28, 19, 0).getTime();
+  const done = (h: number, o: object = {}) => log({ date: '2026-12-28', createdAt: new Date(2026, 11, 28, h, 0).toISOString(), ...o });
+  assert.equal(doneBy([done(18)], at), true);
+  assert.equal(doneBy([done(20)], at), false);
+  assert.equal(doneBy([done(18, { dayIdx: CARDIO_DAY_IDX, totalSets: 1 })], at), false);
+  assert.equal(doneBy([done(18, { date: '2026-12-27' })], at), false);
   const base = { mealCount: 0, eaten: 0, target: 1710, hour: 19, checkinDueIn: null, dietDays: 0 };
   assert.ok(coachChips({ ...base, workoutDone: false }).includes(CHIP.todayWorkout));
   assert.ok(!coachChips({ ...base, workoutDone: false }).includes(CHIP.review));

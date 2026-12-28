@@ -38,6 +38,8 @@ export interface CoachMoveCtx {
   during?: boolean;
   /** 그 답을 받은 운동은 끝났고 지금은 다른 운동을 하는 중이다(하루 두 번) — 지금 운동에는 넣지 않는다 */
   past?: boolean;
+  /** 이 답을 받기 전에 오늘 루틴 운동을 끝냈다(stats.ts doneBy) — '오늘 …' 이 돌아보는 말이 되는 때다 */
+  done?: boolean;
   /** 무엇을 물은 답인가(coachTopic askTopic). null 이면 가리지 않는다 — 문장 꼴만 보는 시험에서만 쓴다 */
   topic: AskTopic | null;
   place: Place;
@@ -115,6 +117,10 @@ function names(show: (ko: string) => string): [string, string[]][] {
         else if (!ids.includes(e.id)) ids.push(e.id);
       }
     }
+    // AI 가 흔히 줄여 적는 이름('스미스머신 벤치' · 'Smith bench') — 다른 종목의 이름과 겹치면 쓰지 않는다
+    const press = (n: string) => n.replace(/(.(?:벤치|bench))(?:프레스|press)$/, '$1');
+    const smith = (n: string) => n.replace(/^(스미스|smith)(?:머신|machine)/, '$1');
+    for (const [n, ids] of [...by]) for (const s of [press(n), smith(n), press(smith(n))]) if (!by.has(s)) by.set(s, ids);
     list = [...by].sort((a, b) => b[0].length - a[0].length);
     nameCache.set(key, list);
   }
@@ -161,6 +167,8 @@ interface Lang {
   pre: string;
   /** 하는 중인 운동에서만 되는 앞말('지금 · 오늘은') */
   now: string;
+  /** '오늘 상체 …' — 오늘 할 날의 이름을 댄 바꾸기. 운동 중이면 지금 운동, 아니면 그 날이다(오늘만 바꾸고 싶다는 말인지는 회원의 말로 가린다) */
+  today: string;
   post?: string;
   /** [꼴, 차례] — ab: 앞이 뺄 종목 · 뒤가 넣을 종목 */
   swap: readonly (readonly [string, 'ab' | 'ba'])[];
@@ -181,21 +189,25 @@ const LANGS: readonly Lang[] = [
     // '다음 주엔 …' 은 그 한 주만 하자는 말일 때가 많다 — '다음 주부터' 만 루틴이다(12/28 재검수)
     pre: '(?:(?:다음주부터(?:는)?|다음번?(?:에|엔|에는|부터|부터는)?(?:운동(?:에|엔|에는|부터|때)?)?),?)?(?:⟪⟫(?:날|데이|운동|루틴)?(?:에|의|에서|에는|엔|은|부터)?[,:]?)?',
     now: '(?:(?:오늘|지금|이번)(?:은|엔|에는)?(?:운동(?:에|에서|엔)?)?,?)',
+    today: '오늘(?:은|의)?,?⟪⟫(?:날|데이|운동|루틴)?(?:에|의|에서|에는|엔|은)?[,:]?',
     swap: [
-      [`⟦a⟧(?:을|를|은|는)?(?:대신(?:에|으로)?|말고|빼고),?⟦b⟧(?:을|를)?${KO_SET}(?:으로|로|을|를)?(?:하기|하세요|해요|합니다|해보세요|넣기|넣으세요|진행|진행하기|이어가기|${KO_CHANGE})?`, 'ab'],
+      [`⟦a⟧(?:을|를|은|는)?(?:대신(?:에|으로)?|자리에(?:는)?|말고|빼고),?⟦b⟧(?:을|를)?${KO_SET}(?:으로|로|을|를)?(?:하기|하세요|해요|합니다|해보세요|넣기|넣으세요|진행|진행하기|이어가기|${KO_CHANGE})?`, 'ab'],
       [`⟦a⟧(?:을|를|은|는|에서)?,?⟦b⟧${KO_SET}(?:으로|로)${KO_CHANGE}${KO_SET}`, 'ab'],
       [`⟦b⟧(?:으로|로)⟦a⟧(?:을|를)?${KO_CHANGE}${KO_SET}`, 'ba'],
       // 화살표만 있는 줄("벤치프레스 → 푸시업 3세트씩")은 둘 다 하라는 차례일 때가 많아 바꾸라는 말이 붙었을 때만
       [`⟦a⟧(?:→|⇒)⟦b⟧${KO_SET}(?:으로|로)${KO_CHANGE}`, 'ab'],
     ],
     // 무게만 적힌 줄("덤벨로우 2.5kg 추가")은 무게를 올리라는 말, '더 하기' 는 더 많이 하라는 말, '앞에 · 처음에' 는 넣을 수 없는 자리(늘 끝에 붙는다)
-    add: [`(?:(?:맨)?(?:끝에|마지막에)|⟦a⟧(?:뒤에|다음에|끝나고),?)?⟦n⟧(?:을|를)?(?:${KO_KG}${KO_SETS})?(?:을|를|씩)?(?:추가|추가하기|추가하세요|추가해요|추가해보세요|추가합니다|넣기|넣으세요|넣어요|넣어보세요|넣습니다|붙이기)`],
+    add: [`(?:(?:맨)?(?:끝에|마지막에)|⟦a⟧(?:뒤에|다음에|끝나고),?)?⟦n⟧(?:을|를)?(?:${KO_KG}${KO_SETS})?(?:을|를|씩)?(?:추가|추가하기|추가하세요|추가해요|추가해보세요|추가합니다|넣기|넣으세요|넣어요|넣어보세요|넣습니다|붙이기)`,
+      // 앞 종목과 세트를 다 적었으면 '추가' 가 없어도 넣으라는 말이다
+      `⟦a⟧(?:뒤에|다음에|끝나고),?⟦n⟧(?:을|를)?${KO_KG}${KO_SETS}`],
     day: ['오늘탭(?:의|에서)?다른날하기(?:에서|로|를|을눌러|를눌러|눌러)?,?⟪⟫(?:날|데이|운동|루틴)?(?:을|를|으로|로)?(?:고르기|고르세요|선택|선택하기|선택하세요|하기|하세요)?',
       `오늘(?:은|엔)?,?⟪⟫(?:날|데이|운동|루틴)?(?:을|를|으로|로)?(?:,?\\d+종목)?(?:,?\\d+분)?(?:하기|하세요|해요|합니다|해보세요|고르기|고르세요|선택|선택하기|선택하세요|바꾸기|바꿔하기|바꾸세요|진행|진행하기)?`],
   },
   {
     pre: '(?:(?:on|for|in)?(?:your|the)?next(?:time|workout|session)?,?)?(?:(?:on|for|in)?(?:your|the)?⟪⟫(?:day|workout|session)?[,:]?)?',
     now: '(?:(?:right)?(?:now|today|tonight),?)',
+    today: '(?:on|for|in)?todays?,?⟪⟫(?:day|workout|session)?[,:]?',
     // 'for the session' 은 이번만, 'for your back' 은 목적이다 — 운동은 '너의 · 다음' 이 붙었을 때만, 부위 이름은 아래 coachMove 가 한 번 더 본다
     post: `(?:,?(?:on|for|in|to)(?:(?:your|the)?(?:next)?⟪⟫(?:day|workout|session)?|(?:your(?:next)?|(?:the)?next)(?:workout|session))${EN_SETS})?`,
     swap: [
@@ -208,37 +220,42 @@ const LANGS: readonly Lang[] = [
     day: [
       '(?:today|tonight),?(?:do|switchto|train|choose|pick)?(?:your|the)?⟪⟫(?:day|workout|session)?(?:instead)?',
       '(?:do|switchto|train|choose|pick)(?:your|the)?⟪⟫(?:day|workout|session)?(?:instead)?(?:today|tonight)(?:instead)?',
+      '(?:(?:in|on|from)?(?:the)?todaytab,?)?(?:tap|choose|pick|use|open|hit)?pickanotherday,?(?:and|then|to)?(?:choose|pick|select|tap)?(?:the)?⟪⟫(?:day|workout|session)?',
     ],
   },
   {
-    pre: '(?:次(?:回)?(?:の(?:トレーニング|ワークアウト|運動))?(?:には|の|は|に|で)?,?)?(?:⟪⟫(?:の日|日|デー)?(?:には|は|に|の|で)?,?)?',
+    pre: '(?:次(?:回)?(?:の(?:トレーニング|ワークアウト|運動))?(?:には|の|は|に|で)?,?)?(?:⟪⟫(?:の日|日|デー)?(?:には|は|に|の|で)?[,:]?)?',
     now: '(?:(?:今日|今)(?:は|の)?,?)',
+    today: '(?:今日|本日)(?:の|は)?,?⟪⟫(?:の日|日|デー)?(?:には|は|に|の|で)?[,:]?',
     swap: [
-      [`⟦a⟧の?(?:代わり|かわり)に?,?⟦b⟧(?:を)?${JA_SETS}(?:を)?(?:する|行う|やる|入れる|しましょう)?`, 'ab'],
+      [`⟦a⟧の?(?:代わり|かわり)に?,?⟦b⟧(?:を|で)?${JA_SETS}(?:を)?(?:する|行う|やる|入れる|しましょう)?`, 'ab'],
       [`⟦a⟧(?:を|から|は),?⟦b⟧${JA_SETS}に(?:(?:変更|交換)(?:する|して)?|(?:変え|替え|置き換え)(?:る|て)|(?:切り?替え|差し?替え|入れ?替え)(?:る|て)?)${JA_SETS}(?:を)?(?:する|行う|やる)?`, 'ab'],
     ],
-    add: [`(?:最後に)?⟦n⟧(?:を)?${JA_SETS}(?:を)?(?:追加|追加する|加える|入れる)`],
-    day: ['(?:今日|本日)は?,?⟪⟫(?:の日|日|トレ|トレーニング|メニュー)?(?:を|に)?(?:する|やる|行う|選ぶ|変更|変更する|しましょう)?'],
+    add: [`(?:(?:最後に|⟦a⟧の(?:後|あと)に),?)?⟦n⟧(?:を)?${JA_SETS}(?:を)?(?:追加|追加する|加える|入れる)`],
+    day: ['(?:今日|本日)は?,?⟪⟫(?:の日|日|トレ|トレーニング|メニュー)?(?:を|に)?(?:する|やる|行う|選ぶ|変更|変更する|しましょう)?',
+      '(?:今日タブ(?:の|で|から)?,?)?他の日のメニュー(?:から|で|に|を(?:押して|タップして|開いて))?,?⟪⟫(?:の日|日|トレ|トレーニング)?(?:を|に)?(?:選ぶ|選択|選択する|する|選んでください)?'],
   },
   {
-    pre: '(?:下(?:次|一次|回|个)(?:训练|运动|锻炼)?(?:的|时|里)?,?)?(?:⟪⟫(?:训练日|训练|日|天)?(?:的|里|时)?,?)?',
+    pre: '(?:下(?:次|一次|回|个)(?:训练|运动|锻炼)?(?:的|时|里)?,?)?(?:⟪⟫(?:训练日|训练|日|天)?(?:的|里|时)?[,:]?)?',
     now: '(?:(?:今天|现在)(?:的)?,?)',
+    today: '今天(?:的)?,?⟪⟫(?:训练日|训练|日|天)?(?:的|里|时)?[,:]?',
     swap: [
       [`(?:把|将)?⟦a⟧(?:换成|改成|改为|替换成|替换为|换为|改做|改练|换)⟦b⟧${ZH_SETS}`, 'ab'],
       [`(?:用)?⟦b⟧(?:来)?(?:代替|替代|替换|取代|换掉)⟦a⟧${ZH_SETS}`, 'ba'],
     ],
-    add: [`(?:最后|末尾)?(?:加|加上|加入|加做|添加|增加)(?:\\d+组)?⟦n⟧${ZH_SETS}`],
-    day: ['(?:今天|今日)(?:就|先)?(?:做|练|改练|改做|换成|选|选择)?⟪⟫(?:训练日|训练|日|天)?'],
+    add: [`(?:(?:最后|末尾|⟦a⟧(?:之后|后面|后)),?)?再?(?:加|加上|加入|加做|添加|增加)(?:\\d+组)?⟦n⟧${ZH_SETS}`],
+    day: ['(?:今天|今日)(?:就|先)?(?:做|练|改练|改做|换成|选|选择)?⟪⟫(?:训练日|训练|日|天)?',
+      '(?:(?:在|到)?今天(?:页|页面|标签|标签页)?(?:里|中|上)?的?(?:选择|点击|点|选|用)?)?做其他训练日(?:里|中)?,?(?:换成|选择|选|改成|改练)?⟪⟫(?:训练日|训练|日|天)?'],
   },
 ];
 /** 꼴 하나를 정규식으로 — ⟦a⟧ ⟦b⟧ ⟦n⟧ 자리에 온 종목 번호를 차례로 잡는다(slots 가 그 차례). 다른 묶음은 모두 (?: ) 로 쓴다 */
 const line = (body: string): RegExp => new RegExp(`^${body.replace(/⟦[abn]⟧/g, '⟦(\\d)⟧')}$`);
 const slots = (body: string): string[] => (body.match(/⟦[abn]⟧/g) ?? []).map((x) => x[1]);
-interface Rule { kind: 'swap' | 'add' | 'day'; now: boolean; re: RegExp; slots: string[] }
+interface Rule { kind: 'swap' | 'add' | 'day'; now: boolean; today?: boolean; re: RegExp; slots: string[] }
 const RULES: readonly Rule[] = LANGS.flatMap((l) => {
   const rule = (kind: Rule['kind'], now: boolean, body: string): Rule => ({ kind, now, re: line(body), slots: slots(body) });
   return [
-    ...l.swap.flatMap(([b]) => [rule('swap', false, l.pre + b + (l.post ?? '')), rule('swap', true, l.now + b)]),
+    ...l.swap.flatMap(([b]) => [rule('swap', false, l.pre + b + (l.post ?? '')), rule('swap', true, l.now + b), { ...rule('swap', false, l.today + b), today: true }]),
     ...l.add.flatMap((b) => [rule('add', false, l.pre + b + (l.post ?? '')), rule('add', true, l.now + b)]),
     ...l.day.map((b) => rule('day', false, b)),
   ];
@@ -249,7 +266,7 @@ const RULES: readonly Rule[] = LANGS.flatMap((l) => {
  * 루틴의 날 이름은 어느 언어에서든 한국어로 저장돼 있다. 하체 날과 레그데이는 같은 날이다(영어로는 둘 다 leg day).
  */
 const PARTS: readonly (readonly [RegExp, readonly string[]])[] = [
-  [/상체/, ['상체', 'upperbody', 'upper', '上半身', '上肢']], [/하체|레그|다리/, ['하체', '레그', '다리', 'lowerbody', 'lower', 'legs', 'leg', '下半身', '下肢', 'レッグ', '腿部', '腿', '脚']],
+  [/상체/, ['상체', 'upperbody', 'upper', '上半身', '上肢', '上身']], [/하체|레그|다리/, ['하체', '레그', '다리', 'lowerbody', 'lower', 'legs', 'leg', '下半身', '下肢', '下身', 'レッグ', '腿部', '腿', '脚']],
   [/전신|풀바디/, ['전신', '풀바디', 'fullbody', '全身']], [/가슴/, ['가슴', 'chest', '胸部', '胸']], [/등/, ['등', 'back', '背中', '背部', '背']],
   [/어깨/, ['어깨', 'shoulders', 'shoulder', '肩部', '肩']], [/팔/, ['팔', 'arms', 'arm', '手臂', '腕']], [/복근/, ['복근', 'abs', '腹筋', '腹肌']], [/코어/, ['코어', 'core', '体幹', '核心']],
   [/힙|둔근/, ['힙', 'glutes', 'glute', 'ヒップ', '臀部', '臀']], [/푸시/, ['푸시', 'push', 'プッシュ', '推']], [/풀(?!바디)/, ['풀', 'pull', 'プル', '拉']],
@@ -257,7 +274,7 @@ const PARTS: readonly (readonly [RegExp, readonly string[]])[] = [
 /** 다음 운동을 말한 줄 — 하는 중인 운동이 아니라 루틴이다 */
 const NEXT = /^(?:다음|次|下(?!半身|肢|体))|next/;
 /** 그날 운동 안의 자리를 말한 줄("마지막에 · 벤치프레스 끝나고") */
-const SPOT = /끝에|마지막에|뒤에|⟧다음에|끝나고|finishwith|attheend|after|最後|最后|末尾/;
+const SPOT = /끝에|마지막에|뒤에|⟧다음에|끝나고|finishwith|attheend|after|最後|最后|末尾|⟧(?:之后|后|の後に|のあとに)/;
 /** 날 이름이어도 날로 읽지 않는 낱말("오늘" 이라는 날이 있는 루틴) */
 const TALK = /^(?:오늘|지금|이번|다음|내일|운동|루틴|날|today|tonight|now|next|workout|session|routine|今日|本日|今|次|今天|现在|下次|运动|训练)$/;
 /** 이름 뒤에 붙는 '날' — '푸시데이' 와 'push day' 를 부위 이름으로 줄여 본다 */
@@ -286,23 +303,30 @@ function withDay(s: string, plan: Plan, show: (ko: string) => string): Line[] {
     out.push({ s: c, days: part ? [...new Set([...same, ...inPart(part[0])])] : same, exact: true });
   }
   for (const [re, say] of PARTS) {
-    const days = inPart(re);
-    const w = days.length ? say.find((x) => s.includes(x)) : undefined;
-    if (w) out.push({ s: cut(w)!, days, exact: false });
+    const all = inPart(re);
+    const w = all.length ? say.find((x) => s.includes(x)) : undefined;
+    if (!w) continue;
+    // '脚B日 · 上半身B日' — 갈래 뒤의 글자는 이름에 그 글자가 든 날이다. 그런 날이 없으면 읽지 않는다
+    const tag = /^[a-d](?![a-z])/.exec(s.slice(s.indexOf(w) + w.length))?.[0] ?? '';
+    const days = tag ? all.filter((i) => new RegExp(`(?:^|[^a-z])${tag}(?![a-z])`).test(flat(plan.days[i].name).s)) : all;
+    const c = days.length ? cut(w + tag) : null;
+    if (c) out.push({ s: c, days, exact: false });
   }
   out.push({ s, days: null, exact: false });
   return out;
 }
 
+/** 끝에 붙인 '(한쪽씩)' — 하는 방법이라 무엇을 바꿀지는 그대로다 */
+const EACH = /[(（]?\s*(?:한\s?(?:쪽|팔|손|다리)씩|(?:양쪽|좌우)\s?각각|(?:each|per) (?:side|arm|leg)|片[側手足]ずつ|左右(?:各|ずつ)|每[侧边]|单侧)\s*[)）]?\s*[.。]?\s*$/i;
 /** 코치의 '다음 행동' 한 줄에서 앱이 대신 해 줄 수 있는 일. 없으면 null */
 export function coachMove(next: string | null | undefined, c: CoachMoveCtx): CoachMove | null {
   const { plan } = c;
   if (!next || next.length > 160 || !plan?.days.length || /[⟦⟧⟪⟫]/.test(next)) return null;
   if (c.topic?.odd) return null; // "스쿼트하면 눈앞이 노래져요" — 몸 이야기일 수 있다
-  const seen = read(next, c.show);
+  const seen = read(next.replace(EACH, ''), c.show);
   const { hits } = seen;
   if (hits.length > 2) return null;
-  const s = seen.s.replace(/[∼〜～]/g, '~').replace(/[，、]/g, ',').replace(/[()（）\[\]'"‘’“”「」『』]/g, '').replace(/[.!。！]+$/, '');
+  const s = seen.s.replace(/[∼〜～]/g, '~').replace(/[，、]/g, ',').replace(/：/g, ':').replace(/[()（）\[\]'"‘’“”「」『』]/g, '').replace(/[.!。！]+$/, '');
   for (const l of withDay(s, plan, c.show)) {
     for (const r of RULES) {
       const m = r.re.exec(l.s);
@@ -311,6 +335,10 @@ export function coachMove(next: string | null | undefined, c: CoachMoveCtx): Coa
       if (l.days && (l.exact ? /for(?:your|the)?⟪⟫(?!day|workout|session)/ : /(?:on|for|in|to)(?:your|the)?⟪⟫(?!day|workout|session)/).test(l.s)) return null;
       const at = (k: string): string[] | undefined => { const i = r.slots.indexOf(k); return i < 0 || m[i + 1] === undefined ? undefined : hits[+m[i + 1]]; };
       if (r.kind === 'day') return dayMove(l, c, plan);
+      if (r.today) {
+        if (!l.days?.includes(c.today) || (c.during && !c.now)) return null;
+        return swapMove(at('a')!, at('b')!, !!c.now, { ...l, days: c.now ? null : [c.today] }, c, plan);
+      }
       return r.kind === 'swap' ? swapMove(at('a')!, at('b')!, r.now, l, c, plan) : addMove(at('n')!, at('a'), r.now, l, c, plan);
     }
   }
@@ -350,23 +378,32 @@ function placeOf(l: Line, onlyNow: boolean, c: CoachMoveCtx): 'plan' | 'now' | n
 }
 /**
  * 저장된 루틴을 바꿔도 되는 물음인가 — 회원이 그 종목 · 부위(asked)를 말했거나 루틴을 통째로 물었고, 하루 사정이 아닐 때(12/28 네 번째 검수).
- * '오늘' 이 섞였어도 답이 '다음 상체 날' 이라고 콕 집었으면 다음 이야기다("오늘 레그컬이 제일 별로였어요").
+ * 서버 코치는 언제나 '다음 ○○ 날' 로 답하니 답에 '다음' 이 있다고 봐주면 "오늘은 스쿼트 말고 다른 거 하고 싶어요" 가 루틴을 영구히 바꾼다(여섯 번째 검수).
+ * '오늘' 은 오늘 운동을 끝낸 뒤("오늘 레그컬이 제일 별로였어요")에만 다음 이야기다.
  */
 const mayPlan = (l: Line, c: CoachMoveCtx, asked: (k: AskTopic) => boolean): boolean =>
-  !c.topic || (!c.topic.away && !c.topic.strange && !(c.topic.once && !NEXT.test(l.s)) && (c.topic.plan || asked(c.topic)));
+  !c.topic || (!c.topic.away && !c.topic.strange && !(c.topic.once && !(c.done && NEXT.test(l.s))) && (c.topic.plan || asked(c.topic)));
 
+/** "벤치프레스 대신" 인데 그날 벤치프레스가 '스미스머신 벤치프레스' 하나뿐이면 그것을 말한다. 둘이거나, 넣을 종목이 그것이면 알 수 없다 */
+function nick(from: readonly string[], to: readonly string[], ids: readonly string[]): string | undefined {
+  const ends = from.map((id) => ` ${exById(id)?.n}`);
+  const same = ids.filter((id) => !to.includes(id) && ends.some((n) => exById(id)?.n.endsWith(n)));
+  return same.length === 1 ? same[0] : undefined;
+}
 function swapMove(from: readonly string[], to: readonly string[], onlyNow: boolean, l: Line, c: CoachMoveCtx, plan: Plan): CoachMove | null {
   const place = placeOf(l, onlyNow, c);
   if (place === 'now') {
-    const out = from.find((id) => c.now!.includes(id));
+    const out = from.find((id) => c.now!.includes(id)) ?? nick(from, to, c.now!);
     // "풀업은 제가 알아서 할게요. 호흡만 알려 주세요" — 그대로 하겠다는 말이다
     if (c.topic?.keep) return null;
     const into = out && (c.left ?? c.now!).includes(out) ? pick(to, c, [out]) : null;
     return into && !c.now!.includes(into) ? { kind: 'swap', where: 'now', day: c.today, out: out!, in: into } : null;
   }
   if (!place || !mayPlan(l, c, (k) => [...from, ...to].some(k.named) || from.some(k.bored) || to.some(k.wants))) return null;
-  for (const day of order(plan, c, l)) {
-    const out = from.find((id) => plan.days[day].ids.includes(id));
+  const days = order(plan, c, l);
+  const exact = plan.days.some((d) => from.some((id) => d.ids.includes(id)));
+  for (const day of days) {
+    const out = from.find((id) => plan.days[day].ids.includes(id)) ?? (exact ? undefined : nick(from, to, plan.days[day].ids));
     if (!out) continue;
     const into = pick(to, c, [out]);
     // 빼는 종목과 같은 계열(랫풀다운 ↔ 와이드 랫풀다운)은 바꾸기라 괜찮고, 그날 남는 종목과 겹치면 넣지 않는다

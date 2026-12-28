@@ -22,7 +22,7 @@ import { careDay, todayOf } from '../utils/todayFit';
 import { coachMove, movedAt, moveFresh, type CoachMove, type CoachMoved } from '../utils/coachEx';
 import { planAsk } from '../utils/coachAsk';
 import { askTopic } from '../utils/coachTopic';
-import { doneToday } from '../utils/stats';
+import { doneBy, doneToday } from '../utils/stats';
 import { addExercise, removeExercise } from '../utils/planAddons';
 import { swapInDay } from '../utils/planEdit';
 import { addedWords, addWords, swappedWords, swapWords } from '../utils/dayWords';
@@ -64,7 +64,7 @@ export function CoachNext({ msg, said }: { msg: CoachMessage; said: readonly str
     // 한 번 누른 답은 끝이다 — 운동이 끝나거나 그 날을 손으로 고친 뒤에 다른 버튼으로 다시 살아나지 않게
     if (!ok || msg.moved) return null;
     const m = coachMove(msg.next, {
-      plan, today, now, during: !!msg.during, past: !!msg.during && msg.during !== session?.startedAt, topic, left: session?.data.filter((d) => d.sets.some((x) => !x.done)).map((d) => d.id),
+      plan, today, now, during: !!msg.during, past: !!msg.during && msg.during !== session?.startedAt, done: !!msg.at && doneBy(logs, msg.at), topic, left: session?.data.filter((d) => d.sets.some((x) => !x.done)).map((d) => d.id),
       place: profile?.env ?? 'gym', kit: profile ? kitOf(profile) : undefined,
       pain: session?.fit?.pain ?? todayOf(care, day).pain, show: tr,
     });
