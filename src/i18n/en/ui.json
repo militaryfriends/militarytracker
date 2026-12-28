@@ -3449,5 +3449,7 @@
   "이메일 인증으로 확인하기": "Verify by email instead",
   "신청할 때 적은 휴대폰 번호로 확인하시면 더 길게 무료로 쓰실 수 있어요. 먼저 시작하시면 그 혜택을 못 받으실 수 있어요.": "Check with the phone number you gave on the waitlist and you can use it free for longer. If you start now, you may lose that offer.",
   "신청 안 했어요": "I didn't join",
-  "번호로 확인": "Use my number"
+  "번호로 확인": "Use my number",
+  "인증 메일을 보냈어요. 메일의 링크를 누르고 돌아오시면 저절로 확인돼요. 안 보이면 스팸함도 봐 주세요.": "We sent a verification email. Tap the link in it and come back, and it's checked on its own. If you don't see it, check your spam folder.",
+  "메일을 보내지 못했어요. 잠시 후 다시 시도해 주세요.": "Couldn't send the email. Please try again in a moment."
 }

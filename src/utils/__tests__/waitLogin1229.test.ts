@@ -46,8 +46,10 @@ test('화면: 홈 안내는 번호 창을 바로 열고, 창은 안내가 바뀌
 test('결제창 앞: 새로 시작하는 사람에게만, 닫은 적 없을 때 한 번 묻는다', () => {
   const s = read('app/subscribe.tsx');
   assert.match(s, /onPress=\{\(\) => askSignupFirst\(\(\) => keepFreeFirst\(/);
-  assert.match(s, /if \(!u \|\| pro \|\| offer \|\| upgrade \|\| period \|\| Date\.now\(\) >= SIGNUP_ASK_UNTIL \|\| !askSignup\(/);
-  assert.match(s, /getItem\(noSignupKey\(u\.uid\)\)[\s\S]{0,60}go\(\); return;/);
+  assert.match(s, /if \(!u \|\| pro \|\| upgrade \|\| period \|\| sub\.waitlist === 'eligible' \|\| sub\.waitlist === 'claimed' \|\| Date\.now\(\) >= SIGNUP_ASK_UNTIL\) \{ go\(\); return; \}/);
+  // 홈 안내를 닫은 것과 따로 적는다. 안 읽고 닫은 대기자도 결제창 앞에서는 한 번 듣는다
+  assert.match(s, /getItem\(askedBuyKey\(u\.uid\)\)[\s\S]{0,60}go\(\); return;/);
+  assert.notEqual(app.askedBuyKey('u'), app.noSignupKey('u'));
 });
 
 test('다시 묻기: 14일 무료 · 구독 중에는 자격을 걸지 않고, 돌아올 때도 다시 묻는다', () => {
@@ -55,4 +57,6 @@ test('다시 묻기: 14일 무료 · 구독 중에는 자격을 걸지 않고, �
   assert.match(s, /atStart = false\) \{\n[^\n]*\n  if \(isProSub\([^\n]*return;/);
   assert.match(s, /now < SIGNUP_ASK_UNTIL \? 1 : 24/);
   assert.doesNotMatch(s, /fu\.emailVerified !== false/);
+  // 늦게 온 옛 답이 방금 시작한 구독을 덮지 않는다
+  assert.match(s, /if \(isProSub\(useAuthStore\.getState\(\)\.user\?\.sub\) && !isProSub\(next\)\) return;/);
 });

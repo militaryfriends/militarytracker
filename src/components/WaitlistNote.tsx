@@ -34,8 +34,7 @@ export function WaitlistNote() {
     <>
       <Note onPhone={() => setPhone(true)} />
       <WaitlistPhoneSheet open={phone} onClose={() => setPhone(false)} onFound={(next) => patchUser({ sub: next })}
-        onNext={() => { setPhone(false); if (Platform.OS !== 'web') router.push('/subscribe'); }}
-        onVerify={() => { setPhone(false); router.push('/subscribe'); }} />
+        onNext={() => { setPhone(false); if (Platform.OS !== 'web') router.push('/subscribe'); }} />
     </>
   );
 }

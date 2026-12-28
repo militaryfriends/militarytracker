@@ -38,6 +38,8 @@ export const listedProductId = (id: string | null | undefined): string => {
 
 /** 홈의 '사전 신청하셨나요?'(WaitlistNote.tsx)를 닫은 계정을 기기에 적는 열쇠. 사전 신청을 안 했다는 답이다 */
 export const noSignupKey = (uid: string) => `mt-wl-verify-hide:${uid}`;
+/** 결제창 앞의 물음(app/subscribe.tsx)에 답한 계정. 홈 안내를 닫은 것은 '신청 안 했다'는 답이 아닐 수 있어 따로 적는다(12/29 검수) */
+export const askedBuyKey = (uid: string) => `mt-wl-asked-buy:${uid}`;
 
 /**
  * 서버에 무료 자격을 물을 때 같이 보낸다 — 이 앱은 대기자 무료를 '프리미엄'이라고 말한다는 표시(대표 12/25).

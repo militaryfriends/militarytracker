@@ -24,7 +24,7 @@ import {
 import { refreshIdToken, resendVerification } from '../src/services/authService';
 import { auth } from '../src/services/firebase';
 import { SUB_STATUS_LABEL, fromOtherStore, isProSub, isStoreSub, subPhase } from '../src/utils/subscription';
-import { OFFER_LABEL, SIGNUP_ASK_UNTIL, askSignup, byInviteCode, codeNeedsCard, listedProductId, noSignupKey, waitlistOffer } from '../src/utils/waitlistOffer';
+import { OFFER_LABEL, SIGNUP_ASK_UNTIL, askedBuyKey, byInviteCode, codeNeedsCard, listedProductId, noSignupKey, waitlistOffer } from '../src/utils/waitlistOffer';
 import { useFreeOffer } from '../src/services/offerUsed';
 import type { Subscription } from '../src/types';
 import { useAppStore } from '../src/stores/appStore';
@@ -407,11 +407,13 @@ export default function SubscribeScreen() {
   /** 사전 신청했는지 결제창 앞에서 한 번 묻는다(12/29). 첫 실행은 홈보다 이 화면이 먼저라, 모르고 14일 무료를 시작하면 대기자 무료를 놓친다 */
   async function askSignupFirst(go: () => void) {
     const u = auth.currentUser;
-    if (!u || pro || offer || upgrade || period || Date.now() >= SIGNUP_ASK_UNTIL || !askSignup({ waitlist: sub.waitlist, verified: u.emailVerified, email: u.email, waited: true })) { go(); return; }
-    if (await AsyncStorage.getItem(noSignupKey(u.uid)).catch(() => null)) { go(); return; }
+    // 홈 안내와 달리 출시 전에도 묻는다. 12월에 14일 무료를 시작해도 놓치는 것은 같다
+    if (!u || pro || upgrade || period || sub.waitlist === 'eligible' || sub.waitlist === 'claimed' || Date.now() >= SIGNUP_ASK_UNTIL) { go(); return; }
+    if (await AsyncStorage.getItem(askedBuyKey(u.uid)).catch(() => null)) { go(); return; }
+    const done = () => { AsyncStorage.setItem(askedBuyKey(u.uid), '1').catch(() => {}); };
     showAlert('사전 신청하셨나요?', '신청할 때 적은 휴대폰 번호로 확인하시면 더 길게 무료로 쓰실 수 있어요. 먼저 시작하시면 그 혜택을 못 받으실 수 있어요.', [
-      { text: '신청 안 했어요', onPress: () => { AsyncStorage.setItem(noSignupKey(u.uid), '1').catch(() => {}); go(); } },
-      { text: '번호로 확인', onPress: () => setPhoneOpen(true) },
+      { text: '신청 안 했어요', onPress: () => { done(); AsyncStorage.setItem(noSignupKey(u.uid), '1').catch(() => {}); go(); } },
+      { text: '번호로 확인', onPress: () => { done(); setPhoneOpen(true); } },
     ]);
   }
 
@@ -761,7 +763,8 @@ export default function SubscribeScreen() {
           </PressableScale>
         </View>
       </Body>
-      <WaitlistPhoneSheet open={phoneOpen} onClose={() => setPhoneOpen(false)} onFound={(next) => patchUser({ sub: next })} />
+      <WaitlistPhoneSheet open={phoneOpen} onClose={() => setPhoneOpen(false)} onFound={(next) => patchUser({ sub: next })}
+        onNext={() => { setPhoneOpen(false); if (storeReady) setTimeout(() => void onWaitlist(), 400); /* 창이 닫힌 뒤에 결제창. '무료 받기' 버튼은 맨 위라 아래에서 찾은 사람은 못 본다 */ }} />
     </Screen>
   );
 }

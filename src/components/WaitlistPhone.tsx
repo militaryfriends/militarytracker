@@ -20,32 +20,33 @@ import { PromoError, redeemPromo } from '../services/billingService';
 import { OFFER_LABEL, phoneDashes, phoneFail, waitlistOffer, waitlistPhone, type WaitlistOffer } from '../utils/waitlistOffer';
 import { askSupport } from '../utils/contact';
 import { auth } from '../services/firebase';
+import { resendVerification } from '../services/authService';
 import type { Subscription } from '../types';
 import { useAppLocked } from '../stores/lockStore';
+import { usePopup } from '../stores/popupStore';
 
 /** 창이 닫힌 뒤에 문의 길을 연다. 창 위에 다른 창을 겹치면 아이폰에서 안 뜬다 */
 const AFTER_CLOSE_MS = 400;
 
-export function WaitlistPhoneSheet({ open, onClose, onFound, onNext, onVerify }: {
+export function WaitlistPhoneSheet({ open, onClose, onFound, onNext }: {
   open: boolean;
   onClose: () => void;
   /** 확인된 새 구독 값 — 화면이 바로 '무료 받기'를 보이게 */
   onFound: (sub: Subscription) => void;
-  /** 확인된 뒤 [확인]을 누르면 — 없으면 닫기만 한다(구독 화면에서 연 창) */
-  onNext?: () => void;
-  /** 이메일 인증 전인 계정이 인증하러 가는 길(구독 화면) — 그 화면에서 연 창에는 없다 */
-  onVerify?: () => void;
+  /** 확인된 뒤 [확인]을 누르면 — 결제 수단을 등록하는 다음 화면으로 */
+  onNext: () => void;
 }) {
   useThemeMode();
   const insets = useSafeAreaInsets();
   const kb = useKeyboardInset();
   const locked = useAppLocked();
+  usePopup(open); // 홈에서 열린 동안 둘러보기 · 구독 안내가 뒤에서 뜨지 않게
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [found, setFound] = useState<WaitlistOffer | null>(null);
-  /** 다음에 할 일 안내 — missing: 못 찾음 · 번호를 안 적음, taken: 다른 계정에서 확인됨 */
-  const [help, setHelp] = useState<'missing' | 'taken' | null>(null);
+  /** 다음에 할 일 안내 — missing: 못 찾음 · 번호를 안 적음, taken: 다른 계정에서 확인됨, mailed: 인증 메일을 보냄 */
+  const [help, setHelp] = useState<'missing' | 'taken' | 'mailed' | null>(null);
   useEffect(() => {
     if (!open) return;
     setErr('');
@@ -83,6 +84,20 @@ export function WaitlistPhoneSheet({ open, onClose, onFound, onNext, onVerify }:
   }
 
   const mail = auth.currentUser?.email ?? '';
+  // 인증하고 앱으로 돌아오면 session.ts recheckVerified 가 명단을 다시 본다
+  async function sendMail() {
+    if (busy) return;
+    setBusy(true);
+    setErr('');
+    try {
+      await resendVerification();
+      setHelp('mailed');
+    } catch {
+      setErr('메일을 보내지 못했어요. 잠시 후 다시 시도해 주세요.');
+    } finally {
+      setBusy(false);
+    }
+  }
   const ask = () => {
     onClose();
     setTimeout(() => askSupport('사전 신청 혜택 확인', t('사전 신청 때 적은 이메일이나 번호: \n로그인한 이메일: {mail}', { mail: mail || '-' })), AFTER_CLOSE_MS);
@@ -101,7 +116,7 @@ export function WaitlistPhoneSheet({ open, onClose, onFound, onNext, onVerify }:
               <Text style={s.sub}>{Platform.OS === 'web'
                 ? t('{label} 무료 혜택이 확인됐어요. iOS·Android 앱의 구독 화면에서 결제 수단을 등록하면 시작되고, 무료가 끝나기 하루 전까지 취소하시면 결제되지 않아요.', { label })
                 : t('프리미엄 {label} 무료 혜택이 확인됐어요. 다음 화면에서 결제 수단만 등록하시면 시작돼요. 오늘은 0원이고, 불편하시면 바로 취소하실 수 있어요.', { label })}</Text>
-              <PressableScale style={s.main} onPress={onNext ?? onClose} accessibilityRole="button">
+              <PressableScale style={s.main} onPress={onNext} accessibilityRole="button">
                 <Text style={s.mainTxt}>확인</Text>
               </PressableScale>
             </>
@@ -130,7 +145,9 @@ export function WaitlistPhoneSheet({ open, onClose, onFound, onNext, onVerify }:
               </PressableScale>
               {help ? (
                 <View style={s.help}>
-                  <Text style={s.helpTxt}>{help === 'taken'
+                  <Text style={s.helpTxt}>{help === 'mailed'
+                    ? '인증 메일을 보냈어요. 메일의 링크를 누르고 돌아오시면 저절로 확인돼요. 안 보이면 스팸함도 봐 주세요.'
+                    : help === 'taken'
                     ? '전에 이 앱에 가입한 계정이 있으면 그 계정으로 로그인해 주세요. 무료 혜택이 거기 있어요.'
                     : '사전 신청 때 적은 이메일로 가입하고 인증하시면 저절로 확인돼요. 그래도 안 되시면 저희가 찾아 드릴게요.'}</Text>
                   <PressableScale style={s.link} onPress={ask} accessibilityRole="button">
@@ -139,8 +156,8 @@ export function WaitlistPhoneSheet({ open, onClose, onFound, onNext, onVerify }:
                 </View>
               ) : (
                 <View style={s.links}>
-                  {onVerify && mail && auth.currentUser?.emailVerified === false ? (
-                    <PressableScale style={s.link} onPress={onVerify} accessibilityRole="button">
+                  {mail && auth.currentUser?.emailVerified === false ? (
+                    <PressableScale style={s.link} onPress={sendMail} accessibilityRole="button">
                       <Text style={s.linkTxt}>이메일 인증으로 확인하기</Text>
                     </PressableScale>
                   ) : null}

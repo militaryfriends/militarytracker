@@ -456,10 +456,12 @@ async function checkWaitlist(u: User, sub: User['sub'], atStart = false) {
     let verified = auth.currentUser?.emailVerified === true;
     if (!verified) verified = await refreshIdToken();
     if ((!verified && !atStart) || auth.currentUser?.uid !== u.uid) return;
-    if (sub?.waitlist) AsyncStorage.setItem(wlKey(u.uid), String(Date.now())).catch(() => {});
+    AsyncStorage.setItem(wlKey(u.uid), String(Date.now())).catch(() => {});
     refreshSub({ claim: true })
       .then(async (next) => {
         if (!next || useAuthStore.getState().user?.uid !== u.uid) return;
+        // 묻는 사이에 결제가 끝났으면 늦게 온 옛 답으로 방금 열린 구독을 덮지 않는다(12/29 검수)
+        if (isProSub(useAuthStore.getState().user?.sub) && !isProSub(next)) return;
         useAuthStore.getState().patchUser({ sub: next });
         // 아래 두 창은 대기자에게 하는 말 — 초대 코드로 온 사람은 코드를 넣은 화면이 이미 알렸다
         if (byInviteCode(next)) return;
