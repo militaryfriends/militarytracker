@@ -555,7 +555,8 @@ const SessionBody = memo(function SessionBody() {
     const ex = session.data[session.exIdx];
     const left = ex ? ex.sets.findIndex((st) => !st.done) : -1;
     const name = ex ? tr(exById(ex.id)?.n ?? '') : '';
-    return left >= 0 ? tx('다음: {name} {v}세트', { name, v: left + 1 }) : tx('다음 종목으로 넘어가요');
+    if (left >= 0) return tx('다음: {name} {v}세트', { name, v: left + 1 });
+    return session.exIdx === session.data.length - 1 ? tx('마지막 종목 끝') : tx('다음 종목으로 넘어가요');
   })();
   // 알림에 쓰는 다음 세트 한 줄과 '버튼 한 번으로 기록되는가' — 아래(값을 아는 자리)에서 렌더마다 채운다
   const noticeRef = useRef({ body: '', oneTap: false });
@@ -932,7 +933,7 @@ const SessionBody = memo(function SessionBody() {
     noticeRef.current = {
       body: nxt
         ? [tx('다음: {name} {v}세트', { name: tr(e?.n ?? ''), v: nxt.si + 1 }), setLine(nxt.w, nxt.r, unit)].filter(Boolean).join(' · ')
-        : tx('다음 종목으로 넘어가요'),
+        : isLast ? tx('마지막 종목 끝') : tx('다음 종목으로 넘어가요'),
       oneTap: !!nxt?.oneTap,
     };
     // 끝나는 시각은 오전/오후를 붙여서 — "00:10:08에 끝나요"는 타이머처럼 읽힌다(workoutNotice.clockAt)
@@ -958,11 +959,13 @@ const SessionBody = memo(function SessionBody() {
       const at = nxt ? noticeTime({ restEndsAt: ends, on: doingNo ? session.setOn?.at ?? null : null, now, away: docked, backAt: useDock.getState().backAt }) : null;
       void showWorkoutNotice({
         kind: resting ? 'rest' : 'set',
-        title: resting && ends ? restTitle(ends) : at?.doing && nxt ? tx('{v}세트 하는 중', { v: nxt.si + 1 }) : tx('운동 중 · 다음 세트 차례'),
+        title: resting && ends ? restTitle(ends) : at?.doing && nxt ? tx('{v}세트 하는 중', { v: nxt.si + 1 }) : nxt ? tx('운동 중 · 다음 세트 차례') : tx('운동 중'),
         endsAt: resting ? ends : null,
         since: resting ? null : at?.since ?? null,
         body: noticeRef.current.body,
         oneTap: noticeRef.current.oneTap,
+        // 휴식이 끝나면 알림 한 줄이 이 제목으로 바뀌고 시간이 0:00 부터 올라간다(다음 안드로이드 빌드부터). 더 할 것이 없으면 그냥 사라진다
+        nextTitle: nxt ? tx('{v}세트 차례', { v: nxt.si + 1 }) : isLast ? null : tx('다음 종목 차례'),
       });
     };
     actRef.current = (a) => {
