@@ -8,13 +8,14 @@
  *  · 앱에 있는 종목 이름이 그대로 적혀 있을 때만, 말의 틀(○○ 대신 △△ · △△ 추가)이 분명할 때만
  *  · 후보를 여럿 준 답("덤벨로우나 바벨로우")에는 뜨지 않는다. 무엇을 넣을지 앱이 고르지 않는다
  *  · 아픈 곳에 힘이 실리는 종목 · 이 장소와 내 기구로 못 하는 종목에는 뜨지 않는다
+ *  · 루틴을 바꾸는 버튼은 회원이 그 종목이나 부위를 말했을 때만(coachTopic). 같은 답도 "내일 랙이 없대요" 에 준 것이면 하루 이야기다
  * 순수 함수. Hermes 에서도 돌게 뒤돌아보기(lookbehind)는 쓰지 않는다.
  */
 import { canDo } from '../data/equipment';
 import { ALL_EX, exById, type Place } from '../data/exercises';
 import { hurtsWhere, type Joint } from '../data/joints';
 import { hasSimilar, MAX_DAY_EX } from './planAddons';
-import type { AskWhen } from './coachAsk';
+import type { AskTopic } from './coachTopic';
 import type { Plan, SetRecord } from '../types';
 
 export type CoachMove =
@@ -37,8 +38,8 @@ export interface CoachMoveCtx {
   during?: boolean;
   /** 그 답을 받은 운동은 끝났고 지금은 다른 운동을 하는 중이다(하루 두 번) — 지금 운동에는 넣지 않는다 */
   past?: boolean;
-  /** 질문에 있는 '때' 말(coachAsk askWhen) — 답 한 줄에 날이 안 적혔을 때 본다 */
-  when?: AskWhen;
+  /** 무엇을 물은 답인가(coachTopic askTopic). null 이면 가리지 않는다 — 문장 꼴만 보는 시험에서만 쓴다 */
+  topic: AskTopic | null;
   place: Place;
   /** 가진 기구(kitOf) — 안 주면 장소만 본다 */
   kit?: Set<string>;
@@ -198,7 +199,7 @@ const LANGS: readonly Lang[] = [
     // 'for the session' 은 이번만, 'for your back' 은 목적이다 — 운동은 '너의 · 다음' 이 붙었을 때만, 부위 이름은 아래 coachMove 가 한 번 더 본다
     post: `(?:,?(?:on|for|in|to)(?:(?:your|the)?(?:next)?⟪⟫(?:day|workout|session)?|(?:your(?:next)?|(?:the)?next)(?:workout|session))${EN_SETS})?`,
     swap: [
-      [`(?:do|try|use)?(?:the)?⟦b⟧${EN_SETS},?(?:insteadof|inplaceof)(?:the|your)?⟦a⟧${EN_SETS}`, 'ba'],
+      [`(?:do|try|use|switchto|gofor|gowith)?(?:the)?⟦b⟧${EN_SETS},?(?:insteadof|inplaceof)(?:the|your)?⟦a⟧${EN_SETS}`, 'ba'],
       [`insteadof(?:the|your)?⟦a⟧,(?:do|try|use)?(?:the)?⟦b⟧${EN_SETS}`, 'ab'],
       [`(?:switch|change|move)from(?:the|your)?⟦a⟧to(?:the)?⟦b⟧${EN_SETS}`, 'ab'],
       [`(?:swap|replace|switch|change)(?:out)?(?:the|your)?⟦a⟧(?:for|with|to)(?:the|a)?⟦b⟧${EN_SETS}`, 'ab'],
@@ -214,7 +215,7 @@ const LANGS: readonly Lang[] = [
     now: '(?:(?:今日|今)(?:は|の)?,?)',
     swap: [
       [`⟦a⟧の?(?:代わり|かわり)に?,?⟦b⟧(?:を)?${JA_SETS}(?:を)?(?:する|行う|やる|入れる|しましょう)?`, 'ab'],
-      [`⟦a⟧(?:を|から),?⟦b⟧${JA_SETS}に(?:変更|変更する|変える|替える|切り?替え|切り?替える|差し?替え|差し?替える|入れ?替え|入れ?替える|置き換える|交換|交換する)${JA_SETS}`, 'ab'],
+      [`⟦a⟧(?:を|から|は),?⟦b⟧${JA_SETS}に(?:(?:変更|交換)(?:する|して)?|(?:変え|替え|置き換え)(?:る|て)|(?:切り?替え|差し?替え|入れ?替え)(?:る|て)?)${JA_SETS}(?:を)?(?:する|行う|やる)?`, 'ab'],
     ],
     add: [`(?:最後に)?⟦n⟧(?:を)?${JA_SETS}(?:を)?(?:追加|追加する|加える|入れる)`],
     day: ['(?:今日|本日)は?,?⟪⟫(?:の日|日|トレ|トレーニング|メニュー)?(?:を|に)?(?:する|やる|行う|選ぶ|変更|変更する|しましょう)?'],
@@ -338,15 +339,20 @@ const order = (plan: Plan, c: CoachMoveCtx, l: Line): number[] =>
  *  · 운동 중에 받은 답은 지금 하는 운동 이야기다. '다음 상체 날' 처럼 루틴의 날을 콕 집었을 때만 루틴이다
  *  · 운동 중의 '다음' 은 다음 종목인지 다음 운동인지 알 수 없고, 그 운동이 끝난 뒤에는 바꿀 것이 없다 → 버튼 없음
  *  · 운동 중이 아닐 때 '오늘 · 지금' 은 오늘만 바꾸라는 말이다. 루틴을 바꾸지 않는다
- *  · 때가 질문에만 있기도 하다: "오늘 여행지라 스미스머신이 없어요" 의 답에 '다음' 이 없으면 오늘 이야기고,
- *    운동 중에 "풀업은 다음부터 뺄래요" 라고 물었으면 지금 운동을 바꾸지 않는다(12/28 재검수)
+ *  · 때가 질문에만 있기도 하다: 운동 중에 "풀업은 다음부터 뺄래요" 라고 물었으면 지금 운동을 바꾸지 않는다(12/28 재검수)
  */
 function placeOf(l: Line, onlyNow: boolean, c: CoachMoveCtx): 'plan' | 'now' | null {
   const next = NEXT.test(l.s);
-  if (!c.now && !c.during) return onlyNow || (!next && c.when?.once) ? null : 'plan';
+  if (!c.now && !c.during) return onlyNow ? null : 'plan';
   if (l.days && next) return 'plan';
-  return c.now && !c.past && !l.days && !next && !c.when?.later ? 'now' : null;
+  return c.now && !c.past && !l.days && !next && !c.topic?.later ? 'now' : null;
 }
+/**
+ * 저장된 루틴을 바꿔도 되는 물음인가 — 회원이 그 종목 · 부위(asked)를 말했거나 루틴을 통째로 물었고, 하루 사정이 아닐 때(12/28 네 번째 검수).
+ * '오늘' 이 섞였어도 답이 '다음 상체 날' 이라고 콕 집었으면 다음 이야기다("오늘 레그컬이 제일 별로였어요").
+ */
+const mayPlan = (l: Line, c: CoachMoveCtx, asked: (k: AskTopic) => boolean): boolean =>
+  !c.topic || (!c.topic.away && !(c.topic.once && !NEXT.test(l.s)) && (c.topic.plan || asked(c.topic)));
 
 function swapMove(from: readonly string[], to: readonly string[], onlyNow: boolean, l: Line, c: CoachMoveCtx, plan: Plan): CoachMove | null {
   const place = placeOf(l, onlyNow, c);
@@ -355,7 +361,7 @@ function swapMove(from: readonly string[], to: readonly string[], onlyNow: boole
     const into = out && (c.left ?? c.now!).includes(out) ? pick(to, c, [out]) : null;
     return into && !c.now!.includes(into) ? { kind: 'swap', where: 'now', day: c.today, out: out!, in: into } : null;
   }
-  if (!place) return null;
+  if (!place || !mayPlan(l, c, (k) => [...from, ...to].some(k.named) || from.some(k.bored) || to.some(k.wants))) return null;
   for (const day of order(plan, c, l)) {
     const out = from.find((id) => plan.days[day].ids.includes(id));
     if (!out) continue;
@@ -367,8 +373,11 @@ function swapMove(from: readonly string[], to: readonly string[], onlyNow: boole
   return null;
 }
 
-function addMove(ids: readonly string[], anchor: readonly string[] | undefined, onlyNow: boolean, l: Line, c: CoachMoveCtx, plan: Plan): CoachMove | null {
+function addMove(all: readonly string[], anchor: readonly string[] | undefined, onlyNow: boolean, l: Line, c: CoachMoveCtx, plan: Plan): CoachMove | null {
   const place = placeOf(l, onlyNow, c);
+  // "삼두가 약해요" 에 준 '딥스' 는 삼두 쪽 딥스다 — 이름이 같은 종목 가운데 회원이 말한 부위로 좁힌다
+  const mine = c.topic && mixed(all) ? all.filter(c.topic.wants) : [];
+  const ids = mine.length ? mine : all;
   // 이미 하는 종목에 '2세트 추가' 는 세트를 늘리라는 말이다 — 루틴에 있거나, 오늘만 손으로 넣어 하는 중이거나
   if (!place || [...plan.days.map((d) => d.ids), c.now ?? []].some((x) => ids.some((id) => x.includes(id))) || /(?:^|\D)1(?:세트|sets?|セット|组)/.test(l.s)) return null;
   if (place === 'now') {
@@ -376,6 +385,7 @@ function addMove(ids: readonly string[], anchor: readonly string[] | undefined, 
     const n = Number(/(\d+)(?:세트|sets?|セット|组)/.exec(l.s)?.[1] ?? 0);
     return one && !hasSimilar(c.now!, one) ? { kind: 'add', where: 'now', day: c.today, ins: [one], ...(n > 1 && n < 7 ? { sets: n } : {}) } : null;
   }
+  if (!mayPlan(l, c, (k) => ids.some((id) => k.named(id) || k.wants(id)))) return null;
   // 날을 말하지 않은 '마지막에 · 벤치프레스 끝나고' 는 오늘 조금 더 하라는 말일 때가 많고, 부위가 갈리는 이름은 어느 쪽인지 알 수 없다
   const next = NEXT.test(l.s);
   if (!l.days && ((!next && SPOT.test(l.s)) || mixed(ids))) return null;
@@ -397,7 +407,7 @@ function dayMove(l: Line, c: CoachMoveCtx, plan: Plan): CoachMove | null {
   // "오늘 코어 10분 · 오늘 팔 1종목" 은 조금 더 하라는 말이지 그날 운동을 통째로 바꾸라는 말이 아니다.
   // "오늘 팔도 조금 하고 싶어요" 에 준 "오늘은 팔 운동 20분" 도 그렇다(12/28 재검수)
   const few = (re: RegExp, n: number) => { const m = re.exec(l.s); return !!m && Number(m[1]) < n; };
-  if (c.now || c.during || c.when?.also || !l.days || few(/(\d+)분/, 21) || few(/(\d+)종목/, 3)) return null;
+  if (c.now || c.during || c.topic?.also || !l.days || few(/(\d+)분/, 21) || few(/(\d+)종목/, 3)) return null;
   const days = order(plan, c, l);
   // 오늘이 '상체 B' 인데 "오늘 상체 5종목" 은 오늘 것을 말한다
   const mine = flat(plan.days[c.today]?.name ?? '').s;

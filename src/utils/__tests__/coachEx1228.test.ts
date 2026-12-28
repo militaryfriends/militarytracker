@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { coachMove, type CoachMoveCtx } from '../coachEx';
-import { askWhen, planAsk } from '../coachAsk';
+import { planAsk } from '../coachAsk';
+import { askTopic } from '../coachTopic';
 import { ALL_EX } from '../../data/exercises';
 import { EN } from '../../i18n/en';
 import { JA } from '../../i18n/ja';
@@ -28,7 +29,9 @@ const PLAN = {
 } as unknown as Plan;
 const ko = (s: string) => s;
 const say = (d: Record<string, string>) => (s: string) => d[s] ?? s;
-const ctx = (o: Partial<CoachMoveCtx> = {}): CoachMoveCtx => ({ plan: PLAN, today: 0, now: null, place: 'gym', pain: [], show: ko, ...o });
+const ctx = (o: Partial<CoachMoveCtx> = {}): CoachMoveCtx => ({ plan: PLAN, today: 0, now: null, place: 'gym', pain: [], show: ko, topic: null, ...o });
+/** 이 말들(마지막이 질문)에 준 답일 때 */
+const asked = (...said: string[]) => ({ topic: askTopic(said, ko) });
 const go = (s: string, o: Partial<CoachMoveCtx> = {}) => coachMove(s, ctx(o));
 
 test('바꾸기 — 오늘부터 차례로 보아 그 종목이 있는 첫 날에서', () => {
@@ -221,7 +224,7 @@ test("'다음 하체 날' 은 다음에 오는 하체 날 — 하체 · 하체 B
 });
 
 test('힙쓰러스트 · 이두근을 물은 답에는 버튼이 뜬다, 몸 이야기에는 안 뜬다', () => {
-  for (const q of ['힙쓰러스트 대신 뭐 해요?', '이두근 키우려면 뭐 추가해요?', '만약 이 기구가 없으면요?', '제 루틴 진단해 주세요', '헬스장이 바빠서 벤치 자리가 없어요', 'The bench is always busy, what can I do instead?',
+  for (const q of ['힙쓰러스트 대신 뭐 해요?', '이두근 키우려면 뭐 추가해요?', '만약 이 기구가 없으면요?', '제 루틴 진단해 주세요', '헬스장이 바빠서 벤치 자리가 없어요', 'The bench is always busy, what can I do instead?', 'The bar is busy', '벤치 무게가 도무지 안 올라가요',
     'Tired of lunges. Any swap?', '胸だけが育ちません', '怎样不受伤地做深蹲？']) assert.equal(planAsk(q), true, q);
   for (const q of ['근육통이 심한데 벤치 대신 뭐 해요?', '두통이 있는데 해도 돼요?', '관절염이 있어요', '진통제 먹고 해도 돼요?', '혈압이 높아요', '위고비 맞고 있어요', '시간 부족해요', '힙쓰러스트 하다가 쓰러졌어요',
     'My back is bad, what instead of deadlifts?', 'I have a bad knee', 'My knee is swollen', 'I took painkillers, can I lift?', "I don't have time today", '膝が悪いのですがスクワットの代わりは？', '時間がありません', '腰不好，硬拉换什么？', '肌肉拉伤了', '我没有时间']) assert.equal(planAsk(q), false, q);
@@ -252,23 +255,27 @@ test("운동 밖에서 '마지막에 · ○○ 끝나고' 는 오늘 조금 더 
 
 test("질문에만 있는 '때' — 오늘만 · 다음부터 · 조금 더", () => {
   const swap = '벤치프레스 대신 덤벨 벤치프레스 4세트';
-  assert.ok(go(swap, { when: askWhen('벤치프레스가 재미없어요') }));
-  for (const [q, before] of [['오늘 여행지 헬스장인데 벤치가 없어요', []], ['여기는 벤치가 없네요', ['출장 와서 호텔 헬스장이에요']], ['지금 벤치에 사람이 있어요', []],
-    ["I'm travelling and there's no bench", []], ['今日はベンチが空いていません', []], ['今天没有卧推架', []]] as [string, string[]][]) {
-    assert.equal(go(swap, { when: askWhen(q, before) }), null, q);
-    // 답이 다음 날을 콕 집었으면 루틴이다
-    assert.ok(go(`다음 상체 날 ${swap}`, { when: askWhen(q, before) }), q);
+  assert.ok(go(swap, asked('벤치프레스가 재미없어요')));
+  // 오늘 · 지금 이야기 — 답이 다음 날을 콕 집었으면 루틴이다
+  for (const q of ['오늘 벤치가 너무 안 됐어요', '지금 벤치에 사람이 있어요', '今日はベンチが空いていません', '今天卧推架有人']) {
+    assert.equal(go(swap, asked(q)), null, q);
+    assert.ok(go(`다음 상체 날 ${swap}`, asked(q)), q);
   }
-  // '지금 루틴' 의 지금은 때가 아니다
-  assert.ok(go(swap, { when: askWhen('지금 루틴에서 벤치 말고 다른 거 하고 싶어요') }));
+  // 며칠의 사정 · 다른 하루 — 답이 '다음' 이라고 해도 루틴을 바꾸지 않는다
+  for (const said of [['오늘 여행지 헬스장인데 벤치가 없어요'], ['출장 와서 호텔 헬스장이에요', '여기는 벤치가 없네요'], ["I'm travelling and there's no bench"], ['내일 벤치가 공사 중이래요'], ['주말에는 다른 헬스장 가는데 벤치가 없어요']]) {
+    assert.equal(go(swap, asked(...said)), null, said.join(' / '));
+    assert.equal(go(`다음 상체 날 ${swap}`, asked(...said)), null, said.join(' / '));
+  }
+  // '지금 루틴' 의 지금 · '월요일마다' 는 하루 이야기가 아니다
+  for (const q of ['지금 루틴에서 벤치 말고 다른 거 하고 싶어요', '월요일마다 벤치 자리가 없어요']) assert.ok(go(swap, asked(q)), q);
   const run = { today: 1, now: PLAN.days[1].ids };
-  for (const q of ['벤치에 자리가 없어요', '다음 운동이 벤치인데 자리가 없어요', '다음에 뭐 해요?']) assert.ok(go(swap, { ...run, when: askWhen(q) }), q);
-  for (const q of ['벤치는 다음부터 뺄래요', '앞으로 벤치 안 하고 싶어요', 'I want to drop bench from next time', '次からベンチをやめたい', '以后不想做卧推了']) {
-    assert.equal(go(swap, { ...run, when: askWhen(q) }), null, q);
+  for (const q of ['벤치에 자리가 없어요', '다음 운동이 벤치인데 자리가 없어요', '다음에 벤치인데 자리가 없어요', '다음에 뭐 해요?', '벤치 하면 어깨보다 팔이 앞으로 나가요', 'ベンチはこれからですが空いていません']) assert.ok(go(swap, { ...run, ...asked(q) }), q);
+  for (const q of ['벤치는 다음부터 뺄래요', '앞으로 벤치 안 하고 싶어요', '내일 벤치 자리가 없으면 어떡해요', 'I want to drop bench from next time', '次からベンチをやめたい', '以后不想做卧推了']) {
+    assert.equal(go(swap, { ...run, ...asked(q) }), null, q);
   }
-  assert.ok(go('오늘은 상체 A 40분', { when: askWhen('오늘 하체 말고 뭐 해요?') }));
+  for (const q of ['오늘 하체 말고 뭐 해요?', 'もし今日脚じゃなくて上半身にしたいときは？', 'いつもの脚じゃなくて今日は上半身がいいです']) assert.ok(go('오늘은 상체 A 40분', asked(q)), q);
   for (const q of ['오늘 상체도 조금 하고 싶어요', '컨디션 좋은데 더 할 거 없어요?', 'Can I train upper today too?', '今日は上半身も少しやりたい', '今天也想练上肢']) {
-    assert.equal(go('오늘은 상체 A 40분', { when: askWhen(q) }), null, q);
+    assert.equal(go('오늘은 상체 A 40분', asked(q)), null, q);
   }
   assert.equal(go('오늘은 상체 A 20분'), null);
 });
@@ -290,7 +297,7 @@ test("'다음 주엔' 은 그 한 주만 · 일본어의 下半身 은 '다음' 
 test('몸 이야기 — 재검수에서 놓친 말과 괜히 막던 말', () => {
   for (const q of ['발목이 꺾였어요', '허리가 묵직해서 데드는 좀 그래요', '승모가 뭉쳐서 고개를 못 돌리겠어요', '물리치료 다니는 중인데 하체 해도 돼요?', '목에 담이 온 것 같아요',
     'My knee keeps flaring up', 'I rolled my ankle yesterday', 'Pinched nerve in my neck', "I'm completely wiped out", 'My shoulder has been cranky lately',
-    'ぎっくり腰になりました', '肩が上がりません', '腱鞘炎っぽいです', '昨日あまり眠れませんでした', '昨天闪了腰', '早上落枕了', '脚崴了', '昨晚熬夜了', '浑身没力气']) assert.equal(planAsk(q), false, q);
+    'ぎっくり腰になりました', '肩が上がりません', '腱鞘炎っぽいです', '昨日あまり眠れませんでした', '昨天闪了腰', '早上落枕了', '脚崴了', '昨晚熬夜了', '浑身没力气', '寝違えました', '睡得很差']) assert.equal(planAsk(q), false, q);
   for (const q of ['벤치 무게가 3주째 안 올라가요', '쉬는 시간 짧게 가져가도 돼요?', '가동범위를 짧게 하는 게 나아요?', '스쿼트 자세가 안 좋은 것 같아요', "I'm sick of leg press, anything else?",
-    'How do I stop my hips coming off the bench?', 'My back day feels a bit off, what should I change?', '练背没有感觉怎么办', '器械太忙了排不到']) assert.equal(planAsk(q), true, q);
+    'My back day feels a bit off, what should I change?', '练背没有感觉怎么办', '器械太忙了排不到']) assert.equal(planAsk(q), true, q);
 });

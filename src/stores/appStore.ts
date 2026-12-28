@@ -898,7 +898,12 @@ export const useAppStore = create<AppState>()(
       setDiet: (d) => set({ diet: d }),
       setDietLoading: (v) => set({ dietLoading: v }),
 
-      addChat: (msg) => set((s) => ({ chat: [...s.chat, { at: Date.now(), ...(msg.next && s.session ? { during: s.session.startedAt } : {}), ...msg }].slice(-CHAT_KEEP) })),
+      addChat: (msg) => set((s) => {
+        // 운동 중에 물은 말이면 답이 운동을 끝낸 뒤에 와도 그 운동 이야기다(12/28) — 저장된 루틴을 바꾸는 버튼이 되지 않게
+        const asked = msg.next ? [...s.chat].reverse().find((m) => m.role === 'user')?.during : undefined;
+        const during = msg.role === 'user' || msg.next ? s.session?.startedAt ?? asked : undefined;
+        return { chat: [...s.chat, { at: Date.now(), ...(during ? { during } : {}), ...msg }].slice(-CHAT_KEEP) };
+      }),
       markCoachMeal: (msg, logged) => set((s) => ({ chat: s.chat.map((m) => (m === msg ? { ...m, logged } : m)) })),
       markCoachMove: (msg, moved) => set((s) => ({ chat: s.chat.map((m) => (m === msg ? { ...m, moved: moved ?? undefined } : m)) })),
       clearChat: () => set({ chat: [] }),

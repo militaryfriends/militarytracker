@@ -6,6 +6,7 @@
  */
 import { JOINTS, type Joint } from '../data/joints';
 import { careAfter, careKind } from './coachCare';
+import { jointTalk } from './coachTopic';
 import { careDay } from './todayFit';
 
 export interface CoachAsk { pain: Joint[]; healed: Joint[]; mins: number | null; light: boolean }
@@ -171,7 +172,7 @@ export const saidUntil = (list: readonly { role: string; content: string }[], i:
 const UNWELL: readonly RegExp[] = [
   // 아픈 곳 · 다친 것
   /아프|아파|아픈|아픕|아팠|통증|쓰라(?!던)|저리|저려|저릿|찌릿|쑤시|쑤셔|결리|결려|뻐근|뻣뻣|욱신|시큰|시[려리](?:[요고네]|워)|삐끗|삐었|삔|접질|접지[르렀]|다쳤|다치|다친|부상|재활|수술|골절|깁스|염증|부었|부어|부딪|타박|멍이\s?(?:들|있)|인대|파열|불편|안\s?좋|물\s?찼|꺾였|꺾인|꺾여서|뭉[쳐쳤친]|묵직(?!한\s?(?:자극|느낌|펌핑))/i,
-  /(?:근육|두|편두|복|요|치|생리|신경|관절)통(?:[^가-힣]|[이은을도]|$)|(?:관절|근막|건초|힘줄|인대|활액낭|점액낭|장|위|방광)염|담\s?(?:이\s?)?(?:걸|왔|들|온|올)|쥐가?\s?(?:나|났)|무리가?\s?(?:가[는요]|간|왔)|(?:허리|어깨|무릎|발목|손목|골반)[가이]?\s?(?:나갔|빠졌|나간)|안\s?올라가|피가\s?(?:나|났)|(?:물리|도수)\s?치료|한의원|(?:고개|목|팔|다리|허리)[를을가이]?\s?(?:못|안)\s?(?:돌[리려아]|들[겠어]|펴|굽)/i,
+  /(?:근육|두|편두|복|요|치|생리|신경|관절)통(?:[^가-힣]|[이은을도]|$)|(?:관절|근막|건초|힘줄|인대|활액낭|점액낭|장|위|방광)염|담\s?(?:이\s?)?(?:걸|왔|들|온|올)|쥐가?\s?(?:나|났)|무리가?\s?(?:가[는요]|간|왔)|(?:허리|어깨|무릎|발목|손목|골반)[가이]?\s?(?:나갔|빠졌|나간)|(?:팔|어깨|다리|고개)[^.!?]{0,8}안\s?올라가|피가\s?(?:나|났)|(?:물리|도수)\s?치료|한의원|(?:고개|목|팔|다리|허리)[를을가이]?\s?(?:못|안)\s?(?:돌[리려아]|들[겠어]|펴|굽)/i,
   // 몸 상태 · 병
   /어지러|어지럽|핑\s?돌|현기증|캄캄|식은땀|쓰러(?!스)|기절|메스꺼|울렁|토할|토했|토\s?나|구토|구역질|숨이\s?(?:차|막|안)|숨쉬기|두근(?:거|두근|대(?!신))|(?:^|[^가-힣])열이?\s?(?:나|있|펄)|고열|미열|감기|몸살|독감|코로나|숙취|(?:^|[^가-힣])술\s?(?:을|먹|마|깨)|임신|출산|생리|체했|체한|체기|설사|배탈|기운이?\s?없|천근만근|무기력/i,
   /병원|의사|진단\s?(?:을\s?)?받|디스크|협착|혈압|혈당|당뇨|천식|심장|빈혈|갑상선|테니스\s?엘보|골프\s?엘보/i,
@@ -179,17 +180,17 @@ const UNWELL: readonly RegExp[] = [
   // 시간 · 피로
   /바쁘|바빠|바빴|시간(?:이|도|은)?\s?(?:(?:되게|너무|진짜|정말|많이|별로|좀|거의|얼마)\s?)?(?:없|부족|모자|빠듯|촉박|안\s?[나되돼])|금방\s?(?:나가|가야|끝)|빨리\s?(?:끝|가야|나가)|짧게|잠깐(?:만)?\s?(?:하|할)|야근|급해|급하|피곤|지쳤|지쳐|못\s?잤|밤\s?새|밤을\s?새|잠을?\s?(?:못|거의|한숨)|힘들어\s?죽/i,
   /\b(?:hurts?|hurting|pain(?:ful)?|sore|ach(?:e|es|ing)|injur\w*|strain\w*|sprain\w*|tweaked|tore|torn|pulled (?:a|my)|dizz\w*|light-?headed|faint\w*|nause\w*|vomit\w*|threw up|fever|sick|ill|flu|covid|surgery|pregnan\w*|hang-?over|hungover|medication|meds|steroids?|clen(?:buterol)?|trt|testosterone|doctor|busy|tired|exhausted|achy|cranky|twinge\w*|physio\w*)\b/i,
-  /\b(?:head|stomach|back|tooth)-?\s?aches?\b|migraine|tend[io]n[io]tis|arthrit\w*|bursitis|fasciitis|sciatica|herniat\w*|rotator cuff|slipped dis[ck]|asthma|diabet\w*|blood pressure|hypertension|pain ?killers?|ibuprofen|tylenol|advil|ozempic|wegovy|mounjaro|semaglutide|tirzepatide|on my period|have a cold|caught a cold|not feeling (?:well|good|great)|swollen|cramp\w*|barely slept|didn'?t sleep|no sleep|flar(?:e[sd]?|ing)[- ]?up|(?:rolled|twisted) (?:my|an|the) |(?:pinched|trapped) nerve|(?:threw|thrown) (?:out )?my |wiped out|worn out|burn(?:t|ed) out|run[- ]down/i,
+  /\b(?:head|stomach|back|tooth)-?\s?aches?\b|migraine|tend[io]n[io]tis|arthrit\w*|bursitis|fasciitis|sciatica|herniat\w*|rotator cuff|slipped dis[ck]|asthma|diabet\w*|blood pressure|hypertension|pain ?killers?|ibuprofen|tylenol|advil|ozempic|wegovy|mounjaro|semaglutide|tirzepatide|on my period|have a cold|caught a cold|not feeling (?:well|good|great)|swollen|cramp\w*|barely slept|didn'?t sleep|no sleep|flar(?:e[sd]?|ing)[- ]?up|(?:rolled|twisted) (?:my|an|the) |(?:pinched|trapped) nerve|(?:threw|thrown) (?:out )?my |wiped out|worn out|burn(?:t|ed) out|\b(?:feel\w*|been|am|i'?m|so|bit|really|pretty) run[- ]down/i,
   /\b(?:bad|stiff|numb|tight|bum) (?:lower )?(?:back|knees?|shoulders?|hips?|wrists?|elbows?|ankles?|neck|hamstrings?|joints?)\b|\b(?:back|knees?|shoulders?|hips?|wrists?|elbows?|ankles?|neck|hamstrings?|joints?|hands?|calf|calves)\b[^.!?]{0,18}\b(?:bad|stiff|numb|off|clicks?|clicking|pops|popping|uncomfortable|acting up|bother\w*|killing)\b/i,
   /short on time|pressed for time|(?:no|not much|not enough|little|limited) time|(?:don'?t|do not|didn'?t) (?:really )?have (?:much |enough |a lot of |any )?time|in a (?:hurry|rush)|quick (?:workout|session|one)/i,
-  /痛|疼|けが|怪我|ケガ|捻挫|違和感|しびれ|痺れ|腫れ|つっ(?:た|て)|つり(?:ま|そう)|攣|[膝腰肩首肘](?:が|の調子が)悪|ヘルニア|めまい|フラフラ|ふらふら|吐|気持ち悪|気分が悪|体調|熱が|熱っぽ|風邪|手術|妊娠|生理|病院|薬|貧血|血圧|だる|疲れ|しんど|二日酔|寝不足|時間(?:が|も|は)?(?:な(?!ら)|ありま|少|足り)|急いで|忙し|ぎっくり|(?:腱鞘|関節|筋膜|滑液包)炎|[四五]十肩|肉離れ|ひねっ|くじ[いき]|整骨|接骨|リハビリ|(?:眠|寝|寝ら)れ(?:な|ま)|[肩腕首膝腰][^。！？]{0,4}上が(?:らな|りませ)/i,
-  /晕|受伤|扭伤|拉伤|抽筋|发麻|麻木|肿|发烧|感冒|生病|恶心|怀孕|例假|月经|医院|医生|吃药|止痛药|司美格鲁肽|减肥针|血压|血糖|糖尿病|椎间盘|宿醉|没睡|拉肚子|(?:腰|膝盖?|肩膀?|背|脖子|手腕|脚踝|髋|肘|关节|身体)[^。！？]{0,3}不(?:太|怎么)?(?:好|舒服|行)|没(?:有)?时间|时间(?:不多|有限|不够|很少|很紧)|赶时间|(?:很|太|好|有点|特别)[忙累]|闪(?:了|到)?腰|腰[^。！？]{0,3}闪|落枕|崴|扭了|抻[到着了]|熬夜|没(?:有|什么)?(?:力气|劲)|乏力|(?:腱鞘|关节|肩周|滑囊|筋膜|肌腱)炎|劳损|理疗|康复/i,
+  /痛|疼|けが|怪我|ケガ|捻挫|違和感|しびれ|痺れ|腫れ|つっ(?:た|て)|つり(?:ま|そう)|攣|[膝腰肩首肘](?:が|の調子が)悪|ヘルニア|めまい|フラフラ|ふらふら|吐|気持ち悪|気分が悪|体調|熱が|熱っぽ|風邪|手術|妊娠|生理|病院|薬|貧血|血圧|だる|疲れ|しんど|二日酔|寝不足|寝違え|寝て(?:な|ませ)|時間(?:が|も|は)?(?:な(?!ら)|ありま|少|足り)|急いで|忙し|ぎっくり|(?:腱鞘|関節|筋膜|滑液包)炎|[四五]十肩|肉離れ|ひねっ|くじ[いき]|整骨|接骨|リハビリ|(?:眠|寝|寝ら)れ(?:な|ま)|[肩腕首膝腰][^。！？]{0,4}上が(?:らな|りませ)/i,
+  /晕|受伤|扭伤|拉伤|抽筋|发麻|麻木|肿|发烧|感冒|生病|恶心|怀孕|例假|月经|医院|医生|吃药|止痛药|司美格鲁肽|减肥针|血压|血糖|糖尿病|椎间盘|宿醉|没睡|睡(?:得|眠)?(?:很|太|特别|有点)?(?:差|不好|少)|拉肚子|(?:腰|膝盖?|肩膀?|背|脖子|手腕|脚踝|髋|肘|关节|身体)[^。！？]{0,3}不(?:太|怎么)?(?:好|舒服|行)|没(?:有)?时间|时间(?:不多|有限|不够|很少|很紧)|赶时间|(?:很|太|好|有点|特别)[忙累]|闪(?:了|到)?腰|腰[^。！？]{0,3}闪|落枕|崴|扭了|抻[到着了]|熬夜|没(?:有|什么)?(?:力气|劲)|乏力|(?:腱鞘|关节|肩周|滑囊|筋膜|肌腱)炎|劳损|理疗|康复/i,
 ];
 /**
  * 위에 걸리지만 몸 이야기가 아닌 말 — 보기 전에 지운다. 기본 루틴에 있는 '힙쓰러스트'(쓰러) · '이두근'(두근) 을 물은 답에 버튼이 하나도 안 떴다(12/28 검수).
  * 여기 넣는 것은 그 말만으로 뜻이 분명한 것만. 같은 줄에 아프다는 말이 또 있으면 그 말에 걸린다.
  */
-const HARMLESS = /쓰러스[트터]|[이삼]두근|진열|만약|약\s?이\s?주|스트랩\s?감기|다치지\s?않(?:게|고|으려면)|부상\s?(?:없이|예방|방지|걱정)|예방|(?:헬스장|체육관|기구|머신|랙|벤치)[가이은는도]?\s?(?:(?:너무|늘|항상|맨날)\s?)?바[쁘빠][가-힣]*|\b(?:bench|rack|gym|machine|cable|station)s?\b[^.!?]{0,14}\bbusy\b|\btired of\b|\b(?:avoid|prevent)(?:ing)? (?:an? )?injur\w*|without (?:getting )?injur\w*|\bhow sore\b|\bill (?=skip|do|try|go|add|use|take|start|keep|swap)|\ba little time left\b|[だわ]けが|息[^。！？]{0,4}吐|筋肉痛が来な|不受伤|避免受伤|防止受伤|(?:무게|중량|횟수|개수|기록)[가이는은도]?\s?(?:(?:잘|더|영|전혀|계속|자꾸|\d+\s?주\s?째)\s?){0,2}안\s?올라[가-힣]*|(?:쉬는\s?시간|휴식(?:\s?시간)?|가동\s?범위|그립|보폭)[을를은이가도]?\s?(?:(?:좀|더|너무)\s?)?짧[가-힣]*|자세[가는도]?\s?(?:(?:좀|너무|아직|자꾸)\s?)?안\s?좋[가-힣]*|\bsick of\b|\b(?:back|legs?|chest|arms?|shoulders?|push|pull|upper|lower) days?\b|\b(?:hips?|back|butt|glutes|elbows?|heels?|feet|foot|hands?)\b[^.!?]{0,14}\b(?:com|lift|ris|rais|fly|pop)\w* (?:up )?off\b|练[^。！？,，]{0,6}没(?:有|什么|啥)?感觉(?!了)|(?:胸|背|臀部?|肩|二头|三头|腹肌|肌肉)[^。！？]{0,3}没(?:有|什么|啥)?感觉(?!了)|(?:器械|架子?|机器|健身房|位置)[^。！？]{0,3}(?:很|太|好|有点|特别)?忙/gi;
+const HARMLESS = /쓰러스[트터]|[이삼]두근|진열|만약|약\s?이\s?주|스트랩\s?감기|다치지\s?않(?:게|고|으려면)|부상\s?(?:없이|예방|방지|걱정)|예방|(?:헬스장|체육관|기구|머신|랙|벤치)[가이은는도]?\s?(?:(?:너무|늘|항상|맨날)\s?)?바[쁘빠][가-힣]*|\b(?:bench|rack|gym|machine|cable|station|bar|equipment|spot)s?\b[^.!?]{0,14}\bbusy\b|\btired of\b|\b(?:avoid|prevent)(?:ing)? (?:an? )?injur\w*|without (?:getting )?injur\w*|\bhow sore\b|\bill (?=skip|do|try|go|add|use|take|start|keep|swap)|\ba little time left\b|[だわ]けが|息[^。！？]{0,4}吐|筋肉痛が来な|不受伤|避免受伤|防止受伤|(?:무게|중량|횟수|개수|기록)[가이는은도]?\s?(?:(?:잘|더|영|전혀|계속|자꾸|\d+\s?주\s?째)\s?){0,2}안\s?올라[가-힣]*|(?:쉬는\s?시간|휴식(?:\s?시간)?|가동\s?범위|그립|보폭)[을를은이가도]?\s?(?:(?:좀|더|너무)\s?)?짧[가-힣]*|자세[가는도]?\s?(?:(?:좀|너무|아직|자꾸)\s?)?안\s?좋[가-힣]*|\bsick of\b|\b(?:back|legs?|chest|arms?|shoulders?|push|pull|upper|lower) days?\b|\b(?:hips?|back|butt|glutes|elbows?|heels?|feet|foot|hands?)\b[^.!?]{0,14}\b(?:com|lift|ris|rais|fly|pop)\w* (?:up )?off\b|练[^。！？,，]{0,6}没(?:有|什么|啥)?感觉(?!了)|(?:胸|背|臀部?|肩|二头|三头|腹肌|肌肉)[^。！？]{0,3}没(?:有|什么|啥)?感觉(?!了)|(?:器械|架子?|机器|健身房|位置)[^。！？]{0,3}(?:很|太|好|有点|特别)?忙/gi;
 const unwell = (text: string): boolean => { const t = text.replace(HARMLESS, ' '); return [...UNWELL, ...URGENT].some((r) => r.test(t)); };
 /**
  * 이 질문에 준 답 아래에 루틴을 바꾸는 버튼(CoachNext)을 띄워도 되나(12/28).
@@ -198,24 +199,7 @@ const unwell = (text: string): boolean => { const t = text.replace(HARMLESS, ' '
  *    바로 앞 세 마디까지 본다 — "그럼 스쿼트 대신 뭐 해요?" 는 그 앞의 "무릎이 아파요" 에 이어진 말이다
  */
 export const planAsk = (text: string, before: readonly string[] = []): boolean =>
-  !careKind(text) && !careAfter(before) && ![text, ...before.slice(-3)].some((x) => unwell(x) || !!askOf(x) || !!careKind(x));
-
-/**
- * 질문에 있는 '때' — 답의 한 줄에 날이 안 적혔을 때 coachEx 가 본다(12/28 재검수). 답은 "스미스머신 벤치프레스 대신 덤벨 벤치프레스 4세트" 뿐인데
- * '오늘 여행지 헬스장' 은 질문에만 있어, 하루 사정으로 루틴이 통째로 바뀌는 버튼이 떴다.
- *  · once 오늘만 · 잠깐의 사정  · later 다음부터 하겠다는 말  · also 하던 것에 조금 더 하겠다는 말("오늘 팔도 조금 하고 싶어요")
- */
-export interface AskWhen { once: boolean; later: boolean; also: boolean }
-/** '지금 루틴' 의 지금은 때가 아니다 */
-const ONCE = /오늘|지금(?!\s?(?:하는\s?)?(?:루틴|플랜|짠))|이번\s?(?:주|만|한\s?번|에만)|\b(?:today|tonight|right now|this (?:time|week))\b|今日|今(?!の?(?:ルーティン|ルーチン|メニュー|プラン)|[年後])|今回|今天|现在(?!的?(?:计划|训练|课表))|这次|这周|这星期/i;
-/** 며칠 이어지는 사정 — 바로 앞에서 한 말까지 본다 */
-const AWAY = /여행|출장|호텔|숙소|휴가|당분간|잠시|\b(?:travel\w*|trip|hotel|vacation|holidays?|out of town|for now)\b|旅行|出張|ホテル|当分|しばらく|出差|酒店|度假|暂时/i;
-/** 운동 중의 '다음 운동' 은 다음 종목이다 — 여기 넣지 않는다 */
-const LATER = /다음\s?(?:부터|번|주|달|날)|다음에(?!\s?(?:뭐|뭘|무엇|할|하|어떤))|앞으로|이제부터|내일|모레|\b(?:next (?:time|week|workout|session)|from now on|going forward|tomorrow)\b|次(?:から|回)|今後|これから|明日|来週|下次|以后|今后|明天|下周/i;
-const ALSO = /[가-힣]도\s?(?:(?:좀|조금|같이|더|살짝|약간|함께|한번)\s?){0,2}(?:하고|하면|할|해\s?(?:보|주|야)|넣|추가|시키)|더\s?(?:하고|할|해도)|추가로|\b(?:also|as well|on top|extra|some more)\b|\btoo\s*(?:[?.!,]|$)|も(?:少し|ちょっと|一緒に|軽く)?(?:や|し|入れ|鍛)|ついでに|もう少し|也(?:想|要|可以|练|做|加)|顺便|再(?:练|加|做|来)/i;
-export const askWhen = (text: string, before: readonly string[] = []): AskWhen => ({
-  once: ONCE.test(text) || [text, ...before.slice(-2)].some((x) => AWAY.test(x)), later: LATER.test(text), also: ALSO.test(text),
-});
+  !careKind(text) && !careAfter(before) && ![text, ...before.slice(-3)].some((x) => unwell(x) || jointTalk(x) || !!askOf(x) || !!careKind(x));
 
 /** 오늘 한 말에서만 — 며칠 전에 한 말(시각이 없는 옛 대화 포함)로는 오늘 운동을 바꾸자고 하지 않는다 */
 export const askToday = (text: string, at: number | undefined, now: number = Date.now()): CoachAsk | null =>

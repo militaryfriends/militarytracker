@@ -1,0 +1,185 @@
+/* i18n-skip-file */
+/**
+ * 코치에게 한 말 → 루틴을 바꿔도 되는 이야기인가(12/28 네 번째 검수).
+ * 막을 말을 하나씩 더해서는 끝이 없었다. "내일 하체인데 랙이 공사 중이래요" · "어제부터 고관절이 찝혀요" · "아직 힘이 남는데 뭐 더 할까요?" 에
+ * 저장된 루틴을 영구히 바꾸는 버튼이 떴다(새 문장 80줄에서 18개). 그래서 거꾸로 본다. 루틴을 바꾸는 버튼은
+ *  · 회원이 그 종목을 말했거나(넣기면 '어깨를 키우고 싶어요' 처럼 그 부위도), 루틴 · 기록을 통째로 물었거나, 바꿔 달라고 시켰을 때만
+ *  · 하루짜리 사정(내일 · 주말 · 여행 · 고장)이 섞이지 않았을 때만
+ * 관절 이야기와 '어깨가 영 이상해요' 같은 말에는 어떤 버튼도 띄우지 않는다(jointTalk — coachAsk planAsk 가 본다).
+ * 못 알아들으면 잃는 것은 버튼 하나다. 글은 그대로 보인다. 말을 더할 때는 coachTopic1228.test.ts 에 뜨면 안 되는 문장도 같이 넣는다.
+ * 순수 함수. Hermes 에서도 돌게 뒤돌아보기(lookbehind)는 쓰지 않는다.
+ */
+import { ALL_EX, exById } from '../data/exercises';
+
+export interface AskTopic {
+  /** 오늘 · 지금 이야기. 답이 '다음 상체 날' 이라고 콕 집지 않았으면 루틴을 바꾸지 않는다 */
+  once: boolean;
+  /** 다른 하루 · 잠깐의 사정. 루틴을 바꾸지 않는다 */
+  away: boolean;
+  /** 다음부터 하겠다는 말 · 다른 날 이야기. 하는 중인 운동을 바꾸지 않는다 */
+  later: boolean;
+  /** 하던 것에 조금 더 하겠다는 말("오늘 팔도 조금 하고 싶어요"). 오늘 할 날을 통째로 바꾸지 않는다 */
+  also: boolean;
+  /** 루틴 · 기록을 통째로 물었거나 바꿔 달라고 시켰다 */
+  plan: boolean;
+  /** 회원이 말한 종목인가(같은 갈래까지: '로우' → 시티드 케이블로우) */
+  named: (id: string) => boolean;
+  /** 키우고 싶다 · 약하다고 한 부위의 종목인가 */
+  wants: (id: string) => boolean;
+  /** 다른 것으로 하고 싶다고 한 부위의 종목인가("가슴 운동이 지겨워요") — 바꾸기 */
+  bored: (id: string) => boolean;
+}
+
+/** 종목 갈래: ['부위 앱이름' 에서 찾는 말, 회원이 부르는 말(한 · 영 · 일 · 중)]. 여기 없는 종목은 앱 이름 그대로 말했을 때만 알아듣는다 */
+const KIN: readonly (readonly [RegExp, RegExp])[] = [
+  [/푸시업/, /푸[시쉬]\s?업|팔\s?굽혀|(?:push|press)-?\s?ups?\b|プッシュアップ|腕立て|俯卧撑/i],
+  [/벤치프레스|체스트프레스|(?:플로어|스퀴즈|스벤드|길로틴|테이트) 프레스|클라인 덤벨 프레스|JM프레스/, /벤치(?!\s?딥)|체스트|(?:가슴|덤벨)\s?프레스|\bbench(?! dips?)|(?:chest|dumbbell) press|ベンチ|チェスト|ダンベルプレス|卧推|推胸/i],
+  [/딥스|딥 머신/, /딥스|\bdips?\b|ディップ|臂屈伸|双杠/i],
+  [/^chest .*(?:플라이(?!오)|크로스오버)/, /플라이(?!오)|펙\s?덱|크로스\s?오버|\bfl(?:y|ye|ies|yes)\b|pec deck|crossover|フライ(?!オ)|ペック|クロスオーバー|飞鸟|夹胸|蝴蝶/i],
+  [/풀오버/, /풀\s?오버|pull-?over|プルオーバー|上拉/i],
+  [/풀업|친업|머슬업/, /풀\s?업|턱걸이|친\s?업|머슬\s?업|철봉|(?:pull|chin|muscle)-?\s?ups?\b|懸垂|チンニング|チンアップ|プルアップ|引体|单杠/i],
+  [/풀다운/, /랫\s?(?:풀|머신)|풀\s?다운|\blat pull|pull-?\s?downs?\b|ラット(?:プル|マシン)|プルダウン|下拉/i],
+  [/(?:^|[^할])로우(?! 케이블)/, /(?:^|[^할])로우|티\s?바|\brows?\b|\browing\b|ロウ|ローイング|划船/i],
+  [/페이스풀|리어델트|풀어파트|리버스 (?:플라이|펙덱)|벤트오버/, /페이스\s?풀|페풀|리어\s?델트|풀\s?어파트|리버스\s?(?:플라이|펙)|벤트\s?오버|face\s?pulls?|rear delt|pull-?\s?aparts?|reverse (?:fly|flye|pec)|bent-?over|フェイスプル|リアデルト|プルアパート|リバース(?:フライ|ペック)|ベントオーバー|面拉|拉开|后束|反向(?:飞鸟|蝴蝶)/i],
+  [/레터럴|프론트레이즈|웨이 레이즈|Y레이즈|스캡션/, /레터럴|사레레|(?:사이드|프론트|[yY])\s?레이즈|스캡션|(?:lateral|side|front|y)[- ]raises?|scaption|(?:サイド|フロント|Y)レイズ|平举|上举/i],
+  [/오버헤드 프레스|숄더프레스|시티드 덤벨프레스|아놀드|밀리터리|푸시프레스|랜드마인 프레스|Z프레스|브래드포드|비하인드넥|핸드스탠드/, /오버\s?헤드|숄더\s?프레스|숄프|오헤프|(?:덤벨|아놀드|푸시|랜드마인|[zZ])\s?프레스|밀리터리|비하인드|핸드스탠드|물구나무|overhead press|shoulder press|\bohp\b|arnold|military press|push press|dumbbell press|landmine press|behind-the-neck|handstand|オーバーヘッドプレス|ショルダープレス|アーノルド|ミリタリー|プッシュプレス|ハンドスタンド|推举|推肩|肩推|倒立/i],
+  [/슈러그/, /슈러그|\bshrugs?\b|シュラッグ|耸肩/i],
+  [/데드리프트|랙풀|굿모닝|풀스루/, /데드(?!\s?(?:버그|행))|루마니안|루데|컨벤|랙\s?풀|굿\s?모닝|풀\s?스루|deadlifts?|\bdeads\b|\brdls?\b|romanian|rack pulls?|good mornings?|pull-?through|デッド(?!バグ|ハング)|ルーマニアン|ラックプル|グッドモーニング|硬拉|早安/i],
+  [/백익스텐션|하이퍼|슈퍼맨/, /백\s?익|하이퍼|슈퍼맨|(?:back|hyper)\s?extensions?|superman|バックエクステンション|ハイパーエクステ|スーパーマン|挺身/i],
+  [/스쿼트/, /스쿼트|스쾃|스쿼드|\bsquats?\b|スクワット|深蹲/i],
+  [/런지|스플릿|스텝업/, /런지|스플릿|불가리안|불스스|스텝\s?업|\blunges?\b|split squats?|bulgarian|step-?\s?ups?\b|ランジ|スプリット|ブルガリアン|ステップアップ|弓步|分腿|保加利亚/i],
+  [/^legs 레그프레스$|^legs 핵스쿼트$/, /레그\s?프레스|핵\s?스쿼트|leg press|hack squat|レッグプレス|ハックスクワット|腿举|倒蹬|哈克/i],
+  [/레그익스텐션/, /레그\s?익|레익|leg extensions?|レッグエクステ|腿屈伸|伸腿/i],
+  [/레그컬|햄스트링 컬|글루트 햄/, /레그\s?컬|레컬|노르딕|햄\s?레이즈|leg curls?|nordic|ham raise|レッグカール|ノルディック|腿弯举|勾腿/i],
+  [/힙쓰러스트|글루트 브릿지/, /힙\s?쓰|힙\s?드러스트|브릿지|hip thrusts?|bridges?\b|ヒップスラスト|ブリッジ|臀推|臀桥/i],
+  [/어브덕션|어덕션|클램쉘|사이드워크|하이드런트|글루트 킥백|덩키킥|사이드 레그레이즈/, /어브덕션|어덕션|이너\s?싸이|아웃\s?싸이|킥백|클램쉘|abduct\w*|adduct\w*|kickbacks?|clamshells?|アブダクション|アダクション|キックバック|外展|内收|后踢/i],
+  [/카프레이즈/, /카프|calf raises?|calves|カーフ|提踵/i],
+  [/^biceps /, /(?:^|[^그트\s])\s?컬(?!러)|(?:바벨|덤벨|해머|케이블|프리처)\s?컬|\bcurls?\b|カール|弯举/i],
+  [/푸시다운/, /(?:푸시|프레스)\s?다운|(?:push|press)-?\s?downs?\b|(?:プッシュ|プレス)ダウン|下压/i],
+  [/^triceps .*(?:익스텐션|크러셔|킥백)/, /트라이셉스|(?:오버헤드|삼두|라잉)\s?(?:로프\s?)?익스텐션|스컬|킥백|triceps extensions?|overhead extensions?|skull ?crushers?|kickbacks?|トライセプス|スカル|キックバック|臂屈伸|碎颅/i],
+  [/플랭크/, /플랭크|\bplanks?\b|プランク|平板支撑/i],
+  [/크런치|싯업/, /크런치|싯업|윗몸|\bcrunch(?:es)?\b|sit-?\s?ups?\b|クランチ|シットアップ|腹筋運動|卷腹|仰卧起坐/i],
+  [/^abs .*(?:레그레이즈|니레이즈)/, /레그\s?레이즈|행레레|니\s?레이즈|(?:leg|knee) raises?|(?:レッグ|ニー)レイズ|举腿|提膝/i],
+  [/리스트컬/, /(?:리스트|손목)\s?컬|wrist curls?|リストカール|腕弯举/i],
+];
+
+/** 부위를 부르는 말 */
+const PART: Readonly<Record<string, RegExp>> = {
+  chest: /가슴|흉근|\bchest\b|\bpecs?\b|胸/i,
+  back: /(?:^|[^가-힣])등(?=[이을은도에만과하\s근]|$)|광배|승모|기립근|\bback\b|\blats?\b|\btraps?\b|背|僧帽|斜方/i,
+  legs: /하체|다리|벅지|햄스트링|대퇴|엉덩이|둔근|(?:^|[^가-힣])힙|종아리|\blegs?\b|thighs?|quads?|hamstrings?|glutes?|\bbutt\b|booty|calves|\bcalf\b|lower body|下半身|下肢|脚|もも|お尻|ハムスト|ふくらはぎ|腿|臀|屁股/i,
+  shoulders: /어깨|삼각근|shoulders?|\bdelts?\b|肩|三角筋|三角肌/i,
+  biceps: /이두|(?:^|[^가-힣])팔(?!\s?(?:굽|꿈))|알통|\bbiceps?\b|\barms?\b|二頭|腕(?!立)|二头|手臂|胳膊/i,
+  triceps: /삼두|(?:^|[^가-힣])팔(?!\s?(?:굽|꿈))|\btriceps?\b|\barms?\b|三頭|腕(?!立)|三头|手臂|胳膊/i,
+  abs: /복근|코어|뱃살|옆구리|\babs?\b|\bcore\b|obliques?|腹|体幹|核心/i,
+  forearms: /전완|악력|forearms?|\bgrip\b|前腕|握力|前臂/i,
+  full: /전신|full body|全身/i,
+};
+/** 상체라고 부르면 다리 · 복근 말고 모두 */
+const UPPER = /상체|upper body|上半身|上肢/i;
+const UPPER_PARTS = /^(?:chest|back|shoulders|biceps|triceps)$/;
+/** 키우고 싶다 · 약하다. '더 할까요?' 는 오늘 조금 더 하겠다는 말일 때가 많아 넣지 않는다 */
+const GROW = /더\s?(?:해야|하려|넣|키|늘|많|자주|집중|넓|크|두)|고\s?싶|키우|키워|넓히|넓어|넓[은게]|늘리|늘려|늘릴|약해|약한|약점|부족|빈약|작[아은]|좁|얇|가늘|처[져졌진]|납작|밋밋|안\s?(?:커|크|자라)|발달|보완|강화|집중|추가|넣[어고을]|자극|볼륨|두껍|두꺼|모자라|만들고|뒤처|뒤떨|\b(?:more|bigger|wider|thicker|stronger|grow\w*|build|add|lag\w*|weak\w*|focus|improve|extra|small\w*|narrow|behind|volume|want|throw in|target\w*|hits?|tone\w*)\b|もっと|増や|大きく|広[くげ]|太く|鍛え|引き締|やりたい|追加|入れ|足し|弱|足り|小さ|狭|強化|重点|多|加|大|宽|厚|练|不够|不足|小|窄|强/i;
+/** 무게가 멈췄다 — 종목 이름과 같이 나오면 그 부위를 키우고 싶다는 말이다("벤치가 3주째 안 올라가요") */
+const STUCK = /안\s?(?:올라|늘)|제자리|멈췄|멈춰|그대로예요|\b(?:stuck|stall\w*|plateau\w*|not (?:going|moving) up|won'?t (?:go|move) up)\b|上がら|伸びな|伸び悩|頭打ち|上不去|涨不|不涨|卡住/i;
+/** 다른 것으로 하고 싶다 */
+const SWITCH = /지겨|지겹|질[려렸리]|재미\s?없|바꾸|바꿔|바꿀|다른|딴\s|말고|교체|싫|\b(?:bor(?:ed|ing)|tired of|sick of|switch\w*|swap\w*|change|replace|different|other|another|alternative\w*|instead)\b|飽き|つまら|変え|替え|別の|他の|ほかの|以外|换|别的|其他|腻|无聊/i;
+
+/** 루틴 · 기록을 통째로 묻는 말. 앱이 내미는 칩('요즘 잘하고 있어?' · '오늘 운동 기록 어땠어?')도 여기 걸린다 */
+const PLAN = /루틴|플랜|프로그램|분할|운동표|운동\s?(?:계획|구성|순서)|종목\s?(?:구성|추천)|(?:어떤|무슨)\s?(?:운동|종목)|추천해|짜\s?[줘주준]|부족한\s?(?:부위|곳|데|게|거|점|운동)|(?:약한|빠진|모자란)\s?(?:부위|곳|데|게|거|운동)|균형|밸런스|기록\s?어[땠때]|잘\s?하고\s?있|정체|\b(?:routine|program(?:me)?|(?:my|workout|training) (?:plan|split)|workout log|doing well|weak (?:spots?|points?|parts?)|balanced?|plateau\w*|recommend\w*)\b|ルーティン|ルーチン|メニュー|プログラム|分割|トレーニング記録|うまくいって|バランス|停滞|おすすめ|(?:训练)?计划|课表|分化|训练记录|做得好|薄弱|平衡|瓶颈|平台期|推荐/i;
+/** 바꿔 달라 · 넣어 달라고 시키는 말("그렇게 바꿔 주세요"). 마지막 말에서만 본다 */
+const DO_IT = /(?:바꿔|바꾸어|교체해|넣어|추가해|빼)\s?(?:줘|주세요|주라|주실|주시|줄래|주면|달라)|\b(?:swap|switch|change|replace|add|put) (?:it|that|them|this|those)\b|(?:変えて|替えて|入れて|追加して|外して)(?:ください|下さい|ほしい|欲しい|もらえ|くれ|$|[。！!])|(?:换|加|改)(?:一下|掉|上|进去)?吧|帮我(?:换|加|改)/i;
+
+/** 오늘 · 지금. '지금 제 루틴 · 지금까지' · '오늘부터 · 이번 주부터' 는 하루 이야기가 아니다. '힘이 남아요 · 다 끝냈어요' 는 오늘 조금 더 하겠다는 말이다 */
+const ONCE = /오늘(?!\s?부터)|지금(?!\s?(?:까지|껏)|[^.!?]{0,8}(?:루틴|플랜|프로그램|분할|짠|주\s?\d))|방금|아까|이번(?!\s?(?:주|달)\s?부터)|(?:힘|체력|기운)이?\s?남|끝났|끝냈|끝내고|다\s?했는데|\b(?:today|tonight|right now|just now|at the moment)\b|\bthis (?:time|morning|afternoon|evening)\b|(?:energy|gas|strength) (?:left|in the tank)|(?:just finished|done with|finished) (?:my|the|today)|今日(?!から)|今(?!日|天|の?(?:ルーティン|ルーチン|メニュー|プラン)|の?ところ|週?から|[年後后]|まで)|さっき|今夜|今晩|余力|まだ(?:動け|でき|いけ|やれ|元気)|終わ(?:った|りました)(?:けど|んですが|のですが|ので|が|、)|今天(?!开始|起)|现在(?!的?(?:计划|训练|课表)|开始)|刚才|刚刚|今晚|这次|没练够|练完|还有(?:力气|劲|体力)/i;
+/** 다른 하루 */
+const OTHER = /내일(?!\s?부터)|모레|글피|주말(?!\s?마다)|[월화수목금토일]요일(?!\s?마다)|\btomorrow\b|weekend|\b(?:mon|tues|wednes|thurs|fri|satur|sun)days?\b|明日|あした|明後日|あさって|週末|[月火水木金土日]曜|明天|后天|周末|(?:周|星期|礼拜)[一二三四五六日天](?![次回个天])/i;
+/** 며칠의 사정 · 잠깐 못 쓰는 기구 · 이번 한 번만 */
+const SPELL = /(?:오늘|지금|이번)(?:에)?\s?만(?!큼)|이번\s?주(?!\s?부터)|이번\s?한\s?번|하루만|한\s?번만|당분간|잠시|잠깐|임시|이따|여행|출장|호텔|숙소|휴가|명절|연휴|처가|시댁|본가|친정|고향|친구네|일일권|(?:다른|딴)\s?(?:헬스장|체육관|짐|데서|곳)|고장|공사|수리\s?중|점검\s?(?:중|한다|이래|이라|하느라)|휴관|망가졌|망가져\s?있|망가진|부서졌|부서져\s?있|부서진|this week(?! on)|(?:this|just) once|for now|just (?:for )?(?:today|tonight)|later (?:today|tonight)|\btravel\w*|\btrip\b|\bhotel\b|vacation|holidays?|out of town|day pass|(?:another|different) gym|my (?:parents|folks|in-?laws)|\bbroken\b|out of order|under (?:repair|construction|maintenance)|今週(?!から)|(?:今日|今回|一回|一度)だけ|しばらく|当分|とりあえず|旅行|出張|ホテル|実家|帰省|(?:別|違う|他)の?ジム|故障|壊れ|工事|修理|点検|休館|这周(?!开始)|这星期|就(?:今天|这次|这一次)|暂时|待会|等下|旅行|旅游|出差|酒店|老家|回家|度假|(?:别的|其他|另一家)健身房|坏了|维修|施工|检修|停业/i;
+/** 늘 그런 요일("월요일마다 · every Monday · 毎週月曜 · 每周一")은 하루 사정이 아니다 */
+const WEEKLY = /\bevery \w+day\b|\bon (?:mon|tues|wednes|thurs|fri|satur|sun)days\b|毎週[月火水木金土日]曜日?|每(?:个)?(?:周|星期|礼拜)[一二三四五六日天]/gi;
+
+/** 다음부터. '무릎이 앞으로 나가요' 는 방향이고, '벤치 다음에 풀업인데' 는 순서다 */
+const LATER = /다음\s?(?:부터|번|주|달|날)|(?:^|[은는을를도,.!?]\s?)다음에(?!\s?(?:뭐|뭘|무엇|할|하|어떤|[가-힣]+인데))|앞으로(?!\s?(?:(?:너무|자꾸|계속|좀|많이)\s?)?(?:나[가오와]|쏠|쏟|말[려리]|굽|숙|기[울우]|밀|넘어|빠))|이제부터|\b(?:next (?:time|week|workout|session)|from now on|going forward)\b|次(?:から|回)|今後|これから(?:は|も|ずっと)|来週|下次|(?:^|[，。,!？?\s]|我|想|打算)以后|今后|下周/i;
+const ALSO = /[가-힣]도\s?(?:(?:좀|조금|같이|더|살짝|약간|함께|한번)\s?){0,2}(?:하고|하면|할|해\s?(?:보|주|야)|넣|추가|시키)|(?:^|[^다가-힣]|좀|조금)\s?더\s?(?:하고|할|해도)|추가로|\b(?:also|as well|on top|extra|some more)\b|\btoo\s*(?:[?.!,]|$)|も(?:少し|ちょっと|一緒に|軽く)?(?:や|し|入れ|鍛)|ついでに|もう少し|也(?:想|要|可以|练|做|加)|顺便|再(?:练|加|做|来)/i;
+/** 'も' 가 '~도' 가 아닌 말: もし(만약) · いつも(늘) */
+const NOT_MO = /(?:^|[、。,.!?！？\s])もし(?!も?[たてま])|いつも/g;
+
+/**
+ * 관절 · 척추 이야기. 자세를 묻는 말("무릎이 앞으로 나가요")이어도 종목을 바꾸는 버튼이 맞는 답은 아니라 가리지 않는다.
+ * 종목 · 기구 이름(니레이즈 · 손목 스트랩 · hip thrust)과 몸매 이야기(골반 넓히기 · 허리 라인)는 뺀다.
+ */
+const JOINT = new RegExp([
+  '무릎(?!\\s?(?:푸[시쉬]업|대고|꿇고))|손목(?!\\s?(?:컬|스트랩|보호대|운동))|발목|팔꿈치|고관절|사타구니|서혜부|척추(?!\\s?기립)|꼬리뼈|관절|인대|힘줄|아킬레스|정강이',
+  '골반(?!\\s?(?:을|이|도|좀)?\\s?(?:(?:더|좀)\\s?)?(?:넓|키|라인|만들|운동|작|좁))',
+  '허리(?!\\s?(?:라인|둘레|사이즈|살|통|벨트|군살|운동|(?:[가를도은는]\\s?)?(?:더\\s?)?(?:얇|가늘|잘록|들어)))|(?:^|[\\s,.!?])목(?=이|은|도|에|뒤|\\s|$)',
+  '\\b(?:knees?(?! (?:raises?|push-?ups?|tucks?))|wrists?(?! (?:curls?|straps?|wraps?|rollers?))|elbows?|ankles?|groin|(?:lower|low) back|spine|tailbone|joints?|tendons?|ligaments?|achilles|shins?)\\b',
+  '\\bhips?\\b(?! (?:thrusts?|hinges?|abduct\\w*|adduct\\w*|bridges?|dips?|machines?))|\\bneck\\b(?! (?:curls?|extensions?|press\\w*))',
+  '膝|ひざ|手首|足首|肘|ひじ|股関節|腰(?!回り|まわり|围|线|带)|(?:^|[^手足乳])首(?![先选次要都页届])|関節|靭帯|アキレス|背骨',
+  '手腕(?!弯举)|手肘|脚踝|脚腕|髋(?!外展|内收)|脖子|颈椎|关节|韧带|跟腱|脊[柱椎]',
+].join('|'), 'i');
+const MUSCLE = '(?:어깨|등|가슴|팔|이두|삼두|엉덩이|둔근|종아리|허벅지|앞벅지|뒷벅지|햄스트링|복근|승모근?|광배근?|전완근?|근육)';
+/** 키우는 근육이 '~가 · ~은' 으로 나오면 상태 이야기다("어깨가 영 시원찮아요"). 약하다 · 작다 · 자극이 없다는 말만 괜찮다 */
+const STATE: readonly (readonly [RegExp, RegExp])[] = [
+  [new RegExp(`${MUSCLE}(?:이|가|은|는|쪽이|쪽은)\\s?`, 'g'),
+    /^[^.!?]{0,14}?(?:약|작[아은]|좁|부족|빈약|모자|안\s?(?:커|크|자라|늘|붙)|안\s?나[와오]|안\s?생|덜\s?(?:자|크|커|발달|먹|나)|얇|가늘|짧|길어|처[져진졌]|납작|밋밋|뒤처|뒤떨|부실|커지|커졌|넓|두꺼|두껍|자극|안\s?먹|잘\s?먹|고민|콤플렉스|욕심|목표|싶|언제|뭐(?!랄)|몇\s?(?:종목|번|세트|개|일)|없는\s?날|따로|안\s?하|해야|넣|추가|빼|빠져|빠졌|운동|키우|키워)/],
+  [/\b(?:my|the) (?:(?:upper|mid|front|rear) )?(?:back|shoulders|chest|pecs|lats|traps|arms|biceps|triceps|legs|quads|hamstrings|glutes|calves|abs)\b(?:'(?:s|re))?\s?/gi,
+    /^(?!(?:is|are|was|were|has|have|had|feels?|felt|gets?|got|keeps?|kept|still|not|been|acting|seems?|kinda|kind of|a bit|a little|hates?|won'?t|can'?t|starts?|started|(?:is|are)n'?t)\b)|^[^.!?]{0,36}?\b(?:small\w*|weak\w*|narrow\w*|lag\w*|behind|flat|skinny|thin|undertrained|not growing|never grow\w*|(?:isn'?t|aren'?t|won'?t) grow\w*|bigger|wider|stronger|growing|feel (?:it|anything|nothing))\b/i],
+  // 한쪽만 말하면("my shoulder · my left arm") 거의 언제나 그 몸이 이상하다는 말이다
+  [/\b(?:(?:my|the) )?(?:(?:left|right) )?(?:shoulder|calf|hamstring|quad|glute|bicep|tricep|pec|lat|trap)\b(?:'s)?(?![- ](?:press\w*|pull\w*|push\w*|days?|workouts?|work|routine|exercises?|training|curls?|raises?|muscles?|size|width|development|dominant|focus\w*|activation|machine|bridges?|kickbacks?|extensions?|dips?|deck|fl(?:y|ye|ies|yes)|ham|bar))\s?/gi,
+    /^[^.!?]{0,36}?\b(?:small\w*|weak\w*|narrow\w*|lag\w*|behind|flat|skinny|thin|bigger|growing)\b/i],
+  [/(?:肩|背中|胸|腕|もも(?:裏|前)?|太もも|お尻|ハム(?:スト)?|ふくらはぎ|二頭|三頭|僧帽筋|広背筋)(?:が|は)/g,
+    /^[^。！？]{0,10}?(?:弱|小さ|狭|薄|細|太[くい]|足り|育|増え|成長|大きく|広く|発達|垂れ|効|いつ(?!も|の)|何|どう(?!も)|ほし|欲し|やって)/],
+  [/(?:肩膀?|后背|背部?|胸部?|大腿|小腿|腿部?|手臂|胳膊|臀部?)(?=有点|有些|怪|卡|不|好像|一直|老是|总是|感觉|发|很|太|也)/g,
+    /^[^。！？，]{0,8}?(?:窄|小|弱|薄|细|瘦|厚|不够|不明显|练不|想练|要练|没感觉|不发达|落后|大一?点|宽)/],
+];
+/** 몸 · 컨디션이 이상하다는 말, 그 근육 때문에 · 그 근육에 부담이 간다는 말 */
+const BODY = new RegExp([
+  '(?:몸|컨디션)(?:이|은|도|가)?\\s?(?:(?:좀|영|너무|많이|계속|요즘)\\s?){0,2}(?:이상|별로|무거|처[져지]|꽝|최악|그[래렇]|나쁘|나빠)',
+  `${MUSCLE}\\s?(?:때문|(?:쪽)?에\\s?(?:무리|부담|힘이?\\s?안|뭔가)|에서\\s?(?:소리|뚝|딱))`,
+  '(?:体|カラダ)が(?:変|重|おかし)|身体(?:有点|很|好)?(?:怪|重|累|不对)',
+].join('|'), 'i');
+/** 몸 이야기가 아닌 말 — 보기 전에 지운다 */
+const NOT_BODY = /\b(?:back|legs?|chest|arms?|shoulders?|push|pull|upper|lower) (?:days?|workouts?|routine|exercises?|session)\b|\b(?:wider|bigger|rounder|fuller) hips?\b|\b(?:multi|single|compound)-?\s?joint\b|\bhigh knees\b|\bshoulder taps?\b|膝つき|提膝|屈膝礼|(?:어깨|등|가슴|팔|하체|상체)\s?(?:운동|날|데이|종목)|(?:다|단|단일|복합)\s?관절|[多単单](?:関節|关节)/gi;
+
+/** 관절이나 몸 상태 이야기인가. 이런 말에 준 답에는 버튼을 띄우지 않는다(하루 아픈 것은 '운동 조절' 이 오늘만 바꾼다) */
+export function jointTalk(text: string): boolean {
+  const s = text.replace(NOT_BODY, ' ');
+  return JOINT.test(s) || BODY.test(s) || STATE.some(([who, fine]) => [...s.matchAll(who)].some((m) => !fine.test(s.slice(m.index! + m[0].length))));
+}
+
+/** 갈래마다 그 종목들의 부위 */
+let kinParts: Set<string>[] | null = null;
+const partsOfKin = (i: number): Set<string> => (kinParts ??= KIN.map(([what]) => new Set(ALL_EX.filter((e) => what.test(`${e.part} ${e.n}`)).map((e) => e.part))))[i];
+
+const flat = (s: string) => s.normalize('NFC').toLowerCase().replace(/\s*[(（][^)）]*[)）]/g, '').replace(/[\s\-‐‑–.!?,，、。'’]/g, '');
+
+/** said: 회원이 한 말들(오래된 것부터, 마지막이 이 답의 질문). 마지막 세 마디만 본다. show: 화면 언어의 종목 이름 */
+export function askTopic(said: readonly string[], show: (ko: string) => string): AskTopic {
+  // '3 days in a row' 는 로우가 아니고, '大腿' 의 大 는 크다는 말이 아니다
+  const last = said.slice(-3).map((x) => x.replace(/\bin a row\b/gi, ' ').replace(/大腿/g, '腿').replace(WEEKLY, ' '));
+  const ask = last[last.length - 1] ?? '';
+  const any = (re: RegExp) => last.some((x) => re.test(x));
+  const words = last.map(flat);
+  const partAnd = (id: string, re: RegExp) => {
+    const part = exById(id)?.part ?? '';
+    return last.some((x) => re.test(x) && (!!PART[part]?.test(x) || (UPPER_PARTS.test(part) && UPPER.test(x))));
+  };
+  /** 종목 이름을 대며 '무게가 안 올라요' · '더 늘리고 싶어요' 라고 한 것의 부위 */
+  const pushed = (id: string) => {
+    const part = exById(id)?.part ?? '';
+    return last.some((x) => (GROW.test(x) || STUCK.test(x)) && KIN.some(([, say], i) => say.test(x) && partsOfKin(i).has(part)));
+  };
+  return {
+    once: any(ONCE), away: any(OTHER) || any(SPELL), later: LATER.test(ask) || OTHER.test(ask), also: ALSO.test(ask.replace(NOT_MO, ' ')),
+    plan: any(PLAN) || DO_IT.test(ask),
+    named: (id) => {
+      const e = exById(id);
+      if (!e) return false;
+      return [e.n, show(e.n)].some((n) => { const f = flat(n).replace(/s$/, ''); return f.length > 1 && words.some((w) => w.includes(f)); })
+        || KIN.some(([what, say]) => what.test(`${e.part} ${e.n}`) && any(say));
+    },
+    wants: (id) => partAnd(id, GROW) || pushed(id),
+    bored: (id) => partAnd(id, SWITCH),
+  };
+}

@@ -20,7 +20,8 @@ import { commitPlan } from '../services/sync';
 import { kitOf } from '../data/equipment';
 import { careDay, todayOf } from '../utils/todayFit';
 import { coachMove, movedAt, moveFresh, type CoachMove, type CoachMoved } from '../utils/coachEx';
-import { askWhen, planAsk } from '../utils/coachAsk';
+import { planAsk } from '../utils/coachAsk';
+import { askTopic } from '../utils/coachTopic';
 import { doneToday } from '../utils/stats';
 import { addExercise, removeExercise } from '../utils/planAddons';
 import { swapInDay } from '../utils/planEdit';
@@ -54,22 +55,22 @@ export function CoachNext({ msg, said }: { msg: CoachMessage; said: readonly str
   const now = useMemo(() => session?.data.map((d) => d.id) ?? null, [session]);
   const logs = useAppStore((st) => st.logs);
   const talk = said.join('\n');
-  const { ok, when } = useMemo(() => {
+  const { ok, topic } = useMemo(() => {
     const before = talk.split('\n');
     const ask = before.pop() ?? '';
-    return { ok: planAsk(ask, before), when: askWhen(ask, before) };
+    return { ok: planAsk(ask, before), topic: askTopic([...before, ask], tr) };
   }, [talk]);
   const move = useMemo(() => {
     // 한 번 누른 답은 끝이다 — 운동이 끝나거나 그 날을 손으로 고친 뒤에 다른 버튼으로 다시 살아나지 않게
     if (!ok || msg.moved) return null;
     const m = coachMove(msg.next, {
-      plan, today, now, during: !!msg.during, past: !!msg.during && msg.during !== session?.startedAt, when, left: session?.data.filter((d) => d.sets.some((x) => !x.done)).map((d) => d.id),
+      plan, today, now, during: !!msg.during, past: !!msg.during && msg.during !== session?.startedAt, topic, left: session?.data.filter((d) => d.sets.some((x) => !x.done)).map((d) => d.id),
       place: profile?.env ?? 'gym', kit: profile ? kitOf(profile) : undefined,
       pain: session?.fit?.pain ?? todayOf(care, day).pain, show: tr,
     });
     // 오늘 운동을 이미 끝냈으면 '오늘은 다른 날'을 권하지 않는다
     return m && moveFresh(m, msg.at, Date.now(), careDay) && !(m.kind === 'day' && doneToday(logs)) ? m : null;
-  }, [msg.next, msg.at, msg.moved, msg.during, plan, today, now, session, profile, care, day, logs, ok, when]);
+  }, [msg.next, msg.at, msg.moved, msg.during, plan, today, now, session, profile, care, day, logs, ok, topic]);
   if (!msg.next) return null;
 
   const moved = msg.moved;
