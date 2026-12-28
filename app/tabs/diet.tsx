@@ -16,7 +16,6 @@ import { generateDiet, SubscriptionRequired, QuotaExceeded } from '../../src/ser
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { useKeyboardInset } from '../../src/hooks/useKeyboardInset';
 import { ProBadge } from '../../src/components/ProLock';
-import { saveProfile } from '../../src/services/authService';
 import { localDate } from '../../src/services/workoutService';
 import { SourcesLink } from '../../src/components/SourcesLink';
 import { TabFade } from '../../src/components/TabBar';
@@ -65,7 +64,6 @@ export default function DietScreen() {
   const scrollRef = useRef<ScrollViewInstance>(null);
   useGuideScroll('diet', scrollRef);
   const user = useAuthStore((s) => s.user);
-  const patchUser = useAuthStore((s) => s.patchUser);
   const hydrating = useAuthStore((s) => s.hydrating);
   const profile = useAppStore((s) => s.profile);
   const weights = useAppStore((s) => s.weights);
@@ -75,7 +73,6 @@ export default function DietScreen() {
   const dietLoading = useAppStore((s) => s.dietLoading);
   const setDiet = useAppStore((s) => s.setDiet);
   const setDietLoading = useAppStore((s) => s.setDietLoading);
-  const setProfile = useAppStore((s) => s.setProfile);
   const { can } = useEntitlement();
   // 목표 칼로리·매크로는 계속 무료다. 구독으로 열리는 건 '하루 식단 구성'.
   const canDiet = can('ai_diet');
@@ -221,19 +218,6 @@ export default function DietScreen() {
     } else void genDiet();
   }
 
-  async function applyTrendWeight() {
-    if (!user || !profile || !eff?.trend) return;
-    const next = { ...profile, weight: String(eff.trend) };
-    try {
-      await saveProfile(user.uid, next);
-      setProfile(next);
-      patchUser({ profile: next });
-      showAlert('기준 체중 갱신', t('{trend}kg으로 갱신했습니다. 목표 칼로리가 다시 계산됩니다.', { trend: eff.trend }));
-    } catch {
-      showAlert('오류', '저장에 실패했습니다. 잠시 후 다시 시도해주세요.');
-    }
-  }
-
   if (!profile && hydrating) {
     // 로그인 직후 프로필이 오기 전 — "신체 정보가 필요합니다" 플래시를 막는다
     return <SafeAreaView style={s.root} edges={['top']} />;
@@ -282,18 +266,6 @@ export default function DietScreen() {
           </PressableScale>
           <SourcesLink style={{ marginBottom: 4 }} />
         </GoalCard>
-
-        {/* 기준 체중과 추세가 벌어졌을 때만 */}
-        {eff?.shouldUpdate && (
-          <View style={s.driftBox}>
-            <Text style={s.driftTxt}>
-              {t('최근 추세 {trend}kg 로 기준({baseline}kg)과 {drift}kg 차이가 납니다.', { trend: eff.trend, baseline: eff.baseline, drift: Math.abs(eff.drift) })}
-            </Text>
-            <PressableScale style={s.driftBtn} onPress={applyTrendWeight}>
-              <Text style={s.driftBtnTxt}>기준 체중 갱신</Text>
-            </PressableScale>
-          </View>
-        )}
 
         {/* 식단 기록 — 하루 네 끼가 한 목록, 고른 끼니만 펼쳐서 글 · 사진을 한 칸에서(12/23, 12/27). 글로 적기는 누구나, 사진 읽기는 맥스 */}
         {user ? (
@@ -366,17 +338,6 @@ const s = themed(() => StyleSheet.create({
   basisMain: { fontSize: 14, fontWeight: '700', color: colors.ink, marginTop: 5 },
   basisSub: { fontSize: 11, color: colors.muted, marginTop: 4 },
   basisChev: { fontSize: 20, color: colors.muted },
-
-  driftBox: {
-    backgroundColor: colors.goodBg, borderRadius: 14, padding: 14,
-    borderWidth: 1, borderColor: colors.goodLine, marginBottom: 10, gap: 10,
-  },
-  driftTxt: { fontSize: 12.5, color: colors.ink, lineHeight: 19 },
-  driftBtn: {
-    alignSelf: 'flex-start', backgroundColor: colors.ink,
-    borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8,
-  },
-  driftBtnTxt: { fontSize: 12, fontWeight: '700', color: colors.bg },
 
   sectionLabel: { ...TYPE.label, color: colors.muted, marginBottom: 12, marginTop: 8 },
   sectionRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 8, flexWrap: 'wrap' },

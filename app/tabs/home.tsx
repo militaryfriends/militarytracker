@@ -19,6 +19,8 @@ import { colors, themed, useThemeMode } from '../../src/theme';
 import { useAppStore } from '../../src/stores/appStore';
 import { undockSession } from '../../src/stores/sessionDock';
 import { TodayTune, useTodayFit } from '../../src/components/TodaySheet';
+import { useTodayDay } from '../../src/hooks/useTodayDay';
+import { eatenOn } from '../../src/utils/todayEaten';
 import { focusFits } from '../../src/utils/todayFit';
 import { useAuthStore } from '../../src/stores/authStore';
 import { TodayTip, useTipInView } from '../../src/components/TodayTip';
@@ -30,7 +32,7 @@ import { exById } from '../../src/data/exercises';
 import ExerciseMedia from '../../src/components/ExerciseMedia';
 import { mediaRank } from '../../src/data/mediaAlias';
 import { useMediaItems } from '../../src/stores/mediaStore';
-import { nextDayIdx, weekStreak, currentStreakDays, totalSets } from '../../src/utils/stats';
+import { weekStreak, currentStreakDays, totalSets } from '../../src/utils/stats';
 import { HomeHero } from '../../src/components/body/HomeHero';
 import { FONT, PressableScale, PRESS_SCALE } from '../../src/ui';
 import { calcBodyStats, weighedThisWeek } from '../../src/utils/body';
@@ -60,17 +62,19 @@ export default function HomeScreen() {
   const logs = useAppStore((s) => s.logs);
   const weights = useAppStore((s) => s.weights);
   const project = useAppStore((s) => s.project);
+  const meals = useAppStore((s) => s.meals);
   const { width } = useScreenSize();
   const startSession = useAppStore((s) => s.startSession);
   // 운동을 잠깐 접어 두고 온 동안(12/26) — 새로 시작하지 않고 하던 운동으로 돌아간다
   const going = useAppStore((s) => !!s.session);
   // 오늘 할 날을 홈에서 바로 바꾼다(12/24 테스터: "무조건 푸시데이부터 시작해야 함? 풀 하고 싶은데" — 운동 탭 위쪽 번호를 못 찾았다)
-  const [pick, setPick] = useState<number | null>(null);
+  const { idx: dayIdx, other: dayPicked } = useTodayDay();
+  const pickDay = useAppStore((s) => s.pickDay);
   const [choosing, setChoosing] = useState(false);
   const logCount = useAppStore((s) => s.logs.length);
   const planDays = useAppStore((s) => s.plan?.days.length ?? 0);
-  // 운동을 끝냈거나 플랜이 바뀌면 고른 날을 잊는다 — 다음 차례부터 다시
-  useEffect(() => { setPick(null); setChoosing(false); }, [logCount, planDays]);
+  // 운동을 끝냈거나 플랜이 바뀌면 날 고르기를 접는다(고른 날이 풀리는 것은 utils/todayDay.ts)
+  useEffect(() => { setChoosing(false); }, [logCount, planDays, going]);
   const hydrating = useAuthStore((s) => s.hydrating);
   const uid = useAuthStore((s) => s.user?.uid);
 
@@ -90,9 +94,6 @@ export default function HomeScreen() {
   // 월 = 0 … 일 = 6 (이번 주 칸과 같은 순서)
   const todayDow = (new Date().getDay() + 6) % 7;
 
-  const nextIdx = nextDayIdx(logs, plan);
-  const dayPicked = pick !== null && pick !== nextIdx && (plan?.days[pick]?.ids.length ?? 0) > 0;
-  const dayIdx = dayPicked ? (pick as number) : nextIdx;
   // 종목 수 · 세트 · 분 — '운동 조절' 에서 고른 것(아픈 곳 · 시간 · 컨디션)까지 얹어, '시작'을 누르면 나오는 그대로(12/25)
   const fit = useTodayFit(plan?.days[dayIdx]?.ids ?? NO_IDS);
 
@@ -133,7 +134,7 @@ export default function HomeScreen() {
 
   const day = plan.days[dayIdx];
   const dayChip = (d: { name: string; ids: string[] }, i: number, fill: boolean) => (d.ids.length ? (
-    <PressableScale key={`${d.name}-${i}`} haptic="select" style={[s.dayChip, fill && s.dayChipFill, i === dayIdx && s.dayChipOn]} onPress={() => setPick(i)}
+    <PressableScale key={`${d.name}-${i}`} haptic="select" style={[s.dayChip, fill && s.dayChipFill, i === dayIdx && s.dayChipOn]} onPress={() => pickDay(i)}
       accessibilityRole="button" accessibilityState={{ selected: i === dayIdx }} accessibilityLabel={t('{v}일차, {name}', { v: i + 1, name: d.name })}>
       <Text noTr style={[s.dayChipNum, i === dayIdx && s.dayChipOnTxt]} maxFontSizeMultiplier={1.2}>{String(i + 1)}</Text>
       <Text style={[s.dayChipTxt, fill && s.dayChipTxtFill, i === dayIdx && s.dayChipOnTxt]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} maxFontSizeMultiplier={1.2}>{d.name}</Text>
@@ -167,6 +168,7 @@ export default function HomeScreen() {
   const weighed = weighedThisWeek(weights);
   const doneCount = (workoutDone ? 1 : 0) + (weighed ? 1 : 0);
   const stats = calcBodyStats(profile, weights, project);
+  const eaten = eatenOn(meals, uid, todayStr);
   const weekday = fmtDate(new Date(), { weekday: 'long' });
   // 오늘의 팁은 끝낸 날이면 방금 한 운동에 맞춘다 — day 는 이미 다음 차례다
   const tipIds = finished ? doneIds(logs, todayStr) : fit.items.map((x) => x.id);
@@ -250,9 +252,10 @@ export default function HomeScreen() {
               {finished ? (
                 <Text style={s.focus} numberOfLines={1}>{t('다음 차례 · {name} · {focus}', { name: day.name, focus: day.focus })}</Text>
               ) : (
-                <View style={s.tune}><TodayTune ids={day.ids} days={plan.days} dayIdx={dayIdx} onOtherDay={setPick} /></View>
+                <View style={s.tune}><TodayTune ids={day.ids} days={plan.days} dayIdx={dayIdx} onOtherDay={pickDay} /></View>
               )}
-              {plan.days.length > 1 ? (
+              {/* 하던 운동을 접어 둔 동안에는 날을 바꿀 수 없다 */}
+              {going ? null : plan.days.length > 1 ? (
                 <PressableScale haptic="select" style={s.otherDay} hitSlop={6} onPress={() => setChoosing((v) => !v)}
                   accessibilityRole="button" accessibilityState={{ expanded: choosing }} accessibilityLabel={t('다른 날 하기')}>
                   <Text style={s.otherDayTxt} numberOfLines={1} maxFontSizeMultiplier={1.2}>다른 날 하기</Text>
@@ -289,7 +292,9 @@ export default function HomeScreen() {
             </>
           ) : null}
           <TodayRow icon="restaurant-outline" title="오늘 식단" onPress={() => router.push('/tabs/diet')}
-            sub={stats ? t('하루 {n}kcal · 단백질 {protein}g', { n: stats.kcal.toLocaleString(), protein: stats.protein }) : '끼니별 식단 보기'} />
+            sub={stats && eaten ? t('{a} / {n}kcal · 단백질 {p} / {protein}g', { a: eaten.kcal.toLocaleString(), n: stats.kcal.toLocaleString(), p: eaten.p, protein: stats.protein })
+              : eaten ? t('먹은 것 약 {n}kcal', { n: eaten.kcal.toLocaleString() })
+              : stats ? t('하루 {n}kcal · 단백질 {protein}g', { n: stats.kcal.toLocaleString(), protein: stats.protein }) : '끼니별 식단 보기'} />
         </View>
 
         {/* 테스터 카드는 '오늘 할 일' 아래 — 위에 있으면 360dp 폰에서 '시작' 버튼이 탭 바 뒤로 밀린다(12/24 에뮬레이터).

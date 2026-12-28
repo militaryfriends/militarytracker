@@ -16,7 +16,8 @@ import {
 import { Text } from '../../src/components/Text';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { doneToday, nextDayIdx } from '../../src/utils/stats';
+import { todayDayNow } from '../../src/hooks/useTodayDay';
+import { doneToday } from '../../src/utils/stats';
 import { phaseLabel } from '../../src/utils/phaseLabel';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, themed, useThemeMode } from '../../src/theme';
@@ -140,6 +141,7 @@ export default function CoachScreen() {
   const context = useCallback((): string => {
     const st = calcBodyStats(profile, aiWeights, bodyProject);
     const vol = setsByPart(logs, { weekOnly: true });
+    const day = plan?.days[todayDayNow().idx];
     const planTxt = plan
       ? plan.days.map((d) => `${d.name}: ${d.ids.map((id) => exById(id)?.n ?? '').join(', ')}`).join(' / ')
       : '없음';
@@ -157,7 +159,7 @@ export default function CoachScreen() {
         + t('식사 {FOOD_LABEL}, 알레르기 · 못 먹는 음식 {v}', { FOOD_LABEL: FOOD_LABEL[profile.food], v: profile.allergy?.trim() || '없음' })] : []),
       t('현재 플랜: {planTxt}', { planTxt }),
       // 오늘 할 데이 — "어깨가 아픈데 오늘 가슴?" 에 오늘이 등 데이라는 걸 답에 쓰게(검수 4)
-      ...(plan?.days.length ? [t('오늘 할 데이: {v} ({length}종목)', { v: plan.days[nextDayIdx(logs, plan)]?.name ?? '-', length: (plan.days[nextDayIdx(logs, plan)]?.ids ?? []).length })] : []),
+      ...(day ? [t('오늘 할 데이: {v} ({length}종목)', { v: day.name, length: day.ids.length })] : []),
       t('최근 기록: {logTxt}', { logTxt }),
       t('이번 주 부위별 세트: {join}', { join: shownParts(vol).map((p) => `${PART_LABEL[p]} ${vol[p]}`).join(', ') }),
       // 내 변화 프로젝트 요약 한 단락 — 숫자는 엔진 값(서버 프롬프트 규칙: 바꾸거나 새로 만들지 않는다)
@@ -187,7 +189,7 @@ export default function CoachScreen() {
     const q = history[history.length - 1];
     const now = useAppStore.getState();
     return coachToday({
-      ids: now.plan?.days[nextDayIdx(now.logs, now.plan)]?.ids ?? [],
+      ids: now.plan?.days[todayDayNow().idx]?.ids ?? [],
       today: todayOf(now.care, careDay()), ctx: fitCtx(now.profile, restPrefs), session: now.session, now: Date.now(),
       name: (id) => tr(exById(id)?.n ?? ''),
       done: doneToday(now.logs),
