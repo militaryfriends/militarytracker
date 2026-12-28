@@ -24,6 +24,8 @@ import { hasNativePart } from '../utils/nativeBuild';
 import {
   REST_DROP_KEY, REST_ENDS_KEY, REST_NEXT_KEY, SET_SINCE_KEY, STATUS_TIME_KEY, restCountdownOn, setCountOn, startRestCountdown, startSetCount, statusTimeOn, stopRestCountdown,
 } from './restCountdown';
+import { onStopwatchTap, stopwatchClear, stopwatchOn, stopwatchShow } from './stopwatch';
+import type { StopwatchState } from '../utils/stopwatchState';
 import PALETTE from '../theme/palette.json';
 
 type N = typeof import('expo-notifications');
@@ -453,6 +455,10 @@ const REST_ASKED = 'mt-rest-notif-asked';
 const NUDGE_ID = 'mt-rest-nudge';
 export const REST_NUDGE_SEC = 180;
 let restSeq = 0;
+/** 앱이 꺼진 동안 스톱워치 부품이 직접 '휴식 끝'을 알릴 때 쓰는 통로와 제목 — 아래 scheduleRestAlert 와 같은 것 */
+export function restBell(): { bell: string; bellTitle: string } {
+  return { bell: Platform.OS === 'android' ? restChannel() : '', bellTitle: tr('휴식 끝, 다음 세트 시작!') };
+}
 
 /** keepNudge — 휴식이 제 시간에 끝나 지우는 것이면 '3분 무응답' 알림은 남긴다(건너뛰기 · 운동 종료면 같이 지운다) */
 export async function cancelRestAlert(o?: { keepNudge?: boolean }): Promise<void> {
@@ -678,6 +684,8 @@ async function dropSwap(n: N): Promise<void> {
 }
 export async function showWorkoutNotice(o: {
   title: string; body: string; kind: 'rest' | 'set'; oneTap: boolean; endsAt?: number | null;
+  /** 큰 숫자 스톱워치(services/stopwatch)가 든 안드로이드 빌드(27)에서 쓰는 것 — 그 빌드에서는 다른 값 대신 이것만 쓴다 */
+  watch?: StopwatchState;
   /** 세트를 시작한 시각 — 하는 중일 때만. 부품이 있으면 흐른 시간이 올라간다 */
   since?: number | null;
   /**
@@ -688,6 +696,7 @@ export async function showWorkoutNotice(o: {
 }): Promise<void> {
   if (o.kind === 'rest') leftInRest = true;
   const seq = ++liveSeq;
+  if (o.watch && stopwatchOn()) return showStopwatch(o.watch, seq);
   const count = o.kind === 'rest' && !!o.endsAt && restCountdownOn();
   const up = o.kind === 'set' && !!o.since && setCountOn();
   // 앞의 것을 세는 일부터 그만둔다(쉬는 중이면 아래에서 새로 얹는다). 안 그러면 앞의 휴식이 막 끝나는 순간에 [+30초]를 눌렀을 때
@@ -741,9 +750,24 @@ export async function showWorkoutNotice(o: {
   }
 }
 
+/** 스톱워치 알림 — 권한과 채널은 여기서 챙기고, 띄우기부터 버튼까지는 부품이 맡는다 */
+async function showStopwatch(w: StopwatchState, seq: number): Promise<void> {
+  const n = notifications();
+  if (!n) return;
+  try {
+    if ((await n.getPermissionsAsync()).status !== 'granted') return;
+    await ensureChannels(n);
+    if (seq !== liveSeq) return; // 그 사이 앱으로 돌아왔거나 새로 띄웠다
+    await stopwatchShow(w, CH_LIVE); // 모두 한 줄짜리 글이라 단어 잇기(keepWords)가 필요 없다
+  } catch (e) {
+    if (__DEV__) console.warn('[reminders:stopwatch]', e);
+  }
+}
+
 export async function clearWorkoutNotice(): Promise<void> {
   liveSeq++;
   stopRestCountdown();
+  stopwatchClear();
   const n = notifications();
   if (!n) return;
   await dropSwap(n);
@@ -767,13 +791,17 @@ export async function clearStaleWorkoutNotices(): Promise<void> {
 export function onWorkoutAction(run: (a: WorkoutAction) => void, onOpen?: () => void): () => void {
   const n = notifications();
   if (!n) return () => {};
+  const off = onStopwatchTap((what) => {
+    if (what === 'open') onOpen?.();
+    else if (what === 'done' || what === 'more' || what === 'skip') run(what);
+  });
   const sub = n.addNotificationResponseReceivedListener((r) => {
     const a = ACT[r.actionIdentifier];
     if (a) { run(a); return; }
     const tag = (r.notification.request.content.data as { tag?: unknown } | undefined)?.tag;
     if (tag === REST_TAG || tag === LIVE_TAG) onOpen?.();
   });
-  return () => sub.remove();
+  return () => { sub.remove(); off(); };
 }
 
 // ─── 알림을 눌러 열기(12/21 시스템 검수 7) ────────────────────────────────────

@@ -90,6 +90,10 @@ export type NativePart =
   | 'setCount'
   /** 그 시간을 상태 표시줄 · 잠금 화면에도(안드로이드 16 의 '실시간 알림' 권한과 부탁, 12/28) — 1.1.4 의 빌드 26 다음부터. 쓰는 곳: services/restCountdown */
   | 'statusTime'
+  /** 휴식 · 세트 시간을 큰 숫자로 보여 주는 안드로이드 알림을 부품이 통째로 맡는다(modules/rest-countdown 의 Stopwatch, 12/28) — 빌드 27부터. 쓰는 곳: services/stopwatch */
+  | 'stopwatch'
+  /** 같은 스톱워치를 아이폰 잠금 화면 · 다이내믹 아일랜드에(modules/workout-live + plugins/withWorkoutLive, 12/28). 쓰는 곳: services/liveActivity */
+  | 'stopwatchLive'
   /** 앱 안 브라우저 창(expo-web-browser) — 카카오 · 네이버 로그인처럼 웹 창으로 다녀오는 일을 나중에 코드 푸시로 붙일 때 쓴다. 지금 쓰는 화면은 없다 */
   | 'webBrowser';
 let parts: Record<string, unknown> | null = null;

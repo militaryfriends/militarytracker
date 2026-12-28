@@ -65,10 +65,10 @@ test('부품: 실시간 알림에서 막힌 것 · 문서에 없는 길은 쓰�
   for (const f of readdirSync(JAVA)) assert.doesNotMatch(read(`${JAVA}/${f}`), /import (com\.samsung|androidx)\./, f);
 });
 
-test('부품: 새 함수를 만들지 않았다 — 옛 앱 코드와 새 부품, 새 앱 코드와 옛 부품이 서로 안 깨진다', () => {
+test('부품: 옛 함수 셋이 그대로 있다 — 옛 앱 코드가 새 부품에서 안 깨진다(새 함수는 stopwatch 이름표가 있을 때만 부른다)', () => {
   const kt = read(`${JAVA}/RestCountdownModule.kt`);
   const names = [...kt.matchAll(/AsyncFunction(?:<Unit>)?\("(\w+)"\)/g)].map((m) => m[1]).sort();
-  assert.deepEqual(names, ['start', 'startUp', 'stop']);
+  for (const n of ['start', 'startUp', 'stop']) assert.ok(names.includes(n), n);
 });
 
 test('앱: 표시가 든 빌드에서, 시간이 있는 한 줄에만 부탁하고, 끄는 스위치가 있다', () => {

@@ -1,8 +1,18 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- 상태 표시줄에 시간을 그리는 동안(약 3분까지) 앱을 살려 둔다. 종류 shortService 는 따로 받을 권한이 없다 -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <application>
     <!-- 휴식이 끝나는 시각의 예비 알람을 받아 그 한 줄을 '세트 차례'로 바꾼다(앱이 뒤에 있어 JS 가 못 도는 동안). 밖에서 부를 수 없다 -->
     <receiver
       android:name=".RestCountdownReceiver"
       android:exported="false" />
+    <!-- 스톱워치 알림(12/28)의 버튼과 알람 · 상태 표시줄의 시간 -->
+    <receiver
+      android:name=".StopwatchReceiver"
+      android:exported="false" />
+    <service
+      android:name=".StopwatchService"
+      android:exported="false"
+      android:foregroundServiceType="shortService" />
   </application>
 </manifest>

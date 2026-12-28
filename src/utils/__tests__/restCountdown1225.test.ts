@@ -23,7 +23,8 @@ test('부품: 빌드가 저절로 찾는 자리에 있고, 설정에 적은 클�
   const manifest = read(`${MOD}/android/src/main/AndroidManifest.xml`);
   assert.match(manifest, /android:name="\.RestCountdownReceiver"\s+android:exported="false"/);
   // 권한을 새로 선언하지 않는다(정한 시각 알람은 앱이 이미 가진 허용을 쓰고, 없으면 조금 늦는 쪽으로)
-  assert.doesNotMatch(manifest, /uses-permission/);
+  // 권한은 상태 표시줄 숫자를 이어 그리는 서비스(12/28 stopwatch) 하나뿐 — 회원에게 묻지 않는 권한이다
+  assert.deepEqual([...manifest.matchAll(/uses-permission android:name="([^"]+)"/g)].map((m) => m[1]), ['android.permission.FOREGROUND_SERVICE']);
 });
 
 test('부품: 앱이 부르는 이름 · 인자와 같다', () => {

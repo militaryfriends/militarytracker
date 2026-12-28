@@ -2991,6 +2991,8 @@
  "바코드 읽기": "Read a barcode",
  "값이 다르면 이름으로 다시 찾기 · 직접 적기": "If the value is off, find by name again · enter it yourself",
  "휴식 끝내기": "End rest",
+  "휴식 · 다음 {v}세트": "Rest · Set {v} next",
+  "앱을 열면 기록돼요": "Saved when you open the app",
  "고친 내용을 버릴까요?": "Discard your changes?",
  "닫으면 여기서 고친 양 · 칼로리가 사라져요.": "If you close, the amounts and calories you changed here are lost.",
  "계속 고치기": "Keep editing",

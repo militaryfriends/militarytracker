@@ -113,7 +113,8 @@ export function useLoopVideo(src: VideoSource, setup?: (p: VideoPlayer) => void)
       }
     };
     const back = () => {
-      if (!away.current || AppState.currentState !== 'active') return;
+      // 0.3초를 기다리는 사이 또 다른 화면이 덮었으면 넣지 않는다 — 가려진 채 넣으면 검은 칸으로 남는다. 다시 앞으로 올 때 넣는다
+      if (!away.current || AppState.currentState !== 'active' || (nav && !nav.isFocused())) return;
       away.current = false;
       setTurn((n) => n + 1);
     };

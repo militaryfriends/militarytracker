@@ -139,6 +139,20 @@ test('안드로이드: 다른 화면에 가려져 있으면 앞으로 온 뒤에
   assert.deepEqual(c.log, [], '앱을 나간 적이 없으면 가려졌다 와도 그대로 둔다');
 });
 
+test('안드로이드: 0.3초를 기다리는 사이 또 덮이면 넣지 않고, 다시 앞으로 올 때 넣는다', async () => {
+  const c = clip('android', { nav: true });
+  await c.place();
+  c.cover();
+  await c.state('background'); await c.state('active');
+  c.uncover();
+  c.cover();
+  await c.wait();
+  assert.equal(c.has(), null, '가려진 채 넣지 않는다');
+  c.uncover();
+  await c.wait();
+  assert.equal(c.has(), 'A');
+});
+
 test('안드로이드: 앞으로 오자마자 또 나가면 넣지 않는다', async () => {
   const c = clip('android', { nav: true });
   await c.place();
@@ -229,7 +243,7 @@ test('종목 영상: 나갔다 오면 새 장면이 그려질 때까지 썸네�
   c.view('VideoView').onFirstFrameRender();
   assert.equal(c.view('Image'), undefined);
   assert.equal(c.timing(), '0.25초 (인터넷)', '나가 있던 시간을 재지 않는다');
-  assert.equal(c.saved(), 1, '받아 두기도 한 번만');
+  assert.equal(c.saved(), 2, '다시 그려질 때도 받아 두기를 부른다. 이미 받은 것은 videoCache 가 거른다(처음에 못 받았으면 이때 받는다)');
 });
 
 test('유산소 영상(안드로이드): 영상이 그려질 때까지 그 기구의 첫 장면 사진이 덮는다 — 처음에도, 나갔다 와도', async () => {

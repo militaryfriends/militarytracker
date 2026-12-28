@@ -104,9 +104,9 @@ function VideoMedia({
         playsInline
         onFirstFrameRender={() => {
           onDrawn();
-          if (timed.current) return; // 앱을 나갔다 와서 다시 넣은 영상 — 처음 여는 데 걸린 시간을 다시 재지 않는다
+          // 여는 데 걸린 시간은 처음 한 번만 잰다 — 앱을 나갔다 와서 다시 넣은 영상은 재지 않는다
+          if (!timed.current) noteVideoTiming(Date.now() - mountedAt, String((src as { uri?: string } | null)?.uri ?? '').startsWith('file:'));
           timed.current = true;
-          noteVideoTiming(Date.now() - mountedAt, String((src as { uri?: string } | null)?.uri ?? '').startsWith('file:'));
           // 한 번 본 영상은 기기에 받아 둔다 — 다음엔 네트워크를 기다리지 않는다
           const mid = mediaIdOf(exId);
           const rev = useMediaStore.getState().manifest.items[mid]?.video;

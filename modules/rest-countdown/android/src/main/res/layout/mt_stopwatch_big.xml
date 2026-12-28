@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 펼친 알림 · 잠금 화면: 작은 글씨, 아주 큰 숫자, 줄어드는 선, 다음에 할 것, 버튼 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent"
+  android:layout_height="wrap_content"
+  android:orientation="vertical">
+  <TextView android:id="@+id/mt_sw_label" style="@style/MtStopwatchLabel" />
+  <Chronometer android:id="@+id/mt_sw_time" style="@style/MtStopwatchTime" android:textSize="76dp" />
+  <Chronometer android:id="@+id/mt_sw_time_red" style="@style/MtStopwatchTime.Red" android:textSize="76dp" />
+  <ProgressBar android:id="@+id/mt_sw_bar"
+    style="@android:style/Widget.Material.ProgressBar.Horizontal"
+    android:layout_width="match_parent"
+    android:layout_height="3dp"
+    android:layout_marginTop="8dp"
+    android:layout_marginBottom="4dp"
+    android:max="1000"
+    android:progressDrawable="@drawable/mt_stopwatch_bar" />
+  <!-- 이름이 길면 이름만 줄인다. 오른쪽 무게 · 횟수는 늘 다 보인다 -->
+  <LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="6dp"
+    android:orientation="horizontal">
+    <TextView android:id="@+id/mt_sw_line" style="@style/MtStopwatchLine" android:layout_width="0dp" android:layout_weight="1" android:layout_marginTop="0dp" />
+    <TextView android:id="@+id/mt_sw_detail" style="@style/MtStopwatchLine" android:layout_width="wrap_content" android:layout_marginTop="0dp" android:layout_marginStart="12dp" />
+  </LinearLayout>
+  <!-- 버튼도 카드 안에 우리가 그린다. 폰이 그리는 버튼은 제조사마다 색이 달라(픽셀은 파랑) 숫자보다 튄다 -->
+  <LinearLayout android:id="@+id/mt_sw_buttons"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="12dp"
+    android:baselineAligned="false"
+    android:orientation="horizontal">
+    <TextView android:id="@+id/mt_sw_btn1" style="@style/MtStopwatchButton" />
+    <TextView android:id="@+id/mt_sw_btn2" style="@style/MtStopwatchButton" android:layout_marginStart="8dp" />
+  </LinearLayout>
+</LinearLayout>

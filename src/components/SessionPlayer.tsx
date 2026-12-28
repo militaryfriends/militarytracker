@@ -33,10 +33,12 @@ import ExHistoryPanel from './ExHistoryPanel';
 import { TodaySheet } from './TodaySheet';
 import { todayWords } from '../utils/tunePlan';
 import {
-  cancelRestAlert, cancelRestNudge, clearWorkoutNotice, NOTICE_MORE_SEC, onWorkoutAction, scheduleRestAlert, showWorkoutNotice, type WorkoutAction,
+  cancelRestAlert, cancelRestNudge, clearWorkoutNotice, NOTICE_MORE_SEC, onWorkoutAction, restBell, scheduleRestAlert, showWorkoutNotice, type WorkoutAction,
 } from '../services/reminders';
 import { screenAwake, useRestAwake } from '../services/restAwake';
-import { liveEnd, liveShow } from '../services/liveActivity';
+import { liveEnd, liveShow, liveWatchOn } from '../services/liveActivity';
+import { stopwatchTake } from '../services/stopwatch';
+import { stopwatchState, tapsToDo } from '../utils/stopwatchState';
 import { restCountdownOn } from '../services/restCountdown';
 import { awakeUntil } from '../utils/restAwake';
 import { clockAt, mainStep, moreRest, nextSet, restRingFits, setLine, tooSoon } from '../utils/workoutNotice';
@@ -560,8 +562,11 @@ const SessionBody = memo(function SessionBody() {
   })();
   // 알림에 쓰는 다음 세트 한 줄과 '버튼 한 번으로 기록되는가' — 아래(값을 아는 자리)에서 렌더마다 채운다
   const noticeRef = useRef({ body: '', oneTap: false });
+  /** 이번 휴식을 시작한 때 — 스톱워치 알림의 줄어드는 선이 쓴다. +30초로 늘려도 그대로다 */
+  const restFrom = useRef<number | null>(null);
   const prevRestEnd = useRef<number | null>(null);
   useEffect(() => {
+    if (restEndsAt && !(prevRestEnd.current && prevRestEnd.current > Date.now())) restFrom.current = Date.now();
     if (restEndsAt && restEndsAt > Date.now()) void scheduleRestAlert(restEndsAt, noticeRef.current.body || restNext, noticeRef.current.oneTap);
     else {
       // 휴식이 제 시간에 끝나 지워진 것이면 '3분 무응답' 알림은 남긴다 — 건너뛰기로 지운 것이면 같이 지운다
@@ -579,11 +584,42 @@ const SessionBody = memo(function SessionBody() {
   const liveRef = useRef<() => void>(() => {});
   const actRef = useRef<(a: WorkoutAction) => void>(() => {});
   useEffect(() => onWorkoutAction((a) => actRef.current(a), undockSession), []);
+  // 앱이 꺼져 있는 동안 스톱워치 알림(services/stopwatch)에서 눌린 버튼을 되살린다(12/28). 무게 · 횟수의 흐린 값은 지난 기록을 읽은 뒤에
+  // 채워지니, [세트 완료]는 기록할 수 있게 될 때까지 3초만 기다린다. 그래도 값이 없으면 회원이 직접 적는다
+  // 바로 아래 effect 의 clearWorkoutNotice 보다 앞에 둔다(부품은 지울 때 적어 둔 버튼도 버린다)
+  useEffect(() => {
+    let left = 10;
+    let at = 0;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let gone = false;
+    const record = () => {
+      if (gone) return;
+      if (!noticeRef.current.oneTap) { if (left-- > 0) timer = setTimeout(record, 300); return; }
+      const before = useAppStore.getState().session?.restEndsAt ?? null;
+      actRef.current('done');
+      // 휴식은 앱을 연 때가 아니라 버튼을 누른 때부터
+      const s = useAppStore.getState().session;
+      if (s?.restEndsAt && s.restEndsAt !== before) useAppStore.setState({ session: { ...s, restEndsAt: s.restEndsAt - (Date.now() - at) } });
+    };
+    void stopwatchTake().then((t) => {
+      if (gone) return;
+      const todo = tapsToDo(t, Date.now(), String(useAppStore.getState().session?.startedAt ?? ''));
+      at = todo.at;
+      if (todo.done) record();
+      else if (todo.restEndsAt) useAppStore.getState().startRest(Math.round((todo.restEndsAt - Date.now()) / 1000));
+      else if (todo.skip) {
+        actRef.current('skip');
+        const s = useAppStore.getState().session;
+        if (s?.setOn) useAppStore.setState({ session: { ...s, setOn: { ...s.setOn, at } } });
+      }
+    });
+    return () => { gone = true; if (timer) clearTimeout(timer); };
+  }, []);
   useEffect(() => {
     // 폰이 앱을 내렸다 다시 띄우면 '돌아왔다'는 신호 없이 이 화면이 바로 뜬다. 알림 목록에 남아 있던 한 줄을 여기서 지운다(12/26 에뮬레이터)
     if (AppState.currentState !== 'background') void clearWorkoutNotice();
     const sub = AppState.addEventListener('change', (st) => {
-      if (st === 'background') liveRef.current();
+      if (st === 'background') { liveRef.current(); islandRef.current(); }
       else if (st === 'active') { void clearWorkoutNotice(); void cancelRestNudge(); }
     });
     return () => { sub.remove(); void clearWorkoutNotice(); };
@@ -943,8 +979,29 @@ const SessionBody = memo(function SessionBody() {
       const c = clockAt(ends);
       return c.pm ? tx('휴식 중 · 오후 {t}에 끝나요', { t: c.t }) : tx('휴식 중 · 오전 {t}에 끝나요', { t: c.t });
     };
+    // 큰 숫자 스톱워치(안드로이드 services/stopwatch · 아이폰 services/liveActivity)에 맡길 것 — 세 상태의 글자를 한꺼번에.
+    // 앱이 멈춰 있어도 휴식이 끝나면 '3세트 차례'로 바뀌고, 안드로이드는 버튼을 눌러도 바로 바뀐다
+    const watchOf = (now: number, away: boolean) => {
+      const ends = useAppStore.getState().session?.restEndsAt ?? null;
+      const v = nxt ? nxt.si + 1 : 0;
+      return stopwatchState({
+        restEndsAt: ends, startedAt: restFrom.current,
+        at: nxt ? noticeTime({ restEndsAt: ends, on: doingNo ? session.setOn?.at ?? null : null, now, away, backAt: useDock.getState().backAt }) : null,
+      }, now, {
+        id: String(session.startedAt), ...restBell(),
+        rest: nxt ? tx('휴식 · 다음 {v}세트', { v }) : tx('휴식 중'),
+        turn: nxt ? tx('{v}세트 차례', { v }) : isLast ? '' : tx('다음 종목 차례'),
+        doing: nxt ? tx('{v}세트 하는 중', { v }) : tx('운동 중'),
+        idle: nxt ? tx('{v}세트 차례', { v }) : tx('운동 중'),
+        name: nxt ? tr(e?.n ?? '') : isLast ? tx('마지막 종목 끝') : tx('다음 종목으로 넘어가요'),
+        detail: nxt ? setLine(nxt.w, nxt.r, unit) : '',
+        more: tx('+30초'), skip: tx('휴식 끝내기'), done: tx('세트 완료'), later: tx('앱을 열면 기록돼요'),
+        oneTap: !!nxt?.oneTap, canStart: !!nxt,
+      });
+    };
     islandRef.current = () => {
       liveShow({
+        watch: watchOf(Date.now(), docked),
         restEndsAt: useAppStore.getState().session?.restEndsAt ?? null,
         restTitle: tx('휴식 중'), setTitle: doingNo ? tx('{v}세트 하는 중', { v: doingNo }) : tx('운동 중'),
         body: noticeRef.current.body, done: setsDone, total: setsAll,
@@ -959,13 +1016,14 @@ const SessionBody = memo(function SessionBody() {
       const at = nxt ? noticeTime({ restEndsAt: ends, on: doingNo ? session.setOn?.at ?? null : null, now, away: docked, backAt: useDock.getState().backAt }) : null;
       void showWorkoutNotice({
         kind: resting ? 'rest' : 'set',
-        title: resting && ends ? restTitle(ends) : at?.doing && nxt ? tx('{v}세트 하는 중', { v: nxt.si + 1 }) : nxt ? tx('운동 중 · 다음 세트 차례') : tx('운동 중'),
+        title: liveWatchOn() ? tx('운동 중') : resting && ends ? restTitle(ends) : at?.doing && nxt ? tx('{v}세트 하는 중', { v: nxt.si + 1 }) : nxt ? tx('운동 중 · 다음 세트 차례') : tx('운동 중'),
         endsAt: resting ? ends : null,
         since: resting ? null : at?.since ?? null,
         body: noticeRef.current.body,
         oneTap: noticeRef.current.oneTap,
         // 휴식이 끝나면 알림 한 줄이 이 제목으로 바뀌고 시간이 0:00 부터 올라간다(다음 안드로이드 빌드부터). 더 할 것이 없으면 그냥 사라진다
         nextTitle: nxt ? tx('{v}세트 차례', { v: nxt.si + 1 }) : isLast ? null : tx('다음 종목 차례'),
+        watch: watchOf(now, docked),
       });
     };
     actRef.current = (a) => {
