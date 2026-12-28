@@ -3,7 +3,7 @@
  * 종목 영상(ExerciseMedia)은 R2 에서 받지만, 유산소 3개는 작아서(합 1.8MB) 앱에 넣었다 — 오프라인에서도 보인다.
  */
 import { useEffect } from 'react';
-import { View, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { Image, Platform, View, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { VideoView } from 'expo-video';
 import type { CardioMachine } from '../data/cardio';
 import { useLoopVideo } from '../hooks/useLoopVideo';
@@ -14,11 +14,17 @@ const CLIP: Record<CardioMachine, number> = {
   stair: require('../../assets/cardio/stair.mp4'),
   treadmill: require('../../assets/cardio/treadmill.mp4'),
 };
+/** 각 클립의 첫 장면(960×960, 20~30KB). 안드로이드는 앱에 돌아오면 영상을 다시 넣는데, 그려질 때까지 칸이 비지 않게 덮는다(12/28). 클립을 바꾸면 이것도 새로 뽑는다 */
+const STILL: Record<CardioMachine, number> = {
+  incline: require('../../assets/cardio/still_incline.jpg'),
+  stair: require('../../assets/cardio/still_stair.jpg'),
+  treadmill: require('../../assets/cardio/still_treadmill.jpg'),
+};
 
 export default function CardioMedia({ machine, rounded = 16, dim = 0, style }: {
   machine: CardioMachine; rounded?: number; dim?: number; style?: StyleProp<ViewStyle>;
 }) {
-  const { player, onLayout } = useLoopVideo(CLIP[machine]);
+  const { player, onLayout, drawn, onDrawn } = useLoopVideo(CLIP[machine]);
   // 웹은 첫 play() 가 로드 전에 불려 멈춰 있을 수 있다 — 준비되면 다시
   useEffect(() => {
     const sub = player.addListener('statusChange', ({ status }) => { if (status === 'readyToPlay') player.play(); });
@@ -27,7 +33,8 @@ export default function CardioMedia({ machine, rounded = 16, dim = 0, style }: {
   return (
     <View style={[s.wrap, { borderRadius: rounded }, style]}>
       {/* textureView · onLayout: 안드로이드에서 검은 칸으로 남지 않게 — ExerciseMedia 와 같다 */}
-      <VideoView player={player} style={s.fill} contentFit="cover" nativeControls={false} surfaceType="textureView" onLayout={onLayout} playsInline />
+      <VideoView player={player} style={s.fill} contentFit="cover" nativeControls={false} surfaceType="textureView" onLayout={onLayout} onFirstFrameRender={onDrawn} playsInline />
+      {Platform.OS === 'android' && !drawn && <Image source={STILL[machine]} style={s.fill} resizeMode="cover" fadeDuration={0} />}
       {dim > 0 && <View style={[StyleSheet.absoluteFill, { backgroundColor: `rgba(0,0,0,${dim})` }]} pointerEvents="none" />}
     </View>
   );
