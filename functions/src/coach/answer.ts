@@ -12,7 +12,7 @@ import { firstJson } from './parse';
 import { SAID_ALREADY, type Focus } from './signals';
 import { checkText, stripSentences } from './validate';
 import { warnLine } from './know';
-import { allergenLines, careSay, dropDrink, dropDrinkNext, dropPermit, drySay, isYoung, saidDry, type Care } from './care';
+import { allergenLines, careSay, dropDeficit, dropDrink, dropDrinkNext, dropPermit, dropUnlinked, drySay, isYoung, saidDry, type Care } from './care';
 import { toneSay, type CoachTone } from './tone';
 import { CHEERS_EN, FALLBACK_REPLY_EN, MEAL_ONLY_REPLY_EN, RETRY_LANG_EN, warnLineEn, type Lang } from './en';
 import { CHEERS_JA, FALLBACK_REPLY_JA, MEAL_ONLY_REPLY_JA, RETRY_LANG_JA, WARN_LINE_JA, warnLineJa } from './ja';
@@ -276,9 +276,13 @@ export function finishCoach(
     const dry = dropDrink(asked ? dropPermit(reply) : reply);
     if (dry.length < reply.trim().length) reply = [saidDry(dry) ? '' : drySay(L), dry].filter(Boolean).join(ja || zh ? '' : ' ');
     next = dropDrinkNext(next);
+    // 끼니 카드에 '유지 − 500' 셈을 앞세우지 않는다(12/28)
+    if (out.meal) reply = dropDeficit(reply);
   }
+  // 앱 기능이 이어지는지 물었는데 '연결이 안 된다'고 한 문장을 지운다 — 사실은 아래 careSay 가 붙인다(12/28)
+  if (!fell && o.cares?.some((c) => c.key === 'link')) reply = dropUnlinked(reply);
   const caution = !fell && o.cares?.length ? careSay(o.cares.filter((c) => c.key !== 'allergen'), reply, warning, L) : null;
-  if (caution) reply = ja || zh ? `${reply.trimEnd()}${caution}` : `${reply.trimEnd()} ${caution}`;
+  if (caution) reply = (ja || zh ? `${reply.trimEnd()}${caution}` : `${reply.trimEnd()} ${caution}`).trim();
   // 모델이 이미 같은 말을 했으면 또 붙이지 않는다(<aside> 를 보여 주면 가끔 제 글에도 쓴다)
   // 일본어 · 중국어: 그 언어판(sayJa · sayZh)이 있을 때만 — 없으면 붙이지 않는다(한국어 문장이 섞이지 않게)
   const say = en ? o.focus?.sayEn ?? o.focus?.say : ja ? o.focus?.sayJa : zh ? o.focus?.sayZh : o.focus?.say;
