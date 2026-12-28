@@ -86,6 +86,8 @@ export type NativePart =
   | 'appleSignIn'
   /** 안드로이드 알림의 '휴식 중' 한 줄에 스스로 줄어드는 남은 시간(modules/rest-countdown) — 1.1.4 다음 빌드부터. 쓰는 곳: services/restCountdown */
   | 'restCountdown'
+  /** '세트 하는 중' 알림에 올라가는 시간(modules/rest-countdown 의 startUp, 12/28) */
+  | 'setCount'
   /** 앱 안 브라우저 창(expo-web-browser) — 카카오 · 네이버 로그인처럼 웹 창으로 다녀오는 일을 나중에 코드 푸시로 붙일 때 쓴다. 지금 쓰는 화면은 없다 */
   | 'webBrowser';
 let parts: Record<string, unknown> | null = null;

@@ -171,6 +171,7 @@
       "nativeParts": {
         "restSound": true,
         "restCountdown": true,
+        "setCount": true,
         "healthWorkouts": true,
         "webBrowser": true,
         "googleSignIn": true

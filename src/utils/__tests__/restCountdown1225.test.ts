@@ -60,7 +60,7 @@ test('부품: 끝나는 시각이 같은 알림에만 얹는다 — 앱이 data 
   assert.match(java, /static final String EXTRA_DATA = "body";/);
   assert.match(java, /static final String DATA_ENDS = "restEndsAt";/);
   assert.match(service, /export const REST_ENDS_KEY = 'restEndsAt';/);
-  assert.match(reminders, /data: \{ tag: LIVE_TAG, \.\.\.\(count \? \{ \[REST_ENDS_KEY\]: String\(o\.endsAt\) \} : \{\}\) \},/);
+  assert.match(reminders, /data: \{ tag: LIVE_TAG, \.\.\.\(count \? \{ \[REST_ENDS_KEY\]: String\(o\.endsAt\) \} : \{\}\), \.\.\.\(up \? \{ \[SET_SINCE_KEY\]: String\(o\.since\) \} : \{\}\) \},/);
   const apply = java.slice(java.indexOf('static boolean apply('), java.indexOf('static boolean end('));
   const end = java.slice(java.indexOf('static boolean end('), java.indexOf('private static PendingIntent alarmIntent('));
   assert.match(apply, /if \(endsOf\(n\) != endsAt\) return false;/);
@@ -82,7 +82,7 @@ test('부품: 다시 올릴 때 소리 · 진동이 다시 나지 않고, 끝나
   // 알림의 수명(setTimeoutAfter)은 쓰지 않는다. 뒤따르는 '다음 세트 차례' 한 줄까지 지워진다(12/25 에뮬레이터)
   assert.doesNotMatch(java, /\.setTimeoutAfter\(/);
   // 세대 확인과 알림 고치기를 같은 잠금 안에서 — 그만둔 뒤에 얹거나 지우지 않게
-  assert.equal(java.split('synchronized (RestCountdown.class) {').length - 1, 2);
+  assert.equal(java.split('synchronized (RestCountdown.class) {').length - 1, 3);
   assert.match(read(`${JAVA}/RestCountdownReceiver.java`), /synchronized \(RestCountdown\.class\) \{/);
   // 일부러 안드로이드 기본 클래스만 — 이 파일만 따로 묶어 에뮬레이터에서 시험한다
   assert.doesNotMatch(java, /import (expo|androidx|kotlin)\./);
@@ -117,4 +117,20 @@ test('앱: 세트 차례로 바뀌거나 알림을 지울 때 세는 것을 그�
   assert.ok(show.indexOf('if (count && o.endsAt && seq === liveSeq) startRestCountdown(') > show.indexOf('scheduleNotificationAsync'));
   const clear = reminders.slice(reminders.indexOf('export async function clearWorkoutNotice('), reminders.indexOf('export function onWorkoutAction('));
   assert.match(clear, /liveSeq\+\+;\s+stopRestCountdown\(\);/);
+});
+
+test('세트 하는 중(12/28): 시작 시각이 같은 알림에만 올라가는 시간을 얹고, 지우거나 알람을 걸지 않는다', () => {
+  const java = read(`${JAVA}/RestCountdown.java`);
+  assert.match(java, /static final String DATA_SINCE = "setSince";/);
+  assert.match(service, /export const SET_SINCE_KEY = 'setSince';/);
+  const up = java.slice(java.indexOf('static boolean applyUp('), java.indexOf('static boolean end('));
+  assert.match(up, /if \(dataLong\(n, DATA_SINCE\) != since\) return false;/);
+  assert.match(up, /setChronometerCountDown\(false\)/);
+  assert.match(up, /setOnlyAlertOnce\(true\)/);
+  const start = java.slice(java.indexOf('public static synchronized void startUp('), java.indexOf('public static synchronized void stop('));
+  assert.doesNotMatch(start, /setAlarm\(|end\(ctx/);
+  // 부품이 없는 빌드(1.1.4 의 25 까지)에서는 부르지 않는다
+  assert.equal(app.extra.nativeParts.setCount, true);
+  assert.match(service, /hasNativePart\('setCount'\)/);
+  assert.match(player, /since: !resting && doingNo \? session\.setOn\?\.at \?\? null : null,/);
 });

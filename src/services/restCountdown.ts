@@ -19,6 +19,8 @@ export const REST_COUNTDOWN_ON = true;
 
 type Mod = {
   start(tag: string, endsAt: number): Promise<void>;
+  /** 세트를 하는 중에 올라가는 시간 — nativeParts.setCount 가 적힌 빌드에만 있다 */
+  startUp?(tag: string, since: number): Promise<void>;
   stop(): Promise<void>;
 };
 let mod: Mod | null | undefined;
@@ -51,6 +53,22 @@ export function startRestCountdown(tag: string, endsAt: number): void {
   if (!m) return;
   void m.start(tag, endsAt).catch((e) => {
     if (__DEV__) console.warn('[restCountdown:start]', e);
+  });
+}
+
+/** 알림 data 에 넣는 세트 시작 시각의 이름(RestCountdown.DATA_SINCE) */
+export const SET_SINCE_KEY = 'setSince';
+
+/** 이 빌드에서 '세트 하는 중' 알림에 흐른 시간이 올라가는가(12/28) */
+export function setCountOn(): boolean {
+  return hasNativePart('setCount') && typeof native()?.startUp === 'function';
+}
+
+/** tag 알림 가운데 data 의 시작 시각이 since(epoch ms)인 것에 올라가는 시간을 얹는다 */
+export function startSetCount(tag: string, since: number): void {
+  if (!setCountOn()) return;
+  void native()?.startUp?.(tag, since).catch((e) => {
+    if (__DEV__) console.warn('[restCountdown:startUp]', e);
   });
 }
 

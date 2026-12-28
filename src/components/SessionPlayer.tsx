@@ -956,6 +956,7 @@ const SessionBody = memo(function SessionBody() {
         kind: resting ? 'rest' : 'set',
         title: resting && ends ? restTitle(ends) : doingNo ? tx('{v}세트 하는 중', { v: doingNo }) : tx('운동 중 · 다음 세트 차례'),
         endsAt: resting ? ends : null,
+        since: !resting && doingNo ? session.setOn?.at ?? null : null,
         body: noticeRef.current.body,
         oneTap: noticeRef.current.oneTap,
       });

@@ -21,7 +21,7 @@ import { getLang, tr } from '../i18n';
 import { checkinNotices } from '../utils/checkinNotice';
 import { showAlert } from '../utils/alert';
 import { hasNativePart } from '../utils/nativeBuild';
-import { REST_ENDS_KEY, restCountdownOn, startRestCountdown, stopRestCountdown } from './restCountdown';
+import { REST_ENDS_KEY, SET_SINCE_KEY, restCountdownOn, setCountOn, startRestCountdown, startSetCount, stopRestCountdown } from './restCountdown';
 import PALETTE from '../theme/palette.json';
 
 type N = typeof import('expo-notifications');
@@ -671,10 +671,13 @@ async function dropSwap(n: N): Promise<void> {
 }
 export async function showWorkoutNotice(o: {
   title: string; body: string; kind: 'rest' | 'set'; oneTap: boolean; endsAt?: number | null;
+  /** 세트를 시작한 시각 — 하는 중일 때만. 부품이 있으면 흐른 시간이 올라간다 */
+  since?: number | null;
 }): Promise<void> {
   if (o.kind === 'rest') leftInRest = true;
   const seq = ++liveSeq;
   const count = o.kind === 'rest' && !!o.endsAt && restCountdownOn();
+  const up = o.kind === 'set' && !!o.since && setCountOn();
   // 쉬는 중이 아니면 세는 것부터 그만둔다(쉬는 중이면 아래에서 새로 얹고, 그때 앞의 것은 버려진다)
   if (!count) stopRestCountdown();
   const n = notifications();
@@ -696,7 +699,7 @@ export async function showWorkoutNotice(o: {
         body: keepWords(o.body),
         sound: false,
         // 끝나는 시각은 글자로 넣는다 — 부품이 이 값이 같은 알림에만 카운트다운을 얹는다(앞의 알림을 새 알림으로 착각하지 않게)
-        data: { tag: LIVE_TAG, ...(count ? { [REST_ENDS_KEY]: String(o.endsAt) } : {}) },
+        data: { tag: LIVE_TAG, ...(count ? { [REST_ENDS_KEY]: String(o.endsAt) } : {}), ...(up ? { [SET_SINCE_KEY]: String(o.since) } : {}) },
         ...(cats && cat ? { categoryIdentifier: cat } : {}),
         // 안드로이드: 앱 이름 옆에 '운동 중', 아이콘 · 버튼 글자는 포인트 색 — 알림 목록에서 다른 알림과 한눈에 갈리게(12/25)
         ...(Platform.OS === 'android'
@@ -707,6 +710,7 @@ export async function showWorkoutNotice(o: {
     });
     // 그 사이 다른 한 줄을 띄웠거나 지웠으면(liveSeq) 얹지 않는다
     if (count && o.endsAt && seq === liveSeq) startRestCountdown(LIVE_ID, o.endsAt);
+    if (up && o.since && seq === liveSeq) startSetCount(LIVE_ID, o.since);
     // 스스로 줄어드는 부품이 없으면 끝나는 시각에 바꿔 끼울 것을 맡긴다(부품이 있으면 그쪽이 끝나는 순간 한 줄을 지운다)
     if (o.kind === 'rest' && o.endsAt && !count && Platform.OS === 'android' && seq === liveSeq) {
       await swapAtRestEnd(n, o.endsAt, o.body, cats && o.oneTap ? CAT_SET : null);

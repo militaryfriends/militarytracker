@@ -43,6 +43,8 @@ public final class RestCountdown {
   static final String EXTRA_DATA = "body";
   /** 앱이 data 에 넣는 끝나는 시각(epoch ms). src/services/reminders.ts 의 showWorkoutNotice */
   static final String DATA_ENDS = "restEndsAt";
+  /** 앱이 data 에 넣는 세트 시작 시각(epoch ms, 12/28). 이 한 줄에는 0:00 부터 올라가는 시간을 얹는다 */
+  static final String DATA_SINCE = "setSince";
   static final String ACTION_END = "expo.modules.restcountdown.END";
   static final String X_TAG = "tag";
   static final String X_ENDS = "endsAt";
@@ -90,6 +92,28 @@ public final class RestCountdown {
     setAlarm(ctx, tag, endsAt);
   }
 
+  /**
+   * 세트를 하는 중(12/28 대표: "세트 들어가도 만약에 백그라운드 나가면 상단바에 띄워줘"). 시작한 때부터 흐른 시간이 올라간다.
+   * 끝나는 시각이 없어 지우는 일도 알람도 없다. 앱이 한 줄을 새로 올리거나 지울 때 같이 사라진다.
+   */
+  public static synchronized void startUp(Context context, final String tag, final long since) {
+    final Context ctx = context.getApplicationContext();
+    final int g = ++gen;
+    MAIN.removeCallbacksAndMessages(TOKEN);
+    cancelAlarm(ctx);
+    if (since <= 0) return;
+    final long base = SystemClock.uptimeMillis();
+    for (final long d : LOOKS_MS) {
+      MAIN.postAtTime(new Runnable() {
+        @Override public void run() {
+          synchronized (RestCountdown.class) {
+            if (g == gen) applyUp(ctx, tag, since);
+          }
+        }
+      }, TOKEN, base + d);
+    }
+  }
+
   /** 카운트다운을 그만둔다(다음 세트 차례로 바뀌었다 · 알림을 지웠다). 떠 있는 알림은 건드리지 않는다. 곧 앱이 새로 올리거나 지운다 */
   public static synchronized void stop(Context context) {
     gen++;
@@ -113,11 +137,15 @@ public final class RestCountdown {
 
   /** 이 알림에 적힌 끝나는 시각. 없으면(다음 세트 차례 · 다른 알림) 0 */
   private static long endsOf(Notification n) {
+    return dataLong(n, DATA_ENDS);
+  }
+
+  private static long dataLong(Notification n, String key) {
     try {
       Bundle x = n.extras;
       String raw = x == null ? null : x.getString(EXTRA_DATA);
       if (raw == null || raw.length() == 0) return 0L;
-      return new JSONObject(raw).optLong(DATA_ENDS, 0L);
+      return new JSONObject(raw).optLong(key, 0L);
     } catch (Exception e) {
       return 0L;
     }
@@ -146,6 +174,29 @@ public final class RestCountdown {
       return true;
     } catch (RuntimeException e) {
       return false; // 못 얹어도 원래 알림은 그대로 떠 있다
+    }
+  }
+
+  /** 떠 있는 '세트 하는 중' 한 줄(시작 시각이 같은 것)에 올라가는 시간을 얹는다. 얹었으면 true */
+  static boolean applyUp(Context ctx, String tag, long since) {
+    try {
+      NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+      if (nm == null) return false;
+      StatusBarNotification s = find(nm, tag);
+      if (s == null) return false;
+      Notification n = s.getNotification();
+      if (dataLong(n, DATA_SINCE) != since) return false;
+      if (n.when == since && n.extras != null && n.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)) return false;
+      Notification.Builder b = Notification.Builder.recoverBuilder(ctx, n);
+      b.setWhen(since);
+      b.setShowWhen(true);
+      b.setUsesChronometer(true);
+      b.setChronometerCountDown(false);
+      b.setOnlyAlertOnce(true);
+      nm.notify(tag, NOTIFY_ID, b.build());
+      return true;
+    } catch (RuntimeException e) {
+      return false;
     }
   }
 

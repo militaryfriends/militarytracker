@@ -21,6 +21,15 @@ class RestCountdownModule : Module() {
       )
     }
 
+    // 세트를 하는 중 — since(epoch ms)부터 올라가는 시간
+    AsyncFunction("startUp") { tag: String, since: Double ->
+      RestCountdown.startUp(
+        appContext.reactContext ?: throw Exceptions.ReactContextLost(),
+        tag,
+        since.toLong()
+      )
+    }
+
     AsyncFunction<Unit>("stop") {
       RestCountdown.stop(appContext.reactContext ?: throw Exceptions.ReactContextLost())
     }
