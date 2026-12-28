@@ -46,6 +46,7 @@ import { t as tx } from '../../i18n';
 import { kitSummary } from '../../data/equipment';
 import { connectHealth, healthAllowed, healthKind, healthOn, healthProfile } from '../../services/health';
 import { logoutUser } from '../../services/session';
+import { googleWithoutApple } from '../../services/socialAuth';
 import type { UserProfile } from '../../types';
 import { TonePicker } from '../TonePicker';
 import { coachTone, setCoachTone, type CoachTone } from '../../stores/coachTone';
@@ -488,7 +489,11 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
 
   // 버튼을 잘못 눌러 빈 새 계정으로 들어온 사람이 나가는 길(12/28) — 로그아웃은 설정에만 있어서, 온보딩을 끝내기 전에는 갇혔다.
   // 첫 화면으로 간다: 로그아웃하면 라우팅 가드도 첫 화면을 여는데, 다른 곳으로 보내면 두 화면이 번갈아 열린다
-  const otherAccount = () => showAlert('다른 계정으로 로그인할까요?', '지금 계정에서는 로그아웃돼요.', [
+  // 아이폰에서 Apple로 가입한 사람이 애플 버튼이 없는 기기에서 구글을 눌렀을 수도 있다 — 그 계정을 여는 길을 여기서 말해 준다
+  const otherAccount = () => showAlert('다른 계정으로 로그인할까요?', [
+    tx('지금 계정에서는 로그아웃돼요.'),
+    googleWithoutApple() ? tx('아이폰에서 Apple로 가입하셨다면, 그 아이폰의 내 몸 › 설정에서 비밀번호를 만든 뒤 이메일로 로그인해 주세요.') : '',
+  ].filter(Boolean).join('\n\n'), [
     { text: '취소', style: 'cancel' },
     {
       text: '로그아웃',

@@ -6,7 +6,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { startTour } from '../../src/stores/guideStore';
 import { useEffect, useMemo, useState } from 'react';
-import { appleOnDelete, myLoginWays, revokeApple, revokeGoogle, revokeKr } from '../../src/services/socialAuth';
+import { appleOnDelete, myLogin, revokeApple, revokeGoogle, revokeKr } from '../../src/services/socialAuth';
+import { resetPassword } from '../../src/services/authService';
+import { hiddenMail } from '../../src/utils/socialLogin';
 import { Linking, StyleSheet, Switch, View } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { useRouter } from 'expo-router';
@@ -67,7 +69,7 @@ export default function SettingsScreen() {
   const [leaving, setLeaving] = useState(false);
   // 계정을 지우는 중 — 서버가 다 지우기까지 몇 초 동안 아무 표시가 없었다
   const [deleting, setDeleting] = useState(false);
-  const ways = myLoginWays();
+  const login = myLogin();
 
   async function handleLogout() {
     if (leaving) return;
@@ -131,14 +133,40 @@ export default function SettingsScreen() {
     );
   }
 
+  // 애플로 가입한 사람이 애플 버튼이 없는 안드로이드에서도 같은 계정을 열게 — 재설정 메일로 비밀번호를 만들면 이메일로 로그인된다.
+  // 비밀번호가 바뀌면 Firebase 가 다른 로그인을 모두 끝내므로 이 기기도 한 번 다시 로그인한다(12/28)
+  function makePassword() {
+    const { email } = login;
+    showAlert(
+      '비밀번호 만들기',
+      [
+        email,
+        hiddenMail(email) ? t('Apple이 가려 준 주소예요. 메일은 원래 쓰시던 메일함으로 와요.') : '',
+        t('메일에서 비밀번호를 만들면 다른 기기에서도 이 주소로 로그인할 수 있어요. 이 기기에서는 다시 로그인해야 해요.'),
+      ].filter(Boolean).join('\n\n'),
+      [
+        { text: '취소', style: 'cancel' },
+        {
+          text: '메일 보내기',
+          onPress: () => {
+            resetPassword(email).then(
+              () => showAlert('메일 발송', t('{target}으로 비밀번호 재설정 링크를 보냈습니다.\n메일함을 확인해주세요.', { target: email })),
+              () => showAlert('발송 실패', '메일 발송에 실패했습니다. 잠시 후 다시 시도해주세요.'),
+            );
+          },
+        },
+      ],
+    );
+  }
+
   function confirmDelete() {
     // 스토어 구독은 계정을 지워도 스토어에 남아 계속 결제된다 — 먼저 해지하게 알리고 길을 연다(애플 심사 5.1.1(v), 12/25)
     const billing = !!manageUrl && isProSub(sub) && sub.status !== 'canceled';
     const warn = [
       billing ? t('계정을 지워도 스토어 구독은 끝나지 않고 계속 결제돼요. 먼저 구독을 해지해 주세요.') : '',
-      // 지우려는데 로그인 창이 또 떠서 놀라지 않게 미리 말한다
-      appleOnDelete() ? t('Apple 창이 한 번 더 떠요. Apple 계정과의 연결을 끊는 확인이에요.') : '',
       t('운동 기록·체중·플랜이 모두 삭제되며 되돌릴 수 없습니다. 진행할까요?'),
+      // 지우려는데 로그인 창이 또 떠서 놀라지 않게 미리 말한다
+      appleOnDelete() ? t('삭제를 누르면 Apple 창이 한 번 더 떠요. Apple 계정 연결을 끊는 확인이에요.') : '',
     ].filter(Boolean).join('\n\n');
     showAlert(
       '계정 삭제',
@@ -359,11 +387,18 @@ export default function SettingsScreen() {
 
         {/* 관리자 기능은 아래 탭 '관리자'로 옮겼다(11/29) */}
 
-        {ways.length ? <Text style={s.ways}>{t('로그인 방법: {ways}', { ways: ways.map((w) => t(w)).join(' · ') })}</Text> : null}
+        {login.ways.length ? <Text style={s.ways}>{t('로그인 방법: {ways}', { ways: login.ways.map((w) => t(w)).join(' · ') })}</Text> : null}
+        {/* 애플이 가려 준 주소는 본인도 모른다 — 다른 기기에서 이메일로 로그인할 때 이 주소를 쓴다 */}
+        {hiddenMail(login.email) ? <Text style={s.waysMail} selectable>{login.email}</Text> : null}
+        {login.apple && login.email ? (
+          <PressableScale style={s.makePw} haptic="select" onPress={makePassword} accessibilityRole="button">
+            <Text style={s.legalLink}>다른 기기에서 쓸 비밀번호 만들기</Text>
+          </PressableScale>
+        ) : null}
         <PressableScale style={s.logoutBtn} onPress={() => { void handleLogout(); }} disabled={leaving || deleting} accessibilityRole="button">
           <Text style={s.logoutTxt}>{leaving ? '기록을 올리는 중…' : '로그아웃'}</Text>
         </PressableScale>
-        <PressableScale style={s.deleteBtn} onPress={confirmDelete} disabled={leaving || deleting} accessibilityRole="button">
+        <PressableScale style={s.deleteBtn} onPress={confirmDelete} disabled={leaving || deleting} dimDisabled={!deleting} accessibilityRole="button">
           {deleting ? <Text style={s.deleteTxt}>계정을 지우는 중…</Text> : <Text style={s.deleteTxt}>계정 삭제</Text>}
         </PressableScale>
 
@@ -655,6 +690,8 @@ const s = themed(() => StyleSheet.create({
   heldMain: { backgroundColor: colors.accent },
   heldMainTxt: { fontSize: 13, fontWeight: '700', color: colors.onAccent },
   ways: { fontSize: 12.5, color: colors.muted, textAlign: 'center', marginTop: 10 },
+  waysMail: { fontSize: 12.5, color: colors.muted, textAlign: 'center', marginTop: 2 },
+  makePw: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   logoutBtn: {
     borderWidth: 1, borderColor: colors.line2, marginTop: 14,
     borderRadius: 14, paddingVertical: 14, alignItems: 'center',

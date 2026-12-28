@@ -28,6 +28,7 @@ import { AvatarView } from '../src/components/body/AvatarView';
 import ExerciseMedia from '../src/components/ExerciseMedia';
 import { SocialButtons, useSocialSupport } from '../src/components/auth/SocialButtons';
 import { anySocial } from '../src/services/socialAuth';
+import { lastLoginWays } from '../src/services/socialWays';
 import { FONT, PressableScale, haptic } from '../src/ui';
 import { LANG_NAME, t, useLang } from '../src/i18n';
 import { useIntroStore } from '../src/stores/introStore';
@@ -80,6 +81,9 @@ export default function WelcomeScreen() {
   const social = anySocial(sup);
   const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
+  // 이 기기에서 이메일로 로그인하던 사람 — 버튼 위에 '이메일로 로그인했어요'라고 알려 주고 가입 화면을 열면, 다 적은 뒤에야 막힌다(12/28)
+  const [hadMail, setHadMail] = useState(false);
+  useEffect(() => { lastLoginWays().then((w) => setHadMail(w.includes('이메일'))); }, []);
   // 가로 넘김 안의 장은 높이가 저절로 늘지 않는다 — 넘김 칸 높이를 재서 장마다 준다(그림이 가운데에 오게)
   const [pager, setPager] = useState({ y: 0, h: 0 });
   // 1장 글(제목 · 설명)이 끝나는 자리 — 넘김 칸 안에서
@@ -233,7 +237,7 @@ export default function WelcomeScreen() {
           <Text style={s.chipTxt}>운동 · 식단 · 체중 기록은 무료예요</Text>
         </View>
         <SocialButtons sup={sup} onBusy={setBusy} />
-        <PressableScale style={[s.email, social ? s.emailGhost : s.emailMain]} onPress={() => go('/auth/signup')} disabled={busy}
+        <PressableScale style={[s.email, social ? s.emailGhost : s.emailMain]} onPress={() => go(social && hadMail ? '/auth/login' : '/auth/signup')} disabled={busy}
           accessibilityRole="button" accessibilityLabel={t('이메일로 시작하기')}>
           <Ionicons name="mail-outline" size={18} color={social ? D.ink : D.bg} />
           <Text style={[s.emailTxt, { color: social ? D.ink : D.bg }]}>이메일로 시작하기</Text>

@@ -44,7 +44,7 @@ import { isOfferUsed } from './offerUsed';
 import { showAlert } from '../utils/alert';
 import { latestServerCreatedAt, mergeByCreatedAt, replaceWithFresh, userSignature } from '../utils/merge';
 import { isRecentAccount, onboardFirst, onboardedKey } from '../utils/newAccount';
-import { codeOf, companiesOf, loginWays, passwordGone } from '../utils/socialLogin';
+import { askAccount, companiesOf, loginWays, passwordGone } from '../utils/socialLogin';
 import { forgetMyFoods } from './myFoods';
 import { saveMessUnit } from './mess';
 import type { User } from '../types';
@@ -232,9 +232,9 @@ async function recheckSub(uid: string): Promise<void> {
   }
 }
 
-/** 로그아웃 — 구독을 먼저 끊는다(로그아웃 뒤 권한 오류가 구독으로 날아오지 않게) */
-export async function logoutUser(): Promise<void> {
-  rememberWays(useAuthStore.getState().user);
+/** 로그아웃 — 구독을 먼저 끊는다(로그아웃 뒤 권한 오류가 구독으로 날아오지 않게). keepWays = 이 기기에서 어떻게 로그인했는지를 남긴다 */
+export async function logoutUser(keepWays = true): Promise<void> {
+  if (keepWays) rememberWays(useAuthStore.getState().user);
   endSession();
   // 스토어 결제 계정도 떼어 둔다 — 다음 로그인 계정에 이 사람의 구매가 붙지 않게
   void logOutStore();
@@ -401,7 +401,7 @@ async function tellPasswordGone(u: User): Promise<void> {
   AsyncStorage.setItem(pwGoneKey(u.uid), '1').catch(() => {});
   showAlert(
     t('이제 {names}로 로그인해 주세요', { names: companiesOf(ids) }),
-    "같은 이메일이라 쓰시던 계정으로 들어왔고, 기록도 그대로예요. 대신 예전 비밀번호는 이제 쓸 수 없어요. 비밀번호를 다시 쓰고 싶으면 로그인 화면의 '비밀번호를 잊으셨나요?'에서 새로 만들어 주세요.",
+    "쓰시던 계정이고 기록도 그대로예요. 예전 비밀번호는 이제 쓸 수 없어요. 다시 만들려면 로그인 화면의 '비밀번호를 잊으셨나요?'를 눌러 주세요.",
   );
 }
 
@@ -478,18 +478,13 @@ async function checkWaitlist(u: User, sub: User['sub'], atStart = false) {
   }
 }
 
-/** 계정이 이미 없다는 답(다른 기기에서 탈퇴 · 로그인 만료 · 막힌 계정). 연결 오류는 여기 없다 */
-const GONE = ['auth/user-token-expired', 'auth/user-not-found', 'auth/user-disabled'];
-
-/** 이 계정이 서버에 아직 있나 — 없으면 로그아웃시키고 까닭을 알린다. 물어보지 못했으면(연결 없음) 있는 것으로 본다 */
+/** 문서가 없는 계정이 서버에 아직 있나 — 없으면 로그아웃시키고 까닭을 알린다 */
 async function stillThere(l: Live): Promise<boolean> {
-  try {
-    await l.fu.reload();
-    return true;
-  } catch (e) {
-    if (!GONE.includes(codeOf(e))) return true;
-  }
-  await logoutUser().catch(() => {});
+  const r = await askAccount(l.uid, () => l.fu.reload(), () => auth.currentUser?.uid);
+  if (r !== 'gone') return r === 'here';
+  // 지워진 계정이다 — '이 기기에서는 Google로 로그인했어요'를 보고 누르면 빈 새 계정이 생기니 그 말도 지운다
+  await clearLoginWays();
+  await logoutUser(false).catch(() => {});
   showAlert('로그아웃됐어요', '이 계정은 다른 기기에서 삭제됐거나 로그인이 만료됐어요.');
   return false;
 }

@@ -19,10 +19,12 @@
  *  · 12/28 Android 클라이언트 두 개를 만들었다(Play 앱 서명 키가 한 번 바뀌어 예전 키 · 지금 키 하나씩). 
  *    안드로이드는 1.1.4 의 새 빌드(26)부터 구글 버튼을 열 수 있고, 아이폰은 apple 도 켜야 보인다.
  *  · (12/25 에 없던 것) Android 클라이언트(패키지 com.militaryfriends.militarytracker + Play 앱 서명 키 SHA-1). 콘솔에 있는 옛 것들은 com.onmindlabs… 용이다
- * 켜는 순서: 관리자 탭에서 이 폰만 켜서 로그인해 보기(안드로이드 · 아이폰 하나씩) → google · apple 을 true → 코드 푸시.
+ * 켜는 순서: 관리자 탭에서 이 폰만 켜서 로그인해 보기(안드로이드 · 아이폰 하나씩) → 개인정보처리방침에 구글 · 애플에서 받는 값을 적고 시행 7일 전에 알리기(12/28 의 v1.6 에는 없다)
+ *   → google · apple 을 true → 코드 푸시.
  * 아이폰은 애플 버튼이 같이 보일 때만 구글 버튼이 뜬다(애플 심사 4.8) — 애플 로그인 권한이 든 빌드(nativeParts.appleSignIn)여야 한다.
  * ★ 켠 뒤로는 아이폰 빌드를 늘 그 권한이 든 가지로 만든다(1.1.4 (25) = 195bef0 처럼 withoutAppleSignIn 플러그인을 빼고 표시를 넣는다).
  *   main 의 app.json 그대로 만들면 새 버전에서 두 버튼이 모두 사라져, 애플 · 구글로 가입한 사람이 들어올 길이 없다.
+ *   켰는데 app.json 이 이렇지 않으면 시험(utils/__tests__/socialFinish1228.test.ts)이 실패한다.
  */
 export const SOCIAL = {
   googleWebClientId: '958822539189-5r52alqcktl442nj49egsl67klbbcb72.apps.googleusercontent.com',
