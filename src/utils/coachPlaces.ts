@@ -20,6 +20,7 @@ export const PLACES: Readonly<Record<string, string>> = {
   '초대 코드가 있나요?': '/tabs/home',
   '목표 몸 4가지 보기': '/project',
   '의견': '/profile/feedback',
+  '의견 · 오류 보내기': '/profile/feedback',
   '코치 말투': '/profile/coach-tone',
   '코치가 기억하는 것': '/profile/coach-memory',
   '식단 기록': '/tabs/diet',

@@ -25,20 +25,18 @@ import { canPurchase, getOfferings } from '../../src/services/billingService';
 import { OFFER_LABEL, byInviteCode, waitlistOffer } from '../../src/utils/waitlistOffer';
 import { useFreeOffer } from '../../src/services/offerUsed';
 import { proStartLine } from '../../src/utils/proStartLine';
-import { saveOnboarding, saveProfile } from '../../src/services/authService';
 import { SaveTimeout, localDate } from '../../src/services/workoutService';
-import { recordProfileWeight } from '../../src/services/profileWeight';
-import { saveAnalysis, setAnalysisDecision } from '../../src/services/bodyService';
-import { buildLocalPlan } from '../../src/utils/planner';
+import { startFree } from '../../src/services/freeStart';
 import { splitLabel } from '../../src/data/planTemplates';
 import { showAlert } from '../../src/utils/alert';
+import { PlanLock } from '../../src/components/PlanMark';
 import { ProjectGridCard } from '../../src/components/body/ProjectCard';
 import { ChangePreview } from '../../src/components/body/ChangePreview';
 import { analyzeBody } from '../../src/utils/bodyAnalysis';
 import type { CardProject, TargetAsk, TargetPlan } from '../../src/utils/projection';
 import { TargetPanel } from '../../src/components/body/TargetPanel';
 import { AccuracyMeter } from '../../src/components/onboard/StepBody';
-import { practiceLine, profileFromAnalysis } from '../../src/components/body/format';
+import { practiceLine } from '../../src/components/body/format';
 import { EmptyState, useSafeBack } from '../../src/components/ui';
 import { useScreenSize } from '../../src/ui/screenSize';
 import { goalCardWidth } from '../../src/utils/screenFit';
@@ -59,12 +57,8 @@ export default function ProjectsScreen() {
   const insets = useSafeAreaInsets();
   const { redo } = useLocalSearchParams<{ redo?: string }>();
   const user = useAuthStore((st) => st.user);
-  const patchUser = useAuthStore((st) => st.patchUser);
   const a = useAppStore((st) => st.analysis);
   const project = useAppStore((st) => st.project);
-  const setAnalysis = useAppStore((st) => st.setAnalysis);
-  const setPlan = useAppStore((st) => st.setPlan);
-  const setProfile = useAppStore((st) => st.setProfile);
   const { pro, sub } = useEntitlement();
   // 사전 신청(대기자) 무료 자격 — 결제 수단을 등록하면 그 기간만큼 무료(2026-11-28)
   const wl = useFreeOffer(sub, pro);
@@ -133,7 +127,7 @@ export default function ProjectsScreen() {
       : tx('대기자 혜택 {OFFER_LABEL} 무료 후 월 {replace}원', { OFFER_LABEL: OFFER_LABEL[wl], replace: now }))
     : trial
     // 무료 체험은 프리미엄에만 있다(12/25 대표) — 이름이 없으면 맥스도 14일 무료로 읽힌다
-    ? tx('프리미엄 {storeTrial} 무료 체험 후 월 {replace}원', { storeTrial: trial, replace: now })
+    ? tx('PREMIUM {storeTrial} 무료 체험 후 월 {replace}원', { storeTrial: trial, replace: now })
     : tx('월 {replace}원{v}', { replace: now, v: yearly ? tx(' · 연 {replace}원', { replace: yearly.price.replace('₩', '') }) : '' });
 
   // 허리둘레를 넣으러 O3 로 — 입력 흐름이 스택에 있으면 그 화면까지 닫고, 없으면 새로 연다
@@ -158,7 +152,7 @@ export default function ProjectsScreen() {
       : `project=${sel}`;
     const go = () => {
       if (pro) router.push(`/project/start?${q}`);
-      else router.push(`/subscribe?f=body_project&${q}`);
+      else router.push(`/subscribe?f=body_project&${q}${redo ? '&redo=1' : ''}`);
     };
     // 진행 중인 다른 프로젝트가 있으면 한 번 묻는다 — 서버는 새로 시작하면 이전 프로젝트를 '그만둠'으로 바꾼다(되돌릴 수 없다).
     // 예전엔 '바로 시작하기' 한 번에 진행 중이던 프로젝트가 말없이 끝났다(11/27 화면 점검)
@@ -202,31 +196,10 @@ export default function ProjectsScreen() {
     if (!user || !a || busy) return;
     setBusy(true);
     try {
-      const d = useOnboardDraft.getState();
       // 고르고 있던 카드(없으면 추천)를 프로필에 — 프로젝트 없이도 식단 숫자가 그 카드와 같다
       const picked0 = targetOn ? target!.plan.card : (cards?.find((c) => c.id === sel) ?? cards?.[0]);
       // 시작할 수 없는 카드(저체중 감량 · 15~17세 최대 감량)는 프로필 방식으로도 남기지 않는다 — 추천 카드로
-      const pickedCard = picked0?.fit?.block ? (cards?.find((c) => c.recommended) ?? cards?.[0]) : picked0;
-      const profile = profileFromAnalysis(a, d.seeded ? d.profile : useAppStore.getState().profile, pickedCard?.strategy);
-      // 처음 가입 · "온보딩 처음부터 다시 하기" → 루틴도 새 입력으로. 홈에서 다시 분석 → 프로필만
-      if (!user.onboardingDone || d.restart) {
-        const plan = d.localPlan ?? buildLocalPlan(profile);
-        await saveOnboarding(user.uid, profile, plan);
-        setPlan(plan);
-        setProfile(profile);
-        patchUser({ onboardingDone: true, profile });
-        recordProfileWeight(user.uid, profile, a.createdAt);
-      } else if (redo) {
-        await saveProfile(user.uid, profile);
-        setProfile(profile);
-        patchUser({ profile });
-        recordProfileWeight(user.uid, profile, a.createdAt);
-      }
-      const next = { ...a, decision: 'declined' as const };
-      setAnalysis(next);
-      if (a.pending) saveAnalysis(next).then((ok) => ok && setAnalysis({ ...next, pending: undefined })).catch(() => {});
-      else setAnalysisDecision(a.id, 'declined').catch(() => {});
-      useOnboardDraft.getState().reset();
+      await startFree(a, picked0?.fit?.block ? (cards?.find((c) => c.recommended) ?? cards?.[0]) : picked0, !!redo);
       router.replace('/tabs/home');
     } catch (e) {
       // 12/21 오프라인이면 저장이 끝나지 않아 화면이 멈췄다 — 이제 8초 뒤 SaveTimeout. 버튼을 풀고 다시 누르게 한다
@@ -309,7 +282,10 @@ export default function ProjectsScreen() {
 
         {!running ? (
           <>
-            <Text style={s.toolsHead}>이 몸을 만드는 도구</Text>
+            <View style={s.toolsRow}>
+              <Text style={s.toolsHead}>이 몸을 만드는 도구</Text>
+              {pro ? null : <PlanLock />}
+            </View>
             <View style={s.tools}>
               {TOOLS.map((t) => (
                 <View key={t.label} style={s.tool}>
@@ -344,10 +320,11 @@ export default function ProjectsScreen() {
             </PressableScale>
             <Text style={s.price}>{priceLine}</Text>
             {rise ? <Text style={s.price}>{tx('출시가예요 · {date}부터 월 {price}원', { date: fmtDate(`${rise.from}T00:00:00`, { month: 'long', day: 'numeric' }), price: rise.price })}</Text> : null}
-            <PressableScale scaleTo={PRESS_SCALE.card} dimDisabled={false} onPress={askDecline} disabled={busy} style={s.decline} accessibilityRole="button">
+            <PressableScale scaleTo={PRESS_SCALE.card} dimDisabled={false} onPress={askDecline} disabled={busy} style={[s.decline, !pro && s.free]} accessibilityRole="button">
               {/* 저장하는 동안 눌린 걸 보인다(12/21 — 아무 반응이 없어 멈춘 것처럼 보였다) */}
-              {busy ? <ActivityIndicator size="small" color={colors.mid} /> : <Text style={s.declineTxt}>{pro ? '나중에' : '무료로 시작할게요'}</Text>}
+              {busy ? <ActivityIndicator size="small" color={colors.mid} /> : <Text style={s.declineTxt}>{pro ? '나중에' : '무료로 시작하기'}</Text>}
             </PressableScale>
+            {pro ? null : <Text style={s.price}>루틴과 운동 · 식단 기록은 무료예요</Text>}
           </>
         )}
       </View>
@@ -372,7 +349,8 @@ const s = themed(() => StyleSheet.create({
   foot: {
     paddingHorizontal: 18, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.bg,
   },
-  toolsHead: { ...TYPE.label, color: colors.muted, marginTop: 4 },
+  toolsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 4 },
+  toolsHead: { ...TYPE.label, color: colors.muted, flexShrink: 1 },
   tools: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8, marginBottom: 10 },
   tool: {
     flexDirection: 'row', alignItems: 'center', gap: 6, width: '48.8%',
@@ -386,6 +364,8 @@ const s = themed(() => StyleSheet.create({
   price: { fontSize: 11.5, color: colors.muted, textAlign: 'center', marginTop: 6 },
   // 시작 버튼과 거리를 둔다 — 붙어 있어 시작하려다 거절이 눌렸다(10/31 녹화 0:56)
   decline: { alignItems: 'center', minHeight: 44, justifyContent: 'center', marginTop: 14 },
-  declineTxt: { fontSize: 13, color: colors.mid, fontWeight: '600' },
+  declineTxt: { fontSize: 14.5, color: colors.ink, fontWeight: '700' },
+  // 무료도 똑같은 선택지다(12/29 대표) — 작은 글자로 숨기지 않는다
+  free: { minHeight: 48, borderRadius: 26, borderWidth: 1, borderColor: colors.line2 },
   notice: { fontSize: 11, color: colors.muted, lineHeight: 16, textAlign: 'center', marginTop: 12 },
 }));

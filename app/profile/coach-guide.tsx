@@ -98,7 +98,7 @@ export default function CoachGuideScreen() {
         </View>
 
         <Text style={s.quota}>
-          {t('프리미엄은 하루 {a}번, MAX는 하루 {b}번 물어볼 수 있어요. 매일 자정(한국 시간)에 다시 채워져요.', { a: COACH_PER_DAY.premium, b: COACH_PER_DAY.max })}
+          {t('PREMIUM은 하루 {a}번, MAX는 하루 {b}번 물어볼 수 있어요. 매일 자정(한국 시간)에 다시 채워져요.', { a: COACH_PER_DAY.premium, b: COACH_PER_DAY.max })}
         </Text>
       </ScrollView>
     </Screen>

@@ -304,6 +304,7 @@ export default function DietScreen() {
           onPress={() => router.navigate((ask ? { pathname: '/tabs/coach', params: { ask } } : '/tabs/coach') as never)}>
           <View style={{ flex: 1 }}>
             <Text style={s.linkTitle}>AI 코치에게 물어보기</Text>
+            {can('ai_coach') ? null : <PlanLock style={{ marginTop: 5 }} />}
             <Text style={s.linkSub}>{ask ?? '대체 음식, 외식 메뉴, 보충제 등'}</Text>
           </View>
           <Text style={s.basisChev}>›</Text>

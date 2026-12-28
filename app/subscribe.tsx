@@ -30,7 +30,7 @@ import type { Subscription } from '../src/types';
 import { useAppStore } from '../src/stores/appStore';
 import { projectNow } from '../src/components/body/progress';
 import { AvatarView } from '../src/components/body/AvatarView';
-import { PlanMark, PlanName } from '../src/components/PlanMark';
+import { PlanTag } from '../src/components/PlanMark';
 import { coordOf } from '../src/components/body/avatar3d/morph';
 import { useNowBody } from '../src/components/body/nowBody';
 import { kg } from '../src/components/body/format';
@@ -42,7 +42,8 @@ import { useScreenSize } from '../src/ui/screenSize';
 import { WaitlistPhoneSheet } from '../src/components/WaitlistPhone';
 import { openManage } from '../src/services/manageSub';
 import { fmtDate, fmtNum, t } from '../src/i18n';
-import { localDate } from '../src/services/workoutService';
+import { SaveTimeout, localDate } from '../src/services/workoutService';
+import { startFree } from '../src/services/freeStart';
 
 type Busy = null | 'buy' | 'trial' | 'promo' | 'restore' | 'waitlist';
 
@@ -72,6 +73,19 @@ const ROWS = (): [string, [boolean | string, boolean | string, boolean | string]
   ['워치 · 건강 앱 연동', [false, true, true]],
   ['사진으로 칼로리 추정', [false, false, true]],
 ];
+
+/** 무료로 쓰는 길도 결제 버튼 바로 아래에 같은 크기로 — 고르는 것은 회원이다(12/29 대표 "우리는 선택지를 준다는 걸 명시") */
+function FreeChoice({ onPress, first, busy }: { onPress: () => void; first: boolean; busy: boolean }) {
+  useThemeMode();
+  return (
+    <>
+      <PressableScale style={s.freeBtn} onPress={onPress} disabled={busy} dimDisabled={false} accessibilityRole="button">
+        {busy ? <ActivityIndicator color={colors.ink} /> : <Text style={s.freeBtnTxt}>{first ? '무료로 시작하기' : '무료로 계속 쓰기'}</Text>}
+      </PressableScale>
+      <Text style={s.trialNote}>루틴과 운동 · 식단 기록은 무료예요</Text>
+    </>
+  );
+}
 
 /** 대기자 상자의 머리 — 왼쪽에 제목, 오른쪽에 상자 윗변을 딛고 선 코치 */
 function CoachHead({ title }: { title: string }) {
@@ -107,7 +121,7 @@ function PlanTable({ products, picked, current, onPick, selectable, recommend }:
     ? t('월 {price}꼴', { price: `₩${fmtNum(Math.floor(p.amount / 12))}` }) : null);
   const cols: { key: Col; name: string; price: string; id?: string; off?: boolean; year?: boolean; month?: string | null }[] = [
     { key: 'free', name: '무료', price: '₩0' },
-    { key: 'premium', name: '프리미엄', price: prem.price, id: prem.id, off: prem.unavailable, year: prem.yearly, month: perMonth(prem) },
+    { key: 'premium', name: 'PREMIUM', price: prem.price, id: prem.id, off: prem.unavailable, year: prem.yearly, month: perMonth(prem) },
     // 스토어에 없는 맥스는 칸을 만들지 않는다 — '준비 중'인 상품을 가격과 함께 보이면 심사에서 걸린다(Apple 2.1(b)). 이미 맥스를 쓰는 사람에게는 보인다
     ...(max.unavailable && current !== 'max' ? [] : [{ key: 'max' as const, name: 'MAX', price: max.price, id: max.id, off: max.unavailable, year: max.yearly, month: perMonth(max) }]),
   ];
@@ -129,8 +143,7 @@ function PlanTable({ products, picked, current, onPick, selectable, recommend }:
             accessibilityRole="button" accessibilityState={{ selected: on(c), disabled: !c.id || !!c.off }}
             accessibilityLabel={[bestOf(c)?.trim() ? t('강력 추천') : '', t('{name} {price}', { name: c.name, price: c.price })].filter(Boolean).join(', ')}>
             {bestOf(c) ? <Text style={s.tBest} numberOfLines={1} adjustsFontSizeToFit>{bestOf(c)}</Text> : null}
-            <View style={s.tMark}>{c.key === 'free' ? null : <PlanMark plan={c.key} size={20} />}</View>
-            <Text style={[s.tName, on(c) && s.tNameOn]}>{c.name}</Text>
+            <View style={s.tMark}>{c.key === 'free' ? <Text style={s.tName}>{c.name}</Text> : <PlanTag plan={c.key} size={10.5} />}</View>
             <Text style={[s.tPrice, on(c) && s.tNameOn]} numberOfLines={1} adjustsFontSizeToFit>{c.price}</Text>
             <Text style={s.tPer}>{c.key === 'free' ? ' ' : c.off ? '준비 중' : c.year ? '/년' : '/월'}</Text>
             {c.month && !c.off ? <Text noTr style={s.tPer}>{c.month}</Text> : null}
@@ -160,7 +173,7 @@ export default function SubscribeScreen() {
   useThemeMode();
   const router = useRouter();
   const goBack = useSafeBack();
-  const { f, project, tkg, tm, plan: planQ } = useLocalSearchParams<{ f?: string; project?: string; tkg?: string; tm?: string; plan?: string }>();
+  const { f, project, tkg, tm, redo, plan: planQ } = useLocalSearchParams<{ redo?: string; f?: string; project?: string; tkg?: string; tm?: string; plan?: string }>();
   const analysis = useAppStore((st) => st.analysis);
   // O8 에서 고른 프로젝트 — 위에 요약을 보여 주고, 구독이 되면 바로 프로젝트를 시작한다
   // 카드는 입력으로 다시 계산한다(프로젝트 화면 · 서버와 같은 값) — 저장된 옛 분석에도 카드 4장이 있다
@@ -208,6 +221,22 @@ export default function SubscribeScreen() {
     return n.ended || n.pct <= 0 ? null : n.pct;
   }, [chosen, bodyProject, checkins, weights]);
   const patchUser = useAuthStore((s) => s.patchUser);
+  const user = useAuthStore((s) => s.user);
+  const [leaving, setLeaving] = useState(false);
+  /** 결제하지 않고 무료로 — 목표 몸을 고르던 사람은 그 방향으로 프로필을 남기고 오늘 탭으로, 쓰던 사람은 보던 화면으로 */
+  async function goFree() {
+    if (leaving || busy) return;
+    if (f !== 'body_project' || !analysis || !user) { goBack(); return; }
+    setLeaving(true);
+    try {
+      await startFree(analysis, chosen ?? undefined, redo === '1');
+      router.replace('/tabs/home');
+    } catch (e) {
+      showAlert('저장하지 못했어요', e instanceof SaveTimeout ? '인터넷 연결이 끊겨 저장하지 못했어요. 연결되면 다시 시도해 주세요.' : '연결을 확인하고 다시 시도해 주세요.');
+    } finally {
+      setLeaving(false);
+    }
+  }
   const isAdmin = useAuthStore((s) => s.user?.role === 'admin');
   const { sub, pro, max, plan, left } = useEntitlement();
   // 프리미엄(스토어 구독)에서 맥스로 올리기 — 결제창 · 가격표를 그대로 쓰되 맥스만 고를 수 있다.
@@ -228,7 +257,7 @@ export default function SubscribeScreen() {
       : 'premium',
   );
   // 연간 · 월간(12/16) — 어디서 열든 월간이 먼저 골라져 있다(12/25 대표). 연간은 스스로 고를 때만.
-  // 목표 화면이 말하는 '프리미엄 14일 무료 체험 후 월 9,900원'과도 같다. 연간이 있는 요금제에서만 고르게 한다.
+  // 목표 화면이 말하는 'PREMIUM 14일 무료 체험 후 월 9,900원'과도 같다. 연간이 있는 요금제에서만 고르게 한다.
   // 프리미엄을 쓰는 사람은 자기 주기로 연다 — 월간을 내는데 '지금' 칸에 연간 가격이 보였다(12/25)
   // 구독 정보가 화면보다 늦게 오기도 해서(앱을 막 켠 때) 처음 값을 굳히지 않는다 — 사람이 누른 뒤에는 누른 대로
   const [periodTap, setYearlyPick] = useState<boolean | null>(null);
@@ -275,7 +304,7 @@ export default function SubscribeScreen() {
   // 카드 없는 서버 체험은 스토어 결제가 없을 때(웹 · 키 전)만 — 앱 결제가 열리면 스토어 무료 체험이 대신한다.
   // 2026-11-28 부터는 그것도 닫았다(NO_CARD_TRIAL) — 무료 기간도 결제 수단을 등록해야 시작한다
   const trialAvailable = NO_CARD_TRIAL && TRIAL_DAYS > 0 && !sub.trialUsed && !pro && !storeReady;
-  const pickedName = isMaxProduct(pickedProduct.id) ? 'MAX' : '프리미엄';
+  const pickedName = isMaxProduct(pickedProduct.id) ? 'MAX' : 'PREMIUM';
   // 연간 환산 — 원화일 때만(다른 통화면 숫자를 나눠 보이지 않는다)
   const ym = pickedProduct.yearly && pickedProduct.currency === 'KRW' && pickedProduct.amount
     ? yearlyMath(pickedProduct.amount, pick.month[pick.tier].amount ?? 0) : null;
@@ -300,7 +329,7 @@ export default function SubscribeScreen() {
       title: '사진 칼로리는 MAX에만 있어요',
       txt: '음식 이름이나 바코드로 적는 건 무료로도 돼요. 사진까지 필요하실 때만 고르시면 돼요.',
     } : {
-      title: upgrade ? '지금 쓰시는 프리미엄이면 충분해요' : '프리미엄만 쓰셔도 충분해요',
+      title: upgrade ? '지금 쓰시는 PREMIUM이면 충분해요' : 'PREMIUM만 쓰셔도 충분해요',
       txt: t('MAX는 코치에게 하루 {n}번 넘게 묻거나, 사진으로 칼로리를 보고 싶은 분만 고르시면 돼요.', { n: COACH_PER_DAY.premium }),
     };
   // 출시가 → 정한 날부터 오르는 가격을 미리 말한다(12/25 대표). 날짜가 없으면 아무 말도 하지 않는다. 월간 프리미엄을 고른 때만
@@ -317,8 +346,8 @@ export default function SubscribeScreen() {
   // 맥스를 결제하는 사람이 프리미엄으로 내리는 길 — 아이폰은 App Store 구독 화면이 다 하고, 구글은 해지한 뒤 여기서 시작한다(12/25)
   const downHint = phase === 'renews' && isMaxProduct(sub.productId) && !elsewhere
     ? t(sub.source === 'ios'
-      ? '프리미엄으로 바꾸실 때도 여기서 하시면 돼요. {date}까지는 MAX 그대로예요.'
-      : '프리미엄으로 바꾸시려면 여기서 해지해 주세요. {date}까지는 MAX 그대로고, 그 뒤 이 화면에서 프리미엄을 시작하시면 돼요.', { date: endDate })
+      ? 'PREMIUM으로 바꾸실 때도 여기서 하시면 돼요. {date}까지는 MAX 그대로예요.'
+      : 'PREMIUM으로 바꾸시려면 여기서 해지해 주세요. {date}까지는 MAX 그대로고, 그 뒤 이 화면에서 PREMIUM을 시작하시면 돼요.', { date: endDate })
     : null;
   // 무료 기간이 끝나면 이어질 상품 — 스토어에서 가격을 받았을 때만(못 받으면 목록이 기본값 그대로다)
   const nextProduct = inTrial && products[0] !== PRODUCTS[0]
@@ -367,7 +396,7 @@ export default function SubscribeScreen() {
       const label = OFFER_LABEL[w];
       showAlert(
         byInviteCode(next) ? '초대 코드가 확인됐어요' : '대기자 명단에 있으시네요!',
-        t('결제 수단만 등록하시면 프리미엄 {wlLabel}이 무료예요. 오늘은 0원이고, 쓰다가 불편하시면 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { wlLabel: label }),
+        t('결제 수단만 등록하시면 PREMIUM {wlLabel}이 무료예요. 오늘은 0원이고, 쓰다가 불편하시면 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { wlLabel: label }),
         [
           { text: '나중에', style: 'cancel' },
           { text: t('{wlLabel} 무료 받기', { wlLabel: label }), onPress: () => { void onWaitlist(next); } },
@@ -408,15 +437,33 @@ export default function SubscribeScreen() {
     }
   }
 
+  /**
+   * 무료 기간의 [취소하기] — 잃는 것을 사실대로 한 번만 보여 주고 스토어로 보낸다(12/29).
+   * 취소해도 남은 무료 기간은 끊지 않는다: 구글 정기 결제 정책(해지해도 기간 끝까지 제공) · 약관 제4조가 그렇게 약속한다.
+   */
+  function askCancel() {
+    if (!manageUrl) return;
+    const go = () => { void openManage(manageUrl, sub); };
+    if (phase === 'checking' || !endDate) { go(); return; }
+    showAlert(
+      '지금 취소하시겠어요?',
+      t('{date}이 지나면\n맞춤 루틴 · 식단 · AI 코치가 멈춰요.\n\n이 무료 혜택은 다시 받을 수 없고,\n다시 시작하실 땐 그때 가격이 적용돼요.', { date: endDate }),
+      [
+        { text: '계속 쓰기', style: 'cancel', main: true },
+        { text: '취소하러 가기', onPress: go },
+      ],
+    );
+  }
+
   /** 무료 기간 중에 맥스로 올리면 남은 무료가 없어지고 되돌릴 수 없다(대기자는 석 달까지) — 결제창 앞에서 한 번 묻는다(12/25) */
   function keepFreeFirst(go: () => void) {
     if (busy) return;
     if (!upgrade || period || !inTrial || !left) { go(); return; }
     showAlert(
       t('남은 무료 {n}일이 끝나요', { n: left }),
-      t('MAX에는 무료 기간이 없어서 바로 결제가 시작돼요.\n프리미엄으로 쓰시면 {date}까지 무료예요.', { date: endDate }),
+      t('MAX에는 무료 기간이 없어서 바로 결제가 시작돼요.\nPREMIUM으로 쓰시면 {date}까지 무료예요.', { date: endDate }),
       // 끝에 둔 버튼이 채워져 '권하는 답'으로 읽힌다(alertLayout.ts mainIndex) — 맥스를 권하지 않는다(12/25 대표)
-      [{ text: 'MAX로 올리기', onPress: go }, { text: '프리미엄으로 계속' }],
+      [{ text: 'MAX로 올리기', onPress: go }, { text: 'PREMIUM으로 계속' }],
     );
   }
 
@@ -429,10 +476,10 @@ export default function SubscribeScreen() {
       if (!alive.current) return;
       const w = waitlistOffer(target);
       // 무료라는 말은 스토어가 무료 기간으로 적었을 때만 — 바로 결제됐는데 무료라고 하지 않게
-      if (r.kind === 'done') applied(r.sub, r.sub.status === 'trial' ? t('프리미엄 {wlLabel} 무료가 시작됐어요. 오늘 결제된 돈은 없어요. 쓰다가 불편하시면 설정 › 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { wlLabel: w ? OFFER_LABEL[w] : wlLabel }) : '구독이 시작되었습니다.');
+      if (r.kind === 'done') applied(r.sub, r.sub.status === 'trial' ? t('PREMIUM {wlLabel} 무료가 시작됐어요. 오늘 결제된 돈은 없어요. 쓰다가 불편하시면 설정 › 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { wlLabel: w ? OFFER_LABEL[w] : wlLabel }) : '구독이 시작되었습니다.');
       else if (r.kind === 'restored') applied(r.sub, '이미 구독 중인 스토어 계정이라 그 구독을 이 계정으로 불러왔어요.');
       else if (r.kind === 'used') {
-        showAlert('안내', "이 App Store 계정은 무료 체험을 이미 쓴 적이 있어 무료로 시작할 수 없습니다. 오늘 탭 오른쪽 위 '의견'으로 알려 주세요.");
+        showAlert('안내', "이 App Store 계정은 무료 체험을 이미 쓴 적이 있어 무료로 시작할 수 없습니다. 설정의 '의견 · 오류 보내기'로 알려 주세요.");
       }
     } catch (e) {
       fail(e, '처리하지 못했습니다. 잠시 후 다시 시도해주세요.');
@@ -486,8 +533,8 @@ export default function SubscribeScreen() {
                 {nextProduct && phase === 'renews' ? (
                   <Text style={s.activeLine}>
                     {nextProduct.yearly
-                      ? t('{date}부터 {name} 1년마다 {price} 자동 결제', { date: endDate, name: isMaxProduct(nextProduct.id) ? 'MAX' : '프리미엄', price: nextProduct.price })
-                      : t('{date}부터 {name} 매월 {price} 자동 결제', { date: endDate, name: isMaxProduct(nextProduct.id) ? 'MAX' : '프리미엄', price: nextProduct.price })}
+                      ? t('{date}부터 {name} 1년마다 {price} 자동 결제', { date: endDate, name: isMaxProduct(nextProduct.id) ? 'MAX' : 'PREMIUM', price: nextProduct.price })
+                      : t('{date}부터 {name} 매월 {price} 자동 결제', { date: endDate, name: isMaxProduct(nextProduct.id) ? 'MAX' : 'PREMIUM', price: nextProduct.price })}
                   </Text>
                 ) : null}
                 {/* 한국 스토어는 무료가 유료로 바뀌기 전에 애플 · 구글이 직접 동의를 묻는다 — 답하지 않으면 거기서 끝난다 */}
@@ -499,7 +546,7 @@ export default function SubscribeScreen() {
               <>
                 {isAdmin && !isProSub(sub) ? <Text style={s.activeLabel}>관리자 계정</Text> : (
                   <View style={s.activeTop}>
-                    <PlanName plan={max ? 'max' : 'premium'} size={16} />
+                    <PlanTag plan={max ? 'max' : 'premium'} size={13} />
                     <Text style={s.activeLabel}>{SUB_STATUS_LABEL[sub.status]}</Text>
                   </View>
                 )}
@@ -520,10 +567,10 @@ export default function SubscribeScreen() {
                 전에는 작은 밑줄 글이었다. 글 속 이름([취소하기])과 버튼 이름을 같게 둔다(cardEase1225.test.ts) */}
             {manageUrl && inTrial && !isAdmin ? (
               <>
-                <PressableScale style={s.cancelBtn} onPress={() => { void openManage(manageUrl, sub); }} accessibilityRole="button">
+                <PressableScale style={s.cancelBtn} onPress={askCancel} accessibilityRole="button">
                   <Text style={s.cancelTxt}>취소하기</Text>
                 </PressableScale>
-                {phase === 'checking' ? null : <Text style={s.cancelSub}>누르시면 스토어의 구독 화면이 열려요. 취소하셔도 남은 무료 기간은 그대로 쓰실 수 있어요.</Text>}
+                {phase === 'checking' ? null : <Text style={s.cancelSub}>스토어의 구독 화면에서 취소돼요.</Text>}
               </>
             ) : manageUrl ? (
               <PressableScale onPress={() => { void openManage(manageUrl, sub); }} hitSlop={8} accessibilityRole="link">
@@ -539,7 +586,7 @@ export default function SubscribeScreen() {
           {/* 카드를 꺼내는 자리라 걱정을 먼저 덜어 준다 — 둘러보기의 2D 코치가 상자 뒤에서 올라와 한 번 엄지를 들고 가만히 있는다(12/29 대표) */}
           <CoachHead title={byInviteCode(sub) ? '초대 코드가 확인됐어요' : '대기자 명단에 있으시네요!'} />
           <View style={[s.wlBox, { marginTop: 0 }]}>
-            <Text style={[s.wlTxt, { marginTop: 0 }]}>{t('결제 수단만 등록하시면 프리미엄 {wlLabel}이 무료예요. 오늘은 0원이에요. 편하게 써 보시고, 안 맞으시면 이 화면의 대문짝만한 [취소하기] 버튼을 누르시면 돼요. 걱정하지 않으셔도 돼요!', { wlLabel })}</Text>
+            <Text style={[s.wlTxt, { marginTop: 0 }]}>{t('결제 수단만 등록하시면\nPREMIUM {wlLabel}이 무료예요. 오늘은 0원!\n\n편하게 써 보시고, 안 맞으시면\n구독 화면에 대문짝만한\n[취소하기] 버튼을 누르시면 돼요.', { wlLabel })}</Text>
             {!storeReady ? <Text style={s.wlSub}>결제 수단 등록은 iOS·Android 앱에서 할 수 있어요.</Text> : null}
             {storeReady ? (
               <>
@@ -552,7 +599,7 @@ export default function SubscribeScreen() {
                 />
                 {/* 무료 기간 뒤 가격 · 자동 결제는 버튼 가까이 꼭 적는다(스토어 심사 — Apple 3.1.2) */}
                 <Text style={s.trialNote}>
-                  {t('프리미엄 {wlLabel} 무료 뒤 매월 {price} 자동 결제 · 끝나기 하루 전까지 취소하시면 결제되지 않아요', { wlLabel, price: premiumProduct.price })}
+                  {t('PREMIUM {wlLabel} 무료 뒤 매월 {price} 자동 결제\n끝나기 하루 전까지 취소하시면 결제되지 않아요', { wlLabel, price: premiumProduct.price })}
                 </Text>
               </>
             ) : null}
@@ -563,7 +610,7 @@ export default function SubscribeScreen() {
         {/* 자격은 있는데 이 App Store 계정으로는 못 쓰는 사람 — 상자가 말없이 사라지지 않게 까닭을 적고, 아래에 일반 구독을 연다 */}
         {offer && !wl ? (
           <View style={s.wlBox}>
-            <Text style={[s.wlTxt, { marginTop: 0 }]}>이 App Store 계정은 무료 체험을 이미 쓴 적이 있어 무료로 시작할 수 없습니다. 오늘 탭 오른쪽 위 '의견'으로 알려 주세요.</Text>
+            <Text style={[s.wlTxt, { marginTop: 0 }]}>이 App Store 계정은 무료 체험을 이미 쓴 적이 있어 무료로 시작할 수 없습니다. 설정의 '의견 · 오류 보내기'로 알려 주세요.</Text>
           </View>
         ) : null}
 
@@ -594,7 +641,7 @@ export default function SubscribeScreen() {
         {toggle === 'max' ? periodRow(t('{n}% 절약', { n: pick.save }), setYearlyPick) : null}
         {ym && (choosing || period) ? (
           <View style={s.yearBox}>
-            {/* 하루로 쪼개 싸 보이게 하는 말은 우리가 권하는 프리미엄에만 — MAX에는 실제 금액과 아끼는 돈만(12/25 대표: MAX를 떠밀지 않는다) */}
+            {/* 하루로 쪼개 싸 보이게 하는 말은 우리가 권하는 PREMIUM에만 — MAX에는 실제 금액과 아끼는 돈만(12/25 대표: MAX를 떠밀지 않는다) */}
             {isMaxProduct(pickedProduct.id) ? null : (
               <Text style={s.dayTxt}>
                 {ym.perDay < COFFEE_KRW
@@ -658,7 +705,7 @@ export default function SubscribeScreen() {
               style={{ marginTop: 14 }}
             />
             {/* 카드를 꺼내기 전에 걱정부터 덜어 준다 — 오늘은 0원, 불편하면 바로 취소(12/25 대표). 스토어가 무료라고 한 사람에게만 */}
-            {storeTrial ? <Text style={s.ease}>오늘은 0원이에요. 쓰다가 불편하시면 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.</Text> : null}
+            {storeTrial ? <Text style={s.ease}>{t('오늘은 0원이에요. 안 맞으시면\n구독 화면에 대문짝만한 [취소하기] 버튼을 누르시면 돼요.')}</Text> : null}
             <Text style={s.trialNote}>
               {period
                 ? t(pickedProduct.yearly ? '지금 구독은 {date}까지 그대로 쓰시고, 그날부터 1년마다 {price} 자동 결제' : '지금 구독은 {date}까지 그대로 쓰시고, 그날부터 매월 {price} 자동 결제', { date: endDate, price: pickedProduct.price })
@@ -668,15 +715,15 @@ export default function SubscribeScreen() {
                   : t('지금 구독이 바로 MAX로 바뀌고, 매월 {price} 자동 결제 · 남은 기간 요금은 스토어가 계산합니다', { price: pickedProduct.price }))
                 : pickedProduct.yearly
                 ? (storeTrial
-                  ? t('{storeTrial} 무료 뒤 1년마다 {price} 자동 결제 · 끝나기 하루 전까지 취소하시면 결제되지 않아요', { storeTrial, price: pickedProduct.price })
+                  ? t('{storeTrial} 무료 뒤 1년마다 {price} 자동 결제\n끝나기 하루 전까지 취소하시면 결제되지 않아요', { storeTrial, price: pickedProduct.price })
                   : t('1년마다 {price} 자동 결제 · 언제든 해지할 수 있고, 해지해도 남은 기간은 쓸 수 있습니다', { price: pickedProduct.price }))
                 : storeTrial
-                ? t('{storeTrial} 무료 뒤 매월 {price} 자동 결제 · 끝나기 하루 전까지 취소하시면 결제되지 않아요', { storeTrial, price: pickedProduct.price })
+                ? t('{storeTrial} 무료 뒤 매월 {price} 자동 결제\n끝나기 하루 전까지 취소하시면 결제되지 않아요', { storeTrial, price: pickedProduct.price })
                 : t('매월 {price} 자동 결제 · 언제든 해지할 수 있습니다', { price: pickedProduct.price })}
             </Text>
             {trialPremium ? (
               <PressableScale style={[s.phoneLink, { alignSelf: 'center' }]} onPress={() => { setTier('premium'); setYearlyPick(!!trialPremium.yearly); }} accessibilityRole="button">
-                <Text style={s.phoneLinkTxt}>{t('{storeTrial} 무료 체험은 프리미엄에만 있어요', { storeTrial: trialPremium.trial })}</Text>
+                <Text style={s.phoneLinkTxt}>{t('{storeTrial} 무료 체험은 PREMIUM에만 있어요', { storeTrial: trialPremium.trial })}</Text>
               </PressableScale>
             ) : null}
           </>
@@ -698,6 +745,8 @@ export default function SubscribeScreen() {
               : <Text style={[s.trialTxt, !storeReady && s.trialTxtPrimary]}>{chosen ? t('{TRIAL_DAYS}일 무료로 프로젝트 시작하기', { TRIAL_DAYS }) : t('{TRIAL_DAYS}일 무료로 먼저 써보기', { TRIAL_DAYS })}</Text>}
           </PressableScale>
         )}
+
+        {pro || isAdmin ? null : <FreeChoice onPress={() => { void goFree(); }} first={!!chosen || !user?.onboardingDone} busy={leaving} />}
 
         {!pro && !wl && !storeReady && (
           <Text style={s.comingSoon}>
@@ -731,7 +780,7 @@ export default function SubscribeScreen() {
               <PressableScale dimDisabled={false}
                 style={[s.codeBtn, !code.trim() && s.codeBtnOff]}
                 disabled={!!busy || !code.trim()}
-                onPress={() => run('promo', () => redeemPromo(code), "코드가 적용되었습니다. 쓰다가 불편한 점은 오늘 탭 오른쪽 위 '의견'에 마음껏 남겨 주세요.")}
+                onPress={() => run('promo', () => redeemPromo(code), "코드가 적용되었습니다. 쓰다가 불편한 점은 설정의 '의견 · 오류 보내기'에 마음껏 남겨 주세요.")}
                 accessibilityRole="button"
                 accessibilityState={{ disabled: !!busy || !code.trim() }}
               >
@@ -893,7 +942,7 @@ const s = themed(() => StyleSheet.create({
   tColOn: { backgroundColor: colors.panel2 },
   // 상자 없이 글자만(알약 칩은 쓰지 않는다)
   tBest: { fontSize: 12, lineHeight: 16, fontWeight: '800', color: colors.redText, marginBottom: 3 },
-  tMark: { height: 22, justifyContent: 'center' },
+  tMark: { height: 24, marginBottom: 2, justifyContent: 'center' },
   tName: { fontSize: 13, fontWeight: '800', color: colors.mid },
   tNameOn: { color: colors.ink },
   tPrice: { fontSize: 15, fontWeight: '800', color: colors.mid, marginTop: 4, letterSpacing: -0.3 },
@@ -931,6 +980,11 @@ const s = themed(() => StyleSheet.create({
   trialNote: { fontSize: 12, color: colors.mid, lineHeight: 18, textAlign: 'center', marginTop: 8 },
   ease: { fontSize: 13.5, color: colors.ink, lineHeight: 20, textAlign: 'center', marginTop: 12 },
   trialEnds: { fontSize: 13, color: colors.ink, lineHeight: 19, textAlign: 'center', marginTop: 16 },
+  freeBtn: {
+    minHeight: 52, borderRadius: 26, borderWidth: 1, borderColor: colors.line2,
+    alignItems: 'center', justifyContent: 'center', marginTop: 18,
+  },
+  freeBtnTxt: { fontSize: 15, fontWeight: '700', color: colors.ink },
   cancelBtn: {
     // '대문짝만한 취소 버튼'이라고 말했으니 정말 크게(12/29 대표)
     minHeight: 64, borderRadius: 20, borderWidth: 1.5, borderColor: colors.mid,

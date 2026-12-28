@@ -36,7 +36,7 @@ test('갈아타는 길 열두 가지: 언제 바뀌고 구글이 돈을 어떻�
   }
 });
 
-test('대기자 전용 상품도 프리미엄 월간과 같이 움직인다', () => {
+test('대기자 전용 상품도 PREMIUM 월간과 같이 움직인다', () => {
   for (const w of ['mt_pro_monthly_wait3m', 'mt_pro_monthly_wait1m']) {
     assert.equal(switchKind(w, 'mt_pro_monthly'), 'same', w);
     assert.equal(switchKind(w, 'mt_pro_yearly'), 'period', w);
@@ -60,7 +60,7 @@ test('주기만 바꾸는 말에는 날짜가 있고, 지금 결제된다고 하
   ]) assert.ok(src.includes(`'${s}'`), s);
 });
 
-test('무료 기간 중에 MAX로 올리면 한 번 묻는다. 권하는 답(채운 버튼)은 프리미엄이고, 결제는 MAX를 골랐을 때만', () => {
+test('무료 기간 중에 MAX로 올리면 한 번 묻는다. 권하는 답(채운 버튼)은 PREMIUM이고, 결제는 MAX를 골랐을 때만', () => {
   const body = /function keepFreeFirst\(go: \(\) => void\) \{([\s\S]*?)\n  \}\n/.exec(src)?.[1];
   assert.ok(body, 'keepFreeFirst 를 못 찾음');
   type Btn = { text: string; style?: 'default' | 'cancel' | 'destructive'; onPress?: () => void };
@@ -75,9 +75,9 @@ test('무료 기간 중에 MAX로 올리면 한 번 묻는다. 권하는 답(채
   };
   const ask = run({});
   assert.equal(ask.went, 0);
-  assert.equal(ask.title, '남은 무료 87일이 끝나요 | MAX에는 무료 기간이 없어서 바로 결제가 시작돼요.\n프리미엄으로 쓰시면 3월 31일까지 무료예요.');
-  assert.equal(ask.asked![mainIndex(ask.asked!)].text, '프리미엄으로 계속');
-  ask.asked!.find((b) => b.text === '프리미엄으로 계속')!.onPress?.();
+  assert.equal(ask.title, '남은 무료 87일이 끝나요 | MAX에는 무료 기간이 없어서 바로 결제가 시작돼요.\nPREMIUM으로 쓰시면 3월 31일까지 무료예요.');
+  assert.equal(ask.asked![mainIndex(ask.asked!)].text, 'PREMIUM으로 계속');
+  ask.asked!.find((b) => b.text === 'PREMIUM으로 계속')!.onPress?.();
   assert.equal(ask.went, 0, '계속을 누르면 아무 일도 없다');
   ask.asked!.find((b) => b.text === 'MAX로 올리기')!.onPress!();
   assert.equal(ask.went, 1);

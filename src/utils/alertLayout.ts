@@ -1,7 +1,8 @@
 /**
  * 앱 안 대화상자(src/components/AlertHost.tsx)의 버튼 배치 — 순수 함수만(npm test 로 돈다).
  */
-export interface AlertBtn { text?: string; style?: 'default' | 'cancel' | 'destructive' }
+export interface AlertBtn {
+  main?: boolean; text?: string; style?: 'default' | 'cancel' | 'destructive' }
 
 /** 글자 폭 어림 — 한글 · 한자 · 가나는 1, 그 밖(영문 · 숫자 · 공백)은 0.55 */
 export function labelWidth(text: string): number {
@@ -20,6 +21,9 @@ export function stackButtons(buttons: readonly AlertBtn[]): boolean {
  * 채운 버튼은 '권하는 답'으로 읽혀서, 땀 난 손으로 '저장하지 않고 나가기'를 누르게 만든다. 그런 창은 빨간 글자만.
  */
 export function mainIndex(buttons: readonly AlertBtn[]): number {
+  // 누르라고 권하는 버튼을 부르는 쪽이 정한 창(구독 취소를 되묻는 창의 '계속 쓰기')
+  const own = buttons.findIndex((b) => b.main);
+  if (own >= 0) return own;
   const i = buttons.length - 1;
   const b = buttons[i];
   return b && b.style !== 'cancel' && b.style !== 'destructive' ? i : -1;

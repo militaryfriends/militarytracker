@@ -180,7 +180,7 @@ export function StepRoutine({
         onPress={onAI}
         disabled={!!loading}
         accessibilityRole="button"
-        accessibilityLabel={canAI ? t('AI 맞춤 구성') : t('AI 맞춤 구성, 프리미엄 · MAX 전용')}
+        accessibilityLabel={canAI ? t('AI 맞춤 구성') : t('AI 맞춤 구성, PREMIUM · MAX 전용')}
       >
         {loading === 'ai' ? (
           <ActivityIndicator color={canAI ? colors.bg : colors.ink} />

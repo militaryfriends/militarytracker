@@ -73,7 +73,7 @@ export const FEATURE_LABEL: Record<Feature, string> = {
 
 export const FEATURE_DESC: Record<Feature, string> = {
   ai_plan: '신체 정보·목표·환경을 반영해 분할과 종목을 직접 구성합니다.',
-  ai_coach: '내 기록을 읽고 답하는 코치에게 물어봅니다(프리미엄 하루 10회 · MAX 하루 30회).',
+  ai_coach: '내 기록을 읽고 답하는 코치에게 물어봅니다(PREMIUM 하루 10회 · MAX 하루 30회).',
   ai_diet: '목표 칼로리와 식사 환경에 맞춘 하루 식단을 구성합니다.',
   routine_reco: '정석 루틴 중 지금 조건에 가장 맞는 것을 골라 줍니다.',
   body_project: '목표 몸까지의 맞춤 루틴·단계별 식단·4주 체크인을 진행합니다.',
@@ -115,7 +115,7 @@ export interface SubProduct {
 }
 
 export const PRODUCTS: readonly SubProduct[] = [
-  { id: 'mt_pro_monthly', label: '프리미엄', price: '₩9,900', period: '/월', best: true, amount: 9900, currency: 'KRW' },
+  { id: 'mt_pro_monthly', label: 'PREMIUM', price: '₩9,900', period: '/월', best: true, amount: 9900, currency: 'KRW' },
   { id: 'mt_max_monthly', label: 'MAX', price: '₩19,900', period: '/월', amount: 19900, currency: 'KRW' },
 ];
 /**
@@ -123,7 +123,7 @@ export const PRODUCTS: readonly SubProduct[] = [
  * offering 'yearly' 에 연간 패키지로 올리고(revenuecat.ts) 아래 YEARLY_ON_SALE 에 있으면 결제 화면에서 [연간 · 월간]을 고를 수 있다.
  */
 export const YEARLY_PRODUCTS: readonly SubProduct[] = [
-  { id: 'mt_pro_yearly', label: '프리미엄', price: '₩79,000', period: '/년', best: true, amount: 79000, currency: 'KRW', yearly: true },
+  { id: 'mt_pro_yearly', label: 'PREMIUM', price: '₩79,000', period: '/년', best: true, amount: 79000, currency: 'KRW', yearly: true },
   { id: 'mt_max_yearly', label: 'MAX', price: '₩159,000', period: '/년', amount: 159000, currency: 'KRW', yearly: true },
 ];
 /**
@@ -188,7 +188,7 @@ export function premiumTrialOf(products: readonly SubProduct[], picked: SubProdu
   return has.find((p) => !!p.yearly === !!picked.yearly) ?? has[0];
 }
 /**
- * 목표 몸 화면의 '프리미엄 N일 무료 체험 후 월 …' — 스토어가 준 기간이 먼저다. 콘솔에 달린 기간과 다른 날짜를 말하지 않는다(12/25).
+ * 목표 몸 화면의 'PREMIUM N일 무료 체험 후 월 …' — 스토어가 준 기간이 먼저다. 콘솔에 달린 기간과 다른 날짜를 말하지 않는다(12/25).
  * 목록을 아직 못 받았으면(기본값 그대로) undefined — 화면이 TRIAL_DAYS 를 쓴다. 이 사람에게 스토어가 체험을 주지 않으면 null — 체험 말을 뺀다.
  */
 export function monthlyTrialOf(list: readonly SubProduct[]): string | null | undefined {

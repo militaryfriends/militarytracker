@@ -36,15 +36,15 @@ const same = (s: Subscription): RcSubscriber => {
 
 // ─── ① 이미 쓰고 있는 사람 ─────────────────────────────────────────────────
 const MEMBERS: [string, Subscription, 'pro' | 'max'][] = [
-  ['아이폰 프리미엄', paid('ios', 'mt_pro_monthly', f(12)), 'pro'],
-  ['안드로이드 프리미엄', paid('android', 'mt_pro_monthly:monthly', f(12)), 'pro'],
+  ['아이폰 PREMIUM', paid('ios', 'mt_pro_monthly', f(12)), 'pro'],
+  ['안드로이드 PREMIUM', paid('android', 'mt_pro_monthly:monthly', f(12)), 'pro'],
   ['아이폰 MAX', paid('ios', 'mt_max_monthly', f(12), { plan: 'max' }), 'max'],
   ['안드로이드 MAX 연간', paid('android', 'mt_max_yearly:yearly', f(200), { plan: 'max' }), 'max'],
   ['14일 무료 중', paid('ios', 'mt_pro_monthly', f(9), { status: 'trial' }), 'pro'],
   ['해지 예약', paid('ios', 'mt_pro_monthly', f(9), { status: 'canceled' }), 'pro'],
   ['결제 실패 유예', paid('android', 'mt_pro_monthly:monthly', f(3), { status: 'grace' }), 'pro'],
   ['12월에 MAX로 약속받고 무료 중', paid('ios', 'mt_pro_monthly_wait3m', f(60), { status: 'trial', waitlist: 'claimed', waitlistDays: 90, maxUntil: f(60) }), 'max'],
-  ['MAX 약속이 끝나고 프리미엄 결제 중', paid('ios', 'mt_pro_monthly_wait3m', f(20), { waitlist: 'claimed', waitlistDays: 90, maxUntil: f(-10) }), 'pro'],
+  ['MAX 약속이 끝나고 PREMIUM 결제 중', paid('ios', 'mt_pro_monthly_wait3m', f(20), { waitlist: 'claimed', waitlistDays: 90, maxUntil: f(-10) }), 'pro'],
 ];
 
 test('기존 회원: 스토어가 같은 답을 주면 구독 값이 하나도 안 바뀐다', () => {

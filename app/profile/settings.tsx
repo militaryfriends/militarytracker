@@ -32,7 +32,8 @@ import { heldOf } from '../../src/utils/pendingHold';
 import { askAiConsent, hasAiConsent, revokeAiConsent } from '../../src/services/aiConsent';
 import { loadDietPref, setDietPref, useDietPref } from '../../src/services/coachDiet';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
-import { PlanLock, PlanName } from '../../src/components/PlanMark';
+import { openStoreReview } from '../../src/services/storeReview';
+import { PlanLock, PlanTag, PlanTags } from '../../src/components/PlanMark';
 import { SUB_STATUS_LABEL, isProSub } from '../../src/utils/subscription';
 import { LEGAL, LEGAL_NEXT_FROM } from '../../src/config/entitlements';
 import { manageSubscriptionUrl, openManageSubscription } from '../../src/services/billingService';
@@ -235,13 +236,14 @@ export default function SettingsScreen() {
         <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => router.push('/subscribe')} accessibilityRole="button">
           <View style={{ flex: 1 }}>
             <View style={s.subHead}>
-              {plan === 'free' ? <Text style={s.subTitle}>무료 플랜</Text> : <PlanName plan={plan} />}
+              {plan === 'free' ? <Text style={s.subTitle}>무료 플랜</Text> : <PlanTag plan={plan} size={12} />}
             </View>
             <Text style={s.subSub}>
               {pro
                 ? t('{SUB_STATUS_LABEL}{v}', { SUB_STATUS_LABEL: SUB_STATUS_LABEL[sub.status], v: left !== null ? t(' · {left}일 남음', { left }) : '' })
                 : '운동 · 식단 기록은 무료, AI 추천은 구독이에요'}
             </Text>
+            {plan === 'free' ? <PlanTags style={{ marginTop: 7 }} /> : null}
           </View>
           <Text style={s.subChev}>›</Text>
         </PressableScale>
@@ -258,6 +260,14 @@ export default function SettingsScreen() {
 
         {/* 의견 · 오류 보내기(12/14 지인 테스트) — 글 · 사진이 관리자 탭 › 테스터 의견으로 */}
         <Text style={s.sectionLabel}>의견</Text>
+        {/* 스토어 리뷰(12/29 대표) — 오늘 탭 오른쪽 위 '리뷰'와 같은 곳으로 */}
+        <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => { void openStoreReview(); }} accessibilityRole="button">
+          <View style={{ flex: 1 }}>
+            <Text style={s.subTitle}>스토어에 리뷰 쓰기</Text>
+            <Text style={s.subSub}>써 보신 느낌을 남겨 주세요</Text>
+          </View>
+          <Text style={s.subChev}>›</Text>
+        </PressableScale>
         <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => router.push('/profile/feedback?from=settings')} accessibilityRole="button">
           <View style={{ flex: 1 }}>
             <Text style={s.subTitle}>의견 · 오류 보내기</Text>

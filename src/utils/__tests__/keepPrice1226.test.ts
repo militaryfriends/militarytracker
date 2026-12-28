@@ -17,7 +17,7 @@ test('올리는 날은 2027년 4월 1일, 전날까지만 예고한다', () => {
   assert.deepEqual(YEARLY_ON_SALE, ['mt_max_yearly']);
 });
 
-test('해지 전 알림 — 출시가로 시작한 프리미엄 월간(대기자용 · Play 요금제 이름 포함)에게만', () => {
+test('해지 전 알림 — 출시가로 시작한 PREMIUM 월간(대기자용 · Play 요금제 이름 포함)에게만', () => {
   const want = { now: '9,900', from: '2027-04-01', price: '12,900', raised: false };
   for (const id of ['mt_pro_monthly', 'mt_pro_monthly:monthly', 'mt_pro_monthly_wait3m', 'mt_pro_monthly_wait1m']) {
     assert.deepEqual(keepPriceOf(id, store(), '2027-01-10'), want, id);
@@ -37,7 +37,7 @@ test('스토어 값을 못 받았거나 원화가 아니면 가격을 말하지 
 
 test('올리는 날부터는 12,900원 상품이 정말 팔릴 때만 말한다', () => {
   assert.equal(keepPriceOf('mt_pro_monthly', store(), '2027-04-01'), null);
-  const fresh: SubProduct = { id: 'mt_pro_monthly_2', label: '프리미엄', price: '₩12,900', period: '/월', amount: 12900, currency: 'KRW' };
+  const fresh: SubProduct = { id: 'mt_pro_monthly_2', label: 'PREMIUM', price: '₩12,900', period: '/월', amount: 12900, currency: 'KRW' };
   assert.equal(keepPriceOf('mt_pro_monthly', [...store(), { ...fresh, unavailable: true }], '2027-04-01'), null);
   assert.equal(keepPriceOf('mt_pro_monthly', [...store(), fresh], '2027-04-01')?.raised, true);
 });

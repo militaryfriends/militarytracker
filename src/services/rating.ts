@@ -50,3 +50,12 @@ export async function askRating(m: Omit<RateMoment, 'sinceTroubleMs'>): Promise<
     // 별점은 못 물어도 그만이다
   }
 }
+
+/** 리뷰 쓰는 곳을 스스로 연 사람(services/storeReview.ts). 물어본 것으로 적는다 */
+export async function noteRated(): Promise<void> {
+  try {
+    await AsyncStorage.setItem(KEY, JSON.stringify({ at: new Date().toISOString(), answer: 'asked' } satisfies RateSaved));
+  } catch {
+    // 못 적으면 나중에 한 번 더 물을 뿐이다
+  }
+}

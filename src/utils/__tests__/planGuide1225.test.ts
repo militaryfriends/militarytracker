@@ -8,7 +8,7 @@ const src = readFileSync('app/subscribe.tsx', 'utf8');
 const table = src.slice(src.indexOf('function PlanTable'), src.indexOf('export default function SubscribeScreen'));
 const screen = src.slice(src.indexOf('export default function SubscribeScreen'), src.indexOf('function UnverifiedHint'));
 
-test("'강력 추천'은 프리미엄에만 붙는다", () => {
+test("'강력 추천'은 PREMIUM에만 붙는다", () => {
   for (const p of [...PRODUCTS, ...YEARLY_PRODUCTS]) assert.equal(!!p.best, !isMaxProduct(p.id), p.id);
   assert.match(table, /recommend && hasMax \? \(c\.key === 'premium' && !!prem\.best \? '강력 추천' : '\\u00a0'\) : null/);
   // 이미 쓰는 사람 · 사진 때문에 온 사람(프리미엄에는 사진이 없다) · 고를 것이 없는 사람에게는 붙이지 않는다
@@ -37,7 +37,7 @@ test('안내는 MAX를 살 수 있는 사람에게만, 요금제 표보다 먼�
   assert.ok(at('{guide ? (') < at("{toggle === 'both'") && at("{toggle === 'both'") < at('<PlanTable products'));
 });
 
-test('출시가 안내는 월간 프리미엄을 고른 때만, 표 바로 아래 결제 버튼 가까이. 줄은 긋지 않는다', () => {
+test('출시가 안내는 월간 PREMIUM을 고른 때만, 표 바로 아래 결제 버튼 가까이. 줄은 긋지 않는다', () => {
   assert.match(screen, /const rise = choosing \? priceRiseOf\(pickedProduct, localDate\(\)\) : null;/);
   assert.equal(src.split('priceRiseOf(').length - 1, 1);
   const body = screen.slice(screen.indexOf('<TopBar title={PRO_NAME}'));

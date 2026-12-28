@@ -29,13 +29,15 @@ test('고를 것이 없는 사람에게는 연간 · 월간 토글과 결제 버
   assert.match(body, /selectable=\{storeReady && choosing\}/);
 });
 
-test("불편한 점은 오늘 탭 오른쪽 위 '의견'으로 — 화면에 있는 이름을 부른다", () => {
+test("불편한 점은 설정의 '의견 · 오류 보내기'로, 오늘 탭 오른쪽 위는 스토어 리뷰로(12/29 대표)", () => {
   const home = readFileSync('app/tabs/home.tsx', 'utf8');
-  assert.match(home, /<Text style=\{s\.fbTxt\}>의견<\/Text>/);
+  assert.match(home, /openStoreReview\(\)/);
+  assert.match(home, /<Text style=\{s\.fbTxt\}>리뷰<\/Text>/);
+  assert.match(readFileSync('app/profile/settings.tsx', 'utf8'), /의견 · 오류 보내기/);
   for (const p of ['app/subscribe.tsx', 'app/auth/signup.tsx']) {
     const f = readFileSync(p, 'utf8');
     assert.doesNotMatch(f, /설정 › 의견/, p);
-    assert.match(f, /오늘 탭 오른쪽 위 '의견'/, p);
+    assert.match(f, /설정의 '의견 · 오류 보내기'/, p);
   }
 });
 
@@ -48,25 +50,25 @@ test('어디서 열든 월간이 먼저 골라져 있다. 연간을 쓰는 사�
   const at = (tap: boolean | null, pro: boolean, productId: string | null) => pick(tap, pro, { productId }, isYearlyProduct);
   assert.equal(at(null, false, null), false, '처음 온 사람');
   assert.equal(at(null, false, 'mt_pro_yearly'), false, '연간을 쓰다 끝난 사람');
-  assert.equal(at(null, true, 'mt_pro_monthly:p1m'), false, '프리미엄 월간');
-  assert.equal(at(null, true, 'mt_pro_yearly'), true, '프리미엄 연간');
-  assert.equal(at(null, true, 'mt_pro_yearly:p1y'), true, '프리미엄 연간(안드로이드)');
+  assert.equal(at(null, true, 'mt_pro_monthly:p1m'), false, 'PREMIUM 월간');
+  assert.equal(at(null, true, 'mt_pro_yearly'), true, 'PREMIUM 연간');
+  assert.equal(at(null, true, 'mt_pro_yearly:p1y'), true, 'PREMIUM 연간(안드로이드)');
   assert.equal(at(true, false, null), true, '연간을 누름');
   assert.equal(at(false, true, 'mt_pro_yearly'), false, '월간을 누름');
 });
 
-test('목표 화면이 말하는 값(프리미엄 월간)과 구독 화면이 처음 고른 것이 같다', () => {
+test('목표 화면이 말하는 값(PREMIUM 월간)과 구독 화면이 처음 고른 것이 같다', () => {
   // 사진 기록 · ?plan=max · 프리미엄이 올릴 때만 맥스로 열고, 나머지는 14일 무료가 있는 프리미엄으로 연다
   assert.match(src, /f === 'photo_meal' \|\| planQ === 'max' \|\| \(pro && !max\) \? 'max'\s+: 'premium',/);
   // 목표 화면이 말하는 값은 프리미엄 월간이고, 구독 화면으로 갈 때 project 를 싣는다
   const goal = readFileSync('app/project/index.tsx', 'utf8');
   assert.match(goal, /PRODUCTS\.find\(\(p\) => p\.id === 'mt_pro_monthly'\)/);
-  assert.match(goal, /router\.push\(`\/subscribe\?f=body_project&\$\{q\}`\)/);
+  assert.match(goal, /router\.push\(`\/subscribe\?f=body_project&\$\{q\}\$\{redo \? '&redo=1' : ''\}`\)/);
   assert.match(goal, /const q = targetOn\s+\? `project=[\s\S]*?: `project=/);
 });
 
 test('연간은 실제로 내는 금액이 크게, 월로 나눈 값은 작게', () => {
   assert.match(src, /name: 'MAX', price: max\.price/);
-  assert.match(src, /name: '프리미엄', price: prem\.price/);
+  assert.match(src, /name: 'PREMIUM', price: prem\.price/);
   assert.doesNotMatch(src, /\/월 · 연 결제/);
 });

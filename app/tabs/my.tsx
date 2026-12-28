@@ -5,7 +5,7 @@ import { videoTiming } from '../../src/components/ExerciseMedia';
 import { RemeasureNote } from '../../src/components/body/RemeasureNote';
 import { useEffect, useRef, useState } from 'react';
 import { SourcesLink } from '../../src/components/SourcesLink';
-import { MyPlan } from '../../src/components/PlanMark';
+import { MyPlan, PlanTags } from '../../src/components/PlanMark';
 import { TabFade } from '../../src/components/TabBar';
 import { MyBodyCard } from '../../src/components/body/MyBodyCard';
 import {
@@ -371,6 +371,7 @@ export default function MyScreen() {
             <View style={{ flex: 1 }}>
               <Text style={s.subTitle}>무료 플랜</Text>
               <Text style={s.subSub}>운동 · 식단 기록은 무료, AI 추천은 구독이에요</Text>
+              <PlanTags style={{ marginTop: 7 }} />
             </View>
             <Text style={s.subChev}>›</Text>
           </PressableScale>

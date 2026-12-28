@@ -94,11 +94,11 @@ export default function SignupScreen() {
             if (w) {
               showAlert(
                 byInviteCode(sub) ? '초대 코드가 확인됐어요' : '대기자 명단에 있으시네요!',
-                t('오늘 탭에서 결제 수단만 등록하시면 프리미엄 {label}이 무료예요. 지금 내시는 돈은 0원이고, 불편하시면 바로 취소하실 수 있어요.', { label: OFFER_LABEL[w] }),
+                t('오늘 탭에서 결제 수단만 등록하시면 PREMIUM {label}이 무료예요. 지금 내시는 돈은 0원이고, 불편하시면 바로 취소하실 수 있어요.', { label: OFFER_LABEL[w] }),
               );
               return;
             }
-            showAlert('초대 코드 적용', "MAX를 무료로 쓰실 수 있어요. 쓰다가 불편한 점은 오늘 탭 오른쪽 위 '의견'에 마음껏 남겨 주세요.");
+            showAlert('초대 코드 적용', "MAX를 무료로 쓰실 수 있어요. 쓰다가 불편한 점은 설정의 '의견 · 오류 보내기'에 마음껏 남겨 주세요.");
           })
           .catch((e: unknown) => showAlert('초대 코드', t("{msg} 가입은 완료됐어요. 오늘 탭의 '초대 코드가 있나요?'에서 다시 넣을 수 있어요.", { msg: e instanceof Error ? e.message : t('코드를 확인하지 못했습니다.') })));
       }

@@ -189,12 +189,12 @@ function Sheet({ sig, big, title, body, price, onGo, onClose }: Shown & { onGo: 
           <Text style={[s.title, (big || clip) && s.under]} accessibilityRole="header">{title}</Text>
           <Text style={s.body}>{body}</Text>
           <Text style={s.price}>
-            {price.trial ? t('프리미엄 {trial} 무료, 그 뒤 월 {price}', { trial: price.trial, price: month }) : t('프리미엄 월 {price}', { price: month })}
+            {price.trial ? t('PREMIUM {trial} 무료, 그 뒤 월 {price}', { trial: price.trial, price: month }) : t('PREMIUM 월 {price}', { price: month })}
           </Text>
           {price.trial ? <Text style={s.ease}>오늘은 0원이고 바로 취소하실 수 있어요.</Text> : null}
         </ScrollView>
         <PressableScale style={[s.btn, s.go]} onPress={onGo} accessibilityRole="button">
-          <Text style={[s.btnTxt, s.goTxt]}>프리미엄 시작하기</Text>
+          <Text style={[s.btnTxt, s.goTxt]}>PREMIUM 시작하기</Text>
         </PressableScale>
         <PressableScale style={[s.btn, s.no]} onPress={onClose} accessibilityRole="button">
           <Text style={[s.btnTxt, s.noTxt]}>7일 동안 안 보기</Text>

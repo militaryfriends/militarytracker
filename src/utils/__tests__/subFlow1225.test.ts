@@ -108,7 +108,7 @@ test('normalizeSub: 코드에서 온 자격을 지키고, 모르는 값은 버�
 const codeEligible = sub({ waitlist: 'eligible', waitlistDays: 90, waitlistFrom: 'code' });
 const listEligible = sub({ waitlist: 'eligible', waitlistDays: 90 });
 
-test('무료 시작(안드로이드): 무료 체험으로 적고, 무료 동안도 끝난 뒤에도 프리미엄이다', () => {
+test('무료 시작(안드로이드): 무료 체험으로 적고, 무료 동안도 끝난 뒤에도 PREMIUM이다', () => {
   const end = T0 + 92 * D;
   for (const cur of [codeEligible, listEligible]) {
     const s = saved(cur, rc('mt_pro_monthly:monthly', { store: 'play_store', period_type: 'trial', purchase_date: iso(T0), expires_date: iso(end) }), T0 + 5000);
@@ -124,7 +124,7 @@ test('무료 시작(안드로이드): 무료 체험으로 적고, 무료 동안�
   }
 });
 
-test('무료 시작(아이폰 전용 상품): 무료 체험으로 적고, 끝나면 같은 상품이 프리미엄으로 이어진다', () => {
+test('무료 시작(아이폰 전용 상품): 무료 체험으로 적고, 끝나면 같은 상품이 PREMIUM으로 이어진다', () => {
   for (const [days, len] of [[90, 89], [90, 92], [30, 28], [30, 31]] as const) {
     const product = offer.WAITLIST_IOS[offer.offerOf(days)];
     const end = T0 + len * D;
@@ -160,7 +160,7 @@ test('구독 화면의 다음 결제 줄: 전용 상품 · 안드로이드 요�
   assert.equal(offer.listedProductId(null), '');
 });
 
-test('무료가 끝나고 자동 결제: 쓰던 프리미엄이 그대로 이어진다. 그 사이 한순간도 잠기지 않는다', () => {
+test('무료가 끝나고 자동 결제: 쓰던 PREMIUM이 그대로 이어진다. 그 사이 한순간도 잠기지 않는다', () => {
   const end = T0 + 90 * D;
   const free = saved(codeEligible, rc('mt_pro_monthly', { store: 'app_store', period_type: 'trial', purchase_date: iso(T0), expires_date: iso(end) }), T0);
   // 결제됐는데 아직 아무도 안 물어본 때 — 사흘까지 열려 있고, 그동안 '확인하는 중'

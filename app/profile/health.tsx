@@ -180,7 +180,7 @@ export default function HealthScreen() {
               <Gain icon="scale-outline" text="체중계로 잰 체중이 하루 한 번" />
               <Gain icon="heart-outline" text="운동을 끝내면 평균 · 최고 심박" />
             </View>
-            <PrimaryBtn label="프리미엄으로 연결하기" onPress={() => router.push('/subscribe?f=health_sync')} />
+            <PrimaryBtn label="PREMIUM으로 연결하기" onPress={() => router.push('/subscribe?f=health_sync')} />
           </Rise>
         ) : !on ? (
           <>
