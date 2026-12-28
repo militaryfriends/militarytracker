@@ -106,25 +106,32 @@ const s = themed(() => StyleSheet.create({
  * 지금 몸에 맞지 않는 카드는 숨기지 않고 흐리게 + 이유 한 줄(고를 수는 있다). 추천 배지는 한 장에만.
  */
 export function ProjectGridCard({
-  sex, project, selected, onPress, width,
+  sex, project, selected, onPress, width, span, cutOnly, onSpan,
 }: {
   sex: Sex;
   project: StoredProject;
   selected: boolean;
   onPress?: () => void;
   width: number;
+  /** 고른 감량 카드의 기간 고르기(감량만 · 근육까지, 12/29) — 없으면 고르기가 없다(cutSpanOf) */
+  span?: { only: number; full: number } | null;
+  cutOnly?: boolean;
+  onSpan?: (only: boolean) => void;
 }) {
   useThemeMode();
   const p = project;
+  const change = changeLine(p);
   const dim = p.fit ? !p.fit.ok : false;
   const avatarW = Math.round(Math.min(170, width * 0.74));
   return (
+    // 기간 고르기는 카드 단추의 형제로 둔다 — 단추 안에 단추를 넣으면 화면 읽기가 안쪽을 못 찾는다. 자리는 카드 아래 여백에 겹친다
+    <View style={{ width }}>
     <PressableScale
       haptic="select"
       scaleTo={0.97}
       onPress={onPress}
       disabled={!onPress}
-      style={[g.card, { width }, selected && g.cardOn]}
+      style={[g.card, selected && g.cardOn, !!span && g.cardSpan]}
       accessibilityRole="radio"
       accessibilityState={{ selected }}
       accessibilityLabel={t('{name}, {months}개월, 예상 {kg}kg, 하루 {n}킬로칼로리{v}{v2}{v3}', { name: p.name, months: p.months, kg: kg(p.end.weightKg), n: p.nutrition.kcal, v: p.recommended ? ', 추천' : '', v2: dim && p.fit?.reason ? `, ${p.fit.reason}` : '', v3: !dim && p.fit?.note ? `, ${p.fit.note}` : '' })}
@@ -150,24 +157,59 @@ export function ProjectGridCard({
         <Text style={g.months}>{t('{months}개월 · {kg}kg', { months: p.months, kg: kg(p.end.weightKg) })}</Text>
         <Text style={g.kcal}>{t('하루 {n}kcal', { n: p.nutrition.kcal.toLocaleString('ko-KR') })}</Text>
         {p.how ? <Text style={g.how} numberOfLines={3}>{p.how}</Text> : null}
-        {/* 빠른 첫 승리 — 6개월 뒤 몸(큰 변신) 아래에 4주 뒤 변화(당장 손에 잡히는 보상) */}
-        {typeof p.firstMonthKg === 'number' && Math.abs(p.firstMonthKg) >= 0.2
-          && (p.strategy?.startsWith('cut') ? p.firstMonthKg < 0 : p.firstMonthKg > 0) ? (
-          <Text style={g.first} numberOfLines={1}>{t('첫 달 {v}{n}kg', { v: p.firstMonthKg > 0 ? '+' : '−', n: Math.abs(p.firstMonthKg).toFixed(1) })}</Text>
-        ) : null}
+        {change ? <Text style={g.first} numberOfLines={1}>{change}</Text> : null}
       </View>
       {dim && p.fit?.reason ? <Text style={g.reason} numberOfLines={4}>{p.fit.reason}</Text> : null}
       {!dim && p.fit?.note ? <Text style={g.reason} numberOfLines={4}>{p.fit.note}</Text> : null}
     </PressableScale>
+      {span ? (
+        <View style={g.span} accessibilityRole="radiogroup" accessibilityLabel={t('기간')}>
+          {([['감량만', span.only, true], ['근육까지', span.full, false]] as const).map(([name, m, only]) => {
+            const on = !!cutOnly === only;
+            return (
+              <PressableScale key={name} haptic="select" style={[g.spanBtn, on && g.spanOn]} onPress={() => onSpan?.(only)}
+                accessibilityRole="radio" accessibilityState={{ checked: on }}
+                accessibilityLabel={t('{name}, {months}개월', { name, months: m })}>
+                <Text style={[g.spanName, on && g.spanTxtOn]} numberOfLines={1} maxFontSizeMultiplier={1.2}>{name}</Text>
+                <Text style={[g.spanMonths, on && g.spanTxtOn]} numberOfLines={1} maxFontSizeMultiplier={1.2}>{t('{months}개월', { months: m })}</Text>
+              </PressableScale>
+            );
+          })}
+        </View>
+      ) : null}
+    </View>
   );
+}
+
+/**
+ * 카드의 체중 변화 한 줄. 감량은 첫 달(당장 손에 잡히는 보상), 증량은 끝까지 늘어나는 양.
+ * 증량을 첫 달로 적으면 한 달 0.1~0.6kg 이라 린매스업과 벌크업이 둘 다 '+0.2kg' 으로 보였다(12/29 대표).
+ * 변화가 작다는 안내(fit.note)가 같은 숫자를 이미 말하면 또 적지 않는다.
+ * 근육이 거의 안 붙는 몸(0.2kg 미만)은 적지 않는다 — 두 카드가 똑같이 '+0.1kg' 이 된다
+ */
+function changeLine(p: StoredProject): string | null {
+  if (p.strategy?.startsWith('cut')) {
+    return typeof p.firstMonthKg === 'number' && p.firstMonthKg <= -0.2 ? t('첫 달 {v}{n}kg', { v: '−', n: Math.abs(p.firstMonthKg).toFixed(1) }) : null;
+  }
+  return typeof p.totalKg === 'number' && p.totalKg >= 0.2 && !(p.fit?.ok && p.fit.note) ? t('지금보다 +{n}kg', { n: p.totalKg.toFixed(1) }) : null;
 }
 
 const g = themed(() => StyleSheet.create({
   card: {
-    backgroundColor: colors.panel, borderRadius: 18, padding: 12, paddingTop: 10,
+    flexGrow: 1, backgroundColor: colors.panel, borderRadius: 18, padding: 12, paddingTop: 10,
     borderWidth: 1.5, borderColor: colors.line,
   },
   cardOn: { borderColor: colors.ink, backgroundColor: colors.panel2 },
+  cardSpan: { paddingBottom: 64 },
+  span: { position: 'absolute', left: 8, right: 8, bottom: 8, height: 46, flexDirection: 'row', gap: 4 },
+  spanBtn: {
+    flex: 1, borderRadius: 10, alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1, borderColor: colors.line2, backgroundColor: colors.panel,
+  },
+  spanOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  spanName: { fontSize: 11.5, fontWeight: '800', color: colors.mid },
+  spanMonths: { fontSize: 11, fontWeight: '600', color: colors.muted, marginTop: 1 },
+  spanTxtOn: { color: colors.bg },
   avatar: { alignItems: 'center', marginBottom: 6 },
   dim: { opacity: 0.45 },
   name: { fontSize: 15, fontWeight: '800', color: colors.ink },

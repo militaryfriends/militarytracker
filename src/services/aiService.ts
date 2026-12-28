@@ -467,6 +467,27 @@ export async function startProject(analysisId: string, projectId: string, target
 }
 
 /**
+ * 서버가 '감량만'(감량 + 고정) 시작을 아는지(12/29) — 모르면 화면이 기간 고르기를 보이지 않는다.
+ * 앱이 서버보다 먼저 나가도(테스터 채널이 늘 그렇다) 고른 기간과 다른 프로젝트가 만들어지지 않게. 옛 서버는 이 물음에 오류로 답한다.
+ * 답을 받았으면 앱을 켜 둔 동안 다시 묻지 않고, 연결이 끊겨 못 받았으면 다음에 다시 묻는다.
+ */
+let cutOnlyKnown: boolean | null = null;
+let cutOnlyAsk: Promise<boolean> | null = null;
+export const cutOnlyNow = (): boolean => cutOnlyKnown === true;
+export function cutOnlyReady(): Promise<boolean> {
+  if (cutOnlyKnown !== null) return Promise.resolve(cutOnlyKnown);
+  cutOnlyAsk ??= httpsCallable(functions, 'bodyProjectStart', { timeout: 15_000 })({ probe: true })
+    .then((r) => { cutOnlyKnown = (r.data as { cutOnly?: unknown } | null)?.cutOnly === true; return cutOnlyKnown; })
+    .catch((e) => {
+      const code = String((e as FunctionsError)?.code ?? '');
+      if (code.endsWith('invalid-argument') || code.endsWith('permission-denied')) cutOnlyKnown = false;
+      return false;
+    })
+    .finally(() => { cutOnlyAsk = null; });
+  return cutOnlyAsk;
+}
+
+/**
  * 체크인 판정 + 리포트. 체크인 문서를 먼저 저장한 뒤 그 id 로 부른다.
  * 상태 · 진행률 · 재계산은 서버가 다시 계산한 값이고, 한도 초과 · AI 실패면 템플릿 리포트(fallback)가 온다.
  * 같은 체크인으로 다시 부르면 저장된 결과를 돌려준다(템플릿이었으면 AI 를 다시 시도).

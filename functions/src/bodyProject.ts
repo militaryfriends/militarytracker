@@ -45,6 +45,8 @@ export interface BodyProjectDoc {
   engineVersion: string;
   /** 카드 방식(엔진 2.0) — 하루 칼로리 속도. 옛 프로젝트는 없다 */
   strategy?: Strategy;
+  /** 감량 카드에서 '감량만'을 고른 프로젝트(12/29) — 체크인 재계산이 고정 3개월을 지킨다(engine recalcFrom) */
+  cutOnly?: boolean;
 }
 
 export interface ReportBody {

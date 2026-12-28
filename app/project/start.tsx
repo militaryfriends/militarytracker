@@ -29,7 +29,7 @@ import { jointWords } from '../../src/data/joints';
 import { profileFromAnalysis } from '../../src/components/body/format';
 import { recordProfileWeight } from '../../src/services/profileWeight';
 import type { BodyProject, DietPlan, Plan } from '../../src/types';
-import { STRATEGIES, type Strategy } from '../../src/utils/projection';
+import { STRATEGIES, startRefOf, type Strategy } from '../../src/utils/projection';
 import { t as tx } from '../../src/i18n';
 
 const STEPS = [
@@ -135,7 +135,8 @@ export default function ProjectStartScreen() {
       // 2) 프로젝트 — 서버가 엔진으로 다시 계산한 값
       // 내 목표(무게 · 기간) — 서버가 같은 엔진(planTarget)으로 다시 계산한다
       const target = tkg || tm ? { ...(tkg ? { kg: Number(tkg) } : {}), ...(tm ? { months: Number(tm) } : {}) } : undefined;
-      const proj: BodyProject = await timed(() => startProject(a.id, ref, target));
+      // 감량 카드에서 '감량만'을 골랐으면 그 이름으로 보낸다(12/29) — 구독 화면을 거쳐 와도 고른 기간은 분석에 남아 있다
+      const proj: BodyProject = await timed(() => startProject(a.id, target ? ref : startRefOf(ref, a.input.cutOnly), target));
       st.setProject(proj);
       st.setAnalysis({ ...useAppStore.getState().analysis!, decision: 'started' });
       haptic.tap();

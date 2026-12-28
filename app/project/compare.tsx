@@ -4,7 +4,7 @@
  * 목표 몸 비교는 다음 화면 카드 4장이 맡는다(여기서 목표 몸을 하나로 못 박지 않는다).
  */
 import { SourcesLink } from '../../src/components/SourcesLink';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,6 +17,7 @@ import { shapeAt } from '../../src/components/body/avatar3d/morph';
 import { SHAPE_GROUPS, SHAPE_STEP, fullShape, shapeName } from '../../src/components/body/shapeAxes';
 import type { BodyShape } from '../../src/types';
 import { useAppStore } from '../../src/stores/appStore';
+import { cutOnlyReady } from '../../src/services/aiService';
 import { useOnboardDraft } from '../../src/stores/onboardDraft';
 import { AvatarView } from '../../src/components/body/AvatarView';
 import { has3D } from '../../src/components/body/avatar3d/Avatar3D';
@@ -40,6 +41,8 @@ export default function CompareScreen() {
   const { redo } = useLocalSearchParams<{ redo?: string }>();
   const { width, height } = useScreenSize();
   const a = useAppStore((st) => st.analysis);
+  // 다음 화면(목표 몸 4가지)의 기간 고르기가 늦게 튀어나오지 않게 여기서 미리 묻는다
+  useEffect(() => { void cutOnlyReady(); }, []);
   // 현재 체형에서 '줄자가 없어요'를 골랐으면 내 몸 맞추기를 여기서 바로 펼친다(12/15). 고른 값은 초안 프로필에 —
   // 프로젝트를 시작하거나 거절할 때 profileFromAnalysis 가 bodyShape 를 그대로 저장한다. 그림 전용, 숫자는 그대로.
   const draftWay = useOnboardDraft((st) => (st.seeded ? st.bodyWay : null));
