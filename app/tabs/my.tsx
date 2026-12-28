@@ -210,7 +210,7 @@ export default function MyScreen() {
   return (
     <SafeAreaView style={s.root} edges={['top']}>
       <View style={s.topbar}>
-        <Text style={s.title} accessibilityRole="header">내 몸</Text>
+        <Text style={[s.title, { flexShrink: 0 }]} numberOfLines={1} accessibilityRole="header">내 몸</Text>
         {/* 설정(구독 · 알림 · 화면 · 계정)은 별도 화면 — 이 탭에는 몸 · 기록만 남긴다(11/27 배치 점검) */}
         {/* 의견 · 오류 보내기는 홈 위 · 설정에 둔다(12/23) — 이 탭 위의 말풍선 버튼은 뺐다. 관리자 글자도 뺐다(아래 탭에 '관리자'가 있다) */}
         <MyPlan onPress={() => router.push('/subscribe')} />
@@ -408,7 +408,7 @@ const s = themed(() => StyleSheet.create({
   meta: { ...TYPE.meta, color: colors.muted },
   fb: { minHeight: 44, minWidth: 40, alignItems: 'center', justifyContent: 'center', marginLeft: 'auto' },
   // 오늘 탭 '의견' 버튼과 같은 모양 — 톱니만으로는 못 찾을 수 있어 글자를 붙이고, 맨 아래 설정 카드는 뺐다(12/25)
-  gear: { minHeight: 40, paddingHorizontal: 10, borderRadius: 20, borderWidth: 1, borderColor: colors.line2, flexDirection: 'row', alignItems: 'center', gap: 5, marginLeft: 'auto' },
+  gear: { minHeight: 40, paddingHorizontal: 10, borderRadius: 20, borderWidth: 1, borderColor: colors.line2, flexDirection: 'row', alignItems: 'center', gap: 5 },
   gearTxt: { fontSize: 12.5, fontWeight: '700', color: colors.mid },
   scroll: { flex: 1 },
   scrollInner: { paddingHorizontal: 16, paddingBottom: 132 },

@@ -31,7 +31,7 @@ import { askAiConsent, hasAiConsent, revokeAiConsent } from '../../src/services/
 import { loadDietPref, setDietPref, useDietPref } from '../../src/services/coachDiet';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { PlanName } from '../../src/components/PlanMark';
-import { planOf, SUB_STATUS_LABEL, isProSub } from '../../src/utils/subscription';
+import { SUB_STATUS_LABEL, isProSub } from '../../src/utils/subscription';
 import { LEGAL, LEGAL_NEXT_FROM } from '../../src/config/entitlements';
 import { manageSubscriptionUrl, openManageSubscription } from '../../src/services/billingService';
 import { openManage } from '../../src/services/manageSub';
@@ -60,8 +60,7 @@ export default function SettingsScreen() {
   const user = useAuthStore((s) => s.user);
   const bodyProject = useAppStore((s) => s.project);
   const resetAll = useAppStore((s) => s.resetAll);
-  const { pro, sub, left } = useEntitlement();
-  const plan = planOf(sub);
+  const { pro, sub, left, plan } = useEntitlement();
   const manageUrl = manageSubscriptionUrl(sub.source, sub.productId);
 
   // 로그아웃 전에 못 올린 것을 먼저 올려 보는 중(최대 약 9초)

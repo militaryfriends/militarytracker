@@ -4,17 +4,17 @@
  * 잠긴 기능 옆(ProBadge)에는 회색 두 줄만: 버튼보다 튀지 않게.
  */
 import { useId } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import { Text } from './Text';
 import { PressableScale } from '../ui';
 import { colors, themed, useThemeMode } from '../theme';
 import { useEntitlement } from '../hooks/useEntitlement';
 import { chevrons, planNote } from '../utils/planMark';
-import { planOf, type PlanName } from '../utils/subscription';
+import type { PlanName as PlanId } from '../utils/subscription';
 import { t as tx } from '../i18n';
 
-type Paid = Exclude<PlanName, 'free'>;
+type Paid = Exclude<PlanId, 'free'>;
 export const PLAN_LABEL: Record<Paid, string> = { premium: '프리미엄', max: '맥스' };
 // 밝은 화면에서는 흰 쪽이 묻혀 어두운 쪽 색을 쓴다
 const TONE: Record<'dark' | 'light', Record<Paid, [string, string, string]>> = {
@@ -57,15 +57,15 @@ export function PlanName({ plan, size = 15 }: { plan: Paid; size?: number }) {
 /** 내 몸 위쪽 — 내 요금제. 무료면 아무것도 없다(아래쪽 '무료 플랜' 줄이 이미 있다). 누르면 구독 화면 */
 export function MyPlan({ onPress }: { onPress: () => void }) {
   useThemeMode();
-  const { sub } = useEntitlement();
-  const plan = planOf(sub);
+  const { width } = useWindowDimensions();
+  const { sub, plan } = useEntitlement();
   if (plan === 'free') return null;
   const left = planNote(sub);
   const note = left === null ? '' : tx('{left}일 남음', { left });
   return (
     <PressableScale hitSlop={6} style={s.mine} onPress={onPress} accessibilityRole="button"
       accessibilityLabel={[tx('내 요금제'), tx(PLAN_LABEL[plan]), note].filter(Boolean).join(', ')}>
-      <PlanName plan={plan} />
+      <PlanName plan={plan} size={width < 350 ? 13 : 15} />
       {note ? <Text style={s.note} numberOfLines={1}>{note}</Text> : null}
     </PressableScale>
   );
@@ -73,6 +73,6 @@ export function MyPlan({ onPress }: { onPress: () => void }) {
 
 const s = themed(() => StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  mine: { minHeight: 44, justifyContent: 'center', alignItems: 'flex-end', marginLeft: 'auto', marginRight: 12, flexShrink: 1 },
+  mine: { minHeight: 44, justifyContent: 'center', alignItems: 'flex-end', marginLeft: 'auto', marginRight: 10, flexShrink: 1 },
   note: { fontSize: 11, color: colors.mid, marginTop: 1 },
 }));
