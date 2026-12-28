@@ -20,7 +20,7 @@ import { FOOD_FACTS } from './facts';
 import type { Intent } from './intent';
 import type { Focus } from './signals';
 
-export const PROMPT_VERSION = 'coach-2026-12-25-tune2';
+export const PROMPT_VERSION = 'coach-2026-12-28-link';
 /** 답의 첫 글자들 — 모델이 이어 쓴다. 파싱할 때 앞에 다시 붙인다. */
 export const PREFILL = '{"next":"';
 /** JSON 한 줄 뒤에 붙는 군더더기(닫는 태그 흉내 · 두 번째 답)를 끊는다. 공백만으로 된 값은 API 가 거부한다 */

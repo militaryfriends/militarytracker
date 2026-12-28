@@ -37,7 +37,7 @@ import {
   docId, loadActiveProject, macrosOf, mealK, mealTargets, mergePhases, monthsElapsed, r1, sanitizeInput,
   signed, templateReport, tooFastReportFor, timelineText, validateReport,
 } from './bodyProject';
-import { aboutOther, routeTurn, safetyReply, injuryNotes, urgentKind } from './coach/intent';
+import { aboutOther, linkAsk, routeTurn, safetyReply, injuryNotes, urgentKind } from './coach/intent';
 import { dropLine, lineFor, lineIn, lineNote, lineTurn } from './coach/line';
 import { stopsLine } from './coach/lineTalk';
 import { todayOf, todayText, tuneLine } from './coach/today';
@@ -902,18 +902,22 @@ export const aiCoach = onCall(
       // ② 서버가 기록을 직접 읽어 현황 · 신호를 계산하고, 이번 답에서 꺼낼 것까지 고른다(판단은 코드가)
       // 먹은 것 기록은 회원이 켰을 때만(12/25). 아직 안 물어본 회원이 식단 · 진행을 물었고 기록이 있으면, 답과 함께 물어보라고 앱에 알린다
       const dietAsked = req.data?.diet === true || req.data?.diet === 'ask';
-      const dietEnabled = dietAsked && await dietOn();
+      // 앱 기능이 이어지는지 물으면(12/28) 지금 볼 수 있는지까지 사실대로 말한다 — 꺼 둔 회원이라도 서버 스위치를 본다
+      const link = linkAsk(question);
+      const dietEnabled = (dietAsked || (link && req.data?.diet === false)) && await dietOn();
+      const target = dietTarget(req.data?.dayKcal, req.data?.dayProtein);
+      const see = !dietEnabled ? 'off' as const : req.data?.diet !== true ? 'choose' as const : target ? 'on' as const : 'off' as const;
       const wantsLine = lang === 'ko' && lineTurn(routed.intent, question);
       const [sig, said, notes, dietAsk, usedLines] = await Promise.all([
         loadSignals(acc.uid, cleanExNames(req.data?.exNames), Date.now(),
-          dietEnabled && req.data?.diet === true ? dietTarget(req.data?.dayKcal, req.data?.dayProtein) : null, today),
+          dietEnabled && req.data?.diet === true ? target : null, today),
         loadSaid(acc.uid), loadMemory(acc.uid),
-        dietEnabled && req.data?.diet === 'ask' && (routed.intent === 'diet' || routed.intent === 'progress') ? hasRecentMeals(acc.uid) : false,
+        dietEnabled && req.data?.diet === 'ask' && (link || routed.intent === 'diet' || routed.intent === 'progress') ? hasRecentMeals(acc.uid) : false,
         wantsLine ? loadLines(acc.uid) : { seen: [], off: false },
       ]);
       // 조심할 것(12/25) — 임신 · 지병 · 약 · 굶기 · 못 먹는 음식을 물음 … (coach/care.ts). 못 먹는 음식은 내 정보 + 코치 메모
       const foods = textFoods(allergyFilter(context, memoryText(shownNotes(notes))));
-      const careOf = (hasDiet: boolean) => caresFor({ intent: routed.intent, question, data: context, foods, hasDiet, after, memory: memoryText(shownNotes(notes)) });
+      const careOf = (hasDiet: boolean) => caresFor({ intent: routed.intent, question, data: context, foods, hasDiet, after, memory: memoryText(shownNotes(notes)), see });
       // 임신 · 위기 · 섭식 이야기에는 체중 신호 · 성과를 꺼내지 않는다("속도를 늦추세요" · "목표를 다 채우세요" 가 맞지 않는다)
       const { focus, win } = careOf(true).some((c) => c.hush) ? { focus: null, win: null } : pickFocus(routed.intent, sig, said, Date.now(), question);
       // 코치 메모 — 앱 사용법 질문에는 주지 않는다(쓸 일이 없다)
