@@ -6,7 +6,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { startTour } from '../../src/stores/guideStore';
 import { useEffect, useMemo, useState } from 'react';
-import { revokeApple, revokeKr, SocialCancel } from '../../src/services/socialAuth';
+import { appleOnDelete, myLoginWays, revokeApple, revokeGoogle, revokeKr } from '../../src/services/socialAuth';
 import { Linking, StyleSheet, Switch, View } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { useRouter } from 'expo-router';
@@ -65,6 +65,9 @@ export default function SettingsScreen() {
 
   // 로그아웃 전에 못 올린 것을 먼저 올려 보는 중(최대 약 9초)
   const [leaving, setLeaving] = useState(false);
+  // 계정을 지우는 중 — 서버가 다 지우기까지 몇 초 동안 아무 표시가 없었다
+  const [deleting, setDeleting] = useState(false);
+  const ways = myLoginWays();
 
   async function handleLogout() {
     if (leaving) return;
@@ -131,10 +134,15 @@ export default function SettingsScreen() {
   function confirmDelete() {
     // 스토어 구독은 계정을 지워도 스토어에 남아 계속 결제된다 — 먼저 해지하게 알리고 길을 연다(애플 심사 5.1.1(v), 12/25)
     const billing = !!manageUrl && isProSub(sub) && sub.status !== 'canceled';
-    const warn = t('운동 기록·체중·플랜이 모두 삭제되며 되돌릴 수 없습니다. 진행할까요?');
+    const warn = [
+      billing ? t('계정을 지워도 스토어 구독은 끝나지 않고 계속 결제돼요. 먼저 구독을 해지해 주세요.') : '',
+      // 지우려는데 로그인 창이 또 떠서 놀라지 않게 미리 말한다
+      appleOnDelete() ? t('Apple 창이 한 번 더 떠요. Apple 계정과의 연결을 끊는 확인이에요.') : '',
+      t('운동 기록·체중·플랜이 모두 삭제되며 되돌릴 수 없습니다. 진행할까요?'),
+    ].filter(Boolean).join('\n\n');
     showAlert(
       '계정 삭제',
-      billing ? [t('계정을 지워도 스토어 구독은 끝나지 않고 계속 결제돼요. 먼저 구독을 해지해 주세요.'), warn].join('\n\n') : warn,
+      warn,
       [
         { text: '취소', style: 'cancel' },
         ...(billing ? [{ text: '구독 관리 · 해지', onPress: () => openManageSubscription(manageUrl) }] : []),
@@ -145,14 +153,10 @@ export default function SettingsScreen() {
             // 되돌릴 수 없는 일 — 생체 인증이 되는 기기면 본인인지 한 번 더 본다(1.1.1 빌드부터)
             const sup = await bioSupport();
             if (sup.ok && !(await bioConfirm('계정 삭제 확인'))) return;
-            // 애플로 가입한 계정이면 애플 창으로 확인받아 애플 쪽 연결도 끊는다(애플 심사 5.1.1(v)). 창을 닫으면 멈춘다
-            try {
-              await revokeApple();
-            } catch (e) {
-              if (e instanceof SocialCancel) return;
-            }
             const run = async () => {
+              setDeleting(true);
               try {
+                void revokeGoogle();
                 // 서버(Admin SDK)가 지운다 — 재로그인 요구 없음
                 await deleteUserAccount();
                 await forgetBioLocal();
@@ -161,18 +165,33 @@ export default function SettingsScreen() {
                 router.replace('/welcome' as never);
               } catch {
                 showAlert('삭제 실패', '계정 삭제에 실패했습니다. 네트워크를 확인하고 잠시 후 다시 시도해주세요.');
+              } finally {
+                setDeleting(false);
               }
             };
             // 네이버로 이어진 계정이면 네이버 창으로 확인받아 네이버 쪽 연결을 끊는다(카카오는 서버가 끊는다).
             // 못 끊었으면(창을 닫음 · 네이버 비밀번호를 잊음) 막지 않고 그대로 지울지 묻는다
-            if (!(await revokeKr().catch(() => true))) {
-              showAlert('네이버 연결', '네이버 연결을 끊지 못했어요. 그대로 계정을 삭제할까요?', [
-                { text: '취소', style: 'cancel' },
-                { text: '그대로 삭제', style: 'destructive', onPress: run },
-              ]);
-              return;
-            }
-            await run();
+            const naverThenRun = async () => {
+              if (!(await revokeKr().catch(() => true))) {
+                showAlert('네이버 연결', '네이버 연결을 끊지 못했어요. 그대로 계정을 삭제할까요?', [
+                  { text: '취소', style: 'cancel' },
+                  { text: '그대로 삭제', style: 'destructive', onPress: run },
+                ]);
+                setDeleting(false);
+                return;
+              }
+              await run();
+            };
+            // 애플로 이어진 계정이면 애플 창으로 확인받아 애플 쪽 연결도 끊는다(애플 심사 5.1.1(v)). 못 끊었으면 네이버처럼 묻는다 —
+            // 예전엔 애플 창을 닫으면 아무 말 없이 멈춰서, 지워졌는지 아닌지 알 수 없었다
+            setDeleting(true);
+            const why = await revokeApple();
+            if (why === null) { await naverThenRun(); return; }
+            showAlert('Apple 연결', t('Apple 연결을 끊지 못했어요. 그대로 계정을 삭제할까요?') + (why && ` (${why})`), [
+              { text: '취소', style: 'cancel' },
+              { text: '그대로 삭제', style: 'destructive', onPress: () => { void naverThenRun(); } },
+            ]);
+            setDeleting(false);
           },
         },
       ]
@@ -340,11 +359,12 @@ export default function SettingsScreen() {
 
         {/* 관리자 기능은 아래 탭 '관리자'로 옮겼다(11/29) */}
 
-        <PressableScale style={s.logoutBtn} onPress={() => { void handleLogout(); }} disabled={leaving} accessibilityRole="button">
+        {ways.length ? <Text style={s.ways}>{t('로그인 방법: {ways}', { ways: ways.map((w) => t(w)).join(' · ') })}</Text> : null}
+        <PressableScale style={s.logoutBtn} onPress={() => { void handleLogout(); }} disabled={leaving || deleting} accessibilityRole="button">
           <Text style={s.logoutTxt}>{leaving ? '기록을 올리는 중…' : '로그아웃'}</Text>
         </PressableScale>
-        <PressableScale style={s.deleteBtn} onPress={confirmDelete} accessibilityRole="button">
-          <Text style={s.deleteTxt}>계정 삭제</Text>
+        <PressableScale style={s.deleteBtn} onPress={confirmDelete} disabled={leaving || deleting} accessibilityRole="button">
+          {deleting ? <Text style={s.deleteTxt}>계정을 지우는 중…</Text> : <Text style={s.deleteTxt}>계정 삭제</Text>}
         </PressableScale>
 
         {/* 약관 · 방침 — 가입한 뒤에는 구독 화면에서만 열 수 있었다(12/25). 바뀌기 전에 앱에서도 알린다(방침 9절 '앱과 이 페이지') */}
@@ -634,8 +654,9 @@ const s = themed(() => StyleSheet.create({
   heldGhostTxt: { fontSize: 13, fontWeight: '600', color: colors.mid },
   heldMain: { backgroundColor: colors.accent },
   heldMainTxt: { fontSize: 13, fontWeight: '700', color: colors.onAccent },
+  ways: { fontSize: 12.5, color: colors.muted, textAlign: 'center', marginTop: 10 },
   logoutBtn: {
-    borderWidth: 1, borderColor: colors.line2, marginTop: 22,
+    borderWidth: 1, borderColor: colors.line2, marginTop: 14,
     borderRadius: 14, paddingVertical: 14, alignItems: 'center',
   },
   logoutTxt: { color: colors.muted, fontSize: 14, fontWeight: '600' },

@@ -12,14 +12,16 @@
  * 카카오 · 네이버(12/25)는 웹 창으로 다녀온다 — socialKr.ts. 스위치는 SOCIAL.kakao · SOCIAL.naver(기본 꺼짐).
  */
 import { Platform } from 'react-native';
-import {
-  GoogleAuthProvider, OAuthProvider, signInWithCredential, signInWithPopup, updateProfile, revokeAccessToken,
-} from 'firebase/auth';
+import { GoogleAuthProvider, OAuthProvider, signInWithCredential, signInWithPopup, updateProfile } from 'firebase/auth';
 import { auth } from './firebase';
+import { markLogin } from './biometric';
+import { OWN_APP } from './health/types';
 import { SOCIAL } from '../config/social';
 import { socialTestOn } from './socialTest';
 import { hasNativePart, nativeRev, NATIVE_REV_SOCIAL } from '../utils/nativeBuild';
+import { appleRevokeRequest, codeOf, loginWays, socialWhy } from '../utils/socialLogin';
 import { KrFail, krLinks, krPartOk, signInKr, unlinkNaver } from './socialKr';
+import { t } from '../i18n';
 
 export type SocialKind = 'apple' | 'google' | 'kakao' | 'naver';
 /** 버튼이 하나도 없는 상태 */
@@ -45,7 +47,8 @@ const partOk = (part: 'googleSignIn' | 'appleSignIn') =>
 type AppleMod = typeof import('expo-apple-authentication');
 type CryptoMod = typeof import('expo-crypto');
 type GoogleMod = typeof import('@react-native-google-signin/google-signin');
-const appleMod = (): AppleMod => require('expo-apple-authentication');
+/** 버튼 묶음(SocialButtons)도 애플이 주는 버튼을 여기서 꺼내 쓴다 — sup.apple 일 때만 부른다 */
+export const appleMod = (): AppleMod => require('expo-apple-authentication');
 const cryptoMod = (): CryptoMod => require('expo-crypto');
 const googleMod = (): GoogleMod => require('@react-native-google-signin/google-signin');
 /* eslint-enable @typescript-eslint/no-require-imports */
@@ -95,13 +98,7 @@ async function google(): Promise<void> {
   if (Platform.OS === 'web') {
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
-    try {
-      await signInWithPopup(auth, provider);
-    } catch (e) {
-      const code = (e as { code?: string })?.code;
-      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') throw new SocialCancel();
-      throw e;
-    }
+    await signInWithPopup(auth, provider);
     return;
   }
   const m = googleMod();
@@ -109,16 +106,10 @@ async function google(): Promise<void> {
   if (Platform.OS === 'android') await m.GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
   // 지난번 계정을 묻지 않고 바로 쓰지 않게 — 계정을 고르는 창이 매번 뜬다
   await m.GoogleSignin.signOut().catch(() => {});
-  let res: Awaited<ReturnType<typeof m.GoogleSignin.signIn>>;
-  try {
-    res = await m.GoogleSignin.signIn();
-  } catch (e) {
-    if ((e as { code?: string })?.code === m.statusCodes.SIGN_IN_CANCELLED) throw new SocialCancel();
-    throw e;
-  }
+  const res = await m.GoogleSignin.signIn();
   if (res.type !== 'success') throw new SocialCancel();
   const idToken = res.data.idToken;
-  if (!idToken) throw new Error('google: no idToken');
+  if (!idToken) throw Object.assign(new Error('google: no idToken'), { code: 'no-id-token' });
   await signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
 }
 
@@ -132,20 +123,15 @@ async function appleCredential(): Promise<{ idToken: string; raw: string; code: 
   const C = cryptoMod();
   const raw = randomNonce();
   const hashed = await C.digestStringAsync(C.CryptoDigestAlgorithm.SHA256, raw);
-  try {
-    const r = await A.signInAsync({
-      requestedScopes: [A.AppleAuthenticationScope.FULL_NAME, A.AppleAuthenticationScope.EMAIL],
-      nonce: hashed,
-    });
-    if (!r.identityToken) throw new Error('apple: no identityToken');
-    // 이름은 처음 한 번만 온다(애플) — 한국식으로 성 + 이름
-    const n = r.fullName;
-    const name = [n?.familyName, n?.givenName].filter(Boolean).join('').trim();
-    return { idToken: r.identityToken, raw, code: r.authorizationCode, name };
-  } catch (e) {
-    if ((e as { code?: string })?.code === 'ERR_REQUEST_CANCELED') throw new SocialCancel();
-    throw e;
-  }
+  const r = await A.signInAsync({
+    requestedScopes: [A.AppleAuthenticationScope.FULL_NAME, A.AppleAuthenticationScope.EMAIL],
+    nonce: hashed,
+  });
+  if (!r.identityToken) throw Object.assign(new Error('apple: no identityToken'), { code: 'no-id-token' });
+  // 이름은 처음 한 번만 온다(애플) — 한국식으로 성 + 이름
+  const n = r.fullName;
+  const name = [n?.familyName, n?.givenName].filter(Boolean).join('').trim();
+  return { idToken: r.identityToken, raw, code: r.authorizationCode, name };
 }
 
 async function apple(): Promise<void> {
@@ -157,9 +143,17 @@ async function apple(): Promise<void> {
 
 /** 소셜 로그인 — 처음이면 가입. 취소면 SocialCancel */
 export async function signInWithSocial(kind: SocialKind): Promise<void> {
-  if (kind === 'google') await google();
-  else if (kind === 'apple') await apple();
-  else if (!(await signInKr(kind))) throw new SocialCancel();
+  // 지금 본인이 직접 로그인한다 — 앱 잠금을 켠 폰에서 들어오자마자 얼굴 · 지문을 또 묻지 않게(이메일 로그인과 같다).
+  // 로그인이 끝난 뒤에 적으면 세션이 먼저 열려 늦을 수 있다
+  markLogin(false);
+  try {
+    if (kind === 'google') await google();
+    else if (kind === 'apple') await apple();
+    else if (!(await signInKr(kind))) throw new SocialCancel();
+  } catch (e) {
+    if (socialWhy(codeOf(e)) === 'cancel') throw new SocialCancel();
+    throw e;
+  }
 }
 
 /**
@@ -173,37 +167,77 @@ export async function revokeKr(): Promise<boolean> {
   return (await unlinkNaver()) !== 'undone';
 }
 
-/** 이 계정이 애플로 들어온 계정인지 */
-export function isAppleAccount(): boolean {
-  return !!auth.currentUser?.providerData.some((p) => p.providerId === 'apple.com');
+const providerIds = (): string[] => auth.currentUser?.providerData.map((p) => p.providerId) ?? [];
+
+/** 계정을 지울 때 애플 창이 한 번 더 뜨는 계정 · 기기인가 */
+export const appleOnDelete = (): boolean => Platform.OS === 'ios' && partOk('appleSignIn') && providerIds().includes('apple.com');
+
+/** 지금 계정에 들어오는 방법('Google' · '이메일' …) — 설정이 보여 준다 */
+export const myLoginWays = (): string[] => (auth.currentUser ? loginWays(providerIds(), auth.currentUser.uid) : []);
+
+/** 애플 서버가 답하지 않을 때 삭제가 멈춰 있지 않게 */
+const REVOKE_WAIT_MS = 10_000;
+
+/**
+ * 계정 삭제 직전 — 애플 로그인 계정이면 애플 창으로 한 번 더 확인받아 애플 쪽 연결을 끊는다(애플 심사 5.1.1(v)).
+ * Firebase 콘솔의 Apple 'OAuth 코드 흐름 구성'(팀 ID · 키 ID · 개인 키)이 있어야 끊긴다.
+ * null = 끊었거나 끊을 것이 없다. 글자 = 못 끊은 까닭('' 은 본인이 애플 창을 닫음) — 화면이 그대로 삭제할지 묻는다(네이버와 같다).
+ */
+export async function revokeApple(): Promise<string | null> {
+  if (!appleOnDelete()) return null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const c = await appleCredential();
+    const idToken = await auth.currentUser?.getIdToken();
+    if (!c.code || !idToken) return 'no-code';
+    const stop = new AbortController();
+    timer = setTimeout(() => stop.abort(), REVOKE_WAIT_MS);
+    const { url, init } = appleRevokeRequest({ apiKey: auth.app.options.apiKey ?? '', bundleId: OWN_APP, code: c.code, idToken });
+    const res = await fetch(url, { ...init, signal: stop.signal });
+    return res.ok ? null : String(res.status);
+  } catch (e) {
+    const code = codeOf(e);
+    return socialWhy(code) === 'cancel' ? '' : code || 'error';
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
- * 계정 삭제 직전 — 애플 로그인 계정이면 애플 창으로 한 번 더 확인받아 토큰을 끊는다(애플 심사 5.1.1(v)).
- * Firebase 콘솔의 Apple 'OAuth 코드 흐름 구성'(팀 ID · 키 ID · 개인 키)이 있어야 끊긴다. 실패해도 삭제는 막지 않는다.
- * 사용자가 애플 창을 닫으면 SocialCancel — 삭제를 멈춘다.
+ * 계정을 지울 때 — 구글 계정의 '연결된 앱'에서도 이 앱을 뺀다(애플 심사 5.1.1(v): 앱 안에서 소셜 연결을 끊을 수 있어야 한다).
+ * 기다리지 않는다: 이 폰에서 구글로 들어온 적이 있을 때만 되고, 안 되어도 계정 삭제는 그대로 간다.
+ * 폰에 남아 있는 구글 계정이 지금 지우는 계정의 것일 때만 — 같은 폰을 쓰는 다른 사람의 연결을 끊지 않게 번호를 견준다.
  */
-export async function revokeApple(): Promise<void> {
-  if (!isAppleAccount() || Platform.OS !== 'ios' || !partOk('appleSignIn')) return;
-  const c = await appleCredential();
-  if (!c.code) return;
-  await revokeAccessToken(auth, c.code).catch(() => {});
+export async function revokeGoogle(): Promise<void> {
+  const mine = auth.currentUser?.providerData.find((p) => p.providerId === 'google.com')?.uid;
+  if (!mine || !partOk('googleSignIn') || !SOCIAL.googleWebClientId) return;
+  try {
+    googleConfigured(googleMod());
+    const { GoogleSignin } = googleMod();
+    const r = await GoogleSignin.signInSilently();
+    if (r.type === 'success' && r.data.user.id === mine) await GoogleSignin.revokeAccess();
+  } catch {
+    // 이 폰에 구글 로그인이 남아 있지 않다 · 연결이 없다
+  }
 }
 
-/** 로그인 오류 → 안내 문장(한국어 원문 — 화면이 사전으로 바꾼다) */
+/** 로그인 오류 → 안내 문장(고른 언어로). 까닭을 모를 때는 번호를 붙인다 — 찍어 보낸 화면만 보고도 어디가 막혔는지 알게 */
 export function socialMessage(e: unknown): string {
   if (e instanceof KrFail) {
-    if (e.code === 'taken') return '이 이메일로 가입한 계정이 있어요. 이메일과 비밀번호로 로그인해 주세요.';
-    if (e.code === 'off') return '이 로그인 방법은 아직 준비 중이에요. 이메일로 시작해 주세요.';
-    return '로그인에 실패했습니다. 다시 시도해주세요.';
+    if (e.code === 'taken') return t('이 이메일로 이미 가입한 계정이 있어요. 처음 가입한 방법으로 로그인해 주세요.');
+    if (e.code === 'off') return t('이 로그인 방법은 아직 준비 중이에요. 이메일로 시작해 주세요.');
+    return t('로그인에 실패했습니다. 다시 시도해주세요.');
   }
-  const code = (e as { code?: string })?.code ?? '';
-  if (code === 'auth/account-exists-with-different-credential' || code === 'auth/email-already-in-use') {
-    return '이 이메일로 가입한 계정이 있어요. 이메일과 비밀번호로 로그인해 주세요.';
+  const code = codeOf(e);
+  const num = code ? ` (${code})` : '';
+  switch (socialWhy(code)) {
+    case 'otherWay': return t('이 이메일로 이미 가입한 계정이 있어요. 처음 가입한 방법으로 로그인해 주세요.');
+    case 'off': return t('이 로그인 방법은 아직 준비 중이에요. 이메일로 시작해 주세요.');
+    case 'network': return t('네트워크 연결을 확인해주세요.');
+    case 'blocked': return t('사용이 중지된 계정입니다.');
+    case 'popup': return t('팝업이 막혀 있어요. 브라우저에서 팝업을 허용해 주세요.');
+    case 'play': return t('Google Play 서비스를 켜거나 업데이트한 뒤 다시 해 주세요.');
+    case 'appleId': return t('아이폰 설정에 Apple 계정이 로그인되어 있는지 확인한 뒤 다시 해 주세요.') + num;
+    default: return t('로그인에 실패했습니다. 다시 시도해주세요.') + num;
   }
-  if (code === 'auth/operation-not-allowed') return '이 로그인 방법은 아직 준비 중이에요. 이메일로 시작해 주세요.';
-  if (code === 'auth/network-request-failed') return '네트워크 연결을 확인해주세요.';
-  if (code === 'auth/user-disabled') return '사용이 중지된 계정입니다.';
-  if (code === 'auth/popup-blocked') return '팝업이 막혀 있어요. 브라우저에서 팝업을 허용해 주세요.';
-  return '로그인에 실패했습니다. 다시 시도해주세요.';
 }

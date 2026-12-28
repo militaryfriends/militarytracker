@@ -37,6 +37,7 @@ import { hideSplash, splashUp } from '../../src/components/brand/splash';
 import { AuthField } from '../../src/components/auth/AuthField';
 import { SocialButtons, useSocialSupport } from '../../src/components/auth/SocialButtons';
 import { NO_SOCIAL, anySocial } from '../../src/services/socialAuth';
+import { companiesShown } from '../../src/utils/socialLogin';
 import { D } from '../../src/components/auth/palette';
 import { FONT, PressableScale, haptic } from '../../src/ui';
 import { BioError, bioLogin, bioName, bioOwner, bioSupport, markLogin, maskEmail, type BioKind } from '../../src/services/biometric';
@@ -62,8 +63,11 @@ function Rise({ clock, T, i, style, children }: RiseProps) {
   return <Animated.View style={[style, a]}>{children}</Animated.View>;
 }
 
+const wrongPassword = (code: string) =>
+  code === 'auth/user-not-found' || code === 'auth/wrong-password' || code === 'auth/invalid-credential';
+
 const errorMessage = (code: string) =>
-  code === 'auth/user-not-found' || code === 'auth/wrong-password' || code === 'auth/invalid-credential'
+  wrongPassword(code)
     ? '이메일 또는 비밀번호가 올바르지 않습니다.'
     : code === 'auth/invalid-email'
     ? '올바른 이메일 형식이 아닙니다.'
@@ -106,6 +110,8 @@ export default function LoginScreen() {
   // 이 기기에 생체 로그인을 켜 둔 계정이 있으면 버튼을 보인다(1.1.1 빌드부터 — 모듈이 없으면 안 보인다)
   const [bio, setBio] = useState<{ kind: BioKind; email: string } | null>(null);
   const social = useSocialSupport() ?? NO_SOCIAL;
+  // 구글 · 애플로 로그인하는 중 — 이메일 로그인과 겹치지 않게 다른 버튼을 잠근다
+  const [socialBusy, setSocialBusy] = useState(false);
   useEffect(() => {
     let alive = true;
     Promise.all([bioSupport(), bioOwner()]).then(([sup, owner]) => {
@@ -198,7 +204,7 @@ export default function LoginScreen() {
   };
 
   async function handleLogin() {
-    if (phase !== 'idle') return;
+    if (busy) return;
     if (!email.trim() || !password) {
       fail('이메일과 비밀번호를 모두 입력해주세요.');
       return;
@@ -215,12 +221,17 @@ export default function LoginScreen() {
     } catch (e: any) {
       setPhase('idle');
       setStuck(true);
-      fail(errorMessage(e?.code ?? ''));
+      const code = e?.code ?? '';
+      // 비밀번호가 없는 계정(구글 · 애플로 가입했거나, 그쪽으로 들어온 뒤 비밀번호가 지워진 사람)도 같은 오류로 온다 — 버튼이 보일 때만 알려 준다
+      const names = companiesShown(social);
+      fail(names && wrongPassword(code)
+        ? t('이메일 또는 비밀번호가 맞지 않아요. {names}로 로그인한 적이 있으면 아래 버튼을 눌러 주세요.', { names })
+        : errorMessage(code));
     }
   }
 
   async function handleBio() {
-    if (phase !== 'idle') return;
+    if (busy) return;
     setMsg('');
     setPhase('loading');
     try {
@@ -234,7 +245,7 @@ export default function LoginScreen() {
       setStuck(true);
       // 등록이 무효가 됐으면 버튼을 내린다
       if (e instanceof BioError && e.code === 'changed') setBio(null);
-      fail(e instanceof BioError ? e.message : '로그인에 실패했습니다. 비밀번호로 로그인해 주세요.');
+      fail(e instanceof BioError ? e.message : '로그인에 실패했습니다. 다른 방법으로 로그인해 주세요.');
     }
   }
 
@@ -264,7 +275,7 @@ export default function LoginScreen() {
     set(v);
     if (msg) setMsg('');
   };
-  const busy = phase !== 'idle';
+  const busy = phase !== 'idle' || socialBusy;
 
   return (
     <View style={styles.root} onLayout={onRootLayout}>
@@ -348,7 +359,7 @@ export default function LoginScreen() {
               <PressableScale
                 style={[styles.btn, phase === 'loading' && styles.btnBusy]}
                 onPress={handleLogin}
-                disabled={phase === 'success'}
+                disabled={phase === 'success' || socialBusy}
                 accessibilityLabel={t('로그인')}
                 accessibilityState={{ busy }}
               >
@@ -387,7 +398,7 @@ export default function LoginScreen() {
             {anySocial(social) ? (
               <Rise clock={clock} T={T} i={4}>
                 <View style={styles.orRow}><View style={styles.orLine} /><Text style={styles.orTxt}>또는</Text><View style={styles.orLine} /></View>
-                <SocialButtons sup={social} />
+                <SocialButtons sup={social} onBusy={setSocialBusy} disabled={phase !== 'idle'} />
               </Rise>
             ) : null}
           </Animated.View>

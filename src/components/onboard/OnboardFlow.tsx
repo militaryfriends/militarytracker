@@ -45,6 +45,7 @@ import { PressableScale, ProgressRing, haptic } from '../../ui';
 import { t as tx } from '../../i18n';
 import { kitSummary } from '../../data/equipment';
 import { connectHealth, healthAllowed, healthKind, healthOn, healthProfile } from '../../services/health';
+import { logoutUser } from '../../services/session';
 import type { UserProfile } from '../../types';
 import { TonePicker } from '../TonePicker';
 import { coachTone, setCoachTone, type CoachTone } from '../../stores/coachTone';
@@ -485,6 +486,20 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
     }
   };
 
+  // 버튼을 잘못 눌러 빈 새 계정으로 들어온 사람이 나가는 길(12/28) — 로그아웃은 설정에만 있어서, 온보딩을 끝내기 전에는 갇혔다.
+  // 첫 화면으로 간다: 로그아웃하면 라우팅 가드도 첫 화면을 여는데, 다른 곳으로 보내면 두 화면이 번갈아 열린다
+  const otherAccount = () => showAlert('다른 계정으로 로그인할까요?', '지금 계정에서는 로그아웃돼요.', [
+    { text: '취소', style: 'cancel' },
+    {
+      text: '로그아웃',
+      onPress: () => {
+        logoutUser()
+          .then(() => { useAppStore.getState().resetAll(); router.replace('/welcome' as never); })
+          .catch(() => showAlert('오류', '로그아웃에 실패했습니다. 네트워크를 확인해주세요.'));
+      },
+    },
+  ]);
+
   const askOf = (k: StepKey) => (k === 'days' && withTime ? ASK_DAYS_TIME : ASK[k]);
   const ask = askOf(key);
   const done = path.slice(0, idx);
@@ -543,6 +558,12 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
               <AnswerBubble text={answerOf(k, d, healthNote)} />
             </View>
           ))}
+
+          {mode === 'first' && idx === 0 && !typing ? (
+            <PressableScale style={c.other} haptic="select" onPress={otherAccount} accessibilityRole="button">
+              <Text style={c.otherTxt}>다른 계정으로 로그인</Text>
+            </PressableScale>
+          ) : null}
         </ScrollView>
 
         {key === 'health' ? null : (
@@ -633,4 +654,6 @@ const c = themed(() => StyleSheet.create({
   choiceMainTxt: { fontSize: 15.5, fontWeight: '700', color: colors.bg },
   choice: { height: 48, borderRadius: 24, borderWidth: 1, borderColor: colors.line2, alignItems: 'center', justifyContent: 'center' },
   choiceTxt: { fontSize: 14.5, fontWeight: '600', color: colors.mid },
+  other: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, marginTop: 14 },
+  otherTxt: { fontSize: 13, color: colors.muted, textDecorationLine: 'underline' },
 }));
