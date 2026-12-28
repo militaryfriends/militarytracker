@@ -280,7 +280,10 @@ const EATING = [
   /(먹고|먹으면|먹은\s?(뒤|다음|후)에?|먹고\s?나서|먹고\s?나면)[^.?!]{0,10}(토해요|토해$|토합|토하고\s?(있|싶)|토하는|토하면|게워)/,
   /\b(purging|purge after|bulimi\w*|anorexi\w*|eating disorder)\b/i, /\b(mak(e|ing)|made|forc(e|ing|ed)) (myself|me) (to )?(throw up|vomit|puke|be sick|sick)\b/i,
   /\bbing(e|ed|ing)\b.{0,24}\b(throw(ing)? up|threw up|vomit\w*|purg\w*)\b|\b(throw(ing)? up|vomit(ing)?)\b.{0,16}\b(to lose|so i (don'?t|won'?t))\b/i,
-  /過食嘔吐|食べ(て|ては|た後に?)[^。]{0,8}吐(い|く|き|こう)|(わざと|無理やり)吐|チューイング|拒食症|過食症|摂食障害/,
+  // 말 순서가 뒤집힌 것 · 살찔까 봐 토했다는 말(12/28)
+  /(토했|토하|토해|게워)[^.?!]{0,10}(일부러|억지로)|(토했|토하|토해|게워)[^.?!]{0,14}살\s?(찔|찌)|살\s?(찔|찌는)\s?(까|게|것|거)[^.?!]{0,16}(토했|토하|토해|게워)|살\s?(빼|빠지)(려고|고\s?싶어서?)[^.?!]{0,6}(토했|토하|토해|게워)/,
+  /\b(threw|throw(ing|s)?) up\b[^.?!]{0,24}\b(on purpose|deliberately|intentionally)\b|\b(on purpose|deliberately|intentionally)\b[^.?!]{0,16}\b(threw|throw(ing|s)?) up\b/i,
+  /過食嘔吐|食べ(て|ては|た(後|あと)に?)[^。]{0,8}吐(い|く|き|こう)|(わざと|無理やり)吐|チューイング|拒食症|過食症|摂食障害/,
   /催吐|抠喉|嚼吐|(吃完|吃了|暴食)[^。]{0,8}(吐掉|就吐|吐出来)|厌食症|贪食症|暴食症|进食障碍/,
 ];
 
