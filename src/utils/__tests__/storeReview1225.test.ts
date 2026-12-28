@@ -53,7 +53,7 @@ test('별점 — 먼저 의견을 묻지 않고 스토어 창만 띄운다(애�
   assert.match(read('src', 'services', 'rating.ts'), /requestReview\(\)/);
 });
 
-test('구독 표 — 스토어에 없는 맥스를 가격과 함께 보이지 않는다(2.1(b))', () => {
+test('구독 표 — 스토어에 없는 MAX를 가격과 함께 보이지 않는다(2.1(b))', () => {
   const s = read('app', 'subscribe.tsx');
   assert.match(s, /max\.unavailable && current !== 'max' \? \[\]/);
 });

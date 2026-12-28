@@ -28,7 +28,7 @@ import { fmtDateKo } from '../../utils/stats';
 import type { DietPlan, MealEntryItem, MealRecord } from '../../types';
 import { t, tr } from '../../i18n';
 import { MealEditor, type MealDraft } from './MealEditor';
-import { PlanMark } from '../PlanMark';
+import { PlanLock } from '../PlanMark';
 import { barcodeCameraAvailable } from '../scan/BarcodeCamera';
 import { barcodeEnabled } from '../../services/barcode';
 import { matchMyFood } from '../../utils/myFoods';
@@ -276,7 +276,7 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse, onWrite }
               </View>
             ) : null}
             {/* 적는 칸 — 글 또는 사진. 빈 칸이 고치는 곳으로 보이지 않게, 이미 적은 끼니에서는 '더 먹었다면'으로 말한다
-                'diet-photo' — 사진 읽기가 되는 요금제(맥스)일 때만 단다. 둘러보기가 이 자리로 사진 글을 고른다(src/utils/tour.ts) */}
+                'diet-photo' — 사진 읽기가 되는 요금제(MAX)일 때만 단다. 둘러보기가 이 자리로 사진 글을 고른다(src/utils/tour.ts) */}
             <View ref={canPhoto ? guideSpot('diet-photo') : undefined} style={s.field} collapsable={false}>
               <TextInput
                 ref={input}
@@ -297,9 +297,9 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse, onWrite }
                 </PressableScale>
               ) : (
                 <PressableScale style={s.cam} onPress={() => void takePhoto()} disabled={!!busy} accessibilityRole="button"
-                  accessibilityLabel={canPhoto ? t('사진으로 기록') : t('사진으로 기록 · 맥스 요금제')}>
+                  accessibilityLabel={canPhoto ? t('사진으로 기록') : t('사진으로 기록 · MAX 전용')}>
                   <Ionicons name="camera-outline" size={20} color={colors.mid} />
-                  {canPhoto ? null : <PlanMark plan="max" size={narrow ? 13 : 15} />}
+                  {canPhoto ? null : <PlanLock max short />}
                 </PressableScale>
               )}
             </View>

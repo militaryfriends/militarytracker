@@ -12,19 +12,19 @@ test("결제 버튼의 '월'이 월요일로 옮겨지지 않는다 — 기간�
   assert.doesNotMatch(sub, /'월'|'연'/);
   const want: Record<string, [RegExp, RegExp]> = { en: [/\/month/, /\/year/], ja: [/月/, /年/], zh: [/每月/, /每年/] };
   for (const [l, [m, y]] of Object.entries(want)) {
-    for (const k of ['맥스로 올리기 · 월 {price}', '{name} 월 {price}으로 시작하기']) {
+    for (const k of ['MAX로 올리기 · 월 {price}', '{name} 월 {price}으로 시작하기']) {
       assert.ok(sub.includes(k), k);
       assert.match(DICT[l][k], m, `${l}: ${k}`);
       assert.doesNotMatch(DICT[l][k], /Mon|星期|曜/, `${l}: ${k}`);
     }
-    for (const k of ['맥스로 올리기 · 연 {price}', '{name} 연 {price}으로 시작하기']) {
+    for (const k of ['MAX로 올리기 · 연 {price}', '{name} 연 {price}으로 시작하기']) {
       assert.ok(sub.includes(k), k);
       assert.match(DICT[l][k], y, `${l}: ${k}`);
     }
   }
 });
 
-test('스토어 콘솔에 맥스 체험이 남아 있어도 앱은 맥스에 무료라고 쓰지 않는다', () => {
+test('스토어 콘솔에 MAX 체험이 남아 있어도 앱은 MAX에 무료라고 쓰지 않는다', () => {
   assert.match(sub, /const storeTrial = upgrade \|\| isMaxProduct\(pickedProduct\.id\) \? undefined : pickedProduct\.trial;/);
   // 그때도 '무료 체험은 프리미엄에만 있어요'는 보인다 — 첫 화면은 맥스 칸이라 이 줄이 없으면 체험이 있는 줄 모른다
   const all = [...PRODUCTS, ...YEARLY_PRODUCTS].map((p) => ({ ...p, trial: '14일' }));
@@ -39,8 +39,8 @@ test('방금 무료를 시작한 사람을 이미 쓴 사람으로 적지 않고
   assert.match(read('app/project/index.tsx'), /const trial = mayTry && !cantTry && storeTrial !== null/);
 });
 
-test('취소한 사람이 맥스로 올릴 때 다시 결제가 시작된다고 말한다', () => {
-  assert.match(sub, /upgrade && sub\.status === 'canceled' \? \([\s\S]{0,200}올리면 취소가 풀리고 맥스 결제가 시작돼요\./);
+test('취소한 사람이 MAX로 올릴 때 다시 결제가 시작된다고 말한다', () => {
+  assert.match(sub, /upgrade && sub\.status === 'canceled' \? \([\s\S]{0,200}올리면 취소가 풀리고 MAX 결제가 시작돼요\./);
 });
 
 test('무료를 말하는 화면은 모두 이 App Store 계정이 쓸 수 있는지까지 본다', () => {

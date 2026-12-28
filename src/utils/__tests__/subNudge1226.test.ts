@@ -107,7 +107,7 @@ test('대기자 명단을 아직 확인하지 못했으면 모른다', () => {
   assert.equal(freeWaiting(sub(), true), false);
 });
 
-test('순간마다 여는 기능은 프리미엄에 있는 것만(맥스 전용은 권하지 않는다)', () => {
+test('순간마다 여는 기능은 프리미엄에 있는 것만(MAX 전용은 권하지 않는다)', () => {
   for (const f of Object.values(NUDGE_FEATURE)) {
     assert.ok(isProFeature(f) && !isMaxFeature(f), f);
     assert.ok(FEATURE_DESC[f]);

@@ -23,7 +23,7 @@ const maxed = (yearly: boolean, o: In = {}, s: Partial<Subscription> = {}) => pl
 const cols = (r: ReturnType<typeof planPick>) => r.cols.map((c) => c.id).join(' ');
 const M = 'mt_pro_monthly mt_max_monthly';
 
-test('지금 파는 연간은 맥스뿐이다 — 스토어에 프리미엄 연간이 있어도 앱은 팔지 않는다', () => {
+test('지금 파는 연간은 MAX뿐이다 — 스토어에 프리미엄 연간이 있어도 앱은 팔지 않는다', () => {
   assert.deepEqual([...YEARLY_ON_SALE], ['mt_max_yearly']);
   assert.deepEqual(ALL.filter(onSale).map((p) => p.id), ['mt_pro_monthly', 'mt_max_monthly', 'mt_max_yearly']);
   // 스토어가 답하기 전에는 연간을 열지 않는다. 월간 둘은 기본값 그대로(같은 것인지로 '받았나'를 가린다)
@@ -31,7 +31,7 @@ test('지금 파는 연간은 맥스뿐이다 — 스토어에 프리미엄 연�
   PRODUCTS.forEach((p, i) => assert.equal(DEFAULT_PRODUCTS[i], p));
 });
 
-test('처음 온 사람: 프리미엄에는 고를 것이 늘지 않고, 맥스를 고르면 [연간 · 월간]이 나온다', () => {
+test('처음 온 사람: 프리미엄에는 고를 것이 늘지 않고, MAX를 고르면 [연간 · 월간]이 나온다', () => {
   const p = free('premium');
   assert.equal(p.toggle, null); assert.equal(cols(p), M); assert.equal(p.product.id, 'mt_pro_monthly');
   const m = free('max');
@@ -42,7 +42,7 @@ test('처음 온 사람: 프리미엄에는 고를 것이 늘지 않고, 맥스�
   for (const r of [p, m, y]) { assert.equal(r.period, false); assert.equal(r.away, false); }
 });
 
-test('스토어에 맥스 연간이 없거나 아직 답을 못 받았으면 월간만 — 눌려 있던 연간도 따라가지 않는다', () => {
+test('스토어에 MAX 연간이 없거나 아직 답을 못 받았으면 월간만 — 눌려 있던 연간도 따라가지 않는다', () => {
   for (const o of [{ products: NO_YEAR }, { products: [...DEFAULT_PRODUCTS] }, { store: false }] as In[]) {
     for (const y of [false, true]) {
       const r = free('max', y, o);
@@ -52,7 +52,7 @@ test('스토어에 맥스 연간이 없거나 아직 답을 못 받았으면 월
   }
 });
 
-test('프리미엄을 쓰는 사람이 살 것은 맥스 하나 — 월간이든 연간이든 올리기다', () => {
+test('프리미엄을 쓰는 사람이 살 것은 MAX 하나 — 월간이든 연간이든 올리기다', () => {
   for (const tier of ['premium', 'max'] as const) {
     const m = premium(false, { tier });
     assert.equal(m.tier, 'max'); assert.equal(m.toggle, 'max'); assert.equal(m.product.id, 'mt_max_monthly');
@@ -72,7 +72,7 @@ test('프리미엄 연간을 이미 쓰는 사람에게는 자기 값이 보이�
   }
 });
 
-test('맥스를 결제하는 사람은 월간 ↔ 연간을 바꿀 수 있다 — 다른 쪽을 눌렀을 때만 바꾸는 중', () => {
+test('MAX를 결제하는 사람은 월간 ↔ 연간을 바꿀 수 있다 — 다른 쪽을 눌렀을 때만 바꾸는 중', () => {
   const at = (productId: string, yearly: boolean) => maxed(yearly, {}, { productId });
   for (const [own, other] of [['mt_max_monthly', 'mt_max_yearly'], ['mt_max_yearly', 'mt_max_monthly']]) {
     const same = at(own, own === 'mt_max_yearly'); const turn = at(own, own !== 'mt_max_yearly');

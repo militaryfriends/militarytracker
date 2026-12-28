@@ -1,12 +1,13 @@
 /**
  * 요금제 마크(12/28 대표: "pro이랑 max 구독 그냥 글자 짜쳐 멋있게", "본인 요금제을 my에서 볼 수 있게끔") — 계급장 갈매기줄.
  * 프리미엄은 은색 두 줄, 맥스는 금색 세 줄. 줄 수로도 갈라져 색을 못 봐도 구분된다.
- * 잠긴 기능 옆(ProBadge)에는 회색 두 줄만: 버튼보다 튀지 않게.
+ * 잠긴 기능 옆은 PlanLock(자물쇠 + 요금제 이름).
  */
 import { useId } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import { Text } from './Text';
+import { Ionicons } from '@expo/vector-icons';
 import { PressableScale } from '../ui';
 import { colors, themed, useThemeMode } from '../theme';
 import { useEntitlement } from '../hooks/useEntitlement';
@@ -15,7 +16,7 @@ import type { PlanName as PlanId } from '../utils/subscription';
 import { t as tx } from '../i18n';
 
 type Paid = Exclude<PlanId, 'free'>;
-export const PLAN_LABEL: Record<Paid, string> = { premium: '프리미엄', max: '맥스' };
+export const PLAN_LABEL: Record<Paid, string> = { premium: '프리미엄', max: 'MAX' };
 // 밝은 화면에서는 흰 쪽이 묻혀 어두운 쪽 색을 쓴다
 const TONE: Record<'dark' | 'light', Record<Paid, [string, string, string]>> = {
   dark: { premium: ['#FFFFFF', '#D3D5DB', '#8F929B'], max: ['#FFF0C4', '#E9C46A', '#B07C2A'] },
@@ -54,6 +55,23 @@ export function PlanName({ plan, size = 15 }: { plan: Paid; size?: number }) {
   );
 }
 
+/**
+ * 잠긴 기능 옆의 작은 자물쇠와 '어느 요금제부터 되는지'(12/28 대표). 계급장만으로는 처음 보는 사람이 뜻을 몰라 글로 적는다.
+ * max = 맥스에만 있는 기능 · short = 자리가 좁은 버튼 안(자물쇠, 맥스면 MAX 까지)
+ */
+export const lockLabel = (max?: boolean): string => (max ? 'MAX 전용' : '프리미엄 · MAX 전용');
+export function PlanLock({ max, short, style }: { max?: boolean; short?: boolean; style?: StyleProp<ViewStyle> }) {
+  const mode = useThemeMode();
+  const c = max ? TONE[mode === 'light' ? 'light' : 'dark'].max[1] : colors.mid;
+  const word = short ? (max ? 'MAX' : '') : lockLabel(max);
+  return (
+    <View style={[s.lock, style]} accessible accessibilityLabel={tx(lockLabel(max))}>
+      <Ionicons name="lock-closed" size={11} color={c} />
+      {word ? <Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={[s.lockTxt, { color: c }]}>{word}</Text> : null}
+    </View>
+  );
+}
+
 /** 내 몸 위쪽 — 내 요금제. 무료면 아무것도 없다(아래쪽 '무료 플랜' 줄이 이미 있다). 누르면 구독 화면 */
 export function MyPlan({ onPress }: { onPress: () => void }) {
   useThemeMode();
@@ -72,6 +90,8 @@ export function MyPlan({ onPress }: { onPress: () => void }) {
 }
 
 const s = themed(() => StyleSheet.create({
+  lock: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  lockTxt: { fontSize: 11.5, fontWeight: '600' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   mine: { minHeight: 44, justifyContent: 'center', alignItems: 'flex-end', marginLeft: 'auto', marginRight: 10, flexShrink: 1 },
   note: { fontSize: 11, color: colors.mid, marginTop: 1 },

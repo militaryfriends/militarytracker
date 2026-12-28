@@ -61,7 +61,7 @@ test('오늘 0원이라는 말은 스토어가 이 사람에게 무료를 준다
   assert.match(sub, /\{storeTrial \? <Text style=\{s\.ease\}>오늘은 0원이에요\./);
 });
 
-test('무료 체험 일수를 말하는 글에는 프리미엄이라는 이름이 붙는다 — 맥스도 무료로 읽히지 않게', () => {
+test('무료 체험 일수를 말하는 글에는 프리미엄이라는 이름이 붙는다 — MAX도 무료로 읽히지 않게', () => {
   const goal = read('app/project/index.tsx');
   assert.match(goal, /tx\('프리미엄 \{storeTrial\} 무료 체험 후 월 \{replace\}원'/);
   for (const { p, x } of sentences(/무료 체험 후 월/)) assert.match(x, /^프리미엄 /, `${p}: ${x}`);
@@ -84,13 +84,13 @@ test('약관 1.2(12/25 밤 고침): 대기자 · 초대 코드의 무료는 프�
 test('대기자 · 초대 코드의 무료는 어디서나 프리미엄이라고 말한다 — 앱 · 약관 · 산 상품이 같은 말', () => {
   const free = [...sentences(/등록하시면 .*무료예요/), ...sentences(/무료 뒤 .*자동 결제/), ...sentences(/무료 혜택이 확인됐어요\. 다음 화면/), ...sentences(/결제 수단을 등록하면 .*3개월/)];
   assert.ok(free.length >= 6, `${free.length}`);
-  for (const { p, x } of free) assert.ok(/프리미엄|^\{/.test(x) && !/맥스/.test(x), `${p}: ${x}`);
+  for (const { p, x } of free) assert.ok(/프리미엄|^\{/.test(x) && !/MAX/.test(x), `${p}: ${x}`);
   const terms = read('public/terms.html');
   assert.match(terms, /사전 신청과 초대 코드 혜택은 프리미엄 월 구독을 무료 기간 동안 먼저 이용하는 것이며/);
   assert.doesNotMatch(terms, /무료 기간에 맥스 기능/);
 });
 
-test('맥스를 고르면 체험이 달린 프리미엄을 알려 준다 — 같은 결제 주기 먼저, 없는 무료는 말하지 않는다', () => {
+test('MAX를 고르면 체험이 달린 프리미엄을 알려 준다 — 같은 결제 주기 먼저, 없는 무료는 말하지 않는다', () => {
   const all: SubProduct[] = [...PRODUCTS, ...YEARLY_PRODUCTS];
   const withTrial = (ids: string[]) => all.map((p) => (ids.includes(p.id) ? { ...p, trial: '14일' } : { ...p }));
   const by = (l: SubProduct[], id: string) => l.find((p) => p.id === id)!;
@@ -121,7 +121,7 @@ test('목표 몸 화면의 체험 기간은 스토어가 준 값이다 — 콘�
   assert.ok(goal.indexOf('getOfferings()') < goal.indexOf('계산 결과가 없어요'));
 });
 
-test("맥스로 올리기 버튼의 가격은 늘 맥스 가격이다 — 프리미엄을 막 산 화면에 프리미엄 가격이 남지 않게", () => {
+test("MAX로 올리기 버튼의 가격은 늘 MAX 가격이다 — 프리미엄을 막 산 화면에 프리미엄 가격이 남지 않게", () => {
   // 올리는 사람의 상품은 맥스 하나다. 경우마다의 답은 planPick1225.test.ts
   assert.match(read('src/utils/planPick.ts'), /const tier: Tier = turnMax \|\| \(o\.upgrade && !\(turnPremium && o\.tier === 'premium'\)\) \? 'max' : o\.tier;/);
   assert.match(sub, /label=\{period\s+\? t\(pickedProduct\.yearly \? '연간으로 바꾸기 · 연 \{price\}' : '월간으로 바꾸기 · 월 \{price\}'/);

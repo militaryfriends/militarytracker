@@ -45,7 +45,7 @@ export function InviteCard() {
         <View style={s.cardIcon}><Ionicons name="gift-outline" size={20} color={colors.ink} /></View>
         <View style={{ flex: 1 }}>
           <Text style={s.cardTitle}>초대 코드가 있나요?</Text>
-          <Text style={s.cardSub}>{card ? '결제 수단을 등록하면 프리미엄 3개월 무료 · 언제든 취소' : '받은 코드를 넣으면 맥스 3개월을 무료로 써요'}</Text>
+          <Text style={s.cardSub}>{card ? '결제 수단을 등록하면 프리미엄 3개월 무료 · 언제든 취소' : '받은 코드를 넣으면 MAX 3개월을 무료로 써요'}</Text>
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.muted} />
       </PressableScale>
@@ -115,7 +115,7 @@ export function InviteSheet({ open, onClose }: { open: boolean; onClose: () => v
           </>
         ) : done ? (
           <>
-            <Text style={s.title}>{isMaxSub(done) ? '맥스가 시작됐어요' : '코드가 적용됐어요'}</Text>
+            <Text style={s.title}>{isMaxSub(done) ? 'MAX가 시작됐어요' : '코드가 적용됐어요'}</Text>
             {until ? (
               <Text style={s.sub}>{t('{m}월 {d}일까지 모든 기능을 무료로 써요. 끝나도 자동 결제는 없어요.', { m: until.getMonth() + 1, d: until.getDate() })}</Text>
             ) : null}

@@ -17,7 +17,7 @@ test("'강력 추천'은 프리미엄에만 붙는다", () => {
   assert.match(table, /accessibilityLabel=\{\[bestOf\(c\)\?\.trim\(\) \? t\('강력 추천'\) : ''/);
 });
 
-test("'맥스는 코치 횟수 · 사진 칼로리만 더 있다'가 표와 같다 — 표에 맥스만의 줄이 늘면 안내 글도 고친다", () => {
+test("'MAX는 코치 횟수 · 사진 칼로리만 더 있다'가 표와 같다 — 표에 MAX만의 줄이 늘면 안내 글도 고친다", () => {
   const rows = [...src.slice(src.indexOf('const ROWS'), src.indexOf('function PlanTable')).matchAll(/^ {2}\['([^']+)', \[(.+)\]\],$/gm)];
   assert.equal(rows.length, 8);
   const differ = rows.filter(([, , cells]) => {
@@ -27,10 +27,10 @@ test("'맥스는 코치 횟수 · 사진 칼로리만 더 있다'가 표와 같�
   }).map(([, name]) => name);
   assert.deepEqual(differ, ['AI 코치', '사진으로 칼로리 추정']);
   assert.ok(COACH_PER_DAY.max > COACH_PER_DAY.premium);
-  assert.match(screen, /맥스는 코치에게 하루 \{n\}번 넘게 묻거나, 사진으로 칼로리를 보고 싶은 분만 고르시면 돼요\.', \{ n: COACH_PER_DAY\.premium \}/);
+  assert.match(screen, /MAX는 코치에게 하루 \{n\}번 넘게 묻거나, 사진으로 칼로리를 보고 싶은 분만 고르시면 돼요\.', \{ n: COACH_PER_DAY\.premium \}/);
 });
 
-test('안내는 맥스를 살 수 있는 사람에게만, 요금제 표보다 먼저', () => {
+test('안내는 MAX를 살 수 있는 사람에게만, 요금제 표보다 먼저', () => {
   assert.match(screen, /const guide = !choosing \|\| pick\.month\.max\.unavailable \? null/);
   const body = screen.slice(screen.indexOf('<TopBar title={PRO_NAME}'));
   const at = (x: string) => { const i = body.indexOf(x); assert.ok(i > 0, x); return i; };

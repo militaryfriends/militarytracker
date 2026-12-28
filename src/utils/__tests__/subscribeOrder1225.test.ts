@@ -66,7 +66,7 @@ test('목표 화면이 말하는 값(프리미엄 월간)과 구독 화면이 �
 });
 
 test('연간은 실제로 내는 금액이 크게, 월로 나눈 값은 작게', () => {
-  assert.match(src, /name: '맥스', price: max\.price/);
+  assert.match(src, /name: 'MAX', price: max\.price/);
   assert.match(src, /name: '프리미엄', price: prem\.price/);
   assert.doesNotMatch(src, /\/월 · 연 결제/);
 });

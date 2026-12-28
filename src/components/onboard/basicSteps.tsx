@@ -9,7 +9,7 @@ import {
 import { Text } from '../Text';
 import { colors, themed, useThemeMode } from '../../theme';
 import type { UserProfile } from '../../types';
-import { ProBadge } from '../ProLock';
+import { PlanLock } from '../PlanMark';
 import { SPLIT_ROUTINES, routineExCount } from '../../data/routines';
 import { o } from './styles';
 import { DaysPicker } from './DaysPicker';
@@ -180,7 +180,7 @@ export function StepRoutine({
         onPress={onAI}
         disabled={!!loading}
         accessibilityRole="button"
-        accessibilityLabel={canAI ? t('AI 맞춤 구성') : t('AI 맞춤 구성, 구독 기능')}
+        accessibilityLabel={canAI ? t('AI 맞춤 구성') : t('AI 맞춤 구성, 프리미엄 · MAX 전용')}
       >
         {loading === 'ai' ? (
           <ActivityIndicator color={canAI ? colors.bg : colors.ink} />
@@ -188,7 +188,7 @@ export function StepRoutine({
           <>
             <View style={r.aiHead}>
               <Text style={canAI ? r.aiTitle : r.aiTitleLocked}>AI 맞춤 구성</Text>
-              {!canAI && <ProBadge />}
+              {!canAI && <PlanLock />}
             </View>
             <Text style={canAI ? r.aiSub : r.aiSubLocked}>
               {canAI ? '입력한 정보로 종목까지 직접 골라 드립니다' : '구독 기능입니다. 아래 루틴은 지금 바로 무료로 쓸 수 있어요'}
@@ -200,7 +200,7 @@ export function StepRoutine({
       {!recommendedId && (
         <PressableScale dimDisabled={false} style={r.recoLock} onPress={onReco} disabled={!!loading}>
           <Text style={r.recoLockTxt}>내 조건에 맞는 루틴 추천받기</Text>
-          <ProBadge />
+          <PlanLock />
         </PressableScale>
       )}
 
@@ -244,15 +244,15 @@ const r = themed(() => StyleSheet.create({
   },
   aiTitleLocked: { fontSize: 15, fontWeight: '700', color: colors.mid },
   aiSubLocked: { fontSize: 12, color: colors.muted, marginTop: 4, lineHeight: 18 },
-  aiHead: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  aiHead: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 7 },
   aiTitle: { fontSize: 16, fontWeight: '800', color: colors.bg },
   aiSub: { fontSize: 12, color: colors.onAccentSub, marginTop: 4, lineHeight: 18 },
   recoLock: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+    gap: 6,
     backgroundColor: colors.panel2, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14,
     borderWidth: 1, borderColor: colors.line2, marginTop: 10,
   },
-  recoLockTxt: { fontSize: 13, fontWeight: '600', color: colors.mid, flexShrink: 1 },
+  recoLockTxt: { fontSize: 13, fontWeight: '600', color: colors.mid },
   rCard: {
     backgroundColor: colors.panel, borderRadius: 16, padding: 16,
     borderWidth: 1, borderColor: colors.line, marginBottom: 10,

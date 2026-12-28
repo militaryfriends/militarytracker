@@ -18,7 +18,7 @@ import { generateDiet, SubscriptionRequired, QuotaExceeded } from '../../src/ser
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { useKeyboardInset } from '../../src/hooks/useKeyboardInset';
 import { useToday } from '../../src/hooks/useToday';
-import { ProBadge } from '../../src/components/ProLock';
+import { PlanLock } from '../../src/components/PlanMark';
 import { localDate } from '../../src/services/workoutService';
 import { SourcesLink } from '../../src/components/SourcesLink';
 import { TabFade } from '../../src/components/TabBar';
@@ -270,7 +270,7 @@ export default function DietScreen() {
           <SourcesLink style={{ marginBottom: 4 }} />
         </GoalCard>
 
-        {/* 식단 기록 — 하루 네 끼가 한 목록, 고른 끼니만 펼쳐서 글 · 사진을 한 칸에서(12/23, 12/27). 글로 적기는 누구나, 사진 읽기는 맥스 */}
+        {/* 식단 기록 — 하루 네 끼가 한 목록, 고른 끼니만 펼쳐서 글 · 사진을 한 칸에서(12/23, 12/27). 글로 적기는 누구나, 사진 읽기는 MAX */}
         {user ? (
           <View onLayout={(e) => { logY.current = e.nativeEvent.layout.y; }}>
             <MealLog uid={user.uid} date={date} onDate={setDate} canPhoto={canPhoto} plan={planned} canReuse={canReuse} onWrite={liftLog} />
@@ -286,7 +286,7 @@ export default function DietScreen() {
         ) : (
           <View style={s.sectionRow}>
             <Text style={s.sectionLabel}>내 식단</Text>
-            {!canDiet && <ProBadge style={{ marginBottom: 12 }} />}
+            {!canDiet && <PlanLock style={{ marginBottom: 12 }} />}
             <Text style={s.sectionSub}>직접 적고 언제든 고쳐요</Text>
           </View>
         )}

@@ -38,13 +38,13 @@ const same = (s: Subscription): RcSubscriber => {
 const MEMBERS: [string, Subscription, 'pro' | 'max'][] = [
   ['아이폰 프리미엄', paid('ios', 'mt_pro_monthly', f(12)), 'pro'],
   ['안드로이드 프리미엄', paid('android', 'mt_pro_monthly:monthly', f(12)), 'pro'],
-  ['아이폰 맥스', paid('ios', 'mt_max_monthly', f(12), { plan: 'max' }), 'max'],
-  ['안드로이드 맥스 연간', paid('android', 'mt_max_yearly:yearly', f(200), { plan: 'max' }), 'max'],
+  ['아이폰 MAX', paid('ios', 'mt_max_monthly', f(12), { plan: 'max' }), 'max'],
+  ['안드로이드 MAX 연간', paid('android', 'mt_max_yearly:yearly', f(200), { plan: 'max' }), 'max'],
   ['14일 무료 중', paid('ios', 'mt_pro_monthly', f(9), { status: 'trial' }), 'pro'],
   ['해지 예약', paid('ios', 'mt_pro_monthly', f(9), { status: 'canceled' }), 'pro'],
   ['결제 실패 유예', paid('android', 'mt_pro_monthly:monthly', f(3), { status: 'grace' }), 'pro'],
-  ['12월에 맥스로 약속받고 무료 중', paid('ios', 'mt_pro_monthly_wait3m', f(60), { status: 'trial', waitlist: 'claimed', waitlistDays: 90, maxUntil: f(60) }), 'max'],
-  ['맥스 약속이 끝나고 프리미엄 결제 중', paid('ios', 'mt_pro_monthly_wait3m', f(20), { waitlist: 'claimed', waitlistDays: 90, maxUntil: f(-10) }), 'pro'],
+  ['12월에 MAX로 약속받고 무료 중', paid('ios', 'mt_pro_monthly_wait3m', f(60), { status: 'trial', waitlist: 'claimed', waitlistDays: 90, maxUntil: f(60) }), 'max'],
+  ['MAX 약속이 끝나고 프리미엄 결제 중', paid('ios', 'mt_pro_monthly_wait3m', f(20), { waitlist: 'claimed', waitlistDays: 90, maxUntil: f(-10) }), 'pro'],
 ];
 
 test('기존 회원: 스토어가 같은 답을 주면 구독 값이 하나도 안 바뀐다', () => {
@@ -56,7 +56,7 @@ test('기존 회원: 스토어가 같은 답을 주면 구독 값이 하나도 �
   }
 });
 
-test('기존 회원: 한 달 이어지면 끝나는 날만 바뀌고, 약속한 맥스 기간은 줄지 않는다', () => {
+test('기존 회원: 한 달 이어지면 끝나는 날만 바뀌고, 약속한 MAX 기간은 줄지 않는다', () => {
   for (const [name, s] of MEMBERS.filter(([, m]) => m.status === 'active' || m.status === 'trial')) {
     const n = nextStoreSub(s, same({ ...s, status: 'active', expiresAt: f(40) }), T0 + D);
     assert.ok(n && sameSub({ ...s, status: 'active', expiresAt: f(40) }, n), name);
@@ -133,7 +133,7 @@ test('번호로 확인한 옛 앱 안내: 다시 켜기와 업데이트를 둘 �
   assert.match(text, /껐다가 다시 켜시면/);
   assert.match(text, /업데이트하고 한 번 더 껐다 켜/);
   assert.match(text, /14일 무료를 먼저 시작하시면/);
-  assert.doesNotMatch(text, /맥스|[—―]/);
+  assert.doesNotMatch(text, /MAX|[—―]/);
 });
 
 test('문장을 뺄 때: 뺄 것이 없으면 받은 그대로, 일본어 · 중국어에는 빈칸이 끼지 않는다', () => {

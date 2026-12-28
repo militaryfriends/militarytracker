@@ -32,7 +32,7 @@ import { heldOf } from '../../src/utils/pendingHold';
 import { askAiConsent, hasAiConsent, revokeAiConsent } from '../../src/services/aiConsent';
 import { loadDietPref, setDietPref, useDietPref } from '../../src/services/coachDiet';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
-import { PlanName } from '../../src/components/PlanMark';
+import { PlanLock, PlanName } from '../../src/components/PlanMark';
 import { SUB_STATUS_LABEL, isProSub } from '../../src/utils/subscription';
 import { LEGAL, LEGAL_NEXT_FROM } from '../../src/config/entitlements';
 import { manageSubscriptionUrl, openManageSubscription } from '../../src/services/billingService';
@@ -512,6 +512,7 @@ function HealthRow() {
       <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => router.push('/profile/health')} accessibilityRole="button">
         <View style={{ flex: 1 }}>
           <Text style={s.subTitle}>{on ? t('{name} · 연결됨', { name }) : name}</Text>
+          {!allowed ? <PlanLock style={{ marginTop: 3 }} /> : null}
           <Text style={s.subSub}>워치 · 체중계 기록 가져오기 · 끝낸 운동 보내기</Text>
         </View>
         <Text style={s.subChev}>›</Text>

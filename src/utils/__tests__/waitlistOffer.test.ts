@@ -26,7 +26,7 @@ test('앱 · 서버 offerOf 가 같은 답', () => {
   }
 });
 
-test('아이폰 전용 상품 — 3개월 · 1개월이 다르고, 일반 상품 · 맥스와 섞이지 않는다', () => {
+test('아이폰 전용 상품 — 3개월 · 1개월이 다르고, 일반 상품 · MAX와 섞이지 않는다', () => {
   assert.equal(WAITLIST_IOS[offerOf(90)], 'mt_pro_monthly_wait3m');
   assert.equal(WAITLIST_IOS[offerOf(30)], 'mt_pro_monthly_wait1m');
   for (const id of Object.values(WAITLIST_IOS)) {

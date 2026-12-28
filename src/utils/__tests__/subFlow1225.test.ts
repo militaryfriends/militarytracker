@@ -242,7 +242,7 @@ test('구글 갱신 순간의 빈틈: 자동 갱신이 켜진 채 막 지났으�
   assert.equal(nextStoreSub({ ...cur, source: 'ios' }, rc('mt_pro_monthly', { ...r, store: 'app_store' }), end + H)?.status, 'expired');
 });
 
-test('다시 구독 · 요금제 바꾸기: 맥스를 내리면 맥스 표시도 없어진다', () => {
+test('다시 구독 · 요금제 바꾸기: MAX를 내리면 MAX 표시도 없어진다', () => {
   const cur = sub({ tier: 'free', status: 'expired', source: 'ios', productId: 'mt_max_monthly', plan: 'max', expiresAt: iso(T0 - 40 * D) });
   const paid = { store: 'app_store', period_type: 'normal', price: { amount: 9900, currency: 'KRW' }, purchase_date: iso(T0), expires_date: iso(T0 + 30 * D) };
   const again = saved(cur, rc('mt_pro_monthly', paid), T0);
@@ -279,7 +279,7 @@ test('무료 자격과 다른 경로가 겹칠 때', () => {
   assert.equal(nextStoreSub({ ...tester, source: 'admin', expiresAt: null }, rc('mt_pro_monthly', paid), T0), null);
 });
 
-test('무료 중에 맥스로 올리면 바로 맥스 — 자격은 다 쓴 것으로 남고, 맥스를 끊으면 스토어에 남은 것만 쓴다', () => {
+test('무료 중에 MAX로 올리면 바로 MAX — 자격은 다 쓴 것으로 남고, MAX를 끊으면 스토어에 남은 것만 쓴다', () => {
   const end = T0 + 90 * D; const day3 = T0 + 3 * D;
   const max = { period_type: 'normal', price: { amount: 19900, currency: 'KRW' }, purchase_date: iso(day3) };
   for (const from of [codeEligible, listEligible]) {
@@ -391,7 +391,7 @@ test('무료 자격만 있는 계정은 서버에만 묻는다 — 기기의 구
 test('결제창을 연 계정은 이레 동안 기기까지 확인하고, 열렸거나 지났거나 깨진 표시는 지운다', () => {
   const paid = sub({ tier: 'pro', status: 'active', source: 'ios', expiresAt: iso(T0 + 20 * D) });
   assert.equal(storeAsk(sub(), waitMark('pro', T0 - 6 * D), T0).ask, 'device');
-  assert.deepEqual(storeAsk(paid, waitMark('max', T0 - H), T0), { ask: 'device', want: 'max', stale: false }); // 맥스로 올리는 중
+  assert.deepEqual(storeAsk(paid, waitMark('max', T0 - H), T0), { ask: 'device', want: 'max', stale: false }); // MAX로 올리는 중
   const drop = { ask: null, want: null, stale: true };
   assert.deepEqual(storeAsk(paid, waitMark('pro', T0 - H), T0), drop);
   assert.deepEqual(storeAsk(sub(), waitMark('pro', T0 - 8 * D), T0), drop);

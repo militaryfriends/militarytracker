@@ -7,7 +7,7 @@ import {
   View, ScrollView, StyleSheet, ActivityIndicator, Modal,
 } from 'react-native';
 import { Text } from '../../src/components/Text';
-import { ProBadge } from '../../src/components/ProLock';
+import { PlanLock, lockLabel } from '../../src/components/PlanMark';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, usePathname, useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../src/theme';
@@ -400,8 +400,8 @@ export default function PlanScreen() {
         <View style={s.regenRow}>
           <GhostBtn
             label="AI로 다시 구성"
-            mark={canAI ? undefined : <ProBadge />}
-            markLabel={canAI ? undefined : '구독 기능'}
+            mark={canAI ? undefined : <PlanLock short />}
+            markLabel={canAI ? undefined : lockLabel()}
             onPress={() => regenerate('ai')}
             loading={busy === 'ai'}
             disabled={busy !== null}

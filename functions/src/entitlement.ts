@@ -102,7 +102,7 @@ export async function requirePro(req: CallableRequest, feature: Feature): Promis
   if (needMax ? acc.max : acc.pro) return { ...acc, uid };
   throw new HttpsError(
     'permission-denied',
-    needMax ? `${eun(FEATURE_LABEL[feature])} 맥스 요금제 기능입니다.` : `${eun(FEATURE_LABEL[feature])} 구독 기능입니다.`,
+    needMax ? `${eun(FEATURE_LABEL[feature])} MAX 요금제 기능입니다.` : `${eun(FEATURE_LABEL[feature])} 구독 기능입니다.`,
     { reason: 'subscription_required', feature, plan: needMax ? 'max' : 'premium' }
   );
 }

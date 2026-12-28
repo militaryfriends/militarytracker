@@ -59,7 +59,7 @@ test('어떤 폰 · 글자 크기에서도: 말풍선과 밝힌 곳을 덮지 �
 });
 
 // 폰 [이름, 폭, 높이, 위 안전 영역, 아래 안전 영역] · 카드 [언어, 화면 맨 위에서의 자리, 높이, '시작' 버튼 아래 끝] — 12/25 실제 화면에서 잰 값(안전 영역 0일 때)
-const PHONES = [['갤럭시 S', 360, 780, 30, 24], ['갤럭시 S 버튼 세 개', 360, 780, 30, 48], ['아이폰', 390, 844, 47, 34], ['아이폰 프로', 393, 852, 59, 34], ['아이폰 프로 맥스', 430, 932, 59, 34],
+const PHONES = [['갤럭시 S', 360, 780, 30, 24], ['갤럭시 S 버튼 세 개', 360, 780, 30, 48], ['아이폰', 390, 844, 47, 34], ['아이폰 프로', 393, 852, 59, 34], ['아이폰 프로 MAX', 430, 932, 59, 34],
   ['갤럭시 A · 울트라', 412, 915, 36, 24], ['아이폰 SE', 375, 667, 20, 0], ['작은 안드로이드', 360, 640, 24, 0], ['폴드 겉 화면', 344, 882, 36, 24], ['웹', 360, 780, 0, 0]] as const;
 const CARDS = { 360: [['ko', 342, 384, 128], ['en', 336, 392, 131], ['ja', 351, 455, 159], ['zh', 336, 376, 123]], 390: [['ko', 342, 367, 120], ['en', 336, 392, 131], ['ja', 351, 388, 126], ['zh', 336, 360, 115]] } as const;
 
@@ -146,6 +146,9 @@ test('장식이다: 손가락을 막지 않고 화면 읽어 주기에 숨기며
   for (const [, p] of src.matchAll(/require\('\.\.\/\.\.\/([^']+)'\)/g)) assert.ok(existsSync(p), p);
   const tour = read('src/components/AppTour.tsx');
   assert.ok(tour.indexOf('<TourCoach ') > 0 && tour.indexOf('<TourCoach ') < tour.indexOf('style={[s.bubble,'));
-  // 결제 화면에서는 쓰지 않는다
-  assert.doesNotMatch(read('app/subscribe.tsx'), /TourCoach/);
+  // 결제 화면에서는 무료 자격이 확인된 대기자 · 초대 코드 상자의 머리에만 쓴다(12/29 대표). 일반 결제 버튼 옆에는 세우지 않는다
+  const pay = read('app/subscribe.tsx');
+  assert.equal((pay.match(/<TourCoach /g) ?? []).length, 1);
+  assert.equal((pay.match(/<CoachHead /g) ?? []).length, 1);
+  assert.match(pay, /\{wl \? \([\s\S]{0,500}<CoachHead /);
 });

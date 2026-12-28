@@ -19,7 +19,7 @@ import { dayMinutes } from '../../src/utils/todayFit';
 import { searchCardio, searchRoutines } from '../../src/utils/routineSearch';
 import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
-import { ProBadge } from '../../src/components/ProLock';
+import { PlanLock } from '../../src/components/PlanMark';
 import { PressableScale, PRESS_SCALE } from '../../src/ui';
 import { t as tx, tr } from '../../src/i18n';
 import CardioMedia from '../../src/components/CardioMedia';
@@ -153,7 +153,7 @@ export default function RoutineListScreen() {
         {!canReco && !searching && !!profile && (
           <PressableScale style={s.recoLock} onPress={() => router.push('/subscribe?f=routine_reco')}>
             <Text style={s.recoLockTxt}>내 조건에 맞는 루틴 추천받기</Text>
-            <ProBadge />
+            <PlanLock />
           </PressableScale>
         )}
 
@@ -264,11 +264,11 @@ const s = themed(() => StyleSheet.create({
   searchInput: { flex: 1, fontSize: 16, color: colors.ink, paddingVertical: 0, outlineStyle: 'none' } as never,
   empty: { fontSize: 13, color: colors.muted, lineHeight: 20, marginTop: 24, textAlign: 'center' },
   recoLock: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+    gap: 6,
     backgroundColor: colors.panel2, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14,
     borderWidth: 1, borderColor: colors.line2, marginTop: 12,
   },
-  recoLockTxt: { fontSize: 13, fontWeight: '600', color: colors.mid, flexShrink: 1 },
+  recoLockTxt: { fontSize: 13, fontWeight: '600', color: colors.mid },
   card: {
     backgroundColor: colors.panel, borderRadius: 18, padding: 16,
     borderWidth: 1, borderColor: colors.line, marginBottom: 10,

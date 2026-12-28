@@ -73,7 +73,7 @@ export const FEATURE_LABEL: Record<Feature, string> = {
 
 export const FEATURE_DESC: Record<Feature, string> = {
   ai_plan: '신체 정보·목표·환경을 반영해 분할과 종목을 직접 구성합니다.',
-  ai_coach: '내 기록을 읽고 답하는 코치에게 물어봅니다(프리미엄 하루 10회 · 맥스 하루 30회).',
+  ai_coach: '내 기록을 읽고 답하는 코치에게 물어봅니다(프리미엄 하루 10회 · MAX 하루 30회).',
   ai_diet: '목표 칼로리와 식사 환경에 맞춘 하루 식단을 구성합니다.',
   routine_reco: '정석 루틴 중 지금 조건에 가장 맞는 것을 골라 줍니다.',
   body_project: '목표 몸까지의 맞춤 루틴·단계별 식단·4주 체크인을 진행합니다.',
@@ -116,7 +116,7 @@ export interface SubProduct {
 
 export const PRODUCTS: readonly SubProduct[] = [
   { id: 'mt_pro_monthly', label: '프리미엄', price: '₩9,900', period: '/월', best: true, amount: 9900, currency: 'KRW' },
-  { id: 'mt_max_monthly', label: '맥스', price: '₩19,900', period: '/월', amount: 19900, currency: 'KRW' },
+  { id: 'mt_max_monthly', label: 'MAX', price: '₩19,900', period: '/월', amount: 19900, currency: 'KRW' },
 ];
 /**
  * 연간 상품(12/16, 필라이즈 벤치마크 4절 — 대표 OK). 스토어(App Store 같은 구독 그룹 · Play 새 구독)와 RevenueCat
@@ -124,7 +124,7 @@ export const PRODUCTS: readonly SubProduct[] = [
  */
 export const YEARLY_PRODUCTS: readonly SubProduct[] = [
   { id: 'mt_pro_yearly', label: '프리미엄', price: '₩79,000', period: '/년', best: true, amount: 79000, currency: 'KRW', yearly: true },
-  { id: 'mt_max_yearly', label: '맥스', price: '₩159,000', period: '/년', amount: 159000, currency: 'KRW', yearly: true },
+  { id: 'mt_max_yearly', label: 'MAX', price: '₩159,000', period: '/년', amount: 159000, currency: 'KRW', yearly: true },
 ];
 /**
  * 지금 파는 연간 — 출시 때는 맥스만(12/25 대표). 프리미엄은 월 9,900원 하나로 말하고, 연간은 값을 올리는 날 여기에 'mt_pro_yearly' 를 더해 연다.
