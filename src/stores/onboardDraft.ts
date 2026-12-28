@@ -113,6 +113,13 @@ export function fillDraft(saved: OnboardSave, resume: StepKey | null = null): vo
   d.patch({ inbody: saved.inbody, bodyWay: saved.bodyWay ?? null });
 }
 
+/** 로그아웃 — 답하던 것을 비운다. 메모리에만 있어 그대로 두면, 같은 폰에서 바로 다음에 가입하는 사람에게 앞사람의 몸 숫자가 채워져 보인다(12/28) */
+export function forgetDraft(): void {
+  const d = useOnboardDraft.getState();
+  d.reset();
+  d.patch({ seeded: false });
+}
+
 /**
  * 가입하던 사람이 계산까지 마친 뒤 앱이 다시 켜지면(코드푸시 적용 · 앱을 껐다 켬) 질문 화면을 거치지 않고 목표 몸 화면으로 바로 온다.
  * 초안은 메모리에만 있어 비어 있고, 그대로 시작하면 빼고 싶은 음식 · 가진 기구 · 신경 쓰이는 부위가 '없음'으로 저장됐다(12/26).

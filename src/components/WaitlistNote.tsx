@@ -17,6 +17,7 @@ import { useEntitlement } from '../hooks/useEntitlement';
 import { auth } from '../services/firebase';
 import { useFreeOffer } from '../services/offerUsed';
 import { OFFER_LABEL, byInviteCode, noSignupKey, waitlistOffer } from '../utils/waitlistOffer';
+import { hiddenMail } from '../utils/socialLogin';
 import { t } from '../i18n';
 
 export function WaitlistNote() {
@@ -49,12 +50,14 @@ function VerifyNote() {
     AsyncStorage.getItem(noSignupKey(uid)).then((v) => { if (live) setHidden(!!v); }).catch(() => { if (live) setHidden(false); });
     return () => { live = false; };
   }, [uid]);
-  if (!uid || hidden || auth.currentUser?.emailVerified !== false) return null;
+  // 애플 로그인에서 이메일을 가린 계정 — 인증은 끝난 것으로 오지만 명단의 이메일과 맞을 수 없어, 번호로 확인하라고 알려 준다(12/28)
+  const byPhone = hiddenMail(auth.currentUser?.email);
+  if (!uid || hidden || (auth.currentUser?.emailVerified !== false && !byPhone)) return null;
   return (
     <View style={[s.box, s.row]}>
       <PressableScale style={{ flex: 1 }} onPress={() => router.push('/subscribe')} accessibilityRole="button">
         <Text style={s.title}>사전 신청하셨나요?</Text>
-        <Text style={s.sub}>가입 이메일이나 휴대폰 번호로 무료 혜택을 확인하세요 ›</Text>
+        <Text style={s.sub}>{byPhone ? '휴대폰 번호로 무료 혜택을 확인하세요 ›' : '가입 이메일이나 휴대폰 번호로 무료 혜택을 확인하세요 ›'}</Text>
       </PressableScale>
       <PressableScale hitSlop={12} onPress={() => { setHidden(true); AsyncStorage.setItem(noSignupKey(uid), '1').catch(() => {}); }}
         accessibilityRole="button" accessibilityLabel={t('닫기')}>

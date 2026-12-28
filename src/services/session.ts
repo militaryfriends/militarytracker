@@ -21,7 +21,7 @@ import type { User as FirebaseUser } from 'firebase/auth';
 import { router } from 'expo-router';
 import { auth, db } from './firebase';
 import {
-  normalizeUser, ensureUserDoc, touchLastLogin, fetchPlan, logout, deleteAccount,
+  normalizeUser, ensureUserDoc, providerOf, touchLastLogin, fetchPlan, logout, deleteAccount,
 } from './authService';
 import { getWorkoutLogs, getWorkoutLogsSince, getWeights, getWeightsSince } from './workoutService';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -32,9 +32,11 @@ import { flushPendingLogs, mergePendingIntoLogs, reconcileServerPlan } from './s
 import { flushPendingMeals } from './mealSync';
 import { cancelAccountNotices } from './reminders';
 import { clearSocialConsent } from './socialConsent';
+import { clearLoginWays, saveLoginWays } from './socialWays';
 import { syncHealthWeights } from './health';
 import { fetchActiveProject, fetchCheckins, fetchLatestAnalysis, saveAnalysis, uploadLocalWeights } from './bodyService';
 import { useAuthStore } from '../stores/authStore';
+import { forgetDraft } from '../stores/onboardDraft';
 import { useAppStore, waitForHydration } from '../stores/appStore';
 import { isProSub, recheckEvery } from '../utils/subscription';
 import { OFFER_LABEL, byInviteCode, waitlistOffer } from '../utils/waitlistOffer';
@@ -42,6 +44,7 @@ import { isOfferUsed } from './offerUsed';
 import { showAlert } from '../utils/alert';
 import { latestServerCreatedAt, mergeByCreatedAt, replaceWithFresh, userSignature } from '../utils/merge';
 import { isRecentAccount, onboardFirst, onboardedKey } from '../utils/newAccount';
+import { codeOf, companiesOf, loginWays, passwordGone } from '../utils/socialLogin';
 import { forgetMyFoods } from './myFoods';
 import { saveMessUnit } from './mess';
 import type { User } from '../types';
@@ -61,6 +64,8 @@ const LAST_LOGIN_EVERY_MS = 12 * 60 * 60 * 1000;
 const FIRST_SNAPSHOT_TIMEOUT_MS = 8_000;
 /** 서버가 "문서 없음"이라 해도 가입 화면의 setDoc 이 곧 도착할 수 있다 — 그만큼 기다렸다가 만든다 */
 const ENSURE_DELAY_MS = 1_500;
+/** 다른 기기에서 탈퇴하면 서버가 문서를 먼저, 계정을 마지막에 지운다 — 그만큼 기다렸다가 계정이 있는지 본다 */
+const GONE_CHECK_MS = 5_000;
 /** 기기에 플랜이 없는데 서버 플랜 읽기가 실패하면 이 간격으로 다시 읽는다(12/21) */
 const PLAN_RETRY_MS = [5_000, 15_000, 30_000, 60_000];
 
@@ -157,6 +162,7 @@ export async function signedOut(): Promise<void> {
   if (g !== gen) return; // 그 사이 다시 로그인했다
   useAuthStore.getState().setUser(null);
   useAppStore.getState().resetAll();
+  forgetDraft();
   void forgetMyFoods();
   void saveMessUnit(null); // 고른 부대도 다음 계정에 남기지 않는다
   // 로그아웃 · 계정 삭제 · 만료 모두 이 길로 온다 — 나간 계정의 예약 알림을 지운다(7차 새4)
@@ -228,6 +234,7 @@ async function recheckSub(uid: string): Promise<void> {
 
 /** 로그아웃 — 구독을 먼저 끊는다(로그아웃 뒤 권한 오류가 구독으로 날아오지 않게) */
 export async function logoutUser(): Promise<void> {
+  rememberWays(useAuthStore.getState().user);
   endSession();
   // 스토어 결제 계정도 떼어 둔다 — 다음 로그인 계정에 이 사람의 구매가 붙지 않게
   void logOutStore();
@@ -260,6 +267,7 @@ export async function deleteUserAccount(): Promise<void> {
   // 지운 계정의 예약 알림(결석 · 구독 마감 등)도 지운다(7차 새4)
   await cancelAccountNotices();
   await clearSocialConsent();
+  await clearLoginWays();
   // '온보딩을 끝냈다'는 기기 표시도 같이 지운다(12/21 5차 · 통14)
   if (uid) forgetOnboarded(uid);
 }
@@ -291,6 +299,11 @@ function listen(l: Live) {
         // 이번 세션에 있던 문서가 사라졌다 = 다른 기기에서 탈퇴 등. 다시 만들지 않는다.
         if (l.seenDoc) {
           console.warn('[session] 사용자 문서가 사라졌습니다');
+          // 계정까지 없어졌으면 로그아웃시킨다 — 그대로 두면 로그인 표시가 끝날 때까지(최대 1시간) 적은 기록이 모두 버려졌다(12/28)
+          l.ensureTimer ??= setTimeout(() => {
+            l.ensureTimer = null;
+            if (isCurrent(g)) void stillThere(l);
+          }, GONE_CHECK_MS);
           return;
         }
         l.serverMissing = true;
@@ -365,8 +378,37 @@ function applyUser(u: User) {
   if (!authState.isInitialized) authState.setInitialized(true);
 }
 
+const providerIds = (uid: string): string[] =>
+  auth.currentUser?.uid === uid ? auth.currentUser.providerData.map((p) => p.providerId) : [];
+
+/** 이 계정이 어떤 방법으로 로그인하는지 기기에 적어 둔다(socialWays.ts). 온보딩 전 계정은 버튼을 잘못 눌러 생긴 빈 계정일 수 있어 적지 않는다 */
+function rememberWays(u: User | null) {
+  if (u?.onboardingDone && auth.currentUser?.uid === u.uid) saveLoginWays(loginWays(providerIds(u.uid), u.uid));
+}
+
+/** '비밀번호가 없어졌다'는 안내를 이 기기에서 이미 보였다 */
+const pwGoneKey = (uid: string) => `mt-pw-gone:${uid}`;
+
+/**
+ * 이메일로 가입한 사람이 같은 이메일의 구글 · 애플로 들어오면 Firebase 가 비밀번호를 지울 수 있다(까닭은 utils/socialLogin.ts passwordGone).
+ * 기록은 그대로지만 다음에 예전 비밀번호를 넣으면 막힌다 — 그 전에 한 번 알려 준다.
+ */
+async function tellPasswordGone(u: User): Promise<void> {
+  const ids = providerIds(u.uid);
+  if (!passwordGone(u.authProvider, ids)) return;
+  if (await AsyncStorage.getItem(pwGoneKey(u.uid)).catch(() => '1')) return;
+  if (auth.currentUser?.uid !== u.uid) return;
+  AsyncStorage.setItem(pwGoneKey(u.uid), '1').catch(() => {});
+  showAlert(
+    t('이제 {names}로 로그인해 주세요', { names: companiesOf(ids) }),
+    "같은 이메일이라 쓰시던 계정으로 들어왔고, 기록도 그대로예요. 대신 예전 비밀번호는 이제 쓸 수 없어요. 비밀번호를 다시 쓰고 싶으면 로그인 화면의 '비밀번호를 잊으셨나요?'에서 새로 만들어 주세요.",
+  );
+}
+
 /** 첫 확정 문서를 받은 뒤 한 번 — 마지막 접속 기록, 구독 다시 확인, 대기자 확인 */
 function greet(u: User) {
+  rememberWays(u);
+  void tellPasswordGone(u);
   const last = Date.parse(u.lastLoginAt);
   if (!Number.isFinite(last) || Date.now() - last > LAST_LOGIN_EVERY_MS) {
     touchLastLogin(u.uid).catch(() => {});
@@ -436,13 +478,31 @@ async function checkWaitlist(u: User, sub: User['sub'], atStart = false) {
   }
 }
 
+/** 계정이 이미 없다는 답(다른 기기에서 탈퇴 · 로그인 만료 · 막힌 계정). 연결 오류는 여기 없다 */
+const GONE = ['auth/user-token-expired', 'auth/user-not-found', 'auth/user-disabled'];
+
+/** 이 계정이 서버에 아직 있나 — 없으면 로그아웃시키고 까닭을 알린다. 물어보지 못했으면(연결 없음) 있는 것으로 본다 */
+async function stillThere(l: Live): Promise<boolean> {
+  try {
+    await l.fu.reload();
+    return true;
+  } catch (e) {
+    if (!GONE.includes(codeOf(e))) return true;
+  }
+  await logoutUser().catch(() => {});
+  showAlert('로그아웃됐어요', '이 계정은 다른 기기에서 삭제됐거나 로그인이 만료됐어요.');
+  return false;
+}
+
 /** 문서가 정말 없을 때(가입 직후 레이스 · 삭제 도중 실패한 계정) — 조금 기다렸다가 없으면 만든다 */
 function scheduleEnsure(l: Live) {
   if (l.ensureTimer) return;
   const g = l.gen;
-  l.ensureTimer = setTimeout(() => {
+  l.ensureTimer = setTimeout(async () => {
     l.ensureTimer = null;
     if (!isCurrent(g) || l.seenDoc) return;
+    // 다른 기기에서 탈퇴한 계정에 빈 문서를 되살리지 않는다(12/28)
+    if (!(await stillThere(l)) || !isCurrent(g) || l.seenDoc) return;
     // 만든 문서는 이 구독으로 들어온다
     ensureUserDoc(l.fu).catch((e) => {
       console.warn('[session] 사용자 문서를 만들지 못했습니다', e);
@@ -481,7 +541,7 @@ function openWithoutServer(g: number) {
           email: fu.email,
           displayName: fu.displayName,
           photoURL: fu.photoURL,
-          authProvider: 'email',
+          authProvider: providerOf(fu),
           role: 'user',
           onboardingDone: !fresh,
           profile: null,

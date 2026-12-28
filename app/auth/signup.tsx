@@ -49,6 +49,8 @@ export default function SignupScreen() {
   const [agree, setAgree] = useState({ terms: false, privacy: false, health: false });
   const allAgreed = agree.terms && agree.privacy && agree.health;
   const social = useSocialSupport() ?? NO_SOCIAL;
+  // 구글 · 애플로 가입하는 중 — 이메일 가입과 겹치지 않게 [가입하기]를 잠근다
+  const [socialBusy, setSocialBusy] = useState(false);
   const emailRef = useRef<TextInputInstance>(null);
   const pwRef = useRef<TextInputInstance>(null);
 
@@ -102,10 +104,16 @@ export default function SignupScreen() {
       }
     } catch (e: any) {
       haptic.error();
+      // 구글 · 애플로 가입한 사람도 여기로 온다 — 막다른 안내 대신 로그인으로 보낸다(로그인 화면이 어떤 방법이었는지 알려 준다)
+      if (e.code === 'auth/email-already-in-use') {
+        showAlert('이미 가입한 이메일이에요', '처음 가입한 방법으로 로그인해 주세요.', [
+          { text: '닫기', style: 'cancel' },
+          { text: '로그인하기', onPress: toLogin },
+        ]);
+        return;
+      }
       const msg =
-        e.code === 'auth/email-already-in-use'
-          ? '이미 사용 중인 이메일입니다.'
-          : e.code === 'auth/invalid-email'
+        e.code === 'auth/invalid-email'
           ? '올바른 이메일 형식이 아닙니다.'
           // 로그인 화면처럼 원인을 나눠 알린다(온8, 12/21 7회차 B2)
           : e.code === 'auth/network-request-failed'
@@ -146,7 +154,7 @@ export default function SignupScreen() {
           {/* 구글 · 애플로 바로(1.1.3 빌드부터 · 설정이 있을 때만) — 입력칸 없이 끝난다 */}
           {anySocial(social) ? (
             <Animated.View entering={enter(1)} style={styles.socialBox}>
-              <SocialButtons sup={social} />
+              <SocialButtons sup={social} onBusy={setSocialBusy} disabled={loading} />
               <View style={styles.orRow}><View style={styles.orLine} /><Text style={styles.orTxt}>또는 이메일로 가입</Text><View style={styles.orLine} /></View>
             </Animated.View>
           ) : null}
@@ -205,7 +213,7 @@ export default function SignupScreen() {
               <PressableScale
                 style={[styles.btn, !allAgreed && styles.btnWait]}
                 onPress={handleSignup}
-                disabled={loading}
+                disabled={loading || socialBusy}
                 accessibilityLabel={t('가입하기')}
                 accessibilityState={{ disabled: loading, busy: loading }}
               >
@@ -273,7 +281,7 @@ const styles = StyleSheet.create({
   consentTxt: { fontSize: 13, color: D.mid, flexShrink: 1 },
   consentLink: { fontSize: 12, color: D.muted, textDecorationLine: 'underline', paddingHorizontal: 4 },
   box: {
-    width: 22, height: 22, borderRadius: 6, borderWidth: 1, borderColor: D.line2,
+    width: 22, height: 22, flexShrink: 0, borderRadius: 6, borderWidth: 1, borderColor: D.line2,
     color: D.bg, fontSize: 14, fontWeight: '800', textAlign: 'center', lineHeight: 21, overflow: 'hidden',
   },
   boxOn: { backgroundColor: D.ink, borderColor: D.ink },
