@@ -1,0 +1,44 @@
+name: 아이폰 스톱워치 그림
+# 이 가지에서만 돈다. 위젯을 작은 앱에 넣어 시뮬레이터에 띄우고 화면을 찍어 이 가지에 남긴다. 배포는 없다.
+on:
+  push:
+    branches: [claude/ios-look-1228]
+permissions:
+  contents: write
+jobs:
+  look:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: 도구
+        run: brew install xcodegen; xcodebuild -version; xcrun simctl list devices available | grep iPhone
+      - name: 묶고 찍기
+        run: |
+          cd ioslook && xcodegen generate
+          mkdir -p ../shots && rm -rf ../shots/*
+          for want in "Pro (" "SE (\|iPhone 17e (\|iPhone 16e ("; do
+            line=$(xcrun simctl list devices available | grep "iPhone" | grep "$want" | grep -v Max | tail -1)
+            [ -z "$line" ] && continue
+            id=$(echo "$line" | grep -oE '[0-9A-F-]{36}')
+            tag=$(echo "$line" | sed -E 's/^ *//; s/ \(.*//; s/ /_/g')
+            xcrun simctl boot $id || true; xcrun simctl bootstatus $id -b > /dev/null
+            xcodebuild test -project Look.xcodeproj -scheme Look -destination "id=$id" -derivedDataPath dd -resultBundlePath "$tag.xcresult" > "../shots/$tag.log" 2>&1; echo "$tag $?"
+            grep -E "error:|warning: .*(Workout|Live)|TEST (SUCC|FAIL)" "../shots/$tag.log" | head -20 | tee "../shots/$tag.txt"; rm "../shots/$tag.log"
+            xcrun xcresulttool export attachments --path "$tag.xcresult" --output-path "att_$tag" || true
+            python3 - "$tag" <<'P'
+          import json,sys,os,shutil
+          t=sys.argv[1]; d=f"att_{t}"
+          for x in json.load(open(f"{d}/manifest.json")):
+            for a in x["attachments"]:
+              n=a["suggestedHumanReadableName"].split("_0_")[0]
+              if a["exportedFileName"].endswith(".png"): shutil.copy(f"{d}/{a['exportedFileName']}", f"../shots/{t}_{n}.png")
+          P
+            xcrun simctl shutdown $id
+          done
+          ls -la ../shots
+      - name: 남기기
+        if: always()
+        run: |
+          git config user.name "claude (laptop)"; git config user.email "noreply@anthropic.com"
+          git add -f shots && git commit -qm "아이폰 스톱워치 그림 $(date +%H:%M)" && git push || true
