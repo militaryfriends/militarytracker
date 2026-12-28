@@ -132,5 +132,5 @@ test('세트 하는 중(12/28): 시작 시각이 같은 알림에만 올라가�
   // 부품이 없는 빌드(1.1.4 의 25 까지)에서는 부르지 않는다
   assert.equal(app.extra.nativeParts.setCount, true);
   assert.match(service, /hasNativePart\('setCount'\)/);
-  assert.match(player, /since: !resting && doingNo \? session\.setOn\?\.at \?\? null : null,/);
+  assert.match(player, /since: resting \? null : at\?\.since \?\? null,/); // 어느 때부터 세는지는 utils/setPhase noticeTime(setPhase1226.test.ts)
 });

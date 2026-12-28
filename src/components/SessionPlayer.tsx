@@ -52,7 +52,7 @@ import { nextCell, PAD_MIN_MEDIA, padMediaSize, padPress, padStep, padSteps, pad
 import { SetPad } from './session/SetPad';
 import { SetWheel } from './session/SetWheel';
 import { SessionMini } from './session/SessionMini';
-import { CHEER_SEC, onAt, setPhase, type SetPhase } from '../utils/setPhase';
+import { CHEER_SEC, noticeTime, onAt, setPhase, type SetPhase } from '../utils/setPhase';
 import { dockSession, undockSession, useDock, useSessionDocked } from '../stores/sessionDock';
 import { usePathname } from 'expo-router';
 
@@ -951,12 +951,16 @@ const SessionBody = memo(function SessionBody() {
     };
     liveRef.current = () => {
       const ends = useAppStore.getState().session?.restEndsAt ?? null;
-      const resting = !!ends && ends > Date.now();
+      const now = Date.now();
+      const resting = !!ends && ends > now;
+      // 화면과 같은 규칙으로(utils/setPhase noticeTime) — [시작]을 안 눌러도 쉬는 시간이 끝나고 20초가 지나면 화면은 '하는 중'인데 알림에는 시간이 없었다(12/28).
+      // 접어 두고 다른 탭을 보던 중이면 세트를 하고 있다고 보지 않는다
+      const at = nxt ? noticeTime({ restEndsAt: ends, on: doingNo ? session.setOn?.at ?? null : null, now, away: docked, backAt: useDock.getState().backAt }) : null;
       void showWorkoutNotice({
         kind: resting ? 'rest' : 'set',
-        title: resting && ends ? restTitle(ends) : doingNo ? tx('{v}세트 하는 중', { v: doingNo }) : tx('운동 중 · 다음 세트 차례'),
+        title: resting && ends ? restTitle(ends) : at?.doing && nxt ? tx('{v}세트 하는 중', { v: nxt.si + 1 }) : tx('운동 중 · 다음 세트 차례'),
         endsAt: resting ? ends : null,
-        since: !resting && doingNo ? session.setOn?.at ?? null : null,
+        since: resting ? null : at?.since ?? null,
         body: noticeRef.current.body,
         oneTap: noticeRef.current.oneTap,
       });

@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { AUTO_SET_MAX_MS, AUTO_SET_MS, onAt, setPhase } from '../setPhase';
+import { AUTO_SET_MAX_MS, AUTO_SET_MS, onAt, setPhase, noticeTime } from '../setPhase';
 
 const read = (p: string) => readFileSync(p, 'utf8');
 const T = 1_000_000_000;
@@ -68,4 +68,21 @@ test('접어 두기: 묻지 않고 접고, 화면은 지우지 않는다(타이�
   assert.match(layout, /\{session && <SessionPlayer \/>\}/);
   // 탭 화면의 아래 여백이 '운동 중' 한 줄만큼 늘어난다
   assert.match(read('src/components/TabBar.tsx'), /\(docked \? MINI_H \+ MINI_GAP : 0\)/);
+});
+
+test('나갈 때 알림의 시간은 화면과 같은 규칙 — [시작]을 안 눌러도 센다(12/28)', () => {
+  const end = 1_000_000_000_000;
+  const n = (o: Partial<Parameters<typeof noticeTime>[0]>) => noticeTime({ restEndsAt: null, on: null, now: end, ...o });
+  // [시작]을 누른 세트
+  assert.deepEqual(n({ on: end - 5_000 }), { doing: true, since: end - 5_000 });
+  // 쉬는 시간이 끝나고 20초가 지나 화면이 저절로 '하는 중' — 예전에는 알림에 시간이 없었다
+  assert.deepEqual(n({ restEndsAt: end, now: end + AUTO_SET_MS + 1_000 }), { doing: true, since: end });
+  // 휴식이 막 끝났을 때 나가면 끝난 때부터 센다(글자는 '세트 차례' 그대로)
+  assert.deepEqual(n({ restEndsAt: end, now: end + 3_000 }), { doing: false, since: end });
+  // 쉬는 중에는 줄어드는 시간이 따로 있다. 첫 세트 앞 · 10분 넘게 손대지 않은 운동에는 시간이 없다
+  assert.deepEqual(n({ restEndsAt: end + 30_000 }), { doing: false, since: null });
+  assert.deepEqual(n({}), { doing: false, since: null });
+  assert.deepEqual(n({ restEndsAt: end, now: end + AUTO_SET_MAX_MS + 1 }), { doing: false, since: null });
+  // 접어 두고 다른 탭을 보던 중이면 세트를 하고 있다고 하지 않는다. 휴식이 끝난 지 얼마인지만
+  assert.deepEqual(n({ restEndsAt: end, now: end + 60_000, away: true }), { doing: false, since: end });
 });

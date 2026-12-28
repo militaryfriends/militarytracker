@@ -47,6 +47,19 @@ export function setPhase({ restEndsAt, on, now, away, backAt = 0 }: PhaseIn): Ph
   return { phase: 'ready', since: null, rested: true, flipAt: null };
 }
 
+/**
+ * 앱을 나갈 때 알림에 얹을 시간 — 화면과 같은 규칙(12/28 대표: "세트 들어가도 만약에 백그라운드 나가면 상단바에 띄워줘").
+ *  · 세트 하는 중: 시작한 때부터. [시작]을 안 눌러도 화면이 '하는 중'으로 넘어갔으면 같은 때부터 센다
+ *  · 세트 차례인데 방금 쉬는 시간이 끝났으면: 휴식이 끝난 때부터 — 나가 있는 동안은 앱이 멈춰 '하는 중'으로 못 바꾸니 미리 센다
+ *  · 그 밖(첫 세트 앞, 10분 넘게 손대지 않음): 시간 없음
+ */
+export function noticeTime(p: PhaseIn): { doing: boolean; since: number | null } {
+  const h = setPhase(p);
+  if (h.phase === 'doing') return { doing: true, since: h.since };
+  const late = p.restEndsAt ? p.now - p.restEndsAt : -1;
+  return { doing: false, since: h.phase === 'ready' && h.rested && late >= 0 && late < AUTO_SET_MAX_MS ? p.restEndsAt : null };
+}
+
 /** [시작]을 누른 세트 — 기기에 저장되는 운동(session)에 같이 담긴다 */
 export interface SetOn { ex: string; si: number; at: number }
 
