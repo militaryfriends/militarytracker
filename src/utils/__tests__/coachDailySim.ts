@@ -73,10 +73,10 @@ export function live(p: Person, seed: number, from = '2026-12-28', hook?: Hook):
       };
       for (const tab of (['home', 'plan', 'diet'] as const).slice(0, 1 + Math.floor(r() * 3))) {
         opens++; log = seeTalk(log, date);
-        // 코치에게 한 말에서 나온 물음 창이 먼저다
-        if (autos < 3 && r() < (p.asks ?? 0) / 4) { autos++; asks[d]++; continue; }
         const h = hook?.open({ at, date, tab, autos });
         if (h) { autos += h.shown; if (h.shown || h.hold) continue; }
+        // 코치에게 한 말에서 나온 물음 창이 먼저다
+        if (autos + (h?.keep ?? 0) < 3 && r() < (p.asks ?? 0) / 4) { autos++; asks[d]++; continue; }
         const got = pickTalk(f, log, { tab, today: date, now: at, autos: autos + (h?.keep ?? 0), cheer: hook ? hook.cheer(at, autos) : undefined });
         if (!got) continue;
         autos++;

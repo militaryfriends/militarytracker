@@ -1,4 +1,5 @@
 import { ReactNode, useRef } from 'react';
+import type { ScrollViewInstance } from 'react-native';
 import {
   Platform,
   View, StyleSheet, ActivityIndicator,
@@ -63,7 +64,7 @@ export function Body({ children, style, tab, toEnd }: { children: ReactNode; sty
   // 안드로이드 전체 화면(edge-to-edge)에서 맨 아래 안내문이 시스템 내비게이션 바에 가려지지 않게(10/31 피드백 7-6)
   const insets = useSafeAreaInsets();
   const tabSpace = useTabSpace();
-  const box = useRef<ScrollView>(null);
+  const box = useRef<ScrollViewInstance>(null);
   const gone = useRef(!toEnd);
   return (
     <ScrollView
