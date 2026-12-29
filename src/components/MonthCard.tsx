@@ -87,7 +87,7 @@ const s = themed(() => StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 52, paddingHorizontal: 18, marginBottom: 12, borderRadius: 18, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.panel },
   lineTxt: { flex: 1, fontSize: 15, fontWeight: '700', color: colors.ink },
   scrim: { flex: 1, backgroundColor: colors.scrim, alignItems: 'center', justifyContent: 'center', padding: 16 },
-  dim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: colors.bg, opacity: 0.7 },
+  dim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: colors.bg, opacity: 0.92 },
   wrap: { width: '100%', maxWidth: 400 },
   card: { backgroundColor: colors.panel, borderRadius: 24, padding: 20, borderWidth: 1, borderColor: colors.line2 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, paddingVertical: 9 },

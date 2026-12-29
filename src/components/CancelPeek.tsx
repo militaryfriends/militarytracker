@@ -49,7 +49,7 @@ const s = themed(() => StyleSheet.create({
   ask: { fontSize: 13.5, lineHeight: 20, color: colors.mid },
   see: { fontSize: 13.5, lineHeight: 20, fontWeight: '800', color: colors.ink, textDecorationLine: 'underline' },
   scrim: { flex: 1, backgroundColor: colors.scrim, alignItems: 'center', justifyContent: 'center', padding: 16 },
-  dim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: colors.bg, opacity: 0.7 },
+  dim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: colors.bg, opacity: 0.92 },
   wrap: { width: '100%', maxWidth: 400 },
   card: { backgroundColor: colors.panel, borderRadius: 24, padding: 22, paddingTop: 8, borderWidth: 1, borderColor: colors.line2 },
   txt: { fontSize: 14.5, lineHeight: 22, color: colors.ink, textAlign: 'center', marginTop: 16 },
