@@ -767,8 +767,8 @@ const SessionBody = memo(function SessionBody() {
   const sugSets = rx ? (session.fit?.mins != null ? Math.min(rx.sets, cur.sets.length) : rx.sets) : 0;
   const sug = rx && last ? suggestNext(last.detail, rx.reps, { step: suggestStep(e?.eq), minSets: sugSets }) : null;
   // 가볍게 하기로 한 날 · 막 나은 곳에 힘이 실리는 종목 · 오래 쉬었다 온 종목에는 무게를 올리자고 하지 않는다(12/25)
-  const calm = !!session.fit?.light || lighter > 0 || hurts(cur.id, healedOf(care, careDay())) || (!!last && longGap(last.date, careDay()));
-  const showSug = !!sug && !calm && !isSuggestOff(session.suggestOff, cur.id) && offerToday(sug, cur.sets);
+  const calm = !!session.fit?.light || hurts(cur.id, healedOf(care, careDay())) || (!!last && longGap(last.date, careDay()));
+  const showSug = !!sug && !calm && !lighter && !isSuggestOff(session.suggestOff, cur.id) && offerToday(sug, cur.sets);
   // 지난 기록 펼치기 — 기록이 2일 이상일 때만 누를 수 있다(그보다 적으면 예전 한 줄 그대로)
   // 시간 종목(플랭크 등)은 초를 '회'로 읽게 되어 펼치지 않는다 — 예전 한 줄 그대로
   const canHist = history.length >= HISTORY_MIN && !(rx && repTarget(rx.reps)?.timed);

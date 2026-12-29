@@ -92,6 +92,6 @@ test('화면 — 지난 기록 줄은 사실 그대로, 흐린 무게만 낮춘�
   assert.match(p, /const lastLine = last \? \(/);
   assert.match(p, /fmtSets\(cur\.id, last\.detail\)/);
   assert.doesNotMatch(p, /setHint\(cur\.sets, last\?\.detail/);
-  assert.match(p, /lighter > 0 \|\|/);
+  assert.match(p, /!!sug && !calm && !lighter/);
   assert.match(read('src/stores/appStore.ts'), /hurtAfter\(log\.hurt/);
 });
