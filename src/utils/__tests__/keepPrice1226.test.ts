@@ -49,7 +49,7 @@ test('막지 않는다 — 한 번만, 채운 버튼은 스토어를 여는 쪽,
   assert.match(s, /sub\.status === 'canceled'/);
   const set = read('app/profile/settings.tsx');
   assert.match(set, /billing \? \[\{ text: '구독 관리 · 해지', onPress: \(\) => openManageSubscription\(manageUrl\) \}\]/);
-  // 나머지 해지 버튼은 모두 이 길로
-  assert.equal(read('app/subscribe.tsx').split('openManage(manageUrl, sub)').length - 1, 2);
+  // 돈 내는 회원의 해지 버튼은 이 길로. 무료 기간의 [취소하기]는 되묻는 한 장에 같은 사실을 담았다(12/29)
+  assert.equal(read('app/subscribe.tsx').split('openManage(manageUrl, sub)').length - 1, 1);
   assert.equal(set.split('openManage(manageUrl, sub)').length - 1, 1);
 });

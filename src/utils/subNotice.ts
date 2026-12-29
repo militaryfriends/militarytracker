@@ -62,8 +62,9 @@ export function subNotices(sub: Subscription | null | undefined, now: number = D
     const label = deadlineLabel(new Date(deadline));
     const body = tx('{label}까지 취소하면 결제되지 않아요. 취소는 설정 › 구독에서.', { label });
     if (end - now > 9 * DAY) {
-      // 한국 스토어는 유료로 바뀌기 전에 애플 · 구글이 직접 동의를 묻고, 답이 없으면 결제 없이 끝낸다 — 이어 쓰려는 사람이 놓치지 않게(12/25)
-      const ask = tx('{label}까지 취소하면 결제되지 않아요. 계속 쓰시려면 스토어 결제 동의에 답해 주세요.', { label });
+      // 한국 스토어는 유료로 바뀌기 전에 애플 · 구글이 직접 동의를 묻고, 구글은 답이 없으면 결제 없이 끝낸다 — 이어 쓰려는 사람이 놓치지 않게(12/25).
+      // 묻지 않는 나라도 있어 '물으면'이라고 말한다(12/29)
+      const ask = tx('{label}까지 취소하면 결제되지 않아요. 계속 쓰시려면 스토어가 물을 때 동의해 주세요.', { label });
       push({ key: 'trial-7', at: noonOf(deadline, 7), title: '무료 체험이 일주일 남았어요', body: ask }, deadline);
     }
     push({ key: 'trial-2', at: noonOf(deadline, 2), title: '무료 체험 해지 마감이 이틀 남았어요', body }, deadline);

@@ -114,11 +114,12 @@ export function OnceNote() {
       } else if (note.kind === 'soon') {
         const date = fmtDate(new Date(note.endMs), { month: 'long', day: 'numeric' });
         showAlert(t('무료가 {date}에 끝나요', { date }), [
-          price?.krw ? t(price.yearly ? '계속 쓰시면 그 뒤로 1년마다 {price}이에요.' : '계속 쓰시면 그 뒤로 매월 {price}이에요.', { price: price.price })
+          price?.krw && mine.source === 'android' ? t(price.yearly ? '계속 쓰겠다고 답하셨을 때만 그 뒤로 1년마다 {price} 결제돼요.' : '계속 쓰겠다고 답하셨을 때만 그 뒤로 매월 {price} 결제돼요.', { price: price.price })
+            : price?.krw ? t(price.yearly ? '계속 쓰시면 그 뒤로 1년마다 {price}이에요.' : '계속 쓰시면 그 뒤로 매월 {price}이에요.', { price: price.price })
             // 스토어가 따로 묻지 않는 나라는 가만히 있으면 결제된다
             : price ? t(price.yearly ? '그 뒤로는 1년마다 {price} 자동 결제예요.' : '그 뒤로는 매월 {price} 자동 결제예요.', { price: price.price }) : t('그 뒤로는 자동 결제로 이어져요.'),
           // 구독 화면과 같은 말로 : 여기는 '자동 결제', 저기는 '답하지 않으면 결제 없이 끝나요'라 반대로 읽혔다(12/29 검수)
-          price?.krw ? t(mine.source === 'android' ? '결제 전에 스토어가 계속할지 물어봐요. 답하지 않으면 결제 없이 끝나요.' : '결제 전에 스토어가 계속할지 물어봐요.') : '',
+          price?.krw ? t(mine.source === 'android' ? '그 전에 스토어가 물어봐요. 답하지 않으면 결제 없이 끝나요.' : '결제 전에 스토어가 계속할지 물어봐요.') : '',
           t('안 쓰실 거면 {by}까지 취소하시면 결제되지 않아요.', { by: deadlineLabel(new Date(note.cancelBy)) }),
         ].filter(Boolean).join('\n'), [
           { text: '취소하는 곳 보기', onPress: () => router.push('/subscribe') },

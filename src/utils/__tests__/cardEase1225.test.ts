@@ -36,8 +36,12 @@ test('약속한 [취소하기]는 무료 기간 화면 맨 위 상자에 진짜 
   const box = sub.slice(at, at + 700);
   assert.match(box, /<PressableScale style=\{s\.cancelBtn\} onPress=\{askCancel\} accessibilityRole="button">/);
   // 한 번 되묻되 길을 막지 않는다 — '취소하러 가기'는 스토어를 열고, 남은 무료 기간이 언제까지인지 사실대로 말한다(12/29)
-  const ask = sub.slice(sub.indexOf('function askCancel()'), sub.indexOf('function askCancel()') + 900);
-  assert.match(ask, /openManage\(manageUrl, sub\)/);
+  const ask = sub.slice(sub.indexOf('function askCancel()'), sub.indexOf('  function keepFreeFirst('));
+  // 여기서 물은 사람에게 창을 또 띄우지 않는다: 가격 사실까지 이 한 장에 담고 바로 스토어로(12/29)
+  assert.match(ask, /const go = \(\) => openManageSubscription\(manageUrl\);/);
+  assert.doesNotMatch(ask, /openManage\(|await|getOfferings/);
+  assert.match(ask, /keepPriceOf\(sub\.productId, products, localDate\(\)\)/);
+  assert.equal(ask.split('showAlert(').length - 1, 1);
   assert.match(ask, /text: '취소하러 가기', onPress: go/);
   assert.match(ask, /text: '계속 쓰기', style: 'cancel', main: true/);
   assert.match(ask, /\{date\}이 지나면/);
