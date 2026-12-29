@@ -4199,5 +4199,11 @@
  "부르지 않기": "No name",
  "인사할 때 가끔 {name}님이라고 불러요.": "Your coach calls you {name} now and then.",
  "이름 없이 말해요.": "Your coach talks without using a name.",
- "글자로만 12자까지 적어 주세요. 숫자나 기호가 있으면 부르기 어려워요.": "Use letters only, up to 12. Numbers and symbols are hard to say."
+ "글자로만 12자까지 적어 주세요. 숫자나 기호가 있으면 부르기 어려워요.": "Use letters only, up to 12. Numbers and symbols are hard to say.",
+ "{n}주 전 첫 {ex}{v} {a}kg이었어요. 오늘은 {b}kg이에요.": "Your first {ex}, {n} weeks ago: {a}kg. Today: {b}kg.",
+ "{n}주 전 {ex}{v} {a}kg이었어요. 오늘은 {b}kg이에요.": "{ex}, {n} weeks ago: {a}kg. Today: {b}kg.",
+ "{n}주 전 첫 {ex}{v} {a}번이었어요. 오늘은 {b}번이에요.": "Your first {ex}, {n} weeks ago: {a} reps. Today: {b} reps.",
+ "{n}주 전 {ex}{v} {a}번이었어요. 오늘은 {b}번이에요.": "{ex}, {n} weeks ago: {a} reps. Today: {b} reps.",
+ "{n}주 전 첫 {ex}{v} {a}초였어요. 오늘은 {b}초예요.": "Your first {ex}, {n} weeks ago: {a} seconds. Today: {b} seconds.",
+ "{n}주 전 {ex}{v} {a}초였어요. 오늘은 {b}초예요.": "{ex}, {n} weeks ago: {a} seconds. Today: {b} seconds."
 }

@@ -39,6 +39,8 @@ export function easeToday(kg: number): () => void {
 /** 못 먹는 음식에 넣은 뒤 */
 export const noteFood = (n: AvoidNote) => edit({ food: { on: careDay(), words: n.words, note: n.id, now: useAppStore.getState().profile?.allergy ?? '' } });
 
+/** 그때와 지금을 말했다 */
+export const noteThen = (ex: string) => edit({ then: [...logNow().then, { ex, on: careDay() }] });
 /** 코치가 부르는 이름 — 빈 글이면 부르지 않는다 */
 export const setCallName = (name: string) => edit({ name });
 /** 이번 말에서 부를 이름. 부르면 오늘은 부른 것으로 적는다 */

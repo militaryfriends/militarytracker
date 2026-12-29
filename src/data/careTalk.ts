@@ -4,6 +4,7 @@
  *  · 줄인 것은 "오늘만"이라고 적는다. 아픈 곳은 끌 때까지 이어지므로 "오늘만"이라고 하지 않는다.
  */
 import type { WhyCut } from '../utils/careLog';
+import type { Then } from '../utils/careThen';
 import type { Facts, Reply, Talk } from './coachTalk';
 
 export const WHY_LIGHT: Record<WhyCut, string> = {
@@ -107,4 +108,12 @@ export const BACK_NOTICE = { title: '오늘부터 다시예요', body: '첫날�
 export const CALL_SET = {
   title: '코치가 부르는 이름', empty: '부르지 않기', like: '인사할 때 가끔 {name}님이라고 불러요.', none: '이름 없이 말해요.',
   bad: '글자로만 12자까지 적어 주세요. 숫자나 기호가 있으면 부르기 어려워요.',
+};
+
+// ─── 그때와 지금 ───────────────────────────────────────────────────────────
+/** [기기에 있는 것이 첫 기록일 때, 아닐 때] */
+export const THEN_LINE: Record<Then['kind'], readonly [string, string]> = {
+  kg: ['{n}주 전 첫 {ex}{v} {a}kg이었어요. 오늘은 {b}kg이에요.', '{n}주 전 {ex}{v} {a}kg이었어요. 오늘은 {b}kg이에요.'],
+  reps: ['{n}주 전 첫 {ex}{v} {a}번이었어요. 오늘은 {b}번이에요.', '{n}주 전 {ex}{v} {a}번이었어요. 오늘은 {b}번이에요.'],
+  sec: ['{n}주 전 첫 {ex}{v} {a}초였어요. 오늘은 {b}초예요.', '{n}주 전 {ex}{v} {a}초였어요. 오늘은 {b}초예요.'],
 };

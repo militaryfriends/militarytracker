@@ -48,6 +48,7 @@ import { plural, t as tx, tr } from '../i18n';
 import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
 import { prefsOf, restFor, REST_FALLBACK, REST_STEP } from '../utils/restPref';
 import { lighterKg, lighterSets } from '../utils/careFollow';
+import { ThenLine } from './ThenLine';
 import { careDay, fitCtx, healedOf, lateMin, lightDaysOf, pickOrder, timeLeft } from '../utils/todayFit';
 import { hurts, hurtsWhere, jointWords } from '../data/joints';
 import { sessionBackAction } from '../utils/sessionBack';
@@ -1429,6 +1430,7 @@ const SessionBody = memo(function SessionBody() {
 
         {/* 아래 줄(12/24) — 가운데 큰 자리는 세트마다 누르는 '세트 완료'. 이전 · 다음 종목은 양옆 작은 화살표(종목 탭으로도 옮긴다).
             세트를 다 끝내면 큰 버튼이 '다음 종목'(마지막 종목이면 '운동 완료')으로 바뀐다 */}
+        {step.kind === 'next' && !sel ? <ThenLine ex={cur.id} sets={cur.sets} timed={timed} /> : null}
         <View style={[s.navRow, sel && s.gone]}>
           <PressableScale
             style={s.navArrow}
