@@ -52,7 +52,7 @@ test('10% · 90% 응원이 25 · 75와 겹치지 않고, 새 응원은 모두 �
   assert.deepEqual([10, 25, 34, 40, 59, 60, 75, 89, 90, 99].map((n) => hit(n)), ['pct10', 'pct20', 'pct30', 'pct40', 'pct50', 'pct60', 'pct70', 'pct80', 'pct90', 'pct90']);
   const lines = TALKS.filter((x) => /^pct/.test(x.id)).flatMap((x) => [...x.lines]);
   assert.equal(new Set(lines).size, lines.length);
-  assert.deepEqual(TALKS.filter((x) => x.big).map((x) => x.id), ['pct50', 'pct90']);
+  assert.deepEqual(TALKS.filter((x) => x.big).map((x) => x.id), ['pct50why', 'pct50', 'pct90']);
   // 그 사이에는 두 주가 지났고 2% 넘게 올랐을 때만
   assert.deepEqual([hit(34, { n: 31, days: 14 }), hit(34, { n: 31, days: 13 }), hit(32, { n: 31, days: 40 }), hit(31, { n: 31, days: 40 })], ['pctUp', '', '', '']);
   // 내려갔으면 아무 말도 없고, 다시 올라와도 같은 고비를 또 축하하지 않는다

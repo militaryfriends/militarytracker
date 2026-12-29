@@ -25,7 +25,8 @@ import { anyPopup, useCover, useOtherPopup, usePopup } from '../stores/popupStor
 import { askNowCtx } from '../services/coachDo';
 import { quietChat } from '../utils/coachAsk';
 import { othersNow } from '../services/coachOthers';
-import { helloNow, hushNow, seenNow, talkNow, type TalkView } from '../services/coachTalkNow';
+import { helloNow, hushNow, seenNow, talkNow, whyHello, type TalkView } from '../services/coachTalkNow';
+import { yearComing } from '../services/year';
 import { dayIdsNow } from '../hooks/useTodayDay';
 import { moneySlot, tooSoon, wroteNow } from '../services/nudgeLedger';
 import { markShown, nextAsk, type AskTab } from '../utils/coachBook';
@@ -37,6 +38,7 @@ const SETTLE_MS = 600;
 /** 다른 창이 떠 있으면 조금 기다렸다 다시 본다 */
 const AGAIN_MS = 1500;
 const AGAIN = 4;
+const YEAR_WAITS = 8;
 const DONE_MS = 7000;
 
 const tabOf = (path: string): AskTab | null => (/^\/tabs\/(home|plan|diet|my)$/.exec(path)?.[1] as AskTab | undefined) ?? null;
@@ -72,10 +74,13 @@ export function CoachAsk({ path, busy }: { path: string; busy: boolean }) {
   useEffect(() => {
     if (!tab || !uid || busy) return;
     let tries = 0;
+    let waits = 0;
     let timer: ReturnType<typeof setTimeout>;
     const look = () => {
       // 답을 고르는 중이면 그대로 둔다(다른 앱에 다녀와도 사라지지 않게)
       if (talking.current) return;
+      // 새해 장면이 곧 뜬다. 길어야 5초
+      if (tab === 'home' && yearComing() && ++waits <= YEAR_WAITS) { timer = setTimeout(look, SETTLE_MS); return; }
       if (!free()) { if (++tries < AGAIN) timer = setTimeout(look, AGAIN_MS); return; }
       const st = useAppStore.getState();
       seenNow();
@@ -88,7 +93,7 @@ export function CoachAsk({ path, busy }: { path: string; busy: boolean }) {
       // 방금 다른 것이 떴으면 물음 창도 다음에(12/30)
       const pick = tooSoon() ? null : nextAsk(book, tab, ctx, tab === 'diet' || tab === 'my' ? [] : othersNow());
       if (!pick) { setTalk(talkNow(tab)); return; }
-      const hello = helloNow();
+      const hello = ('other' in pick && pick.other.kind === 'back' ? whyHello() : undefined) ?? helloNow();
       st.editBook((b) => markShown(b, pick, ctx.care));
       wroteNow('talk', true);
       openAsk({ ...('notes' in pick ? { notes: pick.notes.map((n) => n.id) } : { other: pick.other }), ...(hello ? { hello } : {}) });

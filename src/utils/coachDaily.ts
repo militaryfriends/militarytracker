@@ -97,7 +97,7 @@ export function pickTalk(f: Facts, raw: TalkLog, c: PickCtx): Picked | null {
   const ok = TALKS.filter((t) => t.tabs.includes(c.tab)
     && (n === 0 || (!!t.any && (t.rank >= 4 || (log.asked !== c.today && since(log.extra || undefined, c.today) >= EXTRA_DAYS && (wait < 0 || wait >= GAP_MS)))))
     && !(t.cheer && c.cheer === false)
-    && !((f.soft || f.pain || pushed) && t.push) && !(f.noFood && t.food)
+    && !((f.soft || f.pain || f.shook || pushed) && t.push) && !(f.noFood && t.food)
     && !(asks(t) && (quietAsk || (t.rank < 4 && log.run >= RUN)))
     && since(log.last[t.id], c.today) >= t.every
     && !(log.rest[t.id] && between(c.today, log.rest[t.id]) > 0)

@@ -122,12 +122,15 @@ const pctUp = (id: string, first: boolean, lines: readonly string[]): Talk => ({
   ...PCT, id, every: 14, lines, vars: (f) => { const x = says(f); return { ...PCT.vars(f), u: x && 'up' in x ? x.up : 0 }; },
   when: (f) => { const x = says(f); return !!x && 'up' in x && x.first === first && wake(f); },
 });
+const HALF = pctAt(50, '목표 몸까지 {n}%, 절반을 채우셨어요. 전부 직접 해내신 거예요.', true);
 const PCTS: readonly Talk[] = [
+  // 시작한 이유를 적어 둔 회원에게는 절반 온 날 그 말을 돌려준다(12/30 케어 ⑦)
+  { ...HALF, id: 'pct50why', lines: ['목표 몸까지 {n}% 왔어요. “{said}”라고 적으셨죠. 남은 절반도 같이 가요.'], when: (f) => !!f.why && HALF.when(f), vars: (f) => ({ ...PCT.vars(f), said: f.why ?? '' }) },
   pctAt(10, '첫 10%가 제일 어려워요. 넘으셨어요.'),
   pctAt(20, '목표 몸까지 {n}% 왔어요. 방향 잘 잡으셨어요.'),
   pctAt(30, '{n}%예요. 10%를 벌써 세 번 넘으셨어요.'),
   pctAt(40, '목표 몸까지 {n}% 왔어요. 절반이 가까워졌어요.'),
-  pctAt(50, '목표 몸까지 {n}%, 절반을 채우셨어요. 전부 직접 해내신 거예요.', true),
+  HALF,
   pctAt(60, '{n}% 왔어요. 이제 온 길이 남은 길보다 길어요.'),
   pctAt(70, '목표 몸까지 {n}% 왔어요. 처음보다 훨씬 가까워졌어요.'),
   pctAt(80, '{n}%예요. 이제 {r}%만 남았어요.'),
@@ -226,7 +229,7 @@ export const TALKS: readonly Talk[] = [
     lines: ['{n}일 만이네요. 오늘은 {d}부터 이어서 할까요?', '{n}일 만이에요. 오늘 {d} 해 볼까요?', '다음은 {d} 차례예요. 오늘 이어서 해 볼까요?', '며칠 쉬었으니 첫 종목만 해 봐도 좋아요. 어때요?', '오늘은 {d} 어때요? 천천히 해도 돼요.'], vars: (f) => ({ n: f.gap ?? 0, d: f.day ?? '' }), picks: GOING },
   { id: 'gap7', tabs: HOME, rank: 3, every: 3, push: true, quote: 'back', when: (f) => rested(f, 7, 21) && (f.away ?? 0) >= 5 && todo(f),
     lines: ['오랜만이에요. 오늘 가볍게 해 볼까요?', '{n}일 만이네요. 몸만 풀어도 충분해요. 해 볼까요?', '돌아오셨네요. 하던 데서 그대로 이어 갈까요?', '다시 봐서 반가워요. 오늘은 첫 종목만 어때요?'], vars: (f) => ({ n: f.gap ?? 0 }), picks: GOING },
-  { id: 'gap21', tabs: HOME, rank: 3, every: 5, when: (f) => rested(f, 21, 9999) && (f.away ?? 0) >= 14 && wake(f) && !f.done,
+  { id: 'gap21', tabs: HOME, rank: 3, every: 5, when: (f) => rested(f, 21, 9999) && !f.shook && (f.away ?? 0) >= 14 && wake(f) && !f.done,
     lines: ['정말 오랜만이에요. 다시 천천히 해 볼까요?', '다시 와 주셨네요. 처음부터 천천히 해도 돼요.', '반가워요. 오늘은 둘러보기만 해도 괜찮아요.'], picks: [{ a: 'go', label: '다시 해 볼래요' }, { a: 'rest', label: '오늘은 쉴래요' }, { a: 'okay', label: '구경만 할게요', re: 'fine' }] },
   // 앱은 켜고 있었으니 '돌아오셨네요' 라고 하지 않는다
   { id: 'gapHere', tabs: HOME, rank: 3, every: 5, push: true, when: (f) => rested(f, 7, 9999) && (f.away ?? 0) < 5 && todo(f) && !f.offDay,
