@@ -3,12 +3,17 @@ import type { Ans, Facts, Talk } from '../../data/coachTalk';
 import { answerTalk, between, holidayOf, missTalk, NO_TALK, pickTalk, seeTalk, softOf, toldPct, pctToldOf, toldTalk, yesterday, type TalkLog } from '../coachDaily';
 import type { AskTab } from '../coachBook';
 import { monthsToday, weekRun } from '../stageCheer';
+import { justBack, lastRest, restNow, startRest, type Rest } from '../restDays';
 
 export interface Person {
   name: string; /** 주에 몇 번 하나 */ goal: number; /** 운동하는 요일 */ on: readonly number[]; /** 그날 정말 할 확률 */ will: number;
   hours: readonly number[]; /** 운동하는 시각 */ gym: number; meals: number; weighs: number; answers: number; closes: number;
   pro?: boolean; noFood?: boolean; restSet?: boolean; away?: readonly [number, number]; pain?: readonly [number, number]; total?: number; joined?: number;
   mood?: (d: number) => Ans | null; asks?: number; pct?: number;
+  /** 며칠을 돌리나(없으면 60) · 프로젝트를 시작한 지 d 일째의 진행률 */
+  days?: number; pctAt?: (d: number) => number;
+  /** 케어 말(12/30)까지 : 아픈 곳 · 버거운 무게 · 바꾼 종목 · 쉬어 가기. restAt = 며칠째에 닷새 쉬겠다고 하나 */
+  care?: boolean; restAt?: number;
 }
 export const PEOPLE: readonly Person[] = [
   { name: '꾸준한 사람(주 4회, 답 잘 함)', goal: 4, on: [1, 2, 4, 6], will: 0.92, hours: [8, 12, 18, 21], gym: 19, meals: 0.8, weighs: 7, answers: 0.7, closes: 0, pro: true, total: 40, joined: 60, restSet: true, asks: 0.3 },
@@ -31,7 +36,7 @@ const MOVES = [['벤치프레스', '인클라인 덤벨프레스', '케이블 �
 export const fill = (line: string, v: Record<string, string | number>): string => line.replace(/\{(\w+)\}/g, (_, k: string) => String(v[k] ?? `{${k}}`));
 
 /** 구독 쪽에서 저절로 뜨는 것까지 같이 돌릴 때(nudgeSixty1229.test.ts). 켤 때마다 먼저 부르고, 띄웠으면 그 켬에는 일상 말이 없다 */
-export interface Hook { open(o: { at: number; date: string; tab: AskTab; autos: number }): { shown: number; hold: boolean; keep: number }; cheer(at: number, autos: number): boolean; said(at: number, talk: Talk): void }
+export interface Hook { open(o: { at: number; date: string; tab: AskTab; autos: number; hour: number; did: readonly string[]; f: Facts; rest: Rest | null }): { shown: number; hold: boolean; keep: number }; cheer(at: number, autos: number): boolean; said(at: number, talk: Talk): void }
 export function live(p: Person, seed: number, from = '2026-12-28', hook?: Hook): { shown: Shown[]; opens: number; asks: number[] } {
   const r = dice(seed);
   let log: TalkLog = NO_TALK;
@@ -39,7 +44,8 @@ export function live(p: Person, seed: number, from = '2026-12-28', hook?: Hook):
   let opens = 0, total = p.total ?? 0, idx = 0, weighed = 3, streak = 0;
   const did: string[] = p.total ? [new Date(Date.parse(from) - 2 * 86_400_000).toISOString().slice(0, 10)] : [];
   const best: Record<string, number> = {};
-  for (let d = 0; d < DAYS_IN; d++) {
+  let rests: Rest[] = [], lastAt: string | null = null, heavy: string | null = null, swap: { n: number; ex: string } | null = null, sore = false;
+  for (let d = 0; d < (p.days ?? DAYS_IN); d++) {
     const date = new Date(Date.parse(`${from}T00:00:00Z`) + d * 86_400_000).toISOString().slice(0, 10);
     const dow = new Date(`${date}T00:00:00Z`).getUTCDay();
     let autos = 0; asks.push(0);
@@ -48,8 +54,10 @@ export function live(p: Person, seed: number, from = '2026-12-28', hook?: Hook):
     if (r() < 1 / p.weighs) weighed = 0;
     const slots: string[] = [];
     let kcal = 0, pr0 = 0, doneAt = -1, doneName = '', pr: string | null = null, partial = false;
-    const plans = p.on.includes(dow) && r() < p.will;
+    if (p.restAt === d) rests = startRest(rests, 5, date, Date.parse(date));
+    const plans = p.on.includes(dow) && r() < p.will && !restNow(rests, date, lastAt);
     const pain = !!p.pain && d >= p.pain[0] && d < p.pain[1];
+    if (p.care && pain) sore = true;
     if (p.pain && d === p.pain[0]) log = answerTalk(log, 'hurt', { today: date, now: Date.parse(date) });
     const hrs = [...p.hours.filter(() => r() < 0.85), ...(plans ? [p.gym + 1] : [])].sort((a, b) => a - b);
     for (const hour of hrs) {
@@ -58,23 +66,31 @@ export function live(p: Person, seed: number, from = '2026-12-28', hook?: Hook):
       if (plans && doneAt < 0 && hour > p.gym) {
         doneAt = p.gym + 0.8; doneName = NAMES[idx % 4]; total++; did.push(date); partial = r() < 0.1;
         const ex = MOVES[idx % 4][0]; const w = (best[ex] ?? 0) + (r() < 0.35 ? 1 : 0); pr = best[ex] !== undefined && w > best[ex] ? ex : null; best[ex] = w; idx++;
+        lastAt = new Date(at).toISOString();
+        if (p.care) { if (r() < 0.12) heavy = ex; if (swap) swap.n++; else if (r() < 0.1) swap = { n: 0, ex }; }
       }
       const done = doneAt >= 0;
       const before = did.filter((x) => x < date);
       const monday = new Date(Date.parse(`${date}T00:00:00Z`) - ((dow + 6) % 7) * 86_400_000).toISOString().slice(0, 10);
       streak = 0; for (let k = done ? 0 : 1; did.includes(new Date(Date.parse(`${date}T00:00:00Z`) - k * 86_400_000).toISOString().slice(0, 10)); k++) streak++;
+      const rest = lastRest(rests, lastAt), off = !!restNow(rests, date, lastAt), fresh = justBack(rest, date);
       const f: Facts = {
-        hour, dow, holiday: holidayOf(date, 'ko'), joined: (p.joined ?? 0) + d, day: NAMES[idx % 4], mins: 50, moves: MOVES[idx % 4], done, doneAgo: done ? Math.max(0, hour - doneAt) : 0, doneName, partial: done && partial,
-        run: weekRun(did, date, true), months: monthsToday(new Date(Date.parse(`${from}T00:00:00Z`) - (p.joined ?? 0) * 86_400_000).toISOString().slice(0, 10), date),
-        total, gap: before.length ? between(before[before.length - 1], date) : null, didYesterday: before.length > 0 && between(before[before.length - 1], date) === 1,
+        hour, dow, holiday: holidayOf(date, 'ko'), joined: (p.joined ?? 0) + d, day: off ? null : NAMES[idx % 4], mins: 50, moves: MOVES[idx % 4], done, doneAgo: done ? Math.max(0, hour - doneAt) : 0, doneName, partial: done && partial,
+        run: weekRun(did, date, true, rests), months: monthsToday(new Date(Date.parse(`${from}T00:00:00Z`) - (p.joined ?? 0) * 86_400_000).toISOString().slice(0, 10), date),
+        total, gap: before.length && !off && !fresh ? between(before[before.length - 1], date) : null, didYesterday: before.length > 0 && between(before[before.length - 1], date) === 1,
         week: did.filter((x) => x >= monday).length, weekAll: did.filter((x) => x >= monday).length, weekGoal: p.goal, streak, idle: before.length ? between(before[before.length - 1], date) : null, away: log.seen === date ? log.away : log.seen ? between(log.seen, date) : null, offDay: !!p.restSet && !p.on.includes(dow), pr, stuck: !done && idx % 7 === 3 ? MOVES[idx % 4][1] : null,
-        slots: [...slots], ate: Object.fromEntries(slots.map((x, i) => [x, ['비빔밥', '닭가슴살 샐러드', '김치찌개'][(d + i) % 3]])), kcal, kcalGoal: 2300, protein: pr0, proteinGoal: 130, mealDays: 5, weighed, trend: d % 20 === 9 ? 'with' : d % 20 === 15 ? 'against' : null, checkin: p.pro ? 28 - ((d + 10) % 30) : null, pct: p.pro ? (p.pct ?? 20) + Math.floor(d / 2) : null,
-        pctTold: pctToldOf(log, 'p', date), pctDays: 30 + d,
+        slots: [...slots], ate: Object.fromEntries(slots.map((x, i) => [x, ['비빔밥', '닭가슴살 샐러드', '김치찌개'][(d + i) % 3]])), kcal, kcalGoal: 2300, protein: pr0, proteinGoal: 130, mealDays: 5, weighed, trend: d % 20 === 9 ? 'with' : d % 20 === 15 ? 'against' : null, checkin: p.pro ? 28 - ((d + 10) % 30) : null, pct: p.pctAt ? p.pctAt(d) : p.pro ? (p.pct ?? 20) + Math.floor(d / 2) : null,
+        pctTold: pctToldOf(log, 'p', date), pctDays: p.pctAt ? d : 30 + d, pctHush: !!p.pctAt && d >= 7 && p.pctAt(d) < p.pctAt(d - 7),
         pain, soft: softOf(log, date), noFood: !!p.noFood, canChat: !!p.pro, before: yesterday(log, date), like: log.like ?? null, when: log.when ?? null,
+        ...(p.care ? {
+          hurtDay: sore && log.last.painOn !== date ? { j: '무릎', v: '은', off: pain } : null, heavy: heavy ? { ex: heavy, kg: 40 } : null, tried: swap && swap.n >= 2 ? swap.ex : null,
+          resting: off, restBack: fresh && !(log.last.restBack >= rest!.back), fresh,
+          y27: date.startsWith('2027-01-') ? { week1: date >= '2027-01-04' && date <= '2027-01-10', overLast: !!p.total && !!pr } : null,
+        } : {}),
       };
       for (const tab of (['home', 'plan', 'diet'] as const).slice(0, 1 + Math.floor(r() * 3))) {
         opens++; log = seeTalk(log, date);
-        const h = hook?.open({ at, date, tab, autos });
+        const h = hook?.open({ at, date, tab, autos, hour, did, f, rest });
         if (h) { autos += h.shown; if (h.shown || h.hold) continue; }
         // 코치에게 한 말에서 나온 물음 창이 먼저다
         if (autos + (h?.keep ?? 0) < 3 && r() < (p.asks ?? 0) / 4) { autos++; asks[d]++; continue; }
@@ -86,12 +102,17 @@ export function live(p: Person, seed: number, from = '2026-12-28', hook?: Hook):
         const ask = !!talk.pickMoves || !!talk.picks;
         log = toldTalk(log, { id: talk.id, line: got.line, ask, extra: got.extra }, { today: date, now: at });
         log = toldPct(log, talk.id, 'p', f.pct, date);
+        if (talk.id === 'heavyNext') heavy = null;
+        if (talk.id === 'tried') swap = null;
+        if (talk.id === 'hurtOff' || talk.id === 'hurtDay') log = { ...log, last: { ...log.last, painOn: date } };
         let answer: Ans | null = null;
         if (ask && r() < p.answers) {
           const mood = p.mood?.(d);
           const list = talk.picks ?? [];
           answer = talk.pickMoves ? 'like' : list.find((x) => x.a === mood)?.a ?? list[Math.floor(r() * list.length)].a;
           log = answerTalk(log, answer, { today: date, now: at }, { id: talk.id, like: f.moves[0] });
+          if (p.care && answer === 'healed') sore = false;
+          if (p.care && answer === 'pause') rests = startRest(rests, 3, date, at);
         } else if (ask || r() < p.closes) log = missTalk(log);
         shown.push({ d, date, hour, tab, talk, line: got.line, text: fill(got.line, { ...(talk.vars?.(f) ?? {}), ...(talk.ate ? { food: f.ate[talk.ate.slot] } : {}) }), f, answer });
       }

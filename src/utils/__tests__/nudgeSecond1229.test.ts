@@ -3,11 +3,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { mainIndex } from '../alertLayout';
+import { lastKnownWeight } from '../body';
 import { HELPS, leaveHelps, WEEK_HELPS } from '../../data/helps';
 import { TALKS, type Facts } from '../../data/coachTalk';
+import { NO_TALK, oldPct, pctToldOf } from '../coachDaily';
 import { goHelp } from '../goHelp';
 import { weekNote } from '../onceNote';
-import { monthsToday, RUN_WEEKS, weekRun } from '../stageCheer';
+import { monthsToday, pctSay, RUN_WEEKS, weekRun } from '../stageCheer';
 import { normalizeSub } from '../subscription';
 
 const read = (p: string) => readFileSync(p, 'utf8');
@@ -119,4 +121,38 @@ test('다른 눈 검수(12/30)에서 고친 것', () => {
   assert.equal(mainIndex([{ text: '계속 쓰기', style: 'cancel', even: true }, { text: '취소하러 가기' }]), -1);
   // 답하지 않으면 끝나는 나라에서 '안 쓰실 거면 취소하세요'라고 하지 않는다
   assert.match(readFileSync('src/components/OnceNote.tsx', 'utf8'), /source === 'android' \? '답하신 뒤에 마음이 바뀌시면 \{by\}까지 취소하시면 돼요\.'/);
+});
+
+test('옛 판에서 25%를 축하받은 회원에게 업데이트 직후 20%를 다시 축하하지 않는다', () => {
+  const old = { ...NO_TALK, last: { pct25: '2027-01-02' } };
+  const now = (raw: typeof NO_TALK, pct: number, from = '2026-12-01') => { const l = oldPct(raw, 'p', pct, from, '2027-01-10'); return pctSay(pct, pctToldOf(l, 'p', '2027-01-10'), 40); };
+  assert.equal(now(old, 27), null);
+  assert.equal(now(old, 46), null);
+  // 업데이트한 날 잠깐 내려가 있어도 이미 축하한 50%를 다시 축하하지 않는다
+  assert.equal(pctSay(50, pctToldOf(oldPct({ ...NO_TALK, last: { pct50: '2027-01-02' } }, 'p', 47, '2026-12-01', '2027-01-10'), 'p', '2027-01-13'), 45), null);
+  // 그 뒤로는 새 10%대에서
+  const base = oldPct(old, 'p', 27, '2026-12-01', '2027-01-10');
+  assert.deepEqual(pctSay(31, pctToldOf(base, 'p', '2027-01-15'), 45), { at: 30 });
+  assert.equal(oldPct(base, 'p', 60, '2026-12-01', '2027-01-20'), base);
+  // 축하받은 적이 없거나 지난 프로젝트의 것이면 가장 높은 것 하나
+  assert.deepEqual(now(NO_TALK, 46), { at: 40 });
+  assert.deepEqual(now(old, 12, '2027-01-05'), { at: 10 });
+  const src = readFileSync('src/services/coachTalkNow.ts', 'utf8');
+  assert.match(src, /export function talkNow\([^)]*\)[^{]*\{\s*startPct\(at\);/);
+});
+
+test('지난주의 추세는 지난주에서 본 2주로 센다 : 오늘 기준이면 오른 주와 내린 주가 뒤바뀐다', () => {
+  const now = Date.parse('2027-01-28T19:00:00+09:00');
+  const w = (list: [number, number][]) => list.map(([ago, kg]) => { const at = new Date(now - ago * DAY); return { id: String(ago), userId: 'u', kg, date: at.toISOString().slice(0, 10), createdAt: at.toISOString() }; }).sort((a, b) => b.createdAt.localeCompare(a.createdAt)) as never[];
+  const before = (l: never[], t: number) => l.filter((x: { createdAt: string }) => Date.parse(x.createdAt) < t);
+  const move = (l: never[]) => Math.sign(lastKnownWeight(l, now)! - lastKnownWeight(before(l, now - 7 * DAY), now - 7 * DAY)!);
+  assert.equal(move(w([[16, 79], [15, 79], [8, 78], [2, 78.5], [1, 78.6]])), -1);
+  assert.equal(move(w([[16, 78], [15, 78], [8, 79], [2, 78.5], [1, 78.5]])), 1);
+  assert.match(readFileSync('src/components/body/progress.ts', 'utf8'), /lastKnownWeight\(after as WeightRecord\[\], now\)/);
+});
+test('구독이 끝나 멈췄거나 기간이 끝난 프로젝트에는 진행률 응원이 없다', () => {
+  const src = readFileSync('src/services/coachTalkNow.ts', 'utf8');
+  assert.match(src, /const prog = run && pro \? projectNow/);
+  assert.match(src, /const going = prog && !prog\.ended \? prog : null;/);
+  assert.match(src, /pct: going\?\.pct \?\? null,/);
 });

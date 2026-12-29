@@ -5,7 +5,7 @@
  *  · 달 닫기 : 달의 마지막 날 칸을 닫아 준다
  * 언제 · 누구에게는 utils/year2027.ts · yearScenes.ts, 저절로 뜨는 것이라 넛지 장부에도 묻는다. 둘러보기와 코치의 인사는 이 장면이 닫힌 뒤에 나온다(popupStore).
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, BackHandler, Keyboard, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { usePathname } from 'expo-router';
@@ -41,6 +41,8 @@ import { VowScene } from './VowScene';
 
 const AGAIN_MS = 500;
 const AGAIN = 24;
+/** 다른 창(코치의 말 등)을 닫자마자 전체 화면이 잇달아 뜨지 않게 한 번 쉰다. 첫날 장면은 가입의 이어짐이라 쉬지 않는다 */
+const AFTER_MS = 2500;
 /** 몸 값이 아직 안 왔을 수 있다 : 이만큼은 기다렸다가 다짐만 묻는다 */
 const BODY_WAIT = 6;
 /** 달의 마지막 날에는 오늘 운동을 마쳤거나 이 시각이 지나야 닫는다. 닫은 뒤에 한 번 더 하면 적힌 수가 틀린다 */
@@ -112,6 +114,8 @@ export function YearOpen() {
   // 다른 창 · 둘러보기가 닫히면 다시 본다
   const others = useAnyPopup();
   const touring = useGuideStore((s) => !!s.tour);
+  const shut = useRef(0);
+  useEffect(() => (others ? () => { shut.current = Date.now(); } : undefined), [others]);
   usePopup(!!cur);
   useCover(!!cur);
 
@@ -179,7 +183,8 @@ export function YearOpen() {
       }
       if (++tries < AGAIN) timer = setTimeout(look, AGAIN_MS);
     };
-    look();
+    const rest = due.kind === 'first' ? 0 : shut.current + AFTER_MS - Date.now();
+    if (rest > 0) timer = setTimeout(look, rest); else look();
     return () => clearTimeout(timer);
   }, [cur, uid, saved, due, path, today, joined, mine, months, wake, others, touring]);
 
