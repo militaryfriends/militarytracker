@@ -36,5 +36,10 @@ export function forgetYear(uid: string): void {
   AsyncStorage.removeItem(key(uid)).catch(() => {});
 }
 
+/** 다짐 쓰는 화면을 연다(오늘 탭 · 내 몸 탭의 다짐 줄). 화면은 YearOpen 이 띄운다 */
+const useAsk = create<{ n: number }>(() => ({ n: 0 }));
+export const askVow = (): void => useAsk.setState((s) => ({ n: s.n + 1 }));
+export const useAskVow = (): number => useAsk((s) => s.n);
+
 /** 지금 언어로 보일 다짐 */
 export const vowText = (v: Vow): string => ('pick' in v ? t(VOWS[v.pick]) : v.text);

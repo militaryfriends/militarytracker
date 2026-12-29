@@ -20,6 +20,8 @@ export const FIRST_DAYS = 14;
 
 /** YYYY-MM-DD 는 글자 순서가 날짜 순서다 */
 export const yearOpen = (today: string): boolean => today >= YEAR_FROM && today <= YEAR_TO;
+/** 다짐과 열두 칸은 한 해 내내 산다. 12월 칸은 해를 넘겨 사흘까지 닫아 준다 */
+export const yearLive = (today: string): boolean => today >= YEAR_FROM && today <= `${YEAR + 1}-01-03`;
 const dayNo = (d: string): number => Math.floor(Date.parse(`${d}T00:00:00Z`) / 86_400_000);
 
 // ─── 다짐 ──────────────────────────────────────────────────────────────────
@@ -89,6 +91,19 @@ export function vowStop(text: string, heightCm: number | null): VowStop | null {
 
 // ─── 기기에 적어 두는 것 ─────────────────────────────────────────────────────
 
+export interface MonthDone { n: number; of: number }
+/** 1월 = 1 … 12월 = 12 */
+export type YearMonths = Partial<Record<number, MonthDone>>;
+export function normMonths(raw: unknown): YearMonths {
+  const out: YearMonths = {};
+  const v = (raw && typeof raw === 'object' ? raw : {}) as Record<string, { n?: unknown; of?: unknown } | null>;
+  for (let m = 1; m <= 12; m++) {
+    const x = v[m];
+    if (x && Number.isInteger(x.n) && Number.isInteger(x.of) && (x.n as number) >= 0 && (x.of as number) > 0) out[m] = { n: x.n as number, of: x.of as number };
+  }
+  return out;
+}
+
 export interface YearSaved {
   /** 장면 1(그날의 두 몸)을 본 날 */
   open?: string;
@@ -97,6 +112,12 @@ export interface YearSaved {
   /** 다짐을 묻는 화면에서 건너뛰었다. 오늘 탭에서도 적으라고 하지 않는다 */
   skip?: boolean;
   vow?: Vow;
+  /** 다짐을 돌려준 날(장면 4) */
+  shake?: string;
+  /** 닫은 달 : 이름표 → 닫은 날(장면 5) */
+  closed?: Record<string, string>;
+  /** 달마다 하기로 한 운동과 한 운동 */
+  months?: YearMonths;
 }
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const day = (v: unknown): v is string => typeof v === 'string' && DAY.test(v);
@@ -106,6 +127,11 @@ export function normYear(raw: unknown): YearSaved {
   if (day(v.open)) out.open = v.open;
   if (day(v.asked)) out.asked = v.asked;
   if (v.skip === true) out.skip = true;
+  if (day(v.shake)) out.shake = v.shake;
+  const c = Object.entries((v.closed && typeof v.closed === 'object' ? v.closed : {}) as Record<string, unknown>).filter((x): x is [string, string] => day(x[1]));
+  if (c.length) out.closed = Object.fromEntries(c);
+  const ms = normMonths(v.months);
+  if (Object.keys(ms).length) out.months = ms;
   const w = (v.vow && typeof v.vow === 'object' ? v.vow : {}) as Record<string, unknown>;
   if (day(w.on)) {
     if (typeof w.pick === 'string' && Object.hasOwn(VOWS, w.pick)) out.vow = { on: w.on, pick: w.pick as VowKey };

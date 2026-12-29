@@ -73,6 +73,12 @@ function trendOf(list: readonly { date: string; kg: number }[], want: number, to
   return Math.sign(move) === Math.sign(want) ? 'with' : 'against';
 }
 
+/** 오늘 든 무게가 작년 기록의 최고 무게를 넘었나. 작년에 그 종목을 한 적이 있어야 한다 */
+function overLastYear(mine: readonly WorkoutLog[], before: readonly WorkoutLog[], id: string | null): boolean {
+  const top = (ls: readonly WorkoutLog[]) => Math.max(0, ...ls.flatMap((l) => l.exercises.filter((x) => x.id === id).map((x) => x.best?.w ?? 0)));
+  const last = top(before.filter((l) => l.date < '2027-01-01'));
+  return !!id && last > 0 && top(mine) > last && top(mine) > top(before);
+}
 const nameOf = (id: string): string => tr(exById(id)?.n ?? '');
 
 export function factsNow(at: number = Date.now()): Facts | null {
@@ -132,6 +138,7 @@ export function factsNow(at: number = Date.now()): Facts | null {
     week: weekStreak(lifts).filter(Boolean).length, weekAll: weekStreak(s.logs).filter(Boolean).length,
     idle: moved ? between(moved.date, date) : null, away: log.seen === today ? log.away : log.seen ? between(log.seen, today) : null, weekGoal: s.plan?.days.length ?? 0, streak: currentStreakDays(s.logs),
     offDay: !!week && week.some((x) => x !== null) && week[now.getDay()] === null,
+    y27: date.startsWith('2027-01-') ? { week1: date >= '2027-01-04' && date <= '2027-01-10', overLast: overLastYear(mine, before, done ? newBest(mine, before, user.stats?.pr) : null) } : null,
     pr: ((id) => (id ? nameOf(id) : null))(done ? newBest(mine, before, user.stats?.pr) : null), stuck: ((id) => (id ? nameOf(id) : null))(sameThrice(ids, lifts)),
     slots: [...new Set(mineToday.map((m) => m.t))],
     ate: Object.fromEntries([...new Set(mineToday.map((m) => m.t))].flatMap((x) => { const n = dish(x); return n ? [[x, n]] : []; })), kcal: eaten?.kcal ?? 0, kcalGoal: body?.kcal ?? 0, protein: eaten?.p ?? 0, proteinGoal: body?.protein ?? 0,

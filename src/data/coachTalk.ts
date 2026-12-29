@@ -58,6 +58,8 @@ export interface Facts {
   run?: number; months?: number; trial?: boolean;
   /** 이 프로젝트의 진행률로 마지막에 말한 것 · 프로젝트를 시작한 지 며칠 */
   pctTold?: PctTold | null; pctDays?: number;
+  /** 2027년 1월에만 : 새해 첫 주(1월 4~10일)인가 · 오늘 새 기록이 작년에 들던 무게를 넘었나 */
+  y27?: { week1: boolean; overLast: boolean } | null;
 }
 
 export type Act = 'light' | 'short' | 'healed' | 'tune' | 'start' | 'eat' | 'log' | 'diet' | 'weigh' | 'check' | 'coach';
@@ -165,6 +167,15 @@ export const TALKS: readonly Talk[] = [
     lines: ['어제 운동 힘드셨죠. 오늘 몸은 어때요?', '어제 운동이 힘들었다고 하셨는데, 몸은 괜찮아요?', '어제 고생 많으셨어요. 뻐근한 데는 없어요?'], picks: [{ a: 'good', label: '거뜬해요' }, { a: 'stiff', label: '뻐근해요' }, { a: 'hurt', label: '아파요' }] },
   { id: 'yLater', tabs: HOME, rank: 5, every: 2, push: true, when: (f) => f.before.includes('later') && todo(f) && !f.offDay,
     lines: ['어제 내일 하자고 하셨죠. 오늘 {d} 해 볼까요?', '오늘 하자고 하셨던 {d}, 지금 어때요?', '{d}, 오늘 하기로 하셨죠. 해 볼까요?'], picks: GOING, vars: d },
+
+  // ─── 새해 2027 (12/29 대표 승인). 2월이면 저절로 빠진다 ───
+  { id: 'y27Week', cheer: true, tabs: HOME, rank: 5, every: 300, any: true, when: (f) => !!f.y27?.week1 && f.done && f.weekGoal > 1 && f.week === f.weekGoal && f.doneAgo < 6,
+    lines: ['2027년 첫 주를 지켰어요. 이런 주가 쉰한 번 남았어요.'] },
+  { id: 'y27Pr', cheer: true, tabs: HOME, rank: 5, every: 7, any: true, when: (f) => !!f.y27?.overLast && f.done && !!f.pr && f.doneAgo < 4,
+    lines: ['{ex} 새 기록이에요. 작년의 나는 못 들던 무게예요.'], vars: (f) => ({ ex: f.pr ?? '' }), picks: [{ a: 'proud', label: '뿌듯해요' }, { a: 'hard', label: '힘들었어요' }] },
+  // 하루 빠진 다음 날. 빠졌다고 말하지 않는다
+  { id: 'y27Gap', tabs: HOME, rank: 3, every: 6, push: true, when: (f) => !!f.y27 && rested(f, 2, 3) && todo(f) && !f.offDay && !f.soft,
+    lines: ['칸은 그대로 있어요. 오늘 이어서 채워요.'], picks: GOING },
 
   // ─── 방금 생긴 일 ───
   { id: 'doneFirst', cheer: true, tabs: HOME, rank: 4, every: 300, any: true, when: (f) => f.done && f.total === 1 && f.doneAgo < 6,

@@ -1,9 +1,11 @@
 /**
- * 새해 첫날 장면(12/29 대표 승인) : 가입을 마치고 오늘 탭에 처음 온 순간, 그날의 두 몸 → 다짐 한 줄. 한 사람에게 한 번.
- * 목표 몸을 고른 두 길(프로젝트 시작 · 무료로 시작)이 모두 오늘 탭에서 만난다. 가입하다 앱을 껐다 켠 사람도 여기서 본다.
- * 언제 · 누구에게는 utils/year2027.ts, 저절로 뜨는 것이라 넛지 장부에도 묻는다. 둘러보기와 코치의 인사는 이 장면이 닫힌 뒤에 나온다(popupStore).
+ * 새해 2027 의 전체 화면 장면들(12/29 대표 승인). 전부 오늘 탭에 왔을 때, 한 번에 하나.
+ *  · 첫날 : 가입을 마치고 처음 온 순간, 그날의 두 몸 → 다짐 한 줄. 목표 몸을 고른 두 길(프로젝트 시작 · 무료로 시작)이 모두 오늘 탭에서 만난다
+ *  · 흔들릴 때 : 첫날 적은 말을 돌려준다(1월, 한 번)
+ *  · 달 닫기 : 달의 마지막 날 칸을 닫아 준다
+ * 언제 · 누구에게는 utils/year2027.ts · yearScenes.ts, 저절로 뜨는 것이라 넛지 장부에도 묻는다. 둘러보기와 코치의 인사는 이 장면이 닫힌 뒤에 나온다(popupStore).
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AppState, BackHandler, Keyboard, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { usePathname } from 'expo-router';
@@ -12,36 +14,89 @@ import { useAuthStore } from '../../stores/authStore';
 import { useGuideStore } from '../../stores/guideStore';
 import { useLockStore } from '../../stores/lockStore';
 import { anyPopup, useAnyPopup, useCover, usePopup } from '../../stores/popupStore';
+import { useToday } from '../../hooks/useToday';
 import { carefulNow, ledgerNow, loadLedger, wroteNow } from '../../services/nudgeLedger';
 import { loadOnce } from '../../services/onceNote';
-import { sawMyDoc } from '../../services/session';
+import { LOGS_KEEP, sawMyDoc } from '../../services/session';
 import { localDate } from '../../services/workoutService';
-import { loadYear, markYear, useYear } from '../../services/year';
-import { firstScene, YEAR_FROM, yearOpen, type FirstScene, type YearPlan } from '../../utils/year2027';
+import { loadYear, markYear, useAskVow, useYear } from '../../services/year';
+import { holdsAll } from '../../utils/didWell';
+import { firstScene, reachMonth, vowStop, YEAR, YEAR_FROM, yearLive, yearOpen, type Vow, type YearPlan, type YearSaved } from '../../utils/year2027';
+import { monthIn, sameMonths, type YearMonths } from '../../utils/yearMonths';
+import { closeDue, closeLogs, CLOSE_LEAST, shakeDue, topRise, weightRow, type Close } from '../../utils/yearScenes';
 import { DURATION } from '../../ui';
 import { colors, themed, useThemeMode } from '../../theme';
 import { useScreenSize } from '../../ui/screenSize';
 import type { NowBody } from '../body/nowBody';
 import { BodiesScene } from './BodiesScene';
-import { useYearBody } from './useYearPlan';
+import { CloseScene, type CloseView } from './CloseScene';
+import { ShakeScene } from './ShakeScene';
+import { useMonths } from './useMonths';
+import { useYearBody, type YearBody } from './useYearPlan';
 import { VowScene } from './VowScene';
 
 const AGAIN_MS = 500;
 const AGAIN = 24;
 /** 몸 값이 아직 안 왔을 수 있다 : 이만큼은 기다렸다가 다짐만 묻는다 */
 const BODY_WAIT = 6;
-interface Shown { scene: FirstScene; now: NowBody | null; plan: YearPlan | null; young: boolean; big: boolean; first: boolean }
+/** 달의 마지막 날에는 오늘 운동을 마쳤거나 이 시각이 지나야 닫는다. 닫은 뒤에 한 번 더 하면 적힌 수가 틀린다 */
+const CLOSE_HOUR = 20;
+
+type Shown =
+  | { scene: 'bodies'; now: NowBody; plan: YearPlan; young: boolean; first: boolean }
+  | { scene: 'vow'; young: boolean; big: boolean; first: boolean; /** 회원이 고쳐 쓰려고 열었다 */ edit?: boolean }
+  | { scene: 'shake'; vow: Vow; now: NowBody | null; plan: YearPlan | null }
+  | { scene: 'close'; view: CloseView };
+type Due = { kind: 'first' } | { kind: 'close'; close: Close } | { kind: 'shake'; vow: Vow };
+
+/** 오늘 이 회원에게 띄울 것이 있나. 몸 값은 아직 안 본다 */
+function dueOf(o: { today: string; joined: string; saved: YearSaved; uid: string }): Due | null {
+  const { today, joined, saved, uid } = o;
+  if (!saved.asked && joined >= YEAR_FROM && yearOpen(today)) return { kind: 'first' };
+  const st = useAppStore.getState();
+  const dates = st.logs.filter((l) => l.userId === uid && l.totalSets > 0).map((l) => l.date);
+  const doneToday = dates.includes(today);
+  const close = closeDue({ today, joined, closed: saved.closed ?? {} });
+  if (close && (close.to < today || doneToday || new Date().getHours() >= CLOSE_HOUR)) return { kind: 'close', close };
+  const v = saved.vow;
+  const lastLog = dates.reduce<string | null>((a, d) => (!a || d > a ? d : a), null);
+  if (!v || !shakeDue({ today, saved, careful: false, doneToday, lastLog })) return null;
+  // 적을 때 거른 말이라도 돌려주기 전에 한 번 더 본다
+  const height = st.analysis?.userId === uid ? st.analysis.input.heightCm : null;
+  return 'text' in v && vowStop(v.text, height) ? null : { kind: 'shake', vow: v };
+}
+
+/** 닫아 줄 달의 숫자. 기록이 모자라면 null : 안 했다는 말도 하지 않는다 */
+function closeView(c: Close, uid: string, months: YearMonths, mine: YearBody, vow: boolean): CloseView | null {
+  const st = useAppStore.getState();
+  const all = holdsAll(st.logs, new Date(`${c.from}T00:00:00`).getTime(), LOGS_KEEP);
+  const did = closeLogs(st.logs, uid, c);
+  const n = all ? did.length : (c.month && months[c.month]?.n) || 0;
+  if (n < CLOSE_LEAST) return null;
+  const reach = mine.running && mine.plan && !mine.young ? reachMonth(mine.plan) : null;
+  return {
+    month: c.month, n, rise: all ? topRise(did) : null,
+    weight: mine.young || !mine.plan ? null : weightRow(st.weights, uid, c, mine.plan.track[mine.plan.track.length - 1].weightKg),
+    months, now: monthIn(c.to) || 12, reach: reach?.year === YEAR ? reach.month : null, vow,
+  };
+}
 
 export function YearOpen() {
   const path = usePathname();
   const uid = useAuthStore((s) => s.user?.uid);
   const createdAt = useAuthStore((s) => s.user?.createdAt);
   const onboarded = useAuthStore((s) => !!s.user?.onboardingDone);
+  const hydrating = useAuthStore((s) => s.hydrating);
+  const logs = useAppStore((s) => s.logs);
   const saved = useYear(uid);
+  const today = useToday();
   const joined = localDate(new Date(createdAt ?? 0));
-  const mine = useYearBody(uid, !!saved && !saved.asked && joined >= YEAR_FROM && yearOpen(localDate()));
   const [cur, setCur] = useState<Shown | null>(null);
   const [wake, setWake] = useState(0);
+  const months = useMonths(uid);
+  // logs 는 dueOf 가 가게에서 바로 읽는다. 바뀌면 다시 보라고 적어 둔다
+  const due = useMemo(() => (uid && saved && onboarded && yearLive(today) ? dueOf({ today, joined, saved, uid }) : null), [uid, saved, onboarded, today, joined, logs, wake]);
+  const mine = useYearBody(uid, !!due);
   // 다른 창 · 둘러보기가 닫히면 다시 본다
   const others = useAnyPopup();
   const touring = useGuideStore((s) => !!s.tour);
@@ -50,19 +105,33 @@ export function YearOpen() {
 
   // 가입하는 동안 미리 읽어 둔다 : 오늘 탭이 보였다가 덮이지 않게
   useEffect(() => {
-    if (!uid || !yearOpen(localDate())) return;
+    if (!uid || !yearLive(today)) return;
     void loadYear(uid); void loadOnce(uid); void loadLedger(uid);
-  }, [uid, wake]);
+  }, [uid, today, wake]);
   useEffect(() => {
     const l = AppState.addEventListener('change', (st) => { if (st === 'active') setWake((n) => n + 1); });
     return () => l.remove();
   }, []);
 
+  // 달마다의 수를 적어 둔다 : 기기에는 최근 기록만 있어 연말에는 1월을 다시 못 센다
   useEffect(() => {
-    if (cur || !uid || !onboarded || !saved || path !== '/tabs/home') return;
-    const today = localDate();
-    const scene = firstScene({ today, joined, saved, young: mine.young, careful: carefulNow(), body: !!mine.now && !!mine.plan });
-    if (!scene) return;
+    if (!uid || !saved || hydrating || !monthIn(today) || sameMonths(months, saved.months ?? {})) return;
+    markYear(uid, { months });
+  }, [uid, saved, hydrating, today, months]);
+
+  // 회원이 다짐을 고쳐 쓰려고 눌렀다. 저절로 뜨는 것이 아니라 장부에 안 묻는다
+  const ask = useAskVow();
+  const [asked, setAsked] = useState(ask);
+  useEffect(() => {
+    if (ask === asked) return;
+    setAsked(ask);
+    if (uid && saved && !cur) setCur({ scene: 'vow', young: mine.young, big: false, first: false, edit: true });
+  }, [ask, asked, uid, saved, cur, mine.young]);
+
+  useEffect(() => {
+    if (cur || !uid || !saved || !due || path !== '/tabs/home' || carefulNow()) return;
+    const scene = due.kind === 'first' ? firstScene({ today, joined, saved, young: mine.young, careful: false, body: !!mine.now && !!mine.plan }) : null;
+    if (due.kind === 'first' && !scene) return;
     let tries = 0;
     let timer: ReturnType<typeof setTimeout>;
     const look = () => {
@@ -76,11 +145,23 @@ export function YearOpen() {
         const no = ledgerNow('cheer');
         if (no && no !== 'unknown') return;
         if (!no) {
-          // 보이는 순간 적는다. 몸을 그리다 앱이 멈춰도 켤 때마다 다시 뜨지 않는다
-          markYear(uid, scene === 'bodies' ? { open: today } : { asked: today });
-          // 축하가 아니라 시작이다 : 하루 셋에는 세고, 그날의 축하 한 자리는 첫 운동 몫으로 남긴다
-          wroteNow('talk');
-          setCur({ scene, now: mine.now, plan: mine.plan, young: mine.young, big: false, first: !st.logs.some((l) => l.userId === uid && l.totalSets > 0) });
+          // 보이는 순간 적는다. 그리다 앱이 멈춰도 켤 때마다 다시 뜨지 않는다. 달 닫기만 축하다 : 나머지는 하루 셋에만 세고, 그날의 축하 한 자리는 남긴다
+          if (due.kind === 'close') {
+            const view = closeView(due.close, uid, months, mine, !!saved.vow);
+            if (!view) return;
+            markYear(uid, { closed: { ...saved.closed, [due.close.tag]: today } });
+            wroteNow('cheer');
+            setCur({ scene: 'close', view });
+          } else if (due.kind === 'shake') {
+            markYear(uid, { shake: today });
+            wroteNow('talk');
+            setCur({ scene: 'shake', vow: due.vow, now: mine.now, plan: mine.running && !mine.young ? mine.plan : null });
+          } else {
+            const first = !st.logs.some((l) => l.userId === uid && l.totalSets > 0);
+            markYear(uid, scene === 'bodies' ? { open: today } : { asked: today });
+            wroteNow('talk');
+            setCur(scene === 'bodies' && mine.now && mine.plan ? { scene, now: mine.now, plan: mine.plan, young: mine.young, first } : { scene: 'vow', young: mine.young, big: false, first });
+          }
           return;
         }
       }
@@ -88,38 +169,41 @@ export function YearOpen() {
     };
     look();
     return () => clearTimeout(timer);
-  }, [cur, uid, onboarded, saved, path, joined, mine, wake, others, touring]);
+  }, [cur, uid, saved, due, path, today, joined, mine, months, wake, others, touring]);
 
   // 알림을 눌러 다른 화면으로 갔거나 계정이 바뀌면 거둔다
   useEffect(() => () => setCur(null), [uid, path]);
 
   if (!cur || !uid) return null;
-  return <Stage key={uid} cur={cur} uid={uid} onScene={setCur} />;
+  return <Stage key={uid} cur={cur} uid={uid} vow={saved?.vow ?? null} onScene={setCur} />;
 }
 
-function Stage({ cur, uid, onScene }: { cur: Shown; uid: string; onScene: (s: Shown | null) => void }) {
+function Stage({ cur, uid, vow, onScene }: { cur: Shown; uid: string; vow: Vow | null; onScene: (s: Shown | null) => void }) {
   useThemeMode();
   const size = useScreenSize();
   const height = useAppStore((s) => (s.analysis?.userId === uid ? s.analysis.input.heightCm : null));
   const today = localDate();
-  const bodies = cur.scene === 'bodies' && cur.now && cur.plan;
+  const close = () => onScene(null);
   // 둘러보러 나간 사람에게는 다짐 화면도 띄우지 않는다. 적고 싶으면 오늘 탭에서 적는다
-  const leave = () => { markYear(uid, { asked: today }); onScene(null); };
+  const leave = () => { if (cur.scene === 'bodies') markYear(uid, { asked: today }); close(); };
+  const back = cur.scene !== 'vow';
   useEffect(() => {
-    if (!bodies) return;
+    if (!back) return;
     const b = BackHandler.addEventListener('hardwareBackPress', () => { leave(); return true; });
     return () => b.remove();
   });
   return (
     <Animated.View entering={FadeIn.duration(DURATION.fast)} exiting={FadeOut.duration(DURATION.base)} style={s.root} accessibilityViewIsModal>
       <View style={[s.frame, { width: size.width, height: size.height }]}>
-        {bodies ? (
-          <BodiesScene now={cur.now!} plan={cur.plan!} size={size} onLeave={leave}
-            onDone={() => { markYear(uid, { asked: today }); onScene({ ...cur, scene: 'vow', big: true }); }} />
-        ) : (
-          <VowScene today={today} young={cur.young} heightCm={height} first={cur.first} big={cur.big} size={size}
-            onVow={(vow) => markYear(uid, { vow, skip: false })} onSkip={() => markYear(uid, { skip: true })} onDone={() => onScene(null)} />
-        )}
+        {cur.scene === 'bodies' ? (
+          <BodiesScene now={cur.now} plan={cur.plan} size={size} onLeave={leave}
+            onDone={() => { markYear(uid, { asked: today }); onScene({ scene: 'vow', young: cur.young, first: cur.first, big: true }); }} />
+        ) : cur.scene === 'vow' ? (
+          <VowScene today={today} young={cur.young} heightCm={height} first={cur.first} big={cur.big} size={size} edit={cur.edit} had={vow}
+            onVow={(v) => markYear(uid, { vow: v, skip: false })} onSkip={() => markYear(uid, { skip: true })} onDone={close} />
+        ) : cur.scene === 'shake' ? (
+          <ShakeScene vow={cur.vow} now={cur.now} plan={cur.plan} size={size} onClose={close} />
+        ) : <CloseScene view={cur.view} size={size} onClose={close} />}
       </View>
     </Animated.View>
   );

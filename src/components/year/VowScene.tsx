@@ -17,13 +17,15 @@ import { careReply } from '../../utils/coachCare';
 import { cleanVow, VOW_MAX, vowPicks, VOWS, vowStop, YEAR, type Vow } from '../../utils/year2027';
 import { CoachLine } from './CoachLine';
 
-export function VowScene({ today, young, heightCm, first, big, size, onVow, onSkip, onDone }: {
+export function VowScene({ today, young, heightCm, first, big, size, edit, had, onVow, onSkip, onDone }: {
   today: string; young: boolean; heightCm: number | null;
   /** 아직 한 번도 운동하지 않았다 */
   first: boolean;
   /** 장면 1을 꾹 눌러 넘어왔다 : 2027 이 가운데서 크게 떴다가 제자리로 올라간다 */
   big: boolean;
   size: { width: number; height: number };
+  /** 회원이 고쳐 쓰려고 열었다 · 그때 적혀 있던 말 */
+  edit?: boolean; had?: Vow | null;
   onVow: (v: Vow) => void;
   /** 안 적겠다(닫기는 onDone) */
   onSkip: () => void;
@@ -35,7 +37,8 @@ export function VowScene({ today, young, heightCm, first, big, size, onVow, onSk
   const reduce = !!useReducedMotion();
   const w = Math.min(size.width, 480);
   const low = size.height < 700;
-  const [vow, setVow] = useState<Vow | null>(null);
+  const [vow, setVow] = useState<Vow | null>(edit ? had ?? null : null);
+  const [done, setDone] = useState(false);
   const [writing, setWriting] = useState(false);
   const [text, setText] = useState('');
   const [no, setNo] = useState<string | null>(null);
@@ -46,20 +49,21 @@ export function VowScene({ today, young, heightCm, first, big, size, onVow, onSk
   useEffect(() => { up.value = withDelay(620, withTiming(1, { duration: 520, easing: Easing.inOut(Easing.cubic) })); }, [up]);
   const lift = Math.round(size.height * 0.3);
   const year = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * lift }, { scale: 1 + (1 - up.value) * 0.35 }] }));
-  const rest = useAnimatedStyle(() => ({ opacity: up.value }));
+  // 2027 이 제자리에 올라간 뒤에 나온다. 글자끼리 겹쳐 보이지 않게
+  const rest = useAnimatedStyle(() => ({ opacity: Math.max(0, up.value * 4 - 3) }));
 
-  const skip = () => { onSkip(); onDone(); };
+  const skip = () => { if (!edit) onSkip(); onDone(); };
   const leave = () => {
     if (care?.again) setCare(null);
-    else if (care || vow) onDone();
-    else if (writing) { setWriting(false); setNo(null); } else skip();
+    else if (care) onDone();
+    else if (writing) { setWriting(false); setNo(null); } else if (vow) onDone(); else skip();
   };
   useEffect(() => {
     const b = BackHandler.addEventListener('hardwareBackPress', () => { leave(); return true; });
     return () => b.remove();
   });
 
-  const take = (v: Vow) => { haptic.set(); setVow(v); onVow(v); };
+  const take = (v: Vow) => { haptic.set(); setVow(v); setDone(true); onVow(v); };
   const write = () => {
     const said = cleanVow(text);
     if (!said) return;
@@ -134,20 +138,20 @@ export function VowScene({ today, young, heightCm, first, big, size, onVow, onSk
                       );
                     })()}
                   </View>
-                  {vow ? null : (
+                  {done ? null : (
                     <PressableScale style={s.skip} onPress={skip} accessibilityRole="button">
-                      <Text style={s.skipTxt} maxFontSizeMultiplier={1.3}>{t('건너뛸게요')}</Text>
+                      <Text noTr style={s.skipTxt} maxFontSizeMultiplier={1.3}>{edit ? t('돌아가기') : t('건너뛸게요')}</Text>
                     </PressableScale>
                   )}
                 </>
               )}
             </ScrollView>
           )}
-          {vow && !writing && !care ? (
+          {vow && done && !writing && !care ? (
             <Animated.View entering={reduce ? undefined : FadeInDown.duration(DURATION.base)} style={[s.sheet, { marginBottom: insets.bottom + (low ? 10 : 20) }]}>
               <CoachLine text={t('적어 뒀어요. 흔들리는 날에 이 말 그대로 돌려드릴게요.')} />
               <PressableScale style={s.go} onPress={onDone} accessibilityRole="button">
-                <Text style={s.goTxt} maxFontSizeMultiplier={1.3}>{first ? t('첫 운동 보러 가기') : t('오늘 운동 보러 가기')}</Text>
+                <Text noTr style={s.goTxt} maxFontSizeMultiplier={1.3}>{edit ? t('닫기') : first ? t('첫 운동 보러 가기') : t('오늘 운동 보러 가기')}</Text>
               </PressableScale>
             </Animated.View>
           ) : null}

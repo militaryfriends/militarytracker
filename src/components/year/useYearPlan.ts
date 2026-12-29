@@ -4,6 +4,7 @@
  */
 import { useMemo } from 'react';
 import { useAppStore } from '../../stores/appStore';
+import { useToday } from '../../hooks/useToday';
 import { localDate } from '../../services/workoutService';
 import { analyzeBody } from '../../utils/bodyAnalysis';
 import { youngForFastCut } from '../../utils/projection';
@@ -25,6 +26,8 @@ export function useYearBody(uid: string | undefined, on: boolean): YearBody {
   const project = useAppStore((s) => s.project);
   const chosen = useAppStore((s) => s.profile?.strategy);
   const age = useAppStore((s) => s.profile?.age);
+  // 자정을 넘겨 켜 두면 다시 셈한다
+  const today = useToday();
   return useMemo(() => {
     const run = project && project.userId === uid && project.status === 'active' ? project : null;
     const a = analysis && analysis.userId === uid ? analysis : null;
@@ -43,5 +46,5 @@ export function useYearBody(uid: string | undefined, on: boolean): YearBody {
       } catch { /* 옛 엔진의 입력이면 몸 없이 간다 */ }
     }
     return { now: a || run ? now : null, plan: plan?.track.length ? plan : null, running: !!run, young };
-  }, [now, analysis, project, chosen, age, uid, on]);
+  }, [now, analysis, project, chosen, age, uid, on, today]);
 }
