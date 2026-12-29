@@ -22,6 +22,9 @@ import { movedOn, projectNow } from './body/progress';
 import { useTabSpace } from './TabBar';
 
 const SETTLE_MS = 4500;
+/** 매일의 인사가 먼저 떠 있으면(답이 없으면 11초쯤 뒤 물러난다) 기다렸다가 다시 본다 */
+const AGAIN_MS = 4000;
+const AGAIN = 6;
 interface Said { text: string; next: boolean }
 
 export function CoachMoment() {
@@ -43,16 +46,22 @@ export function CoachMoment() {
   useEffect(() => {
     if (!uid || !onboarded || path !== '/tabs/home' || summary) return;
     let live = true;
+    let tries = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    // 이번에 온 동안 무료 · 구독 · 도착 창이 떴으면 그 창을 닫자마자 또 말을 걸지 않는다. 다음에 왔을 때 한다
+    const start = loadOnce(uid);
     const free = () => {
       const st = useAppStore.getState();
       const a = useAuthStore.getState();
       return live && a.user?.uid === uid && !a.hydrating && sawMyDoc(uid) && !st.session && !st.summary && !anyPopup()
         && !useGuideStore.getState().tour && !useLockStore.getState().locked && !Keyboard.isVisible() && (AppState.currentState ?? 'active') === 'active';
     };
-    const timer = setTimeout(async () => {
-      if (!free()) return;
-      const saved = await loadOnce(uid);
-      if (!saved || !free()) return;
+    const look = async () => {
+      const again = () => { if (live && ++tries < AGAIN) timer = setTimeout(look, AGAIN_MS); };
+      if (!free()) { again(); return; }
+      const [was, saved] = await Promise.all([start, loadOnce(uid)]);
+      if (!was || !saved || was.soon !== saved.soon || was.ended !== saved.ended || was.arrived !== saved.arrived) return;
+      if (!free()) { again(); return; }
       const st = useAppStore.getState();
       const p = st.project?.userId === uid && st.project.status === 'active' ? st.project : null;
       const now = p ? projectNow(p, st.checkins, st.weights) : null;
@@ -73,7 +82,8 @@ export function CoachMoment() {
           next: true,
         });
       }
-    }, SETTLE_MS);
+    };
+    timer = setTimeout(look, SETTLE_MS);
     return () => { live = false; clearTimeout(timer); };
   }, [uid, onboarded, path, summary, logs, wake]);
 
