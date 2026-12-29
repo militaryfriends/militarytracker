@@ -43,10 +43,22 @@ test('만난 지 몇 달 : 그날에만, 짧은 달은 마지막 날에', () => 
   assert.equal(monthsToday('2027-01-08', '2027-01-08'), 0);
 });
 test('10% · 90% 응원이 25 · 75와 겹치지 않고, 새 응원은 모두 하루 하나 규칙을 지난다', () => {
-  const f = (pct: number) => ({ pct, joined: 30, hour: 12 }) as Facts;
-  const hit = (pct: number) => TALKS.filter((x) => /^pct/.test(x.id) && x.when(f(pct))).map((x) => x.id);
-  assert.deepEqual([5, 10, 24, 25, 74, 75, 89, 90, 99, 100].map((n) => hit(n).join()), ['', 'pct10', 'pct10', 'pct25', 'pct50', 'pct75', 'pct75', 'pct90', 'pct90', '']);
-  for (const id of ['pct10', 'pct90', 'doneRun', 'months']) assert.ok(TALKS.find((x) => x.id === id)?.cheer, id);
+  const f = (pct: number, pctTold: Facts['pctTold'] = null, pctDays = 30) => ({ pct, pctTold, pctDays, joined: 30, hour: 12 }) as Facts;
+  const hit = (...a: Parameters<typeof f>) => TALKS.filter((x) => /^pct/.test(x.id) && x.when(f(...a))).map((x) => x.id).join();
+  // 10%마다 하나씩, 아홉 번 다 다른 말
+  assert.deepEqual([10, 25, 34, 40, 59, 60, 75, 89, 90, 99].map((n) => hit(n)), ['pct10', 'pct20', 'pct30', 'pct40', 'pct50', 'pct60', 'pct70', 'pct80', 'pct90', 'pct90']);
+  const lines = TALKS.filter((x) => /^pct/.test(x.id)).flatMap((x) => [...x.lines]);
+  assert.equal(new Set(lines).size, lines.length);
+  assert.deepEqual(TALKS.filter((x) => x.big).map((x) => x.id), ['pct50', 'pct90']);
+  // 그 사이에는 두 주가 지났고 2% 넘게 올랐을 때만
+  assert.deepEqual([hit(34, { n: 31, days: 14 }), hit(34, { n: 31, days: 13 }), hit(32, { n: 31, days: 40 }), hit(31, { n: 31, days: 40 })], ['pctUp', '', '', '']);
+  // 내려갔으면 아무 말도 없고, 다시 올라와도 같은 고비를 또 축하하지 않는다
+  assert.deepEqual([hit(38, { n: 41, days: 30 }), hit(42, { n: 41, days: 30 }), hit(50, { n: 41, days: 1 })], ['', '', 'pct50']);
+  // 첫 10% 전에는 시작한 날부터 센다. 시작한 지 두 주가 안 됐으면 말하지 않는다. 다 왔으면 여기서 말하지 않는다
+  assert.deepEqual([hit(4), hit(1), hit(4, null, 10), hit(100)], ['pctFirst', '', '', '']);
+  for (const x of TALKS.filter((y) => /^pct/.test(y.id) || ['doneRun', 'months'].includes(y.id))) assert.ok(x.cheer, x.id);
+  const up = TALKS.find((x) => x.id === 'pctUp')!.vars!(f(34, { n: 31, days: 14 }));
+  assert.deepEqual([up.u, up.n, up.m], [3, 34, 40]);
   // 무료 기간의 회원에게 같은 것을 두 번 묻지 않는다
   const week = TALKS.find((x) => x.id === 'newWeek')!;
   assert.deepEqual([week.when({ joined: 7, hour: 12 } as Facts), week.when({ joined: 7, hour: 12, trial: true } as Facts)], [true, false]);
@@ -70,7 +82,7 @@ test('안 썼다는 말을 먼저 꺼내지 않는다', () => {
 });
 test('새 글은 네 언어에 다 있다', () => {
   const lines = [...Object.values(HELPS).flatMap((h) => [h.label, h.line, ...(h.go ? [h.go.label] : [])]),
-    ...['pct10', 'pct90', 'doneRun', 'months'].flatMap((id) => [...TALKS.find((x) => x.id === id)!.lines]),
+    ...TALKS.filter((x) => /^pct/.test(x.id) || ['doneRun', 'months'].includes(x.id)).flatMap((x) => [...x.lines]), '지난주보다 {n}% 올랐어요',
     '해지 전에 알려 드릴게요', '직접 하신 것', '어떤 점이 안 맞으셨어요?', '안 고르셔도 돼요.', '다른 이유', '계속 쓰기', '해지하러 가기', '해지해도 {date}까지는 그대로 쓰세요.'];
   for (const l of ['en', 'ja', 'zh']) {
     const d = JSON.parse(read(`src/i18n/${l}/ui.json`)) as Record<string, string>;

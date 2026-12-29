@@ -21,8 +21,9 @@ import { AvatarView } from './AvatarView';
 import { useNowBody } from './nowBody';
 import { arrivedTag } from '../../services/onceNote';
 import { useKeepBody } from '../../stores/keepBody';
-import { expectedPctNow, inKeep, movedOn, projectNow } from './progress';
+import { expectedPctNow, inKeep, movedOn, projectNow, weekGain } from './progress';
 import { kg, pct1 } from './format';
+import { carefulNow } from '../../services/nudgeLedger';
 import { t } from '../../i18n';
 
 const signed = (v: number, d = 1) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(d)}`;
@@ -78,6 +79,8 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
       reached: n.reached, nextReady: n.nextReady, away: n.away,
       // 뺀 체중을 지키는 달에는 % 가 몇 달 그대로다. 멈춘 것이 아니라고 말해 준다(12/29)
       keep: inKeep(project, n.month),
+      // 지난주보다 오른 만큼. 그대로거나 내려갔으면 아무것도 붙이지 않는다(12/29 대표)
+      up: n.reached || carefulNow() ? 0 : weekGain(project, checkins, weights),
     };
   }, [running, project, checkins, weights, today]);
 
@@ -131,6 +134,7 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
           <View style={s.pctRow}>
             <Text style={[s.pct, prog.body < 1 && s.pct0]}>{Math.max(0, prog.body)}</Text>
             <Text style={[s.pctUnit, prog.body < 1 && s.pctUnit0]}>%</Text>
+            {prog.up > 0 && !stopped ? <Text noTr style={s.pctUp} accessibilityLabel={t('지난주보다 {n}% 올랐어요', { n: prog.up })}>+{prog.up}%</Text> : null}
           </View>
           <View style={s.bar} accessibilityLabel={t('목표 몸까지 {body}%, 지금 날짜의 예상 {exp}%', { body: prog.body, exp: prog.exp })}>
             <View style={[s.barFill, { width: `${Math.min(100, Math.max(3, prog.body))}%` }]} />
@@ -196,6 +200,7 @@ const s = themed(() => StyleSheet.create({
   pctRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 2 },
   pct: { fontFamily: FONT.num, fontSize: 80, lineHeight: 82, color: colors.ink, letterSpacing: -1 },
   pctUnit: { fontFamily: FONT.num, fontSize: 30, lineHeight: 50, color: colors.mid },
+  pctUp: { fontFamily: FONT.num, fontSize: 18, lineHeight: 44, color: colors.ink, marginLeft: 6 },
   pct0: { fontSize: 44, lineHeight: 48, letterSpacing: 0 },
   pctUnit0: { fontSize: 22, lineHeight: 36 },
   bar: { height: 6, borderRadius: 3, backgroundColor: colors.track, marginTop: 6 },

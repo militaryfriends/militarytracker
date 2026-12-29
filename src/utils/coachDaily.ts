@@ -31,6 +31,8 @@ export interface TalkLog {
   miss: number;
   /** 한마디(명언)를 붙인 날 · 이미 본 한마디 */
   quote: string; quotes: string[];
+  /** 진행률로 마지막에 말한 것 : 어느 프로젝트(시작한 때) · 그때의 % · 그날 */
+  pct?: { p: string; n: number; on: string };
 }
 export const NO_TALK: TalkLog = { last: {}, used: {}, rest: {}, ans: [], at: 0, day: '', n: 0, asked: '', run: 0, extra: '', seen: '', away: null, crisis: 0, food: 0, miss: 0, quote: '', quotes: [] };
 
@@ -61,6 +63,7 @@ export function normTalk(raw: unknown): TalkLog {
     at: Number(r.at) || 0, day: isDay(r.day) ? r.day : '', n: Number(r.n) || 0, asked: isDay(r.asked) ? r.asked : '', run: Number(r.run) || 0, extra: isDay(r.extra) ? r.extra : '',
     seen: isDay(r.seen) ? r.seen : '', away: typeof r.away === 'number' ? r.away : null, crisis: Number(r.crisis) || 0, food: Number(r.food) || 0, miss: Number(r.miss) || 0,
     quote: isDay(r.quote) ? r.quote : '', quotes: (Array.isArray(r.quotes) ? r.quotes : []).filter((x) => typeof x === 'string').slice(-80),
+    ...(r.pct && typeof r.pct.p === 'string' && Number.isFinite(r.pct.n) && isDay(r.pct.on) ? { pct: { p: r.pct.p, n: r.pct.n, on: r.pct.on } } : {}),
   };
 }
 export const between = (a: string, b: string): number => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
@@ -122,6 +125,10 @@ export function toldTalk(raw: TalkLog, p: { id: string; line: string; ask?: bool
   return { ...log, last: { ...log.last, [p.id]: c.today }, used, at: c.now, day: c.today, n: (log.day === c.today ? log.n : 0) + 1, run: p.ask ? log.run + 1 : 0, ...(p.ask ? { asked: c.today } : {}), ...(p.extra ? { extra: c.today } : {}) };
 }
 interface Pick2 { today: string; now: number }
+/** 진행률로 말했으면 그때의 %를 적어 둔다. 다음 말은 여기서부터 센다 */
+export const toldPct = (raw: TalkLog, id: string, p: string, n: number | null, today: string): TalkLog => (/^pct/.test(id) && n !== null ? { ...normTalk(raw), pct: { p, n, on: today } } : raw);
+/** 이 프로젝트에서 마지막으로 말한 것. 시계를 뒤로 돌렸으면 오늘 말한 것으로 본다 */
+export const pctToldOf = (raw: TalkLog, p: string, today: string): { n: number; days: number } | null => { const x = normTalk(raw).pct; return x && x.p === p ? { n: x.n, days: Math.max(0, between(x.on, today)) } : null; };
 /** 물음에 답이 없었거나 인사를 바로 닫았다. 답이 필요 없는 인사가 스스로 물러난 것은 세지 않는다 */
 export const missTalk = (raw: TalkLog): TalkLog => { const log = normTalk(raw); return { ...log, miss: Math.min(20, log.miss + 1) }; };
 

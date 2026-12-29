@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import type { BodyInput, BodyProject, WorkoutLog } from '../../types';
+import type { BodyInput, BodyProject, WeightRecord, WorkoutLog } from '../../types';
+import { weekGain } from '../../components/body/progress';
 import { analyzeBody } from '../bodyAnalysis';
 import { keepPlan } from '../keepPlan';
 import { monthBefore, monthCard, type MonthIn } from '../monthCard';
@@ -68,4 +69,17 @@ test('고른 것은 이 기기에만, 다음 몸으로 가는 길은 남는다',
   const s = read('app/project/keep.tsx');
   assert.match(s, /다음 몸 고르기/);
   assert.match(s, /<SourcesLink/);
+});
+test('오늘 탭의 +% : 지난주보다 오른 만큼만. 그대로 · 내려감 · 시작한 지 일주일 안이면 0', () => {
+  const at0 = Date.now();
+  const p = project({ ...input }, 2);
+  const w = (ago: number, kg: number) => { const at = new Date(at0 - ago * 86_400_000).toISOString(); return { id: String(ago), userId: 'me', kg, date: at.slice(0, 10), createdAt: at, src: 'manual' } as WeightRecord; };
+  const from = p.input.weightKg; const to = p.end.weightKg; const step = (x: number) => from + (to - from) * x;
+  const was = [w(20, step(0.2)), w(16, step(0.2)), w(12, step(0.2))];
+  assert.equal(weekGain(p, [], was, at0), 0);
+  assert.ok(weekGain(p, [], [...was, w(3, step(0.5)), w(2, step(0.5)), w(1, step(0.5)), w(0.5, step(0.5))], at0) > 0);
+  assert.equal(weekGain(p, [], [...was, w(3, step(0)), w(2, step(0)), w(1, step(0)), w(0.5, step(0))], at0), 0);
+  assert.equal(weekGain({ ...p, startedAt: new Date(at0 - 5 * 86_400_000).toISOString() }, [], [w(1, step(0.5))], at0), 0);
+  // 화면 : 조심할 회원과 다 온 회원에게는 붙이지 않는다
+  assert.match(read('src/components/body/HomeHero.tsx'), /up: n\.reached \|\| carefulNow\(\) \? 0 : weekGain\(project, checkins, weights\)/);
 });
