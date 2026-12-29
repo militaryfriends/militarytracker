@@ -12,6 +12,9 @@ import { useAuthStore } from '../stores/authStore';
 import { useGuideStore } from '../stores/guideStore';
 import { useLockStore } from '../stores/lockStore';
 import { anyPopup } from '../stores/popupStore';
+import { normLog } from '../utils/careLog';
+import { restNow } from '../utils/restDays';
+import { careDay } from '../utils/todayFit';
 import { daysSinceFirst } from '../utils/rateMoment';
 import { isProSub, normalizeSub, subOverdue } from '../utils/subscription';
 import { freeWaiting, normNudge, nudgeStop, type NudgeKind, type NudgeSaved, type NudgeStop } from '../utils/subNudge';
@@ -82,6 +85,7 @@ export async function nudgeStopNow(uid: string, kind: NudgeKind, path: () => str
     offer: freeWaiting(sub, !!saidNo),
     joinedDays: nudgeJoinedDays(),
     inWorkout: !!st.session || !!st.summary,
+    away: !!restNow(normLog(st.careLog).rests, careDay(), st.logs[0]?.createdAt),
     busy: anyPopup() || !!useGuideStore.getState().tour || useLockStore.getState().locked || Keyboard.isVisible() || (AppState.currentState ?? 'active') !== 'active',
     unsaved: st.pendingLogs.length > 0 || st.pendingMeals.length > 0,
     troubleMs: sinceTrouble(),

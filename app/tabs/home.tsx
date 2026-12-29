@@ -35,6 +35,7 @@ import { useMediaItems } from '../../src/stores/mediaStore';
 import { weekStreak, currentStreakDays, totalSets } from '../../src/utils/stats';
 import { HomeHero } from '../../src/components/body/HomeHero';
 import { FONT, PressableScale, PRESS_SCALE } from '../../src/ui';
+import { RestNote } from '../../src/components/RestSetting';
 import { MonthRow } from '../../src/components/MonthCard';
 import { calcBodyStats, weighedThisWeek } from '../../src/utils/body';
 import { openStoreReview } from '../../src/services/storeReview';
@@ -224,6 +225,7 @@ export default function HomeScreen() {
           </View>
           {/* 운동 칸 — 썸네일 · 이름 · 버튼, 그 아래에 몇 일차 · 부위를 같은 칸 안에 둔다(칸 밖에 떠 있던 한 줄, 11/27 배치 점검) */}
           <View style={s.mainBox}>
+            {going ? null : <RestNote />}
             <View style={[s.mainRow, workoutDone && s.mainRowDone]}>
               {picId || workoutDone ? <PressableScale onPress={() => router.push(`/exercise/${picId ?? firstId}`)} accessibilityLabel={picId === firstId ? t('첫 종목 자세 보기') : t('자세 보기')}>
                 <ExerciseMedia exId={picId ?? firstId} rounded={13} style={s.mainThumb} dim={0.2} />

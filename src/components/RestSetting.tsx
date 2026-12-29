@@ -2,14 +2,24 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from './Text';
+import { WhyLine } from './WhyLine';
 import { PAUSE_ASK, PAUSE_SET } from '../data/careTalk';
 import { useResting } from '../hooks/useResting';
 import { t } from '../i18n';
 import { restDone, pauseFor } from '../services/careNow';
+import { setDone } from '../stores/coachAskStore';
 import { colors, themed, useThemeMode } from '../theme';
 import { haptic, PressableScale } from '../ui';
 import { plusDays, shortDay } from '../utils/restDays';
 import { RestPick } from './coach/RestPick';
+
+/** 오늘 탭의 운동 칸 맨 위 한 줄 — 말로는 쉬라고 해 놓고 화면은 평소와 똑같지 않게. 시작 버튼은 그대로 둔다 */
+export function RestNote() {
+  const rest = useResting();
+  if (!rest) return null;
+  const end = () => { const undo = restDone(); haptic.success(); setDone({ text: t(PAUSE_SET.ended), undo }); };
+  return <WhyLine text={t(PAUSE_SET.on, { d: shortDay(plusDays(rest.back, -1)) })} undo={end} act={PAUSE_SET.end} />;
+}
 
 export function RestSetting() {
   useThemeMode();

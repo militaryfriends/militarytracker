@@ -71,7 +71,12 @@ export function keepsRun(days: number): boolean {
   const dates = useAppStore.getState().logs.filter((l) => l.dayIdx !== CARDIO_DAY_IDX && l.totalSets > 0).map((l) => l.date);
   return weekRun([...dates, back], back, true, next) > 1;
 }
-export const restDone = () => edit({ rests: endRest(logNow().rests, careDay()) });
+/** 쉬기를 지금 끝낸다 — 되돌리는 일을 돌려준다 */
+export function restDone(): () => void {
+  const was = logNow().rests;
+  edit({ rests: endRest(was, careDay()) });
+  return () => edit({ rests: was });
+}
 
 /** 방금 바꾼 오늘 운동을 되돌리는 일 — 바꾸기 전에 불러 둔다. 그 사이 바꾼 이름 · 쉬기는 건드리지 않는다 */
 export function todayBack(): () => void {

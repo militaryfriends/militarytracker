@@ -101,7 +101,7 @@ export const EASED_BACK = '오늘만 가볍게 줄였어요';
 /** 설정 › 알림 */
 export const PAUSE_SET = {
   title: '며칠 쉬어 가기', sub: '운동 알림을 잠깐 꺼요. 주 연속 기록은 2주까지 그대로 둬요. 구독 알림은 그대로 와요.',
-  on: '{d}까지 쉬는 중이에요', end: '지금 끝내기',
+  on: '{d}까지 쉬는 중이에요', end: '지금 끝내기', ended: '쉬기를 끝냈어요',
 };
 /** 다시 시작하는 날 아침의 알림 */
 export const BACK_NOTICE = { title: '오늘부터 다시예요', body: '첫날은 가볍게 해도 돼요. 루틴은 그대로 있어요.' };

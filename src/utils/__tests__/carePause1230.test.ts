@@ -93,3 +93,10 @@ test('배선 — 운동 알림 셋만 쉬고 구독 알림은 그대로, 나가�
   assert.equal(tabs.match(/\}, \[restKey,/g)?.length, 4);
   assert.match(readFileSync('src/components/NudgeSettings.tsx', 'utf8'), /<RestSetting \/>/);
 });
+
+test('쉬는 동안 구독 권유는 막고 돈 안내는 막지 않는다, 오늘 탭에 언제까지 쉬는지 한 줄', () => {
+  assert.match(readFileSync('src/services/subNudge.ts', 'utf8'), /away: !!restNow\(/);
+  assert.ok(!/restNow|resting/.test(readFileSync('src/components/OnceNote.tsx', 'utf8')));
+  const home = readFileSync('app/tabs/home.tsx', 'utf8');
+  assert.ok(home.indexOf('<RestNote />') > 0 && home.indexOf('<RestNote />') < home.indexOf('startSession(dayIdx)'), '시작 버튼 위');
+});
