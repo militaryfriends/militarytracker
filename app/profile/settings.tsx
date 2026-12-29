@@ -19,6 +19,7 @@ import { showAlert } from '../../src/utils/alert';
 import { askSupport, kakaoCsNow } from '../../src/utils/contact';
 import { webSwitch } from '../../src/ui/webSwitch';
 import { NudgeSettings } from '../../src/components/NudgeSettings';
+import { CallNameSetting } from '../../src/components/CallNameSetting';
 import { setRestAwake, useRestAwake } from '../../src/services/restAwake';
 import { setCoachHello, useCoachHello } from '../../src/stores/coachHello';
 import { LanguagePicker } from '../../src/components/LanguagePicker';
@@ -343,6 +344,7 @@ export default function SettingsScreen() {
               accessibilityLabel={t('코치가 먼저 말 걸기')}
             />
           </View>
+          <CallNameSetting />
           {/* 쉬는 동안 화면 켜 두기(12/24) — 세트마다 폰을 다시 풀지 않게. 규칙은 src/utils/restAwake.ts */}
           <View style={s.setRow}>
             <View style={{ flex: 1 }}>

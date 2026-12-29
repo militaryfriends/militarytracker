@@ -47,6 +47,8 @@ import { useScreenSize } from '../ui/screenSize';
 import { plural, t as tx, tr } from '../i18n';
 import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
 import { prefsOf, restFor, REST_FALLBACK, REST_STEP } from '../utils/restPref';
+import { lighterKg, lighterSets } from '../utils/careFollow';
+import { ThenLine } from './ThenLine';
 import { careDay, fitCtx, healedOf, lateMin, lightDaysOf, pickOrder, timeLeft } from '../utils/todayFit';
 import { hurts, hurtsWhere, jointWords } from '../data/joints';
 import { sessionBackAction } from '../utils/sessionBack';
@@ -337,6 +339,7 @@ const SessionBody = memo(function SessionBody() {
   const lv = (profile?.level ?? 2) as 1 | 2 | 3;
   const logs = useAppStore((s) => s.logs);
   const care = useAppStore((s) => s.care);
+  const careLog = useAppStore((s) => s.careLog);
   const setVal = useAppStore((s) => s.setVal);
   const toggleSet = useAppStore((s) => s.toggleSet);
   const addSet = useAppStore((s) => s.addSet);
@@ -718,6 +721,9 @@ const SessionBody = memo(function SessionBody() {
   const anyRecorded = session.data.some((x) => x.sets.some((t) => t.done));
   // 가볍게 한 날의 낮춘 무게는 기본값으로 쓰지 않는다(그 전 기록이 있으면)
   const last = lastSetsOf(logs, cur.id, lightDaysOf(care));
+  // 버겁다고 한 종목을 오늘 가볍게 하기로 했으면 빈 칸에 흐리게 보이는 무게만 그만큼 낮다. '지난 기록' 줄은 사실 그대로(12/30)
+  const lighter = lighterKg(careLog, cur.id, careDay());
+  const lastSets = last && lighter ? lighterSets(last.detail, lighter) : last?.detail;
   const usedKey = session.data.map((x) => x.id).join(',');
   const rx = e ? prescription(e, lv) : null;
   // 위에 보이는 처방 — 세트 수는 지금 있는 칸 수(운동 조절 · 세트 추가로 달라진다), 가볍게 하는 날은 여유를 1회 더
@@ -739,18 +745,18 @@ const SessionBody = memo(function SessionBody() {
   // 처음 하는 종목의 횟수 칸에는 계획의 낮은 쪽 횟수를 깔아 둔다 — 굴림자가 0 에서 시작하지 않게(12/24 에뮬레이터).
   // 지난 기록이 있는 종목에는 깔지 않는다(지난번보다 세트가 많은 날, 남는 칸에 계획 값이 섞여 보였다)
   const planR = last ? 0 : repFloor(rx?.reps);
-  const hintOf = (si: number, f: 'w' | 'r') => setHint(cur.sets, last?.detail, si, f, planR).v;
+  const hintOf = (si: number, f: 'w' | 'r') => setHint(cur.sets, lastSets, si, f, planR).v;
   // 버티는 종목(플랭크 '30-60초')은 횟수 대신 초
   const timed = !!(rx && repTarget(rx.reps)?.timed);
   // 한쪽씩 하는 종목 — 횟수 칸 이름에 '한쪽'을 붙인다(양쪽을 더해 적어야 하나 헷갈리지 않게)
   const oneSide = isOneSide(cur.id);
   const tips = words ? formByExId(cur.id)?.c ?? [] : [];
   // 지금 할 세트(아직 안 한 첫 세트)와 거기 기록될 값 — 아래 큰 버튼 · 휴식 칸 · 알림이 같이 쓴다
-  const nxt = nextSet(cur.sets, last?.detail, showW, planR);
+  const nxt = nextSet(cur.sets, lastSets, showW, planR);
   // 무게 없이 해 온 종목(맨몸 런지 · 밴드)은 큰 버튼이 세트마다 무게 굴림자를 띄우지 않는다(src/utils/setPad.ts asksWeight)
   // [시작]을 누른 세트 — 잠금 화면 · 알림 글자에 쓴다
   const doingNo = nxt && onAt(session.setOn, cur.id, nxt.si) ? nxt.si + 1 : 0;
-  const step = mainStep(nxt, asksWeight(showW && !bwOnly, cur.sets, last?.detail));
+  const step = mainStep(nxt, asksWeight(showW && !bwOnly, cur.sets, lastSets));
   const unit = timed ? tx('초') : tx('회');
   const nextEx = isLast ? undefined : exById(session.data[session.exIdx + 1]?.id ?? '');
   // 쉬는 동안 시간 위의 한 줄 — 세트가 남았으면 그 세트, 다 끝냈으면 다음 종목(예전엔 마지막 세트 뒤에도 '다음 3세트'였다)
@@ -763,7 +769,7 @@ const SessionBody = memo(function SessionBody() {
   const sug = rx && last ? suggestNext(last.detail, rx.reps, { step: suggestStep(e?.eq), minSets: sugSets }) : null;
   // 가볍게 하기로 한 날 · 막 나은 곳에 힘이 실리는 종목 · 오래 쉬었다 온 종목에는 무게를 올리자고 하지 않는다(12/25)
   const calm = !!session.fit?.light || hurts(cur.id, healedOf(care, careDay())) || (!!last && longGap(last.date, careDay()));
-  const showSug = !!sug && !calm && !isSuggestOff(session.suggestOff, cur.id) && offerToday(sug, cur.sets);
+  const showSug = !!sug && !calm && !lighter && !isSuggestOff(session.suggestOff, cur.id) && offerToday(sug, cur.sets);
   // 지난 기록 펼치기 — 기록이 2일 이상일 때만 누를 수 있다(그보다 적으면 예전 한 줄 그대로)
   // 시간 종목(플랭크 등)은 초를 '회'로 읽게 되어 펼치지 않는다 — 예전 한 줄 그대로
   const canHist = history.length >= HISTORY_MIN && !(rx && repTarget(rx.reps)?.timed);
@@ -811,7 +817,7 @@ const SessionBody = memo(function SessionBody() {
       if (r !== st.r) setVal(si, 'r', r);
       if (!w && showW) { w = hintOf(si, 'w'); if (w) setVal(si, 'w', w); }
       if (!r) {
-        const h = setHint(cur.sets, last?.detail, si, 'r', planR);
+        const h = setHint(cur.sets, lastSets, si, 'r', planR);
         // 계획에서 깔아 둔 횟수는 내가 한 숫자가 아니다 — 굴림자에서 보고 누르기 전에는 기록하지 않고 칸을 연다:
         // 무게를 쓰는 종목인데 무게가 비었으면 무게부터, 아니면 횟수(그 숫자에서 시작한다). src/utils/setPad.ts planGate
         const gate = planGate(!!h.plan, !!w, showW && !bwOnly, seen);
@@ -937,7 +943,7 @@ const SessionBody = memo(function SessionBody() {
     // 이미 완료한 세트를 고치던 중이면 닫기만. 아니면 ✓ 와 같은 길(빈 칸 채우기 · 최고 기록 · 휴식 시작)
     if (st.done) { closePad(); return; }
     // 무게 칸에서 눌렀는데 횟수가 계획에서 깔아 둔 값뿐이면 횟수 칸으로 넘어간다 — 그 숫자를 보고 기록하게
-    if (c.f === 'w' && !padTidy(st.r) && setHint(cur.sets, last?.detail, c.si, 'r', planR).plan) { padNext(); return; }
+    if (c.f === 'w' && !padTidy(st.r) && setHint(cur.sets, lastSets, c.si, 'r', planR).plan) { padNext(); return; }
     if (handleToggle(c.si, c.f === 'r')) setPadCell(null);
   }
   padApi.current = { key: padKey, next: padNext, done: padDone, close: closePad };
@@ -1335,8 +1341,8 @@ const SessionBody = memo(function SessionBody() {
           </View>
           {cur.sets.map((st, si) => {
             // 빈 칸에 흐리게 보이는 값(지난 기록 · 오늘 앞 세트) — ✓ 만 누르면 그 값으로 완료(setHint)
-            const wHint = st.done ? { v: '', today: false } : setHint(cur.sets, last?.detail, si, 'w');
-            const rHint = st.done ? { v: '', today: false } : setHint(cur.sets, last?.detail, si, 'r', planR);
+            const wHint = st.done ? { v: '', today: false } : setHint(cur.sets, lastSets, si, 'w');
+            const rHint = st.done ? { v: '', today: false } : setHint(cur.sets, lastSets, si, 'r', planR);
             const onW = !!padCell && padCell.si === si && padCell.f === 'w';
             const onR = !!padCell && padCell.si === si && padCell.f === 'r';
             // 지금 할 세트(아직 안 한 첫 줄) 하나만 빨강 — 끝낸 줄은 흰 체크
@@ -1424,6 +1430,7 @@ const SessionBody = memo(function SessionBody() {
 
         {/* 아래 줄(12/24) — 가운데 큰 자리는 세트마다 누르는 '세트 완료'. 이전 · 다음 종목은 양옆 작은 화살표(종목 탭으로도 옮긴다).
             세트를 다 끝내면 큰 버튼이 '다음 종목'(마지막 종목이면 '운동 완료')으로 바뀐다 */}
+        {step.kind === 'next' && !sel ? <ThenLine ex={cur.id} sets={cur.sets} timed={timed} tight={metaTight} /> : null}
         <View style={[s.navRow, sel && s.gone]}>
           <PressableScale
             style={s.navArrow}

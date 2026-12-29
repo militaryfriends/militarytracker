@@ -10,7 +10,7 @@ import { useCareDay } from '../hooks/useCareDay';
 import { askNowCtx, canUndoKit, canUndoMeal, canUndoMove, undoMealNote, undoMoveNote, undoProfileNote } from '../services/coachDo';
 import { alive, type CoachNote } from '../utils/coachBook';
 import { quietChat } from '../utils/coachAsk';
-import { showAlert } from '../utils/alert';
+import { saySorry } from '../utils/sorry';
 import { PressableScale } from '../ui';
 import { colors, themed, useThemeMode } from '../theme';
 import { t, tr } from '../i18n';
@@ -49,7 +49,7 @@ export function CoachHeard({ at, side }: { at: number | undefined; side: 'user' 
     if (busy) return;
     setBusy(true);
     try { if (n.kind === 'meal') await undoMealNote(n.id); else if (n.kind === 'kit') await undoProfileNote(n.id); else undoMoveNote(n.id); } catch {
-      showAlert('되돌리지 못했어요', '연결을 확인하고 다시 눌러 주세요.');
+      saySorry('undo');
     } finally { setBusy(false); }
   };
   return (

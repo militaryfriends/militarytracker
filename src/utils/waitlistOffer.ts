@@ -65,8 +65,9 @@ export function askSignup(a: { waitlist?: string; verified: boolean; email: stri
 /** 번호로 확인이 안 된 까닭. 서버 글로 가른다(functions/src/waitlist.ts · subscription.ts 와 같은 글자, 시험이 지킨다) */
 export const PHONE_MISSING = '대기자 명단에서 이 번호를 찾지 못했습니다.';
 export const PHONE_TAKEN = '이미 다른 계정에서 받은 혜택입니다.';
-export const phoneFail = (message: string): 'missing' | 'taken' | null =>
-  (message === PHONE_MISSING ? 'missing' : message === PHONE_TAKEN ? 'taken' : null);
+export const PHONE_SPENT = '이 사전 신청으로 무료 혜택을 이미 시작하셨습니다. 쓰시던 구독은 구독 화면의 [구매 복원]으로 이어집니다.';
+export const phoneFail = (message: string): 'missing' | 'taken' | 'spent' | null =>
+  (message === PHONE_MISSING ? 'missing' : message === PHONE_TAKEN ? 'taken' : message === PHONE_SPENT ? 'spent' : null);
 
 /** 무료 자격이 있고 아직 시작 전이면 그 혜택, 아니면 null */
 export const waitlistOffer = (sub: Subscription | null | undefined): WaitlistOffer | null =>

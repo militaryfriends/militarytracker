@@ -15,13 +15,18 @@ import {
 import { applyCoachMove, liveMove, savePlanEdit, undoCoachMove } from '../../services/coachMoves';
 import { alreadyThere, leftFoods, leftMove, shutAsk, type AvoidNote, type CoachNote, type KitNote, type MealNote, type MoveNote, type WeightNote } from '../../utils/coachBook';
 import { kitSwaps } from '../../utils/coachKit';
-import { showAlert } from '../../utils/alert';
+import { saySorry } from '../../utils/sorry';
+import { noteFood, noteSwap, noteTried, keepsRun, pauseFor, todayBack, undoSwap } from '../../services/careNow';
+import { getNudgePrefs, notifPermission } from '../../services/reminders';
+import { PAUSE_ASK, PAUSED, PAUSED_OFF } from '../../data/careTalk';
+import { plusDays, shortDay } from '../../utils/restDays';
+import { RestPick } from './RestPick';
 import { saidUntil } from '../../utils/coachAsk';
 import { weightJump } from '../../utils/body';
 import { fmtQty } from '../../utils/mealUnit';
 import { swapInDay } from '../../utils/planEdit';
 import { prescription } from '../../utils/prescription';
-import { fitCtx } from '../../utils/todayFit';
+import { careDay, fitCtx } from '../../utils/todayFit';
 import { tuneInfo, type TunePlan } from '../../utils/tunePlan';
 import { FONT, PressableScale, haptic } from '../../ui';
 import { colors, themed } from '../../theme';
@@ -67,7 +72,7 @@ function useRun(): { busy: boolean; err: string | null; run: (fn: () => Promise<
     lock.current = true; setBusy(true); setErr(null);
     try { await fn(); } catch (e) {
       haptic.error();
-      if (live.current) setErr((e as { code?: string })?.code === 'permission-denied' ? t('저장할 수 없는 내용이에요. 양과 칼로리를 확인해 주세요.') : t('저장하지 못했어요. 연결을 확인하고 다시 눌러 주세요.'));
+      if (live.current) setErr((e as { code?: string })?.code === 'permission-denied' ? t('제가 저장하지 못했어요. 양이나 칼로리가 너무 크면 안 들어가요. 숫자를 한번 봐 주세요.') : t('제가 저장하지 못했어요. 죄송해요. 잠시 뒤에 다시 눌러 주세요.'));
     } finally { lock.current = false; if (live.current) setBusy(false); }
   };
   return { busy, err, run };
@@ -193,6 +198,7 @@ function Move({ view, n }: { view: AskView; n: MoveNote }) {
   const go = () => {
     if (!still(view)) return;
     if (!putMoveNote(n, where, keep)) { setErr(t('그사이 루틴이 바뀌어서 넣지 못했어요.')); return; }
+    if (where === 'plan') noteTried(left.swap.filter(([, b]) => keep.has(b)).map(([a, b]) => [left.day, a, b]));
     haptic.success();
     closeAsk();
     setDone({ text: where === 'plan' ? t('{d} 루틴에 반영했어요', { d: day }) : where === 'now' ? t('지금 하는 운동에 반영했어요') : t('오늘 운동에 반영했어요'), undo: () => undoMoveNote(n.id) });
@@ -246,6 +252,7 @@ function One({ view, n }: { view: AskView; n: WeightNote | AvoidNote }) {
   const go = () => run(async () => {
     const ok = n.kind === 'weight' ? await putWeightNote(n) : await putAvoidNote(n);
     if (!ok) throw new Error('not saved');
+    if (n.kind === 'avoid') noteFood(n);
     haptic.success();
     closeAsk();
     setDone({ text: say.done, undo: () => (n.kind === 'weight' ? undoWeightNote(n.id) : undoProfileNote(n.id)) });
@@ -272,6 +279,7 @@ function KitAsk({ view, n }: { view: AskView; n: KitNote }) {
   const go = () => run(async () => {
     const days = await putKitNote(n, picked);
     if (days === null) throw new Error('not saved');
+    if (days) noteSwap({ kind: 'kit', pairs: picked.map((x) => [x.day, x.from, x.to!]), word: kitNames(n.drop), note: n.id });
     haptic.success();
     closeAsk();
     setDone({
@@ -280,7 +288,7 @@ function KitAsk({ view, n }: { view: AskView; n: KitNote }) {
         try {
           const kept = await undoProfileNote(n.id);
           if (kept.length) setDone({ text: t('그 뒤에 고친 날은 그대로 뒀어요: {v}', { v: [...new Set(kept)].map(tr).join(', ') }) });
-        } catch { showAlert('되돌리지 못했어요', '연결을 확인하고 다시 눌러 주세요.'); }
+        } catch { saySorry('undo'); }
       },
     });
   });
@@ -312,6 +320,7 @@ function KitAsk({ view, n }: { view: AskView; n: KitNote }) {
 function Other({ view, o }: { view: AskView; o: OtherView }) {
   if (o.kind === 'next') return <Next view={view} at={o.at} words={o.words} />;
   if (o.kind === 'skip') return <Skip view={view} o={o} />;
+  if (o.kind === 'pause') return <Pause view={view} />;
   return <Tune view={view} o={o} />;
 }
 const shut = (view: AskView) => later(view);
@@ -356,12 +365,12 @@ function Tune({ view, o }: { view: AskView; o: Extract<OtherView, { kind: 'tune'
   const go = () => {
     if (!still(view)) return;
     const st = useAppStore.getState();
-    const was = st.care;
-    st.applyToday(o.plan.next);
+    const undo = todayBack();
+    st.applyToday(o.plan.next, o.kind === 'back' ? { cut: 'back', days: o.days } : { cut: o.why });
     st.editBook((b) => shutAsk(b, { other: o }));
     haptic.success();
     closeAsk();
-    setDone({ text: t('오늘 운동에 반영했어요'), undo: () => useAppStore.setState({ care: was }) });
+    setDone({ text: t('오늘 운동에 반영했어요'), undo });
   };
   const back = o.kind === 'back';
   return (
@@ -379,6 +388,26 @@ function Tune({ view, o }: { view: AskView; o: Extract<OtherView, { kind: 'tune'
   );
 }
 
+/** 며칠 쉬어 간다(12/30) */
+function Pause({ view }: { view: AskView }) {
+  const [days, setDays] = useState(3);
+  // 알림이 막혀 있거나 결석 알림을 꺼 두었으면 그날 부르겠다고 말하지 않는다
+  const [calls, setCalls] = useState(false);
+  useEffect(() => { notifPermission().then((p) => setCalls(p === 'granted' && getNudgePrefs().level !== 'off')).catch(() => {}); }, []);
+  const go = () => {
+    if (!still(view)) return;
+    const undo = pauseFor(days);
+    haptic.success();
+    closeAsk();
+    setDone({ text: t(calls ? PAUSED : PAUSED_OFF, { d: shortDay(plusDays(careDay(), days)) }), undo });
+  };
+  return (
+    <Shell pose="nod" title={t(PAUSE_ASK.title)} sub={t(keepsRun(days) ? PAUSE_ASK.run : PAUSE_ASK.plain)} go={t(PAUSE_ASK.go)} no={t('취소')} onGo={go} onNo={closeAsk}>
+      <RestPick days={days} onDays={setDays} />
+    </Shell>
+  );
+}
+
 function Skip({ view, o }: { view: AskView; o: Extract<OtherView, { kind: 'skip' }> }) {
   const uid = useAuthStore((st) => st.user?.uid);
   const plan = useAppStore((st) => st.plan);
@@ -389,16 +418,17 @@ function Skip({ view, o }: { view: AskView; o: Extract<OtherView, { kind: 'skip'
     const was = day;
     savePlanEdit(uid, (p) => swapInDay(p, o.day, o.out, o.in));
     const ids = useAppStore.getState().plan?.days[o.day]?.ids.join();
+    if (ids) noteSwap({ kind: o.meh ? 'meh' : 'skip', pairs: [[o.day, o.out, o.in]], was, ids });
     useAppStore.getState().editBook((b) => shutAsk(b, { other: o }));
     haptic.success();
     closeAsk();
     setDone({
       text: t('{d} 루틴에 반영했어요', { d: tr(day.name) }),
-      undo: () => { if (useAppStore.getState().plan?.days[o.day]?.ids.join() === ids) savePlanEdit(uid, (p) => ({ ...p, days: p.days.map((d, i) => (i === o.day ? was : d)) })); },
+      undo: () => { undoSwap(); },
     });
   };
   return (
-    <Shell pose="finger" title={t('지난 세 번 모두 {n} 기록이 없어요. 다른 종목으로 바꿀까요?', { n: nameOf(o.out) })} sub={t('앞으로 {d} 루틴에서 계속 바뀌어요.', { d: tr(day.name) })}
+    <Shell pose="finger" title={o.meh ? t('{n} 대신 다른 종목으로 바꿀까요?', { n: nameOf(o.out) }) : t('지난 세 번 모두 {n} 기록이 없어요. 다른 종목으로 바꿀까요?', { n: nameOf(o.out) })} sub={t('앞으로 {d} 루틴에서 계속 바뀌어요.', { d: tr(day.name) })}
       go={t('바꾸기')} no={t('그대로 두기')} onGo={go} onNo={() => shut(view)}>
       <Text noTr style={s.words}>{nameOf(o.out)} → {nameOf(o.in)}</Text>
     </Shell>

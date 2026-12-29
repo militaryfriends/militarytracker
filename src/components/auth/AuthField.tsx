@@ -1,6 +1,6 @@
 /**
  * 로그인 · 회원가입 입력칸 — 칸 안의 이름표가 포커스되거나 값이 있으면 위로 작게 올라간다.
- * 포커스: 테두리가 밝아진다. error: 빨간 테두리. secure: 비밀번호 보기/숨기기 버튼.
+ * 포커스: 테두리가 밝아진다. error: 빨간 테두리. note: 칸 아래 작은 글씨(error 면 빨강). secure: 비밀번호 보기/숨기기 버튼.
  */
 import { forwardRef, useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
@@ -9,15 +9,17 @@ import Animated, { Easing, interpolateColor, useAnimatedStyle, useSharedValue, w
 import { Ionicons } from '@expo/vector-icons';
 import { D, FIELD } from './palette';
 import { tr } from '../../i18n';
+import { Text } from '../Text';
 
 type Props = Omit<TextInputProps, 'style' | 'placeholder' | 'secureTextEntry'> & {
   label: string;
   error?: boolean;
   secure?: boolean;
+  note?: string | null;
 };
 
 export const AuthField = forwardRef<TextInputInstance, Props>(function AuthField(
-  { label, value, error = false, secure = false, onFocus, onBlur, ...rest },
+  { label, value, error = false, secure = false, note, onFocus, onBlur, ...rest },
   ref
 ) {
   const [focused, setFocused] = useState(false);
@@ -41,7 +43,7 @@ export const AuthField = forwardRef<TextInputInstance, Props>(function AuthField
     transform: [{ translateY: -10 * up.value }, { scale: 1 - 0.2667 * up.value }],
   }));
 
-  return (
+  const box = (
     <Animated.View style={[styles.box, boxStyle]}>
       <Animated.Text style={[styles.label, labelStyle]} numberOfLines={1}>{tr(label)}</Animated.Text>
       <TextInput
@@ -70,6 +72,14 @@ export const AuthField = forwardRef<TextInputInstance, Props>(function AuthField
       ) : null}
     </Animated.View>
   );
+  // note 를 쓰는 칸은 글이 없을 때도 같은 틀이어야 한다. 틀이 바뀌면 입력칸이 새로 그려져 키보드가 닫힌다
+  if (note === undefined) return box;
+  return (
+    <View>
+      {box}
+      {note ? <Text style={[styles.note, error && styles.noteBad]} accessibilityLiveRegion="polite">{note}</Text> : null}
+    </View>
+  );
 });
 
 const styles = StyleSheet.create({
@@ -88,5 +98,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null),
   },
+  note: { marginTop: 6, marginLeft: 4, fontSize: 12.5, lineHeight: 18, color: D.muted },
+  noteBad: { color: D.wrong },
   eye: { position: 'absolute', right: 4, top: 6, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
 });

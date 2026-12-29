@@ -27,8 +27,8 @@ import { D } from '../../src/components/auth/palette';
 import { FONT, PressableScale, haptic } from '../../src/ui';
 import { t, tr } from '../../src/i18n';
 import { useKeyboardInset } from '../../src/hooks/useKeyboardInset';
+import { PW_HINT, PW_IOS_RULES, PW_OK, emailIssue, passwordIssue } from '../../src/utils/password';
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const enter = (i: number) => FadeInDown.duration(420).delay(60 * i);
 
 export default function SignupScreen() {
@@ -51,6 +51,16 @@ export default function SignupScreen() {
   const social = useSocialSupport() ?? NO_SOCIAL;
   // 구글 · 애플로 가입하는 중 — 이메일 가입과 겹치지 않게 [가입하기]를 잠근다
   const [socialBusy, setSocialBusy] = useState(false);
+  // 안 되는 까닭은 칸 아래 빨간 작은 글씨로(12/29 대표). 칸을 떠나거나 [가입하기]를 누른 뒤부터 보이고, 고치면 바로 사라진다
+  const [seen, setSeen] = useState({ name: false, email: false, pw: false });
+  const see = (k: 'name' | 'email' | 'pw') => () => setSeen((s) => (s[k] ? s : { ...s, [k]: true }));
+  /** 서버가 이 비밀번호를 거절했다. 고쳐 치면 지운다 */
+  const [pwRefused, setPwRefused] = useState(false);
+  const nameErr = displayName.trim() ? null : '닉네임을 적어 주세요.';
+  const emailErr = emailIssue(email);
+  const pwIssue = passwordIssue(password, { email, name: displayName });
+  const pwErr = pwRefused ? '많이 쓰여서 쉽게 뚫리는 비밀번호예요. 다른 걸로 해 주세요.' : pwIssue && (pwIssue.now || seen.pw) ? pwIssue.msg : null;
+  const nameRef = useRef<TextInputInstance>(null);
   const emailRef = useRef<TextInputInstance>(null);
   const pwRef = useRef<TextInputInstance>(null);
 
@@ -58,17 +68,12 @@ export default function SignupScreen() {
   const busyRef = useRef(false);
   async function handleSignup() {
     if (busyRef.current) return;
-    if (!displayName.trim() || !email.trim() || !password) {
-      showAlert('입력 오류', '모든 항목을 입력해주세요.');
-      return;
-    }
-    if (!EMAIL_RE.test(email.trim())) {
-      showAlert('입력 오류', '올바른 이메일 형식이 아닙니다.');
-      return;
-    }
-    // 화면 위에서 아래 순서로 — 비밀번호 다음이 동의
-    if (password.length < 6) {
-      showAlert('비밀번호 오류', '비밀번호는 6자 이상이어야 합니다.');
+    // 화면 위에서 아래 순서로, 처음 틀린 칸으로 데려간다. 까닭은 칸마다 아래에 보인다. 비밀번호 다음이 동의
+    const wrong = nameErr ? nameRef : emailErr ? emailRef : pwIssue ? pwRef : null;
+    if (wrong) {
+      haptic.warn();
+      setSeen({ name: true, email: true, pw: true });
+      wrong.current?.focus();
       return;
     }
     if (!allAgreed) {
@@ -112,6 +117,11 @@ export default function SignupScreen() {
         ]);
         return;
       }
+      if (e.code === 'auth/weak-password' || e.code === 'auth/password-does-not-meet-requirements') {
+        setPwRefused(true);
+        pwRef.current?.focus();
+        return;
+      }
       const msg =
         e.code === 'auth/invalid-email'
           ? '올바른 이메일 형식이 아닙니다.'
@@ -120,8 +130,6 @@ export default function SignupScreen() {
           ? '네트워크 연결을 확인해주세요.'
           : e.code === 'auth/too-many-requests'
           ? '시도가 너무 많습니다. 잠시 후 다시 시도해주세요.'
-          : e.code === 'auth/weak-password'
-          ? '비밀번호가 너무 쉬워요. 다른 비밀번호로 해 주세요.'
           : e.code === 'auth/operation-not-allowed'
           ? '이 가입 방법은 아직 준비 중이에요.'
           : '회원가입에 실패했습니다. 다시 시도해주세요.';
@@ -160,17 +168,20 @@ export default function SignupScreen() {
           ) : null}
           <View style={styles.form}>
             <Animated.View entering={enter(1)}>
-              <AuthField label="닉네임" value={displayName} onChangeText={setDisplayName} maxLength={20}
+              <AuthField ref={nameRef} label="닉네임" value={displayName} onChangeText={setDisplayName} maxLength={20}
+                error={seen.name && !!nameErr} note={seen.name ? nameErr : null}
                 returnKeyType="next" onSubmitEditing={() => emailRef.current?.focus()} />
             </Animated.View>
             <Animated.View entering={enter(2)}>
               <AuthField ref={emailRef} label="이메일" value={email} onChangeText={setEmail}
+                onBlur={() => { if (email.trim()) see('email')(); }} error={seen.email && !!emailErr} note={seen.email ? emailErr : null}
                 keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email"
                 textContentType="emailAddress" returnKeyType="next" onSubmitEditing={() => pwRef.current?.focus()} />
             </Animated.View>
             {/* '비밀번호 확인' 칸은 뺐다(12/24) — 오른쪽 눈 버튼으로 보고 확인하고, 틀려도 로그인 화면의 재설정 메일로 바꾼다 */}
             <Animated.View entering={enter(3)}>
-              <AuthField ref={pwRef} label="비밀번호 (6자 이상)" value={password} onChangeText={setPassword} secure
+              <AuthField ref={pwRef} label="비밀번호" value={password} onChangeText={(v) => { setPassword(v); setPwRefused(false); }} secure
+                onBlur={() => { if (password) see('pw')(); }} error={!!pwErr} note={pwErr ?? (pwIssue ? PW_HINT : PW_OK)} passwordRules={PW_IOS_RULES}
                 autoComplete="new-password" textContentType="newPassword" returnKeyType="done" />
             </Animated.View>
 

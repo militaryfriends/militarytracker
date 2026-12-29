@@ -16,6 +16,7 @@ import { PrimaryBtn, GhostBtn } from './ui';
 import { TodayTune } from './TodaySheet';
 import { PressableScale } from '../ui';
 import { showAlert } from '../utils/alert';
+import { saySorry } from '../utils/sorry';
 import { eulReul, iGa } from '../utils/josa';
 import { attachAddon, attachedDay, detachAddon, detachEmpties, suggestDay } from '../utils/planAddons';
 import { addonSkip } from '../utils/addonFilter';
@@ -64,7 +65,7 @@ export function FocusActions({ routine, day }: { routine: Routine; day: RoutineD
     showAlert(title, msg);
     void done.then((r) => {
       // 서버가 거절했을 때만 알린다(오프라인은 기기에 남아 연결되면 올라간다)
-      if (r === 'rejected') showAlert('저장하지 못했어요', '서버가 이 변경을 받지 않았어요. 다음에 앱을 열면 서버의 루틴으로 돌아가요.');
+      if (r === 'rejected') saySorry('plan');
     }).catch(() => {});
   }
 

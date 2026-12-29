@@ -8,7 +8,8 @@ import { useRouter } from 'expo-router';
 import { Text } from './Text';
 import { colors, themed, useThemeMode } from '../theme';
 import { PressableScale, haptic } from '../ui';
-import { showAlert } from '../utils/alert';
+import { saySorry } from '../utils/sorry';
+import type { SorryKey } from '../data/sorry';
 import { useAuthStore } from '../stores/authStore';
 import { useAppStore } from '../stores/appStore';
 import { mealOfNow, saveMeal } from '../services/mealService';
@@ -27,13 +28,13 @@ export function CoachMealLog({ msg }: { msg: CoachMessage }) {
   const items = coachMealItems(msg.meal?.items ?? []);
   if (!uid || !msg.meal || !items.length) return null;
 
-  async function run(fn: () => Promise<void>, fail: string) {
+  async function run(fn: () => Promise<void>, fail: SorryKey) {
     if (lock.current) return;
     lock.current = true;
     setBusy(true);
     try { await fn(); } catch {
       haptic.error();
-      showAlert(fail, '연결을 확인하고 다시 눌러 주세요.');
+      saySorry(fail);
     } finally { lock.current = false; setBusy(false); }
   }
   const add = () => run(async () => {
@@ -45,8 +46,8 @@ export function CoachMealLog({ msg }: { msg: CoachMessage }) {
     st.markCoachMeal(msg, record.createdAt);
     haptic.success();
     if (queued) queueMealSave(record);
-  }, '저장하지 못했어요');
-  const undo = () => run(async () => { if (rec) await removeMealEverywhere(rec); }, '지우지 못했어요');
+  }, 'coachMeal');
+  const undo = () => run(async () => { if (rec) await removeMealEverywhere(rec); }, 'undo');
 
   if (rec) {
     return (

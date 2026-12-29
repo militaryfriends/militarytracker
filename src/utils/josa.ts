@@ -6,6 +6,7 @@ const lastHas = (w: string): boolean => {
 };
 /** 조사만(낱말은 빼고) — 다른 언어 문장에는 자리가 없어 나오지 않는다 */
 export const eunNeunOf = (w: string) => (lastHas(w) ? '은' : '는'); // i18n-skip
+export const iGaOf = (w: string) => (lastHas(w) ? '이' : '가'); // i18n-skip
 export const eulReulOf = (w: string) => (lastHas(w) ? '을' : '를'); // i18n-skip
 /** 로/으로 — 받침이 없거나 ㄹ 이면 '로' */
 export const euRoOf = (w: string) => (lastHas(w) && (w.trim().charCodeAt(w.trim().length - 1) - 0xac00) % 28 !== 8 ? '으로' : '로'); // i18n-skip

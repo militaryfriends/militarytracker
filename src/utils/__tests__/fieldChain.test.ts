@@ -40,7 +40,8 @@ test('온보딩: 못 넘어가는 까닭을 버튼이 말한다(나이 → 키 �
 test('가입: 동의를 빼먹고 눌러도 버튼이 받아서 까닭을 말한다', () => {
   const src = read('app/auth/signup.tsx');
   assert.match(src, /disabled=\{loading\}/);
-  assert.ok(src.indexOf("'비밀번호 오류'") < src.indexOf("'동의 필요'"));
+  const wrong = src.indexOf('const wrong = nameErr ? nameRef : emailErr ? emailRef : pwIssue ? pwRef : null;');
+  assert.ok(wrong > 0 && wrong < src.indexOf("'동의 필요'"));
 });
 
 test('아이폰: 숫자 키보드가 뜨는 칸은 모두 키보드 위에 [완료] · [다음]이 붙고, 글자는 앱 언어로 나온다', () => {

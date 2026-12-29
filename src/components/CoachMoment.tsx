@@ -25,6 +25,8 @@ import { didIn, trialStart } from '../utils/didWell';
 import { goHelp } from '../utils/goHelp';
 import { coachMoment, paidNote, weekNote } from '../utils/onceNote';
 import { careDay, todayOf } from '../utils/todayFit';
+import { normLog } from '../utils/careLog';
+import { restNow } from '../utils/restDays';
 import { doneToday } from '../utils/stats';
 import { normalizeSub } from '../utils/subscription';
 import { t } from '../i18n';
@@ -126,6 +128,8 @@ export function CoachMoment() {
       const n = didIn(st.logs, { uid: me, from, to: Date.now(), keep: LOGS_KEEP })?.workouts ?? null;
       if (n === 0) {
         const hour = new Date().getHours();
+        // 며칠 쉬겠다고 한 사람에게 짧게라도 하자고 하지 않는다
+        if (restNow(normLog(st.careLog).rests, careDay(), st.logs[0]?.createdAt)) return null;
         if (!st.plan || doneToday(st.logs) || hour < 6 || hour >= 22 || todayOf(st.care, careDay()).pain.length) return null;
         return { tag, said: { text: t('오늘은 짧게 한 번 해 볼까요? 되는 시간만 골라 주시면 거기에 맞춰 드려요.'), picks: [
           { label: t('다음에요'), onPress: () => setSaid(null) },

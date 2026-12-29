@@ -12,12 +12,13 @@ import { sessionDocked, useSessionDocked } from '../../src/stores/sessionDock';
 import { GuideScope, newGuideScope, setGuideLayer, useGuideStore } from '../../src/stores/guideStore';
 import { useCovered } from '../../src/stores/popupStore';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { clearStaleWorkoutNotices, scheduleCheckinNotices, scheduleComeback, scheduleSubNotices, scheduleWorkoutTimes, useNudgePrefs } from '../../src/services/reminders';
+import { clearStaleWorkoutNotices, scheduleCheckinNotices, scheduleBack, scheduleComeback, scheduleSubNotices, scheduleWorkoutTimes, setResting, useNudgePrefs } from '../../src/services/reminders';
 import { checkinDueIn } from '../../src/components/body/progress';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { nextDayIdx } from '../../src/utils/stats';
 import { useToday } from '../../src/hooks/useToday';
 import { useTodayDay } from '../../src/hooks/useTodayDay';
+import { useLastRest } from '../../src/hooks/useResting';
 
 export default function TabLayout() {
   useThemeMode();
@@ -45,16 +46,20 @@ export default function TabLayout() {
   const nextName = useAppStore((s) => (s.plan && !s.care.pain.length ? s.plan.days[nextDayIdx(s.logs, s.plan)]?.name : undefined));
   // 집에서 운동하는 사람에게 헬스장 이야기를 보내지 않는다(12/26)
   const home = useAppStore((s) => s.profile?.env === 'home');
+  // 며칠 쉬겠다고 했으면(12/30) — 아래 예약들보다 먼저 정한다. 바뀌면 전부 다시 예약한다
+  const rest = useLastRest();
+  const restKey = rest ? `${rest.from}:${rest.back}` : '';
+  useEffect(() => { setResting(rest); void scheduleBack(); }, [restKey, nudge.level]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (lastAt) void scheduleComeback(lastAt, true, nextName, hurt, home);
-  }, [lastAt, nudge.level, nudge.hour, nudge.week, nextName, hurt, home]);
+  }, [restKey, lastAt, nudge.level, nudge.hour, nudge.week, nextName, hurt, home]);
   // 요일별 운동 시간 알림 — 운동 기록이 없어도 예약한다(새 사용자). 권한은 설정에서 켤 때 묻는다
   // 오늘 할 날을 바꿔 두었으면 오늘 알림은 그 이름으로(12/28)
   const { idx: todayIdx } = useTodayDay();
   const todayName = useAppStore((s) => (s.plan && !s.care.pain.length ? s.plan.days[todayIdx]?.name : undefined));
   useEffect(() => {
     void scheduleWorkoutTimes(lastAt, nextName, false, todayName);
-  }, [lastAt, nudge.week, nudge.remind, nextName, todayName]);
+  }, [restKey, lastAt, nudge.week, nudge.remind, nextName, todayName]);
   // 무료 체험 · 해지 예약이 끝나기 전 알림 — 구독 상태나 설정이 바뀌면 다시 예약한다
   const { sub, pro } = useEntitlement();
   useEffect(() => {
@@ -69,7 +74,7 @@ export default function TabLayout() {
   const dueIn = useMemo(() => checkinDueIn(project, checkins, pro), [project, checkins, pro, today]);
   useEffect(() => {
     void scheduleCheckinNotices(dueIn);
-  }, [dueIn, nudge.checkin, nudge.hour, nudge.week]);
+  }, [restKey, dueIn, nudge.checkin, nudge.hour, nudge.week]);
   const kbOpen = useKeyboardOpen();
   const touring = useGuideStore((s) => s.tour > 0);
   const covered = useCovered();

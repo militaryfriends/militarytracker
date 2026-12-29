@@ -9,12 +9,12 @@
  * 스토어 구독이 생기면 revenuecat.ts 가 'claimed' 로 바꾼다. (11/28 전에 바로 받은 계정은 'claimed' 그대로)
  *
  * 명단은 waitlist/{해시} 문서로만 둔다. 이메일 · 번호 원문은 저장하지 않는다(해시만 — 신청 목적인
- * "출시 알림" 밖으로 개인정보를 늘리지 않으려고). 문서 { kind, days, claimedBy?, claimedAt? }.
+ * "출시 알림" 밖으로 개인정보를 늘리지 않으려고). 문서 { kind, days, row, rows, claimedBy?, claimedAt?, spent? }.
  *  · 이메일: 인증된 가입 이메일이 명단에 있으면 subStatus({ claim: true }) 때 자동 확인
  *    지메일은 점 · +별칭 · googlemail 이 달라도 같은 사람이다. 넣을 때 대표 주소(gmailBox)의 항목(kind 'gmail')을 하나 더 두고,
  *    그 전에 넣은 명단은 대표 주소의 이메일 해시로 찾는다(emailDoc, 12/29)
  *  · 휴대폰: 구독 화면 '휴대폰 번호로 확인하기'(앱 · 웹)에 번호를 넣으면 subRedeemPromo 가 여기로 넘긴다(시도 횟수 제한 공유)
- * 한 항목은 한 계정만, 한 계정은 한 번만 받는다.
+ * 한 신청자는 한 계정만, 한 계정은 한 번만 받는다. 이메일이나 번호가 하나라도 겹치는 신청은 모두 한 사람으로 본다(waitlistPure.ts, 12/29).
  * 명단 넣기: 관리자가 subGrant({ waitlist: [{ email?, phone?, days }] }) (앱 MY › 설정 › 관리자 · 대기자 명단).
  *
  * 혜택 기간 정하기(12/13 대표 요청 — 관리자가 앱에서 실시간으로): serverConfig/waitlist.mode
@@ -28,6 +28,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { db, normalizeSub, REPLACE_SUB, type Subscription, logGrant } from './entitlement';
 import { gmailBox, holdOffer, saysPremium } from './offerPure';
+import { blockedBy, sameApplicant, type Entry } from './waitlistPure';
 
 /** 명단 한 줄이 줄 수 있는 최대 일수 */
 const MAX_WAITLIST_DAYS = 400;
@@ -79,7 +80,8 @@ export async function importWaitlist(rows: unknown): Promise<{ added: number; sk
     // 같은 신청 줄의 이메일 · 번호 항목을 한 묶음(row)으로 — 한 사람이 두 계정으로 두 번 받지 않게(claim)
     const row = createHash('sha256').update(`${SALT}row:${isEmail(email) ? email : ''}|${isPhone(phone) ? phone : ''}`).digest('hex');
     for (const [kind, v] of targets) {
-      batch.set(db.collection('waitlist').doc(key(kind, v)), { kind, days, row, at: new Date().toISOString() }, { merge: true });
+      // rows 는 쌓는다 — row 만 두면 같은 번호의 두 번째 줄이 첫 줄을 덮어 첫 줄의 이메일이 떨어져 나간다(12/29)
+      batch.set(db.collection('waitlist').doc(key(kind, v)), { kind, days, row, rows: FieldValue.arrayUnion(row), at: new Date().toISOString() }, { merge: true });
       n++;
       if (n >= 400) { await batch.commit(); batch = db.batch(); n = 0; }
     }
@@ -89,6 +91,23 @@ export async function importWaitlist(rows: unknown): Promise<{ added: number; sk
   // 명단을 넣은 시각 — 그 전에 가입해 '명단에 없음'으로 확인된 계정도 다음 접속 때 다시 본다(claimByEmail)
   if (added) await db.collection('serverConfig').doc('waitlist').set({ importedAt: new Date().toISOString() }, { merge: true });
   return { added, skipped };
+}
+
+/** 못 받는 까닭. 앱이 이 글자로 다음 안내를 가른다(src/utils/waitlistOffer.ts phoneFail) */
+const BLOCK_MSG = {
+  other: '이미 다른 계정에서 받은 혜택입니다.',
+  spent: '이 사전 신청으로 무료 혜택을 이미 시작하셨습니다. 쓰시던 구독은 구독 화면의 [구매 복원]으로 이어집니다.',
+};
+
+/** 이 항목과 같은 신청자의 항목 전부(자기 포함). 트랜잭션 안에서 읽어, 두 기기가 동시에 물어도 하나만 받는다 */
+async function applicant(tx: FirebaseFirestore.Transaction, w: FirebaseFirestore.DocumentSnapshot) {
+  const col = db.collection('waitlist');
+  const entry = (s: FirebaseFirestore.DocumentSnapshot) => ({ ...(s.data() as Omit<Entry, 'id'>), id: s.id, ref: s.ref });
+  // 예전에 넣은 명단에는 rows 가 없어 row 로도 찾는다. 11/28 전 명단은 row 도 없다(한 번 더 넣으면 생긴다)
+  return sameApplicant(entry(w), async (rows) => (await Promise.all([
+    tx.get(col.where('row', 'in', rows)),
+    tx.get(col.where('rows', 'array-contains-any', rows)),
+  ])).flatMap((q) => q.docs.map(entry)));
 }
 
 /**
@@ -103,20 +122,17 @@ async function claim(uid: string, kind: 'email' | 'phone', id: string, v: unknow
   const out = await db.runTransaction(async (tx) => {
     const [w, u, cfg, chk] = await Promise.all([tx.get(ref), tx.get(userRef), tx.get(cfgRef()), tx.get(checkRef(uid))]);
     if (!w.exists) return null;
-    const d = w.data() as { days?: number; claimedBy?: string; row?: string };
-    // 같은 신청 줄의 다른 항목(이메일 ↔ 번호) — 같이 묶어, 다른 계정이 나머지 항목으로 또 받지 못하게 한다
-    // (row 는 11/28 이후 가져온 명단에만 있다 — 그 전 명단은 한 번 더 넣으면 생긴다)
-    const sibs = d.row
-      ? (await tx.get(db.collection('waitlist').where('row', '==', d.row).limit(6))).docs.filter((s) => s.id !== ref.id)
-      : [];
+    const d = w.data() as { days?: number };
+    // 같은 신청자의 항목을 모두 같이 묶어, 다른 계정이 나머지 이메일 · 번호로 또 받지 못하게 한다
+    const all = await applicant(tx, w);
     const { waitlistFrom, ...cur } = normalizeSub(u.data()?.sub);
     // 초대 코드로 받은 자격은 아직 시작 전이면 명단 자격으로 바꿔 준다 — 무료는 여전히 한 번, 기간은 둘 중 긴 쪽
     const byCode = cur.waitlist === 'eligible' && waitlistFrom === 'code';
     if (cur.waitlist === 'claimed' || (cur.waitlist === 'eligible' && !byCode)) {
       throw new HttpsError('already-exists', '대기자 혜택은 이미 확인된 계정입니다.');
     }
-    const taken = [w, ...sibs].map((s) => (s.data() as { claimedBy?: string } | undefined)?.claimedBy).find((c) => c && c !== uid);
-    if (taken) throw new HttpsError('already-exists', '이미 다른 계정에서 받은 혜택입니다.');
+    const block = blockedBy(all, uid);
+    if (block) throw new HttpsError('already-exists', BLOCK_MSG[block], { reason: `waitlist_${block}` });
     const at = new Date().toISOString();
     const heldAt = chk.data()?.heldAt;
     if (holdOffer(v, heldAt)) {
@@ -127,7 +143,7 @@ async function claim(uid: string, kind: 'email' | 'phone', id: string, v: unknow
     const days = Math.max(effectiveDays(modeIn(cfg.data()?.mode), d.days), byCode ? cur.waitlistDays ?? 0 : 0);
     const next: Subscription = { ...cur, updatedAt: at, waitlist: 'eligible', waitlistDays: days };
     tx.set(userRef, { sub: next }, REPLACE_SUB);
-    for (const s of [w, ...sibs]) tx.set(s.ref, { claimedBy: uid, claimedAt: at }, { merge: true });
+    for (const s of all) tx.set(s.ref, { claimedBy: uid, claimedAt: at }, { merge: true });
     return { sub: next, days };
   });
   if (!out || out === 'held') return out;
@@ -194,13 +210,24 @@ export async function claimByPhone(uid: string, phone: string, v?: unknown): Pro
   return claim(uid, 'phone', key('phone', phone), v);
 }
 
-/** 계정 삭제 — 무료를 시작하지 않은 사람의 명단 자리를 비운다(subscription.ts accountDelete) */
-export async function releaseWaitlist(uid: string): Promise<void> {
-  const mine = await db.collection('waitlist').where('claimedBy', '==', uid).get();
-  if (mine.empty) return;
-  const batch = db.batch();
-  mine.docs.forEach((d) => batch.update(d.ref, { claimedBy: FieldValue.delete(), claimedAt: FieldValue.delete() }));
-  await batch.commit();
+/**
+ * 계정 삭제(subscription.ts accountDelete) — 이 계정이 받아 둔 명단 자리를 정리한다.
+ *  · 무료를 시작하지 않은 사람: 자리를 비운다. 다시 가입하면 또 받을 수 있다. 계정의 자격도 같이 지워, 삭제가 중간에 멈춰도 둘이 받지 못한다
+ *  · 시작한 사람: 다 쓴 신청으로 남긴다. 카카오 · 네이버는 다시 가입해도 uid 가 같아 claimedBy 만으로는 못 막는다. 누구였는지는 지운다
+ */
+export async function leaveWaitlist(uid: string): Promise<void> {
+  const userRef = db.collection('users').doc(uid);
+  await db.runTransaction(async (tx) => {
+    const [u, mine] = await Promise.all([tx.get(userRef), tx.get(db.collection('waitlist').where('claimedBy', '==', uid))]);
+    if (mine.empty) return;
+    const { waitlist } = normalizeSub(u.data()?.sub);
+    if (waitlist === 'claimed') {
+      mine.docs.forEach((d) => tx.update(d.ref, { spent: true, claimedBy: 'spent' }));
+    } else if (waitlist === 'eligible') {
+      mine.docs.forEach((d) => tx.update(d.ref, { claimedBy: FieldValue.delete(), claimedAt: FieldValue.delete() }));
+      tx.set(userRef, { sub: { waitlist: FieldValue.delete(), waitlistDays: FieldValue.delete() } }, { merge: true });
+    }
+  });
 }
 
 /** 관리자 화면 — 지금 방식과 사람 수(명단 항목 · 명단으로 확인됨(무료 받기 전, 초대 코드로 온 사람은 뺀다) · 스토어 무료 기간 시작) */
