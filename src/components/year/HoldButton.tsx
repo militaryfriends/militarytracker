@@ -12,6 +12,8 @@ import { colors, themed, useThemeMode } from '../../theme';
 const HOLD_MS = 2000;
 const BACK_MS = 420;
 const TICK_MS = 50;
+/** 화면이 버벅여 늦게 돌아온 시간까지 누른 것으로 치지 않는다. 일찍 뗐는데 다 차거나 달이 한꺼번에 넘어가지 않게 */
+const STEP_MAX_MS = 150;
 
 export function HoldButton({ label, tapLabel, steps, onStep, onShort, onDone }: {
   /** 이미 옮긴 글. tapLabel = 한 번 누르면 되는 사람에게 */
@@ -45,7 +47,7 @@ export function HoldButton({ label, tapLabel, steps, onStep, onShort, onDone }: 
   const tick = () => {
     const s = st.current;
     const now = Date.now();
-    const dt = now - s.at;
+    const dt = Math.min(STEP_MAX_MS, now - s.at);
     s.at = now;
     s.v = Math.max(0, Math.min(1, s.v + (s.held ? dt / HOLD_MS : -dt / BACK_MS)));
     fill.value = withTiming(s.v, { duration: TICK_MS, easing: Easing.linear });
