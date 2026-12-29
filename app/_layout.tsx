@@ -1,6 +1,6 @@
 import { reportProblem } from '../src/services/observe'; // 맨 첫 줄 — 불러오는 순간 시작해서, 아래 파일들을 불러오다 난 오류까지 잡는다
 import { useEffect, useState } from 'react';
-import { AppState, Platform, StyleSheet, View } from 'react-native';
+import { AppState, BackHandler, Platform, StyleSheet, View } from 'react-native';
 import { Text } from '../src/components/Text';
 import { Stack, usePathname, useRouter, useSegments } from 'expo-router';
 import * as Font from 'expo-font';
@@ -32,6 +32,7 @@ import { preload3D } from '../src/components/body/avatar3d/Avatar3D';
 import { hideSplash, holdSplash } from '../src/components/brand/splash';
 import { clearReturnTo, restoreLangPref, t, useLang, useLangStore } from '../src/i18n';
 import { restoreIntro, useIntroStore } from '../src/stores/introStore';
+import { rootBack } from '../src/utils/firstRunBack';
 import { D } from '../src/components/auth/palette';
 import { restoreGuide } from '../src/stores/guideStore';
 import { restoreCoachTone } from '../src/stores/coachTone';
@@ -80,6 +81,14 @@ holdSplash();
 /** 로그인 없이 열리는 화면 — 계정과 상관없는 둘러보기만(서버를 쓰지 않는다). 새 공개 화면은 여기에 */
 const PUBLIC_ROOTS = ['browse', 'routine', 'exercise', 'sources'];
 
+/**
+ * 안드로이드 뒤로 단추의 마지막 그물(12/29 대표 "왜 자꾸 앱이 꺼지는 거야? 전 화면이 아니라?") — 아무 화면도 안 받고 아래에 깔린 화면도 없으면
+ * 앱이 내려간다. 그 전에 앞 화면으로 보낸다(어디로는 src/utils/firstRunBack.ts rootBack).
+ * 화면이 그려지기 전에 걸어야 맨 나중에 불린다(나중에 건 것부터 불린다) — 창 · 운동 화면이 받을 뒤로를 가로채지 않는다.
+ */
+let lastBack: () => boolean = () => false;
+if (typeof window !== 'undefined') BackHandler.addEventListener('hardwareBackPress', () => lastBack());
+
 export default function RootLayout() {
   useThemeMode();
   const user = useAuthStore((s) => s.user);
@@ -121,6 +130,14 @@ export default function RootLayout() {
   // 첫 실행 인트로(app/intro.tsx) — 이 기기에서 아직 안 봤으면 언어 다음 · 가입 앞에 한 번(12/14)
   const introSeen = useIntroStore((st) => st.seen);
   const pathname = usePathname();
+  useEffect(() => {
+    lastBack = () => {
+      if (!ready || pathname.startsWith('/tabs') || router.canGoBack()) return false;
+      const to = rootBack(pathname, !user ? 'out' : user.onboardingDone ? 'member' : 'joining');
+      if (to) router.replace(to as never);
+      return !!to;
+    };
+  });
   // 구독 화면을 본 직후에는 별점을 부탁하지 않는다(services/rating.ts). 들어올 때와 나갈 때 둘 다 적는다
   useEffect(() => {
     if (!pathname.startsWith('/subscribe')) return;
@@ -232,7 +249,8 @@ export default function RootLayout() {
       }
       // 온보딩 중에 구독 화면 · 내 변화 프로젝트(분석 O6~O8, 시작)를 띄울 수 있어야 하므로 예외로 둔다
       // 계산 근거 · 출처(/sources)도 연다 — 결과 화면의 '출처 보기'를 누르면 온보딩 처음으로 튕겼다(12/23)
-      if (root !== 'onboard' && root !== 'subscribe' && root !== 'project' && root !== 'sources') {
+      // 인트로 · 언어도 연다 — 첫 질문에서 뒤로 가 성별을 다시 고른다(12/29)
+      if (root !== 'onboard' && root !== 'subscribe' && root !== 'project' && root !== 'sources' && root !== 'intro' && root !== 'language') {
         // 목표 몸 카드까지 보고 나갔던 사람(결제 화면에서 닫음)은 그 카드로 돌아온다 — 예전엔 온보딩 대화 맨 끝으로 가서
         // '내 몸 계산하기'부터 다시 눌러야 했다(12/24). 계산해 둔 분석은 기기에 남아 있다. 30일이 지났으면 몸이 바뀌었을 수 있어 온보딩부터
         const a = useAppStore.getState().analysis;

@@ -171,7 +171,13 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
     const st = useOnboardDraft.getState();
     if (st.resume && st.seeded) return;
     const resume = st.resume;
+    // 첫 질문에서 뒤로 가 성별을 다시 골랐다(12/29) — 적어 둔 답은 두고 성별만 바꾼다
+    const takeRepick = () => {
+      const again = takeIntroSex();
+      if (again) { st.setProfile('sex', again); st.patch({ sexKnown: true }); }
+    };
     if (mode === 'first' && st.seeded) {
+      takeRepick();
       // 뒤로 가기로 화면이 다시 열렸으면(답은 초안에 그대로) 하던 질문 자리로 — 1번부터 다시 넘기지 않게(12/21 온보딩 검수 S3-1)
       const saved = useAppStore.getState().onboardSave;
       const at = saved?.key ? path.indexOf(saved.key as StepKey) : -1;
@@ -215,6 +221,7 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
       const saved = mode === 'first' ? useAppStore.getState().onboardSave : null;
       if (saved && Date.now() - saved.at < SAVE_TTL_MS) {
         fillDraft(saved, resume);
+        takeRepick();
         const was = saved.key ? path.indexOf(saved.key as StepKey) : -1;
         // 시간 · 아픈 곳을 묻기 전에 저장한 답(pain 칸이 없다)이 그 뒤 질문에서 멈춰 있으면 '며칠'부터 다시 — 두 질문을 건너뛰지 않게
         const days = path.indexOf('days');
@@ -383,8 +390,8 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
   backRef.current = () => {
     const to = onboardBack(mode === 'first', idx);
     if (to === 'prev') edit(idx - 1);
-    // 처음 가입의 첫 질문 — 아래는 가입 전 화면이라 가면 라우팅 가드가 온보딩을 새로 열었다(12/28). 홈의 뒤로처럼 앱을 내린다
-    if (to === 'exit') BackHandler.exitApp();
+    // 처음 가입의 첫 질문 — 성별 고르기로(12/29). 답은 기기에 남아 있어(onboardSave) 다시 고르고 오면 그대로 이어진다
+    if (to === 'intro') router.replace('/intro' as never);
     return to !== 'pop';
   };
   // 이 화면이 앞에 있을 때만 — 위에 계산 · 결과 화면이 쌓여 있으면 그 화면의 뒤로 가기를 가로채지 않는다
@@ -537,12 +544,10 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
     <SafeAreaView style={o.root} edges={['top']}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <View style={c.head}>
-          {idx > 0 || mode !== 'first' ? (
-            <PressableScale style={c.close} hitSlop={10} accessibilityRole="button" accessibilityLabel={tx(idx > 0 ? '이전 질문' : '닫기')}
-              onPress={() => (idx > 0 ? edit(idx - 1) : router.back())}>
-              <Ionicons name={idx > 0 ? 'chevron-back' : 'close'} size={22} color={colors.mid} />
-            </PressableScale>
-          ) : <View style={c.close} />}
+          <PressableScale style={c.close} hitSlop={10} accessibilityRole="button" accessibilityLabel={tx(idx > 0 ? '이전 질문' : mode === 'first' ? '뒤로' : '닫기')}
+            onPress={() => { if (!backRef.current()) router.back(); }}>
+            <Ionicons name={idx > 0 || mode === 'first' ? 'chevron-back' : 'close'} size={22} color={colors.mid} />
+          </PressableScale>
           <View style={c.ringBox} accessibilityRole="progressbar" accessibilityLabel={tx('{pct}% 진행', { pct })}
             accessibilityValue={{ min: 0, max: 100, now: pct }}>
             <ProgressRing size={52} stroke={4} progress={idx / total} color={colors.red} />

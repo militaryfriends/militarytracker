@@ -63,7 +63,7 @@ test('화면 — 이어받은 성별이 있을 때만 안 묻고, 건강 앱 값
   assert.match(flow, /introSex \? \{ profile: \{ \.\.\.DEFAULT_PROFILE, sex: introSex \}, sexKnown: true \} : \{\}/);
   assert.match(flow, /if \(hp\.sex && !st\.sexKnown\) st\.setProfile\('sex', hp\.sex\);/);
   assert.match(flow, /<StepBasic [^\n]*sexKnown=\{d\.sexKnown\} \/>/);
-  assert.equal(flow.match(/sexKnown: true/g)?.length, 1); // 다시 계산 · 처음부터 다시 하기는 그대로 묻는다
+  assert.equal(flow.match(/sexKnown: true/g)?.length, 2); // 인트로에서 이어받을 때와 첫 질문에서 되돌아가 다시 고른 때(12/29) — 다시 계산 · 처음부터 다시 하기는 그대로 묻는다
   const basic = read('src/components/onboard/basicSteps.tsx');
   assert.match(basic, /useState\(!sexKnown\)/);
   assert.match(basic, /onPress=\{\(\) => setAskSex\(true\)\}/); // 잘못 눌렀으면 고칠 길이 있다

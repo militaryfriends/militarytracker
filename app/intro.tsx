@@ -69,10 +69,11 @@ function After({ u, v, at, rise, style, pointerEvents, children }: {
 /** '이미 계정이 있어요'로 연 로그인 아래에 이 화면이 남는다(뒤로 가면 고르기로). 로그인하고 나면 영상 · 사진을 들고 있지 않게 비운다 */
 export default function IntroScreen() {
   const signedIn = useAuthStore((st) => !!st.user);
-  return signedIn ? <View style={s.root} /> : <Intro />;
+  const [joined] = useState(signedIn); // 가입한 뒤 온보딩 첫 질문에서 뒤로 온 사람(12/29) — 성별을 다시 고르면 온보딩으로 돌아간다
+  return signedIn && !joined ? <View style={s.root} /> : <Intro joined={joined} />;
 }
 
-function Intro() {
+function Intro({ joined }: { joined: boolean }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const reduce = useReducedMotion();
@@ -222,7 +223,7 @@ function Intro() {
       clear();
       // 몸을 고르면 기능 슬라이드(app/welcome.tsx) → '이메일로 시작하기'가 가입으로(12/16). '이미 계정이 있어요'는 바로 로그인
       // 로그인은 이 위에 연다 — 잘못 눌렀으면 뒤로 가서 고르기로(예전엔 뒤로 가면 앱이 꺼졌다)
-      if (s) router.replace('/welcome?from=intro' as never); else router.push('/auth/login');
+      if (s) router.replace((joined ? '/onboard' : '/welcome?from=intro') as never); else router.push('/auth/login');
       if (s) setTimeout(() => { preload3D(s); preload3D(s === 'male' ? 'female' : 'male'); }, 500); // 빨리 골라 못 데웠으면 기능 슬라이드 · 가입 화면에서
     };
     picked.current = go;
@@ -393,11 +394,13 @@ function Intro() {
           </Rise>
           {button('male', T.male, L)}
           {button('female', T.female, L + cw / 2 + 5)}
-          <Rise t={t} u={u} at={T.have} rise={14 * k} style={[s.center, { top: Math.max(802 * k - 20, 753 * k + pillH / 2 + 2) }]}>
-            <PressableScale onPress={() => pick(null)} haptic="select" style={s.have} accessibilityRole="button">
-              <Text noTr maxFontSizeMultiplier={1.2} style={[s.haveTxt, { fontSize: Math.max(12, 13.5 * f) }]}>{copy.have}</Text>
-            </PressableScale>
-          </Rise>
+          {joined ? null : (
+            <Rise t={t} u={u} at={T.have} rise={14 * k} style={[s.center, { top: Math.max(802 * k - 20, 753 * k + pillH / 2 + 2) }]}>
+              <PressableScale onPress={() => pick(null)} haptic="select" style={s.have} accessibilityRole="button">
+                <Text noTr maxFontSizeMultiplier={1.2} style={[s.haveTxt, { fontSize: Math.max(12, 13.5 * f) }]}>{copy.have}</Text>
+              </PressableScale>
+            </Rise>
+          )}
         </View>
 
         {phase !== 'picked' ? (
