@@ -3,7 +3,7 @@
  * 2D 코치의 일상 말(12/29) — 지금의 사실을 모으고, 고른 답을 실제 일로 잇는다. 고르는 규칙은 utils/coachDaily.ts, 글은 data/coachTalk.ts, 화면은 components/coach/CoachTalk.tsx.
  * 전부 기기 안에서만. AI 도 서버도 부르지 않는다. 오늘 운동이 바뀌는 답은 창(CoachAsk)이 무엇이 바뀌는지 보여 주고 눌러야 들어간다.
  */
-import { projectNow, checkinDueIn } from '../components/body/progress';
+import { projectNow, checkinDueIn, weekMove } from '../components/body/progress';
 import { CARDIO_DAY_IDX } from '../data/cardio';
 import { ACT_LABEL, HELLO, type Act, type Ans, type Facts, type Pick } from '../data/coachTalk';
 import { exById } from '../data/exercises';
@@ -15,11 +15,11 @@ import { openAsk } from '../stores/coachAskStore';
 import type { UserProfile, WorkoutLog } from '../types';
 import { calcBodyStats } from '../utils/body';
 import { normBook, type AskTab } from '../utils/coachBook';
-import { quietChat, tuneAsk } from '../utils/coachAsk';
+import { tuneAsk } from '../utils/coachAsk';
 import { careKind } from '../utils/coachCare';
 import { hearTalk } from '../utils/coachEar';
 import {
-  answerTalk, between, careOf, freshLine, holidayOf, missTalk, pickTalk, QUOTE_DAYS, replyTo, seeTalk, softOf, toldTalk, usedLine, yesterday, type Picked, type TalkLog,
+  answerTalk, between, careOf, freshLine, holidayOf, missTalk, pctToldOf, pickTalk, QUOTE_DAYS, replyTo, seeTalk, softOf, toldPct, toldTalk, usedLine, yesterday, type Picked, type TalkLog,
 } from '../utils/coachDaily';
 import type { Lv } from '../utils/prescription';
 import { pickQuote, quoteShow } from '../utils/quotePick';
@@ -32,7 +32,10 @@ import { avoidOf } from '../utils/myPlan';
 import { careDay, dayMinutes, fitCtx, isOn, lightDaysOf, todayOf } from '../utils/todayFit';
 import { planTune, type TunePlan } from '../utils/tunePlan';
 import { getNudgePrefs } from './reminders';
+import { carefulNow, ledgerNow, moneyFirst, moneySlot, wroteNow } from './nudgeLedger';
 import { localDate } from './workoutService';
+import { LOGS_KEEP } from './session';
+import { monthsToday, weekRun } from '../utils/stageCheer';
 
 const DAY = 86_400_000;
 const isLift = (l: WorkoutLog) => l.dayIdx !== CARDIO_DAY_IDX && l.totalSets > 0;
@@ -60,14 +63,19 @@ function sameThrice(ids: readonly string[], lifts: readonly WorkoutLog[]): strin
 }
 /** 지난 2주 체중이 계획과 같은 쪽인가. 목표가 체중을 지키는 것이거나 너무 빠르게 빠지면 말하지 않는다 */
 function trendOf(list: readonly { date: string; kg: number }[], want: number, today: string): 'with' | 'against' | null {
+  const move = moveOf(list, today);
+  if (!want || move === null || Math.abs(move) < 0.003 || Math.abs(move) > FAST) return null;
+  return Math.sign(move) === Math.sign(want) ? 'with' : 'against';
+}
+/** 너무 빠른 것 : 지난 2주의 앞뒤 평균이 이보다 더 달라졌다 */
+const FAST = 0.02;
+function moveOf(list: readonly { date: string; kg: number }[], today: string): number | null {
   const w = list.filter((x) => { const d = between(x.date, today); return d >= 0 && d <= 14; }).sort((a, b) => (a.date < b.date ? -1 : 1));
-  if (!want || w.length < 3 || between(w[0].date, w[w.length - 1].date) < 7) return null;
+  if (w.length < 3 || between(w[0].date, w[w.length - 1].date) < 7) return null;
   const half = Math.floor(w.length / 2);
   const avg = (xs: typeof w) => xs.reduce((a, x) => a + x.kg, 0) / xs.length;
   const a = avg(w.slice(0, half)), b = avg(w.slice(-half));
-  const move = (b - a) / a;
-  if (Math.abs(move) < 0.003 || Math.abs(move) > 0.02) return null;
-  return Math.sign(move) === Math.sign(want) ? 'with' : 'against';
+  return (b - a) / a;
 }
 
 const nameOf = (id: string): string => tr(exById(id)?.n ?? '');
@@ -118,6 +126,7 @@ export function factsNow(at: number = Date.now()): Facts | null {
   const food = kinds.some((x) => x.k === 'eating' || x.k === 'pills');
   return {
     hour: now.getHours(), dow: now.getDay(), holiday: holidayOf(date, getLang()),
+    run: weekRun(lifts.map((l) => l.date), date, s.logs.length < LOGS_KEEP), months: monthsToday(careDay(first), today), trial: normalizeSub(user.sub).status === 'trial',
     joined: localDate(new Date(first)) === date ? 0 : between(careDay(first), today),
     day: day && ids.length ? tr(day.name) : null, mins: care.mins ? Math.min(care.mins, mins) : mins, moves: ids.map(nameOf),
     done, doneAgo: last ? Math.max(0, (at - Date.parse(last.createdAt)) / 3_600_000) : 0, doneName: last ? tr(last.dayName) : '',
@@ -134,6 +143,8 @@ export function factsNow(at: number = Date.now()): Facts | null {
     mealDays: new Set(s.meals.filter((m) => m.userId === user.uid && between(m.date, date) >= 1 && between(m.date, date) <= 7).map((m) => m.date)).size,
     weighed, trend: trendOf(weights, want, date),
     checkin: checkinDueIn(s.project, s.checkins, pro, at), pct: run ? projectNow(run, s.checkins, s.weights, at).pct : null,
+    pctTold: run ? pctToldOf(log, run.startedAt, today) : null, pctDays: run ? Math.max(0, between(careDay(Date.parse(run.startedAt)), today)) : 0,
+    pctHush: !!run && (weekMove(run, s.checkins, s.weights, at) < 0 || (moveOf(weights, date) ?? 0) < -FAST),
     pain: care.pain.length > 0,
     // 두 주 안에 위기로 읽힌 말을 했으면 부추기는 말은 하지 않는다(그 말 바로 뒤에는 아예 아무 말도 하지 않는다 — quietChat)
     soft: softOf(log, today) || crisis || food || kept.soft,
@@ -154,6 +165,8 @@ export interface TalkView {
   act?: { label: string; do: Act };
   /** 답을 기다리는 물음 · 받는 말 */
   ask: boolean; reply: boolean;
+  /** 크게 축하하는 고비 */
+  big?: boolean;
 }
 const edit = (fn: (l: TalkLog) => TalkLog) => useAppStore.getState().editBook((b) => ({ ...b, talk: fn(b.talk) }));
 const logNow = (): TalkLog => normBook(useAppStore.getState().coachBook).talk;
@@ -183,22 +196,24 @@ function quoteFor(p: Picked, f: Facts, today: string, profile: UserProfile | nul
 export function talkNow(tab: AskTab, at: number = Date.now()): TalkView | null {
   const f = factsNow(at);
   const s = useAppStore.getState();
-  if (!f) return null;
+  // 오늘 탭에서 꺼낼 결제 이야기가 남았으면 인사는 그 뒤로 물러난다
+  if (!f || (tab === 'home' && moneyFirst(at))) return null;
   const today = careDay(at);
   const book = normBook(s.coachBook);
-  const p = pickTalk(f, book.talk, { tab, today, now: at, autos: book.day === today ? book.autos : 0 });
+  const p = pickTalk(f, book.talk, { tab, today, now: at, autos: (book.day === today ? book.autos : 0) + moneySlot(at), cheer: ledgerNow('cheer', at) === null });
   if (!p) return null;
   const { talk } = p;
+  if (talk.cheer) wroteNow('cheer', true, at);
   const moves = talk.pickMoves ? dayIdsNow().slice(0, 3).filter((id) => nameOf(id)) : [];
   const picks = talk.pickMoves ? moves.map((id) => ({ label: nameOf(id), a: 'like' as Ans, key: 'like', like: id }))
     : p.picks.map((x: Pick) => ({ label: t(x.label), a: x.a, key: x.re ?? x.a }));
   const ask = picks.length > 0;
   const quote = quoteFor(p, f, today, s.profile);
   s.editBook((b) => ({
-    ...b, talk: toldTalk(b.talk, { id: talk.id, line: p.line, ask, extra: p.extra }, { today, now: at }),
+    ...b, talk: toldPct(toldTalk(b.talk, { id: talk.id, line: p.line, ask, extra: p.extra }, { today, now: at }), talk.id, s.project?.startedAt ?? '', f.pct, today),
     day: today, autos: (b.day === today ? b.autos : 0) + 1, hints: b.day === today ? b.hints : 0,
   }));
-  return { id: talk.id, text: withName(talk.id, withHello(p, t(p.line, { ...(talk.vars?.(f) ?? {}), ...(talk.ate ? { food: f.ate[talk.ate.slot] } : {}) }), f, book.talk.day !== today, today), today), ...(quote ? { quote } : {}), picks, ask, reply: false };
+  return { id: talk.id, text: withName(talk.id, withHello(p, t(p.line, { ...(talk.vars?.(f) ?? {}), ...(talk.ate ? { food: f.ate[talk.ate.slot] } : {}) }), f, book.talk.day !== today, today), today), ...(quote ? { quote } : {}), ...(talk.big ? { big: true } : {}), picks, ask, reply: false };
 }
 
 /** 물음 창이 하루의 첫 말이면 창 안에 먼저 건넬 인사. 창 하나로 센다 */
@@ -270,4 +285,4 @@ export function seenNow(at: number = Date.now()): void {
 /** 하루 안에 위기 · 먹는 문제를 말했으면 먼저 말을 걸지 않는다 — 대화를 지웠어도 */
 export const hushNow = (at: number = Date.now()): boolean => careOf(logNow(), at).quiet;
 /** 위기로 읽힌 말 뒤 두 주 · 먹는 문제를 말한 뒤 두 달 — 몸을 이룬 것을 축하하거나 다음 몸을 권하지 않는다(CoachMoment · OnceNote 도착 창) */
-export const noCheerNow = (at: number = Date.now()): boolean => quietChat(useAppStore.getState().chat) || careOf(logNow(), at).noFood;
+export const noCheerNow = carefulNow;

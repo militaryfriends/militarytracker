@@ -423,6 +423,12 @@ export default function CheckinScreen() {
                 accessibilityLabel={now.reached ? tx('다음 몸 시작하기') : tx('지금 몸으로 다시 계산하기')}>
                 <Text style={s.ctaTxt}>{now.reached ? '다음 몸 시작하기' : '지금 몸으로 다시 계산하기'}</Text>
               </PressableScale>
+              {/* 더 바꾸고 싶지 않은 사람의 길(12/29) */}
+              {now.reached ? (
+                <PressableScale style={s.weigh} onPress={() => router.push('/project/keep')} accessibilityRole="button">
+                  <Text style={s.weighTxt}>이 몸 유지하기</Text>
+                </PressableScale>
+              ) : null}
               <Text style={s.endHint}>지금 몸을 다시 확인하고, 갈 수 있는 목표 몸 4가지를 새로 계산해요.</Text>
             </View>
           ) : null}

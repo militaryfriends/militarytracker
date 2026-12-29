@@ -1,7 +1,8 @@
 /** 60일 흉내(12/29) — 열 사람이 하루에 앱을 2~6번 켠다고 하고 규칙을 그대로 돌린다. 시험(coachDaily.test.ts)과 보고 숫자가 같이 쓴다 */
 import type { Ans, Facts, Talk } from '../../data/coachTalk';
-import { answerTalk, between, holidayOf, missTalk, NO_TALK, pickTalk, seeTalk, softOf, toldTalk, yesterday, type TalkLog } from '../coachDaily';
+import { answerTalk, between, holidayOf, missTalk, NO_TALK, pickTalk, seeTalk, softOf, toldPct, pctToldOf, toldTalk, yesterday, type TalkLog } from '../coachDaily';
 import type { AskTab } from '../coachBook';
+import { monthsToday, weekRun } from '../stageCheer';
 
 export interface Person {
   name: string; /** 주에 몇 번 하나 */ goal: number; /** 운동하는 요일 */ on: readonly number[]; /** 그날 정말 할 확률 */ will: number;
@@ -29,7 +30,9 @@ const NAMES = ['가슴 · 삼두', '등 · 이두', '하체', '어깨'];
 const MOVES = [['벤치프레스', '인클라인 덤벨프레스', '케이블 플라이'], ['랫풀다운', '바벨로우', '덤벨컬'], ['스쿼트', '레그프레스', '레그컬'], ['숄더프레스', '사이드 레터럴 레이즈', '페이스풀']];
 export const fill = (line: string, v: Record<string, string | number>): string => line.replace(/\{(\w+)\}/g, (_, k: string) => String(v[k] ?? `{${k}}`));
 
-export function live(p: Person, seed: number, from = '2026-12-28'): { shown: Shown[]; opens: number; asks: number[] } {
+/** 구독 쪽에서 저절로 뜨는 것까지 같이 돌릴 때(nudgeSixty1229.test.ts). 켤 때마다 먼저 부르고, 띄웠으면 그 켬에는 일상 말이 없다 */
+export interface Hook { open(o: { at: number; date: string; tab: AskTab; autos: number }): { shown: number; hold: boolean; keep: number }; cheer(at: number, autos: number): boolean; said(at: number, talk: Talk): void }
+export function live(p: Person, seed: number, from = '2026-12-28', hook?: Hook): { shown: Shown[]; opens: number; asks: number[] } {
   const r = dice(seed);
   let log: TalkLog = NO_TALK;
   const shown: Shown[] = []; const asks: number[] = [];
@@ -62,21 +65,27 @@ export function live(p: Person, seed: number, from = '2026-12-28'): { shown: Sho
       streak = 0; for (let k = done ? 0 : 1; did.includes(new Date(Date.parse(`${date}T00:00:00Z`) - k * 86_400_000).toISOString().slice(0, 10)); k++) streak++;
       const f: Facts = {
         hour, dow, holiday: holidayOf(date, 'ko'), joined: (p.joined ?? 0) + d, day: NAMES[idx % 4], mins: 50, moves: MOVES[idx % 4], done, doneAgo: done ? Math.max(0, hour - doneAt) : 0, doneName, partial: done && partial,
+        run: weekRun(did, date, true), months: monthsToday(new Date(Date.parse(`${from}T00:00:00Z`) - (p.joined ?? 0) * 86_400_000).toISOString().slice(0, 10), date),
         total, gap: before.length ? between(before[before.length - 1], date) : null, didYesterday: before.length > 0 && between(before[before.length - 1], date) === 1,
         week: did.filter((x) => x >= monday).length, weekAll: did.filter((x) => x >= monday).length, weekGoal: p.goal, streak, idle: before.length ? between(before[before.length - 1], date) : null, away: log.seen === date ? log.away : log.seen ? between(log.seen, date) : null, offDay: !!p.restSet && !p.on.includes(dow), pr, stuck: !done && idx % 7 === 3 ? MOVES[idx % 4][1] : null,
         slots: [...slots], ate: Object.fromEntries(slots.map((x, i) => [x, ['비빔밥', '닭가슴살 샐러드', '김치찌개'][(d + i) % 3]])), kcal, kcalGoal: 2300, protein: pr0, proteinGoal: 130, mealDays: 5, weighed, trend: d % 20 === 9 ? 'with' : d % 20 === 15 ? 'against' : null, checkin: p.pro ? 28 - ((d + 10) % 30) : null, pct: p.pro ? (p.pct ?? 20) + Math.floor(d / 2) : null,
+        pctTold: pctToldOf(log, 'p', date), pctDays: 30 + d,
         pain, soft: softOf(log, date), noFood: !!p.noFood, canChat: !!p.pro, before: yesterday(log, date), like: log.like ?? null, when: log.when ?? null,
       };
       for (const tab of (['home', 'plan', 'diet'] as const).slice(0, 1 + Math.floor(r() * 3))) {
         opens++; log = seeTalk(log, date);
+        const h = hook?.open({ at, date, tab, autos });
+        if (h) { autos += h.shown; if (h.shown || h.hold) continue; }
         // 코치에게 한 말에서 나온 물음 창이 먼저다
-        if (autos < 3 && r() < (p.asks ?? 0) / 4) { autos++; asks[d]++; continue; }
-        const got = pickTalk(f, log, { tab, today: date, now: at, autos });
+        if (autos + (h?.keep ?? 0) < 3 && r() < (p.asks ?? 0) / 4) { autos++; asks[d]++; continue; }
+        const got = pickTalk(f, log, { tab, today: date, now: at, autos: autos + (h?.keep ?? 0), cheer: hook ? hook.cheer(at, autos) : undefined });
         if (!got) continue;
         autos++;
         const { talk } = got;
+        hook?.said(at, talk);
         const ask = !!talk.pickMoves || !!talk.picks;
         log = toldTalk(log, { id: talk.id, line: got.line, ask, extra: got.extra }, { today: date, now: at });
+        log = toldPct(log, talk.id, 'p', f.pct, date);
         let answer: Ans | null = null;
         if (ask && r() < p.answers) {
           const mood = p.mood?.(d);

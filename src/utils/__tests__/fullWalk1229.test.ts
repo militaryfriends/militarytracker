@@ -51,7 +51,8 @@ test('이미 구독 중이던 스토어 계정이면 새로 시작했다고 하�
 });
 
 test('돈을 내는 사람의 해지도 무료일 때와 같은 크기의 버튼이다', () => {
-  assert.match(sub, /style=\{sub\.status !== 'canceled' && s\.cancelBtn\}/);
+  assert.match(sub, /<CancelButton kind="paid" onPress=/);
+  assert.match(read('src/components/CancelButton.tsx'), /minHeight: 64/);
 });
 
 test('AI 동의 창은 안 해도 된다는 말부터 한다(작은 화면에서 끝줄이 잘렸다)', () => {

@@ -37,5 +37,5 @@ test('잠긴 기능 옆에는 늘 자물쇠와 요금제 이름이 붙는다 —
 test('취소 버튼은 말한 대로 크다 — 대문짝만하다고 적어 두고 작으면 안 된다(12/29)', () => {
   const s = readFileSync('app/subscribe.tsx', 'utf8');
   assert.match(s, /대문짝만한 \[취소하기\] 버튼/);
-  assert.ok(Number(/cancelBtn: \{[\s\S]*?minHeight: (\d+)/.exec(s)?.[1]) >= 60);
+  assert.ok(Number(/btn: \{[\s\S]*?minHeight: (\d+)/.exec(readFileSync('src/components/CancelButton.tsx', 'utf8'))?.[1]) >= 60);
 });

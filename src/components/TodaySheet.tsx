@@ -7,7 +7,7 @@
  *  · TodayTune  = 지금 걸린 것 한 줄 + '운동 조절' 글자 버튼(시트까지 품는다)
  *  · TodaySheet = 시트만(운동 중 화면은 머리줄이 버튼이라 시트만 쓴다)
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -29,7 +29,7 @@ import {
 import { fitPick, shownMinutes, todayWords } from '../utils/tunePlan';
 import { t, tr } from '../i18n';
 
-/** 운동 중에는 '지금부터' 남은 시간이라 10분도 고를 수 있다 */
+/** 운동 중에는 '지금부터' 남은 시간이라 10분도 고를 수 있다. 원래 짧은 날도 — 25분짜리에 20분 하나만 있으면 고를 것이 없다 */
 const MINUTES_LEFT: readonly number[] = [10, ...MINUTES.filter((m) => m <= 40)];
 
 /** 오늘 고른 것을 얹은 이 날의 운동 — 오늘 · 운동 탭이 종목 수 · 세트 · 분을 같은 값으로 보이게 */
@@ -63,9 +63,10 @@ interface Source {
 }
 
 /** 지금 걸린 것 한 줄 + '운동 조절'. quiet = 걸린 것이 있을 때만 보인다 */
-export function TodayTune({ quiet, ...src }: Source & { quiet?: boolean }) {
+export function TodayTune({ quiet, ask, ...src }: Source & { quiet?: boolean; /** 값이 생기면 시트를 연다(다른 화면의 '시간 고르기'에서 온 사람) */ ask?: boolean }) {
   useThemeMode();
   const [open, setOpen] = useState(false);
+  useEffect(() => { if (ask) setOpen(true); }, [ask]);
   const care = useAppStore((s) => s.care);
   const now = todayOf(care, useCareDay());
   const on = isOn(now);
@@ -126,7 +127,7 @@ function Sheet({ ids, days, dayIdx, onOtherDay, preset, onApplied, session, onCl
   const plain = useMemo(() => fitToday(base, ctx, { pain, light, leftSec: cap != null ? cap * 60 : null }), [base, ctx, pain, light, cap]);
   // 코치에게 "45분밖에 없어요" 라고 한 값 · 지금 남은 시간도 고를 수 있게 넣는다. 거기에 붙은 값(39분 옆의 40분)은 뺀다
   const extra = [startMin, preset?.mins].filter((m): m is number => m != null);
-  const opts = [...new Set([...(session ? MINUTES_LEFT : MINUTES).filter((m) => !session || !extra.some((x) => x !== m && Math.abs(x - m) <= 3)), ...extra])]
+  const opts = [...new Set([...(session || plain.sec <= 30 * 60 ? MINUTES_LEFT : MINUTES).filter((m) => !session || !extra.some((x) => x !== m && Math.abs(x - m) <= 3)), ...extra])]
     .filter((m) => m * 60 < plain.sec || m === chosen).sort((a, b) => b - a);
 
   const restOf = (id: string) => {

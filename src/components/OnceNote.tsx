@@ -12,7 +12,8 @@ import { useGuideStore } from '../stores/guideStore';
 import { useLockStore } from '../stores/lockStore';
 import { otherPopup, popupUp } from '../stores/popupStore';
 import { getOfferings } from '../services/billingService';
-import { noCheerNow } from '../services/coachTalkNow';
+import { didInTrial } from '../services/didNow';
+import { ledgerNow, wroteNow } from '../services/nudgeLedger';
 import { arrivedTag, loadOnce, markOnce } from '../services/onceNote';
 import { sawMyDoc } from '../services/session';
 import { PRODUCTS } from '../config/entitlements';
@@ -82,7 +83,8 @@ export function OnceNote() {
     const drop = () => { seat?.(); seat = null; };
     const later = () => { if (live && ++tries < AGAIN) timer = setTimeout(look, AGAIN_MS); else drop(); };
     const ask = (saved: OnceSaved) => {
-      const at = noCheerNow() ? null : arrivedNow(uid);
+      // 도착 축하는 장부에 묻는다. 돈 사실은 묻지 않고 적기만 한다
+      const at = ledgerNow('cheer') ? null : arrivedNow(uid);
       return { at, o: { now: Date.now(), sub: normalizeSub(useAuthStore.getState().user?.sub), saved, arrived: at ? arrivedTag(at.p) : null } };
     };
     void loadOnce(uid).then((saved) => { if (live && saved && !otherPopup(false) && onceMaybe(ask(saved).o)) seat = popupUp(); });
@@ -108,19 +110,27 @@ export function OnceNote() {
       if (!live) return;
       if (!free(path, uid, !!seat)) { drop(); return; }
       void markOnce(uid, { [note.kind]: note.tag });
+      wroteNow(note.kind === 'arrived' ? 'cheer' : 'money');
       if (note.kind === 'arrived') {
         celebrate();
         setArrived(at);
       } else if (note.kind === 'soon') {
         const date = fmtDate(new Date(note.endMs), { month: 'long', day: 'numeric' });
+        // 회원이 직접 한 것을 기록에서 세어 한 줄. 적게 했거나 다 알지 못하면 줄이 없다
+        const did = didInTrial();
+        const made = !did ? '' : did.records > 0
+          ? t('무료로 쓰시는 동안 운동 {n}번, 새 기록 {r}개를 남기셨어요.', { n: did.workouts, r: did.records })
+          : t('무료로 쓰시는 동안 운동을 {n}번 하셨어요.', { n: did.workouts });
         showAlert(t('무료가 {date}에 끝나요', { date }), [
+          made && made + '\n',
           price?.krw && mine.source === 'android' ? t(price.yearly ? '계속 쓰겠다고 답하셨을 때만 그 뒤로 1년마다 {price} 결제돼요.' : '계속 쓰겠다고 답하셨을 때만 그 뒤로 매월 {price} 결제돼요.', { price: price.price })
             : price?.krw ? t(price.yearly ? '계속 쓰시면 그 뒤로 1년마다 {price}이에요.' : '계속 쓰시면 그 뒤로 매월 {price}이에요.', { price: price.price })
             // 스토어가 따로 묻지 않는 나라는 가만히 있으면 결제된다
             : price ? t(price.yearly ? '그 뒤로는 1년마다 {price} 자동 결제예요.' : '그 뒤로는 매월 {price} 자동 결제예요.', { price: price.price }) : t('그 뒤로는 자동 결제로 이어져요.'),
           // 구독 화면과 같은 말로 : 여기는 '자동 결제', 저기는 '답하지 않으면 결제 없이 끝나요'라 반대로 읽혔다(12/29 검수)
           price?.krw ? t(mine.source === 'android' ? '그 전에 스토어가 물어봐요. 답하지 않으면 결제 없이 끝나요.' : '결제 전에 스토어가 계속할지 물어봐요.') : '',
-          t('안 쓰실 거면 {by}까지 취소하시면 결제되지 않아요.', { by: deadlineLabel(new Date(note.cancelBy)) }),
+          // 답하지 않으면 끝나는 나라(한국 구글)에서 '안 쓰실 거면 취소하세요'까지 말하면 꼭 취소해야 하는 줄 안다
+          t(price?.krw && mine.source === 'android' ? '답하신 뒤에 마음이 바뀌시면 {by}까지 취소하시면 돼요.' : '안 쓰실 거면 {by}까지 취소하시면 결제되지 않아요.', { by: deadlineLabel(new Date(note.cancelBy)) }),
         ].filter(Boolean).join('\n'), [
           { text: '취소하는 곳 보기', onPress: () => router.push('/subscribe') },
           { text: '확인', main: true },

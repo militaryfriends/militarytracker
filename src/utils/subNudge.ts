@@ -9,10 +9,12 @@
  *  · protein  저녁까지 적었는데 오늘 단백질이 모자라다. 저녁을 적기 전에는 누구나 모자라니 묻지 않는다
  *
  * 닫은 사람을 조르지 않는다(전자상거래법의 반복간섭) : 7일에 한 번까지, 세 번 닫으면 30일을 쉰다. 해지해서 끝난 사람도 7일을 쉰다.
+ * 쉬는 날수와 '오늘 다른 것이 떴나'는 장부(utils/nudgeLedger.ts)가 정한다.
  * 모르는 것(구독 상태 · 가입한 때 · 스토어 값)이 하나라도 있으면 띄우지 않는다.
  */
 import { onSale, PRODUCTS, type Feature, type SubProduct } from '../config/entitlements';
 import type { MealRecord, Subscription } from '../types';
+import { offerResting, REST_DAYS } from './nudgeLedger';
 import { waitlistOffer } from './waitlistOffer';
 
 const DAY_MS = 86_400_000;
@@ -41,9 +43,6 @@ export const PROTEIN_SHORT_G = 20;
 export const NO_PROTEIN_KCAL = 100;
 export const JOINED_DAYS = 1;
 export const TROUBLE_QUIET_MS = 10 * 60_000;
-export const REST_DAYS = 7;
-export const LONG_REST_DAYS = 30;
-export const LONG_REST_CLOSES = 3;
 const VIEW_MAX = 60;
 
 /** 이 기기에만 적어 둔다(서버로 보내지 않는다) */
@@ -167,7 +166,7 @@ export function nudgeStop(g: NudgeGate): NudgeStop | null {
   if (g.unsaved || (g.troubleMs !== null && g.troubleMs < TROUBLE_QUIET_MS)) return 'trouble';
   if (g.ratedToday) return 'rated';
   if (resting(g.now, g.saved.paywall, REST_DAYS)) return 'paywall';
-  if (resting(g.now, g.endedAt, REST_DAYS) || resting(g.now, g.saved.last, g.saved.closes >= LONG_REST_CLOSES ? LONG_REST_DAYS : REST_DAYS)) return 'rest';
+  if (offerResting(g.now, { ...g.saved, endedAt: g.endedAt })) return 'rest';
   return null;
 }
 

@@ -213,6 +213,20 @@ function trendLag(after: readonly WeightRecord[], now: number): number {
 export const expectedPctNow = (p: BodyProject, n: Pick<ProjectNow, 'days' | 'latest' | 'lagDays'>): number =>
   Math.round(planPct(p, Math.max(0, n.days - n.lagDays) / MONTH_DAYS, !!n.latest?.inbody));
 
+/** 그때까지의 기록만으로 센 '목표 몸까지 %'. 시작하기 전이면 0 */
+export function pctAsOf(p: BodyProject, checkins: readonly Checkin[], weights: readonly WeightRecord[], when: number): number {
+  if (Date.parse(p.startedAt) >= when) return 0;
+  const at = (x: { createdAt?: string; date?: string }) => Date.parse(x.createdAt ?? `${x.date}T23:59:59`);
+  return projectNow(p, checkins.filter((c) => at(c) < when), weights.filter((w) => at(w) < when), when).pct;
+}
+/** 지난주 이맘때보다 오른 만큼(%). 시작한 지 일주일이 안 됐거나 그대로 · 내려갔으면 0 */
+export const weekGain = (p: BodyProject, checkins: readonly Checkin[], weights: readonly WeightRecord[], now = Date.now()): number => Math.max(0, weekMove(p, checkins, weights, now));
+/** 지난주 이맘때와의 차이(%). 내려갔으면 음수, 일주일이 안 됐으면 0 */
+export function weekMove(p: BodyProject, checkins: readonly Checkin[], weights: readonly WeightRecord[], now = Date.now()): number {
+  const from = now - 7 * 86_400_000;
+  return Date.parse(p.startedAt) >= from ? 0 : projectNow(p, checkins, weights, now).pct - pctAsOf(p, checkins, weights, from);
+}
+
 export function projectNow(p: BodyProject, checkins: readonly Checkin[], weights: readonly WeightRecord[], now = Date.now()): ProjectNow {
   const sex = p.input.sex;
   // 서버 판정(reportId)을 받은 체크인만 센다 — 리포트 요청이 실패해 남은 체크인이 다음 체크인을 밀지 않게(12/21 검수 S2-1)

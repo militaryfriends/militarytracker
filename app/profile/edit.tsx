@@ -3,7 +3,7 @@ import {
   View, TextInput, StyleSheet, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { Text } from '../../src/components/Text';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { showAlert } from '../../src/utils/alert';
 import { Screen, TopBar, Body, SectionLabel, PrimaryBtn, EmptyState } from '../../src/components/ui';
@@ -34,6 +34,8 @@ export default function ProfileEditScreen() {
   useThemeMode();
   const chain = useFieldChain();
   const router = useRouter();
+  /** ?at=food : 못 먹는 음식을 적으러 온 사람(12/29) */
+  const { at } = useLocalSearchParams<{ at?: string }>();
   const user = useAuthStore((s) => s.user);
   const patchUser = useAuthStore((s) => s.patchUser);
   const profile = useAppStore((s) => s.profile);
@@ -217,7 +219,7 @@ export default function ProfileEditScreen() {
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <Body>
+        <Body toEnd={at === 'food'}>
           <SectionLabel>신체 정보</SectionLabel>
           <View style={s.grid2}>
             {/* 성별을 바꾸면 맞춘 체형(어깨 · 골반 …)은 버린다 — 다른 성별 몸에 얹으면 어색해진다 */}
