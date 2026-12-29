@@ -42,7 +42,7 @@ export function BodiesScene({ now, plan, size, onDone, onLeave }: {
   const left = useAnimatedStyle(() => ({ opacity: withTiming(0.42 + (0.58 * m) / 12, { duration: DURATION.fast }) }), [m]);
 
   // 두 몸이 가운데서 조금 겹치게. 그림의 양옆은 비어 있다
-  const bigH = Math.max(120, Math.min(stage, w * 1.04));
+  const bigH = Math.max(120, Math.min(stage, w * 1.22));
   const bigW = Math.round((bigH * 2) / 3);
   const smallW = Math.round(bigW * 0.9);
   const near = !dec.reached ? (dec.pct >= 45 && dec.pct <= 55 ? t('목표까지 가는 길의 절반이에요') : t('목표까지 가는 길의 {n}%예요', { n: dec.pct })) : null;

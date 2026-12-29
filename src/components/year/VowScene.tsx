@@ -82,9 +82,11 @@ export function VowScene({ today, young, heightCm, first, big, size, onVow, onSk
   return (
     <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={[s.root, { width: w, paddingTop: insets.top + (low ? 8 : 26) }]}>
-        <Animated.View entering={show ? FadeIn.duration(DURATION.base) : undefined} style={year}>
-          <Text noTr style={[s.year, (low || writing) && s.yearLow]} maxFontSizeMultiplier={1}>{String(YEAR)}</Text>
-        </Animated.View>
+        {care ? null : (
+          <Animated.View entering={show ? FadeIn.duration(DURATION.base) : undefined} style={year}>
+            <Text noTr style={[s.year, (low || writing) && s.yearLow]} maxFontSizeMultiplier={1}>{String(YEAR)}</Text>
+          </Animated.View>
+        )}
         <Animated.View style={[s.fill, rest]}>
           {care ? (
             <ScrollView contentContainerStyle={s.care} accessibilityRole="alert">
@@ -176,7 +178,7 @@ const s = themed(() => StyleSheet.create({
   save: { minHeight: 56, borderRadius: 18, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, marginTop: 14, backgroundColor: colors.red },
   off: { opacity: 0.4 },
   saveTxt: { fontSize: 16.5, fontWeight: '800', color: colors.onRed, textAlign: 'center' },
-  care: { paddingHorizontal: 22, paddingBottom: 30, gap: 14 },
+  care: { paddingHorizontal: 22, paddingTop: 30, paddingBottom: 30, gap: 14 },
   careTxt: { fontSize: 16.5, lineHeight: 26, color: colors.ink },
   careWarn: { fontSize: 14.5, lineHeight: 22, fontWeight: '700', color: colors.ink, backgroundColor: colors.panel2, borderRadius: 14, padding: 14 },
   close: { minHeight: 56, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.line2 },
