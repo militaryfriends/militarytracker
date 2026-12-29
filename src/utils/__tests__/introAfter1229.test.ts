@@ -30,7 +30,7 @@ test('약속은 만들 해를 말한다 — 12월이면 다음 해, 해를 모�
 test('네 언어 다 세 문장이 있고, 줄표 · 결과를 보장하는 숫자가 없다', () => {
   for (const l of Object.keys(COPY) as (keyof typeof COPY)[]) {
     const a = at(2027, 1, 1, l);
-    const all = [a.hi, ...a.say, a.go, a.goRead];
+    const all = [a.hi, ...a.say, a.go];
     assert.ok(all.every((x) => x.trim()), l);
     assert.ok(!/[—–]/.test(all.join('')), l);
     assert.deepEqual(all.join(' ').match(/\d+/g), ['2027'], l);

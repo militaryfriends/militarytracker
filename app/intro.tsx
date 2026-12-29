@@ -1,6 +1,6 @@
 /**
  * 첫 실행 인트로 v2 — 설치 후 한 번(언어 고르기 다음, 가입 앞). v1(12/14)의 자리 · 흐름은 그대로, 보이는 장면만 새로 만들었다(12/15 대표 확정).
- *  빛 한 줄기가 지나가면 지금 몸 → 예상 몸. 트레이너가 한 문장을 묻고, 성별을 고르면 인사와 약속 두 줄, 'ㄱㄱ, 한번 바뀌어 봅시다'를 누르면 기능 슬라이드(welcome) → 가입.
+ *  빛 한 줄기가 지나가면 지금 몸 → 예상 몸. 트레이너가 한 문장을 묻고, 성별을 고르면 인사와 약속 두 줄, '이번엔 제대로 바꿀게요'를 누르면 기능 슬라이드(welcome) → 가입.
  *  · 몸 장면 = 미리 찍은 영상(앱 아바타 파일 그대로 · 조명만 다름). 글자 · 버튼 · 소리 · 진동은 앱이 직접 — 시간표는 src/components/intro/timeline.ts 한 곳.
  *  · 고른 뒤 장면은 영상 없이 사진 한 장(안 고른 쪽이 어두운 그림)을 겹치고 천천히 다가간다.
  *  · 마지막 장면 = 첫 질문. 고른 성별은 온보딩이 이어받는다(introStore). '이미 계정이 있어요' → 로그인.
@@ -242,7 +242,7 @@ function Intro() {
     timers.current.push(setTimeout(() => setGoOn(true), reduce ? 300 : (T.go + 0.15) * 1000));
   }
 
-  /** 'ㄱㄱ' — 글자와 단추만 거두고 고른 몸은 그대로 둔 채 넘어간다 */
+  /** 대답 단추: 글자와 단추만 거두고 고른 몸은 그대로 둔 채 넘어간다 */
   function start() {
     const go = picked.current;
     if (!go || leaving.current) return;
@@ -376,7 +376,7 @@ function Intro() {
         ) : null}
         {sex ? (
           <After u={u} v={v} at={T.go} rise={18 * k} pointerEvents={goOn ? 'auto' : 'none'} style={{ position: 'absolute', left: L, top: 753 * k - pillH / 2, width: cw, height: pillH }}>
-            <PressableScale onPress={start} haptic="set" style={[s.pill, { borderRadius: pillH / 2 }]} accessibilityRole="button" accessibilityLabel={after.goRead}>
+            <PressableScale onPress={start} haptic="set" style={[s.pill, { borderRadius: pillH / 2 }]} accessibilityRole="button" accessibilityLabel={after.go}>
               <Text noTr maxFontSizeMultiplier={1.2} style={[s.pillTxt, { fontSize: Math.max(14, 16 * f) }]}>{after.go}</Text>
             </PressableScale>
           </After>

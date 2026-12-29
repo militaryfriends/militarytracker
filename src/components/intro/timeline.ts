@@ -79,21 +79,21 @@ export interface Script {
   open?: { s: string; at: number; out: number };
   lines: Seg[][];
 }
-/** 고른 뒤 하는 말(12/29 대표 "새해복 많이 만드세요 회원님의 2027년 몸은 제가 전부 책임질게요. ㄱㄱ 한 번 바뀌어봅시다") */
+/** 고른 뒤 하는 말(12/29 대표 "새해복 많이 만드세요 회원님의 2027년 몸은 제가 전부 책임질게요. ㄱㄱ 한 번 바뀌어봅시다"). 단추는 회원이 하는 대답이다(같은 날 대표: 'ㄱㄱ' 은 쫌 그렇다) */
 export interface After {
   /** 인사: 1월 내내 새해 인사, 그 밖에는 환영 */
   hi: string; hiNy: string;
   /** 약속 두 줄. y = 만들 해(없으면 해를 말하지 않는다) */
   say: (y: number | null) => [string, string];
-  /** 넘어가는 단추 · 화면 읽기가 읽을 말 */
-  go: string; goRead?: string;
+  /** 넘어가는 단추. 약속을 들은 회원의 대답 */
+  go: string;
 }
 export interface Copy { skip: string; ask: string; male: string; female: string; have: string; base: Script; ny: Script; after: After }
 
 export const COPY: Record<Lang, Copy> = {
   ko: {
     skip: '건너뛰기', ask: '성별을 골라 주세요', male: '남성', female: '여성', have: '이미 계정이 있어요',
-    after: { hi: '환영합니다.', hiNy: '새해 복 많이 만드세요.', say: (y) => [y ? `회원님의 ${y}년 몸은` : '회원님의 몸은', '제가 전부 책임질게요.'], go: 'ㄱㄱ, 한번 바뀌어 봅시다', goRead: '고고, 한번 바뀌어 봅시다' },
+    after: { hi: '환영합니다.', hiNy: '새해 복 많이 만드세요.', say: (y) => [y ? `회원님의 ${y}년 몸은` : '회원님의 몸은', '제가 전부 책임질게요.'], go: '이번엔 제대로 바꿀게요' },
     base: {
       lines: [[{ s: '회원님,', at: HELLO_AT }], [{ s: '몸', at: LINE2_AT, red: true }, { s: ' 만드실 준비', at: LINE2_AT }, { s: ' 되셨나요?', at: ASK_AT }]],
     },
@@ -104,7 +104,7 @@ export const COPY: Record<Lang, Copy> = {
   },
   en: {
     skip: 'Skip', ask: 'Select your sex', male: 'Male', female: 'Female', have: 'I already have an account',
-    after: { hi: 'Welcome.', hiNy: 'Make it your best new year yet.', say: (y) => [y ? `Your ${y} body?` : 'Your new body?', 'I’ve got you.'], go: 'Let’s go, time to change' },
+    after: { hi: 'Welcome.', hiNy: 'Make it your best new year yet.', say: (y) => [y ? `Your ${y} body?` : 'Your new body?', 'I’ve got you.'], go: 'This time, I’m all in' },
     base: {
       lines: [[{ s: 'Ready to', at: HELLO_AT }], [{ s: 'build your ', at: LINE2_AT }, { s: 'body', at: ASK_AT, red: true }, { s: '?', at: ASK_AT }]],
     },
@@ -112,7 +112,7 @@ export const COPY: Record<Lang, Copy> = {
   },
   ja: {
     skip: 'スキップ', ask: '性別を選んでください', male: '男性', female: '女性', have: 'アカウントをお持ちの方',
-    after: { hi: 'ようこそ。', hiNy: '今年は、いい年をつくりましょう。', say: (y) => [y ? `あなたの${y}年の体は` : 'あなたの体は', '全部引き受けます。'], go: 'さあ、変わりましょう' },
+    after: { hi: 'ようこそ。', hiNy: '今年は、いい年をつくりましょう。', say: (y) => [y ? `あなたの${y}年の体は` : 'あなたの体は', '全部引き受けます。'], go: '今度こそ、変わります' },
     base: {
       lines: [[{ s: '体', at: HELLO_AT, red: true }, { s: 'づくりの準備は', at: HELLO_AT }], [{ s: 'できましたか？', at: ASK_AT }]],
     },
@@ -123,7 +123,7 @@ export const COPY: Record<Lang, Copy> = {
   // 중국어 간체(12/23) — 영어판과 같은 박자: 첫 줄은 별이 모이는 동안, 강조('身材')와 물음은 두 사람이 선 바로 뒤(12/24 인트로 v7 B 시각으로 맞춤)
   zh: {
     skip: '跳过', ask: '请选择性别', male: '男性', female: '女性', have: '我已有账号',
-    after: { hi: '欢迎。', hiNy: '新的一年，好运自己创造。', say: (y) => [y ? `你的${y}年身材` : '你的身材', '全部交给我。'], go: '走起，一起改变吧' },
+    after: { hi: '欢迎。', hiNy: '新的一年，好运自己创造。', say: (y) => [y ? `你的${y}年身材` : '你的身材', '全部交给我。'], go: '这一次，我要认真改变' },
     base: {
       lines: [[{ s: '准备好打造', at: HELLO_AT }], [{ s: '你的', at: LINE2_AT }, { s: '身材', at: ASK_AT, red: true }, { s: '了吗？', at: ASK_AT }]],
     },
@@ -150,12 +150,12 @@ export function introVersion(now: Date): IntroVersion {
  * 고른 뒤 하는 말. 새해 인사는 1/1~1/31 에만(12/31 까지와 2/1 부터는 '환영합니다.'), 약속과 단추는 늘 같다.
  * 해는 폰 날짜의 해, 12월이면 다음 해(지금 시작하는 몸은 내년 몸이다). 날짜를 못 읽으면 해를 빼고 말한다.
  */
-export function introAfter(copy: Copy, ver: IntroVersion, now: Date): { hi: string; say: [string, string]; go: string; goRead: string } {
+export function introAfter(copy: Copy, ver: IntroVersion, now: Date): { hi: string; say: [string, string]; go: string } {
   const a = copy.after;
   const y = now.getFullYear();
   return {
     hi: ver === 'ny' && dayOf(now) >= NEW_YEAR.greet ? a.hiNy : a.hi,
     say: a.say(Number.isFinite(y) ? y + (now.getMonth() === 11 ? 1 : 0) : null),
-    go: a.go, goRead: a.goRead ?? a.go,
+    go: a.go,
   };
 }
