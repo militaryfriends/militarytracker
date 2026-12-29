@@ -20,6 +20,7 @@ import { normBook } from '../utils/coachBook';
 import { lastSetsOf } from '../utils/stats';
 import { careDay, fitCtx, lightDaysOf, substitute, todayOf } from '../utils/todayFit';
 import { closeHurt, closeTried, easeToday, noteHeavy } from './careNow';
+import { ledgerNow } from './nudgeLedger';
 import { askVow, markYear, vowText, yearNow } from './year';
 import { whyAsks, whyBack } from '../utils/yearScenes';
 import { localDate } from './workoutService';
@@ -69,7 +70,8 @@ export function whyFacts(uid: string, createdAt: string | undefined, at: number)
   const saved = yearNow(uid);
   const today = localDate(new Date(at));
   const v = whyBack(saved, today, s.analysis?.userId === uid ? s.analysis.input.heightCm : null);
-  return { why: v ? vowText(v) : null, whyAsk: whyAsks(saved, today, localDate(new Date(createdAt ?? 0))), shook: saved?.shake === today };
+  return { why: v ? vowText(v) : null, // 일주일째 물음(CoachMoment weekAsk)이나 결제 이야기가 있는 날에는 묻지 않는다. 스무 날까지 다른 날이 있다(12/30)
+    whyAsk: whyAsks(saved, today, localDate(new Date(createdAt ?? 0))) && ledgerNow('cheer', at) === null, shook: saved?.shake === today };
 }
 /** 물었다고 적는다. 답이 없었어도 다시 묻지 않는다 */
 export const askedWhyNow = (uid: string, at: number): void => markYear(uid, { asked: localDate(new Date(at)) });

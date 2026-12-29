@@ -69,12 +69,12 @@ const WHY_TALKS: readonly Talk[] = [
     picks: [{ a: 'why', label: '적어 볼게요' }, { a: 'okay', label: '괜찮아요', re: 'whyNo' }] },
   // 그날뿐인 말이라 진행률 축하보다 먼저다. 아픈 데를 물을 것이 있으면 그쪽이 먼저
   { id: 'whyBack', tabs: ['home'], rank: 5, every: 30, push: true, when: (f) => !!f.why && !f.y27 && !f.hurtDay && !f.kept && f.gap !== null && f.gap >= restGap(f.weekGoal) && (f.idle ?? 0) >= f.gap && todo(f) && !f.offDay,
-    lines: ['“{said}”라고 적으셨죠. 오늘 {n}분이면 돼요.', '“{said}”, 직접 적으신 말이에요. 오늘 {n}분만 해 볼까요?'], vars: (f) => ({ said: f.why ?? '', n: f.mins }),
+    lines: ['“{said}”, 이렇게 적으셨죠. 오늘 {n}분이면 돼요.', '“{said}”, 직접 적으신 말이에요. 오늘 {n}분만 해 볼까요?'], vars: (f) => ({ said: f.why ?? '', n: f.mins }),
     picks: [{ a: 'go', label: '할래요' }, { a: 'tired', label: '피곤해요' }, { a: 'busy', label: '시간이 없어요' }] },
 ];
 
 /** 이레 넘게 쉬다 온 날에는 '가볍게 시작할까요?' 창이 먼저 묻는다. 그 창의 첫 줄로 돌려준다 */
-export const WHY_HELLO = '“{said}”라고 적으셨죠.';
+export const WHY_HELLO = '“{said}”, 이렇게 적으셨죠.';
 
 /** 상황표에 이어 붙는 말(규칙은 그쪽 머리말 그대로) */
 export const CARE_TALKS: readonly Talk[] = [

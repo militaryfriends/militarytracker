@@ -63,7 +63,7 @@ test('저절로 뜬 것 바로 뒤 10분은 코치가 또 말을 걸지 않는�
   const talk = readFileSync('src/services/coachTalkNow.ts', 'utf8');
   assert.match(talk, /if \(!f\.done && \(tooSoon\(at\) \|\| \(tab === 'home' && \(tourWaits\(\) \|\| weekFirst\(at\)\)\)\)\) return null;/);
   assert.match(talk, /wroteNow\(talk\.cheer \? 'cheer' : 'talk', true, at\);/);
-  assert.match(readFileSync('src/components/CoachMoment.tsx', 'utf8'), /tooSoon\(\) \? null : weekAsk\(uid, saved\)/);
+  assert.match(readFileSync('src/components/CoachMoment.tsx', 'utf8'), /tooSoon\(\) \|\| .* \? null : weekAsk\(uid, saved\)/);
 });
 
 test('유지하기로 한 사람에게 내 변화 화면이 다음 몸을 떠밀지 않는다', () => {

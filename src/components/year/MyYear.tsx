@@ -45,14 +45,17 @@ function VowLine({ uid }: { uid: string | undefined }) {
   );
 }
 
-export function MyYear({ avatar, pct, link }: { avatar: ReactNode; /** 목표 몸까지 % · 지난주보다 오른 만큼. 1월에도 숨기지 않는다(12/30) */ pct?: { n: number; up: number }; link: { text: string; label?: string; onPress: () => void } }) {
+export function MyYear({ avatar, pct, link }: { avatar: ReactNode; /** 목표 몸까지 % · 지난주보다 오른 만큼. 1월에도 숨기지 않는다(12/30) */ pct?: { n: number; up: number }; link: { text: string; /** 체크인할 때라 이 줄의 말이 먼저다 */ due?: boolean; label?: string; onPress: () => void } }) {
   useThemeMode();
   const uid = useAuthStore((st) => st.user?.uid);
   const months = useMonths(uid);
   const now = monthIn(useToday()) || 1;
   const reach = useReach(uid);
   // 키가 작은 폰(320x568 · 360x640)에서는 열두 칸을 뺀다. 이달 숫자가 같은 말을 이미 하고, 칸까지 두면 '시작'이 첫 화면 밖으로 밀린다(12/30)
+  // 구독 회원은 닿는 달과 진행률까지 붙어 375x667 에서도 '시작'이 탭 막대에 가렸다. 닿는 달은 진행률 화면에 있으니 빼고, 진행률은 맨 아래 줄로 옮긴다(12/30)
   const { height } = useScreenSize();
+  const low = height < 700;
+  const fold = low && !!pct && !link.due;
   const d = months[now];
   const of = d ? ' / ' + (getLang() === 'en' ? d.of : t('{n}번', { n: d.of })) : '';
   return (
@@ -65,18 +68,18 @@ export function MyYear({ avatar, pct, link }: { avatar: ReactNode; /** 목표 �
           {d ? (
             <Text noTr style={[s.n, d.n === 0 && s.n0]} maxFontSizeMultiplier={1.1} numberOfLines={1} adjustsFontSizeToFit>{String(d.n)}<Text noTr style={[s.of, d.n === 0 && s.of0]}>{of}</Text></Text>
           ) : null}
-          {reach ? (
+          {reach && !low ? (
             <Text style={s.reach} maxFontSizeMultiplier={1.3}>
               {t('이 계획이면 {month}에 목표 몸', { month: reach.year === YEAR ? monthName(reach.month) : fmtDate(new Date(reach.year, reach.month - 1, 1), { year: 'numeric', month: 'long' }) })}
             </Text>
           ) : null}
-          {pct ? (
-            <Text noTr style={[s.pct, !reach && s.pctTop]} maxFontSizeMultiplier={1.3} accessibilityLabel={[t('목표 몸까지 {n}%', { n: pct.n }), pct.up > 0 ? t('지난주보다 {n}% 올랐어요', { n: pct.up }) : ''].filter(Boolean).join(', ')}>
+          {pct && !fold ? (
+            <Text noTr style={[s.pct, (!reach || low) && s.pctTop]} maxFontSizeMultiplier={1.3} accessibilityLabel={[t('목표 몸까지 {n}%', { n: pct.n }), pct.up > 0 ? t('지난주보다 {n}% 올랐어요', { n: pct.up }) : ''].filter(Boolean).join(', ')}>
               {t('목표 몸까지 {n}%', { n: pct.n })}{pct.up > 0 ? <Text noTr style={s.up}>{`  +${pct.up}%`}</Text> : null}
             </Text>
           ) : null}
           <PressableScale style={s.link} onPress={link.onPress} accessibilityRole="button" accessibilityLabel={link.label ?? link.text}>
-            <Text noTr style={s.linkTxt} maxFontSizeMultiplier={1.3}>{link.text}</Text>
+            <Text noTr style={s.linkTxt} maxFontSizeMultiplier={1.3}>{fold && pct ? t('목표 몸까지 {n}%', { n: pct.n }) : link.text}{fold && pct && pct.up > 0 ? <Text noTr style={s.up}>{`  +${pct.up}%`}</Text> : null}</Text>
             <Ionicons name="chevron-forward" size={15} color={colors.muted} />
           </PressableScale>
         </View>

@@ -20,6 +20,8 @@ import { ledgerNow, tooSoon, wroteNow } from '../services/nudgeLedger';
 import { arrivedTag, loadOnce, markOnce } from '../services/onceNote';
 import { LOGS_KEEP, sawMyDoc } from '../services/session';
 import { localDate } from '../services/workoutService';
+import { yearComing } from '../services/year';
+import { normBook } from '../utils/coachBook';
 import { HELPS, WEEK_HELPS } from '../data/helps';
 import { didIn, trialStart } from '../utils/didWell';
 import { goHelp } from '../utils/goHelp';
@@ -68,7 +70,7 @@ export function CoachMoment() {
     const free = () => {
       const st = useAppStore.getState();
       const a = useAuthStore.getState();
-      return live && a.user?.uid === uid && !a.hydrating && sawMyDoc(uid) && !st.session && !st.summary && !anyPopup()
+      return live && !yearComing() && a.user?.uid === uid && !a.hydrating && sawMyDoc(uid) && !st.session && !st.summary && !anyPopup()
         && !useGuideStore.getState().tour && !useLockStore.getState().locked && !Keyboard.isVisible() && (AppState.currentState ?? 'active') === 'active';
     };
     const look = async () => {
@@ -96,7 +98,8 @@ export function CoachMoment() {
         quietDays: p ? (Date.now() - Date.parse(now?.latest?.createdAt ?? p.startedAt)) / 86_400_000 : 0,
       });
       if (!m) {
-        const w = tooSoon() ? null : weekAsk(uid, saved);
+        // '왜 시작하셨는지'를 물은 날에는 써 보니 어떤지까지 묻지 않는다(12/30)
+        const w = tooSoon() || normBook(st.coachBook).talk.last.whyAsk === careDay() ? null : weekAsk(uid, saved);
         if (!w) return;
         void markOnce(uid, { week: w.tag });
         wroteNow('cheer');

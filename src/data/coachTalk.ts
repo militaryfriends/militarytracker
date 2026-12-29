@@ -125,7 +125,7 @@ const pctUp = (id: string, first: boolean, lines: readonly string[]): Talk => ({
 const HALF = pctAt(50, '목표 몸까지 {n}%, 절반을 채우셨어요. 전부 직접 해내신 거예요.', true);
 const PCTS: readonly Talk[] = [
   // 시작한 이유를 적어 둔 회원에게는 절반 온 날 그 말을 돌려준다(12/30 케어 ⑦)
-  { ...HALF, id: 'pct50why', lines: ['목표 몸까지 {n}% 왔어요. “{said}”라고 적으셨죠. 남은 절반도 같이 가요.'], when: (f) => !!f.why && HALF.when(f), vars: (f) => ({ ...PCT.vars(f), said: f.why ?? '' }) },
+  { ...HALF, id: 'pct50why', lines: ['목표 몸까지 {n}% 왔어요. “{said}”, 이렇게 적으셨죠. 남은 절반도 가요.'], when: (f) => !!f.why && HALF.when(f), vars: (f) => ({ ...PCT.vars(f), said: f.why ?? '' }) },
   pctAt(10, '첫 10%가 제일 어려워요. 넘으셨어요.'),
   pctAt(20, '목표 몸까지 {n}% 왔어요. 방향 잘 잡으셨어요.'),
   pctAt(30, '{n}%예요. 10%를 벌써 세 번 넘으셨어요.'),

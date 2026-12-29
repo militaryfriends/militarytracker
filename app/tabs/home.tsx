@@ -43,6 +43,7 @@ import { uploadLocalWeights } from '../../src/services/bodyService';
 import { mergeByCreatedAt } from '../../src/utils/merge';
 import { eunNeunOf } from '../../src/utils/josa';
 import { localDate } from '../../src/services/workoutService';
+import { useResting } from '../../src/hooks/useResting';
 import { useScreenSize } from '../../src/ui/screenSize';
 import { TabFade } from '../../src/components/TabBar';
 import { fmtDate, t, tr } from '../../src/i18n';
@@ -69,6 +70,7 @@ export default function HomeScreen() {
   // 키가 작은 폰(아이폰 SE 등)에서는 사전 신청 물음을 '오늘 할 일' 아래로. 위에 있으면 '시작'이 탭 바 뒤로 밀린다.
   // 처음 크기로 정해 둔다 : 번호를 적다 자판이 올라와 높이가 줄어도 열린 창이 닫히지 않게(12/30)
   const [low] = useState(height < 700);
+  const resting = !!useResting();
   const startSession = useAppStore((s) => s.startSession);
   // 운동을 잠깐 접어 두고 온 동안(12/26) — 새로 시작하지 않고 하던 운동으로 돌아간다
   const going = useAppStore((s) => !!s.session);
@@ -159,6 +161,7 @@ export default function HomeScreen() {
   // 오늘 할 일 — 운동 한 줄 + 식단 · 체중 (한 일은 흰 체크, 지금 할 것 하나만 빨강)
   const lv = (profile?.level ?? 2) as 1 | 2 | 3;
   const workoutDone = todaySets > 0;
+  const restTop = low && resting && !going;
   // 오늘 운동을 끝냈고 다른 날도 안 골랐다 — 카드는 '한 운동'을 보여 준다
   const finished = workoutDone && !dayPicked;
   // 그림 자리 — 그날 종목 가운데 영상이나 사진이 있는 첫 종목. 첫 종목이 글로 안내하는 종목이면 '하체'라는 글자만 떠서 요일 이름과 어긋났다(12/26)
@@ -213,7 +216,7 @@ export default function HomeScreen() {
       </View>
 
       <ScrollView ref={scrollRef} style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false} scrollEnabled={!touring} {...tipView.scroll}>
-        <HomeHero avatarW={Math.round(Math.min(168, (Math.min(width, 480) - 40) * 0.44))} />
+        <HomeHero avatarW={Math.round(Math.min(168, (Math.min(width, 480) - 40) * (height < 600 ? 0.36 : 0.44)))} />
         <RemeasureNote />
         {low ? null : <WaitlistNote />}
         <InviteCard />
@@ -222,15 +225,17 @@ export default function HomeScreen() {
 
         {/* 오늘 할 일 — 둘러보기가 밝히는 자리. 오늘 운동을 마쳤으면 버튼이 '다음 운동'이라 둘러보기 글도 다르다 */}
         <View ref={guideSpot(workoutDone ? 'home-done' : 'home-today')} style={s.sheet} collapsable={false}>
-          <View style={s.sheetHead}>
+          {/* 작은 폰에서 쉬는 동안에는 '0 / 2 완료' 대신 쉬는 줄이 머리에 온다 : 둘 다 두면 '시작'이 탭 막대에 가린다(12/30) */}
+          {restTop ? <View style={s.restHead}><RestNote /></View> : <View style={s.sheetHead}>
             <Text style={s.sheetTitle} accessibilityRole="header">오늘 할 일</Text>
             <Text style={s.sheetMeta}><Text style={s.sheetNum}>{doneCount}</Text> / 2 완료</Text>
-          </View>
+          </View>}
           {/* 운동 칸 — 썸네일 · 이름 · 버튼, 그 아래에 몇 일차 · 부위를 같은 칸 안에 둔다(칸 밖에 떠 있던 한 줄, 11/27 배치 점검) */}
           <View style={s.mainBox}>
-            {going ? null : <RestNote />}
+            {going || restTop ? null : <RestNote />}
             <View style={[s.mainRow, workoutDone && s.mainRowDone]}>
-              {picId || workoutDone ? <PressableScale onPress={() => router.push(`/exercise/${picId ?? firstId}`)} accessibilityLabel={picId === firstId ? t('첫 종목 자세 보기') : t('자세 보기')}>
+              {/* 폭 320 폰에서는 그림을 빼고 글 자리를 넓힌다 : 글이 다섯 줄로 접히며 '시작'을 아래로 밀었다(일본어, 12/30). 자세는 운동 탭에 그대로 있다 */}
+              {(picId && width >= 340) || workoutDone ? <PressableScale onPress={() => router.push(`/exercise/${picId ?? firstId}`)} accessibilityLabel={picId === firstId ? t('첫 종목 자세 보기') : t('자세 보기')}>
                 <ExerciseMedia exId={picId ?? firstId} rounded={13} style={s.mainThumb} dim={0.2} />
                 {workoutDone ? (
                   <View style={[s.tick, s.tickOn, s.thumbTick]}>
@@ -392,6 +397,7 @@ const s = themed(() => StyleSheet.create({
     backgroundColor: colors.panel, borderRadius: 28, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 6,
     marginBottom: 12, borderWidth: 1, borderColor: colors.line2,
   },
+  restHead: { paddingHorizontal: 4 },
   sheetHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', paddingHorizontal: 4, marginBottom: 10 },
   sheetTitle: { fontSize: 16, fontWeight: '700', color: colors.ink },
   sheetMeta: { fontSize: 13, color: colors.mid },
