@@ -5,7 +5,7 @@
  * 절대 위치라 화면(또는 탭) 맨 바깥 View 의 마지막 자식으로 둔다.
  */
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeInDown, FadeOut, useReducedMotion } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '../Text';
@@ -48,7 +48,9 @@ export function CoachSay({ text, quote, picks, pose = 'finger', bottom, onClose,
     let live = true;
     const start = () => { if (live) timer = setTimeout(() => close.current('time'), stay ?? stayFor(text + (quote ?? ''), n)); };
     // 화면을 소리로 읽는 사람에게서는 먼저 물러나지 않는다 — 읽는 동안 사라진다
-    AccessibilityInfo.isScreenReaderEnabled().then((on) => { if (!on) start(); }, start);
+    // (웹판은 늘 '켜짐' 이라고 답해서 묻지 않는다)
+    if (Platform.OS === 'web') start();
+    else AccessibilityInfo.isScreenReaderEnabled().then((on) => { if (!on) start(); }, start);
     return () => { live = false; clearTimeout(timer); };
   }, [text, quote, n, stay]);
   return (
