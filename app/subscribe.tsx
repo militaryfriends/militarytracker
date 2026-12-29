@@ -3,13 +3,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, TextInput, StyleSheet, ActivityIndicator, Platform, Linking,
 } from 'react-native';
-import { useReducedMotion } from 'react-native-reanimated';
 import { Text } from '../src/components/Text';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { targetPlanOf } from '../src/components/body/TargetPanel';
 import { colors, themed, useThemeMode } from '../src/theme';
-import { Screen, TopBar, Body, SectionLabel, PrimaryBtn, useSafeBack } from '../src/components/ui';
+import { Screen, TopBar, Body, SectionLabel, GhostBtn, PrimaryBtn, useSafeBack } from '../src/components/ui';
 import { showAlert } from '../src/utils/alert';
 import { askSupport } from '../src/utils/contact';
 import { useAuthStore } from '../src/stores/authStore';
@@ -20,9 +19,9 @@ import { planPick } from '../src/utils/planPick';
 import {
   purchase, restore, startTrial, redeemPromo, canPurchase, getOfferings, manageSubscriptionUrl,
   startWaitlistOffer, checkOfferUsed,
-  BillingUnavailable, PromoError, EmailUnverified, STORE_BILLING_READY, refreshSub,
+  BillingUnavailable, PromoError, EmailUnverified, STORE_BILLING_READY,
 } from '../src/services/billingService';
-import { refreshIdToken, resendVerification } from '../src/services/authService';
+import { resendVerification } from '../src/services/authService';
 import { auth } from '../src/services/firebase';
 import { SUB_STATUS_LABEL, fromOtherStore, isProSub, isStoreSub, subPhase } from '../src/utils/subscription';
 import { OFFER_LABEL, SIGNUP_ASK_UNTIL, askedBuyKey, byInviteCode, codeNeedsCard, listedProductId, noSignupKey, waitlistOffer } from '../src/utils/waitlistOffer';
@@ -37,8 +36,7 @@ import { useNowBody } from '../src/components/body/nowBody';
 import { kg } from '../src/components/body/format';
 import { calcBodyStats } from '../src/utils/body';
 import { PressableScale, PRESS_SCALE, TYPE } from '../src/ui';
-import TourCoach from '../src/components/TourCoach';
-import { BUST, THUMB } from '../src/utils/tourCoach';
+import { CoachHead } from '../src/components/CoachHead';
 import { useScreenSize } from '../src/ui/screenSize';
 import { WaitlistPhoneSheet } from '../src/components/WaitlistPhone';
 import { openManage } from '../src/services/manageSub';
@@ -85,20 +83,6 @@ function FreeChoice({ onPress, first, busy }: { onPress: () => void; first: bool
       </PressableScale>
       <Text style={s.trialNote}>루틴과 운동 · 식단 기록은 무료예요</Text>
     </>
-  );
-}
-
-/** 대기자 상자의 머리 — 왼쪽에 제목, 오른쪽에 상자 윗변을 딛고 선 코치 */
-function CoachHead({ title }: { title: string }) {
-  useThemeMode();
-  const reduce = useReducedMotion();
-  const [w, setW] = useState(0);
-  const h = w && w < 310 ? BUST : THUMB;
-  return (
-    <View style={{ height: h + 14, justifyContent: 'flex-end', marginTop: 4 }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
-      <Text style={[s.wlTitle, { marginRight: 158, marginBottom: 14, lineHeight: 26 }]}>{title}</Text>
-      {w ? <TourCoach stand={{ pose: h === THUMB ? 'thumb' : 'nod', h }} right={w + 10} bottom={h + 14} reduce={!!reduce} /> : null}
-    </View>
   );
 }
 
@@ -274,6 +258,7 @@ export default function SubscribeScreen() {
   const pick = planPick({ products, store: storeReady, sub, pro, max, upgrade, here: !isAdmin && !elsewhere, choosing, tier, yearly: yearlyPick });
   const { product: pickedProduct, period, toggle } = pick;
   const picked = pickedProduct.id;
+  const BuyBtn = upgrade && !period ? GhostBtn : PrimaryBtn;
   const setPicked = (id: string) => {
     setTier(isMaxProduct(id) ? 'max' : 'premium');
     // 연간이 맥스에만 있을 때 프리미엄으로 돌아오면 월간으로 — 고르는 줄이 사라졌는데 맥스 칸에 연간 가격이 남지 않게
@@ -554,7 +539,7 @@ export default function SubscribeScreen() {
                 ) : null}
                 {/* 한국 스토어는 무료가 유료로 바뀌기 전에 애플 · 구글이 직접 동의를 묻는다 — 답하지 않으면 거기서 끝난다 */}
                 {nextProduct?.currency === 'KRW' && phase === 'renews' ? (
-                  <Text style={s.activeLine}>결제 전에 스토어가 계속할지 물어봐요. 답하지 않으면 결제 없이 끝나요.</Text>
+                  <Text style={s.activeLine}>{sub.source === 'android' ? '결제 전에 스토어가 계속할지 물어봐요. 답하지 않으면 결제 없이 끝나요.' : '결제 전에 스토어가 계속할지 물어봐요.'}</Text>
                 ) : null}
               </>
             ) : (
@@ -680,12 +665,9 @@ export default function SubscribeScreen() {
           </View>
         ) : null}
 
-        {/* 이메일 인증 전 — 대기자 명단은 인증된 가입 이메일로만 확인된다. 모른 채 일반 구독을 하면 대기자 무료 기간을 놓친다(12/13) */}
-        {!pro && !offer && sub.waitlist !== 'claimed' && auth.currentUser && auth.currentUser.email && !auth.currentUser.emailVerified ? (
-          <UnverifiedHint onVerified={(next) => patchUser({ sub: next })} onPhone={() => setPhoneOpen(true)} />
-        ) : null}
-        {/* 인증은 됐는데 명단에 없는 이메일(다른 이메일 · Apple 가림 이메일로 가입), 이메일이 없는 계정(카카오 · 네이버) — 번호로 확인. 웹은 아래 코드 칸이 번호도 받는다 */}
-        {!pro && !offer && sub.waitlist !== 'claimed' && Platform.OS !== 'web' && auth.currentUser && (auth.currentUser.emailVerified || !auth.currentUser.email) ? (
+        {/* 명단은 인증된 가입 이메일로만 저절로 확인된다. 못 찾은 사람은 번호로 확인하고, 인증 메일도 그 창에서 다시 받는다.
+            결제 버튼을 누르면 같은 것을 한 번 묻는다(askSignupFirst). 여기 큰 상자까지 있어 두 번 묻던 것을 한 줄로 줄였다(12/29). 인증을 마친 웹은 아래 코드 칸이 번호도 받는다 */}
+        {!pro && !offer && sub.waitlist !== 'claimed' && auth.currentUser && (Platform.OS !== 'web' || (!!auth.currentUser.email && !auth.currentUser.emailVerified)) ? (
           <PressableScale style={s.phoneLink} onPress={() => setPhoneOpen(true)} accessibilityRole="button">
             <Text style={s.phoneLinkTxt}>사전 신청하셨나요? 휴대폰 번호로 확인하기</Text>
           </PressableScale>
@@ -703,7 +685,8 @@ export default function SubscribeScreen() {
               // 위 상자가 "더 결제되지 않아요"라고 한 사람 — 올리면 그 말이 더는 맞지 않는다(12/25 검수)
               <Text style={s.trialEnds}>올리면 취소가 풀리고 MAX 결제가 시작돼요.</Text>
             ) : null}
-            <PrimaryBtn
+            {/* 이미 PREMIUM 을 쓰는 사람에게 MAX 는 권하는 버튼이 아니다(12/25 대표) : 채우지 않는다 */}
+            <BuyBtn
               label={period
                 ? t(pickedProduct.yearly ? '연간으로 바꾸기 · 연 {price}' : '월간으로 바꾸기 · 월 {price}', { price: pickedProduct.price })
                 : upgrade
@@ -839,61 +822,6 @@ export default function SubscribeScreen() {
   );
 }
 
-/** 이메일 인증 전 안내 — 사전 신청(대기자)한 사람이 가입 이메일을 인증하면 혜택이 확인된다 */
-function UnverifiedHint({ onVerified, onPhone }: { onVerified: (sub: Subscription) => void; onPhone: () => void }) {
-  useThemeMode();
-  const [busy, setBusy] = useState(false);
-  const check = async () => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      const ok = await refreshIdToken();
-      if (!ok) {
-        showAlert('아직 인증 전이에요', '받은 메일함(스팸함 포함)의 인증 메일에서 링크를 누른 뒤 다시 눌러 주세요. 메일이 안 오면 신청할 때 적은 휴대폰 번호로 확인할 수 있어요.', [
-          { text: '닫기', style: 'cancel' },
-          { text: '휴대폰 번호로 확인', onPress: onPhone },
-        ]);
-        return;
-      }
-      const next = await refreshSub({ claim: true });
-      if (next) onVerified(next);
-      if (!waitlistOffer(next ?? undefined) && next?.waitlist !== 'claimed') {
-        showAlert('인증 완료', '이메일 인증이 확인됐어요. 이 이메일은 대기자 명단에 없어요. 다른 이메일로 신청하셨다면 신청할 때 적은 휴대폰 번호로 확인해 주세요.', [
-          { text: '닫기', style: 'cancel' },
-          { text: '휴대폰 번호로 확인', onPress: onPhone },
-        ]);
-      }
-    } catch {
-      showAlert('안내', '확인하지 못했어요. 잠시 후 다시 시도해 주세요.');
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <View style={s.wlBox}>
-      <Text style={s.wlTitle}>사전 신청하셨나요?</Text>
-      <Text style={s.wlTxt}>신청할 때 쓴 이메일로 가입하고 인증하면 대기자 무료 혜택이 확인돼요. 구독하기 전에 먼저 인증해 주세요.</Text>
-      <View style={[s.redeemRow, { marginTop: 12 }]}>
-        <PressableScale onPress={check} disabled={busy} hitSlop={8} accessibilityRole="button">
-          <Text style={s.manageTxt}>{busy ? '확인 중…' : '인증했어요'}</Text>
-        </PressableScale>
-        <PressableScale
-          onPress={() => resendVerification()
-            .then(() => showAlert('발송 완료', '받은 메일함(스팸함 포함)을 확인해주세요.'))
-            .catch(() => showAlert('발송 실패', '잠시 후 다시 시도해주세요.'))}
-          hitSlop={8}
-          accessibilityRole="button"
-        >
-          <Text style={s.manageTxt}>인증 메일 다시 보내기</Text>
-        </PressableScale>
-      </View>
-      <PressableScale style={s.phoneLink} onPress={onPhone} accessibilityRole="button">
-        <Text style={s.phoneLinkTxt}>인증이 안 되시나요? 휴대폰 번호로 확인하기</Text>
-      </PressableScale>
-    </View>
-  );
-}
-
 const s = themed(() => StyleSheet.create({
   chosen: { marginTop: 4, marginBottom: 6 },
   chosenLabel: { ...TYPE.label, color: colors.muted, marginBottom: 8 },
@@ -1013,10 +941,8 @@ const s = themed(() => StyleSheet.create({
     backgroundColor: colors.panel, borderRadius: 18, padding: 18, marginTop: 18,
     borderWidth: 1, borderColor: colors.line,
   },
-  wlTitle: { fontSize: 19, fontWeight: '800', color: colors.ink, letterSpacing: -0.3 },
   wlTxt: { fontSize: 14, color: colors.mid, lineHeight: 21, marginTop: 8 },
   wlSub: { fontSize: 12, color: colors.muted, lineHeight: 18, marginTop: 10 },
-  redeemRow: { flexDirection: 'row', gap: 18, flexWrap: 'wrap' },
   phoneLink: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start', marginTop: 6 },
   phoneLinkTxt: { fontSize: 13, color: colors.ink, fontWeight: '600', textDecorationLine: 'underline' },
   codeHint: { fontSize: 12, color: colors.mid, lineHeight: 18, marginBottom: 8 },

@@ -16,10 +16,10 @@ import { useAppStore } from '../../stores/appStore';
 import { useEntitlement } from '../../hooks/useEntitlement';
 import { useToday } from '../../hooks/useToday';
 import { analyzeBody } from '../../utils/bodyAnalysis';
-import { checkinStatus, expectedPoint, progressPct } from '../../utils/projection';
+import { checkinStatus } from '../../utils/projection';
 import { AvatarView } from './AvatarView';
 import { useNowBody } from './nowBody';
-import { expectedMonthNow, projectNow } from './progress';
+import { expectedPctNow, projectNow } from './progress';
 import { kg, pct1 } from './format';
 import { t } from '../../i18n';
 
@@ -65,15 +65,13 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
   const prog = useMemo(() => {
     if (!running || !project) return null;
     const n = projectNow(project, checkins, weights);
-    const sex = project.input.sex;
     // 목표 몸에 닿았으면 100(progress.ts shownPct) — 계획대로 와도 99% 에서 멈추던 것(12/23 실사용 검수)
     const body = n.pct;
-    const exp = Math.round(progressPct(sex, project.baseline,
-      expectedPoint(project.track, project.trackOffset, expectedMonthNow(n)), project.goal));
+    const exp = expectedPctNow(project, n);
     const totalWeeks = Math.max(1, Math.round((project.months * 30.44) / 7));
     return {
       body, exp, week: Math.min(n.week, totalWeeks), totalWeeks, dueIn: n.dueIn, ended: n.ended,
-      reached: n.reached, nextReady: n.nextReady,
+      reached: n.reached, nextReady: n.nextReady, away: n.away,
     };
   }, [running, project, checkins, weights, today]);
 
@@ -134,6 +132,7 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
             {stopped ? '멈춤 · 다시 구독하면 이어서'
               : prog.ended ? (prog.reached ? t('{totalWeeks}주 프로젝트 완료', { totalWeeks: prog.totalWeeks }) : t('{totalWeeks}주 프로젝트 기간 끝', { totalWeeks: prog.totalWeeks }))
                 : prog.reached ? (prog.nextReady ? weeks : t('{weeks} · 이제 이 몸을 지켜요', { weeks }))
+                  : prog.away && diff < 0 ? '오랜만이에요. 체크인하고 이어서 가요'
                   : t('{week}주차 / {totalWeeks}주{v}', { week: prog.week, totalWeeks: prog.totalWeeks, v: diff === 0 ? '' : t(' · 예상보다 {diff}%p {v}', { diff: Math.abs(diff), v: diff > 0 ? '앞' : '뒤' }) })}
           </Text>
           <View style={s.rows}>

@@ -1,0 +1,54 @@
+/**
+ * 한 번만 알리는 창(12/29 끝까지 걸어 보기) : 무엇을 · 언제. 띄우는 곳은 components/OnceNote.tsx.
+ *  · soon    무료가 끝나 가고 그 뒤 자동 결제되는 사람. 폰 알림을 꺼 두면 언제 얼마가 나가는지 들을 곳이 없었다
+ *  · ended   무료 · 구독이 끝난 사람. 말없이 잠기기만 했다
+ *  · arrived 체중 기록으로 목표 몸에 닿은 사람. 홈의 글자 하나만 바뀌었다(체크인으로 닿으면 그 결과 화면이 말한다)
+ * 돈 이야기는 사실만 적고 그림을 붙이지 않는다. 같은 일로 두 번 뜨지 않는다.
+ */
+import type { Subscription } from '../types';
+import { isStoreSub } from './subscription';
+
+const DAY = 86_400_000;
+/** 끝나기 하루 전이 취소 마감이다(utils/subNotice.ts). 그 이틀 전부터 마감까지만 */
+export const SOON_FROM_DAYS = 3;
+/** 끝난 지 오래된 사람에게 뒤늦게 꺼내지 않는다 */
+export const ENDED_WITHIN_DAYS = 14;
+
+/** 기기에 적어 두는 것. 값은 그 일의 이름표(끝나는 날 · 프로젝트) */
+export interface OnceSaved {
+  soon?: string;
+  ended?: string;
+  arrived?: string;
+  /** 무료 기간이었던 때의 끝나는 날 : 그날 그대로 끝났으면 결제된 돈이 없다 */
+  trialEnd?: string;
+}
+export type OnceNote =
+  | { kind: 'arrived'; tag: string }
+  | { kind: 'soon'; tag: string; endMs: number; cancelBy: number }
+  | { kind: 'ended'; tag: string; unpaid: boolean };
+
+export function normOnce(raw: unknown): OnceSaved {
+  const v = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const out: OnceSaved = {};
+  for (const k of ['soon', 'ended', 'arrived', 'trialEnd'] as const) if (typeof v[k] === 'string') out[k] = v[k];
+  return out;
+}
+
+/** 스토어가 갱신 시각을 몇 분 옮겨 적기도 한다 */
+const sameDay = (a: string | undefined, b: string): boolean => !!a && Math.abs(Date.parse(a) - Date.parse(b)) < DAY;
+
+export function onceNote(o: { now: number; sub: Subscription; saved: OnceSaved; /** 목표 몸에 닿아 있는 프로젝트의 이름표. 아니면 null */ arrived: string | null }): OnceNote | null {
+  const { now, sub, saved } = o;
+  const end = Date.parse(sub.expiresAt ?? '');
+  if (isStoreSub(sub) && Number.isFinite(end)) {
+    const tag = sub.expiresAt!;
+    const left = end - now;
+    if (sub.status === 'trial' && sub.tier === 'pro' && left > DAY && left <= SOON_FROM_DAYS * DAY && !sameDay(saved.soon, tag)) {
+      return { kind: 'soon', tag, endMs: end, cancelBy: end - DAY };
+    }
+    if (sub.status === 'expired' && left <= 0 && left > -ENDED_WITHIN_DAYS * DAY && !sameDay(saved.ended, tag)) {
+      return { kind: 'ended', tag, unpaid: sameDay(saved.trialEnd, tag) };
+    }
+  }
+  return o.arrived && saved.arrived !== o.arrived ? { kind: 'arrived', tag: o.arrived } : null;
+}

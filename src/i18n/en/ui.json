@@ -3466,5 +3466,21 @@
   "신청 안 했어요": "I didn't join",
   "번호로 확인": "Use my number",
   "인증 메일을 보냈어요. 메일의 링크를 누르고 돌아오시면 저절로 확인돼요. 안 보이면 스팸함도 봐 주세요.": "We sent a verification email. Tap the link in it and come back, and it's checked on its own. If you don't see it, check your spam folder.",
-  "메일을 보내지 못했어요. 잠시 후 다시 시도해 주세요.": "Couldn't send the email. Please try again in a moment."
+  "메일을 보내지 못했어요. 잠시 후 다시 시도해 주세요.": "Couldn't send the email. Please try again in a moment.",
+  "오랜만이에요. 체크인하고 이어서 가요": "Welcome back. Check in and pick up from here",
+  "내 변화 보기": "See my change",
+  "무료가 {date}에 끝나요": "Your free period ends {date}",
+  "그 뒤로는 매월 {price} 자동 결제예요.": "After that it renews at {price} every month.",
+  "그 뒤로는 1년마다 {price} 자동 결제예요.": "After that it renews at {price} every year.",
+  "그 뒤로는 자동 결제로 이어져요.": "After that it renews automatically.",
+  "안 쓰실 거면 {by}까지 취소하시면 결제되지 않아요.": "If you don't want to continue, cancel by {by} and you won't be charged.",
+  "계속 쓰실 거면 스토어가 결제 동의를 물을 때 답해 주세요.": "If you want to continue, answer when the store asks you to agree to the payment.",
+  "취소하는 곳 보기": "See where to cancel",
+  "무료 기간이 끝났어요": "Your free period has ended",
+  "구독이 끝났어요": "Your subscription has ended",
+  "결제된 돈은 없어요.": "You were not charged.",
+  "기록은 그대로 있고, 운동 · 식단 기록은 계속 무료예요.": "Your records are all still here, and logging workouts and meals stays free.",
+  "맞춤 프로젝트는 멈춰 있고, 다시 구독하시면 이어져요.": "Your custom project is paused and picks up if you subscribe again.",
+  "구독 화면 보기": "See plans",
+  "결제 전에 스토어가 계속할지 물어봐요.": "The store asks whether you want to continue before charging you."
 }

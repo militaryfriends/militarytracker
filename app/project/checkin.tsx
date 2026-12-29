@@ -20,7 +20,9 @@ import { Text } from '../../src/components/Text';
 import { useRouter } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { colors, themed, useThemeMode } from '../../src/theme';
-import { PressableScale, haptic, TYPE } from '../../src/ui';
+import { PressableScale, celebrate, haptic, TYPE } from '../../src/ui';
+import { CoachHead } from '../../src/components/CoachHead';
+import { arrivedTag, markOnce } from '../../src/services/onceNote';
 import { dashDate } from '../../src/utils/dateInput';
 import { Screen, TopBar, Body, SectionLabel, EmptyState, useSafeBack } from '../../src/components/ui';
 import { useAuthStore } from '../../src/stores/authStore';
@@ -33,12 +35,12 @@ import { ProgressChart } from '../../src/components/body/ProgressChart';
 import { MAX_MONTH_INDEX, TOO_FAST_GUIDE, checkinOverCap, checkinTooFast, elapsedMonths, goalReached, paceAt, projectNow } from '../../src/components/body/progress';
 import { NEXT_BODY_ROUTE, NextBody } from '../../src/components/body/NextBody';
 import { coordOf } from '../../src/components/body/avatar3d/morph';
-import { cellWithHysteresis, toCoord, updateComp } from '../../src/utils/bodyComp';
-import { STATUS_TEXT, TOO_FAST_TEXT, checkinStatus, expectedPoint, progressPct } from '../../src/utils/projection';
+import { cellWithHysteresis, toCoord } from '../../src/utils/bodyComp';
+import { STATUS_TEXT, TOO_FAST_TEXT, checkinStatus } from '../../src/utils/projection';
 import { calcBodyStats, checkInbodyDate, parseNum, trendWeight, validateBodyFat, validateField, validateSmm, validateWaist, weightJump } from '../../src/utils/body';
 import { stableDocId } from '../../src/utils/merge';
 import { fetchActiveProject, fetchCheckins, fetchReport, saveCheckin } from '../../src/services/bodyService';
-import { cutDone, nutritionPoint } from '../../src/utils/reach';
+import { bodyPct, compVia, cutDone, nutritionPoint, planPct, turnKg } from '../../src/utils/reach';
 import { localDate, saveWeight } from '../../src/services/workoutService';
 import { requestCheckinReport, SubscriptionRequired } from '../../src/services/aiService';
 import { claimReward, fetchReward, rewardLabel, type RewardStatus } from '../../src/services/reward';
@@ -166,7 +168,7 @@ export default function CheckinScreen() {
   const colW = Math.min(110, (Math.min(width, 480) - 32 - 24) / 3);
   const due = now.dueIn <= 0 && !now.ended;
   // 서버 판정을 받은 체크인만 — 리포트 요청이 실패해 남은 체크인은 기록 · 개수에 넣지 않는다
-  const judgedList = checkins.filter((c) => !!c.reportId);
+  const judgedList = checkins.filter((c) => !!c.reportId && c.createdAt >= project.startedAt);
   const totalWeeks = Math.max(1, Math.round((project.months * 30.44) / 7));
   const baseCell = project.track[0]?.cell ?? now.prevCell;
   const endCell = project.end.cell;
@@ -220,11 +222,13 @@ export default function CheckinScreen() {
       const weightKg = parseNum(w);
       const inbody = ib.on ? { bfPct: parseNum(ib.bf), smmKg: parseNum(ib.smm), date: ib.date } : undefined;
       // 미리 보기 판정 — 서버(aiReport)가 같은 엔진으로 다시 판정해 덮어쓴다
-      const comp = updateComp(now.prevComp, project.input.heightCm, weightKg, inbody?.bfPct);
+      const via = turnKg(project, Date.parse(now.latest?.createdAt ?? project.startedAt), now.prevComp.fmKg + now.prevComp.ffmKg, weightKg, Date.now(),
+        weights.map((x) => ({ t: Date.parse(x.createdAt ?? `${x.date}T23:59:59`), kg: x.kg })));
+      const comp = compVia(now.prevComp, project.input.heightCm, weightKg, via, inbody?.bfPct);
       const cell = cellWithHysteresis(sex, comp.bfPct, comp.nffmi, now.prevCell);
-      const base = { bfPct: project.baseline.bfPct, nffmi: project.baseline.nffmi };
-      const exp = progressPct(sex, base, expectedPoint(project.track, project.trackOffset, now.nextMonthIndex), project.goal);
-      const meas = progressPct(sex, base, comp, project.goal);
+      const month = (Date.now() - Date.parse(project.startedAt)) / (30.44 * 86_400_000);
+      const exp = planPct(project, month, !!inbody);
+      const meas = bodyPct(project, comp, !!inbody, now.nextMonthIndex);
       const createdAt = pendingAt ?? new Date().toISOString();
       const c: Checkin = {
         id: stableDocId(user.uid, createdAt),
@@ -262,14 +266,16 @@ export default function CheckinScreen() {
       const fast = checkinTooFast(project, checkins, judged, r.tooFast);
       // 이번 체크인으로 목표 몸에 닿았나 — 직전 판정 체크인(없으면 시작)에서는 아직이었고 지금은 닿았다
       const reached = goalReached(project, comp, !!inbody, judged.monthIndex);
+      const arrived = reached && !goalReached(project, now.prevComp, !!now.latest?.inbody, now.latest?.monthIndex ?? 0);
       // 감량 → 고정 → 린매스업 계획 — 감량 목표에 처음 닿은 순간(도착은 아니다, 12/25)
       const cutNow = cutDone(project, comp, !!inbody, judged.monthIndex);
       setResult({
         ...r, cellChanged: cell !== now.prevCell, noVerdict: checkinOverCap(project.startedAt, createdAt), fast,
-        reached, arrived: reached && !goalReached(project, now.prevComp, !!now.latest?.inbody, now.latest?.monthIndex ?? 0),
+        reached, arrived,
         cutArrived: cutNow && !cutDone(project, now.prevComp, !!now.latest?.inbody, now.latest?.monthIndex ?? 0),
       });
-      haptic.success();
+      if (reached) void markOnce(user.uid, { arrived: arrivedTag(project) });
+      if (arrived) celebrate(); else haptic.success();
       // 서버가 판정하며 프로젝트를 바꿨을 수 있다(재계산한 트랙 · 도착 표시 reachedAt) — 판정을 받으면 다시 받는다(읽기 1건)
       fetchActiveProject(user.uid).then((p) => p && setProject(p)).catch(() => {});
     } catch (e) {
@@ -311,7 +317,7 @@ export default function CheckinScreen() {
           {/* 진행률 — 예상 vs 실제 체중, 단계 띠(10/31 피드백 5절 "진행률 보기") */}
           <View style={s.chartBox}>
             <SectionLabel>진행 그래프</SectionLabel>
-            <ProgressChart project={project} checkins={checkins} weights={weights} />
+            <ProgressChart project={project} checkins={judgedList} weights={weights} />
           </View>
 
           {!pro ? (
@@ -488,10 +494,11 @@ function ResultCard({ r, ended, changeLine }: { r: ResultView; ended: boolean; c
   // 너무 빠른 감량으로 닿았으면 경고를 가리지 않고 바로 아래 줄에 둔다(12/24: 딱지 '목표 몸 도착' 밑에 제목 '속도가 너무 빨라요'가 와서 엇갈렸다)
   const arrivedHead = r.arrived;
   const fastUnder = arrivedHead && r.fast;
-  return (
-    <View style={s.result}>
-      {r.arrived ? <Text style={s.doneKicker}>목표 몸 도착</Text> : r.cutArrived ? <Text style={s.doneKicker}>감량 목표 도착</Text> : r.cellChanged ? <Text style={s.changed}>한 단계 변했어요</Text> : null}
-      <Text style={s.status}>{arrivedHead ? '목표 몸에 도착했어요' : statusText}</Text>
+  // 닿은 순간에는 코치가 상자 위에 선다(12/29) : 제목은 코치 옆 하나만
+  const box = (
+    <View style={[s.result, arrivedHead && { marginTop: 0 }]}>
+      {r.arrived ? null : r.cutArrived ? <Text style={s.doneKicker}>감량 목표 도착</Text> : r.cellChanged ? <Text style={s.changed}>한 단계 변했어요</Text> : null}
+      {arrivedHead ? null : <Text style={s.status}>{statusText}</Text>}
       {arrivedHead ? <Text style={s.endNum}>{changeLine}</Text> : null}
       <Text style={s.lastNum}>{tx('예상 진행 {expectedProgressPct}% · 실제 {measuredProgressPct}%', { expectedProgressPct: Math.round(r.expectedProgressPct), measuredProgressPct: r.reached ? 100 : Math.round(r.measuredProgressPct) })}</Text>
       {r.recalculated ? (
@@ -505,6 +512,7 @@ function ResultCard({ r, ended, changeLine }: { r: ResultView; ended: boolean; c
       <ReportBody r={r.fast && r.tooFast !== true ? TOO_FAST_GUIDE : r.report} statusText={fastUnder ? undefined : statusText} noNext={ended} />
     </View>
   );
+  return arrivedHead ? <View><CoachHead title="목표 몸에 도착했어요" />{box}</View> : box;
 }
 
 /**

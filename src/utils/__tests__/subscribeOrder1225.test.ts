@@ -5,7 +5,7 @@ import test from 'node:test';
 import { isYearlyProduct } from '../../config/entitlements';
 
 const src = readFileSync('app/subscribe.tsx', 'utf8');
-const body = src.slice(src.indexOf('<TopBar title={PRO_NAME}'), src.indexOf('function UnverifiedHint'));
+const body = src.slice(src.indexOf('<TopBar title={PRO_NAME}'), src.indexOf('const s = themed('));
 
 test('[무료 받기]와 이용 상태가 소개 · 요금제 표보다 위에 있다', () => {
   const at = (x: string) => {
