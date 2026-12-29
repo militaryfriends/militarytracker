@@ -643,7 +643,7 @@ interface CoachReq {
   dayProtein?: number;
   /**
    * 코치가 식단 기록을 봐도 되는가(12/25) — true = 회원이 켰다, false = 껐다, 'ask' = 아직 안 물어봤다.
-   * 없으면(옛 앱) 보지 않고 묻지도 않는다. 켰어도 서버 스위치(serverConfig/coachDiet)가 꺼져 있으면 읽지 않는다.
+   * 없으면(옛 앱) 보지 않고 묻지도 않는다. 켰어도 2027년 1월 1일 전이거나 서버 스위치(serverConfig/coachDiet)를 껐으면 읽지 않는다.
    */
   diet?: unknown;
   /** 최근 운동 종목 id → 이름 (기록 갱신 신호의 이름표, 글자만) */
