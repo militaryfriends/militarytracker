@@ -19,7 +19,7 @@ import { colors, themed, useThemeMode } from '../../src/theme';
 import { useAppStore } from '../../src/stores/appStore';
 import { undockSession } from '../../src/stores/sessionDock';
 import { TodayTune, useTodayFit } from '../../src/components/TodaySheet';
-import { useTodayDay } from '../../src/hooks/useTodayDay';
+import { useDayIds, useTodayDay } from '../../src/hooks/useTodayDay';
 import { eatenOn } from '../../src/utils/todayEaten';
 import { focusFits } from '../../src/utils/todayFit';
 import { useAuthStore } from '../../src/stores/authStore';
@@ -46,7 +46,6 @@ import { TabFade } from '../../src/components/TabBar';
 import { fmtDate, t, tr } from '../../src/i18n';
 
 const DOW = ['월', '화', '수', '목', '금', '토', '일'];
-const NO_IDS: string[] = [];
 
 export default function HomeScreen() {
   useThemeMode();
@@ -96,7 +95,8 @@ export default function HomeScreen() {
   const todayDow = (new Date().getDay() + 6) % 7;
 
   // 종목 수 · 세트 · 분 — '운동 조절' 에서 고른 것(아픈 곳 · 시간 · 컨디션)까지 얹어, '시작'을 누르면 나오는 그대로(12/25)
-  const fit = useTodayFit(plan?.days[dayIdx]?.ids ?? NO_IDS);
+  const dayIds = useDayIds(dayIdx);
+  const fit = useTodayFit(dayIds);
 
   const planChecked = useAuthStore((st) => st.planChecked);
   const loading = !plan && (hydrating || !planChecked || !hasHydrated());
@@ -157,7 +157,7 @@ export default function HomeScreen() {
   // 오늘 운동을 끝냈고 다른 날도 안 골랐다 — 카드는 '한 운동'을 보여 준다
   const finished = workoutDone && !dayPicked;
   // 그림 자리 — 그날 종목 가운데 영상이나 사진이 있는 첫 종목. 첫 종목이 글로 안내하는 종목이면 '하체'라는 글자만 떠서 요일 이름과 어긋났다(12/26)
-  const firstId = fit.items[0]?.id ?? day.ids[0];
+  const firstId = fit.items[0]?.id ?? dayIds[0];
   const picId = fit.items.find((x) => mediaRank(media, x.id) < 2)?.id ?? null;
   // 이름이 이미 부위를 말하면('하체' · '가슴 · 어깨') 부위 줄을 또 적지 않는다
   const parts = (x: string) => x.split(/\s*·\s*/);
@@ -253,7 +253,7 @@ export default function HomeScreen() {
               {finished ? (
                 <Text style={s.focus} numberOfLines={1}>{t('다음 차례 · {name} · {focus}', { name: day.name, focus: day.focus })}</Text>
               ) : (
-                <View style={s.tune}><TodayTune ids={day.ids} days={plan.days} dayIdx={dayIdx} onOtherDay={pickDay} /></View>
+                <View style={s.tune}><TodayTune ids={dayIds} days={plan.days} dayIdx={dayIdx} onOtherDay={pickDay} /></View>
               )}
               {/* 하던 운동을 접어 둔 동안에는 날을 바꿀 수 없다 */}
               {going ? null : plan.days.length > 1 ? (

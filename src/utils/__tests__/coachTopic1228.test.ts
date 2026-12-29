@@ -228,7 +228,9 @@ test('이름이 같은 종목은 회원이 말한 부위로 넣는다', () => {
 });
 
 test('화면이 이 판단을 늘 넘긴다 · 운동 중에 물은 말은 답이 늦게 와도 그 운동 이야기다', () => {
-  const card0 = readFileSync('src/components/CoachNext.tsx', 'utf8');
+  // 판단은 services/coachMoves.ts 한 곳에 있고 카드와 코치 창이 같이 쓴다(12/29)
+  for (const f of ['src/components/CoachNext.tsx', 'src/services/coachOthers.ts']) assert.match(readFileSync(f, 'utf8'), /\bliveMove\(/);
+  const card0 = readFileSync('src/services/coachMoves.ts', 'utf8');
   assert.match(card0, /planAsk\(ask, before\)/);
   assert.match(card0, /askTopic\(\[\.\.\.before, ask\], tr\)/);
   assert.match(card0, /coachMove\(msg\.next, \{[^}]*\btopic\b/);

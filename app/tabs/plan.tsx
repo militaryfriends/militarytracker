@@ -18,9 +18,10 @@ import { focusFits } from '../../src/utils/todayFit';
 import { useAuthStore } from '../../src/stores/authStore';
 import { exById, exByIds, EQUIP_LABEL, PART_ALL, PART_LABEL, type Part } from '../../src/data/exercises';
 import { addonSource, routineById } from '../../src/data/routines';
-import { useTodayDay } from '../../src/hooks/useTodayDay';
+import { useDayIds, useTodayDay, useTodayOnly } from '../../src/hooks/useTodayDay';
 import { planKey } from '../../src/utils/todayDay';
 import { commitPlan } from '../../src/services/sync';
+import { clearTodayOnly } from '../../src/services/coachDo';
 import { useAppLocked } from '../../src/stores/lockStore';
 import { useGuideSpots } from '../../src/stores/guideStore';
 import { usePopup } from '../../src/stores/popupStore';
@@ -41,7 +42,6 @@ import { ExercisePicker } from '../../src/components/SessionPlayer';
 import { dayForPart, moveInDay } from '../../src/utils/planEdit';
 import type { Plan } from '../../src/types';
 
-const NO_IDS: string[] = [];
 const SRC_LABEL: Record<string, string> = { AI: 'AI 구성', LOCAL: '자동 구성', PRESET: '프리셋 루틴' };
 
 /**
@@ -227,7 +227,10 @@ export default function PlanScreen() {
   }
 
   // 목록 · 숫자는 '운동 조절' 에서 고른 것까지 얹은 오늘 운동 — '시작'을 누르면 나오는 그대로(12/25). 편집은 저장된 루틴으로 한다
-  const fit = useTodayFit(plan?.days[Math.min(activeDay, plan.days.length - 1)]?.ids ?? NO_IDS);
+  // 코치 창에서 '오늘만' 바꾼 운동이 있으면 그것까지(12/29, utils/todayOnly.ts)
+  const only = useTodayOnly();
+  const dayIds = useDayIds(Math.min(activeDay, (plan?.days.length ?? 1) - 1));
+  const fit = useTodayFit(dayIds);
 
   const planChecked = useAuthStore((st) => st.planChecked);
   const loading = !plan && (hydrating || !planChecked || !hasHydrated());
@@ -312,7 +315,7 @@ export default function PlanScreen() {
               : t('{length}종목 {daySets}세트 · 약 {dayMin}분', { length: rows.length, daySets: fit.sets, dayMin: fit.minutes })}</Text>
             {editing ? null : (
               <View style={s.tune}>
-                <TodayTune ids={day.ids} days={plan.days} dayIdx={dayIdx} onOtherDay={(i) => { pickDay(i); setViewDay(null); }} />
+                <TodayTune ids={dayIds} days={plan.days} dayIdx={dayIdx} onOtherDay={(i) => { pickDay(i); setViewDay(null); }} />
               </View>
             )}
           </View>
@@ -322,6 +325,15 @@ export default function PlanScreen() {
             <Text style={[s.editTxt, editing && s.editTxtOn]}>{editing ? '완료' : '편집'}</Text>
           </PressableScale>
         </View>
+        {/* 오늘만 바꾼 운동 — 저장된 루틴과 다른 까닭을 말하고, 여기서 되돌린다 */}
+        {!editing && only?.idx === dayIdx ? (
+          <View style={s.only}>
+            <Text style={s.onlyTxt}>오늘만 바꾼 운동이에요</Text>
+            <PressableScale hitSlop={12} onPress={clearTodayOnly} accessibilityRole="button">
+              <Text style={s.onlyUndo}>되돌리기</Text>
+            </PressableScale>
+          </View>
+        ) : null}
         {editing ? <Text style={s.editHint}>화살표로 순서를 바꾸고, 빼기로 오늘 루틴에서 뺄 수 있어요. 다음 운동부터 이 순서로 시작해요.</Text> : null}
 
         {rows.map(({ id, sets, from }, i) => {
@@ -503,6 +515,9 @@ const s = themed(() => StyleSheet.create({
   editBtnOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   editTxt: { fontSize: 13, fontWeight: '700', color: colors.ink },
   editTxtOn: { color: colors.bg },
+  only: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 36, marginBottom: 8 },
+  onlyTxt: { flexShrink: 1, fontSize: 13, color: colors.mid },
+  onlyUndo: { fontSize: 13, fontWeight: '700', color: colors.ink },
   editHint: { fontSize: 12, color: colors.muted, lineHeight: 17, paddingHorizontal: 4, marginBottom: 8 },
   editNum: { fontFamily: FONT.num, fontSize: 20, color: colors.muted, width: 24, textAlign: 'center' },
   // 40 + hitSlop 2 = 44pt(12/21 7회차 A · U4) — 옆 버튼과 간격(gap 12) 안이라 겹치지 않는다
