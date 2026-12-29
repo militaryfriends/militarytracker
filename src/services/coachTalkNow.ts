@@ -16,7 +16,7 @@ import type { UserProfile, WorkoutLog } from '../types';
 import { calcBodyStats } from '../utils/body';
 import { normBook, type AskTab } from '../utils/coachBook';
 import { tuneAsk } from '../utils/coachAsk';
-import { careKind } from '../utils/coachCare';
+import { type CareKind, careKind } from '../utils/coachCare';
 import { hearTalk } from '../utils/coachEar';
 import {
   answerTalk, between, careOf, freshLine, holidayOf, missTalk, pickTalk, QUOTE_DAYS, replyTo, seeTalk, softOf, toldTalk, usedLine, yesterday, type Picked, type TalkLog,
@@ -267,6 +267,11 @@ export function noteTalk(text: string, at: number): void {
   if (k) return;
   const a = hearTalk(text, !!tuneAsk(text, at, [])?.pain.length);
   if (a) edit((l) => answerTalk(l, a, { today: careDay(at), now: at }));
+}
+/** 이미 가려낸 말의 때만 적는다(새해 다짐처럼 대화가 아닌 자리에서 걸러낸 것) */
+export function noteCare(kind: CareKind, at: number): void {
+  if (kind === 'crisis') edit((l) => ({ ...l, crisis: at }));
+  else if (kind === 'eating' || kind === 'pills') edit((l) => ({ ...l, food: at }));
 }
 /** 앱을 켠 날을 적는다(탭에 들어올 때마다 부르지만 하루에 한 번만 바뀐다) */
 export function seenNow(at: number = Date.now()): void {
