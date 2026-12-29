@@ -5,11 +5,12 @@
 import { create } from 'zustand';
 import type { TunePlan } from '../utils/tunePlan';
 import type { OtherAsk } from '../utils/coachBook';
+import type { WhyCut } from '../utils/careLog';
 
 /** 말이 아니라 코치의 답 · 오늘 한 말 · 기록에서 나온 물음 */
 export type OtherView = OtherAsk & (
   | { kind: 'next'; at: number; words: string }
-  | { kind: 'tune'; plan: TunePlan }
+  | { kind: 'tune'; plan: TunePlan; /** 회원이 고른 답 — 바꾼 까닭으로 적는다 */ why?: WhyCut }
   | { kind: 'back'; days: number; plan: TunePlan }
   | { kind: 'skip'; day: number; out: string; in: string }
 );

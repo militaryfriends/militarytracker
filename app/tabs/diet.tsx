@@ -38,6 +38,8 @@ import { fmtDateKo } from '../../src/utils/stats';
 import { GoalCard } from '../../src/components/meal/GoalCard';
 import { MealLog } from '../../src/components/meal/MealLog';
 import { MyPlan } from '../../src/components/meal/MyPlan';
+import { WhyLine } from '../../src/components/WhyLine';
+import { useFoodWhy } from '../../src/hooks/useCareWhy';
 
 /**
  * 당겨서 새로고침 표시가 도는 최대 시간 — 서버 읽기(getDocsFromServer)에는 제한 시간이 없어, 연결이 물려 답이 안 오면
@@ -80,6 +82,7 @@ export default function DietScreen() {
   // 짜 둔 끼니도 지금의 못 먹는 음식에 맞춘다 — 적어 둔 글은 두고 권할 때만 뺀다(12/28)
   const avoid = useMemo(() => avoidOf(profile?.allergy), [profile?.allergy]);
   const planned = useMemo(() => planToEat(diet, avoid), [diet, avoid]);
+  const foodWhy = useFoodWhy(diet);
   const dietLoading = useAppStore((s) => s.dietLoading);
   const setDiet = useAppStore((s) => s.setDiet);
   const setDietLoading = useAppStore((s) => s.setDietLoading);
@@ -294,6 +297,7 @@ export default function DietScreen() {
             <Text style={s.sectionSub}>직접 적고 언제든 고쳐요</Text>
           </View>
         )}
+        {foodWhy ? <WhyLine {...foodWhy} /> : null}
         {planOpen || !hasPlan ? (
           <View style={hasPlan ? s.planBody : null}>
             {diet?.src === 'AI' ? <Text style={s.planSrc}>{diet.food ? t('{FOOD_LABEL} 기준 · AI가 채움 · 고칠 수 있어요', { FOOD_LABEL: FOOD_LABEL[diet.food] }) : t('AI가 채움 · 고칠 수 있어요')}</Text> : null}

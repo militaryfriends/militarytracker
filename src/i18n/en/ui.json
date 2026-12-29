@@ -4119,5 +4119,20 @@
  "어디가 틀렸나요?": "What did I get wrong?",
  "예: 저는 벤치프레스를 한 적이 없어요.": "e.g. I've never done bench press.",
  "알려 주셔서 고마워요. 어디가 틀렸는지 확인하고 고칠게요.": "Thanks for telling me. We'll check what went wrong and fix it.",
- "코치 답": "Coach reply"
+ "코치 답": "Coach reply",
+ "피곤하다고 하셔서 오늘만 가볍게 줄였어요": "You said you're tired, so I made today lighter",
+ "잠을 설쳤다고 하셔서 오늘만 가볍게 줄였어요": "You said you slept badly, so I made today lighter",
+ "뻐근하다고 하셔서 오늘만 가볍게 줄였어요": "You said you're stiff, so I made today lighter",
+ "바쁘다고 하셔서 오늘만 가볍게 줄였어요": "You said you're busy, so I made today lighter",
+ "{n}일 쉬고 오셔서 오늘만 가볍게 줄였어요": "You're back after {n} days, so I made today lighter",
+ "쉬고 오신 첫날이라 오늘만 가볍게 줄였어요": "It's your first day back, so I made today lighter",
+ "말씀하신 대로 오늘은 가볍게 줄였어요": "As you asked, I made today lighter",
+ "바쁘다고 하셔서 오늘은 {n}분에 맞췄어요": "You said you're busy, so I fit today into {n} min",
+ "말씀하신 대로 오늘은 {n}분에 맞췄어요": "As you asked, I fit today into {n} min",
+ "{j}{v} 아프다고 하셔서 오늘 운동을 바꿨어요": "You mentioned {j} pain, so I changed today's workout",
+ "{j}{v} 아프다고 하셔서 {ex} 대신 넣었어요": "You mentioned {j} pain, so this replaces {ex}",
+ "말씀하신 대로 오늘 운동을 바꿨어요": "I changed today's workout as you asked",
+ "{ex} 기록이 세 번 없어서 바꿨어요": "{ex} had no log three times, so I swapped it",
+ "{k}{v} 없다고 하셔서 바꿨어요": "You said you don't have {k}, so I swapped it",
+ "{w}{v} 못 드신다고 하셔서 뺐어요": "You said you can't eat {w}, so I left it out"
 }

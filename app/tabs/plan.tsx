@@ -16,6 +16,8 @@ import { saySorry } from '../../src/utils/sorry';
 import { PLAN_FAIL } from '../../src/data/sorry';
 import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
 import { TodayTune, useTodayFit } from '../../src/components/TodaySheet';
+import { WhyLine } from '../../src/components/WhyLine';
+import { useTodayWhy } from '../../src/hooks/useCareWhy';
 import { focusFits } from '../../src/utils/todayFit';
 import { useAuthStore } from '../../src/stores/authStore';
 import { exById, exByIds, EQUIP_LABEL, PART_ALL, PART_LABEL, type Part } from '../../src/data/exercises';
@@ -242,6 +244,7 @@ export default function PlanScreen() {
   const only = useTodayOnly();
   const dayIds = useDayIds(Math.min(activeDay, (plan?.days.length ?? 1) - 1));
   const fit = useTodayFit(dayIds);
+  const why = useTodayWhy(Math.min(activeDay, (plan?.days.length ?? 1) - 1), dayIds, fit);
 
   const planChecked = useAuthStore((st) => st.planChecked);
   const loading = !plan && (hydrating || !planChecked || !hasHydrated());
@@ -338,19 +341,17 @@ export default function PlanScreen() {
         </View>
         {/* 오늘만 바꾼 운동 — 저장된 루틴과 다른 까닭을 말하고, 여기서 되돌린다 */}
         {!editing && only?.idx === dayIdx ? (
-          <View style={s.only}>
-            <Text style={s.onlyTxt}>오늘만 바꾼 운동이에요</Text>
-            <PressableScale hitSlop={12} onPress={clearTodayOnly} accessibilityRole="button">
-              <Text style={s.onlyUndo}>되돌리기</Text>
-            </PressableScale>
-          </View>
+          <WhyLine text={t('오늘만 바꾼 운동이에요')} undo={clearTodayOnly} />
         ) : null}
+        {/* 코치가 묻고 회원이 눌러 바뀐 까닭 — 그날만(12/30, utils/careLog.ts) */}
+        {editing ? null : why.lines.map((w) => <WhyLine key={w.text} {...w} />)}
         {editing ? <Text style={s.editHint}>화살표로 순서를 바꾸고, 빼기로 오늘 루틴에서 뺄 수 있어요. 다음 운동부터 이 순서로 시작해요.</Text> : null}
 
         {rows.map(({ id, sets, from }, i) => {
           const e = exById(id);
           if (!e) return null;
           const rx = prescription(e, lv);
+          const from2 = why.row(id, from);
           if (editing) {
             const first = i === 0;
             const lastOne = i === day.ids.length - 1;
@@ -385,7 +386,7 @@ export default function PlanScreen() {
               <ExerciseMedia exId={id} rounded={12} style={s.exThumb} dim={0.3} prefetch />
               <View style={s.exInfo}>
                 <Text style={s.exName}>{e.n}</Text>
-                {from ? <Text noTr style={s.exPart} numberOfLines={1}>← {tr(exById(from)?.n ?? '')}</Text> : (
+                {from2 ? <Text noTr style={s.exPart} numberOfLines={2}>{from2}</Text> : (
                   <Text style={s.exPart}>
                     {PART_LABEL[e.part]} · {e.eq.map((q) => EQUIP_LABEL[q]).join('/')}
                   </Text>
@@ -526,9 +527,6 @@ const s = themed(() => StyleSheet.create({
   editBtnOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   editTxt: { fontSize: 13, fontWeight: '700', color: colors.ink },
   editTxtOn: { color: colors.bg },
-  only: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 36, marginBottom: 8 },
-  onlyTxt: { flexShrink: 1, fontSize: 13, color: colors.mid },
-  onlyUndo: { fontSize: 13, fontWeight: '700', color: colors.ink },
   editHint: { fontSize: 12, color: colors.muted, lineHeight: 17, paddingHorizontal: 4, marginBottom: 8 },
   editNum: { fontFamily: FONT.num, fontSize: 20, color: colors.muted, width: 24, textAlign: 'center' },
   // 40 + hitSlop 2 = 44pt(12/21 7회차 A · U4) — 옆 버튼과 간격(gap 12) 안이라 겹치지 않는다

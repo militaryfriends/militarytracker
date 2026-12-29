@@ -16,6 +16,7 @@ import { applyCoachMove, liveMove, savePlanEdit, undoCoachMove } from '../../ser
 import { alreadyThere, leftFoods, leftMove, shutAsk, type AvoidNote, type CoachNote, type KitNote, type MealNote, type MoveNote, type WeightNote } from '../../utils/coachBook';
 import { kitSwaps } from '../../utils/coachKit';
 import { saySorry } from '../../utils/sorry';
+import { noteFood, noteSwap, undoSwap } from '../../services/careNow';
 import { saidUntil } from '../../utils/coachAsk';
 import { weightJump } from '../../utils/body';
 import { fmtQty } from '../../utils/mealUnit';
@@ -246,6 +247,7 @@ function One({ view, n }: { view: AskView; n: WeightNote | AvoidNote }) {
   const go = () => run(async () => {
     const ok = n.kind === 'weight' ? await putWeightNote(n) : await putAvoidNote(n);
     if (!ok) throw new Error('not saved');
+    if (n.kind === 'avoid') noteFood(n);
     haptic.success();
     closeAsk();
     setDone({ text: say.done, undo: () => (n.kind === 'weight' ? undoWeightNote(n.id) : undoProfileNote(n.id)) });
@@ -272,6 +274,7 @@ function KitAsk({ view, n }: { view: AskView; n: KitNote }) {
   const go = () => run(async () => {
     const days = await putKitNote(n, picked);
     if (days === null) throw new Error('not saved');
+    if (days) noteSwap({ kind: 'kit', pairs: picked.map((x) => [x.day, x.from, x.to!]), word: kitNames(n.drop), note: n.id });
     haptic.success();
     closeAsk();
     setDone({
@@ -356,12 +359,12 @@ function Tune({ view, o }: { view: AskView; o: Extract<OtherView, { kind: 'tune'
   const go = () => {
     if (!still(view)) return;
     const st = useAppStore.getState();
-    const was = st.care;
-    st.applyToday(o.plan.next);
+    const { care: was, careLog: log } = st;
+    st.applyToday(o.plan.next, o.kind === 'back' ? { cut: 'back', days: o.days } : { cut: o.why });
     st.editBook((b) => shutAsk(b, { other: o }));
     haptic.success();
     closeAsk();
-    setDone({ text: t('오늘 운동에 반영했어요'), undo: () => useAppStore.setState({ care: was }) });
+    setDone({ text: t('오늘 운동에 반영했어요'), undo: () => useAppStore.setState({ care: was, careLog: log }) });
   };
   const back = o.kind === 'back';
   return (
@@ -389,12 +392,13 @@ function Skip({ view, o }: { view: AskView; o: Extract<OtherView, { kind: 'skip'
     const was = day;
     savePlanEdit(uid, (p) => swapInDay(p, o.day, o.out, o.in));
     const ids = useAppStore.getState().plan?.days[o.day]?.ids.join();
+    if (ids) noteSwap({ kind: 'skip', pairs: [[o.day, o.out, o.in]], was, ids });
     useAppStore.getState().editBook((b) => shutAsk(b, { other: o }));
     haptic.success();
     closeAsk();
     setDone({
       text: t('{d} 루틴에 반영했어요', { d: tr(day.name) }),
-      undo: () => { if (useAppStore.getState().plan?.days[o.day]?.ids.join() === ids) savePlanEdit(uid, (p) => ({ ...p, days: p.days.map((d, i) => (i === o.day ? was : d)) })); },
+      undo: () => { undoSwap(); },
     });
   };
   return (

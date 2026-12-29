@@ -36,6 +36,7 @@ import { carefulNow, ledgerNow, moneyFirst, moneySlot, wroteNow } from './nudgeL
 import { localDate } from './workoutService';
 import { LOGS_KEEP } from './session';
 import { monthsToday, weekRun } from '../utils/stageCheer';
+import { cutOf } from '../utils/careLog';
 
 const DAY = 86_400_000;
 const isLift = (l: WorkoutLog) => l.dayIdx !== CARDIO_DAY_IDX && l.totalSets > 0;
@@ -251,7 +252,7 @@ export function answerNow(v: TalkView, p: TalkView['picks'][number]): TalkView |
   if (!r) return null;
   edit((l) => usedLine(l, r.line, today));
   const text = t(r.line, p.like ? { ex: nameOf(p.like) } : {});
-  if (plan) { openAsk({ other: { key: `talk:${Date.now()}`, tabs: [], kind: 'tune', plan }, hello: text }); return null; }
+  if (plan) { openAsk({ other: { key: `talk:${Date.now()}`, tabs: [], kind: 'tune', plan, why: cutOf(p.a) }, hello: text }); return null; }
   const act = r.act && r.act !== 'light' && r.act !== 'short' && r.act !== 'healed' ? { label: t(ACT_LABEL[r.act]), do: r.act } : undefined;
   return { id: v.id, text, picks: [], ...(act ? { act } : {}), ask: false, reply: true };
 }

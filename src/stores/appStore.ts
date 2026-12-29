@@ -18,6 +18,7 @@ import { pickDayOf, type PickedDay } from '../utils/todayDay';
 import { NO_CARE, afterWorkout, careDay, fitCtx, fitSession, minsFor, onboardCare, todayOf, withCare, withData, type Care, type SessionFit, type Today } from '../utils/todayFit';
 import { NO_BOOK, normBook, type CoachBook } from '../utils/coachBook';
 import { onlyIds, onlyOf, type TodayOnly } from '../utils/todayOnly';
+import { NO_LOG, normLog, whyOf, type CareLog, type WhyCut } from '../utils/careLog';
 import { putMeal, savedMeals } from '../utils/mealMerge';
 import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
 import { markReject, normMarks, unmark, type RejectMarks } from '../utils/pendingHold';
@@ -133,6 +134,8 @@ interface AppState {
   todayOnly: TodayOnly | null;
   /** 코치에게 한 말에서 모아 둔 것 · 코치가 이미 물어본 것(12/29, utils/coachBook.ts). 기기에만 둔다 */
   coachBook: CoachBook;
+  /** 챙긴 일 — 바꾼 까닭 · 이어받을 일(12/30, utils/careLog.ts). 기기에만 둔다 */
+  careLog: CareLog;
 
   profile: UserProfile | null;
   plan: Plan | null;
@@ -204,6 +207,8 @@ interface AppState {
   setTodayOnly: (t: TodayOnly | null) => void;
   /** 코치 수첩을 고친다(utils/coachBook.ts) */
   editBook: (fn: (b: CoachBook) => CoachBook) => void;
+  /** 챙긴 일을 고친다(utils/careLog.ts) */
+  editLog: (fn: (l: CareLog) => CareLog) => void;
   /** 오늘 할 날을 바꾼다. null 이면 다음 차례로 */
   pickDay: (idx: number | null) => void;
   /** 플랜 밖 운동 한 번(부위 집중 루틴 '지금 한 번만 하기') — 기록의 dayIdx 는 −1, 다음 차례 계산에서 건너뛴다 */
@@ -211,8 +216,9 @@ interface AppState {
   /**
    * 운동 조절 — 고른 것만 넘긴다. 운동 전이면 다음에 시작할 운동에, 운동 중이면 남은 세트에 바로 적용한다(끝낸 세트는 그대로).
    * 운동 중에 고른 시간은 '지금부터 N분'이고 이번 운동에만 쓴다.
+   * why = 줄인 까닭(코치에게 고른 답). 안 주면 회원이 직접 고른 것으로 적는다
    */
-  applyToday: (patch: Partial<Today>) => void;
+  applyToday: (patch: Partial<Today>, why?: { cut?: WhyCut; days?: number }) => void;
   /** 온보딩에서 고른 아픈 곳 · 한 번에 쓸 수 있는 시간 — 운동 조절과 같은 자리(care)에, 끌 때까지 */
   applyOnboard: (pick: { pain: readonly Joint[]; mins: number | null }) => void;
   setVal: (si: number, field: 'w' | 'r', v: string) => void;
@@ -485,6 +491,7 @@ function partializeState(s: AppState) {
     pickedDay: s.pickedDay,
     todayOnly: s.todayOnly,
     coachBook: s.coachBook,
+    careLog: s.careLog,
     profile: s.profile,
     plan: s.plan,
     planDirtyAt: s.planDirtyAt,
@@ -528,6 +535,7 @@ export const useAppStore = create<AppState>()(
       pickedDay: null,
       todayOnly: null,
       coachBook: NO_BOOK,
+      careLog: NO_LOG,
       profile: null,
       plan: null,
       planDirtyAt: null,
@@ -556,7 +564,7 @@ export const useAppStore = create<AppState>()(
         // restByUser(내가 맞춘 휴식)도 uid 열쇠라 남긴다 — 새 계정은 자기 칸만 읽는다.
         if (uid && get().ownerUid && get().ownerUid !== uid) {
           set({
-            cachedUser: null, profile: null, care: NO_CARE, pickedDay: null, todayOnly: null, coachBook: NO_BOOK, plan: null, planDirtyAt: null, logs: [], weights: [], meals: [],
+            cachedUser: null, profile: null, care: NO_CARE, pickedDay: null, todayOnly: null, coachBook: NO_BOOK, careLog: NO_LOG, plan: null, planDirtyAt: null, logs: [], weights: [], meals: [],
             session: null, summary: null, diet: null, chat: [], coachQuota: null, syncMarks: NO_SYNC,
             analysis: null, project: null, checkins: [], onboardSave: null,
           });
@@ -596,6 +604,7 @@ export const useAppStore = create<AppState>()(
 
       setTodayOnly: (todayOnly) => set({ todayOnly }),
       editBook: (fn) => set((s) => ({ coachBook: fn(normBook(s.coachBook)) })),
+      editLog: (fn) => set((s) => ({ careLog: fn(normLog(s.careLog)) })),
 
       pickDay: (idx) => set((s) => ({ pickedDay: pickDayOf(idx, s.plan, s.logs, careDay()) })),
 
@@ -613,10 +622,15 @@ export const useAppStore = create<AppState>()(
 
       applyOnboard: (pick) => set((st) => ({ care: onboardCare(st.care, pick) })),
 
-      applyToday: (patch) => {
+      applyToday: (patch, why) => {
         const { care, session: s, profile } = get();
         const day = careDay();
-        if (!s) { set({ care: withCare(care, patch, day) }); return; }
+        if (!s) {
+          const next = withCare(care, patch, day);
+          const log = normLog(get().careLog);
+          set({ care: next, careLog: { ...log, why: whyOf(log.why, care, next, day, why) } });
+          return;
+        }
         // 운동 중에 고른 시간은 이번 운동에만 — 오늘 또 시작할 운동까지 짧아지지 않게
         const { mins, ...rest } = patch;
         const now = Date.now();
@@ -945,7 +959,7 @@ export const useAppStore = create<AppState>()(
       // restByUser(내가 맞춘 휴식)도 uid 열쇠라 남긴다 — 같은 계정으로 다시 들어오면 그대로, 다른 계정은 자기 칸만 읽는다.
       resetAll: () =>
         set({
-          ownerUid: null, cachedUser: null, profile: null, care: NO_CARE, pickedDay: null, todayOnly: null, coachBook: NO_BOOK, plan: null, planDirtyAt: null,
+          ownerUid: null, cachedUser: null, profile: null, care: NO_CARE, pickedDay: null, todayOnly: null, coachBook: NO_BOOK, careLog: NO_LOG, plan: null, planDirtyAt: null,
           session: null, summary: null,
           logs: [], weights: [], meals: [],
           diet: null, dietLoading: false,
@@ -967,9 +981,10 @@ export const useAppStore = create<AppState>()(
         const late = hydrationGaveUp && !firstMergeDone;
         firstMergeDone = true;
         // 코치 수첩이 깨졌거나 칸이 모자라면 코치 탭이 오류 화면으로 멈췄다(12/29) — 불러올 때 모양을 바로잡는다
-        if (!late) { const all = { ...current, ...(persisted as Partial<AppState>) }; return { ...all, coachBook: normBook(all.coachBook) }; }
+        if (!late) { const all = { ...current, ...(persisted as Partial<AppState>) }; return { ...all, coachBook: normBook(all.coachBook), careLog: normLog(all.careLog) }; }
         const { state, droppedSession } = mergeLateHydration(persisted as Partial<AppState> | undefined, current);
         state.coachBook = normBook(state.coachBook);
+        state.careLog = normLog(state.careLog);
         // 내가 맞춘 휴식은 계정 · 종목마다 합친다(그 사이 바꾼 값이 이긴다) — 앞 계정의 저장본이어도 그 계정 칸은 남긴다
         state.restByUser = mergeRest((persisted as Partial<AppState> | undefined)?.restByUser, current.restByUser);
         // 거절 횟수도 기록마다 합친다(그 사이 센 것이 이긴다) — 줄어들면 몇 번 더 다시 올릴 뿐이라 안전한 쪽
