@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { movedOn } from '../../components/body/progress';
+import { useLangStore } from '../../i18n';
+import { deadlineLabel } from '../subNotice';
 
 const read = (p: string) => readFileSync(p, 'utf8');
 const sub = read('app/subscribe.tsx');
@@ -48,4 +50,17 @@ test('돈을 내는 사람의 해지도 무료일 때와 같은 크기의 버튼
 
 test('AI 동의 창은 안 해도 된다는 말부터 한다(작은 화면에서 끝줄이 잘렸다)', () => {
   assert.match(read('src/services/aiConsent.ts'), /t\('동의하지 않아도 AI 없이 기본 구성으로 쓸 수 있어요\./);
+});
+
+test("'이제 다음 몸으로'가 보여 주는 몸과 누르면 나오는 목표 몸 4가지의 추천이 같다", () => {
+  assert.match(read('src/components/body/NextBody.tsx'), /const rec = ok\.find\(\(c\) => c\.recommended && Math\.abs\(c\.end\.weightKg - w\) >= 2\);/);
+  assert.match(read('app/project/index.tsx'), /sort\(\(x, y\) => Number\(!!y\.recommended\) - Number\(!!x\.recommended\)\)/);
+});
+
+test('영어로도 취소 마감 시각이 읽힌다', () => {
+  const was = useLangStore.getState().lang;
+  useLangStore.setState({ lang: 'en' });
+  const s = deadlineLabel(new Date(2027, 0, 15, 9, 30)).replace(/\u202f/g, ' ');
+  useLangStore.setState({ lang: was });
+  assert.equal(s, 'Jan 15, 9:30 AM');
 });

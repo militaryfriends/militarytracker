@@ -16,7 +16,7 @@
  *  · 이미 지난 시각은 뺀다(now 기준 1분 뒤부터). 시각은 기기 현지 시간.
  */
 import type { Subscription } from '../types';
-import { t as tx } from '../i18n';
+import { fmtDate, getLang, t as tx } from '../i18n';
 
 export interface SubNotice {
   key: string;
@@ -33,6 +33,8 @@ const KO_DAYS = ['', '하루', '이틀', '사흘', '나흘', '닷새', '엿새',
 export function deadlineLabel(d: Date): string {
   const h = d.getHours();
   const m = d.getMinutes();
+  // 영어는 조각을 이으면 '1/15 9 30 min AM'이 된다(12/29)
+  if (getLang() === 'en') return fmtDate(d, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   const ampm = h < 12 ? '오전' : '오후';
   const h12 = h % 12 === 0 ? 12 : h % 12;
   return tx('{v}월 {getDate}일 {ampm} {h12}시{v2}', { v: d.getMonth() + 1, getDate: d.getDate(), ampm, h12, v2: m ? tx(' {m}분', { m }) : '' });

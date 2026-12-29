@@ -51,6 +51,10 @@ export function nextCardOf(project: BodyProject, from?: NextFrom | null): CardPr
   const order = wasCut
     ? [gainOk.filter(visible), ok.filter(visible), gainOk, ok]
     : [ok.filter(visible), ok];
+  // 다음 화면(목표 몸 4가지)이 추천하는 카드와 같게 : 여기서는 벌크업, 누르면 린매스업을 추천해 말이 바뀌었다(12/29).
+  // 숫자로도 거의 안 변하는 추천(2kg 미만)일 때만 위의 '눈에 보이게 달라지는 카드'로 간다
+  const rec = ok.find((c) => c.recommended && Math.abs(c.end.weightKg - w) >= 2);
+  if (rec && (!wasCut || STRATEGY[rec.strategy].phase === 'gain')) return rec;
   for (const xs of order) if (xs.length) return recFirst(xs);
   return cards.find((c) => c.recommended) ?? null;
 }
