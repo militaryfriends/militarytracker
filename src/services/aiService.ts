@@ -13,7 +13,7 @@ import { BodyProject, BodyReportBody, CheckinResult, DietPlan, Plan, UserProfile
 import { buildLocalPlan, conformToTemplates, planFromAI, templateSlots } from '../utils/planner';
 import { DANGER, splitTemplates } from '../data/planTemplates';
 import { MEAL_SPLIT } from '../data/basicMenus';
-import { calcBodyStats, FOOD_LABEL, goalLabel } from '../utils/body';
+import { calcBodyStats, effectiveWeight, FOOD_LABEL, goalLabel } from '../utils/body';
 import type { BodyStats } from '../types';
 import { exById, PART_LABEL } from '../data/exercises';
 import { dropFromMenu } from '../utils/allergy';
@@ -218,7 +218,8 @@ export async function generatePlan(p: UserProfile, opts?: { projectId?: string }
     const call = httpsCallable(functions, 'aiPlan', { timeout: CALL_TIMEOUT_MS });
     // projectId 가 있으면 서버가 프로젝트에 저장된 입력 · 단계로 프롬프트를 만든다(프로필 숫자는 안 쓴다)
     const res = await call({
-      profile: p,
+      // 체중은 식단 · 내 몸과 같은 최근 체중으로(12/29). 프로필의 체중은 처음 적은 값에 머물 수 있다
+      profile: { ...p, weight: String(effectiveWeight(p, useAppStore.getState().weights)?.kg ?? p.weight) },
       catalog: buildCatalog(p),
       // 데이 · 슬롯 구조(정석 템플릿) + 신경 쓰이는 부위 — AI 는 슬롯 안에서만 고른다
       slots: templateSlots(p),

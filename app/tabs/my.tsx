@@ -26,7 +26,6 @@ import { PART_LABEL } from '../../src/data/exercises';
 import { deleteWeight, saveWeight, updateWeight } from '../../src/services/workoutService';
 import { applyWeightEdit } from '../../src/utils/weightEdit';
 import type { WeightRecord } from '../../src/types';
-import { saveProfile } from '../../src/services/authService';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { doneKey } from '../../src/hooks/useFieldChain';
 import { useToday } from '../../src/hooks/useToday';
@@ -38,7 +37,6 @@ export default function MyScreen() {
   useThemeMode();
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
-  const patchUser = useAuthStore((s) => s.patchUser);
   const profile = useAppStore((s) => s.profile);
   const logs = useAppStore((s) => s.logs);
   const weights = useAppStore((s) => s.weights);
@@ -46,7 +44,6 @@ export default function MyScreen() {
   const bodyProject = useAppStore((s) => s.project);
   const pendingCount = useAppStore((s) => s.pendingLogs.filter((l) => l.userId === user?.uid).length);
   const addWeight = useAppStore((s) => s.addWeight);
-  const setProfile = useAppStore((s) => s.setProfile);
   const { pro } = useEntitlement();
   const [weightInput, setWeightInput] = useState('');
   // MY 맨 위 '체중 기록' 버튼 → 아래 체중 칸으로
@@ -197,18 +194,6 @@ export default function MyScreen() {
     setWeightInput('');
   }
 
-  async function applyTrendWeight() {
-    if (!user || !profile || !eff?.trend) return;
-    const next = { ...profile, weight: String(eff.trend) };
-    try {
-      await saveProfile(user.uid, next);
-      setProfile(next);
-      patchUser({ profile: next });
-      showAlert('기준 체중 갱신', tx('{trend}kg으로 갱신했습니다.', { trend: eff.trend }));
-    } catch {
-      showAlert('오류', '저장에 실패했습니다.');
-    }
-  }
 
   return (
     <SafeAreaView style={s.root} edges={['top']}>
@@ -254,7 +239,8 @@ export default function MyScreen() {
           <PressableScale style={s.menuBtn} onPress={() => router.push('/profile/edit')}>
             <Text style={s.menuTitle}>내 정보</Text>
             <Text style={s.menuSub}>
-              {profile ? `${profile.height}cm · ${profile.weight}kg` : '설정 필요'}
+              {/* 칼로리와 같은 체중. 전엔 여기만 옛 체중이라 '기준 갱신'을 눌러야 맞았다(12/29) */}
+              {profile ? `${profile.height}cm · ${eff?.trend ?? profile.weight}kg` : '설정 필요'}
             </Text>
           </PressableScale>
         </View>
@@ -321,15 +307,7 @@ export default function MyScreen() {
               <Text style={s.trendTxt}>
                 {/* 2주 넘게 안 재면 마지막 기록(12/21 검수 S1-4 — 예전엔 이 줄이 사라지고 칼로리가 옛 프로필 체중으로 돌아갔다) */}
                 {eff.fromLast ? '마지막 기록' : '최근 추세'} <Text style={s.trendHi}>{eff.trend}kg</Text>
-                {'  ·  '}기준 {eff.baseline}kg
-                {eff.drift !== 0 ? `  (${eff.drift > 0 ? '+' : ''}${eff.drift})` : ''}
               </Text>
-              {/* 프로젝트 중엔 칼로리가 이번 달 예상 체중으로 계산돼 기준을 바꿔도 숫자가 그대로다 — 버튼을 숨긴다(12/21 검수 S3-5) */}
-              {eff.shouldUpdate && bodyProject?.status !== 'active' && (
-                <PressableScale style={s.trendBtn} onPress={applyTrendWeight} hitSlop={10} accessibilityRole="button">
-                  <Text style={s.trendBtnTxt}>기준 갱신</Text>
-                </PressableScale>
-              )}
             </View>
           )}
           {editing ? (
@@ -476,11 +454,6 @@ const s = themed(() => StyleSheet.create({
   },
   trendTxt: { fontSize: 11.5, color: colors.muted, flex: 1 },
   trendHi: { color: colors.ink, fontWeight: '700' },
-  trendBtn: {
-    backgroundColor: colors.panel3, borderRadius: 8,
-    paddingHorizontal: 10, paddingVertical: 6,
-    borderWidth: 1, borderColor: colors.line2,
-  },
   trendBtnTxt: { fontSize: 11, color: colors.ink, fontWeight: '700' },
   weightInput: {
     flex: 1, minWidth: 0, backgroundColor: colors.panel2,

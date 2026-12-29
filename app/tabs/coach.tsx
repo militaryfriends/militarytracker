@@ -9,7 +9,7 @@
 import { ScreenTip } from '../../src/components/ScreenTip';
 import { useGuideSpots } from '../../src/stores/guideStore';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
+import { Dimensions,
   View, TextInput, StyleSheet, FlatList,
   Keyboard, KeyboardAvoidingView, Platform, ActivityIndicator, AppState,
 } from 'react-native';
@@ -115,6 +115,9 @@ export default function CoachScreen() {
   // 식단 탭이 적어 준 글 — 쓰던 말이 있으면 지우지 않고 그 위에 붙인다. 보내는 것은 회원이다
   const draft = useCoachDraft();
   const given = useRef<MealsAsk | null>(null);
+  const inLines = input.split('\n').length;
+  /** 웹에서만 쓴다 — 접히는 줄까지 어림한 줄 수(한글 · 한자는 두 칸으로) */
+  const inRows = Platform.OS === 'web' ? input.split('\n').reduce((n, x) => n + Math.max(1, Math.ceil(x.replace(/[^\x00-\x7f]/g, '00').length / Math.max(16, (Dimensions.get('window').width - 128) / 8.8))), 0) : 0;
   useEffect(() => {
     if (!draft.ask) return;
     if (draft.uid === uid) {
@@ -204,7 +207,11 @@ export default function CoachScreen() {
 
   // 식단 기록 보기 — 서버가 물을 때라고 알려 준 답 뒤에만 카드가 뜬다. 앱을 다시 켜면 다음 답 때 다시 묻는다(고르기 전까지)
   const [askDiet, setAskDiet] = useState(false);
+  /** 카드가 떠 있어 아직 고르지 않았나 — 빠르게 두 번 누르면 같은 말이 두 줄 생겼다(12/29) */
+  const dietOpen = useRef(false);
   function pickDiet(v: 'yes' | 'no') {
+    if (!dietOpen.current) return;
+    dietOpen.current = false;
     setAskDiet(false);
     void setDietPref(uid, v);
     addChat({
@@ -346,7 +353,7 @@ export default function CoachScreen() {
         history, context(), st?.kcal, exNames, reqId, st?.protein, todayState(history), heardAt(history[history.length - 1]?.at),
       );
       if (!sameUser()) return;
-      if (dietAsk) setAskDiet(true);
+      if (dietAsk) { dietOpen.current = true; setAskDiet(true); }
       // 루틴을 짜 달라고 한 답이면 그 종목들을 적어 둔다 — 운동 탭에 들어가면 코치가 반영할지 묻는다
       const at = Date.now();
       if (askedRoutine(text) && !careKind(text) && !careAfter(saidBefore(history))) hearReply(reply, at, 3);
@@ -507,7 +514,8 @@ export default function CoachScreen() {
           ) : null}
           {/* 둘러보기가 밝히는 자리 — 추천 질문부터 입력칸까지 */}
           <View ref={guideSpot('coach-ask')} collapsable={false}>
-          {!chat.length && !coachEmpty ? (
+          {/* 식단 탭이 적어 준 긴 글이 있으면 추천 질문은 접는다 — 낮은 폰에서 아래 안내가 탭에 가려졌다(12/29) */}
+          {!chat.length && !coachEmpty && inLines <= 3 ? (
             <View style={s.quick}>
               {quick.map((q) => (
                 <PressableScale haptic="select" dimDisabled={false} key={q} style={s.chip} onPress={() => send(q)}
@@ -547,7 +555,9 @@ export default function CoachScreen() {
           {leftLabel ? <Text style={s.left}>{leftLabel}</Text> : null}
           <View style={[s.inRow, { paddingBottom: 8 }, leftLabel ? { paddingTop: 4 } : null]}>
             <TextInput
-              style={[s.input, coachEmpty && s.inputOff]}
+              style={[s.input, coachEmpty && s.inputOff, inLines > 3 && s.inputTall]}
+              // 웹은 칸이 저절로 자라지 않는다 — 식단 탭이 적어 준 글을 보내기 전에 다 보이게(12/29)
+              numberOfLines={inLines > 2 ? Math.min(inRows, 8) || undefined : undefined}
               placeholder={coachEmpty ? t('오늘 질문을 다 썼어요 · 내일 다시 채워집니다') : t('코치에게 질문하기')}
               placeholderTextColor={colors.placeholder}
               value={input}
@@ -624,6 +634,7 @@ const s = themed(() => StyleSheet.create({
     paddingHorizontal: 16, paddingTop: 10,
     backgroundColor: colors.bg,
   },
+  inputTall: { maxHeight: 188, ...(Platform.OS === 'web' ? { lineHeight: 23 } : null) },
   input: {
     flex: 1, maxHeight: 120,
     backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line2,

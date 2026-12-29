@@ -333,7 +333,6 @@
  "식단을 새로 구성하지 못했습니다. 기존 식단을 유지합니다.": "Couldn't build a new diet. Keeping your current one.",
  "오늘 한도 초과": "Today's limit reached",
  "식단을 구성하지 못했습니다. 잠시 후 다시 시도해주세요.": "Couldn't build a diet. Please try again in a moment.",
- "기준 체중 갱신": "Update baseline weight",
  "신체 정보가 필요합니다.": "Body info is needed.",
  "내 정보를 입력하면 목표 칼로리를 계산합니다.": "Enter your info and we'll calculate your calorie target.",
  "내 정보 입력": "Enter my info",
@@ -384,7 +383,6 @@
  "주간 부위별 세트 수": "Weekly sets per body part",
  "볼륨이 가장 적습니다. 다음 주 1종목 추가를 권장합니다.": "has the least volume. Consider adding one exercise next week.",
  "아직 기록이 없습니다.": "No records yet.",
- "기준 갱신": "Update baseline",
  "기록": "Log",
  "구독 ·": "Subscription ·",
  "AI 구성": "AI-built",
@@ -1348,7 +1346,6 @@
  "오늘 할 {part} 운동": "Up today: {part}",
  "오늘 한 {part} 운동": "Done today: {part}",
  "{err} (예: 72.5)": "{err} (e.g. 72.5)",
- "{trend}kg으로 갱신했습니다.": "Updated to {trend}kg.",
  "지난주 {signed}": "Last week {signed}",
  "지난주 {signed}%": "Last week {signed}%",
  "{streakDays}일": "{streakDays} days",
@@ -4020,5 +4017,7 @@
   "지금 몸과 하루에 먹을 양을 계산하는 데 써요.": "I use this to work out your current body and how much to eat a day.",
   "있는 기구에 맞춰 운동을 골라 드려요.": "I'll pick exercises that fit the equipment you have.",
   "반가워요. 몇 가지만 여쭤볼게요.": "Good to meet you. Just a few questions.",
-  "답해 주시면 지금 몸과 목표 몸을 3D로 보여 드리고, 맞는 운동과 먹을 양을 알려 드려요.": "Then I'll show your current and goal body in 3D, plus workouts that fit you and how much to eat."
+  "답해 주시면 지금 몸과 목표 몸을 3D로 보여 드리고, 맞는 운동과 먹을 양을 알려 드려요.": "Then I'll show your current and goal body in 3D, plus workouts that fit you and how much to eat.",
+ "점심은 {food} 드셨네요. 단백질이 {n}g 남았는데, 저녁은 어디서 드세요?": "You had {food} for lunch. You have {n}g of protein left today. Where are you having dinner?",
+ "스미스머신": "Smith machine"
 }
