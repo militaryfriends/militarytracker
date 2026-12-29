@@ -1,4 +1,4 @@
-import { ReactNode } from 'react';
+import { ReactNode, useRef } from 'react';
 import {
   Platform,
   View, StyleSheet, ActivityIndicator,
@@ -58,13 +58,17 @@ export function TopBar({
   );
 }
 
-export function Body({ children, style, tab }: { children: ReactNode; style?: StyleProp<ViewStyle>; /** 탭 화면 — 떠 있는 탭만큼 아래를 비운다 */ tab?: boolean }) {
+export function Body({ children, style, tab, toEnd }: { children: ReactNode; style?: StyleProp<ViewStyle>; /** 열 때 한 번 맨 아래를 보인다(맨 아래 칸을 고치러 온 사람) */ toEnd?: boolean; /** 탭 화면 — 떠 있는 탭만큼 아래를 비운다 */ tab?: boolean }) {
   useThemeMode();
   // 안드로이드 전체 화면(edge-to-edge)에서 맨 아래 안내문이 시스템 내비게이션 바에 가려지지 않게(10/31 피드백 7-6)
   const insets = useSafeAreaInsets();
   const tabSpace = useTabSpace();
+  const box = useRef<ScrollView>(null);
+  const gone = useRef(!toEnd);
   return (
     <ScrollView
+      ref={box}
+      onContentSizeChange={() => { if (!gone.current) { gone.current = true; setTimeout(() => box.current?.scrollToEnd({ animated: false }), 60); } }}
       style={s.scroll}
       contentContainerStyle={[s.scrollInner, { paddingBottom: tab ? 24 + tabSpace : 40 + insets.bottom }, style]}
       showsVerticalScrollIndicator={false}

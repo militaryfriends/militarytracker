@@ -3,6 +3,7 @@
  *  · soon    무료가 끝나 가고 그 뒤 자동 결제되는 사람. 폰 알림을 꺼 두면 언제 얼마가 나가는지 들을 곳이 없었다
  *  · ended   무료 · 구독이 끝난 사람. 말없이 잠기기만 했다
  *  · paid    무료가 끝나고 첫 결제가 된 사람. 2D 코치가 한마디 하고, 해지하는 곳을 우리가 먼저 말한다(components/CoachMoment.tsx)
+ *  · week    무료를 시작한 지 일주일. 써 보니 어떤지 한 번 묻는다(components/CoachMoment.tsx)
  *  · arrived 체중 기록으로 목표 몸에 닿은 사람. 홈의 글자 하나만 바뀌었다(체크인으로 닿으면 그 결과 화면이 말한다)
  * 돈 이야기는 사실만 적고 그림을 붙이지 않는다. 같은 일로 두 번 뜨지 않는다.
  */
@@ -23,6 +24,10 @@ export interface OnceSaved {
   /** 2D 코치의 한마디(coachMoment) : 첫 운동을 끝낸 날 · 기간을 다 채운 프로젝트 */
   first?: string;
   finished?: string;
+  /** 일주일째 물음을 본 무료 기간 */
+  week?: string;
+  /** 월 결산을 열어 본 결제일(utils/monthCard.ts) */
+  month?: string;
   /** 첫 결제를 고마워한 무료 기간 */
   paid?: string;
   /** 무료 기간이었던 때의 끝나는 날 : 그날 그대로 끝났으면 결제된 돈이 없다 */
@@ -36,7 +41,7 @@ export type OnceNote =
 export function normOnce(raw: unknown): OnceSaved {
   const v = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const out: OnceSaved = {};
-  for (const k of ['soon', 'ended', 'arrived', 'first', 'finished', 'paid', 'trialEnd'] as const) if (typeof v[k] === 'string') out[k] = v[k];
+  for (const k of ['soon', 'ended', 'arrived', 'first', 'finished', 'paid', 'week', 'month', 'trialEnd'] as const) if (typeof v[k] === 'string') out[k] = v[k];
   return out;
 }
 
@@ -71,6 +76,18 @@ export function paidNote(o: { now: number; sub: Subscription; saved: OnceSaved }
   const end = Date.parse(sub.expiresAt ?? '');
   if (!isStoreSub(sub) || sub.tier !== 'pro' || sub.status !== 'active' || !(end > now) || !(from < end - DAY)) return null;
   return now - from < PAID_WITHIN_DAYS * DAY && !sameDay(saved.paid, saved.trialEnd!) ? saved.trialEnd! : null;
+}
+
+/** 일주일째 물음 : 그날 앱을 안 켰으면 며칠 뒤까지. 끝나기 직전에는 묻지 않는다(결제 안내가 갈 때다) */
+export const WEEK_FROM_DAYS = 7;
+export const WEEK_UNTIL_DAYS = 10;
+/** start = 무료를 시작한 때(didWell.trialStart). 돌려주는 값은 적어 둘 무료 기간 */
+export function weekNote(o: { now: number; sub: Subscription; saved: OnceSaved; start: number | null }): string | null {
+  const { now, sub, saved, start } = o;
+  const end = Date.parse(sub.expiresAt ?? '');
+  if (!isStoreSub(sub) || sub.tier !== 'pro' || sub.status !== 'trial' || start === null) return null;
+  const days = (now - start) / DAY;
+  return days >= WEEK_FROM_DAYS && days < WEEK_UNTIL_DAYS && end - now > SOON_FROM_DAYS * DAY && !sameDay(saved.week, sub.expiresAt!) ? sub.expiresAt : null;
 }
 
 /** 체크인은 4주마다라 두 번 거를 때까지 */

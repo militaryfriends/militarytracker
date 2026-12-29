@@ -32,8 +32,10 @@ import { avoidOf } from '../utils/myPlan';
 import { careDay, dayMinutes, fitCtx, isOn, lightDaysOf, todayOf } from '../utils/todayFit';
 import { planTune, type TunePlan } from '../utils/tunePlan';
 import { getNudgePrefs } from './reminders';
-import { carefulNow, ledgerNow, moneyFirst, wroteNow } from './nudgeLedger';
+import { carefulNow, ledgerNow, moneyFirst, moneySlot, wroteNow } from './nudgeLedger';
 import { localDate } from './workoutService';
+import { LOGS_KEEP } from './session';
+import { monthsToday, weekRun } from '../utils/stageCheer';
 
 const DAY = 86_400_000;
 const isLift = (l: WorkoutLog) => l.dayIdx !== CARDIO_DAY_IDX && l.totalSets > 0;
@@ -119,6 +121,7 @@ export function factsNow(at: number = Date.now()): Facts | null {
   const food = kinds.some((x) => x.k === 'eating' || x.k === 'pills');
   return {
     hour: now.getHours(), dow: now.getDay(), holiday: holidayOf(date, getLang()),
+    run: weekRun(lifts.map((l) => l.date), date, s.logs.length < LOGS_KEEP), months: monthsToday(careDay(first), today), trial: normalizeSub(user.sub).status === 'trial',
     joined: localDate(new Date(first)) === date ? 0 : between(careDay(first), today),
     day: day && ids.length ? tr(day.name) : null, mins: care.mins ? Math.min(care.mins, mins) : mins, moves: ids.map(nameOf),
     done, doneAgo: last ? Math.max(0, (at - Date.parse(last.createdAt)) / 3_600_000) : 0, doneName: last ? tr(last.dayName) : '',
@@ -188,7 +191,7 @@ export function talkNow(tab: AskTab, at: number = Date.now()): TalkView | null {
   if (!f || (tab === 'home' && moneyFirst(at))) return null;
   const today = careDay(at);
   const book = normBook(s.coachBook);
-  const p = pickTalk(f, book.talk, { tab, today, now: at, autos: book.day === today ? book.autos : 0, cheer: ledgerNow('cheer', at) === null });
+  const p = pickTalk(f, book.talk, { tab, today, now: at, autos: (book.day === today ? book.autos : 0) + moneySlot(at), cheer: ledgerNow('cheer', at) === null });
   if (!p) return null;
   const { talk } = p;
   if (talk.cheer) wroteNow('cheer', true, at);

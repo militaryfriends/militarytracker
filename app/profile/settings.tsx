@@ -38,7 +38,7 @@ import { PlanLock, PlanTag, PlanTags } from '../../src/components/PlanMark';
 import { SUB_STATUS_LABEL, isProSub } from '../../src/utils/subscription';
 import { LEGAL, LEGAL_NEXT_FROM } from '../../src/config/entitlements';
 import { manageSubscriptionUrl, openManageSubscription } from '../../src/services/billingService';
-import { openManage } from '../../src/services/manageSub';
+import { useLeave } from '../../src/components/LeaveSheet';
 import {
   BioError, appLockOn, bioConfirm, bioName, bioOwner, bioSupport, disableBioLogin, enableBioLogin, forgetBioLocal, setAppLock,
   type BioSupport,
@@ -67,6 +67,7 @@ export default function SettingsScreen() {
   const resetAll = useAppStore((s) => s.resetAll);
   const { pro, sub, left, plan } = useEntitlement();
   const manageUrl = manageSubscriptionUrl(sub.source, sub.productId);
+  const { leave, sheet: leaveSheet } = useLeave();
 
   // 로그아웃 전에 못 올린 것을 먼저 올려 보는 중(최대 약 9초)
   const [leaving, setLeaving] = useState(false);
@@ -250,7 +251,7 @@ export default function SettingsScreen() {
           <Text style={s.subChev}>›</Text>
         </PressableScale>
         {manageUrl ? (
-          <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => { void openManage(manageUrl, sub); }}
+          <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => leave(manageUrl, sub)}
             accessibilityRole="link" accessibilityLabel={t('구독 관리 · 해지')}>
             <View style={{ flex: 1 }}>
               <Text style={s.subTitle}>구독 관리 · 해지</Text>
@@ -444,6 +445,7 @@ export default function SettingsScreen() {
         </View>
         {Date.now() < LEGAL_NEXT_FROM && <Text style={s.legalNext}>둘 다 1월 1일부터 바뀌어요. 눌러서 미리 보세요.</Text>}
       </Body>
+      {leaveSheet}
     </Screen>
   );
 }

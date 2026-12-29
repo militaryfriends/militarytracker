@@ -35,6 +35,7 @@ import { useMediaItems } from '../../src/stores/mediaStore';
 import { weekStreak, currentStreakDays, totalSets } from '../../src/utils/stats';
 import { HomeHero } from '../../src/components/body/HomeHero';
 import { FONT, PressableScale, PRESS_SCALE } from '../../src/ui';
+import { MonthRow } from '../../src/components/MonthCard';
 import { calcBodyStats, weighedThisWeek } from '../../src/utils/body';
 import { openStoreReview } from '../../src/services/storeReview';
 import { uploadLocalWeights } from '../../src/services/bodyService';
@@ -298,6 +299,8 @@ export default function HomeScreen() {
               : stats ? t('하루 {n}kcal · 단백질 {protein}g', { n: stats.kcal.toLocaleString(), protein: stats.protein }) : '끼니별 식단 보기'} />
         </View>
 
+        {/* 결제일이 다가온 달에만 한 줄(12/29) : 시작 버튼을 밀지 않게 '오늘 할 일' 아래 */}
+        <MonthRow />
         {/* 테스터 카드는 '오늘 할 일' 아래 — 위에 있으면 360dp 폰에서 '시작' 버튼이 탭 바 뒤로 밀린다(12/24 에뮬레이터).
             같은 화면은 설정의 '의견 · 오류 보내기'로도 열린다 */}
         <TesterCard />

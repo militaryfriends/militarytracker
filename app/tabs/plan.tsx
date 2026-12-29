@@ -98,7 +98,16 @@ export default function PlanScreen() {
   usePopup(!!adding && !locked);
   useEffect(() => { setEditing(false); }, [activeDay]);
   // 다른 탭에서 온 길(12/28) — ?day=2 는 그 날을 펴 두고(코치 '하체 날에 넣었어요'), ?add=chest 는 가슴을 하는 날에 넣을 종목을 고르게 한다(내 몸)
-  const { day: dayQ, add: addQ } = useLocalSearchParams<{ day?: string; add?: string }>();
+  const { day: dayQ, add: addQ, tune: tuneQ } = useLocalSearchParams<{ day?: string; add?: string; tune?: string }>();
+  // ?tune=1 은 운동 조절 시트를 펴 둔다('시간이 없어요' · '아파서 쉬어요'라고 고른 사람, 12/29)
+  const [askTune, setAskTune] = useState(false);
+  useEffect(() => {
+    if (!tuneQ || !plan) return;
+    setAskTune(true);
+    router.setParams({ tune: undefined } as never);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tuneQ, !plan]);
+  useEffect(() => { if (askTune) setAskTune(false); }, [askTune]);
   useEffect(() => {
     if (!plan || (!dayQ && !addQ)) return;
     const part = PART_ALL.find((x) => x === addQ);
@@ -315,7 +324,7 @@ export default function PlanScreen() {
               : t('{length}종목 {daySets}세트 · 약 {dayMin}분', { length: rows.length, daySets: fit.sets, dayMin: fit.minutes })}</Text>
             {editing ? null : (
               <View style={s.tune}>
-                <TodayTune ids={dayIds} days={plan.days} dayIdx={dayIdx} onOtherDay={(i) => { pickDay(i); setViewDay(null); }} />
+                <TodayTune ids={dayIds} days={plan.days} dayIdx={dayIdx} ask={askTune} onOtherDay={(i) => { pickDay(i); setViewDay(null); }} />
               </View>
             )}
           </View>

@@ -9,7 +9,7 @@ import { coachHelloOn } from '../stores/coachHello';
 import { normBook } from '../utils/coachBook';
 import { quietChat } from '../utils/coachAsk';
 import { careOf } from '../utils/coachDaily';
-import { ledgerStop, moneyDay, moneyWaiting, normLedger, wrote, type Ledger, type LedgerStop, type NudgeSort } from '../utils/nudgeLedger';
+import { ledgerStop, moneyComing, moneyDay, moneyWaiting, normLedger, wrote, type Ledger, type LedgerStop, type NudgeSort } from '../utils/nudgeLedger';
 import { normalizeSub } from '../utils/subscription';
 import { careDay } from '../utils/todayFit';
 import { onceNow } from './onceNote';
@@ -56,6 +56,14 @@ export function moneyFirst(at: number = Date.now()): boolean {
   const user = useAuthStore.getState().user;
   const saved = user ? onceNow(user.uid) : null;
   return !!user && !!saved && moneyWaiting({ now: at, sub: normalizeSub(user.sub), saved });
+}
+
+/** 평소 인사가 비워 둘 자리 : 오늘 결제 이야기가 뜰 것이면 하나 */
+export function moneySlot(at: number = Date.now()): number {
+  const user = useAuthStore.getState().user;
+  const saved = user ? onceNow(user.uid) : null;
+  const today = careDay(at);
+  return user && saved && moneyComing({ now: at, from: hourAt(today, 0), to: hourAt(today, 1), sub: normalizeSub(user.sub), saved }) ? 1 : 0;
 }
 
 /** 띄웠다고 적는다. counted = 부르는 쪽이 하루 횟수를 이미 셌나(코치 일상 말) */

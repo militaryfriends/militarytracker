@@ -73,14 +73,17 @@ export function moneyWaiting(o: { now: number; sub: Subscription; saved: OnceSav
   const n = onceNote({ ...o, arrived: null });
   return !!n || !!paidNote(o);
 }
+/** 오늘 안에 화면에 뜰 돈 이야기가 남았나. 남았으면 평소 인사는 한 자리를 비워 둔다 : 돈 이야기는 막지 않으니, 셋을 다 쓰면 그날은 네 번이 된다 */
+export function moneyComing(o: { now: number; from: number; to: number; sub: Subscription; saved: OnceSaved }): boolean {
+  const { now, from, to, sub, saved } = o;
+  if (moneyWaiting({ now, sub, saved }) || moneyWaiting({ now: to, sub, saved })) return true;
+  const end = Date.parse(sub.expiresAt ?? '');
+  return isStoreSub(sub) && sub.status !== 'active' && end >= from && end < to;
+}
 /**
  * 오늘이 결제 이야기가 있는 날인가 : 지금 남은 것, 오늘 안에 꺼낼 것, 오늘 끝나는 구독, 오늘 울리는 폰 알림.
  * 아침에 축하하고 낮에 결제 이야기를 꺼내는 날이 없게 하루를 통째로 본다. from · to = 오늘의 처음과 끝(ms)
  */
 export function moneyDay(o: { now: number; from: number; to: number; sub: Subscription; saved: OnceSaved }): boolean {
-  const { now, from, to, sub, saved } = o;
-  if (moneyWaiting({ now, sub, saved }) || moneyWaiting({ now: to, sub, saved })) return true;
-  const end = Date.parse(sub.expiresAt ?? '');
-  if (isStoreSub(sub) && sub.status !== 'active' && end >= from && end < to) return true;
-  return subNotices(sub, from).some((n) => n.at.getTime() < to);
+  return moneyComing(o) || subNotices(o.sub, o.from).some((n) => n.at.getTime() < o.to);
 }

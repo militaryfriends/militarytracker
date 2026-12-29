@@ -17,7 +17,7 @@ import { DEFAULT_PRODUCTS, INVITE_CODE_IN_APP, PRODUCTS, TRIAL_DAYS, priceRiseOf
 import { COFFEE_KRW, yearlyMath } from '../src/utils/pricing';
 import { planPick } from '../src/utils/planPick';
 import {
-  purchase, restore, startTrial, redeemPromo, canPurchase, getOfferings, manageSubscriptionUrl,
+  purchase, restore, startTrial, redeemPromo, canPurchase, getOfferings, manageSubscriptionUrl, openManageSubscription,
   startWaitlistOffer, checkOfferUsed,
   BillingUnavailable, PromoError, EmailUnverified, STORE_BILLING_READY,
 } from '../src/services/billingService';
@@ -43,7 +43,7 @@ import { CancelPeek } from '../src/components/CancelPeek';
 import { CoachHead } from '../src/components/CoachHead';
 import { useScreenSize } from '../src/ui/screenSize';
 import { WaitlistPhoneSheet } from '../src/components/WaitlistPhone';
-import { openManage } from '../src/services/manageSub';
+import { useLeave } from '../src/components/LeaveSheet';
 import { fmtDate, fmtNum, t } from '../src/i18n';
 import { SaveTimeout, localDate } from '../src/services/workoutService';
 import { startFree } from '../src/services/freeStart';
@@ -313,6 +313,7 @@ export default function SubscribeScreen() {
   // 대기자 · 초대 코드의 무료 기간은 프리미엄 상품 그대로다 — 무료 뒤 가격도 프리미엄 값
   const premiumProduct = pick.month.premium;
   const manageUrl = manageSubscriptionUrl(sub.source, sub.productId);
+  const { leave, sheet: leaveSheet } = useLeave();
   // 사전 신청(대기자) 무료 자격 — 스토어 결제창에서 결제 수단을 등록해야 무료 기간이 시작된다(2026-11-28)
   const offer = pro ? null : waitlistOffer(sub);
   // 이 App Store 계정으로 받을 수 있는지는 화면을 열 때 스토어에 조용히 묻는다 — "오늘은 0원"을 누른 뒤에 안 된다고 하지 않게
@@ -444,7 +445,8 @@ export default function SubscribeScreen() {
    */
   function askCancel() {
     if (!manageUrl) return;
-    const go = () => { void openManage(manageUrl, sub); };
+    // 여기서 한 번 물었으니 또 묻지 않는다(12/29) : 바로 스토어로
+    const go = () => openManageSubscription(manageUrl);
     if (phase === 'checking' || !endDate) { go(); return; }
     showAlert(
       '지금 취소하시겠어요?',
@@ -587,10 +589,10 @@ export default function SubscribeScreen() {
             ) : manageUrl ? (
               // 무료일 때는 큰 버튼인데 돈을 내기 시작하면 작은 밑줄 글이 됐다(12/29 검수) — 해지는 가입만큼 쉬워야 한다. 이미 취소한 사람만 글로
               sub.status === 'canceled' ? (
-                <PressableScale onPress={() => { void openManage(manageUrl, sub); }} hitSlop={8} accessibilityRole="link">
+                <PressableScale onPress={() => leave(manageUrl, sub)} hitSlop={8} accessibilityRole="link">
                   <Text style={s.manageTxt}>구독 관리</Text>
                 </PressableScale>
-              ) : <CancelButton kind="paid" onPress={() => { void openManage(manageUrl, sub); }} />
+              ) : <CancelButton kind="paid" onPress={() => leave(manageUrl, sub)} />
             ) : null}
             {downHint ? <Text style={s.cancelSub}>{downHint}</Text> : null}
           </View>
@@ -834,6 +836,7 @@ export default function SubscribeScreen() {
           </PressableScale>
         </View>
       </Body>
+      {leaveSheet}
       <WaitlistPhoneSheet open={phoneOpen} onClose={() => setPhoneOpen(false)} onFound={(next) => patchUser({ sub: next })}
         onNext={() => { setPhoneOpen(false); if (storeReady) setTimeout(() => void onWaitlist(), 400); /* 창이 닫힌 뒤에 결제창. '무료 받기' 버튼은 맨 위라 아래에서 찾은 사람은 못 본다 */ }} />
     </Screen>

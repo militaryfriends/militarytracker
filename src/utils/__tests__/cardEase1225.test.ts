@@ -37,7 +37,7 @@ test('약속한 [취소하기]는 무료 기간 화면 맨 위 상자에 진짜 
   assert.match(box, /<CancelButton kind="free" onPress=\{askCancel\} \/>/);
   // 한 번 되묻되 길을 막지 않는다 — '취소하러 가기'는 스토어를 열고, 남은 무료 기간이 언제까지인지 사실대로 말한다(12/29)
   const ask = sub.slice(sub.indexOf('function askCancel()'), sub.indexOf('function askCancel()') + 900);
-  assert.match(ask, /openManage\(manageUrl, sub\)/);
+  assert.match(ask, /openManageSubscription\(manageUrl\)/);
   assert.match(ask, /text: '취소하러 가기', onPress: go/);
   assert.match(ask, /text: '계속 쓰기', style: 'cancel', main: true/);
   assert.match(ask, /\{date\}이 지나면/);

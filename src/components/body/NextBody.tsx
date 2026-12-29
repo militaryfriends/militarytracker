@@ -20,6 +20,8 @@ import type { BodyProject } from '../../types';
 import { AvatarView } from './AvatarView';
 import { coordOf } from './avatar3d/morph';
 import { kg, pct0 } from './format';
+import { arrivedTag } from '../../services/onceNote';
+import { useKeepBody } from '../../stores/keepBody';
 import { t } from '../../i18n';
 
 /** 다음 몸을 계산할 시작 몸 — 없으면 프로젝트의 계획한 끝 몸 */
@@ -83,6 +85,17 @@ export function NextBody({ project, width, ready, reached, from, bare, short }: 
     () => nextCardOf(project, fromKg && fromBf ? { weightKg: fromKg, bfPct: fromBf } : null),
     [project, fromKg, fromBf],
   );
+  // 더 바꾸지 않기로 한 사람에게는 '다음 몸'을 권하지 않는다(12/29)
+  const keeping = useKeepBody(reached ? arrivedTag(project) : null);
+  if (keeping && ready && !bare) {
+    return (
+      <View style={[s.box, s.shortBox]}>
+        <Text style={s.kicker}>이 몸 유지하기</Text>
+        <Text style={s.title}>지금 몸을 지키는 중이에요</Text>
+        <PressableScale style={s.keep} onPress={() => router.push('/project/keep')} accessibilityRole="button"><Text style={s.keepTxt}>계획 보기</Text></PressableScale>
+      </View>
+    );
+  }
   if (short) {
     return (
       <View style={[s.box, s.shortBox]}>
@@ -112,9 +125,12 @@ export function NextBody({ project, width, ready, reached, from, bare, short }: 
         <Text style={s.sub}>{width < 290 ? line.replace(' · ', '\n') : line}</Text>
         {next.how ? <Text style={s.how} numberOfLines={3}>{next.how}</Text> : null}
         {bare ? null : ready ? (
+          <>
           <PressableScale style={s.cta} onPress={() => router.push(NEXT_BODY_ROUTE)} accessibilityRole="button" accessibilityLabel={t('다음 몸 시작하기')}>
             <Text style={s.ctaTxt}>다음 몸 시작하기</Text>
           </PressableScale>
+          {reached ? <PressableScale style={s.keep} onPress={() => router.push('/project/keep')} accessibilityRole="button"><Text style={s.keepTxt}>이 몸 유지하기</Text></PressableScale> : null}
+          </>
         ) : (
           <Text style={s.note}>{reached ? '남은 기간은 지금 몸을 지키고, 그 뒤 지금 몸으로 다시 계산해서 이어 가요.' : '마지막 달에 지금 몸으로 다시 계산해서 이어 갈 수 있어요.'}</Text>
         )}
@@ -139,5 +155,7 @@ const s = themed(() => StyleSheet.create({
   note: { fontSize: 11.5, color: colors.muted, marginTop: 8, lineHeight: 16 },
   // 누르는 자리는 44 이상(예전 33 — 손가락으로 누르기 작았다)
   cta: { marginTop: 10, alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', backgroundColor: colors.red, borderRadius: 999, paddingHorizontal: 18 },
+  keep: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
+  keepTxt: { fontSize: 13.5, fontWeight: '700', color: colors.ink, textDecorationLine: 'underline' },
   ctaTxt: { fontSize: 13.5, fontWeight: '800', color: colors.onRed },
 }));

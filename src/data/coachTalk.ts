@@ -10,6 +10,7 @@
  *  · 축하하는 말에는 cheer 를 단다. 하루에 하나만, 결제 이야기가 있는 날에는 쉰다.
  *  · 네 언어의 ui.json 에 같이 넣는다. {d} 운동 날 이름 · {ex} 종목 · {n} 수.
  */
+import { RUN_WEEKS } from '../utils/stageCheer';
 import type { AskTab } from '../utils/coachBook';
 
 /** 회원이 고른 답 — 기기에 적어 두고 다음 날 이어서 쓴다 */
@@ -53,6 +54,8 @@ export interface Facts {
   canChat: boolean;
   /** 어제 고른 답들 · 좋아한다고 고른 종목 · 편하다고 고른 시간 */
   before: readonly Ans[]; like: string | null; when: 'am' | 'noon' | 'pm' | null;
+  /** 한 주도 안 거르고 운동한 주 수 · 오늘이 만난 지 꼭 몇 달인 날이면 그 수(utils/stageCheer.ts) · 무료 기간을 쓰는 중인가 */
+  run?: number; months?: number; trial?: boolean;
 }
 
 export type Act = 'light' | 'short' | 'healed' | 'tune' | 'start' | 'eat' | 'log' | 'diet' | 'weigh' | 'check' | 'coach';
@@ -147,6 +150,9 @@ export const TALKS: readonly Talk[] = [
     lines: ['{ex} 새 기록이에요. 오늘 정말 잘하셨어요.', '오늘 {ex}에서 최고 기록 나왔어요. 기분 어떠세요?', '{ex}, 지금까지 중에 제일 잘하셨어요.', '{ex} 기록이 또 올랐네요. 뿌듯하시겠어요.'], vars: (f) => ({ ex: f.pr ?? '' }), picks: [{ a: 'proud', label: '뿌듯해요' }, { a: 'hard', label: '힘들었어요' }] },
   { id: 'doneBack', tabs: HOME, rank: 4, every: 7, any: true, when: (f) => f.done && rested(f, 5, 9999) && f.doneAgo < 4,
     lines: ['오랜만에 하셨네요. 할 만하셨어요?', '다시 시작하셨네요. 오늘 어떠셨어요?', '쉬다가 다시 하는 게 쉽지 않은데 해내셨네요. 몸은 어때요?'], picks: [{ a: 'easy', label: '할 만했어요' }, { a: 'hard', label: '힘들었어요' }, { a: 'hurt', label: '아픈 데가 있어요' }] },
+  // 그 주의 첫 운동을 끝낸 날에 한 번. 주 계획을 채운 날의 축하(doneWeek)와 겹치지 않는다
+  { id: 'doneRun', cheer: true, tabs: HOME, rank: 4, every: 10, any: true, when: (f) => f.done && f.doneAgo < 6 && f.week === 1 && RUN_WEEKS.includes(f.run ?? 0),
+    lines: ['{n}주 연속으로 운동하셨어요. 한 주도 안 거르셨네요.'], vars: (f) => ({ n: f.run ?? 0 }) },
   { id: 'doneWeek', cheer: true, tabs: HOME, rank: 4, every: 5, any: true, quote: 'after', when: (f) => f.done && f.weekGoal > 0 && f.week === f.weekGoal && f.doneAgo < 6,
     lines: ['이번 주 {n}번을 다 채우셨어요. 이제 마음 편히 쉬어도 돼요.', '이번 주 계획, 오늘로 끝이에요. 수고하셨어요.', '이번 주 {n}번 완료예요. 정말 수고하셨어요.', '계획한 만큼 다 하셨어요. 남은 날은 쉬어도 좋아요.'], vars: (f) => ({ n: f.weekGoal }) },
   { id: 'done', tabs: HOME, rank: 4, every: 2, any: true, when: (f) => f.done && f.doneAgo < 4,
@@ -156,12 +162,18 @@ export const TALKS: readonly Talk[] = [
     lines: ['수고하셨어요. 물 한 잔 드시고 쉬세요.', '오늘 할 일 하나 끝내셨네요. 푹 쉬세요.', '{d} 끝. 남은 하루는 편하게 보내세요.', '오늘도 하셨네요. 이제 편하게 쉬세요.', '잘하셨어요. 다음은 언제든 이어서 하면 돼요.'], vars: (f) => ({ d: f.doneName }) },
   { id: 'checkin', tabs: ['home', 'my'], rank: 4, every: 4, when: (f) => f.checkin !== null && f.checkin <= 0 && wake(f),
     lines: ['4주 체크인 할 때예요. 체중만 적으면 계획을 다시 봐 드려요.', '체크인할 때가 됐어요. 체중만 적으면 끝나요.', '4주가 지났네요. 얼마나 왔는지 같이 볼까요?'], picks: [{ a: 'check', label: '할게요' }, { a: 'okay', label: '다음에요', re: 'fine' }], food: true },
+  { id: 'months', cheer: true, tabs: HOME, rank: 5, every: 20, when: (f) => !!f.months && f.months !== 12 && f.total > 0 && (f.idle ?? 99) <= 14 && wake(f),
+    lines: ['저랑 만난 지 {n}개월이에요. 이번 달도 옆에서 같이할게요.'], vars: (f) => ({ n: f.months ?? 0 }) },
+  { id: 'pct10', cheer: true, tabs: ['home', 'my'], rank: 4, every: 400, when: (f) => (f.pct ?? 0) >= 10 && (f.pct ?? 0) < 25 && f.joined > 7 && wake(f), food: true,
+    lines: ['첫 10%가 제일 어려워요. 넘으셨어요.'] },
   { id: 'pct25', cheer: true, tabs: ['home', 'my'], rank: 4, every: 400, when: (f) => (f.pct ?? 0) >= 25 && (f.pct ?? 0) < 50 && f.joined > 7 && wake(f), food: true,
     lines: ['목표 몸까지 {n}% 왔어요. 방향 잘 잡으셨어요.'], vars: (f) => ({ n: f.pct ?? 0 }) },
   { id: 'pct50', cheer: true, tabs: ['home', 'my'], rank: 4, every: 400, when: (f) => (f.pct ?? 0) >= 50 && (f.pct ?? 0) < 75 && f.joined > 7 && wake(f), food: true,
     lines: ['목표 몸까지 {n}% 왔어요. 여기까지 잘 오셨어요.'], vars: (f) => ({ n: f.pct ?? 0 }) },
-  { id: 'pct75', cheer: true, tabs: ['home', 'my'], rank: 4, every: 400, when: (f) => (f.pct ?? 0) >= 75 && (f.pct ?? 0) < 100 && f.joined > 7 && wake(f), food: true,
+  { id: 'pct75', cheer: true, tabs: ['home', 'my'], rank: 4, every: 400, when: (f) => (f.pct ?? 0) >= 75 && (f.pct ?? 0) < 90 && f.joined > 7 && wake(f), food: true,
     lines: ['목표 몸까지 {n}% 왔어요. 이제 얼마 안 남았어요.'], vars: (f) => ({ n: f.pct ?? 0 }) },
+  { id: 'pct90', cheer: true, tabs: ['home', 'my'], rank: 4, every: 400, when: (f) => (f.pct ?? 0) >= 90 && (f.pct ?? 0) < 100 && f.joined > 7 && wake(f), food: true,
+    lines: ['목표 몸까지 {n}% 왔어요. 거의 다 오셨어요.'], vars: (f) => ({ n: f.pct ?? 0 }) },
 
   // ─── 처음 며칠 ───
   { id: 'new2', tabs: HOME, rank: 3, every: 300, when: (f) => f.joined === 1 && f.total > 0 && wake(f),
@@ -170,7 +182,8 @@ export const TALKS: readonly Talk[] = [
     lines: ['먹은 걸 저한테 글로 적어 주셔도 돼요. 식단에 담을지 제가 여쭤볼게요.'] },
   { id: 'newMove', tabs: ['plan', 'home'], rank: 3, every: 300, when: (f) => f.joined >= 3 && f.joined <= 12 && f.canChat && wake(f),
     lines: ['하기 싫은 종목이 있으면 저한테 말해 주세요. 다른 걸로 바꿔 드릴게요.'] },
-  { id: 'newWeek', tabs: HOME, rank: 3, every: 300, when: (f) => f.joined === 7 && wake(f),
+  // 무료 기간을 쓰는 사람에게는 일주일째 물음(CoachMoment)이 같은 것을 묻는다. 두 번 묻지 않는다
+  { id: 'newWeek', tabs: HOME, rank: 3, every: 300, when: (f) => f.joined === 7 && !f.trial && wake(f),
     lines: ['저랑 만난 지 일주일이에요. 앱은 쓸 만하세요?'], picks: [{ a: 'appOk', label: '쓸 만해요', re: 'appGood' }, { a: 'okay', label: '어려워요', re: 'appHard' }] },
 
   // ─── 사정 ───

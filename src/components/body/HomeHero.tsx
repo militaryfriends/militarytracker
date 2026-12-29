@@ -19,6 +19,8 @@ import { analyzeBody } from '../../utils/bodyAnalysis';
 import { checkinStatus } from '../../utils/projection';
 import { AvatarView } from './AvatarView';
 import { useNowBody } from './nowBody';
+import { arrivedTag } from '../../services/onceNote';
+import { useKeepBody } from '../../stores/keepBody';
 import { expectedPctNow, inKeep, movedOn, projectNow } from './progress';
 import { kg, pct1 } from './format';
 import { t } from '../../i18n';
@@ -60,6 +62,7 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
   // 주차 · 예상 % · 체크인 D-n 은 날짜로 센다 — 켜 둔 채 자정이 지나면 다시 셈한다
   const today = useToday();
   const { pro } = useEntitlement();
+  const keeping = useKeepBody(project ? arrivedTag(project) : null);
 
   const running = !!project && (project.status === 'active' || project.status === 'paused')
     && !movedOn(project, projectNow(project, checkins, weights).ended, analysis);
@@ -115,7 +118,8 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
     // 구독이 끝나 멈춘 프로젝트는 체크인이 안 된다 — 맨 아래 줄도 '다시 시작하기'(12/24: 위는 '멈춤'인데 아래는 '체크인 D-27'이었다)
     const due = !stopped && prog.dueIn <= 0 && !prog.ended;
     const goNext = !stopped && !due && (prog.ended || (prog.reached && prog.nextReady));
-    const linkTxt = stopped ? '이어서 하기' : due ? '체크인할 때예요'
+    const keepNow = keeping && goNext && prog.reached;
+    const linkTxt = keepNow ? '지금 몸 지키는 중' : stopped ? '이어서 하기' : due ? '체크인할 때예요'
       : goNext ? (prog.reached ? '다음 몸 보기' : '지금 몸으로 다시 계산')
         : t('진행률 · 체크인 D-{dueIn}', { dueIn: prog.dueIn });
     return (
@@ -146,7 +150,7 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
           </View>
           {goNext || stopped ? (
             // 기간이 끝났거나 멈췄으면 다음에 누를 것이 이것 하나다 — 얇은 글자 줄이라 묻혔다(12/24 검수). 빨간 버튼은 운동 '시작' 하나 그대로
-            <PressableScale style={s.ghost} onPress={() => router.push(stopped && !pro ? '/subscribe' : '/project/checkin')} accessibilityRole="button" accessibilityLabel={linkTxt}>
+            <PressableScale style={s.ghost} onPress={() => router.push(keepNow ? '/project/keep' : stopped && !pro ? '/subscribe' : '/project/checkin')} accessibilityRole="button" accessibilityLabel={linkTxt}>
               <Text style={s.ghostTxt}>{linkTxt}</Text>
             </PressableScale>
           ) : (

@@ -7,7 +7,7 @@
  *  · TodayTune  = 지금 걸린 것 한 줄 + '운동 조절' 글자 버튼(시트까지 품는다)
  *  · TodaySheet = 시트만(운동 중 화면은 머리줄이 버튼이라 시트만 쓴다)
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -63,9 +63,10 @@ interface Source {
 }
 
 /** 지금 걸린 것 한 줄 + '운동 조절'. quiet = 걸린 것이 있을 때만 보인다 */
-export function TodayTune({ quiet, ...src }: Source & { quiet?: boolean }) {
+export function TodayTune({ quiet, ask, ...src }: Source & { quiet?: boolean; /** 값이 생기면 시트를 연다(다른 화면의 '시간 고르기'에서 온 사람) */ ask?: boolean }) {
   useThemeMode();
   const [open, setOpen] = useState(false);
+  useEffect(() => { if (ask) setOpen(true); }, [ask]);
   const care = useAppStore((s) => s.care);
   const now = todayOf(care, useCareDay());
   const on = isOn(now);

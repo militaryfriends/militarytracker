@@ -52,6 +52,14 @@ export const SOURCES: SourceItem[] = [
     ],
   },
   {
+    // 2026-12-29 이 몸 유지하기(app/project/keep.tsx)
+    what: '몸을 지킬 때의 운동량',
+    how: '20~35세는 16주 동안 늘린 근육이 운동량을 3분의 1로 줄인 뒤에도 32주 동안 지켜졌고, 60~75세는 지켜지지 않았습니다. 그래서 60세부터는 운동을 줄이라고 권하지 않습니다.',
+    refs: [
+      { cite: 'Bickel CS, Cross JM, Bamman MM. Exercise dosing to retain resistance training adaptations in young and older adults. Med Sci Sports Exerc 2011;43(7):1177-87.', url: 'https://pubmed.ncbi.nlm.nih.gov/21131862/' },
+    ],
+  },
+  {
     what: '체지방률 어림',
     how: '인바디 값이 있으면 그 값, 허리둘레가 있으면 RFM 식, 키 · 체중만 있으면 Deurenberg 식으로 어림합니다. 측정이 아니라 식으로 구한 어림값입니다.',
     refs: [
