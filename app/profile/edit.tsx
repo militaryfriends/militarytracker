@@ -6,6 +6,7 @@ import { Text } from '../../src/components/Text';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { showAlert } from '../../src/utils/alert';
+import { saySorry } from '../../src/utils/sorry';
 import { Screen, TopBar, Body, SectionLabel, PrimaryBtn, EmptyState } from '../../src/components/ui';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
@@ -206,7 +207,7 @@ export default function ProfileEditScreen() {
       // 저장했으면 바로 돌아간다 — 확인 버튼을 한 번 더 누르게 하지 않는다(알릴 것이 있을 때만 한 번 묻는다)
       leave();
     } catch {
-      showAlert('오류', '저장에 실패했습니다. 잠시 후 다시 시도해주세요.');
+      saySorry('profile');
     } finally {
       setSaving(false);
     }

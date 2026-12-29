@@ -12,16 +12,17 @@
  */
 import { pctSay, RUN_WEEKS, type PctTold } from '../utils/stageCheer';
 import type { AskTab } from '../utils/coachBook';
+import { CARE_REPLIES, CARE_TALKS, PAUSE_PICK, type CareAns, type CareFacts } from './careTalk';
 
 /** 회원이 고른 답 — 기기에 적어 두고 다음 날 이어서 쓴다 */
 export type Ans =
   | 'good' | 'tired' | 'busy' | 'go' | 'later' | 'easy' | 'hard' | 'hurt' | 'healed' | 'still'
   | 'slept' | 'badSleep' | 'out' | 'home' | 'unsure' | 'ate' | 'notYet' | 'noMeal' | 'lots' | 'some'
-  | 'rough' | 'proud' | 'appOk' | 'stiff' | 'heavy' | 'oneMore' | 'weigh' | 'check' | 'rest' | 'noPower' | 'like' | 'am' | 'noon' | 'pm' | 'okay';
+  | 'rough' | 'proud' | 'appOk' | 'stiff' | 'heavy' | 'oneMore' | 'weigh' | 'check' | 'rest' | 'noPower' | 'like' | 'am' | 'noon' | 'pm' | 'okay' | CareAns;
 
 export type Holiday = 'newyear' | 'eve' | 'seol' | 'chuseok';
 /** 앱이 실제로 아는 것만 */
-export interface Facts {
+export interface Facts extends CareFacts {
   /** 0~23 · 0=일 */
   hour: number; dow: number; holiday: Holiday | null;
   /** 가입하고 지난 날(가입한 날 0) */
@@ -58,6 +59,8 @@ export interface Facts {
   run?: number; months?: number; trial?: boolean;
   /** 이 프로젝트의 진행률로 마지막에 말한 것 · 프로젝트를 시작한 지 며칠 */
   pctTold?: PctTold | null; pctDays?: number;
+  /** 2027년 1월에만 : 새해 첫 주(1월 4~10일)인가 · 오늘 새 기록이 작년에 들던 무게를 넘었나 */
+  y27?: { week1: boolean; overLast: boolean } | null;
   /** 진행률이 지난주보다 내려갔거나 체중이 너무 빠르게 빠진다 : 진행률로 칭찬하지 않는다 */
   pctHush?: boolean;
 }
@@ -167,6 +170,15 @@ export const TALKS: readonly Talk[] = [
     lines: ['어제 운동 힘드셨죠. 오늘 몸은 어때요?', '어제 운동이 힘들었다고 하셨는데, 몸은 괜찮아요?', '어제 고생 많으셨어요. 뻐근한 데는 없어요?'], picks: [{ a: 'good', label: '거뜬해요' }, { a: 'stiff', label: '뻐근해요' }, { a: 'hurt', label: '아파요' }] },
   { id: 'yLater', tabs: HOME, rank: 5, every: 2, push: true, when: (f) => f.before.includes('later') && todo(f) && !f.offDay,
     lines: ['어제 내일 하자고 하셨죠. 오늘 {d} 해 볼까요?', '오늘 하자고 하셨던 {d}, 지금 어때요?', '{d}, 오늘 하기로 하셨죠. 해 볼까요?'], picks: GOING, vars: d },
+
+  // ─── 새해 2027 (12/29 대표 승인). 2월이면 저절로 빠진다 ───
+  { id: 'y27Week', cheer: true, tabs: HOME, rank: 5, every: 300, any: true, when: (f) => !!f.y27?.week1 && f.done && f.weekGoal > 1 && f.week === f.weekGoal && f.doneAgo < 6,
+    lines: ['2027년 첫 주를 지켰어요. 이런 주가 쉰한 번 남았어요.'] },
+  { id: 'y27Pr', cheer: true, tabs: HOME, rank: 5, every: 7, any: true, when: (f) => !!f.y27?.overLast && f.done && !!f.pr && f.doneAgo < 4,
+    lines: ['{ex} 새 기록이에요. 작년의 나는 못 들던 무게예요.'], vars: (f) => ({ ex: f.pr ?? '' }), picks: [{ a: 'proud', label: '뿌듯해요' }, { a: 'hard', label: '힘들었어요' }] },
+  // 하루 빠진 다음 날. 빠졌다고 말하지 않는다
+  { id: 'y27Gap', tabs: HOME, rank: 3, every: 6, push: true, when: (f) => !!f.y27 && rested(f, 2, 3) && todo(f) && !f.offDay && !f.soft,
+    lines: ['칸은 그대로 있어요. 오늘 이어서 채워요.'], picks: GOING },
 
   // ─── 방금 생긴 일 ───
   { id: 'doneFirst', cheer: true, tabs: HOME, rank: 4, every: 300, any: true, when: (f) => f.done && f.total === 1 && f.doneAgo < 6,
@@ -278,7 +290,7 @@ export const TALKS: readonly Talk[] = [
   { id: 'ready', tabs: ['plan'], rank: 2, every: 4, push: true, any: true, when: (f) => todo(f) && !f.offDay && f.total > 0,
     lines: ['오늘은 {d}, {n}분쯤 걸려요. 바로 해 볼까요?', '{d} 준비됐어요. 지금 해 볼까요?', '오늘 {d}, 할 만하시겠어요?', '{d} 차례예요. 지금 시작할까요?'], vars: (f) => ({ d: f.day ?? '', n: f.mins }), picks: GOING },
   { id: 'feel', tabs: HOME, rank: 2, every: 3, when: (f) => todo(f) && !f.offDay && f.total > 0,
-    lines: ['오늘 컨디션은 어때요?', '오늘 몸은 좀 어떠세요?', '오늘 하루 어때요?', '몸 상태는 괜찮으세요?', '오늘은 힘이 좀 나요?', '요즘 컨디션 괜찮아요?'], picks: FEEL },
+    lines: ['오늘 컨디션은 어때요?', '오늘 몸은 좀 어떠세요?', '오늘 하루 어때요?', '몸 상태는 괜찮으세요?', '오늘은 힘이 좀 나요?', '요즘 컨디션 괜찮아요?'], picks: [...FEEL, { a: 'pause', label: PAUSE_PICK }] },
   { id: 'sleep', tabs: HOME, rank: 2, every: 6, when: (f) => am(f),
     lines: ['잘 주무셨어요?', '간밤에 푹 주무셨어요?', '좋은 아침이에요. 잠은 잘 주무셨어요?'], picks: [{ a: 'slept', label: '잘 잤어요' }, { a: 'badSleep', label: '설쳤어요' }] },
   { id: 'weekendPlan', tabs: HOME, rank: 2, every: 7, when: (f) => dow(f, 6, 0) && todo(f) && f.total > 0,
@@ -323,11 +335,14 @@ export const TALKS: readonly Talk[] = [
   // ─── 아프거나 힘들다고 한 뒤 ───
   { id: 'soft', tabs: HOME, rank: 3, every: 1, when: (f) => f.soft && wake(f),
     lines: ['오늘은 무리하지 마세요. 쉬어도 괜찮아요.', '천천히 해도 돼요. 몸부터 챙기세요.', '힘든 날엔 안 해도 돼요. 기록은 어디 안 가요.', '오늘은 편한 대로 하세요. 저는 여기 있을게요.', '서두르지 않아도 돼요. 푹 쉬고 해요.'] },
+  // 한 말을 끝까지 이어받는 말(data/careTalk.ts)
+  ...CARE_TALKS,
 ];
 
 /** 회원이 고른 답을 받는 말. act 는 실제로 이어지는 일(버튼 하나 또는 오늘 운동을 바꿀지 보여 주는 창) */
 export interface Reply { lines: readonly string[]; act?: Act; /** act 를 할 수 없을 때(이미 가볍게 · 오늘 운동이 없음)의 말 */ plain?: readonly string[] }
 export const REPLIES: Record<string, Reply> = {
+  ...CARE_REPLIES,
   good: { lines: ['좋네요. 그 기운 그대로 가 봐요.', '다행이에요. 오늘도 잘해 봐요.', '듣기만 해도 좋네요.', '좋아요. 그럼 평소대로 가요.'] },
   tired: { lines: ['피곤하시군요. 이만큼 줄여 볼게요.', '그런 날은 가볍게 가요. 이렇게 바꿔 볼게요.'], act: 'light', plain: ['그럴 땐 쉬는 것도 좋아요. 무리하지 마세요.', '오늘은 푹 쉬세요. 내일 이어서 해도 돼요.', '말해 주셔서 고마워요. 오늘은 편하게 보내세요.'] },
   tiredAgain: { lines: ['요즘 계속 피곤하시군요. 오늘은 줄여서 가요.'], act: 'light', plain: ['계속 피곤하시군요. 오늘은 일찍 주무세요.', '며칠 피곤하셨네요. 오늘은 쉬어 가요.'] },

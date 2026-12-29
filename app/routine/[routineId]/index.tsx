@@ -4,6 +4,7 @@ import { Text } from '../../../src/components/Text';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../../src/theme';
 import { showAlert } from '../../../src/utils/alert';
+import { saySorry } from '../../../src/utils/sorry';
 import { Screen, TopBar, Body, SectionLabel, PrimaryBtn, EmptyState, StatFigure, useSafeBack } from '../../../src/components/ui';
 import ExerciseMedia from '../../../src/components/ExerciseMedia';
 import { LEVEL_LABEL, addonSource, isFocus, routineById, routineExCount } from '../../../src/data/routines';
@@ -98,11 +99,11 @@ export default function RoutineDetailScreen() {
       // 12/21 화면 먼저 · 서버는 뒤에서 — 오프라인이어도 기기에 남고 연결되면 올라간다.
       // 7회차: 저장(최대 8초)을 기다리지 않는다 · 기기에 플랜이 없던 계정도 같은 길(예전엔 오프라인이면 8초 뒤 '적용에 실패'만 떴다)
       void replacePlan(user.uid, next).then((r) => {
-        if (r === 'rejected') showAlert('저장하지 못했어요', '서버가 이 루틴을 받지 않았어요. 다음에 앱을 열면 서버의 루틴으로 돌아가요.');
+        if (r === 'rejected') saySorry('plan');
       }).catch(() => {});
       showAlert('적용 완료', t('{name} 루틴이 내 플랜으로 설정되었습니다.{v}', { name: routine.name, v: moved.length ? t(' 붙여 둔 {join}도 옮겼어요.', { join: moved.join(' · ') }) : '' }));
     } catch {
-      showAlert('오류', '루틴 적용에 실패했습니다.');
+      saySorry('planApply');
     } finally {
       setApplying(false);
     }

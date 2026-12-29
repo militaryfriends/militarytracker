@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { mainIndex } from '../alertLayout';
+import { lastKnownWeight } from '../body';
 import { HELPS, leaveHelps, WEEK_HELPS } from '../../data/helps';
 import { TALKS, type Facts } from '../../data/coachTalk';
 import { NO_TALK, oldPct, pctToldOf } from '../coachDaily';
@@ -127,6 +128,8 @@ test('옛 판에서 25%를 축하받은 회원에게 업데이트 직후 20%를 
   const now = (raw: typeof NO_TALK, pct: number, from = '2026-12-01') => { const l = oldPct(raw, 'p', pct, from, '2027-01-10'); return pctSay(pct, pctToldOf(l, 'p', '2027-01-10'), 40); };
   assert.equal(now(old, 27), null);
   assert.equal(now(old, 46), null);
+  // 업데이트한 날 잠깐 내려가 있어도 이미 축하한 50%를 다시 축하하지 않는다
+  assert.equal(pctSay(50, pctToldOf(oldPct({ ...NO_TALK, last: { pct50: '2027-01-02' } }, 'p', 47, '2026-12-01', '2027-01-10'), 'p', '2027-01-13'), 45), null);
   // 그 뒤로는 새 10%대에서
   const base = oldPct(old, 'p', 27, '2026-12-01', '2027-01-10');
   assert.deepEqual(pctSay(31, pctToldOf(base, 'p', '2027-01-15'), 45), { at: 30 });
@@ -136,4 +139,20 @@ test('옛 판에서 25%를 축하받은 회원에게 업데이트 직후 20%를 
   assert.deepEqual(now(old, 12, '2027-01-05'), { at: 10 });
   const src = readFileSync('src/services/coachTalkNow.ts', 'utf8');
   assert.match(src, /export function talkNow\([^)]*\)[^{]*\{\s*startPct\(at\);/);
+});
+
+test('지난주의 추세는 지난주에서 본 2주로 센다 : 오늘 기준이면 오른 주와 내린 주가 뒤바뀐다', () => {
+  const now = Date.parse('2027-01-28T19:00:00+09:00');
+  const w = (list: [number, number][]) => list.map(([ago, kg]) => { const at = new Date(now - ago * DAY); return { id: String(ago), userId: 'u', kg, date: at.toISOString().slice(0, 10), createdAt: at.toISOString() }; }).sort((a, b) => b.createdAt.localeCompare(a.createdAt)) as never[];
+  const before = (l: never[], t: number) => l.filter((x: { createdAt: string }) => Date.parse(x.createdAt) < t);
+  const move = (l: never[]) => Math.sign(lastKnownWeight(l, now)! - lastKnownWeight(before(l, now - 7 * DAY), now - 7 * DAY)!);
+  assert.equal(move(w([[16, 79], [15, 79], [8, 78], [2, 78.5], [1, 78.6]])), -1);
+  assert.equal(move(w([[16, 78], [15, 78], [8, 79], [2, 78.5], [1, 78.5]])), 1);
+  assert.match(readFileSync('src/components/body/progress.ts', 'utf8'), /lastKnownWeight\(after as WeightRecord\[\], now\)/);
+});
+test('구독이 끝나 멈췄거나 기간이 끝난 프로젝트에는 진행률 응원이 없다', () => {
+  const src = readFileSync('src/services/coachTalkNow.ts', 'utf8');
+  assert.match(src, /const prog = run && pro \? projectNow/);
+  assert.match(src, /const going = prog && !prog\.ended \? prog : null;/);
+  assert.match(src, /pct: going\?\.pct \?\? null,/);
 });

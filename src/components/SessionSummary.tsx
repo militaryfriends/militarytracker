@@ -21,7 +21,11 @@ import { healthHeart, type HealthHeart } from '../services/health';
 import { askRating } from '../services/rating';
 import { signalNudge } from '../services/subNudge';
 import { flushPendingLogs } from '../services/sync';
+import { LOG_HOLD, LOG_REFUSED, LOG_STILL } from '../data/sorry';
 import { withDeadline } from '../utils/deadline';
+import { yearWorkout } from '../utils/year2027';
+import { carefulNow } from '../services/nudgeLedger';
+import { LOGS_KEEP } from '../services/session';
 
 /** 큰 숫자 칸용 — '35분 12초'는 칸 폭을 넘어 두 줄로 꺾인다. 1분 넘으면 분만 */
 const fmtStatTime = (sec: number): string => (sec >= 60 ? tx('{v}분', { v: Math.round(sec / 60) }) : tx('{sec}초', { sec }));
@@ -97,12 +101,12 @@ function UnsavedNote() {
     }
     const refused = mine.some((l) => l.createdAt in (st.pendingRejects ?? {}));
     setNote(refused
-      ? tx('서버가 이 기록을 받지 않았어요. 기록은 이 기기에 있어요.')
-      : tx('아직 연결되지 않았어요. 기록은 이 기기에 있고, 연결되면 저절로 올라가요.'));
+      ? tx(LOG_REFUSED)
+      : tx(LOG_STILL));
   }
   return (
     <View style={s.warn}>
-      <Text style={s.warnTxt}>서버에 올리지 못해 이 기기에 보관했어요. 연결되면 저절로 올라가요.</Text>
+      <Text style={s.warnTxt}>{LOG_HOLD}</Text>
       {note ? <Text style={[s.warnTxt, { marginTop: 6, color: colors.mid }]} accessibilityLiveRegion="polite">{note}</Text> : null}
       <PressableScale style={s.warnBtn} onPress={() => { void retry(); }} disabled={busy} accessibilityRole="button"
         accessibilityLabel={tx('지금 다시 올리기')}>
@@ -128,6 +132,17 @@ function useProteinLeft(): number | null {
   return left >= 5 ? left : null;
 }
 
+/** 1월에만 : 올해의 첫 운동이면 한 줄(12/29). 새해를 앞두고 가입한 사람의 첫 운동에도. 위기 · 먹는 문제를 말한 지 얼마 안 된 사람에게는 쉰다 */
+function useYearLine(endedAt?: string, sets?: number): string | null {
+  const [line] = useState(() => {
+    const u = useAuthStore.getState().user;
+    if (!u || !endedAt || !sets || carefulNow()) return null;
+    const k = yearWorkout({ logs: useAppStore.getState().logs, uid: u.uid, endedAt, joined: localDate(new Date(u.createdAt ?? 0)), keep: LOGS_KEEP });
+    return k === 'first' ? tx('2027년의 1번이에요.') : k === 'early' ? tx('2027년을 남들보다 먼저 시작하셨네요.') : null;
+  });
+  return line;
+}
+
 function SummaryBody() {
   useThemeMode();
   const insets = useSafeAreaInsets();
@@ -147,6 +162,7 @@ function SummaryBody() {
   }, []);
   const heart = useWorkoutHeart(summary?.endedAt, summary?.durationSec);
   const protein = useProteinLeft();
+  const yearLine = useYearLine(summary?.endedAt, summary?.totalSets);
   // 안드로이드 뒤로 버튼 = 확인. 듣는 곳이 없어 앱이 내려가거나 탭 아래 화면으로 넘어가고, 돌아오면 이 화면이 그대로 떠 있었다(12/25)
   // 알림으로 연 화면이 위에 떠 있으면 그 화면이 뒤로 가기를 받는다(운동 화면과 같은 규칙)
   const onTabs = usePathname().startsWith('/tabs');
@@ -171,6 +187,7 @@ function SummaryBody() {
           <Text style={s.eyebrow}>{tx('{toLocaleDateString} · 운동 완료', { toLocaleDateString: fmtDate(new Date(), { month: 'long', day: 'numeric', weekday: 'long' }) })}</Text>
         </View>
         <Text style={s.title}>{tx('{dayName} 끝.', { dayName: summary.dayName })}</Text>
+        {yearLine ? <Text noTr style={s.year}>{yearLine}</Text> : null}
 
         {!summary.saved && <UnsavedNote />}
 
@@ -284,6 +301,7 @@ const s = themed(() => StyleSheet.create({
   scroll: { paddingHorizontal: 20, paddingBottom: 24 },
   eyebrow: { fontSize: 12, fontWeight: '600', color: colors.muted },
   title: { fontSize: 42, fontWeight: '800', color: colors.ink, letterSpacing: -1.6, lineHeight: 48, marginTop: 4 },
+  year: { fontSize: 21, lineHeight: 29, fontWeight: '800', color: colors.ink, letterSpacing: -0.4, marginTop: 8 },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 32 },
 
   warn: {

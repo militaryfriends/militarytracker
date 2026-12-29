@@ -12,8 +12,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, usePathname, useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { showAlert } from '../../src/utils/alert';
+import { saySorry } from '../../src/utils/sorry';
+import { PLAN_FAIL } from '../../src/data/sorry';
 import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
 import { TodayTune, useTodayFit } from '../../src/components/TodaySheet';
+import { WhyLine } from '../../src/components/WhyLine';
+import { useTodayWhy } from '../../src/hooks/useCareWhy';
 import { focusFits } from '../../src/utils/todayFit';
 import { useAuthStore } from '../../src/stores/authStore';
 import { exById, exByIds, EQUIP_LABEL, PART_ALL, PART_LABEL, type Part } from '../../src/data/exercises';
@@ -173,7 +177,7 @@ export default function PlanScreen() {
       // 화면 먼저, 저장은 뒤에서(12/21) — 오프라인에서 저장을 기다리며 버튼이 끝없이 돌았다. 못 올린 건 기기에 표시해 두고 연결되면 올린다
       const fresh = next;
       void commitPlan(user.uid, () => fresh).then((r) => {
-        if (r === 'rejected') showAlert('저장하지 못했어요', '서버가 이 플랜을 받지 않았어요. 다시 구성해 주세요.');
+        if (r === 'rejected') saySorry('plan');
       });
       // 날 이름이 같은 구성이 나와도 새 플랜이다 — 고른 날을 푼다
       pickDay(null);
@@ -199,7 +203,7 @@ export default function PlanScreen() {
     if (!plan || !user) return;
     void commitPlan(user.uid, (p) => fn(p, Math.min(activeDay, p.days.length - 1))).then((r) => {
       // 오프라인은 알리지 않는다(기기에 남고 연결되면 올라간다) — 서버가 거절했을 때만
-      if (r === 'rejected') showAlert('저장하지 못했어요', '서버가 이 변경을 받지 않았어요. 다음에 앱을 열면 서버의 루틴으로 돌아가요.');
+      if (r === 'rejected') saySorry('plan');
     });
   }
 
@@ -232,7 +236,7 @@ export default function PlanScreen() {
     }
     // 화면 먼저, 저장은 뒤에서(12/21 검수 3 · 4) — 저장을 기다리면 오프라인에서 눌러도 반응이 없었고, 그 사이 편집이 사라졌다
     const r = await commitPlan(user.uid, (p) => detachAddon(p, Math.min(activeDay, p.days.length - 1), rid));
-    if (r === 'rejected') showAlert('오류', '플랜을 저장하지 못했어요.');
+    if (r === 'rejected') saySorry('plan');
   }
 
   // 목록 · 숫자는 '운동 조절' 에서 고른 것까지 얹은 오늘 운동 — '시작'을 누르면 나오는 그대로(12/25). 편집은 저장된 루틴으로 한다
@@ -240,6 +244,7 @@ export default function PlanScreen() {
   const only = useTodayOnly();
   const dayIds = useDayIds(Math.min(activeDay, (plan?.days.length ?? 1) - 1));
   const fit = useTodayFit(dayIds);
+  const why = useTodayWhy(Math.min(activeDay, (plan?.days.length ?? 1) - 1), dayIds, fit);
 
   const planChecked = useAuthStore((st) => st.planChecked);
   const loading = !plan && (hydrating || !planChecked || !hasHydrated());
@@ -336,19 +341,17 @@ export default function PlanScreen() {
         </View>
         {/* 오늘만 바꾼 운동 — 저장된 루틴과 다른 까닭을 말하고, 여기서 되돌린다 */}
         {!editing && only?.idx === dayIdx ? (
-          <View style={s.only}>
-            <Text style={s.onlyTxt}>오늘만 바꾼 운동이에요</Text>
-            <PressableScale hitSlop={12} onPress={clearTodayOnly} accessibilityRole="button">
-              <Text style={s.onlyUndo}>되돌리기</Text>
-            </PressableScale>
-          </View>
+          <WhyLine text={t('오늘만 바꾼 운동이에요')} undo={clearTodayOnly} />
         ) : null}
+        {/* 코치가 묻고 회원이 눌러 바뀐 까닭 — 그날만(12/30, utils/careLog.ts) */}
+        {editing ? null : why.lines.map((w) => <WhyLine key={w.text} {...w} />)}
         {editing ? <Text style={s.editHint}>화살표로 순서를 바꾸고, 빼기로 오늘 루틴에서 뺄 수 있어요. 다음 운동부터 이 순서로 시작해요.</Text> : null}
 
         {rows.map(({ id, sets, from }, i) => {
           const e = exById(id);
           if (!e) return null;
           const rx = prescription(e, lv);
+          const from2 = why.row(id, from);
           if (editing) {
             const first = i === 0;
             const lastOne = i === day.ids.length - 1;
@@ -383,7 +386,7 @@ export default function PlanScreen() {
               <ExerciseMedia exId={id} rounded={12} style={s.exThumb} dim={0.3} prefetch />
               <View style={s.exInfo}>
                 <Text style={s.exName}>{e.n}</Text>
-                {from ? <Text noTr style={s.exPart} numberOfLines={1}>← {tr(exById(from)?.n ?? '')}</Text> : (
+                {from2 ? <Text noTr style={s.exPart} numberOfLines={2}>{from2}</Text> : (
                   <Text style={s.exPart}>
                     {PART_LABEL[e.part]} · {e.eq.map((q) => EQUIP_LABEL[q]).join('/')}
                   </Text>
@@ -440,7 +443,7 @@ export default function PlanScreen() {
         {busy === 'ai' ? <RegenNote /> : null}
         {regenFail && !busy ? (
           <View style={s.regenFail}>
-            <Text style={[s.regenNote, { flex: 1, textAlign: 'left', marginTop: 0 }]} accessibilityRole="alert">루틴을 새로 짜지 못했어요. 지금 루틴은 그대로예요.</Text>
+            <Text style={[s.regenNote, { flex: 1, textAlign: 'left', marginTop: 0 }]} accessibilityRole="alert">{PLAN_FAIL}</Text>
             <PressableScale style={s.regenRetry} onPress={() => { void doRegenerate(regenFail); }} accessibilityRole="button" accessibilityLabel={t('다시 시도')}>
               <Text style={s.regenRetryTxt}>다시 시도</Text>
             </PressableScale>
@@ -524,9 +527,6 @@ const s = themed(() => StyleSheet.create({
   editBtnOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   editTxt: { fontSize: 13, fontWeight: '700', color: colors.ink },
   editTxtOn: { color: colors.bg },
-  only: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 36, marginBottom: 8 },
-  onlyTxt: { flexShrink: 1, fontSize: 13, color: colors.mid },
-  onlyUndo: { fontSize: 13, fontWeight: '700', color: colors.ink },
   editHint: { fontSize: 12, color: colors.muted, lineHeight: 17, paddingHorizontal: 4, marginBottom: 8 },
   editNum: { fontFamily: FONT.num, fontSize: 20, color: colors.muted, width: 24, textAlign: 'center' },
   // 40 + hitSlop 2 = 44pt(12/21 7회차 A · U4) — 옆 버튼과 간격(gap 12) 안이라 겹치지 않는다

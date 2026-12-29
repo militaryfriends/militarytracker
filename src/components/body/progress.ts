@@ -239,7 +239,7 @@ export function projectNow(p: BodyProject, checkins: readonly Checkin[], weights
   // 마지막 체크인(또는 시작) 뒤의 체중 기록만 반영
   const since = latest?.createdAt ?? p.startedAt;
   const after = weights.filter((w) => (w.createdAt ?? `${w.date}T23:59:59`) > since);
-  const tw = lastKnownWeight(after as WeightRecord[]);
+  const tw = lastKnownWeight(after as WeightRecord[], now);
   const via = tw ? turnKg(p, Date.parse(since), prevComp.fmKg + prevComp.ffmKg, tw, now, after.map((w) => ({ t: Date.parse(w.createdAt ?? `${w.date}T23:59:59`), kg: w.kg }))) : null;
   const nowComp = tw ? compVia(prevComp, p.input.heightCm, tw, via) : prevComp;
   const nowCell = tw ? cellWithHysteresis(sex, nowComp.bfPct, nowComp.nffmi, prevCell) : prevCell;

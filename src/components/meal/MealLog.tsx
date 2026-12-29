@@ -17,6 +17,7 @@ import { Text } from '../Text';
 import { colors, themed, useThemeMode } from '../../theme';
 import { PressableScale, PRESS_SCALE, haptic } from '../../ui';
 import { showAlert } from '../../utils/alert';
+import { saySorry, sorryMeal } from '../../utils/sorry';
 import { useAppStore } from '../../stores/appStore';
 import { useGuideSpots } from '../../stores/guideStore';
 import {
@@ -162,12 +163,11 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse, onWrite }
       typed.current = '';
       close();
       // 서버에 못 올렸으면 기기 대기열에 넣는다 — 식단 탭을 열 때 · 연결이 돌아오면 다시 올린다(services/mealSync)
-      if (queued) { queueMealSave(record); showAlert('기록했어요', '연결이 돌아오면 서버에도 저장돼요.'); }
+      if (queued) { queueMealSave(record); saySorry('mealHold'); }
     } catch (e) {
       haptic.error();
       // 규칙 거절은 다시 눌러도 같다 — 연결 탓으로 안내하지 않는다
-      if ((e as { code?: string })?.code === 'permission-denied') showAlert('저장하지 못했어요', '기록 내용을 저장할 수 없는 형식이에요. 음식 수와 칼로리를 확인해 주세요.');
-      else showAlert('저장하지 못했어요', '연결을 확인하고 다시 눌러 주세요.');
+      sorryMeal(e);
     } finally {
       lock.current = false;
       setSaving(false);
@@ -185,7 +185,7 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse, onWrite }
           close();
           removeMealEverywhere(m)
             .then((r) => { if (r === 'queued') showAlert('지웠어요', '연결이 돌아오면 서버에서도 지워요.'); })
-            .catch(() => showAlert('지우지 못했어요', '잠시 후 다시 해 주세요.'));
+            .catch(() => saySorry('mealDel'));
         },
       },
     ]);

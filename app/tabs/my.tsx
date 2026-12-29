@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { SourcesLink } from '../../src/components/SourcesLink';
 import { MyPlan, PlanTags } from '../../src/components/PlanMark';
 import { TabFade } from '../../src/components/TabBar';
+import { YearStrip } from '../../src/components/year/MyYear';
 import { MyBodyCard } from '../../src/components/body/MyBodyCard';
 import {
   View, ScrollView, StyleSheet,
@@ -20,6 +21,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { PressableScale, PRESS_SCALE, TYPE, FONT } from '../../src/ui';
 import { showAlert } from '../../src/utils/alert';
+import { saySorry } from '../../src/utils/sorry';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { PART_LABEL } from '../../src/data/exercises';
@@ -133,10 +135,10 @@ export default function MyScreen() {
       setWeightInput('');
       if (queued) {
         // 오프라인 — 기기에 기록해 두고 연결되면 올라간다(앱을 끄기 전까지)
-        showAlert('오프라인', '체중을 기록해 두었습니다. 인터넷에 연결되면 자동으로 저장됩니다.');
+        saySorry('weightHold');
       }
     } catch {
-      showAlert('오류', '체중 저장에 실패했습니다.');
+      saySorry('weight');
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -168,7 +170,7 @@ export default function MyScreen() {
       if (editing) { setEditing(null); setWeightInput(''); }
       if (queued && !(w.id ?? '').startsWith('local-')) showAlert('오프라인', tx('기기에서 지웠어요. 인터넷에 연결되면 서버에서도 지워져요.'));
     } catch {
-      showAlert('오류', tx('체중 기록을 지우지 못했어요. 잠시 뒤 다시 해 주세요.'));
+      saySorry('weightDel');
     } finally {
       setSaving(false);
     }
@@ -184,7 +186,7 @@ export default function MyScreen() {
       setWeightInput('');
       if (queued && !(w.id ?? '').startsWith('local-')) showAlert('오프라인', tx('기기에서 고쳤어요. 인터넷에 연결되면 서버에도 반영돼요.'));
     } catch {
-      showAlert('오류', tx('체중 기록을 고치지 못했어요. 잠시 뒤 다시 해 주세요.'));
+      saySorry('weightEdit');
     } finally {
       setSaving(false);
     }
@@ -214,6 +216,7 @@ export default function MyScreen() {
         <ScreenTip k="my" text="3D 몸이 내 몸과 다르면 아래 '내 몸 맞추기'를 눌러 고쳐요." />
         <RemeasureNote />
         <MyBodyCard onWeigh={goWeigh} />
+        <YearStrip />
 
         {/* 이번 주 숫자 — 한 세트라도 기록이 있을 때만. 월요일 아침마다 0 · 0kg · −100% 가 뜨던 줄(12/25 빼기 점검) */}
         {weekSets > 0 ? (

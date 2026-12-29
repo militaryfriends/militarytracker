@@ -18,11 +18,12 @@ export const WEIGHT_DRIFT_THRESHOLD = 1.5;
  * 체중은 수분·식사·측정 시각에 따라 하루에도 1~2kg 움직인다.
  * 최신값을 그대로 쓰면 칼로리 목표가 매일 출렁이므로 평활화한다.
  * 평균 대신 중앙값을 쓰는 이유는 오타(예: 800) 한 건에 끌려가지 않기 위해서다.
+ * now = 언제의 추세인가. 지난주의 추세를 셀 때 창까지 오늘 기준이면 지난주와 견준 값이 거꾸로 나온다(12/30 검수)
  */
-export function trendWeight(weights: WeightRecord[]): number | null {
+export function trendWeight(weights: WeightRecord[], now = Date.now()): number | null {
   if (!weights?.length) return null;
 
-  const cutoff = Date.now() - TREND_WINDOW_DAYS * 86_400_000;
+  const cutoff = now - TREND_WINDOW_DAYS * 86_400_000;
 
   // 같은 날 여러 번 기록했으면 가장 최근 1건만 사용 (weights 는 createdAt desc 정렬)
   // 온보딩 · 내 정보에서 체중을 새로 넣었으면 그 앞의 기록은 버린다 — 예전엔 다시 넣은 체중이 기록에 안 들어가
@@ -54,8 +55,8 @@ export function trendWeight(weights: WeightRecord[]): number | null {
  * 시작(마지막 체크인) 뒤의 기록만 넘긴다. 예전엔 2주 동안 안 재면 추세가 없다고 시작 체중으로 돌아가
  * 3kg 을 뺀 사람에게 '시작과 같음 0%' 가 나왔다(12/14 검수).
  */
-export function lastKnownWeight(after: WeightRecord[]): number | null {
-  const tw = trendWeight(after);
+export function lastKnownWeight(after: WeightRecord[], now = Date.now()): number | null {
+  const tw = trendWeight(after, now);
   if (tw !== null) return tw;
   const last = after
     .filter((w) => Number.isFinite(w.kg) && w.kg > 0)
