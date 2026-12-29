@@ -19,7 +19,7 @@ import { tuneAsk } from '../utils/coachAsk';
 import { type CareKind, careKind } from '../utils/coachCare';
 import { hearTalk } from '../utils/coachEar';
 import {
-  answerTalk, between, careOf, freshLine, holidayOf, missTalk, pickTalk, QUOTE_DAYS, replyTo, seeTalk, softOf, toldTalk, usedLine, yesterday, type Picked, type TalkLog,
+  answerTalk, between, careOf, freshLine, holidayOf, missTalk, pctToldOf, pickTalk, QUOTE_DAYS, replyTo, seeTalk, softOf, toldPct, toldTalk, usedLine, yesterday, type Picked, type TalkLog,
 } from '../utils/coachDaily';
 import type { Lv } from '../utils/prescription';
 import { pickQuote, quoteShow } from '../utils/quotePick';
@@ -138,6 +138,7 @@ export function factsNow(at: number = Date.now()): Facts | null {
     mealDays: new Set(s.meals.filter((m) => m.userId === user.uid && between(m.date, date) >= 1 && between(m.date, date) <= 7).map((m) => m.date)).size,
     weighed, trend: trendOf(weights, want, date),
     checkin: checkinDueIn(s.project, s.checkins, pro, at), pct: run ? projectNow(run, s.checkins, s.weights, at).pct : null,
+    pctTold: run ? pctToldOf(log, run.startedAt, today) : null, pctDays: run ? Math.max(0, between(careDay(Date.parse(run.startedAt)), today)) : 0,
     pain: care.pain.length > 0,
     // 두 주 안에 위기로 읽힌 말을 했으면 부추기는 말은 하지 않는다(그 말 바로 뒤에는 아예 아무 말도 하지 않는다 — quietChat)
     soft: softOf(log, today) || crisis || food || kept.soft,
@@ -158,6 +159,8 @@ export interface TalkView {
   act?: { label: string; do: Act };
   /** 답을 기다리는 물음 · 받는 말 */
   ask: boolean; reply: boolean;
+  /** 크게 축하하는 고비 */
+  big?: boolean;
 }
 const edit = (fn: (l: TalkLog) => TalkLog) => useAppStore.getState().editBook((b) => ({ ...b, talk: fn(b.talk) }));
 const logNow = (): TalkLog => normBook(useAppStore.getState().coachBook).talk;
@@ -201,10 +204,10 @@ export function talkNow(tab: AskTab, at: number = Date.now()): TalkView | null {
   const ask = picks.length > 0;
   const quote = quoteFor(p, f, today, s.profile);
   s.editBook((b) => ({
-    ...b, talk: toldTalk(b.talk, { id: talk.id, line: p.line, ask, extra: p.extra }, { today, now: at }),
+    ...b, talk: toldPct(toldTalk(b.talk, { id: talk.id, line: p.line, ask, extra: p.extra }, { today, now: at }), talk.id, s.project?.startedAt ?? '', f.pct, today),
     day: today, autos: (b.day === today ? b.autos : 0) + 1, hints: b.day === today ? b.hints : 0,
   }));
-  return { id: talk.id, text: withName(talk.id, withHello(p, t(p.line, { ...(talk.vars?.(f) ?? {}), ...(talk.ate ? { food: f.ate[talk.ate.slot] } : {}) }), f, book.talk.day !== today, today), today), ...(quote ? { quote } : {}), picks, ask, reply: false };
+  return { id: talk.id, text: withName(talk.id, withHello(p, t(p.line, { ...(talk.vars?.(f) ?? {}), ...(talk.ate ? { food: f.ate[talk.ate.slot] } : {}) }), f, book.talk.day !== today, today), today), ...(quote ? { quote } : {}), ...(talk.big ? { big: true } : {}), picks, ask, reply: false };
 }
 
 /** 물음 창이 하루의 첫 말이면 창 안에 먼저 건넬 인사. 창 하나로 센다 */

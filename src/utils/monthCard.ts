@@ -4,7 +4,7 @@
  */
 import type { BodyProject, Checkin, Subscription, UserStats, WeightRecord, WorkoutLog } from '../types';
 import { isYearlyProduct } from '../config/entitlements';
-import { projectNow } from '../components/body/progress';
+import { pctAsOf, projectNow } from '../components/body/progress';
 import type { Part } from '../data/exercises';
 import { didIn, logsIn, usedWell } from './didWell';
 import { setsByPart } from './stats';
@@ -55,8 +55,5 @@ export function monthCard(o: MonthIn): MonthCard | null {
 function gained(o: MonthIn, from: number): number {
   const p = o.project;
   if (!p || p.userId !== o.uid || p.status !== 'active') return 0;
-  const at = (x: { createdAt?: string; date?: string }) => Date.parse(x.createdAt ?? `${x.date}T23:59:59`);
-  const was = Date.parse(p.startedAt) >= from ? 0
-    : projectNow(p, o.checkins.filter((c) => at(c) < from), o.weights.filter((w) => at(w) < from), from).pct;
-  return Math.max(0, projectNow(p, o.checkins, o.weights, o.now).pct - was);
+  return Math.max(0, projectNow(p, o.checkins, o.weights, o.now).pct - pctAsOf(p, o.checkins, o.weights, from));
 }

@@ -1,6 +1,6 @@
 /** 60일 흉내(12/29) — 열 사람이 하루에 앱을 2~6번 켠다고 하고 규칙을 그대로 돌린다. 시험(coachDaily.test.ts)과 보고 숫자가 같이 쓴다 */
 import type { Ans, Facts, Talk } from '../../data/coachTalk';
-import { answerTalk, between, holidayOf, missTalk, NO_TALK, pickTalk, seeTalk, softOf, toldTalk, yesterday, type TalkLog } from '../coachDaily';
+import { answerTalk, between, holidayOf, missTalk, NO_TALK, pickTalk, seeTalk, softOf, toldPct, pctToldOf, toldTalk, yesterday, type TalkLog } from '../coachDaily';
 import type { AskTab } from '../coachBook';
 import { monthsToday, weekRun } from '../stageCheer';
 
@@ -69,14 +69,15 @@ export function live(p: Person, seed: number, from = '2026-12-28', hook?: Hook):
         total, gap: before.length ? between(before[before.length - 1], date) : null, didYesterday: before.length > 0 && between(before[before.length - 1], date) === 1,
         week: did.filter((x) => x >= monday).length, weekAll: did.filter((x) => x >= monday).length, weekGoal: p.goal, streak, idle: before.length ? between(before[before.length - 1], date) : null, away: log.seen === date ? log.away : log.seen ? between(log.seen, date) : null, offDay: !!p.restSet && !p.on.includes(dow), pr, stuck: !done && idx % 7 === 3 ? MOVES[idx % 4][1] : null,
         slots: [...slots], ate: Object.fromEntries(slots.map((x, i) => [x, ['비빔밥', '닭가슴살 샐러드', '김치찌개'][(d + i) % 3]])), kcal, kcalGoal: 2300, protein: pr0, proteinGoal: 130, mealDays: 5, weighed, trend: d % 20 === 9 ? 'with' : d % 20 === 15 ? 'against' : null, checkin: p.pro ? 28 - ((d + 10) % 30) : null, pct: p.pro ? (p.pct ?? 20) + Math.floor(d / 2) : null,
+        pctTold: pctToldOf(log, 'p', date), pctDays: 30 + d,
         pain, soft: softOf(log, date), noFood: !!p.noFood, canChat: !!p.pro, before: yesterday(log, date), like: log.like ?? null, when: log.when ?? null,
       };
       for (const tab of (['home', 'plan', 'diet'] as const).slice(0, 1 + Math.floor(r() * 3))) {
         opens++; log = seeTalk(log, date);
-        // 코치에게 한 말에서 나온 물음 창이 먼저다
-        if (autos < 3 && r() < (p.asks ?? 0) / 4) { autos++; asks[d]++; continue; }
         const h = hook?.open({ at, date, tab, autos });
         if (h) { autos += h.shown; if (h.shown || h.hold) continue; }
+        // 코치에게 한 말에서 나온 물음 창이 먼저다
+        if (autos + (h?.keep ?? 0) < 3 && r() < (p.asks ?? 0) / 4) { autos++; asks[d]++; continue; }
         const got = pickTalk(f, log, { tab, today: date, now: at, autos: autos + (h?.keep ?? 0), cheer: hook ? hook.cheer(at, autos) : undefined });
         if (!got) continue;
         autos++;
@@ -84,6 +85,7 @@ export function live(p: Person, seed: number, from = '2026-12-28', hook?: Hook):
         hook?.said(at, talk);
         const ask = !!talk.pickMoves || !!talk.picks;
         log = toldTalk(log, { id: talk.id, line: got.line, ask, extra: got.extra }, { today: date, now: at });
+        log = toldPct(log, talk.id, 'p', f.pct, date);
         let answer: Ans | null = null;
         if (ask && r() < p.answers) {
           const mood = p.mood?.(d);

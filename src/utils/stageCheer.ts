@@ -1,4 +1,4 @@
-/** 단계 응원에 쓰는 셈(12/29) : 몇 주 연속인가 · 만난 지 몇 달인가. 순수 함수 */
+/** 단계 응원에 쓰는 셈(12/29) : 목표 몸까지 % · 몇 주 연속인가 · 만난 지 몇 달인가. 순수 함수 */
 const DAY = 86_400_000;
 const no = (d: string): number => Math.floor(Date.parse(`${d}T00:00:00Z`) / DAY);
 /** 1970-01-05 가 월요일이다 */
@@ -25,4 +25,23 @@ export function monthsToday(first: string, today: string): number {
   const n = (ty - y) * 12 + tm - m;
   const last = new Date(Date.UTC(ty, tm, 0)).getUTCDate();
   return n > 0 && td === Math.min(d, last) ? n : 0;
+}
+
+/** 진행률로 마지막에 말한 것 : 그때의 % · 며칠 전. 이 프로젝트에서 말한 적이 없으면 null */
+export interface PctTold { n: number; days: number }
+/** 사이 응원 : 이만큼 날이 지났고 이만큼 올랐을 때만 */
+export const PCT_UP_DAYS = 14;
+export const PCT_UP = 2;
+const ten = (n: number): number => Math.floor(n / 10) * 10;
+/**
+ * 진행률로 지금 할 말. 말한 뒤로 내려갔거나 그대로면 null.
+ *  · 새 10%대에 들어섰으면 그 숫자(10~90). 내려갔다 다시 와도 같은 것을 또 말하지 않는다
+ *  · 그 사이에는 두 주에 한 번까지, 실제로 오른 만큼(up). 말한 적이 없으면 시작한 날부터 센다
+ */
+export function pctSay(pct: number | null, told: PctTold | null | undefined, days: number): { at: number } | { up: number; first: boolean } | null {
+  if (pct === null || pct >= 100) return null;
+  const now = ten(pct);
+  if (now >= 10 && now > (told ? ten(told.n) : 0)) return { at: now };
+  const up = pct - (told?.n ?? 0);
+  return up >= PCT_UP && (told ? told.days : days) >= PCT_UP_DAYS ? { up, first: !told } : null;
 }

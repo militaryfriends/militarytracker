@@ -27,6 +27,7 @@ import { quietChat } from '../utils/coachAsk';
 import { othersNow } from '../services/coachOthers';
 import { helloNow, hushNow, seenNow, talkNow, type TalkView } from '../services/coachTalkNow';
 import { dayIdsNow } from '../hooks/useTodayDay';
+import { moneySlot } from '../services/nudgeLedger';
 import { markShown, nextAsk, type AskTab } from '../utils/coachBook';
 import { DURATION, PressableScale } from '../ui';
 import { colors, themed, useThemeMode } from '../theme';
@@ -82,7 +83,9 @@ export function CoachAsk({ path, busy }: { path: string; busy: boolean }) {
       // 조금 전에 위기 · 섭식 이야기를 했으면 아무것도 먼저 꺼내지 않는다
       if (quietChat(st.chat) || hushNow()) return;
       const ctx = askNowCtx();
-      const pick = nextAsk(st.coachBook, tab, ctx, tab === 'diet' || tab === 'my' ? [] : othersNow());
+      // 오늘 결제 이야기가 뜰 것이면 하루 셋에서 한 자리를 비워 둔다(12/29) : 그 말은 막지 않으니 네 번이 된다
+      const book = st.coachBook.day === ctx.care ? { ...st.coachBook, autos: st.coachBook.autos + moneySlot() } : st.coachBook;
+      const pick = nextAsk(book, tab, ctx, tab === 'diet' || tab === 'my' ? [] : othersNow());
       if (!pick) { setTalk(talkNow(tab)); return; }
       const hello = helloNow();
       st.editBook((b) => markShown(b, pick, ctx.care));

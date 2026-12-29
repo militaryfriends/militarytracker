@@ -78,8 +78,7 @@ test('60일 : 하루 세 번을 넘지 않고, 결제 이야기가 있는 날에
   for (const p of PEOPLE) for (const plan of ['trial', 'trialStop', 'paidStop', 'free'] as const) for (let seed = 1; seed <= Number(process.env.SEEDS ?? 2); seed++) {
     const { hits, notices, over } = run(p, plan, seed * 7919);
     fourth += over;
-    // 코치에게 한 말에서 나온 물음 창(CoachAsk)이 하루 셋을 다 쓴 날만 돈 이야기가 네 번째가 된다. 그런 물음이 없으면 하루도 없다
-    if (!p.asks) assert.equal(over, 0, p.name);
+    assert.equal(over, 0, p.name);
     const by = new Map<string, Hit[]>();
     for (const h of hits) { by.set(h.day, [...(by.get(h.day) ?? []), h]); seen[h.what] = (seen[h.what] ?? 0) + 1; }
     for (const [day, list] of by) {

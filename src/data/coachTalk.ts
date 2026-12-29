@@ -10,7 +10,7 @@
  *  · 축하하는 말에는 cheer 를 단다. 하루에 하나만, 결제 이야기가 있는 날에는 쉰다.
  *  · 네 언어의 ui.json 에 같이 넣는다. {d} 운동 날 이름 · {ex} 종목 · {n} 수.
  */
-import { RUN_WEEKS } from '../utils/stageCheer';
+import { pctSay, RUN_WEEKS, type PctTold } from '../utils/stageCheer';
 import type { AskTab } from '../utils/coachBook';
 
 /** 회원이 고른 답 — 기기에 적어 두고 다음 날 이어서 쓴다 */
@@ -56,6 +56,8 @@ export interface Facts {
   before: readonly Ans[]; like: string | null; when: 'am' | 'noon' | 'pm' | null;
   /** 한 주도 안 거르고 운동한 주 수 · 오늘이 만난 지 꼭 몇 달인 날이면 그 수(utils/stageCheer.ts) · 무료 기간을 쓰는 중인가 */
   run?: number; months?: number; trial?: boolean;
+  /** 이 프로젝트의 진행률로 마지막에 말한 것 · 프로젝트를 시작한 지 며칠 */
+  pctTold?: PctTold | null; pctDays?: number;
 }
 
 export type Act = 'light' | 'short' | 'healed' | 'tune' | 'start' | 'eat' | 'log' | 'diet' | 'weigh' | 'check' | 'coach';
@@ -78,6 +80,8 @@ export interface Talk {
   push?: true; food?: true;
   /** 축하하는 말. 결제 이야기가 있는 날과 이미 하나 축하한 날에는 나오지 않는다(utils/nudgeLedger.ts) */
   cheer?: true;
+  /** 크게 축하하는 고비(절반 · 90%) : 색종이까지 */
+  big?: true;
   /** 하루의 첫 인사가 아니어도 나온다(방금 생긴 일) */
   any?: true;
   /** 이 뒤에 옛 한마디를 붙여도 좋은 묶음(data/quotes.ts) */
@@ -102,6 +106,30 @@ const GOING: readonly Pick[] = [{ a: 'go', label: '할래요' }, { a: 'tired', l
 const SOON: readonly Pick[] = [{ a: 'go', label: '할래요' }, { a: 'tired', label: '피곤해요' }, { a: 'later', label: '내일 할래요' }];
 const PAIN: readonly Pick[] = [{ a: 'healed', label: '나아졌어요' }, { a: 'still', label: '아직 아파요' }];
 const d = (f: Facts) => ({ d: f.day ?? '' });
+
+const says = (f: Facts) => pctSay(f.pct, f.pctTold, f.pctDays ?? 0);
+const PCT = { cheer: true, food: true, tabs: ['home', 'my'], rank: 4, vars: (f: Facts) => ({ n: f.pct ?? 0, m: Math.floor((f.pct ?? 0) / 10) * 10 + 10, r: 100 - (f.pct ?? 0) }) } as const;
+const pctAt = (n: number, line: string, big?: true): Talk => ({
+  ...PCT, id: `pct${n}`, every: 14, lines: [line], ...(big ? { big } : {}),
+  when: (f) => { const x = says(f); return !!x && 'at' in x && x.at === n && f.joined > 7 && wake(f); },
+});
+const pctUp = (id: string, first: boolean, lines: readonly string[]): Talk => ({
+  ...PCT, id, every: 14, lines, vars: (f) => { const x = says(f); return { ...PCT.vars(f), u: x && 'up' in x ? x.up : 0 }; },
+  when: (f) => { const x = says(f); return !!x && 'up' in x && x.first === first && wake(f); },
+});
+const PCTS: readonly Talk[] = [
+  pctAt(10, '첫 10%가 제일 어려워요. 넘으셨어요.'),
+  pctAt(20, '목표 몸까지 {n}% 왔어요. 방향 잘 잡으셨어요.'),
+  pctAt(30, '{n}%예요. 10%를 벌써 세 번 넘으셨어요.'),
+  pctAt(40, '목표 몸까지 {n}% 왔어요. 절반이 가까워졌어요.'),
+  pctAt(50, '목표 몸까지 {n}%, 절반을 채우셨어요. 전부 직접 해내신 거예요.', true),
+  pctAt(60, '{n}% 왔어요. 이제 온 길이 남은 길보다 길어요.'),
+  pctAt(70, '목표 몸까지 {n}% 왔어요. 처음보다 훨씬 가까워졌어요.'),
+  pctAt(80, '{n}%예요. 이제 {r}%만 남았어요.'),
+  pctAt(90, '{n}%까지 해내셨어요. 목표 몸이 바로 앞이에요. 정말 대단하세요.', true),
+  pctUp('pctUp', false, ['지난번보다 {u}% 더 왔어요. 다음은 {m}%예요.', '그사이 {u}% 더 오셨어요. 지금 {n}%예요.', '{n}%까지 왔어요. 지난번보다 {u}% 올랐어요.']),
+  pctUp('pctFirst', true, ['시작한 날보다 {u}% 왔어요. 다음은 {m}%예요.']),
+];
 
 export const TALKS: readonly Talk[] = [
   // ─── 특별한 날 ───
@@ -164,16 +192,8 @@ export const TALKS: readonly Talk[] = [
     lines: ['4주 체크인 할 때예요. 체중만 적으면 계획을 다시 봐 드려요.', '체크인할 때가 됐어요. 체중만 적으면 끝나요.', '4주가 지났네요. 얼마나 왔는지 같이 볼까요?'], picks: [{ a: 'check', label: '할게요' }, { a: 'okay', label: '다음에요', re: 'fine' }], food: true },
   { id: 'months', cheer: true, tabs: HOME, rank: 5, every: 20, when: (f) => !!f.months && f.months !== 12 && f.total > 0 && (f.idle ?? 99) <= 14 && wake(f),
     lines: ['저랑 만난 지 {n}개월이에요. 이번 달도 옆에서 같이할게요.'], vars: (f) => ({ n: f.months ?? 0 }) },
-  { id: 'pct10', cheer: true, tabs: ['home', 'my'], rank: 4, every: 400, when: (f) => (f.pct ?? 0) >= 10 && (f.pct ?? 0) < 25 && f.joined > 7 && wake(f), food: true,
-    lines: ['첫 10%가 제일 어려워요. 넘으셨어요.'] },
-  { id: 'pct25', cheer: true, tabs: ['home', 'my'], rank: 4, every: 400, when: (f) => (f.pct ?? 0) >= 25 && (f.pct ?? 0) < 50 && f.joined > 7 && wake(f), food: true,
-    lines: ['목표 몸까지 {n}% 왔어요. 방향 잘 잡으셨어요.'], vars: (f) => ({ n: f.pct ?? 0 }) },
-  { id: 'pct50', cheer: true, tabs: ['home', 'my'], rank: 4, every: 400, when: (f) => (f.pct ?? 0) >= 50 && (f.pct ?? 0) < 75 && f.joined > 7 && wake(f), food: true,
-    lines: ['목표 몸까지 {n}% 왔어요. 여기까지 잘 오셨어요.'], vars: (f) => ({ n: f.pct ?? 0 }) },
-  { id: 'pct75', cheer: true, tabs: ['home', 'my'], rank: 4, every: 400, when: (f) => (f.pct ?? 0) >= 75 && (f.pct ?? 0) < 90 && f.joined > 7 && wake(f), food: true,
-    lines: ['목표 몸까지 {n}% 왔어요. 이제 얼마 안 남았어요.'], vars: (f) => ({ n: f.pct ?? 0 }) },
-  { id: 'pct90', cheer: true, tabs: ['home', 'my'], rank: 4, every: 400, when: (f) => (f.pct ?? 0) >= 90 && (f.pct ?? 0) < 100 && f.joined > 7 && wake(f), food: true,
-    lines: ['목표 몸까지 {n}% 왔어요. 거의 다 오셨어요.'], vars: (f) => ({ n: f.pct ?? 0 }) },
+  // 목표 몸까지 10%마다 한 번, 그 사이에는 두 주에 한 번까지(utils/stageCheer.ts pctSay). 내려갔거나 그대로면 아무 말도 하지 않는다
+  ...PCTS,
 
   // ─── 처음 며칠 ───
   { id: 'new2', tabs: HOME, rank: 3, every: 300, when: (f) => f.joined === 1 && f.total > 0 && wake(f),

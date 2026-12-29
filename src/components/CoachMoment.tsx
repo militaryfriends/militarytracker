@@ -129,10 +129,10 @@ export function CoachMoment() {
         if (!st.plan || doneToday(st.logs) || hour < 6 || hour >= 22 || todayOf(st.care, careDay()).pain.length) return null;
         return { tag, said: { text: t('오늘은 짧게 한 번 해 볼까요? 되는 시간만 골라 주시면 거기에 맞춰 드려요.'), picks: [
           { label: t('다음에요'), onPress: () => setSaid(null) },
-          { label: t('시간 고르기'), onPress: () => { setSaid(null); goHelp(router, HELPS.time.go!.to); } },
+          { label: t('시간 고르기'), onPress: () => { setSaid(null); goHelp(router, HELPS.time.go!.to, path); } },
         ] } };
       }
-      const helped = (k: (typeof WEEK_HELPS)[number]) => setSaid({ text: t(HELPS[k].line), picks: HELPS[k].go ? [{ label: t(HELPS[k].go!.label), onPress: () => { setSaid(null); goHelp(router, HELPS[k].go!.to); } }] : undefined });
+      const helped = (k: (typeof WEEK_HELPS)[number]) => setSaid({ text: t(HELPS[k].line), picks: HELPS[k].go ? [{ label: t(HELPS[k].go!.label), onPress: () => { setSaid(null); goHelp(router, HELPS[k].go!.to, path); } }] : undefined });
       return { tag, said: {
         text: n !== null && n >= 3 ? t('무료를 시작하고 운동 {n}번 하셨어요. 써 보니 어떠세요?', { n }) : t('무료로 쓰신 지 일주일이 지났어요. 써 보니 어떠세요?'),
         picks: [
