@@ -20,11 +20,10 @@ import { useToday } from '../../hooks/useToday';
 import { cellWithHysteresis, updateComp, type Accuracy } from '../../utils/bodyComp';
 import { lastKnownWeight, weighedThisWeek } from '../../utils/body';
 import { analyzeBody } from '../../utils/bodyAnalysis';
-import { expectedPoint, progressPct } from '../../utils/projection';
 import { AvatarView } from './AvatarView';
 import { has3D } from './avatar3d/Avatar3D';
 import { coordOf } from './avatar3d/morph';
-import { expectedMonthNow, projectNow } from './progress';
+import { expectedPctNow, movedOn, projectNow } from './progress';
 import { kg, pct0 } from './format';
 import { NextBody, nextCardOf } from './NextBody';
 import type { AvatarBadge } from './AvatarView';
@@ -67,7 +66,8 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
 
   // 주차 · 체크인 n일 뒤 · '이번 주 체중 적기' 는 날짜로 센다 — 켜 둔 채 자정이 지나면 다시 셈한다
   const today = useToday();
-  const running = !!project && (project.status === 'active' || project.status === 'paused');
+  const running = !!project && (project.status === 'active' || project.status === 'paused')
+    && !movedOn(project, projectNow(project, checkins, weights).ended, analysis);
   const now = useMemo(() => (running && project ? projectNow(project, checkins, weights) : null), [running, project, checkins, weights, today]);
 
   // 계산만 있을 때: 계산 뒤 체중 기록으로 지금 몸을 따라 바꾼다
@@ -98,9 +98,8 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
     // 눈금 = 이 날짜의 예상 진행률(기간 기준)
     // 목표 몸에 닿았으면 100(progress.ts shownPct) — 계획대로 와도 99% 에서 멈추던 것(12/23 실사용 검수)
     const bodyPct = now.pct;
-    const expPct = Math.round(progressPct(sex, project.baseline,
-      expectedPoint(project.track, project.trackOffset, expectedMonthNow(now)), project.goal));
-    const stopped = project.status === 'paused' || !pro;
+    const expPct = expectedPctNow(project, now);
+    const stopped = !now.ended && (project.status === 'paused' || !pro);
     const totalWeeks = Math.max(1, Math.round((project.months * 30.44) / 7));
     // 이번 주(로컬 7일) 체중 기록이 없으면 한 줄 안내 — 홈 '오늘 할 일'과 같은 판정(12/21 검수 S3-1)
     const weighDue = !weighedThisWeek(weights);

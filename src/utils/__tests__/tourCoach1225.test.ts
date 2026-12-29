@@ -148,7 +148,7 @@ test('장식이다: 손가락을 막지 않고 화면 읽어 주기에 숨기며
   assert.ok(tour.indexOf('<TourCoach ') > 0 && tour.indexOf('<TourCoach ') < tour.indexOf('style={[s.bubble,'));
   // 결제 화면에서는 무료 자격이 확인된 대기자 · 초대 코드 상자의 머리에만 쓴다(12/29 대표). 일반 결제 버튼 옆에는 세우지 않는다
   const pay = read('app/subscribe.tsx');
-  assert.equal((pay.match(/<TourCoach /g) ?? []).length, 1);
+  assert.equal((pay.match(/<TourCoach /g) ?? []).length, 0);
   assert.equal((pay.match(/<CoachHead /g) ?? []).length, 1);
   assert.match(pay, /\{wl \? \([\s\S]{0,500}<CoachHead /);
 });

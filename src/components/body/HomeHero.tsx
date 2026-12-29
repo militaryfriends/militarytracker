@@ -16,10 +16,10 @@ import { useAppStore } from '../../stores/appStore';
 import { useEntitlement } from '../../hooks/useEntitlement';
 import { useToday } from '../../hooks/useToday';
 import { analyzeBody } from '../../utils/bodyAnalysis';
-import { checkinStatus, expectedPoint, progressPct } from '../../utils/projection';
+import { checkinStatus } from '../../utils/projection';
 import { AvatarView } from './AvatarView';
 import { useNowBody } from './nowBody';
-import { expectedMonthNow, projectNow } from './progress';
+import { expectedPctNow, inKeep, movedOn, projectNow } from './progress';
 import { kg, pct1 } from './format';
 import { t } from '../../i18n';
 
@@ -61,19 +61,20 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
   const today = useToday();
   const { pro } = useEntitlement();
 
-  const running = !!project && (project.status === 'active' || project.status === 'paused');
+  const running = !!project && (project.status === 'active' || project.status === 'paused')
+    && !movedOn(project, projectNow(project, checkins, weights).ended, analysis);
   const prog = useMemo(() => {
     if (!running || !project) return null;
     const n = projectNow(project, checkins, weights);
-    const sex = project.input.sex;
     // 목표 몸에 닿았으면 100(progress.ts shownPct) — 계획대로 와도 99% 에서 멈추던 것(12/23 실사용 검수)
     const body = n.pct;
-    const exp = Math.round(progressPct(sex, project.baseline,
-      expectedPoint(project.track, project.trackOffset, expectedMonthNow(n)), project.goal));
+    const exp = expectedPctNow(project, n);
     const totalWeeks = Math.max(1, Math.round((project.months * 30.44) / 7));
     return {
       body, exp, week: Math.min(n.week, totalWeeks), totalWeeks, dueIn: n.dueIn, ended: n.ended,
-      reached: n.reached, nextReady: n.nextReady,
+      reached: n.reached, nextReady: n.nextReady, away: n.away,
+      // 뺀 체중을 지키는 달에는 % 가 몇 달 그대로다. 멈춘 것이 아니라고 말해 준다(12/29)
+      keep: inKeep(project, n.month),
     };
   }, [running, project, checkins, weights, today]);
 
@@ -103,7 +104,8 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
   );
 
   if (project && prog) {
-    const stopped = project.status === 'paused' || !pro;
+    // 기간을 다 채운 프로젝트는 멈춘 것이 아니라 끝난 것 — 구독이 끝났어도 '멈춤 · 이어서'가 아니라 다음 몸으로 보낸다(12/29)
+    const stopped = !prog.ended && (project.status === 'paused' || !pro);
     // 리포트가 '계획대로'라고 하는 폭(±10%p) 안이면 앞 · 뒤를 말하지 않는다 — 홈과 리포트가 같은 말을 하게
     const diff = checkinStatus(prog.body, prog.exp) === 'on' ? 0 : prog.body - prog.exp;
     const startBf = project.baseline.bfPct;
@@ -134,6 +136,8 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
             {stopped ? '멈춤 · 다시 구독하면 이어서'
               : prog.ended ? (prog.reached ? t('{totalWeeks}주 프로젝트 완료', { totalWeeks: prog.totalWeeks }) : t('{totalWeeks}주 프로젝트 기간 끝', { totalWeeks: prog.totalWeeks }))
                 : prog.reached ? (prog.nextReady ? weeks : t('{weeks} · 이제 이 몸을 지켜요', { weeks }))
+                  : prog.away && diff < 0 ? '오랜만이에요. 체크인하고 이어서 가요'
+                  : prog.keep && diff === 0 ? t('{weeks} · 뺀 체중을 지키는 기간', { weeks })
                   : t('{week}주차 / {totalWeeks}주{v}', { week: prog.week, totalWeeks: prog.totalWeeks, v: diff === 0 ? '' : t(' · 예상보다 {diff}%p {v}', { diff: Math.abs(diff), v: diff > 0 ? '앞' : '뒤' }) })}
           </Text>
           <View style={s.rows}>

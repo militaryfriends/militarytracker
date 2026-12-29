@@ -23,15 +23,15 @@ import { db, requireAuth, requirePro } from './entitlement';
 import { consumeQuota, refundQuota, periodKey, Quota, QuotaKind } from './quota';
 import { FieldValue } from 'firebase-admin/firestore';
 import { analyzeBody } from './engine/bodyAnalysis';
-import { cellWithHysteresis, targetBody, toCell, toCoord, updateComp } from './engine/bodyComp';
+import { cellWithHysteresis, targetBody, toCell, toCoord } from './engine/bodyComp';
 import {
-  STATUS_TEXT, TOO_FAST_TEXT, checkinStatus, expectedPoint, lossPace, muscleLabel, parseStartRef, phaseNutrition, planTarget, progressPct, recalcFrom,
+  STATUS_TEXT, TOO_FAST_TEXT, checkinStatus, expectedPoint, lossPace, muscleLabel, parseStartRef, phaseNutrition, planTarget, recalcFrom,
   startRefOf, youngForFastCut, type TargetAsk,
 } from './engine/projection';
 import { allergyRegex, dropFromMenu } from './engine/allergy';
 import { careAfter, careKind, careReply, caresFor, eatingHold, textFoods } from './coach/care';
 import { clockOf, nowLine } from './coach/clock';
-import { cutDone, goalReached, nutritionPoint, tailOf } from './engine/reach';
+import { bodyPct, compVia, cutDone, goalReached, nutritionPoint, planPct, tailOf, turnKg, wasAway } from './engine/reach';
 import {
   BodyProjectDoc, BodyReportDoc, FOOD_LABEL, Judgement, LEVEL_LABEL, MealTarget, PHASE_LABEL, ReportBody,
   docId, loadActiveProject, macrosOf, mealK, mealTargets, mergePhases, monthsElapsed, r1, sanitizeInput,
@@ -1166,9 +1166,9 @@ export const bodyProjectStart = onCall(
       );
       tx.update(aRef, { decision: 'started' });
       if (cur.exists && cur.get('status') === 'active') return cur.data() as BodyProjectDoc;
-      // 진행 중인 프로젝트는 하나뿐 — 새로 시작하면 이전 것은 그만둔 것으로 둔다
+      // 진행 중인 프로젝트는 하나뿐 — 새로 시작하면 이전 것은 닫는다. 목표 몸에 닿았던 것은 그만둔 게 아니라 끝낸 것이다(12/29)
       active.docs.forEach((d) => {
-        if (d.id !== id) tx.update(d.ref, { status: 'abandoned' });
+        if (d.id !== id) tx.update(d.ref, { status: d.get('reachedAt') ? 'done' : 'abandoned' });
       });
       tx.set(ref, doc);
       return doc;
@@ -1243,12 +1243,26 @@ async function workoutSummary(uid: string): Promise<{ sessions: number; vol14: n
   }
 }
 
+/** 체중 기록(최근 200개) — 감량이 끝날 무렵의 체중을 찾는 데만 쓴다. 못 읽어도 판정은 나간다 */
+async function weightPoints(uid: string): Promise<{ t: number; kg: number }[]> {
+  try {
+    const snap = await db.collection('weights').where('userId', '==', uid).orderBy('createdAt', 'desc').limit(200).get();
+    return snap.docs.map((d) => ({ t: Date.parse(String(d.get('createdAt'))), kg: Number(d.get('kg')) }))
+      .filter((w) => Number.isFinite(w.t) && w.kg >= 25 && w.kg <= 300);
+  } catch (e) {
+    logger.warn('weightPoints failed', { uid, e: String(e) });
+    return [];
+  }
+}
+
 /** 판정 한 번 — 결과는 체크인 · 프로젝트 · 리포트(템플릿 글) 에 함께 쓴다 */
 async function judgeCheckin(uid: string, checkinId: string, reportId: string, now: string): Promise<{
   pj: BodyProjectDoc; report: BodyReportDoc;
 }> {
   const cRef = db.collection('checkins').doc(checkinId);
   const rRef = db.collection('bodyReports').doc(reportId);
+
+  const weights = await weightPoints(uid);
 
   // 재시도 · 동시 호출이 재계산을 두 번 하지 않도록 트랜잭션 안에서 리포트 문서 유무로 판정 여부를 본다
   return db.runTransaction(async (tx) => {
@@ -1304,12 +1318,15 @@ async function judgeCheckin(uid: string, checkinId: string, reportId: string, no
 
     const prevComp = prev?.comp ?? pj.baseline;
     const prevCell = prev?.cell ?? toCell(i.sex, pj.baseline.bfPct, pj.baseline.nffmi);
-    const comp = updateComp(prevComp, i.heightCm, weightKg, inbodyBf);
+    // 감량 끝 체중을 거쳐 왔으면(체크인을 건너뛴 사람) 두 번에 나눠 — engine/reach turnKg
+    const via = turnKg(pj, Date.parse(prevAt ?? pj.startedAt), prevComp.fmKg + prevComp.ffmKg, weightKg, Date.now(), weights);
+    const comp = compVia(prevComp, i.heightCm, weightKg, via, inbodyBf);
     const coord = toCoord(i.sex, comp.bfPct, comp.nffmi);
     const cell = cellWithHysteresis(i.sex, comp.bfPct, comp.nffmi, prevCell);
-    const base = { bfPct: pj.baseline.bfPct, nffmi: pj.baseline.nffmi };
-    const expected = progressPct(i.sex, base, expectedPoint(pj.track, pj.trackOffset, monthIndex), pj.goal);
-    const measured = progressPct(i.sex, base, { bfPct: comp.bfPct, nffmi: comp.nffmi }, pj.goal);
+    // 계획의 길을 따라 견준다(engine/reach) — 체중만 적었으면 체중으로, 인바디를 넣었으면 체지방 · 근육으로. 예상은 지난 날 그대로(소수 개월)
+    const byBody = inbodyBf !== undefined;
+    const expected = planPct(pj, Number.isFinite(elapsedMonth) ? elapsedMonth : monthIndex, byBody);
+    const measured = bodyPct(pj, comp, byBody, monthIndex);
     const status = checkinStatus(measured, expected);
     // 너무 빠른 감량(12/21 대표 결정) — 직전 판정 체크인(없으면 시작)부터의 주당 감량이 엔진 기준을 넘으면 칭찬하지 않는다.
     // 앱 체크인 화면도 같은 엔진 함수(lossPace)로 같은 값을 낸다
@@ -1326,7 +1343,9 @@ async function judgeCheckin(uid: string, checkinId: string, reportId: string, no
     const tail = tailOf(pj);
     if (tail && monthIndex < tail.gainFrom) pUpdate.cutDoneAt = cutDone(pj, comp, inbodyBf !== undefined, monthIndex) ? (pj.cutDoneAt ?? now) : null;
     let recalculated: Judgement['recalculated'] = null;
-    if (status === 'behind' && prev?.status === 'behind' && !prev.recalculated) {
+    // 오래 쉬었다 돌아온 첫 체크인이면 한 번만 뒤처져도 바로(engine/reach wasAway)
+    const back = wasAway(prevAt ?? pj.startedAt, Date.now());
+    if (status === 'behind' && (back || (prev?.status === 'behind' && !prev.recalculated))) {
       const rc = recalcFrom(i.sex, i.heightCm, i.level, comp, pj.goal, monthIndex, pj.months, pj.strategy, { track: pj.track, offset: pj.trackOffset, cutOnly: pj.cutOnly });
       const months = rc.months ?? monthIndex + 24;
       recalculated = { delayMonths: rc.delayMonths, months };
@@ -1334,6 +1353,9 @@ async function judgeCheckin(uid: string, checkinId: string, reportId: string, no
       pUpdate.track = rc.sim.track;
       pUpdate.trackOffset = monthIndex;
       pUpdate.months = months;
+      // 끝 몸도 새 계획의 끝으로 — 옛 끝 체중이 남아 새 계획을 다 따라가도 도착이 안 됐다(12/29)
+      const last = expectedPoint(rc.sim.track, monthIndex, months);
+      pUpdate.end = { weightKg: last.weightKg, bfPct: last.bfPct, nffmi: last.nffmi, cell: last.cell };
       pUpdate.phases = mergePhases(pj.phases ?? [], rc.sim.track, monthIndex, months);
     }
 

@@ -37,6 +37,8 @@ const SETTLE_MS = 900;
 /** 저녁을 적은 뒤에는 조금 더. 음식을 하나씩 적는 사람은 이 사이에 다음 것을 쓰기 시작한다(자판이 뜨면 물러난다) */
 const SETTLE_MEAL_MS = 3_000;
 const PRICE_WAIT_MS = 2_500;
+const SAVE_WAIT_MS = 1_000;
+const SAVE_TRIES = 3;
 
 const exerciseOn = (path: string): string | null => /^\/exercise\/([^/]+)$/.exec(path)?.[1] ?? null;
 const partOf = (id: string) => exById(id)?.part;
@@ -85,8 +87,11 @@ export function SubNudge() {
     const me = useAuthStore.getState().user?.uid;
     if (!me) return;
     const mine = ++turn.current;
-    const ready = async () => !(await nudgeStopNow(me, sig.kind, () => pathRef.current)) && mine === turn.current;
+    const stop = () => nudgeStopNow(me, sig.kind, () => pathRef.current);
+    const ready = async () => !(await stop()) && mine === turn.current;
     await new Promise((r) => setTimeout(r, sig.kind === 'protein' ? SETTLE_MEAL_MS : SETTLE_MS));
+    // 방금 끝낸 운동이 아직 올라가는 중이면 조금 기다린다. 느린 망에서는 최고 기록 창이 다섯 번에 한 번 그냥 지나갔다(12/29)
+    for (let i = 0; i < SAVE_TRIES && mine === turn.current && (await stop()) === 'trouble'; i++) await new Promise((r) => setTimeout(r, SAVE_WAIT_MS));
     // 기기에서 아는 것부터 본다. 여기서 걸리면 스토어에 묻지도 않는다
     if (!words(sig, me) || !(await ready())) return;
     const got = await withDeadline(getNudgePrice(), PRICE_WAIT_MS);

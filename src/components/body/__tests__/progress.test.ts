@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_MONTH_INDEX, checkinOverCap, checkinSchedule, elapsedMonths, expectedMonthNow, goalReached, keepAhead, shownPct } from '../progress';
+import { MAX_MONTH_INDEX, checkinOverCap, checkinSchedule, elapsedMonths, expectedPctNow, goalReached, keepAhead, shownPct } from '../progress';
 import { updateComp } from '../../../utils/bodyComp';
 import { analyzeBody } from '../../../utils/bodyAnalysis';
+import { planPct } from '../../../utils/reach';
 import { checkinStatus, expectedPoint, progressPct, type Strategy } from '../../../utils/projection';
 
 // 12/21 검수 S1-1 · S1-2 · S1-6 · S3-2 — 체크인 날짜 · 개월
@@ -208,7 +209,8 @@ test('시작 · 중간은 도착이 아니고 엔진 값 그대로(99 까지), �
   assert.equal(shownPct(proj, a.comp), 0);
   const mid = updateComp(a.comp, inp.heightCm, card.track[2].weightKg);
   assert.equal(goalReached(proj, mid), false);
-  assert.equal(shownPct(proj, mid), Math.round(progressPct(inp.sex, a.comp, mid, card.goal)));
+  // 체중만 아는 몸은 체중으로 센다(12/29) — 시작에서 끝까지 온 만큼
+  assert.equal(shownPct(proj, mid), Math.round((inp.weightKg - card.track[2].weightKg) / (inp.weightKg - card.end.weightKg) * 100));
   // 목표 체중보다 1.6kg 더 빠진 몸 — 엔진 거리로는 100 아래로 내려가지만 화면은 도착
   const over = updateComp(a.comp, inp.heightCm, card.end.weightKg - 1.6);
   assert.ok(progressPct(inp.sex, a.comp, over, card.goal) < 99.5);
@@ -249,12 +251,16 @@ test('남은 고정 구간 — 감량 5개월 뒤 고정 6~9개월인 계획', (
   assert.equal(keepAhead({ phases: [{ phase: 'gain' as const, from: 1, to: 12 }] }, 3), false);
 });
 
-test("지금의 '예상'을 볼 달 — 3번째 체크인(84일째)을 하면 달력(2개월)이 아니라 리포트와 같은 3개월", () => {
-  // 체크인 전: 달력 그대로
-  assert.equal(expectedMonthNow({ days: 84, latest: null }), 2);
-  assert.equal(expectedMonthNow({ days: 84, latest: { monthIndex: 2 } as never }), 2);
-  // 3번째 체크인 직후: 리포트가 견준 달(3)
-  assert.equal(expectedMonthNow({ days: 84, latest: { monthIndex: 3 } as never }), 3);
-  // 체크인을 오래 안 하면 달력이 앞선다
-  assert.equal(expectedMonthNow({ days: 200, latest: { monthIndex: 3 } as never }), 6);
+test("오늘의 '예상 %' — 서버 판정과 같은 식(지난 날 ÷ 30.44, 소수 그대로). 27일째가 0% 가 아니고 날마다 조금씩 오른다", () => {
+  const inp = PEOPLE[0];
+  const a = analyzeBody(inp);
+  const card = a.projects.find((p) => p.recommended)!;
+  const p = { baseline: a.comp, goal: card.goal, input: inp, end: card.end, track: card.track, trackOffset: 0, months: card.months, strategy: card.strategy } as never;
+  const at = (days: number, lagDays = 0) => expectedPctNow(p, { days, lagDays, latest: null });
+  assert.equal(at(0), 0);
+  assert.ok(at(27) > 5, `27일째 ${at(27)}%`);
+  assert.equal(at(84), Math.round(planPct(p, 84 / 30.44, false)));
+  assert.equal(at(84, 7), at(77), '추세 체중이 7일 늦으면 예상도 7일 전 것');
+  for (let d = 1; d <= card.months * 31; d++) assert.ok(at(d) >= at(d - 1), `${d}일째에 예상이 내려갔다`);
+  assert.equal(at(card.months * 31), 100);
 });

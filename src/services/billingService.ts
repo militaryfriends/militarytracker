@@ -218,7 +218,7 @@ export function canPurchase(): boolean {
   return STORE_BILLING_READY;
 }
 
-export async function purchase(productId: string, opts?: { upgradeFrom?: string | null }): Promise<Subscription | null> {
+export async function purchase(productId: string, opts?: { upgradeFrom?: string | null; /** 이미 구독 중이던 스토어 계정이라 그 구독을 붙였다 */ onAttached?: () => void }): Promise<Subscription | null> {
   if (!canPurchase()) {
     throw new BillingUnavailable(
       Platform.OS === 'web'
@@ -245,9 +245,9 @@ export async function purchase(productId: string, opts?: { upgradeFrom?: string 
   try {
     r = await buyPackage(uid, pkg, opts?.upgradeFrom);
   } catch (e) {
-    if (ALREADY.has(storeErrorCode(e))) return attachExisting(uid, want, undo);
+    if (ALREADY.has(storeErrorCode(e))) { const got = await attachExisting(uid, want, undo); opts?.onAttached?.(); return got; }
     // 승인을 기다리는 결제 · 결제 뒤 끊긴 인터넷 — 적어 둔 것을 남겨, 끝나면 앱을 열 때 적용되게 한다
-    throw new BillingUnavailable(storeMsg(e, '결제를 완료하지 못했습니다.'));
+    throw new BillingUnavailable(storeMsg(e, '결제를 마치지 못했어요. 잠시 뒤 다시 눌러 주세요. 결제가 이미 됐다면 앱을 다시 열 때 자동으로 적용돼요.'));
   }
   if (r === 'cancelled') {
     await undo();
@@ -310,7 +310,7 @@ export async function startWaitlistOffer(sub: Subscription): Promise<WaitlistSta
   } catch (e) {
     // 이미 구독 중인 스토어 계정 — 복원으로 이 계정에 붙인다(일반 구매와 같게)
     if (ALREADY.has(storeErrorCode(e))) return { kind: 'restored', sub: await attachExisting(uid, 'pro', undo) };
-    throw new BillingUnavailable(storeMsg(e, '결제를 완료하지 못했습니다.'));
+    throw new BillingUnavailable(storeMsg(e, '결제를 마치지 못했어요. 잠시 뒤 다시 눌러 주세요. 결제가 이미 됐다면 앱을 다시 열 때 자동으로 적용돼요.'));
   }
   if (r === 'done') return { kind: 'done', sub: await settle(uid, 'pro') };
   await undo();

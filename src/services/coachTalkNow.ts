@@ -15,7 +15,7 @@ import { openAsk } from '../stores/coachAskStore';
 import type { UserProfile, WorkoutLog } from '../types';
 import { calcBodyStats } from '../utils/body';
 import { normBook, type AskTab } from '../utils/coachBook';
-import { tuneAsk } from '../utils/coachAsk';
+import { quietChat, tuneAsk } from '../utils/coachAsk';
 import { careKind } from '../utils/coachCare';
 import { hearTalk } from '../utils/coachEar';
 import {
@@ -269,3 +269,5 @@ export function seenNow(at: number = Date.now()): void {
 }
 /** 하루 안에 위기 · 먹는 문제를 말했으면 먼저 말을 걸지 않는다 — 대화를 지웠어도 */
 export const hushNow = (at: number = Date.now()): boolean => careOf(logNow(), at).quiet;
+/** 위기로 읽힌 말 뒤 두 주 · 먹는 문제를 말한 뒤 두 달 — 몸을 이룬 것을 축하하거나 다음 몸을 권하지 않는다(CoachMoment · OnceNote 도착 창) */
+export const noCheerNow = (at: number = Date.now()): boolean => quietChat(useAppStore.getState().chat) || careOf(logNow(), at).noFood;

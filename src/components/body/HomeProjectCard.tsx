@@ -17,11 +17,10 @@ import { useEntitlement } from '../../hooks/useEntitlement';
 import { cellWithHysteresis, updateComp } from '../../utils/bodyComp';
 import { lastKnownWeight } from '../../utils/body';
 import { AvatarView } from './AvatarView';
-import { expectedMonthNow, projectNow } from './progress';
+import { expectedPctNow, projectNow } from './progress';
 import { kg, pct1 } from './format';
 import { coordOf } from './avatar3d/morph';
 import { analyzeBody } from '../../utils/bodyAnalysis';
-import { expectedPoint, progressPct } from '../../utils/projection';
 import { t } from '../../i18n';
 
 export function HomeProjectCard() {
@@ -68,9 +67,8 @@ export function HomeProjectCard() {
     const stopped = project.status === 'paused' || !pro;
     // 진행 막대 = 몸 변화(지금 몸이 목표 몸까지 온 비율) — 체중을 기록하면 지금 몸과 함께 움직인다(10/31 피드백 8절 2).
     // 눈금 = 이 날짜의 예상 진행률(기간 기준)
-    const bodyPct = Math.round(progressPct(sex, project.baseline, now.nowComp, project.goal));
-    const expPct = Math.round(progressPct(sex, project.baseline,
-      expectedPoint(project.track, project.trackOffset, expectedMonthNow(now)), project.goal));
+    const bodyPct = now.pct;
+    const expPct = expectedPctNow(project, now);
     return (
       <PressableScale style={s.card} scaleTo={PRESS_SCALE.card} onPress={() => router.push('/project/checkin')}
         accessibilityLabel={t('내 변화 프로젝트, {name}, {week}주차, 목표 몸까지 {bodyPct}%', { name: project.name, week: now.week, bodyPct })}>

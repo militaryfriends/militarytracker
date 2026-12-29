@@ -188,7 +188,8 @@ export default function ProjectStartScreen() {
     } catch (e) {
       running.current = false;
       if (e instanceof SubscriptionRequired) {
-        router.replace(`/subscribe?f=body_project&project=${ref ?? ''}`);
+        // 적은 목표(무게 · 기간)를 같이 돌려준다 — 빠뜨리면 구독하고 돌아왔을 때 내 목표가 아니라 카드 목표로 시작됐다(12/29)
+        router.replace(`/subscribe?f=body_project&project=${ref ?? ''}${tkg ? `&tkg=${tkg}` : ''}${tm ? `&tm=${tm}` : ''}`);
         return;
       }
       haptic.error();

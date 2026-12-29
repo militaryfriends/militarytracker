@@ -6,7 +6,7 @@ import { COACH_PER_DAY, PRODUCTS, YEARLY_PRODUCTS, isMaxProduct } from '../../co
 
 const src = readFileSync('app/subscribe.tsx', 'utf8');
 const table = src.slice(src.indexOf('function PlanTable'), src.indexOf('export default function SubscribeScreen'));
-const screen = src.slice(src.indexOf('export default function SubscribeScreen'), src.indexOf('function UnverifiedHint'));
+const screen = src.slice(src.indexOf('export default function SubscribeScreen'), src.indexOf('const s = themed('));
 
 test("'강력 추천'은 PREMIUM에만 붙는다", () => {
   for (const p of [...PRODUCTS, ...YEARLY_PRODUCTS]) assert.equal(!!p.best, !isMaxProduct(p.id), p.id);
@@ -42,7 +42,7 @@ test('출시가 안내는 월간 PREMIUM을 고른 때만, 표 바로 아래 결
   assert.equal(src.split('priceRiseOf(').length - 1, 1);
   const body = screen.slice(screen.indexOf('<TopBar title={PRO_NAME}'));
   const i = body.indexOf('{rise ? (');
-  assert.ok(i > body.indexOf('<PlanTable products') && i < body.indexOf('<PrimaryBtn\n              label={period'));
+  assert.ok(i > body.indexOf('<PlanTable products') && i < body.indexOf('<BuyBtn\n              label={period'));
   assert.doesNotMatch(src, /line-through/);
 });
 

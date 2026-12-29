@@ -3,13 +3,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, TextInput, StyleSheet, ActivityIndicator, Platform, Linking,
 } from 'react-native';
-import { useReducedMotion } from 'react-native-reanimated';
 import { Text } from '../src/components/Text';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { targetPlanOf } from '../src/components/body/TargetPanel';
 import { colors, themed, useThemeMode } from '../src/theme';
-import { Screen, TopBar, Body, SectionLabel, PrimaryBtn, useSafeBack } from '../src/components/ui';
+import { Screen, TopBar, Body, SectionLabel, GhostBtn, PrimaryBtn, useSafeBack } from '../src/components/ui';
 import { showAlert } from '../src/utils/alert';
 import { askSupport } from '../src/utils/contact';
 import { useAuthStore } from '../src/stores/authStore';
@@ -20,9 +19,10 @@ import { planPick } from '../src/utils/planPick';
 import {
   purchase, restore, startTrial, redeemPromo, canPurchase, getOfferings, manageSubscriptionUrl,
   startWaitlistOffer, checkOfferUsed,
-  BillingUnavailable, PromoError, EmailUnverified, STORE_BILLING_READY, refreshSub,
+  BillingUnavailable, PromoError, EmailUnverified, STORE_BILLING_READY,
 } from '../src/services/billingService';
-import { refreshIdToken, resendVerification } from '../src/services/authService';
+import { resendVerification } from '../src/services/authService';
+import { setOfferPage } from '../src/services/session';
 import { auth } from '../src/services/firebase';
 import { SUB_STATUS_LABEL, fromOtherStore, isProSub, isStoreSub, subPhase } from '../src/utils/subscription';
 import { OFFER_LABEL, SIGNUP_ASK_UNTIL, askedBuyKey, byInviteCode, codeNeedsCard, listedProductId, noSignupKey, waitlistOffer } from '../src/utils/waitlistOffer';
@@ -34,11 +34,11 @@ import { AvatarView } from '../src/components/body/AvatarView';
 import { PlanTag } from '../src/components/PlanMark';
 import { coordOf } from '../src/components/body/avatar3d/morph';
 import { useNowBody } from '../src/components/body/nowBody';
+import { nextCardOf } from '../src/components/body/NextBody';
 import { kg } from '../src/components/body/format';
 import { calcBodyStats } from '../src/utils/body';
 import { PressableScale, PRESS_SCALE, TYPE } from '../src/ui';
-import TourCoach from '../src/components/TourCoach';
-import { BUST, THUMB } from '../src/utils/tourCoach';
+import { CoachHead } from '../src/components/CoachHead';
 import { useScreenSize } from '../src/ui/screenSize';
 import { WaitlistPhoneSheet } from '../src/components/WaitlistPhone';
 import { openManage } from '../src/services/manageSub';
@@ -85,20 +85,6 @@ function FreeChoice({ onPress, first, busy }: { onPress: () => void; first: bool
       </PressableScale>
       <Text style={s.trialNote}>루틴과 운동 · 식단 기록은 무료예요</Text>
     </>
-  );
-}
-
-/** 대기자 상자의 머리 — 왼쪽에 제목, 오른쪽에 상자 윗변을 딛고 선 코치 */
-function CoachHead({ title }: { title: string }) {
-  useThemeMode();
-  const reduce = useReducedMotion();
-  const [w, setW] = useState(0);
-  const h = w && w < 310 ? BUST : THUMB;
-  return (
-    <View style={{ height: h + 14, justifyContent: 'flex-end', marginTop: 4 }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
-      <Text style={[s.wlTitle, { marginRight: 158, marginBottom: 14, lineHeight: 26 }]}>{title}</Text>
-      {w ? <TourCoach stand={{ pose: h === THUMB ? 'thumb' : 'nod', h }} right={w + 10} bottom={h + 14} reduce={!!reduce} /> : null}
-    </View>
   );
 }
 
@@ -198,10 +184,15 @@ export default function SubscribeScreen() {
   const profile = useAppStore((st) => st.profile);
   const weights = useAppStore((st) => st.weights);
   const bodyProject = useAppStore((st) => st.project);
+  const checkins = useAppStore((st) => st.checkins);
   const now = useNowBody();
   const target = useMemo(() => {
     if (chosen) return { name: chosen.name, months: chosen.months, end: chosen.end };
     if (bodyProject && (bodyProject.status === 'active' || bodyProject.status === 'paused')) {
+      // 다 끝낸 프로젝트면 다음 몸을 — '72.1kg → 72.1kg, 이 몸까지'가 됐다(12/29)
+      const n = projectNow(bodyProject, checkins, weights);
+      const nx = n.ended ? nextCardOf(bodyProject, { weightKg: n.nowComp.fmKg + n.nowComp.ffmKg, bfPct: n.nowComp.bfPct }) : null;
+      if (nx) return { name: nx.name, months: nx.months, end: nx.end };
       return { name: bodyProject.name, months: bodyProject.months, end: bodyProject.end };
     }
     if (!analysis) return null;
@@ -212,11 +203,10 @@ export default function SubscribeScreen() {
     } catch {
       return null;
     }
-  }, [chosen, bodyProject, analysis, profile?.strategy]);
+  }, [chosen, bodyProject, analysis, profile?.strategy, checkins, weights]);
   // 방금 고른 카드가 있으면 그 카드의 칼로리 — 앞 화면은 1,780인데 여기서는 지금 프로필로 계산한 2,200이 나왔다(12/29)
   const dayKcal = chosen?.nutrition.kcal ?? calcBodyStats(profile, weights, bodyProject)?.kcal;
   // 멈춘 프로젝트로 돌아온 사람 — '9개월 · 56.6kg → 52.5kg'만 보이면 9개월을 새로 하는 줄 안다(12/24 검수)
-  const checkins = useAppStore((st) => st.checkins);
   const resumePct = useMemo(() => {
     if (chosen || !bodyProject || (bodyProject.status !== 'active' && bodyProject.status !== 'paused')) return null;
     const n = projectNow(bodyProject, checkins, weights);
@@ -274,6 +264,7 @@ export default function SubscribeScreen() {
   const pick = planPick({ products, store: storeReady, sub, pro, max, upgrade, here: !isAdmin && !elsewhere, choosing, tier, yearly: yearlyPick });
   const { product: pickedProduct, period, toggle } = pick;
   const picked = pickedProduct.id;
+  const BuyBtn = upgrade && !period ? GhostBtn : PrimaryBtn;
   const setPicked = (id: string) => {
     setTier(isMaxProduct(id) ? 'max' : 'premium');
     // 연간이 맥스에만 있을 때 프리미엄으로 돌아오면 월간으로 — 고르는 줄이 사라졌는데 맥스 칸에 연간 가격이 남지 않게
@@ -312,6 +303,8 @@ export default function SubscribeScreen() {
     ? yearlyMath(pickedProduct.amount, pick.month[pick.tier].amount ?? 0) : null;
   // 올리기는 체험이 없다(이미 구독 중). 맥스도 없다(12/25 대표) — 콘솔에 옛 체험이 남아 있어도 맥스에 '무료'라고 쓰지 않는다
   const storeTrial = upgrade || isMaxProduct(pickedProduct.id) ? undefined : pickedProduct.trial;
+  // 스토어에서 진짜 가격과 무료 여부를 받았다. 무료가 없는 사람에게 '오늘 결제된다'고 말해도 되는 때(12/29 검수: 무료를 이미 쓴 사람이 0원인 줄 안다)
+  const priced = products[0] !== PRODUCTS[0];
   // 무료 체험은 프리미엄에만 단다(12/25 대표) — 맥스를 고른 사람에게 그렇게 말하고, 누르면 체험이 있는 프리미엄을 고른다.
   // 스토어가 이 사람에게 체험을 줄 때만 뜬다(이미 쓴 계정이면 값이 없다)
   const trialPremium = pro ? undefined : premiumTrialOf(products, pickedProduct);
@@ -322,6 +315,8 @@ export default function SubscribeScreen() {
   const offer = pro ? null : waitlistOffer(sub);
   // 이 App Store 계정으로 받을 수 있는지는 화면을 열 때 스토어에 조용히 묻는다 — "오늘은 0원"을 누른 뒤에 안 된다고 하지 않게
   useEffect(() => { if (offer && storeReady) void checkOfferUsed(sub); }, [offer, storeReady]);
+  // 같은 말을 하는 '대기자 명단에 있으시네요!' 창이 이 화면 위에 또 뜨지 않게
+  useEffect(() => { setOfferPage(true); return () => setOfferPage(false); }, []);
   const wlLabel = wl ? OFFER_LABEL[wl] : '';
   const lit = choosing ? picked : pick.cols[max ? 1 : 0].id;
   // 요금제를 고르기 바로 전에, 더 비싼 맥스가 꼭 필요한지부터 말해 준다(12/25 대표 — '진짜 사용자를 생각하는구나'). 맥스를 살 수 있을 때만.
@@ -358,6 +353,8 @@ export default function SubscribeScreen() {
   const [phoneOpen, setPhoneOpen] = useState(false);
   // 화면을 떠난 뒤에 결제가 끝나 다른 화면에서 이동 · 알림이 뜨지 않게
   const alive = useRef(true);
+  /** 결제창이 '이미 구독 중'이라고 답해 그 구독을 붙였다 — 새로 시작했다고 말하지 않는다 */
+  const attached = useRef(false);
   useEffect(() => {
     alive.current = true;
     return () => { alive.current = false; };
@@ -554,7 +551,7 @@ export default function SubscribeScreen() {
                 ) : null}
                 {/* 한국 스토어는 무료가 유료로 바뀌기 전에 애플 · 구글이 직접 동의를 묻는다 — 답하지 않으면 거기서 끝난다 */}
                 {nextProduct?.currency === 'KRW' && phase === 'renews' ? (
-                  <Text style={s.activeLine}>결제 전에 스토어가 계속할지 물어봐요. 답하지 않으면 결제 없이 끝나요.</Text>
+                  <Text style={s.activeLine}>{sub.source === 'android' ? '결제 전에 스토어가 계속할지 물어봐요. 답하지 않으면 결제 없이 끝나요.' : '결제 전에 스토어가 계속할지 물어봐요.'}</Text>
                 ) : null}
               </>
             ) : (
@@ -588,8 +585,9 @@ export default function SubscribeScreen() {
                 {phase === 'checking' ? null : <Text style={s.cancelSub}>스토어의 구독 화면에서 취소돼요.</Text>}
               </>
             ) : manageUrl ? (
-              <PressableScale onPress={() => { void openManage(manageUrl, sub); }} hitSlop={8} accessibilityRole="link">
-                <Text style={s.manageTxt}>{sub.status === 'canceled' ? '구독 관리' : '구독 관리 · 해지'}</Text>
+              // 무료일 때는 큰 버튼인데 돈을 내기 시작하면 작은 밑줄 글이 됐다(12/29 검수) — 해지는 가입만큼 쉬워야 한다. 이미 취소한 사람만 글로
+              <PressableScale onPress={() => { void openManage(manageUrl, sub); }} hitSlop={8} accessibilityRole="link" style={sub.status !== 'canceled' && s.cancelBtn}>
+                <Text style={sub.status !== 'canceled' ? s.payTxt : s.manageTxt}>{sub.status === 'canceled' ? '구독 관리' : '구독 관리 · 해지'}</Text>
               </PressableScale>
             ) : null}
             {downHint ? <Text style={s.cancelSub}>{downHint}</Text> : null}
@@ -680,12 +678,9 @@ export default function SubscribeScreen() {
           </View>
         ) : null}
 
-        {/* 이메일 인증 전 — 대기자 명단은 인증된 가입 이메일로만 확인된다. 모른 채 일반 구독을 하면 대기자 무료 기간을 놓친다(12/13) */}
-        {!pro && !offer && sub.waitlist !== 'claimed' && auth.currentUser && auth.currentUser.email && !auth.currentUser.emailVerified ? (
-          <UnverifiedHint onVerified={(next) => patchUser({ sub: next })} onPhone={() => setPhoneOpen(true)} />
-        ) : null}
-        {/* 인증은 됐는데 명단에 없는 이메일(다른 이메일 · Apple 가림 이메일로 가입), 이메일이 없는 계정(카카오 · 네이버) — 번호로 확인. 웹은 아래 코드 칸이 번호도 받는다 */}
-        {!pro && !offer && sub.waitlist !== 'claimed' && Platform.OS !== 'web' && auth.currentUser && (auth.currentUser.emailVerified || !auth.currentUser.email) ? (
+        {/* 명단은 인증된 가입 이메일로만 저절로 확인된다. 못 찾은 사람은 번호로 확인하고, 인증 메일도 그 창에서 다시 받는다.
+            결제 버튼을 누르면 같은 것을 한 번 묻는다(askSignupFirst). 여기 큰 상자까지 있어 두 번 묻던 것을 한 줄로 줄였다(12/29). 인증을 마친 웹은 아래 코드 칸이 번호도 받는다 */}
+        {!pro && !offer && sub.waitlist !== 'claimed' && auth.currentUser && (Platform.OS !== 'web' || (!!auth.currentUser.email && !auth.currentUser.emailVerified)) ? (
           <PressableScale style={s.phoneLink} onPress={() => setPhoneOpen(true)} accessibilityRole="button">
             <Text style={s.phoneLinkTxt}>사전 신청하셨나요? 휴대폰 번호로 확인하기</Text>
           </PressableScale>
@@ -703,7 +698,8 @@ export default function SubscribeScreen() {
               // 위 상자가 "더 결제되지 않아요"라고 한 사람 — 올리면 그 말이 더는 맞지 않는다(12/25 검수)
               <Text style={s.trialEnds}>올리면 취소가 풀리고 MAX 결제가 시작돼요.</Text>
             ) : null}
-            <PrimaryBtn
+            {/* 이미 PREMIUM 을 쓰는 사람에게 MAX 는 권하는 버튼이 아니다(12/25 대표) : 채우지 않는다 */}
+            <BuyBtn
               label={period
                 ? t(pickedProduct.yearly ? '연간으로 바꾸기 · 연 {price}' : '월간으로 바꾸기 · 월 {price}', { price: pickedProduct.price })
                 : upgrade
@@ -714,8 +710,8 @@ export default function SubscribeScreen() {
               loading={busy === 'buy'}
               disabled={!!busy || asked === picked || !canPurchase() || !!pickedProduct.unavailable || (upgrade && !period && !isMaxProduct(pickedProduct.id))}
               onPress={() => askSignupFirst(() => keepFreeFirst(() => run('buy',
-                () => purchase(picked, upgrade || period ? { upgradeFrom: isStoreSub(sub) ? sub.productId : null } : undefined).then((r) => { if (r && period) setAsked(picked); return r; }),
-                (next) => (period ? t(pickedProduct.yearly ? '{date}부터 연간으로 바뀌어요. 그때까지는 지금 구독 그대로예요.' : '{date}부터 월간으로 바뀌어요. 그때까지는 지금 구독 그대로예요.', { date: endDate })
+                () => purchase(picked, { ...(upgrade || period ? { upgradeFrom: isStoreSub(sub) ? sub.productId : null } : {}), onAttached: () => { attached.current = true; } }).then((r) => { if (r && period) setAsked(picked); return r; }),
+                (next) => (attached.current ? '이미 구독 중인 스토어 계정이라 그 구독을 이 계정으로 불러왔어요.' : period ? t(pickedProduct.yearly ? '{date}부터 연간으로 바뀌어요. 그때까지는 지금 구독 그대로예요.' : '{date}부터 월간으로 바뀌어요. 그때까지는 지금 구독 그대로예요.', { date: endDate })
                   : upgrade ? 'MAX로 바뀌었습니다.' : storeTrial && next.status === 'trial' ? t('{storeTrial} 무료 체험이 시작됐어요. 오늘 결제된 돈은 없어요. 쓰다가 불편하시면 설정 › 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { storeTrial }) : '구독이 시작되었습니다.'))))}
               style={{ marginTop: 14 }}
             />
@@ -731,10 +727,10 @@ export default function SubscribeScreen() {
                 : pickedProduct.yearly
                 ? (storeTrial
                   ? t('{storeTrial} 무료 뒤 1년마다 {price} 자동 결제\n끝나기 하루 전까지 취소하시면 결제되지 않아요', { storeTrial, price: pickedProduct.price })
-                  : t('1년마다 {price} 자동 결제 · 언제든 해지할 수 있고, 해지해도 남은 기간은 쓸 수 있습니다', { price: pickedProduct.price }))
+                  : t(priced ? '오늘 결제되고, 그 뒤 1년마다 {price} 자동 결제예요.\n언제든 해지할 수 있고, 해지해도 남은 기간은 쓸 수 있어요.' : '1년마다 {price} 자동 결제 · 언제든 해지할 수 있고, 해지해도 남은 기간은 쓸 수 있습니다', { price: pickedProduct.price }))
                 : storeTrial
                 ? t('{storeTrial} 무료 뒤 매월 {price} 자동 결제\n끝나기 하루 전까지 취소하시면 결제되지 않아요', { storeTrial, price: pickedProduct.price })
-                : t('매월 {price} 자동 결제 · 언제든 해지할 수 있습니다', { price: pickedProduct.price })}
+                : t(priced ? '오늘 결제되고, 그 뒤 매월 {price} 자동 결제예요.\n언제든 해지할 수 있어요.' : '매월 {price} 자동 결제 · 언제든 해지할 수 있습니다', { price: pickedProduct.price })}
             </Text>
             {trialPremium ? (
               <PressableScale style={[s.phoneLink, { alignSelf: 'center' }]} onPress={() => { setTier('premium'); setYearlyPick(!!trialPremium.yearly); }} accessibilityRole="button">
@@ -836,61 +832,6 @@ export default function SubscribeScreen() {
       <WaitlistPhoneSheet open={phoneOpen} onClose={() => setPhoneOpen(false)} onFound={(next) => patchUser({ sub: next })}
         onNext={() => { setPhoneOpen(false); if (storeReady) setTimeout(() => void onWaitlist(), 400); /* 창이 닫힌 뒤에 결제창. '무료 받기' 버튼은 맨 위라 아래에서 찾은 사람은 못 본다 */ }} />
     </Screen>
-  );
-}
-
-/** 이메일 인증 전 안내 — 사전 신청(대기자)한 사람이 가입 이메일을 인증하면 혜택이 확인된다 */
-function UnverifiedHint({ onVerified, onPhone }: { onVerified: (sub: Subscription) => void; onPhone: () => void }) {
-  useThemeMode();
-  const [busy, setBusy] = useState(false);
-  const check = async () => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      const ok = await refreshIdToken();
-      if (!ok) {
-        showAlert('아직 인증 전이에요', '받은 메일함(스팸함 포함)의 인증 메일에서 링크를 누른 뒤 다시 눌러 주세요. 메일이 안 오면 신청할 때 적은 휴대폰 번호로 확인할 수 있어요.', [
-          { text: '닫기', style: 'cancel' },
-          { text: '휴대폰 번호로 확인', onPress: onPhone },
-        ]);
-        return;
-      }
-      const next = await refreshSub({ claim: true });
-      if (next) onVerified(next);
-      if (!waitlistOffer(next ?? undefined) && next?.waitlist !== 'claimed') {
-        showAlert('인증 완료', '이메일 인증이 확인됐어요. 이 이메일은 대기자 명단에 없어요. 다른 이메일로 신청하셨다면 신청할 때 적은 휴대폰 번호로 확인해 주세요.', [
-          { text: '닫기', style: 'cancel' },
-          { text: '휴대폰 번호로 확인', onPress: onPhone },
-        ]);
-      }
-    } catch {
-      showAlert('안내', '확인하지 못했어요. 잠시 후 다시 시도해 주세요.');
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <View style={s.wlBox}>
-      <Text style={s.wlTitle}>사전 신청하셨나요?</Text>
-      <Text style={s.wlTxt}>신청할 때 쓴 이메일로 가입하고 인증하면 대기자 무료 혜택이 확인돼요. 구독하기 전에 먼저 인증해 주세요.</Text>
-      <View style={[s.redeemRow, { marginTop: 12 }]}>
-        <PressableScale onPress={check} disabled={busy} hitSlop={8} accessibilityRole="button">
-          <Text style={s.manageTxt}>{busy ? '확인 중…' : '인증했어요'}</Text>
-        </PressableScale>
-        <PressableScale
-          onPress={() => resendVerification()
-            .then(() => showAlert('발송 완료', '받은 메일함(스팸함 포함)을 확인해주세요.'))
-            .catch(() => showAlert('발송 실패', '잠시 후 다시 시도해주세요.'))}
-          hitSlop={8}
-          accessibilityRole="button"
-        >
-          <Text style={s.manageTxt}>인증 메일 다시 보내기</Text>
-        </PressableScale>
-      </View>
-      <PressableScale style={s.phoneLink} onPress={onPhone} accessibilityRole="button">
-        <Text style={s.phoneLinkTxt}>인증이 안 되시나요? 휴대폰 번호로 확인하기</Text>
-      </PressableScale>
-    </View>
   );
 }
 
@@ -1007,16 +948,15 @@ const s = themed(() => StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', marginTop: 14,
   },
   cancelTxt: { fontSize: 20, fontWeight: '800', color: colors.ink },
+  payTxt: { fontSize: 16, fontWeight: '800', color: colors.ink },
   cancelSub: { fontSize: 12, color: colors.muted, lineHeight: 18, marginTop: 8 },
   manageTxt: { fontSize: 13, color: colors.ink, fontWeight: '600', textDecorationLine: 'underline', marginTop: 10 },
   wlBox: {
     backgroundColor: colors.panel, borderRadius: 18, padding: 18, marginTop: 18,
     borderWidth: 1, borderColor: colors.line,
   },
-  wlTitle: { fontSize: 19, fontWeight: '800', color: colors.ink, letterSpacing: -0.3 },
   wlTxt: { fontSize: 14, color: colors.mid, lineHeight: 21, marginTop: 8 },
   wlSub: { fontSize: 12, color: colors.muted, lineHeight: 18, marginTop: 10 },
-  redeemRow: { flexDirection: 'row', gap: 18, flexWrap: 'wrap' },
   phoneLink: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start', marginTop: 6 },
   phoneLinkTxt: { fontSize: 13, color: colors.ink, fontWeight: '600', textDecorationLine: 'underline' },
   codeHint: { fontSize: 12, color: colors.mid, lineHeight: 18, marginBottom: 8 },

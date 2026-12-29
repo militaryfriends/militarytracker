@@ -16,7 +16,7 @@
  *  · 이미 지난 시각은 뺀다(now 기준 1분 뒤부터). 시각은 기기 현지 시간.
  */
 import type { Subscription } from '../types';
-import { t as tx } from '../i18n';
+import { fmtDate, getLang, t as tx } from '../i18n';
 
 export interface SubNotice {
   key: string;
@@ -33,6 +33,8 @@ const KO_DAYS = ['', '하루', '이틀', '사흘', '나흘', '닷새', '엿새',
 export function deadlineLabel(d: Date): string {
   const h = d.getHours();
   const m = d.getMinutes();
+  // 영어는 조각을 이으면 '1/15 9 30 min AM'이 된다(12/29)
+  if (getLang() === 'en') return fmtDate(d, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   const ampm = h < 12 ? '오전' : '오후';
   const h12 = h % 12 === 0 ? 12 : h % 12;
   return tx('{v}월 {getDate}일 {ampm} {h12}시{v2}', { v: d.getMonth() + 1, getDate: d.getDate(), ampm, h12, v2: m ? tx(' {m}분', { m }) : '' });
@@ -58,10 +60,10 @@ export function subNotices(sub: Subscription | null | undefined, now: number = D
   if (sub.status === 'trial') {
     const deadline = end - DAY;
     const label = deadlineLabel(new Date(deadline));
-    const body = tx('{label}까지 해지하지 않으면 구독이 이어지고 결제돼요. 해지는 설정 › 구독 관리에서.', { label });
+    const body = tx('{label}까지 취소하면 결제되지 않아요. 취소는 설정 › 구독에서.', { label });
     if (end - now > 9 * DAY) {
       // 한국 스토어는 유료로 바뀌기 전에 애플 · 구글이 직접 동의를 묻고, 답이 없으면 결제 없이 끝낸다 — 이어 쓰려는 사람이 놓치지 않게(12/25)
-      const ask = tx('{label}까지 해지하지 않으면 결제로 이어져요. 스토어가 결제 동의를 물으면 답해 주세요.', { label });
+      const ask = tx('{label}까지 취소하면 결제되지 않아요. 계속 쓰시려면 스토어 결제 동의에 답해 주세요.', { label });
       push({ key: 'trial-7', at: noonOf(deadline, 7), title: '무료 체험이 일주일 남았어요', body: ask }, deadline);
     }
     push({ key: 'trial-2', at: noonOf(deadline, 2), title: '무료 체험 해지 마감이 이틀 남았어요', body }, deadline);

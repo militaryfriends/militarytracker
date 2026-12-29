@@ -32,6 +32,7 @@ import { toAnalysis } from '../../src/services/bodyService';
 import { splitLabel } from '../../src/data/planTemplates';
 import { showAlert } from '../../src/utils/alert';
 import { PlanLock } from '../../src/components/PlanMark';
+import { NEXT_BODY_ROUTE } from '../../src/components/body/NextBody';
 import { ProjectGridCard } from '../../src/components/body/ProjectCard';
 import { ChangePreview } from '../../src/components/body/ChangePreview';
 import { analyzeBody } from '../../src/utils/bodyAnalysis';
@@ -243,9 +244,10 @@ export default function ProjectsScreen() {
         <Text style={s.title} accessibilityRole="header">목표 몸 4가지</Text>
         <Text style={s.sub}>지금 몸에서 실제로 갈 수 있는 몸이에요. 결제 전에도 숫자는 전부 보여 드려요</Text>
 
+        {/* 고른 채로 여는 추천 카드가 맨 앞. 뺄 것을 다 뺀 사람의 첫 화면에 감량 카드 둘만 보이고 버튼은 린매스업이었다(12/29 검수) */}
         {/* 카드 4장을 첫 화면에 나란히(10/31 피드백 2절 — 예전엔 두 번째 카드가 스크롤 아래에 있었다) */}
         <View style={s.grid}>
-          {cards.map((p) => (
+          {[...cards].sort((x, y) => Number(!!y.recommended) - Number(!!x.recommended)).map((p) => (
             <ProjectGridCard
               key={p.id}
               sex={a.input.sex}
@@ -296,11 +298,11 @@ export default function ProjectsScreen() {
         })()}
 
         <View style={s.acc}>
-          <AccuracyMeter accuracy={a.comp.accuracy} compact />
+          <AccuracyMeter accuracy={a.comp.accuracy} compact carried={!!a.input.from && a.comp.src === 'weight'} />
           {/* 11/23 체형 추정 오차 보완 2 — 키 · 체중만으로 낸 추정이면 오차가 크다는 것을 숨기지 않는다 */}
           {a.comp.accuracy === 'basic' ? (
             <PressableScale onPress={addWaist} hitSlop={8} accessibilityRole="button" style={{ marginTop: 8 }}>
-              <Text style={s.accWarn}>허리둘레가 없어서 오차가 커요. 허리를 넣으면 더 정확해져요 ›</Text>
+              <Text style={s.accWarn}>{a.input.from ? '줄자가 생기면 허리를 넣어 숫자를 더 정확하게 ›' : '허리둘레가 없어서 오차가 커요. 허리를 넣으면 더 정확해져요 ›'}</Text>
             </PressableScale>
           ) : null}
         </View>
@@ -324,8 +326,9 @@ export default function ProjectsScreen() {
         <Text style={s.notice}>목표 몸은 입력값과 보수적인 변화 속도로 계산한 예상이에요. 결과는 개인마다 다르고, 운동 · 식단 실천에 따라 달라져요.</Text>
         <SourcesLink style={{ alignSelf: 'center' }} />
 
-        <PressableScale onPress={() => router.push(redo ? '/project/compare?redo=1' : '/project/compare')} style={s.again} accessibilityRole="button">
-          <Text style={s.againTxt}>지금 내 몸 다시 보기</Text>
+        {/* 진행 중에는 카드를 누를 수 없는데 바꾸는 길이 안 보였다(12/29). 지금 몸부터 다시 계산하고, 고르면 '하던 것은 끝나요'를 한 번 묻는다 */}
+        <PressableScale onPress={() => router.push(running ? NEXT_BODY_ROUTE : redo ? '/project/compare?redo=1' : '/project/compare')} style={s.again} accessibilityRole="button">
+          <Text style={s.againTxt}>{running ? '다른 목표 몸으로 바꾸기' : '지금 내 몸 다시 보기'}</Text>
         </PressableScale>
       </ScrollView>
 

@@ -5,10 +5,10 @@
  * 체중만 있으면 직전 체성분에서 나눠 계산(updateComp)하고, 칸은 히스테리시스로 경계에서 깜빡이지 않게.
  * 체크인은 시작일부터 4주(28일) 칸마다 — 다음 칸은 '몇 번 했나'가 아니라 '마지막 체크인 날'로 정한다(checkinSchedule).
  */
-import { cellWithHysteresis, toCell, updateComp, type BodyComp } from '../../utils/bodyComp';
+import { cellWithHysteresis, toCell, type BodyComp } from '../../utils/bodyComp';
 import { lastKnownWeight } from '../../utils/body';
-import { lossPace, progressPct, type LossPace } from '../../utils/projection';
-import { cutDone, goalReached, REACH_BF_PCT, REACH_NFFMI } from '../../utils/reach';
+import { lossPace, type LossPace } from '../../utils/projection';
+import { bodyPct, compVia, cutDone, goalReached, planPct, REACH_BF_PCT, REACH_NFFMI, turnKg, wasAway } from '../../utils/reach';
 import type { BodyProject, BodyReportBody, Checkin, WeightRecord } from '../../types';
 
 // ─── 목표 몸 도착 (12/23 실사용 검수) ───────────────────────────────────────
@@ -16,18 +16,37 @@ import type { BodyProject, BodyReportBody, Checkin, WeightRecord } from '../../t
 export { goalReached, REACH_BF_PCT, REACH_NFFMI };
 
 type CompPoint = Pick<BodyComp, 'bfPct' | 'nffmi' | 'fmKg' | 'ffmKg'>;
-type ReachProject = Pick<BodyProject, 'baseline' | 'goal' | 'input' | 'end'> & Partial<Pick<BodyProject, 'track' | 'trackOffset' | 'strategy'>>;
+type ReachProject = Pick<BodyProject, 'baseline' | 'goal' | 'input' | 'end'> & Partial<Pick<BodyProject, 'track' | 'trackOffset' | 'strategy' | 'months'>>;
 
-/** 화면에 보이는 '목표 몸까지 %' — 엔진 값(progressPct)을 반올림, 목표 몸에 닿았으면 100. month: 시작부터 지난 개월(goalReached) */
-export function shownPct(p: ReachProject, comp: CompPoint, measured = false, month?: number): number {
-  if (goalReached(p, comp, measured, month)) return 100;
-  return Math.min(99, Math.max(0, Math.round(progressPct(p.input.sex, p.baseline, comp, p.goal))));
+/**
+ * 화면에 보이는 '목표 몸까지 %' — 엔진 값(reach.ts bodyPct)을 반올림, 목표 몸에 닿았으면 100. month: 시작부터 지난 개월(goalReached)
+ * byBody: 마지막 체크인이 인바디였다 — 체중이 아니라 체지방 · 근육으로 센다
+ */
+export function shownPct(p: ReachProject, comp: CompPoint, measured = false, month?: number, byBody = measured): number {
+  if (goalReached(p, comp, measured, month, byBody)) return 100;
+  return Math.min(99, Math.max(0, Math.round(bodyPct(p, comp, byBody, month ?? 0))));
 }
 
 /** 계획에 남은 '고정'(뺀 체중을 지키는) 구간이 있나 — month: 지금 몇 개월째(1부터) */
 export function keepAhead(p: Pick<BodyProject, 'phases'>, month: number): boolean {
   return (p.phases ?? []).some((ph) => ph.phase === 'keep' && ph.to >= month);
 }
+
+/**
+ * 지금 '고정' 구간인가 — month: 지금 몇 개월째(1부터). 체크인에서 다시 계산하면 새 계획은 그 다음 달부터라(trackOffset),
+ * 다시 계산한 날 홈이 옛 계획의 구간을 읽어 감량을 잇는데도 '지키는 기간'이라고 했다(12/29).
+ */
+export function inKeep(p: Pick<BodyProject, 'phases' | 'trackOffset'>, month: number): boolean {
+  const m = p.trackOffset > 0 ? Math.max(month, p.trackOffset + 1) : month;
+  return (p.phases ?? []).some((ph) => ph.phase === 'keep' && ph.from <= m && m <= ph.to);
+}
+
+/**
+ * 기간이 끝난 프로젝트 뒤에 몸을 새로 계산했나(12/29) — 구독이 끝난 사람은 새 프로젝트를 시작하지 않아 끝난 것이 계속 '진행 중'으로 남는다.
+ * 그때는 오늘 탭 · 내 몸 탭이 끝난 프로젝트 대신 새로 고른 목표 몸을 보인다.
+ */
+export const movedOn = (p: Pick<BodyProject, 'analysisId' | 'startedAt'>, ended: boolean, a: { id: string; createdAt: string } | null | undefined): boolean =>
+  ended && !!a && a.id !== p.analysisId && a.createdAt > p.startedAt;
 
 export const CHECKIN_EVERY_DAYS = 28;
 /** 마지막 체크인과 다음 체크인 사이 최소 간격 — 늦게 한 체크인 바로 뒤에 또 뜨지 않게(12/21 검수 S1-1) */
@@ -114,6 +133,13 @@ export function checkinSchedule(
 }
 
 /**
+ * 마지막 판정 체크인 — 이 프로젝트를 시작한 뒤의 것만. 같은 카드로 다시 시작하면 문서 id 가 같아
+ * 지난번 체크인이 섞이고, 시작하자마자 지난번 몸과 진행률이 나왔다(12/29). 서버(judgeCheckin)는 이미 시작 뒤의 것만 본다.
+ */
+export const lastJudged = (p: Pick<BodyProject, 'startedAt'>, checkins: readonly Checkin[]): Checkin | null =>
+  checkins.find((c) => !!c.reportId && c.createdAt >= p.startedAt) ?? null;
+
+/**
  * 다음 체크인까지 남은 날 — 체크인을 받을 수 없으면 null(프로젝트 없음 · 멈춤 · 구독 끝 · 기간 끝). 알림 예약에 쓴다.
  * 홈 카드(projectNow)와 같은 기준: 서버 판정을 받은 마지막 체크인에서 센다.
  */
@@ -121,7 +147,7 @@ export function checkinDueIn(
   p: BodyProject | null | undefined, checkins: readonly Checkin[], pro: boolean, now = Date.now(),
 ): number | null {
   if (!p || p.status !== 'active' || !pro) return null;
-  const latest = checkins.find((c) => !!c.reportId) ?? null;
+  const latest = lastJudged(p, checkins);
   const sch = checkinSchedule(p.startedAt, latest?.createdAt ?? null, latest?.monthIndex ?? 0, p.months, now);
   return sch.ended ? null : sch.dueIn;
 }
@@ -131,6 +157,8 @@ export interface ProjectNow {
   days: number;
   /** n주차 (1부터) */
   week: number;
+  /** 지금 몇 개월째(1부터) */
+  month: number;
   /** 다음 체크인까지 남은 날 — 0 이하면 지금 할 때 */
   dueIn: number;
   /** 다음 체크인의 monthIndex (시작 후 몇 개월째) */
@@ -148,6 +176,12 @@ export interface ProjectNow {
   latest: Checkin | null;
   /** 마지막 체크인(또는 시작) 뒤에 잰 체중 — 없으면 null */
   loggedKg: number | null;
+  /** 체크인을 한 번 넘게 건너뛰고 쉬었다(8주) — '예상보다 뒤' 대신 다시 이어 가자고 말한다 */
+  away: boolean;
+  /** 지금 체중(추세)이 며칠 전 값인가 — 예상도 그날 것과 견준다(expectedPctNow) */
+  lagDays: number;
+  /** 감량 끝을 거쳐 왔으면 그때 체중(turnKg) — 체크인 미리 보기 판정에도 쓴다 */
+  viaKg: number | null;
   /** 지금 몸이 목표 몸에 닿았다(goalReached) — 화면은 100% · '목표 몸 도착'으로 보인다 */
   reached: boolean;
   /** 감량 → 고정 → 린매스업 계획에서 감량 목표에 닿았다(린매스업 전까지) — 도착은 아니고, 이제 고정할 몸을 지킨다 */
@@ -162,17 +196,27 @@ export interface ProjectNow {
 }
 
 /**
- * 지금의 '예상'을 볼 달 — 달력으로 지난 달과 마지막 판정 체크인의 달 중 큰 쪽.
- * 체크인은 28일마다라 3번째 체크인(84일째)은 달력으로 2개월인데, 리포트는 3개월 예상과 견준다.
- * 홈 · 내 몸이 달력만 보면 같은 날 "예상 40%"라고 해 리포트의 "예상 64% · 실제 57%"와 어긋났다(12/24 처음 보는 유저 검수).
+ * 추세 체중(2주 가운데 값, trendWeight)은 며칠 늦다 — 빨리 빠지는 사람은 그 며칠이 예상과 10%p 넘게 벌어져
+ * 계획대로 재는데도 '예상보다 뒤'가 떴다(12/29). 추세에 쓴 기록들의 가운데 날짜만큼 예상도 늦춘다.
+ * 2주 넘게 안 쟀으면 늦추지 않는다 — 안 잰 동안 날짜는 가고 있다.
  */
-export const expectedMonthNow = (n: Pick<ProjectNow, 'days' | 'latest'>): number =>
-  Math.max(Math.floor(n.days / MONTH_DAYS), n.latest?.monthIndex ?? 0);
+function trendLag(after: readonly WeightRecord[], now: number): number {
+  const ago = after.map((w) => (now - Date.parse(w.createdAt ?? `${w.date}T23:59:59`)) / DAY)
+    .filter((d) => d >= 0 && d <= 14).sort((a, b) => a - b);
+  return ago.length ? ago[Math.floor((ago.length - 1) / 2)] : 0;
+}
+
+/**
+ * 오늘 날짜의 '예상 %' — 홈 · 내 몸의 눈금과 '예상보다 n%p 앞 · 뒤'. 서버 체크인 판정과 같은 식(시작부터 지난 날 ÷ 30.44, 소수 그대로)이라
+ * 같은 날 리포트와 홈이 같은 예상을 말한다. 예전엔 달로 끊어서 27일째 예상이 0% 였다(12/29).
+ */
+export const expectedPctNow = (p: BodyProject, n: Pick<ProjectNow, 'days' | 'latest' | 'lagDays'>): number =>
+  Math.round(planPct(p, Math.max(0, n.days - n.lagDays) / MONTH_DAYS, !!n.latest?.inbody));
 
 export function projectNow(p: BodyProject, checkins: readonly Checkin[], weights: readonly WeightRecord[], now = Date.now()): ProjectNow {
   const sex = p.input.sex;
   // 서버 판정(reportId)을 받은 체크인만 센다 — 리포트 요청이 실패해 남은 체크인이 다음 체크인을 밀지 않게(12/21 검수 S2-1)
-  const latest = checkins.find((c) => !!c.reportId) ?? null;
+  const latest = lastJudged(p, checkins);
   const sch = checkinSchedule(p.startedAt, latest?.createdAt ?? null, latest?.monthIndex ?? 0, p.months, now);
   const days = sch.days;
   const prevComp = latest?.comp ?? p.baseline;
@@ -182,12 +226,14 @@ export function projectNow(p: BodyProject, checkins: readonly Checkin[], weights
   const since = latest?.createdAt ?? p.startedAt;
   const after = weights.filter((w) => (w.createdAt ?? `${w.date}T23:59:59`) > since);
   const tw = lastKnownWeight(after as WeightRecord[]);
-  const nowComp = tw ? updateComp(prevComp, p.input.heightCm, tw) : prevComp;
+  const via = tw ? turnKg(p, Date.parse(since), prevComp.fmKg + prevComp.ffmKg, tw, now, after.map((w) => ({ t: Date.parse(w.createdAt ?? `${w.date}T23:59:59`), kg: w.kg }))) : null;
+  const nowComp = tw ? compVia(prevComp, p.input.heightCm, tw, via) : prevComp;
   const nowCell = tw ? cellWithHysteresis(sex, nowComp.bfPct, nowComp.nffmi, prevCell) : prevCell;
   // 지금 몸이 인바디로 잰 체크인 그대로면(그 뒤 체중 기록 없음) 잰 값으로 도착을 본다
   const measured = !!latest?.inbody && !tw;
   const past = Math.floor(days / MONTH_DAYS);
-  const reached = goalReached(p, nowComp, measured, past);
+  const byBody = !!latest?.inbody;
+  const reached = goalReached(p, nowComp, measured, past, byBody);
   // 지금 몇 개월째(1부터) — 마지막 달이면 '다음 몸'을 시작할 수 있다(NextBody 가 쓰던 기준 그대로)
   const month = Math.floor(days / MONTH_DAYS) + 1;
   const nextReady = sch.ended || month >= p.months || (reached && !keepAhead(p, month));
@@ -195,6 +241,7 @@ export function projectNow(p: BodyProject, checkins: readonly Checkin[], weights
   return {
     days,
     week: Math.floor(days / 7) + 1,
+    month,
     dueIn: sch.dueIn,
     nextMonthIndex: sch.nextMonthIndex,
     overCap: sch.overCap,
@@ -206,8 +253,11 @@ export function projectNow(p: BodyProject, checkins: readonly Checkin[], weights
     latest,
     loggedKg: tw,
     reached,
-    cutDone: cutDone(p, nowComp, measured, past),
-    pct: shownPct(p, nowComp, measured, past),
+    cutDone: cutDone(p, nowComp, measured, past, byBody),
+    pct: shownPct(p, nowComp, measured, past, byBody),
+    away: !sch.ended && wasAway(latest?.createdAt ?? p.startedAt, now),
+    lagDays: tw ? trendLag(after, now) : 0,
+    viaKg: via,
     nextReady,
   };
 }
