@@ -1,12 +1,9 @@
-/** 코치 창의 속 — 창 모양 하나에 물음만 갈아 끼운다. 언제 뜨는지는 components/CoachAsk.tsx */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, BackHandler, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import Animated, { FadeIn, SlideInDown, useReducedMotion } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+/** 코치 창의 속 — 창 모양 하나(CoachWindow)에 물음만 갈아 끼운다. 언제 뜨는지는 components/CoachAsk.tsx */
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '../Text';
-import TourCoach from '../TourCoach';
-import { BUST, type CoachPose } from '../../utils/tourCoach';
+import { CoachWindow, type CoachWindowProps } from './CoachWindow';
 import { MealEditor, type MealDraft } from '../meal/MealEditor';
 import { exById } from '../../data/exercises';
 import { useAppStore, useRestPrefs } from '../../stores/appStore';
@@ -24,8 +21,8 @@ import { swapInDay } from '../../utils/planEdit';
 import { prescription } from '../../utils/prescription';
 import { fitCtx } from '../../utils/todayFit';
 import { tuneInfo, type TunePlan } from '../../utils/tunePlan';
-import { DURATION, EASE, FONT, PressableScale, haptic } from '../../ui';
-import { colors, themed, useThemeMode } from '../../theme';
+import { FONT, PressableScale, haptic } from '../../ui';
+import { colors, themed } from '../../theme';
 import type { MealEntryItem } from '../../types';
 import { t, tr } from '../../i18n';
 import { todoWords } from '../CoachNext';
@@ -37,55 +34,7 @@ const later = (view: AskView) => {
 };
 const nameOf = (id: string) => tr(exById(id)?.n ?? '');
 
-interface ShellProps {
-  pose: CoachPose;
-  title: string;
-  sub?: string;
-  children?: ReactNode;
-  go: string;
-  onGo: () => void | Promise<void>;
-  no?: string;
-  onNo: () => void;
-  busy?: boolean;
-  off?: boolean;
-  /** 못 담았을 때 그 자리에서 한 줄 */
-  err?: string | null;
-}
-function Shell({ pose, title, sub, children, go, onGo, no, onNo, busy, off, err }: ShellProps) {
-  useThemeMode();
-  const insets = useSafeAreaInsets();
-  const { height, width } = useWindowDimensions();
-  const reduce = !!useReducedMotion();
-  const w = Math.min(width, 480);
-  const [stand] = useState(() => ({ pose, h: BUST }));
-  useEffect(() => {
-    const sub2 = BackHandler.addEventListener('hardwareBackPress', () => { closeAsk(); return true; });
-    return () => sub2.remove();
-  }, []);
-  return (
-    <>
-      <Animated.View entering={FadeIn.duration(DURATION.fast)} style={s.scrim}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={closeAsk} accessible={false} />
-      </Animated.View>
-      <Animated.View entering={SlideInDown.duration(DURATION.base).easing(EASE.out)} style={[s.wrap, { width: w, maxHeight: height - insets.top - 8 }]} pointerEvents="box-none">
-        <View style={s.stage} pointerEvents="none"><TourCoach stand={stand} right={w - 8} bottom={BUST} reduce={reduce} /></View>
-        <View style={[s.sheet, { paddingBottom: insets.bottom + 16 }]}>
-          <Text style={s.title} accessibilityRole="header">{title}</Text>
-          {sub ? <Text style={s.sub}>{sub}</Text> : null}
-          <ScrollView style={s.scroll} contentContainerStyle={s.inner} bounces={false} keyboardShouldPersistTaps="handled">{children}</ScrollView>
-          {err ? <Text style={s.err} accessibilityRole="alert">{err}</Text> : null}
-          <PressableScale style={[s.btn, s.go, off && s.off]} onPress={() => { if (!busy && !off) void onGo(); }} disabled={busy || off} dimDisabled={false} accessibilityRole="button" accessibilityState={{ disabled: !!off, busy: !!busy }}>
-            <Text style={[s.btnTxt, s.goTxt, busy && { opacity: 0 }]}>{go}</Text>
-            {busy ? <ActivityIndicator style={StyleSheet.absoluteFill} size="small" color={colors.onRed} /> : null}
-          </PressableScale>
-          <PressableScale style={[s.btn, s.no]} onPress={onNo} accessibilityRole="button">
-            <Text style={[s.btnTxt, s.noTxt]}>{no ?? '나중에'}</Text>
-          </PressableScale>
-        </View>
-      </Animated.View>
-    </>
-  );
-}
+const Shell = (p: Omit<CoachWindowProps, 'onClose'>) => <CoachWindow {...p} onClose={closeAsk} />;
 
 export function CoachAskSheet({ view }: { view: AskView }) {
   const book = useAppStore((st) => st.coachBook);
@@ -390,14 +339,6 @@ function Skip({ view, o }: { view: AskView; o: Extract<OtherView, { kind: 'skip'
 }
 
 const s = themed(() => StyleSheet.create({
-  scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)' },
-  wrap: { alignSelf: 'center' },
-  stage: { height: BUST },
-  sheet: { flexShrink: 1, backgroundColor: colors.panel, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 22, paddingTop: 24 },
-  title: { fontSize: 20, lineHeight: 28, fontWeight: '800', color: colors.ink },
-  sub: { fontSize: 14, lineHeight: 20, color: colors.mid, marginTop: 6 },
-  scroll: { flexGrow: 0, flexShrink: 1, marginTop: 10 },
-  inner: { paddingBottom: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 10 },
   line: { borderTopWidth: 1, borderTopColor: colors.line },
   meal: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
@@ -417,12 +358,4 @@ const s = themed(() => StyleSheet.create({
   wayOn: { borderColor: colors.ink },
   wayTxt: { flexShrink: 1, fontSize: 15, lineHeight: 21, color: colors.mid },
   wayTxtOn: { fontWeight: '700', color: colors.ink },
-  err: { fontSize: 13, lineHeight: 19, color: colors.ink, marginTop: 10 },
-  btn: { minHeight: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center', paddingVertical: 14, paddingHorizontal: 12 },
-  btnTxt: { fontSize: 15.5, fontWeight: '800', textAlign: 'center' },
-  go: { marginTop: 16, backgroundColor: colors.red },
-  off: { opacity: 0.4 },
-  goTxt: { color: colors.onRed },
-  no: { marginTop: 8, backgroundColor: colors.line2 },
-  noTxt: { color: colors.ink },
 }));
