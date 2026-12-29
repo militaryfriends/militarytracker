@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { normOnce, onceNote } from '../onceNote';
+import { coachMoment, normOnce, onceNote } from '../onceNote';
 import { normalizeSub } from '../subscription';
 
 const DAY = 86_400_000;
@@ -47,4 +47,20 @@ test('창: 채운 버튼은 결제가 아니라 확인 · 무료로 계속 쓰�
   assert.deepEqual([...src.matchAll(/text: '([^']+)', main: true/g)].map((m) => m[1]), ['확인', '무료로 계속 쓰기']);
   assert.doesNotMatch(src, /TourCoach|CoachHead|할인|놓치|마지막 기회|서두르|아쉽/);
   assert.match(readFileSync('app/_layout.tsx', 'utf8'), /<OnceNote \/>/);
+});
+
+const say = (o: object) => coachMoment({ saved: {}, today: '2027-01-02', joined: '2027-01-02', logDates: [], finished: null, quietDays: 3, ...o } as Parameters<typeof coachMoment>[0])?.kind ?? null;
+test('코치 한마디: 가입한 날 첫 운동 하나를 끝냈을 때만, 한 번', () => {
+  assert.equal(say({}), null);
+  assert.equal(say({ logDates: ['2027-01-02'] }), 'first');
+  assert.equal(say({ logDates: ['2027-01-02'], saved: { first: '2027-01-02' } }), null);
+  assert.equal(say({ logDates: ['2027-01-02', '2027-01-02'] }), null);
+  assert.equal(say({ logDates: ['2027-01-02'], joined: '2027-01-01' }), null); // 다음 날부터는 코치 쪽 인사가 맡는다
+});
+test('코치 한마디: 기간을 다 채운 프로젝트마다 한 번, 오래 비운 사람에게는 하지 않는다', () => {
+  assert.equal(say({ finished: 'p|1' }), 'finished');
+  assert.equal(say({ finished: 'p|1', saved: { finished: 'p|1' } }), null);
+  assert.equal(say({ finished: 'p|2', saved: { finished: 'p|1' } }), 'finished');
+  assert.equal(say({ finished: 'p|1', quietDays: 57 }), null);
+  assert.deepEqual(normOnce({ first: 'a', finished: 'b' }), { first: 'a', finished: 'b' });
 });

@@ -19,6 +19,9 @@ export interface OnceSaved {
   soon?: string;
   ended?: string;
   arrived?: string;
+  /** 2D 코치의 한마디(coachMoment) : 첫 운동을 끝낸 날 · 기간을 다 채운 프로젝트 */
+  first?: string;
+  finished?: string;
   /** 무료 기간이었던 때의 끝나는 날 : 그날 그대로 끝났으면 결제된 돈이 없다 */
   trialEnd?: string;
 }
@@ -30,7 +33,7 @@ export type OnceNote =
 export function normOnce(raw: unknown): OnceSaved {
   const v = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const out: OnceSaved = {};
-  for (const k of ['soon', 'ended', 'arrived', 'trialEnd'] as const) if (typeof v[k] === 'string') out[k] = v[k];
+  for (const k of ['soon', 'ended', 'arrived', 'first', 'finished', 'trialEnd'] as const) if (typeof v[k] === 'string') out[k] = v[k];
   return out;
 }
 
@@ -51,4 +54,13 @@ export function onceNote(o: { now: number; sub: Subscription; saved: OnceSaved; 
     }
   }
   return o.arrived && saved.arrived !== o.arrived ? { kind: 'arrived', tag: o.arrived } : null;
+}
+
+/** 체크인은 4주마다라 두 번 거를 때까지 */
+export const FINISHED_WITHIN_DAYS = 56;
+/** 가입한 날과 끝까지 온 날 코치가 하는 한마디(components/CoachMoment.tsx). 평생 한 번 · 프로젝트마다 한 번 */
+export type CoachMoment = { kind: 'first' | 'finished'; tag: string };
+export function coachMoment(o: { saved: OnceSaved; today: string; joined: string; logDates: readonly string[]; /** 기간이 끝난 프로젝트의 이름표. 아니면 null */ finished: string | null; /** 마지막 체크인부터 지난 날. 오래 비운 사람에게 '끝까지 해냈다'고 하지 않는다 */ quietDays: number }): CoachMoment | null {
+  if (o.finished && o.quietDays <= FINISHED_WITHIN_DAYS && o.saved.finished !== o.finished) return { kind: 'finished', tag: o.finished };
+  return !o.saved.first && o.joined === o.today && o.logDates.length === 1 && o.logDates[0] === o.today ? { kind: 'first', tag: o.today } : null;
 }

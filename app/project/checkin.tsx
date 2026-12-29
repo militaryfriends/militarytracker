@@ -124,6 +124,9 @@ export default function CheckinScreen() {
     if (nutritionPoint(project, m).phase !== 'keep') return null;
     return calcBodyStats(profile, weights, project)?.kcal ?? null;
   }, [project, now, profile, weights]);
+  // 끝났다는 말을 여기서 봤으면 오늘 탭의 코치가 같은 말을 또 하지 않는다(components/CoachMoment.tsx)
+  const endTag = project && now?.ended ? arrivedTag(project) : null;
+  useEffect(() => { if (user && endTag) void markOnce(user.uid, { finished: endTag }); }, [user, endTag]);
   const lastReportId = now?.latest?.reportId ?? null;
   useEffect(() => {
     if (!lastReportId) return;
