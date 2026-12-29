@@ -49,6 +49,7 @@ import { isRecentAccount, onboardFirst, onboardedKey } from '../utils/newAccount
 import { askAccount, companiesOf, loginWays, passwordGone } from '../utils/socialLogin';
 import { forgetMyFoods } from './myFoods';
 import { saveMessUnit } from './mess';
+import { forgetYear } from './year';
 import type { User } from '../types';
 import { keepPieces } from '../data/equipment';
 import { t } from '../i18n';
@@ -276,6 +277,7 @@ export async function deleteUserAccount(): Promise<void> {
   await clearLoginWays();
   // '온보딩을 끝냈다'는 기기 표시도 같이 지운다(12/21 5차 · 통14)
   if (uid) forgetOnboarded(uid);
+  if (uid) forgetYear(uid);
 }
 
 // ─── 사용자 문서 구독 ─────────────────────────────────────────────────────

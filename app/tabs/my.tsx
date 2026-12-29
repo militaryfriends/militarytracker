@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { SourcesLink } from '../../src/components/SourcesLink';
 import { MyPlan, PlanTags } from '../../src/components/PlanMark';
 import { TabFade } from '../../src/components/TabBar';
+import { YearStrip } from '../../src/components/year/MyYear';
 import { MyBodyCard } from '../../src/components/body/MyBodyCard';
 import {
   View, ScrollView, StyleSheet,
@@ -214,6 +215,7 @@ export default function MyScreen() {
         <ScreenTip k="my" text="3D 몸이 내 몸과 다르면 아래 '내 몸 맞추기'를 눌러 고쳐요." />
         <RemeasureNote />
         <MyBodyCard onWeigh={goWeigh} />
+        <YearStrip />
 
         {/* 이번 주 숫자 — 한 세트라도 기록이 있을 때만. 월요일 아침마다 0 · 0kg · −100% 가 뜨던 줄(12/25 빼기 점검) */}
         {weekSets > 0 ? (

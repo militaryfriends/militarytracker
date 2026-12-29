@@ -16,7 +16,7 @@ import type { UserProfile, WorkoutLog } from '../types';
 import { calcBodyStats } from '../utils/body';
 import { normBook, type AskTab } from '../utils/coachBook';
 import { tuneAsk } from '../utils/coachAsk';
-import { careKind } from '../utils/coachCare';
+import { type CareKind, careKind } from '../utils/coachCare';
 import { hearTalk } from '../utils/coachEar';
 import {
   answerTalk, between, careOf, freshLine, holidayOf, missTalk, pctToldOf, pickTalk, QUOTE_DAYS, replyTo, seeTalk, softOf, toldPct, toldTalk, usedLine, yesterday, type Picked, type TalkLog,
@@ -36,6 +36,7 @@ import { carefulNow, ledgerNow, moneyFirst, moneySlot, wroteNow } from './nudgeL
 import { localDate } from './workoutService';
 import { LOGS_KEEP } from './session';
 import { monthsToday, weekRun } from '../utils/stageCheer';
+import { ASSISTED } from '../utils/yearScenes';
 
 const DAY = 86_400_000;
 const isLift = (l: WorkoutLog) => l.dayIdx !== CARDIO_DAY_IDX && l.totalSets > 0;
@@ -78,6 +79,12 @@ function moveOf(list: readonly { date: string; kg: number }[], today: string): n
   return (b - a) / a;
 }
 
+/** 오늘 든 무게가 작년 기록의 최고 무게를 넘었나. 작년에 그 종목을 한 적이 있어야 한다 */
+function overLastYear(mine: readonly WorkoutLog[], before: readonly WorkoutLog[], id: string | null): boolean {
+  const top = (ls: readonly WorkoutLog[]) => Math.max(0, ...ls.flatMap((l) => l.exercises.filter((x) => x.id === id).map((x) => x.best?.w ?? 0)));
+  const last = top(before.filter((l) => l.date < '2027-01-01'));
+  return !!id && !ASSISTED.has(id) && last > 0 && top(mine) > last && top(mine) > top(before);
+}
 const nameOf = (id: string): string => tr(exById(id)?.n ?? '');
 
 export function factsNow(at: number = Date.now()): Facts | null {
@@ -137,6 +144,7 @@ export function factsNow(at: number = Date.now()): Facts | null {
     week: weekStreak(lifts).filter(Boolean).length, weekAll: weekStreak(s.logs).filter(Boolean).length,
     idle: moved ? between(moved.date, date) : null, away: log.seen === today ? log.away : log.seen ? between(log.seen, today) : null, weekGoal: s.plan?.days.length ?? 0, streak: currentStreakDays(s.logs),
     offDay: !!week && week.some((x) => x !== null) && week[now.getDay()] === null,
+    y27: date.startsWith('2027-01-') ? { week1: date >= '2027-01-04' && date <= '2027-01-10', overLast: overLastYear(mine, before, done ? newBest(mine, before, user.stats?.pr) : null) } : null,
     pr: ((id) => (id ? nameOf(id) : null))(done ? newBest(mine, before, user.stats?.pr) : null), stuck: ((id) => (id ? nameOf(id) : null))(sameThrice(ids, lifts)),
     slots: [...new Set(mineToday.map((m) => m.t))],
     ate: Object.fromEntries([...new Set(mineToday.map((m) => m.t))].flatMap((x) => { const n = dish(x); return n ? [[x, n]] : []; })), kcal: eaten?.kcal ?? 0, kcalGoal: body?.kcal ?? 0, protein: eaten?.p ?? 0, proteinGoal: body?.protein ?? 0,
@@ -276,6 +284,11 @@ export function noteTalk(text: string, at: number): void {
   if (k) return;
   const a = hearTalk(text, !!tuneAsk(text, at, [])?.pain.length);
   if (a) edit((l) => answerTalk(l, a, { today: careDay(at), now: at }));
+}
+/** 이미 가려낸 말의 때만 적는다(새해 다짐처럼 대화가 아닌 자리에서 걸러낸 것) */
+export function noteCare(kind: CareKind, at: number): void {
+  if (kind === 'crisis') edit((l) => ({ ...l, crisis: at }));
+  else if (kind === 'eating' || kind === 'pills') edit((l) => ({ ...l, food: at }));
 }
 /** 앱을 켠 날을 적는다(탭에 들어올 때마다 부르지만 하루에 한 번만 바뀐다) */
 export function seenNow(at: number = Date.now()): void {
