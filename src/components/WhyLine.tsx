@@ -4,14 +4,14 @@ import { Text } from './Text';
 import { PressableScale } from '../ui';
 import { colors, themed, useThemeMode } from '../theme';
 
-export function WhyLine({ text, undo }: { /** 이미 옮긴 글 */ text: string; undo?: () => void }) {
+export function WhyLine({ text, undo, act = '되돌리기' }: { /** 이미 옮긴 글 */ text: string; undo?: () => void; act?: string }) {
   useThemeMode();
   return (
     <View style={s.row}>
       <Text noTr style={s.txt}>{text}</Text>
       {undo ? (
         <PressableScale haptic="select" hitSlop={12} onPress={undo} accessibilityRole="button">
-          <Text style={s.undo}>되돌리기</Text>
+          <Text style={s.undo}>{act}</Text>
         </PressableScale>
       ) : null}
     </View>

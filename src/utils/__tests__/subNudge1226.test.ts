@@ -24,7 +24,7 @@ const seen = (...list: [string, number][]) => list.reduce<NudgeSaved['views']>((
 const saved = (p: Partial<NudgeSaved> = {}): NudgeSaved => ({ views: [], last: 0, closes: 0, paywall: 0, ...p });
 const gate = (p: Partial<NudgeGate> = {}): NudgeGate => ({
   now: NOW, kind: 'stuck', path: '/tabs/form', known: true, pro: false, checking: false, offer: false, joinedDays: 5,
-  inWorkout: false, busy: false, unsaved: false, troubleMs: null, endedAt: 0, ratedToday: false, saved: saved(), ...p,
+  inWorkout: false, away: false, busy: false, unsaved: false, troubleMs: null, endedAt: 0, ratedToday: false, saved: saved(), ...p,
 });
 
 // ─── 띄우는 순간 넷 ───
@@ -131,6 +131,7 @@ test('안 띄우는 때 : 하나만 걸려도 멈춘다', () => {
     [{ joinedDays: 0.99 }, 'firstDay'],
     [{ joinedDays: NaN }, 'firstDay'],
     [{ inWorkout: true }, 'workout'],
+    [{ away: true }, 'away'],
     [{ busy: true }, 'busy'],
     [{ unsaved: true }, 'trouble'],
     [{ troubleMs: 0 }, 'trouble'],

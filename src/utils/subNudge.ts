@@ -129,6 +129,8 @@ export interface NudgeGate {
   /** 쓰기 시작한 지 며칠(rateMoment.ts daysSinceFirst). 모르면 NaN */
   joinedDays: number;
   inWorkout: boolean;
+  /** 며칠 쉬어 가는 중인가(12/30). 쉬겠다는 사람에게 권하지 않는다. 결제 안내는 이 문을 지나지 않아 그대로 나온다 */
+  away: boolean;
   /** 다른 창이나 화면 둘러보기가 떠 있나 */
   busy: boolean;
   /** 서버에 못 올린 기록이 남아 있나 */
@@ -150,7 +152,7 @@ const PLACE: Record<NudgeKind, RegExp> = {
   protein: /^\/tabs(\/|$)/,
 };
 
-export type NudgeStop = 'unknown' | 'pro' | 'offer' | 'firstDay' | 'workout' | 'place' | 'busy' | 'trouble' | 'rated' | 'paywall' | 'rest';
+export type NudgeStop = 'unknown' | 'pro' | 'offer' | 'firstDay' | 'workout' | 'away' | 'place' | 'busy' | 'trouble' | 'rated' | 'paywall' | 'rest';
 
 const resting = (now: number, at: number, days: number): boolean => at > 0 && now - at < days * DAY_MS;
 
@@ -161,6 +163,7 @@ export function nudgeStop(g: NudgeGate): NudgeStop | null {
   if (g.offer !== false) return g.offer ? 'offer' : 'unknown';
   if (!(g.joinedDays >= JOINED_DAYS)) return 'firstDay';
   if (g.inWorkout) return 'workout';
+  if (g.away) return 'away';
   if (!PLACE[g.kind].test(g.path)) return 'place';
   if (g.busy) return 'busy';
   if (g.unsaved || (g.troubleMs !== null && g.troubleMs < TROUBLE_QUIET_MS)) return 'trouble';
