@@ -13,6 +13,7 @@ import { PressableScale, haptic } from '../../src/ui';
 import { Screen, TopBar, PrimaryBtn, useSafeBack } from '../../src/components/ui';
 import { showAlert } from '../../src/utils/alert';
 import { useAuthStore } from '../../src/stores/authStore';
+import { useAppStore } from '../../src/stores/appStore';
 import { usePhotoPicker } from '../../src/components/feedback/PhotoPicker';
 import { pickFailText } from '../../src/components/feedback/shrink';
 import {
@@ -27,10 +28,16 @@ const KINDS: { value: FeedbackKind; label: string; hint: string }[] = [
   { value: 'etc', label: '기타', hint: '그 밖의 이야기' },
 ];
 
+/** 같이 보내는 코치 답의 길이 */
+const REPLY_MAX = 600;
+
 export default function FeedbackScreen() {
   useThemeMode();
   const goBack = useSafeBack('/tabs/home');
-  const { from } = useLocalSearchParams<{ from?: string }>();
+  const { from, wrong } = useLocalSearchParams<{ from?: string; wrong?: string }>();
+  // 코치 답 아래 '이 답이 틀렸어요'로 왔으면 그 답을 같이 보낸다 — 무엇을 보내는지 화면에 보인다
+  const [reply] = useState(() => (wrong ? useAppStore.getState().chat.find((m) => m.role === 'assistant' && String(m.at) === wrong)?.content.trim().slice(0, REPLY_MAX) ?? '' : ''));
+  const max = reply ? FEEDBACK_MAX_TEXT - REPLY_MAX - 40 : FEEDBACK_MAX_TEXT;
   const user = useAuthStore((st) => st.user);
   const picker = usePhotoPicker();
   const [kind, setKind] = useState<FeedbackKind>('bug');
@@ -68,8 +75,9 @@ export default function FeedbackScreen() {
     if (!canSend) return;
     setBusy('send');
     try {
-      await sendFeedback({ kind, text, photos, where: typeof from === 'string' ? from : '', name: user?.displayName ?? '' });
+      await sendFeedback({ kind, text: reply ? [text.trim(), '', t('코치 답'), reply].join('\n') : text, photos, where: typeof from === 'string' ? from : '', name: user?.displayName ?? '' });
       haptic.success();
+      if (reply) { showAlert('보냈어요', '알려 주셔서 고마워요. 어디가 틀렸는지 확인하고 고칠게요.'); goBack(); return; }
       showAlert('보냈어요', "고맙습니다. 확인하고 고쳐 둘게요. 보낸 글은 아래 '내가 보낸 의견'에서 다시 보고 고칠 수 있어요.");
       setText('');
       setPhotos([]);
@@ -88,11 +96,17 @@ export default function FeedbackScreen() {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <Text style={s.lead}>
-            써 보면서 이상하거나 불편한 점을 알려 주세요. 화면을 찍은 사진(스크린샷)을 같이 보내 주시면 가장 빨리 고칠 수 있어요.
+            {reply ? '죄송해요. 어디가 틀렸는지 한 줄만 알려 주세요.' : '써 보면서 이상하거나 불편한 점을 알려 주세요. 화면을 찍은 사진(스크린샷)을 같이 보내 주시면 가장 빨리 고칠 수 있어요.'}
           </Text>
+          {reply ? (
+            <View style={s.reply}>
+              <Text style={s.replyHead}>같이 보내는 코치 답</Text>
+              <Text noTr style={s.replyTxt}>{reply}</Text>
+            </View>
+          ) : null}
 
-          <Text style={s.label}>어떤 내용인가요?</Text>
-          <View style={s.kinds}>
+          {reply ? null : <Text style={s.label}>어떤 내용인가요?</Text>}
+          {reply ? null : <View style={s.kinds}>
             {KINDS.map((k) => {
               const on = kind === k.value;
               return (
@@ -103,20 +117,20 @@ export default function FeedbackScreen() {
                 </PressableScale>
               );
             })}
-          </View>
+          </View>}
 
-          <Text style={s.label}>무슨 일이 있었나요?</Text>
+          <Text style={s.label}>{reply ? '어디가 틀렸나요?' : '무슨 일이 있었나요?'}</Text>
           <TextInput
             value={text}
-            onChangeText={(v) => setText(v.slice(0, FEEDBACK_MAX_TEXT))}
-            placeholder={t('예: 운동 끝내기를 눌렀는데 기록이 안 남았어요. 어디서 무엇을 눌렀는지 적어 주시면 좋아요.')}
+            onChangeText={(v) => setText(v.slice(0, max))}
+            placeholder={reply ? t('예: 저는 벤치프레스를 한 적이 없어요.') : t('예: 운동 끝내기를 눌렀는데 기록이 안 남았어요. 어디서 무엇을 눌렀는지 적어 주시면 좋아요.')}
             placeholderTextColor={colors.muted}
             multiline
             textAlignVertical="top"
             style={s.input}
-            accessibilityLabel={t('무슨 일이 있었나요?')}
+            accessibilityLabel={reply ? t('어디가 틀렸나요?') : t('무슨 일이 있었나요?')}
           />
-          <Text style={s.count}>{text.length} / {FEEDBACK_MAX_TEXT}</Text>
+          <Text style={s.count}>{text.length} / {max}</Text>
 
           <Text style={s.label}>{t('사진 ({n}/{max})', { n: photos.length, max: FEEDBACK_MAX_PHOTOS })}</Text>
           {picker.available ? (

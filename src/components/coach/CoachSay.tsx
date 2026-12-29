@@ -1,6 +1,6 @@
 /**
  * 2D 코치의 한마디(12/29 대표: "좋은아침이에요 2d 그림이 나타나서 오늘도 화이팅 해볼까요?") — 화면을 막지 않고 잠깐 나왔다가 스스로 물러난다.
- * 고르는 답(picks)은 세 개까지. 답을 받으면 부르는 쪽이 text 를 바꾼다(시계가 다시 돈다). 꼭 답을 받아야 하는 물음은 CoachWindow.
+ * 고르는 답(picks)은 세 개까지. 컨디션 물음만 넷('며칠 쉴게요', 12/30)이고 그때는 두 줄로 나눈다. 답을 받으면 부르는 쪽이 text 를 바꾼다(시계가 다시 돈다). 꼭 답을 받아야 하는 물음은 CoachWindow.
  *   <CoachSay text="좋은 아침이에요." bottom={useTabSpace() + 8} onClose={…} picks={[{ label: '좋아요', onPress: … }]} />
  * 절대 위치라 화면(또는 탭) 맨 바깥 View 의 마지막 자식으로 둔다.
  * 화면을 어둡게 하지 않으므로 코치는 카드 안에 앉는다 — 카드 위로 솟으면 뒤의 버튼 글자를 덮는다(12/29 관제 검수: '이대로 먹었어요').
@@ -77,8 +77,8 @@ export function CoachSay({ text, quote, picks, pose = 'finger', bottom, onClose,
         </Pressable>
         {n ? (
           <View style={s.picks}>
-            {picks!.slice(0, 3).map((p) => (
-              <PressableScale key={p.label} haptic="select" style={s.pick} onPress={p.onPress} accessibilityRole="button">
+            {picks!.slice(0, 4).map((p) => (
+              <PressableScale key={p.label} haptic="select" style={[s.pick, n > 3 && s.half]} onPress={p.onPress} accessibilityRole="button">
                 <Text noTr style={s.pickTxt} maxFontSizeMultiplier={1.3}>{p.label}</Text>
               </PressableScale>
             ))}
@@ -102,5 +102,6 @@ const s = themed(() => StyleSheet.create({
   quote: { fontSize: 13.5, lineHeight: 20, color: colors.mid, marginTop: 6 },
   picks: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingBottom: 14 },
   pick: { flexGrow: 1, flexBasis: 88, minHeight: 46, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 10, backgroundColor: colors.line2 },
+  half: { flexBasis: '45%' },
   pickTxt: { fontSize: 14.5, lineHeight: 20, fontWeight: '800', color: colors.ink, textAlign: 'center' },
 }));

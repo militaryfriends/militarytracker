@@ -10,6 +10,7 @@ import { colors, themed, useThemeMode } from '../theme';
 import { PressableScale, Segmented } from '../ui';
 import { askExactAlarm, canNudge, exactAlarmState, notifPermission, nudgePreview, previewNotice, scheduleCheckinNotices, scheduleSubNotices, scheduleWorkoutTimes, setNudgePrefs, useNudgePrefs, type ExactAlarm } from '../services/reminders';
 import { checkinDueIn } from './body/progress';
+import { RestSetting } from './RestSetting';
 import { useAppStore } from '../stores/appStore';
 import { useEntitlement } from '../hooks/useEntitlement';
 import { webSwitch } from '../ui/webSwitch';
@@ -192,6 +193,7 @@ export function NudgeSettings() {
       ) : (
         <Text style={s.hint}>꺼 두면 쉬어도 부르지 않아요.</Text>
       )}
+      <RestSetting />
       <View style={s.subRow}>
         <View style={{ flex: 1 }}>
           <Text style={s.title}>구독 알림</Text>
