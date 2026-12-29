@@ -36,7 +36,7 @@ import { carefulNow, ledgerNow, moneyFirst, moneySlot, wroteNow } from './nudgeL
 import { localDate } from './workoutService';
 import { LOGS_KEEP } from './session';
 import { monthsToday, weekRun } from '../utils/stageCheer';
-import { cutOf } from '../utils/careLog';
+import { cutOf, normLog } from '../utils/careLog';
 import type { Joint } from '../data/joints';
 import { careAnswer, careFacts } from './careFollow';
 import { closeHurt, noteHurt } from './careNow';
@@ -123,16 +123,18 @@ export function factsNow(at: number = Date.now()): Facts | null {
   const kept = careOf(log, at);
   const crisis = kinds.some((x) => x.k === 'crisis' && at - x.at < 14 * DAY);
   const food = kinds.some((x) => x.k === 'eating' || x.k === 'pills');
+  const followed = careFacts({ ids, mine, lifts, today });
   return {
     hour: now.getHours(), dow: now.getDay(), holiday: holidayOf(date, getLang()),
-    run: weekRun(lifts.map((l) => l.date), date, s.logs.length < LOGS_KEEP), months: monthsToday(careDay(first), today), trial: normalizeSub(user.sub).status === 'trial',
+    run: weekRun(lifts.map((l) => l.date), date, s.logs.length < LOGS_KEEP, normLog(s.careLog).rests), months: monthsToday(careDay(first), today), trial: normalizeSub(user.sub).status === 'trial',
     joined: localDate(new Date(first)) === date ? 0 : between(careDay(first), today),
-    day: day && ids.length ? tr(day.name) : null, mins: care.mins ? Math.min(care.mins, mins) : mins, moves: ids.map(nameOf),
+    // 쉬겠다고 한 동안에는 오늘 할 운동이 없는 것으로 본다 — 운동하자는 말도, 며칠 만이라는 말도 나오지 않는다(12/30)
+    day: day && ids.length && !followed.resting ? tr(day.name) : null, mins: care.mins ? Math.min(care.mins, mins) : mins, moves: ids.map(nameOf),
     done, doneAgo: last ? Math.max(0, (at - Date.parse(last.createdAt)) / 3_600_000) : 0, doneName: last ? tr(last.dayName) : '',
     partial: !!last && planned > 0 && last.exercises.length * 2 < planned && !lightDaysOf(s.care).includes(last.date) && !(s.care.asks ?? []).some((x) => x.on === today)
       // 시간 · 아픈 곳 · 오늘만 바꾸기로 줄인 날은 다 한 것이다
       && !isOn(care) && s.todayOnly?.on !== today,
-    total: Math.max(user.stats?.totalLogs ?? 0, lifts.length), gap: before[0] ? between(before[0].date, date) : null, didYesterday: !!before[0] && between(before[0].date, date) === 1,
+    total: Math.max(user.stats?.totalLogs ?? 0, lifts.length), gap: before[0] && !followed.resting && !followed.restBack ? between(before[0].date, date) : null, didYesterday: !!before[0] && between(before[0].date, date) === 1,
     week: weekStreak(lifts).filter(Boolean).length, weekAll: weekStreak(s.logs).filter(Boolean).length,
     idle: moved ? between(moved.date, date) : null, away: log.seen === today ? log.away : log.seen ? between(log.seen, today) : null, weekGoal: s.plan?.days.length ?? 0, streak: currentStreakDays(s.logs),
     offDay: !!week && week.some((x) => x !== null) && week[now.getDay()] === null,
@@ -147,7 +149,7 @@ export function factsNow(at: number = Date.now()): Facts | null {
     soft: softOf(log, today) || crisis || food || kept.soft,
     noFood: crisis || food || kept.noFood,
     canChat: pro,
-    ...careFacts({ ids, mine, lifts, today }),
+    ...followed,
     before: yesterday(log, today), like: log.like ? nameOf(log.like) || null : null, when: log.when ?? null,
   };
 }

@@ -5,9 +5,12 @@
 import { useAppStore } from '../stores/appStore';
 import { useAuthStore } from '../stores/authStore';
 import { careDay } from '../utils/todayFit';
+import { CARDIO_DAY_IDX } from '../data/cardio';
 import type { AvoidNote } from '../utils/coachBook';
 import { normLog, whyNow, type SwapWhy } from '../utils/careLog';
 import { hurtSaid } from '../utils/careFollow';
+import { endRest, restNow, startRest, type Rest } from '../utils/restDays';
+import { weekRun } from '../utils/stageCheer';
 import type { Joint } from '../data/joints';
 import { saySorry } from '../utils/sorry';
 import { undoProfileNote } from './coachDo';
@@ -34,6 +37,22 @@ export function easeToday(kg: number): () => void {
 }
 /** 못 먹는 음식에 넣은 뒤 */
 export const noteFood = (n: AvoidNote) => edit({ food: { on: careDay(), words: n.words, note: n.id, now: useAppStore.getState().profile?.allergy ?? '' } });
+
+/** 며칠 쉬어 간다 — 되돌리는 일을 돌려준다. 알림은 탭 화면이 이 값을 보고 다시 예약한다 */
+export function restFor(days: number): () => void {
+  const was = logNow().rests;
+  edit({ rests: startRest(was, days, careDay(), Date.now()) });
+  return () => edit({ rests: was });
+}
+/** 그만큼 쉬고 돌아온 날 운동하면 주 연속이 정말 이어지나 — 그럴 때만 그대로 두겠다고 말한다 */
+export function keepsRun(days: number): boolean {
+  const next = startRest(logNow().rests, days, careDay(), Date.now());
+  const back = next[next.length - 1].back;
+  const dates = useAppStore.getState().logs.filter((l) => l.dayIdx !== CARDIO_DAY_IDX && l.totalSets > 0).map((l) => l.date);
+  return weekRun([...dates, back], back, true, next) > 1;
+}
+export const restDone = () => edit({ rests: endRest(logNow().rests, careDay()) });
+export const restingNow = (): Rest | null => restNow(logNow().rests, careDay(), useAppStore.getState().logs[0]?.createdAt);
 
 /** 오늘 운동을 바꾸기 전으로 */
 export function undoToday(): void {

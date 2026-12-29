@@ -27,7 +27,7 @@ test('상황표 — 열쇠가 겹치지 않고, 답마다 받는 말이 있고, 
   }
   // 같은 글이 두 상황에 있으면 하나를 쓴 날 다른 하나도 막힌다
   const say = TALKS.flatMap((x) => [...x.lines, ...(x.ate?.lines ?? [])]); assert.equal(new Set(say).size, say.length);
-  for (const x of TALKS) for (const p of x.picks ?? []) { assert.ok(REPLIES[p.re ?? p.a], `${x.id} ${p.label}`); assert.ok((x.picks ?? []).length <= 3); }
+  for (const x of TALKS) for (const p of x.picks ?? []) { assert.ok(REPLIES[p.re ?? p.a], `${x.id} ${p.label}`); assert.ok((x.picks ?? []).length <= (x.id === 'feel' ? 4 : 3)); }
   for (const r of Object.values(REPLIES)) if (r.act === 'light' || r.act === 'short' || r.act === 'healed') assert.ok(r.plain?.length, '이어 줄 수 없을 때의 말');
     else if (r.act) assert.ok(ACT_LABEL[r.act]);
   // 빈칸은 채워진다

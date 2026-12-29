@@ -12,7 +12,7 @@
  */
 import { RUN_WEEKS } from '../utils/stageCheer';
 import type { AskTab } from '../utils/coachBook';
-import { CARE_REPLIES, CARE_TALKS, type CareAns, type CareFacts } from './careTalk';
+import { CARE_REPLIES, CARE_TALKS, PAUSE_PICK, type CareAns, type CareFacts } from './careTalk';
 
 /** 회원이 고른 답 — 기기에 적어 두고 다음 날 이어서 쓴다 */
 export type Ans =
@@ -257,7 +257,7 @@ export const TALKS: readonly Talk[] = [
   { id: 'ready', tabs: ['plan'], rank: 2, every: 4, push: true, any: true, when: (f) => todo(f) && !f.offDay && f.total > 0,
     lines: ['오늘은 {d}, {n}분쯤 걸려요. 바로 해 볼까요?', '{d} 준비됐어요. 지금 해 볼까요?', '오늘 {d}, 할 만하시겠어요?', '{d} 차례예요. 지금 시작할까요?'], vars: (f) => ({ d: f.day ?? '', n: f.mins }), picks: GOING },
   { id: 'feel', tabs: HOME, rank: 2, every: 3, when: (f) => todo(f) && !f.offDay && f.total > 0,
-    lines: ['오늘 컨디션은 어때요?', '오늘 몸은 좀 어떠세요?', '오늘 하루 어때요?', '몸 상태는 괜찮으세요?', '오늘은 힘이 좀 나요?', '요즘 컨디션 괜찮아요?'], picks: FEEL },
+    lines: ['오늘 컨디션은 어때요?', '오늘 몸은 좀 어떠세요?', '오늘 하루 어때요?', '몸 상태는 괜찮으세요?', '오늘은 힘이 좀 나요?', '요즘 컨디션 괜찮아요?'], picks: [...FEEL, { a: 'pause', label: PAUSE_PICK }] },
   { id: 'sleep', tabs: HOME, rank: 2, every: 6, when: (f) => am(f),
     lines: ['잘 주무셨어요?', '간밤에 푹 주무셨어요?', '좋은 아침이에요. 잠은 잘 주무셨어요?'], picks: [{ a: 'slept', label: '잘 잤어요' }, { a: 'badSleep', label: '설쳤어요' }] },
   { id: 'weekendPlan', tabs: HOME, rank: 2, every: 7, when: (f) => dow(f, 6, 0) && todo(f) && f.total > 0,

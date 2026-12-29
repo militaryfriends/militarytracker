@@ -7,6 +7,7 @@
  */
 import { JOINTS, type Joint } from '../data/joints';
 import type { PlanDay } from '../types';
+import type { Rest } from './restDays';
 import { normCare, todayOf, type Care } from './todayFit';
 
 /** 가볍게 · 짧게 줄인 까닭 — 회원이 고른 답. said = 회원이 그 값을 직접 골랐다 */
@@ -41,8 +42,8 @@ export interface Tried { on: string; list: { day: number; from: string; to: stri
 /** 무게가 버겁다고 한 종목. go = 가볍게 하기로 한 날과 뺄 무게 */
 export interface Heavy { on: string; ex: string; go?: { on: string; kg: number } }
 
-export interface CareLog { why: TodayWhy | null; swap: SwapWhy | null; food: FoodWhy | null; hurt: HurtSaid | null; tried: Tried | null; heavy: Heavy | null }
-export const NO_LOG: CareLog = { why: null, swap: null, food: null, hurt: null, tried: null, heavy: null };
+export interface CareLog { why: TodayWhy | null; swap: SwapWhy | null; food: FoodWhy | null; hurt: HurtSaid | null; tried: Tried | null; heavy: Heavy | null; /** 쉬어 간 날들(utils/restDays.ts) */ rests: Rest[] }
+export const NO_LOG: CareLog = { why: null, swap: null, food: null, hurt: null, tried: null, heavy: null, rests: [] };
 
 const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null);
@@ -92,10 +93,12 @@ function normHeavy(raw: unknown): Heavy | null {
   const r = obj(raw); const go = obj(r?.go);
   return r && isDay(r.on) && typeof r.ex === 'string' ? { on: r.on, ex: r.ex, ...(go && isDay(go.on) && Number(go.kg) > 0 ? { go: { on: go.on, kg: Number(go.kg) } } : {}) } : null;
 }
+const normRests = (raw: unknown): Rest[] => (Array.isArray(raw) ? raw : []).map(obj)
+  .filter((r) => !!r && isDay(r.from) && isDay(r.back) && r.back > r.from).map((r) => ({ from: r!.from as string, back: r!.back as string, at: Number(r!.at) || 0 })).slice(-12);
 /** 저장본이 옛 모양이거나 깨졌으면 그 칸만 버린다 */
 export function normLog(raw: unknown): CareLog {
   const r = obj(raw) ?? {};
-  return { why: normWhy(r.why), swap: normSwap(r.swap), food: normFood(r.food), hurt: normHurt(r.hurt), tried: normTried(r.tried), heavy: normHeavy(r.heavy) };
+  return { why: normWhy(r.why), swap: normSwap(r.swap), food: normFood(r.food), hurt: normHurt(r.hurt), tried: normTried(r.tried), heavy: normHeavy(r.heavy), rests: normRests(r.rests) };
 }
 
 // ─── 오늘 운동이 바뀐 까닭 ──────────────────────────────────────────────────

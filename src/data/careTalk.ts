@@ -38,9 +38,11 @@ export interface CareFacts {
   tried?: string | null;
   /** 버겁다고 한 종목이 오늘 있다 */
   heavy?: { ex: string; kg: number } | null;
+  /** 며칠 쉬겠다고 한 동안인가 · 오늘이 다시 시작하는 날인가 */
+  resting?: boolean; restBack?: boolean;
 }
 /** 상황표의 답에 더하는 것 */
-export type CareAns = 'triedOk' | 'triedNo' | 'lighter' | 'asIs';
+export type CareAns = 'triedOk' | 'triedNo' | 'lighter' | 'asIs' | 'pause' | 'backLight' | 'backSame';
 
 const awake = (f: Facts) => f.hour >= 4 && f.hour < 22;
 const todo = (f: Facts) => !!f.day && !f.done && awake(f);
@@ -49,6 +51,11 @@ const BOTH = ['home', 'plan'] as const;
 
 /** 상황표에 이어 붙는 말(규칙은 그쪽 머리말 그대로) */
 export const CARE_TALKS: readonly Talk[] = [
+  { id: 'restBack', tabs: BOTH, rank: 5, every: 1, any: true, when: (f) => !!f.restBack && todo(f),
+    lines: ['오늘부터 다시예요. 첫날은 가볍게 할까요?', '잘 쉬고 오셨어요? 첫날이니 가볍게 할까요?', '쉬는 날이 끝났어요. 오늘은 가볍게 시작할까요?'],
+    picks: [{ a: 'backLight', label: '가볍게 할게요' }, { a: 'backSame', label: '평소대로 할게요' }, { a: 'pause', label: '며칠 더 쉴게요' }] },
+  { id: 'resting', tabs: ['home'], rank: 3, every: 3, when: (f) => !!f.resting && awake(f),
+    lines: ['푹 쉬고 계세요? 루틴은 그대로 있어요.', '쉬는 중이시죠. 기록도 루틴도 그대로예요.', '편하게 쉬세요. 다시 시작하는 날 봐요.'] },
   { id: 'hurtOff', tabs: BOTH, rank: 5, every: 7, any: true, when: (f) => !!f.hurtDay?.off && todo(f), vars: hurtVars,
     lines: ['오늘 {d} 날이에요. 피해서 하고 있는 {j}{v} 좀 어때요?', '아프다고 하신 {j}{v} 오늘 어때요? {d} 날이라서요.', '{d} 하기 전에요. {j}{v} 이제 좀 괜찮아요?'],
     picks: [{ a: 'healed', label: '이제 괜찮아요' }, { a: 'still', label: '아직 아파요' }] },
@@ -68,5 +75,30 @@ export const CARE_REPLIES: Record<string, Reply> = {
   triedOk: { lines: ['좋아요. 그럼 앞으로도 이걸로 할게요.', '다행이에요. 루틴에 그대로 둘게요.'] },
   triedNo: { lines: ['알겠어요. 운동 탭의 편집에서 언제든 바꿀 수 있어요.'] },
   lighter: { lines: ['좋아요. 오늘은 그만큼 내려서 해요.'] },
+  // 창을 열 수 없을 때만 나간다(이미 쉬는 중)
+  pause: { lines: ['알겠어요. 편하게 쉬세요.'] },
+  backLight: { lines: ['좋아요. 오늘은 천천히 시작해요.'] },
+  backSame: { lines: ['좋아요. 하던 대로 시작해요.', '알겠어요. 오늘 운동은 그대로 둘게요.'] },
   asIs: { lines: ['좋아요. 버거우면 하다가 내려도 돼요.', '알겠어요. 지난번 무게 그대로 둘게요.'] },
 };
+
+// ─── 쉬어 가기 ─────────────────────────────────────────────────────────────
+
+export const PAUSE_PICK = '며칠 쉴게요';
+export const PAUSE_ASK = {
+  title: '얼마나 쉬어 갈까요?', go: '쉬어 가기',
+  /** 주 연속이 있을 때 · 없을 때 */
+  run: '쉬는 동안 운동 알림은 꺼 두고, 주 연속 기록은 그대로 둘게요.', plain: '쉬는 동안 운동 알림은 꺼 둘게요.',
+};
+/** {d} 다시 시작하는 날 */
+export const PAUSED = '다녀오세요. {d}에 다시 부를게요.';
+/** 결석 알림을 꺼 둔 회원에게는 그날 부르지 않는다 */
+export const PAUSED_OFF = '다녀오세요. {d}부터 다시 해요.';
+export const EASED_BACK = '오늘만 가볍게 줄였어요';
+/** 설정 › 알림 */
+export const PAUSE_SET = {
+  title: '며칠 쉬어 가기', sub: '운동 알림을 잠깐 꺼요. 주 연속 기록은 2주까지 그대로 둬요. 구독 알림은 그대로 와요.',
+  on: '{d}까지 쉬는 중이에요', end: '지금 끝내기',
+};
+/** 다시 시작하는 날 아침의 알림 */
+export const BACK_NOTICE = { title: '오늘부터 다시예요', body: '첫날은 가볍게 해도 돼요. 루틴은 그대로 있어요.' };

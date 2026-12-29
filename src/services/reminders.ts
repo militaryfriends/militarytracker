@@ -27,6 +27,8 @@ import {
 import { onStopwatchTap, stopwatchClear, stopwatchOn, stopwatchShow } from './stopwatch';
 import type { StopwatchState } from '../utils/stopwatchState';
 import PALETTE from '../theme/palette.json';
+import { BACK_NOTICE } from '../data/careTalk';
+import { afterRest, backAt, type Rest } from '../utils/restDays';
 
 type N = typeof import('expo-notifications');
 let mod: N | null | undefined;
@@ -206,6 +208,34 @@ export function nudgePreview(level: NudgeLevel, hurt: boolean, home: boolean): N
   return comebackLines({ plan, level: lv, times, hurt, home, memo: quoteMemo ?? { ...newMemo(), seed: 'mt' }, now }).plan;
 }
 
+// ─── 쉬어 가기(12/30) ────────────────────────────────────────────────────────
+/** 회원이 쉬겠다고 한 동안(쉬고 와서 아직 운동하지 않은 것까지) — 이 사이에는 운동 알림을 예약하지 않는다. 구독 알림은 그대로다(utils/restDays.ts). 기기에 적는 곳은 appStore.careLog */
+let resting: Rest | null = null;
+export const setResting = (r: Rest | null): void => { resting = r; };
+const BACK_TAG = 'rest-back';
+/** 다시 시작하는 날 아침에 한 번. 결석 알림을 꺼 둔 사람은 부르지 않는다. 권한은 여기서 묻지 않는다 */
+export function scheduleBack(): Promise<void> { return serial(BACK_TAG, scheduleBackNow); }
+async function scheduleBackNow(): Promise<void> {
+  const n = notifications();
+  if (!n) return;
+  try {
+    if (await ensurePerm(n, false) !== 'granted') return;
+    const all = await n.getAllScheduledNotificationsAsync();
+    await Promise.all(all
+      .filter((x) => (x.content.data as { tag?: string } | undefined)?.tag === BACK_TAG)
+      .map((x) => n.cancelScheduledNotificationAsync(x.identifier)));
+    if (!resting || prefs.level === 'off') return;
+    const at = backAt(resting);
+    if (at.getTime() <= Date.now()) return;
+    await n.scheduleNotificationAsync({
+      content: { title: keepWords(tr(BACK_NOTICE.title)), body: keepWords(tr(BACK_NOTICE.body)), data: { tag: BACK_TAG, url: '/tabs/home' } },
+      trigger: { type: n.SchedulableTriggerInputTypes.DATE, date: at, channelId: CH_REMIND },
+    });
+  } catch (e) {
+    if (__DEV__) console.warn('[reminders:back]', e);
+  }
+}
+
 // ─── 예약 ───────────────────────────────────────────────────────────────────
 const TAG = 'comeback';
 
@@ -237,13 +267,17 @@ async function scheduleComebackNow(lastWorkoutIso: string | null, askPermission:
       .filter((x) => (x.content.data as { tag?: string } | undefined)?.tag === TAG)
       .map((x) => n.cancelScheduledNotificationAsync(x.identifier)));
     let plan = nudgePlan(nudgeLevelFor(prefs.level, hurt), dayName);
+    // 쉬겠다고 말하고 쉰 사람에게 매운말은 하지 않는다
+    const level = resting && prefs.level === 'hot' ? 'mild' : prefs.level;
+    if (level !== prefs.level) plan = nudgePlan(level, dayName);
     if (!plan.length) return;
     const now = Date.now();
-    const times = nudgeTimes(lastWorkoutIso, prefs.hour, now, prefs.week);
+    // 쉬겠다고 한 동안에는 부르지 않는다. 다시 시작하는 날과 이튿날까지도 결석으로 치지 않는다(12/30)
+    const times = afterRest(nudgeTimes(lastWorkoutIso, prefs.hour, now, prefs.week), resting, (x) => x.at, 2);
     booked = times;
     // 한마디는 한국어만 — 다른 언어는 nudge.ts 의 글이 사전을 거쳐 그대로 나간다
     if (getLang() === 'ko') {
-      const said = comebackLines({ plan, level: prefs.level === 'hot' ? 'hot' : 'mild', times, dayName, hurt, home, memo: await loadQuotes(), now });
+      const said = comebackLines({ plan, level: level === 'hot' ? 'hot' : 'mild', times, dayName, hurt, home, memo: await loadQuotes(), now });
       plan = said.plan;
       quoteMemo = said.memo;
       await AsyncStorage.setItem(QUOTES_KEY, JSON.stringify(said.memo)).catch(() => {});
@@ -285,7 +319,7 @@ async function scheduleWorkoutTimesNow(lastWorkoutIso: string | null, dayName: s
       .filter((x) => (x.content.data as { tag?: string } | undefined)?.tag === WORKOUT_TAG)
       .map((x) => n.cancelScheduledNotificationAsync(x.identifier)));
     if (!on || !prefs.week) return;
-    const times = workoutTimes(prefs.week, lastWorkoutIso);
+    const times = afterRest(workoutTimes(prefs.week, lastWorkoutIso), resting, (x) => x);
     for (let i = 0; i < times.length; i++) {
       const p = workoutNotice(i === 0 ? firstName(times[0], dayName, todayName) : undefined);
       await n.scheduleNotificationAsync({
@@ -372,7 +406,7 @@ async function scheduleCheckinNoticesNow(dueIn: number | null, askPermission: bo
       .filter((x) => (x.content.data as { tag?: string } | undefined)?.tag === CHECKIN_TAG)
       .map((x) => n.cancelScheduledNotificationAsync(x.identifier)));
     if (!prefs.checkin || dueIn === null) return;
-    for (const p of checkinNotices(dueIn, true, prefs.hour, new Date(), prefs.week)) {
+    for (const p of afterRest(checkinNotices(dueIn, true, prefs.hour, new Date(), prefs.week), resting, (x) => x.at)) {
       await n.scheduleNotificationAsync({
         content: { title: keepWords(tr(p.title)), body: keepWords(tr(p.body)), data: { tag: CHECKIN_TAG, url: '/project/checkin' } },
         trigger: { type: n.SchedulableTriggerInputTypes.DATE, date: p.at, channelId: CH_REMIND },
@@ -430,7 +464,7 @@ async function scheduleWaistReminderNow(): Promise<'ok' | 'denied' | 'unsupporte
  */
 export async function cancelAccountNotices(): Promise<void> {
   // 휴식 끝 태그는 아래에서 선언된다 — 모듈을 읽을 때가 아니라 부를 때 모은다
-  const tags = new Set<string>([TAG, WORKOUT_TAG, SUB_TAG, WAIST_TAG, CHECKIN_TAG, 'preview', REST_TAG]);
+  const tags = new Set<string>([TAG, WORKOUT_TAG, SUB_TAG, WAIST_TAG, CHECKIN_TAG, BACK_TAG, 'preview', REST_TAG]);
   restSeq++;
   const n = notifications();
   if (!n) return;

@@ -13,6 +13,7 @@ export type OtherView = OtherAsk & (
   | { kind: 'tune'; plan: TunePlan; /** 회원이 고른 답 — 바꾼 까닭으로 적는다 */ why?: WhyCut }
   | { kind: 'back'; days: number; plan: TunePlan }
   | { kind: 'skip'; day: number; out: string; in: string; /** 바꿔 준 종목이 안 맞는다고 했다(12/30) */ meh?: true }
+  | { kind: 'pause' }
 );
 /** hello = 하루의 첫 말이 이 창일 때 물음 앞에 건네는 인사 · 방금 고른 답을 받는 말(이미 옮긴 글) */
 export type AskView = ({ notes: string[] } | { other: OtherView }) & { hello?: string };

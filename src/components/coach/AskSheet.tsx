@@ -16,13 +16,17 @@ import { applyCoachMove, liveMove, savePlanEdit, undoCoachMove } from '../../ser
 import { alreadyThere, leftFoods, leftMove, shutAsk, type AvoidNote, type CoachNote, type KitNote, type MealNote, type MoveNote, type WeightNote } from '../../utils/coachBook';
 import { kitSwaps } from '../../utils/coachKit';
 import { saySorry } from '../../utils/sorry';
-import { noteFood, noteSwap, noteTried, undoSwap } from '../../services/careNow';
+import { noteFood, noteSwap, noteTried, keepsRun, restFor, undoSwap } from '../../services/careNow';
+import { getNudgePrefs, notifPermission } from '../../services/reminders';
+import { PAUSE_ASK, PAUSED, PAUSED_OFF } from '../../data/careTalk';
+import { plusDays, shortDay } from '../../utils/restDays';
+import { RestPick } from './RestPick';
 import { saidUntil } from '../../utils/coachAsk';
 import { weightJump } from '../../utils/body';
 import { fmtQty } from '../../utils/mealUnit';
 import { swapInDay } from '../../utils/planEdit';
 import { prescription } from '../../utils/prescription';
-import { fitCtx } from '../../utils/todayFit';
+import { careDay, fitCtx } from '../../utils/todayFit';
 import { tuneInfo, type TunePlan } from '../../utils/tunePlan';
 import { FONT, PressableScale, haptic } from '../../ui';
 import { colors, themed } from '../../theme';
@@ -316,6 +320,7 @@ function KitAsk({ view, n }: { view: AskView; n: KitNote }) {
 function Other({ view, o }: { view: AskView; o: OtherView }) {
   if (o.kind === 'next') return <Next view={view} at={o.at} words={o.words} />;
   if (o.kind === 'skip') return <Skip view={view} o={o} />;
+  if (o.kind === 'pause') return <Pause view={view} />;
   return <Tune view={view} o={o} />;
 }
 const shut = (view: AskView) => later(view);
@@ -379,6 +384,26 @@ function Tune({ view, o }: { view: AskView; o: Extract<OtherView, { kind: 'tune'
         </View>
       ))}
       {list.length > 6 ? <Text style={s.hint}>{t('그 밖에 {n}개', { n: list.length - 6 })}</Text> : null}
+    </Shell>
+  );
+}
+
+/** 며칠 쉬어 간다(12/30) */
+function Pause({ view }: { view: AskView }) {
+  const [days, setDays] = useState(3);
+  // 알림이 막혀 있거나 결석 알림을 꺼 두었으면 그날 부르겠다고 말하지 않는다
+  const [calls, setCalls] = useState(false);
+  useEffect(() => { notifPermission().then((p) => setCalls(p === 'granted' && getNudgePrefs().level !== 'off')).catch(() => {}); }, []);
+  const go = () => {
+    if (!still(view)) return;
+    const undo = restFor(days);
+    haptic.success();
+    closeAsk();
+    setDone({ text: t(calls ? PAUSED : PAUSED_OFF, { d: shortDay(plusDays(careDay(), days)) }), undo });
+  };
+  return (
+    <Shell pose="nod" title={t(PAUSE_ASK.title)} sub={t(keepsRun(days) ? PAUSE_ASK.run : PAUSE_ASK.plain)} go={t(PAUSE_ASK.go)} no={t('취소')} onGo={go} onNo={closeAsk}>
+      <RestPick days={days} onDays={setDays} />
     </Shell>
   );
 }
