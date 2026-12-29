@@ -9,6 +9,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { FONT, PressableScale, PRESS_SCALE, TYPE } from '../../src/ui';
 import { showAlert } from '../../src/utils/alert';
+import { saySorry } from '../../src/utils/sorry';
+import { DIET_FAIL, DIET_KEPT } from '../../src/data/sorry';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { calcBodyStats, effectiveWeight, FOOD_LABEL, goalLabel } from '../../src/utils/body';
@@ -198,12 +200,12 @@ export default function DietScreen() {
       if (next.src === 'AI' || !diet?.meals.some((m) => m.m.trim())) setDiet({ ...next, createdAt: new Date().toISOString() });
       // AI 동의를 거절한 경우는 연결 문제가 아니다(12/21 검수 S3-10)
       else if (!(await hasAiConsent())) showAlert('AI 동의가 필요해요', '내 몸 › 설정에서 동의하면 조건에 맞게 새로 구성해요.');
-      else { showAlert('연결 실패', '식단을 새로 구성하지 못했습니다. 기존 식단을 유지합니다.'); setDietFail(t("새로 구성하지 못해 지금 식단을 그대로 뒀어요. 연결을 확인하고 'AI로 다시 채우기'를 눌러 주세요.")); }
+      else { saySorry('dietKept'); setDietFail(t(DIET_KEPT)); }
     } catch (e) {
       // 화면을 띄워 둔 사이에 구독이 끝난 경우
       if (e instanceof SubscriptionRequired) router.push('/subscribe?f=ai_diet');
       else if (e instanceof QuotaExceeded) showAlert('오늘 한도 초과', e.message);
-      else { showAlert('오류', '식단을 구성하지 못했습니다. 잠시 후 다시 시도해주세요.'); setDietFail(t('식단을 구성하지 못했어요. 잠시 후 위 버튼으로 다시 해 주세요.')); }
+      else { saySorry('diet'); setDietFail(t(DIET_FAIL)); }
     } finally {
       setDietLoading(false);
     }

@@ -35,7 +35,8 @@ test('안내 글이 부르는 버튼 이름이 그 화면에 있다', () => {
   for (const p of ['app/profile/edit.tsx', 'app/project/start.tsx']) assert.match(read(p), /'루틴 바꾸기'에서/, p);
   assert.match(plan, /<Text style=\{s\.regenLabel\}>루틴 바꾸기<\/Text>/);
   // 식단 — 다시 구성 실패 안내가 부르는 버튼
-  assert.match(read('app/tabs/diet.tsx'), /'AI로 다시 채우기'를 눌러 주세요/);
+  assert.match(read('src/data/sorry.ts'), /DIET_KEPT = .*'AI로 다시 채우기'를 눌러 주세요/);
+  assert.match(read('app/tabs/diet.tsx'), /setDietFail\(t\(DIET_KEPT\)\)/);
   assert.match(read('src/components/meal/MyPlan.tsx'), /'AI로 다시 채우기'/);
   // 초대 코드 카드
   assert.match(read('src/components/InviteCode.tsx'), />초대 코드가 있나요\?</);

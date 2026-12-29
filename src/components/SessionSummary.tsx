@@ -21,6 +21,7 @@ import { healthHeart, type HealthHeart } from '../services/health';
 import { askRating } from '../services/rating';
 import { signalNudge } from '../services/subNudge';
 import { flushPendingLogs } from '../services/sync';
+import { LOG_HOLD, LOG_REFUSED, LOG_STILL } from '../data/sorry';
 import { withDeadline } from '../utils/deadline';
 
 /** 큰 숫자 칸용 — '35분 12초'는 칸 폭을 넘어 두 줄로 꺾인다. 1분 넘으면 분만 */
@@ -97,12 +98,12 @@ function UnsavedNote() {
     }
     const refused = mine.some((l) => l.createdAt in (st.pendingRejects ?? {}));
     setNote(refused
-      ? tx('서버가 이 기록을 받지 않았어요. 기록은 이 기기에 있어요.')
-      : tx('아직 연결되지 않았어요. 기록은 이 기기에 있고, 연결되면 저절로 올라가요.'));
+      ? tx(LOG_REFUSED)
+      : tx(LOG_STILL));
   }
   return (
     <View style={s.warn}>
-      <Text style={s.warnTxt}>서버에 올리지 못해 이 기기에 보관했어요. 연결되면 저절로 올라가요.</Text>
+      <Text style={s.warnTxt}>{LOG_HOLD}</Text>
       {note ? <Text style={[s.warnTxt, { marginTop: 6, color: colors.mid }]} accessibilityLiveRegion="polite">{note}</Text> : null}
       <PressableScale style={s.warnBtn} onPress={() => { void retry(); }} disabled={busy} accessibilityRole="button"
         accessibilityLabel={tx('지금 다시 올리기')}>

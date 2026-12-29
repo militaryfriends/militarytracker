@@ -12,6 +12,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, usePathname, useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { showAlert } from '../../src/utils/alert';
+import { saySorry } from '../../src/utils/sorry';
+import { PLAN_FAIL } from '../../src/data/sorry';
 import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
 import { TodayTune, useTodayFit } from '../../src/components/TodaySheet';
 import { focusFits } from '../../src/utils/todayFit';
@@ -173,7 +175,7 @@ export default function PlanScreen() {
       // 화면 먼저, 저장은 뒤에서(12/21) — 오프라인에서 저장을 기다리며 버튼이 끝없이 돌았다. 못 올린 건 기기에 표시해 두고 연결되면 올린다
       const fresh = next;
       void commitPlan(user.uid, () => fresh).then((r) => {
-        if (r === 'rejected') showAlert('저장하지 못했어요', '서버가 이 플랜을 받지 않았어요. 다시 구성해 주세요.');
+        if (r === 'rejected') saySorry('plan');
       });
       // 날 이름이 같은 구성이 나와도 새 플랜이다 — 고른 날을 푼다
       pickDay(null);
@@ -199,7 +201,7 @@ export default function PlanScreen() {
     if (!plan || !user) return;
     void commitPlan(user.uid, (p) => fn(p, Math.min(activeDay, p.days.length - 1))).then((r) => {
       // 오프라인은 알리지 않는다(기기에 남고 연결되면 올라간다) — 서버가 거절했을 때만
-      if (r === 'rejected') showAlert('저장하지 못했어요', '서버가 이 변경을 받지 않았어요. 다음에 앱을 열면 서버의 루틴으로 돌아가요.');
+      if (r === 'rejected') saySorry('plan');
     });
   }
 
@@ -232,7 +234,7 @@ export default function PlanScreen() {
     }
     // 화면 먼저, 저장은 뒤에서(12/21 검수 3 · 4) — 저장을 기다리면 오프라인에서 눌러도 반응이 없었고, 그 사이 편집이 사라졌다
     const r = await commitPlan(user.uid, (p) => detachAddon(p, Math.min(activeDay, p.days.length - 1), rid));
-    if (r === 'rejected') showAlert('오류', '플랜을 저장하지 못했어요.');
+    if (r === 'rejected') saySorry('plan');
   }
 
   // 목록 · 숫자는 '운동 조절' 에서 고른 것까지 얹은 오늘 운동 — '시작'을 누르면 나오는 그대로(12/25). 편집은 저장된 루틴으로 한다
@@ -440,7 +442,7 @@ export default function PlanScreen() {
         {busy === 'ai' ? <RegenNote /> : null}
         {regenFail && !busy ? (
           <View style={s.regenFail}>
-            <Text style={[s.regenNote, { flex: 1, textAlign: 'left', marginTop: 0 }]} accessibilityRole="alert">루틴을 새로 짜지 못했어요. 지금 루틴은 그대로예요.</Text>
+            <Text style={[s.regenNote, { flex: 1, textAlign: 'left', marginTop: 0 }]} accessibilityRole="alert">{PLAN_FAIL}</Text>
             <PressableScale style={s.regenRetry} onPress={() => { void doRegenerate(regenFail); }} accessibilityRole="button" accessibilityLabel={t('다시 시도')}>
               <Text style={s.regenRetryTxt}>다시 시도</Text>
             </PressableScale>

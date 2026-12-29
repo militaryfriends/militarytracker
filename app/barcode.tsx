@@ -16,6 +16,7 @@ import { colors, themed, useThemeMode } from '../src/theme';
 import { PressableScale, haptic } from '../src/ui';
 import { Screen, TopBar, Body, PrimaryBtn, useSafeBack } from '../src/components/ui';
 import { showAlert } from '../src/utils/alert';
+import { sorryMeal, saySorry } from '../src/utils/sorry';
 import { useAuthStore } from '../src/stores/authStore';
 import { useAppStore } from '../src/stores/appStore';
 import { useEntitlement } from '../src/hooks/useEntitlement';
@@ -127,14 +128,14 @@ export default function BarcodeLog() {
       haptic.success();
       if (queued) {
         queueMealSave(rec);
-        showAlert('기록했어요', '이 기기에 먼저 기록했어요. 연결된 상태로 식단 탭을 열면 서버에도 올려요.');
+        saySorry('mealHold');
       } else {
         void flushPendingMeals(user.uid).catch(() => {});
       }
       goBack();
-    } catch {
+    } catch (e) {
       haptic.error();
-      showAlert('기록하지 못했어요', '잠시 뒤 다시 해 주세요.');
+      sorryMeal(e);
     } finally {
       setSaving(false);
     }

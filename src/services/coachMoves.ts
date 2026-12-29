@@ -15,6 +15,7 @@ import { swapInDay } from '../utils/planEdit';
 import { doneBy, doneToday } from '../utils/stats';
 import { careDay, todayOf } from '../utils/todayFit';
 import { showAlert } from '../utils/alert';
+import { saySorry } from '../utils/sorry';
 import { haptic } from '../ui';
 import type { Plan } from '../types';
 import { tr } from '../i18n';
@@ -40,7 +41,7 @@ export function liveMove(msg: CoachMessage, said: readonly string[]): CoachMove 
 /** 루틴을 고쳐 저장한다 — 오프라인은 알리지 않는다(기기에 남고 연결되면 올라간다). 서버가 거절했을 때만 말한다 */
 export function savePlanEdit(uid: string, fn: (p: Plan) => Plan): void {
   void commitPlan(uid, fn).then((r) => {
-    if (r === 'rejected') showAlert('저장하지 못했어요', '서버가 이 변경을 받지 않았어요. 다음에 앱을 열면 서버의 루틴으로 돌아가요.');
+    if (r === 'rejected') saySorry('plan');
   });
 }
 

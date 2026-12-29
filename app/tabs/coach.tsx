@@ -492,14 +492,22 @@ export default function CoachScreen() {
                     </PressableScale>
                   ) : null}
                   {item !== WELCOME && !item.notice && chat.length ? (
-                    reported.has(`${index}:${item.content.slice(0, 40)}`) ? (
-                      <Text style={s.reportTxt}>신고함</Text>
-                    ) : (
-                      <PressableScale haptic={false} hitSlop={8} style={s.reportBtn} onPress={() => report(item, index)}
-                        accessibilityRole="button" accessibilityLabel={t('이 AI 답변 신고')}>
-                        <Text style={s.reportTxt}>신고</Text>
-                      </PressableScale>
-                    )
+                    <View style={s.replyFoot}>
+                      {/* 틀린 답은 사과하고 한 줄을 받는다(12/30) — 글은 의견 보내기로 간다. 신고(불쾌 · 위험)는 그대로 둔다 */}
+                      {item.at ? (
+                        <PressableScale haptic={false} hitSlop={8} style={s.reportBtn} onPress={() => router.push(`/profile/feedback?from=coach&wrong=${item.at}` as never)} accessibilityRole="button">
+                          <Text style={s.reportTxt}>이 답이 틀렸어요</Text>
+                        </PressableScale>
+                      ) : null}
+                      {reported.has(`${index}:${item.content.slice(0, 40)}`) ? (
+                        <Text style={s.reportTxt}>신고함</Text>
+                      ) : (
+                        <PressableScale haptic={false} hitSlop={8} style={s.reportBtn} onPress={() => report(item, index)}
+                          accessibilityRole="button" accessibilityLabel={t('이 AI 답변 신고')}>
+                          <Text style={s.reportTxt}>신고</Text>
+                        </PressableScale>
+                      )}
+                    </View>
                   ) : null}
                 </View>
               )
@@ -596,6 +604,7 @@ export default function CoachScreen() {
 }
 
 const s = themed(() => StyleSheet.create({
+  replyFoot: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16 },
   reportBtn: { alignSelf: 'flex-start', paddingVertical: 2 },
   reportTxt: { fontSize: 12, color: colors.mid, marginTop: 6, marginLeft: 4 },
   tipWrap: { paddingHorizontal: 16 },

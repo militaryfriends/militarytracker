@@ -11,6 +11,7 @@ import { GhostBtn } from './ui';
 import { PressableScale, haptic } from '../ui';
 import { colors, themed, useThemeMode } from '../theme';
 import { showAlert } from '../utils/alert';
+import { saySorry } from '../utils/sorry';
 import { useAppStore } from '../stores/appStore';
 import { useAuthStore } from '../stores/authStore';
 import { commitPlan } from '../services/sync';
@@ -31,7 +32,7 @@ export function AddToPlan({ exId }: { exId: string }) {
 
   const save = (fn: (p: Plan) => Plan) => {
     void commitPlan(uid, fn).then((r) => {
-      if (r === 'rejected') showAlert('저장하지 못했어요', '서버가 이 변경을 받지 않았어요. 다음에 앱을 열면 서버의 루틴으로 돌아가요.');
+      if (r === 'rejected') saySorry('plan');
     });
   };
   const add = (i: number) => {

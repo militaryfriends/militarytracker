@@ -12,6 +12,7 @@ import { FONT, PressableScale, haptic } from '../src/ui';
 import { Screen, TopBar, PrimaryBtn, GhostBtn, useSafeBack } from '../src/components/ui';
 import { ProLock } from '../src/components/ProLock';
 import { showAlert } from '../src/utils/alert';
+import { sorryMeal, saySorry } from '../src/utils/sorry';
 import { useAuthStore } from '../src/stores/authStore';
 import { useAppStore } from '../src/stores/appStore';
 import { useEntitlement } from '../src/hooks/useEntitlement';
@@ -234,7 +235,7 @@ export default function MealPhotoScreen() {
       if (queued) {
         // 기기 대기열에 남겨 앱을 닫아도 사라지지 않게(S1-3) — 식단 탭을 열 때 다시 올린다
         queueMealSave(record);
-        showAlert('기록했어요', '이 기기에 먼저 기록했어요. 연결된 상태로 식단 탭을 열면 서버에도 올려요.');
+        saySorry('mealHold');
       } else {
         void flushPendingMeals(user.uid).catch(() => {});
       }
@@ -243,8 +244,7 @@ export default function MealPhotoScreen() {
     } catch (e) {
       haptic.error();
       // 규칙 거절은 다시 눌러도 같다 — 연결 탓으로 안내하지 않는다(S3-1)
-      if ((e as { code?: string })?.code === 'permission-denied') showAlert('저장하지 못했어요', '기록 내용을 저장할 수 없는 형식이에요. 음식 수와 칼로리를 확인해 주세요.');
-      else showAlert('저장하지 못했어요', '연결을 확인하고 다시 눌러 주세요.');
+      sorryMeal(e);
     } finally {
       setSaving(false);
     }

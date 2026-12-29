@@ -15,7 +15,7 @@ import {
 import { applyCoachMove, liveMove, savePlanEdit, undoCoachMove } from '../../services/coachMoves';
 import { alreadyThere, leftFoods, leftMove, shutAsk, type AvoidNote, type CoachNote, type KitNote, type MealNote, type MoveNote, type WeightNote } from '../../utils/coachBook';
 import { kitSwaps } from '../../utils/coachKit';
-import { showAlert } from '../../utils/alert';
+import { saySorry } from '../../utils/sorry';
 import { saidUntil } from '../../utils/coachAsk';
 import { weightJump } from '../../utils/body';
 import { fmtQty } from '../../utils/mealUnit';
@@ -67,7 +67,7 @@ function useRun(): { busy: boolean; err: string | null; run: (fn: () => Promise<
     lock.current = true; setBusy(true); setErr(null);
     try { await fn(); } catch (e) {
       haptic.error();
-      if (live.current) setErr((e as { code?: string })?.code === 'permission-denied' ? t('저장할 수 없는 내용이에요. 양과 칼로리를 확인해 주세요.') : t('저장하지 못했어요. 연결을 확인하고 다시 눌러 주세요.'));
+      if (live.current) setErr((e as { code?: string })?.code === 'permission-denied' ? t('제가 저장하지 못했어요. 양이나 칼로리가 너무 크면 안 들어가요. 숫자를 한번 봐 주세요.') : t('제가 저장하지 못했어요. 죄송해요. 잠시 뒤에 다시 눌러 주세요.'));
     } finally { lock.current = false; if (live.current) setBusy(false); }
   };
   return { busy, err, run };
@@ -280,7 +280,7 @@ function KitAsk({ view, n }: { view: AskView; n: KitNote }) {
         try {
           const kept = await undoProfileNote(n.id);
           if (kept.length) setDone({ text: t('그 뒤에 고친 날은 그대로 뒀어요: {v}', { v: [...new Set(kept)].map(tr).join(', ') }) });
-        } catch { showAlert('되돌리지 못했어요', '연결을 확인하고 다시 눌러 주세요.'); }
+        } catch { saySorry('undo'); }
       },
     });
   });
