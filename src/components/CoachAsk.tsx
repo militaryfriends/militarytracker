@@ -73,9 +73,9 @@ export function CoachAsk({ path, busy }: { path: string; busy: boolean }) {
     let tries = 0;
     let timer: ReturnType<typeof setTimeout>;
     const look = () => {
-      if (!free()) { if (++tries < AGAIN) timer = setTimeout(look, AGAIN_MS); return; }
       // 답을 고르는 중이면 그대로 둔다(다른 앱에 다녀와도 사라지지 않게)
       if (talking.current) return;
+      if (!free()) { if (++tries < AGAIN) timer = setTimeout(look, AGAIN_MS); return; }
       const st = useAppStore.getState();
       seenNow();
       if (!coachHelloOn()) return;
@@ -95,13 +95,15 @@ export function CoachAsk({ path, busy }: { path: string; busy: boolean }) {
   // 다른 화면으로 가거나 계정이 바뀌면 거둔다. 대답한 것으로 치지 않는다
   useEffect(() => () => { closeAsk(); setTalk(null); setPain(null); }, [path, uid, busy]);
   // 다른 창이 뜨거나 끄면 한마디도 거둔다. 넘긴 것으로 세지 않는다
-  const other = useOtherPopup(!!cur);
+  // 한마디도 창으로 센다 — 구독 안내 · 기간을 다 채운 날의 말(CoachMoment)이 그 위에 겹쳐 뜨지 않게(12/29)
+  const mine = !!cur || !!talk;
+  const other = useOtherPopup(mine);
   const locked = useLockStore((s) => s.locked);
   useEffect(() => { if (other || cur || !on || locked) setTalk(null); }, [other, cur, on, locked]);
   useEffect(() => { const sub = Keyboard.addListener('keyboardDidShow', () => setTalk(null)); return () => sub.remove(); }, []);
   useEffect(() => () => setDone(null), [uid]);
 
-  usePopup(!!cur);
+  usePopup(mine);
   useCover(!!cur);
 
   useEffect(() => {
