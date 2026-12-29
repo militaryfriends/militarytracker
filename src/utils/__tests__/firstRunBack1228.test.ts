@@ -4,11 +4,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { create } from 'zustand';
-import { askScrollY, introBack, onboardBack, opensAtChoose, pulledBack, resultFallback, welcomeBack } from '../firstRunBack';
+import { askScrollY, introBack, onboardBack, opensAtChoose, pulledBack, resultFallback, rootBack } from '../firstRunBack';
 
 const read = (f: string) => readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
 
-interface Intro { useIntroStore: { getState: () => { seen: boolean | null; sex: string | null; repick?: boolean } }; reopenIntro: () => void; finishIntro: (s: string | null) => void; takeIntroSex: () => string | null; restoreIntro: () => Promise<void> }
+interface Intro { useIntroStore: { getState: () => { seen: boolean | null; sex: string | null } }; reopenIntro: () => void; finishIntro: (s: string | null) => void; takeIntroSex: () => string | null; restoreIntro: () => Promise<void> }
 /** 앱을 새로 켠 것 — 기기에 남은 것(kept)만 넘어온다 */
 async function boot(kept: Record<string, string>): Promise<Intro> {
   const near: Record<string, unknown> = {
@@ -42,18 +42,15 @@ for (const [first, second] of [['male', 'female'], ['female', 'male']] as const)
     const kept: Record<string, string> = {};
     const a = await boot(kept);
     a.finishIntro(first);
-    assert.equal(welcomeBack(first), 'intro');
     a.reopenIntro(); // 고르기로 되돌아옴
     // 여기서 앱을 끄면: 인트로는 봤고, 잘못 고른 성별은 남지 않는다(온보딩이 묻는다)
     const off = await boot(kept);
     assert.deepEqual({ seen: off.useIntroStore.getState().seen, sex: off.useIntroStore.getState().sex }, { seen: true, sex: null });
-    assert.equal(welcomeBack(null, off.useIntroStore.getState().repick), 'intro'); // 그래도 고르기로 돌아갈 길은 남는다
     a.finishIntro(second);
     const b = await boot(kept);
     assert.equal(b.useIntroStore.getState().seen, true);
-    assert.equal(b.useIntroStore.getState().repick, false);
     assert.equal(b.takeIntroSex(), second);
-    assert.equal(welcomeBack(b.useIntroStore.getState().sex as null), 'exit'); // 온보딩이 가져간 뒤에는 고르기로 돌아갈 까닭이 없다
+    assert.equal(b.takeIntroSex(), null); // 한 번 가져가면 끝
   });
 }
 
@@ -62,10 +59,10 @@ test('슬라이드를 넘기는 손짓과 헷갈리지 않는다 — 첫 장에�
   assert.equal(pulledBack(-56), true);
 });
 
-test('온보딩: 앞 질문으로, 처음 가입의 첫 질문은 앱을 내리고 다시 하기는 열어 준 화면으로', () => {
+test('온보딩: 앞 질문으로, 처음 가입의 첫 질문은 성별 고르기로, 다시 하기는 열어 준 화면으로', () => {
   assert.equal(onboardBack(true, 3), 'prev');
   assert.equal(onboardBack(false, 1), 'prev');
-  assert.equal(onboardBack(true, 0), 'exit');
+  assert.equal(onboardBack(true, 0), 'intro');
   assert.equal(onboardBack(false, 0), 'pop');
 });
 
@@ -75,8 +72,7 @@ test('다시 고르다 만 채 가입하면 온보딩이 가져간 것으로 끝
   a.finishIntro('male');
   a.reopenIntro();
   assert.equal(a.takeIntroSex(), null);
-  const b = await boot(kept);
-  assert.equal(welcomeBack(null, b.useIntroStore.getState().repick), 'exit');
+  assert.equal((await boot(kept)).takeIntroSex(), null);
 });
 
 test('앞 질문으로 돌아오면 아래에 남은 답이 아니라 그 질문이 보인다', () => {
@@ -91,6 +87,23 @@ test('결과 화면: 가입 중에 앱을 껐다 켜 아래가 비었으면 카�
   assert.equal(resultFallback('compare', false), '/onboard');
   assert.equal(resultFallback('cards', true), '/tabs/home');
   assert.equal(resultFallback('compare', true), '/tabs/home');
+});
+
+test('앱이 내려가는 것은 맨 처음 화면(언어 고르기)뿐 — 아래가 빈 화면은 모두 앞 화면으로', () => {
+  for (const who of ['out', 'joining', 'member'] as const) assert.equal(rootBack('/language', who), null);
+  for (const p of ['/auth/login', '/auth/signup', '/browse', '/sources']) assert.equal(rootBack(p, 'out'), '/welcome', p);
+  assert.equal(rootBack('/project', 'joining'), '/project/compare');
+  assert.equal(rootBack('/project/compare', 'joining'), '/onboard');
+  for (const p of ['/subscribe', '/sources', '/project/start']) assert.equal(rootBack(p, 'joining'), '/project', p);
+  for (const p of ['/project', '/project/compare', '/history', '/subscribe']) assert.equal(rootBack(p, 'member'), '/tabs/home', p);
+  // 첫 실행 화면들은 스스로 앱을 끄지 않는다
+  for (const f of ['app/intro.tsx', 'app/welcome.tsx', 'src/components/onboard/OnboardFlow.tsx', 'app/_layout.tsx']) assert.doesNotMatch(read(f), /exitApp/, f);
+});
+
+test('다시 고른 성별은 답이 메모리에 남아 있을 때도, 기기에서 되살릴 때도 온보딩이 받는다', () => {
+  const flow = read('src/components/onboard/OnboardFlow.tsx');
+  assert.match(flow, /if \(mode === 'first' && st\.seeded\) \{\n\s*takeRepick\(\);/);
+  assert.match(flow, /fillDraft\(saved, resume\);\n\s*takeRepick\(\);/);
 });
 
 test('화면이 이 판단을 쓰고, 위에 다른 화면이 있을 때는 뒤로를 가로채지 않는다', () => {

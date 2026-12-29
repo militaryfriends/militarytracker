@@ -1,8 +1,8 @@
 /**
  * 첫 실행(언어 → 인트로 · 성별 → 기능 슬라이드 → 가입 → 온보딩 → 결과)에서 뒤로 가면 어디로 가나. 순수 함수. 화면과 시험이 같이 쓴다.
  * 12/28 대표: "인트로에서 캐릭터 성별 여자로 잘못 선택했으면 뒤로가기 누르면 뒤로 가져야지 안 가진다."
+ * 12/29 대표: 어느 화면에서든 앞 화면으로. 앱이 내려가는 것은 맨 처음 화면(언어 고르기)과 홈뿐이다.
  */
-import type { Sex } from './bodyComp';
 
 /**
  * 인트로 화면을 고르기(마지막 장면)에서 바로 여나. 이 기기에서 이미 봤는데 다시 열렸다 = 되돌아온 것이다.
@@ -16,20 +16,29 @@ export function introBack(phase: 'play' | 'choose' | 'picked', leaving: boolean)
   return phase === 'picked' ? 'choose' : 'language';
 }
 
-/**
- * 기능 슬라이드의 뒤로: 인트로에서 고른 몸을 아직 온보딩이 가져가지 않았거나 다시 고르던 중에 앱을 껐다 켰으면(repick) 성별 고르기로, 아니면(로그아웃 뒤 등) 첫 화면이라 앱을 내린다.
- * 몇 번째 장이든 한 번에 간다. 장은 4초마다 저절로 넘어가서, 앞 장으로 보내면 고르기까지 몇 번을 눌러야 할지 알 수 없다. 앞 장은 밀어서 본다.
- */
-export const welcomeBack = (sex: Sex | null, repick = false): 'intro' | 'exit' => (sex || repick ? 'intro' : 'exit');
-
-/** 첫 장을 오른쪽으로 이만큼(pt) 더 당겼다 놓으면 뒤로. 뒤로 단추가 없는 아이폰용(안드로이드는 0 밑으로 당겨지지 않는다) */
+/** 기능 슬라이드의 첫 장을 오른쪽으로 이만큼(pt) 더 당겼다 놓으면 뒤로. 뒤로 단추가 없는 아이폰용(안드로이드는 0 밑으로 당겨지지 않는다) */
 const PULL = 56;
 export const pulledBack = (x: number): boolean => x <= -PULL;
 
-/** 온보딩 질문의 뒤로: 앞 질문. 첫 질문이면 처음 가입은 앱을 내리고(아래 화면은 가입 전 화면이라 갈 곳이 아니다), 다시 하기는 열어 준 화면으로 */
-export function onboardBack(first: boolean, idx: number): 'prev' | 'exit' | 'pop' {
+/**
+ * 온보딩 질문의 뒤로: 앞 질문. 첫 질문이면 처음 가입은 성별 고르기로(가입은 이미 끝나서 슬라이드 · 가입 화면은 건너뛴다), 다시 하기는 열어 준 화면으로.
+ * 앱을 내리지 않는다(12/29 대표: "왜 자꾸 앱이 꺼지는 거야? 전 화면이 아니라?")
+ */
+export function onboardBack(first: boolean, idx: number): 'prev' | 'intro' | 'pop' {
   if (idx > 0) return 'prev';
-  return first ? 'exit' : 'pop';
+  return first ? 'intro' : 'pop';
+}
+
+/**
+ * 뒤로를 받는 화면도 없고 아래에 깔린 화면도 없을 때(껐다 켜서 그 화면부터 열림 · 언어를 바꿔 화면을 새로 만듦) 갈 앞 화면.
+ * null = 앱이 내려간다: 맨 처음 화면(언어 고르기)뿐이다. 탭 · 인트로 · 슬라이드 · 온보딩은 스스로 받으므로 여기까지 오지 않는다.
+ */
+export function rootBack(path: string, who: 'out' | 'joining' | 'member'): string | null {
+  if (path === '/language' || path === '/app' || path === '/embed' || path.startsWith('/embed/')) return null;
+  if (who === 'out') return '/welcome';
+  if (who === 'member') return '/tabs/home';
+  if (path === '/project') return resultFallback('cards', false);
+  return path === '/project/compare' ? resultFallback('compare', false) : '/project';
 }
 
 /**
