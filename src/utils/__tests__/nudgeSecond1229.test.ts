@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { HELPS, LEAVE_HELPS, WEEK_HELPS } from '../../data/helps';
 import { TALKS, type Facts } from '../../data/coachTalk';
+import { goHelp } from '../goHelp';
 import { weekNote } from '../onceNote';
 import { monthsToday, RUN_WEEKS, weekRun } from '../stageCheer';
 import { normalizeSub } from '../subscription';
@@ -75,4 +76,15 @@ test('새 글은 네 언어에 다 있다', () => {
     const d = JSON.parse(read(`src/i18n/${l}/ui.json`)) as Record<string, string>;
     for (const k of lines) assert.ok(d[k], `${l}: ${k}`);
   }
+});
+test('도와주는 화면으로 : 탭 안에서는 탭을 옮기고, 위에 쌓인 화면에서는 걷고 간다', () => {
+  const run = (to: string, path: string) => {
+    const hit: string[] = [];
+    const r = { dismissTo: () => hit.push('dismissTo'), navigate: () => hit.push('navigate'), push: () => hit.push('push') };
+    goHelp(r as never, to, path);
+    return hit.join();
+  };
+  assert.equal(run('/tabs/plan?tune=1', '/tabs/home'), 'navigate');
+  assert.equal(run('/tabs/plan?tune=1', '/subscribe'), 'dismissTo');
+  assert.equal(run('/project/keep', '/subscribe'), 'push');
 });

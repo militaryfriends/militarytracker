@@ -5,7 +5,7 @@
  */
 import { useState } from 'react';
 import { Modal, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { usePathname, useRouter } from 'expo-router';
 import { Text } from './Text';
 import { CoachHead } from './CoachHead';
 import { HELPS, LEAVE_HELPS, type HelpKey } from '../data/helps';
@@ -31,6 +31,7 @@ export function useLeave() {
 function LeaveSheet({ at, onClose }: { at: Leaving; onClose: () => void }) {
   useThemeMode();
   const router = useRouter();
+  const path = usePathname();
   const { height } = useWindowDimensions();
   const locked = useAppLocked();
   const [why, setWhy] = useState<HelpKey | null>(null);
@@ -66,7 +67,7 @@ function LeaveSheet({ at, onClose }: { at: Leaving; onClose: () => void }) {
                   <Text style={s.help}>{help.line}</Text>
                   <View style={s.helpRow}>
                     {help.go ? (
-                      <PressableScale style={s.link} onPress={() => { onClose(); goHelp(router, help.go!.to); }} accessibilityRole="button"><Text style={s.linkTxt}>{help.go.label}</Text></PressableScale>
+                      <PressableScale style={s.link} onPress={() => { onClose(); goHelp(router, help.go!.to, path); }} accessibilityRole="button"><Text style={s.linkTxt}>{help.go.label}</Text></PressableScale>
                     ) : null}
                     <PressableScale style={s.link} onPress={() => setWhy(null)} accessibilityRole="button"><Text style={s.backTxt}>다른 이유</Text></PressableScale>
                   </View>
