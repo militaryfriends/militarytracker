@@ -41,6 +41,8 @@ export interface CareFacts {
   heavy?: { ex: string; kg: number } | null;
   /** 며칠 쉬겠다고 한 동안인가 · 오늘이 다시 시작하는 날인가 */
   resting?: boolean; restBack?: boolean;
+  /** 쉬고 와서 아직 운동하지 않은 며칠 — '며칠 만이네요' 라고 하지 않는다 */
+  fresh?: boolean;
 }
 /** 상황표의 답에 더하는 것 */
 export type CareAns = 'triedOk' | 'triedNo' | 'lighter' | 'asIs' | 'pause' | 'backLight' | 'backSame';
@@ -52,7 +54,7 @@ const BOTH = ['home', 'plan'] as const;
 
 /** 상황표에 이어 붙는 말(규칙은 그쪽 머리말 그대로) */
 export const CARE_TALKS: readonly Talk[] = [
-  { id: 'restBack', tabs: BOTH, rank: 5, every: 1, any: true, when: (f) => !!f.restBack && todo(f),
+  { id: 'restBack', tabs: BOTH, rank: 5, every: 1, any: true, when: (f) => !!f.restBack && todo(f) && !f.offDay,
     lines: ['오늘부터 다시예요. 첫날은 가볍게 할까요?', '잘 쉬고 오셨어요? 첫날이니 가볍게 할까요?', '쉬는 날이 끝났어요. 오늘은 가볍게 시작할까요?'],
     picks: [{ a: 'backLight', label: '가볍게 할게요' }, { a: 'backSame', label: '평소대로 할게요' }, { a: 'pause', label: '며칠 더 쉴게요' }] },
   { id: 'resting', tabs: ['home'], rank: 3, every: 3, when: (f) => !!f.resting && awake(f),
@@ -62,7 +64,7 @@ export const CARE_TALKS: readonly Talk[] = [
     picks: [{ a: 'healed', label: '이제 괜찮아요' }, { a: 'still', label: '아직 아파요' }] },
   { id: 'hurtDay', tabs: BOTH, rank: 5, every: 3, any: true, when: (f) => !!f.hurtDay && !f.hurtDay.off && todo(f), vars: hurtVars,
     lines: ['오늘 {d} 날이에요. 지난번에 아프다고 하신 {j}{v} 어때요?', '{d} 시작 전에요. 아프다고 하셨던 {j}{v} 괜찮아요?', '지난번 {j} 아프다고 하셨죠. 오늘 {d} 해도 괜찮아요?'],
-    picks: [{ a: 'healed', label: '이제 괜찮아요' }, { a: 'still', label: '아직 아파요', re: 'stillCare' }, { a: 'hurt', label: '오늘은 빼 주세요', re: 'offToday' }] },
+    picks: [{ a: 'healed', label: '이제 괜찮아요' }, { a: 'still', label: '아직 아파요', re: 'stillCare' }, { a: 'hurt', label: '빼 주세요', re: 'takeOut' }] },
   { id: 'heavyNext', tabs: BOTH, rank: 5, every: 3, any: true, when: (f) => !!f.heavy && todo(f) && !f.pain, vars: (f) => ({ ex: f.heavy?.ex ?? '', kg: f.heavy?.kg ?? 0 }),
     lines: ['지난번에 {ex} 버거우셨죠. {kg}kg 가볍게 해 볼까요?', '{ex} 무거웠다고 하셨죠. 오늘 {kg}kg 내려 볼까요?'],
     picks: [{ a: 'lighter', label: '가볍게 할게요' }, { a: 'asIs', label: '그대로 할게요' }] },
@@ -72,7 +74,7 @@ export const CARE_TALKS: readonly Talk[] = [
 ];
 export const CARE_REPLIES: Record<string, Reply> = {
   stillCare: { lines: ['알겠어요. 하다가 아프면 바로 멈추세요. 오래가면 진료를 받아 보세요.'], act: 'tune' },
-  offToday: { lines: ['알겠어요. 오늘은 거기를 크게 쓰는 종목을 빼 볼게요.'], act: 'tune', plain: ['알겠어요. 오늘은 그 종목을 건너뛰세요. 오래가면 진료를 받아 보세요.'] },
+  takeOut: { lines: ['알겠어요. 괜찮다고 하실 때까지 거기를 크게 쓰는 종목은 빼 볼게요.'], act: 'tune', plain: ['알겠어요. 오늘은 그 종목을 건너뛰세요. 오래가면 진료를 받아 보세요.'] },
   triedOk: { lines: ['좋아요. 그럼 앞으로도 이걸로 할게요.', '다행이에요. 루틴에 그대로 둘게요.'] },
   triedNo: { lines: ['알겠어요. 운동 탭의 편집에서 언제든 바꿀 수 있어요.'] },
   lighter: { lines: ['좋아요. 오늘은 그만큼 내려서 해요.'] },

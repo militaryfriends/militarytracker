@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { afterRest, backAt, backToday, clampDays, endRest, lastRest, plusDays, restNow, startRest } from '../restDays';
+import { afterRest, backAt, clampDays, endRest, justBack, lastRest, missFrom, plusDays, restNow, startRest, timesBack } from '../restDays';
 import { nudgeTimes, workoutTimes } from '../nudge';
 import { checkinNotices } from '../checkinNotice';
 import { weekRun } from '../stageCheer';
@@ -24,15 +24,15 @@ test('쉬는 중 · 다시 시작하는 날 · 지금 끝내기 · 쉬다가 운
   const a = startRest([], 3, D, at);
   assert.ok(restNow(a, D)); assert.ok(restNow(a, '2027-01-07'));
   assert.equal(restNow(a, '2027-01-08'), null);
-  assert.equal(backToday(a, '2027-01-08'), true);
-  assert.equal(backToday(a, '2027-01-09'), false);
+  const back = (d: string, l?: string) => justBack(lastRest(a, l), d);
+  assert.deepEqual(['2027-01-07', '2027-01-08', '2027-01-10', '2027-01-11'].map((d) => back(d)), [false, true, true, false]);
   const early = new Date(at - 3_600_000).toISOString(); const later = new Date(at + 3_600_000).toISOString();
   assert.ok(restNow(a, D, early), '쉬기로 하기 전에 한 운동은 상관없다');
   assert.equal(restNow(a, D, later), null);
   assert.equal(lastRest(a, later), null);
-  assert.equal(backToday(a, '2027-01-08', later), false);
+  assert.equal(back('2027-01-08', later), false);
   const e = endRest(a, '2027-01-07');
-  assert.equal(restNow(e, '2027-01-07'), null); assert.equal(backToday(e, '2027-01-07'), true);
+  assert.equal(restNow(e, '2027-01-07'), null); assert.equal(justBack(lastRest(e), '2027-01-07'), true);
   assert.deepEqual(endRest(a, D), [], '그날 바로 끝내면 쉰 적이 없는 것');
 });
 
@@ -43,12 +43,18 @@ test('쉬는 동안 울리는 운동 알림은 하나도 없다', () => {
     const last = '2027-01-04T19:00:00';
     const week = [18, 18, 18, 18, 18, 18, 18];
     const sets = [
-      afterRest(nudgeTimes(last, 18, at, week), r, (x) => x.at, 2).map((x) => x.at),
-      afterRest(workoutTimes(week, last, at), r, (x) => x),
+      nudgeTimes(missFrom(last, r), 18, at, week).map((x) => x.at),
+      timesBack((l) => workoutTimes(week, l, at), last, r),
       afterRest(checkinNotices(1, true, 18, new Date(at), week), r, (x) => x.at).map((x) => x.at),
     ];
     for (const s of sets) for (const d of s) assert.ok(d.getTime() >= from, `${days}일: ${d.toISOString()}`);
   }
+  // 돌아온 날에는 운동 시간 알림이 다시 울린다(월수금, 월요일에 하고 화요일에 사흘 쉬기 → 금요일)
+  const mwf = [null, 18, null, 18, null, 18, null]; const r3 = startRest([], 3, D, at)[0]; const fri = Date.parse('2027-01-08T09:00:00');
+  assert.deepEqual(timesBack((l) => workoutTimes(mwf, l, fri), '2027-01-04T19:00:00', r3).map((x) => x.getDate()), [8]);
+  // 결석은 돌아온 날부터 : 사흘째가 11일
+  assert.equal(nudgeTimes(missFrom('2027-01-04T19:00:00', r3), 18, fri)[0].at.getDate(), 11);
+  assert.equal(missFrom('2027-01-09T19:00:00', r3), '2027-01-09T19:00:00');
   // 쉬지 않을 때는 그대로
   assert.equal(afterRest([1, 2], null, () => new Date(0)).length, 2);
   assert.equal(backAt({ from: D, back: '2027-01-08', at }).getHours(), 8);
@@ -78,9 +84,9 @@ test('저장본 — 이상한 값은 버리고 12개까지만', () => {
 
 test('배선 — 운동 알림 셋만 쉬고 구독 알림은 그대로, 나가면 지운다', () => {
   const r = readFileSync('src/services/reminders.ts', 'utf8');
-  assert.equal(r.match(/afterRest\(/g)?.length, 3);
+  assert.match(r, /nudgeTimes\(missFrom\(/); assert.match(r, /timesBack\(\(last\)/); assert.match(r, /afterRest\(checkinNotices\(/);
   const sub = r.slice(r.indexOf('async function scheduleSubNoticesNow'), r.indexOf("const CHECKIN_TAG"));
-  assert.ok(sub.length > 200 && !/resting|afterRest/.test(sub));
+  assert.ok(sub.length > 200 && !/resting|afterRest|missFrom|timesBack/.test(sub));
   assert.match(r, /CHECKIN_TAG, BACK_TAG/);
   const tabs = readFileSync('app/tabs/_layout.tsx', 'utf8');
   assert.ok(tabs.indexOf('setResting(rest)') < tabs.indexOf('void scheduleComeback('), '예약보다 먼저 정한다');

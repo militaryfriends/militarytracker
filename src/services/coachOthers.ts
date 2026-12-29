@@ -15,7 +15,7 @@ import { prefsOf } from '../utils/restPref';
 import { goneEx } from '../utils/coachBook';
 import { liveMove } from './coachMoves';
 import { normLog } from '../utils/careLog';
-import { backToday, restNow } from '../utils/restDays';
+import { justBack, lastRest } from '../utils/restDays';
 
 const DAY = 86_400_000;
 export const BACK_DAYS = 7;
@@ -52,9 +52,9 @@ export function othersNow(): OtherView[] {
   // 유산소를 하고 있었으면 쉬다 온 것이 아니다
   const near = s.logs.some((l) => (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${l.date}T00:00:00Z`)) / DAY < BACK_DAYS);
   if (days >= BACK_DAYS && near) return out;
-  // 쉬겠다고 말하고 쉬는 중이거나 오늘이 다시 시작하는 날이면 코치의 말이 묻는다(data/careTalk.ts restBack)
-  const { rests } = normLog(s.careLog);
-  if (days >= BACK_DAYS && (restNow(rests, today, s.logs[0]?.createdAt) || backToday(rests, today, s.logs[0]?.createdAt))) return out;
+  // 쉬겠다고 말하고 쉬는 중이거나 막 돌아왔으면 코치의 말이 묻는다(data/careTalk.ts restBack)
+  const rest = lastRest(normLog(s.careLog).rests, s.logs[0]?.createdAt);
+  if (days >= BACK_DAYS && (justBack(rest, today) || (rest && today < rest.back))) return out;
   if (days >= BACK_DAYS) {
     const plan = planTune({ pain: [], healed: [], mins: null, light: true }, src);
     // 가볍게 해도 세트가 그대로인 날(원래 짧은 날)은 물을 것이 없다

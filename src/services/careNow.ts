@@ -9,7 +9,7 @@ import { CARDIO_DAY_IDX } from '../data/cardio';
 import type { AvoidNote } from '../utils/coachBook';
 import { normLog, whyNow, type SwapWhy } from '../utils/careLog';
 import { hurtSaid } from '../utils/careFollow';
-import { endRest, restNow, startRest, type Rest } from '../utils/restDays';
+import { endRest, startRest } from '../utils/restDays';
 import { weekRun } from '../utils/stageCheer';
 import { callName, callsNow } from '../utils/callName';
 import type { Joint } from '../data/joints';
@@ -27,14 +27,19 @@ export const noteTried = (pairs: readonly [number, string, string][]) => {
 export const noteSwap = (w: Omit<SwapWhy, 'on'>) => { edit({ swap: { ...w, on: careDay() } }); noteTried(w.pairs); };
 /** 아프다고 말한 곳 · 나았다고 한 곳 */
 export const noteHurt = (j: readonly Joint[], at?: number) => edit({ hurt: hurtSaid(logNow().hurt, j, careDay(at)) });
-export const closeHurt = () => edit({ hurt: null });
+/** 괜찮다고 했다 — 물어본 곳만 닫는다. 안 주면 전부 */
+export const closeHurt = (j?: readonly Joint[]) => {
+  const { hurt } = logNow();
+  const left = hurt && j ? hurt.j.filter((x) => !j.includes(x)) : [];
+  edit({ hurt: hurt && left.length ? { ...hurt, j: left } : null });
+};
 export const noteHeavy = (ex: string) => edit({ heavy: { on: careDay(), ex } });
 export const closeTried = () => edit({ tried: null });
 /** 오늘 그 종목을 가볍게 — 되돌리는 일을 돌려준다. kg 이 0 이면 그대로 하기로 한 것(다시 묻지 않는다) */
 export function easeToday(kg: number): () => void {
   const was = logNow().heavy;
   edit({ heavy: was && kg > 0 ? { ...was, go: { on: careDay(), kg } } : null });
-  return () => { if (kg > 0) edit({ heavy: null }); };
+  return () => { if (kg > 0) edit({ heavy: was }); };
 }
 /** 못 먹는 음식에 넣은 뒤 */
 export const noteFood = (n: AvoidNote) => edit({ food: { on: careDay(), words: n.words, note: n.id, now: useAppStore.getState().profile?.allergy ?? '' } });
@@ -67,15 +72,20 @@ export function keepsRun(days: number): boolean {
   return weekRun([...dates, back], back, true, next) > 1;
 }
 export const restDone = () => edit({ rests: endRest(logNow().rests, careDay()) });
-export const restingNow = (): Rest | null => restNow(logNow().rests, careDay(), useAppStore.getState().logs[0]?.createdAt);
 
+/** 방금 바꾼 오늘 운동을 되돌리는 일 — 바꾸기 전에 불러 둔다. 그 사이 바꾼 이름 · 쉬기는 건드리지 않는다 */
+export function todayBack(): () => void {
+  const { care } = useAppStore.getState();
+  const { why, hurt } = logNow();
+  return () => { useAppStore.setState({ care }); edit({ why, hurt }); };
+}
 /** 오늘 운동을 바꾸기 전으로 */
 export function undoToday(): void {
   const st = useAppStore.getState();
   const w = whyNow(st.careLog, st.care, careDay());
   if (!w || st.session) return;
   useAppStore.setState({ care: w.was });
-  edit({ why: null });
+  edit({ why: null, hurt: w.hurt });
 }
 /** 그 뒤 손대지 않았을 때만 되돌릴 수 있다 */
 export function canUndoSwap(w: SwapWhy): boolean {

@@ -27,7 +27,6 @@ export function CallNameSetting() {
     const clean = cleanName(text);
     if (text.trim() && !clean) setBad(true); else setText(clean);
   };
-  const say = bad ? CALL_SET.bad : now ? t(CALL_SET.like, { name: now }) : CALL_SET.none;
   return (
     <View style={s.wrap}>
       <View style={s.row}>
@@ -47,7 +46,8 @@ export function CallNameSetting() {
           style={s.input}
         />
       </View>
-      <Text noTr={!bad && !!now} style={[s.sub, bad && s.bad]} accessibilityLiveRegion="polite">{say}</Text>
+      {bad ? <Text style={[s.sub, s.bad]} accessibilityLiveRegion="polite">{CALL_SET.bad}</Text> : null}
+      <Text noTr style={s.sub}>{now ? t(CALL_SET.like, { name: now }) : t(CALL_SET.none)}</Text>
     </View>
   );
 }

@@ -631,7 +631,7 @@ export const useAppStore = create<AppState>()(
         const hurt = patch.pain ? hurtAfter(log.hurt, todayOf(care, day).pain, patch.pain, day) : log.hurt;
         if (!s) {
           const next = withCare(care, patch, day);
-          set({ care: next, careLog: { ...log, hurt, why: whyOf(log.why, care, next, day, why) } });
+          set({ care: next, careLog: { ...log, hurt, why: whyOf(log.why, care, next, day, { ...why, hurt: log.hurt }) } });
           return;
         }
         // 운동 중에 고른 시간은 이번 운동에만 — 오늘 또 시작할 운동까지 짧아지지 않게

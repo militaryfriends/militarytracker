@@ -28,7 +28,7 @@ import { onStopwatchTap, stopwatchClear, stopwatchOn, stopwatchShow } from './st
 import type { StopwatchState } from '../utils/stopwatchState';
 import PALETTE from '../theme/palette.json';
 import { BACK_NOTICE } from '../data/careTalk';
-import { afterRest, backAt, type Rest } from '../utils/restDays';
+import { afterRest, backAt, missFrom, timesBack, type Rest } from '../utils/restDays';
 
 type N = typeof import('expo-notifications');
 let mod: N | null | undefined;
@@ -272,8 +272,8 @@ async function scheduleComebackNow(lastWorkoutIso: string | null, askPermission:
     if (level !== prefs.level) plan = nudgePlan(level, dayName);
     if (!plan.length) return;
     const now = Date.now();
-    // 쉬겠다고 한 동안에는 부르지 않는다. 다시 시작하는 날과 이튿날까지도 결석으로 치지 않는다(12/30)
-    const times = afterRest(nudgeTimes(lastWorkoutIso, prefs.hour, now, prefs.week), resting, (x) => x.at, 2);
+    // 쉬겠다고 한 날은 결석으로 치지 않는다 — 돌아온 날부터 다시 센다(12/30)
+    const times = nudgeTimes(missFrom(lastWorkoutIso, resting), prefs.hour, now, prefs.week);
     booked = times;
     // 한마디는 한국어만 — 다른 언어는 nudge.ts 의 글이 사전을 거쳐 그대로 나간다
     if (getLang() === 'ko') {
@@ -319,7 +319,8 @@ async function scheduleWorkoutTimesNow(lastWorkoutIso: string | null, dayName: s
       .filter((x) => (x.content.data as { tag?: string } | undefined)?.tag === WORKOUT_TAG)
       .map((x) => n.cancelScheduledNotificationAsync(x.identifier)));
     if (!on || !prefs.week) return;
-    const times = afterRest(workoutTimes(prefs.week, lastWorkoutIso), resting, (x) => x);
+    const { week } = prefs;
+    const times = timesBack((last) => workoutTimes(week, last), lastWorkoutIso, resting);
     for (let i = 0; i < times.length; i++) {
       const p = workoutNotice(i === 0 ? firstName(times[0], dayName, todayName) : undefined);
       await n.scheduleNotificationAsync({

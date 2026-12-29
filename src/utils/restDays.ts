@@ -38,18 +38,26 @@ export function restNow(list: readonly Rest[], today: string, lastAt?: string | 
   const r = lastRest(list, lastAt);
   return r && today >= r.from && today < r.back ? r : null;
 }
-/** 오늘이 다시 시작하는 날인가(쉬는 동안 운동했으면 아니다) */
-export const backToday = (list: readonly Rest[], today: string, lastAt?: string | null): boolean => lastRest(list, lastAt)?.back === today;
+/** 쉬고 와서 아직 운동하지 않은 첫 사흘인가 */
+export const justBack = (r: Rest | null, today: string): boolean => !!r && today >= r.back && today < plusDays(r.back, BACK_SLACK);
+export const BACK_SLACK = 3;
 /** 다시 시작하는 날의 그 시각(기기 시간) */
 export function backAt(r: Rest, hour = BACK_HOUR): Date {
   const [y, m, d] = r.back.split('-').map(Number);
   return new Date(y, m - 1, d, hour, 0, 0, 0);
 }
-/** 알림 시각 가운데 쉬는 동안 것을 뺀다. 다시 시작하는 날과 이튿날까지는 결석을 세지 않는다(slack) */
-export const afterRest = <T>(list: readonly T[], r: Rest | null, when: (x: T) => Date, slack = 0): T[] => {
-  if (!r) return [...list];
-  const from = backAt(r, 0).getTime() + slack * DAY;
+/** 알림 시각 가운데 쉬는 동안 것을 뺀다 */
+export const afterRest = <T>(list: readonly T[], r: Rest | null, when: (x: T) => Date): T[] => {
+  const from = r ? backAt(r, 0).getTime() : 0;
   return list.filter((x) => when(x).getTime() >= from);
 };
+/** 결석은 돌아온 날부터 다시 센다 — 쉬겠다고 한 날을 결석으로 치지 않는다 */
+export const missFrom = (lastIso: string, r: Rest | null): string => (r && backAt(r, 0).getTime() > Date.parse(lastIso) ? backAt(r, 0).toISOString() : lastIso);
+/** 운동 시간 알림 — 쉬고 왔으면 돌아온 날부터 사흘(그 뒤는 결석 알림). days(null) = 마지막 운동을 모르는 것처럼 이레 치 */
+export function timesBack(days: (last: string | null) => Date[], lastIso: string | null, r: Rest | null): Date[] {
+  if (!r) return days(lastIso);
+  const end = new Date(backAt(r, 0)); end.setDate(end.getDate() + BACK_SLACK);
+  return afterRest(days(null), r, (x) => x).filter((x) => x.getTime() < end.getTime());
+}
 /** '1/6' */
 export const shortDay = (d: string): string => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;

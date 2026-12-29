@@ -16,7 +16,7 @@ import { applyCoachMove, liveMove, savePlanEdit, undoCoachMove } from '../../ser
 import { alreadyThere, leftFoods, leftMove, shutAsk, type AvoidNote, type CoachNote, type KitNote, type MealNote, type MoveNote, type WeightNote } from '../../utils/coachBook';
 import { kitSwaps } from '../../utils/coachKit';
 import { saySorry } from '../../utils/sorry';
-import { noteFood, noteSwap, noteTried, keepsRun, restFor, undoSwap } from '../../services/careNow';
+import { noteFood, noteSwap, noteTried, keepsRun, restFor, todayBack, undoSwap } from '../../services/careNow';
 import { getNudgePrefs, notifPermission } from '../../services/reminders';
 import { PAUSE_ASK, PAUSED, PAUSED_OFF } from '../../data/careTalk';
 import { plusDays, shortDay } from '../../utils/restDays';
@@ -365,12 +365,12 @@ function Tune({ view, o }: { view: AskView; o: Extract<OtherView, { kind: 'tune'
   const go = () => {
     if (!still(view)) return;
     const st = useAppStore.getState();
-    const { care: was, careLog: log } = st;
+    const undo = todayBack();
     st.applyToday(o.plan.next, o.kind === 'back' ? { cut: 'back', days: o.days } : { cut: o.why });
     st.editBook((b) => shutAsk(b, { other: o }));
     haptic.success();
     closeAsk();
-    setDone({ text: t('오늘 운동에 반영했어요'), undo: () => useAppStore.setState({ care: was, careLog: log }) });
+    setDone({ text: t('오늘 운동에 반영했어요'), undo });
   };
   const back = o.kind === 'back';
   return (

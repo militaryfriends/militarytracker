@@ -11,7 +11,7 @@ import { dayIdsNow, todayDayNow } from '../hooks/useTodayDay';
 import { getLang, t, tr } from '../i18n';
 import { useAppStore } from '../stores/appStore';
 import { useAuthStore } from '../stores/authStore';
-import { openAsk } from '../stores/coachAskStore';
+import { openAsk, setDone } from '../stores/coachAskStore';
 import type { UserProfile, WorkoutLog } from '../types';
 import { calcBodyStats } from '../utils/body';
 import { normBook, type AskTab } from '../utils/coachBook';
@@ -30,7 +30,7 @@ import { eatenOn } from '../utils/todayEaten';
 import { dishOf } from '../utils/ateName';
 import { avoidOf } from '../utils/myPlan';
 import { careDay, dayMinutes, fitCtx, isOn, lightDaysOf, todayOf } from '../utils/todayFit';
-import { planTune, type TunePlan } from '../utils/tunePlan';
+import { planTune, tuneInfo, type TunePlan } from '../utils/tunePlan';
 import { getNudgePrefs } from './reminders';
 import { carefulNow, ledgerNow, moneyFirst, moneySlot, wroteNow } from './nudgeLedger';
 import { localDate } from './workoutService';
@@ -39,7 +39,8 @@ import { monthsToday, weekRun } from '../utils/stageCheer';
 import { cutOf, normLog } from '../utils/careLog';
 import type { Joint } from '../data/joints';
 import { careAnswer, careFacts } from './careFollow';
-import { closeHurt, nameNow, noteHurt } from './careNow';
+import { closeHurt, nameNow, noteHurt, todayBack } from './careNow';
+import { EASED_BACK } from '../data/careTalk';
 
 const DAY = 86_400_000;
 const isLift = (l: WorkoutLog) => l.dayIdx !== CARDIO_DAY_IDX && l.totalSets > 0;
@@ -134,7 +135,7 @@ export function factsNow(at: number = Date.now()): Facts | null {
     partial: !!last && planned > 0 && last.exercises.length * 2 < planned && !lightDaysOf(s.care).includes(last.date) && !(s.care.asks ?? []).some((x) => x.on === today)
       // 시간 · 아픈 곳 · 오늘만 바꾸기로 줄인 날은 다 한 것이다
       && !isOn(care) && s.todayOnly?.on !== today,
-    total: Math.max(user.stats?.totalLogs ?? 0, lifts.length), gap: before[0] && !followed.resting && !followed.restBack ? between(before[0].date, date) : null, didYesterday: !!before[0] && between(before[0].date, date) === 1,
+    total: Math.max(user.stats?.totalLogs ?? 0, lifts.length), gap: before[0] && !followed.resting && !followed.fresh ? between(before[0].date, date) : null, didYesterday: !!before[0] && between(before[0].date, date) === 1,
     week: weekStreak(lifts).filter(Boolean).length, weekAll: weekStreak(s.logs).filter(Boolean).length,
     idle: moved ? between(moved.date, date) : null, away: log.seen === today ? log.away : log.seen ? between(log.seen, today) : null, weekGoal: s.plan?.days.length ?? 0, streak: currentStreakDays(s.logs),
     offDay: !!week && week.some((x) => x !== null) && week[now.getDay()] === null,
@@ -240,9 +241,14 @@ function tuneFor(act: Act | 'pain', f: Facts, on?: readonly Joint[]): TunePlan |
   const mins = act === 'short' ? (f.mins > 45 ? 30 : f.mins > 25 ? 20 : null) : null;
   if (act === 'short' && !mins) return null;
   if (act === 'healed' && !today.pain.length) return null;
-  return planTune({ pain: act === 'pain' ? [...on ?? []] : [], healed: act === 'healed' ? [...on ?? today.pain] : [], light: act === 'light', mins }, {
-    ids: dayIdsNow(), ctx: fitCtx(s.profile, prefsOf(s.restByUser, s.ownerUid)), session: null, today, now: Date.now(), done: false,
+  const ctx = fitCtx(s.profile, prefsOf(s.restByUser, s.ownerUid));
+  const plan = planTune({ pain: act === 'pain' ? [...on ?? []] : [], healed: act === 'healed' ? [...on ?? today.pain] : [], light: act === 'light', mins }, {
+    ids: dayIdsNow(), ctx, session: null, today, now: Date.now(), done: false,
   });
+  if (!plan || act === 'pain' || act === 'healed') return plan;
+  // 원래 짧은 날은 가볍게 해도 그대로다 — 바뀌는 것이 없으면 줄였다고 하지 않는다
+  const x = tuneInfo(plan, { ctx, name: (id) => id });
+  return x.sets.length || x.drops.length || x.swaps.length || x.adds.length ? plan : null;
 }
 
 /** 회원이 답을 눌렀다. 창으로 이어지면 null, 아니면 이어서 보일 받는 말 */
@@ -255,6 +261,15 @@ export function answerNow(v: TalkView, p: TalkView['picks'][number]): TalkView |
   if (own.ask) { openAsk({ other: own.ask }); return null; }
   const f = factsNow();
   if (!f) return null;
+  if (own.light) {
+    const plan = tuneFor('light', f);
+    if (plan) {
+      const undo = todayBack();
+      useAppStore.getState().applyToday(plan.next, { cut: 'resume' });
+      setDone({ text: t(EASED_BACK), undo });
+      return null;
+    }
+  }
   if (own.pain) {
     const plan = tuneFor('pain', f, own.pain);
     const r = replyTo(p.key, logNow(), today, !!plan);
@@ -262,9 +277,12 @@ export function answerNow(v: TalkView, p: TalkView['picks'][number]): TalkView |
   }
   // 골라 둔 아픈 곳이 없는데 "계속 피해서 해요" 라고 하거나, 끝낸 날 "다시 넣어 볼게요" 라고 하지 않는다
   const st = useAppStore.getState();
-  const key = p.key === 'still' && !f.pain ? 'hurt' : p.key === 'healed' && f.pain && !tuneFor('healed', f) ? 'healedOff' : p.key;
+  // 물어본 곳이 지금 피하는 곳이 아니면 풀 것도 없다 — 다른 곳 피하기를 끄자고 하지 않는다
+  const avoid = todayOf(st.care, today).pain;
+  const still = !own.healed || own.healed.some((j) => avoid.includes(j));
+  const key = p.key === 'still' && !f.pain ? 'hurt' : p.key === 'healed' && f.pain && still && !tuneFor('healed', f, own.healed) ? 'healedOff' : p.key;
   const want = replyTo(key, logNow(), today, true)?.act;
-  const plan = want === 'light' || want === 'short' || want === 'healed' ? tuneFor(want, f, own.healed) : null;
+  const plan = want === 'light' || want === 'short' || (want === 'healed' && still) ? tuneFor(want, f, own.healed) : null;
   const can = want === undefined ? false
     : want === 'light' || want === 'short' || want === 'healed' ? !!plan
       : want === 'start' ? !!f.day && !f.done && !st.session

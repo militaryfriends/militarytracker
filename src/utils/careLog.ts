@@ -24,6 +24,8 @@ export interface TodayWhy {
   days?: number;
   /** 되돌릴 값 · 바꾼 직후의 값(그 뒤 손댔는지 보려고) */
   was: Care; now: string;
+  /** 바꾸기 전에 아프다고 해 둔 곳 — 되돌리면 이것도 */
+  hurt: HurtSaid | null;
 }
 /** 루틴이 바뀐 까닭 — 자꾸 건너뛴 종목 · 없는 기구 */
 export interface SwapWhy {
@@ -59,7 +61,7 @@ function normWhy(raw: unknown): TodayWhy | null {
   if (!r || !isDay(r.on) || typeof r.now !== 'string') return null;
   const light = cut(r.light); const mins = cut(r.mins);
   return {
-    on: r.on, now: r.now, was: normCare(r.was), pain: JOINTS.filter((j) => strs(r.pain).includes(j)),
+    on: r.on, now: r.now, was: normCare(r.was), hurt: normHurt(r.hurt), pain: JOINTS.filter((j) => strs(r.pain).includes(j)),
     ...(light ? { light } : {}), ...(mins ? { mins } : {}), ...(typeof r.days === 'number' ? { days: r.days } : {}),
   };
 }
@@ -107,7 +109,7 @@ export function normLog(raw: unknown): CareLog {
 // ─── 오늘 운동이 바뀐 까닭 ──────────────────────────────────────────────────
 
 /** 바꾸기 전(was)과 뒤(next)를 견줘 까닭을 적는다. 새로 걸린 것이 없으면(끄기만 했으면) 까닭도 없다 */
-export function whyOf(old: TodayWhy | null, was: Care, next: Care, day: string, o: { cut?: WhyCut; days?: number } = {}): TodayWhy | null {
+export function whyOf(old: TodayWhy | null, was: Care, next: Care, day: string, o: { cut?: WhyCut; days?: number; hurt?: HurtSaid | null } = {}): TodayWhy | null {
   // 오늘 한 번 바꾸고 이어서 또 바꿨으면 처음으로 되돌린다
   const prev = old && old.on === day && old.now === careKey(was) ? old : null;
   const base = prev?.was ?? was;
@@ -117,7 +119,7 @@ export function whyOf(old: TodayWhy | null, was: Care, next: Care, day: string, 
   const mins = b.mins != null && b.mins !== a.mins ? (mid.mins === b.mins && prev?.mins) || o.cut || 'said' : undefined;
   if (!pain.length && !light && !mins) return null;
   const days = o.days ?? prev?.days;
-  return { on: day, pain, ...(light ? { light } : {}), ...(mins ? { mins } : {}), ...(days ? { days } : {}), was: normCare(base), now: careKey(next) };
+  return { on: day, pain, ...(light ? { light } : {}), ...(mins ? { mins } : {}), ...(days ? { days } : {}), was: normCare(base), now: careKey(next), hurt: prev ? prev.hurt : o.hurt ?? null };
 }
 /** 지금도 그 까닭 그대로인가 — 날이 바뀌었거나 그 뒤 손댔으면 null */
 export const whyNow = (log: unknown, care: unknown, day: string): TodayWhy | null => {
