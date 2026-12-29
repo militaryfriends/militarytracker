@@ -81,7 +81,7 @@ export interface Script {
 }
 /** 고른 뒤 하는 말(12/29 대표 "새해복 많이 만드세요 회원님의 2027년 몸은 제가 전부 책임질게요. ㄱㄱ 한 번 바뀌어봅시다") */
 export interface After {
-  /** 인사: 1/1~1/7 은 새해 인사, 그 밖에는 환영 */
+  /** 인사: 1월 내내 새해 인사, 그 밖에는 환영 */
   hi: string; hiNy: string;
   /** 약속 두 줄. y = 만들 해(없으면 해를 말하지 않는다) */
   say: (y: number | null) => [string, string];
@@ -133,8 +133,9 @@ export const COPY: Record<Lang, Copy> = {
   },
 };
 
-// 12/16 대표: 새해판을 지금부터 바로 — 지인 배포(12/17)부터 1/7 까지. 새해 인사는 1/1 부터(greet)
-const NEW_YEAR = { from: '2026-12-16', greet: '2027-01-01', to: '2027-01-07' } as const;
+// 12/16 대표: 새해판을 지금부터 바로 — 지인 배포(12/17)부터. 새해 인사는 1/1 부터(greet)
+// 12/29 대표: 둘 다 1월 31일까지("1월까지는 계속 유지되는 로직으로"). 2월 1일부터 저절로 평소 판
+const NEW_YEAR = { from: '2026-12-16', greet: '2027-01-01', to: '2027-01-31' } as const;
 
 const dayOf = (now: Date) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
@@ -146,7 +147,7 @@ export function introVersion(now: Date): IntroVersion {
 }
 
 /**
- * 고른 뒤 하는 말. 새해 인사는 1/1~1/7 에만(12/31 까지와 1/8 부터는 '환영합니다.'), 약속과 단추는 늘 같다.
+ * 고른 뒤 하는 말. 새해 인사는 1/1~1/31 에만(12/31 까지와 2/1 부터는 '환영합니다.'), 약속과 단추는 늘 같다.
  * 해는 폰 날짜의 해, 12월이면 다음 해(지금 시작하는 몸은 내년 몸이다). 날짜를 못 읽으면 해를 빼고 말한다.
  */
 export function introAfter(copy: Copy, ver: IntroVersion, now: Date): { hi: string; say: [string, string]; go: string; goRead: string } {

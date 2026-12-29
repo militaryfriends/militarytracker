@@ -1,4 +1,4 @@
-// 성별을 고른 뒤 하는 말(12/29 대표) — 새해 인사는 1/1~1/7 에만, 약속과 단추는 늘. 해는 지금 시작해 만들 해.
+// 성별을 고른 뒤 하는 말(12/29 대표) — 새해 인사는 1월 내내, 약속과 단추는 늘. 해는 지금 시작해 만들 해.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { COPY, T, introAfter, introVersion } from '../../components/intro/timeline';
@@ -8,10 +8,14 @@ const at = (y: number, m: number, d: number, lang: keyof typeof COPY = 'ko') => 
   return introAfter(COPY[lang], introVersion(now), now);
 };
 
-test('1/1~1/7 은 새해 인사, 앞뒤는 환영', () => {
-  assert.equal(at(2027, 1, 1).hi, '새해 복 많이 만드세요.');
-  assert.equal(at(2027, 1, 7).hi, '새해 복 많이 만드세요.');
-  for (const [y, m, d] of [[2026, 12, 31], [2027, 1, 8], [2027, 6, 1], [2028, 1, 1]]) assert.equal(at(y, m, d).hi, '환영합니다.', `${y}-${m}-${d}`);
+test('1월 내내 새해 판 · 새해 인사, 2월 1일부터 저절로 평소 판', () => {
+  for (const d of [1, 7, 8, 31]) {
+    assert.equal(at(2027, 1, d).hi, '새해 복 많이 만드세요.', `1/${d}`);
+    assert.equal(introVersion(new Date(2027, 0, d, 23, 59)), 'ny', `1/${d}`);
+  }
+  assert.equal(introVersion(new Date(2027, 1, 1, 0, 0)), 'base');
+  assert.equal(introVersion(new Date(2026, 11, 31)), 'ny');
+  for (const [y, m, d] of [[2026, 12, 31], [2027, 2, 1], [2027, 6, 1], [2028, 1, 1]]) assert.equal(at(y, m, d).hi, '환영합니다.', `${y}-${m}-${d}`);
 });
 
 test('약속은 만들 해를 말한다 — 12월이면 다음 해, 해를 모르면 해 없이', () => {
