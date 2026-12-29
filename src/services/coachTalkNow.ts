@@ -42,7 +42,7 @@ import type { Joint } from '../data/joints';
 import { askedWhyNow, careAnswer, careFacts, whyFacts } from './careFollow';
 import { closeHurt, nameNow, noteHurt, todayBack } from './careNow';
 import { EASED_BACK, WHY_HELLO } from '../data/careTalk';
-import { weekKept } from '../utils/yearScenes';
+import { restGap, weekKept } from '../utils/yearScenes';
 
 const DAY = 86_400_000;
 const isLift = (l: WorkoutLog) => l.dayIdx !== CARDIO_DAY_IDX && l.totalSets > 0;
@@ -196,7 +196,7 @@ const band = (h: number): keyof typeof HELLO => (h >= 4 && h < 11 ? 'am' : h >= 
 /** 이름은 그날 첫 인사(가끔) · 단계 축하 · 오랜만에 온 날에만, 하루 한 번까지(utils/callName.ts) */
 function withName(line: string, o: { id: string; cheer?: boolean; first: boolean }): string {
   const name = nameNow(o);
-  return name ? t('{name}님, {line}', { name, line }) : line;
+  return name ? t('{name}님, {said}', { name, said: line }) : line;
 }
 /** 아침 첫마디가 바로 볼일이면 이틀에 한 번쯤 인사를 앞에 붙인다. 이미 인사이거나 아픈 이야기면 그대로 */
 function withHello(p: Picked, line: string, f: Facts, first: boolean, today: string): string {
@@ -250,7 +250,7 @@ export function whyHello(at: number = Date.now()): string | undefined {
   const f = factsNow(at);
   const today = careDay(at);
   const told = logNow().last.whyBack;
-  if (!f?.why || f.y27 || f.soft || f.pain || f.hurtDay || (told && between(told, today) < 30)) return undefined;
+  if (!f?.why || f.y27 || f.soft || f.pain || f.hurtDay || f.gap === null || f.gap < restGap(f.weekGoal) || (told && between(told, today) < 30)) return undefined;
   edit((l) => toldTalk(l, { id: 'whyBack', line: WHY_HELLO }, { today, now: at }));
   return t(WHY_HELLO, { said: f.why });
 }

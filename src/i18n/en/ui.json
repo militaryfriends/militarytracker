@@ -3958,7 +3958,7 @@
  "안녕하세요, 좋은 저녁이에요.": "Hi, good evening.",
  "늦은 시간까지 고생하셨어요.": "You've been at it until late.",
  "오늘 하루도 수고하셨어요.": "Nice work today.",
- "{name}님, {line}": "Hi {name}. {line}",
+ "{name}님, {said}": "Hi {name}. {said}",
  "코치가 먼저 말 걸기": "Coach talks first",
  "먼저 말 걸지 않기": "Don't talk first",
  "적힌 양이 좀 적어요. 빠뜨린 게 있으면 더 적어 두세요.": "Your log looks a little light today. If you missed anything, go ahead and add it.",

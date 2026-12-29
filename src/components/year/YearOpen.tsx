@@ -21,7 +21,7 @@ import { LOGS_KEEP, sawMyDoc } from '../../services/session';
 import { getNudgePrefs } from '../../services/reminders';
 import { localDate } from '../../services/workoutService';
 import { factsNow, nudgedNow } from '../../services/coachTalkNow';
-import { askedWhy, loadYear, markYear, useAskVow, useYear } from '../../services/year';
+import { askedWhy, loadYear, markYear, setYearComing, useAskVow, useYear } from '../../services/year';
 import { holdsAll } from '../../utils/didWell';
 import { youngForFastCut } from '../../utils/projection';
 import { firstScene, reachMonth, vowStop, YEAR, YEAR_FROM, yearLive, yearOpen, type Vow, type YearPlan, type YearSaved } from '../../utils/year2027';
@@ -150,7 +150,9 @@ export function YearOpen() {
     const scene = due.kind === 'first' ? firstScene({ today, joined, saved, young: mine.young, careful: false, body: !!mine.now && !!mine.plan }) : null;
     if (due.kind === 'first' && !scene) return;
     let tries = 0;
+    let more = false;
     let timer: ReturnType<typeof setTimeout>;
+    const step = () => { more = false; look(); setYearComing(more); };
     const look = () => {
       const st = useAppStore.getState();
       const a = useAuthStore.getState();
@@ -185,10 +187,10 @@ export function YearOpen() {
           return;
         }
       }
-      if (++tries < AGAIN) timer = setTimeout(look, AGAIN_MS);
+      if (++tries < AGAIN) { more = true; timer = setTimeout(step, AGAIN_MS); }
     };
-    look();
-    return () => clearTimeout(timer);
+    step();
+    return () => { clearTimeout(timer); setYearComing(false); };
   }, [cur, uid, saved, due, path, today, joined, mine, months, wake, others, touring]);
 
   // 알림을 눌러 다른 화면으로 갔거나 계정이 바뀌면 거둔다

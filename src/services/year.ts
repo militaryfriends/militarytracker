@@ -18,6 +18,11 @@ export async function loadYear(uid: string): Promise<void> {
   } catch { /* 모르는 채로 둔다 */ }
 }
 
+let coming = false;
+/** 새해 장면이 뜰 차례인데 서버의 내 문서를 기다리는 중 : 코치의 한마디가 먼저 나가 그날 장면을 막지 않게 잠깐 기다려 준다 */
+export const yearComing = (): boolean => coming;
+export const setYearComing = (v: boolean): void => { coming = v; };
+
 /** 이 계정의 것만 돌려준다 */
 export const yearNow = (uid: string | undefined): YearSaved | null => { const s = useStore.getState(); return uid && s.uid === uid ? s.v : null; };
 export const useYear = (uid: string | undefined): YearSaved | null => useStore((s) => (uid && s.uid === uid ? s.v : null));

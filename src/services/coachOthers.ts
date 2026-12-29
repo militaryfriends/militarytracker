@@ -16,6 +16,7 @@ import { goneEx } from '../utils/coachBook';
 import { liveMove } from './coachMoves';
 import { normLog } from '../utils/careLog';
 import { justBack, lastRest } from '../utils/restDays';
+import { localDate } from './workoutService';
 import { yearNow } from './year';
 
 const DAY = 86_400_000;
@@ -58,7 +59,7 @@ export function othersNow(): OtherView[] {
   if (days >= BACK_DAYS && (justBack(rest, today) || (rest && today < rest.back))) return out;
   // 새해 '흔들릴 때' 장면에서 이미 물은 날
   const uid = s.ownerUid ?? undefined;
-  if (days >= BACK_DAYS && yearNow(uid)?.shake === today) return out;
+  if (days >= BACK_DAYS && yearNow(uid)?.shake === localDate()) return out;
   if (days >= BACK_DAYS) {
     const plan = planTune({ pain: [], healed: [], mins: null, light: true }, src);
     // 가볍게 해도 세트가 그대로인 날(원래 짧은 날)은 물을 것이 없다

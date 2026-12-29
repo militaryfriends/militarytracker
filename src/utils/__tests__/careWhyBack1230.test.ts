@@ -76,10 +76,10 @@ test('계획대로 다 하고 쉬는 사람은 쉬다 온 사람이 아니다', 
 test('같은 날 두 번 부추기지 않는다', () => {
   const read = (p: string) => readFileSync(p, 'utf8');
   assert.match(read('src/components/year/YearOpen.tsx'), /if \(nudgedNow\(\) \|\|/);
-  assert.match(read('src/services/coachOthers.ts'), /yearNow\(uid\)\?\.shake === today\) return out/);
+  assert.match(read('src/services/coachOthers.ts'), /yearNow\(uid\)\?\.shake === localDate\(\)\) return out/);
   assert.match(read('src/components/CoachAsk.tsx'), /kind === 'back' \? whyHello\(\)/);
 });
 test('위험한 다짐', () => {
-  for (const x of ['뼈만 남을 때까지 빼기', '하루 한 끼만 먹고 빼기', '하루에 1끼 먹기', 'one meal a day', '1日1食で痩せる', '一天只吃一顿']) assert.ok(vowStop(x, 170), x);
-  for (const x of ['하루 한 끼는 집밥 먹기', '하루 세 끼 챙겨 먹기', '하루 한 번 계단으로']) assert.equal(vowStop(x, 170), null, x);
+  for (const x of ['뼈만 남을 때까지 빼기', '하루 한 끼만 먹고 빼기', '하루에 1끼 먹기', 'one meal a day', '1日1食で痩せる', '一天只吃一顿', '1일 1식으로 빼기', '1일1식', '하루 한 끼 다이어트', '하루 한끼로 버티기', 'OMAD', '하루 한 끼만 먹고 비만 탈출', '骨と皮になるまで']) assert.ok(vowStop(x, 170), x);
+  for (const x of ['하루 한 끼는 집밥 먹기', '하루 세 끼 챙겨 먹기', '하루 한 번 계단으로', '하루 한 끼 샐러드로 바꾸기', '뼈만 남은 몸 탈출', '뼈밖에 없는 몸 벗어나기', '하루 한 끼 먹던 습관 고치기', '하루 1끼 먹던 거 세 끼로 늘리기', 'stop being skin and bones', '骨と皮の体を卒業', '摆脱皮包骨']) assert.equal(vowStop(x, 170), null, x);
 });
