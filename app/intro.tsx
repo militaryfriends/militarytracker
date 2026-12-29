@@ -68,8 +68,14 @@ function After({ u, v, at, rise, style, pointerEvents, children }: {
 
 /** '이미 계정이 있어요'로 연 로그인 아래에 이 화면이 남는다(뒤로 가면 고르기로). 로그인하고 나면 영상 · 사진을 들고 있지 않게 비운다 */
 export default function IntroScreen() {
+  const router = useRouter();
   const signedIn = useAuthStore((st) => !!st.user);
+  const joining = useAuthStore((st) => !!st.user && !st.user.onboardingDone);
   const [joined] = useState(signedIn); // 가입한 뒤 온보딩 첫 질문에서 뒤로 온 사람(12/29) — 성별을 다시 고르면 온보딩으로 돌아간다
+  // 여기서 새로 고치면(웹) 로그인이 되살아나기 전에 이 화면이 먼저 열려 빈 화면에 갇혔다(12/30) → 하던 질문으로. 껐다 켠 앱과 같다.
+  // 앞에 있을 때만 — 로그인 화면 아래에 깔려 있을 때는 라우팅 가드가 데려간다
+  const stuck = joining && !joined;
+  useFocusEffect(useCallback(() => { if (stuck) router.replace('/onboard' as never); }, [stuck, router]));
   return signedIn && !joined ? <View style={s.root} /> : <Intro joined={joined} />;
 }
 
@@ -240,6 +246,8 @@ function Intro({ joined }: { joined: boolean }) {
     chimed.current = true;
     v.value = 0;
     u.value = withTiming(T.picked, { duration: T.picked * 1000, easing: Easing.linear });
+    // 가입까지 마치고 성별만 고치러 온 사람은 인사와 대답을 이미 했다 — 고른 몸만 잠깐 보이고 하던 질문으로(12/30)
+    if (joined) { timers.current.push(setTimeout(go, 450)); return; }
     timers.current.push(setTimeout(() => setGoOn(true), reduce ? 300 : (T.go + 0.15) * 1000));
   }
 
@@ -363,7 +371,7 @@ function Intro({ joined }: { joined: boolean }) {
           ))}
         </View>
         {/* 고른 뒤 — 인사와 약속 두 줄 */}
-        {sex ? (
+        {sex && !joined ? (
           <View pointerEvents="none" style={StyleSheet.absoluteFill} accessible accessibilityRole="header" accessibilityLiveRegion="polite" accessibilityLabel={`${after.hi} ${after.say.join(' ')}`}>
             <After u={u} v={v} at={T.hi} rise={12 * k} style={{ position: 'absolute', left: L, top: afterTop }}>
               <Text noTr allowFontScaling={false} style={[s.hi, { fontSize: 20 * f * g, lineHeight: 26 * k * g }]}>{after.hi}</Text>
@@ -375,7 +383,7 @@ function Intro({ joined }: { joined: boolean }) {
             ))}
           </View>
         ) : null}
-        {sex ? (
+        {sex && !joined ? (
           <After u={u} v={v} at={T.go} rise={18 * k} pointerEvents={goOn ? 'auto' : 'none'} style={{ position: 'absolute', left: L, top: 753 * k - pillH / 2, width: cw, height: pillH }}>
             <PressableScale onPress={start} haptic="set" style={[s.pill, { borderRadius: pillH / 2 }]} accessibilityRole="button" accessibilityLabel={after.go}>
               <Text noTr maxFontSizeMultiplier={1.2} style={[s.pillTxt, { fontSize: Math.max(14, 16 * f) }]}>{after.go}</Text>

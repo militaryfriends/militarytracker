@@ -115,3 +115,11 @@ test('화면이 이 판단을 쓰고, 위에 다른 화면이 있을 때는 뒤�
   assert.match(intro, /if \(photo\) \{\n\s*toEnd\(true\);\n\s*return clear;\n\s*\}\n\s*const snd = openIntroSound/); // 소리도 열지 않는다
   for (const f of ['app/project/compare.tsx', 'app/project/index.tsx']) assert.match(read(f), /<PressableScale onPress=\{goBack\}/, f);
 });
+
+test('가입한 뒤 성별만 고치러 온 사람 — 인사 · 대답 단추 없이 바로 하던 질문으로, 새로 고쳐도 빈 화면에 갇히지 않는다(12/30)', () => {
+  const intro = read('app/intro.tsx');
+  assert.match(intro, /if \(joined\) \{ timers\.current\.push\(setTimeout\(go, \d+\)\); return; \}\n\s*timers\.current\.push\(setTimeout\(\(\) => setGoOn\(true\)/);
+  assert.equal(intro.match(/\{sex && !joined \? \(/g)?.length, 2);
+  assert.match(intro, /const stuck = joining && !joined;/);
+  assert.match(intro, /if \(stuck\) router\.replace\('\/onboard' as never\)/);
+});
