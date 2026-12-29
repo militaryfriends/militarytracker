@@ -212,5 +212,22 @@ test('60일 흉내 — 열 사람, 하루 상한 · 되풀이 · 앞뒤가 안 �
       used.set(x.line, x.d); per.set(x.d, (per.get(x.d) ?? 0) + 1);
     }
     for (const [d, n] of per) assert.ok(n <= 2 && n + asks[d] <= 3);
+    // 운동하자는 말은 하루 한 번(12/30 전 구간 다시 걷기)
+    for (const d of per.keys()) assert.ok(shown.filter((x) => x.d === d && x.talk.push).length <= 1, `${p.name} ${d}일째 운동하자는 말이 두 번`);
+  }
+});
+
+test('아침에 운동하자고 했으면 저녁에 운동 탭에서 또 하자고 하지 않는다', () => {
+  const am = pickTalk({ ...base, before: ['later'] }, NO_TALK, c(8)); assert.ok(am?.talk.push);
+  const log = toldTalk(NO_TALK, { id: am.talk.id, line: am.line, ask: am.picks.length > 0 }, { today: T, now: at(8) });
+  const eve = { ...base, hour: 20 };
+  assert.equal(pickTalk(eve, NO_TALK, c(20, 'plan'))?.talk.id, 'ready');
+  assert.ok(!pickTalk(eve, { ...log, asked: '' }, c(20, 'plan', 1))?.talk.push);
+});
+
+test('한 주 계획을 다 채운 사람에게 운동하자고 하지 않는다', () => {
+  for (const x of TALKS) if (['y27Gap', 'gap3', 'liked', 'yourTime', 'ready', 'mon', 'amGo', 'pmGo', 'eveGo'].includes(x.id)) for (let h = 5; h < 22; h++) {
+    const f = { ...base, hour: h, week: 4, weekAll: 4, gap: 3, idle: 3, like: '딥스', when: 'pm' as const, y27: { week1: false, overLast: false } };
+    assert.equal(x.when(f), false, `${x.id} ${h}시`);
   }
 });

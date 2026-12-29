@@ -64,7 +64,10 @@ export default function HomeScreen() {
   const weights = useAppStore((s) => s.weights);
   const project = useAppStore((s) => s.project);
   const meals = useAppStore((s) => s.meals);
-  const { width } = useScreenSize();
+  const { width, height } = useScreenSize();
+  // 키가 작은 폰(아이폰 SE 등)에서는 사전 신청 물음을 '오늘 할 일' 아래로. 위에 있으면 '시작'이 탭 바 뒤로 밀린다.
+  // 처음 크기로 정해 둔다 : 번호를 적다 자판이 올라와 높이가 줄어도 열린 창이 닫히지 않게(12/30)
+  const [low] = useState(height < 700);
   const startSession = useAppStore((s) => s.startSession);
   // 운동을 잠깐 접어 두고 온 동안(12/26) — 새로 시작하지 않고 하던 운동으로 돌아간다
   const going = useAppStore((s) => !!s.session);
@@ -211,7 +214,7 @@ export default function HomeScreen() {
       <ScrollView ref={scrollRef} style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false} scrollEnabled={!touring} {...tipView.scroll}>
         <HomeHero avatarW={Math.round(Math.min(168, (Math.min(width, 480) - 40) * 0.44))} />
         <RemeasureNote />
-        <WaitlistNote />
+        {low ? null : <WaitlistNote />}
         <InviteCard />
 
         {logs.length === 0 ? <ScreenTip k="firstWorkout" text="첫 운동을 시작해 볼까요? 아래 '시작'을 누르면 바로 시작해요." /> : null}
@@ -299,6 +302,7 @@ export default function HomeScreen() {
               : stats ? t('하루 {n}kcal · 단백질 {protein}g', { n: stats.kcal.toLocaleString(), protein: stats.protein }) : '끼니별 식단 보기'} />
         </View>
 
+        {low ? <WaitlistNote /> : null}
         {/* 결제일이 다가온 달에만 한 줄(12/29) : 시작 버튼을 밀지 않게 '오늘 할 일' 아래 */}
         <MonthRow />
         {/* 테스터 카드는 '오늘 할 일' 아래 — 위에 있으면 360dp 폰에서 '시작' 버튼이 탭 바 뒤로 밀린다(12/24 에뮬레이터).

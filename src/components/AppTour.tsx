@@ -23,10 +23,15 @@ import TourCoach from './TourCoach';
 import { colors, themed, useThemeMode } from '../theme';
 import { PressableScale } from '../ui';
 import { t } from '../i18n';
+import { useToday } from '../hooks/useToday';
+import { wroteNow } from '../services/nudgeLedger';
+import { useYear } from '../services/year';
+import { useAuthStore } from '../stores/authStore';
 import { useAppLocked } from '../stores/lockStore';
 import { useAnyPopup } from '../stores/popupStore';
 import { GuideScope, endTour, measurePage, measureSpot, measureView, scrollTab, startTour, useGuideDue, useGuideStore } from '../stores/guideStore';
 import { spotKey } from '../utils/spotBook';
+import { tourLater } from '../utils/year2027';
 import { coachStand } from '../utils/tourCoach';
 import { BUBBLE_GAP, TOUR, frame, lastResort, maskPath, onTabs, pickView, placeBubble, readMs, scrollFor, tourEnds, type Area, type Box, type TourView } from '../utils/tour';
 
@@ -58,10 +63,13 @@ export default function AppTour({ path, busy, typing }: { path: string; busy: bo
   const ready = useGuideStore((s) => !!s.spots[spotKey(scope, 'tabbar')] && (!!s.spots[spotKey(scope, 'home-today')] || !!s.spots[spotKey(scope, 'home-done')]));
   const locked = useAppLocked();
   const popup = useAnyPopup();
-  const go = mine && due && ready && !busy && !typing && !locked && !popup && path === '/tabs/home';
+  // 새해 다짐까지 마친 날은 바로 운동으로 보낸다. 둘러보기는 다음에 온 날에(12/30)
+  const later = tourLater(useYear(useAuthStore((s) => s.user?.uid)), useToday());
+  const go = mine && due && ready && !later && !busy && !typing && !locked && !popup && path === '/tabs/home';
   useEffect(() => {
     if (!go) return;
-    const id = setTimeout(startTour, START_MS);
+    // 저절로 뜬 것이라 하루 셋에 센다(설정에서 다시 볼 때는 세지 않는다)
+    const id = setTimeout(() => { startTour(); wroteNow('talk'); }, START_MS);
     return () => clearTimeout(id);
   }, [go]);
   return run && mine ? <Tour key={run} scope={scope} path={path} busy={busy} hold={locked || typing || popup} /> : null;

@@ -12,6 +12,7 @@ import { getLang, t, tr } from '../i18n';
 import { useAppStore } from '../stores/appStore';
 import { useAuthStore } from '../stores/authStore';
 import { openAsk, setDone } from '../stores/coachAskStore';
+import { tourWaits } from '../stores/guideStore';
 import type { UserProfile, WorkoutLog } from '../types';
 import { calcBodyStats } from '../utils/body';
 import { normBook, type AskTab } from '../utils/coachBook';
@@ -32,7 +33,7 @@ import { avoidOf } from '../utils/myPlan';
 import { careDay, dayMinutes, fitCtx, isOn, lightDaysOf, todayOf } from '../utils/todayFit';
 import { planTune, tuneInfo, type TunePlan } from '../utils/tunePlan';
 import { getNudgePrefs } from './reminders';
-import { carefulNow, ledgerNow, moneyFirst, moneySlot, wroteNow } from './nudgeLedger';
+import { carefulNow, ledgerNow, moneyFirst, moneySlot, tooSoon, weekFirst, wroteNow } from './nudgeLedger';
 import { localDate } from './workoutService';
 import { LOGS_KEEP } from './session';
 import { monthsToday, weekRun } from '../utils/stageCheer';
@@ -212,12 +213,14 @@ export function talkNow(tab: AskTab, at: number = Date.now()): TalkView | null {
   const s = useAppStore.getState();
   // 오늘 탭에서 꺼낼 결제 이야기가 남았으면 인사는 그 뒤로 물러난다
   if (!f || (tab === 'home' && moneyFirst(at))) return null;
+  // 방금 다른 것이 떴으면 또 말을 걸지 않는다. 운동을 막 끝낸 사람에게는 그 말을 한다. 둘러보기 · 일주일째 물음이 있는 날에도 그쪽이 먼저(12/30)
+  if (!f.done && (tooSoon(at) || (tab === 'home' && (tourWaits() || weekFirst(at))))) return null;
   const today = careDay(at);
   const book = normBook(s.coachBook);
   const p = pickTalk(f, book.talk, { tab, today, now: at, autos: (book.day === today ? book.autos : 0) + moneySlot(at), cheer: ledgerNow('cheer', at) === null });
   if (!p) return null;
   const { talk } = p;
-  if (talk.cheer) wroteNow('cheer', true, at);
+  wroteNow(talk.cheer ? 'cheer' : 'talk', true, at);
   const moves = talk.pickMoves ? dayIdsNow().slice(0, 3).filter((id) => nameOf(id)) : [];
   const picks = talk.pickMoves ? moves.map((id) => ({ label: nameOf(id), a: 'like' as Ans, key: 'like', like: id }))
     : p.picks.map((x: Pick) => ({ label: t(x.label), a: x.a, key: x.re ?? x.a }));

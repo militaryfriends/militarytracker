@@ -11,6 +11,7 @@ import { Text } from '../Text';
 import { useAuthStore } from '../../stores/authStore';
 import { carefulNow } from '../../services/nudgeLedger';
 import { askVow, useYear, vowText } from '../../services/year';
+import { useScreenSize } from '../../ui/screenSize';
 import { useToday } from '../../hooks/useToday';
 import { colors, themed, useThemeMode } from '../../theme';
 import { FONT, PressableScale } from '../../ui';
@@ -50,6 +51,8 @@ export function MyYear({ avatar, pct, link }: { avatar: ReactNode; /** 목표 �
   const months = useMonths(uid);
   const now = monthIn(useToday()) || 1;
   const reach = useReach(uid);
+  // 키가 작은 폰(320x568 · 360x640)에서는 열두 칸을 뺀다. 이달 숫자가 같은 말을 이미 하고, 칸까지 두면 '시작'이 첫 화면 밖으로 밀린다(12/30)
+  const { height } = useScreenSize();
   const d = months[now];
   const of = d ? ' / ' + (getLang() === 'en' ? d.of : t('{n}번', { n: d.of })) : '';
   return (
@@ -57,12 +60,10 @@ export function MyYear({ avatar, pct, link }: { avatar: ReactNode; /** 목표 �
       <View style={s.top}>
         {avatar}
         <View style={s.info}>
-          <Text style={s.kicker}>{t('나의 2027')}</Text>
+          {/* 이름과 무엇을 센 숫자인지를 한 줄로 : 두 줄이면 '시작'이 내려가 코치 말풍선에 가린다(12/30) */}
+          <Text noTr style={s.kicker} maxFontSizeMultiplier={1.3}>{[t('나의 2027'), ...(d ? [t('{month} 운동', { month: monthName(now) })] : [])].join(' · ')}</Text>
           {d ? (
-            <>
-              <Text noTr style={[s.n, d.n === 0 && s.n0]} maxFontSizeMultiplier={1.1} numberOfLines={1} adjustsFontSizeToFit>{String(d.n)}<Text noTr style={[s.of, d.n === 0 && s.of0]}>{of}</Text></Text>
-              <Text style={s.sub} maxFontSizeMultiplier={1.3}>{t('{month} 운동', { month: monthName(now) })}</Text>
-            </>
+            <Text noTr style={[s.n, d.n === 0 && s.n0]} maxFontSizeMultiplier={1.1} numberOfLines={1} adjustsFontSizeToFit>{String(d.n)}<Text noTr style={[s.of, d.n === 0 && s.of0]}>{of}</Text></Text>
           ) : null}
           {reach ? (
             <Text style={s.reach} maxFontSizeMultiplier={1.3}>
@@ -80,7 +81,7 @@ export function MyYear({ avatar, pct, link }: { avatar: ReactNode; /** 목표 �
           </PressableScale>
         </View>
       </View>
-      <YearCells months={months} now={now} reach={reach?.year === YEAR ? reach.month : null} />
+      {height < 660 ? null : <YearCells months={months} now={now} reach={reach?.year === YEAR ? reach.month : null} />}
       <VowLine uid={uid} />
     </View>
   );
@@ -109,11 +110,10 @@ const s = themed(() => StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'flex-start', gap: 14 },
   info: { flex: 1, minWidth: 0, paddingTop: 4 },
   kicker: { fontSize: 13, fontWeight: '600', color: colors.mid },
-  n: { fontFamily: FONT.num, fontSize: 80, lineHeight: 84, color: colors.ink, letterSpacing: -1 },
+  n: { fontFamily: FONT.num, fontSize: 72, lineHeight: 76, color: colors.ink, letterSpacing: -1 },
   n0: { fontSize: 44, lineHeight: 50, letterSpacing: 0 },
   of: { fontFamily: FONT.num, fontSize: 32, color: colors.mid, letterSpacing: 0 },
   of0: { fontSize: 26 },
-  sub: { fontSize: 13, lineHeight: 18, color: colors.mid },
   reach: { fontSize: 15.5, lineHeight: 23, fontWeight: '700', color: colors.ink, marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.line },
   pct: { fontSize: 14, lineHeight: 20, color: colors.mid, marginTop: 3, fontVariant: ['tabular-nums'] },
   pctTop: { marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.line },

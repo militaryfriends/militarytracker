@@ -9,13 +9,17 @@ import { coachHelloOn } from '../stores/coachHello';
 import { normBook } from '../utils/coachBook';
 import { quietChat } from '../utils/coachAsk';
 import { careOf } from '../utils/coachDaily';
-import { ledgerStop, moneyComing, moneyDay, moneyWaiting, normLedger, wrote, type Ledger, type LedgerStop, type NudgeSort } from '../utils/nudgeLedger';
+import { ledgerStop, moneyComing, moneyDay, moneyWaiting, normLedger, soonAfter, wrote, type Ledger, type LedgerStop, type NudgeSort } from '../utils/nudgeLedger';
+import { trialStart } from '../utils/didWell';
+import { weekNote } from '../utils/onceNote';
 import { normalizeSub } from '../utils/subscription';
 import { careDay } from '../utils/todayFit';
 import { onceNow } from './onceNote';
 
 const key = (uid: string) => `mt-nudge-day-v1:${uid}`;
 let mem: { uid: string; led: Ledger | null } | null = null;
+/** 마지막으로 무엇이 떴나. 이번에 켠 동안만 기억한다 */
+let last: { uid: string; at: number } | null = null;
 
 /** 켤 때 한 번 읽어 둔다. 못 읽으면 오늘 무엇이 떴는지 모른다 : 축하도 권유도 쉰다 */
 export async function loadLedger(uid: string): Promise<void> {
@@ -58,6 +62,22 @@ export function moneyFirst(at: number = Date.now()): boolean {
   return !!user && !!saved && moneyWaiting({ now: at, sub: normalizeSub(user.sub), saved });
 }
 
+/** 방금 무엇이 떴나 : 그 바로 뒤에는 코치가 또 말을 걸지 않는다 */
+export function tooSoon(at: number = Date.now()): boolean {
+  return !!last && last.uid === useAuthStore.getState().user?.uid && soonAfter(last.at, at);
+}
+
+/** 일주일째 물음(CoachMoment)이 기다리나 : 평소 인사가 먼저 나가면 두 말이 이어 뜬다. 운동한 기록이 있어 꼭 뜰 때만 */
+export function weekFirst(at: number = Date.now()): boolean {
+  const user = useAuthStore.getState().user;
+  const saved = user ? onceNow(user.uid) : null;
+  if (!user || !saved || ledgerNow('cheer', at)) return false;
+  const sub = normalizeSub(user.sub);
+  const start = trialStart(sub);
+  return weekNote({ now: at, sub, saved, start }) !== null
+    && useAppStore.getState().logs.some((l) => l.userId === user.uid && l.totalSets > 0 && Date.parse(l.createdAt) >= (start ?? at));
+}
+
 /** 평소 인사가 비워 둘 자리 : 오늘 결제 이야기가 뜰 것이면 하나 */
 export function moneySlot(at: number = Date.now()): number {
   const user = useAuthStore.getState().user;
@@ -71,6 +91,7 @@ export function wroteNow(sort: NudgeSort, counted = false, at: number = Date.now
   const uid = useAuthStore.getState().user?.uid;
   if (!uid) return;
   const today = careDay(at);
+  last = { uid, at };
   if (!counted) {
     useAppStore.getState().editBook((b) => (b.day === today ? { ...b, autos: b.autos + 1 } : { ...b, day: today, autos: 1, hints: 0 }));
   }

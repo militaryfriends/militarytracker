@@ -34,6 +34,7 @@ import { kg, pct1 } from '../../src/components/body/format';
 import { ProgressChart } from '../../src/components/body/ProgressChart';
 import { MAX_MONTH_INDEX, TOO_FAST_GUIDE, checkinOverCap, checkinTooFast, elapsedMonths, goalReached, paceAt, projectNow } from '../../src/components/body/progress';
 import { NEXT_BODY_ROUTE, NextBody } from '../../src/components/body/NextBody';
+import { useKeepBody } from '../../src/stores/keepBody';
 import { coordOf } from '../../src/components/body/avatar3d/morph';
 import { cellWithHysteresis, toCoord } from '../../src/utils/bodyComp';
 import { STATUS_TEXT, TOO_FAST_TEXT, checkinStatus } from '../../src/utils/projection';
@@ -68,6 +69,7 @@ export default function CheckinScreen() {
 
   const [report, setReport] = useState<BodyReport | null>(null);
   const [result, setResult] = useState<ResultView | null>(null);
+  const keeping = useKeepBody(project ? arrivedTag(project) : null);
   const [w, setW] = useState('');
   const [waist, setWaist] = useState('');
   const [ib, setIb] = useState({ on: false, bf: '', smm: '', date: localDate() });
@@ -417,19 +419,23 @@ export default function CheckinScreen() {
               )}
               {reward ? <RewardRow r={reward} busy={claiming} onClaim={claim} /> : null}
               {now.reached ? (
-                <NextBody project={project} width={innerW} ready reached bare from={{ weightKg: nowKg, bfPct: now.nowComp.bfPct }} />
+                // 유지하기로 한 사람에게는 지키는 중이라고만 : 큰 빨간 '다음 몸 시작하기'가 그대로 남아 있었다(12/30)
+                <NextBody project={project} width={innerW} ready reached bare={!keeping} from={{ weightKg: nowKg, bfPct: now.nowComp.bfPct }} />
               ) : null}
+              {now.reached && keeping ? null : (<>
               <PressableScale style={[s.cta, { marginTop: 14 }]} onPress={() => router.push(NEXT_BODY_ROUTE)} accessibilityRole="button"
                 accessibilityLabel={now.reached ? tx('다음 몸 시작하기') : tx('지금 몸으로 다시 계산하기')}>
                 <Text style={s.ctaTxt}>{now.reached ? '다음 몸 시작하기' : '지금 몸으로 다시 계산하기'}</Text>
               </PressableScale>
+              {/* 바로 위 단추의 설명 : '이 몸 유지하기' 아래에 있으면 유지하기를 눌러도 다시 계산하는 줄 안다(12/30) */}
+              <Text style={s.endHint}>지금 몸을 다시 확인하고, 갈 수 있는 목표 몸 4가지를 새로 계산해요.</Text>
               {/* 더 바꾸고 싶지 않은 사람의 길(12/29) */}
               {now.reached ? (
                 <PressableScale style={s.weigh} onPress={() => router.push('/project/keep')} accessibilityRole="button">
                   <Text style={s.weighTxt}>이 몸 유지하기</Text>
                 </PressableScale>
               ) : null}
-              <Text style={s.endHint}>지금 몸을 다시 확인하고, 갈 수 있는 목표 몸 4가지를 새로 계산해요.</Text>
+              </>)}
             </View>
           ) : null}
           {pro && !now.ended && now.reached ? (

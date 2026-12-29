@@ -25,7 +25,7 @@ import { holdsAll } from '../../utils/didWell';
 import { youngForFastCut } from '../../utils/projection';
 import { firstScene, reachMonth, vowStop, YEAR, YEAR_FROM, yearLive, yearOpen, type Vow, type YearPlan, type YearSaved } from '../../utils/year2027';
 import { monthIn, sameMonths, type YearMonths } from '../../utils/yearMonths';
-import { closeDue, closeLogs, CLOSE_LEAST, shakeDue, topRise, weightRow, type Close } from '../../utils/yearScenes';
+import { closeDue, closeLogs, CLOSE_LEAST, daysTo, shakeDue, topRise, weightRow, type Close } from '../../utils/yearScenes';
 import { normLog } from '../../utils/careLog';
 import { lastRest } from '../../utils/restDays';
 import { DURATION } from '../../ui';
@@ -70,7 +70,8 @@ function dueOf(o: { today: string; joined: string; saved: YearSaved; uid: string
   // 며칠 쉬겠다고 한 사람은 흔들리는 것이 아니다 : 쉬는 동안에는 없고, 돌아오는 날부터 다시 센다(12/30 케어와 합치며)
   const rest = lastRest(normLog(st.careLog).rests, st.logs[0]?.createdAt);
   const lastLog = [...dates, ...(rest ? [rest.back] : [])].reduce<string | null>((a, d) => (!a || d > a ? d : a), null);
-  if (!v || !shakeDue({ today, saved, careful: false, doneToday, lastLog, days: st.plan?.days.length ?? st.profile?.days ?? 3, offDay: !!week && week.some((x) => x !== null) && week[new Date().getDay()] === null })) return null;
+  const lately = new Set(dates.filter((d) => d < today && daysTo(d, today) <= 7)).size;
+  if (!v || !shakeDue({ today, saved, careful: false, doneToday, lastLog, lately, days: st.plan?.days.length ?? st.profile?.days ?? 3, offDay: !!week && week.some((x) => x !== null) && week[new Date().getDay()] === null })) return null;
   // 적을 때 거른 말이라도 돌려주기 전에 한 번 더 본다
   const height = a?.input.heightCm ?? null;
   return 'text' in v && vowStop(v.text, height) ? null : { kind: 'shake', vow: v };

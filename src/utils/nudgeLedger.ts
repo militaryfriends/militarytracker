@@ -19,6 +19,10 @@ const DAY = 86_400_000;
 
 /** 저절로 뜨는 것을 전부 합친 하루 상한 */
 export const DAY_ALL = 3;
+/** 저절로 뜬 것 바로 뒤에 코치가 또 말을 걸지 않는다. 결제 감사 인사를 닫자마자 '오늘은 어떤 하루가 될까요?'가 이어 나왔다(12/30) */
+export const SOON_MS = 10 * 60_000;
+/** 시계를 뒤로 돌렸으면 기다리지 않는다 */
+export const soonAfter = (last: number, now: number): boolean => last > 0 && now >= last && now - last < SOON_MS;
 /** 권유를 닫은 뒤 쉬는 날 · 세 번 닫으면 */
 export const REST_DAYS = 7;
 export const LONG_REST_DAYS = 30;

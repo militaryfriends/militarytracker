@@ -16,7 +16,7 @@ import { keepingNow } from '../stores/keepBody';
 import { useGuideStore } from '../stores/guideStore';
 import { useLockStore } from '../stores/lockStore';
 import { anyPopup, usePopup } from '../stores/popupStore';
-import { ledgerNow, wroteNow } from '../services/nudgeLedger';
+import { ledgerNow, tooSoon, wroteNow } from '../services/nudgeLedger';
 import { arrivedTag, loadOnce, markOnce } from '../services/onceNote';
 import { LOGS_KEEP, sawMyDoc } from '../services/session';
 import { localDate } from '../services/workoutService';
@@ -96,7 +96,7 @@ export function CoachMoment() {
         quietDays: p ? (Date.now() - Date.parse(now?.latest?.createdAt ?? p.startedAt)) / 86_400_000 : 0,
       });
       if (!m) {
-        const w = weekAsk(uid, saved);
+        const w = tooSoon() ? null : weekAsk(uid, saved);
         if (!w) return;
         void markOnce(uid, { week: w.tag });
         wroteNow('cheer');

@@ -177,7 +177,7 @@ export const TALKS: readonly Talk[] = [
   { id: 'y27Pr', cheer: true, tabs: HOME, rank: 5, every: 7, any: true, when: (f) => !!f.y27?.overLast && f.done && !!f.pr && f.doneAgo < 4,
     lines: ['{ex} 새 기록이에요. 작년의 나는 못 들던 무게예요.'], vars: (f) => ({ ex: f.pr ?? '' }), picks: [{ a: 'proud', label: '뿌듯해요' }, { a: 'hard', label: '힘들었어요' }] },
   // 하루 빠진 다음 날. 빠졌다고 말하지 않는다
-  { id: 'y27Gap', tabs: HOME, rank: 3, every: 6, push: true, when: (f) => !!f.y27 && rested(f, 2, 3) && todo(f) && !f.offDay && !f.soft,
+  { id: 'y27Gap', tabs: HOME, rank: 3, every: 6, push: true, when: (f) => !!f.y27 && rested(f, 2, 3) && todo(f) && !full(f) && !f.offDay && !f.soft,
     lines: ['칸은 그대로 있어요. 오늘 이어서 채워요.'], picks: GOING },
 
   // ─── 방금 생긴 일 ───
@@ -192,8 +192,9 @@ export const TALKS: readonly Talk[] = [
     lines: ['{ex} 새 기록이에요. 오늘 정말 잘하셨어요.', '오늘 {ex}에서 최고 기록 나왔어요. 기분 어떠세요?', '{ex}, 지금까지 중에 제일 잘하셨어요.', '{ex} 기록이 또 올랐네요. 뿌듯하시겠어요.'], vars: (f) => ({ ex: f.pr ?? '' }), picks: [{ a: 'proud', label: '뿌듯해요' }, { a: 'hard', label: '힘들었어요' }] },
   { id: 'doneBack', tabs: HOME, rank: 4, every: 7, any: true, when: (f) => f.done && rested(f, 5, 9999) && f.doneAgo < 4,
     lines: ['오랜만에 하셨네요. 할 만하셨어요?', '다시 시작하셨네요. 오늘 어떠셨어요?', '쉬다가 다시 하는 게 쉽지 않은데 해내셨네요. 몸은 어때요?'], picks: [{ a: 'easy', label: '할 만했어요' }, { a: 'hard', label: '힘들었어요' }, { a: 'hurt', label: '아픈 데가 있어요' }] },
-  // 그 주의 첫 운동을 끝낸 날에 한 번. 주 계획을 채운 날의 축하(doneWeek)와 겹치지 않는다
-  { id: 'doneRun', cheer: true, tabs: HOME, rank: 4, every: 10, any: true, when: (f) => f.done && f.doneAgo < 6 && f.week === 1 && RUN_WEEKS.includes(f.run ?? 0),
+  // 그 주의 첫 운동을 끝낸 날에 한 번. 주 계획을 채운 날의 축하(doneWeek)와 겹치지 않는다.
+  // 토요일에 시작한 사람은 나흘째 화요일에 달력으로 '2주'가 된다 : 온 지 한 주가 안 됐으면 말하지 않는다(12/30)
+  { id: 'doneRun', cheer: true, tabs: HOME, rank: 4, every: 10, any: true, when: (f) => f.done && f.doneAgo < 6 && f.week === 1 && f.joined >= 7 && RUN_WEEKS.includes(f.run ?? 0),
     lines: ['{n}주 연속으로 운동하셨어요. 한 주도 안 거르셨네요.'], vars: (f) => ({ n: f.run ?? 0 }) },
   { id: 'doneWeek', cheer: true, tabs: HOME, rank: 4, every: 5, any: true, quote: 'after', when: (f) => f.done && f.weekGoal > 0 && f.week === f.weekGoal && f.doneAgo < 6,
     lines: ['이번 주 {n}번을 다 채우셨어요. 이제 마음 편히 쉬어도 돼요.', '이번 주 계획, 오늘로 끝이에요. 수고하셨어요.', '이번 주 {n}번 완료예요. 정말 수고하셨어요.', '계획한 만큼 다 하셨어요. 남은 날은 쉬어도 좋아요.'], vars: (f) => ({ n: f.weekGoal }) },
@@ -221,7 +222,7 @@ export const TALKS: readonly Talk[] = [
     lines: ['저랑 만난 지 일주일이에요. 앱은 쓸 만하세요?'], picks: [{ a: 'appOk', label: '쓸 만해요', re: 'appGood' }, { a: 'okay', label: '어려워요', re: 'appHard' }] },
 
   // ─── 사정 ───
-  { id: 'gap3', tabs: HOME, rank: 3, every: 2, push: true, quote: 'gap3', when: (f) => rested(f, 3, 7) && todo(f) && !f.offDay,
+  { id: 'gap3', tabs: HOME, rank: 3, every: 2, push: true, quote: 'gap3', when: (f) => rested(f, 3, 7) && todo(f) && !full(f) && !f.offDay,
     lines: ['{n}일 만이네요. 오늘은 {d}부터 이어서 할까요?', '{n}일 만이에요. 오늘 {d} 해 볼까요?', '다음은 {d} 차례예요. 오늘 이어서 해 볼까요?', '며칠 쉬었으니 첫 종목만 해 봐도 좋아요. 어때요?', '오늘은 {d} 어때요? 천천히 해도 돼요.'], vars: (f) => ({ n: f.gap ?? 0, d: f.day ?? '' }), picks: GOING },
   { id: 'gap7', tabs: HOME, rank: 3, every: 3, push: true, quote: 'back', when: (f) => rested(f, 7, 21) && (f.away ?? 0) >= 5 && todo(f),
     lines: ['오랜만이에요. 오늘 가볍게 해 볼까요?', '{n}일 만이네요. 몸만 풀어도 충분해요. 해 볼까요?', '돌아오셨네요. 하던 데서 그대로 이어 갈까요?', '다시 봐서 반가워요. 오늘은 첫 종목만 어때요?'], vars: (f) => ({ n: f.gap ?? 0 }), picks: GOING },
@@ -246,9 +247,9 @@ export const TALKS: readonly Talk[] = [
     lines: ['아픈 곳은 좀 어때요? 지금은 피해서 짜 드리고 있어요.', '아프다고 하신 곳, 아직 그대로예요?', '아픈 곳은 피해서 하고 있어요. 이제 좀 괜찮아요?'], picks: PAIN },
   { id: 'stuck', tabs: ['plan'], rank: 3, every: 10, push: true, any: true, when: (f) => !!f.stuck && todo(f) && !f.pain,
     lines: ['{ex} 기록이 세 번째 그대로예요. 하실 때 어떠세요?', '{ex}, 지난 세 번이 똑같네요. 좀 버거우세요?'], vars: (f) => ({ ex: f.stuck ?? '' }), picks: [{ a: 'heavy', label: '버거워요' }, { a: 'oneMore', label: '할 만해요' }] },
-  { id: 'liked', tabs: ['plan', 'home'], rank: 3, every: 8, push: true, when: (f) => !!f.like && todo(f) && f.moves.includes(f.like),
+  { id: 'liked', tabs: ['plan', 'home'], rank: 3, every: 8, push: true, when: (f) => !!f.like && todo(f) && !full(f) && f.moves.includes(f.like),
     lines: ['오늘은 좋아하시는 {ex} 있는 날이에요.', '{ex} 하는 날이 왔어요. 좋아한다고 하셨잖아요.'], vars: (f) => ({ ex: f.like ?? '' }) },
-  { id: 'yourTime', tabs: HOME, rank: 3, every: 4, push: true, when: (f) => todo(f) && !f.offDay && ((f.when === 'am' && am(f)) || (f.when === 'noon' && noon(f)) || (f.when === 'pm' && f.hour >= 17 && f.hour < 21)),
+  { id: 'yourTime', tabs: HOME, rank: 3, every: 4, push: true, when: (f) => todo(f) && !full(f) && !f.offDay && ((f.when === 'am' && am(f)) || (f.when === 'noon' && noon(f)) || (f.when === 'pm' && f.hour >= 17 && f.hour < 21)),
     lines: ['편하다고 하신 시간이에요. 오늘은 {d} 차례예요.', '슬슬 운동할 시간이네요. {d} 준비됐어요.', '이 시간이 좋다고 하셨죠. {d}, 지금 어때요?'], vars: d, picks: SOON },
   { id: 'weighAsk', tabs: ['home', 'my'], rank: 3, every: 6, food: true, when: (f) => am(f) && f.weighed !== null && f.weighed >= 7,
     lines: ['체중 적은 지 {n}일 됐어요. 오늘 아침에 한번 재 볼까요?', '일주일에 한 번이면 충분해요. 오늘 체중 적어 둘까요?', '아침이니 체중 한번 적어 둘까요? 숫자는 그냥 기록이에요.'], vars: (f) => ({ n: f.weighed ?? 0 }), picks: [{ a: 'weigh', label: '적을게요' }, { a: 'okay', label: '다음에요', re: 'fine' }] },
@@ -287,7 +288,8 @@ export const TALKS: readonly Talk[] = [
     lines: ['저녁은 드셨어요?', '저녁 맛있게 드셨어요?', '오늘 저녁은 챙겨 드셨어요?'], picks: [{ a: 'ate', label: '먹었어요' }, { a: 'notYet', label: '아직이에요' }] },
 
   // ─── 물어보기 ───
-  { id: 'ready', tabs: ['plan'], rank: 2, every: 4, push: true, any: true, when: (f) => todo(f) && !f.offDay && f.total > 0,
+  // 한 주 계획을 다 채운 사람에게는 운동하자고 하지 않는다(!full) : '이제 쉬어도 돼요' 다음 날 '지금 시작할까요?'가 나왔다(12/30)
+  { id: 'ready', tabs: ['plan'], rank: 2, every: 4, push: true, any: true, when: (f) => todo(f) && !full(f) && !f.offDay && f.total > 0,
     lines: ['오늘은 {d}, {n}분쯤 걸려요. 바로 해 볼까요?', '{d} 준비됐어요. 지금 해 볼까요?', '오늘 {d}, 할 만하시겠어요?', '{d} 차례예요. 지금 시작할까요?'], vars: (f) => ({ d: f.day ?? '', n: f.mins }), picks: GOING },
   { id: 'feel', tabs: HOME, rank: 2, every: 3, when: (f) => todo(f) && !f.offDay && f.total > 0,
     lines: ['오늘 컨디션은 어때요?', '오늘 몸은 좀 어떠세요?', '오늘 하루 어때요?', '몸 상태는 괜찮으세요?', '오늘은 힘이 좀 나요?', '요즘 컨디션 괜찮아요?'], picks: [...FEEL, { a: 'pause', label: PAUSE_PICK }] },

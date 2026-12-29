@@ -21,13 +21,14 @@ export const REST_GAP = 4;
 export const SHAKE_GAP = 2;
 
 /** lastLog = 마지막으로 운동한 날. 아직 한 번도 안 했으면 다짐을 적은 날부터 센다 */
-export function shakeDue(o: { today: string; saved: YearSaved | null; careful: boolean; doneToday: boolean; lastLog: string | null; /** 주 며칠 */ days: number; /** 회원이 정한 쉬는 날 */ offDay: boolean }): boolean {
+export function shakeDue(o: { today: string; saved: YearSaved | null; careful: boolean; doneToday: boolean; lastLog: string | null; /** 주 며칠 */ days: number; /** 회원이 정한 쉬는 날 */ offDay: boolean; /** 지난 7일에 운동한 날 수(오늘 빼고) */ lately?: number }): boolean {
   const v = o.saved?.vow;
   if (!v || o.saved?.shake || o.careful || o.doneToday || o.offDay || !yearOpen(o.today) || !monthIn(o.today)) return false;
   const from = o.lastLog && o.lastLog > v.on ? o.lastLog : v.on;
   const gap = daysTo(from, o.today);
-  // 주 1~2일 하는 사람은 계획대로 해도 사흘을 쉰다. 그 간격을 넘겨야 쉬다 온 것이다
-  return gap >= Math.max(REST_GAP, Math.ceil(7 / Math.max(1, o.days)) + 1) || (daysTo(v.on, o.today) >= SHAKE_DAYS && gap >= SHAKE_GAP);
+  // 주 1~2일 하는 사람은 계획대로 해도 사흘을 쉰다. 그 간격을 넘겨야 쉬다 온 것이다.
+  // 3주째 : 화 · 목 · 토로 한 번도 안 거른 사람도 토요일 아침에는 이틀 쉰 것이 된다. 지난 7일에 계획만큼 했으면 흔들리는 것이 아니다(12/30)
+  return gap >= Math.max(REST_GAP, Math.ceil(7 / Math.max(1, o.days)) + 1) || (daysTo(v.on, o.today) >= SHAKE_DAYS && gap >= SHAKE_GAP && (o.lately ?? 0) < o.days);
 }
 
 // ─── 달 닫기 ────────────────────────────────────────────────────────────────

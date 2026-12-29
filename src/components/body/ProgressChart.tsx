@@ -11,6 +11,7 @@ import { colors, themed, useThemeMode } from '../../theme';
 import type { BodyProject, Checkin, WeightRecord } from '../../types';
 import { phaseLabel, kg } from './format';
 import { expectedKgAt } from './progress';
+import { weightLine } from '../../utils/weightLine';
 import { t as tx, tr } from '../../i18n';
 
 const H = 180;
@@ -32,20 +33,16 @@ export function ProgressChart({ project, checkins, weights }: {
   // 예상: 시작부터 끝까지 달마다 (trackOffset 이후는 재계산된 트랙)
   // 재계산 전 달은 그때의 예상선(trackHistory)에서 — 계단이 생기지 않게(7차 새5)
   const expected = Array.from({ length: months + 1 }, (_, m) => ({ m, kg: expectedKgAt(project, m) }));
-  // 실제: 시작 체중 + 시작 뒤 체중 기록 + 체크인
-  const actual = [
-    { m: 0, kg: project.input.weightKg },
-    ...weights
-      .map((r) => ({ t: Date.parse(r.createdAt ?? `${r.date}T12:00:00`), kg: r.kg }))
-      .filter((r) => r.t > start)
-      .sort((a, b) => a.t - b.t)
-      .map((r) => ({ m: Math.min(months, (r.t - start) / MONTH), kg: r.kg })),
-  ];
   // 체크인 점은 실제 체크인 시각에 — monthIndex(정수 개월)에 찍으면 같은 체중이 실선과 다른 자리에 두 번 보였다(12/21 검수 S3-3).
   // 서버 판정을 못 받은 체크인은 빼고
   const marks = checkins
     .filter((c) => !!c.reportId)
     .map((c) => ({ m: Math.min(months, Math.max(0, (Date.parse(c.createdAt) - start) / MONTH)), kg: c.weightKg }));
+  // 실제: 시작 체중 + 시작 뒤 체중 기록 + (기록이 없는 때는) 체크인
+  const actual = weightLine(project.input.weightKg, weights
+    .map((r) => ({ t: Date.parse(r.createdAt ?? `${r.date}T12:00:00`), kg: r.kg }))
+    .filter((r) => r.t > start)
+    .map((r) => ({ m: Math.min(months, (r.t - start) / MONTH), kg: r.kg })), marks);
 
   const all = [...expected, ...actual, ...marks].map((p) => p.kg);
   const lo = Math.floor(Math.min(...all) - 1);

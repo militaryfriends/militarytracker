@@ -59,6 +59,12 @@ export function useGuideDue(key: GuideKey): boolean {
     && (key === 'home' || s.seen.includes('home')) && s.skipDay !== localDate(new Date()));
 }
 
+/** 오늘 탭의 둘러보기가 아직 남았나(화면 밖에서 묻는 것) */
+export function tourWaits(): boolean {
+  const s = useGuideStore.getState();
+  return s.restored && !s.seen.includes('home') && s.skipDay !== localDate(new Date());
+}
+
 function see(keys: GuideKey[], skipDay?: string): void {
   const s = useGuideStore.getState();
   const seen = [...s.seen, ...keys.filter((k) => !s.seen.includes(k))];
