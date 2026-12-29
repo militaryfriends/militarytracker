@@ -4194,5 +4194,10 @@
  "알겠어요. 편하게 쉬세요.": "Got it. Rest easy.",
  "좋아요. 오늘은 천천히 시작해요.": "Good. Let's ease in today.",
  "좋아요. 하던 대로 시작해요.": "Good. Let's start as usual.",
- "알겠어요. 오늘 운동은 그대로 둘게요.": "Got it. I'll leave today's workout as it is."
+ "알겠어요. 오늘 운동은 그대로 둘게요.": "Got it. I'll leave today's workout as it is.",
+ "코치가 부르는 이름": "What your coach calls you",
+ "부르지 않기": "No name",
+ "인사할 때 가끔 {name}님이라고 불러요.": "Your coach calls you {name} now and then.",
+ "이름 없이 말해요.": "Your coach talks without using a name.",
+ "글자로만 12자까지 적어 주세요. 숫자나 기호가 있으면 부르기 어려워요.": "Use letters only, up to 12. Numbers and symbols are hard to say."
 }

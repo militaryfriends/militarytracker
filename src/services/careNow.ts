@@ -11,6 +11,7 @@ import { normLog, whyNow, type SwapWhy } from '../utils/careLog';
 import { hurtSaid } from '../utils/careFollow';
 import { endRest, restNow, startRest, type Rest } from '../utils/restDays';
 import { weekRun } from '../utils/stageCheer';
+import { callName, callsNow } from '../utils/callName';
 import type { Joint } from '../data/joints';
 import { saySorry } from '../utils/sorry';
 import { undoProfileNote } from './coachDo';
@@ -37,6 +38,18 @@ export function easeToday(kg: number): () => void {
 }
 /** 못 먹는 음식에 넣은 뒤 */
 export const noteFood = (n: AvoidNote) => edit({ food: { on: careDay(), words: n.words, note: n.id, now: useAppStore.getState().profile?.allergy ?? '' } });
+
+/** 코치가 부르는 이름 — 빈 글이면 부르지 않는다 */
+export const setCallName = (name: string) => edit({ name });
+/** 이번 말에서 부를 이름. 부르면 오늘은 부른 것으로 적는다 */
+export function nameNow(o: { id: string; cheer?: boolean; first: boolean }): string {
+  const log = logNow();
+  const today = careDay();
+  const name = callName(log.name, useAuthStore.getState().user?.displayName);
+  if (!name || !callsNow({ ...o, today, called: log.called })) return '';
+  edit({ called: today });
+  return name;
+}
 
 /** 며칠 쉬어 간다 — 되돌리는 일을 돌려준다. 알림은 탭 화면이 이 값을 보고 다시 예약한다 */
 export function restFor(days: number): () => void {

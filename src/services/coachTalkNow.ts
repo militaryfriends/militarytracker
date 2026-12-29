@@ -39,7 +39,7 @@ import { monthsToday, weekRun } from '../utils/stageCheer';
 import { cutOf, normLog } from '../utils/careLog';
 import type { Joint } from '../data/joints';
 import { careAnswer, careFacts } from './careFollow';
-import { closeHurt, noteHurt } from './careNow';
+import { closeHurt, nameNow, noteHurt } from './careNow';
 
 const DAY = 86_400_000;
 const isLift = (l: WorkoutLog) => l.dayIdx !== CARDIO_DAY_IDX && l.totalSets > 0;
@@ -169,12 +169,10 @@ export interface TalkView {
 const edit = (fn: (l: TalkLog) => TalkLog) => useAppStore.getState().editBook((b) => ({ ...b, talk: fn(b.talk) }));
 const logNow = (): TalkLog => normBook(useAppStore.getState().coachBook).talk;
 const band = (h: number): keyof typeof HELLO => (h >= 4 && h < 11 ? 'am' : h >= 11 && h < 14 ? 'noon' : h >= 14 && h < 18 ? 'pm' : h >= 18 && h < 22 ? 'eve' : 'night');
-/** 이름은 가끔만 — 부를 때마다 부르면 광고 문자 같다 */
-const NAMED = new Set(['amGo', 'amHi', 'eveHi', 'noonHi', 'gap7', 'gap21', 'newyear', 'eve', 'doneWeek', 'donePr', 'yHurt']);
-function withName(id: string, line: string, today: string): string {
-  const name = (useAuthStore.getState().user?.displayName ?? '').trim();
-  if (!NAMED.has(id) || !name || name.length > 12 || /[@\d]/.test(name) || Date.parse(today) / DAY % 3 !== 0) return line;
-  return t('{name}님, {line}', { name, line });
+/** 이름은 그날 첫 인사(가끔) · 단계 축하 · 오랜만에 온 날에만, 하루 한 번까지(utils/callName.ts) */
+function withName(line: string, o: { id: string; cheer?: boolean; first: boolean }): string {
+  const name = nameNow(o);
+  return name ? t('{name}님, {line}', { name, line }) : line;
 }
 /** 아침 첫마디가 바로 볼일이면 이틀에 한 번쯤 인사를 앞에 붙인다. 이미 인사이거나 아픈 이야기면 그대로 */
 function withHello(p: Picked, line: string, f: Facts, first: boolean, today: string): string {
@@ -213,7 +211,7 @@ export function talkNow(tab: AskTab, at: number = Date.now()): TalkView | null {
   }));
   // 아픈 데를 물었으면 일주일마다 묻는 것(painOn)도 물은 것으로 친다 — 하루걸러 같은 것을 묻지 않게
   if (talk.id === 'hurtOff' || talk.id === 'hurtDay') edit((l) => ({ ...l, last: { ...l.last, painOn: today } }));
-  return { id: talk.id, text: withName(talk.id, withHello(p, t(p.line, { ...(talk.vars?.(f) ?? {}), ...(talk.ate ? { food: f.ate[talk.ate.slot] } : {}) }), f, book.talk.day !== today, today), today), ...(quote ? { quote } : {}), picks, ask, reply: false };
+  return { id: talk.id, text: withName(withHello(p, t(p.line, { ...(talk.vars?.(f) ?? {}), ...(talk.ate ? { food: f.ate[talk.ate.slot] } : {}) }), f, book.talk.day !== today, today), { id: talk.id, cheer: talk.cheer, first: book.talk.day !== today }), ...(quote ? { quote } : {}), picks, ask, reply: false };
 }
 
 /** 세 번째 같은 기록인 오늘 종목(stuck 물음의 그 종목) */

@@ -42,8 +42,8 @@ export interface Tried { on: string; list: { day: number; from: string; to: stri
 /** 무게가 버겁다고 한 종목. go = 가볍게 하기로 한 날과 뺄 무게 */
 export interface Heavy { on: string; ex: string; go?: { on: string; kg: number } }
 
-export interface CareLog { why: TodayWhy | null; swap: SwapWhy | null; food: FoodWhy | null; hurt: HurtSaid | null; tried: Tried | null; heavy: Heavy | null; /** 쉬어 간 날들(utils/restDays.ts) */ rests: Rest[] }
-export const NO_LOG: CareLog = { why: null, swap: null, food: null, hurt: null, tried: null, heavy: null, rests: [] };
+export interface CareLog { why: TodayWhy | null; swap: SwapWhy | null; food: FoodWhy | null; hurt: HurtSaid | null; tried: Tried | null; heavy: Heavy | null; /** 쉬어 간 날들(utils/restDays.ts) */ rests: Rest[]; /** 설정에서 정한 코치가 부르는 이름(utils/callName.ts) · 마지막으로 부른 날 */ name: string | null; called: string | null }
+export const NO_LOG: CareLog = { why: null, swap: null, food: null, hurt: null, tried: null, heavy: null, rests: [], name: null, called: null };
 
 const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null);
@@ -98,7 +98,7 @@ const normRests = (raw: unknown): Rest[] => (Array.isArray(raw) ? raw : []).map(
 /** 저장본이 옛 모양이거나 깨졌으면 그 칸만 버린다 */
 export function normLog(raw: unknown): CareLog {
   const r = obj(raw) ?? {};
-  return { why: normWhy(r.why), swap: normSwap(r.swap), food: normFood(r.food), hurt: normHurt(r.hurt), tried: normTried(r.tried), heavy: normHeavy(r.heavy), rests: normRests(r.rests) };
+  return { why: normWhy(r.why), swap: normSwap(r.swap), food: normFood(r.food), hurt: normHurt(r.hurt), tried: normTried(r.tried), heavy: normHeavy(r.heavy), rests: normRests(r.rests), name: typeof r.name === 'string' ? r.name.slice(0, 40) : null, called: isDay(r.called) ? r.called : null };
 }
 
 // ─── 오늘 운동이 바뀐 까닭 ──────────────────────────────────────────────────
