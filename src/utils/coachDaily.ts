@@ -22,12 +22,16 @@ export interface TalkLog {
   at: number; day: string; n: number; asked: string;
   /** 물음이 이어진 횟수 · 끼니때 같은 둘째 말을 한 날 */
   run: number; extra: string;
+  /** 앱을 켠 마지막 날 · 그날 켰을 때 며칠 만이었나 */
+  seen: string; away: number | null;
+  /** 위기 · 먹는 문제로 읽힌 말을 한 때(ms). 무슨 말이었는지는 적지 않는다. 대화를 지우거나 밀려나도 남는다 */
+  crisis: number; food: number;
   /** 답 없이 넘기거나 바로 닫은 횟수(잇달아) */
   miss: number;
   /** 한마디(명언)를 붙인 날 · 이미 본 한마디 */
   quote: string; quotes: string[];
 }
-export const NO_TALK: TalkLog = { last: {}, used: {}, rest: {}, ans: [], at: 0, day: '', n: 0, asked: '', run: 0, extra: '', miss: 0, quote: '', quotes: [] };
+export const NO_TALK: TalkLog = { last: {}, used: {}, rest: {}, ans: [], at: 0, day: '', n: 0, asked: '', run: 0, extra: '', seen: '', away: null, crisis: 0, food: 0, miss: 0, quote: '', quotes: [] };
 
 export const DAY_TALKS = 2;
 /** 저절로 뜨는 것을 전부 합친 하루 상한 — coachBook.DAY_ASKS 와 같은 수 */
@@ -51,7 +55,8 @@ export function normTalk(raw: unknown): TalkLog {
     ans: (Array.isArray(r.ans) ? r.ans : []).filter((x) => !!x && typeof x.a === 'string' && isDay(x.on)).map((x) => ({ a: x.a, on: x.on, at: Number(x.at) || 0 })).slice(-30),
     ...(typeof r.like === 'string' && r.like ? { like: r.like } : {}),
     ...(r.when === 'am' || r.when === 'noon' || r.when === 'pm' ? { when: r.when } : {}),
-    at: Number(r.at) || 0, day: isDay(r.day) ? r.day : '', n: Number(r.n) || 0, asked: isDay(r.asked) ? r.asked : '', run: Number(r.run) || 0, extra: isDay(r.extra) ? r.extra : '', miss: Number(r.miss) || 0,
+    at: Number(r.at) || 0, day: isDay(r.day) ? r.day : '', n: Number(r.n) || 0, asked: isDay(r.asked) ? r.asked : '', run: Number(r.run) || 0, extra: isDay(r.extra) ? r.extra : '',
+    seen: isDay(r.seen) ? r.seen : '', away: typeof r.away === 'number' ? r.away : null, crisis: Number(r.crisis) || 0, food: Number(r.food) || 0, miss: Number(r.miss) || 0,
     quote: isDay(r.quote) ? r.quote : '', quotes: (Array.isArray(r.quotes) ? r.quotes : []).filter((x) => typeof x === 'string').slice(-80),
   };
 }
@@ -83,7 +88,7 @@ export function pickTalk(f: Facts, raw: TalkLog, c: PickCtx): Picked | null {
   const quietAsk = askGap(log.miss) > since(log.asked || undefined, c.today);
   const ok = TALKS.filter((t) => t.tabs.includes(c.tab)
     && (n === 0 || (!!t.any && (t.rank >= 4 || (log.asked !== c.today && since(log.extra || undefined, c.today) >= EXTRA_DAYS && (wait < 0 || wait >= GAP_MS)))))
-    && !(f.soft && t.push) && !(f.noFood && t.food)
+    && !((f.soft || f.pain) && t.push) && !(f.noFood && t.food)
     && !(asks(t) && (quietAsk || (t.rank < 4 && log.run >= RUN)))
     && since(log.last[t.id], c.today) >= t.every
     && !(log.rest[t.id] && between(c.today, log.rest[t.id]) > 0)
@@ -142,40 +147,40 @@ export const usedLine = (raw: TalkLog, line: string, today: string): TalkLog => 
 
 // ─── 답에서 읽는 것 ────────────────────────────────────────────────────────
 
-/** 서로 뒤집는 답 — 나중 것만 남는다. 피곤하다고 했다가 운동을 끝내고 할 만했다고 하면 피곤한 사람이 아니다 */
-const BODY: Partial<Record<Ans, 'hurt' | 'tired' | 'fine'>> = {
-  hurt: 'hurt', still: 'hurt', tired: 'tired', badSleep: 'tired', noPower: 'tired', stiff: 'tired', good: 'fine', easy: 'fine', slept: 'fine', healed: 'fine',
-};
+/** 지치고 힘든 것은 나중 답이 앞 답을 뒤집는다. 아픈 것은 나았다고 할 때까지 그대로다 — "피곤해요" 나 "할 만했어요" 가 지우지 않는다 */
+const TIRED: readonly Ans[] = ['tired', 'badSleep', 'noPower', 'stiff', 'rough'];
+const FINE: readonly Ans[] = ['good', 'easy', 'slept'];
+const HURT: readonly Ans[] = ['hurt', 'still'];
+type Said = TalkLog['ans'];
+const lastOf = (list: Said, of: readonly Ans[]): number => list.reduce((a, x, i) => (of.includes(x.a) ? i : a), -1);
 /** 어제 고른 답들(뒤집힌 것은 뺀다) */
 export function yesterday(raw: TalkLog, today: string): Ans[] {
-  const list = normTalk(raw).ans.filter((x) => between(x.on, today) === 1);
-  const last = [...list].reverse().find((x) => BODY[x.a]);
-  return [...new Set(list.filter((x) => !BODY[x.a] || BODY[x.a] === BODY[last!.a]).map((x) => x.a))];
+  const all = normTalk(raw).ans.filter((x) => { const d = between(x.on, today); return d === 0 || d === 1; });
+  // 오늘 이미 나았다고 했으면 어제 아팠던 것을 또 묻지 않는다
+  const healed = lastOf(all, ['healed']);
+  const list = all.filter((x, i) => between(x.on, today) === 1 && !(HURT.includes(x.a) && i < healed));
+  const down = lastOf(list, TIRED) > lastOf(list, FINE);
+  return [...new Set(list.filter((x) => (TIRED.includes(x.a) ? down : FINE.includes(x.a) ? !down : true)).map((x) => x.a))];
 }
-/** 지금 부추기지 않을 사람 — 아프다는 말은 사흘, 피곤하다는 말은 그날과 다음 날 */
+/** 지금 부추기지 않을 사람 — 아프다는 말은 사흘, 지치고 힘들다는 말은 그날과 다음 날 */
 export function softOf(raw: TalkLog, today: string): boolean {
-  const last = [...normTalk(raw).ans].reverse().find((x) => BODY[x.a]);
-  if (!last) return false;
-  const d = between(last.on, today);
-  const k = BODY[last.a];
-  return d >= 0 && ((k === 'hurt' && d <= 3) || (k === 'tired' && d <= 1));
+  const all = normTalk(raw).ans;
+  const near = (i: number, n: number) => { const d = i < 0 ? -1 : between(all[i].on, today); return d >= 0 && d <= n; };
+  const hurt = lastOf(all, HURT); const tired = lastOf(all, TIRED);
+  return (hurt > lastOf(all, ['healed']) && near(hurt, 3)) || (tired > lastOf(all, FINE) && near(tired, 1));
 }
-
-/**
- * 회원이 코치에게 글로 한 짧은 일상 말도 답으로 적는다 — 다음 날 "어제 피곤하다고 하셨는데" 로 이어진다.
- * 헷갈리면 적지 않는다: 긴 말 · 묻는 말 · 남 이야기 · 아니라는 말 · 어제 이야기. 위기 · 섭식 말은 부르는 쪽(services)이 먼저 거른다.
- */
-const NOT = /\?|？|어제|그제|지난|내일|모레|엄마|아빠|친구|남편|아내|동생|언니|오빠|누나|형이|회원|다들|요즘|안\s?피곤|안\s?힘들|안\s?바[쁘빠]|피곤하지|피곤한\s?건\s?아|덜\s?피곤|취소|안\s?가|\b(?:not|isn'?t|yesterday|tomorrow|cancel\w*|my (?:mom|dad|friend|wife|husband|boss)|less tired|last)\b|昨日|明日|じゃない|ではない|なくなった|友達|母|父|昨天|明天|不累|不忙|取消|朋友|妈妈|爸爸|[吗嗎]|か[。！]?$/i;
-const TALK: readonly [Ans, RegExp][] = [
-  ['badSleep', /(?:잠을?\s?(?:설쳤|못\s?잤|거의\s?못)|못\s?잤|밤\s?(?:새웠|샜|을?\s?새))|\b(?:slept (?:badly|terribly|poorly)|(?:couldn'?t|didn'?t|barely) (?:sleep|slept)|no sleep|bad sleep)\b|(?:眠れなかった|寝不足|寝れなかった)|(?:没睡好|失眠|没睡着|一夜没睡)/i],
-  ['tired', /(?:피곤(?:해|하|한)|지쳤|지친다|녹초|기운이?\s?없|힘이?\s?(?:없|안\s?나))|\b(?:(?:i'?m|i am|so|really|pretty|very) (?:tired|exhausted|wiped|drained)|worn out|no energy)\b|(?:疲れ(?:た|て|ました)|くたくた|だるい)|(?:很累|好累|太累|累了|没力气|疲惫)/i],
-  ['busy', /(?:시간이?\s?(?:별로\s?|너무\s?)?없|바[빠쁘](?!르))|\b(?:(?:i'?m|so|really|too) busy|no time|swamped)\b|(?:忙しい|時間がない)|(?:很忙|好忙|太忙|没时间|没有时间)/i],
-  ['out', /(?:회식|저녁\s?약속|술\s?약속|외식\s?(?:해|할|있|하기로))|\b(?:dinner with|eating out tonight|company dinner|going out (?:for dinner|to eat))\b|(?:飲み会|外食|会食)|(?:聚餐|应酬|出去吃|外面吃)/i],
-];
-export function hearTalk(text: string): Ans | null {
-  const s = text.trim();
-  if (!s || s.length > 60 || NOT.test(s)) return null;
-  return TALK.find(([, r]) => r.test(s))?.[0] ?? null;
+/** 앱을 켰다 — 그날 처음이면 며칠 만인지 적는다. 바뀔 것이 없으면 같은 것을 돌려준다 */
+export function seeTalk(raw: TalkLog, today: string): TalkLog {
+  const log = normTalk(raw);
+  return log.seen === today ? raw : { ...log, seen: today, away: log.seen ? Math.max(0, between(log.seen, today)) : null };
+}
+const CARE_MS = 14 * 86_400_000;
+const FOOD_MS = 60 * 86_400_000;
+/** 위기로 읽힌 말은 두 주, 먹는 문제는 두 달 — 그동안 부추기는 말도 먹는 이야기도 하지 않는다 */
+export function careOf(raw: TalkLog, now: number): { soft: boolean; noFood: boolean; quiet: boolean } {
+  const { crisis, food } = normTalk(raw);
+  const in_ = (at: number, ms: number) => at > 0 && Math.abs(now - at) < ms;
+  return { soft: in_(crisis, CARE_MS) || in_(food, CARE_MS), noFood: in_(crisis, CARE_MS) || in_(food, FOOD_MS), quiet: in_(crisis, 86_400_000) || in_(food, 86_400_000) };
 }
 
 // ─── 날 ────────────────────────────────────────────────────────────────────

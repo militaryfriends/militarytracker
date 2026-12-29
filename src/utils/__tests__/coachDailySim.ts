@@ -1,6 +1,6 @@
 /** 60일 흉내(12/29) — 열 사람이 하루에 앱을 2~6번 켠다고 하고 규칙을 그대로 돌린다. 시험(coachDaily.test.ts)과 보고 숫자가 같이 쓴다 */
 import type { Ans, Facts, Talk } from '../../data/coachTalk';
-import { answerTalk, between, holidayOf, missTalk, NO_TALK, pickTalk, softOf, toldTalk, yesterday, type TalkLog } from '../coachDaily';
+import { answerTalk, between, holidayOf, missTalk, NO_TALK, pickTalk, seeTalk, softOf, toldTalk, yesterday, type TalkLog } from '../coachDaily';
 import type { AskTab } from '../coachBook';
 
 export interface Person {
@@ -63,12 +63,12 @@ export function live(p: Person, seed: number, from = '2026-12-28'): { shown: Sho
       const f: Facts = {
         hour, dow, holiday: holidayOf(date, 'ko'), joined: (p.joined ?? 0) + d, day: NAMES[idx % 4], mins: 50, moves: MOVES[idx % 4], done, doneAgo: done ? Math.max(0, hour - doneAt) : 0, doneName, partial: done && partial,
         total, gap: before.length ? between(before[before.length - 1], date) : null, didYesterday: before.length > 0 && between(before[before.length - 1], date) === 1,
-        week: did.filter((x) => x >= monday).length, weekGoal: p.goal, streak, offDay: !!p.restSet && !p.on.includes(dow), pr, stuck: !done && idx % 7 === 3 ? MOVES[idx % 4][1] : null,
+        week: did.filter((x) => x >= monday).length, weekAll: did.filter((x) => x >= monday).length, weekGoal: p.goal, streak, idle: before.length ? between(before[before.length - 1], date) : null, away: log.seen === date ? log.away : log.seen ? between(log.seen, date) : null, offDay: !!p.restSet && !p.on.includes(dow), pr, stuck: !done && idx % 7 === 3 ? MOVES[idx % 4][1] : null,
         slots: [...slots], kcal, kcalGoal: 2300, protein: pr0, proteinGoal: 130, mealDays: 5, weighed, trend: d % 20 === 9 ? 'with' : d % 20 === 15 ? 'against' : null, checkin: p.pro ? 28 - ((d + 10) % 30) : null, pct: p.pro ? (p.pct ?? 20) + Math.floor(d / 2) : null,
         pain, soft: softOf(log, date), noFood: !!p.noFood, canChat: !!p.pro, before: yesterday(log, date), like: log.like ?? null, when: log.when ?? null,
       };
       for (const tab of (['home', 'plan', 'diet'] as const).slice(0, 1 + Math.floor(r() * 3))) {
-        opens++;
+        opens++; log = seeTalk(log, date);
         // 코치에게 한 말에서 나온 물음 창이 먼저다
         if (autos < 3 && r() < (p.asks ?? 0) / 4) { autos++; asks[d]++; continue; }
         const got = pickTalk(f, log, { tab, today: date, now: at, autos });
@@ -109,6 +109,8 @@ export function wrong(x: Shown): string[] {
   no(/어제/.test(s) && !f.before.length && !f.didYesterday, '어제 한 말이 없는데 어제');
   no(/화이팅|차례예요|할까요\?|어때요\?$/.test(s) && f.soft && /화이팅|차례|\{d\}/.test(x.line), '아프다 · 힘들다고 했는데 부추김');
   no(f.noFood && /(^|[^힘])드셨|먹|체중|단백질|식단|저녁은|점심|아침은/.test(s) && !/걸 저한테|오늘 저녁은 편하게/.test(s), '먹는 이야기');
+  no(/돌아오셨|다시 와 주|오랜만이|다시 봐서/.test(s) && (f.away ?? 0) < 5, '계속 켜던 회원에게 오랜만');
+  no(f.pain && /해 볼까요\?|차례예요|화이팅|준비됐어요/.test(s), '아픈 곳이 있는데 운동을 권함');
   no(/오늘은 쉬는 날|쉬기로 한 날/.test(s) && !f.offDay, '쉬는 날 아님');
   no(/차례예요/.test(s) && f.offDay, '쉬는 날에 하자고 함');
   return out;

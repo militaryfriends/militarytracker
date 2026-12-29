@@ -47,6 +47,9 @@ export function othersNow(): OtherView[] {
   if (doneToday(s.logs)) return out;
   const lifts = s.logs.filter((l) => l.dayIdx !== CARDIO_DAY_IDX && l.totalSets > 0).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
   const days = lifts[0] ? Math.floor((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${lifts[0].date}T00:00:00Z`)) / DAY) : 0;
+  // 유산소를 하고 있었으면 쉬다 온 것이 아니다
+  const near = s.logs.some((l) => (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${l.date}T00:00:00Z`)) / DAY < BACK_DAYS);
+  if (days >= BACK_DAYS && near) return out;
   if (days >= BACK_DAYS) {
     const plan = planTune({ pain: [], healed: [], mins: null, light: true }, src);
     // 가볍게 해도 세트가 그대로인 날(원래 짧은 날)은 물을 것이 없다

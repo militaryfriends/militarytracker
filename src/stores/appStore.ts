@@ -925,7 +925,8 @@ export const useAppStore = create<AppState>()(
       markCoachMeal: (msg, logged) => set((s) => ({ chat: s.chat.map((m) => (m === msg ? { ...m, logged } : m)) })),
       markCoachMove: (msg, moved) => set((s) => ({ chat: s.chat.map((m) => (m === msg ? { ...m, moved: moved ?? undefined } : m)) })),
       // 대화를 지우면 거기서 모아 둔 것도 지운다 — 지운 말로 '반영할까요?' 가 뜨지 않게
-      clearChat: () => set({ chat: [], coachBook: NO_BOOK }),
+      // 하루에 몇 번 말했는지 · 아프다고 누른 답 · 조심해야 하는 때는 남긴다 — 지울 때마다 다시 말을 걸지 않게
+      clearChat: () => set((s) => { const b = normBook(s.coachBook); return { chat: [], coachBook: { ...NO_BOOK, day: b.day, autos: b.autos, hints: b.hints, talk: b.talk } }; }),
       setChatBusy: (v) => set({ chatBusy: v }),
       setCoachQuota: (coachQuota) => set({ coachQuota }),
 
@@ -965,8 +966,10 @@ export const useAppStore = create<AppState>()(
       merge: (persisted, current) => {
         const late = hydrationGaveUp && !firstMergeDone;
         firstMergeDone = true;
-        if (!late) return { ...current, ...(persisted as Partial<AppState>) };
+        // 코치 수첩이 깨졌거나 칸이 모자라면 코치 탭이 오류 화면으로 멈췄다(12/29) — 불러올 때 모양을 바로잡는다
+        if (!late) { const all = { ...current, ...(persisted as Partial<AppState>) }; return { ...all, coachBook: normBook(all.coachBook) }; }
         const { state, droppedSession } = mergeLateHydration(persisted as Partial<AppState> | undefined, current);
+        state.coachBook = normBook(state.coachBook);
         // 내가 맞춘 휴식은 계정 · 종목마다 합친다(그 사이 바꾼 값이 이긴다) — 앞 계정의 저장본이어도 그 계정 칸은 남긴다
         state.restByUser = mergeRest((persisted as Partial<AppState> | undefined)?.restByUser, current.restByUser);
         // 거절 횟수도 기록마다 합친다(그 사이 센 것이 이긴다) — 줄어들면 몇 번 더 다시 올릴 뿐이라 안전한 쪽

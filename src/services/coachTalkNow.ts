@@ -15,9 +15,11 @@ import { openAsk } from '../stores/coachAskStore';
 import type { UserProfile, WorkoutLog } from '../types';
 import { calcBodyStats } from '../utils/body';
 import { normBook, type AskTab } from '../utils/coachBook';
+import { tuneAsk } from '../utils/coachAsk';
 import { careKind } from '../utils/coachCare';
+import { hearTalk } from '../utils/coachEar';
 import {
-  answerTalk, between, freshLine, hearTalk, holidayOf, missTalk, pickTalk, QUOTE_DAYS, replyTo, softOf, toldTalk, usedLine, yesterday, type Picked, type TalkLog,
+  answerTalk, between, careOf, freshLine, holidayOf, missTalk, pickTalk, QUOTE_DAYS, replyTo, seeTalk, softOf, toldTalk, usedLine, yesterday, type Picked, type TalkLog,
 } from '../utils/coachDaily';
 import type { Lv } from '../utils/prescription';
 import { pickQuote, quoteShow } from '../utils/quotePick';
@@ -25,7 +27,7 @@ import { prefsOf } from '../utils/restPref';
 import { currentStreakDays, isTimed, personalBest, setScore, weekStreak } from '../utils/stats';
 import { isMaxSub, isProSub, normalizeSub } from '../utils/subscription';
 import { eatenOn } from '../utils/todayEaten';
-import { careDay, dayMinutes, fitCtx, lightDaysOf, todayOf } from '../utils/todayFit';
+import { careDay, dayMinutes, fitCtx, isOn, lightDaysOf, todayOf } from '../utils/todayFit';
 import { planTune, type TunePlan } from '../utils/tunePlan';
 import { getNudgePrefs } from './reminders';
 import { localDate } from './workoutService';
@@ -35,11 +37,13 @@ const isLift = (l: WorkoutLog) => l.dayIdx !== CARDIO_DAY_IDX && l.totalSets > 0
 const newFirst = (a: WorkoutLog, b: WorkoutLog) => (a.createdAt < b.createdAt ? 1 : -1);
 
 /** 오늘 끝낸 운동에서 전보다 잘한 종목 하나 — 전에 한 적이 있는 것만 */
-function newBest(today: readonly WorkoutLog[], before: WorkoutLog[]): string | null {
+function newBest(today: readonly WorkoutLog[], before: WorkoutLog[], pr: Record<string, { date: string }> | undefined): string | null {
   for (const l of today) for (const x of l.exercises) {
     if (!x.best) continue;
     const timed = isTimed(x.id);
     const was = personalBest(before, x.id);
+    // 기기에는 최근 기록만 있다 — 계정에 남은 역대 최고가 오늘 것이 아니면 새 기록이 아니다
+    if (pr?.[x.id] && pr[x.id].date !== l.date) continue;
     if (was && setScore(x.best, timed) > setScore(was, timed)) return x.id;
   }
   return null;
@@ -75,8 +79,11 @@ export function factsNow(at: number = Date.now()): Facts | null {
   const date = localDate(now);
   const log: TalkLog = normBook(s.coachBook).talk;
   const lifts = s.logs.filter(isLift).sort(newFirst);
-  const mine = lifts.filter((l) => l.date === date);
-  const before = lifts.filter((l) => l.date !== date);
+  // 자정을 넘겨 끝낸 운동도 오늘 것이다(새벽 4시까지). 멀리 옮겨 간 회원의 어제 운동은 날짜가 같아 보여도 아니다
+  const isToday = (l: WorkoutLog) => at - Date.parse(l.createdAt) < 20 * 3_600_000 && (l.date === date || careDay(Date.parse(l.createdAt)) === today);
+  const mine = lifts.filter(isToday);
+  const before = lifts.filter((l) => !mine.includes(l));
+  const moved = s.logs.filter((l) => !mine.includes(l)).sort(newFirst)[0];
   const done = mine.length > 0;
   const { idx } = todayDayNow();
   const day = s.plan?.days[idx];
@@ -100,24 +107,31 @@ export function factsNow(at: number = Date.now()): Facts | null {
   const week = getNudgePrefs().week;
   const said = s.chat.filter((m) => m.role === 'user');
   const kinds = said.map((m) => ({ k: careKind(m.content), at: m.at ?? 0 }));
+  // 이 기능이 생기기 전의 대화에서도 읽는다. 그 뒤로는 말할 때 적어 둔다(noteTalk)
+  const kept = careOf(log, at);
+  const crisis = kinds.some((x) => x.k === 'crisis' && at - x.at < 14 * DAY);
+  const food = kinds.some((x) => x.k === 'eating' || x.k === 'pills');
   return {
     hour: now.getHours(), dow: now.getDay(), holiday: holidayOf(date, getLang()),
-    joined: between(careDay(first), today),
+    joined: localDate(new Date(first)) === date ? 0 : between(careDay(first), today),
     day: day && ids.length ? tr(day.name) : null, mins: care.mins ? Math.min(care.mins, mins) : mins, moves: ids.map(nameOf),
     done, doneAgo: last ? Math.max(0, (at - Date.parse(last.createdAt)) / 3_600_000) : 0, doneName: last ? tr(last.dayName) : '',
-    partial: !!last && planned > 0 && last.exercises.length * 2 < planned && !lightDaysOf(s.care).includes(last.date) && !(s.care.asks ?? []).some((x) => x.on === today),
+    partial: !!last && planned > 0 && last.exercises.length * 2 < planned && !lightDaysOf(s.care).includes(last.date) && !(s.care.asks ?? []).some((x) => x.on === today)
+      // 시간 · 아픈 곳 · 오늘만 바꾸기로 줄인 날은 다 한 것이다
+      && !isOn(care) && s.todayOnly?.on !== today,
     total: Math.max(user.stats?.totalLogs ?? 0, lifts.length), gap: before[0] ? between(before[0].date, date) : null, didYesterday: !!before[0] && between(before[0].date, date) === 1,
-    week: weekStreak(s.logs).filter(Boolean).length, weekGoal: s.plan?.days.length ?? 0, streak: currentStreakDays(s.logs),
+    week: weekStreak(lifts).filter(Boolean).length, weekAll: weekStreak(s.logs).filter(Boolean).length,
+    idle: moved ? between(moved.date, date) : null, away: log.seen === today ? log.away : log.seen ? between(log.seen, today) : null, weekGoal: s.plan?.days.length ?? 0, streak: currentStreakDays(s.logs),
     offDay: !!week && week.some((x) => x !== null) && week[now.getDay()] === null,
-    pr: ((id) => (id ? nameOf(id) : null))(done ? newBest(mine, before) : null), stuck: ((id) => (id ? nameOf(id) : null))(sameThrice(ids, lifts)),
+    pr: ((id) => (id ? nameOf(id) : null))(done ? newBest(mine, before, user.stats?.pr) : null), stuck: ((id) => (id ? nameOf(id) : null))(sameThrice(ids, lifts)),
     slots: [...new Set(s.meals.filter((m) => m.date === date && m.userId === user.uid).map((m) => m.t))], kcal: eaten?.kcal ?? 0, kcalGoal: body?.kcal ?? 0, protein: eaten?.p ?? 0, proteinGoal: body?.protein ?? 0,
     mealDays: new Set(s.meals.filter((m) => m.userId === user.uid && between(m.date, date) >= 1 && between(m.date, date) <= 7).map((m) => m.date)).size,
     weighed, trend: trendOf(weights, want, date),
     checkin: checkinDueIn(s.project, s.checkins, pro, at), pct: run ? projectNow(run, s.checkins, s.weights, at).pct : null,
     pain: care.pain.length > 0,
     // 두 주 안에 위기로 읽힌 말을 했으면 부추기는 말은 하지 않는다(그 말 바로 뒤에는 아예 아무 말도 하지 않는다 — quietChat)
-    soft: softOf(log, today) || kinds.some((x) => x.k === 'crisis' && at - x.at < 14 * DAY),
-    noFood: kinds.some((x) => x.k === 'eating' || x.k === 'pills'),
+    soft: softOf(log, today) || crisis || food || kept.soft,
+    noFood: crisis || food || kept.noFood,
     canChat: pro,
     before: yesterday(log, today), like: log.like ? nameOf(log.like) || null : null, when: log.when ?? null,
   };
@@ -147,7 +161,7 @@ function withName(id: string, line: string, today: string): string {
 }
 /** 아침 첫마디가 바로 볼일이면 이틀에 한 번쯤 인사를 앞에 붙인다. 이미 인사이거나 아픈 이야기면 그대로 */
 function withHello(p: Picked, line: string, f: Facts, first: boolean, today: string): string {
-  if (!first || p.talk.rank < 3 || f.soft && f.before.includes('hurt') || band(f.hour) !== 'am' || /아침|안녕|새해|만난|오랜만|올해|설 |추석|돌아|반가/.test(p.line) || Date.parse(today) / DAY % 2 !== 0) return line; // i18n-skip
+  if (!first || f.done || p.talk.rank < 3 || f.soft && f.before.includes('hurt') || band(f.hour) !== 'am' || /아침|안녕|새해|만난|오랜만|올해|설 |추석|돌아|반가/.test(p.line) || Date.parse(today) / DAY % 2 !== 0) return line; // i18n-skip
   return `${t(HELLO.am[0])}${/^(ja|zh)/.test(getLang()) ? '' : ' '}${line}`;
 }
 function quoteFor(p: Picked, f: Facts, today: string, profile: UserProfile | null): string | undefined {
@@ -212,13 +226,16 @@ export function answerNow(v: TalkView, p: TalkView['picks'][number]): TalkView |
   edit((l) => answerTalk(l, p.a, { today, now: Date.now() }, { id: v.id, like: p.like }));
   const f = factsNow();
   if (!f) return null;
-  const want = replyTo(p.key, logNow(), today, true)?.act;
+  // 골라 둔 아픈 곳이 없는데 "계속 피해서 해요" 라고 하거나, 끝낸 날 "다시 넣어 볼게요" 라고 하지 않는다
+  const st = useAppStore.getState();
+  const key = p.key === 'still' && !f.pain ? 'hurt' : p.key === 'healed' && f.pain && !tuneFor('healed', f) ? 'healedOff' : p.key;
+  const want = replyTo(key, logNow(), today, true)?.act;
   const plan = want === 'light' || want === 'short' || want === 'healed' ? tuneFor(want, f) : null;
   const can = want === undefined ? false
     : want === 'light' || want === 'short' || want === 'healed' ? !!plan
-      : want === 'start' ? !!f.day && !f.done && !useAppStore.getState().session
-        : want === 'tune' ? !!f.day && !useAppStore.getState().session : true;
-  const r = replyTo(p.key, logNow(), today, can);
+      : want === 'start' ? !!f.day && !f.done && !st.session
+        : want === 'tune' ? !!f.day && !st.session : true;
+  const r = replyTo(key, logNow(), today, can);
   if (!r) return null;
   edit((l) => usedLine(l, r.line, today));
   const text = t(r.line, p.like ? { ex: nameOf(p.like) } : {});
@@ -230,8 +247,19 @@ export function answerNow(v: TalkView, p: TalkView['picks'][number]): TalkView |
 export function passNow(v: TalkView, by: 'time' | 'tap'): void {
   if (!v.reply && (v.ask || by === 'tap')) edit(missTalk);
 }
-/** 회원이 코치에게 글로 한 짧은 일상 말도 적어 둔다(다음 날 이어서 묻는다). 몸의 위기 · 먹는 문제로 읽히는 말은 적지 않는다 */
+/** 회원이 코치에게 한 말을 듣는다 — 짧은 일상 말은 답처럼 적어 다음 날 이어 묻고, 위기 · 먹는 문제로 읽힌 말은 때만 적어 한동안 부추기지 않는다 */
 export function noteTalk(text: string, at: number): void {
-  const a = careKind(text) ? null : hearTalk(text);
+  const k = careKind(text);
+  if (k === 'crisis') { edit((l) => ({ ...l, crisis: at })); return; }
+  if (k === 'eating' || k === 'pills') { edit((l) => ({ ...l, food: at })); return; }
+  if (k) return;
+  const a = hearTalk(text, !!tuneAsk(text, at, [])?.pain.length);
   if (a) edit((l) => answerTalk(l, a, { today: careDay(at), now: at }));
 }
+/** 앱을 켠 날을 적는다(탭에 들어올 때마다 부르지만 하루에 한 번만 바뀐다) */
+export function seenNow(at: number = Date.now()): void {
+  const today = careDay(at);
+  if (logNow().seen !== today) edit((l) => seeTalk(l, today));
+}
+/** 하루 안에 위기 · 먹는 문제를 말했으면 먼저 말을 걸지 않는다 — 대화를 지웠어도 */
+export const hushNow = (at: number = Date.now()): boolean => careOf(logNow(), at).quiet;

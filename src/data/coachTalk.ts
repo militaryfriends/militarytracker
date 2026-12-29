@@ -15,7 +15,7 @@ import type { AskTab } from '../utils/coachBook';
 export type Ans =
   | 'good' | 'tired' | 'busy' | 'go' | 'later' | 'easy' | 'hard' | 'hurt' | 'healed' | 'still'
   | 'slept' | 'badSleep' | 'out' | 'home' | 'unsure' | 'ate' | 'notYet' | 'noMeal' | 'lots' | 'some'
-  | 'stiff' | 'heavy' | 'oneMore' | 'weigh' | 'check' | 'rest' | 'noPower' | 'like' | 'am' | 'noon' | 'pm' | 'okay';
+  | 'rough' | 'proud' | 'appOk' | 'stiff' | 'heavy' | 'oneMore' | 'weigh' | 'check' | 'rest' | 'noPower' | 'like' | 'am' | 'noon' | 'pm' | 'okay';
 
 export type Holiday = 'newyear' | 'eve' | 'seol' | 'chuseok';
 /** 앱이 실제로 아는 것만 */
@@ -30,7 +30,10 @@ export interface Facts {
   done: boolean; doneAgo: number; doneName: string; partial: boolean;
   /** 저장된 운동 수(전부) · 마지막 운동 뒤 지난 날(없으면 null, 오늘 했으면 그 앞의 운동까지) · 어제 했나 */
   total: number; gap: number | null; didYesterday: boolean;
-  week: number; weekGoal: number; streak: number;
+  /** 이번 주 루틴 운동 날 · 유산소까지 센 날(오늘 탭의 숫자) */
+  week: number; weekAll: number; weekGoal: number; streak: number;
+  /** 유산소까지 마지막으로 움직인 지 · 앱을 안 켠 지(모르면 null) */
+  idle: number | null; away: number | null;
   /** 알림 설정에서 쉬는 날로 정한 요일 */
   offDay: boolean;
   /** 오늘 새 최고 기록 종목 · 세 번째 같은 기록인 오늘 종목 */
@@ -81,6 +84,8 @@ const night = (f: Facts) => f.hour >= 22 || f.hour < 4;
 const wake = (f: Facts) => !night(f);
 /** 오늘 할 운동이 남았다 */
 const todo = (f: Facts) => !!f.day && !f.done && wake(f);
+/** 루틴도 유산소도 쉰 지 — 유산소만 하던 회원에게 며칠 만이라고 하지 않는다 */
+const rested = (f: Facts, from: number, to: number) => f.gap !== null && f.gap >= from && f.gap < to && (f.idle ?? 0) >= f.gap;
 const full = (f: Facts) => f.weekGoal > 0 && f.week >= f.weekGoal;
 const dow = (f: Facts, ...d: number[]) => d.includes(f.dow);
 const HOME = ['home'] as const;
@@ -110,6 +115,8 @@ export const TALKS: readonly Talk[] = [
     lines: ['어제 아프다고 하신 데는 좀 어때요?', '아프다고 하신 곳, 오늘은 괜찮으세요?', '몸은 좀 어때요? 어제 아프다고 하셔서요.'], picks: PAIN },
   { id: 'yTired', tabs: HOME, rank: 5, every: 1, when: (f) => f.before.includes('tired') && wake(f) && !f.done,
     lines: ['어제 피곤하다고 하셨는데 오늘은 어때요?', '어제보다 몸은 좀 가벼우세요?', '좀 쉬셨어요? 어제 피곤하다고 하셨잖아요.', '피곤한 건 좀 풀렸어요?'], picks: [{ a: 'good', label: '괜찮아졌어요' }, { a: 'tired', label: '아직 피곤해요', re: 'tiredAgain' }] },
+  { id: 'yRough', tabs: HOME, rank: 5, every: 1, when: (f) => f.before.includes('rough') && wake(f),
+    lines: ['어제 힘들다고 하셨는데 오늘은 좀 어때요?', '오늘은 어제보다 좀 나으세요?'], picks: [{ a: 'good', label: '좀 나아요' }, { a: 'rough', label: '아직 힘들어요' }] },
   { id: 'yBusy', tabs: HOME, rank: 5, every: 2, push: true, when: (f) => f.before.includes('busy') && todo(f),
     lines: ['어제는 바쁘셨죠. 오늘은 시간이 좀 나요?', '어제 시간이 없다고 하셨는데 오늘은 어때요?', '오늘은 어제보다 여유가 있어요?'], picks: [{ a: 'go', label: '오늘은 돼요' }, { a: 'busy', label: '오늘도 바빠요' }] },
   { id: 'yOut', tabs: ['home', 'diet'], rank: 5, every: 1, food: true, when: (f) => f.before.includes('out') && wake(f),
@@ -132,11 +139,11 @@ export const TALKS: readonly Talk[] = [
   { id: 'doneMile', tabs: HOME, rank: 4, every: 5, any: true, when: (f) => f.done && f.doneAgo < 6 && [10, 30, 50, 100, 150, 200, 300, 365, 500].includes(f.total),
     lines: ['오늘로 {n}번째 운동이에요. 꾸준히 쌓으셨네요.', '벌써 {n}번째예요. 이만큼 오신 거 대단해요.'], vars: (f) => ({ n: f.total }) },
   { id: 'donePr', tabs: HOME, rank: 4, every: 3, any: true, when: (f) => f.done && !!f.pr && f.total > 3 && f.doneAgo < 4,
-    lines: ['{ex} 새 기록이에요. 오늘 정말 잘하셨어요.', '오늘 {ex}에서 최고 기록 나왔어요. 기분 어떠세요?', '{ex}, 지금까지 중에 제일 잘하셨어요.', '{ex} 기록이 또 올랐네요. 뿌듯하시겠어요.'], vars: (f) => ({ ex: f.pr ?? '' }), picks: [{ a: 'good', label: '뿌듯해요', re: 'proud' }, { a: 'hard', label: '힘들었어요' }] },
-  { id: 'doneBack', tabs: HOME, rank: 4, every: 7, any: true, when: (f) => f.done && (f.gap ?? 0) >= 5 && f.doneAgo < 4,
+    lines: ['{ex} 새 기록이에요. 오늘 정말 잘하셨어요.', '오늘 {ex}에서 최고 기록 나왔어요. 기분 어떠세요?', '{ex}, 지금까지 중에 제일 잘하셨어요.', '{ex} 기록이 또 올랐네요. 뿌듯하시겠어요.'], vars: (f) => ({ ex: f.pr ?? '' }), picks: [{ a: 'proud', label: '뿌듯해요' }, { a: 'hard', label: '힘들었어요' }] },
+  { id: 'doneBack', tabs: HOME, rank: 4, every: 7, any: true, when: (f) => f.done && rested(f, 5, 9999) && f.doneAgo < 4,
     lines: ['오랜만에 하셨네요. 할 만하셨어요?', '다시 시작하셨네요. 오늘 어떠셨어요?', '쉬다가 다시 하는 게 쉽지 않은데 해내셨네요. 몸은 어때요?'], picks: [{ a: 'easy', label: '할 만했어요' }, { a: 'hard', label: '힘들었어요' }, { a: 'hurt', label: '아픈 데가 있어요' }] },
   { id: 'doneWeek', tabs: HOME, rank: 4, every: 5, any: true, quote: 'after', when: (f) => f.done && f.weekGoal > 0 && f.week === f.weekGoal && f.doneAgo < 6,
-    lines: ['이번 주 {n}번을 다 채우셨어요. 이제 마음 편히 쉬어도 돼요.', '이번 주 계획, 오늘로 끝이에요. 수고하셨어요.', '이번 주 {n}번 완료예요. 약속을 지키셨네요.', '계획한 만큼 다 하셨어요. 남은 날은 쉬어도 좋아요.'], vars: (f) => ({ n: f.weekGoal }) },
+    lines: ['이번 주 {n}번을 다 채우셨어요. 이제 마음 편히 쉬어도 돼요.', '이번 주 계획, 오늘로 끝이에요. 수고하셨어요.', '이번 주 {n}번 완료예요. 정말 수고하셨어요.', '계획한 만큼 다 하셨어요. 남은 날은 쉬어도 좋아요.'], vars: (f) => ({ n: f.weekGoal }) },
   { id: 'done', tabs: HOME, rank: 4, every: 2, any: true, when: (f) => f.done && f.doneAgo < 4,
     lines: ['{d} 끝내셨네요. 오늘은 어떠셨어요?', '수고하셨어요. 오늘 운동 어땠어요?', '오늘도 해내셨네요. 몸은 좀 어때요?', '{d} 하느라 고생하셨어요. 할 만했어요?', '오늘 운동 끝. 어떠셨는지 궁금해요.', '잘하셨어요. 오늘은 할 만했어요?'],
     vars: (f) => ({ d: f.doneName }), picks: [{ a: 'easy', label: '할 만했어요' }, { a: 'hard', label: '힘들었어요' }, { a: 'hurt', label: '아픈 데가 있어요' }] },
@@ -159,22 +166,25 @@ export const TALKS: readonly Talk[] = [
   { id: 'newMove', tabs: ['plan', 'home'], rank: 3, every: 300, when: (f) => f.joined >= 3 && f.joined <= 12 && f.canChat && wake(f),
     lines: ['하기 싫은 종목이 있으면 저한테 말해 주세요. 다른 걸로 바꿔 드릴게요.'] },
   { id: 'newWeek', tabs: HOME, rank: 3, every: 300, when: (f) => f.joined === 7 && wake(f),
-    lines: ['저랑 만난 지 일주일이에요. 앱은 쓸 만하세요?'], picks: [{ a: 'good', label: '쓸 만해요', re: 'appGood' }, { a: 'okay', label: '어려워요', re: 'appHard' }] },
+    lines: ['저랑 만난 지 일주일이에요. 앱은 쓸 만하세요?'], picks: [{ a: 'appOk', label: '쓸 만해요', re: 'appGood' }, { a: 'okay', label: '어려워요', re: 'appHard' }] },
 
   // ─── 사정 ───
-  { id: 'gap3', tabs: HOME, rank: 3, every: 2, push: true, quote: 'gap3', when: (f) => f.gap !== null && f.gap >= 3 && f.gap < 7 && todo(f) && !f.offDay,
+  { id: 'gap3', tabs: HOME, rank: 3, every: 2, push: true, quote: 'gap3', when: (f) => rested(f, 3, 7) && todo(f) && !f.offDay,
     lines: ['{n}일 만이네요. 오늘은 {d}부터 이어서 할까요?', '{n}일 만이에요. 오늘 {d} 해 볼까요?', '다음은 {d} 차례예요. 오늘 이어서 해 볼까요?', '며칠 쉬었으니 첫 종목만 해 봐도 좋아요. 어때요?', '오늘은 {d} 어때요? 천천히 해도 돼요.'], vars: (f) => ({ n: f.gap ?? 0, d: f.day ?? '' }), picks: GOING },
-  { id: 'gap7', tabs: HOME, rank: 3, every: 3, push: true, quote: 'back', when: (f) => f.gap !== null && f.gap >= 7 && f.gap < 21 && todo(f),
+  { id: 'gap7', tabs: HOME, rank: 3, every: 3, push: true, quote: 'back', when: (f) => rested(f, 7, 21) && (f.away ?? 0) >= 5 && todo(f),
     lines: ['오랜만이에요. 오늘 가볍게 해 볼까요?', '{n}일 만이네요. 몸만 풀어도 충분해요. 해 볼까요?', '돌아오셨네요. 하던 데서 그대로 이어 갈까요?', '다시 봐서 반가워요. 오늘은 첫 종목만 어때요?'], vars: (f) => ({ n: f.gap ?? 0 }), picks: GOING },
-  { id: 'gap21', tabs: HOME, rank: 3, every: 5, when: (f) => f.gap !== null && f.gap >= 21 && wake(f) && !f.done,
+  { id: 'gap21', tabs: HOME, rank: 3, every: 5, when: (f) => rested(f, 21, 9999) && (f.away ?? 0) >= 14 && wake(f) && !f.done,
     lines: ['정말 오랜만이에요. 다시 천천히 해 볼까요?', '다시 와 주셨네요. 처음부터 천천히 해도 돼요.', '반가워요. 오늘은 둘러보기만 해도 괜찮아요.'], picks: [{ a: 'go', label: '다시 해 볼래요' }, { a: 'rest', label: '오늘은 쉴래요' }, { a: 'okay', label: '구경만 할게요', re: 'fine' }] },
+  // 앱은 켜고 있었으니 '돌아오셨네요' 라고 하지 않는다
+  { id: 'gapHere', tabs: HOME, rank: 3, every: 5, push: true, when: (f) => rested(f, 7, 9999) && (f.away ?? 0) < 5 && todo(f) && !f.offDay,
+    lines: ['지난 운동 뒤로 {n}일 됐네요. 오늘 가볍게 해 볼까요?', '오늘은 첫 종목 하나만 해 볼까요? 천천히 해도 돼요.', '몸만 가볍게 풀어 볼까요? 짧아도 괜찮아요.'], vars: (f) => ({ n: f.gap ?? 0 }), picks: SOON },
   { id: 'noStart', tabs: HOME, rank: 3, every: 2, push: true, when: (f) => f.total === 0 && f.joined >= 1 && todo(f),
     lines: ['첫 운동은 짧아도 돼요. 오늘 한 종목만 해 볼까요?', '아직 첫 기록 전이네요. 오늘 어때요?', '시작이 제일 막막하죠. 제가 옆에서 하나씩 알려 드릴게요.', '처음엔 무게 말고 자세만 봐도 충분해요. 해 볼까요?'], picks: SOON },
   { id: 'restDay', tabs: HOME, rank: 3, every: 2, when: (f) => f.offDay && !f.done && wake(f),
     lines: ['오늘은 쉬는 날이네요. 푹 쉬세요.', '쉬는 날이에요. 산책 정도면 충분해요.', '오늘은 쉬기로 한 날이죠. 잘 쉬는 것도 실력이에요.', '쉬는 날 잘 보내고 계세요?'] },
   { id: 'weekFull', tabs: HOME, rank: 3, every: 2, when: (f) => full(f) && !f.done && wake(f),
     lines: ['이번 주 {n}번은 이미 채우셨어요. 오늘은 쉬어도 돼요.', '이번 주 할 만큼 하셨어요. 편하게 보내세요.', '계획은 다 지키셨네요. 더 하고 싶으시면 하셔도 돼요.'], vars: (f) => ({ n: f.weekGoal }) },
-  { id: 'weekOne', tabs: HOME, rank: 3, every: 6, push: true, when: (f) => todo(f) && f.weekGoal > 1 && f.week === f.weekGoal - 1 && !f.offDay,
+  { id: 'weekOne', tabs: HOME, rank: 3, every: 6, push: true, when: (f) => todo(f) && f.weekGoal > 1 && f.week === f.weekGoal - 1 && f.weekAll === f.week && !f.offDay,
     lines: ['한 번만 더 하면 이번 주 계획을 다 채워요.', '이번 주 마지막 한 번이 남았어요. {d} 차례예요.', '이번 주 {n}번 하셨어요. 딱 하나 남았네요.'], vars: (f) => ({ d: f.day ?? '', n: f.week }), picks: GOING },
   { id: 'yDid', tabs: HOME, rank: 3, every: 6, when: (f) => f.didYesterday && !f.before.length && !f.done && wake(f),
     lines: ['어제 운동하셨죠. 오늘 몸은 어때요?', '어제 운동하고 뻐근한 데는 없으세요?', '어제 고생하셨어요. 몸은 좀 어때요?'], picks: [{ a: 'good', label: '거뜬해요' }, { a: 'stiff', label: '뻐근해요' }, { a: 'hurt', label: '아파요' }] },
@@ -277,14 +287,17 @@ export const REPLIES: Record<string, Reply> = {
   stiff: { lines: ['뻐근할 땐 가볍게 움직이는 정도면 돼요.'], act: 'light', plain: ['뻐근한 건 보통 며칠 지나면 풀려요. 계속 아프면 알려 주세요.'] },
   busy: { lines: ['바쁘시군요. 짧게 줄여 볼게요.', '그럼 되는 만큼만 해요. 이렇게 줄여 볼게요.'], act: 'short', plain: ['바쁜 날도 있죠. 할 수 있을 때 이어서 해요.', '오늘은 바쁜 일부터 하세요. 루틴은 기다려요.', '알겠어요. 시간 날 때 이어서 해요.'] },
   go: { lines: ['좋아요. 바로 시작할까요?', '그럼 가 봐요. 첫 종목부터 천천히요.', '좋아요. 옆에서 같이 볼게요.'], act: 'start', plain: ['좋아요. 다음 운동 날부터 천천히 이어 가요.', '좋아요. 준비되면 언제든 시작해요.'] },
-  later: { lines: ['알겠어요. 내일 제가 먼저 여쭤볼게요.', '좋아요. 오늘은 쉬고 내일 봐요.'] },
+  later: { lines: ['알겠어요. 오늘은 쉬고 다음에 이어 가요.', '좋아요. 오늘은 쉬고 내일 봐요.'] },
   rest: { lines: ['좋아요. 푹 쉬고 다음에 이어 가요.', '잘 쉬세요. 쉬는 것도 계획이에요.', '그럼 오늘은 마음 편히 쉬세요.'] },
   easy: { lines: ['좋아요. 다음에도 이 느낌으로 가요.', '잘 맞았나 봐요. 다음엔 세트마다 한 개씩만 더 해 봐요.', '좋네요. 오늘 기록이 다음 기준이 돼요.'] },
   hard: { lines: ['고생하셨어요. 힘든 날도 남는 게 있어요.', '힘든데도 끝내셨네요. 오늘은 푹 쉬세요.', '수고하셨어요. 물 한 잔 드시고 쉬세요.'] },
   proud: { lines: ['저도 기뻐요. 오늘은 마음껏 뿌듯해하세요.', '그럴 만해요. 오늘 기록, 잘 남겨 뒀어요.'] },
-  hurt: { lines: ['말해 주셔서 고마워요. 어디가 아픈지 고르면 그 종목은 빼 드릴게요.', '아프면 참지 마세요. 아픈 곳을 골라 두면 피해서 짜 드려요.'], act: 'tune' },
+  hurt: { lines: ['말해 주셔서 고마워요. 어디가 아픈지 고르면 그 종목은 빼 드릴게요.', '아프면 참지 마세요. 아픈 곳을 골라 두면 피해서 짜 드려요.'], act: 'tune', plain: ['아프면 쉬는 게 먼저예요. 계속 아프면 진료를 받아 보세요.', '말해 주셔서 고마워요. 오늘은 쉬고, 오래가면 병원에 가 보세요.'] },
   still: { lines: ['그럼 계속 피해서 해요. 오래가면 병원에 꼭 가 보세요.', '알겠어요. 무리하지 말고, 계속 아프면 진료를 받아 보세요.'], act: 'tune' },
   healed: { lines: ['다행이에요. 빼 둔 종목을 다시 넣어 볼게요.'], act: 'healed', plain: ['다행이에요. 그래도 오늘은 천천히 해 봐요.', '좋네요. 처음엔 가볍게 확인하면서 해요.'] },
+  // 오늘 바로 넣을 운동이 없을 때(이미 끝냄 · 쉬는 날) — 아픈 곳 표시는 회원이 직접 끈다
+  healedOff: { lines: ['다행이에요. 아픈 곳 표시를 끄면 뺀 종목이 다시 들어가요.'], act: 'tune', plain: ['다행이에요. 그래도 처음엔 천천히 해 봐요.'] },
+  rough: { lines: ['그런 날이 이어질 때도 있죠. 오늘은 쉬어 가도 괜찮아요.', '말해 주셔서 고마워요. 오늘은 푹 쉬는 게 먼저예요.'] },
   slept: { lines: ['좋네요. 잘 잔 날은 뭘 해도 수월해요.', '다행이에요. 오늘 하루도 잘 보내세요.', '푹 주무셨다니 좋네요.'] },
   badSleep: { lines: ['잠을 설친 날은 가볍게 가요.'], act: 'light', plain: ['그런 날은 무리하지 마세요. 오늘은 일찍 주무세요.', '피곤하시겠어요. 낮에 잠깐이라도 쉬세요.'] },
   badSleepAgain: { lines: ['요즘 잠을 자꾸 설치시네요. 오늘은 줄여서 가요.'], act: 'light', plain: ['요즘 잠을 자꾸 설치시네요. 오늘은 운동보다 잠이 먼저예요.', '계속 설치시면 많이 힘들죠. 오늘은 쉬어 가요.'] },

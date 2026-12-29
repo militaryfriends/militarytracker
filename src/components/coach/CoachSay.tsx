@@ -5,7 +5,7 @@
  * 절대 위치라 화면(또는 탭) 맨 바깥 View 의 마지막 자식으로 둔다.
  */
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, AppState, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeInDown, FadeOut, useReducedMotion } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '../Text';
@@ -40,19 +40,22 @@ export function CoachSay({ text, quote, picks, pose = 'finger', bottom, onClose,
   const reduce = !!useReducedMotion();
   const w = Math.min(width, 480) - 32;
   const [stand] = useState(() => ({ pose, h: BUST }));
+  // 다른 앱에 다녀오면 시계를 처음부터 다시 — 안 보이는 동안 물러나 '답 없음' 이 되지 않게
+  const [back, setBack] = useState(0);
+  useEffect(() => { const sub = AppState.addEventListener('change', (st) => { if (st === 'active') setBack((x) => x + 1); }); return () => sub.remove(); }, []);
   const close = useRef(onClose);
   close.current = onClose;
   const n = picks?.length ?? 0;
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let live = true;
-    const start = () => { if (live) timer = setTimeout(() => close.current('time'), stay ?? stayFor(text + (quote ?? ''), n)); };
+    const start = () => { if (live) timer = setTimeout(() => { if ((AppState.currentState ?? 'active') === 'active') close.current('time'); }, stay ?? stayFor(text + (quote ?? ''), n)); };
     // 화면을 소리로 읽는 사람에게서는 먼저 물러나지 않는다 — 읽는 동안 사라진다
     // (웹판은 늘 '켜짐' 이라고 답해서 묻지 않는다)
     if (Platform.OS === 'web') start();
     else AccessibilityInfo.isScreenReaderEnabled().then((on) => { if (!on) start(); }, start);
     return () => { live = false; clearTimeout(timer); };
-  }, [text, quote, n, stay]);
+  }, [text, quote, n, stay, back]);
   return (
     <Animated.View entering={FadeInDown.duration(DURATION.base)} exiting={FadeOut.duration(DURATION.fast)} style={[s.wrap, { width: w, bottom }]} pointerEvents="box-none">
       <View style={s.stage} pointerEvents="none"><TourCoach stand={stand} right={w - 4} bottom={BUST} reduce={reduce} /></View>

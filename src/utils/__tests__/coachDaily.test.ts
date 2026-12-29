@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ACT_LABEL, HELLO, REPLIES, TALKS, type Facts } from '../../data/coachTalk';
-import { answerTalk, askGap, between, hearTalk, holidayOf, missTalk, normTalk, NO_TALK, pickTalk, replyTo, softOf, toldTalk, yesterday } from '../coachDaily';
+import { answerTalk, askGap, between, careOf, holidayOf, missTalk, normTalk, NO_TALK, pickTalk, replyTo, seeTalk, softOf, toldTalk, yesterday } from '../coachDaily';
+import { hearTalk } from '../coachEar';
 import { normBook } from '../coachBook';
 import { fill, live, PEOPLE, wrong } from './coachDailySim';
 
 const base: Facts = {
   hour: 8, dow: 2, holiday: null, joined: 30, day: '가슴 · 삼두', mins: 50, moves: ['벤치프레스', '딥스', '플라이'], done: false, doneAgo: 0, doneName: '', partial: false, total: 20, gap: 2, didYesterday: false,
-  week: 0, weekGoal: 4, streak: 0, offDay: false, pr: null, stuck: null, slots: [], kcal: 0, kcalGoal: 2300, protein: 0, proteinGoal: 130, mealDays: 4, weighed: 2, trend: null, checkin: null, pct: null,
+  week: 0, weekAll: 0, idle: 2, away: 1, weekGoal: 4, streak: 0, offDay: false, pr: null, stuck: null, slots: [], kcal: 0, kcalGoal: 2300, protein: 0, proteinGoal: 130, mealDays: 4, weighed: 2, trend: null, checkin: null, pct: null,
   pain: false, soft: false, noFood: false, canChat: true, before: [], like: null, when: null,
 };
 const T = '2027-01-05';
@@ -101,6 +102,45 @@ test('글로 한 짧은 일상 말 — 알아듣고, 헷갈리면 적지 않는�
   const yes: [string, string][] = [['오늘 너무 피곤해', 'tired'], ['시간이 없어', 'busy'], ['오늘 회식 있어', 'out'], ['잠을 설쳤어', 'badSleep'], ["I'm so tired today", 'tired'], ['今日は疲れた', 'tired'], ['今天很累', 'tired'], ['没睡好', 'badSleep'], ['飲み会がある', 'out'], ['no time today', 'busy']];
   for (const [s, a] of yes) assert.equal(hearTalk(s), a, s);
   for (const s of ['피곤하지 않아', '남편이 피곤해해', '어제 회식 있었어', '회식 취소됐어', '피곤할 때 운동해도 돼?', '안 피곤해', 'not tired', 'my wife is so tired', '友達が疲れた', '我不累', '벤치프레스 알려줘', '']) assert.equal(hearTalk(s), null, s);
+});
+
+test('다른 눈 검수에서 나온 것 — 안 한 말을 했다고 하지 않고, 아프다는 말은 놓치지 않는다', () => {
+  for (const s of ['오늘 회식 없어', '점심 외식해요', '금요일에 회식 있어', '바쁘지 않아요', '피곤한 날 루틴 알려줘', '아파트에서 할 운동', '아프면 어떻게 해?', '안 아파', '엄마가 허리 아프대', '오늘 하체 운동 힘들었어요', 'no dinner with friends', "it doesn't hurt", '痛くない', '不疼了']) assert.equal(hearTalk(s), null, s);
+  for (const s of ['무릎이 너무 아파요', '허리 아픈데 스쿼트 해도 돼요?', '어깨 통증 있어', 'my knee hurts', '膝が痛い', '膝盖疼']) assert.equal(hearTalk(s), 'hurt', s);
+  for (const s of ['오늘 너무 힘들어요', '스트레스 받아', 'rough day today', '今日はつらい', '压力好大']) assert.equal(hearTalk(s), 'rough', s);
+});
+test('처음 보는 문장으로 재서 놓쳤던 말(12/29) — 묻는 말에 섞인 사정 · 남 이야기 · 빗댄 말', () => {
+  const yes: [string, string][] = [
+    ['목에 담와서 고개가 안돌아감', 'hurt'], ['발바닥 찌릿찌릿해서 러닝 못하겠는데 대체운동 있어?', 'hurt'], ['wrist feels super tender, should i skip bench', 'hurt'], ['足首ひねっちゃった', 'hurt'], ['早上下楼把脚崴了', 'hurt'],
+    ['넘 피곤한데 운동 쉴까?', 'tired'], ['running on fumes rn', 'tired'], ['体が重くて動けない', 'tired'], ['今天累成狗', 'tired'], ['윗집 쿵쿵대서 한숨도 못잠', 'badSleep'], ['tossed n turned all night', 'badSleep'], ['昨日3時間しか寝てない', 'badSleep'], ['昨晚翻来覆去睡不着', 'badSleep'],
+    ['상사한테 깨지고 멘탈 나감', 'rough'], ['worst day ever ugh', 'rough'], ['오늘 시간이 안나요', 'busy'], ['加班到十点 没空练了', 'busy'], ['퇴근하고 삼겹살 먹으러감', 'out'], ['dinner w the team tonight at a bbq place', 'out'],
+  ];
+  for (const [s, a] of yes) assert.equal(hearTalk(s), a, s);
+  for (const s of ['나중에 혹시 무릎 아프면 뭐로 바꿔야해?', '무릎 아픈건 아니고 그냥 소리만 나요', '지난주에 발목 삐었었는데 지금은 멀쩡함', '골치 아픈 일 드디어 끝났다', 'tired of chicken breast', '妻が腰痛いって言ってる', '全然疲れてない', '我妈腰疼 能做啥运动', '下周会很忙', '明晚有聚餐怎么办']) assert.equal(hearTalk(s), null, s);
+});
+test('아픈 것은 나았다고 할 때까지 — 다른 답이 지우지 않는다', () => {
+  const put = (xs: [Parameters<typeof answerTalk>[1], string][]) => xs.reduce((l, [a, d]) => answerTalk(l, a, { today: d, now: at(9, d) }), NO_TALK);
+  assert.equal(softOf(put([['hurt', '2027-01-03'], ['appOk', '2027-01-04'], ['good', '2027-01-04']]), T), true);
+  assert.deepEqual(yesterday(put([['hurt', '2027-01-04'], ['tired', '2027-01-04']]), T), ['hurt', 'tired']);
+  assert.equal(softOf(put([['hurt', '2027-01-04'], ['healed', '2027-01-04']]), T), false);
+  assert.deepEqual(yesterday(put([['hurt', '2027-01-04'], ['healed', T]]), T), []);
+  assert.equal(softOf(put([['hurt', '2027-01-01']]), T), false, '사흘');
+});
+test('아픈 곳이 켜져 있으면 운동하자고 하지 않는다 · 위기와 먹는 문제는 둘 다 막는다', () => {
+  for (let h = 5; h < 22; h++) for (const tab of ['home', 'plan'] as const) { const p = pickTalk({ ...base, hour: h, pain: true, gap: 9, idle: 9, away: 9 }, NO_TALK, c(h, tab)); assert.ok(!p?.talk.push, p?.line); }
+  const now = at(8);
+  for (const k of ['crisis', 'food'] as const) { const x = careOf({ ...NO_TALK, [k]: now - 3 * 86_400_000 }, now); assert.ok(x.soft && x.noFood && !x.quiet, k); assert.ok(careOf({ ...NO_TALK, [k]: now - 3_600_000 }, now).quiet); }
+  assert.deepEqual(careOf(NO_TALK, now), { soft: false, noFood: false, quiet: false });
+});
+test('앱을 날마다 켜던 회원에게 돌아왔다고 하지 않고, 유산소를 한 회원에게 며칠 만이라고 하지 않는다', () => {
+  assert.equal(pickTalk({ ...base, gap: 10, idle: 10, away: 1 }, NO_TALK, c(8))?.talk.id, 'gapHere');
+  assert.equal(pickTalk({ ...base, gap: 10, idle: 10, away: 10 }, NO_TALK, c(8))?.talk.id, 'gap7');
+  assert.ok(!/^gap/.test(pickTalk({ ...base, gap: 10, idle: 1, away: 1 }, NO_TALK, c(8))?.talk.id ?? ''));
+  const a = seeTalk({ ...NO_TALK, seen: '2026-12-26' }, T); assert.equal(a.away, 10); assert.equal(seeTalk(a, T), a);
+});
+
+test('저장된 수첩이 비었거나 깨졌어도 읽을 수 있는 모양이 된다', () => {
+  for (const raw of [undefined, null, 'x', [], {}, { talk: { ans: 'x', used: 3 } }, { notes: null, shut: 4, seen: 'a', talk: null }]) { const b = normBook(raw); assert.deepEqual([b.notes, b.shut, b.seen, b.talk.ans, b.autos], [[], [], {}, [], 0], JSON.stringify(raw)); }
 });
 
 test('명절', () => {

@@ -25,7 +25,7 @@ import { anyPopup, useCover, useOtherPopup, usePopup } from '../stores/popupStor
 import { askNowCtx } from '../services/coachDo';
 import { quietChat } from '../utils/coachAsk';
 import { othersNow } from '../services/coachOthers';
-import { helloNow, talkNow, type TalkView } from '../services/coachTalkNow';
+import { helloNow, hushNow, seenNow, talkNow, type TalkView } from '../services/coachTalkNow';
 import { dayIdsNow } from '../hooks/useTodayDay';
 import { markShown, nextAsk, type AskTab } from '../utils/coachBook';
 import { DURATION, PressableScale } from '../ui';
@@ -48,6 +48,8 @@ export function CoachAsk({ path, busy }: { path: string; busy: boolean }) {
   const tabSpace = useTabSpace();
   const insets = useSafeAreaInsets();
   const [talk, setTalk] = useState<TalkView | null>(null);
+  const talking = useRef(false);
+  talking.current = !!talk;
   const [pain, setPain] = useState<readonly string[] | null>(null);
   const on = useCoachHello();
   const now = useRef({ path, busy });
@@ -72,10 +74,13 @@ export function CoachAsk({ path, busy }: { path: string; busy: boolean }) {
     let timer: ReturnType<typeof setTimeout>;
     const look = () => {
       if (!free()) { if (++tries < AGAIN) timer = setTimeout(look, AGAIN_MS); return; }
+      // 답을 고르는 중이면 그대로 둔다(다른 앱에 다녀와도 사라지지 않게)
+      if (talking.current) return;
       const st = useAppStore.getState();
+      seenNow();
       if (!coachHelloOn()) return;
       // 조금 전에 위기 · 섭식 이야기를 했으면 아무것도 먼저 꺼내지 않는다
-      if (quietChat(st.chat)) return;
+      if (quietChat(st.chat) || hushNow()) return;
       const ctx = askNowCtx();
       const pick = nextAsk(st.coachBook, tab, ctx, tab === 'diet' || tab === 'my' ? [] : othersNow());
       if (!pick) { setTalk(talkNow(tab)); return; }
@@ -91,7 +96,9 @@ export function CoachAsk({ path, busy }: { path: string; busy: boolean }) {
   useEffect(() => () => { closeAsk(); setTalk(null); setPain(null); }, [path, uid, busy]);
   // 다른 창이 뜨거나 끄면 한마디도 거둔다. 넘긴 것으로 세지 않는다
   const other = useOtherPopup(!!cur);
-  useEffect(() => { if (other || cur || !on) setTalk(null); }, [other, cur, on]);
+  const locked = useLockStore((s) => s.locked);
+  useEffect(() => { if (other || cur || !on || locked) setTalk(null); }, [other, cur, on, locked]);
+  useEffect(() => { const sub = Keyboard.addListener('keyboardDidShow', () => setTalk(null)); return () => sub.remove(); }, []);
   useEffect(() => () => setDone(null), [uid]);
 
   usePopup(!!cur);
