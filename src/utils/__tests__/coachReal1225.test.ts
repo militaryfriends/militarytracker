@@ -282,7 +282,7 @@ test('화면 연결 — 오늘 · 운동 · 코치 · 운동 중 화면이 같�
   const coach = read('app/tabs/coach.tsx');
   for (const [n, src] of [['오늘', home], ['운동', plan]] as const) {
     assert.match(src, /useTodayFit\(/, `${n}: 숫자가 고른 것을 얹은 값`);
-    assert.match(src, /<TodayTune ids=\{day\.ids\}/, `${n}: '운동 조절' 버튼`);
+    assert.match(src, /<TodayTune ids=\{dayIds\}/, `${n}: '운동 조절' 버튼`);
     // 훅은 이른 return 앞에 — 뒤에 있으면 플랜이 늦게 올 때 훅 수가 달라져 화면이 죽는다
     assert.ok(src.indexOf('useTodayFit(') < src.indexOf('if (loading)'), `${n}: 훅 자리`);
   }
@@ -387,7 +387,7 @@ test("'운동 조절' 은 아픈 곳 · 시간 · 몸 상태를 말했을 때만
   // 이미 골라 둔 것이 있으면 그 줄이 그대로 간다
   assert.doesNotMatch(todayText(serverToday({ list: ['스쿼트'], mins: 40, est: 40 }), 'workout', false).join('\n'), /꺼내지 않고/);
   // 서버가 이 판별을 실제로 쓴다
-  assert.match(readFileSync('functions/src/index.ts', 'utf8'), /today: todayText\(day, routed\.intent, adjust\)/);
+  assert.match(readFileSync('functions/src/index.ts', 'utf8'), /today: \[\s*\.\.\.todayText\(day, routed\.intent, adjust\)/);
 });
 
 test('앱 언어와 다른 말로 적은 부위 — 안내 · 메모 · 버튼이 같은 곳을 말한다("knee 아픈데 squat 해도 돼요?" 에 어느 부위냐고 되물었다, 12/25)', () => {

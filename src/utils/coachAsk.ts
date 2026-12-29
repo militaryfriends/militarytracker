@@ -6,6 +6,7 @@
  */
 import { JOINTS, type Joint } from '../data/joints';
 import { careAfter, careKind } from './coachCare';
+import type { HeardMove } from './coachHearPlan';
 import { jointTalk } from './coachTopic';
 import { careDay } from './todayFit';
 
@@ -212,3 +213,28 @@ export const planAsk = (text: string, before: readonly string[] = []): boolean =
 /** 오늘 한 말에서만 — 며칠 전에 한 말(시각이 없는 옛 대화 포함)로는 오늘 운동을 바꾸자고 하지 않는다 */
 export const askToday = (text: string, at: number | undefined, now: number = Date.now()): CoachAsk | null =>
   (at != null && careDay(at) === careDay(now) ? askOf(text) : null);
+
+/**
+ * 조금 전에 위기 · 섭식 · 알레르기 반응 · 쓰러질 것 같다는 말을 했다 — 코치 창도 담기 줄도 꺼내지 않는다(12/29 검수).
+ * "죽고 싶어" 다음에 식단 탭에서 "제게 말씀하신 식사, 담을까요?" 가 뜨면 안 된다. said = 회원이 한 말들(오래된 것부터)
+ */
+export const quietAfter = (said: readonly string[]): boolean =>
+  !!careAfter(said) || said.slice(-3).some((x) => !!careKind(x) || THREW.test(x) || URGENT.some((r) => r.test(x.replace(HAS_ALLERGY, ' '))));
+/** '새우 알레르기 있어요' 는 급한 말이 아니라 알려 주는 말이다 — 못 먹는 음식에 넣을지 묻는다 */
+const HAS_ALLERGY = /알레르기(?:가|는|도)?\s?(?:있|이[에예야]|예요|야|임|체질)|\ballergic to\b|\b(?:have|has) an? [a-z ]{0,16}allergy\b|アレルギー(?:が|は|も)?(?:ある|あり|です|持ち)|对[^，。,.]{1,10}过敏/gi;
+const THREW = /토했|토하|토해(?!\s?내)|구토|\b(?:threw|throw(?:ing|n)?) up\b|\bvomit|\bpuk(?:ed|ing)\b|吐い|吐き|嘔吐|呕吐|吐了/i;
+let lastChat: unknown = null;
+let lastQuiet = false;
+/** 같은 대화면 다시 재지 않는다 — 말풍선마다 부른다 */
+export function quietChat(chat: readonly { role: string; content: string }[]): boolean {
+  if (chat !== lastChat) { lastChat = chat; lastQuiet = quietAfter(chat.filter((m) => m.role === 'user').slice(-10).map((m) => m.content)); }
+  return lastQuiet;
+}
+const HURTS = /아파|아프|아픈|통증|다쳤|저려|쑤셔|불편|안\s?좋아|\b(?:hurts?|pain|sore|injur\w*)\b|痛|疼/i;
+/**
+ * 운동을 넣고 빼 달라는 말을 앱이 바로 받아도 되나(services/coachAnswer.ts). 앱이 받으면 그 말은 서버까지 가지 않는다.
+ * "벤치프레스 빼줘. 어지러워서 쓰러질 것 같아" 를 앱이 받으면 뒤의 말에 아무도 답하지 않는다(12/29 검수) —
+ * 몸 이야기가 있거나 못 알아들은 말이 하나라도 남으면 코치에게 보낸다. 담기 줄은 말풍선 아래에 그대로 있다.
+ */
+export const appMay = (text: string, before: readonly string[], m: HeardMove | null): boolean =>
+  !!m && !m.rest && !HURTS.test(text) && planAsk(text, before);

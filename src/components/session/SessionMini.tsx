@@ -14,6 +14,7 @@ import { FONT, PressableScale, PRESS_SCALE } from '../../ui';
 import { ProgressRing } from '../../ui/ProgressRing';
 import { useScreenSize } from '../../ui/screenSize';
 import { useAppStore } from '../../stores/appStore';
+import { useCovered } from '../../stores/popupStore';
 import { undockSession } from '../../stores/sessionDock';
 import { useKeyboardOpen } from '../../hooks/useKeyboardInset';
 import { useElapsed } from '../../hooks/useCountdown';
@@ -32,10 +33,12 @@ export function SessionMini({ rest, total, phase, since, rested }: { rest: numbe
   useThemeMode();
   const insets = useSafeAreaInsets();
   const kbOpen = useKeyboardOpen();
+  const covered = useCovered();
   // 좁은 폰(350 미만)은 '돌아가기' 글자를 빼고 화살표만 — 종목 이름이 '다음: 벤치…'로 잘렸다
   const { width: winW } = useScreenSize();
   const session = useAppStore((st) => st.session);
-  if (!session || kbOpen) return null;
+  // 코치 창이 떠 있는 동안은 거둔다 — 창의 [반영하기] 위에 이 줄이 얹혀 눌리지 않았다(12/29)
+  if (!session || kbOpen || covered) return null;
   const ex = session.data[session.exIdx];
   const si = ex ? ex.sets.findIndex((x) => !x.done) : -1;
   const name = ex ? tr(exById(ex.id)?.n ?? '') : '';

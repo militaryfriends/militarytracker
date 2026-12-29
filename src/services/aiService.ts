@@ -416,6 +416,8 @@ export async function askCoach(
   dayProtein?: number,
   /** 오늘 할 종목 · 휴식 · 남은 시간(utils/coachToday.ts) — 코치 답이 앱과 어긋나지 않게. 옛 서버는 무시한다 */
   today?: CoachToday,
+  /** 이 말에서 앱이 알아듣고 말풍선 아래 담기 버튼을 띄운 것의 종류(12/29, utils/coachBook) — 내용은 넣지 않는다. 옛 서버는 무시한다 */
+  heard: readonly string[] = [],
 ): Promise<CoachReply> {
   if (!(await askAiConsent())) throw new AiConsentDeclined();
   const pref = await loadDietPref(auth.currentUser?.uid);
@@ -426,7 +428,7 @@ export async function askCoach(
     // 지금 시각과 오늘 날짜(기기 달력) — "지금 뭐 먹어야 해?" 에 끼니를 맞추고, 해외에서도 '오늘' 기록이 하루 어긋나지 않게(12/25)
     const now = new Date();
     const clock = { d: localDate(now), h: now.getHours(), m: now.getMinutes() };
-    const res = await call({ messages: wire, clock, context, dayKcal, dayProtein, diet: pref === 'yes' ? true : pref === 'no' ? false : 'ask', exNames, lang: getLang(), tone: coachTone(), ...(reqId ? { reqId } : {}), ...(today ? { today } : {}) });
+    const res = await call({ messages: wire, clock, context, dayKcal, dayProtein, diet: pref === 'yes' ? true : pref === 'no' ? false : 'ask', exNames, lang: getLang(), tone: coachTone(), ...(reqId ? { reqId } : {}), ...(today ? { today } : {}), heard });
     const d = res.data as CoachReply;
     const remembered = Array.isArray(d?.remembered) ? d.remembered.filter((x): x is string => typeof x === 'string').slice(0, 3) : null;
     if (d?.reply) return { reply: d.reply, meal: d.meal ?? null, warning: d.warning ?? null, cheer: d.cheer ?? null, next: d.next ?? null, want: WANTS.find((x) => x === d.want) ?? null, change: changeIn(d.change), quota: d.quota, remembered, dietAsk: d.dietAsk === true && pref === null };

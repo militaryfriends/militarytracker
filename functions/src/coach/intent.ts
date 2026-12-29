@@ -407,7 +407,7 @@ export function routeTurn(question: string, prevUser: string[]): Routed {
   }
   let intent = r.intent;
   // 인사 · 감사 · 맞장구는 주제를 이어받지 않는다
-  const smalltalk = /^(고마|감사|안녕|넵|네[\s.!~]*$|알겠|오케이|ㅇㅋ|ㅇㅇ|ㅎㅎ|ㅋㅋ|잘\s?자|수고|좋아요?[\s.!~]*$)/.test(question.trim())
+  const smalltalk = /^(고마|감사|안녕|좋은\s?(?:아침|저녁|하루)|굿\s?(?:모닝|나잇)|반가|넵|네[\s.!~]*$|알겠|오케이|ㅇㅋ|ㅇㅇ|ㅎㅎ|ㅋㅋ|잘\s?자|수고|좋아요?[\s.!~]*$)/.test(question.trim())
     || anyL(question, (L) => L.SMALLTALK.test(question.trim()));
   if (intent === 'general' && !smalltalk) {
     for (let i = prevUser.length - 1; i >= 0 && i >= prevUser.length - 3; i--) {

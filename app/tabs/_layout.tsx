@@ -7,6 +7,7 @@ import { useAppStore } from '../../src/stores/appStore';
 import SessionPlayer from '../../src/components/SessionPlayer';
 import SessionSummary from '../../src/components/SessionSummary';
 import AppTour from '../../src/components/AppTour';
+import { CoachAsk } from '../../src/components/CoachAsk';
 import { sessionDocked, useSessionDocked } from '../../src/stores/sessionDock';
 import { GuideScope, newGuideScope, setGuideLayer, useGuideStore } from '../../src/stores/guideStore';
 import { useCovered } from '../../src/stores/popupStore';
@@ -119,6 +120,9 @@ export default function TabLayout() {
 
       {/* 화면 둘러보기 — 탭 위에만(위에 쌓이는 설정 같은 화면은 덮지 않는다). Modal 로 바꾸지 말 것 */}
       <AppTour path={pathname} busy={busy} typing={kbOpen} />
+
+      {/* 2D 코치 창(12/29) — 코치에게 한 말을 식단 · 루틴에 넣을지 그 탭에서 묻는다. 운동 화면 · 요약 · 둘러보기 중에는 거둔다 */}
+      <CoachAsk path={pathname} busy={overlay || touring} />
 
       {session && <SessionPlayer />}
       <SessionSummary />

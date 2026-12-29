@@ -16,6 +16,8 @@ import { recRest } from '../utils/restRule';
 import type { SetOn } from '../utils/setPhase';
 import { pickDayOf, type PickedDay } from '../utils/todayDay';
 import { NO_CARE, afterWorkout, careDay, fitCtx, fitSession, minsFor, onboardCare, todayOf, withCare, withData, type Care, type SessionFit, type Today } from '../utils/todayFit';
+import { NO_BOOK, normBook, type CoachBook } from '../utils/coachBook';
+import { onlyIds, onlyOf, type TodayOnly } from '../utils/todayOnly';
 import { putMeal, savedMeals } from '../utils/mealMerge';
 import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
 import { markReject, normMarks, unmark, type RejectMarks } from '../utils/pendingHold';
@@ -127,6 +129,10 @@ interface AppState {
   care: Care;
   /** 오늘 하기로 고른 날 — 오늘 · 운동 · 코치가 같이 본다. 읽을 때는 useTodayDay(언제 풀리는지는 utils/todayDay.ts). 기기에만 둔다 */
   pickedDay: PickedDay | null;
+  /** 오늘만 바꾼 운동(12/29) — 저장된 루틴은 그대로. 읽을 때는 todayIds(언제 풀리는지는 utils/todayOnly.ts). 기기에만 둔다 */
+  todayOnly: TodayOnly | null;
+  /** 코치에게 한 말에서 모아 둔 것 · 코치가 이미 물어본 것(12/29, utils/coachBook.ts). 기기에만 둔다 */
+  coachBook: CoachBook;
 
   profile: UserProfile | null;
   plan: Plan | null;
@@ -194,6 +200,10 @@ interface AppState {
 
   /** 진행 중인 세션이 있으면 false 를 돌려준다(덮어쓰지 않는다). replace=true 면 덮어쓴다 */
   startSession: (dayIdx: number, replace?: boolean) => boolean;
+  /** 오늘만 바꾼 운동(utils/todayOnly.ts) */
+  setTodayOnly: (t: TodayOnly | null) => void;
+  /** 코치 수첩을 고친다(utils/coachBook.ts) */
+  editBook: (fn: (b: CoachBook) => CoachBook) => void;
   /** 오늘 할 날을 바꾼다. null 이면 다음 차례로 */
   pickDay: (idx: number | null) => void;
   /** 플랜 밖 운동 한 번(부위 집중 루틴 '지금 한 번만 하기') — 기록의 dayIdx 는 −1, 다음 차례 계산에서 건너뛴다 */
@@ -473,6 +483,8 @@ function partializeState(s: AppState) {
     restByUser: s.restByUser,
     care: s.care,
     pickedDay: s.pickedDay,
+    todayOnly: s.todayOnly,
+    coachBook: s.coachBook,
     profile: s.profile,
     plan: s.plan,
     planDirtyAt: s.planDirtyAt,
@@ -514,6 +526,8 @@ export const useAppStore = create<AppState>()(
       restByUser: {},
       care: NO_CARE,
       pickedDay: null,
+      todayOnly: null,
+      coachBook: NO_BOOK,
       profile: null,
       plan: null,
       planDirtyAt: null,
@@ -542,7 +556,7 @@ export const useAppStore = create<AppState>()(
         // restByUser(내가 맞춘 휴식)도 uid 열쇠라 남긴다 — 새 계정은 자기 칸만 읽는다.
         if (uid && get().ownerUid && get().ownerUid !== uid) {
           set({
-            cachedUser: null, profile: null, care: NO_CARE, pickedDay: null, plan: null, planDirtyAt: null, logs: [], weights: [], meals: [],
+            cachedUser: null, profile: null, care: NO_CARE, pickedDay: null, todayOnly: null, coachBook: NO_BOOK, plan: null, planDirtyAt: null, logs: [], weights: [], meals: [],
             session: null, summary: null, diet: null, chat: [], coachQuota: null, syncMarks: NO_SYNC,
             analysis: null, project: null, checkins: [], onboardSave: null,
           });
@@ -567,7 +581,8 @@ export const useAppStore = create<AppState>()(
         const lv = (profile?.level ?? 2) as 1 | 2 | 3;
         const day = plan?.days[dayIdx];
         if (!day || !day.ids.length) return false;
-        const data: ExerciseSession[] = day.ids
+        // 오늘만 바꾼 운동이 있으면 그것까지 — 목록에 보이는 그대로 시작한다(12/29)
+        const data: ExerciseSession[] = onlyIds(day.ids, dayIdx, onlyOf(get().todayOnly, { plan, logs: get().logs, today: careDay() }))
           .filter((id) => !!exById(id))
           .map((id) => {
             const ex = exById(id);
@@ -578,6 +593,9 @@ export const useAppStore = create<AppState>()(
         set({ summary: null, session: startFitted(get(), { dayIdx, dayName: day.name, exIdx: 0, data }) });
         return true;
       },
+
+      setTodayOnly: (todayOnly) => set({ todayOnly }),
+      editBook: (fn) => set((s) => ({ coachBook: fn(normBook(s.coachBook)) })),
 
       pickDay: (idx) => set((s) => ({ pickedDay: pickDayOf(idx, s.plan, s.logs, careDay()) })),
 
@@ -906,7 +924,9 @@ export const useAppStore = create<AppState>()(
       }),
       markCoachMeal: (msg, logged) => set((s) => ({ chat: s.chat.map((m) => (m === msg ? { ...m, logged } : m)) })),
       markCoachMove: (msg, moved) => set((s) => ({ chat: s.chat.map((m) => (m === msg ? { ...m, moved: moved ?? undefined } : m)) })),
-      clearChat: () => set({ chat: [] }),
+      // 대화를 지우면 거기서 모아 둔 것도 지운다 — 지운 말로 '반영할까요?' 가 뜨지 않게
+      // 하루에 몇 번 말했는지 · 아프다고 누른 답 · 조심해야 하는 때는 남긴다 — 지울 때마다 다시 말을 걸지 않게
+      clearChat: () => set((s) => { const b = normBook(s.coachBook); return { chat: [], coachBook: { ...NO_BOOK, day: b.day, autos: b.autos, hints: b.hints, talk: b.talk } }; }),
       setChatBusy: (v) => set({ chatBusy: v }),
       setCoachQuota: (coachQuota) => set({ coachQuota }),
 
@@ -925,7 +945,7 @@ export const useAppStore = create<AppState>()(
       // restByUser(내가 맞춘 휴식)도 uid 열쇠라 남긴다 — 같은 계정으로 다시 들어오면 그대로, 다른 계정은 자기 칸만 읽는다.
       resetAll: () =>
         set({
-          ownerUid: null, cachedUser: null, profile: null, care: NO_CARE, pickedDay: null, plan: null, planDirtyAt: null,
+          ownerUid: null, cachedUser: null, profile: null, care: NO_CARE, pickedDay: null, todayOnly: null, coachBook: NO_BOOK, plan: null, planDirtyAt: null,
           session: null, summary: null,
           logs: [], weights: [], meals: [],
           diet: null, dietLoading: false,
@@ -946,8 +966,10 @@ export const useAppStore = create<AppState>()(
       merge: (persisted, current) => {
         const late = hydrationGaveUp && !firstMergeDone;
         firstMergeDone = true;
-        if (!late) return { ...current, ...(persisted as Partial<AppState>) };
+        // 코치 수첩이 깨졌거나 칸이 모자라면 코치 탭이 오류 화면으로 멈췄다(12/29) — 불러올 때 모양을 바로잡는다
+        if (!late) { const all = { ...current, ...(persisted as Partial<AppState>) }; return { ...all, coachBook: normBook(all.coachBook) }; }
         const { state, droppedSession } = mergeLateHydration(persisted as Partial<AppState> | undefined, current);
+        state.coachBook = normBook(state.coachBook);
         // 내가 맞춘 휴식은 계정 · 종목마다 합친다(그 사이 바꾼 값이 이긴다) — 앞 계정의 저장본이어도 그 계정 칸은 남긴다
         state.restByUser = mergeRest((persisted as Partial<AppState> | undefined)?.restByUser, current.restByUser);
         // 거절 횟수도 기록마다 합친다(그 사이 센 것이 이긴다) — 줄어들면 몇 번 더 다시 올릴 뿐이라 안전한 쪽

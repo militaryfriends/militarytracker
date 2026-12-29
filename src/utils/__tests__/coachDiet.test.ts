@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { fullDay, readDiet, type SigMeal } from '../../../functions/src/coach/diet';
 import { computeSignals, pickFocus, statusFor, EAT_Q, type SignalInput } from '../../../functions/src/coach/signals';
 import { finishCoach } from '../../../functions/src/coach/answer';
+import { DIET_FROM, dietGate } from '../../../functions/src/coach/dietGate';
 import { allowedNumbers, checkText } from '../../../functions/src/coach/validate';
 
 const DAY = 86_400_000;
@@ -121,4 +122,11 @@ test('서버가 붙이는 문장 — 숫자 검증을 통과하고, 모델이 �
   const out = (reply: string) => finishCoach({ reply, meal: null, warning: null, cheer: null, next: null } as never, { intent: 'diet', focus, win: null } as never).reply;
   assert.match(out('마셔도 됩니다.'), /마셔도 됩니다\. 참고로 지난 4일 기록에서 단백질이 하루 목표의 평균 60%였습니다\./);
   assert.equal(out('기록으로는 단백질이 목표의 60%로 모자랍니다.'), '기록으로는 단백질이 목표의 60%로 모자랍니다.');
+});
+
+test('합계를 AI 로 보내는 때 — 2027년 1월 1일 0시(한국)부터, 스위치로 끌 수 있고 앞당길 수는 없다', () => {
+  const on = Date.parse('2026-12-31T15:00:00Z');
+  assert.equal(DIET_FROM, on);
+  for (const v of [undefined, true]) { assert.equal(dietGate(v, on - 1), false); assert.equal(dietGate(v, on), true); }
+  for (const v of [false, null, 'true', 1, 0, {}]) for (const n of [on - 1, on, on + 365 * DAY]) assert.equal(dietGate(v, n), false);
 });

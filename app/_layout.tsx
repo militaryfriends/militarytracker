@@ -32,6 +32,7 @@ import { restoreIntro, useIntroStore } from '../src/stores/introStore';
 import { D } from '../src/components/auth/palette';
 import { restoreGuide } from '../src/stores/guideStore';
 import { restoreCoachTone } from '../src/stores/coachTone';
+import { restoreCoachHello } from '../src/stores/coachHello';
 import { askSupport, kakaoCsNow } from '../src/utils/contact';
 import { noteRatingTrouble } from '../src/services/rating';
 
@@ -96,7 +97,7 @@ export default function RootLayout() {
   const ready = isInitialized && prefsReady;
 
   useEffect(() => {
-    Promise.allSettled([restoreThemePref(), restoreHaptics(), restoreRestAwake(), restoreNudgePrefs(), restoreLangPref(), restoreHealth(), restoreIntro(), restoreGuide(), restoreCoachTone(),]).finally(() => setPrefsReady(true));
+    Promise.allSettled([restoreThemePref(), restoreHaptics(), restoreRestAwake(), restoreNudgePrefs(), restoreLangPref(), restoreHealth(), restoreIntro(), restoreGuide(), restoreCoachTone(), restoreCoachHello()]).finally(() => setPrefsReady(true));
     // 숫자 글꼴 — 기다리지 않는다 (불러오기 전엔 시스템 글꼴). 파일 맨 위에서 부르면 웹 정적 렌더링이 깨진다
     Font.loadAsync(FONT_ASSETS).catch(() => {});
     // 지난번에 앱이 강제로 꺼져 아이폰 잠금 화면에 남은 '운동 중' 표시를 지운다(없는 빌드에서는 아무 일도 없다)

@@ -20,6 +20,7 @@ import { askSupport, kakaoCsNow } from '../../src/utils/contact';
 import { webSwitch } from '../../src/ui/webSwitch';
 import { NudgeSettings } from '../../src/components/NudgeSettings';
 import { setRestAwake, useRestAwake } from '../../src/services/restAwake';
+import { setCoachHello, useCoachHello } from '../../src/stores/coachHello';
 import { LanguagePicker } from '../../src/components/LanguagePicker';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
@@ -58,6 +59,7 @@ export default function SettingsScreen() {
   const themePref = useThemePref();
   const hapticsOn = useHapticsEnabled();
   const restAwakeOn = useRestAwake();
+  const coachHello = useCoachHello();
   const router = useRouter();
   const goBack = useSafeBack('/tabs/my');
   const user = useAuthStore((s) => s.user);
@@ -320,6 +322,24 @@ export default function SettingsScreen() {
               {...webSwitch(colors.bg)}
               ios_backgroundColor={colors.panel3}
               accessibilityLabel={t('누를 때 진동')}
+            />
+          </View>
+          {/* 코치가 먼저 말 걸기(12/29) — 끄면 저절로 뜨는 인사와 물음이 모두 멈춘다 */}
+          <View style={s.setRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={[s.setTitle, s.setOnly]}>코치가 먼저 말 걸기</Text>
+            </View>
+            <Switch
+              value={coachHello}
+              onValueChange={(v) => {
+                setCoachHello(v);
+                haptic.select();
+              }}
+              trackColor={{ false: colors.panel3, true: colors.ink }}
+              thumbColor={coachHello ? colors.bg : '#FFFFFF'}
+              {...webSwitch(colors.bg)}
+              ios_backgroundColor={colors.panel3}
+              accessibilityLabel={t('코치가 먼저 말 걸기')}
             />
           </View>
           {/* 쉬는 동안 화면 켜 두기(12/24) — 세트마다 폰을 다시 풀지 않게. 규칙은 src/utils/restAwake.ts */}

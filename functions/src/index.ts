@@ -40,6 +40,7 @@ import {
 import { aboutOther, linkAsk, routeTurn, safetyReply, injuryNotes, urgentKind } from './coach/intent';
 import { dropLine, lineFor, lineIn, lineNote, lineTurn } from './coach/line';
 import { stopsLine } from './coach/lineTalk';
+import { heardOf, heardText } from './coach/heard';
 import { todayOf, todayText, tuneLine } from './coach/today';
 import { langOf, type Lang } from './coach/en';
 import { DEFAULT_TONE, toneBlock, toneOf } from './coach/tone';
@@ -642,7 +643,7 @@ interface CoachReq {
   dayProtein?: number;
   /**
    * 코치가 식단 기록을 봐도 되는가(12/25) — true = 회원이 켰다, false = 껐다, 'ask' = 아직 안 물어봤다.
-   * 없으면(옛 앱) 보지 않고 묻지도 않는다. 켰어도 서버 스위치(serverConfig/coachDiet)가 꺼져 있으면 읽지 않는다.
+   * 없으면(옛 앱) 보지 않고 묻지도 않는다. 켰어도 2027년 1월 1일 전이거나 서버 스위치(serverConfig/coachDiet)를 껐으면 읽지 않는다.
    */
   diet?: unknown;
   /** 최근 운동 종목 id → 이름 (기록 갱신 신호의 이름표, 글자만) */
@@ -651,6 +652,8 @@ interface CoachReq {
   lang?: string;
   /** 앱의 오늘 상태(12/25) — 아픈 곳 · 쓸 시간 · 컨디션 · 하는 중 운동 · 종목별 휴식(coach/today.ts). 저장하지 않는다 */
   today?: unknown;
+  /** 앱이 이 말에서 알아들은 것의 종류(12/29, coach/heard.ts) — 'meal' · 'move' …. 없으면(옛 앱) 아무 말도 하지 않는다 */
+  heard?: unknown;
   /** 말투(12/16) — { form: 'formal'|'casual', len: 'short'|'long' }, 기기에 저장된 값 */
   tone?: unknown;
   /** 사진으로 기록(맥스, 12/15) — 있으면 코치 대화 대신 사진 속 음식 · 양을 어림한다 */
@@ -953,7 +956,11 @@ export const aiCoach = onCall(
         content: buildTurn({
           // 코치 메모에 아픈 곳이 있으면 운동 · 의욕 답에도 <injury>(그 부위 종목 제외)
           intent: routed.intent, injury: routed.injury || ((routed.intent === 'workout' || routed.intent === 'motivation') && stillHurt),
-          today: todayText(day, routed.intent, adjust), healed: routed.healed,
+          today: [
+            ...todayText(day, routed.intent, adjust),
+            // 임신 · 위기 · 섭식 이야기에는 먹은 것을 기록하라는 말을 얹지 않는다
+            ...(cares.some((c) => c.hush) ? [] : heardText(heardOf(req.data?.heard), lang, link || routed.intent === 'app')),
+          ], healed: routed.healed,
           status, focus, win, data: context,
           know: knowFor(routed.intent, question, context, day?.tune ? 'tune' : day ? 'sheet' : null), step: stepFor(routed.intent, sig, context), warn,
           question: question.replace(TAGS, ''),

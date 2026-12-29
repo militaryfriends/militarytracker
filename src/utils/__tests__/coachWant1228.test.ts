@@ -94,7 +94,7 @@ test('앱: 서버의 네 낱말을 그대로 알고, 답과 같이 두었다가 
   assert.match(readFileSync('src/services/aiService.ts', 'utf8'), /want: WANTS\.find\(\(x\) => x === d\.want\) \?\? null/);
   assert.match(readFileSync('src/services/aiService.ts', 'utf8'), /change: changeIn\(d\.change\)/);
   assert.match(readFileSync('app/tabs/coach.tsx', 'utf8'), /\.\.\.\(want \? \{ want \} : \{\}\), \.\.\.\(change \? \{ change \} : \{\}\)/);
-  assert.match(readFileSync('src/components/CoachNext.tsx', 'utf8'), /want: msg\.want, change: msg\.change, topic,/);
+  assert.match(readFileSync('src/services/coachMoves.ts', 'utf8'), /want: msg\.want, change: msg\.change, topic: askTopic\(/);
 });
 
 test('AI 가 앞으로의 이야기라고 하면 앱이 모르는 말이 섞여도 버튼이 뜬다', () => {

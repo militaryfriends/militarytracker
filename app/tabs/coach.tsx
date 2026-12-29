@@ -11,13 +11,13 @@ import { useGuideSpots } from '../../src/stores/guideStore';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, TextInput, StyleSheet, FlatList,
-  KeyboardAvoidingView, Platform, ActivityIndicator, AppState,
+  Keyboard, KeyboardAvoidingView, Platform, ActivityIndicator, AppState,
 } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useToday } from '../../src/hooks/useToday';
-import { todayDayNow } from '../../src/hooks/useTodayDay';
+import { dayIdsNow, todayDayNow } from '../../src/hooks/useTodayDay';
 import { doneToday } from '../../src/utils/stats';
 import { phaseLabel } from '../../src/utils/phaseLabel';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -27,6 +27,14 @@ import { ProLock } from '../../src/components/ProLock';
 import { MealCard, WarningCard } from '../../src/components/CoachCards';
 import { CoachMealLog } from '../../src/components/CoachMealLog';
 import { CoachNext } from '../../src/components/CoachNext';
+import { CoachHeard } from '../../src/components/CoachHeard';
+import { clearDraft, useCoachDraft } from '../../src/stores/coachDraftStore';
+import { ownWords, type MealsAsk } from '../../src/utils/mealsAsk';
+import { noteTalk } from '../../src/services/coachTalkNow';
+import { answerHere } from '../../src/services/coachAnswer';
+import { heardAt, hearReply } from '../../src/services/coachDo';
+import { openAsk } from '../../src/stores/coachAskStore';
+import { askedRoutine } from '../../src/utils/coachHearPlan';
 import { CoachText } from '../../src/components/CoachText';
 import { reportAiReply, REPORT_REASONS } from '../../src/services/aiReport';
 import { showAlert } from '../../src/utils/alert';
@@ -37,6 +45,7 @@ import { saidBefore, saidUntil, tuneAsk } from '../../src/utils/coachAsk';
 import { coachToday } from '../../src/utils/coachToday';
 import { careDay, fitCtx, todayOf } from '../../src/utils/todayFit';
 import { useAuthStore } from '../../src/stores/authStore';
+import { coachHelloOn, setCoachHello } from '../../src/stores/coachHello';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { useKeyboardInset, useKeyboardOpen } from '../../src/hooks/useKeyboardInset';
 import { useTabSpace } from '../../src/components/TabBar';
@@ -49,7 +58,7 @@ import {
 } from '../../src/services/aiService';
 import { PressableScale, haptic } from '../../src/ui';
 import { getLang, t, tr } from '../../src/i18n';
-import { careKind, careReply, helpLine } from '../../src/utils/coachCare';
+import { careAfter, careKind, careReply, helpLine } from '../../src/utils/coachCare';
 import { coachChips } from '../../src/utils/coachChips';
 import { loadDietPref, setDietPref, useDietPref } from '../../src/services/coachDiet';
 import { projectNow } from '../../src/components/body/progress';
@@ -103,6 +112,19 @@ export default function CoachScreen() {
       router.setParams({ ask: undefined } as never);
     }
   }, [ask, router]);
+  // 식단 탭이 적어 준 글 — 쓰던 말이 있으면 지우지 않고 그 위에 붙인다. 보내는 것은 회원이다
+  const draft = useCoachDraft();
+  const given = useRef<MealsAsk | null>(null);
+  useEffect(() => {
+    if (!draft.ask) return;
+    if (draft.uid === uid) {
+      const { text } = draft.ask;
+      const was = given.current?.text;
+      given.current = draft.ask;
+      setInput((cur) => { const mine = (was && cur.startsWith(was) ? cur.slice(was.length) : cur).trim(); return (mine ? `${text}\n${mine}` : text).slice(0, 1000); });
+    }
+    clearDraft();
+  }, [draft, uid]);
   // 남은 코치 대화 횟수 — 서버가 응답에 실어 준다. 실제 차단도 서버가 한다.
   // 받은 날(한국 날짜)을 같이 둔다 — 밤에 다 쓰고 앱을 켜 둔 채 다음 날 돌아오면 잠긴 채였다(12/21 코치 검수 S2-1). 날이 바뀌면 서버 판단에 맡긴다
   // 기기에 남긴다(appStore.coachQuota, 12/21 코치 흐름 S3) — 앱을 다시 켜도 다 쓴 날이면 입력칸이 잠겨 보인다. 값은 늘 서버가 준 것
@@ -168,7 +190,7 @@ export default function CoachScreen() {
         + t('식사 {FOOD_LABEL}, 알레르기 · 못 먹는 음식 {v}', { FOOD_LABEL: FOOD_LABEL[profile.food], v: profile.allergy?.trim() || '없음' })] : []),
       t('현재 플랜: {planTxt}', { planTxt }),
       // 오늘 할 데이 — "어깨가 아픈데 오늘 가슴?" 에 오늘이 등 데이라는 걸 답에 쓰게(검수 4)
-      ...(day ? [t('오늘 할 데이: {v} ({length}종목)', { v: day.name, length: day.ids.length })] : []),
+      ...(day ? [t('오늘 할 데이: {v} ({length}종목)', { v: day.name, length: dayIdsNow().length })] : []),
       t('최근 기록: {logTxt}', { logTxt }),
       t('이번 주 부위별 세트: {join}', { join: shownParts(vol).map((p) => `${PART_LABEL[p]} ${vol[p]}`).join(', ') }),
       // 내 변화 프로젝트 요약 한 단락 — 숫자는 엔진 값(서버 프롬프트 규칙: 바꾸거나 새로 만들지 않는다)
@@ -198,7 +220,7 @@ export default function CoachScreen() {
     const q = history[history.length - 1];
     const now = useAppStore.getState();
     return coachToday({
-      ids: now.plan?.days[todayDayNow().idx]?.ids ?? [],
+      ids: dayIdsNow(),
       today: todayOf(now.care, careDay()), ctx: fitCtx(now.profile, restPrefs), session: now.session, now: Date.now(),
       name: (id) => tr(exById(id)?.n ?? ''),
       done: doneToday(now.logs),
@@ -228,6 +250,8 @@ export default function CoachScreen() {
     if (care && !(care === 'reaction' && canCoach && !coachEmpty)) {
       if (!preset) setInput('');
       const s = careReply(care, getLang());
+      // 이 말은 answerHere 까지 가지 않는다 — 여기서 때를 적어야 대화를 지운 뒤에도 2D 코치가 먼저 말을 걸지 않는다(12/29)
+      noteTalk(text, Date.now());
       addChat({ role: 'user', content: text });
       addChat({ role: 'assistant', content: s.text, meal: null, warning: s.warning, cheer: null, next: null });
       return;
@@ -242,8 +266,18 @@ export default function CoachScreen() {
       if (!preset) setInput('');
       // 질문마다 새 요청 id — 질문 말풍선에 같이 두어 앱을 껐다 켠 뒤의 '다시 보내기'도 같은 id 를 쓴다(12/21 S2)
       const reqId = newCoachReqId();
-      addChat({ role: 'user', content: text, reqId });
-      await askNow(text, [...chat, { role: 'user', content: text, reqId }], preset, reqId);
+      // 식단 · 운동 이야기는 수첩에 적어 둔다. "반영해줘" · "푸시업 추가해줘" 는 앱이 바로 받아 코치 창을 연다(services/coachAnswer.ts)
+      const at = Date.now();
+      // 식단 탭에서 옮겨 온 끼니는 이미 담은 것이다 — 회원이 덧붙인 말만 새로 듣는다
+      const here = answerHere(text, at, chat, ownWords(text, given.current));
+      if (here) {
+        addChat({ role: 'user', content: text, at, notice: true });
+        addChat({ role: 'assistant', content: here.say, notice: true });
+        if (here.view) { Keyboard.dismiss(); openAsk(here.view); }
+        return;
+      }
+      addChat({ role: 'user', content: text, reqId, at });
+      await askNow(text, [...chat, { role: 'user', content: text, reqId, at }], preset, reqId);
     } finally {
       sendLock.current = false;
     }
@@ -287,6 +321,7 @@ export default function CoachScreen() {
     showAlert('코치 설정', undefined, [
       { text: '코치 말투', onPress: () => router.push('/profile/coach-tone' as never) },
       { text: '코치가 기억하는 것', onPress: () => router.push('/profile/coach-memory') },
+      { text: coachHelloOn() ? '먼저 말 걸지 않기' : '코치가 먼저 말 걸기', onPress: () => setCoachHello(!coachHelloOn()) },
       // 답을 기다리는 중에는 숨긴다 — 그때 지우면 질문은 사라지고 늦게 온 답만 홀로 남았다
       ...(chat.length && !chatBusy ? [{ text: '대화 지우기', style: 'destructive' as const, onPress: confirmClear }] : []),
       { text: '닫기', style: 'cancel' },
@@ -308,11 +343,14 @@ export default function CoachScreen() {
         if (n) exNames[coachKey(e.id)] = tr(n);
       }
       const { reply, meal, warning, cheer, next, want, change, quota: q, remembered, dietAsk } = await askCoach(
-        history, context(), st?.kcal, exNames, reqId, st?.protein, todayState(history),
+        history, context(), st?.kcal, exNames, reqId, st?.protein, todayState(history), heardAt(history[history.length - 1]?.at),
       );
       if (!sameUser()) return;
       if (dietAsk) setAskDiet(true);
-      addChat({ role: 'assistant', content: reply, meal, warning, cheer, next, ...(want ? { want } : {}), ...(change ? { change } : {}), ...(remembered?.length ? { remembered } : {}) });
+      // 루틴을 짜 달라고 한 답이면 그 종목들을 적어 둔다 — 운동 탭에 들어가면 코치가 반영할지 묻는다
+      const at = Date.now();
+      if (askedRoutine(text) && !careKind(text) && !careAfter(saidBefore(history))) hearReply(reply, at, 3);
+      addChat({ at, role: 'assistant', content: reply, meal, warning, cheer, next, ...(want ? { want } : {}), ...(change ? { change } : {}), ...(remembered?.length ? { remembered } : {}) });
       if (q) setQuota(q);
     } catch (e) {
       if (!sameUser()) return;
@@ -429,13 +467,17 @@ export default function CoachScreen() {
               item.pending ? (
                 <CoachThinking />
               ) : item.role === 'user' ? (
-                <View style={s.msgU}><Text style={s.msgUTxt}>{item.content}</Text></View>
+                <View>
+                  <View style={s.msgU}><Text style={s.msgUTxt}>{item.content}</Text></View>
+                  <CoachHeard at={item.at} side="user" />
+                </View>
               ) : (
                 <View>
                   <View style={s.msgA}><CoachText style={s.msgATxt}>{item.content}</CoachText></View>
                   {item.meal ? <MealCard meal={item.meal}><CoachMealLog msg={item} /></MealCard> : null}
                   {item.warning ? <WarningCard text={item.warning} /> : null}
                   <CoachNext msg={item} said={saidUntil(data, index)} />
+                  <CoachHeard at={item.at} side="coach" />
                   {/* 방금 한 말에 아픈 곳 · 시간이 있었으면 그 자리에서 오늘 운동까지 바꾼다 — 마지막 답에만 */}
                   {index === 0 && item !== WELCOME && data[1]?.role === 'user' ? <CoachTune question={data[1].content} at={data[1].at} before={saidBefore(chat)} /> : null}
                   {item.cheer ? <Text style={s.cheer}>{item.cheer}</Text> : null}

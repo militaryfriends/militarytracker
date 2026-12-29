@@ -168,6 +168,9 @@ function read(text: string, show: (ko: string) => string): { s: string; hits: st
   return { s: out + s.slice(from), hits: used.map((u) => u.ids) };
 }
 
+/** 글 속 종목을 ⟦0⟧ ⟦1⟧ … 로 바꾼 글(붙여 쓴 꼴)과 그 종목들 — 회원이 한 부탁을 읽을 때(utils/coachHearPlan.ts) */
+export const readEx = (text: string, show: (ko: string) => string): { s: string; hits: string[][] } => read(text, show);
+
 // ─── 문장 꼴 ───────────────────────────────────────────────────────────────
 /**
  * 종목은 ⟦0⟧ ⟦1⟧, 날 이름은 ⟪⟫ 로 바꾼 **한 줄 전체**가 아래 꼴과 딱 맞을 때만 버튼을 띄운다. 다른 말이 한마디라도 섞이면 띄우지 않는다.
