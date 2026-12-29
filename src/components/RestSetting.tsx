@@ -5,7 +5,7 @@ import { Text } from './Text';
 import { PAUSE_ASK, PAUSE_SET } from '../data/careTalk';
 import { useResting } from '../hooks/useResting';
 import { t } from '../i18n';
-import { restDone, restFor } from '../services/careNow';
+import { restDone, pauseFor } from '../services/careNow';
 import { colors, themed, useThemeMode } from '../theme';
 import { haptic, PressableScale } from '../ui';
 import { plusDays, shortDay } from '../utils/restDays';
@@ -16,7 +16,7 @@ export function RestSetting() {
   const rest = useResting();
   const [open, setOpen] = useState(false);
   const [days, setDays] = useState(3);
-  const go = () => { restFor(days); haptic.success(); setOpen(false); };
+  const go = () => { pauseFor(days); haptic.success(); setOpen(false); };
   return (
     <View style={s.section}>
       <View style={s.row}>

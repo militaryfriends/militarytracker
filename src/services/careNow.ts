@@ -59,7 +59,7 @@ export function nameNow(o: { id: string; cheer?: boolean; first: boolean }): str
 }
 
 /** 며칠 쉬어 간다 — 되돌리는 일을 돌려준다. 알림은 탭 화면이 이 값을 보고 다시 예약한다 */
-export function restFor(days: number): () => void {
+export function pauseFor(days: number): () => void {
   const was = logNow().rests;
   edit({ rests: startRest(was, days, careDay(), Date.now()) });
   return () => edit({ rests: was });

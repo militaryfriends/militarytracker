@@ -16,7 +16,7 @@ import { applyCoachMove, liveMove, savePlanEdit, undoCoachMove } from '../../ser
 import { alreadyThere, leftFoods, leftMove, shutAsk, type AvoidNote, type CoachNote, type KitNote, type MealNote, type MoveNote, type WeightNote } from '../../utils/coachBook';
 import { kitSwaps } from '../../utils/coachKit';
 import { saySorry } from '../../utils/sorry';
-import { noteFood, noteSwap, noteTried, keepsRun, restFor, todayBack, undoSwap } from '../../services/careNow';
+import { noteFood, noteSwap, noteTried, keepsRun, pauseFor, todayBack, undoSwap } from '../../services/careNow';
 import { getNudgePrefs, notifPermission } from '../../services/reminders';
 import { PAUSE_ASK, PAUSED, PAUSED_OFF } from '../../data/careTalk';
 import { plusDays, shortDay } from '../../utils/restDays';
@@ -396,7 +396,7 @@ function Pause({ view }: { view: AskView }) {
   useEffect(() => { notifPermission().then((p) => setCalls(p === 'granted' && getNudgePrefs().level !== 'off')).catch(() => {}); }, []);
   const go = () => {
     if (!still(view)) return;
-    const undo = restFor(days);
+    const undo = pauseFor(days);
     haptic.success();
     closeAsk();
     setDone({ text: t(calls ? PAUSED : PAUSED_OFF, { d: shortDay(plusDays(careDay(), days)) }), undo });

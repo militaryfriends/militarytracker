@@ -42,6 +42,7 @@ let seen: ReturnType<typeof openNow> | null = null;
 
 export function careFacts(n: Now): CareFacts {
   seen = openNow(n);
+  const { today } = n;
   const { hurt, tried, heavy } = seen;
   const j = hurt ? jointWords(hurt.j) : '';
   const s = useAppStore.getState();
