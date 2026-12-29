@@ -220,9 +220,11 @@ export function pctAsOf(p: BodyProject, checkins: readonly Checkin[], weights: r
   return projectNow(p, checkins.filter((c) => at(c) < when), weights.filter((w) => at(w) < when), when).pct;
 }
 /** 지난주 이맘때보다 오른 만큼(%). 시작한 지 일주일이 안 됐거나 그대로 · 내려갔으면 0 */
-export function weekGain(p: BodyProject, checkins: readonly Checkin[], weights: readonly WeightRecord[], now = Date.now()): number {
+export const weekGain = (p: BodyProject, checkins: readonly Checkin[], weights: readonly WeightRecord[], now = Date.now()): number => Math.max(0, weekMove(p, checkins, weights, now));
+/** 지난주 이맘때와의 차이(%). 내려갔으면 음수, 일주일이 안 됐으면 0 */
+export function weekMove(p: BodyProject, checkins: readonly Checkin[], weights: readonly WeightRecord[], now = Date.now()): number {
   const from = now - 7 * 86_400_000;
-  return Date.parse(p.startedAt) >= from ? 0 : Math.max(0, projectNow(p, checkins, weights, now).pct - pctAsOf(p, checkins, weights, from));
+  return Date.parse(p.startedAt) >= from ? 0 : projectNow(p, checkins, weights, now).pct - pctAsOf(p, checkins, weights, from);
 }
 
 export function projectNow(p: BodyProject, checkins: readonly Checkin[], weights: readonly WeightRecord[], now = Date.now()): ProjectNow {

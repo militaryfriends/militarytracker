@@ -60,6 +60,8 @@ export interface Facts {
   pctTold?: PctTold | null; pctDays?: number;
   /** 2027년 1월에만 : 새해 첫 주(1월 4~10일)인가 · 오늘 새 기록이 작년에 들던 무게를 넘었나 */
   y27?: { week1: boolean; overLast: boolean } | null;
+  /** 진행률이 지난주보다 내려갔거나 체중이 너무 빠르게 빠진다 : 진행률로 칭찬하지 않는다 */
+  pctHush?: boolean;
 }
 
 export type Act = 'light' | 'short' | 'healed' | 'tune' | 'start' | 'eat' | 'log' | 'diet' | 'weigh' | 'check' | 'coach';
@@ -109,7 +111,7 @@ const SOON: readonly Pick[] = [{ a: 'go', label: '할래요' }, { a: 'tired', la
 const PAIN: readonly Pick[] = [{ a: 'healed', label: '나아졌어요' }, { a: 'still', label: '아직 아파요' }];
 const d = (f: Facts) => ({ d: f.day ?? '' });
 
-const says = (f: Facts) => pctSay(f.pct, f.pctTold, f.pctDays ?? 0);
+const says = (f: Facts) => f.pctHush ? null : pctSay(f.pct, f.pctTold, f.pctDays ?? 0);
 const PCT = { cheer: true, food: true, tabs: ['home', 'my'], rank: 4, vars: (f: Facts) => ({ n: f.pct ?? 0, m: Math.floor((f.pct ?? 0) / 10) * 10 + 10, r: 100 - (f.pct ?? 0) }) } as const;
 const pctAt = (n: number, line: string, big?: true): Talk => ({
   ...PCT, id: `pct${n}`, every: 14, lines: [line], ...(big ? { big } : {}),

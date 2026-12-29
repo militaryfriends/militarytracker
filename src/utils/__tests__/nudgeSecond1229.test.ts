@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { HELPS, LEAVE_HELPS, WEEK_HELPS } from '../../data/helps';
+import { mainIndex } from '../alertLayout';
+import { HELPS, leaveHelps, WEEK_HELPS } from '../../data/helps';
 import { TALKS, type Facts } from '../../data/coachTalk';
 import { goHelp } from '../goHelp';
 import { weekNote } from '../onceNote';
@@ -65,7 +66,7 @@ test('10% · 90% 응원이 25 · 75와 겹치지 않고, 새 응원은 모두 �
 });
 test('안 맞는 까닭 : 있는 화면으로만 잇고, 붙잡는 말 · 깎아 준다는 말 · 지키지 못할 말이 없다', () => {
   assert.equal(WEEK_HELPS.length, 3);
-  for (const k of [...WEEK_HELPS, ...LEAVE_HELPS]) {
+  for (const k of [...WEEK_HELPS, ...leaveHelps(true, true)]) {
     const h = HELPS[k];
     assert.doesNotMatch(h.label + h.line, /할인|정가|깎|아쉽|혜택|놓치|고칠게요|—/, k);
     if (h.go) assert.ok(existsSync(`app${h.go.to.split('?')[0]}.tsx`), h.go.to);
@@ -99,4 +100,23 @@ test('도와주는 화면으로 : 탭 안에서는 탭을 옮기고, 위에 쌓�
   assert.equal(run('/tabs/plan?tune=1', '/tabs/home'), 'navigate');
   assert.equal(run('/tabs/plan?tune=1', '/subscribe'), 'dismissTo');
   assert.equal(run('/project/keep', '/subscribe'), 'push');
+});
+
+test('다른 눈 검수(12/30)에서 고친 것', () => {
+  // 갈 곳이 없는 답은 내놓지 않는다 : 35%인 사람에게 '목표를 이뤘어요', 프로젝트가 없는 사람에게 '나란히 보기'
+  assert.deepEqual(leaveHelps(true, false), ['time', 'effect', 'price', 'pain']);
+  assert.deepEqual(leaveHelps(false, false), ['time', 'price', 'pain']);
+  assert.ok(leaveHelps(true, true).includes('done'));
+  // 시작 · 지금 · 예상이 나란히 있는 화면으로
+  assert.equal(HELPS.effect.go?.to, '/project/checkin');
+  assert.match(readFileSync('app/project/checkin.tsx', 'utf8'), /badge: '시작'/);
+  // 지난주보다 내려갔거나 너무 빨리 빠지는 중이면 진행률 칭찬 없음
+  const f = (pctHush: boolean) => ({ pct: 52, pctTold: null, pctDays: 30, pctHush, joined: 30, hour: 12 }) as Facts;
+  const hit = (x: Facts) => TALKS.filter((k) => /^pct/.test(k.id) && k.when(x)).length;
+  assert.deepEqual([hit(f(false)), hit(f(true))], [1, 0]);
+  assert.match(readFileSync('src/services/coachTalkNow.ts', 'utf8'), /pctHush: !!run && \(weekMove\(run, s\.checkins, s\.weights, at\) < 0 \|\| \(moveOf\(weights, date\) \?\? 0\) < -FAST\)/);
+  // 취소를 되묻는 창의 두 버튼은 같은 모양
+  assert.equal(mainIndex([{ text: '계속 쓰기', style: 'cancel', even: true }, { text: '취소하러 가기' }]), -1);
+  // 답하지 않으면 끝나는 나라에서 '안 쓰실 거면 취소하세요'라고 하지 않는다
+  assert.match(readFileSync('src/components/OnceNote.tsx', 'utf8'), /source === 'android' \? '답하신 뒤에 마음이 바뀌시면 \{by\}까지 취소하시면 돼요\.'/);
 });

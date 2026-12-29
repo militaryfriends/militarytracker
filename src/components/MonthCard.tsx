@@ -62,8 +62,8 @@ function MonthSheet({ card, onClose }: { card: Card; onClose: () => void }) {
   const day = (ms: number) => fmtDate(new Date(ms), { month: 'long', day: 'numeric' });
   const rows: [string, string][] = [[t('운동'), t('{n}번', { n: card.workouts })]];
   if (card.part) rows.push([t('가장 많이 한 부위'), t(PART_LABEL[card.part])]);
-  if (card.records > 0) rows.push([t('새 기록'), t('{n}개', { n: card.records })]);
-  if (card.gain > 0) rows.push([t('목표 몸까지'), `+${card.gain}%p`]);
+  if (card.records > 0) rows.push([t('새 기록'), t('{length}종목', { length: card.records })]);
+  if (card.gain > 0) rows.push([t('목표 몸에 가까워진 만큼'), `${card.gain}%p`]);
   return (
     <Modal visible={!locked} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
       <View style={s.scrim}>

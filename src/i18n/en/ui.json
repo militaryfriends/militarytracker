@@ -4047,8 +4047,6 @@
  "새 기록 {n}개": "{n} new bests",
  "목표 몸까지 {n}%": "{n}% to goal body",
  "해지해도 {date}까지는 그대로 쓰세요.": "Even if you cancel, everything stays yours to use until {date}.",
- "지금 가격(월 {now}원)은 이어 쓰시는 동안만 유지돼요. 해지하고 다시 시작하시면 그때 가격이에요.": "Your current price (₩{now}/month) stays only while you keep subscribing. If you cancel and start again, it's the price at that time.",
- "지금 가격(월 {now}원)은 이어 쓰시는 동안만 유지돼요. {date}부터 새로 시작하시면 그때 가격이에요.": "Your current price (₩{now}/month) stays only while you keep subscribing. If you start again from {date}, it's the price at that time.",
  "다른 이유": "Another reason",
  "어떤 점이 안 맞으셨어요?": "What didn't work for you?",
  "안 고르셔도 돼요.": "You don't have to choose.",
@@ -4175,5 +4173,8 @@
  "첫 네 주 운동": "Workouts in four weeks",
  "2027년 첫 주를 지켰어요. 이런 주가 쉰한 번 남았어요.": "You stuck with it your first week of 2027. Fifty-one more like it to go.",
  "{ex} 새 기록이에요. 작년의 나는 못 들던 무게예요.": "New best on {ex}. You couldn't lift this last year.",
- "칸은 그대로 있어요. 오늘 이어서 채워요.": "Your progress is still there. Pick it up today."
+ "칸은 그대로 있어요. 오늘 이어서 채워요.": "Your progress is still there. Pick it up today.",
+ "나란히 보기": "See side by side",
+ "답하신 뒤에 마음이 바뀌시면 {by}까지 취소하시면 돼요.": "If you say yes and change your mind, cancel by {by}.",
+ "목표 몸에 가까워진 만큼": "Closer to goal body by"
 }

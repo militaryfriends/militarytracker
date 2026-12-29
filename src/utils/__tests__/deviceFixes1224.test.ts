@@ -13,7 +13,9 @@ test('알림창 — 세로로 쌓는 버튼에는 flex 를 주지 않는다(폰�
   const col = /\n {2}btnCol: \{([^}]*)\}/.exec(host)?.[1] ?? '';
   assert.ok(!/\bflex\w*:/.test(col), '세로 버튼에 flexBasis · flexGrow 를 덧쓰지 않는다');
   assert.match(host, /\n {2}btnRow: \{ flex: 1 \}/);
-  assert.match(host, /style=\{\[s\.btn, stack \? s\.btnCol : s\.btnRow, main && s\.btnMain\]\}/);
+  assert.match(host, /style=\{\[s\.btn, stack \? s\.btnCol : s\.btnRow, main && s\.btnMain, even && s\.btnEven\]\}/);
+  // 두 버튼을 같은 모양으로 그리는 것(12/30)도 테두리 색만 바꾼다
+  assert.match(host, /\n {2}btnEven: \{ borderColor: colors\.ink \}/);
 });
 
 test('운동 중 알림 — 앱을 막 떠난 직후에도 뜨게, 숨기는 건 앱을 보고 있을 때만', () => {

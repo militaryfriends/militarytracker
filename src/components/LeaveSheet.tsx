@@ -8,7 +8,7 @@ import { Modal, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-
 import { usePathname, useRouter } from 'expo-router';
 import { Text } from './Text';
 import { CoachHead } from './CoachHead';
-import { HELPS, LEAVE_HELPS, type HelpKey } from '../data/helps';
+import { HELPS, leaveHelps, type HelpKey } from '../data/helps';
 import { openManageSubscription } from '../services/billingService';
 import { openManage, type Leaving } from '../services/manageSub';
 import { usePopup } from '../stores/popupStore';
@@ -51,14 +51,15 @@ function LeaveSheet({ at, onClose }: { at: Leaving; onClose: () => void }) {
         <View style={s.wrap} accessibilityViewIsModal>
           <CoachHead title="해지 전에 알려 드릴게요" />
           <View style={s.card}>
-            <ScrollView style={{ maxHeight: Math.max(180, height - 330) }} showsVerticalScrollIndicator={false}>
+            <ScrollView style={{ maxHeight: Math.max(180, height - 268) }} showsVerticalScrollIndicator={false}>
               {made ? <><Text style={s.k}>직접 하신 것</Text><Text noTr style={s.made}>{made}</Text></> : null}
               {until ? <Text style={s.fact}>{t('해지해도 {date}까지는 그대로 쓰세요.', { date: day(until) })}</Text> : null}
               {keep ? (
                 <Text style={s.fact}>
+                  {/* 무료 기간의 취소 창(app/subscribe.tsx askCancel)과 같은 말로 : 여기는 '그때 가격', 저기는 금액이면 어긋난다 */}
                   {keep.raised
-                    ? t('지금 가격(월 {now}원)은 이어 쓰시는 동안만 유지돼요. 해지하고 다시 시작하시면 그때 가격이에요.', { now: keep.now })
-                    : t('지금 가격(월 {now}원)은 이어 쓰시는 동안만 유지돼요. {date}부터 새로 시작하시면 그때 가격이에요.', { now: keep.now, date: day(`${keep.from}T00:00:00`) })}
+                    ? t('이어 쓰시는 동안은 월 {now}원 그대로고,\n지금 새로 시작하면 월 {price}원이에요.', { now: keep.now, price: keep.price })
+                    : t('이어 쓰시는 동안은 월 {now}원 그대로고,\n{from}부터 새로 시작하면 월 {price}원이에요.', { now: keep.now, from: day(`${keep.from}T00:00:00`), price: keep.price })}
                 </Text>
               ) : null}
               <View style={s.sep} />
@@ -77,7 +78,7 @@ function LeaveSheet({ at, onClose }: { at: Leaving; onClose: () => void }) {
                   <Text style={s.ask}>어떤 점이 안 맞으셨어요?</Text>
                   <Text style={s.askSub}>안 고르셔도 돼요.</Text>
                   <View style={s.whys}>
-                    {LEAVE_HELPS.map((k) => (
+                    {leaveHelps(at.running, at.reached).map((k) => (
                       <PressableScale key={k} style={s.why} onPress={() => setWhy(k)} accessibilityRole="button"><Text style={s.whyTxt}>{HELPS[k].label}</Text></PressableScale>
                     ))}
                   </View>
