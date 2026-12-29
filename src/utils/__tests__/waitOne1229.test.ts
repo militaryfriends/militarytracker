@@ -60,6 +60,14 @@ test('서버: 줄을 쌓고, 묶음을 트랜잭션 안에서 자르지 않고 �
   assert.match(read('functions/src/subscription.ts'), /if \(acc\.sub\.waitlist === 'eligible'\) await syncStore\(uid\);\s+await leaveWaitlist\(uid\);/);
 });
 
+test('약관: 한 사람에 한 번, 이메일이나 번호가 같으면 한 신청이라고 본문과 바뀐 내용에 다 적혀 있다. 지난 약관(1.1)은 그대로 둔다', () => {
+  const [law, changes] = read('public/terms.html').split('버전 1.2에서 바뀌는 내용');
+  assert.match(law, /사전 신청 혜택은 한 사람에 한 번만,[^<]*이메일이나 휴대폰 번호가 같은 사전 신청은 여러 번 했어도 한 신청으로 봅니다\./);
+  assert.doesNotMatch(law, /신청 1건당/);
+  assert.match(changes, /사전 신청 혜택은 한 사람에 한 번만 제공되고, 이메일이나 휴대폰 번호가 같은 신청은 한 신청으로 봅니다\./);
+  assert.match(read('public/terms-2026.html'), /사전 신청 혜택은 신청 1건당 한 계정에만 제공됩니다/);
+});
+
 test('앱: 무료를 시작했던 신청이면 다음 할 일을 알려 준다. 글자는 서버와 같고 세 언어에 다 있다', () => {
   assert.ok(read('functions/src/waitlist.ts').includes(`'${app.PHONE_SPENT}'`));
   assert.equal(app.phoneFail(app.PHONE_SPENT), 'spent');
