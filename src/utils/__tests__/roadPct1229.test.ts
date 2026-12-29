@@ -9,7 +9,7 @@ import { analyzeBody } from '../bodyAnalysis';
 import { toCell } from '../bodyComp';
 import { TAIL_OVER_BF, checkinStatus, expectedPoint, recalcFrom, type MonthPoint } from '../projection';
 import { bodyPct, compVia, goalReached, planEndKg, planPct, tailOf, turnKg, wasAway } from '../reach';
-import { expectedPctNow, lastJudged, projectNow } from '../../components/body/progress';
+import { expectedPctNow, inKeep, lastJudged, projectNow } from '../../components/body/progress';
 import type { BodyProject, Checkin, WeightRecord } from '../../types';
 
 const DAY = 86_400_000;
@@ -152,4 +152,11 @@ test('느린 사람: 다시 계산한 계획을 다 따라가면 목표 몸에 �
     }
   }
   assert.ok(n > 20, `${n}명뿐`);
+});
+
+test("다시 계산한 날의 홈은 새 계획의 구간으로 말한다", () => {
+  const phases = [{ phase: 'keep', from: 5, to: 5 }, { phase: 'cut', from: 6, to: 7 }, { phase: 'keep', from: 8, to: 10 }] as BodyProject['phases'];
+  assert.equal(inKeep({ phases, trackOffset: 5 }, 5), false);
+  assert.equal(inKeep({ phases, trackOffset: 5 }, 8), true);
+  assert.equal(inKeep({ phases, trackOffset: 0 }, 5), true);
 });

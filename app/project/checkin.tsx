@@ -290,6 +290,16 @@ export default function CheckinScreen() {
     }
   }
 
+  // 닿았거나 기간이 끝난 사람이 맨 먼저 볼 것은 그래프가 아니라 도착했다는 말이다(12/29). 방금 체크인한 화면은 자리가 움직이지 않게 그대로
+  const chartLast = !result && (now.ended || now.reached);
+  // 진행률 — 예상 vs 실제 체중, 단계 띠(10/31 피드백 5절 "진행률 보기")
+  const chart = (
+    <View style={s.chartBox}>
+      <SectionLabel>진행 그래프</SectionLabel>
+      <ProgressChart project={project} checkins={judgedList} weights={weights} />
+    </View>
+  );
+
   return (
     <Screen>
       <TopBar title="내 변화 프로젝트" meta={tx('{week}주차', { week: Math.min(now.week, totalWeeks) })} onBack={goBack} />
@@ -314,13 +324,9 @@ export default function CheckinScreen() {
             ))}
           </View>
 
-          {/* 진행률 — 예상 vs 실제 체중, 단계 띠(10/31 피드백 5절 "진행률 보기") */}
-          <View style={s.chartBox}>
-            <SectionLabel>진행 그래프</SectionLabel>
-            <ProgressChart project={project} checkins={judgedList} weights={weights} />
-          </View>
+          {chartLast ? null : chart}
 
-          {!pro ? (
+          {!pro && !now.ended ? (
             <View style={s.paused}>
               <Text style={s.pausedTitle}>프로젝트가 멈춰 있어요</Text>
               <Text style={s.pausedTxt}>구독이 끝나 체크인 · 진행률 · AI 코치 · AI 식단이 멈췄어요. 지금 루틴과 기록은 그대로 쓸 수 있고, 다시 구독하면 여기서 이어 가요.</Text>
@@ -394,8 +400,9 @@ export default function CheckinScreen() {
           )}
 
           {/* 기간 끝 — 결과 한 줄 + 다음에 누를 것 하나. 닿았으면 다음 몸, 못 닿았으면 지금 몸으로 다시 계산(둘 다 같은 길: 지금 몸 다시 재기 → 목표 몸 4가지).
+              구독이 끝난 사람에게도 보인다(계산은 무료).
               서버 상태는 바꾸지 않는다 — 새 프로젝트를 시작하면 서버가 이 프로젝트를 끝낸다 */}
-          {pro && now.ended ? (
+          {now.ended ? (
             <View style={s.next}>
               <Text style={s.doneKicker}>{now.reached ? '프로젝트 완료' : '프로젝트 기간 끝'}</Text>
               {/* 방금 도착했으면 바로 위 결과가 같은 제목과 숫자를 이미 말했다(12/29) */}
@@ -415,11 +422,13 @@ export default function CheckinScreen() {
               </PressableScale>
               <Text style={s.endHint}>지금 몸을 다시 확인하고, 갈 수 있는 목표 몸 4가지를 새로 계산해요.</Text>
             </View>
-          ) : pro && now.reached ? (
+          ) : null}
+          {pro && !now.ended && now.reached ? (
             // 도착했고 기간은 남았다 — 다음 몸을 미리 보인다(넘어갈 때면 버튼, 고정 구간이 남았으면 안내)
             <NextBody project={project} width={innerW} ready={now.nextReady} reached
               from={{ weightKg: nowKg, bfPct: now.nowComp.bfPct }} />
           ) : null}
+          {chartLast ? chart : null}
 
           {judgedList.length > 1 ? (
             <View style={s.last}>
@@ -447,8 +456,8 @@ export default function CheckinScreen() {
               <Text style={s.lastNum}>{tx('{kg}kg · 체지방 {pct1}%', { kg: kg(now.latest.weightKg), pct1: pct1(now.latest.comp.bfPct) })}</Text>
               <Text style={s.nextTxt}>{tx(OVER_CAP_TXT, { n: MAX_MONTH_INDEX })}</Text>
             </View>
-          // 못 닿고 기간이 끝났거나 구독이 끝나 멈췄으면 옛 리포트(칭찬 · '다음 체크인까지 지켜 주세요')를 아래에 남기지 않는다(12/24 검수) — 기록 줄은 위에 그대로
-          ) : now.latest && !result && pro && !(now.ended && !now.reached) ? (() => {
+          // 기간이 끝났거나 구독이 끝나 멈췄으면 옛 리포트(칭찬 · '다음 체크인까지 지켜 주세요')를 아래에 남기지 않는다(12/24 검수) — 기록 줄은 위에 그대로
+          ) : now.latest && !result && pro && !now.ended ? (() => {
             // 너무 빠른 감량이었으면 상태 문구 대신 '속도가 너무 빨라요', 그 판정이 없는 옛 리포트(칭찬일 수 있다)는 앱의 안내로(12/21)
             const rep = report && report.checkinId === now.latest.id ? report : null;
             const fast = checkinTooFast(project, judgedList, now.latest, rep?.judged?.tooFast);

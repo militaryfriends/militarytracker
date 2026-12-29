@@ -34,6 +34,7 @@ import { AvatarView } from '../src/components/body/AvatarView';
 import { PlanTag } from '../src/components/PlanMark';
 import { coordOf } from '../src/components/body/avatar3d/morph';
 import { useNowBody } from '../src/components/body/nowBody';
+import { nextCardOf } from '../src/components/body/NextBody';
 import { kg } from '../src/components/body/format';
 import { calcBodyStats } from '../src/utils/body';
 import { PressableScale, PRESS_SCALE, TYPE } from '../src/ui';
@@ -183,10 +184,15 @@ export default function SubscribeScreen() {
   const profile = useAppStore((st) => st.profile);
   const weights = useAppStore((st) => st.weights);
   const bodyProject = useAppStore((st) => st.project);
+  const checkins = useAppStore((st) => st.checkins);
   const now = useNowBody();
   const target = useMemo(() => {
     if (chosen) return { name: chosen.name, months: chosen.months, end: chosen.end };
     if (bodyProject && (bodyProject.status === 'active' || bodyProject.status === 'paused')) {
+      // 다 끝낸 프로젝트면 다음 몸을 — '72.1kg → 72.1kg, 이 몸까지'가 됐다(12/29)
+      const n = projectNow(bodyProject, checkins, weights);
+      const nx = n.ended ? nextCardOf(bodyProject, { weightKg: n.nowComp.fmKg + n.nowComp.ffmKg, bfPct: n.nowComp.bfPct }) : null;
+      if (nx) return { name: nx.name, months: nx.months, end: nx.end };
       return { name: bodyProject.name, months: bodyProject.months, end: bodyProject.end };
     }
     if (!analysis) return null;
@@ -197,11 +203,10 @@ export default function SubscribeScreen() {
     } catch {
       return null;
     }
-  }, [chosen, bodyProject, analysis, profile?.strategy]);
+  }, [chosen, bodyProject, analysis, profile?.strategy, checkins, weights]);
   // 방금 고른 카드가 있으면 그 카드의 칼로리 — 앞 화면은 1,780인데 여기서는 지금 프로필로 계산한 2,200이 나왔다(12/29)
   const dayKcal = chosen?.nutrition.kcal ?? calcBodyStats(profile, weights, bodyProject)?.kcal;
   // 멈춘 프로젝트로 돌아온 사람 — '9개월 · 56.6kg → 52.5kg'만 보이면 9개월을 새로 하는 줄 안다(12/24 검수)
-  const checkins = useAppStore((st) => st.checkins);
   const resumePct = useMemo(() => {
     if (chosen || !bodyProject || (bodyProject.status !== 'active' && bodyProject.status !== 'paused')) return null;
     const n = projectNow(bodyProject, checkins, weights);
@@ -298,6 +303,8 @@ export default function SubscribeScreen() {
     ? yearlyMath(pickedProduct.amount, pick.month[pick.tier].amount ?? 0) : null;
   // 올리기는 체험이 없다(이미 구독 중). 맥스도 없다(12/25 대표) — 콘솔에 옛 체험이 남아 있어도 맥스에 '무료'라고 쓰지 않는다
   const storeTrial = upgrade || isMaxProduct(pickedProduct.id) ? undefined : pickedProduct.trial;
+  // 스토어에서 진짜 가격과 무료 여부를 받았다. 무료가 없는 사람에게 '오늘 결제된다'고 말해도 되는 때(12/29 검수: 무료를 이미 쓴 사람이 0원인 줄 안다)
+  const priced = products[0] !== PRODUCTS[0];
   // 무료 체험은 프리미엄에만 단다(12/25 대표) — 맥스를 고른 사람에게 그렇게 말하고, 누르면 체험이 있는 프리미엄을 고른다.
   // 스토어가 이 사람에게 체험을 줄 때만 뜬다(이미 쓴 계정이면 값이 없다)
   const trialPremium = pro ? undefined : premiumTrialOf(products, pickedProduct);
@@ -346,6 +353,8 @@ export default function SubscribeScreen() {
   const [phoneOpen, setPhoneOpen] = useState(false);
   // 화면을 떠난 뒤에 결제가 끝나 다른 화면에서 이동 · 알림이 뜨지 않게
   const alive = useRef(true);
+  /** 결제창이 '이미 구독 중'이라고 답해 그 구독을 붙였다 — 새로 시작했다고 말하지 않는다 */
+  const attached = useRef(false);
   useEffect(() => {
     alive.current = true;
     return () => { alive.current = false; };
@@ -576,8 +585,9 @@ export default function SubscribeScreen() {
                 {phase === 'checking' ? null : <Text style={s.cancelSub}>스토어의 구독 화면에서 취소돼요.</Text>}
               </>
             ) : manageUrl ? (
-              <PressableScale onPress={() => { void openManage(manageUrl, sub); }} hitSlop={8} accessibilityRole="link">
-                <Text style={s.manageTxt}>{sub.status === 'canceled' ? '구독 관리' : '구독 관리 · 해지'}</Text>
+              // 무료일 때는 큰 버튼인데 돈을 내기 시작하면 작은 밑줄 글이 됐다(12/29 검수) — 해지는 가입만큼 쉬워야 한다. 이미 취소한 사람만 글로
+              <PressableScale onPress={() => { void openManage(manageUrl, sub); }} hitSlop={8} accessibilityRole="link" style={sub.status !== 'canceled' && s.cancelBtn}>
+                <Text style={sub.status !== 'canceled' ? s.payTxt : s.manageTxt}>{sub.status === 'canceled' ? '구독 관리' : '구독 관리 · 해지'}</Text>
               </PressableScale>
             ) : null}
             {downHint ? <Text style={s.cancelSub}>{downHint}</Text> : null}
@@ -700,8 +710,8 @@ export default function SubscribeScreen() {
               loading={busy === 'buy'}
               disabled={!!busy || asked === picked || !canPurchase() || !!pickedProduct.unavailable || (upgrade && !period && !isMaxProduct(pickedProduct.id))}
               onPress={() => askSignupFirst(() => keepFreeFirst(() => run('buy',
-                () => purchase(picked, upgrade || period ? { upgradeFrom: isStoreSub(sub) ? sub.productId : null } : undefined).then((r) => { if (r && period) setAsked(picked); return r; }),
-                (next) => (period ? t(pickedProduct.yearly ? '{date}부터 연간으로 바뀌어요. 그때까지는 지금 구독 그대로예요.' : '{date}부터 월간으로 바뀌어요. 그때까지는 지금 구독 그대로예요.', { date: endDate })
+                () => purchase(picked, { ...(upgrade || period ? { upgradeFrom: isStoreSub(sub) ? sub.productId : null } : {}), onAttached: () => { attached.current = true; } }).then((r) => { if (r && period) setAsked(picked); return r; }),
+                (next) => (attached.current ? '이미 구독 중인 스토어 계정이라 그 구독을 이 계정으로 불러왔어요.' : period ? t(pickedProduct.yearly ? '{date}부터 연간으로 바뀌어요. 그때까지는 지금 구독 그대로예요.' : '{date}부터 월간으로 바뀌어요. 그때까지는 지금 구독 그대로예요.', { date: endDate })
                   : upgrade ? 'MAX로 바뀌었습니다.' : storeTrial && next.status === 'trial' ? t('{storeTrial} 무료 체험이 시작됐어요. 오늘 결제된 돈은 없어요. 쓰다가 불편하시면 설정 › 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { storeTrial }) : '구독이 시작되었습니다.'))))}
               style={{ marginTop: 14 }}
             />
@@ -717,10 +727,10 @@ export default function SubscribeScreen() {
                 : pickedProduct.yearly
                 ? (storeTrial
                   ? t('{storeTrial} 무료 뒤 1년마다 {price} 자동 결제\n끝나기 하루 전까지 취소하시면 결제되지 않아요', { storeTrial, price: pickedProduct.price })
-                  : t('1년마다 {price} 자동 결제 · 언제든 해지할 수 있고, 해지해도 남은 기간은 쓸 수 있습니다', { price: pickedProduct.price }))
+                  : t(priced ? '오늘 결제되고, 그 뒤 1년마다 {price} 자동 결제예요.\n언제든 해지할 수 있고, 해지해도 남은 기간은 쓸 수 있어요.' : '1년마다 {price} 자동 결제 · 언제든 해지할 수 있고, 해지해도 남은 기간은 쓸 수 있습니다', { price: pickedProduct.price }))
                 : storeTrial
                 ? t('{storeTrial} 무료 뒤 매월 {price} 자동 결제\n끝나기 하루 전까지 취소하시면 결제되지 않아요', { storeTrial, price: pickedProduct.price })
-                : t('매월 {price} 자동 결제 · 언제든 해지할 수 있습니다', { price: pickedProduct.price })}
+                : t(priced ? '오늘 결제되고, 그 뒤 매월 {price} 자동 결제예요.\n언제든 해지할 수 있어요.' : '매월 {price} 자동 결제 · 언제든 해지할 수 있습니다', { price: pickedProduct.price })}
             </Text>
             {trialPremium ? (
               <PressableScale style={[s.phoneLink, { alignSelf: 'center' }]} onPress={() => { setTier('premium'); setYearlyPick(!!trialPremium.yearly); }} accessibilityRole="button">
@@ -938,6 +948,7 @@ const s = themed(() => StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', marginTop: 14,
   },
   cancelTxt: { fontSize: 20, fontWeight: '800', color: colors.ink },
+  payTxt: { fontSize: 16, fontWeight: '800', color: colors.ink },
   cancelSub: { fontSize: 12, color: colors.muted, lineHeight: 18, marginTop: 8 },
   manageTxt: { fontSize: 13, color: colors.ink, fontWeight: '600', textDecorationLine: 'underline', marginTop: 10 },
   wlBox: {

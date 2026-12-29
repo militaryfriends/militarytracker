@@ -22,7 +22,7 @@ import { isProSub, normalizeSub } from '../utils/subscription';
 import { listedProductId } from '../utils/waitlistOffer';
 import { celebrate } from '../ui';
 import { fmtDate, t } from '../i18n';
-import { kg, pct1 } from './body/format';
+import { ArrivedSheet, type Arrived } from './ArrivedSheet';
 import { projectNow } from './body/progress';
 
 const SETTLE_MS = 1200;
@@ -36,7 +36,7 @@ function arrivedNow(uid: string) {
   const u = useAuthStore.getState().user;
   if (!p || p.userId !== uid || p.status !== 'active' || !(u?.role === 'admin' || isProSub(normalizeSub(u?.sub)))) return null;
   const now = projectNow(p, checkins, weights);
-  return now.reached ? { p, now } : null;
+  return now.reached ? { p, now, checkins: checkins.filter((c) => c.projectId === p.id && !!c.reportId && c.createdAt > p.startedAt).length } : null;
 }
 
 const free = (path: string, uid: string): boolean => {
@@ -55,6 +55,7 @@ export function OnceNote() {
   const rawSub = user?.sub;
   const weights = useAppStore((s) => s.weights);
   const [wake, setWake] = useState(0);
+  const [arrived, setArrived] = useState<Arrived | null>(null);
   useEffect(() => {
     const l = AppState.addEventListener('change', (st) => { if (st === 'active') setWake((n) => n + 1); });
     return () => l.remove();
@@ -90,17 +91,17 @@ export function OnceNote() {
       if (!live || !free(path, uid)) return;
       void markOnce(uid, { [note.kind]: note.tag });
       if (note.kind === 'arrived') {
-        const { p, now } = at!;
         celebrate();
-        showAlert('목표 몸에 도착했어요', t('{kg}kg → {kg2}kg · 체지방 {a}% → {b}%', {
-          kg: kg(p.input.weightKg), kg2: kg(now.nowComp.fmKg + now.nowComp.ffmKg), a: pct1(p.baseline.bfPct), b: pct1(now.nowComp.bfPct),
-        }), [{ text: '닫기', style: 'cancel' }, { text: '내 변화 보기', onPress: () => router.push('/project/checkin') }]);
+        setArrived(at);
       } else if (note.kind === 'soon') {
         const date = fmtDate(new Date(note.endMs), { month: 'long', day: 'numeric' });
         showAlert(t('무료가 {date}에 끝나요', { date }), [
-          price ? t(price.yearly ? '그 뒤로는 1년마다 {price} 자동 결제예요.' : '그 뒤로는 매월 {price} 자동 결제예요.', { price: price.price }) : t('그 뒤로는 자동 결제로 이어져요.'),
+          price?.krw ? t(price.yearly ? '계속 쓰시면 그 뒤로 1년마다 {price}이에요.' : '계속 쓰시면 그 뒤로 매월 {price}이에요.', { price: price.price })
+            // 스토어가 따로 묻지 않는 나라는 가만히 있으면 결제된다
+            : price ? t(price.yearly ? '그 뒤로는 1년마다 {price} 자동 결제예요.' : '그 뒤로는 매월 {price} 자동 결제예요.', { price: price.price }) : t('그 뒤로는 자동 결제로 이어져요.'),
+          // 구독 화면과 같은 말로 : 여기는 '자동 결제', 저기는 '답하지 않으면 결제 없이 끝나요'라 반대로 읽혔다(12/29 검수)
+          price?.krw ? t(mine.source === 'android' ? '결제 전에 스토어가 계속할지 물어봐요. 답하지 않으면 결제 없이 끝나요.' : '결제 전에 스토어가 계속할지 물어봐요.') : '',
           t('안 쓰실 거면 {by}까지 취소하시면 결제되지 않아요.', { by: deadlineLabel(new Date(note.cancelBy)) }),
-          price?.krw ? t('계속 쓰실 거면 스토어가 결제 동의를 물을 때 답해 주세요.') : '',
         ].filter(Boolean).join('\n'), [
           { text: '취소하는 곳 보기', onPress: () => router.push('/subscribe') },
           { text: '확인', main: true },
@@ -121,5 +122,8 @@ export function OnceNote() {
     return () => { live = false; clearTimeout(timer); };
   }, [uid, onboarded, path, wake, rawSub, weights, router]);
 
-  return null;
+  // 다른 화면으로 갔거나 계정이 바뀌면 거둔다
+  useEffect(() => () => setArrived(null), [uid, path]);
+
+  return <ArrivedSheet at={arrived} onClose={() => setArrived(null)} onMore={() => { setArrived(null); router.push('/project/checkin'); }} />;
 }

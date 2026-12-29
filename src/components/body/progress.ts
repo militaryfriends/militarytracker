@@ -32,6 +32,22 @@ export function keepAhead(p: Pick<BodyProject, 'phases'>, month: number): boolea
   return (p.phases ?? []).some((ph) => ph.phase === 'keep' && ph.to >= month);
 }
 
+/**
+ * 지금 '고정' 구간인가 — month: 지금 몇 개월째(1부터). 체크인에서 다시 계산하면 새 계획은 그 다음 달부터라(trackOffset),
+ * 다시 계산한 날 홈이 옛 계획의 구간을 읽어 감량을 잇는데도 '지키는 기간'이라고 했다(12/29).
+ */
+export function inKeep(p: Pick<BodyProject, 'phases' | 'trackOffset'>, month: number): boolean {
+  const m = p.trackOffset > 0 ? Math.max(month, p.trackOffset + 1) : month;
+  return (p.phases ?? []).some((ph) => ph.phase === 'keep' && ph.from <= m && m <= ph.to);
+}
+
+/**
+ * 기간이 끝난 프로젝트 뒤에 몸을 새로 계산했나(12/29) — 구독이 끝난 사람은 새 프로젝트를 시작하지 않아 끝난 것이 계속 '진행 중'으로 남는다.
+ * 그때는 오늘 탭 · 내 몸 탭이 끝난 프로젝트 대신 새로 고른 목표 몸을 보인다.
+ */
+export const movedOn = (p: Pick<BodyProject, 'analysisId' | 'startedAt'>, ended: boolean, a: { id: string; createdAt: string } | null | undefined): boolean =>
+  ended && !!a && a.id !== p.analysisId && a.createdAt > p.startedAt;
+
 export const CHECKIN_EVERY_DAYS = 28;
 /** 마지막 체크인과 다음 체크인 사이 최소 간격 — 늦게 한 체크인 바로 뒤에 또 뜨지 않게(12/21 검수 S1-1) */
 export const CHECKIN_MIN_GAP_DAYS = 21;

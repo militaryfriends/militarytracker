@@ -126,7 +126,7 @@ test('화면: 표 위 · 표 아래 자리, 칸마다 자기 주기, 바꿀 때 
   assert.ok(at("{toggle === 'max' ? periodRow(") < at('<BuyBtn\n              label={period'));
   assert.match(src, /c\.year \? '\/년' : '\/월'/);
   // 안드로이드는 옛 상품을 알려 줘야 구독이 둘이 되지 않는다 — 맥스를 쓰는 사람의 주기 바꾸기도
-  assert.match(src, /purchase\(picked, upgrade \|\| period \? \{ upgradeFrom: isStoreSub\(sub\) \? sub\.productId : null \} : undefined\)/);
+  assert.match(src, /purchase\(picked, \{ \.\.\.\(upgrade \|\| period \? \{ upgradeFrom: isStoreSub\(sub\) \? sub\.productId : null \} : \{\}\), onAttached:/);
   // 맥스를 쓰는 사람도 스토어 목록을 받아야 연간이 있는지 안다
   assert.match(src, /if \(!storeReady \|\| \(max && !inTrial && !isStoreSub\(sub\)\)\) return;/);
   // 하루로 쪼갠 말은 맥스에 쓰지 않는다(12/25 대표: 맥스를 떠밀지 않는다)

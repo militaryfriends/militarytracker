@@ -244,9 +244,10 @@ export default function ProjectsScreen() {
         <Text style={s.title} accessibilityRole="header">목표 몸 4가지</Text>
         <Text style={s.sub}>지금 몸에서 실제로 갈 수 있는 몸이에요. 결제 전에도 숫자는 전부 보여 드려요</Text>
 
+        {/* 고른 채로 여는 추천 카드가 맨 앞. 뺄 것을 다 뺀 사람의 첫 화면에 감량 카드 둘만 보이고 버튼은 린매스업이었다(12/29 검수) */}
         {/* 카드 4장을 첫 화면에 나란히(10/31 피드백 2절 — 예전엔 두 번째 카드가 스크롤 아래에 있었다) */}
         <View style={s.grid}>
-          {cards.map((p) => (
+          {[...cards].sort((x, y) => Number(!!y.recommended) - Number(!!x.recommended)).map((p) => (
             <ProjectGridCard
               key={p.id}
               sex={a.input.sex}
