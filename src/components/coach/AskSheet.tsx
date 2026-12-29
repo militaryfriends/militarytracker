@@ -34,7 +34,11 @@ const later = (view: AskView) => {
 };
 const nameOf = (id: string) => tr(exById(id)?.n ?? '');
 
-const Shell = (p: Omit<CoachWindowProps, 'onClose'>) => <CoachWindow {...p} onClose={closeAsk} />;
+const Shell = (p: Omit<CoachWindowProps, 'onClose' | 'hello'>) => {
+  // 연 순간의 인사로 끝까지 간다
+  const [hello] = useState(() => useCoachAsk.getState().cur?.hello);
+  return <CoachWindow {...p} hello={hello} onClose={closeAsk} />;
+};
 
 export function CoachAskSheet({ view }: { view: AskView }) {
   const book = useAppStore((st) => st.coachBook);

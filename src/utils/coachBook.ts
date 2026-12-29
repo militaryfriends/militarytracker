@@ -18,6 +18,7 @@ import { hurtsWhere, type Joint } from '../data/joints';
 import { planKey } from './todayDay';
 import { careDay } from './todayFit';
 import type { TodayOnly } from './todayOnly';
+import { NO_TALK, normTalk, type TalkLog } from './coachDaily';
 
 /** open: 아직 안 물었거나 답이 없다 · shut: 나중에 · done: 담았다 */
 export type NoteState = 'open' | 'shut' | 'done';
@@ -41,8 +42,10 @@ export interface CoachBook {
   day: string; autos: number; hints: number;
   /** 듣기 시작한 때(ms). 그 앞의 대화는 '반영해줘' 라고 했을 때만 거슬러 읽는다 */
   since?: number;
+  /** 일상 말 — 언제 무엇을 말했고 회원이 뭐라고 답했나(utils/coachDaily.ts) */
+  talk: TalkLog;
 }
-export const NO_BOOK: CoachBook = { notes: [], shut: [], seen: {}, day: '', autos: 0, hints: 0 };
+export const NO_BOOK: CoachBook = { notes: [], shut: [], seen: {}, day: '', autos: 0, hints: 0, talk: NO_TALK };
 
 const KEEP = 40;
 const KEEP_MS = 7 * 86_400_000;
@@ -66,7 +69,7 @@ export function normBook(raw: unknown): CoachBook {
     notes: Array.isArray(b.notes) ? b.notes.filter(isNote) : [],
     shut: Array.isArray(b.shut) ? b.shut.filter((x) => typeof x === 'string').slice(-60) : [],
     seen: b.seen && typeof b.seen === 'object' ? b.seen : {},
-    day: typeof b.day === 'string' ? b.day : '', autos: Number(b.autos) || 0, hints: Number(b.hints) || 0,
+    day: typeof b.day === 'string' ? b.day : '', autos: Number(b.autos) || 0, hints: Number(b.hints) || 0, talk: normTalk(b.talk),
     ...(typeof b.since === 'number' ? { since: b.since } : {}),
   };
 }

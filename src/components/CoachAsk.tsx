@@ -2,6 +2,7 @@
  * 2D 코치 창(12/29 대표: "ai코치 입력후 사용자가 루틴탭에들어가면-> 팝업-> 회원님이 제게 말씀하신 루틴 오늘의 루틴에 반영할까요?").
  *  · 코치에게 한 말이 식단 · 루틴 · 내 몸에 아직 안 들어갔으면, 그 탭에 들어왔을 때 코치가 무엇을 어디에 넣을지 보여 주고 묻는다.
  *  · 누르기 전에는 아무것도 바뀌지 않는다. 담은 뒤에는 아래 줄에서 바로 되돌린다.
+ *  · 물을 것이 없으면 일상 말을 건넨다(인사 · 컨디션 · 끼니 · 운동 앞뒤, services/coachTalkNow.ts). 물음 창이 하루의 첫 말이면 인사를 창 안에 붙여 한 번으로 한다.
  *  · 한 번에 하나. 운동 중 · 둘러보기 · 자판 · 다른 창 · 앱 잠금 중에는 뜨지 않는다. 몇 번까지 묻는지는 utils/coachBook.ts.
  *  · Modal 이 아니라 탭 위에 얹는다(app/tabs/_layout.tsx) — 이 안에서 여는 음식 고치기 시트가 아이폰에서도 그 위에 뜨게.
  */
@@ -11,16 +12,21 @@ import Animated, { FadeInDown, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from './Text';
 import { CoachAskSheet } from './coach/AskSheet';
+import { CoachTalk } from './coach/CoachTalk';
 import { useTabSpace } from './TabBar';
+import { TodaySheet } from './TodaySheet';
 import { useAppStore } from '../stores/appStore';
 import { useAuthStore } from '../stores/authStore';
 import { closeAsk, openAsk, setDone, useCoachAsk } from '../stores/coachAskStore';
+import { coachHelloOn, useCoachHello } from '../stores/coachHello';
 import { useGuideStore } from '../stores/guideStore';
 import { useLockStore } from '../stores/lockStore';
-import { anyPopup, useCover, usePopup } from '../stores/popupStore';
+import { anyPopup, useCover, useOtherPopup, usePopup } from '../stores/popupStore';
 import { askNowCtx } from '../services/coachDo';
 import { quietChat } from '../utils/coachAsk';
 import { othersNow } from '../services/coachOthers';
+import { helloNow, talkNow, type TalkView } from '../services/coachTalkNow';
+import { dayIdsNow } from '../hooks/useTodayDay';
 import { markShown, nextAsk, type AskTab } from '../utils/coachBook';
 import { DURATION, PressableScale } from '../ui';
 import { colors, themed, useThemeMode } from '../theme';
@@ -41,6 +47,9 @@ export function CoachAsk({ path, busy }: { path: string; busy: boolean }) {
   const done = useCoachAsk((s) => s.done);
   const tabSpace = useTabSpace();
   const insets = useSafeAreaInsets();
+  const [talk, setTalk] = useState<TalkView | null>(null);
+  const [pain, setPain] = useState<readonly string[] | null>(null);
+  const on = useCoachHello();
   const now = useRef({ path, busy });
   now.current = { path, busy };
 
@@ -64,21 +73,25 @@ export function CoachAsk({ path, busy }: { path: string; busy: boolean }) {
     const look = () => {
       if (!free()) { if (++tries < AGAIN) timer = setTimeout(look, AGAIN_MS); return; }
       const st = useAppStore.getState();
-      if (!st.coachBook.notes.length && !st.chat.length && !st.logs.length) return;
+      if (!coachHelloOn()) return;
       // 조금 전에 위기 · 섭식 이야기를 했으면 아무것도 먼저 꺼내지 않는다
       if (quietChat(st.chat)) return;
       const ctx = askNowCtx();
       const pick = nextAsk(st.coachBook, tab, ctx, tab === 'diet' || tab === 'my' ? [] : othersNow());
-      if (!pick) return;
+      if (!pick) { setTalk(talkNow(tab)); return; }
+      const hello = helloNow();
       st.editBook((b) => markShown(b, pick, ctx.care));
-      openAsk('notes' in pick ? { notes: pick.notes.map((n) => n.id) } : { other: pick.other });
+      openAsk({ ...('notes' in pick ? { notes: pick.notes.map((n) => n.id) } : { other: pick.other }), ...(hello ? { hello } : {}) });
     };
     timer = setTimeout(look, SETTLE_MS);
     return () => clearTimeout(timer);
   }, [tab, uid, busy, wake, free]);
 
   // 다른 화면으로 가거나 계정이 바뀌면 거둔다. 대답한 것으로 치지 않는다
-  useEffect(() => () => closeAsk(), [path, uid, busy]);
+  useEffect(() => () => { closeAsk(); setTalk(null); setPain(null); }, [path, uid, busy]);
+  // 다른 창이 뜨거나 끄면 한마디도 거둔다. 넘긴 것으로 세지 않는다
+  const other = useOtherPopup(!!cur);
+  useEffect(() => { if (other || cur || !on) setTalk(null); }, [other, cur, on]);
   useEffect(() => () => setDone(null), [uid]);
 
   usePopup(!!cur);
@@ -103,6 +116,8 @@ export function CoachAsk({ path, busy }: { path: string; busy: boolean }) {
           </PressableScale>
         </Animated.View>
       ) : null}
+      {talk && !cur && !busy && !done ? <CoachTalk key={talk.id} view={talk} bottom={tabSpace + 8} onClose={() => setTalk(null)} onTune={() => setPain(dayIdsNow())} /> : null}
+      {pain && !busy ? <TodaySheet ids={pain} onClose={() => setPain(null)} /> : null}
       {cur ? <View style={s.root} accessibilityViewIsModal><CoachAskSheet view={cur} /></View> : null}
     </>
   );

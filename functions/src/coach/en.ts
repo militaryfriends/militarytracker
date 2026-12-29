@@ -75,7 +75,7 @@ export const EN: LangKeys = {
     diet: /starv|\bfasting\b|intermittent fast|skip(ping)? meals?|appetite|cheat|binge|overeat|soda|coke|sprite|what (should i|to|can i) (eat|order|buy)/i,
     app: /where (is|do|can)|button|screen|which tab|how (do|can) i (change|edit|cancel)|settings?/i,
   } as Partial<Record<'diet' | 'workout' | 'progress' | 'motivation' | 'app', RegExp>>,
-  SMALLTALK: /^(thanks|thank you|thx|hi|hello|hey|ok|okay|got it|cool|nice|great|good night|yes|yep|sure)[\s.!~]*$/i,
+  SMALLTALK: /^(thanks|thank you|thx|hi|hello|hey|ok|okay|got it|cool|nice|great|good (?:morning|afternoon|evening|night)|morning|yes|yep|sure)[\s.!~]*$/i,
   PARTS: [
     [/shoulder/i, 'shoulder'], [/knee/i, 'knee'], [/lower back|\bback\b/i, 'lower back'], [/wrist/i, 'wrist'], [/ankle/i, 'ankle'], [/elbow/i, 'elbow'],
     [/\bhip\b/i, 'hip'], [/\bneck\b/i, 'neck'],

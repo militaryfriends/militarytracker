@@ -18,6 +18,8 @@ export interface CoachWindowProps {
   /** finger 물을 때 · nod 맞이할 때 */
   pose: Exclude<CoachPose, 'thumb'>;
   title: string;
+  /** 물음 앞에 건네는 한마디(이미 옮긴 글) */
+  hello?: string;
   sub?: string;
   children?: ReactNode;
   go: string;
@@ -33,7 +35,7 @@ export interface CoachWindowProps {
   err?: string | null;
 }
 
-export function CoachWindow({ pose, title, sub, children, go, onGo, no, onNo, onClose, busy, off, err }: CoachWindowProps) {
+export function CoachWindow({ pose, title, hello, sub, children, go, onGo, no, onNo, onClose, busy, off, err }: CoachWindowProps) {
   useThemeMode();
   const insets = useSafeAreaInsets();
   const { height, width } = useWindowDimensions();
@@ -52,6 +54,7 @@ export function CoachWindow({ pose, title, sub, children, go, onGo, no, onNo, on
       <Animated.View entering={SlideInDown.duration(DURATION.base).easing(EASE.out)} style={[s.wrap, { width: w, maxHeight: height - insets.top - 8 }]} pointerEvents="box-none">
         <View style={s.stage} pointerEvents="none"><TourCoach stand={stand} right={w - 8} bottom={BUST} reduce={reduce} /></View>
         <View style={[s.sheet, { paddingBottom: insets.bottom + 16 }]}>
+          {hello ? <Text noTr style={s.hello}>{hello}</Text> : null}
           <Text style={s.title} accessibilityRole="header">{title}</Text>
           {sub ? <Text style={s.sub}>{sub}</Text> : null}
           <ScrollView style={s.scroll} contentContainerStyle={s.inner} bounces={false} keyboardShouldPersistTaps="handled">{children}</ScrollView>
@@ -74,6 +77,7 @@ const s = themed(() => StyleSheet.create({
   wrap: { alignSelf: 'center' },
   stage: { height: BUST },
   sheet: { flexShrink: 1, backgroundColor: colors.panel, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 22, paddingTop: 24 },
+  hello: { fontSize: 15, lineHeight: 22, color: colors.mid, marginBottom: 4 },
   title: { fontSize: 20, lineHeight: 28, fontWeight: '800', color: colors.ink },
   sub: { fontSize: 14, lineHeight: 20, color: colors.mid, marginTop: 6 },
   scroll: { flexGrow: 0, flexShrink: 1, marginTop: 10 },

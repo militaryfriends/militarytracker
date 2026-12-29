@@ -7,6 +7,7 @@ import { useAppStore } from '../stores/appStore';
 import type { AskView } from '../stores/coachAskStore';
 import type { CoachMessage } from './aiService';
 import { askNowCtx, hearReply, hearSaid, movesIn } from './coachDo';
+import { noteTalk } from './coachTalkNow';
 import { liveMove } from './coachMoves';
 import { careAfter, careKind } from '../utils/coachCare';
 import { alive, type CoachNote } from '../utils/coachBook';
@@ -34,6 +35,7 @@ export function answerHere(text: string, at: number, before: readonly CoachMessa
   if (careKind(text) || careAfter(said)) return null;
   const ask = applyAsk(text);
   if (!ask) {
+    noteTalk(text, at);
     const fresh = hearSaid(text, at);
     const mv = fresh.find((n) => n.kind === 'move');
     // 아픈 곳 · 몸 상태 · 못 알아들은 다른 말이 같이 있으면 그 말은 코치가 답한다(앱이 받으면 서버까지 못 간다). 알아들은 것은 말풍선 아래에 남는다

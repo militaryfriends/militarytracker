@@ -42,6 +42,7 @@ import { saidBefore, saidUntil, tuneAsk } from '../../src/utils/coachAsk';
 import { coachToday } from '../../src/utils/coachToday';
 import { careDay, fitCtx, todayOf } from '../../src/utils/todayFit';
 import { useAuthStore } from '../../src/stores/authStore';
+import { coachHelloOn, setCoachHello } from '../../src/stores/coachHello';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { useKeyboardInset, useKeyboardOpen } from '../../src/hooks/useKeyboardInset';
 import { useTabSpace } from '../../src/components/TabBar';
@@ -301,6 +302,7 @@ export default function CoachScreen() {
     showAlert('코치 설정', undefined, [
       { text: '코치 말투', onPress: () => router.push('/profile/coach-tone' as never) },
       { text: '코치가 기억하는 것', onPress: () => router.push('/profile/coach-memory') },
+      { text: coachHelloOn() ? '먼저 말 걸지 않기' : '코치가 먼저 말 걸기', onPress: () => setCoachHello(!coachHelloOn()) },
       // 답을 기다리는 중에는 숨긴다 — 그때 지우면 질문은 사라지고 늦게 온 답만 홀로 남았다
       ...(chat.length && !chatBusy ? [{ text: '대화 지우기', style: 'destructive' as const, onPress: confirmClear }] : []),
       { text: '닫기', style: 'cancel' },
