@@ -179,7 +179,14 @@ function Move({ view, n }: { view: AskView; n: MoveNote }) {
       ...left.drop.map((id) => ({ id, kind: 'drop' as const, from: '' })),
     ];
   const keep = new Set(list.filter((x) => !off.has(x.id)).map((x) => x.id));
-  const words: Record<MoveWhere, string> = { only: t('오늘은 이것만'), today: t('오늘만'), now: t('지금 하는 운동에'), plan: t('{d} 루틴에 계속', { d: day }) };
+  // 고르기 전에 뜻이 보이게 — 무엇을(더하기 · 빼기 · 바꾸기) 언제까지(오늘 · 계속) 하는지 적는다(12/29: "오늘은 이것만" 과 "오늘만" 이 구별되지 않았다)
+  const kind = !left.drop.length && !left.swap.length ? 'add' : !left.add.length && !left.swap.length ? 'drop' : !left.add.length && !left.drop.length ? 'swap' : 'mix';
+  const words: Record<MoveWhere, string> = {
+    only: t('오늘은 이 운동만 하기'),
+    today: { add: t('오늘 운동에 더하기'), drop: t('오늘만 빼기'), swap: t('오늘만 바꾸기'), mix: t('오늘만 이렇게 하기') }[kind],
+    now: { add: t('지금 하는 운동에 더하기'), drop: t('지금 하는 운동에서 빼기'), swap: t('지금 하는 운동에서 바꾸기'), mix: t('지금 하는 운동에 반영하기') }[kind],
+    plan: { add: t('{d} 루틴에 계속 넣기', { d: day }), drop: t('{d} 루틴에서 계속 빼기', { d: day }), swap: t('앞으로 {d} 루틴에서 바꾸기', { d: day }), mix: t('앞으로 {d} 루틴도 이렇게 하기', { d: day }) }[kind],
+  };
   const go = () => {
     if (!still(view)) return;
     if (!putMoveNote(n, where, keep)) { setErr(t('그사이 루틴이 바뀌어서 넣지 못했어요.')); return; }
@@ -187,8 +194,22 @@ function Move({ view, n }: { view: AskView; n: MoveNote }) {
     closeAsk();
     setDone({ text: where === 'plan' ? t('{d} 루틴에 반영했어요', { d: day }) : where === 'now' ? t('지금 하는 운동에 반영했어요') : t('오늘 운동에 반영했어요'), undo: () => undoMoveNote(n.id) });
   };
+  // 짜 준 루틴은 목록이 길다 — 작은 폰에서 고르는 줄이 접힌 곳 아래로 내려가지 않게 먼저 둔다. 고른 것에 따라 아래 목록도 달라진다
+  const first = left.where.includes('only');
+  const ways = (
+    <View style={[s.ways, first && s.waysTop]} accessibilityRole="radiogroup">
+      {left.where.map((w) => (
+        <PressableScale key={w} haptic="select" style={[s.way, where === w && s.wayOn]} onPress={() => setWhere(w)} disabled={left.where.length < 2} dimDisabled={false}
+          accessibilityRole="radio" accessibilityState={{ checked: where === w }}>
+          <Ionicons name={where === w ? 'radio-button-on' : 'radio-button-off'} size={20} color={where === w ? colors.ink : colors.muted} />
+          <Text noTr style={[s.wayTxt, where === w && s.wayTxtOn]}>{words[w]}</Text>
+        </PressableScale>
+      ))}
+    </View>
+  );
   return (
     <Shell pose="finger" title={n.coach ? t('제가 알려 드린 운동, 루틴에 반영할까요?') : t('제게 말씀하신 운동, 루틴에 반영할까요?')} go={t('반영하기')} onGo={go} off={!keep.size} err={err} onNo={() => later(view)}>
+      {first ? ways : null}
       {list.map((x, i) => {
         const e = exById(x.id);
         const on = !off.has(x.id);
@@ -206,15 +227,7 @@ function Move({ view, n }: { view: AskView; n: MoveNote }) {
           </PressableScale>
         );
       })}
-      <View style={s.ways} accessibilityRole="radiogroup">
-        {left.where.map((w) => (
-          <PressableScale key={w} haptic="select" style={[s.way, where === w && s.wayOn]} onPress={() => setWhere(w)} disabled={left.where.length < 2} dimDisabled={false}
-            accessibilityRole="radio" accessibilityState={{ checked: where === w }}>
-            <Ionicons name={where === w ? 'radio-button-on' : 'radio-button-off'} size={20} color={where === w ? colors.ink : colors.muted} />
-            <Text noTr style={[s.wayTxt, where === w && s.wayTxtOn]}>{words[w]}</Text>
-          </PressableScale>
-        ))}
-      </View>
+      {first ? null : ways}
     </Shell>
   );
 }
@@ -335,7 +348,7 @@ function Skip({ view, o }: { view: AskView; o: Extract<OtherView, { kind: 'skip'
     });
   };
   return (
-    <Shell pose="finger" title={t('지난 세 번 모두 {n} 기록이 없어요. 다른 종목으로 바꿀까요?', { n: nameOf(o.out) })} sub={t('{d} 루틴에 계속', { d: tr(day.name) })}
+    <Shell pose="finger" title={t('지난 세 번 모두 {n} 기록이 없어요. 다른 종목으로 바꿀까요?', { n: nameOf(o.out) })} sub={t('앞으로 {d} 루틴에서 계속 바뀌어요.', { d: tr(day.name) })}
       go={t('바꾸기')} no={t('그대로 두기')} onGo={go} onNo={() => shut(view)}>
       <Text noTr style={s.words}>{nameOf(o.out)} → {nameOf(o.in)}</Text>
     </Shell>
@@ -358,6 +371,7 @@ const s = themed(() => StyleSheet.create({
   kg: { fontFamily: FONT.num, fontSize: 64, lineHeight: 70, color: colors.ink },
   kgUnit: { fontSize: 20, color: colors.mid },
   ways: { marginTop: 10, gap: 8 },
+  waysTop: { marginTop: 4, marginBottom: 8 },
   way: { minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: colors.line2, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10 },
   wayOn: { borderColor: colors.ink },
   wayTxt: { flexShrink: 1, fontSize: 15, lineHeight: 21, color: colors.mid },
