@@ -45,7 +45,7 @@ import { localDate, saveWeight } from '../../src/services/workoutService';
 import { requestCheckinReport, SubscriptionRequired } from '../../src/services/aiService';
 import { claimReward, fetchReward, rewardLabel, type RewardStatus } from '../../src/services/reward';
 import { showAlert } from '../../src/utils/alert';
-import type { BodyReport, BodyReportBody, Checkin, CheckinResult, WeightRecord } from '../../src/types';
+import type { BodyProject, BodyReport, BodyReportBody, Checkin, CheckinResult, WeightRecord } from '../../src/types';
 import { useScreenSize } from '../../src/ui/screenSize';
 import { useFieldChain } from '../../src/hooks/useFieldChain';
 import { t as tx } from '../../src/i18n';
@@ -271,7 +271,7 @@ export default function CheckinScreen() {
       const cutNow = cutDone(project, comp, !!inbody, judged.monthIndex);
       setResult({
         ...r, cellChanged: cell !== now.prevCell, noVerdict: checkinOverCap(project.startedAt, createdAt), fast,
-        reached, arrived,
+        reached, arrived, plan: project,
         cutArrived: cutNow && !cutDone(project, now.prevComp, !!now.latest?.inbody, now.latest?.monthIndex ?? 0),
       });
       if (reached) void markOnce(user.uid, { arrived: arrivedTag(project) });
@@ -330,7 +330,7 @@ export default function CheckinScreen() {
             </View>
           ) : result ? (
             <Animated.View entering={FadeInDown.duration(300)}>
-              <ResultCard r={result} ended={now.ended} changeLine={changeLine} />
+              <ResultCard r={result} ended={now.ended} changeLine={changeLine} pctNow={project !== result.plan ? now.pct : null} />
             </Animated.View>
           ) : due && !loaded ? (
             <ActivityIndicator style={{ marginTop: 24 }} color={colors.muted} />
@@ -398,8 +398,13 @@ export default function CheckinScreen() {
           {pro && now.ended ? (
             <View style={s.next}>
               <Text style={s.doneKicker}>{now.reached ? '프로젝트 완료' : '프로젝트 기간 끝'}</Text>
-              <Text style={s.nextBig}>{now.reached ? '목표 몸에 도착했어요' : tx('목표 몸까지 {pct}%에서 끝났어요', { pct: now.pct })}</Text>
-              <Text style={s.endNum}>{changeLine}</Text>
+              {/* 방금 도착했으면 바로 위 결과가 같은 제목과 숫자를 이미 말했다(12/29) */}
+              {result?.arrived && now.reached ? null : (
+                <>
+                  <Text style={s.nextBig}>{now.reached ? '목표 몸에 도착했어요' : tx('목표 몸까지 {pct}%에서 끝났어요', { pct: now.pct })}</Text>
+                  <Text style={s.endNum}>{changeLine}</Text>
+                </>
+              )}
               {reward ? <RewardRow r={reward} busy={claiming} onClaim={claim} /> : null}
               {now.reached ? (
                 <NextBody project={project} width={innerW} ready reached bare from={{ weightKg: nowKg, bfPct: now.nowComp.bfPct }} />
@@ -455,7 +460,7 @@ export default function CheckinScreen() {
               <View style={s.last}>
                 <SectionLabel>지난 체크인</SectionLabel>
                 <Text style={s.status}>{statusText}</Text>
-                <Text style={s.lastNum}>{tx('예상 진행 {expectedProgressPct}% · 실제 {measuredProgressPct}%  · 체지방 {pct1}%', { expectedProgressPct: Math.round(now.latest.expectedProgressPct), measuredProgressPct: measured, pct1: pct1(now.latest.comp.bfPct) })}</Text>
+                <Text style={s.lastNum}>{rep?.judged?.recalculated ? tx('체지방 {pct1}%', { pct1: pct1(now.latest.comp.bfPct) }) : tx('예상 진행 {expectedProgressPct}% · 실제 {measuredProgressPct}%  · 체지방 {pct1}%', { expectedProgressPct: Math.round(now.latest.expectedProgressPct), measuredProgressPct: measured, pct1: pct1(now.latest.comp.bfPct) })}</Text>
                 {body ? <ReportBody r={body} statusText={statusText} noNext={now.ended} /> : null}
               </View>
             );
@@ -472,17 +477,16 @@ const OVER_CAP_TXT = '{n}개월이 넘은 구간은 예상 진행과 비교하�
 /**
  * 체크인 결과 화면 값. reached: 이 체크인의 몸이 목표 몸에 닿았다(실제 진행 100), arrived: 이번에 처음 닿았다(도착 순간)
  */
-type ResultView = CheckinResult & { cellChanged: boolean; noVerdict: boolean; fast: boolean; reached: boolean; arrived: boolean;
+type ResultView = CheckinResult & { /** 판정하던 때의 계획. 다시 계산한 새 계획이 오면 달라진다 */ plan: BodyProject; cellChanged: boolean; noVerdict: boolean; fast: boolean; reached: boolean; arrived: boolean;
   /** 감량 목표에 이번에 처음 닿았다(감량 → 고정 → 린매스업 계획) */
   cutArrived: boolean };
 
-function ResultCard({ r, ended, changeLine }: { r: ResultView; ended: boolean; changeLine: string }) {
+function ResultCard({ r, ended, changeLine, pctNow }: { r: ResultView; ended: boolean; changeLine: string; pctNow: number | null }) {
   useThemeMode();
   if (r.noVerdict) {
     // 판정 문구 · 예상 진행률 · 리포트(판정으로 쓴 글)를 내지 않는다. 재계산됐으면 그 사실만 — 개월 수는 36개월 기준으로 세어 틀릴 수 있다
     return (
       <View style={s.result}>
-        {r.cellChanged ? <Text style={s.changed}>한 단계 변했어요</Text> : null}
         <Text style={s.status}>기록했어요</Text>
         <Text style={s.nextTxt}>{tx(OVER_CAP_TXT, { n: MAX_MONTH_INDEX })}</Text>
         {r.recalculated ? <Text style={s.recalc}>완료 예상을 지금 몸 기준으로 다시 계산했어요</Text> : null}
@@ -497,10 +501,12 @@ function ResultCard({ r, ended, changeLine }: { r: ResultView; ended: boolean; c
   // 닿은 순간에는 코치가 상자 위에 선다(12/29) : 제목은 코치 옆 하나만
   const box = (
     <View style={[s.result, arrivedHead && { marginTop: 0 }]}>
-      {r.arrived ? null : r.cutArrived ? <Text style={s.doneKicker}>감량 목표 도착</Text> : r.cellChanged ? <Text style={s.changed}>한 단계 변했어요</Text> : null}
+      {r.arrived ? null : r.cutArrived ? <Text style={s.doneKicker}>감량 목표 도착</Text> : r.cellChanged && r.status !== 'behind' && !r.fast ? <Text style={s.changed}>한 단계 변했어요</Text> : null}
       {arrivedHead ? null : <Text style={s.status}>{statusText}</Text>}
       {arrivedHead ? <Text style={s.endNum}>{changeLine}</Text> : null}
-      <Text style={s.lastNum}>{tx('예상 진행 {expectedProgressPct}% · 실제 {measuredProgressPct}%', { expectedProgressPct: Math.round(r.expectedProgressPct), measuredProgressPct: r.reached ? 100 : Math.round(r.measuredProgressPct) })}</Text>
+      {/* 다시 계산했으면 % 도 새 계획 기준으로 하나만. 옛 계획의 38% 를 보고 홈에 가면 64% 였다(12/29) */}
+      {r.recalculated ? (pctNow === null ? null : <Text style={s.lastNum}>{tx('새 계획으로 목표 몸까지 {pct}%', { pct: pctNow })}</Text>)
+        : <Text style={s.lastNum}>{tx('예상 진행 {expectedProgressPct}% · 실제 {measuredProgressPct}%', { expectedProgressPct: Math.round(r.expectedProgressPct), measuredProgressPct: r.reached ? 100 : Math.round(r.measuredProgressPct) })}</Text>}
       {r.recalculated ? (
         <Text style={s.recalc}>
           {r.recalculated.delayMonths > 0

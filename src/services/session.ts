@@ -438,6 +438,9 @@ const waitlistRecheckMs = (now: number) => (now < SIGNUP_ASK_UNTIL ? 1 : 24) * 6
 const wlKey = (uid: string) => `mt-wl-check2:${uid}`;
 /** '대기자 명단에 있으시네요!' 창을 이 기기에서 이미 보였다(12/21 — 로그인마다 뜨던 결제 유도 창은 한 번만, 그 뒤엔 홈 안내만) */
 const wlOfferKey = (uid: string) => `mt-wl-offer-shown:${uid}`;
+let onOfferPage = false;
+/** 구독 화면이 떠 있나. 그 화면의 상자가 같은 말을 하므로 위에 창을 또 띄우지 않는다(12/29) */
+export const setOfferPage = (on: boolean): void => { onOfferPage = on; };
 
 /**
  * 대기자 확인(12/13 보강)
@@ -471,6 +474,7 @@ async function checkWaitlist(u: User, sub: User['sub'], atStart = false) {
           if (await isOfferUsed(u.uid)) return; // 이 App Store 계정으로는 못 쓰는 사람에게 다시 무료라고 하지 않는다
           if (useAuthStore.getState().user?.uid !== u.uid) return;
           AsyncStorage.setItem(wlOfferKey(u.uid), String(Date.now())).catch(() => {});
+          if (onOfferPage) return;
           showAlert(
             '대기자 명단에 있으시네요!',
             t('결제 수단만 등록하시면 PREMIUM {wlLabel}이 무료예요. 오늘은 0원이고, 쓰다가 불편하시면 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { wlLabel: OFFER_LABEL[w] }),

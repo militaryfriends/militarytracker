@@ -32,6 +32,7 @@ import { toAnalysis } from '../../src/services/bodyService';
 import { splitLabel } from '../../src/data/planTemplates';
 import { showAlert } from '../../src/utils/alert';
 import { PlanLock } from '../../src/components/PlanMark';
+import { NEXT_BODY_ROUTE } from '../../src/components/body/NextBody';
 import { ProjectGridCard } from '../../src/components/body/ProjectCard';
 import { ChangePreview } from '../../src/components/body/ChangePreview';
 import { analyzeBody } from '../../src/utils/bodyAnalysis';
@@ -324,8 +325,9 @@ export default function ProjectsScreen() {
         <Text style={s.notice}>목표 몸은 입력값과 보수적인 변화 속도로 계산한 예상이에요. 결과는 개인마다 다르고, 운동 · 식단 실천에 따라 달라져요.</Text>
         <SourcesLink style={{ alignSelf: 'center' }} />
 
-        <PressableScale onPress={() => router.push(redo ? '/project/compare?redo=1' : '/project/compare')} style={s.again} accessibilityRole="button">
-          <Text style={s.againTxt}>지금 내 몸 다시 보기</Text>
+        {/* 진행 중에는 카드를 누를 수 없는데 바꾸는 길이 안 보였다(12/29). 지금 몸부터 다시 계산하고, 고르면 '하던 것은 끝나요'를 한 번 묻는다 */}
+        <PressableScale onPress={() => router.push(running ? NEXT_BODY_ROUTE : redo ? '/project/compare?redo=1' : '/project/compare')} style={s.again} accessibilityRole="button">
+          <Text style={s.againTxt}>{running ? '다른 목표 몸으로 바꾸기' : '지금 내 몸 다시 보기'}</Text>
         </PressableScale>
       </ScrollView>
 

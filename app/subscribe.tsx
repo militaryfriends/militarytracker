@@ -22,6 +22,7 @@ import {
   BillingUnavailable, PromoError, EmailUnverified, STORE_BILLING_READY,
 } from '../src/services/billingService';
 import { resendVerification } from '../src/services/authService';
+import { setOfferPage } from '../src/services/session';
 import { auth } from '../src/services/firebase';
 import { SUB_STATUS_LABEL, fromOtherStore, isProSub, isStoreSub, subPhase } from '../src/utils/subscription';
 import { OFFER_LABEL, SIGNUP_ASK_UNTIL, askedBuyKey, byInviteCode, codeNeedsCard, listedProductId, noSignupKey, waitlistOffer } from '../src/utils/waitlistOffer';
@@ -307,6 +308,8 @@ export default function SubscribeScreen() {
   const offer = pro ? null : waitlistOffer(sub);
   // 이 App Store 계정으로 받을 수 있는지는 화면을 열 때 스토어에 조용히 묻는다 — "오늘은 0원"을 누른 뒤에 안 된다고 하지 않게
   useEffect(() => { if (offer && storeReady) void checkOfferUsed(sub); }, [offer, storeReady]);
+  // 같은 말을 하는 '대기자 명단에 있으시네요!' 창이 이 화면 위에 또 뜨지 않게
+  useEffect(() => { setOfferPage(true); return () => setOfferPage(false); }, []);
   const wlLabel = wl ? OFFER_LABEL[wl] : '';
   const lit = choosing ? picked : pick.cols[max ? 1 : 0].id;
   // 요금제를 고르기 바로 전에, 더 비싼 맥스가 꼭 필요한지부터 말해 준다(12/25 대표 — '진짜 사용자를 생각하는구나'). 맥스를 살 수 있을 때만.

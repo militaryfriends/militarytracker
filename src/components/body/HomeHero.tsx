@@ -72,6 +72,8 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
     return {
       body, exp, week: Math.min(n.week, totalWeeks), totalWeeks, dueIn: n.dueIn, ended: n.ended,
       reached: n.reached, nextReady: n.nextReady, away: n.away,
+      // 뺀 체중을 지키는 달에는 % 가 몇 달 그대로다. 멈춘 것이 아니라고 말해 준다(12/29)
+      keep: (project.phases ?? []).some((ph) => ph.phase === 'keep' && ph.from <= n.month && n.month <= ph.to),
     };
   }, [running, project, checkins, weights, today]);
 
@@ -133,6 +135,7 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
               : prog.ended ? (prog.reached ? t('{totalWeeks}주 프로젝트 완료', { totalWeeks: prog.totalWeeks }) : t('{totalWeeks}주 프로젝트 기간 끝', { totalWeeks: prog.totalWeeks }))
                 : prog.reached ? (prog.nextReady ? weeks : t('{weeks} · 이제 이 몸을 지켜요', { weeks }))
                   : prog.away && diff < 0 ? '오랜만이에요. 체크인하고 이어서 가요'
+                  : prog.keep && diff === 0 ? t('{weeks} · 뺀 체중을 지키는 기간', { weeks })
                   : t('{week}주차 / {totalWeeks}주{v}', { week: prog.week, totalWeeks: prog.totalWeeks, v: diff === 0 ? '' : t(' · 예상보다 {diff}%p {v}', { diff: Math.abs(diff), v: diff > 0 ? '앞' : '뒤' }) })}
           </Text>
           <View style={s.rows}>

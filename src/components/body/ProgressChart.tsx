@@ -57,6 +57,8 @@ export function ProgressChart({ project, checkins, weights }: {
   const path = (pts: { m: number; kg: number }[]) => pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.m).toFixed(1)},${y(p.kg).toFixed(1)}`).join(' ');
   const ticks = [lo, Math.round((lo + hi) / 2), hi];
   const lastActual = actual[actual.length - 1];
+  /** 끝까지 와서 실제가 예상과 같은 숫자다 */
+  const met = lastActual.m > months * 0.9 && kg(lastActual.kg) === kg(expected[months].kg);
 
   return (
     <View>
@@ -105,10 +107,11 @@ export function ProgressChart({ project, checkins, weights }: {
               <Circle key={`c${i}`} cx={x(p.m)} cy={y(p.kg)} r={5.5} fill={colors.panel} stroke={colors.ink} strokeWidth={2} />
             ))}
             {/* 끝값만 글자로 */}
-            <SvgText x={Math.min(PAD.l + iw, x(months)) - 2} y={y(expected[months].kg) - 7} fontSize={10.5} fontWeight="700"
-              fill={colors.mid} textAnchor="end">{kg(expected[months].kg)}kg</SvgText>
-            <SvgText x={Math.min(PAD.l + iw - 40, x(lastActual.m) + 6)} y={y(lastActual.kg) + 14} fontSize={10.5} fontWeight="800"
-              fill={colors.ink}>{kg(lastActual.kg)}kg</SvgText>
+            <SvgText x={Math.min(PAD.l + iw, x(months)) - 2} y={y(expected[months].kg) - (met ? 11 : 7)} fontSize={10.5} fontWeight="700"
+              fill={met ? colors.ink : colors.mid} textAnchor="end">{kg(expected[months].kg)}kg</SvgText>
+            {/* 끝까지 와서 두 숫자가 같으면 하나만 : 점 위에 겹쳐 읽을 수 없었다(12/29) */}
+            {met ? null : <SvgText x={Math.min(PAD.l + iw - 40, x(lastActual.m) + 6)} y={y(lastActual.kg) + 14} fontSize={10.5} fontWeight="800"
+              fill={colors.ink}>{kg(lastActual.kg)}kg</SvgText>}
           </Svg>
         ) : null}
       </View>

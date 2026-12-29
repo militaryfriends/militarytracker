@@ -141,6 +141,8 @@ export interface ProjectNow {
   days: number;
   /** n주차 (1부터) */
   week: number;
+  /** 지금 몇 개월째(1부터) */
+  month: number;
   /** 다음 체크인까지 남은 날 — 0 이하면 지금 할 때 */
   dueIn: number;
   /** 다음 체크인의 monthIndex (시작 후 몇 개월째) */
@@ -223,6 +225,7 @@ export function projectNow(p: BodyProject, checkins: readonly Checkin[], weights
   return {
     days,
     week: Math.floor(days / 7) + 1,
+    month,
     dueIn: sch.dueIn,
     nextMonthIndex: sch.nextMonthIndex,
     overCap: sch.overCap,
