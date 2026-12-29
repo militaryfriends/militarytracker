@@ -112,7 +112,8 @@ export function OnceNote() {
             : price ? t(price.yearly ? '그 뒤로는 1년마다 {price} 자동 결제예요.' : '그 뒤로는 매월 {price} 자동 결제예요.', { price: price.price }) : t('그 뒤로는 자동 결제로 이어져요.'),
           // 구독 화면과 같은 말로 : 여기는 '자동 결제', 저기는 '답하지 않으면 결제 없이 끝나요'라 반대로 읽혔다(12/29 검수)
           price?.krw ? t(mine.source === 'android' ? '그 전에 스토어가 물어봐요. 답하지 않으면 결제 없이 끝나요.' : '결제 전에 스토어가 계속할지 물어봐요.') : '',
-          t('안 쓰실 거면 {by}까지 취소하시면 결제되지 않아요.', { by: deadlineLabel(new Date(note.cancelBy)) }),
+          // 답하지 않으면 끝나는 나라(한국 구글)에서 '안 쓰실 거면 취소하세요'까지 말하면 꼭 취소해야 하는 줄 안다
+          t(price?.krw && mine.source === 'android' ? '답하신 뒤에 마음이 바뀌시면 {by}까지 취소하시면 돼요.' : '안 쓰실 거면 {by}까지 취소하시면 결제되지 않아요.', { by: deadlineLabel(new Date(note.cancelBy)) }),
         ].filter(Boolean).join('\n'), [
           { text: '취소하는 곳 보기', onPress: () => router.push('/subscribe') },
           { text: '확인', main: true },

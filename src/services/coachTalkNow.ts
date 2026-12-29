@@ -3,7 +3,7 @@
  * 2D 코치의 일상 말(12/29) — 지금의 사실을 모으고, 고른 답을 실제 일로 잇는다. 고르는 규칙은 utils/coachDaily.ts, 글은 data/coachTalk.ts, 화면은 components/coach/CoachTalk.tsx.
  * 전부 기기 안에서만. AI 도 서버도 부르지 않는다. 오늘 운동이 바뀌는 답은 창(CoachAsk)이 무엇이 바뀌는지 보여 주고 눌러야 들어간다.
  */
-import { projectNow, checkinDueIn } from '../components/body/progress';
+import { projectNow, checkinDueIn, weekMove } from '../components/body/progress';
 import { CARDIO_DAY_IDX } from '../data/cardio';
 import { ACT_LABEL, HELLO, type Act, type Ans, type Facts, type Pick } from '../data/coachTalk';
 import { exById } from '../data/exercises';
@@ -63,14 +63,19 @@ function sameThrice(ids: readonly string[], lifts: readonly WorkoutLog[]): strin
 }
 /** 지난 2주 체중이 계획과 같은 쪽인가. 목표가 체중을 지키는 것이거나 너무 빠르게 빠지면 말하지 않는다 */
 function trendOf(list: readonly { date: string; kg: number }[], want: number, today: string): 'with' | 'against' | null {
+  const move = moveOf(list, today);
+  if (!want || move === null || Math.abs(move) < 0.003 || Math.abs(move) > FAST) return null;
+  return Math.sign(move) === Math.sign(want) ? 'with' : 'against';
+}
+/** 너무 빠른 것 : 지난 2주의 앞뒤 평균이 이보다 더 달라졌다 */
+const FAST = 0.02;
+function moveOf(list: readonly { date: string; kg: number }[], today: string): number | null {
   const w = list.filter((x) => { const d = between(x.date, today); return d >= 0 && d <= 14; }).sort((a, b) => (a.date < b.date ? -1 : 1));
-  if (!want || w.length < 3 || between(w[0].date, w[w.length - 1].date) < 7) return null;
+  if (w.length < 3 || between(w[0].date, w[w.length - 1].date) < 7) return null;
   const half = Math.floor(w.length / 2);
   const avg = (xs: typeof w) => xs.reduce((a, x) => a + x.kg, 0) / xs.length;
   const a = avg(w.slice(0, half)), b = avg(w.slice(-half));
-  const move = (b - a) / a;
-  if (Math.abs(move) < 0.003 || Math.abs(move) > 0.02) return null;
-  return Math.sign(move) === Math.sign(want) ? 'with' : 'against';
+  return (b - a) / a;
 }
 
 const nameOf = (id: string): string => tr(exById(id)?.n ?? '');
@@ -139,6 +144,7 @@ export function factsNow(at: number = Date.now()): Facts | null {
     weighed, trend: trendOf(weights, want, date),
     checkin: checkinDueIn(s.project, s.checkins, pro, at), pct: run ? projectNow(run, s.checkins, s.weights, at).pct : null,
     pctTold: run ? pctToldOf(log, run.startedAt, today) : null, pctDays: run ? Math.max(0, between(careDay(Date.parse(run.startedAt)), today)) : 0,
+    pctHush: !!run && (weekMove(run, s.checkins, s.weights, at) < 0 || (moveOf(weights, date) ?? 0) < -FAST),
     pain: care.pain.length > 0,
     // 두 주 안에 위기로 읽힌 말을 했으면 부추기는 말은 하지 않는다(그 말 바로 뒤에는 아예 아무 말도 하지 않는다 — quietChat)
     soft: softOf(log, today) || crisis || food || kept.soft,

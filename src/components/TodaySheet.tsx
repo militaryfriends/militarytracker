@@ -29,7 +29,7 @@ import {
 import { fitPick, shownMinutes, todayWords } from '../utils/tunePlan';
 import { t, tr } from '../i18n';
 
-/** 운동 중에는 '지금부터' 남은 시간이라 10분도 고를 수 있다 */
+/** 운동 중에는 '지금부터' 남은 시간이라 10분도 고를 수 있다. 원래 짧은 날도 — 25분짜리에 20분 하나만 있으면 고를 것이 없다 */
 const MINUTES_LEFT: readonly number[] = [10, ...MINUTES.filter((m) => m <= 40)];
 
 /** 오늘 고른 것을 얹은 이 날의 운동 — 오늘 · 운동 탭이 종목 수 · 세트 · 분을 같은 값으로 보이게 */
@@ -127,7 +127,7 @@ function Sheet({ ids, days, dayIdx, onOtherDay, preset, onApplied, session, onCl
   const plain = useMemo(() => fitToday(base, ctx, { pain, light, leftSec: cap != null ? cap * 60 : null }), [base, ctx, pain, light, cap]);
   // 코치에게 "45분밖에 없어요" 라고 한 값 · 지금 남은 시간도 고를 수 있게 넣는다. 거기에 붙은 값(39분 옆의 40분)은 뺀다
   const extra = [startMin, preset?.mins].filter((m): m is number => m != null);
-  const opts = [...new Set([...(session ? MINUTES_LEFT : MINUTES).filter((m) => !session || !extra.some((x) => x !== m && Math.abs(x - m) <= 3)), ...extra])]
+  const opts = [...new Set([...(session || plain.sec <= 30 * 60 ? MINUTES_LEFT : MINUTES).filter((m) => !session || !extra.some((x) => x !== m && Math.abs(x - m) <= 3)), ...extra])]
     .filter((m) => m * 60 < plain.sec || m === chosen).sort((a, b) => b - a);
 
   const restOf = (id: string) => {

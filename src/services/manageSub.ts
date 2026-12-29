@@ -31,20 +31,25 @@ export interface Leaving {
   keep: { now: string; from: string; price: string; raised: boolean } | null;
   /** 직접 한 것. 다 알지 못하거나 조심할 때면 null */
   did: { workouts: number; records: number; pct: number } | null;
+  /** 진행 중인 프로젝트가 있나 · 목표 몸에 닿았나 */
+  running: boolean; reached: boolean;
 }
 
 /** 지금까지 한 것 : 가입한 날부터 센다. 기기에 기록이 다 없으면 계정에 적힌 운동 수만 말한다 */
 function didEver(): Leaving['did'] {
   if (carefulNow()) return null;
   const { user } = useAuthStore.getState();
-  const st = useAppStore.getState();
   if (!user) return null;
   const did = didNow(0, Date.now(), false);
   const workouts = Math.max(user.stats?.totalLogs ?? 0, did?.workouts ?? 0);
   // 적게 한 사람에게 적은 숫자를 들이밀지 않는다
   if (workouts < 3) return null;
-  const p = st.project?.userId === user.uid && st.project.status === 'active' ? st.project : null;
-  return { workouts, records: did?.records ?? 0, pct: p ? projectNow(p, st.checkins, st.weights).pct : 0 };
+  return { workouts, records: did?.records ?? 0, pct: goalNow()?.pct ?? 0 };
+}
+function goalNow() {
+  const st = useAppStore.getState();
+  const p = st.project?.userId === useAuthStore.getState().user?.uid && st.project?.status === 'active' ? st.project : null;
+  return p ? projectNow(p, st.checkins, st.weights) : null;
 }
 
 let busy = false;
@@ -66,8 +71,9 @@ export async function openManage(url: string, raw: Subscription, show: (l: Leavi
     // 적어 두지 못하면 다음에 또 뜬다. 그럴 바에는 보이지 않는다
     const wrote = await AsyncStorage.setItem(seenKey(uid), '1').then(() => true, () => false);
     if (!wrote) { openManageSubscription(url); return; }
+    const goal = goalNow();
     show({
-      url, did: didEver(), until: Date.parse(sub.expiresAt ?? '') > Date.now() ? sub.expiresAt : null,
+      url, did: didEver(), running: !!goal, reached: !!goal?.reached, until: Date.parse(sub.expiresAt ?? '') > Date.now() ? sub.expiresAt : null,
       keep: list ? keepPriceOf(sub.productId, list, localDate()) : null,
     });
   } finally {

@@ -462,7 +462,7 @@ export default function SubscribeScreen() {
             : t('이어 쓰시는 동안은 월 {now}원 그대로고,\n{from}부터 새로 시작하면 월 {price}원이에요.', { now: keep.now, from: fmtDate(`${keep.from}T00:00:00`, { month: 'long', day: 'numeric' }), price: keep.price }),
         ].join('\n\n'),
       [
-        { text: '계속 쓰기', style: 'cancel', main: true },
+        { text: '계속 쓰기', style: 'cancel', even: true },
         { text: '취소하러 가기', onPress: go },
       ],
     );
