@@ -56,6 +56,15 @@ export function onceNote(o: { now: number; sub: Subscription; saved: OnceSaved; 
   return o.arrived && saved.arrived !== o.arrived ? { kind: 'arrived', tag: o.arrived } : null;
 }
 
+/**
+ * 곧 알릴 것이 있을 수 있나 : 서버의 구독 상태를 받기 전에 자리부터 잡아 둘 때 본다. 기기에 남은 상태는 끝난 날이 지났어도 아직 '무료 중'일 수 있다.
+ * 코치의 매일 인사가 먼저 떠서 돈 이야기가 그날 안 뜨던 것을 막는다(12/29 합친 뒤 검수)
+ */
+export function onceMaybe(o: Parameters<typeof onceNote>[0]): boolean {
+  const over = Date.parse(o.sub.expiresAt ?? '') <= o.now;
+  return !!onceNote(over ? { ...o, sub: { ...o.sub, status: 'expired' } } : o);
+}
+
 /** 체크인은 4주마다라 두 번 거를 때까지 */
 export const FINISHED_WITHIN_DAYS = 56;
 /** 가입한 날과 끝까지 온 날 코치가 하는 한마디(components/CoachMoment.tsx). 평생 한 번 · 프로젝트마다 한 번 */

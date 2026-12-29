@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { coachMoment, normOnce, onceNote } from '../onceNote';
+import { coachMoment, normOnce, onceMaybe, onceNote } from '../onceNote';
 import { normalizeSub } from '../subscription';
 
 const DAY = 86_400_000;
@@ -47,6 +47,25 @@ test('창: 채운 버튼은 결제가 아니라 확인 · 무료로 계속 쓰�
   assert.deepEqual([...src.matchAll(/text: '([^']+)', main: true/g)].map((m) => m[1]), ['확인', '무료로 계속 쓰기']);
   assert.doesNotMatch(src, /TourCoach|CoachHead|할인|놓치|마지막 기회|서두르|아쉽/);
   assert.match(readFileSync('app/_layout.tsx', 'utf8'), /<OnceNote \/>/);
+});
+
+test('자리 잡기: 기기에 남은 상태가 아직 무료 중이어도 끝난 날이 지났으면 미리 자리를 잡고, 알릴 것이 없으면 잡지 않는다', () => {
+  const end = '2027-01-16T00:30:00.000Z';
+  const t = Date.parse(end);
+  const S2 = (status: string) => ({ ...S({}), status, expiresAt: end }) as Parameters<typeof onceNote>[0]['sub'];
+  const o = (now: number, status: string, saved = {}) => ({ now, sub: S2(status), saved, arrived: null });
+  assert.equal(onceNote(o(t + 3600e3, 'trial')), null);
+  assert.equal(onceMaybe(o(t + 3600e3, 'trial')), true);
+  assert.equal(onceMaybe(o(t + 3600e3, 'trial', { ended: end })), false);
+  assert.equal(onceMaybe(o(t - 2 * 86_400_000, 'trial')), true);
+  assert.equal(onceMaybe(o(t - 2 * 86_400_000, 'trial', { soon: end })), false);
+  assert.equal(onceMaybe(o(t - 10 * 86_400_000, 'active')), false);
+});
+test('돈 이야기는 코치의 매일 인사보다 먼저: 오자마자 자리를 잡고, 다른 창이 먼저 떠 있으면 포기하지 않고 기다린다', () => {
+  const src = readFileSync('src/components/OnceNote.tsx', 'utf8');
+  assert.match(src, /onceMaybe\(ask\(saved\)\.o\)\) seat = popupUp\(\)/);
+  assert.doesNotMatch(src, /if \(anyPopup\(\)\) return;/);
+  assert.match(src, /clearTimeout\(timer\); drop\(\);/);
 });
 
 const say = (o: object) => coachMoment({ saved: {}, today: '2027-01-02', joined: '2027-01-02', logDates: [], finished: null, quietDays: 3, ...o } as Parameters<typeof coachMoment>[0])?.kind ?? null;
