@@ -127,6 +127,14 @@ export function toldTalk(raw: TalkLog, p: { id: string; line: string; ask?: bool
 interface Pick2 { today: string; now: number }
 /** 진행률로 말했으면 그때의 %를 적어 둔다. 다음 말은 여기서부터 센다 */
 export const toldPct = (raw: TalkLog, id: string, p: string, n: number | null, today: string): TalkLog => (/^pct/.test(id) && n !== null ? { ...normTalk(raw), pct: { p, n, on: today } } : raw);
+/**
+ * 옛 판(25 · 50 · 75%)에서 이미 축하한 회원 : %를 적어 두지 않던 때라 그대로 두면 27%인 사람에게 '20%'를 다시 축하한다.
+ * 업데이트 뒤 처음 볼 때 지금 %를 조용히 적어 두고 거기서부터 센다. from = 프로젝트를 시작한 날(careDay) : 지난 프로젝트의 축하는 세지 않는다
+ */
+export function oldPct(raw: TalkLog, p: string, n: number | null, from: string, today: string): TalkLog {
+  const log = normTalk(raw);
+  return n !== null && !log.pct && ['pct25', 'pct50', 'pct75'].some((id) => log.last[id] >= from) ? { ...log, pct: { p, n, on: today } } : raw;
+}
 /** 이 프로젝트에서 마지막으로 말한 것. 시계를 뒤로 돌렸으면 오늘 말한 것으로 본다 */
 export const pctToldOf = (raw: TalkLog, p: string, today: string): { n: number; days: number } | null => { const x = normTalk(raw).pct; return x && x.p === p ? { n: x.n, days: Math.max(0, between(x.on, today)) } : null; };
 /** 물음에 답이 없었거나 인사를 바로 닫았다. 답이 필요 없는 인사가 스스로 물러난 것은 세지 않는다 */

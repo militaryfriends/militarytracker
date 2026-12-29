@@ -134,9 +134,9 @@ export default function WelcomeScreen() {
   });
 
   const slides: Slide[] = [
-    { title: '지금 몸에서 목표 몸까지\n3D로 미리 봐요', sub: '키 · 체중 · 허리로 계산한 내 몸이 그대로 그려져요.', art: (w, h) => (photo ? null : <ArtBody w={w} h={h} />) },
-    { title: '칼로리 · 단백질은\n근거 있는 식으로 계산해요', sub: '어떤 식과 연구를 썼는지 앱 안에서 볼 수 있어요.', art: (w) => <ArtProject w={w} /> },
-    { title: '종목마다 자세 영상,\n세트는 한 번에 기록', sub: '지금 할 세트만 보고 따라 하면 돼요.', art: (w, h) => <ArtSession w={w} h={h} /> },
+    { title: '지금 몸에서 목표 몸까지\n3D로 미리 봐요', sub: '목표 몸을 고르면\n거기까지 할 운동과 먹을 양을 알려 드려요.', art: (w, h) => (photo ? null : <ArtBody w={w} h={h} />) },
+    { title: '하루에 얼마나 먹을지\n계산해 드려요', sub: '칼로리와 단백질을 근거 있는 식으로 계산하고, 어떤 연구를 썼는지도 보여 드려요.', art: (w) => <ArtProject w={w} /> },
+    { title: '운동은 자세 영상을 보고\n따라 하면 돼요', sub: '지금 할 세트만 보여 드려요. 끝나면 한 번 눌러 기록해요.', art: (w, h) => <ArtSession w={w} h={h} /> },
     { title: '내 기록을 읽고\n답하는 AI 코치', sub: '운동 · 체중 · 식단 기록을 보고 다음 할 일을 알려 줘요.', art: (w) => <ArtCoach w={w} /> },
     // 글로 적기는 누구나 무료, 사진은 맥스만 — 누구나 쓰는 쪽을 보여 준다(12/25)
     { title: '먹은 걸 적으면\n칼로리를 계산해요', sub: "'김치찌개, 계란 2개'처럼 편하게 적어 주세요.", art: (w) => <ArtMeal w={w} /> },

@@ -64,10 +64,10 @@ export type { FlowMode };
 const ASK: Partial<Record<StepKey, { q: string; desc?: string }>> = {
   // 키 · 성별 · 생일은 1.1.3(nativeRev 5) 권한부터 — 1.1.2 는 체중만 읽는다(약속한 걸 못 채우지 않게)
   health: { q: nativeRev() >= NATIVE_REV_SOCIAL ? '건강 앱을 연결하면 키 · 체중을 대신 채워 드려요.' : '건강 앱을 연결하면 체중을 대신 채워 드려요.', desc: '연결하지 않아도 직접 넣으면 돼요.' },
-  basic: { q: '기본 정보부터 확인할게요.', desc: '지금 몸을 계산하는 기준이 됩니다.' },
+  basic: { q: '기본 정보부터 확인할게요.', desc: '지금 몸과 하루에 먹을 양을 계산하는 데 써요.' },
   body: { q: '지금 몸을 어떻게 알려주실래요?', desc: '하나를 골라 주세요. 나중에 내 정보에서 언제든 바꿀 수 있어요.' },
   level: { q: '운동 경력이 어느 정도인가요?', desc: '경력에 맞춰 세트 수와 강도가 달라져요.' },
-  place: { q: '어디서 운동하나요?' },
+  place: { q: '어디서 운동하나요?', desc: '있는 기구에 맞춰 운동을 골라 드려요.' },
   equip: { q: '가진 기구를 알려 주세요.', desc: '없는 기구가 필요한 운동은 루틴에 넣지 않아요.' },
   days: { q: '일주일에 며칠 운동할 수 있나요?', desc: '무리 없이 지킬 수 있는 날짜로 골라 주세요.' },
   pain: { q: '아픈 곳이 있나요?', desc: '없으면 그대로 넘어가세요. 있으면 그곳에 부담이 큰 종목을 피해서 짜요.' },
@@ -75,6 +75,9 @@ const ASK: Partial<Record<StepKey, { q: string; desc?: string }>> = {
   focus: { q: '특히 신경 쓰이는 부위가 있나요?', desc: '선택 사항이에요. 루틴에 그 부위 보조 종목을 하나씩 더해요.' },
   tone: { q: '마지막으로, 제가 어떻게 말하면 편하세요?' },
 };
+
+/** 처음 가입한 사람에게 맨 먼저: 무엇을 왜 묻고, 끝나면 무엇을 받는지(12/29 대표 "처음은 좀 더 친절하게 설명해주자") */
+const HELLO = { q: '반가워요. 몇 가지만 여쭤볼게요.', desc: '답해 주시면 지금 몸과 목표 몸을 3D로 보여 드리고, 맞는 운동과 먹을 양을 알려 드려요.' };
 
 const LEVEL = ['입문', '중급', '상급'];
 const FOOD: Record<UserProfile['food'], string> = { convenience: '편의점 위주', self: '자취 · 직접 요리', family: '집밥', out: '외식이 잦음' };
@@ -274,6 +277,8 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
   const block = useRef({ y: 0, h: 0 });
   const viewH = useRef(0);
   const reveal = (animated: boolean) => {
+    // 처음 들어온 화면은 인사부터 — 작은 폰에서 맨 아래로 내리면 인사가 위로 잘린다
+    if (mode === 'first' && idx === 0 && far === 0) { scroll.current?.scrollTo({ y: 0, animated: false }); return; }
     const { y, h } = block.current;
     const top = askScrollY({ y, h, view: viewH.current, later: far - idx - 1 });
     if (top !== null) scroll.current?.scrollTo({ y: top, animated });
@@ -549,6 +554,7 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
 
         <ScrollView ref={scroll} style={o.scroll} contentContainerStyle={c.chat} keyboardShouldPersistTaps="handled"
           onLayout={(e) => { viewH.current = e.nativeEvent.layout.height; }}>
+          {mode === 'first' ? <CoachBubble text={HELLO.q} sub={HELLO.desc} /> : null}
           {done.map((k, i) => (
             <View key={k}>
               <CoachBubble text={askOf(k)?.q ?? ''} />

@@ -19,7 +19,7 @@ import { tuneAsk } from '../utils/coachAsk';
 import { careKind } from '../utils/coachCare';
 import { hearTalk } from '../utils/coachEar';
 import {
-  answerTalk, between, careOf, freshLine, holidayOf, missTalk, pctToldOf, pickTalk, QUOTE_DAYS, replyTo, seeTalk, softOf, toldPct, toldTalk, usedLine, yesterday, type Picked, type TalkLog,
+  answerTalk, between, careOf, freshLine, holidayOf, missTalk, oldPct, pctToldOf, pickTalk, QUOTE_DAYS, replyTo, seeTalk, softOf, toldPct, toldTalk, usedLine, yesterday, type Picked, type TalkLog,
 } from '../utils/coachDaily';
 import type { Lv } from '../utils/prescription';
 import { pickQuote, quoteShow } from '../utils/quotePick';
@@ -192,8 +192,20 @@ function quoteFor(p: Picked, f: Facts, today: string, profile: UserProfile | nul
   return quoteShow(got.q);
 }
 
+/** 옛 판에서 진행률을 축하받은 회원은 지금 %부터 센다(utils/coachDaily.ts oldPct). 한 번만 바뀐다 */
+function startPct(at: number): void {
+  const { user } = useAuthStore.getState();
+  const s = useAppStore.getState();
+  const run = s.project?.userId === user?.uid && s.project?.status === 'active' ? s.project : null;
+  if (!run || logNow().pct) return;
+  const { pct } = projectNow(run, s.checkins, s.weights, at);
+  const was = logNow(), next = oldPct(was, run.startedAt, pct, careDay(Date.parse(run.startedAt)), careDay(at));
+  if (next !== was) edit(() => next);
+}
+
 /** 지금 이 탭에서 건넬 말. 없으면 null. 부르면 말한 것으로 적는다 */
 export function talkNow(tab: AskTab, at: number = Date.now()): TalkView | null {
+  startPct(at);
   const f = factsNow(at);
   const s = useAppStore.getState();
   // 오늘 탭에서 꺼낼 결제 이야기가 남았으면 인사는 그 뒤로 물러난다

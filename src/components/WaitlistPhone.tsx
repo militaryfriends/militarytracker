@@ -45,8 +45,8 @@ export function WaitlistPhoneSheet({ open, onClose, onFound, onNext }: {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [found, setFound] = useState<WaitlistOffer | null>(null);
-  /** 다음에 할 일 안내 — missing: 못 찾음 · 번호를 안 적음, taken: 다른 계정에서 확인됨, mailed: 인증 메일을 보냄 */
-  const [help, setHelp] = useState<'missing' | 'taken' | 'mailed' | null>(null);
+  /** 다음에 할 일 안내 — missing: 못 찾음 · 번호를 안 적음, taken: 다른 계정에서 확인됨, spent: 무료를 시작했던 신청, mailed: 인증 메일을 보냄 */
+  const [help, setHelp] = useState<'missing' | 'taken' | 'spent' | 'mailed' | null>(null);
   useEffect(() => {
     if (!open) return;
     setErr('');
@@ -76,6 +76,7 @@ export function WaitlistPhoneSheet({ open, onClose, onFound, onNext }: {
       const why = e instanceof PromoError ? phoneFail(e.message) : null;
       setErr(why === 'missing' ? '명단에서 이 번호를 찾지 못했어요.'
         : why === 'taken' ? '이미 다른 계정에서 확인된 번호예요.'
+        : why === 'spent' ? '이미 무료 혜택을 시작한 사전 신청이에요.'
         : e instanceof PromoError ? e.message : '확인하지 못했어요. 잠시 후 다시 시도해 주세요.');
       setHelp(why);
     } finally {
@@ -149,6 +150,8 @@ export function WaitlistPhoneSheet({ open, onClose, onFound, onNext }: {
                     ? '인증 메일을 보냈어요. 메일의 링크를 누르고 돌아오시면 저절로 확인돼요. 안 보이면 스팸함도 봐 주세요.'
                     : help === 'taken'
                     ? '전에 이 앱에 가입한 계정이 있으면 그 계정으로 로그인해 주세요. 무료 혜택이 거기 있어요.'
+                    : help === 'spent'
+                    ? '쓰시던 구독이 남아 있으면 구독 화면의 [구매 복원]으로 이어서 쓰실 수 있어요. 시작한 기억이 없으시면 저희가 확인해 드릴게요.'
                     : '사전 신청 때 적은 이메일로 가입하고 인증하시면 저절로 확인돼요. 그래도 안 되시면 저희가 찾아 드릴게요.'}</Text>
                   <PressableScale style={s.link} onPress={ask} accessibilityRole="button">
                     <Text style={s.linkTxt}>문의하기</Text>

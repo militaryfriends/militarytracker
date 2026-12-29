@@ -9,6 +9,8 @@ export interface Person {
   hours: readonly number[]; /** 운동하는 시각 */ gym: number; meals: number; weighs: number; answers: number; closes: number;
   pro?: boolean; noFood?: boolean; restSet?: boolean; away?: readonly [number, number]; pain?: readonly [number, number]; total?: number; joined?: number;
   mood?: (d: number) => Ans | null; asks?: number; pct?: number;
+  /** 며칠을 돌리나(없으면 60) · 프로젝트를 시작한 지 d 일째의 진행률 */
+  days?: number; pctAt?: (d: number) => number;
 }
 export const PEOPLE: readonly Person[] = [
   { name: '꾸준한 사람(주 4회, 답 잘 함)', goal: 4, on: [1, 2, 4, 6], will: 0.92, hours: [8, 12, 18, 21], gym: 19, meals: 0.8, weighs: 7, answers: 0.7, closes: 0, pro: true, total: 40, joined: 60, restSet: true, asks: 0.3 },
@@ -39,7 +41,7 @@ export function live(p: Person, seed: number, from = '2026-12-28', hook?: Hook):
   let opens = 0, total = p.total ?? 0, idx = 0, weighed = 3, streak = 0;
   const did: string[] = p.total ? [new Date(Date.parse(from) - 2 * 86_400_000).toISOString().slice(0, 10)] : [];
   const best: Record<string, number> = {};
-  for (let d = 0; d < DAYS_IN; d++) {
+  for (let d = 0; d < (p.days ?? DAYS_IN); d++) {
     const date = new Date(Date.parse(`${from}T00:00:00Z`) + d * 86_400_000).toISOString().slice(0, 10);
     const dow = new Date(`${date}T00:00:00Z`).getUTCDay();
     let autos = 0; asks.push(0);
@@ -68,8 +70,8 @@ export function live(p: Person, seed: number, from = '2026-12-28', hook?: Hook):
         run: weekRun(did, date, true), months: monthsToday(new Date(Date.parse(`${from}T00:00:00Z`) - (p.joined ?? 0) * 86_400_000).toISOString().slice(0, 10), date),
         total, gap: before.length ? between(before[before.length - 1], date) : null, didYesterday: before.length > 0 && between(before[before.length - 1], date) === 1,
         week: did.filter((x) => x >= monday).length, weekAll: did.filter((x) => x >= monday).length, weekGoal: p.goal, streak, idle: before.length ? between(before[before.length - 1], date) : null, away: log.seen === date ? log.away : log.seen ? between(log.seen, date) : null, offDay: !!p.restSet && !p.on.includes(dow), pr, stuck: !done && idx % 7 === 3 ? MOVES[idx % 4][1] : null,
-        slots: [...slots], ate: Object.fromEntries(slots.map((x, i) => [x, ['비빔밥', '닭가슴살 샐러드', '김치찌개'][(d + i) % 3]])), kcal, kcalGoal: 2300, protein: pr0, proteinGoal: 130, mealDays: 5, weighed, trend: d % 20 === 9 ? 'with' : d % 20 === 15 ? 'against' : null, checkin: p.pro ? 28 - ((d + 10) % 30) : null, pct: p.pro ? (p.pct ?? 20) + Math.floor(d / 2) : null,
-        pctTold: pctToldOf(log, 'p', date), pctDays: 30 + d,
+        slots: [...slots], ate: Object.fromEntries(slots.map((x, i) => [x, ['비빔밥', '닭가슴살 샐러드', '김치찌개'][(d + i) % 3]])), kcal, kcalGoal: 2300, protein: pr0, proteinGoal: 130, mealDays: 5, weighed, trend: d % 20 === 9 ? 'with' : d % 20 === 15 ? 'against' : null, checkin: p.pro ? 28 - ((d + 10) % 30) : null, pct: p.pctAt ? p.pctAt(d) : p.pro ? (p.pct ?? 20) + Math.floor(d / 2) : null,
+        pctTold: pctToldOf(log, 'p', date), pctDays: p.pctAt ? d : 30 + d, pctHush: !!p.pctAt && d >= 7 && p.pctAt(d) < p.pctAt(d - 7),
         pain, soft: softOf(log, date), noFood: !!p.noFood, canChat: !!p.pro, before: yesterday(log, date), like: log.like ?? null, when: log.when ?? null,
       };
       for (const tab of (['home', 'plan', 'diet'] as const).slice(0, 1 + Math.floor(r() * 3))) {

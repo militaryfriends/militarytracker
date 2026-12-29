@@ -104,3 +104,36 @@ test('60일 : 하루 세 번을 넘지 않고, 결제 이야기가 있는 날에
   for (const k of ['soon', 'ended', 'paid', 'week', 'offer', 'doneRun', 'months']) assert.ok(seen[k] > 0, k);
   if (process.env.SHOW) console.log(days, most, fourth, seen.offer, seen.week, seen.paid, seen.soon);
 });
+
+/** 1년 동안의 진행률 모양 넷. 체중은 날마다 흔들리니 진행률도 ±2 흔들린다 */
+const wave = (d: number) => Math.round(2 * Math.sin(d * 1.7) * Math.cos(d * 0.6));
+const YEAR = 364;
+const SHAPES: Record<string, (d: number) => number> = {
+  '1년에 100%': (d) => Math.max(0, Math.round((d / YEAR) * 100) + wave(d)),
+  '1년에 60%': (d) => Math.max(0, Math.round((d / YEAR) * 60) + wave(d)),
+  '처음에 빠르고 뒤에 느림': (d) => Math.max(0, Math.round(Math.sqrt(d / YEAR) * 95) + wave(d)),
+  '석 달 멈췄다 다시': (d) => Math.max(0, Math.round((d < 120 ? d / 3 : d < 210 ? 40 : 40 + (d - 210) / 3)) + wave(d)),
+};
+test('52주 : 진행률이 오르는 동안 응원 사이가 길게 비지 않고, 같은 단계를 두 번 축하하지 않는다', () => {
+  const rows: string[] = [];
+  for (const [shape, pctAt] of Object.entries(SHAPES)) {
+    const gaps: number[] = []; let n = 0, tens = 0, runs = 0;
+    for (const who of PEOPLE.filter((x) => !x.noFood)) for (let seed = 1; seed <= Number(process.env.SEEDS ?? 1); seed++) {
+      const p: Person = { ...who, pro: true, away: undefined, pain: undefined, total: 0, joined: 0, pct: 0, days: YEAR, pctAt };
+      const { hits } = run(p, 'trial', seed * 7919);
+      const mine = hits.filter((h) => /^pct/.test(h.what));
+      const stages = mine.map((h) => h.what).filter((x) => /^pct\d/.test(x));
+      assert.equal(new Set(stages).size, stages.length, `${shape} · ${p.name} · 두 번 축하`);
+      assert.deepEqual([...stages].sort(), stages, `${shape} · ${p.name} · 거꾸로`);
+      const by = new Map<string, number>(); for (const h of hits) if (h.sort === 'cheer') by.set(h.day, (by.get(h.day) ?? 0) + 1);
+      assert.ok(Math.max(0, ...by.values()) <= 1, '축하는 하루 하나');
+      const at = [local(0), ...mine.map((h) => h.at)].map((x) => (x - local(0)) / DAY);
+      const last = Array.from({ length: YEAR }, (_, d) => d).find((d) => pctAt(d) >= 100) ?? YEAR;
+      gaps.push(...at.map((x, i) => (at[i + 1] ?? Math.max(x, last)) - x)); n += mine.length; tens += stages.length; runs++;
+    }
+    gaps.sort((a, b) => a - b);
+    rows.push(`${shape} : 한 사람 ${(n / runs).toFixed(1)}번(10%대 ${(tens / runs).toFixed(1)}) · 사이 가운데 ${gaps[gaps.length >> 1].toFixed(0)}일 · 가장 긴 ${gaps[gaps.length - 1].toFixed(0)}일`);
+    if (process.env.SHOW) console.log(rows[rows.length - 1]);
+    if (shape === '1년에 100%') assert.ok(gaps[gaps.length - 1] <= 31, rows[rows.length - 1]);
+  }
+});

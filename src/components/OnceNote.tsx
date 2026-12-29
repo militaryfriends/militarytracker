@@ -1,6 +1,7 @@
 /**
  * 오늘 탭에서 한 번만 알리는 창(12/29) : 무료가 끝나 갈 때 · 끝난 뒤 · 체중 기록으로 목표 몸에 닿았을 때.
- * 무엇을 언제인지는 utils/onceNote.ts. 앱의 알림 창(showAlert)을 그대로 쓰고, 다른 창 · 운동 · 둘러보기 중이면 기다렸다가 다음에 띄운다.
+ * 무엇을 언제인지는 utils/onceNote.ts. 앱의 알림 창(showAlert)을 그대로 쓰고, 다른 창 · 운동 · 둘러보기 중이면 기다렸다가 띄운다.
+ * 알릴 것이 있으면 오늘 탭에 오자마자 자리를 잡아(popupUp) 코치의 매일 인사보다 먼저 뜬다. 인사는 다음에 왔을 때 한다.
  */
 import { useEffect, useState } from 'react';
 import { AppState, Keyboard } from 'react-native';
@@ -9,7 +10,7 @@ import { useAppStore } from '../stores/appStore';
 import { useAuthStore } from '../stores/authStore';
 import { useGuideStore } from '../stores/guideStore';
 import { useLockStore } from '../stores/lockStore';
-import { anyPopup } from '../stores/popupStore';
+import { otherPopup, popupUp } from '../stores/popupStore';
 import { getOfferings } from '../services/billingService';
 import { didInTrial } from '../services/didNow';
 import { ledgerNow, wroteNow } from '../services/nudgeLedger';
@@ -18,7 +19,7 @@ import { sawMyDoc } from '../services/session';
 import { PRODUCTS } from '../config/entitlements';
 import { showAlert } from '../utils/alert';
 import { withDeadline } from '../utils/deadline';
-import { onceNote } from '../utils/onceNote';
+import { onceMaybe, onceNote, type OnceSaved } from '../utils/onceNote';
 import { deadlineLabel } from '../utils/subNotice';
 import { isProSub, normalizeSub } from '../utils/subscription';
 import { listedProductId } from '../utils/waitlistOffer';
@@ -30,6 +31,8 @@ import { projectNow } from './body/progress';
 const SETTLE_MS = 1200;
 const AGAIN_MS = 2000;
 const AGAIN = 5;
+/** 다른 창(코치 인사 등)이 먼저 떠 있으면 물러날 때까지 더 기다린다 */
+const AGAIN_BUSY = 12;
 const PRICE_WAIT_MS = 2500;
 
 /** 목표 몸에 닿아 있는 내 프로젝트의 지금. 구독이 끝나 멈춘 사람에게는 말하지 않는다 */
@@ -41,10 +44,10 @@ function arrivedNow(uid: string) {
   return now.reached ? { p, now, checkins: checkins.filter((c) => c.projectId === p.id && !!c.reportId && c.createdAt > p.startedAt).length } : null;
 }
 
-const free = (path: string, uid: string): boolean => {
+const free = (path: string, uid: string, held: boolean): boolean => {
   const st = useAppStore.getState();
   return path === '/tabs/home' && useAuthStore.getState().user?.uid === uid && !useAuthStore.getState().hydrating
-    && !st.session && !st.summary && !anyPopup() && !useGuideStore.getState().tour && !useLockStore.getState().locked
+    && !st.session && !st.summary && !otherPopup(held) && !useGuideStore.getState().tour && !useLockStore.getState().locked
     && !Keyboard.isVisible() && (AppState.currentState ?? 'active') === 'active';
 };
 
@@ -73,25 +76,39 @@ export function OnceNote() {
     let live = true;
     let tries = 0;
     let timer: ReturnType<typeof setTimeout>;
-    const later = () => { if (live && ++tries < AGAIN) timer = setTimeout(look, AGAIN_MS); };
-    const look = async () => {
-      // 다른 창이 떠 있으면 그 창을 닫자마자 또 띄우지 않는다. 다음에 오늘 탭에 왔을 때 다시 본다
-      if (anyPopup()) return;
-      if (!sawMyDoc(uid) || !free(path, uid)) { later(); return; }
-      const saved = await loadOnce(uid);
-      if (!saved || !live) return;
-      const mine = normalizeSub(useAuthStore.getState().user?.sub);
+    let busy = 0;
+    let wait = false;
+    // 잡아 둔 자리. 보여 줬거나 알릴 것이 없으면 바로 놓는다
+    let seat: (() => void) | null = null;
+    const drop = () => { seat?.(); seat = null; };
+    const later = () => { if (live && ++tries < AGAIN) timer = setTimeout(look, AGAIN_MS); else drop(); };
+    const ask = (saved: OnceSaved) => {
       // 도착 축하는 장부에 묻는다. 돈 사실은 묻지 않고 적기만 한다
       const at = ledgerNow('cheer') ? null : arrivedNow(uid);
-      const note = onceNote({ now: Date.now(), sub: mine, saved, arrived: at ? arrivedTag(at.p) : null });
-      if (!note) return;
+      return { at, o: { now: Date.now(), sub: normalizeSub(useAuthStore.getState().user?.sub), saved, arrived: at ? arrivedTag(at.p) : null } };
+    };
+    void loadOnce(uid).then((saved) => { if (live && saved && !otherPopup(false) && onceMaybe(ask(saved).o)) seat = popupUp(); });
+    const look = async () => {
+      // 다른 창이 떠 있으면 물러날 때까지 기다리고, 닫자마자 또 띄우지 않게 한 번 더 쉰다
+      if (otherPopup(!!seat)) { wait = true; if (live && ++busy < AGAIN_BUSY) timer = setTimeout(look, AGAIN_MS); else drop(); return; }
+      if (wait) { wait = false; timer = setTimeout(look, AGAIN_MS); return; }
+      if (!sawMyDoc(uid) || !free(path, uid, !!seat)) { later(); return; }
+      const saved = await loadOnce(uid);
+      if (!live) return;
+      if (!saved) { drop(); return; }
+      const { at, o } = ask(saved);
+      const mine = o.sub;
+      const note = onceNote(o);
+      // 끝난 날은 지났는데 서버가 아직 새 상태를 안 줬다 : 조금 더 기다린다
+      if (!note) { if (onceMaybe(o)) later(); else drop(); return; }
       let price: { price: string; yearly?: boolean; krw: boolean } | null = null;
       if (note.kind === 'soon') {
         const got = await withDeadline(getOfferings(), PRICE_WAIT_MS);
         const p = got.ok && got.value[0] !== PRODUCTS[0] ? got.value.find((x) => x.id === listedProductId(mine.productId) && !x.unavailable) : undefined;
         if (p) price = { price: p.price, yearly: p.yearly, krw: p.currency === 'KRW' };
       }
-      if (!live || !free(path, uid)) return;
+      if (!live) return;
+      if (!free(path, uid, !!seat)) { drop(); return; }
       void markOnce(uid, { [note.kind]: note.tag });
       wroteNow(note.kind === 'arrived' ? 'cheer' : 'money');
       if (note.kind === 'arrived') {
@@ -129,9 +146,10 @@ export function OnceNote() {
           { text: '무료로 계속 쓰기', main: true },
         ]);
       }
+      drop();
     };
     timer = setTimeout(look, SETTLE_MS);
-    return () => { live = false; clearTimeout(timer); };
+    return () => { live = false; clearTimeout(timer); drop(); };
   }, [uid, onboarded, path, wake, rawSub, weights, router]);
 
   // 다른 화면으로 갔거나 계정이 바뀌면 거둔다

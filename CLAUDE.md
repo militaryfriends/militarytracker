@@ -361,6 +361,7 @@ npm run secrets:pull     # 금고 → 이 기기
 
 기획 · 결정: claude.ai 프로젝트 `claude/militarytracker-pillyze-benchmark.md`(대표 OK). **app.json 1.1.3 · nativeRev 5** — 새 네이티브 모듈은 `NATIVE_REV_SOCIAL`(5) 일 때만 불러온다.
 - **로그아웃 첫 화면 = 기능 슬라이드 `app/welcome.tsx`**(인트로는 처음 한 번 그대로). **인트로에서 넘어오면(?from=intro) 1장은 인트로가 끝난 장면을 그대로 잇는다**(12/17 대표 '그 사람 그대로') — 고른 몸 사진을 같은 자리 · 같은 크기로 뒤에 깔고(`src/components/intro/endScene.tsx` 한 벌을 둘이 같이 씀) 글자 · 버튼만 올라온 뒤 사진이 발 기준으로 10% 물러난다(제목이 '2027' 숫자와 안 겹치게). 인트로는 더 이상 검게 덮고 넘어가지 않는다. 폰 폭(≤520)만, 그 밖은 3D. 6장(1장은 실제 3D, 숫자는 '예시'), 4초 자동 넘김, 아래 고정: 소셜 버튼 · 이메일로 시작하기 · 로그인 · 둘러보기. 라우팅 가드 · 로그아웃 · 계정 삭제가 `/welcome` 으로 보낸다.
+- **이메일 가입의 비밀번호 규칙(12/29 대표)** `src/utils/password.ts`: 영문 · 숫자 · 특수문자 8자 이상, 이어지는 숫자(123) · 같은 글자 세 번 · 이메일 아이디 · 닉네임 · 흔한 낱말은 막는다. 까닭은 팝업이 아니라 칸 아래 빨간 작은 글씨(`AuthField` 의 `note`). **새 가입에만** 쓰고 로그인은 막지 않는다. 비밀번호 재설정은 Firebase 화면이라 이 규칙이 안 닿는다.
 - **구글 · 애플 로그인** `src/services/socialAuth.ts` · 버튼 `src/components/auth/SocialButtons.tsx`(welcome · 로그인 · 가입, 소셜 전 약관 동의 시트 — 기기에 한 번). 값은 `src/config/social.ts` — **비어 있으면 버튼이 숨는다**. 사람이 할 일(같은 파일 머리말): Firebase Auth 에서 Google · Apple 사용 설정, Google Cloud 에 iOS · Android OAuth 클라이언트, **app.json google-signin `iosUrlScheme` 을 진짜 역방향 클라이언트 ID 로(빌드 전)**, Apple 'OAuth 코드 흐름 구성'(계정 삭제 때 토큰 끊기 `revokeApple`, 애플 5.1.1(v)). 웹은 구글 팝업만(`googleOnWeb`).
 - **채팅 온보딩** `OnboardFlow.tsx` — (건강 앱 연결) → 기본 정보 한 장(StepBasic) → 지금 몸 → 경력 → 장소 → 기구 → 일수 → 식사 → 부위 → (처음 가입만) 코치 말투. 각 질문의 입력은 예전 Step* 그대로, `ChatMode` 로 머리글만 숨긴다. 코치 말은 미리 쓴 문장(AI 0회). 이어 하기는 `onboardSave.key`(질문 이름).
 - **건강 앱** `profile()`(체중 · 1.1.3 권한부터 키 · 체지방 · 생일 · 성별) · `days()`(30일 평균 걸음 · 어젯밤 잠). 온보딩이 미리 채우고 사용자가 확인. 1.1.3 새 권한: iOS 키 · 체지방 · 안정 심박 · 수면 · 생일 · 성별 · 운동 읽기, Android READ_HEIGHT · BODY_FAT · SLEEP · EXERCISE · RESTING_HEART_RATE(**Play Console Health Connect 데이터 유형 추가 신청**).
@@ -388,6 +389,7 @@ npm run secrets:pull     # 금고 → 이 기기
   관리자 탭 › 대기자 명단 등록(CSV 붙여넣기, 기준일 이전 90일 · 이후 30일) → `subGrant({ waitlist })`.
   **12/13: 관리자가 앱에서 실시간으로** — 같은 화면 맨 위 '혜택 기간'(신청일 기준 · 모두 3개월 · 모두 1개월, `serverConfig/waitlist.mode`, `subGrant({ waitlistMode })`)과 '한 명 추가'.
   방식을 바꾸면 '무료 받기' 전인 확인된 계정(`sub.waitlist` eligible)의 `waitlistDays` 를 서버가 바로 고쳐 쓴다(앱이 users 문서를 구독해 화면 · 결제창이 바로 바뀜). 무료 기간을 시작한 사람(claimed)은 못 바꾼다.
+  **한 신청자는 한 계정만**(12/29 대표) — 이메일이나 번호가 하나라도 겹치는 신청은 모두 한 사람으로 묶고(`waitlistPure.ts` `sameApplicant`, 항목의 `rows`), 무료를 시작한 뒤 탈퇴한 신청은 `spent` 로 남긴다. `rows` 는 명단을 넣을 때 쌓이니, 서버를 올린 뒤 명단을 한 번 더 넣어야 예전 명단에도 적용된다.
   인증된 가입 이메일이 명단에 있으면 접속 때 `subStatus({ claim: true, v: OFFER_V })` 로 자동 지급(`sub.waitlist` claimed · none).
   `v` 를 안 보내는 옛 앱(1.1.4 빌드 속 코드)은 이 무료를 '맥스'라고 말해서 하루까지 미룬다(12/26, `offerPure.ts` `holdOffer`). 대기자에게 주는 것이 또 바뀌면 앱 · 서버의 `OFFER_V` 를 같이 올린다.
   **대기자에게 코드를 주지 않는다**(12/25 대표) — 이메일 · 번호가 명단과 맞으면 결제창을 연다. iOS 는 전용 상품 `mt_pro_monthly_wait3m` · `_wait1m`(`WAITLIST_IOS`, 도입 혜택 무료 3개월 · 1개월), Android 는 개발자 지정 혜택(태그). 애플 오퍼 코드 창고(`offerCodes`)는 지웠다.

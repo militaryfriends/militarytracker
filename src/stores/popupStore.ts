@@ -22,6 +22,8 @@ export function popupUp(): () => void {
 }
 
 export const anyPopup = (): boolean => useStore.getState().up > 0;
+/** 내가 잡아 둔 자리(popupUp)를 빼고 다른 창이 떠 있나 */
+export const otherPopup = (mine: boolean): boolean => useStore.getState().up > (mine ? 1 : 0);
 export const useAnyPopup = (): boolean => useStore((s) => s.up > 0);
 
 /** 내 창 말고 다른 창이 떠 있나 — 저절로 뜬 창이 스스로 물러날 때 본다(components/SubNudge.tsx) */
