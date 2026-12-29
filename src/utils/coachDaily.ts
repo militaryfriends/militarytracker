@@ -41,6 +41,8 @@ const GAP_MS = 3 * 3_600_000;
 /** 끼니때 · 운동 탭의 둘째 말은 이만큼 날을 띄운다 */
 export const EXTRA_DAYS = 2;
 const RUN = 2;
+/** 먹은 음식 이름을 부른 뒤 이만큼 날은 이름 없이 말한다 — 번번이 부르면 지켜보는 것 같다 */
+const NAME_DAYS = 4;
 /** 운동을 막 끝냈으면 이만큼만 지나도 된다 */
 const DONE_GAP_MS = 20 * 60_000;
 export const QUOTE_DAYS = 5;
@@ -95,8 +97,9 @@ export function pickTalk(f: Facts, raw: TalkLog, c: PickCtx): Picked | null {
     && t.when(f));
   // 큰 것부터, 같으면 오래 안 한 것부터(한 번도 안 한 것이 먼저, 그다음은 표의 차례)
   ok.sort((a, b) => b.rank - a.rank || since(log.last[b.id], c.today) - since(log.last[a.id], c.today));
+  const named = Object.entries(log.used).some(([x, on]) => x.includes('{food}') && since(on, c.today) < NAME_DAYS);
   for (const t of ok) {
-    const line = freshLine(t.lines, log, c.today);
+    const line = (t.ate && !named && f.ate[t.ate.slot] ? freshLine(t.ate.lines, log, c.today) : null) ?? freshLine(t.lines, log, c.today);
     if (line) return { talk: t, line, picks: t.picks ?? [], extra: n > 0 && t.rank < 4 };
   }
   return null;

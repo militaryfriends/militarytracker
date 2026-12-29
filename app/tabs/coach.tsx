@@ -28,6 +28,8 @@ import { MealCard, WarningCard } from '../../src/components/CoachCards';
 import { CoachMealLog } from '../../src/components/CoachMealLog';
 import { CoachNext } from '../../src/components/CoachNext';
 import { CoachHeard } from '../../src/components/CoachHeard';
+import { clearDraft, useCoachDraft } from '../../src/stores/coachDraftStore';
+import { ownWords, type MealsAsk } from '../../src/utils/mealsAsk';
 import { noteTalk } from '../../src/services/coachTalkNow';
 import { answerHere } from '../../src/services/coachAnswer';
 import { heardAt, hearReply } from '../../src/services/coachDo';
@@ -110,6 +112,19 @@ export default function CoachScreen() {
       router.setParams({ ask: undefined } as never);
     }
   }, [ask, router]);
+  // 식단 탭이 적어 준 글 — 쓰던 말이 있으면 지우지 않고 그 위에 붙인다. 보내는 것은 회원이다
+  const draft = useCoachDraft();
+  const given = useRef<MealsAsk | null>(null);
+  useEffect(() => {
+    if (!draft.ask) return;
+    if (draft.uid === uid) {
+      const { text } = draft.ask;
+      const was = given.current?.text;
+      given.current = draft.ask;
+      setInput((cur) => { const mine = (was && cur.startsWith(was) ? cur.slice(was.length) : cur).trim(); return (mine ? `${text}\n${mine}` : text).slice(0, 1000); });
+    }
+    clearDraft();
+  }, [draft, uid]);
   // 남은 코치 대화 횟수 — 서버가 응답에 실어 준다. 실제 차단도 서버가 한다.
   // 받은 날(한국 날짜)을 같이 둔다 — 밤에 다 쓰고 앱을 켜 둔 채 다음 날 돌아오면 잠긴 채였다(12/21 코치 검수 S2-1). 날이 바뀌면 서버 판단에 맡긴다
   // 기기에 남긴다(appStore.coachQuota, 12/21 코치 흐름 S3) — 앱을 다시 켜도 다 쓴 날이면 입력칸이 잠겨 보인다. 값은 늘 서버가 준 것
@@ -253,7 +268,8 @@ export default function CoachScreen() {
       const reqId = newCoachReqId();
       // 식단 · 운동 이야기는 수첩에 적어 둔다. "반영해줘" · "푸시업 추가해줘" 는 앱이 바로 받아 코치 창을 연다(services/coachAnswer.ts)
       const at = Date.now();
-      const here = answerHere(text, at, chat);
+      // 식단 탭에서 옮겨 온 끼니는 이미 담은 것이다 — 회원이 덧붙인 말만 새로 듣는다
+      const here = answerHere(text, at, chat, ownWords(text, given.current));
       if (here) {
         addChat({ role: 'user', content: text, at, notice: true });
         addChat({ role: 'assistant', content: here.say, notice: true });

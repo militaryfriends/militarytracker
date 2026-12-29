@@ -64,7 +64,7 @@ export function live(p: Person, seed: number, from = '2026-12-28'): { shown: Sho
         hour, dow, holiday: holidayOf(date, 'ko'), joined: (p.joined ?? 0) + d, day: NAMES[idx % 4], mins: 50, moves: MOVES[idx % 4], done, doneAgo: done ? Math.max(0, hour - doneAt) : 0, doneName, partial: done && partial,
         total, gap: before.length ? between(before[before.length - 1], date) : null, didYesterday: before.length > 0 && between(before[before.length - 1], date) === 1,
         week: did.filter((x) => x >= monday).length, weekAll: did.filter((x) => x >= monday).length, weekGoal: p.goal, streak, idle: before.length ? between(before[before.length - 1], date) : null, away: log.seen === date ? log.away : log.seen ? between(log.seen, date) : null, offDay: !!p.restSet && !p.on.includes(dow), pr, stuck: !done && idx % 7 === 3 ? MOVES[idx % 4][1] : null,
-        slots: [...slots], kcal, kcalGoal: 2300, protein: pr0, proteinGoal: 130, mealDays: 5, weighed, trend: d % 20 === 9 ? 'with' : d % 20 === 15 ? 'against' : null, checkin: p.pro ? 28 - ((d + 10) % 30) : null, pct: p.pro ? (p.pct ?? 20) + Math.floor(d / 2) : null,
+        slots: [...slots], ate: Object.fromEntries(slots.map((x, i) => [x, ['비빔밥', '닭가슴살 샐러드', '김치찌개'][(d + i) % 3]])), kcal, kcalGoal: 2300, protein: pr0, proteinGoal: 130, mealDays: 5, weighed, trend: d % 20 === 9 ? 'with' : d % 20 === 15 ? 'against' : null, checkin: p.pro ? 28 - ((d + 10) % 30) : null, pct: p.pro ? (p.pct ?? 20) + Math.floor(d / 2) : null,
         pain, soft: softOf(log, date), noFood: !!p.noFood, canChat: !!p.pro, before: yesterday(log, date), like: log.like ?? null, when: log.when ?? null,
       };
       for (const tab of (['home', 'plan', 'diet'] as const).slice(0, 1 + Math.floor(r() * 3))) {
@@ -84,7 +84,7 @@ export function live(p: Person, seed: number, from = '2026-12-28'): { shown: Sho
           answer = talk.pickMoves ? 'like' : list.find((x) => x.a === mood)?.a ?? list[Math.floor(r() * list.length)].a;
           log = answerTalk(log, answer, { today: date, now: at }, { id: talk.id, like: f.moves[0] });
         } else if (ask || r() < p.closes) log = missTalk(log);
-        shown.push({ d, date, hour, tab, talk, line: got.line, text: fill(got.line, talk.vars?.(f) ?? {}), f, answer });
+        shown.push({ d, date, hour, tab, talk, line: got.line, text: fill(got.line, { ...(talk.vars?.(f) ?? {}), ...(talk.ate ? { food: f.ate[talk.ate.slot] } : {}) }), f, answer });
       }
     }
   }
@@ -97,7 +97,7 @@ export function wrong(x: Shown): string[] {
   const no = (bad: boolean, why: string) => { if (bad) out.push(why); };
   no(/\{|undefined|null|NaN/.test(s), '빈칸');
   no(/좋은 아침|아침이에요|아침이니|잘 주무셨|간밤/.test(s) && !(f.hour >= 4 && f.hour < 12), '아침이 아닌데 아침');
-  no(/점심/.test(s) && !(f.hour >= 11 && f.hour < 15), '점심때가 아닌데 점심');
+  no(/점심/.test(s) && !x.line.includes('{food}') && !(f.hour >= 11 && f.hour < 15), '점심때가 아닌데 점심');
   no(/오후/.test(s) && !(f.hour >= 14 && f.hour < 18), '오후 아님');
   no(/좋은 저녁|저녁이네|저녁은 드셨|저녁 맛있게/.test(s) && f.hour < 18, '저녁 아님');
   no(/늦었|늦은 시간|밤이 깊|푹 주무세요|잘 자요/.test(s) && f.hour >= 4 && f.hour < 22, '밤 아님');

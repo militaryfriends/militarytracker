@@ -120,9 +120,11 @@ export function CoachAsk({ path, busy }: { path: string; busy: boolean }) {
           // 코치 탭은 아래가 입력칸이라 제목 밑에 띄운다
           style={[s.done, path === '/tabs/coach' ? { top: insets.top + 60 } : { bottom: tabSpace + 8 }]} accessibilityLiveRegion="polite">
           <Text noTr style={s.doneTxt} numberOfLines={2}>{done.text}</Text>
-          <PressableScale hitSlop={14} onPress={() => { setDone(null); void done.undo(); }} accessibilityRole="button">
-            <Text style={s.undo}>되돌리기</Text>
-          </PressableScale>
+          {done.undo ? (
+            <PressableScale hitSlop={14} onPress={() => { setDone(null); void done.undo?.(); }} accessibilityRole="button">
+              <Text style={s.undo}>되돌리기</Text>
+            </PressableScale>
+          ) : null}
         </Animated.View>
       ) : null}
       {talk && !cur && !busy && !done ? <CoachTalk key={talk.id} view={talk} bottom={tabSpace + 8} onClose={() => setTalk(null)} onTune={() => setPain(dayIdsNow())} /> : null}

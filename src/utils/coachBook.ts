@@ -18,6 +18,7 @@ import { hurtsWhere, type Joint } from '../data/joints';
 import { planKey } from './todayDay';
 import { careDay } from './todayFit';
 import type { TodayOnly } from './todayOnly';
+import type { KitDay } from './coachKit';
 import { NO_TALK, normTalk, type TalkLog } from './coachDaily';
 
 /** open: 아직 안 물었거나 답이 없다 · shut: 나중에 · done: 담았다 */
@@ -29,7 +30,7 @@ export type MoveUndo = { to: 'today'; was: TodayOnly | null; now: TodayOnly | nu
 export interface MoveNote extends Base { kind: 'move'; scope: Scope | null; day?: number; /** 말한 순간의 '오늘 할 날' */ idx?: number; on: string; plan: string; add: string[]; drop: string[]; swap: [string, string][]; /** 코치가 답에 적어 준 운동들 */ coach?: true; undo?: MoveUndo }
 export interface WeightNote extends Base { kind: 'weight'; kg: number; date: string; rec?: string }
 export interface AvoidNote extends Base { kind: 'avoid'; words: string[]; was?: string }
-export interface KitNote extends Base { kind: 'kit'; env: Place; add: Kit[]; drop: Kit[]; was?: string[] | null }
+export interface KitNote extends Base { kind: 'kit'; env: Place; add: Kit[]; drop: Kit[]; was?: string[] | null; /** 적은 뒤의 기구 · 그때 같이 바꾼 루틴의 날들(되돌리기에 쓴다) */ put?: string[]; days?: KitDay[] }
 export type CoachNote = MealNote | MoveNote | WeightNote | AvoidNote | KitNote;
 
 export interface CoachBook {
@@ -59,7 +60,7 @@ const isNote = (x: unknown): x is CoachNote => {
   if (n.kind === 'meal') return Array.isArray(n.foods) && typeof n.date === 'string';
   if (n.kind === 'move') return Array.isArray(n.add) && Array.isArray(n.drop) && Array.isArray(n.swap) && (n.undo?.to !== 'now' || Array.isArray(n.undo.swaps));
   if (n.kind === 'avoid') return Array.isArray(n.words);
-  if (n.kind === 'kit') return Array.isArray(n.add) && Array.isArray(n.drop);
+  if (n.kind === 'kit') return Array.isArray(n.add) && Array.isArray(n.drop) && (n.days === undefined || Array.isArray(n.days));
   return n.kind === 'weight' && typeof n.kg === 'number';
 };
 /** 저장본이 옛 모양이거나 깨졌어도 멈추지 않게 */

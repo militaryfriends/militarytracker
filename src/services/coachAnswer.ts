@@ -28,18 +28,18 @@ const words = {
   other: () => t('말씀하신 것을 모아 봤어요. 보고 눌러 주세요.'),
 };
 
-/** 회원이 방금 한 말(chat 에는 아직 없다). before = 그 앞의 대화 */
-export function answerHere(text: string, at: number, before: readonly CoachMessage[]): Here | null {
+/** 회원이 방금 한 말(chat 에는 아직 없다). before = 그 앞의 대화 · own = 그 가운데 회원이 스스로 쓴 말(앱이 적어 준 끼니를 뺀 것). 위기 · 섭식은 전체에서 본다 */
+export function answerHere(text: string, at: number, before: readonly CoachMessage[], own: string = text): Here | null {
   noteTalk(text, at);
   // 조금 전에 위기 · 섭식 이야기를 했으면 아무것도 모으거나 권하지 않는다 — 그 말은 AI 와 정해 둔 안내가 받는다
   const said = saidBefore([...before, { role: 'user', content: text }]);
   if (careKind(text) || careAfter(said)) return null;
-  const ask = applyAsk(text);
+  const ask = applyAsk(own);
   if (!ask) {
-    const fresh = hearSaid(text, at);
+    const fresh = hearSaid(own, at);
     const mv = fresh.find((n) => n.kind === 'move');
     // 아픈 곳 · 몸 상태 · 못 알아들은 다른 말이 같이 있으면 그 말은 코치가 답한다(앱이 받으면 서버까지 못 간다). 알아들은 것은 말풍선 아래에 남는다
-    return mv && appMay(text, said, movesIn(text)) ? { say: words.move(), view: { notes: [mv.id] } } : null;
+    return mv && own === text && appMay(text, said, movesIn(text)) ? { say: words.move(), view: { notes: [mv.id] } } : null;
   }
   if (ask !== 'plan') {
     // 이 기능이 생기기 전 · 다시 켜기 전에 한 말도 읽는다. 이미 적은 말은 다시 읽어도 늘지 않는다(utils/coachBook.hear)

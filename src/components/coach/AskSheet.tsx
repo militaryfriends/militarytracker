@@ -13,7 +13,9 @@ import {
   askNowCtx, kitNames, lookFoods, putAvoidNote, putKitNote, putMealNote, putMoveNote, putWeightNote, undoMealNote, undoMoveNote, undoProfileNote, undoWeightNote, type MoveWhere,
 } from '../../services/coachDo';
 import { applyCoachMove, liveMove, savePlanEdit, undoCoachMove } from '../../services/coachMoves';
-import { alreadyThere, leftFoods, leftMove, shutAsk, type CoachNote, type MealNote, type MoveNote } from '../../utils/coachBook';
+import { alreadyThere, leftFoods, leftMove, shutAsk, type AvoidNote, type CoachNote, type KitNote, type MealNote, type MoveNote, type WeightNote } from '../../utils/coachBook';
+import { kitSwaps } from '../../utils/coachKit';
+import { showAlert } from '../../utils/alert';
 import { saidUntil } from '../../utils/coachAsk';
 import { weightJump } from '../../utils/body';
 import { fmtQty } from '../../utils/mealUnit';
@@ -49,6 +51,7 @@ export function CoachAskSheet({ view }: { view: AskView }) {
   if (!n) return null;
   if (n.kind === 'meal') return <Meals view={view} notes={notes.filter((x): x is MealNote => x.kind === 'meal')} />;
   if (n.kind === 'move') return <Move view={view} n={n} />;
+  if (n.kind === 'kit') return <KitAsk view={view} n={n} />;
   return <One view={view} n={n} />;
 }
 
@@ -234,17 +237,14 @@ function Move({ view, n }: { view: AskView; n: MoveNote }) {
 
 // ─── 체중 · 못 먹는 음식 · 기구 ───────────────────────────────────────────────
 
-function One({ view, n }: { view: AskView; n: Exclude<CoachNote, MealNote | MoveNote> }) {
+function One({ view, n }: { view: AskView; n: WeightNote | AvoidNote }) {
   const { busy, err, run } = useRun();
   const [jump] = useState(() => (n.kind === 'weight' ? weightJump(n.kg, useAppStore.getState().weights) : null));
-  const kit = n.kind === 'kit' ? n : null;
   const say = n.kind === 'weight'
     ? { title: t('말씀하신 체중, 오늘 기록으로 적을까요?'), sub: jump ? t('직전 기록({date})은 {kg}kg이에요.', { date: jump.lastDate.slice(5).replace('-', '/'), kg: jump.lastKg }) : undefined, big: `${n.kg}`, unit: 'kg', go: t('체중 적기'), done: t('오늘 체중에 적었어요') }
-    : n.kind === 'avoid'
-      ? { title: t('못 먹는 음식에 넣어 둘까요?'), sub: t('넣어 두면 식단을 짤 때 빼 드려요.'), big: n.words.map(tr).join(', '), unit: '', go: t('넣어 두기'), done: t('못 먹는 음식에 넣었어요') }
-      : { title: kit!.add.length ? t('가진 기구에 넣어 둘까요?') : t('없는 기구로 적어 둘까요?'), sub: kit!.add.length ? t('운동을 바꿔 드릴 때 이 기구도 써요.') : t('운동을 바꿔 드릴 때 이 기구는 빼요.'), big: kitNames(kit!.add.length ? kit!.add : kit!.drop), unit: '', go: kit!.add.length ? t('넣어 두기') : t('적어 두기'), done: t('가진 기구를 고쳤어요') };
+    : { title: t('못 먹는 음식에 넣어 둘까요?'), sub: t('넣어 두면 식단을 짤 때 빼 드려요.'), big: n.words.map(tr).join(', '), unit: '', go: t('넣어 두기'), done: t('못 먹는 음식에 넣었어요') };
   const go = () => run(async () => {
-    const ok = n.kind === 'weight' ? await putWeightNote(n) : n.kind === 'avoid' ? await putAvoidNote(n) : await putKitNote(n);
+    const ok = n.kind === 'weight' ? await putWeightNote(n) : await putAvoidNote(n);
     if (!ok) throw new Error('not saved');
     haptic.success();
     closeAsk();
@@ -253,6 +253,56 @@ function One({ view, n }: { view: AskView; n: Exclude<CoachNote, MealNote | Move
   return (
     <Shell pose="finger" title={say.title} sub={say.sub} go={say.go} onGo={go} busy={busy} err={err} onNo={() => later(view)}>
       <Text noTr style={n.kind === 'weight' ? s.kg : s.words} maxFontSizeMultiplier={1.2}>{say.big}{say.unit ? <Text noTr style={s.kgUnit}>{say.unit}</Text> : null}</Text>
+    </Shell>
+  );
+}
+
+/** 기구 — 없는 기구를 적을 때 루틴에 그 기구로 하는 종목이 있으면 이 창에서 같이 바꾼다(utils/coachKit.ts). 고르지 않은 종목은 루틴에 그대로 둔다 */
+function KitAsk({ view, n }: { view: AskView; n: KitNote }) {
+  const { busy, err, run } = useRun();
+  const [{ plan, list }] = useState(() => {
+    const st = useAppStore.getState();
+    return { plan: st.plan, list: st.profile ? kitSwaps(st.plan, st.profile, n, askNowCtx().pain) : [] };
+  });
+  const [off, setOff] = useState<ReadonlySet<number>>(new Set());
+  const swaps = list.filter((x) => x.to);
+  const none = [...new Set(list.filter((x) => !x.to).map((x) => nameOf(x.from)))];
+  const picked = swaps.filter((_, i) => !off.has(i));
+  const have = n.add.length > 0;
+  const go = () => run(async () => {
+    const days = await putKitNote(n, picked);
+    if (days === null) throw new Error('not saved');
+    haptic.success();
+    closeAsk();
+    setDone({
+      text: days ? t('기구를 적고 루틴도 바꿨어요') : t('가진 기구를 고쳤어요'),
+      undo: async () => {
+        try {
+          const kept = await undoProfileNote(n.id);
+          if (kept.length) setDone({ text: t('그 뒤에 고친 날은 그대로 뒀어요: {v}', { v: [...new Set(kept)].map(tr).join(', ') }) });
+        } catch { showAlert('되돌리지 못했어요', '연결을 확인하고 다시 눌러 주세요.'); }
+      },
+    });
+  });
+  return (
+    <Shell pose="finger" title={swaps.length ? t('없는 기구로 적고, 루틴도 바꿀까요?') : have ? t('가진 기구에 넣어 둘까요?') : t('없는 기구로 적어 둘까요?')}
+      sub={swaps.length ? undefined : have ? t('운동을 바꿔 드릴 때 이 기구도 써요.') : t('운동을 바꿔 드릴 때 이 기구는 빼요.')}
+      go={picked.length ? t('적고 루틴 바꾸기') : have ? t('넣어 두기') : t('적어 두기')} onGo={go} busy={busy} err={err} onNo={() => later(view)}>
+      <Text noTr style={s.words} maxFontSizeMultiplier={1.2}>{kitNames(have ? n.add : n.drop)}</Text>
+      {swaps.map((x, i) => {
+        const on = !off.has(i);
+        return (
+          <PressableScale key={`${x.day}-${x.from}`} haptic="select" style={[s.row, s.line]} onPress={() => setOff((o) => { const q = new Set(o); if (!q.delete(i)) q.add(i); return q; })}
+            accessibilityRole="checkbox" accessibilityState={{ checked: on }}>
+            <Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={on ? colors.ink : colors.muted} />
+            <View style={[s.grow, !on && s.dim]}>
+              <Text noTr style={s.key}>{tr(plan!.days[x.day].name)}</Text>
+              <Text noTr style={s.val}>{nameOf(x.from)} → {nameOf(x.to!)}</Text>
+            </View>
+          </PressableScale>
+        );
+      })}
+      {none.length ? <Text style={s.hint}>{t('대신할 종목을 못 찾아서 그대로 둬요: {v}', { v: none.join(', ') })}</Text> : null}
     </Shell>
   );
 }

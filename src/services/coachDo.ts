@@ -3,7 +3,7 @@
  * 여기 있는 것은 전부 회원이 눌렀을 때만 불린다. 두 번 눌러도 한 번만, 저장하는 사이 계정이 바뀌면 이 기기 목록에는 넣지 않는다.
  */
 import { dayIdsNow, todayDayNow } from '../hooks/useTodayDay';
-import { KIT_LABEL, kitOf, type Kit } from '../data/equipment';
+import { KIT_LABEL, kitOf, sameKit, type Kit } from '../data/equipment';
 import { useAppStore } from '../stores/appStore';
 import { useAuthStore } from '../stores/authStore';
 import { lookupTextResult, saveMeal } from './mealService';
@@ -13,6 +13,7 @@ import { saveProfile } from './authService';
 import { deleteWeight, localDate, saveWeight } from './workoutService';
 import { savePlanEdit } from './coachMoves';
 import { alive, hear, leftMove, noteCoachList, patchNote, type AvoidNote, type CoachNote, type HearCtx, type KitNote, type MealNote, type MoveNote, type MoveUndo, type Now, type WeightNote } from '../utils/coachBook';
+import { applyKit, equipWith, undoKit, type KitSwap } from '../utils/coachKit';
 import { exInReply, hearMove } from '../utils/coachHearPlan';
 import { quietChat } from '../utils/coachAsk';
 import { avoidOf } from '../utils/myPlan';
@@ -21,6 +22,7 @@ import { addExercise, removeExercise } from '../utils/planAddons';
 import { swapInDay } from '../utils/planEdit';
 import { doneToday } from '../utils/stats';
 import { careDay, todayOf } from '../utils/todayFit';
+import { planKey } from '../utils/todayDay';
 import { onlyOf, withOnly } from '../utils/todayOnly';
 import { effectiveWeight } from '../utils/body';
 import type { MealEntryItem, MealRecord, Plan, SetRecord, UserProfile } from '../types';
@@ -258,30 +260,51 @@ export async function putAvoidNote(n: AvoidNote): Promise<boolean> {
     return true;
   } finally { busy.delete(n.id); }
 }
-export async function putKitNote(n: KitNote): Promise<boolean> {
+/**
+ * 기구를 적고, 창에서 고른 종목(swaps)을 루틴에서도 같이 바꾼다. 기구가 저장된 뒤에만 루틴을 만진다.
+ * 못 적었으면 null, 적었으면 루틴에서 실제로 바뀐 날 수(그사이 손으로 바꾼 종목은 건너뛴다)
+ */
+export async function putKitNote(n: KitNote, swaps: readonly KitSwap[] = []): Promise<number | null> {
   const p = useAppStore.getState().profile;
-  if (!p || p.env !== n.env || busy.has(n.id)) return false;
+  const uid = me();
+  if (!uid || !p || p.env !== n.env || busy.has(n.id) || noteNow(n.id)?.state === 'done') return null;
+  const seen = planKey(useAppStore.getState().plan);
   busy.add(n.id);
   try {
-    const was = p.equip ?? null;
-    const base = p.equip ?? [...kitOf(p)].filter((k) => k in KIT_LABEL);
-    // 헬스장에서 '케이블 없음' 이면 낱개('cb.lat' …)도 같이 뺀다
-    const equip = [...base.filter((k) => !n.drop.some((d) => k === d || k.startsWith(`${d}.`))), ...n.add.filter((k) => !base.includes(k))] as Kit[];
-    if (!(await putProfile({ ...p, equip }))) return false;
-    patch(n.id, { state: 'done', was });
-    return true;
+    const equip = equipWith(p, n);
+    if (!(await putProfile({ ...p, equip }))) return null;
+    const plan = useAppStore.getState().plan;
+    // 저장하는 사이 루틴이 통째로 바뀌었으면 고른 것이 맞지 않는다
+    const days = plan && planKey(plan) === seen ? applyKit(plan, swaps).days : [];
+    if (days.length) savePlanEdit(uid, (q) => applyKit(q, swaps).plan);
+    patch(n.id, { state: 'done', was: p.equip ?? null, put: equip, ...(days.length ? { days } : {}) });
+    return days.length;
   } finally { busy.delete(n.id); }
 }
-export async function undoProfileNote(id: string): Promise<void> {
+/** 되돌리기. 기구와 같이 바꾼 루틴도 돌아온다. 그 뒤 손으로 고쳐서 그대로 둔 날들의 이름을 돌려준다 */
+export async function undoProfileNote(id: string): Promise<string[]> {
   const n = noteNow(id);
+  const uid = me();
   const p = useAppStore.getState().profile;
-  if (!p || !n || (n.kind !== 'avoid' && n.kind !== 'kit')) return;
-  const next = { ...p };
-  if (n.kind === 'avoid') next.allergy = n.was ?? '';
-  else if (n.was) next.equip = n.was;
-  else next.equip = [...kitOf({ env: n.env })].filter((k) => k in KIT_LABEL);
-  await putProfile(next);
-  patch(id, { state: 'shut', was: undefined });
+  if (!uid || !p || !n || n.state !== 'done' || busy.has(id) || (n.kind !== 'avoid' && n.kind !== 'kit')) return [];
+  busy.add(id);
+  try {
+    let kept: string[] = [];
+    if (n.kind === 'avoid') { if (!(await putProfile({ ...p, allergy: n.was ?? '' }))) return []; } else {
+      // 그 뒤에 기구를 직접 고쳤으면 기구는 그대로 둔다
+      const equip = n.was ?? [...kitOf({ env: n.env })].filter((k) => k in KIT_LABEL);
+      if ((!n.put || sameKit({ env: n.env, equip: n.put as Kit[] }, p)) && !(await putProfile({ ...p, equip }))) return [];
+      const plan = useAppStore.getState().plan;
+      if (plan && n.days?.length) { kept = undoKit(plan, n.days).kept; savePlanEdit(uid, (q) => undoKit(q, n.days!).plan); }
+    }
+    patch(id, n.kind === 'avoid' ? { state: 'shut', was: undefined } : { state: 'shut', was: undefined, put: undefined, days: undefined });
+    return kept;
+  } finally { busy.delete(id); }
+}
+/** 말풍선 아래에 되돌리기를 남길까 — 루틴까지 바꾼 것이고, 그 날들이 아직 그대로일 때 */
+export function canUndoKit(n: KitNote): boolean {
+  const { plan, session } = useAppStore.getState();
+  return n.state === 'done' && !!n.days?.length && !!plan && !session && !undoKit(plan, n.days).kept.length;
 }
 
 /** 창과 말풍선 아래 줄이 같이 쓰는 이름 */

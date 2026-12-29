@@ -7,7 +7,7 @@ import { useAppStore } from '../stores/appStore';
 import { openAsk } from '../stores/coachAskStore';
 import { useToday } from '../hooks/useToday';
 import { useCareDay } from '../hooks/useCareDay';
-import { askNowCtx, canUndoMeal, canUndoMove, undoMealNote, undoMoveNote } from '../services/coachDo';
+import { askNowCtx, canUndoKit, canUndoMeal, canUndoMove, undoMealNote, undoMoveNote, undoProfileNote } from '../services/coachDo';
 import { alive, type CoachNote } from '../utils/coachBook';
 import { quietChat } from '../utils/coachAsk';
 import { showAlert } from '../utils/alert';
@@ -43,13 +43,13 @@ export function CoachHeard({ at, side }: { at: number | undefined; side: 'user' 
   const lines = live.filter((x, i) => x.n.kind !== 'meal' || live.findIndex((y) => y.n.kind === 'meal') === i);
   const ids = (n: CoachNote) => (n.kind === 'meal' ? live.filter((x) => x.n.kind === 'meal').map((x) => x.n.id) : [n.id]);
   const done = rows.filter((x) => x.n.state === 'done' && (
-    x.n.kind === 'meal' ? meals.some((m) => x.n.kind === 'meal' && m.createdAt === x.n.rec) : x.n.kind === 'move' && canUndoMove(x.n)
+    x.n.kind === 'meal' ? meals.some((m) => x.n.kind === 'meal' && m.createdAt === x.n.rec) : x.n.kind === 'move' ? canUndoMove(x.n) : x.n.kind === 'kit' && canUndoKit(x.n)
   ));
   const undo = async (n: CoachNote) => {
     if (busy) return;
     setBusy(true);
-    try { if (n.kind === 'meal') await undoMealNote(n.id); else undoMoveNote(n.id); } catch {
-      showAlert('지우지 못했어요', '연결을 확인하고 다시 눌러 주세요.');
+    try { if (n.kind === 'meal') await undoMealNote(n.id); else if (n.kind === 'kit') await undoProfileNote(n.id); else undoMoveNote(n.id); } catch {
+      showAlert('되돌리지 못했어요', '연결을 확인하고 다시 눌러 주세요.');
     } finally { setBusy(false); }
   };
   return (

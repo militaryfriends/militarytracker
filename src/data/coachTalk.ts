@@ -6,7 +6,7 @@
  *  · 앱이 아는 사실만 말한다. 날씨 · 기분 · 직장 일은 모른다. 모르면 묻는다.
  *  · 친구처럼 편한 해요체, 두 문장까지. 놀리기 · 죄책감 · 몸매 평가 · 굶으라는 뜻 · 효과 약속 · 확인 못 한 숫자 · 줄표는 쓰지 않는다.
  *  · 운동하자고 부추기는 상황에는 push 를 단다. 아프거나 힘들다고 한 회원에게는 나오지 않는다.
- *  · 음식 이름은 적지 않는다(못 먹는 음식일 수 있다). 먹는 이야기에는 food 를 단다. 먹는 일로 힘들어한 회원에게는 나오지 않는다.
+ *  · 음식 이름을 글에 직접 적지 않는다(못 먹는 음식일 수 있다). 회원이 오늘 적은 것만 {food} 로 부른다(ate). 무엇을 먹었든 나무라거나 점수를 매기지 않는다. 먹는 이야기에는 food 를 단다. 먹는 일로 힘들어한 회원에게는 나오지 않는다.
  *  · 네 언어의 ui.json 에 같이 넣는다. {d} 운동 날 이름 · {ex} 종목 · {n} 수.
  */
 import type { AskTab } from '../utils/coachBook';
@@ -39,7 +39,7 @@ export interface Facts {
   /** 오늘 새 최고 기록 종목 · 세 번째 같은 기록인 오늘 종목 */
   pr: string | null; stuck: string | null;
   /** 오늘 적은 끼니 · 오늘 먹은 양과 목표 · 지난 7일 가운데 끼니를 적은 날 */
-  slots: readonly string[]; kcal: number; kcalGoal: number; protein: number; proteinGoal: number; mealDays: number;
+  slots: readonly string[]; /** 끼니마다 부를 음식 이름 하나(utils/ateName). 부르기 어색하면 없다 */ ate: Readonly<Record<string, string>>; kcal: number; kcalGoal: number; protein: number; proteinGoal: number; mealDays: number;
   /** 체중을 잰 지(일, 없으면 null) · 지난 2주 흐름이 목표와 같은 쪽인가 */
   weighed: number | null; trend: 'with' | 'against' | null;
   /** 체크인까지 남은 날(0 아래면 지났다) · 목표 몸까지 % */
@@ -65,6 +65,8 @@ export interface Talk {
   every: number;
   when: (f: Facts) => boolean;
   lines: readonly string[];
+  /** 오늘 그 끼니에 적은 음식을 부르는 글({food}). 부를 이름이 있으면 이쪽이 먼저, 다 썼으면 lines */
+  ate?: { slot: string; lines: readonly string[] };
   picks?: readonly Pick[];
   /** 고를 답이 오늘 종목 이름들 */
   pickMoves?: true;
@@ -215,16 +217,22 @@ export const TALKS: readonly Talk[] = [
   { id: 'mealWeek', tabs: ['diet'], rank: 3, every: 14, food: true, when: (f) => f.mealDays >= 5 && wake(f),
     lines: ['지난 일주일 중 {n}일이나 식단을 적으셨어요. 꼼꼼하시네요.', '식단을 {n}일 적으셨네요. 이만큼이면 흐름이 보여요.'], vars: (f) => ({ n: f.mealDays }) },
   { id: 'threeMeals', tabs: ['diet'], rank: 3, every: 5, food: true, any: true, when: (f) => f.hour >= 17 && f.kcal >= f.kcalGoal * 0.6 && ['아침', '점심', '저녁'].every((x) => f.slots.includes(x)), // i18n-skip
+    ate: { slot: '저녁', lines: ['저녁은 {food} 드셨네요. 오늘 세 끼 다 적으셨어요.'] }, // i18n-skip
     lines: ['오늘 세 끼 다 적으셨네요. 이 기록이 나중에 큰 도움이 돼요.', '하루치 식단이 다 찼어요. 잘 챙기셨네요.'] },
 
   // ─── 끼니때 ───
   { id: 'breakfast', tabs: ['diet', 'home'], rank: 2, every: 4, food: true, any: true, when: (f) => f.hour >= 7 && f.hour < 11 && !f.slots.includes('아침'), // i18n-skip
     lines: ['아침은 드셨어요?', '아침 챙겨 드셨어요?', '오늘 아침은 어떻게 하셨어요?'], picks: [{ a: 'ate', label: '먹었어요' }, { a: 'notYet', label: '아직이에요' }, { a: 'noMeal', label: '원래 안 먹어요' }] },
   { id: 'lunch', tabs: ['diet', 'home'], rank: 2, every: 3, food: true, any: true, when: (f) => f.hour >= 12 && f.hour < 15 && !f.slots.includes('점심'), // i18n-skip
+    ate: { slot: '아침', lines: ['아침은 {food} 드셨네요. 점심은 드셨어요?', '아침에 {food} 드셨죠. 점심도 챙겨 드셨어요?'] }, // i18n-skip
     lines: ['점심은 드셨어요?', '점심 맛있게 드셨어요?', '점심시간이네요. 식사는 하셨어요?', '점심은 챙겨 드셨어요?'], picks: [{ a: 'ate', label: '먹었어요' }, { a: 'notYet', label: '아직이에요' }] },
+  { id: 'lunchHad', tabs: ['home', 'diet'], rank: 2, every: 5, food: true, any: true, when: (f) => f.hour >= 12 && f.hour < 16 && !!f.ate.점심, // i18n-skip
+    lines: [], ate: { slot: '점심', lines: ['점심은 {food} 드셨네요. 남은 하루도 힘내세요.', '점심에 {food} 드셨군요. 남은 하루도 편하게 보내세요.', '점심으로 {food} 드셨네요. 물 한 잔 드시고 이어 가세요.'] } }, // i18n-skip
   { id: 'dinnerPlan', tabs: ['home', 'diet'], rank: 2, every: 4, food: true, any: true, when: (f) => f.hour >= 16 && f.hour < 19 && !f.slots.includes('저녁'), // i18n-skip
+    ate: { slot: '점심', lines: ['점심은 {food} 드셨네요. 저녁은 어디서 드세요?', '점심에 {food} 드셨죠. 저녁은 어떻게 하실 거예요?'] }, // i18n-skip
     lines: ['오늘 저녁은 어디서 드세요?', '저녁은 어떻게 하실 거예요?', '오늘 저녁 약속 있으세요?'], picks: [{ a: 'home', label: '집에서 먹어요' }, { a: 'out', label: '밖에서 먹어요' }, { a: 'unsure', label: '아직 몰라요' }] },
   { id: 'dinner', tabs: ['diet'], rank: 2, every: 3, food: true, any: true, when: (f) => f.hour >= 19 && f.hour < 22 && !f.slots.includes('저녁'), // i18n-skip
+    ate: { slot: '점심', lines: ['점심은 {food} 드셨네요. 저녁은 드셨어요?', '점심에 {food} 드셨죠. 저녁도 챙겨 드셨어요?'] }, // i18n-skip
     lines: ['저녁은 드셨어요?', '저녁 맛있게 드셨어요?', '오늘 저녁은 챙겨 드셨어요?'], picks: [{ a: 'ate', label: '먹었어요' }, { a: 'notYet', label: '아직이에요' }] },
 
   // ─── 물어보기 ───

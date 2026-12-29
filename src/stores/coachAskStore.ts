@@ -16,7 +16,7 @@ export type OtherView = OtherAsk & (
 /** hello = 하루의 첫 말이 이 창일 때 물음 앞에 건네는 인사 · 방금 고른 답을 받는 말(이미 옮긴 글) */
 export type AskView = ({ notes: string[] } | { other: OtherView }) & { hello?: string };
 /** 담은 뒤 아래에 잠깐 뜨는 줄 */
-export interface Done { text: string; undo: () => unknown }
+export interface Done { text: string; undo?: () => unknown }
 
 export const useCoachAsk = create<{ cur: AskView | null; done: Done | null }>(() => ({ cur: null, done: null }));
 export const openAsk = (cur: AskView) => useCoachAsk.setState({ cur, done: null });

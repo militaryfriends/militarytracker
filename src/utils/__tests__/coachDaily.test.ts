@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ACT_LABEL, HELLO, REPLIES, TALKS, type Facts } from '../../data/coachTalk';
 import { answerTalk, askGap, between, careOf, holidayOf, missTalk, normTalk, NO_TALK, pickTalk, replyTo, seeTalk, softOf, toldTalk, yesterday } from '../coachDaily';
+import { dishOf } from '../ateName';
 import { hearTalk } from '../coachEar';
 import { normBook } from '../coachBook';
 import { fill, live, PEOPLE, wrong } from './coachDailySim';
 
 const base: Facts = {
   hour: 8, dow: 2, holiday: null, joined: 30, day: '가슴 · 삼두', mins: 50, moves: ['벤치프레스', '딥스', '플라이'], done: false, doneAgo: 0, doneName: '', partial: false, total: 20, gap: 2, didYesterday: false,
-  week: 0, weekAll: 0, idle: 2, away: 1, weekGoal: 4, streak: 0, offDay: false, pr: null, stuck: null, slots: [], kcal: 0, kcalGoal: 2300, protein: 0, proteinGoal: 130, mealDays: 4, weighed: 2, trend: null, checkin: null, pct: null,
+  week: 0, weekAll: 0, idle: 2, away: 1, weekGoal: 4, streak: 0, offDay: false, pr: null, stuck: null, slots: [], ate: {}, kcal: 0, kcalGoal: 2300, protein: 0, proteinGoal: 130, mealDays: 4, weighed: 2, trend: null, checkin: null, pct: null,
   pain: false, soft: false, noFood: false, canChat: true, before: [], like: null, when: null,
 };
 const T = '2027-01-05';
@@ -18,19 +19,57 @@ const c = (h: number, tab: 'home' | 'plan' | 'diet' | 'my' = 'home', autos = 0) 
 test('상황표 — 열쇠가 겹치지 않고, 답마다 받는 말이 있고, 줄표 · 구호 · 몸매 말이 없다', () => {
   const ids = TALKS.map((x) => x.id);
   assert.equal(new Set(ids).size, ids.length);
-  const lines = [...TALKS.flatMap((x) => x.lines), ...Object.values(REPLIES).flatMap((r) => [...r.lines, ...(r.plain ?? [])]), ...Object.values(HELLO).flat()];
+  const lines = [...TALKS.flatMap((x) => [...x.lines, ...(x.ate?.lines ?? [])]), ...Object.values(REPLIES).flatMap((r) => [...r.lines, ...(r.plain ?? [])]), ...Object.values(HELLO).flat()];
   for (const x of lines) {
     assert.ok(!/[—–]/.test(x), x);
     assert.ok(!/뚱뚱|살\s?(좀\s?)?빼|게으|핑계|실망|또 안|왜 안|굶으/.test(x.replace('굶지', '')), x);
     assert.ok(x.length <= 48, `${x.length} ${x}`);
   }
   // 같은 글이 두 상황에 있으면 하나를 쓴 날 다른 하나도 막힌다
-  const say = TALKS.flatMap((x) => x.lines); assert.equal(new Set(say).size, say.length);
+  const say = TALKS.flatMap((x) => [...x.lines, ...(x.ate?.lines ?? [])]); assert.equal(new Set(say).size, say.length);
   for (const x of TALKS) for (const p of x.picks ?? []) { assert.ok(REPLIES[p.re ?? p.a], `${x.id} ${p.label}`); assert.ok((x.picks ?? []).length <= 3); }
   for (const r of Object.values(REPLIES)) if (r.act === 'light' || r.act === 'short' || r.act === 'healed') assert.ok(r.plain?.length, '이어 줄 수 없을 때의 말');
     else if (r.act) assert.ok(ACT_LABEL[r.act]);
   // 빈칸은 채워진다
   for (const x of TALKS) for (const l of x.lines) assert.ok(!/\{/.test(fill(l, x.vars?.({ ...base, pr: 'a', stuck: 'a', like: 'a', weighed: 9 }) ?? {})), `${x.id} ${l}`);
+});
+
+test('오늘 적은 끼니를 알고 말한다 — 이름이 없으면 예전 글, 자주 나오지 않고, 먹는 일로 힘든 회원에게는 하지 않는다', () => {
+  for (const x of TALKS) if (x.ate) { assert.ok(x.food, x.id); for (const l of x.ate.lines) assert.ok(l.includes('{food}'), l); }
+  const f = { ...base, hour: 17, slots: ['점심'], ate: { 점심: '비빔밥' } };
+  assert.equal(pickTalk(f, NO_TALK, c(17, 'diet'))?.line.includes('{food}'), true);
+  assert.equal(pickTalk({ ...f, ate: {} }, NO_TALK, c(17, 'diet'))?.line.includes('{food}'), false);
+  assert.equal(pickTalk({ ...f, hour: 13 }, NO_TALK, c(13, 'diet'))?.talk.id, 'lunchHad');
+  assert.notEqual(pickTalk({ ...f, hour: 13, ate: {} }, NO_TALK, c(13, 'diet'))?.talk.id, 'lunchHad');
+  for (let h = 0; h < 24; h++) assert.ok(!pickTalk({ ...f, hour: h, noFood: true }, NO_TALK, c(h, 'diet'))?.line.includes('{food}'));
+  // 석 달을 날마다 열어도 음식 이름을 부르는 날은 나흘에 하루가 안 된다
+  let log = NO_TALK, n = 0;
+  for (let d = 0; d < 90; d++) {
+    const today = new Date(at(0) + d * 86_400_000).toISOString().slice(0, 10);
+    for (const h of [13, 17, 20]) {
+      const slots = h > 18 ? ['아침', '점심', '저녁'] : ['아침', '점심'];
+      const p = pickTalk({ ...f, hour: h, dow: (2 + d) % 7, slots, kcal: 1900, ate: { 아침: '식빵', 점심: '비빔밥', 저녁: '연어구이' } }, log, { tab: 'diet', today, now: at(h, today), autos: 0 });
+      if (p) { if (p.line.includes('{food}')) n++; log = toldTalk(log, { id: p.talk.id, line: p.line, ask: p.picks.length > 0, extra: p.extra }, { today, now: at(h, today) }); }
+    }
+  }
+  assert.ok(n > 5 && n <= 23, `${n}`);
+});
+test('부를 이름 — 열량이 큰 것 하나. 밥 · 술 · 긴 상품 이름 · 못 먹는 음식 · 다른 언어면 부르지 않는다', () => {
+  const i = (n: string, kcal: number) => ({ n, kcal });
+  const ko = (xs: [string, number][], avoid: RegExp | null = null) => dishOf(xs.map(([n, k]) => i(n, k)), avoid, (x) => x, 'ko');
+  assert.equal(ko([['공기밥', 300], ['김치찌개', 240], ['김', 10]]), '김치찌개');
+  assert.equal(ko([['비빔밥(돌솥)', 620]]), '비빔밥');
+  assert.equal(ko([['공기밥', 300]]), null);
+  assert.equal(ko([['치킨', 500], ['맥주', 900]]), null);
+  assert.equal(ko([['닭가슴살 스테이크 갈릭맛 100g', 160]]), null);
+  assert.equal(ko([['사과', 90], ['바나나', 95], ['우유', 100], ['식빵', 92]]), null, '여러 가지를 조금씩');
+  assert.equal(ko([['새우볶음밥', 600]], /새우/), null);
+  assert.equal(ko([['물', 0]]), null); assert.equal(ko([]), null);
+  assert.equal(dishOf([i('비빔밥', 600)], null, (x) => x, 'en'), null);
+  assert.equal(dishOf([i('Greek yogurt', 150)], null, (x) => x, 'en'), 'Greek yogurt');
+  assert.equal(dishOf([i('White rice', 300), i('Grilled salmon', 280)], null, (x) => x, 'en'), 'Grilled salmon');
+  assert.equal(dishOf([i('白飯', 300), i('カレーライス', 700)], null, (x) => x, 'ja'), 'カレーライス');
+  assert.equal(dishOf([i('米饭', 300), i('番茄炒蛋', 250)], null, (x) => x, 'zh'), '番茄炒蛋');
 });
 
 test('하루 두 번, 물음 창과 합쳐 세 번까지. 가입한 날은 말하지 않는다', () => {

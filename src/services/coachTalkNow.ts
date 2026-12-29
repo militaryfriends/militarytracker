@@ -27,6 +27,8 @@ import { prefsOf } from '../utils/restPref';
 import { currentStreakDays, isTimed, personalBest, setScore, weekStreak } from '../utils/stats';
 import { isMaxSub, isProSub, normalizeSub } from '../utils/subscription';
 import { eatenOn } from '../utils/todayEaten';
+import { dishOf } from '../utils/ateName';
+import { avoidOf } from '../utils/myPlan';
 import { careDay, dayMinutes, fitCtx, isOn, lightDaysOf, todayOf } from '../utils/todayFit';
 import { planTune, type TunePlan } from '../utils/tunePlan';
 import { getNudgePrefs } from './reminders';
@@ -94,6 +96,9 @@ export function factsNow(at: number = Date.now()): Facts | null {
   const last = done ? mine[0] : null;
   const planned = last && s.plan?.days[last.dayIdx]?.name === last.dayName ? s.plan.days[last.dayIdx].ids.length : 0;
   const eaten = eatenOn(s.meals, user.uid, date);
+  const mineToday = s.meals.filter((m) => m.date === date && m.userId === user.uid);
+  const avoid = avoidOf(s.profile?.allergy);
+  const dish = (slot: string) => dishOf(mineToday.filter((m) => m.t === slot).flatMap((m) => m.items), avoid, tr, getLang());
   const body = calcBodyStats(s.profile, s.weights, s.project);
   const weights = s.weights.filter((w) => w.userId === user.uid);
   const weighed = weights.length ? Math.max(0, Math.min(...weights.map((w) => between(w.date, date)))) : null;
@@ -124,7 +129,8 @@ export function factsNow(at: number = Date.now()): Facts | null {
     idle: moved ? between(moved.date, date) : null, away: log.seen === today ? log.away : log.seen ? between(log.seen, today) : null, weekGoal: s.plan?.days.length ?? 0, streak: currentStreakDays(s.logs),
     offDay: !!week && week.some((x) => x !== null) && week[now.getDay()] === null,
     pr: ((id) => (id ? nameOf(id) : null))(done ? newBest(mine, before, user.stats?.pr) : null), stuck: ((id) => (id ? nameOf(id) : null))(sameThrice(ids, lifts)),
-    slots: [...new Set(s.meals.filter((m) => m.date === date && m.userId === user.uid).map((m) => m.t))], kcal: eaten?.kcal ?? 0, kcalGoal: body?.kcal ?? 0, protein: eaten?.p ?? 0, proteinGoal: body?.protein ?? 0,
+    slots: [...new Set(mineToday.map((m) => m.t))],
+    ate: Object.fromEntries([...new Set(mineToday.map((m) => m.t))].flatMap((x) => { const n = dish(x); return n ? [[x, n]] : []; })), kcal: eaten?.kcal ?? 0, kcalGoal: body?.kcal ?? 0, protein: eaten?.p ?? 0, proteinGoal: body?.protein ?? 0,
     mealDays: new Set(s.meals.filter((m) => m.userId === user.uid && between(m.date, date) >= 1 && between(m.date, date) <= 7).map((m) => m.date)).size,
     weighed, trend: trendOf(weights, want, date),
     checkin: checkinDueIn(s.project, s.checkins, pro, at), pct: run ? projectNow(run, s.checkins, s.weights, at).pct : null,
@@ -192,7 +198,7 @@ export function talkNow(tab: AskTab, at: number = Date.now()): TalkView | null {
     ...b, talk: toldTalk(b.talk, { id: talk.id, line: p.line, ask, extra: p.extra }, { today, now: at }),
     day: today, autos: (b.day === today ? b.autos : 0) + 1, hints: b.day === today ? b.hints : 0,
   }));
-  return { id: talk.id, text: withName(talk.id, withHello(p, t(p.line, talk.vars?.(f) ?? {}), f, book.talk.day !== today, today), today), ...(quote ? { quote } : {}), picks, ask, reply: false };
+  return { id: talk.id, text: withName(talk.id, withHello(p, t(p.line, { ...(talk.vars?.(f) ?? {}), ...(talk.ate ? { food: f.ate[talk.ate.slot] } : {}) }), f, book.talk.day !== today, today), today), ...(quote ? { quote } : {}), picks, ask, reply: false };
 }
 
 /** 물음 창이 하루의 첫 말이면 창 안에 먼저 건넬 인사. 창 하나로 센다 */
