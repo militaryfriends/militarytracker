@@ -5,7 +5,7 @@
  */
 import type { WeightRecord, WorkoutLog } from '../types';
 import { logsIn } from './didWell';
-import { YEAR, yearOpen, type YearSaved } from './year2027';
+import { firstScene, vowStop, YEAR, yearOpen, type Vow, type YearSaved } from './year2027';
 import { monthIn } from './yearMonths';
 
 const DAY = 86_400_000;
@@ -20,14 +20,44 @@ export const REST_GAP = 4;
 /** 3주째라도 어제오늘 운동한 사람은 흔들리는 것이 아니다 */
 export const SHAKE_GAP = 2;
 
+/** 쉬다 온 것으로 치는 날수. 주 1~2일 하는 사람은 계획대로 해도 사흘을 쉰다. 그 간격을 넘겨야 쉬다 온 것이다 */
+export const restGap = (days: number): number => Math.max(REST_GAP, Math.ceil(7 / Math.max(1, days)) + 1);
+
+/** 마지막으로 운동한 주(월~일)에 계획한 만큼 다 했고 아직 이레가 안 지났다 : 계획대로 쉬는 것이지 흔들리는 것이 아니다 */
+export function weekKept(dates: readonly string[], today: string, days: number): boolean {
+  const last = dates.reduce((a, d) => (d > a ? d : a), '');
+  if (!last || daysTo(last, today) >= 7) return false;
+  const mon = noOf(last) - ((noOf(last) + 3) % 7);
+  return new Set(dates.filter((d) => noOf(d) >= mon && noOf(d) < mon + 7)).size >= Math.max(1, days);
+}
+
 /** lastLog = 마지막으로 운동한 날. 아직 한 번도 안 했으면 다짐을 적은 날부터 센다 */
-export function shakeDue(o: { today: string; saved: YearSaved | null; careful: boolean; doneToday: boolean; lastLog: string | null; /** 주 며칠 */ days: number; /** 회원이 정한 쉬는 날 */ offDay: boolean }): boolean {
+export function shakeDue(o: { today: string; saved: YearSaved | null; careful: boolean; doneToday: boolean; lastLog: string | null; /** 주 며칠 */ days: number; /** 회원이 정한 쉬는 날 */ offDay: boolean; /** weekKept */ kept?: boolean }): boolean {
   const v = o.saved?.vow;
-  if (!v || o.saved?.shake || o.careful || o.doneToday || o.offDay || !yearOpen(o.today) || !monthIn(o.today)) return false;
+  if (!v || o.saved?.shake || o.careful || o.doneToday || o.offDay || o.kept || !yearOpen(o.today) || !monthIn(o.today)) return false;
   const from = o.lastLog && o.lastLog > v.on ? o.lastLog : v.on;
   const gap = daysTo(from, o.today);
-  // 주 1~2일 하는 사람은 계획대로 해도 사흘을 쉰다. 그 간격을 넘겨야 쉬다 온 것이다
-  return gap >= Math.max(REST_GAP, Math.ceil(7 / Math.max(1, o.days)) + 1) || (daysTo(v.on, o.today) >= SHAKE_DAYS && gap >= SHAKE_GAP);
+  return gap >= restGap(o.days) || (daysTo(v.on, o.today) >= SHAKE_DAYS && gap >= SHAKE_GAP);
+}
+
+// ─── 내 이유 되돌려주기(12/30 케어 ⑦) ───────────────────────────────────────
+
+/** 가입 일주일쯤 : 엿새째부터 스무 날까지 */
+export const WHY_FROM = 6;
+export const WHY_TO = 20;
+/** 적은 지 얼마 안 된 말은 돌려주지 않는다 · 흔들릴 때 장면으로 돌려준 뒤에도 한동안 */
+const WHY_OLD = 3;
+const WHY_AFTER_SHAKE = 14;
+/** 왜 시작했는지 코치가 물어도 되나. 한 번만. 새해 첫날 장면이 물을 사람과 이미 적었거나 안 적겠다고 한 사람에게는 묻지 않는다 */
+export const whyAsks = (saved: YearSaved | null, today: string, joined: string): boolean =>
+  !!saved && !saved.vow && !saved.asked && !saved.skip && firstScene({ today, joined, saved, young: false, careful: false, body: true }) === null;
+/** 오늘 돌려줘도 되는 회원의 한 줄. 적을 때 거른 말이라도 한 번 더 본다 */
+export function whyBack(saved: YearSaved | null, today: string, heightCm: number | null): Vow | null {
+  const v = saved?.vow;
+  if (!v || daysTo(v.on, today) < WHY_OLD) return null;
+  const shook = saved?.shake ? daysTo(saved.shake, today) : WHY_AFTER_SHAKE;
+  if (shook >= 0 && shook < WHY_AFTER_SHAKE) return null;
+  return 'text' in v && vowStop(v.text, heightCm) ? null : v;
 }
 
 // ─── 달 닫기 ────────────────────────────────────────────────────────────────

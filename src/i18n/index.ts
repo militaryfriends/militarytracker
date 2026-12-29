@@ -125,10 +125,12 @@ function syncHtmlLang(lang: Lang) {
 
 export type Vars = Record<string, string | number | null | undefined>;
 
+/** 회원이 직접 적은 말 : 사전에 같은 글자가 있어도 옮기지 않는다 */
+const OWN = new Set(['said', 'vow']);
 function fill(s: string, vars?: Vars): string {
   if (!vars) return s;
   // 끼는 값이 한국어 데이터(종목 이름 · 루틴 날 이름 …)면 그것도 사전에서 바꾼다
-  return s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars && vars[k] != null ? tr(String(vars[k])) : m));
+  return s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars && vars[k] != null ? (OWN.has(k) ? String(vars[k]) : tr(String(vars[k]))) : m));
 }
 
 /** 지금 언어의 사전 · 패턴(한국어면 쓰지 않는다) */

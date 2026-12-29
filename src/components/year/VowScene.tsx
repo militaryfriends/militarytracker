@@ -17,7 +17,7 @@ import { careReply } from '../../utils/coachCare';
 import { cleanVow, VOW_MAX, vowPicks, VOWS, vowStop, YEAR, type Vow } from '../../utils/year2027';
 import { CoachLine } from './CoachLine';
 
-export function VowScene({ today, young, heightCm, first, big, size, edit, had, onVow, onSkip, onDone }: {
+export function VowScene({ today, young, heightCm, first, big, size, edit, why, had, onVow, onSkip, onDone }: {
   today: string; young: boolean; heightCm: number | null;
   /** 아직 한 번도 운동하지 않았다 */
   first: boolean;
@@ -26,6 +26,8 @@ export function VowScene({ today, young, heightCm, first, big, size, edit, had, 
   size: { width: number; height: number };
   /** 회원이 고쳐 쓰려고 열었다 · 그때 적혀 있던 말 */
   edit?: boolean; had?: Vow | null;
+  /** 새해가 아닌 때 : 왜 시작했는지로 묻는다(12/30 케어 ⑦) */
+  why?: boolean;
   onVow: (v: Vow) => void;
   /** 안 적겠다(닫기는 onDone) */
   onSkip: () => void;
@@ -88,7 +90,8 @@ export function VowScene({ today, young, heightCm, first, big, size, edit, had, 
       <View style={[s.root, { width: w, paddingTop: insets.top + (low ? 8 : 26) }]}>
         {care ? null : (
           <Animated.View entering={show ? FadeIn.duration(DURATION.base) : undefined} style={year}>
-            <Text noTr style={[s.year, (low || writing) && s.yearLow]} maxFontSizeMultiplier={1}>{String(YEAR)}</Text>
+            {why ? <Text style={s.why} maxFontSizeMultiplier={1.2} accessibilityRole="header">{t('왜 시작하셨어요?')}</Text>
+              : <Text noTr style={[s.year, (low || writing) && s.yearLow]} maxFontSizeMultiplier={1}>{String(YEAR)}</Text>}
           </Animated.View>
         )}
         <Animated.View style={[s.fill, rest]}>
@@ -100,14 +103,14 @@ export function VowScene({ today, young, heightCm, first, big, size, edit, had, 
             </ScrollView>
           ) : (
             <ScrollView contentContainerStyle={[s.list, { paddingBottom: 16 + keys }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-              <Text style={s.ask} maxFontSizeMultiplier={1.3} accessibilityRole="header">
-                {today < `${YEAR}-01-01` ? t('새해 끝에 이루고 싶은 한 가지만요.') : t('올해 끝에 이루고 싶은 한 가지만요.')}
+              <Text style={s.ask} maxFontSizeMultiplier={1.3} accessibilityRole={why ? undefined : 'header'}>
+                {why ? t('이루고 싶은 것 한 가지면 돼요.') : today < `${YEAR}-01-01` ? t('새해 끝에 이루고 싶은 한 가지만요.') : t('올해 끝에 이루고 싶은 한 가지만요.')}
               </Text>
               {writing ? (
                 <>
                   <TextInput style={s.input} value={text} onChangeText={(v) => { setText(v); setNo(null); }} maxLength={VOW_MAX} autoFocus
                     placeholder={t(VOWS[rows[0]])} placeholderTextColor={colors.muted} returnKeyType="done" onSubmitEditing={write}
-                    accessibilityLabel={t('올해 이루고 싶은 한 가지')} maxFontSizeMultiplier={1.3} />
+                    accessibilityLabel={why ? t('시작한 이유') : t('올해 이루고 싶은 한 가지')} maxFontSizeMultiplier={1.3} />
                   {no ? <Text noTr style={s.no} accessibilityRole="alert">{no}</Text> : null}
                   <PressableScale style={[s.save, !cleanVow(text) && s.off]} onPress={write} disabled={!cleanVow(text)} dimDisabled={false} accessibilityRole="button">
                     <Text style={s.saveTxt} maxFontSizeMultiplier={1.3}>{t('이 말로 적어 둘게요')}</Text>
@@ -149,7 +152,7 @@ export function VowScene({ today, young, heightCm, first, big, size, edit, had, 
           )}
           {vow && done && !writing && !care ? (
             <Animated.View entering={reduce ? undefined : FadeInDown.duration(DURATION.base)} style={[s.sheet, { marginBottom: insets.bottom + (low ? 10 : 20) }]}>
-              <CoachLine text={t('적어 뒀어요. 흔들리는 날에 이 말 그대로 돌려드릴게요.')} />
+              <CoachLine text={why ? t('적어 뒀어요. 쉬다 오신 날에 이 말 그대로 돌려드릴게요.') : t('적어 뒀어요. 흔들리는 날에 이 말 그대로 돌려드릴게요.')} />
               <PressableScale style={s.go} onPress={onDone} accessibilityRole="button">
                 <Text noTr style={s.goTxt} maxFontSizeMultiplier={1.3}>{edit ? t('닫기') : first ? t('첫 운동 보러 가기') : t('오늘 운동 보러 가기')}</Text>
               </PressableScale>
@@ -165,6 +168,7 @@ const s = themed(() => StyleSheet.create({
   fill: { flex: 1 },
   root: { flex: 1, alignSelf: 'center' },
   year: { fontFamily: FONT.num, fontSize: 118, lineHeight: 122, color: colors.ink, textAlign: 'center' },
+  why: { fontSize: 30, lineHeight: 40, fontWeight: '800', color: colors.ink, textAlign: 'center', letterSpacing: -0.5, paddingHorizontal: 20, paddingTop: 22, paddingBottom: 8 },
   yearLow: { fontSize: 78, lineHeight: 82 },
   list: { paddingHorizontal: 20, paddingBottom: 16 },
   ask: { fontSize: 17, lineHeight: 25, fontWeight: '600', color: colors.mid, textAlign: 'center', marginBottom: 18 },

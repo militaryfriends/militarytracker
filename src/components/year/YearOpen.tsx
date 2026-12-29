@@ -20,12 +20,13 @@ import { loadOnce } from '../../services/onceNote';
 import { LOGS_KEEP, sawMyDoc } from '../../services/session';
 import { getNudgePrefs } from '../../services/reminders';
 import { localDate } from '../../services/workoutService';
-import { loadYear, markYear, useAskVow, useYear } from '../../services/year';
+import { factsNow, nudgedNow } from '../../services/coachTalkNow';
+import { askedWhy, loadYear, markYear, useAskVow, useYear } from '../../services/year';
 import { holdsAll } from '../../utils/didWell';
 import { youngForFastCut } from '../../utils/projection';
 import { firstScene, reachMonth, vowStop, YEAR, YEAR_FROM, yearLive, yearOpen, type Vow, type YearPlan, type YearSaved } from '../../utils/year2027';
 import { monthIn, sameMonths, type YearMonths } from '../../utils/yearMonths';
-import { closeDue, closeLogs, CLOSE_LEAST, shakeDue, topRise, weightRow, type Close } from '../../utils/yearScenes';
+import { closeDue, closeLogs, CLOSE_LEAST, shakeDue, topRise, weekKept, weightRow, type Close } from '../../utils/yearScenes';
 import { normLog } from '../../utils/careLog';
 import { lastRest } from '../../utils/restDays';
 import { DURATION } from '../../ui';
@@ -48,7 +49,7 @@ const CLOSE_HOUR = 20;
 
 type Shown =
   | { scene: 'bodies'; now: NowBody; plan: YearPlan; young: boolean; first: boolean }
-  | { scene: 'vow'; young: boolean; big: boolean; first: boolean; /** 회원이 고쳐 쓰려고 열었다 */ edit?: boolean }
+  | { scene: 'vow'; young: boolean; big: boolean; first: boolean; /** 회원이 고쳐 쓰려고 열었다 */ edit?: boolean; /** 새해 다짐이 아니라 시작한 이유로 묻는다 */ why?: boolean }
   | { scene: 'shake'; vow: Vow; now: NowBody | null; plan: YearPlan | null }
   | { scene: 'close'; view: CloseView };
 type Due = { kind: 'first' } | { kind: 'close'; close: Close } | { kind: 'shake'; vow: Vow };
@@ -64,13 +65,15 @@ function dueOf(o: { today: string; joined: string; saved: YearSaved; uid: string
   const dates = st.logs.filter((l) => l.userId === uid && l.totalSets > 0).map((l) => l.date);
   const doneToday = dates.includes(today);
   const close = closeDue({ today, joined, closed: saved.closed ?? {} });
-  if (close && (close.to < today || doneToday || new Date().getHours() >= CLOSE_HOUR)) return { kind: 'close', close };
+  // 흔들릴 때 장면을 본 날에는 닫지 않는다. 사흘 안에 다시 온 날 닫는다
+  if (close && saved.shake !== today && (close.to < today || doneToday || new Date().getHours() >= CLOSE_HOUR)) return { kind: 'close', close };
   const v = saved.vow;
   const { week } = getNudgePrefs();
   // 며칠 쉬겠다고 한 사람은 흔들리는 것이 아니다 : 쉬는 동안에는 없고, 돌아오는 날부터 다시 센다(12/30 케어와 합치며)
   const rest = lastRest(normLog(st.careLog).rests, st.logs[0]?.createdAt);
   const lastLog = [...dates, ...(rest ? [rest.back] : [])].reduce<string | null>((a, d) => (!a || d > a ? d : a), null);
-  if (!v || !shakeDue({ today, saved, careful: false, doneToday, lastLog, days: st.plan?.days.length ?? st.profile?.days ?? 3, offDay: !!week && week.some((x) => x !== null) && week[new Date().getDay()] === null })) return null;
+  const goal = st.plan?.days.length ?? st.profile?.days ?? 3;
+  if (!v || !shakeDue({ today, saved, careful: false, doneToday, lastLog, days: goal, kept: weekKept(dates, today, goal), offDay: !!week && week.some((x) => x !== null) && week[new Date().getDay()] === null })) return null;
   // 적을 때 거른 말이라도 돌려주기 전에 한 번 더 본다
   const height = a?.input.heightCm ?? null;
   return 'text' in v && vowStop(v.text, height) ? null : { kind: 'shake', vow: v };
@@ -116,8 +119,11 @@ export function YearOpen() {
 
   // 가입하는 동안 미리 읽어 둔다 : 오늘 탭이 보였다가 덮이지 않게
   useEffect(() => {
-    if (!uid || !yearLive(today)) return;
-    void loadYear(uid); void loadOnce(uid); void loadLedger(uid);
+    if (!uid) return;
+    // 시작한 이유(12/30 케어 ⑦)는 새해가 아니어도 읽는다
+    void loadYear(uid);
+    if (!yearLive(today)) return;
+    void loadOnce(uid); void loadLedger(uid);
   }, [uid, today, wake]);
   useEffect(() => {
     const l = AppState.addEventListener('change', (st) => { if (st === 'active') setWake((n) => n + 1); });
@@ -136,8 +142,8 @@ export function YearOpen() {
   useEffect(() => {
     if (ask === asked) return;
     setAsked(ask);
-    if (uid && saved && !cur) setCur({ scene: 'vow', young: mine.young, big: false, first: false, edit: true });
-  }, [ask, asked, uid, saved, cur, mine.young]);
+    if (uid && saved && !cur) setCur({ scene: 'vow', young: mine.young, big: false, first: false, edit: true, why: askedWhy() || !(yearOpen(today) || (today <= `${YEAR}-12-31` && saved.vow && yearOpen(saved.vow.on))) });
+  }, [ask, asked, uid, saved, cur, mine.young, today]);
 
   useEffect(() => {
     if (cur || !uid || !saved || !due || path !== '/tabs/home' || carefulNow()) return;
@@ -164,6 +170,9 @@ export function YearOpen() {
             wroteNow('cheer');
             setCur({ scene: 'close', view });
           } else if (due.kind === 'shake') {
+            // 아프다 · 피곤하다고 한 사람에게는 10분도 권하지 않는다. 그 말을 이어받는 물음(careTalk)이 먼저다
+            const f = factsNow();
+            if (nudgedNow() || !f || f.soft || f.pain || f.hurtDay || f.restBack || f.resting) return;
             markYear(uid, { shake: today });
             wroteNow('talk');
             setCur({ scene: 'shake', vow: due.vow, now: mine.now, plan: mine.running && !mine.young ? mine.plan : null });
@@ -210,7 +219,7 @@ function Stage({ cur, uid, vow, onScene }: { cur: Shown; uid: string; vow: Vow |
           <BodiesScene now={cur.now} plan={cur.plan} size={size} onLeave={leave}
             onDone={() => { markYear(uid, { asked: today }); onScene(vow ? null : { scene: 'vow', young: cur.young, first: cur.first, big: true }); }} />
         ) : cur.scene === 'vow' ? (
-          <VowScene today={today} young={cur.young} heightCm={height} first={cur.first} big={cur.big} size={size} edit={cur.edit} had={vow}
+          <VowScene today={today} young={cur.young} heightCm={height} first={cur.first} big={cur.big} size={size} edit={cur.edit} why={cur.why} had={vow}
             onVow={(v) => markYear(uid, { vow: v, skip: false })} onSkip={() => markYear(uid, { skip: true })} onDone={close} />
         ) : cur.scene === 'shake' ? (
           <ShakeScene vow={cur.vow} now={cur.now} plan={cur.plan} size={size} onClose={close} />

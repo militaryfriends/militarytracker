@@ -33,11 +33,11 @@ function VowLine({ uid }: { uid: string | undefined }) {
   const v = useYear(uid);
   if (!v || carefulNow() || (!v.vow && v.skip)) return null;
   return v.vow ? (
-    <PressableScale style={s.vow} onPress={askVow} accessibilityRole="button" accessibilityLabel={t('내 다짐, {vow}, 고쳐 쓰기', { vow: vowText(v.vow) })}>
+    <PressableScale style={s.vow} onPress={() => askVow()} accessibilityRole="button" accessibilityLabel={t('내 다짐, {vow}, 고쳐 쓰기', { vow: vowText(v.vow) })}>
       <Text noTr style={s.vowTxt} maxFontSizeMultiplier={1.3}>{vowText(v.vow)}</Text>
     </PressableScale>
   ) : (
-    <PressableScale style={s.add} onPress={askVow} accessibilityRole="button">
+    <PressableScale style={s.add} onPress={() => askVow()} accessibilityRole="button">
       <Text style={s.addTxt} maxFontSizeMultiplier={1.3}>{t('올해 이루고 싶은 한 가지 적기')}</Text>
       <Ionicons name="chevron-forward" size={15} color={colors.muted} />
     </PressableScale>

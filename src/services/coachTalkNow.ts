@@ -5,7 +5,7 @@
  */
 import { projectNow, checkinDueIn, weekMove } from '../components/body/progress';
 import { CARDIO_DAY_IDX } from '../data/cardio';
-import { ACT_LABEL, HELLO, type Act, type Ans, type Facts, type Pick } from '../data/coachTalk';
+import { ACT_LABEL, HELLO, TALKS, type Act, type Ans, type Facts, type Pick } from '../data/coachTalk';
 import { exById } from '../data/exercises';
 import { dayIdsNow, todayDayNow } from '../hooks/useTodayDay';
 import { getLang, t, tr } from '../i18n';
@@ -39,9 +39,10 @@ import { monthsToday, weekRun } from '../utils/stageCheer';
 import { ASSISTED } from '../utils/yearScenes';
 import { cutOf, normLog } from '../utils/careLog';
 import type { Joint } from '../data/joints';
-import { careAnswer, careFacts } from './careFollow';
+import { askedWhyNow, careAnswer, careFacts, whyFacts } from './careFollow';
 import { closeHurt, nameNow, noteHurt, todayBack } from './careNow';
-import { EASED_BACK } from '../data/careTalk';
+import { EASED_BACK, WHY_HELLO } from '../data/careTalk';
+import { weekKept } from '../utils/yearScenes';
 
 const DAY = 86_400_000;
 const isLift = (l: WorkoutLog) => l.dayIdx !== CARDIO_DAY_IDX && l.totalSets > 0;
@@ -137,12 +138,17 @@ export function factsNow(at: number = Date.now()): Facts | null {
   const crisis = kinds.some((x) => x.k === 'crisis' && at - x.at < 14 * DAY);
   const food = kinds.some((x) => x.k === 'eating' || x.k === 'pills');
   const followed = careFacts({ ids, mine, lifts, today });
+  const said2 = whyFacts(user.uid, user.createdAt, at);
+  // 위기 · 먹는 문제를 말한 지 얼마 안 된 회원에게는 시작한 이유를 묻지도 돌려주지도 않는다
+  const why = crisis || food || kept.noFood ? { shook: said2.shook } : said2;
+  // '흔들릴 때' 장면에서 쉬겠다고 했거나 그냥 닫은 날에는 운동하자는 말을 또 꺼내지 않는다
+  const off = followed.resting || (why.shook && !done && !isOn(care));
   return {
     hour: now.getHours(), dow: now.getDay(), holiday: holidayOf(date, getLang()),
     run: weekRun(lifts.map((l) => l.date), date, s.logs.length < LOGS_KEEP, normLog(s.careLog).rests), months: monthsToday(careDay(first), today), trial: normalizeSub(user.sub).status === 'trial',
     joined: localDate(new Date(first)) === date ? 0 : between(careDay(first), today),
     // 쉬겠다고 한 동안에는 오늘 할 운동이 없는 것으로 본다 — 운동하자는 말도, 며칠 만이라는 말도 나오지 않는다(12/30)
-    day: day && ids.length && !followed.resting ? tr(day.name) : null, mins: care.mins ? Math.min(care.mins, mins) : mins, moves: ids.map(nameOf),
+    day: day && ids.length && !off ? tr(day.name) : null, mins: care.mins ? Math.min(care.mins, mins) : mins, moves: ids.map(nameOf),
     done, doneAgo: last ? Math.max(0, (at - Date.parse(last.createdAt)) / 3_600_000) : 0, doneName: last ? tr(last.dayName) : '',
     partial: !!last && planned > 0 && last.exercises.length * 2 < planned && !lightDaysOf(s.care).includes(last.date) && !(s.care.asks ?? []).some((x) => x.on === today)
       // 시간 · 아픈 곳 · 오늘만 바꾸기로 줄인 날은 다 한 것이다
@@ -165,7 +171,7 @@ export function factsNow(at: number = Date.now()): Facts | null {
     soft: softOf(log, today) || crisis || food || kept.soft,
     noFood: crisis || food || kept.noFood,
     canChat: pro,
-    ...followed,
+    ...followed, ...why, kept: weekKept(lifts.map((l) => l.date), date, s.plan?.days.length ?? 3),
     before: yesterday(log, today), like: log.like ? nameOf(log.like) || null : null, when: log.when ?? null,
   };
 }
@@ -218,6 +224,7 @@ export function talkNow(tab: AskTab, at: number = Date.now()): TalkView | null {
   if (!p) return null;
   const { talk } = p;
   if (talk.cheer) wroteNow('cheer', true, at);
+  if (talk.id === 'whyAsk') askedWhyNow(useAuthStore.getState().user?.uid ?? '', at);
   const moves = talk.pickMoves ? dayIdsNow().slice(0, 3).filter((id) => nameOf(id)) : [];
   const picks = talk.pickMoves ? moves.map((id) => ({ label: nameOf(id), a: 'like' as Ans, key: 'like', like: id }))
     : p.picks.map((x: Pick) => ({ label: t(x.label), a: x.a, key: x.re ?? x.a }));
@@ -236,6 +243,22 @@ export function talkNow(tab: AskTab, at: number = Date.now()): TalkView | null {
 function stuckNow(): string | null {
   const s = useAppStore.getState();
   return s.plan ? sameThrice(dayIdsNow(), s.logs.filter(isLift).sort(newFirst)) : null;
+}
+
+/** 이레 넘게 쉬다 온 회원에게 묻는 창의 첫 줄 : 직접 적은 시작한 이유(whyBack 과 같은 한 번으로 센다) */
+export function whyHello(at: number = Date.now()): string | undefined {
+  const f = factsNow(at);
+  const today = careDay(at);
+  const told = logNow().last.whyBack;
+  if (!f?.why || f.y27 || f.soft || f.pain || f.hurtDay || (told && between(told, today) < 30)) return undefined;
+  edit((l) => toldTalk(l, { id: 'whyBack', line: WHY_HELLO }, { today, now: at }));
+  return t(WHY_HELLO, { said: f.why });
+}
+/** 오늘 이미 운동하자고 했거나 적은 말을 돌려줬나 : 그런 날에는 '흔들릴 때' 장면(새해)을 띄우지 않는다 */
+export function nudgedNow(at: number = Date.now()): boolean {
+  const today = careDay(at);
+  const book = normBook(useAppStore.getState().coachBook);
+  return (book.day === today && book.hints > 0) || TALKS.some((x) => (x.push || x.id === 'pct50why' || x.id === 'gap21') && book.talk.last[x.id] === today);
 }
 
 /** 물음 창이 하루의 첫 말이면 창 안에 먼저 건넬 인사. 창 하나로 센다 */

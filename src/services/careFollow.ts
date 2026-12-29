@@ -8,6 +8,7 @@ import { exById } from '../data/exercises';
 import { jointWords, type Joint } from '../data/joints';
 import { t, tr } from '../i18n';
 import { useAppStore } from '../stores/appStore';
+import { useAuthStore } from '../stores/authStore';
 import { setDone, type OtherView } from '../stores/coachAskStore';
 import type { WorkoutLog } from '../types';
 import { heavyToday, hurtToday, triedToday } from '../utils/careFollow';
@@ -19,6 +20,9 @@ import { normBook } from '../utils/coachBook';
 import { lastSetsOf } from '../utils/stats';
 import { careDay, fitCtx, lightDaysOf, substitute, todayOf } from '../utils/todayFit';
 import { closeHurt, closeTried, easeToday, noteHeavy } from './careNow';
+import { askVow, markYear, vowText, yearNow } from './year';
+import { whyAsks, whyBack } from '../utils/yearScenes';
+import { localDate } from './workoutService';
 
 const nameOf = (id: string): string => tr(exById(id)?.n ?? '');
 interface Now { ids: readonly string[]; mine: readonly WorkoutLog[]; lifts: readonly WorkoutLog[]; today: string }
@@ -59,9 +63,24 @@ export function careFacts(n: Now): CareFacts {
   };
 }
 
+/** 시작한 이유(⑦) — 이 기기에 적힌 것만 본다. 아직 못 읽었으면 묻지도 돌려주지도 않는다 */
+export function whyFacts(uid: string, createdAt: string | undefined, at: number): Pick<CareFacts, 'why' | 'whyAsk' | 'shook'> {
+  const s = useAppStore.getState();
+  const saved = yearNow(uid);
+  const today = localDate(new Date(at));
+  const v = whyBack(saved, today, s.analysis?.userId === uid ? s.analysis.input.heightCm : null);
+  return { why: v ? vowText(v) : null, whyAsk: whyAsks(saved, today, localDate(new Date(createdAt ?? 0))), shook: saved?.shake === today };
+}
+/** 물었다고 적는다. 답이 없었어도 다시 묻지 않는다 */
+export const askedWhyNow = (uid: string, at: number): void => markYear(uid, { asked: localDate(new Date(at)) });
+
+const markWhy = (add: { skip: true }): void => { const uid = useAuthStore.getState().user?.uid; if (uid) markYear(uid, add); };
+
 /** 회원이 답을 골랐다. end = 여기서 끝(아래 한 줄로 알렸다) · ask = 이어서 열 창 · light = 오늘을 바로 가볍게 · pain/healed = 오늘 운동을 바꿀지 물을 부위 */
 export function careAnswer(id: string, a: string, stuck: string | null): { end?: true; light?: true; ask?: OtherView; pain?: Joint[]; healed?: Joint[] } {
   const was = seen;
+  if (a === 'why') { askVow(true); return { end: true }; }
+  if (id === 'whyAsk') markWhy({ skip: true });
   if (a === 'pause') return { ask: { key: `pause:${Date.now()}`, tabs: [], kind: 'pause' } };
   if (id === 'restBack' && a === 'backLight') return { light: true };
   if (id === 'stuck' && a === 'heavy' && stuck) noteHeavy(stuck);

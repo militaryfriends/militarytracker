@@ -84,7 +84,8 @@ test('일상 말 가운데 먼저 나온다. 끝낸 뒤 · 하루 세 번을 채
 });
 
 test('부추기지 않는다 · 물음마다 고를 답이 셋까지', () => {
-  for (const x of CARE_TALKS) { assert.ok(!x.push, x.id); assert.ok((x.picks?.length ?? 0) <= 3, x.id); }
+  for (const x of CARE_TALKS) { assert.ok(!x.push || x.id === 'whyBack', x.id); // whyBack 은 push 라서 아프거나 힘든 회원에게 안 나온다
+    assert.ok((x.picks?.length ?? 0) <= 3, x.id); }
 });
 
 test('화면 — 지난 기록 줄은 사실 그대로, 흐린 무게만 낮춘다. 아픈 곳은 한 길로 적는다', () => {

@@ -25,7 +25,7 @@ import { anyPopup, useCover, useOtherPopup, usePopup } from '../stores/popupStor
 import { askNowCtx } from '../services/coachDo';
 import { quietChat } from '../utils/coachAsk';
 import { othersNow } from '../services/coachOthers';
-import { helloNow, hushNow, seenNow, talkNow, type TalkView } from '../services/coachTalkNow';
+import { helloNow, hushNow, seenNow, talkNow, whyHello, type TalkView } from '../services/coachTalkNow';
 import { dayIdsNow } from '../hooks/useTodayDay';
 import { moneySlot } from '../services/nudgeLedger';
 import { markShown, nextAsk, type AskTab } from '../utils/coachBook';
@@ -87,7 +87,7 @@ export function CoachAsk({ path, busy }: { path: string; busy: boolean }) {
       const book = st.coachBook.day === ctx.care ? { ...st.coachBook, autos: st.coachBook.autos + moneySlot() } : st.coachBook;
       const pick = nextAsk(book, tab, ctx, tab === 'diet' || tab === 'my' ? [] : othersNow());
       if (!pick) { setTalk(talkNow(tab)); return; }
-      const hello = helloNow();
+      const hello = ('other' in pick && pick.other.kind === 'back' ? whyHello() : undefined) ?? helloNow();
       st.editBook((b) => markShown(b, pick, ctx.care));
       openAsk({ ...('notes' in pick ? { notes: pick.notes.map((n) => n.id) } : { other: pick.other }), ...(hello ? { hello } : {}) });
     };

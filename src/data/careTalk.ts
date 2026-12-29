@@ -5,6 +5,7 @@
  */
 import type { WhyCut } from '../utils/careLog';
 import type { Then } from '../utils/careThen';
+import { restGap, WHY_FROM, WHY_TO } from '../utils/yearScenes';
 import type { Facts, Reply, Talk } from './coachTalk';
 
 export const WHY_LIGHT: Record<WhyCut, string> = {
@@ -41,19 +42,43 @@ export interface CareFacts {
   heavy?: { ex: string; kg: number } | null;
   /** 며칠 쉬겠다고 한 동안인가 · 오늘이 다시 시작하는 날인가 */
   resting?: boolean; restBack?: boolean;
+  /** 회원이 직접 적은 '시작한 이유' 한 줄 — 오늘 돌려줘도 될 때만 · 아직 안 적어서 물어도 되는가 */
+  why?: string | null; whyAsk?: boolean;
+  /** 지난 운동을 한 주에 계획한 만큼 다 했다(utils/yearScenes.weekKept) — 쉬다 온 것이 아니다 */
+  kept?: boolean;
+  /** 오늘 '흔들릴 때' 장면을 봤다 — 같은 날 또 부추기지 않는다 */
+  shook?: boolean;
   /** 쉬고 와서 아직 운동하지 않은 며칠 — '며칠 만이네요' 라고 하지 않는다 */
   fresh?: boolean;
 }
 /** 상황표의 답에 더하는 것 */
-export type CareAns = 'triedOk' | 'triedNo' | 'lighter' | 'asIs' | 'pause' | 'backLight' | 'backSame';
+export type CareAns = 'why' | 'triedOk' | 'triedNo' | 'lighter' | 'asIs' | 'pause' | 'backLight' | 'backSame';
 
 const awake = (f: Facts) => f.hour >= 4 && f.hour < 22;
 const todo = (f: Facts) => !!f.day && !f.done && awake(f);
 const hurtVars = (f: Facts) => ({ d: f.day ?? '', j: f.hurtDay?.j ?? '', v: f.hurtDay?.v ?? '' });
 const BOTH = ['home', 'plan'] as const;
 
+/**
+ * 내 이유 되돌려주기(⑦) — 가입 일주일쯤에 한 번 묻고, 며칠 쉬다 온 날과 절반 온 날(coachTalk 의 pct50why)에만 적은 그대로 돌려준다.
+ * 새해 1월에는 '흔들릴 때' 장면이 같은 일을 한다(y27).
+ */
+const WHY_TALKS: readonly Talk[] = [
+  { id: 'whyAsk', tabs: ['home'], rank: 4, every: 300, when: (f) => !!f.whyAsk && f.joined >= WHY_FROM && f.joined <= WHY_TO && awake(f) && !f.done && !f.soft && !f.pain,
+    lines: ['왜 시작하셨는지 한 줄만 적어 주실래요? 쉬다 오신 날에 제가 돌려드릴게요.'],
+    picks: [{ a: 'why', label: '적어 볼게요' }, { a: 'okay', label: '괜찮아요', re: 'whyNo' }] },
+  // 그날뿐인 말이라 진행률 축하보다 먼저다. 아픈 데를 물을 것이 있으면 그쪽이 먼저
+  { id: 'whyBack', tabs: ['home'], rank: 5, every: 30, push: true, when: (f) => !!f.why && !f.y27 && !f.hurtDay && !f.kept && f.gap !== null && f.gap >= restGap(f.weekGoal) && (f.idle ?? 0) >= f.gap && todo(f) && !f.offDay,
+    lines: ['“{said}”라고 적으셨죠. 오늘 {n}분이면 돼요.', '“{said}”, 직접 적으신 말이에요. 오늘 {n}분만 해 볼까요?'], vars: (f) => ({ said: f.why ?? '', n: f.mins }),
+    picks: [{ a: 'go', label: '할래요' }, { a: 'tired', label: '피곤해요' }, { a: 'busy', label: '시간이 없어요' }] },
+];
+
+/** 이레 넘게 쉬다 온 날에는 '가볍게 시작할까요?' 창이 먼저 묻는다. 그 창의 첫 줄로 돌려준다 */
+export const WHY_HELLO = '“{said}”라고 적으셨죠.';
+
 /** 상황표에 이어 붙는 말(규칙은 그쪽 머리말 그대로) */
 export const CARE_TALKS: readonly Talk[] = [
+  ...WHY_TALKS,
   { id: 'restBack', tabs: BOTH, rank: 5, every: 1, any: true, when: (f) => !!f.restBack && todo(f) && !f.offDay,
     lines: ['오늘부터 다시예요. 첫날은 가볍게 할까요?', '잘 쉬고 오셨어요? 첫날이니 가볍게 할까요?', '쉬는 날이 끝났어요. 오늘은 가볍게 시작할까요?'],
     picks: [{ a: 'backLight', label: '가볍게 할게요' }, { a: 'backSame', label: '평소대로 할게요' }, { a: 'pause', label: '며칠 더 쉴게요' }] },
@@ -73,6 +98,9 @@ export const CARE_TALKS: readonly Talk[] = [
     picks: [{ a: 'triedOk', label: '할 만해요' }, { a: 'triedNo', label: '안 맞아요' }, { a: 'hurt', label: '아파요' }] },
 ];
 export const CARE_REPLIES: Record<string, Reply> = {
+  // 적는 화면이 바로 열려서 보통은 나가지 않는다
+  why: { lines: ['좋아요. 한 줄이면 돼요.'] },
+  whyNo: { lines: ['알겠어요. 나중에 설정의 ‘코치가 기억하는 것’에서 적으셔도 돼요.'] },
   stillCare: { lines: ['알겠어요. 하다가 아프면 바로 멈추세요. 오래가면 진료를 받아 보세요.'], act: 'tune' },
   takeOut: { lines: ['알겠어요. 괜찮다고 하실 때까지 거기를 크게 쓰는 종목은 빼 볼게요.'], act: 'tune', plain: ['알겠어요. 오늘은 그 종목을 건너뛰세요. 오래가면 진료를 받아 보세요.'] },
   triedOk: { lines: ['좋아요. 그럼 앞으로도 이걸로 할게요.', '다행이에요. 루틴에 그대로 둘게요.'] },

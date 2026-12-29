@@ -13,12 +13,20 @@ import { Screen, TopBar, useSafeBack } from '../../src/components/ui';
 import { showAlert } from '../../src/utils/alert';
 import { clearCoachMemory, forgetCoachNote, loadCoachMemory, type CoachNote } from '../../src/services/coachMemory';
 import { fmtDate, t } from '../../src/i18n';
+import { useAuthStore } from '../../src/stores/authStore';
+import { askVow, dropVow, useYear, vowText } from '../../src/services/year';
+import { localDate } from '../../src/services/workoutService';
+import { carefulNow } from '../../src/services/nudgeLedger';
 
 export default function CoachMemoryScreen() {
   useThemeMode();
   const goBack = useSafeBack('/tabs/coach');
   const [notes, setNotes] = useState<CoachNote[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const uid = useAuthStore((st) => st.user?.uid);
+  const mine = useYear(uid);
+  // 위기 · 먹는 문제를 말한 지 얼마 안 됐으면 적으라고 하지 않는다. 지우기만 남긴다
+  const careful = carefulNow();
 
   const load = useCallback(() => {
     setFailed(false);
@@ -44,7 +52,7 @@ export default function CoachMemoryScreen() {
         style: 'destructive',
         onPress: () => {
           setNotes([]);
-          clearCoachMemory().catch(() => {
+          clearCoachMemory().then(() => { if (uid) dropVow(uid, localDate()); }).catch(() => {
             showAlert('지우지 못했어요', '네트워크를 확인하고 다시 해 주세요.');
             load();
           });
@@ -65,6 +73,28 @@ export default function CoachMemoryScreen() {
         <Text style={s.lead}>
           대화에서 말씀하신 것 중 다음 답에도 필요한 것(아픈 곳 · 못 먹는 음식 · 운동할 수 있는 시간 등)을 코치가 기억해 둡니다. 틀리거나 지금은 아닌 것은 지워 주세요.
         </Text>
+        {mine && (mine.vow || !careful) ? (
+          <View style={s.card}>
+            {mine.vow ? (
+              <View style={s.row}>
+                <PressableScale style={s.grow} onPress={() => askVow()} disabled={careful} dimDisabled={false} accessibilityRole="button" accessibilityLabel={t('직접 적으신 한 줄, {vow}, 고쳐 쓰기', { vow: vowText(mine.vow) })}>
+                  <Text noTr style={s.note}>{`“${vowText(mine.vow)}”`}</Text>
+                  <Text noTr style={s.date}>{`${t('직접 적으신 한 줄')} · ${when(mine.vow.on)}`}</Text>
+                </PressableScale>
+                <PressableScale hitSlop={15} onPress={() => { if (uid) dropVow(uid, localDate()); }} accessibilityRole="button"
+                  accessibilityLabel={t('지우기: {t}', { t: vowText(mine.vow) })}>
+                  <Ionicons name="close" size={18} color={colors.muted} />
+                </PressableScale>
+              </View>
+            ) : (
+              <PressableScale style={s.row} onPress={() => askVow(true)} accessibilityRole="button">
+                <Text style={[s.note, s.grow]}>{t('시작한 이유 한 줄 적기')}</Text>
+                <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+              </PressableScale>
+            )}
+            <Text style={s.only}>{careful ? t('이 폰에만 적어 두고, AI 코치에게 보내지 않아요.') : t('쉬다 온 날과 절반 온 날에 이 말을 돌려드려요. 이 폰에만 적어 두고, AI 코치에게 보내지 않아요.')}</Text>
+          </View>
+        ) : null}
         {notes === null ? (
           <ActivityIndicator color={colors.mid} style={{ marginTop: 32 }} />
         ) : notes.length === 0 ? (
@@ -111,6 +141,8 @@ const s = themed(() => StyleSheet.create({
     backgroundColor: colors.panel, borderRadius: 22, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 16,
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },
+  grow: { flex: 1 },
+  only: { fontSize: 12.5, color: colors.mid, lineHeight: 18, paddingBottom: 14 },
   rowLine: { borderTopWidth: 1, borderTopColor: colors.line },
   note: { fontSize: 14.5, color: colors.ink, fontWeight: '600', lineHeight: 20 },
   date: { fontSize: 11.5, color: colors.muted, marginTop: 3 },
