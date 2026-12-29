@@ -308,4 +308,4 @@ export function canUndoKit(n: KitNote): boolean {
 }
 
 /** 창과 말풍선 아래 줄이 같이 쓰는 이름 */
-export const kitNames = (ks: readonly Kit[]): string => ks.map((k) => t(KIT_LABEL[k])).join(', ');
+export const kitNames = (ks: readonly Kit[]): string => ks.map((k) => (k === 'sm' ? t('스미스머신') : t(KIT_LABEL[k]))).join(', ');

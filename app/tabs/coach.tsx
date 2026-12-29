@@ -9,7 +9,7 @@
 import { ScreenTip } from '../../src/components/ScreenTip';
 import { useGuideSpots } from '../../src/stores/guideStore';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
+import { Dimensions,
   View, TextInput, StyleSheet, FlatList,
   Keyboard, KeyboardAvoidingView, Platform, ActivityIndicator, AppState,
 } from 'react-native';
@@ -115,6 +115,9 @@ export default function CoachScreen() {
   // 식단 탭이 적어 준 글 — 쓰던 말이 있으면 지우지 않고 그 위에 붙인다. 보내는 것은 회원이다
   const draft = useCoachDraft();
   const given = useRef<MealsAsk | null>(null);
+  const inLines = input.split('\n').length;
+  /** 웹에서만 쓴다 — 접히는 줄까지 어림한 줄 수(한글 · 한자는 두 칸으로) */
+  const inRows = Platform.OS === 'web' ? input.split('\n').reduce((n, x) => n + Math.max(1, Math.ceil(x.replace(/[^\x00-\x7f]/g, '00').length / Math.max(16, (Dimensions.get('window').width - 128) / 8.8))), 0) : 0;
   useEffect(() => {
     if (!draft.ask) return;
     if (draft.uid === uid) {
@@ -547,7 +550,9 @@ export default function CoachScreen() {
           {leftLabel ? <Text style={s.left}>{leftLabel}</Text> : null}
           <View style={[s.inRow, { paddingBottom: 8 }, leftLabel ? { paddingTop: 4 } : null]}>
             <TextInput
-              style={[s.input, coachEmpty && s.inputOff]}
+              style={[s.input, coachEmpty && s.inputOff, inLines > 3 && s.inputTall]}
+              // 웹은 칸이 저절로 자라지 않는다 — 식단 탭이 적어 준 글을 보내기 전에 다 보이게(12/29)
+              numberOfLines={inLines > 2 ? Math.min(inRows, 8) || undefined : undefined}
               placeholder={coachEmpty ? t('오늘 질문을 다 썼어요 · 내일 다시 채워집니다') : t('코치에게 질문하기')}
               placeholderTextColor={colors.placeholder}
               value={input}
@@ -624,6 +629,7 @@ const s = themed(() => StyleSheet.create({
     paddingHorizontal: 16, paddingTop: 10,
     backgroundColor: colors.bg,
   },
+  inputTall: { maxHeight: 188, ...(Platform.OS === 'web' ? { lineHeight: 23 } : null) },
   input: {
     flex: 1, maxHeight: 120,
     backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line2,
