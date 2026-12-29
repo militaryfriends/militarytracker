@@ -13,11 +13,11 @@ import { showAlert } from '../src/utils/alert';
 import { askSupport } from '../src/utils/contact';
 import { useAuthStore } from '../src/stores/authStore';
 import { useEntitlement } from '../src/hooks/useEntitlement';
-import { DEFAULT_PRODUCTS, INVITE_CODE_IN_APP, PRODUCTS, TRIAL_DAYS, priceRiseOf, NO_CARD_TRIAL, PRO_NAME, LEGAL, COACH_PER_DAY, isMaxProduct, isYearlyProduct, premiumTrialOf, type SubProduct } from '../src/config/entitlements';
+import { DEFAULT_PRODUCTS, INVITE_CODE_IN_APP, PRODUCTS, TRIAL_DAYS, keepPriceOf, priceRiseOf, NO_CARD_TRIAL, PRO_NAME, LEGAL, COACH_PER_DAY, isMaxProduct, isYearlyProduct, premiumTrialOf, type SubProduct } from '../src/config/entitlements';
 import { COFFEE_KRW, yearlyMath } from '../src/utils/pricing';
 import { planPick } from '../src/utils/planPick';
 import {
-  purchase, restore, startTrial, redeemPromo, canPurchase, getOfferings, manageSubscriptionUrl,
+  purchase, restore, startTrial, redeemPromo, canPurchase, getOfferings, manageSubscriptionUrl, openManageSubscription,
   startWaitlistOffer, checkOfferUsed,
   BillingUnavailable, PromoError, EmailUnverified, STORE_BILLING_READY,
 } from '../src/services/billingService';
@@ -349,6 +349,8 @@ export default function SubscribeScreen() {
   // 무료 기간이 끝나면 이어질 상품 — 스토어에서 가격을 받았을 때만(못 받으면 목록이 기본값 그대로다)
   const nextProduct = inTrial && products[0] !== PRODUCTS[0]
     ? products.find((p) => p.id === listedProductId(sub.productId) && !p.unavailable) : undefined;
+  /** 답하지 않으면 결제 없이 끝나는 곳(한국 구글 플레이) */
+  const playAsks = nextProduct?.currency === 'KRW' && sub.source === 'android';
   // 이메일로 확인이 안 되는 사람 — 신청할 때 적은 휴대폰 번호로(12/25 클라이언트)
   const [phoneOpen, setPhoneOpen] = useState(false);
   // 화면을 떠난 뒤에 결제가 끝나 다른 화면에서 이동 · 알림이 뜨지 않게
@@ -438,15 +440,23 @@ export default function SubscribeScreen() {
 
   /**
    * 무료 기간의 [취소하기] — 잃는 것을 사실대로 한 번만 보여 주고 스토어로 보낸다(12/29).
+   * 가격 안내(services/manageSub.ts)도 이 한 장에 담는다: 여기서 물은 사람에게 창을 또 띄우지 않는다. 이미 받아 둔 스토어 값만 쓰니 기다리지 않는다.
    * 취소해도 남은 무료 기간은 끊지 않는다: 구글 정기 결제 정책(해지해도 기간 끝까지 제공) · 약관 제4조가 그렇게 약속한다.
    */
   function askCancel() {
     if (!manageUrl) return;
-    const go = () => { void openManage(manageUrl, sub); };
+    const go = () => openManageSubscription(manageUrl);
     if (phase === 'checking' || !endDate) { go(); return; }
+    const keep = keepPriceOf(sub.productId, products, localDate());
     showAlert(
       '지금 취소하시겠어요?',
-      t('{date}이 지나면\n맞춤 루틴 · 식단 · AI 코치가 멈춰요.\n\n이 무료 혜택은 다시 받을 수 없고,\n다시 시작하실 땐 그때 가격이 적용돼요.', { date: endDate }),
+      !keep ? t('{date}이 지나면\n맞춤 루틴 · 식단 · AI 코치가 멈춰요.\n\n이 무료 혜택은 다시 받을 수 없고,\n다시 시작하실 땐 그때 가격이 적용돼요.', { date: endDate })
+        : [
+          t('{date}이 지나면\n맞춤 루틴 · 식단 · AI 코치가 멈춰요.\n이 무료 혜택은 다시 받을 수 없어요.', { date: endDate }),
+          keep.raised
+            ? t('이어 쓰시는 동안은 월 {now}원 그대로고,\n지금 새로 시작하면 월 {price}원이에요.', { now: keep.now, price: keep.price })
+            : t('이어 쓰시는 동안은 월 {now}원 그대로고,\n{from}부터 새로 시작하면 월 {price}원이에요.', { now: keep.now, from: fmtDate(`${keep.from}T00:00:00`, { month: 'long', day: 'numeric' }), price: keep.price }),
+        ].join('\n\n'),
       [
         { text: '계속 쓰기', style: 'cancel', main: true },
         { text: '취소하러 가기', onPress: go },
@@ -542,16 +552,18 @@ export default function SubscribeScreen() {
               <>
                 <Text style={[s.activeTxt, { marginTop: 0 }]}>{phase === 'checking' ? checking : t('무료 체험 {v}일 남음', { v: left ?? 0 })}</Text>
                 {/* 끝난 뒤 무엇이 얼마로 이어지는지(12/25) — 이름까지 적는다 */}
+                {/* 한국 구글 플레이는 무료가 끝나기 전에 계속할지 묻고, 답이 없으면 결제 없이 끝낸다(공식 문서). '자동 결제' 밑에 '답하지 않으면 끝나요'를 두니 반대로 읽혔다(12/29) */}
                 {nextProduct && phase === 'renews' ? (
                   <Text style={s.activeLine}>
-                    {nextProduct.yearly
+                    {playAsks ? t(nextProduct.yearly ? '계속 쓰겠다고 답하셨을 때만 {date}부터 {name} 1년마다 {price} 결제돼요' : '계속 쓰겠다고 답하셨을 때만 {date}부터 {name} 매월 {price} 결제돼요', { date: endDate, name: isMaxProduct(nextProduct.id) ? 'MAX' : 'PREMIUM', price: nextProduct.price })
+                      : nextProduct.yearly
                       ? t('{date}부터 {name} 1년마다 {price} 자동 결제', { date: endDate, name: isMaxProduct(nextProduct.id) ? 'MAX' : 'PREMIUM', price: nextProduct.price })
                       : t('{date}부터 {name} 매월 {price} 자동 결제', { date: endDate, name: isMaxProduct(nextProduct.id) ? 'MAX' : 'PREMIUM', price: nextProduct.price })}
                   </Text>
                 ) : null}
-                {/* 한국 스토어는 무료가 유료로 바뀌기 전에 애플 · 구글이 직접 동의를 묻는다 — 답하지 않으면 거기서 끝난다 */}
+                {/* 애플도 한국에서는 묻지만, 답이 없으면 어떻게 되는지는 공식 문서에 없어 말하지 않는다 */}
                 {nextProduct?.currency === 'KRW' && phase === 'renews' ? (
-                  <Text style={s.activeLine}>{sub.source === 'android' ? '결제 전에 스토어가 계속할지 물어봐요. 답하지 않으면 결제 없이 끝나요.' : '결제 전에 스토어가 계속할지 물어봐요.'}</Text>
+                  <Text style={s.activeLine}>{playAsks ? '그 전에 스토어가 물어봐요. 답하지 않으면 결제 없이 끝나요.' : '결제 전에 스토어가 계속할지 물어봐요.'}</Text>
                 ) : null}
               </>
             ) : (

@@ -3987,7 +3987,7 @@
   "그 뒤로는 1년마다 {price} 자동 결제예요.": "After that it renews at {price} every year.",
   "그 뒤로는 자동 결제로 이어져요.": "After that it renews automatically.",
   "안 쓰실 거면 {by}까지 취소하시면 결제되지 않아요.": "If you don't want to continue, cancel by {by} and you won't be charged.",
-  "계속 쓰실 거면 스토어가 결제 동의를 물을 때 답해 주세요.": "If you want to continue, answer when the store asks you to agree to the payment.",
+  "계속 쓰시려면 스토어가 물을 때 동의해 주세요.": "If you want to continue, answer when the store asks you to agree to the payment.",
   "취소하는 곳 보기": "See where to cancel",
   "무료 기간이 끝났어요": "Your free period has ended",
   "구독이 끝났어요": "Your subscription has ended",
@@ -4015,5 +4015,14 @@
   "{n}주를 끝까지 오셨네요. 고생 많으셨어요! 지금 몸에서 이어서 가 볼까요?": "You stuck with it for all {n} weeks. Well done! Shall we keep going from where you are now?",
   "보러 가기": "Take a look",
  "점심은 {food} 드셨네요. 단백질이 {n}g 남았는데, 저녁은 어디서 드세요?": "You had {food} for lunch. You have {n}g of protein left today. Where are you having dinner?",
- "스미스머신": "Smith machine"
+ "스미스머신": "Smith machine",
+ "{date}이 지나면\n맞춤 루틴 · 식단 · AI 코치가 멈춰요.\n이 무료 혜택은 다시 받을 수 없어요.": "After {date},\nyour custom routine, meal plan and AI coach stop.\nYou can't get this free offer again.",
+ "이어 쓰시는 동안은 월 {now}원 그대로고,\n{from}부터 새로 시작하면 월 {price}원이에요.": "It stays ₩{now} a month as long as you keep it.\nStarting new from {from} is ₩{price} a month.",
+ "이어 쓰시는 동안은 월 {now}원 그대로고,\n지금 새로 시작하면 월 {price}원이에요.": "It stays ₩{now} a month as long as you keep it.\nStarting new now is ₩{price} a month.",
+ "계속 쓰겠다고 답하셨을 때만 {date}부터 {name} 매월 {price} 결제돼요": "Only if you say yes: {name} from {date}, {price} a month",
+ "계속 쓰겠다고 답하셨을 때만 {date}부터 {name} 1년마다 {price} 결제돼요": "Only if you say yes: {name} from {date}, {price} a year",
+ "그 전에 스토어가 물어봐요. 답하지 않으면 결제 없이 끝나요.": "The store asks you before then. No answer means it ends without a charge.",
+ "계속 쓰겠다고 답하셨을 때만 그 뒤로 매월 {price} 결제돼요.": "Only if you say yes, it's {price} a month after that.",
+ "계속 쓰겠다고 답하셨을 때만 그 뒤로 1년마다 {price} 결제돼요.": "Only if you say yes, it's {price} a year after that.",
+ "{label}까지 취소하면 결제되지 않아요. 계속 쓰시려면 스토어가 물을 때 동의해 주세요.": "Cancel by {label} and you won't be charged. To keep going, say yes when the store asks."
 }
