@@ -14,7 +14,8 @@ import { thenOf, thenOk } from '../utils/careThen';
 import { eunNeunOf } from '../utils/josa';
 import { careDay } from '../utils/todayFit';
 
-export function ThenLine({ ex, sets, timed }: { ex: string; sets: readonly { w: string; r: string; done: boolean }[]; timed: boolean }) {
+/** tight = 작은 폰(320x568) — 두 줄이 되어도 아래 큰 버튼을 화면 밖으로 밀지 않게 촘촘히 */
+export function ThenLine({ ex, sets, timed, tight }: { ex: string; sets: readonly { w: string; r: string; done: boolean }[]; timed: boolean; tight?: boolean }) {
   useThemeMode();
   const logs = useAppStore((s) => s.logs);
   const said = useAppStore((s) => s.careLog?.then);
@@ -32,11 +33,12 @@ export function ThenLine({ ex, sets, timed }: { ex: string; sets: readonly { w: 
   if (!got || !mine) return null;
   const name = nameOf(ex);
   return (
-    <Text noTr style={s.txt} accessibilityLiveRegion="polite">
+    <Text noTr style={[s.txt, tight && s.tight]} maxFontSizeMultiplier={tight ? 1.1 : 1.5} accessibilityLiveRegion="polite">
       {t(THEN_LINE[got.kind][got.first ? 0 : 1], { n: got.weeks, ex: name, v: eunNeunOf(name), a: got.was, b: got.now })}
     </Text>
   );
 }
 const s = themed(() => StyleSheet.create({
   txt: { fontSize: 13.5, lineHeight: 20, color: colors.ink, textAlign: 'center', paddingVertical: 8, paddingHorizontal: 4 },
+  tight: { fontSize: 12.5, lineHeight: 16, paddingVertical: 0 },
 }));

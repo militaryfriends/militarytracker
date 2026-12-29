@@ -1430,7 +1430,7 @@ const SessionBody = memo(function SessionBody() {
 
         {/* 아래 줄(12/24) — 가운데 큰 자리는 세트마다 누르는 '세트 완료'. 이전 · 다음 종목은 양옆 작은 화살표(종목 탭으로도 옮긴다).
             세트를 다 끝내면 큰 버튼이 '다음 종목'(마지막 종목이면 '운동 완료')으로 바뀐다 */}
-        {step.kind === 'next' && !sel ? <ThenLine ex={cur.id} sets={cur.sets} timed={timed} /> : null}
+        {step.kind === 'next' && !sel ? <ThenLine ex={cur.id} sets={cur.sets} timed={timed} tight={metaTight} /> : null}
         <View style={[s.navRow, sel && s.gone]}>
           <PressableScale
             style={s.navArrow}
