@@ -86,5 +86,5 @@ test('기준 체중을 추세로 바꿔도 목표 칼로리는 그대로다 — 
     assert.ok(a);
     assert.deepEqual(calcBodyStats({ ...p, weight: '84' }, w), a, goal);
   }
-  assert.doesNotMatch(readFileSync('app/tabs/diet.tsx', 'utf8'), /shouldUpdate|applyTrendWeight/);
+  for (const f of ['app/tabs/diet.tsx', 'app/tabs/my.tsx']) assert.doesNotMatch(readFileSync(f, 'utf8'), /shouldUpdate|applyTrendWeight/, f);
 });
