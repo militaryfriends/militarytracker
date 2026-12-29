@@ -148,7 +148,7 @@ test('일반 무료 체험(12/25 대표: 14일): 앱 · 서버의 일수가 같�
   const n = subNotices(sub({ tier: 'pro', status: 'trial', source: 'ios', expiresAt: iso(T0 + TRIAL_DAYS * D) }), T0);
   assert.deepEqual(n.map((x) => x.key), ['trial-7', 'trial-2', 'trial-last']);
   // 한국 스토어의 결제 동의 안내는 일주일 전 알림에 있다 — 7일 체험일 때는 이 알림이 없었다
-  assert.ok(/결제 동의/.test(n[0].body), n[0].body);
+  assert.ok(/스토어가 물을 때 동의/.test(n[0].body), n[0].body);
 });
 
 test('구독 화면의 다음 결제 줄: 전용 상품 · 안드로이드 요금제 이름도 가격표의 상품으로 찾는다', () => {
