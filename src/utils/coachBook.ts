@@ -11,7 +11,7 @@
  */
 import type { Kit } from '../data/equipment';
 import type { Place } from '../data/exercises';
-import type { MealRecord, Plan, PlanDay } from '../types';
+import type { MealRecord, Plan, PlanDay, SetRecord } from '../types';
 import { dayKey, foodKey, hearFix, hearMeals, joinFoods, type HeardFood, type Slot } from './coachHear';
 import { hearAvoid, hearKit, hearMove, hearWeight, type HeardMove, type MoveCtx, type Scope } from './coachHearPlan';
 import { hurtsWhere, type Joint } from '../data/joints';
@@ -22,10 +22,10 @@ import type { TodayOnly } from './todayOnly';
 /** open: 아직 안 물었거나 답이 없다 · shut: 나중에 · done: 담았다 */
 export type NoteState = 'open' | 'shut' | 'done';
 interface Base { id: string; at: number; state: NoteState }
-export interface MealNote extends Base { kind: 'meal'; date: string; slot: Slot; told: boolean; foods: HeardFood[]; /** 담은 기록의 createdAt */ rec?: string }
+export interface MealNote extends Base { kind: 'meal'; date: string; slot: Slot; told: boolean; foods: HeardFood[]; /** 담은 기록의 createdAt · 담을 때의 내용(손으로 고쳤는지 보려고) */ rec?: string; sig?: string }
 /** 되돌리기 — 오늘만 바꾼 것이면 그 앞의 값, 루틴을 바꿨으면 그날 그대로(그 뒤 손으로 고치지 않았을 때만) */
-export type MoveUndo = { to: 'today'; was: TodayOnly | null; now: TodayOnly } | { to: 'plan'; idx: number; was: PlanDay; now: string[] } | { to: 'now'; add: string[]; swap?: [string, string] };
-export interface MoveNote extends Base { kind: 'move'; scope: Scope | null; day?: number; on: string; plan: string; add: string[]; drop: string[]; swap: [string, string][]; /** 코치가 답에 적어 준 운동들 */ coach?: true; undo?: MoveUndo }
+export type MoveUndo = { to: 'today'; was: TodayOnly | null; now: TodayOnly | null } | { to: 'plan'; idx: number; was: PlanDay; now: string[] } | { to: 'now'; add: string[]; /** [뺀 것, 넣은 것, 바꾸기 전 세트] */ swaps: [string, string, SetRecord[]][] };
+export interface MoveNote extends Base { kind: 'move'; scope: Scope | null; day?: number; /** 말한 순간의 '오늘 할 날' */ idx?: number; on: string; plan: string; add: string[]; drop: string[]; swap: [string, string][]; /** 코치가 답에 적어 준 운동들 */ coach?: true; undo?: MoveUndo }
 export interface WeightNote extends Base { kind: 'weight'; kg: number; date: string; rec?: string }
 export interface AvoidNote extends Base { kind: 'avoid'; words: string[]; was?: string }
 export interface KitNote extends Base { kind: 'kit'; env: Place; add: Kit[]; drop: Kit[]; was?: string[] | null }
@@ -54,7 +54,7 @@ const isNote = (x: unknown): x is CoachNote => {
   const n = x as CoachNote | null;
   if (!n || typeof n !== 'object' || typeof n.id !== 'string' || typeof n.at !== 'number') return false;
   if (n.kind === 'meal') return Array.isArray(n.foods) && typeof n.date === 'string';
-  if (n.kind === 'move') return Array.isArray(n.add) && Array.isArray(n.drop) && Array.isArray(n.swap);
+  if (n.kind === 'move') return Array.isArray(n.add) && Array.isArray(n.drop) && Array.isArray(n.swap) && (n.undo?.to !== 'now' || Array.isArray(n.undo.swaps));
   if (n.kind === 'avoid') return Array.isArray(n.words);
   if (n.kind === 'kit') return Array.isArray(n.add) && Array.isArray(n.drop);
   return n.kind === 'weight' && typeof n.kg === 'number';
@@ -125,7 +125,7 @@ export function hear(raw: CoachBook, text: string, at: number, c: HearCtx): { bo
 }
 const sameMove = (a: MoveNote, b: MoveNote): boolean => a.plan === b.plan && JSON.stringify([a.day, a.add, a.drop, a.swap]) === JSON.stringify([b.day, b.add, b.drop, b.swap]);
 const moveNote = (id: string, at: number, m: HeardMove, c: MoveCtx): MoveNote =>
-  ({ id, at, state: 'open', kind: 'move', scope: m.scope, ...(m.day !== undefined ? { day: m.day } : {}), on: careDay(at), plan: planKey(c.plan), add: m.add, drop: m.drop, swap: m.swap });
+  ({ id, at, state: 'open', kind: 'move', scope: m.scope, ...(m.day !== undefined ? { day: m.day } : {}), idx: c.today, on: careDay(at), plan: planKey(c.plan), add: m.add, drop: m.drop, swap: m.swap });
 
 /** 코치가 답에 적어 준 운동들 — 회원이 루틴을 부탁했을 때 · '방금 말한 루틴 넣어줘' 라고 했을 때 */
 export function noteCoachList(raw: CoachBook, ids: readonly string[], at: number, plan: Plan | null): { book: CoachBook; note: MoveNote } {
@@ -178,8 +178,9 @@ export function leftMove(n: MoveNote, now: Now): MoveDo | null {
   if (!now.plan || n.plan !== planKey(now.plan)) return null;
   const stale = n.on !== now.care;
   // '오늘' 이라고 한 말은 그날이 지나면 끝이다. 코치가 짜 준 것은 다음 날까지
-  if (stale && n.scope === 'today') return null;
-  const day = n.day ?? now.today;
+  if (n.scope === 'today' && (stale || now.done)) return null;
+  // 말한 순간의 날 이야기다 — 운동을 끝내 '오늘'이 다음 날로 넘어가도 그 날 루틴에 묻는다(12/29 검수: 가슴 날에 한 말이 하체 루틴에 들어갔다)
+  const day = n.day ?? n.idx ?? now.today;
   const saved = now.plan.days[day];
   if (!saved?.ids.length) return null;
   const mine = day === now.today && !now.done;
@@ -229,6 +230,8 @@ export function nextAsk<T extends OtherAsk>(raw: CoachBook, tab: AskTab, now: No
   if (mine && b.autos >= DAY_ASKS) return null;
   if (now.doing) return null;
   const open = b.notes.filter((n) => n.state === 'open' && WHERE[n.kind].includes(tab) && tries(b, n.id) < ASK_TWICE && alive(n, now)
+    // 코치가 짜 준 운동은 오늘 운동을 끝낸 뒤에는 저절로 묻지 않는다. 다음 운동 날에 묻는다
+    && !(n.kind === 'move' && n.coach && now.done)
     // 말한 뒤에 그 끼니를 직접 적었다 — 이름이 달라도 같은 것을 적었을 수 있다. 저절로는 묻지 않는다
     && !(n.kind === 'meal' && n.slot !== '간식' && inSlot(n, now).some((m) => Date.parse(m.createdAt) > n.at || m.date < now.date)));
   const meals = open.filter((n) => n.kind === 'meal');

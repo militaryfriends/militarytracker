@@ -65,6 +65,9 @@ export function withOnly(raw: TodayOnly | null | undefined, idx: number, ch: Onl
     }
   }
   for (const id of ch.add ?? []) {
+    // 오늘 다른 것으로 바꿨던 종목을 다시 넣는다 — 원래 종목은 제자리로, 대신 넣은 것은 그대로 둔다
+    const sw = swap.find(([f]) => f === id);
+    if (sw) { swap = swap.filter((x) => x !== sw); if (!add.includes(sw[1]) && !base.includes(sw[1])) add = [...add, sw[1]]; continue; }
     if (drop.includes(id)) drop = drop.filter((x) => x !== id);
     else if (!add.includes(id) && !base.includes(id)) add = [...add, id];
   }

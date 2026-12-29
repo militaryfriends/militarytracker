@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Keyboard, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown, FadeOut } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from './Text';
 import { CoachAskSheet } from './coach/AskSheet';
 import { useTabSpace } from './TabBar';
@@ -18,6 +19,7 @@ import { useGuideStore } from '../stores/guideStore';
 import { useLockStore } from '../stores/lockStore';
 import { anyPopup, useCover, usePopup } from '../stores/popupStore';
 import { askNowCtx } from '../services/coachDo';
+import { quietChat } from '../utils/coachAsk';
 import { othersNow } from '../services/coachOthers';
 import { markShown, nextAsk, type AskTab } from '../utils/coachBook';
 import { DURATION, PressableScale } from '../ui';
@@ -38,6 +40,7 @@ export function CoachAsk({ path, busy }: { path: string; busy: boolean }) {
   const cur = useCoachAsk((s) => s.cur);
   const done = useCoachAsk((s) => s.done);
   const tabSpace = useTabSpace();
+  const insets = useSafeAreaInsets();
   const now = useRef({ path, busy });
   now.current = { path, busy };
 
@@ -62,6 +65,8 @@ export function CoachAsk({ path, busy }: { path: string; busy: boolean }) {
       if (!free()) { if (++tries < AGAIN) timer = setTimeout(look, AGAIN_MS); return; }
       const st = useAppStore.getState();
       if (!st.coachBook.notes.length && !st.chat.length && !st.logs.length) return;
+      // 조금 전에 위기 · 섭식 이야기를 했으면 아무것도 먼저 꺼내지 않는다
+      if (quietChat(st.chat)) return;
       const ctx = askNowCtx();
       const pick = nextAsk(st.coachBook, tab, ctx, tab === 'diet' || tab === 'my' ? [] : othersNow());
       if (!pick) return;
@@ -90,7 +95,8 @@ export function CoachAsk({ path, busy }: { path: string; busy: boolean }) {
     <>
       {done && !cur && !busy ? (
         <Animated.View key={done.text} entering={FadeInDown.duration(DURATION.base)} exiting={FadeOut.duration(DURATION.fast)}
-          style={[s.done, { bottom: tabSpace + 8 }]} accessibilityLiveRegion="polite">
+          // 코치 탭은 아래가 입력칸이라 제목 밑에 띄운다
+          style={[s.done, path === '/tabs/coach' ? { top: insets.top + 60 } : { bottom: tabSpace + 8 }]} accessibilityLiveRegion="polite">
           <Text noTr style={s.doneTxt} numberOfLines={2}>{done.text}</Text>
           <PressableScale hitSlop={14} onPress={() => { setDone(null); void done.undo(); }} accessibilityRole="button">
             <Text style={s.undo}>되돌리기</Text>

@@ -228,6 +228,7 @@ function Move({ view, n }: { view: AskView; n: MoveNote }) {
   const keep = new Set(list.filter((x) => !off.has(x.id)).map((x) => x.id));
   const words: Record<MoveWhere, string> = { only: t('오늘은 이것만'), today: t('오늘만'), now: t('지금 하는 운동에'), plan: t('{d} 루틴에 계속', { d: day }) };
   const go = () => {
+    if (!still(view)) return;
     if (!putMoveNote(n, where, keep)) { setErr(t('그사이 루틴이 바뀌어서 넣지 못했어요.')); return; }
     haptic.success();
     closeAsk();

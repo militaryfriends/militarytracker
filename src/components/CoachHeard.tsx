@@ -7,8 +7,9 @@ import { useAppStore } from '../stores/appStore';
 import { openAsk } from '../stores/coachAskStore';
 import { useToday } from '../hooks/useToday';
 import { useCareDay } from '../hooks/useCareDay';
-import { askNowCtx, canUndoMove, undoMealNote, undoMoveNote } from '../services/coachDo';
+import { askNowCtx, canUndoMeal, canUndoMove, undoMealNote, undoMoveNote } from '../services/coachDo';
 import { alive, type CoachNote } from '../utils/coachBook';
+import { quietChat } from '../utils/coachAsk';
 import { showAlert } from '../utils/alert';
 import { PressableScale } from '../ui';
 import { colors, themed, useThemeMode } from '../theme';
@@ -28,6 +29,8 @@ export function CoachHeard({ at, side }: { at: number | undefined; side: 'user' 
   ];
   const today = useToday();
   const care = useCareDay();
+  // 조금 전에 위기 · 섭식 이야기를 했으면 담자는 줄을 거둔다(utils/coachAsk.quietAfter)
+  const quiet = useAppStore((s) => quietChat(s.chat));
   const [busy, setBusy] = useState(false);
   const rows = useMemo(() => {
     if (!at) return [];
@@ -36,7 +39,7 @@ export function CoachHeard({ at, side }: { at: number | undefined; side: 'user' 
   }, [at, all, plan, only, logs, meals, weights, profile, session, today, care]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!rows.length) return null;
   // 한 말에서 두 끼가 나왔으면 한 창에서 같이 묻는다
-  const live = rows.filter((x) => x.live);
+  const live = quiet ? [] : rows.filter((x) => x.live);
   const lines = live.filter((x, i) => x.n.kind !== 'meal' || live.findIndex((y) => y.n.kind === 'meal') === i);
   const ids = (n: CoachNote) => (n.kind === 'meal' ? live.filter((x) => x.n.kind === 'meal').map((x) => x.n.id) : [n.id]);
   const done = rows.filter((x) => x.n.state === 'done' && (
@@ -61,9 +64,11 @@ export function CoachHeard({ at, side }: { at: number | undefined; side: 'user' 
           <PressableScale haptic="select" hitSlop={6} style={s.shrink} onPress={() => router.navigate(n.kind === 'meal' ? '/tabs/diet' : '/tabs/plan')} accessibilityRole="link">
             <Text style={s.go}>{n.kind === 'meal' ? t('{sl}에 담았어요', { sl: tr(meals.find((m) => m.createdAt === n.rec)?.t ?? n.slot) }) : t('루틴에 반영했어요')} ›</Text>
           </PressableScale>
-          <PressableScale hitSlop={10} onPress={() => void undo(n)} disabled={busy} accessibilityRole="button">
-            <Text style={s.undo}>되돌리기</Text>
-          </PressableScale>
+          {n.kind !== 'meal' || canUndoMeal(n) ? (
+            <PressableScale hitSlop={10} onPress={() => void undo(n)} disabled={busy} accessibilityRole="button">
+              <Text style={s.undo}>되돌리기</Text>
+            </PressableScale>
+          ) : null}
         </View>
       ))}
     </View>

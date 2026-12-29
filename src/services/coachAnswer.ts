@@ -6,15 +6,14 @@
 import { useAppStore } from '../stores/appStore';
 import type { AskView } from '../stores/coachAskStore';
 import type { CoachMessage } from './aiService';
-import { askNowCtx, hearReply, hearSaid } from './coachDo';
+import { askNowCtx, hearReply, hearSaid, movesIn } from './coachDo';
 import { liveMove } from './coachMoves';
-import { careAfter } from '../utils/coachCare';
+import { careAfter, careKind } from '../utils/coachCare';
 import { alive, type CoachNote } from '../utils/coachBook';
 import { applyAsk } from '../utils/coachHearPlan';
-import { saidBefore } from '../utils/coachAsk';
+import { appMay, saidBefore } from '../utils/coachAsk';
 import { t } from '../i18n';
 
-const HURTS = /아파|아프|아픈|통증|다쳤|저려|쑤셔|불편|안\s?좋아|\b(?:hurts?|pain|sore|injur\w*)\b|痛|疼/i;
 const DAYS_BACK = 3 * 86_400_000;
 export interface Here { say: string; view: AskView | null }
 
@@ -31,13 +30,14 @@ const words = {
 /** 회원이 방금 한 말(chat 에는 아직 없다). before = 그 앞의 대화 */
 export function answerHere(text: string, at: number, before: readonly CoachMessage[]): Here | null {
   // 조금 전에 위기 · 섭식 이야기를 했으면 아무것도 모으거나 권하지 않는다 — 그 말은 AI 와 정해 둔 안내가 받는다
-  if (careAfter(saidBefore([...before, { role: 'user', content: text }]))) return null;
+  const said = saidBefore([...before, { role: 'user', content: text }]);
+  if (careKind(text) || careAfter(said)) return null;
   const ask = applyAsk(text);
   if (!ask) {
     const fresh = hearSaid(text, at);
     const mv = fresh.find((n) => n.kind === 'move');
-    // 아픈 곳을 같이 말했으면 그 말은 코치가 답한다. 알아들은 것은 말풍선 아래에 남는다
-    return mv && !HURTS.test(text) ? { say: words.move(), view: { notes: [mv.id] } } : null;
+    // 아픈 곳 · 몸 상태 · 못 알아들은 다른 말이 같이 있으면 그 말은 코치가 답한다(앱이 받으면 서버까지 못 간다). 알아들은 것은 말풍선 아래에 남는다
+    return mv && appMay(text, said, movesIn(text)) ? { say: words.move(), view: { notes: [mv.id] } } : null;
   }
   if (ask !== 'plan') {
     // 이 기능이 생기기 전 · 다시 켜기 전에 한 말도 읽는다. 이미 적은 말은 다시 읽어도 늘지 않는다(utils/coachBook.hear)

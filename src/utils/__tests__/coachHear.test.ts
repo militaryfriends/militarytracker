@@ -72,3 +72,14 @@ test('고친 말', () => {
   assert.deepEqual(hearFix('라면은 안 먹었어', ['라면']), { out: '라면' });
   assert.equal(hearFix('김치찌개 맛있었어', ['김치찌개']), null);
 });
+
+test('먹고 나서 숨 · 목 · 피부가 이상하면 담자고 하지 않는다(12/29 검수)', () => {
+  for (const q of ['점심에 새우 먹었는데 목이 조여요', '점심에 새우 먹었어 목이 막혀', '점심에 새우 먹었는데 온몸이 빨개졌어', '점심에 새우 먹었더니 몸이 간지러워', '점심에 새우 먹었는데 숨이 안 쉬어져', '점심에 새우 먹었는데 입안이 따끔거려',
+    '점심에 새우 먹었는데 뭔가 이상해', '점심에 새우볶음밥 먹었는데 목이 좀 붓는 느낌이야', '저녁에 치킨 한 마리 먹고 죄책감 들어서 다 게워냄', '점심에 키위 먹었는데 혀가 부풀어서 침 삼키기 힘들어', '저녁에 라면 세 봉지 먹었어 멈출 수가 없었어', 'had sushi for dinner and been puking all night', '저녁에 마라탕 먹었어 지금 피 섞인 거 올라옴', '저녁에 삼겹살 먹었는데 오른쪽 갈비뼈 밑이 찌르는 것 같아', '점심에 햄버거 씹고 뱉고 세 개 먹었어', 'I had shrimp for lunch and my throat is closing', 'I ate shrimp for lunch, my lips are tingling', '中午吃了虾，喉咙发紧', '昼にエビを食べました。息が苦しい']) assert.equal(show(q), '', q);
+  for (const q of ['점심에 목살 먹었어', '점심에 빨간 떡볶이 먹었어', '점심에 국밥 먹었어 배가 너무 불러', '저녁에 뼈해장국 먹었어 속이 확 풀림', '아침에 토스트 먹고 점심에 배 먹었어', '점심에 닭가슴살 먹었어', '저녁에 목이 말라서 콜라 먹었어', 'I had chicken breast and rice for lunch', '中午吃了鸡胸肉']) assert.notEqual(show(q), '', q);
+});
+test('빈 줄이 아주 많은 글도 금방 읽는다', () => {
+  const t0 = performance.now();
+  for (let i = 0; i < 5; i++) hearMeals(`점심에 김치찌개 먹었어${'\n \n'.repeat(180)}밥`, EVE);
+  assert.ok(performance.now() - t0 < 250);
+});

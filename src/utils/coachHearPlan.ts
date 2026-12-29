@@ -54,6 +54,8 @@ export function applyAsk(text: string): ApplyAsk | null {
 /** 오늘만인가 앞으로 계속인가. null = 말하지 않았다(창에서 고른다) */
 export type Scope = 'today' | 'plan';
 export interface HeardMove {
+  /** 알아듣지 못한 다른 말이 같이 있었다 — 그 말은 코치가 답해야 한다(services/coachAnswer.ts) */
+  rest?: true;
   scope: Scope | null;
   /** 말한 날(루틴의 몇 번째 날). 없으면 오늘 할 날 */
   day?: number;
@@ -88,10 +90,11 @@ const FORMS: readonly [RegExp, 'add' | 'drop' | 'swap'][] = [
   [new RegExp('^(?:请)?(?:帮我)?(?:把|将)⟦(\\d)⟧(?:换成|改成)⟦(\\d)⟧(?:吧)?$'), 'swap'],
 ];
 // 한국어는 말 차례가 자유롭다. 종목 · 하는 말 · 이어 주는 말만 남기고 나머지를 지운 뒤, 모르는 글자가 하나라도 남으면 읽지 않는다
-const PLEASE = '(?:줘봐|줘|주세요|주셈|주십쇼|줄래|주라|주실래|줄수있어|줄수있나|줄수있을까|주실수있어|주실수있나|주실수있을까|놔줘|놔주세요|놓아줘|달라|주면돼|주면좋겠어|주이소|주시면감사하겠습니다|주시면돼|라|ㄱㄱ|고고)?(?:요|용|잉)?';
+const PLEASE = '(?:줘봐|줘|주세요|주셈|주십쇼|줄래|주라|주실래|줄수있어|줄수있나|줄수있을까|주실수있어|주실수있나|주실수있을까|놔줘|놔주세요|놓아줘|달라|놔|놔라|놓자|주면돼|주면좋겠어|주이소|주시면감사하겠습니다|주시면돼|라|ㄱㄱ|고고)?(?:요|용|잉)?';
 const WANT = '고싶(?:어|은데|습니다|다)요?';
 const KO_DO: readonly [RegExp, string][] = [
   [new RegExp(`(?:빼|지우|삭제하|제외하|없애)(?:${WANT})|(?:빼|지워|없애|(?:제외|삭제)(?:해|시켜))${PLEASE}(?!고|먹|서|야|도|지|면)|(?:뺄|지울|제외할|삭제할)(?:래|게)요?`, 'g'), 'D'],
+  [/(?:빼|지우|삭제하|제외하|없애)자|(?:삭제|제외)(?=부탁|$)/g, 'D'],
   [/(?:빼|지우|삭제하|제외하|없애)고/g, 'd'],
   [new RegExp(`(?:바꿔|교체(?:해|좀)?|변경(?:해|좀)?|대체(?:해)?)${PLEASE}(?!야|도|서|면)|(?:바꾸|교체하|변경하|대체하)${WANT}|(?:바꿀|교체할|변경할|대체할)(?:래|게)요?`, 'g'), 'S'],
   [/(?:넣어주|넣|추가해주|추가하)고(?!싶)/g, 'a'],
@@ -99,7 +102,7 @@ const KO_DO: readonly [RegExp, string][] = [
   [new RegExp(`하${WANT}|(?:할래|할게)요?|하자`, 'g'), 'H'],
 ];
 const KO_SKIP = new RegExp([
-  '(?:맨)?(?:마지막|끝|처음|중간|뒤|앞)에', '(?:이제)?안(?:H|할거야|할거에요|할거예요|함)', '왜없(?:냐|어|지|나)요?', '(?:오늘)?(?:사람|줄)(?:이|도)?(?:너무)?많아서', '(?:시간|기구|자리)(?:이|가)?(?:없음|없어(?!서)|없네)요?', '(?:뱃살|살|체력|자세|라인)(?:이|을)?때문에요?', '(?:이|가)?(?:너무)?지겨움', 'ㄱㄱ|고고', '둘다|셋다|전부다?|모두|다같이', '계속그렇게|그렇게(?:할거야|할게요?|해줘요?|H)?',
+  '(?:맨)?(?:마지막|끝|처음|중간|뒤|앞)에', '(?:이제)?안(?:H|할거야|할거에요|할거예요|함)', '왜없(?:냐|어|지|나)요?', '(?:오늘)?(?:사람|줄)(?:이|도)?(?:너무)?많아서', '(?:시간|기구|자리)(?:이|가)?(?:없음|없어(?!서)|없네)요?', '(?:뱃살|살|체력|자세|라인)(?:이|을)?때문에요?', '(?:이|가)?(?:너무)?지겨움', 'ㄱ+|고고', '둘다|셋다|전부다?|모두|다같이', '계속그렇게|그렇게(?:할거야|할게요?|해줘요?|H)?',
   '부탁(?:드립니다|드릴게|드려|해)?요?', '좀|그냥|걍|꼭|같이|또|제발|얼른|빨리|추가로|대신에?좀|더(?=[AaH])|하나(?:만|씩)?(?=[AaDH더])',
   '(?:\\d+|한|두|세|네|다섯)세트(?:씩|만)?|\\d+[회개](?:씩)?',
   '(?:오늘은?)?(?:시간|기구|자리)(?:이|가)?(?:별로)?(?:없어서|없으니까?|없는데|꽉?차서)', '(?:너무|별로)?(?:하기)?싫(?:어서|으니까?|은데|어요?|다)', '(?:도저히)?못하겠(?:음|어서|어요?|는데|다|습니다)',
@@ -167,19 +170,27 @@ export function hearMove(said: string, c: MoveCtx): HeardMove | null {
   const all = hearOne(text, c);
   if (all) return all;
   // '벤치 넣어줘. 그리고 덤벨컬은 빼줘' — 한마디씩. 종목을 말한 토막을 하나라도 못 알아들으면 읽지 않는다
-  const bits = text.split(/[.!\n]+(?=\s)|\s그리고\s/).map((x) => x.trim()).filter(Boolean);
-  if (bits.length < 2 || bits.length > 4 || /아니다|아냐|취소|그냥\s?(?:둬|두)|말까|됐어/.test(text)) return null;
+  if (/아니다|아냐|취소|그냥\s?(?:둬|두)|말까|됐어/.test(text)) return null;
+  const cut = (x: string) => x.split(/[.!]+(?=\s)|\n+|[ㅠㅜㅋㅎ]+\s|\s그리고\s/).map((y) => y.trim()).filter(Boolean);
+  // 까닭을 앞에 붙인 말 — '시간 없어서 그러는데 푸시다운 빼줘'. 까닭은 못 알아들어도 부탁은 읽는다(답은 코치가 한다)
+  return eachBit(cut(text), c) ?? eachBit(cut(text.replace(/((?:[가-힣]서|[은는한인]데|니까|거라)),?\s+/g, '$1\n')), c);
+}
+function eachBit(bits: string[], c: MoveCtx): HeardMove | null {
+  if (bits.length < 2 || bits.length > 4) return null;
   let out: HeardMove | null = null;
+  let rest = false;
   for (const b of bits) {
     const m = hearOne(b, c);
-    if (!m) { if (readEx(b, c.show).hits.length || /빼|바꿔|바꾸|아파|아프|아픈/.test(b)) return null; continue; }
+    if (!m) { if (readEx(b, c.show).hits.length || /빼|바꿔|바꾸|아파|아프|아픈/.test(b)) return null; if (!NICE.test(b)) rest = true; continue; }
     if (!out) { out = m; continue; }
     if ((out.day ?? c.today) !== (m.day ?? c.today) || (out.scope && m.scope && out.scope !== m.scope)) return null;
     out = { ...out, scope: out.scope ?? m.scope, add: [...out.add, ...m.add.filter((x) => !out!.add.includes(x))], drop: [...out.drop, ...m.drop.filter((x) => !out!.drop.includes(x))], swap: [...out.swap, ...m.swap] };
   }
   // 같은 종목을 넣고 빼라는 말이 되면 알아듣지 못한 것이다
-  return out && !out.add.some((x) => out!.drop.includes(x)) ? out : null;
+  return out && !out.add.some((x) => out!.drop.includes(x)) ? (rest ? { ...out, rest: true } : out) : null;
 }
+/** 인사 — 답할 말이 없는 토막 */
+const NICE = /^(?:코치(?:님|야)?|안녕(?:하세요)?|고마워요?|감사(?:합니다|해요)|부탁(?:해요?|드려요|드립니다)|네|응|ㅎ+|ㅋ+|thanks?|thank you|please|hi|hey(?: coach)?)[\s!~.,ㅎㅋ]*$/i;
 function hearOne(text: string, c: MoveCtx): HeardMove | null {
   if (!c.plan?.days.length || text.length > 160 || /[⟦⟧]/.test(text) || NOT_NOW.test(text)) return null;
   const seen = readEx(SPELL.reduce((x, [re, to]) => x.replace(re, to), text).replace(/[.!~ㅋㅎㅠㅜ。！?？]+\s*$/g, ''), c.show);
