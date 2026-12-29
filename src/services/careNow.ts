@@ -7,6 +7,8 @@ import { useAuthStore } from '../stores/authStore';
 import { careDay } from '../utils/todayFit';
 import type { AvoidNote } from '../utils/coachBook';
 import { normLog, whyNow, type SwapWhy } from '../utils/careLog';
+import { hurtSaid } from '../utils/careFollow';
+import type { Joint } from '../data/joints';
 import { saySorry } from '../utils/sorry';
 import { undoProfileNote } from './coachDo';
 import { savePlanEdit } from './coachMoves';
@@ -14,7 +16,22 @@ import { savePlanEdit } from './coachMoves';
 const edit = (p: Partial<ReturnType<typeof normLog>>) => useAppStore.getState().editLog((l) => ({ ...l, ...p }));
 const logNow = () => normLog(useAppStore.getState().careLog);
 
-export const noteSwap = (w: Omit<SwapWhy, 'on'>) => edit({ swap: { ...w, on: careDay() } });
+/** 바꿔 준 종목 — 두 번 해 본 날 물어보려고 */
+export const noteTried = (pairs: readonly [number, string, string][]) => {
+  if (pairs.length) edit({ tried: { on: careDay(), list: pairs.map(([day, from, to]) => ({ day, from, to })) } });
+};
+export const noteSwap = (w: Omit<SwapWhy, 'on'>) => { edit({ swap: { ...w, on: careDay() } }); noteTried(w.pairs); };
+/** 아프다고 말한 곳 · 나았다고 한 곳 */
+export const noteHurt = (j: readonly Joint[], at?: number) => edit({ hurt: hurtSaid(logNow().hurt, j, careDay(at)) });
+export const closeHurt = () => edit({ hurt: null });
+export const noteHeavy = (ex: string) => edit({ heavy: { on: careDay(), ex } });
+export const closeTried = () => edit({ tried: null });
+/** 오늘 그 종목을 가볍게 — 되돌리는 일을 돌려준다. kg 이 0 이면 그대로 하기로 한 것(다시 묻지 않는다) */
+export function easeToday(kg: number): () => void {
+  const was = logNow().heavy;
+  edit({ heavy: was && kg > 0 ? { ...was, go: { on: careDay(), kg } } : null });
+  return () => { if (kg > 0) edit({ heavy: null }); };
+}
 /** 못 먹는 음식에 넣은 뒤 */
 export const noteFood = (n: AvoidNote) => edit({ food: { on: careDay(), words: n.words, note: n.id, now: useAppStore.getState().profile?.allergy ?? '' } });
 
@@ -30,7 +47,7 @@ export function undoToday(): void {
 export function canUndoSwap(w: SwapWhy): boolean {
   const { plan, session, coachBook } = useAppStore.getState();
   if (session) return false;
-  if (w.kind === 'skip') return !!w.was && !!w.ids && plan?.days[w.pairs[0][0]]?.ids.join() === w.ids;
+  if (w.kind !== 'kit') return !!w.was && !!w.ids && plan?.days[w.pairs[0][0]]?.ids.join() === w.ids;
   return coachBook.notes.some((n) => n.id === w.note && n.state === 'done');
 }
 /** 바꾼 루틴을 되돌린다 — 기구 때문에 바꾼 것이면 적어 둔 기구까지 */
@@ -38,7 +55,7 @@ export function undoSwap(): void {
   const w = logNow().swap;
   const uid = useAuthStore.getState().user?.uid;
   if (!w || !uid || !canUndoSwap(w)) return;
-  if (w.kind === 'skip') {
+  if (w.kind !== 'kit') {
     savePlanEdit(uid, (p) => ({ ...p, days: p.days.map((d, i) => (i === w.pairs[0][0] ? w.was! : d)) }));
     edit({ swap: null });
   } else void undoProfileNote(w.note!).then(() => edit({ swap: null })).catch(() => saySorry('undo'));

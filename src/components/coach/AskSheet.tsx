@@ -16,7 +16,7 @@ import { applyCoachMove, liveMove, savePlanEdit, undoCoachMove } from '../../ser
 import { alreadyThere, leftFoods, leftMove, shutAsk, type AvoidNote, type CoachNote, type KitNote, type MealNote, type MoveNote, type WeightNote } from '../../utils/coachBook';
 import { kitSwaps } from '../../utils/coachKit';
 import { saySorry } from '../../utils/sorry';
-import { noteFood, noteSwap, undoSwap } from '../../services/careNow';
+import { noteFood, noteSwap, noteTried, undoSwap } from '../../services/careNow';
 import { saidUntil } from '../../utils/coachAsk';
 import { weightJump } from '../../utils/body';
 import { fmtQty } from '../../utils/mealUnit';
@@ -194,6 +194,7 @@ function Move({ view, n }: { view: AskView; n: MoveNote }) {
   const go = () => {
     if (!still(view)) return;
     if (!putMoveNote(n, where, keep)) { setErr(t('그사이 루틴이 바뀌어서 넣지 못했어요.')); return; }
+    if (where === 'plan') noteTried(left.swap.filter(([, b]) => keep.has(b)).map(([a, b]) => [left.day, a, b]));
     haptic.success();
     closeAsk();
     setDone({ text: where === 'plan' ? t('{d} 루틴에 반영했어요', { d: day }) : where === 'now' ? t('지금 하는 운동에 반영했어요') : t('오늘 운동에 반영했어요'), undo: () => undoMoveNote(n.id) });
@@ -392,7 +393,7 @@ function Skip({ view, o }: { view: AskView; o: Extract<OtherView, { kind: 'skip'
     const was = day;
     savePlanEdit(uid, (p) => swapInDay(p, o.day, o.out, o.in));
     const ids = useAppStore.getState().plan?.days[o.day]?.ids.join();
-    if (ids) noteSwap({ kind: 'skip', pairs: [[o.day, o.out, o.in]], was, ids });
+    if (ids) noteSwap({ kind: o.meh ? 'meh' : 'skip', pairs: [[o.day, o.out, o.in]], was, ids });
     useAppStore.getState().editBook((b) => shutAsk(b, { other: o }));
     haptic.success();
     closeAsk();
@@ -402,7 +403,7 @@ function Skip({ view, o }: { view: AskView; o: Extract<OtherView, { kind: 'skip'
     });
   };
   return (
-    <Shell pose="finger" title={t('지난 세 번 모두 {n} 기록이 없어요. 다른 종목으로 바꿀까요?', { n: nameOf(o.out) })} sub={t('앞으로 {d} 루틴에서 계속 바뀌어요.', { d: tr(day.name) })}
+    <Shell pose="finger" title={o.meh ? t('{n} 대신 다른 종목으로 바꿀까요?', { n: nameOf(o.out) }) : t('지난 세 번 모두 {n} 기록이 없어요. 다른 종목으로 바꿀까요?', { n: nameOf(o.out) })} sub={t('앞으로 {d} 루틴에서 계속 바뀌어요.', { d: tr(day.name) })}
       go={t('바꾸기')} no={t('그대로 두기')} onGo={go} onNo={() => shut(view)}>
       <Text noTr style={s.words}>{nameOf(o.out)} → {nameOf(o.in)}</Text>
     </Shell>

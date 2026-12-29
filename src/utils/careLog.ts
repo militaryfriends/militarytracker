@@ -25,7 +25,7 @@ export interface TodayWhy {
 }
 /** 루틴이 바뀐 까닭 — 자꾸 건너뛴 종목 · 없는 기구 */
 export interface SwapWhy {
-  on: string; kind: 'skip' | 'kit';
+  on: string; /** meh = 바꿔 준 종목이 안 맞는다고 해서 다시 바꿨다 */ kind: 'skip' | 'kit' | 'meh';
   /** [루틴의 몇 번째 날, 뺀 종목, 넣은 종목] */
   pairs: [number, string, string][];
   /** 기구 이름(kit) · 되돌릴 때 쓸 수첩의 줄(kit) · 바꾸기 전 날(skip) · 바꾼 직후 그 날의 종목 */
@@ -34,8 +34,15 @@ export interface SwapWhy {
 /** 못 먹는 음식에 넣은 날 — 회원이 말한 이름과 수첩의 줄 */
 export interface FoodWhy { on: string; words: string[]; note: string; /** 넣은 뒤의 '못 먹는 음식' 칸 — 그 뒤 손으로 고쳤으면 되돌리지 않는다 */ now: string }
 
-export interface CareLog { why: TodayWhy | null; swap: SwapWhy | null; food: FoodWhy | null }
-export const NO_LOG: CareLog = { why: null, swap: null, food: null };
+/** 아프다고 한 곳 — 나았다고 할 때까지. 피하기로 골라 둔 곳은 appStore.care 에 있고 여기는 말만 하고 지나간 곳이다 */
+export interface HurtSaid { on: string; j: Joint[] }
+/** 바꿔 준 종목 — 두 번 해 볼 때까지. day = 루틴의 몇 번째 날 */
+export interface Tried { on: string; list: { day: number; from: string; to: string }[] }
+/** 무게가 버겁다고 한 종목. go = 가볍게 하기로 한 날과 뺄 무게 */
+export interface Heavy { on: string; ex: string; go?: { on: string; kg: number } }
+
+export interface CareLog { why: TodayWhy | null; swap: SwapWhy | null; food: FoodWhy | null; hurt: HurtSaid | null; tried: Tried | null; heavy: Heavy | null }
+export const NO_LOG: CareLog = { why: null, swap: null, food: null, hurt: null, tried: null, heavy: null };
 
 const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null);
@@ -56,7 +63,7 @@ function normWhy(raw: unknown): TodayWhy | null {
 }
 function normSwap(raw: unknown): SwapWhy | null {
   const r = obj(raw);
-  if (!r || !isDay(r.on) || (r.kind !== 'skip' && r.kind !== 'kit') || !Array.isArray(r.pairs)) return null;
+  if (!r || !isDay(r.on) || (r.kind !== 'skip' && r.kind !== 'kit' && r.kind !== 'meh') || !Array.isArray(r.pairs)) return null;
   const pairs = r.pairs.filter((p): p is [number, string, string] => Array.isArray(p) && typeof p[0] === 'number' && typeof p[1] === 'string' && typeof p[2] === 'string');
   const was = obj(r.was);
   return pairs.length ? {
@@ -70,10 +77,25 @@ function normFood(raw: unknown): FoodWhy | null {
   const words = strs(r?.words);
   return r && isDay(r.on) && typeof r.note === 'string' && typeof r.now === 'string' && words.length ? { on: r.on, note: r.note, words, now: r.now } : null;
 }
+function normHurt(raw: unknown): HurtSaid | null {
+  const r = obj(raw);
+  const j = JOINTS.filter((x) => strs(r?.j).includes(x));
+  return r && isDay(r.on) && j.length ? { on: r.on, j } : null;
+}
+function normTried(raw: unknown): Tried | null {
+  const r = obj(raw);
+  const list = (Array.isArray(r?.list) ? r.list : []).map(obj).filter((x): x is { day: number; from: string; to: string } => !!x && typeof x.day === 'number' && typeof x.from === 'string' && typeof x.to === 'string')
+    .map(({ day, from, to }) => ({ day, from, to }));
+  return r && isDay(r.on) && list.length ? { on: r.on, list } : null;
+}
+function normHeavy(raw: unknown): Heavy | null {
+  const r = obj(raw); const go = obj(r?.go);
+  return r && isDay(r.on) && typeof r.ex === 'string' ? { on: r.on, ex: r.ex, ...(go && isDay(go.on) && Number(go.kg) > 0 ? { go: { on: go.on, kg: Number(go.kg) } } : {}) } : null;
+}
 /** 저장본이 옛 모양이거나 깨졌으면 그 칸만 버린다 */
 export function normLog(raw: unknown): CareLog {
   const r = obj(raw) ?? {};
-  return { why: normWhy(r.why), swap: normSwap(r.swap), food: normFood(r.food) };
+  return { why: normWhy(r.why), swap: normSwap(r.swap), food: normFood(r.food), hurt: normHurt(r.hurt), tried: normTried(r.tried), heavy: normHeavy(r.heavy) };
 }
 
 // ─── 오늘 운동이 바뀐 까닭 ──────────────────────────────────────────────────

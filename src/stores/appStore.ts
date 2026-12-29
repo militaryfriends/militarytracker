@@ -19,6 +19,7 @@ import { NO_CARE, afterWorkout, careDay, fitCtx, fitSession, minsFor, onboardCar
 import { NO_BOOK, normBook, type CoachBook } from '../utils/coachBook';
 import { onlyIds, onlyOf, type TodayOnly } from '../utils/todayOnly';
 import { NO_LOG, normLog, whyOf, type CareLog, type WhyCut } from '../utils/careLog';
+import { hurtAfter } from '../utils/careFollow';
 import { putMeal, savedMeals } from '../utils/mealMerge';
 import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
 import { markReject, normMarks, unmark, type RejectMarks } from '../utils/pendingHold';
@@ -625,10 +626,12 @@ export const useAppStore = create<AppState>()(
       applyToday: (patch, why) => {
         const { care, session: s, profile } = get();
         const day = careDay();
+        const log = normLog(get().careLog);
+        // 아프다고 한 곳은 나았다고 할 때까지 이어서 챙긴다(utils/careFollow.ts)
+        const hurt = patch.pain ? hurtAfter(log.hurt, todayOf(care, day).pain, patch.pain, day) : log.hurt;
         if (!s) {
           const next = withCare(care, patch, day);
-          const log = normLog(get().careLog);
-          set({ care: next, careLog: { ...log, why: whyOf(log.why, care, next, day, why) } });
+          set({ care: next, careLog: { ...log, hurt, why: whyOf(log.why, care, next, day, why) } });
           return;
         }
         // 운동 중에 고른 시간은 이번 운동에만 — 오늘 또 시작할 운동까지 짧아지지 않게
@@ -641,7 +644,7 @@ export const useAppStore = create<AppState>()(
         };
         const until = mins === undefined ? s.fit?.until ?? null : mins == null ? null : now + mins * 60_000;
         const ctx = fitCtx(profile, prefsOf(get().restByUser, get().ownerUid));
-        set({ care: withCare(care, rest, day), session: { ...fitSession(s, ctx, t, until, now), lastActiveAt: now } });
+        set({ care: withCare(care, rest, day), careLog: { ...log, hurt }, session: { ...fitSession(s, ctx, t, until, now), lastActiveAt: now } });
       },
 
       setVal: (si, field, v) => {

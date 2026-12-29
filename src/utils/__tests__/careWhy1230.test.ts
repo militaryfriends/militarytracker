@@ -83,7 +83,9 @@ test('깨진 저장본이면 그 칸만 버린다', () => {
 });
 
 test('글 — 지어낸 감정 · 줄표 없음, 네 언어에 다 있다', () => {
-  const say = Object.values(TALK).flatMap((x) => (typeof x === 'string' ? [x] : Object.values(x as Record<string, unknown>))).filter((x): x is string => typeof x === 'string');
+  // 글만 — 열쇠(id · tabs · a)는 한글이 아니다
+  const deep = (x: unknown): string[] => (typeof x === 'string' ? [x] : x && typeof x === 'object' ? Object.values(x).flatMap(deep) : []);
+  const say = [...new Set(deep(Object.values(TALK)))].filter((x) => /[가-힣]/.test(x));
   assert.ok(say.length >= 12);
   for (const lang of ['en', 'ja', 'zh']) {
     const d = JSON.parse(readFileSync(`src/i18n/${lang}/ui.json`, 'utf8')) as Record<string, string>;

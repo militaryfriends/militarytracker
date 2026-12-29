@@ -37,6 +37,9 @@ import { localDate } from './workoutService';
 import { LOGS_KEEP } from './session';
 import { monthsToday, weekRun } from '../utils/stageCheer';
 import { cutOf } from '../utils/careLog';
+import type { Joint } from '../data/joints';
+import { careAnswer, careFacts } from './careFollow';
+import { closeHurt, noteHurt } from './careNow';
 
 const DAY = 86_400_000;
 const isLift = (l: WorkoutLog) => l.dayIdx !== CARDIO_DAY_IDX && l.totalSets > 0;
@@ -144,6 +147,7 @@ export function factsNow(at: number = Date.now()): Facts | null {
     soft: softOf(log, today) || crisis || food || kept.soft,
     noFood: crisis || food || kept.noFood,
     canChat: pro,
+    ...careFacts({ ids, mine, lifts, today }),
     before: yesterday(log, today), like: log.like ? nameOf(log.like) || null : null, when: log.when ?? null,
   };
 }
@@ -205,7 +209,15 @@ export function talkNow(tab: AskTab, at: number = Date.now()): TalkView | null {
     ...b, talk: toldTalk(b.talk, { id: talk.id, line: p.line, ask, extra: p.extra }, { today, now: at }),
     day: today, autos: (b.day === today ? b.autos : 0) + 1, hints: b.day === today ? b.hints : 0,
   }));
+  // 아픈 데를 물었으면 일주일마다 묻는 것(painOn)도 물은 것으로 친다 — 하루걸러 같은 것을 묻지 않게
+  if (talk.id === 'hurtOff' || talk.id === 'hurtDay') edit((l) => ({ ...l, last: { ...l.last, painOn: today } }));
   return { id: talk.id, text: withName(talk.id, withHello(p, t(p.line, { ...(talk.vars?.(f) ?? {}), ...(talk.ate ? { food: f.ate[talk.ate.slot] } : {}) }), f, book.talk.day !== today, today), today), ...(quote ? { quote } : {}), picks, ask, reply: false };
+}
+
+/** 세 번째 같은 기록인 오늘 종목(stuck 물음의 그 종목) */
+function stuckNow(): string | null {
+  const s = useAppStore.getState();
+  return s.plan ? sameThrice(dayIdsNow(), s.logs.filter(isLift).sort(newFirst)) : null;
 }
 
 /** 물음 창이 하루의 첫 말이면 창 안에 먼저 건넬 인사. 창 하나로 센다 */
@@ -221,14 +233,14 @@ export function helloNow(at: number = Date.now()): string | undefined {
 }
 
 /** 오늘 운동을 가볍게 · 짧게 · 다시 넣기로 바꾸면 달라지는 것. 바꿀 것이 없으면 null */
-function tuneFor(act: Act, f: Facts): TunePlan | null {
+function tuneFor(act: Act | 'pain', f: Facts, on?: readonly Joint[]): TunePlan | null {
   const s = useAppStore.getState();
   if (!s.plan || s.session || f.done || f.offDay || f.hour >= 22 || f.hour < 4) return null;
   const today = todayOf(s.care, careDay());
   const mins = act === 'short' ? (f.mins > 45 ? 30 : f.mins > 25 ? 20 : null) : null;
   if (act === 'short' && !mins) return null;
   if (act === 'healed' && !today.pain.length) return null;
-  return planTune({ pain: [], healed: act === 'healed' ? today.pain : [], light: act === 'light', mins }, {
+  return planTune({ pain: act === 'pain' ? [...on ?? []] : [], healed: act === 'healed' ? [...on ?? today.pain] : [], light: act === 'light', mins }, {
     ids: dayIdsNow(), ctx: fitCtx(s.profile, prefsOf(s.restByUser, s.ownerUid)), session: null, today, now: Date.now(), done: false,
   });
 }
@@ -237,17 +249,26 @@ function tuneFor(act: Act, f: Facts): TunePlan | null {
 export function answerNow(v: TalkView, p: TalkView['picks'][number]): TalkView | null {
   const today = careDay();
   edit((l) => answerTalk(l, p.a, { today, now: Date.now() }, { id: v.id, like: p.like }));
+  // 한 말을 끝까지 이어받는 물음의 답(12/30, services/careFollow.ts)
+  const own = careAnswer(v.id, p.a, stuckNow());
+  if (own.end) return null;
+  if (own.ask) { openAsk({ other: own.ask }); return null; }
   const f = factsNow();
   if (!f) return null;
+  if (own.pain) {
+    const plan = tuneFor('pain', f, own.pain);
+    const r = replyTo(p.key, logNow(), today, !!plan);
+    if (r && plan) { openAsk({ other: { key: `talk:${Date.now()}`, tabs: [], kind: 'tune', plan }, hello: t(r.line) }); return null; }
+  }
   // 골라 둔 아픈 곳이 없는데 "계속 피해서 해요" 라고 하거나, 끝낸 날 "다시 넣어 볼게요" 라고 하지 않는다
   const st = useAppStore.getState();
   const key = p.key === 'still' && !f.pain ? 'hurt' : p.key === 'healed' && f.pain && !tuneFor('healed', f) ? 'healedOff' : p.key;
   const want = replyTo(key, logNow(), today, true)?.act;
-  const plan = want === 'light' || want === 'short' || want === 'healed' ? tuneFor(want, f) : null;
+  const plan = want === 'light' || want === 'short' || want === 'healed' ? tuneFor(want, f, own.healed) : null;
   const can = want === undefined ? false
     : want === 'light' || want === 'short' || want === 'healed' ? !!plan
       : want === 'start' ? !!f.day && !f.done && !st.session
-        : want === 'tune' ? !!f.day && !st.session : true;
+        : want === 'tune' ? !!f.day && !st.session && !own.pain : true;
   const r = replyTo(key, logNow(), today, can);
   if (!r) return null;
   edit((l) => usedLine(l, r.line, today));
@@ -266,7 +287,10 @@ export function noteTalk(text: string, at: number): void {
   if (k === 'crisis') { edit((l) => ({ ...l, crisis: at })); return; }
   if (k === 'eating' || k === 'pills') { edit((l) => ({ ...l, food: at })); return; }
   if (k) return;
-  const a = hearTalk(text, !!tuneAsk(text, at, [])?.pain.length);
+  const j = tuneAsk(text, at, [])?.pain ?? [];
+  if (j.length) noteHurt(j, at);
+  const a = hearTalk(text, !!j.length);
+  if (a === 'healed') closeHurt();
   if (a) edit((l) => answerTalk(l, a, { today: careDay(at), now: at }));
 }
 /** 앱을 켠 날을 적는다(탭에 들어올 때마다 부르지만 하루에 한 번만 바뀐다) */

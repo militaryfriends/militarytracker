@@ -1,7 +1,7 @@
 /** 바뀐 그 자리에 붙는 까닭 한 줄과 되돌리기(12/30 케어) — 운동 탭 · 식단 탭. 규칙은 utils/careLog.ts */
-import { WHY_FOOD, WHY_KIT, WHY_SKIP } from '../data/careTalk';
+import { WHY_EASE, WHY_FOOD, WHY_KIT, WHY_MEH, WHY_SKIP } from '../data/careTalk';
 import { t, tr } from '../i18n';
-import { canUndoFood, canUndoSwap, undoFood, undoSwap, undoToday } from '../services/careNow';
+import { canUndoFood, canUndoSwap, easeToday, undoFood, undoSwap, undoToday } from '../services/careNow';
 import { useAppStore } from '../stores/appStore';
 import type { DietPlan } from '../types';
 import { nameOf, rowLine, todayLine, withGa } from '../utils/careLine';
@@ -28,10 +28,13 @@ export function useTodayWhy(idx: number, ids: readonly string[], fit: FitResult 
   if (text) lines.push({ text, ...(busy ? {} : { undo: undoToday }) });
   if (sw) {
     lines.push({
-      text: sw.w.kind === 'skip' ? t(WHY_SKIP, { ex: nameOf(Object.values(sw.from)[0]) }) : t(WHY_KIT, withGa('k', sw.w.word ?? '')),
+      text: sw.w.kind !== 'kit' ? t(sw.w.kind === 'meh' ? WHY_MEH : WHY_SKIP, { ex: nameOf(Object.values(sw.from)[0]), v: eunNeunOf(nameOf(Object.values(sw.from)[0])) }) : t(WHY_KIT, withGa('k', sw.w.word ?? '')),
       ...(!busy && canUndoSwap(sw.w) ? { undo: undoSwap } : {}),
     });
   }
+  // 버겁다고 한 종목을 오늘 가볍게 하기로 했으면(12/30 끝까지 챙기기)
+  const heavy = idx === today && !doneToday(logs) ? normLog(log).heavy : null;
+  if (heavy?.go?.on === day && ids.includes(heavy.ex)) lines.push({ text: t(WHY_EASE, { ex: nameOf(heavy.ex), kg: heavy.go.kg }), ...(busy ? {} : { undo: () => { easeToday(0); } }) });
   return { lines, row: (id, from) => (from ? rowLine(w, from) ?? `← ${nameOf(from)}` : sw?.from[id] ? `← ${nameOf(sw.from[id])}` : null) };
 }
 
