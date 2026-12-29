@@ -1,13 +1,13 @@
 /**
  * 첫 실행 인트로 v2 — 설치 후 한 번(언어 고르기 다음, 가입 앞). v1(12/14)의 자리 · 흐름은 그대로, 보이는 장면만 새로 만들었다(12/15 대표 확정).
- *  빛 한 줄기가 지나가면 지금 몸 → 예상 몸. 트레이너가 한 문장을 묻고, 성별을 고르면 '환영합니다.' 뒤 기능 슬라이드(welcome) → 가입.
+ *  빛 한 줄기가 지나가면 지금 몸 → 예상 몸. 트레이너가 한 문장을 묻고, 성별을 고르면 인사와 약속 두 줄, 'ㄱㄱ, 한번 바뀌어 봅시다'를 누르면 기능 슬라이드(welcome) → 가입.
  *  · 몸 장면 = 미리 찍은 영상(앱 아바타 파일 그대로 · 조명만 다름). 글자 · 버튼 · 소리 · 진동은 앱이 직접 — 시간표는 src/components/intro/timeline.ts 한 곳.
  *  · 고른 뒤 장면은 영상 없이 사진 한 장(안 고른 쪽이 어두운 그림)을 겹치고 천천히 다가간다.
  *  · 마지막 장면 = 첫 질문. 고른 성별은 온보딩이 이어받는다(introStore). '이미 계정이 있어요' → 로그인.
- *  · 새해판: 폰 날짜가 2026-12-16 ~ 2027-01-07 이면 2026 → 2027 숫자가 함께 바뀐다(introVersion, 12/16 대표 — 지금부터). '새해 복' 인사는 1/1 부터(introHello). 지나면 저절로 기본판.
+ *  · 새해판: 폰 날짜가 2026-12-16 ~ 2027-01-07 이면 2026 → 2027 숫자가 함께 바뀐다(introVersion, 12/16 대표 — 지금부터). 새해 인사는 1/1 부터(introAfter). 지나면 저절로 기본판.
  *  · 건너뛰기 · 앱을 나갔다 옴 · 도중에 영상 오류 = 마지막 장면으로. 동작 줄이기 · 영상이 1.5초 안에 안 뜸 = 처음부터 사진(소리 · 진동 없음).
  *  · 영상이 끝나면 같은 그림의 사진으로 덮는다 — 고르기 화면이 영상의 마지막 프레임에 기대지 않게.
- *  · 고른 뒤 한 번 더 누르면 바로 기능 슬라이드.
+ *  · 고른 뒤에는 저절로 넘어가지 않는다. 세 문장을 다 읽고 단추를 눌러야 넘어간다(12/29 대표). 잘못 골랐으면 뒤로.
  *  · 되돌아오기(12/28 대표): 고른 뒤 장면 · 기능 슬라이드 · 로그인에서 뒤로 가면 고르기로. 영상 · 소리는 다시 내지 않고, 고른 성별은 지우고 새로 고르게 한다.
  *    고르기에서 한 번 더 뒤로 가면 언어 고르기(안드로이드 뒤로 단추). 어디로 가는지는 src/utils/firstRunBack.ts.
  *  · 3D 엔진 · 모델은 영상이 끝나고 고르기를 기다리는 동안 데운다 — 영상 중에는 아무것도 안 돌린다.
@@ -25,9 +25,9 @@ import { Text } from '../src/components/Text';
 import { D } from '../src/components/auth/palette';
 import { hideSplash } from '../src/components/brand/splash';
 import { preload3D } from '../src/components/body/avatar3d/Avatar3D';
-import { COPY, REST, T, ZOOM, cues, introHello, introVersion, lateSkip, type IntroVersion } from '../src/components/intro/timeline';
+import { COPY, REST, T, ZOOM, cues, introAfter, introVersion, lateSkip, type IntroVersion } from '../src/components/intro/timeline';
 import { openIntroSound, type IntroSound } from '../src/components/intro/sound';
-import { INTRO_ART, REF_H, SceneEdge, sceneFrame, zoomOrigin } from '../src/components/intro/endScene';
+import { INTRO_ART, REF_H, SceneEdge, headTopY, sceneFrame, zoomOrigin } from '../src/components/intro/endScene';
 import { PressableScale, haptic } from '../src/ui';
 import { getLang } from '../src/i18n';
 import { finishIntro, reopenIntro, useIntroStore } from '../src/stores/introStore';
@@ -55,6 +55,17 @@ function Rise({ t, u, at, out, gone = [0.02, 0.2], rise, style, children }: {
   return <Animated.View style={[style, a]}>{children}</Animated.View>;
 }
 
+/** 고른 뒤 올라오는 조각. u = 고른 뒤 시각(초), v = 넘어가는 중 */
+function After({ u, v, at, rise, style, pointerEvents, children }: {
+  u: SharedValue<number>; v: SharedValue<number>; at: number; rise: number; style?: StyleProp<ViewStyle>; pointerEvents?: 'auto' | 'none'; children: ReactNode;
+}) {
+  const a = useAnimatedStyle(() => {
+    const p = (u.value - at) / T.lineDur;
+    return { opacity: clamp01(p / 0.6) * (1 - v.value), transform: [{ translateY: rise * (1 - settle(p)) }] };
+  });
+  return <Animated.View pointerEvents={pointerEvents} style={[style, a]}>{children}</Animated.View>;
+}
+
 /** '이미 계정이 있어요'로 연 로그인 아래에 이 화면이 남는다(뒤로 가면 고르기로). 로그인하고 나면 영상 · 사진을 들고 있지 않게 비운다 */
 export default function IntroScreen() {
   const signedIn = useAuthStore((st) => !!st.user);
@@ -71,15 +82,17 @@ function Intro() {
   const [ver] = useState(() => introVersion(new Date()));
   const art = ART[ver];
   const script = copy[ver];
-  const [hello] = useState(() => introHello(copy, ver, new Date()));
+  const [after] = useState(() => introAfter(copy, ver, new Date()));
 
   const [size, setSize] = useState({ w: 390, h: REF_H });
   const [phase, setPhase] = useState<'play' | 'choose' | 'picked'>('play');
   const [sex, setSex] = useState<Sex | null>(null);
   const [skipOn, setSkipOn] = useState(false);
+  const [goOn, setGoOn] = useState(false); // 넘어가는 단추가 다 올라왔다
 
   const t = useSharedValue(0); // 장면 시각(초)
   const u = useSharedValue(0); // 고른 뒤 시각(초)
+  const v = useSharedValue(0); // 넘어가는 중(0 → 1)
   const all = useSharedValue(1); // 사진으로 시작할 때 전체가 서서히
   const still = useSharedValue(0); // 마지막 장면 사진(건너뛰기 · 영상 실패)
 
@@ -88,7 +101,7 @@ function Intro() {
   const sound = useRef<IntroSound | null>(null);
   const started = useRef(false);
   const over = useRef(false); // 영상 구간이 끝났다(고르기로 넘어감)
-  const picked = useRef<{ at: number; go: () => void } | null>(null);
+  const picked = useRef<(() => void) | null>(null); // 고른 뒤 넘어가는 일
   const leaving = useRef(false); // 다음 화면을 열었다
   const chimed = useRef(false); // 고를 때 소리는 한 번만
 
@@ -212,7 +225,7 @@ function Intro() {
       if (s) router.replace('/welcome?from=intro' as never); else router.push('/auth/login');
       if (s) setTimeout(() => { preload3D(s); preload3D(s === 'male' ? 'female' : 'male'); }, 500); // 빨리 골라 못 데웠으면 기능 슬라이드 · 가입 화면에서
     };
-    picked.current = { at: Date.now(), go };
+    picked.current = go;
     finishIntro(s);
     if (!s) {
       all.value = withTiming(0, { duration: 200 });
@@ -224,8 +237,19 @@ function Intro() {
     const snd = sound.current;
     if (snd && !chimed.current) snd.play('pick');
     chimed.current = true;
-    u.value = withTiming(T.fade[1], { duration: T.fade[1] * 1000, easing: Easing.linear });
-    timers.current.push(setTimeout(go, T.fade[1] * 1000));
+    v.value = 0;
+    u.value = withTiming(T.picked, { duration: T.picked * 1000, easing: Easing.linear });
+    timers.current.push(setTimeout(() => setGoOn(true), reduce ? 300 : (T.go + 0.15) * 1000));
+  }
+
+  /** 'ㄱㄱ' — 글자와 단추만 거두고 고른 몸은 그대로 둔 채 넘어간다 */
+  function start() {
+    const go = picked.current;
+    if (!go || leaving.current) return;
+    setGoOn(false);
+    v.value = withTiming(1, { duration: T.leave * 1000 });
+    clear();
+    timers.current.push(setTimeout(go, T.leave * 1000 + 10));
   }
 
   /** 고르기로 되돌린다 — 고른 뒤 장면에서 뒤로, 또는 로그인에서 뒤로 온 때. 이 화면이 살아 있는 채라 영상 · 소리는 그대로 멈춰 있다 */
@@ -234,6 +258,7 @@ function Intro() {
     sound.current?.stop();
     picked.current = null;
     leaving.current = false;
+    setGoOn(false);
     reopenIntro();
     still.value = withTiming(1, { duration: 200 });
     all.value = withTiming(1, { duration: 260 });
@@ -266,6 +291,9 @@ function Intro() {
   const cw = size.w - 2 * L;
   const f = Math.min(k, cw / 342); // 글자 배율 — 폭이 좁은 폴드에서 제목이 안 잘리게
   const dy = Math.max(0, insets.top - 60 * k);
+  // 고른 뒤 세 줄은 다가간 머리 위에 — 위 여백이 큰 아이폰에서는 남은 자리만큼 줄인다(흰 머리에 흰 글자가 닿지 않게)
+  const afterTop = Math.max(44 * k, insets.top + 2);
+  const g = Math.min(1, Math.max(0.78, (headTopY(size.h, insets.bottom, ver, !!reduce) - 4 - afterTop) / (98 * k)));
   const pillH = Math.max(48, 52 * k);
   const zoom = reduce ? 0 : ZOOM[ver];
 
@@ -273,12 +301,8 @@ function Intro() {
   const sStill = useAnimatedStyle(() => ({ opacity: still.value }));
   const sPick = useAnimatedStyle(() => ({ opacity: ramp(u.value, 0, T.pickDim) }));
   const sScene = useAnimatedStyle(() => ({ transform: [{ scale: 1 + zoom * glide(u.value / T.zoomDur) }] }));
-  const sLabel = useAnimatedStyle(() => ({ opacity: ramp(t.value, T.label[0], T.label[1]) * (1 - ramp(u.value, 1.05, 1.4)) }));
+  const sLabel = useAnimatedStyle(() => ({ opacity: ramp(t.value, T.label[0], T.label[1]) * (1 - ramp(u.value, 0.02, 0.2)) }));
   const sSkip = useAnimatedStyle(() => ({ opacity: ramp(t.value, T.skipIn[0], T.skipIn[1]) * (1 - ramp(t.value, T.skipOut[0], T.skipOut[1])) }));
-  const sHello = useAnimatedStyle(() => {
-    const p = (u.value - T.hello) / T.lineDur;
-    return { opacity: clamp01(p / 0.6) * (1 - ramp(u.value, 1.2, 1.55)), transform: [{ translateY: T.lineRise * k * (1 - settle(p)) }] };
-  });
 
   const full = { position: 'absolute', left: 0, top: 0, width: vw, height: h } as const;
   const title = [s.title, { fontSize: 32 * f, lineHeight: 40 * k, letterSpacing: -0.5 * f }];
@@ -337,12 +361,25 @@ function Intro() {
             </View>
           ))}
         </View>
+        {/* 고른 뒤 — 인사와 약속 두 줄 */}
         {sex ? (
-          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, sHello]} accessibilityLiveRegion="polite">
-            {hello.map((x, i) => (
-              <View key={x} style={line(i)}><Text noTr allowFontScaling={false} style={title}>{x}</Text></View>
+          <View pointerEvents="none" style={StyleSheet.absoluteFill} accessible accessibilityRole="header" accessibilityLiveRegion="polite" accessibilityLabel={`${after.hi} ${after.say.join(' ')}`}>
+            <After u={u} v={v} at={T.hi} rise={12 * k} style={{ position: 'absolute', left: L, top: afterTop }}>
+              <Text noTr allowFontScaling={false} style={[s.hi, { fontSize: 20 * f * g, lineHeight: 26 * k * g }]}>{after.hi}</Text>
+            </After>
+            {after.say.map((x, i) => (
+              <After key={i} u={u} v={v} at={T.say[i]} rise={T.lineRise * k} style={{ position: 'absolute', left: L, top: afterTop + (30 + 34 * i) * k * g }}>
+                <Text noTr allowFontScaling={false} style={[s.title, { fontSize: 28 * f * g, lineHeight: 34 * k * g, letterSpacing: -0.5 * f }]}>{x}</Text>
+              </After>
             ))}
-          </Animated.View>
+          </View>
+        ) : null}
+        {sex ? (
+          <After u={u} v={v} at={T.go} rise={18 * k} pointerEvents={goOn ? 'auto' : 'none'} style={{ position: 'absolute', left: L, top: 753 * k - pillH / 2, width: cw, height: pillH }}>
+            <PressableScale onPress={start} haptic="set" style={[s.pill, { borderRadius: pillH / 2 }]} accessibilityRole="button" accessibilityLabel={after.goRead}>
+              <Text noTr maxFontSizeMultiplier={1.2} style={[s.pillTxt, { fontSize: Math.max(14, 16 * f) }]}>{after.go}</Text>
+            </PressableScale>
+          </After>
         ) : null}
 
         {/* 고르기 — 몸을 눌러도 고른다 */}
@@ -371,10 +408,6 @@ function Intro() {
           </Animated.View>
         ) : null}
       </Animated.View>
-      {/* 고른 뒤 한 번 더 누르면 바로 넘어간다(두 번 빠르게 누른 것은 빼고) */}
-      {phase === 'picked' ? (
-        <Pressable style={StyleSheet.absoluteFill} accessible={false} onPress={() => { const p = picked.current; if (p && Date.now() - p.at > 250) p.go(); }} />
-      ) : null}
     </View>
   );
 }
@@ -385,6 +418,7 @@ const s = StyleSheet.create({
   edge: { position: 'absolute', left: -3, top: -1 }, // 영상 끝 1px 이 새지 않게 조금 넓게
   label: { color: D.muted, fontWeight: '700' },
   title: { fontWeight: '800', color: D.ink },
+  hi: { fontWeight: '700', color: D.ink },
   red: { color: D.red },
   center: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   ask: { fontWeight: '700', color: D.ink, textAlign: 'center' },
