@@ -28,6 +28,7 @@ import { MealCard, WarningCard } from '../../src/components/CoachCards';
 import { CoachMealLog } from '../../src/components/CoachMealLog';
 import { CoachNext } from '../../src/components/CoachNext';
 import { CoachHeard } from '../../src/components/CoachHeard';
+import { noteTalk } from '../../src/services/coachTalkNow';
 import { answerHere } from '../../src/services/coachAnswer';
 import { heardAt, hearReply } from '../../src/services/coachDo';
 import { openAsk } from '../../src/stores/coachAskStore';
@@ -234,6 +235,8 @@ export default function CoachScreen() {
     if (care && !(care === 'reaction' && canCoach && !coachEmpty)) {
       if (!preset) setInput('');
       const s = careReply(care, getLang());
+      // 이 말은 answerHere 까지 가지 않는다 — 여기서 때를 적어야 대화를 지운 뒤에도 2D 코치가 먼저 말을 걸지 않는다(12/29)
+      noteTalk(text, Date.now());
       addChat({ role: 'user', content: text });
       addChat({ role: 'assistant', content: s.text, meal: null, warning: s.warning, cheer: null, next: null });
       return;
