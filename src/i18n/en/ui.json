@@ -4016,5 +4016,7 @@
   "첫 운동을 해내셨네요. 오늘은 이걸로 충분해요. 다음 운동 날에 또 봬요!": "You did your first workout. That's enough for today. See you next workout day!",
   "{n}주를 끝까지 해내셨네요. 정말 잘하셨어요! 다음 몸도 같이 골라 볼까요?": "You made it through all {n} weeks. Great work! Shall we pick your next body together?",
   "{n}주를 끝까지 오셨네요. 고생 많으셨어요! 지금 몸에서 이어서 가 볼까요?": "You stuck with it for all {n} weeks. Well done! Shall we keep going from where you are now?",
-  "보러 가기": "Take a look"
+  "보러 가기": "Take a look",
+ "점심은 {food} 드셨네요. 단백질이 {n}g 남았는데, 저녁은 어디서 드세요?": "You had {food} for lunch. You have {n}g of protein left today. Where are you having dinner?",
+ "스미스머신": "Smith machine"
 }

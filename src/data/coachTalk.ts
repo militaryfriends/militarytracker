@@ -207,6 +207,7 @@ export const TALKS: readonly Talk[] = [
   { id: 'trendAgainst', tabs: ['my'], rank: 3, every: 14, food: true, when: (f) => f.trend === 'against' && wake(f),
     lines: ['지난 2주 체중이 계획과 조금 다르게 움직였어요. 다음 체크인에서 같이 맞춰 봐요.', '체중이 계획과 조금 다르게 가고 있어요. 그럴 때도 있으니 천천히 봐요.'] },
   { id: 'proteinLeft', tabs: ['diet', 'home'], rank: 3, every: 3, food: true, any: true, when: (f) => f.hour >= 17 && f.hour < 21 && f.slots.length >= 2 && !f.slots.includes('저녁') && f.proteinGoal > 0 && f.protein < f.proteinGoal * 0.6, // i18n-skip
+    ate: { slot: '점심', lines: ['점심은 {food} 드셨네요. 단백질이 {n}g 남았는데, 저녁은 어디서 드세요?'] }, // i18n-skip
     lines: ['오늘 단백질이 {n}g 남았어요. 저녁은 어디서 드세요?', '오늘 단백질이 아직 좀 남았어요. 저녁은 어디서 드세요?'], vars: (f) => ({ n: Math.round(f.proteinGoal - f.protein) }), picks: [{ a: 'home', label: '집에서요', re: 'proteinHome' }, { a: 'out', label: '밖에서요', re: 'proteinOut' }, { a: 'unsure', label: '아직 몰라요', re: 'proteinUnsure' }] },
   { id: 'fullDay', tabs: ['diet'], rank: 3, every: 4, food: true, any: true, when: (f) => f.hour >= 18 && f.kcalGoal > 0 && f.kcal > f.kcalGoal * 1.15,
     lines: ['오늘은 든든하게 드셨네요. 내일은 평소대로 드시면 돼요.', '많이 드신 날도 있죠. 내일 굶지 말고 평소처럼 드세요.', '하루쯤 많이 드셔도 괜찮아요. 편하게 쉬세요.'] },
