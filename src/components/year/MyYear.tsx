@@ -44,7 +44,7 @@ function VowLine({ uid }: { uid: string | undefined }) {
   );
 }
 
-export function MyYear({ avatar, link }: { avatar: ReactNode; link: { text: string; label?: string; onPress: () => void } }) {
+export function MyYear({ avatar, pct, link }: { avatar: ReactNode; /** 목표 몸까지 % · 지난주보다 오른 만큼. 1월에도 숨기지 않는다(12/30) */ pct?: { n: number; up: number }; link: { text: string; label?: string; onPress: () => void } }) {
   useThemeMode();
   const uid = useAuthStore((st) => st.user?.uid);
   const months = useMonths(uid);
@@ -67,6 +67,11 @@ export function MyYear({ avatar, link }: { avatar: ReactNode; link: { text: stri
           {reach ? (
             <Text style={s.reach} maxFontSizeMultiplier={1.3}>
               {t('이 계획이면 {month}에 목표 몸', { month: reach.year === YEAR ? monthName(reach.month) : fmtDate(new Date(reach.year, reach.month - 1, 1), { year: 'numeric', month: 'long' }) })}
+            </Text>
+          ) : null}
+          {pct ? (
+            <Text noTr style={[s.pct, !reach && s.pctTop]} maxFontSizeMultiplier={1.3} accessibilityLabel={[t('목표 몸까지 {n}%', { n: pct.n }), pct.up > 0 ? t('지난주보다 {n}% 올랐어요', { n: pct.up }) : ''].filter(Boolean).join(', ')}>
+              {t('목표 몸까지 {n}%', { n: pct.n })}{pct.up > 0 ? <Text noTr style={s.up}>{`  +${pct.up}%`}</Text> : null}
             </Text>
           ) : null}
           <PressableScale style={s.link} onPress={link.onPress} accessibilityRole="button" accessibilityLabel={link.label ?? link.text}>
@@ -110,6 +115,9 @@ const s = themed(() => StyleSheet.create({
   of0: { fontSize: 26 },
   sub: { fontSize: 13, lineHeight: 18, color: colors.mid },
   reach: { fontSize: 15.5, lineHeight: 23, fontWeight: '700', color: colors.ink, marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.line },
+  pct: { fontSize: 14, lineHeight: 20, color: colors.mid, marginTop: 3, fontVariant: ['tabular-nums'] },
+  pctTop: { marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.line },
+  up: { fontWeight: '800', color: colors.ink },
   link: { minHeight: 44, marginTop: 12, borderTopWidth: 1, borderTopColor: colors.line, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   linkTxt: { flexShrink: 1, fontSize: 13, fontWeight: '600', color: colors.ink },
   vow: { minHeight: 44, justifyContent: 'center', paddingLeft: 13, borderLeftWidth: 3, borderLeftColor: colors.ink },

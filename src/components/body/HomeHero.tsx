@@ -130,7 +130,7 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
         : t('진행률 · 체크인 D-{dueIn}', { dueIn: prog.dueIn });
     // 1월에는 진행률이 있던 자리에 나의 2027(12/29 대표 승인). 멈췄거나 끝났거나 도착한 사람은 그 이야기가 먼저다
     if (january && !stopped && !prog.ended && !prog.reached) {
-      return <MyYear avatar={avatar} link={{ text: t(linkTxt), label: due ? t('체크인하기') : t('진행률 보기, 다음 체크인 {dueIn}일 뒤', { dueIn: prog.dueIn }), onPress: () => router.push('/project/checkin') }} />;
+      return <MyYear avatar={avatar} pct={{ n: Math.max(0, prog.body), up: prog.up }} link={{ text: t(linkTxt), label: due ? t('체크인하기') : t('진행률 보기, 다음 체크인 {dueIn}일 뒤', { dueIn: prog.dueIn }), onPress: () => router.push('/project/checkin') }} />;
     }
     return (
       <View style={s.wrap}>
