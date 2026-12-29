@@ -18,7 +18,6 @@ test('서버: 적힌 그대로를 먼저 찾고, 전에 넣은 명단(대표 주
   assert.match(w, /const ids = \[key\('email', e\), \.\.\.\(box \? \[key\('gmail', box\), key\('email', box\)/);
   assert.match(w, /const SALT = 'mt-waitlist-v1:';/);
   assert.match(w, /update\(`\$\{SALT\}\$\{kind\}:\$\{v\}`\)/);
-  // 한 신청의 항목은 셋(이메일 · 번호 · 대표 주소). 묶어 읽는 수가 그보다 작으면 두 계정이 받을 수 있다
-  assert.ok(Number(/'==', d\.row\)\.limit\((\d+)\)/.exec(w)?.[1]) >= 4);
+  // 한 신청의 항목은 셋(이메일 · 번호 · 대표 주소). 묶어 읽을 때 수를 자르지 않는지는 waitOne1229.test.ts 가 본다
   assert.match(w, /listed: listed\.data\(\)\.count - boxes\.data\(\)\.count/);
 });

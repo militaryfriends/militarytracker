@@ -388,6 +388,7 @@ npm run secrets:pull     # 금고 → 이 기기
   관리자 탭 › 대기자 명단 등록(CSV 붙여넣기, 기준일 이전 90일 · 이후 30일) → `subGrant({ waitlist })`.
   **12/13: 관리자가 앱에서 실시간으로** — 같은 화면 맨 위 '혜택 기간'(신청일 기준 · 모두 3개월 · 모두 1개월, `serverConfig/waitlist.mode`, `subGrant({ waitlistMode })`)과 '한 명 추가'.
   방식을 바꾸면 '무료 받기' 전인 확인된 계정(`sub.waitlist` eligible)의 `waitlistDays` 를 서버가 바로 고쳐 쓴다(앱이 users 문서를 구독해 화면 · 결제창이 바로 바뀜). 무료 기간을 시작한 사람(claimed)은 못 바꾼다.
+  **한 신청자는 한 계정만**(12/29 대표) — 이메일이나 번호가 하나라도 겹치는 신청은 모두 한 사람으로 묶고(`waitlistPure.ts` `sameApplicant`, 항목의 `rows`), 무료를 시작한 뒤 탈퇴한 신청은 `spent` 로 남긴다. `rows` 는 명단을 넣을 때 쌓이니, 서버를 올린 뒤 명단을 한 번 더 넣어야 예전 명단에도 적용된다.
   인증된 가입 이메일이 명단에 있으면 접속 때 `subStatus({ claim: true, v: OFFER_V })` 로 자동 지급(`sub.waitlist` claimed · none).
   `v` 를 안 보내는 옛 앱(1.1.4 빌드 속 코드)은 이 무료를 '맥스'라고 말해서 하루까지 미룬다(12/26, `offerPure.ts` `holdOffer`). 대기자에게 주는 것이 또 바뀌면 앱 · 서버의 `OFFER_V` 를 같이 올린다.
   **대기자에게 코드를 주지 않는다**(12/25 대표) — 이메일 · 번호가 명단과 맞으면 결제창을 연다. iOS 는 전용 상품 `mt_pro_monthly_wait3m` · `_wait1m`(`WAITLIST_IOS`, 도입 혜택 무료 3개월 · 1개월), Android 는 개발자 지정 혜택(태그). 애플 오퍼 코드 창고(`offerCodes`)는 지웠다.

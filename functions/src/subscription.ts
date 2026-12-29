@@ -15,7 +15,7 @@ import {
 } from './entitlement';
 import { syncStore } from './revenuecat';
 import { forgetSocialLinks } from './socialKr';
-import { claimByEmail, claimByPhone, importWaitlist, isPhone, normPhone, releaseWaitlist, setWaitlistMode, waitlistInfo } from './waitlist';
+import { claimByEmail, claimByPhone, importWaitlist, isPhone, normPhone, leaveWaitlist, setWaitlistMode, waitlistInfo } from './waitlist';
 import { codeBlock, codeNeedsCard, offerDays, type CodeBlock } from './offerPure';
 import { deleteBioDevices, handleBio, type BioRequest } from './biometric';
 
@@ -387,12 +387,12 @@ export const accountDelete = onCall({ ...opts, timeoutSeconds: 120 }, async (req
   const uid = requireAuth(req);
 
   // 무료를 시작하지 않은 대기자 — 명단 자리를 풀어, 같은 이메일 · 번호로 다시 가입해도 받을 수 있게.
-  // 시작했는지는 스토어에 마지막으로 확인한다. 시작했거나 확인하지 못하면 묶인 채로 둔다
+  // 시작했는지는 스토어에 마지막으로 확인한다. 시작했으면 다 쓴 신청으로 남기고, 확인하지 못하면 묶인 채로 둔다
   const acc = await loadAccount(uid);
-  if (acc.sub.waitlist === 'eligible' && !acc.sub.waitlistFrom) {
+  if ((acc.sub.waitlist === 'eligible' && !acc.sub.waitlistFrom) || acc.sub.waitlist === 'claimed') {
     try {
-      const { sub } = await syncStore(uid);
-      if (sub.waitlist === 'eligible') await releaseWaitlist(uid);
+      if (acc.sub.waitlist === 'eligible') await syncStore(uid);
+      await leaveWaitlist(uid);
     } catch (e) {
       logger.warn('waitlist release skipped', { uid, e: String(e) });
     }
