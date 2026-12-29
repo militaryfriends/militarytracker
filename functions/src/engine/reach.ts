@@ -4,7 +4,7 @@
  * scripts/engine-sync.mjs 가 functions/src/engine/ 로 복사한다(React Native · Firebase import 금지).
  */
 import { updateComp, type BodyComp, type Sex } from './bodyComp';
-import { STRATEGY, expectedPoint, progressPct, type MonthPoint, type Strategy } from './projection';
+import { STRATEGY, TAIL_OVER_BF, expectedPoint, progressPct, type MonthPoint, type Strategy } from './projection';
 
 // ─── 목표 몸 도착 (12/23 실사용 검수) ───────────────────────────────────────
 /**
@@ -60,8 +60,7 @@ export function planEndKg(p: Pick<ReachProject, 'track' | 'trackOffset' | 'month
   const v = p.track?.length && p.months ? expectedPoint(p.track, p.trackOffset ?? 0, p.months)?.weightKg : undefined;
   return typeof v === 'number' && Number.isFinite(v) ? v : p.end.weightKg;
 }
-/** 린매스업 달에 끝 몸으로 볼 수 있는 폭 — 감량을 못 끝낸 몸(더 무겁고 지방이 많다)을 도착으로 세지 않게 */
-const TAIL_OVER_BF = 1.5;
+/** 린매스업 달에 끝 몸으로 볼 수 있는 폭 — 감량을 못 끝낸 몸(더 무겁고 지방이 많다)을 도착으로 세지 않게(체지방 폭은 projection TAIL_OVER_BF) */
 const TAIL_OVER_KG = 1.02;
 
 /**

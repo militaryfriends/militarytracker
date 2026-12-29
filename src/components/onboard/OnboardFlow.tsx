@@ -33,7 +33,8 @@ import { takeIntroSex } from '../../stores/introStore';
 import { askScrollY, onboardBack } from '../../utils/firstRunBack';
 import { nativeRev, NATIVE_REV_SOCIAL } from '../../utils/nativeBuild';
 import { effectiveWeight, validateField, validateProfile } from '../../utils/body';
-import { draftAccuracy, prevKept, staleSeedWaist, validateBodyDraft, waistWarn } from './draftInput';
+import { projectNow } from '../body/progress';
+import { carryOf, draftAccuracy, prevKept, staleSeedWaist, validateBodyDraft, waistWarn } from './draftInput';
 import { ChatMode, StepBasic, StepFood } from './basicSteps';
 import { StepDays, StepEquip, StepFocus, StepLevel, StepPain, StepPlace } from './questionSteps';
 import { asksTime, flowPath, type FlowMode } from './flowPath';
@@ -91,6 +92,7 @@ function answerOf(key: StepKey, d: DraftView, healthNote: string | null): string
     case 'health': return healthNote ? '연결했어요' : '직접 입력할게요';
     case 'basic': return tx('{sex} · {age}세 · {height}cm · {weight}kg', { sex: tx(p.sex === 'male' ? '남성' : '여성'), age: p.age, height: p.height, weight: p.weight });
     case 'body': {
+      if (d.bodyWay === 'keep') return '지난 체크인에서 이어서 할게요';
       if (d.bodyWay === 'inbody' || (!d.bodyWay && d.inbody.on)) {
         return d.inbody.bf ? tx('인바디 · 체지방 {bf}%', { bf: d.inbody.bf }) : '인바디 결과가 있어요';
       }
@@ -119,6 +121,7 @@ function reactOf(key: StepKey, d: DraftView, healthNote: string | null): string 
     case 'health': return healthNote ?? '좋아요, 직접 넣어 주세요.';
     case 'basic': return '좋아요. 이 숫자로 지금 몸을 계산할게요.';
     case 'body':
+      if (d.bodyWay === 'keep') return '좋아요. 지금까지 만든 몸에서 이어서 계산할게요.';
       if (d.bodyWay === 'inbody' || (!d.bodyWay && d.inbody.on)) return '인바디 숫자로 계산하면 가장 정확해요.';
       if (d.waist.trim()) return '허리가 있으면 체지방을 더 정확히 계산해요.';
       return '괜찮아요. 결과 화면에서 3D 몸을 보고 직접 맞출 수 있어요.';
@@ -185,7 +188,14 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
       const mine = user ? st0.weights.filter((x) => x.userId === user.uid) : [];
       const nowKg = effectiveWeight(savedProfile, mine);
       const weight0 = nowKg?.src === 'trend' ? String(Math.round(nowKg.kg * 10) / 10) : savedProfile.weight;
+      // 체크인한 적이 있으면 홈에 보이는 지금 몸에서 이어 간다. 허리 · 인바디를 다시 넣으러 온 길(resume)이면 미리 고르지 않는다
+      const pj = st0.project;
+      const at = pj && user && pj.userId === user.uid ? projectNow(pj, st0.checkins, st0.weights) : null;
+      const carry = pj && at?.latest
+        ? { sex: pj.input.sex, heightCm: pj.input.heightCm, bfPct: at.nowComp.bfPct, weightKg: at.nowComp.fmKg + at.nowComp.ffmKg, accuracy: at.nowComp.accuracy } : null;
       st.reset({
+        carry,
+        ...(carry && !resume ? { bodyWay: 'keep' as const } : {}),
         profile: { ...DEFAULT_PROFILE, ...savedProfile, weight: weight0, goal: savedProfile.goal === 'habit' ? 'muscle' : savedProfile.goal },
         waist: waist0,
         pick: null,
@@ -228,13 +238,15 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
     if (key !== 'body') return;
     const st = useOnboardDraft.getState();
     if (staleSeedWaist(st)) st.patch({ waist: '', oldWaist: st.prev?.waist ?? null });
+    // 앞 질문에서 키 · 성별 · 체중을 크게 고쳤으면 이어 갈 수 없다 — 다시 고르게 한다
+    if (st.bodyWay === 'keep' && !carryOf(st)) st.patch({ bodyWay: null });
   }, [key]);
 
   // 처음 가입이면 답할 때마다 기기에 남긴다
   const saving = mode === 'first' && d.seeded && !user?.onboardingDone;
   useEffect(() => {
     if (!saving) return;
-    useAppStore.getState().setOnboardSave({ at: Date.now(), idx, key, profile: d.profile, waist: d.waist, inbody: d.inbody, bodyWay: d.bodyWay ?? null, pain: d.pain, mins: d.mins, sexKnown: d.sexKnown });
+    useAppStore.getState().setOnboardSave({ at: Date.now(), idx, key, profile: d.profile, waist: d.waist, inbody: d.inbody, bodyWay: d.bodyWay === 'keep' ? null : d.bodyWay ?? null, pain: d.pain, mins: d.mins, sexKnown: d.sexKnown });
   }, [saving, idx, key, d.profile, d.waist, d.inbody, d.bodyWay, d.pain, d.mins, d.sexKnown]);
 
   // O7 "허리둘레를 넣으면 더 정확해져요" → 지금 몸 질문으로 돌아온다
@@ -287,6 +299,7 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
   function pickWay(w: BodyWay) {
     setBodyErr({});
     if (w === 'inbody') d.patch({ bodyWay: w, inbody: { ...d.inbody, on: true } });
+    else if (w === 'keep') d.patch({ bodyWay: w, inbody: { ...d.inbody, on: false } });
     else if (w === 'waist') d.patch({ bodyWay: w, inbody: { ...d.inbody, on: false } });
     else d.patch({ bodyWay: w, waist: '', inbody: { ...d.inbody, on: false } });
   }
@@ -465,7 +478,7 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
         return (
           <StepBody num={num} total={total} waist={d.waist} oldWaist={d.oldWaist} inbody={d.inbody} accuracy={accuracy} errors={bodyErr} mismatch={waistWarn(d)}
             onWaist={(v) => { d.patch({ waist: v }); setBodyErr({}); }} onInbody={(v) => { d.patch({ inbody: v }); setBodyErr({}); }}
-            way={way} onWay={pickWay} />
+            way={way} onWay={pickWay} carry={carryOf(d)} />
         );
       case 'level': return <StepLevel p={d.profile} update={d.setProfile} num={num} total={total} />;
       case 'place': return <StepPlace p={d.profile} update={d.setProfile} num={num} total={total} />;

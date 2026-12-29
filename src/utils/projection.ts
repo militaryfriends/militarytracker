@@ -452,6 +452,8 @@ const cardMonths = (hit: number | null): number => (hit === null ? 12 : Math.min
  * 칼로리를 유지 수준으로 천천히 올리며 체중을 붙잡는다. 감량 카드 = 감량 n개월 + 고정 3개월(최소 6개월).
  */
 export const KEEP_MONTHS = 3;
+/** 감량 → 고정 → 린매스업 계획에서 '감량을 끝낸 몸'으로 보는 폭(체지방 %p) — 도착 판정(engine/reach)과 재계산이 같이 쓴다 */
+export const TAIL_OVER_BF = 1.5;
 /** 모든 카드의 최소 기간 — 증량도 근육 한 단계는 6개월 아래로는 안 보인다 */
 export const MIN_CARD_MONTHS = 6;
 
@@ -1054,15 +1056,19 @@ function recalcCutCard(
   const W = now.fmKg + now.ffmKg;
   const here: MonthPoint = { m: 0, weightKg: W, bfPct: now.bfPct, nffmi: now.nffmi, cell: toCell(sex, now.bfPct, now.nffmi), phase: 'keep' };
   // '감량만'은 뒤에 남은 단계가 없다 — 고정 달에 들어섰어도 목표 체지방에 못 닿았으면 감량을 잇고 고정을 다시 붙인다(체중 하한이면 그대로 고정)
-  const more = !!plan.cutOnly && k0 > 0 && i < g0 && now.bfPct > t[k0].bfPct + 0.3 && W > cutMinKg(heightCm) + 0.05;
-  if ((cur === 'cut' || more) && k0 >= 0 && k0 <= g0) {
-    const keepBf = t[k0].bfPct;
+  // 린매스업이 붙은 계획도 감량을 못 끝낸 몸이면 마저 뺀다(12/29) — 예전엔 달력대로 증량으로 넘어가, 반만 뺀 사람(17%)의 새 계획이
+  // 78 → 73 → 76.6kg · 17.8% 로 끝나고 목표(13.8%)와 멀어져 다 지켜도 100% 가 안 됐다. 폭은 도착 판정(engine/reach)과 같다
+  const over = !plan.cutOnly && now.bfPct > goal.bfPct + TAIL_OVER_BF;
+  const more = W > cutMinKg(heightCm) + 0.05 && (over || (!!plan.cutOnly && k0 > 0 && i < g0 && now.bfPct > t[k0].bfPct + 0.3));
+  if ((cur === 'cut' || more) && (over || (k0 >= 0 && k0 <= g0))) {
+    const hasCut = k0 > 0 && k0 <= g0;
+    const keepBf = hasCut ? t[k0].bfPct : goal.bfPct;
     // '감량만'은 처음 계획의 속도로 — 칼로리 바닥에 걸려 늦춘 몸을 기본 속도로 다시 짜면 못 지킬 만큼 빨라진다(마지막 달은 덜 빠지니 가장 빠른 달)
     const rate = plan.cutOnly ? Math.max(...t.slice(0, k0).map((pt, n) => (pt.weightKg - t[n + 1].weightKg) / pt.weightKg)) / WEEKS : undefined;
     const raw = simulateStrategy(sex, heightCm, level, now, strategy, 24, keepBf, rate);
     const hit = raw.findIndex((pt, n) => pt.bfPct <= keepBf + 0.3 || (n > 0 && pt.phase === 'keep'));
     if (hit < 0) return { track: raw, reachedAt: null };
-    const keepM = g0 - k0;
+    const keepM = hasCut ? g0 - k0 : KEEP_MONTHS;
     return { track: cutCardTrack(sex, heightCm, level, raw, hit, keepM, gainM), reachedAt: hit + keepM + gainM };
   }
   if (i < g0) {

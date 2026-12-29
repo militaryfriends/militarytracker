@@ -297,11 +297,11 @@ export default function ProjectsScreen() {
         })()}
 
         <View style={s.acc}>
-          <AccuracyMeter accuracy={a.comp.accuracy} compact />
+          <AccuracyMeter accuracy={a.comp.accuracy} compact carried={!!a.input.from && a.comp.src === 'weight'} />
           {/* 11/23 체형 추정 오차 보완 2 — 키 · 체중만으로 낸 추정이면 오차가 크다는 것을 숨기지 않는다 */}
           {a.comp.accuracy === 'basic' ? (
             <PressableScale onPress={addWaist} hitSlop={8} accessibilityRole="button" style={{ marginTop: 8 }}>
-              <Text style={s.accWarn}>허리둘레가 없어서 오차가 커요. 허리를 넣으면 더 정확해져요 ›</Text>
+              <Text style={s.accWarn}>{a.input.from ? '줄자가 생기면 허리를 넣어 숫자를 더 정확하게 ›' : '허리둘레가 없어서 오차가 커요. 허리를 넣으면 더 정확해져요 ›'}</Text>
             </PressableScale>
           ) : null}
         </View>

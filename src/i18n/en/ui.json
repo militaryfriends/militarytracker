@@ -3485,5 +3485,9 @@
   "기록은 그대로 있고, 운동 · 식단 기록은 계속 무료예요.": "Your records are all still here, and logging workouts and meals stays free.",
   "맞춤 프로젝트는 멈춰 있고, 다시 구독하시면 이어져요.": "Your custom project is paused and picks up if you subscribe again.",
   "구독 화면 보기": "See plans",
-  "결제 전에 스토어가 계속할지 물어봐요.": "The store asks whether you want to continue before charging you."
+  "결제 전에 스토어가 계속할지 물어봐요.": "The store asks whether you want to continue before charging you.",
+  "지난 체크인에서 이어서 할게요": "Continue from my last check-in",
+  "좋아요. 지금까지 만든 몸에서 이어서 계산할게요.": "Great. I'll calculate from the body you've built so far.",
+  "지난 체크인에서 이어서 계산했어요": "Calculated from your last check-in",
+  "체지방 약 {pct}%에서 그대로 이어 계산해요": "Picks up from about {pct}% body fat"
 }

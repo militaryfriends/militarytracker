@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { analyzeBody } from '../bodyAnalysis';
 import { toCell } from '../bodyComp';
-import { checkinStatus, expectedPoint, recalcFrom, type MonthPoint } from '../projection';
+import { TAIL_OVER_BF, checkinStatus, expectedPoint, recalcFrom, type MonthPoint } from '../projection';
 import { bodyPct, compVia, goalReached, planEndKg, planPct, tailOf, turnKg, wasAway } from '../reach';
 import { expectedPctNow, lastJudged, projectNow } from '../../components/body/progress';
 import type { BodyProject, Checkin, WeightRecord } from '../../types';
@@ -134,4 +134,22 @@ test('오래 쉬고 돌아온 사람: 8주가 지나야 오래 쉰 것', () => {
   const now = T0 + 200 * DAY;
   assert.equal(wasAway(iso(now - 55 * DAY), now), false);
   assert.equal(wasAway(iso(now - 57 * DAY), now), true);
+});
+
+test('느린 사람: 다시 계산한 계획을 다 따라가면 목표 몸에 닿는다 — 감량을 못 끝낸 채 증량으로 넘어가지 않는다', () => {
+  let n = 0;
+  for (const i of PEOPLE) for (const c of analyzeBody(i).projects as Card[]) {
+    if (c.fit?.block || !tailOf({ track: c.track, strategy: c.strategy })) continue;
+    for (const mul of [0.3, 0.5, 0.7]) {
+      const r = walk(i, c, mul, true);
+      if (!r.p.trackHistory.length) continue;
+      n++;
+      const who = `${i.sex} ${i.weightKg}kg L${i.level} ${c.strategy} x${mul}`;
+      const last = expectedPoint(r.p.track, r.p.trackOffset, r.p.months);
+      const comp = { bfPct: last.bfPct, nffmi: last.nffmi, fmKg: last.weightKg * last.bfPct / 100, ffmKg: last.weightKg * (1 - last.bfPct / 100) };
+      assert.ok(last.bfPct <= c.goal.bfPct + TAIL_OVER_BF, `${who}: 새 계획의 끝이 ${last.bfPct.toFixed(1)}% (목표 ${c.goal.bfPct.toFixed(1)}%), ${last.weightKg.toFixed(1)}kg`);
+      assert.ok(goalReached(r.p, comp, false, r.p.months), `${who}: 새 계획을 다 따라가도 도착이 아니다`);
+    }
+  }
+  assert.ok(n > 20, `${n}명뿐`);
 });

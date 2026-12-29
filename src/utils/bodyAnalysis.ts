@@ -7,7 +7,7 @@
  */
 import {
   ENGINE_VERSION, cellCenter, estimateBodyComp, toCell, toCoord,
-  type BodyComp, type Coord, type InbodyInput, type Sex,
+  type BodyComp, type CarryBody, type Coord, type InbodyInput, type Sex,
 } from './bodyComp';
 import {
   autoGoalCell, buildCards, simulate, clampGoal, goalGap, legacyGoal, legacyGoalOf, orderLine, phaseSpans,
@@ -23,6 +23,7 @@ export interface AnalysisInput {
   weightKg: number;
   waistCm?: number;
   inbody?: InbodyInput;
+  from?: CarryBody;
   level: Level;
   /** 주 운동 일수 2~6 */
   days: number;

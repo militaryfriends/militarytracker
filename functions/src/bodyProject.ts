@@ -9,7 +9,7 @@
  */
 import { HttpsError } from 'firebase-functions/v2/https';
 import { db } from './entitlement';
-import { roundTo, type BodyComp, type Coord } from './engine/bodyComp';
+import { carryFits, roundTo, type BodyComp, type Coord } from './engine/bodyComp';
 import {
   phaseSpans, type CheckinStatus, type MonthPoint, type Nutrition, type Phase, type PhaseSpan,
   type ProjectEnd, type ProjectKind, type Strategy,
@@ -154,6 +154,14 @@ export function sanitizeInput(raw: unknown): AnalysisInput {
     const smmKg = num(ib.smmKg, 0, 150) ?? 0;
     const date = typeof ib.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(ib.date) ? ib.date : '';
     out.inbody = { bfPct, smmKg, date };
+  }
+  // 지난 체크인에서 이어 온 몸 — 이상하면 버리고 키 · 체중으로 계산한다
+  if (d.from && typeof d.from === 'object') {
+    const f = d.from as Record<string, unknown>;
+    const bfPct = num(f.bfPct, 3, 60);
+    const kg = num(f.weightKg, 25, 300);
+    const accuracy = f.accuracy === 'high' || f.accuracy === 'good' ? f.accuracy : 'basic';
+    if (bfPct !== null && kg !== null && carryFits(kg, weightKg)) out.from = { bfPct, weightKg: kg, accuracy };
   }
   return out;
 }

@@ -37,6 +37,16 @@ export interface InbodyInput {
   date: string;
 }
 
+/**
+ * 지난 체크인에서 이어 온 몸(12/29) — 다시 계산할 때 키 · 체중 식으로 돌아가면, 13%까지 와서 100%를 채운 사람에게
+ * '다음 몸'이 체지방 19%라고 했다. 새로 잰 것(인바디 · 허리)이 있으면 그것이 먼저다.
+ */
+export interface CarryBody {
+  bfPct: number;
+  weightKg: number;
+  accuracy: 'high' | 'good' | 'basic';
+}
+
 export interface BodyInput {
   sex: Sex;
   age: number;
@@ -44,6 +54,7 @@ export interface BodyInput {
   weightKg: number;
   waistCm?: number;
   inbody?: InbodyInput;
+  from?: CarryBody;
 }
 
 /** weight = 체크인 체중만으로 직전 체성분에서 나눠 계산 */
@@ -84,6 +95,10 @@ export const nffmiOf = (ffmKg: number, heightCm: number): number => {
   return ffmKg / (m * m) + 6.1 * (1.8 - m);
 };
 
+/** 이어 온 몸과 지금 체중이 이보다 벌어지면 잇지 않는다 — 그사이 몸이 크게 달라졌거나 잘못 적은 것 */
+const CARRY_MAX_KG = 5;
+export const carryFits = (fromKg: number, nowKg: number): boolean => Math.abs(fromKg - nowKg) <= CARRY_MAX_KG;
+
 /** 입력이 많을수록 위 순서가 우선 — 인바디 > 허리(RFM) > 키·체중(BMI) */
 export const accuracyOf = (i: Pick<BodyInput, 'waistCm' | 'inbody'>): Accuracy =>
   i.inbody ? 'high' : i.waistCm ? 'good' : 'basic';
@@ -91,6 +106,11 @@ export const accuracyOf = (i: Pick<BodyInput, 'waistCm' | 'inbody'>): Accuracy =
 export const ACCURACY_LABEL: Record<Accuracy, string> = { high: '높음', good: '좋음', basic: '기본' };
 
 export function estimateBodyComp(i: BodyInput): BodyComp {
+  if (i.from && !i.inbody && !i.waistCm) {
+    const { bfPct, weightKg, accuracy } = i.from;
+    const fmKg = (weightKg * bfPct) / 100;
+    return updateComp({ bfPct, fmKg, ffmKg: weightKg - fmKg, nffmi: 0, src: 'weight', accuracy }, i.heightCm, i.weightKg);
+  }
   let bfPct: number;
   let src: CompSrc;
   let accuracy: Accuracy;

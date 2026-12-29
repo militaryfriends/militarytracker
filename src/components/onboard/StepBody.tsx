@@ -10,7 +10,8 @@ import { Text } from '../Text';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { colors, themed, useThemeMode } from '../../theme';
 import { SPRING, haptic, PressableScale, PRESS_SCALE } from '../../ui';
-import { ACCURACY_LABEL, type Accuracy } from '../../utils/bodyComp';
+import { ACCURACY_LABEL, type Accuracy, type CarryBody } from '../../utils/bodyComp';
+import { pct0 } from '../body/format';
 import { dashDate } from '../../utils/dateInput';
 import { parseNum } from '../../utils/body';
 import type { BodyWay, InbodyDraft } from '../../stores/onboardDraft';
@@ -44,7 +45,7 @@ const WAYS: { key: BodyWay; title: string; sub: string }[] = [
   { key: 'none', title: '줄자가 없어요', sub: '키 · 체중으로 먼저 시작하고, 3D 몸은 결과 화면에서 맞춰요' },
 ];
 
-export function AccuracyMeter({ accuracy, compact = false }: { accuracy: Accuracy; compact?: boolean }) {
+export function AccuracyMeter({ accuracy, compact = false, carried = false }: { accuracy: Accuracy; compact?: boolean; carried?: boolean }) {
   useThemeMode();
   const n = LEVEL[accuracy];
   if (compact) {
@@ -55,7 +56,7 @@ export function AccuracyMeter({ accuracy, compact = false }: { accuracy: Accurac
         {[1, 2, 3].map((i) => <View key={i} style={[m.dot, i <= n && m.dotOn]} />)}
         <Text style={m.compactValue}>{ACCURACY_LABEL[accuracy]}</Text>
         {/* 왜 이 정확도인지 한마디(12/23) — 점 세 개만 있으면 무엇의 정확도인지 알 수 없었다 */}
-        <Text style={m.compactWhy}>{ACCURACY_WHY[accuracy]}</Text>
+        <Text style={m.compactWhy}>{carried ? '지난 체크인에서 이어서 계산했어요' : ACCURACY_WHY[accuracy]}</Text>
       </View>
     );
   }
@@ -85,7 +86,7 @@ function Bar({ on }: { on: boolean }) {
 }
 
 export function StepBody({
-  num, total, waist, oldWaist, inbody, accuracy, errors, onWaist, onInbody, mismatch, way, onWay,
+  num, total, waist, oldWaist, inbody, accuracy, errors, onWaist, onInbody, mismatch, way, onWay, carry,
 }: {
   num: number;
   total: number;
@@ -102,6 +103,8 @@ export function StepBody({
   /** 고른 길(카드 3장, 12/15) — null 이면 아직 */
   way: BodyWay | null;
   onWay: (w: BodyWay) => void;
+  /** 지난 체크인에서 이어 갈 수 있는 몸 — 있으면 첫 카드로, '줄자가 없어요'는 뺀다(셋을 넘지 않게) */
+  carry?: CarryBody | null;
 }) {
   useThemeMode();
   const chain = useFieldChain();
@@ -129,12 +132,15 @@ export function StepBody({
   ) : null;
 
   const chat = useContext(ChatMode);
+  const ways = carry
+    ? [{ key: 'keep' as const, title: '지난 체크인에서 이어서 할게요', sub: t('체지방 약 {pct}%에서 그대로 이어 계산해요', { pct: pct0(carry.bfPct) }) }, ...WAYS.filter((w) => w.key !== 'none')]
+    : WAYS;
   return (
     <View>
       <StepHead num={num} total={total} q={'지금 몸을 어떻게\n알려주실래요?'} desc="하나를 골라 주세요. 나중에 내 정보에서 언제든 바꿀 수 있어요." />
 
       <View style={[s.ways, chat && s.waysChat]}>
-        {WAYS.map((w) => {
+        {ways.map((w) => {
           const on = way === w.key;
           return (
             <PressableScale key={w.key} haptic="select" scaleTo={PRESS_SCALE.card} style={[s.way, chat && s.wayChat, on && s.wayOn]} onPress={() => onWay(w.key)}

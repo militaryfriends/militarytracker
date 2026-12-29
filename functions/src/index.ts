@@ -1159,9 +1159,9 @@ export const bodyProjectStart = onCall(
       );
       tx.update(aRef, { decision: 'started' });
       if (cur.exists && cur.get('status') === 'active') return cur.data() as BodyProjectDoc;
-      // 진행 중인 프로젝트는 하나뿐 — 새로 시작하면 이전 것은 그만둔 것으로 둔다
+      // 진행 중인 프로젝트는 하나뿐 — 새로 시작하면 이전 것은 닫는다. 목표 몸에 닿았던 것은 그만둔 게 아니라 끝낸 것이다(12/29)
       active.docs.forEach((d) => {
-        if (d.id !== id) tx.update(d.ref, { status: 'abandoned' });
+        if (d.id !== id) tx.update(d.ref, { status: d.get('reachedAt') ? 'done' : 'abandoned' });
       });
       tx.set(ref, doc);
       return doc;

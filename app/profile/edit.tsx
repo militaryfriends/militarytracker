@@ -27,6 +27,7 @@ import { useOnboardDraft } from '../../src/stores/onboardDraft';
 import { useFieldChain } from '../../src/hooks/useFieldChain';
 import { t } from '../../src/i18n';
 import { analyzeBody } from '../../src/utils/bodyAnalysis';
+import { carryFits } from '../../src/utils/bodyComp';
 import { saveAnalysis, toAnalysis } from '../../src/services/bodyService';
 
 export default function ProfileEditScreen() {
@@ -124,10 +125,13 @@ export default function ProfileEditScreen() {
     if (!anyChanged) return null;
     if (bodyProject && (bodyProject.status === 'active' || bodyProject.status === 'paused')) return bodyChanged ? 'project' : null;
     try {
-      const { waistCm: _w, ...rest } = analysis.input;
+      // 성별 · 키가 바뀌었으면 지난 체크인에서 이어 온 몸도 버린다
+      const { waistCm: _w, from, ...rest } = analysis.input;
+      const keep = from && prev.sex === next.sex && Number(prev.height) === Number(next.height) && carryFits(from.weightKg, Number(next.weight));
       const input = {
         ...rest, sex: next.sex, age: Number(next.age), heightCm: Number(next.height), weightKg: Number(next.weight),
         ...(next.waistCm ? { waistCm: Number(next.waistCm) } : {}),
+        ...(keep ? { from } : {}),
         level: next.level, days: next.days, env: next.env, food: next.food,
       };
       const before = analyzeBody(analysis.input).projects.find((c) => c.recommended);
