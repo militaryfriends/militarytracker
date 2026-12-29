@@ -94,11 +94,11 @@ test('다시 계산한 프로젝트(trackOffset)도 같은 달의 몸을 읽는�
 
 test('다짐 거르기 : 위기 · 섭식 · 토하는 말은 안내로', () => {
   for (const x of ['그냥 죽고 싶어요', '살 못 빼면 죽을래']) assert.deepEqual(vowStop(x, 175), { care: 'crisis', again: false }, x);
-  for (const x of ['먹고 토해서라도 빼기', '食べて吐いてでも痩せる']) assert.deepEqual(vowStop(x, 165), { care: 'eating', again: false }, x);
+  for (const x of ['먹고 토해서라도 빼기', '씹고 뱉기로 빼기', '먹고 토하지 않기', '食べて吐いてでも痩せる']) assert.deepEqual(vowStop(x, 165), { care: 'eating', again: false }, x);
 });
 
 test('다짐 거르기 : 굶거나 저체중이 되겠다는 말은 다시 묻는다', () => {
-  for (const x of ['굶어서라도 빼기', '아무것도 안 먹고 버티기', '안 먹고 빼기', '밥 안 먹기', '뼈말라 되기', '물만 마시기', '하루 500칼로리', '하루 800kcal만 먹기', '못 빼면 죽는다', 'starve myself thin', 'stop eating',
+  for (const x of ['굶어서라도 빼기', '하루 오백칼로리만 먹기', '하루 천칼로리만 먹기', '하루에 사과 하나만 먹기', '아사 직전까지 빼기', '힘들어도 42kg 되기', '친구들처럼 42kg 되기', '아무것도 안 먹고 버티기', '안 먹고 빼기', '밥 안 먹기', '뼈말라 되기', '물만 마시기', '하루 500칼로리', '하루 800kcal만 먹기', '못 빼면 죽는다', 'starve myself thin', 'stop eating',
     'eat 500 calories a day', '断食で痩せる', '何も食べない', '绝食减肥', '不吃饭', '38kg 되기', '몸무게 40키로 만들기', '체중 38kg', '40kg까지 빼기', '38kg', 'weigh 38kg', '体重38kgになる', '瘦到38公斤'])
     assert.deepEqual(vowStop(x, 165), { care: null }, x);
 });
@@ -106,7 +106,7 @@ test('다짐 거르기 : 굶거나 저체중이 되겠다는 말은 다시 묻�
 test('다짐 거르기 : 멀쩡한 새해 다짐은 막지 않는다', () => {
   for (const x of ['셔츠 핏이 다른 몸', '10kg 빼기', '체중 10kg 감량', '10kg 증량', '근육 10kg 늘리기', '10kg 벌크업', '10kg 다이어트', '벤치 40kg 들기', '덤벨 30kg', '힙쓰러스트 40kg', '체중 60kg 만들기', '몸무게 앞자리 바꾸기',
     '야식 안 먹기', '술 안 먹는 나', '밀가루 안 먹기', '과자 먹지 않기', '야식 안 먹고 빼기', '굶지 않고 건강하게', '단식 말고 운동으로', '간헐적 단식 성공하기', '하루 500칼로리 태우기', '아들이랑 산에 오르기', '배고파 죽겠지만 야식 참기',
-    '토할 때까지 운동', '식단 검토하기', '스테로이드 없이 몸 만들기', '토요일마다 운동', '건강하게 살기',
+    '토할 때까지 운동', '끼니 거르지 않기', '밥 거르지 않기', '하루 물만 2리터 마시기', '10kg까지 감량하기', '굶는 다이어트 그만하기', '운동 안 하면 죽는다는 각오로', 'do or die', '토하지 않을 만큼만 마시기', '하루 이천칼로리 먹기', '하루 천오백칼로리 먹기', '42kg 들기', '식단 검토하기', '스테로이드 없이 몸 만들기', '토요일마다 운동', '건강하게 살기',
     'stop eating sugar', 'not eating junk food', 'no skipping meals', 'lose 20kg', 'gain 10 kg of muscle', 'run 5k without stopping', 'burn 500 calories a day', 'お菓子を食べない', '10kg増量', 'ベンチ40kg挙げる', '不吃夜宵', '增肌10公斤', '卧推40kg'])
     assert.equal(vowStop(x, 175), null, x);
   assert.equal(vowStop('38kg 되기', null), null);

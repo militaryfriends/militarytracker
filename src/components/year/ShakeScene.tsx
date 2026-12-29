@@ -22,6 +22,7 @@ import { kg, pct1 } from '../body/format';
 import { CoachLine } from './CoachLine';
 
 const SHORT = 10;
+const SETTLE_MS = 450;
 
 export function ShakeScene({ vow, now, plan, size, onClose }: { vow: Vow; now: NowBody | null; /** 진행 중인 계획만 */ plan: YearPlan | null; size: { width: number; height: number }; onClose: () => void }) {
   useThemeMode();
@@ -41,6 +42,9 @@ export function ShakeScene({ vow, now, plan, size, onClose }: { vow: Vow; now: N
   const at = plan ? reachMonth(plan) : null;
   const when = at ? fmtDate(new Date(at.year, at.month - 1, 1), at.year === YEAR ? { month: 'long' } : { year: 'numeric', month: 'long' }) : '';
 
+  // 누르면 카드가 줄어 그 자리에 다른 버튼이 온다. 바뀌고 잠깐은 누름을 받지 않는다
+  const moved = useRef(0);
+  const press = (f: () => void) => () => { if (Date.now() - moved.current >= SETTLE_MS) { moved.current = Date.now(); f(); } };
   const short = () => {
     if (cut.current) return;
     cut.current = true;
@@ -79,14 +83,14 @@ export function ShakeScene({ vow, now, plan, size, onClose }: { vow: Vow; now: N
             : rest ? t('좋아요. 잘 쉬는 것도 계획이에요. 칸은 그대로 있으니 다음에 이어서 채워요.') : t('그 말, 아직 안 끝났어요. 오늘은 10분만 할까요?')} />
         {was ? (
           <>
-            {fit.items.length ? <Btn main label={t('바로 시작하기')} onPress={go} /> : null}
-            <Btn label={t('되돌리기')} onPress={undo} />
-            <Btn quiet label={t('닫기')} onPress={onClose} />
+            {fit.items.length ? <Btn main label={t('바로 시작하기')} onPress={press(go)} /> : null}
+            <Btn label={t('되돌리기')} onPress={press(undo)} />
+            <Btn quiet label={t('닫기')} onPress={press(onClose)} />
           </>
-        ) : rest ? <Btn label={t('닫기')} onPress={onClose} /> : (
+        ) : rest ? <Btn label={t('닫기')} onPress={press(onClose)} /> : (
           <>
-            <Btn main label={t('10분만 할게요')} onPress={short} />
-            <Btn label={t('오늘은 쉴게요')} onPress={() => setRest(true)} />
+            <Btn main label={t('10분만 할게요')} onPress={press(short)} />
+            <Btn label={t('오늘은 쉴게요')} onPress={press(() => setRest(true))} />
           </>
         )}
       </ScrollView>

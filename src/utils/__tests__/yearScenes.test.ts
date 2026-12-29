@@ -7,7 +7,7 @@ import type { YearSaved } from '../year2027';
 import { closeDue, closeLogs, shakeDue, topRise, weightRow } from '../yearScenes';
 
 const vow = (on: string): YearSaved => ({ vow: { on, pick: 'shirt' } });
-const sh = (today: string, saved: YearSaved | null, more: object = {}) => shakeDue({ today, saved, careful: false, doneToday: false, lastLog: null, ...more });
+const sh = (today: string, saved: YearSaved | null, more: object = {}) => shakeDue({ today, saved, careful: false, doneToday: false, lastLog: null, days: 3, offDay: false, ...more });
 
 test('장면 4 : 3주째이거나 사흘 넘게 쉬다 온 날, 1월에만 한 번', () => {
   assert.equal(sh('2027-01-22', vow('2027-01-01'), { lastLog: '2027-01-20' }), true);
@@ -23,6 +23,13 @@ test('장면 4 : 3주째이거나 사흘 넘게 쉬다 온 날, 1월에만 한 �
   assert.equal(sh('2027-01-22', null), false);
   assert.equal(sh('2027-01-22', vow('2027-01-01'), { careful: true }), false);
   assert.equal(sh('2027-01-22', vow('2027-01-01'), { doneToday: true }), false);
+});
+
+test('장면 4 : 쉬는 날과 계획대로 쉰 사람에게는 안 뜬다', () => {
+  assert.equal(sh('2027-01-08', vow('2027-01-01'), { lastLog: '2027-01-04', offDay: true }), false);
+  assert.equal(sh('2027-01-11', vow('2027-01-01'), { lastLog: '2027-01-07', days: 2 }), false);
+  assert.equal(sh('2027-01-12', vow('2027-01-01'), { lastLog: '2027-01-07', days: 2 }), true);
+  assert.equal(sh('2027-01-11', vow('2027-01-01'), { lastLog: '2027-01-04', days: 1 }), false);
 });
 
 test('장면 5 : 달의 마지막 날, 사흘까지 늦게라도, 한 번', () => {
@@ -47,6 +54,8 @@ test('늦게 온 사람의 첫 번은 가입 4주째, 바로 뒤의 달 끝은 �
   assert.equal(c('2027-02-19'), 'first');
   assert.equal(c('2027-02-28', { first: '2027-02-16' }), null);
   assert.equal(c('2027-03-31', { first: '2027-02-16' }), '2027-03');
+  // 사흘 늦게 열어도 네 주만 센다
+  assert.equal(closeDue({ today: '2027-02-19', joined: '2027-01-20', closed: {} })?.to, '2027-02-16');
   // 1월 4일까지 온 사람은 1월 31일에 네 주가 찬다
   assert.equal(closeDue({ today: '2027-01-31', joined: '2027-01-04', closed: {} })?.tag, '2027-01');
 });
@@ -60,6 +69,8 @@ test('오른 무게는 기록에 있는 것만', () => {
   assert.deepEqual(topRise(mine), { id: 'bench', from: 40, to: 47.5 });
   assert.equal(topRise([log('2027-01-02T10:00:00', 40), log('2027-01-05T10:00:00', 40)]), null);
   assert.equal(topRise([]), null);
+  // 보조 무게가 는 것은 더 쉬워진 것이다
+  assert.equal(topRise([log('2027-01-02T10:00:00', 20, 'assistedpullup'), log('2027-01-05T10:00:00', 40, 'assistedpullup')]), null);
 });
 
 test('체중은 두 번 넘게 쟀고 목표 쪽으로 갔을 때만', () => {

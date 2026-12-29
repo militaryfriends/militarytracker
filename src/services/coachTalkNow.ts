@@ -36,6 +36,7 @@ import { carefulNow, ledgerNow, moneyFirst, moneySlot, wroteNow } from './nudgeL
 import { localDate } from './workoutService';
 import { LOGS_KEEP } from './session';
 import { monthsToday, weekRun } from '../utils/stageCheer';
+import { ASSISTED } from '../utils/yearScenes';
 
 const DAY = 86_400_000;
 const isLift = (l: WorkoutLog) => l.dayIdx !== CARDIO_DAY_IDX && l.totalSets > 0;
@@ -77,7 +78,7 @@ function trendOf(list: readonly { date: string; kg: number }[], want: number, to
 function overLastYear(mine: readonly WorkoutLog[], before: readonly WorkoutLog[], id: string | null): boolean {
   const top = (ls: readonly WorkoutLog[]) => Math.max(0, ...ls.flatMap((l) => l.exercises.filter((x) => x.id === id).map((x) => x.best?.w ?? 0)));
   const last = top(before.filter((l) => l.date < '2027-01-01'));
-  return !!id && last > 0 && top(mine) > last && top(mine) > top(before);
+  return !!id && !ASSISTED.has(id) && last > 0 && top(mine) > last && top(mine) > top(before);
 }
 const nameOf = (id: string): string => tr(exById(id)?.n ?? '');
 

@@ -25,13 +25,27 @@ test('한 수 : 그달 것만, 세트 없는 기록은 빼고, 다 모르면 nul
 });
 
 test('지난 달은 그때 적어 둔 것을 지킨다', () => {
-  const o = { today: '2027-02-10', joined: '2027-01-01', days: 5, uid: 'u', keep: 2, logs: [log('2027-02-09T10:00:00'), log('2027-02-02T10:00:00')] };
+  const o = { today: '2027-02-10', joined: '2027-01-01', days: 5, uid: 'u', keep: 2, known: true, logs: [log('2027-02-09T10:00:00'), log('2027-02-02T10:00:00')] };
   const v = yearMonths({ ...o, saved: { 1: { n: 12, of: 13 } } });
   assert.deepEqual(v[1], { n: 12, of: 13 });
   assert.equal(yearMonths({ ...o, saved: {} })[1], undefined);
   assert.deepEqual(yearMonths({ ...o, keep: 60, saved: {} })[2], { n: 2, of: 20 });
   assert.deepEqual(yearMonths({ ...o, today: '2026-12-31', saved: {} }), {});
-  assert.deepEqual(yearMonths({ ...o, today: '2028-01-01', saved: {} }), {});
+  assert.deepEqual(yearMonths({ ...o, today: '2028-01-04', saved: { 1: { n: 12, of: 13 } } }), {});
+});
+
+test('적어 둔 수는 줄지도 사라지지도 않는다', () => {
+  const saved = { 1: { n: 12, of: 13 }, 2: { n: 9, of: 12 } };
+  const o = { today: '2027-02-20', joined: '2027-01-01', days: 3, uid: 'u', keep: 60, logs: [] as WorkoutLog[], saved };
+  // 다시 로그인했는데 기록을 못 읽었다
+  assert.deepEqual(yearMonths({ ...o, known: false }), saved);
+  assert.deepEqual(yearMonths({ ...o, known: true }), saved);
+  // 서버 없이 열려 가입일이 오늘로 들어왔다
+  assert.deepEqual(yearMonths({ ...o, known: false, joined: '2027-02-20' })[1], saved[1]);
+  assert.equal(yearMonths({ ...o, known: false, saved: {} })[1], undefined);
+  assert.equal(yearMonths({ ...o, known: true, saved: {} })[1]?.n, 0);
+  // 해를 넘겨 12월을 닫을 때도 열두 칸이 그대로 있다
+  assert.deepEqual(yearMonths({ ...o, known: true, today: '2028-01-02', saved: { ...saved, 12: { n: 8, of: 13 } } })[12], { n: 8, of: 13 });
 });
 
 test('칸은 넘치지 않고, 읽은 것이 이상하면 버린다', () => {

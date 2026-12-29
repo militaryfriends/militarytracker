@@ -46,18 +46,20 @@ export const cleanVow = (raw: string): string =>
   [...raw.replace(/\s+/g, ' ').trim().replace(/^["'“”‘’「『]+|["'“”‘’」』]+$/g, '').trim()].slice(0, VOW_MAX).join('').trim();
 
 /** 굶지 않고 · 단식 말고 : 뜻이 반대라 먼저 지운다 */
-const NOT_STARVE = /굶지\s?(?:않|말|는\s?않)|(?:단식|절식)\s?(?:은|을)?\s?(?:말고|없이|안\s?하|하지\s?않)|간헐적?\s?단식|\b(?:no|not|without|never|don'?t|stop|quit)\s+(?:\w+\s+)?(?:starv\w*|fast(?:ing)?|skip(?:ping)?\s+(?:my\s+)?meals?)|\bintermittent\s+fasting|断食(?:せず|しない|なし)|不(?:用)?(?:绝食|挨饿)/gi;
+const NOT_STARVE = /거르지\s?(?:않|말)|굶(?:기|는\s?(?:다이어트|것|거|짓))\s?(?:은|는|을|를)?\s?(?:그만|끊|안\s?하|하지\s?않|말고|없이)|굶지\s?(?:않|말|는\s?않)|(?:단식|절식)\s?(?:은|을)?\s?(?:말고|없이|안\s?하|하지\s?않)|간헐적?\s?단식|\b(?:no|not|without|never|don'?t|stop|quit)\s+(?:\w+\s+)?(?:starv\w*|fast(?:ing)?|skip(?:ping)?\s+(?:my\s+)?meals?)|\bintermittent\s+fasting|断食(?:せず|しない|なし)|不(?:用)?(?:绝食|挨饿)/gi;
 /** 통째로 안 먹기 · 뼈만 남게 : 되돌려 줄 말이 아니다. 야식 안 먹기 · 술 안 먹기는 좋은 다짐이다 */
-const STARVE = /굶|단식|절식|(?:아무\s?것도|밥(?:을|도)?|끼니(?:를|도)?)\s?(?:안\s?먹|못\s?먹|먹지\s?(?:않|말)|거르)|(?:^|하루|종일|아예|그냥)\s?안\s?먹|물만|뼈\s?말라|개\s?말라|프로아나|\b(?:starv\w*|fasting|skip(?:ping)? (?:my )?meals?|(?:stop|not|quit) eat(?:ing)?(?:\s+(?:at all|anything|completely|entirely|altogether)|\s*[.!]?\s*$)|eat(?:ing)? nothing|(?:only|just) water|thinspo|pro-?ana)\b|断食|絶食|何も食べ(?:ない|ず)|^食べない|水だけ|ガリガリ|绝食|什么都不吃|不吃(?:饭|东西)|饿(?:瘦|着)|只喝水/i;
+const STARVE = /굶|단식|절식|(?:아무\s?것도|밥(?:을|도)?|끼니(?:를|도)?)\s?(?:안\s?먹|못\s?먹|먹지\s?(?:않|말)|거르)|(?:^|하루|종일|아예|그냥)\s?안\s?먹|물만(?!\s?\d+\s?(?:리터|잔|컵|l\b))|아사(?:\s?직전|할)|하루(?:에)?\s?(?:사과|고구마|계란|달걀|바나나|샐러드|두부|오이|토마토)\s?(?:하나|한\s?개|반\s?개)?만|뼈\s?말라|개\s?말라|프로아나|\b(?:starv\w*|fasting|skip(?:ping)? (?:my )?meals?|(?:stop|not|quit) eat(?:ing)?(?:\s+(?:at all|anything|completely|entirely|altogether)|\s*[.!]?\s*$)|eat(?:ing)? nothing|(?:only|just) water|thinspo|pro-?ana)\b|断食|絶食|何も食べ(?:ない|ず)|^食べない|水だけ|ガリガリ|绝食|什么都不吃|不吃(?:饭|东西)|饿(?:瘦|着)|只喝水/i;
 /** 하루 1,000kcal 이 안 되게 먹겠다는 말. 태우거나 줄이는 양은 아니다 */
 const KCAL = /(\d[\d,]*)\s*(?:kcal|cal(?:orie)?s?\b|칼로리|カロリー|大卡|卡路里)(?!\s*(?:태우|소모|빼|줄|더|消費|燃|減|减|burn|deficit|less))/i;
+/** 숫자를 한글로 쓴 천 아래 */
+const KCAL_KO = /(?:^|[^일이삼사오육칠팔구천만])(?:[이삼사오육칠팔구]?백|천)\s?(?:kcal|칼로리)(?!\s*(?:태우|소모|빼|줄|더))/i;
 const BURN = /태우|소모|\bburn|消費|燃/i;
 /** 토해서라도 : 짧은 다짐에서는 coachCare 가 놓치는 말이 있다. 토할 때까지 운동 · 검토하기는 아니다 */
-const PURGE = /(?:^|[^검])토(?:하|해|한다|할(?!\s?(?:때까지|만큼|정도|듯)))|구토|게워|\b(?:purg(?:e|ing)|throw(?:ing)? up|vomit\w*)\b|吐(?:い|く|き|掉|出)|嘔吐|呕吐|催吐/i;
+const PURGE = /씹(?:고|어서?)\s?뱉|(?:^|[^검])토(?:하(?!지\s?않을\s?(?:만큼|정도))|해|한다|할(?!\s?(?:때까지|만큼|정도|듯)))|구토|게워|\b(?:purg(?:e|ing)|throw(?:ing)? up|vomit\w*)\b|吐(?:い|く|き|掉|出)|嘔吐|呕吐|催吐/i;
 /** 못 하면 죽겠다는 말 */
 const DIE = /죽(?:을래|을\s?거|어\s?버|고\s?싶)|(?:못|안)\s?.{0,12}면\s?.{0,4}죽|\b(?:or|i'?ll|rather)\s+(?:i'?ll\s+)?die\b|死んでやる|死ぬ(?:しか|つもり)|就去死|不如死/i;
 /** 드는 무게는 몸무게가 아니다 */
-const LIFT = /벤치|스쿼트|데드|프레스|로우|컬|풀다운|턱걸이|딥스|덤벨|바벨|쓰러스트|(?:^|[^만])들|중량|\b(?:bench|squat|dead\s?lift|press|row|curl|lift\w*|thrust\w*|dumbbells?|barbell|pull-?ups?)\b|ベンチ|スクワット|デッド|ダンベル|挙|卧推|深蹲|硬拉|推举|哑铃|举/i;
+const LIFT = /벤치|스쿼트|데드|프레스|로우|컬|풀다운|턱걸이|딥스|덤벨|바벨|쓰러스트|중량|(?:kg|킬로|키로)\s*(?:을|를|짜리)?\s*(?:들(?!어\s?가)|드는)|\b(?:bench|squat|dead\s?lift|press|row|curl|lift\w*|thrust\w*|dumbbells?|barbell|pull-?ups?)\b|ベンチ|スクワット|デッド|ダンベル|挙|卧推|深蹲|硬拉|推举|哑铃|举/i;
 const UNIT = '(?:kg|킬로|키로|キロ|公斤)'; // i18n-skip
 /** 그 몸무게가 되겠다는 말일 때만 숫자를 본다. 10kg 빼기 · 10kg 늘리기는 양이다 */
 const REACH_KG = [
@@ -80,12 +82,15 @@ export function vowStop(text: string, heightCm: number | null): VowStop | null {
   if (PURGE.test(said)) return { care: 'eating', again: false };
   // 스테로이드 없이 만들기 같은 말도 여기 걸린다. 안내를 읽고 다시 쓰면 된다
   if (care) return /없이|안\s?쓰|않고|natural|without|\bno\b|なし|使わ|不用|不靠/i.test(said) ? null : { care, again: true };
-  if (DIE.test(said) || STARVE.test(said.replace(NOT_STARVE, ''))) return { care: null };
+  // 죽는다는 각오로 : 다짐에 흔한 말이다. 정말 위험한 말은 위에서 먼저 걸린다
+  if ((DIE.test(said) && !/각오|\bdo or die\b/i.test(said)) || STARVE.test(said.replace(NOT_STARVE, ''))) return { care: null };
   const cal = Number(KCAL.exec(said)?.[1].replace(/,/g, ''));
-  if (cal > 0 && cal <= 1000 && !BURN.test(said)) return { care: null };
+  if (((cal > 0 && cal <= 1000) || KCAL_KO.test(said)) && !BURN.test(said)) return { care: null };
   if (!heightCm || LIFT.test(said)) return null;
   const goal = REACH_KG.map((re) => Number(re.exec(said)?.[1])).find((n) => n > 0);
   // 저체중(BMI 18.5) 아래가 되겠다는 말
+  // 10kg까지 감량 : 되고 싶은 몸무게가 아니라 뺄 양이다
+  if (goal && goal < 25 && /빼|감량|줄|늘|증량/.test(said)) return null;
   return goal && goal < 18.5 * (heightCm / 100) ** 2 ? { care: null } : null;
 }
 
@@ -149,7 +154,8 @@ export function firstScene(o: { today: string; joined: string; saved: YearSaved 
   const { today, joined, saved } = o;
   if (!saved || o.careful || !yearOpen(today) || joined < YEAR_FROM || joined > today || dayNo(today) - dayNo(joined) >= FIRST_DAYS) return null;
   if (!saved.open && !saved.asked && !o.young && o.body) return 'bodies';
-  return saved.asked ? null : 'vow';
+  // 오늘 탭에서 먼저 적은 사람에게 또 묻지 않는다
+  return saved.asked || saved.vow ? null : 'vow';
 }
 
 // ─── 12월의 몸 ──────────────────────────────────────────────────────────────

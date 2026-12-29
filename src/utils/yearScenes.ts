@@ -21,12 +21,13 @@ export const REST_GAP = 4;
 export const SHAKE_GAP = 2;
 
 /** lastLog = 마지막으로 운동한 날. 아직 한 번도 안 했으면 다짐을 적은 날부터 센다 */
-export function shakeDue(o: { today: string; saved: YearSaved | null; careful: boolean; doneToday: boolean; lastLog: string | null }): boolean {
+export function shakeDue(o: { today: string; saved: YearSaved | null; careful: boolean; doneToday: boolean; lastLog: string | null; /** 주 며칠 */ days: number; /** 회원이 정한 쉬는 날 */ offDay: boolean }): boolean {
   const v = o.saved?.vow;
-  if (!v || o.saved?.shake || o.careful || o.doneToday || !yearOpen(o.today) || !monthIn(o.today)) return false;
+  if (!v || o.saved?.shake || o.careful || o.doneToday || o.offDay || !yearOpen(o.today) || !monthIn(o.today)) return false;
   const from = o.lastLog && o.lastLog > v.on ? o.lastLog : v.on;
   const gap = daysTo(from, o.today);
-  return gap >= REST_GAP || (daysTo(v.on, o.today) >= SHAKE_DAYS && gap >= SHAKE_GAP);
+  // 주 1~2일 하는 사람은 계획대로 해도 사흘을 쉰다. 그 간격을 넘겨야 쉬다 온 것이다
+  return gap >= Math.max(REST_GAP, Math.ceil(7 / Math.max(1, o.days)) + 1) || (daysTo(v.on, o.today) >= SHAKE_DAYS && gap >= SHAKE_GAP);
 }
 
 // ─── 달 닫기 ────────────────────────────────────────────────────────────────
@@ -57,7 +58,7 @@ export function closeDue(o: { today: string; joined: string; closed: Record<stri
   // 가입 4주째가 1월을 넘기는 사람 : 1월 31일 대신 그날. 새해에 시작한 사람만
   const four = dayOf(noOf(joined) + FIRST_WEEKS - 1);
   if (joined > `${YEAR}-01-04` && joined <= `${YEAR}-01-31` && !closed.first && daysTo(four, today) >= 0 && daysTo(four, today) <= CLOSE_LATE) {
-    return { tag: 'first', month: null, from: joined, to: today };
+    return { tag: 'first', month: null, from: joined, to: four };
   }
   for (const m of [monthIn(today), monthIn(today) - 1]) {
     if (m < 1) continue;
@@ -78,6 +79,9 @@ const startMs = (d: string): number => new Date(`${d}T00:00:00`).getTime();
 export const closeLogs = (logs: readonly WorkoutLog[], uid: string, c: Pick<Close, 'from' | 'to'>): WorkoutLog[] =>
   logsIn(logs, { uid, from: startMs(c.from), to: startMs(dayOf(noOf(c.to) + 1)) }).filter((l) => l.totalSets > 0);
 
+/** 보조하는 무게라 오를수록 쉬워진다. 늘었다고 칭찬하지 않는다 */
+export const ASSISTED: ReadonlySet<string> = new Set(['assistedpullup', 'assisteddip']);
+
 export interface Rise { id: string; from: number; to: number }
 /** 가장 많이 오른 무게 하나 : 그 기간 첫날의 최고 세트 → 그 뒤의 최고 세트. 오른 것이 없으면 null */
 export function topRise(logs: readonly WorkoutLog[]): Rise | null {
@@ -85,6 +89,7 @@ export function topRise(logs: readonly WorkoutLog[]): Rise | null {
   const best: Record<string, number> = {};
   for (const l of [...logs].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))) {
     for (const x of l.exercises) {
+      if (ASSISTED.has(x.id)) continue;
       const w = Math.max(0, ...(x.detail ?? []).filter((d) => d.r > 0).map((d) => d.w), x.best?.w ?? 0);
       if (!(w > 0)) continue;
       if (first[x.id] === undefined) first[x.id] = w; else best[x.id] = Math.max(best[x.id] ?? 0, w);

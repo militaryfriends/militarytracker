@@ -18,9 +18,11 @@ import { useToday } from '../../hooks/useToday';
 import { carefulNow, ledgerNow, loadLedger, wroteNow } from '../../services/nudgeLedger';
 import { loadOnce } from '../../services/onceNote';
 import { LOGS_KEEP, sawMyDoc } from '../../services/session';
+import { getNudgePrefs } from '../../services/reminders';
 import { localDate } from '../../services/workoutService';
 import { loadYear, markYear, useAskVow, useYear } from '../../services/year';
 import { holdsAll } from '../../utils/didWell';
+import { youngForFastCut } from '../../utils/projection';
 import { firstScene, reachMonth, vowStop, YEAR, YEAR_FROM, yearLive, yearOpen, type Vow, type YearPlan, type YearSaved } from '../../utils/year2027';
 import { monthIn, sameMonths, type YearMonths } from '../../utils/yearMonths';
 import { closeDue, closeLogs, CLOSE_LEAST, shakeDue, topRise, weightRow, type Close } from '../../utils/yearScenes';
@@ -52,26 +54,30 @@ type Due = { kind: 'first' } | { kind: 'close'; close: Close } | { kind: 'shake'
 /** 오늘 이 회원에게 띄울 것이 있나. 몸 값은 아직 안 본다 */
 function dueOf(o: { today: string; joined: string; saved: YearSaved; uid: string }): Due | null {
   const { today, joined, saved, uid } = o;
-  if (!saved.asked && joined >= YEAR_FROM && yearOpen(today)) return { kind: 'first' };
   const st = useAppStore.getState();
+  const a = st.analysis?.userId === uid ? st.analysis : null;
+  const p = st.project?.userId === uid ? st.project : null;
+  const young = youngForFastCut(Number(st.profile?.age ?? a?.input.age ?? p?.input.age));
+  if (firstScene({ today, joined, saved, young, careful: false, body: !!(a || p) })) return { kind: 'first' };
   const dates = st.logs.filter((l) => l.userId === uid && l.totalSets > 0).map((l) => l.date);
   const doneToday = dates.includes(today);
   const close = closeDue({ today, joined, closed: saved.closed ?? {} });
   if (close && (close.to < today || doneToday || new Date().getHours() >= CLOSE_HOUR)) return { kind: 'close', close };
   const v = saved.vow;
+  const { week } = getNudgePrefs();
   const lastLog = dates.reduce<string | null>((a, d) => (!a || d > a ? d : a), null);
-  if (!v || !shakeDue({ today, saved, careful: false, doneToday, lastLog })) return null;
+  if (!v || !shakeDue({ today, saved, careful: false, doneToday, lastLog, days: st.plan?.days.length ?? st.profile?.days ?? 3, offDay: !!week && week.some((x) => x !== null) && week[new Date().getDay()] === null })) return null;
   // 적을 때 거른 말이라도 돌려주기 전에 한 번 더 본다
-  const height = st.analysis?.userId === uid ? st.analysis.input.heightCm : null;
+  const height = a?.input.heightCm ?? null;
   return 'text' in v && vowStop(v.text, height) ? null : { kind: 'shake', vow: v };
 }
 
 /** 닫아 줄 달의 숫자. 기록이 모자라면 null : 안 했다는 말도 하지 않는다 */
 function closeView(c: Close, uid: string, months: YearMonths, mine: YearBody, vow: boolean): CloseView | null {
   const st = useAppStore.getState();
-  const all = holdsAll(st.logs, new Date(`${c.from}T00:00:00`).getTime(), LOGS_KEEP);
+  const all = st.syncMarks.logsFullAt > 0 && holdsAll(st.logs, new Date(`${c.from}T00:00:00`).getTime(), LOGS_KEEP);
   const did = closeLogs(st.logs, uid, c);
-  const n = all ? did.length : (c.month && months[c.month]?.n) || 0;
+  const n = Math.max(all ? did.length : 0, (c.month && months[c.month]?.n) || 0);
   if (n < CLOSE_LEAST) return null;
   const reach = mine.running && mine.plan && !mine.young ? reachMonth(mine.plan) : null;
   return {
@@ -88,6 +94,7 @@ export function YearOpen() {
   const onboarded = useAuthStore((s) => !!s.user?.onboardingDone);
   const hydrating = useAuthStore((s) => s.hydrating);
   const logs = useAppStore((s) => s.logs);
+  const known = useAppStore((s) => s.syncMarks.logsFullAt > 0);
   const saved = useYear(uid);
   const today = useToday();
   const joined = localDate(new Date(createdAt ?? 0));
@@ -113,11 +120,11 @@ export function YearOpen() {
     return () => l.remove();
   }, []);
 
-  // 달마다의 수를 적어 둔다 : 기기에는 최근 기록만 있어 연말에는 1월을 다시 못 센다
+  // 달마다의 수를 적어 둔다 : 기기에는 최근 기록만 있어 연말에는 1월을 다시 못 센다. 서버의 기록을 읽은 뒤에만
   useEffect(() => {
-    if (!uid || !saved || hydrating || !monthIn(today) || sameMonths(months, saved.months ?? {})) return;
+    if (!uid || !saved || hydrating || !known || !monthIn(today) || sameMonths(months, saved.months ?? {})) return;
     markYear(uid, { months });
-  }, [uid, saved, hydrating, today, months]);
+  }, [uid, saved, hydrating, known, today, months]);
 
   // 회원이 다짐을 고쳐 쓰려고 눌렀다. 저절로 뜨는 것이 아니라 장부에 안 묻는다
   const ask = useAskVow();
@@ -197,7 +204,7 @@ function Stage({ cur, uid, vow, onScene }: { cur: Shown; uid: string; vow: Vow |
       <View style={[s.frame, { width: size.width, height: size.height }]}>
         {cur.scene === 'bodies' ? (
           <BodiesScene now={cur.now} plan={cur.plan} size={size} onLeave={leave}
-            onDone={() => { markYear(uid, { asked: today }); onScene({ scene: 'vow', young: cur.young, first: cur.first, big: true }); }} />
+            onDone={() => { markYear(uid, { asked: today }); onScene(vow ? null : { scene: 'vow', young: cur.young, first: cur.first, big: true }); }} />
         ) : cur.scene === 'vow' ? (
           <VowScene today={today} young={cur.young} heightCm={height} first={cur.first} big={cur.big} size={size} edit={cur.edit} had={vow}
             onVow={(v) => markYear(uid, { vow: v, skip: false })} onSkip={() => markYear(uid, { skip: true })} onDone={close} />

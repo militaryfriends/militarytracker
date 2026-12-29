@@ -2,10 +2,11 @@
  * 나의 2027(12/29 대표 승인) : 열두 칸에 무엇을 채우나. 순수 함수(시험: __tests__/yearMonths.test.ts).
  *  · 칸은 회원이 정한 주 며칠로 그달에 하기로 한 운동 수를 채우면 가득 찬다. 가입한 달은 가입한 날부터 센다
  *  · 기록에서 센 숫자만 쓴다. 기기에 그달 기록이 다 없으면 전에 적어 둔 수를 쓰고, 그것도 없으면 비워 둔다
+ *  · 적어 둔 수는 줄이지 않는다 : 끝낸 운동은 지워지지 않으니, 더 적게 세졌으면 기록을 아직 못 읽은 것이다
  */
 import type { WorkoutLog } from '../types';
 import { holdsAll, logsIn } from './didWell';
-import { YEAR, type MonthDone, type YearMonths } from './year2027';
+import { YEAR, yearLive, type MonthDone, type YearMonths } from './year2027';
 
 export { normMonths, type MonthDone, type YearMonths } from './year2027';
 
@@ -30,16 +31,20 @@ export function monthCount(logs: readonly WorkoutLog[], uid: string, month: numb
 }
 
 /** 지금까지의 칸. 지나간 달의 목표는 그때 적어 둔 것을 지킨다 : 나중에 주 며칠을 바꿔도 채운 칸이 비지 않는다 */
-export function yearMonths(o: { today: string; joined: string; days: number; logs: readonly WorkoutLog[]; uid: string; keep: number; saved: YearMonths }): YearMonths {
+export function yearMonths(o: { today: string; joined: string; days: number; logs: readonly WorkoutLog[]; uid: string; keep: number; saved: YearMonths; /** 서버의 기록을 이 기기가 한 번이라도 읽었나 */ known: boolean }): YearMonths {
   const out: YearMonths = {};
-  const now = monthIn(o.today);
+  // 12월은 해를 넘겨 사흘까지 닫아 준다. 그때는 열두 달이 다 지나간 달이다
+  const over = o.today > `${YEAR}-12-31`;
+  const now = over ? (yearLive(o.today) ? 12 : 0) : monthIn(o.today);
   for (let m = 1; m <= now; m++) {
     const was = o.saved[m];
     const goal = monthGoal(m, o.joined, o.days);
-    if (!goal) continue;
-    const n = monthCount(o.logs, o.uid, m, o.keep) ?? was?.n;
-    if (n === undefined) continue;
-    out[m] = { n, of: m < now && was ? was.of : goal };
+    if (!goal && !was) continue;
+    const past = m < now || over;
+    const got = monthCount(o.logs, o.uid, m, o.keep);
+    // 아직 기록을 못 읽었으면 지나간 달을 0번이라고 하지 않는다
+    if (!was && (got === null || (!o.known && past))) continue;
+    out[m] = { n: Math.max(got ?? 0, was?.n ?? 0), of: was && (past || !goal) ? was.of : goal };
   }
   return out;
 }

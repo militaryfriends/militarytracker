@@ -4145,7 +4145,7 @@
  "나의 2027": "My 2027",
  "{month} 운동": "{month} workouts",
  "{month} 운동 {n}번, 하기로 한 운동 {of}번": "{month} workouts: {n} done of {of} planned",
- "이 계획이면 {month}에 목표 몸": "On this plan, goal body in {month}",
+ "이 계획이면 {month}에 목표 몸": "On this plan, you reach your goal body in {month}",
  "내 다짐, {vow}, 고쳐 쓰기": "My goal: {vow}. Edit",
  "올해 이루고 싶은 한 가지 적기": "Write one thing you want this year",
  "{date}의 회원님이 적어 두신 말이에요.": "You wrote this on {date}.",
@@ -4160,7 +4160,7 @@
  "첫 네 주를 끝까지 오셨어요": "You made it through your first four weeks",
  "첫 칸을 채우셨어요": "You filled your first month",
  "마지막 칸까지 채우셨어요": "You filled the very last month",
- "{month} 칸을 채우셨어요": "You filled {month}",
+ "{month} 칸을 채우셨어요": "You filled in {month}",
  "2027년의 첫 달을\n끝까지 오셨어요": "You made it through\nthe first month of 2027",
  "2027년을\n끝까지 오셨어요": "You made it\nall the way through 2027",
  "{month}도 끝까지 오셨어요": "You made it through {month}",
@@ -4173,7 +4173,7 @@
  "계속 같이 가기": "Keep going together",
  "{month}도 같이 가기": "On to {month} together",
  "첫 네 주 운동": "Workouts in four weeks",
- "2027년 첫 주를 지켰어요. 이런 주가 쉰한 번 남았어요.": "You kept your first week of 2027. Fifty-one more like it to go.",
+ "2027년 첫 주를 지켰어요. 이런 주가 쉰한 번 남았어요.": "You stuck with it your first week of 2027. Fifty-one more like it to go.",
  "{ex} 새 기록이에요. 작년의 나는 못 들던 무게예요.": "New best on {ex}. You couldn't lift this last year.",
  "칸은 그대로 있어요. 오늘 이어서 채워요.": "Your progress is still there. Pick it up today."
 }

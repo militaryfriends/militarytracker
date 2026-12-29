@@ -14,7 +14,8 @@ export function useMonths(uid: string | undefined): YearMonths {
   // 오늘 탭의 '이번 주 n / m' 과 같은 셈 : 루틴의 날 수
   const days = useAppStore((s) => s.plan?.days.length ?? s.profile?.days ?? 3);
   const saved = useYear(uid)?.months;
+  const known = useAppStore((s) => s.syncMarks.logsFullAt > 0);
   const today = useToday();
-  return useMemo(() => (uid ? yearMonths({ today, joined: localDate(new Date(createdAt ?? 0)), days, logs, uid, keep: LOGS_KEEP, saved: saved ?? {} }) : {}),
-    [uid, today, createdAt, days, logs, saved]);
+  return useMemo(() => (uid ? yearMonths({ today, joined: localDate(new Date(createdAt ?? 0)), days, logs, uid, keep: LOGS_KEEP, saved: saved ?? {}, known }) : {}),
+    [uid, today, createdAt, days, logs, saved, known]);
 }

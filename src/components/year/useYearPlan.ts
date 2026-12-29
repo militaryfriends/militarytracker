@@ -4,9 +4,11 @@
  */
 import { useMemo } from 'react';
 import { useAppStore } from '../../stores/appStore';
+import { useEntitlement } from '../../hooks/useEntitlement';
 import { useToday } from '../../hooks/useToday';
 import { localDate } from '../../services/workoutService';
 import { analyzeBody } from '../../utils/bodyAnalysis';
+import { projectNow } from '../body/progress';
 import { youngForFastCut } from '../../utils/projection';
 import type { YearPlan } from '../../utils/year2027';
 import { useNowBody, type NowBody } from '../body/nowBody';
@@ -14,7 +16,7 @@ import { useNowBody, type NowBody } from '../body/nowBody';
 export interface YearBody {
   now: NowBody | null;
   plan: YearPlan | null;
-  /** 계획이 정말 시작됐나(프로젝트). 아니면 고르기만 한 카드다 */
+  /** 계획이 지금 가고 있나 : 시작한 프로젝트이고, 구독이 끝나 멈췄거나 기간이 끝났거나 이미 도착한 것이 아니다. 오늘 탭의 진행률과 같은 조건 */
   running: boolean;
   young: boolean;
 }
@@ -26,6 +28,9 @@ export function useYearBody(uid: string | undefined, on: boolean): YearBody {
   const project = useAppStore((s) => s.project);
   const chosen = useAppStore((s) => s.profile?.strategy);
   const age = useAppStore((s) => s.profile?.age);
+  const checkins = useAppStore((s) => s.checkins);
+  const weights = useAppStore((s) => s.weights);
+  const { pro } = useEntitlement();
   // 자정을 넘겨 켜 두면 다시 셈한다
   const today = useToday();
   return useMemo(() => {
@@ -45,6 +50,7 @@ export function useYearBody(uid: string | undefined, on: boolean): YearBody {
         };
       } catch { /* 옛 엔진의 입력이면 몸 없이 간다 */ }
     }
-    return { now: a || run ? now : null, plan: plan?.track.length ? plan : null, running: !!run, young };
-  }, [now, analysis, project, chosen, age, uid, on, today]);
+    const at = run && pro ? projectNow(run, checkins, weights) : null;
+    return { now: a || run ? now : null, plan: plan?.track.length ? plan : null, running: !!at && !at.ended && !at.reached, young };
+  }, [now, analysis, project, chosen, age, checkins, weights, pro, uid, on, today]);
 }
