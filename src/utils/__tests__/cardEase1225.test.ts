@@ -34,7 +34,7 @@ test('약속한 [취소하기]는 무료 기간 화면 맨 위 상자에 진짜 
   const at = sub.indexOf('manageUrl && inTrial && !isAdmin ? (');
   assert.ok(at > 0);
   const box = sub.slice(at, at + 700);
-  assert.match(box, /<PressableScale style=\{s\.cancelBtn\} onPress=\{askCancel\} accessibilityRole="button">/);
+  assert.match(box, /<CancelButton kind="free" onPress=\{askCancel\} \/>/);
   // 한 번 되묻되 길을 막지 않는다 — '취소하러 가기'는 스토어를 열고, 남은 무료 기간이 언제까지인지 사실대로 말한다(12/29)
   const ask = sub.slice(sub.indexOf('function askCancel()'), sub.indexOf('function askCancel()') + 900);
   assert.match(ask, /openManage\(manageUrl, sub\)/);
@@ -42,7 +42,11 @@ test('약속한 [취소하기]는 무료 기간 화면 맨 위 상자에 진짜 
   assert.match(ask, /text: '계속 쓰기', style: 'cancel', main: true/);
   assert.match(ask, /\{date\}이 지나면/);
   assert.doesNotMatch(ask, /종료돼요|바로 끝나/);
-  assert.match(box, /<Text style=\{s\.cancelTxt\}>취소하기<\/Text>/);
+  // 버튼 모양은 한 곳에만 있다 : 결제 전 미리 보기(CancelPeek)와 진짜 버튼이 같은 것이다(12/29)
+  const btn = read('src/components/CancelButton.tsx');
+  assert.match(btn, /<Text style=\{s\.free\}>취소하기<\/Text>/);
+  assert.match(btn, /<PressableScale style=\{s\.btn\} onPress=\{onPress\} accessibilityRole="button">/);
+  assert.match(read('src/components/CancelPeek.tsx'), /<CancelButton kind=\{kind\} \/>/);
   assert.ok(at < sub.indexOf('s.wlBox}') && at < sub.indexOf('s.pitch}') && at < sub.indexOf('<PlanTable products'));
   // 해지했으면 더 결제되지 않는다고 바로 말해 준다
   assert.match(sub, /sub\.status === 'canceled' && \(\s*<Text style=\{s\.activeLine\}>더 결제되지 않아요\./);
@@ -137,6 +141,6 @@ test("MAX로 올리기 버튼의 가격은 늘 MAX 가격이다 — PREMIUM을 �
 });
 
 test('이미 해지한 사람에게 해지를 또 권하지 않는다 — 끊은 게 맞는지 헷갈리지 않게', () => {
-  assert.match(sub, /sub\.status === 'canceled' \? '구독 관리' : '구독 관리 · 해지'/);
+  assert.match(sub, /sub\.status === 'canceled' \? \(\s*<PressableScale[^\n]*\n\s*<Text style=\{s\.manageTxt\}>구독 관리<\/Text>/);
   assert.match(sub, /더 결제되지 않아요\. 남은 기간은 그대로 쓰시면 돼요\./);
 });

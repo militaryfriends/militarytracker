@@ -15,7 +15,7 @@ import { openAsk } from '../stores/coachAskStore';
 import type { UserProfile, WorkoutLog } from '../types';
 import { calcBodyStats } from '../utils/body';
 import { normBook, type AskTab } from '../utils/coachBook';
-import { quietChat, tuneAsk } from '../utils/coachAsk';
+import { tuneAsk } from '../utils/coachAsk';
 import { careKind } from '../utils/coachCare';
 import { hearTalk } from '../utils/coachEar';
 import {
@@ -32,6 +32,7 @@ import { avoidOf } from '../utils/myPlan';
 import { careDay, dayMinutes, fitCtx, isOn, lightDaysOf, todayOf } from '../utils/todayFit';
 import { planTune, type TunePlan } from '../utils/tunePlan';
 import { getNudgePrefs } from './reminders';
+import { carefulNow, ledgerNow, moneyFirst, wroteNow } from './nudgeLedger';
 import { localDate } from './workoutService';
 
 const DAY = 86_400_000;
@@ -183,12 +184,14 @@ function quoteFor(p: Picked, f: Facts, today: string, profile: UserProfile | nul
 export function talkNow(tab: AskTab, at: number = Date.now()): TalkView | null {
   const f = factsNow(at);
   const s = useAppStore.getState();
-  if (!f) return null;
+  // 오늘 탭에서 꺼낼 결제 이야기가 남았으면 인사는 그 뒤로 물러난다
+  if (!f || (tab === 'home' && moneyFirst(at))) return null;
   const today = careDay(at);
   const book = normBook(s.coachBook);
-  const p = pickTalk(f, book.talk, { tab, today, now: at, autos: book.day === today ? book.autos : 0 });
+  const p = pickTalk(f, book.talk, { tab, today, now: at, autos: book.day === today ? book.autos : 0, cheer: ledgerNow('cheer', at) === null });
   if (!p) return null;
   const { talk } = p;
+  if (talk.cheer) wroteNow('cheer', true, at);
   const moves = talk.pickMoves ? dayIdsNow().slice(0, 3).filter((id) => nameOf(id)) : [];
   const picks = talk.pickMoves ? moves.map((id) => ({ label: nameOf(id), a: 'like' as Ans, key: 'like', like: id }))
     : p.picks.map((x: Pick) => ({ label: t(x.label), a: x.a, key: x.re ?? x.a }));
@@ -270,4 +273,4 @@ export function seenNow(at: number = Date.now()): void {
 /** 하루 안에 위기 · 먹는 문제를 말했으면 먼저 말을 걸지 않는다 — 대화를 지웠어도 */
 export const hushNow = (at: number = Date.now()): boolean => careOf(logNow(), at).quiet;
 /** 위기로 읽힌 말 뒤 두 주 · 먹는 문제를 말한 뒤 두 달 — 몸을 이룬 것을 축하하거나 다음 몸을 권하지 않는다(CoachMoment · OnceNote 도착 창) */
-export const noCheerNow = (at: number = Date.now()): boolean => quietChat(useAppStore.getState().chat) || careOf(logNow(), at).noFood;
+export const noCheerNow = carefulNow;

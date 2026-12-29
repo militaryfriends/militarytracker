@@ -17,6 +17,7 @@ import { isProSub, normalizeSub, subOverdue } from '../utils/subscription';
 import { freeWaiting, normNudge, nudgeStop, type NudgeKind, type NudgeSaved, type NudgeStop } from '../utils/subNudge';
 import { noSignupKey } from '../utils/waitlistOffer';
 import { purchasePending } from './billingService';
+import { ledgerNow } from './nudgeLedger';
 import { ratedToday, sinceTrouble } from './rating';
 import { sawMyDoc } from './session';
 
@@ -64,7 +65,7 @@ export const nudgeJoinedDays = (): number =>
   daysSinceFirst(Date.now(), [useAuthStore.getState().user?.createdAt, ...useAppStore.getState().logs.map((l) => l.createdAt)]);
 
 /** 지금 띄우면 안 되는 까닭. 띄워도 되면 null */
-export async function nudgeStopNow(uid: string, kind: NudgeKind, path: () => string): Promise<NudgeStop | null> {
+export async function nudgeStopNow(uid: string, kind: NudgeKind, path: () => string): Promise<NudgeStop | 'ledger' | null> {
   const [saved, pending, rated, saidNo] = await Promise.all([
     load(uid), purchasePending(uid), ratedToday(), AsyncStorage.getItem(noSignupKey(uid)).catch(() => null),
   ]);
@@ -87,5 +88,6 @@ export async function nudgeStopNow(uid: string, kind: NudgeKind, path: () => str
     endedAt: (sub.status === 'expired' && Date.parse(sub.expiresAt ?? '')) || 0,
     ratedToday: rated,
     saved,
-  });
+    // 장부 : 오늘 결제 이야기나 축하가 있었나 · 하루 세 번 · 조심할 때 · '먼저 말 걸기'를 껐나
+  }) ?? (ledgerNow('offer') ? 'ledger' : null);
 }

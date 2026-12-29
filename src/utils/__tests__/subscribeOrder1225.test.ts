@@ -18,7 +18,7 @@ test('[무료 받기]와 이용 상태가 소개 · 요금제 표보다 위에 �
   for (const top of ['s.activeBox}', 's.wlBox}']) assert.ok(at(top) < pitch && at(top) < table, top);
   // 해지 길은 상태 상자 안에 하나 — 이미 취소한 사람에게는 '해지'를 다시 말하지 않는다. 무료 기간에는 이 줄 대신 [취소하기] 버튼(cardEase1225)
   assert.equal(body.split('s.manageTxt}>').length - 1, 1);
-  assert.match(body, /sub\.status === 'canceled' \? '구독 관리' : '구독 관리 · 해지'/);
+  assert.match(body, /sub\.status === 'canceled' \? \([\s\S]{0,260}구독 관리<\/Text>[\s\S]{0,80}\) : <CancelButton kind="paid"/);
 });
 
 test('고를 것이 없는 사람에게는 연간 · 월간 토글과 결제 버튼이 없다', () => {

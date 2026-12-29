@@ -50,6 +50,6 @@ test('막지 않는다 — 한 번만, 채운 버튼은 스토어를 여는 쪽,
   const set = read('app/profile/settings.tsx');
   assert.match(set, /billing \? \[\{ text: '구독 관리 · 해지', onPress: \(\) => openManageSubscription\(manageUrl\) \}\]/);
   // 나머지 해지 버튼은 모두 이 길로
-  assert.equal(read('app/subscribe.tsx').split('openManage(manageUrl, sub)').length - 1, 2);
+  assert.equal(read('app/subscribe.tsx').split('openManage(manageUrl, sub)').length - 1, 3);
   assert.equal(set.split('openManage(manageUrl, sub)').length - 1, 1);
 });

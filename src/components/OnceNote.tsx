@@ -11,7 +11,8 @@ import { useGuideStore } from '../stores/guideStore';
 import { useLockStore } from '../stores/lockStore';
 import { anyPopup } from '../stores/popupStore';
 import { getOfferings } from '../services/billingService';
-import { noCheerNow } from '../services/coachTalkNow';
+import { didInTrial } from '../services/didNow';
+import { ledgerNow, wroteNow } from '../services/nudgeLedger';
 import { arrivedTag, loadOnce, markOnce } from '../services/onceNote';
 import { sawMyDoc } from '../services/session';
 import { PRODUCTS } from '../config/entitlements';
@@ -80,7 +81,8 @@ export function OnceNote() {
       const saved = await loadOnce(uid);
       if (!saved || !live) return;
       const mine = normalizeSub(useAuthStore.getState().user?.sub);
-      const at = noCheerNow() ? null : arrivedNow(uid);
+      // 도착 축하는 장부에 묻는다. 돈 사실은 묻지 않고 적기만 한다
+      const at = ledgerNow('cheer') ? null : arrivedNow(uid);
       const note = onceNote({ now: Date.now(), sub: mine, saved, arrived: at ? arrivedTag(at.p) : null });
       if (!note) return;
       let price: { price: string; yearly?: boolean; krw: boolean } | null = null;
@@ -91,12 +93,19 @@ export function OnceNote() {
       }
       if (!live || !free(path, uid)) return;
       void markOnce(uid, { [note.kind]: note.tag });
+      wroteNow(note.kind === 'arrived' ? 'cheer' : 'money');
       if (note.kind === 'arrived') {
         celebrate();
         setArrived(at);
       } else if (note.kind === 'soon') {
         const date = fmtDate(new Date(note.endMs), { month: 'long', day: 'numeric' });
+        // 회원이 직접 한 것을 기록에서 세어 한 줄. 적게 했거나 다 알지 못하면 줄이 없다
+        const did = didInTrial();
+        const made = !did ? '' : did.records > 0
+          ? t('무료로 쓰시는 동안 운동 {n}번, 새 기록 {r}개를 남기셨어요.', { n: did.workouts, r: did.records })
+          : t('무료로 쓰시는 동안 운동을 {n}번 하셨어요.', { n: did.workouts });
         showAlert(t('무료가 {date}에 끝나요', { date }), [
+          made && made + '\n',
           price?.krw ? t(price.yearly ? '계속 쓰시면 그 뒤로 1년마다 {price}이에요.' : '계속 쓰시면 그 뒤로 매월 {price}이에요.', { price: price.price })
             // 스토어가 따로 묻지 않는 나라는 가만히 있으면 결제된다
             : price ? t(price.yearly ? '그 뒤로는 1년마다 {price} 자동 결제예요.' : '그 뒤로는 매월 {price} 자동 결제예요.', { price: price.price }) : t('그 뒤로는 자동 결제로 이어져요.'),

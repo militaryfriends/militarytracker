@@ -9,6 +9,7 @@
  */
 import { REPLIES, TALKS, type Ans, type Facts, type Holiday, type Pick, type Reply, type Talk } from '../data/coachTalk';
 import type { AskTab } from './coachBook';
+import { DAY_ALL } from './nudgeLedger';
 
 export interface TalkLog {
   /** 상황마다 마지막으로 말한 날(careDay) · 글마다 마지막으로 쓴 날 */
@@ -34,8 +35,8 @@ export interface TalkLog {
 export const NO_TALK: TalkLog = { last: {}, used: {}, rest: {}, ans: [], at: 0, day: '', n: 0, asked: '', run: 0, extra: '', seen: '', away: null, crisis: 0, food: 0, miss: 0, quote: '', quotes: [] };
 
 export const DAY_TALKS = 2;
-/** 저절로 뜨는 것을 전부 합친 하루 상한 — coachBook.DAY_ASKS 와 같은 수 */
-export const DAY_ALL = 3;
+/** 저절로 뜨는 것을 전부 합친 하루 상한은 장부에 있다(utils/nudgeLedger.ts) — coachBook.DAY_ASKS 와 같은 수 */
+export { DAY_ALL };
 export const LINE_DAYS = 14;
 const GAP_MS = 3 * 3_600_000;
 /** 끼니때 · 운동 탭의 둘째 말은 이만큼 날을 띄운다 */
@@ -69,7 +70,7 @@ const since = (on: string | undefined, today: string): number => { if (!on) retu
 // ─── 고르기 ────────────────────────────────────────────────────────────────
 
 export interface Picked { talk: Talk; line: string; picks: readonly Pick[]; /** 오늘의 둘째 말인데 방금 생긴 일은 아니다 */ extra: boolean }
-export interface PickCtx { tab: AskTab; today: string; now: number; /** 오늘 저절로 뜬 것 전부(물음 창 + 일상 말) */ autos: number }
+export interface PickCtx { tab: AskTab; today: string; now: number; /** 오늘 저절로 뜬 것 전부(물음 창 + 일상 말) */ autos: number; /** 축하를 해도 되는 날인가(장부). 비우면 된다 */ cheer?: boolean }
 
 /** 묻는 말인가 — 답을 고르게 하는 것 */
 const asks = (t: Talk): boolean => !!t.picks || !!t.pickMoves;
@@ -90,6 +91,7 @@ export function pickTalk(f: Facts, raw: TalkLog, c: PickCtx): Picked | null {
   const quietAsk = askGap(log.miss) > since(log.asked || undefined, c.today);
   const ok = TALKS.filter((t) => t.tabs.includes(c.tab)
     && (n === 0 || (!!t.any && (t.rank >= 4 || (log.asked !== c.today && since(log.extra || undefined, c.today) >= EXTRA_DAYS && (wait < 0 || wait >= GAP_MS)))))
+    && !(t.cheer && c.cheer === false)
     && !((f.soft || f.pain) && t.push) && !(f.noFood && t.food)
     && !(asks(t) && (quietAsk || (t.rank < 4 && log.run >= RUN)))
     && since(log.last[t.id], c.today) >= t.every

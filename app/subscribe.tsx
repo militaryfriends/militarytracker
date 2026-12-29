@@ -38,6 +38,8 @@ import { nextCardOf } from '../src/components/body/NextBody';
 import { kg } from '../src/components/body/format';
 import { calcBodyStats } from '../src/utils/body';
 import { PressableScale, PRESS_SCALE, TYPE } from '../src/ui';
+import { CancelButton } from '../src/components/CancelButton';
+import { CancelPeek } from '../src/components/CancelPeek';
 import { CoachHead } from '../src/components/CoachHead';
 import { useScreenSize } from '../src/ui/screenSize';
 import { WaitlistPhoneSheet } from '../src/components/WaitlistPhone';
@@ -579,16 +581,16 @@ export default function SubscribeScreen() {
                 전에는 작은 밑줄 글이었다. 글 속 이름([취소하기])과 버튼 이름을 같게 둔다(cardEase1225.test.ts) */}
             {manageUrl && inTrial && !isAdmin ? (
               <>
-                <PressableScale style={s.cancelBtn} onPress={askCancel} accessibilityRole="button">
-                  <Text style={s.cancelTxt}>취소하기</Text>
-                </PressableScale>
+                <CancelButton kind="free" onPress={askCancel} />
                 {phase === 'checking' ? null : <Text style={s.cancelSub}>스토어의 구독 화면에서 취소돼요.</Text>}
               </>
             ) : manageUrl ? (
               // 무료일 때는 큰 버튼인데 돈을 내기 시작하면 작은 밑줄 글이 됐다(12/29 검수) — 해지는 가입만큼 쉬워야 한다. 이미 취소한 사람만 글로
-              <PressableScale onPress={() => { void openManage(manageUrl, sub); }} hitSlop={8} accessibilityRole="link" style={sub.status !== 'canceled' && s.cancelBtn}>
-                <Text style={sub.status !== 'canceled' ? s.payTxt : s.manageTxt}>{sub.status === 'canceled' ? '구독 관리' : '구독 관리 · 해지'}</Text>
-              </PressableScale>
+              sub.status === 'canceled' ? (
+                <PressableScale onPress={() => { void openManage(manageUrl, sub); }} hitSlop={8} accessibilityRole="link">
+                  <Text style={s.manageTxt}>구독 관리</Text>
+                </PressableScale>
+              ) : <CancelButton kind="paid" onPress={() => { void openManage(manageUrl, sub); }} />
             ) : null}
             {downHint ? <Text style={s.cancelSub}>{downHint}</Text> : null}
           </View>
@@ -603,12 +605,13 @@ export default function SubscribeScreen() {
             {!storeReady ? <Text style={s.wlSub}>결제 수단 등록은 iOS·Android 앱에서 할 수 있어요.</Text> : null}
             {storeReady ? (
               <>
+                <CancelPeek kind="free" />
                 <PrimaryBtn
                   label={t('{wlLabel} 무료 받기', { wlLabel })}
                   loading={busy === 'waitlist'}
                   disabled={!!busy}
                   onPress={() => { void onWaitlist(); }}
-                  style={{ marginTop: 14 }}
+                  style={{ marginTop: 4 }}
                 />
                 {/* 무료 기간 뒤 가격 · 자동 결제는 버튼 가까이 꼭 적는다(스토어 심사 — Apple 3.1.2) */}
                 <Text style={s.trialNote}>
@@ -698,6 +701,8 @@ export default function SubscribeScreen() {
               // 위 상자가 "더 결제되지 않아요"라고 한 사람 — 올리면 그 말이 더는 맞지 않는다(12/25 검수)
               <Text style={s.trialEnds}>올리면 취소가 풀리고 MAX 결제가 시작돼요.</Text>
             ) : null}
+            {/* 카드를 꺼내기 전에 나가는 문부터(12/29) : 처음 시작하는 사람에게만 */}
+            {upgrade || period ? null : <CancelPeek kind={storeTrial ? 'free' : 'paid'} />}
             {/* 이미 PREMIUM 을 쓰는 사람에게 MAX 는 권하는 버튼이 아니다(12/25 대표) : 채우지 않는다 */}
             <BuyBtn
               label={period
@@ -942,13 +947,6 @@ const s = themed(() => StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', marginTop: 18,
   },
   freeBtnTxt: { fontSize: 15, fontWeight: '700', color: colors.ink },
-  cancelBtn: {
-    // '대문짝만한 취소 버튼'이라고 말했으니 정말 크게(12/29 대표)
-    minHeight: 64, borderRadius: 20, borderWidth: 1.5, borderColor: colors.mid,
-    alignItems: 'center', justifyContent: 'center', marginTop: 14,
-  },
-  cancelTxt: { fontSize: 20, fontWeight: '800', color: colors.ink },
-  payTxt: { fontSize: 16, fontWeight: '800', color: colors.ink },
   cancelSub: { fontSize: 12, color: colors.muted, lineHeight: 18, marginTop: 8 },
   manageTxt: { fontSize: 13, color: colors.ink, fontWeight: '600', textDecorationLine: 'underline', marginTop: 10 },
   wlBox: {

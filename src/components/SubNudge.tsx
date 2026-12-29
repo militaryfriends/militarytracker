@@ -12,6 +12,7 @@ import Animated, { FadeIn, SlideInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePathname, useRouter } from 'expo-router';
 import { Text } from './Text';
+import { CancelPeek } from './CancelPeek';
 import ExerciseMedia from './ExerciseMedia';
 import { exById, PART_LABEL } from '../data/exercises';
 import { mediaRank } from '../data/mediaAlias';
@@ -20,6 +21,7 @@ import { useAuthStore } from '../stores/authStore';
 import { useMediaItems } from '../stores/mediaStore';
 import { useCover, useOtherPopup, usePopup } from '../stores/popupStore';
 import { getNudgePrice } from '../services/billingService';
+import { loadLedger, wroteNow } from '../services/nudgeLedger';
 import { nudgeJoinedDays, nudgeStopNow, onNudgeSignal, patchNudge, type NudgeSignal } from '../services/subNudge';
 import { localDate } from '../services/workoutService';
 import { calcBodyStats } from '../utils/body';
@@ -98,9 +100,11 @@ export function SubNudge() {
     const say = words(sig, me);
     if (!got.ok || !got.value || !say || !(await ready())) return;
     void patchNudge(me, (s) => ({ ...s, last: Date.now() }));
+    wroteNow('offer');
     setCur({ sig, ...say, price: got.value });
   }, []);
 
+  useEffect(() => { if (uid) void loadLedger(uid); }, [uid]);
   useEffect(() => onNudgeSignal((s) => void offer(s)), [offer]);
 
   // 자세 화면에서 나올 때 '본 것'으로 적는다. 다른 종목으로 넘어간 것은 아직 보는 중이다
@@ -198,6 +202,7 @@ function Sheet({ sig, big, title, body, price, onGo, onClose }: Shown & { onGo: 
           </Text>
           {price.trial ? <Text style={s.ease}>오늘은 0원이고 바로 취소하실 수 있어요.</Text> : null}
         </ScrollView>
+        <CancelPeek kind={price.trial ? 'free' : 'paid'} nested />
         <PressableScale style={[s.btn, s.go]} onPress={onGo} accessibilityRole="button">
           <Text style={[s.btnTxt, s.goTxt]}>PREMIUM 시작하기</Text>
         </PressableScale>
@@ -227,7 +232,7 @@ const s = themed(() => StyleSheet.create({
   ease: { fontSize: 13, lineHeight: 19, color: colors.mid, textAlign: 'center', marginTop: 3 },
   btn: { minHeight: 52, borderRadius: 16, alignItems: 'center', justifyContent: 'center', paddingVertical: 14, paddingHorizontal: 12 },
   btnTxt: { fontSize: 15.5, fontWeight: '800', textAlign: 'center' },
-  go: { marginTop: 20, backgroundColor: colors.red },
+  go: { marginTop: 4, backgroundColor: colors.red },
   goTxt: { color: colors.onRed },
   no: { marginTop: 8, backgroundColor: colors.line2 },
   noTxt: { color: colors.ink },
