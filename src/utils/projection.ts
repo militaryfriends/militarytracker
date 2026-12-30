@@ -866,7 +866,7 @@ export function planTarget(ctx: ProjectCtx, ask: TargetAsk): TargetPlan | null {
           ? `건강하게 뺄 수 있는 건 약 ${reachKg}kg(BMI ${CUT_MIN_BMI})까지예요`
           : `건강하게 뺄 수 있는 건 약 ${reachKg}kg(체지방 ${Math.round(floorBf)}%)까지예요`)
         : `${limitM}개월 안에 현실적으로 갈 수 있는 건 약 ${reachKg}kg이에요`)
-      : `${limitM}개월 안에 근육 위주로 늘릴 수 있는 건 약 ${reachKg}kg이에요`;
+      : `${limitM}개월 안에 근육 위주로 늘리면 약 ${reachKg}kg까지예요`;
   }
   const first = track[0];
   const kRound = (v: number) => Math.round(v * 10) / 10;

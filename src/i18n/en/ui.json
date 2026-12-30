@@ -2284,7 +2284,7 @@
  "인바디 · 체지방 {bf}%": "InBody · body fat {bf}%",
  "허리 {waist}cm": "Waist {waist} cm",
  "줄자가 없어요": "No tape measure",
- "{food} · 빼고 싶은 것 {allergy}": "{food} · avoid {allergy}",
+ "{food} · 빼고 싶은 것 {allergy}": "{food} · food limits: {allergy}",
  "없어요": "None",
  "좋아요, 직접 넣어 주세요.": "Okay, go ahead and type them in.",
  "좋아요. 이 숫자로 지금 몸을 계산할게요.": "Great. I'll calculate your body now from these numbers.",

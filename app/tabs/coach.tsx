@@ -533,7 +533,7 @@ export default function CoachScreen() {
             <View style={s.quick}>
               {quick.map((q) => (
                 <PressableScale haptic="select" dimDisabled={false} key={q} style={s.chip} onPress={() => send(q)}
-                  disabled={chatBusy} accessibilityRole="button" accessibilityLabel={q}>
+                  disabled={chatBusy} accessibilityRole="button" accessibilityLabel={tr(q)}>
                   <Text style={s.chipTxt}>{q}</Text>
                 </PressableScale>
               ))}

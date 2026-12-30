@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import type { Tabs } from 'expo-router';
+import { tr } from '../i18n';
 import { colors, themed, useThemeMode } from '../theme';
 import { haptic, PressableScale, PRESS_SCALE, SPRING } from '../ui';
 import { useAuthStore } from '../stores/authStore';
@@ -131,7 +132,7 @@ export function FloatingTabBar({ state, navigateToTab, hidden }: TabBarProps & {
               style={s.item}
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}
-              accessibilityLabel={it.label}
+              accessibilityLabel={tr(it.label)}
               onPress={() => {
                 if (!route) return;
                 // 다른 화면(운동 › 종목과 자세 포함)에 있을 때만 옮긴다

@@ -295,7 +295,7 @@ export default function PlanScreen() {
         <Text style={s.title} accessibilityRole="header">운동</Text>
         <PressableScale hitSlop={8} style={s.topLink}
           onPress={() => (routine ? router.push(`/routine/${routine.id}`) : router.push('/routine'))}
-          accessibilityRole="button" accessibilityLabel={routine ? t('{name} 루틴 보기', { name: routine.name }) : '루틴 둘러보기'}>
+          accessibilityRole="button" accessibilityLabel={routine ? t('{name} 루틴 보기', { name: routine.name }) : t('루틴 둘러보기')}>
           <Text style={s.topLinkTxt} numberOfLines={1}>{routine ? routine.name : SRC_LABEL[plan.planSrc] ?? '맞춤 구성'} ›</Text>
         </PressableScale>
       </View>
