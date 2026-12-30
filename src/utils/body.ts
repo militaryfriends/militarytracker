@@ -99,6 +99,16 @@ export function weightJump(input: number, weights: readonly WeightRecord[], now 
 /** 로컬 날짜 YYYY-MM-DD (workoutService.localDate 와 같은 식 — 여기선 firebase 를 끌어오지 않으려고 따로 둔다) */
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
+/**
+ * 목표를 고르기 전에 새로 잰 체중 — 계산한 뒤에 체중을 적었고 0.3kg 넘게 다르면 그 값으로 다시 계산한다.
+ * 1월 1일에 계산하고 15일에 시작한 사람의 시작 체중이 보름 전 값이었다(12/31, 10명 시뮬레이션). 같으면 null
+ */
+export function startWeight(a: { weightKg: number; createdAt: string }, weights: WeightRecord[], now = Date.now()): number | null {
+  if (!weights.some((w) => w.src !== 'profile' && (w.createdAt ?? '') > a.createdAt)) return null;
+  const t = trendWeight(weights, now);
+  return t != null && Math.abs(t - a.weightKg) > 0.3 ? t : null;
+}
+
 /** 그날 직접 잰 마지막 체중 — 없으면 null */
 export const weighedOn = (weights: readonly WeightRecord[], date: string): number | null =>
   [...weights].filter((w) => w.date === date && w.src !== 'profile').sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))[0]?.kg ?? null;

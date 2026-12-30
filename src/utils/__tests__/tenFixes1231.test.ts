@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildLocalPlan } from '../planner';
-import { weighedOn } from '../body';
+import { startWeight, weighedOn } from '../body';
+import { hearMeals } from '../coachHear';
 import { coachRequest, pickCoachModel } from '../../../functions/src/coach/model';
 import { suggestNext } from '../progression';
 import { lateFinish, totalSets, weekStreak } from '../stats';
@@ -58,4 +59,19 @@ test('더 정확한 코치 모델은 정한 금액까지만', () => {
   const s = coachRequest(m.best), h = coachRequest(m.base);
   assert.deepEqual([(s.body.thinking as { type: string }).type, s.maxTokens], ['adaptive', 3000]);
   assert.deepEqual([(h.body.thinking as { type: string }).type, h.maxTokens], ['disabled', 900]);
+});
+
+test('목표를 늦게 고르면 그때 체중에서 시작한다', () => {
+  const now = new Date('2027-01-15T12:00:00Z').getTime(); const a = { weightKg: 82, createdAt: '2027-01-01T00:00:00Z' };
+  const w = (date: string, kg: number, src?: 'profile') => ({ userId: 'u', date, kg, createdAt: `${date}T09:00:00Z`, ...(src ? { src } : {}) });
+  assert.equal(startWeight(a, [w('2027-01-01', 82, 'profile')], now), null);
+  assert.equal(startWeight(a, [w('2027-01-14', 83), w('2027-01-13', 83)], now), 83);
+  assert.equal(startWeight(a, [w('2027-01-14', 82.2)], now), null);
+});
+
+test('폭식을 털어놓은 글에는 담자고 하지 않는다', () => {
+  const at = new Date('2027-01-09T23:00:00').getTime();
+  assert.equal(hearMeals('저 진짜 한심해요.. 참다참다 라면이랑 치킨 반마리 다 먹어버렸어요', at).length, 0);
+  assert.equal(hearMeals('밤에 터진 건데 라면이랑 아이스크림 먹으면서도 울었어요', at).length, 0);
+  assert.ok(hearMeals('저녁에 라면이랑 김밥 먹었어요', at).length > 0);
 });

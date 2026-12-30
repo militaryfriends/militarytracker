@@ -42,6 +42,7 @@ import { AccuracyMeter } from '../../src/components/onboard/StepBody';
 import { practiceLine } from '../../src/components/body/format';
 import { EmptyState, useSafeBack } from '../../src/components/ui';
 import { useScreenSize } from '../../src/ui/screenSize';
+import { startWeight } from '../../src/utils/body';
 import { goalCardWidth } from '../../src/utils/screenFit';
 import { fmtDate, t as tx } from '../../src/i18n';
 import { resultFallback } from '../../src/utils/firstRunBack';
@@ -96,6 +97,17 @@ export default function ProjectsScreen() {
     cutOnlyReady().then((ok) => { if (alive) setSpanOk(ok); });
     return () => { alive = false; };
   }, []);
+
+  // 계산한 뒤에 체중을 새로 적었으면 그 체중에서 시작한다 — 아직 시작한 프로젝트가 없을 때만
+  const weights = useAppStore((st) => st.weights);
+  const newKg = a && !project && !a.input.from ? startWeight({ weightKg: a.input.weightKg, createdAt: a.createdAt }, weights) : null;
+  useEffect(() => {
+    if (!a || newKg == null) return;
+    try {
+      setAnalysis({ ...toAnalysis(a.userId, analyzeBody({ ...a.input, weightKg: newKg }), a.createdAt), id: a.id, decision: a.decision, pending: true });
+    } catch { /* 계산할 수 없는 값이면 처음 값 그대로 */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [newKg]);
 
   // 카드 4장은 저장된 값이 아니라 입력으로 다시 계산한다(결정론적) — 옛 엔진으로 저장된 분석도 지금 카드로 보인다.
   // 서버(bodyProjectStart)도 같은 입력으로 다시 계산해 고른 카드를 만든다.

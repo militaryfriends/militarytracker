@@ -17,6 +17,7 @@ import { showAlert } from '../utils/alert';
 import { cardioFor, cardioOnly, exFind, exSame, exSearch } from '../utils/exSearch';
 import { useAppStore } from '../stores/appStore';
 import { useAuthStore } from '../stores/authStore';
+import { kitOf } from '../data/equipment';
 import { exById, Exercise, isNoLoad, isOneSide, ofPart, Part, PART_ALL, PART_LABEL } from '../data/exercises';
 import { rirFor } from '../data/coaching';
 import { formByExId } from '../data/formCheck';
@@ -741,7 +742,8 @@ const SessionBody = memo(function SessionBody() {
     : session.fit ? todayWords({ ...session.fit, mins: timeLeft(session.fit, Date.now()) != null ? session.fit.mins : null }, true) : '';
   // 맨몸 종목(푸시업 · 딥스 · 플랭크 …)은 무게 칸을 숨긴다 — 횟수만 적으면 된다(12/23). 중량을 달고 하면 '+ 중량 추가'로 연다.
   // 지난 기록이나 이번 세트에 무게가 있으면 처음부터 보인다
-  const bwOnly = !!e && isNoLoad(e);
+  // 맨몸으로도 되는 종목(글루트 브릿지 …)은 무게를 달 기구가 없는 사람에게도 숨긴다(12/31)
+  const bwOnly = !!e && (isNoLoad(e) || (!!profile && e.eq.includes('bw') && !e.eq.some((q) => q !== 'bw' && kitOf(profile).has(q))));
   const hasW = cur.sets.some((x) => x.w.trim()) || !!last?.detail.some((x) => x.w > 0);
   const showW = !bwOnly || hasW || !!plusW[cur.id];
   // 빈 칸에 흐리게 보이는 값 — 화면 · ✓ · 숫자판 걸음이 같은 함수(setHint)를 쓴다
