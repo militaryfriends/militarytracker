@@ -335,9 +335,9 @@ export default function ProjectsScreen() {
       <View style={[s.foot, { paddingBottom: Math.max(insets.bottom, 14) }]}>
         {running ? (
           <>
-            <Text style={s.lead}>진행 중인 프로젝트예요</Text>
-            <PressableScale style={s.cta} onPress={() => router.replace('/project/checkin')} accessibilityLabel={tx('진행 상황 보기')}>
-              <Text style={s.ctaTxt}>진행 상황 보기</Text>
+            <Text style={s.lead}>{signingUp ? '준비가 아직 안 끝났어요' : '진행 중인 프로젝트예요'}</Text>
+            <PressableScale style={s.cta} onPress={() => router.replace((signingUp ? '/project/start?resume=1' : '/project/checkin') as never)} accessibilityLabel={tx(signingUp ? '이어서 준비하기' : '진행 상황 보기')}>
+              <Text style={s.ctaTxt}>{signingUp ? '이어서 준비하기' : '진행 상황 보기'}</Text>
             </PressableScale>
           </>
         ) : (

@@ -10,6 +10,7 @@ import { onAuthChange } from '../src/services/authService';
 import { startSession, signedOut, endSession, resumeSession } from '../src/services/session';
 import { useAuthStore } from '../src/stores/authStore';
 import { useAppStore } from '../src/stores/appStore';
+import { unfinishedProject } from '../src/utils/resumeStart';
 import { useMediaStore } from '../src/stores/mediaStore';
 import { useGuideFeedStore } from '../src/stores/guideFeedStore';
 import { ThemeProvider, colors, restoreThemePref, useThemeMode } from '../src/theme';
@@ -255,7 +256,9 @@ export default function RootLayout() {
         // '내 몸 계산하기'부터 다시 눌러야 했다(12/24). 계산해 둔 분석은 기기에 남아 있다. 30일이 지났으면 몸이 바뀌었을 수 있어 온보딩부터
         const a = useAppStore.getState().analysis;
         const fresh = !!a && a.userId === user.uid && Date.now() - Date.parse(a.createdAt) < 30 * 86_400_000;
-        router.replace(fresh ? '/project' : '/onboard');
+        // 결제하고 준비 화면에서 앱이 꺼졌던 사람은 카드 화면에 갇혔다(온보딩이 안 끝나 홈으로 못 간다). 멈춘 자리부터 잇는다(12/30)
+        const half = fresh && !!unfinishedProject(useAppStore.getState().project, a.id);
+        router.replace((half ? '/project/start?resume=1' : fresh ? '/project' : '/onboard') as never);
       }
       return;
     }

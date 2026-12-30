@@ -30,6 +30,7 @@ import { profileFromAnalysis } from '../../src/components/body/format';
 import { recordProfileWeight } from '../../src/services/profileWeight';
 import type { BodyProject, DietPlan, Plan } from '../../src/types';
 import { STRATEGIES, startRefOf, type Strategy } from '../../src/utils/projection';
+import { unfinishedProject } from '../../src/utils/resumeStart';
 import { t as tx } from '../../src/i18n';
 
 const STEPS = [
@@ -50,7 +51,7 @@ const doneOf = (t: string) => t.replace('확인하는 중입니다', '확인했�
 export default function ProjectStartScreen() {
   useThemeMode();
   const router = useRouter();
-  const { project: projectRef, tkg, tm } = useLocalSearchParams<{ project?: string; tkg?: string; tm?: string }>();
+  const { project: projectRef, tkg, tm, resume } = useLocalSearchParams<{ project?: string; tkg?: string; tm?: string; resume?: string }>();
   const user = useAuthStore((st) => st.user);
   const patchUser = useAuthStore((st) => st.patchUser);
   const [step, setStep] = useState(0);
@@ -81,7 +82,9 @@ export default function ProjectStartScreen() {
     }
     const st = useAppStore.getState();
     const a = st.analysis;
-    const ref = (STRATEGIES as readonly string[]).includes(projectRef ?? '') ? (projectRef as Strategy) : null;
+    // 준비하다 꺼진 앱이 다시 켜졌다(12/30 시뮬레이션) : 프로젝트는 이미 서버에 있으니 다시 만들지 않고, 그 프로젝트로 루틴부터 잇는다
+    const kept = resume && !user.onboardingDone && a ? unfinishedProject(st.project, a.id) : null;
+    const ref = kept?.strategy ?? ((STRATEGIES as readonly string[]).includes(projectRef ?? '') ? (projectRef as Strategy) : null);
     const note = (i: number, t: string) => setLines((l) => { const n = [...l]; n[i] = t; return n; });
     // 5) 저장 — 온보딩 중이었다면 여기서 끝난다
     const finish = async (r: NonNullable<typeof ready.current>) => {
@@ -136,7 +139,7 @@ export default function ProjectStartScreen() {
       // 내 목표(무게 · 기간) — 서버가 같은 엔진(planTarget)으로 다시 계산한다
       const target = tkg || tm ? { ...(tkg ? { kg: Number(tkg) } : {}), ...(tm ? { months: Number(tm) } : {}) } : undefined;
       // 감량 카드에서 '감량만'을 골랐으면 그 이름으로 보낸다(12/29) — 구독 화면을 거쳐 와도 고른 기간은 분석에 남아 있다
-      const proj: BodyProject = await timed(() => startProject(a.id, target ? ref : startRefOf(ref, a.input.cutOnly), target));
+      const proj: BodyProject = await timed(() => kept ? Promise.resolve(kept) : startProject(a.id, target ? ref : startRefOf(ref, a.input.cutOnly), target));
       st.setProject(proj);
       st.setAnalysis({ ...useAppStore.getState().analysis!, decision: 'started' });
       haptic.tap();
@@ -195,7 +198,7 @@ export default function ProjectStartScreen() {
       haptic.error();
       setError(e instanceof Error && e.message ? e.message : '프로젝트를 시작하지 못했습니다. 잠시 후 다시 시도해주세요.');
     }
-  }, [user, projectRef, tkg, tm, router, patchUser]);
+  }, [user, projectRef, tkg, tm, resume, router, patchUser]);
 
   useEffect(() => {
     run();
