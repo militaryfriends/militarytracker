@@ -768,6 +768,8 @@ const TODAY_Q = /오늘|어제|방금|아까|today|yesterday|just ate|今日|昨
 const ATE_TODAY_Q = /(?:오늘|아까|방금|지금까지)[^.?!]{0,14}(?:먹|칼로리|kcal|단백질|탄수|식단)|총\s?몇\s?(?:kcal|칼로리)|(?:ate|eaten|eat|calories|protein)[^.?!]{0,20}today|today[^.?!]{0,24}(?:ate|eaten|eat|calories|protein)|今日[^。？]{0,14}食べ|今天[^。？]{0,10}吃/i;
 /** 최고 기록 · 1RM · 이번 달 횟수를 묻는 말 */
 export const BEST_Q = /최고\s?(?:기록|무게|중량)|개인\s?기록|신기록|1\s?rm|원알엠|\bpr\b|3\s?대|몇\s?(?:kg|키로|킬로)\s?(?:까지|들|쳤|했)|이번\s?달.{0,10}(?:몇\s?번|운동)|personal (?:best|record)|\bmax\b|自己ベスト|最高記録|个人最佳|最好成绩/i;
+/** 오늘 어땠는지 묻는 말 — 인사와 섞이면 '일반' 질문으로 갈려 아무 자료도 안 갔고, 세 끼와 운동을 적은 날 "기록이 없다" 고 답했다(12/31) */
+const MY_DAY_Q = /오늘\s?(?:하루|운동|저|나|내가|제가|기록)?[^.?!]{0,8}(?:어땠|잘\s?(?:했|한\s?거)|잘한|평가|점수)|how (?:did|am|have) i (?:do|doing|done)|how was (?:my )?(?:day|today|workout)|(?:今日|きょう)[^。？]{0,8}(?:どうだった|頑張|よかった)|今天[^。？]{0,8}(?:怎么样|表现|做得)/i;
 const asksWeek = (q: string) => EAT_Q.test(q) && !TODAY_Q.test(q);
 const SODIUM_Q = /나트륨|짜게|짠\s?(거|걸|음식|맛)|싱겁|소금|붓(기|는|고)|부었|부어|sodium|salt|bloat|塩分|ナトリウム|むく|钠|盐|咸|浮肿/i;
 
@@ -802,6 +804,7 @@ export function statusFor(intent: string, r: SignalResult | null, focus: Focus['
   if (intent === 'diet' && (asksWeek(question) || (focus?.mode === 'main' && DIET_FOCUS.includes(focus.key)))) g = [...new Set<StatusGroup>([...g, 'diet_week'])];
   if (intent !== 'app' && SODIUM_Q.test(question)) g = [...new Set<StatusGroup>([...g, 'sodium'])];
   if (intent !== 'app' && ATE_TODAY_Q.test(question)) g = [...new Set<StatusGroup>([...g, 'diet_today'])];
+  if (intent !== 'app' && MY_DAY_Q.test(question)) g = [...new Set<StatusGroup>([...g, 'week', 'diet_today'])];
   if (intent !== 'app' && BEST_Q.test(question)) g = [...new Set<StatusGroup>([...g, 'best'])];
   if (BODY_Q.test(question)) g = [...new Set<StatusGroup>([...g, 'body', 'strength'])];
   // '힙쓰러스트 얼마나 늘었어?' 는 진행 질문으로 갈린다 — 종목 이름이 있으면 그 추이를 준다(12/31)

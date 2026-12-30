@@ -4,6 +4,8 @@ import test from 'node:test';
 import { buildLocalPlan } from '../planner';
 import { startWeight, weighedOn } from '../body';
 import { hearMeals } from '../coachHear';
+import { foreignOne } from '../../../functions/src/mealForeign';
+import { statusFor } from '../../../functions/src/coach/signals';
 import { coachRequest, pickCoachModel } from '../../../functions/src/coach/model';
 import { suggestNext } from '../progression';
 import { lateFinish, totalSets, weekStreak } from '../stats';
@@ -74,4 +76,17 @@ test('폭식을 털어놓은 글에는 담자고 하지 않는다', () => {
   assert.equal(hearMeals('저 진짜 한심해요.. 참다참다 라면이랑 치킨 반마리 다 먹어버렸어요', at).length, 0);
   assert.equal(hearMeals('밤에 터진 건데 라면이랑 아이스크림 먹으면서도 울었어요', at).length, 0);
   assert.ok(hearMeals('저녁에 라면이랑 김밥 먹었어요', at).length > 0);
+});
+
+test('영어로 적은 음식 — 조리 말이 앞뒤에 붙어도 읽는다', () => {
+  const to = (s: string) => foreignOne(s)?.find;
+  assert.deepEqual(['200g firm tofu, baked', '150g cooked lentils', '120g canned tuna in water', '150g lean ground beef', '200g skinless chicken breast, grilled', '100g mixed berries', 'vegetable bibimbap', 'grilled salmon'].map(to),
+    ['두부', '강낭콩', '참치캔', '소고기', '닭가슴살', '블루베리', '야채비빔밥', '연어구이']);
+});
+
+test('오늘 어땠는지 물으면 운동과 먹은 것을 보여 준다', () => {
+  const r = { status: [{ g: 'week', t: '이번 주' }, { g: 'diet_today', t: '오늘 먹은 것' }], signals: [] } as never;
+  assert.deepEqual(statusFor('general', r, null, "Hi! I'm Emily. How did I do today?"), ['이번 주', '오늘 먹은 것']);
+  assert.deepEqual(statusFor('general', r, null, '오늘 저 어땠어요?'), ['이번 주', '오늘 먹은 것']);
+  assert.deepEqual(statusFor('general', r, null, '안녕하세요'), []);
 });
