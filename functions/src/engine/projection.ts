@@ -956,8 +956,12 @@ export const legacyGoal = (start: BodyComp, goal: Goal): 'cut' | 'muscle' =>
 // ─── 체크인 (명세 6-3) ─────────────────────────────────────────────────────
 export type CheckinStatus = 'ahead' | 'on' | 'behind';
 
-/** 실측 − 예측 진행률이 ±10%p 안이면 정상 */
+/**
+ * 실측 − 예측 진행률이 ±10%p 안이면 정상. 단, 아직 하나도 못 갔으면(0%) 계획대로가 아니다 —
+ * 첫 체크인 예상은 9% 안팎이라, 4주 동안 운동 0번에 체중이 늘어도 '계획대로 가고 있어요' 라고 했다(12/31)
+ */
 export const checkinStatus = (measuredPct: number, expectedPct: number): CheckinStatus =>
+  Math.round(measuredPct) <= 0 && Math.round(expectedPct) >= 5 ? 'behind' :
   measuredPct - expectedPct > 10 ? 'ahead' : measuredPct - expectedPct < -10 ? 'behind' : 'on';
 
 export const STATUS_TEXT: Record<CheckinStatus, string> = {

@@ -184,7 +184,7 @@ function SummaryBody() {
       <Animated.View style={[{ flex: 1 }, riseAnim]}>
       <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
         <View style={s.topRow}>
-          <Text style={s.eyebrow}>{tx('{toLocaleDateString} · 운동 완료', { toLocaleDateString: fmtDate(new Date(), { month: 'long', day: 'numeric', weekday: 'long' }) })}</Text>
+          <Text style={s.eyebrow}>{tx('{toLocaleDateString} · 운동 완료', { toLocaleDateString: fmtDate(summary.date ? `${summary.date}T12:00:00` : new Date(), { month: 'long', day: 'numeric', weekday: 'long' }) })}</Text>
         </View>
         <Text style={s.title}>{tx('{dayName} 끝.', { dayName: summary.dayName })}</Text>
         {yearLine ? <Text noTr style={s.year}>{yearLine}</Text> : null}

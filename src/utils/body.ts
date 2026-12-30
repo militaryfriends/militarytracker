@@ -99,6 +99,10 @@ export function weightJump(input: number, weights: readonly WeightRecord[], now 
 /** 로컬 날짜 YYYY-MM-DD (workoutService.localDate 와 같은 식 — 여기선 firebase 를 끌어오지 않으려고 따로 둔다) */
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
+/** 그날 직접 잰 마지막 체중 — 없으면 null */
+export const weighedOn = (weights: readonly WeightRecord[], date: string): number | null =>
+  [...weights].filter((w) => w.date === date && w.src !== 'profile').sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))[0]?.kg ?? null;
+
 /**
  * 이번 주(오늘 포함 최근 7일, 로컬 달력) 안에 체중 기록이 있나 — 홈 '오늘 할 일'과 내 몸 안내가 같은 판정을 쓴다.
  * 예전엔 홈은 로컬 6일 전, 내 몸은 UTC 7일 전으로 따로 세서 같은 기록에 한쪽만 '했음'이었다(12/21 검수 S3-1).

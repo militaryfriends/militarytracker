@@ -38,7 +38,7 @@ import { useKeepBody } from '../../src/stores/keepBody';
 import { coordOf } from '../../src/components/body/avatar3d/morph';
 import { cellWithHysteresis, toCoord } from '../../src/utils/bodyComp';
 import { STATUS_TEXT, TOO_FAST_TEXT, checkinStatus } from '../../src/utils/projection';
-import { calcBodyStats, checkInbodyDate, parseNum, trendWeight, validateBodyFat, validateField, validateSmm, validateWaist, weightJump } from '../../src/utils/body';
+import { calcBodyStats, checkInbodyDate, parseNum, trendWeight, weighedOn, validateBodyFat, validateField, validateSmm, validateWaist, weightJump } from '../../src/utils/body';
 import { stableDocId } from '../../src/utils/merge';
 import { fetchActiveProject, fetchCheckins, fetchReport, saveCheckin } from '../../src/services/bodyService';
 import { bodyPct, compVia, cutDone, nutritionPoint, planPct, turnKg } from '../../src/utils/reach';
@@ -155,7 +155,8 @@ export default function CheckinScreen() {
   // 체중은 추세값(없으면 직전 체크인 · 시작 체중)으로 미리 채운다
   useEffect(() => {
     if (!project || w) return;
-    const t = trendWeight(weights);
+    // 오늘 잰 값이 있으면 그 값 — 평균을 넣어 두니 재지 않은 숫자가 오늘 체중으로 하나 더 저장됐다(12/31)
+    const t = weighedOn(weights, localDate()) ?? trendWeight(weights);
     setW(String(t ?? now?.loggedKg ?? now?.latest?.weightKg ?? project.input.weightKg));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project]);
@@ -255,7 +256,7 @@ export default function CheckinScreen() {
       await saveCheckin(c);
       saved = true;
       // 체크인 체중은 체중 기록에도 남긴다(추세 · 칼로리 계산이 같이 따라온다) — 다시 시도할 땐 이미 남겼다(숫자를 고쳤으면 고친 값을 새로)
-      if (!pendingAt || pendingKg !== weightKg) saveWeight(user.uid, weightKg).then(({ record }) => addWeight(record)).catch(() => {});
+      if ((!pendingAt || pendingKg !== weightKg) && weighedOn(weights, localDate()) !== weightKg) saveWeight(user.uid, weightKg).then(({ record }) => addWeight(record)).catch(() => {});
       setPendingAt(createdAt);
       setPendingKg(weightKg);
       const r = await requestCheckinReport(c.id);

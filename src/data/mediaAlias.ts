@@ -6,6 +6,10 @@
 import { ALL_EX, type Exercise } from './exercises';
 
 export const MEDIA_ALIAS: Record<string, string> = { kneepushup: 'pushup' };
+/** 빌려 쓴 영상과 다른 점 한 줄 */
+const ALIAS_NOTE: Record<string, string> = { kneepushup: '영상과 달리 무릎을 바닥에 대고 하세요' };
+export const aliasNote = (id: string, items: Record<string, { video?: string } | undefined>): string | null =>
+  (MEDIA_ALIAS[id] && !items[id]?.video ? ALIAS_NOTE[id] ?? null : null);
 export const mediaIdOf = (id: string): string => MEDIA_ALIAS[id] ?? id;
 
 /**

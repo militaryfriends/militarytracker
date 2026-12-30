@@ -213,6 +213,8 @@ export interface SessionSummary {
   saved: boolean;
   /** 끝난 시각(로그 createdAt) — 건강 앱에서 운동 중 심박을 찾을 때 */
   endedAt?: string;
+  /** 기록이 들어간 날(시작한 날) — 자정을 넘겨 끝내면 오늘과 다르다 */
+  date?: string;
   /** 계획에 남기고 끝낸 세트 수(12/26) : 별점을 부탁할 때를 고르는 데만 쓴다(utils/rateMoment.ts) */
   left?: number;
 }

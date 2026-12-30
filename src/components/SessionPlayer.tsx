@@ -20,7 +20,7 @@ import { useAuthStore } from '../stores/authStore';
 import { exById, Exercise, isNoLoad, isOneSide, ofPart, Part, PART_ALL, PART_LABEL } from '../data/exercises';
 import { rirFor } from '../data/coaching';
 import { formByExId } from '../data/formCheck';
-import { byMedia, mediaRank } from '../data/mediaAlias';
+import { aliasNote, byMedia, mediaRank } from '../data/mediaAlias';
 import { persistLog } from '../services/sync';
 import { useCountdown, useElapsed } from '../hooks/useCountdown';
 import { bestSet, fmtClock, fmtSetDetail, fmtSets, lastSetsOf, personalBest, prIdsIn, setScore } from '../utils/stats';
@@ -462,6 +462,7 @@ const SessionBody = memo(function SessionBody() {
 
   // 영상이 없는 종목(12/26) — 사진만 있으면 이름 위에 "영상 준비 중입니다", 사진도 없으면(words) 그 자리에 자세 글을 보여 준다
   const kind = useMediaKind(session?.data[session.exIdx]?.id ?? '');
+  const lent = aliasNote(session?.data[session.exIdx]?.id ?? '', useMediaItems());
   const pending = kind === 'photo';
   const words = kind === 'none';
   // 영상 칸의 크기 — 아래 본문과 같은 계산(훅은 조건문 위에 있어야 해서 여기서 미리)
@@ -1095,6 +1096,7 @@ const SessionBody = memo(function SessionBody() {
       prIds: [...new Set(prIds)],
       saved,
       endedAt: log.createdAt,
+      date: log.date,
       left: (session?.data ?? []).reduce((n, x) => n + x.sets.filter((t) => !t.done).length, 0),
     });
   }
@@ -1217,12 +1219,14 @@ const SessionBody = memo(function SessionBody() {
             <Animated.View style={[s.mediaMeta, words && s.mediaMetaWords, metaAnim]} pointerEvents={up ? 'none' : 'box-none'} onLayout={(ev) => setMetaH(Math.round(ev.nativeEvent.layout.height))}>
               <View style={{ flex: 1 }} pointerEvents="none">
                 {pending ? <VideoPendingNote style={s.exPending} /> : null}
+                {/* 남의 영상을 빌려 쓰는 종목 — 무엇이 다른지 이름 위에(12/31: 무릎 푸시업인데 무릎을 든 영상만 보고 따라 하다 못 했다) */}
+                {lent ? <Text style={s.exAlias} maxFontSizeMultiplier={1.3}>{tx(lent)}</Text> : null}
                 <Text style={s.exName} numberOfLines={2}>{e?.n ?? ''}</Text>
                 {/* 글자를 크게 쓰는 폰(1.3배)은 두 줄로는 '세트마다 2회 여유'가 … 로 잘렸다(12/24 에뮬레이터) → 세 줄까지.
                     작은 칸 + 준비 중 문구면 이 줄이 '종목 교체' 버튼과 겹쳐서(320폭 1.3배) 뺀다 — 세트 · 횟수는 바로 아래 칸에 있다(12/26) */}
                 {(pending || words) && metaTight ? null : <Text style={s.exPart} numberOfLines={3}>{!e || !shown ? '' : timed || rirFor(e).form
                   ? tx('{PART_LABEL} · {rxText} · 자세가 무너지기 전까지', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(shown) })
-                  : tx('{PART_LABEL} · {rxText} · 세트마다 {rir}회 여유', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(shown), rir: shown.rir })}</Text>}
+                  : tx('{PART_LABEL} · {rxText} · {rir}번 더 할 힘 남기기', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(shown), rir: shown.rir })}</Text>}
               </View>
               {metaTight || kb ? null : (
                 <PressableScale onPress={() => setPicker('swap')} hitSlop={10} accessibilityLabel={tx('종목 교체')} style={s.swapBtn}>
@@ -1738,6 +1742,7 @@ const s = themed(() => StyleSheet.create({
   exName: { fontSize: 19, fontWeight: '800', color: colors.onMedia, letterSpacing: -0.3 },
   exPart: { fontSize: 12, color: colors.onMediaSub, marginTop: 3 },
   exPending: { fontSize: 12, marginBottom: 3 },
+  exAlias: { fontSize: 13, fontWeight: '700', color: colors.onMedia, marginBottom: 3 },
   // 영상도 사진도 없는 종목 — 자세 글(위) + 이름 · 처방(아래, 영상 위에 겹치던 것과 같은 자리)
   guide: { position: 'absolute', left: 14, right: 14, top: 14 },
   guideNote: { color: colors.muted, fontSize: 12 },

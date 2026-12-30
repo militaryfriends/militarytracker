@@ -1,0 +1,49 @@
+/** 가상 인물 시뮬레이션에서 나온 흠(12/31) */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { buildLocalPlan } from '../planner';
+import { weighedOn } from '../body';
+import { suggestNext } from '../progression';
+import { lateFinish, totalSets, weekStreak } from '../stats';
+import { checkinStatus } from '../projection';
+
+test('4주 동안 한 발도 못 갔으면 계획대로라고 하지 않는다', () => {
+  assert.equal(checkinStatus(0, 9), 'behind'); assert.equal(checkinStatus(-3, 9), 'behind');
+  assert.equal(checkinStatus(4, 9), 'on'); assert.equal(checkinStatus(0, 2), 'on'); assert.equal(checkinStatus(25, 9), 'ahead');
+});
+
+test('몸풀기 세트를 같이 적어도 본세트를 다 채웠으면 무게를 올려 보자고 한다', () => {
+  const s = (w: number, r: number) => ({ w, r });
+  assert.equal(suggestNext([s(60, 10), s(112.5, 10), s(112.5, 10), s(112.5, 10), s(112.5, 10)], '6-10', { minSets: 5 })?.to, 115);
+  assert.equal(suggestNext([s(112.5, 10), s(112.5, 10), s(60, 10)], '6-10'), null);
+  assert.equal(suggestNext([s(100, 10), s(112.5, 10), s(112.5, 10)], '6-10'), null);
+  assert.equal(suggestNext([s(60, 10), s(112.5, 10), s(112.5, 8)], '6-10'), null);
+  assert.equal(suggestNext([s(60, 10), s(112.5, 10)], '6-10'), null);
+  assert.equal(suggestNext([s(0, 20), s(0, 20)], '6-10'), null);
+});
+
+test('신경 쓰이는 부위를 고르면 보조 종목이 정말 늘어난다', () => {
+  const p = { sex: 'male', age: '35', height: '178', weight: '92', env: 'gym', goal: 'muscle', allergy: '' };
+  for (const focus of ['chest', 'back', 'shoulders', 'arms', 'abs', 'legs']) for (const level of [1, 2, 3]) for (const days of [3, 4, 5]) {
+    const n = (f: string[]) => buildLocalPlan({ ...p, level, days, focus: f } as never).days.reduce((a, d) => a + d.ids.length, 0);
+    if (n([focus]) <= n([])) console.log('안 늘어남', focus, level, days);
+  }
+  const ids = (f: string[]) => buildLocalPlan({ ...p, level: 3, days: 5, focus: f } as never).days.reduce((a, d) => a + d.ids.length, 0);
+  assert.ok(ids(['shoulders']) > ids([]));
+});
+
+test('자정을 넘겨 끝낸 운동은 네 시간 동안 그날의 운동으로 본다', () => {
+  const l = (date: string, end: string, dayIdx = 0) => ({ userId: 'u', date, dayIdx, dayName: '하체', exercises: [], totalSets: 10, totalVolume: 0, durationSec: 0, createdAt: new Date(end).toISOString() }) as never;
+  const night = l('2027-01-10', '2027-01-11T00:11:00'); const at = (s: string) => new Date(s).getTime();
+  assert.ok(lateFinish([night], at('2027-01-11T00:12:00'))); assert.ok(lateFinish([night], at('2027-01-11T03:50:00')));
+  assert.equal(lateFinish([night], at('2027-01-11T04:30:00')), null);
+  assert.equal(lateFinish([l('2027-01-10', '2027-01-10T23:50:00')], at('2027-01-11T00:12:00')), null);
+  const week = [l('2027-01-04', '2027-01-04T20:00:00'), l('2027-01-06', '2027-01-06T20:00:00'), l('2027-01-08', '2027-01-08T20:00:00'), night];
+  assert.equal(weekStreak(week, new Date('2027-01-10T12:00:00')).filter(Boolean).length, 4);
+  assert.equal(totalSets(week, { weekOnly: true, at: new Date('2027-01-10T12:00:00') }), 40);
+});
+
+test('체크인 칸에는 오늘 잰 값', () => {
+  const w = [{ userId: 'u', date: '2027-01-29', kg: 74.5, createdAt: 'b' }, { userId: 'u', date: '2027-01-29', kg: 75, createdAt: 'a' }, { userId: 'u', date: '2027-01-28', kg: 76 }];
+  assert.equal(weighedOn(w, '2027-01-29'), 74.5); assert.equal(weighedOn(w, '2027-01-30'), null);
+});

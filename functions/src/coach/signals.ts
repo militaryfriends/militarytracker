@@ -277,10 +277,10 @@ export function computeSignals(i: SignalInput): SignalResult {
     }
   }
   if (prs.length) {
-    signals.push({ key: 'pr', priority: 30, text: `이번 주 개인 기록 갱신: ${prs.slice(0, 2).join(', ')}`, action: '종목과 숫자를 그대로 짚어 인정',
-      say: `이번 주 ${prs[0]}, 개인 기록 갱신입니다.`, sayEn: `New personal record this week: ${prsEn[0]}.`,
-      sayJa: `今週、${prsJa[0]}で自己ベスト更新です。`,
-      sayZh: `这周${prsZh[0]}，刷新了个人最佳。` });
+    signals.push({ key: 'pr', priority: 30, text: `최근 7일 개인 기록 갱신: ${prs.slice(0, 2).join(', ')}`, action: '종목과 숫자를 그대로 짚어 인정',
+      say: `최근 7일 사이 ${prs[0]}, 개인 기록 갱신입니다.`, sayEn: `New personal record in the last 7 days: ${prsEn[0]}.`,
+      sayJa: `直近7日間で、${prsJa[0]}で自己ベスト更新です。`,
+      sayZh: `最近7天${prsZh[0]}，刷新了个人最佳。` });
   }
 
   // 종목별 최근 기록 — "언제 올려요 · 몇 kg 해요" 에 답할 재료(앱이 보내는 최근 기록 줄에는 무게가 없다)

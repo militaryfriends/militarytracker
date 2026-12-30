@@ -3,7 +3,7 @@
  * 사용자가 [적용]을 누르기 전에는 아무것도 바꾸지 않는다. 지난 기록은 기기에 있는 것(appStore.logs → stats.lastSetsOf)만 본다.
  *
  *  · 제안하는 때: 지난번 완료한 세트가 2개 이상 · 모두 같은 무게 · 모든 세트가 목표 횟수(범위면 위쪽 값) 이상
- *  · 제안하지 않는 때: 한 세트라도 못 채움 · 무게가 섞임(워밍업 세트를 같이 적은 날 포함) · 맨몸(무게 0) · 시간 종목(초)
+ *  · 제안하지 않는 때: 한 세트라도 못 채움 · 무게가 섞임(앞에서 가볍게 몸 푼 세트는 빼고 본다, 12/31) · 맨몸(무게 0) · 시간 종목(초)
  *  · 올리는 폭: 키패드 위 ± 줄과 같은 걸음(WEIGHT_STEP)
  *
  * 순수 함수만 둔다 — npm test 로 돈다.
@@ -102,7 +102,12 @@ export function suggestNext(
   const need = Math.max(2, Number.isFinite(opts.minSets) ? Math.floor(opts.minSets as number) : 2);
   if (!Array.isArray(lastSets) || lastSets.length < need || !lastSets.every(validSet)) return null;
   // Array.isArray 는 readonly 배열을 any[] 로 좁힌다 — 타입을 되돌려 둔다
-  const sets: readonly SetDetail[] = lastSets;
+  const all: readonly SetDetail[] = lastSets;
+  // 앞쪽의 가벼운 세트(가장 무거운 무게의 80% 이하)는 몸풀기로 보고 뺀다 — 60kg 한 세트를 적으면 본세트를 다 채워도 제안이 없었다
+  const top = Math.max(...all.map((d) => d.w));
+  const lead = all.findIndex((d) => !(d.w <= top * 0.8 + EPS));
+  const sets = all.slice(Math.max(0, lead));
+  if (sets.length < 2 || sets.length < need - 2) return null;
   const from = sets[0].w;
   // 맨몸(무게 0)은 무게를 제안하지 않는다
   if (!(from > 0)) return null;

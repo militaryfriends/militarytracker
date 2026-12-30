@@ -23,8 +23,8 @@ export function weekDates(d: Date = new Date()): string[] {
 }
 
 /** 이번 주 월~일 운동 여부 — 로그에서 계산하므로 앱을 껐다 켜도 유지된다 */
-export function weekStreak(logs: WorkoutLog[]): boolean[] {
-  const dates = weekDates();
+export function weekStreak(logs: WorkoutLog[], at?: Date): boolean[] {
+  const dates = weekDates(at);
   const done = new Set(logs.map((l) => l.date));
   return dates.map((d) => done.has(d));
 }
@@ -43,10 +43,24 @@ export function currentStreakDays(logs: WorkoutLog[]): number {
   return streak;
 }
 
+/** 자정을 넘겨 끝낸 운동을 '오늘 끝냈다' 로 보는 시간 */
+const LATE_MS = 4 * 3_600_000;
+/**
+ * 밤에 시작해 자정을 넘겨 끝낸 운동 — 기록은 시작한 날(어제)에 들어간다. 끝낸 지 네 시간 안이면 아직 그날로 본다(12/31:
+ * 일요일 밤에 주 4번째를 채우고 월요일 0시 11분에 끝냈더니 홈이 '0 / 4일' 과 다음 운동 '시작' 이었다). 없으면 null
+ */
+export const lateFinish = (logs: readonly WorkoutLog[], now = Date.now()): WorkoutLog | null => {
+  const today = localDate(new Date(now));
+  return logs.find((l) => {
+    const end = Date.parse(l.createdAt);
+    return l.dayIdx !== CARDIO_DAY_IDX && l.totalSets > 0 && l.date < today && now >= end && now - end < LATE_MS && localDate(new Date(end)) === today && l.date === localDate(new Date(end - 86_400_000));
+  }) ?? null;
+};
+
 /** 오늘 루틴 운동을 끝냈나 — 유산소만 한 날은 아니다(코치에게 '오늘은 끝냈다' 를 알릴 때 · 끝낸 날의 시간 · 컨디션 버튼을 숨길 때). 날짜는 기록에 적힌 날짜와 같은 기준이다 */
 export const doneToday = (logs: readonly WorkoutLog[]): boolean => {
   const day = localDate();
-  return logs.some((l) => l.date === day && l.dayIdx !== CARDIO_DAY_IDX && l.totalSets > 0);
+  return logs.some((l) => l.date === day && l.dayIdx !== CARDIO_DAY_IDX && l.totalSets > 0) || !!lateFinish(logs);
 };
 /** 그때(ms) 이미 그날 루틴 운동을 끝낸 뒤였나 — 운동 전에 코치에게 한 "오늘은 …" 과 끝내고 돌아본 "오늘은 …" 을 가린다 */
 export const doneBy = (logs: readonly WorkoutLog[], at: number): boolean => {
@@ -97,7 +111,7 @@ export const shownParts = (...vols: readonly PartVolume[]): Part[] =>
   PART_ALL.filter((p) => PART_ORDER.includes(p) || vols.some((v) => v[p] > 0));
 
 /** weekOnly = 이번 주 월~일, lastWeek = 지난주 월~일(주간 리포트의 "지난주 대비") */
-type WeekOpts = { weekOnly?: boolean; lastWeek?: boolean };
+type WeekOpts = { weekOnly?: boolean; lastWeek?: boolean; /** 어느 주의 — 안 주면 이번 주 */ at?: Date };
 function weekFilter(opts: WeekOpts): ((date: string) => boolean) {
   if (opts.lastWeek) {
     const d = new Date();
@@ -106,7 +120,7 @@ function weekFilter(opts: WeekOpts): ((date: string) => boolean) {
     return (date) => w.has(date);
   }
   if (opts.weekOnly) {
-    const w = new Set(weekDates());
+    const w = new Set(weekDates(opts.at));
     return (date) => w.has(date);
   }
   return () => true;

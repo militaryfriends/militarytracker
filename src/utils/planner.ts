@@ -210,7 +210,7 @@ export const easyBlocked = (id: string, easy: boolean): boolean => (easy ? EASY_
 export const FOCUS_EXTRA: Record<FocusPart, { parts: string[]; gym: string[]; home: string[] }> = {
   chest: { parts: ['chest'], gym: ['crossover', 'pecdeck', 'dbfly'], home: ['dbfly', 'pushup'] },
   back: { parts: ['back'], gym: ['straightarmpull', 'facepull', 'reversefly'], home: ['reversefly', 'facepull'] },
-  shoulders: { parts: ['shoulders'], gym: ['cablelatraise', 'latraise', 'reardeltfly'], home: ['latraise', 'bandedlatraise'] },
+  shoulders: { parts: ['shoulders'], gym: ['cablelatraise', 'latraise', 'reardeltfly', 'cablereardelt', 'bentoverraise', 'frontraise'], home: ['latraise', 'bandedlatraise'] },
   arms: { parts: ['biceps', 'triceps'], gym: ['hammercurl', 'ropepushdown', 'cablecurl'], home: ['hammercurl', 'kickback'] },
   abs: { parts: ['abs', 'legs', 'back'], gym: ['cablecrunch', 'hanginglegraise', 'plank'], home: ['plank', 'legraise', 'deadbug'] },
   legs: { parts: ['legs'], gym: ['hipthrust', 'legext', 'seatedcalf'], home: ['glutebridge', 'stepup'] },

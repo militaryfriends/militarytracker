@@ -475,9 +475,9 @@ export default function SubscribeScreen() {
     const keep = keepPriceOf(sub.productId, products, localDate());
     showAlert(
       '지금 취소하시겠어요?',
-      !keep ? t('{date}이 지나면\n맞춤 루틴 · 식단 · AI 코치가 멈춰요.\n\n이 무료 혜택은 다시 받을 수 없고,\n다시 시작하실 땐 그때 가격이 적용돼요.', { date: endDate })
+      !keep ? t('{date}이 지나면\nAI 코치 · AI 식단 · 체크인이 멈춰요.\n지금 루틴과 기록은 그대로 남아요.\n\n이 무료 혜택은 다시 받을 수 없고,\n다시 시작하실 땐 그때 가격이 적용돼요.', { date: endDate })
         : [
-          t('{date}이 지나면\n맞춤 루틴 · 식단 · AI 코치가 멈춰요.\n이 무료 혜택은 다시 받을 수 없어요.', { date: endDate }),
+          t('{date}이 지나면\nAI 코치 · AI 식단 · 체크인이 멈춰요.\n지금 루틴과 기록은 그대로 남아요.\n이 무료 혜택은 다시 받을 수 없어요.', { date: endDate }),
           keep.raised
             ? t('이어 쓰시는 동안은 월 {now}원 그대로고,\n지금 새로 시작하면 월 {price}원이에요.', { now: keep.now, price: keep.price })
             : t('이어 쓰시는 동안은 월 {now}원 그대로고,\n{from}부터 새로 시작하면 월 {price}원이에요.', { now: keep.now, from: fmtDate(`${keep.from}T00:00:00`, { month: 'long', day: 'numeric' }), price: keep.price }),

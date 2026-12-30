@@ -32,7 +32,7 @@ import { exById } from '../../src/data/exercises';
 import ExerciseMedia from '../../src/components/ExerciseMedia';
 import { mediaRank } from '../../src/data/mediaAlias';
 import { useMediaItems } from '../../src/stores/mediaStore';
-import { weekStreak, currentStreakDays, totalSets } from '../../src/utils/stats';
+import { weekStreak, currentStreakDays, lateFinish, totalSets } from '../../src/utils/stats';
 import { HomeHero } from '../../src/components/body/HomeHero';
 import { FONT, PressableScale, PRESS_SCALE } from '../../src/ui';
 import { RestNote } from '../../src/components/RestSetting';
@@ -148,15 +148,19 @@ export default function HomeScreen() {
       <Text style={[s.dayChipTxt, fill && s.dayChipTxtFill, i === dayIdx && s.dayChipOnTxt]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} maxFontSizeMultiplier={1.2}>{d.name}</Text>
     </PressableScale>
   ) : null);
-  const streak = weekStreak(logs);
+  // 자정을 넘겨 끝낸 운동 — 몇 시간은 시작한 날의 카드와 그 주의 횟수를 그대로 보여 준다(12/31)
+  const late = lateFinish(logs);
+  const trainDate = late ? new Date(`${late.date}T12:00:00`) : new Date();
+  const streak = weekStreak(logs, trainDate);
   const streakDays = currentStreakDays(logs);
-  const weekSets = totalSets(logs, { weekOnly: true });
+  const weekSets = totalSets(logs, { weekOnly: true, at: trainDate });
   // 이번 주 운동 횟수를 목표 일수와 대비해 보여준다
   const weekDone = streak.filter(Boolean).length;
   // 목표 일수는 플랜(루틴)의 데이 수 — 프로필의 주 N일과 프리셋 루틴이 다를 수 있다
   const weekGoal = Math.max(1, plan.days.length);
   const todayStr = localDate(new Date());
-  const todaySets = logs.filter((l) => l.date === todayStr).reduce((a, l) => a + l.totalSets, 0);
+  const trainDay = localDate(trainDate);
+  const todaySets = logs.filter((l) => l.date === trainDay).reduce((a, l) => a + l.totalSets, 0);
 
   // 오늘 할 일 — 운동 한 줄 + 식단 · 체중 (한 일은 흰 체크, 지금 할 것 하나만 빨강)
   const lv = (profile?.level ?? 2) as 1 | 2 | 3;
@@ -171,7 +175,7 @@ export default function HomeScreen() {
   const parts = (x: string) => x.split(/\s*·\s*/);
   // 아픈 곳 때문에 종목이 바뀐 날은 루틴의 소개 줄('벤치 · 인클라인')이 목록과 달라 적지 않는다
   const focus = !focusFits(fit) || parts(day.name).some((p) => parts(day.focus).includes(p)) ? '' : day.focus;
-  const doneName = logs.find((l) => l.date === todayStr && l.totalSets > 0)?.dayName;
+  const doneName = logs.find((l) => l.date === trainDay && l.totalSets > 0)?.dayName;
   const lastW = weights.reduce<(typeof weights)[number] | null>((a, w) => (!a || w.date > a.date ? w : a), null);
   // 내 몸 카드와 같은 판정(12/21 검수 S3-1)
   const weighed = weighedThisWeek(weights);
@@ -180,7 +184,7 @@ export default function HomeScreen() {
   const eaten = eatenOn(meals, uid, todayStr);
   const weekday = fmtDate(new Date(), { weekday: 'long' });
   // 오늘의 팁은 끝낸 날이면 방금 한 운동에 맞춘다 — day 는 이미 다음 차례다
-  const tipIds = finished ? doneIds(logs, todayStr) : fit.items.map((x) => x.id);
+  const tipIds = finished ? doneIds(logs, trainDay) : fit.items.map((x) => x.id);
   const strategy = profile ? cardioStrategy(profile, project) : undefined;
   // 목표를 '근육'으로만 고르고 방식은 안 고른 사람도 증량 중이다(calcBodyStats 와 같은 판정)
   const phase = strategy ? STRATEGY[strategy].phase : profile?.goal === 'muscle' ? 'gain' : undefined;

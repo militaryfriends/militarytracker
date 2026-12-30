@@ -40,8 +40,9 @@ test('제안 안 함 — 세트 1개 · 무게 섞임 · 한 세트 미달 · �
   assert.equal(suggestNext([], '6-10'), null);
   assert.equal(suggestNext(null, '6-10'), null);
   assert.equal(suggestNext(undefined, '6-10'), null);
-  // 무게가 섞임(워밍업 세트를 같이 적은 날 포함)
-  assert.equal(suggestNext([{ w: 40, r: 10 }, { w: 60, r: 10 }, { w: 60, r: 10 }], '6-10'), null);
+  // 앞의 가벼운 세트는 몸풀기로 보고 빼고 본다(12/31)
+  assert.equal(suggestNext([{ w: 40, r: 10 }, { w: 60, r: 10 }, { w: 60, r: 10 }], '6-10')?.to, 62.5);
+  // 무게가 섞임
   assert.equal(suggestNext([{ w: 60, r: 10 }, { w: 62.5, r: 10 }], '6-10'), null);
   // 한 세트만 못 채움
   assert.equal(suggestNext(sets(60, 10, 10, 9), '6-10'), null);
