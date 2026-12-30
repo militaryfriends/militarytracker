@@ -11,6 +11,7 @@ import { hearMeals } from '../coachHear';
 import { allergenLines, textFoods } from '../../../functions/src/coach/care';
 import { foreignOne } from '../../../functions/src/mealForeign';
 import { poundsLine } from '../../../functions/src/coach/en';
+import { nowLine } from '../../../functions/src/coach/clock';
 import { statusFor } from '../../../functions/src/coach/signals';
 import { coachRequest, pickCoachModel } from '../../../functions/src/coach/model';
 import { suggestNext } from '../progression';
@@ -153,4 +154,16 @@ test('체크인하지 않으면 더 먹는 단계로 넘어가지 않는다', ()
 test('파운드로 물으면 킬로 값을 바꿔서 준다', () => {
   assert.equal(poundsLine('is my bench improving?', '벤치 27.5kg'), null);
   assert.match(poundsLine('how much is 25 kg in pounds?', '벤치 27.5kg')!, /25kg = 55lb · 27\.5kg = 61lb/);
+});
+
+test('영어 회원이 겪은 것 — 채식, 오늘 기록, 세 끼 한 문장', () => {
+  assert.ok(!allergyRegex('vegetarian, no meat or fish')!.test('Is tofu enough protein for a vegetarian who lifts?'));
+  assert.ok(allergyRegex('vegetarian, no meat or fish')!.test('grilled chicken'));
+  const c = { d: '2027-01-02', h: 19, m: 0 } as never;
+  assert.match(nowLine('workout', c, 'How heavy did I squat today?')!, /오늘은 1월 2일 토요일/);
+  assert.equal(nowLine('workout', c, '스쿼트 자세 알려줘요'), null);
+  const r = { status: [{ g: 'trend', t: '벤치 추이', ex: '벤치프레스' }], signals: [] } as never;
+  assert.deepEqual(statusFor('workout', r, null, "How did today's workout log look?"), ['벤치 추이']);
+  const heard = hearMeals('I had oatmeal for breakfast, a veggie burger for lunch and spaghetti for dinner', Date.parse('2027-01-02T20:00:00'));
+  assert.equal(heard.length, 3);
 });

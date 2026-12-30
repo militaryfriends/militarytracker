@@ -11,6 +11,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { GUIDES, type Guide } from '../data/guides';
 import { GUIDE_FEED_URL, guideCoverUrl, mergeGuides, parseGuideFeed, type FeedGuide, type GuideFeed } from '../utils/guideFeed';
+import { tr, useLangStore } from '../i18n';
 import { dayNumber, type TipMemory } from '../utils/guidePick';
 
 /** 앱을 자주 오가도 이 간격보다 자주 묻지 않는다 */
@@ -85,5 +86,7 @@ const fromFeed = (g: FeedGuide): Guide => ({
 /** 보여 줄 편 전부(최신 먼저) */
 export function useGuides(): Guide[] {
   const feed = useGuideFeedStore((s) => s.feed);
-  return useMemo(() => mergeGuides(GUIDES, feed, fromFeed), [feed]);
+  const lang = useLangStore((s) => s.lang);
+  // 다른 언어로 쓰는 회원에게는 제목이 번역된 편만 — 영어 홈에 한국어 카드가 떴다(12/31)
+  return useMemo(() => mergeGuides(GUIDES, feed, fromFeed).filter((g) => lang === 'ko' || !/[가-힣]/.test(tr(g.title))), [feed, lang]);
 }

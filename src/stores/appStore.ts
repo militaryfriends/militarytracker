@@ -26,6 +26,7 @@ import { markReject, normMarks, unmark, type RejectMarks } from '../utils/pendin
 import { withOpenWeight, withSuggestOff } from '../utils/progression';
 import { localDate } from '../services/workoutService';
 import { bestSet, isTimed } from '../utils/stats';
+import { ASSISTED } from '../utils/yearScenes';
 import { applySalvage, mergeLateHydration, salvagePersisted } from '../utils/storeRecovery';
 import type { CoachMessage, CoachQuota } from '../services/aiService';
 import type { CoachMoved } from '../utils/coachEx';
@@ -319,11 +320,13 @@ function logFromSession(s: SessionState, userId: string): Omit<WorkoutLog, 'id'>
     const detail: SetDetail[] = done.map((t) => ({ w: num(t.w), r: num(t.r) }));
     // 버티는 종목(초)은 볼륨이 없다 — kg × 초를 kg × 횟수에 더하면 총 볼륨이 부풀려진다
     const timed = isTimed(x.id);
-    const best = bestSet(detail, timed);
+    // 어시스티드 풀업 · 딥스의 무게는 기계가 들어 준 무게다 — 볼륨과 새 기록에 넣으면 도움을 많이 받을수록 커진다(12/31)
+    const helped = ASSISTED.has(x.id);
+    const best = helped ? undefined : bestSet(detail, timed);
     return {
       id: x.id,
       sets: done.length,
-      volume: timed ? 0 : Math.round(detail.reduce((a, d) => a + d.w * d.r, 0)),
+      volume: timed || helped ? 0 : Math.round(detail.reduce((a, d) => a + d.w * d.r, 0)),
       ...(detail.length ? { detail } : {}),
       ...(best ? { best } : {}),
     };

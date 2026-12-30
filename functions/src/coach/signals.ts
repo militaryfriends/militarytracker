@@ -781,7 +781,7 @@ const asksWeek = (q: string) => EAT_Q.test(q) && !TODAY_Q.test(q);
 const SODIUM_Q = /나트륨|짜게|짠\s?(거|걸|음식|맛)|싱겁|소금|붓(기|는|고)|부었|부어|sodium|salt|bloat|塩分|ナトリウム|むく|钠|盐|咸|浮肿/i;
 
 /** 무게 · 기록을 묻는 말 — 이때만 종목을 짚지 않아도 최근 종목 추이를 준다(12/15 평가: "어깨 운동 추천" 에 벤치 정체를 끌어왔다) */
-const LIFT_Q = /무게|kg|킬로|중량|올려|올리|증량|기록|정체|안\s?늘|그대로|세트|반복|횟수|몇\s?(개|회|번)|진도|늘리|루틴|프로그램|분할|바꿔야|weight|heavier|reps?\b|sets?\b|plateau|routine|重量|回数|停滞|ルーティン/i;
+const LIFT_Q = /무게|kg|킬로|중량|올려|올리|증량|기록|정체|안\s?늘|그대로|세트|반복|횟수|몇\s?(개|회|번)|진도|늘리|루틴|프로그램|분할|바꿔야|weight|heav(?:y|ier)|reps?\b|sets?\b|plateau|routine|\blogs?\b|\brecords?\b|\blift(?:s|ed|ing)?\b|(?:my|today'?s) workout|記録|记录|重量|回数|停滞|ルーティン/i;
 /** 자세 · 그립 질문 — 무게를 같이 묻지 않으면 추이를 주지 않는다(자세 팁에 무게 처방을 얹었다) */
 const FORM_Q = /자세|폼|그립|자극|호흡|각도|form|grip|フォーム/i;
 /** 종목 이름(서버 종목표) — 질문에 기록 없는 종목이 나오면 다른 종목 추이를 대신 주지 않는다 */

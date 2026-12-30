@@ -36,9 +36,18 @@ export function mealAt(c: Clock): '아침' | '점심' | '저녁' | '간식' {
 }
 
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
-/** <now> 한 줄 — 식단 · 일반 질문에만 준다(운동 답에 시각 이야기가 붙지 않게) */
-export function nowLine(intent: string, c: Clock): string | null {
-  if (intent !== 'diet' && intent !== 'general') return null;
+const DAY_Q = /오늘|어제|그제|방금|아까|today|yesterday|tonight|this morning|just now|今日|昨日|さっき|今天|昨天|刚才/i;
+/**
+ * <now> 한 줄 — 식단 · 일반 질문에만 준다(운동 답에 시각 이야기가 붙지 않게).
+ * 운동 · 진행 질문에는 오늘 · 어제를 말했을 때만 날짜를 준다 — 1/2 저녁에 "오늘 스쿼트 몇 kg 했죠" 를 묻자
+ * "오늘 기록은 없고 1월 2일 것만 있다" 고 답했다(12/31, 10명 시뮬레이션)
+ */
+export function nowLine(intent: string, c: Clock, question = ''): string | null {
+  if (intent !== 'diet' && intent !== 'general') {
+    if (intent === 'app' || !DAY_Q.test(question)) return null;
+    const [, m, d] = c.d.split('-').map(Number);
+    return `오늘은 ${m}월 ${d}일 ${WEEK[new Date(`${c.d}T00:00:00Z`).getUTCDay()]}요일 — 기록의 ${m}/${d} 가 오늘 것이다(시각은 말하지 않는다)`;
+  }
   const part = c.h < 5 ? '새벽' : c.h < 12 ? '오전' : c.h < 18 ? '오후' : c.h < 21 ? '저녁' : '밤';
   const h12 = c.h % 12 === 0 ? 12 : c.h % 12;
   const meal = mealAt(c);

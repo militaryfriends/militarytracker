@@ -978,7 +978,7 @@ export const aiCoach = onCall(
           know: knowFor(routed.intent, question, context, day?.tune ? 'tune' : day ? 'sheet' : null), step: stepFor(routed.intent, sig, context), warn,
           question: question.replace(TAGS, ''),
           lang, memory, tone: toneBlock(tone, lang),
-          care: cares.map((c) => c.guide), now: nowLine(routed.intent, clock),
+          care: cares.map((c) => c.guide), now: nowLine(routed.intent, clock, question),
           line: lineNote({ line, stop, intent: routed.intent, question, lang, careful: cares.length > 0, prev: prevLine, near: nearLine,
             step: line?.side ? stepFor('motivation', sig, context) : null }),
         }),

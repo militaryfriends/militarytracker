@@ -346,6 +346,9 @@ function abroad(text: string): Seen[] {
   for (const one of s.split(/[.!。！\n]|\bthen\b|;/)) {
     if (/\?|？|吗|か$/.test(one)) continue;
     const a = /^(?:hey coach,? ?|coach,? ?|so |and |ok |i |we |i've |i have )*(?:ate|had|eaten|drank|have eaten)\s+(.+?)\s+(?:for|as)\s+(?:a |an |my )?(breakfast|brunch|lunch|dinner|supper|snack)\b/i.exec(one.trim());
+    // 'I had oatmeal for breakfast, a burger for lunch and pasta for dinner' — 한 문장에 끼니가 여럿이면 끼니마다 나눈다(아침만 담겼다, 12/31)
+    const each = a ? [...one.replace(/^.*?\b(?:ate|had|eaten|drank)\s+/i, '').matchAll(/(?:^|,|\band\b)?\s*(.+?)\s+(?:for|as)\s+(?:a |an |my )?(breakfast|brunch|lunch|dinner|supper|snack)\b\s*(?:,|and\b)*/gi)] : [];
+    if (each.length > 1) { for (const m of each) push(EN_SLOT[m[2].toLowerCase()], m[1]); continue; }
     if (a) { push(EN_SLOT[a[2].toLowerCase()], a[1]); continue; }
     const b = /\bfor (?:a |my )?(breakfast|brunch|lunch|dinner|supper|snack),? i (?:ate|had|drank)\s+(.+)$/i.exec(one);
     if (b) { push(EN_SLOT[b[1].toLowerCase()], b[2]); continue; }

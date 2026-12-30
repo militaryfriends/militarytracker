@@ -14,7 +14,7 @@ import { SPLIT_ROUTINES, routineExCount } from '../../data/routines';
 import { o } from './styles';
 import { DaysPicker } from './DaysPicker';
 import { PressableScale, PRESS_SCALE } from '../../ui';
-import { t } from '../../i18n';
+import { getLang, t } from '../../i18n';
 import { useFieldChain } from '../../hooks/useFieldChain';
 
 export type Update = <K extends keyof UserProfile>(k: K, v: UserProfile[K]) => void;
@@ -103,6 +103,9 @@ export function StepBasic({ p, update, num, total, sexKnown }: { p: UserProfile;
             onChangeText={(v) => update('weight', oneDecimal(v))} accessibilityLabel={t('몸무게 (kg)')} />
         </View>
       </View>
+      {/* 파운드로 적은 듯한 몸무게 — 154(파운드)를 치면 154kg 으로 넘어가 첫 계획이 통째로 틀렸다(12/31). 영어 화면에서만 */}
+      {getLang() === 'en' && Number(p.height) >= 120 && Number(p.weight) / (Number(p.height) / 100) ** 2 >= 38
+        ? <Text noTr style={o.warn} accessibilityLiveRegion="polite">{`Weight is in kg. If you meant ${p.weight} lb, that's ${Math.round((Number(p.weight) / 2.20462) * 10) / 10} kg.`}</Text> : null}
     </View>
   );
 }
