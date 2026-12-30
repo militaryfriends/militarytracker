@@ -1,15 +1,27 @@
-/** 가격 인상 날짜(2027-04-01)와 해지 전 한 번 알림(12/26 대표) */
+/** 가격 인상 날짜(아직 안 정함, 12/31 대표)와 해지 전 한 번 알림(12/26 대표) */
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DEFAULT_PRODUCTS, PRICE_RISE, YEARLY_ON_SALE, keepPriceOf, priceRiseOf, type SubProduct } from '../../config/entitlements';
+import { DEFAULT_PRODUCTS, PRICE_RISE, YEARLY_ON_SALE, keepPriceOf as keepOf, priceRiseOf as riseOf, type SubProduct } from '../../config/entitlements';
+
+/** 날짜를 정했을 때의 규칙은 예를 든 날짜로 본다 */
+const DAY = { from: '2027-04-01', amount: 12900 };
+const priceRiseOf = (p: SubProduct, today: string) => riseOf(p, today, DAY);
+const keepPriceOf = (id: string | null | undefined, list: readonly SubProduct[], today: string, rise = DAY) => keepOf(id, list, today, rise);
 
 const read = (p: string) => readFileSync(p, 'utf8');
 /** 스토어가 답한 목록 — 값이 같아도 새 물건이다(기본값과 구분) */
 const store = (more: Partial<SubProduct> = {}): SubProduct[] => DEFAULT_PRODUCTS.map((p) => (p.id === 'mt_pro_monthly' ? { ...p, ...more } : { ...p }));
 
-test('올리는 날은 2027년 4월 1일, 전날까지만 예고한다', () => {
-  assert.deepEqual(PRICE_RISE, { from: '2027-04-01', amount: 12900 });
+test('올리는 날을 아직 안 정했다 — 앱은 오르는 값도 날짜도 말하지 않는다', () => {
+  assert.equal(PRICE_RISE.from, '');
+  for (const d of ['2027-01-01', '2027-03-30', '2027-04-01', '2027-06-01']) {
+    assert.equal(riseOf(store()[0], d), null);
+    assert.equal(keepOf('mt_pro_monthly_wait3m', store(), d), null);
+  }
+});
+
+test('날짜를 정하면 전날까지만 예고한다', () => {
   const prem = store()[0];
   assert.deepEqual(priceRiseOf(prem, '2027-03-31'), { from: '2027-04-01', price: '12,900' });
   assert.equal(priceRiseOf(prem, '2027-04-01'), null);

@@ -58,6 +58,7 @@ import { coachRequest } from './coach/model';
 import {
   PHOTO_SCHEMA, PHOTO_SYSTEM, PHOTO_MAX_B64, PHOTO_TYPES, normalizePhoto, relookupItem, sumPhoto, textMeal, type PhotoItem,
 } from './photoMeal';
+import { fitMeal } from './dietFit';
 import { LABEL_SCHEMA, LABEL_SYSTEM, normalizeLabel } from './labelPhoto';
 import { allowedNumbers } from './coach/validate';
 
@@ -521,14 +522,18 @@ const DIET_SYSTEM = '너는 스포츠 영양 가이드 AI다. 반드시 유효�
  * 프로젝트 식단 — AI 응답은 끼니 순서대로 메뉴 글만 받는다. 끼니 이름과 칼로리·단백질 표기(k)는
  * 서버가 나눈 값으로 덮어쓴다. AI 가 숫자를 적어 와도 화면에 나가지 않는다.
  */
-function projectMeals(raw: unknown, targets: MealTarget[], avoid: RegExp | null = null): DietOut {
+function projectMeals(raw: unknown, targets: MealTarget[], avoid: RegExp | null = null, o: { store?: boolean; ko?: boolean } = {}): DietOut {
   const d = (raw ?? {}) as Partial<DietOut>;
   const list = Array.isArray(d.meals) ? d.meals : [];
   const meals = targets.map((t, i) => {
     const m = list[i] as unknown;
     const menu = m && typeof m === 'object' ? str((m as { m?: unknown }).m, 300).trim() : '';
     // 못 먹는 음식이 든 항목은 코드가 한 번 더 뺀다(12/2 검수: 유제품 제외인데 버터) — 다 빠지면 다시 만들게 한다
-    return { t: t.t, m: dropFromMenu(menu, avoid), k: mealK(t) };
+    const clean = dropFromMenu(menu, avoid);
+    if (!clean) return { t: t.t, m: '', k: '' };
+    // 음식표로 다시 재서 양을 목표에 맞춘다 — 옆 숫자는 목표가 아니라 이 음식의 값(12/31, dietFit.ts)
+    const f = fitMeal(clean, t, { store: o.store, fill: o.ko !== false, avoid });
+    return { t: t.t, m: f.m, k: f.k };
   });
   if (meals.some((m) => !m.m)) throw new HttpsError('internal', 'AI 식단이 비어 있습니다.');
   const tip = str(d.tip, 200);
@@ -594,7 +599,7 @@ async function projectDiet(acc: { uid: string; isAdmin: boolean }, projectId: un
   const { result } = await withQuota(acc.uid, 'diet', acc.isAdmin, async () => {
     const avoid = allergyRegex(str(allergy, 120));
     return planCall({ system: withGuard(DIET_SYSTEM), prompt, maxTokens: 1000, uid: acc.uid },
-      (raw) => projectMeals(parseJson(raw), targets, avoid));
+      (raw) => projectMeals(parseJson(raw), targets, avoid, { store: /편의점/.test(FOOD_LABEL[i.food]), ko: lang === 'ko' }));
   });
   return { ...result, kcal: n.kcal, protein: n.proteinG, carb, fat, phase: n.phase };
 }
@@ -627,7 +632,7 @@ export const aiDiet = onCall(
     const avoid = allergyRegex(str(d.allergy, 120));
     const { result } = await withQuota(acc.uid, 'diet', acc.isAdmin, async () => {
       return planCall({ system: withGuard(DIET_SYSTEM), prompt, maxTokens: 1000, uid: acc.uid },
-        (raw) => projectMeals(parseJson(raw), targets, avoid));
+        (raw) => projectMeals(parseJson(raw), targets, avoid, { store: /편의점/.test(str(d.foodEnv, 30)), ko: langOf(d.lang) === 'ko' }));
     });
     return result;
   }
