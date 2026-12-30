@@ -297,6 +297,21 @@ const youngIn = (text: string, note: boolean): boolean => text.split('\n').some(
 export const youngNote = (memory?: string): boolean => youngIn(memory ?? '', true);
 
 /**
+ * 먹는 양을 줄이라는 토막(한국어). 너무 빠르게 빠지는 회원에게 "더 줄이면 안 됩니다" 라고 하면서
+ * 다음 행동은 "밥은 반 공기만" 이었다(12/31, 진짜 AI 시험). "줄이지 마세요" · "반 공기 더" 는 아니다.
+ */
+const EAT_LESS = /(?:밥|탄수화물|먹는 양|식사량|끼니|간식|칼로리|저녁|양)[^,.!?\n]{0,14}(?:줄이세요|줄이고|줄이기|줄여|덜기|덜어|덜 (?:드|먹)|빼세요|빼고|빼기|끊으세요|끊고|끊기)|(?:반|1\/2)\s?공기(?:만|로)|가볍게(?!\s?(?:걷|운동|스트레칭|몸))|(?:야식|간식|저녁|먹는 것)(?:은|는|을|를)? (?:피하|참)|밤에는 물만/;
+const NOT_LESS = /줄이지|줄이면|줄일 필요|덜지|빼지|끊지|끊을 필요|거르지|피하지|굶지|않/;
+export const eatLess = (text: string | null | undefined): string[] =>
+  String(text ?? '').split(/(?<=[.!?\n])\s*/).filter((s) => s.split(',').some((c) => EAT_LESS.test(c) && !NOT_LESS.test(c) && !/(?:반|한)\s?공기(?:만|로)?\s?(?:더|추가)/.test(c)));
+/** 줄이라는 '다음 행동' 대신 넣는 것 */
+export const EAT_FULL = '오늘 끼니를 거르지 않고 하루 목표 칼로리를 다 채우기';
+
+/** 예전에 임신 · 수유 중이라고 한 메모 — 끝났다는 메모는 아니다(12/31: 수유를 기억하면서 열흘 뒤 '간식 탓' 을 했다) */
+export const pregnantNote = (memory?: string): boolean =>
+  String(memory ?? '').split('\n').some((l) => PREGNANT.test(l) && !/끝|단유|그만|안\s?(?:해|함|하)|않|예전|과거|작년|재작년|\d+\s?년 전|아내|와이프|여자친구|언니|누나|동생|친구/.test(l));
+
+/**
  * 이 질문에 붙일 주의 — 중요한 것부터 둘까지.
  * foods = 회원이 못 먹는다고 한 음식 이름(textFoods). hasDiet = 이번 턴에 먹은 것 기록 줄을 주는가.
  */
@@ -317,7 +332,7 @@ export function caresFor(o: {
   const keys: CareKey[] = [];
   if (o.after === 'eating') keys.push('after_eating');
   if (LOW_SUGAR.test(q)) keys.push('low_sugar');
-  if (PREGNANT.test(q)) keys.push('pregnancy');
+  if (PREGNANT.test(q) || pregnantNote(o.memory)) keys.push('pregnancy');
   if (o.foods?.test(q) && o.intent !== 'workout') keys.push('allergen');
   if (ITCHY.test(q) && ATE.test(q)) keys.push('maybe_allergy');
   if (DISEASE.test(q)) keys.push('disease');

@@ -119,7 +119,7 @@ function prepare(c) {
   const memory = r.intent === 'app' ? '' : memoryText(shownNotes(notes));
   const know = knowFor(r.intent, c.q, p.data);
   const step = stepFor(r.intent, sig, p.data);
-  const warn = warnFor(r.intent, sig.phase, c.q);
+  const warn = warnFor(r.intent, sig.phase, c.q, fw.focus?.key === "fast_loss");
   const cheer = { question: c.q, phase: sig.phase, nearGoal: !!sig.progress && sig.progress.pct >= 0.75 && sig.progress.onPlan };
   const line = lineFor({ intent: r.intent, question: c.q, lang: 'ko', hurt: injury || (!!memory && memoryInjury(shownNotes(notes))), careful: false, sig, nearGoal: cheer.nearGoal,
     streak: fw.win?.key === 'streak', home: /환경:\s*집/.test(p.data), had: false, seen: [], seed: String(c.id) });

@@ -13,7 +13,7 @@ import { firstJson } from './parse';
 import { SAID_ALREADY, type Focus } from './signals';
 import { checkText, stripSentences } from './validate';
 import { warnLine } from './know';
-import { allergenLines, careSay, dropDeficit, dropDrink, dropDrinkNext, dropPermit, dropUnlinked, drySay, isYoung, saidDry, type Care } from './care';
+import { EAT_FULL, allergenLines, careSay, eatLess, dropDeficit, dropDrink, dropDrinkNext, dropPermit, dropUnlinked, drySay, isYoung, saidDry, type Care } from './care';
 import { toneSay, type CoachTone } from './tone';
 import { CHEERS_EN, FALLBACK_REPLY_EN, MEAL_ONLY_REPLY_EN, RETRY_LANG_EN, warnLineEn, type Lang } from './en';
 import { CHEERS_JA, FALLBACK_REPLY_JA, MEAL_ONLY_REPLY_JA, RETRY_LANG_JA, WARN_LINE_JA, warnLineJa } from './ja';
@@ -374,24 +374,31 @@ export async function runCoach(o: {
   // 못 먹는 음식은 카드만 거르고 글은 프롬프트에 맡겨 두었다 — 글 · 다음 행동에서 권한 문장도 본다(12/25)
   const badFood = (x: CoachOut) => [...new Set([...allergenLines(x.reply, o.foods ?? null, o.cheer?.question ?? ''), ...allergenLines(x.next, o.foods ?? null, o.cheer?.question ?? '')])];
   let food = badFood(out);
-  if ((!chk.ok || food.length) && canRetry()) {
+  // 너무 빠르게 빠지는 중 · 임신과 수유 — 먹는 양을 줄이라는 말은 서버가 붙이는 문장과 정반대다(12/31)
+  const full = (o.lang ?? 'ko') === 'ko' && (o.focus?.key === 'fast_loss' || !!o.cares?.some((c) => c.key === 'pregnancy'));
+  const badCut = (x: CoachOut) => (full ? [...eatLess(x.reply), ...eatLess(x.next), ...eatLess(x.warning)] : []);
+  let cut = badCut(out);
+  if ((!chk.ok || food.length || cut.length) && canRetry()) {
     retried = true;
     const raw2 = await o.call([...o.messages, { role: 'assistant', content: raw }, {
       role: 'user',
       content: (chk.ok ? '' : `규칙 위반: ${chk.tokens.join(', ')} — 자료(<data> · <status> · <focus> · <food_facts>)에 없는 숫자이거나 금지된 표현이다. `
         + '그 부분을 빼거나 자료의 숫자로 바꿔라. ')
         + (food.length ? `회원이 못 먹는 음식을 권했다: "${food[0].slice(0, 80)}" — 그 음식 이름을 꺼내지 말고 다른 음식으로 바꿔라. ` : '')
+        + (cut.length ? `이 회원은 먹는 양을 줄이면 안 되는데 줄이라고 했다: "${cut[0].slice(0, 80)}" — text 와 next 모두 줄이지 말고 하루 목표를 채우는 쪽으로 바꿔라. ` : '')
         + '같은 JSON 형식으로 답 전체를 다시 써라.' + retryOf(o.lang),
     }]).catch(() => '');
     const out2 = raw2 ? parseCoach(raw2, o.dayKcal, o.lang) : null;
     if (out2) {
       const chk2 = checkCoach(out2, o.allowed);
       const food2 = badFood(out2);
+      const cut2 = badCut(out2);
       // 다시 쓴 답이 더 나을 때만 바꾼다
-      if (chk2.tokens.length + food2.length < chk.tokens.length + food.length) {
+      if (chk2.tokens.length + food2.length + cut2.length < chk.tokens.length + food.length + cut.length) {
         out = out2;
         chk = chk2;
         food = food2;
+        cut = cut2;
       }
     }
   }
@@ -402,6 +409,11 @@ export async function runCoach(o: {
   if (food.length) {
     stripped = true;
     out = dropLines(out, badFood(out), o.lang);
+  }
+  if (cut.length) {
+    stripped = true;
+    const next = eatLess(out.next).length ? EAT_FULL : out.next;
+    out = { ...dropLines(out, eatLess(out.reply), o.lang), next, warning: eatLess(out.warning).length ? null : out.warning };
   }
   return { out: finishCoach(out, o), raw, retried, stripped };
 }

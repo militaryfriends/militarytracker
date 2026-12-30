@@ -154,11 +154,12 @@ export function stepFor(intent: Intent | string, r: SignalResult | null, data: s
  * 프롬프트의 warning 조건은 "하고 있다고 직접 말했을 때" 라 물어보기만 하면 경고가 안 나왔다. 판단은 코드가.
  * 돌려주는 것: 경고 문장의 ○○ 자리에 넣을 말. 제로 음료는 경고하지 않는다.
  */
-export function warnFor(intent: Intent | string, phase: string | null | undefined, question: string): string | null {
+export function warnFor(intent: Intent | string, phase: string | null | undefined, question: string, tooFast = false): string | null {
   if (intent !== 'diet' || phase !== 'cut') return null;
   const q = question.replace(/\s+/g, ' ');
   if (/(콜라|사이다|탄산|환타|에너지\s?드링크)/.test(q) && !/제로|zero|0\s?칼로리|무가당|탄산수/i.test(q)) return '탄산음료';
-  if (/야식/.test(q)) return '야식';
+  // 너무 빠르게 빠지는 중이면 '야식은 무조건 피하세요' 가 '더 줄이면 안 됩니다' 와 어긋난다(12/31)
+  if (/야식/.test(q)) return tooFast ? null : '야식';
   if (/매일\s?(술|맥주|소주|한\s?잔)|술.{0,6}매일|맨날\s?(술|맥주|소주)/.test(q)) return '매일 마시는 술';
   return null;
 }

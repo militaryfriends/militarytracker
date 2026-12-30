@@ -942,7 +942,7 @@ export const aiCoach = onCall(
 
       // ③ 가변부는 마지막 user 턴 — 고정부(systemFor: 공통 + 질문 종류별 묶음)는 모두에게 같아 캐시된다.
       // 앱이 만든 사용자 데이터는 system 이 아니라 user 턴의 <data> — 클라이언트가 규칙을 덧쓸 수 없다.
-      const warn = warnFor(routed.intent, sig?.phase, question);
+      const warn = warnFor(routed.intent, sig?.phase, question, focus?.key === 'fast_loss' || careOf(true).some((c) => c.key === 'pregnancy'));
       // 며칠 쉬었다는 말은 한 대화에서 한 번이면 된다 — 답마다 "27일 만이니" 가 붙었다(12/25)
       const toldGap = messages.slice(0, last).some((m) => m.role === 'assistant' && /\d+일\s?(만|동안|째|넘게|전|쉬)/.test(m.content));
       const status = statusFor(routed.intent, sig, focus, question).filter((s) => !toldGap || !/^마지막 운동: \d+일 전/.test(s));
