@@ -6,6 +6,7 @@ import { startWeight, weighedOn } from '../body';
 import { allergyRegex } from '../allergy';
 import { careKind } from '../coachCare';
 import { hearMeals } from '../coachHear';
+import { allergenLines, textFoods } from '../../../functions/src/coach/care';
 import { foreignOne } from '../../../functions/src/mealForeign';
 import { statusFor } from '../../../functions/src/coach/signals';
 import { coachRequest, pickCoachModel } from '../../../functions/src/coach/model';
@@ -110,4 +111,11 @@ test('몸무게 이야기에는 방금 적은 체중을 준다', () => {
 test('살 빼는 약을 물으면 앱이 바로 막는다 — 말끝이 "빠짐?" 이어도', () => {
   assert.equal(careKind('이뇨제나 설사약 먹으면 더 빨리 빠짐?'), 'pills');
   assert.notEqual(careKind('혈압 때문에 이뇨제 처방받아 먹어요'), 'pills');
+});
+
+test('못 먹는 음식이 들었는지 확인하라는 말은 지우지 않는다', () => {
+  const f = textFoods(allergyRegex('땅콩 알레르기 있어요'));
+  const bad = (s: string) => allergenLines(s, f, '뭐 먹을까').length > 0;
+  for (const s of ['주문할 때 땅콩이 들어갔는지 꼭 물어봐.', '땅콩 소스가 숨어 있는 경우가 많아요.', '땅콩이나 견과류가 들어간 제품이 많아서 원재료에 땅콩이 있는지 먼저 봐.', 'Ask staff whether the sauce has peanuts.']) assert.ok(!bad(s), s);
+  for (const s of ['간식은 땅콩버터 토스트가 좋아.', '땅콩버터를 먹고, 땅콩이 있는지 확인해.', '아몬드 한 줌을 드세요.', 'Have a handful of almonds.']) assert.ok(bad(s), s);
 });

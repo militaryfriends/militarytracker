@@ -15,10 +15,12 @@ import { colors, themed, useThemeMode } from '../../theme';
 import { FONT, PressableScale } from '../../ui';
 import { MEAL_SLOTS, lookupTextResult, relookupItems, sumItems, withQty } from '../../services/mealService';
 import { usePopup } from '../../stores/popupStore';
+import { useAppStore } from '../../stores/appStore';
 import { useAppLocked, useLockStore } from '../../stores/lockStore';
 import type { MealEntryItem } from '../../types';
 import { withoutNut } from '../../utils/mealNut';
 import { isBrandEstimate } from '../../utils/eatGuide';
+import { avoidOf, hasAvoid } from '../../utils/myPlan';
 import { MEAL_ITEMS_MAX, mealTooBig, readNum } from '../../utils/mealText';
 import { fmtQty, isMassUnit as isMass, stepped, switchUnit, unitChoices } from '../../utils/mealUnit';
 import { whyText } from '../../utils/moreItem';
@@ -96,6 +98,8 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete, onRecipe 
   usePopup(!!draft);
   const insets = useSafeAreaInsets();
   const [slot, setSlot] = useState<string>(MEAL_SLOTS[0]);
+  // 못 먹는 음식으로 적어 둔 것이 들어 있으면 그 줄에 알린다 — 땅콩 알레르기 회원이 '땅콩버터 토스트' 를 적어도 아무 말이 없었다(12/31). 저장은 막지 않는다
+  const avoid = avoidOf(useAppStore((x) => x.profile?.allergy));
   const [items, setItems] = useState<Row[]>([]);
   // 저장 · 찾기 결과가 늘 최신 줄을 보게 — 고칠 때 이 값을 먼저 바꾸고 화면에 그린다
   const rowsRef = useRef<Row[]>([]);
@@ -339,6 +343,7 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete, onRecipe 
                     <Ionicons name="close" size={18} color={colors.muted} />
                   </PressableScale>
                 </View>
+                {avoid && (hasAvoid(it.n, avoid) || hasAvoid(tr(it.n), avoid)) ? <Text style={s.avoid}>못 먹는 음식이 들어 있을 수 있어요</Text> : null}
                 <View style={s.rowBottom}>
                   <View style={s.stepper}>
                     <PressableScale haptic="select" hitSlop={6} style={s.stepBtn} onPress={() => stepQty(it._k, -1)}
@@ -490,6 +495,7 @@ const s = themed(() => StyleSheet.create({
   row: { borderRadius: 18, padding: 12, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line, marginBottom: 8 },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   name: { flex: 1, fontSize: 15, fontWeight: '700', color: colors.ink, paddingVertical: 4 },
+  avoid: { fontSize: 12.5, fontWeight: '600', color: colors.ink, marginTop: 4, lineHeight: 17 },
   rowBottom: { flexDirection: 'row', alignItems: 'center', marginTop: 8 },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   stepBtn: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line },

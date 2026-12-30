@@ -85,10 +85,19 @@ export function textFoods(re: RegExp | null): RegExp | null {
 /** 못 먹는 음식 이름이 나와도 되는 문장 — 빼라 · 대신 */
 const LEAVE_OUT = /못\s?(먹|드)|안\s?(먹|드)|알레르기|알러지|피하|피해|빼|말고|대신|없이|제외|않|마세요|마라|말아|금지|instead|without|avoid|allerg|skip|leave out|\bnot?\b|n't|代わり|避け|抜|なし|ない|アレルギー|代替|不要|不能|别|避免|过敏|换成/i;
 
+/**
+ * 들었는지 확인하라는 말 — '주문할 때 땅콩이 들었는지 물어보세요' 는 권하는 말이 아니라 꼭 남겨야 하는 말이다.
+ * 이것을 권한 것으로 읽어 땅콩이라는 말을 모두 지우게 했다(12/31, 땅콩 알레르기 회원). 그 구절만 덜고 나머지를 본다 —
+ * '땅콩버터를 먹고, 땅콩이 있는지 보세요' 는 앞부분 때문에 여전히 걸린다.
+ */
+const CHECK_KO = /[가-힣]+(?:\s?(?:소스|버터|가루|성분|재료|기름))?(?:\s?(?:이나|나|·|,)\s?[가-힣]+)?(?:이|가|은|는|도)?\s?(?:자주\s?|많이\s?|몰래\s?)?(?:들|있|없|포함|숨|섞)[^.?!,]{0,12}?(?:는지|은지|경우|제품이\s?많|많|자주)|[가-힣]+(?:이|가)?\s?(?:없는|안\s?든)/g;
+const CHECK_ETC = /\b(?:check|ask|make sure|look (?:for|at))\b[^.?!]*|\bhid(?:es?|den)\b[^.?!]*|[^.?!]*\bmay contain\b[^.?!]*|[^。！？、]*(?:入って|含まれて)(?:いる|いない)か[^。！？]*|[^。！？，]*(?:是否|有没有|会不会)[^。！？]*/gi;
+const unchecked = (s: string): string => s.replace(CHECK_KO, ' ').replace(CHECK_ETC, ' ');
+
 /** 답에서 못 먹는 음식을 권한 문장 — 없으면 빈 배열. 회원이 그 음식을 직접 물었으면 보지 않는다(이름이 나올 수밖에 없다) */
 export function allergenLines(text: string | null | undefined, foods: RegExp | null, question: string): string[] {
   if (!text || !foods || foods.test(question)) return [];
-  return text.split(/(?<=[.!?]|다\.|요\.)\s+|(?<=[。！？])\s*/).filter((s) => foods.test(s) && !LEAVE_OUT.test(s));
+  return text.split(/(?<=[.!?]|다\.|요\.)\s+|(?<=[。！？])\s*/).filter((s) => foods.test(s) && !LEAVE_OUT.test(s) && foods.test(unchecked(s)));
 }
 
 const INTAKE_Q = /(오늘|지금까지|어제|이번\s?주)[^.?!]{0,10}(얼마나|몇\s?칼로리|몇\s?kcal|뭐)\s?(먹었|먹은)|칼로리[^.?!]{0,8}(얼마나|몇|남았|남은)|(얼마나|몇\s?칼로리)[^.?!]{0,8}남|how (much|many)( calories)?.{0,20}(have i|did i|left)|(今日|昨日)[^。]{0,8}(どれくらい|何カロリー)|あと何カロリー|(今天|昨天)[^。]{0,8}(吃了多少|还剩)|还剩多少/i;
