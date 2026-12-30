@@ -52,7 +52,7 @@ import { ThenLine } from './ThenLine';
 import { careDay, fitCtx, healedOf, lateMin, lightDaysOf, pickOrder, timeLeft } from '../utils/todayFit';
 import { hurts, hurtsWhere, jointWords } from '../data/joints';
 import { sessionBackAction } from '../utils/sessionBack';
-import { nextCell, PAD_MIN_MEDIA, padMediaSize, padPress, padStep, padSteps, padTidy, setHint, wheelSpec, type PadKey, planGate, repsOpen, asksWeight } from '../utils/setPad';
+import { nextCell, oddWeight, PAD_MIN_MEDIA, padMediaSize, padPress, padStep, padSteps, padTidy, setHint, wheelSpec, type PadKey, planGate, repsOpen, asksWeight } from '../utils/setPad';
 import { SetPad } from './session/SetPad';
 import { SetWheel } from './session/SetWheel';
 import { SessionMini } from './session/SessionMini';
@@ -381,6 +381,8 @@ const SessionBody = memo(function SessionBody() {
   // ✓ 한 순간 개인 기록이면 그 세트 아래 한 줄(12/21 UX: Hevy Live PR) — 이미 들고 있는 기록으로만 비교, 서버 호출 없음
   const [livePr, setLivePr] = useState<{ ex: string; si: number; prev: SetDetail; now: SetDetail } | null>(null);
   const prTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** '이 무게 맞아요'라고 답한 것(종목:무게). 같은 무게를 또 묻지 않는다 */
+  const heavyOk = useRef(new Set<string>());
   useEffect(() => () => { if (prTimer.current) clearTimeout(prTimer.current); }, []);
   // 종목별 지난 기록(12/21) — '지난 기록' 줄을 누르면 최근 6일이 펼쳐진다. 기기에 있는 기록(logs)만 쓴다.
   // 펼친 종목의 id 를 들고 있어, 다른 종목으로 넘어가면 접힌 채로 시작한다
@@ -828,6 +830,17 @@ const SessionBody = memo(function SessionBody() {
       if (!w && !r) {
         haptic.error();
         showAlert('세트 입력', '무게 또는 횟수를 입력한 뒤 완료할 수 있습니다.');
+        return false;
+      }
+      // 0 을 하나 더 친 무게는 저장하면 고칠 길이 없다. 한 번만 묻고, 맞다고 한 무게는 이 운동에서 다시 묻지 않는다(12/30)
+      const heavy = Math.max(0, personalBest(logs, cur.id, user?.stats)?.w ?? 0, ...cur.sets.filter((s0, i) => i !== si && s0.done).map((s0) => toNum(s0.w)));
+      const said = `${cur.id}:${toNum(w)}`;
+      if (oddWeight(toNum(w), heavy) && !heavyOk.current.has(said)) {
+        haptic.error();
+        showAlert(tx('{w}kg 맞으세요?', { w: toNum(w) }), heavy > 0 ? tx('지금까지 가장 무거운 건 {best}kg이에요. 저장한 뒤에는 고칠 수 없어요.', { best: heavy }) : '저장한 뒤에는 고칠 수 없어요.', [
+          { text: '맞아요', onPress: () => { heavyOk.current.add(said); if (handleToggle(si, seen)) setPadCell(null); } },
+          { text: '고칠게요', main: true, onPress: () => openCell(si, 'w') },
+        ]);
         return false;
       }
       // 개인 기록 — 지난 기록(이 기기 로그 + 서버 요약 stats.pr)과 이번 운동에서 앞서 끝낸 세트 중 최고를 넘으면.

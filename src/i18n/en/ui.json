@@ -4354,5 +4354,14 @@
  "그냥 시작하기": "Start anyway",
  "가입하시면 이 주소로 인증 메일이 가요.": "We'll send a verification email to this address.",
  "준비가 아직 안 끝났어요": "Your setup isn't finished yet",
- "이어서 준비하기": "Continue setup"
+ "이어서 준비하기": "Continue setup",
+ "{w}kg 맞으세요?": "Is {w} kg right?",
+ "지금까지 가장 무거운 건 {best}kg이에요. 저장한 뒤에는 고칠 수 없어요.": "Your heaviest so far is {best} kg. You can't edit it after saving.",
+ "저장한 뒤에는 고칠 수 없어요.": "You can't edit it after saving.",
+ "고칠게요": "Let me fix it",
+ "말씀하신 증상은 운동 문제가 아니라 바로 확인이 필요한 증상일 수 있습니다. 지금 운동을 멈추고 앉아서 쉬세요. 증상이 계속되거나 심해지면 119에 전화하거나 가까운 응급실로 가세요. 혼자 있다면 주변 사람에게 먼저 알리세요.": "What you describe may not be a workout problem. It may need to be checked right away. Stop exercising now, sit down and rest. If the symptoms continue or get worse, call 119 or go to the nearest emergency room. If you are alone, tell someone nearby first.",
+ "가슴이 답답하거나 숨이 차고 어지러우면 바로 멈추고 앉으세요. 나아지지 않으면 119에 전화하세요.": "If your chest feels tight, or you're short of breath or dizzy, stop and sit down right away. If it doesn't pass, call 119.",
+ "하던 유산소가 있어요": "You have a cardio session in progress",
+ "{name} · {mmss} 지났어요. 이어서 할까요?": "{name} · {mmss} so far. Continue?",
+ "처음부터": "Start over"
 }

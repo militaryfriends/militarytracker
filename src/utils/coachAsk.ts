@@ -92,6 +92,14 @@ const OTHER = [
 const ME = /(?:^|\s)(?:저도|나도|제가|내가|저는|나는)\s/;
 
 /** 이 말에서 오늘 운동에 이을 것 — 없으면 null */
+/**
+ * 가슴 · 숨 · 쓰러짐. 데이터 동의를 묻기 전에 앱이 바로 답하는 말(12/30 시뮬레이션: 식은땀이 난다는 첫 질문에 긴 동의 창이 먼저 떴고, 거절하면 119 안내도 없었다).
+ * 동의한 사람의 말은 지금처럼 서버가 가린다(coach/intent.ts). 자극 · 근육통 이야기는 뺀다.
+ */
+const ALARM = /(?:가슴|흉부|심장|명치)(?:이|은|도|에|쪽이?)?\s?(?:너무|좀|계속|자꾸|갑자기|막)?\s?(?:통증|아프|아파|아픈|조이|조여|답답|쥐어짜|뻐근|압박)|흉통|숨\s?(?:이|을)?\s?(?:안\s?쉬|못\s?쉬|막히|막혀)|호흡\s?곤란|실신|기절|식은땀|정신을?\s?(?:잃|놓)|쓰러(?:질|졌|지)/;
+const MUSCLE = /근육통|알이?\s?(?:배|뱄|배겼)|자극|펌핑/;
+export const alarmFirst = (text: string): boolean => ALARM.test(text) && !MUSCLE.test(text);
+
 export function askOf(text: string): CoachAsk | null {
   const t = text.replace(/\s+/g, ' ').trim().slice(0, 300);
   if (!t || URGENT.some((r) => r.test(t)) || (OTHER.some((r) => r.test(t)) && !ME.test(t))) return null;

@@ -33,10 +33,10 @@ export async function hasAiConsent(): Promise<boolean> {
   return v;
 }
 
-/** 동의했으면 true. 아직이면 안내를 띄우고 답을 기다린다 */
-export async function askAiConsent(): Promise<boolean> {
+/** 동의했으면 true. 아직이면 안내를 띄우고 답을 기다린다. byHand: 사람이 [보내기]를 직접 눌렀다. 방금 거절했어도 다시 묻는다(12/30) */
+export async function askAiConsent(byHand = false): Promise<boolean> {
   if (await hasAiConsent()) return true;
-  if (Date.now() - declinedAt < 60_000) return false;
+  if (!byHand && Date.now() - declinedAt < 60_000) return false;
   if (pending) return pending;
   const uid = auth.currentUser?.uid;
   if (!uid) return false;

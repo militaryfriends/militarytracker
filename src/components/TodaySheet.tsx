@@ -201,6 +201,8 @@ function Sheet({ ids, days, dayIdx, onOtherDay, preset, onApplied, session, onCl
               })}
             </View>
             {pain.length ? <Text style={s.note}>끌 때까지 계속 피해요. 하다가 아프면 멈추고, 오래가면 진료부터 받으세요.</Text> : null}
+            {/* 무료로 쓰는 사람에게는 이 말을 할 다른 자리가 없다(코치는 유료, 12/30) */}
+            <Text style={s.note}>가슴이 답답하거나 숨이 차고 어지러우면 바로 멈추고 앉으세요. 나아지지 않으면 119에 전화하세요.</Text>
 
             <Text style={s.label}>컨디션</Text>
             <Segmented label={t('컨디션')} value={light ? 'light' : 'usual'} onChange={(v) => setLight(v === 'light')}

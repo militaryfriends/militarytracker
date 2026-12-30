@@ -41,7 +41,8 @@ import { showAlert } from '../../src/utils/alert';
 import { CoachThinking } from '../../src/components/CoachThinking';
 import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
 import { CoachTune } from '../../src/components/CoachTune';
-import { saidBefore, saidUntil, tuneAsk } from '../../src/utils/coachAsk';
+import { alarmFirst, saidBefore, saidUntil, tuneAsk } from '../../src/utils/coachAsk';
+import { hasAiConsent } from '../../src/services/aiConsent';
 import { coachToday } from '../../src/utils/coachToday';
 import { careDay, fitCtx, todayOf } from '../../src/utils/todayFit';
 import { useAuthStore } from '../../src/stores/authStore';
@@ -342,6 +343,11 @@ export default function CoachScreen() {
     setFailWhy(null);
     setChatBusy(true);
     try {
+      // 가슴 · 숨 · 쓰러짐은 데이터 동의보다 먼저 답한다. 아무 데도 보내지 않고 앱이 적는 글이라 동의가 필요 없다
+      if (alarmFirst(text) && !(await hasAiConsent())) {
+        if (sameUser()) addChat({ role: 'assistant', content: t('말씀하신 증상은 운동 문제가 아니라 바로 확인이 필요한 증상일 수 있습니다. 지금 운동을 멈추고 앉아서 쉬세요. 증상이 계속되거나 심해지면 119에 전화하거나 가까운 응급실로 가세요. 혼자 있다면 주변 사람에게 먼저 알리세요.') });
+        return;
+      }
       const st = calcBodyStats(profile, aiWeights, bodyProject);
       // 최근 기록의 종목 이름표 — 서버가 "기록 갱신" 을 이름으로 말하게
       const exNames: Record<string, string> = {};

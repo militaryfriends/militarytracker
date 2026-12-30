@@ -8,6 +8,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { View, StyleSheet } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Text } from '../../../src/components/Text';
 import { Screen, TopBar, Body, useSafeBack } from '../../../src/components/ui';
@@ -20,6 +21,7 @@ import { useAuthStore } from '../../../src/stores/authStore';
 import { persistLog } from '../../../src/services/sync';
 import { localDate } from '../../../src/services/workoutService';
 import { showAlert } from '../../../src/utils/alert';
+import { readHeld } from '../../../src/utils/cardioHold';
 import { cardioRec } from '../../../src/utils/cardioRec';
 import { t as tx } from '../../../src/i18n';
 
@@ -53,6 +55,29 @@ export default function CardioScreen() {
     const t = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(t);
   }, [runFrom]);
+
+  // 걷는 동안 앱이 꺼져도 시간이 남게 적어 둔다. 다시 열면 이어서 할지 묻는다(12/30: 30분 걷고 껐다 켜니 0:00 이었다)
+  const keepKey = `mt-cardio:${user?.uid ?? 'guest'}`;
+  const asked = useRef(false);
+  useEffect(() => {
+    let on = true;
+    AsyncStorage.getItem(keepKey).then((v) => {
+      const held = readHeld(v, String(cardioId ?? ''), Date.now());
+      if (!on || !held) { asked.current = true; return; }
+      const ms = held.acc + (held.runFrom != null ? Date.now() - held.runFrom : 0);
+      showAlert('하던 유산소가 있어요', tx('{name} · {mmss} 지났어요. 이어서 할까요?', { name: c ? tx(c.name) : '', mmss: mmss(Math.min(ms / 1000, total)) }), [
+        { text: '처음부터', style: 'cancel', onPress: () => { asked.current = true; void AsyncStorage.removeItem(keepKey); } },
+        { text: '이어서 하기', main: true, onPress: () => { asked.current = true; setNow(Date.now()); setAcc(held.acc); setRunFrom(held.runFrom); } },
+      ]);
+    }, () => { asked.current = true; });
+    return () => { on = false; };
+    // 화면을 연 때 한 번만
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!asked.current && !started) return;
+    if (started && !done) void AsyncStorage.setItem(keepKey, JSON.stringify({ id: cardioId, acc, runFrom, at: Date.now() })).catch(() => {});
+    else if (done) void AsyncStorage.removeItem(keepKey).catch(() => {});
+  }, [started, acc, runFrom, done, keepKey, cardioId]);
 
   const elapsed = (acc + (runFrom != null ? now - runFrom : 0)) / 1000;
   const bounds = useMemo(() => {
@@ -110,7 +135,7 @@ export default function CardioScreen() {
     showAlert(finished ? '수고했어요' : '여기까지 할까요?', tx('{mmss} 했어요. 가입 없이 둘러보는 중이라 기록은 남지 않아요.', { mmss: mmss(Math.min(elapsed, total)) }), [
       ...(finished ? [] : [{ text: '계속하기', style: 'cancel' as const }]),
       { text: '가입하기', onPress: () => router.push('/auth/signup') },
-      { text: '끝내기', style: 'destructive' as const, onPress: () => goBack() },
+      { text: '끝내기', style: 'destructive' as const, onPress: () => { void AsyncStorage.removeItem(keepKey); goBack(); } },
     ]);
   };
 
@@ -122,7 +147,7 @@ export default function CardioScreen() {
     if (sec < 60) {
       showAlert('1분이 안 됐어요', '기록하지 않고 닫을까요?', [
         { text: '계속하기', style: 'cancel' },
-        { text: '닫기', style: 'destructive', onPress: () => goBack() },
+        { text: '닫기', style: 'destructive', onPress: () => { void AsyncStorage.removeItem(keepKey); goBack(); } },
       ]);
       return;
     }

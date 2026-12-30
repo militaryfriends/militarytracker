@@ -420,7 +420,7 @@ export async function askCoach(
   /** 이 말에서 앱이 알아듣고 말풍선 아래 담기 버튼을 띄운 것의 종류(12/29, utils/coachBook) — 내용은 넣지 않는다. 옛 서버는 무시한다 */
   heard: readonly string[] = [],
 ): Promise<CoachReply> {
-  if (!(await askAiConsent())) throw new AiConsentDeclined();
+  if (!(await askAiConsent(true))) throw new AiConsentDeclined();
   const pref = await loadDietPref(auth.currentUser?.uid);
   try {
     const call = httpsCallable(functions, 'aiCoach', { timeout: COACH_TIMEOUT_MS });
