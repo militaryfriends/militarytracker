@@ -7,8 +7,7 @@ import { colors, themed, useThemeMode } from '../../src/theme';
 import { Screen, TopBar, EmptyState, useSafeBack } from '../../src/components/ui';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
-import { useExerciseList } from '../../src/stores/mediaStore';
-import { Part, PART_ALL, PART_LABEL, usesGear } from '../../src/data/exercises';
+import { ALL_EX, Part, PART_ALL, PART_LABEL, usesGear } from '../../src/data/exercises';
 import { personalBest, e1rm, setScore, fmtBest, fmtDateKo, isTimed } from '../../src/utils/stats';
 import { WorkoutLog, SetDetail, UserStats } from '../../src/types';
 import { PressableScale, PRESS_SCALE } from '../../src/ui';
@@ -42,7 +41,6 @@ export default function RecordsScreen() {
   const logs = useAppStore((s) => s.logs);
   const stats = useAuthStore((s) => s.user?.stats);
   const [part, setPart] = useState<Part | '전체'>('전체');
-  const all = useExerciseList();
 
   const rows = useMemo<RecordRow[]>(() => {
     // 최근 로그 + 서버 요약(stats.pr) 양쪽에 있는 종목 — 오래된 PR 도 빠지지 않는다
@@ -50,7 +48,8 @@ export default function RecordsScreen() {
       ...logs.flatMap((l) => l.exercises.map((x) => x.id)),
       ...Object.keys(stats?.pr ?? {}),
     ]);
-    return all.filter((e) => done.has(e.id))
+    // 숨긴 종목(그림 없음)도 이미 한 기록은 보인다
+    return ALL_EX.filter((e) => done.has(e.id))
       .map((e) => {
         const best = personalBest(logs, e.id, stats);
         if (!best) return null;
@@ -68,7 +67,7 @@ export default function RecordsScreen() {
       // 무게 종목은 추정 1RM, 맨몸·시간 종목은 반복/초 — 무게 종목이 위로
       .sort((a, b) => (b.est1rm > 0 ? 1 : 0) - (a.est1rm > 0 ? 1 : 0) || b.est1rm - a.est1rm
         || (b.best.w > 0 ? 1 : 0) - (a.best.w > 0 ? 1 : 0) || setScore(b.best, isTimed(b.id)) - setScore(a.best, isTimed(a.id)));
-  }, [logs, stats, all]);
+  }, [logs, stats]);
 
   const filtered = part === '전체' ? rows : rows.filter((r) => r.part === part);
   const parts = PART_ALL.filter((p) => rows.some((r) => r.part === p));

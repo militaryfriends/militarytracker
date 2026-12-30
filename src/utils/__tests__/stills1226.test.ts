@@ -9,6 +9,7 @@ import { formByExId } from '../../data/formCheck';
 import { JOINTS } from '../../data/joints';
 import type { UserProfile } from '../../types';
 import { normalizePlan, planFromAI } from '../planner';
+import { hearMove } from '../coachHearPlan';
 import { fitCtx, fitToday, substitute } from '../todayFit';
 
 const read = (...p: string[]) => readFileSync(join(...p), 'utf8');
@@ -17,23 +18,28 @@ const person = (p: Partial<UserProfile> = {}): UserProfile => ({
 } as UserProfile);
 const stillIds = new Set(STILLS.map((e) => e.id));
 
-test('전부 보인다 — 영상 있는 것이 먼저, 그다음 사진만, 끝에 글로 안내하는 것. 같은 묶음 안에서는 원래 순서', () => {
+test('영상 있는 것이 먼저, 그다음 사진만. 영상도 사진도 없는 종목은 숨긴다(12/30)', () => {
   const items = { bench: { video: '1', poster: '1' }, squat: {}, hollowrock: { poster: '1' }, curl21s: { poster: '2' }, lsit: { video: '3', poster: '3' }, scorpion: undefined };
   const l = pickList(items);
-  assert.equal(l.length, ALL_EX.length);
-  assert.deepEqual(new Set(l), new Set(ALL_EX));
+  assert.equal(l.length, 4);
   assert.deepEqual(l.slice(0, 2).map((e) => e.id), ['bench', 'lsit']);
   assert.deepEqual(new Set(l.slice(2, 4).map((e) => e.id)), new Set(['hollowrock', 'curl21s']));
-  assert.deepEqual(l.slice(4), ALL_EX.filter((e) => mediaRank(items, e.id) === 2));
+  // 사진이 올라오면 그 종목만 다시 나온다
+  assert.ok(pickList({ ...items, scorpion: { poster: '1' } }).some((e) => e.id === 'scorpion'));
+  // 앱에 든 목록으로도 그림 없는 줄이 하나도 없고, 스스로 고르는 종목(EX)은 하나도 숨지 않는다
+  const now = JSON.parse(read('src', 'data', 'mediaManifest.json')).items;
+  const seen = new Set(pickList(now).map((e) => e.id));
+  for (const id of seen) assert.ok(mediaRank(now, id) < 2, id);
+  assert.deepEqual(EX.filter((e) => !seen.has(e.id)).map((e) => e.id), []);
   assert.deepEqual(byMedia({}, ALL_EX), [...ALL_EX]);
   // 영상을 빌려 쓰는 종목은 빌린 쪽 영상으로 센다
   assert.equal(mediaRank({ pushup: { video: '1' } }, 'kneepushup'), 0);
 });
 
-test('목록을 보여 주는 세 화면이 모두 그 목록을 쓴다', () => {
+test('고르는 두 화면은 그 목록을 쓰고, 내 기록은 숨긴 종목도 그대로 보인다', () => {
   assert.match(read('src', 'components', 'FormLibrary.tsx'), /useExerciseList\(\)/);
   assert.match(read('src', 'components', 'SessionPlayer.tsx'), /const free = all\.filter\(/);
-  assert.match(read('app', 'history', 'records.tsx'), /all\.filter\(\(e\) => done\.has\(e\.id\)\)/);
+  assert.match(read('app', 'history', 'records.tsx'), /ALL_EX\.filter\(\(e\) => done\.has\(e\.id\)\)/);
 });
 
 test('앱이 스스로 고를 때는 영상이 있는 종목만 — 자동 루틴 · AI 루틴 · 오늘 운동 조절 · 코치', () => {
@@ -128,4 +134,12 @@ test('앱에 든 목록 — 영상도 사진도 없는 이름은 없고, 모르�
   }
   // 영상을 빌려 쓰는 종목은 빌린 쪽에 영상이 있어야 한다
   assert.ok(videoIdsOf(items).has(mediaIdOf('kneepushup')));
+});
+
+test('숨긴 종목은 코치도 새로 넣지 않는다 — 두 길 모두', () => {
+  for (const f of ['coachDo.ts', 'coachMoves.ts']) assert.match(read('src', 'services', f), /shown: exShown/, f);
+  const plan = { days: [{ id: 'day1', name: '전신', focus: '', ids: ['bench', 'plank'] }] } as never;
+  const c = { plan, today: 0, ids: ['bench', 'plank'], place: 'gym' as const, pain: [], show: (x: string) => x };
+  assert.deepEqual(hearMove('버피 넣어줘', c)?.add, ['burpee']);
+  assert.equal(hearMove('버피 넣어줘', { ...c, shown: (id) => id !== 'burpee' }), null);
 });

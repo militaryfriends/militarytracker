@@ -5,6 +5,7 @@
 import { dayIdsNow, todayDayNow } from '../hooks/useTodayDay';
 import { KIT_LABEL, kitOf, sameKit, type Kit } from '../data/equipment';
 import { useAppStore } from '../stores/appStore';
+import { exShown } from '../stores/mediaStore';
 import { useAuthStore } from '../stores/authStore';
 import { lookupTextResult, saveMeal } from './mealService';
 import { queueMealSave, removeMealEverywhere } from './mealSync';
@@ -45,7 +46,7 @@ function hearCtx(): HearCtx {
   const s = useAppStore.getState();
   const n = askNowCtx();
   return {
-    plan: n.plan, today: n.today, ids: n.doing ?? n.ids, place: n.env, kit: s.profile ? kitOf(s.profile) : undefined, pain: n.pain, show: tr,
+    plan: n.plan, today: n.today, ids: n.doing ?? n.ids, place: n.env, kit: s.profile ? kitOf(s.profile) : undefined, pain: n.pain, show: tr, shown: exShown,
     allergy: n.allergy, have: n.have, weight: effectiveWeight(s.profile, s.weights)?.kg ?? null,
   };
 }

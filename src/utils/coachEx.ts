@@ -59,6 +59,8 @@ export interface CoachMoveCtx {
   place: Place;
   /** 가진 기구(kitOf) — 안 주면 장소만 본다 */
   kit?: Set<string>;
+  /** 목록에 보이는 종목인가. 그림이 없어 숨긴 종목은 코치도 새로 넣지 않는다(12/30) */
+  shown?: (id: string) => boolean;
   pain: readonly Joint[];
   /** 화면 언어의 종목 이름 */
   show: (ko: string) => string;
@@ -414,7 +416,7 @@ const mixed = (ids: readonly string[]): boolean => new Set(ids.map(partOf)).size
  * 같은 부위가 없으면 고르지 않는다 — 하체 날에 등 쪽 루마니안 데드리프트가 들어가 세트가 등으로 세어졌다(12/28 재검수)
  */
 function pick(ids: readonly string[], c: CoachMoveCtx, near: readonly string[]): string | null {
-  const ok = ids.filter((id) => { const e = exById(id); return !!e && e.pl.includes(c.place) && (!c.kit || canDo(id, c.kit)) && !hurtsWhere(id, c.pain).length; });
+  const ok = ids.filter((id) => { const e = exById(id); return !!e && e.pl.includes(c.place) && (!c.shown || c.shown(id)) && (!c.kit || canDo(id, c.kit)) && !hurtsWhere(id, c.pain).length; });
   if (!mixed(ids)) return ok[0] ?? null;
   const n = (id: string) => near.filter((x) => partOf(x) === partOf(id)).length;
   const best = [...ok].sort((a, b) => n(b) - n(a))[0];
