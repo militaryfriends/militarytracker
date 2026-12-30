@@ -1,6 +1,8 @@
 /**
  * 스토어 결제 — 웹 · 키 없음 자리. 앱(iOS · Android)은 storeIap.native.ts.
  */
+import type { MaxWaitDeal, MaxWaitMonths } from '../utils/maxWait';
+
 export interface StorePackage { id: string; productId: string; price: string; raw: unknown; trial?: string; amount?: number; currency?: string }
 
 export const storeIapReady = (): boolean => false;
@@ -14,6 +16,9 @@ export async function logOutStore(): Promise<void> {}
 export async function buyWaitlistOffer(_uid: string, _productId: string, _tag: string): Promise<'done' | 'cancelled' | 'missing'> {
   return 'missing';
 }
+export async function inFreePeriod(_uid: string): Promise<boolean> { return false; }
+export async function maxWaitDeal(_uid: string, _pkg: StorePackage, _months: MaxWaitMonths): Promise<MaxWaitDeal | null> { return null; }
+export async function buyMaxWait(_uid: string, _pkg: StorePackage, _months: MaxWaitMonths, _old: string): Promise<'done' | 'cancelled' | 'missing'> { return 'missing'; }
 export async function syncStorePurchases(_uid: string): Promise<void> {}
 export async function buyWaitlistProduct(_uid: string, _productId: string): Promise<'done' | 'cancelled' | 'missing' | 'used'> { return 'missing'; }
 export async function waitlistTrialLeft(_uid: string, _productId: string): Promise<boolean | null> { return null; }

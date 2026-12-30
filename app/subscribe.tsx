@@ -18,7 +18,7 @@ import { COFFEE_KRW, yearlyMath } from '../src/utils/pricing';
 import { planPick } from '../src/utils/planPick';
 import {
   purchase, restore, startTrial, redeemPromo, canPurchase, getOfferings, manageSubscriptionUrl, openManageSubscription,
-  startWaitlistOffer, checkOfferUsed,
+  startWaitlistOffer, checkOfferUsed, maxWaitFor,
   BillingUnavailable, PromoError, EmailUnverified, STORE_BILLING_READY,
 } from '../src/services/billingService';
 import { resendVerification } from '../src/services/authService';
@@ -26,6 +26,7 @@ import { setOfferPage } from '../src/services/session';
 import { auth } from '../src/services/firebase';
 import { SUB_STATUS_LABEL, fromOtherStore, isProSub, isStoreSub, subPhase } from '../src/utils/subscription';
 import { BUY_WAITING, OFFER_LABEL, SIGNUP_ASK_UNTIL, askedBuyKey, byInviteCode, codeNeedsCard, listedProductId, noSignupKey, waitlistOffer } from '../src/utils/waitlistOffer';
+import type { MaxWaitDeal } from '../src/utils/maxWait';
 import { useFreeOffer } from '../src/services/offerUsed';
 import type { Subscription } from '../src/types';
 import { useAppStore } from '../src/stores/appStore';
@@ -352,6 +353,15 @@ export default function SubscribeScreen() {
       ? 'PREMIUM으로 바꾸실 때도 여기서 하시면 돼요. {date}까지는 MAX 그대로예요.'
       : 'PREMIUM으로 바꾸시려면 여기서 해지해 주세요. {date}까지는 MAX 그대로고, 그 뒤 이 화면에서 PREMIUM을 시작하시면 돼요.', { date: endDate })
     : null;
+  // 무료 기간 중인 대기자가 MAX 월간으로 올릴 때의 값(12/30 대표, utils/maxWait.ts). 스토어에 그 혜택이 있을 때만 있다
+  const [waitDeal, setWaitDeal] = useState<MaxWaitDeal | null>(null);
+  useEffect(() => {
+    let on = true;
+    setWaitDeal(null);
+    if (upgrade && products[0] !== PRODUCTS[0]) maxWaitFor(sub).then((d) => { if (on) setWaitDeal(d); }, () => {});
+    return () => { on = false; };
+  }, [upgrade, products, sub]);
+  const deal = upgrade && !period && isMaxProduct(pickedProduct.id) && !pickedProduct.yearly ? waitDeal : null;
   // 무료 기간이 끝나면 이어질 상품 — 스토어에서 가격을 받았을 때만(못 받으면 목록이 기본값 그대로다)
   const nextProduct = inTrial && products[0] !== PRODUCTS[0]
     ? products.find((p) => p.id === listedProductId(sub.productId) && !p.unavailable) : undefined;
@@ -492,10 +502,14 @@ export default function SubscribeScreen() {
   /** 무료 기간 중에 맥스로 올리면 남은 무료가 없어지고 되돌릴 수 없다(대기자는 석 달까지) — 결제창 앞에서 한 번 묻는다(12/25) */
   function keepFreeFirst(go: () => void) {
     if (busy) return;
-    if (!upgrade || period || !inTrial || !left) { go(); return; }
+    if (!upgrade || period || !(inTrial || deal) || !left) { go(); return; }
     showAlert(
       t('남은 무료 {n}일이 끝나요', { n: left }),
-      t('MAX에는 무료 기간이 없어서 바로 결제가 시작돼요.\nPREMIUM으로 쓰시면 {date}까지 무료예요.', { date: endDate }),
+      deal
+        ? t(deal.months === 1
+          ? '오늘 {price}, 다음 달부터 월 {after}이 결제돼요.\nPREMIUM으로 쓰시면 {date}까지 무료예요.'
+          : '오늘부터 {n}개월은 월 {price}, 그 뒤로는 월 {after}이 결제돼요.\nPREMIUM으로 쓰시면 {date}까지 무료예요.', { n: deal.months, price: deal.price, after: deal.after, date: endDate })
+        : t('MAX에는 무료 기간이 없어서 바로 결제가 시작돼요.\nPREMIUM으로 쓰시면 {date}까지 무료예요.', { date: endDate }),
       // 끝에 둔 버튼이 채워져 '권하는 답'으로 읽힌다(alertLayout.ts mainIndex) — 맥스를 권하지 않는다(12/25 대표)
       [{ text: 'MAX로 올리기', onPress: go }, { text: 'PREMIUM으로 계속' }],
     );
@@ -741,6 +755,10 @@ export default function SubscribeScreen() {
                 구글 developer.android.com/google/play/billing/subscriptions 'ending access to the free trial' */}
             {period ? (
               sub.status === 'canceled' ? <Text style={s.trialEnds}>{t('바꾸시면 취소가 풀리고, {date}부터 결제돼요.', { date: endDate })}</Text> : null
+            ) : deal ? (
+              <Text style={s.trialEnds}>{t(deal.months === 1
+                ? '사전 신청하신 분은 첫 달 {price}, 그 뒤 월 {after}이에요. 올리면 남은 무료 기간은 끝나고 오늘 결제돼요.'
+                : '사전 신청하신 분은 {n}개월 동안 월 {price}, 그 뒤 월 {after}이에요. 올리면 남은 무료 기간은 끝나고 오늘부터 결제돼요.', { n: deal.months, price: deal.price, after: deal.after })}</Text>
             ) : upgrade && inTrial ? (
               <Text style={s.trialEnds}>MAX에는 무료 체험이 없어요. 올리면 남은 무료 기간은 끝나고 결제가 시작돼요.</Text>
             ) : upgrade && sub.status === 'canceled' ? (
@@ -753,6 +771,8 @@ export default function SubscribeScreen() {
             <BuyBtn
               label={period
                 ? t(pickedProduct.yearly ? '연간으로 바꾸기 · 연 {price}' : '월간으로 바꾸기 · 월 {price}', { price: pickedProduct.price })
+                : deal
+                ? t(deal.months === 1 ? 'MAX로 올리기 · 첫 달 {price}' : 'MAX로 올리기 · {n}개월간 월 {price}', { n: deal.months, price: deal.price })
                 : upgrade
                 // 월 · 연만 낱말로 끼우면 사전이 월요일(Mon · 一)로 옮긴다 — 문장째로 둔다(12/25 검수)
                 ? t(pickedProduct.yearly ? 'MAX로 올리기 · 연 {price}' : 'MAX로 올리기 · 월 {price}', { price: pickedProduct.price })
@@ -761,7 +781,7 @@ export default function SubscribeScreen() {
               loading={busy === 'buy'}
               disabled={!!busy || asked === picked || !canPurchase() || !!pickedProduct.unavailable || (upgrade && !period && !isMaxProduct(pickedProduct.id))}
               onPress={() => askSignupFirst(() => keepFreeFirst(() => run('buy',
-                () => purchase(picked, { ...(upgrade || period ? { upgradeFrom: isStoreSub(sub) ? sub.productId : null } : {}), onAttached: () => { attached.current = true; } }).then((r) => { if (r && period) setAsked(picked); return r; }),
+                () => purchase(picked, { ...(upgrade || period ? { upgradeFrom: isStoreSub(sub) ? sub.productId : null, deal } : {}), onAttached: () => { attached.current = true; } }).then((r) => { if (r && period) setAsked(picked); return r; }),
                 (next) => (attached.current ? '이미 구독 중인 스토어 계정이라 그 구독을 이 계정으로 불러왔어요.' : period ? t(pickedProduct.yearly ? '{date}부터 연간으로 바뀌어요. 그때까지는 지금 구독 그대로예요.' : '{date}부터 월간으로 바뀌어요. 그때까지는 지금 구독 그대로예요.', { date: endDate })
                   : upgrade ? 'MAX로 바뀌었습니다.' : storeTrial && next.status === 'trial' ? t('{storeTrial} 무료 체험이 시작됐어요. 오늘 결제된 돈은 없어요. 쓰다가 불편하시면 설정 › 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { storeTrial }) : '구독이 시작되었습니다.'))))}
               style={{ marginTop: 14 }}
@@ -771,6 +791,8 @@ export default function SubscribeScreen() {
             <Text style={s.trialNote}>
               {period
                 ? t(pickedProduct.yearly ? '지금 구독은 {date}까지 그대로 쓰시고, 그날부터 1년마다 {price} 자동 결제' : '지금 구독은 {date}까지 그대로 쓰시고, 그날부터 매월 {price} 자동 결제', { date: endDate, price: pickedProduct.price })
+                : deal
+                ? t('지금 구독이 바로 MAX로 바뀌어요. {n}개월 뒤부터 매월 {price} 자동 결제 · 언제든 해지할 수 있어요', { n: deal.months, price: deal.after })
                 : upgrade
                 ? (pickedProduct.yearly
                   ? t('지금 구독이 바로 MAX로 바뀌고, 1년마다 {price} 자동 결제 · 남은 기간 요금은 스토어가 계산합니다', { price: pickedProduct.price })

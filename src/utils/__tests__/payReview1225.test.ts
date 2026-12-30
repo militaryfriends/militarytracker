@@ -55,7 +55,7 @@ test('무료를 말하는 화면은 모두 이 App Store 계정이 쓸 수 있�
   assert.match(sub, /\{offer && !wl \? \([\s\S]{0,300}이 App Store 계정은 무료 체험을 이미 쓴 적이 있어/);
   // 묻는 것만으로 결제창이 열리지 않는다
   const store = read('src/services/storeIap.native.ts');
-  const ask = store.slice(store.indexOf('export async function waitlistTrialLeft'), store.indexOf('/** 결제는 끝났는데'));
+  const ask = store.slice(store.indexOf('export async function waitlistTrialLeft'), store.indexOf('/** 이 스토어 계정의 구독이 지금 무료 기간인가'));
   assert.ok(ask.length > 100);
   assert.doesNotMatch(ask, /purchase\w*\(/);
 });
