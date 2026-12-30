@@ -74,6 +74,12 @@ function load(): Table | null {
 
 const GEN = [undefined, 'lab', 'label', 'recipe'] as const;
 
+/**
+ * 원본 표의 값이 틀린 것 — 회덮밥 · 마파두부 같은 15가지의 비타민 B1 이 100g 에 3mg 을 넘어 한 끼에 하루치의 6배로 보였다(12/31).
+ * 가장 많은 축인 돼지고기가 1mg 안팎이다. 넘는 값은 '모름'으로 둔다
+ */
+const TOO_MUCH: Partial<Record<NutKey, number>> = { b1: 3 };
+
 /** 음식표에서 찾은 음식의 나머지 성분(100g 당). 곁표가 없거나 이 음식에 아무 값도 없으면 undefined */
 export function foodNut(d: Pick<DbFood, 'i'> | undefined): FoodNut | undefined {
   const i = d?.i;
@@ -85,6 +91,7 @@ export function foodNut(d: Pick<DbFood, 'i'> | undefined): FoodNut | undefined {
   for (let c = 0; c < NUT_KEYS.length; c++) {
     const raw = t.cols[c][i];
     if (raw === t.none) continue;
+    if (raw / t.scale[c] > (TOO_MUCH[NUT_KEYS[c]] ?? Infinity)) continue;
     v[NUT_KEYS[c]] = raw / t.scale[c];
     any = true;
   }

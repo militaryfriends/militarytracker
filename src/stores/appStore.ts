@@ -27,6 +27,7 @@ import { withOpenWeight, withSuggestOff } from '../utils/progression';
 import { localDate } from '../services/workoutService';
 import { bestSet, isTimed } from '../utils/stats';
 import { ASSISTED } from '../utils/yearScenes';
+import { forget, leave, type LeftHere } from '../utils/leftHere';
 import { applySalvage, mergeLateHydration, salvagePersisted } from '../utils/storeRecovery';
 import type { CoachMessage, CoachQuota } from '../services/aiService';
 import type { CoachMoved } from '../utils/coachEx';
@@ -245,6 +246,8 @@ interface AppState {
   resetRest: (exId: string) => void;
   /** 이 계정이 기억해 둔 휴식을 기기에서 통째로 지운다 — 계정 삭제가 끝났을 때만(로그아웃 · 계정 전환에는 남긴다) */
   forgetRestOf: (uid: string) => void;
+  /** 로그아웃한 계정이 이 기기에 두고 간 설정(utils/leftHere.ts) */
+  leftHere: LeftHere<LeftSettings>;
   goToEx: (exIdx: number) => void;
   moveEx: (delta: number) => void;
   /** at: 몇 번째 종목을 바꾸나. 안 주면 지금 보는 종목. 다른 종목을 바꾸면 보던 종목은 그대로 둔다(12/28 코치가 권한 바꾸기) */
@@ -484,6 +487,10 @@ function onHydrationError(e: unknown) {
 }
 
 /** 기기에 남길 칸 — 유실되면 안 되는 것(session/pendingLogs)과, 오프라인 재시작 때 화면을 채울 캐시 */
+/** 서버에 없는 내 설정 — 로그아웃해도 이 기기에 남긴다. 대화(chat)는 넣지 않는다 */
+type LeftSettings = Pick<AppState, 'diet' | 'care' | 'coachBook' | 'careLog'>;
+const settingsOf = (s: AppState): LeftSettings => ({ diet: s.diet, care: s.care, coachBook: s.coachBook, careLog: s.careLog });
+
 function partializeState(s: AppState) {
   const kept = savedMeals(s.meals, s.syncMarks.mealsAt);
   return {
@@ -491,6 +498,7 @@ function partializeState(s: AppState) {
     cachedUser: s.cachedUser,
     // 내가 맞춘 휴식 — 계정별(uid 열쇠)이라 로그아웃 · 계정 바뀜에도 남긴다
     restByUser: s.restByUser,
+    leftHere: s.leftHere,
     care: s.care,
     pickedDay: s.pickedDay,
     todayOnly: s.todayOnly,
@@ -535,6 +543,7 @@ export const useAppStore = create<AppState>()(
       ownerUid: null,
       cachedUser: null,
       restByUser: {},
+      leftHere: {},
       care: NO_CARE,
       pickedDay: null,
       todayOnly: null,
@@ -568,12 +577,18 @@ export const useAppStore = create<AppState>()(
         // restByUser(내가 맞춘 휴식)도 uid 열쇠라 남긴다 — 새 계정은 자기 칸만 읽는다.
         if (uid && get().ownerUid && get().ownerUid !== uid) {
           set({
+            leftHere: leave(get().leftHere, get().ownerUid, settingsOf(get())),
             cachedUser: null, profile: null, care: NO_CARE, pickedDay: null, todayOnly: null, coachBook: NO_BOOK, careLog: NO_LOG, plan: null, planDirtyAt: null, logs: [], weights: [], meals: [],
             session: null, summary: null, diet: null, chat: [], coachQuota: null, syncMarks: NO_SYNC,
             analysis: null, project: null, checkins: [], onboardSave: null,
           });
         }
-        set({ ownerUid: uid });
+        // 이 기기에서 로그아웃했던 계정이 다시 들어왔다 — 두고 간 설정을 돌려준다
+        const mine = uid && get().ownerUid !== uid ? get().leftHere?.[uid] : undefined;
+        set({
+          ownerUid: uid,
+          ...(mine && uid ? { diet: mine.diet ?? null, care: mine.care ?? NO_CARE, coachBook: normBook(mine.coachBook), careLog: normLog(mine.careLog), leftHere: forget(get().leftHere, uid) } : {}),
+        });
       },
       setCachedUser: (u) => set({ cachedUser: u }),
 
@@ -786,7 +801,8 @@ export const useAppStore = create<AppState>()(
 
       forgetRestOf: (uid) => {
         if (!uid) return;
-        set({ restByUser: withoutUser(get().restByUser, uid) });
+        // 지운 계정이 두고 간 설정도 지운다. 이어서 불리는 resetAll 이 다시 남기지 않게 주인도 비운다
+        set((s) => ({ restByUser: withoutUser(s.restByUser, uid), leftHere: forget(s.leftHere, uid), ownerUid: s.ownerUid === uid ? null : s.ownerUid }));
       },
 
       goToEx: (exIdx) => {
@@ -965,6 +981,7 @@ export const useAppStore = create<AppState>()(
       // restByUser(내가 맞춘 휴식)도 uid 열쇠라 남긴다 — 같은 계정으로 다시 들어오면 그대로, 다른 계정은 자기 칸만 읽는다.
       resetAll: () =>
         set({
+          leftHere: leave(get().leftHere, get().ownerUid, settingsOf(get())),
           ownerUid: null, cachedUser: null, profile: null, care: NO_CARE, pickedDay: null, todayOnly: null, coachBook: NO_BOOK, careLog: NO_LOG, plan: null, planDirtyAt: null,
           session: null, summary: null,
           logs: [], weights: [], meals: [],
@@ -993,6 +1010,7 @@ export const useAppStore = create<AppState>()(
         state.careLog = normLog(state.careLog);
         // 내가 맞춘 휴식은 계정 · 종목마다 합친다(그 사이 바꾼 값이 이긴다) — 앞 계정의 저장본이어도 그 계정 칸은 남긴다
         state.restByUser = mergeRest((persisted as Partial<AppState> | undefined)?.restByUser, current.restByUser);
+        state.leftHere = { ...(persisted as Partial<AppState> | undefined)?.leftHere, ...current.leftHere };
         // 거절 횟수도 기록마다 합친다(그 사이 센 것이 이긴다) — 줄어들면 몇 번 더 다시 올릴 뿐이라 안전한 쪽
         state.pendingRejects = { ...normMarks((persisted as Partial<AppState> | undefined)?.pendingRejects), ...normMarks(current.pendingRejects) };
         // 저장본의 진행 중 운동이 그 사이 시작한 운동에 밀렸다 — 입력한 세트가 있으면 기록 대기열로(pruneSession 과 같은 처리)

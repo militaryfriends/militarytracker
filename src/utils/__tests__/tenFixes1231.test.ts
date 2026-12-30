@@ -11,6 +11,7 @@ import { hearMeals } from '../coachHear';
 import { allergenLines, textFoods } from '../../../functions/src/coach/care';
 import { foreignOne } from '../../../functions/src/mealForeign';
 import { poundsLine } from '../../../functions/src/coach/en';
+import { forget, leave } from '../leftHere';
 import { nowLine } from '../../../functions/src/coach/clock';
 import { statusFor } from '../../../functions/src/coach/signals';
 import { coachRequest, pickCoachModel } from '../../../functions/src/coach/model';
@@ -174,4 +175,14 @@ test('땅콩 알레르기 — 단백질바 · 시리얼은 들어 있을 수 있
   assert.ok(!mayHave('단백질바 50g', avoidOf('새우')));
   assert.ok(!mayHave('두유 190ml', avoidOf('땅콩')));
   assert.ok(!mayHave('단백질바 50g', null));
+});
+
+test('로그아웃해도 이 기기의 내 설정은 계정마다 남는다', () => {
+  let box = leave<{ diet: string }>({}, 'a', { diet: '네 끼' });
+  box = leave(box, 'b', { diet: '세 끼' });
+  assert.deepEqual(box, { a: { diet: '네 끼' }, b: { diet: '세 끼' } });
+  assert.deepEqual(leave(box, null, { diet: '빈 것' }), box); // 두 번째 resetAll 이 덮지 않는다
+  assert.deepEqual(Object.keys(leave(box, 'c', { diet: '한 끼' })), ['b', 'c']);
+  assert.deepEqual(forget(box, 'a'), { b: { diet: '세 끼' } });
+  assert.deepEqual(forget(undefined, 'a'), {});
 });
