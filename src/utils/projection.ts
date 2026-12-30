@@ -695,6 +695,10 @@ export function buildCards(ctx: ProjectCtx, nameFor?: (cell: string) => string):
     const gainMonths = isCut && !ctx.cutOnly ? Math.max(0, CUT_CARD_MONTHS - reach - KEEP_MONTHS) : 0;
     const track = isCut ? cutCardTrack(ctx.sex, ctx.heightCm, ctx.level, raw, reach, KEEP_MONTHS, gainMonths) : raw;
     const months = isCut ? reach + KEEP_MONTHS + gainMonths : Math.max(MIN_CARD_MONTHS, reach);
+    // 글로 적는 개월 수는 트랙이 실제로 빼는 달까지 — 목표에 4개월에 닿는데 카드는 '감량 6개월', 진행 화면은 '1~4개월 감량' 이었다(12/31)
+    const stop = isCut ? track.findIndex((x) => x.phase !== 'cut') : -1;
+    const cutShown = stop > 0 && stop < reach ? stop : reach;
+    const keepShown = reach + KEEP_MONTHS - cutShown;
     const pt = track[months];
     const first = track[0];
     const goal: GoalSpec = {
@@ -707,8 +711,8 @@ export function buildCards(ctx: ProjectCtx, nameFor?: (cell: string) => string):
       strategy: sId,
       name: st.name,
       how: !isCut ? st.how : gainMonths > 0
-        ? `감량 ${reach}개월 → 고정 ${KEEP_MONTHS}개월 → ${STRATEGY[TAIL_STRATEGY].name} ${gainMonths}개월`
-        : `감량 ${reach}개월 → 고정 ${KEEP_MONTHS}개월`,
+        ? `감량 ${cutShown}개월 → 고정 ${keepShown}개월 → ${STRATEGY[TAIL_STRATEGY].name} ${gainMonths}개월`
+        : `감량 ${cutShown}개월 → 고정 ${keepShown}개월`,
       cutMonths: isCut ? reach : 0,
       keepMonths: isCut ? KEEP_MONTHS : 0,
       gainMonths,

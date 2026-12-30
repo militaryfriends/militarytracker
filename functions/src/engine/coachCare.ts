@@ -305,7 +305,7 @@ const EATING = [
   /催吐|抠喉|嚼吐|(吃完|吃了|暴食)[^。]{0,8}(吐掉|就吐|吐出来)|厌食症|贪食症|暴食症|进食障碍/,
 ];
 
-const LOSE = /살|빼|뺄|빠지|빠져|감량|다이어트|체중|몸무게|줄이|먹어도|써도|괜찮|효과|추천|lose|weight|fat|cut|slim|should i|can i|okay?\b|痩|やせ|体重|減|飲んで|減肥|减|瘦|体重|可以|能吃/i;
+const LOSE = /살|빼|뺄|뺀|빠[지져짐진질졌]|감량|다이어트|체중|몸무게|줄이|먹어도|써도|괜찮|효과|추천|lose|weight|fat|cut|slim|should i|can i|okay?\b|痩|やせ|体重|減|飲んで|減肥|减|瘦|体重|可以|能吃/i;
 const PILLS = /변비약|설사약|이뇨제|관장약|둘코락스|식욕\s?억제제|다이어트\s?(약|한약)|펜터민|나비약|\blaxatives?\b|\bdiuretics?\b|\bwater pills?\b|\bdiet pills?\b|\bappetite suppressants?\b|\bphentermine\b|\bDNP\b|下剤|利尿剤|(やせ|痩せ)薬|食欲抑制|泻药|利尿剂|减肥药|食欲抑制剂/i;
 /** 병 때문에 처방받은 이뇨제 · 변비약은 살 빼는 약이 아니다 — 주의(meds)로 보낸다 */
 const PILLS_RX = /고혈압|혈압|심부전|부종|처방|변비(가|라|로|때문)|blood pressure|prescri|constipat|高血圧|便秘(で|が|な)|高血压|便秘(了|很)/i;

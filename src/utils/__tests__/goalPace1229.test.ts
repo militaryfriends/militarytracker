@@ -40,7 +40,8 @@ test("'감량만' — 감량 + 고정 3개월에서 끝나고, 거기까지의 �
       assert.equal(o.keepMonths, KEEP_MONTHS, `고정은 빠지지 않는다 ${tag(i, f)}`);
       assert.equal(o.gainMonths, 0, tag(i, f));
       assert.equal(o.months, o.cutMonths + KEEP_MONTHS, tag(i, f));
-      assert.equal(o.how, `감량 ${o.cutMonths}개월 → 고정 ${KEEP_MONTHS}개월`, tag(i, f));
+      const cutTo = o.phases[0].phase === 'cut' ? o.phases[0].to : o.cutMonths; // 글은 실제로 빼는 달까지(12/31)
+      assert.equal(o.how, `감량 ${cutTo}개월 → 고정 ${o.cutMonths + KEEP_MONTHS - cutTo}개월`, tag(i, f));
       // 첫 달 속도 · 칼로리 · 추천 · 막힘(안전 규칙)은 기간과 상관없다
       assert.equal(o.firstMonthKg, f.firstMonthKg, tag(i, f));
       assert.deepEqual(o.nutrition, f.nutrition, tag(i, f));

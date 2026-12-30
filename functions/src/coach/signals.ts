@@ -484,7 +484,9 @@ export function computeSignals(i: SignalInput): SignalResult {
         const d = latest.kg - p.startWeightKg;
         status.push({ g: 'project', t: `프로젝트 시작 체중 ${r1(p.startWeightKg)}kg → 지금 ${r1(latest.kg)}kg (${sgn(d)}kg)` });
         // 방향이 맞고 너무 빠르지 않을 때만 성과로 — "예상보다 빨리 찐 2kg" 을 칭찬하지 않게
-        const rightWay = (phase === 'cut' && d <= -1) || (phase === 'gain' && d >= 1);
+        // 시작한 주의 변화(물 · 측정 차이)나 한 주에 체중의 2%를 넘는 변화도 성과로 세지 않는다 — 하루에 6kg 준 사람을 축하했다(12/31)
+        const paced = days >= 7 && Math.abs(d) <= 1.5 + p.startWeightKg * 0.02 * (days / 7);
+        const rightWay = paced && ((phase === 'cut' && d <= -1) || (phase === 'gain' && d >= 1));
         if (rightWay && !tooFast) {
           signals.push({ key: 'journey', priority: 15, text: `프로젝트 시작 뒤 체중 ${sgn(d)}kg (${r1(p.startWeightKg)}kg → ${r1(latest.kg)}kg)`,
             action: '지금까지 온 거리를 짧게 인정',
@@ -770,6 +772,8 @@ const ATE_TODAY_Q = /(?:오늘|아까|방금|지금까지)[^.?!]{0,14}(?:먹|칼
 export const BEST_Q = /최고\s?(?:기록|무게|중량)|개인\s?기록|신기록|1\s?rm|원알엠|\bpr\b|3\s?대|몇\s?(?:kg|키로|킬로)\s?(?:까지|들|쳤|했)|이번\s?달.{0,10}(?:몇\s?번|운동)|personal (?:best|record)|\bmax\b|自己ベスト|最高記録|个人最佳|最好成绩/i;
 /** 오늘 어땠는지 묻는 말 — 인사와 섞이면 '일반' 질문으로 갈려 아무 자료도 안 갔고, 세 끼와 운동을 적은 날 "기록이 없다" 고 답했다(12/31) */
 const MY_DAY_Q = /오늘\s?(?:하루|운동|저|나|내가|제가|기록)?[^.?!]{0,8}(?:어땠|잘\s?(?:했|한\s?거)|잘한|평가|점수)|how (?:did|am|have) i (?:do|doing|done)|how was (?:my )?(?:day|today|workout)|(?:今日|きょう)[^。？]{0,8}(?:どうだった|頑張|よかった)|今天[^。？]{0,8}(?:怎么样|表现|做得)/i;
+/** 몸무게 이야기 — '하루 만에 6kg 빠졌어요' 가 식단 질문으로 갈려 방금 적은 체중이 안 갔고, "아직 그대로" 라고 답했다(12/31) */
+const WEIGHT_Q = /체중|몸무게|(?:kg|키로|킬로)[^.?!]{0,8}(?:빠|뺐|쪘|찌|늘|줄)|(?:lost|gained|dropped)\s+\S{1,6}\s?(?:kg|kilo|lb|pound)|my weight|体重|(?:公斤|キロ)[^。？]{0,6}(?:减|瘦|胖|減|増|太|痩)/i;
 const asksWeek = (q: string) => EAT_Q.test(q) && !TODAY_Q.test(q);
 const SODIUM_Q = /나트륨|짜게|짠\s?(거|걸|음식|맛)|싱겁|소금|붓(기|는|고)|부었|부어|sodium|salt|bloat|塩分|ナトリウム|むく|钠|盐|咸|浮肿/i;
 
@@ -805,6 +809,7 @@ export function statusFor(intent: string, r: SignalResult | null, focus: Focus['
   if (intent !== 'app' && SODIUM_Q.test(question)) g = [...new Set<StatusGroup>([...g, 'sodium'])];
   if (intent !== 'app' && ATE_TODAY_Q.test(question)) g = [...new Set<StatusGroup>([...g, 'diet_today'])];
   if (intent !== 'app' && MY_DAY_Q.test(question)) g = [...new Set<StatusGroup>([...g, 'week', 'diet_today'])];
+  if (intent !== 'app' && WEIGHT_Q.test(question)) g = [...new Set<StatusGroup>([...g, 'weight'])];
   if (intent !== 'app' && BEST_Q.test(question)) g = [...new Set<StatusGroup>([...g, 'best'])];
   if (BODY_Q.test(question)) g = [...new Set<StatusGroup>([...g, 'body', 'strength'])];
   // '힙쓰러스트 얼마나 늘었어?' 는 진행 질문으로 갈린다 — 종목 이름이 있으면 그 추이를 준다(12/31)

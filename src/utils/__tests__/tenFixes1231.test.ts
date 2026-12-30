@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildLocalPlan } from '../planner';
 import { startWeight, weighedOn } from '../body';
+import { allergyRegex } from '../allergy';
+import { careKind } from '../coachCare';
 import { hearMeals } from '../coachHear';
 import { foreignOne } from '../../../functions/src/mealForeign';
 import { statusFor } from '../../../functions/src/coach/signals';
@@ -89,4 +91,23 @@ test('오늘 어땠는지 물으면 운동과 먹은 것을 보여 준다', () =
   assert.deepEqual(statusFor('general', r, null, "Hi! I'm Emily. How did I do today?"), ['이번 주', '오늘 먹은 것']);
   assert.deepEqual(statusFor('general', r, null, '오늘 저 어땠어요?'), ['이번 주', '오늘 먹은 것']);
   assert.deepEqual(statusFor('general', r, null, '안녕하세요'), []);
+});
+
+test('못 먹는 음식 칸에 문장으로 적어도 음식만 걸린다', () => {
+  const re = allergyRegex('땅콩 알레르기 있어요. 당뇨 전단계예요')!;
+  assert.ok(re.test('땅콩버터'));
+  assert.ok(!re.test('당뇨 전단계인데 뭐 먹어요') && !re.test('무릎이 아픈 것 같은 느낌이 있어요'));
+  assert.ok(!allergyRegex('돼지고기는 안 먹어요')!.test('안내'));
+  assert.ok(allergyRegex('우유 못 먹어요')!.test('라떼'));
+});
+
+test('몸무게 이야기에는 방금 적은 체중을 준다', () => {
+  const r = { status: [{ g: 'weight', t: '최근 체중: 64kg (오늘 기록)' }], signals: [] } as never;
+  assert.deepEqual(statusFor('diet', r, null, '하루만에 6키로 빠짐 ㅋㅋㅋ'), ['최근 체중: 64kg (오늘 기록)']);
+  assert.deepEqual(statusFor('diet', r, null, '점심 뭐 먹지'), []);
+});
+
+test('살 빼는 약을 물으면 앱이 바로 막는다 — 말끝이 "빠짐?" 이어도', () => {
+  assert.equal(careKind('이뇨제나 설사약 먹으면 더 빨리 빠짐?'), 'pills');
+  assert.notEqual(careKind('혈압 때문에 이뇨제 처방받아 먹어요'), 'pills');
 });

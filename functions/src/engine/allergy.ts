@@ -71,13 +71,15 @@ export const ALLERGY_FAMILY_ZH: [RegExp, RegExp][] = [
   [/닭|치킨|(^|[^가-힣])고기|육류|채식|비건|베지|鸡|(^|[^肌筋])肉|素食|纯素/, /鸡(?!蛋)/],
   [/(^|[^가-힣])고기|육류|채식|비건|베지|(^|[^肌筋])肉|素食|纯素/, /肉/],
 ];
-const EN_STOP = /^(and|or|no|none|the|a|an|nothing|n\/a)$/i;
+const EN_STOP = /^(and|or|no|none|the|a|an|nothing|n\/a|allerg(?:y|ic|ies)|to|i|i'?m|am|have|has|my|can'?t|cannot|eat|food|foods|pre-?diabet\w*|diabet\w*)$/i;
+/** 문장으로 적은 칸의 음식 아닌 말 — '땅콩 알레르기 있어요. 당뇨 전단계예요' 의 '당뇨'가 못 먹는 음식이 되어, 혈당을 묻자 "그 음식은 빼세요" 라고 답했다(12/31) */
+const KO_STOP = /^(?:알레르기|알러지|못|잘|좀|조금|있|없|먹으면|먹[는을지]|안\s?먹|싫어|빼고|빼\s?주|제외|당뇨|혈당|고혈압|저혈압|혈압|고지혈|콜레스테롤|통풍|신장|콩팥|갑상선|위염|역류|임신|수유|전단계|진단|환자|주의|조심|때문|그리고|이랑|전부|모두|다른|심해|심함|약간)|^(?:안|거|건|다|단|음식)$/;
 
 /** 사용자가 적은 알레르기 · 제외 글 → 거를 정규식. 없음이면 null */
 export function allergyRegex(raw: string | null | undefined): RegExp | null {
   const t = (raw ?? '').trim();
   if (!t || /^(없음|없어요|없다|x|-|none|no|nothing|n\/a|なし|特になし|ありません|无|没有|不过敏)$/i.test(t)) return null;
-  const words = t.split(/[·,，、\/\s]+/).map((w) => w.trim()).filter((w) => w.length >= 1 && w.length <= 10 && !/^(없음|등|및|なし|など|无|等|和)$/.test(w) && !EN_STOP.test(w));
+  const words = t.split(/[·,，、\/\s]+/).map((w) => w.replace(/[.!?~]+$/, '').trim()).filter((w) => w.length >= 1 && w.length <= 10 && !/^(없음|등|및|なし|など|无|等|和)$/.test(w) && !EN_STOP.test(w) && !KO_STOP.test(w));
   const parts = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   ALLERGY_FAMILY.forEach((ko, i) => {
     const row = [ko, ALLERGY_FAMILY_EN[i], ALLERGY_FAMILY_JA[i], ALLERGY_FAMILY_ZH[i]];
