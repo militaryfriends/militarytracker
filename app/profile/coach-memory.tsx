@@ -79,7 +79,7 @@ export default function CoachMemoryScreen() {
               <View style={s.row}>
                 <PressableScale style={s.grow} onPress={() => askVow()} disabled={careful} dimDisabled={false} accessibilityRole="button" accessibilityLabel={t('직접 적으신 한 줄, {vow}, 고쳐 쓰기', { vow: vowText(mine.vow) })}>
                   <Text noTr style={s.note}>{`“${vowText(mine.vow)}”`}</Text>
-                  <Text noTr style={s.date}>{`${t('직접 적으신 한 줄')} · ${when(mine.vow.on)}`}</Text>
+                  <Text noTr style={s.date}>{`${t('직접 적으신 한 줄')} · ${when(mine.vow.on)}`}</Text>{/* i18n-skip */}
                 </PressableScale>
                 <PressableScale hitSlop={15} onPress={() => { if (uid) dropVow(uid, localDate()); }} accessibilityRole="button"
                   accessibilityLabel={t('지우기: {t}', { t: vowText(mine.vow) })}>

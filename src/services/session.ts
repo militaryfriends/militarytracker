@@ -440,9 +440,9 @@ const waitlistRecheckMs = (now: number) => (now < SIGNUP_ASK_UNTIL ? 1 : 24) * 6
 const wlKey = (uid: string) => `mt-wl-check2:${uid}`;
 /** '대기자 명단에 있으시네요!' 창을 이 기기에서 이미 보였다(12/21 — 로그인마다 뜨던 결제 유도 창은 한 번만, 그 뒤엔 홈 안내만) */
 const wlOfferKey = (uid: string) => `mt-wl-offer-shown:${uid}`;
-let onOfferPage = false;
+let onOfferPage = 0;
 /** 구독 화면이 떠 있나. 그 화면의 상자가 같은 말을 하므로 위에 창을 또 띄우지 않는다(12/29) */
-export const setOfferPage = (on: boolean): void => { onOfferPage = on; };
+export const setOfferPage = (on: boolean): void => { onOfferPage += on ? 1 : -1; };
 
 /**
  * 대기자 확인(12/13 보강)

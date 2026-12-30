@@ -50,7 +50,7 @@ test('가입한 뒤에도 설정에서 두 글을 열 수 있고, 바뀌기 전�
 });
 
 test('휴대폰 번호로 사전 신청을 확인하는 화면이 있으면 방침에도 적혀 있다 — 원문은 저장하지 않고 해시로만', () => {
-  assert.match(readFileSync('app/subscribe.tsx', 'utf8'), /휴대폰 번호로 확인하기/);
+  assert.match(readFileSync('src/components/WaitlistPhone.tsx', 'utf8'), /휴대폰 번호로 확인하기/);
   const src = readFileSync('public/privacy.html', 'utf8');
   assert.match(src, /<td>사전 신청 확인\(선택\)<\/td><td>[^<]*휴대폰 번호[^<]*원문은 저장하지 않습니다[^<]*해시/);
   // '연락처를 수집하지 않는다' 만 적으면 번호를 받는 화면과 어긋난다 — 연락처 목록이라고 분명히

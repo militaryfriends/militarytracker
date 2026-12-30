@@ -47,11 +47,11 @@ export function passwordIssue(pw: string, who: { email?: string; name?: string }
   const name = (who.name ?? '').trim().toLowerCase();
   if (name.length >= 3 && low.includes(name)) return now('닉네임이 들어간 비밀번호는 쓸 수 없어요.');
   if (COMMON.some((w) => low.includes(w) || plain(low).includes(w))) return now('많이 쓰여서 쉽게 뚫리는 비밀번호예요. 다른 걸로 해 주세요.');
-  const miss = [!/[a-z]/i.test(pw) && '영문', !/[0-9]/.test(pw) && '숫자', !/[^a-z0-9]/i.test(pw) && '특수문자'].filter(Boolean) as KindName[];
+  const miss = [!/[a-z]/i.test(pw) && '영문', !/[0-9]/.test(pw) && '숫자', !/[^a-z0-9]/i.test(pw) && '특수문자'].filter(Boolean) as KindName[]; // i18n-skip
   if (miss.length) return { msg: MISS[miss.join('')], now: false };
   return pw.length < PW_MIN ? { msg: '비밀번호는 8자 이상이어야 해요.', now: false } : null;
 }
-type KindName = '영문' | '숫자' | '특수문자';
+type KindName = '영문' | '숫자' | '특수문자'; // i18n-skip 낱말은 MISS 의 열쇠로만 쓴다
 /** 빠진 것마다 한 문장. 이어 붙이면 다른 언어로 옮길 수 없다 */
 const MISS: Record<string, string> = {
   영문: '영문을 넣어 주세요.',
