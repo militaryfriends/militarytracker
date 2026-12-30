@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildLocalPlan } from '../planner';
 import { weighedOn } from '../body';
+import { coachRequest, pickCoachModel } from '../../../functions/src/coach/model';
 import { suggestNext } from '../progression';
 import { lateFinish, totalSets, weekStreak } from '../stats';
 import { checkinStatus } from '../projection';
@@ -46,4 +47,15 @@ test('자정을 넘겨 끝낸 운동은 네 시간 동안 그날의 운동으로
 test('체크인 칸에는 오늘 잰 값', () => {
   const w = [{ userId: 'u', date: '2027-01-29', kg: 74.5, createdAt: 'b' }, { userId: 'u', date: '2027-01-29', kg: 75, createdAt: 'a' }, { userId: 'u', date: '2027-01-28', kg: 76 }];
   assert.equal(weighedOn(w, '2027-01-29'), 74.5); assert.equal(weighedOn(w, '2027-01-30'), null);
+});
+
+test('더 정확한 코치 모델은 정한 금액까지만', () => {
+  const m = { best: 'claude-sonnet-5-6', base: 'claude-haiku-5-5' };
+  assert.equal(pickCoachModel({ spent: 0, upTo: 0, ...m }), m.base);
+  assert.equal(pickCoachModel({ spent: 2999, upTo: 3000, ...m }), m.best);
+  assert.equal(pickCoachModel({ spent: 3000, upTo: 3000, ...m }), m.base);
+  assert.equal(pickCoachModel({ spent: NaN, upTo: 3000, ...m }), m.base);
+  const s = coachRequest(m.best), h = coachRequest(m.base);
+  assert.deepEqual([(s.body.thinking as { type: string }).type, s.maxTokens], ['adaptive', 3000]);
+  assert.deepEqual([(h.body.thinking as { type: string }).type, h.maxTokens], ['disabled', 900]);
 });

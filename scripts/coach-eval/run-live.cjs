@@ -300,7 +300,7 @@ async function main() {
     const usage = { input_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 0, calls: 0 };
     try {
       const call = async (msgs) => {
-        const r = await api(MODEL, systemFor(prep.r.intent, seesDietLog(prep.status, prep.focus)), PREFILL ? [...msgs, { role: 'assistant', content: PREFILL }] : msgs, has('--think') ? 3000 : 900, prompt.STOP ?? null, REQ.body);
+        const r = await api(MODEL, systemFor(prep.r.intent, seesDietLog(prep.status, prep.focus)), PREFILL ? [...msgs, { role: 'assistant', content: PREFILL }] : msgs, has('--think') ? 3000 : REQ.maxTokens, prompt.STOP ?? null, REQ.body);
         for (const k of Object.keys(usage)) usage[k] += r.usage?.[k] ?? 0;
         usage.calls++;
         return r.text ? PREFILL + r.text : '';

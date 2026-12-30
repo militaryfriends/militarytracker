@@ -54,7 +54,7 @@ import { allergyNotes, healedNotes, memoryInjury, memoryText, mergeForget, saidN
 import { allergyFilter, isFallbackReply, memoryFoods, runCoach } from './coach/answer';
 import { adjustAsked, knowFor, stepFor, warnFor } from './coach/know';
 import { systemFor, seesDietLog, buildTurn, STOP, PROMPT_VERSION, DIET_LOG_VERSION, STATIC_NUMBERS } from './coach/prompt';
-import { coachRequest } from './coach/model';
+import { coachRequest, pickCoachModel } from './coach/model';
 import {
   PHOTO_SCHEMA, PHOTO_SYSTEM, PHOTO_MAX_B64, PHOTO_TYPES, normalizePhoto, relookupItem, sumPhoto, textMeal, type PhotoItem,
 } from './photoMeal';
@@ -101,13 +101,17 @@ const MODEL_FAST = MODEL_CHAT;
 // 12/14: 코치를 Haiku 5.5(low · thinking 끔 · JSON 스키마)로 — 평가 154문항(심사 Sonnet 5.5): 4.5 20.82 → 5.5 21.04 / 25,
 // 코드 검사 둘 다 90%, 답 1개 원가 3.1원 → 0.3원. 요청 모양은 coach/model.ts coachRequest
 const MODEL_COACH = 'claude-haiku-5-5';
+/** 더 정확한 코치(coach/model.ts pickCoachModel) — 한 달 원가가 이 금액(원)에 닿을 때까지만. 0 = 끔(켜는 것은 대표가 정한다) */
+const MODEL_COACH_BEST = 'claude-sonnet-5-6';
+const COACH_BEST_WON = { pro: 0, max: 0 };
 /** 식단 — 같은 지시문으로 24일씩 재니 하루 칼로리가 7% 안에 든 날이 4.5 는 75%, 5.5 는 96%(12/31, 진짜 AI) */
 const MODEL_DIET = 'claude-haiku-5-5';
 /** 원가 기록용 가격(USD / 100만 토큰) · 환율 — 대략값, 한도 판단에만 쓴다 */
-const PRICE: Record<string, { in: number; out: number }> = {
+const PRICE: Record<string, { in: number; out: number; read?: number }> = {
   [MODEL_CHAT]: { in: 1, out: 5 },
   [MODEL_COACH]: { in: 0.1, out: 0.5 },
   [MODEL_PLANNING]: { in: 2, out: 10 },
+  [MODEL_COACH_BEST]: { in: 2, out: 10, read: 0.05 },
 };
 const KRW_PER_USD = 1400;
 const API_URL = 'https://api.anthropic.com/v1/messages';
@@ -235,7 +239,7 @@ async function addCost(uid: string, model: string, u: {
 }) {
   const p = PRICE[model] ?? PRICE[MODEL_PLANNING];
   const usd = ((u.input_tokens ?? 0) * p.in + (u.cache_creation_input_tokens ?? 0) * p.in * 1.25
-    + (u.cache_read_input_tokens ?? 0) * p.in * 0.1 + (u.output_tokens ?? 0) * p.out) / 1e6;
+    + (u.cache_read_input_tokens ?? 0) * p.in * (p.read ?? 0.1) + (u.output_tokens ?? 0) * p.out) / 1e6;
   const won = Math.round(usd * KRW_PER_USD * 100) / 100;
   if (!(won > 0)) return;
   try {
@@ -983,18 +987,34 @@ export const aiCoach = onCall(
       const dk = dayKcal > 800 && dayKcal < 6000 ? dayKcal : undefined;
       const allowed = allowedNumbers(context, sig ? signalsText(sig) : '', STATIC_NUMBERS, dk, memory, ...messages.map((m) => m.content));
       // 형식 강제는 모델별로(coach/model.ts): Haiku 4.5 는 답을 PREFILL 로 시작시키고, 5.x 는 JSON 스키마(structured outputs)
-      const mreq = coachRequest(MODEL_COACH);
-      const call = async (msgs: AnthropicMessage[]) => {
+      const upTo = acc.max ? COACH_BEST_WON.max : COACH_BEST_WON.pro;
+      const spent = upTo > 0 ? await db.collection('aiCost').doc(acc.uid).get()
+        .then((d) => Number(d.data()?.[periodKey('month')] ?? 0), () => NaN) : NaN;
+      let model = pickCoachModel({ spent, upTo, best: MODEL_COACH_BEST, base: MODEL_COACH });
+      const ask = async (msgs: AnthropicMessage[]) => {
+        const mreq = coachRequest(model);
         // 마감이 지났으면 부르지 않는다(첫 호출이면 실패 → 환불, 다시 쓰기면 지금 답을 다듬어 낸다)
         if (budget.left() < 1_500) throw new HttpsError('deadline-exceeded', 'AI 응답 시간이 지났습니다.');
         const out = await callAnthropic({
           system: systemFor(routed.intent, dietLog),
           messages: mreq.prefill ? [...msgs, { role: 'assistant', content: mreq.prefill }] : msgs,
-          maxTokens: 900, stop: STOP, extra: mreq.body,
-          apiKey: ANTHROPIC_API_KEY.value(), model: MODEL_COACH, uid: acc.uid,
-          timeoutMs: budget.left(),
+          maxTokens: mreq.maxTokens, stop: STOP, extra: mreq.body,
+          apiKey: ANTHROPIC_API_KEY.value(), model, uid: acc.uid,
+          // 큰 모델이 늦으면 끊고 원래 모델로 — 열에 아홉은 6초 안에 온다(12/31 잼)
+          timeoutMs: model === MODEL_COACH ? budget.left() : Math.min(budget.left(), 15_000),
         });
         return out ? mreq.prefill + out : '';
+      };
+      const call = async (msgs: AnthropicMessage[]) => {
+        try {
+          return await ask(msgs);
+        } catch (e) {
+          // 큰 모델이 붐비거나 실패하면 원래 모델로 한 번 — 회원은 답을 받는다
+          if (model === MODEL_COACH || budget.left() < 3_000) throw e;
+          logger.warn('coach best model failed — base model', { e: String(e) });
+          model = MODEL_COACH;
+          return ask(msgs);
+        }
       };
       let retried = false;
       let stripped = false;

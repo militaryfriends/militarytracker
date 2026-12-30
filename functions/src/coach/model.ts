@@ -75,17 +75,30 @@ export interface ModelRequest {
   prefill: string;
   /** 요청 본문에 더할 것 */
   body: Record<string, unknown>;
+  /** 답 길이 상한 — 생각을 못 끄는 모델은 생각 토큰까지 여기에 든다 */
+  maxTokens: number;
 }
+
+/** 생각을 끌 수 없는 모델('disabled' 가 400) — Sonnet 5.5 이후 · Opus 5.5 이후 · Fable · Mythos */
+const alwaysThinks = (model: string) => /claude-(sonnet|opus)-5-[5-9]|fable|mythos/.test(model);
+
+/**
+ * 더 정확한 코치 모델을 쓸까 — 이번 달 이 회원에게 든 AI 원가(원)가 정한 금액 아래일 때만. 0 이면 끔.
+ * 58문항 비교(12/31, 심사 Sonnet 5.5): Haiku 5.5 19.9 → Sonnet 5.6 21.6 / 25, 사실이 어긋난 답 21개 → 6개. 답 1개 원가는 약 1원 → 17원
+ */
+export const pickCoachModel = (o: { spent: number; upTo: number; best: string; base: string }): string =>
+  (o.upTo > 0 && Number.isFinite(o.spent) && o.spent < o.upTo ? o.best : o.base);
 
 /** 프리필을 받지 않는 모델(Haiku 5.5 · Sonnet 5 · Opus 5 계열 이후) */
 export const noPrefill = (model: string) => /claude-(haiku|sonnet|opus)-5|fable|mythos/.test(model);
 
 export function coachRequest(model: string, effort: Effort = 'low'): ModelRequest {
-  if (!noPrefill(model)) return { prefill: PREFILL, body: {} };
+  if (!noPrefill(model)) return { prefill: PREFILL, body: {}, maxTokens: 900 };
   return {
     prefill: '',
+    maxTokens: alwaysThinks(model) ? 3000 : 900,
     body: {
-      thinking: { type: 'disabled' },
+      thinking: { type: alwaysThinks(model) ? 'adaptive' : 'disabled' },
       output_config: { effort, format: { type: 'json_schema', schema: COACH_SCHEMA } },
     },
   };
