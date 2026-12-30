@@ -1,5 +1,5 @@
 /**
- * 운동 종목 DB — 영상이 있는 181종(EX) + 영상이 아직 없는 18종(STILLS) · 110종(MORE, 맨 아래) (2026-12-23 무릎 푸시업 추가 · 백익스텐션은 기구(로만체어)가 필요해 헬스장만 · 2026-12-03 숄더프레스 머신은 영상이 없어 뺌 · 기본 종목 난이도 3→2: 바벨로우 · 풀업 · 바벨 스쿼트 · 데드리프트 · 가슴 딥스)
+ * 운동 종목 DB — 영상이 있는 181종(EX) + 영상이 아직 없는 18종(STILLS) · 151종(MORE, 맨 아래) (2026-12-23 무릎 푸시업 추가 · 백익스텐션은 기구(로만체어)가 필요해 헬스장만 · 2026-12-03 숄더프레스 머신은 영상이 없어 뺌 · 기본 종목 난이도 3→2: 바벨로우 · 풀업 · 바벨 스쿼트 · 데드리프트 · 가슴 딥스)
  * 가슴 30 · 등 30 · 하체 30 · 어깨 30 · 이두 15 · 삼두 15 · 복근 30
  *
  * 필드
@@ -300,8 +300,8 @@ export const STILLS: Exercise[] = [
 ];
 
 /**
- * 영상도 사진도 아직 없는 종목 110개(2026-12-26 대표 "영상은 없더라도 구현은 다 해놓아야지").
- * 헬스장에서 흔히 하는데 앱에 이름조차 없던 것들 — 공개 종목 목록 셋(이름 1,355개)과 맞대 보고 골랐다. 손잡이 · 도구만 다른 것은 새로 넣지 않고 별명(exerciseAlias.ts)으로 찾아지게 했다.
+ * 영상이 아직 없는 종목 151개 — 110개(2026-12-26 대표 "영상은 없더라도 구현은 다 해놓아야지") + 도구 · 자세 변형 41개(12-30, 맨 끝 묶음).
+ * 헬스장에서 흔히 하는데 앱에 이름조차 없던 것들 — 공개 종목 목록 셋(이름 1,355개)과 맞대 보고 골랐다. 손잡이 · 도구만 다른 것은 별명(exerciseAlias.ts)으로 찾아지게 했고, 그중 흔한 41개는 12-30 에 제 종목으로 옮겼다.
  * 검색 · 종목 바꾸기 · 내 루틴 · 기록은 다른 종목과 똑같이 되고, 영상이 나올 자리에는 "영상 준비 중입니다"와 글 안내가 나온다. 다른 종목의 사진을 대신 보여 주지 않는다.
  * 앱이 스스로 고르는 자리는 STILLS 와 같이 EX 만 본다. 영상이 생기면 그 줄을 EX 로 옮긴다.
  */
@@ -425,6 +425,48 @@ export const MORE: Exercise[] = [
   { id: 'highknees', n: '하이니', part: 'full', g: '유산소', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '20-40초', rest: 45, lv: 1, ppl: 'full' },
   { id: 'jumprope', n: '줄넘기', part: 'full', g: '유산소·종아리', eq: ['bw', 'etc'], pl: ['gym', 'home'], s: 3, r: '30-60초', rest: 45, lv: 1, ppl: 'full' },
   { id: 'skaterjump', n: '스케이터 점프', part: 'full', g: '하체·유산소', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '12-20', rest: 60, lv: 2, ppl: 'full' },
+  // ─── 도구 · 자세 변형 41개(12/30) — 전에는 별명으로만 찾아지던 것도 제 종목으로 ───
+  { id: 'pinpress', n: '핀 프레스', part: 'chest', g: '가슴·삼두', eq: ['bb'], pl: ['gym'], s: 4, r: '3-6', rest: 150, lv: 2, ppl: 'push' },
+  { id: 'ringdips', n: '링 딥스', part: 'chest', g: '가슴·삼두', eq: ['etc'], pl: ['gym', 'home'], s: 3, r: '5-8', rest: 120, lv: 3, ppl: 'push' },
+  { id: 'weighteddip', n: '중량 딥스', part: 'chest', g: '가슴 하부', eq: ['plate', 'db'], pl: ['gym'], s: 4, r: '5-8', rest: 150, lv: 3, ppl: 'push' },
+  { id: 'weightedpullup', n: '중량 풀업', part: 'back', g: '광배', eq: ['plate', 'db'], pl: ['gym', 'home'], s: 4, r: '4-8', rest: 150, lv: 3, ppl: 'pull' },
+  { id: 'cableshrug', n: '케이블 슈러그', part: 'back', g: '승모근', eq: ['cb'], pl: ['gym'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'pull' },
+  { id: 'dbrdl', n: '덤벨 루마니안 데드리프트', part: 'back', g: '후면사슬', eq: ['db'], pl: ['gym', 'home'], s: 3, r: '8-12', rest: 90, lv: 1, ppl: 'pull' },
+  { id: 'ropestraightarm', n: '로프 암풀다운', part: 'back', g: '광배', eq: ['cb'], pl: ['gym'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'pull' },
+  { id: 'cablerdl', n: '케이블 루마니안 데드리프트', part: 'back', g: '후면사슬', eq: ['cb'], pl: ['gym'], s: 3, r: '10-15', rest: 75, lv: 1, ppl: 'pull' },
+  { id: 'weightedchinup', n: '중량 친업', part: 'back', g: '광배·이두', eq: ['plate', 'db'], pl: ['gym', 'home'], s: 4, r: '4-8', rest: 150, lv: 3, ppl: 'pull' },
+  { id: 'gymballsquat', n: '짐볼 월스쿼트', part: 'legs', g: '대퇴사두', eq: ['etc'], pl: ['gym', 'home'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'overheadlunge', n: '오버헤드 런지', part: 'legs', g: '하체·어깨 안정화', eq: ['bb', 'db', 'plate'], pl: ['gym', 'home'], s: 3, r: '8-12', rest: 90, lv: 3, ppl: 'legs' },
+  { id: 'barbellstepup', n: '바벨 스텝업', part: 'legs', g: '둔근·대퇴사두', eq: ['bb'], pl: ['gym'], s: 3, r: '8-10', rest: 90, lv: 2, ppl: 'legs' },
+  { id: 'monsterwalk', n: '몬스터 워크', part: 'legs', g: '중둔근', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '12-20', rest: 45, lv: 1, ppl: 'legs' },
+  { id: 'singlelegcalf', n: '싱글레그 카프레이즈', part: 'legs', g: '종아리', eq: ['bw', 'db'], pl: ['gym', 'home'], s: 3, r: '10-15', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'smithcalf', n: '스미스머신 카프레이즈', part: 'legs', g: '종아리', eq: ['sm'], pl: ['gym'], s: 4, r: '10-15', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'dblunge', n: '덤벨 런지', part: 'legs', g: '대퇴사두·둔근', eq: ['db'], pl: ['gym', 'home'], s: 3, r: '10-12', rest: 75, lv: 1, ppl: 'legs' },
+  { id: 'dbreverselunge', n: '덤벨 리버스런지', part: 'legs', g: '둔근', eq: ['db'], pl: ['gym', 'home'], s: 3, r: '10-12', rest: 75, lv: 1, ppl: 'legs' },
+  { id: 'barbellreverselunge', n: '바벨 리버스런지', part: 'legs', g: '둔근·대퇴사두', eq: ['bb'], pl: ['gym'], s: 3, r: '8-10', rest: 90, lv: 2, ppl: 'legs' },
+  { id: 'dbbulgarian', n: '덤벨 불가리안 스플릿 스쿼트', part: 'legs', g: '대퇴사두·둔근', eq: ['db'], pl: ['gym', 'home'], s: 3, r: '8-12', rest: 90, lv: 2, ppl: 'legs' },
+  { id: 'dbstepup', n: '덤벨 스텝업', part: 'legs', g: '둔근·대퇴사두', eq: ['db'], pl: ['gym', 'home'], s: 3, r: '8-12', rest: 75, lv: 1, ppl: 'legs' },
+  { id: 'dbcalfraise', n: '덤벨 카프레이즈', part: 'legs', g: '종아리', eq: ['db'], pl: ['gym', 'home'], s: 4, r: '12-20', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'bandkickback', n: '밴드 글루트 킥백', part: 'legs', g: '둔근', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'onearmdbpress', n: '원암 덤벨 숄더프레스', part: 'shoulders', g: '전면·측면', eq: ['db'], pl: ['gym', 'home'], s: 3, r: '8-12', rest: 75, lv: 1, ppl: 'push' },
+  { id: 'cableshoulderpress', n: '케이블 숄더프레스', part: 'shoulders', g: '전면·측면', eq: ['cb'], pl: ['gym'], s: 3, r: '10-15', rest: 75, lv: 1, ppl: 'push' },
+  { id: 'cableyraise', n: '케이블 Y레이즈', part: 'shoulders', g: '측면삼각·승모', eq: ['cb'], pl: ['gym'], s: 3, r: '12-15', rest: 60, lv: 2, ppl: 'push' },
+  { id: 'cableuprightrow', n: '케이블 업라이트로우', part: 'shoulders', g: '측면삼각·승모', eq: ['cb'], pl: ['gym'], s: 3, r: '10-15', rest: 60, lv: 2, ppl: 'push' },
+  { id: 'dbuprightrow', n: '덤벨 업라이트로우', part: 'shoulders', g: '측면삼각·승모', eq: ['db'], pl: ['gym', 'home'], s: 3, r: '10-12', rest: 60, lv: 2, ppl: 'push' },
+  { id: 'seatedlatraise', n: '시티드 사이드 레터럴레이즈', part: 'shoulders', g: '측면삼각', eq: ['db'], pl: ['gym', 'home'], s: 3, r: '12-20', rest: 60, lv: 1, ppl: 'push' },
+  { id: 'bandfacepull', n: '밴드 페이스풀', part: 'shoulders', g: '후면삼각·승모', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 45, lv: 1, ppl: 'pull' },
+  { id: 'ezuprow', n: 'EZ바 업라이트로우', part: 'shoulders', g: '측면삼각·승모', eq: ['bb'], pl: ['gym'], s: 3, r: '10-12', rest: 60, lv: 2, ppl: 'push' },
+  { id: 'behindbackcablelat', n: '비하인드백 케이블 레터럴레이즈', part: 'shoulders', g: '측면삼각', eq: ['cb'], pl: ['gym'], s: 3, r: '12-15', rest: 60, lv: 2, ppl: 'push' },
+  { id: 'smithuprow', n: '스미스머신 업라이트로우', part: 'shoulders', g: '측면삼각·승모', eq: ['sm'], pl: ['gym'], s: 3, r: '10-12', rest: 60, lv: 2, ppl: 'push' },
+  { id: 'inclinehammer', n: '인클라인 해머컬', part: 'biceps', g: '상완근', eq: ['db'], pl: ['gym', 'home'], s: 3, r: '10-12', rest: 60, lv: 2, ppl: 'pull' },
+  { id: 'seateddbcurl', n: '시티드 덤벨컬', part: 'biceps', g: '이두 전체', eq: ['db'], pl: ['gym', 'home'], s: 3, r: '10-12', rest: 60, lv: 1, ppl: 'pull' },
+  { id: 'cablereversecurl', n: '케이블 리버스컬', part: 'biceps', g: '전완', eq: ['cb'], pl: ['gym'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'pull' },
+  { id: 'ezcablecurl', n: 'EZ바 케이블컬', part: 'biceps', g: '이두 전체', eq: ['cb'], pl: ['gym'], s: 3, r: '10-15', rest: 60, lv: 1, ppl: 'pull' },
+  { id: 'vbarpushdown', n: '브이바 푸시다운', part: 'triceps', g: '삼두 외측', eq: ['cb'], pl: ['gym'], s: 3, r: '10-15', rest: 60, lv: 1, ppl: 'push' },
+  { id: 'ezpushdown', n: 'EZ바 푸시다운', part: 'triceps', g: '삼두 외측', eq: ['cb'], pl: ['gym'], s: 3, r: '10-12', rest: 60, lv: 1, ppl: 'push' },
+  { id: 'weightedplank', n: '중량 플랭크', part: 'abs', g: '코어 전체', eq: ['plate'], pl: ['gym', 'home'], s: 3, r: '20-40초', rest: 60, lv: 2, ppl: 'core' },
+  { id: 'bandpallof', n: '밴드 팔로프 프레스', part: 'abs', g: '안티로테이션', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '10-12', rest: 45, lv: 1, ppl: 'core' },
+  { id: 'kbsnatch', n: '케틀벨 스내치', part: 'full', g: '파워', eq: ['kb'], pl: ['gym', 'home'], s: 3, r: '5-8', rest: 90, lv: 3, ppl: 'full' },
 ];
 
 /** 앱이 아는 종목 전부 — 사람이 찾고 넣고 기록하는 자리는 이것을 본다 */
@@ -436,7 +478,9 @@ const ONE_SIDE: ReadonlySet<string> = new Set((
   'bulgarian sldl glutekickback hipabduction sideplank copenhagen dbsidebend cablewoodchop woodchop pallofpress ' +
   // MORE
   'onearmpushup meadowsrow onearmcablerow pistolsquat splitsquat smithsplitsquat glutekickbackmc donkeykick firehydrant sidelegraise clamshell singlelegbridge ' +
-  'externalrotation internalrotation bayesiancurl crossbodycableext rotarytorsomc sidecrunch suitcasecarry handgripper platepinch kbclean turkishgetup dbsnatch'
+  'externalrotation internalrotation bayesiancurl crossbodycableext rotarytorsomc sidecrunch suitcasecarry handgripper platepinch kbclean turkishgetup dbsnatch ' +
+  // MORE 12/30
+  'barbellstepup singlelegcalf dbbulgarian dbstepup bandkickback onearmdbpress behindbackcablelat bandpallof kbsnatch'
 ).split(' '));
 export const isOneSide = (id: string): boolean => ONE_SIDE.has(id);
 
