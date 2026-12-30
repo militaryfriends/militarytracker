@@ -358,3 +358,30 @@ export const EX_AKA: Record<string, string> = {
   bandpallof: '밴드 팔로프, 밴드 안티로테이션, 밴디드 팔로프, 고무밴드 팔로프 프레스, band pallof, resistance band pallof press, band anti rotation press',
   kbsnatch: '케틀벨 원암 스내치, 케틀벨 스네치, kb snatch, one arm kettlebell snatch',
 };
+
+/** 별명이 새 종목으로 옮겨 간 것(12/30): 새 종목 → 전에 나오던 종목(대부분 영상 있음). 새 이름을 치면 그 아래에 이어서 보여 준다 */
+export const EX_LIKE: Record<string, string> = {
+  pinpress: 'bench',
+  ringdips: 'dipschest', weighteddip: 'dipschest',
+  weightedpullup: 'pullup',
+  weightedchinup: 'chinup',
+  dbrdl: 'rdl',
+  bandfacepull: 'facepull',
+  ropestraightarm: 'straightarmpull',
+  cableshrug: 'shrug',
+  dblunge: 'lunge',
+  dbreverselunge: 'reverselunge',
+  dbstepup: 'stepup',
+  dbcalfraise: 'calfraise', singlelegcalf: 'calfraise',
+  smithcalf: 'calfraisemc',
+  onearmdbpress: 'dbshoulderpress',
+  seatedlatraise: 'latraise',
+  cableuprightrow: 'uprow', dbuprightrow: 'uprow', ezuprow: 'uprow',
+  seateddbcurl: 'dbcurl',
+  inclinehammer: 'hammercurl',
+  vbarpushdown: 'pushdown',
+  weightedplank: 'plank',
+  bandpallof: 'pallofpress',
+  monsterwalk: 'bandwalk',
+  kbsnatch: 'dbsnatch',
+};

@@ -9,7 +9,7 @@
  *  · 딱 맞는 것이 없으면 뒤쪽 말이 같은 종목을 보여 준다('케틀벨 아놀드 프레스' → 아놀드 프레스). 우리말 종목 이름은 끝말이 동작이다
  */
 import { ALL_EX, EQUIP_LABEL, PART_LABEL, inPart, type Exercise, type Part } from '../data/exercises';
-import { EX_AKA } from '../data/exerciseAlias';
+import { EX_AKA, EX_LIKE } from '../data/exerciseAlias';
 import { tr } from '../i18n';
 import { EN } from '../i18n/en';
 
@@ -191,7 +191,10 @@ export function exFind(text: string, list: readonly Exercise[], show: Show = tr)
     if (n > 0) out.push([e, n]);
   }
   // 점수가 같으면 받은 순서 — 정렬은 순서를 지킨다
-  return out.sort((a, b) => b[1] - a[1]).map(([e]) => e);
+  const hit = out.sort((a, b) => b[1] - a[1]).map(([e]) => e);
+  // '중량 풀업'을 그대로 치면 중량 풀업이 맨 위, 전에 나오던 풀업(영상 있음)은 그 아래에
+  const old = hit[0] && EX_LIKE[hit[0].id] && exSame(q, hit[0], show) ? list.find((e) => e.id === EX_LIKE[hit[0].id]) : undefined;
+  return old && !hit.includes(old) ? [...hit, old] : hit;
 }
 
 /** 이 종목의 이름이나 별명을 그대로 쳤는가 */
