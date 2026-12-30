@@ -677,7 +677,7 @@ export default function SubscribeScreen() {
         {/* 무엇이 열리는지 — 아직 안 쓰는 사람에게만 */}
         {pro ? null : (
           <View style={s.pitch}>
-            {PITCH(profile?.days, dayKcal).map(([t, d]) => (
+            {PITCH(profile?.days ?? analysis?.input.days, dayKcal).map(([t, d]) => (
               <View key={t} style={s.pitchRow}>
                 <Text style={s.pitchTitle}>{t}</Text>
                 <Text style={s.pitchSub}>{d}</Text>

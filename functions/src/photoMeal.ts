@@ -1078,9 +1078,19 @@ export function textItems(raw: unknown): PhotoItem[] {
 const SET_DRINK = /콜라|사이다|스프라이트|환타|커피|아메리카노|라떼|주스|아이스티|에이드|쉐이크|음료|생수|맥주/;
 const SET_SIDE = /감자|프라이|후라이|너겟|치즈스틱|치즈볼|코울슬로|어니언링|콘샐러드|텐더/;
 /** 한 끼에 적은 줄들 → 항목들. 버거 세트에 딸린 감자튀김 · 콜라는 사이드 · 음료를 따로 적었으면 뺀다("빅맥 세트, 제로콜라") */
+/**
+ * '닭가슴살 150g 구이' — 양 뒤에 온 조리법은 음식이 아니다. 앱이 짜 준 식단이 이 꼴이라 '구이 1인분 458kcal' 가 끼니마다 붙었다(12/31).
+ * 표에 '재료+조리법' 이 그대로 있으면(고등어구이 · 계란프라이) 그 이름으로, 없으면 재료만 읽는다.
+ */
+const COOK_AFTER = /([가-힣A-Za-z][가-힣A-Za-z ]*?)\s*(\d+(?:\.\d+)?\s?(?:g|그램|ml|개|마리|토막|장|모|팩|덩이|쪽|조각|알))\s+((?:소금|양념|버터|간장)?구이|조림|찜|부침|무침|볶음|튀김|프라이|후라이|(?:삶은|구운|찐|데친|익힌)(?:\s?것|\s?거)?)(?=\s*(?:[,+·/]|$))/g;
+const cookAfter = (s: string): string => s.replace(COOK_AFTER, (_m, food: string, qty: string, cook: string) => {
+  const made = `${food.trim()}${cook}`.replace(/\s+/g, '');
+  return /[은운찐친힌것거]$/.test(cook) || tableLevel(made) !== 2 ? `${food} ${qty}` : `${made} ${qty}`;
+});
+
 export function textMeal(lines: readonly unknown[]): PhotoItem[] {
   const reads = lines.flatMap((raw) => {
-    const s = String(raw ?? '').slice(0, 2000).trim().replace(/\s+/g, ' ').slice(0, LINE_MAX);
+    const s = cookAfter(String(raw ?? '').slice(0, 2000).trim().replace(/\s+/g, ' ')).slice(0, LINE_MAX);
     return s ? readLine(s, 0) : [];
   });
   const typed = reads.filter((r) => !r.set).map((r) => noSp(r.item.n));

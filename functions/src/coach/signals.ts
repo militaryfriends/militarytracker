@@ -804,6 +804,8 @@ export function statusFor(intent: string, r: SignalResult | null, focus: Focus['
   if (intent !== 'app' && ATE_TODAY_Q.test(question)) g = [...new Set<StatusGroup>([...g, 'diet_today'])];
   if (intent !== 'app' && BEST_Q.test(question)) g = [...new Set<StatusGroup>([...g, 'best'])];
   if (BODY_Q.test(question)) g = [...new Set<StatusGroup>([...g, 'body', 'strength'])];
+  // '힙쓰러스트 얼마나 늘었어?' 는 진행 질문으로 갈린다 — 종목 이름이 있으면 그 추이를 준다(12/31)
+  if (intent === 'progress' && pickTrends(r.status.filter((s) => s.g === 'trend'), question).length) g = [...new Set<StatusGroup>([...g, 'trend'])];
   const trends = g.includes('trend') ? new Set(pickTrends(r.status.filter((s) => s.g === 'trend'), question)) : null;
   return r.status.filter((s) => g.includes(s.g) && (s.g !== 'trend' || trends!.has(s))).map((s) => s.t);
 }

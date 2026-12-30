@@ -53,3 +53,11 @@ test('한 그릇이 목표보다 크면 맞는 그릇으로 바꾸고, 너무 �
   assert.ok(!dietDishes('외식', allergyRegex('계란')).some((f) => /비빔밥|초밥/.test(f)));
   assert.doesNotMatch(dietFoods('외식', null, 510).flatMap((g) => g.list).join(), /회덮밥|돼지국밥|제육덮밥/);
 });
+
+test('양 뒤에 적은 조리법은 음식으로 세지 않는다', async () => {
+  const { textMeal } = await import('../../../functions/src/photoMeal');
+  const one = (q: string) => { const r = textMeal([q]); assert.equal(r.length, 1, `${q}: ${r.map((x) => x.n)}`); return r[0]; };
+  assert.equal(one('닭가슴살 150g 구이').kcal, 219); assert.ok(one('두부 80g 구이').kcal < 100); assert.equal(one('고등어 100g 구이').n, '고등어구이');
+  assert.ok(one('소고기 살코기 120g 구이').kcal > 120); assert.ok(one('생선 100g 조림').kcal > 50); assert.ok(one('계란 2개 프라이').kcal < 260);
+  assert.equal(one('구이 1인분').q, 200); assert.equal(one('김말이 2개').q, 70); assert.ok(one('불짬뽕').kcal < 1100);
+});
