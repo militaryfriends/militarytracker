@@ -10,7 +10,7 @@
 import { isFoodsExact, lookupFoodTail as lookupFood } from './coachMeal';
 import { findFood, hasFoodKey, isGenericKey, isRawKey, seenAsFoodTail, type DbFood } from './foodDb';
 import {
-  BAKED, BASIC_FOOD, BUNDLE_UNITS, DISH_HEAD, EGG, JOIN_INNER, JOIN_TAILS, PLAIN_TAILS, PRODUCT_HEAD, SMALL_GRAIN, TOPPING_WORD, aliasFirst, aliasOf, cleanLine, fixBrand, fixTypo,
+  BAKED, BASIC_FOOD, BRAND_DISH, BUNDLE_UNITS, DISH_HEAD, EGG, JOIN_INNER, JOIN_TAILS, MEAL_DISH, NOT_APART, PLAIN_TAILS, PRODUCT_HEAD, SMALL_GRAIN, TOPPING_WORD, aliasFirst, aliasOf, cleanLine, fixBrand, fixTypo,
   isDigitToken, isJoinWord, isNumToken, isQtyToken, isRoughToken, isServeDish, isStopWord, isUnitToken, isWholeChicken, own, parseQty, serveOf, smallDefault, stripHead, stripSoft,
   UNIT_TABLE, unitRow,
   type Qty, type QtyCand,
@@ -694,10 +694,21 @@ function rankOf(name: string): 0 | 1 | 2 | 3 {
  * 낱말 끝의 조사(랑 · 에 · 만 · 도 …)를 뗀 이름이 안 뗀 이름보다 잘 맞으면 그 이름.
  * 가장 잘 맞는 것, 같으면 긴 이름을 쓴다 — "파이랑" 은 파 + 이랑 이 아니라 파이 + 랑, "쌀떡볶이랑" 은 쌀떡볶이 + 랑.
  * 안 뗀 이름이 상품 표에만 있고("김치만" · "순대에") 뗀 이름이 일반 음식 이름이면 뗀다(12/24 2차).
+ * 앞말까지 붙인 이름이 표에 없으면("김치찌개 백반이랑") 앞말을 하나씩 떼고 다시 본다 - 뗀 이름이 일반 음식 이름일 때만(12/30).
  */
-function bestStem(prefix: string[], w: string): { stem: string; join: boolean; rank: number } | null {
+function bestStem(prefix: string[], w: string): Stem | null {
+  const whole = stemOf(prefix, w);
+  if (whole || rankOf([...prefix, w].join(' ')) > 1) return whole;
+  for (let i = Math.max(1, prefix.length - 2); i <= prefix.length; i++) {
+    const b = stemOf(prefix.slice(i), w);
+    if (b && b.join && b.rank === 3) return b;
+  }
+  return null;
+}
+interface Stem { stem: string; join: boolean; rank: number }
+function stemOf(prefix: string[], w: string): Stem | null {
   let full = -1;
-  let best: { stem: string; join: boolean; rank: number } | null = null;
+  let best: Stem | null = null;
   for (const [t, join] of TAILS) {
     if (w.length <= t.length || !w.endsWith(t)) continue;
     if (full < 0) full = rankOf([...prefix, w].join(' '));
@@ -752,11 +763,21 @@ const LIST_CUT = /\s\d{1,2}[.)]\s+|(?<=[가-힣])\.\s+|\s+-\s+/g;
  * hard: 조사 · 이음말 · 문장부호로 나눈 횟수, soft: 양 말 뒤에서 나눈 횟수, dropped: 버린 낱말이 있다
  */
 function splitStrong(s: string): { segs: string[]; hard: number; soft: number } | null {
+  let glued = false;
   const toks = s.replace(LIST_CUT, ` ${CUT} `).replace(PUNCT_CUT, ` ${CUT} `).split(' ').filter(Boolean)
     .flatMap((w) => {
       // 이름과 양을 붙여 쓴 낱말("닭가슴살100g" · "계란2개") — 이름이 표에 그대로 있을 때만 둘로 가른다
-      if (!/\d/.test(w) || isQtyToken(w)) return [w];
-      const c = parseQty(w).find((x) => x.qty.digits && x.qty.unit && w.startsWith(x.name) && levelOf(x.name) === 2 && !hasFoodKey(w));
+      if (isQtyToken(w)) return [w];
+      // 단위 없이 붙인 개수("계란2" · "공깃밥1", 12/30) - 앞 음식이 말없이 사라졌다. 숫자까지가 이름인 상품(비타500)은 그대로
+      const bare = /^(.*[가-힣])(\d{1,2})$/.exec(w);
+      if (bare && Number(bare[2]) >= 1 && Number(bare[2]) <= 20 && !hasFoodKey(w) && rankOf(bare[1]) >= 2) { glued = true; return [bare[1], bare[2]]; }
+      // 한글 수 · 곱빼기로 붙인 양("김밥한줄 라면") - 일반 음식 이름일 때만
+      if (!/\d/.test(w)) {
+        if (hasFoodKey(w)) return [w];
+        const k = parseQty(w).find((x) => (x.glued ? x.qty.unit !== 'g' && x.qty.unit !== 'ml' : /곱[빼배]기$/.test(w)) && w.startsWith(x.name) && (rankOf(x.name) === 3 || isMeal(x.name)));
+        return k ? [k.name, w.slice(k.name.length)] : [w];
+      }
+      const c = parseQty(w).find((x) => x.qty.digits && x.qty.unit && w.startsWith(x.name) && (levelOf(x.name) === 2 || x.qty.unit === '인분') && !hasFoodKey(w));
       return c ? [c.name, w.slice(c.name.length)] : [w];
     });
   const segs: string[] = [];
@@ -814,13 +835,24 @@ function splitStrong(s: string): { segs: string[]; hard: number; soft: number } 
     cur.push(w);
   }
   flush();
-  if (!segs.length || (!hard && !soft && !dropped)) return null;
+  if (!segs.length || (!hard && !soft && !dropped && !glued)) return null;
   return { segs, hard, soft };
 }
 
 const TOPPING_HEAD = /(샐러드|샌드위치|버거|피자|볶음밥|덮밥|비빔밥|파스타|스파게티|토스트|김밥|롤|랩|부리또|타코|포케|볼)$/;
 /** 밥과 따로 적는 집 요리 이름의 끝말 — 일반 음식 이름 그대로면 띄어 쓴 줄에서 음식 하나로 친다("섞어찌개 밥") */
 const HOME_DISH = /(찌개|전골|탕|국|국밥|찜|조림|볶음|구이|무침)$/;
+/** 한 끼 요리 이름 하나인가(제육덮밥 · 순대국밥 · 싸이버거 · 빅맥) - 띄어 쓴 버거 이름(와퍼 주니어)도 */
+const isMeal = (span: string, next = '') => {
+  if (noSp(span).length < 2 || span === '버거' || (BRAND_DISH.test(span.split(' ')[0]) && !SET_DRINK.test(next) && !/소주|막걸리/.test(next))) return false;
+  const real = noSp(resolveName(span)?.find ?? span);
+  return levelOf(span) === 2 && !TOPPING_WORD.test(real) && sane(real) && ((real.length >= 3 && MEAL_DISH.test(real)) || /^(규|텐|가츠|사케)동$/.test(real) || BURGER.test(real.replace('버거킹', '')));
+};
+/** 브랜드 상품은 1개 무게를 알거나 밥 · 면 한 그릇다운 값일 때만 - 봉지 상품 값에 한 그릇 무게를 곱하지 않게(불짬뽕 3,248kcal) */
+const sane = (real: string) => { const d = findFood(real); return isGenericKey(real) || !!d?.piece || (!!d && (d.kcal <= 200 || !/(탕|찌개|국밥|짬뽕|우동|국수|면)$/.test(real))); };
+/** 한 끼 요리의 맛이 될 수 없는 것 - 뒤에 오면 곁들여 먹은 국 · 튀김이다 */
+const MEAL_SIDE = /(국|탕|찌개|김밥|튀김)$/;
+const WITH_DRINK = /^(?:제로)?(?:콜라|사이다)$|^(?:소주|맥주|생맥주|막걸리)$/;
 const isQtyish = (w: string) => isQtyToken(w) || isNumToken(w) || isUnitToken(w) || isRoughToken(w);
 
 /**
@@ -835,31 +867,45 @@ function splitSpaces(s: string): string[] | null {
   const tail = toks.slice(end).join(' ');
   if (names.length < 2 || names.length > 6 || names.some(isQtyish)) return null;
   // 재료를 늘어놓고 끝에 요리 이름이 오는 메뉴(치킨 베이컨 샐러드 · 스팸 계란 볶음밥)는 한 음식 — 나누지 않는다
-  if (names.length >= 3 && TOPPING_HEAD.test(names[names.length - 1])) return null;
+  // 한 끼 요리가 앞에 있으면(라면 떡볶이 김밥) 재료를 늘어놓은 것이 아니다
+  if (names.length >= 3 && TOPPING_HEAD.test(names[names.length - 1]) && !names.slice(0, -1).some((w, i) => isMeal(w, names[i + 1]))) return null;
   const out: string[] = [];
+  let meal = false; // 앞에 한 끼 요리가 있었다
+  let odd: string[] = []; // 모르는 낱말 - 뒤 음식의 꾸밈말로 붙인다
   for (let i = 0; i < names.length;) {
     let took = false;
     for (let j = names.length - 1; j >= i && !took; j--) {
       const span = names.slice(i, j + 1).join(' ');
       const joined = noSp(span);
-      if (joined === '밥국') continue; // "밥 국 김치" — 밥국(국밥 이름)이 아니라 밥과 국
+      if (joined === '밥국' || joined === '시리얼우유') continue; // "밥 국 김치" — 밥국(국밥 이름)이 아니라 밥과 국
+      // "밥 제육볶음" · "비빔밥 된장국" — 도시락 이름의 끝에 그렇게 이어 적혔을 뿐, 그 이름의 음식이 표에 없으면 따로다(12/30)
+      if (j > i && !hasFoodKey(joined) && (names[i] === '밥' || (isMeal(names[i]) && MEAL_SIDE.test(names[j])))) continue;
       const lv = levelOf(span);
       const real = j === i ? resolveName(span)?.find ?? span : span; // 줄임말(제육 · 아아 · 감튀)은 잇는 음식으로 본다
       // 낱말 하나는 늘 먹는 기본 음식 · 원재료일 때만 — 상품 이름 표에만 있는 낱말('삶은' · '샌드' · '메종')이나
       // 메뉴 이름의 한 토막(와플 치킨 · 인절미 치즈볼)을 음식 하나로 치지 않는다
-      const one = j === i ? (lv === 2 && (real.length >= 2 || real === '간') && moreFind(real)?.how === 'exact') || lv === 2 && (isGenericKey(real) || isFoodsExact(real)) && (BASIC_FOOD.test(noSp(real)) || isRawKey(real) || (real.length >= 3 && HOME_DISH.test(real)))
-        : lv > 0 && (isGenericKey(joined) || (seenAsFoodTail(joined) && (DISH_HEAD.test(joined) || PRODUCT_HEAD.test(joined))));
-      if (one) { out.push(span); i = j + 1; took = true; }
+      const one = j === i ? (lv === 2 && (real.length >= 2 || real === '간') && moreFind(real)?.how === 'exact') || lv === 2 && (isGenericKey(real) || isFoodsExact(real)) && (BASIC_FOOD.test(noSp(real)) || isRawKey(real) || (real.length >= 3 && (HOME_DISH.test(real) || (meal && !NOT_APART.test(real)))))
+          || isMeal(span, names[j + 1])
+          // 바로 뒤가 술 · 탄산이면 안주다(닭발 소주 · 도시락 콜라) - 과일 · 채소는 그 맛의 술일 수 있어 뺀다(자몽 맥주)
+          || (lv === 2 && real.length >= 2 && WITH_DRINK.test(names[j + 1] ?? '') && isGenericKey(real) && !isRawKey(real) && !findFood(real)?.ml)
+        : lv > 0 && (isGenericKey(joined) || (seenAsFoodTail(joined) && (DISH_HEAD.test(joined) || PRODUCT_HEAD.test(joined)))) || (hasFoodKey(joined) && isMeal(span));
+      if (one) { out.push([...odd, span].join(' ')); odd = []; meal ||= !s.includes('&') && isMeal(span, names[j + 1]); i = j + 1; took = true; }
     }
-    if (!took) return null;
+    // 모르는 낱말은 앞이 한 끼 요리일 때만 건너뛴다(부대찌개 라면사리 공깃밥) - 그 밖에는 메뉴 이름일 수 있어 나누지 않는다
+    if (!took) { if (!meal) return null; odd.push(names[i++]); }
   }
+  if (odd.length) return null;
   if (out.length < 2) return null;
   // 재료 · 맛 말 + 요리 · 상품 이름(소고기 미역국 · 돈까스 카레 · 붕어 아이스크림)은 한 음식일 수 있다 — 나누지 않는다
-  for (let i = 0; i + 1 < out.length; i++) {
+  for (let i = 0; i + 1 < out.length;) {
     const next = noSp(out[i + 1]);
-    const head = DISH_HEAD.test(next) || (PRODUCT_HEAD.test(next) && !/(우유|두유)$/.test(next));
-    if (head && (isRawKey(out[i]) || TOPPING_WORD.test(noSp(out[i])))) return null;
+    const head = DISH_HEAD.test(next) || /라이스$/.test(next) || (PRODUCT_HEAD.test(next) && !/(우유|두유)$/.test(next));
+    const now = resolveName(out[i])?.find ?? out[i]; // 돈카츠 → 돈가스
+    const kind = isMeal(out[i]) ? findFood(out[i], { tailOnly: true })?.key : undefined; // 우삼겹짬뽕 파스타 - 짬뽕파스타라는 음식이 있다
+    if ((head && (isRawKey(out[i]) || TOPPING_WORD.test(noSp(now)) || TOPPING_WORD.test(noSp(out[i])))) || (kind && hasFoodKey(kind + next))) out.splice(i, 2, `${out[i]} ${out[i + 1]}`);
+    else i++;
   }
+  if (out.length < 2) return null;
   if (tail) out[out.length - 1] += ` ${tail}`;
   return out;
 }
@@ -1000,9 +1046,13 @@ function readLine(text: string, depth: number): Read[] {
       const reads = st.segs.flatMap((g) => readLine(g, depth + 1));
       const ok = reads.filter((r) => r.lvl > 0).length;
       // 조사 · 이음말로 나눴으면 못 찾은 음식은 0kcal 줄로 남긴다. 양 말 뒤에서만 나눴으면 전부 찾았을 때만
-      if (reads.length && ok > 0 && (ok === reads.length || (st.hard > 0 && !st.soft))) return reads;
+      // 못 찾은 조각에 양이 적혀 있으면("모르는음식 2개 우유 1잔") 따로 먹은 음식이 분명하다 - 0kcal 줄로 남긴다(12/30)
+      // 상품 이름 속의 수(유어스 1400 라떼 · 한입 소스 닭가슴살)와 섞이지 않게, 조각마다 양이 있거나 '인분 · 그릇'으로 적었을 때만
+      const has = (g: string, re: RegExp) => parseQty(g).some((c) => c.qty.num !== undefined && re.test(c.qty.unit ?? ''));
+      const apart = () => st.segs.every((g) => has(g, /./)) || st.segs.every((g) => has(g, /^(인분|그릇|접시|공기)$/) || readLine(g, depth + 1).every((r) => r.lvl > 0));
+      if (reads.length && ok > 0 && (ok === reads.length || (st.hard > 0 && !st.soft) || apart())) return reads;
     }
-    const sp = splitSpaces(s);
+    const sp = splitSpaces(s) ?? (bareHead && bareHead !== s ? splitSpaces(bareHead) : null);
     if (sp) {
       const reads = sp.flatMap((g) => readLine(g, 2));
       if (reads.length > 1 && reads.every((r) => r.lvl > 0)) return reads;
