@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { resolve } from 'node:path';
-import { dietFoods, foodRules } from '../../../functions/src/dietFoods';
+import { dietDishes, dietFoods, foodRules } from '../../../functions/src/dietFoods';
 import { fitMeal, plainItem } from '../../../functions/src/dietFit';
 import { allergyRegex } from '../allergy';
 (globalThis as { __dirname?: string }).__dirname = resolve('functions/src');
@@ -42,4 +42,14 @@ test('재지 못하는 음식은 빼고 남은 것으로 목표를 채운다', (
 test('지시문에는 고를 음식과 쓰는 꼴이 있다', () => {
   const t = foodRules('편의점').join('\n');
   assert.match(t, /아래 목록에서만/); assert.match(t, /삼각김밥 1개\(\d+kcal/); assert.doesNotMatch(t, /된장찌개/);
+});
+
+test('한 그릇이 목표보다 크면 맞는 그릇으로 바꾸고, 너무 큰 것은 처음부터 안 보여 준다', () => {
+  const o = { dishes: dietDishes('외식'), avoid: null };
+  for (const [m, kcal] of [['회덮밥 1그릇', 420], ['제육덮밥 1그릇', 720], ['돼지국밥 1그릇', 610]] as const) {
+    const r = fitMeal(m, { t: '점심', kcal, protein: 35 }, o);
+    assert.ok(r.kcal != null && Math.abs(r.kcal / kcal - 1) <= 0.15, `${m} ${kcal} → ${r.m} ${r.k}`);
+  }
+  assert.ok(!dietDishes('외식', allergyRegex('계란')).some((f) => /비빔밥|초밥/.test(f)));
+  assert.doesNotMatch(dietFoods('외식', null, 510).flatMap((g) => g.list).join(), /회덮밥|돼지국밥|제육덮밥/);
 });

@@ -13,6 +13,8 @@ interface Part { text: string; sep: string; base: number | null; unit: string }
 const NUM = /(\d+(?:\.\d+)?)\s*(g|개|줄|장|조각|공기)(?![a-z가-힣])/i;
 /** 한 끼에 하나면 되는 것 — 모자라다고 도시락 두 개를 권하지 않는다 */
 const WHOLE = /도시락|컵밥|덮밥|버거|샌드위치|김밥 \d+줄|국밥|bento|弁当|便当|burger|sandwich/i;
+/** 한 그릇 · 한 상 — 양을 못 줄이니 다른 그릇으로 바꾼다 */
+export const DISH = /\d+(?:그릇|인분)$|도시락 \d+개$|샌드위치 \d+개$|^초밥 /;
 /** 한 번에 바꾸는 폭 · 가장 적게 · 가장 많이 */
 function range(unit: string, base: number, text = ''): { step: number; lo: number; hi: number } {
   if (unit === 'g') return { step: 10, lo: Math.max(30, Math.min(base, 50), Math.round(base * 0.05) * 10), hi: Math.max(base, Math.min(400, base * 2)) };
@@ -63,7 +65,7 @@ const FILL_HOME = ['현미밥 100g', '바나나 1개', '고구마 100g', '아몬
 
 export interface FitMeal { m: string; k: string; kcal: number | null; protein: number | null }
 
-export function fitMeal(menu: string, target: MealTarget, o: { store?: boolean; fill?: boolean; avoid?: RegExp | null } = {}): FitMeal {
+export function fitMeal(menu: string, target: MealTarget, o: { store?: boolean; fill?: boolean; avoid?: RegExp | null; dishes?: readonly string[] } = {}): FitMeal {
   const goal = `목표 ${target.kcal}kcal · 단백질 ${target.protein}g`;
   const cache = new Map<string, { k: number; p: number; miss: boolean }>();
   const read = (text: string) => {
@@ -132,6 +134,19 @@ export function fitMeal(menu: string, target: MealTarget, o: { store?: boolean; 
     }).sort((a, b) => a.c - b.c);
     if (tries[0].c >= cost(parts, qty)) break;
     parts = tries[0].ps; qty = tries[0].qs;
+  }
+  // 한 그릇이 통째로 크거나 작으면(목표 510 에 회덮밥 691) 목표에 맞는 그릇으로 바꾼다
+  const off = (ps: Part[], qs: (number | null)[]) => Math.abs(sum(ps, qs).k / target.kcal - 1);
+  if (o.dishes?.length && off(parts, qty) > 0.1) {
+    const at = parts.findIndex((p) => DISH.test(p.text));
+    if (at >= 0) {
+      const best = o.dishes.filter((d) => d !== parts[at].text && !o.avoid?.test(d) && !read(d).miss).map((d) => {
+        const ps = parts.map((p, i) => (i === at ? { text: d, sep: p.sep, base: null, unit: '' } : p));
+        const qs = settle(ps, qty.map((q, i) => (i === at ? null : q)));
+        return { ps, qs, c: cost(ps, qs) };
+      }).sort((a, b) => a.c - b.c)[0];
+      if (best && best.c < cost(parts, qty)) { parts = best.ps; qty = best.qs; }
+    }
   }
   const texts = textAt(parts, qty);
   const m = texts.map((x, i) => x + (i === texts.length - 1 ? '' : /[·+]/.test(parts[i].sep || ',') ? ` ${parts[i].sep} ` : `${parts[i].sep || ','} `)).join('');

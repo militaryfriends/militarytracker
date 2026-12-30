@@ -3,6 +3,7 @@
  * ("닭가슴살 도시락 1개(닭가슴살 200g 기준)", "셰이크 또는 치즈 스틱"). 그러면 적힌 칼로리와 기록될 칼로리가 달라진다.
  * 여기 있는 것은 모두 음식표로 재진다(시험 dietFoods1231 이 지킨다). 값은 음식표가 그때그때 매긴다 — 손으로 적지 않는다.
  */
+import { DISH } from './dietFit';
 import { textMeal } from './photoMeal';
 
 type Env = 'cook' | 'store' | 'out';
@@ -80,17 +81,24 @@ function valued(food: string): string {
   return v;
 }
 
-export function dietFoods(label: string, avoid: RegExp | null = null): { name: string; list: string[] }[] {
+const allowed = (f: string, avoid: RegExp | null): boolean => !avoid || (!avoid.test(f) && !hidden(f, avoid));
+/** 그 환경에서 서로 바꿀 수 있는 한 그릇 음식(찌개처럼 곁들이는 것은 빼고) */
+export const dietDishes = (label: string, avoid: RegExp | null = null): string[] =>
+  GROUPS[dietEnv(label)].flatMap((g) => (/국|곁들임/.test(g.name) ? [] : g.list)).filter((f) => DISH.test(f) && allowed(f, avoid));
+
+/** most = 가장 큰 끼니의 칼로리 — 그보다 큰 한 그릇은 아예 보여 주지 않는다 */
+export function dietFoods(label: string, avoid: RegExp | null = null, most = Infinity): { name: string; list: string[] }[] {
+  const small = (v: string) => Number(/\((\d+)kcal/.exec(v)?.[1] ?? 0) <= most * 1.1;
   return GROUPS[dietEnv(label)]
-    .map((g) => ({ name: g.name, list: g.list.filter((f) => !avoid || (!avoid.test(f) && !hidden(f, avoid))).map(valued).filter(Boolean) }))
+    .map((g) => ({ name: g.name, list: g.list.filter((f) => allowed(f, avoid)).map(valued).filter((v) => v && small(v)) }))
     .filter((g) => g.list.length);
 }
 
 /** 프롬프트에 넣는 줄 — 고를 음식과 쓰는 꼴 */
-export function foodRules(label: string, avoid: RegExp | null = null): string[] {
+export function foodRules(label: string, avoid: RegExp | null = null, most = Infinity): string[] {
   return [
     '음식은 아래 목록에서만 고른다. 괄호 안은 그 양의 값이니 더해서 끼니별 목표의 칼로리와 단백질에 맞춰라. 양은 바꿔도 되지만 단위는 그대로 둔다(100g → 150g).',
-    ...dietFoods(label, avoid).map((g) => `- ${g.name}: ${g.list.join(', ')}`),
+    ...dietFoods(label, avoid, most).map((g) => `- ${g.name}: ${g.list.join(', ')}`),
     'm 은 목록의 이름 그대로 "이름 양"을 쉼표로만 잇는다. 예: "현미밥 150g, 닭가슴살 120g, 김치 50g". 괄호 · "또는" · "대신" · "기준" · "포함" · 칼로리 숫자 · 설명을 쓰지 마라.',
     '한 끼는 2~4가지(간식은 1~2가지), 서로 어울리는 것으로. 도시락 · 한 그릇 음식은 한 끼에 하나만. 같은 음식은 하루에 두 번까지, 점심과 저녁은 다르게.',
   ];
