@@ -4355,5 +4355,5 @@
  "가입하시면 이 주소로 인증 메일이 가요.": "We'll send a verification email to this address.",
  "지금은 출시가예요. 나중에 월 {price}원으로 올라도, 지금 시작하시면 구독하는 동안 계속 월 {now}원이에요.": "This is our launch price. Even if it later goes up to ₩{price} a month, you keep ₩{now} a month for as long as you stay subscribed.",
  "지금은 출시가예요. {date}부터 월 {price}원이고, 그 전에 시작하시면 구독하는 동안 계속 월 {now}원이에요.": "This is our launch price. From {date} it's ₩{price} a month. Start before then and you keep ₩{now} a month for as long as you stay subscribed.",
- "출시가예요 · 지금 시작하면 계속 월 {now}원": "Launch price · start now and keep ₩{now} a month"
+ "출시가예요 · 구독하는 동안 계속 월 {now}원": "Launch price · ₩{now} a month for as long as you stay subscribed"
 }
