@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildLocalPlan } from '../planner';
 import { startWeight, weighedOn } from '../body';
-import { hasAvoid, avoidOf } from '../myPlan';
+import { hasAvoid, avoidOf, mayHave } from '../myPlan';
 import { tooFastVow, vowStop } from '../year2027';
 import { allergyRegex } from '../allergy';
 import { careKind } from '../coachCare';
@@ -166,4 +166,12 @@ test('영어 회원이 겪은 것 — 채식, 오늘 기록, 세 끼 한 문장'
   assert.deepEqual(statusFor('workout', r, null, "How did today's workout log look?"), ['벤치 추이']);
   const heard = hearMeals('I had oatmeal for breakfast, a veggie burger for lunch and spaghetti for dinner', Date.parse('2027-01-02T20:00:00'));
   assert.equal(heard.length, 3);
+});
+
+test('땅콩 알레르기 — 단백질바 · 시리얼은 들어 있을 수 있다고 본다', () => {
+  assert.ok(mayHave('단백질바 50g', avoidOf('땅콩')));
+  assert.ok(mayHave('protein bar', avoidOf('peanut')));
+  assert.ok(!mayHave('단백질바 50g', avoidOf('새우')));
+  assert.ok(!mayHave('두유 190ml', avoidOf('땅콩')));
+  assert.ok(!mayHave('단백질바 50g', null));
 });

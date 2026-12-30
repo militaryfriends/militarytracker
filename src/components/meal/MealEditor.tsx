@@ -20,7 +20,7 @@ import { useAppLocked, useLockStore } from '../../stores/lockStore';
 import type { MealEntryItem } from '../../types';
 import { withoutNut } from '../../utils/mealNut';
 import { isBrandEstimate } from '../../utils/eatGuide';
-import { avoidOf, hasAvoid } from '../../utils/myPlan';
+import { avoidOf, mayHave } from '../../utils/myPlan';
 import { MEAL_ITEMS_MAX, mealTooBig, readNum } from '../../utils/mealText';
 import { fmtQty, isMassUnit as isMass, stepped, switchUnit, unitChoices } from '../../utils/mealUnit';
 import { whyText } from '../../utils/moreItem';
@@ -343,7 +343,7 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete, onRecipe 
                     <Ionicons name="close" size={18} color={colors.muted} />
                   </PressableScale>
                 </View>
-                {avoid && (hasAvoid(it.n, avoid) || hasAvoid(tr(it.n), avoid)) ? <Text style={s.avoid}>못 먹는 음식이 들어 있을 수 있어요</Text> : null}
+                {avoid && (mayHave(it.n, avoid) || mayHave(tr(it.n), avoid)) ? <Text style={s.avoid}>못 먹는 음식이 들어 있을 수 있어요</Text> : null}
                 <View style={s.rowBottom}>
                   <View style={s.stepper}>
                     <PressableScale haptic="select" hitSlop={6} style={s.stepBtn} onPress={() => stepQty(it._k, -1)}

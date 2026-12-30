@@ -24,7 +24,7 @@ import { showAlert } from '../src/utils/alert';
 import { sorryMeal, saySorry } from '../src/utils/sorry';
 import { useAuthStore } from '../src/stores/authStore';
 import { useAppStore } from '../src/stores/appStore';
-import { avoidOf, hasAvoid } from '../src/utils/myPlan';
+import { avoidOf, mayHave } from '../src/utils/myPlan';
 import { calcBodyStats } from '../src/utils/body';
 import { useEntitlement } from '../src/hooks/useEntitlement';
 import { EAT_GUIDE_LOG_FEATURE } from '../src/config/entitlements';
@@ -450,7 +450,7 @@ export default function EatScreen() {
     return (brand?.c === 'cafe' || brand?.c === 'bakery' ? has.sort((a, b) => b[1] - a[1]) : has).map(([x]) => kindName(x));
   }, [found, brand?.c]);
   const guide = useMemo(() => (brand && guideFor === brand.n
-    ? guideBrand(avoid ? { ...brand, items: brand.items.filter((it) => !hasAvoid(it.n, avoid)) } : brand, budget, goal) : null), [brand, guideFor, budget, goal, avoid]);
+    ? guideBrand(avoid ? { ...brand, items: brand.items.filter((it) => !mayHave(it.n, avoid)) } : brand, budget, goal) : null), [brand, guideFor, budget, goal, avoid]);
   const sections = useMemo<FoundSection[]>(() => {
     const out: FoundSection[] = [];
     for (const [k, label] of kinds) {
@@ -470,11 +470,11 @@ export default function EatScreen() {
 
   const sets = useMemo(
     () => (idea === 'home' || idea === 'solo' || idea === 'cvs' ? guideSets(data.sets[idea], data.staples, budget, goal)
-      .filter((c) => !hasAvoid([c.title ?? '', ...c.parts.map((x) => x.it.n)].join(' · '), avoid)) : []),
+      .filter((c) => !mayHave([c.title ?? '', ...c.parts.map((x) => x.it.n)].join(' · '), avoid)) : []),
     [data, idea, budget, goal, avoid],
   );
   const dishes = useMemo(
-    () => (idea === 'dish' ? rankDishes(data.dishes.filter((d) => d[4] !== 'drink' && !hasAvoid(d[0], avoid)).map(toItem), budget, goal).slice(0, DISH_SHOW) : []),
+    () => (idea === 'dish' ? rankDishes(data.dishes.filter((d) => d[4] !== 'drink' && !mayHave(d[0], avoid)).map(toItem), budget, goal).slice(0, DISH_SHOW) : []),
     [data, idea, budget, goal, avoid],
   );
 
@@ -971,7 +971,7 @@ export default function EatScreen() {
           {idea === 'staple' ? STAPLE_GROUPS.map(([g, label]) => (
             <View key={g}>
               <Text style={s.sub}>{label}</Text>
-              {staples.filter((x) => x.grp === g && !hasAvoid(`${x.n} · ${x.label}`, avoid)).map((x) => row(x, x.key, ''))}
+              {staples.filter((x) => x.grp === g && !mayHave(`${x.n} · ${x.label}`, avoid)).map((x) => row(x, x.key, ''))}
             </View>
           )) : null}
 
@@ -989,7 +989,7 @@ export default function EatScreen() {
                   <View style={s.itemMain}>
                     <Text style={s.trayName} numberOfLines={2}>{r.prefix ? `${r.prefix} ${r.it.n}` : shownName(r.it)}</Text>
                     <Text style={s.traySub}>{kcalText(r.it.kcal * r.q, r.it.ke)}</Text>
-                    {hasAvoid(r.it.n, avoid) ? <Text style={s.traySub}>못 먹는 음식이 들어 있을 수 있어요</Text> : null}
+                    {mayHave(r.it.n, avoid) ? <Text style={s.traySub}>못 먹는 음식이 들어 있을 수 있어요</Text> : null}
                     {isReused(r.it) && unitChoices(r.it.rec).length > 1 ? (
                       <View style={s.units} accessibilityRole="radiogroup" accessibilityLabel={t('단위')}>
                         {unitChoices(r.it.rec).map((u) => {

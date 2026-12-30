@@ -18,6 +18,13 @@ export const avoidOf = (raw: string | null | undefined): RegExp | null => allerg
 
 /** 생선회가 아닌 '회' — '프로틴 1회분' · '회사 구내식당'. 숫자와 띄어 쓴 회('계란 2 회덮밥')는 다음 음식이다 */
 const NOT_SASHIMI = /회사|회식|회관|회의|회복|\d회(?:분|씩|용|당)?(?![가-힣])|\d 회분/g;
+/**
+ * 땅콩 · 견과가 흔히 섞이는 가공식품 — 땅콩 알레르기 회원에게 골라 담기가 단백질바를 권했다(12/31).
+ * 코치 답을 거르는 데에는 쓰지 않는다: '성분표를 확인하고 고르세요' 까지 지우게 된다.
+ */
+const NUT_BAR = /(?:단백질|프로틴|에너지|시리얼|초코|뉴트리션)\s?바(?![가-힣])|시리얼|뮤즐리|protein bar|energy bar|cereal|muesli/i;
+export const mayHave = (text: string, avoid: RegExp | null): boolean => hasAvoid(text, avoid) || (!!avoid && avoid.test('땅콩') && NUT_BAR.test(text));
+
 /** 그 글에 못 먹는 음식이 들어 있나 */
 export const hasAvoid = (text: string, avoid: RegExp | null): boolean => !!avoid && avoid.test(text.replace(NOT_SASHIMI, ' '));
 
