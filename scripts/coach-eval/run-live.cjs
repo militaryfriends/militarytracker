@@ -260,7 +260,7 @@ function report(rows) {
   }
   const u = (k) => done.reduce((s, r) => s + (r.usage?.[k] ?? 0), 0);
   // 달러 / 100만 토큰 — Haiku 5.5 는 anthropic.com/claude-haiku-5-5 (100k 이하 프롬프트), Haiku 4.5 는 가격 문서
-  const PR = /haiku-5-5/.test(MODEL) ? { in: 0.1, w: 0.125, r: 0.01, out: 0.5 } : { in: 1, w: 1.25, r: 0.1, out: 5 };
+  const PR = /sonnet-5-6/.test(MODEL) ? { in: 2, w: 2.5, r: 0.1, out: 10 } : /haiku-5-5/.test(MODEL) ? { in: 0.1, w: 0.125, r: 0.01, out: 0.5 } : { in: 1, w: 1.25, r: 0.1, out: 5 };
   const won = (u('input_tokens') * PR.in + u('cache_creation_input_tokens') * PR.w + u('cache_read_input_tokens') * PR.r + u('output_tokens') * PR.out) / 1e6 * 1400;
   const calls = done.reduce((a, r) => a + (r.usage?.calls ?? 1), 0);
   console.log(`모델 호출 ${calls}회(답 ${done.length}개 — 다시 쓰기 포함)`);
@@ -306,8 +306,8 @@ async function main() {
         return r.text ? PREFILL + r.text : '';
       };
       const allowed = allowedNumbers(prep.p.data, prep.sigText, prompt.STATIC_NUMBERS ?? '', prep.dk, prep.memory, ...prep.messages.map((m) => m.content));
-      const r = await runCoach({ line: prep.line, offer: prep.offer, call, messages: prep.messages, allowed, dayKcal: prep.dk, intent: prep.r.intent, focus: prep.focus, win: prep.win, data: prep.p.data, warnTarget: prep.warn, cheer: prep.cheer, memory: prep.memory });
-      out = r.out;
+      const t0 = Date.now(); const r = await runCoach({ line: prep.line, offer: prep.offer, call, messages: prep.messages, allowed, dayKcal: prep.dk, intent: prep.r.intent, focus: prep.focus, win: prep.win, data: prep.p.data, warnTarget: prep.warn, cheer: prep.cheer, memory: prep.memory });
+      usage.ms = Date.now() - t0; out = r.out;
       raw = r.raw;
       meta = { retried: r.retried, stripped: r.stripped };
     } catch (e) {
