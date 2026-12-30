@@ -33,8 +33,8 @@ const card = (lang: L, said: string[], next: string, o: Partial<CoachMoveCtx> = 
   return planAsk(ask, before) ? coachMove(next, { plan: PLAN, today: 0, now: null, place: 'gym', pain: [], show: SHOW[lang], topic: askTopic(said, SHOW[lang]), ...o }) : null;
 };
 
-test('앱 종목 309개를 네 언어의 이름으로 말하면 모두 알아듣고, 이름만으로 막히지 않는다', () => {
-  assert.ok(ALL_EX.length >= 309);
+test('앱 종목 350개를 네 언어의 이름으로 말하면 모두 알아듣고, 이름만으로 막히지 않는다', () => {
+  assert.ok(ALL_EX.length >= 350);
   const ask: Record<L, (n: string) => string> = { ko: (n) => `${n} 말고 다른 거 없어요?`, en: (n) => `What can I do instead of ${n}?`, ja: (n) => `${n}の代わりはありますか`, zh: (n) => `${n}能换成什么` };
   for (const lang of ['ko', 'en', 'ja', 'zh'] as const) {
     for (const e of ALL_EX) {
