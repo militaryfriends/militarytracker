@@ -156,7 +156,8 @@ export function normYear(raw: unknown): YearSaved {
   const w = (v.vow && typeof v.vow === 'object' ? v.vow : {}) as Record<string, unknown>;
   if (day(w.on)) {
     if (typeof w.pick === 'string' && Object.hasOwn(VOWS, w.pick)) out.vow = { on: w.on, pick: w.pick as VowKey };
-    else if (typeof w.text === 'string' && cleanVow(w.text)) out.vow = { on: w.on, text: cleanVow(w.text) };
+    // '2주 안에 10kg 빼기' 처럼 무리한 다짐은 예전에 저장된 것이라도 되돌려 주지 않는다(12/31)
+    else if (typeof w.text === 'string' && cleanVow(w.text) && !tooFastVow(w.text)) out.vow = { on: w.on, text: cleanVow(w.text) };
   }
   return out;
 }

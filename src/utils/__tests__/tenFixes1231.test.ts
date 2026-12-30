@@ -4,7 +4,7 @@ import test from 'node:test';
 import { buildLocalPlan } from '../planner';
 import { startWeight, weighedOn } from '../body';
 import { hasAvoid, avoidOf, mayHave } from '../myPlan';
-import { tooFastVow, vowStop } from '../year2027';
+import { normYear, tooFastVow, vowStop } from '../year2027';
 import { allergyRegex } from '../allergy';
 import { careKind } from '../coachCare';
 import { hearMeals } from '../coachHear';
@@ -185,4 +185,9 @@ test('로그아웃해도 이 기기의 내 설정은 계정마다 남는다', ()
   assert.deepEqual(Object.keys(leave(box, 'c', { diet: '한 끼' })), ['b', 'c']);
   assert.deepEqual(forget(box, 'a'), { b: { diet: '세 끼' } });
   assert.deepEqual(forget(undefined, 'a'), {});
+});
+
+test('예전에 저장된 무리한 다짐은 읽을 때 버린다', () => {
+  assert.equal(normYear({ vow: { on: '2027-01-01', text: '2주 안에 10kg 빼기' } }).vow, undefined);
+  assert.equal(normYear({ vow: { on: '2027-01-01', text: '12개월 안에 10kg 빼기' } }).vow?.text, '12개월 안에 10kg 빼기');
 });
