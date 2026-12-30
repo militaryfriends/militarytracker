@@ -1025,7 +1025,9 @@ function readLine(text: string, depth: number): Read[] {
   // 괄호 속 말("밥 (집밥)" · "떡볶이(매운맛)") — 괄호까지 붙인 이름이 표에 없으면 괄호 속을 빼고 읽는다. 숫자가 든 괄호((200g))는 양이라 둔다
   const paren = depth === 0 && /[()[\]]/.test(text.normalize('NFKC'));
   if (paren) {
-    const bare = cleanLine(text.normalize('NFKC').replace(/[([]([^()[\]]*)[)\]]/g, (_m, inner: string) => (/\d/.test(inner) ? ` ${inner} ` : ' ')));
+    const bare = cleanLine(text.normalize('NFKC').replace(/[([]([^()[\]]*)[)\]]/g, (m0, inner: string, at: number, all: string) =>
+      // '도시락 1개 (닭가슴살 150g 이상)' — 앞에 양이 이미 있으면 괄호는 설명이다. 이어 읽어 0kcal 줄이 됐다(12/31)
+      (/\d/.test(inner) && !(/[가-힣a-z]/i.test(inner.replace(/\d[\d.,]*\s*(?:g|ml|kg|l|개|장|쪽|컵|공기|인분|봉지?|팩|캔|병|잔|스쿱|kcal)?/gi, '').trim()) && /\d\s*(?:개|팩|봉지?|인분|그릇|공기|판|줄|세트)\s*$/.test(all.slice(0, at)) && m0) ? ` ${inner} ` : ' ')));
     if (bare && bare !== s) {
       const again = readLine(bare, 1);
       if (again.length && again.some((r) => r.lvl > 0)) return again;

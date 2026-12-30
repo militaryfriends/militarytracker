@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildLocalPlan } from '../planner';
 import { startWeight, weighedOn } from '../body';
+import { hasAvoid, avoidOf } from '../myPlan';
+import { tooFastVow, vowStop } from '../year2027';
 import { allergyRegex } from '../allergy';
 import { careKind } from '../coachCare';
 import { hearMeals } from '../coachHear';
@@ -118,4 +120,16 @@ test('못 먹는 음식이 들었는지 확인하라는 말은 지우지 않는�
   const bad = (s: string) => allergenLines(s, f, '뭐 먹을까').length > 0;
   for (const s of ['주문할 때 땅콩이 들어갔는지 꼭 물어봐.', '땅콩 소스가 숨어 있는 경우가 많아요.', '땅콩이나 견과류가 들어간 제품이 많아서 원재료에 땅콩이 있는지 먼저 봐.', 'Ask staff whether the sauce has peanuts.']) assert.ok(!bad(s), s);
   for (const s of ['간식은 땅콩버터 토스트가 좋아.', '땅콩버터를 먹고, 땅콩이 있는지 확인해.', '아몬드 한 줌을 드세요.', 'Have a handful of almonds.']) assert.ok(bad(s), s);
+});
+
+test('무리하게 빠른 감량은 다짐으로 받지 않는다', () => {
+  for (const s of ['2주 안에 10kg 빼기', '한 달에 10kg 감량', '10일 만에 5키로 빼기', 'lose 10kg in 2 weeks']) assert.ok(tooFastVow(s), s);
+  for (const s of ['한 달에 5kg 빼기', '3개월 안에 10kg 감량', '10kg 빼기', '일주일에 3번 운동하기', '주 4회 가고 10kg 빼기', '6개월 동안 5kg 늘리기']) assert.ok(!tooFastVow(s), s);
+  assert.deepEqual(vowStop('2주 안에 10kg 빼기', 175), { care: null });
+});
+
+test('못 먹는 음식이 든 조합은 권하지 않는다', () => {
+  const nuts = avoidOf('땅콩 알레르기 있어요. 당뇨 전단계예요');
+  assert.ok(hasAvoid('그릭요거트 · 바나나 · 견과류', nuts) && hasAvoid('아몬드', nuts));
+  assert.ok(!hasAvoid('그릭요거트 · 바나나', nuts));
 });

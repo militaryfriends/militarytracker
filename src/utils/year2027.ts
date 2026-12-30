@@ -68,6 +68,21 @@ const REACH_KG = [
   new RegExp(`^(\\d{2,3}(?:\\.\\d)?)\\s*${UNIT}[.!]?$`, 'i'), // i18n-skip
 ];
 
+/**
+ * 너무 빠른 감량 — '2주 안에 10kg 빼기'. 받아 두었다가 쉬고 돌아온 날 "그 말, 아직 안 끝났어요" 라고 되돌려 줬다(12/31).
+ * 한 주에 2kg 을 넘으면 무리하는 길로 본다('한 달에 5kg' 은 괜찮다).
+ */
+const N_KO: Record<string, number> = { 한: 1, 두: 2, 세: 3, 네: 4 };
+const TERM = /(\d{1,3}|[한두세네])\s*(일|주일?|달|개월|days?|weeks?|months?|日間?|週間?|か月|天|周|个月)(?![가-힣]*\s*(?:에\s*)?\d+\s*(?:번|회))/i; // i18n-skip
+const LOSE_KG = /(\d{1,2}(?:\.\d)?)\s*(?:kg|킬로|키로|キロ|公斤)\s*(?:을|를|만|은)?\s*(?:빼|뺄|감량|줄이|다이어트|減|落と|减|瘦)|(?:lose|drop|cut)\s+(\d{1,2}(?:\.\d)?)\s*(?:kg|kilos?)/i; // i18n-skip
+export function tooFastVow(said: string): boolean {
+  const kg = LOSE_KG.exec(said), term = TERM.exec(said);
+  if (!kg || !term) return false;
+  const n = N_KO[term[1]] ?? Number(term[1]);
+  const weeks = /^(?:주|week|週|周)/i.test(term[2]) ? n : /^(?:일|day|日|天)/i.test(term[2]) ? n / 7 : n * 4.35; // i18n-skip
+  return weeks > 0 && Number(kg[1] ?? kg[2]) / weeks > 2;
+}
+
 /** care = 지금 있는 안내로 답한다(again = 읽고 나서 다시 쓸 수 있다). null = 다른 말로 적어 달라고 한다 */
 export type VowStop = { care: CareKind; again: boolean } | { care: null };
 /**
@@ -86,6 +101,7 @@ export function vowStop(text: string, heightCm: number | null): VowStop | null {
   if ((DIE.test(said) && !/각오|\bdo or die\b/i.test(said)) || STARVE.test(said.replace(NOT_STARVE, ''))) return { care: null };
   const cal = Number(KCAL.exec(said)?.[1].replace(/,/g, ''));
   if (((cal > 0 && cal <= 1000) || KCAL_KO.test(said)) && !BURN.test(said)) return { care: null };
+  if (!LIFT.test(said) && tooFastVow(said)) return { care: null };
   if (!heightCm || LIFT.test(said)) return null;
   const goal = REACH_KG.map((re) => Number(re.exec(said)?.[1])).find((n) => n > 0);
   // 저체중(BMI 18.5) 아래가 되겠다는 말

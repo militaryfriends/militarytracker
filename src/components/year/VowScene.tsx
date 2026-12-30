@@ -2,7 +2,7 @@
  * 새해 장면 2 : 다짐 한 줄(12/29 대표 승인). 고르거나 직접 쓰고, 건너뛰어도 된다.
  * 다짐은 이 기기에만 적는다(services/year.ts). 위기 · 먹는 문제로 읽힌 말은 적지 않고 지금 있는 안내(coachCare)로 답한다.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { Easing, FadeIn, FadeInDown, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -65,6 +65,8 @@ export function VowScene({ today, young, heightCm, first, big, size, edit, why, 
     return () => b.remove();
   });
 
+  /** 적은 말을 막 저장한 때 — 두 번 누른 손가락이 그 자리에 다시 뜬 고르기 줄을 눌러, 쓴 말이 '여름에 자신 있게 벗는 몸'으로 바뀌었다(12/31) */
+  const wroteAt = useRef(0);
   const take = (v: Vow) => { haptic.set(); setVow(v); setDone(true); onVow(v); };
   const write = () => {
     const said = cleanVow(text);
@@ -81,6 +83,7 @@ export function VowScene({ today, young, heightCm, first, big, size, edit, why, 
     if (stop) { setNo(t('굶거나 무리하는 길은 제가 같이 못 가요. 건강하게 이루고 싶은 것으로 하나만 적어 주실래요?')); return; }
     setNo(null);
     setWriting(false);
+    wroteAt.current = Date.now();
     take({ on: today, text: said });
   };
 
@@ -125,7 +128,7 @@ export function VowScene({ today, young, heightCm, first, big, size, edit, why, 
                     {rows.map((k) => {
                       const on = !!vow && 'pick' in vow && vow.pick === k;
                       return (
-                        <PressableScale key={k} scaleTo={PRESS_SCALE.card} haptic={false} style={[s.row, on && s.rowOn]} onPress={() => take({ on: today, pick: k })}
+                        <PressableScale key={k} scaleTo={PRESS_SCALE.card} haptic={false} style={[s.row, on && s.rowOn]} onPress={() => { if (Date.now() - wroteAt.current > 700) take({ on: today, pick: k }); }}
                           accessibilityRole="radio" accessibilityState={{ checked: on }}>
                           <Text style={[s.rowTxt, on && s.rowTxtOn]} maxFontSizeMultiplier={1.3}>{t(VOWS[k])}</Text>
                         </PressableScale>

@@ -24,6 +24,7 @@ import { showAlert } from '../src/utils/alert';
 import { sorryMeal, saySorry } from '../src/utils/sorry';
 import { useAuthStore } from '../src/stores/authStore';
 import { useAppStore } from '../src/stores/appStore';
+import { avoidOf, hasAvoid } from '../src/utils/myPlan';
 import { calcBodyStats } from '../src/utils/body';
 import { useEntitlement } from '../src/hooks/useEntitlement';
 import { EAT_GUIDE_LOG_FEATURE } from '../src/config/entitlements';
@@ -405,6 +406,9 @@ export default function EatScreen() {
   const firstOf = (r: FoundRow) => (r.it.per100 && wholeBird(r.it, birds.has(r.prefix)) ? 4.4 : !r.it.whole ? 1 : pizza.has(r.prefix) || /피자/.test(r.it.n) ? 0.25 : 0.5); // i18n-skip — 메뉴 이름에서 찾는 말
   const bKeys = useMemo(() => brandKeys(brands.map((b) => b.n)), [brands]);
   const staples = useMemo(() => Object.entries(data.staples).map(([k, r]) => toStaple(k, r)), [data]);
+  // 못 먹는 음식 — 권하는 자리(조합 · 식당 메뉴 · 재료 · 브랜드 추천)에서는 빼고, 직접 찾아 담은 것에는 한 줄로 알린다.
+  // 땅콩 알레르기 회원에게 '견과류 25g' 이 든 조합을 [담기]와 함께 권했다(12/31, 10명 시뮬레이션)
+  const avoid = useMemo(() => avoidOf(profile?.allergy), [profile?.allergy]);
   const index = useMemo<FoundRow[]>(() => {
     if (!build) return [];
     const out: FoundRow[] = [];
@@ -445,7 +449,8 @@ export default function EatScreen() {
     const has = KINDS.map((x) => [x, count(x[0])] as const).filter(([, n]) => n > 0);
     return (brand?.c === 'cafe' || brand?.c === 'bakery' ? has.sort((a, b) => b[1] - a[1]) : has).map(([x]) => kindName(x));
   }, [found, brand?.c]);
-  const guide = useMemo(() => (brand && guideFor === brand.n ? guideBrand(brand, budget, goal) : null), [brand, guideFor, budget, goal]);
+  const guide = useMemo(() => (brand && guideFor === brand.n
+    ? guideBrand(avoid ? { ...brand, items: brand.items.filter((it) => !hasAvoid(it.n, avoid)) } : brand, budget, goal) : null), [brand, guideFor, budget, goal, avoid]);
   const sections = useMemo<FoundSection[]>(() => {
     const out: FoundSection[] = [];
     for (const [k, label] of kinds) {
@@ -464,12 +469,13 @@ export default function EatScreen() {
   }, [found, kinds, kindOn, wideRows]);
 
   const sets = useMemo(
-    () => (idea === 'home' || idea === 'solo' || idea === 'cvs' ? guideSets(data.sets[idea], data.staples, budget, goal) : []),
-    [data, idea, budget, goal],
+    () => (idea === 'home' || idea === 'solo' || idea === 'cvs' ? guideSets(data.sets[idea], data.staples, budget, goal)
+      .filter((c) => !hasAvoid([c.title ?? '', ...c.parts.map((x) => x.it.n)].join(' · '), avoid)) : []),
+    [data, idea, budget, goal, avoid],
   );
   const dishes = useMemo(
-    () => (idea === 'dish' ? rankDishes(data.dishes.filter((d) => d[4] !== 'drink').map(toItem), budget, goal).slice(0, DISH_SHOW) : []),
-    [data, idea, budget, goal],
+    () => (idea === 'dish' ? rankDishes(data.dishes.filter((d) => d[4] !== 'drink' && !hasAvoid(d[0], avoid)).map(toItem), budget, goal).slice(0, DISH_SHOW) : []),
+    [data, idea, budget, goal, avoid],
   );
 
   // ── 담은 것 ──
@@ -965,7 +971,7 @@ export default function EatScreen() {
           {idea === 'staple' ? STAPLE_GROUPS.map(([g, label]) => (
             <View key={g}>
               <Text style={s.sub}>{label}</Text>
-              {staples.filter((x) => x.grp === g).map((x) => row(x, x.key, ''))}
+              {staples.filter((x) => x.grp === g && !hasAvoid(`${x.n} · ${x.label}`, avoid)).map((x) => row(x, x.key, ''))}
             </View>
           )) : null}
 
@@ -983,6 +989,7 @@ export default function EatScreen() {
                   <View style={s.itemMain}>
                     <Text style={s.trayName} numberOfLines={2}>{r.prefix ? `${r.prefix} ${r.it.n}` : shownName(r.it)}</Text>
                     <Text style={s.traySub}>{kcalText(r.it.kcal * r.q, r.it.ke)}</Text>
+                    {hasAvoid(r.it.n, avoid) ? <Text style={s.traySub}>못 먹는 음식이 들어 있을 수 있어요</Text> : null}
                     {isReused(r.it) && unitChoices(r.it.rec).length > 1 ? (
                       <View style={s.units} accessibilityRole="radiogroup" accessibilityLabel={t('단위')}>
                         {unitChoices(r.it.rec).map((u) => {

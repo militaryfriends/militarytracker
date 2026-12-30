@@ -162,6 +162,9 @@ function SummaryBody() {
   }, []);
   const heart = useWorkoutHeart(summary?.endedAt, summary?.durationSec);
   const protein = useProteinLeft();
+  /** 이 화면이 뜬 때 — '운동 완료'를 두 번 누르면 뜨자마자 '확인'이 눌려 결과를 못 봤다(12/31) */
+  const shownAt = useRef(0);
+  useEffect(() => { shownAt.current = Date.now(); }, [summary?.endedAt]);
   const yearLine = useYearLine(summary?.endedAt, summary?.totalSets);
   // 안드로이드 뒤로 버튼 = 확인. 듣는 곳이 없어 앱이 내려가거나 탭 아래 화면으로 넘어가고, 돌아오면 이 화면이 그대로 떠 있었다(12/25)
   // 알림으로 연 화면이 위에 떠 있으면 그 화면이 뒤로 가기를 받는다(운동 화면과 같은 규칙)
@@ -249,7 +252,7 @@ function SummaryBody() {
           {protein !== null ? <Text style={s.ghostSub}>{tx('단백질 {p}g 남음', { p: protein })}</Text> : null}
         </PressableScale>
         <PressableScale style={s.primary} accessibilityRole="button"
-          onPress={() => setSummary(null)}>
+          onPress={() => { if (Date.now() - shownAt.current > 700) setSummary(null); }}>
           <Text style={s.primaryTxt}>확인</Text>
         </PressableScale>
       </View>
