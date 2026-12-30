@@ -20,13 +20,14 @@ import { httpsCallable, FunctionsError } from 'firebase/functions';
 import { functions } from './firebase';
 import { refreshIdToken } from './authService';
 import type { Subscription } from '../types';
-import { isProSub, normalizeSub } from '../utils/subscription';
+import { fromOtherStore, isProSub, isStoreSub, normalizeSub } from '../utils/subscription';
 import { DEFAULT_PRODUCTS, PRODUCTS, SubProduct, isMaxProduct } from '../config/entitlements';
 import { auth } from './firebase';
 import {
-  storeIapReady, loadPackages, offeringNote, buyPackage, restoreStore, buyWaitlistOffer, buyWaitlistProduct, waitlistTrialLeft, syncStorePurchases, StorePackage,
+  storeIapReady, loadPackages, offeringNote, buyPackage, restoreStore, buyWaitlistOffer, buyWaitlistProduct, waitlistTrialLeft, syncStorePurchases, inFreePeriod, maxWaitDeal, buyMaxWait, StorePackage,
 } from './storeIap';
 import { OFFER_V, OFFER_TAG, WAITLIST_IOS, offerOf } from '../utils/waitlistOffer';
+import { maxWaitMonths, type MaxWaitDeal } from '../utils/maxWait';
 import { setOfferUsed } from './offerUsed';
 import { storeErrorCode } from '../utils/storeError';
 import { opened, storeAsk, waitMark, type Want } from '../utils/storeWait';
@@ -218,7 +219,22 @@ export function canPurchase(): boolean {
   return STORE_BILLING_READY;
 }
 
-export async function purchase(productId: string, opts?: { upgradeFrom?: string | null; /** 이미 구독 중이던 스토어 계정이라 그 구독을 붙였다 */ onAttached?: () => void }): Promise<Subscription | null> {
+const MAX_MONTHLY = 'mt_max_monthly';
+const packageOf = (id: string) => packages.find((k) => k.productId === id || k.productId.startsWith(`${id}:`));
+
+/**
+ * 무료 기간 중인 대기자가 지금 MAX 로 올리면 받는 값(utils/maxWait.ts). 대상이 아니거나 스토어에 그 혜택이 없으면 null.
+ * 상품 목록(getOfferings)을 받은 뒤에 부른다.
+ */
+export async function maxWaitFor(sub: Subscription): Promise<MaxWaitDeal | null> {
+  const pkg = packageOf(MAX_MONTHLY);
+  if (!canPurchase() || !pkg || !isStoreSub(sub) || fromOtherStore(sub, Platform.OS) || !maxWaitMonths(sub, true)) return null;
+  const uid = uidOrThrow();
+  const months = maxWaitMonths(sub, await inFreePeriod(uid));
+  return months ? maxWaitDeal(uid, pkg, months) : null;
+}
+
+export async function purchase(productId: string, opts?: { upgradeFrom?: string | null; /** 화면에 보여 준 대기자 값. 그 값으로만 판다 */ deal?: MaxWaitDeal | null; /** 이미 구독 중이던 스토어 계정이라 그 구독을 붙였다 */ onAttached?: () => void }): Promise<Subscription | null> {
   if (!canPurchase()) {
     throw new BillingUnavailable(
       Platform.OS === 'web'
@@ -237,20 +253,23 @@ export async function purchase(productId: string, opts?: { upgradeFrom?: string 
     }
   }
   // 고른 상품만 산다 — 예전엔 못 찾으면 첫 상품을 샀다(요금제가 둘이 된 뒤로는 맥스를 눌렀는데 프리미엄이 결제될 수 있다)
-  const pkg = packages.find((k) => k.productId === productId || k.productId.startsWith(`${productId}:`));
+  const pkg = packageOf(productId);
   if (!pkg) throw new BillingUnavailable('이 요금제를 스토어에서 불러오지 못했습니다. 잠시 후 다시 시도해주세요.');
   const want: Want = isMaxProduct(productId) ? 'max' : 'pro';
-  let r: 'done' | 'cancelled';
+  let r: 'done' | 'cancelled' | 'missing';
   const undo = await markWaiting(uid, want);
   try {
-    r = await buyPackage(uid, pkg, opts?.upgradeFrom);
+    r = opts?.deal && opts.upgradeFrom && productId === MAX_MONTHLY
+      ? await buyMaxWait(uid, pkg, opts.deal.months, opts.upgradeFrom)
+      : await buyPackage(uid, pkg, opts?.upgradeFrom);
   } catch (e) {
     if (ALREADY.has(storeErrorCode(e))) { const got = await attachExisting(uid, want, undo); opts?.onAttached?.(); return got; }
     // 승인을 기다리는 결제 · 결제 뒤 끊긴 인터넷 — 적어 둔 것을 남겨, 끝나면 앱을 열 때 적용되게 한다
     throw new BillingUnavailable(storeMsg(e, '결제를 마치지 못했어요. 잠시 뒤 다시 눌러 주세요. 결제가 이미 됐다면 앱을 다시 열 때 자동으로 적용돼요.'));
   }
-  if (r === 'cancelled') {
+  if (r !== 'done') {
     await undo();
+    if (r === 'missing') throw new BillingUnavailable(t('{store}에서 이 가격을 확인하지 못해 결제하지 않았어요. 잠시 후 다시 눌러 주세요.', { store: STORE_NAME }));
     return null;
   }
   return settle(uid, want);

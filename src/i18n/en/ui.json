@@ -4352,5 +4352,13 @@
  "지금은 메일을 다시 보내지 못했어요. 가입할 때 보낸 메일이 있는지 봐 주세요.": "We couldn't resend it right now. Look for the email we sent when you signed up.",
  "사전 신청이 아직 확인되지 않았어요": "Your waitlist offer isn't checked yet",
  "그냥 시작하기": "Start anyway",
- "가입하시면 이 주소로 인증 메일이 가요.": "We'll send a verification email to this address."
+ "가입하시면 이 주소로 인증 메일이 가요.": "We'll send a verification email to this address.",
+ "오늘 {price}, 다음 달부터 월 {after}이 결제돼요.\nPREMIUM으로 쓰시면 {date}까지 무료예요.": "You'll pay {price} today, then {after} a month from next month.\nStay on PREMIUM and it's free until {date}.",
+ "오늘부터 {n}개월은 월 {price}, 그 뒤로는 월 {after}이 결제돼요.\nPREMIUM으로 쓰시면 {date}까지 무료예요.": "From today you'll pay {price} a month for {n} months, then {after} a month.\nStay on PREMIUM and it's free until {date}.",
+ "사전 신청하신 분은 첫 달 {price}, 그 뒤 월 {after}이에요. 올리면 남은 무료 기간은 끝나고 오늘 결제돼요.": "Because you signed up early, your first month is {price}, then {after} a month. If you upgrade, your remaining free time ends and you're charged today.",
+ "사전 신청하신 분은 {n}개월 동안 월 {price}, 그 뒤 월 {after}이에요. 올리면 남은 무료 기간은 끝나고 오늘부터 결제돼요.": "Because you signed up early, it's {price} a month for {n} months, then {after} a month. If you upgrade, your remaining free time ends and billing starts today.",
+ "MAX로 올리기 · 첫 달 {price}": "Upgrade to MAX · first month {price}",
+ "MAX로 올리기 · {n}개월간 월 {price}": "Upgrade to MAX · {price}/mo for {n} months",
+ "지금 구독이 바로 MAX로 바뀌어요. {n}개월 뒤부터 매월 {price} 자동 결제 · 언제든 해지할 수 있어요": "Your plan switches to MAX right away. After {n} month(s), {price} is charged monthly · cancel anytime",
+ "{store}에서 이 가격을 확인하지 못해 결제하지 않았어요. 잠시 후 다시 눌러 주세요.": "We couldn't confirm this price with {store}, so nothing was charged. Please try again in a moment."
 }

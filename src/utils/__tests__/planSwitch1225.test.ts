@@ -64,11 +64,11 @@ test('무료 기간 중에 MAX로 올리면 한 번 묻는다. 권하는 답(채
   const body = /function keepFreeFirst\(go: \(\) => void\) \{([\s\S]*?)\n  \}\n/.exec(src)?.[1];
   assert.ok(body, 'keepFreeFirst 를 못 찾음');
   type Btn = { text: string; style?: 'default' | 'cancel' | 'destructive'; onPress?: () => void };
-  const run = (o: { upgrade?: boolean; period?: boolean; inTrial?: boolean; left?: number | null; busy?: string | null }) => {
+  const run = (o: { upgrade?: boolean; period?: boolean; inTrial?: boolean; left?: number | null; busy?: string | null; deal?: { months: number; price: string; after: string } | null }) => {
     const log: { asked?: Btn[]; title?: string; went: number } = { went: 0 };
-    const v = { upgrade: true, period: false, inTrial: true, left: 87 as number | null, busy: null as string | null, ...o };
-    new Function('go', 'busy', 'upgrade', 'period', 'inTrial', 'left', 'endDate', 't', 'showAlert', body)(
-      () => { log.went += 1; }, v.busy, v.upgrade, v.period, v.inTrial, v.left, '3월 31일',
+    const v = { upgrade: true, period: false, inTrial: true, left: 87 as number | null, busy: null as string | null, deal: null, ...o };
+    new Function('go', 'busy', 'upgrade', 'period', 'inTrial', 'deal', 'left', 'endDate', 't', 'showAlert', body)(
+      () => { log.went += 1; }, v.busy, v.upgrade, v.period, v.inTrial, v.deal, v.left, '3월 31일',
       (s: string, p: Record<string, unknown>) => s.replace(/\{(\w+)\}/g, (_, k: string) => String(p[k])),
       (title: string, message: string, buttons: Btn[]) => { log.title = `${title} | ${message}`; log.asked = buttons; });
     return log;
@@ -81,6 +81,10 @@ test('무료 기간 중에 MAX로 올리면 한 번 묻는다. 권하는 답(채
   assert.equal(ask.went, 0, '계속을 누르면 아무 일도 없다');
   ask.asked!.find((b) => b.text === 'MAX로 올리기')!.onPress!();
   assert.equal(ask.went, 1);
+  // 대기자 값이 있으면 오늘 내는 돈과 그 뒤 값을 같이 말한다. 미리 취소해 둔 무료(inTrial 아님)도 잃는 것은 같아 묻는다
+  const won = { price: '₩9,900', after: '₩19,900' };
+  assert.equal(run({ deal: { months: 3, ...won }, inTrial: false }).title, '남은 무료 87일이 끝나요 | 오늘부터 3개월은 월 ₩9,900, 그 뒤로는 월 ₩19,900이 결제돼요.\nPREMIUM으로 쓰시면 3월 31일까지 무료예요.');
+  assert.match(run({ deal: { months: 1, ...won } }).title!, /오늘 ₩9,900, 다음 달부터 월 ₩19,900이 결제돼요/);
   // 잃을 무료가 없는 사람에게는 묻지 않는다
   for (const o of [{ period: true }, { inTrial: false }, { upgrade: false }, { left: null }]) {
     const r = run(o);
