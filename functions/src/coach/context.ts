@@ -11,6 +11,7 @@ import { computeSignals, signalsText, type Phase, type SigLog, type SigProject, 
 import { validComp, validInbody, type BodyIn } from './body';
 import { mergeNotes, validNotes, type Note } from './memory';
 import { dietGate } from './dietGate';
+import { seenMonth } from '../engine/reach';
 import { DIET_WINDOW, type DietIn, type SigMeal } from './diet';
 import { lastOf, reqState, type LastReq, type ReqState } from './request';
 
@@ -163,6 +164,7 @@ export async function loadSignals(
           trackOffset: num(p.trackOffset) || 0,
           startWeightKg: num(p.input?.weightKg),
           strategy: typeof p.strategy === 'string' ? p.strategy : null,
+          seen: seenMonth({ lastCheckinId: p.lastCheckinId, lastCheckMonth: p.lastCheckMonth }),
           done: p.reachedAt ? 'goal' : p.cutDoneAt ? 'cut' : null,
         };
       }

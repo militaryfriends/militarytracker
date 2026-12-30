@@ -3,7 +3,7 @@
  * scripts/engine-sync.mjs 가 functions/src/engine/ 로 복사한다(React Native · Firebase import 금지).
  */
 import { updateComp, type BodyComp, type Sex } from './bodyComp';
-import { STRATEGY, TAIL_OVER_BF, expectedPoint, progressPct, type MonthPoint, type Strategy } from './projection';
+import { STRATEGY, TAIL_OVER_BF, expectedPoint, progressPct, type MonthPoint, type Phase, type Strategy } from './projection';
 
 // ─── 목표 몸 도착 (12/23 실사용 검수) ───────────────────────────────────────
 /**
@@ -208,7 +208,28 @@ export interface ReachTrack {
   /** 감량 뒤 린매스업이 붙은 계획에서 감량 목표에 닿은 때(cutDone) — 서버만 적는다 */
   cutDoneAt?: string | null;
   strategy?: Strategy;
+  /** 마지막 체크인 — null 이면 아직 한 번도 안 했다. 없으면(옛 자료) 모른다 */
+  lastCheckinId?: string | null;
+  /** 마지막 체크인이 몇 개월째였나 — 서버만 적는다 */
+  lastCheckMonth?: number | null;
 }
+
+/**
+ * 체크인으로 확인하지 않은 달에는 더 먹는 단계로 넘어가지 않는다 — 감량 → 고정 · 고정 → 린매스업.
+ * 체크인 없이 달력만 지나 하루 목표가 2,170 → 2,890kcal 로 말없이 올랐다(12/31, 체중은 0.5kg 만 줄었고 프로젝트는 멈춰 있었다).
+ * seen = 마지막으로 확인한 달. 모르면(undefined) 달력 그대로.
+ */
+export function heldMonth(phaseAt: (m: number) => Phase | undefined, seen: number | undefined, month: number): number {
+  if (seen === undefined) return month;
+  for (let m = Math.max(0, seen); m < month; m++) {
+    const a = phaseAt(m), b = phaseAt(m + 1);
+    if ((a === 'cut' && b !== 'cut') || (a === 'keep' && b === 'gain')) return m;
+  }
+  return month;
+}
+/** 체크인으로 확인한 달 — 한 번도 안 했으면 0, 옛 자료라 모르면 undefined */
+export const seenMonth = (p: Pick<ReachTrack, 'lastCheckinId' | 'lastCheckMonth'>): number | undefined =>
+  (typeof p.lastCheckMonth === 'number' ? p.lastCheckMonth : p.lastCheckinId === null ? 0 : undefined);
 
 /**
  * 식단 · '지금 단계' 표시가 따르는 지점.
@@ -219,7 +240,8 @@ export interface ReachTrack {
  * 앱(calcBodyStats)과 서버(projectDiet · 플랜 머리말 · 체크인 리포트)가 이 함수 하나로 고른다 — "숫자는 한 곳에서만".
  * 체중 기록만으로는 바뀌지 않는다(하루 체중으로 식단이 오르내리지 않게) — 체크인 판정이 기준이다.
  */
-export function nutritionPoint(p: ReachTrack, monthIndex: number): MonthPoint {
+export function nutritionPoint(p: ReachTrack, month: number): MonthPoint {
+  const monthIndex = heldMonth((m) => expectedPoint(p.track, p.trackOffset, m)?.phase, seenMonth(p), month);
   const pt = expectedPoint(p.track, p.trackOffset, monthIndex);
   const tail = tailOf(p);
   // 감량 → 고정 → 린매스업: 감량을 일찍 끝냈으면 고정할 몸을 지키는 양으로, 린매스업은 달력대로 시작한다

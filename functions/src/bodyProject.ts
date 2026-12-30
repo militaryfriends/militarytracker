@@ -38,6 +38,7 @@ export interface BodyProjectDoc {
   phases: PhaseSpan[];
   nutrition: Nutrition;
   lastCheckinId: string | null;
+  lastCheckMonth?: number | null;
   /** 체크인에서 목표 몸에 닿았다고 판정된 때(judgeCheckin) — 다음 체크인에서 못 미치면 null. 식단 · 지금 단계가 '고정'으로 바뀌는 기준(engine/reach nutritionPoint, 12/24) */
   reachedAt?: string | null;
   /** 감량 → 고정 → 린매스업 계획에서 감량 목표에 닿은 때(engine/reach cutDone, 12/25) */

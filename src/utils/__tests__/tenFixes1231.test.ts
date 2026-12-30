@@ -13,6 +13,7 @@ import { foreignOne } from '../../../functions/src/mealForeign';
 import { statusFor } from '../../../functions/src/coach/signals';
 import { coachRequest, pickCoachModel } from '../../../functions/src/coach/model';
 import { suggestNext } from '../progression';
+import { nutritionPoint } from '../reach';
 import { lateFinish, totalSets, weekStreak } from '../stats';
 import { checkinStatus } from '../projection';
 
@@ -132,4 +133,18 @@ test('못 먹는 음식이 든 조합은 권하지 않는다', () => {
   const nuts = avoidOf('땅콩 알레르기 있어요. 당뇨 전단계예요');
   assert.ok(hasAvoid('그릭요거트 · 바나나 · 견과류', nuts) && hasAvoid('아몬드', nuts));
   assert.ok(!hasAvoid('그릭요거트 · 바나나', nuts));
+});
+
+test('체크인하지 않으면 더 먹는 단계로 넘어가지 않는다', () => {
+  const pt = (phase: string, weightKg: number) => ({ phase, weightKg }) as never;
+  const track = [pt('cut', 70), pt('cut', 69), pt('keep', 68), pt('keep', 68), pt('gain', 68), pt('gain', 69)];
+  const p = { track, trackOffset: 0, months: 5 };
+  const at = (x: object, m: number) => nutritionPoint({ ...p, ...x }, m);
+  assert.equal(at({ lastCheckinId: null }, 1).weightKg, 69);
+  assert.equal(at({ lastCheckinId: null }, 3).phase, 'cut');
+  assert.equal(at({ lastCheckinId: null }, 3).weightKg, 69);
+  assert.equal(at({ lastCheckinId: 'a', lastCheckMonth: 2 }, 3).phase, 'keep');
+  assert.equal(at({ lastCheckinId: 'a', lastCheckMonth: 2 }, 5).phase, 'keep');
+  assert.equal(at({ lastCheckinId: 'a', lastCheckMonth: 4 }, 5).phase, 'gain');
+  assert.equal(at({ lastCheckinId: 'a' }, 5).phase, 'gain'); // 옛 자료 — 언제 했는지 모르면 달력 그대로
 });

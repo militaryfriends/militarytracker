@@ -373,6 +373,8 @@ export interface BodyProject {
   phases: PhaseSpan[];
   nutrition: Nutrition;
   lastCheckinId?: string | null;
+  /** 마지막 체크인이 몇 개월째였나 — 서버만 적는다(reach.ts heldMonth) */
+  lastCheckMonth?: number | null;
   /** 체크인에서 목표 몸에 닿았다고 판정된 때 — 서버(judgeCheckin)만 적고, 다음 체크인에서 못 미치면 비운다. 식단이 '고정' 칼로리로 바뀌는 기준(reach.ts nutritionPoint, 12/24) */
   reachedAt?: string | null;
   /** 감량 → 고정 → 린매스업 계획에서 감량 목표에 닿은 때 — 서버만 적는다. 그날부터 고정할 몸을 지키는 칼로리(reach.ts cutDone, 12/25) */

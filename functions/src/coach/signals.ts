@@ -13,6 +13,7 @@ import { EX_META } from './catalog';
 import { bodyLines, type BodyIn } from './body';
 import { checkinDue } from './checkin';
 import { fastLossLimit } from '../engine/projection';
+import { heldMonth } from '../engine/reach';
 import { readDiet, type DietIn } from './diet';
 
 export type Phase = 'cut' | 'gain' | 'keep';
@@ -44,6 +45,8 @@ export interface SigProject {
   strategy?: string | null;
   /** 체크인에서 이미 닿은 것 — 'goal' 목표 몸(reachedAt) · 'cut' 감량 목표(cutDoneAt). 앱 식단(engine/reach nutritionPoint)처럼 그 단계를 '유지'로 본다(12/25) */
   done?: 'goal' | 'cut' | null;
+  /** 체크인으로 확인한 달(engine/reach seenMonth) — 그 뒤로는 더 먹는 단계로 넘어가지 않는다 */
+  seen?: number;
 }
 
 export interface SignalInput {
@@ -170,8 +173,8 @@ export const expectedWeightNow = (p: SigProject, now: number) => expectedAt(p, m
 
 export function phaseNow(p: SigProject | null, now: number, fallback: Phase): Phase {
   if (!p) return fallback;
-  const month = Math.floor(monthsSince(p.startedAt, now)) + 1;
-  const span = p.phases.find((s) => month >= s.from && month <= s.to) ?? p.phases[p.phases.length - 1];
+  const spanAt = (m: number) => p.phases.find((s) => m + 1 >= s.from && m + 1 <= s.to) ?? p.phases[p.phases.length - 1];
+  const span = spanAt(heldMonth((m) => spanAt(m)?.phase, p.seen, Math.floor(monthsSince(p.startedAt, now))));
   const phase = span?.phase ?? fallback;
   return p.done === 'goal' || (p.done === 'cut' && phase === 'cut') ? 'keep' : phase;
 }
