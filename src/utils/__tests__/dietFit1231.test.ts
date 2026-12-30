@@ -30,10 +30,11 @@ test('하루 합이 목표의 7% 안이고, 적힌 숫자가 기록될 숫자와
   }
 });
 
-test('표에 없는 음식이 있으면 글을 건드리지 않고 목표라고 적는다', () => {
+test('전부 표에 없거나 다른 말이면 글을 건드리지 않고 목표라고 적는다', () => {
   const t = mealTargets(2000, 120)[1];
-  const r = fitMeal('듣도보도못한무언가 1개, 현미밥 150g', t);
-  assert.equal(r.m, '듣도보도못한무언가 1개, 현미밥 150g');
+  assert.equal(fitMeal('듣도보도못한무언가 1개, 현미밥 150g', t, { fill: false }).m, '듣도보도못한무언가 1개, 현미밥 150g');
+  const r = fitMeal('듣도보도못한무언가 1개', t);
+  assert.equal(r.m, '듣도보도못한무언가 1개');
   assert.equal(r.k, `목표 ${t.kcal}kcal · 단백질 ${t.protein}g`);
 });
 

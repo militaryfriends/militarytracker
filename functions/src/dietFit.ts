@@ -3,7 +3,7 @@
  * 전에는 끼니 옆에 목표를 나눈 값을 '약 430kcal'라고 적기만 했다. 그대로 먹고 '이대로 먹었어요'를 누르면
  * 하루 1,730 목표에 2,369kcal, 2,960 목표에 2,066kcal 가 기록됐다(10명 시뮬레이션). 이제 적힌 값 = 기록될 값이다.
  *  · AI 를 더 부르지 않는다. 숫자가 하나뿐인 항목("현미밥 150g", "달걀 2개")의 양만 바꾸고, 포장 제품("우유 200ml 1팩")은 그대로 둔다.
- *  · 음식표에 없는 항목이 하나라도 있으면 잰 값을 말할 수 없으니 '목표'라고 적는다.
+ *  · 음식표에 없는 항목은 뺀다(한국어). 전부 없거나 다른 말이면 잰 값을 말할 수 없으니 '목표'라고 적는다.
  */
 import { textMeal, type PhotoItem } from './photoMeal';
 import type { MealTarget } from './bodyProject';
@@ -14,10 +14,11 @@ const NUM = /(\d+(?:\.\d+)?)\s*(g|개|줄|장|조각|공기)(?![a-z가-힣])/i;
 /** 한 끼에 하나면 되는 것 — 모자라다고 도시락 두 개를 권하지 않는다 */
 const WHOLE = /도시락|컵밥|덮밥|버거|샌드위치|김밥 \d+줄|국밥|bento|弁当|便当|burger|sandwich/i;
 /** 한 번에 바꾸는 폭 · 가장 적게 · 가장 많이 */
-function range(unit: string, base: number): { step: number; lo: number; hi: number } {
+function range(unit: string, base: number, text = ''): { step: number; lo: number; hi: number } {
   if (unit === 'g') return { step: 10, lo: Math.max(30, Math.min(base, 50), Math.round(base * 0.05) * 10), hi: Math.max(base, Math.min(400, base * 2)) };
   if (unit === '공기') return { step: 0.5, lo: Math.min(base, 0.5), hi: Math.max(base, 2) };
-  return { step: 1, lo: Math.min(base, 1), hi: Math.max(base, Math.min(4, base + 2)) };
+  // 과일은 한 끼에 두 개까지(저녁에 '사과 3개'가 나왔다)
+  return { step: 1, lo: Math.min(base, 1), hi: Math.max(base, Math.min(/바나나|사과|배 |오렌지|복숭아|감 /.test(text) ? 2 : 4, base + 2)) };
 }
 
 function split(menu: string): Part[] {
@@ -44,6 +45,15 @@ function split(menu: string): Part[] {
   return out;
 }
 
+/** 한국어 끼니에서 설명을 걷어 낸다: '닭가슴살 도시락 1개(닭가슴살 200g 기준)' → '닭가슴살 도시락 1개', '셰이크 1병 또는 치즈 2개' → '셰이크 1병' */
+export function plainItem(text: string): string {
+  const out = text
+    .replace(/[(（[][^)）\]]*[)）\]]/g, (x) => (/^[(（[]\s*\d+(?:\.\d+)?\s*(?:g|ml)\s*[)）\]]$/i.test(x) ? x : ' '))
+    .replace(/\s(?:또는|혹은|이나|아니면)\s.*$/, '')
+    .replace(/\s+/g, ' ').trim();
+  return out || text;
+}
+
 const withQty = (p: Part, q: number): string => p.text.replace(NUM, (all, n: string) => all.replace(n, String(q)));
 const total = (items: readonly PhotoItem[]) => ({ k: items.reduce((a, b) => a + b.kcal, 0), p: items.reduce((a, b) => a + b.p, 0) });
 
@@ -65,7 +75,9 @@ export function fitMeal(menu: string, target: MealTarget, o: { store?: boolean; 
     }
     return v;
   };
-  let parts = split(menu);
+  let parts = split(o.fill === false ? menu : split(menu).map((p) => plainItem(p.text) + (/[·+、]/.test(p.sep) ? ` ${p.sep} ` : ', ')).join('').replace(/[\s,·+、]+$/, ''));
+  // 재지 못하는 음식은 빼고 남은 것으로 맞춘다(한국어만) — 남겨 두면 적힌 값과 기록될 값이 다르다. 다 모르면 글 그대로
+  if (o.fill !== false && parts.some((p) => !read(p.text).miss)) parts = parts.filter((p) => !read(p.text).miss);
   let qty = parts.map((p) => p.base);
   if (!parts.length || parts.some((p) => read(p.text).miss)) return { m: menu, k: goal, kcal: null, protein: null };
 
@@ -85,7 +97,7 @@ export function fitMeal(menu: string, target: MealTarget, o: { store?: boolean; 
       const moves: (number | null)[][] = [];
       const one = (from: (number | null)[]) => ps.flatMap((p, i) => {
         if (p.base == null) return [];
-        const r = range(p.unit, p.base);
+        const r = range(p.unit, p.base, p.text);
         return [-r.step, r.step].map((d) => Math.round(((from[i] as number) + d) * 10) / 10)
           .filter((v) => v >= r.lo && v <= r.hi).map((v) => from.map((x, j) => (j === i ? v : x)));
       });
@@ -111,8 +123,8 @@ export function fitMeal(menu: string, target: MealTarget, o: { store?: boolean; 
     const qs = settle(ps, [...qty, Number(m[1])]);
     if (cost(ps, qs) < cost(parts, qty)) { parts = ps; qty = qs; }
   }
-  // 줄여도 넘치면 하나를 뺀다(두 가지는 남긴다)
-  while (parts.length > 2 && sum(parts, qty).k > target.kcal * 1.08) {
+  // 줄여도 넘치면 하나를 뺀다(두 가지는 남기되, 20% 넘게 넘치면 하나까지)
+  while (parts.length > (sum(parts, qty).k > target.kcal * 1.2 ? 1 : 2) && sum(parts, qty).k > target.kcal * 1.08) {
     const tries = parts.map((_, i) => {
       const ps = parts.filter((__, j) => j !== i);
       const qs = settle(ps, qty.filter((__, j) => j !== i));

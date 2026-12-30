@@ -59,6 +59,7 @@ import {
   PHOTO_SCHEMA, PHOTO_SYSTEM, PHOTO_MAX_B64, PHOTO_TYPES, normalizePhoto, relookupItem, sumPhoto, textMeal, type PhotoItem,
 } from './photoMeal';
 import { fitMeal } from './dietFit';
+import { foodRules } from './dietFoods';
 import { LABEL_SCHEMA, LABEL_SYSTEM, normalizeLabel } from './labelPhoto';
 import { allowedNumbers } from './coach/validate';
 
@@ -100,6 +101,8 @@ const MODEL_FAST = MODEL_CHAT;
 // 12/14: 코치를 Haiku 5.5(low · thinking 끔 · JSON 스키마)로 — 평가 154문항(심사 Sonnet 5.5): 4.5 20.82 → 5.5 21.04 / 25,
 // 코드 검사 둘 다 90%, 답 1개 원가 3.1원 → 0.3원. 요청 모양은 coach/model.ts coachRequest
 const MODEL_COACH = 'claude-haiku-5-5';
+/** 식단 — 같은 지시문으로 24일씩 재니 하루 칼로리가 7% 안에 든 날이 4.5 는 75%, 5.5 는 96%(12/31, 진짜 AI) */
+const MODEL_DIET = 'claude-haiku-5-5';
 /** 원가 기록용 가격(USD / 100만 토큰) · 환율 — 대략값, 한도 판단에만 쓴다 */
 const PRICE: Record<string, { in: number; out: number }> = {
   [MODEL_CHAT]: { in: 1, out: 5 },
@@ -246,11 +249,12 @@ async function addCost(uid: string, model: string, u: {
  * 플랜 · 식단 · 리포트: 빠른 모델로 먼저, 형식이 틀리면(parse 가 던지면) 큰 모델로 한 번 더.
  * 연결 · 설정 오류(unavailable 등)는 그대로 올린다.
  */
-async function planCall<T>(o: { system: string; prompt: string; maxTokens: number; uid: string },
+async function planCall<T>(o: { system: string; prompt: string; maxTokens: number; uid: string; fast?: string },
   parse: (raw: string) => T): Promise<T> {
   const base = { system: o.system, messages: [{ role: 'user' as const, content: o.prompt }], maxTokens: o.maxTokens,
     apiKey: ANTHROPIC_API_KEY.value(), uid: o.uid };
-  const fast = await callAnthropic({ ...base, model: MODEL_FAST });
+  const model = o.fast ?? MODEL_FAST;
+  const fast = await callAnthropic({ ...base, model, ...(/haiku-5/.test(model) ? { extra: { thinking: { type: 'disabled' } } } : {}) });
   try {
     return parse(fast);
   } catch (e) {
@@ -554,19 +558,18 @@ function dietLang(lang: Lang): string[] {
 /** 어디서 구하는 음식으로 짤지 — 한국어는 한국 음식, 그 밖은 일반 음식(한국 편의점 · 한국 전용 메뉴 금지) */
 function dietSource(lang: Lang): string {
   return lang === 'ko'
-    ? '끼니별 목표에 맞춰 한국에서 구하기 쉬운 음식으로 구성하라. 음식 이름과 양만 쓰고 칼로리·단백질 숫자는 쓰지 마라.'
+    ? '끼니별 목표에 맞춰 구성하라.'
     : '끼니별 목표에 맞춰 어느 나라 마트에서나 구하기 쉬운 일반 음식(닭가슴살 · 달걀 · 그릭요거트 · 밥 · 오트밀 · 두부 · 생선 · 과일 · 채소 등)으로 구성하라. 김밥 · 제육 · 국밥 · 햇반 같은 한국 전용 메뉴나 한국 편의점 제품 · 브랜드는 쓰지 마라. 음식 이름과 양만 쓰고 칼로리·단백질 숫자는 쓰지 마라.';
 }
 
 /** 식단 프롬프트 공통 규칙 — 알레르기 · 식사 환경 · 단백질 양(12/2 검수) */
 function dietRules(foodLabel: string, allergy: string, lang: Lang = 'ko'): string[] {
-  const out = [
+  // 한국어는 음식표로 재지는 음식 목록에서만 고르게 한다(12/31, dietFoods.ts) — 목록이 환경과 못 먹는 것을 이미 거른다
+  const out = lang === 'ko' ? foodRules(foodLabel, allergyRegex(allergy)) : [
     '메뉴 양은 끼니별 단백질 목표를 실제로 채우게 구체적으로 써라(예: 닭가슴살 150g, 달걀 3개) — 목표보다 적은 양을 쓰지 마라.',
   ];
-  if (/편의점/.test(foodLabel)) {
-    out.push(lang === 'ko'
-      ? '식사 환경이 편의점이다 — 조리가 필요한 메뉴는 쓰지 말고, 편의점에서 바로 사 먹을 수 있는 제품(삼각김밥 · 도시락 · 닭가슴살 · 삶은 달걀 · 샐러드 · 단백질 음료 등)만 써라.'
-      : '식사 환경이 편의점 · 바로 사 먹는 음식이다 — 조리가 필요한 메뉴는 쓰지 말고, 어느 나라 편의점 · 마트에서나 바로 사는 일반 식품(삶은 달걀 · 조리된 닭가슴살 · 샐러드 · 요거트 · 샌드위치 · 바나나 · 단백질 음료 등)만 써라. 특정 나라 편의점 브랜드 · 제품 이름은 쓰지 마라.');
+  if (lang !== 'ko' && /편의점/.test(foodLabel)) {
+    out.push('식사 환경이 편의점 · 바로 사 먹는 음식이다 — 조리가 필요한 메뉴는 쓰지 말고, 어느 나라 편의점 · 마트에서나 바로 사는 일반 식품(삶은 달걀 · 조리된 닭가슴살 · 샐러드 · 요거트 · 샌드위치 · 바나나 · 단백질 음료 등)만 써라. 특정 나라 편의점 브랜드 · 제품 이름은 쓰지 마라.');
   }
   if (allergy && !/^없음/.test(allergy)) out.push(`알레르기·제외(${allergy})에 해당하는 음식과 그것이 들어간 음식(예: 유제품이면 우유 · 요거트 · 치즈 · 버터 · 크림 · 유청 프로틴)은 재료로도 절대 쓰지 마라.`);
   return out;
@@ -598,7 +601,7 @@ async function projectDiet(acc: { uid: string; isAdmin: boolean }, projectId: un
 
   const { result } = await withQuota(acc.uid, 'diet', acc.isAdmin, async () => {
     const avoid = allergyRegex(str(allergy, 120));
-    return planCall({ system: withGuard(DIET_SYSTEM), prompt, maxTokens: 1000, uid: acc.uid },
+    return planCall({ system: withGuard(DIET_SYSTEM), prompt, maxTokens: 1000, uid: acc.uid, fast: MODEL_DIET },
       (raw) => projectMeals(parseJson(raw), targets, avoid, { store: /편의점/.test(FOOD_LABEL[i.food]), ko: lang === 'ko' }));
   });
   return { ...result, kcal: n.kcal, protein: n.proteinG, carb, fat, phase: n.phase };
@@ -631,7 +634,7 @@ export const aiDiet = onCall(
 
     const avoid = allergyRegex(str(d.allergy, 120));
     const { result } = await withQuota(acc.uid, 'diet', acc.isAdmin, async () => {
-      return planCall({ system: withGuard(DIET_SYSTEM), prompt, maxTokens: 1000, uid: acc.uid },
+      return planCall({ system: withGuard(DIET_SYSTEM), prompt, maxTokens: 1000, uid: acc.uid, fast: MODEL_DIET },
         (raw) => projectMeals(parseJson(raw), targets, avoid, { store: /편의점/.test(str(d.foodEnv, 30)), ko: langOf(d.lang) === 'ko' }));
     });
     return result;
