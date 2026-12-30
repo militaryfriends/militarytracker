@@ -8,7 +8,7 @@ import {
   sendEmailVerification,
   User as FirebaseUser,
 } from 'firebase/auth';
-import { doc, setDoc, getDoc, updateDoc, writeBatch, runTransaction } from 'firebase/firestore';
+import { deleteField, doc, setDoc, getDoc, updateDoc, writeBatch, runTransaction } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { auth, db, functions } from './firebase';
 import { User, UserProfile, Plan, UserStats } from '../types';
@@ -214,7 +214,7 @@ export async function saveStats(uid: string, stats: UserStats): Promise<void> {
 export async function saveProfile(uid: string, profile: UserProfile): Promise<void> {
   // 쓰자마자 서버 구독이 낱개 빠진 값을 돌려준다 — 그때 기기 값은 아직 옛 것이라, 올리는 값을 먼저 알려 둔다(equipment.keepPieces)
   noteSaving(profile);
-  await withTimeout(setDoc(doc(db, 'users', uid), { profile: serverProfile(profile) }, { merge: true }));
+  await withTimeout(setDoc(doc(db, 'users', uid), { profile: { ...serverProfile(profile), ...(profile.goal === 'habit' && !profile.strategy ? { strategy: deleteField() } : {}) } }, { merge: true }));
 }
 
 /** 서버에서 읽은 플랜 — confirmed 가 false 면 기기 캐시(오프라인) 답이거나 내 대기 쓰기가 얹힌 답이다 */

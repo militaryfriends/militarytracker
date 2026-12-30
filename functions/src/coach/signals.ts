@@ -102,7 +102,7 @@ export interface Signal {
 
 /** 현황 줄 — 묶음(g)으로 질문 종류에 맞는 것만 모델에 준다 */
 export type StatusGroup = 'phase' | 'week' | 'lifts' | 'habit' | 'weight' | 'plan' | 'project'
-  | 'body' | 'kit' | 'trend' | 'strength' | 'diet_today' | 'diet_week' | 'sodium';
+  | 'body' | 'kit' | 'trend' | 'strength' | 'diet_today' | 'diet_week' | 'sodium' | 'best';
 export interface StatusLine {
   g: StatusGroup;
   t: string;
@@ -294,6 +294,22 @@ export function computeSignals(i: SignalInput): SignalResult {
       seen.add(ex.id);
       if (lifts.length < 6) lifts.push(`${name} ${ex.best.w}kg × ${ex.best.r}회`);
     }
+  }
+  // 최고 기록 · 추정 1RM(12/31) — 앱 '개인 기록' 화면에 있는 숫자를 코치가 모른다고 했다. 같은 식(Epley), 물을 때만 준다(BEST_Q)
+  const top = new Map<string, { w: number; r: number; date: string; n: number }>();
+  for (const l of i.logs) for (const ex of l.exercises) {
+    if (!nameOf(ex.id) || timedId(ex.id)) continue;
+    const had = top.get(ex.id);
+    const n = (had?.n ?? 0) + 1;
+    const b = setsOf(ex).filter((x) => x.w > 0 && x.r > 0).sort((a, c) => e1(c) - e1(a))[0];
+    if (b && (!had || e1(b) > e1(had))) top.set(ex.id, { ...b, date: l.date, n }); else if (had) had.n = n;
+  }
+  const tops = [...top].sort((a, b) => b[1].n - a[1].n).slice(0, 8);
+  if (tops.length) {
+    status.push({ g: 'best', t: `종목별 최고 기록(최근 기록 ${i.logs.length}번 안에서, 추정 1RM 은 Epley 식): ${tops
+      .map(([id, b]) => `${nameOf(id)} ${b.w}kg × ${b.r}회(${md(b.date)}${b.r > 1 ? `, 추정 1RM ${Math.round(e1(b))}kg` : ''})`).join(' · ')}` });
+    const month = i.logs.filter((l) => l.date.slice(0, 7) === today.slice(0, 7)).length;
+    if (month) status.push({ g: 'best', t: `이번 달 운동: ${month}번` });
   }
   if (lifts.length) status.push({ g: 'lifts', t: `종목별 최근 기록: ${lifts.join(' · ')}` });
 
@@ -748,6 +764,10 @@ export const BODY_Q = /인바디|근육량|골격근|체지방|허리\s?둘레|�
 export const EAT_Q = /식단.{0,8}(어때|어땠|평가|봐|괜찮|점검|기록)|(잘|제대로|많이|적게|충분히|얼마나|너무)\s?(먹(고|었|나|는|은)|챙기|드시)|단백질.{0,10}(부족|모자|충분|챙기|잘|채우)|이번\s?주.{0,8}(먹|식단)|평균|how.{0,20}(eating|diet)|enough protein|eat(ing)? (too|enough)|食事.{0,6}(どう|評価|記録)|(食べ(すぎ|過ぎ)|足りて)|饮食.{0,6}(怎么样|评价|记录)|吃(得|的)?.{0,3}(太|够|怎么样)/i;
 /** 오늘 · 어제 이야기 — "오늘 많이 먹었는데 어떡하지" 에 지난 7일 평균을 들이밀지 않는다(오늘 줄로 답한다) */
 const TODAY_Q = /오늘|어제|방금|아까|today|yesterday|just ate|今日|昨日|さっき|今天|昨天|刚才/i;
+/** 오늘 먹은 것을 묻는 말 — 질문 종류가 '운동'으로 갈려도 오늘 합계를 준다(12/31: 두 주 전 대화의 3,312kcal 를 오늘 것이라고 했다) */
+const ATE_TODAY_Q = /(?:오늘|아까|방금|지금까지)[^.?!]{0,14}(?:먹|칼로리|kcal|단백질|탄수|식단)|총\s?몇\s?(?:kcal|칼로리)|(?:ate|eaten|eat|calories|protein)[^.?!]{0,20}today|today[^.?!]{0,24}(?:ate|eaten|eat|calories|protein)|今日[^。？]{0,14}食べ|今天[^。？]{0,10}吃/i;
+/** 최고 기록 · 1RM · 이번 달 횟수를 묻는 말 */
+export const BEST_Q = /최고\s?(?:기록|무게|중량)|개인\s?기록|신기록|1\s?rm|원알엠|\bpr\b|3\s?대|몇\s?(?:kg|키로|킬로)\s?(?:까지|들|쳤|했)|이번\s?달.{0,10}(?:몇\s?번|운동)|personal (?:best|record)|\bmax\b|自己ベスト|最高記録|个人最佳|最好成绩/i;
 const asksWeek = (q: string) => EAT_Q.test(q) && !TODAY_Q.test(q);
 const SODIUM_Q = /나트륨|짜게|짠\s?(거|걸|음식|맛)|싱겁|소금|붓(기|는|고)|부었|부어|sodium|salt|bloat|塩分|ナトリウム|むく|钠|盐|咸|浮肿/i;
 
@@ -781,6 +801,8 @@ export function statusFor(intent: string, r: SignalResult | null, focus: Focus['
   }
   if (intent === 'diet' && (asksWeek(question) || (focus?.mode === 'main' && DIET_FOCUS.includes(focus.key)))) g = [...new Set<StatusGroup>([...g, 'diet_week'])];
   if (intent !== 'app' && SODIUM_Q.test(question)) g = [...new Set<StatusGroup>([...g, 'sodium'])];
+  if (intent !== 'app' && ATE_TODAY_Q.test(question)) g = [...new Set<StatusGroup>([...g, 'diet_today'])];
+  if (intent !== 'app' && BEST_Q.test(question)) g = [...new Set<StatusGroup>([...g, 'best'])];
   if (BODY_Q.test(question)) g = [...new Set<StatusGroup>([...g, 'body', 'strength'])];
   const trends = g.includes('trend') ? new Set(pickTrends(r.status.filter((s) => s.g === 'trend'), question)) : null;
   return r.status.filter((s) => g.includes(s.g) && (s.g !== 'trend' || trends!.has(s))).map((s) => s.t);

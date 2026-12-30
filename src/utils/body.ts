@@ -329,7 +329,8 @@ export function calcBodyStats(
     protein = n.proteinG;
     tagline = tx('{v} 단계 · 내 변화 프로젝트', { v: project.strategy && STRATEGY[project.strategy].phase === pt.phase ? STRATEGY[project.strategy].name : PHASE_WORD[pt.phase] });
   } else {
-    const st0: Strategy | null = p.strategy ?? strategyOfGoal(p.goal);
+    // 습관 만들기로 바꾼 사람에게 옛 감량 방식이 남아 있을 수 있다(합쳐 저장이라 빠진 값이 안 지워졌다, 12/31)
+    const st0: Strategy | null = (p.goal === 'habit' ? null : p.strategy) ?? strategyOfGoal(p.goal);
     // 만 15~17세는 '최대 감량' 속도로 계산하지 않는다 — 예전에 저장된 방식이어도 근육 유지 감량 숫자로(12/21 대표 결정, 저장값은 그대로 둔다)
     const st: Strategy | null = st0 === 'cut_fast' && youngForFastCut(A) ? 'cut' : st0;
     // 저체중(BMI 18.5 미만)인데 감량을 골랐다 — 숫자는 고른 대로 낸다(12/25 대표: "유저 바람대로 해야지"). 권하지 않는다는 말만 카드에 띄운다(GoalCard)

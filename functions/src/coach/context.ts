@@ -98,6 +98,7 @@ export async function loadSignals(
       days?: number; goal?: string; strategy?: string; env?: string; equip?: unknown; focus?: unknown;
     };
     const planDays = (planS.get('days') as unknown[] | undefined)?.length ?? 0;
+    if (profile.goal === 'habit') delete profile.strategy;
     const fallbackPhase: Phase = profile.strategy === 'leanmass' || profile.strategy === 'bulk' ? 'gain'
       : profile.strategy === 'cut' || profile.strategy === 'cut_fast' ? 'cut'
         : profile.goal === 'cut' ? 'cut' : profile.goal === 'muscle' ? 'gain' : 'keep';

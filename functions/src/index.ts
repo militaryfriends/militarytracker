@@ -446,7 +446,7 @@ export const aiPlan = onCall(
         cut_fast: '최대 감량', leanmass: '린매스업', bulk: '벌크업',
       };
       // 만 15~17세는 '최대 감량'으로 짜지 않는다 — 예전에 저장된 방식이어도 근육 유지 감량으로(12/21 대표 결정)
-      const goalKey = p.strategy === 'cut_fast' && youngForFastCut(int(p.age, 25)) ? 'cut' : p.strategy;
+      const goalKey = p.goal === 'habit' ? undefined : p.strategy === 'cut_fast' && youngForFastCut(int(p.age, 25)) ? 'cut' : p.strategy;
       days = Math.min(7, Math.max(1, int(p.days, 3)));
       perDay = p.goal === 'habit' ? 3 : 5;
       head = [
