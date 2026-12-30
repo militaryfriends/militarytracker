@@ -26,7 +26,7 @@ export function mealsAsk(meals: readonly Pick<MealRecord, 't' | 'items' | 'kcal'
   const kcal = Math.round(meals.reduce((a, m) => a + m.kcal, 0)), p = Math.round(meals.reduce((a, m) => a + m.p, 0));
   const lines = (n: number) => [
     day ? t('{d}에 먹은 것이에요.', { d: day }) : t('오늘 먹은 것이에요.'),
-    ...slots.map((x) => `${tr(x.sl)}: ${x.items.slice(0, n).map((i) => `${clean(i.n)} ${fmtQty(i.q)}${tr(i.u)}`).join(', ')}${x.items.length > n ? ` ${t('외 {n}개', { n: x.items.length - n })}` : ''}`),
+    ...slots.map((x) => `${tr(x.sl)}: ${x.items.slice(0, n).map((i) => `${clean(i.n)} ${fmtQty(i.q)}${tr(i.u)}`).join(', ')}${x.items.length > n ? ` ${t('외 {n}개', { n: x.items.length - n })}` : ''}`), // i18n-skip 조각마다 이미 옮긴 글이다
     ...(kcal > 0 ? [t('합계 {k}kcal, 단백질 {p}g', { k: kcal.toLocaleString('ko-KR'), p })] : []),
     day ? t('이날 식단은 어땠나요?') : left ?? t('이대로 괜찮을까요?'),
   ];
