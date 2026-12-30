@@ -337,7 +337,10 @@ export default function SubscribeScreen() {
   const endDate = sub.expiresAt ? fmtDate(sub.expiresAt, {
     month: 'long', day: 'numeric', ...(new Date(sub.expiresAt).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' as const } : {}),
   }) : '';
-  const checking = '결제일이 지나 갱신을 확인하고 있어요. 그동안 그대로 쓰시면 돼요.';
+  // 무료가 막 끝난 사람은 아직 아무 돈도 안 냈다 — '결제일'이라고 하면 돈이 나간 줄 안다(12/31)
+  const checking = inTrial
+    ? '무료 기간이 끝났어요. 이어 쓰기로 하셨는지 확인하고 있어요. 그동안 그대로 쓰시면 돼요.'
+    : '결제일이 지나 갱신을 확인하고 있어요. 그동안 그대로 쓰시면 돼요.';
   const phaseText = phase === 'forever' ? '이용 기간에 제한이 없습니다.'
     : phase === 'checking' ? checking
     : phase === 'renews' ? t('다음 결제일은 {date}입니다.', { date: endDate })
@@ -391,6 +394,15 @@ export default function SubscribeScreen() {
     stuck(e instanceof BillingUnavailable ? e.message : fallback);
   }
 
+  /** 무료로 시작하며 고른 목표 카드 — 시작할 수 없는 카드는 빼고 */
+  function savedGoal() {
+    if (!analysis || !profile?.strategy) return null;
+    try {
+      const c = analyzeBody(analysis.input).projects.find((p) => p.strategy === profile.strategy);
+      return c && !c.fit?.block ? c : null;
+    } catch { return null; }
+  }
+
   /** 서버가 돌려준 새 sub 를 반영한다 */
   function applied(next: Subscription, done: string) {
     patchUser({ sub: next });
@@ -418,6 +430,15 @@ export default function SubscribeScreen() {
     if (chosen) {
       // 결제(체험)되면 바로 맞춤형 프로젝트 진행
       router.replace(`/project/start?${startQ}`);
+      return;
+    }
+    // 무료로 들어가며 목표를 골라 둔 사람 — 결제는 됐는데 홈이 그대로라 시작된 줄 몰랐다. 그 자리에서 이어 준다(12/31, 10명 시뮬레이션)
+    const goal = isProSub(next) && !bodyProject ? savedGoal() : null;
+    if (goal) {
+      showAlert('완료', t('고르신 {name} 목표를 바로 시작할까요? 루틴과 식단을 거기에 맞춰 드려요.', { name: t(goal.name) }), [
+        { text: '나중에', style: 'cancel', onPress: () => router.back() },
+        { text: '바로 시작하기', main: true, onPress: () => router.replace(`/project/start?project=${goal.id}`) },
+      ]);
       return;
     }
     showAlert('완료', done, [{ text: '확인', onPress: () => router.back() }]);
@@ -845,6 +866,9 @@ export default function SubscribeScreen() {
         <Text style={s.notice}>
           {Platform.OS === 'web'
             ? '웹에서는 미리보기만 제공합니다. 구독은 앱에서 진행해주세요.'
+            : inTrial && !isAdmin && playAsks
+            // 위 상자는 '답하지 않으면 결제 없이 끝나요'인데 여기서 '해지하지 않으면 자동 갱신'이라고 해 서로 반대로 읽혔다(12/31)
+            ? '무료가 끝나기 전에 스토어가 계속 쓸지 물어봐요. 답하지 않으면 결제 없이 끝나요. 계속하신 뒤에는 기간 만료 24시간 전까지 해지하지 않으면 자동으로 갱신됩니다. 해지는 기기의 구독 관리 화면에서 언제든 할 수 있습니다.'
             : '구독은 기간 만료 24시간 전까지 해지하지 않으면 자동으로 갱신됩니다. 해지는 기기의 구독 관리 화면에서 언제든 할 수 있습니다.'}
         </Text>
         <View style={s.legalRow}>

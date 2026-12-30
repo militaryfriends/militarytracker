@@ -21,7 +21,7 @@ for (const [a, want] of cases) {
   console.log(`${ok ? '✓' : '✗'} ${got}${ok ? '' : `   (기대: ${want})`}`);
 }
 const def = toneBlock(toneOf({}), 'ko');
-console.log(`${def === null ? '✓' : '✗'} 기본 말투는 가변부에 아무것도 안 붙인다`);
-if (def !== null) bad++;
+console.log(`${/존댓말로 답한다/.test(def ?? '') ? '✓' : '✗'} 기본 말투(존댓말)도 말해 준다`);
+if (!/존댓말로 답한다/.test(def ?? '')) bad++;
 console.log(bad ? `\n${bad}개 틀림` : `\n${cases.length + 1}개 통과`);
 process.exit(bad ? 1 : 0);

@@ -63,6 +63,7 @@ export default function ProjectsScreen() {
   const user = useAuthStore((st) => st.user);
   const a = useAppStore((st) => st.analysis);
   const project = useAppStore((st) => st.project);
+  const profile = useAppStore((st) => st.profile);
   const setAnalysis = useAppStore((st) => st.setAnalysis);
   const { pro, sub } = useEntitlement();
   // 사전 신청(대기자) 무료 자격 — 결제 수단을 등록하면 그 기간만큼 무료(2026-11-28)
@@ -115,7 +116,9 @@ export default function ProjectsScreen() {
     );
   }
 
-  const sel = picked ?? cards.find((p) => p.recommended)?.id ?? cards[0].id;
+  // 무료로 시작하며 고른 목표를 먼저 — 늘 추천(최대 감량)이 골라져 있어 다른 계획을 시작할 뻔했다(12/31, 10명 시뮬레이션)
+  const mine = user?.onboardingDone && !project ? cards.find((p) => p.strategy === profile?.strategy && !p.fit?.block)?.id : undefined;
+  const sel = picked ?? mine ?? cards.find((p) => p.recommended)?.id ?? cards[0].id;
   const targetOn = sel === 'target' && !!target;
   const curCard: CardProject = targetOn ? target!.plan.card : (cards.find((p) => p.id === sel) ?? cards[0]);
   const selName = curCard.name;

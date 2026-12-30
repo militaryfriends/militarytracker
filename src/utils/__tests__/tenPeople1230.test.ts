@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { alarmFirst } from '../coachAsk';
+import { toneBlock, toneOf } from '../../../functions/src/coach/tone';
 import { readHeld } from '../cardioHold';
 
 test('가슴 · 숨 · 쓰러짐은 바로 답하고, 운동 이야기는 지금처럼 코치에게 간다', () => {
@@ -27,4 +28,17 @@ test('코치 화면: 동의 전이면 먼저 답한다. 서버의 정해 둔 글
   assert.ok(s.indexOf('alarmFirst(text)') < s.indexOf('await askCoach('));
   const server = readFileSync('functions/src/coach/intent.ts', 'utf8').replace(/'\s*\+\s*'/g, '');
   assert.ok(server.includes(/content: t\('(말씀하신 증상은[^']+)'\)/.exec(s)![1]));
+});
+
+test('고른 목표가 먼저 골라져 있고, 홈 창에서 무료를 시작해도 그 목표로 이어진다', () => {
+  assert.match(readFileSync('app/project/index.tsx', 'utf8'), /const sel = picked \?\? mine \?\? cards\.find/);
+  const s = readFileSync('app/subscribe.tsx', 'utf8');
+  assert.ok(s.indexOf('savedGoal() : null') < s.indexOf("showAlert('완료', done, [{ text: '확인'"));
+  assert.match(s, /inTrial && !isAdmin && playAsks/);
+});
+
+test('존댓말도 코치에게 말해 준다', () => {
+  assert.match(toneBlock(toneOf({})) ?? '', /존댓말로 답한다/);
+  assert.match(toneBlock(toneOf({ form: 'casual' })) ?? '', /반말로 답한다/);
+  assert.equal(toneBlock(toneOf({}), 'en'), null);
 });
