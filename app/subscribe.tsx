@@ -25,7 +25,7 @@ import { resendVerification } from '../src/services/authService';
 import { setOfferPage } from '../src/services/session';
 import { auth } from '../src/services/firebase';
 import { SUB_STATUS_LABEL, fromOtherStore, isProSub, isStoreSub, subPhase } from '../src/utils/subscription';
-import { OFFER_LABEL, SIGNUP_ASK_UNTIL, askedBuyKey, byInviteCode, codeNeedsCard, listedProductId, noSignupKey, waitlistOffer } from '../src/utils/waitlistOffer';
+import { BUY_WAITING, OFFER_LABEL, SIGNUP_ASK_UNTIL, askedBuyKey, byInviteCode, codeNeedsCard, listedProductId, noSignupKey, waitlistOffer } from '../src/utils/waitlistOffer';
 import { useFreeOffer } from '../src/services/offerUsed';
 import type { Subscription } from '../src/types';
 import { useAppStore } from '../src/stores/appStore';
@@ -485,11 +485,20 @@ export default function SubscribeScreen() {
     const u = auth.currentUser;
     // 홈 안내와 달리 출시 전에도 묻는다. 12월에 14일 무료를 시작해도 놓치는 것은 같다
     if (!u || pro || upgrade || period || sub.waitlist === 'eligible' || sub.waitlist === 'claimed' || Date.now() >= SIGNUP_ASK_UNTIL) { go(); return; }
-    if (await AsyncStorage.getItem(askedBuyKey(u.uid)).catch(() => null)) { go(); return; }
-    const done = () => { AsyncStorage.setItem(askedBuyKey(u.uid), '1').catch(() => {}); };
-    showAlert('사전 신청하셨나요?', '신청할 때 적은 휴대폰 번호로 확인하시면 더 길게 무료로 쓰실 수 있어요. 먼저 시작하시면 그 혜택을 못 받으실 수 있어요.', [
-      { text: '신청 안 했어요', onPress: () => { done(); AsyncStorage.setItem(noSignupKey(u.uid), '1').catch(() => {}); go(); } },
-      { text: '번호로 확인', onPress: () => { done(); setPhoneOpen(true); } },
+    const asked = await AsyncStorage.getItem(askedBuyKey(u.uid)).catch(() => null);
+    if (asked && asked !== BUY_WAITING) { go(); return; }
+    const answer = (v: string) => { AsyncStorage.setItem(askedBuyKey(u.uid), v).catch(() => {}); };
+    // 신청했다고 했는데 아직 확인 전이다(메일을 기다리는 중 등). 그대로 결제로 넘기면 아이폰은 되돌릴 수 없다(12/30)
+    if (asked) {
+      showAlert('사전 신청이 아직 확인되지 않았어요', '신청할 때 적은 이메일이나 번호로 확인하시면 더 길게 무료로 쓰실 수 있어요. 먼저 시작하시면 그 혜택을 못 받으실 수 있어요.', [
+        { text: '그냥 시작하기', onPress: () => { answer('1'); go(); } },
+        { text: '확인하기', onPress: () => setPhoneOpen(true) },
+      ]);
+      return;
+    }
+    showAlert('사전 신청하셨나요?', '신청할 때 적은 이메일이나 번호로 확인하시면 더 길게 무료로 쓰실 수 있어요. 먼저 시작하시면 그 혜택을 못 받으실 수 있어요.', [
+      { text: '신청 안 했어요', onPress: () => { answer('1'); AsyncStorage.setItem(noSignupKey(u.uid), '1').catch(() => {}); go(); } },
+      { text: '신청했어요', onPress: () => { answer(BUY_WAITING); setPhoneOpen(true); } },
     ]);
   }
 
@@ -695,11 +704,11 @@ export default function SubscribeScreen() {
           </View>
         ) : null}
 
-        {/* 명단은 인증된 가입 이메일로만 저절로 확인된다. 못 찾은 사람은 번호로 확인하고, 인증 메일도 그 창에서 다시 받는다.
+        {/* 명단은 인증된 가입 이메일로만 저절로 확인된다. 못 찾은 사람은 그 창에서 인증 메일을 다시 받거나 번호로 확인한다.
             결제 버튼을 누르면 같은 것을 한 번 묻는다(askSignupFirst). 여기 큰 상자까지 있어 두 번 묻던 것을 한 줄로 줄였다(12/29). 인증을 마친 웹은 아래 코드 칸이 번호도 받는다 */}
         {!pro && !offer && sub.waitlist !== 'claimed' && auth.currentUser && (Platform.OS !== 'web' || (!!auth.currentUser.email && !auth.currentUser.emailVerified)) ? (
           <PressableScale style={s.phoneLink} onPress={() => setPhoneOpen(true)} accessibilityRole="button">
-            <Text style={s.phoneLinkTxt}>사전 신청하셨나요? 휴대폰 번호로 확인하기</Text>
+            <Text style={s.phoneLinkTxt}>사전 신청하셨나요? 무료 혜택 확인하기</Text>
           </PressableScale>
         ) : null}
 

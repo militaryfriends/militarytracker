@@ -48,8 +48,22 @@ test('결제창 앞: 새로 시작하는 사람에게만, 닫은 적 없을 때 
   assert.match(s, /onPress=\{\(\) => askSignupFirst\(\(\) => keepFreeFirst\(/);
   assert.match(s, /if \(!u \|\| pro \|\| upgrade \|\| period \|\| sub\.waitlist === 'eligible' \|\| sub\.waitlist === 'claimed' \|\| Date\.now\(\) >= SIGNUP_ASK_UNTIL\) \{ go\(\); return; \}/);
   // 홈 안내를 닫은 것과 따로 적는다. 안 읽고 닫은 대기자도 결제창 앞에서는 한 번 듣는다
-  assert.match(s, /getItem\(askedBuyKey\(u\.uid\)\)[\s\S]{0,60}go\(\); return;/);
+  assert.match(s, /getItem\(askedBuyKey\(u\.uid\)\)[\s\S]{0,120}go\(\); return;/);
+  // 12/30: '신청했어요'는 끝난 답이 아니다. 확인되기 전에 또 누르면 한 번 더 알린다
+  assert.match(s, /if \(asked && asked !== BUY_WAITING\) \{ go\(\); return; \}/);
+  assert.match(s, /text: '신청했어요', onPress: \(\) => \{ answer\(BUY_WAITING\); setPhoneOpen\(true\); \}/);
+  assert.match(s, /text: '그냥 시작하기', onPress: \(\) => \{ answer\('1'\); go\(\); \}/);
   assert.notEqual(app.askedBuyKey('u'), app.noSignupKey('u'));
+});
+
+test('이메일로만 신청한 사람(12/30): 인증 전이면 이메일과 번호 중에 고르고, 메일 화면이 확인된 답을 받는다', () => {
+  const w = read('src/components/WaitlistPhone.tsx');
+  assert.match(w, /emailVerified === false \? 'pick' : 'phone'/);
+  assert.match(w, /onPress=\{\(\) => void sendMail\(\)\}[^>]*>\s*<Text style=\{s\.pickTxt\}>이메일</);
+  assert.match(w, /refreshIdToken\(\)[\s\S]{0,200}refreshSub\(\{ claim: true \}\)/);
+  assert.match(w, /setOfferPage\(true\);\s*return \(\) => setOfferPage\(false\);/);
+  for (const p of ['app/subscribe.tsx', 'src/components/WaitlistNote.tsx']) assert.doesNotMatch(read(p), /휴대폰 번호로 (확인|무료)/, p);
+  assert.match(read('app/auth/signup.tsx'), /가입하시면 이 주소로 인증 메일이 가요\./);
 });
 
 test('다시 묻기: 14일 무료 · 구독 중에는 자격을 걸지 않고, 돌아올 때도 다시 묻는다', () => {

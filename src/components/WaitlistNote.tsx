@@ -4,7 +4,7 @@
  *
  * 12/25: 이메일 인증 전이면 '사전 신청하셨나요?'를 보인다. 인증해야 명단이 확인되는데, 가입할 때 인증 메일을 보낸다는 말이
  * 앱 어디에도 없어 모르고 지나갔다. 사전 신청을 안 한 사람은 닫으면 다시 안 뜬다.
- * 12/29: 신청한 이메일과 다른 이메일로 로그인한 사람에게도 묻는다(askSignup). 누르면 바로 번호 확인 창이 열린다.
+ * 12/29: 신청한 이메일과 다른 이메일로 로그인한 사람에게도 묻는다(askSignup). 누르면 바로 확인 창이 열린다.
  */
 import { useEffect, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
@@ -79,7 +79,7 @@ function AskNote({ waitlist, onPhone }: { waitlist?: string; onPhone: () => void
     <View style={[s.box, s.row]}>
       <PressableScale style={{ flex: 1 }} onPress={onPhone} accessibilityRole="button">
         <Text style={s.title}>사전 신청하셨나요?</Text>
-        <Text style={s.sub}>휴대폰 번호로 무료 혜택을 확인하세요 ›</Text>
+        <Text style={s.sub}>무료 혜택을 확인하세요 ›</Text>
       </PressableScale>
       <PressableScale hitSlop={12} onPress={() => { setHidden(true); AsyncStorage.setItem(noSignupKey(uid), '1').catch(() => {}); }}
         accessibilityRole="button" accessibilityLabel={t('닫기')}>
