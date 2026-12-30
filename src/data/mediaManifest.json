@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-30T04:46:59.112Z",
+  "updatedAt": "2026-12-30T14:15:22.864Z",
   "items": {
     "pushup": {
       "video": "1787760901466325",
@@ -873,6 +873,126 @@
     },
     "jumprope": {
       "poster": "2283420395097697"
+    },
+    "pinpress": {
+      "poster": "4092475056318529"
+    },
+    "ringdips": {
+      "poster": "3572428225119944"
+    },
+    "weighteddip": {
+      "poster": "1603241029511915"
+    },
+    "weightedpullup": {
+      "poster": "3327561068426405"
+    },
+    "cableshrug": {
+      "poster": "561754884775366"
+    },
+    "ropestraightarm": {
+      "poster": "1137538151269497"
+    },
+    "cablerdl": {
+      "poster": "668902276119247"
+    },
+    "weightedchinup": {
+      "poster": "4316293789478371"
+    },
+    "gymballsquat": {
+      "poster": "2266540219939888"
+    },
+    "overheadlunge": {
+      "poster": "881898485765976"
+    },
+    "barbellstepup": {
+      "poster": "4490776465602097"
+    },
+    "monsterwalk": {
+      "poster": "4175705811382006"
+    },
+    "singlelegcalf": {
+      "poster": "3011365457626950"
+    },
+    "smithcalf": {
+      "poster": "4308228184471619"
+    },
+    "dblunge": {
+      "poster": "871930090349368"
+    },
+    "dbreverselunge": {
+      "poster": "4241660022849919"
+    },
+    "barbellreverselunge": {
+      "poster": "2300704860113054"
+    },
+    "dbbulgarian": {
+      "poster": "1587450853894881"
+    },
+    "dbstepup": {
+      "poster": "3430912568782756"
+    },
+    "dbcalfraise": {
+      "poster": "607389620171957"
+    },
+    "bandkickback": {
+      "poster": "3765462359361216"
+    },
+    "onearmdbpress": {
+      "poster": "616286592727714"
+    },
+    "cableshoulderpress": {
+      "poster": "1857400177795705"
+    },
+    "cableyraise": {
+      "poster": "194446091504920"
+    },
+    "cableuprightrow": {
+      "poster": "1750756509636081"
+    },
+    "dbuprightrow": {
+      "poster": "2203568349291578"
+    },
+    "seatedlatraise": {
+      "poster": "1267533309627553"
+    },
+    "bandfacepull": {
+      "poster": "1329453236050384"
+    },
+    "ezuprow": {
+      "poster": "1576274466137149"
+    },
+    "behindbackcablelat": {
+      "poster": "2939456165659890"
+    },
+    "smithuprow": {
+      "poster": "2622986102573905"
+    },
+    "inclinehammer": {
+      "poster": "3612852158252875"
+    },
+    "seateddbcurl": {
+      "poster": "4237474623672293"
+    },
+    "cablereversecurl": {
+      "poster": "791191846571621"
+    },
+    "ezcablecurl": {
+      "poster": "3266957466545515"
+    },
+    "vbarpushdown": {
+      "poster": "4193232479091637"
+    },
+    "ezpushdown": {
+      "poster": "819231794295823"
+    },
+    "weightedplank": {
+      "poster": "4398023746535404"
+    },
+    "bandpallof": {
+      "poster": "3942608462688196"
+    },
+    "kbsnatch": {
+      "poster": "4498672580239669"
     }
   }
 }

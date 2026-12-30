@@ -8,8 +8,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ALL_EX, EQUIP_LABEL, EX, PART_ALL, PART_LABEL, PART_ORDER, STILLS, exById, inPart, isNoLoad, isOneSide, ofPart } from '../../data/exercises';
 import { rirFor, romNote } from '../../data/coaching';
-import { EX_AKA } from '../../data/exerciseAlias';
-import { formByExId } from '../../data/formCheck';
+import { EX_AKA, EX_LIKE } from '../../data/exerciseAlias';
+import { FORM, formByExId } from '../../data/formCheck';
 import { JOINTS, loadOn, patternOf } from '../../data/joints';
 import { cardioById } from '../../data/cardio';
 import type { UserProfile, WorkoutLog } from '../../types';
@@ -29,10 +29,10 @@ const person = (p: Partial<UserProfile> = {}): UserProfile => ({
 const same = (s: string) => s;
 const names = (q: string) => exFind(q, ALL_EX, same).map((e) => e.n);
 
-test('종목 309개 — 이름과 id 가 겹치지 않는다', () => {
+test('종목 350개 — 이름과 id 가 겹치지 않는다', () => {
   assert.equal(EX.length, 181);
   assert.equal(STILLS.length, 18);
-  assert.equal(MORE.length, 110);
+  assert.equal(MORE.length, 151);
   assert.equal(new Set(ALL_EX.map((e) => e.id)).size, ALL_EX.length);
   assert.equal(new Set(ALL_EX.map((e) => e.n)).size, ALL_EX.length);
   for (const e of ALL_EX) assert.equal(exById(e.id), e);
@@ -228,4 +228,83 @@ test('코치 서버 — 초로 재는 종목을 횟수나 1RM 으로 말하지 �
   assert.doesNotMatch(says, /28kg × 40회|파머스 워크 3~6주/);
   assert.match(says, /스모 데드리프트 105kg × 5회/);
   assert.match(run({ [coachKey('farmerwalk')]: 'Farmer walk' }, 'How is my farmer walk weight?'), /Farmer walk: /);
+});
+
+test('도구 · 자세 변형 41개(12/30) — 이름을 치면 옛 종목이 아니라 제 종목이 먼저 나오고, 옛 종목은 제 이름으로 그대로 나온다', () => {
+  const first: [string, string][] = [
+    ['덤벨 런지', 'dblunge'], ['dumbbell lunge', 'dblunge'], ['덤벨 스텝업', 'dbstepup'], ['덤벨 리버스런지', 'dbreverselunge'], ['바벨 백런지', 'barbellreverselunge'], ['바벨 스텝업', 'barbellstepup'],
+    ['덤벨 카프레이즈', 'dbcalfraise'], ['스미스 카프레이즈', 'smithcalf'], ['싱글레그 카프레이즈', 'singlelegcalf'], ['V바 푸시다운', 'vbarpushdown'], ['이지바 푸시다운', 'ezpushdown'],
+    ['시티드 덤벨컬', 'seateddbcurl'], ['시티드 사레레', 'seatedlatraise'], ['덤벨 루마니안 데드리프트', 'dbrdl'], ['케이블 루마니안 데드리프트', 'cablerdl'], ['중량 플랭크', 'weightedplank'],
+    ['중량 딥스', 'weighteddip'], ['링 딥스', 'ringdips'], ['중량 친업', 'weightedchinup'], ['중량 풀업', 'weightedpullup'], ['중량 턱걸이', 'weightedpullup'], ['케이블 슈러그', 'cableshrug'], ['핀 프레스', 'pinpress'],
+    ['덤벨 업라이트로우', 'dbuprightrow'], ['케이블 업라이트로우', 'cableuprightrow'], ['이지바 업라이트로우', 'ezuprow'], ['스미스 업라이트로우', 'smithuprow'], ['밴드 팔로프 프레스', 'bandpallof'],
+    ['밴드 페이스풀', 'bandfacepull'], ['인클라인 해머컬', 'inclinehammer'], ['덤벨 불가리안', 'dbbulgarian'], ['케틀벨 스내치', 'kbsnatch'], ['짐볼 스쿼트', 'gymballsquat'], ['오버헤드 런지', 'overheadlunge'],
+    ['몬스터 워크', 'monsterwalk'], ['로프 암풀다운', 'ropestraightarm'], ['원암 숄더프레스', 'onearmdbpress'], ['케이블 숄더프레스', 'cableshoulderpress'], ['케이블 리버스컬', 'cablereversecurl'],
+    ['이지바 케이블컬', 'ezcablecurl'], ['비하인드백 케이블 레터럴레이즈', 'behindbackcablelat'], ['밴드 킥백', 'bandkickback'], ['케이블 Y레이즈', 'cableyraise'],
+    // 옛 이름은 옛 종목 그대로
+    ['런지', 'lunge'], ['스텝업', 'stepup'], ['카프레이즈', 'calfraise'], ['푸시다운', 'pushdown'], ['덤벨컬', 'dbcurl'], ['사레레', 'latraise'], ['루마니안', 'rdl'], ['플랭크', 'plank'], ['딥스', 'dipschest'],
+    ['친업', 'chinup'], ['풀업', 'pullup'], ['업라이트로우', 'uprow'], ['팔로프', 'pallofpress'], ['페이스풀', 'facepull'], ['해머컬', 'hammercurl'], ['불가리안', 'bulgarian'], ['암풀다운', 'straightarmpull'], ['리버스런지', 'reverselunge'],
+  ];
+  const wrong = first.filter(([q, id]) => exFind(q, ALL_EX, same)[0]?.id !== id).map(([q, id]) => `${q} → ${exFind(q, ALL_EX, same).slice(0, 3).map((e) => e.id).join()} (바란 것 ${id})`);
+  assert.deepEqual(wrong, []);
+  assert.equal(MORE.slice(110).length, 41);
+  for (const e of MORE.slice(110)) assert.ok(first.some(([, id]) => id === e.id), e.id);
+  // 같은 별명이 두 종목에 적히지 않는다(새 종목 기준)
+  const fold = (s: string) => s.toLowerCase().replace(/[\s-]/g, '');
+  const owner = new Map<string, string>();
+  for (const [id, v] of Object.entries(EX_AKA)) for (const a of v.split(', ')) owner.set(fold(a), id);
+  for (const e of MORE.slice(110)) for (const a of [e.n, ...EX_AKA[e.id].split(', ')]) assert.ok((owner.get(fold(a)) ?? e.id) === e.id, `${e.id} ${a} ${owner.get(fold(a))}`);
+});
+
+test('옮긴 별명 51개(옛 종목 23개, 12/30): 치면 새 종목이 맨 위, 전에 나오던 종목도 아래에 나온다', () => {
+  const moved: Record<string, string> = {
+    bench: '핀 프레스',
+    dipschest: '중량 딥스, 링 딥스, weighted dips, ring dips',
+    pullup: '중량 풀업, 중량 턱걸이, weighted pull up',
+    chinup: '중량 친업, weighted chin up',
+    rdl: '덤벨 루마니안 데드리프트, 덤벨 rdl, dumbbell romanian deadlift, db rdl',
+    facepull: '밴드 페이스풀, band face pull',
+    straightarmpull: '로프 풀다운',
+    shrug: '케이블 슈러그, cable shrug',
+    lunge: '덤벨 런지, dumbbell lunge',
+    reverselunge: '덤벨 리버스런지',
+    stepup: '덤벨 스텝업',
+    calfraise: '덤벨 카프레이즈, 싱글레그 카프레이즈, single leg calf raise, dumbbell calf raise',
+    dbshoulderpress: '원암 숄더프레스, one arm shoulder press',
+    latraise: '시티드 사레레, seated lateral raise',
+    uprow: '케이블 업라이트로우, 덤벨 업라이트로우, 이지바 업라이트로우, cable upright row',
+    dbcurl: '시티드 덤벨컬, seated dumbbell curl',
+    hammercurl: '인클라인 해머컬, incline hammer curl',
+    pushdown: 'V바 푸시다운, v bar pushdown',
+    plank: '중량 플랭크, weighted plank',
+    pallofpress: '밴드 팔로프 프레스',
+    bandwalk: '몬스터 워크, monster walk',
+    calfraisemc: '스미스 카프레이즈, 스미스머신 카프레이즈, smith machine calf raise',
+    dbsnatch: '케틀벨 스내치, kettlebell snatch',
+  };
+  assert.equal(Object.keys(moved).length, 23);
+  assert.deepEqual([...new Set(Object.values(EX_LIKE))].sort(), Object.keys(moved).sort());
+  const fresh = new Set(MORE.slice(110).map((e) => e.id));
+  const wrong: string[] = [];
+  let n = 0;
+  for (const [old, v] of Object.entries(moved)) for (const q of v.split(', ')) {
+    n++;
+    const l = exFind(q, ALL_EX, same).map((e) => e.id);
+    if (!fresh.has(l[0]) || EX_LIKE[l[0]] !== old || l.indexOf(old) < 1 || new Set(l).size !== l.length) wrong.push(`${q} → ${l.slice(0, 4).join()} (옛 ${old})`);
+  }
+  assert.equal(n, 51);
+  assert.deepEqual(wrong, []);
+  for (const [a, b] of Object.entries(EX_LIKE)) assert.ok(fresh.has(a) && !!exById(b) && !fresh.has(b), `${a} ${b}`);
+});
+
+test('새 종목 41개: 꿀팁(실수 2줄 · 올바른 수행 3줄)이 다 있고 다른 종목 글을 그대로 쓰지 않는다', () => {
+  const all = FORM.flatMap((f) => [...f.w, ...f.c].map((s) => [s, f.exId] as const));
+  for (const e of MORE.slice(110)) {
+    const f = FORM.filter((x) => x.exId === e.id);
+    assert.equal(f.length, 1, e.id);
+    assert.deepEqual([f[0].w.length, f[0].c.length], [2, 3], e.id);
+    for (const s of [...f[0].w, ...f[0].c]) {
+      assert.ok(s.trim().length > 5, `${e.id} ${s}`);
+      assert.deepEqual(all.filter(([x, id]) => x === s && id !== e.id).map(([, id]) => id), [], `${e.id} ${s}`);
+    }
+  }
 });

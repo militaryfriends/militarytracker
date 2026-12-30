@@ -109,7 +109,7 @@ const LIKED = /(?:(?:바꿔|넣어|추가해|빼)\s?(?:주신|준|주셔서|줘�
 /** 둘을 견주는 물음("풀업이랑 랫풀다운 중에 뭐가 더 어려워요?") · 힘들지만 좋다는 말 — 바꾸고 싶다는 말이 같이 있으면 아니다 */
 const COMPARE = /(?:뭐가|뭐는|어떤\s?게|어느\s?(?:게|쪽이|것이)|둘\s?중)\s?(?:에\s?)?(?:더|제일|가장|덜)|차이(?:가|는|점)?\s?(?:뭐|있|커|큰)|\bwhich (?:one )?(?:is|are|'?s|feels?) (?:\w+ )?(?:hard|easi|tough|better|best|more|less)|\b(?:hard|easi|tough|bett|heavi|strong|saf)\w*er than\b|difference between|どちら|どっち|違いは|(?:けど|でも|が、)好き|好きです(?!か)|哪个(?:更|比较|最)|区别|差别/i;
 /** 무게를 얼마나 · 언제 올리는지 묻는 말 — 종목을 바꿔 달라는 말이 아니다 */
-const HOW_HEAVY = /무게[를는은]?\s?(?:언제|얼마|몇)|\b(?:how (?:much|heavy)|(?:add|adding|increase|put on) (?:more )?weight|more weight (?:on|with)[^.!?]{2,40} than)\b|(?:重さ|重量)[はをが]?\s?(?:いつ|どれ|どの|何)|多重|加重/i;
+const HOW_HEAVY = /무게[를는은]?\s?(?:언제|얼마|몇)|\b(?:how (?:much|heavy)|(?:add|adding|increase|put on) (?:more )?weight|more weight (?:on|with)[^.!?]{2,40} than)\b|(?:重さ|重量)[はをが]?\s?(?:いつ|どれ|どの|何)|多重|加重(?![ァ-ヶ])/i; // 加重ディップス 처럼 뒤에 가타카나가 붙으면 일본어 종목 이름이다(중량 딥스)
 const WANTS_SWAP = /말고|대신|바꾸|바꿔|바꿀|교체|대체|다른|딴|빼|넣|추가|\b(?:instead|swap\w*|switch\w*|replac\w*|alternative\w*|other|another|else|change|add)\b|代わ|かわり|変え|替え|別の|他の|ほか|以外|追加|入れ|换|代替|替代|除了|别的|其他|加|改/i;
 /** 남의 이야기 — 내 루틴을 바꿀 말이 아니다 */
 const SOMEONE = /(?:친구|남편|아내|와이프|신랑|여친|남친|엄마|아빠|어머니|아버지|부모님|동생|언니|누나|오빠|할머니|할아버지|딸|아들|애들|아이|동료|선배|후배)(?:가|이|는|은|한테|에게|께서|께|랑|이랑|네|분|들)|\bmy (?:friend|buddy|husband|wife|girlfriend|boyfriend|partner|mom|mum|dad|mother|father|parents|brother|sister|son|daughter|kids?|client|coworker|roommate|grandma|grandpa)s?\b|(?:友達|友人|夫|妻|旦那|主人|奥さん|嫁|彼女|彼氏|母|父|両親|弟|妹|兄|姉|息子|娘|子ども|子供|同僚|先輩|後輩)(?:さん)?(?:が|は|に|も|と|の)|(?:朋友|老公|老婆|女朋友|男朋友|对象|妈妈?|爸爸?|父母|弟弟|妹妹|哥哥|姐姐|儿子|女儿|孩子|同事|同学)/i;

@@ -698,10 +698,12 @@ export default function SubscribeScreen() {
 
         {/* 판 적 없는 가격에 줄을 긋는 대신, 언제 얼마가 되는지와 지금 시작하면 그대로라는 것을 적는다(12/25 대표) */}
         {rise ? (
-          <View style={s.yearBox}>
-            <Text style={s.dayTxt}>{t('지금은 출시가예요. {date}부터 월 {price}원이에요.', { date: fmtDate(`${rise.from}T00:00:00`, { month: 'long', day: 'numeric' }), price: rise.price })}</Text>
-            <Text style={[s.yearSub, { color: colors.mid }]}>{t('그 전에 시작하시면 구독하는 동안 계속 월 {price}원이에요.', { price: fmtNum(pickedProduct.amount ?? 0) })}</Text>
-          </View>
+          // 큰 상자였다 — 결제를 재촉하는 것처럼 보여 작은 한 줄로(12/31 대표 "작게 표시해"). 날짜를 안 정했으면 날짜 없이
+          <Text style={s.trialNote}>
+            {rise.from
+              ? t('지금은 출시가예요. {date}부터 월 {price}원이고, 그 전에 시작하시면 구독하는 동안 계속 월 {now}원이에요.', { date: fmtDate(`${rise.from}T00:00:00`, { month: 'long', day: 'numeric' }), price: rise.price, now: fmtNum(pickedProduct.amount ?? 0) })
+              : t('지금은 출시가예요. 나중에 월 {price}원으로 올라도, 지금 시작하시면 구독하는 동안 계속 월 {now}원이에요.', { price: rise.price, now: fmtNum(pickedProduct.amount ?? 0) })}
+          </Text>
         ) : null}
 
         {/* 명단은 인증된 가입 이메일로만 저절로 확인된다. 못 찾은 사람은 그 창에서 인증 메일을 다시 받거나 번호로 확인한다.

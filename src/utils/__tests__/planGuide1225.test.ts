@@ -48,7 +48,7 @@ test('출시가 안내는 월간 PREMIUM을 고른 때만, 표 바로 아래 결
 
 test('먼저 시작한 사람의 가격은 올리지 않는다 — 앱과 약관이 같은 약속', () => {
   const [law, changes] = readFileSync('public/terms.html', 'utf8').split('버전 1.2에서 바뀌는 내용');
-  assert.match(screen, /그 전에 시작하시면 구독하는 동안 계속 월 \{price\}원이에요\./);
+  assert.match(screen, /지금 시작하시면 구독하는 동안 계속 월 \{now\}원이에요\./);
   assert.match(law, /출시 가격\(한국 기준 월 9,900원\)에 프리미엄 월 구독을 시작한 회원에게는 구독을 이어 가는 동안 그 가격을 올리지 않습니다\./);
   // 조건은 '안 끊기' 하나뿐 — 연간 · 맥스로 갔다 와도 같다
   assert.match(law, /그동안 다른 구독으로 바꿨다가 프리미엄 월 구독으로 돌아와도 같은 가격입니다\./);

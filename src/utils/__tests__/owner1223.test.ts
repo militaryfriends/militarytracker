@@ -29,7 +29,7 @@ test('출시가 → 오르는 날 예고 — 판 적 없는 정가에 줄을 긋
   // 그 날이 되면 말이 사라진다(가격은 스토어 값으로 오른다)
   assert.equal(priceRiseOf(prem, '2027-02-01', rise), null);
   // 날짜가 없거나 이상하면 말하지 않는다
-  for (const from of ['', '2월 1일', '2027-2-1']) assert.equal(priceRiseOf(prem, '2027-01-01', { from, amount: 12900 }), null);
+  for (const from of ['2월 1일', '2027-2-1']) assert.equal(priceRiseOf(prem, '2027-01-01', { from, amount: 12900 }), null);
   // 이미 올랐거나 다른 통화 · 다른 상품이면 말하지 않는다
   assert.equal(priceRiseOf({ ...prem, amount: 12900 }, '2027-01-01', rise), null);
   assert.equal(priceRiseOf({ ...prem, amount: 5.99, currency: 'USD' }, '2027-01-01', rise), null);

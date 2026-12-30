@@ -347,7 +347,7 @@ export default function ProjectsScreen() {
               <Text style={s.ctaTxt}>{curCard.fit?.block ? '이 카드로는 시작할 수 없어요' : pro ? tx('{selName} 프로젝트 바로 시작하기', { selName }) : tx('{selName}으로 시작하기', { selName })}</Text>
             </PressableScale>
             <Text style={s.price}>{priceLine}</Text>
-            {rise ? <Text style={s.price}>{tx('출시가예요 · {date}부터 월 {price}원', { date: fmtDate(`${rise.from}T00:00:00`, { month: 'long', day: 'numeric' }), price: rise.price })}</Text> : null}
+            {rise ? <Text style={s.price}>{!rise.from ? tx('출시가예요 · 구독하는 동안 계속 월 {now}원', { now }) : tx('출시가예요 · {date}부터 월 {price}원', { date: fmtDate(`${rise.from}T00:00:00`, { month: 'long', day: 'numeric' }), price: rise.price })}</Text> : null}
             <PressableScale scaleTo={PRESS_SCALE.card} dimDisabled={false} onPress={askDecline} disabled={busy} style={[s.decline, !pro && s.free]} accessibilityRole="button">
               {/* 저장하는 동안 눌린 걸 보인다(12/21 — 아무 반응이 없어 멈춘 것처럼 보였다) */}
               {busy ? <ActivityIndicator size="small" color={colors.mid} /> : <Text style={s.declineTxt}>{pro ? '나중에' : '무료로 시작하기'}</Text>}
