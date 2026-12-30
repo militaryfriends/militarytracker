@@ -13,10 +13,10 @@ const read = (p: string) => readFileSync(p, 'utf8');
 /** 스토어가 답한 목록 — 값이 같아도 새 물건이다(기본값과 구분) */
 const store = (more: Partial<SubProduct> = {}): SubProduct[] => DEFAULT_PRODUCTS.map((p) => (p.id === 'mt_pro_monthly' ? { ...p, ...more } : { ...p }));
 
-test('올리는 날을 아직 안 정했다 — 앱은 오르는 값도 날짜도 말하지 않는다', () => {
+test('올리는 날을 아직 안 정했다 — 작게 한 줄, 날짜는 말하지 않는다', () => {
   assert.equal(PRICE_RISE.from, '');
   for (const d of ['2027-01-01', '2027-03-30', '2027-04-01', '2027-06-01']) {
-    assert.equal(riseOf(store()[0], d), null);
+    assert.deepEqual(riseOf(store()[0], d), { from: '', price: '12,900' });
     assert.equal(keepOf('mt_pro_monthly_wait3m', store(), d), null);
   }
 });

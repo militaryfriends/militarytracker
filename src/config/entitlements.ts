@@ -147,10 +147,10 @@ export const DEFAULT_PRODUCTS: readonly SubProduct[] = [...PRODUCTS, ...YEARLY_P
  */
 export const PRICE_RISE: { from: string; amount: number } = { from: '', amount: 12900 };
 const comma = (n: number): string => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-/** 예고할 것이 있으면 { 날짜, '12,900' }. 월간 프리미엄 · 원화 · 아직 그 날 전 · 지금 더 쌀 때만 */
+/** 예고할 것이 있으면 { 날짜, '12,900' }. 월간 프리미엄 · 원화 · 아직 그 날 전 · 지금 더 쌀 때만. 날짜를 안 정했으면 from 이 '' — 화면은 날짜 없이 말한다 */
 export function priceRiseOf(p: Pick<SubProduct, 'id' | 'amount' | 'currency'>, today: string, rise = PRICE_RISE): { from: string; price: string } | null {
   if (p.id.split(':')[0] !== 'mt_pro_monthly' || p.currency !== 'KRW' || !p.amount || p.amount >= rise.amount) return null;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(rise.from) || today >= rise.from) return null;
+  if (rise.from !== '' && (!/^\d{4}-\d{2}-\d{2}$/.test(rise.from) || today >= rise.from)) return null;
   return { from: rise.from, price: comma(rise.amount) };
 }
 /** 출시가(9,900원)로 시작한 프리미엄 월간 — 대기자용 둘까지 */
