@@ -42,7 +42,7 @@ import { dropLine, lineFor, lineIn, lineNote, lineTurn } from './coach/line';
 import { stopsLine } from './coach/lineTalk';
 import { heardOf, heardText } from './coach/heard';
 import { todayOf, todayText, tuneLine } from './coach/today';
-import { langOf, type Lang } from './coach/en';
+import { langOf, poundsLine, type Lang } from './coach/en';
 import { DEFAULT_TONE, toneBlock, toneOf } from './coach/tone';
 import {
   loadSignals, loadSaid, markSaid, loadLines, saveLines, cleanExNames, signalsText, loadMemory, saveMemory,
@@ -963,6 +963,7 @@ export const aiCoach = onCall(
       // '운동 조절' 은 회원이 아픈 곳 · 시간 · 몸 상태를 말했을 때만 꺼낸다(12/25)
       const adjust = !!day?.tune || routed.injury || !!routed.healed || stillHurt
         || adjustAsked(routed.intent, messages.filter((m) => m.role === 'user').map((m) => m.content));
+      const lb = poundsLine(question, ...status, context);
       messages[last] = {
         role: 'user',
         content: buildTurn({
@@ -973,7 +974,7 @@ export const aiCoach = onCall(
             // 임신 · 위기 · 섭식 이야기에는 먹은 것을 기록하라는 말을 얹지 않는다
             ...(cares.some((c) => c.hush) ? [] : heardText(heardOf(req.data?.heard), lang, link || routed.intent === 'app')),
           ], healed: routed.healed,
-          status, focus, win, data: context,
+          status: lb ? [...status, lb] : status, focus, win, data: context,
           know: knowFor(routed.intent, question, context, day?.tune ? 'tune' : day ? 'sheet' : null), step: stepFor(routed.intent, sig, context), warn,
           question: question.replace(TAGS, ''),
           lang, memory, tone: toneBlock(tone, lang),

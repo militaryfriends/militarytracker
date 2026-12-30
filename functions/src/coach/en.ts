@@ -135,6 +135,16 @@ export const warnLineEn = (what: string) => `I know it's hard, but avoid ${WARN_
 export const RETRY_LANG_EN = ' 답은 이번에도 영어로 쓴다.';
 
 /** 질문마다 붙이는 언어 블록(prompt.buildTurn) */
+/**
+ * 파운드로 물으면 킬로 값을 파운드로 바꿔 자료에 넣어 준다 — "앱 기록이 kg 라 파운드로 못 바꾼다" 고 세 번 거절했다(12/31).
+ * 셈은 서버가 한다(모델이 지어낸 숫자는 검사에서 걸린다). 정수로 반올림.
+ */
+export function poundsLine(question: string, ...from: string[]): string | null {
+  if (!/\b(?:lbs?|pounds?)\b/i.test(question)) return null;
+  const kgs = [...new Set([question, ...from].join('\n').match(/\d+(?:\.\d+)?(?=\s?kg\b)/gi) ?? [])].slice(0, 16);
+  return kgs.length ? `회원이 파운드로 물었다 — 바꾼 값: ${kgs.map((k) => `${k}kg = ${Math.round(Number(k) * 2.20462)}lb`).join(' · ')}. 이 값으로 파운드로 답한다(기록은 kg 로 저장된다고만 덧붙일 수 있다)` : null;
+}
+
 export const LANG_BLOCK_EN = '<lang>en — 이 답의 모든 글(text · next · warning · cheer · 식단 카드 음식 이름)을 자연스러운 영어로 쓴다. change 칸의 세 이름만은 옮기지 말고 한국어 그대로 둔다. '
   + "호칭은 '회원님' 대신 그냥 you. 숫자 · 단위는 그대로. "
   // 12/9 대표 — 한국 시장은 한국어만. 영어 · 일본어 회원에게는 한국 편의점 제품 · 한국 전용 메뉴를 권하지 않는다

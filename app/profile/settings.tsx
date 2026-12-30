@@ -169,7 +169,7 @@ export default function SettingsScreen() {
     const billing = !!manageUrl && isProSub(sub) && sub.status !== 'canceled';
     const warn = [
       billing ? t('계정을 지워도 스토어 구독은 끝나지 않고 계속 결제돼요. 먼저 구독을 해지해 주세요.') : '',
-      t('운동 기록·체중·플랜이 모두 삭제되며 되돌릴 수 없습니다. 진행할까요?'),
+      t('운동 · 끼니 · 체중 기록과 플랜, 내 변화 프로젝트, 코치 대화가 모두 삭제되며 되돌릴 수 없습니다. 진행할까요?'),
       // 지우려는데 로그인 창이 또 떠서 놀라지 않게 미리 말한다
       appleOnDelete() ? t('삭제를 누르면 Apple 창이 한 번 더 떠요. Apple 계정 연결을 끊는 확인이에요.') : '',
     ].filter(Boolean).join('\n\n');
@@ -669,7 +669,7 @@ function CoachDietRow() {
     <View style={[s.consentRow, s.consentNext]}>
       <View style={{ flex: 1 }}>
         <Text style={s.setTitle}>코치가 식단 기록 보기</Text>
-        <Text style={s.setSub}>켜면 오늘과 지난 7일에 먹은 칼로리 · 단백질 · 나트륨 합계를 목표와 견줘 답해요. 이 합계는 외부 AI 서비스(미국)으로 보내고, 음식 이름은 보내지 않아요.</Text>
+        <Text style={s.setSub}>켜면 오늘과 지난 7일에 먹은 칼로리 · 단백질 · 나트륨 합계를 목표와 견줘 답해요. 이 합계는 외부 AI 서비스(미국)로 보내고, 음식 이름은 보내지 않아요.</Text>
       </View>
       <Switch
         value={on}

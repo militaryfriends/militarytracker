@@ -37,6 +37,8 @@ export const FOREIGN: [string, string, string, string][] = [
   ['스파게티', 'spaghetti', 'スパゲッティ|スパゲティ', '意大利面条'],
   ['식빵', 'bread|toast|sliced bread|white bread|whole wheat bread|slice of bread', '食パン|トースト', '吐司|面包片|土司|全麦面包'],
   ['빵', 'bun|roll|bread roll|pastry', 'パン|菓子パン|ロールパン', '面包'],
+  ['난', 'pita|pita bread|pitta|pitta bread|flatbread', 'ピタパン', '皮塔饼'],
+  ['고구마튀김', 'sweet potato fry', 'さつまいもフライ', '炸红薯条'],
   ['베이글', 'bagel', 'ベーグル', '贝果'],
   ['크로와상', 'croissant', 'クロワッサン', '可颂|牛角包'],
   ['팬케이크', 'pancake|hotcake', 'パンケーキ|ホットケーキ', '松饼|煎饼'],

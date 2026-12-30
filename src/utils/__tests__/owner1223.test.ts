@@ -60,11 +60,11 @@ test("줄임말 — 화면 글자 · 번역 사전 · 코치 문구에 '밀프'�
 
 test('AI 동의 — 무엇을 외부 AI 로 보내는지 묻기 전에 밝힌다. 회사 이름은 방침에만(12/30 대표)', () => {
   const meal = readFileSync(join('src', 'services', 'mealService.ts'), 'utf8');
-  assert.match(aiConsentTextSrc(), /외부 AI 서비스\(미국\)으로 전송됩니다/);
+  assert.match(aiConsentTextSrc(), /외부 AI 서비스\(미국\)로 전송됩니다/);
   assert.match(aiConsentTextSrc(), /개인정보처리방침 3절/);
   // 식단 합계는 설정 스위치를 켜는 것이 곧 동의라, 코치 탭 카드와 같은 문장을 쓴다
-  for (const f of [join('app', 'tabs', 'coach.tsx'), join('app', 'profile', 'settings.tsx')]) assert.match(readFileSync(f, 'utf8'), /이 합계는 외부 AI 서비스\(미국\)으로 보내고/, f);
-  assert.equal(meal.match(/사진이 외부 AI 서비스\(미국\)으로 전송되어/g)?.length, 2);
+  for (const f of [join('app', 'tabs', 'coach.tsx'), join('app', 'profile', 'settings.tsx')]) assert.match(readFileSync(f, 'utf8'), /이 합계는 외부 AI 서비스\(미국\)로 보내고/, f);
+  assert.equal(meal.match(/사진이 외부 AI 서비스\(미국\)로 전송되어/g)?.length, 2);
   for (const l of ['en', 'ja', 'zh']) {
     const d = JSON.parse(readFileSync(join('src', 'i18n', l, 'ui.json'), 'utf8')) as Record<string, string>;
     const rows = Object.entries(d).filter(([k]) => /외부 AI 서비스/.test(k));

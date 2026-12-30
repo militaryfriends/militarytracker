@@ -176,7 +176,10 @@ function lookup(ko: string): string | undefined {
 /** 값이 끼는 문장 · Text 를 안 지나는 글자 */
 export function t(ko: string, vars?: Vars): string {
   if (useLangStore.getState().lang === 'ko') return fill(ko, vars);
-  return fill(lookup(ko) ?? ko, vars);
+  const out = fill(lookup(ko) ?? ko, vars);
+  // '1 days left' — 숫자가 1이면 단수로(12/31)
+  return vars && useLangStore.getState().lang === 'en'
+    ? out.replace(/(^|[^\d.,])1 (day|set|week|month|workout|minute|hour|check-in)s\b/g, '$11 $2').replace(/\b1 times\b/g, '1 time') : out;
 }
 
 /** Text 가 쓰는 것 — 통째로 사전에 있을 때만 바꾼다(없으면 그대로) */

@@ -10,6 +10,7 @@ import { careKind } from '../coachCare';
 import { hearMeals } from '../coachHear';
 import { allergenLines, textFoods } from '../../../functions/src/coach/care';
 import { foreignOne } from '../../../functions/src/mealForeign';
+import { poundsLine } from '../../../functions/src/coach/en';
 import { statusFor } from '../../../functions/src/coach/signals';
 import { coachRequest, pickCoachModel } from '../../../functions/src/coach/model';
 import { suggestNext } from '../progression';
@@ -147,4 +148,9 @@ test('체크인하지 않으면 더 먹는 단계로 넘어가지 않는다', ()
   assert.equal(at({ lastCheckinId: 'a', lastCheckMonth: 2 }, 5).phase, 'keep');
   assert.equal(at({ lastCheckinId: 'a', lastCheckMonth: 4 }, 5).phase, 'gain');
   assert.equal(at({ lastCheckinId: 'a' }, 5).phase, 'gain'); // 옛 자료 — 언제 했는지 모르면 달력 그대로
+});
+
+test('파운드로 물으면 킬로 값을 바꿔서 준다', () => {
+  assert.equal(poundsLine('is my bench improving?', '벤치 27.5kg'), null);
+  assert.match(poundsLine('how much is 25 kg in pounds?', '벤치 27.5kg')!, /25kg = 55lb · 27\.5kg = 61lb/);
 });
