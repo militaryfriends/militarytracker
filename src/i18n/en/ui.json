@@ -1428,7 +1428,7 @@
  "아직 {left}세트가 남았어요. 완료한 세트는 저장돼요.": "{left} sets left. Completed sets will be saved.",
  "운동 완료하고 저장": "Finish workout and save",
  "{PART_LABEL} · {rxText} · {rir}번 더 할 힘 남기기": "{PART_LABEL} · {rxText} · Leave {rir} reps in the tank",
-  "영상과 달리 무릎을 바닥에 대고 하세요": "Unlike the video, keep your knees on the floor",
+  "영상과 달리 무릎은 바닥에": "Knees on the floor, not as shown",
  "영상 다시 펼치기": "Expand video again",
  "{v}번 {v2}{v3}": "#{v} {v2}{v3}",
  "다음 {v}세트": "Next: set {v}",

@@ -1226,7 +1226,7 @@ const SessionBody = memo(function SessionBody() {
                     작은 칸 + 준비 중 문구면 이 줄이 '종목 교체' 버튼과 겹쳐서(320폭 1.3배) 뺀다 — 세트 · 횟수는 바로 아래 칸에 있다(12/26) */}
                 {(pending || words) && metaTight ? null : <Text style={s.exPart} numberOfLines={3}>{!e || !shown ? '' : timed || rirFor(e).form
                   ? tx('{PART_LABEL} · {rxText} · 자세가 무너지기 전까지', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(shown) })
-                  : tx('{PART_LABEL} · {rxText} · {rir}번 더 할 힘 남기기', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(shown), rir: shown.rir })}</Text>}
+                  : tx('{PART_LABEL} · {rxText} · {rir}번 더 할 힘 남기기', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(shown), rir: shown.rir }).replace(/\d번 더 할 힘 남기기/, (x) => x.replace(/ /g, '\u00a0'))}</Text>}
               </View>
               {metaTight || kb ? null : (
                 <PressableScale onPress={() => setPicker('swap')} hitSlop={10} accessibilityLabel={tx('종목 교체')} style={s.swapBtn}>
@@ -1742,7 +1742,7 @@ const s = themed(() => StyleSheet.create({
   exName: { fontSize: 19, fontWeight: '800', color: colors.onMedia, letterSpacing: -0.3 },
   exPart: { fontSize: 12, color: colors.onMediaSub, marginTop: 3 },
   exPending: { fontSize: 12, marginBottom: 3 },
-  exAlias: { fontSize: 13, fontWeight: '700', color: colors.onMedia, marginBottom: 3 },
+  exAlias: { fontSize: 12, fontWeight: '700', color: colors.onMedia, marginBottom: 3 },
   // 영상도 사진도 없는 종목 — 자세 글(위) + 이름 · 처방(아래, 영상 위에 겹치던 것과 같은 자리)
   guide: { position: 'absolute', left: 14, right: 14, top: 14 },
   guideNote: { color: colors.muted, fontSize: 12 },
