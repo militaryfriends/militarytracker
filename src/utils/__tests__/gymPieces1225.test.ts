@@ -133,7 +133,7 @@ test('서버에는 예전 이름만 올린다 — 저장 규칙(firestore.rules)
   assert.equal(serverProfile(plain), plain);
   // 저장 함수 둘 다 서버용으로 바꿔 올린다
   const src = read('src/services/authService.ts');
-  assert.equal((src.match(/profile: serverProfile\(profile\)/g) ?? []).length, 2);
+  assert.equal((src.match(/profile: (?:\{ \.\.\.)?serverProfile\(profile\)/g) ?? []).length, 2);
   assert.ok(!/\{ profile \}|\{ profile, onboardingDone/.test(src));
 });
 
