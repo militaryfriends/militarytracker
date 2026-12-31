@@ -389,6 +389,9 @@ npm run secrets:pull     # 금고 → 이 기기
   RevenueCat 대시보드: entitlement `pro`, offering `default` 에 월간 패키지(상품 `mt_pro_monthly`).
 - **대기자 명단**(Tally 폼: 이름 · 이메일 · 휴대폰) — `functions/src/waitlist.ts`. 명단은 `waitlist/{sha256}` 해시만.
   관리자 탭 › 대기자 명단 등록(CSV 붙여넣기, 기준일 이전 90일 · 이후 30일) → `subGrant({ waitlist })`.
+  최종 명단은 2027-01-01 0시 13분에 넣었다(1,752명 · 3개월 82 · 1개월 1,670). 등록 화면의 '명단 n개'는 사람이 아니라 이메일 · 번호 항목 수다.
+- **대기자 현황**(2027-01-01) — 관리자 탭 › 대기자 현황(`app/profile/waitlist-track.tsx`) → `subGrant({ waitlistTrack: true })` → `waitlist.ts` `waitlistTrack` · 계산 `waitlistTrackPure.ts`.
+  신청 → 가입 → 결제 수단 등록 → 유료 사람 수와 가입한 사람 한 명씩의 단계. 명단이 해시라 가입 전인 사람은 수로만 보인다. 열 때 12시간 넘게 안 물어본 스토어 구독을 40명까지 RevenueCat 에 다시 묻는다. **함수 배포가 화면보다 먼저.**
   **12/13: 관리자가 앱에서 실시간으로** — 같은 화면 맨 위 '혜택 기간'(신청일 기준 · 모두 3개월 · 모두 1개월, `serverConfig/waitlist.mode`, `subGrant({ waitlistMode })`)과 '한 명 추가'.
   방식을 바꾸면 '무료 받기' 전인 확인된 계정(`sub.waitlist` eligible)의 `waitlistDays` 를 서버가 바로 고쳐 쓴다(앱이 users 문서를 구독해 화면 · 결제창이 바로 바뀜). 무료 기간을 시작한 사람(claimed)은 못 바꾼다.
   **한 신청자는 한 계정만**(12/29 대표) — 이메일이나 번호가 하나라도 겹치는 신청은 모두 한 사람으로 묶고(`waitlistPure.ts` `sameApplicant`, 항목의 `rows`), 무료를 시작한 뒤 탈퇴한 신청은 `spent` 로 남긴다. `rows` 는 명단을 넣을 때 쌓이니, 서버를 올린 뒤 명단을 한 번 더 넣어야 예전 명단에도 적용된다.
