@@ -138,7 +138,7 @@ export default function WaitlistAdmin() {
         <Body>
           <PressableScale style={s.now} onPress={() => router.push('/profile/waitlist-track')} accessibilityRole="button">
             <View style={s.nowBody}>
-              <Text style={s.nowTitle}>{info ? t('가입한 대기자 {n}명 중 {m}명이 결제 수단을 등록했어요', { n: info.eligible + info.claimed, m: info.claimed }) : infoFailed ? '대기자 수를 불러오지 못했어요' : '불러오는 중…'}</Text>
+              <Text style={s.nowTitle}>{info ? t('혜택을 확인한 대기자 {n}명 중 {m}명이 결제 수단을 등록했어요', { n: info.eligible + info.claimed, m: info.claimed }) : infoFailed ? '대기자 수를 불러오지 못했어요' : '불러오는 중…'}</Text>
               <Text style={s.nowSub}>{info ? t('등록된 이메일 · 번호 {n}개. 한 명씩 보려면 누르세요', { n: fmtNum(info.listed) }) : ' '}</Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.muted} />
