@@ -19,6 +19,7 @@ import { guideItem, saysBrand } from '../utils/guideText';
 import { eatTable } from './eatTable';
 import { MEAL_READ_MAX, mergeMeals, mergeMealsSince, type MealMarks } from '../utils/mealMerge';
 import { cleanLabel, type LabelRead } from '../utils/myFoods';
+import { askAgain, callText, callWhy } from '../utils/callError';
 import { QuotaExceeded, SubscriptionRequired } from './aiService';
 
 export interface PhotoResult {
@@ -65,7 +66,8 @@ function rethrow(e: unknown): never {
     throw new SubscriptionRequired(err.message, d.feature ?? 'photo_meal');
   }
   // 서버 문구(한국어 고정)를 그대로 띄우지 않는다 — 영 · 일 화면에 한국어가 섞이고, 원가 상한으로 줄어든 장수는 limit 에만 있다(12/21)
-  if (err?.code === 'functions/resource-exhausted') {
+  // 한도를 다 쓴 것은 서버가 까닭(reason)을 함께 준다. 까닭이 없으면 사람이 몰려 서버에 닿지 못한 것이다(1/1 — '오늘 다 썼어요'라고 잘못 말했다)
+  if (err?.code === 'functions/resource-exhausted' && d?.reason) {
     const limit = Number(d?.limit) || 0;
     throw new QuotaExceeded(
       limit ? t('오늘 사진 기록 {n}장을 모두 썼어요. 내일 다시 쓸 수 있어요.', { n: limit }) : t('오늘 사진 기록을 모두 사용했어요.'),
@@ -73,6 +75,8 @@ function rethrow(e: unknown): never {
     );
   }
   if (err?.code === 'functions/invalid-argument') throw new Error(t('사진을 읽지 못했어요. 다른 사진으로 다시 해 주세요.'));
+  const why = callWhy(e);
+  if (why === 'busy' || why === 'offline') throw new Error(t(callText(e, '')));
   throw new Error(t('사진을 읽지 못했어요. 잠시 후 다시 해 주세요.'));
 }
 
@@ -92,7 +96,7 @@ export async function recognizePhoto(dataUrl: string): Promise<PhotoResult> {
   if (!m) throw new Error(t('사진을 읽지 못했어요. 다른 사진으로 다시 해 주세요.'));
   try {
     const call = httpsCallable(functions, 'aiCoach', { timeout: TIMEOUT_MS });
-    const res = await call({ photo: { type: m[1], data: m[2] } });
+    const res = await askAgain(() => call({ photo: { type: m[1], data: m[2] } }));
     return cleanResult((res.data as { photo?: unknown })?.photo);
   } catch (e) {
     rethrow(e);
@@ -122,7 +126,7 @@ let labelOn: boolean | null = null;
 export async function labelEnabled(): Promise<boolean> {
   if (labelOn != null) return labelOn;
   try {
-    const res = await httpsCallable(functions, 'aiCoach', { timeout: 10_000 })({ label: {} });
+    const res = await askAgain(() => httpsCallable(functions, 'aiCoach', { timeout: 10_000 })({ label: {} }));
     labelOn = (res.data as { label?: { enabled?: unknown } })?.label?.enabled === true;
     return labelOn;
   } catch {
@@ -135,7 +139,7 @@ export async function readLabel(dataUrl: string): Promise<LabelRead> {
   const m = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(dataUrl);
   if (!m) throw new Error(t('사진을 읽지 못했어요. 다른 사진으로 다시 해 주세요.'));
   try {
-    const res = await httpsCallable(functions, 'aiCoach', { timeout: TIMEOUT_MS })({ label: { type: m[1], data: m[2] } });
+    const res = await askAgain(() => httpsCallable(functions, 'aiCoach', { timeout: TIMEOUT_MS })({ label: { type: m[1], data: m[2] } }));
     return cleanLabel((res.data as { label?: unknown })?.label);
   } catch (e) {
     rethrow(e);
@@ -146,7 +150,7 @@ export async function readLabel(dataUrl: string): Promise<LabelRead> {
 export async function relookupItems(items: MealEntryItem[]): Promise<PhotoResult> {
   try {
     const call = httpsCallable(functions, 'aiCoach', { timeout: 15_000 });
-    const res = await call({ mealLookup: items.map(({ n, q, u, k1, p1, sure }) => ({ n, q, u, k1, p1, sure })) });
+    const res = await askAgain(() => call({ mealLookup: items.map(({ n, q, u, k1, p1, sure }) => ({ n, q, u, k1, p1, sure })) }));
     return cleanResult((res.data as { photo?: unknown })?.photo);
   } catch (e) {
     rethrow(e);
@@ -184,7 +188,7 @@ export async function lookupTextResult(names: string[]): Promise<{ items: MealEn
   const blank = (n: string): MealEntryItem => ({ n: n.slice(0, 40), q: 100, u: 'g', kcal: 0, p: 0, k1: 0, p1: 0, approx: true, sure: 'low' });
   try {
     const call = httpsCallable(functions, 'aiCoach', { timeout: 15_000 });
-    const res = await call({ mealText: list });
+    const res = await askAgain(() => call({ mealText: list }));
     const items = cleanResult((res.data as { photo?: unknown })?.photo).items;
     return { items: fromGuide(items.length ? items : list.map(blank), list), failed: false };
   } catch {

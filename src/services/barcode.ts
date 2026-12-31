@@ -6,31 +6,37 @@
  */
 import { httpsCallable } from 'firebase/functions';
 import { functions } from './firebase';
+import { askAgain } from '../utils/callError';
 import { parseBarAnswer, type BarAnswer } from '../utils/barcodeItem';
 
 /** 서버가 '켜짐'이라 답한 적이 있나 — 한 번 켜진 것을 보면 이 실행 동안은 다시 묻지 않는다 */
 let on = false;
-/** '꺼짐'이라 답했거나 못 불렀으면 이 시각까지 다시 묻지 않는다(식단 탭을 열 때마다 서버를 부르지 않게) */
+/** '꺼짐'이라 답했으면 이 시각까지 다시 묻지 않는다(식단 탭을 열 때마다 서버를 부르지 않게) */
 let quietUntil = 0;
 const QUIET_MS = 10 * 60_000;
 
 async function call(data: { code?: string; name?: string }, timeout: number): Promise<BarAnswer | null> {
   const fn = httpsCallable(functions, 'barcodeLookup', { timeout });
-  const out = parseBarAnswer((await fn(data)).data);
+  const out = parseBarAnswer((await askAgain(() => fn(data))).data);
   on = !!out;
   if (!out) quietUntil = Date.now() + QUIET_MS;
   return out;
 }
 
-/** 바코드 기능이 켜져 있나 — 못 불렀으면 꺼짐으로 본다 */
+/** 못 물었을 때 다시 묻기까지 — 식단 탭은 한 번만 묻고 계속 떠 있어서, 그 한 번을 놓치면 앱을 다시 켤 때까지 바코드 버튼이 없었다(1/1) */
+const RETRY_MS = [2_000, 8_000, 20_000];
+
+/** 바코드 기능이 켜져 있나 — 꺼짐이라 답했으면 false. 못 불렀으면 몇 번 더 묻고, 그래도 안 되면 이번에는 꺼짐으로 본다 */
 export async function barcodeEnabled(): Promise<boolean> {
-  if (on) return true;
-  if (Date.now() < quietUntil) return false;
-  try {
-    return !!(await call({}, 10_000));
-  } catch {
-    quietUntil = Date.now() + QUIET_MS;
-    return false;
+  for (let i = 0; ; i++) {
+    if (on) return true;
+    if (Date.now() < quietUntil) return false;
+    try {
+      return !!(await call({}, 10_000));
+    } catch {
+      if (i >= RETRY_MS.length) return false;
+      await new Promise((r) => setTimeout(r, RETRY_MS[i]));
+    }
   }
 }
 

@@ -7,17 +7,19 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { httpsCallable } from 'firebase/functions';
 import { functions } from './firebase';
+import { askAgain } from '../utils/callError';
 import { parseMessAnswer, type MessDay, type MessUnit } from '../utils/mess';
 
 const KEY = 'mt-mess-unit';
 let units: MessUnit[] | null = null;
 let quietUntil = 0;
 const QUIET_MS = 10 * 60_000;
+const FAIL_QUIET_MS = 15_000;
 /** 같은 날 같은 부대는 이 실행 동안 다시 묻지 않는다 */
 const memo = new Map<string, MessDay>();
 
 async function call(data: { unit?: string; date?: string }, timeout: number): Promise<MessDay | null> {
-  const out = parseMessAnswer((await httpsCallable(functions, 'messMenu', { timeout })(data)).data);
+  const out = parseMessAnswer((await askAgain(() => httpsCallable(functions, 'messMenu', { timeout })(data))).data);
   units = out?.units ?? null;
   if (!out) quietUntil = Date.now() + QUIET_MS;
   return out;
@@ -30,7 +32,8 @@ export async function messUnits(): Promise<MessUnit[]> {
   try {
     return (await call({}, 10_000))?.units ?? [];
   } catch {
-    quietUntil = Date.now() + QUIET_MS;
+    // 꺼졌다고 답한 것이 아니라 못 부른 것 — 금방 다시 묻는다(예전엔 10분 동안 부대 식단 칸이 사라졌다, 1/1)
+    quietUntil = Date.now() + FAIL_QUIET_MS;
     return [];
   }
 }

@@ -24,22 +24,31 @@ async function secretKey(): Promise<string> {
   return v;
 }
 
+/** 붐비거나(429) 잠깐 실패하면(5xx) 한 번 더 — 결제 직후라면 이 한 번이 '결제했는데 안 열려요'를 가른다(1/1) */
+const AGAIN_MS = 700;
+
 async function fetchSubscriber(uid: string, key: string, timeoutMs: number): Promise<RcSubscriber> {
-  let res: Response;
-  try {
-    res = await fetch(API + encodeURIComponent(uid), {
-      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-  } catch (e) {
-    logger.error('revenuecat unreachable', { e: String(e) });
-    throw new HttpsError('unavailable', '구독 정보를 확인하지 못했습니다. 잠시 후 다시 시도해주세요.');
+  const end = Date.now() + timeoutMs;
+  for (let tried = 1; ; tried++) {
+    let res: Response | null = null;
+    let why = '';
+    try {
+      res = await fetch(API + encodeURIComponent(uid), {
+        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(Math.max(500, end - Date.now())),
+      });
+      if (res.ok) return ((await res.json()) as { subscriber?: RcSubscriber }).subscriber ?? {};
+      why = (await res.text()).slice(0, 300);
+    } catch (e) {
+      why = String(e);
+    }
+    const again = tried < 2 && (!res || res.status === 429 || res.status >= 500) && end - Date.now() > AGAIN_MS * 3;
+    if (!again) {
+      logger.error(res ? 'revenuecat error' : 'revenuecat unreachable', { status: res?.status ?? 0, body: why });
+      throw new HttpsError('unavailable', '구독 정보를 확인하지 못했습니다. 잠시 후 다시 시도해주세요.');
+    }
+    await new Promise((r) => setTimeout(r, AGAIN_MS + Math.random() * 500));
   }
-  if (!res.ok) {
-    logger.error('revenuecat error', { status: res.status, body: (await res.text()).slice(0, 300) });
-    throw new HttpsError('unavailable', '구독 정보를 확인하지 못했습니다. 잠시 후 다시 시도해주세요.');
-  }
-  return ((await res.json()) as { subscriber?: RcSubscriber }).subscriber ?? {};
 }
 
 /**
