@@ -2,36 +2,42 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { AUTO_SET_MAX_MS, AUTO_SET_MS, onAt, setPhase, noticeTime } from '../setPhase';
+import { REST_PAST_MAX_MS, noticeTime, onAt, padAct, setPhase } from '../setPhase';
 
 const read = (p: string) => readFileSync(p, 'utf8');
 const T = 1_000_000_000;
 const p = (o: Partial<Parameters<typeof setPhase>[0]>) => setPhase({ restEndsAt: null, on: null, now: T, ...o });
 
 test('첫 세트: 시작을 누르기 전에는 세트 차례, 누르면 하는 중', () => {
-  assert.deepEqual(p({}), { phase: 'ready', since: null, rested: false, flipAt: null });
-  assert.deepEqual(p({ on: T - 24_000 }), { phase: 'doing', since: T - 24_000, rested: false, flipAt: null });
+  assert.deepEqual(p({}), { phase: 'ready', since: null, rested: false });
+  assert.deepEqual(p({ on: T - 24_000 }), { phase: 'doing', since: T - 24_000, rested: false });
 });
 
-test('쉬는 중 → 끝나면 세트 차례 → 안 눌러도 20초 뒤에는 하는 중(버튼을 두 번 누르지 않게)', () => {
+test('쉬는 시간이 끝나도 [시작]을 누르기 전에는 언제까지나 세트 차례다(12/31 대표: 저절로 "세트 완료"로 바뀌지 않게)', () => {
   const end = T;
   assert.equal(p({ restEndsAt: end, now: end - 1 }).phase, 'rest');
-  assert.deepEqual(p({ restEndsAt: end, now: end }), { phase: 'ready', since: null, rested: true, flipAt: end + AUTO_SET_MS });
-  assert.equal(p({ restEndsAt: end, now: end + AUTO_SET_MS - 1 }).phase, 'ready');
-  // 시간은 쉬는 시간이 끝난 때부터 센다
-  assert.deepEqual(p({ restEndsAt: end, now: end + AUTO_SET_MS }), { phase: 'doing', since: end, rested: false, flipAt: end + AUTO_SET_MAX_MS });
-  // 오래 손대지 않았으면 다시 세트 차례
-  assert.equal(p({ restEndsAt: end, now: end + AUTO_SET_MAX_MS }).phase, 'ready');
+  for (const later of [0, 19_000, 21_000, 60_000, 9 * 60_000, 3 * 3600_000]) {
+    assert.deepEqual(p({ restEndsAt: end, now: end + later }), { phase: 'ready', since: null, rested: true }, String(later));
+  }
+  assert.equal(p({ on: end + 5_000, now: end + 6_000 }).phase, 'doing');
 });
 
-test('접어 둔 동안에는 세트를 하고 있다고 보지 않고, 돌아오면 그때부터 20초를 센다', () => {
-  const end = T;
-  assert.deepEqual(p({ restEndsAt: end, now: end + 300_000, away: true }), { phase: 'ready', since: null, rested: true, flipAt: null });
-  const back = end + 300_000;
-  assert.equal(p({ restEndsAt: end, now: back + 5_000, backAt: back }).phase, 'ready');
-  assert.deepEqual(p({ restEndsAt: end, now: back + AUTO_SET_MS, backAt: back }).since, back);
-  // 쉬는 중에 돌아왔으면 쉬는 시간이 끝난 때부터
-  assert.equal(p({ restEndsAt: end, now: end + 1_000, backAt: end - 30_000 }).flipAt, end + AUTO_SET_MS);
+test('무게 · 횟수를 맞추는 칸의 빨간 버튼: 시작 전에는 "세트 완료"가 나오지 않는다(12/31 대표)', () => {
+  const act = (phase: 'rest' | 'ready' | 'doing', o: { setDone?: boolean; mine?: boolean } = {}) => padAct({ phase, setDone: false, mine: true, ...o });
+  assert.equal(act('ready'), 'start');
+  assert.equal(act('doing'), 'done');
+  // 쉬는 중에 다음 세트를 맞추면 닫기만 — 타이머는 그대로
+  assert.equal(act('rest'), 'ok');
+  // 하는 중에 다른 세트를 미리 맞춰도 그 세트가 끝난 것으로 기록되지 않는다. 끝낸 세트를 고칠 때도 닫기만
+  for (const ph of ['rest', 'ready', 'doing'] as const) { assert.equal(act(ph, { mine: false }), 'ok'); assert.equal(act(ph, { setDone: true }), 'ok'); }
+  const sp = read('src/components/SessionPlayer.tsx');
+  assert.equal(sp.split('act={padAct({ phase, ').length - 1, 2);
+  assert.match(sp, /if \(act === 'ok'\) \{ closePad\(\); return; \}\s*if \(act === 'start'\) \{ closePad\(\); startSet\(\); return; \}/);
+  for (const f of ['SetPad', 'SetWheel']) {
+    const t = read(`src/components/session/${f}.tsx`);
+    assert.match(t, /const main = act === 'start' \? tx\('\{v\}세트 시작', \{ v: no \}\) : act === 'done' \? tx\('세트 완료'\) : tx\('확인'\);/);
+    assert.equal(t.split("tx('세트 완료')").length - 1, 1, f);
+  }
 });
 
 test('시작을 누른 것은 그 세트에만 — 다른 세트 · 다른 종목 · 깨진 저장본이면 없던 일', () => {
@@ -50,10 +56,10 @@ test('저장소: 시작하면 쉬는 시간이 끝나고, 세트를 완료하거
   assert.match(s, /idx !== s\.exIdx && s\.setOn \? \{ setOn: null \} : \{\}/);
 });
 
-test('운동 화면: 시작 직후의 누름이 세트 완료가 되지 않고, 건너뛰기도 시작과 같은 길', () => {
+test('운동 화면: 시작 직후의 누름이 세트 완료가 되지 않는다. 화면의 건너뛰기는 쉬는 시간만 끝내고, 시작 버튼이 없는 알림의 [휴식 끝내기]는 시작까지(12/31)', () => {
   const sp = read('src/components/SessionPlayer.tsx');
   assert.match(sp, /beginSet\(nxt\.si\);\s*mainAt\.current = Date\.now\(\);/);
-  assert.equal(sp.split('onSkip={skipRest}').length - 1, 2);
+  assert.equal(sp.split('onSkip={stopRest}').length - 1, 2);
   assert.match(sp, /if \(nxt\) startSet\(\);\s*else stopRest\(\);/);
 });
 
@@ -70,19 +76,15 @@ test('접어 두기: 묻지 않고 접고, 화면은 지우지 않는다(타이�
   assert.match(read('src/components/TabBar.tsx'), /\(docked \? MINI_H \+ MINI_GAP : 0\)/);
 });
 
-test('나갈 때 알림의 시간은 화면과 같은 규칙 — [시작]을 안 눌러도 센다(12/28)', () => {
+test('나갈 때 알림의 시간은 화면과 같은 규칙(12/28 · 12/31)', () => {
   const end = 1_000_000_000_000;
   const n = (o: Partial<Parameters<typeof noticeTime>[0]>) => noticeTime({ restEndsAt: null, on: null, now: end, ...o });
   // [시작]을 누른 세트
   assert.deepEqual(n({ on: end - 5_000 }), { doing: true, since: end - 5_000 });
-  // 쉬는 시간이 끝나고 20초가 지나 화면이 저절로 '하는 중' — 예전에는 알림에 시간이 없었다
-  assert.deepEqual(n({ restEndsAt: end, now: end + AUTO_SET_MS + 1_000 }), { doing: true, since: end });
-  // 휴식이 막 끝났을 때 나가면 끝난 때부터 센다(글자는 '세트 차례' 그대로)
-  assert.deepEqual(n({ restEndsAt: end, now: end + 3_000 }), { doing: false, since: end });
+  // 시작을 안 눌렀으면 휴식이 끝난 때부터 센다(글자는 '세트 차례' 그대로)
+  for (const later of [3_000, 21_000, 300_000]) assert.deepEqual(n({ restEndsAt: end, now: end + later }), { doing: false, since: end });
   // 쉬는 중에는 줄어드는 시간이 따로 있다. 첫 세트 앞 · 10분 넘게 손대지 않은 운동에는 시간이 없다
   assert.deepEqual(n({ restEndsAt: end + 30_000 }), { doing: false, since: null });
   assert.deepEqual(n({}), { doing: false, since: null });
-  assert.deepEqual(n({ restEndsAt: end, now: end + AUTO_SET_MAX_MS + 1 }), { doing: false, since: null });
-  // 접어 두고 다른 탭을 보던 중이면 세트를 하고 있다고 하지 않는다. 휴식이 끝난 지 얼마인지만
-  assert.deepEqual(n({ restEndsAt: end, now: end + 60_000, away: true }), { doing: false, since: end });
+  assert.deepEqual(n({ restEndsAt: end, now: end + REST_PAST_MAX_MS + 1 }), { doing: false, since: null });
 });
