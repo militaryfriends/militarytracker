@@ -35,6 +35,7 @@ import { askAiConsent, hasAiConsent, revokeAiConsent } from '../../src/services/
 import { loadDietPref, setDietPref, useDietPref } from '../../src/services/coachDiet';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { openStoreReview } from '../../src/services/storeReview';
+import { openWithShot } from '../../src/services/feedbackShot';
 import { PlanLock, PlanTag, PlanTags } from '../../src/components/PlanMark';
 import { SUB_STATUS_LABEL, isProSub } from '../../src/utils/subscription';
 import { LEGAL, LEGAL_NEXT_FROM } from '../../src/config/entitlements';
@@ -272,7 +273,7 @@ export default function SettingsScreen() {
           </View>
           <Text style={s.subChev}>›</Text>
         </PressableScale>
-        <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => router.push('/profile/feedback?from=settings')} accessibilityRole="button">
+        <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => { void openWithShot(() => router.push('/profile/feedback?from=settings')); }} accessibilityRole="button">
           <View style={{ flex: 1 }}>
             <Text style={s.subTitle}>의견 · 오류 보내기</Text>
             <Text style={s.subSub}>이상하거나 불편한 점을 사진과 함께 알려 주세요</Text>

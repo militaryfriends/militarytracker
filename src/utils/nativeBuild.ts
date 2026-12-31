@@ -94,6 +94,8 @@ export type NativePart =
   | 'stopwatch'
   /** 같은 스톱워치를 아이폰 잠금 화면 · 다이내믹 아일랜드에(modules/workout-live + plugins/withWorkoutLive, 12/28). 쓰는 곳: services/liveActivity */
   | 'stopwatchLive'
+  /** 안드로이드가 서버에서 보낸 알림을 받을 수 있는 빌드(google-services.json 이 든 빌드, 12/31). 아직 없다. 아이폰은 이 표 없이도 받는다. 쓰는 곳: services/reminders pushToken */
+  | 'androidPush'
   /** 앱 안 브라우저 창(expo-web-browser) — 카카오 · 네이버 로그인처럼 웹 창으로 다녀오는 일을 나중에 코드 푸시로 붙일 때 쓴다. 지금 쓰는 화면은 없다 */
   | 'webBrowser';
 let parts: Record<string, unknown> | null = null;

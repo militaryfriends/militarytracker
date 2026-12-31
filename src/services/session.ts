@@ -47,6 +47,7 @@ import { latestServerCreatedAt, mergeByCreatedAt, replaceWithFresh, userSignatur
 import { pullBody } from '../utils/bodySync';
 import { isRecentAccount, onboardFirst, onboardedKey } from '../utils/newAccount';
 import { askAccount, companiesOf, loginWays, passwordGone } from '../utils/socialLogin';
+import { forgetFeedbackPush, syncFeedbackPush } from './feedbackPush';
 import { forgetMyFoods } from './myFoods';
 import { saveMessUnit } from './mess';
 import { forgetYear } from './year';
@@ -242,6 +243,8 @@ async function recheckSub(uid: string): Promise<void> {
 /** 로그아웃 — 구독을 먼저 끊는다(로그아웃 뒤 권한 오류가 구독으로 날아오지 않게). keepWays = 이 기기에서 어떻게 로그인했는지를 남긴다 */
 export async function logoutUser(keepWays = true): Promise<void> {
   if (keepWays) rememberWays(useAuthStore.getState().user);
+  // 관리자 폰의 '새 의견 알림' 주소 — 로그아웃한 뒤에는 지울 권한이 없어 먼저(12/31). 관리자가 아니면 아무 일도 없다
+  await forgetFeedbackPush().catch(() => {});
   endSession();
   // 스토어 결제 계정도 떼어 둔다 — 다음 로그인 계정에 이 사람의 구매가 붙지 않게
   void logOutStore();
@@ -333,6 +336,8 @@ function listen(l: Live) {
       if (isRecentAccount(l.fu.metadata?.creationTime, Date.now())) rememberOnboarded(l.uid, u.onboardingDone === true);
       if (!l.greeted && !snap.metadata.hasPendingWrites) {
         l.greeted = true;
+        // 관리자 폰이면 '새 의견 알림' 주소를 새로 적는다(12/31). 권한 창은 띄우지 않는다
+        if (data.role === 'admin') void syncFeedbackPush(l.uid).catch(() => {});
         greet(u);
       }
     },

@@ -1,0 +1,42 @@
+/**
+ * 새 의견이 오면 관리자 폰에 알림(12/31 대표). feedback/{id} 문서가 생기는 순간 한 번 돈다. 어느 버전의 앱에서 보냈든 상관없다.
+ * 받을 폰은 관리자가 앱에서 적어 둔 adminPush(앱 src/services/feedbackPush.ts). 그 계정이 지금도 관리자인지 다시 본다.
+ * 보내는 길은 Expo 푸시(아이폰은 EAS 에 있는 애플 푸시 키로). 실패해도 의견은 이미 저장돼 있어 다시 하지 않는다.
+ */
+import { onDocumentCreated } from 'firebase-functions/v2/firestore';
+import * as logger from 'firebase-functions/logger';
+import { db, loadAccount } from './entitlement';
+import { deadAt, feedbackMsg, isPushToken } from './feedbackPushPure';
+
+const EXPO_PUSH = 'https://exp.host/--/api/v2/push/send';
+
+export const feedbackPush = onDocumentCreated(
+  { document: 'feedback/{id}', region: 'asia-northeast3', memory: '256MiB', timeoutSeconds: 30, retry: false },
+  async (event) => {
+    const f = event.data?.data();
+    if (!f) return;
+    const snap = await db.collection('adminPush').limit(50).get();
+    const phones = snap.docs.filter((d) => isPushToken(d.get('token')) && typeof d.get('userId') === 'string');
+    if (!phones.length) return;
+    const uids = [...new Set(phones.map((d) => String(d.get('userId'))))];
+    const admins = new Set((await Promise.all(uids.map(async (u) => ((await loadAccount(u)).isAdmin ? u : null)))).filter(Boolean));
+    const to = phones.filter((d) => admins.has(String(d.get('userId'))));
+    if (!to.length) return;
+    try {
+      const res = await fetch(EXPO_PUSH, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(to.map((d) => feedbackMsg(String(d.get('token')), event.params.id, f))),
+        signal: AbortSignal.timeout(15_000),
+      });
+      const out: unknown = await res.json().catch(() => null);
+      const dead = deadAt(out);
+      await Promise.all(dead.map((i) => to[i]?.ref.delete()));
+      const errors = ((out as { data?: { status?: string; details?: { error?: string } }[] } | null)?.data ?? [])
+        .filter((t) => t?.status === 'error').map((t) => t.details?.error ?? 'unknown');
+      logger.info('feedbackPush', { status: res.status, phones: to.length, removed: dead.length, errors });
+    } catch (e) {
+      logger.warn('feedbackPush failed', { e: String(e).slice(0, 200) });
+    }
+  },
+);

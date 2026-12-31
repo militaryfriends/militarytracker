@@ -22,6 +22,7 @@ import { usePopup } from '../stores/popupStore';
 import { useAppLocked } from '../stores/lockStore';
 import { INVITE_CODE_IN_APP } from '../config/entitlements';
 import { PromoError, redeemPromo } from '../services/billingService';
+import { openWithShot } from '../services/feedbackShot';
 import { isMaxSub, isProSub } from '../utils/subscription';
 import { OFFER_LABEL, byInviteCode, codeNeedsCard, waitlistOffer } from '../utils/waitlistOffer';
 import type { Subscription } from '../types';
@@ -180,7 +181,7 @@ export function TesterCard() {
       <View style={{ flex: 1 }}>
         <Text style={s.testerTitle}>테스터로 함께해 주셔서 고마워요</Text>
         <Text style={s.testerSub}>불편한 점 · 오류 · 바라는 점, 사소한 것도 마음껏 남겨 주세요.</Text>
-        <PressableScale style={s.testerBtn} onPress={() => router.push('/profile/feedback?from=home' as never)} accessibilityRole="button">
+        <PressableScale style={s.testerBtn} onPress={() => { void openWithShot(() => router.push('/profile/feedback?from=home' as never)); }} accessibilityRole="button">
           <Ionicons name="chatbox-ellipses-outline" size={16} color={colors.bg} />
           <Text style={s.testerBtnTxt}>의견 보내기</Text>
         </PressableScale>

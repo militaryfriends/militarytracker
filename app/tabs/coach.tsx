@@ -37,6 +37,7 @@ import { openAsk } from '../../src/stores/coachAskStore';
 import { askedRoutine } from '../../src/utils/coachHearPlan';
 import { CoachText } from '../../src/components/CoachText';
 import { reportAiReply, REPORT_REASONS } from '../../src/services/aiReport';
+import { openWithShot } from '../../src/services/feedbackShot';
 import { showAlert } from '../../src/utils/alert';
 import { CoachThinking } from '../../src/components/CoachThinking';
 import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
@@ -505,7 +506,7 @@ export default function CoachScreen() {
                     <View style={s.replyFoot}>
                       {/* 틀린 답은 사과하고 한 줄을 받는다(12/30) — 글은 의견 보내기로 간다. 신고(불쾌 · 위험)는 그대로 둔다 */}
                       {item.at ? (
-                        <PressableScale haptic={false} hitSlop={8} style={s.reportBtn} onPress={() => router.push(`/profile/feedback?from=coach&wrong=${item.at}` as never)} accessibilityRole="button">
+                        <PressableScale haptic={false} hitSlop={8} style={s.reportBtn} onPress={() => { void openWithShot(() => router.push(`/profile/feedback?from=coach&wrong=${item.at}` as never)); }} accessibilityRole="button">
                           <Text style={s.reportTxt}>이 답이 틀렸어요</Text>
                         </PressableScale>
                       ) : null}

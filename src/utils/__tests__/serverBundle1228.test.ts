@@ -78,10 +78,10 @@ test('스토어 밖에서 받은 것(코드 · 관리자 · 예전 대기자)은
 /** 운영에 있는 함수 17개. 배포는 이름을 나열해서 하므로, 함수가 늘거나 이름이 바뀌면 순서서의 명령도 고쳐야 한다 */
 const LIVE = ['accountDelete', 'aiCoach', 'aiDiet', 'aiPlan', 'barcodeLookup', 'bodyCheckinReport', 'bodyProjectStart', 'guideSync', 'messMenu',
   'otaNudge', 'projectReward', 'subApplyReceipt', 'subGrant', 'subRedeemPromo', 'subStartTrial', 'subStatus', 'warmCallables'];
-/** 코드에만 있고 아직 올리지 않은 함수(카카오 · 네이버 로그인, 스위치도 꺼짐) */
-const NOT_YET = ['socialKr'];
+/** 코드에만 있고 아직 올리지 않은 함수(카카오 · 네이버 로그인은 스위치도 꺼짐, 새 의견 알림은 12/31에 만듦 — 올리면 위로 옮긴다) */
+const NOT_YET = ['feedbackPush', 'socialKr'];
 
-test('배포 목록: 서버가 내보내는 함수는 운영 17개 + 아직 안 올린 socialKr 뿐', () => {
+test('배포 목록: 서버가 내보내는 함수는 운영 17개 + 아직 안 올린 것 뿐', () => {
   const src = readFileSync('functions/src/index.ts', 'utf8');
   const names = [
     ...[...src.matchAll(/^export \{([^}]*)\} from/gm)].flatMap((m) => m[1].split(',').map((x) => x.trim()).filter(Boolean)),

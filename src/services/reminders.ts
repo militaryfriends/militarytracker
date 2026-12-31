@@ -9,6 +9,7 @@
 import { useLayoutEffect, useState } from 'react';
 import { AppState, Linking, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import Constants from 'expo-constants';
 import {
   NUDGE_DEFAULT, firstName, isNudgeHour, isNudgeLevel, isWeekHours, nudgeLevelFor, nudgePlan, nudgeTimes, workoutNotice, workoutTimes,
   type Nudge, type NudgeHour, type NudgeLevel,
@@ -119,6 +120,25 @@ export async function notifPermission(): Promise<NotifPerm> {
   const n = notifications();
   if (!n) return 'unsupported';
   try { return await ensurePerm(n, false); } catch { return 'unsupported'; }
+}
+
+export type PushAddress = { token: string } | { why: 'unsupported' | 'denied' | 'failed' };
+/**
+ * 서버가 이 폰에 알림을 보낼 주소(Expo) — 관리자의 '새 의견 알림'에만 쓴다(12/31, feedbackPush.ts). 회원 알림은 전부 폰이 스스로 예약한다.
+ * 아이폰은 지금까지의 빌드로도 된다(푸시 권한 · 애플 푸시 키가 이미 있다). 안드로이드는 google-services.json 이 든 빌드부터라,
+ * 그 전 빌드에서는 부르지 않는다(부르면 Firebase 가 없다는 오류가 난다).
+ */
+export async function pushToken(ask: boolean): Promise<PushAddress> {
+  const n = notifications();
+  if (!n || (Platform.OS === 'android' && !hasNativePart('androidPush'))) return { why: 'unsupported' };
+  try {
+    if (await ensurePerm(n, ask) !== 'granted') return { why: 'denied' };
+    const projectId = (Constants.expoConfig?.extra as { eas?: { projectId?: string } } | undefined)?.eas?.projectId;
+    const { data } = await n.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
+    return data ? { token: data } : { why: 'failed' };
+  } catch {
+    return { why: 'failed' };
+  }
 }
 
 // ─── 설정(세기 · 시간) ──────────────────────────────────────────────────────
@@ -841,7 +861,7 @@ export function onWorkoutAction(run: (a: WorkoutAction) => void, onOpen?: () => 
 
 // ─── 알림을 눌러 열기(12/21 시스템 검수 7) ────────────────────────────────────
 // 예약할 때 data.url 을 넣었지만 받는 곳이 없어, '무료 체험이 곧 끝나요'를 눌러도 설정이 아니라 마지막 화면이 열렸다.
-const TAP_ROUTES = ['/tabs/home', '/profile/settings', '/profile/edit', '/project/checkin'];
+const TAP_ROUTES = ['/tabs/home', '/profile/settings', '/profile/edit', '/profile/feedback-admin', '/project/checkin'];
 type Response = import('expo-notifications').NotificationResponse;
 
 /** 알림을 눌렀을 때(앱이 꺼져 있다 켜진 경우 포함) 허용한 화면이면 go(url). 돌려준 함수로 끊는다 */

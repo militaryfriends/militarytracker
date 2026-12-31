@@ -4379,5 +4379,12 @@
  "MAX로 올리기 · 첫 달 {price}": "Upgrade to MAX · first month {price}",
  "MAX로 올리기 · {n}개월간 월 {price}": "Upgrade to MAX · {price}/mo for {n} months",
  "지금 구독이 바로 MAX로 바뀌어요. {n}개월 뒤부터 매월 {price} 자동 결제 · 언제든 해지할 수 있어요": "Your plan switches to MAX right away. After {n} month(s), {price} is charged monthly · cancel anytime",
- "{store}에서 이 가격을 확인하지 못해 결제하지 않았어요. 잠시 후 다시 눌러 주세요.": "We couldn't confirm this price with {store}, so nothing was charged. Please try again in a moment."
+ "{store}에서 이 가격을 확인하지 못해 결제하지 않았어요. 잠시 후 다시 눌러 주세요.": "We couldn't confirm this price with {store}, so nothing was charged. Please try again in a moment.",
+ "방금 보던 화면이 저절로 붙었어요. 보내고 싶지 않으면 ×를 눌러 빼 주세요.": "The screen you were just on is attached. Tap × to remove it if you'd rather not send it.",
+ "새 의견 알림": "New feedback alerts",
+ "회원이 의견을 보내면 이 폰에 바로 알려 드려요": "Get an alert on this phone when a member sends feedback",
+ "폰 설정에서 이 앱의 알림을 켠 뒤 다시 눌러 주세요.": "Turn on notifications for this app in your phone's settings, then try again.",
+ "이 앱에서는 아직 못 켜요": "Not available in this app yet",
+ "아이폰 앱에서 켤 수 있어요. 안드로이드는 다음 앱 버전부터 돼요.": "You can turn it on in the iPhone app. Android will support it from the next app version.",
+ "알림이 꺼져 있어요": "Notifications are off"
 }

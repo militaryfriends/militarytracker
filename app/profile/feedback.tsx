@@ -19,6 +19,7 @@ import { pickFailText } from '../../src/components/feedback/shrink';
 import {
   FEEDBACK_MAX_PHOTOS, FEEDBACK_MAX_TEXT, editMyFeedback, listMyFeedback, sendFeedback, type Feedback, type FeedbackKind,
 } from '../../src/services/feedback';
+import { clearShot, peekShot } from '../../src/services/feedbackShot';
 import { fmtDate, t } from '../../src/i18n';
 
 const KINDS: { value: FeedbackKind; label: string; hint: string }[] = [
@@ -42,7 +43,10 @@ export default function FeedbackScreen() {
   const picker = usePhotoPicker();
   const [kind, setKind] = useState<FeedbackKind>('bug');
   const [text, setText] = useState('');
-  const [photos, setPhotos] = useState<string[]>([]);
+  // 방금 보던 화면 한 장이 저절로 붙어 있다(12/31, services/feedbackShot.ts). 부품이 없는 빌드 · 웹은 빈 채로 연다
+  const [auto] = useState(peekShot);
+  useEffect(() => clearShot(), []);
+  const [photos, setPhotos] = useState<string[]>(() => (auto ? [auto] : []));
   const [busy, setBusy] = useState<'pick' | 'send' | null>(null);
 
   const left = FEEDBACK_MAX_PHOTOS - photos.length;
@@ -133,7 +137,7 @@ export default function FeedbackScreen() {
           <Text style={s.count}>{text.length} / {max}</Text>
 
           <Text style={s.label}>{t('사진 ({n}/{max})', { n: photos.length, max: FEEDBACK_MAX_PHOTOS })}</Text>
-          {picker.available ? (
+          {picker.available || photos.length ? (
             <View style={s.photos}>
               {photos.map((p, i) => (
                 <View key={i} style={s.thumbWrap}>
@@ -144,7 +148,7 @@ export default function FeedbackScreen() {
                   </PressableScale>
                 </View>
               ))}
-              {left > 0 ? (
+              {left > 0 && picker.available ? (
                 <PressableScale style={[s.thumb, s.add]} onPress={addPhotos} disabled={!!busy}
                   accessibilityRole="button" accessibilityLabel={t('사진 추가')}>
                   <Ionicons name="image-outline" size={22} color={colors.mid} />
@@ -155,6 +159,7 @@ export default function FeedbackScreen() {
           ) : (
             <Text style={s.note}>이 버전에서는 사진을 붙일 수 없어요. 글로 자세히 적어 주세요.</Text>
           )}
+          {auto && photos.includes(auto) ? <Text style={s.note}>방금 보던 화면이 저절로 붙었어요. 보내고 싶지 않으면 ×를 눌러 빼 주세요.</Text> : null}
 
           <Text style={s.note}>
             앱 버전 · 기기 종류 · 보낸 화면이 함께 전송돼요(문제를 다시 확인하려고). 보낸 내용은 나와 운영자만 봅니다.

@@ -523,6 +523,9 @@ node scripts/coach-eval/run-live.cjs --tag <이름> --judge   # 실제 모델 �
 - 관리자 화면 `app/profile/feedback-admin.tsx`(관리자 탭 › 테스터 의견) — 상태(새 의견 · 확인함 · 고침) 거르기, 카드를 펼치면 사진 · 앱 정보 · 메모, 상태 · 메모는 바로 저장.
 - 저장 `src/services/feedback.ts`: `feedback/{id}`(본문 + `app` = 플랫폼 · OS · 기기 · 버전 · 코드 푸시 id · nativeRev, `appInfo.ts`/`.native.ts`) · `feedbackPhotos/{id}_{n}`(긴 변 1280px JPEG data URL ≤ 700KB).
   **Storage 가 아니라 Firestore** — RN 의 firebase JS SDK Blob 업로드가 기기에 따라 깨져서. 규칙: 본인 생성만 · 관리자만 읽기 · 관리자는 status · note 만 고침. 계정 삭제가 둘 다 지운다(`accountDelete`).
+- **새 의견 알림(12/31 대표)** : 의견 문서가 생기면 서버 `functions/src/feedbackPush.ts` 가 관리자 폰에 푸시를 보낸다(글 · 이름은 넣지 않는다, `feedbackPushPure.ts`). 받을 폰은 `adminPush/{주소}`(앱 `src/services/feedbackPush.ts` — 관리자가 앱을 켜면 알림 권한이 있는 폰은 저절로, 없으면 테스터 의견 화면의 스위치로). 누르면 `/profile/feedback-admin`.
+  아이폰은 지금 빌드로 된다(EAS 에 애플 푸시 키 있음). **안드로이드는 아직 안 된다** : Firebase 의 `google-services.json` 을 app.json `android.googleServicesFile` 에, EAS 에 FCM V1 서비스 계정 키를 넣고, app.json `extra.nativeParts.androidPush: true` 로 새 빌드를 만들어야 한다.
+- **방금 보던 화면이 저절로 한 장 붙는다(12/31 대표)** : 의견 버튼이 `openWithShot`(`src/services/feedbackShot.ts`)으로 화면을 찍고 연다. 찍는 부품 `react-native-view-shot` 은 **12/31 뒤에 만든 빌드부터** 들어 있고, 없는 빌드 · 웹은 사진 없이 열린다. 보내는 사람이 ×로 뺄 수 있다.
 - 사진 고르기: 웹은 `<input type=file>`, 앱은 **웹뷰(nativeRev ≥ 3) 안의 `<input type=file>`**(`components/feedback/PhotoPicker.native.tsx`) — 1.1.x 빌드에 사진 고르기 네이티브 모듈이 없어서. 줄이기는 `shrink.ts` 한 벌(웹 · 웹뷰 같은 코드). 1.1.0(nativeRev 2)은 글만.
 - 아이폰 사진 고르기 창의 '사진 찍기'는 카메라 권한 문구(`NSCameraUsageDescription`, 지금은 사진으로 내 몸 맞추기 설명)를 쓴다 — 12/25(1.1.4 빌드부터) 음식 · 의견 사진까지 적고 영 · 일 · 중 문구를 넣었다(app.json `locales` · `locales/*.json`).
 
