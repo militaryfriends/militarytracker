@@ -13,7 +13,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import bundled from '../data/mediaManifest.json';
 import type { Exercise } from '../data/exercises';
-import { pickList } from '../data/mediaAlias';
+import { mediaRank, pickList } from '../data/mediaAlias';
 import { MANIFEST_URL, MediaEntry, mediaIdOf, posterSource } from '../data/media';
 
 export interface MediaManifest {
@@ -98,11 +98,14 @@ export const useMediaKind = (id: string): MediaKind => {
 export const useMediaItems = (): Record<string, MediaEntry> =>
   useMediaStore((s) => s.manifest.items);
 
-/** 사람이 고르는 목록(종목과 자세 · 종목 바꾸기 · 개인 기록) — 앱이 아는 종목 전부, 영상 있는 것이 먼저 */
+/** 사람이 고르는 목록(종목과 자세 · 종목 바꾸기 · 개인 기록) — 그림 있는 종목만, 영상 있는 것이 먼저 */
 export const useExerciseList = (): readonly Exercise[] => {
   const items = useMediaItems();
   return useMemo(() => pickList(items), [items]);
 };
+
+/** 목록에 보이는 종목인가(그림이 있나) — 화면 밖에서 */
+export const exShown = (id: string): boolean => mediaRank(useMediaStore.getState().manifest.items, id) < 2;
 
 export const useVideoCount = (): number =>
   useMediaStore((s) => {

@@ -5,6 +5,7 @@
 import { todayDayNow } from '../hooks/useTodayDay';
 import { kitOf } from '../data/equipment';
 import { useAppStore } from '../stores/appStore';
+import { exShown } from '../stores/mediaStore';
 import { commitPlan } from './sync';
 import type { CoachMessage } from './aiService';
 import { planAsk } from '../utils/coachAsk';
@@ -32,7 +33,7 @@ export function liveMove(msg: CoachMessage, said: readonly string[]): CoachMove 
     plan, today: todayDayNow().idx, now: session?.data.map((d) => d.id) ?? null, during: !!msg.during, past: !!msg.during && msg.during !== session?.startedAt, done: !!msg.at && doneBy(logs, msg.at),
     want: msg.want, change: msg.change, topic: askTopic([...before, ask], tr), left: session?.data.filter((d) => d.sets.some((x) => !x.done)).map((d) => d.id),
     place: profile?.env ?? 'gym', kit: profile ? kitOf(profile) : undefined,
-    pain: session?.fit?.pain ?? todayOf(care, careDay()).pain, show: tr,
+    pain: session?.fit?.pain ?? todayOf(care, careDay()).pain, show: tr, shown: exShown,
   });
   // 오늘 운동을 이미 끝냈으면 '오늘은 다른 날'을 권하지 않는다
   return m && moveFresh(m, msg.at, Date.now(), careDay) && !(m.kind === 'day' && doneToday(logs)) ? m : null;

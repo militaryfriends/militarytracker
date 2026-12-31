@@ -1612,7 +1612,7 @@ export function ExercisePicker({
       const n = found.list.length;
       const run = tx('유산소는 운동 탭의 루틴에 따로 있어요.');
       // 이미 들어 있어서 뺀 종목을 찾는 중이면 그렇다고 — '없습니다'는 앱에 없는 종목처럼 읽혔고, 이름을 그대로 쳤는데 다른 종목만 나오기도 했다
-      const gone = all.filter((x) => x.id === currentId || used.has(x.id));
+      const gone = [currentId, ...used].flatMap((id) => exById(id) ?? []);
       const had = gone.find((x) => exSame(q, x)) ?? (!n || found.near ? exFind(q, gone)[0] : undefined);
       const already = had ? tx('{n} · 이미 이 목록에 있어요', { n: had.n }) : '';
       if (!n || found.near) {

@@ -71,6 +71,8 @@ export interface MoveCtx {
   ids: readonly string[];
   place: Place;
   kit?: Set<string>;
+  /** 목록에 보이는 종목인가. 그림이 없어 숨긴 종목은 코치도 새로 넣지 않는다(12/30) */
+  shown?: (id: string) => boolean;
   pain: readonly Joint[];
   show: (ko: string) => string;
 }
@@ -127,7 +129,7 @@ const NOT_NOW = /어제|내일|모레|[월화수목금토일]요일/;
 const partOf = (id: string) => exById(id)?.part;
 /** 이름 하나에 종목이 여럿이면(딥스 가슴 · 삼두) 그날 종목과 같은 부위로. 지금 장소 · 기구 · 몸으로 못 하면 null */
 function pickOne(ids: readonly string[], c: MoveCtx, near: readonly string[]): string | null {
-  const ok = ids.filter((id) => { const e = exById(id); return !!e && e.pl.includes(c.place) && (!c.kit || canDo(id, c.kit)) && !hurtsWhere(id, c.pain).length; });
+  const ok = ids.filter((id) => { const e = exById(id); return !!e && e.pl.includes(c.place) && (!c.shown || c.shown(id)) && (!c.kit || canDo(id, c.kit)) && !hurtsWhere(id, c.pain).length; });
   const n = (id: string) => near.filter((x) => partOf(x) === partOf(id)).length;
   return [...ok].sort((a, b) => n(b) - n(a))[0] ?? null;
 }
