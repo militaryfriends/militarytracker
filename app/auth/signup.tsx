@@ -49,7 +49,10 @@ export default function SignupScreen() {
   // 건강(신체) 정보는 민감정보라 별도 동의가 필요하다 — 셋 다 필수
   const [agree, setAgree] = useState({ terms: false, privacy: false, health: false });
   const allAgreed = agree.terms && agree.privacy && agree.health;
-  const social = useSocialSupport() ?? NO_SOCIAL;
+  // 어떤 버튼이 뜨는지 알기 전에는 아래 칸을 그리지 않는다(보통 눈 깜짝할 새). 칸이 들어오는 움직임 도중에 버튼이 끼어들면,
+  // 안드로이드 11 · 14 · 16 에서 구글 버튼은 안 보이고 비밀번호와 비밀번호 확인 사이가 버튼 높이만큼 비었다(1/1)
+  const sup = useSocialSupport();
+  const social = sup ?? NO_SOCIAL;
   // 구글 · 애플로 가입하는 중 — 이메일 가입과 겹치지 않게 [가입하기]를 잠근다
   const [socialBusy, setSocialBusy] = useState(false);
   // 안 되는 까닭은 칸 아래 빨간 작은 글씨로(12/29 대표). 칸을 떠나거나 [가입하기]를 누른 뒤부터 보이고, 고치면 바로 사라진다
@@ -165,6 +168,7 @@ export default function SignupScreen() {
           </Animated.View>
 
           {/* 구글 · 애플로 바로(1.1.3 빌드부터 · 설정이 있을 때만) — 입력칸 없이 끝난다 */}
+          {sup === null ? null : <>
           {anySocial(social) ? (
             <Animated.View entering={enter(1)} style={styles.socialBox}>
               <SocialButtons sup={social} onBusy={setSocialBusy} disabled={loading} />
@@ -242,6 +246,7 @@ export default function SignupScreen() {
               </PressableScale>
             </Animated.View>
           </View>
+          </>}
 
           <View style={styles.fill} />
 
