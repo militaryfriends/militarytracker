@@ -209,7 +209,8 @@ export default function AdminTab() {
         ))}
         <Text style={s.foot}>
           {t('{v} · 관리자 계정은 구독 기능이 모두 열리고 코치 횟수 제한이 없습니다.', { v: user?.email ?? '' })}
-          {'\n'}{t('이 앱 {v}', { v: [app.version, app.update && t('코드 {u}', { u: app.update })].filter(Boolean).join(' · ') })}
+          {/* 웹은 스토어 버전과 상관없는 값이라 보이지 않는다 */}
+          {app.runtime === 'web' ? null : <>{'\n'}{t('이 앱 {v}', { v: [app.runtime || app.version, app.update && t('코드 {u}', { u: app.update })].filter(Boolean).join(' · ') })}</>}
         </Text>
       </Body>
     </Screen>
