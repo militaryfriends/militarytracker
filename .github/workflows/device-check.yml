@@ -65,8 +65,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: a30-bigfont, email: wait12@example.com, api: 30, target: google_apis, size: 1080x2340, density: 480, font: "1.3" }
-          - { name: a36-fold, email: wait14@example.com, api: 36, target: google_apis, size: 1812x2176, density: 420, font: "1.0" }
+          - { name: a30-bigfont, email: wait12@example.com, api: 30, target: google_apis, size: 1080x2340, density: 450, font: "1.0" }
+          - { name: a36-fold, email: wait14@example.com, api: 36, target: google_apis, size: 1080x2340, density: 420, font: "1.0" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

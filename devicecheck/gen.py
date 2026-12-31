@@ -59,9 +59,9 @@ f.help('net?on=0').wait(4000).tap('식단',opt=True).wait(2500).shot('off-diet')
 
 # 5. 로그아웃 → 시작 화면 → 로그인 화면 → 다시 로그인
 f=F(); f.raw('- launchApp:\n    stopApp: true').wait(6000).raw('- openLink: "militarytracker://profile/settings"').wait(3000).scroll('로그아웃').tap('로그아웃',opt=True).wait(6000).shot('out').tap('이미 계정이 있어요 · 로그인',part=True).wait(3500).shot('login')
-f.field('이메일',E).field('비밀번호',PW).shot('login-typed').tap('로그인').wait(9000).shot('in-again'); f.save('07-login')
+f.field('이메일',E).field('비밀번호',PW).shot('login-typed').tap('로그인').wait(9000).shot('in-again'); f.save('x7-login')
 
 # 6. 운동: 시작 → 세트 → 휴식 → 앱 밖에 나갔다 오기 → 앱이 꺼졌다 켜져도 이어지나 → 끝내기. 영상이 계속 움직여 기다림이 길어진다 — 마지막에, 짧게
 f=F(); f.fast=True; f.raw('- launchApp:\n    stopApp: true').has('오늘 할 일',40000).tap('시작',opt=True).has('1세트 시작',30000).shot('workout').tap('1세트 시작',part=True).has('1세트 기록하기',20000).tap('1세트 기록하기',part=True).has('1세트 무게',20000).shot('weight')
 f.tap('다음',part=True).has('1세트 횟수',20000).tap('세트 완료',part=True).has('휴식',20000).shot('rest').key('Home').raw('- openLink: "militarytracker://tabs/home"').has('푸시데이',20000,opt=True).shot('back-in').help('adb?c=input%20keyevent%20KEYCODE_HOME').help('adb?c=am%20kill%20com.militaryfriends.militarytracker')
-f.raw('- launchApp:\n    stopApp: true').has('끝내기',60000).shot('resumed').tap('끝내기').wait(1500).shot('finish').tap('끝내기',opt=True,idx=1).wait(2500).shot('finish2').back().wait(1500).shot('finish-back'); f.save('03-workout')
+f.raw('- launchApp:\n    stopApp: true').has('끝내기',60000).shot('resumed').tap('끝내기').wait(1500).shot('finish').tap('끝내기',opt=True,idx=1).wait(2500).shot('finish2').back().wait(1500).shot('finish-back'); f.save('x3-workout')

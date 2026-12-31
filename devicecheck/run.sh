@@ -17,6 +17,7 @@ for f in $(ls devicecheck/flows/[0-9]*.yaml); do
   adb exec-out screencap -p > $O/$b/zz-end.png
   adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1 && adb pull /sdcard/u.xml $O/$b/zz-end.xml > /dev/null 2>&1
 done
+mkdir -p $O/09-widget; timeout 600 python3 devicecheck/widget.py $O/09-widget $SIZE > $O/09-widget/log.txt 2>&1; echo "09-widget $?" | tee -a $O/result.txt
 find $O -path '*takeScreenshot*' -name '*.png' | while read f; do d=$(echo $f | sed 's#/debug/.*##'); mv "$f" $d/; done
 adb logcat -d -b crash > $O/crash.txt
 adb logcat -d | grep -E "ReactNativeJS|AndroidRuntime|FATAL|ANR in|am_anr|$P" | tail -4000 > $O/log.txt
