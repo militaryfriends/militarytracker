@@ -163,7 +163,10 @@ object TodayUi {
 
     v.setTextViewText(R.id.mt_label, f.getString("label"))
     // 글이 들어갈 너비 — 여백 15씩, 넓은 위젯은 가운데 선(29)과 오른쪽 칸을 뺀다
-    title(v, f.getString("title"), if (!wide) w - 30 else if (food != null) w - 30 - 29 - 118 else (w - 30 - 29) / 2, h)
+    val room = if (!wide) w - 30 else if (food != null) w - 30 - 29 - 118 else (w - 30 - 29) / 2
+    title(v, f.getString("title"), room, h)
+    // 일곱 점(73)과 둥근 표시(34)가 나란히 못 들어가는 좁은 칸에서는 점을 빼고 횟수만
+    v.setViewVisibility(R.id.mt_dots, if (room < 109) View.GONE else View.VISIBLE)
     v.setTextViewText(R.id.mt_sub, f.getString("sub"))
     v.setTextViewText(R.id.mt_count, "${f.getInt("did")} / ${f.getInt("goal")}")
     v.setContentDescription(R.id.mt_count, "${words.getString("week")} ${f.getInt("did")} / ${f.getInt("goal")}")

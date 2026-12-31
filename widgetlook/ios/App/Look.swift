@@ -28,7 +28,7 @@ import WidgetKit
   for (k, d) in all {
     let e = TodayEntry(date: Date(), frame: d.frames.first, words: d.words)
     save(k + "_home", HStack(alignment: .top, spacing: 14) { home(e, .systemSmall, 158, 158); home(e, .systemMedium, 338, 158) }.padding(12).background(Color(white: 0.55)))
-    save(k + "_tiny", HStack(alignment: .top, spacing: 14) { home(e, .systemSmall, 141, 141); home(e, .systemMedium, 292, 141) }.padding(12).background(Color(white: 0.55)))
+    save(k + "_tiny", HStack(alignment: .top, spacing: 14) { home(e, .systemSmall, 148, 148); home(e, .systemMedium, 321, 148) }.padding(12).background(Color(white: 0.55)))
     save(k + "_lock", lock(e))
   }
   let none = TodayEntry(date: Date(), frame: nil, words: nil)
