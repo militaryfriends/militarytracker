@@ -59,7 +59,7 @@ jobs:
         if: always()
         with: { name: android_look, path: out }
   ios_full:
-    if: ${{ !contains(github.event.head_commit.message, '[no-full]') }}
+    if: ${{ contains(github.event.head_commit.message, '[ios-full]') }}
     runs-on: macos-26
     timeout-minutes: 120
     steps:
@@ -82,7 +82,7 @@ jobs:
         if: always()
         with: { name: ios_full, path: out }
   android_full:
-    if: ${{ !contains(github.event.head_commit.message, '[no-full]') }}
+    if: ${{ contains(github.event.head_commit.message, '[and-full]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -110,14 +110,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: android_full, path: out }
-  keep:
-    needs: [ios_look, android_look, ios_full, android_full]
+  keep_look:
+    needs: [ios_look, android_look]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { path: shots }
+        with: { path: shots, pattern: '*_look' }
       - name: 남기기 (그림은 따로 둔 가지에)
         run: |
           git config user.name "Sunwoong Shin"; git config user.email "pobredward@gmail.com"
@@ -125,3 +125,18 @@ jobs:
           git checkout --orphan shots && git rm -rfq . && rm -rf shots && cp -r /tmp/s shots
           echo "${{ github.sha }}" > shots/from.txt
           git add -f shots && git commit -qm "위젯 확인 결과" && git push -f origin HEAD:claude/widget-shots-1231
+  keep_full:
+    needs: [ios_full, android_full]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: shots, pattern: '*_full' }
+      - name: 남기기 (그림은 따로 둔 가지에)
+        run: |
+          git config user.name "Sunwoong Shin"; git config user.email "pobredward@gmail.com"
+          mkdir -p /tmp/s && cp -r shots/* /tmp/s/ || true
+          git checkout --orphan shots && git rm -rfq . && rm -rf shots && cp -r /tmp/s shots
+          echo "${{ github.sha }}" > shots/from.txt
+          git add -f shots && git commit -qm "위젯 확인 결과" && git push -f origin HEAD:claude/widget-full-1231
