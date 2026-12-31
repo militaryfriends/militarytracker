@@ -1,0 +1,88 @@
+[36m[1mi  emulators:[22m[39m Starting emulators: auth, functions, firestore, storage
+[36m[1mi  emulators:[22m[39m Detected demo project ID "demo-mt", emulated services will use a demo configuration and attempts to access non-emulated services for this project will fail.
+[33m[1m⚠ [22m[39m It appears you are running in a CI environment. You can avoid downloading the Firestore Emulator repeatedly by caching the /home/runner/.cache/firebase/emulators directory.
+[36m[1mi  firestore:[22m[39m downloading cloud-firestore-emulator-v1.20.2.jar...
+
+[36m[1mi  firestore:[22m[39m Firestore Emulator logging to [1mfirestore-debug.log[22m
+[32m[1m✔  firestore:[22m[39m Firestore Emulator UI websocket is running on 9150.
+[33m[1m⚠ [22m[39m It appears you are running in a CI environment. You can avoid downloading the Storage Emulator repeatedly by caching the /home/runner/.cache/firebase/emulators directory.
+[36m[1mi  storage:[22m[39m downloading cloud-storage-rules-runtime-v1.1.3.jar...
+
+[33m[1m⚠  emulators:[22m[39m The Emulator UI is not starting because none of the running emulators have a UI component.
+[36m[1mi  functions:[22m[39m Watching "/home/runner/work/militarytracker/militarytracker/functions" for Cloud Functions...
+[33m[1m⚠ [22m[39m [1m[33mfunctions: [39m[22mpackage.json indicates an outdated version of firebase-functions. Please upgrade using [1mnpm install --save firebase-functions@latest[22m in your functions directory.
+[33m[1m⚠ [22m[39m [1m[33mfunctions: [39m[22mPlease note that there will be breaking changes when you upgrade.
+[32m[1m✔  functions:[22m[39m Using node@22 from host.
+Serving at port 8414
+
+[32m[1m✔  functions:[22m[39m Loaded functions definitions from source: subStatus, subStartTrial, subRedeemPromo, subGrant, subApplyReceipt, accountDelete, projectReward, warmCallables, otaNudge, feedbackPush, guideSync, barcodeLookup, messMenu, socialKr, aiPlan, aiDiet, aiCoach, bodyProjectStart, bodyCheckinReport.
+[32m[1m✔  functions[asia-northeast3-subStatus]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/demo-mt/asia-northeast3/subStatus).
+[32m[1m✔  functions[asia-northeast3-subStartTrial]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/demo-mt/asia-northeast3/subStartTrial).
+[32m[1m✔  functions[asia-northeast3-subRedeemPromo]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/demo-mt/asia-northeast3/subRedeemPromo).
+[32m[1m✔  functions[asia-northeast3-subGrant]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/demo-mt/asia-northeast3/subGrant).
+[32m[1m✔  functions[asia-northeast3-subApplyReceipt]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/demo-mt/asia-northeast3/subApplyReceipt).
+[32m[1m✔  functions[asia-northeast3-accountDelete]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/demo-mt/asia-northeast3/accountDelete).
+[32m[1m✔  functions[asia-northeast3-projectReward]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/demo-mt/asia-northeast3/projectReward).
+[36m[1mi  functions[asia-northeast3-warmCallables]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[36m[1mi  functions[asia-northeast3-otaNudge]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[32m[1m✔  functions[asia-northeast3-feedbackPush]:[22m[39m [1mfirestore[22m function initialized.
+[36m[1mi  functions[asia-northeast3-guideSync]:[22m[39m function ignored because the pubsub emulator does not exist or is not running.
+[32m[1m✔  functions[asia-northeast3-barcodeLookup]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/demo-mt/asia-northeast3/barcodeLookup).
+[32m[1m✔  functions[asia-northeast3-messMenu]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/demo-mt/asia-northeast3/messMenu).
+[32m[1m✔  functions[asia-northeast3-socialKr]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/demo-mt/asia-northeast3/socialKr).
+[32m[1m✔  functions[asia-northeast3-aiPlan]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/demo-mt/asia-northeast3/aiPlan).
+[32m[1m✔  functions[asia-northeast3-aiDiet]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/demo-mt/asia-northeast3/aiDiet).
+[32m[1m✔  functions[asia-northeast3-aiCoach]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/demo-mt/asia-northeast3/aiCoach).
+[32m[1m✔  functions[asia-northeast3-bodyProjectStart]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/demo-mt/asia-northeast3/bodyProjectStart).
+[32m[1m✔  functions[asia-northeast3-bodyCheckinReport]:[22m[39m [1mhttp[22m function initialized (http://127.0.0.1:5001/demo-mt/asia-northeast3/bodyCheckinReport).
+
+┌─────────────────────────────────────────────────────────────┐
+│ [32m✔[39m  [1mAll emulators ready! It is now safe to connect your app.[22m │
+└─────────────────────────────────────────────────────────────┘
+
+┌────────────────┬──────────────┐
+│ Emulator       │ Host:Port    │
+├────────────────┼──────────────┤
+│ Authentication │ 0.0.0.0:9099 │
+├────────────────┼──────────────┤
+│ Functions      │ 0.0.0.0:5001 │
+├────────────────┼──────────────┤
+│ Firestore      │ 0.0.0.0:8080 │
+├────────────────┼──────────────┤
+│ Storage        │ 0.0.0.0:9199 │
+└────────────────┴──────────────┘
+[90m  Emulator Hub host: 127.0.0.1 port: 4400[39m
+[90m  Other reserved ports:[39m 4500, 9150
+
+Issues? Report them at [4m[1mhttps://github.com/firebase/firebase-tools/issues[22m[24m and attach the *-debug.log files.
+ 
+[36m[1mi [22m[39m To verify the email address wait12@example.com, follow this link: http://127.0.0.1:9099/emulator/action?mode=verifyEmail&lang=en&oobCode=8BCRf-lxSfB8ZyxLgv02vq2NvfSwRTJ36yi3SFoR3wrxaay4oRgdXt&apiKey=fake-api-key
+[36m[1mi  functions:[22m[39m Beginning execution of "asia-northeast3-bodyProjectStart"
+[90m> [39m {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+[36m[1mi  functions:[22m[39m Finished "asia-northeast3-bodyProjectStart" in 33.575624ms
+[36m[1mi  functions:[22m[39m Beginning execution of "asia-northeast3-subStatus"
+[90m> [39m {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+[36m[1mi  functions:[22m[39m Finished "asia-northeast3-subStatus" in 1054.739844ms
+[36m[1mi  functions:[22m[39m Beginning execution of "asia-northeast3-bodyProjectStart"
+[90m> [39m {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+[90m> [39m {"uid":"4VPtMkmk0N8N9ZxergwLNtPI9yus","id":"4VPtMkmk0N8N9ZxergwLNtPI9yus_4VPtMkmk0N8N9ZxergwLNtPI9yus_1798749980193_cut","months":12,"severity":"INFO","message":"projectStart"}
+[36m[1mi  functions:[22m[39m Finished "asia-northeast3-bodyProjectStart" in 759.048083ms
+[36m[1mi  functions:[22m[39m Beginning execution of "asia-northeast3-aiPlan"
+[90m> [39m {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+[90m> [39m {"e":"Error: AI 플랜이 비어 있습니다.","left":34058,"severity":"WARNING","message":"fast model failed — retry with planning model"}
+[36m[1mi  functions:[22m[39m Finished "asia-northeast3-aiPlan" in 5500.418981ms
+[36m[1mi  functions:[22m[39m Beginning execution of "asia-northeast3-aiDiet"
+[90m> [39m {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+[36m[1mi  functions:[22m[39m Finished "asia-northeast3-aiDiet" in 3782.902152ms
+[36m[1mi  functions:[22m[39m Beginning execution of "asia-northeast3-barcodeLookup"
+[90m> [39m {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+[36m[1mi  functions:[22m[39m Finished "asia-northeast3-barcodeLookup" in 603.241556ms
+[36m[1mi  functions:[22m[39m Beginning execution of "asia-northeast3-subStatus"
+[90m> [39m {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+[36m[1mi  functions:[22m[39m Finished "asia-northeast3-subStatus" in 25.207201ms
+[36m[1mi  functions:[22m[39m Beginning execution of "asia-northeast3-subStatus"
+[90m> [39m {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+[36m[1mi  functions:[22m[39m Finished "asia-northeast3-subStatus" in 27.863202ms
+[36m[1mi  functions:[22m[39m Beginning execution of "asia-northeast3-subStatus"
+[90m> [39m {"verifications":{"app":"MISSING","auth":"VALID"},"logging.googleapis.com/labels":{"firebase-log-type":"callable-request-verification"},"severity":"DEBUG","message":"Callable request verification passed"}
+[36m[1mi  functions:[22m[39m Finished "asia-northeast3-subStatus" in 31.983682ms

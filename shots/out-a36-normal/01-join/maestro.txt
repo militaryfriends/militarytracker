@@ -1,0 +1,85 @@
+Running on test
+ > Flow 01-join
+Launch app "com.militaryfriends.militarytracker" with clear state... COMPLETED
+Assert that "(?s).*한⁠?국⁠?어.*" is visible... COMPLETED
+Take screenshot 01-language... COMPLETED
+Tap on "한⁠?국⁠?어"... COMPLETED
+Tap on "계⁠?속"... COMPLETED
+Assert that "(?s).*성⁠?별⁠?을⁠?[  ]⁠?골⁠?라.*" is visible... COMPLETED
+Take screenshot 02-intro... COMPLETED
+Tap on "남⁠?성"... COMPLETED
+Assert that "(?s).*이⁠?번⁠?엔⁠?[  ]⁠?제⁠?대⁠?로.*" is visible... COMPLETED
+Take screenshot 03-intro2... COMPLETED
+Tap on "이⁠?번⁠?엔⁠?[  ]⁠?제⁠?대⁠?로⁠?[  ]⁠?바⁠?꿀⁠?게⁠?요"... COMPLETED
+Assert that "(?s).*이⁠?메⁠?일⁠?로⁠?[  ]⁠?시⁠?작⁠?하⁠?기.*" is visible... COMPLETED
+Take screenshot 04-welcome... COMPLETED
+Tap on "이⁠?메⁠?일⁠?로⁠?[  ]⁠?시⁠?작⁠?하⁠?기"... COMPLETED
+Assert that "(?s).*계⁠?정⁠?을⁠?[  ]⁠?만⁠?들⁠?고.*" is visible... COMPLETED
+Tap on "닉⁠?네⁠?임"... COMPLETED
+Erase 30 characters... COMPLETED
+Input text tester... COMPLETED
+Hide Keyboard... COMPLETED
+Tap on "이⁠?메⁠?일"... COMPLETED
+Erase 30 characters... COMPLETED
+Input text ${EMAIL}... COMPLETED
+Hide Keyboard... COMPLETED
+Tap on "비⁠?밀⁠?번⁠?호"... COMPLETED
+Erase 30 characters... COMPLETED
+Input text Qk7!mzp2x... COMPLETED
+Hide Keyboard... COMPLETED
+Tap on "비⁠?밀⁠?번⁠?호⁠?[  ]⁠?확⁠?인"... COMPLETED
+Erase 30 characters... COMPLETED
+Input text Qk7!mzp2x... COMPLETED
+Hide Keyboard... COMPLETED
+Take screenshot 05-signup... COMPLETED
+Scrolling DOWN until "(?s).*이⁠?미⁠?[  ]⁠?계⁠?정⁠?이⁠?[  ]⁠?있⁠?으⁠?신⁠?가⁠?요.*" is visible with speed 45, visibility percentage 100%, timeout 25000 ms, with centering disabled... COMPLETED
+Tap on "모⁠?두⁠?[  ]⁠?동⁠?의⁠?합⁠?니⁠?다"... COMPLETED
+Take screenshot 06-agree... COMPLETED
+Tap on "가⁠?입⁠?하⁠?기"... COMPLETED
+Assert that "(?s).*기⁠?본⁠?[  ]⁠?정⁠?보⁠?부⁠?터.*" is visible... COMPLETED
+Take screenshot 07-q1... COMPLETED
+Tap on "나⁠?이"... COMPLETED
+Erase 30 characters... COMPLETED
+Input text 21... COMPLETED
+Hide Keyboard... COMPLETED
+Tap on "키⁠?[  ]⁠?\(⁠?c⁠?m⁠?\)"... COMPLETED
+Erase 30 characters... COMPLETED
+Input text 175... COMPLETED
+Hide Keyboard... COMPLETED
+Tap on "몸⁠?무⁠?게⁠?[  ]⁠?\(⁠?k⁠?g⁠?\)"... COMPLETED
+Erase 30 characters... COMPLETED
+Input text 78... COMPLETED
+Hide Keyboard... COMPLETED
+Take screenshot 08-q1b... COMPLETED
+Tap on "맞⁠?아⁠?요"... COMPLETED
+Assert that "(?s).*지⁠?금⁠?[  ]⁠?몸⁠?을⁠?[  ]⁠?어⁠?떻⁠?게.*" is visible... COMPLETED
+Tap on "(?s).*줄⁠?자⁠?가⁠?[  ]⁠?없⁠?어⁠?요.*"... COMPLETED
+Take screenshot 09-q2... COMPLETED
+Tap on "다⁠?음"... COMPLETED
+Assert that "(?s).*운⁠?동⁠?[  ]⁠?경⁠?력.*" is visible... COMPLETED
+Take screenshot 10-q3... COMPLETED
+Tap on "다⁠?음"... COMPLETED
+Assert that "(?s).*어⁠?디⁠?서⁠?[  ]⁠?운⁠?동.*" is visible... COMPLETED
+Tap on "다⁠?음"... COMPLETED
+Assert that "(?s).*가⁠?진⁠?[  ]⁠?기⁠?구.*" is visible... COMPLETED
+Tap on "다⁠?음"... COMPLETED
+Assert that "(?s).*일⁠?주⁠?일⁠?에⁠?[  ]⁠?며⁠?칠.*" is visible... COMPLETED
+Take screenshot 11-q6... COMPLETED
+Tap on "다⁠?음"... COMPLETED
+Assert that "(?s).*아⁠?픈⁠?[  ]⁠?곳⁠?이.*" is visible... COMPLETED
+Tap on "없⁠?어⁠?요"... COMPLETED
+Assert that "(?s).*평⁠?소⁠?[  ]⁠?어⁠?떻⁠?게.*" is visible... COMPLETED
+Take screenshot 12-q8... COMPLETED
+Tap on "다⁠?음"... COMPLETED
+Assert that "(?s).*신⁠?경⁠?[  ]⁠?쓰⁠?이⁠?는.*" is visible... COMPLETED
+Tap on "다⁠?음"... COMPLETED
+Assert that "(?s).*제⁠?가⁠?[  ]⁠?어⁠?떻⁠?게⁠?[  ]⁠?말⁠?하⁠?면.*" is visible... COMPLETED
+Take screenshot 13-q10... COMPLETED
+Tap on "내⁠?[  ]⁠?몸⁠?[  ]⁠?계⁠?산⁠?하⁠?기"... COMPLETED
+Assert that "(?s).*목⁠?표⁠?[  ]⁠?몸⁠?[  ]⁠?4⁠?가⁠?지⁠?[  ]⁠?보⁠?기.*" is visible... COMPLETED
+Wait for animation to end within 4000 ms... COMPLETED
+Take screenshot 14-mybody... COMPLETED
+Tap on "목⁠?표⁠?[  ]⁠?몸⁠?[  ]⁠?4⁠?가⁠?지⁠?[  ]⁠?보⁠?기"... COMPLETED
+Assert that "(?s).*시⁠?작⁠?하⁠?기.*" is visible... COMPLETED
+Wait for animation to end within 5000 ms... COMPLETED
+Take screenshot 15-goals... COMPLETED

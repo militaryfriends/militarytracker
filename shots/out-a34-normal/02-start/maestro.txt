@@ -1,0 +1,30 @@
+Running on test
+ > Flow 02-start
+Run ${output.r = http.get("http://localhost:8199/verify?e=" + EMAIL + "").body}... COMPLETED
+Press Home key... COMPLETED
+Wait for animation to end within 1500 ms... COMPLETED
+Launch app "com.militaryfriends.militarytracker" without stopping app... COMPLETED
+Assert that "(?s).*대⁠?기⁠?자⁠?[  ]⁠?명⁠?단⁠?에.*" is visible... COMPLETED
+Take screenshot 01-found... COMPLETED
+Tap on "3⁠?개⁠?월⁠?[  ]⁠?무⁠?료⁠?[  ]⁠?받⁠?기"... COMPLETED
+Wait for animation to end within 3000 ms... COMPLETED
+Take screenshot 02-subscribe... COMPLETED
+Run ${output.r = http.get("http://localhost:8199/pay?e=" + EMAIL + "").body}... COMPLETED
+Wait for animation to end within 4000 ms... COMPLETED
+Take screenshot 03-paid... COMPLETED
+Press back... COMPLETED
+Assert that "(?s).*바⁠?로⁠?[  ]⁠?시⁠?작⁠?하⁠?기.*" is visible... COMPLETED
+Tap on "(?s).*바⁠?로⁠?[  ]⁠?시⁠?작⁠?하⁠?기.*"... COMPLETED
+Assert that "(?s).*동⁠?의.*" is visible... COMPLETED
+Take screenshot 04-ai-consent... COMPLETED
+Tap on "동⁠?의"... COMPLETED
+Wait for animation to end within 3000 ms... COMPLETED
+Assert that "(?s).*먼⁠?저⁠?[  ]⁠?둘⁠?러⁠?볼⁠?게⁠?요.*" is visible... COMPLETED
+Take screenshot 05-year... COMPLETED
+Tap on "먼⁠?저⁠?[  ]⁠?둘⁠?러⁠?볼⁠?게⁠?요"... COMPLETED
+Wait for animation to end within 2500 ms... COMPLETED
+Take screenshot 06-tour... COMPLETED
+Assert that "(?s).*알⁠?겠⁠?어⁠?요.*" is visible... COMPLETED
+Tap on "알⁠?겠⁠?어⁠?요"... COMPLETED
+Wait for animation to end within 2500 ms... COMPLETED
+Take screenshot 07-home... COMPLETED

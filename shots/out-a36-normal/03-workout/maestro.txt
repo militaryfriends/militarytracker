@@ -1,0 +1,56 @@
+Running on test
+ > Flow 03-workout
+Launch app "com.militaryfriends.militarytracker"... COMPLETED
+Assert that "(?s).*오⁠?늘⁠?[  ]⁠?할⁠?[  ]⁠?일.*" is visible... COMPLETED
+Tap on (Optional) "시⁠?작"... COMPLETED
+Assert that "(?s).*1⁠?세⁠?트⁠?[  ]⁠?시⁠?작.*" is visible... COMPLETED
+Tap on "(?s).*1⁠?세⁠?트⁠?[  ]⁠?시⁠?작.*"... COMPLETED
+Assert that "(?s).*1⁠?세⁠?트⁠?[  ]⁠?기⁠?록⁠?하⁠?기.*" is visible... COMPLETED
+Tap on "(?s).*1⁠?세⁠?트⁠?[  ]⁠?기⁠?록⁠?하⁠?기.*"... COMPLETED
+Assert that "(?s).*1⁠?세⁠?트⁠?[  ]⁠?무⁠?게.*" is visible... COMPLETED
+Swipe from (80%,88%) to (25%,88%) in 600 ms... COMPLETED
+Take screenshot 01-weight... COMPLETED
+Tap on "다⁠?음"... COMPLETED
+Wait for animation to end within 1500 ms... COMPLETED
+Take screenshot 02-reps... COMPLETED
+Tap on "세⁠?트⁠?[  ]⁠?완⁠?료"... COMPLETED
+Assert that (Optional) "(?s).*켜⁠?러⁠?[  ]⁠?가⁠?기.*" is visible... COMPLETED
+Tap on (Optional) "켜⁠?러⁠?[  ]⁠?가⁠?기"... COMPLETED
+Wait for animation to end within 3000 ms... COMPLETED
+Take screenshot 03-alarm-setting... COMPLETED
+Press back... COMPLETED
+Assert that "(?s).*건⁠?너⁠?뛰⁠?기.*" is visible... COMPLETED
+Take screenshot 04-rest... COMPLETED
+Press Home key... COMPLETED
+Run ${output.r = http.get("http://localhost:8199/adb?c=cmd%20statusbar%20expand-notifications").body}... COMPLETED
+Wait for animation to end within 2500 ms... COMPLETED
+Take screenshot 05-shade... COMPLETED
+Run ${output.r = http.get("http://localhost:8199/adb?c=cmd%20statusbar%20collapse").body}... COMPLETED
+Run ${output.r = http.get("http://localhost:8199/adb?c=am%20kill%20com.militaryfriends.militarytracker").body}... COMPLETED
+Launch app "com.militaryfriends.militarytracker"... COMPLETED
+Assert that "(?s).*끝⁠?내⁠?기.*" is visible... COMPLETED
+Take screenshot 06-resumed... COMPLETED
+Tap on "끝⁠?내⁠?기"... COMPLETED
+Wait for animation to end within 2000 ms... COMPLETED
+Take screenshot 07-finish... COMPLETED
+Tap on (Optional) "저⁠?장⁠?하⁠?고⁠?[  ]⁠?끝⁠?내⁠?기"... COMPLETED
+Tap on (Optional) "끝⁠?내⁠?기", Index: 1... WARNED
+
+
+ Warning: Element not found: Text matching regex: 끝⁠?내⁠?기, Index: 1
+Wait for animation to end within 4000 ms... COMPLETED
+Take screenshot 08-finish2... COMPLETED
+Wait for animation to end within 3000 ms... COMPLETED
+Take screenshot 09-finish3... COMPLETED
+Launch app "com.militaryfriends.militarytracker"... COMPLETED
+Assert that (Optional) "(?s).*오⁠?늘⁠?[  ]⁠?할⁠?[  ]⁠?일⁠?\|⁠?완⁠?료.*" is visible... WARNED
+
+
+ Warning: Assertion is false: "(?s).*오⁠?늘⁠?[  ]⁠?할⁠?[  ]⁠?일⁠?\|⁠?완⁠?료.*" is visible
+Wait for animation to end within 3000 ms... COMPLETED
+Take screenshot 10-home-after... COMPLETED
+Scrolling DOWN until "(?s).*홈⁠?[  ]⁠?화⁠?면⁠?에⁠?서⁠?[  ]⁠?바⁠?로⁠?[  ]⁠?보⁠?기.*" is visible with speed 45, visibility percentage 100%, timeout 25000 ms, with centering disabled... COMPLETED
+Take screenshot 11-widget-row... COMPLETED
+Tap on (Optional) "(?s).*홈⁠?[  ]⁠?화⁠?면⁠?에⁠?서⁠?[  ]⁠?바⁠?로⁠?[  ]⁠?보⁠?기.*"... COMPLETED
+Wait for animation to end within 2500 ms... COMPLETED
+Take screenshot 12-widget-guide... COMPLETED

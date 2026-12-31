@@ -1,0 +1,6 @@
+help
+/verify ?e=wait12@example.com 200
+/pay ?e=wait12@example.com paid 1
+/adb ?c=cmd%20statusbar%20expand-notifications 
+/adb ?c=cmd%20statusbar%20collapse 
+/adb ?c=am%20kill%20com.militaryfriends.militarytracker 

@@ -1,0 +1,67 @@
+Applications Memory Usage (in Kilobytes):
+Uptime: 1116476 Realtime: 1116476
+
+** MEMINFO in pid 9242 [com.militaryfriends.militarytracker] **
+                   Pss  Private  Private     Swap      Rss     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty    Total     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------   ------
+  Native Heap    75302    75224        0        0    78416    88952    79668     4707
+  Dalvik Heap    11719    11516        0        0    19072    14376     7204     7172
+ Dalvik Other     2033     1624        0        0     3108                           
+        Stack     2316     2316        0        0     2320                           
+       Ashmem       18        0        0        0      572                           
+    Other dev       22        0       20        0      272                           
+     .so mmap     2872      288      224        0    43216                           
+    .jar mmap     1937        0        4        0    34476                           
+    .apk mmap    45808     1224    35352        0    62156                           
+    .ttf mmap      794        0      548        0     1532                           
+    .dex mmap    38153        8    38068        0    39008                           
+    .oat mmap      761        0        0        0    14984                           
+    .art mmap     1617      812       56        0    27128                           
+   Other mmap     2166        8      560        0     7540                           
+      Unknown    33814    33808        0        0    34372                           
+        TOTAL   219332   126828    74832        0   368172   103328    86872    11879
+ 
+ App Summary
+                       Pss(KB)                        Rss(KB)
+                        ------                         ------
+           Java Heap:    12384                          46200
+         Native Heap:    75224                          78416
+                Code:    75732                         196188
+               Stack:     2316                           2320
+            Graphics:        0                              0
+       Private Other:    36004
+              System:    17672
+             Unknown:                                   45048
+ 
+           TOTAL PSS:   219332            TOTAL RSS:   368172      TOTAL SWAP (KB):        0
+ 
+ Objects
+               Views:      203         ViewRootImpl:        1
+         AppContexts:        5           Activities:        1
+              Assets:       21        AssetManagers:        0
+       Local Binders:       26        Proxy Binders:       41
+       Parcel memory:       12         Parcel count:       50
+    Death Recipients:        0             WebViews:        0
+ 
+ SQL
+         MEMORY_USED:      836
+  PAGECACHE_OVERFLOW:      341          MALLOC_SIZE:       55
+ 
+ DATABASES
+      pgsz     dbsz   Lookaside(b) cache hits cache misses cache size  Dbname
+PER CONNECTION STATS
+         4       48             39   111    66     4  /data/user/0/com.militaryfriends.militarytracker/databases/RKStorage
+         4      104            123    10    53    11  /data/user/0/com.militaryfriends.militarytracker/no_backup/androidx.work.workdb
+         4        8                    0     0     0    (attached) temp
+         4      104             56     7    24     6  /data/user/0/com.militaryfriends.militarytracker/no_backup/androidx.work.workdb (1)
+         4      176            111    15    49    11  /data/user/0/com.militaryfriends.militarytracker/databases/updates.db
+         4        8                    0     0     0    (attached) temp
+         4      176            123    32    27     9  /data/user/0/com.militaryfriends.militarytracker/databases/updates.db (1)
+         4       32             51    12    21     5  /data/user/0/com.militaryfriends.militarytracker/databases/exoplayer_internal.db
+POOL STATS
+     cache hits  cache misses    cache size  Dbname
+            111            67           178  /data/user/0/com.militaryfriends.militarytracker/databases/RKStorage
+             17            81            98  /data/user/0/com.militaryfriends.militarytracker/no_backup/androidx.work.workdb
+             47            80           127  /data/user/0/com.militaryfriends.militarytracker/databases/updates.db
+             12            22            34  /data/user/0/com.militaryfriends.militarytracker/databases/exoplayer_internal.db
