@@ -120,6 +120,13 @@ test('안드로이드 위젯에는 홈 화면이 그릴 수 있는 칸만 쓴다
   for (const n of readdirSync(dir)) for (const m of src(`${dir}/${n}`).matchAll(/<([A-Za-z.]+)[\s>]/g)) assert.ok(ok.has(m[1]), `${n} ${m[1]}`);
 });
 
+test("안드로이드 글자에 그냥 ' 가 없다(\\' 로 적지 않으면 빌드가 멈춘다)", () => {
+  const dir = 'modules/home-widget/android/src/main/res';
+  for (const d of readdirSync(dir).filter((x) => x.startsWith('values'))) for (const n of readdirSync(`${dir}/${d}`)) {
+    for (const m of src(`${dir}/${d}/${n}`).matchAll(/<string[^>]*>([^<]*)</g)) assert.doesNotMatch(m[1], /(^|[^\\])['"]/, `${d} ${m[1]}`);
+  }
+});
+
 test('위젯을 누르면 열리는 화면이 앱에 있다', () => {
   const urls = [...`${src(SWIFT)}${src(KT)}`.matchAll(/militarytracker:\/\/([a-z/]+)/g)].map((m) => m[1]).concat([...src(KT).matchAll(/open\(c, "([a-z/]+)"/g)].map((m) => m[1]));
   assert.ok(urls.length >= 6);
