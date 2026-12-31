@@ -9,6 +9,7 @@
   android:resizeMode="horizontal|vertical"
   android:updatePeriodMillis="10800000"
   android:initialLayout="@layout/mt_widget_hello"
+  android:previewImage="@drawable/mt_preview_wide"
   android:previewLayout="@layout/mt_widget_wide"
   android:description="@string/mt_widget_wide_desc"
   android:widgetCategory="home_screen" />
