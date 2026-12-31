@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-30T14:15:22.864Z",
+  "updatedAt": "2026-12-31T03:21:34.557Z",
   "items": {
     "pushup": {
       "video": "1787760901466325",
@@ -730,11 +730,17 @@
     "zottman": {
       "poster": "42378151217561"
     },
+    "widecurl": {
+      "poster": "755538814247828"
+    },
     "bandedpushdown": {
       "poster": "2140716391800524"
     },
     "toetouch": {
       "poster": "491351959363463"
+    },
+    "copenhagen": {
+      "poster": "3496816306348156"
     },
     "hollowrock": {
       "poster": "33536453419010"
@@ -778,6 +784,9 @@
     "sissysquat": {
       "poster": "135503565657966"
     },
+    "pistolsquat": {
+      "poster": "4022646549975967"
+    },
     "zerchersquat": {
       "poster": "194219826457121"
     },
@@ -811,6 +820,9 @@
     "bandpullapart": {
       "poster": "2945062961150442"
     },
+    "internalrotation": {
+      "poster": "2204681883082204"
+    },
     "bandedshoulderpress": {
       "poster": "335696949331960"
     },
@@ -822,6 +834,9 @@
     },
     "crossbodycableext": {
       "poster": "2162057747695201"
+    },
+    "situp": {
+      "poster": "4320008042804201"
     },
     "stomachvacuum": {
       "poster": "2767938474444791"
@@ -840,6 +855,9 @@
     },
     "platepinch": {
       "poster": "3271282167425166"
+    },
+    "cleanjerk": {
+      "poster": "1247503966518351"
     },
     "snatch": {
       "poster": "527692341138713"
@@ -861,6 +879,9 @@
     },
     "ballslam": {
       "poster": "1193827368794663"
+    },
+    "battlerope": {
+      "poster": "245193986192328"
     },
     "sledpush": {
       "poster": "549776981649465"
