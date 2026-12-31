@@ -524,7 +524,8 @@ node scripts/coach-eval/run-live.cjs --tag <이름> --judge   # 실제 모델 �
 - 저장 `src/services/feedback.ts`: `feedback/{id}`(본문 + `app` = 플랫폼 · OS · 기기 · 버전 · 코드 푸시 id · nativeRev, `appInfo.ts`/`.native.ts`) · `feedbackPhotos/{id}_{n}`(긴 변 1280px JPEG data URL ≤ 700KB).
   **Storage 가 아니라 Firestore** — RN 의 firebase JS SDK Blob 업로드가 기기에 따라 깨져서. 규칙: 본인 생성만 · 관리자만 읽기 · 관리자는 status · note 만 고침. 계정 삭제가 둘 다 지운다(`accountDelete`).
 - **새 의견 알림(12/31 대표)** : 의견 문서가 생기면 서버 `functions/src/feedbackPush.ts` 가 관리자 폰에 푸시를 보낸다(글 · 이름은 넣지 않는다, `feedbackPushPure.ts`). 받을 폰은 `adminPush/{주소}`(앱 `src/services/feedbackPush.ts` — 관리자가 앱을 켜면 알림 권한이 있는 폰은 저절로, 없으면 테스터 의견 화면의 스위치로). 누르면 `/profile/feedback-admin`.
-  아이폰은 지금 빌드로 된다(EAS 에 애플 푸시 키 있음). **안드로이드는 아직 안 된다** : Firebase 의 `google-services.json` 을 app.json `android.googleServicesFile` 에, EAS 에 FCM V1 서비스 계정 키를 넣고, app.json `extra.nativeParts.androidPush: true` 로 새 빌드를 만들어야 한다.
+  아이폰은 Expo 주소(지금 빌드로 된다, EAS 에 애플 푸시 키 있음). 안드로이드는 **1.1.5 (28) 부터** 구글(FCM) 주소로 서버가 바로 보낸다(같은 Firebase 라 EAS 에 FCM 키를 넣지 않아도 된다). `google-services.json` 은 공개 값이라 저장소에 있다.
+  회원 폰에서는 주소를 만들지 않는다(`plugins/withQuietPush.js` 가 자동 준비를 끈다). 회원에게 서버 푸시를 보내기로 하면 그때 개인정보 처리방침 · Play 데이터 보안 양식부터 고친다.
 - **방금 보던 화면이 저절로 한 장 붙는다(12/31 대표)** : 의견 버튼이 `openWithShot`(`src/services/feedbackShot.ts`)으로 화면을 찍고 연다. 찍는 부품 `react-native-view-shot` 은 **12/31 뒤에 만든 빌드부터** 들어 있고, 없는 빌드 · 웹은 사진 없이 열린다. 보내는 사람이 ×로 뺄 수 있다.
 - 사진 고르기: 웹은 `<input type=file>`, 앱은 **웹뷰(nativeRev ≥ 3) 안의 `<input type=file>`**(`components/feedback/PhotoPicker.native.tsx`) — 1.1.x 빌드에 사진 고르기 네이티브 모듈이 없어서. 줄이기는 `shrink.ts` 한 벌(웹 · 웹뷰 같은 코드). 1.1.0(nativeRev 2)은 글만.
 - 아이폰 사진 고르기 창의 '사진 찍기'는 카메라 권한 문구(`NSCameraUsageDescription`, 지금은 사진으로 내 몸 맞추기 설명)를 쓴다 — 12/25(1.1.4 빌드부터) 음식 · 의견 사진까지 적고 영 · 일 · 중 문구를 넣었다(app.json `locales` · `locales/*.json`).
@@ -581,6 +582,18 @@ node scripts/coach-eval/run-live.cjs --tag <이름> --judge   # 실제 모델 �
 - 테스터가 1.1.3 을 쓰고 있어, 스토어 심사는 **1.1.4** 로 넣는다(같은 버전이면 테스터용 코드푸시가 실제 사용자에게도 간다).
 - `claude/release-1.1.4` = main + `app.json` version 한 줄. main 은 1.1.3 에 두고 테스터에게 코드푸시한다. main 이 바뀌면 이 브랜치에 main 을 합친 뒤 빌드한다.
 - 1.1.4 빌드에 처음 들어가는 네이티브: `SCHEDULE_EXACT_ALARM`(휴식 알림을 제시간에). 안드로이드 14+ 는 사용자가 폰 설정 '알람 및 리마인더'에서 켜야 한다 — 첫 휴식에 한 번 권하고(`offerExactAlarm`), 설정 › 알림에도 줄이 있다. 선언이 없는 옛 빌드에서는 아무것도 보이지 않는다. `USE_EXACT_ALARM` 은 알람 · 캘린더 앱용이라 넣지 않는다.
+
+## 1.1.5 — 위젯 · 스톱워치가 든 다음 스토어 버전 (2026-12-31)
+- `claude/build-1.1.5-1231` = main + app.json(두 폰 공용: version 1.1.5, 아이폰 `withWorkoutLive` · 애플 로그인 · 중요 알림, 안드로이드 `androidPush`). main 의 app.json 은 테스터 버전 그대로 둔다. main 이 바뀌면 이 가지에 main 을 합친 뒤 빌드한다.
+- 12/28 에 만든 아이폰 1.1.5 (27) 에는 위젯 · 화면 찍기 부품이 없다. 심사에는 그 뒤 빌드를 넣는다.
+
+## 홈 화면 · 잠금 화면 위젯 (2026-12-31 대표, 1.1.5 (28) 빌드부터)
+- 크기: 아이폰 작은 · 중간 · 잠금 화면(원 · 네모 · 한 줄), 안드로이드 2x2 · 4x2. 보이는 것은 오늘 운동 · 이번 주 횟수, 중간(4x2)은 남은 칼로리 · 단백질까지.
+- **위젯은 셈하지 않는다.** 앱이 `src/utils/widgetFrames.ts` 로 앞으로 보름 치 장면(자정 · 새벽 4시 · 월요일 · 다시 시작하는 날)을 글자까지 만들어 `src/services/homeWidget.ts` 로 맡기고, 위젯은 시각에 맞는 장면을 그리기만 한다. 그래서 **문구 · 숫자 · 규칙은 코드 푸시로 고칠 수 있고, 모양 · 크기는 새 빌드가 있어야 한다.**
+- 그리는 쪽: 아이폰 `modules/workout-live/widget/HomeWidget.swift`(스톱워치와 같은 LiveActivity 칸), 안드로이드 `modules/home-widget/android`. 두 쪽을 같이 고친다. 칸 이름이 어긋나면 `homeWidget1231.test.ts` 가 잡는다.
+- 아이폰은 앱 묶음 `group.com.militaryfriends.militarytracker` 로 내용을 나눠 본다. 처음 빌드할 때 EAS 가 애플에 등록하고 서명을 새로 만들므로 **애플 로그인을 물으면 해야 한다**(건너뛰면 서명에서 실패).
+- 섭식 이야기를 한 회원 · 몸 정보가 없는 회원에게는 칼로리 칸 대신 이번 주를 크게 보인다. 로그아웃하면 비운다. 칼로리는 잠금 화면에 보이지 않는다(남이 볼 수 있어서).
+- 안드로이드 RemoteViews 는 쓸 수 있는 칸이 정해져 있다(`<View>` 를 넣으면 '위젯을 불러올 수 없음').
 
 ## 카메라 모듈 — 바코드 · 영양표시 (2026-12-24, 이날 뒤에 만든 빌드부터)
 - 네이티브 모듈 `expo-camera` 추가(app.json 플러그인 — 마이크 권한은 뺐다, 안드로이드 `CAMERA` 권한 추가, iOS 카메라 문구에 바코드 · 영양표시 용도 추가). **새로 빌드해야 들어간다.**
