@@ -638,6 +638,7 @@ npm run media:r2 -- check              # R2 키 · 공개 주소 · CORS 확인
 
 **켜는 순서**: ① 대표가 비밀값 `IG_GRAPH_TOKEN` 을 넣는다(2026-12-25 넣음) ② `guideSync.ts` 의 `ON = true`(같은 날) ③ 함수 배포 — 이 함수만 올려도 된다(`firebase deploy --only functions:guideSync`). 비밀값 없이 ON 을 켜서 배포하면 이 함수만이 아니라 함수 배포 전체가 멈춘다 — 비밀값을 지우려면 ON 을 먼저 false 로 되돌려 배포한다.
 - 토큰은 '만료 없음'으로 만든다(갱신 코드 없음). 마지막 실행 결과는 Firestore `serverConfig/guideSync` — 토큰이 죽으면 `error` 에 남고 앱 목록은 마지막 상태로 멈춘다.
+- `error` 가 `API access blocked`(code 200, `blocked: true`)면 토큰이 아니라 **메타가 그 토큰을 만든 앱을 제한한 것**이다(2026-12-30 저녁부터). 메타 개발자 화면(developers.facebook.com → 앱 → 알림 · 필수 조치)에서 사유를 풀거나 새 앱으로 토큰을 다시 만든다. 그동안 서버는 한 시간에 한 번만 다시 묻고, 앱 목록은 마지막 상태로 남는다.
 - 이 버킷은 '옛 GCS 버킷'이다. 목록 · 표지가 여기 있으니 지우지 않는다(R2 키는 서버에 없다).
 
 ## 안드로이드 릴리스 빌드와 R8 (2026-11-15 — 3D 로 앱이 죽던 원인)

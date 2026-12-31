@@ -208,6 +208,11 @@ test('팁 연동: 중간에 한 장이라도 못 읽으면 던진다 — 오류 
   const dead = fakeFetch([{ status: 400, body: { error: { message: `Error validating access token ${TOKEN}: Session has expired`, code: 190 } } }]);
   await assert.rejects(readMedia(TOKEN, dead.fn), (e: unknown) => e instanceof IgError && e.tokenDead && !e.message.includes(TOKEN) && e.message.includes('expired'));
 
+  // 200 'API access blocked.' 은 앱이 막힌 것 — 토큰 탓이 아니다. 같은 200 이라도 권한 부족은 여기 들지 않는다
+  const answer = (message: string) => fakeFetch([{ status: 400, body: { error: { message, code: 200 } } }]).fn;
+  await assert.rejects(readMedia(TOKEN, answer('API access blocked.')), (e: unknown) => e instanceof IgError && e.appBlocked && !e.tokenDead);
+  await assert.rejects(readMedia(TOKEN, answer('Permissions error')), (e: unknown) => e instanceof IgError && !e.appBlocked);
+
   await assert.rejects(readMedia(TOKEN, fakeFetch([{ body: { data: [ACCOUNTS.data[0]] } }]).fn), /militaryfriends_official/);
   assert.equal(redact('다른 EAAotherToken123456 도', TOKEN), '다른 *** 도');
 });
