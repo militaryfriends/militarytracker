@@ -863,9 +863,10 @@ const UNANSWERED = '(이 질문에는 답을 보내지 못했다.)';
 export const aiCoach = onCall(
   // 첫 호출 지연은 warm.ts(5분마다 깨우기)로 막는다
   // 512MiB(12/19): 사진으로 기록의 공식 음식표(foodDb.json.gz)를 처음 읽을 때 +45MB 정도 쓴다 — 256MiB 는 여유가 적다
-  // 1GiB · 한 서버에 40명까지 · 서버 20대까지(1/1 대기자 1,800명): 사진은 한 장이 메모리를 6MB 쯤 쓴다. 예전 값(512MiB · 한 서버 80명)이면
-  // 사진이 몰릴 때 넘쳐서, 그 서버에 있던 다른 회원의 답까지 함께 끊긴다
-  { secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 60, memory: '1GiB', concurrency: 40, maxInstances: 20 },
+  // 1GiB · 한 서버에 40명까지(1/1 대기자 1,800명): 사진은 한 장이 메모리를 6MB 쯤 쓴다. 예전 값(512MiB · 한 서버 80명)이면
+  // 사진이 몰릴 때 넘쳐서, 그 서버에 있던 다른 회원의 답까지 함께 끊긴다.
+  // 서버는 10대까지(= 동시에 400명): 한 프로젝트가 켤 수 있는 CPU 총량이 정해져 있어, 코치가 다 쓰면 혜택 확인 · 결제 확인이 못 켜진다
+  { secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 60, memory: '1GiB', concurrency: 40, maxInstances: 10 },
   async (req: CallableRequest<CoachReq>) => {
     // 전체 마감(12/21 S1-1) — AI 호출은 이 예산 안에서만, 다시 쓰기는 남은 시간이 있을 때만(coach/request.ts)
     const budget = coachBudget(Date.now());
