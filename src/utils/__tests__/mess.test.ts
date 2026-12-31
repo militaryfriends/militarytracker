@@ -75,11 +75,13 @@ test('배포에 든 식단 — 고를 수 있는 부대가 모두 있고, 세 �
   for (const [id, name] of MESS_UNITS) {
     assert.ok(all[id].at > Date.parse('2026-12-25'), name);
     const days = Object.entries(all[id].days);
-    assert.ok(days.length >= 10, name);
+    // 월말에 받으면 다음 달 것을 아직 안 올린 부대는 지난 여드레와 오늘뿐이다(12/31). 그런 부대가 절반을 넘으면 받기가 잘못된 것이다
+    assert.ok(days.length >= 7, name);
     const full = days.filter(([, m]) => m.b?.length && m.l?.length && m.d?.length);
     assert.ok(full.length / days.length > 0.8, `${name} 세 끼 있는 날 ${full.length}/${days.length}`);
     for (const [, m] of days) for (const list of Object.values(m)) for (const [n, kcal] of list ?? []) assert.ok(n && kcal > 0 && kcal <= 3000, `${name} ${n} ${kcal}`);
   }
+  assert.ok(MESS_UNITS.filter(([id]) => Object.keys(all[id].days).length >= 10).length > MESS_UNITS.length / 2);
   // 서버 코드가 다시 사이트를 부르지 않는다
   assert.doesNotMatch(readFileSync('functions/src/mess.ts', 'utf8'), /fetch\(/);
 });

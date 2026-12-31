@@ -126,7 +126,12 @@ test('화면: 표 위 · 표 아래 자리, 칸마다 자기 주기, 바꿀 때 
   assert.ok(at("{toggle === 'max' ? periodRow(") < at('<BuyBtn\n              label={period'));
   assert.match(src, /c\.year \? '\/년' : '\/월'/);
   // 안드로이드는 옛 상품을 알려 줘야 구독이 둘이 되지 않는다 — 맥스를 쓰는 사람의 주기 바꾸기도
-  assert.match(src, /purchase\(picked, \{ \.\.\.\(upgrade \|\| period \? \{ upgradeFrom: isStoreSub\(sub\) \? sub\.productId : null, deal \} : \{\}\), onAttached:/);
+  assert.match(src, /purchase\(picked, \{ \.\.\.\(upgrade \|\| period \? \{ upgradeFrom: isStoreSub\(sub\) \? sub\.productId : null, deal, sub \} : \{\}\), onAttached:/);
+  // 대기자 값이 뜨기 전에 눌러도 원래 값으로 결제창을 열지 않고, 값을 다시 받는다(12/31)
+  const bill = readFileSync('src/services/billingService.ts', 'utf8');
+  const guard = bill.indexOf('if (opts?.sub && opts.upgradeFrom && !opts.deal && productId === MAX_MONTHLY)');
+  assert.ok(guard > 0 && guard < bill.indexOf('const undo = await markWaiting(uid, want);'));
+  assert.match(src, /setDealTry\(\(n\) => n \+ 1\); throw e;/);
   // 맥스를 쓰는 사람도 스토어 목록을 받아야 연간이 있는지 안다
   assert.match(src, /if \(!storeReady \|\| \(max && !inTrial && !isStoreSub\(sub\)\)\) return;/);
   // 하루로 쪼갠 말은 맥스에 쓰지 않는다(12/25 대표: 맥스를 떠밀지 않는다)

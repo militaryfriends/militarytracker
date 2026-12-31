@@ -238,8 +238,13 @@ test('구글 갱신 순간의 빈틈: 자동 갱신이 켜진 채 막 지났으�
   assert.equal(nextStoreSub(given, rc('mt_pro_monthly:monthly', r), end + 2 * H), null);
   assert.equal(nextStoreSub(cur, rc('mt_pro_monthly:monthly', r), end + 7 * H)?.status, 'expired');
   assert.equal(nextStoreSub(cur, rc('mt_pro_monthly:monthly', { ...r, unsubscribe_detected_at: iso(end - D) }), end + H)?.status, 'expired');
-  // 아이폰은 그런 빈틈이 없다 — 스토어가 끝났다고 하면 끝
-  assert.equal(nextStoreSub({ ...cur, source: 'ios' }, rc('mt_pro_monthly', { ...r, store: 'app_store' }), end + H)?.status, 'expired');
+  // 아이폰도 레베뉴캣이 갱신을 늦게 알 수 있다 : 여섯 시간까지 잠그지 않는다(12/31). 해지했거나 환불받은 사람은 바로 끝난다
+  const ios = { ...cur, source: 'ios' as const, productId: 'mt_pro_monthly' }, ir = { ...r, store: 'app_store' };
+  const kept = nextStoreSub(ios, rc('mt_pro_monthly', ir), end + H);
+  assert.deepEqual([kept?.tier, kept?.status, kept?.source], ['pro', 'active', 'ios']);
+  assert.equal(nextStoreSub(ios, rc('mt_pro_monthly', ir), end + 7 * H)?.status, 'expired');
+  assert.equal(nextStoreSub(ios, rc('mt_pro_monthly', { ...ir, unsubscribe_detected_at: iso(end - D) }), end + H)?.status, 'expired');
+  assert.equal(nextStoreSub(ios, rc('mt_pro_monthly', { ...ir, refunded_at: iso(end - D) }), end + H)?.status, 'expired');
 });
 
 test('다시 구독 · 요금제 바꾸기: MAX를 내리면 MAX 표시도 없어진다', () => {
@@ -363,6 +368,12 @@ test('구글에서 올리기: 1년 구독에서 월 구독으로 갈 때만 새 
   assert.equal(playChangeMode('mt_pro_monthly:p1m', 'mt_max_monthly:p1m'), 'CHARGE_PRORATED_PRICE');
   assert.equal(playChangeMode('mt_pro_monthly', 'mt_max_yearly'), 'CHARGE_PRORATED_PRICE');
   assert.equal(playChangeMode('mt_pro_yearly', 'mt_max_yearly'), 'CHARGE_PRORATED_PRICE');
+  // 무료가 한 달 넘게 남았으면 차액 방식이 버튼에 적힌 월 가격보다 많이 받는다(12/31)
+  for (const [d, m] of [[89, 'CHARGE_FULL_PRICE'], [31, 'CHARGE_FULL_PRICE'], [30, 'CHARGE_PRORATED_PRICE'], [14, 'CHARGE_PRORATED_PRICE']] as const) {
+    assert.equal(playChangeMode('mt_pro_monthly:monthly', 'mt_max_monthly:monthly', d * D), m, String(d));
+    if (m === 'CHARGE_PRORATED_PRICE') assert.ok(((19900 - 9900) / 30) * d <= 19900);
+  }
+  assert.equal(playChangeMode('mt_pro_monthly', 'mt_max_yearly', 89 * D), 'CHARGE_PRORATED_PRICE');
 });
 
 test('구독 화면에 할 말: 결제일 · 끝나는 날 · 자동 결제 없음을 섞지 않는다', () => {

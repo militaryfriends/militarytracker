@@ -215,11 +215,14 @@ export function switchKind(from: string | null | undefined, to: string): SwitchK
  *  · 올릴 때는 결제일을 그대로 두고 남은 기간의 차액만 낸다
  *  · 1년 구독 → 월 구독은 새 가격(한 달 치)만 내고 남은 값은 날짜로 이어진다. 결제일을 그대로 두면 1년치에 가까운
  *    차액이 한 번에 나가 버튼에 적힌 월 가격과 달라진다
+ *  · 무료가 한 달 넘게 남은 사람(대기자 · 초대 코드 3개월)이 맥스 월간으로 올릴 때도 새 가격만 낸다(12/31). 차액 방식은 남은 무료 기간
+ *    전체의 차액을 오늘 한 번에 받아, 버튼에 적힌 월 가격보다 많이 나간다(freeLeftMs)
  * https://developer.android.com/google/play/billing/subscriptions
  */
-export const playChangeMode = (from: string, to: string): 'CHARGE_PRORATED_PRICE' | 'CHARGE_FULL_PRICE' | 'WITHOUT_PRORATION' =>
+const MONTH_MS = 30 * 86_400_000;
+export const playChangeMode = (from: string, to: string, freeLeftMs = 0): 'CHARGE_PRORATED_PRICE' | 'CHARGE_FULL_PRICE' | 'WITHOUT_PRORATION' =>
   (switchKind(from, to) !== 'up' ? 'WITHOUT_PRORATION'
-    : isYearlyProduct(from) && !isYearlyProduct(to) ? 'CHARGE_FULL_PRICE' : 'CHARGE_PRORATED_PRICE');
+    : !isYearlyProduct(to) && (isYearlyProduct(from) || freeLeftMs > MONTH_MS) ? 'CHARGE_FULL_PRICE' : 'CHARGE_PRORATED_PRICE');
 
 /**
  * 앱 안 초대 코드 칸(12/16 지인 배포) — 지인에게 카톡으로 보낸 코드(서버 promoCodes, 맥스 3개월)를 앱에서 넣는다.

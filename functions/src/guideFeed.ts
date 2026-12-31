@@ -85,6 +85,13 @@ export class IgError extends Error {
   get tokenDead(): boolean {
     return this.code === 190;
   }
+  /**
+   * 토큰은 살아 있는데 메타가 그 토큰을 만든 앱을 막았다('API access blocked.', 2026-12-30 저녁부터).
+   * 메타 개발자 화면에서 제한을 풀거나 새 앱으로 토큰을 다시 만들어야 풀린다 — 막힌 앱으로 10분마다 두드리지 않는다.
+   */
+  get appBlocked(): boolean {
+    return this.code === 200 && /access blocked/i.test(this.message);
+  }
 }
 
 /** 인스타 오류 글에는 보낸 토큰이 그대로 섞여 올 수 있다 — 로그 · 문서에 남기기 전에 지운다 */

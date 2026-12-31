@@ -61,7 +61,10 @@ export function trialStart(sub: Pick<Subscription, 'productId' | 'expiresAt' | '
   const base = (sub.productId ?? '').split(':')[0];
   const wait = base === WAITLIST_IOS.m3 ? 'm3' : base === WAITLIST_IOS.m1 ? 'm1' : sub.waitlist === 'claimed' ? offerOf(sub.waitlistDays) : null;
   if (!wait) return end - TRIAL_DAYS * DAY;
-  const d = new Date(end);
+  // 31일에 끝나면 '없는 날'이 다음 달로 넘어간다(3월 31일의 한 달 전이 3월 3일이 됐다, 12/31). 그 달의 마지막 날로 자른다
+  const d = new Date(end), day = d.getDate();
+  d.setDate(1);
   d.setMonth(d.getMonth() - (wait === 'm3' ? 3 : 1));
+  d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
   return d.getTime();
 }
