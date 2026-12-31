@@ -70,6 +70,7 @@ import { allowedNumbers } from './coach/validate';
 const ANTHROPIC_API_KEY = defineSecret('ANTHROPIC_API_KEY');
 
 // 아래 export 보다 먼저 실행되어야 sub*/account* 콜러블도 이 옵션을 받는다.
+// AI 함수는 512MiB: 서버 하나에 80명이 몰리면 식단 함수가 280MB 까지 찼다(1/1 부하 시험) — 256MiB 면 그 80명이 한꺼번에 끊긴다
 setGlobalOptions({ region: 'asia-northeast3', maxInstances: 10 });
 
 // 구독·계정 콜러블 — users/{uid}.sub 를 바꿀 수 있는 유일한 경로
@@ -450,7 +451,7 @@ async function projectPlanHead(uid: string, projectId: unknown): Promise<{ head:
 }
 
 export const aiPlan = onCall(
-  { secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 60, memory: '256MiB' },
+  { secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 60, memory: '512MiB' },
   async (req: CallableRequest<PlanReq>) => {
     const projectId = req.data?.projectId;
     // 유료 기능 — 앱의 잠금 UI 를 우회해도 여기서 끊긴다
@@ -640,7 +641,7 @@ async function projectDiet(acc: { uid: string; isAdmin: boolean }, projectId: un
 }
 
 export const aiDiet = onCall(
-  { secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 60, memory: '256MiB' },
+  { secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 60, memory: '512MiB' },
   async (req: CallableRequest<DietReq>) => {
     const projectId = req.data?.projectId;
     const acc = await requirePro(req, projectId != null ? 'body_project' : 'ai_diet');
@@ -1466,7 +1467,7 @@ async function judgeCheckin(uid: string, checkinId: string, reportId: string, no
 /** 배포 이름은 bodyCheckinReport (명세의 aiReport) — 위 bodyProjectStart 주석 참고 */
 export const bodyCheckinReport = onCall(
   // AI 를 최대 두 번 부른다 (호출당 55초 상한)
-  { secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 120, memory: '256MiB', invoker: 'public' },
+  { secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 120, memory: '512MiB', invoker: 'public' },
   async (req: CallableRequest<ReportReq>) => {
     const acc = await requirePro(req, 'body_project');
     const uid = acc.uid;
