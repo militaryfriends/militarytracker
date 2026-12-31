@@ -15,7 +15,7 @@ import {
 } from './entitlement';
 import { syncStore } from './revenuecat';
 import { forgetSocialLinks } from './socialKr';
-import { claimByEmail, claimByPhone, importWaitlist, isPhone, normPhone, leaveWaitlist, setWaitlistMode, waitlistInfo } from './waitlist';
+import { claimByEmail, claimByPhone, importWaitlist, isPhone, normPhone, leaveWaitlist, setWaitlistMode, waitlistInfo, waitlistTrack } from './waitlist';
 import { codeBlock, codeNeedsCard, offerDays, type CodeBlock } from './offerPure';
 import { deleteBioDevices, handleBio, type BioRequest } from './biometric';
 
@@ -284,7 +284,7 @@ export const subGrant = onCall(
   { ...opts, timeoutSeconds: 30 },
   async (req: CallableRequest<{
     uid?: string; days?: number | null; note?: string; waitlist?: unknown;
-    waitlistInfo?: boolean; waitlistMode?: unknown;
+    waitlistInfo?: boolean; waitlistTrack?: boolean; waitlistMode?: unknown;
     /** 지급 요금제 — 'premium' 이 아니면 맥스(12/15: 관리자 지급은 대개 테스터 · 클라 계정이라 기본 맥스) */
     plan?: unknown;
   }>) => {
@@ -300,6 +300,7 @@ export const subGrant = onCall(
     }
     // 대기자 혜택 기간 방식(명단 기준 · 모두 3개월 · 모두 1개월) — 관리자 앱 화면에서 실시간으로
     if (req.data?.waitlistInfo === true) return waitlistInfo();
+    if (req.data?.waitlistTrack === true) return waitlistTrack();
     if (req.data?.waitlistMode !== undefined) {
       const r = await setWaitlistMode(req.data.waitlistMode, caller);
       logger.info('waitlist mode', { by: caller, ...r });

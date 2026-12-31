@@ -89,6 +89,11 @@ export default function AdminTab() {
     {
       label: '회원',
       rows: [{
+        icon: 'stats-chart-outline',
+        title: '대기자 현황',
+        sub: '누가 가입했고 누가 결제 수단까지 등록했는지, 무료 이용 · 해지 예약 · 유료 전환까지 한 명씩',
+        onPress: () => router.push('/profile/waitlist-track'),
+      }, {
         icon: 'people-outline',
         title: '대기자 명단 등록',
         sub: 'Tally CSV → 3개월 · 1개월 무료(결제 수단 등록 뒤)',
