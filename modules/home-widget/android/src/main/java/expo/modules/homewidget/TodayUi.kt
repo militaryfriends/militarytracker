@@ -6,11 +6,17 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.util.SizeF
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONArray
@@ -29,6 +35,11 @@ object TodayUi {
   private const val RED = 0xFFD13848.toInt()
   private const val WHITE = 0xFFFFFFFF.toInt()
   private const val TRACK = 0x24FFFFFF
+
+  /** 칸 높이(dp) 기준 — 두 줄 제목까지 들어가는 높이 · 제목 아래 글과 칼로리 고리가 들어가는 높이 · 'kcal' 글자까지 들어가는 높이 */
+  private const val TALL = 150
+  private const val LOW = 146
+  private const val TINY = 134
 
   private val DOTS = intArrayOf(R.id.mt_d0, R.id.mt_d1, R.id.mt_d2, R.id.mt_d3, R.id.mt_d4, R.id.mt_d5, R.id.mt_d6)
   private val BIG_DOTS = intArrayOf(R.id.mt_b0, R.id.mt_b1, R.id.mt_b2, R.id.mt_b3, R.id.mt_b4, R.id.mt_b5, R.id.mt_b6)
@@ -52,8 +63,8 @@ object TodayUi {
 
   fun refresh(c: Context) {
     val m = AppWidgetManager.getInstance(c) ?: return
-    for (id in ids(c, m, TodayWidget::class.java)) m.updateAppWidget(id, build(c, false))
-    for (id in ids(c, m, TodayWideWidget::class.java)) m.updateAppWidget(id, build(c, true))
+    for (id in ids(c, m, TodayWidget::class.java)) put(c, m, id, false)
+    for (id in ids(c, m, TodayWideWidget::class.java)) put(c, m, id, true)
     schedule(c)
   }
 
@@ -96,8 +107,26 @@ object TodayUi {
     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
   )
 
-  fun build(c: Context, wide: Boolean): RemoteViews = try {
-    draw(c, wide)
+  fun put(c: Context, m: AppWidgetManager, id: Int, wide: Boolean) = m.updateAppWidget(id, build(c, wide, m.getAppWidgetOptions(id)))
+
+  /**
+   * 칸 크기는 폰 · 홈 화면 격자마다 다르다(2x2 가 118dp 인 폰도, 200dp 인 폰도 있다). 홈 화면이 알려 준 크기에 맞춰 그린다.
+   * 안드로이드 12 부터는 세로 · 가로 크기를 다 받아 한꺼번에 맡기고, 그 전에는 지금 방향의 크기로 그린다
+   */
+  fun build(c: Context, wide: Boolean, opts: Bundle?): RemoteViews {
+    if (Build.VERSION.SDK_INT >= 31) {
+      @Suppress("DEPRECATION")
+      val sizes = opts?.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)?.filter { it.width > 0 && it.height > 0 }?.distinct()?.take(8)
+      if (!sizes.isNullOrEmpty()) return RemoteViews(sizes.associateWith { one(c, wide, it.width.toInt(), it.height.toInt()) })
+    }
+    val land = c.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val w = opts?.getInt(if (land) AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH else AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) ?: 0
+    val h = opts?.getInt(if (land) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT) ?: 0
+    return one(c, wide, if (w > 0) w else if (wide) 320 else 150, if (h > 0) h else 150)
+  }
+
+  internal fun one(c: Context, wide: Boolean, w: Int, h: Int): RemoteViews = try {
+    draw(c, wide, w, h)
   } catch (_: Exception) {
     // 저장된 내용이 깨졌으면 '앱을 열면 보여요'
     hello(c)
@@ -107,7 +136,21 @@ object TodayUi {
     setOnClickPendingIntent(R.id.mt_hello, open(c, "tabs/home", 1))
   }
 
-  private fun draw(c: Context, wide: Boolean): RemoteViews {
+  /** 제목 크기 — 한 줄에 들어가면 20, 안 들어가면 17 로 줄이고 그래도 길면 두 줄 */
+  private fun title(v: RemoteViews, text: String, room: Int, h: Int) {
+    val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD; textSize = 20f }
+    val fits = p.measureText(text) <= room - 2
+    p.textSize = 17f
+    val two = !fits && p.measureText(text) > room - 2
+    v.setTextViewText(R.id.mt_title, text)
+    v.setTextViewTextSize(R.id.mt_title, TypedValue.COMPLEX_UNIT_DIP, if (fits) 20f else 17f)
+    v.setInt(R.id.mt_title, "setMaxLines", if (h < TALL) 1 else 2)
+    // 제목이 두 줄이면 그 아래는 한 줄만. 칸이 낮으면 아래 글은 빼고 이번 주 횟수를 남긴다
+    v.setInt(R.id.mt_sub, "setMaxLines", if (two || h < TALL) 1 else 2)
+    v.setViewVisibility(R.id.mt_sub, if (h < LOW) View.GONE else View.VISIBLE)
+  }
+
+  private fun draw(c: Context, wide: Boolean, w: Int, h: Int): RemoteViews {
     val data = load(c) ?: return hello(c)
     val f = frameAt(data.getJSONArray("frames"), System.currentTimeMillis()) ?: return hello(c)
     val words = data.getJSONObject("words")
@@ -115,8 +158,11 @@ object TodayUi {
     val today = (Calendar.getInstance().get(Calendar.DAY_OF_WEEK) + 5) % 7
     val week = f.getString("week")
 
+    val food = if (wide) f.optJSONObject("food") else null
+
     v.setTextViewText(R.id.mt_label, f.getString("label"))
-    v.setTextViewText(R.id.mt_title, f.getString("title"))
+    // 글이 들어갈 너비 — 여백 15씩, 넓은 위젯은 가운데 선(29)과 오른쪽 칸을 뺀다
+    title(v, f.getString("title"), if (!wide) w - 30 else if (food != null) w - 30 - 29 - 118 else (w - 30 - 29) / 2, h)
     v.setTextViewText(R.id.mt_sub, f.getString("sub"))
     v.setTextViewText(R.id.mt_count, "${f.getInt("did")} / ${f.getInt("goal")}")
     v.setContentDescription(R.id.mt_count, "${words.getString("week")} ${f.getInt("did")} / ${f.getInt("goal")}")
@@ -130,12 +176,16 @@ object TodayUi {
     v.setOnClickPendingIntent(R.id.mt_workout, open(c, "tabs/home", 1))
     if (!wide) return v
 
-    val food = f.optJSONObject("food")
     v.setViewVisibility(R.id.mt_food, if (food != null) View.VISIBLE else View.GONE)
     v.setViewVisibility(R.id.mt_week, if (food != null) View.GONE else View.VISIBLE)
     if (food != null) {
       val over = food.getBoolean("over")
-      v.setImageViewBitmap(R.id.mt_ring, ring(c, food.getDouble("pct").toFloat(), if (over) RED else WHITE))
+      // 칸이 낮으면 고리가 숫자보다 작아진다 — 숫자만 크게
+      val low = h < LOW
+      v.setViewVisibility(R.id.mt_ring, if (low) View.GONE else View.VISIBLE)
+      if (!low) v.setImageViewBitmap(R.id.mt_ring, ring(c, food.getDouble("pct").toFloat(), if (over) RED else WHITE))
+      v.setTextViewTextSize(R.id.mt_kcal, TypedValue.COMPLEX_UNIT_DIP, if (low) 22f else 18f)
+      v.setViewVisibility(R.id.mt_unit, if (h < TINY) View.GONE else View.VISIBLE)
       v.setTextViewText(R.id.mt_kcal, food.getString("num"))
       v.setTextViewText(R.id.mt_food_label, food.getString("label"))
       v.setTextViewText(R.id.mt_protein_label, words.getString("protein"))
