@@ -1,17 +1,32 @@
 /**
  * 아이폰 잠금 화면 · 다이내믹 아일랜드의 스톱워치 위젯(modules/workout-live)을 앱에 붙인다(12/28).
+ * 홈 화면 · 잠금 화면의 '오늘 운동' 위젯(HomeWidget.swift, 12/31)도 같은 칸에 들어 있다. 앱과 위젯이 내용을 나눠 보려면
+ * 앱 묶음(App Group)이 둘 다에 있어야 한다. EAS 가 빌드할 때 애플에 등록하고 서명을 새로 만든다(그때 애플 로그인을 물으면 해야 한다).
  * 위젯 칸을 엑스코드 프로젝트에 더하는 순서는 expo-live-activity 0.4.2 의 플러그인(MIT, Copyright (c) 2025 Software Mansion)을 줄여 옮긴 것이다.
  * 칸 이름(LiveActivity)과 묶음 이름은 1.1.4(25) 와 같다. 애플에 이미 등록된 서명을 그대로 쓰려고.
  * 이 줄이 app.json 에 있는 빌드에는 extra.nativeParts.stopwatchLive 도 적는다(src/services/liveActivity.ts 가 본다).
  */
-const { withInfoPlist, withXcodeProject } = require('expo/config-plugins');
+const { withEntitlementsPlist, withInfoPlist, withXcodeProject } = require('expo/config-plugins');
 const fs = require('fs');
 const path = require('path');
 
 const TARGET = 'LiveActivity';
 const MIN_IOS = '16.2';
 const PHASE = 'Embed Foundation Extensions';
-const EMPTY_PLIST = '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict/>\n</plist>\n';
+/** 앱 묶음 저장소 — modules/home-widget/ios/HomeWidgetModule.swift, HomeWidget.swift 의 group 과 같아야 한다 */
+const GROUP = 'group.com.militaryfriends.militarytracker';
+const GROUPS = 'com.apple.security.application-groups';
+const ENTITLEMENTS = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>${GROUPS}</key>
+  <array>
+    <string>${GROUP}</string>
+  </array>
+</dict>
+</plist>
+`;
 
 /** 위젯 파일을 ios/LiveActivity 로 옮긴다 */
 function copyFiles(root, dest) {
@@ -19,11 +34,11 @@ function copyFiles(root, dest) {
   fs.mkdirSync(dest, { recursive: true });
   fs.cpSync(path.join(from, 'widget'), dest, { recursive: true });
   fs.copyFileSync(path.join(from, 'ios', 'WorkoutAttributes.swift'), path.join(dest, 'WorkoutAttributes.swift'));
-  fs.writeFileSync(path.join(dest, `${TARGET}.entitlements`), EMPTY_PLIST);
+  fs.writeFileSync(path.join(dest, `${TARGET}.entitlements`), ENTITLEMENTS);
 }
 
 function addTarget(project, { bundleId, version, build }) {
-  const swift = ['WorkoutAttributes.swift', 'WorkoutLiveWidget.swift'];
+  const swift = ['WorkoutAttributes.swift', 'WorkoutLiveWidget.swift', 'HomeWidget.swift'];
   const settings = {
     PRODUCT_NAME: '"$(TARGET_NAME)"',
     SWIFT_VERSION: '5.0',
@@ -95,7 +110,7 @@ module.exports = function withWorkoutLive(config) {
           ...eas.build,
           experimental: {
             ...eas.build?.experimental,
-            ios: { ...eas.build?.experimental?.ios, appExtensions: [...ext, { targetName: TARGET, bundleIdentifier: bundleId, entitlements: {} }] },
+            ios: { ...eas.build?.experimental?.ios, appExtensions: [...ext, { targetName: TARGET, bundleIdentifier: bundleId, entitlements: { [GROUPS]: [GROUP] } }] },
           },
         },
       },
@@ -103,6 +118,10 @@ module.exports = function withWorkoutLive(config) {
   }
   config = withInfoPlist(config, (c) => {
     c.modResults.NSSupportsLiveActivities = true;
+    return c;
+  });
+  config = withEntitlementsPlist(config, (c) => {
+    c.modResults[GROUPS] = [...new Set([...(c.modResults[GROUPS] ?? []), GROUP])];
     return c;
   });
   return withXcodeProject(config, (c) => {

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { deadAt, feedbackMsg, isPushToken } from '../../../functions/src/feedbackPushPure';
+import { deadAt, fcmData, feedbackMsg, isFcmToken, isPushToken } from '../../../functions/src/feedbackPushPure';
 import { pushDocId } from '../pushAddress';
 
 const src = (p: string) => readFileSync(p, 'utf8');
@@ -15,6 +15,23 @@ test('푸시 주소: 앱과 서버가 같은 모양만 받고, 문서 이름은 
     assert.equal(isPushToken(bad), false, bad);
   }
   assert.equal(isPushToken(TOKEN), true);
+});
+
+test('안드로이드(구글) 주소도 앱과 서버가 같은 모양만 받는다', () => {
+  const fcm = `cXyZ_12-abcdEFGH345678:${'APA91b'.padEnd(140, 'x')}`;
+  assert.equal(isFcmToken(fcm), true);
+  assert.equal(pushDocId(fcm), 'cXyZ_12-abcdEFGH345678');
+  assert.equal(isPushToken(fcm), false);
+  assert.equal(isFcmToken(TOKEN), false);
+  for (const bad of ['abc:def', `${'a'.repeat(22)}:short`, `a/b${'c'.repeat(20)}:${'x'.repeat(140)}`]) assert.equal(pushDocId(bad), null, bad);
+});
+
+test('안드로이드로 보내는 칸은 앱의 알림 부품이 읽는 이름이고, 누를 화면이 들어 있다', () => {
+  const d = fcmData(feedbackMsg(TOKEN, 'id1', { kind: 'bug', where: 'home', photos: 1 }));
+  const kt = src('node_modules/expo-notifications/android/src/main/java/expo/modules/notifications/notifications/model/NotificationData.kt');
+  for (const k of ['title', 'message', 'body']) { assert.ok(d[k], k); assert.ok(kt.includes(`data["${k}"]`), k); }
+  assert.equal((JSON.parse(d.body) as { url: string }).url, '/profile/feedback-admin');
+  assert.ok(Object.values(d).every((v) => typeof v === 'string'));
 });
 
 test('알림에는 회원이 쓴 글 · 이름 · 메일이 들어가지 않는다', () => {

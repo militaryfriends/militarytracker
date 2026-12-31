@@ -40,6 +40,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "package": "com.militaryfriends.militarytracker",
+      "googleServicesFile": "./google-services.json",
       "userInterfaceStyle": "automatic",
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
@@ -162,7 +163,8 @@
         }
       ],
       "./plugins/withoutAppleSignIn",
-      "./plugins/withOptionalCamera"
+      "./plugins/withOptionalCamera",
+      "./plugins/withQuietPush"
     ],
     "experiments": {
       "typedRoutes": false

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+  android:minWidth="130dp"
+  android:minHeight="110dp"
+  android:targetCellWidth="2"
+  android:targetCellHeight="2"
+  android:minResizeWidth="120dp"
+  android:minResizeHeight="100dp"
+  android:resizeMode="horizontal|vertical"
+  android:updatePeriodMillis="10800000"
+  android:initialLayout="@layout/mt_widget_hello"
+  android:previewLayout="@layout/mt_widget_small"
+  android:description="@string/mt_widget_small_desc"
+  android:widgetCategory="home_screen" />

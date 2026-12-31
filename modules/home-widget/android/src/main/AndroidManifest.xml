@@ -1,0 +1,27 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <!-- 홈 화면 위젯 '오늘 운동'(12/31) — 작은 것(2x2)과 식단까지 보이는 넓은 것(4x2) -->
+    <receiver
+      android:name=".TodayWidget"
+      android:exported="false"
+      android:label="@string/mt_widget_small">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/mt_widget_small" />
+    </receiver>
+    <receiver
+      android:name=".TodayWideWidget"
+      android:exported="false"
+      android:label="@string/mt_widget_wide">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/mt_widget_wide" />
+    </receiver>
+  </application>
+</manifest>

@@ -4,7 +4,10 @@ import WidgetKit
 
 @main
 struct WorkoutLiveBundle: WidgetBundle {
-  var body: some Widget { WorkoutLiveWidget() }
+  var body: some Widget {
+    TodayWidget()
+    WorkoutLiveWidget()
+  }
 }
 
 private let red = Color(red: 0xD1 / 255, green: 0x38 / 255, blue: 0x48 / 255)

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <dimen name="mt_widget_radius">22dp</dimen>
+  <color name="mt_widget_dim">#9EFFFFFF</color>
+  <string name="mt_widget_small">Today's workout</string>
+  <string name="mt_widget_small_desc">Today's workout and this week's progress at a glance.</string>
+  <string name="mt_widget_wide">Workout and calories</string>
+  <string name="mt_widget_wide_desc">Today's workout with calories and protein left.</string>
+  <string name="mt_widget_hello">Open the app to see today's workout here</string>
+  <string name="mt_s_label">Today</string>
+  <string name="mt_s_title">Chest · Triceps</string>
+  <string name="mt_s_sub">6 exercises · 45 min</string>
+  <string name="mt_s_left">Calories left</string>
+  <string name="mt_s_protein">Protein</string>
+  <string name="mt_s_week">This week</string>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="mt_widget_small">今日训练</string>
+  <string name="mt_widget_small_desc">一眼看到今日训练和本周次数。</string>
+  <string name="mt_widget_wide">今日训练与饮食</string>
+  <string name="mt_widget_wide_desc">今日训练，加上剩余热量和蛋白质。</string>
+  <string name="mt_widget_hello">打开应用，今日训练会显示在这里</string>
+  <string name="mt_s_label">今日训练</string>
+  <string name="mt_s_title">胸 · 三头</string>
+  <string name="mt_s_sub">6个动作 · 约45分钟</string>
+  <string name="mt_s_left">剩余热量</string>
+  <string name="mt_s_protein">蛋白质</string>
+  <string name="mt_s_week">本周</string>
+</resources>

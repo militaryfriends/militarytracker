@@ -4385,6 +4385,17 @@
  "회원이 의견을 보내면 이 폰에 바로 알려 드려요": "Get an alert on this phone when a member sends feedback",
  "폰 설정에서 이 앱의 알림을 켠 뒤 다시 눌러 주세요.": "Turn on notifications for this app in your phone's settings, then try again.",
  "이 앱에서는 아직 못 켜요": "Not available in this app yet",
- "아이폰 앱에서 켤 수 있어요. 안드로이드는 다음 앱 버전부터 돼요.": "You can turn it on in the iPhone app. Android will support it from the next app version.",
- "알림이 꺼져 있어요": "Notifications are off"
+ "앱을 최신 버전으로 업데이트한 뒤 다시 눌러 주세요.": "Update the app to the latest version, then try again.",
+ "알림이 꺼져 있어요": "Notifications are off",
+ "오늘 운동": "Today's workout",
+ "오늘 운동 끝": "Done for today",
+ "루틴 고르기": "Pick a routine",
+ "나에게 맞는 루틴부터 골라요": "Start with one that fits you",
+ "{n}세트 완료 · 다음 {name}": "{n} sets done · Next: {name}",
+ "쉬어 가는 중": "Taking a break",
+ "{d}에 다시 시작": "Back on {d}",
+ "다음 운동 {name}": "Next: {name}",
+ "{n}종목 · 약 {m}분": "{n} exercises · about {m} min",
+ "남은 칼로리": "Calories left",
+ "넘은 칼로리": "Calories over"
 }

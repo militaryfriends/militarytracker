@@ -1,0 +1,34 @@
+{
+  "project_info": {
+    "project_number": "958822539189",
+    "project_id": "military-tracker-96bdd",
+    "storage_bucket": "military-tracker-96bdd.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:958822539189:android:1be769d68ac8c89e1803fc",
+        "android_client_info": {
+          "package_name": "com.militaryfriends.militarytracker"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "958822539189-5r52alqcktl442nj49egsl67klbbcb72.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDDg8dPmkfeOceQ4mV50H8w_zOxdbh70Qo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

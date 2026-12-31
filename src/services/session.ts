@@ -48,6 +48,7 @@ import { pullBody } from '../utils/bodySync';
 import { isRecentAccount, onboardFirst, onboardedKey } from '../utils/newAccount';
 import { askAccount, companiesOf, loginWays, passwordGone } from '../utils/socialLogin';
 import { forgetFeedbackPush, syncFeedbackPush } from './feedbackPush';
+import { clearHomeWidget } from './homeWidget';
 import { forgetMyFoods } from './myFoods';
 import { saveMessUnit } from './mess';
 import { forgetYear } from './year';
@@ -169,6 +170,7 @@ export async function signedOut(): Promise<void> {
   forgetDraft();
   void forgetMyFoods();
   void saveMessUnit(null); // 고른 부대도 다음 계정에 남기지 않는다
+  clearHomeWidget(); // 홈 화면 위젯의 운동 · 식단도(12/31)
   // 로그아웃 · 계정 삭제 · 만료 모두 이 길로 온다 — 나간 계정의 예약 알림을 지운다(7차 새4)
   void cancelAccountNotices();
   void clearSocialConsent();
