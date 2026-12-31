@@ -26,7 +26,7 @@ const ENT_MAX = 'max';
  * 구글은 갱신 순간 새 기간을 몇 분 ~ 몇 시간 늦게 알려 준다. 자동 갱신이 켜진 채 막 지났으면 '확인 중'으로 보고 만료로 적지 않는다.
  * https://www.revenuecat.com/docs/customers/google-play-renewal-extensions
  */
-const PLAY_RENEW_GAP_MS = 6 * 3_600_000;
+const RENEW_GAP_MS = 6 * 3_600_000;
 
 const ms = (v?: string | null): number => (v ? Date.parse(v) : NaN);
 const isOurProduct = (id: string): boolean => /^mt_(pro|max)_/.test(id);
@@ -81,8 +81,9 @@ export function nextStoreSub(cur: Subscription, s: RcSubscriber, now = Date.now(
   const expires = endOf(ent, rs);
   const past = !!expires && !(ms(expires) > now);
   // 구글 갱신 순간의 빈틈 — 이어지는 구독으로 적는다(isProSub 이 여유를 준다). 한동안 앱을 안 열어 기록이 낡은 사람도 여기서 맞춰진다
-  const pending = past && rs.store === 'play_store' && !rs.unsubscribe_detected_at && !rs.billing_issues_detected_at && !rs.refunded_at
-    && now - ms(expires) < PLAY_RENEW_GAP_MS;
+  // 아이폰은 대개 만료 전에 갱신되지만 레베뉴캣이 늦게 알 수 있다. 돈을 낸 사람이 그 틈에 잠기지 않게 똑같이 본다(12/31)
+  const pending = past && (rs.store === 'play_store' || rs.store === 'app_store') && !rs.unsubscribe_detected_at && !rs.billing_issues_detected_at && !rs.refunded_at
+    && now - ms(expires) < RENEW_GAP_MS;
   const live = !past || pending;
   // 끝났거나 아직 확인 중인 스토어 구독보다 다른 경로(코드 · 대기자 · 관리자 지급)로 받은 것이 있으면 그쪽을 둔다
   if (!isStoreSub(cur) && (!live || (pending && isProSub(cur, now)))) return null;

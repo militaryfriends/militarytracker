@@ -107,6 +107,9 @@ test('무료가 시작된 때 : 받은 길이만큼 거슬러 간다', () => {
   assert.equal(back({ productId: 'mt_pro_monthly:monthly', waitlist: 'claimed', waitlistDays: 90 }), 90);
   assert.equal(back({ productId: 'mt_pro_monthly_wait1m' }), 31);
   assert.equal(trialStart({ productId: 'mt_pro_monthly', expiresAt: null }), null);
+  // 31일에 끝나는 한 달 무료 : 3월 3일이 아니라 2월 28일부터(12/31)
+  const feb = new Date(trialStart({ productId: 'mt_pro_monthly_wait1m', expiresAt: new Date(2027, 2, 31, 12).toISOString() })!);
+  assert.deepEqual([feb.getMonth(), feb.getDate()], [1, 28]);
 });
 
 test('저절로 뜨는 넷이 모두 장부를 지난다', () => {

@@ -100,6 +100,8 @@ test('운동 시간 알림: 7일 치, 오늘 운동했으면 오늘은 빼고, �
   const t = workoutTimes(week, lastToday, mon9);
   assert.deepEqual(t.map((d) => d.getDate()), [1, 2]);
   assert.ok(t.every((d) => d.getHours() === 18));
+  // 어제 밤에 시작해 오늘 0시 10분에 끝낸 사람 : 기록에 적힌 날(어제)로 보아 오늘 알림이 살아 있다(app/tabs/_layout.tsx, 12/31)
+  assert.equal(workoutTimes(week, '2026-11-29T12:00:00', mon9)[0].getDate(), 30);
   // 지난 시각은 뺀다 — 월 19시에 보면 오늘 18시는 없다
   const mon19 = new Date(2026, 10, 30, 19, 0, 0).getTime();
   assert.equal(workoutTimes(week, null, mon19)[0].getDate(), 1);

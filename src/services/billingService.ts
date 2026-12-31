@@ -234,7 +234,7 @@ export async function maxWaitFor(sub: Subscription): Promise<MaxWaitDeal | null>
   return months ? maxWaitDeal(uid, pkg, months) : null;
 }
 
-export async function purchase(productId: string, opts?: { upgradeFrom?: string | null; /** 화면에 보여 준 대기자 값. 그 값으로만 판다 */ deal?: MaxWaitDeal | null; /** 이미 구독 중이던 스토어 계정이라 그 구독을 붙였다 */ onAttached?: () => void }): Promise<Subscription | null> {
+export async function purchase(productId: string, opts?: { upgradeFrom?: string | null; /** 화면에 보여 준 대기자 값. 그 값으로만 판다 */ deal?: MaxWaitDeal | null; /** 지금 구독. 대기자 값을 아직 못 보여 준 채로 원래 값에 팔지 않으려고 본다 */ sub?: Subscription; /** 이미 구독 중이던 스토어 계정이라 그 구독을 붙였다 */ onAttached?: () => void }): Promise<Subscription | null> {
   if (!canPurchase()) {
     throw new BillingUnavailable(
       Platform.OS === 'web'
@@ -255,6 +255,11 @@ export async function purchase(productId: string, opts?: { upgradeFrom?: string 
   // 고른 상품만 산다 — 예전엔 못 찾으면 첫 상품을 샀다(요금제가 둘이 된 뒤로는 맥스를 눌렀는데 프리미엄이 결제될 수 있다)
   const pkg = packageOf(productId);
   if (!pkg) throw new BillingUnavailable('이 요금제를 스토어에서 불러오지 못했습니다. 잠시 후 다시 시도해주세요.');
+  // 화면이 대기자 값(첫 달 9,900원)을 받기 전에 누른 사람 : 원래 값으로 결제창을 열지 않는다. 화면이 값을 다시 받아 버튼을 고친다(12/31)
+  if (opts?.sub && opts.upgradeFrom && !opts.deal && productId === MAX_MONTHLY) {
+    const hidden = await maxWaitFor(opts.sub).then((d) => !!d, () => true);
+    if (hidden) throw new BillingUnavailable(t('{store}에서 이 가격을 확인하지 못해 결제하지 않았어요. 잠시 후 다시 눌러 주세요.', { store: STORE_NAME }));
+  }
   const want: Want = isMaxProduct(productId) ? 'max' : 'pro';
   let r: 'done' | 'cancelled' | 'missing';
   const undo = await markWaiting(uid, want);

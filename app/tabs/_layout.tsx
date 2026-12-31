@@ -42,6 +42,8 @@ export default function TabLayout() {
   useEffect(() => startHomeWidget(), []);
   // 마지막 운동이 바뀔 때마다 "다시 시작" 알림을 다시 예약 (첫 운동을 마친 뒤 권한을 묻는다)
   const lastAt = useAppStore((s) => s.logs[0]?.createdAt ?? null);
+  // 운동 시간 알림은 기록에 적힌 날로 '오늘 했나'를 본다. 끝난 때로 보면 밤 12시를 넘겨 끝낸 사람의 오늘 알림이 사라진다(12/31)
+  const lastDay = useAppStore((s) => (s.logs[0] ? `${s.logs[0].date}T12:00:00` : null));
   // 세기 · 시간을 바꿔도 다시 예약한다. 첫 알림에는 다음에 할 운동 이름을 넣는다
   const nudge = useNudgePrefs();
   // 아픈 곳이 있으면 이름을 뺀다 — 무릎이 아픈 사람에게 '오늘 차례는 하체예요'가 갔다(12/25)
@@ -61,8 +63,8 @@ export default function TabLayout() {
   const { idx: todayIdx } = useTodayDay();
   const todayName = useAppStore((s) => (s.plan && !s.care.pain.length ? s.plan.days[todayIdx]?.name : undefined));
   useEffect(() => {
-    void scheduleWorkoutTimes(lastAt, nextName, false, todayName);
-  }, [restKey, lastAt, nudge.week, nudge.remind, nextName, todayName]);
+    void scheduleWorkoutTimes(lastDay, nextName, false, todayName);
+  }, [restKey, lastDay, nudge.week, nudge.remind, nextName, todayName]);
   // 무료 체험 · 해지 예약이 끝나기 전 알림 — 구독 상태나 설정이 바뀌면 다시 예약한다
   const { sub, pro } = useEntitlement();
   useEffect(() => {

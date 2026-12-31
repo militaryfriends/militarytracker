@@ -240,10 +240,13 @@ export function reachMonth(p: Pick<YearPlan, 'start' | 'months'>): { year: numbe
 export function yearWorkout(o: { logs: readonly WorkoutLog[]; uid: string; endedAt: string; joined: string; keep: number }): 'first' | 'early' | null {
   const end = new Date(o.endedAt);
   if (!Number.isFinite(end.getTime())) return null;
-  const today = `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}-${String(end.getDate()).padStart(2, '0')}`;
+  // 자정을 넘겨 끝낸 운동은 기록에 적힌 날(시작한 날)로 본다 : 12월 31일 밤에 시작한 것은 2027년의 첫 운동이 아니다(12/31)
+  const today = o.logs.find((l) => l.userId === o.uid && l.createdAt === o.endedAt)?.date
+    ?? `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}-${String(end.getDate()).padStart(2, '0')}`;
   if (!yearOpen(today)) return null;
+  const newYear = `${YEAR}-01-01`;
   const jan = new Date(YEAR, 0, 1).getTime();
-  const before = (from: number) => holdsAll(o.logs, from, o.keep) && !logsIn(o.logs, { uid: o.uid, from, to: end.getTime() }).some((l) => l.totalSets > 0);
-  if (end.getTime() >= jan) return before(jan) ? 'first' : null;
-  return o.joined >= YEAR_FROM && before(0) ? 'early' : null;
+  const before = (from: number, day: string) => holdsAll(o.logs, from, o.keep) && !logsIn(o.logs, { uid: o.uid, from, to: end.getTime() }).some((l) => l.totalSets > 0 && l.date >= day);
+  if (today >= newYear) return before(jan, newYear) ? 'first' : null;
+  return o.joined >= YEAR_FROM && before(0, '') ? 'early' : null;
 }

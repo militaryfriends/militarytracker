@@ -27,7 +27,9 @@ export function monthGoal(month: number, joined: string, days: number): number {
 /** 그달에 끝낸 운동 수. 기기가 그달 기록을 다 들고 있지 않으면 null */
 export function monthCount(logs: readonly WorkoutLog[], uid: string, month: number, keep: number): number | null {
   const from = new Date(YEAR, month - 1, 1).getTime();
-  return holdsAll(logs, from, keep) ? logsIn(logs, { uid, from, to: new Date(YEAR, month, 1).getTime() }).filter((l) => l.totalSets > 0).length : null;
+  // 자정을 넘겨 끝낸 운동은 기록에 적힌 날(시작한 날)의 달로 센다. 끝난 때로 세면 요약 · 기록 화면과 다른 달이 된다(12/31)
+  const key = `${YEAR}-${p2(month)}-`;
+  return holdsAll(logs, from, keep) ? logsIn(logs, { uid, from, to: new Date(YEAR, month, 2).getTime() }).filter((l) => l.totalSets > 0 && l.date.startsWith(key)).length : null;
 }
 
 /** 지금까지의 칸. 지나간 달의 목표는 그때 적어 둔 것을 지킨다 : 나중에 주 며칠을 바꿔도 채운 칸이 비지 않는다 */

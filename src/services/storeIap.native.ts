@@ -112,7 +112,7 @@ export async function buyPackage(uid: string, pkg: StorePackage, oldProductId?: 
     const def = k.product.defaultOption;
     const pick = Platform.OS === 'android' && def && isWaitlistOpt(def) ? normalOption(k.product) : null;
     const change = Platform.OS === 'android' && oldProductId
-      ? { oldProductIdentifier: oldProductId.split(':')[0], replacementMode: p.STORE_REPLACEMENT_MODE[playChangeMode(oldProductId, pkg.productId)] }
+      ? { oldProductIdentifier: oldProductId.split(':')[0], replacementMode: p.STORE_REPLACEMENT_MODE[playChangeMode(oldProductId, pkg.productId, await freeLeft(p))] }
       : null;
     if (pick) await p.purchaseSubscriptionOption(pick, change);
     else await p.purchasePackage(k, null, change);
@@ -176,6 +176,12 @@ export async function waitlistTrialLeft(uid: string, productId: string): Promise
   const S = p.INTRO_ELIGIBILITY_STATUS;
   const st = (await p.checkTrialOrIntroductoryPriceEligibility([productId]))?.[productId]?.status;
   return st === S.INTRO_ELIGIBILITY_STATUS_ELIGIBLE ? true : st === S.INTRO_ELIGIBILITY_STATUS_INELIGIBLE ? false : null;
+}
+
+/** 스토어의 무료 기간이 얼마나 남았나(ms). 무료가 아니면 0 */
+async function freeLeft(p: RC): Promise<number> {
+  const e = (await p.getCustomerInfo()).entitlements.active[REVENUECAT.entitlement];
+  return e?.periodType?.toUpperCase() === 'TRIAL' ? Math.max(0, Date.parse(e.expirationDate ?? '') - Date.now()) || 0 : 0;
 }
 
 /** 이 스토어 계정의 구독이 지금 무료 기간인가. 미리 취소해 둔 무료도 무료다 */

@@ -22,6 +22,10 @@ test('한 수 : 그달 것만, 세트 없는 기록은 빼고, 다 모르면 nul
   assert.equal(monthCount(logs, 'u', 2, 60), 1);
   assert.equal(monthCount(logs, 'x', 1, 60), 0);
   assert.equal(monthCount(logs.slice(0, 2), 'u', 1, 2), null);
+  // 자정을 넘겨 끝낸 운동은 시작한 날의 달에 센다
+  const late = (at: string, date: string) => ({ ...log(at), date }) as WorkoutLog;
+  const over = [late('2027-02-01T00:20:00', '2027-01-31'), late('2027-01-01T00:10:00', '2026-12-31')];
+  assert.deepEqual([monthCount(over, 'u', 1, 60), monthCount(over, 'u', 2, 60)], [1, 0]);
 });
 
 test('지난 달은 그때 적어 둔 것을 지킨다', () => {

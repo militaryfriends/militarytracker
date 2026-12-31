@@ -355,12 +355,14 @@ export default function SubscribeScreen() {
     : null;
   // 무료 기간 중인 대기자가 MAX 월간으로 올릴 때의 값(12/30 대표, utils/maxWait.ts). 스토어에 그 혜택이 있을 때만 있다
   const [waitDeal, setWaitDeal] = useState<MaxWaitDeal | null>(null);
+  /** 결제가 멈췄으면 값을 다시 받는다(값이 뜨기 전에 누른 사람, 12/31) */
+  const [dealTry, setDealTry] = useState(0);
   useEffect(() => {
     let on = true;
     setWaitDeal(null);
-    if (upgrade && products[0] !== PRODUCTS[0]) maxWaitFor(sub).then((d) => { if (on) setWaitDeal(d); }, () => {});
+    if (upgrade && (dealTry > 0 || products[0] !== PRODUCTS[0])) maxWaitFor(sub).then((d) => { if (on) setWaitDeal(d); }, () => {});
     return () => { on = false; };
-  }, [upgrade, products, sub]);
+  }, [upgrade, products, sub, dealTry]);
   const deal = upgrade && !period && isMaxProduct(pickedProduct.id) && !pickedProduct.yearly ? waitDeal : null;
   // 무료 기간이 끝나면 이어질 상품 — 스토어에서 가격을 받았을 때만(못 받으면 목록이 기본값 그대로다)
   const nextProduct = inTrial && products[0] !== PRODUCTS[0]
@@ -781,7 +783,7 @@ export default function SubscribeScreen() {
               loading={busy === 'buy'}
               disabled={!!busy || asked === picked || !canPurchase() || !!pickedProduct.unavailable || (upgrade && !period && !isMaxProduct(pickedProduct.id))}
               onPress={() => askSignupFirst(() => keepFreeFirst(() => run('buy',
-                () => purchase(picked, { ...(upgrade || period ? { upgradeFrom: isStoreSub(sub) ? sub.productId : null, deal } : {}), onAttached: () => { attached.current = true; } }).then((r) => { if (r && period) setAsked(picked); return r; }),
+                () => purchase(picked, { ...(upgrade || period ? { upgradeFrom: isStoreSub(sub) ? sub.productId : null, deal, sub } : {}), onAttached: () => { attached.current = true; } }).then((r) => { if (r && period) setAsked(picked); return r; }, (e) => { setDealTry((n) => n + 1); throw e; }),
                 (next) => (attached.current ? '이미 구독 중인 스토어 계정이라 그 구독을 이 계정으로 불러왔어요.' : period ? t(pickedProduct.yearly ? '{date}부터 연간으로 바뀌어요. 그때까지는 지금 구독 그대로예요.' : '{date}부터 월간으로 바뀌어요. 그때까지는 지금 구독 그대로예요.', { date: endDate })
                   : upgrade ? 'MAX로 바뀌었습니다.' : storeTrial && next.status === 'trial' ? t('{storeTrial} 무료 체험이 시작됐어요. 오늘 결제된 돈은 없어요. 쓰다가 불편하시면 설정 › 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { storeTrial }) : '구독이 시작되었습니다.'))))}
               style={{ marginTop: 14 }}
