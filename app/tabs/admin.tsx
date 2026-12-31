@@ -124,7 +124,7 @@ export default function AdminTab() {
         icon: 'stats-chart-outline',
         title: '대기자 현황',
         sub: '누가 가입했고 누가 결제 수단까지 등록했는지 한 명씩',
-        value: home?.waitJoined != null ? t('가입 {a} · 등록 {b}', { a: num(home.waitJoined), b: num(home.waitCard) }) : undefined,
+        value: home?.waitJoined != null ? t('혜택 확인 {a} · 결제 등록 {b}', { a: num(home.waitJoined), b: num(home.waitCard) }) : undefined,
         onPress: () => router.push('/profile/waitlist-track'),
       }, {
         icon: 'search-outline',
@@ -178,8 +178,8 @@ export default function AdminTab() {
         icon: 'warning-outline',
         title: '방금 올린 코드푸시 모두 적용',
         sub: cfg?.otaAt
-          ? t('켜져 있는 앱까지 새 코드로 다시 열려요. 마지막 적용 {v}', { v: time(cfg.otaAt) })
-          : '켜져 있는 앱까지 새 코드로 다시 열려요',
+          ? t('코드푸시(eas update)를 올린 뒤에만 누르세요. 켜져 있는 앱까지 새 코드로 다시 열려요. 웹 · 서버 배포와는 상관없어요. 마지막 적용 {v}', { v: time(cfg.otaAt) })
+          : '코드푸시(eas update)를 올린 뒤에만 누르세요. 켜져 있는 앱까지 새 코드로 다시 열려요. 웹 · 서버 배포와는 상관없어요.',
         danger: true,
         onPress: confirmOtaNow,
       }],
