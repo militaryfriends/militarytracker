@@ -30,14 +30,21 @@ const DONE_HOLD_MS = 12_000;
 
 /** 이 기기 · 빌드에서 보일 소셜 버튼 — 화면이 '또는' 줄 같은 것을 함께 숨길 때 */
 export function useSocialSupport(): Record<SocialKind, boolean> | null {
-  const [sup, setSup] = useState<Record<SocialKind, boolean> | null>(null);
+  // 앞 화면(기능 슬라이드)에서 알아낸 것이 있으면 첫 그림부터 그대로 — 늦게 끼어들면 안드로이드에서 버튼은 안 보이고 빈자리만 남았다(1/1)
+  const [sup, setSup] = useState(known);
   useEffect(() => {
     let alive = true;
-    socialSupport().then((v) => { if (alive) setSup(v); }).catch(() => { if (alive) setSup(NO_SOCIAL); });
+    const put = (v: Record<SocialKind, boolean>) => {
+      known = v;
+      if (alive) setSup((was) => (was && KINDS.every((k) => was[k] === v[k]) ? was : v));
+    };
+    socialSupport().then(put, () => put(NO_SOCIAL));
     return () => { alive = false; };
   }, []);
   return sup;
 }
+let known: Record<SocialKind, boolean> | null = null;
+const KINDS = Object.keys(NO_SOCIAL) as SocialKind[];
 
 interface Props {
   sup: Record<SocialKind, boolean> | null;

@@ -218,12 +218,12 @@ export const subRedeemPromo = onCall(
     const userRef = db.collection('users').doc(uid);
     // 2027-01-01 부터 코드는 무료 자격까지만 — 결제 수단을 등록하면 스토어 무료 기간이 시작된다(대기자와 같은 길)
     const needsCard = codeNeedsCard();
+    // 찾기(query)는 트랜잭션 밖에서 — 안에서 하면 범위까지 잠겨, 여러 명이 동시에 코드를 넣을 때 서로 막힌다(1/1, waitlist.ts applicant).
+    // 같은 계정이 코드 두 개를 동시에 넣어도 안에서 읽는 계정 문서가 하나만 통과시킨다(codeBlock 'eligible')
+    const usedAny = needsCard ? await db.collection('promoRedemptions').where('uid', '==', uid).limit(1).get() : null;
 
     const out = await db.runTransaction(async (tx) => {
-      const [codeSnap, useSnap, userSnap, usedAny] = await Promise.all([
-        tx.get(codeRef), tx.get(useRef), tx.get(userRef),
-        needsCard ? tx.get(db.collection('promoRedemptions').where('uid', '==', uid).limit(1)) : null,
-      ]);
+      const [codeSnap, useSnap, userSnap] = await Promise.all([tx.get(codeRef), tx.get(useRef), tx.get(userRef)]);
 
       if (!codeSnap.exists) throw new HttpsError('failed-precondition', PROMO_FAIL);
       const c = codeSnap.data() as {
