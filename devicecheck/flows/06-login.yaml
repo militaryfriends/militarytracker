@@ -1,0 +1,46 @@
+appId: com.militaryfriends.militarytracker
+---
+- launchApp:
+    stopApp: true
+- waitForAnimationToEnd:
+    timeout: 6000
+- openLink: "militarytracker://profile/settings"
+- waitForAnimationToEnd:
+    timeout: 3000
+- scrollUntilVisible:
+    element:
+      text: "(?s).*로⁠?그⁠?아⁠?웃.*"
+    direction: DOWN
+    timeout: 25000
+    speed: 45
+- tapOn:
+    text: "로⁠?그⁠?아⁠?웃"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 6000
+- takeScreenshot: "01-out"
+- tapOn:
+    text: "이⁠?미⁠? ⁠?계⁠?정⁠?이⁠? ⁠?있⁠?어⁠?요⁠? ⁠?·⁠? ⁠?로⁠?그⁠?인"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 3500
+- takeScreenshot: "02-login"
+- tapOn:
+    text: "이⁠?메⁠?일"
+    optional: false
+- eraseText: 30
+- inputText: "${EMAIL}"
+- hideKeyboard
+- tapOn:
+    text: "비⁠?밀⁠?번⁠?호"
+    optional: false
+- eraseText: 30
+- inputText: "Qk7!mzp2x"
+- hideKeyboard
+- takeScreenshot: "03-login-typed"
+- tapOn:
+    text: "로⁠?그⁠?인"
+    optional: false
+- waitForAnimationToEnd:
+    timeout: 9000
+- takeScreenshot: "04-in-again"

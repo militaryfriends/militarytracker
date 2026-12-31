@@ -1,6 +1,6 @@
 appId: com.militaryfriends.militarytracker
 ---
-- evalScript: ${output.r = http.get("http://localhost:8199/verify?e=${EMAIL}").body}
+- evalScript: ${output.r = http.get("http://localhost:8199/verify?e=" + EMAIL + "").body}
 - pressKey: Home
 - waitForAnimationToEnd:
     timeout: 1500
@@ -17,7 +17,7 @@ appId: com.militaryfriends.militarytracker
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: "02-subscribe"
-- evalScript: ${output.r = http.get("http://localhost:8199/pay?e=${EMAIL}").body}
+- evalScript: ${output.r = http.get("http://localhost:8199/pay?e=" + EMAIL + "").body}
 - waitForAnimationToEnd:
     timeout: 4000
 - takeScreenshot: "03-paid"

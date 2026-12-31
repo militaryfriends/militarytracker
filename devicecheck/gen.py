@@ -18,7 +18,7 @@ class F:
     def wait(s,ms): s.o.append(f'- waitForAnimationToEnd:\n    timeout: {ms}'); return s
     def scroll(s,t,opt=False):
         s.o.append(f'- scrollUntilVisible:\n    element:\n      text: {q(rx(t))}\n    direction: DOWN\n    timeout: 25000\n    speed: 45'+('\n    optional: true' if opt else '')); return s
-    def help(s,p): s.o.append(f'- evalScript: ${{output.r = http.get("http://localhost:8199/{p}").body}}'); return s
+    def help(s,p): s.o.append('- evalScript: ${output.r = http.get("http://localhost:8199/%s").body}' % p.replace('${EMAIL}','" + EMAIL + "')); return s
     def back(s): s.o.append('- back'); return s
     def key(s,k): s.o.append(f'- pressKey: {k}'); return s
     def when(s,t,g):
@@ -61,3 +61,7 @@ f.tap('식단').wait(2000).scroll('적',opt=True).shot('diet2'); f.save('04-tabs
 f=F(); f.raw('- launchApp:\n    stopApp: true').wait(6000).raw('- openLink: "militarytracker://profile/settings"').wait(3000).shot('settings').scroll('홈 화면 위젯').shot('settings2').tap('홈 화면 위젯').wait(2500).shot('widget-guide').back().wait(1500).shot('back1').back().wait(1500).shot('back2')
 f.raw('- openLink: "militarytracker://tabs/home"').wait(2500).tap('의견',opt=True).wait(4000).shot('feedback').back().wait(1500).shot('feedback-back')
 f.help('net?on=0').wait(4000).tap('식단',opt=True).wait(2500).shot('off-diet').tap('코치',opt=True).wait(2500).shot('off-coach').raw('- launchApp:\n    stopApp: true').wait(8000).shot('off-open').help('net?on=1').wait(6000).shot('on-again'); f.save('05-more')
+
+# 6. 로그아웃 → 시작 화면 → 로그인 화면 → 다시 로그인
+f=F(); f.raw('- launchApp:\n    stopApp: true').wait(6000).raw('- openLink: "militarytracker://profile/settings"').wait(3000).scroll('로그아웃').tap('로그아웃',opt=True).wait(6000).shot('out').tap('이미 계정이 있어요 · 로그인',opt=True).wait(3500).shot('login')
+f.field('이메일',E).field('비밀번호',PW).shot('login-typed').tap('로그인').wait(9000).shot('in-again'); f.save('06-login')
