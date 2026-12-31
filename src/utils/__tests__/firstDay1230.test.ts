@@ -5,27 +5,24 @@ import { readFileSync } from 'node:fs';
 import { keepWords, tieWords } from '../keepWords';
 import { SOON_MS, soonAfter } from '../nudgeLedger';
 import { weightLine } from '../weightLine';
-import { tourLater } from '../year2027';
 import { shakeDue } from '../yearScenes';
 
 const D = '2027-01-02';
 
-test("다짐까지 마친 날은 '첫 운동 보러 가기' 그대로 : 둘러보기는 다음에 온 날", () => {
-  assert.equal(tourLater({ open: D, asked: D, vow: { on: D, pick: 'summer' } }, D), true);
-  assert.equal(tourLater({ open: D, asked: D, skip: true }, D), true, "'건너뛸게요'");
-  assert.equal(tourLater({ open: D, asked: D, vow: { on: D, pick: 'summer' } }, '2027-01-03'), false);
-  assert.equal(tourLater({ open: D, asked: D, skip: true }, '2027-01-03'), false);
+test('처음 온 날 다짐을 적거나 건너뛰어도 가이드는 그날 바로 뜬다 : 무료로 시작 · 프로젝트 시작 둘 다(12/31 대표)', () => {
+  assert.doesNotMatch(readFileSync('src/components/AppTour.tsx', 'utf8'), /tourLater|useYear/);
+  for (const f of ['src/services/freeStart.ts', 'app/project/start.tsx']) {
+    assert.match(readFileSync(f, 'utf8'), /if \(!user\.onboardingDone\) guideForNew\(\);\n\s*patchUser\(\{ onboardingDone: true/, f);
+  }
 });
 
-test("'먼저 둘러볼게요'로 나왔거나 새해 장면을 안 본 사람은 바로 둘러본다", () => {
-  assert.equal(tourLater({ open: D, asked: D }, D), false);
-  assert.equal(tourLater({}, D), false);
-  assert.equal(tourLater(null, D), false);
+test('막 가입한 사람은 이 폰에서 예전에 가이드를 봤어도 다시 안내한다', () => {
+  assert.match(readFileSync('src/stores/guideStore.ts', 'utf8'), /export function guideForNew\(\): void \{\n {2}useGuideStore\.setState\(\{ seen: \[\], skipDay: null \}\);\n {2}save\(\);/);
 });
 
 test('저절로 시작한 둘러보기는 하루 셋에 센다', () => {
   const tour = readFileSync('src/components/AppTour.tsx', 'utf8');
-  assert.match(tour, /const go = mine && due && ready && !later /);
+  assert.match(tour, /const go = mine && due && ready && !busy /);
   assert.match(tour, /startTour\(\); wroteNow\('talk'\);/);
 });
 

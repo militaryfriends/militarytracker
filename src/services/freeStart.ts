@@ -5,6 +5,7 @@
  */
 import { useAppStore } from '../stores/appStore';
 import { useAuthStore } from '../stores/authStore';
+import { guideForNew } from '../stores/guideStore';
 import { useOnboardDraft } from '../stores/onboardDraft';
 import { profileFromAnalysis } from '../components/body/format';
 import { buildLocalPlan } from '../utils/planner';
@@ -28,6 +29,7 @@ export async function startFree(a: Analysis, card: CardProject | undefined, redo
     await saveOnboarding(user.uid, profile, plan);
     st.setPlan(plan);
     st.setProfile(profile);
+    if (!user.onboardingDone) guideForNew();
     patchUser({ onboardingDone: true, profile });
     recordProfileWeight(user.uid, profile, a.createdAt);
   } else if (redo) {

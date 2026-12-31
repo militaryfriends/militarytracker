@@ -17,6 +17,7 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { PressableScale, haptic } from '../../src/ui';
 import { useAuthStore } from '../../src/stores/authStore';
+import { guideForNew } from '../../src/stores/guideStore';
 import { useAppStore } from '../../src/stores/appStore';
 import { reviveDraft, useOnboardDraft } from '../../src/stores/onboardDraft';
 import { saveAnalysis } from '../../src/services/bodyService';
@@ -99,6 +100,7 @@ export default function ProjectStartScreen() {
       st.setProfile(r.profile);
       st.setPlan(r.plan);
       if (r.diet) st.setDiet(r.diet);
+      if (!user.onboardingDone) guideForNew();
       patchUser({ onboardingDone: true, profile: r.profile });
       recordProfileWeight(user.uid, r.profile, r.createdAt);
       useOnboardDraft.getState().reset();

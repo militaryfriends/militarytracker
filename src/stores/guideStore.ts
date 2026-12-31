@@ -74,6 +74,12 @@ function see(keys: GuideKey[], skipDay?: string): void {
 
 export const markGuide = (key: GuideKey): void => see([key]);
 
+/** 막 가입을 마친 사람 : 이 폰에서 예전에 다른 계정으로 봤더라도 처음부터 안내한다(12/31 대표 '무료로 시작하는 사람들도 앱 가이드가 떠야') */
+export function guideForNew(): void {
+  useGuideStore.setState({ seen: [], skipDay: null });
+  save();
+}
+
 // ─── 화면 둘러보기 ───────────────────────────────────────────────────
 
 let runs = 0;

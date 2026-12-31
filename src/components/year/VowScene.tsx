@@ -157,7 +157,7 @@ export function VowScene({ today, young, heightCm, first, big, size, edit, why, 
             <Animated.View entering={reduce ? undefined : FadeInDown.duration(DURATION.base)} style={[s.sheet, { marginBottom: insets.bottom + (low ? 10 : 20) }]}>
               <CoachLine text={why ? t('적어 뒀어요. 쉬다 오신 날에 이 말 그대로 돌려드릴게요.') : t('적어 뒀어요. 흔들리는 날에 이 말 그대로 돌려드릴게요.')} />
               <PressableScale style={s.go} onPress={onDone} accessibilityRole="button">
-                <Text noTr style={s.goTxt} maxFontSizeMultiplier={1.3}>{edit ? t('닫기') : first ? t('첫 운동 보러 가기') : t('오늘 운동 보러 가기')}</Text>
+                <Text noTr style={s.goTxt} maxFontSizeMultiplier={1.3}>{edit ? t('닫기') : first ? t('좋아요, 시작할게요') : t('오늘 운동 보러 가기')}</Text>
               </PressableScale>
             </Animated.View>
           ) : null}
