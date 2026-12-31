@@ -28,6 +28,33 @@ const ENTITLEMENTS = `<?xml version="1.0" encoding="UTF-8"?>
 </plist>
 `;
 
+/**
+ * 위젯 칸의 개인정보 매니페스트(12/31) — 앱 묶음 저장소(UserDefaults)를 읽는 이유 1C8F.1. 없으면 애플이 올릴 때 되돌린다(ITMS-91053).
+ * 앱 쪽 매니페스트는 app.json ios.privacyManifests(CA92.1 · 1C8F.1) + 부품들이 적은 것이 합쳐진다.
+ */
+const PRIVACY = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSPrivacyTracking</key>
+  <false/>
+  <key>NSPrivacyCollectedDataTypes</key>
+  <array/>
+  <key>NSPrivacyAccessedAPITypes</key>
+  <array>
+    <dict>
+      <key>NSPrivacyAccessedAPIType</key>
+      <string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+      <key>NSPrivacyAccessedAPITypeReasons</key>
+      <array>
+        <string>1C8F.1</string>
+      </array>
+    </dict>
+  </array>
+</dict>
+</plist>
+`;
+
 /** 위젯 파일을 ios/LiveActivity 로 옮긴다 */
 function copyFiles(root, dest) {
   const from = path.join(root, 'modules', 'workout-live');
@@ -35,6 +62,7 @@ function copyFiles(root, dest) {
   fs.cpSync(path.join(from, 'widget'), dest, { recursive: true });
   fs.copyFileSync(path.join(from, 'ios', 'WorkoutAttributes.swift'), path.join(dest, 'WorkoutAttributes.swift'));
   fs.writeFileSync(path.join(dest, `${TARGET}.entitlements`), ENTITLEMENTS);
+  fs.writeFileSync(path.join(dest, 'PrivacyInfo.xcprivacy'), PRIVACY);
 }
 
 function addTarget(project, { bundleId, version, build }) {
@@ -88,9 +116,9 @@ function addTarget(project, { bundleId, version, build }) {
   project.buildPhaseObject('PBXCopyFilesBuildPhase', PHASE, product.target).files.push({ value: product.uuid, comment: `${product.basename} in ${product.group}` });
   project.addToPbxBuildFileSection(product);
   project.addBuildPhase([], 'PBXFrameworksBuildPhase', PHASE, uuid, 'app_extension', '""');
-  project.addBuildPhase(['Assets.xcassets'], 'PBXResourcesBuildPhase', PHASE, uuid, 'app_extension', '""');
+  project.addBuildPhase(['Assets.xcassets', 'PrivacyInfo.xcprivacy'], 'PBXResourcesBuildPhase', PHASE, uuid, 'app_extension', '""');
 
-  const group = project.addPbxGroup([...swift, 'Info.plist', 'Assets.xcassets', `${TARGET}.entitlements`], TARGET, TARGET);
+  const group = project.addPbxGroup([...swift, 'Info.plist', 'Assets.xcassets', 'PrivacyInfo.xcprivacy', `${TARGET}.entitlements`], TARGET, TARGET);
   for (const [key, g] of Object.entries(objects.PBXGroup)) {
     if (g.name === undefined && g.path === undefined && typeof g === 'object') project.addToPbxGroup(group.uuid, key);
   }
