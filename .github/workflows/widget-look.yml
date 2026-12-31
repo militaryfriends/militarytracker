@@ -76,6 +76,7 @@ jobs:
           SENTRY_DISABLE_AUTO_UPLOAD=true xcodebuild build -workspace "$ws" -scheme "$sc" -configuration Release -sdk iphonesimulator -destination "generic/platform=iOS Simulator" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES > full.log 2>&1
           grep -E "error:|BUILD (SUCC|FAIL)" full.log | sort -u | head -60 | tee -a out/ios_full.txt
           app=$(find dd/Build/Products -maxdepth 2 -name "*.app" | head -1); ls "$app/PlugIns" | tee -a out/ios_full.txt
+          { find "$app" -name PrivacyInfo.xcprivacy; echo "== 앱"; plutil -p "$app/PrivacyInfo.xcprivacy"; echo "== 위젯"; ls "$app/PlugIns/LiveActivity.appex"; plutil -p "$app/PlugIns/LiveActivity.appex/PrivacyInfo.xcprivacy"; plutil -p "$app/PlugIns/LiveActivity.appex/Info.plist"; plutil -p "$app/Info.plist" | grep -iE "usage|version|local"; } >> out/ios_full.txt 2>&1
           tail -c 200000 full.log > out/ios_full_tail.log
           grep -q "BUILD SUCCEEDED" full.log
       - uses: actions/upload-artifact@v4

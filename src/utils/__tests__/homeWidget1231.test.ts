@@ -134,6 +134,14 @@ test('위젯을 누르면 열리는 화면이 앱에 있다', () => {
   for (const p of ['app/tabs/home.tsx', 'app/tabs/diet.tsx', 'app/history/index.tsx']) assert.ok(src(p));
 });
 
+test('위젯 칸과 앱에 개인정보 매니페스트가 있다(앱 묶음 저장소 1C8F.1) — 없으면 애플이 올릴 때 되돌린다', () => {
+  const p = src('plugins/withWorkoutLive.js');
+  assert.match(p, /<string>1C8F\.1<\/string>/);
+  assert.match(p, /\['Assets\.xcassets', 'PrivacyInfo\.xcprivacy'\], 'PBXResourcesBuildPhase'/);
+  const m = (JSON.parse(src('app.json')) as { expo: { ios: { privacyManifests: { NSPrivacyAccessedAPITypes: { NSPrivacyAccessedAPITypeReasons: string[] }[] } } } }).expo.ios.privacyManifests;
+  assert.deepEqual(m.NSPrivacyAccessedAPITypes[0].NSPrivacyAccessedAPITypeReasons, ['CA92.1', '1C8F.1']);
+});
+
 test('로그아웃하면 위젯을 비운다', () => {
   assert.match(src('src/services/session.ts'), /void saveMessUnit\(null\);[^\n]*\n\s*clearHomeWidget\(\);/);
 });
