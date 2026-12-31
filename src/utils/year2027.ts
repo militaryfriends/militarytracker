@@ -175,13 +175,6 @@ export function firstScene(o: { today: string; joined: string; saved: YearSaved 
   return saved.asked || saved.vow ? null : 'vow';
 }
 
-/**
- * 다짐까지 마친 날에는 화면 둘러보기를 미룬다(12/30 검수). '첫 운동 보러 가기'를 눌렀는데 1초 뒤에 메뉴 설명 일곱 장이 앞을 막았다.
- * 두 몸에서 '먼저 둘러볼게요'로 나온 사람은 다짐도 건너뜀도 적히지 않아, 말한 대로 바로 둘러본다. 미룬 것은 다음에 온 날 나온다.
- */
-export const tourLater = (saved: YearSaved | null, today: string): boolean =>
-  saved?.vow?.on === today || (saved?.skip === true && saved.asked === today);
-
 // ─── 12월의 몸 ──────────────────────────────────────────────────────────────
 
 /** 진행 중인 프로젝트와 아직 시작하지 않은 카드를 같은 모양으로 */
