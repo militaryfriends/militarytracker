@@ -8,6 +8,7 @@ import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, TextInput, Vie
 import { Redirect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '../../src/components/Text';
+import { LineTabs } from '../../src/components/LineTabs';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { PressableScale, FONT } from '../../src/ui';
 import { Card, EmptyState, Screen, TopBar, useSafeBack } from '../../src/components/ui';
@@ -128,18 +129,10 @@ function Head({ data, failed, stage, onStage, q, onQ }: {
       </Card>
       <TextInput style={s.find} value={q} onChangeText={onQ} placeholder={t('이름이나 이메일로 찾기')} placeholderTextColor={colors.placeholder}
         autoCapitalize="none" autoCorrect={false} accessibilityLabel={t('이름이나 이메일로 찾기')} {...doneKey()} />
-      {/* 고른 것은 밑줄로 — 알약 칩은 쓰지 않는다(대표 규칙) */}
-      <View style={s.tabs} accessibilityRole="tablist">
-        {(['all', ...shown] as const).map((v) => {
-          const on = stage === v;
-          return (
-            <PressableScale key={v} haptic="select" onPress={() => onStage(v)} style={[s.tab, on && s.tabOn]}
-              accessibilityRole="tab" accessibilityState={{ selected: on }}>
-              <Text style={[s.tabTxt, on && s.tabTxtOn]}>{v === 'all' ? t('전체') : t(STAGE_LABEL[v])} {fmtNum(v === 'all' ? data.people.length : count(v))}</Text>
-            </PressableScale>
-          );
-        })}
-      </View>
+      <LineTabs style={s.tabs} value={stage} onChange={onStage}
+        options={(['all', ...shown] as const).map((v) => ({
+          value: v, label: [v === 'all' ? t('전체') : t(STAGE_LABEL[v]), fmtNum(v === 'all' ? data.people.length : count(v))].join(' '),
+        }))} />
     </View>
   );
 }
@@ -231,11 +224,7 @@ const s = themed(() => StyleSheet.create({
     backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line2, borderRadius: 14,
     paddingHorizontal: 14, minHeight: 46, fontSize: 14, color: colors.ink, marginTop: 4,
   },
-  tabs: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, marginTop: 6, marginBottom: 10 },
-  tab: { minHeight: 44, justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent' },
-  tabOn: { borderBottomColor: colors.ink },
-  tabTxt: { fontSize: 13.5, fontWeight: '600', color: colors.muted },
-  tabTxtOn: { color: colors.ink, fontWeight: '700' },
+  tabs: { marginTop: 6, marginBottom: 10 },
   none: { fontSize: 13, color: colors.muted, textAlign: 'center', marginTop: 32 },
   row: { paddingVertical: 14, borderTopWidth: 1, borderTopColor: colors.line },
   rowTop: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },

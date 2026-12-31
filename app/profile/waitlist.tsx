@@ -7,6 +7,7 @@
  *  설정 순서: docs/대기자-혜택-스토어-설정.md
  * 12/13: 맨 위에서 혜택 기간 방식(신청일 기준 · 모두 3개월 · 모두 1개월)을 실시간으로 바꾸고, 한 명씩도 넣는다.
  *  바꾸면 '무료 받기'를 아직 안 누른 확인된 사람에게 바로 적용된다(서버 waitlist.ts setWaitlistMode).
+ * 2027-01-01: 웹에서는 CSV 파일을 바로 고른다. MAX 바로 주기는 '회원 찾기'(members.tsx)로 옮겼다.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, TextInput, StyleSheet } from 'react-native';
@@ -14,73 +15,25 @@ import { Text } from '../../src/components/Text';
 import { httpsCallable } from 'firebase/functions';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { dashDate } from '../../src/utils/dateInput';
-import { Screen, TopBar, Body, SectionLabel, PrimaryBtn, useSafeBack, EmptyState } from '../../src/components/ui';
-import { collection, getDocs, limit, query, where } from 'firebase/firestore';
-import { db, functions } from '../../src/services/firebase';
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import { Body, Card, EmptyState, GhostBtn, PrimaryBtn, Screen, SectionLabel, TopBar, useSafeBack } from '../../src/components/ui';
+import { functions } from '../../src/services/firebase';
 import { useAuthStore } from '../../src/stores/authStore';
 import { showAlert } from '../../src/utils/alert';
-import { PressableScale } from '../../src/ui';
+import { PressableScale, Segmented } from '../../src/ui';
+import { toRows } from '../../src/utils/csvText';
+import { canPickCsv, pickCsv } from '../../src/utils/csvFile';
 import { OFFER_LABEL, type WaitlistOffer } from '../../src/utils/waitlistOffer';
-import { t } from '../../src/i18n';
+import { fmtNum, t } from '../../src/i18n';
 
 type Mode = 'date' | 'm3' | 'm1';
 interface Info { mode: Mode; listed: number; eligible: number; claimed: number }
 
-interface Row { email?: string; phone?: string; days: number }
-
-/** 따옴표 · 줄바꿈이 든 칸까지 읽는 작은 CSV 파서 */
-function parseCsv(text: string): string[][] {
-  const out: string[][] = [];
-  let row: string[] = [];
-  let cell = '';
-  let q = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (q) {
-      if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; }
-      else if (c === '"') q = false;
-      else cell += c;
-    } else if (c === '"') q = true;
-    else if (c === ',' || c === '\t') { row.push(cell); cell = ''; }
-    else if (c === '\n' || c === '\r') {
-      if (c === '\r' && text[i + 1] === '\n') i++;
-      row.push(cell); cell = '';
-      if (row.some((x) => x.trim())) out.push(row);
-      row = [];
-    } else cell += c;
-  }
-  row.push(cell);
-  if (row.some((x) => x.trim())) out.push(row);
-  return out;
-}
-
-function toRows(text: string, cutoff: string): { rows: Row[]; long: number; short: number } {
-  const table = parseCsv(text.trim());
-  if (table.length < 2) return { rows: [], long: 0, short: 0 };
-  const head = table[0].map((h) => h.trim().toLowerCase());
-  const col = (...keys: string[]) => head.findIndex((h) => keys.some((k) => h.includes(k)));
-  const ei = col('이메일', 'email');
-  const pi = col('휴대폰', '전화', 'phone');
-  const ti = col('submitted', '제출', '신청일', 'created');
-  const cut = Date.parse(`${cutoff}T23:59:59+09:00`);
-  let long = 0;
-  let short = 0;
-  const rows = table.slice(1).map((r) => {
-    const at = ti >= 0 ? Date.parse(String(r[ti] ?? '').trim().replace(' ', 'T')) : NaN;
-    const days = Number.isFinite(cut) && Number.isFinite(at) && at > cut ? 30 : 90;
-    if (days === 90) long++; else short++;
-    return {
-      email: ei >= 0 ? r[ei]?.trim() || undefined : undefined,
-      phone: pi >= 0 ? r[pi]?.trim() || undefined : undefined,
-      days,
-    };
-  }).filter((r) => r.email || r.phone);
-  return { rows, long, short };
-}
-
 export default function WaitlistAdmin() {
   useThemeMode();
-  const goBack = useSafeBack('/tabs/my');
+  const router = useRouter();
+  const goBack = useSafeBack('/tabs/admin');
   const isAdmin = useAuthStore((s) => s.user?.role === 'admin');
   const [csv, setCsv] = useState('');
   const [cutoff, setCutoff] = useState('2026-10-31');
@@ -88,6 +41,7 @@ export default function WaitlistAdmin() {
   const parsed = useMemo(() => toRows(csv, cutoff), [csv, cutoff]);
   // 혜택 기간 방식 · 사람 수
   const [info, setInfo] = useState<Info | null>(null);
+  const [infoFailed, setInfoFailed] = useState(false);
   // 한 명 추가
   const [oneEmail, setOneEmail] = useState('');
   const [onePhone, setOnePhone] = useState('');
@@ -98,8 +52,10 @@ export default function WaitlistAdmin() {
       const call = httpsCallable(functions, 'subGrant', { timeout: 30_000 });
       const res = await call({ waitlistInfo: true });
       setInfo(res.data as Info);
+      setInfoFailed(false);
     } catch {
       setInfo(null);
+      setInfoFailed(true);
     }
   }, []);
   useEffect(() => { if (isAdmin) loadInfo(); }, [isAdmin, loadInfo]);
@@ -109,8 +65,8 @@ export default function WaitlistAdmin() {
   }
 
   function askMode(m: Mode) {
-    if (busy || info?.mode === m) return;
-    const who = info ? t('지금 확인된 {n}명(무료 받기 전)에게 바로 적용됩니다. 이미 무료 기간을 시작한 사람은 그대로입니다.', { n: info.eligible }) : '';
+    if (busy || !info || info.mode === m) return;
+    const who = t('지금 확인된 {n}명(무료 받기 전)에게 바로 적용됩니다. 이미 무료 기간을 시작한 사람은 그대로입니다.', { n: info.eligible });
     showAlert(t('혜택 기간을 \'{v}\'(으)로 바꿀까요?', { v: modeLabel(m) }), who, [
       { text: t('취소'), style: 'cancel' },
       { text: t('바꾸기'), onPress: () => { setMode(m); } },
@@ -127,51 +83,6 @@ export default function WaitlistAdmin() {
       loadInfo();
     } catch (e) {
       showAlert('실패', (e as Error)?.message || '바꾸지 못했습니다.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  // 지인 테스터 — 가입한 계정에 바로 맥스(서버 subGrant 의 관리자 지급, 12/16). 이메일로 계정을 찾는다(규칙: 관리자만 users 목록 조회)
-  const [testerEmail, setTesterEmail] = useState('');
-  const [testerDays, setTesterDays] = useState<90 | 30>(90);
-  async function findUid(email: string): Promise<{ uid: string; name: string | null } | null> {
-    // 가입 화면은 친 그대로 저장한다 — 친 대로 · 소문자 둘 다 찾는다
-    const raw = testerEmail.trim();
-    const q = query(collection(db, 'users'), where('email', 'in', [...new Set([raw, email])]), limit(1));
-    const snap = await getDocs(q);
-    const d = snap.docs[0];
-    return d ? { uid: d.id, name: (d.data().displayName as string | null) ?? null } : null;
-  }
-  function askTester() {
-    const email = testerEmail.trim().toLowerCase();
-    if (!email || busy) return;
-    setBusy(true);
-    findUid(email).then((hit) => {
-      setBusy(false);
-      if (!hit) {
-        showAlert('계정이 없어요', '이 이메일로 가입한 계정이 없어요. 먼저 앱에서 가입해 달라고 해 주세요.');
-        return;
-      }
-      const label = testerDays === 90 ? '3개월' : '1개월';
-      showAlert('MAX 주기', t('{who}에게 MAX {label}을 줄까요? 결제 없이 바로 시작되고 끝나면 무료로 돌아갑니다.', { who: hit.name ? `${hit.name}(${email})` : email, label }), [
-        { text: '취소', style: 'cancel' },
-        { text: '주기', onPress: () => grantTester(hit.uid, email, label) },
-      ]);
-    }).catch((e) => {
-      setBusy(false);
-      showAlert('실패', (e as Error)?.message || '계정을 찾지 못했습니다.');
-    });
-  }
-  async function grantTester(uid: string, email: string, label: string) {
-    setBusy(true);
-    try {
-      const call = httpsCallable(functions, 'subGrant', { timeout: 30_000 });
-      await call({ uid, days: testerDays, plan: 'max', note: '지인 테스터' }); // i18n-skip — 서버 기록용 메모
-      showAlert('완료', t('{email}에 MAX {label}을 줬어요. 앱을 다시 열면 바로 보여요.', { email, label }));
-      setTesterEmail('');
-    } catch (e) {
-      showAlert('실패', (e as Error)?.message || '주지 못했습니다.');
     } finally {
       setBusy(false);
     }
@@ -225,77 +136,54 @@ export default function WaitlistAdmin() {
         <EmptyState text="관리자만 사용할 수 있어요." />
       ) : (
         <Body>
-          <Text style={s.lead}>
-            Tally 응답을 CSV 로 내려받아 그대로 붙여 넣으세요. 이메일 · 휴대폰 번호는 서버에 해시로만 저장됩니다.
-            명단에 있는 사람은 결제 수단을 등록하면 무료 기간을 받고, 무료 기간이 끝나면 월 구독으로 자동 결제됩니다(그 전에 언제든 취소).
-          </Text>
-          <SectionLabel>지인 테스터 · 바로 MAX 주기</SectionLabel>
-          <Text style={s.lead}>
-            가입한 계정 이메일을 넣으면 그 계정에 MAX를 바로 줍니다. 결제 수단 등록이 필요 없고, 기간이 끝나면 저절로 무료로 돌아갑니다(자동 결제 없음).
-          </Text>
-          <TextInput style={s.input} value={testerEmail} onChangeText={setTesterEmail} placeholder={t('가입한 계정 이메일')}
-            placeholderTextColor={colors.placeholder} autoCapitalize="none" autoCorrect={false} keyboardType="email-address"
-            accessibilityLabel={t('가입한 계정 이메일')} />
-          <View style={s.chips}>
-            {([90, 30] as const).map((d) => (
-              <PressableScale key={d} haptic="select" onPress={() => setTesterDays(d)} style={[s.chip, testerDays === d && s.chipOn]}
-                accessibilityRole="button" accessibilityState={{ selected: testerDays === d }}>
-                <Text style={[s.chipTxt, testerDays === d && s.chipTxtOn]}>{d === 90 ? '3개월' : '1개월'}</Text>
-              </PressableScale>
-            ))}
-          </View>
-          <PrimaryBtn label="이 계정에 MAX 주기" loading={busy} disabled={busy || !testerEmail.trim()} onPress={askTester} />
+          <PressableScale style={s.now} onPress={() => router.push('/profile/waitlist-track')} accessibilityRole="button">
+            <View style={s.nowBody}>
+              <Text style={s.nowTitle}>{info ? t('가입한 대기자 {n}명 중 {m}명이 결제 수단을 등록했어요', { n: info.eligible + info.claimed, m: info.claimed }) : infoFailed ? '대기자 수를 불러오지 못했어요' : '불러오는 중…'}</Text>
+              <Text style={s.nowSub}>{info ? t('등록된 이메일 · 번호 {n}개. 한 명씩 보려면 누르세요', { n: fmtNum(info.listed) }) : ' '}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+          </PressableScale>
 
-          <SectionLabel>혜택 기간</SectionLabel>
-          <View style={s.chips}>
-            {(['date', 'm3', 'm1'] as const).map((m) => (
-              <PressableScale key={m} haptic="select" onPress={() => askMode(m)} disabled={busy || !info} dimDisabled={!info}
-                style={[s.chip, info?.mode === m && s.chipOn]} accessibilityRole="button" accessibilityState={{ selected: info?.mode === m }}>
-                <Text style={[s.chipTxt, info?.mode === m && s.chipTxtOn]}>{modeLabel(m)}</Text>
-              </PressableScale>
-            ))}
-          </View>
-          <Text style={s.lead}>
-            {info
-              ? t('명단 {listed}개 · 확인됨(무료 받기 전) {eligible}명 · 무료 기간 시작 {claimed}명', { listed: info.listed, eligible: info.eligible, claimed: info.claimed })
-              : '불러오는 중…'}
-            {'\n'}
-            {info?.mode === 'date'
-              ? '신청일 기준: 아래 기준일까지 신청 = 3개월, 이후 = 1개월(한 명 추가는 고른 기간).'
-              : '모두 같은 기간으로 줍니다. 명단에 적힌 기간은 남아 있어 \'신청일 기준\'으로 돌리면 다시 쓰입니다.'}
-          </Text>
+          <SectionLabel>명단 한꺼번에 넣기</SectionLabel>
+          <Card>
+            <Text style={s.lead}>첫 줄에 이메일 · 휴대폰 번호 · 신청일 칸이 있는 CSV를 넣으세요. 이미 넣은 사람을 다시 넣어도 두 번 들어가지 않아요.</Text>
+            {canPickCsv ? <GhostBtn label="CSV 파일 고르기" onPress={() => pickCsv(setCsv, () => showAlert('파일을 읽지 못했어요', 'CSV로 저장한 파일인지 확인해 주세요.'))} style={s.pick} /> : null}
+            <TextInput style={[s.input, s.area]} value={csv} onChangeText={setCsv} multiline
+              placeholder={canPickCsv ? t('또는 여기에 붙여 넣기') : t('Submitted at,이름,이메일,휴대폰 번호\n…')} placeholderTextColor={colors.placeholder}
+              autoCapitalize="none" autoCorrect={false} accessibilityLabel={t('CSV 붙여 넣기')} />
+            <Text style={s.label}>기준일 (이날까지 신청하면 3개월, 그 뒤는 1개월 무료)</Text>
+            <TextInput style={s.input} value={cutoff} onChangeText={(v) => setCutoff(dashDate(v))} keyboardType="number-pad" maxLength={10} placeholder="YYYY-MM-DD"
+              placeholderTextColor={colors.placeholder} autoCapitalize="none" accessibilityLabel={t('기준일')} />
+            <Text style={s.sum}>
+              {parsed.rows.length ? t('{length}명 · 3개월 {long} · 1개월 {short}', { length: parsed.rows.length, long: parsed.long, short: parsed.short })
+                : csv.trim() ? '읽은 사람이 없어요. 첫 줄에 이메일이나 휴대폰 칸이 있는지 확인해 주세요.' : '아직 넣은 명단이 없어요.'}
+            </Text>
+            <PrimaryBtn label="명단 등록" loading={busy} disabled={!parsed.rows.length || busy} onPress={upload} />
+          </Card>
 
           <SectionLabel>한 명 추가</SectionLabel>
-          <TextInput style={s.input} value={oneEmail} onChangeText={setOneEmail} placeholder={t('이메일 (사전 신청 때 쓴 것)')}
-            placeholderTextColor={colors.placeholder} autoCapitalize="none" autoCorrect={false} keyboardType="email-address"
-            accessibilityLabel={t('이메일')} />
-          <TextInput style={s.input} value={onePhone} onChangeText={setOnePhone} placeholder={t('휴대폰 번호 (선택)')}
-            placeholderTextColor={colors.placeholder} keyboardType="phone-pad" accessibilityLabel={t('휴대폰 번호')} />
-          <View style={s.chips}>
-            {(['m3', 'm1'] as const).map((k) => (
-              <PressableScale key={k} haptic="select" onPress={() => setOneOffer(k)} style={[s.chip, oneOffer === k && s.chipOn]}
-                accessibilityRole="button" accessibilityState={{ selected: oneOffer === k }}>
-                <Text style={[s.chipTxt, oneOffer === k && s.chipTxtOn]}>{t('{OFFER_LABEL} 무료', { OFFER_LABEL: OFFER_LABEL[k] })}</Text>
-              </PressableScale>
-            ))}
-          </View>
-          <PrimaryBtn label="추가" loading={busy} disabled={(!oneEmail.trim() && !onePhone.trim()) || busy} onPress={addOne} />
+          <Card>
+            <TextInput style={s.input} value={oneEmail} onChangeText={setOneEmail} placeholder={t('이메일 (사전 신청 때 쓴 것)')}
+              placeholderTextColor={colors.placeholder} autoCapitalize="none" autoCorrect={false} keyboardType="email-address"
+              accessibilityLabel={t('이메일')} />
+            <TextInput style={s.input} value={onePhone} onChangeText={setOnePhone} placeholder={t('휴대폰 번호 (선택)')}
+              placeholderTextColor={colors.placeholder} keyboardType="phone-pad" accessibilityLabel={t('휴대폰 번호')} />
+            <Segmented options={(['m3', 'm1'] as const).map((k) => ({ value: k, label: t('{OFFER_LABEL} 무료', { OFFER_LABEL: OFFER_LABEL[k] }) }))}
+              value={oneOffer} onChange={setOneOffer} label={t('무료 기간')} />
+            <GhostBtn label="추가" loading={busy} disabled={(!oneEmail.trim() && !onePhone.trim()) || busy} onPress={addOne} style={s.add} />
+          </Card>
 
-          <View style={s.gap} />
-          <SectionLabel>CSV 한꺼번에</SectionLabel>
-          <SectionLabel>기준일 (이날까지 신청 = 3개월 무료, 이후 = 1개월 무료)</SectionLabel>
-          <TextInput style={s.input} value={cutoff} onChangeText={(v) => setCutoff(dashDate(v))} keyboardType="number-pad" maxLength={10} placeholder="YYYY-MM-DD"
-            placeholderTextColor={colors.placeholder} autoCapitalize="none" accessibilityLabel={t('기준일')} />
-          <SectionLabel>CSV</SectionLabel>
-          <TextInput style={[s.input, s.area]} value={csv} onChangeText={setCsv} multiline
-            placeholder={t('Submitted at,이름,이메일,휴대폰 번호\n…')} placeholderTextColor={colors.placeholder}
-            autoCapitalize="none" autoCorrect={false} accessibilityLabel={t('CSV 붙여 넣기')} />
-          <View style={s.sum}>
-            <Text style={s.sumTxt}>
-              {parsed.rows.length ? t('{length}명 · 3개월 {long} · 1개월 {short}', { length: parsed.rows.length, long: parsed.long, short: parsed.short }) : '읽은 줄 없음'}
+          <SectionLabel>무료 기간 정하기</SectionLabel>
+          <Card>
+            <Segmented options={(['date', 'm3', 'm1'] as const).map((m) => ({ value: m, label: modeLabel(m) }))}
+              value={info?.mode ?? 'date'} onChange={askMode} label={t('무료 기간 정하기')} />
+            <Text style={s.note}>
+              {info?.mode === 'm3' || info?.mode === 'm1'
+                ? '모두 같은 기간으로 줘요. 명단에 적힌 기간은 남아 있어 \'신청일 기준\'으로 돌리면 다시 쓰여요.'
+                : '신청일 기준으로 명단에 적힌 기간을 그대로 줘요.'}
             </Text>
-          </View>
-          <PrimaryBtn label="명단 등록" loading={busy} disabled={!parsed.rows.length || busy} onPress={upload} />
+          </Card>
+          <Text style={s.foot}>이메일과 번호는 서버에 알아볼 수 없게 바꿔 저장해요. 명단에 있는 사람은 결제 수단을 등록하면 무료 기간을 받고, 끝나면 월 구독으로 자동 결제돼요(그 전에 언제든 취소).</Text>
         </Body>
       )}
     </Screen>
@@ -303,18 +191,20 @@ export default function WaitlistAdmin() {
 }
 
 const s = themed(() => StyleSheet.create({
-  lead: { fontSize: 13, color: colors.mid, lineHeight: 20, marginBottom: 12 },
+  now: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.panel, borderRadius: 22, borderWidth: 1, borderColor: colors.line, paddingVertical: 14, paddingHorizontal: 16, marginTop: 4 },
+  nowBody: { flex: 1, minWidth: 0 },
+  nowTitle: { fontSize: 14.5, fontWeight: '700', color: colors.ink, lineHeight: 20 },
+  nowSub: { fontSize: 12, color: colors.muted, marginTop: 3, lineHeight: 17 },
+  lead: { fontSize: 13, color: colors.mid, lineHeight: 19, marginBottom: 12 },
+  pick: { marginBottom: 10 },
+  label: { fontSize: 12.5, fontWeight: '600', color: colors.muted, marginBottom: 6, lineHeight: 18 },
   input: {
-    backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line2, borderRadius: 12,
-    paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, color: colors.ink, marginBottom: 12,
+    backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line2, borderRadius: 14,
+    paddingHorizontal: 14, paddingVertical: 11, fontSize: 14, color: colors.ink, marginBottom: 10,
   },
-  area: { minHeight: 180, textAlignVertical: 'top', fontSize: 12 },
-  sum: { paddingVertical: 8 },
-  sumTxt: { fontSize: 13, color: colors.ink, fontWeight: '600' },
-  gap: { height: 28 },
-  chips: { flexDirection: 'row', gap: 8, marginBottom: 12 },
-  chip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 18, borderWidth: 1, borderColor: colors.line2 },
-  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
-  chipTxt: { fontSize: 13, fontWeight: '600', color: colors.mid },
-  chipTxtOn: { color: colors.bg },
+  area: { minHeight: 120, maxHeight: 220, textAlignVertical: 'top', fontSize: 12 },
+  sum: { fontSize: 13.5, color: colors.ink, fontWeight: '700', lineHeight: 19, marginTop: 4, marginBottom: 12 },
+  add: { marginTop: 10 },
+  note: { fontSize: 12.5, color: colors.muted, lineHeight: 18, marginTop: 10 },
+  foot: { fontSize: 12, color: colors.muted, lineHeight: 18, marginTop: 6 },
 }));

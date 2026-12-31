@@ -1,6 +1,6 @@
 /**
- * 관리자 › 테스터 의견(12/14) — 의견 · 오류 보내기로 들어온 것을 한 화면에서 본다.
- * 위 칩으로 상태(새 의견 · 확인함 · 고침 · 전체)를 거르고, 카드를 누르면 사진 · 앱 정보 · 메모가 펼쳐진다.
+ * 관리자 › 회원 의견(12/14, 1/1 까지는 '테스터 의견') — 의견 · 오류 보내기로 들어온 것을 한 화면에서 본다.
+ * 위 밑줄 탭으로 상태(새 의견 · 확인함 · 고침 · 전체)를 거르고, 카드를 누르면 사진 · 앱 정보 · 메모가 펼쳐진다.
  * 상태와 메모는 바로 저장된다(feedback/{id}.status · note). 답글(reply)은 보낸 사람에게 보인다(12/23). 관리자가 아니면 오늘 탭으로.
  */
 import { useCallback, useEffect, useState } from 'react';
@@ -8,8 +8,9 @@ import { FlatList, Image, Modal, RefreshControl, StyleSheet, Switch, TextInput, 
 import { Redirect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '../../src/components/Text';
+import { LineTabs } from '../../src/components/LineTabs';
 import { colors, themed, useThemeMode } from '../../src/theme';
-import { PressableScale, PRESS_SCALE, haptic } from '../../src/ui';
+import { PressableScale, PRESS_SCALE, Segmented, haptic } from '../../src/ui';
 import { Screen, TopBar, useSafeBack } from '../../src/components/ui';
 import { showAlert } from '../../src/utils/alert';
 import { useAuthStore } from '../../src/stores/authStore';
@@ -62,19 +63,10 @@ export default function FeedbackAdmin() {
 
   return (
     <Screen>
-      <TopBar title="테스터 의견" meta={items ? t('{n}건', { n: items.length }) : undefined} onBack={goBack} />
+      <TopBar title="회원 의견" meta={items ? t('{n}건', { n: items.length }) : undefined} onBack={goBack} />
       <PushRow />
-      <View style={s.filters}>
-        {FILTERS.map((f) => {
-          const on = filter === f;
-          return (
-            <PressableScale key={f} haptic="select" onPress={() => setFilter(f)} style={[s.chip, on && s.chipOn]}
-              accessibilityRole="tab" accessibilityState={{ selected: on }}>
-              <Text style={[s.chipTxt, on && s.chipTxtOn]}>{f === 'all' ? t('전체') : t(STATUS_LABEL[f])} {count(f)}</Text>
-            </PressableScale>
-          );
-        })}
-      </View>
+      <LineTabs style={s.filters} value={filter} onChange={setFilter}
+        options={FILTERS.map((f) => ({ value: f, label: [f === 'all' ? t('전체') : t(STATUS_LABEL[f]), count(f)].join(' ') }))} />
       <FlatList
         data={list}
         extraData={[mode, open]}
@@ -84,7 +76,7 @@ export default function FeedbackAdmin() {
         ListEmptyComponent={items ? <Text style={s.empty}>{loading ? '불러오는 중' : '이 상태의 의견이 없어요.'}</Text> : undefined}
         renderItem={({ item }) => (
           <Card f={item} open={open === item.id} onToggle={() => setOpen((o) => (o === item.id ? null : item.id))}
-            onStatus={(st) => { haptic.select(); patch(item.id, { status: st }); }}
+            onStatus={(st) => patch(item.id, { status: st })}
             onNote={(note) => patch(item.id, { note })} onPhoto={setBig}
             onReply={(reply) => { haptic.success(); patch(item.id, { reply, ...((item.status ?? 'new') === 'new' ? { status: 'seen' as const } : {}) }); }} />
         )}
@@ -172,11 +164,8 @@ function Card({ f, open, onToggle, onStatus, onNote, onPhoto, onReply }: {
               .filter(Boolean).join(' · ')}
           </Text>
           <View style={s.statusRow}>
-            {(['new', 'seen', 'fixed'] as FeedbackStatus[]).map((x) => (
-              <PressableScale key={x} haptic="select" onPress={() => onStatus(x)} style={[s.chip, st === x && s.chipOn]}>
-                <Text style={[s.chipTxt, st === x && s.chipTxtOn]}>{t(STATUS_LABEL[x])}</Text>
-              </PressableScale>
-            ))}
+            <Segmented options={(['new', 'seen', 'fixed'] as FeedbackStatus[]).map((x) => ({ value: x, label: t(STATUS_LABEL[x]) }))}
+              value={st} onChange={onStatus} label={t('상태')} />
           </View>
           {/* 답글(12/23) — 보낸 사람의 '내가 보낸 의견'에 그대로 보인다. 저장하면 새 의견은 '확인함'이 된다(그 뒤로는 보낸 사람이 글을 못 고친다) */}
           <Text style={s.replyLabel}>{f.reply ? t('보낸 사람에게 보이는 답글 · {d}', { d: f.repliedAt ? fmtDate(new Date(f.repliedAt), { month: 'numeric', day: 'numeric' }) : '' }) : '보낸 사람에게 보이는 답글'}</Text>
@@ -219,11 +208,7 @@ const s = themed(() => StyleSheet.create({
   pushRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 20, marginBottom: 12, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 18, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line },
   pushTitle: { fontSize: 14, fontWeight: '700', color: colors.ink },
   pushSub: { fontSize: 12, color: colors.muted, marginTop: 2, lineHeight: 17 },
-  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 20, paddingTop: 4, paddingBottom: 12 },
-  chip: { borderRadius: 999, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line },
-  chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  chipTxt: { fontSize: 12.5, fontWeight: '700', color: colors.mid },
-  chipTxtOn: { color: colors.onAccent },
+  filters: { paddingHorizontal: 20, paddingBottom: 12 },
   listPad: { paddingHorizontal: 20, paddingBottom: 60 },
   empty: { fontSize: 13, color: colors.muted, textAlign: 'center', marginTop: 40 },
   card: { backgroundColor: colors.panel, borderRadius: 20, padding: 16, borderWidth: 1, borderColor: colors.line, marginBottom: 12 },
@@ -239,7 +224,7 @@ const s = themed(() => StyleSheet.create({
   photos: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
   photo: { width: 92, height: 92, borderRadius: 12, backgroundColor: colors.panel2 },
   meta: { fontSize: 11, color: colors.muted, lineHeight: 17, marginTop: 10 },
-  statusRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  statusRow: { marginTop: 12 },
   note: {
     marginTop: 12, minHeight: 60, borderRadius: 14, padding: 12, fontSize: 13.5, color: colors.ink,
     backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.line,
