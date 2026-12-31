@@ -1,0 +1,18 @@
+plugins { id "com.android.application"; id "org.jetbrains.kotlin.android" }
+def mod = "../../../modules/home-widget/android/src/main"
+android {
+  namespace "expo.modules.homewidget"
+  compileSdk 35
+  defaultConfig { applicationId "com.militaryfriends.look"; minSdk 26; targetSdk 35; versionCode 1; versionName "1" }
+  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+  kotlinOptions { jvmTarget = "17" }
+  sourceSets.main {
+    res.srcDirs = ["${mod}/res"]
+    java.srcDirs = ["src/main/java", "build/widget"]
+  }
+}
+tasks.register("widgetSrc", Copy) {
+  from("${mod}/java/expo/modules/homewidget") { include "TodayUi.kt", "TodayWidget.kt" }
+  into "build/widget"
+}
+preBuild.dependsOn widgetSrc

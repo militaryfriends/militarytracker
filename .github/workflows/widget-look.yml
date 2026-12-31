@@ -1,0 +1,127 @@
+name: 위젯 그림 · 묶기 확인
+# 이 가지에서만 돈다. 배포는 없다. 위젯을 그려 보고, 앱 전체가 두 폰에서 묶이는지 본다.
+on:
+  push:
+    branches: [claude/widget-look-1231]
+permissions:
+  contents: write
+concurrency: { group: widget-look, cancel-in-progress: true }
+jobs:
+  ios_look:
+    if: ${{ !contains(github.event.head_commit.message, '[no-look]') }}
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen; xcodebuild -version
+      - name: 찍기
+        run: |
+          mkdir -p out && cd widgetlook/ios && python3 prep.py && xcodegen generate
+          id=$(xcrun simctl list devices available | grep "iPhone" | grep "Pro (" | tail -1 | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot $id || true; xcrun simctl bootstatus $id -b > /dev/null
+          xcodebuild build -project Look.xcodeproj -scheme Look -destination "id=$id" -derivedDataPath dd > build.log 2>&1 || true
+          grep -E "error:|warning: .*Widget|BUILD (SUCC|FAIL)" build.log | sort -u | head -40 | tee ../../out/ios.txt
+          app=$(find dd/Build/Products -name Look.app | head -1)
+          xcrun simctl install $id "$app" && xcrun simctl launch $id com.militaryfriends.look.Look
+          data=$(xcrun simctl get_app_container $id com.militaryfriends.look.Look data)
+          for i in $(seq 1 40); do [ -f "$data/Documents/done.txt" ] && break; sleep 2; done
+          cp "$data"/Documents/*.png ../../out/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: ios_look, path: out }
+  android_look:
+    if: ${{ !contains(github.event.head_commit.message, '[no-look]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.14.3 }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: 묶기
+        run: |
+          mkdir -p out; cd widgetlook/android && gradle :app:assembleDebug --console=plain > build.log 2>&1 || true
+          grep -E "^e: |error:|FAILURE|BUILD|What went wrong" -A3 build.log | head -40 | tee ../../out/android.txt
+          ls app/build/outputs/apk/debug/app-debug.apk
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          script: bash widgetlook/android/shoot.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: android_look, path: out }
+  ios_full:
+    if: ${{ !contains(github.event.head_commit.message, '[no-full]') }}
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: CI=1 npx expo prebuild -p ios --no-install && cd ios && pod install
+      - name: 묶기
+        run: |
+          mkdir -p out; xcodebuild -version | tee out/ios_full.txt
+          ws=$(ls -d ios/*.xcworkspace | head -1); sc=$(basename "$ws" .xcworkspace)
+          set +e
+          SENTRY_DISABLE_AUTO_UPLOAD=true xcodebuild build -workspace "$ws" -scheme "$sc" -configuration Release -sdk iphonesimulator -destination "generic/platform=iOS Simulator" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES > full.log 2>&1
+          grep -E "error:|BUILD (SUCC|FAIL)" full.log | sort -u | head -60 | tee -a out/ios_full.txt
+          app=$(find dd/Build/Products -maxdepth 2 -name "*.app" | head -1); ls "$app/PlugIns" | tee -a out/ios_full.txt
+          tail -c 200000 full.log > out/ios_full_tail.log
+          grep -q "BUILD SUCCEEDED" full.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: ios_full, path: out }
+  android_full:
+    if: ${{ !contains(github.event.head_commit.message, '[no-full]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup; df -h /
+      - run: npm ci --no-audit --no-fund
+      - run: CI=1 npx expo prebuild -p android --no-install
+      - name: 묶기
+        run: |
+          mkdir -p out; cd android
+          set +e
+          ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --console=plain > ../full.log 2>&1
+          code=$?; cd ..
+          grep -E "^e: |error:|FAILURE|BUILD |What went wrong" -A4 full.log | head -80 | tee out/android_full.txt
+          tail -c 200000 full.log > out/android_full_tail.log
+          apk=$(find android/app/build/outputs/apk/release -name "*.apk" | head -1)
+          at=$(ls -d $ANDROID_HOME/build-tools/* | tail -1)
+          "$at/aapt2" dump xmltree --file AndroidManifest.xml "$apk" > out/manifest.txt
+          "$at/aapt2" dump permissions "$apk" > out/permissions.txt
+          exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: android_full, path: out }
+  keep:
+    needs: [ios_look, android_look, ios_full, android_full]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: shots }
+      - name: 남기기 (그림은 따로 둔 가지에)
+        run: |
+          git config user.name "Sunwoong Shin"; git config user.email "pobredward@gmail.com"
+          mkdir -p /tmp/s && cp -r shots/* /tmp/s/ || true
+          git checkout --orphan shots && git rm -rfq . && rm -rf shots && cp -r /tmp/s shots
+          echo "${{ github.sha }}" > shots/from.txt
+          git add -f shots && git commit -qm "위젯 확인 결과" && git push -f origin HEAD:claude/widget-shots-1231
