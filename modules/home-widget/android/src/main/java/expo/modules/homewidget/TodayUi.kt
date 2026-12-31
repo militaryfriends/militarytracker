@@ -37,8 +37,8 @@ object TodayUi {
   private const val TRACK = 0x24FFFFFF
 
   /** 칸 높이(dp) 기준 — 두 줄 제목까지 들어가는 높이 · 제목 아래 글과 칼로리 고리가 들어가는 높이 · 'kcal' 글자까지 들어가는 높이 */
-  private const val TALL = 150
-  private const val LOW = 146
+  private const val TALL = 158
+  private const val LOW = 142
   private const val TINY = 134
 
   private val DOTS = intArrayOf(R.id.mt_d0, R.id.mt_d1, R.id.mt_d2, R.id.mt_d3, R.id.mt_d4, R.id.mt_d5, R.id.mt_d6)
@@ -188,7 +188,7 @@ object TodayUi {
       val low = h < LOW
       v.setViewVisibility(R.id.mt_ring, if (low) View.GONE else View.VISIBLE)
       if (!low) v.setImageViewBitmap(R.id.mt_ring, ring(c, food.getDouble("pct").toFloat(), if (over) RED else WHITE))
-      v.setTextViewTextSize(R.id.mt_kcal, TypedValue.COMPLEX_UNIT_DIP, if (low) 22f else 18f)
+      v.setTextViewTextSize(R.id.mt_kcal, TypedValue.COMPLEX_UNIT_DIP, if (low) 22f else if (h < TALL) 15f else 18f)
       v.setViewVisibility(R.id.mt_unit, if (h < TINY) View.GONE else View.VISIBLE)
       v.setTextViewText(R.id.mt_kcal, food.getString("num"))
       v.setTextViewText(R.id.mt_food_label, food.getString("label"))
