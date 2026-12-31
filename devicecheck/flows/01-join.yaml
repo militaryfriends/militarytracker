@@ -16,7 +16,7 @@ appId: com.militaryfriends.militarytracker
     optional: false
 - extendedWaitUntil:
     visible:
-      text: "(?s).*성⁠?별⁠?을⁠? ⁠?골⁠?라.*"
+      text: "(?s).*성⁠?별⁠?을⁠?[  ]⁠?골⁠?라.*"
     timeout: 30000
 - takeScreenshot: "02-intro"
 - tapOn:
@@ -24,23 +24,23 @@ appId: com.militaryfriends.militarytracker
     optional: false
 - extendedWaitUntil:
     visible:
-      text: "(?s).*이⁠?번⁠?엔⁠? ⁠?제⁠?대⁠?로.*"
+      text: "(?s).*이⁠?번⁠?엔⁠?[  ]⁠?제⁠?대⁠?로.*"
     timeout: 30000
 - takeScreenshot: "03-intro2"
 - tapOn:
-    text: "이⁠?번⁠?엔⁠? ⁠?제⁠?대⁠?로⁠? ⁠?바⁠?꿀⁠?게⁠?요"
+    text: "이⁠?번⁠?엔⁠?[  ]⁠?제⁠?대⁠?로⁠?[  ]⁠?바⁠?꿀⁠?게⁠?요"
     optional: false
 - extendedWaitUntil:
     visible:
-      text: "(?s).*이⁠?메⁠?일⁠?로⁠? ⁠?시⁠?작⁠?하⁠?기.*"
+      text: "(?s).*이⁠?메⁠?일⁠?로⁠?[  ]⁠?시⁠?작⁠?하⁠?기.*"
     timeout: 30000
 - takeScreenshot: "04-welcome"
 - tapOn:
-    text: "이⁠?메⁠?일⁠?로⁠? ⁠?시⁠?작⁠?하⁠?기"
+    text: "이⁠?메⁠?일⁠?로⁠?[  ]⁠?시⁠?작⁠?하⁠?기"
     optional: false
 - extendedWaitUntil:
     visible:
-      text: "(?s).*계⁠?정⁠?을⁠? ⁠?만⁠?들⁠?고.*"
+      text: "(?s).*계⁠?정⁠?을⁠?[  ]⁠?만⁠?들⁠?고.*"
     timeout: 20000
 - tapOn:
     text: "닉⁠?네⁠?임"
@@ -61,7 +61,7 @@ appId: com.militaryfriends.militarytracker
 - inputText: "Qk7!mzp2x"
 - hideKeyboard
 - tapOn:
-    text: "비⁠?밀⁠?번⁠?호⁠? ⁠?확⁠?인"
+    text: "비⁠?밀⁠?번⁠?호⁠?[  ]⁠?확⁠?인"
     optional: false
 - eraseText: 30
 - inputText: "Qk7!mzp2x"
@@ -69,12 +69,12 @@ appId: com.militaryfriends.militarytracker
 - takeScreenshot: "05-signup"
 - scrollUntilVisible:
     element:
-      text: "(?s).*이⁠?미⁠? ⁠?계⁠?정⁠?이⁠? ⁠?있⁠?으⁠?신⁠?가⁠?요.*"
+      text: "(?s).*이⁠?미⁠?[  ]⁠?계⁠?정⁠?이⁠?[  ]⁠?있⁠?으⁠?신⁠?가⁠?요.*"
     direction: DOWN
     timeout: 25000
     speed: 45
 - tapOn:
-    text: "모⁠?두⁠? ⁠?동⁠?의⁠?합⁠?니⁠?다"
+    text: "모⁠?두⁠?[  ]⁠?동⁠?의⁠?합⁠?니⁠?다"
     optional: false
 - takeScreenshot: "06-agree"
 - tapOn:
@@ -82,7 +82,7 @@ appId: com.militaryfriends.militarytracker
     optional: false
 - extendedWaitUntil:
     visible:
-      text: "(?s).*기⁠?본⁠? ⁠?정⁠?보⁠?부⁠?터.*"
+      text: "(?s).*기⁠?본⁠?[  ]⁠?정⁠?보⁠?부⁠?터.*"
     timeout: 40000
 - takeScreenshot: "07-q1"
 - tapOn:
@@ -92,13 +92,13 @@ appId: com.militaryfriends.militarytracker
 - inputText: "21"
 - hideKeyboard
 - tapOn:
-    text: "키⁠? ⁠?\\(⁠?c⁠?m⁠?\\)"
+    text: "키⁠?[  ]⁠?\\(⁠?c⁠?m⁠?\\)"
     optional: false
 - eraseText: 30
 - inputText: "175"
 - hideKeyboard
 - tapOn:
-    text: "몸⁠?무⁠?게⁠? ⁠?\\(⁠?k⁠?g⁠?\\)"
+    text: "몸⁠?무⁠?게⁠?[  ]⁠?\\(⁠?k⁠?g⁠?\\)"
     optional: false
 - eraseText: 30
 - inputText: "78"
@@ -109,10 +109,10 @@ appId: com.militaryfriends.militarytracker
     optional: false
 - extendedWaitUntil:
     visible:
-      text: "(?s).*지⁠?금⁠? ⁠?몸⁠?을⁠? ⁠?어⁠?떻⁠?게.*"
+      text: "(?s).*지⁠?금⁠?[  ]⁠?몸⁠?을⁠?[  ]⁠?어⁠?떻⁠?게.*"
     timeout: 20000
 - tapOn:
-    text: "(?s).*줄⁠?자⁠?가⁠? ⁠?없⁠?어⁠?요.*"
+    text: "(?s).*줄⁠?자⁠?가⁠?[  ]⁠?없⁠?어⁠?요.*"
     optional: false
 - takeScreenshot: "09-q2"
 - tapOn:
@@ -120,7 +120,7 @@ appId: com.militaryfriends.militarytracker
     optional: false
 - extendedWaitUntil:
     visible:
-      text: "(?s).*운⁠?동⁠? ⁠?경⁠?력.*"
+      text: "(?s).*운⁠?동⁠?[  ]⁠?경⁠?력.*"
     timeout: 20000
 - takeScreenshot: "10-q3"
 - tapOn:
@@ -128,21 +128,21 @@ appId: com.militaryfriends.militarytracker
     optional: false
 - extendedWaitUntil:
     visible:
-      text: "(?s).*어⁠?디⁠?서⁠? ⁠?운⁠?동.*"
+      text: "(?s).*어⁠?디⁠?서⁠?[  ]⁠?운⁠?동.*"
     timeout: 20000
 - tapOn:
     text: "다⁠?음"
     optional: false
 - extendedWaitUntil:
     visible:
-      text: "(?s).*가⁠?진⁠? ⁠?기⁠?구.*"
+      text: "(?s).*가⁠?진⁠?[  ]⁠?기⁠?구.*"
     timeout: 20000
 - tapOn:
     text: "다⁠?음"
     optional: false
 - extendedWaitUntil:
     visible:
-      text: "(?s).*일⁠?주⁠?일⁠?에⁠? ⁠?며⁠?칠.*"
+      text: "(?s).*일⁠?주⁠?일⁠?에⁠?[  ]⁠?며⁠?칠.*"
     timeout: 20000
 - takeScreenshot: "11-q6"
 - tapOn:
@@ -150,14 +150,14 @@ appId: com.militaryfriends.militarytracker
     optional: false
 - extendedWaitUntil:
     visible:
-      text: "(?s).*아⁠?픈⁠? ⁠?곳⁠?이.*"
+      text: "(?s).*아⁠?픈⁠?[  ]⁠?곳⁠?이.*"
     timeout: 20000
 - tapOn:
     text: "없⁠?어⁠?요"
     optional: false
 - extendedWaitUntil:
     visible:
-      text: "(?s).*평⁠?소⁠? ⁠?어⁠?떻⁠?게.*"
+      text: "(?s).*평⁠?소⁠?[  ]⁠?어⁠?떻⁠?게.*"
     timeout: 20000
 - takeScreenshot: "12-q8"
 - tapOn:
@@ -165,28 +165,28 @@ appId: com.militaryfriends.militarytracker
     optional: false
 - extendedWaitUntil:
     visible:
-      text: "(?s).*신⁠?경⁠? ⁠?쓰⁠?이⁠?는.*"
+      text: "(?s).*신⁠?경⁠?[  ]⁠?쓰⁠?이⁠?는.*"
     timeout: 20000
 - tapOn:
     text: "다⁠?음"
     optional: false
 - extendedWaitUntil:
     visible:
-      text: "(?s).*제⁠?가⁠? ⁠?어⁠?떻⁠?게⁠? ⁠?말⁠?하⁠?면.*"
+      text: "(?s).*제⁠?가⁠?[  ]⁠?어⁠?떻⁠?게⁠?[  ]⁠?말⁠?하⁠?면.*"
     timeout: 20000
 - takeScreenshot: "13-q10"
 - tapOn:
-    text: "내⁠? ⁠?몸⁠? ⁠?계⁠?산⁠?하⁠?기"
+    text: "내⁠?[  ]⁠?몸⁠?[  ]⁠?계⁠?산⁠?하⁠?기"
     optional: false
 - extendedWaitUntil:
     visible:
-      text: "(?s).*목⁠?표⁠? ⁠?몸⁠? ⁠?4⁠?가⁠?지⁠? ⁠?보⁠?기.*"
+      text: "(?s).*목⁠?표⁠?[  ]⁠?몸⁠?[  ]⁠?4⁠?가⁠?지⁠?[  ]⁠?보⁠?기.*"
     timeout: 90000
 - waitForAnimationToEnd:
     timeout: 4000
 - takeScreenshot: "14-mybody"
 - tapOn:
-    text: "목⁠?표⁠? ⁠?몸⁠? ⁠?4⁠?가⁠?지⁠? ⁠?보⁠?기"
+    text: "목⁠?표⁠?[  ]⁠?몸⁠?[  ]⁠?4⁠?가⁠?지⁠?[  ]⁠?보⁠?기"
     optional: false
 - extendedWaitUntil:
     visible:

@@ -10,13 +10,13 @@ appId: com.militaryfriends.militarytracker
 - takeScreenshot: "01-settings"
 - scrollUntilVisible:
     element:
-      text: "(?s).*홈⁠? ⁠?화⁠?면⁠? ⁠?위⁠?젯.*"
+      text: "(?s).*홈⁠?[  ]⁠?화⁠?면⁠?[  ]⁠?위⁠?젯.*"
     direction: DOWN
     timeout: 25000
     speed: 45
 - takeScreenshot: "02-settings2"
 - tapOn:
-    text: "홈⁠? ⁠?화⁠?면⁠? ⁠?위⁠?젯"
+    text: "홈⁠?[  ]⁠?화⁠?면⁠?[  ]⁠?위⁠?젯"
     optional: false
 - waitForAnimationToEnd:
     timeout: 2500

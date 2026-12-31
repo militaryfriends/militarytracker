@@ -8,11 +8,11 @@ appId: com.militaryfriends.militarytracker
     stopApp: false
 - extendedWaitUntil:
     visible:
-      text: "(?s).*대⁠?기⁠?자⁠? ⁠?명⁠?단⁠?에.*"
+      text: "(?s).*대⁠?기⁠?자⁠?[  ]⁠?명⁠?단⁠?에.*"
     timeout: 30000
 - takeScreenshot: "01-found"
 - tapOn:
-    text: "3⁠?개⁠?월⁠? ⁠?무⁠?료⁠? ⁠?받⁠?기"
+    text: "3⁠?개⁠?월⁠?[  ]⁠?무⁠?료⁠?[  ]⁠?받⁠?기"
     optional: false
 - waitForAnimationToEnd:
     timeout: 3000
@@ -24,10 +24,10 @@ appId: com.militaryfriends.militarytracker
 - back
 - extendedWaitUntil:
     visible:
-      text: "(?s).*바⁠?로⁠? ⁠?시⁠?작⁠?하⁠?기.*"
+      text: "(?s).*바⁠?로⁠?[  ]⁠?시⁠?작⁠?하⁠?기.*"
     timeout: 20000
 - tapOn:
-    text: "(?s).*바⁠?로⁠? ⁠?시⁠?작⁠?하⁠?기.*"
+    text: "(?s).*바⁠?로⁠?[  ]⁠?시⁠?작⁠?하⁠?기.*"
     optional: false
 - extendedWaitUntil:
     visible:
@@ -41,11 +41,11 @@ appId: com.militaryfriends.militarytracker
     timeout: 3000
 - extendedWaitUntil:
     visible:
-      text: "(?s).*먼⁠?저⁠? ⁠?둘⁠?러⁠?볼⁠?게⁠?요.*"
+      text: "(?s).*먼⁠?저⁠?[  ]⁠?둘⁠?러⁠?볼⁠?게⁠?요.*"
     timeout: 90000
 - takeScreenshot: "05-year"
 - tapOn:
-    text: "먼⁠?저⁠? ⁠?둘⁠?러⁠?볼⁠?게⁠?요"
+    text: "먼⁠?저⁠?[  ]⁠?둘⁠?러⁠?볼⁠?게⁠?요"
     optional: false
 - waitForAnimationToEnd:
     timeout: 2500

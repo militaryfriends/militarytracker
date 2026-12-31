@@ -1,7 +1,7 @@
 """시험 흐름을 짧게 적고 Maestro yaml 로 만든다. 앱의 한국어 글에는 줄이 낱말 중간에서 끊기지 않게 U+2060 이 끼어 있어 글자 사이에 넣어 찾는다."""
 import re, os, json
 def rx(t, part=True):
-    b='\u2060?'.join(re.escape(c) if c in r'.^$*+?()[]{}|\/' else c for c in t)
+    b='\u2060?'.join('[ \u00a0]' if c==' ' else re.escape(c) if c in r'.^$*+?()[]{}|\/' else c for c in t)
     return f'(?s).*{b}.*' if part else b
 q=lambda s: json.dumps(s, ensure_ascii=False)
 class F:
@@ -50,18 +50,18 @@ f.has('동의',30000).shot('ai-consent').tap('동의').wait(3000).has('먼저 �
 f=F(); f.raw('- launchApp:\n    stopApp: true').wait(6000).shot('open')
 for t,n in (('운동','plan'),('코치','coach'),('식단','diet'),('내 몸','my'),('오늘','home')): f.tap(t,opt=True).wait(3000).shot(n)
 f.tap('코치').wait(2000).raw('- tapOn:\n    text: ".*(질.*문|물어).*"\n    optional: true').type('What should I do today?').shot('coach-typed').raw('- hideKeyboard').tap('보내기',opt=True).wait(9000).shot('coach-answer')
-f.tap('식단').wait(2000).scroll('적',opt=True).shot('diet2'); f.save('03-tabs')
+f.tap('식단').wait(2000).scroll('적',opt=True).shot('diet2'); f.save('x3-tabs')
 
 # 4. 설정 · 위젯 안내 · 의견 · 인터넷 끊김
 f=F(); f.raw('- launchApp:\n    stopApp: true').wait(6000).raw('- openLink: "militarytracker://profile/settings"').wait(3000).shot('settings').scroll('홈 화면 위젯').shot('settings2').tap('홈 화면 위젯').wait(2500).shot('widget-guide').back().wait(1500).shot('back1').back().wait(1500).shot('back2')
 f.raw('- openLink: "militarytracker://tabs/home"').wait(2500).tap('의견',opt=True).wait(4000).shot('feedback').back().wait(1500).shot('feedback-back')
-f.help('net?on=0').wait(4000).tap('식단',opt=True).wait(2500).shot('off-diet').tap('코치',opt=True).wait(2500).shot('off-coach').raw('- launchApp:\n    stopApp: true').wait(8000).shot('off-open').help('net?on=1').wait(6000).shot('on-again'); f.save('04-more')
+f.help('net?on=0').wait(4000).tap('식단',opt=True).wait(2500).shot('off-diet').tap('코치',opt=True).wait(2500).shot('off-coach').raw('- launchApp:\n    stopApp: true').wait(8000).shot('off-open').help('net?on=1').wait(6000).shot('on-again'); f.save('x4-more')
 
 # 5. 로그아웃 → 시작 화면 → 로그인 화면 → 다시 로그인
 f=F(); f.raw('- launchApp:\n    stopApp: true').wait(6000).raw('- openLink: "militarytracker://profile/settings"').wait(3000).scroll('로그아웃').tap('로그아웃',opt=True).wait(6000).shot('out').tap('이미 계정이 있어요 · 로그인',part=True).wait(3500).shot('login')
-f.field('이메일',E).field('비밀번호',PW).shot('login-typed').tap('로그인').wait(9000).shot('in-again'); f.save('05-login')
+f.field('이메일',E).field('비밀번호',PW).shot('login-typed').tap('로그인').wait(9000).shot('in-again'); f.save('07-login')
 
 # 6. 운동: 시작 → 세트 → 휴식 → 앱 밖에 나갔다 오기 → 앱이 꺼졌다 켜져도 이어지나 → 끝내기. 영상이 계속 움직여 기다림이 길어진다 — 마지막에, 짧게
 f=F(); f.fast=True; f.raw('- launchApp:\n    stopApp: true').has('오늘 할 일',40000).tap('시작',opt=True).has('1세트 시작',30000).shot('workout').tap('1세트 시작',part=True).has('1세트 기록하기',20000).tap('1세트 기록하기',part=True).has('1세트 무게',20000).shot('weight')
 f.tap('다음',part=True).has('1세트 횟수',20000).tap('세트 완료',part=True).has('휴식',20000).shot('rest').key('Home').raw('- openLink: "militarytracker://tabs/home"').has('푸시데이',20000,opt=True).shot('back-in').help('adb?c=input%20keyevent%20KEYCODE_HOME').help('adb?c=am%20kill%20com.militaryfriends.militarytracker')
-f.raw('- launchApp:\n    stopApp: true').has('끝내기',60000).shot('resumed').tap('끝내기').wait(1500).shot('finish').tap('끝내기',opt=True,idx=1).wait(2500).shot('finish2').back().wait(1500).shot('finish-back'); f.save('06-workout')
+f.raw('- launchApp:\n    stopApp: true').has('끝내기',60000).shot('resumed').tap('끝내기').wait(1500).shot('finish').tap('끝내기',opt=True,idx=1).wait(2500).shot('finish2').back().wait(1500).shot('finish-back'); f.save('03-workout')

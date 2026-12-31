@@ -24,7 +24,7 @@ appId: com.militaryfriends.militarytracker
     timeout: 3000
 - takeScreenshot: "04-diet"
 - tapOn:
-    text: "내⁠? ⁠?몸"
+    text: "내⁠?[  ]⁠?몸"
     optional: true
 - waitForAnimationToEnd:
     timeout: 3000

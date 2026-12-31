@@ -4,7 +4,7 @@ appId: com.militaryfriends.militarytracker
     stopApp: true
 - extendedWaitUntil:
     visible:
-      text: "(?s).*오⁠?늘⁠? ⁠?할⁠? ⁠?일.*"
+      text: "(?s).*오⁠?늘⁠?[  ]⁠?할⁠?[  ]⁠?일.*"
     timeout: 40000
 - tapOn:
     text: "시⁠?작"
@@ -12,24 +12,24 @@ appId: com.militaryfriends.militarytracker
     waitToSettleTimeoutMs: 400
 - extendedWaitUntil:
     visible:
-      text: "(?s).*1⁠?세⁠?트⁠? ⁠?시⁠?작.*"
+      text: "(?s).*1⁠?세⁠?트⁠?[  ]⁠?시⁠?작.*"
     timeout: 30000
 - takeScreenshot: "01-workout"
 - tapOn:
-    text: "(?s).*1⁠?세⁠?트⁠? ⁠?시⁠?작.*"
+    text: "(?s).*1⁠?세⁠?트⁠?[  ]⁠?시⁠?작.*"
     optional: false
     waitToSettleTimeoutMs: 400
 - extendedWaitUntil:
     visible:
-      text: "(?s).*1⁠?세⁠?트⁠? ⁠?기⁠?록⁠?하⁠?기.*"
+      text: "(?s).*1⁠?세⁠?트⁠?[  ]⁠?기⁠?록⁠?하⁠?기.*"
     timeout: 20000
 - tapOn:
-    text: "(?s).*1⁠?세⁠?트⁠? ⁠?기⁠?록⁠?하⁠?기.*"
+    text: "(?s).*1⁠?세⁠?트⁠?[  ]⁠?기⁠?록⁠?하⁠?기.*"
     optional: false
     waitToSettleTimeoutMs: 400
 - extendedWaitUntil:
     visible:
-      text: "(?s).*1⁠?세⁠?트⁠? ⁠?무⁠?게.*"
+      text: "(?s).*1⁠?세⁠?트⁠?[  ]⁠?무⁠?게.*"
     timeout: 20000
 - takeScreenshot: "02-weight"
 - tapOn:
@@ -38,10 +38,10 @@ appId: com.militaryfriends.militarytracker
     waitToSettleTimeoutMs: 400
 - extendedWaitUntil:
     visible:
-      text: "(?s).*1⁠?세⁠?트⁠? ⁠?횟⁠?수.*"
+      text: "(?s).*1⁠?세⁠?트⁠?[  ]⁠?횟⁠?수.*"
     timeout: 20000
 - tapOn:
-    text: "(?s).*세⁠?트⁠? ⁠?완⁠?료.*"
+    text: "(?s).*세⁠?트⁠?[  ]⁠?완⁠?료.*"
     optional: false
     waitToSettleTimeoutMs: 400
 - extendedWaitUntil:
