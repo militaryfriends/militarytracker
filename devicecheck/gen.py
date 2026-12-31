@@ -63,6 +63,6 @@ f.field('이메일',E).field('비밀번호',PW).shot('login-typed').tap('로그�
 
 # 6. 운동: 시작 → 무게 굴리기 → 세트 완료 → 휴식 → 알림창 → 앱이 꺼졌다 켜져도 이어지나 → 끝내기 → 오늘 탭 맨 아래 위젯 안내
 f=F(); f.fast=True; f.raw('- launchApp:\n    stopApp: true').has('오늘 할 일',40000).tap('시작',opt=True).has('1세트 시작',30000).tap('1세트 시작',part=True).has('1세트 기록하기',20000).tap('1세트 기록하기',part=True).has('1세트 무게',20000)
-f.raw('- swipe:\n    start: 80%,88%\n    end: 25%,88%\n    duration: 600').shot('weight').tap('다음').wait(1500).shot('reps').tap('세트 완료').has('건너뛰기',20000).shot('rest').key('Home').help('adb?c=cmd%20statusbar%20expand-notifications').wait(2500).shot('shade').help('adb?c=cmd%20statusbar%20collapse')
+f.raw('- swipe:\n    start: 80%,88%\n    end: 25%,88%\n    duration: 600').shot('weight').tap('다음').wait(1500).shot('reps').tap('세트 완료').has('켜러 가기',20000,opt=True).tap('켜러 가기',opt=True).wait(3000).shot('alarm-setting').back().has('건너뛰기',20000).shot('rest').key('Home').help('adb?c=cmd%20statusbar%20expand-notifications').wait(2500).shot('shade').help('adb?c=cmd%20statusbar%20collapse')
 f.help('adb?c=am%20kill%20com.militaryfriends.militarytracker').raw('- launchApp:\n    stopApp: true').has('끝내기',60000).shot('resumed').tap('끝내기').wait(2000).shot('finish')
 f.tap('저장하고 끝내기',opt=True).tap('끝내기',opt=True,idx=1).wait(4000).shot('finish2').wait(3000).shot('finish3').raw('- launchApp:\n    stopApp: true').has('오늘 할 일|완료',40000,opt=True).wait(3000).shot('home-after').scroll('홈 화면에서 바로 보기',opt=True).shot('widget-row').tap('홈 화면에서 바로 보기',opt=True,part=True).wait(2500).shot('widget-guide'); f.save('03-workout')

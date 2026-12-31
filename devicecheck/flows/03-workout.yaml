@@ -48,14 +48,27 @@ appId: com.militaryfriends.militarytracker
     waitToSettleTimeoutMs: 400
 - extendedWaitUntil:
     visible:
+      text: "(?s).*켜⁠?러⁠?[  ]⁠?가⁠?기.*"
+    timeout: 20000
+    optional: true
+- tapOn:
+    text: "켜⁠?러⁠?[  ]⁠?가⁠?기"
+    optional: true
+    waitToSettleTimeoutMs: 400
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: "03-alarm-setting"
+- back
+- extendedWaitUntil:
+    visible:
       text: "(?s).*건⁠?너⁠?뛰⁠?기.*"
     timeout: 20000
-- takeScreenshot: "03-rest"
+- takeScreenshot: "04-rest"
 - pressKey: Home
 - evalScript: ${output.r = http.get("http://localhost:8199/adb?c=cmd%20statusbar%20expand-notifications").body}
 - waitForAnimationToEnd:
     timeout: 2500
-- takeScreenshot: "04-shade"
+- takeScreenshot: "05-shade"
 - evalScript: ${output.r = http.get("http://localhost:8199/adb?c=cmd%20statusbar%20collapse").body}
 - evalScript: ${output.r = http.get("http://localhost:8199/adb?c=am%20kill%20com.militaryfriends.militarytracker").body}
 - launchApp:
@@ -64,14 +77,14 @@ appId: com.militaryfriends.militarytracker
     visible:
       text: "(?s).*끝⁠?내⁠?기.*"
     timeout: 60000
-- takeScreenshot: "05-resumed"
+- takeScreenshot: "06-resumed"
 - tapOn:
     text: "끝⁠?내⁠?기"
     optional: false
     waitToSettleTimeoutMs: 400
 - waitForAnimationToEnd:
     timeout: 2000
-- takeScreenshot: "06-finish"
+- takeScreenshot: "07-finish"
 - tapOn:
     text: "저⁠?장⁠?하⁠?고⁠?[  ]⁠?끝⁠?내⁠?기"
     optional: true
@@ -83,10 +96,10 @@ appId: com.militaryfriends.militarytracker
     waitToSettleTimeoutMs: 400
 - waitForAnimationToEnd:
     timeout: 4000
-- takeScreenshot: "07-finish2"
+- takeScreenshot: "08-finish2"
 - waitForAnimationToEnd:
     timeout: 3000
-- takeScreenshot: "08-finish3"
+- takeScreenshot: "09-finish3"
 - launchApp:
     stopApp: true
 - extendedWaitUntil:
@@ -96,7 +109,7 @@ appId: com.militaryfriends.militarytracker
     optional: true
 - waitForAnimationToEnd:
     timeout: 3000
-- takeScreenshot: "09-home-after"
+- takeScreenshot: "10-home-after"
 - scrollUntilVisible:
     element:
       text: "(?s).*홈⁠?[  ]⁠?화⁠?면⁠?에⁠?서⁠?[  ]⁠?바⁠?로⁠?[  ]⁠?보⁠?기.*"
@@ -104,11 +117,11 @@ appId: com.militaryfriends.militarytracker
     timeout: 25000
     speed: 45
     optional: true
-- takeScreenshot: "10-widget-row"
+- takeScreenshot: "11-widget-row"
 - tapOn:
     text: "(?s).*홈⁠?[  ]⁠?화⁠?면⁠?에⁠?서⁠?[  ]⁠?바⁠?로⁠?[  ]⁠?보⁠?기.*"
     optional: true
     waitToSettleTimeoutMs: 400
 - waitForAnimationToEnd:
     timeout: 2500
-- takeScreenshot: "11-widget-guide"
+- takeScreenshot: "12-widget-guide"
