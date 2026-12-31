@@ -1,7 +1,7 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import * as FirebaseAuth from 'firebase/auth';
-import { getFirestore, initializeFirestore, type Firestore } from 'firebase/firestore';
-import { getFunctions } from 'firebase/functions';
+import { connectFirestoreEmulator, getFirestore, initializeFirestore, type Firestore } from 'firebase/firestore';
+import { connectFunctionsEmulator, getFunctions } from 'firebase/functions';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Auth } from 'firebase/auth';
 import { FIREBASE_PUBLIC_CONFIG } from '../config/firebasePublic';
@@ -65,4 +65,11 @@ export const auth = createAuth();
 export const db = createDb();
 /** Cloud Functions — AI 프록시가 배포된 서울 리전 */
 export const functions = getFunctions(app, 'asia-northeast3');
+// ── 시험 가지에서만: 가짜 서버로 (운영에는 이 줄이 없다) ──
+const FAKE = process.env.EXPO_PUBLIC_FAKE_HOST;
+if (FAKE) {
+  FirebaseAuth.connectAuthEmulator(auth, `http://${FAKE}:9099`, { disableWarnings: true });
+  connectFirestoreEmulator(db, FAKE, 8080);
+  connectFunctionsEmulator(functions, FAKE, 5001);
+}
 export default app;

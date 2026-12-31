@@ -1,0 +1,121 @@
+name: 갤럭시 화면 점검 (가짜 서버)
+# 이 가지에서만 돈다. 배포는 없다. 앱은 이 작업 안에서 켠 가짜 서버(demo-mt)만 본다.
+on:
+  push:
+    branches: [claude/device-check-0101]
+permissions:
+  contents: write
+concurrency: { group: device-check, cancel-in-progress: true }
+env:
+  EXPO_PUBLIC_FAKE_HOST: 10.0.2.2
+  EXPO_PUBLIC_FIREBASE_PROJECT_ID: demo-mt
+  EXPO_PUBLIC_FIREBASE_API_KEY: fake-key
+  EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET: demo-mt.appspot.com
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup; npm ci --no-audit --no-fund
+      - uses: actions/cache/restore@v4
+        id: old
+        if: ${{ !contains(github.event.head_commit.message, '[build]') }}
+        with: { path: base, key: apk-none, restore-keys: apk- }
+      - name: 묶기 (네이티브까지)
+        if: ${{ contains(github.event.head_commit.message, '[build]') }}
+        run: |
+          mkdir -p base out
+          CI=1 npx expo prebuild -p android --no-install
+          cd android && set +e
+          ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64 --console=plain > ../full.log 2>&1
+          code=$?; cd ..
+          grep -E "^e: |error:|FAILURE|BUILD |What went wrong" -A4 full.log | head -80 | tee out/build.txt
+          cp $(find android/app/build/outputs/apk/release -name "*.apk" | head -1) base/app.apk
+          exit $code
+      - uses: actions/cache/save@v4
+        if: ${{ contains(github.event.head_commit.message, '[build]') }}
+        with: { path: base, key: "apk-${{ github.sha }}" }
+      - name: 화면 코드만 바꾸기
+        if: ${{ !contains(github.event.head_commit.message, '[build]') }}
+        run: |
+          mkdir -p out /tmp/js && ls -la base
+          npx expo export:embed --platform android --dev false --minify true --entry-file node_modules/expo-router/entry.js --bundle-output /tmp/js/index.js --assets-dest /tmp/js/res --reset-cache 2>&1 | tail -5
+          H=$(find node_modules -path "*linux64-bin/hermesc" | head -1); echo "$H"
+          mkdir -p /tmp/apk/assets && $H -O -emit-binary -out /tmp/apk/assets/index.android.bundle /tmp/js/index.js 2>/dev/null
+          cp -r /tmp/js/res /tmp/apk/res
+          cd /tmp/apk && zip -q -d $GITHUB_WORKSPACE/base/app.apk assets/index.android.bundle 'META-INF/*' && zip -q -0 -r $GITHUB_WORKSPACE/base/app.apk assets
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | tail -1); cd $GITHUB_WORKSPACE/base
+          keytool -genkeypair -keystore t.jks -storepass android -keypass android -alias t -keyalg RSA -validity 1000 -dname CN=test 2>/dev/null
+          $BT/zipalign -p -f 4 app.apk al.apk && $BT/apksigner sign --ks t.jks --ks-pass pass:android al.apk && mv al.apk app.apk && rm -f t.jks *.idsig
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: base/app.apk }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: out-build, path: out, if-no-files-found: ignore }
+  phone:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: a26-small, api: 26, target: google_apis, size: 720x1480, density: 320, font: "1.0" }
+          - { name: a30-bigfont, api: 30, target: google_apis, size: 1080x2340, density: 480, font: "1.3" }
+          - { name: a34-normal, api: 34, target: google_apis, size: 1080x2340, density: 420, font: "1.0" }
+          - { name: a36-large, api: 36, target: google_apis, size: 1440x3120, density: 560, font: "1.1" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: functions/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: actions/download-artifact@v4
+        with: { name: apk, path: apk }
+      - name: 가짜 서버
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          mkdir -p out && (cd functions && npm ci --no-audit --no-fund && npm run build)
+          echo 'ANTHROPIC_API_KEY=dummy' > functions/.secret.local
+          npm i -g firebase-tools@15.5.0 > /dev/null 2>&1
+          nohup firebase emulators:start --config firebase.emu.json --project demo-mt --only auth,firestore,functions,storage > out/server.log 2>&1 &
+          for i in $(seq 1 90); do grep -q "All emulators ready" out/server.log && break; sleep 2; done
+          node devicecheck/seed.cjs
+          curl -fsSL https://get.maestro.mobile.dev | bash > /dev/null 2>&1; ls ~/.maestro/bin
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: ${{ matrix.target }}
+          profile: pixel_6
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 6G
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated
+          disable-animations: false
+          script: bash devicecheck/run.sh ${{ matrix.name }} ${{ matrix.size }} ${{ matrix.density }} ${{ matrix.font }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "out-${{ matrix.name }}", path: out }
+  keep:
+    needs: [apk, phone]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: shots, pattern: 'out-*' }
+      - run: |
+          git config user.name "Sunwoong Shin"; git config user.email "pobredward@gmail.com"
+          mkdir -p /tmp/s && cp -r shots/* /tmp/s/ || true
+          find /tmp/s -size +20M -delete
+          git checkout --orphan shots && git rm -rfq . && rm -rf shots && cp -r /tmp/s shots
+          echo "${{ github.sha }}" > shots/from.txt
+          git add -f shots && git commit -qm "갤럭시 화면 점검 결과" && git push -f origin HEAD:claude/device-shots-0101

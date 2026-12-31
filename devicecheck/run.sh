@@ -1,0 +1,20 @@
+#!/bin/bash
+# 켠 폰에 앱을 깔고 Maestro 흐름을 차례로 돌린다. 하나가 실패해도 다음을 돈다.
+NAME=$1; SIZE=$2; DENS=$3; FONT=$4
+export PATH=$PATH:$HOME/.maestro/bin MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_DRIVER_STARTUP_TIMEOUT=180000
+O=$PWD/out; P=com.militaryfriends.militarytracker
+adb shell wm size $SIZE; adb shell wm density $DENS; adb shell settings put system font_scale $FONT
+adb shell settings put global hide_error_dialogs 1
+adb logcat -G 16M; adb logcat -c
+adb install -r apk/app.apk
+for f in $(ls devicecheck/flows/[0-9]*.yaml); do
+  b=$(basename $f .yaml)
+  echo "== $b"; mkdir -p $O/$b
+  (cd $O/$b && timeout 900 maestro test --env DEV=$NAME --debug-output $O/$b/debug --flatten-debug-output $OLDPWD/$f > maestro.txt 2>&1); echo "$b $?" | tee -a $O/result.txt
+  adb exec-out screencap -p > $O/$b/zz-end.png
+  adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1 && adb pull /sdcard/u.xml $O/$b/zz-end.xml > /dev/null 2>&1
+done
+adb logcat -d -b crash > $O/crash.txt
+adb logcat -d | grep -E "ReactNativeJS|AndroidRuntime|FATAL|ANR in|am_anr|$P" | tail -4000 > $O/log.txt
+adb shell dumpsys meminfo $P > $O/mem.txt
+exit 0

@@ -18,7 +18,7 @@ let rc: RC | null = null;
 let configured = false;
 let current: string | null = null;
 
-const apiKey = () => (Platform.OS === 'ios' ? REVENUECAT.ios : Platform.OS === 'android' ? REVENUECAT.android : '');
+const apiKey = () => (process.env.EXPO_PUBLIC_FAKE_HOST ? '' : Platform.OS === 'ios' ? REVENUECAT.ios : Platform.OS === 'android' ? REVENUECAT.android : '');
 
 export const storeIapReady = (): boolean => !!apiKey();
 
