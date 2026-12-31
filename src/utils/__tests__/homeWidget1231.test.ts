@@ -145,3 +145,9 @@ test('위젯 칸과 앱에 개인정보 매니페스트가 있다(앱 묶음 저
 test('로그아웃하면 위젯을 비운다', () => {
   assert.match(src('src/services/session.ts'), /void saveMessUnit\(null\);[^\n]*\n\s*clearHomeWidget\(\);/);
 });
+
+test('회원이 보는 카드에 시험판이라는 말이 없다 — 심사 계정(관리자 지급)도 이 카드를 본다(애플 2.2)', () => {
+  const shown = [...src('src/components/InviteCode.tsx').matchAll(/<Text[^>]*>([^<{]+)<\/Text>|t\('([^']+)'/g)].map((m) => m[1] ?? m[2]);
+  assert.ok(shown.length > 5);
+  for (const x of shown) assert.doesNotMatch(x, /테스트|테스터|베타/, x);
+});

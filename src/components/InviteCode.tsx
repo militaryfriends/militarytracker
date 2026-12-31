@@ -121,7 +121,7 @@ export function InviteSheet({ open, onClose }: { open: boolean; onClose: () => v
               <Text style={s.sub}>{t('{m}월 {d}일까지 모든 기능을 무료로 써요. 끝나도 자동 결제는 없어요.', { m: until.getMonth() + 1, d: until.getDate() })}</Text>
             ) : null}
             <View style={s.thanks}>
-              <Text style={s.thanksTitle}>테스트에 함께해 주셔서 고마워요</Text>
+              <Text style={s.thanksTitle}>함께해 주셔서 고마워요</Text>
               <Text style={s.thanksTxt}>쓰다가 불편한 점 · 오류 · 바라는 점이 있으면 마음껏 남겨 주세요. 사진도 붙일 수 있고, 하나하나 다 읽어요.</Text>
             </View>
             <PressableScale style={s.main} onPress={() => { onClose(); router.push('/profile/feedback?from=invite' as never); }} accessibilityRole="button">
@@ -163,7 +163,10 @@ export function InviteSheet({ open, onClose }: { open: boolean; onClose: () => v
   );
 }
 
-/** 코드 · 관리자 지급으로 맥스를 받은 테스터 — 의견 보내기를 홈에서 늘 보이게(닫으면 3일 숨김) */
+/**
+ * 코드 · 관리자 지급으로 맥스를 받은 테스터 — 의견 보내기를 홈에서 늘 보이게(닫으면 3일 숨김).
+ * '테스트 · 테스터 · 베타'라는 말은 쓰지 않는다(12/31): 심사 계정도 관리자 지급이라 이 카드를 보고, 애플은 시험판으로 보이는 앱을 돌려보낸다(2.2)
+ */
 export function TesterCard() {
   useThemeMode();
   const router = useRouter();
@@ -179,7 +182,7 @@ export function TesterCard() {
   return (
     <View style={s.tester}>
       <View style={{ flex: 1 }}>
-        <Text style={s.testerTitle}>테스터로 함께해 주셔서 고마워요</Text>
+        <Text style={s.testerTitle}>함께해 주셔서 고마워요</Text>
         <Text style={s.testerSub}>불편한 점 · 오류 · 바라는 점, 사소한 것도 마음껏 남겨 주세요.</Text>
         <PressableScale style={s.testerBtn} onPress={() => { void openWithShot(() => router.push('/profile/feedback?from=home' as never)); }} accessibilityRole="button">
           <Ionicons name="chatbox-ellipses-outline" size={16} color={colors.bg} />
