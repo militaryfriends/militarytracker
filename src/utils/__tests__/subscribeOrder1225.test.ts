@@ -29,10 +29,12 @@ test('고를 것이 없는 사람에게는 연간 · 월간 토글과 결제 버
   assert.match(body, /selectable=\{storeReady && choosing\}/);
 });
 
-test("불편한 점은 설정의 '의견 · 오류 보내기'로, 오늘 탭 오른쪽 위는 스토어 리뷰로(12/29 대표)", () => {
+test("오늘 탭 오른쪽 위는 '의견', 스토어 리뷰는 설정에(2027-01-01 선웅: 지금은 의견 받는 게 먼저. 12/29 에는 리뷰였다)", () => {
   const home = readFileSync('app/tabs/home.tsx', 'utf8');
-  assert.match(home, /openStoreReview\(\)/);
-  assert.match(home, /<Text style=\{s\.fbTxt\}>리뷰<\/Text>/);
+  assert.match(home, /openWithShot\(\(\) => router\.push\('\/profile\/feedback\?from=home'/);
+  assert.match(home, /<Text style=\{s\.fbTxt\}>의견<\/Text>/);
+  assert.doesNotMatch(home, /openStoreReview/);
+  assert.match(readFileSync('app/profile/settings.tsx', 'utf8'), /openStoreReview\(\)/);
   assert.match(readFileSync('app/profile/settings.tsx', 'utf8'), /의견 · 오류 보내기/);
   for (const p of ['app/subscribe.tsx', 'app/auth/signup.tsx']) {
     const f = readFileSync(p, 'utf8');
