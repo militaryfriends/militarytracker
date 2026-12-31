@@ -15,6 +15,7 @@
  *    그 전에 넣은 명단은 대표 주소의 이메일 해시로 찾는다(emailDoc, 12/29)
  *  · 휴대폰: 구독 화면 '휴대폰 번호로 확인하기'(앱 · 웹)에 번호를 넣으면 subRedeemPromo 가 여기로 넘긴다(시도 횟수 제한 공유)
  * 한 신청자는 한 계정만, 한 계정은 한 번만 받는다. 이메일이나 번호가 하나라도 겹치는 신청은 모두 한 사람으로 본다(waitlistPure.ts, 12/29).
+ * 현황(누가 가입 · 결제 등록했나): 관리자 subGrant({ waitlistTrack: true }) → waitlistTrack(아래) · 앱 관리자 › 대기자 현황.
  * 명단 넣기: 관리자가 subGrant({ waitlist: [{ email?, phone?, days }] }) (앱 MY › 설정 › 관리자 · 대기자 명단).
  *
  * 혜택 기간 정하기(12/13 대표 요청 — 관리자가 앱에서 실시간으로): serverConfig/waitlist.mode
@@ -25,10 +26,14 @@
  */
 import { createHash } from 'crypto';
 import { FieldValue } from 'firebase-admin/firestore';
+import { getAuth } from 'firebase-admin/auth';
+import * as logger from 'firebase-functions/logger';
 import { HttpsError } from 'firebase-functions/v2/https';
-import { db, normalizeSub, REPLACE_SUB, type Subscription, logGrant } from './entitlement';
+import { db, normalizeSub, REPLACE_SUB, type Subscription, logGrant, storeCheckDue } from './entitlement';
 import { gmailBox, holdOffer, saysPremium } from './offerPure';
+import { syncStore } from './revenuecat';
 import { blockedBy, sameApplicant, type Entry } from './waitlistPure';
+import { trackWaitlist, type Track, type TrackEntry, type TrackUser } from './waitlistTrackPure';
 
 /** 명단 한 줄이 줄 수 있는 최대 일수 */
 const MAX_WAITLIST_DAYS = 400;
@@ -156,10 +161,15 @@ async function claim(uid: string, kind: 'email' | 'phone', id: string, v: unknow
  * 대표 주소의 이메일 해시까지 본다. 어디에도 없으면 null.
  */
 async function emailDoc(e: string): Promise<string | null> {
+  const docs = await Promise.all(emailKeys(e).map((id) => db.collection('waitlist').doc(id).get()));
+  return docs.find((d) => d.exists)?.id ?? null;
+}
+
+/** 이 이메일이 가리킬 수 있는 명단 항목의 문서 이름 — 앞에 있는 것부터 본다 */
+function emailKeys(e: string): string[] {
   const box = gmailBox(e);
   const ids = [key('email', e), ...(box ? [key('gmail', box), key('email', box), key('email', box.replace('@gmail.', '@googlemail.'))] : [])];
-  const docs = await Promise.all([...new Set(ids)].map((id) => db.collection('waitlist').doc(id).get()));
-  return docs.find((d) => d.exists)?.id ?? null;
+  return [...new Set(ids)];
 }
 
 /**
@@ -248,6 +258,69 @@ export async function waitlistInfo(): Promise<{ mode: WaitlistMode; listed: numb
     eligible: eligible.data().count - byCode.data().count,
     claimed: claimed.data().count,
   };
+}
+
+/** 한 번에 스토어에 다시 묻는 사람 수 · 묻는 데 쓰는 시간. 넘치는 사람은 다음에 열 때 이어서 묻는다 */
+const TRACK_SYNC_MAX = 40;
+const TRACK_SYNC_MS = 12_000;
+
+/**
+ * 관리자 › 대기자 현황(2027-01-01) — 누가 가입했고, 누가 결제 수단을 등록했나. 계산은 waitlistTrackPure.ts.
+ * 해지 · 갱신은 앱을 켤 때만 알게 되므로(subStatus), 오래 안 물어본 구독은 여기서 스토어에 다시 묻고 센다.
+ */
+export async function waitlistTrack(): Promise<Track> {
+  const [entries, users, starts, held] = await Promise.all([
+    db.collection('waitlist').select('days', 'row', 'rows', 'claimedBy', 'spent').get(),
+    db.collection('users').select('email', 'displayName', 'createdAt', 'sub').get(),
+    // 스토어 구독이 생기며 '받음'이 된 때 = 결제 수단을 등록한 때(revenuecat.ts syncStore)
+    db.collection('subEvents').where('detail.waitlist', '==', 'claimed').select('uid', 'at').get(),
+    // 옛 앱에서 번호로 확인해 두고 새 코드를 기다리는 사람(claim 의 'held')
+    db.collection('waitlistChecks').where('phone', '>', '').select('phone').get(),
+  ]);
+  const list = entries.docs.map((d) => ({ ...(d.data() as Omit<TrackEntry, 'id'>), id: d.id }));
+  const ids = new Set(list.map((e) => e.id));
+  const phoneOf = new Map(held.docs.map((d) => [d.id, String(d.data().phone)]));
+  const cardAt = new Map<string, string>();
+  for (const d of starts.docs) {
+    const uid = String(d.data().uid ?? '');
+    const at = (d.data().at as { toDate?: () => Date } | undefined)?.toDate?.().toISOString();
+    if (uid && at && !(cardAt.get(uid)! <= at)) cardAt.set(uid, at);
+  }
+
+  const people: TrackUser[] = users.docs.map((u) => {
+    const d = u.data();
+    const e = normEmail(d.email);
+    const phone = phoneOf.get(u.id);
+    return {
+      uid: u.id, sub: normalizeSub(d.sub),
+      email: typeof d.email === 'string' && d.email ? d.email : null,
+      name: typeof d.displayName === 'string' && d.displayName ? d.displayName : null,
+      createdAt: typeof d.createdAt === 'string' ? d.createdAt : null,
+      listed: [...(isEmail(e) ? emailKeys(e) : []), ...(phone ? [phone] : [])].filter((id) => ids.has(id)),
+    };
+  });
+
+  const due = people
+    .filter((p) => p.sub.waitlist === 'claimed' && p.sub.status !== 'expired' && storeCheckDue(p.sub))
+    .sort((x, y) => (x.sub.checkedAt ?? '').localeCompare(y.sub.checkedAt ?? ''))
+    .slice(0, TRACK_SYNC_MAX);
+  const stop = Date.now() + TRACK_SYNC_MS;
+  for (let i = 0; i < due.length && Date.now() < stop; i += 10) {
+    await Promise.all(due.slice(i, i + 10).map(async (p) => {
+      // 못 물은 사람은 저장된 값 그대로 보인다
+      try { p.sub = (await syncStore(p.uid, 4_000)).sub; } catch (e) { logger.warn('track sync failed', { uid: p.uid, e: String(e) }); }
+    }));
+  }
+
+  const out = trackWaitlist({ entries: list, users: people, cardAt });
+  // 확인 전인 사람은 까닭(이메일 인증을 했나)까지 — 로그인 정보는 한 번에 100명씩 읽는다
+  const before = out.people.filter((p) => p.stage === 'before').slice(0, 300);
+  for (let i = 0; i < before.length; i += 100) {
+    const got = await getAuth().getUsers(before.slice(i, i + 100).map((p) => ({ uid: p.uid }))).catch(() => null);
+    const ok = new Map(got?.users.map((u) => [u.uid, u.emailVerified]) ?? []);
+    before.slice(i, i + 100).forEach((p) => { if (ok.has(p.uid)) p.verified = ok.get(p.uid); });
+  }
+  return out;
 }
 
 /**
