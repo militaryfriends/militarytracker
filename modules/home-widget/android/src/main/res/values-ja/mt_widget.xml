@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="mt_widget_small">今日の運動</string>
+  <string name="mt_widget_small_desc">今日の運動と今週の回数をひと目で。</string>
+  <string name="mt_widget_wide">今日の運動と食事</string>
+  <string name="mt_widget_wide_desc">今日の運動に、残りのカロリーとタンパク質も。</string>
+  <string name="mt_widget_hello">アプリを開くと、今日の運動がここに表示されます</string>
+  <string name="mt_s_label">今日の運動</string>
+  <string name="mt_s_title">胸 · 三頭</string>
+  <string name="mt_s_sub">6種目 · 約45分</string>
+  <string name="mt_s_left">残りカロリー</string>
+  <string name="mt_s_protein">タンパク質</string>
+  <string name="mt_s_week">今週</string>
+</resources>

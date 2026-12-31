@@ -112,7 +112,7 @@ function PushRow() {
     setSt(got === 'on' ? 'on' : 'off');
     if (got === 'on') { haptic.success(); return; }
     if (got === 'denied') showAlert('알림이 꺼져 있어요', '폰 설정에서 이 앱의 알림을 켠 뒤 다시 눌러 주세요.');
-    else if (got === 'unsupported') showAlert('이 앱에서는 아직 못 켜요', '아이폰 앱에서 켤 수 있어요. 안드로이드는 다음 앱 버전부터 돼요.');
+    else if (got === 'unsupported') showAlert('이 앱에서는 아직 못 켜요', '앱을 최신 버전으로 업데이트한 뒤 다시 눌러 주세요.');
     else if (got === 'failed') showAlert('켜지 못했어요', '연결을 확인하고 다시 눌러 주세요.');
   }
   return (

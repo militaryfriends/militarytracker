@@ -19,6 +19,7 @@ import { nextDayIdx } from '../../src/utils/stats';
 import { useToday } from '../../src/hooks/useToday';
 import { useTodayDay } from '../../src/hooks/useTodayDay';
 import { useLastRest } from '../../src/hooks/useResting';
+import { startHomeWidget } from '../../src/services/homeWidget';
 
 export default function TabLayout() {
   useThemeMode();
@@ -37,6 +38,8 @@ export default function TabLayout() {
     if (useAppStore.persist.hasHydrated()) { sweep(); return; }
     return useAppStore.persist.onFinishHydration(sweep);
   }, []);
+  // 홈 화면 · 잠금 화면 위젯(12/31) — 기록 · 루틴 · 식단이 바뀌면 따라간다
+  useEffect(() => startHomeWidget(), []);
   // 마지막 운동이 바뀔 때마다 "다시 시작" 알림을 다시 예약 (첫 운동을 마친 뒤 권한을 묻는다)
   const lastAt = useAppStore((s) => s.logs[0]?.createdAt ?? null);
   // 세기 · 시간을 바꿔도 다시 예약한다. 첫 알림에는 다음에 할 운동 이름을 넣는다

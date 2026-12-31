@@ -124,15 +124,20 @@ export async function notifPermission(): Promise<NotifPerm> {
 
 export type PushAddress = { token: string } | { why: 'unsupported' | 'denied' | 'failed' };
 /**
- * 서버가 이 폰에 알림을 보낼 주소(Expo) — 관리자의 '새 의견 알림'에만 쓴다(12/31, feedbackPush.ts). 회원 알림은 전부 폰이 스스로 예약한다.
- * 아이폰은 지금까지의 빌드로도 된다(푸시 권한 · 애플 푸시 키가 이미 있다). 안드로이드는 google-services.json 이 든 빌드부터라,
- * 그 전 빌드에서는 부르지 않는다(부르면 Firebase 가 없다는 오류가 난다).
+ * 서버가 이 폰에 알림을 보낼 주소 — 관리자의 '새 의견 알림'에만 쓴다(12/31, feedbackPush.ts). 회원 알림은 전부 폰이 스스로 예약한다.
+ * 아이폰은 Expo 주소(지금까지의 빌드로도 된다. 푸시 권한 · 애플 푸시 키가 이미 있다).
+ * 안드로이드는 구글(FCM) 주소를 그대로 쓴다: 우리 서버가 같은 Firebase 라 따로 열쇠를 만들지 않고 바로 보낼 수 있다.
+ * google-services.json 이 든 1.1.5 (28) 빌드부터라, 그 전 빌드에서는 부르지 않는다(부르면 Firebase 가 없다는 오류가 난다).
  */
 export async function pushToken(ask: boolean): Promise<PushAddress> {
   const n = notifications();
   if (!n || (Platform.OS === 'android' && !hasNativePart('androidPush'))) return { why: 'unsupported' };
   try {
     if (await ensurePerm(n, ask) !== 'granted') return { why: 'denied' };
+    if (Platform.OS === 'android') {
+      const { data } = await n.getDevicePushTokenAsync();
+      return typeof data === 'string' && data ? { token: data } : { why: 'failed' };
+    }
     const projectId = (Constants.expoConfig?.extra as { eas?: { projectId?: string } } | undefined)?.eas?.projectId;
     const { data } = await n.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
     return data ? { token: data } : { why: 'failed' };
