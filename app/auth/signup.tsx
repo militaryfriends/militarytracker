@@ -132,8 +132,9 @@ export default function SignupScreen() {
           // 로그인 화면처럼 원인을 나눠 알린다(온8, 12/21 7회차 B2)
           : e.code === 'auth/network-request-failed'
           ? '네트워크 연결을 확인해주세요.'
-          : e.code === 'auth/too-many-requests'
-          ? '시도가 너무 많습니다. 잠시 후 다시 시도해주세요.'
+          // 한 인터넷 주소에서 한 시간에 만들 수 있는 계정 수가 정해져 있다(Firebase). 부대 와이파이처럼 여럿이 함께 쓰는 곳에서 걸린다(1/1)
+          : e.code === 'auth/too-many-requests' || e.code === 'auth/quota-exceeded'
+          ? '같은 인터넷에서 가입이 몰려 잠시 막혔어요. 와이파이를 끄거나 켜서 다른 인터넷으로 다시 해 주세요.'
           : e.code === 'auth/operation-not-allowed'
           ? '이 가입 방법은 아직 준비 중이에요.'
           : '회원가입에 실패했습니다. 다시 시도해주세요.';

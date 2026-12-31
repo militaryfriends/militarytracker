@@ -241,6 +241,7 @@ export function socialMessage(e: unknown): string {
     case 'otherWay': return t('이 이메일로 이미 가입한 계정이 있어요. 처음 가입한 방법으로 로그인해 주세요.');
     case 'off': return t('이 로그인 방법은 아직 준비 중이에요. 이메일로 시작해 주세요.');
     case 'network': return t('네트워크 연결을 확인해주세요.');
+    case 'crowded': return t('같은 인터넷에서 가입이 몰려 잠시 막혔어요. 와이파이를 끄거나 켜서 다른 인터넷으로 다시 해 주세요.');
     case 'blocked': return t('사용이 중지된 계정입니다.');
     case 'popup': return t('팝업이 막혀 있어요. 브라우저에서 팝업을 허용해 주세요.');
     case 'play': return t('Google Play 서비스를 켜거나 업데이트한 뒤 다시 해 주세요.');

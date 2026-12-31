@@ -8,7 +8,7 @@ import * as logger from 'firebase-functions/logger';
 import { getMessaging } from 'firebase-admin/messaging';
 import type { QueryDocumentSnapshot } from 'firebase-admin/firestore';
 import { db, loadAccount } from './entitlement';
-import { FCM_DEAD, deadAt, fcmData, feedbackMsg, isFcmToken, isPushToken } from './feedbackPushPure';
+import { FCM_DEAD, deadAt, fcmData, feedbackMsg, isFcmToken, isPushToken, noteMsg, type AdminNote, type PushMsg } from './feedbackPushPure';
 
 const EXPO_PUSH = 'https://exp.host/--/api/v2/push/send';
 
@@ -16,30 +16,35 @@ export const feedbackPush = onDocumentCreated(
   { document: 'feedback/{id}', region: 'asia-northeast3', memory: '256MiB', timeoutSeconds: 30, retry: false },
   async (event) => {
     const f = event.data?.data();
-    if (!f) return;
-    const snap = await db.collection('adminPush').limit(50).get();
-    const phones = snap.docs.filter((d) => (isPushToken(d.get('token')) || isFcmToken(d.get('token'))) && typeof d.get('userId') === 'string');
-    if (!phones.length) return;
-    const uids = [...new Set(phones.map((d) => String(d.get('userId'))))];
-    const admins = new Set((await Promise.all(uids.map(async (u) => ((await loadAccount(u)).isAdmin ? u : null)))).filter(Boolean));
-    const to = phones.filter((d) => admins.has(String(d.get('userId'))));
-    await Promise.all([
-      viaExpo(to.filter((d) => isPushToken(d.get('token'))), event.params.id, f),
-      viaFcm(to.filter((d) => isFcmToken(d.get('token'))), event.params.id, f),
-    ]);
+    if (f) await toAdmins((token) => feedbackMsg(token, event.params.id, f));
   },
 );
 
-type Phones = QueryDocumentSnapshot[];
-type Doc = Record<string, unknown>;
+/** 정해진 글을 관리자 폰에 보낸다(aiAlert.ts) */
+export const pushAdmins = (note: () => AdminNote): Promise<void> => toAdmins((token) => noteMsg(token, note()));
 
-async function viaExpo(to: Phones, id: string, f: Doc): Promise<void> {
+async function toAdmins(msg: (token: string) => PushMsg): Promise<void> {
+  const snap = await db.collection('adminPush').limit(50).get();
+  const phones = snap.docs.filter((d) => (isPushToken(d.get('token')) || isFcmToken(d.get('token'))) && typeof d.get('userId') === 'string');
+  if (!phones.length) return;
+  const uids = [...new Set(phones.map((d) => String(d.get('userId'))))];
+  const admins = new Set((await Promise.all(uids.map(async (u) => ((await loadAccount(u)).isAdmin ? u : null)))).filter(Boolean));
+  const to = phones.filter((d) => admins.has(String(d.get('userId'))));
+  await Promise.all([
+    viaExpo(to.filter((d) => isPushToken(d.get('token'))), msg),
+    viaFcm(to.filter((d) => isFcmToken(d.get('token'))), msg),
+  ]);
+}
+
+type Phones = QueryDocumentSnapshot[];
+
+async function viaExpo(to: Phones, msg: (token: string) => PushMsg): Promise<void> {
   if (!to.length) return;
   try {
     const res = await fetch(EXPO_PUSH, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify(to.map((d) => feedbackMsg(String(d.get('token')), id, f))),
+      body: JSON.stringify(to.map((d) => msg(String(d.get('token'))))),
       signal: AbortSignal.timeout(15_000),
     });
     const out: unknown = await res.json().catch(() => null);
@@ -53,13 +58,13 @@ async function viaExpo(to: Phones, id: string, f: Doc): Promise<void> {
   }
 }
 
-async function viaFcm(to: Phones, id: string, f: Doc): Promise<void> {
+async function viaFcm(to: Phones, msg: (token: string) => PushMsg): Promise<void> {
   if (!to.length) return;
   const errors: string[] = [];
   await Promise.all(to.map(async (d) => {
     try {
       const token = String(d.get('token'));
-      await getMessaging().send({ token, data: fcmData(feedbackMsg(token, id, f)), android: { priority: 'high' } });
+      await getMessaging().send({ token, data: fcmData(msg(token)), android: { priority: 'high' } });
     } catch (e) {
       const code = String((e as { code?: unknown }).code ?? 'unknown');
       errors.push(code);

@@ -4507,5 +4507,8 @@
  "혜택 확인 {a} · 결제 등록 {b}": "Confirmed {a} · Payment {b}",
  "코드푸시(eas update)를 올린 뒤에만 누르세요. 켜져 있는 앱까지 새 코드로 다시 열려요. 웹 · 서버 배포와는 상관없어요.": "Press only after uploading a code push (eas update). Every running app reopens on the new code. Not related to web or server deploys.",
  "코드푸시(eas update)를 올린 뒤에만 누르세요. 켜져 있는 앱까지 새 코드로 다시 열려요. 웹 · 서버 배포와는 상관없어요. 마지막 적용 {v}": "Press only after uploading a code push (eas update). Every running app reopens on the new code. Not related to web or server deploys. Last applied {v}",
- "혜택을 확인한 대기자 {n}명 중 {m}명이 결제 수단을 등록했어요": "{m} of {n} confirmed waitlist members added a payment method"
+ "혜택을 확인한 대기자 {n}명 중 {m}명이 결제 수단을 등록했어요": "{m} of {n} confirmed waitlist members added a payment method",
+ "같은 인터넷에서 가입이 몰려 잠시 막혔어요. 와이파이를 끄거나 켜서 다른 인터넷으로 다시 해 주세요.": "Too many people signed up from this network. Turn Wi-Fi off or on to switch networks, then try again.",
+ "지금 질문이 많이 몰렸어요. 잠시 뒤 다시 보내 주세요. 횟수는 줄지 않았어요.": "The coach is getting a lot of questions right now. Send it again in a moment. This didn't use up a question.",
+ "지금 이용하시는 분이 많아요. 잠시 후 다시 눌러 주세요.": "Lots of people are using the app right now. Please try again in a moment."
 }

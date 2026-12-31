@@ -395,6 +395,8 @@ export default function CoachScreen() {
         ? t('인터넷 연결을 확인하고 다시 보내 주세요.')
         : e.why === 'timeout'
         ? t('답이 너무 오래 걸려 기다리지 못했어요.')
+        : e.why === 'busy'
+        ? t('지금 질문이 많이 몰렸어요. 잠시 뒤 다시 보내 주세요. 횟수는 줄지 않았어요.')
         : t('코치가 답을 만들지 못했어요. 잠시 뒤 다시 보내 주세요.'));
     } finally {
       setChatBusy(false);

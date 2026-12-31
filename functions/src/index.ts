@@ -48,6 +48,8 @@ import {
   loadSignals, loadSaid, markSaid, loadLines, saveLines, cleanExNames, signalsText, loadMemory, saveMemory,
   claimRequest, waitRequest, finishRequest, dropRequest, dietOn, dietTarget, hasRecentMeals,
 } from './coach/context';
+import { PLAN_AGAIN_MS, PLAN_BUDGET_MS, aiTrouble, retryWait } from './aiRetryPure';
+import { aiAlert } from './aiAlert';
 import { COACH_DEADLINE_MS, coachBudget, questionKey, reqIdOf } from './coach/request';
 import { pickFocus, statusFor } from './coach/signals';
 import { allergyNotes, healedNotes, memoryInjury, memoryText, mergeForget, saidNotes, shownNotes, sureForget, notesFor } from './coach/memory';
@@ -106,6 +108,8 @@ const MODEL_COACH = 'claude-haiku-5-5';
 /** 더 정확한 코치(coach/model.ts pickCoachModel) — 한 달 원가가 이 금액(원)에 닿을 때까지만. 0 = 끔(켜는 것은 대표가 정한다) */
 const MODEL_COACH_BEST = 'claude-sonnet-5-6';
 const COACH_BEST_WON = { pro: 0, max: 0 };
+/** 코치 모델이 붐빌 때만 쓰는 예비(1/1) — 한도가 모델마다 따로라 한쪽이 차도 답이 나간다. 12/14 까지 코치를 맡던 모델 */
+const MODEL_COACH_BACKUP = MODEL_CHAT;
 /** 식단 — 같은 지시문으로 24일씩 재니 하루 칼로리가 7% 안에 든 날이 4.5 는 75%, 5.5 는 96%(12/31, 진짜 AI) */
 const MODEL_DIET = 'claude-haiku-5-5';
 /** 원가 기록용 가격(USD / 100만 토큰) · 환율 — 대략값, 한도 판단에만 쓴다 */
@@ -177,61 +181,78 @@ async function callAnthropic(opts: {
   timeoutMs?: number;
 }): Promise<string> {
   const workspace = await anthropicWorkspace();
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), Math.max(1_000, Math.min(55_000, opts.timeoutMs ?? 55_000)));
+  const end = Date.now() + Math.max(1_000, Math.min(55_000, opts.timeoutMs ?? 55_000));
+  const request = {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-api-key': opts.apiKey,
+      'anthropic-version': API_VERSION,
+      ...(workspace ? { 'anthropic-workspace-id': workspace } : {}),
+    },
+    body: JSON.stringify({
+      model: opts.model,
+      max_tokens: opts.maxTokens,
+      // 규칙(시스템 프롬프트)은 고정 문자열이라 캐시한다 — 길이가 캐시 최소 길이에 못 미치면 API 가 그냥 무시한다
+      system: (Array.isArray(opts.system) ? opts.system : [opts.system])
+        .map((text) => ({ type: 'text', text, cache_control: { type: 'ephemeral' } })),
+      messages: opts.messages,
+      ...(opts.stop?.length ? { stop_sequences: opts.stop } : {}),
+      // Sonnet · Opus 5.x 는 thinking 이 기본으로 켜진다 — 끄려면 'between_tools'('disabled' 는 400). 코치처럼 extra 에 thinking 이 있으면 그것대로
+      ...(/claude-(sonnet|opus)-5/.test(opts.model) && !(opts.extra && 'thinking' in opts.extra) ? { thinking: { type: 'between_tools' } } : {}),
+      ...(opts.extra ?? {}),
+    }),
+  };
 
-  try {
-    const res = await fetch(API_URL, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-api-key': opts.apiKey,
-        'anthropic-version': API_VERSION,
-        ...(workspace ? { 'anthropic-workspace-id': workspace } : {}),
-      },
-      body: JSON.stringify({
-        model: opts.model,
-        max_tokens: opts.maxTokens,
-        // 규칙(시스템 프롬프트)은 고정 문자열이라 캐시한다 — 길이가 캐시 최소 길이에 못 미치면 API 가 그냥 무시한다
-        system: (Array.isArray(opts.system) ? opts.system : [opts.system])
-          .map((text) => ({ type: 'text', text, cache_control: { type: 'ephemeral' } })),
-        messages: opts.messages,
-        ...(opts.stop?.length ? { stop_sequences: opts.stop } : {}),
-        // Sonnet · Opus 5.x 는 thinking 이 기본으로 켜진다 — 끄려면 'between_tools'('disabled' 는 400). 코치처럼 extra 에 thinking 이 있으면 그것대로
-        ...(/claude-(sonnet|opus)-5/.test(opts.model) && !(opts.extra && 'thinking' in opts.extra) ? { thinking: { type: 'between_tools' } } : {}),
-        ...(opts.extra ?? {}),
-      }),
-      signal: controller.signal,
-    });
-
-    if (!res.ok) {
-      const body = await res.text();
-      // 401/403/404/400 은 우리 쪽 설정 오류(키 폐기, 모델명 오타, 요청 형식)다.
-      // 'unavailable' 로 뭉개면 앱이 조용히 로컬 폴백을 써서 아무도 모른다.
-      // 'internal' + error 로그로 구분해 알림이 잡히게 한다.
-      const ours = res.status === 401 || res.status === 403 || res.status === 404 || res.status === 400;
-      logger.error(ours ? 'anthropic config error' : 'anthropic error', {
-        status: res.status, model: opts.model, body: body.slice(0, 500),
-      });
-      throw new HttpsError(ours ? 'internal' : 'unavailable', `AI 응답 실패 (${res.status})`);
+  // 붐비면(429 · 529 · 5xx · 연결 끊김) 남은 시간 안에서 쉬었다 다시 부른다(1/1, aiRetryPure.ts)
+  for (let tried = 1; ; tried++) {
+    let status = 0;
+    let body = '';
+    let retryAfter: string | null = null;
+    const signal = AbortSignal.timeout(Math.max(1_000, end - Date.now()));
+    try {
+      const res = await fetch(API_URL, { ...request, signal });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          content?: { type: string; text?: string }[];
+          usage?: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number };
+        };
+        if (opts.uid && data.usage) void addCost(opts.uid, opts.model, data.usage);
+        return (data.content ?? [])
+          .filter((c) => c.type === 'text')
+          .map((c) => c.text ?? '')
+          .join('')
+          .trim();
+      }
+      status = res.status;
+      retryAfter = res.headers.get('retry-after');
+      body = (await res.text()).slice(0, 500);
+    } catch (e) {
+      // 우리가 정한 시간이 다 됐으면 다시 부를 시간도 없다
+      if (signal.aborted) {
+        logger.error('anthropic timeout', { model: opts.model, tried });
+        throw new HttpsError('unavailable', 'AI 응답이 늦어져 멈췄습니다.');
+      }
+      body = String(e);
     }
 
-    const data = (await res.json()) as {
-      content?: { type: string; text?: string }[];
-      usage?: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number };
-    };
-    if (opts.uid && data.usage) void addCost(opts.uid, opts.model, data.usage);
-    return (data.content ?? [])
-      .filter((c) => c.type === 'text')
-      .map((c) => c.text ?? '')
-      .join('')
-      .trim();
-  } catch (e) {
-    if (e instanceof HttpsError) throw e;
-    logger.error('anthropic fetch failed', e);
-    throw new HttpsError('unavailable', 'AI 서버에 연결하지 못했습니다.');
-  } finally {
-    clearTimeout(timeout);
+    const trouble = aiTrouble(status, body, retryAfter != null);
+    if (trouble === 'busy') {
+      const wait = retryWait({ tried, leftMs: end - Date.now(), retryAfter });
+      logger.warn('anthropic busy', { status, model: opts.model, tried, wait, retryAfter, body: body.slice(0, 200) });
+      if (wait !== null) {
+        await new Promise((r) => setTimeout(r, wait));
+        continue;
+      }
+      if (status === 429) await aiAlert('busy');
+      throw new HttpsError('unavailable', status ? `AI 응답 실패 (${status})` : 'AI 서버에 연결하지 못했습니다.');
+    }
+    // 401/403/404/400 은 우리 쪽 설정 오류(키 폐기, 모델명 오타, 요청 형식)나 잔액 부족이다.
+    // 'unavailable' 로 뭉개면 앱이 조용히 로컬 폴백을 써서 아무도 모른다.
+    // 'internal' + error 로그로 구분하고, 모두가 막히는 문제면 관리자 폰에 알린다(aiAlert.ts).
+    logger.error('anthropic config error', { status, model: opts.model, body });
+    if (trouble === 'stopped') await aiAlert(/credit|billing|limit/i.test(body) ? 'money' : 'setting');
+    throw new HttpsError('internal', `AI 응답 실패 (${status})`);
   }
 }
 
@@ -252,20 +273,25 @@ async function addCost(uid: string, model: string, u: {
 }
 
 /**
- * 플랜 · 식단 · 리포트: 빠른 모델로 먼저, 형식이 틀리면(parse 가 던지면) 큰 모델로 한 번 더.
- * 연결 · 설정 오류(unavailable 등)는 그대로 올린다.
+ * 플랜 · 식단: 빠른 모델로 먼저, 형식이 틀리거나(parse 가 던지면) 붐벼서 못 받으면 큰 모델로 한 번 더(한도가 모델마다 따로다).
+ * 둘을 합쳐 PLAN_BUDGET_MS 안에 끝낸다 — 앱이 기다리다 끊은 뒤에 답을 만들어 횟수만 깎던 것(1/1).
  */
 async function planCall<T>(o: { system: string; prompt: string; maxTokens: number; uid: string; fast?: string },
   parse: (raw: string) => T): Promise<T> {
+  const end = Date.now() + PLAN_BUDGET_MS;
   const base = { system: o.system, messages: [{ role: 'user' as const, content: o.prompt }], maxTokens: o.maxTokens,
     apiKey: ANTHROPIC_API_KEY.value(), uid: o.uid };
   const model = o.fast ?? MODEL_FAST;
-  const fast = await callAnthropic({ ...base, model, ...(/haiku-5/.test(model) ? { extra: { thinking: { type: 'disabled' } } } : {}) });
   try {
-    return parse(fast);
+    // 첫 부름이 시간을 다 쓰지 않게 — 못 받으면 큰 모델로 부를 시간을 남긴다
+    return parse(await callAnthropic({
+      ...base, model, timeoutMs: PLAN_BUDGET_MS - PLAN_AGAIN_MS, ...(/haiku-5/.test(model) ? { extra: { thinking: { type: 'disabled' } } } : {}),
+    }));
   } catch (e) {
-    logger.warn('fast model output rejected — retry with planning model', { e: String(e) });
-    return parse(await callAnthropic({ ...base, model: MODEL_PLANNING }));
+    const left = end - Date.now();
+    if (left < PLAN_AGAIN_MS - 500) throw e;
+    logger.warn('fast model failed — retry with planning model', { e: String(e), left });
+    return parse(await callAnthropic({ ...base, model: MODEL_PLANNING, timeoutMs: left }));
   }
 }
 
@@ -836,7 +862,9 @@ const UNANSWERED = '(이 질문에는 답을 보내지 못했다.)';
 export const aiCoach = onCall(
   // 첫 호출 지연은 warm.ts(5분마다 깨우기)로 막는다
   // 512MiB(12/19): 사진으로 기록의 공식 음식표(foodDb.json.gz)를 처음 읽을 때 +45MB 정도 쓴다 — 256MiB 는 여유가 적다
-  { secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 60, memory: '512MiB' },
+  // 1GiB · 한 서버에 40명까지 · 서버 20대까지(1/1 대기자 1,800명): 사진은 한 장이 메모리를 6MB 쯤 쓴다. 예전 값(512MiB · 한 서버 80명)이면
+  // 사진이 몰릴 때 넘쳐서, 그 서버에 있던 다른 회원의 답까지 함께 끊긴다
+  { secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 60, memory: '1GiB', concurrency: 40, maxInstances: 20 },
   async (req: CallableRequest<CoachReq>) => {
     // 전체 마감(12/21 S1-1) — AI 호출은 이 예산 안에서만, 다시 쓰기는 남은 시간이 있을 때만(coach/request.ts)
     const budget = coachBudget(Date.now());
@@ -1004,19 +1032,21 @@ export const aiCoach = onCall(
           maxTokens: mreq.maxTokens, stop: STOP, extra: mreq.body,
           apiKey: ANTHROPIC_API_KEY.value(), model, uid: acc.uid,
           // 큰 모델이 늦으면 끊고 원래 모델로 — 열에 아홉은 6초 안에 온다(12/31 잼)
-          timeoutMs: model === MODEL_COACH ? budget.left() : Math.min(budget.left(), 15_000),
+          // 원래 모델도 예비 모델이 답할 시간은 남긴다(평소 답은 몇 초)
+          timeoutMs: Math.min(budget.left(), model === MODEL_COACH_BACKUP ? 55_000 : model === MODEL_COACH ? 25_000 : 15_000),
         });
         return out ? mreq.prefill + out : '';
       };
-      const call = async (msgs: AnthropicMessage[]) => {
+      const call = async (msgs: AnthropicMessage[]): Promise<string> => {
         try {
           return await ask(msgs);
         } catch (e) {
-          // 큰 모델이 붐비거나 실패하면 원래 모델로 한 번 — 회원은 답을 받는다
-          if (model === MODEL_COACH || budget.left() < 3_000) throw e;
-          logger.warn('coach best model failed — base model', { e: String(e) });
-          model = MODEL_COACH;
-          return ask(msgs);
+          // 큰 모델이 붐비거나 실패하면 원래 모델로, 원래 모델도 그러면 예비 모델로 — 회원은 답을 받는다
+          if (model === MODEL_COACH_BACKUP || budget.left() < 3_000) throw e;
+          const next = model === MODEL_COACH ? MODEL_COACH_BACKUP : MODEL_COACH;
+          logger.warn('coach model failed — next model', { from: model, to: next, e: String(e) });
+          model = next;
+          return call(msgs);
         }
       };
       let retried = false;

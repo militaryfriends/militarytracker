@@ -30,6 +30,7 @@ import { OFFER_V, OFFER_TAG, WAITLIST_IOS, offerOf } from '../utils/waitlistOffe
 import { maxWaitMonths, type MaxWaitDeal } from '../utils/maxWait';
 import { setOfferUsed } from './offerUsed';
 import { storeErrorCode } from '../utils/storeError';
+import { askAgain, callText } from '../utils/callError';
 import { opened, storeAsk, waitMark, type Want } from '../utils/storeWait';
 import { nudgePrice, switchedOff, type NudgePrice } from '../utils/subNudge';
 import { t } from '../i18n';
@@ -54,10 +55,8 @@ const uidOrThrow = (): string => {
 
 let packages: StorePackage[] = [];
 
-const msg = (e: unknown, fallback: string): string => {
-  const m = (e as FunctionsError)?.message;
-  return typeof m === 'string' && m.trim() ? m : fallback;
-};
+/** 서버가 쓴 안내만 보인다 — 붐비거나 인터넷이 끊기면 SDK 가 넣는 영어 낱말('internal')이 그대로 보이던 것(1/1) */
+const msg = callText;
 
 /**
  * 스토어(RevenueCat) 오류 → 한국어 안내 + 오류 코드(12/7 Apple 2.1(b) 심사 — 어떤 오류였는지 화면에서 알 수 있게).
@@ -122,7 +121,7 @@ export async function getNudgePrice(): Promise<NudgePrice | null> {
 async function applyStore(): Promise<Subscription | null> {
   try {
     const call = httpsCallable(functions, 'subApplyReceipt', { timeout: 30_000 });
-    const res = await call({ platform: Platform.OS });
+    const res = await askAgain(() => call({ platform: Platform.OS }));
     return normalizeSub((res.data as { sub?: unknown })?.sub);
   } catch (e) {
     throw new BillingUnavailable(msg(e, '구독 정보를 확인하지 못했습니다. 잠시 후 구매 복원을 눌러주세요.'));
@@ -174,7 +173,7 @@ async function attachExisting(uid: string, want: Want, undo: () => Promise<void>
 export async function refreshSub(opts?: { claim?: boolean }): Promise<Subscription | null> {
   try {
     const call = httpsCallable(functions, 'subStatus', { timeout: 15_000 });
-    const res = await call(opts?.claim ? { claim: true, v: OFFER_V } : {});
+    const res = await askAgain(() => call(opts?.claim ? { claim: true, v: OFFER_V } : {}));
     return normalizeSub((res.data as { sub?: unknown })?.sub);
   } catch {
     // 함수 미배포·오프라인 — 기존 상태를 유지한다
@@ -205,7 +204,7 @@ export async function redeemPromo(code: string): Promise<Subscription> {
   if (!clean) throw new PromoError('코드를 입력해주세요.');
   try {
     const call = httpsCallable(functions, 'subRedeemPromo', { timeout: 20_000 });
-    const res = await call({ code: clean, v: OFFER_V });
+    const res = await askAgain(() => call({ code: clean, v: OFFER_V }));
     return normalizeSub((res.data as { sub?: unknown })?.sub);
   } catch (e) {
     throw new PromoError(msg(e, '코드를 확인하지 못했습니다.'));

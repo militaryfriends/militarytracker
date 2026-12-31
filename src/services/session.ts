@@ -471,7 +471,9 @@ async function checkWaitlist(u: User, sub: User['sub'], atStart = false) {
     AsyncStorage.setItem(wlKey(u.uid), String(Date.now())).catch(() => {});
     refreshSub({ claim: true })
       .then(async (next) => {
-        if (!next || useAuthStore.getState().user?.uid !== u.uid) return;
+        // 못 물었으면(인터넷 끊김 · 서버가 붐빔) 물은 것으로 치지 않는다 — 한 시간을 못 묻던 것(1/1)
+        if (!next) { AsyncStorage.removeItem(wlKey(u.uid)).catch(() => {}); return; }
+        if (useAuthStore.getState().user?.uid !== u.uid) return;
         // 묻는 사이에 결제가 끝났으면 늦게 온 옛 답으로 방금 열린 구독을 덮지 않는다(12/29 검수)
         if (isProSub(useAuthStore.getState().user?.sub) && !isProSub(next)) return;
         useAuthStore.getState().patchUser({ sub: next });

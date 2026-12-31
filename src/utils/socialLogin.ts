@@ -63,9 +63,9 @@ export function codeOf(e: unknown): string {
 /**
  * 로그인이 안 된 까닭
  *  cancel 창을 닫음(조용히) · network 연결 · play 구글 Play 서비스 · appleId 아이폰에 애플 계정이 없음 ·
- *  otherWay 같은 이메일의 계정이 다른 방법으로 있음 · off 콘솔에서 꺼짐 · blocked 막힌 계정 · popup 웹 팝업 막힘 · fail 그 밖
+ *  otherWay 같은 이메일의 계정이 다른 방법으로 있음 · off 콘솔에서 꺼짐 · blocked 막힌 계정 · popup 웹 팝업 막힘 · crowded 같은 인터넷에서 가입이 몰림 · fail 그 밖
  */
-export type SocialWhy = 'cancel' | 'network' | 'play' | 'appleId' | 'otherWay' | 'off' | 'blocked' | 'popup' | 'fail';
+export type SocialWhy = 'cancel' | 'network' | 'play' | 'appleId' | 'otherWay' | 'off' | 'blocked' | 'popup' | 'crowded' | 'fail';
 
 const WHY: Record<string, SocialWhy> = {
   // 창을 닫음 — 안드로이드 구글 12501, 아이폰 구글 -5, 애플, 웹 팝업. '이미 열려 있음'(앞선 시도가 새 시도에 밀려남)도 조용히
@@ -78,6 +78,7 @@ const WHY: Record<string, SocialWhy> = {
   ERR_REQUEST_UNKNOWN: 'appleId',
   'auth/account-exists-with-different-credential': 'otherWay', 'auth/email-already-in-use': 'otherWay',
   'auth/operation-not-allowed': 'off',
+  'auth/too-many-requests': 'crowded', 'auth/quota-exceeded': 'crowded',
   'auth/user-disabled': 'blocked',
   'auth/popup-blocked': 'popup',
 };

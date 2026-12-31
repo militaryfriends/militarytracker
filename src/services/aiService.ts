@@ -20,6 +20,7 @@ import { dropFromMenu } from '../utils/allergy';
 import { avoidOf } from '../utils/myPlan';
 import { localDate } from './workoutService';
 import { t as tx, getLang, isKoreaMarket } from '../i18n';
+import { askAgain, callText, callWhy, type CallWhy } from '../utils/callError';
 import type { CoachToday } from '../utils/coachToday';
 import type { CoachMoved, CoachChange, CoachWant } from '../utils/coachEx';
 
@@ -66,9 +67,9 @@ export class AiConsentDeclined extends Error {}
 
 /**
  * 답을 받지 못함. why 는 화면 문구를 고르는 데만 쓴다(12/21 코치 흐름 S3 — 늘 '서버에 연결하지 못했어요' 였다):
- *  offline = 기기가 서버에 닿지 못함 · timeout = 기다리다 끊음 · server = 서버가 실패 · 빈 답을 돌려줌
+ *  offline = 기기가 서버에 닿지 못함 · timeout = 기다리다 끊음 · busy = 사람이 몰림(1/1) · server = 서버가 실패 · 빈 답을 돌려줌
  */
-export type AiFailWhy = 'offline' | 'timeout' | 'server';
+export type AiFailWhy = CallWhy;
 export class AIUnavailable extends Error {
   readonly why: AiFailWhy;
   constructor(message?: string, why: AiFailWhy = 'server') {
@@ -79,11 +80,12 @@ export class AIUnavailable extends Error {
 
 /** 실패한 콜러블이 어느 쪽인가 — SDK 는 fetch 자체가 실패하면 code 'internal' · message 'internal' 을 준다(서버가 던진 internal 은 서버 문구) */
 function failWhy(e: unknown): AiFailWhy {
-  const err = e as FunctionsError;
-  if (err?.code === 'functions/deadline-exceeded') return 'timeout';
+  const why = callWhy(e);
+  if (why === 'timeout') return why;
   const offlineWeb = typeof navigator !== 'undefined' && (navigator as { onLine?: boolean }).onLine === false;
-  if (offlineWeb || (err?.code === 'functions/internal' && err.message === 'internal')) return 'offline';
-  return 'server';
+  if (offlineWeb) return 'offline';
+  // 서버까지는 갔는데 AI 쪽이 붐벼 답을 못 받은 것도 '몰림'이다(서버 문구의 번호)
+  return why === 'server' && /AI 응답 실패 \((429|529)\)/.test((e as FunctionsError)?.message ?? '') ? 'busy' : why;
 }
 
 /** 코치 요청 id(12/21) — 질문마다 새로, '다시 보내기'는 실패한 그 id 를 다시 쓴다. 서버가 같은 id 면 한도를 쓰지 않고 저장된 답을 준다 */
@@ -166,7 +168,8 @@ function callFailure(e: unknown, fallback: string): Error {
   ];
   if (own.includes(err?.code ?? '') && err.message) return new Error(err.message);
   if (!isUnavailable(e)) console.warn('[ai]', e);
-  return new Error(fallback);
+  // 붐빔 · 인터넷 문제는 그렇다고 말한다(1/1). 서버 내부 오류의 글은 회원이 볼 말이 아니라 쓰지 않는다
+  return new Error(callWhy(e) === 'server' ? fallback : callText(e, fallback));
 }
 
 function isUnavailable(e: unknown): boolean {
@@ -217,7 +220,7 @@ export async function generatePlan(p: UserProfile, opts?: { projectId?: string }
   try {
     const call = httpsCallable(functions, 'aiPlan', { timeout: CALL_TIMEOUT_MS });
     // projectId 가 있으면 서버가 프로젝트에 저장된 입력 · 단계로 프롬프트를 만든다(프로필 숫자는 안 쓴다)
-    const res = await call({
+    const res = await askAgain(() => call({
       // 체중은 식단 · 내 몸과 같은 최근 체중으로(12/29). 프로필의 체중은 처음 적은 값에 머물 수 있다
       profile: { ...p, weight: String(effectiveWeight(p, useAppStore.getState().weights)?.kg ?? p.weight) },
       catalog: buildCatalog(p),
@@ -227,7 +230,7 @@ export async function generatePlan(p: UserProfile, opts?: { projectId?: string }
       ...(opts?.projectId ? { projectId: opts.projectId } : {}),
       // 답 언어(2026-12-05 다국어) — 서버가 글만 그 언어로 쓴다
       lang: getLang(),
-    });
+    }));
     const plan = planFromAI(res.data, p);
     if (plan) return { plan: conformToTemplates(plan, p), fallback: false };
     return { plan: buildLocalPlan(p), fallback: true, reason: 'AI 응답을 해석하지 못했습니다.' };
@@ -262,7 +265,7 @@ export async function generateDiet(
   if (!(await askAiConsent())) return fallbackDiet(target?.kcal, target?.protein, 'noConsent', who);
   try {
     const call = httpsCallable(functions, 'aiDiet', { timeout: CALL_TIMEOUT_MS });
-    const res = await call(
+    const res = await askAgain(() => call(
       st
         ? {
             bodyType: st.bodyType,
@@ -276,7 +279,7 @@ export async function generateDiet(
             lang: getLang(),
           }
         : { projectId, allergy: p.allergy || '없음', lang: getLang() },
-    );
+    ));
     const j = normalizeDiet(res.data);
     if (j) return { ...j, src: 'AI', food, createdAt: new Date().toISOString() };
   } catch (e) {
@@ -429,7 +432,7 @@ export async function askCoach(
     // 지금 시각과 오늘 날짜(기기 달력) — "지금 뭐 먹어야 해?" 에 끼니를 맞추고, 해외에서도 '오늘' 기록이 하루 어긋나지 않게(12/25)
     const now = new Date();
     const clock = { d: localDate(now), h: now.getHours(), m: now.getMinutes() };
-    const res = await call({ messages: wire, clock, context, dayKcal, dayProtein, diet: pref === 'yes' ? true : pref === 'no' ? false : 'ask', exNames, lang: getLang(), tone: coachTone(), ...(reqId ? { reqId } : {}), ...(today ? { today } : {}), heard });
+    const res = await askAgain(() => call({ messages: wire, clock, context, dayKcal, dayProtein, diet: pref === 'yes' ? true : pref === 'no' ? false : 'ask', exNames, lang: getLang(), tone: coachTone(), ...(reqId ? { reqId } : {}), ...(today ? { today } : {}), heard }));
     const d = res.data as CoachReply;
     const remembered = Array.isArray(d?.remembered) ? d.remembered.filter((x): x is string => typeof x === 'string').slice(0, 3) : null;
     if (d?.reply) return { reply: d.reply, meal: d.meal ?? null, warning: d.warning ?? null, cheer: d.cheer ?? null, next: d.next ?? null, want: WANTS.find((x) => x === d.want) ?? null, change: changeIn(d.change), quota: d.quota, remembered, dietAsk: d.dietAsk === true && pref === null };
@@ -455,7 +458,7 @@ export async function startProject(analysisId: string, projectId: string, target
   try {
     // 배포 이름 bodyProjectStart = 명세의 projectStart (functions/src/index.ts 주석)
     const call = httpsCallable(functions, 'bodyProjectStart', { timeout: CALL_TIMEOUT_MS });
-    const res = await call(target ? { analysisId, projectId, target } : { analysisId, projectId });
+    const res = await askAgain(() => call(target ? { analysisId, projectId, target } : { analysisId, projectId }));
     const d = res.data as BodyProject | null;
     if (!d || typeof d.id !== 'string' || !Array.isArray(d.track)) {
       throw new Error('프로젝트를 시작하지 못했습니다. 잠시 후 다시 시도해주세요.');
@@ -501,7 +504,7 @@ export async function requestCheckinReport(checkinId: string): Promise<CheckinRe
     // AI 전송에 동의하지 않으면 서버가 판정 · 재계산만 하고 템플릿 리포트를 준다(AI 호출 없음)
     const noAi = !(await askAiConsent());
     const call = httpsCallable(functions, 'bodyCheckinReport', { timeout: REPORT_TIMEOUT_MS });
-    const res = await call(noAi ? { checkinId, noAi: true, lang: getLang() } : { checkinId, lang: getLang() });
+    const res = await askAgain(() => call(noAi ? { checkinId, noAi: true, lang: getLang() } : { checkinId, lang: getLang() }));
     const r = normalizeCheckinResult(res.data);
     if (!r) throw new Error('리포트를 받지 못했습니다. 잠시 후 다시 시도해주세요.');
     return r;
