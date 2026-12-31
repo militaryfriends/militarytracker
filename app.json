@@ -171,7 +171,6 @@
           "iosUrlScheme": "com.googleusercontent.apps.958822539189-hjurv42hnolqdco47hjjm4bttg13jcfv"
         }
       ],
-      "./plugins/withoutAppleSignIn",
       "./plugins/withOptionalCamera",
       "./plugins/withQuietPush"
     ],
@@ -188,7 +187,8 @@
         "stopwatch": true,
         "healthWorkouts": true,
         "webBrowser": true,
-        "googleSignIn": true
+        "googleSignIn": true,
+        "appleSignIn": true
       },
       "router": {},
       "eas": {
