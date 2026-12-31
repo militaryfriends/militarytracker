@@ -47,16 +47,19 @@ test('막는 까닭: 묶음 가운데 하나라도 다른 계정이 받았으면
   assert.equal(blockedBy([free, { id: 'p', claimedBy: 'spent', spent: true }], 'kakao:1'), 'spent');
 });
 
-test('서버: 줄을 쌓고, 묶음을 트랜잭션 안에서 자르지 않고 읽고, 막는 판정이 미루기 · 자격 적기보다 먼저다', () => {
+test('서버: 줄을 쌓고, 묶음은 밖에서 찾아 트랜잭션 안에서 문서로 다시 읽고, 막는 판정이 미루기 · 자격 적기보다 먼저다', () => {
   const w = read('functions/src/waitlist.ts');
   const at = (s: string) => { const i = w.indexOf(s); assert.ok(i > 0, s); return i; };
   assert.match(w, /rows: FieldValue\.arrayUnion\(row\)/);
-  assert.match(w, /tx\.get\(col\.where\('row', 'in', rows\)\)/);
-  assert.match(w, /tx\.get\(col\.where\('rows', 'array-contains-any', rows\)\)/);
+  assert.match(w, /col\.where\('row', 'in', rows\)\.get\(\)/);
+  assert.match(w, /col\.where\('rows', 'array-contains-any', rows\)\.get\(\)/);
+  // 1/1: 찾기를 트랜잭션 안에서 하면 범위까지 잠겨 여러 명이 동시에 확인할 때 서로 막힌다. 누가 받았는지는 안에서 다시 읽은 문서로 본다
+  assert.doesNotMatch(w, /tx\.get\([^;]*\.where\(/);
+  assert.match(w, /tx\.getAll\(userRef, cfgRef\(\), checkRef\(uid\), \.\.\.refs\);\s+const all = docs\.filter\(\(x\) => x\.exists\)\.map\(entryOf\);/);
   assert.ok(at('blockedBy(all, uid)') < at('if (holdOffer(v, heldAt)) {'));
   assert.match(w, /for \(const s of all\) tx\.set\(s\.ref, \{ claimedBy: uid/);
   // 탈퇴: 시작한 신청은 남기고, 시작 전이면 자리와 계정의 자격을 한 번에 비운다
-  assert.match(w, /waitlist === 'claimed'\) \{\s+mine\.docs\.forEach\(\(d\) => tx\.update\(d\.ref, \{ spent: true/);
+  assert.match(w, /waitlist === 'claimed'\) \{\s+mine\.forEach\(\(d\) => tx\.update\(d\.ref, \{ spent: true/);
   assert.match(read('functions/src/subscription.ts'), /if \(acc\.sub\.waitlist === 'eligible'\) await syncStore\(uid\);\s+await leaveWaitlist\(uid\);/);
 });
 

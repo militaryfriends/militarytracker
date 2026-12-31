@@ -34,6 +34,7 @@ import { heldOf } from '../../src/utils/pendingHold';
 import { askAiConsent, hasAiConsent, revokeAiConsent } from '../../src/services/aiConsent';
 import { loadDietPref, setDietPref, useDietPref } from '../../src/services/coachDiet';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
+import { hasHomeWidget } from '../../src/services/homeWidget';
 import { openStoreReview } from '../../src/services/storeReview';
 import { openWithShot } from '../../src/services/feedbackShot';
 import { PlanLock, PlanTag, PlanTags } from '../../src/components/PlanMark';
@@ -297,6 +298,16 @@ export default function SettingsScreen() {
 
         {/* 화면 · 진동 */}
         <Text style={s.sectionLabel}>화면</Text>
+        {/* 위젯이 든 앱에서만(1.1.5~, 1/1) — 넣는 방법을 알려 주는 곳이 없었다 */}
+        {hasHomeWidget() ? (
+          <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => router.push('/profile/widget' as never)} accessibilityRole="button">
+            <View style={{ flex: 1 }}>
+              <Text style={s.subTitle}>홈 화면 위젯</Text>
+              <Text style={s.subSub}>앱을 열지 않아도 오늘 운동 · 남은 칼로리가 보이게</Text>
+            </View>
+            <Text style={s.subChev}>›</Text>
+          </PressableScale>
+        ) : null}
         <View style={s.card}>
           <LanguagePicker bare />
           <View style={s.gap} />

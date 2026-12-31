@@ -3,13 +3,17 @@
  * 포커스: 테두리가 밝아진다. error: 빨간 테두리. note: 칸 아래 작은 글씨(error 면 빨강). secure: 비밀번호 보기/숨기기 버튼.
  */
 import { forwardRef, useEffect, useState } from 'react';
-import { Platform, Pressable, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
+import { Platform, Pressable, StyleSheet, TextInput, View, useWindowDimensions, type TextInputProps } from 'react-native';
 import type { TextInputInstance } from 'react-native';
 import Animated, { Easing, interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { D, FIELD } from './palette';
 import { tr } from '../../i18n';
 import { Text } from '../Text';
+
+/** 글자를 이보다 크게 해 둔 폰에서는 여기까지만 커진다 — 더 크면 이메일이 칸을 넘는다 */
+const BIG_MAX = 1.6;
+const PAD = Platform.OS === 'android' ? { top: 20, bottom: 2 } : { top: 22, bottom: 6 };
 
 type Props = Omit<TextInputProps, 'style' | 'placeholder' | 'secureTextEntry'> & {
   label: string;
@@ -24,6 +28,8 @@ export const AuthField = forwardRef<TextInputInstance, Props>(function AuthField
 ) {
   const [focused, setFocused] = useState(false);
   const [shown, setShown] = useState(false);
+  // 폰 글자 크기를 키우면 칸도 같은 비율로 키운다 — 칸 높이가 그대로라 이름표와 적은 글자가 겹쳤다(1/1, 글자 1.3배 안드로이드 11 에서 확인)
+  const k = Math.min(BIG_MAX, Math.max(1, useWindowDimensions().fontScale || 1));
   const f = useSharedValue(0);
   const up = useSharedValue(value ? 1 : 0);
 
@@ -40,12 +46,12 @@ export const AuthField = forwardRef<TextInputInstance, Props>(function AuthField
   }), [error]);
   const labelStyle = useAnimatedStyle(() => ({
     color: interpolateColor(f.value, [0, 1], [D.muted, D.ink]),
-    transform: [{ translateY: -10 * up.value }, { scale: 1 - 0.2667 * up.value }],
-  }));
+    transform: [{ translateY: -10 * k * up.value }, { scale: 1 - 0.2667 * up.value }],
+  }), [k]);
 
   const box = (
-    <Animated.View style={[styles.box, boxStyle]}>
-      <Animated.Text style={[styles.label, labelStyle]} numberOfLines={1}>{tr(label)}</Animated.Text>
+    <Animated.View style={[styles.box, { height: 56 * k }, boxStyle]}>
+      <Animated.Text style={[styles.label, { top: 18 * k }, labelStyle]} numberOfLines={1} maxFontSizeMultiplier={BIG_MAX}>{tr(label)}</Animated.Text>
       <TextInput
         ref={ref}
         {...rest}
@@ -57,13 +63,14 @@ export const AuthField = forwardRef<TextInputInstance, Props>(function AuthField
         keyboardAppearance="dark"
         onFocus={(e) => { setFocused(true); onFocus?.(e); }}
         onBlur={(e) => { setFocused(false); onBlur?.(e); }}
-        style={[styles.input, secure && { paddingRight: 52 }]}
+        maxFontSizeMultiplier={BIG_MAX}
+        style={[styles.input, { paddingTop: PAD.top * k, paddingBottom: PAD.bottom }, secure && { paddingRight: 52 }]}
       />
       {secure ? (
         <Pressable
           onPress={() => setShown((v) => !v)}
           hitSlop={4}
-          style={styles.eye}
+          style={[styles.eye, { top: 28 * k - 22 }]}
           accessibilityRole="button"
           accessibilityLabel={shown ? tr('비밀번호 숨기기') : tr('비밀번호 보기')}
         >
@@ -83,16 +90,14 @@ export const AuthField = forwardRef<TextInputInstance, Props>(function AuthField
 });
 
 const styles = StyleSheet.create({
-  box: { height: 56, borderRadius: 12, borderWidth: 1, overflow: 'hidden' },
+  box: { borderRadius: 12, borderWidth: 1, overflow: 'hidden' },
   label: {
-    position: 'absolute', left: 16, top: 18, fontSize: 15, lineHeight: 20,
+    position: 'absolute', left: 16, fontSize: 15, lineHeight: 20,
     transformOrigin: 'left center',
   },
   input: {
     position: 'absolute', left: 0, top: 0, right: 0, bottom: 0,
     paddingHorizontal: 16,
-    paddingTop: Platform.OS === 'android' ? 20 : 22,
-    paddingBottom: Platform.OS === 'android' ? 2 : 6,
     fontSize: 15,
     color: D.ink,
     includeFontPadding: false,
@@ -100,5 +105,5 @@ const styles = StyleSheet.create({
   },
   note: { marginTop: 6, marginLeft: 4, fontSize: 12.5, lineHeight: 18, color: D.muted },
   noteBad: { color: D.wrong },
-  eye: { position: 'absolute', right: 4, top: 6, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  eye: { position: 'absolute', right: 4, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
 });

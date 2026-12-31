@@ -27,6 +27,12 @@ export function feedbackMsg(to: string, id: string, f: { kind?: unknown; where?:
   };
 }
 
+/** 관리자에게 보내는 다른 알림(AI 가 멈춤 등, 1/1) — 회원 이야기가 들지 않는 정해진 글만 */
+export interface AdminNote { title: string; body: string; url: string; id: string }
+export const noteMsg = (to: string, n: AdminNote): PushMsg => ({
+  to, title: n.title, body: n.body, sound: 'default', priority: 'high', channelId: 'reminders-v2', data: { url: n.url, id: n.id },
+});
+
 /** 안드로이드로 보낼 모양 — 앱의 알림 부품(expo-notifications)이 읽는 칸 이름이다: 글은 message, 누를 때 쓸 값은 body 에 글자로 */
 export function fcmData(m: PushMsg): Record<string, string> {
   return { title: m.title, message: m.body, channelId: m.channelId, body: JSON.stringify(m.data) };

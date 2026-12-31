@@ -233,7 +233,7 @@ export default function WelcomeScreen() {
         onScrollBeginDrag={() => { paused.current = true; }}
         onScrollEndDrag={(e) => { if (pulledBack(e.nativeEvent.contentOffset.x)) goIntro(); }}
         onMomentumScrollEnd={onEnd}
-        style={s.pager}
+        style={[s.pager, { width: '100%', maxWidth: W, alignSelf: 'center' }]} // 폴드를 펼치면 장(520)보다 화면이 넓다. 다음 장이 오른쪽에 비치지 않게 가운데 한 장만(1/1)
         onLayout={(e) => {
           const { y, height: h } = e.nativeEvent.layout;
           setPager((p) => (p.y === y && p.h === h ? p : { y, h }));

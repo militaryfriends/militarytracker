@@ -451,6 +451,9 @@ let onOfferPage = 0;
 /** 구독 화면이 떠 있나. 그 화면의 상자가 같은 말을 하므로 위에 창을 또 띄우지 않는다(12/29) */
 export const setOfferPage = (on: boolean): void => { onOfferPage += on ? 1 : -1; };
 
+const WL_AGAIN_MS = 15_000;
+const WL_AGAIN_MAX = 3;
+let wlAgain = 0;
 /**
  * 대기자 확인(12/13 보강)
  *  · 이메일 인증을 가입 뒤에 했으면 기기의 로그인 정보가 옛 값(미인증)이라 확인을 건너뛰었다 → 인증 전이면 새로 받아 본다.
@@ -471,7 +474,20 @@ async function checkWaitlist(u: User, sub: User['sub'], atStart = false) {
     AsyncStorage.setItem(wlKey(u.uid), String(Date.now())).catch(() => {});
     refreshSub({ claim: true })
       .then(async (next) => {
-        if (!next || useAuthStore.getState().user?.uid !== u.uid) return;
+        // 못 물었으면(인터넷 끊김 · 서버가 붐빔) 물은 것으로 치지 않는다 — 한 시간을 못 묻던 것(1/1)
+        if (!next) {
+          AsyncStorage.removeItem(wlKey(u.uid)).catch(() => {});
+          // 앱을 켜 둔 채라면 잠시 뒤 스스로 다시 — 껐다 켜거나 다른 앱에 다녀오지 않아도 확인되게(1/1). 한 번 켜는 동안 세 번까지
+          if (wlAgain < WL_AGAIN_MAX && useAuthStore.getState().user?.uid === u.uid) {
+            wlAgain++;
+            setTimeout(() => {
+              const now = useAuthStore.getState().user;
+              if (now?.uid === u.uid && now.sub?.waitlist !== 'eligible' && now.sub?.waitlist !== 'claimed') void checkWaitlist(now, now.sub, atStart);
+            }, WL_AGAIN_MS * wlAgain);
+          }
+          return;
+        }
+        if (useAuthStore.getState().user?.uid !== u.uid) return;
         // 묻는 사이에 결제가 끝났으면 늦게 온 옛 답으로 방금 열린 구독을 덮지 않는다(12/29 검수)
         if (isProSub(useAuthStore.getState().user?.sub) && !isProSub(next)) return;
         useAuthStore.getState().patchUser({ sub: next });
