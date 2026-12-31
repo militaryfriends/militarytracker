@@ -88,7 +88,8 @@ object TodayUi {
     }.timeInMillis
     val frames = load(c)?.optJSONArray("frames")
     val next = frames?.let { a -> (0 until a.length()).map { a.getJSONObject(it).optDouble("at").toLong() }.firstOrNull { it > now } }
-    alarm.set(AlarmManager.RTC, minOf(midnight, next ?: midnight), tick)
+    // 그냥 set 은 한 시간까지 늦을 수 있다. 10분은 권한 없이 정할 수 있는 가장 좁은 폭
+    alarm.setWindow(AlarmManager.RTC, minOf(midnight, next ?: midnight), 10 * 60_000L, tick)
   }
 
   /** 지금 장면 — 아직 시각이 안 된 것은 건너뛴다. 폰 시계를 뒤로 돌렸으면 첫 장면 */
