@@ -3,7 +3,11 @@
  * 쉬는 중이면 끝나는 시각(iOS 가 남은 시간을 스스로 센다), 아니면 오늘 운동이 얼마나 끝났는지 막대.
  * 시험: __tests__/liveState1225.test.ts
  */
+import type { StopwatchState } from './stopwatchState';
+
 export interface LiveInput {
+  /** 큰 숫자 스톱워치 위젯이 든 빌드(nativeParts.stopwatchLive)는 이것만 쓴다. 아래 값들은 옛 막대 위젯(1.1.4 의 빌드 25)용 */
+  watch?: StopwatchState;
   /** 휴식이 끝나는 시각(epoch ms) — 쉬는 중이 아니면 null */
   restEndsAt: number | null;
   restTitle: string;

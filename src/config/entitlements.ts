@@ -73,7 +73,7 @@ export const FEATURE_LABEL: Record<Feature, string> = {
 
 export const FEATURE_DESC: Record<Feature, string> = {
   ai_plan: '신체 정보·목표·환경을 반영해 분할과 종목을 직접 구성합니다.',
-  ai_coach: '내 기록을 읽고 답하는 코치에게 물어봅니다(프리미엄 하루 10회 · 맥스 하루 30회).',
+  ai_coach: '내 기록을 읽고 답하는 코치에게 물어봅니다(PREMIUM 하루 10회 · MAX 하루 30회).',
   ai_diet: '목표 칼로리와 식사 환경에 맞춘 하루 식단을 구성합니다.',
   routine_reco: '정석 루틴 중 지금 조건에 가장 맞는 것을 골라 줍니다.',
   body_project: '목표 몸까지의 맞춤 루틴·단계별 식단·4주 체크인을 진행합니다.',
@@ -115,16 +115,16 @@ export interface SubProduct {
 }
 
 export const PRODUCTS: readonly SubProduct[] = [
-  { id: 'mt_pro_monthly', label: '프리미엄', price: '₩9,900', period: '/월', best: true, amount: 9900, currency: 'KRW' },
-  { id: 'mt_max_monthly', label: '맥스', price: '₩19,900', period: '/월', amount: 19900, currency: 'KRW' },
+  { id: 'mt_pro_monthly', label: 'PREMIUM', price: '₩9,900', period: '/월', best: true, amount: 9900, currency: 'KRW' },
+  { id: 'mt_max_monthly', label: 'MAX', price: '₩19,900', period: '/월', amount: 19900, currency: 'KRW' },
 ];
 /**
  * 연간 상품(12/16, 필라이즈 벤치마크 4절 — 대표 OK). 스토어(App Store 같은 구독 그룹 · Play 새 구독)와 RevenueCat
  * offering 'yearly' 에 연간 패키지로 올리고(revenuecat.ts) 아래 YEARLY_ON_SALE 에 있으면 결제 화면에서 [연간 · 월간]을 고를 수 있다.
  */
 export const YEARLY_PRODUCTS: readonly SubProduct[] = [
-  { id: 'mt_pro_yearly', label: '프리미엄', price: '₩79,000', period: '/년', best: true, amount: 79000, currency: 'KRW', yearly: true },
-  { id: 'mt_max_yearly', label: '맥스', price: '₩159,000', period: '/년', amount: 159000, currency: 'KRW', yearly: true },
+  { id: 'mt_pro_yearly', label: 'PREMIUM', price: '₩79,000', period: '/년', best: true, amount: 79000, currency: 'KRW', yearly: true },
+  { id: 'mt_max_yearly', label: 'MAX', price: '₩159,000', period: '/년', amount: 159000, currency: 'KRW', yearly: true },
 ];
 /**
  * 지금 파는 연간 — 출시 때는 맥스만(12/25 대표). 프리미엄은 월 9,900원 하나로 말하고, 연간은 값을 올리는 날 여기에 'mt_pro_yearly' 를 더해 연다.
@@ -138,19 +138,19 @@ export const DEFAULT_PRODUCTS: readonly SubProduct[] = [...PRODUCTS, ...YEARLY_P
 /**
  * 가격 인상 예고 — 출시가 9,900원으로 시작하고 정한 날부터 정말 12,900원으로 올린다(12/25 대표).
  * 판 적 없는 정가에 줄을 긋지 않는다: 공정위 고시는 최근 20일쯤 실제로 판 가격 중 가장 낮은 값을 '할인 전 가격'으로 보고, 애플도 거짓 가격을 막는다(2.3.1).
- * 날짜는 2027년 4월 1일(12/26 대표). 이 줄이 코드푸시로 나가면 화면이 그 날짜를 약속하므로, 그 날 정말 올린다. 비우면 화면에 아무 말도 하지 않는다.
+ * 날짜는 아직 안 정했다(12/31 대표 "여론 보고 5월이 될지 6월이 될지 몰라"). 비워 두면 화면은 날짜 없이 작게 한 줄만 말한다. 날짜를 적어 내보내면 화면이 그 날짜를 약속하므로, 그 날 정말 올린다.
  * **지금 상품(mt_pro_monthly · _wait3m · _wait1m)의 값은 올리지 않는다.** 쓴 날짜부터 새로 오는 사람에게 팔 12,900원 상품을 따로 열고,
  * 지금 상품은 스토어에 그대로 둔 채 먼저 시작한 사람에게만 보인다. 먼저 시작한 사람은 구독만 안 끊으면 맥스 · 연간으로 갔다 와도
  * 월 9,900원이다(12/25 대표 '평생 9900원' · 약관 제4조). 스토어의 '기존 구독자 가격 유지'로는 이 약속을 못 지킨다 —
  * 구글은 요금제를 바꾸면 옛 값이 없어진다(https://support.google.com/googleplay/android-developer/answer/12154973).
  * 지금 상품을 스토어에서 내리지도 말 것 — 애플은 쓰던 사람의 갱신까지 멈춘다(https://www.revenuecat.com/docs/subscription-guidance/price-changes).
  */
-export const PRICE_RISE: { from: string; amount: number } = { from: '2027-04-01', amount: 12900 };
+export const PRICE_RISE: { from: string; amount: number } = { from: '', amount: 12900 };
 const comma = (n: number): string => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-/** 예고할 것이 있으면 { 날짜, '12,900' }. 월간 프리미엄 · 원화 · 아직 그 날 전 · 지금 더 쌀 때만 */
+/** 예고할 것이 있으면 { 날짜, '12,900' }. 월간 프리미엄 · 원화 · 아직 그 날 전 · 지금 더 쌀 때만. 날짜를 안 정했으면 from 이 '' — 화면은 날짜 없이 말한다 */
 export function priceRiseOf(p: Pick<SubProduct, 'id' | 'amount' | 'currency'>, today: string, rise = PRICE_RISE): { from: string; price: string } | null {
   if (p.id.split(':')[0] !== 'mt_pro_monthly' || p.currency !== 'KRW' || !p.amount || p.amount >= rise.amount) return null;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(rise.from) || today >= rise.from) return null;
+  if (rise.from !== '' && (!/^\d{4}-\d{2}-\d{2}$/.test(rise.from) || today >= rise.from)) return null;
   return { from: rise.from, price: comma(rise.amount) };
 }
 /** 출시가(9,900원)로 시작한 프리미엄 월간 — 대기자용 둘까지 */
@@ -188,7 +188,7 @@ export function premiumTrialOf(products: readonly SubProduct[], picked: SubProdu
   return has.find((p) => !!p.yearly === !!picked.yearly) ?? has[0];
 }
 /**
- * 목표 몸 화면의 '프리미엄 N일 무료 체험 후 월 …' — 스토어가 준 기간이 먼저다. 콘솔에 달린 기간과 다른 날짜를 말하지 않는다(12/25).
+ * 목표 몸 화면의 'PREMIUM N일 무료 체험 후 월 …' — 스토어가 준 기간이 먼저다. 콘솔에 달린 기간과 다른 날짜를 말하지 않는다(12/25).
  * 목록을 아직 못 받았으면(기본값 그대로) undefined — 화면이 TRIAL_DAYS 를 쓴다. 이 사람에게 스토어가 체험을 주지 않으면 null — 체험 말을 뺀다.
  */
 export function monthlyTrialOf(list: readonly SubProduct[]): string | null | undefined {
@@ -215,11 +215,14 @@ export function switchKind(from: string | null | undefined, to: string): SwitchK
  *  · 올릴 때는 결제일을 그대로 두고 남은 기간의 차액만 낸다
  *  · 1년 구독 → 월 구독은 새 가격(한 달 치)만 내고 남은 값은 날짜로 이어진다. 결제일을 그대로 두면 1년치에 가까운
  *    차액이 한 번에 나가 버튼에 적힌 월 가격과 달라진다
+ *  · 무료가 한 달 넘게 남은 사람(대기자 · 초대 코드 3개월)이 맥스 월간으로 올릴 때도 새 가격만 낸다(12/31). 차액 방식은 남은 무료 기간
+ *    전체의 차액을 오늘 한 번에 받아, 버튼에 적힌 월 가격보다 많이 나간다(freeLeftMs)
  * https://developer.android.com/google/play/billing/subscriptions
  */
-export const playChangeMode = (from: string, to: string): 'CHARGE_PRORATED_PRICE' | 'CHARGE_FULL_PRICE' | 'WITHOUT_PRORATION' =>
+const MONTH_MS = 30 * 86_400_000;
+export const playChangeMode = (from: string, to: string, freeLeftMs = 0): 'CHARGE_PRORATED_PRICE' | 'CHARGE_FULL_PRICE' | 'WITHOUT_PRORATION' =>
   (switchKind(from, to) !== 'up' ? 'WITHOUT_PRORATION'
-    : isYearlyProduct(from) && !isYearlyProduct(to) ? 'CHARGE_FULL_PRICE' : 'CHARGE_PRORATED_PRICE');
+    : !isYearlyProduct(to) && (isYearlyProduct(from) || freeLeftMs > MONTH_MS) ? 'CHARGE_FULL_PRICE' : 'CHARGE_PRORATED_PRICE');
 
 /**
  * 앱 안 초대 코드 칸(12/16 지인 배포) — 지인에게 카톡으로 보낸 코드(서버 promoCodes, 맥스 3개월)를 앱에서 넣는다.
@@ -252,7 +255,7 @@ export const TRIAL_DAYS = 14;
  */
 export const NO_CARD_TRIAL = false;
 
-export const PRO_NAME = 'MILITARY TRACKER PRO';
+export const PRO_NAME = '구독';
 
 // ─── 법적 고지 링크 ─────────────────────────────────────────────────────────
 // 자동갱신 구독은 심사에서 이용약관(EULA)·개인정보처리방침 링크가 필수다(Apple 3.1.2).

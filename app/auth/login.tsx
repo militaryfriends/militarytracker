@@ -14,8 +14,8 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View,
-  type LayoutChangeEvent, type StyleProp, type TextInput, type ViewStyle,
+  ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View,
+  type LayoutChangeEvent, type ScrollViewInstance, type StyleProp, type TextInput, type ViewStyle,
 } from 'react-native';
 import { Text } from '../../src/components/Text';
 import type { TextInputInstance } from 'react-native';
@@ -37,6 +37,7 @@ import { hideSplash, splashUp } from '../../src/components/brand/splash';
 import { AuthField } from '../../src/components/auth/AuthField';
 import { SocialButtons, useSocialSupport } from '../../src/components/auth/SocialButtons';
 import { NO_SOCIAL, anySocial } from '../../src/services/socialAuth';
+import { bioElse, companiesShown } from '../../src/utils/socialLogin';
 import { D } from '../../src/components/auth/palette';
 import { FONT, PressableScale, haptic } from '../../src/ui';
 import { BioError, bioLogin, bioName, bioOwner, bioSupport, markLogin, maskEmail, type BioKind } from '../../src/services/biometric';
@@ -62,8 +63,14 @@ function Rise({ clock, T, i, style, children }: RiseProps) {
   return <Animated.View style={[style, a]}>{children}</Animated.View>;
 }
 
+/** 키보드가 다 내려가는 시간보다 조금 길게 — 그 전에 내리면 덜 내려간 자리에서 멈춘다 */
+const KEYBOARD_AWAY_MS = 350;
+
+const wrongPassword = (code: string) =>
+  code === 'auth/user-not-found' || code === 'auth/wrong-password' || code === 'auth/invalid-credential';
+
 const errorMessage = (code: string) =>
-  code === 'auth/user-not-found' || code === 'auth/wrong-password' || code === 'auth/invalid-credential'
+  wrongPassword(code)
     ? '이메일 또는 비밀번호가 올바르지 않습니다.'
     : code === 'auth/invalid-email'
     ? '올바른 이메일 형식이 아닙니다.'
@@ -103,9 +110,12 @@ export default function LoginScreen() {
   const startAt = init.at;
   const [ready, setReady] = useState(startAt >= init.T.up.d);
   const pwRef = useRef<TextInputInstance>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
   // 이 기기에 생체 로그인을 켜 둔 계정이 있으면 버튼을 보인다(1.1.1 빌드부터 — 모듈이 없으면 안 보인다)
   const [bio, setBio] = useState<{ kind: BioKind; email: string } | null>(null);
   const social = useSocialSupport() ?? NO_SOCIAL;
+  // 구글 · 애플로 로그인하는 중 — 이메일 로그인과 겹치지 않게 다른 버튼을 잠근다
+  const [socialBusy, setSocialBusy] = useState(false);
   useEffect(() => {
     let alive = true;
     Promise.all([bioSupport(), bioOwner()]).then(([sup, owner]) => {
@@ -198,7 +208,7 @@ export default function LoginScreen() {
   };
 
   async function handleLogin() {
-    if (phase !== 'idle') return;
+    if (busy) return;
     if (!email.trim() || !password) {
       fail('이메일과 비밀번호를 모두 입력해주세요.');
       return;
@@ -215,16 +225,28 @@ export default function LoginScreen() {
     } catch (e: any) {
       setPhase('idle');
       setStuck(true);
-      fail(errorMessage(e?.code ?? ''));
+      const code = e?.code ?? '';
+      // 비밀번호가 없는 계정(구글 · 애플로 가입했거나, 그쪽으로 들어온 뒤 비밀번호가 지워진 사람)도 같은 오류로 온다 — 버튼이 있을 때만 알려 준다
+      const names = companiesShown(social);
+      if (names && wrongPassword(code)) {
+        fail(t('이메일 또는 비밀번호가 맞지 않아요. {names}로 로그인한 적이 있으면 아래 {names} 버튼을 눌러 주세요.', { names }));
+        showSocial();
+      } else fail(errorMessage(code));
     }
   }
 
+  /** 구글 · 애플 버튼은 맨 아래라 작은 폰에서는 화면 밖이다 — 그 버튼을 누르라고 했으면 보이는 데까지 내려 준다(키보드가 내려간 뒤에) */
+  function showSocial() {
+    Keyboard.dismiss();
+    setTimeout(() => scroll.current?.scrollToEnd({ animated: !reduce }), KEYBOARD_AWAY_MS);
+  }
+
   async function handleBio() {
-    if (phase !== 'idle') return;
+    if (busy) return;
     setMsg('');
     setPhase('loading');
     try {
-      await bioLogin();
+      await bioLogin(anySocial(social));
       markLogin(false);
       setPhase('success');
       haptic.success();
@@ -234,7 +256,7 @@ export default function LoginScreen() {
       setStuck(true);
       // 등록이 무효가 됐으면 버튼을 내린다
       if (e instanceof BioError && e.code === 'changed') setBio(null);
-      fail(e instanceof BioError ? e.message : '로그인에 실패했습니다. 비밀번호로 로그인해 주세요.');
+      fail(e instanceof BioError ? e.message : bioElse('fail', anySocial(social)));
     }
   }
 
@@ -264,29 +286,31 @@ export default function LoginScreen() {
     set(v);
     if (msg) setMsg('');
   };
-  const busy = phase !== 'idle';
+  const busy = phase !== 'idle' || socialBusy;
 
   return (
     <View style={styles.root} onLayout={onRootLayout}>
       <StatusBar style="light" />
-      {/* 언어 — 처음 켤 때 고른 언어(app/language.tsx)를 여기서 다시 고른다. 지금 언어 이름을 그 언어로 보인다(12/9: 토글 → 언어 화면) */}
-      <Pressable
-        style={[styles.langBtn, { top: insets.top + 10 }]}
-        hitSlop={12}
-        onPress={() => router.push('/language?back=%2Fauth%2Flogin' as never)}
-        accessibilityRole="button"
-        accessibilityLabel={`${LANG_NAME[lang]} · Language`} // i18n-skip — 언어 이름은 그 언어로
-      >
-        <Ionicons name="globe-outline" size={13} color={D.mid} />
-        <Text noTr style={styles.langTxt}>{LANG_NAME[lang]}</Text>
-      </Pressable>
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
+          ref={scroll}
           contentContainerStyle={[styles.scroll, { paddingTop: headerTop, paddingBottom: (kb || insets.bottom) + 16 }]}
           keyboardShouldPersistTaps="handled"
           scrollEnabled={ready}
           showsVerticalScrollIndicator={false}
         >
+          {/* 언어 — 처음 켤 때 고른 언어(app/language.tsx)를 여기서 다시 고른다. 지금 언어 이름을 그 언어로 보인다(12/9: 토글 → 언어 화면).
+              스크롤 안에 둔다 — 밖에 두면 작은 폰에서 아래 버튼까지 내릴 때 로고 글자와 겹쳤다(12/28) */}
+          <Pressable
+            style={[styles.langBtn, { top: insets.top + 10 }]}
+            hitSlop={12}
+            onPress={() => router.push('/language?back=%2Fauth%2Flogin' as never)}
+            accessibilityRole="button"
+            accessibilityLabel={`${LANG_NAME[lang]} · Language`} // i18n-skip — 언어 이름은 그 언어로
+          >
+            <Ionicons name="globe-outline" size={13} color={D.mid} />
+            <Text noTr style={styles.langTxt}>{LANG_NAME[lang]}</Text>
+          </Pressable>
           <View style={styles.header}>
             <View style={styles.logoSlot}>
               <Animated.View style={[styles.logoBig, logoStyle]}>
@@ -348,7 +372,7 @@ export default function LoginScreen() {
               <PressableScale
                 style={[styles.btn, phase === 'loading' && styles.btnBusy]}
                 onPress={handleLogin}
-                disabled={phase === 'success'}
+                disabled={phase === 'success' || socialBusy}
                 accessibilityLabel={t('로그인')}
                 accessibilityState={{ busy }}
               >
@@ -387,7 +411,7 @@ export default function LoginScreen() {
             {anySocial(social) ? (
               <Rise clock={clock} T={T} i={4}>
                 <View style={styles.orRow}><View style={styles.orLine} /><Text style={styles.orTxt}>또는</Text><View style={styles.orLine} /></View>
-                <SocialButtons sup={social} />
+                <SocialButtons sup={social} onBusy={setSocialBusy} disabled={phase !== 'idle'} />
               </Rise>
             ) : null}
           </Animated.View>

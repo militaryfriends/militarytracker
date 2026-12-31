@@ -80,8 +80,9 @@ test('배선: 예약 · 끄기 · 누르면 체크인 화면 · 로그아웃 때
   const body = rem.slice(rem.indexOf('async function scheduleCheckinNoticesNow'));
   assert.ok(body.indexOf('cancelScheduledNotificationAsync') < body.indexOf('if (!prefs.checkin || dueIn === null) return;'));
   const tabs = readFileSync('app/tabs/_layout.tsx', 'utf8');
-  assert.match(tabs, /const dueIn = useMemo\(\(\) => checkinDueIn\(project, checkins, pro\), \[project, checkins, pro\]\);/);
-  assert.match(tabs, /void scheduleCheckinNotices\(dueIn\);\s*\}, \[dueIn, nudge\.checkin, nudge\.hour, nudge\.week\]\);/);
+  // 날짜(today)도 같이 본다 — 켜 둔 채 자정이 지나면 남은 날이 하나 준다(12/28)
+  assert.match(tabs, /const dueIn = useMemo\(\(\) => checkinDueIn\(project, checkins, pro\), \[project, checkins, pro, today\]\);/);
+  assert.match(tabs, /void scheduleCheckinNotices\(dueIn\);\s*\}, \[restKey, dueIn, nudge\.checkin, nudge\.hour, nudge\.week\]\);/);
   const set = readFileSync('src/components/NudgeSettings.tsx', 'utf8');
   assert.match(set, /<Switch value=\{prefs\.checkin\} onValueChange=\{toggleCheckin\}/);
   for (const lang of ['en', 'ja', 'zh']) {

@@ -40,6 +40,14 @@ export interface EatData {
   sets: Record<'home' | 'solo' | 'cvs', RawSet[]>;
   micro: RawMicro;
 }
+/** 둘째 표(src/data/eatMore.json, 12/26) — 더한 브랜드만 있다. mt · mn 은 첫째 표의 종류 목록 뒤에 이어지는 줄, mb 는 그 이어지는 번호(첫째 표의 줄 수) */
+export interface EatMore { v: string; mb: number; mt: (number | null)[][]; mn: string[]; brands: RawBrand[] }
+/** 두 표를 한 벌로 잇는다 — 첫째 표의 브랜드 · 줄 · 번호는 그대로다 */
+export const joinTables = (a: EatData, b: EatMore): EatData => ({
+  ...a, brands: [...a.brands, ...b.brands], micro: { ...a.micro, t: [...a.micro.t, ...b.mt], n: [...a.micro.n, ...b.mn] },
+});
+/** 업종 하나 — [이름, 그 업종의 브랜드들(매장이 많은 곳부터)]. src/data/eatKinds.json */
+export type BrandKind = [string, string[]];
 
 /** 화면에는 안 보이는 분류 — pack 은 포장해 파는 것(편의점 · 닭가슴살), korean 은 그 밖의 식당 전부 */
 export type BrandCat = 'burger' | 'sandwich' | 'salad' | 'chicken' | 'pizza' | 'cafe' | 'bakery' | 'dosirak' | 'korean' | 'pack';

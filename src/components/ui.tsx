@@ -1,4 +1,5 @@
-import { ReactNode } from 'react';
+import { ReactNode, useRef } from 'react';
+import type { ScrollViewInstance } from 'react-native';
 import {
   Platform,
   View, StyleSheet, ActivityIndicator,
@@ -58,13 +59,17 @@ export function TopBar({
   );
 }
 
-export function Body({ children, style, tab }: { children: ReactNode; style?: StyleProp<ViewStyle>; /** 탭 화면 — 떠 있는 탭만큼 아래를 비운다 */ tab?: boolean }) {
+export function Body({ children, style, tab, toEnd }: { children: ReactNode; style?: StyleProp<ViewStyle>; /** 열 때 한 번 맨 아래를 보인다(맨 아래 칸을 고치러 온 사람) */ toEnd?: boolean; /** 탭 화면 — 떠 있는 탭만큼 아래를 비운다 */ tab?: boolean }) {
   useThemeMode();
   // 안드로이드 전체 화면(edge-to-edge)에서 맨 아래 안내문이 시스템 내비게이션 바에 가려지지 않게(10/31 피드백 7-6)
   const insets = useSafeAreaInsets();
   const tabSpace = useTabSpace();
+  const box = useRef<ScrollViewInstance>(null);
+  const gone = useRef(!toEnd);
   return (
     <ScrollView
+      ref={box}
+      onContentSizeChange={() => { if (!gone.current) { gone.current = true; setTimeout(() => box.current?.scrollToEnd({ animated: false }), 60); } }}
       style={s.scroll}
       contentContainerStyle={[s.scrollInner, { paddingBottom: tab ? 24 + tabSpace : 40 + insets.bottom }, style]}
       showsVerticalScrollIndicator={false}
@@ -128,8 +133,12 @@ export function PrimaryBtn({
 }
 
 export function GhostBtn({
-  label, onPress, loading, disabled, style,
-}: { label: string; onPress: () => void; loading?: boolean; disabled?: boolean; style?: StyleProp<ViewStyle> }) {
+  label, onPress, loading, disabled, style, mark, markLabel,
+}: {
+  label: string; onPress: () => void; loading?: boolean; disabled?: boolean; style?: StyleProp<ViewStyle>;
+  /** 글자 뒤의 작은 그림(구독 마크)과 그것을 읽어 줄 말 */
+  mark?: ReactNode; markLabel?: string;
+}) {
   useThemeMode();
   const off = loading || disabled;
   return (
@@ -138,10 +147,12 @@ export function GhostBtn({
       onPress={onPress}
       disabled={off}
       accessibilityRole="button"
-      accessibilityLabel={tr(label)}
+      accessibilityLabel={markLabel ? `${tr(label)}, ${tr(markLabel)}` : tr(label)}
       accessibilityState={{ disabled: !!off, busy: !!loading }}
     >
-      {loading ? <ActivityIndicator color={colors.mid} /> : <Text style={s.ghostTxt}>{label}</Text>}
+      {loading ? <ActivityIndicator color={colors.mid} /> : mark ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Text style={[s.ghostTxt, { flexShrink: 1 }]}>{label}</Text>{mark}</View>
+      ) : <Text style={s.ghostTxt}>{label}</Text>}
     </PressableScale>
   );
 }

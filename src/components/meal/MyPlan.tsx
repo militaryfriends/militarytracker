@@ -11,13 +11,18 @@ import { Text } from '../Text';
 import { colors, themed, useThemeMode } from '../../theme';
 import { PressableScale, PRESS_SCALE, haptic } from '../../ui';
 import { MEAL_SLOTS } from '../../services/mealService';
+import { usePopup } from '../../stores/popupStore';
+import { useAppLocked } from '../../stores/lockStore';
 import type { DietPlan, MealItem } from '../../types';
+import { hasAvoid, leftOut, menuToEat } from '../../utils/myPlan';
 import { t } from '../../i18n';
 
 const BLANK: MealItem[] = [{ t: '아침', m: '', k: '' }, { t: '점심', m: '', k: '' }, { t: '저녁', m: '', k: '' }];
 
-export function MyPlan({ plan, onChange, onAi, aiBusy, canAi }: {
+export function MyPlan({ plan, avoid = null, onChange, onAi, aiBusy, canAi }: {
   plan: DietPlan | null;
+  /** 지금의 못 먹는 음식 — 들어 있는 끼니에 한 줄 알린다(글은 고치지 않는다) */
+  avoid?: RegExp | null;
   onChange: (next: DietPlan | null) => void;
   /** AI 로 채우기 — 구독이 없으면 부르는 쪽이 구독 화면으로 보낸다 */
   onAi: () => void;
@@ -26,6 +31,8 @@ export function MyPlan({ plan, onChange, onAi, aiBusy, canAi }: {
 }) {
   useThemeMode();
   const [edit, setEdit] = useState<{ i: number; t: string; m: string; k: string } | null>(null);
+  usePopup(!!edit);
+  const locked = useAppLocked();
   const meals = plan?.meals ?? [];
 
   const put = (next: MealItem[]) => onChange(next.length ? { ...(plan ?? { tip: '' }), meals: next, tip: plan?.tip ?? '', createdAt: plan?.createdAt ?? new Date().toISOString() } : null);
@@ -69,11 +76,12 @@ export function MyPlan({ plan, onChange, onAi, aiBusy, canAi }: {
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={[s.m, !m.m && s.mEmpty]}>{m.m || '눌러서 적기'}</Text>
                 {m.k ? <Text style={s.k}>{m.k}</Text> : null}
+                {leftOut(m.m, avoid) ? <Text style={s.k}>{menuToEat(m.m, avoid) ? t('{v} 빼고 권해요', { v: leftOut(m.m, avoid) }) : '못 먹는 음식이라 권하지 않아요'}</Text> : null}
               </View>
               <Ionicons name="create-outline" size={16} color={colors.muted} />
             </PressableScale>
           ))}
-          {plan?.tip ? <View style={s.tip}><Text style={s.tipTxt}>{plan.tip}</Text></View> : null}
+          {plan?.tip && !hasAvoid(plan.tip, avoid) ? <View style={s.tip}><Text style={s.tipTxt}>{plan.tip}</Text></View> : null}
           <View style={s.foot}>
             <PressableScale style={s.footBtn} onPress={() => setEdit({ i: meals.length, t: MEAL_SLOTS.find((x) => !meals.some((m) => m.t === x)) ?? '간식', m: '', k: '' })} accessibilityRole="button">
               <Ionicons name="add" size={15} color={colors.ink} />
@@ -91,7 +99,7 @@ export function MyPlan({ plan, onChange, onAi, aiBusy, canAi }: {
         </>
       )}
 
-      <Modal visible={!!edit} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setEdit(null)}>
+      <Modal visible={!!edit && !locked} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setEdit(null)}>
         <KeyboardAvoidingView style={s.dim} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <View style={s.card}>
             <Text style={s.title}>{edit && edit.i >= meals.length ? '끼니 더하기' : '끼니 고치기'}</Text>

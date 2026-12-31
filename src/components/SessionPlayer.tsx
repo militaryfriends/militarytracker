@@ -14,25 +14,32 @@ import Animated, {
 import { colors, themed, useThemeMode } from '../theme';
 import { FONT, PressableScale, PRESS_SCALE, SPRING, haptic } from '../ui';
 import { showAlert } from '../utils/alert';
-import { exMatcher } from '../utils/exSearch';
+import { cardioFor, cardioOnly, exFind, exSame, exSearch } from '../utils/exSearch';
 import { useAppStore } from '../stores/appStore';
 import { useAuthStore } from '../stores/authStore';
-import { exById, exFilter, Exercise, Part, PART_LABEL, PART_ORDER } from '../data/exercises';
+import { kitOf } from '../data/equipment';
+import { exById, Exercise, isNoLoad, isOneSide, ofPart, Part, PART_ALL, PART_LABEL } from '../data/exercises';
+import { rirFor } from '../data/coaching';
+import { formByExId } from '../data/formCheck';
+import { aliasNote, byMedia, mediaRank } from '../data/mediaAlias';
 import { persistLog } from '../services/sync';
 import { useCountdown, useElapsed } from '../hooks/useCountdown';
-import { bestSet, fmtClock, fmtSetDetail, lastSetsOf, personalBest, prIdsIn, setScore } from '../utils/stats';
-import { isSuggestOff, longGap, offerToday, repFloor, repTarget, stepFor, suggestNext } from '../utils/progression';
+import { bestSet, fmtClock, fmtSetDetail, fmtSets, lastSetsOf, personalBest, prIdsIn, setScore } from '../utils/stats';
+import { isSuggestOff, longGap, offerToday, repFloor, repTarget, stepFor, suggestNext, suggestStep } from '../utils/progression';
 import { exerciseHistory, HISTORY_MIN } from '../utils/exHistory';
 import type { SetDetail } from '../types';
-import ExerciseMedia from './ExerciseMedia';
+import ExerciseMedia, { VideoPendingNote } from './ExerciseMedia';
+import { useExerciseList, useMediaItems, useMediaKind } from '../stores/mediaStore';
 import ExHistoryPanel from './ExHistoryPanel';
 import { TodaySheet } from './TodaySheet';
 import { todayWords } from '../utils/tunePlan';
 import {
-  cancelRestAlert, cancelRestNudge, clearWorkoutNotice, NOTICE_MORE_SEC, onWorkoutAction, scheduleRestAlert, showWorkoutNotice, type WorkoutAction,
+  cancelRestAlert, cancelRestNudge, clearWorkoutNotice, NOTICE_MORE_SEC, onWorkoutAction, restBell, scheduleRestAlert, showWorkoutNotice, type WorkoutAction,
 } from '../services/reminders';
 import { screenAwake, useRestAwake } from '../services/restAwake';
-import { liveEnd, liveShow } from '../services/liveActivity';
+import { liveEnd, liveShow, liveWatchOn } from '../services/liveActivity';
+import { stopwatchTake } from '../services/stopwatch';
+import { stopwatchState, tapsToDo } from '../utils/stopwatchState';
 import { restCountdownOn } from '../services/restCountdown';
 import { awakeUntil } from '../utils/restAwake';
 import { clockAt, mainStep, moreRest, nextSet, restRingFits, setLine, tooSoon } from '../utils/workoutNotice';
@@ -41,15 +48,17 @@ import { useScreenSize } from '../ui/screenSize';
 import { plural, t as tx, tr } from '../i18n';
 import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
 import { prefsOf, restFor, REST_FALLBACK, REST_STEP } from '../utils/restPref';
+import { lighterKg, lighterSets } from '../utils/careFollow';
+import { ThenLine } from './ThenLine';
 import { careDay, fitCtx, healedOf, lateMin, lightDaysOf, pickOrder, timeLeft } from '../utils/todayFit';
 import { hurts, hurtsWhere, jointWords } from '../data/joints';
 import { sessionBackAction } from '../utils/sessionBack';
-import { nextCell, PAD_MIN_MEDIA, padMediaSize, padPress, padStep, padSteps, padTidy, setHint, wheelSpec, type PadKey, planGate, repsOpen, asksWeight } from '../utils/setPad';
+import { nextCell, oddWeight, PAD_MIN_MEDIA, padMediaSize, padPress, padStep, padSteps, padTidy, setHint, wheelSpec, type PadKey, planGate, repsOpen, asksWeight } from '../utils/setPad';
 import { SetPad } from './session/SetPad';
 import { SetWheel } from './session/SetWheel';
 import { SessionMini } from './session/SessionMini';
-import { CHEER_SEC, onAt, setPhase, type SetPhase } from '../utils/setPhase';
-import { dockSession, undockSession, useDock, useSessionDocked } from '../stores/sessionDock';
+import { CHEER_SEC, noticeTime, onAt, padAct, setPhase, type SetPhase } from '../utils/setPhase';
+import { dockSession, undockSession, useSessionDocked } from '../stores/sessionDock';
 import { usePathname } from 'expo-router';
 
 /** 휴식 종료 알림 — 네이티브는 진동, 웹은 지원 브라우저에서만 */
@@ -138,6 +147,8 @@ function ElapsedClock({ startedAt, idx, count }: { startedAt: number; idx: numbe
 const RestCtx = createContext<{ rest: number; total: number; phase: SetPhase; since: number | null; rested: boolean; pressed: boolean }>({
   rest: 0, total: 0, phase: 'ready', since: null, rested: false, pressed: false,
 });
+/** 쉬는 중 · 세트 차례 · 하는 중만 — 바뀔 때만 알리니 본문(SessionBody)이 읽어도 1초마다 다시 그리지 않는다 */
+const PhaseCtx = createContext<SetPhase>('ready');
 
 /**
  * 세트를 하는 중(12/26 대표: "실제 세트를 하고 있는 중이라는 표시가 없어서 헷갈려") — 'N세트 하는 중'과 흐른 시간.
@@ -323,6 +334,7 @@ function MainSetBtn({ no, title, sub, line, check, onPress, onStart }: {
 /** 운동 화면 본문 — 1초마다 바뀌는 값(경과 시간 · 남은 휴식)은 여기서 읽지 않는다. 그래서 세트 표 · 종목 탭 · 지난 기록은 값이 바뀔 때만 다시 그린다 */
 const SessionBody = memo(function SessionBody() {
   useThemeMode();
+  const phase = useContext(PhaseCtx);
   const insets = useSafeAreaInsets();
   const { width: winW, height: winH } = useScreenSize();
   const user = useAuthStore((s) => s.user);
@@ -331,6 +343,7 @@ const SessionBody = memo(function SessionBody() {
   const lv = (profile?.level ?? 2) as 1 | 2 | 3;
   const logs = useAppStore((s) => s.logs);
   const care = useAppStore((s) => s.care);
+  const careLog = useAppStore((s) => s.careLog);
   const setVal = useAppStore((s) => s.setVal);
   const toggleSet = useAppStore((s) => s.toggleSet);
   const addSet = useAppStore((s) => s.addSet);
@@ -372,6 +385,8 @@ const SessionBody = memo(function SessionBody() {
   // ✓ 한 순간 개인 기록이면 그 세트 아래 한 줄(12/21 UX: Hevy Live PR) — 이미 들고 있는 기록으로만 비교, 서버 호출 없음
   const [livePr, setLivePr] = useState<{ ex: string; si: number; prev: SetDetail; now: SetDetail } | null>(null);
   const prTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** '이 무게 맞아요'라고 답한 것(종목:무게). 같은 무게를 또 묻지 않는다 */
+  const heavyOk = useRef(new Set<string>());
   useEffect(() => () => { if (prTimer.current) clearTimeout(prTimer.current); }, []);
   // 종목별 지난 기록(12/21) — '지난 기록' 줄을 누르면 최근 6일이 펼쳐진다. 기기에 있는 기록(logs)만 쓴다.
   // 펼친 종목의 id 를 들고 있어, 다른 종목으로 넘어가면 접힌 채로 시작한다
@@ -449,15 +464,23 @@ const SessionBody = memo(function SessionBody() {
   }, [docked]);
   const rootAnim = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - enter.value) * winH }] }));
 
+  // 영상이 없는 종목(12/26) — 사진만 있으면 이름 위에 "영상 준비 중입니다", 사진도 없으면(words) 그 자리에 자세 글을 보여 준다
+  const kind = useMediaKind(session?.data[session.exIdx]?.id ?? '');
+  const lent = aliasNote(session?.data[session.exIdx]?.id ?? '', useMediaItems());
+  const pending = kind === 'photo';
+  const words = kind === 'none';
   // 영상 칸의 크기 — 아래 본문과 같은 계산(훅은 조건문 위에 있어야 해서 여기서 미리)
   const rawMedia = mediaSizeFor(winW, winH, insets.top + insets.bottom, kb ? 'keys' : sel ? 'wheel' : null);
-  // 숫자판이 떴는데 영상 자리가 너무 좁으면(작은 폰) 영상을 작은 칸으로 접는다 — 아래 effect
-  const padSmall = kb && rawMedia < PAD_MIN_MEDIA;
+  // 숫자판이 떴는데 영상 자리가 너무 좁으면(작은 폰) 영상을 작은 칸으로 접는다 — 아래 effect.
+  // 자세 글만 있는 종목은 언제나 이름 줄로 접는다 — 줄어든 칸에 볼 것이 없어 빈 칸만 남았다(12/26 독립 검수)
+  const padSmall = kb && (words || rawMedia < PAD_MIN_MEDIA);
   const mediaSize = Math.max(PAD_MIN_MEDIA, rawMedia);
   // 영상이 작으면(작은 폰 320x640 에서 180 쯤) 겹친 칸에 '종목 교체' 버튼까지 두면 제목 자리가 65 뿐이라 잘렸다 — 버튼을 영상 오른쪽 위로 올린다
   const metaTight = mediaSize < 220;
   travel.current = Math.max(1, mediaSize - COMPACT_H);
   const thumbK = THUMB / mediaSize;
+  // 글로 안내하는 종목은 정사각형일 까닭이 없다 — 글이 들어가게 폭을 넓힌다
+  const wordsW = Math.min(winW - 32, 520);
   const boxAnim = useAnimatedStyle(() => ({
     // 끝을 조금 넘겨도(고무줄) 높이는 따라가게 — 영상 · 글자는 0~1 안에서만 움직인다
     height: mediaSize + (COMPACT_H - mediaSize) * pos.value,
@@ -544,12 +567,16 @@ const SessionBody = memo(function SessionBody() {
     const ex = session.data[session.exIdx];
     const left = ex ? ex.sets.findIndex((st) => !st.done) : -1;
     const name = ex ? tr(exById(ex.id)?.n ?? '') : '';
-    return left >= 0 ? tx('다음: {name} {v}세트', { name, v: left + 1 }) : tx('다음 종목으로 넘어가요');
+    if (left >= 0) return tx('다음: {name} {v}세트', { name, v: left + 1 });
+    return session.exIdx === session.data.length - 1 ? tx('마지막 종목 끝') : tx('다음 종목으로 넘어가요');
   })();
   // 알림에 쓰는 다음 세트 한 줄과 '버튼 한 번으로 기록되는가' — 아래(값을 아는 자리)에서 렌더마다 채운다
   const noticeRef = useRef({ body: '', oneTap: false });
+  /** 이번 휴식을 시작한 때 — 스톱워치 알림의 줄어드는 선이 쓴다. +30초로 늘려도 그대로다 */
+  const restFrom = useRef<number | null>(null);
   const prevRestEnd = useRef<number | null>(null);
   useEffect(() => {
+    if (restEndsAt && !(prevRestEnd.current && prevRestEnd.current > Date.now())) restFrom.current = Date.now();
     if (restEndsAt && restEndsAt > Date.now()) void scheduleRestAlert(restEndsAt, noticeRef.current.body || restNext, noticeRef.current.oneTap);
     else {
       // 휴식이 제 시간에 끝나 지워진 것이면 '3분 무응답' 알림은 남긴다 — 건너뛰기로 지운 것이면 같이 지운다
@@ -567,11 +594,42 @@ const SessionBody = memo(function SessionBody() {
   const liveRef = useRef<() => void>(() => {});
   const actRef = useRef<(a: WorkoutAction) => void>(() => {});
   useEffect(() => onWorkoutAction((a) => actRef.current(a), undockSession), []);
+  // 앱이 꺼져 있는 동안 스톱워치 알림(services/stopwatch)에서 눌린 버튼을 되살린다(12/28). 무게 · 횟수의 흐린 값은 지난 기록을 읽은 뒤에
+  // 채워지니, [세트 완료]는 기록할 수 있게 될 때까지 3초만 기다린다. 그래도 값이 없으면 회원이 직접 적는다
+  // 바로 아래 effect 의 clearWorkoutNotice 보다 앞에 둔다(부품은 지울 때 적어 둔 버튼도 버린다)
+  useEffect(() => {
+    let left = 10;
+    let at = 0;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let gone = false;
+    const record = () => {
+      if (gone) return;
+      if (!noticeRef.current.oneTap) { if (left-- > 0) timer = setTimeout(record, 300); return; }
+      const before = useAppStore.getState().session?.restEndsAt ?? null;
+      actRef.current('done');
+      // 휴식은 앱을 연 때가 아니라 버튼을 누른 때부터
+      const s = useAppStore.getState().session;
+      if (s?.restEndsAt && s.restEndsAt !== before) useAppStore.setState({ session: { ...s, restEndsAt: s.restEndsAt - (Date.now() - at) } });
+    };
+    void stopwatchTake().then((t) => {
+      if (gone) return;
+      const todo = tapsToDo(t, Date.now(), String(useAppStore.getState().session?.startedAt ?? ''));
+      at = todo.at;
+      if (todo.done) record();
+      else if (todo.restEndsAt) useAppStore.getState().startRest(Math.round((todo.restEndsAt - Date.now()) / 1000));
+      else if (todo.skip) {
+        actRef.current('skip');
+        const s = useAppStore.getState().session;
+        if (s?.setOn) useAppStore.setState({ session: { ...s, setOn: { ...s.setOn, at } } });
+      }
+    });
+    return () => { gone = true; if (timer) clearTimeout(timer); };
+  }, []);
   useEffect(() => {
     // 폰이 앱을 내렸다 다시 띄우면 '돌아왔다'는 신호 없이 이 화면이 바로 뜬다. 알림 목록에 남아 있던 한 줄을 여기서 지운다(12/26 에뮬레이터)
     if (AppState.currentState !== 'background') void clearWorkoutNotice();
     const sub = AppState.addEventListener('change', (st) => {
-      if (st === 'background') liveRef.current();
+      if (st === 'background') { liveRef.current(); islandRef.current(); }
       else if (st === 'active') { void clearWorkoutNotice(); void cancelRestNudge(); }
     });
     return () => { sub.remove(); void clearWorkoutNotice(); };
@@ -656,6 +714,7 @@ const SessionBody = memo(function SessionBody() {
   // 맨몸 종목에 무게 칸을 연 것 · 운동 조절 시트 — 이른 반환보다 앞에 둔다(훅 순서)
   const [plusW, setPlusW] = useState<Record<string, boolean>>({});
   const [tune, setTune] = useState(false);
+  const [metaH, setMetaH] = useState(0);
 
   if (!session) return null;
 
@@ -669,6 +728,9 @@ const SessionBody = memo(function SessionBody() {
   const anyRecorded = session.data.some((x) => x.sets.some((t) => t.done));
   // 가볍게 한 날의 낮춘 무게는 기본값으로 쓰지 않는다(그 전 기록이 있으면)
   const last = lastSetsOf(logs, cur.id, lightDaysOf(care));
+  // 버겁다고 한 종목을 오늘 가볍게 하기로 했으면 빈 칸에 흐리게 보이는 무게만 그만큼 낮다. '지난 기록' 줄은 사실 그대로(12/30)
+  const lighter = lighterKg(careLog, cur.id, careDay());
+  const lastSets = last && lighter ? lighterSets(last.detail, lighter) : last?.detail;
   const usedKey = session.data.map((x) => x.id).join(',');
   const rx = e ? prescription(e, lv) : null;
   // 위에 보이는 처방 — 세트 수는 지금 있는 칸 수(운동 조절 · 세트 추가로 달라진다), 가볍게 하는 날은 여유를 1회 더
@@ -683,22 +745,26 @@ const SessionBody = memo(function SessionBody() {
     : session.fit ? todayWords({ ...session.fit, mins: timeLeft(session.fit, Date.now()) != null ? session.fit.mins : null }, true) : '';
   // 맨몸 종목(푸시업 · 딥스 · 플랭크 …)은 무게 칸을 숨긴다 — 횟수만 적으면 된다(12/23). 중량을 달고 하면 '+ 중량 추가'로 연다.
   // 지난 기록이나 이번 세트에 무게가 있으면 처음부터 보인다
-  const bwOnly = !!e && e.eq.length === 1 && e.eq[0] === 'bw';
+  // 맨몸으로도 되는 종목(글루트 브릿지 …)은 무게를 달 기구가 없는 사람에게도 숨긴다(12/31)
+  const bwOnly = !!e && (isNoLoad(e) || (!!profile && e.eq.includes('bw') && !e.eq.some((q) => q !== 'bw' && kitOf(profile).has(q))));
   const hasW = cur.sets.some((x) => x.w.trim()) || !!last?.detail.some((x) => x.w > 0);
   const showW = !bwOnly || hasW || !!plusW[cur.id];
   // 빈 칸에 흐리게 보이는 값 — 화면 · ✓ · 숫자판 걸음이 같은 함수(setHint)를 쓴다
   // 처음 하는 종목의 횟수 칸에는 계획의 낮은 쪽 횟수를 깔아 둔다 — 굴림자가 0 에서 시작하지 않게(12/24 에뮬레이터).
   // 지난 기록이 있는 종목에는 깔지 않는다(지난번보다 세트가 많은 날, 남는 칸에 계획 값이 섞여 보였다)
   const planR = last ? 0 : repFloor(rx?.reps);
-  const hintOf = (si: number, f: 'w' | 'r') => setHint(cur.sets, last?.detail, si, f, planR).v;
+  const hintOf = (si: number, f: 'w' | 'r') => setHint(cur.sets, lastSets, si, f, planR).v;
   // 버티는 종목(플랭크 '30-60초')은 횟수 대신 초
   const timed = !!(rx && repTarget(rx.reps)?.timed);
+  // 한쪽씩 하는 종목 — 횟수 칸 이름에 '한쪽'을 붙인다(양쪽을 더해 적어야 하나 헷갈리지 않게)
+  const oneSide = isOneSide(cur.id);
+  const tips = words ? formByExId(cur.id)?.c ?? [] : [];
   // 지금 할 세트(아직 안 한 첫 세트)와 거기 기록될 값 — 아래 큰 버튼 · 휴식 칸 · 알림이 같이 쓴다
-  const nxt = nextSet(cur.sets, last?.detail, showW, planR);
+  const nxt = nextSet(cur.sets, lastSets, showW, planR);
   // 무게 없이 해 온 종목(맨몸 런지 · 밴드)은 큰 버튼이 세트마다 무게 굴림자를 띄우지 않는다(src/utils/setPad.ts asksWeight)
   // [시작]을 누른 세트 — 잠금 화면 · 알림 글자에 쓴다
   const doingNo = nxt && onAt(session.setOn, cur.id, nxt.si) ? nxt.si + 1 : 0;
-  const step = mainStep(nxt, asksWeight(showW && !bwOnly, cur.sets, last?.detail));
+  const step = mainStep(nxt, asksWeight(showW && !bwOnly, cur.sets, lastSets));
   const unit = timed ? tx('초') : tx('회');
   const nextEx = isLast ? undefined : exById(session.data[session.exIdx + 1]?.id ?? '');
   // 쉬는 동안 시간 위의 한 줄 — 세트가 남았으면 그 세트, 다 끝냈으면 다음 종목(예전엔 마지막 세트 뒤에도 '다음 3세트'였다)
@@ -708,10 +774,10 @@ const SessionBody = memo(function SessionBody() {
   // 걸음은 기구로(머신 · 케이블 5kg, 그 밖 2.5kg), 지난번에 계획한 세트 수만큼 했을 때만, 올림 폭이 지난 무게의 12.5% 안일 때만
   // 시간에 맞춰 세트를 줄여 하는 사람은 그 줄인 만큼 채웠으면 된다 — 늘 40분인 사람에게 제안이 영영 안 뜨지 않게(12/25)
   const sugSets = rx ? (session.fit?.mins != null ? Math.min(rx.sets, cur.sets.length) : rx.sets) : 0;
-  const sug = rx && last ? suggestNext(last.detail, rx.reps, { step: stepFor(e?.eq), minSets: sugSets }) : null;
+  const sug = rx && last ? suggestNext(last.detail, rx.reps, { step: suggestStep(e?.eq), minSets: sugSets }) : null;
   // 가볍게 하기로 한 날 · 막 나은 곳에 힘이 실리는 종목 · 오래 쉬었다 온 종목에는 무게를 올리자고 하지 않는다(12/25)
   const calm = !!session.fit?.light || hurts(cur.id, healedOf(care, careDay())) || (!!last && longGap(last.date, careDay()));
-  const showSug = !!sug && !calm && !isSuggestOff(session.suggestOff, cur.id) && offerToday(sug, cur.sets);
+  const showSug = !!sug && !calm && !lighter && !isSuggestOff(session.suggestOff, cur.id) && offerToday(sug, cur.sets);
   // 지난 기록 펼치기 — 기록이 2일 이상일 때만 누를 수 있다(그보다 적으면 예전 한 줄 그대로)
   // 시간 종목(플랭크 등)은 초를 '회'로 읽게 되어 펼치지 않는다 — 예전 한 줄 그대로
   const canHist = history.length >= HISTORY_MIN && !(rx && repTarget(rx.reps)?.timed);
@@ -759,7 +825,7 @@ const SessionBody = memo(function SessionBody() {
       if (r !== st.r) setVal(si, 'r', r);
       if (!w && showW) { w = hintOf(si, 'w'); if (w) setVal(si, 'w', w); }
       if (!r) {
-        const h = setHint(cur.sets, last?.detail, si, 'r', planR);
+        const h = setHint(cur.sets, lastSets, si, 'r', planR);
         // 계획에서 깔아 둔 횟수는 내가 한 숫자가 아니다 — 굴림자에서 보고 누르기 전에는 기록하지 않고 칸을 연다:
         // 무게를 쓰는 종목인데 무게가 비었으면 무게부터, 아니면 횟수(그 숫자에서 시작한다). src/utils/setPad.ts planGate
         const gate = planGate(!!h.plan, !!w, showW && !bwOnly, seen);
@@ -772,14 +838,25 @@ const SessionBody = memo(function SessionBody() {
         showAlert('세트 입력', '무게 또는 횟수를 입력한 뒤 완료할 수 있습니다.');
         return false;
       }
+      // 0 을 하나 더 친 무게는 저장하면 고칠 길이 없다. 한 번만 묻고, 맞다고 한 무게는 이 운동에서 다시 묻지 않는다(12/30)
+      const heavy = Math.max(0, personalBest(logs, cur.id, user?.stats)?.w ?? 0, ...cur.sets.filter((s0, i) => i !== si && s0.done).map((s0) => toNum(s0.w)));
+      const said = `${cur.id}:${toNum(w)}`;
+      if (oddWeight(toNum(w), heavy) && !heavyOk.current.has(said)) {
+        haptic.error();
+        showAlert(tx('{w}kg 맞으세요?', { w: toNum(w) }), heavy > 0 ? tx('지금까지 가장 무거운 건 {best}kg이에요. 저장한 뒤에는 고칠 수 없어요.', { best: heavy }) : '저장한 뒤에는 고칠 수 없어요.', [
+          { text: '맞아요', onPress: () => { heavyOk.current.add(said); if (handleToggle(si, seen)) setPadCell(null); } },
+          { text: '고칠게요', main: true, onPress: () => openCell(si, 'w') },
+        ]);
+        return false;
+      }
       // 개인 기록 — 지난 기록(이 기기 로그 + 서버 요약 stats.pr)과 이번 운동에서 앞서 끝낸 세트 중 최고를 넘으면.
       // 처음 하는 종목은 비교 대상이 없으니 띄우지 않는다
       const nowSet: SetDetail = { w: toNum(w), r: toNum(r) };
       const hist = personalBest(logs, cur.id, user?.stats);
       const before = hist
-        ? bestSet([hist, ...cur.sets.filter((t, i) => i !== si && t.done).map((t) => ({ w: toNum(t.w), r: toNum(t.r) }))])
+        ? bestSet([hist, ...cur.sets.filter((t, i) => i !== si && t.done).map((t) => ({ w: toNum(t.w), r: toNum(t.r) }))], timed)
         : undefined;
-      if (before && setScore(nowSet) > setScore(before)) {
+      if (before && setScore(nowSet, timed) > setScore(before, timed)) {
         haptic.success();
         setLivePr({ ex: cur.id, si, prev: before, now: nowSet });
         if (prTimer.current) clearTimeout(prTimer.current);
@@ -882,10 +959,13 @@ const SessionBody = memo(function SessionBody() {
     const c = padCell;
     const st = c ? cur.sets[c.si] : null;
     if (!c || !st) { setPadCell(null); return; }
-    // 이미 완료한 세트를 고치던 중이면 닫기만. 아니면 ✓ 와 같은 길(빈 칸 채우기 · 최고 기록 · 휴식 시작)
-    if (st.done) { closePad(); return; }
+    // 하는 일은 지금 상태를 따라간다(utils/setPhase padAct, 12/31): 시작 전이면 'N세트 시작', 쉬는 중 · 다른 세트 · 끝낸 세트면 닫기만
+    const act = padAct({ phase, setDone: st.done, mine: nxt?.si === c.si });
+    if (act === 'ok') { closePad(); return; }
+    if (act === 'start') { closePad(); startSet(); return; }
+    // 하는 중 — ✓ 와 같은 길(빈 칸 채우기 · 최고 기록 · 휴식 시작)
     // 무게 칸에서 눌렀는데 횟수가 계획에서 깔아 둔 값뿐이면 횟수 칸으로 넘어간다 — 그 숫자를 보고 기록하게
-    if (c.f === 'w' && !padTidy(st.r) && setHint(cur.sets, last?.detail, c.si, 'r', planR).plan) { padNext(); return; }
+    if (c.f === 'w' && !padTidy(st.r) && setHint(cur.sets, lastSets, c.si, 'r', planR).plan) { padNext(); return; }
     if (handleToggle(c.si, c.f === 'r')) setPadCell(null);
   }
   padApi.current = { key: padKey, next: padNext, done: padDone, close: closePad };
@@ -898,7 +978,10 @@ const SessionBody = memo(function SessionBody() {
     mainAt.current = Date.now();
     haptic.success();
   }
-  /** 휴식 건너뛰기 — 할 세트가 남았으면 그 세트를 시작한 것이다. 다 끝낸 종목이면 쉬는 시간만 끝낸다 */
+  /**
+   * 알림의 [휴식 끝내기] — 거기에는 시작 버튼이 따로 없어, 할 세트가 남았으면 그 세트를 시작한 것으로 본다.
+   * 화면의 [건너뛰기]는 쉬는 시간만 끝낸다(12/31): 바로 아래에 'N세트 시작'이 있어, 누르기 전에는 '세트 완료'로 바뀌지 않는다
+   */
   function skipRest() {
     if (nxt) startSet();
     else stopRest();
@@ -917,7 +1000,7 @@ const SessionBody = memo(function SessionBody() {
     noticeRef.current = {
       body: nxt
         ? [tx('다음: {name} {v}세트', { name: tr(e?.n ?? ''), v: nxt.si + 1 }), setLine(nxt.w, nxt.r, unit)].filter(Boolean).join(' · ')
-        : tx('다음 종목으로 넘어가요'),
+        : isLast ? tx('마지막 종목 끝') : tx('다음 종목으로 넘어가요'),
       oneTap: !!nxt?.oneTap,
     };
     // 끝나는 시각은 오전/오후를 붙여서 — "00:10:08에 끝나요"는 타이머처럼 읽힌다(workoutNotice.clockAt)
@@ -927,8 +1010,29 @@ const SessionBody = memo(function SessionBody() {
       const c = clockAt(ends);
       return c.pm ? tx('휴식 중 · 오후 {t}에 끝나요', { t: c.t }) : tx('휴식 중 · 오전 {t}에 끝나요', { t: c.t });
     };
+    // 큰 숫자 스톱워치(안드로이드 services/stopwatch · 아이폰 services/liveActivity)에 맡길 것 — 세 상태의 글자를 한꺼번에.
+    // 앱이 멈춰 있어도 휴식이 끝나면 '3세트 차례'로 바뀌고, 안드로이드는 버튼을 눌러도 바로 바뀐다
+    const watchOf = (now: number) => {
+      const ends = useAppStore.getState().session?.restEndsAt ?? null;
+      const v = nxt ? nxt.si + 1 : 0;
+      return stopwatchState({
+        restEndsAt: ends, startedAt: restFrom.current,
+        at: nxt ? noticeTime({ restEndsAt: ends, on: doingNo ? session.setOn?.at ?? null : null, now }) : null,
+      }, now, {
+        id: String(session.startedAt), ...restBell(),
+        rest: nxt ? tx('휴식 · 다음 {v}세트', { v }) : tx('휴식 중'),
+        turn: nxt ? tx('{v}세트 차례', { v }) : isLast ? '' : tx('다음 종목 차례'),
+        doing: nxt ? tx('{v}세트 하는 중', { v }) : tx('운동 중'),
+        idle: nxt ? tx('{v}세트 차례', { v }) : tx('운동 중'),
+        name: nxt ? tr(e?.n ?? '') : isLast ? tx('마지막 종목 끝') : tx('다음 종목으로 넘어가요'),
+        detail: nxt ? setLine(nxt.w, nxt.r, unit) : '',
+        more: tx('+30초'), skip: tx('휴식 끝내기'), done: tx('세트 완료'), later: tx('앱을 열면 기록돼요'),
+        oneTap: !!nxt?.oneTap, canStart: !!nxt,
+      });
+    };
     islandRef.current = () => {
       liveShow({
+        watch: watchOf(Date.now()),
         restEndsAt: useAppStore.getState().session?.restEndsAt ?? null,
         restTitle: tx('휴식 중'), setTitle: doingNo ? tx('{v}세트 하는 중', { v: doingNo }) : tx('운동 중'),
         body: noticeRef.current.body, done: setsDone, total: setsAll,
@@ -936,13 +1040,20 @@ const SessionBody = memo(function SessionBody() {
     };
     liveRef.current = () => {
       const ends = useAppStore.getState().session?.restEndsAt ?? null;
-      const resting = !!ends && ends > Date.now();
+      const now = Date.now();
+      const resting = !!ends && ends > now;
+      // 화면과 같은 규칙으로(utils/setPhase noticeTime) — [시작]을 눌렀으면 그때부터, 안 눌렀으면 휴식이 끝난 때부터
+      const at = nxt ? noticeTime({ restEndsAt: ends, on: doingNo ? session.setOn?.at ?? null : null, now }) : null;
       void showWorkoutNotice({
         kind: resting ? 'rest' : 'set',
-        title: resting && ends ? restTitle(ends) : doingNo ? tx('{v}세트 하는 중', { v: doingNo }) : tx('운동 중 · 다음 세트 차례'),
+        title: liveWatchOn() ? tx('운동 중') : resting && ends ? restTitle(ends) : at?.doing && nxt ? tx('{v}세트 하는 중', { v: nxt.si + 1 }) : nxt ? tx('운동 중 · 다음 세트 차례') : tx('운동 중'),
         endsAt: resting ? ends : null,
+        since: resting ? null : at?.since ?? null,
         body: noticeRef.current.body,
         oneTap: noticeRef.current.oneTap,
+        // 휴식이 끝나면 알림 한 줄이 이 제목으로 바뀌고 시간이 0:00 부터 올라간다(다음 안드로이드 빌드부터). 더 할 것이 없으면 그냥 사라진다
+        nextTitle: nxt ? tx('{v}세트 차례', { v: nxt.si + 1 }) : isLast ? null : tx('다음 종목 차례'),
+        watch: watchOf(now),
       });
     };
     actRef.current = (a) => {
@@ -995,6 +1106,7 @@ const SessionBody = memo(function SessionBody() {
       prIds: [...new Set(prIds)],
       saved,
       endedAt: log.createdAt,
+      date: log.date,
       left: (session?.data ?? []).reduce((n, x) => n + x.sets.filter((t) => !t.done).length, 0),
     });
   }
@@ -1044,7 +1156,7 @@ const SessionBody = memo(function SessionBody() {
   const lastLine = last ? (
     <Text style={s.lastTxt} numberOfLines={1}>
       지난 기록 <Text style={s.lastDate}>{last.date.slice(5)}</Text>{'  '}
-      <Text style={s.lastSets}>{last.detail.map(fmtSetDetail).join('  ')}</Text>
+      <Text style={s.lastSets}>{fmtSets(cur.id, last.detail)}</Text>
     </Text>
   ) : (
     <Text style={s.lastEmpty} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
@@ -1095,19 +1207,38 @@ const SessionBody = memo(function SessionBody() {
       {/* 영상은 1:1 로 위에 고정, 자동 재생 — 아래 세트 기록만 스크롤된다(10/31 피드백 4절). 종목 탭을 누르면 영상이 바뀐다.
           시트를 올리면 같은 영상이 왼쪽 작은 칸으로 줄고, 옆에 종목 이름 한 줄이 나온다 */}
       <Animated.View style={[s.mediaArea, boxAnim]} {...sheetPan.panHandlers}>
-        <Animated.View style={[s.mediaVid, { left: (winW - mediaSize) / 2, width: mediaSize, height: mediaSize }, vidAnim]}>
-          <ExerciseMedia key={cur.id} exId={cur.id} autoPlay={!docked} rounded={20} dim={0.15} style={{ width: mediaSize, height: mediaSize }} />
-          {/* 종목 이름 · 처방은 영상 아래쪽에 겹쳐 — 세트 칸에 자리를 더 준다 */}
-          {!kb ? (
-            <Animated.View style={[s.mediaMeta, metaAnim]} pointerEvents={up ? 'none' : 'box-none'}>
-              <View style={{ flex: 1 }} pointerEvents="none">
-                <Text style={s.exName} numberOfLines={2}>{e?.n ?? ''}</Text>
-                {/* 글자를 크게 쓰는 폰(1.3배)은 두 줄로는 '세트마다 2회 여유'가 … 로 잘렸다(12/24 에뮬레이터) → 세 줄까지 */}
-                <Text style={s.exPart} numberOfLines={3}>{!e || !shown ? '' : timed
-                  ? tx('{PART_LABEL} · {rxText} · 자세가 무너지기 전까지', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(shown) })
-                  : tx('{PART_LABEL} · {rxText} · 세트마다 {rir}회 여유', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(shown), rir: shown.rir })}</Text>
+        <Animated.View style={words ? [s.mediaVid, { left: (winW - wordsW) / 2, width: wordsW, height: mediaSize }, metaAnim]
+          : [s.mediaVid, { left: (winW - mediaSize) / 2, width: mediaSize, height: mediaSize }, vidAnim]}>
+          <ExerciseMedia key={cur.id} exId={cur.id} autoPlay={!docked} ownNote rounded={20} dim={0.15} style={{ width: words ? wordsW : mediaSize, height: mediaSize }} />
+          {/* 영상도 사진도 없는 종목 — 빈 칸 대신 올바른 수행 글. 칸에 다 들어가는 줄만 보인다(글이 가운데서 잘리지 않게, s.guideTips) */}
+          {words ? (
+            <View style={s.guide} pointerEvents="none">
+              <VideoPendingNote style={s.guideNote} />
+              <View style={[s.guideTips, { height: Math.max(0, mediaSize - metaH - 44) }]}>
+                {tips.map((c, i) => (
+                  <View key={i} style={s.guideTip}>
+                    <Ionicons name="checkmark" size={14} color={colors.mid} style={{ marginTop: 3 }} />
+                    <Text style={s.guideTxt} maxFontSizeMultiplier={1.3}>{c}</Text>
+                  </View>
+                ))}
               </View>
-              {metaTight ? null : (
+            </View>
+          ) : null}
+          {/* 종목 이름 · 처방은 영상 아래쪽에 겹쳐 — 세트 칸에 자리를 더 준다 */}
+          {!kb || words ? (
+            <Animated.View style={[s.mediaMeta, words && s.mediaMetaWords, metaAnim]} pointerEvents={up ? 'none' : 'box-none'} onLayout={(ev) => setMetaH(Math.round(ev.nativeEvent.layout.height))}>
+              <View style={{ flex: 1 }} pointerEvents="none">
+                {pending ? <VideoPendingNote style={s.exPending} /> : null}
+                {/* 남의 영상을 빌려 쓰는 종목 — 무엇이 다른지 이름 위에(12/31: 무릎 푸시업인데 무릎을 든 영상만 보고 따라 하다 못 했다) */}
+                {lent ? <Text style={s.exAlias} maxFontSizeMultiplier={1.3}>{tx(lent)}</Text> : null}
+                <Text style={s.exName} numberOfLines={2}>{e?.n ?? ''}</Text>
+                {/* 글자를 크게 쓰는 폰(1.3배)은 두 줄로는 '세트마다 2회 여유'가 … 로 잘렸다(12/24 에뮬레이터) → 세 줄까지.
+                    작은 칸 + 준비 중 문구면 이 줄이 '종목 교체' 버튼과 겹쳐서(320폭 1.3배) 뺀다 — 세트 · 횟수는 바로 아래 칸에 있다(12/26) */}
+                {(pending || words) && metaTight ? null : <Text style={s.exPart} numberOfLines={3}>{!e || !shown ? '' : timed || rirFor(e).form
+                  ? tx('{PART_LABEL} · {rxText} · 자세가 무너지기 전까지', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(shown) })
+                  : tx('{PART_LABEL} · {rxText} · {rir}번 더 할 힘 남기기', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(shown), rir: shown.rir }).replace(/\d번 더 할 힘 남기기/, (x) => x.replace(/ /g, '\u00a0'))}</Text>}
+              </View>
+              {metaTight || kb ? null : (
                 <PressableScale onPress={() => setPicker('swap')} hitSlop={10} accessibilityLabel={tx('종목 교체')} style={s.swapBtn}>
                   <Text style={s.swapLink}>종목 교체</Text>
                 </PressableScale>
@@ -1122,13 +1253,13 @@ const SessionBody = memo(function SessionBody() {
             </Animated.View>
           ) : null}
         </Animated.View>
-        <Animated.View style={[s.compact, compactAnim]} pointerEvents={up ? 'auto' : 'none'}>
+        <Animated.View style={[s.compact, words && s.compactWords, compactAnim]} pointerEvents={up ? 'auto' : 'none'}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={s.compactName} numberOfLines={2}>{e?.n ?? ''}</Text>
             <Text style={s.compactSub} numberOfLines={1}>{e && shown ? `${PART_LABEL[e.part]} · ${rxText(shown)}` : ''}</Text>
           </View>
-          <PressableScale onPress={() => settle(0)} hitSlop={10} accessibilityLabel={tx('영상 다시 펼치기')} style={s.compactBtn}>
-            <Text style={s.compactBtnTxt}>영상 보기</Text>
+          <PressableScale onPress={() => { if (kb && words) closePad(); settle(0); }} hitSlop={10} accessibilityLabel={words ? tx('자세 다시 펼치기') : pending ? tx('사진 다시 펼치기') : tx('영상 다시 펼치기')} style={s.compactBtn}>
+            <Text style={s.compactBtnTxt}>{words ? '자세 보기' : pending ? '사진 보기' : '영상 보기'}</Text>
           </PressableScale>
         </Animated.View>
       </Animated.View>
@@ -1184,11 +1315,11 @@ const SessionBody = memo(function SessionBody() {
 
         {/* 휴식 슬롯은 항상 같은 높이로 자리를 잡는다 — 마운트/언마운트되면 방금 누른 ✓ 가 손가락 아래서 밀린다 */}
         <RestBox completedSets={completedSets} setCount={cur.sets.length} nextNo={nxt ? nxt.si + 1 : 0} exId={cur.id} baseRest={baseRest} myRest={myRest} today={todayRest !== undefined}
-          nextLabel={nextLabel} onNudge={nudgeRest} onSkip={skipRest} onReset={resetRest} />
+          nextLabel={nextLabel} onNudge={nudgeRest} onSkip={stopRest} onReset={resetRest} />
         </View>
 
         {/* 숫자판이 떠 있을 땐 큰 휴식 칸 대신 한 줄 — 목록 밖에 고정이라 입력하는 동안에도 남은 휴식이 늘 보인다 */}
-        {kb ? <PadRestBar completedSets={completedSets} setCount={cur.sets.length} nextLabel={nextLabel} onNudge={nudgeRest} onSkip={skipRest} /> : null}
+        {kb ? <PadRestBar completedSets={completedSets} setCount={cur.sets.length} nextLabel={nextLabel} onNudge={nudgeRest} onSkip={stopRest} /> : null}
 
         <ScrollView
           ref={setsRef}
@@ -1232,13 +1363,13 @@ const SessionBody = memo(function SessionBody() {
           <View style={s.colHead}>
             <Text style={[s.colTxt, s.colNum]}> </Text>
             {showW ? <><Text style={[s.colTxt, s.colFlex]}>무게(kg)</Text><Text style={s.setX}> </Text></> : null}
-            <Text style={[s.colTxt, s.colFlex]}>{timed ? '시간(초)' : '횟수'}</Text>
+            <Text style={[s.colTxt, s.colFlex]}>{timed ? (oneSide ? '한쪽 시간(초)' : '시간(초)') : oneSide ? '한쪽 횟수' : '횟수'}</Text>
             <Text style={[s.colTxt, s.colCk]}>완료</Text>
           </View>
           {cur.sets.map((st, si) => {
             // 빈 칸에 흐리게 보이는 값(지난 기록 · 오늘 앞 세트) — ✓ 만 누르면 그 값으로 완료(setHint)
-            const wHint = st.done ? { v: '', today: false } : setHint(cur.sets, last?.detail, si, 'w');
-            const rHint = st.done ? { v: '', today: false } : setHint(cur.sets, last?.detail, si, 'r', planR);
+            const wHint = st.done ? { v: '', today: false } : setHint(cur.sets, lastSets, si, 'w');
+            const rHint = st.done ? { v: '', today: false } : setHint(cur.sets, lastSets, si, 'r', planR);
             const onW = !!padCell && padCell.si === si && padCell.f === 'w';
             const onR = !!padCell && padCell.si === si && padCell.f === 'r';
             // 지금 할 세트(아직 안 한 첫 줄) 하나만 빨강 — 끝낸 줄은 흰 체크
@@ -1277,7 +1408,7 @@ const SessionBody = memo(function SessionBody() {
               {/* 개인 기록 — 숫자 비교만(폭죽 · 빨강 없음), 4초 뒤 사라진다 */}
               {prHere ? (
                 <Text style={s.prLine} accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.3}>
-                  {tx('최고 기록 · {a} → {b}', { a: fmtSetDetail(prHere.prev), b: fmtSetDetail(prHere.now) })}
+                  {tx('최고 기록 · {a} → {b}', { a: fmtSetDetail(prHere.prev, timed), b: fmtSetDetail(prHere.now, timed) })}
                 </Text>
               ) : null}
               </View>
@@ -1308,7 +1439,8 @@ const SessionBody = memo(function SessionBody() {
         {padCell && cur.sets[padCell.si] ? (
           padCell.keys ? (
             <SetPad field={padCell.f} steps={padSteps(padCell.f, timed, stepFor(e?.eq))}
-              setDone={cur.sets[padCell.si].done} lastCell={!nextCell(padCell.si, padCell.f, cur.sets.length, showW)}
+              setDone={cur.sets[padCell.si].done} act={padAct({ phase, setDone: cur.sets[padCell.si].done, mine: nxt?.si === padCell.si })} no={padCell.si + 1}
+              lastCell={!nextCell(padCell.si, padCell.f, cur.sets.length, showW)}
               nextFirst={padCell.f === 'w' && repsOpen(cur.sets, last?.detail, padCell.si, planR)}
               onKey={padKey} onStep={padStepBy} onNext={padNext} onDone={padDone} onClose={closePad} />
           ) : (
@@ -1317,7 +1449,8 @@ const SessionBody = memo(function SessionBody() {
               unit={padCell.f === 'w' ? 'kg' : timed ? tx('초') : tx('회')}
               value={toNum(cur.sets[padCell.si][padCell.f] || hintOf(padCell.si, padCell.f))}
               spec={wheelSpec(padCell.f, timed, e?.eq)}
-              setDone={cur.sets[padCell.si].done} lastCell={!nextCell(padCell.si, padCell.f, cur.sets.length, showW)}
+              setDone={cur.sets[padCell.si].done} act={padAct({ phase, setDone: cur.sets[padCell.si].done, mine: nxt?.si === padCell.si })} no={padCell.si + 1}
+              lastCell={!nextCell(padCell.si, padCell.f, cur.sets.length, showW)}
               nextFirst={padCell.f === 'w' && repsOpen(cur.sets, last?.detail, padCell.si, planR)}
               onChange={wheelSet} onKeys={showKeys} onNext={padNext} onDone={padDone} onClose={closePad}
               onRemove={cur.sets.length > 1 ? () => handleRemove(padCell.si, closePad) : undefined} />
@@ -1326,6 +1459,7 @@ const SessionBody = memo(function SessionBody() {
 
         {/* 아래 줄(12/24) — 가운데 큰 자리는 세트마다 누르는 '세트 완료'. 이전 · 다음 종목은 양옆 작은 화살표(종목 탭으로도 옮긴다).
             세트를 다 끝내면 큰 버튼이 '다음 종목'(마지막 종목이면 '운동 완료')으로 바뀐다 */}
+        {step.kind === 'next' && !sel ? <ThenLine ex={cur.id} sets={cur.sets} timed={timed} tight={metaTight} /> : null}
         <View style={[s.navRow, sel && s.gone]}>
           <PressableScale
             style={s.navArrow}
@@ -1421,25 +1555,18 @@ export default function SessionPlayer() {
   }, [rest]);
 
   const total = restTotal.current;
-  // 쉬는 중 · 세트 차례 · 하는 중(12/26, utils/setPhase.ts) — 저절로 바뀌는 시각에 한 번만 다시 그린다
+  // 쉬는 중 · 세트 차례 · 하는 중(12/26, utils/setPhase.ts)
   const docked = useSessionDocked();
-  const backAt = useDock((d) => d.backAt);
   const on = useAppStore((s) => {
     const ex = s.session?.data[s.session.exIdx];
     return ex ? onAt(s.session?.setOn, ex.id, ex.sets.findIndex((x) => !x.done)) : null;
   });
-  const [, flip] = useState(0);
-  const { phase, since, rested, flipAt } = setPhase({ restEndsAt, on, now: Date.now(), away: docked, backAt });
-  useEffect(() => {
-    if (phase === 'rest' || flipAt === null) return;
-    const t = setTimeout(() => flip((n) => n + 1), Math.max(0, flipAt - Date.now()) + 30);
-    return () => clearTimeout(t);
-  }, [phase, flipAt]);
+  const { phase, since, rested } = setPhase({ restEndsAt, on, now: Date.now() });
   const pressed = on !== null;
   const value = useMemo(() => ({ rest, total, phase: rest > 0 ? 'rest' as const : phase, since, rested, pressed }), [rest, total, phase, since, rested, pressed]);
   return (
     <RestCtx.Provider value={value}>
-      <SessionBody />
+      <PhaseCtx.Provider value={value.phase}><SessionBody /></PhaseCtx.Provider>
       {docked ? <SessionMini rest={rest} total={total} phase={value.phase} since={since} rested={rested} /> : null}
     </RestCtx.Provider>
   );
@@ -1447,7 +1574,7 @@ export default function SessionPlayer() {
 
 // ─── 종목 선택 시트 ─────────────────────────────────────────────────────────
 export function ExercisePicker({
-  mode, currentId, usedKey, place, onClose, onPick, sub,
+  mode, currentId, usedKey, place, onClose, onPick, sub, part: first,
 }: {
   mode: 'swap' | 'add';
   currentId: string;
@@ -1458,6 +1585,8 @@ export function ExercisePicker({
   onPick: (id: string) => void;
   /** 머리 아래 한 줄(없으면 운동 화면 문구) — 루틴 탭은 '이 요일에 추가됩니다' */
   sub?: string;
+  /** 이 부위를 골라 둔 채로 연다(내 몸의 '가슴 종목 넣기') */
+  part?: Part;
 }) {
   useThemeMode();
   const insets = useSafeAreaInsets();
@@ -1465,27 +1594,48 @@ export function ExercisePicker({
   // 아픈 곳 — 운동 중에 고른 것이 먼저, 없으면 켜 둔 것
   const pain = useAppStore((st) => st.session?.fit?.pain ?? st.care.pain);
   const cur = exById(currentId);
+  const all = useExerciseList();
   // 부위 칸 — 교체는 지금 부위로 시작하고, 다른 부위(다른 계열)로 바로 넘어갈 수 있다(12/18 선웅 님 노션). 추가는 전체로 시작
-  const [part, setPart] = useState<Part | 'all'>(mode === 'swap' && cur ? cur.part : 'all');
+  const [part, setPart] = useState<Part | 'all'>(first ?? (mode === 'swap' && cur ? cur.part : 'all'));
+  // 지금 부위(교체) · 골라 온 부위(내 몸에서)는 '전체' 바로 뒤에 — 골라져 있는 칸이 화면 밖에 있지 않게
+  const lead = cur?.part ?? first;
   const [q, setQ] = useState('');
 
-  // wide = 고른 부위에는 없어서 전체에서 찾았다. 교체는 지금 부위로 시작해서, '스쿼트'를 치면 가슴 안에서만 찾고
-  // 이유 없이 '없습니다'가 나왔다(12/24)
-  const { list, wide } = useMemo(() => {
+  // 고른 부위에 없으면 전체 → 집에서 하는 사람이면 헬스장 종목까지 → 그래도 없으면 가까운 종목. 어디서 찾았는지 한 줄로 말한다.
+  // 교체는 지금 부위로 시작해서, '스쿼트'를 치면 가슴 안에서만 찾고 이유 없이 '없습니다'가 나왔다(12/24)
+  const media = useMediaItems();
+  const { list, note, none } = useMemo(() => {
     const used = new Set(usedKey.split(',').filter(Boolean));
-    const hit = exMatcher(q);
-    const pick = (only?: Part) => exFilter({ place, ...(only ? { part: only } : {}) })
-      // 이미 세션에 들어있는 종목은 제외 — 중복되면 기록이 뭉개진다
-      .filter((x) => (mode === 'swap' ? x.id !== currentId : true) && !used.has(x.id))
-      .filter(hit);
-    // 바꿀 만한 것부터(12/25) — 같은 움직임이 위, 아픈 곳에 힘이 실리거나 내 기구로 못 하는 것은 맨 뒤. 예전엔 종목표 순서 그대로였다
-    const ctx = fitCtx(profile);
-    const sort = (l: Exercise[]) => (q.trim() ? l : pickOrder(l, mode === 'swap' && part === cur?.part ? currentId : null, ctx, pain));
-    const here = pick(part === 'all' ? undefined : part);
-    if (here.length || part === 'all' || !q.trim()) return { list: sort(here), wide: false };
-    const all = pick();
-    return { list: all, wide: all.length > 0 };
-  }, [place, part, q, usedKey, mode, currentId, cur?.part, profile, pain]);
+    // 이미 세션에 들어있는 종목은 제외 — 중복되면 기록이 뭉개진다
+    const free = all.filter((x) => (mode === 'swap' ? x.id !== currentId : true) && !used.has(x.id));
+    const mine = free.filter((x) => x.pl.includes(place));
+    const here = part === 'all' ? mine : ofPart(mine, part);
+    if (q.trim()) {
+      const found = exSearch(q, [here, mine, free]);
+      const n = found.list.length;
+      const run = tx('유산소는 운동 탭의 루틴에 따로 있어요.');
+      // 이미 들어 있어서 뺀 종목을 찾는 중이면 그렇다고 — '없습니다'는 앱에 없는 종목처럼 읽혔고, 이름을 그대로 쳤는데 다른 종목만 나오기도 했다
+      const gone = [currentId, ...used].flatMap((id) => exById(id) ?? []);
+      const had = gone.find((x) => exSame(q, x)) ?? (!n || found.near ? exFind(q, gone)[0] : undefined);
+      const already = had ? tx('{n} · 이미 이 목록에 있어요', { n: had.n }) : '';
+      if (!n || found.near) {
+        if (had) return { list: [], note: '', none: already };
+        if (cardioOnly(q) || (!n && cardioFor(q))) return { list: [], note: '', none: run };
+      }
+      return {
+        list: found.list as (Exercise | null)[],
+        note: !n ? '' : already || (cardioOnly(q) ? run : found.near ? tx('같은 이름은 없어서 가까운 종목을 찾았어요')
+          : found.at === 2 ? tx('집에서 하는 종목에는 없어서 전체에서 찾았어요')
+          : found.at === 1 && part !== 'all' ? tx('{part}에는 없어서 전체에서 찾았어요', { part: PART_LABEL[part] }) : ''),
+        none: '',
+      };
+    }
+    // 바꿀 만한 것부터(12/25) — 같은 움직임이 위, 아픈 곳에 힘이 실리거나 내 기구로 못 하는 것은 맨 뒤.
+    // 그 안에서 영상 있는 종목이 먼저, 글로 안내하는 종목은 머리말(null) 아래에(12/26)
+    const l = byMedia(media, pickOrder(here, mode === 'swap' && part === cur?.part ? currentId : null, fitCtx(profile), pain));
+    const cut = l.findIndex((x) => mediaRank(media, x.id) === 2);
+    return { list: cut > 0 ? [...l.slice(0, cut), null, ...l.slice(cut)] : l, note: '', none: '' };
+  }, [place, part, q, usedKey, mode, currentId, cur?.part, profile, pain, all, media]);
 
   return (
     <View style={[p.root, { paddingTop: insets.top + 16 }]}>
@@ -1511,7 +1661,7 @@ export function ExercisePicker({
       />
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={p.filterScroll} contentContainerStyle={p.filterRow} keyboardShouldPersistTaps="handled">
-        {(['all', ...(cur ? [cur.part] : []), ...PART_ORDER.filter((x) => x !== cur?.part)] as (Part | 'all')[]).map((k) => {
+        {(['all', ...(lead ? [lead] : []), ...PART_ALL.filter((x) => x !== lead)] as (Part | 'all')[]).map((k) => {
           const on = part === k;
           const label = k === 'all' ? tx('전체') : k === cur?.part && mode === 'swap' ? tx('{PART_LABEL} (지금)', { PART_LABEL: PART_LABEL[k] }) : PART_LABEL[k];
           return (
@@ -1525,7 +1675,7 @@ export function ExercisePicker({
 
       <FlatList
         data={list}
-        keyExtractor={(x) => x.id}
+        keyExtractor={(x) => x?.id ?? 'head'}
         contentContainerStyle={p.listInner}
         showsVerticalScrollIndicator={false}
         initialNumToRender={12}
@@ -1533,11 +1683,11 @@ export function ExercisePicker({
         windowSize={7}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        ListHeaderComponent={wide && part !== 'all'
-          ? <Text style={p.wide}>{tx('{part}에는 없어서 전체에서 찾았어요', { part: PART_LABEL[part] })}</Text>
-          : undefined}
-        ListEmptyComponent={<Text style={p.empty}>조건에 맞는 종목이 없습니다.</Text>}
-        renderItem={({ item }) => <PickerRow ex={item} hurt={jointWords(hurtsWhere(item.id, pain))} onPick={() => onPick(item.id)} />}
+        ListHeaderComponent={note ? <Text style={p.wide}>{note}</Text> : undefined}
+        ListEmptyComponent={<Text style={p.empty}>{none || '조건에 맞는 종목이 없습니다.'}</Text>}
+        renderItem={({ item }) => (item
+          ? <PickerRow ex={item} hurt={jointWords(hurtsWhere(item.id, pain))} onPick={() => onPick(item.id)} />
+          : <Text style={p.group} accessibilityRole="header">글로 안내하는 종목</Text>)}
       />
     </View>
   );
@@ -1550,7 +1700,7 @@ function PickerRow({ ex, hurt, onPick }: { ex: Exercise; hurt: string; onPick: (
       <ExerciseMedia exId={ex.id} rounded={10} style={p.thumb} dim={0.3} prefetch />
       <View style={{ flex: 1 }}>
         <Text style={p.name}>{ex.n}</Text>
-        <Text style={p.meta}>{PART_LABEL[ex.part]} · {ex.g} · {repsText(ex.r)}</Text>
+        <Text style={p.meta}>{PART_LABEL[ex.part]} · {ex.g} · {repsText(ex.r)}{isOneSide(ex.id) ? [' · ', '한쪽씩'] : null}</Text>
         {hurt ? <Text style={p.hurt}>{tx('{j}에 힘이 실려요', { j: hurt })}</Text> : null}
       </View>
       <Text style={p.pick}>선택</Text>
@@ -1596,6 +1746,16 @@ const s = themed(() => StyleSheet.create({
   },
   exName: { fontSize: 19, fontWeight: '800', color: colors.onMedia, letterSpacing: -0.3 },
   exPart: { fontSize: 12, color: colors.onMediaSub, marginTop: 3 },
+  exPending: { fontSize: 12, marginBottom: 3 },
+  exAlias: { fontSize: 12, fontWeight: '700', color: colors.onMedia, marginBottom: 3 },
+  // 영상도 사진도 없는 종목 — 자세 글(위) + 이름 · 처방(아래, 영상 위에 겹치던 것과 같은 자리)
+  guide: { position: 'absolute', left: 14, right: 14, top: 14 },
+  guideNote: { color: colors.muted, fontSize: 12 },
+  // 세로로 넘치면 옆 칸으로 넘겨 가린다 — 들어가는 글만 통째로 보인다
+  guideTips: { marginTop: 10, flexDirection: 'column', flexWrap: 'wrap', overflow: 'hidden' },
+  guideTip: { width: '100%', flexDirection: 'row', gap: 8, paddingBottom: 8 },
+  guideTxt: { flex: 1, minWidth: 0, fontSize: 13.5, lineHeight: 20, color: colors.ink },
+  mediaMetaWords: { paddingTop: 12 },
   // 테두리는 약하게(12/25) — 영상 위에서 세트 버튼만큼 세 보였다. 글자는 그대로
   swapBtn: { borderWidth: 1, borderColor: colors.mediaBadgeLine, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 7 },
   swapTop: { position: 'absolute', top: 10, right: 10 },
@@ -1658,6 +1818,7 @@ const s = themed(() => StyleSheet.create({
   grabZone: { height: 32, alignItems: 'center', justifyContent: 'center' },
   grab: { width: 44, height: 5, borderRadius: 3, backgroundColor: colors.line2 },
   compact: { position: 'absolute', left: 16 + THUMB + 12, right: 16, top: 8, height: THUMB, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  compactWords: { left: 16 },
   compactName: { fontSize: 18, lineHeight: 22, fontWeight: '800', color: colors.ink, letterSpacing: -0.3 },
   compactSub: { fontSize: 12.5, color: colors.mid, marginTop: 2 },
   compactBtn: { minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1, borderColor: colors.line2, justifyContent: 'center' },
@@ -1812,6 +1973,7 @@ const p = themed(() => StyleSheet.create({
   chipTxtOn: { color: colors.bg },
   listInner: { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 40 },
   wide: { fontSize: 13, color: colors.mid, paddingBottom: 10 },
+  group: { fontSize: 13, fontWeight: '700', color: colors.ink, marginTop: 10, marginBottom: 10 },
   empty: { color: colors.muted, fontSize: 13, textAlign: 'center', marginTop: 30 },
   row: {
     flexDirection: 'row', alignItems: 'center', gap: 12,

@@ -7,13 +7,19 @@ import { useAppStore } from '../../src/stores/appStore';
 import SessionPlayer from '../../src/components/SessionPlayer';
 import SessionSummary from '../../src/components/SessionSummary';
 import AppTour from '../../src/components/AppTour';
+import { CoachAsk } from '../../src/components/CoachAsk';
 import { sessionDocked, useSessionDocked } from '../../src/stores/sessionDock';
 import { GuideScope, newGuideScope, setGuideLayer, useGuideStore } from '../../src/stores/guideStore';
+import { useCovered } from '../../src/stores/popupStore';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { clearStaleWorkoutNotices, scheduleCheckinNotices, scheduleComeback, scheduleSubNotices, scheduleWorkoutTimes, useNudgePrefs } from '../../src/services/reminders';
+import { clearStaleWorkoutNotices, scheduleCheckinNotices, scheduleBack, scheduleComeback, scheduleSubNotices, scheduleWorkoutTimes, setResting, useNudgePrefs } from '../../src/services/reminders';
 import { checkinDueIn } from '../../src/components/body/progress';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { nextDayIdx } from '../../src/utils/stats';
+import { useToday } from '../../src/hooks/useToday';
+import { useTodayDay } from '../../src/hooks/useTodayDay';
+import { useLastRest } from '../../src/hooks/useResting';
+import { startHomeWidget } from '../../src/services/homeWidget';
 
 export default function TabLayout() {
   useThemeMode();
@@ -32,8 +38,12 @@ export default function TabLayout() {
     if (useAppStore.persist.hasHydrated()) { sweep(); return; }
     return useAppStore.persist.onFinishHydration(sweep);
   }, []);
+  // 홈 화면 · 잠금 화면 위젯(12/31) — 기록 · 루틴 · 식단이 바뀌면 따라간다
+  useEffect(() => startHomeWidget(), []);
   // 마지막 운동이 바뀔 때마다 "다시 시작" 알림을 다시 예약 (첫 운동을 마친 뒤 권한을 묻는다)
   const lastAt = useAppStore((s) => s.logs[0]?.createdAt ?? null);
+  // 운동 시간 알림은 기록에 적힌 날로 '오늘 했나'를 본다. 끝난 때로 보면 밤 12시를 넘겨 끝낸 사람의 오늘 알림이 사라진다(12/31)
+  const lastDay = useAppStore((s) => (s.logs[0] ? `${s.logs[0].date}T12:00:00` : null));
   // 세기 · 시간을 바꿔도 다시 예약한다. 첫 알림에는 다음에 할 운동 이름을 넣는다
   const nudge = useNudgePrefs();
   // 아픈 곳이 있으면 이름을 뺀다 — 무릎이 아픈 사람에게 '오늘 차례는 하체예요'가 갔다(12/25)
@@ -41,13 +51,20 @@ export default function TabLayout() {
   const nextName = useAppStore((s) => (s.plan && !s.care.pain.length ? s.plan.days[nextDayIdx(s.logs, s.plan)]?.name : undefined));
   // 집에서 운동하는 사람에게 헬스장 이야기를 보내지 않는다(12/26)
   const home = useAppStore((s) => s.profile?.env === 'home');
+  // 며칠 쉬겠다고 했으면(12/30) — 아래 예약들보다 먼저 정한다. 바뀌면 전부 다시 예약한다
+  const rest = useLastRest();
+  const restKey = rest ? `${rest.from}:${rest.back}` : '';
+  useEffect(() => { setResting(rest); void scheduleBack(); }, [restKey, nudge.level]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (lastAt) void scheduleComeback(lastAt, true, nextName, hurt, home);
-  }, [lastAt, nudge.level, nudge.hour, nudge.week, nextName, hurt, home]);
+  }, [restKey, lastAt, nudge.level, nudge.hour, nudge.week, nextName, hurt, home]);
   // 요일별 운동 시간 알림 — 운동 기록이 없어도 예약한다(새 사용자). 권한은 설정에서 켤 때 묻는다
+  // 오늘 할 날을 바꿔 두었으면 오늘 알림은 그 이름으로(12/28)
+  const { idx: todayIdx } = useTodayDay();
+  const todayName = useAppStore((s) => (s.plan && !s.care.pain.length ? s.plan.days[todayIdx]?.name : undefined));
   useEffect(() => {
-    void scheduleWorkoutTimes(lastAt, nextName);
-  }, [lastAt, nudge.week, nudge.remind, nextName]);
+    void scheduleWorkoutTimes(lastDay, nextName, false, todayName);
+  }, [restKey, lastDay, nudge.week, nudge.remind, nextName, todayName]);
   // 무료 체험 · 해지 예약이 끝나기 전 알림 — 구독 상태나 설정이 바뀌면 다시 예약한다
   const { sub, pro } = useEntitlement();
   useEffect(() => {
@@ -57,12 +74,15 @@ export default function TabLayout() {
   // 체크인을 마치면 남은 '아직이에요' 알림이 지워지고 다음 체크인 날로 다시 걸린다
   const project = useAppStore((s) => s.project);
   const checkins = useAppStore((s) => s.checkins);
-  const dueIn = useMemo(() => checkinDueIn(project, checkins, pro), [project, checkins, pro]);
+  // 남은 날은 날마다 하나씩 준다 — 어제 센 값으로 다시 예약하면(자정 뒤 알림 시간을 바꿨을 때) 알림이 하루 늦게 온다(12/28)
+  const today = useToday();
+  const dueIn = useMemo(() => checkinDueIn(project, checkins, pro), [project, checkins, pro, today]);
   useEffect(() => {
     void scheduleCheckinNotices(dueIn);
-  }, [dueIn, nudge.checkin, nudge.hour, nudge.week]);
+  }, [restKey, dueIn, nudge.checkin, nudge.hour, nudge.week]);
   const kbOpen = useKeyboardOpen();
   const touring = useGuideStore((s) => s.tour > 0);
+  const covered = useCovered();
   // 탭 화면이 두 벌 쌓여도 둘러보기는 보이는 벌에서만(src/stores/guideStore.ts)
   const [scope] = useState(newGuideScope);
   useFocusEffect(useCallback(() => { setGuideLayer(scope); }, [scope]));
@@ -92,9 +112,9 @@ export default function TabLayout() {
       {/* 탭은 화면 위에 떠 있다(src/components/TabBar.tsx) — 운동 중 · 키보드가 떴을 때는 숨긴다.
           form(종목과 자세)은 탭에 없고 운동 탭에서 들어간다.
           감싼 View — 둘러보기 중에는 톡백이 밑의 화면을 읽지 않게. collapsable 을 꺼 둬야 떠 있는 탭의 그림자(elevation)가 둘러보기 위로 올라오지 않는다 */}
-      <View style={{ flex: 1 }} collapsable={false} importantForAccessibility={touring ? 'no-hide-descendants' : 'auto'}>
+      <View style={{ flex: 1 }} collapsable={false} importantForAccessibility={touring || covered ? 'no-hide-descendants' : 'auto'}>
       <Tabs
-        screenOptions={{ headerShown: false }}
+        screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.bg } }}
         tabBar={(props) => <FloatingTabBar {...props} hidden={overlay || kbOpen} />}
       >
         <Tabs.Screen name="home" options={{ title: '오늘' }} />
@@ -110,6 +130,9 @@ export default function TabLayout() {
 
       {/* 화면 둘러보기 — 탭 위에만(위에 쌓이는 설정 같은 화면은 덮지 않는다). Modal 로 바꾸지 말 것 */}
       <AppTour path={pathname} busy={busy} typing={kbOpen} />
+
+      {/* 2D 코치 창(12/29) — 코치에게 한 말을 식단 · 루틴에 넣을지 그 탭에서 묻는다. 운동 화면 · 요약 · 둘러보기 중에는 거둔다 */}
+      <CoachAsk path={pathname} busy={overlay || touring} />
 
       {session && <SessionPlayer />}
       <SessionSummary />

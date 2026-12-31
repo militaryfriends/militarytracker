@@ -9,6 +9,7 @@ import ExerciseMedia from '../../../src/components/ExerciseMedia';
 import { TodayTune } from '../../../src/components/TodaySheet';
 import { routineById, routineDay, routineExercises } from '../../../src/data/routines';
 import { EQUIP_LABEL, LEVEL_LABEL, PART_LABEL } from '../../../src/data/exercises';
+import { dayIdsNow } from '../../../src/hooks/useTodayDay';
 import { useAppStore, useRestPrefs } from '../../../src/stores/appStore';
 import { undockSession } from '../../../src/stores/sessionDock';
 import { showAlert } from '../../../src/utils/alert';
@@ -79,7 +80,7 @@ export default function RoutineDayScreen() {
               }}
             />
             {/* 아픈 곳 · 시간이 걸려 있으면 아래 목록과 다르게 시작한다 — 무엇이 걸려 있는지 버튼 밑에(없으면 안 보인다) */}
-            {session ? null : <TodayTune quiet ids={plan.days[planDayIdx].ids} />}
+            {session ? null : <TodayTune quiet ids={dayIdsNow(planDayIdx)} />}
           </View>
         ) : null}
 
@@ -97,9 +98,12 @@ export default function RoutineDayScreen() {
               <Text style={s.exMeta}>
                 {PART_LABEL[e.part]} · {e.g}
               </Text>
-              <Text style={s.tagLine} numberOfLines={1}>
-                {[...e.eq.map((q) => t(EQUIP_LABEL[q])), t(LEVEL_LABEL[e.lv])].join(' · ')}
-              </Text>
+              <View style={s.tagRow}>
+                {e.eq.map((q) => (
+                  <View key={q} style={s.tag}><Text style={s.tagTxt}>{EQUIP_LABEL[q]}</Text></View>
+                ))}
+                <View style={s.tag}><Text style={s.tagTxt}>{LEVEL_LABEL[e.lv]}</Text></View>
+              </View>
             </View>
             <View style={s.exSets}>
               <Text style={s.exSetsNum}>{prescription(e, lv).sets}</Text>
@@ -146,7 +150,9 @@ const s = themed(() => StyleSheet.create({
   exOrder: { fontSize: 10, fontWeight: '800', color: colors.muted, letterSpacing: 1 },
   exName: { fontSize: 15, fontWeight: '700', color: colors.ink, marginTop: 2 },
   exMeta: { fontSize: 11, color: colors.muted, marginTop: 2 },
-  tagLine: { fontSize: 11, color: colors.muted, marginTop: 3 },
+  tagRow: { flexDirection: 'row', gap: 4, marginTop: 6, flexWrap: 'wrap' },
+  tag: { backgroundColor: colors.panel3, borderRadius: 5, paddingHorizontal: 6, paddingVertical: 2 },
+  tagTxt: { fontSize: 10, color: colors.muted, fontWeight: '600' },
   exSets: { alignItems: 'center', minWidth: 44 },
   exSetsNum: { fontFamily: FONT.num, fontSize: 24, lineHeight: 26, color: colors.ink },
   exSetsSub: { fontSize: 11, color: colors.muted },

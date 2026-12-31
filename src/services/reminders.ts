@@ -9,8 +9,9 @@
 import { useLayoutEffect, useState } from 'react';
 import { AppState, Linking, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import Constants from 'expo-constants';
 import {
-  NUDGE_DEFAULT, isNudgeHour, isNudgeLevel, isWeekHours, nudgeLevelFor, nudgePlan, nudgeTimes, workoutNotice, workoutTimes,
+  NUDGE_DEFAULT, firstName, isNudgeHour, isNudgeLevel, isWeekHours, nudgeLevelFor, nudgePlan, nudgeTimes, workoutNotice, workoutTimes,
   type Nudge, type NudgeHour, type NudgeLevel,
 } from '../utils/nudge';
 import { comebackLines, newMemo, parseMemo, type QuoteMemo } from '../utils/comebackLines';
@@ -21,8 +22,14 @@ import { getLang, tr } from '../i18n';
 import { checkinNotices } from '../utils/checkinNotice';
 import { showAlert } from '../utils/alert';
 import { hasNativePart } from '../utils/nativeBuild';
-import { REST_ENDS_KEY, restCountdownOn, startRestCountdown, stopRestCountdown } from './restCountdown';
+import {
+  REST_DROP_KEY, REST_ENDS_KEY, REST_NEXT_KEY, SET_SINCE_KEY, STATUS_TIME_KEY, restCountdownOn, setCountOn, startRestCountdown, startSetCount, statusTimeOn, stopRestCountdown,
+} from './restCountdown';
+import { onStopwatchTap, stopwatchClear, stopwatchOn, stopwatchShow } from './stopwatch';
+import type { StopwatchState } from '../utils/stopwatchState';
 import PALETTE from '../theme/palette.json';
+import { BACK_NOTICE } from '../data/careTalk';
+import { afterRest, backAt, missFrom, timesBack, type Rest } from '../utils/restDays';
 
 type N = typeof import('expo-notifications');
 let mod: N | null | undefined;
@@ -115,6 +122,30 @@ export async function notifPermission(): Promise<NotifPerm> {
   try { return await ensurePerm(n, false); } catch { return 'unsupported'; }
 }
 
+export type PushAddress = { token: string } | { why: 'unsupported' | 'denied' | 'failed' };
+/**
+ * 서버가 이 폰에 알림을 보낼 주소 — 관리자의 '새 의견 알림'에만 쓴다(12/31, feedbackPush.ts). 회원 알림은 전부 폰이 스스로 예약한다.
+ * 아이폰은 Expo 주소(지금까지의 빌드로도 된다. 푸시 권한 · 애플 푸시 키가 이미 있다).
+ * 안드로이드는 구글(FCM) 주소를 그대로 쓴다: 우리 서버가 같은 Firebase 라 따로 열쇠를 만들지 않고 바로 보낼 수 있다.
+ * google-services.json 이 든 1.1.5 (28) 빌드부터라, 그 전 빌드에서는 부르지 않는다(부르면 Firebase 가 없다는 오류가 난다).
+ */
+export async function pushToken(ask: boolean): Promise<PushAddress> {
+  const n = notifications();
+  if (!n || (Platform.OS === 'android' && !hasNativePart('androidPush'))) return { why: 'unsupported' };
+  try {
+    if (await ensurePerm(n, ask) !== 'granted') return { why: 'denied' };
+    if (Platform.OS === 'android') {
+      const { data } = await n.getDevicePushTokenAsync();
+      return typeof data === 'string' && data ? { token: data } : { why: 'failed' };
+    }
+    const projectId = (Constants.expoConfig?.extra as { eas?: { projectId?: string } } | undefined)?.eas?.projectId;
+    const { data } = await n.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
+    return data ? { token: data } : { why: 'failed' };
+  } catch {
+    return { why: 'failed' };
+  }
+}
+
 // ─── 설정(세기 · 시간) ──────────────────────────────────────────────────────
 /** sub = 구독 알림(무료 체험 · 구독이 끝나기 전) 켬/끔 — 기본 켬. checkin = 4주 체크인 날 알림 켬/끔 — 기본 켬 */
 /**
@@ -202,6 +233,34 @@ export function nudgePreview(level: NudgeLevel, hurt: boolean, home: boolean): N
   return comebackLines({ plan, level: lv, times, hurt, home, memo: quoteMemo ?? { ...newMemo(), seed: 'mt' }, now }).plan;
 }
 
+// ─── 쉬어 가기(12/30) ────────────────────────────────────────────────────────
+/** 회원이 쉬겠다고 한 동안(쉬고 와서 아직 운동하지 않은 것까지) — 이 사이에는 운동 알림을 예약하지 않는다. 구독 알림은 그대로다(utils/restDays.ts). 기기에 적는 곳은 appStore.careLog */
+let resting: Rest | null = null;
+export const setResting = (r: Rest | null): void => { resting = r; };
+const BACK_TAG = 'rest-back';
+/** 다시 시작하는 날 아침에 한 번. 결석 알림을 꺼 둔 사람은 부르지 않는다. 권한은 여기서 묻지 않는다 */
+export function scheduleBack(): Promise<void> { return serial(BACK_TAG, scheduleBackNow); }
+async function scheduleBackNow(): Promise<void> {
+  const n = notifications();
+  if (!n) return;
+  try {
+    if (await ensurePerm(n, false) !== 'granted') return;
+    const all = await n.getAllScheduledNotificationsAsync();
+    await Promise.all(all
+      .filter((x) => (x.content.data as { tag?: string } | undefined)?.tag === BACK_TAG)
+      .map((x) => n.cancelScheduledNotificationAsync(x.identifier)));
+    if (!resting || prefs.level === 'off') return;
+    const at = backAt(resting);
+    if (at.getTime() <= Date.now()) return;
+    await n.scheduleNotificationAsync({
+      content: { title: keepWords(tr(BACK_NOTICE.title)), body: keepWords(tr(BACK_NOTICE.body)), data: { tag: BACK_TAG, url: '/tabs/home' } },
+      trigger: { type: n.SchedulableTriggerInputTypes.DATE, date: at, channelId: CH_REMIND },
+    });
+  } catch (e) {
+    if (__DEV__) console.warn('[reminders:back]', e);
+  }
+}
+
 // ─── 예약 ───────────────────────────────────────────────────────────────────
 const TAG = 'comeback';
 
@@ -233,13 +292,17 @@ async function scheduleComebackNow(lastWorkoutIso: string | null, askPermission:
       .filter((x) => (x.content.data as { tag?: string } | undefined)?.tag === TAG)
       .map((x) => n.cancelScheduledNotificationAsync(x.identifier)));
     let plan = nudgePlan(nudgeLevelFor(prefs.level, hurt), dayName);
+    // 쉬겠다고 말하고 쉰 사람에게 매운말은 하지 않는다
+    const level = resting && prefs.level === 'hot' ? 'mild' : prefs.level;
+    if (level !== prefs.level) plan = nudgePlan(level, dayName);
     if (!plan.length) return;
     const now = Date.now();
-    const times = nudgeTimes(lastWorkoutIso, prefs.hour, now, prefs.week);
+    // 쉬겠다고 한 날은 결석으로 치지 않는다 — 돌아온 날부터 다시 센다(12/30)
+    const times = nudgeTimes(missFrom(lastWorkoutIso, resting), prefs.hour, now, prefs.week);
     booked = times;
     // 한마디는 한국어만 — 다른 언어는 nudge.ts 의 글이 사전을 거쳐 그대로 나간다
     if (getLang() === 'ko') {
-      const said = comebackLines({ plan, level: prefs.level === 'hot' ? 'hot' : 'mild', times, dayName, hurt, home, memo: await loadQuotes(), now });
+      const said = comebackLines({ plan, level: level === 'hot' ? 'hot' : 'mild', times, dayName, hurt, home, memo: await loadQuotes(), now });
       plan = said.plan;
       quoteMemo = said.memo;
       await AsyncStorage.setItem(QUOTES_KEY, JSON.stringify(said.memo)).catch(() => {});
@@ -265,11 +328,12 @@ const WORKOUT_TAG = 'workout-time';
  * 요일별로 정한 운동 시간에 부른다 — 오늘부터 7일 치를 예약하고, 앱을 열거나 운동을 기록할 때마다 다시 예약한다.
  * 꺼져 있거나 요일별 시간을 안 정했으면 예약된 것을 지우기만 한다.
  * askPermission: 설정에서 사용자가 직접 켰을 때만 true.
+ * todayName: 오늘 할 날의 이름(12/28) — 하체로 바꿔 둔 날에도 '오늘 차례는 가슴'이라고 불렀다. 첫 알림이 오늘 것일 때만 쓴다.
  */
-export function scheduleWorkoutTimes(lastWorkoutIso: string | null, dayName?: string, askPermission = false): Promise<void> {
-  return serial(WORKOUT_TAG, () => scheduleWorkoutTimesNow(lastWorkoutIso, dayName, askPermission));
+export function scheduleWorkoutTimes(lastWorkoutIso: string | null, dayName?: string, askPermission = false, todayName = dayName): Promise<void> {
+  return serial(WORKOUT_TAG, () => scheduleWorkoutTimesNow(lastWorkoutIso, dayName, askPermission, todayName));
 }
-async function scheduleWorkoutTimesNow(lastWorkoutIso: string | null, dayName?: string, askPermission = false): Promise<void> {
+async function scheduleWorkoutTimesNow(lastWorkoutIso: string | null, dayName: string | undefined, askPermission: boolean, todayName: string | undefined): Promise<void> {
   const n = notifications();
   if (!n) return;
   try {
@@ -280,9 +344,10 @@ async function scheduleWorkoutTimesNow(lastWorkoutIso: string | null, dayName?: 
       .filter((x) => (x.content.data as { tag?: string } | undefined)?.tag === WORKOUT_TAG)
       .map((x) => n.cancelScheduledNotificationAsync(x.identifier)));
     if (!on || !prefs.week) return;
-    const times = workoutTimes(prefs.week, lastWorkoutIso);
+    const { week } = prefs;
+    const times = timesBack((last) => workoutTimes(week, last), lastWorkoutIso, resting);
     for (let i = 0; i < times.length; i++) {
-      const p = workoutNotice(i === 0 ? dayName : undefined);
+      const p = workoutNotice(i === 0 ? firstName(times[0], dayName, todayName) : undefined);
       await n.scheduleNotificationAsync({
         content: { title: keepWords(tr(p.title)), body: keepWords(tr(p.body)), data: { tag: WORKOUT_TAG, url: '/tabs/home' } },
         trigger: { type: n.SchedulableTriggerInputTypes.DATE, date: times[i], channelId: CH_REMIND },
@@ -367,7 +432,7 @@ async function scheduleCheckinNoticesNow(dueIn: number | null, askPermission: bo
       .filter((x) => (x.content.data as { tag?: string } | undefined)?.tag === CHECKIN_TAG)
       .map((x) => n.cancelScheduledNotificationAsync(x.identifier)));
     if (!prefs.checkin || dueIn === null) return;
-    for (const p of checkinNotices(dueIn, true, prefs.hour, new Date(), prefs.week)) {
+    for (const p of afterRest(checkinNotices(dueIn, true, prefs.hour, new Date(), prefs.week), resting, (x) => x.at)) {
       await n.scheduleNotificationAsync({
         content: { title: keepWords(tr(p.title)), body: keepWords(tr(p.body)), data: { tag: CHECKIN_TAG, url: '/project/checkin' } },
         trigger: { type: n.SchedulableTriggerInputTypes.DATE, date: p.at, channelId: CH_REMIND },
@@ -425,7 +490,7 @@ async function scheduleWaistReminderNow(): Promise<'ok' | 'denied' | 'unsupporte
  */
 export async function cancelAccountNotices(): Promise<void> {
   // 휴식 끝 태그는 아래에서 선언된다 — 모듈을 읽을 때가 아니라 부를 때 모은다
-  const tags = new Set<string>([TAG, WORKOUT_TAG, SUB_TAG, WAIST_TAG, CHECKIN_TAG, 'preview', REST_TAG]);
+  const tags = new Set<string>([TAG, WORKOUT_TAG, SUB_TAG, WAIST_TAG, CHECKIN_TAG, BACK_TAG, 'preview', REST_TAG]);
   restSeq++;
   const n = notifications();
   if (!n) return;
@@ -450,6 +515,10 @@ const REST_ASKED = 'mt-rest-notif-asked';
 const NUDGE_ID = 'mt-rest-nudge';
 export const REST_NUDGE_SEC = 180;
 let restSeq = 0;
+/** 앱이 꺼진 동안 스톱워치 부품이 직접 '휴식 끝'을 알릴 때 쓰는 통로와 제목 — 아래 scheduleRestAlert 와 같은 것 */
+export function restBell(): { bell: string; bellTitle: string } {
+  return { bell: Platform.OS === 'android' ? restChannel() : '', bellTitle: tr('휴식 끝, 다음 세트 시작!') };
+}
 
 /** keepNudge — 휴식이 제 시간에 끝나 지우는 것이면 '3분 무응답' 알림은 남긴다(건너뛰기 · 운동 종료면 같이 지운다) */
 export async function cancelRestAlert(o?: { keepNudge?: boolean }): Promise<void> {
@@ -596,8 +665,9 @@ async function offerExactAlarm(again: () => void): Promise<void> {
 //  · 앱을 떠나 있는 동안 알림 목록에 조용히 떠 있는 '운동 중' 한 줄(소리 · 배너 없음):
 //      쉬는 중 → 휴식이 끝나는 시각 + [+30초] [건너뛰기] / 세트 차례 → 다음 세트 + [세트 완료]
 //    [세트 완료]를 누르면 그 세트가 기록되고 다음 휴식이 시작된다 — 이렇게 한 종목을 알림에서 끝낼 수 있다.
-// 초 단위로 줄어드는 숫자(잠금 화면 · 다이내믹 아일랜드 · 상태바 카운트다운)는 코드만으로는 못 만든다 —
-// 새 빌드(iOS 라이브 액티비티 · 안드로이드 크로노미터 알림)가 필요하다.
+// 초 단위로 줄어드는 · 올라가는 시간은 코드만으로는 못 만든다. 부품이 든 빌드에서만 나온다:
+//  · 안드로이드 services/restCountdown — 알림창의 한 줄(1.1.4 의 빌드 26 부터), 상태 표시줄 · 잠금 화면(안드로이드 16, 그다음 빌드부터)
+//  · 아이폰 services/liveActivity — 잠금 화면 · 다이내믹 아일랜드
 // 버튼은 앱을 앞으로 가져오지 않는다. 운동 화면(SessionPlayer)이 떠 있는 동안 onWorkoutAction 으로 듣는다.
 // 실기기에서 아직 확인하지 못했다(12/23): 앱이 뒤에 있을 때 버튼이 듣는 쪽에 닿는지 — 아이폰 · 안드로이드 둘 다 봐야 한다.
 export type WorkoutAction = 'done' | 'more' | 'skip';
@@ -614,6 +684,8 @@ const LIVE_ID = 'mt-workout-live';
 export const CH_LIVE = 'workout-live-v2';
 /** 알림 버튼 [+30초] */
 export const NOTICE_MORE_SEC = 30;
+/** 쉬는 중에만 붙는 버튼의 글자 — 휴식이 끝나면 부품이 이 글자의 버튼을 뺀다 */
+const skipLabel = () => tr('휴식 끝내기');
 let catsFor = '';
 async function ensureCategories(n: N): Promise<boolean> {
   // 버튼 글자는 등록할 때 정해진다 — 앱 언어가 바뀌면 다시 등록한다
@@ -623,7 +695,7 @@ async function ensureCategories(n: N): Promise<boolean> {
     const bg = { opensAppToForeground: false };
     const done = { identifier: ACT_DONE, buttonTitle: key, options: bg };
     const more = { identifier: ACT_MORE, buttonTitle: tr('+30초'), options: bg };
-    const skip = { identifier: ACT_SKIP, buttonTitle: tr('휴식 끝내기'), options: bg };
+    const skip = { identifier: ACT_SKIP, buttonTitle: skipLabel(), options: bg };
     await n.setNotificationCategoryAsync(CAT_SET, [done, more]);
     await n.setNotificationCategoryAsync(CAT_REST, [more, skip]);
     await n.setNotificationCategoryAsync(CAT_MORE, [more]);
@@ -639,7 +711,8 @@ async function ensureCategories(n: N): Promise<boolean> {
  * 앱을 떠나 있는 동안 알림 목록에 떠 있는 '운동 중' 한 줄 — 소리 · 배너 없이.
  * kind 'rest' = 쉬는 중([+30초] [휴식 끝내기]), 'set' = 다음 세트 차례(oneTap 이면 [세트 완료] [+30초])
  * endsAt — 쉬는 중이면 휴식이 끝나는 시각. 부품이 든 안드로이드 빌드에서는 남은 시간이 알림에서 스스로 줄고,
- * 끝나는 순간 이 한 줄이 사라진다(services/restCountdown).
+ * 끝나는 순간 '3세트 차례'와 끝난 뒤 흐른 시간으로 바뀐다(12/28, services/restCountdown). 쉬는 동안 폰을 잠그고 바로 세트를 시작해도 시간이 보이게.
+ * 옛 부품이 든 빌드 26 에서는 예전처럼 사라진다.
  * 부품이 없는 안드로이드 빌드(1.1.2 · 1.1.3 · 1.1.4)에서는 끝나는 시각에 이 한 줄을 '다음 세트 차례'로 바꿔 끼울 것을 폰에 맡겨 둔다(아래 swapAtRestEnd).
  */
 let liveSeq = 0;
@@ -671,12 +744,24 @@ async function dropSwap(n: N): Promise<void> {
 }
 export async function showWorkoutNotice(o: {
   title: string; body: string; kind: 'rest' | 'set'; oneTap: boolean; endsAt?: number | null;
+  /** 큰 숫자 스톱워치(services/stopwatch)가 든 안드로이드 빌드(27)에서 쓰는 것 — 그 빌드에서는 다른 값 대신 이것만 쓴다 */
+  watch?: StopwatchState;
+  /** 세트를 시작한 시각 — 하는 중일 때만. 부품이 있으면 흐른 시간이 올라간다 */
+  since?: number | null;
+  /**
+   * 쉬는 중일 때만: 휴식이 끝난 뒤의 제목(예: '3세트 차례' · '다음 종목 차례'). 안 주면 '다음 세트 차례'.
+   * 다음에 할 것이 없으면(마지막 종목의 마지막 세트 뒤) null — 끝나는 순간 예전처럼 사라진다
+   */
+  nextTitle?: string | null;
 }): Promise<void> {
   if (o.kind === 'rest') leftInRest = true;
   const seq = ++liveSeq;
+  if (o.watch && stopwatchOn()) return showStopwatch(o.watch, seq);
   const count = o.kind === 'rest' && !!o.endsAt && restCountdownOn();
-  // 쉬는 중이 아니면 세는 것부터 그만둔다(쉬는 중이면 아래에서 새로 얹고, 그때 앞의 것은 버려진다)
-  if (!count) stopRestCountdown();
+  const up = o.kind === 'set' && !!o.since && setCountOn();
+  // 앞의 것을 세는 일부터 그만둔다(쉬는 중이면 아래에서 새로 얹는다). 안 그러면 앞의 휴식이 막 끝나는 순간에 [+30초]를 눌렀을 때
+  // 부품이 앞 휴식의 '세트 차례'를 지금 올리는 새 한 줄 위에 덮어 쓸 수 있다(12/28)
+  stopRestCountdown();
   const n = notifications();
   if (!n) return;
   try {
@@ -696,7 +781,13 @@ export async function showWorkoutNotice(o: {
         body: keepWords(o.body),
         sound: false,
         // 끝나는 시각은 글자로 넣는다 — 부품이 이 값이 같은 알림에만 카운트다운을 얹는다(앞의 알림을 새 알림으로 착각하지 않게)
-        data: { tag: LIVE_TAG, ...(count ? { [REST_ENDS_KEY]: String(o.endsAt) } : {}) },
+        data: {
+          tag: LIVE_TAG, ...(count ? { [REST_ENDS_KEY]: String(o.endsAt) } : {}), ...(up ? { [SET_SINCE_KEY]: String(o.since) } : {}),
+          // 휴식이 끝나는 순간에는 앱이 얼려져 있기 쉽다 — 바꿔 쓸 제목과 뺄 버튼을 미리 맡긴다(12/28)
+          ...(count && o.nextTitle !== null ? { [REST_NEXT_KEY]: keepWords(o.nextTitle || tr('다음 세트 차례')), [REST_DROP_KEY]: skipLabel() } : {}),
+          // 시간이 있는 한 줄이면 상태 표시줄 · 잠금 화면에도 띄워 달라고 부탁한다(안드로이드 16, 12/28)
+          ...((count || up) && statusTimeOn() ? { [STATUS_TIME_KEY]: '1' } : {}),
+        },
         ...(cats && cat ? { categoryIdentifier: cat } : {}),
         // 안드로이드: 앱 이름 옆에 '운동 중', 아이콘 · 버튼 글자는 포인트 색 — 알림 목록에서 다른 알림과 한눈에 갈리게(12/25)
         ...(Platform.OS === 'android'
@@ -707,7 +798,8 @@ export async function showWorkoutNotice(o: {
     });
     // 그 사이 다른 한 줄을 띄웠거나 지웠으면(liveSeq) 얹지 않는다
     if (count && o.endsAt && seq === liveSeq) startRestCountdown(LIVE_ID, o.endsAt);
-    // 스스로 줄어드는 부품이 없으면 끝나는 시각에 바꿔 끼울 것을 맡긴다(부품이 있으면 그쪽이 끝나는 순간 한 줄을 지운다)
+    if (up && o.since && seq === liveSeq) startSetCount(LIVE_ID, o.since);
+    // 스스로 줄어드는 부품이 없으면 끝나는 시각에 바꿔 끼울 것을 맡긴다(부품이 있으면 그쪽이 끝나는 순간 한 줄을 바꾼다)
     if (o.kind === 'rest' && o.endsAt && !count && Platform.OS === 'android' && seq === liveSeq) {
       await swapAtRestEnd(n, o.endsAt, o.body, cats && o.oneTap ? CAT_SET : null);
       // 맡기는 사이에 한 줄을 지웠으면(앱으로 돌아왔다) 맡긴 것도 거둔다. 새 한 줄을 띄운 것이면 그쪽이 다시 맡긴다
@@ -718,9 +810,24 @@ export async function showWorkoutNotice(o: {
   }
 }
 
+/** 스톱워치 알림 — 권한과 채널은 여기서 챙기고, 띄우기부터 버튼까지는 부품이 맡는다 */
+async function showStopwatch(w: StopwatchState, seq: number): Promise<void> {
+  const n = notifications();
+  if (!n) return;
+  try {
+    if ((await n.getPermissionsAsync()).status !== 'granted') return;
+    await ensureChannels(n);
+    if (seq !== liveSeq) return; // 그 사이 앱으로 돌아왔거나 새로 띄웠다
+    await stopwatchShow(w, CH_LIVE); // 모두 한 줄짜리 글이라 단어 잇기(keepWords)가 필요 없다
+  } catch (e) {
+    if (__DEV__) console.warn('[reminders:stopwatch]', e);
+  }
+}
+
 export async function clearWorkoutNotice(): Promise<void> {
   liveSeq++;
   stopRestCountdown();
+  stopwatchClear();
   const n = notifications();
   if (!n) return;
   await dropSwap(n);
@@ -744,18 +851,22 @@ export async function clearStaleWorkoutNotices(): Promise<void> {
 export function onWorkoutAction(run: (a: WorkoutAction) => void, onOpen?: () => void): () => void {
   const n = notifications();
   if (!n) return () => {};
+  const off = onStopwatchTap((what) => {
+    if (what === 'open') onOpen?.();
+    else if (what === 'done' || what === 'more' || what === 'skip') run(what);
+  });
   const sub = n.addNotificationResponseReceivedListener((r) => {
     const a = ACT[r.actionIdentifier];
     if (a) { run(a); return; }
     const tag = (r.notification.request.content.data as { tag?: unknown } | undefined)?.tag;
     if (tag === REST_TAG || tag === LIVE_TAG) onOpen?.();
   });
-  return () => sub.remove();
+  return () => { sub.remove(); off(); };
 }
 
 // ─── 알림을 눌러 열기(12/21 시스템 검수 7) ────────────────────────────────────
 // 예약할 때 data.url 을 넣었지만 받는 곳이 없어, '무료 체험이 곧 끝나요'를 눌러도 설정이 아니라 마지막 화면이 열렸다.
-const TAP_ROUTES = ['/tabs/home', '/profile/settings', '/profile/edit', '/project/checkin'];
+const TAP_ROUTES = ['/tabs/home', '/profile/settings', '/profile/edit', '/profile/feedback-admin', '/project/checkin'];
 type Response = import('expo-notifications').NotificationResponse;
 
 /** 알림을 눌렀을 때(앱이 꺼져 있다 켜진 경우 포함) 허용한 화면이면 go(url). 돌려준 함수로 끊는다 */

@@ -5,16 +5,24 @@ import {
 import { Text } from '../../src/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { FONT, PressableScale, PRESS_SCALE, TYPE } from '../../src/ui';
 import { showAlert } from '../../src/utils/alert';
+import { saySorry } from '../../src/utils/sorry';
+import { DIET_FAIL, DIET_KEPT } from '../../src/data/sorry';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { calcBodyStats, effectiveWeight, FOOD_LABEL, goalLabel } from '../../src/utils/body';
+import { leftAsk } from '../../src/utils/leftAsk';
+import { mealsAsk } from '../../src/utils/mealsAsk';
+import { putDraft } from '../../src/stores/coachDraftStore';
+import { avoidOf, planToEat } from '../../src/utils/myPlan';
 import { generateDiet, SubscriptionRequired, QuotaExceeded } from '../../src/services/aiService';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
-import { ProBadge } from '../../src/components/ProLock';
-import { saveProfile } from '../../src/services/authService';
+import { useKeyboardInset } from '../../src/hooks/useKeyboardInset';
+import { useToday } from '../../src/hooks/useToday';
+import { PlanLock } from '../../src/components/PlanMark';
 import { localDate } from '../../src/services/workoutService';
 import { SourcesLink } from '../../src/components/SourcesLink';
 import { TabFade } from '../../src/components/TabBar';
@@ -30,6 +38,8 @@ import { fmtDateKo } from '../../src/utils/stats';
 import { GoalCard } from '../../src/components/meal/GoalCard';
 import { MealLog } from '../../src/components/meal/MealLog';
 import { MyPlan } from '../../src/components/meal/MyPlan';
+import { WhyLine } from '../../src/components/WhyLine';
+import { useFoodWhy } from '../../src/hooks/useCareWhy';
 
 /**
  * 당겨서 새로고침 표시가 도는 최대 시간 — 서버 읽기(getDocsFromServer)에는 제한 시간이 없어, 연결이 물려 답이 안 오면
@@ -57,24 +67,25 @@ function DietWaitNote({ hasDiet }: { hasDiet: boolean }) {
   );
 }
 
-
 export default function DietScreen() {
   useThemeMode();
   const router = useRouter();
   const scrollRef = useRef<ScrollViewInstance>(null);
   useGuideScroll('diet', scrollRef);
   const user = useAuthStore((s) => s.user);
-  const patchUser = useAuthStore((s) => s.patchUser);
   const hydrating = useAuthStore((s) => s.hydrating);
   const profile = useAppStore((s) => s.profile);
   const weights = useAppStore((s) => s.weights);
   // 진행 중인 내 변화 프로젝트가 있으면 칼로리 · 단백질은 지금 단계 값(엔진)
   const bodyProject = useAppStore((s) => s.project);
   const diet = useAppStore((s) => s.diet);
+  // 짜 둔 끼니도 지금의 못 먹는 음식에 맞춘다 — 적어 둔 글은 두고 권할 때만 뺀다(12/28)
+  const avoid = useMemo(() => avoidOf(profile?.allergy), [profile?.allergy]);
+  const planned = useMemo(() => planToEat(diet, avoid), [diet, avoid]);
+  const foodWhy = useFoodWhy(diet);
   const dietLoading = useAppStore((s) => s.dietLoading);
   const setDiet = useAppStore((s) => s.setDiet);
   const setDietLoading = useAppStore((s) => s.setDietLoading);
-  const setProfile = useAppStore((s) => s.setProfile);
   const { can } = useEntitlement();
   // 목표 칼로리·매크로는 계속 무료다. 구독으로 열리는 건 '하루 식단 구성'.
   const canDiet = can('ai_diet');
@@ -82,22 +93,16 @@ export default function DietScreen() {
   const canPhoto = can('photo_meal');
   const meals = useAppStore((s) => s.meals);
   const setMeals = useAppStore((s) => s.setMeals);
-  const today = localDate();
+  // 앱을 켜 둔 채 자정을 넘기거나 다음 날 돌아와도 새 오늘(다른 탭과 같은 한 곳에서 본다)
+  const today = useToday();
   // 보고 있는 날 — 식단 기록의 날짜를 넘기면 위 하루 목표 카드도 그날 먹은 양으로 바뀐다(12/23).
   // 오늘을 보고 있으면 'null'로 둔다 — 자정을 넘겨 돌아오면 새 오늘이 보인다(전에는 어제에 머물러 아침이 어제 기록으로 들어갔다, 12/25)
   const [pickedDate, setPickedDate] = useState<string | null>(null);
   const date = pickedDate ?? today;
   const setDate = useCallback((d: string) => setPickedDate(d === localDate() ? null : d), []);
-  // 앱을 켜 둔 채 자정을 넘기면 화면이 저절로 다시 그려지지 않는다 — 탭에 돌아올 때 · 앱에 돌아올 때 · 자정에 한 번 그린다
-  const [, setDayTick] = useState(0);
-  useFocusEffect(useCallback(() => {
-    const seen = { day: localDate() };
-    const check = () => { const d = localDate(); if (d !== seen.day) { seen.day = d; setDayTick((n) => n + 1); } };
-    setDayTick((n) => n + 1);
-    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') check(); });
-    const every = setInterval(check, 60_000);
-    return () => { sub.remove(); clearInterval(every); };
-  }, []));
+  // 탭에 돌아올 때 한 번 다시 그린다 — 지금 시각으로 정하는 것(다음에 적을 끼니)이 옛 시각에 머물지 않게
+  const [, setFocusTick] = useState(0);
+  useFocusEffect(useCallback(() => { setFocusTick((n) => n + 1); }, []));
   const dayMeals = meals.filter((m) => m.date === date && m.userId === user?.uid);
   const eaten = dayMeals.reduce((a, m) => a + m.kcal, 0);
   const eatenP = dayMeals.reduce((a, m) => a + m.p, 0);
@@ -105,6 +110,17 @@ export default function DietScreen() {
 
   // 다시 담을 기록이 있을 때만 '최근 먹은 것 다시 담기'를 보인다 — 식사 가이드에 '최근' 탭이 생기는 조건과 같다
   const canReuse = useMemo(() => hasReusable(meals, user?.uid), [meals, user?.uid]);
+
+  // '내 식단' 목록은 접어 둔다(12/27) — 짜 둔 끼니는 위 기록 칸에 이미 보여서 아래에 같은 글이 한 벌 더 있었다.
+  // 직접 적거나 AI 로 채우는 동안은 펼친 채로 둔다(첫 끼니를 적자마자 접히면 이어서 못 적는다)
+  const [planOpen, setPlanOpen] = useState(false);
+  const hasPlan = !!diet?.meals.length;
+
+  // 적는 칸이 펼친 끼니를 따라 아래로 내려간다 — 키보드가 뜨면 그 끼니 칸을 맨 위로 올린다.
+  // 안드로이드는 창이 줄지 않아 키보드 높이만큼 스크롤 칸을 직접 줄인다(코치 탭과 같다)
+  const kb = useKeyboardInset();
+  const logY = useRef(0);
+  const liftLog = useCallback((y: number) => { scrollRef.current?.scrollTo({ y: Math.max(0, logY.current + y - 8), animated: true }); }, []);
 
   // 당겨서 새로고침(12/21 5차) — 5분을 기다리지 않고 바로 서버를 읽는다(다른 기기에서 한 기록 · 지우기를 바로 보려고)
   const [refreshing, setRefreshing] = useState(false);
@@ -180,18 +196,19 @@ export default function DietScreen() {
     }
     setDietLoading(true);
     setDietFail(null);
+    setPlanOpen(true);
     try {
       // 진행 중인 프로젝트가 있으면 서버가 지금 단계의 칼로리 · 끼니별 숫자를 정한다
       const next = await generateDiet(profile, st ?? undefined, bodyProject?.status === 'active' ? { projectId: bodyProject.id } : undefined);
       if (next.src === 'AI' || !diet?.meals.some((m) => m.m.trim())) setDiet({ ...next, createdAt: new Date().toISOString() });
       // AI 동의를 거절한 경우는 연결 문제가 아니다(12/21 검수 S3-10)
       else if (!(await hasAiConsent())) showAlert('AI 동의가 필요해요', '내 몸 › 설정에서 동의하면 조건에 맞게 새로 구성해요.');
-      else { showAlert('연결 실패', '식단을 새로 구성하지 못했습니다. 기존 식단을 유지합니다.'); setDietFail(t("새로 구성하지 못해 지금 식단을 그대로 뒀어요. 연결을 확인하고 'AI로 다시 채우기'를 눌러 주세요.")); }
+      else { saySorry('dietKept'); setDietFail(t(DIET_KEPT)); }
     } catch (e) {
       // 화면을 띄워 둔 사이에 구독이 끝난 경우
       if (e instanceof SubscriptionRequired) router.push('/subscribe?f=ai_diet');
       else if (e instanceof QuotaExceeded) showAlert('오늘 한도 초과', e.message);
-      else { showAlert('오류', '식단을 구성하지 못했습니다. 잠시 후 다시 시도해주세요.'); setDietFail(t('식단을 구성하지 못했어요. 잠시 후 위 버튼으로 다시 해 주세요.')); }
+      else { saySorry('diet'); setDietFail(t(DIET_FAIL)); }
     } finally {
       setDietLoading(false);
     }
@@ -206,19 +223,6 @@ export default function DietScreen() {
         { text: '다시 채우기', onPress: () => void genDiet() },
       ]);
     } else void genDiet();
-  }
-
-  async function applyTrendWeight() {
-    if (!user || !profile || !eff?.trend) return;
-    const next = { ...profile, weight: String(eff.trend) };
-    try {
-      await saveProfile(user.uid, next);
-      setProfile(next);
-      patchUser({ profile: next });
-      showAlert('기준 체중 갱신', t('{trend}kg으로 갱신했습니다. 목표 칼로리가 다시 계산됩니다.', { trend: eff.trend }));
-    } catch {
-      showAlert('오류', '저장에 실패했습니다. 잠시 후 다시 시도해주세요.');
-    }
   }
 
   if (!profile && hydrating) {
@@ -239,6 +243,9 @@ export default function DietScreen() {
     );
   }
 
+  // 보고 있는 날 먹은 것을 적은 질문(오늘이면 남은 양까지) — 누르면 코치 입력칸에 적히기만 한다. 보내는 것은 회원이다(12/28, 12/29)
+  const ask = mealsAsk(dayMeals, date === today ? leftAsk(st, eaten, eatenP) : null, date === today ? null : fmtDateKo(date));
+
   return (
     <SafeAreaView style={s.root} edges={['top']}>
       <View style={s.topbar}>
@@ -246,7 +253,7 @@ export default function DietScreen() {
         <Text style={s.meta} numberOfLines={1}>{st.tagline}</Text>
       </View>
 
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={{ flex: 1, paddingBottom: kb }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView ref={scrollRef} style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.mid} />}>
         {/* 하루 목표 — 고리 하나로(12/23). 계산식 · 계산 기준은 '계산 근거'를 눌러 펼친다 */}
@@ -270,45 +277,48 @@ export default function DietScreen() {
           <SourcesLink style={{ marginBottom: 4 }} />
         </GoalCard>
 
-        {/* 기준 체중과 추세가 벌어졌을 때만 */}
-        {eff?.shouldUpdate && (
-          <View style={s.driftBox}>
-            <Text style={s.driftTxt}>
-              {t('최근 추세 {trend}kg 로 기준({baseline}kg)과 {drift}kg 차이가 납니다.', { trend: eff.trend, baseline: eff.baseline, drift: Math.abs(eff.drift) })}
-            </Text>
-            <PressableScale style={s.driftBtn} onPress={applyTrendWeight}>
-              <Text style={s.driftBtnTxt}>기준 체중 갱신</Text>
-            </PressableScale>
+        {/* 식단 기록 — 하루 네 끼가 한 목록, 고른 끼니만 펼쳐서 글 · 사진을 한 칸에서(12/23, 12/27). 글로 적기는 누구나, 사진 읽기는 MAX */}
+        {user ? (
+          <View onLayout={(e) => { logY.current = e.nativeEvent.layout.y; }}>
+            <MealLog uid={user.uid} date={date} onDate={setDate} canPhoto={canPhoto} plan={planned} canReuse={canReuse} onWrite={liftLog} />
+          </View>
+        ) : null}
+
+        {/* 내 식단 — 평소 먹을 끼니. 직접 적고 고친다. AI 로 채우기는 구독. 아직 안 짠 사람에게는 접지 않고 바로 보인다 */}
+        {hasPlan ? (
+          <PressableScale scaleTo={PRESS_SCALE.card} style={s.linkRow} onPress={() => setPlanOpen((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: planOpen }}>
+            <Text style={[s.linkTitle, { flex: 1 }]}>내 식단 고치기</Text>
+            <Ionicons name={planOpen ? 'chevron-up' : 'chevron-down'} size={16} color={colors.muted} />
+          </PressableScale>
+        ) : (
+          <View style={s.sectionRow}>
+            <Text style={s.sectionLabel}>내 식단</Text>
+            {!canDiet && <PlanLock style={{ marginBottom: 12 }} />}
+            <Text style={s.sectionSub}>직접 적고 언제든 고쳐요</Text>
           </View>
         )}
-
-        {/* 식단 기록 — 글 · 사진을 한 칸에서, 끼니 · 시각별로(12/23). 글로 적기는 누구나, 사진 읽기는 맥스 */}
-        <View style={s.sectionRow}>
-          <Text style={s.sectionLabel}>식단 기록</Text>
-          <Text style={s.sectionSub}>글로 적거나 사진으로 · 누르면 고쳐요</Text>
-        </View>
-        {user ? <MealLog uid={user.uid} date={date} onDate={setDate} canPhoto={canPhoto} plan={diet} canReuse={canReuse} /> : null}
-
-        {/* 내 식단 — 평소 먹을 끼니. 직접 적고 고친다. AI 로 채우기는 구독 */}
-        <View style={s.sectionRow}>
-          <Text style={s.sectionLabel}>내 식단</Text>
-          {!canDiet && <ProBadge style={{ marginBottom: 12 }} />}
-          <Text style={s.sectionSub}>{diet?.src === 'AI' ? t('{FOOD_LABEL} 기준 · AI가 채움 · 고칠 수 있어요', { FOOD_LABEL: FOOD_LABEL[profile.food] }) : '직접 적고 언제든 고쳐요'}</Text>
-        </View>
-        <MyPlan plan={diet} onChange={setDiet} onAi={askAi} aiBusy={dietLoading} canAi={canDiet} />
+        {foodWhy ? <WhyLine {...foodWhy} /> : null}
+        {planOpen || !hasPlan ? (
+          <View style={hasPlan ? s.planBody : null}>
+            {diet?.src === 'AI' ? <Text style={s.planSrc}>{diet.food ? t('{FOOD_LABEL} 기준 · AI가 채움 · 고칠 수 있어요', { FOOD_LABEL: FOOD_LABEL[diet.food] }) : t('AI가 채움 · 고칠 수 있어요')}</Text> : null}
+            <MyPlan plan={diet} avoid={avoid} onChange={(p) => { setPlanOpen(true); setDiet(p); }} onAi={askAi} aiBusy={dietLoading} canAi={canDiet} />
+          </View>
+        ) : null}
         {dietLoading ? <DietWaitNote hasDiet={!!diet} /> : null}
         {!dietLoading && dietFail ? <Text style={s.dietNote} accessibilityLiveRegion="polite">{dietFail}</Text> : null}
 
         {/* 막다른 길 방지 — 다음 행동 */}
-        <PressableScale scaleTo={PRESS_SCALE.card} style={s.linkRow} onPress={() => router.push('/tabs/coach')} accessibilityRole="button">
+        <PressableScale scaleTo={PRESS_SCALE.card} style={s.linkRow} accessibilityRole="button"
+          onPress={() => { if (ask && user) putDraft(user.uid, ask); router.navigate('/tabs/coach'); }}>
           <View style={{ flex: 1 }}>
             <Text style={s.linkTitle}>AI 코치에게 물어보기</Text>
-            <Text style={s.linkSub}>대체 음식, 외식 메뉴, 보충제 등</Text>
+            {can('ai_coach') ? null : <PlanLock style={{ marginTop: 5 }} />}
+            <Text style={s.linkSub}>{ask ? '먹은 것을 적어서 물어봐요. 보내기 전에 고칠 수 있어요.' : '대체 음식, 외식 메뉴, 보충제 등'}</Text>
           </View>
           <Text style={s.basisChev}>›</Text>
         </PressableScale>
 
-        <Text style={s.notice}>일반적 영양 가이드이며 의학적 조언이 아닙니다.</Text>
+        <Text style={s.notice}>숫자는 추정값이에요. 일반적 영양 가이드이며 의학적 조언이 아닙니다.</Text>
       </ScrollView>
       </KeyboardAvoidingView>
       <TabFade />
@@ -342,17 +352,6 @@ const s = themed(() => StyleSheet.create({
   basisSub: { fontSize: 11, color: colors.muted, marginTop: 4 },
   basisChev: { fontSize: 20, color: colors.muted },
 
-  driftBox: {
-    backgroundColor: colors.goodBg, borderRadius: 14, padding: 14,
-    borderWidth: 1, borderColor: colors.goodLine, marginBottom: 10, gap: 10,
-  },
-  driftTxt: { fontSize: 12.5, color: colors.ink, lineHeight: 19 },
-  driftBtn: {
-    alignSelf: 'flex-start', backgroundColor: colors.ink,
-    borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8,
-  },
-  driftBtnTxt: { fontSize: 12, fontWeight: '700', color: colors.bg },
-
   sectionLabel: { ...TYPE.label, color: colors.muted, marginBottom: 12, marginTop: 8 },
   sectionRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 8, flexWrap: 'wrap' },
   sectionSub: { fontSize: 11, color: colors.muted },
@@ -364,6 +363,8 @@ const s = themed(() => StyleSheet.create({
     backgroundColor: colors.panel, borderRadius: 14, padding: 14,
     borderWidth: 1, borderColor: colors.line, marginTop: 12,
   },
+  planBody: { marginTop: 10 },
+  planSrc: { fontSize: 11, color: colors.muted, marginBottom: 8, marginLeft: 4 },
   linkTitle: { fontSize: 13.5, fontWeight: '700', color: colors.ink },
   dietNote: { fontSize: 12, color: colors.mid, textAlign: 'center', marginTop: 8, lineHeight: 18 },
   linkSub: { fontSize: 11, color: colors.muted, marginTop: 3 },

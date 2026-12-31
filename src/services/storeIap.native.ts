@@ -8,6 +8,7 @@ import { Platform } from 'react-native';
 import { playChangeMode } from '../config/entitlements';
 import { pickPackages, REVENUECAT } from '../config/revenuecat';
 import { WAITLIST_TAGS } from '../utils/waitlistOffer';
+import { MAX_WAIT_IOS, MAX_WAIT_TAGS, dealFits, isMaxWaitTag, type MaxWaitDeal, type MaxWaitMonths } from '../utils/maxWait';
 import { t as tx } from '../i18n';
 
 export interface StorePackage { id: string; productId: string; price: string; raw: unknown; /** 무료 체험 기간(예: '1개월') — 없으면 체험 없음 */ trial?: string; /** 숫자 가격 · 통화(연간 환산용) */ amount?: number; currency?: string }
@@ -63,9 +64,14 @@ export async function loadPackages(uid: string): Promise<StorePackage[]> {
   }));
 }
 
+/** RevenueCat 기본 가격표에 적어 둔 쪽지(Offerings › default › Metadata) */
+export async function offeringNote(uid: string): Promise<Record<string, unknown>> {
+  return (await (await ensure(uid)).getOfferings()).current?.metadata ?? {};
+}
+
 type Opt = NonNullable<RcPackage['product']['subscriptionOptions']>[number];
 type RcPackage = Parameters<RC['purchasePackage']>[0];
-const isWaitlistOpt = (o: { tags?: string[] | null }): boolean => (o.tags ?? []).some((t) => WAITLIST_TAGS.includes(t));
+const isWaitlistOpt = (o: { tags?: string[] | null }): boolean => (o.tags ?? []).some((t) => WAITLIST_TAGS.includes(t) || isMaxWaitTag(t));
 
 /**
  * Android 일반 구매에 쓸 옵션 — 대기자 전용 혜택(개발자 지정, 3개월 · 1개월 무료)은 빼고 고른다.
@@ -106,7 +112,7 @@ export async function buyPackage(uid: string, pkg: StorePackage, oldProductId?: 
     const def = k.product.defaultOption;
     const pick = Platform.OS === 'android' && def && isWaitlistOpt(def) ? normalOption(k.product) : null;
     const change = Platform.OS === 'android' && oldProductId
-      ? { oldProductIdentifier: oldProductId.split(':')[0], replacementMode: p.STORE_REPLACEMENT_MODE[playChangeMode(oldProductId, pkg.productId)] }
+      ? { oldProductIdentifier: oldProductId.split(':')[0], replacementMode: p.STORE_REPLACEMENT_MODE[playChangeMode(oldProductId, pkg.productId, await freeLeft(p))] }
       : null;
     if (pick) await p.purchaseSubscriptionOption(pick, change);
     else await p.purchasePackage(k, null, change);
@@ -170,6 +176,61 @@ export async function waitlistTrialLeft(uid: string, productId: string): Promise
   const S = p.INTRO_ELIGIBILITY_STATUS;
   const st = (await p.checkTrialOrIntroductoryPriceEligibility([productId]))?.[productId]?.status;
   return st === S.INTRO_ELIGIBILITY_STATUS_ELIGIBLE ? true : st === S.INTRO_ELIGIBILITY_STATUS_INELIGIBLE ? false : null;
+}
+
+/** 스토어의 무료 기간이 얼마나 남았나(ms). 무료가 아니면 0 */
+async function freeLeft(p: RC): Promise<number> {
+  const e = (await p.getCustomerInfo()).entitlements.active[REVENUECAT.entitlement];
+  return e?.periodType?.toUpperCase() === 'TRIAL' ? Math.max(0, Date.parse(e.expirationDate ?? '') - Date.now()) || 0 : 0;
+}
+
+/** 이 스토어 계정의 구독이 지금 무료 기간인가. 미리 취소해 둔 무료도 무료다 */
+export async function inFreePeriod(uid: string): Promise<boolean> {
+  const info = await (await ensure(uid)).getCustomerInfo();
+  return info.entitlements.active[REVENUECAT.entitlement]?.periodType?.toUpperCase() === 'TRIAL';
+}
+
+/** 대기자가 MAX 로 올릴 때의 혜택(utils/maxWait.ts)을 스토어에서 찾는다. 없거나 약속과 다르면 null */
+async function findMaxWait(p: RC, k: RcPackage, months: MaxWaitMonths) {
+  const { price: full, priceString: after } = k.product;
+  if (Platform.OS === 'ios') {
+    const d = (k.product.discounts ?? []).find((x) => x.identifier === MAX_WAIT_IOS[months]);
+    return d && dealFits({ cycles: d.cycles, unit: d.periodUnit, every: d.periodNumberOfUnits, amount: d.price }, months, full)
+      ? { discount: d, option: null, deal: { months, price: d.priceString, after } } : null;
+  }
+  const o = (k.product.subscriptionOptions ?? []).find((x) => (x.tags ?? []).includes(MAX_WAIT_TAGS[months]));
+  const ph = o?.introPhase;
+  return o && ph && !o.freePhase && dealFits({ cycles: ph.billingCycleCount, unit: ph.billingPeriod?.unit, every: ph.billingPeriod?.value, amount: ph.price.amountMicros / 1e6 }, months, full)
+    ? { discount: null, option: o, deal: { months, price: ph.price.formatted, after } } : null;
+}
+
+export async function maxWaitDeal(uid: string, pkg: StorePackage, months: MaxWaitMonths): Promise<MaxWaitDeal | null> {
+  return (await findMaxWait(await ensure(uid), pkg.raw as RcPackage, months))?.deal ?? null;
+}
+
+/**
+ * 그 혜택으로 MAX 결제창을 연다. 혜택을 못 찾거나 애플 서명을 못 받으면 'missing': 보여 준 값과 다른 값으로 팔지 않는다.
+ * Android 는 CHARGE_FULL_PRICE: 무료를 끝내고 첫 달 값(혜택 값)을 오늘 내고, 오늘부터 한 달씩 센다.
+ * 차액 방식(CHARGE_PRORATED_PRICE)은 결제일을 무료가 끝나는 날로 두어 '올린 날부터 몇 달'이라는 약속과 어긋난다.
+ */
+export async function buyMaxWait(uid: string, pkg: StorePackage, months: MaxWaitMonths, oldProductId: string): Promise<'done' | 'cancelled' | 'missing'> {
+  const p = await ensure(uid);
+  const k = pkg.raw as RcPackage;
+  const hit = await findMaxWait(p, k, months);
+  if (!hit) return 'missing';
+  try {
+    if (hit.option) {
+      await p.purchaseSubscriptionOption(hit.option, { oldProductIdentifier: oldProductId.split(':')[0], replacementMode: p.STORE_REPLACEMENT_MODE.CHARGE_FULL_PRICE });
+    } else {
+      const signed = await p.getPromotionalOffer(k.product, hit.discount!).catch(() => undefined);
+      if (!signed) return 'missing';
+      await p.purchaseDiscountedPackage(k, signed);
+    }
+    return 'done';
+  } catch (e) {
+    if ((e as { userCancelled?: boolean })?.userCancelled) return 'cancelled';
+    throw e;
+  }
 }
 
 /** 결제는 끝났는데 앱이 꺼져 서버에 못 적었을 때 — RevenueCat 에 다시 올린다 */

@@ -8,16 +8,24 @@ import { colors, themed, useThemeMode } from '../theme';
 import { useCountUp, DURATION, EASE, FONT, PressableScale, celebrate, haptic, TYPE } from '../ui';
 import { useAppStore } from '../stores/appStore';
 import { exForLog, PART_LABEL } from '../data/exercises';
-import { fmtVolume, fmtSetDetail, weekDates } from '../utils/stats';
+import { fmtVolume, fmtSetDetail, fmtSets, isTimed, weekDates } from '../utils/stats';
 import { daysSinceFirst, prsBeaten, weekHitToday } from '../utils/rateMoment';
 import { localDate } from '../services/workoutService';
 import { useScreenSize } from '../ui/screenSize';
 import { t as tx, fmtDate } from '../i18n';
 import { useAuthStore } from '../stores/authStore';
+import { calcBodyStats } from '../utils/body';
+import { proteinLeft } from '../utils/leftAsk';
+import { eatenOn } from '../utils/todayEaten';
 import { healthHeart, type HealthHeart } from '../services/health';
 import { askRating } from '../services/rating';
+import { signalNudge } from '../services/subNudge';
 import { flushPendingLogs } from '../services/sync';
+import { LOG_HOLD, LOG_REFUSED, LOG_STILL } from '../data/sorry';
 import { withDeadline } from '../utils/deadline';
+import { yearWorkout } from '../utils/year2027';
+import { carefulNow } from '../services/nudgeLedger';
+import { LOGS_KEEP } from '../services/session';
 
 /** 큰 숫자 칸용 — '35분 12초'는 칸 폭을 넘어 두 줄로 꺾인다. 1분 넘으면 분만 */
 const fmtStatTime = (sec: number): string => (sec >= 60 ? tx('{v}분', { v: Math.round(sec / 60) }) : tx('{sec}초', { sec }));
@@ -49,6 +57,11 @@ export default function SessionSummary() {
       prs: prsBeaten(prev.prIds, new Set(earlier.flatMap((l) => l.exercises.map((x) => x.id)))),
       weekHit: weekHitToday(lifted.map((l) => l.date), weekDates(), st.plan?.days.length ?? 0, localDate(new Date())),
       joinedDays: daysSinceFirst(Date.now(), [useAuthStore.getState().user?.createdAt, ...st.logs.map((l) => l.createdAt)]),
+    }).then(() => {
+      // 별점이 먼저다. 별점 창을 부른 날은 구독 안내 창이 스스로 비킨다(utils/subNudge.ts)
+      const did = new Set(earlier.flatMap((l) => l.exercises.map((x) => x.id)));
+      const top = prev.exercises.find((x) => prev.prIds.includes(x.id) && did.has(x.id) && x.best);
+      if (top?.best) signalNudge({ kind: 'record', exId: top.id, best: top.best });
     });
   }, [summary]);
   // 내용은 요약이 생길 때 새로 올라온다(등장 모션 · 숫자 올라오기 · 폭죽이 그때 한 번)
@@ -88,12 +101,12 @@ function UnsavedNote() {
     }
     const refused = mine.some((l) => l.createdAt in (st.pendingRejects ?? {}));
     setNote(refused
-      ? tx('서버가 이 기록을 받지 않았어요. 기록은 이 기기에 있어요.')
-      : tx('아직 연결되지 않았어요. 기록은 이 기기에 있고, 연결되면 저절로 올라가요.'));
+      ? tx(LOG_REFUSED)
+      : tx(LOG_STILL));
   }
   return (
     <View style={s.warn}>
-      <Text style={s.warnTxt}>서버에 올리지 못해 이 기기에 보관했어요. 연결되면 저절로 올라가요.</Text>
+      <Text style={s.warnTxt}>{LOG_HOLD}</Text>
       {note ? <Text style={[s.warnTxt, { marginTop: 6, color: colors.mid }]} accessibilityLiveRegion="polite">{note}</Text> : null}
       <PressableScale style={s.warnBtn} onPress={() => { void retry(); }} disabled={busy} accessibilityRole="button"
         accessibilityLabel={tx('지금 다시 올리기')}>
@@ -101,6 +114,33 @@ function UnsavedNote() {
       </PressableScale>
     </View>
   );
+}
+
+/**
+ * '운동 후 식단 보기' 아래 한 마디 — 오늘 남은 단백질(12/28). 오늘 · 식단 탭과 같은 목표 · 같은 기록에서 센다.
+ * 오늘 적은 끼니가 있을 때만: 안 적은 날의 '120g 남음'은 사실이 아닐 수 있다.
+ */
+function useProteinLeft(): number | null {
+  const uid = useAuthStore((st) => st.user?.uid);
+  const meals = useAppStore((st) => st.meals);
+  const profile = useAppStore((st) => st.profile);
+  const weights = useAppStore((st) => st.weights);
+  const project = useAppStore((st) => st.project);
+  const eaten = eatenOn(meals, uid, localDate());
+  const goal = eaten ? calcBodyStats(profile, weights, project) : null;
+  const left = eaten && goal ? proteinLeft(goal, eaten.p) : 0;
+  return left >= 5 ? left : null;
+}
+
+/** 1월에만 : 올해의 첫 운동이면 한 줄(12/29). 새해를 앞두고 가입한 사람의 첫 운동에도. 위기 · 먹는 문제를 말한 지 얼마 안 된 사람에게는 쉰다 */
+function useYearLine(endedAt?: string, sets?: number): string | null {
+  const [line] = useState(() => {
+    const u = useAuthStore.getState().user;
+    if (!u || !endedAt || !sets || carefulNow()) return null;
+    const k = yearWorkout({ logs: useAppStore.getState().logs, uid: u.uid, endedAt, joined: localDate(new Date(u.createdAt ?? 0)), keep: LOGS_KEEP });
+    return k === 'first' ? tx('2027년의 1번이에요.') : k === 'early' ? tx('2027년을 남들보다 먼저 시작하셨네요.') : null;
+  });
+  return line;
 }
 
 function SummaryBody() {
@@ -121,6 +161,11 @@ function SummaryBody() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const heart = useWorkoutHeart(summary?.endedAt, summary?.durationSec);
+  const protein = useProteinLeft();
+  /** 이 화면이 뜬 때 — '운동 완료'를 두 번 누르면 뜨자마자 '확인'이 눌려 결과를 못 봤다(12/31) */
+  const shownAt = useRef(0);
+  useEffect(() => { shownAt.current = Date.now(); }, [summary?.endedAt]);
+  const yearLine = useYearLine(summary?.endedAt, summary?.totalSets);
   // 안드로이드 뒤로 버튼 = 확인. 듣는 곳이 없어 앱이 내려가거나 탭 아래 화면으로 넘어가고, 돌아오면 이 화면이 그대로 떠 있었다(12/25)
   // 알림으로 연 화면이 위에 떠 있으면 그 화면이 뒤로 가기를 받는다(운동 화면과 같은 규칙)
   const onTabs = usePathname().startsWith('/tabs');
@@ -142,9 +187,10 @@ function SummaryBody() {
       <Animated.View style={[{ flex: 1 }, riseAnim]}>
       <ScrollView contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
         <View style={s.topRow}>
-          <Text style={s.eyebrow}>{tx('{toLocaleDateString} · 운동 완료', { toLocaleDateString: fmtDate(new Date(), { month: 'long', day: 'numeric', weekday: 'long' }) })}</Text>
+          <Text style={s.eyebrow}>{tx('{toLocaleDateString} · 운동 완료', { toLocaleDateString: fmtDate(summary.date ? `${summary.date}T12:00:00` : new Date(), { month: 'long', day: 'numeric', weekday: 'long' }) })}</Text>
         </View>
         <Text style={s.title}>{tx('{dayName} 끝.', { dayName: summary.dayName })}</Text>
+        {yearLine ? <Text noTr style={s.year}>{yearLine}</Text> : null}
 
         {!summary.saved && <UnsavedNote />}
 
@@ -166,7 +212,7 @@ function SummaryBody() {
               return (
                 <Text key={id} style={s.prLine}>
                   {exForLog(id)?.n ?? id}
-                  {ex?.best ? <Text style={s.prVal}>  {fmtSetDetail(ex.best)}</Text> : null}
+                  {ex?.best ? <Text style={s.prVal}>  {fmtSetDetail(ex.best, isTimed(id))}</Text> : null}
                 </Text>
               );
             })}
@@ -187,7 +233,7 @@ function SummaryBody() {
                 <Text style={s.exMeta}>{tx('{v} · {sets}세트 {v2}', { v: e ? PART_LABEL[e.part] : '', sets: x.sets, v2: x.volume > 0 ? tx(' · 볼륨 {fmtVolume}', { fmtVolume: fmtVolume(x.volume) }) : '' })}</Text>
               </View>
               <Text style={s.exSets} numberOfLines={2}>
-                {(x.detail ?? []).map(fmtSetDetail).join('  ')}
+                {fmtSets(x.id, x.detail ?? [])}
               </Text>
             </View>
           );
@@ -200,12 +246,13 @@ function SummaryBody() {
 
       {/* 방금 끝낸 사람이 할 일은 확인하고 닫기 — 채운 버튼은 그것 하나(12/25). 개인 기록은 위 상자를 누르면, 지난 기록은 오늘 · 내 몸 탭에 있다 */}
       <View style={[s.foot, { paddingBottom: insets.bottom + 20 }]}>
-        <PressableScale style={s.ghost} accessibilityRole="button"
+        <PressableScale style={[s.ghost, protein !== null && s.ghostTwo]} accessibilityRole="button"
           onPress={() => { setSummary(null); router.push('/tabs/diet'); }}>
           <Text style={s.ghostTxt}>운동 후 식단 보기</Text>
+          {protein !== null ? <Text style={s.ghostSub}>{tx('단백질 {p}g 남음', { p: protein })}</Text> : null}
         </PressableScale>
         <PressableScale style={s.primary} accessibilityRole="button"
-          onPress={() => setSummary(null)}>
+          onPress={() => { if (Date.now() - shownAt.current > 700) setSummary(null); }}>
           <Text style={s.primaryTxt}>확인</Text>
         </PressableScale>
       </View>
@@ -257,6 +304,7 @@ const s = themed(() => StyleSheet.create({
   scroll: { paddingHorizontal: 20, paddingBottom: 24 },
   eyebrow: { fontSize: 12, fontWeight: '600', color: colors.muted },
   title: { fontSize: 42, fontWeight: '800', color: colors.ink, letterSpacing: -1.6, lineHeight: 48, marginTop: 4 },
+  year: { fontSize: 21, lineHeight: 29, fontWeight: '800', color: colors.ink, letterSpacing: -0.4, marginTop: 8 },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 32 },
 
   warn: {
@@ -308,6 +356,9 @@ const s = themed(() => StyleSheet.create({
     paddingVertical: 15, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center',
   },
   ghostTxt: { color: colors.mid, fontSize: 14, fontWeight: '600', textAlign: 'center' },
+  // 두 줄이어도 옆 '확인'과 같은 높이
+  ghostTwo: { paddingVertical: 8 },
+  ghostSub: { color: colors.muted, fontSize: 11, marginTop: 1, textAlign: 'center', fontVariant: ['tabular-nums'] },
   primary: {
     flex: 1, backgroundColor: colors.red, borderRadius: 26,
     paddingVertical: 15, alignItems: 'center', justifyContent: 'center',

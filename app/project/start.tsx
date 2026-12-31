@@ -17,8 +17,9 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { PressableScale, haptic } from '../../src/ui';
 import { useAuthStore } from '../../src/stores/authStore';
+import { guideForNew } from '../../src/stores/guideStore';
 import { useAppStore } from '../../src/stores/appStore';
-import { useOnboardDraft } from '../../src/stores/onboardDraft';
+import { reviveDraft, useOnboardDraft } from '../../src/stores/onboardDraft';
 import { saveAnalysis } from '../../src/services/bodyService';
 import { generateDiet, generatePlan, startProject, SubscriptionRequired } from '../../src/services/aiService';
 import { saveOnboarding } from '../../src/services/authService';
@@ -29,7 +30,8 @@ import { jointWords } from '../../src/data/joints';
 import { profileFromAnalysis } from '../../src/components/body/format';
 import { recordProfileWeight } from '../../src/services/profileWeight';
 import type { BodyProject, DietPlan, Plan } from '../../src/types';
-import { STRATEGIES, type Strategy } from '../../src/utils/projection';
+import { STRATEGIES, startRefOf, type Strategy } from '../../src/utils/projection';
+import { unfinishedProject } from '../../src/utils/resumeStart';
 import { t as tx } from '../../src/i18n';
 
 const STEPS = [
@@ -50,7 +52,7 @@ const doneOf = (t: string) => t.replace('확인하는 중입니다', '확인했�
 export default function ProjectStartScreen() {
   useThemeMode();
   const router = useRouter();
-  const { project: projectRef, tkg, tm } = useLocalSearchParams<{ project?: string; tkg?: string; tm?: string }>();
+  const { project: projectRef, tkg, tm, resume } = useLocalSearchParams<{ project?: string; tkg?: string; tm?: string; resume?: string }>();
   const user = useAuthStore((st) => st.user);
   const patchUser = useAuthStore((st) => st.patchUser);
   const [step, setStep] = useState(0);
@@ -73,6 +75,7 @@ export default function ProjectStartScreen() {
     if (running.current || !user) return;
     running.current = true;
     setError(null);
+    if (!user.onboardingDone) reviveDraft();
     // 저장만 다시 할 때는 앞 단계 표시(체크 · 설명)를 그대로 둔다
     if (!ready.current) {
       setStep(0);
@@ -80,7 +83,9 @@ export default function ProjectStartScreen() {
     }
     const st = useAppStore.getState();
     const a = st.analysis;
-    const ref = (STRATEGIES as readonly string[]).includes(projectRef ?? '') ? (projectRef as Strategy) : null;
+    // 준비하다 꺼진 앱이 다시 켜졌다(12/30 시뮬레이션) : 프로젝트는 이미 서버에 있으니 다시 만들지 않고, 그 프로젝트로 루틴부터 잇는다
+    const kept = resume && !user.onboardingDone && a ? unfinishedProject(st.project, a.id) : null;
+    const ref = kept?.strategy ?? ((STRATEGIES as readonly string[]).includes(projectRef ?? '') ? (projectRef as Strategy) : null);
     const note = (i: number, t: string) => setLines((l) => { const n = [...l]; n[i] = t; return n; });
     // 5) 저장 — 온보딩 중이었다면 여기서 끝난다
     const finish = async (r: NonNullable<typeof ready.current>) => {
@@ -95,6 +100,7 @@ export default function ProjectStartScreen() {
       st.setProfile(r.profile);
       st.setPlan(r.plan);
       if (r.diet) st.setDiet(r.diet);
+      if (!user.onboardingDone) guideForNew();
       patchUser({ onboardingDone: true, profile: r.profile });
       recordProfileWeight(user.uid, r.profile, r.createdAt);
       useOnboardDraft.getState().reset();
@@ -134,7 +140,8 @@ export default function ProjectStartScreen() {
       // 2) 프로젝트 — 서버가 엔진으로 다시 계산한 값
       // 내 목표(무게 · 기간) — 서버가 같은 엔진(planTarget)으로 다시 계산한다
       const target = tkg || tm ? { ...(tkg ? { kg: Number(tkg) } : {}), ...(tm ? { months: Number(tm) } : {}) } : undefined;
-      const proj: BodyProject = await timed(() => startProject(a.id, ref, target));
+      // 감량 카드에서 '감량만'을 골랐으면 그 이름으로 보낸다(12/29) — 구독 화면을 거쳐 와도 고른 기간은 분석에 남아 있다
+      const proj: BodyProject = await timed(() => kept ? Promise.resolve(kept) : startProject(a.id, target ? ref : startRefOf(ref, a.input.cutOnly), target));
       st.setProject(proj);
       st.setAnalysis({ ...useAppStore.getState().analysis!, decision: 'started' });
       haptic.tap();
@@ -186,13 +193,14 @@ export default function ProjectStartScreen() {
     } catch (e) {
       running.current = false;
       if (e instanceof SubscriptionRequired) {
-        router.replace(`/subscribe?f=body_project&project=${ref ?? ''}`);
+        // 적은 목표(무게 · 기간)를 같이 돌려준다 — 빠뜨리면 구독하고 돌아왔을 때 내 목표가 아니라 카드 목표로 시작됐다(12/29)
+        router.replace(`/subscribe?f=body_project&project=${ref ?? ''}${tkg ? `&tkg=${tkg}` : ''}${tm ? `&tm=${tm}` : ''}`);
         return;
       }
       haptic.error();
       setError(e instanceof Error && e.message ? e.message : '프로젝트를 시작하지 못했습니다. 잠시 후 다시 시도해주세요.');
     }
-  }, [user, projectRef, tkg, tm, router, patchUser]);
+  }, [user, projectRef, tkg, tm, resume, router, patchUser]);
 
   useEffect(() => {
     run();

@@ -154,7 +154,7 @@ export default function WaitlistAdmin() {
         return;
       }
       const label = testerDays === 90 ? '3개월' : '1개월';
-      showAlert('맥스 주기', t('{who}에게 맥스 {label}을 줄까요? 결제 없이 바로 시작되고 끝나면 무료로 돌아갑니다.', { who: hit.name ? `${hit.name}(${email})` : email, label }), [
+      showAlert('MAX 주기', t('{who}에게 MAX {label}을 줄까요? 결제 없이 바로 시작되고 끝나면 무료로 돌아갑니다.', { who: hit.name ? `${hit.name}(${email})` : email, label }), [
         { text: '취소', style: 'cancel' },
         { text: '주기', onPress: () => grantTester(hit.uid, email, label) },
       ]);
@@ -168,7 +168,7 @@ export default function WaitlistAdmin() {
     try {
       const call = httpsCallable(functions, 'subGrant', { timeout: 30_000 });
       await call({ uid, days: testerDays, plan: 'max', note: '지인 테스터' }); // i18n-skip — 서버 기록용 메모
-      showAlert('완료', t('{email}에 맥스 {label}을 줬어요. 앱을 다시 열면 바로 보여요.', { email, label }));
+      showAlert('완료', t('{email}에 MAX {label}을 줬어요. 앱을 다시 열면 바로 보여요.', { email, label }));
       setTesterEmail('');
     } catch (e) {
       showAlert('실패', (e as Error)?.message || '주지 못했습니다.');
@@ -229,9 +229,9 @@ export default function WaitlistAdmin() {
             Tally 응답을 CSV 로 내려받아 그대로 붙여 넣으세요. 이메일 · 휴대폰 번호는 서버에 해시로만 저장됩니다.
             명단에 있는 사람은 결제 수단을 등록하면 무료 기간을 받고, 무료 기간이 끝나면 월 구독으로 자동 결제됩니다(그 전에 언제든 취소).
           </Text>
-          <SectionLabel>지인 테스터 · 바로 맥스 주기</SectionLabel>
+          <SectionLabel>지인 테스터 · 바로 MAX 주기</SectionLabel>
           <Text style={s.lead}>
-            가입한 계정 이메일을 넣으면 그 계정에 맥스를 바로 줍니다. 결제 수단 등록이 필요 없고, 기간이 끝나면 저절로 무료로 돌아갑니다(자동 결제 없음).
+            가입한 계정 이메일을 넣으면 그 계정에 MAX를 바로 줍니다. 결제 수단 등록이 필요 없고, 기간이 끝나면 저절로 무료로 돌아갑니다(자동 결제 없음).
           </Text>
           <TextInput style={s.input} value={testerEmail} onChangeText={setTesterEmail} placeholder={t('가입한 계정 이메일')}
             placeholderTextColor={colors.placeholder} autoCapitalize="none" autoCorrect={false} keyboardType="email-address"
@@ -244,7 +244,7 @@ export default function WaitlistAdmin() {
               </PressableScale>
             ))}
           </View>
-          <PrimaryBtn label="이 계정에 맥스 주기" loading={busy} disabled={busy || !testerEmail.trim()} onPress={askTester} />
+          <PrimaryBtn label="이 계정에 MAX 주기" loading={busy} disabled={busy || !testerEmail.trim()} onPress={askTester} />
 
           <SectionLabel>혜택 기간</SectionLabel>
           <View style={s.chips}>

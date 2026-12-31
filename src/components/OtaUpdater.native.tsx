@@ -18,6 +18,7 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../services/firebase';
 import { APP_CONFIG_PATH } from '../services/appConfig';
 import { useAppStore } from '../stores/appStore';
+import { usePopup } from '../stores/popupStore';
 import { deferOtaOn } from '../utils/otaDefer';
 import { colors, themed, useThemeMode } from '../theme';
 
@@ -28,6 +29,7 @@ const RELOAD_RETRY_MS = 30 * 1000;
 export function OtaUpdater() {
   useThemeMode();
   const [applying, setApplying] = useState(false);
+  usePopup(applying);
   const requiredAfter = useRef<number | null>(null);
   const fetched = useRef(false);
   const inflight = useRef<Promise<boolean> | null>(null);

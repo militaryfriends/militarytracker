@@ -2,25 +2,33 @@ import { prescription, repsText, sessionMinutes } from '../../src/utils/prescrip
 import { LoadingSkeleton } from '../../src/components/LoadingSkeleton';
 import { PlanRetry } from '../../src/components/PlanRetry';
 import { hasHydrated } from '../../src/stores/appStore';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   View, ScrollView, StyleSheet, ActivityIndicator, Modal,
 } from 'react-native';
 import { Text } from '../../src/components/Text';
+import { PlanLock, lockLabel } from '../../src/components/PlanMark';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, usePathname, useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { showAlert } from '../../src/utils/alert';
+import { saySorry } from '../../src/utils/sorry';
+import { PLAN_FAIL } from '../../src/data/sorry';
 import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
 import { TodayTune, useTodayFit } from '../../src/components/TodaySheet';
+import { WhyLine } from '../../src/components/WhyLine';
+import { useTodayWhy } from '../../src/hooks/useCareWhy';
 import { focusFits } from '../../src/utils/todayFit';
 import { useAuthStore } from '../../src/stores/authStore';
-import { exById, exByIds, EQUIP_LABEL, PART_LABEL } from '../../src/data/exercises';
+import { exById, exByIds, EQUIP_LABEL, PART_ALL, PART_LABEL, type Part } from '../../src/data/exercises';
 import { addonSource, routineById } from '../../src/data/routines';
-import { nextDayIdx } from '../../src/utils/stats';
+import { useDayIds, useTodayDay, useTodayOnly } from '../../src/hooks/useTodayDay';
+import { planKey } from '../../src/utils/todayDay';
 import { commitPlan } from '../../src/services/sync';
+import { clearTodayOnly } from '../../src/services/coachDo';
 import { useAppLocked } from '../../src/stores/lockStore';
 import { useGuideSpots } from '../../src/stores/guideStore';
+import { usePopup } from '../../src/stores/popupStore';
 import { generatePlan, SubscriptionRequired, QuotaExceeded } from '../../src/services/aiService';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { buildLocalPlan } from '../../src/utils/planner';
@@ -35,10 +43,9 @@ import { addExercise, carryAddons, detachAddon, detachEmpties, removeExercise, M
 import { addonSkip } from '../../src/utils/addonFilter';
 import { t, tr } from '../../src/i18n';
 import { ExercisePicker } from '../../src/components/SessionPlayer';
-import { moveInDay } from '../../src/utils/planEdit';
+import { dayForPart, moveInDay } from '../../src/utils/planEdit';
 import type { Plan } from '../../src/types';
 
-const NO_IDS: string[] = [];
 const SRC_LABEL: Record<string, string> = { AI: 'AI 구성', LOCAL: '자동 구성', PRESET: '프리셋 루틴' };
 
 /**
@@ -73,31 +80,52 @@ export default function PlanScreen() {
   const restPrefs = useRestPrefs();
   const session = useAppStore((s) => s.session);
   const startSession = useAppStore((s) => s.startSession);
-  // 처음 열면 오늘 할 날(다음 차례)이 골라져 있다 — 홈의 '오늘 할 일'과 같은 날
-  const logs = useAppStore((s) => s.logs);
-  const [activeDay, setActiveDay] = useState(() => nextDayIdx(logs, plan));
-  // 플랜이 화면보다 늦게 오면(앱을 막 켰을 때) 그때 오늘 차례로 맞춘다 — 직접 고른 뒤에는 건드리지 않는다
-  const picked = useRef(false);
-  useEffect(() => {
-    if (plan && !picked.current) setActiveDay(nextDayIdx(logs, plan));
-  }, [plan, logs]);
+  // 열면 오늘 할 날이 골라져 있다 — 오늘 탭 · 코치와 같은 날(12/28).
+  // 위의 날 칸을 누르는 것은 그 날 루틴을 보고 고치는 것이라 오늘 할 날을 바꾸지 않는다. 그 날을 '시작'하면 그때 오늘 운동이 된다
+  const { idx: todayIdx } = useTodayDay();
+  const pickDay = useAppStore((s) => s.pickDay);
+  const [viewDay, setViewDay] = useState<number | null>(null);
+  const activeDay = viewDay ?? todayIdx;
+  // 오늘 할 날 · 플랜이 바뀌었거나 다른 탭에 다녀오면 다시 오늘 할 날부터. 종목 자세를 보고 돌아올 때는 보던 날 그대로
+  const pkey = planKey(plan);
+  useEffect(() => { setViewDay(null); }, [todayIdx, pkey]);
+  const pathname = usePathname();
+  useEffect(() => { if (/^\/tabs\/(?!plan|form)/.test(pathname)) setViewDay(null); }, [pathname]);
   const [busy, setBusy] = useState<'ai' | 'local' | null>(null);
   // 다시 구성이 실패한 방식 — 경고창 대신 버튼 아래에 '다시 시도'(12/21 UX 4-2: 모달은 닫으면 재시도 길이 사라진다)
   const [regenFail, setRegenFail] = useState<'ai' | 'local' | null>(null);
   // 그날 루틴 직접 고치기(12/20) — 편집 = 순서 바꾸기 · 빼기, 종목 추가는 편집 밖에서도
   const [editing, setEditing] = useState(false);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<Part | 'all' | null>(null);
   // 종목 추가 화면(Modal)이 앱 잠금 가림막 위로 뜨지 않게 — 잠긴 동안 숨었다가 풀리면 다시(12/21 7회차 A · 시14)
   const locked = useAppLocked();
+  usePopup(!!adding && !locked);
   useEffect(() => { setEditing(false); }, [activeDay]);
+  // 다른 탭에서 온 길(12/28) — ?day=2 는 그 날을 펴 두고(코치 '하체 날에 넣었어요'), ?add=chest 는 가슴을 하는 날에 넣을 종목을 고르게 한다(내 몸)
+  const { day: dayQ, add: addQ, tune: tuneQ } = useLocalSearchParams<{ day?: string; add?: string; tune?: string }>();
+  // ?tune=1 은 운동 조절 시트를 펴 둔다('시간이 없어요' · '아파서 쉬어요'라고 고른 사람, 12/29)
+  const [askTune, setAskTune] = useState(false);
+  useEffect(() => {
+    if (!tuneQ || !plan) return;
+    setAskTune(true);
+    router.setParams({ tune: undefined } as never);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tuneQ, !plan]);
+  useEffect(() => { if (askTune) setAskTune(false); }, [askTune]);
+  useEffect(() => {
+    if (!plan || (!dayQ && !addQ)) return;
+    const part = PART_ALL.find((x) => x === addQ);
+    const to = part ? dayForPart(plan, part, todayIdx) : Number(dayQ);
+    if (plan.days[to]) {
+      setViewDay(to);
+      if (part) openAdd(part, to);
+    }
+    router.setParams({ day: undefined, add: undefined } as never);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dayQ, addQ, !plan]);
   // '자동 재구성'(결정형 알고리즘)은 무료다 — 구독 없이도 플랜을 새로 짤 수 있어야 한다
   const { can } = useEntitlement();
   const canAI = can('ai_plan');
-
-  // 다른 화면에서 루틴을 바꾸면 선택된 데이가 범위를 벗어날 수 있다
-  useEffect(() => {
-    if (plan && activeDay > plan.days.length - 1) setActiveDay(0);
-  }, [plan]);
 
   function regenerate(mode: 'ai' | 'local') {
     if (!profile || !user) {
@@ -149,9 +177,11 @@ export default function PlanScreen() {
       // 화면 먼저, 저장은 뒤에서(12/21) — 오프라인에서 저장을 기다리며 버튼이 끝없이 돌았다. 못 올린 건 기기에 표시해 두고 연결되면 올린다
       const fresh = next;
       void commitPlan(user.uid, () => fresh).then((r) => {
-        if (r === 'rejected') showAlert('저장하지 못했어요', '서버가 이 플랜을 받지 않았어요. 다시 구성해 주세요.');
+        if (r === 'rejected') saySorry('plan');
       });
-      setActiveDay(0);
+      // 날 이름이 같은 구성이 나와도 새 플랜이다 — 고른 날을 푼다
+      pickDay(null);
+      setViewDay(null);
       if (carried.moved.length && !fallbackReason) showAlert('새 플랜으로 바꿨어요', t('붙여 둔 {join}도 맞는 요일로 옮겼어요.', { join: carried.moved.join(' · ') }));
       if (fallbackReason) {
         showAlert('자동 구성으로 대체', t('{fallbackReason} 자동 알고리즘으로 구성했습니다.', { fallbackReason }));
@@ -173,8 +203,14 @@ export default function PlanScreen() {
     if (!plan || !user) return;
     void commitPlan(user.uid, (p) => fn(p, Math.min(activeDay, p.days.length - 1))).then((r) => {
       // 오프라인은 알리지 않는다(기기에 남고 연결되면 올라간다) — 서버가 거절했을 때만
-      if (r === 'rejected') showAlert('저장하지 못했어요', '서버가 이 변경을 받지 않았어요. 다음에 앱을 열면 서버의 루틴으로 돌아가요.');
+      if (r === 'rejected') saySorry('plan');
     });
+  }
+
+  /** 종목 고르기를 연다 — 하루 상한(12/21): 서버가 운동 기록 한 건에 종목 30개까지만 받는다 */
+  function openAdd(part: Part | 'all', at: number) {
+    if ((plan?.days[at]?.ids.length ?? 0) >= MAX_DAY_EX) showAlert('종목 추가', t('하루 루틴에 종목은 {v}개까지 넣을 수 있어요.', { v: MAX_DAY_EX }));
+    else setAdding(part);
   }
 
   /** 종목 빼기 — 확인 한 번(12/19 에 있던 확인 창이 12/20 편집 화면과 합치며 빠졌다, 12/21 검수 9) */
@@ -200,11 +236,15 @@ export default function PlanScreen() {
     }
     // 화면 먼저, 저장은 뒤에서(12/21 검수 3 · 4) — 저장을 기다리면 오프라인에서 눌러도 반응이 없었고, 그 사이 편집이 사라졌다
     const r = await commitPlan(user.uid, (p) => detachAddon(p, Math.min(activeDay, p.days.length - 1), rid));
-    if (r === 'rejected') showAlert('오류', '플랜을 저장하지 못했어요.');
+    if (r === 'rejected') saySorry('plan');
   }
 
   // 목록 · 숫자는 '운동 조절' 에서 고른 것까지 얹은 오늘 운동 — '시작'을 누르면 나오는 그대로(12/25). 편집은 저장된 루틴으로 한다
-  const fit = useTodayFit(plan?.days[Math.min(activeDay, plan.days.length - 1)]?.ids ?? NO_IDS);
+  // 코치 창에서 '오늘만' 바꾼 운동이 있으면 그것까지(12/29, utils/todayOnly.ts)
+  const only = useTodayOnly();
+  const dayIds = useDayIds(Math.min(activeDay, (plan?.days.length ?? 1) - 1));
+  const fit = useTodayFit(dayIds);
+  const why = useTodayWhy(Math.min(activeDay, (plan?.days.length ?? 1) - 1), dayIds, fit);
 
   const planChecked = useAuthStore((st) => st.planChecked);
   const loading = !plan && (hydrating || !planChecked || !hasHydrated());
@@ -255,7 +295,7 @@ export default function PlanScreen() {
         <Text style={s.title} accessibilityRole="header">운동</Text>
         <PressableScale hitSlop={8} style={s.topLink}
           onPress={() => (routine ? router.push(`/routine/${routine.id}`) : router.push('/routine'))}
-          accessibilityRole="button" accessibilityLabel={routine ? t('{name} 루틴 보기', { name: routine.name }) : '루틴 둘러보기'}>
+          accessibilityRole="button" accessibilityLabel={routine ? t('{name} 루틴 보기', { name: routine.name }) : t('루틴 둘러보기')}>
           <Text style={s.topLinkTxt} numberOfLines={1}>{routine ? routine.name : SRC_LABEL[plan.planSrc] ?? '맞춤 구성'} ›</Text>
         </PressableScale>
       </View>
@@ -267,7 +307,7 @@ export default function PlanScreen() {
           <PressableScale
             key={`${d.id}-${i}`}
             style={[s.pill, activeDay === i && s.pillActive]}
-            onPress={() => { picked.current = true; setActiveDay(i); }}
+            onPress={() => setViewDay(i)}
             accessibilityRole="tab"
             accessibilityState={{ selected: activeDay === i }}
             accessibilityLabel={t('{v}일차, {name}', { v: i + 1, name: d.name })}
@@ -289,7 +329,7 @@ export default function PlanScreen() {
               : t('{length}종목 {daySets}세트 · 약 {dayMin}분', { length: rows.length, daySets: fit.sets, dayMin: fit.minutes })}</Text>
             {editing ? null : (
               <View style={s.tune}>
-                <TodayTune ids={day.ids} days={plan.days} dayIdx={dayIdx} onOtherDay={(i) => { picked.current = true; setActiveDay(i); }} />
+                <TodayTune ids={dayIds} days={plan.days} dayIdx={dayIdx} ask={askTune} onOtherDay={(i) => { pickDay(i); setViewDay(null); }} />
               </View>
             )}
           </View>
@@ -299,12 +339,19 @@ export default function PlanScreen() {
             <Text style={[s.editTxt, editing && s.editTxtOn]}>{editing ? '완료' : '편집'}</Text>
           </PressableScale>
         </View>
+        {/* 오늘만 바꾼 운동 — 저장된 루틴과 다른 까닭을 말하고, 여기서 되돌린다 */}
+        {!editing && only?.idx === dayIdx ? (
+          <WhyLine text={t('오늘만 바꾼 운동이에요')} undo={clearTodayOnly} />
+        ) : null}
+        {/* 코치가 묻고 회원이 눌러 바뀐 까닭 — 그날만(12/30, utils/careLog.ts) */}
+        {editing ? null : why.lines.map((w) => <WhyLine key={w.text} {...w} />)}
         {editing ? <Text style={s.editHint}>화살표로 순서를 바꾸고, 빼기로 오늘 루틴에서 뺄 수 있어요. 다음 운동부터 이 순서로 시작해요.</Text> : null}
 
         {rows.map(({ id, sets, from }, i) => {
           const e = exById(id);
           if (!e) return null;
           const rx = prescription(e, lv);
+          const from2 = why.row(id, from);
           if (editing) {
             const first = i === 0;
             const lastOne = i === day.ids.length - 1;
@@ -339,7 +386,7 @@ export default function PlanScreen() {
               <ExerciseMedia exId={id} rounded={12} style={s.exThumb} dim={0.3} prefetch />
               <View style={s.exInfo}>
                 <Text style={s.exName}>{e.n}</Text>
-                {from ? <Text noTr style={s.exPart} numberOfLines={1}>← {tr(exById(from)?.n ?? '')}</Text> : (
+                {from2 ? <Text noTr style={s.exPart} numberOfLines={2}>{from2}</Text> : (
                   <Text style={s.exPart}>
                     {PART_LABEL[e.part]} · {e.eq.map((q) => EQUIP_LABEL[q]).join('/')}
                   </Text>
@@ -354,11 +401,7 @@ export default function PlanScreen() {
         ) : null}
 
         {/* 종목 직접 넣기 — 그날 루틴 맨 뒤에(운동 중 '종목 추가'와 같은 고르기 화면) */}
-        <PressableScale style={s.addEx} accessibilityRole="button" onPress={() => {
-          // 하루 상한(12/21) — 서버가 운동 기록 한 건에 종목 30개까지만 받는다
-          if (day.ids.length >= MAX_DAY_EX) { showAlert('종목 추가', t('하루 루틴에 종목은 {v}개까지 넣을 수 있어요.', { v: MAX_DAY_EX })); return; }
-          setAdding(true);
-        }}>
+        <PressableScale style={s.addEx} accessibilityRole="button" onPress={() => openAdd('all', dayIdx)}>
           <Ionicons name="add" size={18} color={colors.ink} />
           <Text style={s.addExTxt}>종목 추가</Text>
         </PressableScale>
@@ -380,7 +423,9 @@ export default function PlanScreen() {
         <Text style={s.regenLabel}>루틴 바꾸기</Text>
         <View style={s.regenRow}>
           <GhostBtn
-            label={canAI ? 'AI로 다시 구성' : 'AI로 다시 구성 · PRO'}
+            label="AI로 다시 구성"
+            mark={canAI ? undefined : <PlanLock short />}
+            markLabel={canAI ? undefined : lockLabel()}
             onPress={() => regenerate('ai')}
             loading={busy === 'ai'}
             disabled={busy !== null}
@@ -398,7 +443,7 @@ export default function PlanScreen() {
         {busy === 'ai' ? <RegenNote /> : null}
         {regenFail && !busy ? (
           <View style={s.regenFail}>
-            <Text style={[s.regenNote, { flex: 1, textAlign: 'left', marginTop: 0 }]} accessibilityRole="alert">루틴을 새로 짜지 못했어요. 지금 루틴은 그대로예요.</Text>
+            <Text style={[s.regenNote, { flex: 1, textAlign: 'left', marginTop: 0 }]} accessibilityRole="alert">{PLAN_FAIL}</Text>
             <PressableScale style={s.regenRetry} onPress={() => { void doRegenerate(regenFail); }} accessibilityRole="button" accessibilityLabel={t('다시 시도')}>
               <Text style={s.regenRetryTxt}>다시 시도</Text>
             </PressableScale>
@@ -412,18 +457,19 @@ export default function PlanScreen() {
         <Notice>일반적인 운동 가이드입니다. 통증이나 질환이 있다면 전문가와 상담하세요.</Notice>
       </ScrollView>
 
-      <Modal visible={adding && !locked} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => setAdding(false)}>
+      <Modal visible={!!adding && !locked} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => setAdding(null)}>
         <ExercisePicker
           mode="add"
           currentId={day.ids[0] ?? ''}
           sub={t('{name}에 추가됩니다', { name: day.name })}
           usedKey={day.ids.join(',')}
           place={profile?.env ?? 'gym'}
-          onClose={() => setAdding(false)}
+          part={adding === 'all' ? undefined : adding ?? undefined}
+          onClose={() => setAdding(null)}
           onPick={(id) => {
             editDay((p, d) => addExercise(p, d, id));
             haptic.success();
-            setAdding(false);
+            setAdding(null);
           }}
         />
       </Modal>

@@ -4,7 +4,7 @@
  *  redo    = 홈 "내 몸 계산하기" — 저장된 프로필로 채움
  *  restart = 마이 "온보딩 처음부터 다시 하기" — 거절해도 처음 가입처럼 루틴을 새로 정한다(draft.restart)
  *
- *  (건강 앱 연결 — 앱 · 처음 가입 · 아직 안 켰을 때만) → 기본 정보(성별 · 나이 · 키 · 체중 한 장) → 지금 몸(카드 3장) → 운동 경력
+ *  (건강 앱 연결 — 앱 · 처음 가입 · 아직 안 켰을 때만) → 기본 정보(성별 · 나이 · 키 · 체중 한 장, 인트로에서 고른 성별은 다시 안 묻고 한 줄로만) → 지금 몸(카드 3장) → 운동 경력
  *  → 장소 → 가진 기구 → 주 운동 일수(처음 가입이면 한 번에 쓸 수 있는 시간도) → (아픈 곳 — 처음 가입만) → 식사 환경 → 신경 쓰이는 부위
  *  → 계산 중(/project/analysis) → 지금 내 몸 → 프로젝트 카드
  *
@@ -28,11 +28,13 @@ import { colors, themed, useThemeMode } from '../../theme';
 import { showAlert } from '../../utils/alert';
 import { useAuthStore } from '../../stores/authStore';
 import { useAppStore } from '../../stores/appStore';
-import { useOnboardDraft, DEFAULT_PROFILE, type BodyWay, type StepKey } from '../../stores/onboardDraft';
+import { useOnboardDraft, DEFAULT_PROFILE, fillDraft, type BodyWay, type StepKey } from '../../stores/onboardDraft';
 import { takeIntroSex } from '../../stores/introStore';
+import { askScrollY, onboardBack } from '../../utils/firstRunBack';
 import { nativeRev, NATIVE_REV_SOCIAL } from '../../utils/nativeBuild';
 import { effectiveWeight, validateField, validateProfile } from '../../utils/body';
-import { draftAccuracy, prevKept, staleSeedWaist, validateBodyDraft, waistWarn } from './draftInput';
+import { projectNow } from '../body/progress';
+import { carryOf, draftAccuracy, prevKept, staleSeedWaist, validateBodyDraft, waistWarn } from './draftInput';
 import { ChatMode, StepBasic, StepFood } from './basicSteps';
 import { StepDays, StepEquip, StepFocus, StepLevel, StepPain, StepPlace } from './questionSteps';
 import { asksTime, flowPath, type FlowMode } from './flowPath';
@@ -45,6 +47,8 @@ import { PressableScale, ProgressRing, haptic } from '../../ui';
 import { t as tx } from '../../i18n';
 import { kitSummary } from '../../data/equipment';
 import { connectHealth, healthAllowed, healthKind, healthOn, healthProfile } from '../../services/health';
+import { logoutUser } from '../../services/session';
+import { googleWithoutApple } from '../../services/socialAuth';
 import type { UserProfile } from '../../types';
 import { TonePicker } from '../TonePicker';
 import { coachTone, setCoachTone, type CoachTone } from '../../stores/coachTone';
@@ -60,10 +64,10 @@ export type { FlowMode };
 const ASK: Partial<Record<StepKey, { q: string; desc?: string }>> = {
   // 키 · 성별 · 생일은 1.1.3(nativeRev 5) 권한부터 — 1.1.2 는 체중만 읽는다(약속한 걸 못 채우지 않게)
   health: { q: nativeRev() >= NATIVE_REV_SOCIAL ? '건강 앱을 연결하면 키 · 체중을 대신 채워 드려요.' : '건강 앱을 연결하면 체중을 대신 채워 드려요.', desc: '연결하지 않아도 직접 넣으면 돼요.' },
-  basic: { q: '기본 정보부터 확인할게요.', desc: '지금 몸을 계산하는 기준이 됩니다.' },
+  basic: { q: '기본 정보부터 확인할게요.', desc: '지금 몸과 하루에 먹을 양을 계산하는 데 써요.' },
   body: { q: '지금 몸을 어떻게 알려주실래요?', desc: '하나를 골라 주세요. 나중에 내 정보에서 언제든 바꿀 수 있어요.' },
   level: { q: '운동 경력이 어느 정도인가요?', desc: '경력에 맞춰 세트 수와 강도가 달라져요.' },
-  place: { q: '어디서 운동하나요?' },
+  place: { q: '어디서 운동하나요?', desc: '있는 기구에 맞춰 운동을 골라 드려요.' },
   equip: { q: '가진 기구를 알려 주세요.', desc: '없는 기구가 필요한 운동은 루틴에 넣지 않아요.' },
   days: { q: '일주일에 며칠 운동할 수 있나요?', desc: '무리 없이 지킬 수 있는 날짜로 골라 주세요.' },
   pain: { q: '아픈 곳이 있나요?', desc: '없으면 그대로 넘어가세요. 있으면 그곳에 부담이 큰 종목을 피해서 짜요.' },
@@ -71,6 +75,9 @@ const ASK: Partial<Record<StepKey, { q: string; desc?: string }>> = {
   focus: { q: '특히 신경 쓰이는 부위가 있나요?', desc: '선택 사항이에요. 루틴에 그 부위 보조 종목을 하나씩 더해요.' },
   tone: { q: '마지막으로, 제가 어떻게 말하면 편하세요?' },
 };
+
+/** 처음 가입한 사람에게 맨 먼저: 무엇을 왜 묻고, 끝나면 무엇을 받는지(12/29 대표 "처음은 좀 더 친절하게 설명해주자") */
+const HELLO = { q: '반가워요. 몇 가지만 여쭤볼게요.', desc: '답해 주시면 지금 몸과 목표 몸을 3D로 보여 드리고, 맞는 운동과 먹을 양을 알려 드려요.' };
 
 const LEVEL = ['입문', '중급', '상급'];
 const FOOD: Record<UserProfile['food'], string> = { convenience: '편의점 위주', self: '자취 · 직접 요리', family: '집밥', out: '외식이 잦음' };
@@ -88,6 +95,7 @@ function answerOf(key: StepKey, d: DraftView, healthNote: string | null): string
     case 'health': return healthNote ? '연결했어요' : '직접 입력할게요';
     case 'basic': return tx('{sex} · {age}세 · {height}cm · {weight}kg', { sex: tx(p.sex === 'male' ? '남성' : '여성'), age: p.age, height: p.height, weight: p.weight });
     case 'body': {
+      if (d.bodyWay === 'keep') return '지난 체크인에서 이어서 할게요';
       if (d.bodyWay === 'inbody' || (!d.bodyWay && d.inbody.on)) {
         return d.inbody.bf ? tx('인바디 · 체지방 {bf}%', { bf: d.inbody.bf }) : '인바디 결과가 있어요';
       }
@@ -116,6 +124,7 @@ function reactOf(key: StepKey, d: DraftView, healthNote: string | null): string 
     case 'health': return healthNote ?? '좋아요, 직접 넣어 주세요.';
     case 'basic': return '좋아요. 이 숫자로 지금 몸을 계산할게요.';
     case 'body':
+      if (d.bodyWay === 'keep') return '좋아요. 지금까지 만든 몸에서 이어서 계산할게요.';
       if (d.bodyWay === 'inbody' || (!d.bodyWay && d.inbody.on)) return '인바디 숫자로 계산하면 가장 정확해요.';
       if (d.waist.trim()) return '허리가 있으면 체지방을 더 정확히 계산해요.';
       return '괜찮아요. 결과 화면에서 3D 몸을 보고 직접 맞출 수 있어요.';
@@ -162,7 +171,13 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
     const st = useOnboardDraft.getState();
     if (st.resume && st.seeded) return;
     const resume = st.resume;
+    // 첫 질문에서 뒤로 가 성별을 다시 골랐다(12/29) — 적어 둔 답은 두고 성별만 바꾼다
+    const takeRepick = () => {
+      const again = takeIntroSex();
+      if (again) { st.setProfile('sex', again); st.patch({ sexKnown: true }); }
+    };
     if (mode === 'first' && st.seeded) {
+      takeRepick();
       // 뒤로 가기로 화면이 다시 열렸으면(답은 초안에 그대로) 하던 질문 자리로 — 1번부터 다시 넘기지 않게(12/21 온보딩 검수 S3-1)
       const saved = useAppStore.getState().onboardSave;
       const at = saved?.key ? path.indexOf(saved.key as StepKey) : -1;
@@ -182,7 +197,14 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
       const mine = user ? st0.weights.filter((x) => x.userId === user.uid) : [];
       const nowKg = effectiveWeight(savedProfile, mine);
       const weight0 = nowKg?.src === 'trend' ? String(Math.round(nowKg.kg * 10) / 10) : savedProfile.weight;
+      // 체크인한 적이 있으면 홈에 보이는 지금 몸에서 이어 간다. 허리 · 인바디를 다시 넣으러 온 길(resume)이면 미리 고르지 않는다
+      const pj = st0.project;
+      const at = pj && user && pj.userId === user.uid ? projectNow(pj, st0.checkins, st0.weights) : null;
+      const carry = pj && at?.latest
+        ? { sex: pj.input.sex, heightCm: pj.input.heightCm, bfPct: at.nowComp.bfPct, weightKg: at.nowComp.fmKg + at.nowComp.ffmKg, accuracy: at.nowComp.accuracy } : null;
       st.reset({
+        carry,
+        ...(carry && !resume ? { bodyWay: 'keep' as const } : {}),
         profile: { ...DEFAULT_PROFILE, ...savedProfile, weight: weight0, goal: savedProfile.goal === 'habit' ? 'muscle' : savedProfile.goal },
         waist: waist0,
         pick: null,
@@ -198,8 +220,8 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
       // 답하다가 앱이 꺼졌으면 그 질문부터 이어서
       const saved = mode === 'first' ? useAppStore.getState().onboardSave : null;
       if (saved && Date.now() - saved.at < SAVE_TTL_MS) {
-        st.reset({ profile: { ...DEFAULT_PROFILE, ...saved.profile }, waist: saved.waist, resume, pain: saved.pain ?? [], mins: saved.mins ?? null });
-        st.patch({ inbody: saved.inbody, bodyWay: saved.bodyWay ?? null });
+        fillDraft(saved, resume);
+        takeRepick();
         const was = saved.key ? path.indexOf(saved.key as StepKey) : -1;
         // 시간 · 아픈 곳을 묻기 전에 저장한 답(pain 칸이 없다)이 그 뒤 질문에서 멈춰 있으면 '며칠'부터 다시 — 두 질문을 건너뛰지 않게
         const days = path.indexOf('days');
@@ -209,9 +231,9 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
         setFar(i);
         return;
       }
-      // 첫 실행 인트로 끝에서 고른 몸(성별)은 기본 정보 칸에 미리 넣는다(12/14, app/intro.tsx)
+      // 첫 실행 인트로 끝에서 고른 몸(성별)은 이어받고 다시 묻지 않는다(12/14 · 12/26, app/intro.tsx)
       const introSex = mode === 'first' ? takeIntroSex() : null;
-      st.reset({ restart: mode === 'restart', resume, ...(introSex ? { profile: { ...DEFAULT_PROFILE, sex: introSex } } : {}) });
+      st.reset({ restart: mode === 'restart', resume, ...(introSex ? { profile: { ...DEFAULT_PROFILE, sex: introSex }, sexKnown: true } : {}) });
       // 이미 켜 둔 건강 앱이 있으면 묻지 않고 채운다
       if (mode === 'first' && healthOn(user?.uid)) fillFromHealth(false).catch(() => {});
     }
@@ -226,14 +248,16 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
     if (key !== 'body') return;
     const st = useOnboardDraft.getState();
     if (staleSeedWaist(st)) st.patch({ waist: '', oldWaist: st.prev?.waist ?? null });
+    // 앞 질문에서 키 · 성별 · 체중을 크게 고쳤으면 이어 갈 수 없다 — 다시 고르게 한다
+    if (st.bodyWay === 'keep' && !carryOf(st)) st.patch({ bodyWay: null });
   }, [key]);
 
   // 처음 가입이면 답할 때마다 기기에 남긴다
   const saving = mode === 'first' && d.seeded && !user?.onboardingDone;
   useEffect(() => {
     if (!saving) return;
-    useAppStore.getState().setOnboardSave({ at: Date.now(), idx, key, profile: d.profile, waist: d.waist, inbody: d.inbody, bodyWay: d.bodyWay ?? null, pain: d.pain, mins: d.mins });
-  }, [saving, idx, key, d.profile, d.waist, d.inbody, d.bodyWay, d.pain, d.mins]);
+    useAppStore.getState().setOnboardSave({ at: Date.now(), idx, key, profile: d.profile, waist: d.waist, inbody: d.inbody, bodyWay: d.bodyWay === 'keep' ? null : d.bodyWay ?? null, pain: d.pain, mins: d.mins, sexKnown: d.sexKnown });
+  }, [saving, idx, key, d.profile, d.waist, d.inbody, d.bodyWay, d.pain, d.mins, d.sexKnown]);
 
   // O7 "허리둘레를 넣으면 더 정확해져요" → 지금 몸 질문으로 돌아온다
   useEffect(() => {
@@ -260,8 +284,11 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
   const block = useRef({ y: 0, h: 0 });
   const viewH = useRef(0);
   const reveal = (animated: boolean) => {
+    // 처음 들어온 화면은 인사부터 — 작은 폰에서 맨 아래로 내리면 인사가 위로 잘린다
+    if (mode === 'first' && idx === 0 && far === 0) { scroll.current?.scrollTo({ y: 0, animated: false }); return; }
     const { y, h } = block.current;
-    if (viewH.current > 0 && h > viewH.current - 8) scroll.current?.scrollTo({ y: Math.max(0, y - 4), animated });
+    const top = askScrollY({ y, h, view: viewH.current, later: far - idx - 1 });
+    if (top !== null) scroll.current?.scrollTo({ y: top, animated });
     else scroll.current?.scrollToEnd({ animated });
   };
   useEffect(() => {
@@ -284,6 +311,7 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
   function pickWay(w: BodyWay) {
     setBodyErr({});
     if (w === 'inbody') d.patch({ bodyWay: w, inbody: { ...d.inbody, on: true } });
+    else if (w === 'keep') d.patch({ bodyWay: w, inbody: { ...d.inbody, on: false } });
     else if (w === 'waist') d.patch({ bodyWay: w, inbody: { ...d.inbody, on: false } });
     else d.patch({ bodyWay: w, waist: '', inbody: { ...d.inbody, on: false } });
   }
@@ -297,7 +325,7 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
     }
     const st = useOnboardDraft.getState();
     const got: string[] = [];
-    if (hp.sex) st.setProfile('sex', hp.sex);
+    if (hp.sex && !st.sexKnown) st.setProfile('sex', hp.sex); // 인트로에서 직접 고른 성별이 먼저다
     if (hp.birthYear) {
       const age = new Date().getFullYear() - hp.birthYear;
       if (age >= 14 && age <= 90) st.setProfile('age', String(age));
@@ -360,9 +388,11 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
   // 안드로이드 뒤로 가기 = 이전 질문(12/21) — 화면 밖(기능 슬라이드)으로 나갔다가 1번 질문부터 다시 시작됐다
   const backRef = useRef<() => boolean>(() => false);
   backRef.current = () => {
-    if (idx <= 0) return false;
-    edit(idx - 1);
-    return true;
+    const to = onboardBack(mode === 'first', idx);
+    if (to === 'prev') edit(idx - 1);
+    // 처음 가입의 첫 질문 — 성별 고르기로(12/29). 답은 기기에 남아 있어(onboardSave) 다시 고르고 오면 그대로 이어진다
+    if (to === 'intro') router.replace('/intro' as never);
+    return to !== 'pop';
   };
   // 이 화면이 앞에 있을 때만 — 위에 계산 · 결과 화면이 쌓여 있으면 그 화면의 뒤로 가기를 가로채지 않는다
   useFocusEffect(useCallback(() => {
@@ -452,7 +482,7 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
       case 'basic':
         return (
           <>
-            <StepBasic p={d.profile} update={(kk, v) => { d.setProfile(kk, v); setNumErr(null); }} num={num} total={total} />
+            <StepBasic p={d.profile} update={(kk, v) => { d.setProfile(kk, v); setNumErr(null); }} num={num} total={total} sexKnown={d.sexKnown} />
             {numErr ? <Text style={o.err}>{numErr}</Text> : null}
           </>
         );
@@ -460,7 +490,7 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
         return (
           <StepBody num={num} total={total} waist={d.waist} oldWaist={d.oldWaist} inbody={d.inbody} accuracy={accuracy} errors={bodyErr} mismatch={waistWarn(d)}
             onWaist={(v) => { d.patch({ waist: v }); setBodyErr({}); }} onInbody={(v) => { d.patch({ inbody: v }); setBodyErr({}); }}
-            way={way} onWay={pickWay} />
+            way={way} onWay={pickWay} carry={carryOf(d)} />
         );
       case 'level': return <StepLevel p={d.profile} update={d.setProfile} num={num} total={total} />;
       case 'place': return <StepPlace p={d.profile} update={d.setProfile} num={num} total={total} />;
@@ -486,6 +516,24 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
     }
   };
 
+  // 버튼을 잘못 눌러 빈 새 계정으로 들어온 사람이 나가는 길(12/28) — 로그아웃은 설정에만 있어서, 온보딩을 끝내기 전에는 갇혔다.
+  // 첫 화면으로 간다: 로그아웃하면 라우팅 가드도 첫 화면을 여는데, 다른 곳으로 보내면 두 화면이 번갈아 열린다
+  // 아이폰에서 Apple로 가입한 사람이 애플 버튼이 없는 기기에서 구글을 눌렀을 수도 있다 — 그 계정을 여는 길을 여기서 말해 준다
+  const otherAccount = () => showAlert('다른 계정으로 로그인할까요?', [
+    tx('지금 계정에서는 로그아웃돼요.'),
+    googleWithoutApple() ? tx('아이폰에서 Apple로 가입하셨다면, 그 아이폰의 내 몸 › 설정에서 비밀번호를 만든 뒤 이메일로 로그인해 주세요.') : '',
+  ].filter(Boolean).join('\n\n'), [
+    { text: '취소', style: 'cancel' },
+    {
+      text: '로그아웃',
+      onPress: () => {
+        logoutUser()
+          .then(() => { useAppStore.getState().resetAll(); router.replace('/welcome' as never); })
+          .catch(() => showAlert('오류', '로그아웃에 실패했습니다. 네트워크를 확인해주세요.'));
+      },
+    },
+  ]);
+
   const askOf = (k: StepKey) => (k === 'days' && withTime ? ASK_DAYS_TIME : ASK[k]);
   const ask = askOf(key);
   const done = path.slice(0, idx);
@@ -496,12 +544,10 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
     <SafeAreaView style={o.root} edges={['top']}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <View style={c.head}>
-          {idx > 0 || mode !== 'first' ? (
-            <PressableScale style={c.close} hitSlop={10} accessibilityRole="button" accessibilityLabel={tx(idx > 0 ? '이전 질문' : '닫기')}
-              onPress={() => (idx > 0 ? edit(idx - 1) : router.back())}>
-              <Ionicons name={idx > 0 ? 'chevron-back' : 'close'} size={22} color={colors.mid} />
-            </PressableScale>
-          ) : <View style={c.close} />}
+          <PressableScale style={c.close} hitSlop={10} accessibilityRole="button" accessibilityLabel={tx(idx > 0 ? '이전 질문' : mode === 'first' ? '뒤로' : '닫기')}
+            onPress={() => { if (!backRef.current()) router.back(); }}>
+            <Ionicons name={idx > 0 || mode === 'first' ? 'chevron-back' : 'close'} size={22} color={colors.mid} />
+          </PressableScale>
           <View style={c.ringBox} accessibilityRole="progressbar" accessibilityLabel={tx('{pct}% 진행', { pct })}
             accessibilityValue={{ min: 0, max: 100, now: pct }}>
             <ProgressRing size={52} stroke={4} progress={idx / total} color={colors.red} />
@@ -513,6 +559,7 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
 
         <ScrollView ref={scroll} style={o.scroll} contentContainerStyle={c.chat} keyboardShouldPersistTaps="handled"
           onLayout={(e) => { viewH.current = e.nativeEvent.layout.height; }}>
+          {mode === 'first' ? <CoachBubble text={HELLO.q} sub={HELLO.desc} /> : null}
           {done.map((k, i) => (
             <View key={k}>
               <CoachBubble text={askOf(k)?.q ?? ''} />
@@ -544,6 +591,12 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
               <AnswerBubble text={answerOf(k, d, healthNote)} />
             </View>
           ))}
+
+          {mode === 'first' && idx === 0 && !typing ? (
+            <PressableScale style={c.other} haptic="select" onPress={otherAccount} accessibilityRole="button">
+              <Text style={c.otherTxt}>다른 계정으로 로그인</Text>
+            </PressableScale>
+          ) : null}
         </ScrollView>
 
         {key === 'health' ? null : (
@@ -634,4 +687,6 @@ const c = themed(() => StyleSheet.create({
   choiceMainTxt: { fontSize: 15.5, fontWeight: '700', color: colors.bg },
   choice: { height: 48, borderRadius: 24, borderWidth: 1, borderColor: colors.line2, alignItems: 'center', justifyContent: 'center' },
   choiceTxt: { fontSize: 14.5, fontWeight: '600', color: colors.mid },
+  other: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, marginTop: 14 },
+  otherTxt: { fontSize: 13, color: colors.muted, textDecorationLine: 'underline' },
 }));

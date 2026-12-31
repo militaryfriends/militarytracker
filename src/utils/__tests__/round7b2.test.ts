@@ -101,9 +101,12 @@ test('몸8 — 한 건만 고치고 · 지운다(서버 id · local- · id 없�
 });
 
 // ─── 7. 온9 ─────────────────────────────────────────────────────────────
-test('온9 — 첫 실행 흐름(인트로 · 언어 · 시작 · 가입 · 온보딩 · 첫 계산)에서는 필수 코드푸시를 미룬다', () => {
-  for (const p of ['/intro', '/language', '/welcome', '/auth/login', '/auth/signup', '/onboard', '/project/analysis', '/project/start', '/project/new', '/subscribe'])
+test('온9 — 첫 실행 흐름(인트로 · 가입 · 온보딩 · 첫 계산)에서는 필수 코드푸시를 미룬다', () => {
+  for (const p of ['/intro', '/auth/login', '/auth/signup', '/onboard', '/project/analysis', '/project/start', '/project/new', '/subscribe',
+    // 12/26 첫 계산 결과 · 목표 몸 고르기도 — 결과가 뜨는 순간 앱이 다시 켜졌다
+    '/project/compare', '/project'])
     assert.equal(deferOtaOn(p), true, p);
-  for (const p of ['/tabs/home', '/tabs/my', '/project', '/project/checkin', '/', '', null, '/introduction', '/authx', '/subscribed'])
+  // 12/31 적은 것이 없는 언어 고르기 · 기능 슬라이드에서는 바로 적용한다 — 새로 깐 사람이 가입 화면부터 새 판을 보게
+  for (const p of ['/language', '/welcome', '/tabs/home', '/tabs/my', '/project/checkin', '/projects', '/', '', null, '/introduction', '/authx', '/subscribed'])
     assert.equal(deferOtaOn(p as string | null), false, String(p));
 });

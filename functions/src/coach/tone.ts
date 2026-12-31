@@ -24,12 +24,13 @@ export function toneOf(v: unknown): CoachTone {
   };
 }
 
-/** 가변부에 붙는 한 줄 — 기본 말투면 아무것도 안 붙인다(지금까지와 같은 답) */
+/** 가변부에 붙는 한 줄. 존댓말도 말해 준다 — 안 말했더니 회원이 짧게 물으면 반말로 따라 답했다(12/31, 12번 중 3번) */
 export function toneBlock(t: CoachTone, lang: Lang = 'ko'): string | null {
   const lines: string[] = [];
   if (t.form === 'casual' && lang === 'ko') {
     lines.push('반말로 답한다 — 친한 선임처럼 편하게. "회원님" 대신 부르지 않고, 욕 · 비하 · 명령조 막말은 쓰지 않는다. 경고 문형도 반말("불편해도 ○○은 무조건 피해.").');
   }
+  if (t.form === 'formal' && lang === 'ko') lines.push('존댓말로 답한다 — 회원이 반말로 물어도 모든 문장을 "~해요", "~습니다"로 끝낸다. 반말을 섞지 않는다.');
   if (t.len === 'short') {
     lines.push(lang === 'ko'
       ? '짧게 — text 는 두 문장 이내, 꼭 필요한 숫자 하나만. 식단 카드 · next 는 평소대로.'

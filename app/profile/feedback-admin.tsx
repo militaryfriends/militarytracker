@@ -4,7 +4,7 @@
  * 상태와 메모는 바로 저장된다(feedback/{id}.status · note). 답글(reply)은 보낸 사람에게 보인다(12/23). 관리자가 아니면 오늘 탭으로.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { FlatList, Image, Modal, RefreshControl, StyleSheet, TextInput, View } from 'react-native';
+import { FlatList, Image, Modal, RefreshControl, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { Redirect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '../../src/components/Text';
@@ -13,9 +13,12 @@ import { PressableScale, PRESS_SCALE, haptic } from '../../src/ui';
 import { Screen, TopBar, useSafeBack } from '../../src/components/ui';
 import { showAlert } from '../../src/utils/alert';
 import { useAuthStore } from '../../src/stores/authStore';
+import { useAppLocked } from '../../src/stores/lockStore';
 import {
   listFeedback, loadFeedbackPhotos, updateFeedback, type Feedback, type FeedbackStatus,
 } from '../../src/services/feedback';
+import { feedbackPushState, setFeedbackPush, type FeedbackPushState } from '../../src/services/feedbackPush';
+import { webSwitch } from '../../src/ui/webSwitch';
 import { fmtDate, t } from '../../src/i18n';
 
 const KIND_LABEL: Record<string, string> = { bug: '오류', ux: '불편', idea: '제안', etc: '기타' };
@@ -26,6 +29,7 @@ const FILTERS: Filter[] = ['new', 'seen', 'fixed', 'all'];
 export default function FeedbackAdmin() {
   const mode = useThemeMode();
   const goBack = useSafeBack('/tabs/admin');
+  const locked = useAppLocked();
   const user = useAuthStore((st) => st.user);
   const [items, setItems] = useState<Feedback[] | null>(null);
   const [filter, setFilter] = useState<Filter>('new');
@@ -59,6 +63,7 @@ export default function FeedbackAdmin() {
   return (
     <Screen>
       <TopBar title="테스터 의견" meta={items ? t('{n}건', { n: items.length }) : undefined} onBack={goBack} />
+      <PushRow />
       <View style={s.filters}>
         {FILTERS.map((f) => {
           const on = filter === f;
@@ -84,12 +89,44 @@ export default function FeedbackAdmin() {
             onReply={(reply) => { haptic.success(); patch(item.id, { reply, ...((item.status ?? 'new') === 'new' ? { status: 'seen' as const } : {}) }); }} />
         )}
       />
-      <Modal visible={!!big} transparent animationType="fade" onRequestClose={() => setBig(null)}>
+      <Modal visible={!!big && !locked} transparent animationType="fade" onRequestClose={() => setBig(null)}>
         <PressableScale style={s.bigWrap} onPress={() => setBig(null)} scaleTo={1} accessibilityRole="button" accessibilityLabel={t('닫기')}>
           {big ? <Image source={{ uri: big }} style={s.big} resizeMode="contain" /> : null}
         </PressableScale>
       </Modal>
     </Screen>
+  );
+}
+
+/** 새 의견이 오면 이 폰에 알림(12/31) — 켤 때만 권한을 묻는다. 못 켜면 까닭을 말한다 */
+function PushRow() {
+  useThemeMode();
+  const [st, setSt] = useState<FeedbackPushState | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { feedbackPushState().then(setSt).catch(() => setSt('off')); }, []);
+  async function toggle(on: boolean) {
+    if (busy) return;
+    setBusy(true);
+    const got = await setFeedbackPush(on).catch(() => 'failed' as const);
+    setBusy(false);
+    setSt(got === 'on' ? 'on' : 'off');
+    if (got === 'on') { haptic.success(); return; }
+    if (got === 'denied') showAlert('알림이 꺼져 있어요', '폰 설정에서 이 앱의 알림을 켠 뒤 다시 눌러 주세요.');
+    else if (got === 'unsupported') showAlert('이 앱에서는 아직 못 켜요', '앱을 최신 버전으로 업데이트한 뒤 다시 눌러 주세요.');
+    else if (got === 'failed') showAlert('켜지 못했어요', '연결을 확인하고 다시 눌러 주세요.');
+  }
+  return (
+    <View style={s.pushRow}>
+      <View style={{ flex: 1 }}>
+        <Text style={s.pushTitle}>새 의견 알림</Text>
+        <Text style={s.pushSub}>회원이 의견을 보내면 이 폰에 바로 알려 드려요</Text>
+      </View>
+      <Switch value={st === 'on'} onValueChange={toggle} disabled={st === null || busy} accessibilityLabel={t('새 의견 알림')}
+        trackColor={{ false: colors.panel3, true: colors.ink }}
+        thumbColor={st === 'on' ? colors.bg : '#FFFFFF'}
+        {...webSwitch(colors.bg)}
+        ios_backgroundColor={colors.panel3} />
+    </View>
   );
 }
 
@@ -179,6 +216,9 @@ const s = themed(() => StyleSheet.create({
   replyBtn: { marginTop: 8, minHeight: 44, borderRadius: 14, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
   replyBtnOff: { opacity: 0.35 },
   replyBtnTxt: { fontSize: 14, fontWeight: '800', color: colors.bg },
+  pushRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 20, marginBottom: 12, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 18, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line },
+  pushTitle: { fontSize: 14, fontWeight: '700', color: colors.ink },
+  pushSub: { fontSize: 12, color: colors.muted, marginTop: 2, lineHeight: 17 },
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 20, paddingTop: 4, paddingBottom: 12 },
   chip: { borderRadius: 999, paddingVertical: 8, paddingHorizontal: 14, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line },
   chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },

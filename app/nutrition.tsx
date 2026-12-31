@@ -22,7 +22,7 @@ import { useAppStore } from '../src/stores/appStore';
 import { useAuthStore } from '../src/stores/authStore';
 import { useEntitlement } from '../src/hooks/useEntitlement';
 import { calcBodyStats } from '../src/utils/body';
-import { allergyRegex } from '../src/utils/allergy';
+import { avoidOf } from '../src/utils/myPlan';
 import { fmtDateKo } from '../src/utils/stats';
 import { localDate } from '../src/services/workoutService';
 import { fmtNut, NUT_META } from '../src/utils/mealNut';
@@ -135,7 +135,7 @@ export default function NutritionScreen() {
     if (!low.length) return [];
     // 표는 필요할 때만 읽는다. 못 먹는다고 적은 음식은 권하지 않는다
     const data = require('../src/data/eatGuide.json') as EatData;
-    const no = allergyRegex(profile?.allergy);
+    const no = avoidOf(profile?.allergy);
     return Object.entries(data.staples).map(([k, r]) => toStaple(k, r)).filter((f) => f.grp !== 'q' && !no?.test(f.n)); // 라면 · 김밥 같은 간편식은 빼고 재료 · 반찬만
   }, [low.length, profile?.allergy]);
 

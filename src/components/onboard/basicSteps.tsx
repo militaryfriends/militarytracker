@@ -2,19 +2,19 @@
  * 온보딩에서 예전 그대로 쓰는 단계 — O1 기본 정보 · O4 환경·경력 · O5 식사 환경 · (습관 경로) 루틴 선택.
  * 화면 문구 · 검증은 예전 app/onboard.tsx 와 같다. 단계 번호만 바깥에서 받는다.
  */
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useState } from 'react';
 import {
   ActivityIndicator, StyleSheet, TextInput, View,
 } from 'react-native';
 import { Text } from '../Text';
 import { colors, themed, useThemeMode } from '../../theme';
 import type { UserProfile } from '../../types';
-import { ProBadge } from '../ProLock';
+import { PlanLock } from '../PlanMark';
 import { SPLIT_ROUTINES, routineExCount } from '../../data/routines';
 import { o } from './styles';
 import { DaysPicker } from './DaysPicker';
 import { PressableScale, PRESS_SCALE } from '../../ui';
-import { t } from '../../i18n';
+import { getLang, t } from '../../i18n';
 import { useFieldChain } from '../../hooks/useFieldChain';
 
 export type Update = <K extends keyof UserProfile>(k: K, v: UserProfile[K]) => void;
@@ -63,18 +63,31 @@ function oneDecimal(v: string): string {
   return rest.length ? `${head}.${rest.join('').slice(0, 1)}` : head;
 }
 
-export function StepBasic({ p, update, num, total }: { p: UserProfile; update: Update; num: number; total: number }) {
+/** sexKnown = 첫 실행 인트로에서 이미 고른 성별 — 다시 묻지 않고 한 줄로만 보여 준다. 그림을 눌러도 골라지는 화면이라 잘못 눌렀으면 '바꾸기'로 연다(12/26 테스터) */
+export function StepBasic({ p, update, num, total, sexKnown }: { p: UserProfile; update: Update; num: number; total: number; sexKnown?: boolean }) {
   useThemeMode();
   const chain = useFieldChain();
+  const [askSex, setAskSex] = useState(!sexKnown);
   return (
     <View>
       <StepHead num={num} total={total} q={'기본 신체 정보를\n알려주세요'} desc="지금 몸을 계산하는 기준이 됩니다." />
-      <View style={o.grid2}>
-        <Opt label="남성" on={p.sex === 'male'} onPress={() => update('sex', 'male')} />
-        <Opt label="여성" on={p.sex === 'female'} onPress={() => update('sex', 'female')} />
-      </View>
+      {askSex ? (
+        <View style={o.grid2}>
+          <Opt label="남성" on={p.sex === 'male'} onPress={() => update('sex', 'male')} />
+          <Opt label="여성" on={p.sex === 'female'} onPress={() => update('sex', 'female')} />
+        </View>
+      ) : (
+        <View style={o.known}>
+          <Text style={o.knownLabel}>성별</Text>
+          <Text style={o.knownVal}>{p.sex === 'male' ? '남성' : '여성'}</Text>
+          <PressableScale haptic="select" style={o.knownBtn} hitSlop={{ left: 12, right: 12 }} onPress={() => setAskSex(true)}
+            accessibilityRole="button" accessibilityLabel={t('성별 바꾸기')}>
+            <Text style={o.textBtnTxt}>바꾸기</Text>
+          </PressableScale>
+        </View>
+      )}
 
-      <Text style={o.label}>나이</Text>
+      <Text style={[o.label, !askSex && o.labelTight]}>나이</Text>
       <TextInput {...chain(0)} style={o.input} placeholder="25" placeholderTextColor={colors.muted} keyboardType="numeric" value={p.age}
         onChangeText={(v) => update('age', intOnly(v))} accessibilityLabel={t('나이')} />
 
@@ -90,6 +103,9 @@ export function StepBasic({ p, update, num, total }: { p: UserProfile; update: U
             onChangeText={(v) => update('weight', oneDecimal(v))} accessibilityLabel={t('몸무게 (kg)')} />
         </View>
       </View>
+      {/* 파운드로 적은 듯한 몸무게 — 154(파운드)를 치면 154kg 으로 넘어가 첫 계획이 통째로 틀렸다(12/31). 영어 화면에서만 */}
+      {getLang() === 'en' && Number(p.height) >= 120 && Number(p.weight) / (Number(p.height) / 100) ** 2 >= 38
+        ? <Text noTr style={o.warn} accessibilityLiveRegion="polite">{`Weight is in kg. If you meant ${p.weight} lb, that's ${Math.round((Number(p.weight) / 2.20462) * 10) / 10} kg.`}</Text> : null}
     </View>
   );
 }
@@ -167,7 +183,7 @@ export function StepRoutine({
         onPress={onAI}
         disabled={!!loading}
         accessibilityRole="button"
-        accessibilityLabel={canAI ? t('AI 맞춤 구성') : t('AI 맞춤 구성, 구독 기능')}
+        accessibilityLabel={canAI ? t('AI 맞춤 구성') : t('AI 맞춤 구성, PREMIUM · MAX 전용')}
       >
         {loading === 'ai' ? (
           <ActivityIndicator color={canAI ? colors.bg : colors.ink} />
@@ -175,7 +191,7 @@ export function StepRoutine({
           <>
             <View style={r.aiHead}>
               <Text style={canAI ? r.aiTitle : r.aiTitleLocked}>AI 맞춤 구성</Text>
-              {!canAI && <ProBadge />}
+              {!canAI && <PlanLock />}
             </View>
             <Text style={canAI ? r.aiSub : r.aiSubLocked}>
               {canAI ? '입력한 정보로 종목까지 직접 골라 드립니다' : '구독 기능입니다. 아래 루틴은 지금 바로 무료로 쓸 수 있어요'}
@@ -187,7 +203,7 @@ export function StepRoutine({
       {!recommendedId && (
         <PressableScale dimDisabled={false} style={r.recoLock} onPress={onReco} disabled={!!loading}>
           <Text style={r.recoLockTxt}>내 조건에 맞는 루틴 추천받기</Text>
-          <ProBadge />
+          <PlanLock />
         </PressableScale>
       )}
 
@@ -231,15 +247,15 @@ const r = themed(() => StyleSheet.create({
   },
   aiTitleLocked: { fontSize: 15, fontWeight: '700', color: colors.mid },
   aiSubLocked: { fontSize: 12, color: colors.muted, marginTop: 4, lineHeight: 18 },
-  aiHead: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  aiHead: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 7 },
   aiTitle: { fontSize: 16, fontWeight: '800', color: colors.bg },
   aiSub: { fontSize: 12, color: colors.onAccentSub, marginTop: 4, lineHeight: 18 },
   recoLock: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+    gap: 6,
     backgroundColor: colors.panel2, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14,
     borderWidth: 1, borderColor: colors.line2, marginTop: 10,
   },
-  recoLockTxt: { fontSize: 13, fontWeight: '600', color: colors.mid, flexShrink: 1 },
+  recoLockTxt: { fontSize: 13, fontWeight: '600', color: colors.mid },
   rCard: {
     backgroundColor: colors.panel, borderRadius: 16, padding: 16,
     borderWidth: 1, borderColor: colors.line, marginBottom: 10,

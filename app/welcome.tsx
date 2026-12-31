@@ -9,12 +9,14 @@
  *    사람은 바뀌지 않는다(12/17 대표 '그 사람 그대로'). 장을 넘기면 사진도 장과 함께 밀려 나간다. 폭이 넓은 화면(태블릿 · 웹)은 예전처럼 3D.
  *    사진 아래쪽(발)은 바탕으로 풀어 준다 — 장 점과 안내 칩이 다리 · 발 위에 겹쳐 보였다(12/25 가상 폰 녹화).
  *    위쪽 머리가 설명 글에 닿는 폰(위 여백이 큰 아이폰 · 세로가 짧은 폰)에서는 닿는 만큼 사진을 내린다.
+ *  · 뒤로(12/28 · 12/29 대표): 언제나 성별 고르기로 — 왼쪽 위 화살표 · 안드로이드 뒤로 단추 · 첫 장을 오른쪽으로 당기기(아이폰). 앱을 내리지 않는다.
+ *    몇 번째 장이든 한 번에: 장은 4초마다 저절로 넘어가서, 앞 장으로 보내면 고르기까지 몇 번을 눌러야 할지 알 수 없다. 앞 장은 밀어서 본다.
  *  · 아래: 사실만 적은 칩 · [Apple로 계속하기] [Google로 계속하기](1.1.3 빌드부터 · 설정이 있을 때만) · 이메일로 시작하기 ·
  *    이미 계정이 있어요 · 가입 없이 둘러보기(애플 5.1.1(v)).
  * 테마와 상관없이 항상 다크. 스플래시를 이어받는다(첫 화면이면 여기서 걷는다).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
+import { BackHandler, Platform, Pressable, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -28,12 +30,14 @@ import { AvatarView } from '../src/components/body/AvatarView';
 import ExerciseMedia from '../src/components/ExerciseMedia';
 import { SocialButtons, useSocialSupport } from '../src/components/auth/SocialButtons';
 import { anySocial } from '../src/services/socialAuth';
+import { lastLoginWays } from '../src/services/socialWays';
 import { FONT, PressableScale, haptic } from '../src/ui';
 import { LANG_NAME, t, useLang } from '../src/i18n';
 import { useIntroStore } from '../src/stores/introStore';
 import { IntroEndScene, headTopY } from '../src/components/intro/endScene';
 import { introVersion } from '../src/components/intro/timeline';
 import { phaseNutrition } from '../src/utils/projection';
+import { pulledBack } from '../src/utils/firstRunBack';
 
 type Slide = { title: string; sub: string; art: (w: number, h: number) => React.ReactNode };
 
@@ -80,6 +84,9 @@ export default function WelcomeScreen() {
   const social = anySocial(sup);
   const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
+  // 이 기기에서 이메일로 로그인하던 사람 — 버튼 위에 '이메일로 로그인했어요'라고 알려 주고 가입 화면을 열면, 다 적은 뒤에야 막힌다(12/28)
+  const [hadMail, setHadMail] = useState(false);
+  useEffect(() => { lastLoginWays().then((w) => setHadMail(w.includes('이메일'))); }, []);
   // 가로 넘김 안의 장은 높이가 저절로 늘지 않는다 — 넘김 칸 높이를 재서 장마다 준다(그림이 가운데에 오게)
   const [pager, setPager] = useState({ y: 0, h: 0 });
   // 1장 글(제목 · 설명)이 끝나는 자리 — 넘김 칸 안에서
@@ -89,6 +96,7 @@ export default function WelcomeScreen() {
   // 인트로에서 이어 들어왔는지 — 들어오는 장면(enter 0 → 1)
   const { from } = useLocalSearchParams<{ from?: string }>();
   const introSex = useIntroStore((st) => st.sex);
+  const [sceneSex] = useState(introSex); // 뒤에 깐 사진의 몸 — 되돌아가며 고른 성별이 지워져도 사라지는 동안 그대로
   // 인트로가 끝난 장면을 그대로 잇는다 — 폰 폭에서만(인트로가 그린 자리와 넘김 칸이 같은 폭일 때)
   const [photo] = useState(() => from === 'intro' && !!introSex && (winW || 390) <= 520);
   const [ver] = useState(() => introVersion(new Date()));
@@ -125,9 +133,9 @@ export default function WelcomeScreen() {
   });
 
   const slides: Slide[] = [
-    { title: '지금 몸에서 목표 몸까지\n3D로 미리 봐요', sub: '키 · 체중 · 허리로 계산한 내 몸이 그대로 그려져요.', art: (w, h) => (photo ? null : <ArtBody w={w} h={h} />) },
-    { title: '칼로리 · 단백질은\n근거 있는 식으로 계산해요', sub: '어떤 식과 연구를 썼는지 앱 안에서 볼 수 있어요.', art: (w) => <ArtProject w={w} /> },
-    { title: '종목마다 자세 영상,\n세트는 한 번에 기록', sub: '지금 할 세트만 보고 따라 하면 돼요.', art: (w, h) => <ArtSession w={w} h={h} /> },
+    { title: '지금 몸에서 목표 몸까지\n3D로 미리 봐요', sub: '목표 몸을 고르면\n거기까지 할 운동과 먹을 양을 알려 드려요.', art: (w, h) => (photo ? null : <ArtBody w={w} h={h} />) },
+    { title: '하루에 얼마나 먹을지\n계산해 드려요', sub: '칼로리와 단백질을 근거 있는 식으로 계산하고, 어떤 연구를 썼는지도 보여 드려요.', art: (w) => <ArtProject w={w} /> },
+    { title: '운동은 자세 영상을 보고\n따라 하면 돼요', sub: '지금 할 세트만 보여 드려요. 끝나면 한 번 눌러 기록해요.', art: (w, h) => <ArtSession w={w} h={h} /> },
     { title: '내 기록을 읽고\n답하는 AI 코치', sub: '운동 · 체중 · 식단 기록을 보고 다음 할 일을 알려 줘요.', art: (w) => <ArtCoach w={w} /> },
     // 글로 적기는 누구나 무료, 사진은 맥스만 — 누구나 쓰는 쪽을 보여 준다(12/25)
     { title: '먹은 걸 적으면\n칼로리를 계산해요', sub: "'김치찌개, 계란 2개'처럼 편하게 적어 주세요.", art: (w) => <ArtMeal w={w} /> },
@@ -165,6 +173,20 @@ export default function WelcomeScreen() {
     router.push(to as never);
   };
 
+  const goIntro = () => {
+    if (busy || Date.now() - wentAt.current < 1000) return;
+    wentAt.current = Date.now();
+    haptic.select();
+    router.replace('/intro' as never);
+  };
+  const back = useRef<() => void>(() => {});
+  back.current = goIntro;
+  // 위에 가입 · 로그인 · 언어 화면이 떠 있는 동안에는 그 화면의 뒤로를 가로채지 않는다
+  useFocusEffect(useCallback(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { back.current(); return true; });
+    return () => sub.remove();
+  }, []));
+
   return (
     <View style={[s.root, { paddingTop: insets.top + 10 }]} onLayout={(e) => {
       const { width, height } = e.nativeEvent.layout;
@@ -173,10 +195,10 @@ export default function WelcomeScreen() {
     }}>
       <StatusBar style="light" />
       {/* 인트로가 끝난 장면 — 같은 사진을 같은 자리에. 1장과 함께 밀려 나간다 */}
-      {photo && introSex && size ? (
+      {photo && sceneSex && size ? (
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, sScene]}>
-          <Animated.View style={[StyleSheet.absoluteFill, { transformOrigin: `${introSex === 'female' ? '100%' : '0%'} ${FOOT * 100}%` }, sBack]}>
-            <IntroEndScene sex={introSex} ver={ver} w={size.w} h={size.h} bottomInset={insets.bottom} reduce={!!reduce} />
+          <Animated.View style={[StyleSheet.absoluteFill, { transformOrigin: `${sceneSex === 'female' ? '100%' : '0%'} ${FOOT * 100}%` }, sBack]}>
+            <IntroEndScene sex={sceneSex} ver={ver} w={size.w} h={size.h} bottomInset={insets.bottom} reduce={!!reduce} />
           </Animated.View>
           {pager.h ? (
             <Animated.View style={[s.sceneFade, { top: pagerEnd - fadeH }, sFade]}>
@@ -187,7 +209,12 @@ export default function WelcomeScreen() {
         </Animated.View>
       ) : null}
       <Animated.View style={[s.top, sTop]}>
-        <Text noTr style={s.brand}>MILITARY TRACKER</Text>
+        <View style={s.topLeft}>
+          <PressableScale onPress={goIntro} haptic={false} hitSlop={10} style={s.back} accessibilityRole="button" accessibilityLabel={t('뒤로')}>
+            <Ionicons name="chevron-back" size={22} color={D.mid} />
+          </PressableScale>
+          <Text noTr style={s.brand}>MILITARY TRACKER</Text>
+        </View>
         <Pressable style={s.langBtn} hitSlop={12} onPress={() => router.push('/language?back=1' as never)} accessibilityRole="button"
           accessibilityLabel={`${LANG_NAME[lang]} · Language`} // i18n-skip — 언어 이름은 그 언어로
         >
@@ -204,6 +231,7 @@ export default function WelcomeScreen() {
         pagingEnabled
         showsHorizontalScrollIndicator={false}
         onScrollBeginDrag={() => { paused.current = true; }}
+        onScrollEndDrag={(e) => { if (pulledBack(e.nativeEvent.contentOffset.x)) goIntro(); }}
         onMomentumScrollEnd={onEnd}
         style={s.pager}
         onLayout={(e) => {
@@ -233,7 +261,7 @@ export default function WelcomeScreen() {
           <Text style={s.chipTxt}>운동 · 식단 · 체중 기록은 무료예요</Text>
         </View>
         <SocialButtons sup={sup} onBusy={setBusy} />
-        <PressableScale style={[s.email, social ? s.emailGhost : s.emailMain]} onPress={() => go('/auth/signup')} disabled={busy}
+        <PressableScale style={[s.email, social ? s.emailGhost : s.emailMain]} onPress={() => go(social && hadMail ? '/auth/login' : '/auth/signup')} disabled={busy}
           accessibilityRole="button" accessibilityLabel={t('이메일로 시작하기')}>
           <Ionicons name="mail-outline" size={18} color={social ? D.ink : D.bg} />
           <Text style={[s.emailTxt, { color: social ? D.ink : D.bg }]}>이메일로 시작하기</Text>
@@ -404,7 +432,7 @@ function ArtMeal({ w }: { w: number }) {
       <View style={s.rowBetween}><Text style={s.cardTitle}>식단</Text><Example /></View>
       {/* 식단 탭의 적는 칸과 같은 모양(MealLog) */}
       <View style={s.mealIn}>
-        <View style={s.mealBox}><Text style={s.mealTyped} numberOfLines={1}>김치찌개, 계란 2개</Text></View>
+        <Text style={s.mealTyped} numberOfLines={1}>김치찌개, 계란 2개</Text>
         <View style={s.mealSend}><Ionicons name="arrow-up" size={18} color={D.bg} /></View>
       </View>
       {MEAL.map((x) => (
@@ -449,6 +477,8 @@ const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: D.bg },
   sceneFade: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   top: { height: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 22 },
+  topLeft: { flexDirection: 'row', alignItems: 'center' },
+  back: { width: 32, height: 36, marginLeft: -8, justifyContent: 'center' },
   brand: { fontSize: 11, letterSpacing: 3, color: D.muted, fontWeight: '700' },
   langBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 6, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(244,244,245,0.18)' },
   langTxt: { color: D.mid, fontSize: 12.5, fontWeight: '600' },
@@ -491,10 +521,9 @@ const s = StyleSheet.create({
   coach: { alignSelf: 'flex-start', backgroundColor: D.panel2, borderBottomLeftRadius: 4, borderWidth: 1, borderColor: D.line },
   meTxt: { fontSize: 13.5, color: D.ink },
   coachTxt: { fontSize: 13.5, color: D.ink, lineHeight: 19 },
-  mealIn: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  mealBox: { flex: 1, minWidth: 0, height: 44, borderRadius: 16, paddingHorizontal: 14, justifyContent: 'center', backgroundColor: D.panel2, borderWidth: 1, borderColor: D.line },
-  mealTyped: { fontSize: 15, color: D.ink },
-  mealSend: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: D.ink },
+  mealIn: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 48, borderRadius: 17, paddingLeft: 14, paddingRight: 6, backgroundColor: D.panel3, borderWidth: 1, borderColor: D.line },
+  mealTyped: { flex: 1, minWidth: 0, fontSize: 15, color: D.ink },
+  mealSend: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: D.ink },
   mealName: { flexShrink: 1, fontSize: 14, color: D.mid },
   mealVal: { fontSize: 14, color: D.mid, fontWeight: '600' },
   mealSum: { borderTopWidth: 1, borderTopColor: D.line, paddingTop: 10, gap: 2 },

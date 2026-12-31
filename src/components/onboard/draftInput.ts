@@ -2,19 +2,21 @@
  * 온보딩 입력(문자열) → 엔진 입력(숫자). 검증 · 정확도 판정도 여기서 한 번만.
  * 허리 · 인바디는 범위 안일 때만 엔진에 넘긴다(범위 밖이면 다음 단계로 못 간다).
  */
-import { accuracyOf, type Accuracy } from '../../utils/bodyComp';
+import { accuracyOf, carryFits, type Accuracy, type CarryBody } from '../../utils/bodyComp';
 import {
   checkInbodyDate, parseNum, validateBodyFat, validateSmm, validateWaist, waistMismatch,
 } from '../../utils/body';
 import type { AnalysisInput } from '../../utils/bodyAnalysis';
 import type { UserProfile } from '../../types';
-import type { InbodyDraft, PrevValues } from '../../stores/onboardDraft';
+import type { BodyWay, DraftCarry, InbodyDraft, PrevValues } from '../../stores/onboardDraft';
 import type { BodyErrors } from './StepBody';
 
 interface DraftLike {
   profile: UserProfile;
   waist: string;
   inbody: InbodyDraft;
+  bodyWay?: BodyWay | null;
+  carry?: DraftCarry | null;
 }
 
 const heightOf = (d: DraftLike) => parseNum(d.profile.height);
@@ -51,15 +53,25 @@ export function waistWarn(d: DraftLike): string | null {
   return waistMismatch(p.sex, parseNum(p.age), parseNum(p.height), parseNum(p.weight), w);
 }
 
+/** 이어 갈 수 있는 지난 체크인의 몸 — 방금 적은 성별 · 키 · 체중과 안 맞으면 null(새로 계산한다) */
+export function carryOf(d: Pick<DraftLike, 'profile' | 'carry'>): CarryBody | null {
+  const c = d.carry;
+  if (!c || c.sex !== d.profile.sex || c.heightCm !== parseNum(d.profile.height) || !carryFits(c.weightKg, parseNum(d.profile.weight))) return null;
+  return { bfPct: c.bfPct, weightKg: c.weightKg, accuracy: c.accuracy };
+}
+
 /** 지금 입력으로 정해지는 정확도 — 미터가 실시간으로 따라간다 */
 export function draftAccuracy(d: DraftLike): Accuracy {
+  const from = d.bodyWay === 'keep' ? carryOf(d) : null;
+  if (from) return from.accuracy;
   return accuracyOf({ waistCm: waistOk(d), inbody: inbodyOk(d) });
 }
 
 export function buildAnalysisInput(d: DraftLike): AnalysisInput {
   const p = d.profile;
-  const waistCm = waistOk(d);
-  const inbody = inbodyOk(d);
+  const from = d.bodyWay === 'keep' ? carryOf(d) : null;
+  const waistCm = from ? undefined : waistOk(d);
+  const inbody = from ? undefined : inbodyOk(d);
   return {
     sex: p.sex,
     age: parseNum(p.age),
@@ -67,6 +79,7 @@ export function buildAnalysisInput(d: DraftLike): AnalysisInput {
     weightKg: parseNum(p.weight),
     ...(waistCm ? { waistCm } : {}),
     ...(inbody ? { inbody } : {}),
+    ...(from ? { from } : {}),
     level: p.level,
     days: p.days,
     env: p.env,

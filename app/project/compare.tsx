@@ -4,7 +4,7 @@
  * 목표 몸 비교는 다음 화면 카드 4장이 맡는다(여기서 목표 몸을 하나로 못 박지 않는다).
  */
 import { SourcesLink } from '../../src/components/SourcesLink';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,15 +17,18 @@ import { shapeAt } from '../../src/components/body/avatar3d/morph';
 import { SHAPE_GROUPS, SHAPE_STEP, fullShape, shapeName } from '../../src/components/body/shapeAxes';
 import type { BodyShape } from '../../src/types';
 import { useAppStore } from '../../src/stores/appStore';
+import { cutOnlyReady } from '../../src/services/aiService';
 import { useOnboardDraft } from '../../src/stores/onboardDraft';
 import { AvatarView } from '../../src/components/body/AvatarView';
 import { has3D } from '../../src/components/body/avatar3d/Avatar3D';
 import { AccuracyMeter } from '../../src/components/onboard/StepBody';
 import { kg, muscleAmountOf, pct0 } from '../../src/components/body/format';
-import { EmptyState } from '../../src/components/ui';
+import { EmptyState, useSafeBack } from '../../src/components/ui';
 import { analyzeBody } from '../../src/utils/bodyAnalysis';
 import { useScreenSize } from '../../src/ui/screenSize';
 import { t } from '../../src/i18n';
+import { useAuthStore } from '../../src/stores/authStore';
+import { resultFallback } from '../../src/utils/firstRunBack';
 
 export default function CompareScreen() {
   useThemeMode();
@@ -33,9 +36,13 @@ export default function CompareScreen() {
   // 빠르게 두 번 누르면 같은 화면이 두 번 쌓였다 — 1.5초 안의 두 번째는 무시(온7, 온보딩 '내 몸 계산하기'와 같은 방식)
   const pushedAt = useRef(0);
   const insets = useSafeAreaInsets();
+  // 답한 질문으로 돌아가는 길 — 밀어서 뒤로가 꺼져 있어 아이폰에서는 못 돌아갔다(12/28)
+  const goBack = useSafeBack(resultFallback('compare', useAuthStore((st) => !!st.user?.onboardingDone)));
   const { redo } = useLocalSearchParams<{ redo?: string }>();
   const { width, height } = useScreenSize();
   const a = useAppStore((st) => st.analysis);
+  // 다음 화면(목표 몸 4가지)의 기간 고르기가 늦게 튀어나오지 않게 여기서 미리 묻는다
+  useEffect(() => { void cutOnlyReady(); }, []);
   // 현재 체형에서 '줄자가 없어요'를 골랐으면 내 몸 맞추기를 여기서 바로 펼친다(12/15). 고른 값은 초안 프로필에 —
   // 프로젝트를 시작하거나 거절할 때 profileFromAnalysis 가 bodyShape 를 그대로 저장한다. 그림 전용, 숫자는 그대로.
   const draftWay = useOnboardDraft((st) => (st.seeded ? st.bodyWay : null));
@@ -89,6 +96,9 @@ export default function CompareScreen() {
   return (
     <SafeAreaView style={s.root} edges={['top']}>
       <ScrollView contentContainerStyle={s.inner} showsVerticalScrollIndicator={false}>
+        <PressableScale onPress={goBack} hitSlop={12} style={s.back} accessibilityRole="button" accessibilityLabel={t('뒤로')}>
+          <Text style={s.backTxt}>←</Text>
+        </PressableScale>
         <Text style={s.title} accessibilityRole="header">계산이 끝났어요</Text>
         <Text style={s.sub}>지금 내 몸이에요</Text>
 
@@ -144,10 +154,10 @@ export default function CompareScreen() {
         </Animated.View>
 
         <View style={s.accRow}>
-          <AccuracyMeter accuracy={a.comp.accuracy} compact />
+          <AccuracyMeter accuracy={a.comp.accuracy} compact carried={!!a.input.from && a.comp.src === 'weight'} />
           {a.comp.accuracy === 'basic' ? (
             <PressableScale onPress={addWaist} hitSlop={8} accessibilityRole="button">
-              <Text style={s.link}>{draftWay === 'none' ? '줄자가 생기면 허리를 넣어 숫자를 더 정확하게 ›' : '허리둘레가 없어서 오차가 커요. 허리를 넣으면 더 정확해져요 ›'}</Text>
+              <Text style={s.link}>{draftWay === 'none' || a.input.from ? '줄자가 생기면 허리를 넣어 숫자를 더 정확하게 ›' : '허리둘레가 없어서 오차가 커요. 허리를 넣으면 더 정확해져요 ›'}</Text>
             </PressableScale>
           ) : null}
         </View>
@@ -165,7 +175,9 @@ export default function CompareScreen() {
 
 const s = themed(() => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  inner: { paddingHorizontal: 20, paddingTop: 28, paddingBottom: 24 },
+  inner: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 24 },
+  back: { minHeight: 36, justifyContent: 'center', alignSelf: 'flex-start' },
+  backTxt: { fontSize: 20, color: colors.ink, fontWeight: '600' },
   title: { fontSize: 24, fontWeight: '800', color: colors.ink, letterSpacing: -0.3 },
   sub: { fontSize: 14, color: colors.muted, marginTop: 6 },
   hero: { alignItems: 'center', marginTop: 18 },

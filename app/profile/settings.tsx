@@ -6,7 +6,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { startTour } from '../../src/stores/guideStore';
 import { useEffect, useMemo, useState } from 'react';
-import { revokeApple, revokeKr, SocialCancel } from '../../src/services/socialAuth';
+import { appleOnDelete, myLogin, revokeApple, revokeGoogle, revokeKr } from '../../src/services/socialAuth';
+import { resetPassword } from '../../src/services/authService';
+import { hiddenMail } from '../../src/utils/socialLogin';
 import { Linking, StyleSheet, Switch, View } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { useRouter } from 'expo-router';
@@ -17,7 +19,9 @@ import { showAlert } from '../../src/utils/alert';
 import { askSupport, kakaoCsNow } from '../../src/utils/contact';
 import { webSwitch } from '../../src/ui/webSwitch';
 import { NudgeSettings } from '../../src/components/NudgeSettings';
+import { CallNameSetting } from '../../src/components/CallNameSetting';
 import { setRestAwake, useRestAwake } from '../../src/services/restAwake';
+import { setCoachHello, useCoachHello } from '../../src/stores/coachHello';
 import { LanguagePicker } from '../../src/components/LanguagePicker';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
@@ -30,11 +34,13 @@ import { heldOf } from '../../src/utils/pendingHold';
 import { askAiConsent, hasAiConsent, revokeAiConsent } from '../../src/services/aiConsent';
 import { loadDietPref, setDietPref, useDietPref } from '../../src/services/coachDiet';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
-import { ProBadge } from '../../src/components/ProLock';
+import { openStoreReview } from '../../src/services/storeReview';
+import { openWithShot } from '../../src/services/feedbackShot';
+import { PlanLock, PlanTag, PlanTags } from '../../src/components/PlanMark';
 import { SUB_STATUS_LABEL, isProSub } from '../../src/utils/subscription';
-import { LEGAL, LEGAL_NEXT_FROM, PRO_NAME } from '../../src/config/entitlements';
+import { LEGAL, LEGAL_NEXT_FROM } from '../../src/config/entitlements';
 import { manageSubscriptionUrl, openManageSubscription } from '../../src/services/billingService';
-import { openManage } from '../../src/services/manageSub';
+import { useLeave } from '../../src/components/LeaveSheet';
 import {
   BioError, appLockOn, bioConfirm, bioName, bioOwner, bioSupport, disableBioLogin, enableBioLogin, forgetBioLocal, setAppLock,
   type BioSupport,
@@ -55,16 +61,21 @@ export default function SettingsScreen() {
   const themePref = useThemePref();
   const hapticsOn = useHapticsEnabled();
   const restAwakeOn = useRestAwake();
+  const coachHello = useCoachHello();
   const router = useRouter();
   const goBack = useSafeBack('/tabs/my');
   const user = useAuthStore((s) => s.user);
   const bodyProject = useAppStore((s) => s.project);
   const resetAll = useAppStore((s) => s.resetAll);
-  const { pro, sub, left } = useEntitlement();
+  const { pro, sub, left, plan } = useEntitlement();
   const manageUrl = manageSubscriptionUrl(sub.source, sub.productId);
+  const { leave, sheet: leaveSheet } = useLeave();
 
   // 로그아웃 전에 못 올린 것을 먼저 올려 보는 중(최대 약 9초)
   const [leaving, setLeaving] = useState(false);
+  // 계정을 지우는 중 — 서버가 다 지우기까지 몇 초 동안 아무 표시가 없었다
+  const [deleting, setDeleting] = useState(false);
+  const login = myLogin();
 
   async function handleLogout() {
     if (leaving) return;
@@ -128,13 +139,44 @@ export default function SettingsScreen() {
     );
   }
 
+  // 애플로 가입한 사람이 애플 버튼이 없는 안드로이드에서도 같은 계정을 열게 — 재설정 메일로 비밀번호를 만들면 이메일로 로그인된다.
+  // 비밀번호가 바뀌면 Firebase 가 다른 로그인을 모두 끝내므로 이 기기도 한 번 다시 로그인한다(12/28)
+  function makePassword() {
+    const { email } = login;
+    showAlert(
+      '비밀번호 만들기',
+      [
+        email,
+        hiddenMail(email) ? t('Apple이 가려 준 주소예요. 메일은 원래 쓰시던 메일함으로 와요.') : '',
+        t('메일에서 비밀번호를 만들면 다른 기기에서도 이 주소로 로그인할 수 있어요. 이 기기에서는 다시 로그인해야 해요.'),
+      ].filter(Boolean).join('\n\n'),
+      [
+        { text: '취소', style: 'cancel' },
+        {
+          text: '메일 보내기',
+          onPress: () => {
+            resetPassword(email).then(
+              () => showAlert('메일 발송', t('{target}으로 비밀번호 재설정 링크를 보냈습니다.\n메일함을 확인해주세요.', { target: email })),
+              () => showAlert('발송 실패', '메일 발송에 실패했습니다. 잠시 후 다시 시도해주세요.'),
+            );
+          },
+        },
+      ],
+    );
+  }
+
   function confirmDelete() {
     // 스토어 구독은 계정을 지워도 스토어에 남아 계속 결제된다 — 먼저 해지하게 알리고 길을 연다(애플 심사 5.1.1(v), 12/25)
     const billing = !!manageUrl && isProSub(sub) && sub.status !== 'canceled';
-    const warn = t('운동 기록·체중·플랜이 모두 삭제되며 되돌릴 수 없습니다. 진행할까요?');
+    const warn = [
+      billing ? t('계정을 지워도 스토어 구독은 끝나지 않고 계속 결제돼요. 먼저 구독을 해지해 주세요.') : '',
+      t('운동 · 끼니 · 체중 기록과 플랜, 내 변화 프로젝트, 코치 대화가 모두 삭제되며 되돌릴 수 없습니다. 진행할까요?'),
+      // 지우려는데 로그인 창이 또 떠서 놀라지 않게 미리 말한다
+      appleOnDelete() ? t('삭제를 누르면 Apple 창이 한 번 더 떠요. Apple 계정 연결을 끊는 확인이에요.') : '',
+    ].filter(Boolean).join('\n\n');
     showAlert(
       '계정 삭제',
-      billing ? [t('계정을 지워도 스토어 구독은 끝나지 않고 계속 결제돼요. 먼저 구독을 해지해 주세요.'), warn].join('\n\n') : warn,
+      warn,
       [
         { text: '취소', style: 'cancel' },
         ...(billing ? [{ text: '구독 관리 · 해지', onPress: () => openManageSubscription(manageUrl) }] : []),
@@ -145,14 +187,10 @@ export default function SettingsScreen() {
             // 되돌릴 수 없는 일 — 생체 인증이 되는 기기면 본인인지 한 번 더 본다(1.1.1 빌드부터)
             const sup = await bioSupport();
             if (sup.ok && !(await bioConfirm('계정 삭제 확인'))) return;
-            // 애플로 가입한 계정이면 애플 창으로 확인받아 애플 쪽 연결도 끊는다(애플 심사 5.1.1(v)). 창을 닫으면 멈춘다
-            try {
-              await revokeApple();
-            } catch (e) {
-              if (e instanceof SocialCancel) return;
-            }
             const run = async () => {
+              setDeleting(true);
               try {
+                void revokeGoogle();
                 // 서버(Admin SDK)가 지운다 — 재로그인 요구 없음
                 await deleteUserAccount();
                 await forgetBioLocal();
@@ -161,18 +199,33 @@ export default function SettingsScreen() {
                 router.replace('/welcome' as never);
               } catch {
                 showAlert('삭제 실패', '계정 삭제에 실패했습니다. 네트워크를 확인하고 잠시 후 다시 시도해주세요.');
+              } finally {
+                setDeleting(false);
               }
             };
             // 네이버로 이어진 계정이면 네이버 창으로 확인받아 네이버 쪽 연결을 끊는다(카카오는 서버가 끊는다).
             // 못 끊었으면(창을 닫음 · 네이버 비밀번호를 잊음) 막지 않고 그대로 지울지 묻는다
-            if (!(await revokeKr().catch(() => true))) {
-              showAlert('네이버 연결', '네이버 연결을 끊지 못했어요. 그대로 계정을 삭제할까요?', [
-                { text: '취소', style: 'cancel' },
-                { text: '그대로 삭제', style: 'destructive', onPress: run },
-              ]);
-              return;
-            }
-            await run();
+            const naverThenRun = async () => {
+              if (!(await revokeKr().catch(() => true))) {
+                showAlert('네이버 연결', '네이버 연결을 끊지 못했어요. 그대로 계정을 삭제할까요?', [
+                  { text: '취소', style: 'cancel' },
+                  { text: '그대로 삭제', style: 'destructive', onPress: run },
+                ]);
+                setDeleting(false);
+                return;
+              }
+              await run();
+            };
+            // 애플로 이어진 계정이면 애플 창으로 확인받아 애플 쪽 연결도 끊는다(애플 심사 5.1.1(v)). 못 끊었으면 네이버처럼 묻는다 —
+            // 예전엔 애플 창을 닫으면 아무 말 없이 멈춰서, 지워졌는지 아닌지 알 수 없었다
+            setDeleting(true);
+            const why = await revokeApple();
+            if (why === null) { await naverThenRun(); return; }
+            showAlert('Apple 연결', t('Apple 연결을 끊지 못했어요. 그대로 계정을 삭제할까요?') + (why && ` (${why})`), [
+              { text: '취소', style: 'cancel' },
+              { text: '그대로 삭제', style: 'destructive', onPress: () => { void naverThenRun(); } },
+            ]);
+            setDeleting(false);
           },
         },
       ]
@@ -188,19 +241,19 @@ export default function SettingsScreen() {
         <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => router.push('/subscribe')} accessibilityRole="button">
           <View style={{ flex: 1 }}>
             <View style={s.subHead}>
-              <Text style={s.subTitle}>{pro ? PRO_NAME : '무료 플랜'}</Text>
-              {pro && <ProBadge />}
+              {plan === 'free' ? <Text style={s.subTitle}>무료 플랜</Text> : <PlanTag plan={plan} size={12} />}
             </View>
             <Text style={s.subSub}>
               {pro
                 ? t('{SUB_STATUS_LABEL}{v}', { SUB_STATUS_LABEL: SUB_STATUS_LABEL[sub.status], v: left !== null ? t(' · {left}일 남음', { left }) : '' })
                 : '운동 · 식단 기록은 무료, AI 추천은 구독이에요'}
             </Text>
+            {plan === 'free' ? <PlanTags style={{ marginTop: 7 }} /> : null}
           </View>
           <Text style={s.subChev}>›</Text>
         </PressableScale>
         {manageUrl ? (
-          <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => { void openManage(manageUrl, sub); }}
+          <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => leave(manageUrl, sub)}
             accessibilityRole="link" accessibilityLabel={t('구독 관리 · 해지')}>
             <View style={{ flex: 1 }}>
               <Text style={s.subTitle}>구독 관리 · 해지</Text>
@@ -212,7 +265,15 @@ export default function SettingsScreen() {
 
         {/* 의견 · 오류 보내기(12/14 지인 테스트) — 글 · 사진이 관리자 탭 › 테스터 의견으로 */}
         <Text style={s.sectionLabel}>의견</Text>
-        <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => router.push('/profile/feedback?from=settings')} accessibilityRole="button">
+        {/* 스토어 리뷰(12/29 대표) — 오늘 탭 오른쪽 위 '리뷰'와 같은 곳으로 */}
+        <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => { void openStoreReview(); }} accessibilityRole="button">
+          <View style={{ flex: 1 }}>
+            <Text style={s.subTitle}>스토어에 리뷰 쓰기</Text>
+            <Text style={s.subSub}>써 보신 느낌을 남겨 주세요</Text>
+          </View>
+          <Text style={s.subChev}>›</Text>
+        </PressableScale>
+        <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => { void openWithShot(() => router.push('/profile/feedback?from=settings')); }} accessibilityRole="button">
           <View style={{ flex: 1 }}>
             <Text style={s.subTitle}>의견 · 오류 보내기</Text>
             <Text style={s.subSub}>이상하거나 불편한 점을 사진과 함께 알려 주세요</Text>
@@ -266,6 +327,25 @@ export default function SettingsScreen() {
               accessibilityLabel={t('누를 때 진동')}
             />
           </View>
+          {/* 코치가 먼저 말 걸기(12/29) — 끄면 저절로 뜨는 인사와 물음이 모두 멈춘다 */}
+          <View style={s.setRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={[s.setTitle, s.setOnly]}>코치가 먼저 말 걸기</Text>
+            </View>
+            <Switch
+              value={coachHello}
+              onValueChange={(v) => {
+                setCoachHello(v);
+                haptic.select();
+              }}
+              trackColor={{ false: colors.panel3, true: colors.ink }}
+              thumbColor={coachHello ? colors.bg : '#FFFFFF'}
+              {...webSwitch(colors.bg)}
+              ios_backgroundColor={colors.panel3}
+              accessibilityLabel={t('코치가 먼저 말 걸기')}
+            />
+          </View>
+          <CallNameSetting />
           {/* 쉬는 동안 화면 켜 두기(12/24) — 세트마다 폰을 다시 풀지 않게. 규칙은 src/utils/restAwake.ts */}
           <View style={s.setRow}>
             <View style={{ flex: 1 }}>
@@ -341,11 +421,19 @@ export default function SettingsScreen() {
 
         {/* 관리자 기능은 아래 탭 '관리자'로 옮겼다(11/29) */}
 
-        <PressableScale style={s.logoutBtn} onPress={() => { void handleLogout(); }} disabled={leaving} accessibilityRole="button">
+        {login.ways.length ? <Text style={s.ways}>{t('로그인 방법: {ways}', { ways: login.ways.map((w) => t(w)).join(' · ') })}</Text> : null}
+        {/* 애플이 가려 준 주소는 본인도 모른다 — 다른 기기에서 이메일로 로그인할 때 이 주소를 쓴다 */}
+        {hiddenMail(login.email) ? <Text style={s.waysMail} selectable>{login.email}</Text> : null}
+        {login.apple && login.email ? (
+          <PressableScale style={s.makePw} haptic="select" onPress={makePassword} accessibilityRole="button">
+            <Text style={s.legalLink}>다른 기기에서 쓸 비밀번호 만들기</Text>
+          </PressableScale>
+        ) : null}
+        <PressableScale style={s.logoutBtn} onPress={() => { void handleLogout(); }} disabled={leaving || deleting} accessibilityRole="button">
           <Text style={s.logoutTxt}>{leaving ? '기록을 올리는 중…' : '로그아웃'}</Text>
         </PressableScale>
-        <PressableScale style={s.deleteBtn} onPress={confirmDelete} accessibilityRole="button">
-          <Text style={s.deleteTxt}>계정 삭제</Text>
+        <PressableScale style={s.deleteBtn} onPress={confirmDelete} disabled={leaving || deleting} dimDisabled={!deleting} accessibilityRole="button">
+          {deleting ? <Text style={s.deleteTxt}>계정을 지우는 중…</Text> : <Text style={s.deleteTxt}>계정 삭제</Text>}
         </PressableScale>
 
         {/* 약관 · 방침 — 가입한 뒤에는 구독 화면에서만 열 수 있었다(12/25). 바뀌기 전에 앱에서도 알린다(방침 9절 '앱과 이 페이지') */}
@@ -360,6 +448,7 @@ export default function SettingsScreen() {
         </View>
         {Date.now() < LEGAL_NEXT_FROM && <Text style={s.legalNext}>둘 다 1월 1일부터 바뀌어요. 눌러서 미리 보세요.</Text>}
       </Body>
+      {leaveSheet}
     </Screen>
   );
 }
@@ -458,6 +547,7 @@ function HealthRow() {
       <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => router.push('/profile/health')} accessibilityRole="button">
         <View style={{ flex: 1 }}>
           <Text style={s.subTitle}>{on ? t('{name} · 연결됨', { name }) : name}</Text>
+          {!allowed ? <PlanLock style={{ marginTop: 3 }} /> : null}
           <Text style={s.subSub}>워치 · 체중계 기록 가져오기 · 끝낸 운동 보내기</Text>
         </View>
         <Text style={s.subChev}>›</Text>
@@ -580,7 +670,7 @@ function CoachDietRow() {
     <View style={[s.consentRow, s.consentNext]}>
       <View style={{ flex: 1 }}>
         <Text style={s.setTitle}>코치가 식단 기록 보기</Text>
-        <Text style={s.setSub}>켜면 오늘과 지난 7일에 먹은 칼로리 · 단백질 · 나트륨 합계를 목표와 견줘 답해요. 이 합계는 외부 AI 서비스 Anthropic(미국)으로 보내고, 음식 이름은 보내지 않아요.</Text>
+        <Text style={s.setSub}>켜면 오늘과 지난 7일에 먹은 칼로리 · 단백질 · 나트륨 합계를 목표와 견줘 답해요. 이 합계는 외부 AI 서비스(Anthropic, 미국)로 보내고, 음식 이름은 보내지 않아요.</Text>
       </View>
       <Switch
         value={on}
@@ -635,8 +725,11 @@ const s = themed(() => StyleSheet.create({
   heldGhostTxt: { fontSize: 13, fontWeight: '600', color: colors.mid },
   heldMain: { backgroundColor: colors.accent },
   heldMainTxt: { fontSize: 13, fontWeight: '700', color: colors.onAccent },
+  ways: { fontSize: 12.5, color: colors.muted, textAlign: 'center', marginTop: 10 },
+  waysMail: { fontSize: 12.5, color: colors.muted, textAlign: 'center', marginTop: 2 },
+  makePw: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   logoutBtn: {
-    borderWidth: 1, borderColor: colors.line2, marginTop: 22,
+    borderWidth: 1, borderColor: colors.line2, marginTop: 14,
     borderRadius: 14, paddingVertical: 14, alignItems: 'center',
   },
   logoutTxt: { color: colors.muted, fontSize: 14, fontWeight: '600' },

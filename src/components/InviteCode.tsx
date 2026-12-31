@@ -18,8 +18,11 @@ import { t } from '../i18n';
 import { useEntitlement } from '../hooks/useEntitlement';
 import { useKeyboardInset } from '../hooks/useKeyboardInset';
 import { useAuthStore } from '../stores/authStore';
+import { usePopup } from '../stores/popupStore';
+import { useAppLocked } from '../stores/lockStore';
 import { INVITE_CODE_IN_APP } from '../config/entitlements';
 import { PromoError, redeemPromo } from '../services/billingService';
+import { openWithShot } from '../services/feedbackShot';
 import { isMaxSub, isProSub } from '../utils/subscription';
 import { OFFER_LABEL, byInviteCode, codeNeedsCard, waitlistOffer } from '../utils/waitlistOffer';
 import type { Subscription } from '../types';
@@ -43,7 +46,7 @@ export function InviteCard() {
         <View style={s.cardIcon}><Ionicons name="gift-outline" size={20} color={colors.ink} /></View>
         <View style={{ flex: 1 }}>
           <Text style={s.cardTitle}>초대 코드가 있나요?</Text>
-          <Text style={s.cardSub}>{card ? '결제 수단을 등록하면 프리미엄 3개월 무료 · 언제든 취소' : '받은 코드를 넣으면 맥스 3개월을 무료로 써요'}</Text>
+          <Text style={s.cardSub}>{card ? '결제 수단을 등록하면 PREMIUM 3개월 무료 · 언제든 취소' : '받은 코드를 넣으면 MAX 3개월을 무료로 써요'}</Text>
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.muted} />
       </PressableScale>
@@ -54,6 +57,8 @@ export function InviteCard() {
 
 export function InviteSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   useThemeMode();
+  usePopup(open);
+  const locked = useAppLocked();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const kb = useKeyboardInset();
@@ -92,7 +97,7 @@ export function InviteSheet({ open, onClose }: { open: boolean; onClose: () => v
   const offer = done && !isProSub(done) ? waitlistOffer(done) : null;
   const wlLabel = offer ? OFFER_LABEL[offer] : '';
   return (
-    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={open && !locked} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       {/* 창이 키보드를 피하지 않아 입력칸 · 버튼이 가려진다 — iOS 는 KeyboardAvoidingView, 안드로이드는 키보드 높이만큼 */}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Pressable style={s.dim} onPress={onClose} accessibilityLabel={t('닫기')} />
@@ -101,7 +106,7 @@ export function InviteSheet({ open, onClose }: { open: boolean; onClose: () => v
         {done && offer ? (
           <>
             <Text style={s.title}>{byInviteCode(done) ? '초대 코드가 확인됐어요' : '대기자 명단에 있으시네요!'}</Text>
-            <Text style={s.sub}>{t('결제 수단만 등록하시면 프리미엄 {wlLabel}이 무료예요. 오늘은 0원이고, 쓰다가 불편하시면 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { wlLabel })}</Text>
+            <Text style={s.sub}>{t('결제 수단만 등록하시면 PREMIUM {wlLabel}이 무료예요. 오늘은 0원이고, 쓰다가 불편하시면 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { wlLabel })}</Text>
             <PressableScale style={s.main} onPress={() => { onClose(); router.push('/subscribe'); }} accessibilityRole="button">
               <Text style={s.mainTxt}>{t('{wlLabel} 무료 받기', { wlLabel })}</Text>
             </PressableScale>
@@ -111,12 +116,12 @@ export function InviteSheet({ open, onClose }: { open: boolean; onClose: () => v
           </>
         ) : done ? (
           <>
-            <Text style={s.title}>{isMaxSub(done) ? '맥스가 시작됐어요' : '코드가 적용됐어요'}</Text>
+            <Text style={s.title}>{isMaxSub(done) ? 'MAX가 시작됐어요' : '코드가 적용됐어요'}</Text>
             {until ? (
               <Text style={s.sub}>{t('{m}월 {d}일까지 모든 기능을 무료로 써요. 끝나도 자동 결제는 없어요.', { m: until.getMonth() + 1, d: until.getDate() })}</Text>
             ) : null}
             <View style={s.thanks}>
-              <Text style={s.thanksTitle}>테스트에 함께해 주셔서 고마워요</Text>
+              <Text style={s.thanksTitle}>함께해 주셔서 고마워요</Text>
               <Text style={s.thanksTxt}>쓰다가 불편한 점 · 오류 · 바라는 점이 있으면 마음껏 남겨 주세요. 사진도 붙일 수 있고, 하나하나 다 읽어요.</Text>
             </View>
             <PressableScale style={s.main} onPress={() => { onClose(); router.push('/profile/feedback?from=invite' as never); }} accessibilityRole="button">
@@ -158,7 +163,10 @@ export function InviteSheet({ open, onClose }: { open: boolean; onClose: () => v
   );
 }
 
-/** 코드 · 관리자 지급으로 맥스를 받은 테스터 — 의견 보내기를 홈에서 늘 보이게(닫으면 3일 숨김) */
+/**
+ * 코드 · 관리자 지급으로 맥스를 받은 테스터 — 의견 보내기를 홈에서 늘 보이게(닫으면 3일 숨김).
+ * '테스트 · 테스터 · 베타'라는 말은 쓰지 않는다(12/31): 심사 계정도 관리자 지급이라 이 카드를 보고, 애플은 시험판으로 보이는 앱을 돌려보낸다(2.2)
+ */
 export function TesterCard() {
   useThemeMode();
   const router = useRouter();
@@ -174,9 +182,9 @@ export function TesterCard() {
   return (
     <View style={s.tester}>
       <View style={{ flex: 1 }}>
-        <Text style={s.testerTitle}>테스터로 함께해 주셔서 고마워요</Text>
+        <Text style={s.testerTitle}>함께해 주셔서 고마워요</Text>
         <Text style={s.testerSub}>불편한 점 · 오류 · 바라는 점, 사소한 것도 마음껏 남겨 주세요.</Text>
-        <PressableScale style={s.testerBtn} onPress={() => router.push('/profile/feedback?from=home' as never)} accessibilityRole="button">
+        <PressableScale style={s.testerBtn} onPress={() => { void openWithShot(() => router.push('/profile/feedback?from=home' as never)); }} accessibilityRole="button">
           <Ionicons name="chatbox-ellipses-outline" size={16} color={colors.bg} />
           <Text style={s.testerBtnTxt}>의견 보내기</Text>
         </PressableScale>

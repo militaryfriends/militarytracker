@@ -16,8 +16,8 @@ import type { MealEntryItem, MealRecord } from '../types';
 import { nutFields } from '../utils/mealNut';
 import { showUnit, unitFields } from '../utils/mealUnit';
 import { guideItem, saysBrand } from '../utils/guideText';
-import type { EatData } from '../utils/eatGuide';
-import { MEAL_READ_MAX, mergeMeals, type MealMarks } from '../utils/mealMerge';
+import { eatTable } from './eatTable';
+import { MEAL_READ_MAX, mergeMeals, mergeMealsSince, type MealMarks } from '../utils/mealMerge';
 import { cleanLabel, type LabelRead } from '../utils/myFoods';
 import { QuotaExceeded, SubscriptionRequired } from './aiService';
 
@@ -37,7 +37,7 @@ const TIMEOUT_MS = 58_000;
 const KEY = (uid: string) => `mt-photo-consent-v1:${uid}`;
 
 export const photoConsentText = () =>
-  t('고른 음식 사진이 외부 AI 서비스 Anthropic(미국)으로 전송되어 음식 이름과 양을 어림하는 데에만 쓰입니다.\n\n사진은 저장하지 않으며, 기록에는 확인한 음식 · 양 · 칼로리만 남습니다. 칼로리는 사진으로 어림한 추정값이에요.');
+  t('고른 음식 사진이 외부 AI 서비스(Anthropic, 미국)로 전송되어 음식 이름과 양을 어림하는 데에만 쓰입니다.\n\n사진은 저장하지 않으며, 기록에는 확인한 음식 · 양 · 칼로리만 남습니다. 칼로리는 사진으로 어림한 추정값이에요.');
 
 export async function askPhotoConsent(): Promise<boolean> {
   const uid = auth.currentUser?.uid;
@@ -103,7 +103,7 @@ export async function recognizePhoto(dataUrl: string): Promise<PhotoResult> {
 // 음식 사진과 쓰임이 달라(숫자를 옮겨 적기) 동의를 따로 받는다. 서버 스위치(serverConfig/labelPhoto)가 꺼져 있으면 버튼이 없다
 const LABEL_KEY = (uid: string) => `mt-label-consent-v1:${uid}`;
 export const labelConsentText = () =>
-  t('고른 영양성분표 사진이 외부 AI 서비스 Anthropic(미국)으로 전송되어 표에 적힌 숫자를 옮겨 적는 데에만 쓰입니다.\n\n사진은 저장하지 않으며, 내 음식에는 확인한 이름과 숫자만 남습니다.');
+  t('고른 영양성분표 사진이 외부 AI 서비스(Anthropic, 미국)로 전송되어 표에 적힌 숫자를 옮겨 적는 데에만 쓰입니다.\n\n사진은 저장하지 않으며, 내 음식에는 확인한 이름과 숫자만 남습니다.');
 
 export async function askLabelConsent(): Promise<boolean> {
   const uid = auth.currentUser?.uid;
@@ -161,13 +161,12 @@ export async function lookupText(names: string[]): Promise<MealEntryItem[]> {
   return (await lookupTextResult(names)).items;
 }
 
-/** 서버 음식표에 없는 줄을 골라 담기의 브랜드 표에서 찾는다 — 표가 커서(1MB 안팎) 못 찾은 줄이 있을 때만 읽는다 */
+/** 서버 음식표에 없는 줄을 골라 담기의 브랜드 표에서 찾는다 — 표가 커서(2MB 안팎) 못 찾은 줄이 있을 때만 읽는다 */
 function fromGuide(items: MealEntryItem[], lines: string[]): MealEntryItem[] {
   const missed = (x: MealEntryItem) => x.kcal === 0 && (x.miss === true || (x.miss === undefined && x.approx === true));
   const same = items.length === lines.length;
   if (!items.some(missed) && !(same && lines.some(saysBrand))) return items;
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const data = require('../data/eatGuide.json') as EatData;
+  const data = eatTable();
   return items.map((x, i) => {
     const line = same ? lines[i] : lines.find((l) => l.includes(x.n)) ?? x.n;
     if (!missed(x)) return same && saysBrand(line) ? guideItem(data, line) ?? x : x;
@@ -301,6 +300,35 @@ export async function syncMeals(
     const fresh = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MealRecord, 'id'>) }));
     const now = local();
     return mergeMeals(userId, fresh, before.meals, now.meals, {
+      saves: new Map([...before.marks.saves, ...now.marks.saves]),
+      dels: new Set([...before.marks.dels, ...now.marks.dels]),
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** 하루에 이보다 많이 적지는 않는다 — 오늘 것만 읽을 때의 상한 */
+const DAY_READ_MAX = 40;
+
+/**
+ * 오늘 적은 것만 서버와 맞춘다(12/28) — 다른 기기에서 적은 끼니가 식단 탭을 열기 전에는 오늘 · 코치 탭의 '먹은 양'에 없었다.
+ * 운동 기록 · 체중과 같은 때(켤 때 · 30분 넘게 뒤 돌아올 때, session.refreshData)에 읽는다. 오늘 몇 건만 읽어 싸다.
+ * 지난 날들은 그대로 식단 탭이 맞춘다. 읽지 못하면 null.
+ */
+export async function syncMealsToday(
+  userId: string, local: () => { meals: MealRecord[]; marks: MealMarks }, at = new Date(),
+): Promise<MealRecord[] | null> {
+  try {
+    const from = new Date(at.getFullYear(), at.getMonth(), at.getDate()).toISOString();
+    const before = local();
+    const q = query(collection(db, 'meals'), where('userId', '==', userId), where('createdAt', '>=', from), orderBy('createdAt', 'desc'), fsLimit(DAY_READ_MAX));
+    const snap = await getDocsFromServer(q);
+    // 다 읽지 못했으면 그만둔다 — 빠진 끼니를 다른 기기에서 지운 것으로 볼 수 있다
+    if (snap.docs.length >= DAY_READ_MAX) return null;
+    const fresh = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MealRecord, 'id'>) }));
+    const now = local();
+    return mergeMealsSince(userId, from, fresh, before.meals, now.meals, {
       saves: new Map([...before.marks.saves, ...now.marks.saves]),
       dels: new Set([...before.marks.dels, ...now.marks.dels]),
     });

@@ -18,7 +18,8 @@ export const T = {
   label: [0.15, 0.6], skipIn: [0.45, 0.7], skipOut: [3.05, 3.3],
   ask: 3.15, male: 3.2, female: 3.26, have: 3.33, ready: 3.4, // 두 사람이 서고(2.6) 그림이 멎은 뒤(3.0) 올라온다
   lineDur: 0.55, lineRise: 16,
-  pickDim: 0.38, hello: 0.18, zoomDur: 1.5, fade: [1.05, 1.55],
+  pickDim: 0.38, zoomDur: 1.5,
+  hi: 0.2, say: [0.7, 0.92], go: 1.45, picked: 2.1, leave: 0.28, // 고른 뒤: 인사 → 약속 두 줄 → 누르는 단추. 단추를 눌러야 넘어간다(12/29 대표)
 } as const;
 
 /** 고른 뒤 다가가는 정도 — 끝 사진이 같아 두 판이 같다 */
@@ -30,6 +31,39 @@ export const SOUNDS: readonly (readonly [SoundName, number])[] = [['beats', 0], 
 export const HAPTICS: readonly (readonly [number, 'tap' | 'set' | 'select'])[] = [
   [0.9, 'tap'], [2.6, 'set'],
 ];
+/** 소리 파일 길이 — 늦게 시작해도 아직 들을 것이 남았는지 본다 */
+const SOUND_LEN: Record<SoundName, number> = { beats: 2.48, step: 2.17, pick: 1.7 };
+
+/** 글자 시계가 멈추는 곳(글자가 다 앉은 뒤) */
+export const REST = T.end + 1;
+
+/**
+ * 영상이 from 초에 있을 때 할 일마다 몇 초 뒤인가(0 = 지금 바로). 영상이 돌기 시작한 순간과 1.15초 뒤 다시 맞출 때, 둘 다 이것으로 건다.
+ *  · shown = 화면의 글자 시계가 있는 곳. 영상이 멈칫해도 글자는 뒤로 튀지 않고 있던 자리에서 이어 가므로(REST 에 같이 닿는다) 단추가 보이는 때는 이 시계로 센다.
+ *    영상 시계로 세면 단추가 다 보이는데 1초 넘게 눌리지 않는다(12/28 검수).
+ *  · 고르기로 넘어가는 일(ready)은 지났어도 빠지지 않는다. 빠지면 단추가 보이는데 눌리지 않는다
+ *    (12/28 빌드 26 을 가상 폰에서 처음 켜다 잡음: 첫 실행에 폰이 바빠 다시 맞추기가 3.4초 뒤에 왔고, 지난 일이라며 버렸다).
+ *  · 소리는 늦은 만큼 건너뛰어 그림과 맞춰 낸다. 들을 것이 0.3초도 안 남았으면 내지 않는다.
+ *  · 진동은 지났으면 하지 않는다.
+ */
+export function cues(from: number, shown: number = from) {
+  const wait = (sec: number) => Math.max(0, sec - from);
+  const seen = (sec: number) => (shown >= sec ? 0 : ((sec - shown) / (REST - shown)) * Math.max(0, REST - from));
+  const ready = seen(T.ready);
+  return {
+    sounds: SOUNDS.filter(([n, sec]) => from < sec + SOUND_LEN[n] - 0.3).map(([n, sec]) => ({ n, wait: wait(sec), skip: Math.max(0, from - sec) })),
+    haptics: HAPTICS.filter(([sec]) => sec >= from).map(([sec, k]) => ({ sec, k, wait: sec - from })),
+    skipOn: seen(T.skipIn[0]),
+    ready,
+    /** 고르기로 넘어간 뒤 영상이 끝 그림에 닿기까지. 그때 사진으로 덮는다 */
+    videoLeft: Math.max(0.01, T.end + 0.1 - from - ready),
+  };
+}
+/** 걸어 둔 소리가 late 초 늦게 불렸을 때 건너뛸 만큼. 들을 것이 0.3초도 안 남았으면 null(내지 않는다) */
+export function lateSkip(n: SoundName, skip: number, late: number): number | null {
+  const at = late < 0.05 ? skip : skip + late;
+  return at < SOUND_LEN[n] - 0.3 ? at : null;
+}
 /** 첫 줄 · 둘째 줄이 올라오는 시각 — 별이 모이는 동안 */
 const HELLO_AT = 0.22;
 const LINE2_AT = 0.72;
@@ -44,58 +78,64 @@ export interface Script {
   /** 먼저 나왔다가 질문에 자리를 내주는 한 줄 */
   open?: { s: string; at: number; out: number };
   lines: Seg[][];
-  hello: string[];
 }
-export interface Copy { skip: string; ask: string; male: string; female: string; have: string; base: Script; ny: Script }
+/** 고른 뒤 하는 말(12/29 대표 "새해복 많이 만드세요 회원님의 2027년 몸은 제가 전부 책임질게요. ㄱㄱ 한 번 바뀌어봅시다"). 단추는 회원이 하는 대답이다(같은 날 대표: 'ㄱㄱ' 은 쫌 그렇다) */
+export interface After {
+  /** 인사: 1월 내내 새해 인사, 그 밖에는 환영 */
+  hi: string; hiNy: string;
+  /** 약속 두 줄. y = 만들 해(없으면 해를 말하지 않는다) */
+  say: (y: number | null) => [string, string];
+  /** 넘어가는 단추. 약속을 들은 회원의 대답 */
+  go: string;
+}
+export interface Copy { skip: string; ask: string; male: string; female: string; have: string; base: Script; ny: Script; after: After }
 
 export const COPY: Record<Lang, Copy> = {
   ko: {
     skip: '건너뛰기', ask: '성별을 골라 주세요', male: '남성', female: '여성', have: '이미 계정이 있어요',
+    after: { hi: '환영합니다.', hiNy: '새해 복 많이 만드세요.', say: (y) => [y ? `회원님의 ${y}년 몸은` : '회원님의 몸은', '제가 전부 책임질게요.'], go: '이번엔 제대로 바꿀게요' },
     base: {
       lines: [[{ s: '회원님,', at: HELLO_AT }], [{ s: '몸', at: LINE2_AT, red: true }, { s: ' 만드실 준비', at: LINE2_AT }, { s: ' 되셨나요?', at: ASK_AT }]],
-      hello: ['환영합니다.'],
     },
     ny: {
       open: { s: '회원님,', at: HELLO_AT, out: 1.0 },      // 가운데 숫자가 2027 이 되면 자리를 내주고 '2027년의 몸'이 올라온다
       lines: [[{ s: '2027년의 ', at: NY_AT }, { s: '몸', at: NY_AT, red: true }], [{ s: '만들 준비 되셨나요?', at: ASK_AT }]],
-      hello: ['새해 복 많이 받으세요.'],
     },
   },
   en: {
     skip: 'Skip', ask: 'Select your sex', male: 'Male', female: 'Female', have: 'I already have an account',
+    after: { hi: 'Welcome.', hiNy: 'Make it your best new year yet.', say: (y) => [y ? `Your ${y} body?` : 'Your new body?', 'I’ve got you.'], go: 'This time, I’m all in' },
     base: {
       lines: [[{ s: 'Ready to', at: HELLO_AT }], [{ s: 'build your ', at: LINE2_AT }, { s: 'body', at: ASK_AT, red: true }, { s: '?', at: ASK_AT }]],
-      hello: ['Welcome.'],
     },
-    ny: { lines: [[{ s: 'Ready to build', at: HELLO_AT }], [{ s: 'your 2027 ', at: ASK_AT }, { s: 'body', at: ASK_AT, red: true }, { s: '?', at: ASK_AT }]], hello: ['Happy New Year.'] },
+    ny: { lines: [[{ s: 'Ready to build', at: HELLO_AT }], [{ s: 'your 2027 ', at: ASK_AT }, { s: 'body', at: ASK_AT, red: true }, { s: '?', at: ASK_AT }]] },
   },
   ja: {
     skip: 'スキップ', ask: '性別を選んでください', male: '男性', female: '女性', have: 'アカウントをお持ちの方',
+    after: { hi: 'ようこそ。', hiNy: '今年は、いい年をつくりましょう。', say: (y) => [y ? `あなたの${y}年の体は` : 'あなたの体は', '全部引き受けます。'], go: '今度こそ、変わります' },
     base: {
       lines: [[{ s: '体', at: HELLO_AT, red: true }, { s: 'づくりの準備は', at: HELLO_AT }], [{ s: 'できましたか？', at: ASK_AT }]],
-      hello: ['ようこそ。'],
     },
     ny: {
       lines: [[{ s: '2027年の', at: NY_AT }, { s: '体', at: NY_AT, red: true }, { s: 'づくり、', at: NY_AT }], [{ s: '準備はできましたか？', at: ASK_AT }]],   // 가운데 숫자가 2027 로 바뀐 뒤에 올라온다(그 전엔 화면 숫자가 2026)
-      hello: ['あけまして', 'おめでとうございます'],
     },
   },
   // 중국어 간체(12/23) — 영어판과 같은 박자: 첫 줄은 별이 모이는 동안, 강조('身材')와 물음은 두 사람이 선 바로 뒤(12/24 인트로 v7 B 시각으로 맞춤)
   zh: {
     skip: '跳过', ask: '请选择性别', male: '男性', female: '女性', have: '我已有账号',
+    after: { hi: '欢迎。', hiNy: '新的一年，好运自己创造。', say: (y) => [y ? `你的${y}年身材` : '你的身材', '全部交给我。'], go: '这一次，我要认真改变' },
     base: {
       lines: [[{ s: '准备好打造', at: HELLO_AT }], [{ s: '你的', at: LINE2_AT }, { s: '身材', at: ASK_AT, red: true }, { s: '了吗？', at: ASK_AT }]],
-      hello: ['欢迎。'],
     },
     ny: {
       lines: [[{ s: '准备好打造', at: HELLO_AT }], [{ s: '2027年的', at: ASK_AT }, { s: '身材', at: ASK_AT, red: true }, { s: '了吗？', at: ASK_AT }]],
-      hello: ['新年快乐。'],
     },
   },
 };
 
-// 12/16 대표: 새해판을 지금부터 바로 — 지인 배포(12/17)부터 1/7 까지. '새해 복' 인사는 1/1 부터(greet)
-const NEW_YEAR = { from: '2026-12-16', greet: '2027-01-01', to: '2027-01-07' } as const;
+// 12/16 대표: 새해판을 지금부터 바로 — 지인 배포(12/17)부터. 새해 인사는 1/1 부터(greet)
+// 12/29 대표: 둘 다 1월 31일까지("1월까지는 계속 유지되는 로직으로"). 2월 1일부터 저절로 평소 판
+const NEW_YEAR = { from: '2026-12-16', greet: '2027-01-01', to: '2027-01-31' } as const;
 
 const dayOf = (now: Date) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
@@ -106,8 +146,16 @@ export function introVersion(now: Date): IntroVersion {
   return day >= NEW_YEAR.from && day <= NEW_YEAR.to ? 'ny' : 'base';
 }
 
-/** 마지막 인사 — 새해판이라도 1/1 전에는 '새해 복 많이 받으세요' 대신 기본 인사 */
-export function introHello(copy: Copy, ver: IntroVersion, now: Date): string[] {
-  if (ver === 'ny' && dayOf(now) < NEW_YEAR.greet) return copy.base.hello;
-  return copy[ver].hello;
+/**
+ * 고른 뒤 하는 말. 새해 인사는 1/1~1/31 에만(12/31 까지와 2/1 부터는 '환영합니다.'), 약속과 단추는 늘 같다.
+ * 해는 폰 날짜의 해, 12월이면 다음 해(지금 시작하는 몸은 내년 몸이다). 날짜를 못 읽으면 해를 빼고 말한다.
+ */
+export function introAfter(copy: Copy, ver: IntroVersion, now: Date): { hi: string; say: [string, string]; go: string } {
+  const a = copy.after;
+  const y = now.getFullYear();
+  return {
+    hi: ver === 'ny' && dayOf(now) >= NEW_YEAR.greet ? a.hiNy : a.hi,
+    say: a.say(Number.isFinite(y) ? y + (now.getMonth() === 11 ? 1 : 0) : null),
+    go: a.go,
+  };
 }

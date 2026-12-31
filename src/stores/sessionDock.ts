@@ -10,10 +10,8 @@ import { useAppStore } from './appStore';
 interface Dock {
   /** 접어 둔 운동의 startedAt */
   of: number | null;
-  /** 마지막으로 돌아온 시각(ms) */
-  backAt: number;
 }
-export const useDock = create<Dock>(() => ({ of: null, backAt: 0 }));
+export const useDock = create<Dock>(() => ({ of: null }));
 
 /** 지금 하는 운동을 접는다 */
 export function dockSession(): void {
@@ -22,7 +20,7 @@ export function dockSession(): void {
 }
 /** 하던 운동으로 돌아간다. 접어 둔 것이 없으면 아무 일도 없다 */
 export function undockSession(): void {
-  if (useDock.getState().of !== null) useDock.setState({ of: null, backAt: Date.now() });
+  if (useDock.getState().of !== null) useDock.setState({ of: null });
 }
 /** 지금 하는 운동이 접혀 있는가(훅 밖에서) */
 export function sessionDocked(): boolean {

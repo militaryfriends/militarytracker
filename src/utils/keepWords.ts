@@ -76,7 +76,8 @@ const HYPHEN = /(\d)-(?=\d)/g;
 // 띄어쓰기 없이 가운뎃점으로 이은 말도 한 덩어리로 — 가입 화면이 "수집· / 이용 동의"로 끊겼다(12/25). 여덟 자까지만(길면 좁은 칸에서 밖으로 나간다)
 const DOTTED = /[^\s·]+(?:·[^\s·]+)+/g;
 function tieInside(s: string): string {
-  let out = s;
+  // "가는 길의 96% / 예요" : % 뒤 토씨는 붙어 다닌다. 웹의 keep-all 은 여기서 끊는다(12/30)
+  let out = s.indexOf('%') < 0 ? s : s.replace(/%(?=[가-힣])/g, `%${WJ}`);
   if (out.indexOf('·') >= 0) out = out.replace(DOTTED, (m) => (m.length <= 8 ? m.split('·').join(`${WJ}·${WJ}`) : m));
   return out.indexOf('-') < 0 ? out : out.replace(HYPHEN, `$1-${WJ}`);
 }

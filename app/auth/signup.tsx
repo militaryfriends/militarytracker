@@ -27,8 +27,8 @@ import { D } from '../../src/components/auth/palette';
 import { FONT, PressableScale, haptic } from '../../src/ui';
 import { t, tr } from '../../src/i18n';
 import { useKeyboardInset } from '../../src/hooks/useKeyboardInset';
+import { PW_HINT, PW_IOS_RULES, PW_OK, PW_SAME, emailIssue, passwordAgainIssue, passwordIssue } from '../../src/utils/password';
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const enter = (i: number) => FadeInDown.duration(420).delay(60 * i);
 
 export default function SignupScreen() {
@@ -41,6 +41,7 @@ export default function SignupScreen() {
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [again, setAgain] = useState('');
   const [loading, setLoading] = useState(false);
   // 초대 코드(지인 테스트 · INVITE_CODE_IN_APP) — 가입하면서 바로 적용한다. 지인 대부분이 코드를 받아 오니 칸을 처음부터 펼쳐 둔다
   const [codeOpen, setCodeOpen] = useState(true);
@@ -49,24 +50,34 @@ export default function SignupScreen() {
   const [agree, setAgree] = useState({ terms: false, privacy: false, health: false });
   const allAgreed = agree.terms && agree.privacy && agree.health;
   const social = useSocialSupport() ?? NO_SOCIAL;
+  // 구글 · 애플로 가입하는 중 — 이메일 가입과 겹치지 않게 [가입하기]를 잠근다
+  const [socialBusy, setSocialBusy] = useState(false);
+  // 안 되는 까닭은 칸 아래 빨간 작은 글씨로(12/29 대표). 칸을 떠나거나 [가입하기]를 누른 뒤부터 보이고, 고치면 바로 사라진다
+  const [seen, setSeen] = useState({ name: false, email: false, pw: false, again: false });
+  const see = (k: 'name' | 'email' | 'pw' | 'again') => () => setSeen((s) => (s[k] ? s : { ...s, [k]: true }));
+  /** 서버가 이 비밀번호를 거절했다. 고쳐 치면 지운다 */
+  const [pwRefused, setPwRefused] = useState(false);
+  const nameErr = displayName.trim() ? null : '닉네임을 적어 주세요.';
+  const emailErr = emailIssue(email);
+  const pwIssue = passwordIssue(password, { email, name: displayName });
+  const pwErr = pwRefused ? '많이 쓰여서 쉽게 뚫리는 비밀번호예요. 다른 걸로 해 주세요.' : pwIssue && (pwIssue.now || seen.pw) ? pwIssue.msg : null;
+  const againIssue = passwordAgainIssue(password, again);
+  const againErr = againIssue && (againIssue.now || seen.again) ? againIssue.msg : null;
+  const nameRef = useRef<TextInputInstance>(null);
   const emailRef = useRef<TextInputInstance>(null);
   const pwRef = useRef<TextInputInstance>(null);
+  const againRef = useRef<TextInputInstance>(null);
 
   // 빠르게 두 번 누르면 loading(state)이 다음 그림 전이라 두 번째도 지나갔다 — 바로 바뀌는 ref 로 막는다(온7, 12/21 7회차 B2)
   const busyRef = useRef(false);
   async function handleSignup() {
     if (busyRef.current) return;
-    if (!displayName.trim() || !email.trim() || !password) {
-      showAlert('입력 오류', '모든 항목을 입력해주세요.');
-      return;
-    }
-    if (!EMAIL_RE.test(email.trim())) {
-      showAlert('입력 오류', '올바른 이메일 형식이 아닙니다.');
-      return;
-    }
-    // 화면 위에서 아래 순서로 — 비밀번호 다음이 동의
-    if (password.length < 6) {
-      showAlert('비밀번호 오류', '비밀번호는 6자 이상이어야 합니다.');
+    // 화면 위에서 아래 순서로, 처음 틀린 칸으로 데려간다. 까닭은 칸마다 아래에 보인다. 비밀번호 다음이 동의
+    const wrong = nameErr ? nameRef : emailErr ? emailRef : pwIssue ? pwRef : againIssue ? againRef : null;
+    if (wrong) {
+      haptic.warn();
+      setSeen({ name: true, email: true, pw: true, again: true });
+      wrong.current?.focus();
       return;
     }
     if (!allAgreed) {
@@ -92,28 +103,37 @@ export default function SignupScreen() {
             if (w) {
               showAlert(
                 byInviteCode(sub) ? '초대 코드가 확인됐어요' : '대기자 명단에 있으시네요!',
-                t('오늘 탭에서 결제 수단만 등록하시면 프리미엄 {label}이 무료예요. 지금 내시는 돈은 0원이고, 불편하시면 바로 취소하실 수 있어요.', { label: OFFER_LABEL[w] }),
+                t('오늘 탭에서 결제 수단만 등록하시면 PREMIUM {label}이 무료예요. 지금 내시는 돈은 0원이고, 불편하시면 바로 취소하실 수 있어요.', { label: OFFER_LABEL[w] }),
               );
               return;
             }
-            showAlert('초대 코드 적용', "맥스를 무료로 쓰실 수 있어요. 쓰다가 불편한 점은 오늘 탭 오른쪽 위 '의견'에 마음껏 남겨 주세요.");
+            showAlert('초대 코드 적용', "MAX를 무료로 쓰실 수 있어요. 쓰다가 불편한 점은 설정의 '의견 · 오류 보내기'에 마음껏 남겨 주세요.");
           })
           .catch((e: unknown) => showAlert('초대 코드', t("{msg} 가입은 완료됐어요. 오늘 탭의 '초대 코드가 있나요?'에서 다시 넣을 수 있어요.", { msg: e instanceof Error ? e.message : t('코드를 확인하지 못했습니다.') })));
       }
     } catch (e: any) {
       haptic.error();
+      // 구글 · 애플로 가입한 사람도 여기로 온다 — 막다른 안내 대신 로그인으로 보낸다(로그인 화면이 어떤 방법이었는지 알려 준다)
+      if (e.code === 'auth/email-already-in-use') {
+        showAlert('이미 가입한 이메일이에요', '처음 가입한 방법으로 로그인해 주세요.', [
+          { text: '닫기', style: 'cancel' },
+          { text: '로그인하기', onPress: toLogin },
+        ]);
+        return;
+      }
+      if (e.code === 'auth/weak-password' || e.code === 'auth/password-does-not-meet-requirements') {
+        setPwRefused(true);
+        pwRef.current?.focus();
+        return;
+      }
       const msg =
-        e.code === 'auth/email-already-in-use'
-          ? '이미 사용 중인 이메일입니다.'
-          : e.code === 'auth/invalid-email'
+        e.code === 'auth/invalid-email'
           ? '올바른 이메일 형식이 아닙니다.'
           // 로그인 화면처럼 원인을 나눠 알린다(온8, 12/21 7회차 B2)
           : e.code === 'auth/network-request-failed'
           ? '네트워크 연결을 확인해주세요.'
           : e.code === 'auth/too-many-requests'
           ? '시도가 너무 많습니다. 잠시 후 다시 시도해주세요.'
-          : e.code === 'auth/weak-password'
-          ? '비밀번호가 너무 쉬워요. 다른 비밀번호로 해 주세요.'
           : e.code === 'auth/operation-not-allowed'
           ? '이 가입 방법은 아직 준비 중이에요.'
           : '회원가입에 실패했습니다. 다시 시도해주세요.';
@@ -146,23 +166,31 @@ export default function SignupScreen() {
           {/* 구글 · 애플로 바로(1.1.3 빌드부터 · 설정이 있을 때만) — 입력칸 없이 끝난다 */}
           {anySocial(social) ? (
             <Animated.View entering={enter(1)} style={styles.socialBox}>
-              <SocialButtons sup={social} />
+              <SocialButtons sup={social} onBusy={setSocialBusy} disabled={loading} />
               <View style={styles.orRow}><View style={styles.orLine} /><Text style={styles.orTxt}>또는 이메일로 가입</Text><View style={styles.orLine} /></View>
             </Animated.View>
           ) : null}
           <View style={styles.form}>
             <Animated.View entering={enter(1)}>
-              <AuthField label="닉네임" value={displayName} onChangeText={setDisplayName} maxLength={20}
+              <AuthField ref={nameRef} label="닉네임" value={displayName} onChangeText={setDisplayName} maxLength={20}
+                error={seen.name && !!nameErr} note={seen.name ? nameErr : null}
                 returnKeyType="next" onSubmitEditing={() => emailRef.current?.focus()} />
             </Animated.View>
             <Animated.View entering={enter(2)}>
               <AuthField ref={emailRef} label="이메일" value={email} onChangeText={setEmail}
+                onBlur={() => { if (email.trim()) see('email')(); }} error={seen.email && !!emailErr} note={(seen.email ? emailErr : null) ?? '가입하시면 이 주소로 인증 메일이 가요.'}
                 keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email"
                 textContentType="emailAddress" returnKeyType="next" onSubmitEditing={() => pwRef.current?.focus()} />
             </Animated.View>
-            {/* '비밀번호 확인' 칸은 뺐다(12/24) — 오른쪽 눈 버튼으로 보고 확인하고, 틀려도 로그인 화면의 재설정 메일로 바꾼다 */}
             <Animated.View entering={enter(3)}>
-              <AuthField ref={pwRef} label="비밀번호 (6자 이상)" value={password} onChangeText={setPassword} secure
+              <AuthField ref={pwRef} label="비밀번호" value={password} onChangeText={(v) => { setPassword(v); setPwRefused(false); }} secure
+                onBlur={() => { if (password) see('pw')(); }} error={!!pwErr} note={pwErr ?? (pwIssue ? PW_HINT : PW_OK)} passwordRules={PW_IOS_RULES}
+                autoComplete="new-password" textContentType="newPassword" returnKeyType="next" onSubmitEditing={() => againRef.current?.focus()} />
+            </Animated.View>
+            {/* 12/24 에 뺐다가 12/31 대표 말로 다시 넣었다. 두 칸이 다르면 가입되지 않는다 */}
+            <Animated.View entering={enter(3)}>
+              <AuthField ref={againRef} label="비밀번호 확인" value={again} onChangeText={setAgain} secure
+                onBlur={() => { if (again) see('again')(); }} error={!!againErr} note={againErr ?? (again && !againIssue ? PW_SAME : null)} passwordRules={PW_IOS_RULES}
                 autoComplete="new-password" textContentType="newPassword" returnKeyType="done" />
             </Animated.View>
 
@@ -205,7 +233,7 @@ export default function SignupScreen() {
               <PressableScale
                 style={[styles.btn, !allAgreed && styles.btnWait]}
                 onPress={handleSignup}
-                disabled={loading}
+                disabled={loading || socialBusy}
                 accessibilityLabel={t('가입하기')}
                 accessibilityState={{ disabled: loading, busy: loading }}
               >
@@ -273,7 +301,7 @@ const styles = StyleSheet.create({
   consentTxt: { fontSize: 13, color: D.mid, flexShrink: 1 },
   consentLink: { fontSize: 12, color: D.muted, textDecorationLine: 'underline', paddingHorizontal: 4 },
   box: {
-    width: 22, height: 22, borderRadius: 6, borderWidth: 1, borderColor: D.line2,
+    width: 22, height: 22, flexShrink: 0, borderRadius: 6, borderWidth: 1, borderColor: D.line2,
     color: D.bg, fontSize: 14, fontWeight: '800', textAlign: 'center', lineHeight: 21, overflow: 'hidden',
   },
   boxOn: { backgroundColor: D.ink, borderColor: D.ink },

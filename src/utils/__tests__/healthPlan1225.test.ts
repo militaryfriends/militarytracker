@@ -6,7 +6,7 @@ import { isMaxFeature, isProFeature } from '../../config/entitlements';
 
 const read = (p: string): string => readFileSync(p, 'utf8');
 
-test('연동은 유료 기능이고 맥스 전용은 아니다 — 프리미엄부터 열린다', () => {
+test('연동은 유료 기능이고 MAX 전용은 아니다 — PREMIUM부터 열린다', () => {
   assert.equal(isProFeature('health_sync'), true);
   assert.equal(isMaxFeature('health_sync'), false);
 });

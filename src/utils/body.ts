@@ -18,11 +18,12 @@ export const WEIGHT_DRIFT_THRESHOLD = 1.5;
  * 체중은 수분·식사·측정 시각에 따라 하루에도 1~2kg 움직인다.
  * 최신값을 그대로 쓰면 칼로리 목표가 매일 출렁이므로 평활화한다.
  * 평균 대신 중앙값을 쓰는 이유는 오타(예: 800) 한 건에 끌려가지 않기 위해서다.
+ * now = 언제의 추세인가. 지난주의 추세를 셀 때 창까지 오늘 기준이면 지난주와 견준 값이 거꾸로 나온다(12/30 검수)
  */
-export function trendWeight(weights: WeightRecord[]): number | null {
+export function trendWeight(weights: WeightRecord[], now = Date.now()): number | null {
   if (!weights?.length) return null;
 
-  const cutoff = Date.now() - TREND_WINDOW_DAYS * 86_400_000;
+  const cutoff = now - TREND_WINDOW_DAYS * 86_400_000;
 
   // 같은 날 여러 번 기록했으면 가장 최근 1건만 사용 (weights 는 createdAt desc 정렬)
   // 온보딩 · 내 정보에서 체중을 새로 넣었으면 그 앞의 기록은 버린다 — 예전엔 다시 넣은 체중이 기록에 안 들어가
@@ -54,8 +55,8 @@ export function trendWeight(weights: WeightRecord[]): number | null {
  * 시작(마지막 체크인) 뒤의 기록만 넘긴다. 예전엔 2주 동안 안 재면 추세가 없다고 시작 체중으로 돌아가
  * 3kg 을 뺀 사람에게 '시작과 같음 0%' 가 나왔다(12/14 검수).
  */
-export function lastKnownWeight(after: WeightRecord[]): number | null {
-  const tw = trendWeight(after);
+export function lastKnownWeight(after: WeightRecord[], now = Date.now()): number | null {
+  const tw = trendWeight(after, now);
   if (tw !== null) return tw;
   const last = after
     .filter((w) => Number.isFinite(w.kg) && w.kg > 0)
@@ -97,6 +98,20 @@ export function weightJump(input: number, weights: readonly WeightRecord[], now 
 
 /** 로컬 날짜 YYYY-MM-DD (workoutService.localDate 와 같은 식 — 여기선 firebase 를 끌어오지 않으려고 따로 둔다) */
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/**
+ * 목표를 고르기 전에 새로 잰 체중 — 계산한 뒤에 체중을 적었고 0.3kg 넘게 다르면 그 값으로 다시 계산한다.
+ * 1월 1일에 계산하고 15일에 시작한 사람의 시작 체중이 보름 전 값이었다(12/31, 10명 시뮬레이션). 같으면 null
+ */
+export function startWeight(a: { weightKg: number; createdAt: string }, weights: WeightRecord[], now = Date.now()): number | null {
+  if (!weights.some((w) => w.src !== 'profile' && (w.createdAt ?? '') > a.createdAt)) return null;
+  const t = trendWeight(weights, now);
+  return t != null && Math.abs(t - a.weightKg) > 0.3 ? t : null;
+}
+
+/** 그날 직접 잰 마지막 체중 — 없으면 null */
+export const weighedOn = (weights: readonly WeightRecord[], date: string): number | null =>
+  [...weights].filter((w) => w.date === date && w.src !== 'profile').sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))[0]?.kg ?? null;
 
 /**
  * 이번 주(오늘 포함 최근 7일, 로컬 달력) 안에 체중 기록이 있나 — 홈 '오늘 할 일'과 내 몸 안내가 같은 판정을 쓴다.
@@ -328,7 +343,8 @@ export function calcBodyStats(
     protein = n.proteinG;
     tagline = tx('{v} 단계 · 내 변화 프로젝트', { v: project.strategy && STRATEGY[project.strategy].phase === pt.phase ? STRATEGY[project.strategy].name : PHASE_WORD[pt.phase] });
   } else {
-    const st0: Strategy | null = p.strategy ?? strategyOfGoal(p.goal);
+    // 습관 만들기로 바꾼 사람에게 옛 감량 방식이 남아 있을 수 있다(합쳐 저장이라 빠진 값이 안 지워졌다, 12/31)
+    const st0: Strategy | null = (p.goal === 'habit' ? null : p.strategy) ?? strategyOfGoal(p.goal);
     // 만 15~17세는 '최대 감량' 속도로 계산하지 않는다 — 예전에 저장된 방식이어도 근육 유지 감량 숫자로(12/21 대표 결정, 저장값은 그대로 둔다)
     const st: Strategy | null = st0 === 'cut_fast' && youngForFastCut(A) ? 'cut' : st0;
     // 저체중(BMI 18.5 미만)인데 감량을 골랐다 — 숫자는 고른 대로 낸다(12/25 대표: "유저 바람대로 해야지"). 권하지 않는다는 말만 카드에 띄운다(GoalCard)

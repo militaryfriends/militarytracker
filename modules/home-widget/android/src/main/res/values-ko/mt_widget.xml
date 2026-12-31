@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="mt_widget_small">오늘 운동</string>
+  <string name="mt_widget_small_desc">오늘 할 운동과 이번 주 횟수를 한눈에 봐요.</string>
+  <string name="mt_widget_wide">오늘 운동과 식단</string>
+  <string name="mt_widget_wide_desc">오늘 할 운동에 남은 칼로리와 단백질까지 봐요.</string>
+  <string name="mt_widget_hello">앱을 열면 오늘 운동이 여기에 보여요</string>
+  <string name="mt_s_label">오늘 운동</string>
+  <string name="mt_s_title">가슴 · 삼두</string>
+  <string name="mt_s_sub">6종목 · 약 45분</string>
+  <string name="mt_s_left">남은 칼로리</string>
+  <string name="mt_s_protein">단백질</string>
+  <string name="mt_s_week">이번 주</string>
+</resources>

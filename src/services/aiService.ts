@@ -12,41 +12,16 @@ import { loadDietPref } from './coachDiet';
 import { BodyProject, BodyReportBody, CheckinResult, DietPlan, Plan, UserProfile } from '../types';
 import { buildLocalPlan, conformToTemplates, planFromAI, templateSlots } from '../utils/planner';
 import { DANGER, splitTemplates } from '../data/planTemplates';
-import { calcBodyStats, FOOD_LABEL, goalLabel } from '../utils/body';
+import { MEAL_SPLIT } from '../data/basicMenus';
+import { calcBodyStats, effectiveWeight, FOOD_LABEL, goalLabel } from '../utils/body';
 import type { BodyStats } from '../types';
 import { exById, PART_LABEL } from '../data/exercises';
-import { allergyRegex, dropFromMenu } from '../utils/allergy';
+import { dropFromMenu } from '../utils/allergy';
+import { avoidOf } from '../utils/myPlan';
 import { localDate } from './workoutService';
 import { t as tx, getLang, isKoreaMarket } from '../i18n';
 import type { CoachToday } from '../utils/coachToday';
-
-/** 끼니 나누기 — 서버 functions/src/bodyProject.ts 의 MEAL_SPLIT · mealTargets 와 같은 비율.
- *  메뉴는 후보를 위에서부터 보고 못 먹는 음식이 없는 첫 것을 쓴다(12/2 검수: 유제품 제외인데 그릭요거트 · 프로틴 음료).
- *  편의점(convenience)은 편의점에서 바로 사는 후보를 먼저 본다.
- *  일본어 · 영어(12/9 대표 — 한국 시장은 한국어만): 한국 편의점 제품(햇반 · 컵밥 · 삼각김밥 …) · 한국 전용 메뉴(김치 · 나물 · 김 …)를 빼고
- *  어디서나 구하는 일반 음식(g · gcv)만. 숫자는 그대로 하루 목표를 끼니 비율로 나눈 값이라 음식이 바뀌어도 같다. */
-const MEAL_SPLIT: { t: string; r: number; cv: string[]; m: string[]; g: string[]; gcv: string[] }[] = [
-  { t: '아침', r: 0.25,
-    cv: ['편의점 삶은 달걀 2개 + 바나나 + 두유', '편의점 닭가슴살 1팩 + 바나나 + 고구마'],
-    m: ['그릭요거트 + 그래놀라 + 바나나', '삶은 달걀 2개 + 고구마 + 바나나', '현미밥 + 두부구이 + 김 + 나물', '현미밥 + 닭가슴살 + 김치'],
-    g: ['오트밀 + 우유 + 바나나', '그릭요거트 + 그래놀라 + 바나나', '삶은 달걀 2개 + 통밀 토스트 + 과일', '밥 + 두부구이 + 채소'],
-    gcv: ['삶은 달걀 2개 + 바나나 + 우유', '요거트 + 바나나 + 삶은 달걀 1개'] },
-  { t: '점심', r: 0.35,
-    cv: ['편의점 닭가슴살 + 컵밥 + 샐러드', '편의점 도시락(닭 · 제육) + 샐러드', '편의점 주먹밥 2개 + 닭가슴살 1팩'],
-    m: ['닭가슴살 샐러드 랩 + 삶은 달걀 2개', '현미밥 + 닭가슴살 구이 + 샐러드', '현미밥 + 소고기 볶음 + 채소 반찬', '현미밥 + 두부조림 + 채소 반찬'],
-    g: ['닭가슴살 샐러드 랩 + 삶은 달걀 2개', '밥 + 닭가슴살 구이 + 샐러드', '밥 + 구운 생선 + 채소', '밥 + 두부구이 + 샐러드'],
-    gcv: ['조리된 닭가슴살 + 샐러드 + 샌드위치', '조리된 닭가슴살 + 즉석밥 + 샐러드'] },
-  { t: '저녁', r: 0.3,
-    cv: ['편의점 도시락(닭) + 샐러드', '편의점 닭가슴살 + 햇반 + 샐러드'],
-    m: ['잡곡밥 + 구운 생선 + 나물 반찬', '잡곡밥 + 닭다리살 구이 + 나물 반찬', '잡곡밥 + 소고기 구이 + 채소 반찬', '잡곡밥 + 두부구이 + 나물 반찬'],
-    g: ['밥 + 구운 연어 + 채소', '밥 + 닭다리살 구이 + 채소', '감자 + 소고기 구이 + 샐러드', '감자 + 두부구이 + 샐러드'],
-    gcv: ['조리된 닭가슴살 + 즉석밥 + 샐러드', '삶은 달걀 2개 + 샐러드 + 샌드위치'] },
-  { t: '간식', r: 0.1,
-    cv: ['편의점 단백질 음료 1개 + 바나나', '편의점 삶은 달걀 2개', '편의점 닭가슴살 바 + 바나나'],
-    m: ['프로틴 음료 1개 + 견과류 한 줌', '삶은 달걀 2개 + 방울토마토', '고구마 1개 + 닭가슴살 1팩', '바나나 + 방울토마토'],
-    g: ['그릭요거트 + 과일', '삶은 달걀 2개 + 방울토마토', '프로틴 음료 1개 + 견과류 한 줌', '바나나 + 우유'],
-    gcv: ['단백질 음료 1개 + 바나나', '삶은 달걀 2개', '요거트 + 바나나'] },
-];
+import type { CoachMoved, CoachChange, CoachWant } from '../utils/coachEx';
 
 /** 못 먹는 음식이 없는 첫 후보 — 다 걸리면 첫 후보에서 걸리는 항목만 뺀다 */
 function pickMenu(cands: string[], re: RegExp | null): string {
@@ -58,12 +33,13 @@ function pickMenu(cands: string[], re: RegExp | null): string {
 /**
  * 연결 실패 때의 예시 식단 — 끼니별 숫자는 내 하루 목표(엔진 값)를 나눈 것(10/31 피드백 "숫자는 한 곳에서만":
  * 예전엔 목표와 상관없이 늘 1,950kcal 였다). 메뉴는 예시라 양은 목표에 맞춰 조절하라고 쓴다.
+ * 숫자 앞말은 '목표'다(12/28): '약 700kcal'라고 적힌 끼니를 '이대로 먹었어요'로 담으면 적힌 양대로 510kcal 가 기록돼 앱이 틀린 것처럼 보였다.
  */
 export function fallbackDiet(
   kcal?: number, protein?: number, why: 'offline' | 'noConsent' = 'offline',
   who?: { allergy?: string; food?: UserProfile['food'] },
 ): DietPlan {
-  const re = allergyRegex(who?.allergy);
+  const re = avoidOf(who?.allergy);
   // 왜 예시 메뉴인지 사실대로 — AI 동의를 안 한 사람에게도 '연결에 실패해'라고 나왔다(11/27 화면 점검)
   const lead = why === 'noConsent'
     ? 'AI 데이터 전송에 동의하지 않아 기본 예시 메뉴를 보여 드려요.'
@@ -77,7 +53,7 @@ export function fallbackDiet(
       m: isKoreaMarket()
         ? pickMenu(who?.food === 'convenience' ? [...cv, ...list] : [...list, ...cv], re)
         : pickMenu(who?.food === 'convenience' ? [...gcv, ...g] : [...g, ...gcv], re),
-      k: kcal && protein ? tx('약 {v}kcal · 단백질 {v2}g', { v: Math.round((kcal * r) / 10) * 10, v2: Math.round(protein * r) }) : '',
+      k: kcal && protein ? tx('목표 {v}kcal · 단백질 {v2}g', { v: Math.round((kcal * r) / 10) * 10, v2: Math.round(protein * r) }) : '',
     })),
     tip: tx('{lead} 끼니별 숫자는 내 하루 목표를 나눈 값이라, 양을 그만큼 맞춰 드세요. {tail}', { lead, tail }),
     src: 'LOCAL',
@@ -242,7 +218,8 @@ export async function generatePlan(p: UserProfile, opts?: { projectId?: string }
     const call = httpsCallable(functions, 'aiPlan', { timeout: CALL_TIMEOUT_MS });
     // projectId 가 있으면 서버가 프로젝트에 저장된 입력 · 단계로 프롬프트를 만든다(프로필 숫자는 안 쓴다)
     const res = await call({
-      profile: p,
+      // 체중은 식단 · 내 몸과 같은 최근 체중으로(12/29). 프로필의 체중은 처음 적은 값에 머물 수 있다
+      profile: { ...p, weight: String(effectiveWeight(p, useAppStore.getState().weights)?.kg ?? p.weight) },
       catalog: buildCatalog(p),
       // 데이 · 슬롯 구조(정석 템플릿) + 신경 쓰이는 부위 — AI 는 슬롯 안에서만 고른다
       slots: templateSlots(p),
@@ -278,6 +255,9 @@ export async function generateDiet(
   // 실패 때 보여 줄 예시도 같은 하루 목표로(프로젝트면 호출 측 stats 가 프로젝트 단계 값)
   const target = stats ?? st;
   const who = { allergy: p.allergy, food: p.food };
+  // 무엇을 기준으로 짠 식단인지 — 프로젝트 식단은 서버가 프로젝트를 시작할 때의 취향으로 짠다(functions projectDiet, 12/28)
+  const pj = useAppStore.getState().project;
+  const food = !projectId ? p.food : pj?.id === projectId ? pj.input.food : undefined;
   if (!projectId && !st) return fallbackDiet(undefined, undefined, 'offline', who);
   if (!(await askAiConsent())) return fallbackDiet(target?.kcal, target?.protein, 'noConsent', who);
   try {
@@ -298,7 +278,7 @@ export async function generateDiet(
         : { projectId, allergy: p.allergy || '없음', lang: getLang() },
     );
     const j = normalizeDiet(res.data);
-    if (j) return { ...j, src: 'AI', createdAt: new Date().toISOString() };
+    if (j) return { ...j, src: 'AI', food, createdAt: new Date().toISOString() };
   } catch (e) {
     const need = asSubRequired(e);
     if (need) throw need;
@@ -363,12 +343,22 @@ export interface CoachMessage {
   cheer?: string | null;
   /** 다음 행동 한 가지 (서버 코치 2026-11-11~) */
   next?: string | null;
+  /** 회원이 바란 것(새 서버 12/28~) — '다음 행동' 을 버튼으로 바꿀지 볼 때 쓴다(utils/coachEx.ts) */
+  want?: CoachWant | null;
+  /** 그때 코치가 따로 적어 준 바꿀 종목(새 서버 12/28~) — 버튼은 글보다 이것을 먼저 본다 */
+  change?: CoachChange | null;
   /** 이번 답에서 코치가 새로 기억한 것(12/14 코치 메모) — 답 아래 작게 보인다 */
   remembered?: string[] | null;
   /** 내 질문의 요청 id(12/21) — 기기에만 둔다(서버로는 reqId 로 따로). 앱을 껐다 켠 뒤 '다시 보내기'도 같은 id */
   reqId?: string;
   /** 앱이 붙인 안내(한도 소진 · 동의 거절, 12/21) — AI 답이 아니다: 신고 버튼 없음 · 서버로 보내지 않음 */
   notice?: boolean;
+  /** 이 식단을 [식단에 담기]로 기록했으면 그 기록의 createdAt(12/28) — 기기에만 둔다. 두 번 담기지 않게 */
+  logged?: string;
+  /** '다음 행동'을 버튼으로 루틴 · 하는 중인 운동에 반영했으면 무엇을 했는지(12/28, utils/coachEx.ts) — 기기에만 둔다 */
+  moved?: CoachMoved;
+  /** 어느 운동 중에 묻고 받은 말인가(그 운동의 시작 시각, 12/28) — 기기에만 둔다. 운동이 끝난 뒤 "마지막에 푸시업 추가" 가 루틴이나 다음 번 운동을 바꾸는 버튼이 되지 않게 */
+  during?: number;
   /** 말한 시각(12/25) — 기기에만 둔다. 며칠 전에 한 "40분밖에 없어요"로 오늘 운동을 바꾸자고 하지 않게 */
   at?: number;
 }
@@ -387,12 +377,21 @@ export interface CoachReply {
   warning?: string | null;
   cheer?: string | null;
   next?: string | null;
+  want?: CoachWant | null;
+  change?: CoachChange | null;
   quota?: CoachQuota;
   remembered?: string[] | null;
   /** 이 답 아래에서 '식단 기록도 볼까요?'를 물어볼 때다(12/25, services/coachDiet) */
   dietAsk?: boolean;
 }
 
+const WANTS: readonly CoachWant[] = ['body', 'today', 'plan', 'none'];
+const changeIn = (x: unknown): CoachChange | null => {
+  const c = x as Partial<Record<'day' | 'out' | 'in', unknown>> | null | undefined;
+  const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
+  const into = s(c?.in);
+  return into ? { day: s(c!.day), out: s(c!.out), in: into } : null;
+};
 const fmtQ = (i: CoachMealItem) => `${i.n} ${i.q}${i.u}`;
 
 /** 서버로 보내는 대화 — 카드 내용은 글로 붙여 코치가 앞서 제안한 식단을 기억하게 한다 */
@@ -418,8 +417,10 @@ export async function askCoach(
   dayProtein?: number,
   /** 오늘 할 종목 · 휴식 · 남은 시간(utils/coachToday.ts) — 코치 답이 앱과 어긋나지 않게. 옛 서버는 무시한다 */
   today?: CoachToday,
+  /** 이 말에서 앱이 알아듣고 말풍선 아래 담기 버튼을 띄운 것의 종류(12/29, utils/coachBook) — 내용은 넣지 않는다. 옛 서버는 무시한다 */
+  heard: readonly string[] = [],
 ): Promise<CoachReply> {
-  if (!(await askAiConsent())) throw new AiConsentDeclined();
+  if (!(await askAiConsent(true))) throw new AiConsentDeclined();
   const pref = await loadDietPref(auth.currentUser?.uid);
   try {
     const call = httpsCallable(functions, 'aiCoach', { timeout: COACH_TIMEOUT_MS });
@@ -428,10 +429,10 @@ export async function askCoach(
     // 지금 시각과 오늘 날짜(기기 달력) — "지금 뭐 먹어야 해?" 에 끼니를 맞추고, 해외에서도 '오늘' 기록이 하루 어긋나지 않게(12/25)
     const now = new Date();
     const clock = { d: localDate(now), h: now.getHours(), m: now.getMinutes() };
-    const res = await call({ messages: wire, clock, context, dayKcal, dayProtein, diet: pref === 'yes' ? true : pref === 'no' ? false : 'ask', exNames, lang: getLang(), tone: coachTone(), ...(reqId ? { reqId } : {}), ...(today ? { today } : {}) });
+    const res = await call({ messages: wire, clock, context, dayKcal, dayProtein, diet: pref === 'yes' ? true : pref === 'no' ? false : 'ask', exNames, lang: getLang(), tone: coachTone(), ...(reqId ? { reqId } : {}), ...(today ? { today } : {}), heard });
     const d = res.data as CoachReply;
     const remembered = Array.isArray(d?.remembered) ? d.remembered.filter((x): x is string => typeof x === 'string').slice(0, 3) : null;
-    if (d?.reply) return { reply: d.reply, meal: d.meal ?? null, warning: d.warning ?? null, cheer: d.cheer ?? null, next: d.next ?? null, quota: d.quota, remembered, dietAsk: d.dietAsk === true && pref === null };
+    if (d?.reply) return { reply: d.reply, meal: d.meal ?? null, warning: d.warning ?? null, cheer: d.cheer ?? null, next: d.next ?? null, want: WANTS.find((x) => x === d.want) ?? null, change: changeIn(d.change), quota: d.quota, remembered, dietAsk: d.dietAsk === true && pref === null };
     throw new AIUnavailable(undefined, 'server');
   } catch (e) {
     if (e instanceof AIUnavailable) throw e;
@@ -466,6 +467,27 @@ export async function startProject(analysisId: string, projectId: string, target
     if (e instanceof Error && !(e as FunctionsError).code) throw e;
     throw callFailure(e, '프로젝트를 시작하지 못했습니다. 잠시 후 다시 시도해주세요.');
   }
+}
+
+/**
+ * 서버가 '감량만'(감량 + 고정) 시작을 아는지(12/29) — 모르면 화면이 기간 고르기를 보이지 않는다.
+ * 앱이 서버보다 먼저 나가도(테스터 채널이 늘 그렇다) 고른 기간과 다른 프로젝트가 만들어지지 않게. 옛 서버는 이 물음에 오류로 답한다.
+ * 답을 받았으면 앱을 켜 둔 동안 다시 묻지 않고, 연결이 끊겨 못 받았으면 다음에 다시 묻는다.
+ */
+let cutOnlyKnown: boolean | null = null;
+let cutOnlyAsk: Promise<boolean> | null = null;
+export const cutOnlyNow = (): boolean => cutOnlyKnown === true;
+export function cutOnlyReady(): Promise<boolean> {
+  if (cutOnlyKnown !== null) return Promise.resolve(cutOnlyKnown);
+  cutOnlyAsk ??= httpsCallable(functions, 'bodyProjectStart', { timeout: 15_000 })({ probe: true })
+    .then((r) => { cutOnlyKnown = (r.data as { cutOnly?: unknown } | null)?.cutOnly === true; return cutOnlyKnown; })
+    .catch((e) => {
+      const code = String((e as FunctionsError)?.code ?? '');
+      if (code.endsWith('invalid-argument') || code.endsWith('permission-denied')) cutOnlyKnown = false;
+      return false;
+    })
+    .finally(() => { cutOnlyAsk = null; });
+  return cutOnlyAsk;
 }
 
 /**

@@ -4,40 +4,51 @@ import {
   View, TextInput, StyleSheet, ActivityIndicator, Platform, Linking,
 } from 'react-native';
 import { Text } from '../src/components/Text';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { targetPlanOf } from '../src/components/body/TargetPanel';
 import { colors, themed, useThemeMode } from '../src/theme';
-import { Screen, TopBar, Body, SectionLabel, PrimaryBtn, useSafeBack } from '../src/components/ui';
+import { Screen, TopBar, Body, SectionLabel, GhostBtn, PrimaryBtn, useSafeBack } from '../src/components/ui';
 import { showAlert } from '../src/utils/alert';
+import { askSupport } from '../src/utils/contact';
 import { useAuthStore } from '../src/stores/authStore';
 import { useEntitlement } from '../src/hooks/useEntitlement';
-import { DEFAULT_PRODUCTS, INVITE_CODE_IN_APP, PRODUCTS, TRIAL_DAYS, priceRiseOf, NO_CARD_TRIAL, PRO_NAME, LEGAL, COACH_PER_DAY, isMaxProduct, isYearlyProduct, premiumTrialOf, type SubProduct } from '../src/config/entitlements';
+import { DEFAULT_PRODUCTS, INVITE_CODE_IN_APP, PRODUCTS, TRIAL_DAYS, keepPriceOf, priceRiseOf, NO_CARD_TRIAL, PRO_NAME, LEGAL, COACH_PER_DAY, isMaxProduct, isYearlyProduct, premiumTrialOf, type SubProduct } from '../src/config/entitlements';
 import { COFFEE_KRW, yearlyMath } from '../src/utils/pricing';
 import { planPick } from '../src/utils/planPick';
 import {
-  purchase, restore, startTrial, redeemPromo, canPurchase, getOfferings, manageSubscriptionUrl,
-  startWaitlistOffer, checkOfferUsed,
-  BillingUnavailable, PromoError, EmailUnverified, STORE_BILLING_READY, refreshSub,
+  purchase, restore, startTrial, redeemPromo, canPurchase, getOfferings, manageSubscriptionUrl, openManageSubscription,
+  startWaitlistOffer, checkOfferUsed, maxWaitFor,
+  BillingUnavailable, PromoError, EmailUnverified, STORE_BILLING_READY,
 } from '../src/services/billingService';
-import { refreshIdToken, resendVerification } from '../src/services/authService';
+import { resendVerification } from '../src/services/authService';
+import { setOfferPage } from '../src/services/session';
 import { auth } from '../src/services/firebase';
 import { SUB_STATUS_LABEL, fromOtherStore, isProSub, isStoreSub, subPhase } from '../src/utils/subscription';
-import { OFFER_LABEL, byInviteCode, codeNeedsCard, listedProductId, waitlistOffer } from '../src/utils/waitlistOffer';
+import { BUY_WAITING, OFFER_LABEL, SIGNUP_ASK_UNTIL, askedBuyKey, byInviteCode, codeNeedsCard, listedProductId, noSignupKey, waitlistOffer } from '../src/utils/waitlistOffer';
+import type { MaxWaitDeal } from '../src/utils/maxWait';
 import { useFreeOffer } from '../src/services/offerUsed';
 import type { Subscription } from '../src/types';
 import { useAppStore } from '../src/stores/appStore';
 import { projectNow } from '../src/components/body/progress';
 import { AvatarView } from '../src/components/body/AvatarView';
+import { PlanTag } from '../src/components/PlanMark';
 import { coordOf } from '../src/components/body/avatar3d/morph';
 import { useNowBody } from '../src/components/body/nowBody';
+import { nextCardOf } from '../src/components/body/NextBody';
 import { kg } from '../src/components/body/format';
 import { calcBodyStats } from '../src/utils/body';
 import { PressableScale, PRESS_SCALE, TYPE } from '../src/ui';
+import { CancelButton } from '../src/components/CancelButton';
+import { CancelPeek } from '../src/components/CancelPeek';
+import { CoachHead } from '../src/components/CoachHead';
+import { PayCoach, type PayAsk } from '../src/components/PayCoach';
 import { useScreenSize } from '../src/ui/screenSize';
 import { WaitlistPhoneSheet } from '../src/components/WaitlistPhone';
-import { openManage } from '../src/services/manageSub';
+import { useLeave } from '../src/components/LeaveSheet';
 import { fmtDate, fmtNum, t } from '../src/i18n';
-import { localDate } from '../src/services/workoutService';
+import { SaveTimeout, localDate } from '../src/services/workoutService';
+import { startFree } from '../src/services/freeStart';
 
 type Busy = null | 'buy' | 'trial' | 'promo' | 'restore' | 'waitlist';
 
@@ -68,6 +79,19 @@ const ROWS = (): [string, [boolean | string, boolean | string, boolean | string]
   ['사진으로 칼로리 추정', [false, false, true]],
 ];
 
+/** 무료로 쓰는 길도 결제 버튼 바로 아래에 같은 크기로 — 고르는 것은 회원이다(12/29 대표 "우리는 선택지를 준다는 걸 명시") */
+function FreeChoice({ onPress, first, busy }: { onPress: () => void; first: boolean; busy: boolean }) {
+  useThemeMode();
+  return (
+    <>
+      <PressableScale style={s.freeBtn} onPress={onPress} disabled={busy} dimDisabled={false} accessibilityRole="button">
+        {busy ? <ActivityIndicator color={colors.ink} /> : <Text style={s.freeBtnTxt}>{first ? '무료로 시작하기' : '무료로 계속 쓰기'}</Text>}
+      </PressableScale>
+      <Text style={s.trialNote}>루틴과 운동 · 식단 기록은 무료예요</Text>
+    </>
+  );
+}
+
 function PlanTable({ products, picked, current, onPick, selectable, recommend }: {
   products: SubProduct[];
   picked: string;
@@ -88,9 +112,9 @@ function PlanTable({ products, picked, current, onPick, selectable, recommend }:
     ? t('월 {price}꼴', { price: `₩${fmtNum(Math.floor(p.amount / 12))}` }) : null);
   const cols: { key: Col; name: string; price: string; id?: string; off?: boolean; year?: boolean; month?: string | null }[] = [
     { key: 'free', name: '무료', price: '₩0' },
-    { key: 'premium', name: '프리미엄', price: prem.price, id: prem.id, off: prem.unavailable, year: prem.yearly, month: perMonth(prem) },
+    { key: 'premium', name: 'PREMIUM', price: prem.price, id: prem.id, off: prem.unavailable, year: prem.yearly, month: perMonth(prem) },
     // 스토어에 없는 맥스는 칸을 만들지 않는다 — '준비 중'인 상품을 가격과 함께 보이면 심사에서 걸린다(Apple 2.1(b)). 이미 맥스를 쓰는 사람에게는 보인다
-    ...(max.unavailable && current !== 'max' ? [] : [{ key: 'max' as const, name: '맥스', price: max.price, id: max.id, off: max.unavailable, year: max.yearly, month: perMonth(max) }]),
+    ...(max.unavailable && current !== 'max' ? [] : [{ key: 'max' as const, name: 'MAX', price: max.price, id: max.id, off: max.unavailable, year: max.yearly, month: perMonth(max) }]),
   ];
   const hasMax = cols.some((c) => c.key === 'max');
   // 견줄 유료 칸이 둘일 때만. 다른 칸에도 같은 높이의 빈 줄을 두어 이름이 나란하다(보통 빈칸은 한 줄 글자에서 높이가 0이 된다)
@@ -110,7 +134,7 @@ function PlanTable({ products, picked, current, onPick, selectable, recommend }:
             accessibilityRole="button" accessibilityState={{ selected: on(c), disabled: !c.id || !!c.off }}
             accessibilityLabel={[bestOf(c)?.trim() ? t('강력 추천') : '', t('{name} {price}', { name: c.name, price: c.price })].filter(Boolean).join(', ')}>
             {bestOf(c) ? <Text style={s.tBest} numberOfLines={1} adjustsFontSizeToFit>{bestOf(c)}</Text> : null}
-            <Text style={[s.tName, on(c) && s.tNameOn]}>{c.name}</Text>
+            <View style={s.tMark}>{c.key === 'free' ? <Text style={s.tName}>{c.name}</Text> : <PlanTag plan={c.key} size={10.5} />}</View>
             <Text style={[s.tPrice, on(c) && s.tNameOn]} numberOfLines={1} adjustsFontSizeToFit>{c.price}</Text>
             <Text style={s.tPer}>{c.key === 'free' ? ' ' : c.off ? '준비 중' : c.year ? '/년' : '/월'}</Text>
             {c.month && !c.off ? <Text noTr style={s.tPer}>{c.month}</Text> : null}
@@ -140,7 +164,7 @@ export default function SubscribeScreen() {
   useThemeMode();
   const router = useRouter();
   const goBack = useSafeBack();
-  const { f, project, tkg, tm, plan: planQ } = useLocalSearchParams<{ f?: string; project?: string; tkg?: string; tm?: string; plan?: string }>();
+  const { f, project, tkg, tm, redo, plan: planQ } = useLocalSearchParams<{ redo?: string; f?: string; project?: string; tkg?: string; tm?: string; plan?: string }>();
   const analysis = useAppStore((st) => st.analysis);
   // O8 에서 고른 프로젝트 — 위에 요약을 보여 주고, 구독이 되면 바로 프로젝트를 시작한다
   // 카드는 입력으로 다시 계산한다(프로젝트 화면 · 서버와 같은 값) — 저장된 옛 분석에도 카드 4장이 있다
@@ -164,10 +188,15 @@ export default function SubscribeScreen() {
   const profile = useAppStore((st) => st.profile);
   const weights = useAppStore((st) => st.weights);
   const bodyProject = useAppStore((st) => st.project);
+  const checkins = useAppStore((st) => st.checkins);
   const now = useNowBody();
   const target = useMemo(() => {
     if (chosen) return { name: chosen.name, months: chosen.months, end: chosen.end };
     if (bodyProject && (bodyProject.status === 'active' || bodyProject.status === 'paused')) {
+      // 다 끝낸 프로젝트면 다음 몸을 — '72.1kg → 72.1kg, 이 몸까지'가 됐다(12/29)
+      const n = projectNow(bodyProject, checkins, weights);
+      const nx = n.ended ? nextCardOf(bodyProject, { weightKg: n.nowComp.fmKg + n.nowComp.ffmKg, bfPct: n.nowComp.bfPct }) : null;
+      if (nx) return { name: nx.name, months: nx.months, end: nx.end };
       return { name: bodyProject.name, months: bodyProject.months, end: bodyProject.end };
     }
     if (!analysis) return null;
@@ -178,16 +207,32 @@ export default function SubscribeScreen() {
     } catch {
       return null;
     }
-  }, [chosen, bodyProject, analysis, profile?.strategy]);
-  const dayKcal = calcBodyStats(profile, weights, bodyProject)?.kcal ?? chosen?.nutrition.kcal;
+  }, [chosen, bodyProject, analysis, profile?.strategy, checkins, weights]);
+  // 방금 고른 카드가 있으면 그 카드의 칼로리 — 앞 화면은 1,780인데 여기서는 지금 프로필로 계산한 2,200이 나왔다(12/29)
+  const dayKcal = chosen?.nutrition.kcal ?? calcBodyStats(profile, weights, bodyProject)?.kcal;
   // 멈춘 프로젝트로 돌아온 사람 — '9개월 · 56.6kg → 52.5kg'만 보이면 9개월을 새로 하는 줄 안다(12/24 검수)
-  const checkins = useAppStore((st) => st.checkins);
   const resumePct = useMemo(() => {
     if (chosen || !bodyProject || (bodyProject.status !== 'active' && bodyProject.status !== 'paused')) return null;
     const n = projectNow(bodyProject, checkins, weights);
     return n.ended || n.pct <= 0 ? null : n.pct;
   }, [chosen, bodyProject, checkins, weights]);
   const patchUser = useAuthStore((s) => s.patchUser);
+  const user = useAuthStore((s) => s.user);
+  const [leaving, setLeaving] = useState(false);
+  /** 결제하지 않고 무료로 — 목표 몸을 고르던 사람은 그 방향으로 프로필을 남기고 오늘 탭으로, 쓰던 사람은 보던 화면으로 */
+  async function goFree() {
+    if (leaving || busy) return;
+    if (f !== 'body_project' || !analysis || !user) { goBack(); return; }
+    setLeaving(true);
+    try {
+      await startFree(analysis, chosen ?? undefined, redo === '1');
+      router.replace('/tabs/home');
+    } catch (e) {
+      showAlert('저장하지 못했어요', e instanceof SaveTimeout ? '인터넷 연결이 끊겨 저장하지 못했어요. 연결되면 다시 시도해 주세요.' : '연결을 확인하고 다시 시도해 주세요.');
+    } finally {
+      setLeaving(false);
+    }
+  }
   const isAdmin = useAuthStore((s) => s.user?.role === 'admin');
   const { sub, pro, max, plan, left } = useEntitlement();
   // 프리미엄(스토어 구독)에서 맥스로 올리기 — 결제창 · 가격표를 그대로 쓰되 맥스만 고를 수 있다.
@@ -208,7 +253,7 @@ export default function SubscribeScreen() {
       : 'premium',
   );
   // 연간 · 월간(12/16) — 어디서 열든 월간이 먼저 골라져 있다(12/25 대표). 연간은 스스로 고를 때만.
-  // 목표 화면이 말하는 '프리미엄 14일 무료 체험 후 월 9,900원'과도 같다. 연간이 있는 요금제에서만 고르게 한다.
+  // 목표 화면이 말하는 'PREMIUM 14일 무료 체험 후 월 9,900원'과도 같다. 연간이 있는 요금제에서만 고르게 한다.
   // 프리미엄을 쓰는 사람은 자기 주기로 연다 — 월간을 내는데 '지금' 칸에 연간 가격이 보였다(12/25)
   // 구독 정보가 화면보다 늦게 오기도 해서(앱을 막 켠 때) 처음 값을 굳히지 않는다 — 사람이 누른 뒤에는 누른 대로
   const [periodTap, setYearlyPick] = useState<boolean | null>(null);
@@ -223,6 +268,7 @@ export default function SubscribeScreen() {
   const pick = planPick({ products, store: storeReady, sub, pro, max, upgrade, here: !isAdmin && !elsewhere, choosing, tier, yearly: yearlyPick });
   const { product: pickedProduct, period, toggle } = pick;
   const picked = pickedProduct.id;
+  const BuyBtn = upgrade && !period ? GhostBtn : PrimaryBtn;
   const setPicked = (id: string) => {
     setTier(isMaxProduct(id) ? 'max' : 'premium');
     // 연간이 맥스에만 있을 때 프리미엄으로 돌아오면 월간으로 — 고르는 줄이 사라졌는데 맥스 칸에 연간 가격이 남지 않게
@@ -255,40 +301,48 @@ export default function SubscribeScreen() {
   // 카드 없는 서버 체험은 스토어 결제가 없을 때(웹 · 키 전)만 — 앱 결제가 열리면 스토어 무료 체험이 대신한다.
   // 2026-11-28 부터는 그것도 닫았다(NO_CARD_TRIAL) — 무료 기간도 결제 수단을 등록해야 시작한다
   const trialAvailable = NO_CARD_TRIAL && TRIAL_DAYS > 0 && !sub.trialUsed && !pro && !storeReady;
-  const pickedName = isMaxProduct(pickedProduct.id) ? '맥스' : '프리미엄';
+  const pickedName = isMaxProduct(pickedProduct.id) ? 'MAX' : 'PREMIUM';
   // 연간 환산 — 원화일 때만(다른 통화면 숫자를 나눠 보이지 않는다)
   const ym = pickedProduct.yearly && pickedProduct.currency === 'KRW' && pickedProduct.amount
     ? yearlyMath(pickedProduct.amount, pick.month[pick.tier].amount ?? 0) : null;
   // 올리기는 체험이 없다(이미 구독 중). 맥스도 없다(12/25 대표) — 콘솔에 옛 체험이 남아 있어도 맥스에 '무료'라고 쓰지 않는다
   const storeTrial = upgrade || isMaxProduct(pickedProduct.id) ? undefined : pickedProduct.trial;
+  // 스토어에서 진짜 가격과 무료 여부를 받았다. 무료가 없는 사람에게 '오늘 결제된다'고 말해도 되는 때(12/29 검수: 무료를 이미 쓴 사람이 0원인 줄 안다)
+  const priced = products[0] !== PRODUCTS[0];
   // 무료 체험은 프리미엄에만 단다(12/25 대표) — 맥스를 고른 사람에게 그렇게 말하고, 누르면 체험이 있는 프리미엄을 고른다.
   // 스토어가 이 사람에게 체험을 줄 때만 뜬다(이미 쓴 계정이면 값이 없다)
   const trialPremium = pro ? undefined : premiumTrialOf(products, pickedProduct);
   // 대기자 · 초대 코드의 무료 기간은 프리미엄 상품 그대로다 — 무료 뒤 가격도 프리미엄 값
   const premiumProduct = pick.month.premium;
   const manageUrl = manageSubscriptionUrl(sub.source, sub.productId);
+  const { leave, sheet: leaveSheet } = useLeave();
   // 사전 신청(대기자) 무료 자격 — 스토어 결제창에서 결제 수단을 등록해야 무료 기간이 시작된다(2026-11-28)
   const offer = pro ? null : waitlistOffer(sub);
   // 이 App Store 계정으로 받을 수 있는지는 화면을 열 때 스토어에 조용히 묻는다 — "오늘은 0원"을 누른 뒤에 안 된다고 하지 않게
   useEffect(() => { if (offer && storeReady) void checkOfferUsed(sub); }, [offer, storeReady]);
+  // 같은 말을 하는 '대기자 명단에 있으시네요!' 창이 이 화면 위에 또 뜨지 않게
+  useEffect(() => { setOfferPage(true); return () => setOfferPage(false); }, []);
   const wlLabel = wl ? OFFER_LABEL[wl] : '';
   const lit = choosing ? picked : pick.cols[max ? 1 : 0].id;
   // 요금제를 고르기 바로 전에, 더 비싼 맥스가 꼭 필요한지부터 말해 준다(12/25 대표 — '진짜 사용자를 생각하는구나'). 맥스를 살 수 있을 때만.
   // '두 가지면 맥스'라는 말은 표(ROWS)에서 두 칸이 다른 줄과 같아야 한다(planGuide1225.test.ts)
   const guide = !choosing || pick.month.max.unavailable ? null
     : f === 'photo_meal' ? {
-      title: '사진 칼로리는 맥스에만 있어요',
+      title: '사진 칼로리는 MAX에만 있어요',
       txt: '음식 이름이나 바코드로 적는 건 무료로도 돼요. 사진까지 필요하실 때만 고르시면 돼요.',
     } : {
-      title: upgrade ? '지금 쓰시는 프리미엄이면 충분해요' : '프리미엄만 쓰셔도 충분해요',
-      txt: t('맥스는 코치에게 하루 {n}번 넘게 묻거나, 사진으로 칼로리를 보고 싶은 분만 고르시면 돼요.', { n: COACH_PER_DAY.premium }),
+      title: upgrade ? '지금 쓰시는 PREMIUM이면 충분해요' : 'PREMIUM만 쓰셔도 충분해요',
+      txt: t('MAX는 코치에게 하루 {n}번 넘게 묻거나, 사진으로 칼로리를 보고 싶은 분만 고르시면 돼요.', { n: COACH_PER_DAY.premium }),
     };
   // 출시가 → 정한 날부터 오르는 가격을 미리 말한다(12/25 대표). 날짜가 없으면 아무 말도 하지 않는다. 월간 프리미엄을 고른 때만
   const rise = choosing ? priceRiseOf(pickedProduct, localDate()) : null;
   const endDate = sub.expiresAt ? fmtDate(sub.expiresAt, {
     month: 'long', day: 'numeric', ...(new Date(sub.expiresAt).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' as const } : {}),
   }) : '';
-  const checking = '결제일이 지나 갱신을 확인하고 있어요. 그동안 그대로 쓰시면 돼요.';
+  // 무료가 막 끝난 사람은 아직 아무 돈도 안 냈다 — '결제일'이라고 하면 돈이 나간 줄 안다(12/31)
+  const checking = inTrial
+    ? '무료 기간이 끝났어요. 이어 쓰기로 하셨는지 확인하고 있어요. 그동안 그대로 쓰시면 돼요.'
+    : '결제일이 지나 갱신을 확인하고 있어요. 그동안 그대로 쓰시면 돼요.';
   const phaseText = phase === 'forever' ? '이용 기간에 제한이 없습니다.'
     : phase === 'checking' ? checking
     : phase === 'renews' ? t('다음 결제일은 {date}입니다.', { date: endDate })
@@ -297,20 +351,45 @@ export default function SubscribeScreen() {
   // 맥스를 결제하는 사람이 프리미엄으로 내리는 길 — 아이폰은 App Store 구독 화면이 다 하고, 구글은 해지한 뒤 여기서 시작한다(12/25)
   const downHint = phase === 'renews' && isMaxProduct(sub.productId) && !elsewhere
     ? t(sub.source === 'ios'
-      ? '프리미엄으로 바꾸실 때도 여기서 하시면 돼요. {date}까지는 맥스 그대로예요.'
-      : '프리미엄으로 바꾸시려면 여기서 해지해 주세요. {date}까지는 맥스 그대로고, 그 뒤 이 화면에서 프리미엄을 시작하시면 돼요.', { date: endDate })
+      ? 'PREMIUM으로 바꾸실 때도 여기서 하시면 돼요. {date}까지는 MAX 그대로예요.'
+      : 'PREMIUM으로 바꾸시려면 여기서 해지해 주세요. {date}까지는 MAX 그대로고, 그 뒤 이 화면에서 PREMIUM을 시작하시면 돼요.', { date: endDate })
     : null;
+  // 무료 기간 중인 대기자가 MAX 월간으로 올릴 때의 값(12/30 대표, utils/maxWait.ts). 스토어에 그 혜택이 있을 때만 있다
+  const [waitDeal, setWaitDeal] = useState<MaxWaitDeal | null>(null);
+  /** 결제가 멈췄으면 값을 다시 받는다(값이 뜨기 전에 누른 사람, 12/31) */
+  const [dealTry, setDealTry] = useState(0);
+  useEffect(() => {
+    let on = true;
+    setWaitDeal(null);
+    if (upgrade && (dealTry > 0 || products[0] !== PRODUCTS[0])) maxWaitFor(sub).then((d) => { if (on) setWaitDeal(d); }, () => {});
+    return () => { on = false; };
+  }, [upgrade, products, sub, dealTry]);
+  const deal = upgrade && !period && isMaxProduct(pickedProduct.id) && !pickedProduct.yearly ? waitDeal : null;
   // 무료 기간이 끝나면 이어질 상품 — 스토어에서 가격을 받았을 때만(못 받으면 목록이 기본값 그대로다)
   const nextProduct = inTrial && products[0] !== PRODUCTS[0]
     ? products.find((p) => p.id === listedProductId(sub.productId) && !p.unavailable) : undefined;
+  /** 답하지 않으면 결제 없이 끝나는 곳(한국 구글 플레이) */
+  const playAsks = nextProduct?.currency === 'KRW' && sub.source === 'android';
   // 이메일로 확인이 안 되는 사람 — 신청할 때 적은 휴대폰 번호로(12/25 클라이언트)
   const [phoneOpen, setPhoneOpen] = useState(false);
+  /** 결제창 바로 앞의 2D 코치 장면(12/31 대표) */
+  const [payAsk, setPayAsk] = useState<PayAsk | null>(null);
   // 화면을 떠난 뒤에 결제가 끝나 다른 화면에서 이동 · 알림이 뜨지 않게
   const alive = useRef(true);
+  /** 결제창이 '이미 구독 중'이라고 답해 그 구독을 붙였다 — 새로 시작했다고 말하지 않는다 */
+  const attached = useRef(false);
   useEffect(() => {
     alive.current = true;
     return () => { alive.current = false; };
   }, []);
+
+  /** 결제 · 복원에서 막힌 사람이 그 자리에서 물어볼 길(12/26 대표). 화면에 보인 안내 글만 메일 본문에 담긴다 */
+  function stuck(m: string) {
+    showAlert('안내', m, [
+      { text: '문의하기', onPress: () => askSupport('밀리터리트래커 결제 문의', m) },
+      { text: '확인' },
+    ]);
+  }
 
   function fail(e: unknown, fallback: string) {
     if (e instanceof EmailUnverified) {
@@ -325,8 +404,18 @@ export default function SubscribeScreen() {
       ]);
       return;
     }
-    const m = e instanceof BillingUnavailable || e instanceof PromoError ? e.message : fallback;
-    showAlert('안내', m);
+    // 코드를 잘못 넣은 것은 다시 넣으면 되는 일이라 문의 버튼을 달지 않는다
+    if (e instanceof PromoError) { showAlert('안내', e.message); return; }
+    stuck(e instanceof BillingUnavailable ? e.message : fallback);
+  }
+
+  /** 무료로 시작하며 고른 목표 카드 — 시작할 수 없는 카드는 빼고 */
+  function savedGoal() {
+    if (!analysis || !profile?.strategy) return null;
+    try {
+      const c = analyzeBody(analysis.input).projects.find((p) => p.strategy === profile.strategy);
+      return c && !c.fit?.block ? c : null;
+    } catch { return null; }
   }
 
   /** 서버가 돌려준 새 sub 를 반영한다 */
@@ -335,15 +424,7 @@ export default function SubscribeScreen() {
     // 무료 자격만 확인된 경우(휴대폰 번호 · 2027년부터 초대 코드) — 결제 수단을 등록해야 시작된다. 앱이면 바로 이어서, 웹이면 앱으로 안내
     const w = isProSub(next) ? null : waitlistOffer(next);
     if (w && storeReady) {
-      const label = OFFER_LABEL[w];
-      showAlert(
-        byInviteCode(next) ? '초대 코드가 확인됐어요' : '대기자 명단에 있으시네요!',
-        t('결제 수단만 등록하시면 프리미엄 {wlLabel}이 무료예요. 오늘은 0원이고, 쓰다가 불편하시면 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { wlLabel: label }),
-        [
-          { text: '나중에', style: 'cancel' },
-          { text: t('{wlLabel} 무료 받기', { wlLabel: label }), onPress: () => { void onWaitlist(next); } },
-        ],
-      );
+      askWaitlist(next);
       return;
     }
     if (w) {
@@ -358,6 +439,15 @@ export default function SubscribeScreen() {
       router.replace(`/project/start?${startQ}`);
       return;
     }
+    // 무료로 들어가며 목표를 골라 둔 사람 — 결제는 됐는데 홈이 그대로라 시작된 줄 몰랐다. 그 자리에서 이어 준다(12/31, 10명 시뮬레이션)
+    const goal = isProSub(next) && !bodyProject ? savedGoal() : null;
+    if (goal) {
+      showAlert('완료', t('고르신 {name} 목표를 바로 시작할까요? 루틴과 식단을 거기에 맞춰 드려요.', { name: t(goal.name) }), [
+        { text: '나중에', style: 'cancel', onPress: () => router.back() },
+        { text: '바로 시작하기', main: true, onPress: () => router.replace(`/project/start?project=${goal.id}`) },
+      ]);
+      return;
+    }
     showAlert('완료', done, [{ text: '확인', onPress: () => router.back() }]);
   }
 
@@ -370,7 +460,7 @@ export default function SubscribeScreen() {
         applied(next, typeof done === 'string' ? done : done(next));
       } else if (none) {
         // 예전엔 복원 실패가 무반응이었다 — 버튼이 눌리지 않았다고 느낀다
-        showAlert('안내', none);
+        stuck(none);
       }
     } catch (e) {
       fail(e, '처리하지 못했습니다. 잠시 후 다시 시도해주세요.');
@@ -379,16 +469,90 @@ export default function SubscribeScreen() {
     }
   }
 
+  /**
+   * 무료 기간의 [취소하기] — 잃는 것을 사실대로 한 번만 보여 주고 스토어로 보낸다(12/29).
+   * 가격 안내(services/manageSub.ts)도 이 한 장에 담는다: 여기서 물은 사람에게 창을 또 띄우지 않는다. 이미 받아 둔 스토어 값만 쓰니 기다리지 않는다.
+   * 취소해도 남은 무료 기간은 끊지 않는다: 구글 정기 결제 정책(해지해도 기간 끝까지 제공) · 약관 제4조가 그렇게 약속한다.
+   */
+  function askCancel() {
+    if (!manageUrl) return;
+    // 여기서 한 번 물었으니 또 묻지 않는다(12/29) : 바로 스토어로
+    const go = () => openManageSubscription(manageUrl);
+    if (phase === 'checking' || !endDate) { go(); return; }
+    const keep = keepPriceOf(sub.productId, products, localDate());
+    showAlert(
+      '지금 취소하시겠어요?',
+      !keep ? t('{date}이 지나면\nAI 코치 · AI 식단 · 체크인이 멈춰요.\n지금 루틴과 기록은 그대로 남아요.\n\n이 무료 혜택은 다시 받을 수 없고,\n다시 시작하실 땐 그때 가격이 적용돼요.', { date: endDate })
+        : [
+          t('{date}이 지나면\nAI 코치 · AI 식단 · 체크인이 멈춰요.\n지금 루틴과 기록은 그대로 남아요.\n이 무료 혜택은 다시 받을 수 없어요.', { date: endDate }),
+          keep.raised
+            ? t('이어 쓰시는 동안은 월 {now}원 그대로고,\n지금 새로 시작하면 월 {price}원이에요.', { now: keep.now, price: keep.price })
+            : t('이어 쓰시는 동안은 월 {now}원 그대로고,\n{from}부터 새로 시작하면 월 {price}원이에요.', { now: keep.now, from: fmtDate(`${keep.from}T00:00:00`, { month: 'long', day: 'numeric' }), price: keep.price }),
+        ].join('\n\n'),
+      [
+        { text: '계속 쓰기', style: 'cancel', even: true },
+        { text: '취소하러 가기', onPress: go },
+      ],
+    );
+  }
+
   /** 무료 기간 중에 맥스로 올리면 남은 무료가 없어지고 되돌릴 수 없다(대기자는 석 달까지) — 결제창 앞에서 한 번 묻는다(12/25) */
   function keepFreeFirst(go: () => void) {
     if (busy) return;
-    if (!upgrade || period || !inTrial || !left) { go(); return; }
+    if (!upgrade || period || !(inTrial || deal) || !left) { go(); return; }
     showAlert(
       t('남은 무료 {n}일이 끝나요', { n: left }),
-      t('맥스에는 무료 기간이 없어서 바로 결제가 시작돼요.\n프리미엄으로 쓰시면 {date}까지 무료예요.', { date: endDate }),
+      deal
+        ? t(deal.months === 1
+          ? '오늘 {price}, 다음 달부터 월 {after}이 결제돼요.\nPREMIUM으로 쓰시면 {date}까지 무료예요.'
+          : '오늘부터 {n}개월은 월 {price}, 그 뒤로는 월 {after}이 결제돼요.\nPREMIUM으로 쓰시면 {date}까지 무료예요.', { n: deal.months, price: deal.price, after: deal.after, date: endDate })
+        : t('MAX에는 무료 기간이 없어서 바로 결제가 시작돼요.\nPREMIUM으로 쓰시면 {date}까지 무료예요.', { date: endDate }),
       // 끝에 둔 버튼이 채워져 '권하는 답'으로 읽힌다(alertLayout.ts mainIndex) — 맥스를 권하지 않는다(12/25 대표)
-      [{ text: '맥스로 올리기', onPress: go }, { text: '프리미엄으로 계속' }],
+      [{ text: 'MAX로 올리기', onPress: go }, { text: 'PREMIUM으로 계속' }],
     );
+  }
+
+  /** 사전 신청했는지 결제창 앞에서 한 번 묻는다(12/29). 첫 실행은 홈보다 이 화면이 먼저라, 모르고 14일 무료를 시작하면 대기자 무료를 놓친다 */
+  async function askSignupFirst(go: () => void) {
+    const u = auth.currentUser;
+    // 홈 안내와 달리 출시 전에도 묻는다. 12월에 14일 무료를 시작해도 놓치는 것은 같다
+    if (!u || pro || upgrade || period || sub.waitlist === 'eligible' || sub.waitlist === 'claimed' || Date.now() >= SIGNUP_ASK_UNTIL) { go(); return; }
+    const asked = await AsyncStorage.getItem(askedBuyKey(u.uid)).catch(() => null);
+    if (asked && asked !== BUY_WAITING) { go(); return; }
+    const answer = (v: string) => { AsyncStorage.setItem(askedBuyKey(u.uid), v).catch(() => {}); };
+    // 신청했다고 했는데 아직 확인 전이다(메일을 기다리는 중 등). 그대로 결제로 넘기면 아이폰은 되돌릴 수 없다(12/30)
+    if (asked) {
+      showAlert('사전 신청이 아직 확인되지 않았어요', '신청할 때 적은 이메일이나 번호로 확인하시면 더 길게 무료로 쓰실 수 있어요. 먼저 시작하시면 그 혜택을 못 받으실 수 있어요.', [
+        { text: '그냥 시작하기', onPress: () => { answer('1'); go(); } },
+        { text: '확인하기', onPress: () => setPhoneOpen(true) },
+      ]);
+      return;
+    }
+    showAlert('사전 신청하셨나요?', '신청할 때 적은 이메일이나 번호로 확인하시면 더 길게 무료로 쓰실 수 있어요. 먼저 시작하시면 그 혜택을 못 받으실 수 있어요.', [
+      { text: '신청 안 했어요', onPress: () => { answer('1'); AsyncStorage.setItem(noSignupKey(u.uid), '1').catch(() => {}); go(); } },
+      { text: '신청했어요', onPress: () => { answer(BUY_WAITING); setPhoneOpen(true); } },
+    ]);
+  }
+
+  /** 대기자 · 초대 코드로 결제창을 여는 길은 모두 여기를 지난다 — 코치 장면이 먼저 */
+  function askWaitlist(target: Subscription = sub) {
+    const w = waitlistOffer(target);
+    if (busy || !w) return;
+    const free = t(OFFER_LABEL[w]);
+    setPayAsk({
+      hello: byInviteCode(target) ? '초대 코드가 확인됐어요' : '대기자 명단에 있으시네요!', free,
+      fine: t('PREMIUM {wlLabel} 무료 뒤 매월 {price} 자동 결제\n끝나기 하루 전까지 취소하시면 결제되지 않아요', { wlLabel: OFFER_LABEL[w], price: premiumProduct.price }),
+      go: () => { void onWaitlist(target); },
+    });
+  }
+
+  /** 14일 무료로 시작하는 사람도 코치 장면이 먼저. 오늘 돈이 나가는 결제에는 0원이라고 말하지 않으니 바로 넘긴다 */
+  function coachFirst(go: () => void) {
+    if (!storeTrial || upgrade || period) { go(); return; }
+    setPayAsk({
+      free: storeTrial, go,
+      fine: t(pickedProduct.yearly ? '{storeTrial} 무료 뒤 1년마다 {price} 자동 결제\n끝나기 하루 전까지 취소하시면 결제되지 않아요' : '{storeTrial} 무료 뒤 매월 {price} 자동 결제\n끝나기 하루 전까지 취소하시면 결제되지 않아요', { storeTrial, price: pickedProduct.price }),
+    });
   }
 
   /** 무료 시작(대기자 · 초대 코드) — 두 스토어 모두 앱 안에서 결제창이 뜬다. target: 방금 확인된 자격 */
@@ -400,10 +564,10 @@ export default function SubscribeScreen() {
       if (!alive.current) return;
       const w = waitlistOffer(target);
       // 무료라는 말은 스토어가 무료 기간으로 적었을 때만 — 바로 결제됐는데 무료라고 하지 않게
-      if (r.kind === 'done') applied(r.sub, r.sub.status === 'trial' ? t('프리미엄 {wlLabel} 무료가 시작됐어요. 오늘 결제된 돈은 없어요. 쓰다가 불편하시면 설정 › 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { wlLabel: w ? OFFER_LABEL[w] : wlLabel }) : '구독이 시작되었습니다.');
+      if (r.kind === 'done') applied(r.sub, r.sub.status === 'trial' ? t('PREMIUM {wlLabel} 무료가 시작됐어요. 오늘 결제된 돈은 없어요. 쓰다가 불편하시면 설정 › 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { wlLabel: w ? OFFER_LABEL[w] : wlLabel }) : '구독이 시작되었습니다.');
       else if (r.kind === 'restored') applied(r.sub, '이미 구독 중인 스토어 계정이라 그 구독을 이 계정으로 불러왔어요.');
       else if (r.kind === 'used') {
-        showAlert('안내', "이 App Store 계정은 무료 체험을 이미 쓴 적이 있어 무료로 시작할 수 없습니다. 오늘 탭 오른쪽 위 '의견'으로 알려 주세요.");
+        showAlert('안내', "이 App Store 계정은 무료 체험을 이미 쓴 적이 있어 무료로 시작할 수 없습니다. 설정의 '의견 · 오류 보내기'로 알려 주세요.");
       }
     } catch (e) {
       fail(e, '처리하지 못했습니다. 잠시 후 다시 시도해주세요.');
@@ -427,6 +591,7 @@ export default function SubscribeScreen() {
 
   return (
     <Screen>
+      <PayCoach ask={payAsk} onClose={() => setPayAsk(null)} />
       <TopBar title={PRO_NAME} onBack={goBack} />
       <Body>
         {/* 검수 3-1 — 맨 위는 지금 몸 vs 목표 몸, 그 사람의 숫자로 */}
@@ -454,21 +619,28 @@ export default function SubscribeScreen() {
               <>
                 <Text style={[s.activeTxt, { marginTop: 0 }]}>{phase === 'checking' ? checking : t('무료 체험 {v}일 남음', { v: left ?? 0 })}</Text>
                 {/* 끝난 뒤 무엇이 얼마로 이어지는지(12/25) — 이름까지 적는다 */}
+                {/* 한국 구글 플레이는 무료가 끝나기 전에 계속할지 묻고, 답이 없으면 결제 없이 끝낸다(공식 문서). '자동 결제' 밑에 '답하지 않으면 끝나요'를 두니 반대로 읽혔다(12/29) */}
                 {nextProduct && phase === 'renews' ? (
                   <Text style={s.activeLine}>
-                    {nextProduct.yearly
-                      ? t('{date}부터 {name} 1년마다 {price} 자동 결제', { date: endDate, name: isMaxProduct(nextProduct.id) ? '맥스' : '프리미엄', price: nextProduct.price })
-                      : t('{date}부터 {name} 매월 {price} 자동 결제', { date: endDate, name: isMaxProduct(nextProduct.id) ? '맥스' : '프리미엄', price: nextProduct.price })}
+                    {playAsks ? t(nextProduct.yearly ? '계속 쓰겠다고 답하셨을 때만 {date}부터 {name} 1년마다 {price} 결제돼요' : '계속 쓰겠다고 답하셨을 때만 {date}부터 {name} 매월 {price} 결제돼요', { date: endDate, name: isMaxProduct(nextProduct.id) ? 'MAX' : 'PREMIUM', price: nextProduct.price })
+                      : nextProduct.yearly
+                      ? t('{date}부터 {name} 1년마다 {price} 자동 결제', { date: endDate, name: isMaxProduct(nextProduct.id) ? 'MAX' : 'PREMIUM', price: nextProduct.price })
+                      : t('{date}부터 {name} 매월 {price} 자동 결제', { date: endDate, name: isMaxProduct(nextProduct.id) ? 'MAX' : 'PREMIUM', price: nextProduct.price })}
                   </Text>
                 ) : null}
-                {/* 한국 스토어는 무료가 유료로 바뀌기 전에 애플 · 구글이 직접 동의를 묻는다 — 답하지 않으면 거기서 끝난다 */}
+                {/* 애플도 한국에서는 묻지만, 답이 없으면 어떻게 되는지는 공식 문서에 없어 말하지 않는다 */}
                 {nextProduct?.currency === 'KRW' && phase === 'renews' ? (
-                  <Text style={s.activeLine}>결제 전에 스토어가 계속할지 물어봐요. 답하지 않으면 결제 없이 끝나요.</Text>
+                  <Text style={s.activeLine}>{playAsks ? '그 전에 스토어가 물어봐요. 답하지 않으면 결제 없이 끝나요.' : '결제 전에 스토어가 계속할지 물어봐요.'}</Text>
                 ) : null}
               </>
             ) : (
               <>
-                <Text style={s.activeLabel}>{isAdmin && !isProSub(sub) ? '관리자 계정' : t('{plan} · {status}', { plan: max ? '맥스' : '프리미엄', status: SUB_STATUS_LABEL[sub.status] })}</Text>
+                {isAdmin && !isProSub(sub) ? <Text style={s.activeLabel}>관리자 계정</Text> : (
+                  <View style={s.activeTop}>
+                    <PlanTag plan={max ? 'max' : 'premium'} size={13} />
+                    <Text style={s.activeLabel}>{SUB_STATUS_LABEL[sub.status]}</Text>
+                  </View>
+                )}
                 <Text style={s.activeTxt}>
                   {isAdmin && !isProSub(sub)
                     ? '모든 기능을 제한 없이 사용합니다. 결제 시험은 일반 계정으로 해 주세요.'
@@ -486,54 +658,59 @@ export default function SubscribeScreen() {
                 전에는 작은 밑줄 글이었다. 글 속 이름([취소하기])과 버튼 이름을 같게 둔다(cardEase1225.test.ts) */}
             {manageUrl && inTrial && !isAdmin ? (
               <>
-                <PressableScale style={s.cancelBtn} onPress={() => { void openManage(manageUrl, sub); }} accessibilityRole="button">
-                  <Text style={s.cancelTxt}>취소하기</Text>
-                </PressableScale>
-                {phase === 'checking' ? null : <Text style={s.cancelSub}>누르시면 스토어의 구독 화면이 열려요. 취소하셔도 남은 무료 기간은 그대로 쓰실 수 있어요.</Text>}
+                <CancelButton kind="free" onPress={askCancel} />
+                {phase === 'checking' ? null : <Text style={s.cancelSub}>스토어의 구독 화면에서 취소돼요.</Text>}
               </>
             ) : manageUrl ? (
-              <PressableScale onPress={() => { void openManage(manageUrl, sub); }} hitSlop={8} accessibilityRole="link">
-                <Text style={s.manageTxt}>{sub.status === 'canceled' ? '구독 관리' : '구독 관리 · 해지'}</Text>
-              </PressableScale>
+              // 무료일 때는 큰 버튼인데 돈을 내기 시작하면 작은 밑줄 글이 됐다(12/29 검수) — 해지는 가입만큼 쉬워야 한다. 이미 취소한 사람만 글로
+              sub.status === 'canceled' ? (
+                <PressableScale onPress={() => leave(manageUrl, sub)} hitSlop={8} accessibilityRole="link">
+                  <Text style={s.manageTxt}>구독 관리</Text>
+                </PressableScale>
+              ) : <CancelButton kind="paid" onPress={() => leave(manageUrl, sub)} />
             ) : null}
             {downHint ? <Text style={s.cancelSub}>{downHint}</Text> : null}
           </View>
         ) : null}
         {/* 무료 자격(대기자 · 초대 코드) — 결제 수단을 등록해야 무료 기간이 시작된다(2026-11-28 대표 결정 · 문구) */}
         {wl ? (
-          <View style={s.wlBox}>
-            <Text style={s.wlTitle}>{byInviteCode(sub) ? '초대 코드가 확인됐어요' : '대기자 명단에 있으시네요!'}</Text>
-            <Text style={s.wlTxt}>{t('결제 수단만 등록하시면 프리미엄 {wlLabel}이 무료예요. 오늘은 0원이고, 쓰다가 불편하시면 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { wlLabel })}</Text>
+          <View>
+          {/* 카드를 꺼내는 자리라 걱정을 먼저 덜어 준다 — 둘러보기의 2D 코치가 상자 뒤에서 올라와 한 번 엄지를 들고 가만히 있는다(12/29 대표) */}
+          <CoachHead title={byInviteCode(sub) ? '초대 코드가 확인됐어요' : '대기자 명단에 있으시네요!'} />
+          <View style={[s.wlBox, { marginTop: 0 }]}>
+            <Text style={[s.wlTxt, { marginTop: 0 }]}>{t('결제 수단만 등록하시면\nPREMIUM {wlLabel}이 무료예요. 오늘은 0원!\n\n편하게 써 보시고, 안 맞으시면\n구독 화면에 대문짝만한\n[취소하기] 버튼을 누르시면 돼요.', { wlLabel })}</Text>
             {!storeReady ? <Text style={s.wlSub}>결제 수단 등록은 iOS·Android 앱에서 할 수 있어요.</Text> : null}
             {storeReady ? (
               <>
+                <CancelPeek kind="free" />
                 <PrimaryBtn
                   label={t('{wlLabel} 무료 받기', { wlLabel })}
                   loading={busy === 'waitlist'}
                   disabled={!!busy}
-                  onPress={() => { void onWaitlist(); }}
-                  style={{ marginTop: 14 }}
+                  onPress={() => askWaitlist()}
+                  style={{ marginTop: 4 }}
                 />
                 {/* 무료 기간 뒤 가격 · 자동 결제는 버튼 가까이 꼭 적는다(스토어 심사 — Apple 3.1.2) */}
                 <Text style={s.trialNote}>
-                  {t('프리미엄 {wlLabel} 무료 뒤 매월 {price} 자동 결제 · 끝나기 하루 전까지 취소하시면 결제되지 않아요', { wlLabel, price: premiumProduct.price })}
+                  {t('PREMIUM {wlLabel} 무료 뒤 매월 {price} 자동 결제\n끝나기 하루 전까지 취소하시면 결제되지 않아요', { wlLabel, price: premiumProduct.price })}
                 </Text>
               </>
             ) : null}
+          </View>
           </View>
         ) : null}
 
         {/* 자격은 있는데 이 App Store 계정으로는 못 쓰는 사람 — 상자가 말없이 사라지지 않게 까닭을 적고, 아래에 일반 구독을 연다 */}
         {offer && !wl ? (
           <View style={s.wlBox}>
-            <Text style={[s.wlTxt, { marginTop: 0 }]}>이 App Store 계정은 무료 체험을 이미 쓴 적이 있어 무료로 시작할 수 없습니다. 오늘 탭 오른쪽 위 '의견'으로 알려 주세요.</Text>
+            <Text style={[s.wlTxt, { marginTop: 0 }]}>이 App Store 계정은 무료 체험을 이미 쓴 적이 있어 무료로 시작할 수 없습니다. 설정의 '의견 · 오류 보내기'로 알려 주세요.</Text>
           </View>
         ) : null}
 
         {/* 무엇이 열리는지 — 아직 안 쓰는 사람에게만 */}
         {pro ? null : (
           <View style={s.pitch}>
-            {PITCH(profile?.days, dayKcal).map(([t, d]) => (
+            {PITCH(profile?.days ?? analysis?.input.days, dayKcal).map(([t, d]) => (
               <View key={t} style={s.pitchRow}>
                 <Text style={s.pitchTitle}>{t}</Text>
                 <Text style={s.pitchSub}>{d}</Text>
@@ -557,7 +734,7 @@ export default function SubscribeScreen() {
         {toggle === 'max' ? periodRow(t('{n}% 절약', { n: pick.save }), setYearlyPick) : null}
         {ym && (choosing || period) ? (
           <View style={s.yearBox}>
-            {/* 하루로 쪼개 싸 보이게 하는 말은 우리가 권하는 프리미엄에만 — 맥스에는 실제 금액과 아끼는 돈만(12/25 대표: 맥스를 떠밀지 않는다) */}
+            {/* 하루로 쪼개 싸 보이게 하는 말은 우리가 권하는 PREMIUM에만 — MAX에는 실제 금액과 아끼는 돈만(12/25 대표: MAX를 떠밀지 않는다) */}
             {isMaxProduct(pickedProduct.id) ? null : (
               <Text style={s.dayTxt}>
                 {ym.perDay < COFFEE_KRW
@@ -575,78 +752,88 @@ export default function SubscribeScreen() {
 
         {/* 판 적 없는 가격에 줄을 긋는 대신, 언제 얼마가 되는지와 지금 시작하면 그대로라는 것을 적는다(12/25 대표) */}
         {rise ? (
-          <View style={s.yearBox}>
-            <Text style={s.dayTxt}>{t('지금은 출시가예요. {date}부터 월 {price}원이에요.', { date: fmtDate(`${rise.from}T00:00:00`, { month: 'long', day: 'numeric' }), price: rise.price })}</Text>
-            <Text style={[s.yearSub, { color: colors.mid }]}>{t('그 전에 시작하시면 구독하는 동안 계속 월 {price}원이에요.', { price: fmtNum(pickedProduct.amount ?? 0) })}</Text>
-          </View>
+          // 큰 상자였다 — 결제를 재촉하는 것처럼 보여 작은 한 줄로(12/31 대표 "작게 표시해"). 날짜를 안 정했으면 날짜 없이
+          <Text style={s.trialNote}>
+            {rise.from
+              ? t('지금은 출시가예요. {date}부터 월 {price}원이고, 그 전에 시작하시면 구독하는 동안 계속 월 {now}원이에요.', { date: fmtDate(`${rise.from}T00:00:00`, { month: 'long', day: 'numeric' }), price: rise.price, now: fmtNum(pickedProduct.amount ?? 0) })
+              : t('지금은 출시가예요. 나중에 월 {price}원으로 올라도, 지금 시작하시면 구독하는 동안 계속 월 {now}원이에요.', { price: rise.price, now: fmtNum(pickedProduct.amount ?? 0) })}
+          </Text>
         ) : null}
 
-        {/* 이메일 인증 전 — 대기자 명단은 인증된 가입 이메일로만 확인된다. 모른 채 일반 구독을 하면 대기자 무료 기간을 놓친다(12/13) */}
-        {!pro && !offer && sub.waitlist !== 'claimed' && auth.currentUser && auth.currentUser.email && !auth.currentUser.emailVerified ? (
-          <UnverifiedHint onVerified={(next) => patchUser({ sub: next })} onPhone={() => setPhoneOpen(true)} />
-        ) : null}
-        {/* 인증은 됐는데 명단에 없는 이메일(다른 이메일 · Apple 가림 이메일로 가입), 이메일이 없는 계정(카카오 · 네이버) — 번호로 확인. 웹은 아래 코드 칸이 번호도 받는다 */}
-        {!pro && !offer && sub.waitlist !== 'claimed' && Platform.OS !== 'web' && auth.currentUser && (auth.currentUser.emailVerified || !auth.currentUser.email) ? (
+        {/* 명단은 인증된 가입 이메일로만 저절로 확인된다. 못 찾은 사람은 그 창에서 인증 메일을 다시 받거나 번호로 확인한다.
+            결제 버튼을 누르면 같은 것을 한 번 묻는다(askSignupFirst). 여기 큰 상자까지 있어 두 번 묻던 것을 한 줄로 줄였다(12/29). 인증을 마친 웹은 아래 코드 칸이 번호도 받는다 */}
+        {!pro && !offer && sub.waitlist !== 'claimed' && auth.currentUser && (Platform.OS !== 'web' || (!!auth.currentUser.email && !auth.currentUser.emailVerified)) ? (
           <PressableScale style={s.phoneLink} onPress={() => setPhoneOpen(true)} accessibilityRole="button">
-            <Text style={s.phoneLinkTxt}>사전 신청하셨나요? 휴대폰 번호로 확인하기</Text>
+            <Text style={s.phoneLinkTxt}>사전 신청하셨나요? 무료 혜택 확인하기</Text>
           </PressableScale>
         ) : null}
 
         {(choosing || period) && storeReady && (
           <>
-            {/* 체험 중에 올리면 무료가 거기서 끝난다 — 바로 위에 '무료 체험 12일 남음'이 있어 맥스도 남은 날만큼 무료로 읽혔다(12/25).
+            {/* 체험 중에 올리면 무료가 거기서 끝난다 — 바로 위에 '무료 체험 12일 남음'이 있어 MAX도 남은 날만큼 무료로 읽혔다(12/25).
                 구글 developer.android.com/google/play/billing/subscriptions 'ending access to the free trial' */}
             {period ? (
               sub.status === 'canceled' ? <Text style={s.trialEnds}>{t('바꾸시면 취소가 풀리고, {date}부터 결제돼요.', { date: endDate })}</Text> : null
+            ) : deal ? (
+              <Text style={s.trialEnds}>{t(deal.months === 1
+                ? '사전 신청하신 분은 첫 달 {price}, 그 뒤 월 {after}이에요. 올리면 남은 무료 기간은 끝나고 오늘 결제돼요.'
+                : '사전 신청하신 분은 {n}개월 동안 월 {price}, 그 뒤 월 {after}이에요. 올리면 남은 무료 기간은 끝나고 오늘부터 결제돼요.', { n: deal.months, price: deal.price, after: deal.after })}</Text>
             ) : upgrade && inTrial ? (
-              <Text style={s.trialEnds}>맥스에는 무료 체험이 없어요. 올리면 남은 무료 기간은 끝나고 결제가 시작돼요.</Text>
+              <Text style={s.trialEnds}>MAX에는 무료 체험이 없어요. 올리면 남은 무료 기간은 끝나고 결제가 시작돼요.</Text>
             ) : upgrade && sub.status === 'canceled' ? (
               // 위 상자가 "더 결제되지 않아요"라고 한 사람 — 올리면 그 말이 더는 맞지 않는다(12/25 검수)
-              <Text style={s.trialEnds}>올리면 취소가 풀리고 맥스 결제가 시작돼요.</Text>
+              <Text style={s.trialEnds}>올리면 취소가 풀리고 MAX 결제가 시작돼요.</Text>
             ) : null}
-            <PrimaryBtn
+            {/* 카드를 꺼내기 전에 나가는 문부터(12/29) : 처음 시작하는 사람에게만 */}
+            {upgrade || period ? null : <CancelPeek kind={storeTrial ? 'free' : 'paid'} />}
+            {/* 이미 PREMIUM 을 쓰는 사람에게 MAX 는 권하는 버튼이 아니다(12/25 대표) : 채우지 않는다 */}
+            <BuyBtn
               label={period
                 ? t(pickedProduct.yearly ? '연간으로 바꾸기 · 연 {price}' : '월간으로 바꾸기 · 월 {price}', { price: pickedProduct.price })
+                : deal
+                ? t(deal.months === 1 ? 'MAX로 올리기 · 첫 달 {price}' : 'MAX로 올리기 · {n}개월간 월 {price}', { n: deal.months, price: deal.price })
                 : upgrade
                 // 월 · 연만 낱말로 끼우면 사전이 월요일(Mon · 一)로 옮긴다 — 문장째로 둔다(12/25 검수)
-                ? t(pickedProduct.yearly ? '맥스로 올리기 · 연 {price}' : '맥스로 올리기 · 월 {price}', { price: pickedProduct.price })
+                ? t(pickedProduct.yearly ? 'MAX로 올리기 · 연 {price}' : 'MAX로 올리기 · 월 {price}', { price: pickedProduct.price })
                 : storeTrial ? t('{name} {storeTrial} 무료로 시작하기', { name: pickedName, storeTrial })
                 : t(pickedProduct.yearly ? '{name} 연 {price}으로 시작하기' : '{name} 월 {price}으로 시작하기', { name: pickedName, price: pickedProduct.price })}
               loading={busy === 'buy'}
               disabled={!!busy || asked === picked || !canPurchase() || !!pickedProduct.unavailable || (upgrade && !period && !isMaxProduct(pickedProduct.id))}
-              onPress={() => keepFreeFirst(() => run('buy',
-                () => purchase(picked, upgrade || period ? { upgradeFrom: isStoreSub(sub) ? sub.productId : null } : undefined).then((r) => { if (r && period) setAsked(picked); return r; }),
-                (next) => (period ? t(pickedProduct.yearly ? '{date}부터 연간으로 바뀌어요. 그때까지는 지금 구독 그대로예요.' : '{date}부터 월간으로 바뀌어요. 그때까지는 지금 구독 그대로예요.', { date: endDate })
-                  : upgrade ? '맥스로 바뀌었습니다.' : storeTrial && next.status === 'trial' ? t('{storeTrial} 무료 체험이 시작됐어요. 오늘 결제된 돈은 없어요. 쓰다가 불편하시면 설정 › 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { storeTrial }) : '구독이 시작되었습니다.')))}
+              onPress={() => askSignupFirst(() => keepFreeFirst(() => coachFirst(() => run('buy',
+                () => purchase(picked, { ...(upgrade || period ? { upgradeFrom: isStoreSub(sub) ? sub.productId : null, deal, sub } : {}), onAttached: () => { attached.current = true; } }).then((r) => { if (r && period) setAsked(picked); return r; }, (e) => { setDealTry((n) => n + 1); throw e; }),
+                (next) => (attached.current ? '이미 구독 중인 스토어 계정이라 그 구독을 이 계정으로 불러왔어요.' : period ? t(pickedProduct.yearly ? '{date}부터 연간으로 바뀌어요. 그때까지는 지금 구독 그대로예요.' : '{date}부터 월간으로 바뀌어요. 그때까지는 지금 구독 그대로예요.', { date: endDate })
+                  : upgrade ? 'MAX로 바뀌었습니다.' : storeTrial && next.status === 'trial' ? t('{storeTrial} 무료 체험이 시작됐어요. 오늘 결제된 돈은 없어요. 쓰다가 불편하시면 설정 › 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { storeTrial }) : '구독이 시작되었습니다.')))))}
               style={{ marginTop: 14 }}
             />
             {/* 카드를 꺼내기 전에 걱정부터 덜어 준다 — 오늘은 0원, 불편하면 바로 취소(12/25 대표). 스토어가 무료라고 한 사람에게만 */}
-            {storeTrial ? <Text style={s.ease}>오늘은 0원이에요. 쓰다가 불편하시면 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.</Text> : null}
+            {storeTrial ? <Text style={s.ease}>{t('오늘은 0원이에요. 안 맞으시면\n구독 화면에 대문짝만한 [취소하기] 버튼을 누르시면 돼요.')}</Text> : null}
             <Text style={s.trialNote}>
               {period
                 ? t(pickedProduct.yearly ? '지금 구독은 {date}까지 그대로 쓰시고, 그날부터 1년마다 {price} 자동 결제' : '지금 구독은 {date}까지 그대로 쓰시고, 그날부터 매월 {price} 자동 결제', { date: endDate, price: pickedProduct.price })
+                : deal
+                ? t('지금 구독이 바로 MAX로 바뀌어요. {n}개월 뒤부터 매월 {price} 자동 결제 · 언제든 해지할 수 있어요', { n: deal.months, price: deal.after })
                 : upgrade
                 ? (pickedProduct.yearly
-                  ? t('지금 구독이 바로 맥스로 바뀌고, 1년마다 {price} 자동 결제 · 남은 기간 요금은 스토어가 계산합니다', { price: pickedProduct.price })
-                  : t('지금 구독이 바로 맥스로 바뀌고, 매월 {price} 자동 결제 · 남은 기간 요금은 스토어가 계산합니다', { price: pickedProduct.price }))
+                  ? t('지금 구독이 바로 MAX로 바뀌고, 1년마다 {price} 자동 결제 · 남은 기간 요금은 스토어가 계산합니다', { price: pickedProduct.price })
+                  : t('지금 구독이 바로 MAX로 바뀌고, 매월 {price} 자동 결제 · 남은 기간 요금은 스토어가 계산합니다', { price: pickedProduct.price }))
                 : pickedProduct.yearly
                 ? (storeTrial
-                  ? t('{storeTrial} 무료 뒤 1년마다 {price} 자동 결제 · 끝나기 하루 전까지 취소하시면 결제되지 않아요', { storeTrial, price: pickedProduct.price })
-                  : t('1년마다 {price} 자동 결제 · 언제든 해지할 수 있고, 해지해도 남은 기간은 쓸 수 있습니다', { price: pickedProduct.price }))
+                  ? t('{storeTrial} 무료 뒤 1년마다 {price} 자동 결제\n끝나기 하루 전까지 취소하시면 결제되지 않아요', { storeTrial, price: pickedProduct.price })
+                  : t(priced ? '오늘 결제되고, 그 뒤 1년마다 {price} 자동 결제예요.\n언제든 해지할 수 있고, 해지해도 남은 기간은 쓸 수 있어요.' : '1년마다 {price} 자동 결제 · 언제든 해지할 수 있고, 해지해도 남은 기간은 쓸 수 있습니다', { price: pickedProduct.price }))
                 : storeTrial
-                ? t('{storeTrial} 무료 뒤 매월 {price} 자동 결제 · 끝나기 하루 전까지 취소하시면 결제되지 않아요', { storeTrial, price: pickedProduct.price })
-                : t('매월 {price} 자동 결제 · 언제든 해지할 수 있습니다', { price: pickedProduct.price })}
+                ? t('{storeTrial} 무료 뒤 매월 {price} 자동 결제\n끝나기 하루 전까지 취소하시면 결제되지 않아요', { storeTrial, price: pickedProduct.price })
+                : t(priced ? '오늘 결제되고, 그 뒤 매월 {price} 자동 결제예요.\n언제든 해지할 수 있어요.' : '매월 {price} 자동 결제 · 언제든 해지할 수 있습니다', { price: pickedProduct.price })}
             </Text>
             {trialPremium ? (
               <PressableScale style={[s.phoneLink, { alignSelf: 'center' }]} onPress={() => { setTier('premium'); setYearlyPick(!!trialPremium.yearly); }} accessibilityRole="button">
-                <Text style={s.phoneLinkTxt}>{t('{storeTrial} 무료 체험은 프리미엄에만 있어요', { storeTrial: trialPremium.trial })}</Text>
+                <Text style={s.phoneLinkTxt}>{t('{storeTrial} 무료 체험은 PREMIUM에만 있어요', { storeTrial: trialPremium.trial })}</Text>
               </PressableScale>
             ) : null}
           </>
         )}
 
         {pro && !max && !isAdmin && elsewhere && storeReady ? (
-          <Text style={s.trialNote}>다른 스토어에서 시작한 구독이에요. 맥스로는 구독을 시작한 휴대폰에서 올리거나, 해지하고 기간이 끝난 뒤 여기서 시작할 수 있어요.</Text>
+          <Text style={s.trialNote}>다른 스토어에서 시작한 구독이에요. MAX로는 구독을 시작한 휴대폰에서 올리거나, 해지하고 기간이 끝난 뒤 여기서 시작할 수 있어요.</Text>
         ) : null}
 
         {!pro && trialAvailable && (
@@ -661,6 +848,8 @@ export default function SubscribeScreen() {
               : <Text style={[s.trialTxt, !storeReady && s.trialTxtPrimary]}>{chosen ? t('{TRIAL_DAYS}일 무료로 프로젝트 시작하기', { TRIAL_DAYS }) : t('{TRIAL_DAYS}일 무료로 먼저 써보기', { TRIAL_DAYS })}</Text>}
           </PressableScale>
         )}
+
+        {pro || isAdmin ? null : <FreeChoice onPress={() => { void goFree(); }} first={!!chosen || !user?.onboardingDone} busy={leaving} />}
 
         {!pro && !wl && !storeReady && (
           <Text style={s.comingSoon}>
@@ -694,7 +883,7 @@ export default function SubscribeScreen() {
               <PressableScale dimDisabled={false}
                 style={[s.codeBtn, !code.trim() && s.codeBtnOff]}
                 disabled={!!busy || !code.trim()}
-                onPress={() => run('promo', () => redeemPromo(code), "코드가 적용되었습니다. 쓰다가 불편한 점은 오늘 탭 오른쪽 위 '의견'에 마음껏 남겨 주세요.")}
+                onPress={() => run('promo', () => redeemPromo(code), "코드가 적용되었습니다. 쓰다가 불편한 점은 설정의 '의견 · 오류 보내기'에 마음껏 남겨 주세요.")}
                 accessibilityRole="button"
                 accessibilityState={{ disabled: !!busy || !code.trim() }}
               >
@@ -720,6 +909,9 @@ export default function SubscribeScreen() {
         <Text style={s.notice}>
           {Platform.OS === 'web'
             ? '웹에서는 미리보기만 제공합니다. 구독은 앱에서 진행해주세요.'
+            : inTrial && !isAdmin && playAsks
+            // 위 상자는 '답하지 않으면 결제 없이 끝나요'인데 여기서 '해지하지 않으면 자동 갱신'이라고 해 서로 반대로 읽혔다(12/31)
+            ? '무료가 끝나기 전에 스토어가 계속 쓸지 물어봐요. 답하지 않으면 결제 없이 끝나요. 계속하신 뒤에는 기간 만료 24시간 전까지 해지하지 않으면 자동으로 갱신됩니다. 해지는 기기의 구독 관리 화면에서 언제든 할 수 있습니다.'
             : '구독은 기간 만료 24시간 전까지 해지하지 않으면 자동으로 갱신됩니다. 해지는 기기의 구독 관리 화면에서 언제든 할 수 있습니다.'}
         </Text>
         <View style={s.legalRow}>
@@ -732,63 +924,10 @@ export default function SubscribeScreen() {
           </PressableScale>
         </View>
       </Body>
-      <WaitlistPhoneSheet open={phoneOpen} onClose={() => setPhoneOpen(false)} onFound={(next) => patchUser({ sub: next })} />
+      {leaveSheet}
+      <WaitlistPhoneSheet open={phoneOpen} onClose={() => setPhoneOpen(false)} onFound={(next) => patchUser({ sub: next })}
+        onNext={() => { setPhoneOpen(false); if (storeReady) setTimeout(() => askWaitlist(), 400); /* 창이 닫힌 뒤에 코치 장면. '무료 받기' 버튼은 맨 위라 아래에서 찾은 사람은 못 본다 */ }} />
     </Screen>
-  );
-}
-
-/** 이메일 인증 전 안내 — 사전 신청(대기자)한 사람이 가입 이메일을 인증하면 혜택이 확인된다 */
-function UnverifiedHint({ onVerified, onPhone }: { onVerified: (sub: Subscription) => void; onPhone: () => void }) {
-  useThemeMode();
-  const [busy, setBusy] = useState(false);
-  const check = async () => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      const ok = await refreshIdToken();
-      if (!ok) {
-        showAlert('아직 인증 전이에요', '받은 메일함(스팸함 포함)의 인증 메일에서 링크를 누른 뒤 다시 눌러 주세요. 메일이 안 오면 신청할 때 적은 휴대폰 번호로 확인할 수 있어요.', [
-          { text: '닫기', style: 'cancel' },
-          { text: '휴대폰 번호로 확인', onPress: onPhone },
-        ]);
-        return;
-      }
-      const next = await refreshSub({ claim: true });
-      if (next) onVerified(next);
-      if (!waitlistOffer(next ?? undefined) && next?.waitlist !== 'claimed') {
-        showAlert('인증 완료', '이메일 인증이 확인됐어요. 이 이메일은 대기자 명단에 없어요. 다른 이메일로 신청하셨다면 신청할 때 적은 휴대폰 번호로 확인해 주세요.', [
-          { text: '닫기', style: 'cancel' },
-          { text: '휴대폰 번호로 확인', onPress: onPhone },
-        ]);
-      }
-    } catch {
-      showAlert('안내', '확인하지 못했어요. 잠시 후 다시 시도해 주세요.');
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <View style={s.wlBox}>
-      <Text style={s.wlTitle}>사전 신청하셨나요?</Text>
-      <Text style={s.wlTxt}>신청할 때 쓴 이메일로 가입하고 인증하면 대기자 무료 혜택이 확인돼요. 구독하기 전에 먼저 인증해 주세요.</Text>
-      <View style={[s.redeemRow, { marginTop: 12 }]}>
-        <PressableScale onPress={check} disabled={busy} hitSlop={8} accessibilityRole="button">
-          <Text style={s.manageTxt}>{busy ? '확인 중…' : '인증했어요'}</Text>
-        </PressableScale>
-        <PressableScale
-          onPress={() => resendVerification()
-            .then(() => showAlert('발송 완료', '받은 메일함(스팸함 포함)을 확인해주세요.'))
-            .catch(() => showAlert('발송 실패', '잠시 후 다시 시도해주세요.'))}
-          hitSlop={8}
-          accessibilityRole="button"
-        >
-          <Text style={s.manageTxt}>인증 메일 다시 보내기</Text>
-        </PressableScale>
-      </View>
-      <PressableScale style={s.phoneLink} onPress={onPhone} accessibilityRole="button">
-        <Text style={s.phoneLinkTxt}>인증이 안 되시나요? 휴대폰 번호로 확인하기</Text>
-      </PressableScale>
-    </View>
   );
 }
 
@@ -801,6 +940,7 @@ const s = themed(() => StyleSheet.create({
     backgroundColor: colors.panel, borderRadius: 16, padding: 16,
     borderWidth: 1, borderColor: colors.line, marginTop: 18,
   },
+  activeTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   activeLabel: { fontSize: 12, fontWeight: '700', color: colors.mid },
   pair: { flexDirection: 'row', justifyContent: 'center', gap: 8, marginTop: 4 },
   headline: { fontSize: 24, fontWeight: '800', color: colors.ink, marginTop: 14, letterSpacing: -0.4 },
@@ -855,6 +995,7 @@ const s = themed(() => StyleSheet.create({
   tColOn: { backgroundColor: colors.panel2 },
   // 상자 없이 글자만(알약 칩은 쓰지 않는다)
   tBest: { fontSize: 12, lineHeight: 16, fontWeight: '800', color: colors.redText, marginBottom: 3 },
+  tMark: { height: 24, marginBottom: 2, justifyContent: 'center' },
   tName: { fontSize: 13, fontWeight: '800', color: colors.mid },
   tNameOn: { color: colors.ink },
   tPrice: { fontSize: 15, fontWeight: '800', color: colors.mid, marginTop: 4, letterSpacing: -0.3 },
@@ -892,21 +1033,19 @@ const s = themed(() => StyleSheet.create({
   trialNote: { fontSize: 12, color: colors.mid, lineHeight: 18, textAlign: 'center', marginTop: 8 },
   ease: { fontSize: 13.5, color: colors.ink, lineHeight: 20, textAlign: 'center', marginTop: 12 },
   trialEnds: { fontSize: 13, color: colors.ink, lineHeight: 19, textAlign: 'center', marginTop: 16 },
-  cancelBtn: {
-    minHeight: 46, borderRadius: 23, borderWidth: 1, borderColor: colors.line2,
-    alignItems: 'center', justifyContent: 'center', marginTop: 14,
+  freeBtn: {
+    minHeight: 52, borderRadius: 26, borderWidth: 1, borderColor: colors.line2,
+    alignItems: 'center', justifyContent: 'center', marginTop: 18,
   },
-  cancelTxt: { fontSize: 14.5, fontWeight: '700', color: colors.ink },
+  freeBtnTxt: { fontSize: 15, fontWeight: '700', color: colors.ink },
   cancelSub: { fontSize: 12, color: colors.muted, lineHeight: 18, marginTop: 8 },
   manageTxt: { fontSize: 13, color: colors.ink, fontWeight: '600', textDecorationLine: 'underline', marginTop: 10 },
   wlBox: {
     backgroundColor: colors.panel, borderRadius: 18, padding: 18, marginTop: 18,
     borderWidth: 1, borderColor: colors.line,
   },
-  wlTitle: { fontSize: 19, fontWeight: '800', color: colors.ink, letterSpacing: -0.3 },
   wlTxt: { fontSize: 14, color: colors.mid, lineHeight: 21, marginTop: 8 },
   wlSub: { fontSize: 12, color: colors.muted, lineHeight: 18, marginTop: 10 },
-  redeemRow: { flexDirection: 'row', gap: 18, flexWrap: 'wrap' },
   phoneLink: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start', marginTop: 6 },
   phoneLinkTxt: { fontSize: 13, color: colors.ink, fontWeight: '600', textDecorationLine: 'underline' },
   codeHint: { fontSize: 12, color: colors.mid, lineHeight: 18, marginBottom: 8 },

@@ -34,15 +34,30 @@ test('약속한 [취소하기]는 무료 기간 화면 맨 위 상자에 진짜 
   const at = sub.indexOf('manageUrl && inTrial && !isAdmin ? (');
   assert.ok(at > 0);
   const box = sub.slice(at, at + 700);
-  assert.match(box, /<PressableScale style=\{s\.cancelBtn\} onPress=\{\(\) => \{ void openManage\(manageUrl, sub\); \}\} accessibilityRole="button">/);
-  assert.match(box, /<Text style=\{s\.cancelTxt\}>취소하기<\/Text>/);
+  assert.match(box, /<CancelButton kind="free" onPress=\{askCancel\} \/>/);
+  // 한 번 되묻되 길을 막지 않는다 — '취소하러 가기'는 스토어를 열고, 남은 무료 기간이 언제까지인지 사실대로 말한다(12/29)
+  const ask = sub.slice(sub.indexOf('function askCancel()'), sub.indexOf('  function keepFreeFirst('));
+  // 여기서 물은 사람에게 창을 또 띄우지 않는다: 가격 사실까지 이 한 장에 담고 바로 스토어로(12/29)
+  assert.match(ask, /const go = \(\) => openManageSubscription\(manageUrl\);/);
+  assert.doesNotMatch(ask, /openManage\(|await|getOfferings/);
+  assert.match(ask, /keepPriceOf\(sub\.productId, products, localDate\(\)\)/);
+  assert.equal(ask.split('showAlert(').length - 1, 1);
+  assert.match(ask, /text: '취소하러 가기', onPress: go/);
+  assert.match(ask, /text: '계속 쓰기', style: 'cancel', even: true/);
+  assert.match(ask, /\{date\}이 지나면/);
+  assert.doesNotMatch(ask, /종료돼요|바로 끝나/);
+  // 버튼 모양은 한 곳에만 있다 : 결제 전 미리 보기(CancelPeek)와 진짜 버튼이 같은 것이다(12/29)
+  const btn = read('src/components/CancelButton.tsx');
+  assert.match(btn, /<Text style=\{s\.free\}>취소하기<\/Text>/);
+  assert.match(btn, /<PressableScale style=\{s\.btn\} onPress=\{onPress\} accessibilityRole="button">/);
+  assert.match(read('src/components/CancelPeek.tsx'), /<CancelButton kind=\{kind\} \/>/);
   assert.ok(at < sub.indexOf('s.wlBox}') && at < sub.indexOf('s.pitch}') && at < sub.indexOf('<PlanTable products'));
   // 해지했으면 더 결제되지 않는다고 바로 말해 준다
   assert.match(sub, /sub\.status === 'canceled' && \(\s*<Text style=\{s\.activeLine\}>더 결제되지 않아요\./);
 });
 
 test('글 속 버튼 이름과 실제 버튼 이름이 네 언어 모두 같다', () => {
-  const keys = [...new Set(sentences(/\[취소하기\]/).map((k) => k.x))];
+  const keys = [...new Set(sentences(/\[취소하기\]/).map((k) => k.x.replace(/\\n/g, '\n')))];
   assert.ok(keys.length >= 4, `글 ${keys.length}`);
   for (const [l, d] of Object.entries(DICT)) {
     const name = d['취소하기'];
@@ -53,25 +68,25 @@ test('글 속 버튼 이름과 실제 버튼 이름이 네 언어 모두 같다'
 
 test('무료 뒤 요금 글: 얼마가 언제부터인지와, 언제까지 취소하면 되는지(애플은 끝나기 24시간 전)', () => {
   const notes = sentences(/무료 뒤 .*자동 결제/);
-  assert.equal(notes.length, 3);
-  for (const { x } of notes) assert.match(x, /\{price\} 자동 결제 · 끝나기 하루 전까지 취소하시면 결제되지 않아요/);
+  assert.equal(notes.length, 6); // 구독 화면 셋 + 결제창 앞 코치 장면 셋(12/31)
+  for (const { x } of notes) assert.match(x, /\{price\} 자동 결제\\n끝나기 하루 전까지 취소하시면 결제되지 않아요/);
 });
 
 test('오늘 0원이라는 말은 스토어가 이 사람에게 무료를 준다고 했을 때만 버튼 아래 나온다', () => {
-  assert.match(sub, /\{storeTrial \? <Text style=\{s\.ease\}>오늘은 0원이에요\./);
+  assert.match(sub, /\{storeTrial \? <Text style=\{s\.ease\}>\{t\('오늘은 0원이에요\./);
 });
 
-test('무료 체험 일수를 말하는 글에는 프리미엄이라는 이름이 붙는다 — 맥스도 무료로 읽히지 않게', () => {
+test('무료 체험 일수를 말하는 글에는 PREMIUM이라는 이름이 붙는다 — MAX도 무료로 읽히지 않게', () => {
   const goal = read('app/project/index.tsx');
-  assert.match(goal, /tx\('프리미엄 \{storeTrial\} 무료 체험 후 월 \{replace\}원'/);
-  for (const { p, x } of sentences(/무료 체험 후 월/)) assert.match(x, /^프리미엄 /, `${p}: ${x}`);
+  assert.match(goal, /tx\('PREMIUM \{storeTrial\} 무료 체험 후 월 \{replace\}원'/);
+  for (const { p, x } of sentences(/무료 체험 후 월/)) assert.match(x, /^PREMIUM /, `${p}: ${x}`);
   assert.deepEqual(sentences(/무료 체험으로 모든 기능/), []);
   const terms = read('public/terms.html');
   assert.match(terms, /무료 체험은 프리미엄 구독\(월간 · 연간\)에만 있고 맥스 구독에는 없으며/);
   assert.match(terms, /무료 기간 중에 맥스 구독으로 바꾸면 남은 무료 기간은 끝나고/);
 });
 
-test('약관 1.2(12/25 밤 고침): 대기자 · 초대 코드의 무료는 프리미엄, 출시 가격에 시작한 구독은 이어 가는 동안 그대로', () => {
+test('약관 1.2(12/25 밤 고침): 대기자 · 초대 코드의 무료는 PREMIUM, 출시 가격에 시작한 구독은 이어 가는 동안 그대로', () => {
   // 웹에는 12/25 22:28 에 앞 문장("다른 구독으로 바꿨다가 돌아오면 그때 가격")으로 먼저 올라갔다(대표 "약관만 올려"). 이 문장은 그 뒤에 더 너그럽게 고친 것이라 한 번 더 올려야 한다.
   const terms = read('public/terms.html');
   assert.match(terms, /사전 신청과 초대 코드 혜택은 프리미엄 월 구독을 무료 기간 동안 먼저 이용하는 것이며/);
@@ -81,16 +96,16 @@ test('약관 1.2(12/25 밤 고침): 대기자 · 초대 코드의 무료는 프�
   assert.match(terms, /공고일 2026-12-25 · 시행일 2027-01-01 · 버전 1\.2/);
 });
 
-test('대기자 · 초대 코드의 무료는 어디서나 프리미엄이라고 말한다 — 앱 · 약관 · 산 상품이 같은 말', () => {
+test('대기자 · 초대 코드의 무료는 어디서나 PREMIUM이라고 말한다 — 앱 · 약관 · 산 상품이 같은 말', () => {
   const free = [...sentences(/등록하시면 .*무료예요/), ...sentences(/무료 뒤 .*자동 결제/), ...sentences(/무료 혜택이 확인됐어요\. 다음 화면/), ...sentences(/결제 수단을 등록하면 .*3개월/)];
   assert.ok(free.length >= 6, `${free.length}`);
-  for (const { p, x } of free) assert.ok(/프리미엄|^\{/.test(x) && !/맥스/.test(x), `${p}: ${x}`);
+  for (const { p, x } of free) assert.ok(/PREMIUM|^\{/.test(x) && !/MAX/.test(x), `${p}: ${x}`);
   const terms = read('public/terms.html');
   assert.match(terms, /사전 신청과 초대 코드 혜택은 프리미엄 월 구독을 무료 기간 동안 먼저 이용하는 것이며/);
   assert.doesNotMatch(terms, /무료 기간에 맥스 기능/);
 });
 
-test('맥스를 고르면 체험이 달린 프리미엄을 알려 준다 — 같은 결제 주기 먼저, 없는 무료는 말하지 않는다', () => {
+test('MAX를 고르면 체험이 달린 PREMIUM을 알려 준다 — 같은 결제 주기 먼저, 없는 무료는 말하지 않는다', () => {
   const all: SubProduct[] = [...PRODUCTS, ...YEARLY_PRODUCTS];
   const withTrial = (ids: string[]) => all.map((p) => (ids.includes(p.id) ? { ...p, trial: '14일' } : { ...p }));
   const by = (l: SubProduct[], id: string) => l.find((p) => p.id === id)!;
@@ -121,7 +136,7 @@ test('목표 몸 화면의 체험 기간은 스토어가 준 값이다 — 콘�
   assert.ok(goal.indexOf('getOfferings()') < goal.indexOf('계산 결과가 없어요'));
 });
 
-test("맥스로 올리기 버튼의 가격은 늘 맥스 가격이다 — 프리미엄을 막 산 화면에 프리미엄 가격이 남지 않게", () => {
+test("MAX로 올리기 버튼의 가격은 늘 MAX 가격이다 — PREMIUM을 막 산 화면에 PREMIUM 가격이 남지 않게", () => {
   // 올리는 사람의 상품은 맥스 하나다. 경우마다의 답은 planPick1225.test.ts
   assert.match(read('src/utils/planPick.ts'), /const tier: Tier = turnMax \|\| \(o\.upgrade && !\(turnPremium && o\.tier === 'premium'\)\) \? 'max' : o\.tier;/);
   assert.match(sub, /label=\{period\s+\? t\(pickedProduct\.yearly \? '연간으로 바꾸기 · 연 \{price\}' : '월간으로 바꾸기 · 월 \{price\}'/);
@@ -130,6 +145,6 @@ test("맥스로 올리기 버튼의 가격은 늘 맥스 가격이다 — 프리
 });
 
 test('이미 해지한 사람에게 해지를 또 권하지 않는다 — 끊은 게 맞는지 헷갈리지 않게', () => {
-  assert.match(sub, /sub\.status === 'canceled' \? '구독 관리' : '구독 관리 · 해지'/);
+  assert.match(sub, /sub\.status === 'canceled' \? \(\s*<PressableScale[^\n]*\n\s*<Text style=\{s\.manageTxt\}>구독 관리<\/Text>/);
   assert.match(sub, /더 결제되지 않아요\. 남은 기간은 그대로 쓰시면 돼요\./);
 });

@@ -3,9 +3,10 @@ import {
   View, TextInput, StyleSheet, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { Text } from '../../src/components/Text';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { showAlert } from '../../src/utils/alert';
+import { saySorry } from '../../src/utils/sorry';
 import { Screen, TopBar, Body, SectionLabel, PrimaryBtn, EmptyState } from '../../src/components/ui';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
@@ -27,12 +28,15 @@ import { useOnboardDraft } from '../../src/stores/onboardDraft';
 import { useFieldChain } from '../../src/hooks/useFieldChain';
 import { t } from '../../src/i18n';
 import { analyzeBody } from '../../src/utils/bodyAnalysis';
+import { carryFits } from '../../src/utils/bodyComp';
 import { saveAnalysis, toAnalysis } from '../../src/services/bodyService';
 
 export default function ProfileEditScreen() {
   useThemeMode();
   const chain = useFieldChain();
   const router = useRouter();
+  /** ?at=food : 못 먹는 음식을 적으러 온 사람(12/29) */
+  const { at } = useLocalSearchParams<{ at?: string }>();
   const user = useAuthStore((s) => s.user);
   const patchUser = useAuthStore((s) => s.patchUser);
   const profile = useAppStore((s) => s.profile);
@@ -124,10 +128,13 @@ export default function ProfileEditScreen() {
     if (!anyChanged) return null;
     if (bodyProject && (bodyProject.status === 'active' || bodyProject.status === 'paused')) return bodyChanged ? 'project' : null;
     try {
-      const { waistCm: _w, ...rest } = analysis.input;
+      // 성별 · 키가 바뀌었으면 지난 체크인에서 이어 온 몸도 버린다
+      const { waistCm: _w, from, ...rest } = analysis.input;
+      const keep = from && prev.sex === next.sex && Number(prev.height) === Number(next.height) && carryFits(from.weightKg, Number(next.weight));
       const input = {
         ...rest, sex: next.sex, age: Number(next.age), heightCm: Number(next.height), weightKg: Number(next.weight),
         ...(next.waistCm ? { waistCm: Number(next.waistCm) } : {}),
+        ...(keep ? { from } : {}),
         level: next.level, days: next.days, env: next.env, food: next.food,
       };
       const before = analyzeBody(analysis.input).projects.find((c) => c.recommended);
@@ -200,7 +207,7 @@ export default function ProfileEditScreen() {
       // 저장했으면 바로 돌아간다 — 확인 버튼을 한 번 더 누르게 하지 않는다(알릴 것이 있을 때만 한 번 묻는다)
       leave();
     } catch {
-      showAlert('오류', '저장에 실패했습니다. 잠시 후 다시 시도해주세요.');
+      saySorry('profile');
     } finally {
       setSaving(false);
     }
@@ -213,7 +220,7 @@ export default function ProfileEditScreen() {
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <Body>
+        <Body toEnd={at === 'food'}>
           <SectionLabel>신체 정보</SectionLabel>
           <View style={s.grid2}>
             {/* 성별을 바꾸면 맞춘 체형(어깨 · 골반 …)은 버린다 — 다른 성별 몸에 얹으면 어색해진다 */}

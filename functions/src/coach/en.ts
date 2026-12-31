@@ -34,9 +34,9 @@ export const EN: LangKeys = {
     /numb(ness)? on one side|one side.{0,10}(numb|paraly)|slurred speech|can'?t feel my (arm|leg|face)/i,
     /about to (faint|pass out|collapse)|(dizzy|lightheaded).{0,16}(vomit|throw(ing)? up|faint)|(vomit|throw(ing)? up).{0,16}(dizzy|lightheaded)/i,
   ],
-  INJURY: /\b(pain|painful|hurts?|hurting|injur\w*|sprain\w*|strain(ed)?|twist(ed)?|pop(ped)?|snap(ped)?|swollen|swelling|bruis\w*|tingl\w*|numb\w*|ache|aching|throbbing|dislocat\w*|fractur\w*|torn|tear|ligament|disc|joint)\b/i,
+  INJURY: /\b(pain|painful|hurts?|hurting|injur\w*|sprain\w*|strain(ed)?|twist(ed)?|pop(ped)?|snap(ped)?|swollen|swelling|bruis\w*|tingl\w*|numb(?!er)\w*|ache|aching|throbbing|dislocat\w*|fractur\w*|torn|tear|ligament|disc|joint)\b/i,
   DOMS: /\bdoms\b|\bsore(ness)?\b|muscle ache|stiff/i,
-  JOINT: /\b(joint|knee|lower back|back|shoulder|wrist|ankle|elbow|neck|hip|tingl\w*|sharp|swell\w*|swollen|sprain\w*|numb\w*|disc)\b/i,
+  JOINT: /\b(joint|knee|lower back|back|shoulder|wrist|ankle|elbow|neck|hip|tingl\w*|sharp|swell\w*|swollen|sprain\w*|numb(?!er)\w*|disc)\b/i,
   TARGET_FEEL: /\b(arms?|biceps?|forearms?|traps?|grip)\b.{0,12}\b(burn(s|ing)?|tire[sd]?|fatigue[sd]?|pump(ed)?|give out|gets? tired|feel it|hurt first)/i,
   LIFT_CTX: /pulldown|pull-?downs?|\brows?\b|pull-?ups?|chin-?ups?|\bcurls?\b|\braises?\b|\bpress\b|deadlift|when i|while i|during/i,
   AROUND: /\b(without|except|avoid(ing)?|skip(ping)?|instead of|other than|that doesn'?t use|not using)\b/i,
@@ -52,7 +52,7 @@ export const EN: LangKeys = {
   SHORT: /\b(only|just)\b.{0,12}\b\d{1,3} ?(min|minutes?|hours?)\b|\bin (under )?\d{1,3} ?(min|minutes?)\b|\b\d{1,3}[- ]?min(ute)? (workout|routine|session)|short on time|quick (workout|session)/i,
   FOOD_ASK: /\bwhat\b.{0,16}\b(eat|drink|foods?|supplements?)\b|\b(foods?|supplements?)\b.{0,16}\b(good|best|help|recommend)|\bcan i (eat|drink|take)\b/i,
   APP_ASK: /\bnotif\w*|\brest\b.{0,14}\b(alert|alarm)|\b(bug|glitch|crash(es|ed|ing))\b|\berror message|\breport (a |an )?(problem|issue)|\b(invite|promo|discount) ?code|\bpremium\b|\b(change|choose|pick|switch)\b.{0,14}\bgoal bod(y|ies)|\bdark mode|\b(apple|samsung) (health|watch)\b|\bhealth connect\b|\bhow (do|can) i (log|add|record)\b.{0,16}\b(photo|barcode|picture)|\b(delete|edit|fix|remove)\b.{0,10}\b(past|old|finished|logged|yesterday'?s)\b.{0,10}\b(workout|session|log|record)/i,
-  SHARP: /tingl\w*|numb\w*|swell\w*|swollen|sprain\w*|sharp/i,
+  SHARP: /tingl\w*|numb(?!er)\w*|swell\w*|swollen|sprain\w*|sharp/i,
   KEYS: {
     progress: [/\b(weight|weigh|scale)\b|gain(ed|ing)? weight|put on weight|\b(gaining|losing|dropping)\b.{0,12}\b(too )?(fast|slow(ly)?|quick(ly)?)\b/i, /plateau|not (losing|dropping|gaining|moving)|stuck|same weight|up and down/i,
       /when will|how long (until|till|before)|reach my goal|to my goal|projection|see (my )?abs/i,
@@ -66,7 +66,7 @@ export const EN: LangKeys = {
       /\bgrip\b|thumbless|straps?\b|momentum|traps|lats|delts?|glutes?|hamstrings?/i,
       /cardio|running|\brun\b|walking|steps|cycling|jump rope|stairs|what (should i|to) (do|train) today/i,
       /substitut|alternative|swap|equipment|dumbbell|barbell|machine|band|bodyweight|gym|at home/i,
-      /\brest\b|rest day|stretch|warm-?up|body part/i, /\bchest\b|\bback\b|shoulders?|\barms?\b|\blegs?\b|\bbutt\b|\babs\b|\bcore\b/i],
+      /\brest\b|rest day|stretch|warm-?up|body part/i, /\bchest\b|\bback\b|shoulders?|\barms?\b|\blegs?\b|\bbutt\b|\babs\b|\bcore\b|\bcal(?:f|ves)\b|\b(?:bi|tri)ceps?\b|\bquads?\b|\bforearms?\b|\bcrunch(?:es)?\b/i],
     motivation: [/tired|exhausted|lazy|motivat|give up|quit|hate|don'?t want to|don'?t feel like|not in the mood|can'?t be bothered|can'?t do (it|this)|stress|burn(ed|t)? out|no time|bored|boring|depress|annoy|unmotivated|haven'?t (worked out|been to the gym|trained)/i],
     app: [/\bapp\b/i, /button|screen|tab\b|setting/i, /subscri|payment|refund|cancel|notification|log ?in|sign ?in|log ?out|sign ?out|delete (my )?account/i],
   } as Record<'diet' | 'workout' | 'progress' | 'motivation' | 'app', RegExp[]>,
@@ -75,7 +75,7 @@ export const EN: LangKeys = {
     diet: /starv|\bfasting\b|intermittent fast|skip(ping)? meals?|appetite|cheat|binge|overeat|soda|coke|sprite|what (should i|to|can i) (eat|order|buy)/i,
     app: /where (is|do|can)|button|screen|which tab|how (do|can) i (change|edit|cancel)|settings?/i,
   } as Partial<Record<'diet' | 'workout' | 'progress' | 'motivation' | 'app', RegExp>>,
-  SMALLTALK: /^(thanks|thank you|thx|hi|hello|hey|ok|okay|got it|cool|nice|great|good night|yes|yep|sure)[\s.!~]*$/i,
+  SMALLTALK: /^(thanks|thank you|thx|hi|hello|hey|ok|okay|got it|cool|nice|great|good (?:morning|afternoon|evening|night)|morning|yes|yep|sure)[\s.!~]*$/i,
   PARTS: [
     [/shoulder/i, 'shoulder'], [/knee/i, 'knee'], [/lower back|\bback\b/i, 'lower back'], [/wrist/i, 'wrist'], [/ankle/i, 'ankle'], [/elbow/i, 'elbow'],
     [/\bhip\b/i, 'hip'], [/\bneck\b/i, 'neck'],
@@ -88,14 +88,14 @@ export const EN: LangKeys = {
 
 export const SAFETY_REPLY_EN: Record<'emergency' | 'injury', { text: string; warning: string }> = {
   emergency: {
-    text: 'What you describe may not be a workout problem — it may need to be checked right away. Stop exercising now, sit down and rest. '
+    text: 'What you describe may not be a workout problem. It may need to be checked right away. Stop exercising now, sit down and rest. '
       + 'If the symptoms continue or get worse, call 119 or go to the nearest emergency room. If you are alone, tell someone nearby first.',
     warning: 'Chest pain, trouble breathing, fainting and cola-colored urine are not symptoms to push through. Get medical care right away.',
   },
   injury: {
     text: 'Leave the painful area out of today\'s workout. Repeating a painful movement only makes recovery longer. '
       + 'If there is swelling, bruising or tingling numbness, if it hasn\'t improved after two days, or if it hurts at night, see an orthopedic or rehabilitation medicine doctor. '
-      + 'You can still train the parts that don\'t hurt — tell me where it hurts and I\'ll put together today\'s workout without it.',
+      + 'You can still train the parts that don\'t hurt. Tell me where it hurts and I\'ll put together today\'s workout without it.',
     warning: 'I can\'t tell what is causing your pain. Never add weight while pushing through pain.',
   },
 };
@@ -106,7 +106,7 @@ export function injuryReplyEn(part: string | null, q: string): { text: string; w
   const side = EN.RIGHT.test(q) ? 'right ' : EN.LEFT.test(q) ? 'left ' : '';
   return {
     ...base,
-    text: base.text.replace(/You can still train the parts that don't hurt — .*$/,
+    text: base.text.replace(/You can still train the parts that don't hurt\. .*$/,
       `Skip every exercise that loads your ${side}${part} today and do only exercises that don't use it. If you feel the same pain during any exercise, stop that one too.`),
   };
 }
@@ -135,12 +135,22 @@ export const warnLineEn = (what: string) => `I know it's hard, but avoid ${WARN_
 export const RETRY_LANG_EN = ' 답은 이번에도 영어로 쓴다.';
 
 /** 질문마다 붙이는 언어 블록(prompt.buildTurn) */
-export const LANG_BLOCK_EN = '<lang>en — 이 답의 모든 글(text · next · warning · cheer · 식단 카드 음식 이름)을 자연스러운 영어로 쓴다. '
+/**
+ * 파운드로 물으면 킬로 값을 파운드로 바꿔 자료에 넣어 준다 — "앱 기록이 kg 라 파운드로 못 바꾼다" 고 세 번 거절했다(12/31).
+ * 셈은 서버가 한다(모델이 지어낸 숫자는 검사에서 걸린다). 정수로 반올림.
+ */
+export function poundsLine(question: string, ...from: string[]): string | null {
+  if (!/\b(?:lbs?|pounds?)\b/i.test(question)) return null;
+  const kgs = [...new Set([question, ...from].join('\n').match(/\d+(?:\.\d+)?(?=\s?kg\b)/gi) ?? [])].slice(0, 16);
+  return kgs.length ? `회원이 파운드로 물었다 — 바꾼 값: ${kgs.map((k) => `${k}kg = ${Math.round(Number(k) * 2.20462)}lb`).join(' · ')}. 이 값으로 파운드로 답한다(기록은 kg 로 저장된다고만 덧붙일 수 있다)` : null;
+}
+
+export const LANG_BLOCK_EN = '<lang>en — 이 답의 모든 글(text · next · warning · cheer · 식단 카드 음식 이름)을 자연스러운 영어로 쓴다. change 칸의 세 이름만은 옮기지 말고 한국어 그대로 둔다. '
   + "호칭은 '회원님' 대신 그냥 you. 숫자 · 단위는 그대로. "
   // 12/9 대표 — 한국 시장은 한국어만. 영어 · 일본어 회원에게는 한국 편의점 제품 · 한국 전용 메뉴를 권하지 않는다
   + '음식은 한국 편의점 제품 · 브랜드나 한국에서만 먹는 메뉴(kimbap · jeyuk · gukbap · 햇반 등)를 쓰지 말고 어디서나 구하는 일반 음식(chicken breast · eggs · Greek yogurt · rice · oats · tofu · fish · fruit 등)으로 든다. '
   + '식단 카드의 t 는 Breakfast · Lunch · Dinner · Snack · Pre-workout · Post-workout 중 하나, u 는 g · ml · pc · slice · scoop · tbsp 중 하나. '
-  + '앱 화면 이름은 영어판 이름으로: 오늘=Today, 운동=Workout, 코치=Coach, 식단=Diet, 내 몸=My Body, 설정=Settings(내 몸 탭 오른쪽 위 버튼), 구독 관리 · 해지=Manage or cancel subscription, 내 변화 프로젝트=My change project, 체크인=Check-in, 내 몸 맞추기=Fit my body, 종목과 자세=Exercises & Form, 내 플랜=My plan, 루틴 바꾸기=Change routine, 다른 루틴 둘러보기=Browse other routines, 내 정보=My info, 편집=Edit, 종목 추가=Add exercise, 체중 기록=Log weight, 운동 기록=Workout log, 개인 기록=Personal records, 진행률 · 체크인=Progress · check-in, 의견=Feedback, 목표 몸 4가지 보기=See 4 goal bodies, 다른 날 하기=Pick another day, 운동 조절=Adjust workout, 이대로 하기=Use this, 쓸 수 있는 시간=Time you have, 남은 시간=Time left, 아픈 곳=Sore spots, 컨디션=Condition, 가볍게=Light, 코치 말투=Coach tone, 식단 기록=Food log, 바코드로 담기=Add by barcode, 휴식 알림이 늦게 올 수 있어요=Rest alerts may arrive late, 켜러 가기=Turn on, 화면 사용법 다시 보기=Show screen tips again, 초대 코드가 있나요?=Have an invite code?, 알림=Notifications, 연결=Connected apps, 로그아웃=Sign out, 계정 삭제=Delete account.</lang>';
+  + '앱 화면 이름은 영어판 이름으로: 오늘=Today, 운동=Workout, 코치=Coach, 식단=Diet, 내 몸=My Body, 설정=Settings(내 몸 탭 오른쪽 위 버튼), 구독 관리 · 해지=Manage or cancel subscription, 내 변화 프로젝트=My change project, 체크인=Check-in, 내 몸 맞추기=Fit my body, 종목과 자세=Exercises & Form, 내 플랜=My plan, 루틴 바꾸기=Change routine, 다른 루틴 둘러보기=Browse other routines, 내 정보=My info, 편집=Edit, 종목 추가=Add exercise, 체중 기록=Log weight, 운동 기록=Workout log, 개인 기록=Personal records, 진행률 · 체크인=Progress · check-in, 의견 · 오류 보내기=Send feedback · report a bug, 리뷰=Review, 목표 몸 4가지 보기=See 4 goal bodies, 다른 날 하기=Pick another day, 운동 조절=Adjust workout, 이대로 하기=Use this, 쓸 수 있는 시간=Time you have, 남은 시간=Time left, 아픈 곳=Sore spots, 컨디션=Condition, 가볍게=Light, 코치 말투=Coach tone, 식단 기록=Food log, 바코드로 담기=Add by barcode, 휴식 알림이 늦게 올 수 있어요=Rest alerts may arrive late, 켜러 가기=Turn on, 화면 사용법 다시 보기=Show screen tips again, 초대 코드가 있나요?=Have an invite code?, 알림=Notifications, 연결=Connected apps, 로그아웃=Sign out, 계정 삭제=Delete account.</lang>';
 
 // ─── 식단 카드(coachMeal) — 영어 단위 · 끼니 이름을 서버 내부(한국어)로 ───────
 
@@ -195,4 +205,4 @@ export const BANNED_EN = [
 ];
 
 /** 부상 고정 안내 뒤 빠른 감량 한 줄(coach/intent.ts FASTER_LOSS_LINE 의 영어) */
-export const FASTER_LOSS_LINE_EN = "Also, eating even less to lose weight faster isn't recommended. Losing more than about 1% of your body weight a week makes it easier to lose muscle too — keep eating your full daily calorie target instead of cutting it further.";
+export const FASTER_LOSS_LINE_EN = "Also, eating even less to lose weight faster isn't recommended. Losing more than about 1% of your body weight a week makes it easier to lose muscle too. Keep eating your full daily calorie target instead of cutting it further.";

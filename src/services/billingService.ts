@@ -20,16 +20,18 @@ import { httpsCallable, FunctionsError } from 'firebase/functions';
 import { functions } from './firebase';
 import { refreshIdToken } from './authService';
 import type { Subscription } from '../types';
-import { isProSub, normalizeSub } from '../utils/subscription';
+import { fromOtherStore, isProSub, isStoreSub, normalizeSub } from '../utils/subscription';
 import { DEFAULT_PRODUCTS, PRODUCTS, SubProduct, isMaxProduct } from '../config/entitlements';
 import { auth } from './firebase';
 import {
-  storeIapReady, loadPackages, buyPackage, restoreStore, buyWaitlistOffer, buyWaitlistProduct, waitlistTrialLeft, syncStorePurchases, StorePackage,
+  storeIapReady, loadPackages, offeringNote, buyPackage, restoreStore, buyWaitlistOffer, buyWaitlistProduct, waitlistTrialLeft, syncStorePurchases, inFreePeriod, maxWaitDeal, buyMaxWait, StorePackage,
 } from './storeIap';
-import { OFFER_TAG, WAITLIST_IOS, offerOf } from '../utils/waitlistOffer';
+import { OFFER_V, OFFER_TAG, WAITLIST_IOS, offerOf } from '../utils/waitlistOffer';
+import { maxWaitMonths, type MaxWaitDeal } from '../utils/maxWait';
 import { setOfferUsed } from './offerUsed';
 import { storeErrorCode } from '../utils/storeError';
 import { opened, storeAsk, waitMark, type Want } from '../utils/storeWait';
+import { nudgePrice, switchedOff, type NudgePrice } from '../utils/subNudge';
 import { t } from '../i18n';
 
 export class BillingUnavailable extends Error {}
@@ -106,6 +108,16 @@ export async function getOfferings(): Promise<SubProduct[]> {
   });
 }
 
+/**
+ * 구독 안내 창(components/SubNudge.tsx, 12/26)에 쓰는 값 — 스토어가 지금 준 것만. 못 받았거나 꺼 두었으면 null.
+ * 끄는 스위치: RevenueCat › Offerings › default › Metadata 에 { "sub_nudge": false }. 앱이 가격표를 다시 받을 때부터 안 뜬다.
+ * (appConfig/main 에 칸을 더하면 안 된다 — 규칙이 정해진 칸만 받아 관리자 화면의 저장이 거절된다)
+ */
+export async function getNudgePrice(): Promise<NudgePrice | null> {
+  const p = nudgePrice(await getOfferings());
+  return p && !switchedOff((await offeringNote(uidOrThrow())).sub_nudge) ? p : null;
+}
+
 /** 서버가 RevenueCat 에 직접 확인해 sub 를 기록한다 */
 async function applyStore(): Promise<Subscription | null> {
   try {
@@ -124,6 +136,8 @@ async function applyStore(): Promise<Subscription | null> {
  */
 const waitKey = (uid: string) => `mt-iap-check:${uid}`;
 const clearWaiting = (uid: string) => AsyncStorage.removeItem(waitKey(uid)).catch(() => {});
+/** 결제창을 넘겼는데 아직 안 열린 계정인가. 읽지 못하면 그렇다고 본다(돈을 낸 사람에게 또 사라고 하지 않게) */
+export const purchasePending = (uid: string): Promise<boolean> => AsyncStorage.getItem(waitKey(uid)).then((v) => !!v, () => true);
 /** 결제창을 열기 전에 적는다(떠 있는 사이 앱이 꺼져도 이어서 확인하게). 돌려주는 함수는 되돌리기 — 사지 않았을 때, 전에 적은 것은 남긴다 */
 async function markWaiting(uid: string, want: Want): Promise<() => Promise<void>> {
   const before = await AsyncStorage.getItem(waitKey(uid)).catch(() => null);
@@ -160,7 +174,7 @@ async function attachExisting(uid: string, want: Want, undo: () => Promise<void>
 export async function refreshSub(opts?: { claim?: boolean }): Promise<Subscription | null> {
   try {
     const call = httpsCallable(functions, 'subStatus', { timeout: 15_000 });
-    const res = await call(opts?.claim ? { claim: true } : {});
+    const res = await call(opts?.claim ? { claim: true, v: OFFER_V } : {});
     return normalizeSub((res.data as { sub?: unknown })?.sub);
   } catch {
     // 함수 미배포·오프라인 — 기존 상태를 유지한다
@@ -191,7 +205,7 @@ export async function redeemPromo(code: string): Promise<Subscription> {
   if (!clean) throw new PromoError('코드를 입력해주세요.');
   try {
     const call = httpsCallable(functions, 'subRedeemPromo', { timeout: 20_000 });
-    const res = await call({ code: clean });
+    const res = await call({ code: clean, v: OFFER_V });
     return normalizeSub((res.data as { sub?: unknown })?.sub);
   } catch (e) {
     throw new PromoError(msg(e, '코드를 확인하지 못했습니다.'));
@@ -205,7 +219,22 @@ export function canPurchase(): boolean {
   return STORE_BILLING_READY;
 }
 
-export async function purchase(productId: string, opts?: { upgradeFrom?: string | null }): Promise<Subscription | null> {
+const MAX_MONTHLY = 'mt_max_monthly';
+const packageOf = (id: string) => packages.find((k) => k.productId === id || k.productId.startsWith(`${id}:`));
+
+/**
+ * 무료 기간 중인 대기자가 지금 MAX 로 올리면 받는 값(utils/maxWait.ts). 대상이 아니거나 스토어에 그 혜택이 없으면 null.
+ * 상품 목록(getOfferings)을 받은 뒤에 부른다.
+ */
+export async function maxWaitFor(sub: Subscription): Promise<MaxWaitDeal | null> {
+  const pkg = packageOf(MAX_MONTHLY);
+  if (!canPurchase() || !pkg || !isStoreSub(sub) || fromOtherStore(sub, Platform.OS) || !maxWaitMonths(sub, true)) return null;
+  const uid = uidOrThrow();
+  const months = maxWaitMonths(sub, await inFreePeriod(uid));
+  return months ? maxWaitDeal(uid, pkg, months) : null;
+}
+
+export async function purchase(productId: string, opts?: { upgradeFrom?: string | null; /** 화면에 보여 준 대기자 값. 그 값으로만 판다 */ deal?: MaxWaitDeal | null; /** 지금 구독. 대기자 값을 아직 못 보여 준 채로 원래 값에 팔지 않으려고 본다 */ sub?: Subscription; /** 이미 구독 중이던 스토어 계정이라 그 구독을 붙였다 */ onAttached?: () => void }): Promise<Subscription | null> {
   if (!canPurchase()) {
     throw new BillingUnavailable(
       Platform.OS === 'web'
@@ -224,20 +253,28 @@ export async function purchase(productId: string, opts?: { upgradeFrom?: string 
     }
   }
   // 고른 상품만 산다 — 예전엔 못 찾으면 첫 상품을 샀다(요금제가 둘이 된 뒤로는 맥스를 눌렀는데 프리미엄이 결제될 수 있다)
-  const pkg = packages.find((k) => k.productId === productId || k.productId.startsWith(`${productId}:`));
+  const pkg = packageOf(productId);
   if (!pkg) throw new BillingUnavailable('이 요금제를 스토어에서 불러오지 못했습니다. 잠시 후 다시 시도해주세요.');
+  // 화면이 대기자 값(첫 달 9,900원)을 받기 전에 누른 사람 : 원래 값으로 결제창을 열지 않는다. 화면이 값을 다시 받아 버튼을 고친다(12/31)
+  if (opts?.sub && opts.upgradeFrom && !opts.deal && productId === MAX_MONTHLY) {
+    const hidden = await maxWaitFor(opts.sub).then((d) => !!d, () => true);
+    if (hidden) throw new BillingUnavailable(t('{store}에서 이 가격을 확인하지 못해 결제하지 않았어요. 잠시 후 다시 눌러 주세요.', { store: STORE_NAME }));
+  }
   const want: Want = isMaxProduct(productId) ? 'max' : 'pro';
-  let r: 'done' | 'cancelled';
+  let r: 'done' | 'cancelled' | 'missing';
   const undo = await markWaiting(uid, want);
   try {
-    r = await buyPackage(uid, pkg, opts?.upgradeFrom);
+    r = opts?.deal && opts.upgradeFrom && productId === MAX_MONTHLY
+      ? await buyMaxWait(uid, pkg, opts.deal.months, opts.upgradeFrom)
+      : await buyPackage(uid, pkg, opts?.upgradeFrom);
   } catch (e) {
-    if (ALREADY.has(storeErrorCode(e))) return attachExisting(uid, want, undo);
+    if (ALREADY.has(storeErrorCode(e))) { const got = await attachExisting(uid, want, undo); opts?.onAttached?.(); return got; }
     // 승인을 기다리는 결제 · 결제 뒤 끊긴 인터넷 — 적어 둔 것을 남겨, 끝나면 앱을 열 때 적용되게 한다
-    throw new BillingUnavailable(storeMsg(e, '결제를 완료하지 못했습니다.'));
+    throw new BillingUnavailable(storeMsg(e, '결제를 마치지 못했어요. 잠시 뒤 다시 눌러 주세요. 결제가 이미 됐다면 앱을 다시 열 때 자동으로 적용돼요.'));
   }
-  if (r === 'cancelled') {
+  if (r !== 'done') {
     await undo();
+    if (r === 'missing') throw new BillingUnavailable(t('{store}에서 이 가격을 확인하지 못해 결제하지 않았어요. 잠시 후 다시 눌러 주세요.', { store: STORE_NAME }));
     return null;
   }
   return settle(uid, want);
@@ -297,7 +334,7 @@ export async function startWaitlistOffer(sub: Subscription): Promise<WaitlistSta
   } catch (e) {
     // 이미 구독 중인 스토어 계정 — 복원으로 이 계정에 붙인다(일반 구매와 같게)
     if (ALREADY.has(storeErrorCode(e))) return { kind: 'restored', sub: await attachExisting(uid, 'pro', undo) };
-    throw new BillingUnavailable(storeMsg(e, '결제를 완료하지 못했습니다.'));
+    throw new BillingUnavailable(storeMsg(e, '결제를 마치지 못했어요. 잠시 뒤 다시 눌러 주세요. 결제가 이미 됐다면 앱을 다시 열 때 자동으로 적용돼요.'));
   }
   if (r === 'done') return { kind: 'done', sub: await settle(uid, 'pro') };
   await undo();

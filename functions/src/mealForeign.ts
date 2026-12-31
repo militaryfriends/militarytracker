@@ -37,6 +37,8 @@ export const FOREIGN: [string, string, string, string][] = [
   ['스파게티', 'spaghetti', 'スパゲッティ|スパゲティ', '意大利面条'],
   ['식빵', 'bread|toast|sliced bread|white bread|whole wheat bread|slice of bread', '食パン|トースト', '吐司|面包片|土司|全麦面包'],
   ['빵', 'bun|roll|bread roll|pastry', 'パン|菓子パン|ロールパン', '面包'],
+  ['난', 'pita|pita bread|pitta|pitta bread|flatbread', 'ピタパン', '皮塔饼'],
+  ['고구마튀김', 'sweet potato fry', 'さつまいもフライ', '炸红薯条'],
   ['베이글', 'bagel', 'ベーグル', '贝果'],
   ['크로와상', 'croissant', 'クロワッサン', '可颂|牛角包'],
   ['팬케이크', 'pancake|hotcake', 'パンケーキ|ホットケーキ', '松饼|煎饼'],
@@ -207,6 +209,29 @@ export const FOREIGN: [string, string, string, string][] = [
   ['잼', 'jam|strawberry jam|jelly jam', 'ジャム|いちごジャム|イチゴジャム', '果酱|草莓酱'],
   ['메이플시럽', 'maple syrup', 'メープルシロップ', '枫糖浆'],
   ['머스타드', 'mustard|honey mustard', 'マスタード|ハニーマスタード', '芥末酱|蜂蜜芥末酱'],
+  // 영어 식단에 자주 나오는데 못 읽던 것(12/31, 10명 시뮬레이션: 앱이 짜 준 영어 식단의 두부 · 렌틸 · 시금치가 0kcal)
+  ['야채비빔밥', 'vegetable bibimbap|veggie bibimbap', '野菜ビビンバ', '蔬菜拌饭'],
+  ['강낭콩', 'black bean|kidney bean|bean|lentil|pinto bean', '豆|レンズ豆|黒豆|いんげん豆', '黑豆|芸豆|扁豆|小扁豆'],
+  ['병아리콩', 'chickpea|garbanzo|garbanzo bean|hummus', 'ひよこ豆|フムス', '鹰嘴豆|鹰嘴豆泥'],
+  ['에다마메', 'edamame', '枝豆', '毛豆'],
+  ['코티지치즈', 'cottage cheese', 'カッテージチーズ', '茅屋奶酪'],
+  ['크림치즈', 'cream cheese', 'クリームチーズ', '奶油奶酪|奶油芝士'],
+  ['맥앤치즈', 'mac and cheese|macaroni and cheese|mac n cheese', 'マカロニチーズ', '芝士通心粉'],
+  ['아보카도 토스트', 'avocado toast', 'アボカドトースト', '牛油果吐司'],
+  ['또띠아', 'tortilla|wrap|flour tortilla|corn tortilla', 'トルティーヤ', '玉米饼|墨西哥薄饼'],
+  ['대구', 'cod|cod fillet', 'たら|タラ|鱈', '鳕鱼'],
+  ['틸라피아', 'tilapia', 'ティラピア', '罗非鱼'],
+  ['흰살생선', 'white fish|fish|fish fillet|haddock|halibut', '白身魚', '白肉鱼|鱼'],
+  ['시금치나물', 'sauteed spinach|stir fried spinach|cooked spinach|steamed spinach', 'ほうれん草のおひたし|ほうれん草炒め|ほうれん草', '菠菜|炒菠菜'],
+  ['블루베리', 'mixed berry|berry mix', 'ミックスベリー', '混合莓果|莓果'],
+  ['파프리카', 'bell pepper|red pepper|green pepper', 'パプリカ|ピーマン', '彩椒|甜椒'],
+  ['아스파라거스', 'asparagus', 'アスパラガス|アスパラ', '芦笋'],
+  ['케일', 'kale', 'ケール', '羽衣甘蓝'],
+  ['완두콩', 'pea|green pea', 'グリーンピース', '豌豆'],
+  ['자몽', 'grapefruit', 'グレープフルーツ', '西柚|葡萄柚'],
+  ['치아씨드', 'chia seed|chia', 'チアシード', '奇亚籽'],
+  ['나물', 'mixed vegetable|vegetable mix|green bean', 'ミックスベジタブル', '混合蔬菜|四季豆'],
+  ['닭가슴살', 'turkey|turkey breast|sliced turkey', 'ターキー', '火鸡胸肉|火鸡'],
   ['깻잎', 'perilla leaf|perilla', 'エゴマの葉|大葉', '紫苏叶|苏子叶'],
   ['마른오징어', 'dried squid', 'するめ|スルメ', '鱿鱼干|鱿鱼丝'],
   ['건망고', 'dried mango', 'ドライマンゴー', '芒果干'],
@@ -226,17 +251,19 @@ function table(): Map<string, string> {
 }
 
 /** 이름 앞의 꾸밈 — 이름을 못 찾았을 때만 뗀다 */
-const EN_ADJ = /^(?:a|an|the|some|of|my|homemade|fresh|plain|cooked|grilled|baked|roasted|steamed|fried|boiled|raw|hot|iced|cold|small|medium|large|big|mini|organic|frozen|spicy|crispy|leftover)\s+/i;
+const EN_ADJ = /^(?:a|an|the|some|of|my|homemade|fresh|plain|cooked|grilled|baked|roasted|steamed|fried|boiled|raw|hot|iced|cold|small|medium|large|big|mini|organic|frozen|spicy|crispy|leftover|(?:extra[- ])?(?:firm|lean)|silken|stir[- ]fried|saut[eé]ed|pan[- ]?(?:seared|fried)|air[- ]fried|seared|poached|smoked|boneless|skinless|canned|(?:low|non|full)[- ]?fat|fat[- ]free|unsweetened|unsalted|salted|toasted|chopped|sliced|diced|shredded|mashed|ripe|whole(?:[- ](?:grain|wheat))?|leafy|marinated)[\s,]+/i;
+/** 이름 뒤의 꾸밈 — 'firm tofu, baked' · 'tuna in water' · 'bibimbap without beef' */
+const EN_TAILS = /(?:\s*,)?\s+(?:cooked|grilled|baked|roasted|steamed|fried|boiled|raw|saut[eé]ed|drained|chopped|sliced|diced|cubed|toasted|plain|in (?:water|oil|brine)|without\s.+|no\s.+)$/i;
 /** 영어 이름은 뒤가 본체 — 이 말로 끝나면 그 음식으로 본다(chicken caesar salad → salad). 뒤가 본체가 아닐 수 있는 말(rice · bar · roll)은 뺐다 */
 const EN_HEAD = /^(?:salad|soup|sandwich|burger|hamburger|cheeseburger|pizza|pasta|spaghetti|steak|sushi|juice|coffee|latte|tea|beer|wine|cake|cookie|smoothie|curry|yogurt|cereal|ice cream|donut|noodle|dumpling|burrito|fried rice|fried chicken|protein bar|protein shake)$/;
 
 export function foreignFood(name: string): string | undefined {
   const d = table();
   let n = name.trim();
-  for (let i = 0; i < 4 && n; i++) {
+  for (let i = 0; i < 8 && n; i++) {
     const hit = d.get(keyOf(n));
     if (hit) return hit;
-    const t = n.replace(EN_ADJ, '');
+    const t = EN_TAILS.test(n) ? n.replace(EN_TAILS, '') : n.replace(EN_ADJ, '');
     if (t === n) break;
     n = t;
   }

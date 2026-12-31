@@ -29,6 +29,7 @@ test('권한 문구 — 네 언어 모두 있고, 카메라를 쓰는 곳을 다
 
 test('화면 글에 시험판 표시를 쓰지 않는다(2.2)', () => {
   const hits: string[] = [];
+  let photoNote = 0;
   const walk = (d: string) => {
     for (const n of readdirSync(d)) {
       const p = join(d, n);
@@ -36,12 +37,15 @@ test('화면 글에 시험판 표시를 쓰지 않는다(2.2)', () => {
       if (!/\.tsx?$/.test(n)) continue;
       read(p).split('\n').forEach((l, i) => {
         if (/^\s*(\/\/|\*|\/\*|\{\/\*)/.test(l)) return;
+        // 사진만 있는 종목의 한 줄만 예외(2026-12-26 대표 "영상이 준비중입니다 띄우자") — 한 파일에 한 번, 사진이 있고 영상이 없을 때만 뜬다
+        if (n === 'ExerciseMedia.tsx' && l.includes('>영상 준비 중입니다</Text>')) { photoNote += 1; return; }
         if (/시험 중|베타 (기능|버전)|영상 준비 중/.test(l)) hits.push(`${p}:${i + 1}`);
       });
     }
   };
   walk('app'); walk('src');
   assert.deepEqual(hits, []);
+  assert.equal(photoNote, 1);
 });
 
 test('별점 — 먼저 의견을 묻지 않고 스토어 창만 띄운다(애플 5.6.1 · 구글 인앱 리뷰 지침)', () => {
@@ -49,7 +53,7 @@ test('별점 — 먼저 의견을 묻지 않고 스토어 창만 띄운다(애�
   assert.match(read('src', 'services', 'rating.ts'), /requestReview\(\)/);
 });
 
-test('구독 표 — 스토어에 없는 맥스를 가격과 함께 보이지 않는다(2.1(b))', () => {
+test('구독 표 — 스토어에 없는 MAX를 가격과 함께 보이지 않는다(2.1(b))', () => {
   const s = read('app', 'subscribe.tsx');
   assert.match(s, /max\.unavailable && current !== 'max' \? \[\]/);
 });

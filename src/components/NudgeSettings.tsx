@@ -10,6 +10,7 @@ import { colors, themed, useThemeMode } from '../theme';
 import { PressableScale, Segmented } from '../ui';
 import { askExactAlarm, canNudge, exactAlarmState, notifPermission, nudgePreview, previewNotice, scheduleCheckinNotices, scheduleSubNotices, scheduleWorkoutTimes, setNudgePrefs, useNudgePrefs, type ExactAlarm } from '../services/reminders';
 import { checkinDueIn } from './body/progress';
+import { RestSetting } from './RestSetting';
 import { useAppStore } from '../stores/appStore';
 import { useEntitlement } from '../hooks/useEntitlement';
 import { webSwitch } from '../ui/webSwitch';
@@ -40,7 +41,7 @@ export function NudgeSettings() {
   const project = useAppStore((st) => st.project);
   const checkins = useAppStore((st) => st.checkins);
   const daysPerWeek = useAppStore((st) => st.profile?.days ?? 3);
-  const lastAt = useAppStore((st) => st.logs[0]?.createdAt ?? null);
+  const lastDay = useAppStore((st) => (st.logs[0] ? `${st.logs[0].date}T12:00:00` : null));
   const week = prefs.week;
   const setMode = (m: TimeMode) => {
     if (m === 'week') setNudgePrefs({ week: week ?? defaultWeek(daysPerWeek, prefs.hour) });
@@ -64,7 +65,7 @@ export function NudgeSettings() {
   const toggleRemind = (on: boolean) => {
     setNudgePrefs({ remind: on });
     // 직접 켰을 때만 알림 권한을 묻는다
-    if (on) void scheduleWorkoutTimes(lastAt, undefined, true).then(refreshPerm);
+    if (on) void scheduleWorkoutTimes(lastDay, undefined, true).then(refreshPerm);
   };
   // 알림 미리 보기 — 5초 뒤 한 번
   const [preview, setPreview] = useState<'idle' | 'ok' | 'denied'>('idle');
@@ -192,6 +193,7 @@ export function NudgeSettings() {
       ) : (
         <Text style={s.hint}>꺼 두면 쉬어도 부르지 않아요.</Text>
       )}
+      <RestSetting />
       <View style={s.subRow}>
         <View style={{ flex: 1 }}>
           <Text style={s.title}>구독 알림</Text>

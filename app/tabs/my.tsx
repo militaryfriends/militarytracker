@@ -5,7 +5,9 @@ import { videoTiming } from '../../src/components/ExerciseMedia';
 import { RemeasureNote } from '../../src/components/body/RemeasureNote';
 import { useEffect, useRef, useState } from 'react';
 import { SourcesLink } from '../../src/components/SourcesLink';
+import { MyPlan, PlanTags } from '../../src/components/PlanMark';
 import { TabFade } from '../../src/components/TabBar';
+import { YearStrip } from '../../src/components/year/MyYear';
 import { MyBodyCard } from '../../src/components/body/MyBodyCard';
 import {
   View, ScrollView, StyleSheet,
@@ -19,24 +21,24 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { PressableScale, PRESS_SCALE, TYPE, FONT } from '../../src/ui';
 import { showAlert } from '../../src/utils/alert';
+import { saySorry } from '../../src/utils/sorry';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
-import { PART_LABEL, PART_ORDER } from '../../src/data/exercises';
+import { PART_LABEL } from '../../src/data/exercises';
 import { deleteWeight, saveWeight, updateWeight } from '../../src/services/workoutService';
 import { applyWeightEdit } from '../../src/utils/weightEdit';
 import type { WeightRecord } from '../../src/types';
-import { saveProfile } from '../../src/services/authService';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { doneKey } from '../../src/hooks/useFieldChain';
+import { useToday } from '../../src/hooks/useToday';
 import { calcBodyStats, effectiveWeight, validateField, weightJump } from '../../src/utils/body';
-import { weekDates, weekStreak, setsByPart, partToAdd, totalSets, totalVolume, currentStreakDays, fmtDuration, fmtVolume } from '../../src/utils/stats';
+import { weekDates, weekStreak, setsByPart, shownParts, partToAdd, totalSets, totalVolume, currentStreakDays, fmtDuration, fmtVolume } from '../../src/utils/stats';
 import { plural, t as tx } from '../../src/i18n';
 
 export default function MyScreen() {
   useThemeMode();
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
-  const patchUser = useAuthStore((s) => s.patchUser);
   const profile = useAppStore((s) => s.profile);
   const logs = useAppStore((s) => s.logs);
   const weights = useAppStore((s) => s.weights);
@@ -44,7 +46,6 @@ export default function MyScreen() {
   const bodyProject = useAppStore((s) => s.project);
   const pendingCount = useAppStore((s) => s.pendingLogs.filter((l) => l.userId === user?.uid).length);
   const addWeight = useAppStore((s) => s.addWeight);
-  const setProfile = useAppStore((s) => s.setProfile);
   const { pro } = useEntitlement();
   const [weightInput, setWeightInput] = useState('');
   // MY 맨 위 '체중 기록' 버튼 → 아래 체중 칸으로
@@ -69,10 +70,12 @@ export default function MyScreen() {
   const [editing, setEditing] = useState<WeightRecord | null>(null);
   const setWeights = useAppStore((s) => s.setWeights);
 
+  // 이번 주 세트 · 연속 · 체중 평균은 그릴 때 날짜로 센다 — 켜 둔 채 월요일이 되면 지난주 것이 '이번 주'로 남았다(12/28)
+  useToday();
   const st = calcBodyStats(profile, weights, bodyProject);
   const eff = effectiveWeight(profile, weights);
   const vol = setsByPart(logs, { weekOnly: true });
-  const maxVol = Math.max(4, ...PART_ORDER.map((p) => vol[p]));
+  const maxVol = Math.max(4, ...Object.values(vol));
   // 이번 주 운동을 다 마친 뒤에만 말하고, 아픈 곳이 있는 동안에는 안 한다 — 앱이 빼 준 부위를 더 하라고 했다(12/25)
   const planDays = useAppStore((s) => s.plan?.days.length ?? 0);
   const hurt = useAppStore((s) => s.care.pain.length > 0);
@@ -83,6 +86,7 @@ export default function MyScreen() {
   const lastSets = totalSets(logs, { lastWeek: true });
   const lastVolume = totalVolume(logs, { lastWeek: true });
   const lastVol = setsByPart(logs, { lastWeek: true });
+  const volParts = shownParts(vol, lastVol);
   const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '±0');
   const volPct = lastVolume > 0 ? Math.round(((weekVolume - lastVolume) / lastVolume) * 100) : null;
   // 체중 — 이번 주 평균 vs 지난주 평균(광고 UI ⑧)
@@ -131,10 +135,10 @@ export default function MyScreen() {
       setWeightInput('');
       if (queued) {
         // 오프라인 — 기기에 기록해 두고 연결되면 올라간다(앱을 끄기 전까지)
-        showAlert('오프라인', '체중을 기록해 두었습니다. 인터넷에 연결되면 자동으로 저장됩니다.');
+        saySorry('weightHold');
       }
     } catch {
-      showAlert('오류', '체중 저장에 실패했습니다.');
+      saySorry('weight');
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -166,7 +170,7 @@ export default function MyScreen() {
       if (editing) { setEditing(null); setWeightInput(''); }
       if (queued && !(w.id ?? '').startsWith('local-')) showAlert('오프라인', tx('기기에서 지웠어요. 인터넷에 연결되면 서버에서도 지워져요.'));
     } catch {
-      showAlert('오류', tx('체중 기록을 지우지 못했어요. 잠시 뒤 다시 해 주세요.'));
+      saySorry('weightDel');
     } finally {
       setSaving(false);
     }
@@ -182,7 +186,7 @@ export default function MyScreen() {
       setWeightInput('');
       if (queued && !(w.id ?? '').startsWith('local-')) showAlert('오프라인', tx('기기에서 고쳤어요. 인터넷에 연결되면 서버에도 반영돼요.'));
     } catch {
-      showAlert('오류', tx('체중 기록을 고치지 못했어요. 잠시 뒤 다시 해 주세요.'));
+      saySorry('weightEdit');
     } finally {
       setSaving(false);
     }
@@ -192,25 +196,14 @@ export default function MyScreen() {
     setWeightInput('');
   }
 
-  async function applyTrendWeight() {
-    if (!user || !profile || !eff?.trend) return;
-    const next = { ...profile, weight: String(eff.trend) };
-    try {
-      await saveProfile(user.uid, next);
-      setProfile(next);
-      patchUser({ profile: next });
-      showAlert('기준 체중 갱신', tx('{trend}kg으로 갱신했습니다.', { trend: eff.trend }));
-    } catch {
-      showAlert('오류', '저장에 실패했습니다.');
-    }
-  }
 
   return (
     <SafeAreaView style={s.root} edges={['top']}>
       <View style={s.topbar}>
-        <Text style={s.title} accessibilityRole="header">내 몸</Text>
+        <Text style={[s.title, { flexShrink: 0 }]} numberOfLines={1} accessibilityRole="header">내 몸</Text>
         {/* 설정(구독 · 알림 · 화면 · 계정)은 별도 화면 — 이 탭에는 몸 · 기록만 남긴다(11/27 배치 점검) */}
         {/* 의견 · 오류 보내기는 홈 위 · 설정에 둔다(12/23) — 이 탭 위의 말풍선 버튼은 뺐다. 관리자 글자도 뺐다(아래 탭에 '관리자'가 있다) */}
+        <MyPlan onPress={() => router.push('/subscribe')} />
         <PressableScale hitSlop={8} style={s.gear} onPress={() => router.push('/profile/settings')}
           accessibilityRole="button" accessibilityLabel={tx('설정')}>
           <Ionicons name="settings-outline" size={20} color={colors.mid} />
@@ -223,6 +216,7 @@ export default function MyScreen() {
         <ScreenTip k="my" text="3D 몸이 내 몸과 다르면 아래 '내 몸 맞추기'를 눌러 고쳐요." />
         <RemeasureNote />
         <MyBodyCard onWeigh={goWeigh} />
+        <YearStrip />
 
         {/* 이번 주 숫자 — 한 세트라도 기록이 있을 때만. 월요일 아침마다 0 · 0kg · −100% 가 뜨던 줄(12/25 빼기 점검) */}
         {weekSets > 0 ? (
@@ -248,7 +242,8 @@ export default function MyScreen() {
           <PressableScale style={s.menuBtn} onPress={() => router.push('/profile/edit')}>
             <Text style={s.menuTitle}>내 정보</Text>
             <Text style={s.menuSub}>
-              {profile ? `${profile.height}cm · ${profile.weight}kg` : '설정 필요'}
+              {/* 칼로리와 같은 체중. 전엔 여기만 옛 체중이라 '기준 갱신'을 눌러야 맞았다(12/29) */}
+              {profile ? `${profile.height}cm · ${eff?.trend ?? profile.weight}kg` : '설정 필요'}
             </Text>
           </PressableScale>
         </View>
@@ -258,8 +253,8 @@ export default function MyScreen() {
           <>
             <Text style={s.sectionLabel}>주간 부위별 세트 수</Text>
             <View style={s.card}>
-              <View style={s.barsRow}>
-                {PART_ORDER.map((p) => {
+              <View style={[s.barsRow, volParts.length > 7 && s.barsMany]}>
+                {volParts.map((p) => {
                   const val = vol[p];
                   const heightPct = Math.max(Math.round((val / maxVol) * 100), 3);
                   const isTop = val === maxVol && val > 0;
@@ -280,11 +275,10 @@ export default function MyScreen() {
                 <Text style={s.subMeta}>{tx('체중 지난주 평균 대비 {v}kg (이번 주 {v2}kg)', { v: wDelta > 0 ? `+${wDelta}` : wDelta < 0 ? `−${Math.abs(wDelta)}` : '±0', v2: Math.round(wNow! * 10) / 10 })}</Text>
               ) : null}
               {weakest && (
-                <View style={s.weakRow}>
-                  <Text style={s.weakTxt}>
-                    <Text style={s.weakPart}>{PART_LABEL[weakest]}</Text> 볼륨이 가장 적습니다. 다음 주 1종목 추가를 권장합니다.
-                  </Text>
-                </View>
+                <PressableScale haptic="select" style={s.weakRow} onPress={() => router.navigate(`/tabs/plan?add=${weakest}`)} accessibilityRole="button">
+                  <Text style={s.weakTxt}>{tx('{part} 세트가 가장 적어요', { part: PART_LABEL[weakest] })}</Text>
+                  <Text style={s.weakGo}>종목 넣기 ›</Text>
+                </PressableScale>
               )}
               {avgDuration > 0 && (
                 <Text style={s.subMeta}>{tx('평균 운동 시간 {fmtDuration}', { fmtDuration: fmtDuration(avgDuration) })}</Text>
@@ -316,15 +310,7 @@ export default function MyScreen() {
               <Text style={s.trendTxt}>
                 {/* 2주 넘게 안 재면 마지막 기록(12/21 검수 S1-4 — 예전엔 이 줄이 사라지고 칼로리가 옛 프로필 체중으로 돌아갔다) */}
                 {eff.fromLast ? '마지막 기록' : '최근 추세'} <Text style={s.trendHi}>{eff.trend}kg</Text>
-                {'  ·  '}기준 {eff.baseline}kg
-                {eff.drift !== 0 ? `  (${eff.drift > 0 ? '+' : ''}${eff.drift})` : ''}
               </Text>
-              {/* 프로젝트 중엔 칼로리가 이번 달 예상 체중으로 계산돼 기준을 바꿔도 숫자가 그대로다 — 버튼을 숨긴다(12/21 검수 S3-5) */}
-              {eff.shouldUpdate && bodyProject?.status !== 'active' && (
-                <PressableScale style={s.trendBtn} onPress={applyTrendWeight} hitSlop={10} accessibilityRole="button">
-                  <Text style={s.trendBtnTxt}>기준 갱신</Text>
-                </PressableScale>
-              )}
             </View>
           )}
           {editing ? (
@@ -366,6 +352,7 @@ export default function MyScreen() {
             <View style={{ flex: 1 }}>
               <Text style={s.subTitle}>무료 플랜</Text>
               <Text style={s.subSub}>운동 · 식단 기록은 무료, AI 추천은 구독이에요</Text>
+              <PlanTags style={{ marginTop: 7 }} />
             </View>
             <Text style={s.subChev}>›</Text>
           </PressableScale>
@@ -405,7 +392,7 @@ const s = themed(() => StyleSheet.create({
   meta: { ...TYPE.meta, color: colors.muted },
   fb: { minHeight: 44, minWidth: 40, alignItems: 'center', justifyContent: 'center', marginLeft: 'auto' },
   // 오늘 탭 '의견' 버튼과 같은 모양 — 톱니만으로는 못 찾을 수 있어 글자를 붙이고, 맨 아래 설정 카드는 뺐다(12/25)
-  gear: { minHeight: 40, paddingHorizontal: 10, borderRadius: 20, borderWidth: 1, borderColor: colors.line2, flexDirection: 'row', alignItems: 'center', gap: 5, marginLeft: 'auto' },
+  gear: { minHeight: 40, paddingHorizontal: 10, borderRadius: 20, borderWidth: 1, borderColor: colors.line2, flexDirection: 'row', alignItems: 'center', gap: 5 },
   gearTxt: { fontSize: 12.5, fontWeight: '700', color: colors.mid },
   scroll: { flex: 1 },
   scrollInner: { paddingHorizontal: 16, paddingBottom: 132 },
@@ -436,6 +423,8 @@ const s = themed(() => StyleSheet.create({
 
   // 높이를 104 로 못 박았더니 숫자 두 줄이 카드 위로 삐져나왔다(12/25) — 내용만큼 자란다
   barsRow: { flexDirection: 'row', gap: 6, alignItems: 'flex-end', marginBottom: 14 },
+  // 전완 · 전신까지 아홉 칸이면 사이를 좁혀 이름 칸을 넓힌다('Shoulders' · 'Forearms')
+  barsMany: { gap: 3 },
   barCol: { flex: 1, alignItems: 'center' },
   barValTxt: { fontSize: 10, color: colors.muted, marginBottom: 3 },
   barDelta: { fontSize: 9, color: colors.muted, marginBottom: 2, fontVariant: ['tabular-nums'] },
@@ -443,9 +432,9 @@ const s = themed(() => StyleSheet.create({
   barFill: { width: '100%', backgroundColor: colors.panel3, borderRadius: 4 },
   barFillHi: { backgroundColor: colors.mid },
   barLabel: { fontSize: 10, color: colors.muted, marginTop: 5, textAlign: 'center' },
-  weakRow: { borderTopWidth: 1, borderTopColor: colors.line, marginTop: 12, paddingTop: 12 },
-  weakTxt: { fontSize: 12.5, color: colors.mid, lineHeight: 18 },
-  weakPart: { color: colors.ink, fontWeight: '700' },
+  weakRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, borderTopWidth: 1, borderTopColor: colors.line, marginTop: 12, paddingTop: 6 },
+  weakTxt: { flex: 1, fontSize: 13, color: colors.mid, lineHeight: 18 },
+  weakGo: { fontSize: 13, fontWeight: '700', color: colors.ink },
   subMeta: { fontSize: 11, color: colors.muted, marginTop: 10 },
 
   weightHistory: { flexGrow: 0, flexShrink: 0, marginBottom: 14 },
@@ -468,11 +457,6 @@ const s = themed(() => StyleSheet.create({
   },
   trendTxt: { fontSize: 11.5, color: colors.muted, flex: 1 },
   trendHi: { color: colors.ink, fontWeight: '700' },
-  trendBtn: {
-    backgroundColor: colors.panel3, borderRadius: 8,
-    paddingHorizontal: 10, paddingVertical: 6,
-    borderWidth: 1, borderColor: colors.line2,
-  },
   trendBtnTxt: { fontSize: 11, color: colors.ink, fontWeight: '700' },
   weightInput: {
     flex: 1, minWidth: 0, backgroundColor: colors.panel2,

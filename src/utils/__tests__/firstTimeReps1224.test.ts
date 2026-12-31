@@ -131,12 +131,12 @@ test('운동 화면: 계획 값의 배선', () => {
   assert.match(src, /if \(nxt && nxt\.oneTap\) handleToggle\(nxt\.si\);/);
   assert.match(src, /if \(handleToggle\(step\.si\)\) mainAt\.current = now;/);
   // 무게 칸에서 [완료] → 횟수 칸으로
-  assert.match(src, /if \(c\.f === 'w' && !padTidy\(st\.r\) && setHint\(cur\.sets, last\?\.detail, c\.si, 'r', planR\)\.plan\) \{ padNext\(\); return; \}/);
+  assert.match(src, /if \(c\.f === 'w' && !padTidy\(st\.r\) && setHint\(cur\.sets, lastSets, c\.si, 'r', planR\)\.plan\) \{ padNext\(\); return; \}/);
   // 무게 굴림자 · 숫자판의 [다음] 판단
   assert.equal((src.match(/nextFirst=\{padCell\.f === 'w' && repsOpen\(cur\.sets, last\?\.detail, padCell\.si, planR\)\}/g) ?? []).length, 2);
-  assert.match(src, /nextSet\(cur\.sets, last\?\.detail, showW, planR\)/);
-  assert.match(src, /const step = mainStep\(nxt, asksWeight\(showW && !bwOnly, cur\.sets, last\?\.detail\)\);/);
-  assert.match(src, /setHint\(cur\.sets, last\?\.detail, si, f, planR\)\.v/);
+  assert.match(src, /nextSet\(cur\.sets, lastSets, showW, planR\)/);
+  assert.match(src, /const step = mainStep\(nxt, asksWeight\(showW && !bwOnly, cur\.sets, lastSets\)\);/);
+  assert.match(src, /setHint\(cur\.sets, lastSets, si, f, planR\)\.v/);
   // 계획 값은 긴 설명 대신 숫자 옆 꼬리표로(12/25) — 계획에서 온 횟수에만 붙는다
   assert.doesNotMatch(src, /'첫 기록 · 흐린 숫자는/);
   assert.match(src, /const rPlan = !st\.r && !!rHint\.plan;/);

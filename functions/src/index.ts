@@ -19,29 +19,30 @@ import { onCall, HttpsError, CallableRequest } from 'firebase-functions/v2/https
 import { setGlobalOptions } from 'firebase-functions/v2';
 import { defineSecret } from 'firebase-functions/params';
 import * as logger from 'firebase-functions/logger';
-import { db, requirePro } from './entitlement';
+import { db, requireAuth, requirePro } from './entitlement';
 import { consumeQuota, refundQuota, periodKey, Quota, QuotaKind } from './quota';
 import { FieldValue } from 'firebase-admin/firestore';
 import { analyzeBody } from './engine/bodyAnalysis';
-import { cellWithHysteresis, targetBody, toCell, toCoord, updateComp } from './engine/bodyComp';
+import { cellWithHysteresis, targetBody, toCell, toCoord } from './engine/bodyComp';
 import {
-  STATUS_TEXT, STRATEGIES, TOO_FAST_TEXT, checkinStatus, expectedPoint, lossPace, muscleLabel, phaseNutrition, planTarget, progressPct, recalcFrom,
-  youngForFastCut, type Strategy, type TargetAsk,
+  STATUS_TEXT, TOO_FAST_TEXT, checkinStatus, expectedPoint, lossPace, muscleLabel, parseStartRef, phaseNutrition, planTarget, recalcFrom,
+  startRefOf, youngForFastCut, type TargetAsk,
 } from './engine/projection';
 import { allergyRegex, dropFromMenu } from './engine/allergy';
 import { careAfter, careKind, careReply, caresFor, eatingHold, textFoods } from './coach/care';
 import { clockOf, nowLine } from './coach/clock';
-import { cutDone, goalReached, nutritionPoint, tailOf } from './engine/reach';
+import { bodyPct, compVia, cutDone, goalReached, nutritionPoint, planPct, tailOf, turnKg, wasAway } from './engine/reach';
 import {
   BodyProjectDoc, BodyReportDoc, FOOD_LABEL, Judgement, LEVEL_LABEL, MealTarget, PHASE_LABEL, ReportBody,
   docId, loadActiveProject, macrosOf, mealK, mealTargets, mergePhases, monthsElapsed, r1, sanitizeInput,
   signed, templateReport, tooFastReportFor, timelineText, validateReport,
 } from './bodyProject';
-import { aboutOther, routeTurn, safetyReply, injuryNotes, urgentKind } from './coach/intent';
+import { aboutOther, linkAsk, routeTurn, safetyReply, injuryNotes, urgentKind } from './coach/intent';
 import { dropLine, lineFor, lineIn, lineNote, lineTurn } from './coach/line';
 import { stopsLine } from './coach/lineTalk';
+import { heardOf, heardText } from './coach/heard';
 import { todayOf, todayText, tuneLine } from './coach/today';
-import { langOf, type Lang } from './coach/en';
+import { langOf, poundsLine, type Lang } from './coach/en';
 import { DEFAULT_TONE, toneBlock, toneOf } from './coach/tone';
 import {
   loadSignals, loadSaid, markSaid, loadLines, saveLines, cleanExNames, signalsText, loadMemory, saveMemory,
@@ -53,14 +54,17 @@ import { allergyNotes, healedNotes, memoryInjury, memoryText, mergeForget, saidN
 import { allergyFilter, isFallbackReply, memoryFoods, runCoach } from './coach/answer';
 import { adjustAsked, knowFor, stepFor, warnFor } from './coach/know';
 import { systemFor, seesDietLog, buildTurn, STOP, PROMPT_VERSION, DIET_LOG_VERSION, STATIC_NUMBERS } from './coach/prompt';
-import { coachRequest } from './coach/model';
+import { coachRequest, pickCoachModel } from './coach/model';
 import {
   PHOTO_SCHEMA, PHOTO_SYSTEM, PHOTO_MAX_B64, PHOTO_TYPES, normalizePhoto, relookupItem, sumPhoto, textMeal, type PhotoItem,
 } from './photoMeal';
+import { fitMeal } from './dietFit';
+import { dietDishes, foodRules } from './dietFoods';
 import { LABEL_SCHEMA, LABEL_SYSTEM, normalizeLabel } from './labelPhoto';
 import { allowedNumbers } from './coach/validate';
 
 // 12/14 키 교체(옛 키 폐기로 AI 전부 401) — 비밀값을 새로 넣으면 소스가 바뀌어야 재배포가 새 버전에 묶인다(같으면 'No changes')
+// 비밀값 8번(규케터 콘솔, 만료 없는 키). 비밀값만 바꾸면 함수는 옛 번호에 묶여 있어서, 바꿀 때마다 이 줄도 고쳐 다시 올린다
 const ANTHROPIC_API_KEY = defineSecret('ANTHROPIC_API_KEY');
 
 // 아래 export 보다 먼저 실행되어야 sub*/account* 콜러블도 이 옵션을 받는다.
@@ -74,6 +78,8 @@ export {
 export { projectReward } from './reward';
 export { warmCallables } from './warm';
 export { otaNudge } from './otaNudge';
+// 새 의견이 오면 관리자 폰에 알림(12/31)
+export { feedbackPush } from './feedbackPush';
 // 오늘의 팁 자동 연동 — 스위치가 꺼져 있으면 undefined 라 배포되지 않는다(guideSync.ts ON)
 export { guideSync } from './guideSync';
 // 바코드로 상품 찾기 — serverConfig/barcode 문서가 있어야 켜진다(기본 꺼짐)
@@ -97,11 +103,17 @@ const MODEL_FAST = MODEL_CHAT;
 // 12/14: 코치를 Haiku 5.5(low · thinking 끔 · JSON 스키마)로 — 평가 154문항(심사 Sonnet 5.5): 4.5 20.82 → 5.5 21.04 / 25,
 // 코드 검사 둘 다 90%, 답 1개 원가 3.1원 → 0.3원. 요청 모양은 coach/model.ts coachRequest
 const MODEL_COACH = 'claude-haiku-5-5';
+/** 더 정확한 코치(coach/model.ts pickCoachModel) — 한 달 원가가 이 금액(원)에 닿을 때까지만. 0 = 끔(켜는 것은 대표가 정한다) */
+const MODEL_COACH_BEST = 'claude-sonnet-5-6';
+const COACH_BEST_WON = { pro: 0, max: 0 };
+/** 식단 — 같은 지시문으로 24일씩 재니 하루 칼로리가 7% 안에 든 날이 4.5 는 75%, 5.5 는 96%(12/31, 진짜 AI) */
+const MODEL_DIET = 'claude-haiku-5-5';
 /** 원가 기록용 가격(USD / 100만 토큰) · 환율 — 대략값, 한도 판단에만 쓴다 */
-const PRICE: Record<string, { in: number; out: number }> = {
+const PRICE: Record<string, { in: number; out: number; read?: number }> = {
   [MODEL_CHAT]: { in: 1, out: 5 },
   [MODEL_COACH]: { in: 0.1, out: 0.5 },
   [MODEL_PLANNING]: { in: 2, out: 10 },
+  [MODEL_COACH_BEST]: { in: 2, out: 10, read: 0.05 },
 };
 const KRW_PER_USD = 1400;
 const API_URL = 'https://api.anthropic.com/v1/messages';
@@ -229,7 +241,7 @@ async function addCost(uid: string, model: string, u: {
 }) {
   const p = PRICE[model] ?? PRICE[MODEL_PLANNING];
   const usd = ((u.input_tokens ?? 0) * p.in + (u.cache_creation_input_tokens ?? 0) * p.in * 1.25
-    + (u.cache_read_input_tokens ?? 0) * p.in * 0.1 + (u.output_tokens ?? 0) * p.out) / 1e6;
+    + (u.cache_read_input_tokens ?? 0) * p.in * (p.read ?? 0.1) + (u.output_tokens ?? 0) * p.out) / 1e6;
   const won = Math.round(usd * KRW_PER_USD * 100) / 100;
   if (!(won > 0)) return;
   try {
@@ -243,11 +255,12 @@ async function addCost(uid: string, model: string, u: {
  * 플랜 · 식단 · 리포트: 빠른 모델로 먼저, 형식이 틀리면(parse 가 던지면) 큰 모델로 한 번 더.
  * 연결 · 설정 오류(unavailable 등)는 그대로 올린다.
  */
-async function planCall<T>(o: { system: string; prompt: string; maxTokens: number; uid: string },
+async function planCall<T>(o: { system: string; prompt: string; maxTokens: number; uid: string; fast?: string },
   parse: (raw: string) => T): Promise<T> {
   const base = { system: o.system, messages: [{ role: 'user' as const, content: o.prompt }], maxTokens: o.maxTokens,
     apiKey: ANTHROPIC_API_KEY.value(), uid: o.uid };
-  const fast = await callAnthropic({ ...base, model: MODEL_FAST });
+  const model = o.fast ?? MODEL_FAST;
+  const fast = await callAnthropic({ ...base, model, ...(/haiku-5/.test(model) ? { extra: { thinking: { type: 'disabled' } } } : {}) });
   try {
     return parse(fast);
   } catch (e) {
@@ -439,7 +452,7 @@ export const aiPlan = onCall(
         cut_fast: '최대 감량', leanmass: '린매스업', bulk: '벌크업',
       };
       // 만 15~17세는 '최대 감량'으로 짜지 않는다 — 예전에 저장된 방식이어도 근육 유지 감량으로(12/21 대표 결정)
-      const goalKey = p.strategy === 'cut_fast' && youngForFastCut(int(p.age, 25)) ? 'cut' : p.strategy;
+      const goalKey = p.goal === 'habit' ? undefined : p.strategy === 'cut_fast' && youngForFastCut(int(p.age, 25)) ? 'cut' : p.strategy;
       days = Math.min(7, Math.max(1, int(p.days, 3)));
       perDay = p.goal === 'habit' ? 3 : 5;
       head = [
@@ -519,14 +532,18 @@ const DIET_SYSTEM = '너는 스포츠 영양 가이드 AI다. 반드시 유효�
  * 프로젝트 식단 — AI 응답은 끼니 순서대로 메뉴 글만 받는다. 끼니 이름과 칼로리·단백질 표기(k)는
  * 서버가 나눈 값으로 덮어쓴다. AI 가 숫자를 적어 와도 화면에 나가지 않는다.
  */
-function projectMeals(raw: unknown, targets: MealTarget[], avoid: RegExp | null = null): DietOut {
+function projectMeals(raw: unknown, targets: MealTarget[], avoid: RegExp | null = null, o: { store?: boolean; ko?: boolean; dishes?: readonly string[] } = {}): DietOut {
   const d = (raw ?? {}) as Partial<DietOut>;
   const list = Array.isArray(d.meals) ? d.meals : [];
   const meals = targets.map((t, i) => {
     const m = list[i] as unknown;
     const menu = m && typeof m === 'object' ? str((m as { m?: unknown }).m, 300).trim() : '';
     // 못 먹는 음식이 든 항목은 코드가 한 번 더 뺀다(12/2 검수: 유제품 제외인데 버터) — 다 빠지면 다시 만들게 한다
-    return { t: t.t, m: dropFromMenu(menu, avoid), k: mealK(t) };
+    const clean = dropFromMenu(menu, avoid);
+    if (!clean) return { t: t.t, m: '', k: '' };
+    // 음식표로 다시 재서 양을 목표에 맞춘다 — 옆 숫자는 목표가 아니라 이 음식의 값(12/31, dietFit.ts)
+    const f = fitMeal(clean, t, { store: o.store, fill: o.ko !== false, avoid, dishes: o.ko === false ? [] : o.dishes });
+    return { t: t.t, m: f.m, k: f.k };
   });
   if (meals.some((m) => !m.m)) throw new HttpsError('internal', 'AI 식단이 비어 있습니다.');
   const tip = str(d.tip, 200);
@@ -547,19 +564,18 @@ function dietLang(lang: Lang): string[] {
 /** 어디서 구하는 음식으로 짤지 — 한국어는 한국 음식, 그 밖은 일반 음식(한국 편의점 · 한국 전용 메뉴 금지) */
 function dietSource(lang: Lang): string {
   return lang === 'ko'
-    ? '끼니별 목표에 맞춰 한국에서 구하기 쉬운 음식으로 구성하라. 음식 이름과 양만 쓰고 칼로리·단백질 숫자는 쓰지 마라.'
+    ? '끼니별 목표에 맞춰 구성하라.'
     : '끼니별 목표에 맞춰 어느 나라 마트에서나 구하기 쉬운 일반 음식(닭가슴살 · 달걀 · 그릭요거트 · 밥 · 오트밀 · 두부 · 생선 · 과일 · 채소 등)으로 구성하라. 김밥 · 제육 · 국밥 · 햇반 같은 한국 전용 메뉴나 한국 편의점 제품 · 브랜드는 쓰지 마라. 음식 이름과 양만 쓰고 칼로리·단백질 숫자는 쓰지 마라.';
 }
 
 /** 식단 프롬프트 공통 규칙 — 알레르기 · 식사 환경 · 단백질 양(12/2 검수) */
-function dietRules(foodLabel: string, allergy: string, lang: Lang = 'ko'): string[] {
-  const out = [
+function dietRules(foodLabel: string, allergy: string, lang: Lang = 'ko', most = Infinity): string[] {
+  // 한국어는 음식표로 재지는 음식 목록에서만 고르게 한다(12/31, dietFoods.ts) — 목록이 환경과 못 먹는 것을 이미 거른다
+  const out = lang === 'ko' ? foodRules(foodLabel, allergyRegex(allergy), most) : [
     '메뉴 양은 끼니별 단백질 목표를 실제로 채우게 구체적으로 써라(예: 닭가슴살 150g, 달걀 3개) — 목표보다 적은 양을 쓰지 마라.',
   ];
-  if (/편의점/.test(foodLabel)) {
-    out.push(lang === 'ko'
-      ? '식사 환경이 편의점이다 — 조리가 필요한 메뉴는 쓰지 말고, 편의점에서 바로 사 먹을 수 있는 제품(삼각김밥 · 도시락 · 닭가슴살 · 삶은 달걀 · 샐러드 · 단백질 음료 등)만 써라.'
-      : '식사 환경이 편의점 · 바로 사 먹는 음식이다 — 조리가 필요한 메뉴는 쓰지 말고, 어느 나라 편의점 · 마트에서나 바로 사는 일반 식품(삶은 달걀 · 조리된 닭가슴살 · 샐러드 · 요거트 · 샌드위치 · 바나나 · 단백질 음료 등)만 써라. 특정 나라 편의점 브랜드 · 제품 이름은 쓰지 마라.');
+  if (lang !== 'ko' && /편의점/.test(foodLabel)) {
+    out.push('식사 환경이 편의점 · 바로 사 먹는 음식이다 — 조리가 필요한 메뉴는 쓰지 말고, 어느 나라 편의점 · 마트에서나 바로 사는 일반 식품(삶은 달걀 · 조리된 닭가슴살 · 샐러드 · 요거트 · 샌드위치 · 바나나 · 단백질 음료 등)만 써라. 특정 나라 편의점 브랜드 · 제품 이름은 쓰지 마라.');
   }
   if (allergy && !/^없음/.test(allergy)) out.push(`알레르기·제외(${allergy})에 해당하는 음식과 그것이 들어간 음식(예: 유제품이면 우유 · 요거트 · 치즈 · 버터 · 크림 · 유청 프로틴)은 재료로도 절대 쓰지 마라.`);
   return out;
@@ -584,15 +600,15 @@ async function projectDiet(acc: { uid: string; isAdmin: boolean }, projectId: un
     `끼니별 목표: ${targets.map((m) => `${m.t} ${mealK(m)}`).join(' / ')}`,
     `식사 환경: ${FOOD_LABEL[i.food]} / 알레르기·제외: ${str(allergy, 120) || '없음'}`,
     dietSource(lang),
-    ...dietRules(FOOD_LABEL[i.food], str(allergy, 120), lang),
+    ...dietRules(FOOD_LABEL[i.food], str(allergy, 120), lang, Math.max(...targets.map((m) => m.kcal))),
     ...dietLang(lang),
     '출력(끼니 4개, 이 순서): {"meals":[{"t":"아침","m":"음식 구성"},{"t":"점심","m":"음식 구성"},{"t":"저녁","m":"음식 구성"},{"t":"간식","m":"음식 구성"}],"tip":"한 줄 팁"}',
   ].join('\n');
 
   const { result } = await withQuota(acc.uid, 'diet', acc.isAdmin, async () => {
     const avoid = allergyRegex(str(allergy, 120));
-    return planCall({ system: withGuard(DIET_SYSTEM), prompt, maxTokens: 1000, uid: acc.uid },
-      (raw) => projectMeals(parseJson(raw), targets, avoid));
+    return planCall({ system: withGuard(DIET_SYSTEM), prompt, maxTokens: 1000, uid: acc.uid, fast: MODEL_DIET },
+      (raw) => projectMeals(parseJson(raw), targets, avoid, { store: /편의점/.test(FOOD_LABEL[i.food]), ko: lang === 'ko', dishes: dietDishes(FOOD_LABEL[i.food], avoid) }));
   });
   return { ...result, kcal: n.kcal, protein: n.proteinG, carb, fat, phase: n.phase };
 }
@@ -617,15 +633,15 @@ export const aiDiet = onCall(
       `끼니별 목표: ${targets.map((m) => `${m.t} ${mealK(m)}`).join(' / ')}`,
       `식사 환경: ${str(d.foodEnv, 30)} / 알레르기·제외: ${str(d.allergy, 120)}`,
       dietSource(langOf(d.lang)),
-      ...dietRules(str(d.foodEnv, 30), str(d.allergy, 120), langOf(d.lang)),
+      ...dietRules(str(d.foodEnv, 30), str(d.allergy, 120), langOf(d.lang), Math.max(...targets.map((m) => m.kcal))),
       ...dietLang(langOf(d.lang)),
       '출력(끼니 4개, 이 순서): {"meals":[{"t":"아침","m":"음식 구성"},{"t":"점심","m":"음식 구성"},{"t":"저녁","m":"음식 구성"},{"t":"간식","m":"음식 구성"}],"tip":"한 줄 팁"}',
     ].join('\n');
 
     const avoid = allergyRegex(str(d.allergy, 120));
     const { result } = await withQuota(acc.uid, 'diet', acc.isAdmin, async () => {
-      return planCall({ system: withGuard(DIET_SYSTEM), prompt, maxTokens: 1000, uid: acc.uid },
-        (raw) => projectMeals(parseJson(raw), targets, avoid));
+      return planCall({ system: withGuard(DIET_SYSTEM), prompt, maxTokens: 1000, uid: acc.uid, fast: MODEL_DIET },
+        (raw) => projectMeals(parseJson(raw), targets, avoid, { store: /편의점/.test(str(d.foodEnv, 30)), ko: langOf(d.lang) === 'ko', dishes: dietDishes(str(d.foodEnv, 30), avoid) }));
     });
     return result;
   }
@@ -641,7 +657,7 @@ interface CoachReq {
   dayProtein?: number;
   /**
    * 코치가 식단 기록을 봐도 되는가(12/25) — true = 회원이 켰다, false = 껐다, 'ask' = 아직 안 물어봤다.
-   * 없으면(옛 앱) 보지 않고 묻지도 않는다. 켰어도 서버 스위치(serverConfig/coachDiet)가 꺼져 있으면 읽지 않는다.
+   * 없으면(옛 앱) 보지 않고 묻지도 않는다. 켰어도 2027년 1월 1일 전이거나 서버 스위치(serverConfig/coachDiet)를 껐으면 읽지 않는다.
    */
   diet?: unknown;
   /** 최근 운동 종목 id → 이름 (기록 갱신 신호의 이름표, 글자만) */
@@ -650,6 +666,8 @@ interface CoachReq {
   lang?: string;
   /** 앱의 오늘 상태(12/25) — 아픈 곳 · 쓸 시간 · 컨디션 · 하는 중 운동 · 종목별 휴식(coach/today.ts). 저장하지 않는다 */
   today?: unknown;
+  /** 앱이 이 말에서 알아들은 것의 종류(12/29, coach/heard.ts) — 'meal' · 'move' …. 없으면(옛 앱) 아무 말도 하지 않는다 */
+  heard?: unknown;
   /** 말투(12/16) — { form: 'formal'|'casual', len: 'short'|'long' }, 기기에 저장된 값 */
   tone?: unknown;
   /** 사진으로 기록(맥스, 12/15) — 있으면 코치 대화 대신 사진 속 음식 · 양을 어림한다 */
@@ -902,18 +920,22 @@ export const aiCoach = onCall(
       // ② 서버가 기록을 직접 읽어 현황 · 신호를 계산하고, 이번 답에서 꺼낼 것까지 고른다(판단은 코드가)
       // 먹은 것 기록은 회원이 켰을 때만(12/25). 아직 안 물어본 회원이 식단 · 진행을 물었고 기록이 있으면, 답과 함께 물어보라고 앱에 알린다
       const dietAsked = req.data?.diet === true || req.data?.diet === 'ask';
-      const dietEnabled = dietAsked && await dietOn();
+      // 앱 기능이 이어지는지 물으면(12/28) 지금 볼 수 있는지까지 사실대로 말한다 — 꺼 둔 회원이라도 서버 스위치를 본다
+      const link = linkAsk(question);
+      const dietEnabled = (dietAsked || (link && req.data?.diet === false)) && await dietOn();
+      const target = dietTarget(req.data?.dayKcal, req.data?.dayProtein);
+      const see = !dietEnabled ? 'off' as const : req.data?.diet !== true ? 'choose' as const : target ? 'on' as const : 'off' as const;
       const wantsLine = lang === 'ko' && lineTurn(routed.intent, question);
       const [sig, said, notes, dietAsk, usedLines] = await Promise.all([
         loadSignals(acc.uid, cleanExNames(req.data?.exNames), Date.now(),
-          dietEnabled && req.data?.diet === true ? dietTarget(req.data?.dayKcal, req.data?.dayProtein) : null, today),
+          dietEnabled && req.data?.diet === true ? target : null, today),
         loadSaid(acc.uid), loadMemory(acc.uid),
-        dietEnabled && req.data?.diet === 'ask' && (routed.intent === 'diet' || routed.intent === 'progress') ? hasRecentMeals(acc.uid) : false,
+        dietEnabled && req.data?.diet === 'ask' && (link || routed.intent === 'diet' || routed.intent === 'progress') ? hasRecentMeals(acc.uid) : false,
         wantsLine ? loadLines(acc.uid) : { seen: [], off: false },
       ]);
       // 조심할 것(12/25) — 임신 · 지병 · 약 · 굶기 · 못 먹는 음식을 물음 … (coach/care.ts). 못 먹는 음식은 내 정보 + 코치 메모
       const foods = textFoods(allergyFilter(context, memoryText(shownNotes(notes))));
-      const careOf = (hasDiet: boolean) => caresFor({ intent: routed.intent, question, data: context, foods, hasDiet, after, memory: memoryText(shownNotes(notes)) });
+      const careOf = (hasDiet: boolean) => caresFor({ intent: routed.intent, question, data: context, foods, hasDiet, after, memory: memoryText(shownNotes(notes)), see });
       // 임신 · 위기 · 섭식 이야기에는 체중 신호 · 성과를 꺼내지 않는다("속도를 늦추세요" · "목표를 다 채우세요" 가 맞지 않는다)
       const { focus, win } = careOf(true).some((c) => c.hush) ? { focus: null, win: null } : pickFocus(routed.intent, sig, said, Date.now(), question);
       // 코치 메모 — 앱 사용법 질문에는 주지 않는다(쓸 일이 없다)
@@ -926,7 +948,7 @@ export const aiCoach = onCall(
 
       // ③ 가변부는 마지막 user 턴 — 고정부(systemFor: 공통 + 질문 종류별 묶음)는 모두에게 같아 캐시된다.
       // 앱이 만든 사용자 데이터는 system 이 아니라 user 턴의 <data> — 클라이언트가 규칙을 덧쓸 수 없다.
-      const warn = warnFor(routed.intent, sig?.phase, question);
+      const warn = warnFor(routed.intent, sig?.phase, question, focus?.key === 'fast_loss' || careOf(true).some((c) => c.key === 'pregnancy'));
       // 며칠 쉬었다는 말은 한 대화에서 한 번이면 된다 — 답마다 "27일 만이니" 가 붙었다(12/25)
       const toldGap = messages.slice(0, last).some((m) => m.role === 'assistant' && /\d+일\s?(만|동안|째|넘게|전|쉬)/.test(m.content));
       const status = statusFor(routed.intent, sig, focus, question).filter((s) => !toldGap || !/^마지막 운동: \d+일 전/.test(s));
@@ -943,17 +965,22 @@ export const aiCoach = onCall(
       // '운동 조절' 은 회원이 아픈 곳 · 시간 · 몸 상태를 말했을 때만 꺼낸다(12/25)
       const adjust = !!day?.tune || routed.injury || !!routed.healed || stillHurt
         || adjustAsked(routed.intent, messages.filter((m) => m.role === 'user').map((m) => m.content));
+      const lb = poundsLine(question, ...status, context);
       messages[last] = {
         role: 'user',
         content: buildTurn({
           // 코치 메모에 아픈 곳이 있으면 운동 · 의욕 답에도 <injury>(그 부위 종목 제외)
           intent: routed.intent, injury: routed.injury || ((routed.intent === 'workout' || routed.intent === 'motivation') && stillHurt),
-          today: todayText(day, routed.intent, adjust), healed: routed.healed,
-          status, focus, win, data: context,
+          today: [
+            ...todayText(day, routed.intent, adjust),
+            // 임신 · 위기 · 섭식 이야기에는 먹은 것을 기록하라는 말을 얹지 않는다
+            ...(cares.some((c) => c.hush) ? [] : heardText(heardOf(req.data?.heard), lang, link || routed.intent === 'app')),
+          ], healed: routed.healed,
+          status: lb ? [...status, lb] : status, focus, win, data: context,
           know: knowFor(routed.intent, question, context, day?.tune ? 'tune' : day ? 'sheet' : null), step: stepFor(routed.intent, sig, context), warn,
           question: question.replace(TAGS, ''),
           lang, memory, tone: toneBlock(tone, lang),
-          care: cares.map((c) => c.guide), now: nowLine(routed.intent, clock),
+          care: cares.map((c) => c.guide), now: nowLine(routed.intent, clock, question),
           line: lineNote({ line, stop, intent: routed.intent, question, lang, careful: cares.length > 0, prev: prevLine, near: nearLine,
             step: line?.side ? stepFor('motivation', sig, context) : null }),
         }),
@@ -963,18 +990,34 @@ export const aiCoach = onCall(
       const dk = dayKcal > 800 && dayKcal < 6000 ? dayKcal : undefined;
       const allowed = allowedNumbers(context, sig ? signalsText(sig) : '', STATIC_NUMBERS, dk, memory, ...messages.map((m) => m.content));
       // 형식 강제는 모델별로(coach/model.ts): Haiku 4.5 는 답을 PREFILL 로 시작시키고, 5.x 는 JSON 스키마(structured outputs)
-      const mreq = coachRequest(MODEL_COACH);
-      const call = async (msgs: AnthropicMessage[]) => {
+      const upTo = acc.max ? COACH_BEST_WON.max : COACH_BEST_WON.pro;
+      const spent = upTo > 0 ? await db.collection('aiCost').doc(acc.uid).get()
+        .then((d) => Number(d.data()?.[periodKey('month')] ?? 0), () => NaN) : NaN;
+      let model = pickCoachModel({ spent, upTo, best: MODEL_COACH_BEST, base: MODEL_COACH });
+      const ask = async (msgs: AnthropicMessage[]) => {
+        const mreq = coachRequest(model);
         // 마감이 지났으면 부르지 않는다(첫 호출이면 실패 → 환불, 다시 쓰기면 지금 답을 다듬어 낸다)
         if (budget.left() < 1_500) throw new HttpsError('deadline-exceeded', 'AI 응답 시간이 지났습니다.');
         const out = await callAnthropic({
           system: systemFor(routed.intent, dietLog),
           messages: mreq.prefill ? [...msgs, { role: 'assistant', content: mreq.prefill }] : msgs,
-          maxTokens: 900, stop: STOP, extra: mreq.body,
-          apiKey: ANTHROPIC_API_KEY.value(), model: MODEL_COACH, uid: acc.uid,
-          timeoutMs: budget.left(),
+          maxTokens: mreq.maxTokens, stop: STOP, extra: mreq.body,
+          apiKey: ANTHROPIC_API_KEY.value(), model, uid: acc.uid,
+          // 큰 모델이 늦으면 끊고 원래 모델로 — 열에 아홉은 6초 안에 온다(12/31 잼)
+          timeoutMs: model === MODEL_COACH ? budget.left() : Math.min(budget.left(), 15_000),
         });
         return out ? mreq.prefill + out : '';
+      };
+      const call = async (msgs: AnthropicMessage[]) => {
+        try {
+          return await ask(msgs);
+        } catch (e) {
+          // 큰 모델이 붐비거나 실패하면 원래 모델로 한 번 — 회원은 답을 받는다
+          if (model === MODEL_COACH || budget.left() < 3_000) throw e;
+          logger.warn('coach best model failed — base model', { e: String(e) });
+          model = MODEL_COACH;
+          return ask(msgs);
+        }
       };
       let retried = false;
       let stripped = false;
@@ -1020,9 +1063,11 @@ export const aiCoach = onCall(
         uid: acc.uid, intent: routed.intent, injury: routed.injury, healed: !!routed.healed, today: day ? { pain: day.pain.length, mins: day.mins, light: day.light, doing: !!day.doing } : null, signals: sig?.signals.map((x) => x.key) ?? null,
         focus: focus ? `${focus.key}:${focus.mode}` : null, win: win ? `${win.key}:${win.where}` : null, retried, stripped, line: put?.id ?? null, lineAsk: line ? (line.sure ? 'sure' : 'offer') : stop ? 'stop' : result!.lineOff ? 'off' : null,
         tone: `${tone.form}/${tone.len}`, diet: req.data?.diet === true && dietEnabled,
+        // 버튼이 될 답인가(12/28) — 회원의 바람 한 낱말과 바꿀 종목 칸이 찼는지만. 종목 이름 · 말은 안 적는다
+        want: result!.want ?? null, change: result!.change ? (result!.change.out ? 'swap' : 'add') : null,
         mem: { has: notes.length, add: remembered.length, forget: Array.isArray(drop) ? drop.length : 0, asked: `${result!.remember?.length ?? 0}/${result!.forget?.length ?? 0}` }, empty, ms: COACH_DEADLINE_MS - budget.left(), v: dietLog ? `${PROMPT_VERSION}+${DIET_LOG_VERSION}` : PROMPT_VERSION,
       });
-      const resp = { reply: result!.reply, meal: result!.meal, warning: result!.warning, cheer: result!.cheer, next: result!.next, quota: q, remembered,
+      const resp = { reply: result!.reply, meal: result!.meal, warning: result!.warning, cheer: result!.cheer, next: result!.next, ...(result!.want ? { want: result!.want } : {}), ...(result!.change && result!.next ? { change: result!.change } : {}), quota: q, remembered,
         ...(dietAsk ? { dietAsk: true } : {}) };
       if (reqId) await finishRequest(acc.uid, reqId, qKey, resp);
       return resp;
@@ -1037,8 +1082,13 @@ export const aiCoach = onCall(
 // ─── 4. 내 변화 프로젝트 — 시작 ─────────────────────────────────────────────
 interface ProjectStartReq {
   analysisId: string;
-  /** 카드 방식(엔진 2.0) — cut_fast · cut · leanmass · bulk. 옛 앱의 p1 · p2 는 추천 카드로 받는다 */
-  projectId: Strategy | 'p1' | 'p2';
+  /**
+   * 카드 방식(엔진 2.0) — cut_fast · cut · leanmass · bulk. 옛 앱의 p1 · p2 는 추천 카드로 받는다.
+   * 감량 카드의 '감량만'은 cut_fast_only · cut_only(engine startRefOf, 12/29)
+   */
+  projectId: string;
+  /** 앱이 기간 고르기를 보여도 되는지 묻는 것 — 아무것도 만들지 않고 이 서버가 아는 것만 답한다(12/29) */
+  probe?: boolean;
   /** 내 목표(2026-11-27) — 목표 체중 · 남은 개월. 있으면 카드 대신 같은 엔진(planTarget)으로 그 목표 프로젝트를 만든다 */
   target?: { kg?: number; months?: number };
 }
@@ -1056,7 +1106,7 @@ function sanitizeTarget(raw: unknown): TargetAsk | null {
  * 결제 후 프로젝트 시작. AI 를 부르지 않으므로 한도도 쓰지 않는다.
  * 분석 문서는 본인이 쓰는 문서라 거기 적힌 계산 결과(트랙·프로젝트)는 믿지 않고,
  * 원본 입력과 목표 선택만 꺼내 엔진으로 다시 계산한다.
- * 문서 id 가 (uid, 분석, p1/p2) 로 정해져 있어 두 번 눌러도 하나만 생긴다.
+ * 문서 id 가 (uid, 분석, 고른 카드 · 기간) 로 정해져 있어 두 번 눌러도 하나만 생긴다.
  */
 /**
  * 배포 이름은 bodyProjectStart (명세의 projectStart). 처음 배포 때 projectStart · aiReport 가 공개 호출 설정에
@@ -1067,12 +1117,18 @@ export const bodyProjectStart = onCall(
   // invoker 'public': 앱(로그인 사용자)이 부를 수 있게 — 인증 · 구독은 안에서 확인한다.
   { timeoutSeconds: 30, memory: '256MiB', invoker: 'public' },
   async (req: CallableRequest<ProjectStartReq>) => {
+    // 결제 전 화면이 묻는다 — 로그인만 확인하고, 읽기 · 쓰기 없이 답한다. 이 길을 모르는 옛 서버는 오류를 내고, 앱은 고르기를 숨긴다
+    if (req.data?.probe === true) {
+      requireAuth(req);
+      return { cutOnly: true };
+    }
     const acc = await requirePro(req, 'body_project');
     const uid = acc.uid;
     const analysisId = docId(req.data?.analysisId, '계산 결과');
     const raw = req.data?.projectId;
     const legacy = raw === 'p1' || raw === 'p2';
-    if (!legacy && !(STRATEGIES as readonly string[]).includes(String(raw))) {
+    const picked = legacy ? null : parseStartRef(raw);
+    if (!legacy && !picked) {
       throw new HttpsError('invalid-argument', '프로젝트를 골라주세요.');
     }
 
@@ -1084,12 +1140,14 @@ export const bodyProjectStart = onCall(
 
     const input = sanitizeInput(a.input);
     // 카드 4장은 입력만으로 정해진다 — 앱이 보낸 숫자는 쓰지 않는다
-    const core = analyzeBody(input);
+    // '감량만'은 고른 카드 이름으로만 정해진다(저장된 입력의 표시는 sanitizeInput 이 버린다)
+    const cutOnly = !!picked?.cutOnly;
+    const core = analyzeBody(cutOnly ? { ...input, cutOnly } : input);
     const ask = legacy ? null : sanitizeTarget(req.data?.target);
     const plan = ask
       ? planTarget({ sex: input.sex, age: input.age, heightCm: input.heightCm, level: input.level, days: input.days, start: core.comp, waistCm: input.waistCm }, ask)
       : null;
-    const p = plan ? plan.card : legacy ? core.projects.find((x) => x.recommended) : core.projects.find((x) => x.id === raw);
+    const p = plan ? plan.card : legacy ? core.projects.find((x) => x.recommended) : core.projects.find((x) => x.id === picked?.strategy);
     if (!p) throw new HttpsError('not-found', '프로젝트를 찾을 수 없습니다.');
     // 안전 하한 — 저체중 · 체중 하한 근처의 감량은 시작하지 않는다(앱도 막지만 서버가 다시 본다, 12/2 검수)
     const fit = (p as { fit?: { block?: boolean; reason?: string } }).fit;
@@ -1127,9 +1185,10 @@ export const bodyProjectStart = onCall(
       lastCheckinId: null,
       engineVersion: core.engineVersion,
       strategy: p.strategy,
+      ...(cutOnly && !plan ? { cutOnly } : {}),
     };
 
-    const id = `${uid}_${analysisId}_${projectId}`;
+    const id = `${uid}_${analysisId}_${plan ? projectId : startRefOf(p.strategy, cutOnly)}`;
     const ref = db.collection('bodyProjects').doc(id);
     const saved = await db.runTransaction(async (tx) => {
       const cur = await tx.get(ref);
@@ -1138,9 +1197,9 @@ export const bodyProjectStart = onCall(
       );
       tx.update(aRef, { decision: 'started' });
       if (cur.exists && cur.get('status') === 'active') return cur.data() as BodyProjectDoc;
-      // 진행 중인 프로젝트는 하나뿐 — 새로 시작하면 이전 것은 그만둔 것으로 둔다
+      // 진행 중인 프로젝트는 하나뿐 — 새로 시작하면 이전 것은 닫는다. 목표 몸에 닿았던 것은 그만둔 게 아니라 끝낸 것이다(12/29)
       active.docs.forEach((d) => {
-        if (d.id !== id) tx.update(d.ref, { status: 'abandoned' });
+        if (d.id !== id) tx.update(d.ref, { status: d.get('reachedAt') ? 'done' : 'abandoned' });
       });
       tx.set(ref, doc);
       return doc;
@@ -1215,12 +1274,26 @@ async function workoutSummary(uid: string): Promise<{ sessions: number; vol14: n
   }
 }
 
+/** 체중 기록(최근 200개) — 감량이 끝날 무렵의 체중을 찾는 데만 쓴다. 못 읽어도 판정은 나간다 */
+async function weightPoints(uid: string): Promise<{ t: number; kg: number }[]> {
+  try {
+    const snap = await db.collection('weights').where('userId', '==', uid).orderBy('createdAt', 'desc').limit(200).get();
+    return snap.docs.map((d) => ({ t: Date.parse(String(d.get('createdAt'))), kg: Number(d.get('kg')) }))
+      .filter((w) => Number.isFinite(w.t) && w.kg >= 25 && w.kg <= 300);
+  } catch (e) {
+    logger.warn('weightPoints failed', { uid, e: String(e) });
+    return [];
+  }
+}
+
 /** 판정 한 번 — 결과는 체크인 · 프로젝트 · 리포트(템플릿 글) 에 함께 쓴다 */
 async function judgeCheckin(uid: string, checkinId: string, reportId: string, now: string): Promise<{
   pj: BodyProjectDoc; report: BodyReportDoc;
 }> {
   const cRef = db.collection('checkins').doc(checkinId);
   const rRef = db.collection('bodyReports').doc(reportId);
+
+  const weights = await weightPoints(uid);
 
   // 재시도 · 동시 호출이 재계산을 두 번 하지 않도록 트랜잭션 안에서 리포트 문서 유무로 판정 여부를 본다
   return db.runTransaction(async (tx) => {
@@ -1276,12 +1349,15 @@ async function judgeCheckin(uid: string, checkinId: string, reportId: string, no
 
     const prevComp = prev?.comp ?? pj.baseline;
     const prevCell = prev?.cell ?? toCell(i.sex, pj.baseline.bfPct, pj.baseline.nffmi);
-    const comp = updateComp(prevComp, i.heightCm, weightKg, inbodyBf);
+    // 감량 끝 체중을 거쳐 왔으면(체크인을 건너뛴 사람) 두 번에 나눠 — engine/reach turnKg
+    const via = turnKg(pj, Date.parse(prevAt ?? pj.startedAt), prevComp.fmKg + prevComp.ffmKg, weightKg, Date.now(), weights);
+    const comp = compVia(prevComp, i.heightCm, weightKg, via, inbodyBf);
     const coord = toCoord(i.sex, comp.bfPct, comp.nffmi);
     const cell = cellWithHysteresis(i.sex, comp.bfPct, comp.nffmi, prevCell);
-    const base = { bfPct: pj.baseline.bfPct, nffmi: pj.baseline.nffmi };
-    const expected = progressPct(i.sex, base, expectedPoint(pj.track, pj.trackOffset, monthIndex), pj.goal);
-    const measured = progressPct(i.sex, base, { bfPct: comp.bfPct, nffmi: comp.nffmi }, pj.goal);
+    // 계획의 길을 따라 견준다(engine/reach) — 체중만 적었으면 체중으로, 인바디를 넣었으면 체지방 · 근육으로. 예상은 지난 날 그대로(소수 개월)
+    const byBody = inbodyBf !== undefined;
+    const expected = planPct(pj, Number.isFinite(elapsedMonth) ? elapsedMonth : monthIndex, byBody);
+    const measured = bodyPct(pj, comp, byBody, monthIndex);
     const status = checkinStatus(measured, expected);
     // 너무 빠른 감량(12/21 대표 결정) — 직전 판정 체크인(없으면 시작)부터의 주당 감량이 엔진 기준을 넘으면 칭찬하지 않는다.
     // 앱 체크인 화면도 같은 엔진 함수(lossPace)로 같은 값을 낸다
@@ -1293,19 +1369,24 @@ async function judgeCheckin(uid: string, checkinId: string, reportId: string, no
     // 목표 몸에 닿았나 — 앱 화면과 같은 함수(engine/reach goalReached). 닿았으면 프로젝트에 적어 두고, 식단(projectDiet · 앱 calcBodyStats)이
     // 그날부터 '유지' 칼로리로 바뀐다. 다음 체크인에서 못 미치면 비운다(화면도 그때는 '도착'이 아니다). 처음 닿은 때는 지키고 있는 동안 그대로 둔다.
     const reached = goalReached(pj, comp, inbodyBf !== undefined, monthIndex);
-    const pUpdate: Partial<BodyProjectDoc> = { lastCheckinId: checkinId, reachedAt: reached ? (pj.reachedAt ?? now) : null };
+    const pUpdate: Partial<BodyProjectDoc> = { lastCheckinId: checkinId, lastCheckMonth: monthIndex, reachedAt: reached ? (pj.reachedAt ?? now) : null };
     // 감량 → 고정 → 린매스업 계획(12개월 감량 카드)은 감량 목표에 닿은 때를 따로 적는다 — 감량 칼로리만 먼저 끝내고 린매스업은 달력대로(12/25)
     const tail = tailOf(pj);
     if (tail && monthIndex < tail.gainFrom) pUpdate.cutDoneAt = cutDone(pj, comp, inbodyBf !== undefined, monthIndex) ? (pj.cutDoneAt ?? now) : null;
     let recalculated: Judgement['recalculated'] = null;
-    if (status === 'behind' && prev?.status === 'behind' && !prev.recalculated) {
-      const rc = recalcFrom(i.sex, i.heightCm, i.level, comp, pj.goal, monthIndex, pj.months, pj.strategy, { track: pj.track, offset: pj.trackOffset });
+    // 오래 쉬었다 돌아온 첫 체크인이면 한 번만 뒤처져도 바로(engine/reach wasAway)
+    const back = wasAway(prevAt ?? pj.startedAt, Date.now());
+    if (status === 'behind' && (back || (prev?.status === 'behind' && !prev.recalculated))) {
+      const rc = recalcFrom(i.sex, i.heightCm, i.level, comp, pj.goal, monthIndex, pj.months, pj.strategy, { track: pj.track, offset: pj.trackOffset, cutOnly: pj.cutOnly });
       const months = rc.months ?? monthIndex + 24;
       recalculated = { delayMonths: rc.delayMonths, months };
       pUpdate.trackHistory = [...(pj.trackHistory ?? []), { at: now, offset: pj.trackOffset, track: pj.track }];
       pUpdate.track = rc.sim.track;
       pUpdate.trackOffset = monthIndex;
       pUpdate.months = months;
+      // 끝 몸도 새 계획의 끝으로 — 옛 끝 체중이 남아 새 계획을 다 따라가도 도착이 안 됐다(12/29)
+      const last = expectedPoint(rc.sim.track, monthIndex, months);
+      pUpdate.end = { weightKg: last.weightKg, bfPct: last.bfPct, nffmi: last.nffmi, cell: last.cell };
       pUpdate.phases = mergePhases(pj.phases ?? [], rc.sim.track, monthIndex, months);
     }
 

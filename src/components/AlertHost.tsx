@@ -10,6 +10,7 @@ import { Text } from './Text';
 import { colors, themed, useThemeMode } from '../theme';
 import { PressableScale } from '../ui';
 import { usePopup } from '../stores/popupStore';
+import { useAppLocked } from '../stores/lockStore';
 import type { AlertButton } from '../utils/alert';
 import { mainIndex, stackButtons } from '../utils/alertLayout';
 
@@ -36,6 +37,7 @@ export function AlertHost() {
     return () => { push = null; };
   }, []);
   usePopup(queue.length > 0);
+  const locked = useAppLocked();
   if (!HOSTED) return null;
   const cur = queue[0];
   const close = (b?: AlertButton) => {
@@ -49,9 +51,10 @@ export function AlertHost() {
   if (Platform.OS === 'web' && !cur) return null;
   const stack = stackButtons(buttons);
   const mainAt = mainIndex(buttons);
+  const even = buttons.some((b) => b.even);
   return (
     // 안드로이드: 상태바 · 내비게이션 바 아래까지 어둡게 덮는다. 뒤로 가기는 '취소'와 같다(취소가 없으면 닫기만)
-    <Modal visible={!!cur} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent
+    <Modal visible={!!cur && !locked} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent
       onRequestClose={() => close(cancel)}>
       <View style={s.scrim}>
         {cur ? (
@@ -66,9 +69,9 @@ export function AlertHost() {
               {buttons.map((b, i) => {
                 const main = i === mainAt;
                 return (
-                  <PressableScale key={`${b.text}-${i}`} style={[s.btn, stack ? s.btnCol : s.btnRow, main && s.btnMain]}
+                  <PressableScale key={`${b.text}-${i}`} style={[s.btn, stack ? s.btnCol : s.btnRow, main && s.btnMain, even && s.btnEven]}
                     onPress={() => close(b)} accessibilityRole="button">
-                    <Text style={[s.btnTxt, main && s.btnMainTxt, b.style === 'destructive' && { color: colors.redText }]} numberOfLines={1}>
+                    <Text style={[s.btnTxt, main && s.btnMainTxt, even && s.btnEvenTxt, b.style === 'destructive' && { color: colors.redText }]} numberOfLines={1}>
                       {b.text ?? '확인'}
                     </Text>
                   </PressableScale>
@@ -98,4 +101,6 @@ const s = themed(() => StyleSheet.create({
   btnMain: { backgroundColor: colors.ink, borderColor: colors.ink },
   btnTxt: { fontSize: 14.5, fontWeight: '700', color: colors.mid },
   btnMainTxt: { color: colors.bg },
+  btnEven: { borderColor: colors.ink },
+  btnEvenTxt: { color: colors.ink },
 }));

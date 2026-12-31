@@ -126,7 +126,7 @@ export function BioGate() {
 }
 
 const styles = StyleSheet.create({
-  cover: { ...StyleSheet.absoluteFillObject, backgroundColor: D.bg, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, zIndex: 999 },
+  cover: { ...StyleSheet.absoluteFill, backgroundColor: D.bg, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, zIndex: 999 },
   title: { color: D.ink, fontSize: 22, fontWeight: '800' },
   sub: { color: D.muted, fontSize: 14, marginTop: 8 },
   btn: { marginTop: 28, height: 54, paddingHorizontal: 36, borderRadius: 27, backgroundColor: D.ink, alignItems: 'center', justifyContent: 'center' },

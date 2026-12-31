@@ -44,7 +44,10 @@ test('감량 카드 길이 — 감량 + 고정 + 린매스업, 12개월보다 �
       assert.equal(g, Math.max(0, CUT_CARD_MONTHS - c.cutMonths - KEEP_MONTHS), tag(b, c));
       assert.equal(c.months, c.cutMonths + c.keepMonths + g, tag(b, c));
       assert.ok(c.months >= CUT_CARD_MONTHS && c.months <= 15, `${tag(b, c)} ${c.months}개월`);
-      assert.equal(c.how, g > 0 ? `감량 ${c.cutMonths}개월 → 고정 ${KEEP_MONTHS}개월 → 린매스업 ${g}개월` : `감량 ${c.cutMonths}개월 → 고정 ${KEEP_MONTHS}개월`, tag(b, c));
+// 글의 개월 수는 실제로 빼는 달까지(12/31) — 목표에 먼저 닿으면 남는 달은 고정으로 적는다
+      const cutTo = c.phases[0].phase === 'cut' ? c.phases[0].to : c.cutMonths;
+      const keepTo = c.cutMonths + KEEP_MONTHS - cutTo;
+      assert.equal(c.how, g > 0 ? `감량 ${cutTo}개월 → 고정 ${keepTo}개월 → 린매스업 ${g}개월` : `감량 ${cutTo}개월 → 고정 ${keepTo}개월`, tag(b, c));
       if (g > 0) withTail++;
     }
   }

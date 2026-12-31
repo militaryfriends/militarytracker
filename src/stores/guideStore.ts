@@ -59,6 +59,12 @@ export function useGuideDue(key: GuideKey): boolean {
     && (key === 'home' || s.seen.includes('home')) && s.skipDay !== localDate(new Date()));
 }
 
+/** 오늘 탭의 둘러보기가 아직 남았나(화면 밖에서 묻는 것) */
+export function tourWaits(): boolean {
+  const s = useGuideStore.getState();
+  return s.restored && !s.seen.includes('home') && s.skipDay !== localDate(new Date());
+}
+
 function see(keys: GuideKey[], skipDay?: string): void {
   const s = useGuideStore.getState();
   const seen = [...s.seen, ...keys.filter((k) => !s.seen.includes(k))];
@@ -67,6 +73,12 @@ function see(keys: GuideKey[], skipDay?: string): void {
 }
 
 export const markGuide = (key: GuideKey): void => see([key]);
+
+/** 막 가입을 마친 사람 : 이 폰에서 예전에 다른 계정으로 봤더라도 처음부터 안내한다(12/31 대표 '무료로 시작하는 사람들도 앱 가이드가 떠야') */
+export function guideForNew(): void {
+  useGuideStore.setState({ seen: [], skipDay: null });
+  save();
+}
 
 // ─── 화면 둘러보기 ───────────────────────────────────────────────────
 

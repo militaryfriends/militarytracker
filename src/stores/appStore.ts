@@ -6,7 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import {
   UserProfile, Plan, ExerciseSession, WorkoutLog, WeightRecord, MealRecord,
-  DietPlan, LoggedExercise, SetDetail, SessionSummary, User,
+  DietPlan, LoggedExercise, SetDetail, SetRecord, SessionSummary, User,
   BodyAnalysis, BodyProject, Checkin,
 } from '../types';
 import { exById } from '../data/exercises';
@@ -14,15 +14,23 @@ import type { Joint } from '../data/joints';
 import { mergeRest, nudgePlan, prefsOf, rememberedRest, restFor, validRest, withRest, withoutRest, withoutUser, REST_FALLBACK, type RestByUser } from '../utils/restPref';
 import { recRest } from '../utils/restRule';
 import type { SetOn } from '../utils/setPhase';
+import { pickDayOf, type PickedDay } from '../utils/todayDay';
 import { NO_CARE, afterWorkout, careDay, fitCtx, fitSession, minsFor, onboardCare, todayOf, withCare, withData, type Care, type SessionFit, type Today } from '../utils/todayFit';
+import { NO_BOOK, normBook, type CoachBook } from '../utils/coachBook';
+import { onlyIds, onlyOf, type TodayOnly } from '../utils/todayOnly';
+import { NO_LOG, normLog, whyOf, type CareLog, type WhyCut } from '../utils/careLog';
+import { hurtAfter } from '../utils/careFollow';
 import { putMeal, savedMeals } from '../utils/mealMerge';
 import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
 import { markReject, normMarks, unmark, type RejectMarks } from '../utils/pendingHold';
 import { withOpenWeight, withSuggestOff } from '../utils/progression';
 import { localDate } from '../services/workoutService';
-import { bestSet } from '../utils/stats';
+import { bestSet, isTimed } from '../utils/stats';
+import { ASSISTED } from '../utils/yearScenes';
+import { forget, leave, type LeftHere } from '../utils/leftHere';
 import { applySalvage, mergeLateHydration, salvagePersisted } from '../utils/storeRecovery';
 import type { CoachMessage, CoachQuota } from '../services/aiService';
+import type { CoachMoved } from '../utils/coachEx';
 import type { InbodyDraft } from './onboardDraft';
 
 /** 종목 id → 이 사람의 권장 휴식(초, restRule.ts). 표에 없는 종목이면 기본값 */
@@ -47,6 +55,8 @@ export interface OnboardSave {
   /** 아픈 곳 · 한 번에 쓸 수 있는 시간(12/25) — 온보딩이 끝날 때 운동 조절(care)로 옮긴다 */
   pain?: Joint[];
   mins?: number | null;
+  /** 성별을 첫 실행 인트로에서 이미 골랐다(12/26) — 앱이 꺼졌다 켜져도 다시 묻지 않게 */
+  sexKnown?: boolean;
 }
 
 export interface SessionState {
@@ -121,6 +131,14 @@ interface AppState {
    * 몸 상태라 로그아웃 · 계정 바뀜에는 프로필과 같이 비운다.
    */
   care: Care;
+  /** 오늘 하기로 고른 날 — 오늘 · 운동 · 코치가 같이 본다. 읽을 때는 useTodayDay(언제 풀리는지는 utils/todayDay.ts). 기기에만 둔다 */
+  pickedDay: PickedDay | null;
+  /** 오늘만 바꾼 운동(12/29) — 저장된 루틴은 그대로. 읽을 때는 todayIds(언제 풀리는지는 utils/todayOnly.ts). 기기에만 둔다 */
+  todayOnly: TodayOnly | null;
+  /** 코치에게 한 말에서 모아 둔 것 · 코치가 이미 물어본 것(12/29, utils/coachBook.ts). 기기에만 둔다 */
+  coachBook: CoachBook;
+  /** 챙긴 일 — 바꾼 까닭 · 이어받을 일(12/30, utils/careLog.ts). 기기에만 둔다 */
+  careLog: CareLog;
 
   profile: UserProfile | null;
   plan: Plan | null;
@@ -188,13 +206,22 @@ interface AppState {
 
   /** 진행 중인 세션이 있으면 false 를 돌려준다(덮어쓰지 않는다). replace=true 면 덮어쓴다 */
   startSession: (dayIdx: number, replace?: boolean) => boolean;
+  /** 오늘만 바꾼 운동(utils/todayOnly.ts) */
+  setTodayOnly: (t: TodayOnly | null) => void;
+  /** 코치 수첩을 고친다(utils/coachBook.ts) */
+  editBook: (fn: (b: CoachBook) => CoachBook) => void;
+  /** 챙긴 일을 고친다(utils/careLog.ts) */
+  editLog: (fn: (l: CareLog) => CareLog) => void;
+  /** 오늘 할 날을 바꾼다. null 이면 다음 차례로 */
+  pickDay: (idx: number | null) => void;
   /** 플랜 밖 운동 한 번(부위 집중 루틴 '지금 한 번만 하기') — 기록의 dayIdx 는 −1, 다음 차례 계산에서 건너뛴다 */
   startCustom: (name: string, ids: readonly string[], replace?: boolean) => boolean;
   /**
    * 운동 조절 — 고른 것만 넘긴다. 운동 전이면 다음에 시작할 운동에, 운동 중이면 남은 세트에 바로 적용한다(끝낸 세트는 그대로).
    * 운동 중에 고른 시간은 '지금부터 N분'이고 이번 운동에만 쓴다.
+   * why = 줄인 까닭(코치에게 고른 답). 안 주면 회원이 직접 고른 것으로 적는다
    */
-  applyToday: (patch: Partial<Today>) => void;
+  applyToday: (patch: Partial<Today>, why?: { cut?: WhyCut; days?: number }) => void;
   /** 온보딩에서 고른 아픈 곳 · 한 번에 쓸 수 있는 시간 — 운동 조절과 같은 자리(care)에, 끌 때까지 */
   applyOnboard: (pick: { pain: readonly Joint[]; mins: number | null }) => void;
   setVal: (si: number, field: 'w' | 'r', v: string) => void;
@@ -219,10 +246,16 @@ interface AppState {
   resetRest: (exId: string) => void;
   /** 이 계정이 기억해 둔 휴식을 기기에서 통째로 지운다 — 계정 삭제가 끝났을 때만(로그아웃 · 계정 전환에는 남긴다) */
   forgetRestOf: (uid: string) => void;
+  /** 로그아웃한 계정이 이 기기에 두고 간 설정(utils/leftHere.ts) */
+  leftHere: LeftHere<LeftSettings>;
   goToEx: (exIdx: number) => void;
   moveEx: (delta: number) => void;
-  swapExercise: (newId: string) => void;
-  appendExercise: (newId: string) => boolean;
+  /** at: 몇 번째 종목을 바꾸나. 안 주면 지금 보는 종목. 다른 종목을 바꾸면 보던 종목은 그대로 둔다(12/28 코치가 권한 바꾸기) */
+  swapExercise: (newId: string, at?: number) => void;
+  /** stay: 보던 종목에 그대로 있는다(12/28 코치가 권한 넣기). 안 주면 새 종목으로 간다 */
+  appendExercise: (newId: string, stay?: boolean, sets?: number) => boolean;
+  /** 코치 버튼으로 하는 중인 운동에 넣은(out 이 있으면 바꾼) 종목을 되돌린다(12/28). 그 종목에 이미 적은 것이 있으면 그대로 두고 false */
+  undoCoachEx: (ins: readonly string[], out?: string, was?: readonly SetRecord[]) => boolean;
   /** 운동 중 종목 순서 바꾸기 — from 번째를 to 자리로. 지금 하던 종목은 그대로 지금 종목으로 남는다 */
   reorderEx: (from: number, to: number) => void;
   /** 저장할 로그를 만들어 반환. 세션은 아직 지우지 않는다 */
@@ -259,6 +292,10 @@ interface AppState {
   setDietLoading: (v: boolean) => void;
 
   addChat: (msg: CoachMessage) => void;
+  /** 코치 식단 카드를 식단에 담았다(12/28) — 그 말풍선에 기록의 createdAt 을 남긴다 */
+  markCoachMeal: (msg: CoachMessage, logged: string) => void;
+  /** 코치의 '다음 행동'을 버튼으로 반영했다(12/28) — 그 말풍선에 무엇을 했는지 남긴다. null 이면 되돌렸다 */
+  markCoachMove: (msg: CoachMessage, moved: CoachMoved | null) => void;
   clearChat: () => void;
   setChatBusy: (v: boolean) => void;
   setCoachQuota: (v: { q: CoachQuota; day: string; plan?: string } | null) => void;
@@ -284,11 +321,15 @@ function logFromSession(s: SessionState, userId: string): Omit<WorkoutLog, 'id'>
     // 무게·횟수가 모두 비어 있는 세트는 기록으로 치지 않는다
     const done = x.sets.filter((t) => t.done && (num(t.w) > 0 || num(t.r) > 0));
     const detail: SetDetail[] = done.map((t) => ({ w: num(t.w), r: num(t.r) }));
-    const best = bestSet(detail);
+    // 버티는 종목(초)은 볼륨이 없다 — kg × 초를 kg × 횟수에 더하면 총 볼륨이 부풀려진다
+    const timed = isTimed(x.id);
+    // 어시스티드 풀업 · 딥스의 무게는 기계가 들어 준 무게다 — 볼륨과 새 기록에 넣으면 도움을 많이 받을수록 커진다(12/31)
+    const helped = ASSISTED.has(x.id);
+    const best = helped ? undefined : bestSet(detail, timed);
     return {
       id: x.id,
       sets: done.length,
-      volume: Math.round(detail.reduce((a, d) => a + d.w * d.r, 0)),
+      volume: timed || helped ? 0 : Math.round(detail.reduce((a, d) => a + d.w * d.r, 0)),
       ...(detail.length ? { detail } : {}),
       ...(best ? { best } : {}),
     };
@@ -446,6 +487,10 @@ function onHydrationError(e: unknown) {
 }
 
 /** 기기에 남길 칸 — 유실되면 안 되는 것(session/pendingLogs)과, 오프라인 재시작 때 화면을 채울 캐시 */
+/** 서버에 없는 내 설정 — 로그아웃해도 이 기기에 남긴다. 대화(chat)는 넣지 않는다 */
+type LeftSettings = Pick<AppState, 'diet' | 'care' | 'coachBook' | 'careLog'>;
+const settingsOf = (s: AppState): LeftSettings => ({ diet: s.diet, care: s.care, coachBook: s.coachBook, careLog: s.careLog });
+
 function partializeState(s: AppState) {
   const kept = savedMeals(s.meals, s.syncMarks.mealsAt);
   return {
@@ -453,7 +498,12 @@ function partializeState(s: AppState) {
     cachedUser: s.cachedUser,
     // 내가 맞춘 휴식 — 계정별(uid 열쇠)이라 로그아웃 · 계정 바뀜에도 남긴다
     restByUser: s.restByUser,
+    leftHere: s.leftHere,
     care: s.care,
+    pickedDay: s.pickedDay,
+    todayOnly: s.todayOnly,
+    coachBook: s.coachBook,
+    careLog: s.careLog,
     profile: s.profile,
     plan: s.plan,
     planDirtyAt: s.planDirtyAt,
@@ -493,7 +543,12 @@ export const useAppStore = create<AppState>()(
       ownerUid: null,
       cachedUser: null,
       restByUser: {},
+      leftHere: {},
       care: NO_CARE,
+      pickedDay: null,
+      todayOnly: null,
+      coachBook: NO_BOOK,
+      careLog: NO_LOG,
       profile: null,
       plan: null,
       planDirtyAt: null,
@@ -522,12 +577,18 @@ export const useAppStore = create<AppState>()(
         // restByUser(내가 맞춘 휴식)도 uid 열쇠라 남긴다 — 새 계정은 자기 칸만 읽는다.
         if (uid && get().ownerUid && get().ownerUid !== uid) {
           set({
-            cachedUser: null, profile: null, care: NO_CARE, plan: null, planDirtyAt: null, logs: [], weights: [], meals: [],
+            leftHere: leave(get().leftHere, get().ownerUid, settingsOf(get())),
+            cachedUser: null, profile: null, care: NO_CARE, pickedDay: null, todayOnly: null, coachBook: NO_BOOK, careLog: NO_LOG, plan: null, planDirtyAt: null, logs: [], weights: [], meals: [],
             session: null, summary: null, diet: null, chat: [], coachQuota: null, syncMarks: NO_SYNC,
             analysis: null, project: null, checkins: [], onboardSave: null,
           });
         }
-        set({ ownerUid: uid });
+        // 이 기기에서 로그아웃했던 계정이 다시 들어왔다 — 두고 간 설정을 돌려준다
+        const mine = uid && get().ownerUid !== uid ? get().leftHere?.[uid] : undefined;
+        set({
+          ownerUid: uid,
+          ...(mine && uid ? { diet: mine.diet ?? null, care: mine.care ?? NO_CARE, coachBook: normBook(mine.coachBook), careLog: normLog(mine.careLog), leftHere: forget(get().leftHere, uid) } : {}),
+        });
       },
       setCachedUser: (u) => set({ cachedUser: u }),
 
@@ -547,7 +608,8 @@ export const useAppStore = create<AppState>()(
         const lv = (profile?.level ?? 2) as 1 | 2 | 3;
         const day = plan?.days[dayIdx];
         if (!day || !day.ids.length) return false;
-        const data: ExerciseSession[] = day.ids
+        // 오늘만 바꾼 운동이 있으면 그것까지 — 목록에 보이는 그대로 시작한다(12/29)
+        const data: ExerciseSession[] = onlyIds(day.ids, dayIdx, onlyOf(get().todayOnly, { plan, logs: get().logs, today: careDay() }))
           .filter((id) => !!exById(id))
           .map((id) => {
             const ex = exById(id);
@@ -558,6 +620,12 @@ export const useAppStore = create<AppState>()(
         set({ summary: null, session: startFitted(get(), { dayIdx, dayName: day.name, exIdx: 0, data }) });
         return true;
       },
+
+      setTodayOnly: (todayOnly) => set({ todayOnly }),
+      editBook: (fn) => set((s) => ({ coachBook: fn(normBook(s.coachBook)) })),
+      editLog: (fn) => set((s) => ({ careLog: fn(normLog(s.careLog)) })),
+
+      pickDay: (idx) => set((s) => ({ pickedDay: pickDayOf(idx, s.plan, s.logs, careDay()) })),
 
       startCustom: (name, ids, replace = false) => {
         const { session, profile } = get();
@@ -573,10 +641,17 @@ export const useAppStore = create<AppState>()(
 
       applyOnboard: (pick) => set((st) => ({ care: onboardCare(st.care, pick) })),
 
-      applyToday: (patch) => {
+      applyToday: (patch, why) => {
         const { care, session: s, profile } = get();
         const day = careDay();
-        if (!s) { set({ care: withCare(care, patch, day) }); return; }
+        const log = normLog(get().careLog);
+        // 아프다고 한 곳은 나았다고 할 때까지 이어서 챙긴다(utils/careFollow.ts)
+        const hurt = patch.pain ? hurtAfter(log.hurt, todayOf(care, day).pain, patch.pain, day) : log.hurt;
+        if (!s) {
+          const next = withCare(care, patch, day);
+          set({ care: next, careLog: { ...log, hurt, why: whyOf(log.why, care, next, day, { ...why, hurt: log.hurt }) } });
+          return;
+        }
         // 운동 중에 고른 시간은 이번 운동에만 — 오늘 또 시작할 운동까지 짧아지지 않게
         const { mins, ...rest } = patch;
         const now = Date.now();
@@ -587,7 +662,7 @@ export const useAppStore = create<AppState>()(
         };
         const until = mins === undefined ? s.fit?.until ?? null : mins == null ? null : now + mins * 60_000;
         const ctx = fitCtx(profile, prefsOf(get().restByUser, get().ownerUid));
-        set({ care: withCare(care, rest, day), session: { ...fitSession(s, ctx, t, until, now), lastActiveAt: now } });
+        set({ care: withCare(care, rest, day), careLog: { ...log, hurt }, session: { ...fitSession(s, ctx, t, until, now), lastActiveAt: now } });
       },
 
       setVal: (si, field, v) => {
@@ -726,7 +801,8 @@ export const useAppStore = create<AppState>()(
 
       forgetRestOf: (uid) => {
         if (!uid) return;
-        set({ restByUser: withoutUser(get().restByUser, uid) });
+        // 지운 계정이 두고 간 설정도 지운다. 이어서 불리는 resetAll 이 다시 남기지 않게 주인도 비운다
+        set((s) => ({ restByUser: withoutUser(s.restByUser, uid), leftHere: forget(s.leftHere, uid), ownerUid: s.ownerUid === uid ? null : s.ownerUid }));
       },
 
       goToEx: (exIdx) => {
@@ -739,12 +815,13 @@ export const useAppStore = create<AppState>()(
 
       moveEx: (delta) => get().goToEx((get().session?.exIdx ?? 0) + delta),
 
-      swapExercise: (newId) => {
+      swapExercise: (newId, at) => {
         const s = get().session;
         const target = exById(newId);
-        if (!s || !target) return;
-        if (s.data.some((x, i) => x.id === newId && i !== s.exIdx)) return; // 중복 방지
-        const cur = s.data[s.exIdx];
+        const pos = at ?? s?.exIdx ?? -1;
+        if (!s || !target || !s.data[pos]) return;
+        if (s.data.some((x, i) => x.id === newId && i !== pos)) return; // 중복 방지
+        const cur = s.data[pos];
         // 이미 끝낸 세트는 원래 종목의 기록으로 남기고, 남은 세트만 새 종목으로 잇는다
         // (12/14 검수: 2세트를 하고 바꾸면 그 2세트가 말없이 지워졌다)
         const done = cur.sets.filter((st) => st.done);
@@ -756,11 +833,12 @@ export const useAppStore = create<AppState>()(
           id: newId,
           sets: Array.from({ length: otherPart ? rxSets : Math.max(1, total - done.length) }, () => ({ w: '', r: '', done: false })),
         };
-        const data = s.data.flatMap((ex, ei) => (ei !== s.exIdx ? [ex] : done.length ? [{ ...ex, sets: done }, next] : [next]));
-        set({ session: withData(s, data, { exIdx: done.length ? s.exIdx + 1 : s.exIdx }) });
+        const data = s.data.flatMap((ex, ei) => (ei !== pos ? [ex] : done.length ? [{ ...ex, sets: done }, next] : [next]));
+        // 끝낸 세트가 남아 한 칸 늘면, 바꾼 종목을 보던 사람은 새 종목으로 · 그 뒤를 보던 사람은 보던 종목 그대로
+        set({ session: withData(s, data, { exIdx: done.length && pos <= s.exIdx ? s.exIdx + 1 : s.exIdx }) });
       },
 
-      appendExercise: (newId) => {
+      appendExercise: (newId, stay, sets) => {
         const s = get().session;
         const target = exById(newId);
         if (!s || !target) return false;
@@ -768,9 +846,31 @@ export const useAppStore = create<AppState>()(
         if (s.data.length >= LOG_MAX_EX) return false; // 12/21 기록 한 건 종목 상한(서버 규칙 30) — 안내는 화면이
         const data = [
           ...s.data,
-          { id: newId, sets: Array.from({ length: prescription(target, (get().profile?.level ?? 2) as 1 | 2 | 3).sets }, () => ({ w: '', r: '', done: false })) },
+          { id: newId, sets: Array.from({ length: sets ?? prescription(target, (get().profile?.level ?? 2) as 1 | 2 | 3).sets }, () => ({ w: '', r: '', done: false })) },
         ];
-        set({ session: withData(s, data, { exIdx: data.length - 1 }) });
+        set({ session: withData(s, data, { exIdx: stay ? s.exIdx : data.length - 1 }) });
+        return true;
+      },
+
+      undoCoachEx: (ins, out, was) => {
+        const s = get().session;
+        const mine = s?.data.filter((x) => ins.includes(x.id)) ?? [];
+        if (!s || !mine.length || mine.some((x) => x.sets.some((st) => st.done || st.w || st.r))) return false;
+        const seen = s.data[s.exIdx]?.id;
+        const kept = out ? s.data.findIndex((x) => x.id === out) : -1;
+        if (out && kept < 0) {
+          // 끝낸 세트 없이 통째로 바뀐 것 — 같은 자리에 바꾸기 전 세트 그대로(세트 수 · 적어 둔 무게)
+          const data = s.data.map((x) => (x.id === mine[0].id ? { id: out, sets: was?.length ? was.map((st) => ({ ...st })) : x.sets } : x));
+          set({ session: withData(s, data, { exIdx: s.exIdx }) });
+          return true;
+        }
+        // 끝낸 세트는 원래 종목에 남아 있다 — 바꾸기 전에 남아 있던 세트를 거기로 돌려준다(새 종목의 세트 수가 아니라)
+        const left = was?.filter((st) => !st.done).map((st) => ({ ...st })) ?? mine[0].sets;
+        const data = s.data.filter((x) => !ins.includes(x.id))
+          .map((x) => (x.id === out ? { ...x, sets: [...x.sets, ...left] } : x));
+        if (!data.length) return false;
+        const at = data.findIndex((x) => x.id === (ins.includes(seen ?? '') ? out : seen));
+        set({ session: withData(s, data, { exIdx: at >= 0 ? at : Math.min(s.exIdx, data.length - 1) }) });
         return true;
       },
 
@@ -852,8 +952,17 @@ export const useAppStore = create<AppState>()(
       setDiet: (d) => set({ diet: d }),
       setDietLoading: (v) => set({ dietLoading: v }),
 
-      addChat: (msg) => set((s) => ({ chat: [...s.chat, { at: Date.now(), ...msg }].slice(-CHAT_KEEP) })),
-      clearChat: () => set({ chat: [] }),
+      addChat: (msg) => set((s) => {
+        // 운동 중에 물은 말이면 답이 운동을 끝낸 뒤에 와도 그 운동 이야기다(12/28) — 저장된 루틴을 바꾸는 버튼이 되지 않게
+        const asked = msg.next ? [...s.chat].reverse().find((m) => m.role === 'user')?.during : undefined;
+        const during = msg.role === 'user' || msg.next ? s.session?.startedAt ?? asked : undefined;
+        return { chat: [...s.chat, { at: Date.now(), ...(during ? { during } : {}), ...msg }].slice(-CHAT_KEEP) };
+      }),
+      markCoachMeal: (msg, logged) => set((s) => ({ chat: s.chat.map((m) => (m === msg ? { ...m, logged } : m)) })),
+      markCoachMove: (msg, moved) => set((s) => ({ chat: s.chat.map((m) => (m === msg ? { ...m, moved: moved ?? undefined } : m)) })),
+      // 대화를 지우면 거기서 모아 둔 것도 지운다 — 지운 말로 '반영할까요?' 가 뜨지 않게
+      // 하루에 몇 번 말했는지 · 아프다고 누른 답 · 조심해야 하는 때는 남긴다 — 지울 때마다 다시 말을 걸지 않게
+      clearChat: () => set((s) => { const b = normBook(s.coachBook); return { chat: [], coachBook: { ...NO_BOOK, day: b.day, autos: b.autos, hints: b.hints, talk: b.talk } }; }),
       setChatBusy: (v) => set({ chatBusy: v }),
       setCoachQuota: (coachQuota) => set({ coachQuota }),
 
@@ -872,7 +981,8 @@ export const useAppStore = create<AppState>()(
       // restByUser(내가 맞춘 휴식)도 uid 열쇠라 남긴다 — 같은 계정으로 다시 들어오면 그대로, 다른 계정은 자기 칸만 읽는다.
       resetAll: () =>
         set({
-          ownerUid: null, cachedUser: null, profile: null, care: NO_CARE, plan: null, planDirtyAt: null,
+          leftHere: leave(get().leftHere, get().ownerUid, settingsOf(get())),
+          ownerUid: null, cachedUser: null, profile: null, care: NO_CARE, pickedDay: null, todayOnly: null, coachBook: NO_BOOK, careLog: NO_LOG, plan: null, planDirtyAt: null,
           session: null, summary: null,
           logs: [], weights: [], meals: [],
           diet: null, dietLoading: false,
@@ -893,10 +1003,14 @@ export const useAppStore = create<AppState>()(
       merge: (persisted, current) => {
         const late = hydrationGaveUp && !firstMergeDone;
         firstMergeDone = true;
-        if (!late) return { ...current, ...(persisted as Partial<AppState>) };
+        // 코치 수첩이 깨졌거나 칸이 모자라면 코치 탭이 오류 화면으로 멈췄다(12/29) — 불러올 때 모양을 바로잡는다
+        if (!late) { const all = { ...current, ...(persisted as Partial<AppState>) }; return { ...all, coachBook: normBook(all.coachBook), careLog: normLog(all.careLog) }; }
         const { state, droppedSession } = mergeLateHydration(persisted as Partial<AppState> | undefined, current);
+        state.coachBook = normBook(state.coachBook);
+        state.careLog = normLog(state.careLog);
         // 내가 맞춘 휴식은 계정 · 종목마다 합친다(그 사이 바꾼 값이 이긴다) — 앞 계정의 저장본이어도 그 계정 칸은 남긴다
         state.restByUser = mergeRest((persisted as Partial<AppState> | undefined)?.restByUser, current.restByUser);
+        state.leftHere = { ...(persisted as Partial<AppState> | undefined)?.leftHere, ...current.leftHere };
         // 거절 횟수도 기록마다 합친다(그 사이 센 것이 이긴다) — 줄어들면 몇 번 더 다시 올릴 뿐이라 안전한 쪽
         state.pendingRejects = { ...normMarks((persisted as Partial<AppState> | undefined)?.pendingRejects), ...normMarks(current.pendingRejects) };
         // 저장본의 진행 중 운동이 그 사이 시작한 운동에 밀렸다 — 입력한 세트가 있으면 기록 대기열로(pruneSession 과 같은 처리)

@@ -102,7 +102,8 @@ const INFO = /[?？]|어떻게|어때|몇|얼마|뭐|뭘|무엇|무슨|어떤|�
 const FEEL = /싫|힘들|힘드|힘듭|힘이|힘도|기운|마음|기분|의욕|엄두|지[쳤쳐친치]|못\s?[가-힣]{1,3}(겠|어|요)|안\s?(갈|할|가고|하고|들어|나[요고네]|잡)|그만|포기|때려|관두|소용|의미|무서|겁이|미안|아까워|쉬고\s?싶|쉴|패스|건너|맛이|정신|(^|\s)[울떨]|눈물|지겨|재미|무슨\s?운동(인가|이냐|이야|이에|이겠)/;
 /** 앞선 말이 무겁거나 조심할 이야기, 몸이 안 좋다는 이야기였다 — 이어서 "하기 싫어요" 라고 해도 쉰다 */
 const pause = (t: string): boolean => heavy(t) || SAYS_SICK.test(t) || !!careKind(t)
-  || caresFor({ intent: 'motivation', question: t, data: '', hasDiet: true }).length > 0;
+  // 앱 기능이 이어지는지 물은 것(link)은 무거운 이야기가 아니다 — 그 뒤에 명언을 달라고 해도 안 나왔다(12/28)
+  || caresFor({ intent: 'motivation', question: t, data: '', hasDiet: true }).some((c) => c.key !== 'link');
 /** 앞선 말이 길거나 모르는 낱말이 있었다 — 무슨 사정을 털어놓은 것인지 서버는 모른다. 운동이나 식단을 물은 말은 빼고 */
 const murky = (t: string): boolean => (t.length > SURE_MAX || !plain(t) || unsure(t, lineAt({ question: t, hurt: false, sig: null, nearGoal: false, streak: false })))
   && (/^(motivation|general)$/.test(routeTurn(t, []).intent) || !INFO.test(t) || FEEL.test(t));

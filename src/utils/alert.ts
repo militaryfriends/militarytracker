@@ -7,6 +7,10 @@ export interface AlertButton {
   text?: string;
   style?: 'default' | 'cancel' | 'destructive';
   onPress?: () => void;
+  /** 채운 버튼으로 보일 것(앱 안 대화상자에서만). 없으면 실행 버튼이 채워진다 */
+  main?: boolean;
+  /** 이 창의 버튼은 모두 같은 모양(utils/alertLayout.ts) */
+  even?: boolean;
 }
 
 /**

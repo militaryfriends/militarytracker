@@ -7,7 +7,7 @@
  *  · TodayTune  = 지금 걸린 것 한 줄 + '운동 조절' 글자 버튼(시트까지 품는다)
  *  · TodaySheet = 시트만(운동 중 화면은 머리줄이 버튼이라 시트만 쓴다)
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -18,6 +18,8 @@ import { colors, themed, useThemeMode } from '../theme';
 import { exById } from '../data/exercises';
 import { JOINTS, jointName, jointWords, type Joint } from '../data/joints';
 import { useAppStore, useRestPrefs, type SessionState } from '../stores/appStore';
+import { usePopup } from '../stores/popupStore';
+import { useAppLocked } from '../stores/lockStore';
 import { useCareDay } from '../hooks/useCareDay';
 import { prescription, roundMinutes, type Lv } from '../utils/prescription';
 import { restFor } from '../utils/restPref';
@@ -27,7 +29,7 @@ import {
 import { fitPick, shownMinutes, todayWords } from '../utils/tunePlan';
 import { t, tr } from '../i18n';
 
-/** 운동 중에는 '지금부터' 남은 시간이라 10분도 고를 수 있다 */
+/** 운동 중에는 '지금부터' 남은 시간이라 10분도 고를 수 있다. 원래 짧은 날도 — 25분짜리에 20분 하나만 있으면 고를 것이 없다 */
 const MINUTES_LEFT: readonly number[] = [10, ...MINUTES.filter((m) => m <= 40)];
 
 /** 오늘 고른 것을 얹은 이 날의 운동 — 오늘 · 운동 탭이 종목 수 · 세트 · 분을 같은 값으로 보이게 */
@@ -61,9 +63,10 @@ interface Source {
 }
 
 /** 지금 걸린 것 한 줄 + '운동 조절'. quiet = 걸린 것이 있을 때만 보인다 */
-export function TodayTune({ quiet, ...src }: Source & { quiet?: boolean }) {
+export function TodayTune({ quiet, ask, ...src }: Source & { quiet?: boolean; /** 값이 생기면 시트를 연다(다른 화면의 '시간 고르기'에서 온 사람) */ ask?: boolean }) {
   useThemeMode();
   const [open, setOpen] = useState(false);
+  useEffect(() => { if (ask) setOpen(true); }, [ask]);
   const care = useAppStore((s) => s.care);
   const now = todayOf(care, useCareDay());
   const on = isOn(now);
@@ -90,6 +93,8 @@ export function TodaySheet({ onClose, ...src }: Source & { onClose: () => void }
 
 function Sheet({ ids, days, dayIdx, onOtherDay, preset, onApplied, session, onClose }: Source & { session: SessionState | null; onClose: () => void }) {
   useThemeMode();
+  usePopup(true);
+  const locked = useAppLocked();
   const insets = useSafeAreaInsets();
   const profile = useAppStore((s) => s.profile);
   const care = useAppStore((s) => s.care);
@@ -122,7 +127,7 @@ function Sheet({ ids, days, dayIdx, onOtherDay, preset, onApplied, session, onCl
   const plain = useMemo(() => fitToday(base, ctx, { pain, light, leftSec: cap != null ? cap * 60 : null }), [base, ctx, pain, light, cap]);
   // 코치에게 "45분밖에 없어요" 라고 한 값 · 지금 남은 시간도 고를 수 있게 넣는다. 거기에 붙은 값(39분 옆의 40분)은 뺀다
   const extra = [startMin, preset?.mins].filter((m): m is number => m != null);
-  const opts = [...new Set([...(session ? MINUTES_LEFT : MINUTES).filter((m) => !session || !extra.some((x) => x !== m && Math.abs(x - m) <= 3)), ...extra])]
+  const opts = [...new Set([...(session || plain.sec <= 30 * 60 ? MINUTES_LEFT : MINUTES).filter((m) => !session || !extra.some((x) => x !== m && Math.abs(x - m) <= 3)), ...extra])]
     .filter((m) => m * 60 < plain.sec || m === chosen).sort((a, b) => b - a);
 
   const restOf = (id: string) => {
@@ -158,7 +163,7 @@ function Sheet({ ids, days, dayIdx, onOtherDay, preset, onApplied, session, onCl
   // 남는 종목이 없는데 '약 10분'이라고 하면 거짓말이다(어깨 · 팔꿈치가 다 아픈 가슴날)
   const none = rows.length === 0 && base.length > 0;
   return (
-    <Modal visible transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
+    <Modal visible={!locked} transparent animationType="slide" statusBarTranslucent onRequestClose={onClose}>
       <View style={s.dim}>
         <PressableScale haptic={false} scaleTo={1} style={s.dimTap} onPress={onClose} accessibilityLabel={t('닫기')} />
         <View style={[s.sheet, { paddingBottom: Math.max(insets.bottom, 14) + 6 }]}>
@@ -196,6 +201,8 @@ function Sheet({ ids, days, dayIdx, onOtherDay, preset, onApplied, session, onCl
               })}
             </View>
             {pain.length ? <Text style={s.note}>끌 때까지 계속 피해요. 하다가 아프면 멈추고, 오래가면 진료부터 받으세요.</Text> : null}
+            {/* 무료로 쓰는 사람에게는 이 말을 할 다른 자리가 없다(코치는 유료, 12/30) */}
+            <Text style={s.note}>가슴이 답답하거나 숨이 차고 어지러우면 바로 멈추고 앉으세요. 나아지지 않으면 119에 전화하세요.</Text>
 
             <Text style={s.label}>컨디션</Text>
             <Segmented label={t('컨디션')} value={light ? 'light' : 'usual'} onChange={(v) => setLight(v === 'light')}

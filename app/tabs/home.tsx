@@ -19,6 +19,8 @@ import { colors, themed, useThemeMode } from '../../src/theme';
 import { useAppStore } from '../../src/stores/appStore';
 import { undockSession } from '../../src/stores/sessionDock';
 import { TodayTune, useTodayFit } from '../../src/components/TodaySheet';
+import { useDayIds, useTodayDay } from '../../src/hooks/useTodayDay';
+import { eatenOn } from '../../src/utils/todayEaten';
 import { focusFits } from '../../src/utils/todayFit';
 import { useAuthStore } from '../../src/stores/authStore';
 import { TodayTip, useTipInView } from '../../src/components/TodayTip';
@@ -28,20 +30,25 @@ import { cardioRec, cardioStrategy } from '../../src/utils/cardioRec';
 import { STRATEGY } from '../../src/utils/projection';
 import { exById } from '../../src/data/exercises';
 import ExerciseMedia from '../../src/components/ExerciseMedia';
-import { nextDayIdx, weekStreak, currentStreakDays, totalSets } from '../../src/utils/stats';
+import { mediaRank } from '../../src/data/mediaAlias';
+import { useMediaItems } from '../../src/stores/mediaStore';
+import { weekStreak, currentStreakDays, lateFinish, totalSets } from '../../src/utils/stats';
 import { HomeHero } from '../../src/components/body/HomeHero';
 import { FONT, PressableScale, PRESS_SCALE } from '../../src/ui';
+import { RestNote } from '../../src/components/RestSetting';
+import { MonthRow } from '../../src/components/MonthCard';
 import { calcBodyStats, weighedThisWeek } from '../../src/utils/body';
+import { openStoreReview } from '../../src/services/storeReview';
 import { uploadLocalWeights } from '../../src/services/bodyService';
 import { mergeByCreatedAt } from '../../src/utils/merge';
 import { eunNeunOf } from '../../src/utils/josa';
 import { localDate } from '../../src/services/workoutService';
+import { useResting } from '../../src/hooks/useResting';
 import { useScreenSize } from '../../src/ui/screenSize';
 import { TabFade } from '../../src/components/TabBar';
 import { fmtDate, t, tr } from '../../src/i18n';
 
 const DOW = ['월', '화', '수', '목', '금', '토', '일'];
-const NO_IDS: string[] = [];
 
 export default function HomeScreen() {
   useThemeMode();
@@ -53,21 +60,28 @@ export default function HomeScreen() {
   const touring = useGuideStore((s) => s.tour > 0);
   const tipView = useTipInView();
   const plan = useAppStore((s) => s.plan);
+  const media = useMediaItems();
   const profile = useAppStore((s) => s.profile);
   const logs = useAppStore((s) => s.logs);
   const weights = useAppStore((s) => s.weights);
   const project = useAppStore((s) => s.project);
-  const { width } = useScreenSize();
+  const meals = useAppStore((s) => s.meals);
+  const { width, height } = useScreenSize();
+  // 키가 작은 폰(아이폰 SE 등)에서는 사전 신청 물음을 '오늘 할 일' 아래로. 위에 있으면 '시작'이 탭 바 뒤로 밀린다.
+  // 처음 크기로 정해 둔다 : 번호를 적다 자판이 올라와 높이가 줄어도 열린 창이 닫히지 않게(12/30)
+  const [low] = useState(height < 700);
+  const resting = !!useResting();
   const startSession = useAppStore((s) => s.startSession);
   // 운동을 잠깐 접어 두고 온 동안(12/26) — 새로 시작하지 않고 하던 운동으로 돌아간다
   const going = useAppStore((s) => !!s.session);
   // 오늘 할 날을 홈에서 바로 바꾼다(12/24 테스터: "무조건 푸시데이부터 시작해야 함? 풀 하고 싶은데" — 운동 탭 위쪽 번호를 못 찾았다)
-  const [pick, setPick] = useState<number | null>(null);
+  const { idx: dayIdx, other: dayPicked } = useTodayDay();
+  const pickDay = useAppStore((s) => s.pickDay);
   const [choosing, setChoosing] = useState(false);
   const logCount = useAppStore((s) => s.logs.length);
   const planDays = useAppStore((s) => s.plan?.days.length ?? 0);
-  // 운동을 끝냈거나 플랜이 바뀌면 고른 날을 잊는다 — 다음 차례부터 다시
-  useEffect(() => { setPick(null); setChoosing(false); }, [logCount, planDays]);
+  // 운동을 끝냈거나 플랜이 바뀌면 날 고르기를 접는다(고른 날이 풀리는 것은 utils/todayDay.ts)
+  useEffect(() => { setChoosing(false); }, [logCount, planDays, going]);
   const hydrating = useAuthStore((s) => s.hydrating);
   const uid = useAuthStore((s) => s.user?.uid);
 
@@ -87,11 +101,9 @@ export default function HomeScreen() {
   // 월 = 0 … 일 = 6 (이번 주 칸과 같은 순서)
   const todayDow = (new Date().getDay() + 6) % 7;
 
-  const nextIdx = nextDayIdx(logs, plan);
-  const dayPicked = pick !== null && pick !== nextIdx && (plan?.days[pick]?.ids.length ?? 0) > 0;
-  const dayIdx = dayPicked ? (pick as number) : nextIdx;
   // 종목 수 · 세트 · 분 — '운동 조절' 에서 고른 것(아픈 곳 · 시간 · 컨디션)까지 얹어, '시작'을 누르면 나오는 그대로(12/25)
-  const fit = useTodayFit(plan?.days[dayIdx]?.ids ?? NO_IDS);
+  const dayIds = useDayIds(dayIdx);
+  const fit = useTodayFit(dayIds);
 
   const planChecked = useAuthStore((st) => st.planChecked);
   const loading = !plan && (hydrating || !planChecked || !hasHydrated());
@@ -130,41 +142,49 @@ export default function HomeScreen() {
 
   const day = plan.days[dayIdx];
   const dayChip = (d: { name: string; ids: string[] }, i: number, fill: boolean) => (d.ids.length ? (
-    <PressableScale key={`${d.name}-${i}`} haptic="select" style={[s.dayChip, fill && s.dayChipFill, i === dayIdx && s.dayChipOn]} onPress={() => setPick(i)}
+    <PressableScale key={`${d.name}-${i}`} haptic="select" style={[s.dayChip, fill && s.dayChipFill, i === dayIdx && s.dayChipOn]} onPress={() => pickDay(i)}
       accessibilityRole="button" accessibilityState={{ selected: i === dayIdx }} accessibilityLabel={t('{v}일차, {name}', { v: i + 1, name: d.name })}>
       <Text noTr style={[s.dayChipNum, i === dayIdx && s.dayChipOnTxt]} maxFontSizeMultiplier={1.2}>{String(i + 1)}</Text>
       <Text style={[s.dayChipTxt, fill && s.dayChipTxtFill, i === dayIdx && s.dayChipOnTxt]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} maxFontSizeMultiplier={1.2}>{d.name}</Text>
     </PressableScale>
   ) : null);
-  const streak = weekStreak(logs);
+  // 자정을 넘겨 끝낸 운동 — 몇 시간은 시작한 날의 카드와 그 주의 횟수를 그대로 보여 준다(12/31)
+  const late = lateFinish(logs);
+  const trainDate = late ? new Date(`${late.date}T12:00:00`) : new Date();
+  const streak = weekStreak(logs, trainDate);
   const streakDays = currentStreakDays(logs);
-  const weekSets = totalSets(logs, { weekOnly: true });
+  const weekSets = totalSets(logs, { weekOnly: true, at: trainDate });
   // 이번 주 운동 횟수를 목표 일수와 대비해 보여준다
   const weekDone = streak.filter(Boolean).length;
   // 목표 일수는 플랜(루틴)의 데이 수 — 프로필의 주 N일과 프리셋 루틴이 다를 수 있다
   const weekGoal = Math.max(1, plan.days.length);
   const todayStr = localDate(new Date());
-  const todaySets = logs.filter((l) => l.date === todayStr).reduce((a, l) => a + l.totalSets, 0);
+  const trainDay = localDate(trainDate);
+  const todaySets = logs.filter((l) => l.date === trainDay).reduce((a, l) => a + l.totalSets, 0);
 
   // 오늘 할 일 — 운동 한 줄 + 식단 · 체중 (한 일은 흰 체크, 지금 할 것 하나만 빨강)
   const lv = (profile?.level ?? 2) as 1 | 2 | 3;
   const workoutDone = todaySets > 0;
+  const restTop = low && resting && !going;
   // 오늘 운동을 끝냈고 다른 날도 안 골랐다 — 카드는 '한 운동'을 보여 준다
   const finished = workoutDone && !dayPicked;
-  const firstId = fit.items[0]?.id ?? day.ids[0];
+  // 그림 자리 — 그날 종목 가운데 영상이나 사진이 있는 첫 종목. 첫 종목이 글로 안내하는 종목이면 '하체'라는 글자만 떠서 요일 이름과 어긋났다(12/26)
+  const firstId = fit.items[0]?.id ?? dayIds[0];
+  const picId = fit.items.find((x) => mediaRank(media, x.id) < 2)?.id ?? null;
   // 이름이 이미 부위를 말하면('하체' · '가슴 · 어깨') 부위 줄을 또 적지 않는다
   const parts = (x: string) => x.split(/\s*·\s*/);
   // 아픈 곳 때문에 종목이 바뀐 날은 루틴의 소개 줄('벤치 · 인클라인')이 목록과 달라 적지 않는다
   const focus = !focusFits(fit) || parts(day.name).some((p) => parts(day.focus).includes(p)) ? '' : day.focus;
-  const doneName = logs.find((l) => l.date === todayStr && l.totalSets > 0)?.dayName;
+  const doneName = logs.find((l) => l.date === trainDay && l.totalSets > 0)?.dayName;
   const lastW = weights.reduce<(typeof weights)[number] | null>((a, w) => (!a || w.date > a.date ? w : a), null);
   // 내 몸 카드와 같은 판정(12/21 검수 S3-1)
   const weighed = weighedThisWeek(weights);
   const doneCount = (workoutDone ? 1 : 0) + (weighed ? 1 : 0);
   const stats = calcBodyStats(profile, weights, project);
+  const eaten = eatenOn(meals, uid, todayStr);
   const weekday = fmtDate(new Date(), { weekday: 'long' });
   // 오늘의 팁은 끝낸 날이면 방금 한 운동에 맞춘다 — day 는 이미 다음 차례다
-  const tipIds = finished ? doneIds(logs, todayStr) : fit.items.map((x) => x.id);
+  const tipIds = finished ? doneIds(logs, trainDay) : fit.items.map((x) => x.id);
   const strategy = profile ? cardioStrategy(profile, project) : undefined;
   // 목표를 '근육'으로만 고르고 방식은 안 고른 사람도 증량 중이다(calcBodyStats 와 같은 판정)
   const phase = strategy ? STRATEGY[strategy].phase : profile?.goal === 'muscle' ? 'gain' : undefined;
@@ -191,39 +211,42 @@ export default function HomeScreen() {
             {workoutDone ? t('{weekday}, 오늘 운동 끝', { weekday }) : t('{weekday}, {name}', { weekday, name: tr(day.name) })}
           </Text>
         </View>
-        {/* 의견 · 오류 보내기 — 누구나 홈에서 바로(12/23, 예전엔 '내 몸' 탭 위에 있었다) */}
-        <PressableScale hitSlop={8} style={s.fbBtn} onPress={() => router.push('/profile/feedback?from=home' as never)}
-          accessibilityRole="button" accessibilityLabel={t('의견 · 오류 보내기')}>
-          <Ionicons name="chatbubble-ellipses-outline" size={20} color={colors.mid} />
-          <Text style={s.fbTxt}>의견</Text>
+        {/* 언제든 스토어 리뷰로(12/29 대표). 답이 필요한 오류 · 불편은 설정의 '의견 · 오류 보내기' */}
+        <PressableScale hitSlop={8} style={s.fbBtn} onPress={() => { void openStoreReview(); }}
+          accessibilityRole="button" accessibilityLabel={t('스토어에 리뷰 쓰기')}>
+          <Ionicons name="star-outline" size={20} color={colors.mid} />
+          <Text style={s.fbTxt}>리뷰</Text>
         </PressableScale>
       </View>
 
       <ScrollView ref={scrollRef} style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false} scrollEnabled={!touring} {...tipView.scroll}>
-        <HomeHero avatarW={Math.round(Math.min(168, (Math.min(width, 480) - 40) * 0.44))} />
+        <HomeHero avatarW={Math.round(Math.min(168, (Math.min(width, 480) - 40) * (height < 600 ? 0.36 : 0.44)))} />
         <RemeasureNote />
-        <WaitlistNote />
+        {low ? null : <WaitlistNote />}
         <InviteCard />
 
         {logs.length === 0 ? <ScreenTip k="firstWorkout" text="첫 운동을 시작해 볼까요? 아래 '시작'을 누르면 바로 시작해요." /> : null}
 
         {/* 오늘 할 일 — 둘러보기가 밝히는 자리. 오늘 운동을 마쳤으면 버튼이 '다음 운동'이라 둘러보기 글도 다르다 */}
         <View ref={guideSpot(workoutDone ? 'home-done' : 'home-today')} style={s.sheet} collapsable={false}>
-          <View style={s.sheetHead}>
+          {/* 작은 폰에서 쉬는 동안에는 '0 / 2 완료' 대신 쉬는 줄이 머리에 온다 : 둘 다 두면 '시작'이 탭 막대에 가린다(12/30) */}
+          {restTop ? <View style={s.restHead}><RestNote /></View> : <View style={s.sheetHead}>
             <Text style={s.sheetTitle} accessibilityRole="header">오늘 할 일</Text>
             <Text style={s.sheetMeta}><Text style={s.sheetNum}>{doneCount}</Text> / 2 완료</Text>
-          </View>
+          </View>}
           {/* 운동 칸 — 썸네일 · 이름 · 버튼, 그 아래에 몇 일차 · 부위를 같은 칸 안에 둔다(칸 밖에 떠 있던 한 줄, 11/27 배치 점검) */}
           <View style={s.mainBox}>
+            {going || restTop ? null : <RestNote />}
             <View style={[s.mainRow, workoutDone && s.mainRowDone]}>
-              <PressableScale onPress={() => router.push(`/exercise/${firstId}`)} accessibilityLabel={t('첫 종목 자세 보기')}>
-                <ExerciseMedia exId={firstId} rounded={13} style={s.mainThumb} dim={0.2} />
+              {/* 폭 320 폰에서는 그림을 빼고 글 자리를 넓힌다 : 글이 다섯 줄로 접히며 '시작'을 아래로 밀었다(일본어, 12/30). 자세는 운동 탭에 그대로 있다 */}
+              {(picId && width >= 340) || workoutDone ? <PressableScale onPress={() => router.push(`/exercise/${picId ?? firstId}`)} accessibilityLabel={picId === firstId ? t('첫 종목 자세 보기') : t('자세 보기')}>
+                <ExerciseMedia exId={picId ?? firstId} rounded={13} style={s.mainThumb} dim={0.2} />
                 {workoutDone ? (
                   <View style={[s.tick, s.tickOn, s.thumbTick]}>
                     <Ionicons name="checkmark" size={13} color={colors.bg} />
                   </View>
                 ) : null}
-              </PressableScale>
+              </PressableScale> : null}
               <View style={workoutDone ? s.mainTxtDone : s.mainTxt}>
                 {/* 끝낸 날은 '오늘 한 운동'을 보여 준다 — 예전엔 다음 날 루틴 이름 아래에 '오늘 3세트 완료'가 붙어 무엇을 끝냈는지 헷갈렸다 */}
                 <Text style={s.mainName} numberOfLines={2}>{finished && doneName ? doneName : day.name}</Text>
@@ -245,9 +268,10 @@ export default function HomeScreen() {
               {finished ? (
                 <Text style={s.focus} numberOfLines={1}>{t('다음 차례 · {name} · {focus}', { name: day.name, focus: day.focus })}</Text>
               ) : (
-                <View style={s.tune}><TodayTune ids={day.ids} days={plan.days} dayIdx={dayIdx} onOtherDay={setPick} /></View>
+                <View style={s.tune}><TodayTune ids={dayIds} days={plan.days} dayIdx={dayIdx} onOtherDay={pickDay} /></View>
               )}
-              {plan.days.length > 1 ? (
+              {/* 하던 운동을 접어 둔 동안에는 날을 바꿀 수 없다 */}
+              {going ? null : plan.days.length > 1 ? (
                 <PressableScale haptic="select" style={s.otherDay} hitSlop={6} onPress={() => setChoosing((v) => !v)}
                   accessibilityRole="button" accessibilityState={{ expanded: choosing }} accessibilityLabel={t('다른 날 하기')}>
                   <Text style={s.otherDayTxt} numberOfLines={1} maxFontSizeMultiplier={1.2}>다른 날 하기</Text>
@@ -284,11 +308,16 @@ export default function HomeScreen() {
             </>
           ) : null}
           <TodayRow icon="restaurant-outline" title="오늘 식단" onPress={() => router.push('/tabs/diet')}
-            sub={stats ? t('하루 {n}kcal · 단백질 {protein}g', { n: stats.kcal.toLocaleString(), protein: stats.protein }) : '끼니별 식단 보기'} />
+            sub={stats && eaten ? t('{a} / {n}kcal · 단백질 {p} / {protein}g', { a: eaten.kcal.toLocaleString(), n: stats.kcal.toLocaleString(), p: eaten.p, protein: stats.protein })
+              : eaten ? t('먹은 것 약 {n}kcal', { n: eaten.kcal.toLocaleString() })
+              : stats ? t('하루 {n}kcal · 단백질 {protein}g', { n: stats.kcal.toLocaleString(), protein: stats.protein }) : '끼니별 식단 보기'} />
         </View>
 
+        {low ? <WaitlistNote /> : null}
+        {/* 결제일이 다가온 달에만 한 줄(12/29) : 시작 버튼을 밀지 않게 '오늘 할 일' 아래 */}
+        <MonthRow />
         {/* 테스터 카드는 '오늘 할 일' 아래 — 위에 있으면 360dp 폰에서 '시작' 버튼이 탭 바 뒤로 밀린다(12/24 에뮬레이터).
-            의견 보내기는 위 머리줄의 '의견' 버튼으로도 늘 열린다 */}
+            같은 화면은 설정의 '의견 · 오류 보내기'로도 열린다 */}
         <TesterCard />
 
         {/* 이번 주 — 탭하면 운동 기록으로 */}
@@ -372,6 +401,7 @@ const s = themed(() => StyleSheet.create({
     backgroundColor: colors.panel, borderRadius: 28, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 6,
     marginBottom: 12, borderWidth: 1, borderColor: colors.line2,
   },
+  restHead: { paddingHorizontal: 4 },
   sheetHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', paddingHorizontal: 4, marginBottom: 10 },
   sheetTitle: { fontSize: 16, fontWeight: '700', color: colors.ink },
   sheetMeta: { fontSize: 13, color: colors.mid },

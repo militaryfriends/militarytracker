@@ -14,8 +14,9 @@ import { PressableScale } from '../ui';
 import { colors, themed, useThemeMode } from '../theme';
 import { useAppStore, useRestPrefs } from '../stores/appStore';
 import { useCareDay } from '../hooks/useCareDay';
+import { useDayIds, useTodayDay } from '../hooks/useTodayDay';
 import { tuneAsk } from '../utils/coachAsk';
-import { doneToday, nextDayIdx } from '../utils/stats';
+import { doneToday } from '../utils/stats';
 import { fitCtx, todayOf } from '../utils/todayFit';
 import { planTune, type TunePlan } from '../utils/tunePlan';
 import { t } from '../i18n';
@@ -34,11 +35,12 @@ export function CoachTune({ question, at, before }: { question: string; at?: num
   const logs = useAppStore((s) => s.logs);
   const profile = useAppStore((s) => s.profile);
   const prefs = useRestPrefs();
-  const dayIdx = plan?.days.length ? nextDayIdx(logs, plan) : -1;
+  const { idx: dayIdx } = useTodayDay();
   const day = plan?.days[dayIdx];
+  const ids = useDayIds(dayIdx);
   const tune = useMemo(
-    () => planTune(ask, { ids: day?.ids ?? [], ctx: fitCtx(profile, prefs), session, today: todayOf(care, today), now: Date.now(), done: doneToday(logs) }),
-    [ask, day, profile, prefs, session, care, today, logs],
+    () => planTune(ask, { ids, ctx: fitCtx(profile, prefs), session, today: todayOf(care, today), now: Date.now(), done: doneToday(logs) }),
+    [ask, ids, profile, prefs, session, care, today, logs],
   );
   if (!ask) return null;
   if (applied && !open) {
@@ -62,7 +64,7 @@ export function CoachTune({ question, at, before }: { question: string; at?: num
       </PressableScale>
       {open ? (
         <TodaySheet preset={open.next} onClose={() => setOpen(null)} onApplied={() => setApplied(true)}
-          {...(session || !day || !plan ? {} : { ids: day.ids, days: plan.days, dayIdx })} />
+          {...(session || !day || !plan ? {} : { ids, days: plan.days, dayIdx })} />
       ) : null}
     </>
   );

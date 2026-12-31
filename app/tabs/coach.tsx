@@ -9,42 +9,58 @@
 import { ScreenTip } from '../../src/components/ScreenTip';
 import { useGuideSpots } from '../../src/stores/guideStore';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
+import { Dimensions,
   View, TextInput, StyleSheet, FlatList,
-  KeyboardAvoidingView, Platform, ActivityIndicator,
+  Keyboard, KeyboardAvoidingView, Platform, ActivityIndicator, AppState,
 } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { doneToday, nextDayIdx } from '../../src/utils/stats';
+import { useToday } from '../../src/hooks/useToday';
+import { dayIdsNow, todayDayNow } from '../../src/hooks/useTodayDay';
+import { doneToday } from '../../src/utils/stats';
 import { phaseLabel } from '../../src/utils/phaseLabel';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { Screen, TopBar } from '../../src/components/ui';
 import { ProLock } from '../../src/components/ProLock';
 import { MealCard, WarningCard } from '../../src/components/CoachCards';
+import { CoachMealLog } from '../../src/components/CoachMealLog';
+import { CoachNext } from '../../src/components/CoachNext';
+import { CoachHeard } from '../../src/components/CoachHeard';
+import { clearDraft, useCoachDraft } from '../../src/stores/coachDraftStore';
+import { ownWords, type MealsAsk } from '../../src/utils/mealsAsk';
+import { noteTalk } from '../../src/services/coachTalkNow';
+import { answerHere } from '../../src/services/coachAnswer';
+import { heardAt, hearReply } from '../../src/services/coachDo';
+import { openAsk } from '../../src/stores/coachAskStore';
+import { askedRoutine } from '../../src/utils/coachHearPlan';
+import { CoachText } from '../../src/components/CoachText';
 import { reportAiReply, REPORT_REASONS } from '../../src/services/aiReport';
+import { openWithShot } from '../../src/services/feedbackShot';
 import { showAlert } from '../../src/utils/alert';
 import { CoachThinking } from '../../src/components/CoachThinking';
 import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
 import { CoachTune } from '../../src/components/CoachTune';
-import { saidBefore, tuneAsk } from '../../src/utils/coachAsk';
+import { alarmFirst, saidBefore, saidUntil, tuneAsk } from '../../src/utils/coachAsk';
+import { hasAiConsent } from '../../src/services/aiConsent';
 import { coachToday } from '../../src/utils/coachToday';
 import { careDay, fitCtx, todayOf } from '../../src/utils/todayFit';
 import { useAuthStore } from '../../src/stores/authStore';
+import { coachHelloOn, setCoachHello } from '../../src/stores/coachHello';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { useKeyboardInset, useKeyboardOpen } from '../../src/hooks/useKeyboardInset';
 import { useTabSpace } from '../../src/components/TabBar';
-import { LEVEL_LABEL, PART_LABEL, PART_ORDER, exById } from '../../src/data/exercises';
+import { LEVEL_LABEL, PART_LABEL, exById } from '../../src/data/exercises';
 import { cardioById } from '../../src/data/cardio';
 import { calcBodyStats, FOOD_LABEL, goalLabel } from '../../src/utils/body';
-import { setsByPart } from '../../src/utils/stats';
+import { coachKey, setsByPart, shownParts } from '../../src/utils/stats';
 import {
   askCoach, AIUnavailable, AiConsentDeclined, SubscriptionRequired, QuotaExceeded, CoachQuota, CoachMessage, newCoachReqId,
 } from '../../src/services/aiService';
 import { PressableScale, haptic } from '../../src/ui';
 import { getLang, t, tr } from '../../src/i18n';
-import { careKind, careReply, helpLine } from '../../src/utils/coachCare';
+import { careAfter, careKind, careReply, helpLine } from '../../src/utils/coachCare';
 import { coachChips } from '../../src/utils/coachChips';
 import { loadDietPref, setDietPref, useDietPref } from '../../src/services/coachDiet';
 import { projectNow } from '../../src/components/body/progress';
@@ -98,6 +114,22 @@ export default function CoachScreen() {
       router.setParams({ ask: undefined } as never);
     }
   }, [ask, router]);
+  // 식단 탭이 적어 준 글 — 쓰던 말이 있으면 지우지 않고 그 위에 붙인다. 보내는 것은 회원이다
+  const draft = useCoachDraft();
+  const given = useRef<MealsAsk | null>(null);
+  const inLines = input.split('\n').length;
+  /** 웹에서만 쓴다 — 접히는 줄까지 어림한 줄 수(한글 · 한자는 두 칸으로) */
+  const inRows = Platform.OS === 'web' ? input.split('\n').reduce((n, x) => n + Math.max(1, Math.ceil(x.replace(/[^\x00-\x7f]/g, '00').length / Math.max(16, (Dimensions.get('window').width - 128) / 8.8))), 0) : 0;
+  useEffect(() => {
+    if (!draft.ask) return;
+    if (draft.uid === uid) {
+      const { text } = draft.ask;
+      const was = given.current?.text;
+      given.current = draft.ask;
+      setInput((cur) => { const mine = (was && cur.startsWith(was) ? cur.slice(was.length) : cur).trim(); return (mine ? `${text}\n${mine}` : text).slice(0, 1000); });
+    }
+    clearDraft();
+  }, [draft, uid]);
   // 남은 코치 대화 횟수 — 서버가 응답에 실어 준다. 실제 차단도 서버가 한다.
   // 받은 날(한국 날짜)을 같이 둔다 — 밤에 다 쓰고 앱을 켜 둔 채 다음 날 돌아오면 잠긴 채였다(12/21 코치 검수 S2-1). 날이 바뀌면 서버 판단에 맡긴다
   // 기기에 남긴다(appStore.coachQuota, 12/21 코치 흐름 S3) — 앱을 다시 켜도 다 쓴 날이면 입력칸이 잠겨 보인다. 값은 늘 서버가 준 것
@@ -113,11 +145,16 @@ export default function CoachScreen() {
   const aiWeights = useMemo(() => weights.filter((w) => w.src !== 'health'), [weights]);
 
   // 처음 화면의 빠른 질문 — 누르면 바로 보낸다. 기기에 있는 상태(오늘 운동 · 오늘 먹은 것 · 체크인 날)만 보고 고른다(12/21, utils/coachChips.ts).
-  // 서버를 읽지 않는다. 시각 · 날짜가 바뀌는 것은 탭에 들어올 때 다시 본다(seenAt)
+  // 서버를 읽지 않는다. 시각 · 날짜가 바뀌는 것은 탭에 들어올 때 · 앱에 돌아올 때 · 자정에 다시 본다(seenAt)
   const dietPref = useDietPref(uid);
   useEffect(() => { void loadDietPref(uid); }, [uid]);
   const [seenAt, setSeenAt] = useState(() => Date.now());
-  useFocusEffect(useCallback(() => { setSeenAt(Date.now()); }, []));
+  const day = useToday();
+  useFocusEffect(useCallback(() => {
+    setSeenAt(Date.now());
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') setSeenAt(Date.now()); });
+    return () => sub.remove();
+  }, [day]));
   const quick = useMemo(() => {
     const now = new Date(seenAt);
     const today = localDate(now);
@@ -126,7 +163,8 @@ export default function CoachScreen() {
     // 체크인 날 — 홈 카드와 같은 계산(progress.ts). 멈춘 프로젝트 · 기간이 끝난 프로젝트는 보지 않는다
     const proj = bodyProject && bodyProject.status === 'active' ? projectNow(bodyProject, checkins, aiWeights, seenAt) : null;
     return coachChips({
-      workoutDone: logs.some((l) => l.date === today),
+      // 유산소만 한 날은 아직 끝낸 것이 아니다 — 오늘 탭은 '풀데이 시작'인데 코치는 '오늘 운동 기록 어땠어?'를 내밀었다(12/28)
+      workoutDone: doneToday(logs),
       mealCount: eatenToday.length,
       eaten: eatenToday.reduce((a, m) => a + m.kcal, 0),
       target: st ? Number(st.kcal) : null,
@@ -139,6 +177,7 @@ export default function CoachScreen() {
   const context = useCallback((): string => {
     const st = calcBodyStats(profile, aiWeights, bodyProject);
     const vol = setsByPart(logs, { weekOnly: true });
+    const day = plan?.days[todayDayNow().idx];
     const planTxt = plan
       ? plan.days.map((d) => `${d.name}: ${d.ids.map((id) => exById(id)?.n ?? '').join(', ')}`).join(' / ')
       : '없음';
@@ -156,9 +195,9 @@ export default function CoachScreen() {
         + t('식사 {FOOD_LABEL}, 알레르기 · 못 먹는 음식 {v}', { FOOD_LABEL: FOOD_LABEL[profile.food], v: profile.allergy?.trim() || '없음' })] : []),
       t('현재 플랜: {planTxt}', { planTxt }),
       // 오늘 할 데이 — "어깨가 아픈데 오늘 가슴?" 에 오늘이 등 데이라는 걸 답에 쓰게(검수 4)
-      ...(plan?.days.length ? [t('오늘 할 데이: {v} ({length}종목)', { v: plan.days[nextDayIdx(logs, plan)]?.name ?? '-', length: (plan.days[nextDayIdx(logs, plan)]?.ids ?? []).length })] : []),
+      ...(day ? [t('오늘 할 데이: {v} ({length}종목)', { v: day.name, length: dayIdsNow().length })] : []),
       t('최근 기록: {logTxt}', { logTxt }),
-      t('이번 주 부위별 세트: {join}', { join: PART_ORDER.map((p) => `${PART_LABEL[p]} ${vol[p]}`).join(', ') }),
+      t('이번 주 부위별 세트: {join}', { join: shownParts(vol).map((p) => `${PART_LABEL[p]} ${vol[p]}`).join(', ') }),
       // 내 변화 프로젝트 요약 한 단락 — 숫자는 엔진 값(서버 프롬프트 규칙: 바꾸거나 새로 만들지 않는다)
       ...(bodyProject && bodyProject.status === 'active'
         ? [t('내 변화 프로젝트: {name}({months}개월, {slice} 시작). ', { name: bodyProject.name, months: bodyProject.months, slice: bodyProject.startedAt.slice(0, 10) })
@@ -170,7 +209,11 @@ export default function CoachScreen() {
 
   // 식단 기록 보기 — 서버가 물을 때라고 알려 준 답 뒤에만 카드가 뜬다. 앱을 다시 켜면 다음 답 때 다시 묻는다(고르기 전까지)
   const [askDiet, setAskDiet] = useState(false);
+  /** 카드가 떠 있어 아직 고르지 않았나 — 빠르게 두 번 누르면 같은 말이 두 줄 생겼다(12/29) */
+  const dietOpen = useRef(false);
   function pickDiet(v: 'yes' | 'no') {
+    if (!dietOpen.current) return;
+    dietOpen.current = false;
     setAskDiet(false);
     void setDietPref(uid, v);
     addChat({
@@ -186,7 +229,7 @@ export default function CoachScreen() {
     const q = history[history.length - 1];
     const now = useAppStore.getState();
     return coachToday({
-      ids: now.plan?.days[nextDayIdx(now.logs, now.plan)]?.ids ?? [],
+      ids: dayIdsNow(),
       today: todayOf(now.care, careDay()), ctx: fitCtx(now.profile, restPrefs), session: now.session, now: Date.now(),
       name: (id) => tr(exById(id)?.n ?? ''),
       done: doneToday(now.logs),
@@ -216,6 +259,8 @@ export default function CoachScreen() {
     if (care && !(care === 'reaction' && canCoach && !coachEmpty)) {
       if (!preset) setInput('');
       const s = careReply(care, getLang());
+      // 이 말은 answerHere 까지 가지 않는다 — 여기서 때를 적어야 대화를 지운 뒤에도 2D 코치가 먼저 말을 걸지 않는다(12/29)
+      noteTalk(text, Date.now());
       addChat({ role: 'user', content: text });
       addChat({ role: 'assistant', content: s.text, meal: null, warning: s.warning, cheer: null, next: null });
       return;
@@ -230,8 +275,18 @@ export default function CoachScreen() {
       if (!preset) setInput('');
       // 질문마다 새 요청 id — 질문 말풍선에 같이 두어 앱을 껐다 켠 뒤의 '다시 보내기'도 같은 id 를 쓴다(12/21 S2)
       const reqId = newCoachReqId();
-      addChat({ role: 'user', content: text, reqId });
-      await askNow(text, [...chat, { role: 'user', content: text, reqId }], preset, reqId);
+      // 식단 · 운동 이야기는 수첩에 적어 둔다. "반영해줘" · "푸시업 추가해줘" 는 앱이 바로 받아 코치 창을 연다(services/coachAnswer.ts)
+      const at = Date.now();
+      // 식단 탭에서 옮겨 온 끼니는 이미 담은 것이다 — 회원이 덧붙인 말만 새로 듣는다
+      const here = answerHere(text, at, chat, ownWords(text, given.current));
+      if (here) {
+        addChat({ role: 'user', content: text, at, notice: true });
+        addChat({ role: 'assistant', content: here.say, notice: true });
+        if (here.view) { Keyboard.dismiss(); openAsk(here.view); }
+        return;
+      }
+      addChat({ role: 'user', content: text, reqId, at });
+      await askNow(text, [...chat, { role: 'user', content: text, reqId, at }], preset, reqId);
     } finally {
       sendLock.current = false;
     }
@@ -275,6 +330,7 @@ export default function CoachScreen() {
     showAlert('코치 설정', undefined, [
       { text: '코치 말투', onPress: () => router.push('/profile/coach-tone' as never) },
       { text: '코치가 기억하는 것', onPress: () => router.push('/profile/coach-memory') },
+      { text: coachHelloOn() ? '먼저 말 걸지 않기' : '코치가 먼저 말 걸기', onPress: () => setCoachHello(!coachHelloOn()) },
       // 답을 기다리는 중에는 숨긴다 — 그때 지우면 질문은 사라지고 늦게 온 답만 홀로 남았다
       ...(chat.length && !chatBusy ? [{ text: '대화 지우기', style: 'destructive' as const, onPress: confirmClear }] : []),
       { text: '닫기', style: 'cancel' },
@@ -288,19 +344,27 @@ export default function CoachScreen() {
     setFailWhy(null);
     setChatBusy(true);
     try {
+      // 가슴 · 숨 · 쓰러짐은 데이터 동의보다 먼저 답한다. 아무 데도 보내지 않고 앱이 적는 글이라 동의가 필요 없다
+      if (alarmFirst(text) && !(await hasAiConsent())) {
+        if (sameUser()) addChat({ role: 'assistant', content: t('말씀하신 증상은 운동 문제가 아니라 바로 확인이 필요한 증상일 수 있습니다. 지금 운동을 멈추고 앉아서 쉬세요. 증상이 계속되거나 심해지면 119에 전화하거나 가까운 응급실로 가세요. 혼자 있다면 주변 사람에게 먼저 알리세요.') });
+        return;
+      }
       const st = calcBodyStats(profile, aiWeights, bodyProject);
       // 최근 기록의 종목 이름표 — 서버가 "기록 갱신" 을 이름으로 말하게
       const exNames: Record<string, string> = {};
       for (const l of logs.slice(0, 12)) for (const e of l.exercises) {
         const n = exById(e.id)?.n ?? cardioById(e.id)?.name;
-        if (n) exNames[e.id] = tr(n);
+        if (n) exNames[coachKey(e.id)] = tr(n);
       }
-      const { reply, meal, warning, cheer, next, quota: q, remembered, dietAsk } = await askCoach(
-        history, context(), st?.kcal, exNames, reqId, st?.protein, todayState(history),
+      const { reply, meal, warning, cheer, next, want, change, quota: q, remembered, dietAsk } = await askCoach(
+        history, context(), st?.kcal, exNames, reqId, st?.protein, todayState(history), heardAt(history[history.length - 1]?.at),
       );
       if (!sameUser()) return;
-      if (dietAsk) setAskDiet(true);
-      addChat({ role: 'assistant', content: reply, meal, warning, cheer, next, ...(remembered?.length ? { remembered } : {}) });
+      if (dietAsk) { dietOpen.current = true; setAskDiet(true); }
+      // 루틴을 짜 달라고 한 답이면 그 종목들을 적어 둔다 — 운동 탭에 들어가면 코치가 반영할지 묻는다
+      const at = Date.now();
+      if (askedRoutine(text) && !careKind(text) && !careAfter(saidBefore(history))) hearReply(reply, at, 3);
+      addChat({ at, role: 'assistant', content: reply, meal, warning, cheer, next, ...(want ? { want } : {}), ...(change ? { change } : {}), ...(remembered?.length ? { remembered } : {}) });
       if (q) setQuota(q);
     } catch (e) {
       if (!sameUser()) return;
@@ -417,18 +481,17 @@ export default function CoachScreen() {
               item.pending ? (
                 <CoachThinking />
               ) : item.role === 'user' ? (
-                <View style={s.msgU}><Text style={s.msgUTxt}>{item.content}</Text></View>
+                <View>
+                  <View style={s.msgU}><Text style={s.msgUTxt}>{item.content}</Text></View>
+                  <CoachHeard at={item.at} side="user" />
+                </View>
               ) : (
                 <View>
-                  <View style={s.msgA}><Text style={s.msgATxt}>{item.content}</Text></View>
-                  {item.meal ? <MealCard meal={item.meal} /> : null}
+                  <View style={s.msgA}><CoachText style={s.msgATxt}>{item.content}</CoachText></View>
+                  {item.meal ? <MealCard meal={item.meal}><CoachMealLog msg={item} /></MealCard> : null}
                   {item.warning ? <WarningCard text={item.warning} /> : null}
-                  {item.next ? (
-                    <View style={s.next} accessibilityLabel={t('다음 행동: {next}', { next: item.next })}>
-                      <Text style={s.nextLbl}>다음 행동</Text>
-                      <Text style={s.nextTxt}>{item.next}</Text>
-                    </View>
-                  ) : null}
+                  <CoachNext msg={item} said={saidUntil(data, index)} />
+                  <CoachHeard at={item.at} side="coach" />
                   {/* 방금 한 말에 아픈 곳 · 시간이 있었으면 그 자리에서 오늘 운동까지 바꾼다 — 마지막 답에만 */}
                   {index === 0 && item !== WELCOME && data[1]?.role === 'user' ? <CoachTune question={data[1].content} at={data[1].at} before={saidBefore(chat)} /> : null}
                   {item.cheer ? <Text style={s.cheer}>{item.cheer}</Text> : null}
@@ -440,14 +503,22 @@ export default function CoachScreen() {
                     </PressableScale>
                   ) : null}
                   {item !== WELCOME && !item.notice && chat.length ? (
-                    reported.has(`${index}:${item.content.slice(0, 40)}`) ? (
-                      <Text style={s.reportTxt}>신고함</Text>
-                    ) : (
-                      <PressableScale haptic={false} hitSlop={8} style={s.reportBtn} onPress={() => report(item, index)}
-                        accessibilityRole="button" accessibilityLabel={t('이 AI 답변 신고')}>
-                        <Text style={s.reportTxt}>신고</Text>
-                      </PressableScale>
-                    )
+                    <View style={s.replyFoot}>
+                      {/* 틀린 답은 사과하고 한 줄을 받는다(12/30) — 글은 의견 보내기로 간다. 신고(불쾌 · 위험)는 그대로 둔다 */}
+                      {item.at ? (
+                        <PressableScale haptic={false} hitSlop={8} style={s.reportBtn} onPress={() => { void openWithShot(() => router.push(`/profile/feedback?from=coach&wrong=${item.at}` as never)); }} accessibilityRole="button">
+                          <Text style={s.reportTxt}>이 답이 틀렸어요</Text>
+                        </PressableScale>
+                      ) : null}
+                      {reported.has(`${index}:${item.content.slice(0, 40)}`) ? (
+                        <Text style={s.reportTxt}>신고함</Text>
+                      ) : (
+                        <PressableScale haptic={false} hitSlop={8} style={s.reportBtn} onPress={() => report(item, index)}
+                          accessibilityRole="button" accessibilityLabel={t('이 AI 답변 신고')}>
+                          <Text style={s.reportTxt}>신고</Text>
+                        </PressableScale>
+                      )}
+                    </View>
                   ) : null}
                 </View>
               )
@@ -458,11 +529,12 @@ export default function CoachScreen() {
           ) : null}
           {/* 둘러보기가 밝히는 자리 — 추천 질문부터 입력칸까지 */}
           <View ref={guideSpot('coach-ask')} collapsable={false}>
-          {!chat.length && !coachEmpty ? (
+          {/* 식단 탭이 적어 준 긴 글이 있으면 추천 질문은 접는다 — 낮은 폰에서 아래 안내가 탭에 가려졌다(12/29) */}
+          {!chat.length && !coachEmpty && inLines <= 3 ? (
             <View style={s.quick}>
               {quick.map((q) => (
                 <PressableScale haptic="select" dimDisabled={false} key={q} style={s.chip} onPress={() => send(q)}
-                  disabled={chatBusy} accessibilityRole="button" accessibilityLabel={q}>
+                  disabled={chatBusy} accessibilityRole="button" accessibilityLabel={tr(q)}>
                   <Text style={s.chipTxt}>{q}</Text>
                 </PressableScale>
               ))}
@@ -482,7 +554,7 @@ export default function CoachScreen() {
           {askDiet && !chatBusy ? (
             <View style={s.dietAsk}>
               <Text style={s.dietAskT} accessibilityRole="header">코치가 식단 기록도 볼까요?</Text>
-              <Text style={s.dietAskD}>켜면 오늘과 지난 7일에 먹은 칼로리 · 단백질 · 나트륨 합계를 목표와 견줘 답해요. 이 합계는 외부 AI 서비스 Anthropic(미국)으로 보내고, 음식 이름은 보내지 않아요.</Text>
+              <Text style={s.dietAskD}>켜면 오늘과 지난 7일에 먹은 칼로리 · 단백질 · 나트륨 합계를 목표와 견줘 답해요. 이 합계는 외부 AI 서비스(Anthropic, 미국)로 보내고, 음식 이름은 보내지 않아요.</Text>
               <View style={s.dietAskRow}>
                 <PressableScale style={s.dietNo} onPress={() => pickDiet('no')} accessibilityRole="button">
                   <Text style={s.dietNoT}>괜찮아요</Text>
@@ -498,7 +570,9 @@ export default function CoachScreen() {
           {leftLabel ? <Text style={s.left}>{leftLabel}</Text> : null}
           <View style={[s.inRow, { paddingBottom: 8 }, leftLabel ? { paddingTop: 4 } : null]}>
             <TextInput
-              style={[s.input, coachEmpty && s.inputOff]}
+              style={[s.input, coachEmpty && s.inputOff, inLines > 3 && s.inputTall]}
+              // 웹은 칸이 저절로 자라지 않는다 — 식단 탭이 적어 준 글을 보내기 전에 다 보이게(12/29)
+              numberOfLines={inLines > 2 ? Math.min(inRows, 8) || undefined : undefined}
               placeholder={coachEmpty ? t('오늘 질문을 다 썼어요 · 내일 다시 채워집니다') : t('코치에게 질문하기')}
               placeholderTextColor={colors.placeholder}
               value={input}
@@ -542,6 +616,7 @@ export default function CoachScreen() {
 }
 
 const s = themed(() => StyleSheet.create({
+  replyFoot: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16 },
   reportBtn: { alignSelf: 'flex-start', paddingVertical: 2 },
   reportTxt: { fontSize: 12, color: colors.mid, marginTop: 6, marginLeft: 4 },
   tipWrap: { paddingHorizontal: 16 },
@@ -569,19 +644,13 @@ const s = themed(() => StyleSheet.create({
     paddingHorizontal: 16, paddingVertical: 12,
   },
   msgATxt: { color: colors.ink, fontSize: 15, lineHeight: 23 },
-  next: {
-    alignSelf: 'flex-start', maxWidth: '88%', marginTop: 8,
-    borderWidth: 1, borderColor: colors.line2, borderRadius: 12,
-    paddingHorizontal: 12, paddingVertical: 9, gap: 2,
-  },
-  nextLbl: { fontSize: 11, fontWeight: '800', color: colors.muted, letterSpacing: 0.3 },
-  nextTxt: { fontSize: 14, fontWeight: '700', color: colors.ink, lineHeight: 20 },
   cheer: { color: colors.mid, fontSize: 13, fontWeight: '700', marginTop: 8, marginLeft: 4, lineHeight: 19 },
   inRow: {
     flexDirection: 'row', gap: 8, alignItems: 'flex-end',
     paddingHorizontal: 16, paddingTop: 10,
     backgroundColor: colors.bg,
   },
+  inputTall: { maxHeight: 188, ...(Platform.OS === 'web' ? { lineHeight: 23 } : null) },
   input: {
     flex: 1, maxHeight: 120,
     backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line2,

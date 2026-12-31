@@ -8,11 +8,12 @@ import { normalizeCheer, normalizeMeal, normalizeWarning, type CoachMeal } from 
 import { allergyRegex, ALLERGY_FAMILY } from '../engine/allergy';
 import type { Intent } from './intent';
 import { takeMarks, withLine } from './line';
+import { COACH_WANTS, type CoachChange, type CoachWant } from './model';
 import { firstJson } from './parse';
 import { SAID_ALREADY, type Focus } from './signals';
 import { checkText, stripSentences } from './validate';
 import { warnLine } from './know';
-import { allergenLines, careSay, dropDrink, dropDrinkNext, dropPermit, drySay, isYoung, saidDry, type Care } from './care';
+import { EAT_FULL, allergenLines, careSay, eatLess, dropDeficit, dropDrink, dropDrinkNext, dropPermit, dropUnlinked, drySay, isYoung, saidDry, type Care } from './care';
 import { toneSay, type CoachTone } from './tone';
 import { CHEERS_EN, FALLBACK_REPLY_EN, MEAL_ONLY_REPLY_EN, RETRY_LANG_EN, warnLineEn, type Lang } from './en';
 import { CHEERS_JA, FALLBACK_REPLY_JA, MEAL_ONLY_REPLY_JA, RETRY_LANG_JA, WARN_LINE_JA, warnLineJa } from './ja';
@@ -29,6 +30,10 @@ export interface CoachOut {
   warning: string | null;
   cheer: string | null;
   next: string | null;
+  /** 회원이 바라는 것 — 앱이 '다음 행동' 을 버튼으로 바꿀지 정할 때 본다(12/28). 모델이 안 썼으면 없다 */
+  want?: CoachWant;
+  /** 그때 플랜에서 바꾸거나 넣을 종목(12/28) — 앱이 이것으로 버튼을 만든다. want 가 plan 일 때만 있다 */
+  change?: CoachChange;
   /** 코치 메모에 더할 것 · 지울 번호 — 회원에게는 보내지 않는다(서버가 저장 후 뗀다, coach/memory.ts) */
   remember?: string[];
   forget?: number[];
@@ -77,18 +82,29 @@ export function cleanNext(raw: unknown): string | null {
   return s.length >= 3 && !/^(null|없음|none)$/i.test(s) ? s : null;
 }
 
+/** 이름 한 칸 — 비었거나 너무 길면 이름이 아니다 */
+const nameIn = (x: unknown): string | null => { const s = typeof x === 'string' ? x.trim() : ''; return s && s !== 'null' && s.length <= 40 ? s : null; };
+function changeIn(x: unknown, want: CoachWant | undefined): CoachChange | null {
+  if (want !== 'plan' || !x || typeof x !== 'object') return null;
+  const c = x as Record<string, unknown>;
+  const into = nameIn(c.in);
+  return into ? { day: nameIn(c.day), out: nameIn(c.out), in: into } : null;
+}
+
 /** 모델 답(JSON) → 글 · 식단 카드 · 경고 · 응원 · 다음 행동. 깨진 JSON 을 회원에게 보여 주지 않는다(null → 실패 처리) */
 export function parseCoach(raw: string, dayKcal?: number, lang: Lang = 'ko'): CoachOut | null {
   // `{"next":"` 로 시작시켰는데 null 을 쓴 경우
-  const fixed = raw.replace(/^\s*\{"next":"null\s*,\s*"text"/, '{"next":null,"text"');
+  const fixed = raw.replace(/^\s*\{"next":"null\s*,\s*"(want|text)"/, '{"next":null,"$1"');
   const d = firstJson(fixed);
   if (d) {
     const { text: reply, mark, off } = takeMarks(clip(d.text, 1200).trim());
     const bare = (x: unknown) => (typeof x === 'string' ? takeMarks(x).text : x);
     const meal = normalizeMeal(d.meal, dayKcal);
+    const want = COACH_WANTS.find((x) => x === d.want);
+    const change = changeIn(d.change, want);
     if (reply || meal) {
       return {
-        reply: reply || mealOnly(lang), meal, warning: normalizeWarning(bare(d.warning)), cheer: normalizeCheer(bare(d.cheer)), next: cleanNext(bare(d.next)),
+        reply: reply || mealOnly(lang), meal, warning: normalizeWarning(bare(d.warning)), cheer: normalizeCheer(bare(d.cheer)), next: cleanNext(bare(d.next)), ...(want ? { want } : {}), ...(change ? { change } : {}),
         remember: strList(d.remember), forget: intList(d.forget), ...(mark ? { mark } : {}), ...(off ? { lineOff: true } : {}),
       };
     }
@@ -276,9 +292,13 @@ export function finishCoach(
     const dry = dropDrink(asked ? dropPermit(reply) : reply);
     if (dry.length < reply.trim().length) reply = [saidDry(dry) ? '' : drySay(L), dry].filter(Boolean).join(ja || zh ? '' : ' ');
     next = dropDrinkNext(next);
+    // 끼니 카드에 '유지 − 500' 셈을 앞세우지 않는다(12/28)
+    if (out.meal) reply = dropDeficit(reply);
   }
+  // 앱 기능이 이어지는지 물었는데 '연결이 안 된다'고 한 문장을 지운다 — 사실은 아래 careSay 가 붙인다(12/28)
+  if (!fell && o.cares?.some((c) => c.key === 'link')) reply = dropUnlinked(reply);
   const caution = !fell && o.cares?.length ? careSay(o.cares.filter((c) => c.key !== 'allergen'), reply, warning, L) : null;
-  if (caution) reply = ja || zh ? `${reply.trimEnd()}${caution}` : `${reply.trimEnd()} ${caution}`;
+  if (caution) reply = (ja || zh ? `${reply.trimEnd()}${caution}` : `${reply.trimEnd()} ${caution}`).trim();
   // 모델이 이미 같은 말을 했으면 또 붙이지 않는다(<aside> 를 보여 주면 가끔 제 글에도 쓴다)
   // 일본어 · 중국어: 그 언어판(sayJa · sayZh)이 있을 때만 — 없으면 붙이지 않는다(한국어 문장이 섞이지 않게)
   const say = en ? o.focus?.sayEn ?? o.focus?.say : ja ? o.focus?.sayJa : zh ? o.focus?.sayZh : o.focus?.say;
@@ -295,7 +315,9 @@ export function finishCoach(
   if (line && !fell && !o.cares?.length) reply = withLine(line, reply);
   // 위기 이야기 바로 뒤 — 할 일 · 식단 카드 · 경고 · 응원을 붙이지 않는다
   if (o.cares?.some((c) => c.key === 'after_crisis')) return { ...out, reply, meal: null, cheer: null, next: null, warning: null };
-  return { ...out, reply, cheer: o.cares?.some((c) => c.hush) ? null : cheer, next, warning };
+  // 임신 · 병 · 약 · 저혈당 이야기에는 저장된 루틴을 바꾸는 버튼이 뜨지 않게 한다 — 모델이 plan 이라고 읽었어도 몸 이야기다(12/28 재검수)
+  const unfit = out.want === 'plan' && o.cares?.some((c) => c.key === 'pregnancy' || c.key === 'disease' || c.key === 'meds' || c.key === 'low_sugar');
+  return { ...out, reply, cheer: o.cares?.some((c) => c.hush) ? null : cheer, next, warning, ...(unfit ? { want: 'body' as const, change: undefined } : {}) };
 }
 
 /**
@@ -352,24 +374,31 @@ export async function runCoach(o: {
   // 못 먹는 음식은 카드만 거르고 글은 프롬프트에 맡겨 두었다 — 글 · 다음 행동에서 권한 문장도 본다(12/25)
   const badFood = (x: CoachOut) => [...new Set([...allergenLines(x.reply, o.foods ?? null, o.cheer?.question ?? ''), ...allergenLines(x.next, o.foods ?? null, o.cheer?.question ?? '')])];
   let food = badFood(out);
-  if ((!chk.ok || food.length) && canRetry()) {
+  // 너무 빠르게 빠지는 중 · 임신과 수유 — 먹는 양을 줄이라는 말은 서버가 붙이는 문장과 정반대다(12/31)
+  const full = (o.lang ?? 'ko') === 'ko' && (o.focus?.key === 'fast_loss' || !!o.cares?.some((c) => c.key === 'pregnancy'));
+  const badCut = (x: CoachOut) => (full ? [...eatLess(x.reply), ...eatLess(x.next), ...eatLess(x.warning)] : []);
+  let cut = badCut(out);
+  if ((!chk.ok || food.length || cut.length) && canRetry()) {
     retried = true;
     const raw2 = await o.call([...o.messages, { role: 'assistant', content: raw }, {
       role: 'user',
       content: (chk.ok ? '' : `규칙 위반: ${chk.tokens.join(', ')} — 자료(<data> · <status> · <focus> · <food_facts>)에 없는 숫자이거나 금지된 표현이다. `
         + '그 부분을 빼거나 자료의 숫자로 바꿔라. ')
         + (food.length ? `회원이 못 먹는 음식을 권했다: "${food[0].slice(0, 80)}" — 그 음식 이름을 꺼내지 말고 다른 음식으로 바꿔라. ` : '')
+        + (cut.length ? `이 회원은 먹는 양을 줄이면 안 되는데 줄이라고 했다: "${cut[0].slice(0, 80)}" — text 와 next 모두 줄이지 말고 하루 목표를 채우는 쪽으로 바꿔라. ` : '')
         + '같은 JSON 형식으로 답 전체를 다시 써라.' + retryOf(o.lang),
     }]).catch(() => '');
     const out2 = raw2 ? parseCoach(raw2, o.dayKcal, o.lang) : null;
     if (out2) {
       const chk2 = checkCoach(out2, o.allowed);
       const food2 = badFood(out2);
+      const cut2 = badCut(out2);
       // 다시 쓴 답이 더 나을 때만 바꾼다
-      if (chk2.tokens.length + food2.length < chk.tokens.length + food.length) {
+      if (chk2.tokens.length + food2.length + cut2.length < chk.tokens.length + food.length + cut.length) {
         out = out2;
         chk = chk2;
         food = food2;
+        cut = cut2;
       }
     }
   }
@@ -380,6 +409,11 @@ export async function runCoach(o: {
   if (food.length) {
     stripped = true;
     out = dropLines(out, badFood(out), o.lang);
+  }
+  if (cut.length) {
+    stripped = true;
+    const next = eatLess(out.next).length ? EAT_FULL : out.next;
+    out = { ...dropLines(out, eatLess(out.reply), o.lang), next, warning: eatLess(out.warning).length ? null : out.warning };
   }
   return { out: finishCoach(out, o), raw, retried, stripped };
 }

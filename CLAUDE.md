@@ -115,7 +115,7 @@ git merge --ff-only --autostash FETCH_HEAD && git update-ref refs/remotes/origin
 - **뒤로 쓸어 넘기기(12/23)**: 루트 스택의 `onboard` · `tabs` · `project` 는 `gestureEnabled:false`(`app/_layout.tsx`) — 중첩 스택(`app/project/_layout.tsx`) 화면에서만 끄면 그 스택의 첫 화면에서 루트가 통째로 pop 된다. 안드로이드 뒤로 키는 탭에서 홈 → 앱 종료(`app/tabs/_layout.tsx`), 온보딩에서는 앞 질문으로(`OnboardFlow`). 온보딩 첫 진입은 `onboardSave` 로 하던 자리에서 이어 간다. 온보딩 중에도 `sources` 는 열린다(라우팅 가드).
 - **주 1 ~ 7일(12/23)**: `days` 는 1 ~ 7(`DaysPicker` 한 줄 7칸). 1일 = `G_FULL`/`H_FULL`, 7일 = 6일 + `G_CORE`/`H_CORE`. 서버(`functions/src/index.ts` · `bodyProject.ts`)와 `firestore.rules` 도 1..7 — 규칙 · 함수 배포가 코드푸시보다 먼저다(안 하면 1일 · 7일 저장이 거절).
 - **쉬운 푸시업 · 홈 기구(12/23)**: `kneepushup`(무릎 푸시업, 영상은 `MEDIA_ALIAS` 로 푸시업 것을 빌림 — `src/data/mediaAlias.ts`, 전용 영상이 올라오면 그 줄만 지운다). `easyOf(p)`(입문 + 여성 또는 BMI 27↑)면 홈 푸시 자리에 `EASY_PUSH` 를 먼저 쓰고 일반 푸시업류(`EASY_SKIP`)는 뺀다. `backext` 는 `pl:['gym']` — 홈 루틴 · `BW_FILL` 에 넣지 않는다.
-- **세트 시작 · 하는 중(12/26 대표)**: 큰 버튼은 상태를 따라간다 — 휴식 중 'N세트 시작'(테두리, 누르면 휴식이 끝난다) → 휴식 끝 'N세트 시작'(빨강) → 하는 중 '세트 완료'(빨강). 판정은 `src/utils/setPhase.ts` 한 곳, 시작 시각은 `session.setOn`. 하는 중에는 휴식 칸이 흰 테두리 + 'N세트 하는 중' + 흐른 시간이고, 눌러서 시작했으면 6초 동안 '힘내요!'. 시작을 안 누르고 바로 운동한 사람이 두 번 누르지 않게 휴식이 끝나고 20초 뒤에는 저절로 하는 중이 된다. 건너뛰기(화면 · 알림)도 시작과 같다.
+- **세트 시작 · 하는 중(12/26 대표)**: 큰 버튼은 상태를 따라간다 — 휴식 중 'N세트 시작'(테두리, 누르면 휴식이 끝난다) → 휴식 끝 'N세트 시작'(빨강) → 하는 중 '세트 완료'(빨강). 판정은 `src/utils/setPhase.ts` 한 곳, 시작 시각은 `session.setOn`. 하는 중에는 휴식 칸이 흰 테두리 + 'N세트 하는 중' + 흐른 시간이고, 눌러서 시작했으면 6초 동안 '힘내요!'. **하는 중이 되는 길은 [시작]을 누르는 것뿐이다(12/31 대표: "아직 시작도 안 눌렀는데 '세트 완료'로 바뀌어버리네").** 시간이 지나도, 무게 · 횟수를 바꿔도, 화면의 [건너뛰기]를 눌러도 'N세트 시작' 그대로다. 굴림자 · 숫자판의 빨간 버튼은 `padAct`: 세트 차례면 'N세트 시작', 하는 중인 그 세트면 '세트 완료', 쉬는 중 · 다른 세트 · 끝낸 세트면 '확인'(닫기만). 시작 버튼이 없는 알림의 [휴식 끝내기]만 시작까지 한다.
 - **운동 잠깐 접어 두기(12/26 대표)**: 왼쪽 위 ⌄ · 안드로이드 뒤로 가기 = 묻지 않고 접는다(`src/stores/sessionDock.ts`). `SessionPlayer` 는 지우지 않고 아래로 내려만 둔다 — 휴식 시계 · 진동 · 알림 · 잠금 화면 표시가 거기서 돈다. 탭 바 위 한 줄(`session/SessionMini`)을 누르면 돌아온다. 끝내기 · 저장하지 않고 나가기는 오른쪽 위 [끝내기] 한 곳. 접어 둔 동안 탭의 '시작'은 '돌아가기'가 된다.
 - **굴림자의 `contentOffset` 은 처음 값 하나로 고정한다(12/26)** — 지금 값으로 주면 iOS 가 끌고 있는 눈금자를 그 자리로 되돌려 숫자가 앞뒤로 떨린다.
 - **세션 입력 칸(12/23)**: 맨몸 종목(`eq` 가 `['bw']` 뿐)은 무게 칸을 숨기고 '+ 중량 추가'로만 연다, 처방이 '초'면 '시간(초)'. 지금 할 세트의 완료 칸은 글자 '완료', 세트 줄 위에 칸 이름 줄. 휴식 시간 기억은 12/21 것(`src/utils/restPref.ts` · `appStore.restByUser`, ±15초로 맞추면 종목별로 기억)을 그대로 쓴다 — 12/23 에 따로 만든 `stores/restPrefs.ts` 는 합치며 지웠다.
@@ -167,9 +167,11 @@ git merge --ff-only --autostash FETCH_HEAD && git update-ref refs/remotes/origin
   자주 바뀌는 값을 users 문서에 넣지 않는다(lastLoginAt 도 12시간에 한 번).
 - **기록 · 체중은 `createdAt >` 증분**(새 것이 없어도 쿼리당 읽기 1건) + 사흘마다 전체(`syncMarks`).
   새 컬렉션을 붙일 때도 같은 방식으로. 합치기는 `src/utils/merge.ts`.
-- **진행 중인 프로젝트는 앱을 켤 때(웹은 새로고침)마다 한 번 서버와 맞춰 본다**(`syncBody` · 읽기 최대 3건, 12/1) — 기기 캐시가 어긋나면 사흘 동안 옛 프로젝트가 남았다.
+- **진행 중인 프로젝트는 앱을 켤 때(웹은 새로고침) · 30분 넘게 뒤 돌아올 때 서버와 맞춰 본다**(`syncBody` · 읽기 최대 3건, 12/1 · 12/28) — 기기 캐시가 어긋나면 사흘 동안 옛 프로젝트가 남았고, 켜 둔 앱에는 다른 기기에서 한 체크인이 안 들어왔다.
   웹은 다른 창이 저장본(`mt-app-store`)을 바꾸면 이 창도 다시 읽는다(`appStore.ts` storage 이벤트).
   **서버 답으로 기기 값을 덮어쓰는 조회는 `getDocsFromServer`** — 오프라인에서 `getDocs` 는 실패가 아니라 빈 결과를 줘서, 그대로 믿으면 기기 값이 지워진다(12/4 `bodyService`).
+- **오늘 먹은 끼니도 같은 때 오늘 것만 읽는다**(`syncMealsToday`, 12/28) — 식단 탭을 열기 전에는 다른 기기에서 적은 끼니가 오늘 · 코치 탭에 없었다. 지난 날들은 그대로 식단 탭이 맞춘다.
+- **탭 화면은 켜 둔 채 자정이 지나도 떠 있다** — '오늘'을 쓰는 화면은 `useToday()`(또는 `useCareDay()`)로 읽고, 날짜로 계산하는 `useMemo` 에는 그 값을 같이 넣는다(12/28 — 월요일 아침 내 몸 탭이 지난주 세트를 '이번 주'로 보였다).
 - **체중 기준**: 온보딩 · 내 정보에서 체중을 넣으면 `weights` 에 `src: 'profile'` 기록이 남고(`services/profileWeight.ts`), 추세(`trendWeight`)는 그 기록부터 다시 잰다.
   식단 탭의 유지 칼로리 · BMI 는 하루 목표와 같은 체중(프로젝트 중이면 이번 달 예상 체중)으로 계산한다.
 - **사용자가 만드는 문서 id 는 `stableDocId(uid, createdAt)`.** 재시도해도 같은 문서를 덮어써 중복이 없다 — addDoc(무작위 id) 금지.
@@ -299,6 +301,10 @@ eas update --channel production --message "무엇을 바꿨는지"     # 맥에�
   **새로 깐 앱(12/16)**: 첫 실행은 항상 스토어 빌드 안의 옛 코드다. 1.1.2 빌드의 OtaUpdater 는 켤 때 받는 중에 설정 문서가 오면 적용을 놓쳐서(고침: 받기를 한 번만 하고 끝나면 다시 본다)
   첫 실행이 끝까지 옛 코드였다 — 서버 예약 함수 `otaNudge`(`functions/src/otaNudge.ts`)가 appConfig/main.updatedAt 을 20초마다 건드려 옛 OtaUpdater 도 받기가 끝나면 다시 켜게 한다.
   2027-02-01 에 저절로 멈춘다(NUDGE_UNTIL) — 1.1.3 이 퍼지면 함수째 지운다. 관리자 버튼이 눌려 있어야(otaRequiredAfter 가 그 앱 코드보다 새것) 동작한다.
+  **⚠️ 1.1.4 스토어 빌드가 쓰이는 동안은 누르지 않는다(12/26)**: 그 빌드(195bef0 · 496dc5a)에 든 OtaUpdater 는 다시 켜기(`reloadAsync`)를 여러 번 불러 아이폰이 켜지다 꺼질 수 있고,
+  새로 깐 앱의 첫 실행은 늘 빌드 안의 코드라 코드푸시로는 못 고친다. 버튼을 누르면 새로 깐 사람마다 첫 계산 결과(`/project/compare`)에서 다시 켜진다.
+  그래서 12/26 19:10 에 `otaRequiredAfter` 를 12/26 00:31 → **12/25 19:00(KST)** 으로 되돌렸다(두 스토어 빌드보다 이른 때). 누르지 않아도 다음에 켤 때 새 코드가 적용된다.
+  고침(다시 켜기 한 번만, 493c777)이 든 **1.1.5 빌드가 두 스토어에 나간 뒤** 이 줄을 지운다. 그 전에 꼭 눌러야 하면 급한 고침일 때만, 끝난 뒤 값을 12/25 19:00 으로 되돌린다.
 - `eas update` 는 **맥에 체크아웃된 코드**를 보낸다 — 보내기 전에 브랜치(main)와 `git status` 를 확인한다. 모델(.glb) · 이미지도 같이 올라간다.
 - 웹은 지금처럼 Firebase Hosting 배포(코드 푸시와 별개).
 
@@ -355,6 +361,7 @@ npm run secrets:pull     # 금고 → 이 기기
 
 기획 · 결정: claude.ai 프로젝트 `claude/militarytracker-pillyze-benchmark.md`(대표 OK). **app.json 1.1.3 · nativeRev 5** — 새 네이티브 모듈은 `NATIVE_REV_SOCIAL`(5) 일 때만 불러온다.
 - **로그아웃 첫 화면 = 기능 슬라이드 `app/welcome.tsx`**(인트로는 처음 한 번 그대로). **인트로에서 넘어오면(?from=intro) 1장은 인트로가 끝난 장면을 그대로 잇는다**(12/17 대표 '그 사람 그대로') — 고른 몸 사진을 같은 자리 · 같은 크기로 뒤에 깔고(`src/components/intro/endScene.tsx` 한 벌을 둘이 같이 씀) 글자 · 버튼만 올라온 뒤 사진이 발 기준으로 10% 물러난다(제목이 '2027' 숫자와 안 겹치게). 인트로는 더 이상 검게 덮고 넘어가지 않는다. 폰 폭(≤520)만, 그 밖은 3D. 6장(1장은 실제 3D, 숫자는 '예시'), 4초 자동 넘김, 아래 고정: 소셜 버튼 · 이메일로 시작하기 · 로그인 · 둘러보기. 라우팅 가드 · 로그아웃 · 계정 삭제가 `/welcome` 으로 보낸다.
+- **이메일 가입의 비밀번호 규칙(12/29 대표)** `src/utils/password.ts`: 영문 · 숫자 · 특수문자 8자 이상, 이어지는 숫자(123) · 같은 글자 세 번 · 이메일 아이디 · 닉네임 · 흔한 낱말은 막는다. 까닭은 팝업이 아니라 칸 아래 빨간 작은 글씨(`AuthField` 의 `note`). **새 가입에만** 쓰고 로그인은 막지 않는다. 비밀번호 재설정은 Firebase 화면이라 이 규칙이 안 닿는다.
 - **구글 · 애플 로그인** `src/services/socialAuth.ts` · 버튼 `src/components/auth/SocialButtons.tsx`(welcome · 로그인 · 가입, 소셜 전 약관 동의 시트 — 기기에 한 번). 값은 `src/config/social.ts` — **비어 있으면 버튼이 숨는다**. 사람이 할 일(같은 파일 머리말): Firebase Auth 에서 Google · Apple 사용 설정, Google Cloud 에 iOS · Android OAuth 클라이언트, **app.json google-signin `iosUrlScheme` 을 진짜 역방향 클라이언트 ID 로(빌드 전)**, Apple 'OAuth 코드 흐름 구성'(계정 삭제 때 토큰 끊기 `revokeApple`, 애플 5.1.1(v)). 웹은 구글 팝업만(`googleOnWeb`).
 - **채팅 온보딩** `OnboardFlow.tsx` — (건강 앱 연결) → 기본 정보 한 장(StepBasic) → 지금 몸 → 경력 → 장소 → 기구 → 일수 → 식사 → 부위 → (처음 가입만) 코치 말투. 각 질문의 입력은 예전 Step* 그대로, `ChatMode` 로 머리글만 숨긴다. 코치 말은 미리 쓴 문장(AI 0회). 이어 하기는 `onboardSave.key`(질문 이름).
 - **건강 앱** `profile()`(체중 · 1.1.3 권한부터 키 · 체지방 · 생일 · 성별) · `days()`(30일 평균 걸음 · 어젯밤 잠). 온보딩이 미리 채우고 사용자가 확인. 1.1.3 새 권한: iOS 키 · 체지방 · 안정 심박 · 수면 · 생일 · 성별 · 운동 읽기, Android READ_HEIGHT · BODY_FAT · SLEEP · EXERCISE · RESTING_HEART_RATE(**Play Console Health Connect 데이터 유형 추가 신청**).
@@ -382,7 +389,9 @@ npm run secrets:pull     # 금고 → 이 기기
   관리자 탭 › 대기자 명단 등록(CSV 붙여넣기, 기준일 이전 90일 · 이후 30일) → `subGrant({ waitlist })`.
   **12/13: 관리자가 앱에서 실시간으로** — 같은 화면 맨 위 '혜택 기간'(신청일 기준 · 모두 3개월 · 모두 1개월, `serverConfig/waitlist.mode`, `subGrant({ waitlistMode })`)과 '한 명 추가'.
   방식을 바꾸면 '무료 받기' 전인 확인된 계정(`sub.waitlist` eligible)의 `waitlistDays` 를 서버가 바로 고쳐 쓴다(앱이 users 문서를 구독해 화면 · 결제창이 바로 바뀜). 무료 기간을 시작한 사람(claimed)은 못 바꾼다.
-  인증된 가입 이메일이 명단에 있으면 접속 때 `subStatus({ claim: true })` 로 자동 지급(`sub.waitlist` claimed · none).
+  **한 신청자는 한 계정만**(12/29 대표) — 이메일이나 번호가 하나라도 겹치는 신청은 모두 한 사람으로 묶고(`waitlistPure.ts` `sameApplicant`, 항목의 `rows`), 무료를 시작한 뒤 탈퇴한 신청은 `spent` 로 남긴다. `rows` 는 명단을 넣을 때 쌓이니, 서버를 올린 뒤 명단을 한 번 더 넣어야 예전 명단에도 적용된다.
+  인증된 가입 이메일이 명단에 있으면 접속 때 `subStatus({ claim: true, v: OFFER_V })` 로 자동 지급(`sub.waitlist` claimed · none).
+  `v` 를 안 보내는 옛 앱(1.1.4 빌드 속 코드)은 이 무료를 '맥스'라고 말해서 하루까지 미룬다(12/26, `offerPure.ts` `holdOffer`). 대기자에게 주는 것이 또 바뀌면 앱 · 서버의 `OFFER_V` 를 같이 올린다.
   **대기자에게 코드를 주지 않는다**(12/25 대표) — 이메일 · 번호가 명단과 맞으면 결제창을 연다. iOS 는 전용 상품 `mt_pro_monthly_wait3m` · `_wait1m`(`WAITLIST_IOS`, 도입 혜택 무료 3개월 · 1개월), Android 는 개발자 지정 혜택(태그). 애플 오퍼 코드 창고(`offerCodes`)는 지웠다.
   번호로 확인하기는 **앱에서도 된다**(12/25, `src/components/WaitlistPhone.tsx` 팝업 — 구독 화면 '인증이 안 되시나요?' · 인증된 이메일이 명단에 없을 때).
   번호로는 무료 자격만 확인하고 무료 기간은 스토어 결제창에서 시작된다 — 앱 안에서 바로 구독을 여는 **코드** 칸은 여전히 두지 않는다(Apple 3.1.1).
@@ -394,6 +403,12 @@ npm run secrets:pull     # 금고 → 이 기기
   자동 갱신 중인 스토어 구독은 만료일 뒤 3일까지 열어 두고(`RENEW_LEEWAY_MS`), 서버(`requirePro` · `subStatus`)가 `storeCheckDue` 때(살아 있으면 12시간, 지났거나 끝났으면 10분) RevenueCat 에 스스로 묻는다. 앱은 켤 때 · 돌아올 때 `session.ts` `recheckSub`.
   기기의 구매를 올리는 `syncStorePurchases`(RevenueCat `syncPurchases`)는 **구매 복원과 같다** — 스토어 구독이 지금 로그인한 계정으로 옮겨진다. 그래서 결제창을 연 계정에만 부른다(`storeWait.ts` `storeAsk`).
   **RevenueCat 이 답하지 않은 날에는 만료로 적지 않는다.** `sub` 는 통째로 바꿔 쓴다(`REPLACE_SUB`) — 지킬 칸(`waitlist*` · `maxUntil`)을 새 값에 다 담을 것.
+- **구독 안내 창**(12/26 대표) — 무료로 쓰는 사람이 막힌 순간 넷에만 뜬다: 같은 부위 자세를 네 개째 보고 목록으로 돌아옴 · 같은 종목을 7일 안에 세 번째 봄 ·
+  최고 기록을 세운 운동을 마침 · 저녁까지 적었는데 단백질이 20g 이상 모자람. 규칙은 `src/utils/subNudge.ts`(시험 `subNudge1226.test.ts`), 저장 · 상태는
+  `src/services/subNudge.ts`, 창은 `src/components/SubNudge.tsx`(뿌리에 얹는 View, **Modal 로 바꾸지 말 것**). 7일에 한 번, 세 번 닫으면 30일을 쉰다.
+  대기자 명단을 아직 확인하지 못한 계정(이메일 인증 전)에는 안 뜬다. 홈의 '사전 신청하셨나요?'를 닫으면 신청하지 않은 것으로 보고 뜬다.
+  **끄기**: RevenueCat › Offerings › `default` › Metadata 에 `{ "sub_nudge": false }`. `appConfig/main` 에 칸을 더하면 규칙이 막아 관리자 화면의 저장이 깨진다.
+  탭 위에 뜨는 Modal 을 새로 만들면 `usePopup(visible)` 한 줄을 넣는다(안 넣으면 이 창이 그 밑에 깔린다).
 
 ## AI 원가 (2026-10-26)
 
@@ -421,12 +436,12 @@ npm run secrets:pull     # 금고 → 이 기기
   · 의도 분류 고침: "수술" → 술(식단), "아침에 축구" → 식단, "우유 마시면 배가 아파요" → 부상 안내로 가던 것.
   · 평가(12/15, Haiku 5.5 low · 심사 Sonnet 5.5): 기존 154문항 21.04 → **21.16**, 코드 검사 90.3% → 90.9%. 새 문항 22개(인바디 · 근손실 · 종목 추이 · 기구 · 메모 — 가상 회원 P12 · P13, `cases.json` k01~k22) 19.7. 키 없는 검사 `node scripts/coach-eval/memory-check.cjs`.
 - **12/25 식단 기록 보기**(`coach/diet.ts` 순수 함수, status `diet_today` · `diet_week` · `sodium`, 신호 `under_kcal` · `over_kcal` · `low_protein` · 성과 `diet_ok`): "단백질이 하루 목표의 평균 65% — 모자람" 처럼 판정까지 코드가 쓴다.
-  · **두 개의 문**: 서버 스위치 Firestore `serverConfig/coachDiet { enabled: true }`(기본 꺼짐, 5분 캐시) + 회원 동의(`src/services/coachDiet.ts`, 코치 탭 카드 '코치가 식단 기록도 볼까요?' · 설정 '코치가 식단 기록 보기'). 앱은 `diet: true | false | 'ask'` 를 보내고, 서버가 물을 때라고 판단하면 답에 `dietAsk` 를 싣는다. 거절해도 코치는 예전처럼 답한다.
-  · **스위치는 개인정보처리방침 개정(식단 합계를 AI 로 보냄)이 시행된 뒤에만 켠다** — 초안은 브랜치 `claude/privacy-1.6`.
+  · **두 개의 문**: 때(`coach/dietGate.ts`: 방침 1.6 시행일 2027-01-01 0시 KST 부터 저절로 켜짐. Firestore `serverConfig/coachDiet { enabled: false }` 는 끄는 스위치, true 여도 그 전에는 안 켜짐, 5분 캐시) + 회원 동의(`src/services/coachDiet.ts`, 코치 탭 카드 '코치가 식단 기록도 볼까요?' · 설정 '코치가 식단 기록 보기'). 앱은 `diet: true | false | 'ask'` 를 보내고, 서버가 물을 때라고 판단하면 답에 `dietAsk` 를 싣는다. 거절해도 코치는 예전처럼 답한다.
+  · **시행일보다 먼저 켜지 않는다** — 12월 31일까지 적용되는 방침 1.5 는 먹은 것 기록을 보내지 않는다고 적었다.
   · 외부 AI 로 나가는 것은 합계 · 평균 · % 문장뿐, 음식 이름은 `context.ts mealOf` 가 버린다. 항목을 늘리면 방침 3절 · 동의 카드 · 설정 줄 · 활용법(`coach-guide.tsx`)을 같이 고친다.
   · **덜 적은 날을 '적게 먹은 날'로 읽지 않는다** — `fullDay`(세 끼, 또는 두 끼 + 목표 70% 이상)인 날만 세고, 3일이 안 되면 판정하지 않는다.
   · 지침은 **켠 회원의 필요한 턴에만** 고정부 끝에 붙는다(`prompt.ts DIET_LOG`, `seesDietLog`). 켜지 않은 회원의 프롬프트는 예전과 글자 하나까지 같다 — `node scripts/coach-eval/diet-gate-check.cjs`. DIET_LOG 를 바꾸면 `DIET_LOG_VERSION` 을 올린다.
-  · 평가 문항 `d01`~`d20`(가상 회원 P14~P18). **실제 모델 평가를 아직 안 했다(12/25, 로컬 키 401) — 스위치를 켜기 전에 반드시** `run-live.cjs --only d01,…,d20 --judge`.
+  · 평가 문항 `d01`~`d20`(가상 회원 P14~P18). **실제 모델 평가를 아직 안 했다(12/25, 로컬 키 401) — 저절로 켜지는 1월 1일 전에 반드시** `run-live.cjs --only d01,…,d20 --judge`.
 - **모델에는 이 질문에 필요한 것만 준다.** 보여 준 것은 답에 끌려 나온다(식단 질문에 체중 추세를 주면 묻지 않은 정체 이야기를 한다).
   현황은 질문 종류별 묶음만(`statusFor`), 앱 데이터도 줄 단위로(`sliceData`), 짚을 문제는 코드가 고른 하나.
 - **현황에는 판정까지 적는다** — "주 +0.2kg — 적정 속도로 느는 중", "목표 3회까지 2회 남음(남은 요일로 채울 수 있음)", "계획 범위 안".
@@ -508,6 +523,10 @@ node scripts/coach-eval/run-live.cjs --tag <이름> --judge   # 실제 모델 �
 - 관리자 화면 `app/profile/feedback-admin.tsx`(관리자 탭 › 테스터 의견) — 상태(새 의견 · 확인함 · 고침) 거르기, 카드를 펼치면 사진 · 앱 정보 · 메모, 상태 · 메모는 바로 저장.
 - 저장 `src/services/feedback.ts`: `feedback/{id}`(본문 + `app` = 플랫폼 · OS · 기기 · 버전 · 코드 푸시 id · nativeRev, `appInfo.ts`/`.native.ts`) · `feedbackPhotos/{id}_{n}`(긴 변 1280px JPEG data URL ≤ 700KB).
   **Storage 가 아니라 Firestore** — RN 의 firebase JS SDK Blob 업로드가 기기에 따라 깨져서. 규칙: 본인 생성만 · 관리자만 읽기 · 관리자는 status · note 만 고침. 계정 삭제가 둘 다 지운다(`accountDelete`).
+- **새 의견 알림(12/31 대표)** : 의견 문서가 생기면 서버 `functions/src/feedbackPush.ts` 가 관리자 폰에 푸시를 보낸다(글 · 이름은 넣지 않는다, `feedbackPushPure.ts`). 받을 폰은 `adminPush/{주소}`(앱 `src/services/feedbackPush.ts` — 관리자가 앱을 켜면 알림 권한이 있는 폰은 저절로, 없으면 테스터 의견 화면의 스위치로). 누르면 `/profile/feedback-admin`.
+  아이폰은 Expo 주소(지금 빌드로 된다, EAS 에 애플 푸시 키 있음). 안드로이드는 **1.1.5 (28) 부터** 구글(FCM) 주소로 서버가 바로 보낸다(같은 Firebase 라 EAS 에 FCM 키를 넣지 않아도 된다). `google-services.json` 은 공개 값이라 저장소에 있다.
+  회원 폰에서는 주소를 만들지 않는다(`plugins/withQuietPush.js` 가 자동 준비를 끈다). 회원에게 서버 푸시를 보내기로 하면 그때 개인정보 처리방침 · Play 데이터 보안 양식부터 고친다.
+- **방금 보던 화면이 저절로 한 장 붙는다(12/31 대표)** : 의견 버튼이 `openWithShot`(`src/services/feedbackShot.ts`)으로 화면을 찍고 연다. 찍는 부품 `react-native-view-shot` 은 **12/31 뒤에 만든 빌드부터** 들어 있고, 없는 빌드 · 웹은 사진 없이 열린다. 보내는 사람이 ×로 뺄 수 있다.
 - 사진 고르기: 웹은 `<input type=file>`, 앱은 **웹뷰(nativeRev ≥ 3) 안의 `<input type=file>`**(`components/feedback/PhotoPicker.native.tsx`) — 1.1.x 빌드에 사진 고르기 네이티브 모듈이 없어서. 줄이기는 `shrink.ts` 한 벌(웹 · 웹뷰 같은 코드). 1.1.0(nativeRev 2)은 글만.
 - 아이폰 사진 고르기 창의 '사진 찍기'는 카메라 권한 문구(`NSCameraUsageDescription`, 지금은 사진으로 내 몸 맞추기 설명)를 쓴다 — 12/25(1.1.4 빌드부터) 음식 · 의견 사진까지 적고 영 · 일 · 중 문구를 넣었다(app.json `locales` · `locales/*.json`).
 
@@ -515,7 +534,7 @@ node scripts/coach-eval/run-live.cjs --tag <이름> --judge   # 실제 모델 �
 
 - **AI 데이터 전송 동의**(Apple 5.1.2(i)) — `src/services/aiConsent.ts` `askAiConsent()`. AI 플랜 · 식단 · 코치 · 체크인 리포트가 서버를 부르기 전에
   처음 한 번 묻고 계정별로 기기에 기억한다(MY › 설정 스위치로 철회). 거절하면 AI 를 안 부른다(플랜 · 식단 기본 구성, 체크인 `noAi` → 템플릿, 코치 안내 문장).
-  **동의 글 · 사진 동의 글에는 받는 곳 이름(Anthropic)을 꼭 적는다**(12/25 심사 점검에서 되돌림 — 12/23 에 뺐었다). 애플은 '무엇을 · 누구에게' 보내는지 밝히지 않으면 반려한다(5.1.1(i) · 5.1.2(i)).
+  **동의를 받는 네 곳에는 받는 회사 이름까지 적는다**('외부 AI 서비스(Anthropic, 미국)', 12/31 심사 점검). 애플이 '누구에게 보내는지 앱 안에서 밝히라'며 돌려보내는 것이 흔한 거절이다(5.1.2(i)). 동의가 아닌 안내 · 소개 화면에는 이름을 적지 않는다(12/25 · 12/30 대표). 이름 · 나라 · 보내는 항목 · 방침 안내 가운데 하나도 빼지 않는다.
   **새 AI 호출을 더하면 반드시 이 동의를 먼저 거친다.** 보내는 항목을 바꾸면 동의 문구(`AI_CONSENT_TEXT`)와 개인정보처리방침 3절도 같이.
 - **AI 답변 신고**(Google Play 생성형 AI 정책) — 코치 답 아래 '신고' → `aiReports`(본인 생성만, 관리자만 읽음, 계정 삭제 때 삭제).
 - 최소 나이 14세(`body.ts` FIELD_RANGE, 약관 · 개인정보처리방침과 같게).
@@ -564,6 +583,18 @@ node scripts/coach-eval/run-live.cjs --tag <이름> --judge   # 실제 모델 �
 - `claude/release-1.1.4` = main + `app.json` version 한 줄. main 은 1.1.3 에 두고 테스터에게 코드푸시한다. main 이 바뀌면 이 브랜치에 main 을 합친 뒤 빌드한다.
 - 1.1.4 빌드에 처음 들어가는 네이티브: `SCHEDULE_EXACT_ALARM`(휴식 알림을 제시간에). 안드로이드 14+ 는 사용자가 폰 설정 '알람 및 리마인더'에서 켜야 한다 — 첫 휴식에 한 번 권하고(`offerExactAlarm`), 설정 › 알림에도 줄이 있다. 선언이 없는 옛 빌드에서는 아무것도 보이지 않는다. `USE_EXACT_ALARM` 은 알람 · 캘린더 앱용이라 넣지 않는다.
 
+## 1.1.5 — 위젯 · 스톱워치가 든 다음 스토어 버전 (2026-12-31)
+- `claude/build-1.1.5-1231` = main + app.json(두 폰 공용: version 1.1.5, 아이폰 `withWorkoutLive` · 애플 로그인 · 중요 알림, 안드로이드 `androidPush`). main 의 app.json 은 테스터 버전 그대로 둔다. main 이 바뀌면 이 가지에 main 을 합친 뒤 빌드한다.
+- 12/28 에 만든 아이폰 1.1.5 (27) 에는 위젯 · 화면 찍기 부품이 없다. 심사에는 그 뒤 빌드를 넣는다.
+
+## 홈 화면 · 잠금 화면 위젯 (2026-12-31 대표, 1.1.5 (28) 빌드부터)
+- 크기: 아이폰 작은 · 중간 · 잠금 화면(원 · 네모 · 한 줄), 안드로이드 2x2 · 4x2. 보이는 것은 오늘 운동 · 이번 주 횟수, 중간(4x2)은 남은 칼로리 · 단백질까지.
+- **위젯은 셈하지 않는다.** 앱이 `src/utils/widgetFrames.ts` 로 앞으로 보름 치 장면(자정 · 새벽 4시 · 월요일 · 다시 시작하는 날)을 글자까지 만들어 `src/services/homeWidget.ts` 로 맡기고, 위젯은 시각에 맞는 장면을 그리기만 한다. 그래서 **문구 · 숫자 · 규칙은 코드 푸시로 고칠 수 있고, 모양 · 크기는 새 빌드가 있어야 한다.**
+- 그리는 쪽: 아이폰 `modules/workout-live/widget/HomeWidget.swift`(스톱워치와 같은 LiveActivity 칸), 안드로이드 `modules/home-widget/android`. 두 쪽을 같이 고친다. 칸 이름이 어긋나면 `homeWidget1231.test.ts` 가 잡는다.
+- 아이폰은 앱 묶음 `group.com.militaryfriends.militarytracker` 로 내용을 나눠 본다. 처음 빌드할 때 EAS 가 애플에 등록하고 서명을 새로 만들므로 **애플 로그인을 물으면 해야 한다**(건너뛰면 서명에서 실패).
+- 섭식 이야기를 한 회원 · 몸 정보가 없는 회원에게는 칼로리 칸 대신 이번 주를 크게 보인다. 로그아웃하면 비운다. 칼로리는 잠금 화면에 보이지 않는다(남이 볼 수 있어서).
+- 안드로이드 RemoteViews 는 쓸 수 있는 칸이 정해져 있다(`<View>` 를 넣으면 '위젯을 불러올 수 없음').
+
 ## 카메라 모듈 — 바코드 · 영양표시 (2026-12-24, 이날 뒤에 만든 빌드부터)
 - 네이티브 모듈 `expo-camera` 추가(app.json 플러그인 — 마이크 권한은 뺐다, 안드로이드 `CAMERA` 권한 추가, iOS 카메라 문구에 바코드 · 영양표시 용도 추가). **새로 빌드해야 들어간다.**
 - `extra.nativeRev` 는 올리지 않았다(4 그대로): 5 는 소셜 로그인 빌드 번호라 올리면 소셜 버튼이 모듈 없이 켜진다. 대신 `hasNativeCamera()`(`src/utils/nativeBuild.ts`)가 모듈이 실제로 있는지 본다.
@@ -607,6 +638,7 @@ npm run media:r2 -- check              # R2 키 · 공개 주소 · CORS 확인
 
 **켜는 순서**: ① 대표가 비밀값 `IG_GRAPH_TOKEN` 을 넣는다(2026-12-25 넣음) ② `guideSync.ts` 의 `ON = true`(같은 날) ③ 함수 배포 — 이 함수만 올려도 된다(`firebase deploy --only functions:guideSync`). 비밀값 없이 ON 을 켜서 배포하면 이 함수만이 아니라 함수 배포 전체가 멈춘다 — 비밀값을 지우려면 ON 을 먼저 false 로 되돌려 배포한다.
 - 토큰은 '만료 없음'으로 만든다(갱신 코드 없음). 마지막 실행 결과는 Firestore `serverConfig/guideSync` — 토큰이 죽으면 `error` 에 남고 앱 목록은 마지막 상태로 멈춘다.
+- `error` 가 `API access blocked`(code 200, `blocked: true`)면 토큰이 아니라 **메타가 그 토큰을 만든 앱을 제한한 것**이다(2026-12-30 저녁부터). 메타 개발자 화면(developers.facebook.com → 앱 → 알림 · 필수 조치)에서 사유를 풀거나 새 앱으로 토큰을 다시 만든다. 그동안 서버는 한 시간에 한 번만 다시 묻고, 앱 목록은 마지막 상태로 남는다.
 - 이 버킷은 '옛 GCS 버킷'이다. 목록 · 표지가 여기 있으니 지우지 않는다(R2 키는 서버에 없다).
 
 ## 안드로이드 릴리스 빌드와 R8 (2026-11-15 — 3D 로 앱이 죽던 원인)

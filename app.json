@@ -26,6 +26,14 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.militaryfriends.militarytracker",
       "userInterfaceStyle": "automatic",
+      "privacyManifests": {
+        "NSPrivacyAccessedAPITypes": [
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": ["CA92.1", "1C8F.1"]
+          }
+        ]
+      },
       "infoPlist": {
         "CFBundleAllowMixedLocalizations": true,
         "ITSAppUsesNonExemptEncryption": false,
@@ -40,6 +48,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "package": "com.militaryfriends.militarytracker",
+      "googleServicesFile": "./google-services.json",
       "userInterfaceStyle": "automatic",
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
@@ -55,7 +64,8 @@
         "android.permission.health.READ_EXERCISE",
         "android.permission.health.READ_DISTANCE",
         "android.permission.health.WRITE_EXERCISE",
-        "android.permission.SCHEDULE_EXACT_ALARM"
+        "android.permission.SCHEDULE_EXACT_ALARM",
+        "android.permission.POST_PROMOTED_NOTIFICATIONS"
       ]
     },
     "web": {
@@ -64,6 +74,7 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      "./plugins/withoutDevNetwork",
       "expo-router",
       [
         "expo-splash-screen",
@@ -161,7 +172,8 @@
         }
       ],
       "./plugins/withoutAppleSignIn",
-      "./plugins/withOptionalCamera"
+      "./plugins/withOptionalCamera",
+      "./plugins/withQuietPush"
     ],
     "experiments": {
       "typedRoutes": false
@@ -171,6 +183,9 @@
       "nativeParts": {
         "restSound": true,
         "restCountdown": true,
+        "setCount": true,
+        "statusTime": true,
+        "stopwatch": true,
         "healthWorkouts": true,
         "webBrowser": true,
         "googleSignIn": true

@@ -25,9 +25,9 @@ export const REC_REST_MIN = 60;
 export const REC_REST_MAX = 180;
 
 /** 프리웨이트 */
-const WEIGHTS: readonly Equip[] = ['bb', 'db', 'plate'];
+const WEIGHTS: readonly Equip[] = ['bb', 'db', 'kb', 'plate'];
 /** 무게를 싣는 기구(맨몸 · 밴드가 아닌 것) */
-const LOADED: readonly Equip[] = ['bb', 'db', 'plate', 'mc', 'cb', 'sm'];
+const LOADED: readonly Equip[] = ['bb', 'db', 'kb', 'plate', 'mc', 'cb', 'sm', 'etc'];
 
 /**
  * 입문은 2분까지만(12/25 대표: "최적의 휴식 시간 … 개인화 되는지") — 아직 무게가 가벼워 1~2분이면 충분하고,

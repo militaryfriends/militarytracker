@@ -7,13 +7,14 @@ import { create } from 'zustand';
 import type { Plan, UserProfile } from '../types';
 import type { Joint } from '../data/joints';
 import type { GoalPick } from '../utils/bodyAnalysis';
+import type { CarryBody } from '../utils/bodyComp';
 import { localDate } from '../services/workoutService';
-import { useAppStore } from './appStore';
+import { useAppStore, type OnboardSave } from './appStore';
 
 export type StepKey = 'health' | 'basic' | 'sex' | 'age' | 'height' | 'weight' | 'body' | 'level' | 'place' | 'equip' | 'days' | 'pain' | 'food' | 'focus' | 'tone';
 
-/** 현재 체형 단계에서 고른 길(12/15 — 카드 3장): 인바디 · 허리 재기 · 둘 다 없음(키 · 체중으로 시작, 결과에서 그림으로 맞추기) */
-export type BodyWay = 'inbody' | 'waist' | 'none';
+/** 현재 체형 단계에서 고른 길(12/15 — 카드 3장): 인바디 · 허리 재기 · 둘 다 없음(키 · 체중으로 시작, 결과에서 그림으로 맞추기). keep = 지난 체크인에서 이어서(다시 하기에서 판정받은 체크인이 있을 때만) */
+export type BodyWay = 'inbody' | 'waist' | 'none' | 'keep';
 
 export interface InbodyDraft {
   on: boolean;
@@ -41,6 +42,8 @@ export interface PrevValues {
   allergy: string;
 }
 
+export interface DraftCarry extends CarryBody { sex: 'male' | 'female'; heightCm: number }
+
 interface DraftState {
   profile: UserProfile;
   waist: string;
@@ -63,16 +66,20 @@ interface DraftState {
   prev: PrevValues | null;
   /** 체중 · 성별이 바뀌어 비운 예전 허리 값 — 허리 칸 아래에 '예전 값'으로 보인다 */
   oldWaist: string | null;
+  /** 지난 체크인에서 이어 온 지금 몸 — 홈 · 내 몸 탭에 보이는 바로 그 숫자. 성별 · 키가 그때와 다르면 쓰지 않는다 */
+  carry: DraftCarry | null;
   /**
    * 아픈 곳 · 한 번에 쓸 수 있는 시간(분, null = 넉넉해요) — 처음 가입 때만 묻는다(12/25).
    * 프로필(서버)에는 넣지 않는다 — 질문이 끝나면 운동 조절이 쓰는 자리(appStore.care, 기기에만)로 옮긴다.
    */
   pain: Joint[];
   mins: number | null;
+  /** 성별을 첫 실행 인트로에서 이미 골랐다 — 기본 정보 질문이 다시 묻지 않는다(12/26). 모르면(예: '이미 계정이 있어요') false 라 묻는다 */
+  sexKnown: boolean;
 
   patch: (p: Partial<Omit<DraftState, 'patch' | 'reset' | 'setProfile'>>) => void;
   setProfile: <K extends keyof UserProfile>(k: K, v: UserProfile[K]) => void;
-  reset: (seed?: Partial<Pick<DraftState, 'profile' | 'waist' | 'pick' | 'restart' | 'resume' | 'bodyWay' | 'prev' | 'pain' | 'mins'>>) => void;
+  reset: (seed?: Partial<Pick<DraftState, 'profile' | 'waist' | 'pick' | 'restart' | 'resume' | 'bodyWay' | 'prev' | 'pain' | 'mins' | 'sexKnown' | 'carry'>>) => void;
 }
 
 const empty = () => ({
@@ -88,8 +95,10 @@ const empty = () => ({
   restart: false,
   prev: null as PrevValues | null,
   oldWaist: null as string | null,
+  carry: null as DraftCarry | null,
   pain: [] as Joint[],
   mins: null as number | null,
+  sexKnown: false,
 });
 
 export const useOnboardDraft = create<DraftState>()((set) => ({
@@ -102,3 +111,27 @@ export const useOnboardDraft = create<DraftState>()((set) => ({
     if (!seed) useAppStore.getState().setOnboardSave(null);
   },
 }));
+
+/** 기기에 남긴 답(appStore.onboardSave)으로 초안을 채운다 — 저장하는 칸이 늘면 여기도 함께 고친다(시험이 빠진 칸을 잡는다) */
+export function fillDraft(saved: OnboardSave, resume: StepKey | null = null): void {
+  const d = useOnboardDraft.getState();
+  d.reset({ profile: { ...DEFAULT_PROFILE, ...saved.profile }, waist: saved.waist, resume, pain: saved.pain ?? [], mins: saved.mins ?? null, sexKnown: saved.sexKnown ?? false });
+  d.patch({ inbody: saved.inbody, bodyWay: saved.bodyWay ?? null });
+}
+
+/** 로그아웃 — 답하던 것을 비운다. 메모리에만 있어 그대로 두면, 같은 폰에서 바로 다음에 가입하는 사람에게 앞사람의 몸 숫자가 채워져 보인다(12/28) */
+export function forgetDraft(): void {
+  const d = useOnboardDraft.getState();
+  d.reset();
+  d.patch({ seeded: false });
+}
+
+/**
+ * 가입하던 사람이 계산까지 마친 뒤 앱이 다시 켜지면(코드푸시 적용 · 앱을 껐다 켬) 질문 화면을 거치지 않고 목표 몸 화면으로 바로 온다.
+ * 초안은 메모리에만 있어 비어 있고, 그대로 시작하면 빼고 싶은 음식 · 가진 기구 · 신경 쓰이는 부위가 '없음'으로 저장됐다(12/26).
+ * 온보딩을 마친 사람은 저장된 프로필이 맞는 값이라 부르지 않는다.
+ */
+export function reviveDraft(): void {
+  const saved = useAppStore.getState().onboardSave;
+  if (saved && !useOnboardDraft.getState().seeded) fillDraft(saved);
+}

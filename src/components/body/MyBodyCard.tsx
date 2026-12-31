@@ -12,18 +12,18 @@ import { Text } from '../Text';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, themed, useThemeMode } from '../../theme';
-import { PressableScale, TYPE } from '../../ui';
+import { PressableScale } from '../../ui';
 import { useAppStore } from '../../stores/appStore';
 import { useGuideSpots } from '../../stores/guideStore';
 import { useEntitlement } from '../../hooks/useEntitlement';
+import { useToday } from '../../hooks/useToday';
 import { cellWithHysteresis, updateComp, type Accuracy } from '../../utils/bodyComp';
 import { lastKnownWeight, weighedThisWeek } from '../../utils/body';
 import { analyzeBody } from '../../utils/bodyAnalysis';
-import { expectedPoint, progressPct } from '../../utils/projection';
 import { AvatarView } from './AvatarView';
 import { has3D } from './avatar3d/Avatar3D';
 import { coordOf } from './avatar3d/morph';
-import { expectedMonthNow, projectNow } from './progress';
+import { expectedPctNow, movedOn, projectNow } from './progress';
 import { kg, pct0 } from './format';
 import { NextBody, nextCardOf } from './NextBody';
 import type { AvatarBadge } from './AvatarView';
@@ -64,8 +64,11 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
   // 고른 카드(식단 · 코치와 같은 카드), 없으면 추천
   const chosen = useAppStore((st) => st.profile?.strategy);
 
-  const running = !!project && (project.status === 'active' || project.status === 'paused');
-  const now = useMemo(() => (running && project ? projectNow(project, checkins, weights) : null), [running, project, checkins, weights]);
+  // 주차 · 체크인 n일 뒤 · '이번 주 체중 적기' 는 날짜로 센다 — 켜 둔 채 자정이 지나면 다시 셈한다
+  const today = useToday();
+  const running = !!project && (project.status === 'active' || project.status === 'paused')
+    && !movedOn(project, projectNow(project, checkins, weights).ended, analysis);
+  const now = useMemo(() => (running && project ? projectNow(project, checkins, weights) : null), [running, project, checkins, weights, today]);
 
   // 계산만 있을 때: 계산 뒤 체중 기록으로 지금 몸을 따라 바꾼다
   const free = useMemo(() => {
@@ -82,7 +85,7 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
       acc: c.accuracy,
       rec: cards.find((x) => x.strategy === chosen && !x.fit?.block) ?? cards.find((x) => x.recommended) ?? cards[0],
     };
-  }, [analysis, weights, chosen]);
+  }, [analysis, weights, chosen, today]);
 
   const inner = Math.min(width, 480) - 40 - 32;
 
@@ -95,9 +98,8 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
     // 눈금 = 이 날짜의 예상 진행률(기간 기준)
     // 목표 몸에 닿았으면 100(progress.ts shownPct) — 계획대로 와도 99% 에서 멈추던 것(12/23 실사용 검수)
     const bodyPct = now.pct;
-    const expPct = Math.round(progressPct(sex, project.baseline,
-      expectedPoint(project.track, project.trackOffset, expectedMonthNow(now)), project.goal));
-    const stopped = project.status === 'paused' || !pro;
+    const expPct = expectedPctNow(project, now);
+    const stopped = !now.ended && (project.status === 'paused' || !pro);
     const totalWeeks = Math.max(1, Math.round((project.months * 30.44) / 7));
     // 이번 주(로컬 7일) 체중 기록이 없으면 한 줄 안내 — 홈 '오늘 할 일'과 같은 판정(12/21 검수 S3-1)
     const weighDue = !weighedThisWeek(weights);
@@ -106,7 +108,7 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
     const two = Math.round(Math.min(150, (inner - 16) / 2));
     return (
       <View style={s.card}>
-        <Head title="내 몸" acc={now.nowComp.accuracy} />
+        <AccNote acc={now.nowComp.accuracy} />
         <View ref={has3D(sex) ? guideSpot('my-body') : undefined} style={s.tour} collapsable={false}>
         <View style={s.stage}>
           {view === 'morph' && !reduce ? (() => {
@@ -207,7 +209,7 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
     const sex = analysis.input.sex;
     return (
       <View style={s.card}>
-        <Head title="지금 내 몸" acc={free.acc} />
+        <AccNote acc={free.acc} />
         <View ref={has3D(sex) ? guideSpot('my-body') : undefined} style={s.tour} collapsable={false}>
         <View style={s.stage}>
           <View style={s.col}>
@@ -227,8 +229,7 @@ export function MyBodyCard({ onWeigh }: { onWeigh: () => void }) {
 
   return (
     <View ref={guideSpot('my-calc')} style={s.card} collapsable={false}>
-      <Text style={s.label}>지금 내 몸</Text>
-      <Text style={s.projName}>아직 계산하지 않았어요</Text>
+      <Text style={[s.projName, s.first]}>아직 계산하지 않았어요</Text>
       <Text style={s.projSub}>키 · 체중 · 허리로 지금 몸을 3D 로 만들고 목표 몸 4가지를 계산해요.</Text>
       <PressableScale style={s.cta} onPress={() => router.push('/project/new')} accessibilityLabel={tx('내 몸 계산하기')}>
         <Text style={s.ctaTxt}>내 몸 계산하기</Text>
@@ -261,16 +262,14 @@ function FitLink() {
   );
 }
 
-/** 카드 이름 줄 — 오른쪽에 '추정'이라는 것과 얼마나 맞는지. 오늘 탭의 칩을 여기로 옮겼다(12/25): 보고 고칠 수 있는 곳 */
+/**
+ * 카드 맨 위 오른쪽 작은 글 — '추정'이라는 것과 얼마나 맞는지. 오늘 탭의 칩을 여기로 옮겼다(12/25): 보고 고칠 수 있는 곳.
+ * 왼쪽에 있던 카드 이름('내 몸' · '지금 내 몸')은 뺐다 — 바로 위 화면 제목과 같은 말이었다(12/26 대표).
+ */
 const ACC: Record<Accuracy, string> = { high: '높음', good: '좋음', basic: '기본' };
-function Head({ title, acc }: { title: string; acc: Accuracy }) {
+function AccNote({ acc }: { acc: Accuracy }) {
   useThemeMode();
-  return (
-    <View style={s.head}>
-      <Text style={s.label}>{title}</Text>
-      <Text style={s.acc} numberOfLines={1}>{tx('추정 · 정확도 {ACC}', { ACC: ACC[acc] })}</Text>
-    </View>
-  );
+  return <Text style={s.acc} numberOfLines={1}>{tx('추정 · 정확도 {ACC}', { ACC: ACC[acc] })}</Text>;
 }
 
 function Btn({ title, sub, onPress }: { title: string; sub: string; onPress: () => void }) {
@@ -288,9 +287,7 @@ const s = themed(() => StyleSheet.create({
     backgroundColor: colors.panel, borderRadius: 22, padding: 16, marginBottom: 14,
     borderWidth: 1, borderColor: colors.line,
   },
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  label: { ...TYPE.label, color: colors.muted },
-  acc: { flexShrink: 1, fontSize: 11.5, fontWeight: '600', color: colors.muted },
+  acc: { fontSize: 11.5, fontWeight: '600', color: colors.muted, textAlign: 'right' },
   // 둘러보기가 밝히는 자리(몸 + '내 몸 맞추기') — 테두리가 몸에 붙지 않게 카드 안쪽 여백만큼 넓힌다
   tour: { marginHorizontal: -8, paddingHorizontal: 8, paddingBottom: 10, marginBottom: -10 },
   stage: { alignItems: 'center', marginTop: 10 },
@@ -314,6 +311,7 @@ const s = themed(() => StyleSheet.create({
   fitTxt: { fontSize: 13.5, color: colors.ink, fontWeight: '800' },
   proj: { marginTop: 16 },
   projName: { fontSize: 16, fontWeight: '800', color: colors.ink, marginTop: 6 },
+  first: { marginTop: 0 },
   projSub: { fontSize: 12.5, color: colors.mid, marginTop: 4, lineHeight: 18 },
   bar: { height: 8, borderRadius: 4, backgroundColor: colors.panel3, marginTop: 10, overflow: 'hidden' },
   barTick: { position: 'absolute', top: 0, bottom: 0, width: 2, marginLeft: -1, backgroundColor: colors.mid },

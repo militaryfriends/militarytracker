@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- 글자색은 폰의 알림 글자 모양을 물려받는다. 밝은 · 어두운 알림창에서 저절로 맞는다 -->
+  <style name="MtStopwatchTime" parent="@android:style/TextAppearance.Material.Notification.Title">
+    <item name="android:layout_width">wrap_content</item>
+    <item name="android:layout_height">wrap_content</item>
+    <item name="android:fontFamily">sans-serif-medium</item>
+    <item name="android:fontFeatureSettings">tnum</item>
+    <item name="android:letterSpacing">-0.02</item>
+    <item name="android:includeFontPadding">false</item>
+    <item name="android:maxLines">1</item>
+  </style>
+  <style name="MtStopwatchTime.Red">
+    <item name="android:textColor">#D13848</item>
+  </style>
+  <style name="MtStopwatchLabel" parent="@android:style/TextAppearance.Material.Notification">
+    <item name="android:layout_width">match_parent</item>
+    <item name="android:layout_height">wrap_content</item>
+    <item name="android:includeFontPadding">false</item>
+    <item name="android:maxLines">1</item>
+    <item name="android:ellipsize">end</item>
+  </style>
+  <style name="MtStopwatchLine" parent="@android:style/TextAppearance.Material.Notification.Title">
+    <item name="android:layout_width">match_parent</item>
+    <item name="android:layout_height">wrap_content</item>
+    <item name="android:layout_marginTop">3dp</item>
+    <item name="android:includeFontPadding">false</item>
+    <item name="android:maxLines">1</item>
+    <item name="android:ellipsize">end</item>
+  </style>
+  <style name="MtStopwatchButton" parent="@android:style/TextAppearance.Material.Notification.Title">
+    <item name="android:layout_width">0dp</item>
+    <item name="android:layout_weight">1</item>
+    <item name="android:layout_height">44dp</item>
+    <item name="android:background">@drawable/mt_stopwatch_button</item>
+    <item name="android:gravity">center</item>
+    <item name="android:fontFamily">sans-serif-medium</item>
+    <item name="android:paddingStart">6dp</item>
+    <item name="android:paddingEnd">6dp</item>
+    <item name="android:maxLines">1</item>
+    <item name="android:ellipsize">end</item>
+  </style>
+</resources>

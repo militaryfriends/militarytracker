@@ -31,6 +31,8 @@ const BUCKET = 'military-tracker-96bdd';
 const STATUS = 'serverConfig/guideSync';
 /** 죽은 토큰으로는 이 간격으로만 다시 불러 본다(메타 문서: 토큰이 안 되면 되풀이해 부르지 말 것) */
 const DEAD_RETRY_MS = 6 * 3600_000;
+/** 메타가 앱을 막았을 때 — 제한을 풀면 같은 토큰으로 다시 되므로 한 시간에 한 번은 물어본다 */
+const BLOCKED_RETRY_MS = 3600_000;
 const COVER_MAX = 5 * 1024 * 1024;
 
 const isMissing = (e: unknown): boolean => (e as { code?: unknown } | null)?.code === 404;
@@ -81,19 +83,26 @@ async function tick(token: string): Promise<void> {
   const status = db.doc(STATUS);
   // 토큰이 바뀌었는지만 알면 된다 — 값이 아니라 지문을 남긴다
   const key = createHash('sha256').update(token).digest('hex').slice(0, 12);
-  const last = (await status.get()).data() as { deadKey?: string; failedAt?: string; skip?: unknown; add?: unknown } | undefined;
-  if (last?.deadKey === key && Date.now() - Date.parse(last.failedAt ?? '') < DEAD_RETRY_MS) return;
+  const last = (await status.get()).data() as { deadKey?: string; blocked?: boolean; failedAt?: string; skip?: unknown; add?: unknown } | undefined;
+  const pause = last?.blocked ? BLOCKED_RETRY_MS : DEAD_RETRY_MS;
+  if (last?.deadKey === key && Date.now() - Date.parse(last.failedAt ?? '') < pause) return;
 
   const at = new Date().toISOString();
   try {
     const r = await runSync(ioFor(token), codes(last?.skip), codes(last?.add));
-    await status.set({ ok: true, okAt: at, posts: r.posts, guides: r.guides, waiting: r.waiting, left: r.left, error: null, deadKey: null }, { merge: true });
+    await status.set({ ok: true, okAt: at, posts: r.posts, guides: r.guides, waiting: r.waiting, left: r.left, error: null, code: null, deadKey: null, blocked: false }, { merge: true });
     if (r.changed || r.waiting.length) logger.info('guideSync', { ...r });
   } catch (e) {
     const error = redact(e instanceof Error ? e.message : String(e), token).slice(0, 300);
+    const code = e instanceof IgError ? e.code : 0;
     const dead = e instanceof IgError && e.tokenDead;
-    logger.error(dead ? 'guideSync 토큰이 죽었다 — 새 토큰이 필요하다' : 'guideSync 실패', { error });
-    await status.set({ ok: false, failedAt: at, error, deadKey: dead ? key : null }, { merge: true });
+    const blocked = e instanceof IgError && e.appBlocked;
+    logger.error(
+      dead ? 'guideSync 토큰이 죽었다 — 새 토큰이 필요하다'
+        : blocked ? 'guideSync 메타가 앱을 막았다 — 메타 개발자 화면에서 제한을 풀어야 한다' : 'guideSync 실패',
+      { error, code },
+    );
+    await status.set({ ok: false, failedAt: at, error, code, deadKey: dead || blocked ? key : null, blocked }, { merge: true });
   }
 }
 

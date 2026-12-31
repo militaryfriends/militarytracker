@@ -21,7 +21,7 @@ import type { User as FirebaseUser } from 'firebase/auth';
 import { router } from 'expo-router';
 import { auth, db } from './firebase';
 import {
-  normalizeUser, ensureUserDoc, touchLastLogin, fetchPlan, logout, deleteAccount,
+  normalizeUser, ensureUserDoc, providerOf, touchLastLogin, fetchPlan, logout, deleteAccount,
 } from './authService';
 import { getWorkoutLogs, getWorkoutLogsSince, getWeights, getWeightsSince } from './workoutService';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -29,21 +29,29 @@ import { checkAfterManage, refreshSub, syncIfWaiting } from './billingService';
 import { refreshIdToken } from './authService';
 import { logOutStore } from './storeIap';
 import { flushPendingLogs, mergePendingIntoLogs, reconcileServerPlan } from './sync';
-import { flushPendingMeals } from './mealSync';
+import { syncMealsToday } from './mealService';
+import { flushPendingMeals, localMeals } from './mealSync';
 import { cancelAccountNotices } from './reminders';
 import { clearSocialConsent } from './socialConsent';
+import { clearLoginWays, saveLoginWays } from './socialWays';
 import { syncHealthWeights } from './health';
 import { fetchActiveProject, fetchCheckins, fetchLatestAnalysis, saveAnalysis, uploadLocalWeights } from './bodyService';
 import { useAuthStore } from '../stores/authStore';
+import { forgetDraft } from '../stores/onboardDraft';
 import { useAppStore, waitForHydration } from '../stores/appStore';
 import { isProSub, recheckEvery } from '../utils/subscription';
-import { OFFER_LABEL, byInviteCode, waitlistOffer } from '../utils/waitlistOffer';
+import { OFFER_LABEL, SIGNUP_ASK_UNTIL, byInviteCode, waitlistOffer } from '../utils/waitlistOffer';
 import { isOfferUsed } from './offerUsed';
 import { showAlert } from '../utils/alert';
 import { latestServerCreatedAt, mergeByCreatedAt, replaceWithFresh, userSignature } from '../utils/merge';
+import { pullBody } from '../utils/bodySync';
 import { isRecentAccount, onboardFirst, onboardedKey } from '../utils/newAccount';
+import { askAccount, companiesOf, loginWays, passwordGone } from '../utils/socialLogin';
+import { forgetFeedbackPush, syncFeedbackPush } from './feedbackPush';
+import { clearHomeWidget } from './homeWidget';
 import { forgetMyFoods } from './myFoods';
 import { saveMessUnit } from './mess';
+import { forgetYear } from './year';
 import type { User } from '../types';
 import { keepPieces } from '../data/equipment';
 import { t } from '../i18n';
@@ -61,6 +69,8 @@ const LAST_LOGIN_EVERY_MS = 12 * 60 * 60 * 1000;
 const FIRST_SNAPSHOT_TIMEOUT_MS = 8_000;
 /** 서버가 "문서 없음"이라 해도 가입 화면의 setDoc 이 곧 도착할 수 있다 — 그만큼 기다렸다가 만든다 */
 const ENSURE_DELAY_MS = 1_500;
+/** 다른 기기에서 탈퇴하면 서버가 문서를 먼저, 계정을 마지막에 지운다 — 그만큼 기다렸다가 계정이 있는지 본다 */
+const GONE_CHECK_MS = 5_000;
 /** 기기에 플랜이 없는데 서버 플랜 읽기가 실패하면 이 간격으로 다시 읽는다(12/21) */
 const PLAN_RETRY_MS = [5_000, 15_000, 30_000, 60_000];
 
@@ -90,6 +100,9 @@ let lastRefreshAt = 0;
 let refreshing: { gen: number; done: Promise<void> } | null = null;
 
 const isCurrent = (g: number) => g === gen && live?.gen === g;
+
+/** 이번에 서버가 준 내 문서를 받았나. 받기 전의 구독 상태는 기기에 남아 있던 옛것일 수 있다(구독 안내 창이 본다, 12/26) */
+export const sawMyDoc = (uid: string): boolean => live?.uid === uid && live.seenDoc;
 
 // ─── 시작 · 끝 ───────────────────────────────────────────────────────────
 
@@ -154,8 +167,10 @@ export async function signedOut(): Promise<void> {
   if (g !== gen) return; // 그 사이 다시 로그인했다
   useAuthStore.getState().setUser(null);
   useAppStore.getState().resetAll();
+  forgetDraft();
   void forgetMyFoods();
   void saveMessUnit(null); // 고른 부대도 다음 계정에 남기지 않는다
+  clearHomeWidget(); // 홈 화면 위젯의 운동 · 식단도(12/31)
   // 로그아웃 · 계정 삭제 · 만료 모두 이 길로 온다 — 나간 계정의 예약 알림을 지운다(7차 새4)
   void cancelAccountNotices();
   void clearSocialConsent();
@@ -179,14 +194,18 @@ export function resumeSession(): void {
   recheckVerified(l.uid);
 }
 
-/** 인증 메일의 링크를 누르고 앱으로 돌아온 사람 — 다시 켜지 않아도 대기자 혜택이 바로 확인되게(12/25). 인증 전 계정만, 20초에 한 번 */
+/**
+ * 앱으로 돌아온 사람 — 다시 켜지 않아도 대기자 혜택이 확인되게, 20초에 한 번.
+ *  · 인증 메일의 링크를 누르고 온 사람(12/25)
+ *  · 인증된 이메일인데 '명단에 없음'이던 사람(12/29). 그 사이 명단이 들어왔거나 문의를 받고 관리자가 넣어 준 경우다. checkWaitlist 가 더 뜸하게 거른다
+ */
 const VERIFY_RECHECK_MS = 20_000;
 let verifyCheckedAt = 0;
 function recheckVerified(uid: string) {
   const fu = auth.currentUser;
   const u = useAuthStore.getState().user;
   // 이메일이 없는 계정(카카오 · 네이버로 가입, 이메일을 안 받음)은 기다릴 인증 메일이 없다 — 번호로 확인한다
-  if (!fu || fu.uid !== uid || u?.uid !== uid || fu.emailVerified !== false || !fu.email) return;
+  if (!fu || fu.uid !== uid || u?.uid !== uid || !fu.email) return;
   if (u.sub?.waitlist === 'eligible' || u.sub?.waitlist === 'claimed') return;
   if (Date.now() - verifyCheckedAt < VERIFY_RECHECK_MS) return;
   verifyCheckedAt = Date.now();
@@ -223,8 +242,11 @@ async function recheckSub(uid: string): Promise<void> {
   }
 }
 
-/** 로그아웃 — 구독을 먼저 끊는다(로그아웃 뒤 권한 오류가 구독으로 날아오지 않게) */
-export async function logoutUser(): Promise<void> {
+/** 로그아웃 — 구독을 먼저 끊는다(로그아웃 뒤 권한 오류가 구독으로 날아오지 않게). keepWays = 이 기기에서 어떻게 로그인했는지를 남긴다 */
+export async function logoutUser(keepWays = true): Promise<void> {
+  if (keepWays) rememberWays(useAuthStore.getState().user);
+  // 관리자 폰의 '새 의견 알림' 주소 — 로그아웃한 뒤에는 지울 권한이 없어 먼저(12/31). 관리자가 아니면 아무 일도 없다
+  await forgetFeedbackPush().catch(() => {});
   endSession();
   // 스토어 결제 계정도 떼어 둔다 — 다음 로그인 계정에 이 사람의 구매가 붙지 않게
   void logOutStore();
@@ -257,8 +279,10 @@ export async function deleteUserAccount(): Promise<void> {
   // 지운 계정의 예약 알림(결석 · 구독 마감 등)도 지운다(7차 새4)
   await cancelAccountNotices();
   await clearSocialConsent();
+  await clearLoginWays();
   // '온보딩을 끝냈다'는 기기 표시도 같이 지운다(12/21 5차 · 통14)
   if (uid) forgetOnboarded(uid);
+  if (uid) forgetYear(uid);
 }
 
 // ─── 사용자 문서 구독 ─────────────────────────────────────────────────────
@@ -288,6 +312,11 @@ function listen(l: Live) {
         // 이번 세션에 있던 문서가 사라졌다 = 다른 기기에서 탈퇴 등. 다시 만들지 않는다.
         if (l.seenDoc) {
           console.warn('[session] 사용자 문서가 사라졌습니다');
+          // 계정까지 없어졌으면 로그아웃시킨다 — 그대로 두면 로그인 표시가 끝날 때까지(최대 1시간) 적은 기록이 모두 버려졌다(12/28)
+          l.ensureTimer ??= setTimeout(() => {
+            l.ensureTimer = null;
+            if (isCurrent(g)) void stillThere(l);
+          }, GONE_CHECK_MS);
           return;
         }
         l.serverMissing = true;
@@ -309,6 +338,8 @@ function listen(l: Live) {
       if (isRecentAccount(l.fu.metadata?.creationTime, Date.now())) rememberOnboarded(l.uid, u.onboardingDone === true);
       if (!l.greeted && !snap.metadata.hasPendingWrites) {
         l.greeted = true;
+        // 관리자 폰이면 '새 의견 알림' 주소를 새로 적는다(12/31). 권한 창은 띄우지 않는다
+        if (data.role === 'admin') void syncFeedbackPush(l.uid).catch(() => {});
         greet(u);
       }
     },
@@ -362,8 +393,37 @@ function applyUser(u: User) {
   if (!authState.isInitialized) authState.setInitialized(true);
 }
 
+const providerIds = (uid: string): string[] =>
+  auth.currentUser?.uid === uid ? auth.currentUser.providerData.map((p) => p.providerId) : [];
+
+/** 이 계정이 어떤 방법으로 로그인하는지 기기에 적어 둔다(socialWays.ts). 온보딩 전 계정은 버튼을 잘못 눌러 생긴 빈 계정일 수 있어 적지 않는다 */
+function rememberWays(u: User | null) {
+  if (u?.onboardingDone && auth.currentUser?.uid === u.uid) saveLoginWays(loginWays(providerIds(u.uid), u.uid));
+}
+
+/** '비밀번호가 없어졌다'는 안내를 이 기기에서 이미 보였다 */
+const pwGoneKey = (uid: string) => `mt-pw-gone:${uid}`;
+
+/**
+ * 이메일로 가입한 사람이 같은 이메일의 구글 · 애플로 들어오면 Firebase 가 비밀번호를 지울 수 있다(까닭은 utils/socialLogin.ts passwordGone).
+ * 기록은 그대로지만 다음에 예전 비밀번호를 넣으면 막힌다 — 그 전에 한 번 알려 준다.
+ */
+async function tellPasswordGone(u: User): Promise<void> {
+  const ids = providerIds(u.uid);
+  if (!passwordGone(u.authProvider, ids)) return;
+  if (await AsyncStorage.getItem(pwGoneKey(u.uid)).catch(() => '1')) return;
+  if (auth.currentUser?.uid !== u.uid) return;
+  AsyncStorage.setItem(pwGoneKey(u.uid), '1').catch(() => {});
+  showAlert(
+    t('이제 {names}로 로그인해 주세요', { names: companiesOf(ids) }),
+    "쓰시던 계정이고 기록도 그대로예요. 예전 비밀번호는 이제 쓸 수 없어요. 다시 만들려면 로그인 화면의 '비밀번호를 잊으셨나요?'를 눌러 주세요.",
+  );
+}
+
 /** 첫 확정 문서를 받은 뒤 한 번 — 마지막 접속 기록, 구독 다시 확인, 대기자 확인 */
 function greet(u: User) {
+  rememberWays(u);
+  void tellPasswordGone(u);
   const last = Date.parse(u.lastLoginAt);
   if (!Number.isFinite(last) || Date.now() - last > LAST_LOGIN_EVERY_MS) {
     touchLastLogin(u.uid).catch(() => {});
@@ -374,34 +434,46 @@ function greet(u: User) {
     // 대기자 명단 — 인증된 가입 이메일이 명단에 있으면 서버가 무료 자격을 건다.
     // 무료 기간은 결제 수단을 등록하면 시작된다(2026-11-28 대표 결정 · 문구) — 알림에서 바로 구독 화면으로
     // 초대 코드로 자격을 받은 사람도 시작 전이면 본다 — 명단에 적힌 기간이 더 길 수 있다
-    if ((!waitlistOffer(sub) || byInviteCode(sub)) && sub?.waitlist !== 'claimed' && auth.currentUser?.uid === u.uid) void checkWaitlist(u, sub);
+    if ((!waitlistOffer(sub) || byInviteCode(sub)) && sub?.waitlist !== 'claimed' && auth.currentUser?.uid === u.uid) void checkWaitlist(u, sub, true);
   });
 }
 
-/** 이미 확인한 계정('명단에 없음' · 초대 코드)은 하루 한 번만 다시 묻는다(그 사이 새 명단이 들어왔는지는 서버가 안다) */
-const WAITLIST_RECHECK_MS = 24 * 60 * 60 * 1000;
-const wlKey = (uid: string) => `mt-wl-check:${uid}`;
+/**
+ * 이미 확인한 계정('명단에 없음' · 초대 코드)은 하루 한 번만 다시 묻는다(그 사이 새 명단이 들어왔는지는 서버가 안다).
+ * 사전 신청을 묻는 동안(SIGNUP_ASK_UNTIL 까지)은 한 시간에 한 번. 출시 날 명단이 들어온 뒤에도 하루를 못 찾던 것(12/29)
+ * 열쇠에 2 를 붙였다(12/26) — 빌드 속 옛 코드가 적은 때에 막혀, 껐다 켠 새 코드가 하루를 못 묻지 않게(waitlistOffer.ts OFFER_V)
+ */
+const waitlistRecheckMs = (now: number) => (now < SIGNUP_ASK_UNTIL ? 1 : 24) * 60 * 60 * 1000;
+const wlKey = (uid: string) => `mt-wl-check2:${uid}`;
 /** '대기자 명단에 있으시네요!' 창을 이 기기에서 이미 보였다(12/21 — 로그인마다 뜨던 결제 유도 창은 한 번만, 그 뒤엔 홈 안내만) */
 const wlOfferKey = (uid: string) => `mt-wl-offer-shown:${uid}`;
+let onOfferPage = 0;
+/** 구독 화면이 떠 있나. 그 화면의 상자가 같은 말을 하므로 위에 창을 또 띄우지 않는다(12/29) */
+export const setOfferPage = (on: boolean): void => { onOfferPage += on ? 1 : -1; };
 
 /**
  * 대기자 확인(12/13 보강)
  *  · 이메일 인증을 가입 뒤에 했으면 기기의 로그인 정보가 옛 값(미인증)이라 확인을 건너뛰었다 → 인증 전이면 새로 받아 본다.
  *  · 명단을 넣기 전에 가입한 사람은 '명단에 없음'으로 끝났다 → 하루 한 번 다시 묻는다(서버가 새 명단이 없으면 바로 끝낸다).
+ *  · 켤 때(atStart)는 인증 전이어도 묻는다(12/26) — 옛 코드에서 휴대폰 번호로 확인해 둔 사람은 서버가 이메일과 상관없이 자격을 건다.
  */
-async function checkWaitlist(u: User, sub: User['sub']) {
+async function checkWaitlist(u: User, sub: User['sub'], atStart = false) {
+  // 14일 무료 · 구독을 쓰는 동안은 묻지 않는다(12/29). 지금 자격을 걸면 다음 확인 때 '사용함'이 되어 써 보지도 못하고 없어진다. 끝난 뒤에 묻는다
+  if (isProSub(useAuthStore.getState().user?.sub ?? sub)) return;
   try {
     if (sub?.waitlist) {
       const last = Number(await AsyncStorage.getItem(wlKey(u.uid)).catch(() => null)) || 0;
-      if (Date.now() - last < WAITLIST_RECHECK_MS) return;
+      if (Date.now() - last < waitlistRecheckMs(Date.now())) return;
     }
     let verified = auth.currentUser?.emailVerified === true;
     if (!verified) verified = await refreshIdToken();
-    if (!verified || auth.currentUser?.uid !== u.uid) return;
-    if (sub?.waitlist) AsyncStorage.setItem(wlKey(u.uid), String(Date.now())).catch(() => {});
+    if ((!verified && !atStart) || auth.currentUser?.uid !== u.uid) return;
+    AsyncStorage.setItem(wlKey(u.uid), String(Date.now())).catch(() => {});
     refreshSub({ claim: true })
       .then(async (next) => {
         if (!next || useAuthStore.getState().user?.uid !== u.uid) return;
+        // 묻는 사이에 결제가 끝났으면 늦게 온 옛 답으로 방금 열린 구독을 덮지 않는다(12/29 검수)
+        if (isProSub(useAuthStore.getState().user?.sub) && !isProSub(next)) return;
         useAuthStore.getState().patchUser({ sub: next });
         // 아래 두 창은 대기자에게 하는 말 — 초대 코드로 온 사람은 코드를 넣은 화면이 이미 알렸다
         if (byInviteCode(next)) return;
@@ -411,16 +483,17 @@ async function checkWaitlist(u: User, sub: User['sub']) {
           if (await isOfferUsed(u.uid)) return; // 이 App Store 계정으로는 못 쓰는 사람에게 다시 무료라고 하지 않는다
           if (useAuthStore.getState().user?.uid !== u.uid) return;
           AsyncStorage.setItem(wlOfferKey(u.uid), String(Date.now())).catch(() => {});
+          if (onOfferPage) return;
           showAlert(
             '대기자 명단에 있으시네요!',
-            t('결제 수단만 등록하시면 프리미엄 {wlLabel}이 무료예요. 오늘은 0원이고, 쓰다가 불편하시면 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { wlLabel: OFFER_LABEL[w] }),
+            t('결제 수단만 등록하시면 PREMIUM {wlLabel}이 무료예요. 오늘은 0원이고, 쓰다가 불편하시면 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { wlLabel: OFFER_LABEL[w] }),
             [
               { text: '나중에', style: 'cancel' },
               { text: t('{OFFER_LABEL} 무료 받기', { OFFER_LABEL: OFFER_LABEL[w] }), onPress: () => router.push('/subscribe') },
             ],
           );
         } else if (next.waitlist === 'claimed') {
-          showAlert('대기자 명단 혜택', '사전 신청해 주셔서 감사합니다. 프리미엄이 적용되었습니다.');
+          showAlert('대기자 명단 혜택', '사전 신청해 주셔서 감사합니다. PREMIUM이 적용되었습니다.');
         }
       })
       .catch(() => {});
@@ -429,13 +502,26 @@ async function checkWaitlist(u: User, sub: User['sub']) {
   }
 }
 
+/** 문서가 없는 계정이 서버에 아직 있나 — 없으면 로그아웃시키고 까닭을 알린다 */
+async function stillThere(l: Live): Promise<boolean> {
+  const r = await askAccount(l.uid, () => l.fu.reload(), () => auth.currentUser?.uid);
+  if (r !== 'gone') return r === 'here';
+  // 지워진 계정이다 — '이 기기에서는 Google로 로그인했어요'를 보고 누르면 빈 새 계정이 생기니 그 말도 지운다
+  await clearLoginWays();
+  await logoutUser(false).catch(() => {});
+  showAlert('로그아웃됐어요', '이 계정은 다른 기기에서 삭제됐거나 로그인이 만료됐어요.');
+  return false;
+}
+
 /** 문서가 정말 없을 때(가입 직후 레이스 · 삭제 도중 실패한 계정) — 조금 기다렸다가 없으면 만든다 */
 function scheduleEnsure(l: Live) {
   if (l.ensureTimer) return;
   const g = l.gen;
-  l.ensureTimer = setTimeout(() => {
+  l.ensureTimer = setTimeout(async () => {
     l.ensureTimer = null;
     if (!isCurrent(g) || l.seenDoc) return;
+    // 다른 기기에서 탈퇴한 계정에 빈 문서를 되살리지 않는다(12/28)
+    if (!(await stillThere(l)) || !isCurrent(g) || l.seenDoc) return;
     // 만든 문서는 이 구독으로 들어온다
     ensureUserDoc(l.fu).catch((e) => {
       console.warn('[session] 사용자 문서를 만들지 못했습니다', e);
@@ -474,7 +560,7 @@ function openWithoutServer(g: number) {
           email: fu.email,
           displayName: fu.displayName,
           photoURL: fu.photoURL,
-          authProvider: 'email',
+          authProvider: providerOf(fu),
           role: 'user',
           onboardingDone: !fresh,
           profile: null,
@@ -509,6 +595,7 @@ export function refreshData(uid: string, opts: { force?: boolean } = {}): Promis
         syncLogs(uid, g),
         syncWeights(uid, g),
         syncBody(uid, g),
+        syncTodayMeals(uid, g),
       ]);
       if (g !== gen) return;
       const auth0 = useAuthStore.getState();
@@ -595,45 +682,31 @@ async function syncBody(uid: string, g: number): Promise<void> {
       }
     }
   }
-  const { analysis, project, syncMarks } = useAppStore.getState();
-  const stale = Date.now() - (syncMarks.bodyAt ?? 0) > FULL_SYNC_EVERY_MS;
-  // 앱을 켤 때(웹은 새로고침)마다 한 번은 진행 중인 프로젝트만 서버와 맞춰 본다(읽기 최대 3건).
+  // 앱을 켤 때(웹은 새로고침)와 30분 넘게 뒤 돌아올 때 진행 중인 프로젝트만 서버와 맞춰 본다(읽기 최대 3건) — 기록 · 체중과 같은 때다.
   // 기기 캐시가 한 번 어긋나면(같은 주소를 연 다른 창이 옛 상태로 덮어씀 등) 사흘 동안 옛 프로젝트가 남았다(12/1 클라이언트 검수).
-  if (!stale && projectCheckedFor !== uid) {
-    const p = await fetchActiveProject(uid);
-    if (g !== gen) return;
-    projectCheckedFor = uid;
-    const cur = useAppStore.getState().project;
-    // 다른 기기에서 체크인했으면(마지막 체크인 · 기간이 다름) 같은 프로젝트여도 다시 받는다(12/21 내 몸 검수 S2-5)
-    if ((p?.id ?? null) === (cur?.id ?? null) && (p?.status ?? null) === (cur?.status ?? null)
-      && (p?.lastCheckinId ?? null) === (cur?.lastCheckinId ?? null) && (p?.months ?? null) === (cur?.months ?? null)) return;
-    // 프로젝트가 바뀌었으면 그 프로젝트를 만든 계산(분석)도 옛것이다
-    const [a, cs] = await Promise.all([fetchLatestAnalysis(uid), p ? fetchCheckins(uid, p.id) : Promise.resolve([])]);
-    if (g !== gen) return;
-    const st = useAppStore.getState();
-    if (a && !(st.analysis?.pending && st.analysis.createdAt > a.createdAt)) st.setAnalysis(a);
-    st.setProject(p);
-    if (p) useAppStore.getState().setCheckins(cs);
-    return;
-  }
-  if (!stale && (analysis || project)) return;
-  if (!stale && syncMarks.bodyAt) return; // 이미 받아 봤는데 없었다
-  const [a, p] = await Promise.all([fetchLatestAnalysis(uid), fetchActiveProject(uid)]);
-  if (g !== gen) return;
-  projectCheckedFor = uid;
-  const st = useAppStore.getState();
-  // 기기에서 막 만든(아직 안 올라간) 분석은 서버 것으로 덮지 않는다
-  if (a && !(st.analysis?.pending && st.analysis.createdAt > a.createdAt)) st.setAnalysis(a);
-  st.setProject(p);
-  if (p) {
-    const cs = await fetchCheckins(uid, p.id);
-    if (g === gen) useAppStore.getState().setCheckins(cs);
-  }
-  useAppStore.getState().setSyncMark('bodyAt', Date.now());
+  // 켤 때 한 번만 보면, 켜 둔 앱에는 다른 기기에서 한 체크인이 며칠이고 '체크인할 때예요'로 남았다(12/28).
+  // 받은 답을 얹을지는 utils/bodySync.ts — 읽는 사이 이 기기에서 한 체크인 · 새 프로젝트를 옛 답으로 덮지 않는다
+  const full = Date.now() - (useAppStore.getState().syncMarks.bodyAt ?? 0) > FULL_SYNC_EVERY_MS;
+  const done = await pullBody({
+    live: () => g === gen,
+    now: () => useAppStore.getState(),
+    project: () => fetchActiveProject(uid),
+    analysis: () => fetchLatestAnalysis(uid),
+    checkins: (id) => fetchCheckins(uid, id),
+    put: ({ project, analysis, checkins }) => {
+      if (analysis) useAppStore.getState().setAnalysis(analysis);
+      useAppStore.getState().setProject(project);
+      if (checkins) useAppStore.getState().setCheckins(checkins);
+    },
+  }, full);
+  if (full && done) useAppStore.getState().setSyncMark('bodyAt', Date.now());
 }
 
-/** 이번 실행에서 진행 중인 프로젝트를 서버와 맞춰 본 계정 — 앱을 켤 때마다 한 번 */
-let projectCheckedFor: string | null = null;
+/** 오늘 먹은 것 — 다른 기기에서 적은 끼니가 식단 탭을 열기 전에도 오늘 · 코치 탭에 보이게(12/28). 지난 날들은 식단 탭이 맞춘다 */
+async function syncTodayMeals(uid: string, g: number): Promise<void> {
+  const ms = await syncMealsToday(uid, () => localMeals(uid));
+  if (ms && g === gen) useAppStore.getState().setMeals(ms);
+}
 
 async function syncLogs(uid: string, g: number): Promise<void> {
   const { logs, syncMarks } = useAppStore.getState();

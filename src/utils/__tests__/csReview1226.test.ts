@@ -158,3 +158,13 @@ test('별점: 완료 화면을 닫을 때 그날의 결과를 넘기고, 구독 
   assert.match(layout, /if \(!pathname\.startsWith\('\/subscribe'\)\) return;\s+noteRatingTrouble\(\);\s+return noteRatingTrouble;/);
   assert.match(layout, /reportProblem\(error, 'screen'\); noteRatingTrouble\(\);/);
 });
+
+test('문의: 결제 · 복원에서 막힌 창에 문의 버튼이 있고, 코드를 잘못 넣은 창에는 없다(12/26 대표 "놓아")', () => {
+  const sub = readFileSync('app/subscribe.tsx', 'utf8');
+  assert.match(sub, /function stuck\(m: string\) \{\s+showAlert\('안내', m, \[\s+\{ text: '문의하기', onPress: \(\) => askSupport\('밀리터리트래커 결제 문의', m\) \},\s+\{ text: '확인' \},/);
+  // 권하는 답(끝 버튼)은 확인이다. 문의는 옆에 조용히
+  assert.match(sub, /if \(e instanceof PromoError\) \{ showAlert\('안내', e\.message\); return; \}\s+stuck\(e instanceof BillingUnavailable \? e\.message : fallback\);/);
+  assert.match(sub, /\} else if \(none\) \{[^}]*stuck\(none\);/);
+  // 주소에 붙이는 것은 없다: 문의 길은 askSupport 하나만 지난다
+  assert.equal(/mailSupport|openKakaoChat|KAKAO_CHAT_URL/.test(sub), false);
+});

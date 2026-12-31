@@ -15,7 +15,7 @@ import {
 } from './entitlement';
 import { syncStore } from './revenuecat';
 import { forgetSocialLinks } from './socialKr';
-import { claimByEmail, claimByPhone, importWaitlist, isPhone, normPhone, releaseWaitlist, setWaitlistMode, waitlistInfo } from './waitlist';
+import { claimByEmail, claimByPhone, importWaitlist, isPhone, normPhone, leaveWaitlist, setWaitlistMode, waitlistInfo } from './waitlist';
 import { codeBlock, codeNeedsCard, offerDays, type CodeBlock } from './offerPure';
 import { deleteBioDevices, handleBio, type BioRequest } from './biometric';
 
@@ -61,15 +61,16 @@ async function closeEnded(uid: string): Promise<Subscription> {
   });
 }
 
-export const subStatus = onCall(opts, async (req: CallableRequest<{ claim?: boolean; bio?: BioRequest }>) => {
+export const subStatus = onCall(opts, async (req: CallableRequest<{ claim?: boolean; v?: number; bio?: BioRequest }>) => {
   // 생체 로그인 — 로그인 전에도 불러야 해서 인증 확인보다 앞에 둔다(biometric.ts. 콜러블을 새로 만들면 공개 호출 설정을 콘솔에서 따로 켜야 한다)
   if (req.data?.bio) return handleBio(req);
   const uid = requireAuth(req);
   const acc = await loadAccount(uid, hasAdminClaim(req));
 
   // 대기자 명단 — 인증된 가입 이메일이 명단에 있으면 무료 자격을 건다(결제 수단을 등록하면 시작, 계정당 한 번 확인)
+  // v 를 안 보내는 옛 앱에는 하루까지 미룬다(offerPure.ts OFFER_V)
   if (req.data?.claim === true) {
-    const got = await claimByEmail(uid, req.auth?.token?.email, req.auth?.token?.email_verified === true, acc.sub);
+    const got = await claimByEmail(uid, req.auth?.token?.email, req.auth?.token?.email_verified === true, acc.sub, req.data.v);
     if (got) return { sub: got, pro: acc.isAdmin || isProSub(got), waitlist: got.waitlist };
   }
 
@@ -171,6 +172,12 @@ const CODE_BLOCK_MSG: Record<CodeBlock, string> = {
   using: '지금 이용 중인 기간이 있어 코드를 쓸 수 없습니다. 기간이 끝난 뒤 다시 넣어 주세요.',
 };
 
+/**
+ * 옛 앱에서 번호로 확인한 대기자에게(offerPure.ts OFFER_V) — 앱이 번호 칸 아래에 이 글을 그대로 보인다. 다시 켜면 새 코드가
+ * 번호를 또 묻지 않고 혜택을 알려 준다(1.1.4 부터). 1.1.2 는 다시 켜도 새 코드가 없어 업데이트를 같이 말한다(12/28). 일반 무료를 먼저 시작하면 아이폰에서는 대기자 무료를 못 받아(그룹마다 한 번) 그것도 말한다.
+ */
+const PHONE_RESTART = '사전 신청이 확인됐어요! 앱을 완전히 껐다가 다시 켜시면 무료 혜택이 바로 떠요. 안 보이면 스토어에서 앱을 업데이트하고 한 번 더 껐다 켜 주세요. 14일 무료를 먼저 시작하시면 이 혜택을 못 받으실 수 있어요.';
+
 /** 하루 시도 횟수 — 맞든 틀리든 확인하기 전에 따로 먼저 적는다. 코드 · 휴대폰 번호가 함께 쓴다 */
 async function countAttempt(uid: string): Promise<void> {
   const ref = db.collection('promoAttempts').doc(uid);
@@ -187,7 +194,7 @@ async function countAttempt(uid: string): Promise<void> {
 
 export const subRedeemPromo = onCall(
   { ...opts, timeoutSeconds: 30 },
-  async (req: CallableRequest<{ code?: string }>) => {
+  async (req: CallableRequest<{ code?: string; v?: number }>) => {
     const uid = requireAuth(req);
     const code = String(req.data?.code ?? '').trim().toUpperCase().slice(0, 40);
     if (!code) throw new HttpsError('invalid-argument', '코드를 입력해주세요.');
@@ -196,8 +203,9 @@ export const subRedeemPromo = onCall(
     const phone = normPhone(code);
     if (/^[0-9+\-\s]+$/.test(code) && isPhone(phone)) {
       await countAttempt(uid);
-      const sub = await claimByPhone(uid, phone);
+      const sub = await claimByPhone(uid, phone, req.data?.v);
       if (!sub) throw new HttpsError('failed-precondition', '대기자 명단에서 이 번호를 찾지 못했습니다.');
+      if (sub === 'held') throw new HttpsError('failed-precondition', PHONE_RESTART, { reason: 'restart' });
       // 무료 자격만 건다 — 무료 기간은 앱에서 결제 수단을 등록하면 시작된다(waitlist.ts)
       return { sub, pro: isProSub(sub), waitlist: sub.waitlist };
     }
@@ -379,12 +387,12 @@ export const accountDelete = onCall({ ...opts, timeoutSeconds: 120 }, async (req
   const uid = requireAuth(req);
 
   // 무료를 시작하지 않은 대기자 — 명단 자리를 풀어, 같은 이메일 · 번호로 다시 가입해도 받을 수 있게.
-  // 시작했는지는 스토어에 마지막으로 확인한다. 시작했거나 확인하지 못하면 묶인 채로 둔다
+  // 시작했는지는 스토어에 마지막으로 확인한다. 시작했으면 다 쓴 신청으로 남기고, 확인하지 못하면 묶인 채로 둔다
   const acc = await loadAccount(uid);
-  if (acc.sub.waitlist === 'eligible' && !acc.sub.waitlistFrom) {
+  if ((acc.sub.waitlist === 'eligible' && !acc.sub.waitlistFrom) || acc.sub.waitlist === 'claimed') {
     try {
-      const { sub } = await syncStore(uid);
-      if (sub.waitlist === 'eligible') await releaseWaitlist(uid);
+      if (acc.sub.waitlist === 'eligible') await syncStore(uid);
+      await leaveWaitlist(uid);
     } catch (e) {
       logger.warn('waitlist release skipped', { uid, e: String(e) });
     }
@@ -396,7 +404,7 @@ export const accountDelete = onCall({ ...opts, timeoutSeconds: 120 }, async (req
   const promos = await deleteByQuery(db.collection('promoRedemptions').where('uid', '==', uid));
   // 내 변화 프로젝트 — 체형 수치가 들어 있는 개인정보라 전부 지운다
   const body = (await Promise.all(
-    ['bodyAnalyses', 'bodyProjects', 'checkins', 'bodyReports', 'aiReports', 'feedback', 'feedbackPhotos']
+    ['bodyAnalyses', 'bodyProjects', 'checkins', 'bodyReports', 'aiReports', 'feedback', 'feedbackPhotos', 'adminPush']
       .map((c) => deleteByQuery(db.collection(c).where('userId', '==', uid)))
   )).reduce((a, b) => a + b, 0);
   await deleteBioDevices(uid);

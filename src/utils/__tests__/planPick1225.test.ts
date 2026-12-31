@@ -23,7 +23,7 @@ const maxed = (yearly: boolean, o: In = {}, s: Partial<Subscription> = {}) => pl
 const cols = (r: ReturnType<typeof planPick>) => r.cols.map((c) => c.id).join(' ');
 const M = 'mt_pro_monthly mt_max_monthly';
 
-test('지금 파는 연간은 맥스뿐이다 — 스토어에 프리미엄 연간이 있어도 앱은 팔지 않는다', () => {
+test('지금 파는 연간은 MAX뿐이다 — 스토어에 PREMIUM 연간이 있어도 앱은 팔지 않는다', () => {
   assert.deepEqual([...YEARLY_ON_SALE], ['mt_max_yearly']);
   assert.deepEqual(ALL.filter(onSale).map((p) => p.id), ['mt_pro_monthly', 'mt_max_monthly', 'mt_max_yearly']);
   // 스토어가 답하기 전에는 연간을 열지 않는다. 월간 둘은 기본값 그대로(같은 것인지로 '받았나'를 가린다)
@@ -31,18 +31,18 @@ test('지금 파는 연간은 맥스뿐이다 — 스토어에 프리미엄 연�
   PRODUCTS.forEach((p, i) => assert.equal(DEFAULT_PRODUCTS[i], p));
 });
 
-test('처음 온 사람: 프리미엄에는 고를 것이 늘지 않고, 맥스를 고르면 [연간 · 월간]이 나온다', () => {
+test('처음 온 사람: PREMIUM에는 고를 것이 늘지 않고, MAX를 고르면 [연간 · 월간]이 나온다', () => {
   const p = free('premium');
   assert.equal(p.toggle, null); assert.equal(cols(p), M); assert.equal(p.product.id, 'mt_pro_monthly');
   const m = free('max');
   assert.equal(m.toggle, 'max'); assert.equal(m.save, 33); assert.equal(cols(m), M); assert.equal(m.product.id, 'mt_max_monthly');
   const y = free('max', true);
-  assert.equal(cols(y), 'mt_pro_monthly mt_max_yearly', '프리미엄 칸은 월간 그대로');
+  assert.equal(cols(y), 'mt_pro_monthly mt_max_yearly', 'PREMIUM 칸은 월간 그대로');
   assert.equal(y.product.id, 'mt_max_yearly'); assert.equal(y.month.max.id, 'mt_max_monthly');
   for (const r of [p, m, y]) { assert.equal(r.period, false); assert.equal(r.away, false); }
 });
 
-test('스토어에 맥스 연간이 없거나 아직 답을 못 받았으면 월간만 — 눌려 있던 연간도 따라가지 않는다', () => {
+test('스토어에 MAX 연간이 없거나 아직 답을 못 받았으면 월간만 — 눌려 있던 연간도 따라가지 않는다', () => {
   for (const o of [{ products: NO_YEAR }, { products: [...DEFAULT_PRODUCTS] }, { store: false }] as In[]) {
     for (const y of [false, true]) {
       const r = free('max', y, o);
@@ -52,19 +52,19 @@ test('스토어에 맥스 연간이 없거나 아직 답을 못 받았으면 월
   }
 });
 
-test('프리미엄을 쓰는 사람이 살 것은 맥스 하나 — 월간이든 연간이든 올리기다', () => {
+test('PREMIUM을 쓰는 사람이 살 것은 MAX 하나 — 월간이든 연간이든 올리기다', () => {
   for (const tier of ['premium', 'max'] as const) {
     const m = premium(false, { tier });
     assert.equal(m.tier, 'max'); assert.equal(m.toggle, 'max'); assert.equal(m.product.id, 'mt_max_monthly');
     const y = premium(true, { tier });
     assert.equal(y.product.id, 'mt_max_yearly'); assert.equal(cols(y), 'mt_pro_monthly mt_max_yearly');
-    for (const r of [m, y]) { assert.equal(r.period, false, '올리기는 바로 바뀐다'); assert.equal(r.away, false, "프리미엄 칸의 '지금'은 그대로"); }
+    for (const r of [m, y]) { assert.equal(r.period, false, '올리기는 바로 바뀐다'); assert.equal(r.away, false, "PREMIUM 칸의 '지금'은 그대로"); }
   }
   // 무료 기간 중(대기자 상품)도 같다
   assert.equal(premium(true, {}, { status: 'trial', source: 'ios', productId: 'mt_pro_monthly_wait3m' }).product.id, 'mt_max_yearly');
 });
 
-test('프리미엄 연간을 이미 쓰는 사람에게는 자기 값이 보이고, 어느 쪽을 눌러도 그 칸은 바뀌지 않는다', () => {
+test('PREMIUM 연간을 이미 쓰는 사람에게는 자기 값이 보이고, 어느 쪽을 눌러도 그 칸은 바뀌지 않는다', () => {
   for (const products of [ALL, NO_YEAR]) for (const y of [true, false]) {
     const r = premium(y, { products }, { productId: 'mt_pro_yearly:p1y' });
     assert.equal(r.cols[0].id, 'mt_pro_yearly'); assert.ok(!r.cols[0].unavailable, "'준비 중'이 아니다");
@@ -72,7 +72,7 @@ test('프리미엄 연간을 이미 쓰는 사람에게는 자기 값이 보이�
   }
 });
 
-test('맥스를 결제하는 사람은 월간 ↔ 연간을 바꿀 수 있다 — 다른 쪽을 눌렀을 때만 바꾸는 중', () => {
+test('MAX를 결제하는 사람은 월간 ↔ 연간을 바꿀 수 있다 — 다른 쪽을 눌렀을 때만 바꾸는 중', () => {
   const at = (productId: string, yearly: boolean) => maxed(yearly, {}, { productId });
   for (const [own, other] of [['mt_max_monthly', 'mt_max_yearly'], ['mt_max_yearly', 'mt_max_monthly']]) {
     const same = at(own, own === 'mt_max_yearly'); const turn = at(own, own !== 'mt_max_yearly');
@@ -86,7 +86,7 @@ test('맥스를 결제하는 사람은 월간 ↔ 연간을 바꿀 수 있다 �
     ['결제 실패', maxed(true, {}, { status: 'grace' })],
     ['초대 코드', maxed(true, {}, { source: 'promo', productId: 'CODE' })],
     ['다른 스토어 · 관리자', maxed(true, { here: false })],
-    ['프리미엄을 결제', maxed(true, {}, { productId: 'mt_pro_monthly' })],
+    ['PREMIUM을 결제', maxed(true, {}, { productId: 'mt_pro_monthly' })],
   ];
   for (const [who, r] of no) { assert.equal(r.toggle, null, who); assert.equal(r.period, false, who); }
   // 스토어 목록을 못 받아도 연간을 내는 사람 칸에는 자기 값
@@ -99,7 +99,7 @@ test('무료 자격이 있는 사람에게는 주기를 묻지 않는다', () =>
   assert.equal(r.toggle, null); assert.equal(cols(r), M);
 });
 
-test('프리미엄 연간을 여는 날(YEARLY_ON_SALE 에 더하면) — 표 위에서 두 칸이 같이 바뀐다', () => {
+test('PREMIUM 연간을 여는 날(YEARLY_ON_SALE 에 더하면) — 표 위에서 두 칸이 같이 바뀐다', () => {
   const sale = (p: SubProduct) => !p.unavailable;
   assert.equal(free('premium', false, { sale }).toggle, 'both');
   assert.equal(cols(free('premium', true, { sale })), 'mt_pro_yearly mt_max_yearly');
@@ -123,10 +123,15 @@ test('화면: 표 위 · 표 아래 자리, 칸마다 자기 주기, 바꿀 때 
   const src = readFileSync('app/subscribe.tsx', 'utf8');
   const at = (x: string) => { const i = src.indexOf(x); assert.ok(i > 0, x); return i; };
   assert.ok(at("{toggle === 'both'") < at('<PlanTable products={pick.cols}') && at('<PlanTable products={pick.cols}') < at("{toggle === 'max' ? periodRow("));
-  assert.ok(at("{toggle === 'max' ? periodRow(") < at('<PrimaryBtn\n              label={period'));
+  assert.ok(at("{toggle === 'max' ? periodRow(") < at('<BuyBtn\n              label={period'));
   assert.match(src, /c\.year \? '\/년' : '\/월'/);
   // 안드로이드는 옛 상품을 알려 줘야 구독이 둘이 되지 않는다 — 맥스를 쓰는 사람의 주기 바꾸기도
-  assert.match(src, /purchase\(picked, upgrade \|\| period \? \{ upgradeFrom: isStoreSub\(sub\) \? sub\.productId : null \} : undefined\)/);
+  assert.match(src, /purchase\(picked, \{ \.\.\.\(upgrade \|\| period \? \{ upgradeFrom: isStoreSub\(sub\) \? sub\.productId : null, deal, sub \} : \{\}\), onAttached:/);
+  // 대기자 값이 뜨기 전에 눌러도 원래 값으로 결제창을 열지 않고, 값을 다시 받는다(12/31)
+  const bill = readFileSync('src/services/billingService.ts', 'utf8');
+  const guard = bill.indexOf('if (opts?.sub && opts.upgradeFrom && !opts.deal && productId === MAX_MONTHLY)');
+  assert.ok(guard > 0 && guard < bill.indexOf('const undo = await markWaiting(uid, want);'));
+  assert.match(src, /setDealTry\(\(n\) => n \+ 1\); throw e;/);
   // 맥스를 쓰는 사람도 스토어 목록을 받아야 연간이 있는지 안다
   assert.match(src, /if \(!storeReady \|\| \(max && !inTrial && !isStoreSub\(sub\)\)\) return;/);
   // 하루로 쪼갠 말은 맥스에 쓰지 않는다(12/25 대표: 맥스를 떠밀지 않는다)

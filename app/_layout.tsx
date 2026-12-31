@@ -1,6 +1,6 @@
 import { reportProblem } from '../src/services/observe'; // 맨 첫 줄 — 불러오는 순간 시작해서, 아래 파일들을 불러오다 난 오류까지 잡는다
 import { useEffect, useState } from 'react';
-import { AppState, Platform, StyleSheet, View } from 'react-native';
+import { AppState, BackHandler, Platform, StyleSheet, View } from 'react-native';
 import { Text } from '../src/components/Text';
 import { Stack, usePathname, useRouter, useSegments } from 'expo-router';
 import * as Font from 'expo-font';
@@ -10,6 +10,7 @@ import { onAuthChange } from '../src/services/authService';
 import { startSession, signedOut, endSession, resumeSession } from '../src/services/session';
 import { useAuthStore } from '../src/stores/authStore';
 import { useAppStore } from '../src/stores/appStore';
+import { unfinishedProject } from '../src/utils/resumeStart';
 import { useMediaStore } from '../src/stores/mediaStore';
 import { useGuideFeedStore } from '../src/stores/guideFeedStore';
 import { ThemeProvider, colors, restoreThemePref, useThemeMode } from '../src/theme';
@@ -22,15 +23,21 @@ import MobileFrame from '../src/components/MobileFrame';
 import { BootCurtain } from '../src/components/brand/BootCurtain';
 import { OtaUpdater } from '../src/components/OtaUpdater';
 import { StoreUpdate } from '../src/components/StoreUpdate';
+import { SubNudge } from '../src/components/SubNudge';
+import { OnceNote } from '../src/components/OnceNote';
+import { CoachMoment } from '../src/components/CoachMoment';
+import { YearOpen } from '../src/components/year/YearOpen';
 import { AlertHost } from '../src/components/AlertHost';
 import { BioGate } from '../src/components/BioGate';
 import { preload3D } from '../src/components/body/avatar3d/Avatar3D';
 import { hideSplash, holdSplash } from '../src/components/brand/splash';
 import { clearReturnTo, restoreLangPref, t, useLang, useLangStore } from '../src/i18n';
 import { restoreIntro, useIntroStore } from '../src/stores/introStore';
+import { rootBack } from '../src/utils/firstRunBack';
 import { D } from '../src/components/auth/palette';
 import { restoreGuide } from '../src/stores/guideStore';
 import { restoreCoachTone } from '../src/stores/coachTone';
+import { restoreCoachHello } from '../src/stores/coachHello';
 import { askSupport, kakaoCsNow } from '../src/utils/contact';
 import { noteRatingTrouble } from '../src/services/rating';
 
@@ -75,6 +82,14 @@ holdSplash();
 /** 로그인 없이 열리는 화면 — 계정과 상관없는 둘러보기만(서버를 쓰지 않는다). 새 공개 화면은 여기에 */
 const PUBLIC_ROOTS = ['browse', 'routine', 'exercise', 'sources'];
 
+/**
+ * 안드로이드 뒤로 단추의 마지막 그물(12/29 대표 "왜 자꾸 앱이 꺼지는 거야? 전 화면이 아니라?") — 아무 화면도 안 받고 아래에 깔린 화면도 없으면
+ * 앱이 내려간다. 그 전에 앞 화면으로 보낸다(어디로는 src/utils/firstRunBack.ts rootBack).
+ * 화면이 그려지기 전에 걸어야 맨 나중에 불린다(나중에 건 것부터 불린다) — 창 · 운동 화면이 받을 뒤로를 가로채지 않는다.
+ */
+let lastBack: () => boolean = () => false;
+if (typeof window !== 'undefined') BackHandler.addEventListener('hardwareBackPress', () => lastBack());
+
 export default function RootLayout() {
   useThemeMode();
   const user = useAuthStore((s) => s.user);
@@ -95,7 +110,7 @@ export default function RootLayout() {
   const ready = isInitialized && prefsReady;
 
   useEffect(() => {
-    Promise.allSettled([restoreThemePref(), restoreHaptics(), restoreRestAwake(), restoreNudgePrefs(), restoreLangPref(), restoreHealth(), restoreIntro(), restoreGuide(), restoreCoachTone(),]).finally(() => setPrefsReady(true));
+    Promise.allSettled([restoreThemePref(), restoreHaptics(), restoreRestAwake(), restoreNudgePrefs(), restoreLangPref(), restoreHealth(), restoreIntro(), restoreGuide(), restoreCoachTone(), restoreCoachHello()]).finally(() => setPrefsReady(true));
     // 숫자 글꼴 — 기다리지 않는다 (불러오기 전엔 시스템 글꼴). 파일 맨 위에서 부르면 웹 정적 렌더링이 깨진다
     Font.loadAsync(FONT_ASSETS).catch(() => {});
     // 지난번에 앱이 강제로 꺼져 아이폰 잠금 화면에 남은 '운동 중' 표시를 지운다(없는 빌드에서는 아무 일도 없다)
@@ -116,6 +131,14 @@ export default function RootLayout() {
   // 첫 실행 인트로(app/intro.tsx) — 이 기기에서 아직 안 봤으면 언어 다음 · 가입 앞에 한 번(12/14)
   const introSeen = useIntroStore((st) => st.seen);
   const pathname = usePathname();
+  useEffect(() => {
+    lastBack = () => {
+      if (!ready || pathname.startsWith('/tabs') || router.canGoBack()) return false;
+      const to = rootBack(pathname, !user ? 'out' : user.onboardingDone ? 'member' : 'joining');
+      if (to) router.replace(to as never);
+      return !!to;
+    };
+  });
   // 구독 화면을 본 직후에는 별점을 부탁하지 않는다(services/rating.ts). 들어올 때와 나갈 때 둘 다 적는다
   useEffect(() => {
     if (!pathname.startsWith('/subscribe')) return;
@@ -227,12 +250,15 @@ export default function RootLayout() {
       }
       // 온보딩 중에 구독 화면 · 내 변화 프로젝트(분석 O6~O8, 시작)를 띄울 수 있어야 하므로 예외로 둔다
       // 계산 근거 · 출처(/sources)도 연다 — 결과 화면의 '출처 보기'를 누르면 온보딩 처음으로 튕겼다(12/23)
-      if (root !== 'onboard' && root !== 'subscribe' && root !== 'project' && root !== 'sources') {
+      // 인트로 · 언어도 연다 — 첫 질문에서 뒤로 가 성별을 다시 고른다(12/29)
+      if (root !== 'onboard' && root !== 'subscribe' && root !== 'project' && root !== 'sources' && root !== 'intro' && root !== 'language') {
         // 목표 몸 카드까지 보고 나갔던 사람(결제 화면에서 닫음)은 그 카드로 돌아온다 — 예전엔 온보딩 대화 맨 끝으로 가서
         // '내 몸 계산하기'부터 다시 눌러야 했다(12/24). 계산해 둔 분석은 기기에 남아 있다. 30일이 지났으면 몸이 바뀌었을 수 있어 온보딩부터
         const a = useAppStore.getState().analysis;
         const fresh = !!a && a.userId === user.uid && Date.now() - Date.parse(a.createdAt) < 30 * 86_400_000;
-        router.replace(fresh ? '/project' : '/onboard');
+        // 결제하고 준비 화면에서 앱이 꺼졌던 사람은 카드 화면에 갇혔다(온보딩이 안 끝나 홈으로 못 간다). 멈춘 자리부터 잇는다(12/30)
+        const half = fresh && !!unfinishedProject(useAppStore.getState().project, a.id);
+        router.replace((half ? '/project/start?resume=1' : fresh ? '/project' : '/onboard') as never);
       }
       return;
     }
@@ -268,7 +294,9 @@ export default function RootLayout() {
         {/* 로그아웃 화면들은 테마와 상관없이 늘 어둡다 — 바탕도 어둡게 둬야 인트로 → 슬라이드 · 로그인으로 넘어갈 때(라이트 모드) 흰 화면이 번쩍이지 않는다 */}
         <Stack.Screen name="language" options={{ contentStyle: { backgroundColor: D.bg } }} />
         <Stack.Screen name="intro" options={{ animation: 'fade', contentStyle: { backgroundColor: D.bg } }} />
-        <Stack.Screen name="welcome" options={{ animation: 'fade', contentStyle: { backgroundColor: D.bg } }} />
+        {/* 기능 슬라이드는 늘 맨 아래 화면 — 밀어서 뒤로를 끈다. 장을 옆으로 미는 손짓과 겹치고, 로그아웃 뒤에는 아래에 지난 화면이 남아 있을 수 있다.
+            성별 고르기로 돌아가는 길은 그 화면이 준다(12/28) */}
+        <Stack.Screen name="welcome" options={{ animation: 'fade', gestureEnabled: false, contentStyle: { backgroundColor: D.bg } }} />
         <Stack.Screen name="app" />
         <Stack.Screen name="auth" options={{ animation: 'fade', contentStyle: { backgroundColor: D.bg } }} />
         {/* 온보딩 · 탭 · 내 변화 프로젝트는 '밀어서 뒤로'를 끈다(12/23).
@@ -297,6 +325,10 @@ export default function RootLayout() {
       <ConfettiLayer />
       <OtaUpdater />
       <StoreUpdate />
+      <SubNudge />
+      <OnceNote />
+      <CoachMoment />
+      <YearOpen />
       <BioGate />
       <AlertHost />
       {boot && ready && user ? <BootCurtain onDone={() => setBoot(false)} /> : null}

@@ -16,6 +16,31 @@ export const offerOf = (days: number | undefined | null): WaitlistOffer => ((Num
 export const CODE_CARD_FROM = Date.parse('2027-01-01T00:00:00+09:00');
 export const codeNeedsCard = (now = Date.now()): boolean => now >= CODE_CARD_FROM;
 
+/**
+ * 앱이 무료 자격을 물을 때 같이 보내는 표시(subStatus claim · subRedeemPromo). 없으면 대기자 무료를 '맥스'라고 말하는 옛 앱이다 —
+ * 1.1.4 를 막 깐 사람은 첫 실행에 빌드 속 옛 코드로 켜지고, 껐다 켜면 새 코드가 된다. 지금 주는 것은 프리미엄이라(대표 12/25)
+ * 옛 앱이 물으면 자격을 걸지 않고 기다렸다가, 새 코드가 물을 때 건다(12/26, waitlist.ts claim).
+ * 앱 사본: src/utils/waitlistOffer.ts OFFER_V. 고칠 때 둘 다 고칠 것.
+ */
+export const OFFER_V = 2;
+export const saysPremium = (v: unknown): boolean => Number(v) >= OFFER_V;
+/** 기다리는 시간 — 새 코드를 끝내 못 받는 폰도 하루가 지나면 옛 앱 그대로 자격을 받는다 */
+export const OFFER_HOLD_MS = 24 * 3_600_000;
+/** 아직 기다릴까. heldAt = 이 계정을 처음 기다리게 한 때(waitlistChecks/{uid}.heldAt) */
+export const holdOffer = (v: unknown, heldAt: unknown, now = Date.now()): boolean =>
+  !saysPremium(v) && !(now - Date.parse(String(heldAt ?? '')) >= OFFER_HOLD_MS);
+
+/**
+ * 같은 지메일 우편함의 대표 주소. 지메일은 @ 앞의 점과 + 뒤를 보지 않고, googlemail.com 도 같은 우편함이다(12/29).
+ * 구글 로그인은 계정을 만들 때 적은 모양으로 이메일을 주니, 사전 신청 때 점을 다르게 적은 사람을 이것으로 찾는다.
+ * 지메일이 아니면 null. 다른 곳은 점이 다르면 다른 사람이다. (email 은 소문자로 다듬은 것, waitlist.ts normEmail)
+ */
+export function gmailBox(email: string): string | null {
+  const m = /^([^@\s]+)@(?:gmail|googlemail)\.com$/.exec(email);
+  const box = m ? m[1].split('+')[0].replace(/\./g, '') : '';
+  return box ? `${box}@gmail.com` : null;
+}
+
 /** 코드에 적힌 일수 → 스토어 혜택 일수(3개월 = 90 · 1개월 = 30) */
 export const offerDays = (days: number | undefined | null): number => (offerOf(days) === 'm3' ? 90 : 30);
 

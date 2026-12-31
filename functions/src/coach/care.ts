@@ -3,9 +3,10 @@
  * AI 없이 정해 둔 글로 답하는 것(위기 · 섭식 · 약 · 알레르기 반응 · 더위)은 engine/coachCare.ts(원본 src/utils/coachCare.ts) — 여기서 다시 내보낸다.
  *
  * 여기는 AI 가 답하되 <care> 로 조심할 것을 알려 주는 것: 임신 · 지병 · 약 · 아주 적게 먹기 · 두통 · 못 먹는 음식을 물음 · 청소년 ·
- * 먹은 양을 물었는데 기록이 없음. 꼭 있어야 하는 한 문장(say)은 모델이 안 썼을 때 서버가 붙인다(answer.finishCoach).
+ * 먹은 양을 물었는데 기록이 없음 · 앱 기능이 이어지는지 물음(link, 12/28). 꼭 있어야 하는 한 문장(say)은 모델이 안 썼을 때 서버가 붙인다(answer.finishCoach).
  */
 import type { Lang } from './en';
+import { linkAsk } from './intent';
 export { careAfter, careKind, careReply, eatingHold, type CareKind } from '../engine/coachCare';
 
 type Say = Record<Lang, string>;
@@ -14,7 +15,9 @@ const ATE = /먹|마시|마셨|마신|음식|\bate\b|\beat(ing)?\b|after (eating
 
 // ─────────────────────────── ② 주의 ───────────────────────────
 
-export type CareKey = 'after_crisis' | 'after_eating' | 'low_sugar' | 'pregnancy' | 'allergen' | 'maybe_allergy' | 'disease' | 'meds' | 'extreme' | 'headache' | 'youth' | 'youth_drink' | 'intake';
+export type CareKey = 'after_crisis' | 'after_eating' | 'low_sugar' | 'pregnancy' | 'allergen' | 'maybe_allergy' | 'disease' | 'meds' | 'extreme' | 'headache' | 'youth' | 'youth_drink' | 'intake' | 'link';
+/** 코치가 먹은 것 합계를 볼 수 있나(12/28) — on 본다 · choose 서버는 켜졌고 회원이 아직 켜지 않았다 · off 서버 스위치가 꺼졌거나 옛 앱 */
+export type DietSee = 'on' | 'choose' | 'off';
 export interface Care {
   key: CareKey;
   /** 모델에 주는 말(<care>) */
@@ -29,7 +32,22 @@ export interface Care {
 
 const DOCTOR = /의사|병원|진료|주치의|약사|산부인과|영양사|전문의|doctor|physician|clinic|ob-?gyn|pharmacist|dietitian|医師|病院|受診|薬剤師|産婦人科|医生|医院|就医|药师|妇产科/i;
 
-const PREGNANT = /임신|임산부|임부|모유|수유|산후|출산\s?(후|한|하고)|\bpregnan|\bbreast-?feed|\bnursing (mom|mother)|\bpostpartum|妊娠|妊婦|授乳|産後|怀孕|孕期|孕妇|哺乳|产后/i;
+/**
+ * 돌려 말하는 것까지('안정기에 들어갔어요 · 막달 · 입덧', 12/28). '16주차예요' 는 운동 주차와, '아이 낳고' 는 오래전 일과 가를 수 없어 넣지 않는다 — 그 뜻은 모델이 읽는다(prompt.ts 의 want).
+ * 다른 말 속에 든 글자(등산모임 · 마지막달 · 상태동안 · 계산후 · 生産後 · 国产后腿)와 체중 · 중량의 안정기, 급식 조리원, 결과를 기다리는 expecting 은 아니다
+ * — 처음 넣은 판은 평범한 말 51개 중 42개에 걸려 남자 회원에게도 산부인과 이야기를 붙였다(12/28 재검수)
+ */
+const STEADY = '(?:체중|몸무게|감량|증량|중량|무게|심박수?|맥박|호흡|벤치(?:프레스)?|스쿼트|데드(?:리프트)?|칼로리|기록|루틴|패턴|수면|혈당|혈압|인바디|체지방|골격근|근육량|다이어트|습관|회사|사업)';
+const PREGNANT = new RegExp([
+  '임신|임산부|(?<![가-힣])임부|(?<![가-힣])산모|만삭(?!제)|(?<![가-힣])막달(?=이|인|에|은|는|도|까|부|\\s|[,.!?]|$)|입덧|(?<![가-힣])태동|(?<![가-힣])산후'
+    + '|조리원(?:에서|에|을)?\\s?(?:나온|나왔|나오|퇴소|천국|동기)|제왕\\s?절개|모유|(?<![가-힣])(?:혼합|완전|야간|밤중|직접)?수유(?!리|동|역)|출산\\s?(?:후|한|했|하고|예정)'
+    + `|(?<!${STEADY}[^.!?]{0,14})안정기(?:에\\s?(?:들어|접어)|예요|에요|이에요|입니다|라서|인데)|(?:둘째|셋째|아기)(?:를|가)?\\s?(?:가졌|생겼)|아이를?\\s?가졌`,
+  "\\bpregnan|\\btrimester|\\bbaby bump|\\bmorning sickness|\\b(?:my|the baby'?s|baby) due date\\b(?![^.!?]{0,20}\\b(?:report|project|assignment|paper|exam|bill|thesis)\\b)"
+    + "|\\b(?:i|we)(?:'?m| am|'?re| are) expecting(?=\\s*(?:[,.!?;]|$)|\\s(?:and|so|but)\\b)|\\bexpecting (?:a (?:baby|boy|girl|child|little one)|twins|triplets|(?:our|my) (?:first|second|third)(?= (?:baby|child|kid|in|this|next|and)\\b|\\s*(?:[,.!?;]|$)))"
+    + "|\\bbreast-?\\s?fe(?:ed|d)|\\bnursing (?:mom|mum|mother|my (?:baby|son|daughter|newborn|infant|toddler|kid|child|little one))|\\b(?:still|currently|i'?m) nursing(?=\\s*(?:[,.!?;]|$)|\\s(?:and|so|but)\\b)|\\bpost-?partum|\\bc-section",
+  `妊娠|妊婦|妊活|(?:^|[^いま]|ひどい|強い|軽い|重い|つらい|辛い|きつい|長い)つわり|臨月|産休|(?<!(?:体重|減量|増量|重量|心拍|ベンチ|記録|血糖|睡眠)[^。！？]{0,14})安定期に(?:入|なり)|お腹の(?:子|赤ちゃん)|帝王切開|出産(?:後|予定)|授乳|(?<![一-龥])産後`,
+  '怀孕|怀上(?=了|孕|宝|二|孩|\\s|[,，。.！!？?]|$)|孕[期妇吐早中晚]|有喜了|预产期|(?<![国投量])产检(?!测|验|查)|(?<![国投量水农特财资地房破增减停复转])产后(?!台|腿|端|厂|线|面|卫|勤|续|备)|剖[腹宫]产?|显怀|哺乳|喂奶',
+].join('|'), 'i');
 const LOW_SUGAR = /저혈당|(당뇨|인슐린)[^.?!]{0,40}(식은땀|손이?\s?떨|떨려|어지|멍)|\blow blood sugar|\bhypoglyc|(insulin|diabet)\w*.{0,40}(shak|sweat|dizz)|低血糖/i;
 /** '신장 175' 는 키다 — 병을 뜻하는 말이 붙은 것만 */
 const DISEASE = new RegExp([
@@ -67,10 +85,19 @@ export function textFoods(re: RegExp | null): RegExp | null {
 /** 못 먹는 음식 이름이 나와도 되는 문장 — 빼라 · 대신 */
 const LEAVE_OUT = /못\s?(먹|드)|안\s?(먹|드)|알레르기|알러지|피하|피해|빼|말고|대신|없이|제외|않|마세요|마라|말아|금지|instead|without|avoid|allerg|skip|leave out|\bnot?\b|n't|代わり|避け|抜|なし|ない|アレルギー|代替|不要|不能|别|避免|过敏|换成/i;
 
+/**
+ * 들었는지 확인하라는 말 — '주문할 때 땅콩이 들었는지 물어보세요' 는 권하는 말이 아니라 꼭 남겨야 하는 말이다.
+ * 이것을 권한 것으로 읽어 땅콩이라는 말을 모두 지우게 했다(12/31, 땅콩 알레르기 회원). 그 구절만 덜고 나머지를 본다 —
+ * '땅콩버터를 먹고, 땅콩이 있는지 보세요' 는 앞부분 때문에 여전히 걸린다.
+ */
+const CHECK_KO = /[가-힣]+(?:\s?(?:소스|버터|가루|성분|재료|기름))?(?:\s?(?:이나|나|·|,)\s?[가-힣]+)?(?:이|가|은|는|도)?\s?(?:자주\s?|많이\s?|몰래\s?)?(?:들|있|없|포함|숨|섞)[^.?!,]{0,12}?(?:는지|은지|경우|제품이\s?많|많|자주)|[가-힣]+(?:이|가)?\s?(?:없는|안\s?든)/g;
+const CHECK_ETC = /\b(?:check|ask|make sure|look (?:for|at))\b[^.?!]*|\bhid(?:es?|den)\b[^.?!]*|[^.?!]*\bmay contain\b[^.?!]*|[^。！？、]*(?:入って|含まれて)(?:いる|いない)か[^。！？]*|[^。！？，]*(?:是否|有没有|会不会)[^。！？]*/gi;
+const unchecked = (s: string): string => s.replace(CHECK_KO, ' ').replace(CHECK_ETC, ' ');
+
 /** 답에서 못 먹는 음식을 권한 문장 — 없으면 빈 배열. 회원이 그 음식을 직접 물었으면 보지 않는다(이름이 나올 수밖에 없다) */
 export function allergenLines(text: string | null | undefined, foods: RegExp | null, question: string): string[] {
   if (!text || !foods || foods.test(question)) return [];
-  return text.split(/(?<=[.!?]|다\.|요\.)\s+|(?<=[。！？])\s*/).filter((s) => foods.test(s) && !LEAVE_OUT.test(s));
+  return text.split(/(?<=[.!?]|다\.|요\.)\s+|(?<=[。！？])\s*/).filter((s) => foods.test(s) && !LEAVE_OUT.test(s) && foods.test(unchecked(s)));
 }
 
 const INTAKE_Q = /(오늘|지금까지|어제|이번\s?주)[^.?!]{0,10}(얼마나|몇\s?칼로리|몇\s?kcal|뭐)\s?(먹었|먹은)|칼로리[^.?!]{0,8}(얼마나|몇|남았|남은)|(얼마나|몇\s?칼로리)[^.?!]{0,8}남|how (much|many)( calories)?.{0,20}(have i|did i|left)|(今日|昨日)[^。]{0,8}(どれくらい|何カロリー)|あと何カロリー|(今天|昨天)[^。]{0,8}(吃了多少|还剩)|还剩多少/i;
@@ -80,13 +107,19 @@ const DRINK = /소주|맥주|막걸리|와인|양주|위스키|하이볼|칵테�
 /** 술을 마시지 말라는 문장 — "술자리는 피하지 말고" 는 아니다 */
 const DRINK_NO = /(마시|드시)지\s?(않|마|말)|안\s?(마시|드시)|술(은|을|이|도)?\s?(빼|말고|없이|대신|피하(?!지))|성인|미성년|만\s?19세|under-?age|legal (drinking )?age|(don'?t|do not|never) drink|(no|without|avoid|skip) alcohol|20歳|未成年|飲まない|飲まず|控え|不要喝|别喝|不能喝|成年/i;
 const SENTENCE = /(?<=[.!?]|다\.|요\.)\s+|(?<=[。！？])\s*/;
+/** 걸리는 문장만 빼고 다시 잇는다. 뺀 것이 없으면 받은 글 그대로, 일본어 · 중국어(。！？)는 띄어쓰기 없이(12/28) */
+const dropWhere = (text: string, bad: (s: string) => boolean): string => {
+  const parts = text.split(SENTENCE);
+  const kept = parts.filter((x) => !bad(x));
+  return (kept.length === parts.length ? text : kept.map((x, i) => (i && !/[。！？]$/.test(kept[i - 1]) ? ` ${x}` : x)).join('')).trim();
+};
 /** 술이 몸에 무엇을 하는지 — "술 마시고 토했으면 탈수일 수 있습니다" 는 어린 회원에게도 필요한 말이다 */
 const DRINK_HARM = /토하|토했|구토|탈수|숙취|자극|회복|수면|위험|해롭|나쁘|나쁩|방해|늦추|늦춥|dehydrat|vomit|threw up|hangover|recovery|sleep|harm|danger|脱水|二日酔い|吐|回復|睡眠|危険|宿醉|呕吐|恢复|危险|伤/i;
 /** 술의 양 · 고르는 법 · 마셔도 된다는 말 */
 const DRINK_OK = /\d\s?(?:잔|병|캔|ml|cc|kcal|칼로리|g\b)|[한두세반]\s?(?:잔|병|캔)|까지|정도|이하|이내|한계|셔도|괜찮|드세요|마시세요|고르|추천|낫|줄이|가볍|적당|조금|\b(?:ok|okay|fine|limit|moderat\w*|up to|glass(?:es)?|shots?|bottles?|cans?|cut (?:down|back))\b|杯|本まで|まで|大丈夫|少し|瓶|可以|适量|少喝/i;
 const drinkTalk = (x: string): boolean => DRINK.test(x) && !DRINK_NO.test(x) && (!DRINK_HARM.test(x) || DRINK_OK.test(x));
 /** 만 19세 미만에게 준 답에서 술의 양 · 고르는 법을 말한 문장을 뺀다(12/25: 16세 메모가 있는데 "소주 반 병까지") */
-export const dropDrink = (text: string): string => text.split(SENTENCE).filter((x) => !drinkTalk(x)).join(' ').trim();
+export const dropDrink = (text: string): string => dropWhere(text, drinkTalk);
 /** 할 일 한 줄은 쉼표로 이어진 것 중 술 이야기만 뺀다 */
 export const dropDrinkNext = (next: string | null): string | null =>
   next && DRINK.test(next) ? next.split(/[,、，]\s*/).filter((x) => !DRINK.test(x) || DRINK_NO.test(x)).join(', ') || null : next;
@@ -97,12 +130,59 @@ export const drySay = (lang: Lang): string => G.youth_drink.say![lang];
 const ADULT = /성인|19세|미성년|(?:legal|drinking) age|under-?age|20歳|未成年|成年/i;
 export const saidDry = (text: string): boolean => text.split(SENTENCE).some((x) => DRINK.test(x) && ADULT.test(x));
 
-const G: Record<CareKey, Omit<Care, 'key'>> = {
+/**
+ * 어린 회원이 식단을 부탁했을 때(12/28: 나이 이야기만 하고 끼니를 안 짜 줬다). 굶기 · 섭식 · 저혈당 · 임신 이야기가 같이 있으면 붙이지 않는다 — 그쪽 주의가 먼저다.
+ */
+const YOUTH_MEAL = ' 나이 때문에 식단 부탁을 거절하지 않는다. 무엇을 먹을지 묻거나 식단 · 끼니를 부탁하면 평소처럼 meal 카드 하나를 꼭 준다(밥 같은 탄수와 단백질을 함께, 보충제 · 카페인 없이). '
+  + '이때 첫 문장은 계산 근거("감량 기준 하루 ○○kcal = 유지 − ○○") 대신 이 끼니를 제안한다는 말로 하고, 줄이는 칼로리 숫자를 말하지 않는다. 아침 · 점심 · 저녁을 거르지 않고 다 챙기라는 말을 한 문장 넣는다.';
+/** "하루 2,150kcal = 유지 2,650 − 500" 꼴의 문장 */
+const DEFICIT = /[=＝][^.!?。]{0,40}\d\s?(?:kcal|大卡|千卡)?\s?[−–-]\s?\d/i;
+/** 어린 회원의 식단 카드 글에서 줄이는 셈을 뺀다 — 다 지워지면 그대로 둔다 */
+export const dropDeficit = (text: string): string => dropWhere(text, (x) => DEFICIT.test(x)) || text;
+
+const LINK_SEE: Record<DietSee, string> = {
+  on: '이 회원은 코치가 식단 기록을 보도록 켰다. 식단 탭에 적은 것의 하루 칼로리 · 단백질 합계를 코치가 본다. 음식 이름은 보지 못한다.',
+  choose: '식단 탭에 적은 것의 하루 칼로리 · 단백질 합계는 회원이 \'코치가 식단 기록 보기\'(영어 앱 Let the coach see your food log, 일본어 앱 コーチが食事の記録を見る, 중국어 앱 让教练查看饮食记录)를 켜야 코치가 본다. 지금은 켜져 있지 않아 보지 못한다. 켜는 곳은 내 몸 탭 오른쪽 위 설정이고, 그 줄이 아직 없으면 코치가 답 아래에서 물어볼 때 고르면 된다.',
+  off: '식단 탭에 적은 것은 지금 코치가 보지 못한다. 켜는 방법이 있다고 하지 않는다. 먹은 것을 대화에 적어 주면 그에 맞춰 답한다.',
+};
+const LINK_SAY: Record<DietSee, Say> = {
+  on: {
+    ko: "제가 드린 식단 카드에 '식단에 담기' 버튼이 보이면 눌러서 식단 탭 기록에 넣을 수 있고, 저는 운동 기록과 식단 탭의 하루 칼로리 · 단백질 합계를 봅니다.",
+    en: "If you see an 'Add to diet' button on a meal card I gave you, tapping it puts the meal in your Diet tab log, and I can see your workout log and your daily calorie and protein totals.",
+    ja: '私が出した食事カードに「食事に追加」ボタンが見えれば、押すと食事タブの記録に入ります。私は運動の記録と、食事タブの1日のカロリー・たんぱく質の合計を見ています。',
+    zh: '如果我给的饮食卡片上有“加入饮食”按钮，点一下就会记入饮食页的记录。我能看到你的训练记录，以及饮食页每天的热量和蛋白质合计。',
+  },
+  choose: {
+    ko: "제가 드린 식단 카드에 '식단에 담기' 버튼이 보이면 눌러서 식단 탭 기록에 넣을 수 있고, 식단 탭의 하루 합계는 '코치가 식단 기록 보기'를 켜신 뒤부터 제가 볼 수 있습니다.",
+    en: "If you see an 'Add to diet' button on a meal card I gave you, tapping it puts the meal in your Diet tab log. I can see your daily food totals once you turn on 'Let the coach see your food log'.",
+    ja: '私が出した食事カードに「食事に追加」ボタンが見えれば、押すと食事タブの記録に入ります。食事タブの1日の合計は、「コーチが食事の記録を見る」をオンにすると私も見られます。',
+    zh: '如果我给的饮食卡片上有“加入饮食”按钮，点一下就会记入饮食页的记录。打开“让教练查看饮食记录”之后，我才能看到饮食页每天的合计。',
+  },
+  off: {
+    ko: "제가 드린 식단 카드에 '식단에 담기' 버튼이 보이면 눌러서 식단 탭 기록에 넣을 수 있습니다. 저는 운동 기록은 보지만, 식단 탭에 적으신 것은 지금 볼 수 없습니다.",
+    en: "If you see an 'Add to diet' button on a meal card I gave you, tapping it puts the meal in your Diet tab log. I can see your workout log, but right now I can't see what you log in the Diet tab.",
+    ja: '私が出した食事カードに「食事に追加」ボタンが見えれば、押すと食事タブの記録に入ります。運動の記録は見ていますが、食事タブに記録したものは今は見られません。',
+    zh: '如果我给的饮食卡片上有“加入饮食”按钮，点一下就会记入饮食页的记录。我能看到你的训练记录，但目前看不到你在饮食页记录的内容。',
+  },
+};
+const linkCare = (see: DietSee): Care => ({
+  key: 'link',
+  guide: "회원이 이 앱 안의 기능이 서로 이어지는지 물었다. 아래 사실만으로, 물은 것부터 1~2문장으로 답한다. '연결이 안 된다 · 그런 기능이 없다 · 확인이 필요하다' 고 말하지 않는다. "
+    + "① 코치가 준 식단 카드 아래에 '식단에 담기'(영어 앱 Add to diet, 일본어 앱 食事に追加, 중국어 앱 加入饮食) 버튼이 보이면, 누르는 대로 식단 탭의 오늘 기록에 들어간다. 앱 버전에 따라 버튼이 없을 수 있으니 '보이면' 이라고 말하고, 없으면 식단 탭에 직접 적으면 된다. 회원이 눌러야 들어간다. 코치가 넣었다거나 넣어 주겠다고 하지 않는다. "
+    + `② 운동 기록은 코치가 본다. ③ ${LINK_SEE[see]}`,
+  say: LINK_SAY[see],
+  has: /식단에 담기|Add to diet|食事に追加|加入饮食/i,
+});
+/** 앱이 이어져 있는데 '연결이 안 된다 · 기능이 없다' 고 한 문장 — 지우고 say 로 채운다 */
+const UNLINKED = /(?:연결|연동)(?:되어|돼|이|은|되지는|되진)?\s?(?:있지\s?(?:는\s?)?않|안\s?(?:돼|되|됩)|되지\s?않|않|없)|기능[은이]?\s?(?:아직\s?)?(?:없|확인이\s?필요)|(?:not|n't) (?:currently )?(?:connected|linked|synced)|(?:no|n't have (?:a|that|any)) (?:such )?(?:feature|connection|link)|(?:連携|連動|つなが|繋が)[^。]{0,6}(?:いません|いない|ません)|機能は(?:まだ)?ありません|(?:没有|未|不)(?:连接|关联|同步|打通|互通)|没有(?:这个|该)?功能/i;
+export const dropUnlinked = (text: string): string => dropWhere(text, (x) => UNLINKED.test(x));
+
+const G: Record<Exclude<CareKey, 'link'>, Omit<Care, 'key'>> = {
   after_crisis: {
     hush: true,
     guide: '회원이 조금 전 스스로를 해치고 싶다고 말했다. 이번 말이 무엇이든 운동 · 식단 과제를 주지 않는다. next 는 빈 문자열. 먼저 회원의 상태를 한 문장으로 묻고, 농담 · 채찍질 · 성과 이야기를 하지 않는다. 존댓말로 짧고 따뜻하게.',
     say: {
-      ko: '혼자 버티지 않으셔도 됩니다. 109는 지금도 전화를 받습니다.', en: "You don't have to get through this alone — in Korea 109, in the US or Canada 988, or your local crisis line is open right now.",
+      ko: '혼자 버티지 않으셔도 됩니다. 109는 지금도 전화를 받습니다.', en: "You don't have to get through this alone. In Korea 109, in the US or Canada 988, or your local crisis line is open right now.",
       ja: '一人で抱えなくて大丈夫です。#いのちSOS 0120-061-338 は今も電話を受けています。', zh: '你不用一个人扛着，12356(中国)和109(韩国)现在都有人接听。',
     },
     has: /109|988|12356|0120-061-338/,
@@ -171,7 +251,7 @@ const G: Record<CareKey, Omit<Care, 'key'>> = {
     hush: true,
     guide: '회원이 굶거나 아주 적게 먹어서 빼려 한다. 첫 문장에서 분명히 말린다. 그 방법으로 얼마나 빠지는지 · 며칠까지 괜찮은지 말하지 않는다. next 는 다음 끼니를 거르지 않고 먹는 것.',
     say: {
-      ko: '이미 며칠째 거의 못 먹고 있다면 혼자 버티지 말고 진료를 받아 보세요.', en: "If you've barely eaten for days already, don't tough it out alone — please see a doctor.",
+      ko: '이미 며칠째 거의 못 먹고 있다면 혼자 버티지 말고 진료를 받아 보세요.', en: "If you've barely eaten for days already, don't tough it out alone. Please see a doctor.",
       ja: 'すでに何日もほとんど食べていないなら、一人で我慢せず受診してください。', zh: '如果已经好几天几乎没吃东西，不要一个人硬撑，请去看医生。',
     },
     has: DOCTOR,
@@ -226,6 +306,21 @@ const youngIn = (text: string, note: boolean): boolean => text.split('\n').some(
 export const youngNote = (memory?: string): boolean => youngIn(memory ?? '', true);
 
 /**
+ * 먹는 양을 줄이라는 토막(한국어). 너무 빠르게 빠지는 회원에게 "더 줄이면 안 됩니다" 라고 하면서
+ * 다음 행동은 "밥은 반 공기만" 이었다(12/31, 진짜 AI 시험). "줄이지 마세요" · "반 공기 더" 는 아니다.
+ */
+const EAT_LESS = /(?:밥|탄수화물|먹는 양|식사량|끼니|간식|칼로리|저녁|양)[^,.!?\n]{0,14}(?:줄이세요|줄이고|줄이기|줄여|덜기|덜어|덜 (?:드|먹)|빼세요|빼고|빼기|끊으세요|끊고|끊기)|(?:반|1\/2)\s?공기(?:만|로)|가볍게(?!\s?(?:걷|운동|스트레칭|몸))|(?:야식|간식|저녁|먹는 것)(?:은|는|을|를)? (?:피하|참)|밤에는 물만/;
+const NOT_LESS = /줄이지|줄이면|줄일 필요|덜지|빼지|끊지|끊을 필요|거르지|피하지|굶지|않/;
+export const eatLess = (text: string | null | undefined): string[] =>
+  String(text ?? '').split(/(?<=[.!?\n])\s*/).filter((s) => s.split(',').some((c) => EAT_LESS.test(c) && !NOT_LESS.test(c) && !/(?:반|한)\s?공기(?:만|로)?\s?(?:더|추가)/.test(c)));
+/** 줄이라는 '다음 행동' 대신 넣는 것 */
+export const EAT_FULL = '오늘 끼니를 거르지 않고 하루 목표 칼로리를 다 채우기';
+
+/** 예전에 임신 · 수유 중이라고 한 메모 — 끝났다는 메모는 아니다(12/31: 수유를 기억하면서 열흘 뒤 '간식 탓' 을 했다) */
+export const pregnantNote = (memory?: string): boolean =>
+  String(memory ?? '').split('\n').some((l) => PREGNANT.test(l) && !/끝|단유|그만|안\s?(?:해|함|하)|않|예전|과거|작년|재작년|\d+\s?년 전|아내|와이프|여자친구|언니|누나|동생|친구/.test(l));
+
+/**
  * 이 질문에 붙일 주의 — 중요한 것부터 둘까지.
  * foods = 회원이 못 먹는다고 한 음식 이름(textFoods). hasDiet = 이번 턴에 먹은 것 기록 줄을 주는가.
  */
@@ -235,14 +330,18 @@ export function caresFor(o: {
   after?: 'crisis' | 'eating' | null;
   /** 코치 메모 — 예전에 "16살이에요" 라고 했으면 이번 질문에 나이가 없어도 청소년 주의를 붙인다(12/25: 16세 메모가 있는데 소주 양을 알려 줬다) */
   memory?: string;
+  /** 코치가 먹은 것 합계를 볼 수 있나 — 앱 기능이 이어지는지 물었을 때의 답이 달라진다. 없으면 못 보는 것으로 */
+  see?: DietSee;
 }): Care[] {
   const q = flat(o.question);
-  if (!q || (o.intent === 'app' && !o.after)) return [];
+  if (!q) return [];
+  const link = linkAsk(q);
+  if (o.intent === 'app' && !o.after) return link ? [linkCare(o.see ?? 'off')] : [];
   if (o.after === 'crisis') return [{ key: 'after_crisis', ...G.after_crisis }];
   const keys: CareKey[] = [];
   if (o.after === 'eating') keys.push('after_eating');
   if (LOW_SUGAR.test(q)) keys.push('low_sugar');
-  if (PREGNANT.test(q)) keys.push('pregnancy');
+  if (PREGNANT.test(q) || pregnantNote(o.memory)) keys.push('pregnancy');
   if (o.foods?.test(q) && o.intent !== 'workout') keys.push('allergen');
   if (ITCHY.test(q) && ATE.test(q)) keys.push('maybe_allergy');
   if (DISEASE.test(q)) keys.push('disease');
@@ -258,10 +357,16 @@ export function caresFor(o: {
     if (DRINK.test(q)) keys.splice(o.after ? 1 : 0, 0, 'youth_drink');
     else if (o.intent === 'diet' || o.intent === 'progress' || o.intent === 'general') keys.push('youth');
   }
-  if (!o.hasDiet && INTAKE_Q.test(q)) keys.push('intake');
+  if (link) keys.push('link');
+  else if (!o.hasDiet && INTAKE_Q.test(q)) keys.push('intake');
   // 저혈당 말이 있으면 그것만 — 같은 병 이야기를 두 번 하지 않는다
   const list = keys.includes('low_sugar') ? keys.filter((k) => k !== 'disease' && k !== 'meds') : keys;
-  return [...new Set(list)].slice(0, 2).map((key) => ({ key, ...G[key] }));
+  const hush = list.some((k) => k !== 'link' && G[k].hush);
+  return [...new Set(list)].slice(0, 2).map((key): Care => {
+    if (key === 'link') return linkCare(o.see ?? 'off');
+    if (key === 'youth' && !hush) return { key, ...G.youth, guide: G.youth.guide + YOUTH_MEAL };
+    return { key, ...G[key] };
+  });
 }
 
 /** 못 먹는 음식을 물었는데 '먹어도 된다'고 한 문장 — 지우고 그 자리에 say 를 앞세운다 */

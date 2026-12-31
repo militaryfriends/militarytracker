@@ -14,9 +14,13 @@ import { Text } from '../Text';
 import { colors, themed, useThemeMode } from '../../theme';
 import { FONT, PressableScale } from '../../ui';
 import { MEAL_SLOTS, lookupTextResult, relookupItems, sumItems, withQty } from '../../services/mealService';
+import { usePopup } from '../../stores/popupStore';
+import { useAppStore } from '../../stores/appStore';
+import { useAppLocked, useLockStore } from '../../stores/lockStore';
 import type { MealEntryItem } from '../../types';
 import { withoutNut } from '../../utils/mealNut';
 import { isBrandEstimate } from '../../utils/eatGuide';
+import { avoidOf, mayHave } from '../../utils/myPlan';
 import { MEAL_ITEMS_MAX, mealTooBig, readNum } from '../../utils/mealText';
 import { fmtQty, isMassUnit as isMass, stepped, switchUnit, unitChoices } from '../../utils/mealUnit';
 import { whyText } from '../../utils/moreItem';
@@ -67,6 +71,13 @@ function Cell({ value, onCommit, onType, ...rest }: Omit<TextInputProps, 'value'
   const [text, setText] = useState<string | null>(null);
   const live = useRef<string | null>(null);
   const put = (v: string | null) => { live.current = v; setText(v); };
+  // 앱이 잠기면 이 시트가 통째로 숨는다(lockStore). 적다 만 글자는 그때 담아 둬서, 풀고 돌아오면 그대로 있다(12/27)
+  const now = useRef({ value, onCommit });
+  now.current = { value, onCommit };
+  useEffect(() => () => {
+    const v = live.current;
+    if (useLockStore.getState().locked && v !== null && v !== now.current.value) now.current.onCommit(v);
+  }, []);
   return (
     <TextInput {...rest} value={text ?? value}
       onChangeText={(v) => { put(v); onType?.(v); }}
@@ -84,8 +95,11 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete, onRecipe 
   onRecipe?: (items: MealEntryItem[]) => void;
 }) {
   useThemeMode();
+  usePopup(!!draft);
   const insets = useSafeAreaInsets();
   const [slot, setSlot] = useState<string>(MEAL_SLOTS[0]);
+  // 못 먹는 음식으로 적어 둔 것이 들어 있으면 그 줄에 알린다 — 땅콩 알레르기 회원이 '땅콩버터 토스트' 를 적어도 아무 말이 없었다(12/31). 저장은 막지 않는다
+  const avoid = avoidOf(useAppStore((x) => x.profile?.allergy));
   const [items, setItems] = useState<Row[]>([]);
   // 저장 · 찾기 결과가 늘 최신 줄을 보게 — 고칠 때 이 값을 먼저 바꾸고 화면에 그린다
   const rowsRef = useRef<Row[]>([]);
@@ -96,6 +110,7 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete, onRecipe 
   const typing = useRef(new Map<number, string>());
   /** [기록하기]를 눌러 찾기가 끝나기를 기다리는 중 */
   const [waiting, setWaiting] = useState(false);
+  const locked = useAppLocked();
   const draftRef = useRef(draft);
   draftRef.current = draft;
   /** 열렸을 때의 내용 — 닫을 때 고친 것이 있는지 본다 */
@@ -284,7 +299,7 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete, onRecipe 
   }
 
   return (
-    <Modal visible={!!draft} transparent animationType="slide" statusBarTranslucent onRequestClose={tryClose}>
+    <Modal visible={!!draft && !locked} transparent animationType="slide" statusBarTranslucent onRequestClose={tryClose}>
       <KeyboardAvoidingView style={s.dim} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <PressableScale haptic={false} scaleTo={1} style={s.dimTap} onPress={tryClose} accessibilityLabel={t('닫기')} />
         <View style={[s.sheet, { paddingBottom: Math.max(insets.bottom, 14) + 6 }]}>
@@ -328,6 +343,7 @@ export function MealEditor({ draft, saving, onClose, onSave, onDelete, onRecipe 
                     <Ionicons name="close" size={18} color={colors.muted} />
                   </PressableScale>
                 </View>
+                {avoid && (mayHave(it.n, avoid) || mayHave(tr(it.n), avoid)) ? <Text style={s.avoid}>못 먹는 음식이 들어 있을 수 있어요</Text> : null}
                 <View style={s.rowBottom}>
                   <View style={s.stepper}>
                     <PressableScale haptic="select" hitSlop={6} style={s.stepBtn} onPress={() => stepQty(it._k, -1)}
@@ -479,6 +495,7 @@ const s = themed(() => StyleSheet.create({
   row: { borderRadius: 18, padding: 12, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line, marginBottom: 8 },
   rowTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   name: { flex: 1, fontSize: 15, fontWeight: '700', color: colors.ink, paddingVertical: 4 },
+  avoid: { fontSize: 12.5, fontWeight: '600', color: colors.ink, marginTop: 4, lineHeight: 17 },
   rowBottom: { flexDirection: 'row', alignItems: 'center', marginTop: 8 },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   stepBtn: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line },

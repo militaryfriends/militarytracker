@@ -9,7 +9,7 @@
  */
 import { HttpsError } from 'firebase-functions/v2/https';
 import { db } from './entitlement';
-import { roundTo, type BodyComp, type Coord } from './engine/bodyComp';
+import { carryFits, roundTo, type BodyComp, type Coord } from './engine/bodyComp';
 import {
   phaseSpans, type CheckinStatus, type MonthPoint, type Nutrition, type Phase, type PhaseSpan,
   type ProjectEnd, type ProjectKind, type Strategy,
@@ -38,6 +38,7 @@ export interface BodyProjectDoc {
   phases: PhaseSpan[];
   nutrition: Nutrition;
   lastCheckinId: string | null;
+  lastCheckMonth?: number | null;
   /** 체크인에서 목표 몸에 닿았다고 판정된 때(judgeCheckin) — 다음 체크인에서 못 미치면 null. 식단 · 지금 단계가 '고정'으로 바뀌는 기준(engine/reach nutritionPoint, 12/24) */
   reachedAt?: string | null;
   /** 감량 → 고정 → 린매스업 계획에서 감량 목표에 닿은 때(engine/reach cutDone, 12/25) */
@@ -45,6 +46,8 @@ export interface BodyProjectDoc {
   engineVersion: string;
   /** 카드 방식(엔진 2.0) — 하루 칼로리 속도. 옛 프로젝트는 없다 */
   strategy?: Strategy;
+  /** 감량 카드에서 '감량만'을 고른 프로젝트(12/29) — 체크인 재계산이 고정 3개월을 지킨다(engine recalcFrom) */
+  cutOnly?: boolean;
 }
 
 export interface ReportBody {
@@ -152,6 +155,14 @@ export function sanitizeInput(raw: unknown): AnalysisInput {
     const smmKg = num(ib.smmKg, 0, 150) ?? 0;
     const date = typeof ib.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(ib.date) ? ib.date : '';
     out.inbody = { bfPct, smmKg, date };
+  }
+  // 지난 체크인에서 이어 온 몸 — 이상하면 버리고 키 · 체중으로 계산한다
+  if (d.from && typeof d.from === 'object') {
+    const f = d.from as Record<string, unknown>;
+    const bfPct = num(f.bfPct, 3, 60);
+    const kg = num(f.weightKg, 25, 300);
+    const accuracy = f.accuracy === 'high' || f.accuracy === 'good' ? f.accuracy : 'basic';
+    if (bfPct !== null && kg !== null && carryFits(kg, weightKg)) out.from = { bfPct, weightKg: kg, accuracy };
   }
   return out;
 }

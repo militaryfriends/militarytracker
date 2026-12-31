@@ -47,7 +47,7 @@ export function cardioStrategy(p: UserProfile, project?: BodyProject | null): St
     if (expectedPoint(project.track, project.trackOffset, month).phase === 'gain') return undefined;
   }
   if (project && project.status === 'active' && project.strategy) return project.strategy;
-  const st: Strategy | undefined = p.strategy ?? (p.goal === 'cut' ? 'cut' : undefined);
+  const st: Strategy | undefined = (p.goal as string) === 'habit' ? undefined : p.strategy ?? (p.goal === 'cut' ? 'cut' : undefined);
   return st === 'cut_fast' && youngForFastCut(Number(p.age)) ? 'cut' : st;
 }
 

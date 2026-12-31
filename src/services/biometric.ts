@@ -18,6 +18,7 @@ import { auth, functions } from './firebase';
 import { nativeRev, NATIVE_REV_BIO } from '../utils/nativeBuild';
 import { t, tr } from '../i18n';
 import { euRoOf } from '../utils/josa';
+import { bioElse } from '../utils/socialLogin';
 
 type LA = typeof import('expo-local-authentication');
 type SS = typeof import('expo-secure-store');
@@ -168,8 +169,8 @@ export async function forgetBioLocal(): Promise<void> {
   await AsyncStorage.multiRemove([K_OWNER, K_OFFER, K_LOCK]);
 }
 
-/** 생체 로그인 — 성공하면 Firebase 로그인까지 끝난다(화면 이동은 라우팅 가드가) */
-export async function bioLogin(): Promise<void> {
+/** 생체 로그인 — 성공하면 Firebase 로그인까지 끝난다(화면 이동은 라우팅 가드가). buttons = 화면에 구글 · 애플 버튼도 보이나(안 될 때 할 말이 다르다) */
+export async function bioLogin(buttons = false): Promise<void> {
   const sup = await bioSupport();
   if (!sup.login || !ss) throw new BioError('unsupported', '이 기기에서는 생체 로그인을 쓸 수 없어요.');
   let secret: string | null = null;
@@ -179,12 +180,12 @@ export async function bioLogin(): Promise<void> {
     const m = String((e as Error)?.message ?? e).toLowerCase();
     // 취소 · 실패는 그대로 두고 다시 시도하게. 열쇠가 무효가 된 경우만 등록을 지운다
     if (m.includes('invalidated') || m.includes('not found') || m.includes('could not decrypt') || m.includes('key permanently')) secret = null;
-    else throw new BioError('cancel', '생체 확인을 마치지 못했어요. 계속 안 되면 비밀번호로 로그인해 주세요.');
+    else throw new BioError('cancel', bioElse('cancel', buttons));
   }
   if (!secret) {
     await ss.deleteItemAsync(K_SECRET).catch(() => {});
     await AsyncStorage.removeItem(K_OWNER);
-    throw new BioError('changed', '기기의 얼굴 · 지문 정보가 바뀌어 생체 로그인이 꺼졌어요. 비밀번호로 로그인한 뒤 내 몸 › 설정에서 다시 켜 주세요.');
+    throw new BioError('changed', bioElse('changed', buttons));
   }
   let token: unknown;
   try {
@@ -194,11 +195,11 @@ export async function bioLogin(): Promise<void> {
     if (m.includes('BIO_INVALID')) {
       await ss.deleteItemAsync(K_SECRET).catch(() => {});
       await AsyncStorage.removeItem(K_OWNER);
-      throw new BioError('changed', '이 기기의 생체 로그인 등록이 지워졌어요. 비밀번호로 로그인한 뒤 내 몸 › 설정에서 다시 켜 주세요.');
+      throw new BioError('changed', bioElse('removed', buttons));
     }
-    throw m.includes('BIO_SERVER') ? new BioError('server', '서버 준비가 덜 됐어요. 비밀번호로 로그인해 주세요.') : new BioError('network', '연결을 확인하고 다시 해 주세요.');
+    throw m.includes('BIO_SERVER') ? new BioError('server', bioElse('server', buttons)) : new BioError('network', '연결을 확인하고 다시 해 주세요.');
   }
-  if (typeof token !== 'string') throw new BioError('server', '서버 준비가 덜 됐어요. 비밀번호로 로그인해 주세요.');
+  if (typeof token !== 'string') throw new BioError('server', bioElse('server', buttons));
   await signInWithCustomToken(auth, token);
 }
 

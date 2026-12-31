@@ -92,7 +92,7 @@ def sig(v, n=3):
     return int(x) if x == int(x) else x
 
 
-def attach(guide, F, src_dir, by_brand, norm, clean_name, stat):
+def attach(guide, F, src_dir, by_brand, norm, clean_name, stat, group=None):
     refs = {k: v for k, v in json.load(io.open(os.path.join(HERE, 'micro_refs.json'), encoding='utf-8')).items() if k != '_'}
     staple = json.load(io.open(os.path.join(HERE, 'staple_nut.json'), encoding='utf-8'))
     R = []
@@ -151,7 +151,7 @@ def attach(guide, F, src_dir, by_brand, norm, clean_name, stat):
                     return None
                 return r if values(r) else None
         if kind == 'm':
-            if b['c'] in BY_CAT:
+            if b['c'] in BY_CAT and not (group and group(b, it) is not None):  # 무슨 음식인지 아는 줄은 브랜드 갈래로 짐작하지 않는다
                 return BY_CAT[b['c']]
             # 한국 음식 이름은 뒤가 종류다('소불고기 비빔밥' = 비빔밥) — 괄호를 떼고, 가장 뒤에서 끝나는 것 중 긴 것
             k2 = norm(re.sub(r'\(.*?\)', '', name))
@@ -162,12 +162,28 @@ def attach(guide, F, src_dir, by_brand, norm, clean_name, stat):
                 return hit[2]
         return None
 
+    def by_group(b, it):
+        """어림한 줄 — 열량을 어림한 묶음의 종류를 그대로(둘째 표만 group 을 준다). 치킨집 조개탕이 '닭튀김'으로 가지 않게"""
+        if not group or it[1] < 1 or it[4] in 'acd':
+            return None
+        names = group(b, it)
+        if names is None:  # 공식 값이 있는 줄 — 이름의 끝이 음식이다. '스윗마요치킨'이 치킨마요(덮밥)로 가지 않게
+            core = re.sub(r'\(.*?\)', '', it[0]).strip()
+            if re.search(r'(?<!밥)(?<!라이스)버거$', core):
+                return '햄버거'
+            if core.endswith('샌드위치'):
+                return '샌드위치'
+            if re.search(r'밥|도시락|새우', core):
+                return None
+            return '닭튀김' if b['c'] == 'chicken' and re.search('치킨$|마요', core) or b['c'] == 'burger' and re.search('치킨박스$|^Chicken leg', core) else None
+        return next((r for r in (ALIAS.get(n, n) for n in names) if r and values(r)), None)
+
     index, table = {}, []
     left = collections.Counter()
     for b in guide['brands']:
         for it in b['i']:
             del it[7:]
-            rep = pick(b, it)
+            rep = by_group(b, it) or pick(b, it)
             if rep is None:
                 left[it[4]] += 1
                 continue

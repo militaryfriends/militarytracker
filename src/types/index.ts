@@ -213,6 +213,8 @@ export interface SessionSummary {
   saved: boolean;
   /** 끝난 시각(로그 createdAt) — 건강 앱에서 운동 중 심박을 찾을 때 */
   endedAt?: string;
+  /** 기록이 들어간 날(시작한 날) — 자정을 넘겨 끝내면 오늘과 다르다 */
+  date?: string;
   /** 계획에 남기고 끝낸 세트 수(12/26) : 별점을 부탁할 때를 고르는 데만 쓴다(utils/rateMoment.ts) */
   left?: number;
 }
@@ -284,6 +286,8 @@ export interface DietPlan {
   src?: 'AI' | 'LOCAL';
   /** 생성 시점 — 오래된 식단인지 표시하는 데 사용 */
   createdAt?: string;
+  /** 짤 때 고른 음식 취향 — 내 정보에서 취향을 바꿔도 '무엇을 기준으로 짠 식단인지'는 그대로다(12/28) */
+  food?: UserProfile['food'];
   /** 내 변화 프로젝트 식단 — 서버가 지금 단계로 정한 하루 목표(엔진 값). 끼니별 k 도 서버가 쓴다 */
   target?: { kcal: number; protein: number; carb: number; fat: number; phase: Phase };
 }
@@ -319,7 +323,7 @@ export type PartVolume = Record<Part, number>;
 export type AnalysisDecision = 'pending' | 'started' | 'declined';
 
 /** 저장용 프로젝트 — 트랙은 빼고(같은 입력으로 다시 계산된다) */
-export type StoredProject = Omit<Project, 'track'> & Partial<Pick<CardProject, 'strategy' | 'fit' | 'how' | 'cutMonths' | 'keepMonths' | 'gainMonths' | 'firstMonthKg'>>;
+export type StoredProject = Omit<Project, 'track'> & Partial<Pick<CardProject, 'strategy' | 'fit' | 'how' | 'cutMonths' | 'keepMonths' | 'gainMonths' | 'firstMonthKg' | 'totalKg'>>;
 
 /** bodyAnalyses/{id} — 온보딩 O6 결과. 재분석할 때마다 새 문서. 본인이 쓴다 */
 export interface BodyAnalysis {
@@ -369,6 +373,8 @@ export interface BodyProject {
   phases: PhaseSpan[];
   nutrition: Nutrition;
   lastCheckinId?: string | null;
+  /** 마지막 체크인이 몇 개월째였나 — 서버만 적는다(reach.ts heldMonth) */
+  lastCheckMonth?: number | null;
   /** 체크인에서 목표 몸에 닿았다고 판정된 때 — 서버(judgeCheckin)만 적고, 다음 체크인에서 못 미치면 비운다. 식단이 '고정' 칼로리로 바뀌는 기준(reach.ts nutritionPoint, 12/24) */
   reachedAt?: string | null;
   /** 감량 → 고정 → 린매스업 계획에서 감량 목표에 닿은 때 — 서버만 적는다. 그날부터 고정할 몸을 지키는 칼로리(reach.ts cutDone, 12/25) */

@@ -1,7 +1,7 @@
 /**
  * 코치 신호 입력을 서버가 직접 모은다 — 앱이 보낸 요약은 믿을 수도 없고 짧다.
  * 읽기: users(프로필) · plans · workoutLogs 40 · weights 60 · bodyProjects(진행 중) · checkins 4 · bodyAnalyses 1 (+ 코치 메모 1).
- * 먹은 것 기록(meals)은 회원이 '코치가 식단 기록 보기'를 켰고 서버 스위치가 켜져 있을 때만 읽는다(12/25, dietOn · loadMeals).
+ * 먹은 것 기록(meals)은 회원이 '코치가 식단 기록 보기'를 켰고, 2027년 1월 1일이 되었고, 서버 스위치로 끄지 않았을 때만 읽는다(dietOn).
  * 인덱스는 앱이 쓰는 것과 같은 (userId, createdAt|startedAt desc).
  */
 import * as logger from 'firebase-functions/logger';
@@ -10,6 +10,8 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { computeSignals, signalsText, type Phase, type SigLog, type SigProject, type SigWeight, type SignalKey, type SignalResult } from './signals';
 import { validComp, validInbody, type BodyIn } from './body';
 import { mergeNotes, validNotes, type Note } from './memory';
+import { dietGate } from './dietGate';
+import { seenMonth } from '../engine/reach';
 import { DIET_WINDOW, type DietIn, type SigMeal } from './diet';
 import { lastOf, reqState, type LastReq, type ReqState } from './request';
 
@@ -28,20 +30,21 @@ export function cleanExNames(raw: unknown): Record<string, string> {
 }
 
 /**
- * 코치가 식단 기록을 볼 수 있는가 — Firestore serverConfig/coachDiet { enabled: true } 가 있어야 켜진다(기본 꺼짐).
- * 개인정보처리방침(먹은 것 합계를 외부 AI 로 보내는 것)을 공고하고 시행일이 된 뒤에 켠다. 켜고 끈 것은 5분 안에 반영된다.
+ * 코치가 식단 기록을 볼 수 있는가(회원 동의는 따로 — index.ts 의 diet === true). 때와 스위치의 판정은 coach/dietGate.ts.
+ * 스위치를 켜고 끈 것은 5분 안에 반영된다. 기억해 두는 것은 스위치 값뿐이고 때는 부를 때마다 본다 — 1월 1일 0시가 늦지 않게.
  */
-let dietFlag: { at: number; on: boolean } | null = null;
+let dietSwitch: { at: number; v: unknown } | null = null;
 export async function dietOn(now = Date.now()): Promise<boolean> {
-  if (dietFlag && now - dietFlag.at < 300_000) return dietFlag.on;
-  try {
-    const s = await db.collection('serverConfig').doc('coachDiet').get();
-    dietFlag = { at: now, on: s.get('enabled') === true };
-  } catch (e) {
-    logger.warn('serverConfig/coachDiet read failed', e);
-    return false; // 못 읽으면 보지 않는다
+  if (!dietSwitch || now < dietSwitch.at || now - dietSwitch.at >= 300_000) {
+    try {
+      const s = await db.collection('serverConfig').doc('coachDiet').get();
+      dietSwitch = { at: now, v: s.get('enabled') };
+    } catch (e) {
+      logger.warn('serverConfig/coachDiet read failed', e);
+      return false; // 못 읽으면 보지 않는다
+    }
   }
-  return dietFlag.on;
+  return dietGate(dietSwitch.v, now);
 }
 
 /** 앱이 보낸 하루 목표(엔진 값) — 범위 밖이면 식단 판정을 하지 않는다 */
@@ -96,6 +99,7 @@ export async function loadSignals(
       days?: number; goal?: string; strategy?: string; env?: string; equip?: unknown; focus?: unknown;
     };
     const planDays = (planS.get('days') as unknown[] | undefined)?.length ?? 0;
+    if (profile.goal === 'habit') delete profile.strategy;
     const fallbackPhase: Phase = profile.strategy === 'leanmass' || profile.strategy === 'bulk' ? 'gain'
       : profile.strategy === 'cut' || profile.strategy === 'cut_fast' ? 'cut'
         : profile.goal === 'cut' ? 'cut' : profile.goal === 'muscle' ? 'gain' : 'keep';
@@ -160,6 +164,7 @@ export async function loadSignals(
           trackOffset: num(p.trackOffset) || 0,
           startWeightKg: num(p.input?.weightKg),
           strategy: typeof p.strategy === 'string' ? p.strategy : null,
+          seen: seenMonth({ lastCheckinId: p.lastCheckinId, lastCheckMonth: p.lastCheckMonth }),
           done: p.reachedAt ? 'goal' : p.cutDoneAt ? 'cut' : null,
         };
       }

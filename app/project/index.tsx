@@ -18,31 +18,34 @@ import { PressableScale, PRESS_SCALE, TYPE } from '../../src/ui';
 import { useAuthStore } from '../../src/stores/authStore';
 import { useAppStore } from '../../src/stores/appStore';
 import { projectNow } from '../../src/components/body/progress';
-import { useOnboardDraft } from '../../src/stores/onboardDraft';
+import { reviveDraft, useOnboardDraft } from '../../src/stores/onboardDraft';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { PRODUCTS, TRIAL_DAYS, priceRiseOf, monthlyTrialOf } from '../../src/config/entitlements';
 import { canPurchase, getOfferings } from '../../src/services/billingService';
 import { OFFER_LABEL, byInviteCode, waitlistOffer } from '../../src/utils/waitlistOffer';
 import { useFreeOffer } from '../../src/services/offerUsed';
 import { proStartLine } from '../../src/utils/proStartLine';
-import { saveOnboarding, saveProfile } from '../../src/services/authService';
 import { SaveTimeout, localDate } from '../../src/services/workoutService';
-import { recordProfileWeight } from '../../src/services/profileWeight';
-import { saveAnalysis, setAnalysisDecision } from '../../src/services/bodyService';
-import { buildLocalPlan } from '../../src/utils/planner';
+import { startFree } from '../../src/services/freeStart';
+import { cutOnlyNow, cutOnlyReady } from '../../src/services/aiService';
+import { toAnalysis } from '../../src/services/bodyService';
 import { splitLabel } from '../../src/data/planTemplates';
 import { showAlert } from '../../src/utils/alert';
+import { PlanLock } from '../../src/components/PlanMark';
+import { NEXT_BODY_ROUTE } from '../../src/components/body/NextBody';
 import { ProjectGridCard } from '../../src/components/body/ProjectCard';
 import { ChangePreview } from '../../src/components/body/ChangePreview';
 import { analyzeBody } from '../../src/utils/bodyAnalysis';
-import type { CardProject, TargetAsk, TargetPlan } from '../../src/utils/projection';
+import { cutSpanOf, type CardProject, type TargetAsk, type TargetPlan } from '../../src/utils/projection';
 import { TargetPanel } from '../../src/components/body/TargetPanel';
 import { AccuracyMeter } from '../../src/components/onboard/StepBody';
-import { practiceLine, profileFromAnalysis } from '../../src/components/body/format';
+import { practiceLine } from '../../src/components/body/format';
 import { EmptyState, useSafeBack } from '../../src/components/ui';
 import { useScreenSize } from '../../src/ui/screenSize';
+import { startWeight } from '../../src/utils/body';
 import { goalCardWidth } from '../../src/utils/screenFit';
 import { fmtDate, t as tx } from '../../src/i18n';
+import { resultFallback } from '../../src/utils/firstRunBack';
 
 /** 이 몸을 만드는 도구 — 프리미엄 혜택 (서버 한도와 같은 값: 코치 하루 10회 = functions/src/quota.ts, 맥스는 30회) */
 const TOOLS: { icon: keyof typeof Ionicons.glyphMap; label: string }[] = [
@@ -55,16 +58,14 @@ const TOOLS: { icon: keyof typeof Ionicons.glyphMap; label: string }[] = [
 export default function ProjectsScreen() {
   useThemeMode();
   const router = useRouter();
-  const goBack = useSafeBack();
+  const goBack = useSafeBack(resultFallback('cards', useAuthStore((st) => !!st.user?.onboardingDone)));
   const insets = useSafeAreaInsets();
   const { redo } = useLocalSearchParams<{ redo?: string }>();
   const user = useAuthStore((st) => st.user);
-  const patchUser = useAuthStore((st) => st.patchUser);
   const a = useAppStore((st) => st.analysis);
   const project = useAppStore((st) => st.project);
+  const profile = useAppStore((st) => st.profile);
   const setAnalysis = useAppStore((st) => st.setAnalysis);
-  const setPlan = useAppStore((st) => st.setPlan);
-  const setProfile = useAppStore((st) => st.setProfile);
   const { pro, sub } = useEntitlement();
   // 사전 신청(대기자) 무료 자격 — 결제 수단을 등록하면 그 기간만큼 무료(2026-11-28)
   const wl = useFreeOffer(sub, pro);
@@ -85,6 +86,29 @@ export default function ProjectsScreen() {
     return () => { alive = false; };
   }, [mayTry]);
 
+  // 가입하던 사람이 계산까지 마치고 앱이 다시 켜지면 여기로 바로 온다 — 질문에 답한 것을 되살린다(12/26)
+  const signingUp = !!user && !user.onboardingDone;
+  useEffect(() => { if (signingUp) reviveDraft(); }, [signingUp]);
+
+  // 감량 카드의 기간 고르기(감량만 · 근육까지) — 서버가 그 길을 알 때만 보인다(aiService cutOnlyReady)
+  const [spanOk, setSpanOk] = useState(cutOnlyNow);
+  useEffect(() => {
+    let alive = true;
+    cutOnlyReady().then((ok) => { if (alive) setSpanOk(ok); });
+    return () => { alive = false; };
+  }, []);
+
+  // 계산한 뒤에 체중을 새로 적었으면 그 체중에서 시작한다 — 아직 시작한 프로젝트가 없을 때만
+  const weights = useAppStore((st) => st.weights);
+  const newKg = a && !project && !a.input.from ? startWeight({ weightKg: a.input.weightKg, createdAt: a.createdAt }, weights) : null;
+  useEffect(() => {
+    if (!a || newKg == null) return;
+    try {
+      setAnalysis({ ...toAnalysis(a.userId, analyzeBody({ ...a.input, weightKg: newKg }), a.createdAt), id: a.id, decision: a.decision, pending: true });
+    } catch { /* 계산할 수 없는 값이면 처음 값 그대로 */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [newKg]);
+
   // 카드 4장은 저장된 값이 아니라 입력으로 다시 계산한다(결정론적) — 옛 엔진으로 저장된 분석도 지금 카드로 보인다.
   // 서버(bodyProjectStart)도 같은 입력으로 다시 계산해 고른 카드를 만든다.
   const cards = useMemo<CardProject[] | null>(() => {
@@ -104,7 +128,9 @@ export default function ProjectsScreen() {
     );
   }
 
-  const sel = picked ?? cards.find((p) => p.recommended)?.id ?? cards[0].id;
+  // 무료로 시작하며 고른 목표를 먼저 — 늘 추천(최대 감량)이 골라져 있어 다른 계획을 시작할 뻔했다(12/31, 10명 시뮬레이션)
+  const mine = user?.onboardingDone && !project ? cards.find((p) => p.strategy === profile?.strategy && !p.fit?.block)?.id : undefined;
+  const sel = picked ?? mine ?? cards.find((p) => p.recommended)?.id ?? cards[0].id;
   const targetOn = sel === 'target' && !!target;
   const curCard: CardProject = targetOn ? target!.plan.card : (cards.find((p) => p.id === sel) ?? cards[0]);
   const selName = curCard.name;
@@ -129,8 +155,19 @@ export default function ProjectsScreen() {
       : tx('대기자 혜택 {OFFER_LABEL} 무료 후 월 {replace}원', { OFFER_LABEL: OFFER_LABEL[wl], replace: now }))
     : trial
     // 무료 체험은 프리미엄에만 있다(12/25 대표) — 이름이 없으면 맥스도 14일 무료로 읽힌다
-    ? tx('프리미엄 {storeTrial} 무료 체험 후 월 {replace}원', { storeTrial: trial, replace: now })
+    ? tx('PREMIUM {storeTrial} 무료 체험 후 월 {replace}원', { storeTrial: trial, replace: now })
     : tx('월 {replace}원{v}', { replace: now, v: yearly ? tx(' · 연 {replace}원', { replace: yearly.price.replace('₩', '') }) : '' });
+
+  /**
+   * 감량만 · 근육까지 — 고른 값을 분석 입력에 둔다. 카드를 다시 그리는 화면(구독 · 오늘 탭 · 내 몸)과 프로젝트 시작이 모두 이 입력을 읽는다.
+   * 서버에는 시작하거나 나갈 때 한 번에 올린다(pending)
+   */
+  function pickSpan(only: boolean) {
+    if (!a || !!a.input.cutOnly === only) return;
+    const { cutOnly: _c, ...input } = a.input;
+    const core = analyzeBody(only ? { ...input, cutOnly: true } : input);
+    setAnalysis({ ...toAnalysis(a.userId, core, a.createdAt), id: a.id, decision: a.decision, pending: true });
+  }
 
   // 허리둘레를 넣으러 O3 로 — 입력 흐름이 스택에 있으면 그 화면까지 닫고, 없으면 새로 연다
   function addWaist() {
@@ -154,7 +191,7 @@ export default function ProjectsScreen() {
       : `project=${sel}`;
     const go = () => {
       if (pro) router.push(`/project/start?${q}`);
-      else router.push(`/subscribe?f=body_project&${q}`);
+      else router.push(`/subscribe?f=body_project&${q}${redo ? '&redo=1' : ''}`);
     };
     // 진행 중인 다른 프로젝트가 있으면 한 번 묻는다 — 서버는 새로 시작하면 이전 프로젝트를 '그만둠'으로 바꾼다(되돌릴 수 없다).
     // 예전엔 '바로 시작하기' 한 번에 진행 중이던 프로젝트가 말없이 끝났다(11/27 화면 점검)
@@ -198,31 +235,10 @@ export default function ProjectsScreen() {
     if (!user || !a || busy) return;
     setBusy(true);
     try {
-      const d = useOnboardDraft.getState();
       // 고르고 있던 카드(없으면 추천)를 프로필에 — 프로젝트 없이도 식단 숫자가 그 카드와 같다
       const picked0 = targetOn ? target!.plan.card : (cards?.find((c) => c.id === sel) ?? cards?.[0]);
       // 시작할 수 없는 카드(저체중 감량 · 15~17세 최대 감량)는 프로필 방식으로도 남기지 않는다 — 추천 카드로
-      const pickedCard = picked0?.fit?.block ? (cards?.find((c) => c.recommended) ?? cards?.[0]) : picked0;
-      const profile = profileFromAnalysis(a, d.seeded ? d.profile : useAppStore.getState().profile, pickedCard?.strategy);
-      // 처음 가입 · "온보딩 처음부터 다시 하기" → 루틴도 새 입력으로. 홈에서 다시 분석 → 프로필만
-      if (!user.onboardingDone || d.restart) {
-        const plan = d.localPlan ?? buildLocalPlan(profile);
-        await saveOnboarding(user.uid, profile, plan);
-        setPlan(plan);
-        setProfile(profile);
-        patchUser({ onboardingDone: true, profile });
-        recordProfileWeight(user.uid, profile, a.createdAt);
-      } else if (redo) {
-        await saveProfile(user.uid, profile);
-        setProfile(profile);
-        patchUser({ profile });
-        recordProfileWeight(user.uid, profile, a.createdAt);
-      }
-      const next = { ...a, decision: 'declined' as const };
-      setAnalysis(next);
-      if (a.pending) saveAnalysis(next).then((ok) => ok && setAnalysis({ ...next, pending: undefined })).catch(() => {});
-      else setAnalysisDecision(a.id, 'declined').catch(() => {});
-      useOnboardDraft.getState().reset();
+      await startFree(a, picked0?.fit?.block ? (cards?.find((c) => c.recommended) ?? cards?.[0]) : picked0, !!redo);
       router.replace('/tabs/home');
     } catch (e) {
       // 12/21 오프라인이면 저장이 끝나지 않아 화면이 멈췄다 — 이제 8초 뒤 SaveTimeout. 버튼을 풀고 다시 누르게 한다
@@ -236,17 +252,17 @@ export default function ProjectsScreen() {
   return (
     <SafeAreaView style={s.root} edges={['top']}>
       <ScrollView contentContainerStyle={s.inner} showsVerticalScrollIndicator={false}>
-        {user?.onboardingDone ? (
-          <PressableScale onPress={goBack} hitSlop={12} style={s.back} accessibilityRole="button" accessibilityLabel={tx('뒤로')}>
-            <Text style={s.backTxt}>←</Text>
-          </PressableScale>
-        ) : null}
+        {/* 가입 중에도 보인다 — 아이폰은 밀어서 뒤로가 꺼져 있어 지금 몸 · 질문으로 돌아갈 길이 없었다(12/28) */}
+        <PressableScale onPress={goBack} hitSlop={12} style={s.back} accessibilityRole="button" accessibilityLabel={tx('뒤로')}>
+          <Text style={s.backTxt}>←</Text>
+        </PressableScale>
         <Text style={s.title} accessibilityRole="header">목표 몸 4가지</Text>
         <Text style={s.sub}>지금 몸에서 실제로 갈 수 있는 몸이에요. 결제 전에도 숫자는 전부 보여 드려요</Text>
 
+        {/* 고른 채로 여는 추천 카드가 맨 앞. 뺄 것을 다 뺀 사람의 첫 화면에 감량 카드 둘만 보이고 버튼은 린매스업이었다(12/29 검수) */}
         {/* 카드 4장을 첫 화면에 나란히(10/31 피드백 2절 — 예전엔 두 번째 카드가 스크롤 아래에 있었다) */}
         <View style={s.grid}>
-          {cards.map((p) => (
+          {[...cards].sort((x, y) => Number(!!y.recommended) - Number(!!x.recommended)).map((p) => (
             <ProjectGridCard
               key={p.id}
               sex={a.input.sex}
@@ -254,6 +270,9 @@ export default function ProjectsScreen() {
               selected={p.id === sel}
               onPress={running ? undefined : () => setPicked(p.id)}
               width={colW}
+              span={p.id === sel && !running && (spanOk || a.input.cutOnly) ? cutSpanOf(p) : null}
+              cutOnly={!!a.input.cutOnly}
+              onSpan={pickSpan}
             />
           ))}
         </View>
@@ -294,18 +313,21 @@ export default function ProjectsScreen() {
         })()}
 
         <View style={s.acc}>
-          <AccuracyMeter accuracy={a.comp.accuracy} compact />
+          <AccuracyMeter accuracy={a.comp.accuracy} compact carried={!!a.input.from && a.comp.src === 'weight'} />
           {/* 11/23 체형 추정 오차 보완 2 — 키 · 체중만으로 낸 추정이면 오차가 크다는 것을 숨기지 않는다 */}
           {a.comp.accuracy === 'basic' ? (
             <PressableScale onPress={addWaist} hitSlop={8} accessibilityRole="button" style={{ marginTop: 8 }}>
-              <Text style={s.accWarn}>허리둘레가 없어서 오차가 커요. 허리를 넣으면 더 정확해져요 ›</Text>
+              <Text style={s.accWarn}>{a.input.from ? '줄자가 생기면 허리를 넣어 숫자를 더 정확하게 ›' : '허리둘레가 없어서 오차가 커요. 허리를 넣으면 더 정확해져요 ›'}</Text>
             </PressableScale>
           ) : null}
         </View>
 
         {!running ? (
           <>
-            <Text style={s.toolsHead}>이 몸을 만드는 도구</Text>
+            <View style={s.toolsRow}>
+              <Text style={s.toolsHead}>이 몸을 만드는 도구</Text>
+              {pro ? null : <PlanLock />}
+            </View>
             <View style={s.tools}>
               {TOOLS.map((t) => (
                 <View key={t.label} style={s.tool}>
@@ -319,17 +341,18 @@ export default function ProjectsScreen() {
         <Text style={s.notice}>목표 몸은 입력값과 보수적인 변화 속도로 계산한 예상이에요. 결과는 개인마다 다르고, 운동 · 식단 실천에 따라 달라져요.</Text>
         <SourcesLink style={{ alignSelf: 'center' }} />
 
-        <PressableScale onPress={() => router.push(redo ? '/project/compare?redo=1' : '/project/compare')} style={s.again} accessibilityRole="button">
-          <Text style={s.againTxt}>지금 내 몸 다시 보기</Text>
+        {/* 진행 중에는 카드를 누를 수 없는데 바꾸는 길이 안 보였다(12/29). 지금 몸부터 다시 계산하고, 고르면 '하던 것은 끝나요'를 한 번 묻는다 */}
+        <PressableScale onPress={() => router.push(running ? NEXT_BODY_ROUTE : redo ? '/project/compare?redo=1' : '/project/compare')} style={s.again} accessibilityRole="button">
+          <Text style={s.againTxt}>{running ? '다른 목표 몸으로 바꾸기' : '지금 내 몸 다시 보기'}</Text>
         </PressableScale>
       </ScrollView>
 
       <View style={[s.foot, { paddingBottom: Math.max(insets.bottom, 14) }]}>
         {running ? (
           <>
-            <Text style={s.lead}>진행 중인 프로젝트예요</Text>
-            <PressableScale style={s.cta} onPress={() => router.replace('/project/checkin')} accessibilityLabel={tx('진행 상황 보기')}>
-              <Text style={s.ctaTxt}>진행 상황 보기</Text>
+            <Text style={s.lead}>{signingUp ? '준비가 아직 안 끝났어요' : '진행 중인 프로젝트예요'}</Text>
+            <PressableScale style={s.cta} onPress={() => router.replace((signingUp ? '/project/start?resume=1' : '/project/checkin') as never)} accessibilityLabel={tx(signingUp ? '이어서 준비하기' : '진행 상황 보기')}>
+              <Text style={s.ctaTxt}>{signingUp ? '이어서 준비하기' : '진행 상황 보기'}</Text>
             </PressableScale>
           </>
         ) : (
@@ -339,11 +362,12 @@ export default function ProjectsScreen() {
               <Text style={s.ctaTxt}>{curCard.fit?.block ? '이 카드로는 시작할 수 없어요' : pro ? tx('{selName} 프로젝트 바로 시작하기', { selName }) : tx('{selName}으로 시작하기', { selName })}</Text>
             </PressableScale>
             <Text style={s.price}>{priceLine}</Text>
-            {rise ? <Text style={s.price}>{tx('출시가예요 · {date}부터 월 {price}원', { date: fmtDate(`${rise.from}T00:00:00`, { month: 'long', day: 'numeric' }), price: rise.price })}</Text> : null}
-            <PressableScale scaleTo={PRESS_SCALE.card} dimDisabled={false} onPress={askDecline} disabled={busy} style={s.decline} accessibilityRole="button">
+            {rise ? <Text style={s.price}>{!rise.from ? tx('출시가예요 · 구독하는 동안 계속 월 {now}원', { now }) : tx('출시가예요 · {date}부터 월 {price}원', { date: fmtDate(`${rise.from}T00:00:00`, { month: 'long', day: 'numeric' }), price: rise.price })}</Text> : null}
+            <PressableScale scaleTo={PRESS_SCALE.card} dimDisabled={false} onPress={askDecline} disabled={busy} style={[s.decline, !pro && s.free]} accessibilityRole="button">
               {/* 저장하는 동안 눌린 걸 보인다(12/21 — 아무 반응이 없어 멈춘 것처럼 보였다) */}
-              {busy ? <ActivityIndicator size="small" color={colors.mid} /> : <Text style={s.declineTxt}>{pro ? '나중에' : '무료로 시작할게요'}</Text>}
+              {busy ? <ActivityIndicator size="small" color={colors.mid} /> : <Text style={s.declineTxt}>{pro ? '나중에' : '무료로 시작하기'}</Text>}
             </PressableScale>
+            {pro ? null : <Text style={s.price}>루틴과 운동 · 식단 기록은 무료예요</Text>}
           </>
         )}
       </View>
@@ -368,7 +392,8 @@ const s = themed(() => StyleSheet.create({
   foot: {
     paddingHorizontal: 18, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.bg,
   },
-  toolsHead: { ...TYPE.label, color: colors.muted, marginTop: 4 },
+  toolsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 4 },
+  toolsHead: { ...TYPE.label, color: colors.muted, flexShrink: 1 },
   tools: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8, marginBottom: 10 },
   tool: {
     flexDirection: 'row', alignItems: 'center', gap: 6, width: '48.8%',
@@ -382,6 +407,8 @@ const s = themed(() => StyleSheet.create({
   price: { fontSize: 11.5, color: colors.muted, textAlign: 'center', marginTop: 6 },
   // 시작 버튼과 거리를 둔다 — 붙어 있어 시작하려다 거절이 눌렸다(10/31 녹화 0:56)
   decline: { alignItems: 'center', minHeight: 44, justifyContent: 'center', marginTop: 14 },
-  declineTxt: { fontSize: 13, color: colors.mid, fontWeight: '600' },
+  declineTxt: { fontSize: 14.5, color: colors.ink, fontWeight: '700' },
+  // 무료도 똑같은 선택지다(12/29 대표) — 작은 글자로 숨기지 않는다
+  free: { minHeight: 48, borderRadius: 26, borderWidth: 1, borderColor: colors.line2 },
   notice: { fontSize: 11, color: colors.muted, lineHeight: 16, textAlign: 'center', marginTop: 12 },
 }));

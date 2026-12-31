@@ -42,5 +42,6 @@ export function firstJson(raw: string): Record<string, unknown> | null {
   };
   const text = pick('text');
   if (text === undefined) return null;
-  return { text, next: pick('next') ?? null, warning: pick('warning') ?? null };
+  // want 를 버리면 앱이 옛 서버의 답으로 알고 낱말만 보고 버튼을 띄운다(12/28 재검수)
+  return { text, next: pick('next') ?? null, warning: pick('warning') ?? null, want: pick('want') };
 }

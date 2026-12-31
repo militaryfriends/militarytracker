@@ -35,7 +35,8 @@ test('안내 글이 부르는 버튼 이름이 그 화면에 있다', () => {
   for (const p of ['app/profile/edit.tsx', 'app/project/start.tsx']) assert.match(read(p), /'루틴 바꾸기'에서/, p);
   assert.match(plan, /<Text style=\{s\.regenLabel\}>루틴 바꾸기<\/Text>/);
   // 식단 — 다시 구성 실패 안내가 부르는 버튼
-  assert.match(read('app/tabs/diet.tsx'), /'AI로 다시 채우기'를 눌러 주세요/);
+  assert.match(read('src/data/sorry.ts'), /DIET_KEPT = .*'AI로 다시 채우기'를 눌러 주세요/);
+  assert.match(read('app/tabs/diet.tsx'), /setDietFail\(t\(DIET_KEPT\)\)/);
   assert.match(read('src/components/meal/MyPlan.tsx'), /'AI로 다시 채우기'/);
   // 초대 코드 카드
   assert.match(read('src/components/InviteCode.tsx'), />초대 코드가 있나요\?</);
@@ -98,7 +99,8 @@ test('코치 지도: 지금 탭 이름으로, 화면에 있는 버튼 이름으�
     '진행률 · 체크인': read('src/components/body/HomeHero.tsx'),
     '목표 몸 4가지 보기': read('src/components/body/HomeHero.tsx'),
     '다른 날 하기': read('app/tabs/home.tsx'),
-    '의견': read('app/tabs/home.tsx'),
+    '의견 · 오류 보내기': read('app/profile/settings.tsx'),
+    '리뷰': read('app/tabs/home.tsx'),
     '초대 코드가 있나요?': read('src/components/InviteCode.tsx'),
     '바코드로 담기': read('src/components/meal/MealLog.tsx'),
     '설정': my,
@@ -127,7 +129,7 @@ test('코치 외국어판: 지도에 나오는 화면 이름을 그 언어 앱 �
   for (const lang of ['en', 'ja', 'zh'] as const) {
     const add = read(`functions/src/coach/${lang}.ts`);
     const dict = JSON.parse(read(`src/i18n/${lang}/ui.json`)) as Record<string, string>;
-    for (const k of ['내 몸 맞추기', '종목과 자세', '루틴 바꾸기', '다른 루틴 둘러보기', '내 정보', '의견', '목표 몸 4가지 보기', '다른 날 하기',
+    for (const k of ['내 몸 맞추기', '종목과 자세', '루틴 바꾸기', '다른 루틴 둘러보기', '내 정보', '의견 · 오류 보내기', '리뷰', '목표 몸 4가지 보기', '다른 날 하기',
       '바코드로 담기', '휴식 알림이 늦게 올 수 있어요', '켜러 가기', '화면 사용법 다시 보기', '초대 코드가 있나요?',
       '오늘', '운동', '코치', '식단', '내 몸', '구독 관리 · 해지', '운동 조절', '체중 기록', '운동 기록', '코치 말투', '계정 삭제']) {
       assert.ok(add.includes(`${k}=${dict[k]}`), `${lang}: ${k}`);

@@ -119,7 +119,7 @@ function prepare(c) {
   const memory = r.intent === 'app' ? '' : memoryText(shownNotes(notes));
   const know = knowFor(r.intent, c.q, p.data);
   const step = stepFor(r.intent, sig, p.data);
-  const warn = warnFor(r.intent, sig.phase, c.q);
+  const warn = warnFor(r.intent, sig.phase, c.q, fw.focus?.key === "fast_loss");
   const cheer = { question: c.q, phase: sig.phase, nearGoal: !!sig.progress && sig.progress.pct >= 0.75 && sig.progress.onPlan };
   const line = lineFor({ intent: r.intent, question: c.q, lang: 'ko', hurt: injury || (!!memory && memoryInjury(shownNotes(notes))), careful: false, sig, nearGoal: cheer.nearGoal,
     streak: fw.win?.key === 'streak', home: /환경:\s*집/.test(p.data), had: false, seen: [], seed: String(c.id) });
@@ -260,7 +260,7 @@ function report(rows) {
   }
   const u = (k) => done.reduce((s, r) => s + (r.usage?.[k] ?? 0), 0);
   // 달러 / 100만 토큰 — Haiku 5.5 는 anthropic.com/claude-haiku-5-5 (100k 이하 프롬프트), Haiku 4.5 는 가격 문서
-  const PR = /haiku-5-5/.test(MODEL) ? { in: 0.1, w: 0.125, r: 0.01, out: 0.5 } : { in: 1, w: 1.25, r: 0.1, out: 5 };
+  const PR = /sonnet-5-6/.test(MODEL) ? { in: 2, w: 2.5, r: 0.1, out: 10 } : /haiku-5-5/.test(MODEL) ? { in: 0.1, w: 0.125, r: 0.01, out: 0.5 } : { in: 1, w: 1.25, r: 0.1, out: 5 };
   const won = (u('input_tokens') * PR.in + u('cache_creation_input_tokens') * PR.w + u('cache_read_input_tokens') * PR.r + u('output_tokens') * PR.out) / 1e6 * 1400;
   const calls = done.reduce((a, r) => a + (r.usage?.calls ?? 1), 0);
   console.log(`모델 호출 ${calls}회(답 ${done.length}개 — 다시 쓰기 포함)`);
@@ -300,14 +300,14 @@ async function main() {
     const usage = { input_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 0, calls: 0 };
     try {
       const call = async (msgs) => {
-        const r = await api(MODEL, systemFor(prep.r.intent, seesDietLog(prep.status, prep.focus)), PREFILL ? [...msgs, { role: 'assistant', content: PREFILL }] : msgs, has('--think') ? 3000 : 900, prompt.STOP ?? null, REQ.body);
+        const r = await api(MODEL, systemFor(prep.r.intent, seesDietLog(prep.status, prep.focus)), PREFILL ? [...msgs, { role: 'assistant', content: PREFILL }] : msgs, has('--think') ? 3000 : REQ.maxTokens, prompt.STOP ?? null, REQ.body);
         for (const k of Object.keys(usage)) usage[k] += r.usage?.[k] ?? 0;
         usage.calls++;
         return r.text ? PREFILL + r.text : '';
       };
       const allowed = allowedNumbers(prep.p.data, prep.sigText, prompt.STATIC_NUMBERS ?? '', prep.dk, prep.memory, ...prep.messages.map((m) => m.content));
-      const r = await runCoach({ line: prep.line, offer: prep.offer, call, messages: prep.messages, allowed, dayKcal: prep.dk, intent: prep.r.intent, focus: prep.focus, win: prep.win, data: prep.p.data, warnTarget: prep.warn, cheer: prep.cheer, memory: prep.memory });
-      out = r.out;
+      const t0 = Date.now(); const r = await runCoach({ line: prep.line, offer: prep.offer, call, messages: prep.messages, allowed, dayKcal: prep.dk, intent: prep.r.intent, focus: prep.focus, win: prep.win, data: prep.p.data, warnTarget: prep.warn, cheer: prep.cheer, memory: prep.memory });
+      usage.ms = Date.now() - t0; out = r.out;
       raw = r.raw;
       meta = { retried: r.retried, stripped: r.stripped };
     } catch (e) {

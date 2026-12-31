@@ -23,6 +23,7 @@ import TourCoach from './TourCoach';
 import { colors, themed, useThemeMode } from '../theme';
 import { PressableScale } from '../ui';
 import { t } from '../i18n';
+import { wroteNow } from '../services/nudgeLedger';
 import { useAppLocked } from '../stores/lockStore';
 import { useAnyPopup } from '../stores/popupStore';
 import { GuideScope, endTour, measurePage, measureSpot, measureView, scrollTab, startTour, useGuideDue, useGuideStore } from '../stores/guideStore';
@@ -58,10 +59,12 @@ export default function AppTour({ path, busy, typing }: { path: string; busy: bo
   const ready = useGuideStore((s) => !!s.spots[spotKey(scope, 'tabbar')] && (!!s.spots[spotKey(scope, 'home-today')] || !!s.spots[spotKey(scope, 'home-done')]));
   const locked = useAppLocked();
   const popup = useAnyPopup();
+  // 새해 장면(다짐)이 떠 있으면 popup 이 막고, 닫히면 그날 바로 이어진다. 12/30 에는 다음 날로 미뤘는데 처음 온 사람이 가이드를 못 봤다(12/31 대표)
   const go = mine && due && ready && !busy && !typing && !locked && !popup && path === '/tabs/home';
   useEffect(() => {
     if (!go) return;
-    const id = setTimeout(startTour, START_MS);
+    // 저절로 뜬 것이라 하루 셋에 센다(설정에서 다시 볼 때는 세지 않는다)
+    const id = setTimeout(() => { startTour(); wroteNow('talk'); }, START_MS);
     return () => clearTimeout(id);
   }, [go]);
   return run && mine ? <Tour key={run} scope={scope} path={path} busy={busy} hold={locked || typing || popup} /> : null;

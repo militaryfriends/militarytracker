@@ -33,9 +33,13 @@ const SAME: [RegExp, string][] = [
   [/메가(?:mgc)?커피/g, '메가mgc커피'], // i18n-skip
 ];
 
+/** 위의 말이 하나라도 들었나 */
+const ANY = new RegExp(SAME.map(([re]) => re.source).join('|'));
+
 /** 견주는 글자 — 띄어쓰기 · 대소문자를 없애고, 다르게 적는 말을 하나로 */
 export function findKey(x: string): string {
   let s = x.replace(/\s+/g, '').toLowerCase();
+  if (!ANY.test(s)) return s; // 바꿀 말이 없으면 거기서 끝 — 이름 대부분이 그렇다. 2만 줄의 찾기 표를 만드는 시간이 이 함수에서 갈린다(12/26)
   for (const [re, to] of SAME) s = s.replace(re, to);
   return s;
 }

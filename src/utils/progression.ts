@@ -3,7 +3,7 @@
  * 사용자가 [적용]을 누르기 전에는 아무것도 바꾸지 않는다. 지난 기록은 기기에 있는 것(appStore.logs → stats.lastSetsOf)만 본다.
  *
  *  · 제안하는 때: 지난번 완료한 세트가 2개 이상 · 모두 같은 무게 · 모든 세트가 목표 횟수(범위면 위쪽 값) 이상
- *  · 제안하지 않는 때: 한 세트라도 못 채움 · 무게가 섞임(워밍업 세트를 같이 적은 날 포함) · 맨몸(무게 0) · 시간 종목(초)
+ *  · 제안하지 않는 때: 한 세트라도 못 채움 · 무게가 섞임(앞에서 가볍게 몸 푼 세트는 빼고 본다, 12/31) · 맨몸(무게 0) · 시간 종목(초)
  *  · 올리는 폭: 키패드 위 ± 줄과 같은 걸음(WEIGHT_STEP)
  *
  * 순수 함수만 둔다 — npm test 로 돈다.
@@ -20,12 +20,19 @@ export const STACK_STEP = 5;
 /** 한 번에 올리자고 하는 폭의 한도 — 지난 무게의 12.5%. 5kg 덤벨에 +2.5kg(50%) 같은 제안을 막는다 */
 export const MAX_JUMP = 0.125;
 
-/** 종목의 기구로 걸음을 고른다 — 머신 · 케이블로만 하는 종목은 5kg, 바벨 · 덤벨 · 스미스 · 원판이 끼면 2.5kg */
+/** 케틀벨은 보통 4kg 간격(8 · 12 · 16 · 20 · 24)이다 */
+export const KB_STEP = 4;
+
+/** 종목의 기구로 걸음을 고른다 — 머신 · 케이블로만 하는 종목은 5kg, 케틀벨만 쓰는 종목은 4kg, 바벨 · 덤벨 · 스미스 · 원판이 끼면 2.5kg */
 export function stepFor(eq: readonly string[] | null | undefined): number {
   if (!Array.isArray(eq) || eq.length === 0) return WEIGHT_STEP;
+  if (eq.every((x) => x === 'kb')) return KB_STEP;
   const stackOnly = eq.every((x) => x === 'mc' || x === 'cb');
   return stackOnly ? STACK_STEP : WEIGHT_STEP;
 }
+/** 증량을 제안할 걸음 — 전용 도구(메디신볼 · 악력기 · 슬레드)는 무게 간격이 제각각이라 제안하지 않는다(0) */
+export const suggestStep = (eq: readonly string[] | null | undefined): number =>
+  (Array.isArray(eq) && eq.length > 0 && eq.every((x) => x === 'etc') ? 0 : stepFor(eq));
 /** 세트 칸 입력 상한(appStore 의 MAX_INPUT 과 같다) — 이 위로는 제안하지 않는다 */
 const MAX_WEIGHT = 1000;
 const EPS = 1e-6;
@@ -95,7 +102,12 @@ export function suggestNext(
   const need = Math.max(2, Number.isFinite(opts.minSets) ? Math.floor(opts.minSets as number) : 2);
   if (!Array.isArray(lastSets) || lastSets.length < need || !lastSets.every(validSet)) return null;
   // Array.isArray 는 readonly 배열을 any[] 로 좁힌다 — 타입을 되돌려 둔다
-  const sets: readonly SetDetail[] = lastSets;
+  const all: readonly SetDetail[] = lastSets;
+  // 앞쪽의 가벼운 세트(가장 무거운 무게의 80% 이하)는 몸풀기로 보고 뺀다 — 60kg 한 세트를 적으면 본세트를 다 채워도 제안이 없었다
+  const top = Math.max(...all.map((d) => d.w));
+  const lead = all.findIndex((d) => !(d.w <= top * 0.8 + EPS));
+  const sets = all.slice(Math.max(0, lead));
+  if (sets.length < 2 || sets.length < need - 2) return null;
   const from = sets[0].w;
   // 맨몸(무게 0)은 무게를 제안하지 않는다
   if (!(from > 0)) return null;

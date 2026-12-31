@@ -86,6 +86,16 @@ export type NativePart =
   | 'appleSignIn'
   /** 안드로이드 알림의 '휴식 중' 한 줄에 스스로 줄어드는 남은 시간(modules/rest-countdown) — 1.1.4 다음 빌드부터. 쓰는 곳: services/restCountdown */
   | 'restCountdown'
+  /** '세트 하는 중' 알림에 올라가는 시간(modules/rest-countdown 의 startUp, 12/28) */
+  | 'setCount'
+  /** 그 시간을 상태 표시줄 · 잠금 화면에도(안드로이드 16 의 '실시간 알림' 권한과 부탁, 12/28) — 1.1.4 의 빌드 26 다음부터. 쓰는 곳: services/restCountdown */
+  | 'statusTime'
+  /** 휴식 · 세트 시간을 큰 숫자로 보여 주는 안드로이드 알림을 부품이 통째로 맡는다(modules/rest-countdown 의 Stopwatch, 12/28) — 빌드 27부터. 쓰는 곳: services/stopwatch */
+  | 'stopwatch'
+  /** 같은 스톱워치를 아이폰 잠금 화면 · 다이내믹 아일랜드에(modules/workout-live + plugins/withWorkoutLive, 12/28). 쓰는 곳: services/liveActivity */
+  | 'stopwatchLive'
+  /** 안드로이드가 서버에서 보낸 알림을 받을 수 있는 빌드(google-services.json 이 든 빌드, 12/31) — 1.1.5 (28) 부터. 아이폰은 이 표 없이도 받는다. 쓰는 곳: services/reminders pushToken */
+  | 'androidPush'
   /** 앱 안 브라우저 창(expo-web-browser) — 카카오 · 네이버 로그인처럼 웹 창으로 다녀오는 일을 나중에 코드 푸시로 붙일 때 쓴다. 지금 쓰는 화면은 없다 */
   | 'webBrowser';
 let parts: Record<string, unknown> | null = null;

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 밝은 · 어두운 알림창 어디서나 바탕보다 한 단계 도드라지는 회색 -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#33888890">
+  <item>
+    <shape android:shape="rectangle"><corners android:radius="10dp" /><solid android:color="#33888890" /></shape>
+  </item>
+</ripple>
