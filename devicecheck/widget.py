@@ -34,7 +34,10 @@ for k in range(14):
 log('app', p); shot('app')
 if p and p[1] > H * .75:
     sh(['shell', 'input', 'swipe', str(W // 2), str(int(H * .8)), str(W // 2), str(int(H * .45)), '700']); time.sleep(1.5); p = find(RX) or p
-if p: tap(p); time.sleep(3); shot('open')
+if p:
+    tap(p); time.sleep(3)
+    if p[1] > H * .5: sh(['shell', 'input', 'swipe', str(W // 2), str(int(H * .75)), str(W // 2), str(int(H * .3)), '900']); time.sleep(2)
+    shot('open')
 log([t for t, b, c in nodes() if t][:60])
 w = find(r'^오늘 운동과 식단$|^Workout and calories$') or find(r'Workout and|식단|Today.s workout', last=True); sdk = int(sh(['shell', 'getprop', 'ro.build.version.sdk']).strip() or 30); log('widget', w)
 if w:
