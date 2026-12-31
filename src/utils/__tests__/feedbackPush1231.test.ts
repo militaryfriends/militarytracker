@@ -119,6 +119,6 @@ test('부품이 없는 빌드에서는 부르지 않고, 웹 파일은 부품을
 });
 
 test('의견으로 가는 버튼은 화면을 찍고 연다(초대 코드 창 안의 버튼은 창이 닫히는 중이라 빼 둔다)', () => {
-  for (const p of ['app/profile/settings.tsx', 'app/tabs/coach.tsx', 'src/components/InviteCode.tsx']) assert.match(src(p), /openWithShot\(\(\) => router\.push\([`']\/profile\/feedback/, p);
+  for (const p of ['app/tabs/home.tsx', 'app/profile/settings.tsx', 'app/tabs/coach.tsx', 'src/components/InviteCode.tsx']) assert.match(src(p), /openWithShot\(\(\) => router\.push\([`']\/profile\/feedback/, p);
   assert.match(src('app/profile/feedback.tsx'), /방금 보던 화면이 저절로 붙었어요/);
 });

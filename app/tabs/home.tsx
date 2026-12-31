@@ -38,7 +38,7 @@ import { FONT, PressableScale, PRESS_SCALE } from '../../src/ui';
 import { RestNote } from '../../src/components/RestSetting';
 import { MonthRow } from '../../src/components/MonthCard';
 import { calcBodyStats, weighedThisWeek } from '../../src/utils/body';
-import { openStoreReview } from '../../src/services/storeReview';
+import { openWithShot } from '../../src/services/feedbackShot';
 import { uploadLocalWeights } from '../../src/services/bodyService';
 import { mergeByCreatedAt } from '../../src/utils/merge';
 import { eunNeunOf } from '../../src/utils/josa';
@@ -211,11 +211,11 @@ export default function HomeScreen() {
             {workoutDone ? t('{weekday}, 오늘 운동 끝', { weekday }) : t('{weekday}, {name}', { weekday, name: tr(day.name) })}
           </Text>
         </View>
-        {/* 언제든 스토어 리뷰로(12/29 대표). 답이 필요한 오류 · 불편은 설정의 '의견 · 오류 보내기' */}
-        <PressableScale hitSlop={8} style={s.fbBtn} onPress={() => { void openStoreReview(); }}
-          accessibilityRole="button" accessibilityLabel={t('스토어에 리뷰 쓰기')}>
-          <Ionicons name="star-outline" size={20} color={colors.mid} />
-          <Text style={s.fbTxt}>리뷰</Text>
+        {/* 의견 · 오류 보내기. 출시 초기에는 의견 받기가 먼저다(2027-01-01 선웅). 12/29 에 스토어 리뷰로 바꿨던 자리로, 리뷰는 설정의 '스토어에 리뷰 쓰기'에 있다 */}
+        <PressableScale hitSlop={8} style={s.fbBtn} onPress={() => { void openWithShot(() => router.push('/profile/feedback?from=home' as never)); }}
+          accessibilityRole="button" accessibilityLabel={t('의견 · 오류 보내기')}>
+          <Ionicons name="chatbubble-ellipses-outline" size={20} color={colors.mid} />
+          <Text style={s.fbTxt}>의견</Text>
         </PressableScale>
       </View>
 
@@ -317,7 +317,7 @@ export default function HomeScreen() {
         {/* 결제일이 다가온 달에만 한 줄(12/29) : 시작 버튼을 밀지 않게 '오늘 할 일' 아래 */}
         <MonthRow />
         {/* 테스터 카드는 '오늘 할 일' 아래 — 위에 있으면 360dp 폰에서 '시작' 버튼이 탭 바 뒤로 밀린다(12/24 에뮬레이터).
-            같은 화면은 설정의 '의견 · 오류 보내기'로도 열린다 */}
+            의견 보내기는 위 머리줄의 '의견' 버튼과 설정으로도 늘 열린다 */}
         <TesterCard />
 
         {/* 이번 주 — 탭하면 운동 기록으로 */}

@@ -265,7 +265,7 @@ export default function SettingsScreen() {
 
         {/* 의견 · 오류 보내기(12/14 지인 테스트) — 글 · 사진이 관리자 탭 › 테스터 의견으로 */}
         <Text style={s.sectionLabel}>의견</Text>
-        {/* 스토어 리뷰(12/29 대표) — 오늘 탭 오른쪽 위 '리뷰'와 같은 곳으로 */}
+        {/* 스토어 리뷰(12/29 대표) — 리뷰로 가는 곳은 여기 하나다(오늘 탭 오른쪽 위는 '의견') */}
         <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => { void openStoreReview(); }} accessibilityRole="button">
           <View style={{ flex: 1 }}>
             <Text style={s.subTitle}>스토어에 리뷰 쓰기</Text>

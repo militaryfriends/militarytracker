@@ -527,7 +527,7 @@ node scripts/coach-eval/run-live.cjs --tag <이름> --judge   # 실제 모델 �
 
 ## 의견 · 오류 보내기 — 지인 테스트 (2026-12-14)
 
-- 테스터 화면 `app/profile/feedback.tsx` — 들어오는 곳: 내 몸 탭 오른쪽 위 말풍선(`?from=my`, 테스트가 끝나면 이 버튼만 뺀다) · 설정 맨 위 '의견'. 종류(오류 · 불편 · 제안 · 기타) · 글(2,000자) · 사진 최대 4장.
+- 테스터 화면 `app/profile/feedback.tsx` — 들어오는 곳: **오늘 탭 오른쪽 위 '의견'**(`?from=home`) · 설정 '의견 · 오류 보내기' · 코치 답 아래. 오늘 탭 자리는 12/29 에 스토어 리뷰로 바꿨다가 2027-01-01 에 되돌렸다(선웅: 지금은 의견 받는 게 먼저) — 다시 바꾸려면 선웅에게 먼저 묻는다. 리뷰는 설정 '스토어에 리뷰 쓰기'. 종류(오류 · 불편 · 제안 · 기타) · 글(2,000자) · 사진 최대 4장.
 - 관리자 화면 `app/profile/feedback-admin.tsx`(관리자 탭 › 테스터 의견) — 상태(새 의견 · 확인함 · 고침) 거르기, 카드를 펼치면 사진 · 앱 정보 · 메모, 상태 · 메모는 바로 저장.
 - 저장 `src/services/feedback.ts`: `feedback/{id}`(본문 + `app` = 플랫폼 · OS · 기기 · 버전 · 코드 푸시 id · nativeRev, `appInfo.ts`/`.native.ts`) · `feedbackPhotos/{id}_{n}`(긴 변 1280px JPEG data URL ≤ 700KB).
   **Storage 가 아니라 Firestore** — RN 의 firebase JS SDK Blob 업로드가 기기에 따라 깨져서. 규칙: 본인 생성만 · 관리자만 읽기 · 관리자는 status · note 만 고침. 계정 삭제가 둘 다 지운다(`accountDelete`).
