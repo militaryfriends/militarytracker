@@ -1220,20 +1220,24 @@ export const bodyProjectStart = onCall(
 
     const id = `${uid}_${analysisId}_${plan ? projectId : startRefOf(p.strategy, cutOnly)}`;
     const ref = db.collection('bodyProjects').doc(id);
+    // 진행 중인 프로젝트 찾기는 트랜잭션 밖에서(1/1). 안에서 찾으면 '진행 중'인 모두의 색인 범위까지 잠글 수 있어, 결제를 마친 여러 명이
+    // 같은 순간에 시작하면 서로 기다리다 실패한다(waitlist.ts applicant 와 같은 까닭). 상태는 안에서 문서로 다시 본다
+    const mine = db.collection('bodyProjects').where('userId', '==', uid).where('status', '==', 'active');
+    const others = (await mine.get()).docs.filter((d) => d.id !== id).map((d) => d.ref);
     const saved = await db.runTransaction(async (tx) => {
-      const cur = await tx.get(ref);
-      const active = await tx.get(
-        db.collection('bodyProjects').where('userId', '==', uid).where('status', '==', 'active')
-      );
+      const [cur, ...prev] = await tx.getAll(ref, ...others);
       tx.update(aRef, { decision: 'started' });
       if (cur.exists && cur.get('status') === 'active') return cur.data() as BodyProjectDoc;
       // 진행 중인 프로젝트는 하나뿐 — 새로 시작하면 이전 것은 닫는다. 목표 몸에 닿았던 것은 그만둔 게 아니라 끝낸 것이다(12/29)
-      active.docs.forEach((d) => {
-        if (d.id !== id) tx.update(d.ref, { status: d.get('reachedAt') ? 'done' : 'abandoned' });
+      prev.forEach((d) => {
+        if (d.get('status') === 'active') tx.update(d.ref, { status: d.get('reachedAt') ? 'done' : 'abandoned' });
       });
       tx.set(ref, doc);
       return doc;
     });
+    // 같은 계정이 두 기기에서 다른 카드를 같은 순간에 시작했으면 늦게 시작한 하나만 남긴다
+    const now = (await mine.get()).docs.sort((x, y) => String(y.get('startedAt')).localeCompare(String(x.get('startedAt'))));
+    await Promise.all(now.slice(1).map((d) => d.ref.update({ status: 'abandoned' })));
     logger.info('projectStart', { uid, id, months: saved.months });
     return { id, ...saved };
   }
