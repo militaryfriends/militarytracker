@@ -5,7 +5,7 @@ import test from 'node:test';
 import { LEGAL_NEXT_FROM } from '../../config/entitlements';
 
 const DAY = new Date(LEGAL_NEXT_FROM + 9 * 3600_000).toISOString().slice(0, 10); // 한국 날짜
-const pages = { terms: '1.2', privacy: '1.7' } as const;
+const pages = { terms: '1.2', privacy: '1.6' } as const;
 
 test('두 글의 시행일이 앱이 알리는 날짜와 같고, 공고는 7일 전이다', () => {
   for (const [name, v] of Object.entries(pages)) {
