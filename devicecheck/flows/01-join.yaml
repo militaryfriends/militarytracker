@@ -1,0 +1,202 @@
+appId: com.militaryfriends.militarytracker
+---
+- launchApp:
+    clearState: true
+    permissions: { all: allow }
+- extendedWaitUntil:
+    visible:
+      text: "(?s).*한⁠?국⁠?어.*"
+    timeout: 60000
+- takeScreenshot: "01-language"
+- tapOn:
+    text: "한⁠?국⁠?어"
+    optional: false
+- tapOn:
+    text: "계⁠?속"
+    optional: false
+- extendedWaitUntil:
+    visible:
+      text: "(?s).*성⁠?별⁠?을⁠? ⁠?골⁠?라.*"
+    timeout: 30000
+- takeScreenshot: "02-intro"
+- tapOn:
+    text: "남⁠?성"
+    optional: false
+- extendedWaitUntil:
+    visible:
+      text: "(?s).*이⁠?번⁠?엔⁠? ⁠?제⁠?대⁠?로.*"
+    timeout: 30000
+- takeScreenshot: "03-intro2"
+- tapOn:
+    text: "이⁠?번⁠?엔⁠? ⁠?제⁠?대⁠?로⁠? ⁠?바⁠?꿀⁠?게⁠?요"
+    optional: false
+- extendedWaitUntil:
+    visible:
+      text: "(?s).*이⁠?메⁠?일⁠?로⁠? ⁠?시⁠?작⁠?하⁠?기.*"
+    timeout: 30000
+- takeScreenshot: "04-welcome"
+- tapOn:
+    text: "이⁠?메⁠?일⁠?로⁠? ⁠?시⁠?작⁠?하⁠?기"
+    optional: false
+- extendedWaitUntil:
+    visible:
+      text: "(?s).*계⁠?정⁠?을⁠? ⁠?만⁠?들⁠?고.*"
+    timeout: 20000
+- tapOn:
+    text: "닉⁠?네⁠?임"
+    optional: false
+- eraseText: 30
+- inputText: "tester"
+- hideKeyboard
+- tapOn:
+    text: "이⁠?메⁠?일"
+    optional: false
+- eraseText: 30
+- inputText: "${EMAIL}"
+- hideKeyboard
+- tapOn:
+    text: "비⁠?밀⁠?번⁠?호"
+    optional: false
+- eraseText: 30
+- inputText: "Qk7!mzp2x"
+- hideKeyboard
+- tapOn:
+    text: "비⁠?밀⁠?번⁠?호⁠? ⁠?확⁠?인"
+    optional: false
+- eraseText: 30
+- inputText: "Qk7!mzp2x"
+- hideKeyboard
+- takeScreenshot: "05-signup"
+- scrollUntilVisible:
+    element:
+      text: "(?s).*모⁠?두⁠? ⁠?동⁠?의⁠?합⁠?니⁠?다.*"
+    direction: DOWN
+    timeout: 25000
+    speed: 45
+- tapOn:
+    text: "모⁠?두⁠? ⁠?동⁠?의⁠?합⁠?니⁠?다"
+    optional: false
+- scrollUntilVisible:
+    element:
+      text: "(?s).*가⁠?입⁠?하⁠?기.*"
+    direction: DOWN
+    timeout: 25000
+    speed: 45
+- tapOn:
+    text: "가⁠?입⁠?하⁠?기"
+    optional: false
+- extendedWaitUntil:
+    visible:
+      text: "(?s).*기⁠?본⁠? ⁠?정⁠?보⁠?부⁠?터.*"
+    timeout: 40000
+- takeScreenshot: "06-q1"
+- tapOn:
+    text: "나⁠?이"
+    optional: false
+- eraseText: 30
+- inputText: "21"
+- hideKeyboard
+- tapOn:
+    text: "키⁠? ⁠?\\(⁠?c⁠?m⁠?\\)"
+    optional: false
+- eraseText: 30
+- inputText: "175"
+- hideKeyboard
+- tapOn:
+    text: "몸⁠?무⁠?게⁠? ⁠?\\(⁠?k⁠?g⁠?\\)"
+    optional: false
+- eraseText: 30
+- inputText: "78"
+- hideKeyboard
+- takeScreenshot: "07-q1b"
+- tapOn:
+    text: "맞⁠?아⁠?요"
+    optional: false
+- extendedWaitUntil:
+    visible:
+      text: "(?s).*지⁠?금⁠? ⁠?몸⁠?을⁠? ⁠?어⁠?떻⁠?게.*"
+    timeout: 20000
+- tapOn:
+    text: "(?s).*줄⁠?자⁠?가⁠? ⁠?없⁠?어⁠?요.*"
+    optional: false
+- takeScreenshot: "08-q2"
+- tapOn:
+    text: "다⁠?음"
+    optional: false
+- extendedWaitUntil:
+    visible:
+      text: "(?s).*운⁠?동⁠? ⁠?경⁠?력.*"
+    timeout: 20000
+- takeScreenshot: "09-q3"
+- tapOn:
+    text: "다⁠?음"
+    optional: false
+- extendedWaitUntil:
+    visible:
+      text: "(?s).*어⁠?디⁠?서⁠? ⁠?운⁠?동.*"
+    timeout: 20000
+- tapOn:
+    text: "다⁠?음"
+    optional: false
+- extendedWaitUntil:
+    visible:
+      text: "(?s).*가⁠?진⁠? ⁠?기⁠?구.*"
+    timeout: 20000
+- tapOn:
+    text: "다⁠?음"
+    optional: false
+- extendedWaitUntil:
+    visible:
+      text: "(?s).*일⁠?주⁠?일⁠?에⁠? ⁠?며⁠?칠.*"
+    timeout: 20000
+- takeScreenshot: "10-q6"
+- tapOn:
+    text: "다⁠?음"
+    optional: false
+- extendedWaitUntil:
+    visible:
+      text: "(?s).*아⁠?픈⁠? ⁠?곳⁠?이.*"
+    timeout: 20000
+- tapOn:
+    text: "없⁠?어⁠?요"
+    optional: false
+- extendedWaitUntil:
+    visible:
+      text: "(?s).*평⁠?소⁠? ⁠?어⁠?떻⁠?게.*"
+    timeout: 20000
+- takeScreenshot: "11-q8"
+- tapOn:
+    text: "다⁠?음"
+    optional: false
+- extendedWaitUntil:
+    visible:
+      text: "(?s).*신⁠?경⁠? ⁠?쓰⁠?이⁠?는.*"
+    timeout: 20000
+- tapOn:
+    text: "다⁠?음"
+    optional: false
+- extendedWaitUntil:
+    visible:
+      text: "(?s).*제⁠?가⁠? ⁠?어⁠?떻⁠?게⁠? ⁠?말⁠?하⁠?면.*"
+    timeout: 20000
+- takeScreenshot: "12-q10"
+- tapOn:
+    text: "내⁠? ⁠?몸⁠? ⁠?계⁠?산⁠?하⁠?기"
+    optional: false
+- extendedWaitUntil:
+    visible:
+      text: "(?s).*목⁠?표⁠? ⁠?몸⁠? ⁠?4⁠?가⁠?지⁠? ⁠?보⁠?기.*"
+    timeout: 90000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "13-mybody"
+- tapOn:
+    text: "목⁠?표⁠? ⁠?몸⁠? ⁠?4⁠?가⁠?지⁠? ⁠?보⁠?기"
+    optional: false
+- extendedWaitUntil:
+    visible:
+      text: "(?s).*시⁠?작⁠?하⁠?기.*"
+    timeout: 40000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: "14-goals"

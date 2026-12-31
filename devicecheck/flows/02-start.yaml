@@ -1,0 +1,58 @@
+appId: com.militaryfriends.militarytracker
+---
+- evalScript: ${output.r = http.get("http://localhost:8199/verify?e=${EMAIL}").body}
+- pressKey: Home
+- waitForAnimationToEnd:
+    timeout: 1500
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible:
+      text: "(?s).*대⁠?기⁠?자⁠? ⁠?명⁠?단⁠?에.*"
+    timeout: 30000
+- takeScreenshot: "01-found"
+- tapOn:
+    text: "3⁠?개⁠?월⁠? ⁠?무⁠?료⁠? ⁠?받⁠?기"
+    optional: false
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: "02-subscribe"
+- evalScript: ${output.r = http.get("http://localhost:8199/pay?e=${EMAIL}").body}
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "03-paid"
+- back
+- extendedWaitUntil:
+    visible:
+      text: "(?s).*바⁠?로⁠? ⁠?시⁠?작⁠?하⁠?기.*"
+    timeout: 20000
+- tapOn:
+    text: "(?s).*바⁠?로⁠? ⁠?시⁠?작⁠?하⁠?기.*"
+    optional: false
+- extendedWaitUntil:
+    visible:
+      text: "(?s).*동⁠?의.*"
+    timeout: 30000
+- takeScreenshot: "04-ai-consent"
+- tapOn:
+    text: "동⁠?의"
+    optional: false
+- waitForAnimationToEnd:
+    timeout: 3000
+- extendedWaitUntil:
+    visible:
+      text: "(?s).*먼⁠?저⁠? ⁠?둘⁠?러⁠?볼⁠?게⁠?요.*"
+    timeout: 90000
+- takeScreenshot: "05-year"
+- tapOn:
+    text: "먼⁠?저⁠? ⁠?둘⁠?러⁠?볼⁠?게⁠?요"
+    optional: false
+- waitForAnimationToEnd:
+    timeout: 2500
+- takeScreenshot: "06-tour"
+- tapOn:
+    text: "건⁠?너⁠?뛰⁠?기"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 2500
+- takeScreenshot: "07-home"

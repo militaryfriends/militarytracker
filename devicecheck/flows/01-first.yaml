@@ -1,5 +1,0 @@
-appId: com.militaryfriends.militarytracker
----
-- launchApp: { clearState: true }
-- waitForAnimationToEnd: { timeout: 8000 }
-- takeScreenshot: a-first

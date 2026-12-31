@@ -1,0 +1,68 @@
+appId: com.militaryfriends.militarytracker
+---
+- launchApp:
+    stopApp: true
+- waitForAnimationToEnd:
+    timeout: 6000
+- openLink: "militarytracker://profile/settings"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: "01-settings"
+- scrollUntilVisible:
+    element:
+      text: "(?s).*홈⁠? ⁠?화⁠?면⁠? ⁠?위⁠?젯.*"
+    direction: DOWN
+    timeout: 25000
+    speed: 45
+- takeScreenshot: "02-settings2"
+- tapOn:
+    text: "홈⁠? ⁠?화⁠?면⁠? ⁠?위⁠?젯"
+    optional: false
+- waitForAnimationToEnd:
+    timeout: 2500
+- takeScreenshot: "03-widget-guide"
+- back
+- waitForAnimationToEnd:
+    timeout: 1500
+- takeScreenshot: "04-back1"
+- back
+- waitForAnimationToEnd:
+    timeout: 1500
+- takeScreenshot: "05-back2"
+- openLink: "militarytracker://tabs/home"
+- waitForAnimationToEnd:
+    timeout: 2500
+- tapOn:
+    text: "의⁠?견"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: "06-feedback"
+- back
+- waitForAnimationToEnd:
+    timeout: 1500
+- takeScreenshot: "07-feedback-back"
+- evalScript: ${output.r = http.get("http://localhost:8199/net?on=0").body}
+- waitForAnimationToEnd:
+    timeout: 4000
+- tapOn:
+    text: "식⁠?단"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 2500
+- takeScreenshot: "08-off-diet"
+- tapOn:
+    text: "코⁠?치"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 2500
+- takeScreenshot: "09-off-coach"
+- launchApp:
+    stopApp: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: "10-off-open"
+- evalScript: ${output.r = http.get("http://localhost:8199/net?on=1").body}
+- waitForAnimationToEnd:
+    timeout: 6000
+- takeScreenshot: "11-on-again"
