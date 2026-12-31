@@ -50,9 +50,13 @@ appId: com.militaryfriends.militarytracker
 - waitForAnimationToEnd:
     timeout: 2500
 - takeScreenshot: "06-tour"
+- extendedWaitUntil:
+    visible:
+      text: "(?s).*알⁠?겠⁠?어⁠?요.*"
+    timeout: 120000
 - tapOn:
-    text: "건⁠?너⁠?뛰⁠?기"
-    optional: true
+    text: "알⁠?겠⁠?어⁠?요"
+    optional: false
 - waitForAnimationToEnd:
     timeout: 2500
 - takeScreenshot: "07-home"

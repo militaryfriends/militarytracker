@@ -7,16 +7,6 @@ appId: com.militaryfriends.militarytracker
       text: "(?s).*오⁠?늘⁠?[  ]⁠?할⁠?[  ]⁠?일.*"
     timeout: 40000
 - tapOn:
-    text: "건⁠?너⁠?뛰⁠?기"
-    optional: true
-    waitToSettleTimeoutMs: 400
-- waitForAnimationToEnd:
-    timeout: 1500
-- tapOn:
-    text: "알⁠?겠⁠?어⁠?요"
-    optional: true
-    waitToSettleTimeoutMs: 400
-- tapOn:
     text: "시⁠?작"
     optional: true
     waitToSettleTimeoutMs: 400
@@ -41,18 +31,16 @@ appId: com.militaryfriends.militarytracker
       text: "(?s).*1⁠?세⁠?트⁠?[  ]⁠?무⁠?게.*"
     timeout: 20000
 - swipe:
-    start: 80%,86%
-    end: 25%,86%
+    start: 80%,88%
+    end: 25%,88%
     duration: 600
 - takeScreenshot: "01-weight"
 - tapOn:
-    text: "(?s).*다⁠?음.*"
+    text: "다⁠?음"
     optional: false
     waitToSettleTimeoutMs: 400
-- extendedWaitUntil:
-    visible:
-      text: "(?s).*1⁠?세⁠?트⁠?[  ]⁠?횟⁠?수.*"
-    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 1500
 - takeScreenshot: "02-reps"
 - tapOn:
     text: "세⁠?트⁠?[  ]⁠?완⁠?료"
@@ -82,16 +70,45 @@ appId: com.militaryfriends.militarytracker
     optional: false
     waitToSettleTimeoutMs: 400
 - waitForAnimationToEnd:
-    timeout: 1500
+    timeout: 2000
 - takeScreenshot: "06-finish"
+- tapOn:
+    text: "저⁠?장⁠?하⁠?고⁠?[  ]⁠?끝⁠?내⁠?기"
+    optional: true
+    waitToSettleTimeoutMs: 400
 - tapOn:
     text: "끝⁠?내⁠?기"
     optional: true
     index: 1
     waitToSettleTimeoutMs: 400
 - waitForAnimationToEnd:
-    timeout: 3000
+    timeout: 4000
 - takeScreenshot: "07-finish2"
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: "08-finish3"
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      text: "(?s).*오⁠?늘⁠?[  ]⁠?할⁠?[  ]⁠?일⁠?\\|⁠?완⁠?료.*"
+    timeout: 40000
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: "09-home-after"
+- scrollUntilVisible:
+    element:
+      text: "(?s).*홈⁠?[  ]⁠?화⁠?면⁠?에⁠?서⁠?[  ]⁠?바⁠?로⁠?[  ]⁠?보⁠?기.*"
+    direction: DOWN
+    timeout: 25000
+    speed: 45
+    optional: true
+- takeScreenshot: "10-widget-row"
+- tapOn:
+    text: "(?s).*홈⁠?[  ]⁠?화⁠?면⁠?에⁠?서⁠?[  ]⁠?바⁠?로⁠?[  ]⁠?보⁠?기.*"
+    optional: true
+    waitToSettleTimeoutMs: 400
+- waitForAnimationToEnd:
+    timeout: 2500
+- takeScreenshot: "11-widget-guide"
