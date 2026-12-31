@@ -22,6 +22,9 @@ function native(): Mod | null {
   return mod;
 }
 
+/** 이 앱에 위젯이 들어 있나(1.1.5 부터) — 넣는 방법 안내(app/profile/widget.tsx)는 이때만 보인다 */
+export const hasHomeWidget = (): boolean => !!native();
+
 /** 바뀔 때마다 바로 보내지 않고 잠깐 모은다 — 세트를 하나씩 기록하는 동안 위젯을 그때마다 다시 그리지 않게 */
 const WAIT_MS = 1500;
 let sent = '';

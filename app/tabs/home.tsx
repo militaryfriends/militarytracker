@@ -24,6 +24,7 @@ import { eatenOn } from '../../src/utils/todayEaten';
 import { focusFits } from '../../src/utils/todayFit';
 import { useAuthStore } from '../../src/stores/authStore';
 import { TodayTip, useTipInView } from '../../src/components/TodayTip';
+import { WidgetCard } from '../../src/components/WidgetCard';
 import { doneIds } from '../../src/utils/guidePick';
 import { CARDIO_DAY_IDX } from '../../src/data/cardio';
 import { cardioRec, cardioStrategy } from '../../src/utils/cardioRec';
@@ -344,6 +345,7 @@ export default function HomeScreen() {
         </PressableScale>
 
         <TodayTip ids={tipIds} done={finished} phase={phase} note={startNote} {...tipView.tip} />
+        <WidgetCard worked={logs.length > 0} />
       </ScrollView>
       <TabFade />
     </SafeAreaView>
