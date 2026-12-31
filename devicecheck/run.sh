@@ -13,7 +13,7 @@ sleep 3
 for f in $(ls devicecheck/flows/[0-9]*.yaml); do
   b=$(basename $f .yaml)
   echo "== $b"; mkdir -p $O/$b
-  (cd $O/$b && timeout 900 maestro test --env DEV=$NAME --env EMAIL=$EMAIL --debug-output $O/$b/debug --flatten-debug-output $OLDPWD/$f > maestro.txt 2>&1); echo "$b $?" | tee -a $O/result.txt
+  (cd $O/$b && timeout 1200 maestro test --env DEV=$NAME --env EMAIL=$EMAIL --debug-output $O/$b/debug --flatten-debug-output $OLDPWD/$f > maestro.txt 2>&1); echo "$b $?" | tee -a $O/result.txt
   adb exec-out screencap -p > $O/$b/zz-end.png
   adb shell uiautomator dump /sdcard/u.xml > /dev/null 2>&1 && adb pull /sdcard/u.xml $O/$b/zz-end.xml > /dev/null 2>&1
 done

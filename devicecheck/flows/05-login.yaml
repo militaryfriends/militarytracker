@@ -20,8 +20,8 @@ appId: com.militaryfriends.militarytracker
     timeout: 6000
 - takeScreenshot: "01-out"
 - tapOn:
-    text: "이⁠?미⁠? ⁠?계⁠?정⁠?이⁠? ⁠?있⁠?어⁠?요⁠? ⁠?·⁠? ⁠?로⁠?그⁠?인"
-    optional: true
+    text: "(?s).*이⁠?미⁠? ⁠?계⁠?정⁠?이⁠? ⁠?있⁠?어⁠?요⁠? ⁠?·⁠? ⁠?로⁠?그⁠?인.*"
+    optional: false
 - waitForAnimationToEnd:
     timeout: 3500
 - takeScreenshot: "02-login"

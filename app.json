@@ -7,10 +7,10 @@
       "policy": "appVersion"
     },
     "updates": {
-      "url": "https://u.expo.dev/cfaeff49-5bc0-49a6-9a8b-34f6d040b3f4",
+      "url": "https://u.expo.invalid/cfaeff49-5bc0-49a6-9a8b-34f6d040b3f4",
       "fallbackToCacheTimeout": 0,
       "checkAutomatically": "ON_LOAD",
-      "enabled": false
+      "enabled": true
     },
     "locales": {
       "ko": "./locales/ko.json",

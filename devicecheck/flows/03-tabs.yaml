@@ -41,7 +41,7 @@ appId: com.militaryfriends.militarytracker
 - waitForAnimationToEnd:
     timeout: 2000
 - tapOn:
-    text: ".*질.*문.*"
+    text: ".*(질.*문|물어).*"
     optional: true
 - inputText: "What should I do today?"
 - takeScreenshot: "07-coach-typed"

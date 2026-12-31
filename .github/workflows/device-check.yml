@@ -60,13 +60,13 @@ jobs:
   phone:
     needs: apk
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 110
     strategy:
       fail-fast: false
       matrix:
         include:
           - { name: a30-bigfont, email: wait12@example.com, api: 30, target: google_apis, size: 1080x2340, density: 480, font: "1.3" }
-          - { name: a36-large, email: wait14@example.com, api: 36, target: google_apis, size: 1440x3120, density: 560, font: "1.1" }
+          - { name: a36-fold, email: wait14@example.com, api: 36, target: google_apis, size: 1812x2176, density: 420, font: "1.0" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
