@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PW_HINT, PW_OK, emailIssue, passwordIssue } from '../password';
+import { PW_HINT, PW_OK, emailIssue, passwordAgainIssue, passwordIssue } from '../password';
 
 const read = (p: string) => readFileSync(p, 'utf8');
 const who = { email: 'Runner77@naver.com', name: 'Minsu' };
@@ -58,4 +58,16 @@ test('안내 글은 세 언어에 다 있다', () => {
   const says = [PW_HINT, PW_OK, ...[...read('src/utils/password.ts').matchAll(/(?:msg: |now\(|return |\? null : |: )'([^']*[가-힣][^']*[.)])'/g)].map((m) => m[1])];
   assert.ok(new Set(says).size >= 20, `${new Set(says).size}`);
   for (const l of ['en', 'ja', 'zh']) { const d = JSON.parse(read(`src/i18n/${l}/ui.json`)) as Record<string, string>; for (const k of says) assert.ok(d[k], `${l}: ${k}`); }
+});
+
+test("비밀번호 확인 칸: 다르면 막고, 맞게 치는 중에는 빨간 글을 띄우지 않는다", () => {
+  assert.equal(passwordAgainIssue('gym7!run', '')?.now, false);
+  assert.equal(passwordAgainIssue('gym7!run', 'gym7')?.now, false);
+  assert.equal(passwordAgainIssue('gym7!run', 'gyn')?.now, true);
+  assert.equal(passwordAgainIssue('gym7!run', 'gym7!run2')?.now, true);
+  assert.equal(passwordAgainIssue('gym7!run', 'Gym7!run')?.now, true);
+  assert.equal(passwordAgainIssue('gym7!run', 'gym7!run'), null);
+  const s = read('app/auth/signup.tsx');
+  assert.match(s, /label="비밀번호 확인"/);
+  assert.match(s, /againIssue \? againRef : null/);
 });

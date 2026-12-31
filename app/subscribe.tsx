@@ -42,6 +42,7 @@ import { PressableScale, PRESS_SCALE, TYPE } from '../src/ui';
 import { CancelButton } from '../src/components/CancelButton';
 import { CancelPeek } from '../src/components/CancelPeek';
 import { CoachHead } from '../src/components/CoachHead';
+import { PayCoach, type PayAsk } from '../src/components/PayCoach';
 import { useScreenSize } from '../src/ui/screenSize';
 import { WaitlistPhoneSheet } from '../src/components/WaitlistPhone';
 import { useLeave } from '../src/components/LeaveSheet';
@@ -371,6 +372,8 @@ export default function SubscribeScreen() {
   const playAsks = nextProduct?.currency === 'KRW' && sub.source === 'android';
   // 이메일로 확인이 안 되는 사람 — 신청할 때 적은 휴대폰 번호로(12/25 클라이언트)
   const [phoneOpen, setPhoneOpen] = useState(false);
+  /** 결제창 바로 앞의 2D 코치 장면(12/31 대표) */
+  const [payAsk, setPayAsk] = useState<PayAsk | null>(null);
   // 화면을 떠난 뒤에 결제가 끝나 다른 화면에서 이동 · 알림이 뜨지 않게
   const alive = useRef(true);
   /** 결제창이 '이미 구독 중'이라고 답해 그 구독을 붙였다 — 새로 시작했다고 말하지 않는다 */
@@ -421,15 +424,7 @@ export default function SubscribeScreen() {
     // 무료 자격만 확인된 경우(휴대폰 번호 · 2027년부터 초대 코드) — 결제 수단을 등록해야 시작된다. 앱이면 바로 이어서, 웹이면 앱으로 안내
     const w = isProSub(next) ? null : waitlistOffer(next);
     if (w && storeReady) {
-      const label = OFFER_LABEL[w];
-      showAlert(
-        byInviteCode(next) ? '초대 코드가 확인됐어요' : '대기자 명단에 있으시네요!',
-        t('결제 수단만 등록하시면 PREMIUM {wlLabel}이 무료예요. 오늘은 0원이고, 쓰다가 불편하시면 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { wlLabel: label }),
-        [
-          { text: '나중에', style: 'cancel' },
-          { text: t('{wlLabel} 무료 받기', { wlLabel: label }), onPress: () => { void onWaitlist(next); } },
-        ],
-      );
+      askWaitlist(next);
       return;
     }
     if (w) {
@@ -539,6 +534,27 @@ export default function SubscribeScreen() {
     ]);
   }
 
+  /** 대기자 · 초대 코드로 결제창을 여는 길은 모두 여기를 지난다 — 코치 장면이 먼저 */
+  function askWaitlist(target: Subscription = sub) {
+    const w = waitlistOffer(target);
+    if (busy || !w) return;
+    const free = t(OFFER_LABEL[w]);
+    setPayAsk({
+      hello: byInviteCode(target) ? '초대 코드가 확인됐어요' : '대기자 명단에 있으시네요!', free,
+      fine: t('PREMIUM {wlLabel} 무료 뒤 매월 {price} 자동 결제\n끝나기 하루 전까지 취소하시면 결제되지 않아요', { wlLabel: OFFER_LABEL[w], price: premiumProduct.price }),
+      go: () => { void onWaitlist(target); },
+    });
+  }
+
+  /** 14일 무료로 시작하는 사람도 코치 장면이 먼저. 오늘 돈이 나가는 결제에는 0원이라고 말하지 않으니 바로 넘긴다 */
+  function coachFirst(go: () => void) {
+    if (!storeTrial || upgrade || period) { go(); return; }
+    setPayAsk({
+      free: storeTrial, go,
+      fine: t(pickedProduct.yearly ? '{storeTrial} 무료 뒤 1년마다 {price} 자동 결제\n끝나기 하루 전까지 취소하시면 결제되지 않아요' : '{storeTrial} 무료 뒤 매월 {price} 자동 결제\n끝나기 하루 전까지 취소하시면 결제되지 않아요', { storeTrial, price: pickedProduct.price }),
+    });
+  }
+
   /** 무료 시작(대기자 · 초대 코드) — 두 스토어 모두 앱 안에서 결제창이 뜬다. target: 방금 확인된 자격 */
   async function onWaitlist(target: Subscription = sub) {
     if (busy) return;
@@ -575,6 +591,7 @@ export default function SubscribeScreen() {
 
   return (
     <Screen>
+      <PayCoach ask={payAsk} onClose={() => setPayAsk(null)} />
       <TopBar title={PRO_NAME} onBack={goBack} />
       <Body>
         {/* 검수 3-1 — 맨 위는 지금 몸 vs 목표 몸, 그 사람의 숫자로 */}
@@ -670,7 +687,7 @@ export default function SubscribeScreen() {
                   label={t('{wlLabel} 무료 받기', { wlLabel })}
                   loading={busy === 'waitlist'}
                   disabled={!!busy}
-                  onPress={() => { void onWaitlist(); }}
+                  onPress={() => askWaitlist()}
                   style={{ marginTop: 4 }}
                 />
                 {/* 무료 기간 뒤 가격 · 자동 결제는 버튼 가까이 꼭 적는다(스토어 심사 — Apple 3.1.2) */}
@@ -782,10 +799,10 @@ export default function SubscribeScreen() {
                 : t(pickedProduct.yearly ? '{name} 연 {price}으로 시작하기' : '{name} 월 {price}으로 시작하기', { name: pickedName, price: pickedProduct.price })}
               loading={busy === 'buy'}
               disabled={!!busy || asked === picked || !canPurchase() || !!pickedProduct.unavailable || (upgrade && !period && !isMaxProduct(pickedProduct.id))}
-              onPress={() => askSignupFirst(() => keepFreeFirst(() => run('buy',
+              onPress={() => askSignupFirst(() => keepFreeFirst(() => coachFirst(() => run('buy',
                 () => purchase(picked, { ...(upgrade || period ? { upgradeFrom: isStoreSub(sub) ? sub.productId : null, deal, sub } : {}), onAttached: () => { attached.current = true; } }).then((r) => { if (r && period) setAsked(picked); return r; }, (e) => { setDealTry((n) => n + 1); throw e; }),
                 (next) => (attached.current ? '이미 구독 중인 스토어 계정이라 그 구독을 이 계정으로 불러왔어요.' : period ? t(pickedProduct.yearly ? '{date}부터 연간으로 바뀌어요. 그때까지는 지금 구독 그대로예요.' : '{date}부터 월간으로 바뀌어요. 그때까지는 지금 구독 그대로예요.', { date: endDate })
-                  : upgrade ? 'MAX로 바뀌었습니다.' : storeTrial && next.status === 'trial' ? t('{storeTrial} 무료 체험이 시작됐어요. 오늘 결제된 돈은 없어요. 쓰다가 불편하시면 설정 › 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { storeTrial }) : '구독이 시작되었습니다.'))))}
+                  : upgrade ? 'MAX로 바뀌었습니다.' : storeTrial && next.status === 'trial' ? t('{storeTrial} 무료 체험이 시작됐어요. 오늘 결제된 돈은 없어요. 쓰다가 불편하시면 설정 › 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { storeTrial }) : '구독이 시작되었습니다.')))))}
               style={{ marginTop: 14 }}
             />
             {/* 카드를 꺼내기 전에 걱정부터 덜어 준다 — 오늘은 0원, 불편하면 바로 취소(12/25 대표). 스토어가 무료라고 한 사람에게만 */}
@@ -909,7 +926,7 @@ export default function SubscribeScreen() {
       </Body>
       {leaveSheet}
       <WaitlistPhoneSheet open={phoneOpen} onClose={() => setPhoneOpen(false)} onFound={(next) => patchUser({ sub: next })}
-        onNext={() => { setPhoneOpen(false); if (storeReady) setTimeout(() => void onWaitlist(), 400); /* 창이 닫힌 뒤에 결제창. '무료 받기' 버튼은 맨 위라 아래에서 찾은 사람은 못 본다 */ }} />
+        onNext={() => { setPhoneOpen(false); if (storeReady) setTimeout(() => askWaitlist(), 400); /* 창이 닫힌 뒤에 코치 장면. '무료 받기' 버튼은 맨 위라 아래에서 찾은 사람은 못 본다 */ }} />
     </Screen>
   );
 }
