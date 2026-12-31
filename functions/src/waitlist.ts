@@ -104,15 +104,22 @@ const BLOCK_MSG = {
   spent: '이 사전 신청으로 무료 혜택을 이미 시작하셨습니다. 쓰시던 구독은 구독 화면의 [구매 복원]으로 이어집니다.',
 };
 
-/** 이 항목과 같은 신청자의 항목 전부(자기 포함). 트랜잭션 안에서 읽어, 두 기기가 동시에 물어도 하나만 받는다 */
-async function applicant(tx: FirebaseFirestore.Transaction, w: FirebaseFirestore.DocumentSnapshot) {
+type EntryDoc = Entry & { ref: FirebaseFirestore.DocumentReference; days?: number };
+const entryOf = (s: FirebaseFirestore.DocumentSnapshot): EntryDoc => ({ ...(s.data() as Omit<EntryDoc, 'id' | 'ref'>), id: s.id, ref: s.ref });
+
+/**
+ * 이 항목과 같은 신청자의 항목 전부(자기 포함)가 어느 문서인가.
+ * 찾기(query)는 트랜잭션 밖에서 한다(1/1). 안에서 찾으면 데이터베이스가 찾은 범위까지 잠가서, 여러 명이 같은 순간에 확인하면 서로 기다리다
+ * 모두 실패할 수 있다(에뮬레이터에서 80명이 동시에 확인하니 73명이 실패했다). 어느 줄이 한 사람인지는 명단을 넣을 때만 바뀌고,
+ * 누가 받았는지는 claim 이 트랜잭션 안에서 문서로 다시 읽으므로 두 기기가 동시에 물어도 하나만 받는다.
+ */
+async function applicant(w: FirebaseFirestore.DocumentSnapshot): Promise<EntryDoc[]> {
   const col = db.collection('waitlist');
-  const entry = (s: FirebaseFirestore.DocumentSnapshot) => ({ ...(s.data() as Omit<Entry, 'id'>), id: s.id, ref: s.ref });
   // 예전에 넣은 명단에는 rows 가 없어 row 로도 찾는다. 11/28 전 명단은 row 도 없다(한 번 더 넣으면 생긴다)
-  return sameApplicant(entry(w), async (rows) => (await Promise.all([
-    tx.get(col.where('row', 'in', rows)),
-    tx.get(col.where('rows', 'array-contains-any', rows)),
-  ])).flatMap((q) => q.docs.map(entry)));
+  return sameApplicant(entryOf(w), async (rows) => (await Promise.all([
+    col.where('row', 'in', rows).get(),
+    col.where('rows', 'array-contains-any', rows).get(),
+  ])).flatMap((q) => q.docs.map(entryOf)));
 }
 
 /**
@@ -122,14 +129,16 @@ async function applicant(tx: FirebaseFirestore.Transaction, w: FirebaseFirestore
  * 명단에는 있는데 대기자 무료를 '맥스'라고 말하는 옛 앱이 물었으면(v 가 없다, offerPure.ts OFFER_V) 자격을 걸지 않고 'held'.
  */
 async function claim(uid: string, kind: 'email' | 'phone', id: string, v: unknown): Promise<Subscription | 'held' | null> {
-  const ref = db.collection('waitlist').doc(id);
   const userRef = db.collection('users').doc(uid);
+  const found = await db.collection('waitlist').doc(id).get();
+  if (!found.exists) return null;
+  // 같은 신청자의 항목을 모두 같이 묶어, 다른 계정이 나머지 이메일 · 번호로 또 받지 못하게 한다
+  const refs = (await applicant(found)).map((e) => e.ref);
   const out = await db.runTransaction(async (tx) => {
-    const [w, u, cfg, chk] = await Promise.all([tx.get(ref), tx.get(userRef), tx.get(cfgRef()), tx.get(checkRef(uid))]);
-    if (!w.exists) return null;
-    const d = w.data() as { days?: number };
-    // 같은 신청자의 항목을 모두 같이 묶어, 다른 계정이 나머지 이메일 · 번호로 또 받지 못하게 한다
-    const all = await applicant(tx, w);
+    const [u, cfg, chk, ...docs] = await tx.getAll(userRef, cfgRef(), checkRef(uid), ...refs);
+    const all = docs.filter((x) => x.exists).map(entryOf);
+    const d = all.find((e) => e.id === id);
+    if (!d) return null;
     const { waitlistFrom, ...cur } = normalizeSub(u.data()?.sub);
     // 초대 코드로 받은 자격은 아직 시작 전이면 명단 자격으로 바꿔 준다 — 무료는 여전히 한 번, 기간은 둘 중 긴 쪽
     const byCode = cur.waitlist === 'eligible' && waitlistFrom === 'code';
@@ -227,14 +236,18 @@ export async function claimByPhone(uid: string, phone: string, v?: unknown): Pro
  */
 export async function leaveWaitlist(uid: string): Promise<void> {
   const userRef = db.collection('users').doc(uid);
+  // 찾기는 트랜잭션 밖에서(applicant 와 같은 까닭), 아직 이 계정 것인지는 안에서 다시 본다
+  const refs = (await db.collection('waitlist').where('claimedBy', '==', uid).get()).docs.map((d) => d.ref);
+  if (!refs.length) return;
   await db.runTransaction(async (tx) => {
-    const [u, mine] = await Promise.all([tx.get(userRef), tx.get(db.collection('waitlist').where('claimedBy', '==', uid))]);
-    if (mine.empty) return;
+    const [u, ...docs] = await tx.getAll(userRef, ...refs);
+    const mine = docs.filter((d) => d.data()?.claimedBy === uid);
+    if (!mine.length) return;
     const { waitlist } = normalizeSub(u.data()?.sub);
     if (waitlist === 'claimed') {
-      mine.docs.forEach((d) => tx.update(d.ref, { spent: true, claimedBy: 'spent' }));
+      mine.forEach((d) => tx.update(d.ref, { spent: true, claimedBy: 'spent' }));
     } else if (waitlist === 'eligible') {
-      mine.docs.forEach((d) => tx.update(d.ref, { claimedBy: FieldValue.delete(), claimedAt: FieldValue.delete() }));
+      mine.forEach((d) => tx.update(d.ref, { claimedBy: FieldValue.delete(), claimedAt: FieldValue.delete() }));
       tx.set(userRef, { sub: { waitlist: FieldValue.delete(), waitlistDays: FieldValue.delete() } }, { merge: true });
     }
   });

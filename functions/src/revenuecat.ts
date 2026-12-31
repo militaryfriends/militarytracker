@@ -24,7 +24,7 @@ async function secretKey(): Promise<string> {
   return v;
 }
 
-/** 붐비거나(429) 잠깐 실패하면(5xx) 한 번 더 — 결제 직후라면 이 한 번이 '결제했는데 안 열려요'를 가른다(1/1) */
+/** 붐비거나(429) 잠깐 실패하면(5xx) 두 번까지 더 — 결제 직후라면 이것이 '결제했는데 안 열려요'를 가른다(1/1) */
 const AGAIN_MS = 700;
 
 async function fetchSubscriber(uid: string, key: string, timeoutMs: number): Promise<RcSubscriber> {
@@ -42,7 +42,7 @@ async function fetchSubscriber(uid: string, key: string, timeoutMs: number): Pro
     } catch (e) {
       why = String(e);
     }
-    const again = tried < 2 && (!res || res.status === 429 || res.status >= 500) && end - Date.now() > AGAIN_MS * 3;
+    const again = tried < 3 && (!res || res.status === 429 || res.status >= 500) && end - Date.now() > AGAIN_MS * 3;
     if (!again) {
       logger.error(res ? 'revenuecat error' : 'revenuecat unreachable', { status: res?.status ?? 0, body: why });
       throw new HttpsError('unavailable', '구독 정보를 확인하지 못했습니다. 잠시 후 다시 시도해주세요.');
