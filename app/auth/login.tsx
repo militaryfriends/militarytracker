@@ -328,7 +328,7 @@ export default function LoginScreen() {
               </Animated.View>
             </View>
             <Animated.View style={[styles.wordWrap, wordStyle]}>
-              <Animated.Text style={[styles.word, trackStyle]} numberOfLines={1}>MILITARY TRACKER</Animated.Text>
+              <Animated.Text style={[styles.word, trackStyle]} numberOfLines={1} allowFontScaling={false}>MILITARY TRACKER</Animated.Text>
             </Animated.View>
             <Rise clock={clock} T={T} i={0}>
               <Text style={styles.sub}>{t('자세 가이드를 보며 기록하는\n가장 단순한 트레이닝 앱')}</Text>
