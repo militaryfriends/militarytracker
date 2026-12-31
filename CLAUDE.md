@@ -390,6 +390,9 @@ npm run secrets:pull     # 금고 → 이 기기
 - **대기자 명단**(Tally 폼: 이름 · 이메일 · 휴대폰) — `functions/src/waitlist.ts`. 명단은 `waitlist/{sha256}` 해시만.
   관리자 탭 › 대기자 명단 등록(CSV 붙여넣기, 기준일 이전 90일 · 이후 30일) → `subGrant({ waitlist })`.
   최종 명단은 2027-01-01 0시 13분에 넣었다(1,752명 · 3개월 82 · 1개월 1,670). 등록 화면의 '명단 n개'는 사람이 아니라 이메일 · 번호 항목 수다.
+- **관리자 탭**(2027-01-01 개편) — 숫자(오늘 가입 · 7일 · 구독, `src/services/adminHome.ts` 는 문서를 받지 않고 count 만) → 회원 → 앱 배포 → 시험 → 급할 때만(코드푸시 모두 적용).
+  새 화면 '회원 찾기'(`app/profile/members.tsx`): 최근 가입 · 이메일/이름 앞부분 찾기 · MAX 바로 주기(대기자 명단 화면에서 옮김). 몸 정보는 넘기지 않는다. 거르기는 `LineTabs`(밑줄), 둘 · 셋 고르기는 `Segmented` — 관리자 화면에 알약 칩을 다시 만들지 않는다(시험 adminHome0101).
+  웹에서는 명단 CSV 를 파일로 고른다(`src/utils/csvFile.web.ts`, CP949 도 읽음). 구글 · 애플 로그인 시험 줄은 둘 다 켜져 있는 동안 숨는다.
 - **대기자 현황**(2027-01-01) — 관리자 탭 › 대기자 현황(`app/profile/waitlist-track.tsx`) → `subGrant({ waitlistTrack: true })` → `waitlist.ts` `waitlistTrack` · 계산 `waitlistTrackPure.ts`.
   신청 → 가입 → 결제 수단 등록 → 유료 사람 수와 가입한 사람 한 명씩의 단계. 명단이 해시라 가입 전인 사람은 수로만 보인다. 열 때 12시간 넘게 안 물어본 스토어 구독을 40명까지 RevenueCat 에 다시 묻는다. **함수 배포가 화면보다 먼저.**
   **12/13: 관리자가 앱에서 실시간으로** — 같은 화면 맨 위 '혜택 기간'(신청일 기준 · 모두 3개월 · 모두 1개월, `serverConfig/waitlist.mode`, `subGrant({ waitlistMode })`)과 '한 명 추가'.

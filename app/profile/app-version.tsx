@@ -12,7 +12,7 @@ import { Redirect } from 'expo-router';
 import { Text } from '../../src/components/Text';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { Screen, TopBar, Body, SectionLabel, PrimaryBtn, useSafeBack } from '../../src/components/ui';
-import { PressableScale } from '../../src/ui';
+import { PressableScale, Segmented } from '../../src/ui';
 import { db } from '../../src/services/firebase';
 import { APP_CONFIG_PATH, setStoreLatest } from '../../src/services/appConfig';
 import { useAuthStore } from '../../src/stores/authStore';
@@ -90,14 +90,10 @@ export default function AppVersionScreen() {
           placeholderTextColor={colors.placeholder} keyboardType="numbers-and-punctuation" autoCapitalize="none" autoCorrect={false}
           accessibilityLabel="Android 최신 버전" />
 
-        <View style={s.chips}>
-          {([false, true] as const).map((f) => (
-            <PressableScale key={String(f)} haptic="select" onPress={() => setForce(f)} style={[s.chip, force === f && s.chipOn]}
-              accessibilityRole="button" accessibilityState={{ selected: force === f }}>
-              <Text style={[s.chipTxt, force === f && s.chipTxtOn]}>{f ? '꼭 업데이트(닫기 없음)' : '권장(나중에 가능)'}</Text>
-            </PressableScale>
-          ))}
-        </View>
+        <SectionLabel>창 닫기</SectionLabel>
+        <Segmented options={[{ value: 'later', label: '나중에 가능' }, { value: 'force', label: '닫을 수 없음' }]}
+          value={force ? 'force' : 'later'} onChange={(v) => setForce(v === 'force')} label="창 닫기" />
+        <Text style={s.note}>{force ? '업데이트해야만 앱을 쓸 수 있어요. 옛 버전에 큰 문제가 있을 때만 고르세요.' : "'나중에'를 누르면 7일 뒤에 다시 떠요."}</Text>
 
         <PrimaryBtn label="저장하고 알림 보내기" onPress={confirmSave} loading={saving} disabled={!loaded} style={{ marginTop: 8 }} />
         {(live.ios || live.android) ? (
@@ -121,11 +117,7 @@ const s = themed(() => StyleSheet.create({
     backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line2, borderRadius: 12,
     paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, color: colors.ink, marginBottom: 4,
   },
-  chips: { flexDirection: 'row', gap: 8, marginTop: 16, marginBottom: 12, flexWrap: 'wrap' },
-  chip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 18, borderWidth: 1, borderColor: colors.line2 },
-  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
-  chipTxt: { fontSize: 13, fontWeight: '600', color: colors.mid },
-  chipTxtOn: { color: colors.bg },
+  note: { fontSize: 12.5, color: colors.muted, lineHeight: 18, marginTop: 8, marginBottom: 12 },
   off: { alignSelf: 'center', marginTop: 16, padding: 8 },
   offTxt: { fontSize: 13.5, color: colors.muted, fontWeight: '600', textDecorationLine: 'underline' },
 }));
