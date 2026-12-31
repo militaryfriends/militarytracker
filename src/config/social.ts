@@ -17,7 +17,7 @@
  *  · iOS 클라이언트(번들 ID com.militaryfriends.militarytracker): 958822539189-hjurv42hnolqdco47hjjm4bttg13jcfv.apps.googleusercontent.com
  *    → 그 역방향 주소는 app.json 의 google-signin 플러그인 iosUrlScheme 에 들어 있다(1.1.4 빌드부터)
  *  · 12/28 Android 클라이언트 두 개를 만들었다(Play 앱 서명 키가 한 번 바뀌어 예전 키 · 지금 키 하나씩). 
- *    안드로이드는 1.1.4 의 새 빌드(26)부터 구글 버튼을 열 수 있고, 아이폰은 apple 도 켜야 보인다.
+ *    스토어 1.1.4 안드로이드 (25, 496dc5a) · 아이폰 (25, 195bef0) 둘 다 새 빌드 없이 열린다(12/31 에 각 빌드의 app.json 으로 확인). 아이폰은 apple 도 켜야 구글이 보인다.
  *  · (12/25 에 없던 것) Android 클라이언트(패키지 com.militaryfriends.militarytracker + Play 앱 서명 키 SHA-1). 콘솔에 있는 옛 것들은 com.onmindlabs… 용이다
  * 켜는 순서: 관리자 탭에서 이 폰만 켜서 로그인해 보기(안드로이드 · 아이폰 하나씩) → 개인정보처리방침에 구글 · 애플에서 받는 값을 적고 시행 7일 전에 알리기(12/28 의 v1.6 에는 없다)
  *   → google · apple 을 true → 코드 푸시.
@@ -30,7 +30,7 @@ export const SOCIAL = {
   googleWebClientId: '958822539189-5r52alqcktl442nj49egsl67klbbcb72.apps.googleusercontent.com',
   googleIosClientId: '958822539189-hjurv42hnolqdco47hjjm4bttg13jcfv.apps.googleusercontent.com',
   /** 구글 로그인 버튼을 모두에게 — 진짜 폰에서 로그인해 본 뒤 true 로. 그 전에는 시험을 켠 폰에만 보인다 */
-  google: false,
+  google: true,
   /** 웹(Firebase 팝업)에서 구글 로그인 — Google 사용 설정만 하면 된다 */
   googleOnWeb: false,
   /**
@@ -44,5 +44,5 @@ export const SOCIAL = {
   /** 웹(브라우저)에서도 카카오 · 네이버 버튼 — 앱에서 확인한 뒤에 */
   krOnWeb: false,
   /** 애플 로그인 버튼을 모두에게 — 진짜 아이폰에서 로그인해 본 뒤 true 로. 그 전에는 시험을 켠 폰에만 보인다 */
-  apple: false,
+  apple: true,
 } as const;
