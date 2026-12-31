@@ -5,6 +5,7 @@
 export const PW_MIN = 8;
 export const PW_HINT = '영문, 숫자, 특수문자를 넣어 8자 이상';
 export const PW_OK = '쓸 수 있는 비밀번호예요.';
+export const PW_SAME = '비밀번호가 같아요.';
 /** 아이폰이 만들어 주는 비밀번호가 이 규칙에 맞게 */
 export const PW_IOS_RULES = 'minlength: 12; required: lower; required: upper; required: digit; required: [-!@#$%];';
 
@@ -50,6 +51,12 @@ export function passwordIssue(pw: string, who: { email?: string; name?: string }
   const miss = [!/[a-z]/i.test(pw) && '영문', !/[0-9]/.test(pw) && '숫자', !/[^a-z0-9]/i.test(pw) && '특수문자'].filter(Boolean) as KindName[]; // i18n-skip
   if (miss.length) return { msg: MISS[miss.join('')], now: false };
   return pw.length < PW_MIN ? { msg: '비밀번호는 8자 이상이어야 해요.', now: false } : null;
+}
+
+/** '비밀번호 확인' 칸이 안 되는 까닭. 앞부분이 맞게 치는 중이면 now 가 아니라 칸을 떠난 뒤에 보인다 */
+export function passwordAgainIssue(pw: string, again: string): PwIssue | null {
+  if (!again) return { msg: '비밀번호를 한 번 더 적어 주세요.', now: false };
+  return again === pw ? null : { msg: '위에 적은 비밀번호와 달라요.', now: !pw.startsWith(again) };
 }
 type KindName = '영문' | '숫자' | '특수문자'; // i18n-skip 낱말은 MISS 의 열쇠로만 쓴다
 /** 빠진 것마다 한 문장. 이어 붙이면 다른 언어로 옮길 수 없다 */

@@ -40,7 +40,7 @@ test('온보딩: 못 넘어가는 까닭을 버튼이 말한다(나이 → 키 �
 test('가입: 동의를 빼먹고 눌러도 버튼이 받아서 까닭을 말한다', () => {
   const src = read('app/auth/signup.tsx');
   assert.match(src, /disabled=\{loading\}/);
-  const wrong = src.indexOf('const wrong = nameErr ? nameRef : emailErr ? emailRef : pwIssue ? pwRef : null;');
+  const wrong = src.indexOf('const wrong = nameErr ? nameRef : emailErr ? emailRef : pwIssue ? pwRef : againIssue ? againRef : null;');
   assert.ok(wrong > 0 && wrong < src.indexOf("'동의 필요'"));
 });
 

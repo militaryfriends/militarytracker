@@ -91,7 +91,7 @@ test('무료 기간 중에 MAX로 올리면 한 번 묻는다. 권하는 답(채
     assert.equal(r.went, 1, JSON.stringify(o)); assert.equal(r.asked, undefined);
   }
   assert.deepEqual(run({ busy: 'buy' }), { went: 0 }, '결제 중에는 두 번 눌리지 않는다');
-  assert.match(src, /onPress=\{\(\) => askSignupFirst\(\(\) => keepFreeFirst\(\(\) => run\('buy',/);
+  assert.match(src, /onPress=\{\(\) => askSignupFirst\(\(\) => keepFreeFirst\(\(\) => coachFirst\(\(\) => run\('buy',/);
 });
 
 test('MAX에서 내리는 길은 스토어마다 다르다 — 결제가 이어지는 MAX에게만, 그 스토어에서 되는 말로', () => {

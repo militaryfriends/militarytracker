@@ -27,7 +27,7 @@ import { D } from '../../src/components/auth/palette';
 import { FONT, PressableScale, haptic } from '../../src/ui';
 import { t, tr } from '../../src/i18n';
 import { useKeyboardInset } from '../../src/hooks/useKeyboardInset';
-import { PW_HINT, PW_IOS_RULES, PW_OK, emailIssue, passwordIssue } from '../../src/utils/password';
+import { PW_HINT, PW_IOS_RULES, PW_OK, PW_SAME, emailIssue, passwordAgainIssue, passwordIssue } from '../../src/utils/password';
 
 const enter = (i: number) => FadeInDown.duration(420).delay(60 * i);
 
@@ -41,6 +41,7 @@ export default function SignupScreen() {
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [again, setAgain] = useState('');
   const [loading, setLoading] = useState(false);
   // 초대 코드(지인 테스트 · INVITE_CODE_IN_APP) — 가입하면서 바로 적용한다. 지인 대부분이 코드를 받아 오니 칸을 처음부터 펼쳐 둔다
   const [codeOpen, setCodeOpen] = useState(true);
@@ -52,27 +53,30 @@ export default function SignupScreen() {
   // 구글 · 애플로 가입하는 중 — 이메일 가입과 겹치지 않게 [가입하기]를 잠근다
   const [socialBusy, setSocialBusy] = useState(false);
   // 안 되는 까닭은 칸 아래 빨간 작은 글씨로(12/29 대표). 칸을 떠나거나 [가입하기]를 누른 뒤부터 보이고, 고치면 바로 사라진다
-  const [seen, setSeen] = useState({ name: false, email: false, pw: false });
-  const see = (k: 'name' | 'email' | 'pw') => () => setSeen((s) => (s[k] ? s : { ...s, [k]: true }));
+  const [seen, setSeen] = useState({ name: false, email: false, pw: false, again: false });
+  const see = (k: 'name' | 'email' | 'pw' | 'again') => () => setSeen((s) => (s[k] ? s : { ...s, [k]: true }));
   /** 서버가 이 비밀번호를 거절했다. 고쳐 치면 지운다 */
   const [pwRefused, setPwRefused] = useState(false);
   const nameErr = displayName.trim() ? null : '닉네임을 적어 주세요.';
   const emailErr = emailIssue(email);
   const pwIssue = passwordIssue(password, { email, name: displayName });
   const pwErr = pwRefused ? '많이 쓰여서 쉽게 뚫리는 비밀번호예요. 다른 걸로 해 주세요.' : pwIssue && (pwIssue.now || seen.pw) ? pwIssue.msg : null;
+  const againIssue = passwordAgainIssue(password, again);
+  const againErr = againIssue && (againIssue.now || seen.again) ? againIssue.msg : null;
   const nameRef = useRef<TextInputInstance>(null);
   const emailRef = useRef<TextInputInstance>(null);
   const pwRef = useRef<TextInputInstance>(null);
+  const againRef = useRef<TextInputInstance>(null);
 
   // 빠르게 두 번 누르면 loading(state)이 다음 그림 전이라 두 번째도 지나갔다 — 바로 바뀌는 ref 로 막는다(온7, 12/21 7회차 B2)
   const busyRef = useRef(false);
   async function handleSignup() {
     if (busyRef.current) return;
     // 화면 위에서 아래 순서로, 처음 틀린 칸으로 데려간다. 까닭은 칸마다 아래에 보인다. 비밀번호 다음이 동의
-    const wrong = nameErr ? nameRef : emailErr ? emailRef : pwIssue ? pwRef : null;
+    const wrong = nameErr ? nameRef : emailErr ? emailRef : pwIssue ? pwRef : againIssue ? againRef : null;
     if (wrong) {
       haptic.warn();
-      setSeen({ name: true, email: true, pw: true });
+      setSeen({ name: true, email: true, pw: true, again: true });
       wrong.current?.focus();
       return;
     }
@@ -178,10 +182,15 @@ export default function SignupScreen() {
                 keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email"
                 textContentType="emailAddress" returnKeyType="next" onSubmitEditing={() => pwRef.current?.focus()} />
             </Animated.View>
-            {/* '비밀번호 확인' 칸은 뺐다(12/24) — 오른쪽 눈 버튼으로 보고 확인하고, 틀려도 로그인 화면의 재설정 메일로 바꾼다 */}
             <Animated.View entering={enter(3)}>
               <AuthField ref={pwRef} label="비밀번호" value={password} onChangeText={(v) => { setPassword(v); setPwRefused(false); }} secure
                 onBlur={() => { if (password) see('pw')(); }} error={!!pwErr} note={pwErr ?? (pwIssue ? PW_HINT : PW_OK)} passwordRules={PW_IOS_RULES}
+                autoComplete="new-password" textContentType="newPassword" returnKeyType="next" onSubmitEditing={() => againRef.current?.focus()} />
+            </Animated.View>
+            {/* 12/24 에 뺐다가 12/31 대표 말로 다시 넣었다. 두 칸이 다르면 가입되지 않는다 */}
+            <Animated.View entering={enter(3)}>
+              <AuthField ref={againRef} label="비밀번호 확인" value={again} onChangeText={setAgain} secure
+                onBlur={() => { if (again) see('again')(); }} error={!!againErr} note={againErr ?? (again && !againIssue ? PW_SAME : null)} passwordRules={PW_IOS_RULES}
                 autoComplete="new-password" textContentType="newPassword" returnKeyType="done" />
             </Animated.View>
 
