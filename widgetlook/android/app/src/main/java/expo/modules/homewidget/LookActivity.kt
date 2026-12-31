@@ -32,6 +32,7 @@ class LookActivity : Activity() {
       if (!ok) continue
       val v = host.createView(this, id, m.getAppWidgetInfo(id))
       v.setPadding(0, 0, 0, 0)
+      v.updateAppWidgetSize(Bundle(), listOf(android.util.SizeF(w.toFloat(), h.toFloat())))
       col.addView(v, LinearLayout.LayoutParams(px(w), px(h)).apply { topMargin = px(14) })
     }
     setContentView(FrameLayout(this).apply { addView(col, FrameLayout.LayoutParams(-1, -1)) })
