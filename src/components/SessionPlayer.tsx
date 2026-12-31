@@ -57,8 +57,8 @@ import { nextCell, oddWeight, PAD_MIN_MEDIA, padMediaSize, padPress, padStep, pa
 import { SetPad } from './session/SetPad';
 import { SetWheel } from './session/SetWheel';
 import { SessionMini } from './session/SessionMini';
-import { CHEER_SEC, noticeTime, onAt, setPhase, type SetPhase } from '../utils/setPhase';
-import { dockSession, undockSession, useDock, useSessionDocked } from '../stores/sessionDock';
+import { CHEER_SEC, noticeTime, onAt, padAct, setPhase, type SetPhase } from '../utils/setPhase';
+import { dockSession, undockSession, useSessionDocked } from '../stores/sessionDock';
 import { usePathname } from 'expo-router';
 
 /** 휴식 종료 알림 — 네이티브는 진동, 웹은 지원 브라우저에서만 */
@@ -147,6 +147,8 @@ function ElapsedClock({ startedAt, idx, count }: { startedAt: number; idx: numbe
 const RestCtx = createContext<{ rest: number; total: number; phase: SetPhase; since: number | null; rested: boolean; pressed: boolean }>({
   rest: 0, total: 0, phase: 'ready', since: null, rested: false, pressed: false,
 });
+/** 쉬는 중 · 세트 차례 · 하는 중만 — 바뀔 때만 알리니 본문(SessionBody)이 읽어도 1초마다 다시 그리지 않는다 */
+const PhaseCtx = createContext<SetPhase>('ready');
 
 /**
  * 세트를 하는 중(12/26 대표: "실제 세트를 하고 있는 중이라는 표시가 없어서 헷갈려") — 'N세트 하는 중'과 흐른 시간.
@@ -332,6 +334,7 @@ function MainSetBtn({ no, title, sub, line, check, onPress, onStart }: {
 /** 운동 화면 본문 — 1초마다 바뀌는 값(경과 시간 · 남은 휴식)은 여기서 읽지 않는다. 그래서 세트 표 · 종목 탭 · 지난 기록은 값이 바뀔 때만 다시 그린다 */
 const SessionBody = memo(function SessionBody() {
   useThemeMode();
+  const phase = useContext(PhaseCtx);
   const insets = useSafeAreaInsets();
   const { width: winW, height: winH } = useScreenSize();
   const user = useAuthStore((s) => s.user);
@@ -956,8 +959,11 @@ const SessionBody = memo(function SessionBody() {
     const c = padCell;
     const st = c ? cur.sets[c.si] : null;
     if (!c || !st) { setPadCell(null); return; }
-    // 이미 완료한 세트를 고치던 중이면 닫기만. 아니면 ✓ 와 같은 길(빈 칸 채우기 · 최고 기록 · 휴식 시작)
-    if (st.done) { closePad(); return; }
+    // 하는 일은 지금 상태를 따라간다(utils/setPhase padAct, 12/31): 시작 전이면 'N세트 시작', 쉬는 중 · 다른 세트 · 끝낸 세트면 닫기만
+    const act = padAct({ phase, setDone: st.done, mine: nxt?.si === c.si });
+    if (act === 'ok') { closePad(); return; }
+    if (act === 'start') { closePad(); startSet(); return; }
+    // 하는 중 — ✓ 와 같은 길(빈 칸 채우기 · 최고 기록 · 휴식 시작)
     // 무게 칸에서 눌렀는데 횟수가 계획에서 깔아 둔 값뿐이면 횟수 칸으로 넘어간다 — 그 숫자를 보고 기록하게
     if (c.f === 'w' && !padTidy(st.r) && setHint(cur.sets, lastSets, c.si, 'r', planR).plan) { padNext(); return; }
     if (handleToggle(c.si, c.f === 'r')) setPadCell(null);
@@ -972,7 +978,10 @@ const SessionBody = memo(function SessionBody() {
     mainAt.current = Date.now();
     haptic.success();
   }
-  /** 휴식 건너뛰기 — 할 세트가 남았으면 그 세트를 시작한 것이다. 다 끝낸 종목이면 쉬는 시간만 끝낸다 */
+  /**
+   * 알림의 [휴식 끝내기] — 거기에는 시작 버튼이 따로 없어, 할 세트가 남았으면 그 세트를 시작한 것으로 본다.
+   * 화면의 [건너뛰기]는 쉬는 시간만 끝낸다(12/31): 바로 아래에 'N세트 시작'이 있어, 누르기 전에는 '세트 완료'로 바뀌지 않는다
+   */
   function skipRest() {
     if (nxt) startSet();
     else stopRest();
@@ -1003,12 +1012,12 @@ const SessionBody = memo(function SessionBody() {
     };
     // 큰 숫자 스톱워치(안드로이드 services/stopwatch · 아이폰 services/liveActivity)에 맡길 것 — 세 상태의 글자를 한꺼번에.
     // 앱이 멈춰 있어도 휴식이 끝나면 '3세트 차례'로 바뀌고, 안드로이드는 버튼을 눌러도 바로 바뀐다
-    const watchOf = (now: number, away: boolean) => {
+    const watchOf = (now: number) => {
       const ends = useAppStore.getState().session?.restEndsAt ?? null;
       const v = nxt ? nxt.si + 1 : 0;
       return stopwatchState({
         restEndsAt: ends, startedAt: restFrom.current,
-        at: nxt ? noticeTime({ restEndsAt: ends, on: doingNo ? session.setOn?.at ?? null : null, now, away, backAt: useDock.getState().backAt }) : null,
+        at: nxt ? noticeTime({ restEndsAt: ends, on: doingNo ? session.setOn?.at ?? null : null, now }) : null,
       }, now, {
         id: String(session.startedAt), ...restBell(),
         rest: nxt ? tx('휴식 · 다음 {v}세트', { v }) : tx('휴식 중'),
@@ -1023,7 +1032,7 @@ const SessionBody = memo(function SessionBody() {
     };
     islandRef.current = () => {
       liveShow({
-        watch: watchOf(Date.now(), docked),
+        watch: watchOf(Date.now()),
         restEndsAt: useAppStore.getState().session?.restEndsAt ?? null,
         restTitle: tx('휴식 중'), setTitle: doingNo ? tx('{v}세트 하는 중', { v: doingNo }) : tx('운동 중'),
         body: noticeRef.current.body, done: setsDone, total: setsAll,
@@ -1033,9 +1042,8 @@ const SessionBody = memo(function SessionBody() {
       const ends = useAppStore.getState().session?.restEndsAt ?? null;
       const now = Date.now();
       const resting = !!ends && ends > now;
-      // 화면과 같은 규칙으로(utils/setPhase noticeTime) — [시작]을 안 눌러도 쉬는 시간이 끝나고 20초가 지나면 화면은 '하는 중'인데 알림에는 시간이 없었다(12/28).
-      // 접어 두고 다른 탭을 보던 중이면 세트를 하고 있다고 보지 않는다
-      const at = nxt ? noticeTime({ restEndsAt: ends, on: doingNo ? session.setOn?.at ?? null : null, now, away: docked, backAt: useDock.getState().backAt }) : null;
+      // 화면과 같은 규칙으로(utils/setPhase noticeTime) — [시작]을 눌렀으면 그때부터, 안 눌렀으면 휴식이 끝난 때부터
+      const at = nxt ? noticeTime({ restEndsAt: ends, on: doingNo ? session.setOn?.at ?? null : null, now }) : null;
       void showWorkoutNotice({
         kind: resting ? 'rest' : 'set',
         title: liveWatchOn() ? tx('운동 중') : resting && ends ? restTitle(ends) : at?.doing && nxt ? tx('{v}세트 하는 중', { v: nxt.si + 1 }) : nxt ? tx('운동 중 · 다음 세트 차례') : tx('운동 중'),
@@ -1045,7 +1053,7 @@ const SessionBody = memo(function SessionBody() {
         oneTap: noticeRef.current.oneTap,
         // 휴식이 끝나면 알림 한 줄이 이 제목으로 바뀌고 시간이 0:00 부터 올라간다(다음 안드로이드 빌드부터). 더 할 것이 없으면 그냥 사라진다
         nextTitle: nxt ? tx('{v}세트 차례', { v: nxt.si + 1 }) : isLast ? null : tx('다음 종목 차례'),
-        watch: watchOf(now, docked),
+        watch: watchOf(now),
       });
     };
     actRef.current = (a) => {
@@ -1307,11 +1315,11 @@ const SessionBody = memo(function SessionBody() {
 
         {/* 휴식 슬롯은 항상 같은 높이로 자리를 잡는다 — 마운트/언마운트되면 방금 누른 ✓ 가 손가락 아래서 밀린다 */}
         <RestBox completedSets={completedSets} setCount={cur.sets.length} nextNo={nxt ? nxt.si + 1 : 0} exId={cur.id} baseRest={baseRest} myRest={myRest} today={todayRest !== undefined}
-          nextLabel={nextLabel} onNudge={nudgeRest} onSkip={skipRest} onReset={resetRest} />
+          nextLabel={nextLabel} onNudge={nudgeRest} onSkip={stopRest} onReset={resetRest} />
         </View>
 
         {/* 숫자판이 떠 있을 땐 큰 휴식 칸 대신 한 줄 — 목록 밖에 고정이라 입력하는 동안에도 남은 휴식이 늘 보인다 */}
-        {kb ? <PadRestBar completedSets={completedSets} setCount={cur.sets.length} nextLabel={nextLabel} onNudge={nudgeRest} onSkip={skipRest} /> : null}
+        {kb ? <PadRestBar completedSets={completedSets} setCount={cur.sets.length} nextLabel={nextLabel} onNudge={nudgeRest} onSkip={stopRest} /> : null}
 
         <ScrollView
           ref={setsRef}
@@ -1431,7 +1439,8 @@ const SessionBody = memo(function SessionBody() {
         {padCell && cur.sets[padCell.si] ? (
           padCell.keys ? (
             <SetPad field={padCell.f} steps={padSteps(padCell.f, timed, stepFor(e?.eq))}
-              setDone={cur.sets[padCell.si].done} lastCell={!nextCell(padCell.si, padCell.f, cur.sets.length, showW)}
+              setDone={cur.sets[padCell.si].done} act={padAct({ phase, setDone: cur.sets[padCell.si].done, mine: nxt?.si === padCell.si })} no={padCell.si + 1}
+              lastCell={!nextCell(padCell.si, padCell.f, cur.sets.length, showW)}
               nextFirst={padCell.f === 'w' && repsOpen(cur.sets, last?.detail, padCell.si, planR)}
               onKey={padKey} onStep={padStepBy} onNext={padNext} onDone={padDone} onClose={closePad} />
           ) : (
@@ -1440,7 +1449,8 @@ const SessionBody = memo(function SessionBody() {
               unit={padCell.f === 'w' ? 'kg' : timed ? tx('초') : tx('회')}
               value={toNum(cur.sets[padCell.si][padCell.f] || hintOf(padCell.si, padCell.f))}
               spec={wheelSpec(padCell.f, timed, e?.eq)}
-              setDone={cur.sets[padCell.si].done} lastCell={!nextCell(padCell.si, padCell.f, cur.sets.length, showW)}
+              setDone={cur.sets[padCell.si].done} act={padAct({ phase, setDone: cur.sets[padCell.si].done, mine: nxt?.si === padCell.si })} no={padCell.si + 1}
+              lastCell={!nextCell(padCell.si, padCell.f, cur.sets.length, showW)}
               nextFirst={padCell.f === 'w' && repsOpen(cur.sets, last?.detail, padCell.si, planR)}
               onChange={wheelSet} onKeys={showKeys} onNext={padNext} onDone={padDone} onClose={closePad}
               onRemove={cur.sets.length > 1 ? () => handleRemove(padCell.si, closePad) : undefined} />
@@ -1545,25 +1555,18 @@ export default function SessionPlayer() {
   }, [rest]);
 
   const total = restTotal.current;
-  // 쉬는 중 · 세트 차례 · 하는 중(12/26, utils/setPhase.ts) — 저절로 바뀌는 시각에 한 번만 다시 그린다
+  // 쉬는 중 · 세트 차례 · 하는 중(12/26, utils/setPhase.ts)
   const docked = useSessionDocked();
-  const backAt = useDock((d) => d.backAt);
   const on = useAppStore((s) => {
     const ex = s.session?.data[s.session.exIdx];
     return ex ? onAt(s.session?.setOn, ex.id, ex.sets.findIndex((x) => !x.done)) : null;
   });
-  const [, flip] = useState(0);
-  const { phase, since, rested, flipAt } = setPhase({ restEndsAt, on, now: Date.now(), away: docked, backAt });
-  useEffect(() => {
-    if (phase === 'rest' || flipAt === null) return;
-    const t = setTimeout(() => flip((n) => n + 1), Math.max(0, flipAt - Date.now()) + 30);
-    return () => clearTimeout(t);
-  }, [phase, flipAt]);
+  const { phase, since, rested } = setPhase({ restEndsAt, on, now: Date.now() });
   const pressed = on !== null;
   const value = useMemo(() => ({ rest, total, phase: rest > 0 ? 'rest' as const : phase, since, rested, pressed }), [rest, total, phase, since, rested, pressed]);
   return (
     <RestCtx.Provider value={value}>
-      <SessionBody />
+      <PhaseCtx.Provider value={value.phase}><SessionBody /></PhaseCtx.Provider>
       {docked ? <SessionMini rest={rest} total={total} phase={value.phase} since={since} rested={rested} /> : null}
     </RestCtx.Provider>
   );

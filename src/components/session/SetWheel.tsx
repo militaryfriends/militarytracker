@@ -15,6 +15,7 @@ import { colors, themed, useThemeMode } from '../../theme';
 import { FONT, PressableScale, haptic } from '../../ui';
 import { t as tx } from '../../i18n';
 import { wheelIdx, wheelMove, wheelVal, type WheelSpec } from '../../utils/setPad';
+import type { PadAct } from '../../utils/setPhase';
 
 /** 눈금 하나의 폭(px) */
 export const WHEEL_TICK = 14;
@@ -38,7 +39,7 @@ const Ticks = memo(function Ticks({ step, count, major: majorN, mid: midN }: Whe
 });
 
 export function SetWheel({
-  cellKey, label, unit, value, spec, setDone, lastCell, nextFirst, onChange, onKeys, onNext, onDone, onClose, onRemove,
+  cellKey, label, unit, value, spec, setDone, act, no, lastCell, nextFirst, onChange, onKeys, onNext, onDone, onClose, onRemove,
 }: {
   /** 칸이 바뀌면 눈금 위치를 다시 잡는다 */
   cellKey: string;
@@ -50,6 +51,10 @@ export function SetWheel({
   value: number;
   spec: WheelSpec;
   setDone: boolean;
+  /** 빨간 버튼이 하는 일 — 세트 완료 · N세트 시작 · 확인(utils/setPhase padAct, 12/31: 시작 전에는 '세트 완료'가 없다) */
+  act: PadAct;
+  /** 고른 세트의 번호(1 부터) */
+  no: number;
   lastCell: boolean;
   /** 다음 칸(횟수)이 아직 비었다 — 빨간 버튼이 '세트 완료'가 아니라 '다음'이 된다(12/24 검수: 횟수가 빈 채로 '세트 완료'가 주인공이었다) */
   nextFirst?: boolean;
@@ -135,6 +140,7 @@ export function SetWheel({
   };
 
   const shown = `${value}`;
+  const main = act === 'start' ? tx('{v}세트 시작', { v: no }) : act === 'done' ? tx('세트 완료') : tx('확인');
   return (
     <View style={w.wrap} accessibilityLabel={tx('굴림자')}>
       <View style={w.head}>
@@ -207,9 +213,9 @@ export function SetWheel({
               <Text style={w.btnTxt} maxFontSizeMultiplier={1.2}>다음</Text>
             </PressableScale>
             <PressableScale haptic={false} style={[w.btn, w.btnDone]} onPress={onDone}
-              accessibilityRole="button" accessibilityLabel={setDone ? tx('확인') : tx('세트 완료')}>
-              {setDone ? null : <Ionicons name="checkmark" size={20} color={colors.onRed} />}
-              <Text style={w.doneTxt} maxFontSizeMultiplier={1.2}>{setDone ? '확인' : '세트 완료'}</Text>
+              accessibilityRole="button" accessibilityLabel={main}>
+              {act === 'ok' ? null : <Ionicons name={act === 'start' ? 'play' : 'checkmark'} size={act === 'start' ? 16 : 20} color={colors.onRed} />}
+              <Text noTr style={w.doneTxt} numberOfLines={1} maxFontSizeMultiplier={1.2}>{main}</Text>
             </PressableScale>
           </>
         )}
