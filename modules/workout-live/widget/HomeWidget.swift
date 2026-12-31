@@ -152,7 +152,7 @@ private struct Workout: View {
       }
       Text(f.title)
         .font(.system(size: 22, weight: .bold)).foregroundStyle(.white)
-        .lineLimit(2).minimumScaleFactor(0.72).multilineTextAlignment(.leading).padding(.top, 7)
+        .lineLimit(2).minimumScaleFactor(0.72).padding(.top, 7)
       Text(f.sub)
         .font(.system(size: 12.5, weight: .medium)).foregroundStyle(dim)
         .lineLimit(2).minimumScaleFactor(0.85).padding(.top, 3)
@@ -166,6 +166,8 @@ private struct Workout: View {
         Badge(mode: f.mode)
       }
     }
+    // 누르는 칸(Link) 안에서는 두 줄 글이 가운데로 모인다 — 왼쪽으로 못 박는다
+    .multilineTextAlignment(.leading)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
   }
 }
@@ -175,19 +177,22 @@ private struct Food: View {
   let protein: String
 
   var body: some View {
-    VStack(spacing: 9) {
+    VStack(spacing: 7) {
       ZStack {
         Circle().stroke(track, lineWidth: 8)
-        Circle().trim(from: 0, to: max(0.001, d.pct))
-          .stroke(d.over ? red : Color.white, style: StrokeStyle(lineWidth: 8, lineCap: .round))
-          .rotationEffect(.degrees(-90)).widgetAccentable()
+        if d.pct > 0 {
+          Circle().trim(from: 0, to: d.pct)
+            .stroke(d.over ? red : Color.white, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+            .rotationEffect(.degrees(-90)).widgetAccentable()
+        }
         VStack(spacing: 0) {
           Text(d.num).font(.system(size: 19, weight: .bold)).monospacedDigit().foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.6)
           Text("kcal").font(.system(size: 10, weight: .medium)).foregroundStyle(dim)
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 10)
       }
-      .frame(width: 78, height: 78)
+      // 선이 원 밖으로 반(4) 나간다. 작은 아이폰(SE · mini)에서는 글을 뺀 나머지 높이만큼만 — 위로 삐져나오지 않게
+      .padding(4).aspectRatio(1, contentMode: .fit).frame(maxWidth: 86, maxHeight: 86)
       VStack(spacing: 5) {
         Text(d.label).font(.system(size: 12, weight: .semibold)).foregroundStyle(dim).lineLimit(1).minimumScaleFactor(0.75)
         HStack(spacing: 6) {
