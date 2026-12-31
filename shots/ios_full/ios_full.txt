@@ -1,0 +1,126 @@
+Xcode 26.6
+Build version 17F113
+** BUILD SUCCEEDED **
+LiveActivity.appex
+dd/Build/Products/Release-iphonesimulator/app.app/React-timing_privacy.bundle/PrivacyInfo.xcprivacy
+dd/Build/Products/Release-iphonesimulator/app.app/ExpoSystemUI_privacy.bundle/PrivacyInfo.xcprivacy
+dd/Build/Products/Release-iphonesimulator/app.app/ReachabilitySwift.bundle/PrivacyInfo.xcprivacy
+dd/Build/Products/Release-iphonesimulator/app.app/FBLPromises_Privacy.bundle/PrivacyInfo.xcprivacy
+dd/Build/Products/Release-iphonesimulator/app.app/PlugIns/LiveActivity.appex/PrivacyInfo.xcprivacy
+dd/Build/Products/Release-iphonesimulator/app.app/ExpoObserve_privacy.bundle/PrivacyInfo.xcprivacy
+dd/Build/Products/Release-iphonesimulator/app.app/ExpoConstants_privacy.bundle/PrivacyInfo.xcprivacy
+dd/Build/Products/Release-iphonesimulator/app.app/React-cxxreact_privacy.bundle/PrivacyInfo.xcprivacy
+dd/Build/Products/Release-iphonesimulator/app.app/GTMAppAuth_Privacy.bundle/PrivacyInfo.xcprivacy
+dd/Build/Products/Release-iphonesimulator/app.app/RevenueCat.bundle/PrivacyInfo.xcprivacy
+dd/Build/Products/Release-iphonesimulator/app.app/ExpoAppMetrics_privacy.bundle/PrivacyInfo.xcprivacy
+dd/Build/Products/Release-iphonesimulator/app.app/ExpoApplication_privacy.bundle/PrivacyInfo.xcprivacy
+dd/Build/Products/Release-iphonesimulator/app.app/GTMSessionFetcher_Core_Privacy.bundle/PrivacyInfo.xcprivacy
+dd/Build/Products/Release-iphonesimulator/app.app/GoogleSignIn.bundle/PrivacyInfo.xcprivacy
+dd/Build/Products/Release-iphonesimulator/app.app/RNViewShotPrivacyInfo.bundle/PrivacyInfo.xcprivacy
+dd/Build/Products/Release-iphonesimulator/app.app/AppAuthCore_Privacy.bundle/PrivacyInfo.xcprivacy
+dd/Build/Products/Release-iphonesimulator/app.app/GoogleUtilities_Privacy.bundle/PrivacyInfo.xcprivacy
+dd/Build/Products/Release-iphonesimulator/app.app/PrivacyInfo.xcprivacy
+dd/Build/Products/Release-iphonesimulator/app.app/ExpoNotifications_privacy.bundle/PrivacyInfo.xcprivacy
+dd/Build/Products/Release-iphonesimulator/app.app/PurchasesHybridCommon.bundle/PrivacyInfo.xcprivacy
+dd/Build/Products/Release-iphonesimulator/app.app/Frameworks/React.framework/PrivacyInfo.xcprivacy
+dd/Build/Products/Release-iphonesimulator/app.app/Frameworks/ReactNativeDependencies.framework/ReactNativeDependencies_folly.bundle/PrivacyInfo.xcprivacy
+dd/Build/Products/Release-iphonesimulator/app.app/Frameworks/ReactNativeDependencies.framework/ReactNativeDependencies_SocketRocket.bundle/PrivacyInfo.xcprivacy
+dd/Build/Products/Release-iphonesimulator/app.app/Frameworks/ReactNativeDependencies.framework/ReactNativeDependencies_glog.bundle/PrivacyInfo.xcprivacy
+dd/Build/Products/Release-iphonesimulator/app.app/Frameworks/ReactNativeDependencies.framework/ReactNativeDependencies_boost.bundle/PrivacyInfo.xcprivacy
+dd/Build/Products/Release-iphonesimulator/app.app/Frameworks/ExpoFileSystem.framework/expo-file-system_ExpoFileSystem.bundle/PrivacyInfo.xcprivacy
+dd/Build/Products/Release-iphonesimulator/app.app/RNCAsyncStorage_resources.bundle/PrivacyInfo.xcprivacy
+dd/Build/Products/Release-iphonesimulator/app.app/EASClient_privacy.bundle/PrivacyInfo.xcprivacy
+dd/Build/Products/Release-iphonesimulator/app.app/Promises_Privacy.bundle/PrivacyInfo.xcprivacy
+== 앱
+{
+  "NSPrivacyAccessedAPITypes" => [
+    0 => {
+      "NSPrivacyAccessedAPIType" => "NSPrivacyAccessedAPICategoryUserDefaults"
+      "NSPrivacyAccessedAPITypeReasons" => [
+        0 => "CA92.1"
+        1 => "C56D.1"
+        2 => "1C8F.1"
+      ]
+    }
+    1 => {
+      "NSPrivacyAccessedAPIType" => "NSPrivacyAccessedAPICategoryFileTimestamp"
+      "NSPrivacyAccessedAPITypeReasons" => [
+        0 => "C617.1"
+      ]
+    }
+    2 => {
+      "NSPrivacyAccessedAPIType" => "NSPrivacyAccessedAPICategorySystemBootTime"
+      "NSPrivacyAccessedAPITypeReasons" => [
+        0 => "35F9.1"
+      ]
+    }
+  ]
+  "NSPrivacyCollectedDataTypes" => [
+  ]
+  "NSPrivacyTracking" => false
+  "NSPrivacyTrackingDomains" => [
+  ]
+}
+== 위젯
+Assets.car
+Info.plist
+LiveActivity
+PrivacyInfo.xcprivacy
+{
+  "NSPrivacyAccessedAPITypes" => [
+    0 => {
+      "NSPrivacyAccessedAPIType" => "NSPrivacyAccessedAPICategoryUserDefaults"
+      "NSPrivacyAccessedAPITypeReasons" => [
+        0 => "1C8F.1"
+      ]
+    }
+  ]
+  "NSPrivacyCollectedDataTypes" => [
+  ]
+  "NSPrivacyTracking" => false
+}
+{
+  "BuildMachineOSBuild" => "25G342"
+  "CFBundleDevelopmentRegion" => "en"
+  "CFBundleDisplayName" => "LiveActivity"
+  "CFBundleExecutable" => "LiveActivity"
+  "CFBundleIdentifier" => "com.militaryfriends.militarytracker.LiveActivity"
+  "CFBundleInfoDictionaryVersion" => "6.0"
+  "CFBundleName" => "LiveActivity"
+  "CFBundlePackageType" => "XPC!"
+  "CFBundleShortVersionString" => "1.1.5"
+  "CFBundleSupportedPlatforms" => [
+    0 => "iPhoneSimulator"
+  ]
+  "CFBundleVersion" => "1"
+  "DTCompiler" => "com.apple.compilers.llvm.clang.1_0"
+  "DTPlatformBuild" => "23F81a"
+  "DTPlatformName" => "iphonesimulator"
+  "DTPlatformVersion" => "26.5"
+  "DTSDKBuild" => "23F81a"
+  "DTSDKName" => "iphonesimulator26.5"
+  "DTXcode" => "2660"
+  "DTXcodeBuild" => "17F113"
+  "MinimumOSVersion" => "16.2"
+  "NSExtension" => {
+    "NSExtensionPointIdentifier" => "com.apple.widgetkit-extension"
+  }
+  "RCTNewArchEnabled" => true
+  "UIDeviceFamily" => [
+    0 => 1
+    1 => 2
+  ]
+}
+  "CFBundleAllowMixedLocalizations" => true
+  "CFBundleInfoDictionaryVersion" => "6.0"
+  "CFBundleShortVersionString" => "1.1.5"
+  "CFBundleVersion" => "1"
+  "DTPlatformVersion" => "26.5"
+  "LSMinimumSystemVersion" => "12.0"
+  "MinimumOSVersion" => "16.4"
+    "NSAllowsLocalNetworking" => true
+  "NSCameraUsageDescription" => "사진으로 내 몸 맞추기에서 정면 · 옆 사진을 찍을 때, 식단 기록에서 음식 · 상품 바코드 · 영양성분표를 찍을 때, 의견에 사진을 붙일 때 카메라를 사용합니다. 내 몸 사진은 기기 안에서만 처리되고 저장되거나 전송되지 않습니다."
+  "NSFaceIDUsageDescription" => "저장된 로그인 정보로 빠르게 로그인하고 앱 잠금을 푸는 데 Face ID를 사용합니다."
+  "NSHealthShareUsageDescription" => "체중 · 걸음 수 · 활동 칼로리 · 심박과 워치로 기록한 운동을 건강 앱에서 가져와 내 몸 변화와 운동 기록에 보여 줍니다. 광고에 쓰지 않습니다."
+  "NSHealthUpdateUsageDescription" => "끝낸 운동을 건강 앱에 기록해 Apple Watch · 피트니스 앱에서도 볼 수 있게 합니다."
+  "NSLocalNetworkUsageDescription" => "Expo Dev Launcher uses the local network to discover and connect to development servers running on your computer."
