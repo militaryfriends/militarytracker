@@ -165,3 +165,10 @@ test('조심할 것의 안내 문장은 네 언어가 다 있다', () => {
     if (c.say) for (const l of ['ko', 'en', 'ja', 'zh'] as const) assert.ok(c.say[l]?.length > 5, `${c.key} ${l}`);
   }
 });
+
+test('1.1.4 가 스토어에 있는 동안 서버가 설정 문서를 건드리지 않는다 (12/31: 다시 켜기가 겹쳐 아이폰이 꺼질 수 있다)', () => {
+  const src = readFileSync('functions/src/otaNudge.ts', 'utf8');
+  const until = src.match(/const NUDGE_UNTIL = Date\.parse\('([^']+)'\)/)![1];
+  assert.ok(Date.parse(until) <= Date.parse('2026-12-31T20:00:00+09:00'));
+  assert.match(src, /if \(Date\.now\(\) > NUDGE_UNTIL\) return;/);
+});

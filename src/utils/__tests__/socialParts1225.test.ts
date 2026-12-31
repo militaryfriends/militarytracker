@@ -9,9 +9,9 @@ import { SOCIAL } from '../../config/social';
 
 const read = (p: string): string => readFileSync(p, 'utf8');
 
-test('버튼은 꺼져 있다 — 진짜 폰에서 로그인해 보기 전에는 시험을 켠 폰에만 보인다(안 돌려 본 버튼이 심사 · 유저에게 보이지 않게)', () => {
-  assert.equal(SOCIAL.google, false);
-  assert.equal(SOCIAL.apple, false);
+test('구글 · 애플 버튼은 켜져 있다 — 12/31 대표 지시로 켰다(진짜 폰 로그인은 아직 못 봤다). 구글 · 애플로 가입한 사람이 생긴 뒤에는 끄지 않는다(끄면 다시 못 들어온다)', () => {
+  assert.equal(SOCIAL.google, true);
+  assert.equal(SOCIAL.apple, true);
   const src = read('src/services/socialAuth.ts');
   assert.match(src, /const test = await socialTestOn\(\);/);
   assert.match(src, /Platform\.OS === 'ios' && \(SOCIAL\.apple \|\| test\)/);
