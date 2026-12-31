@@ -87,7 +87,7 @@ export default function WidgetGuideScreen() {
 const s = themed(() => StyleSheet.create({
   lead: { fontSize: 14, color: colors.mid, lineHeight: 21, marginTop: 4 },
   // 그림은 늘 어두운 카드다 — 어두운 모드에서도 가장자리가 보이게 밝은 판에 얹는다
-  pic: { width: '100%', aspectRatio: 672 / 320, marginTop: 16, borderRadius: 24, borderWidth: 1, borderColor: colors.line2, overflow: 'hidden' },
+  pic: { width: '100%', maxWidth: 440, alignSelf: 'center', aspectRatio: 672 / 320, marginTop: 16, borderRadius: 24, borderWidth: 1, borderColor: colors.line2, overflow: 'hidden' },
   // 크기를 바깥 칸에 맡긴다 — 그림에 바로 비율을 주면 파일의 원래 높이가 먼저 들어와 길쭉해진다
   img: { width: '100%', height: '100%' },
   tabs: { marginTop: 14 },
