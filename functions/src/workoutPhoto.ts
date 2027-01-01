@@ -4,9 +4,13 @@
  *
  * AI 는 적힌 글자를 옮기기만 한다. 종목 맞추기 · 해 짐작 · 겹친 세트 지우기 · 단위 바꾸기는 앱의 코드가 한다(src/utils/importLog.ts).
  * 넣기 전에 회원이 보고 고친다. 화면은 저장하지 않는다.
- * 기본은 꺼짐 — Firestore serverConfig/workoutPhoto { enabled: true } (이 화면을 AI 에 보내는 것이 개인정보처리방침에 적힌 뒤 켠다).
+ * 2027년 1월 9일(방침 1.7 시행일)부터 모두에게 저절로 열린다(대표 1/2). Firestore serverConfig/workoutPhoto { enabled: false } 면 그날이 지나도 닫히고, true 면 그 전에도 열린다.
  * 순수 함수만 둔다(시험: src/utils/__tests__/importLog0102.test.ts).
  */
+/** 모두에게 여는 때 — 방침 1.7 의 시행일과 같다(앱 PRIVACY_NEXT_FROM) */
+export const SCREENS_OPEN = Date.parse('2027-01-09T00:00:00+09:00');
+export const screensOpen = (flag: unknown, now: number): boolean => flag === true || (flag !== false && now >= SCREENS_OPEN);
+
 /** 한 번에 보내는 화면 수 */
 export const SCREENS_MAX = 4;
 /** 붙여 넣은 글 */

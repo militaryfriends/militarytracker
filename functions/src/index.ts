@@ -67,7 +67,7 @@ import {
 import { fitMeal } from './dietFit';
 import { dietDishes, foodRules } from './dietFoods';
 import { LABEL_SCHEMA, LABEL_SYSTEM, normalizeLabel } from './labelPhoto';
-import { normalizeScreens, SCREENS_MAX, SCREENS_SCHEMA, SCREENS_SYSTEM, TEXT_MAX } from './workoutPhoto';
+import { normalizeScreens, screensOpen, SCREENS_MAX, SCREENS_SCHEMA, SCREENS_SYSTEM, TEXT_MAX } from './workoutPhoto';
 import { allowedNumbers } from './coach/validate';
 
 // 12/14 키 교체(옛 키 폐기로 AI 전부 401) — 비밀값을 새로 넣으면 소스가 바뀌어야 재배포가 새 버전에 묶인다(같으면 'No changes')
@@ -846,8 +846,9 @@ async function workoutScreens(req: CallableRequest<CoachReq>) {
   if (!uid) throw new HttpsError('unauthenticated', '로그인이 필요합니다.');
   const cfg = await db.collection('serverConfig').doc('workoutPhoto').get();
   // 모두에게 열기 전에 관리자는 먼저 써 본다(진짜 화면을 얼마나 잘 읽는지 · 폰에서 영상이 열리는지)
-  const admin = cfg.get('enabled') === true && cfg.get('iosVideo') === true ? false : (await db.collection('users').doc(uid).get()).get('role') === 'admin';
-  const enabled = admin || cfg.get('enabled') === true;
+  const open = screensOpen(cfg.get('enabled'), Date.now());
+  const admin = open && cfg.get('iosVideo') === true ? false : (await db.collection('users').doc(uid).get()).get('role') === 'admin';
+  const enabled = admin || open;
   const photos = Array.isArray(req.data?.screens?.photos) ? req.data.screens.photos.slice(0, SCREENS_MAX) : [];
   const memo = str(req.data?.screens?.text, TEXT_MAX).replace(TAGS, '').trim();
   if (!enabled || (!photos.length && !memo)) return { screens: { enabled, iosVideo: admin || cfg.get('iosVideo') === true } };

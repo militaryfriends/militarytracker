@@ -199,7 +199,10 @@ test('stack 은 코드 자리만 남긴다', () => {
 
 test('켜 둔 동안은 방침에 적혀 있어야 한다 — 방침 글 없이 도구만 합치거나, 시작하는 날만 바꾸면 여기서 걸린다', () => {
   if (!OBSERVE_ON) return;
-  const privacy = readFileSync('public/privacy.html', 'utf8');
+  // 이 기록은 1.6(공고 2026-12-25)에서 알렸다. 공고 · 바뀐 점은 1.6 판에서, 지금 판에는 표 줄과 시작하는 날이 남아 있는지 본다
+  const nowPage = readFileSync('public/privacy.html', 'utf8');
+  assert.match(nowPage, /<tr><td>오류 · 비정상 종료 기록<\/td><td>오류의 종류[^\n]*2027년 1월 24일부터/);
+  const privacy = readFileSync('public/privacy-1-6.html', 'utf8');
   assert.match(privacy, /<tr><td>오류 · 비정상 종료 기록<\/td><td>오류의 종류/);
   const from = privacy.match(/시행일 (\d{4}-\d{2}-\d{2})/)?.[1];
   assert.ok(from && OBSERVE_FROM >= Date.parse(`${from}T00:00:00+09:00`));

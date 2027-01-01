@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { readCsv, readText, readWhen } from '../importText';
 import { already, draftFromLog, draftOf, joinScreens, knownEx, logOf, matchEx, partsTitle, prLost, ready, setsIn, statsAdd, statsDrop, toKg, type PhotoDay } from '../importLog';
 import { screenReader } from '../screenReader';
-import { normalizeScreens, SCREENS_SYSTEM } from '../../../functions/src/workoutPhoto';
+import { normalizeScreens, screensOpen, SCREENS_OPEN, SCREENS_SYSTEM } from '../../../functions/src/workoutPhoto';
+import { PRIVACY_NEXT_FROM } from '../../config/entitlements';
 import type { WorkoutLog } from '../../types';
 
 const T = '2027-01-02';
@@ -81,6 +82,11 @@ test('서버 답 고르기 — 안 한 세트 · 숫자가 아닌 것은 버리�
   assert.deepEqual(r, [{ y: 2026, m: 12, d: 28, title: '가슴', min: 62, unit: 'kg', exs: [{ name: '벤치프레스', sets: [{ w: 60, r: 10, no: 1 }] }, { name: '랫풀다운', sets: [], count: 4, vol: 2400 }] }]);
   assert.deepEqual(normalizeScreens(null), []);
   assert.match(SCREENS_SYSTEM, /짐작하지 않고/);
+});
+
+test('모두에게 여는 때 — 방침 1.7 시행일부터 저절로, 끄면 언제든 닫힌다', () => {
+  assert.equal(SCREENS_OPEN, PRIVACY_NEXT_FROM);
+  assert.deepEqual([undefined, true, false].map((f) => [screensOpen(f, SCREENS_OPEN - 1), screensOpen(f, SCREENS_OPEN)]), [[false, true], [true, true], [false, false]]);
 });
 
 test('우리 기록으로 — 그날 낮에 놓고, 겹치면 1초씩 앞으로, 오늘이면 지금보다 앞', () => {
