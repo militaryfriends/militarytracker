@@ -7,7 +7,7 @@
  * 칼로리는 하루 목표 · 예상 몸 계산(엔진)에 넣지 않는다 — 기구 표시가 부풀려져 있고 사람마다 오차가 커서, 참고 범위로만 보인다.
  */
 
-export type CardioMachine = 'incline' | 'stair' | 'treadmill';
+export type CardioMachine = 'incline' | 'stair' | 'treadmill' | 'walk' | 'bike';
 
 export interface CardioStep {
   /** 분 */
@@ -31,6 +31,8 @@ export interface CardioRoutine {
   basis: string;
   /** 무릎 부담을 낮춘 판 */
   easy?: boolean;
+  /** 아픈 곳(무릎 · 발목 · 고관절 · 허리)을 골라 둔 동안에도 고를 수 있는 것 — 뛰거나 오르지 않는다(1/1) */
+  low?: boolean;
   /** 기구 메모 */
   note?: string;
 }
@@ -39,6 +41,8 @@ export const MACHINE_LABEL: Record<CardioMachine, string> = {
   incline: '러닝머신 경사 걷기',
   stair: '천국의 계단',
   treadmill: '러닝머신',
+  walk: '평지 걷기',
+  bike: '실내 자전거',
 };
 
 export const CARDIO_ROUTINES: CardioRoutine[] = [
@@ -61,6 +65,32 @@ export const CARDIO_ROUTINES: CardioRoutine[] = [
     kcal80: 240,
     basis: 'ACSM 보행식 · 80kg · 30분 계산값',
     easy: true,
+    low: true,
+  },
+  // 경사가 안 되는 기구만 있을 때(1/1 회원 의견: "런닝머신 인클라인 설정 불가능하여 다른 유산소로 대체하기를 원합니다")
+  //  · 평지 시속 6 = ACSM 보행식 0.1 × 100m/분 + 3.5 = 13.5ml/kg/분 → 80kg 30분 162
+  //  · 실내 자전거 60와트 = Compendium 2024 01216(5.0 MET) → 80kg 30분 210
+  {
+    id: 'cardio_walk30',
+    name: '평지 빠르게 걷기 30분',
+    machine: 'walk',
+    desc: '경사 없이 빠르게 걷는다. 러닝머신에서도, 밖에서도 할 수 있다.',
+    steps: [{ min: 30, set: '경사 0 · 시속 6' }],
+    kcal80: 160,
+    basis: 'ACSM 보행식 · 80kg · 30분 계산값',
+    low: true,
+    note: '시속 6이 빠르면 5.5로. 밖에서는 말은 할 수 있지만 노래는 힘든 빠르기로',
+  },
+  {
+    id: 'cardio_bike30',
+    name: '실내 자전거 30분',
+    machine: 'bike',
+    desc: '앉아서 페달을 돌린다. 발이 땅을 치지 않아 무릎에 오는 충격이 작다.',
+    steps: [{ min: 30, set: '60와트 안팎' }],
+    kcal80: 210,
+    basis: 'Compendium 5.0 MET · 80kg · 30분 계산값',
+    low: true,
+    note: '와트가 안 보이는 기구면, 말은 할 수 있지만 노래는 힘든 단계로',
   },
   {
     id: 'cardio_stair30',

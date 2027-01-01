@@ -11,7 +11,7 @@ const read = (p: string) => readFileSync(p, 'utf8');
 const DAY1 = Date.parse('2027-01-01T00:00:00+09:00');
 
 test("홈에서 묻는 사람: 인증된 이메일인데 명단에 없으면 출시일부터 2월 말까지, 로그인 방법과 상관없이", () => {
-  const google = { verified: true, email: 'a@gmail.com', waited: false };
+  const google = { email: 'a@gmail.com', waited: false };
   assert.equal(app.askSignup({ ...google, waitlist: 'none', now: DAY1 }), true);
   assert.equal(app.askSignup({ ...google, waitlist: 'none', now: DAY1 - 1 }), false);
   assert.equal(app.askSignup({ ...google, waitlist: 'none', now: app.SIGNUP_ASK_UNTIL - 1 }), true);
@@ -20,10 +20,9 @@ test("홈에서 묻는 사람: 인증된 이메일인데 명단에 없으면 출
   assert.equal(app.askSignup({ ...google, now: DAY1 }), false);
   assert.equal(app.askSignup({ ...google, waited: true, now: DAY1 }), true);
   // 이미 있거나 쓴 사람에게는 묻지 않는다
-  for (const waitlist of ['eligible', 'claimed']) for (const verified of [true, false]) assert.equal(app.askSignup({ ...google, verified, waitlist, waited: true, now: DAY1 }), false);
+  for (const waitlist of ['eligible', 'claimed']) assert.equal(app.askSignup({ ...google, waitlist, waited: true, now: DAY1 }), false);
   // 전부터 묻던 사람(인증 전 · 이메일 없음 · 애플 가림)은 날짜와 상관없이 그대로
   for (const now of [DAY1 - 9e9, DAY1, app.SIGNUP_ASK_UNTIL + 9e9]) {
-    assert.equal(app.askSignup({ ...google, verified: false, now }), true);
     assert.equal(app.askSignup({ ...google, email: null, now }), true);
     assert.equal(app.askSignup({ ...google, email: 'x9@privaterelay.appleid.com', waitlist: 'none', now }), true);
   }
@@ -56,21 +55,22 @@ test('결제창 앞: 새로 시작하는 사람에게만, 닫은 적 없을 때 
   assert.notEqual(app.askedBuyKey('u'), app.noSignupKey('u'));
 });
 
-test('이메일로만 신청한 사람(12/30): 인증 전이면 이메일과 번호 중에 고르고, 메일 화면이 확인된 답을 받는다', () => {
+test('로그인한 이메일은 인증 메일 없이 확인하고(1/1), 창은 번호 하나만 묻는다', () => {
   const w = read('src/components/WaitlistPhone.tsx');
-  assert.match(w, /emailVerified === false \? 'pick' : 'phone'/);
-  assert.match(w, /onPress=\{\(\) => void sendMail\(\)\}[^>]*>\s*<Text style=\{s\.pickTxt\}>이메일</);
-  assert.match(w, /refreshIdToken\(\)[\s\S]{0,200}refreshSub\(\{ claim: true \}\)/);
+  assert.doesNotMatch(w, /emailVerified|resendVerification|메일함/);
+  assert.match(w, /!useAuthStore\.getState\(\)\.user\?\.sub\?\.waitlist\) \{\s*refreshSub\(\{ claim: true \}\)/);
   assert.match(w, /setOfferPage\(true\);\s*return \(\) => setOfferPage\(false\);/);
   for (const p of ['app/subscribe.tsx', 'src/components/WaitlistNote.tsx']) assert.doesNotMatch(read(p), /휴대폰 번호로 (확인|무료)/, p);
-  assert.match(read('app/auth/signup.tsx'), /가입하시면 이 주소로 인증 메일이 가요\./);
+  assert.match(read('app/auth/signup.tsx'), /사전 신청하셨다면 그때 적은 이메일로 가입해 주세요\./);
 });
 
 test('다시 묻기: 14일 무료 · 구독 중에는 자격을 걸지 않고, 돌아올 때도 다시 묻는다', () => {
   const s = read('src/services/session.ts');
-  assert.match(s, /atStart = false\) \{\n[^\n]*\n  if \(isProSub\([^\n]*return;/);
+  assert.match(s, /checkWaitlist\(u: User, sub: User\['sub'\]\) \{\n[^\n]*\n  if \(isProSub\([^\n]*return;/);
   assert.match(s, /now < SIGNUP_ASK_UNTIL \? 1 : 24/);
-  assert.doesNotMatch(s, /fu\.emailVerified !== false/);
+  assert.doesNotMatch(s, /emailVerified/);
+  // 서버가 대신 확인한 사람도 한 번은 창으로 듣는다
+  assert.match(s, /else if \(sub\) void tellOffer\(u\.uid, sub\);/);
   // 늦게 온 옛 답이 방금 시작한 구독을 덮지 않는다
   assert.match(s, /if \(isProSub\(useAuthStore\.getState\(\)\.user\?\.sub\) && !isProSub\(next\)\) return;/);
 });

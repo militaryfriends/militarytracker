@@ -76,14 +76,15 @@ export default function RoutineListScreen() {
   const lv = (profile?.level ?? 2) as 1 | 2 | 3;
   // 감량 방식(최대 감량 · 근육 유지 감량)이면 유산소를 맨 위에, 추천 하나에 표시
   const pain = useAppStore((s) => s.care.pain);
-  const rec = cardioRec(profile, project, pain);
+  const cardioPick = useAppStore((s) => s.cardioPick);
+  const rec = cardioRec(profile, project, pain, cardioPick);
   const cardio = useMemo(() => searchCardio(CARDIO_ROUTINES, q), [q]);
   const cardioSection = cardio.length > 0 ? (
     <>
       <SectionHead title="체중 감량 · 유산소" desc={rec ? tx('내 감량 계획엔 {perWeek} · 근력 운동 뒤나 쉬는 날에', { perWeek: rec.perWeek }) : '근력 운동 뒤나 쉬는 날에, 기구 설정 그대로 따라 해요'} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.row} style={[s.rowScroll, { marginBottom: 6 }]}>
         {cardio.map((c) => (
-          <CardioCard key={c.id} c={c} recommended={rec?.routine.id === c.id} onPress={() => go(`/routine/cardio/${c.id}`)} />
+          <CardioCard key={c.id} c={c} tag={rec?.routine.id === c.id ? (rec.mine ? '내 유산소' : '추천') : undefined} onPress={() => go(`/routine/cardio/${c.id}`)} />
         ))}
       </ScrollView>
     </>
@@ -237,15 +238,15 @@ function FocusCard({ r, lv, attached, grid, onPress }: { r: Routine; lv: 1 | 2 |
   );
 }
 
-function CardioCard({ c, recommended, onPress }: { c: CardioRoutine; recommended: boolean; onPress: () => void }) {
+function CardioCard({ c, tag, onPress }: { c: CardioRoutine; tag?: string; onPress: () => void }) {
   useThemeMode();
   const sets = [...new Set(c.steps.map((x) => tr(x.set)))].join(' ↔ ');
   return (
     <PressableScale scaleTo={PRESS_SCALE.card} style={s.fCard} onPress={onPress}
-      accessibilityRole="button" accessibilityLabel={tx('{name}, {cardioMinutes}분, {sets}{v}', { name: tr(c.name), cardioMinutes: cardioMinutes(c), sets, v: recommended ? tr(', 추천') : '' })}>
+      accessibilityRole="button" accessibilityLabel={tx('{name}, {cardioMinutes}분, {sets}{v}', { name: tr(c.name), cardioMinutes: cardioMinutes(c), sets, v: tag ? `, ${tr(tag)}` : '' })}>
       <View style={s.fThumb}>
         <CardioMedia machine={c.machine} rounded={0} style={s.fThumbImg} />
-        {recommended ? <View style={s.cRec}><Text style={s.cRecTxt}>추천</Text></View> : null}
+        {tag ? <View style={s.cRec}><Text style={s.cRecTxt}>{tag}</Text></View> : null}
       </View>
       <Text style={s.fName} numberOfLines={2}>{c.name}</Text>
       <Text style={s.fMeta} numberOfLines={2}>{tx('{cardioMinutes}분 · {sets}', { cardioMinutes: cardioMinutes(c), sets })}</Text>

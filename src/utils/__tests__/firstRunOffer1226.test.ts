@@ -49,9 +49,9 @@ test("서버: 기다릴 때는 자격도 '명단에 없음'도 적지 않는다"
   assert.ok(/sub === 'held'\) throw new HttpsError\('failed-precondition', PHONE_RESTART/.test(s));
 });
 
-test('앱: 옛 코드가 적은 하루 표시에 막히지 않고, 켤 때는 이메일 인증 전이어도 묻는다', () => {
+test('앱: 옛 코드가 적은 하루 표시에 막히지 않고, 이메일 인증 전이어도 묻는다', () => {
   const s = read('src/services/session.ts');
   assert.ok(s.includes('`mt-wl-check2:${uid}`') && !s.includes('`mt-wl-check:${uid}`'));
-  assert.ok(s.includes('void checkWaitlist(u, sub, true);'));
-  assert.ok(s.includes('if ((!verified && !atStart) || auth.currentUser?.uid !== u.uid) return;'));
+  assert.ok(s.includes('void checkWaitlist(u, sub);'));
+  assert.ok(s.includes('if (auth.currentUser?.uid !== u.uid) return;'));
 });

@@ -250,7 +250,7 @@ export async function healthHeart(uid: string | null | undefined, start: Date, e
 function kindOf(log: Pick<WorkoutLog, 'dayIdx' | 'exercises'>): WorkoutKind {
   if (log.dayIdx !== CARDIO_DAY_IDX) return 'strength';
   const m = cardioById(log.exercises[0]?.id ?? '')?.machine;
-  return m === 'stair' ? 'stair' : m === 'treadmill' ? 'run' : 'walk';
+  return m === 'stair' ? 'stair' : m === 'treadmill' ? 'run' : m === 'bike' ? 'bike' : 'walk';
 }
 
 /**

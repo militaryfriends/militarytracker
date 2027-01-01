@@ -7,9 +7,11 @@
  *  · 처음(레벨 1)이거나 BMI 30 이상이면 무릎 편한 판(경사 6)부터.
  *  · 무릎 · 발목 · 고관절 · 허리가 아프다고 골라 두었으면(운동 조절) 역시 경사 6 — 이 판의 설명이 '무릎이 불편한 날'인데 이어져 있지 않았다(12/25).
  *  · 집에서만 운동하면(러닝머신 · 천국의 계단 없음) 추천하지 않는다.
+ *  · 회원이 다른 유산소를 골라 두었으면(appStore.cardioPick) 그것을 보인다(1/1 회원 의견: 경사가 안 되는 러닝머신).
+ *    아픈 곳이 있는 동안은 뛰거나 오르는 것(low 가 아닌 것)은 고른 것이어도 미룬다 — 다 나으면 다시 그것으로 돌아온다.
  * 칼로리는 엔진(하루 목표 · 예상 몸)에 넣지 않는다 — 참고 표시만(src/data/cardio.ts).
  */
-import { cardioById, type CardioRoutine } from '../data/cardio';
+import { CARDIO_ROUTINES, cardioById, type CardioRoutine } from '../data/cardio';
 import type { Joint } from '../data/joints';
 import { expectedPoint, youngForFastCut, type Strategy } from './projection';
 import { tailOf } from './reach';
@@ -21,6 +23,10 @@ export interface CardioRec {
   perWeek: string;
   /** 한 줄 이유 */
   why: string;
+  /** 회원이 직접 고른 것인가 */
+  mine: boolean;
+  /** 우리가 권하는 것 — 고른 것이 있어도 목록에 '추천'으로 보인다 */
+  base: CardioRoutine;
 }
 
 const num = (v?: string | number | null) => {
@@ -54,24 +60,37 @@ export function cardioStrategy(p: UserProfile, project?: BodyProject | null): St
 /** 걷기 · 계단에서 힘이 실리는 곳 */
 const WALK_JOINTS: readonly Joint[] = ['knee', 'ankle', 'hip', 'back'];
 
-/** 이 사람한테 유산소를 추천할지 — 아니면 null. pain = 지금 아프다고 골라 둔 곳 */
-export function cardioRec(p: UserProfile | null | undefined, project?: BodyProject | null, pain: readonly Joint[] = []): CardioRec | null {
+const soreLegs = (pain: readonly Joint[]): boolean => pain.some((j) => WALK_JOINTS.includes(j));
+
+/** 바꿔 고를 수 있는 유산소 — 아픈 곳이 있는 동안은 뛰거나 오르지 않는 것만 */
+export const cardioChoices = (pain: readonly Joint[] = []): CardioRoutine[] =>
+  (soreLegs(pain) ? CARDIO_ROUTINES.filter((c) => c.low) : [...CARDIO_ROUTINES]);
+
+/** 이 사람한테 유산소를 추천할지 — 아니면 null. pain = 지금 아프다고 골라 둔 곳 · pick = 회원이 골라 둔 유산소 */
+export function cardioRec(p: UserProfile | null | undefined, project?: BodyProject | null, pain: readonly Joint[] = [], pick?: string | null): CardioRec | null {
   if (!p) return null;
   const strategy = cardioStrategy(p, project);
   if (strategy !== 'cut_fast' && strategy !== 'cut') return null;
   if (p.env === 'home') return null;
 
   const bmi = bmiOf(p);
-  const sore = pain.some((j) => WALK_JOINTS.includes(j));
+  const sore = soreLegs(pain);
   const gentle = sore || p.level === 1 || (bmi != null && bmi >= 30);
   const id = gentle ? 'cardio_incline_easy' : strategy === 'cut_fast' ? 'cardio_stair_interval' : 'cardio_incline30';
-  const routine = cardioById(id);
-  if (!routine) return null;
+  const base = cardioById(id);
+  if (!base) return null;
+  const own = pick ? cardioChoices(pain).find((c) => c.id === pick) : undefined;
+  const routine = own ?? base;
+  const mine = !!own && own.id !== base.id;
 
   return {
     routine,
     perWeek: strategy === 'cut_fast' ? '주 3~4회' : '주 2~3회',
-    why: sore
+    mine,
+    base,
+    why: mine
+      ? '직접 고른 유산소예요. 근력 운동 뒤나 쉬는 날에 해요'
+      : sore
       ? '아픈 곳이 있는 동안은 경사를 낮춰 걸어요'
       : gentle
       ? '처음엔 경사를 낮춰 무릎 부담 없이 시작해요'

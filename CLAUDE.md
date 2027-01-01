@@ -398,12 +398,12 @@ npm run secrets:pull     # 금고 → 이 기기
   **12/13: 관리자가 앱에서 실시간으로** — 같은 화면 맨 위 '혜택 기간'(신청일 기준 · 모두 3개월 · 모두 1개월, `serverConfig/waitlist.mode`, `subGrant({ waitlistMode })`)과 '한 명 추가'.
   방식을 바꾸면 '무료 받기' 전인 확인된 계정(`sub.waitlist` eligible)의 `waitlistDays` 를 서버가 바로 고쳐 쓴다(앱이 users 문서를 구독해 화면 · 결제창이 바로 바뀜). 무료 기간을 시작한 사람(claimed)은 못 바꾼다.
   **한 신청자는 한 계정만**(12/29 대표) — 이메일이나 번호가 하나라도 겹치는 신청은 모두 한 사람으로 묶고(`waitlistPure.ts` `sameApplicant`, 항목의 `rows`), 무료를 시작한 뒤 탈퇴한 신청은 `spent` 로 남긴다. `rows` 는 명단을 넣을 때 쌓이니, 서버를 올린 뒤 명단을 한 번 더 넣어야 예전 명단에도 적용된다.
-  인증된 가입 이메일이 명단에 있으면 접속 때 `subStatus({ claim: true, v: OFFER_V })` 로 자동 지급(`sub.waitlist` claimed · none).
+  로그인한 이메일이 명단에 있으면 접속 때 `subStatus({ claim: true, v: OFFER_V })` 로 자동 확인(`sub.waitlist` eligible · none). **인증 메일을 눌렀는지는 보지 않는다**(2027-01-01 출시 첫날, 인증 메일을 안 누른 대기자 64명이 멈춰 있었다). 이메일은 토큰 · Auth 의 것만 쓴다(users 문서의 email 은 본인이 고칠 수 있다). 대기자 현황을 열면 `confirmWaiting` 이 아직 안 물은 사람을 서버에서 대신 확인한다.
   `v` 를 안 보내는 옛 앱(1.1.4 빌드 속 코드)은 이 무료를 '맥스'라고 말해서 하루까지 미룬다(12/26, `offerPure.ts` `holdOffer`). 대기자에게 주는 것이 또 바뀌면 앱 · 서버의 `OFFER_V` 를 같이 올린다.
   **대기자에게 코드를 주지 않는다**(12/25 대표) — 이메일 · 번호가 명단과 맞으면 결제창을 연다. iOS 는 전용 상품 `mt_pro_monthly_wait3m` · `_wait1m`(`WAITLIST_IOS`, 도입 혜택 무료 3개월 · 1개월), Android 는 개발자 지정 혜택(태그). 애플 오퍼 코드 창고(`offerCodes`)는 지웠다.
-  번호로 확인하기는 **앱에서도 된다**(12/25, `src/components/WaitlistPhone.tsx` 팝업 — 구독 화면 '인증이 안 되시나요?' · 인증된 이메일이 명단에 없을 때).
+  번호로 확인하기는 **앱에서도 된다**(12/25, `src/components/WaitlistPhone.tsx` 팝업 — 로그인한 이메일이 명단에 없을 때).
   번호로는 무료 자격만 확인하고 무료 기간은 스토어 결제창에서 시작된다 — 앱 안에서 바로 구독을 여는 **코드** 칸은 여전히 두지 않는다(Apple 3.1.1).
-  인증 전 계정은 홈에 '사전 신청하셨나요?'가 뜨고, 메일 링크를 누르고 앱으로 돌아오면 다시 켜지 않아도 확인한다(`session.ts` `recheckVerified`).
+  명단에 없는 계정은 홈에 '사전 신청하셨나요?'가 뜨고, 그 창에서 번호로 확인한다. 못 물은 사람은 앱으로 돌아올 때 다시 묻는다(`session.ts` `recheckVerified`).
 - 새 콜러블을 만들지 않고 기존 콜러블에 붙였다(새 콜러블은 공개 호출 설정을 콘솔에서 따로 켜야 해서).
 - **초대 코드도 결제 수단 등록 뒤**(12/25 대표 결정) — 한국 시각 2027-01-01 0시부터 서버 시계로(`functions/src/offerPure.ts` `codeNeedsCard`, 앱 사본 `src/utils/waitlistOffer.ts`).
   `subRedeemPromo` 는 이용권 대신 `waitlist: 'eligible'` · `waitlistDays`(90 · 30) · `waitlistFrom: 'code'` 만 적고, 그다음은 대기자와 같은 길. 화면 글은 `byInviteCode(sub)` 로 가른다. 무료는 계정마다 한 번(`codeBlock`).
@@ -414,7 +414,7 @@ npm run secrets:pull     # 금고 → 이 기기
 - **구독 안내 창**(12/26 대표) — 무료로 쓰는 사람이 막힌 순간 넷에만 뜬다: 같은 부위 자세를 네 개째 보고 목록으로 돌아옴 · 같은 종목을 7일 안에 세 번째 봄 ·
   최고 기록을 세운 운동을 마침 · 저녁까지 적었는데 단백질이 20g 이상 모자람. 규칙은 `src/utils/subNudge.ts`(시험 `subNudge1226.test.ts`), 저장 · 상태는
   `src/services/subNudge.ts`, 창은 `src/components/SubNudge.tsx`(뿌리에 얹는 View, **Modal 로 바꾸지 말 것**). 7일에 한 번, 세 번 닫으면 30일을 쉰다.
-  대기자 명단을 아직 확인하지 못한 계정(이메일 인증 전)에는 안 뜬다. 홈의 '사전 신청하셨나요?'를 닫으면 신청하지 않은 것으로 보고 뜬다.
+  대기자 명단을 아직 확인하지 못한 계정에는 안 뜬다. 홈의 '사전 신청하셨나요?'를 닫으면 신청하지 않은 것으로 보고 뜬다.
   **끄기**: RevenueCat › Offerings › `default` › Metadata 에 `{ "sub_nudge": false }`. `appConfig/main` 에 칸을 더하면 규칙이 막아 관리자 화면의 저장이 깨진다.
   탭 위에 뜨는 Modal 을 새로 만들면 `usePopup(visible)` 한 줄을 넣는다(안 넣으면 이 창이 그 밑에 깔린다).
 
@@ -512,6 +512,8 @@ node scripts/coach-eval/run-live.cjs --tag <이름> --judge   # 실제 모델 �
   몸 정보는 주소가 아니라 `window.__MT_PF` 로 넣고, 결과는 메시지로 받아 **앱이** 저장한다(`photoFitHost.ts` — 받은 값은 모양 · 범위를 다시 본다).
   **웹(hosting)을 배포해야 앱의 이 화면도 바뀐다.** `/embed` 아래에는 로그인 없이 보여도 되는 화면만 둔다(라우팅 가드가 통과시킨다).
 - 패스키 · 소셜 로그인은 넣지 않았다(패스키는 도메인을 먼저 정해야 한다). 검토: claude.ai 프로젝트 `claude/militarytracker-biometric-plan.md`.
+
+- **유산소 바꾸기**(2027-01-01 회원 의견: 경사가 안 되는 러닝머신) — 유산소 화면의 '다른 유산소로 바꾸기'(`src/components/CardioSwap.tsx`). 고른 것은 `appStore.cardioPick`(기기에만)이고 오늘 탭 · 루틴 목록 · 유산소 화면이 모두 `cardioRec(profile, project, pain, cardioPick)` 로 같이 본다. 아픈 곳이 있는 동안은 `low` 만 고를 수 있고, 나으면 고른 것으로 돌아온다. 평지 걷기 · 자전거는 영상이 없어 아이콘(`hasClip`).
 
 ## 건강 앱 연동 — 스마트워치 (2026-12-14, 1.1.2 = nativeRev 4 빌드부터)
 

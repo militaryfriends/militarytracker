@@ -18,7 +18,7 @@ if (nativeRev() >= NATIVE_REV_HEALTH) {
 }
 
 /** ExerciseType */
-const TYPE: Record<WorkoutKind, number> = { strength: 70, walk: 79, stair: 69, run: 57 };
+const TYPE: Record<WorkoutKind, number> = { strength: 70, walk: 79, stair: 69, run: 57, bike: 9 };
 const PERMS = [
   { accessType: 'read', recordType: 'Weight' },
   { accessType: 'read', recordType: 'Steps' },

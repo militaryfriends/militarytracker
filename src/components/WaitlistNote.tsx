@@ -2,9 +2,7 @@
  * 사전 신청(대기자) · 초대 코드(2027-01-01부터) 무료 자격이 확인됐는데 아직 시작 전이면 홈에서 한 줄로 알려 준다(2026-11-28 대표 결정 · 문구).
  * 무료 기간은 결제 수단을 등록해야 시작된다 — 누르면 구독 화면. 시작하면(스토어 구독이 생기면) 저절로 사라진다.
  *
- * 12/25: 이메일 인증 전이면 '사전 신청하셨나요?'를 보인다. 인증해야 명단이 확인되는데, 가입할 때 인증 메일을 보낸다는 말이
- * 앱 어디에도 없어 모르고 지나갔다. 사전 신청을 안 한 사람은 닫으면 다시 안 뜬다.
- * 12/29: 신청한 이메일과 다른 이메일로 로그인한 사람에게도 묻는다(askSignup). 누르면 바로 확인 창이 열린다.
+ * 12/29: 신청한 이메일과 다른 이메일로 로그인한 사람에게 '사전 신청하셨나요?'를 묻는다(askSignup). 사전 신청을 안 한 사람은 닫으면 다시 안 뜬다. 누르면 바로 확인 창이 열린다.
  */
 import { useEffect, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
@@ -74,7 +72,7 @@ function AskNote({ waitlist, onPhone }: { waitlist?: string; onPhone: () => void
     return () => { live = false; };
   }, [uid]);
   const fu = auth.currentUser;
-  if (!uid || hidden || !askSignup({ waitlist, verified: fu?.emailVerified !== false, email: fu?.email, waited })) return null;
+  if (!uid || hidden || !askSignup({ waitlist, email: fu?.email, waited })) return null;
   return (
     <View style={[s.box, s.row]}>
       <PressableScale style={{ flex: 1 }} onPress={onPhone} accessibilityRole="button">

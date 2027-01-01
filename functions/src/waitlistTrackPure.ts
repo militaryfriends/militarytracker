@@ -36,8 +36,8 @@ export interface TrackPerson {
   store: 'ios' | 'android' | null;
   /** 무료 · 구독이 끝나거나 다음에 결제되는 때 */
   until: string | null;
-  /** before 에서만: 이메일 인증을 했나 */
-  verified?: boolean;
+  /** before 에서만: 지금 다른 이용권(코드 · 관리자 지급)을 쓰는 중이라 그것이 끝난 뒤 확인한다. 끝나는 날은 until */
+  using?: boolean;
 }
 export interface TrackTotals { applied: number; joined: number; card: number; paying: number }
 export interface Track {
@@ -123,7 +123,8 @@ export function trackWaitlist(a: {
       joinedAt: u.createdAt, cardAt: CARD_STAGES.includes(stage) ? a.cardAt.get(u.uid) ?? null : null,
       days: offerDay(hit ? hit.days : sub.waitlistDays ?? g?.days),
       store: sub.source === 'ios' || sub.source === 'android' ? sub.source : null,
-      until: early || stage === 'ready' ? null : sub.expiresAt,
+      until: (early && !isProSub(sub, now)) || stage === 'ready' ? null : sub.expiresAt,
+      ...(early && isProSub(sub, now) ? { using: true } : {}),
     });
   }
   const last = (p: TrackPerson): string => p.cardAt ?? p.joinedAt ?? '';
