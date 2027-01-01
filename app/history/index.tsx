@@ -5,9 +5,9 @@
  *  · 기기에는 운동 60건 · 식단 한 달쯤만 있다. 그 앞 달을 보면 서버에서 이어 읽는다(한 번 읽은 달은 다시 읽지 않는다)
  *  · 식단은 여기서 고치지 않는다. 고칠 수 있는 날(30일 안)이면 식단 탭의 그날로 보낸다
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, LayoutAnimation, StyleSheet, View } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '../../src/components/Text';
 import { Body, Screen, TopBar, useSafeBack } from '../../src/components/ui';
@@ -20,6 +20,7 @@ import { FONT, PressableScale, PRESS_SCALE } from '../../src/ui';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { useToday } from '../../src/hooks/useToday';
+import { holdForEdit, logsVersion } from '../../src/services/editLog';
 import { LOGS_KEEP } from '../../src/services/session';
 import { getWorkoutLogsBefore, localDate } from '../../src/services/workoutService';
 import { getMealsBetween } from '../../src/services/mealService';
@@ -63,11 +64,32 @@ export default function HistoryScreen() {
   const [again, setAgain] = useState(0);
   const ended = useRef(false);
   const gotMeals = useRef(new Set<string>());
-  const logs = useMemo(() => (older.length ? mergeByCreatedAt(mine, older, Infinity) : mine), [mine, older]);
+  // 연결 없이 적은 옛 운동은 기기 60건 밖이라 대기열에만 있다
+  const waiting = useAppStore((st) => st.pendingLogs);
+  const logs = useMemo(() => {
+    const have = new Set(mine.map((l) => l.createdAt));
+    const extra = waiting.filter((l) => l.userId === uid && !have.has(l.createdAt)).map((l) => ({ ...l, id: `local-${l.createdAt}` }));
+    return older.length || extra.length ? mergeByCreatedAt(mine, [...extra, ...older], Infinity).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)) : mine;
+  }, [mine, older, waiting, uid]);
   /** 이날부터는 기기 것이 맞다(식단 탭이 서버와 맞춘다). 그 앞은 여기서 읽는다 */
   const cut = useMemo(() => localDate(new Date(Date.now() - MEAL_BACK_DAYS * 86_400_000)), [today]); // eslint-disable-line react-hooks/exhaustive-deps
   const logsRef = useRef(logs);
   logsRef.current = logs;
+
+  // 지난 운동을 적거나 가져오거나 고치고 돌아오면 그날을 보이고, 이어 읽어 둔 옛 기록은 새로 읽는다
+  const ver = useRef(logsVersion());
+  useFocusEffect(useCallback(() => {
+    if (ver.current === logsVersion()) return;
+    ver.current = logsVersion();
+    ended.current = false;
+    setOlder([]);
+    setAgain((n) => n + 1);
+  }, []));
+  useEffect(() => {
+    if (!d || !/^\d{4}-\d{2}-\d{2}$/.test(d) || d > today) return;
+    setDay(d); setOpenId(null);
+    setSpan(d >= recentWeeks(today)[0][0] ? null : d.slice(0, 7));
+  }, [d, today]);
 
   useEffect(() => {
     if (!uid) return;
@@ -120,6 +142,7 @@ export default function HistoryScreen() {
     const last = to ? [...book.work, ...book.meal].filter((x) => x.startsWith(to)).sort().pop() : null;
     setDay(to ? last ?? `${to}-01` : today);
   }
+  const write = () => router.push(`/history/add?d=${day}` as never);
   const pick = (x: string) => { setDay(x); setOpenId(null); };
   const toggle = (id: string) => { open1(); setOpenId(openId === id ? null : id); };
 
@@ -183,10 +206,10 @@ export default function HistoryScreen() {
               <View key={id}>
                 <Row k={i ? '' : '운동'} title={line.title} main={line.main} sub={line.sub} open={openId === id} onPress={() => toggle(id)}
                   note={l.id?.startsWith('local-') ? (isHeld(rejects, l.createdAt) ? '올리지 못함' : '동기화 대기') : undefined} />
-                {openId === id ? <View style={under()}><LogDetail log={l} /></View> : null}
+                {openId === id ? <View style={under()}><LogDetail log={l} onEdit={l.src ? () => { holdForEdit(l); router.push(`/history/add?at=${encodeURIComponent(l.createdAt)}` as never); } : undefined} /></View> : null}
               </View>
             );
-          }) : <Row k="운동" none={day === today ? '아직 안 했어요' : '기록 없음'} />}
+          }) : <Row k="운동" none={day === today ? '아직 안 했어요' : '기록 없음'} go="적기 ›" onPress={write} />}
           <View style={s.line} />
           {rows.length ? (
             <>
@@ -217,6 +240,12 @@ export default function HistoryScreen() {
             {week ? <WeekParts /> : null}
           </View>
         ) : null}
+        <View style={s.card}>
+          <PressableScale scaleTo={PRESS_SCALE.card} style={s.fold} onPress={() => router.push('/history/import' as never)} accessibilityRole="button">
+            <Text style={s.foldTxt}>다른 앱 기록 가져오기</Text>
+            <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+          </PressableScale>
+        </View>
         {total > 0 ? <Text style={s.total}>{t('지금까지 운동 {n}번 · 들어 올린 무게 {vol}', { n: total, vol: fmtVolume(Math.max(stats?.totalVolume ?? 0, totalVolume(mine))) })}</Text> : null}
       </Body>
     </Screen>

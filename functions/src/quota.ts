@@ -18,7 +18,7 @@
 import { HttpsError } from 'firebase-functions/v2/https';
 import { db } from './entitlement';
 
-export type QuotaKind = 'coach' | 'plan' | 'diet' | 'report' | 'photo';
+export type QuotaKind = 'coach' | 'plan' | 'diet' | 'report' | 'photo' | 'screens';
 
 interface QuotaRule {
   limit: number;
@@ -36,6 +36,8 @@ export const QUOTA: Record<QuotaKind, QuotaRule> = {
   coach: { limit: 10, maxLimit: 30, period: 'day', reason: 'coach_quota_exceeded', label: '오늘의 코치 대화' },
   // 사진으로 기록(맥스 전용) — 사진 한 장 원가는 코치 답과 비슷(1원 안쪽 어림, 실측 전)
   photo: { limit: 0, maxLimit: 10, period: 'day', reason: 'photo_quota_exceeded', label: '오늘의 사진 기록' },
+  // 다른 앱 기록 화면 옮겨 적기(2027-01-02) — 누구나. 한 번에 네 장이라 하루 320장(몇 년 치). 한 번 원가 2원 안팎 어림
+  screens: { limit: 80, period: 'day', reason: 'screens_quota_exceeded', label: '오늘의 기록 가져오기' },
   plan: { limit: 2, period: 'day', reason: 'plan_quota_exceeded', label: '오늘의 AI 플랜 생성' },
   diet: { limit: 3, period: 'day', reason: 'diet_quota_exceeded', label: '오늘의 AI 식단 생성' },
   // 체크인은 4주마다라 달력 한 달에 두 번 들 수 있다. 다 써도 체크인은 템플릿 리포트로 끝난다(aiReport)

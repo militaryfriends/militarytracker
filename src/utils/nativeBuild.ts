@@ -96,6 +96,8 @@ export type NativePart =
   | 'stopwatchLive'
   /** 안드로이드가 서버에서 보낸 알림을 받을 수 있는 빌드(google-services.json 이 든 빌드, 12/31) — 1.1.5 (28) 부터. 아이폰은 이 표 없이도 받는다. 쓰는 곳: services/reminders pushToken */
   | 'androidPush'
+  /** 아이폰 웹뷰의 파일 고르기에서 영상을 골라도 되는 빌드(마이크 설명 글이 들어 있다, 2027-01-02) — 1.1.5 다음 빌드부터. 없는 빌드에서 '비디오 찍기'를 누르면 앱이 꺼진다. 쓰는 곳: app/history/import */
+  | 'webVideo'
   /** 앱 안 브라우저 창(expo-web-browser) — 카카오 · 네이버 로그인처럼 웹 창으로 다녀오는 일을 나중에 코드 푸시로 붙일 때 쓴다. 지금 쓰는 화면은 없다 */
   | 'webBrowser';
 let parts: Record<string, unknown> | null = null;

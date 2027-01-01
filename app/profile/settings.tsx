@@ -542,7 +542,7 @@ function SecurityRows() {
   );
 }
 
-/** 연결 — 건강 앱(1.1.2 빌드부터, 앱 전용). 옛 빌드 · 웹에서는 안 보인다 */
+/** 연결 — 건강 앱(1.1.2 빌드부터, 앱 전용. 옛 빌드 · 웹에서는 안 보인다)과 다른 앱 기록 가져오기 */
 function HealthRow() {
   useThemeMode();
   const router = useRouter();
@@ -550,8 +550,17 @@ function HealthRow() {
   const linked = useHealthStore((st) => !!uid && st.on && st.uid === uid);
   const allowed = useEntitlement().can('health_sync');
   const on = linked && allowed;
-  if (!healthKind) return null;
   const name = healthKind === 'apple' ? t('Apple 건강') : 'Health Connect';
+  const bring = (
+    <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => router.push('/history/import' as never)} accessibilityRole="button">
+      <View style={{ flex: 1 }}>
+        <Text style={s.subTitle}>다른 앱 기록 가져오기</Text>
+        <Text style={s.subSub}>플랜핏 · 번핏 · Hevy · 메모장에 적어 둔 운동</Text>
+      </View>
+      <Text style={s.subChev}>›</Text>
+    </PressableScale>
+  );
+  if (!healthKind) return <><Text style={s.sectionLabel}>연결</Text>{bring}</>;
   return (
     <>
       <Text style={s.sectionLabel}>연결</Text>
@@ -563,6 +572,7 @@ function HealthRow() {
         </View>
         <Text style={s.subChev}>›</Text>
       </PressableScale>
+      {bring}
     </>
   );
 }
