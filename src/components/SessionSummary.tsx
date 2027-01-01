@@ -25,6 +25,7 @@ import { LOG_HOLD, LOG_REFUSED, LOG_STILL } from '../data/sorry';
 import { withDeadline } from '../utils/deadline';
 import { yearWorkout } from '../utils/year2027';
 import { carefulNow } from '../services/nudgeLedger';
+import { trained, weekGoalOf } from '../utils/pt';
 import { LOGS_KEEP } from '../services/session';
 
 /** 큰 숫자 칸용 — '35분 12초'는 칸 폭을 넘어 두 줄로 꺾인다. 1분 넘으면 분만 */
@@ -45,7 +46,7 @@ export default function SessionSummary() {
     warned.current = false;
     if (!prev?.saved || hadWarn) return;
     const st = useAppStore.getState();
-    const lifted = st.logs.filter((l) => l.totalSets > 0);
+    const lifted = st.logs.filter(trained);
     // 이 운동보다 먼저 적은 기록(나눠 담은 조각은 끝난 시각 뒤라 빠진다)
     const t0 = Date.parse(prev.endedAt ?? '');
     const earlier = st.logs.filter((l) => Date.parse(l.createdAt) < t0);
@@ -55,7 +56,7 @@ export default function SessionSummary() {
       setsDone: prev.totalSets,
       setsLeft: prev.left ?? null,
       prs: prsBeaten(prev.prIds, new Set(earlier.flatMap((l) => l.exercises.map((x) => x.id)))),
-      weekHit: weekHitToday(lifted.map((l) => l.date), weekDates(), st.plan?.days.length ?? 0, localDate(new Date())),
+      weekHit: weekHitToday(lifted.map((l) => l.date), weekDates(), st.plan?.days.length ? weekGoalOf(st.plan.days.length, st.ptWeek) : 0, localDate(new Date())),
       joinedDays: daysSinceFirst(Date.now(), [useAuthStore.getState().user?.createdAt, ...st.logs.map((l) => l.createdAt)]),
     }).then(() => {
       // 별점이 먼저다. 별점 창을 부른 날은 구독 안내 창이 스스로 비킨다(utils/subNudge.ts)

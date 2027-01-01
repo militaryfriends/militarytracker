@@ -12,6 +12,7 @@ import { careOf } from '../utils/coachDaily';
 import { ledgerStop, moneyComing, moneyDay, moneyWaiting, normLedger, soonAfter, wrote, type Ledger, type LedgerStop, type NudgeSort } from '../utils/nudgeLedger';
 import { trialStart } from '../utils/didWell';
 import { weekNote } from '../utils/onceNote';
+import { trained } from '../utils/pt';
 import { normalizeSub } from '../utils/subscription';
 import { careDay } from '../utils/todayFit';
 import { onceNow } from './onceNote';
@@ -75,7 +76,7 @@ export function weekFirst(at: number = Date.now()): boolean {
   const sub = normalizeSub(user.sub);
   const start = trialStart(sub);
   return weekNote({ now: at, sub, saved, start }) !== null
-    && useAppStore.getState().logs.some((l) => l.userId === user.uid && l.totalSets > 0 && Date.parse(l.createdAt) >= (start ?? at));
+    && useAppStore.getState().logs.some((l) => l.userId === user.uid && trained(l) && Date.parse(l.createdAt) >= (start ?? at));
 }
 
 /** 평소 인사가 비워 둘 자리 : 오늘 결제 이야기가 뜰 것이면 하나 */

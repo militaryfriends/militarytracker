@@ -310,6 +310,7 @@ export default function RootLayout() {
         <Stack.Screen name="exercise" />
         <Stack.Screen name="library" />
         <Stack.Screen name="history" />
+        <Stack.Screen name="pt" />
         <Stack.Screen name="profile" />
         <Stack.Screen name="coach" />
         <Stack.Screen name="project" options={{ gestureEnabled: false }} />

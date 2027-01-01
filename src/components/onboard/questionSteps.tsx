@@ -2,7 +2,8 @@
  * 온보딩 — 질문 하나에 화면 하나(12단계 "투자형" 온보딩, 대표 피드백 10/31 1절).
  * 숫자 칸은 화면에 들어오면 바로 키패드가 뜨고(autoFocus), 키패드의 '완료'가 '다음'을 누른다 — 키패드가 다음 버튼을 가려도 막히지 않게.
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Ionicons } from '@expo/vector-icons';
 import { TextInput, View } from 'react-native';
 import { Text } from '../Text';
 import type { TextInputInstance } from 'react-native';
@@ -16,6 +17,8 @@ import { PressableScale, Segmented } from '../../ui';
 import { t } from '../../i18n';
 import { JOINTS, jointName, type Joint } from '../../data/joints';
 import { MINUTES } from '../../utils/todayFit';
+import { WEEK_LABEL, WEEK_ORDER } from '../../utils/nudge';
+import { togglePtDay } from '../../utils/pt';
 
 export function StepSex({ p, update, num, total }: { p: UserProfile; update: Update; num: number; total: number }) {
   useThemeMode();
@@ -79,18 +82,48 @@ export function StepLevel({ p, update, num, total }: { p: UserProfile; update: U
   );
 }
 
-export function StepPlace({ p, update, num, total }: { p: UserProfile; update: Update; num: number; total: number }) {
+/**
+ * 장소 + (1/1) PT 도 받고 있나. 장소는 하나만 고르지만 PT 는 그 위에 더하는 것이라 체크 칸으로 따로 둔다 —
+ * PT 를 받아도 혼자 하는 날에는 헬스장이나 집 기구로 루틴을 짜야 한다. 질문 수를 늘리지 않으려고 같은 화면에 둔다(대표 1/1).
+ */
+export function StepPlace({ p, update, num, total, ptWeek, onPtWeek }: {
+  p: UserProfile; update: Update; num: number; total: number; ptWeek: (number | null)[] | null; onPtWeek: (w: (number | null)[] | null) => void;
+}) {
   useThemeMode();
   // 장소를 바꾸면 기구 목록도 새 장소 기본값으로(헬스장 목록이 홈트에 남으면 덤벨만 있는 걸로 읽힌다)
   const pick = (env: 'gym' | 'home') => {
     if (p.env !== env || !equipFits(env, p.equip)) update('equip', defaultEquip(env));
     update('env', env);
   };
+  // 켰는데 아직 요일을 안 골랐을 수 있다 — 요일이 없으면 저장되지 않으니(안 받는 것과 같다) 펼친 상태만 따로 기억한다
+  const [ptOpen, setPtOpen] = useState(!!ptWeek);
+  const togglePt = () => { if (ptOpen) onPtWeek(null); setPtOpen(!ptOpen); };
   return (
     <View>
       <StepHead num={num} total={total} q={'어디서 운동하나요?'} />
       <Opt label="헬스장" sub="바벨 · 머신 · 케이블" on={p.env === 'gym'} onPress={() => pick('gym')} />
       <Opt label="홈트레이닝" sub="맨몸 · 덤벨 · 밴드" on={p.env === 'home'} onPress={() => pick('home')} />
+      <PressableScale haptic="select" style={[o.chip, o.ptRow, ptOpen && o.optOn]} onPress={togglePt} accessibilityRole="checkbox" accessibilityState={{ checked: ptOpen }}>
+        <Ionicons name={ptOpen ? 'checkbox' : 'square-outline'} size={20} color={ptOpen ? colors.ink : colors.muted} />
+        <Text style={[o.optTxt, ptOpen && o.optTxtOn]}>PT도 받고 있어요</Text>
+      </PressableScale>
+      {ptOpen ? (
+        <>
+          <Text style={[o.label, { marginTop: 10 }]}>PT 받는 요일</Text>
+          <View style={[o.chipRow, { flexWrap: 'nowrap', gap: 5 }]}>
+            {WEEK_ORDER.map((d) => {
+              const on = ptWeek?.[d] != null;
+              return (
+                <PressableScale haptic="select" key={d} style={[o.chip, { flex: 1, paddingHorizontal: 0, alignItems: 'center' }, on && o.chipOn]}
+                  onPress={() => onPtWeek(togglePtDay(ptWeek, d))} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={t('{WEEK_LABEL}요일 PT', { WEEK_LABEL: t(WEEK_LABEL[d]) })}>
+                  <Text style={[o.chipTxt, on && o.chipOnTxt]} numberOfLines={1} maxFontSizeMultiplier={1.15}>{WEEK_LABEL[d]}</Text>
+                </PressableScale>
+              );
+            })}
+          </View>
+          <Text style={[o.desc, { marginTop: 6, marginBottom: 0 }]}>PT 받은 날도 이번 주 횟수에 같이 세요. 요일과 시간은 나중에 바꿀 수 있어요.</Text>
+        </>
+      ) : null}
     </View>
   );
 }

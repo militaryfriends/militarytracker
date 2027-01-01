@@ -12,13 +12,13 @@ import { sessionDocked, useSessionDocked } from '../../src/stores/sessionDock';
 import { GuideScope, newGuideScope, setGuideLayer, useGuideStore } from '../../src/stores/guideStore';
 import { useCovered } from '../../src/stores/popupStore';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { clearStaleWorkoutNotices, scheduleCheckinNotices, scheduleBack, scheduleComeback, scheduleSubNotices, scheduleWorkoutTimes, setResting, useNudgePrefs } from '../../src/services/reminders';
+import { clearStaleWorkoutNotices, scheduleCheckinNotices, scheduleBack, scheduleComeback, scheduleSubNotices, schedulePtAsk, scheduleWorkoutTimes, setResting, useNudgePrefs } from '../../src/services/reminders';
 import { checkinDueIn } from '../../src/components/body/progress';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
-import { nextDayIdx } from '../../src/utils/stats';
 import { useToday } from '../../src/hooks/useToday';
-import { useTodayDay } from '../../src/hooks/useTodayDay';
+import { useNextPick, useTodayDay } from '../../src/hooks/useTodayDay';
 import { useLastRest } from '../../src/hooks/useResting';
+import { isPt } from '../../src/utils/pt';
 import { startHomeWidget } from '../../src/services/homeWidget';
 
 export default function TabLayout() {
@@ -48,7 +48,12 @@ export default function TabLayout() {
   const nudge = useNudgePrefs();
   // 아픈 곳이 있으면 이름을 뺀다 — 무릎이 아픈 사람에게 '오늘 차례는 하체예요'가 갔다(12/25)
   const hurt = useAppStore((s) => s.care.pain.length > 0);
-  const nextName = useAppStore((s) => (s.plan && !s.care.pain.length ? s.plan.days[nextDayIdx(s.logs, s.plan)]?.name : undefined));
+  // PT 에서 한 부위를 피해 고른 다음 차례(프리미엄, utils/pt.ts) — 오늘 · 운동 · 코치 · 위젯 · 알림이 같은 날을 말한다
+  const { can } = useEntitlement();
+  const smart = can('routine_reco');
+  useEffect(() => { useAppStore.getState().setPtSmart(smart); }, [smart]);
+  const nextIdx = useNextPick().idx;
+  const nextName = useAppStore((s) => (s.plan && !s.care.pain.length ? s.plan.days[nextIdx]?.name : undefined));
   // 집에서 운동하는 사람에게 헬스장 이야기를 보내지 않는다(12/26)
   const home = useAppStore((s) => s.profile?.env === 'home');
   // 며칠 쉬겠다고 했으면(12/30) — 아래 예약들보다 먼저 정한다. 바뀌면 전부 다시 예약한다
@@ -65,6 +70,10 @@ export default function TabLayout() {
   useEffect(() => {
     void scheduleWorkoutTimes(lastDay, nextName, false, todayName);
   }, [restKey, lastDay, nudge.week, nudge.remind, nextName, todayName]);
+  // PT 가 끝날 때쯤 '한 부위만 알려 주세요' 한 번(1/1) — 요일을 정한 사람만. 이미 적은 날은 부르지 않는다
+  const ptWeek = useAppStore((s) => s.ptWeek);
+  const ptDates = useAppStore((s) => s.logs.slice(0, 20).filter(isPt).map((l) => l.date).join());
+  useEffect(() => { void schedulePtAsk(ptWeek, ptDates ? ptDates.split(',') : []); }, [restKey, ptWeek, ptDates, nudge.ptAsk]);
   // 무료 체험 · 해지 예약이 끝나기 전 알림 — 구독 상태나 설정이 바뀌면 다시 예약한다
   const { sub, pro } = useEntitlement();
   useEffect(() => {

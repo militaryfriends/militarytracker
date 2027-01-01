@@ -9,6 +9,8 @@ import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { exForLog, PART_LABEL } from '../../src/data/exercises';
 import { CARDIO_DAY_IDX, cardioById } from '../../src/data/cardio';
+import { PT_HARD, ptOf } from '../../src/utils/pt';
+import { ptParts } from '../../src/components/PtWords';
 import { WorkoutLog } from '../../src/types';
 import { LOGS_KEEP } from '../../src/services/session';
 import { getWorkoutLogsBefore } from '../../src/services/workoutService';
@@ -126,6 +128,10 @@ export default function HistoryScreen() {
           // 유산소(2026-12-05)는 세트 대신 분
           const cardio = item.dayIdx === CARDIO_DAY_IDX;
           const mins = Math.max(1, Math.round(item.durationSec / 60));
+          // PT(1/1) — 세트 대신 한 부위와 세기
+          const pt = ptOf(item);
+          const title = pt ? `PT · ${ptParts(pt.parts)}` : item.dayName || '운동';
+          const hard = pt ? PT_HARD.find((x) => x.value === pt.hard)?.label ?? '' : '';
           return (
             <PressableScale scaleTo={PRESS_SCALE.card}
               style={[s.card, open && s.cardOpen]}
@@ -135,7 +141,7 @@ export default function HistoryScreen() {
               }}
               accessibilityRole="button"
               accessibilityState={{ expanded: open }}
-              accessibilityLabel={cardio
+              accessibilityLabel={pt ? `${fmtDateKo(item.date)} ${title}` : cardio
                 ? t('{fmtDateKo} {v} 유산소 {mins}분', { fmtDateKo: fmtDateKo(item.date), v: item.dayName || '운동', mins })
                 : t('{fmtDateKo} {v} {totalSets}세트', { fmtDateKo: fmtDateKo(item.date), v: item.dayName || '운동', totalSets: item.totalSets })}
             >
@@ -147,12 +153,12 @@ export default function HistoryScreen() {
                       ? <Text style={s.pendingTag}>{'  '}{isHeld(rejects, item.createdAt) ? t('· 올리지 못함') : t('· 동기화 대기')}</Text>
                       : null}
                   </Text>
-                  <Text style={s.dayName}>{item.dayName || '운동'}</Text>
+                  <Text style={s.dayName}>{title}</Text>
                 </View>
                 <View style={s.cardStats}>
-                  <Text style={s.statMain}>{cardio ? t('{mins}분', { mins }) : t('{totalSets}세트', { totalSets: item.totalSets })}</Text>
+                  <Text style={s.statMain}>{pt ? hard : cardio ? t('{mins}분', { mins }) : t('{totalSets}세트', { totalSets: item.totalSets })}</Text>
                   <Text style={s.statSub}>
-                    {cardio ? '유산소' : item.totalVolume > 0 ? t('볼륨 {fmtVolume}', { fmtVolume: fmtVolume(item.totalVolume) }) : '-'}
+                    {pt ? (item.totalSets > 0 ? t('{totalSets}세트', { totalSets: item.totalSets }) : 'PT') : cardio ? '유산소' : item.totalVolume > 0 ? t('볼륨 {fmtVolume}', { fmtVolume: fmtVolume(item.totalVolume) }) : '-'}
                     {!cardio && item.durationSec > 0 ? ` · ${fmtDuration(item.durationSec)}` : ''}
                   </Text>
                 </View>
@@ -161,7 +167,8 @@ export default function HistoryScreen() {
 
               {open && (
                 <View style={s.detail}>
-                  {done.length === 0 && <Text style={s.noDetail}>기록된 세트가 없습니다.</Text>}
+                  {pt?.memo ? <Text style={s.ptMemo} noTr selectable>{pt.memo}</Text> : null}
+                  {done.length === 0 && !pt?.memo ? <Text style={s.noDetail}>{pt ? '부위만 적은 기록이에요.' : '기록된 세트가 없습니다.'}</Text> : null}
                   {done.map((x, i) => {
                     const cr = cardio ? cardioById(x.id) : undefined;
                     if (cardio) {
@@ -244,6 +251,7 @@ const s = themed(() => StyleSheet.create({
 
   detail: { marginTop: 14, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 12, gap: 8 },
   noDetail: { fontSize: 12, color: colors.muted },
+  ptMemo: { fontSize: 13.5, lineHeight: 20, color: colors.ink, paddingVertical: 10 },
   exRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   exName: { fontSize: 13.5, fontWeight: '600', color: colors.ink },
   exPart: { fontSize: 11, color: colors.muted, marginTop: 2 },

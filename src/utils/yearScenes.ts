@@ -5,6 +5,7 @@
  */
 import type { WeightRecord, WorkoutLog } from '../types';
 import { logsIn } from './didWell';
+import { trained } from './pt';
 import { firstScene, vowStop, YEAR, yearOpen, type Vow, type YearSaved } from './year2027';
 import { monthIn } from './yearMonths';
 
@@ -108,7 +109,7 @@ export function closeDue(o: { today: string; joined: string; closed: Record<stri
 const startMs = (d: string): number => new Date(`${d}T00:00:00`).getTime();
 /** 그 기간에 끝낸 운동 */
 export const closeLogs = (logs: readonly WorkoutLog[], uid: string, c: Pick<Close, 'from' | 'to'>): WorkoutLog[] =>
-  logsIn(logs, { uid, from: startMs(c.from), to: startMs(dayOf(noOf(c.to) + 1)) }).filter((l) => l.totalSets > 0);
+  logsIn(logs, { uid, from: startMs(c.from), to: startMs(dayOf(noOf(c.to) + 1)) }).filter(trained);
 
 /** 보조하는 무게라 오를수록 쉬워진다. 늘었다고 칭찬하지 않는다 */
 export const ASSISTED: ReadonlySet<string> = new Set(['assistedpullup', 'assisteddip']);

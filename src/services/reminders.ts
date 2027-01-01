@@ -29,6 +29,7 @@ import { onStopwatchTap, stopwatchClear, stopwatchOn, stopwatchShow } from './st
 import type { StopwatchState } from '../utils/stopwatchState';
 import PALETTE from '../theme/palette.json';
 import { BACK_NOTICE } from '../data/careTalk';
+import { ptAskTimes } from '../utils/pt';
 import { afterRest, backAt, missFrom, timesBack, type Rest } from '../utils/restDays';
 
 type N = typeof import('expo-notifications');
@@ -152,9 +153,9 @@ export async function pushToken(ask: boolean): Promise<PushAddress> {
  * week = 요일별 운동 시간(일~토 7칸, 시 또는 null=쉬는 날). null 이면 매일 같은 시간(hour).
  * remind = 정해 둔 요일 · 시간에 '운동 시간' 알림 — 요일별로 정했을 때만 쓴다. 기본 끔
  */
-export interface NudgePrefs { level: NudgeLevel; hour: NudgeHour; sub: boolean; week: (number | null)[] | null; remind: boolean; checkin: boolean }
+export interface NudgePrefs { level: NudgeLevel; hour: NudgeHour; sub: boolean; week: (number | null)[] | null; remind: boolean; checkin: boolean; /** PT 가 끝날 때쯤 한 부위를 묻는다(1/1) — 기본 켬. PT 요일을 정한 사람에게만 */ ptAsk: boolean }
 const KEY = 'mt-nudge';
-let prefs: NudgePrefs = { ...NUDGE_DEFAULT, sub: true, week: null, remind: false, checkin: true };
+let prefs: NudgePrefs = { ...NUDGE_DEFAULT, sub: true, week: null, remind: false, checkin: true, ptAsk: true };
 const listeners = new Set<(p: NudgePrefs) => void>();
 
 export function getNudgePrefs(): NudgePrefs {
@@ -174,7 +175,7 @@ export async function restoreNudgePrefs(): Promise<void> {
   try {
     const raw = await AsyncStorage.getItem(KEY);
     if (!raw) return;
-    const v = JSON.parse(raw) as { level?: unknown; hour?: unknown; sub?: unknown; week?: unknown; remind?: unknown; checkin?: unknown };
+    const v = JSON.parse(raw) as { level?: unknown; hour?: unknown; sub?: unknown; week?: unknown; remind?: unknown; checkin?: unknown; ptAsk?: unknown };
     setNudgePrefs({
       ...(isNudgeLevel(v.level) ? { level: v.level } : {}),
       ...(isNudgeHour(v.hour) ? { hour: v.hour } : {}),
@@ -182,6 +183,7 @@ export async function restoreNudgePrefs(): Promise<void> {
       ...(isWeekHours(v.week) ? { week: v.week } : {}),
       ...(typeof v.remind === 'boolean' ? { remind: v.remind } : {}),
       ...(typeof v.checkin === 'boolean' ? { checkin: v.checkin } : {}),
+      ...(typeof v.ptAsk === 'boolean' ? { ptAsk: v.ptAsk } : {}),
     }, false);
   } catch {
     /* 기본값 */
@@ -358,6 +360,37 @@ async function scheduleWorkoutTimesNow(lastWorkoutIso: string | null, dayName: s
   }
 }
 
+// ─── PT 끝나고 묻기(2027-01-01) ──────────────────────────────────────────────
+const PT_TAG = 'pt-ask';
+/**
+ * PT 시작 1시간 뒤에 한 번 묻는다 — 오늘부터 7일 치. 누르면 PT 기록 화면. 이미 적은 날 · 쉬겠다고 한 동안에는 부르지 않는다.
+ * askPermission: 요일을 직접 고르거나 알림을 켤 때만 true.
+ */
+export function schedulePtAsk(week: (number | null)[] | null, loggedDates: readonly string[], askPermission = false): Promise<void> {
+  return serial(PT_TAG, () => schedulePtAskNow(week, loggedDates, askPermission));
+}
+async function schedulePtAskNow(week: (number | null)[] | null, loggedDates: readonly string[], askPermission: boolean): Promise<void> {
+  const n = notifications();
+  if (!n) return;
+  try {
+    const on = prefs.ptAsk && !!week;
+    if (await ensurePerm(n, askPermission && on) !== 'granted') return;
+    const all = await n.getAllScheduledNotificationsAsync();
+    await Promise.all(all
+      .filter((x) => (x.content.data as { tag?: string } | undefined)?.tag === PT_TAG)
+      .map((x) => n.cancelScheduledNotificationAsync(x.identifier)));
+    if (!on) return;
+    for (const at of timesBack(() => ptAskTimes(week, loggedDates), null, resting)) {
+      await n.scheduleNotificationAsync({
+        content: { title: keepWords(tr('오늘 PT 어떠셨어요?')), body: keepWords(tr('운동한 부위만 눌러 두세요. 이번 주 횟수에 같이 세 드려요.')), data: { tag: PT_TAG, url: '/pt' } },
+        trigger: { type: n.SchedulableTriggerInputTypes.DATE, date: at, channelId: CH_REMIND },
+      });
+    }
+  } catch (e) {
+    if (__DEV__) console.warn('[reminders:pt]', e);
+  }
+}
+
 /**
  * 알림 미리 보기 — 5초 뒤(12/23: 10초는 길다) 운동 시간 알림 문구를 한 번 울린다(2026-12-03 대표: 시간 단위라 오는지 바로 확인이 안 됨).
  * 권한을 묻고, 거절이면 false. 앱을 켜 둔 채로도 위에 뜬다(_layout 의 알림 핸들러).
@@ -490,7 +523,7 @@ async function scheduleWaistReminderNow(): Promise<'ok' | 'denied' | 'unsupporte
  */
 export async function cancelAccountNotices(): Promise<void> {
   // 휴식 끝 태그는 아래에서 선언된다 — 모듈을 읽을 때가 아니라 부를 때 모은다
-  const tags = new Set<string>([TAG, WORKOUT_TAG, SUB_TAG, WAIST_TAG, CHECKIN_TAG, BACK_TAG, 'preview', REST_TAG]);
+  const tags = new Set<string>([TAG, WORKOUT_TAG, SUB_TAG, WAIST_TAG, CHECKIN_TAG, PT_TAG, BACK_TAG, 'preview', REST_TAG]);
   restSeq++;
   const n = notifications();
   if (!n) return;
@@ -866,7 +899,7 @@ export function onWorkoutAction(run: (a: WorkoutAction) => void, onOpen?: () => 
 
 // ─── 알림을 눌러 열기(12/21 시스템 검수 7) ────────────────────────────────────
 // 예약할 때 data.url 을 넣었지만 받는 곳이 없어, '무료 체험이 곧 끝나요'를 눌러도 설정이 아니라 마지막 화면이 열렸다.
-const TAP_ROUTES = ['/tabs/home', '/profile/settings', '/profile/edit', '/profile/feedback-admin', '/project/checkin'];
+const TAP_ROUTES = ['/tabs/home', '/pt', '/profile/settings', '/profile/edit', '/profile/feedback-admin', '/project/checkin'];
 type Response = import('expo-notifications').NotificationResponse;
 
 /** 알림을 눌렀을 때(앱이 꺼져 있다 켜진 경우 포함) 허용한 화면이면 go(url). 돌려준 함수로 끊는다 */
