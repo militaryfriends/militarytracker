@@ -517,6 +517,9 @@ node scripts/coach-eval/run-live.cjs --tag <이름> --judge   # 실제 모델 �
 - **유산소 값 · 루틴에 넣기**(2027-01-01 대표) — 기구 값(시간 · 경사 · 시속 · 계단 속도 · 와트)은 `src/data/cardio.ts` 의 `CardioVals`, 글은 `setText` 가 만든다(사전이 아니라 `i18n/patterns.ts`). 고치기 `CardioSteps.tsx`, 바꿔 둔 값 `appStore.cardioVals`(기기에만), 한 값 · 힘들었는지는 기록의 첫 종목 칸 `cardio`(규칙 · 서버 배포 없이 된다).
   요일 루틴에는 `PlanDay.cardio` — **없음 = 손대지 않은 날(감량 회원이면 추천이 들어감) · 목록 = 회원이 정함 · 빈 목록 = 회원이 뺌**. 종목(`ids`)에 섞지 않는다. 화면은 모두 `hooks/useCardio.ts` 를 거친다. 루틴을 통째로 바꾸면 `carryCardio` 가 옮긴다.
   지난 기록에 맞춰 올리고 내리는 것(`utils/cardioFit.ts`)은 감량 중인 PREMIUM(`routine_reco`)만. 규칙으로 셈하니 화면에서 AI 라고 말하지 않는다.
+- **코치와 유산소**(2027-01-01 대표) — 서버 `functions/src/coach/cardio.ts` 가 `workoutLogs`(dayIdx −2)에서 현황 줄을 만든다: 지난 세 번의 값 · 시간 · 힘들었는지, '다음' 판정, 이번 주 횟수, 회원이 요일 루틴에 넣고 뺀 것.
+  다음 값은 앱과 같은 파일(`src/utils/cardioFit.ts` → `npm run engine:sync` → `functions/src/engine`)이 정한다. 규칙을 바꾸면 복사하고 `aiCoach` 도 배포한다. `cardioFit` 은 `data/cardio` 말고는 import 하지 않는다.
+  유산소를 물을 때만 준다(`CARDIO_Q`, 인클라인 벤치는 아니다) · 살 빠지는 이야기에는 이번 주 한 줄만 · 다리 · 허리가 아프다고 했으면 올리라고 하지 않는다(`LEG_SORE`) · 유산소만 한 날은 '오늘 운동을 끝낸 날' 이 아니다.
 - **PT 받는 날**(2027-01-01 회원 의견) — 규칙 · 모양은 `src/utils/pt.ts` 한 곳. 요일은 `appStore.ptWeek`(기기에만, 온보딩 장소 질문의 'PT도 받고 있어요' · `app/profile/week.tsx`), 기록은 `app/pt.tsx` → `services/ptSave.ts` → `workoutLogs`(dayIdx −3, 첫 종목 칸 id 'pt' 에 부위 · 세기 · 메모 — 규칙 · 서버 배포 없이 된다).
   '그날 운동했나'는 `totalSets > 0` 이 아니라 `trained(log)` 로 본다(부위만 적은 PT 는 세트가 0). 이번 주 목표는 `weekGoalOf(루틴 날 수, ptWeek)`.
   다음 차례는 `todayDay.ts nextOf` — PT 에서 한 부위를 그날 · 다음 날(힘들었으면 하루 더) 피한다. 프리미엄(`routine_reco`)일 때만 `appStore.ptSmart` 가 켜지고, 오늘 · 운동 · 코치 · 위젯 · 알림이 모두 같은 날을 말한다. `nextDayIdx` 를 화면에서 바로 부르지 않는다.

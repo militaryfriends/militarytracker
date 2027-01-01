@@ -12,9 +12,10 @@
 import { EX_META } from './catalog';
 import { bodyLines, type BodyIn } from './body';
 import { checkinDue } from './checkin';
-import { fastLossLimit } from '../engine/projection';
+import { fastLossLimit, youngForFastCut } from '../engine/projection';
 import { heldMonth } from '../engine/reach';
 import { readDiet, type DietIn } from './diet';
+import { CARDIO_DAY_IDX, CARDIO_Q, cardioLines, cardioLogs, cardioTodayLine, pickCardio, type CardioDone, type CardioMachine } from './cardio';
 
 export type Phase = 'cut' | 'gain' | 'keep';
 
@@ -22,7 +23,11 @@ export interface SigLog {
   date: string; // YYYY-MM-DD (로컬)
   createdAt: string;
   totalSets: number;
-  exercises: { id: string; best?: { w: number; r: number }; sets?: { w: number; r: number }[] }[];
+  /** 유산소(-2) · PT(-3) · 루틴(0~) — 없으면 루틴으로 본다 */
+  dayIdx?: number;
+  /** 실제로 한 시간(초) — 유산소 줄에만 쓴다 */
+  durationSec?: number;
+  exercises: { id: string; best?: { w: number; r: number }; sets?: { w: number; r: number }[]; cardio?: CardioDone }[];
 }
 
 export interface SigWeight {
@@ -70,6 +75,8 @@ export interface SignalInput {
   exNames: Record<string, string>;
   /** 프로필의 장소 · 가진 기구(12/14) — 없으면 줄을 안 만든다 */
   kit?: { env?: string | null; equip?: string[] | null } | null;
+  /** 유산소(2027-01-01) — 나이(최대 감량 여부) · 요일 루틴에 회원이 넣거나 뺀 유산소 */
+  cardio?: { age?: number | null; height?: number | null; weight?: number | null; days?: { name: string; cardio?: string[] }[] | null } | null;
   /** 프로필의 신경 쓰이는 부위(chest · back …) */
   focusParts?: string[] | null;
   /** 몸 구성 — 분석 · 프로젝트 · 체크인(12/14, coach/body.ts) */
@@ -105,12 +112,16 @@ export interface Signal {
 
 /** 현황 줄 — 묶음(g)으로 질문 종류에 맞는 것만 모델에 준다 */
 export type StatusGroup = 'phase' | 'week' | 'lifts' | 'habit' | 'weight' | 'plan' | 'project'
-  | 'body' | 'kit' | 'trend' | 'strength' | 'diet_today' | 'diet_week' | 'sodium' | 'best';
+  | 'body' | 'kit' | 'trend' | 'strength' | 'diet_today' | 'diet_week' | 'sodium' | 'best' | 'cardio' | 'cardio_day';
 export interface StatusLine {
   g: StatusGroup;
   t: string;
   /** trend 줄의 종목 이름 — 질문에 나온 종목을 골라 보여 준다(statusFor) */
   ex?: string;
+  /** cardio 줄 — 다리 · 허리가 아플 때의 글 · 어느 기구인지(coach/cardio.ts) */
+  sore?: string;
+  machine?: CardioMachine;
+  brief?: boolean;
 }
 
 export interface SignalResult {
@@ -212,6 +223,8 @@ export function computeSignals(i: SignalInput): SignalResult {
   const thisWeek = inWeek(0);
   const last = dates.length ? dates[dates.length - 1] : null;
   const sinceLast = last ? todayN - dayNum(last) : null;
+  // 유산소만 한 날은 '오늘 운동을 끝낸 날' 이 아니다 — 앱(utils/stats doneToday)과 같게. 횟수에는 센다(앱 이번 주 운동과 같다)
+  const todayDone = i.logs.some((l) => l.dayIdx !== CARDIO_DAY_IDX && /^\d{4}-\d{2}-\d{2}$/.test(l.date) && dayNum(l.date) >= todayN);
   // 숫자를 늘어놓으면 모델이 바꿔 읽는다("1/3회" → "채웠다", "2회 · 0회 · 5회" → 순서를 거꾸로) — 판정까지 문장으로 적는다
   const leftW = Math.max(0, target - thisWeek);
   // 주 중간의 "0회 · 3회 남음" 을 "끊겼다 · 줄었다" 로 읽지 않게, 남은 요일로 채울 수 있는지도 적는다
@@ -219,7 +232,7 @@ export function computeSignals(i: SignalInput): SignalResult {
   status.push({ g: 'week', t: leftW
     ? `이번 주 운동: ${thisWeek}회 함 — 목표 ${target}회까지 ${leftW}회 남음 (오늘 ${WEEKDAYS[weekday]}요일, ${leftW <= daysLeft ? '남은 요일로 채울 수 있음' : '이번 주에 다 채우기는 어려움'})`
     : `이번 주 운동: ${thisWeek}회 함 — 이번 주 목표 ${target}회를 채움 (오늘 ${WEEKDAYS[weekday]}요일)` });
-  status.push({ g: 'week', t: sinceLast === null ? '운동 기록: 아직 없음' : `마지막 운동: ${agoKo(sinceLast)}${sinceLast <= 0 ? ' (오늘은 이미 운동함)' : ''}` });
+  status.push({ g: 'week', t: sinceLast === null ? '운동 기록: 아직 없음' : `마지막 운동: ${agoKo(sinceLast)}${sinceLast > 0 ? '' : todayDone ? ' (오늘은 이미 운동함)' : ' (유산소만 함 — 루틴 운동은 하지 않음)'}` });
   const metWeeks = [1, 2, 3].filter((w) => inWeek(w) >= target).length;
   const avg3 = (inWeek(1) + inWeek(2) + inWeek(3)) / 3;
   if (dates.length) {
@@ -321,6 +334,16 @@ export function computeSignals(i: SignalInput): SignalResult {
   // 감량 · 유지 중 근력 — 최근 2주 최고 vs 3~6주 전 최고(추정 1RM). "근육 빠지나요" 에 답할 재료
   const st = strengthLine(i.logs, nameOf, todayN);
   if (st) status.push({ g: 'strength', t: st });
+
+  // 유산소(2027-01-01) — 물을 때만 준다(statusFor). 감량 + 헬스장이면 앱이 값을 올리고 내려 주는 회원이다
+  const runs = cardioLogs(i.logs);
+  const plan = i.project ? i.project.strategy : i.fallbackStrategy;
+  for (const l of cardioLines(runs, {
+    now: i.now, today, monday: new Date(monday * DAY).toISOString().slice(0, 10), cut: phase === 'cut' && i.kit?.env !== 'home',
+    fast: plan === 'cut_fast' && !youngForFastCut(Number(i.cardio?.age)), days: i.cardio?.days, p: i.cardio,
+  })) status.push({ g: 'cardio', ...l });
+  const ran = cardioTodayLine(runs, today);
+  if (ran) status.push({ g: 'cardio_day', t: ran });
 
   // 가진 기구 · 신경 쓰이는 부위(프로필) — 없는 기구 종목을 권하지 않게
   const kitT = kitLine(i.kit);
@@ -559,7 +582,7 @@ export function computeSignals(i: SignalInput): SignalResult {
   }
 
   signals.sort((a, b) => b.priority - a.priority);
-  return { phase, status, signals, todayDone: sinceLast !== null && sinceLast <= 0, progress };
+  return { phase, status, signals, todayDone, progress };
 }
 
 // ── 종목별 추이 · 근력 · 기구 (12/14) ──
@@ -788,7 +811,10 @@ const FORM_Q = /자세|폼|그립|자극|호흡|각도|form|grip|フォーム/i;
 const ALL_NAMES = Object.values(EX_META).map((m) => m[0].replace(/\s+/g, '').toLowerCase());
 
 /** 질문에 나온 종목의 추이 줄(최대 2개) — 없으면 무게 · 기록을 물을 때만 최근 종목 3개 */
-function pickTrends(lines: StatusLine[], question: string): StatusLine[] {
+function pickTrends(lines: StatusLine[], asked: string): StatusLine[] {
+  // 유산소 말은 빼고 종목을 찾는다 — '인클라인 걷기' 에 인클라인 벤치 추이를, '유산소 기록' 에 벤치 정체를 주지 않는다
+  const run = CARDIO_Q.test(asked);
+  const question = run ? asked.replace(new RegExp(CARDIO_Q.source, 'gi'), ' ') : asked;
   const q = question.replace(/\s+/g, '').toLowerCase();
   const words = question.toLowerCase().split(/[\s,.?!~·]+/).map((w) => w.replace(/(은|는|이|가|을|를|도|만|에서|으로|로|랑|하고|할때|할\s?때)$/, '')).filter((w) => w.length >= 2);
   const named = (n: string) => !!n && (q.includes(n) || words.some((w) => n.includes(w)));
@@ -797,10 +823,14 @@ function pickTrends(lines: StatusLine[], question: string): StatusLine[] {
   if (hit.length) return hit.slice(0, 2);
   // "데드 무게 올리고 싶어요" 인데 데드리프트 기록이 없으면 — 스쿼트 · 벤치 추이를 대신 주지 않는다(모델이 그쪽으로 샌다)
   if (ALL_NAMES.some(named)) return [];
-  return LIFT_Q.test(question) ? lines.slice(0, 3) : [];
+  return LIFT_Q.test(question) && !run ? lines.slice(0, 3) : [];
 }
 
-export function statusFor(intent: string, r: SignalResult | null, focus: Focus['focus'] = null, question = ''): string[] {
+export function statusFor(
+  intent: string, r: SignalResult | null, focus: Focus['focus'] = null, question = '',
+  /** 무릎 · 발목 · 고관절 · 허리가 아프다고 했다 — 유산소를 올리라고 하지 않는다 */
+  sore = false,
+): string[] {
   if (!r) return [];
   let g = STATUS_FOR[intent] ?? [];
   if (focus?.mode === 'main') {
@@ -811,14 +841,19 @@ export function statusFor(intent: string, r: SignalResult | null, focus: Focus['
   if (intent === 'diet' && (asksWeek(question) || (focus?.mode === 'main' && DIET_FOCUS.includes(focus.key)))) g = [...new Set<StatusGroup>([...g, 'diet_week'])];
   if (intent !== 'app' && SODIUM_Q.test(question)) g = [...new Set<StatusGroup>([...g, 'sodium'])];
   if (intent !== 'app' && ATE_TODAY_Q.test(question)) g = [...new Set<StatusGroup>([...g, 'diet_today'])];
-  if (intent !== 'app' && MY_DAY_Q.test(question)) g = [...new Set<StatusGroup>([...g, 'week', 'diet_today'])];
+  if (intent !== 'app' && MY_DAY_Q.test(question)) g = [...new Set<StatusGroup>([...g, 'week', 'diet_today', 'cardio_day'])];
   if (intent !== 'app' && WEIGHT_Q.test(question)) g = [...new Set<StatusGroup>([...g, 'weight'])];
   if (intent !== 'app' && BEST_Q.test(question)) g = [...new Set<StatusGroup>([...g, 'best'])];
   if (BODY_Q.test(question)) g = [...new Set<StatusGroup>([...g, 'body', 'strength'])];
   // '힙쓰러스트 얼마나 늘었어?' 는 진행 질문으로 갈린다 — 종목 이름이 있으면 그 추이를 준다(12/31)
   if (intent === 'progress' && pickTrends(r.status.filter((s) => s.g === 'trend'), question).length) g = [...new Set<StatusGroup>([...g, 'trend'])];
+  if ((intent === 'workout' || intent === 'progress') && CARDIO_Q.test(question)) g = [...new Set<StatusGroup>([...g, 'cardio'])];
   const trends = g.includes('trend') ? new Set(pickTrends(r.status.filter((s) => s.g === 'trend'), question)) : null;
-  return r.status.filter((s) => g.includes(s.g) && (s.g !== 'trend' || trends!.has(s))).map((s) => s.t);
+  const cardio = g.includes('cardio') ? pickCardio(r.status.filter((s) => s.g === 'cardio'), question) : null;
+  return [
+    ...r.status.filter((s) => g.includes(s.g) && (s.g !== 'trend' || trends!.has(s)) && (s.g !== 'cardio' || cardio!.lines.includes(s))).map((s) => (sore && s.sore) || s.t),
+    ...(cardio?.missing ? ['물어본 유산소의 기록은 없음 : 위의 유산소는 다른 기구의 기록이다'] : []),
+  ];
 }
 
 /**
