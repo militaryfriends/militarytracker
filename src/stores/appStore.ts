@@ -13,6 +13,7 @@ import { exById } from '../data/exercises';
 import type { Joint } from '../data/joints';
 import { mergeRest, nudgePlan, prefsOf, rememberedRest, restFor, validRest, withRest, withoutRest, withoutUser, REST_FALLBACK, type RestByUser } from '../utils/restPref';
 import { recRest } from '../utils/restRule';
+import { LOGS_KEEP } from '../utils/merge';
 import type { SetOn } from '../utils/setPhase';
 import { pickDayOf, type PickedDay } from '../utils/todayDay';
 import { normPtWeek } from '../utils/pt';
@@ -31,7 +32,7 @@ import { localDate } from '../services/workoutService';
 import { bestSet, isTimed } from '../utils/stats';
 import { normMine, type CardioMine } from '../utils/cardioFit';
 import type { CardioVals } from '../data/cardio';
-import { ASSISTED } from '../utils/yearScenes';
+import { loggedEx } from '../utils/logMake';
 import { forget, leave, type LeftHere } from '../utils/leftHere';
 import { applySalvage, mergeLateHydration, salvagePersisted } from '../utils/storeRecovery';
 import type { CoachMessage, CoachQuota } from '../services/aiService';
@@ -352,18 +353,7 @@ function logFromSession(s: SessionState, userId: string): Omit<WorkoutLog, 'id'>
     // 무게·횟수가 모두 비어 있는 세트는 기록으로 치지 않는다
     const done = x.sets.filter((t) => t.done && (num(t.w) > 0 || num(t.r) > 0));
     const detail: SetDetail[] = done.map((t) => ({ w: num(t.w), r: num(t.r) }));
-    // 버티는 종목(초)은 볼륨이 없다 — kg × 초를 kg × 횟수에 더하면 총 볼륨이 부풀려진다
-    const timed = isTimed(x.id);
-    // 어시스티드 풀업 · 딥스의 무게는 기계가 들어 준 무게다 — 볼륨과 새 기록에 넣으면 도움을 많이 받을수록 커진다(12/31)
-    const helped = ASSISTED.has(x.id);
-    const best = helped ? undefined : bestSet(detail, timed);
-    return {
-      id: x.id,
-      sets: done.length,
-      volume: timed || helped ? 0 : Math.round(detail.reduce((a, d) => a + d.w * d.r, 0)),
-      ...(detail.length ? { detail } : {}),
-      ...(best ? { best } : {}),
-    };
+    return loggedEx(x.id, detail);
   });
 
   // 앱이 죽어 있던 시간은 운동 시간에 넣지 않는다 — 마지막 입력 + 10분에서 끊는다
@@ -543,7 +533,7 @@ function partializeState(s: AppState) {
     profile: s.profile,
     plan: s.plan,
     planDirtyAt: s.planDirtyAt,
-    logs: s.logs.slice(0, 60),
+    logs: s.logs.slice(0, LOGS_KEEP),
     weights: s.weights.slice(0, 30),
     // 다시 켰을 때 서버를 읽기 전까지 보일 만큼만. 잘라 냈으면 '읽은 시각'도 비워 바로 다시 읽는다(12/25 — 지난 날이 '기록 없음'이 됐다)
     meals: kept.meals,
@@ -992,7 +982,14 @@ export const useAppStore = create<AppState>()(
       },
 
       addLog: (log) =>
-        set((s) => ({ logs: [log, ...s.logs.filter((l) => l.createdAt !== log.createdAt)] })),
+        set((s) => {
+          const rest = s.logs.filter((l) => l.createdAt !== log.createdAt);
+          // 꽉 찬 기기에 가장 오래된 것보다 더 옛 기록은 두지 않는다 — 그 사이가 빈 채로 '다 있는 것'처럼 보인다(서버에는 있다)
+          if (rest.length >= LOGS_KEEP && log.createdAt < rest[rest.length - 1].createdAt) return {};
+          const logs = [log, ...rest];
+          // 지난 날에 적은 운동은 제자리에 — 맨 앞에 두면 '지난 기록' · 다음 운동이 그것을 가장 최근으로 본다(2027-01-02)
+          return { logs: rest[0] && rest[0].createdAt > log.createdAt ? logs.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)) : logs };
+        }),
       setLogs: (logs) => set({ logs }),
       addWeight: (w) =>
         set((s) => ({ weights: [w, ...s.weights.filter((x) => !w.createdAt || x.createdAt !== w.createdAt)] })),

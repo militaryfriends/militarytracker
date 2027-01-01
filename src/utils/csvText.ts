@@ -13,7 +13,7 @@ export function decodeCsv(buf: ArrayBuffer): string {
 }
 
 /** 따옴표 · 줄바꿈이 든 칸까지 읽는 작은 CSV 파서 */
-export function parseCsv(text: string): string[][] {
+export function parseCsv(text: string, /** 나누는 글자 — 안 주면 쉼표와 탭 */ sep?: string): string[][] {
   const out: string[][] = [];
   let row: string[] = [];
   let cell = '';
@@ -25,7 +25,7 @@ export function parseCsv(text: string): string[][] {
       else if (c === '"') q = false;
       else cell += c;
     } else if (c === '"') q = true;
-    else if (c === ',' || c === '\t') { row.push(cell); cell = ''; }
+    else if (sep ? c === sep : c === ',' || c === '\t') { row.push(cell); cell = ''; }
     else if (c === '\n' || c === '\r') {
       if (c === '\r' && text[i + 1] === '\n') i++;
       row.push(cell); cell = '';
