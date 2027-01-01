@@ -514,6 +514,10 @@ node scripts/coach-eval/run-live.cjs --tag <이름> --judge   # 실제 모델 �
 - 패스키 · 소셜 로그인은 넣지 않았다(패스키는 도메인을 먼저 정해야 한다). 검토: claude.ai 프로젝트 `claude/militarytracker-biometric-plan.md`.
 
 - **유산소 바꾸기**(2027-01-01 회원 의견: 경사가 안 되는 러닝머신) — 유산소 화면의 '다른 유산소로 바꾸기'(`src/components/CardioSwap.tsx`). 고른 것은 `appStore.cardioPick`(기기에만)이고 오늘 탭 · 루틴 목록 · 유산소 화면이 모두 `cardioRec(profile, project, pain, cardioPick)` 로 같이 본다. 아픈 곳이 있는 동안은 `low` 만 고를 수 있고, 나으면 고른 것으로 돌아온다. 평지 걷기 · 자전거는 영상이 없어 아이콘(`hasClip`).
+- **PT 받는 날**(2027-01-01 회원 의견) — 규칙 · 모양은 `src/utils/pt.ts` 한 곳. 요일은 `appStore.ptWeek`(기기에만, 온보딩 장소 질문의 'PT도 받고 있어요' · `app/profile/week.tsx`), 기록은 `app/pt.tsx` → `services/ptSave.ts` → `workoutLogs`(dayIdx −3, 첫 종목 칸 id 'pt' 에 부위 · 세기 · 메모 — 규칙 · 서버 배포 없이 된다).
+  '그날 운동했나'는 `totalSets > 0` 이 아니라 `trained(log)` 로 본다(부위만 적은 PT 는 세트가 0). 이번 주 목표는 `weekGoalOf(루틴 날 수, ptWeek)`.
+  다음 차례는 `todayDay.ts nextOf` — PT 에서 한 부위를 그날 · 다음 날(힘들었으면 하루 더) 피한다. 프리미엄(`routine_reco`)일 때만 `appStore.ptSmart` 가 켜지고, 오늘 · 운동 · 코치 · 위젯 · 알림이 모두 같은 날을 말한다. `nextDayIdx` 를 화면에서 바로 부르지 않는다.
+- **훅은 이른 return 앞에**(2027-01-01) — 오늘 탭의 return 뒤에 훅을 더해 로그인 · 로그아웃 순간 화면이 멈춘 채 배포됐다. 시험 `hookOrder0101` 이 app · src 전체를 본다.
 
 ## 건강 앱 연동 — 스마트워치 (2026-12-14, 1.1.2 = nativeRev 4 빌드부터)
 

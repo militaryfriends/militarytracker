@@ -8,6 +8,7 @@
  */
 import { CARDIO_DAY_IDX } from '../data/cardio';
 import type { Plan, WorkoutLog } from '../types';
+import { ptNext, type PtPick } from './pt';
 import { nextDayIdx } from './stats';
 
 export interface PickedDay {
@@ -30,9 +31,15 @@ const lastWorkout = (logs: readonly WorkoutLog[]): string =>
 
 const canDo = (plan: Plan, idx: number): boolean => (plan.days[idx]?.ids?.length ?? 0) > 0;
 
+/** 다음 차례 — smart 면 PT 에서 한 부위를 피해 고른다(utils/pt.ts, 프리미엄). 아니면 루틴 순서 그대로 */
+export function nextOf(plan: Plan | null, logs: WorkoutLog[], today: string, smart = false): PtPick {
+  const base = nextDayIdx(logs, plan);
+  return smart && plan?.days.length ? ptNext(plan, logs, base, today) : { idx: base, why: null, parts: [], date: null };
+}
+
 /** 날을 고른다 — 다음 차례를 도로 고르면 고른 것이 없는 것과 같다 */
-export function pickDayOf(idx: number | null, plan: Plan | null, logs: WorkoutLog[], today: string): PickedDay | null {
-  if (idx === null || !plan || !canDo(plan, idx) || idx === nextDayIdx(logs, plan)) return null;
+export function pickDayOf(idx: number | null, plan: Plan | null, logs: WorkoutLog[], today: string, smart = false): PickedDay | null {
+  if (idx === null || !plan || !canDo(plan, idx) || idx === nextOf(plan, logs, today, smart).idx) return null;
   return { idx, on: today, plan: planKey(plan), after: lastWorkout(logs) };
 }
 
@@ -43,12 +50,14 @@ export interface TodayDay {
 }
 
 export function todayDayOf(
-  { plan, logs, pickedDay, session }: {
+  { plan, logs, pickedDay, session, ptSmart }: {
     plan: Plan | null; logs: WorkoutLog[]; pickedDay?: PickedDay | null; session?: { dayIdx: number; dayName: string } | null;
+    /** PT 에 맞춰 다음 차례를 고르나(프리미엄) */
+    ptSmart?: boolean;
   },
   today: string,
 ): TodayDay {
-  const next = nextDayIdx(logs, plan);
+  const next = nextOf(plan, logs, today, ptSmart).idx;
   if (!plan) return { idx: next, other: false };
   // 운동 탭에서 다른 날을 시작하고 잠깐 접어 둔 동안에도 모든 탭이 그 날을 말한다. 플랜 밖 운동(−1)은 해당 없다
   if (session && plan.days[session.dayIdx]?.name === session.dayName) return { idx: session.dayIdx, other: session.dayIdx !== next };

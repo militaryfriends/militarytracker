@@ -74,12 +74,14 @@ interface DraftState {
    */
   pain: Joint[];
   mins: number | null;
+  /** PT 받는 요일(1/1, utils/pt.ts) — 질문이 끝나면 appStore.ptWeek 로 옮긴다. null = 안 받는다 */
+  ptWeek: (number | null)[] | null;
   /** 성별을 첫 실행 인트로에서 이미 골랐다 — 기본 정보 질문이 다시 묻지 않는다(12/26). 모르면(예: '이미 계정이 있어요') false 라 묻는다 */
   sexKnown: boolean;
 
   patch: (p: Partial<Omit<DraftState, 'patch' | 'reset' | 'setProfile'>>) => void;
   setProfile: <K extends keyof UserProfile>(k: K, v: UserProfile[K]) => void;
-  reset: (seed?: Partial<Pick<DraftState, 'profile' | 'waist' | 'pick' | 'restart' | 'resume' | 'bodyWay' | 'prev' | 'pain' | 'mins' | 'sexKnown' | 'carry'>>) => void;
+  reset: (seed?: Partial<Pick<DraftState, 'profile' | 'waist' | 'pick' | 'restart' | 'resume' | 'bodyWay' | 'prev' | 'pain' | 'mins' | 'ptWeek' | 'sexKnown' | 'carry'>>) => void;
 }
 
 const empty = () => ({
@@ -98,6 +100,7 @@ const empty = () => ({
   carry: null as DraftCarry | null,
   pain: [] as Joint[],
   mins: null as number | null,
+  ptWeek: null as (number | null)[] | null,
   sexKnown: false,
 });
 
@@ -115,7 +118,7 @@ export const useOnboardDraft = create<DraftState>()((set) => ({
 /** 기기에 남긴 답(appStore.onboardSave)으로 초안을 채운다 — 저장하는 칸이 늘면 여기도 함께 고친다(시험이 빠진 칸을 잡는다) */
 export function fillDraft(saved: OnboardSave, resume: StepKey | null = null): void {
   const d = useOnboardDraft.getState();
-  d.reset({ profile: { ...DEFAULT_PROFILE, ...saved.profile }, waist: saved.waist, resume, pain: saved.pain ?? [], mins: saved.mins ?? null, sexKnown: saved.sexKnown ?? false });
+  d.reset({ profile: { ...DEFAULT_PROFILE, ...saved.profile }, waist: saved.waist, resume, pain: saved.pain ?? [], mins: saved.mins ?? null, ptWeek: saved.ptWeek ?? null, sexKnown: saved.sexKnown ?? false });
   d.patch({ inbody: saved.inbody, bodyWay: saved.bodyWay ?? null });
 }
 

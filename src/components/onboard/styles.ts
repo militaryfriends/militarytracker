@@ -39,6 +39,8 @@ export const o = themed(() => StyleSheet.create({
   },
   /** 채팅 온보딩 — 한 화면에 다 보이게 조금 촘촘히(12/17) */
   optChat: { paddingVertical: 11, paddingHorizontal: 13, marginBottom: 7 },
+  /** 장소 아래 'PT도 받고 있어요' — 하나만 고르는 칸(Opt)과 달리 더하는 체크 칸(1/1) */
+  ptRow: { flexDirection: 'row', alignItems: 'center', gap: 10, justifyContent: 'flex-start', borderRadius: 10, minHeight: 46, paddingHorizontal: 13, marginTop: 4 },
   optOn: { borderColor: colors.ink, backgroundColor: colors.panel2 },
   optTxt: { fontSize: 15, color: colors.mid },
   optTxtOn: { color: colors.ink, fontWeight: '600' },

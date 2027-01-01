@@ -46,6 +46,7 @@ import { preload3D } from '../body/avatar3d/Avatar3D';
 import { PressableScale, ProgressRing, haptic } from '../../ui';
 import { t as tx } from '../../i18n';
 import { kitSummary } from '../../data/equipment';
+import { WEEK_LABEL, WEEK_ORDER } from '../../utils/nudge';
 import { connectHealth, healthAllowed, healthKind, healthOn, healthProfile } from '../../services/health';
 import { logoutUser } from '../../services/session';
 import { googleWithoutApple } from '../../services/socialAuth';
@@ -85,7 +86,15 @@ const FOCUS_LABEL: Record<string, string> = { chest: '가슴', back: '등', shou
 
 type DraftView = ReturnType<typeof useOnboardDraft.getState>;
 
+/** 답 말풍선의 PT 요일 — 'PT 화 · 금' */
+const ptDayNames = (w: (number | null)[]): string[] => {
+  const on = WEEK_ORDER.filter((x) => w[x] != null).map((x) => tx(WEEK_LABEL[x]));
+  return [`PT ${on[0]}`, ...on.slice(1)];
+};
+
 /** 처음 가입이면 며칠과 함께 한 번에 얼마나 할 수 있는지도 묻는다 */
+/** PT 를 받는 사람에게는 혼자 하는 날만 묻는다 — 루틴은 그 수만큼 짠다(1/1) */
+const ASK_DAYS_PT = { q: 'PT 빼고 혼자 운동하는 날은 일주일에 며칠인가요?', desc: '그 날 수만큼 루틴을 나눠 드려요.' };
 const ASK_DAYS_TIME = { q: '일주일에 며칠, 한 번에 얼마나 운동할 수 있나요?', desc: '무리 없이 지킬 수 있는 만큼 골라 주세요.' };
 
 /** 답 말풍선 — 고른 것을 한 줄로 */
@@ -103,7 +112,10 @@ function answerOf(key: StepKey, d: DraftView, healthNote: string | null): string
       return '줄자가 없어요';
     }
     case 'level': return LEVEL[(p.level || 1) - 1] ?? '입문';
-    case 'place': return p.env === 'gym' ? '헬스장' : '홈트레이닝';
+    case 'place': {
+      const place = p.env === 'gym' ? '헬스장' : '홈트레이닝';
+      return d.ptWeek ? [tx(place), ...ptDayNames(d.ptWeek)].join(' · ') : place;
+    }
     case 'equip': return kitSummary(p);
     case 'days': return d.mins != null ? tx('주 {d}일 · 한 번에 {n}분', { d: p.days, n: d.mins }) : tx('주 {d}일', { d: p.days });
     case 'pain': return d.pain.length ? jointWords(d.pain) : '없어요';
@@ -129,7 +141,7 @@ function reactOf(key: StepKey, d: DraftView, healthNote: string | null): string 
       if (d.waist.trim()) return '허리가 있으면 체지방을 더 정확히 계산해요.';
       return '괜찮아요. 결과 화면에서 3D 몸을 보고 직접 맞출 수 있어요.';
     case 'level': return '경력에 맞춰 세트 수와 강도를 정할게요.';
-    case 'place': return p.env === 'gym' ? '헬스장 기구로 루틴을 짤게요.' : '집에서 할 수 있는 종목으로 짤게요.';
+    case 'place': return d.ptWeek ? '혼자 하는 날의 루틴을 짤게요. PT 받은 날은 운동한 부위만 알려 주세요.' : p.env === 'gym' ? '헬스장 기구로 루틴을 짤게요.' : '집에서 할 수 있는 종목으로 짤게요.';
     case 'days': return d.mins != null ? tx('주 {d}일로 나누고, 한 번에 {n}분 안에 끝나게 맞출게요.', { d: p.days, n: d.mins }) : tx('주 {d}일에 맞춰 루틴을 나눌게요.', { d: p.days });
     // 실제 규칙 그대로(todayFit) — 같은 부위의 다른 종목으로 바꾸고, 없으면 뺀다. 어디서 끄는지도 한 번 말한다
     case 'pain': return d.pain.length
@@ -210,6 +222,7 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
         pick: null,
         restart: mode === 'restart',
         resume,
+        ptWeek: st0.ptWeek,
         // 미리 채운 값 — 허리는 체중 · 성별이 바뀌면 비우고, 기구 · 빼고 싶은 음식은 '지난번 값'이라고 알린다(12/22 실기기 S2)
         prev: {
           sex: savedProfile.sex, weight: savedProfile.weight ?? '', waist: waist0,
@@ -256,8 +269,8 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
   const saving = mode === 'first' && d.seeded && !user?.onboardingDone;
   useEffect(() => {
     if (!saving) return;
-    useAppStore.getState().setOnboardSave({ at: Date.now(), idx, key, profile: d.profile, waist: d.waist, inbody: d.inbody, bodyWay: d.bodyWay === 'keep' ? null : d.bodyWay ?? null, pain: d.pain, mins: d.mins, sexKnown: d.sexKnown });
-  }, [saving, idx, key, d.profile, d.waist, d.inbody, d.bodyWay, d.pain, d.mins, d.sexKnown]);
+    useAppStore.getState().setOnboardSave({ at: Date.now(), idx, key, profile: d.profile, waist: d.waist, inbody: d.inbody, bodyWay: d.bodyWay === 'keep' ? null : d.bodyWay ?? null, pain: d.pain, mins: d.mins, ptWeek: d.ptWeek, sexKnown: d.sexKnown });
+  }, [saving, idx, key, d.profile, d.waist, d.inbody, d.bodyWay, d.pain, d.mins, d.ptWeek, d.sexKnown]);
 
   // O7 "허리둘레를 넣으면 더 정확해져요" → 지금 몸 질문으로 돌아온다
   useEffect(() => {
@@ -442,6 +455,8 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
       pushedAt.current = Date.now();
       // 아픈 곳 · 시간은 운동 조절이 쓰는 자리로 — 계산 화면부터 홈 · 운동 탭 · 운동 화면이 같은 값을 읽는다. 돌아와 고치면 다시 옮긴다
       if (path.includes('pain')) useAppStore.getState().applyOnboard({ pain: d.pain, mins: withTime ? d.mins : null });
+      // PT 요일은 다시 하기에서도 묻는다(장소와 같은 화면) — 지금 값으로 채워 두었다가 고친 대로 옮긴다
+      useAppStore.getState().setPtWeek(d.ptWeek);
       // 가입한 사용자(redo · restart)는 redo=1 — 뒤로 가기 · 빈 화면 처리가 홈 기준이 된다
       router.push(mode === 'first' ? '/project/analysis' : '/project/analysis?redo=1');
       return;
@@ -493,7 +508,7 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
             way={way} onWay={pickWay} carry={carryOf(d)} />
         );
       case 'level': return <StepLevel p={d.profile} update={d.setProfile} num={num} total={total} />;
-      case 'place': return <StepPlace p={d.profile} update={d.setProfile} num={num} total={total} />;
+      case 'place': return <StepPlace p={d.profile} update={d.setProfile} num={num} total={total} ptWeek={d.ptWeek} onPtWeek={(w) => d.patch({ ptWeek: w })} />;
       case 'equip':
         return (
           <>
@@ -534,7 +549,7 @@ export function OnboardFlow({ mode }: { mode: FlowMode }) {
     },
   ]);
 
-  const askOf = (k: StepKey) => (k === 'days' && withTime ? ASK_DAYS_TIME : ASK[k]);
+  const askOf = (k: StepKey) => (k === 'days' && d.ptWeek ? ASK_DAYS_PT : k === 'days' && withTime ? ASK_DAYS_TIME : ASK[k]);
   const ask = askOf(key);
   const done = path.slice(0, idx);
   // 연필로 돌아간 동안에도 뒤의 답은 그대로 보인다(고치는 질문만 아래에 열린다)

@@ -71,7 +71,7 @@ test('checkinDueIn: 체크인을 받을 수 있을 때만 남은 날, 아니면 
 
 test('배선: 예약 · 끄기 · 누르면 체크인 화면 · 로그아웃 때 지움 · 설정 칸', () => {
   const rem = readFileSync('src/services/reminders.ts', 'utf8');
-  assert.match(rem, /let prefs: NudgePrefs = \{ \.\.\.NUDGE_DEFAULT, sub: true, week: null, remind: false, checkin: true \};/);
+  assert.match(rem, /let prefs: NudgePrefs = \{ \.\.\.NUDGE_DEFAULT, sub: true, week: null, remind: false, checkin: true, ptAsk: true \};/);
   assert.match(rem, /if \(!prefs\.checkin \|\| dueIn === null\) return;/);
   assert.match(rem, /data: \{ tag: CHECKIN_TAG, url: '\/project\/checkin' \}/);
   assert.match(rem, /const TAP_ROUTES = \[[^\]]*'\/project\/checkin'\];/);

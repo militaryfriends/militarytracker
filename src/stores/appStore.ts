@@ -15,6 +15,7 @@ import { mergeRest, nudgePlan, prefsOf, rememberedRest, restFor, validRest, with
 import { recRest } from '../utils/restRule';
 import type { SetOn } from '../utils/setPhase';
 import { pickDayOf, type PickedDay } from '../utils/todayDay';
+import { normPtWeek } from '../utils/pt';
 import { NO_CARE, afterWorkout, careDay, fitCtx, fitSession, minsFor, onboardCare, todayOf, withCare, withData, type Care, type SessionFit, type Today } from '../utils/todayFit';
 import { NO_BOOK, normBook, type CoachBook } from '../utils/coachBook';
 import { onlyIds, onlyOf, type TodayOnly } from '../utils/todayOnly';
@@ -55,6 +56,8 @@ export interface OnboardSave {
   /** 아픈 곳 · 한 번에 쓸 수 있는 시간(12/25) — 온보딩이 끝날 때 운동 조절(care)로 옮긴다 */
   pain?: Joint[];
   mins?: number | null;
+  /** PT 받는 요일(1/1) */
+  ptWeek?: (number | null)[] | null;
   /** 성별을 첫 실행 인트로에서 이미 골랐다(12/26) — 앱이 꺼졌다 켜져도 다시 묻지 않게 */
   sexKnown?: boolean;
 }
@@ -141,6 +144,10 @@ interface AppState {
   careLog: CareLog;
   /** 추천 대신 하기로 고른 유산소의 id(1/1, utils/cardioRec.ts). null = 추천 그대로. 기기에만 둔다 */
   cardioPick: string | null;
+  /** PT 받는 요일 · 시각(일~토 7칸, utils/pt.ts). null = PT 를 안 받는다. 기기에만 */
+  ptWeek: (number | null)[] | null;
+  /** PT 에서 한 부위를 피해 다음 차례를 고르나 — 구독 상태에서 온다(app/tabs/_layout.tsx). 저장하지 않는다 */
+  ptSmart: boolean;
 
   profile: UserProfile | null;
   plan: Plan | null;
@@ -216,6 +223,8 @@ interface AppState {
   editLog: (fn: (l: CareLog) => CareLog) => void;
   /** 유산소를 바꾼다. null 이면 추천으로 */
   pickCardio: (id: string | null) => void;
+  setPtWeek: (week: (number | null)[] | null) => void;
+  setPtSmart: (on: boolean) => void;
   /** 오늘 할 날을 바꾼다. null 이면 다음 차례로 */
   pickDay: (idx: number | null) => void;
   /** 플랜 밖 운동 한 번(부위 집중 루틴 '지금 한 번만 하기') — 기록의 dayIdx 는 −1, 다음 차례 계산에서 건너뛴다 */
@@ -492,8 +501,8 @@ function onHydrationError(e: unknown) {
 
 /** 기기에 남길 칸 — 유실되면 안 되는 것(session/pendingLogs)과, 오프라인 재시작 때 화면을 채울 캐시 */
 /** 서버에 없는 내 설정 — 로그아웃해도 이 기기에 남긴다. 대화(chat)는 넣지 않는다 */
-type LeftSettings = Pick<AppState, 'diet' | 'care' | 'coachBook' | 'careLog' | 'cardioPick'>;
-const settingsOf = (s: AppState): LeftSettings => ({ diet: s.diet, care: s.care, coachBook: s.coachBook, careLog: s.careLog, cardioPick: s.cardioPick });
+type LeftSettings = Pick<AppState, 'diet' | 'care' | 'coachBook' | 'careLog' | 'cardioPick' | 'ptWeek'>;
+const settingsOf = (s: AppState): LeftSettings => ({ diet: s.diet, care: s.care, coachBook: s.coachBook, careLog: s.careLog, cardioPick: s.cardioPick, ptWeek: s.ptWeek });
 
 function partializeState(s: AppState) {
   const kept = savedMeals(s.meals, s.syncMarks.mealsAt);
@@ -509,6 +518,7 @@ function partializeState(s: AppState) {
     coachBook: s.coachBook,
     careLog: s.careLog,
     cardioPick: s.cardioPick,
+    ptWeek: s.ptWeek,
     profile: s.profile,
     plan: s.plan,
     planDirtyAt: s.planDirtyAt,
@@ -555,6 +565,8 @@ export const useAppStore = create<AppState>()(
       coachBook: NO_BOOK,
       careLog: NO_LOG,
       cardioPick: null,
+      ptWeek: null,
+      ptSmart: false,
       profile: null,
       plan: null,
       planDirtyAt: null,
@@ -584,7 +596,7 @@ export const useAppStore = create<AppState>()(
         if (uid && get().ownerUid && get().ownerUid !== uid) {
           set({
             leftHere: leave(get().leftHere, get().ownerUid, settingsOf(get())),
-            cachedUser: null, profile: null, care: NO_CARE, pickedDay: null, todayOnly: null, coachBook: NO_BOOK, careLog: NO_LOG, cardioPick: null, plan: null, planDirtyAt: null, logs: [], weights: [], meals: [],
+            cachedUser: null, profile: null, care: NO_CARE, pickedDay: null, todayOnly: null, coachBook: NO_BOOK, careLog: NO_LOG, cardioPick: null, ptWeek: null, plan: null, planDirtyAt: null, logs: [], weights: [], meals: [],
             session: null, summary: null, diet: null, chat: [], coachQuota: null, syncMarks: NO_SYNC,
             analysis: null, project: null, checkins: [], onboardSave: null,
           });
@@ -593,7 +605,7 @@ export const useAppStore = create<AppState>()(
         const mine = uid && get().ownerUid !== uid ? get().leftHere?.[uid] : undefined;
         set({
           ownerUid: uid,
-          ...(mine && uid ? { diet: mine.diet ?? null, care: mine.care ?? NO_CARE, coachBook: normBook(mine.coachBook), careLog: normLog(mine.careLog), cardioPick: mine.cardioPick ?? null, leftHere: forget(get().leftHere, uid) } : {}),
+          ...(mine && uid ? { diet: mine.diet ?? null, care: mine.care ?? NO_CARE, coachBook: normBook(mine.coachBook), careLog: normLog(mine.careLog), cardioPick: mine.cardioPick ?? null, ptWeek: normPtWeek(mine.ptWeek), leftHere: forget(get().leftHere, uid) } : {}),
         });
       },
       setCachedUser: (u) => set({ cachedUser: u }),
@@ -631,8 +643,10 @@ export const useAppStore = create<AppState>()(
       editBook: (fn) => set((s) => ({ coachBook: fn(normBook(s.coachBook)) })),
       editLog: (fn) => set((s) => ({ careLog: fn(normLog(s.careLog)) })),
       pickCardio: (id) => set({ cardioPick: id }),
+      setPtWeek: (week) => set({ ptWeek: normPtWeek(week) }),
+      setPtSmart: (on) => { if (get().ptSmart !== on) set({ ptSmart: on }); },
 
-      pickDay: (idx) => set((s) => ({ pickedDay: pickDayOf(idx, s.plan, s.logs, careDay()) })),
+      pickDay: (idx) => set((s) => ({ pickedDay: pickDayOf(idx, s.plan, s.logs, careDay(), s.ptSmart) })),
 
       startCustom: (name, ids, replace = false) => {
         const { session, profile } = get();
@@ -989,7 +1003,7 @@ export const useAppStore = create<AppState>()(
       resetAll: () =>
         set({
           leftHere: leave(get().leftHere, get().ownerUid, settingsOf(get())),
-          ownerUid: null, cachedUser: null, profile: null, care: NO_CARE, pickedDay: null, todayOnly: null, coachBook: NO_BOOK, careLog: NO_LOG, cardioPick: null, plan: null, planDirtyAt: null,
+          ownerUid: null, cachedUser: null, profile: null, care: NO_CARE, pickedDay: null, todayOnly: null, coachBook: NO_BOOK, careLog: NO_LOG, cardioPick: null, ptWeek: null, plan: null, planDirtyAt: null,
           session: null, summary: null,
           logs: [], weights: [], meals: [],
           diet: null, dietLoading: false,

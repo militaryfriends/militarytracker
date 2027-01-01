@@ -10,6 +10,7 @@ import type { WorkoutLog } from '../types';
 import { careKind, type CareKind } from './coachCare';
 import { holdsAll, logsIn } from './didWell';
 import { expectedPoint, type MonthPoint } from './projection';
+import { trained } from './pt';
 import { planPct, type ReachProject } from './reach';
 
 export const YEAR = 2027;
@@ -239,7 +240,7 @@ export function yearWorkout(o: { logs: readonly WorkoutLog[]; uid: string; ended
   if (!yearOpen(today)) return null;
   const newYear = `${YEAR}-01-01`;
   const jan = new Date(YEAR, 0, 1).getTime();
-  const before = (from: number, day: string) => holdsAll(o.logs, from, o.keep) && !logsIn(o.logs, { uid: o.uid, from, to: end.getTime() }).some((l) => l.totalSets > 0 && l.date >= day);
+  const before = (from: number, day: string) => holdsAll(o.logs, from, o.keep) && !logsIn(o.logs, { uid: o.uid, from, to: end.getTime() }).some((l) => trained(l) && l.date >= day);
   if (today >= newYear) return before(jan, newYear) ? 'first' : null;
   return o.joined >= YEAR_FROM && before(0, '') ? 'early' : null;
 }

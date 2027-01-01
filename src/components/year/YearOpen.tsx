@@ -39,6 +39,7 @@ import { ShakeScene } from './ShakeScene';
 import { useMonths } from './useMonths';
 import { useYearBody, type YearBody } from './useYearPlan';
 import { VowScene } from './VowScene';
+import { trained } from '../../utils/pt';
 
 const AGAIN_MS = 500;
 const AGAIN = 24;
@@ -64,7 +65,7 @@ function dueOf(o: { today: string; joined: string; saved: YearSaved; uid: string
   const p = st.project?.userId === uid ? st.project : null;
   const young = youngForFastCut(Number(st.profile?.age ?? a?.input.age ?? p?.input.age));
   if (firstScene({ today, joined, saved, young, careful: false, body: !!(a || p) })) return { kind: 'first' };
-  const dates = st.logs.filter((l) => l.userId === uid && l.totalSets > 0).map((l) => l.date);
+  const dates = st.logs.filter((l) => l.userId === uid && trained(l)).map((l) => l.date);
   const doneToday = dates.includes(today);
   const close = closeDue({ today, joined, closed: saved.closed ?? {} });
   // 흔들릴 때 장면을 본 날에는 닫지 않는다. 사흘 안에 다시 온 날 닫는다
@@ -184,7 +185,7 @@ export function YearOpen() {
             wroteNow('talk');
             setCur({ scene: 'shake', vow: due.vow, now: mine.now, plan: mine.running && !mine.young ? mine.plan : null });
           } else {
-            const first = !st.logs.some((l) => l.userId === uid && l.totalSets > 0);
+            const first = !st.logs.some((l) => l.userId === uid && trained(l));
             markYear(uid, scene === 'bodies' ? { open: today } : { asked: today });
             wroteNow('talk');
             setCur(scene === 'bodies' && mine.now && mine.plan ? { scene, now: mine.now, plan: mine.plan, young: mine.young, first } : { scene: 'vow', young: mine.young, big: false, first });
