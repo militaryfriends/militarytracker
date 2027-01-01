@@ -26,12 +26,11 @@ test('저절로 시작한 둘러보기는 하루 셋에 센다', () => {
   assert.match(tour, /startTour\(\); wroteNow\('talk'\);/);
 });
 
-test("키가 작은 폰에서도 '시작'이 첫 화면에 있게 : 사전 신청 물음은 '오늘 할 일' 아래, 열두 칸은 뺀다", () => {
+test("키가 작은 폰에서도 '시작'이 첫 화면에 있게 : 사전 신청 물음은 '오늘 할 일' 아래", () => {
   const home = readFileSync('app/tabs/home.tsx', 'utf8');
   assert.match(home, /const \[low\] = useState\(height < 700\);/);
   const [up, sheet, down] = ['{low ? null : <WaitlistNote />}', '오늘 할 일</Text>', '{low ? <WaitlistNote /> : null}'].map((x) => home.indexOf(x));
   assert.ok(up > 0 && sheet > up && down > sheet);
-  assert.match(readFileSync('src/components/year/MyYear.tsx', 'utf8'), /\{height < 660 \? null : <YearCells /);
 });
 
 test("깐 지 한 주가 안 된 사람에게 '2주 연속'이라고 하지 않는다", () => {

@@ -214,7 +214,7 @@ function Stage({ cur, uid, vow, onScene }: { cur: Shown; uid: string; vow: Vow |
   const height = useAppStore((s) => (s.analysis?.userId === uid ? s.analysis.input.heightCm : null));
   const today = localDate();
   const close = () => onScene(null);
-  // 둘러보러 나간 사람에게는 다짐 화면도 띄우지 않는다. 적고 싶으면 오늘 탭에서 적는다
+  // 둘러보러 나간 사람에게는 다짐 화면도 띄우지 않는다. 적고 싶으면 내 몸 탭에서 적는다
   const leave = () => { if (cur.scene === 'bodies') markYear(uid, { asked: today }); close(); };
   const back = cur.scene !== 'vow';
   useEffect(() => {

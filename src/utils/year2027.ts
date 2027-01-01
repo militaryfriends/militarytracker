@@ -131,7 +131,7 @@ export interface YearSaved {
   open?: string;
   /** 다짐을 물은 날. 한 번만 묻는다 */
   asked?: string;
-  /** 다짐을 묻는 화면에서 건너뛰었다. 오늘 탭에서도 적으라고 하지 않는다 */
+  /** 다짐을 묻는 화면에서 건너뛰었다. 내 몸 탭에서도 적으라고 하지 않는다 */
   skip?: boolean;
   vow?: Vow;
   /** 다짐을 돌려준 날(장면 4) */
@@ -172,7 +172,7 @@ export function firstScene(o: { today: string; joined: string; saved: YearSaved 
   const { today, joined, saved } = o;
   if (!saved || o.careful || !yearOpen(today) || joined < YEAR_FROM || joined > today || dayNo(today) - dayNo(joined) >= FIRST_DAYS) return null;
   if (!saved.open && !saved.asked && !o.young && o.body) return 'bodies';
-  // 오늘 탭에서 먼저 적은 사람에게 또 묻지 않는다
+  // 내 몸 탭에서 먼저 적은 사람에게 또 묻지 않는다
   return saved.asked || saved.vow ? null : 'vow';
 }
 
