@@ -2,28 +2,33 @@
  * 유산소 루틴 화면 (2026-12-05) — 기구 영상 · 구간별 설정 · 구간 타이머 · 끝나면 운동 기록에 저장.
  *  · 타이머는 시작 시각 기준(백그라운드에 갔다 와도 맞다). 구간이 바뀌면 진동.
  *  · 기록: dayIdx -2(유산소), 세트 0, 시간만. 1분 안 되면 저장하지 않는다.
+ *  · 시간 · 경사 · 속도는 회원이 바꾼다(2027-01-01, components/CardioSteps.tsx). 바꾼 값은 기기에, 한 값은 기록에 남고, 감량 중인 PREMIUM 회원은 지난 기록에 맞춘 값으로 시작한다(utils/cardioFit.ts).
  *  · 칼로리는 '참고 · 계산값' 범위로만 — 하루 목표 · 예상 몸 계산에는 안 들어간다.
  *  · 가입 없이 둘러보기: 타이머는 그대로 쓰고, 기록은 가입한 뒤부터라고 처음부터 말한다('끝내기'). 끝낼 때 타이머를 날리지 않는다
  *    (예전엔 "한 만큼 기록돼요" 뒤에 "계정이 필요해요" + 일시 정지가 쌓인 시간을 버려 30:00 으로 돌아갔다, 12/22 r01pre S3-5).
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { View, StyleSheet } from 'react-native';
+import { KeyboardAvoidingView, Platform, View, StyleSheet } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Text } from '../../../src/components/Text';
 import { Screen, TopBar, Body, useSafeBack } from '../../../src/components/ui';
 import CardioMedia, { hasClip } from '../../../src/components/CardioMedia';
 import { CardioSwap } from '../../../src/components/CardioSwap';
+import { CardioSteps } from '../../../src/components/CardioSteps';
+import { AddToPlan } from '../../../src/components/AddToPlan';
 import { colors, themed, useThemeMode } from '../../../src/theme';
-import { PressableScale, haptic } from '../../../src/ui';
-import { CARDIO_DAY_IDX, MACHINE_LABEL, cardioById, cardioKcalRange, cardioMinutes } from '../../../src/data/cardio';
+import { PressableScale, Segmented, haptic } from '../../../src/ui';
+import { FIELDS, MACHINE_LABEL, cardioById, cardioKcalRange, cardioKm, cardioMinutes, cardioName, cardioTitle, type CardioStep } from '../../../src/data/cardio';
 import { useAppStore } from '../../../src/stores/appStore';
 import { useAuthStore } from '../../../src/stores/authStore';
-import { persistLog } from '../../../src/services/sync';
-import { localDate } from '../../../src/services/workoutService';
+import { bareSteps, feelCardio, saveCardio } from '../../../src/services/cardioSave';
+import { useCardioFit, useCardioRec } from '../../../src/hooks/useCardio';
+import { useEntitlement } from '../../../src/hooks/useEntitlement';
+import { useTodayDay } from '../../../src/hooks/useTodayDay';
 import { showAlert } from '../../../src/utils/alert';
 import { readHeld } from '../../../src/utils/cardioHold';
-import { cardioRec } from '../../../src/utils/cardioRec';
+import { PT_HARD } from '../../../src/utils/pt';
 import { t as tx } from '../../../src/i18n';
 
 const mmss = (sec: number) => {
@@ -43,19 +48,25 @@ function Cardio({ cardioId }: { cardioId?: string }) {
   const goBack = useSafeBack('/routine');
   const c = cardioById(String(cardioId ?? ''));
   const profile = useAppStore((s) => s.profile);
-  const project = useAppStore((s) => s.project);
   const user = useAuthStore((s) => s.user);
   const pain = useAppStore((s) => s.care.pain);
-  const pick = useAppStore((s) => s.cardioPick);
-  const rec = cardioRec(profile, project, pain, pick);
+  const rec = useCardioRec();
+  const fit = useCardioFit(c, rec);
+  const { can } = useEntitlement();
+  const plan = useAppStore((s) => s.plan);
+  const { idx: dayIdx } = useTodayDay();
+  /** 오늘 날의 유산소를 회원이 직접 정해 두었다 — 그때는 '추천 바꾸기'가 아니라 루틴에 넣고 뺀다 */
+  const ownDay = !!plan?.days[dayIdx]?.cardio;
 
   // 타이머: 쌓인 시간(ms) + 지금 돌고 있으면 시작 시각
   const [acc, setAcc] = useState(0);
   const [runFrom, setRunFrom] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now());
   const [saving, setSaving] = useState(false);
-  const [done, setDone] = useState<null | { min: number; saved: boolean }>(null);
+  const [done, setDone] = useState<null | { min: number; saved: boolean; at: string; steps: CardioStep[]; hard: string }>(null);
   const started = acc > 0 || runFrom != null;
+  // 끝낸 뒤에는 한 값 그대로 — 기록이 생기면 다음번 값으로 바뀌어 방금 한 것과 달라 보인다
+  const steps = useMemo(() => done?.steps ?? fit?.steps ?? [], [done, fit]);
 
   useEffect(() => {
     if (runFrom == null) return;
@@ -89,8 +100,8 @@ function Cardio({ cardioId }: { cardioId?: string }) {
   const elapsed = (acc + (runFrom != null ? now - runFrom : 0)) / 1000;
   const bounds = useMemo(() => {
     let t = 0;
-    return (c?.steps ?? []).map((st) => { const a = t; t += st.min * 60; return [a, t] as const; });
-  }, [c]);
+    return steps.map((st) => { const a = t; t += st.min * 60; return [a, t] as const; });
+  }, [steps]);
   const total = bounds.length ? bounds[bounds.length - 1][1] : 0;
   const idx = Math.max(0, bounds.findIndex(([, b]) => elapsed < b));
   const finished = total > 0 && elapsed >= total;
@@ -109,7 +120,7 @@ function Cardio({ cardioId }: { cardioId?: string }) {
     if (segIdx !== lastSeg.current) { lastSeg.current = segIdx; haptic.warn(); }
   }, [segIdx, finished, started, runFrom, total]);
 
-  if (!c) {
+  if (!c || !fit || !steps.length) {
     return (
       <Screen>
         <TopBar title="유산소" onBack={goBack} />
@@ -119,8 +130,13 @@ function Cardio({ cardioId }: { cardioId?: string }) {
   }
 
   const w = parseFloat(String(profile?.weight ?? ''));
-  const [k1, k2] = cardioKcalRange(c, Number.isFinite(w) ? w : null);
-  const seg = c.steps[segIdx];
+  const [k1, k2] = cardioKcalRange(c, Number.isFinite(w) ? w : null, steps);
+  const km = cardioKm(c.machine, steps);
+  const name = cardioName(c, steps);
+  const mine = rec?.routine.id === c.id;
+  const smart = !!rec && can('routine_reco');
+  const setVals = useAppStore.getState().setCardioVals;
+  const seg = steps[segIdx];
   const segLeft = bounds[segIdx] ? bounds[segIdx][1] - elapsed : 0;
 
   // 멈추기 — 돌던 시간을 쌓고 멈춘다(그냥 runFrom 만 지우면 쌓인 시간이 사라진다)
@@ -146,6 +162,17 @@ function Cardio({ cardioId }: { cardioId?: string }) {
     ]);
   };
 
+  /** sec = 한 시간(초). 타이머 없이 적을 때는 적어 둔 시간 전부 */
+  const store = async (sec: number) => {
+    if (!user || saving) return;
+    setSaving(true);
+    const kept = steps;
+    const r = await saveCardio({ uid: user.uid, c, steps: kept, sec });
+    setSaving(false);
+    haptic.success();
+    setDone({ min: Math.round(sec / 60), saved: r.saved, at: r.at, steps: kept, hard: '' });
+  };
+
   const save = async () => {
     if (saving) return;
     // 가입 없이 둘러보는 중 — 기록은 계정이 있어야 남는다(타이머는 그대로)
@@ -159,22 +186,23 @@ function Cardio({ cardioId }: { cardioId?: string }) {
       return;
     }
     setAcc(sec * 1000); setRunFrom(null);
-    setSaving(true);
-    const start = new Date(Date.now() - sec * 1000);
-    const saved = await persistLog(user.uid, {
-      userId: user.uid,
-      date: localDate(start),
-      dayIdx: CARDIO_DAY_IDX,
-      dayName: c.name.slice(0, 40),
-      exercises: [{ id: c.id, sets: 1, volume: 0 }],
-      totalSets: 0,
-      totalVolume: 0,
-      durationSec: sec,
-      createdAt: new Date().toISOString(),
-    });
-    setSaving(false);
-    haptic.success();
-    setDone({ min: Math.round(sec / 60), saved });
+    await store(sec);
+  };
+
+  /** 이미 하고 온 사람 — 타이머를 돌리지 않고 적은 값 그대로 기록한다 */
+  const logNow = () => {
+    showAlert('타이머 없이 기록할까요?', [
+      tx('{name} · {min}분', { name: tx(cardioTitle(c)), min: cardioMinutes({ steps }) }), steps.map((x) => tx(x.set)).filter((x, i, all) => all.indexOf(x) === i).join(' ↔ '),
+    ].join('\n'), [
+      { text: '취소', style: 'cancel' },
+      { text: '기록하기', main: true, onPress: () => { void store(total); } },
+    ]);
+  };
+
+  const feel = (v: string) => {
+    if (!user || !done) return;
+    setDone({ ...done, hard: v });
+    void feelCardio(user.uid, done.at, Number(v) as 1 | 2 | 3);
   };
 
   const askFinish = () => {
@@ -186,22 +214,53 @@ function Cardio({ cardioId }: { cardioId?: string }) {
     ]);
   };
 
+  // 구간 — 시간 · 경사 · 속도를 여기서 바꾼다. 구간이 하나면 타이머보다 먼저 보인다: 아래에 있으면 바꿀 수 있는 줄 모르고 시작한다
+  const top = steps.length === 1 && !started && !done;
+  const setup = (
+    <>
+      <View style={s.secRow}>
+        <Text style={s.secTitle}>{done ? '이렇게 했어요' : '기구에 이렇게 넣어요'}</Text>
+        {fit.from === 'mine' && !started && !done ? (
+          <PressableScale style={s.reset} hitSlop={6} onPress={() => setVals(c.id, null)} accessibilityRole="button">
+            <Text style={s.backTxt}>{smart && mine ? '추천 값으로' : fit.last ? '지난번 값으로' : '원래 값으로'}</Text>
+          </PressableScale>
+        ) : null}
+      </View>
+      {done ? null : <Text style={s.hint}>{HINT[FIELDS[c.machine].length === 2 ? 'run' : FIELDS[c.machine][0] === 'kmh' ? 'walk' : c.machine === 'bike' ? 'bike' : 'stair']}</Text>}
+      <CardioSteps machine={c.machine} steps={steps} at={started && !done ? segIdx : null} locked={started} still={!!done} onChange={(next) => setVals(c.id, bareSteps(next))} />
+      {c.note && !done ? <Text style={s.note}>{c.note}</Text> : null}
+    </>
+  );
+
   return (
     <Screen>
-      <TopBar title={c.name} onBack={goBack} />
+      <TopBar title={name} onBack={goBack} />
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Body>
         <CardioMedia machine={c.machine} rounded={18} style={[s.media, !hasClip(c.machine) && s.mediaIcon]} />
 
-        <Text style={s.machine}>{tx('{MACHINE_LABEL} · {cardioMinutes}분', { MACHINE_LABEL: MACHINE_LABEL[c.machine], cardioMinutes: cardioMinutes(c) })}</Text>
+        <Text style={s.machine}>{tx('{MACHINE_LABEL} · {cardioMinutes}분', { MACHINE_LABEL: MACHINE_LABEL[c.machine], cardioMinutes: cardioMinutes({ steps }) })}</Text>
         <Text style={s.desc}>{c.desc}</Text>
-        {rec?.routine.id === c.id && (
+        {mine && !done ? (
           <View style={s.recBox}>
             <Text style={s.recTitle}>{tx('내 감량 계획엔 {perWeek}', { perWeek: rec.perWeek })}</Text>
-            <Text style={s.recWhy}>{rec.why}</Text>
+            <Text style={s.recWhy}>{fit.why && fit.from !== 'mine' ? [tx(fit.why), fit.diff ? tx(fit.diff) : ''].filter(Boolean).join(' · ') : rec.why}</Text>
+            {/* 맞춰 준 값이 마음에 안 들면 한 번에 되돌린다 */}
+            {fit.last && fit.diff && fit.from !== 'mine' && !started ? (
+              <PressableScale style={s.undo} onPress={() => setVals(c.id, bareSteps(fit.last!))} accessibilityRole="button"><Text style={s.backTxt}>지난번 값 그대로 하기</Text></PressableScale>
+            ) : null}
+            {!smart && fit.last ? (
+              <PressableScale style={s.back} onPress={() => router.push('/subscribe?f=routine_reco' as never)} accessibilityRole="button">
+                <Text style={s.lockTxt}>지난 기록에 맞춰 경사 · 속도를 올리고 내려 드리는 것은 PREMIUM 기능이에요 ›</Text>
+              </PressableScale>
+            ) : null}
           </View>
-        )}
+        ) : null}
         {/* 기구가 없거나 경사가 안 될 때 — 타이머를 켠 뒤에는 시간이 섞이지 않게 숨긴다 */}
-        {rec && !started && !done ? <CardioSwap now={c.id} rec={rec} pain={pain} onPicked={(id) => { if (id !== c.id) router.replace(`/routine/cardio/${id}` as never); }} /> : null}
+        {rec && !ownDay && !started && !done ? <CardioSwap now={c.id} rec={rec} pain={pain} onPicked={(id) => { if (id !== c.id) router.replace(`/routine/cardio/${id}` as never); }} /> : null}
+        {(!rec || ownDay) && !started && !done ? <AddToPlan exId={c.id} /> : null}
+
+        {top ? setup : null}
 
         {/* 타이머 */}
         <View style={s.timer}>
@@ -209,7 +268,15 @@ function Cardio({ cardioId }: { cardioId?: string }) {
             <>
               <Text style={s.timerBig}>{tx('{min}분 완료', { min: done.min })}</Text>
               <Text style={s.timerSub}>{done.saved ? '운동 기록에 저장했어요' : '폰에 보관했어요 · 연결되면 올라가요'}</Text>
-              <PressableScale style={s.btnMain} onPress={() => router.replace('/history' as never)}
+              <Text style={s.feel}>얼마나 힘들었어요?</Text>
+              <View style={s.feelRow}>
+                <Segmented<string> label={tx('얼마나 힘들었어요?')} value={done.hard} onChange={feel} options={PT_HARD.map((x) => ({ value: String(x.value), label: x.label }))} fit />
+              </View>
+              {done.hard && mine ? (smart
+                ? <Text style={s.nextTxt}>{[tx('다음에는 {sets}', { sets: [...new Set(fit.steps.map((x) => tx(x.set)))].join(' ↔ ') }), fit.why ? tx(fit.why) : ''].filter(Boolean).join('\n')}</Text>
+                : <PressableScale style={s.back} onPress={() => router.push('/subscribe?f=routine_reco' as never)} accessibilityRole="button"><Text style={s.lockTxt}>지난 기록에 맞춰 경사 · 속도를 올리고 내려 드리는 것은 PREMIUM 기능이에요 ›</Text></PressableScale>
+              ) : null}
+              <PressableScale style={[s.btnMain, { marginTop: 16, alignSelf: 'stretch' }]} onPress={() => router.replace('/history' as never)}
                 accessibilityRole="button" accessibilityLabel={tx('운동 기록 보기')}>
                 <Text style={s.btnMainTxt}>운동 기록 보기</Text>
               </PressableScale>
@@ -217,7 +284,7 @@ function Cardio({ cardioId }: { cardioId?: string }) {
           ) : (
             <>
               <Text style={s.segLabel}>
-                {c.steps.length > 1 ? `${segIdx + 1}/${c.steps.length} · ${seg.label ?? ''}` : '설정'}
+                {steps.length > 1 ? [`${segIdx + 1}/${steps.length}`, seg.label ? tx(seg.label) : ''].filter(Boolean).join(' · ') : '설정'}
               </Text>
               <Text style={s.segSet}>{seg.set}</Text>
               <Text style={s.timerBig} accessibilityLabel={tx('남은 시간 {mmss}', { mmss: mmss(started ? segLeft : seg.min * 60) })}>
@@ -242,36 +309,37 @@ function Cardio({ cardioId }: { cardioId?: string }) {
                   </PressableScale>
                 )}
               </View>
+              {user && !started ? (
+                <PressableScale style={s.back} onPress={logNow} disabled={saving} accessibilityRole="button"><Text style={s.backTxt}>{saving ? '저장 중…' : '이미 했어요 · 타이머 없이 기록하기'}</Text></PressableScale>
+              ) : null}
             </>
           )}
         </View>
 
-        {/* 구간 */}
-        <Text style={s.secTitle}>기구에 이렇게 넣어요</Text>
-        {c.steps.map((st, i) => (
-          <View key={i} style={[s.step, started && !done && i === segIdx && s.stepOn]}>
-            <Text style={s.stepMin}>{tx('{min}분', { min: st.min })}</Text>
-            <View style={{ flex: 1 }}>
-              <Text style={s.stepSet}>{st.set}</Text>
-              {st.label ? <Text style={s.stepLabel}>{st.label}</Text> : null}
-            </View>
-          </View>
-        ))}
-        {c.note ? <Text style={s.note}>{c.note}</Text> : null}
+        {top ? null : setup}
 
         <View style={s.kcal}>
-          <Text style={s.kcalNum}>{tx('약 {k1}~{k2}kcal', { k1, k2 })}</Text>
+          <Text style={s.kcalNum}>{[tx('약 {k1}~{k2}kcal', { k1, k2 }), km ? tx('약 {km}km', { km }) : ''].filter(Boolean).join(' · ')}</Text>
           <Text style={s.kcalSub}>{tx('참고 · 계산값. {basis}. 내 체중으로 다시 쟀고, 하루 목표 칼로리에는 넣지 않아요.', { basis: c.basis })}</Text>
         </View>
         <View style={{ height: 32 }} />
       </Body>
+      </KeyboardAvoidingView>
     </Screen>
   );
 }
 
+/** 무엇을 바꿀 수 있는지 한 줄 */
+const HINT = {
+  run: '숫자를 눌러 내 기구에 맞게 바꿔 주세요. 시간 · 경사 · 속도를 바꾸면 기록에도 그대로 남아요.',
+  walk: '숫자를 눌러 바꿔 주세요. 시간 · 속도를 바꾸면 기록에도 그대로 남아요.',
+  stair: '숫자를 눌러 내 기구에 맞게 바꿔 주세요. 시간 · 속도를 바꾸면 기록에도 그대로 남아요.',
+  bike: '숫자를 눌러 바꿔 주세요. 시간 · 세기를 바꾸면 기록에도 그대로 남아요.',
+} as const;
+
 const s = themed(() => StyleSheet.create({
   missing: { fontSize: 14, color: colors.muted, marginTop: 40, textAlign: 'center' },
-  media: { width: '100%', aspectRatio: 1, marginTop: 6 },
+  media: { width: '100%', aspectRatio: 1.3, marginTop: 6 },
   mediaIcon: { aspectRatio: 2.2 },
   machine: { fontSize: 12, fontWeight: '700', color: colors.muted, marginTop: 16 },
   desc: { fontSize: 14, color: colors.ink, lineHeight: 21, marginTop: 6 },
@@ -301,15 +369,17 @@ const s = themed(() => StyleSheet.create({
     backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line2,
   },
   btnGhostTxt: { fontSize: 15, fontWeight: '700', color: colors.ink },
-  secTitle: { fontSize: 15, fontWeight: '800', color: colors.ink, marginTop: 24, marginBottom: 10 },
-  step: {
-    flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14, borderRadius: 14,
-    backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.line, marginBottom: 8,
-  },
-  stepOn: { borderColor: colors.ink },
-  stepMin: { fontSize: 15, fontWeight: '800', color: colors.ink, width: 44 },
-  stepSet: { fontSize: 14, fontWeight: '700', color: colors.ink },
-  stepLabel: { fontSize: 12, color: colors.muted, marginTop: 2 },
+  secRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 24, minHeight: 32 },
+  secTitle: { fontSize: 15, fontWeight: '800', color: colors.ink, flexShrink: 1 },
+  reset: { minHeight: 32, justifyContent: 'center' },
+  hint: { fontSize: 12.5, lineHeight: 18, color: colors.muted, marginTop: 2, marginBottom: 10 },
+  back: { minHeight: 44, justifyContent: 'center', alignItems: 'center' },
+  undo: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
+  backTxt: { fontSize: 13, fontWeight: '700', color: colors.ink, textDecorationLine: 'underline' },
+  lockTxt: { fontSize: 12.5, lineHeight: 18, color: colors.mid },
+  feel: { fontSize: 14, fontWeight: '700', color: colors.ink, marginTop: 18 },
+  feelRow: { alignSelf: 'stretch', marginTop: 8 },
+  nextTxt: { fontSize: 13, lineHeight: 19, color: colors.mid, marginTop: 12, textAlign: 'center' },
   note: { fontSize: 12, color: colors.mid, lineHeight: 18, marginTop: 4 },
   kcal: { marginTop: 18, padding: 14, borderRadius: 14, backgroundColor: colors.panel2 },
   kcalNum: { fontSize: 15, fontWeight: '800', color: colors.ink },

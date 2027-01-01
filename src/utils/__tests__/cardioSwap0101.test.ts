@@ -55,6 +55,6 @@ test('고른 것은 계정마다 남고 로그아웃하면 화면에서 비운�
   assert.match(s, /cardioPick: mine\.cardioPick \?\? null/);
   assert.equal(s.split('careLog: NO_LOG, cardioPick: null').length, 3);
   const page = readFileSync('app/routine/cardio/[cardioId].tsx', 'utf8');
-  assert.match(page, /rec && !started && !done \? <CardioSwap/);
+  assert.match(page, /rec && !ownDay && !started && !done \? <CardioSwap/);
   assert.match(page, /key=\{String\(cardioId \?\? ''\)\}/);
 });

@@ -19,6 +19,7 @@ import { savePlan, saveStats } from './authService';
 import { isSplitPart, splitLogForRules } from '../utils/logSplit';
 import { heldOf, isHeld } from '../utils/pendingHold';
 import { decidePlanReconcile } from '../utils/serverTruth';
+import { carryCardio } from '../utils/cardioDay';
 import { useAppStore } from '../stores/appStore';
 import { useAuthStore } from '../stores/authStore';
 import { nextStats } from '../utils/stats';
@@ -175,8 +176,10 @@ export async function commitPlan(uid: string, fn: (p: Plan) => Plan): Promise<Pe
   const st = useAppStore.getState();
   const cur = st.plan;
   if (!cur) return 'same';
-  const next = fn(cur);
-  if (next === cur) return 'same';
+  const made = fn(cur);
+  if (made === cur) return 'same';
+  // 다시 구성하면 날이 통째로 새것이다 — 넣고 뺀 유산소는 옮긴다(편집은 날을 그대로 들고 있어 바뀌지 않는다)
+  const next = carryCardio(cur, made);
   const at = new Date().toISOString();
   st.setPlanLocal(next, at);
   return uploadPlan(uid, next, at);
@@ -186,8 +189,9 @@ export async function commitPlan(uid: string, fn: (p: Plan) => Plan): Promise<Pe
  * 플랜을 통째로 바꾼다 — 기기에 플랜이 없을 때도(루틴 적용, 12/21 7회차 A · 운3). commitPlan 과 같은 길:
  * 화면(스토어)은 부르는 순간 바뀌고, 저장은 뒤에서 — 예전엔 플랜이 없으면 저장(오프라인 8초 → 실패)을 기다린 뒤에야 바꿨다.
  */
-export function replacePlan(uid: string, next: Plan): Promise<PersistResult> {
+export function replacePlan(uid: string, fresh: Plan): Promise<PersistResult> {
   const at = new Date().toISOString();
+  const next = carryCardio(useAppStore.getState().plan, fresh);
   useAppStore.getState().setPlanLocal(next, at);
   return uploadPlan(uid, next, at);
 }

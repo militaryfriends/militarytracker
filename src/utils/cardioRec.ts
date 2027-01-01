@@ -21,6 +21,8 @@ export interface CardioRec {
   routine: CardioRoutine;
   /** "주 3~4회" */
   perWeek: string;
+  /** 루틴에 넣어 둘 날 수 — perWeek 의 위쪽 */
+  times: number;
   /** 한 줄 이유 */
   why: string;
   /** 회원이 직접 고른 것인가 */
@@ -60,7 +62,7 @@ export function cardioStrategy(p: UserProfile, project?: BodyProject | null): St
 /** 걷기 · 계단에서 힘이 실리는 곳 */
 const WALK_JOINTS: readonly Joint[] = ['knee', 'ankle', 'hip', 'back'];
 
-const soreLegs = (pain: readonly Joint[]): boolean => pain.some((j) => WALK_JOINTS.includes(j));
+export const soreLegs = (pain: readonly Joint[]): boolean => pain.some((j) => WALK_JOINTS.includes(j));
 
 /** 바꿔 고를 수 있는 유산소 — 아픈 곳이 있는 동안은 뛰거나 오르지 않는 것만 */
 export const cardioChoices = (pain: readonly Joint[] = []): CardioRoutine[] =>
@@ -86,6 +88,7 @@ export function cardioRec(p: UserProfile | null | undefined, project?: BodyProje
   return {
     routine,
     perWeek: strategy === 'cut_fast' ? '주 3~4회' : '주 2~3회',
+    times: strategy === 'cut_fast' ? 4 : 3,
     mine,
     base,
     why: mine

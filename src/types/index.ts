@@ -1,4 +1,5 @@
 import type { Part, Place } from '../data/exercises';
+import type { CardioVals } from '../data/cardio';
 import type { BodyComp, Coord, InbodyInput } from '../utils/bodyComp';
 import type { CardProject, MonthPoint, Nutrition, Phase, PhaseSpan, Project, Strategy } from '../utils/projection';
 import type { AnalysisGap, AnalysisGoal, AnalysisInput } from '../utils/bodyAnalysis';
@@ -135,6 +136,8 @@ export interface PlanDay {
   name: string;
   focus: string;
   ids: string[];
+  /** 그날 운동 뒤에 할 유산소(src/data/cardio.ts id, 2027-01-01). 없으면(undefined) 감량 회원은 추천을 따르고, 빈 목록이면 회원이 뺀 것이다(utils/cardioDay.ts) */
+  cardio?: string[];
   /** 붙인 부위 집중 루틴(루틴 둘러보기 › ○○데이에 붙이기) — ids 의 끝에 들어가 있고, 떼면 그 종목만 빠진다 */
   addons?: PlanAddon[];
 }
@@ -185,6 +188,13 @@ export interface PtInfo {
   memo?: string;
 }
 
+/** 유산소 한 번에 한 것(2027-01-01). 실제로 한 시간은 기록의 durationSec */
+export interface CardioDone {
+  steps: CardioVals[];
+  /** 1 가벼웠어요 · 2 적당했어요 · 3 힘들었어요 */
+  hard?: 1 | 2 | 3;
+}
+
 export interface LoggedExercise {
   id: string;
   /** 완료한 세트 수 */
@@ -195,6 +205,8 @@ export interface LoggedExercise {
   detail?: SetDetail[];
   /** 그날의 최고 세트 (추정 1RM 기준) */
   best?: SetDetail;
+  /** 유산소 기록에만 — 기구에 넣은 값 · 힘들었는지(utils/cardioFit.ts) */
+  cardio?: CardioDone;
   /** PT 기록의 첫 칸(id 'pt')에만 — 부위 · 세기 · 메모(utils/pt.ts) */
   pt?: PtInfo;
 }
@@ -227,6 +239,8 @@ export interface SessionSummary {
   endedAt?: string;
   /** 기록이 들어간 날(시작한 날) — 자정을 넘겨 끝내면 오늘과 다르다 */
   date?: string;
+  /** 어느 날 루틴이었나 — 그날의 유산소를 이어서 권한다. 한 번만 하기(−1) · 옛 저장본에는 없을 수 있다 */
+  dayIdx?: number;
   /** 계획에 남기고 끝낸 세트 수(12/26) : 별점을 부탁할 때를 고르는 데만 쓴다(utils/rateMoment.ts) */
   left?: number;
 }

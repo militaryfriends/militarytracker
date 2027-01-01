@@ -36,6 +36,16 @@ export default function CardioMedia({ machine, ...p }: Props & { machine: Cardio
   );
 }
 
+/** 작은 칸에 쓰는 그림 한 장 — 목록에서는 영상을 여러 개 돌리지 않는다 */
+export function CardioStill({ machine, style }: { machine: CardioMachine; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View style={[s.wrap, s.icon, style]}>
+      {hasClip(machine) ? <Image source={STILL[machine]} style={s.fill} resizeMode="cover" fadeDuration={0} />
+        : <Ionicons name={machine === 'bike' ? 'bicycle-outline' : 'walk-outline'} size={22} color={colors.mid} />}
+    </View>
+  );
+}
+
 function Clip({ machine, rounded = 16, dim = 0, style }: Props & { machine: Filmed }) {
   const { player, onLayout, drawn, onDrawn } = useLoopVideo(CLIP[machine]);
   // 웹은 첫 play() 가 로드 전에 불려 멈춰 있을 수 있다 — 준비되면 다시

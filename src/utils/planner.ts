@@ -1,3 +1,4 @@
+import { normDayCardio } from './cardioDay';
 import { exById, exFilter, STILLS, type Place } from '../data/exercises';
 import { canDo, kitOf } from '../data/equipment';
 import { mediaIdOf, videoIdsOf } from '../data/mediaAlias';
@@ -369,6 +370,7 @@ export function normalizePlan(plan: Plan | null | undefined): Plan | null {
       // 같은 종목이 두 번 들어오면 세션에 같은 종목이 두 개 생기고 '지난 기록' 은 첫 것만 본다
       ids: Array.isArray(d?.ids) ? [...new Set(d.ids.filter((x) => typeof x === 'string' && known(x)))] : [],
       addons: Array.isArray(d?.addons) ? d.addons : undefined,
+      cardio: normDayCardio(d?.cardio),
     }))
     .map((d) => {
       // 붙인 묶음은 그날 종목에 실제로 남아 있는 것만 — 하나도 없으면 묶음째 버린다
@@ -376,8 +378,8 @@ export function normalizePlan(plan: Plan | null | undefined): Plan | null {
         .filter((a) => a && typeof a.rid === 'string' && Array.isArray(a.ids))
         .map((a) => ({ rid: str(a.rid, 40), name: str(a.name, 24), ids: a.ids.filter((x) => d.ids.includes(x)) }))
         .filter((a) => a.ids.length > 0);
-      const { addons: _drop, ...rest } = d;
-      return addons.length ? { ...rest, addons } : rest;
+      const { addons: _drop, cardio, ...rest } = d;
+      return { ...rest, ...(addons.length ? { addons } : {}), ...(cardio ? { cardio } : {}) };
     })
     // 종목이 하나도 남지 않은 데이는 버린다 — 화면에서 undefined 참조를 만든다
     .filter((d) => d.ids.length > 0);
