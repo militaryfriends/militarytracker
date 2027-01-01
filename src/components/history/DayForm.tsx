@@ -19,7 +19,7 @@ import { doneKey } from '../../hooks/useFieldChain';
 import { fmtDateKo, isTimed } from '../../utils/stats';
 import { showAlert } from '../../utils/alert';
 import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../../utils/logSplit';
-import type { DayDraft, DraftEx } from '../../utils/importLog';
+import type { DayDraft, DraftCardio, DraftEx } from '../../utils/importLog';
 import type { SetDetail } from '../../types';
 import { t, tr } from '../../i18n';
 import { DayPick } from './DayPick';
@@ -27,10 +27,12 @@ import { DayPick } from './DayPick';
 const num = (v: string): number => { const n = Number(v.replace(',', '.')); return Number.isFinite(n) && n >= 0 ? n : 0; };
 const show = (n: number) => (n > 0 ? String(Math.round(n * 100) / 100) : '');
 
-export function DayForm({ value, onChange, today, work, place }: {
+export function DayForm({ value, onChange, today, work, place, add = 'both' }: {
   value: DayDraft; onChange: (d: DayDraft) => void; today: string; work: ReadonlySet<string>;
   /** 안 적은 이름 대신 보일 말 */
   place?: string;
+  /** 더할 수 있는 것 — 저장된 기록 하나를 고칠 때는 근력이면 종목만, 유산소면 아무것도 */
+  add?: 'both' | 'lift' | 'none';
 }) {
   useThemeMode();
   const env = useAppStore((x) => x.profile?.env ?? 'gym');
@@ -39,6 +41,9 @@ export function DayForm({ value, onChange, today, work, place }: {
   const [adding, setAdding] = useState(false);
   usePopup(adding && !locked);
   const put = (i: number, x: DraftEx | null) => onChange({ ...value, exs: x ? value.exs.map((y, k) => (k === i ? x : y)) : value.exs.filter((_, k) => k !== i) });
+
+  const runs = value.cardio ?? [];
+  const putRun = (i: number, c: DraftCardio | null) => onChange({ ...value, cardio: c ? runs.map((y, k) => (k === i ? c : y)) : runs.filter((_, k) => k !== i) });
 
   return (
     <>
@@ -49,6 +54,8 @@ export function DayForm({ value, onChange, today, work, place }: {
           <Ionicons name={cal ? 'chevron-up' : 'chevron-down'} size={16} color={colors.muted} />
         </PressableScale>
         {cal ? <DayPick value={value.date} today={today} work={work} onPick={(date) => { onChange({ ...value, date, end: undefined }); setCal(false); }} /> : null}
+        {add === 'none' ? null : (
+        <>
         <View style={s.line} />
         <View style={s.row}>
           <Text style={s.k}>이름</Text>
@@ -62,14 +69,28 @@ export function DayForm({ value, onChange, today, work, place }: {
             keyboardType="number-pad" maxLength={3} placeholder="-" placeholderTextColor={colors.placeholder} accessibilityLabel={`${t('걸린 시간')}, ${t('분')}`} />
           <Text style={s.unit}>분</Text>
         </View>
+        </>
+        )}
       </Card>
 
       {value.exs.map((x, i) => <ExCard key={x.id} x={x} onChange={(y) => put(i, y)} />)}
 
-      <PressableScale style={s.add} onPress={() => setAdding(true)} accessibilityRole="button">
-        <Ionicons name="add" size={18} color={colors.ink} />
-        <Text style={s.addTxt}>종목 추가</Text>
-      </PressableScale>
+      {runs.map((c, i) => <RunCard key={`c${i}`} c={c} onChange={(y) => putRun(i, y)} only={add === 'none'} />)}
+
+      {add === 'none' ? null : (
+        <View style={s.adds}>
+          <PressableScale style={s.add} onPress={() => setAdding(true)} accessibilityRole="button">
+            <Ionicons name="add" size={18} color={colors.ink} />
+            <Text style={s.addTxt}>종목 추가</Text>
+          </PressableScale>
+          {add === 'both' && runs.length < 5 ? (
+            <PressableScale style={s.add} onPress={() => { haptic.tap(); onChange({ ...value, cardio: [...runs, { name: '', min: 0 }] }); }} accessibilityRole="button">
+              <Ionicons name="add" size={18} color={colors.ink} />
+              <Text style={s.addTxt}>유산소 추가</Text>
+            </PressableScale>
+          ) : null}
+        </View>
+      )}
 
       <Modal visible={adding && !locked} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => setAdding(false)}>
         {adding ? (
@@ -84,6 +105,33 @@ export function DayForm({ value, onChange, today, work, place }: {
         ) : null}
       </Modal>
     </>
+  );
+}
+
+/** 유산소 한 번 — 무엇을 몇 분 */
+function RunCard({ c, onChange, only }: { c: DraftCardio; onChange: (c: DraftCardio | null) => void; /** 이 기록이 이것 하나뿐이다 */ only: boolean }) {
+  useThemeMode();
+  return (
+    <Card style={s.card}>
+      <View style={s.row}>
+        <Text style={s.k}>유산소</Text>
+        {/* 이름을 바꾸면 그 기구의 값(경사 · 속도)은 더는 맞지 않는다 */}
+        <TextInput value={c.name} onChangeText={(name) => onChange({ name, min: c.min })} style={[s.v, s.in]} maxLength={40} returnKeyType="done"
+          placeholder={t('러닝머신')} placeholderTextColor={colors.placeholder} accessibilityLabel={`${t('유산소')}, ${t('이름')}`} />
+        {only ? null : (
+          <PressableScale hitSlop={4} style={s.icon} onPress={() => onChange(null)} accessibilityRole="button" accessibilityLabel={t('{n} 빼기', { n: c.name || t('유산소') })}>
+            <Ionicons name="close" size={20} color={colors.muted} />
+          </PressableScale>
+        )}
+      </View>
+      <View style={s.line} />
+      <View style={s.row}>
+        <Text style={s.k}>걸린 시간</Text>
+        <TextInput {...doneKey()} value={c.min ? String(c.min) : ''} onChangeText={(v) => onChange({ ...c, min: Math.min(600, Math.round(num(v))) })} style={[s.v, s.in]}
+          keyboardType="number-pad" maxLength={3} placeholder="30" placeholderTextColor={colors.placeholder} accessibilityLabel={`${t('걸린 시간')}, ${t('분')}`} />
+        <Text style={s.unit}>분</Text>
+      </View>
+    </Card>
   );
 }
 
@@ -170,8 +218,9 @@ const s = themed(() => StyleSheet.create({
   set: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48 },
   no: { width: 20, fontFamily: FONT.num, fontSize: 15, color: colors.muted },
   num: { flex: 1, minWidth: 0, minHeight: 40, paddingVertical: 6, borderRadius: 12, backgroundColor: colors.panel2, textAlign: 'center', fontFamily: FONT.num, fontSize: 18, color: colors.ink },
+  adds: { flexDirection: 'row', gap: 10, marginTop: 2, marginBottom: 12 },
   add: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 50, marginTop: 2, marginBottom: 12,
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 50,
     borderRadius: 14, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.line2,
   },
   addTxt: { fontSize: 14, fontWeight: '700', color: colors.ink },

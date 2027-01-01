@@ -15,6 +15,7 @@ import { Text } from '../../src/components/Text';
 import { Body, Card, EmptyState, GhostBtn, PrimaryBtn, Screen, SectionLabel, TopBar, useSafeBack } from '../../src/components/ui';
 import { DayForm } from '../../src/components/history/DayForm';
 import { useImportPicker } from '../../src/components/import/ImportPicker';
+import { DayPick } from '../../src/components/history/DayPick';
 import { ExercisePicker } from '../../src/components/SessionPlayer';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { CheckBox, haptic, PressableScale, PRESS_SCALE, Segmented } from '../../src/ui';
@@ -25,19 +26,22 @@ import { useAuthStore } from '../../src/stores/authStore';
 import { useAppLocked } from '../../src/stores/lockStore';
 import { usePopup } from '../../src/stores/popupStore';
 import { askScreensConsent, importNotes, logsBetween, noteImport, readScreens, saveImport, ScreensFull, screensOn, undoImport, type ImportNote, type ScreensOn } from '../../src/services/importLogs';
-import { already, draftOf, draftTitle, joinScreens, knownEx, logOf, matchEx, ready, setsIn, type DayDraft } from '../../src/utils/importLog';
+import { already, cardioLine, draftOf, draftTitle, joinScreens, knownEx, loadedNames, logsOf, matchEx, ready, setsIn, unitIn, type DayDraft, type PhotoDay } from '../../src/utils/importLog';
 import { readCsv, readText, shift, type RawDay, type RawImport } from '../../src/utils/importText';
 import { screenReader, type ReaderState } from '../../src/utils/screenReader';
+import { shotAt } from '../../src/utils/shotAt';
 import { hasNativePart } from '../../src/utils/nativeBuild';
 import { fmtDateKo, fmtSets } from '../../src/utils/stats';
+import { localDate } from '../../src/services/workoutService';
 import { showAlert } from '../../src/utils/alert';
 import { fmtDate, t, tr } from '../../src/i18n';
 import type { WorkoutLog } from '../../src/types';
 
 type NewLog = Omit<WorkoutLog, 'id'>;
-interface Got { days: RawDay[]; unit: RawImport['unit']; skipped: string[]; failed: number; cut: boolean; note?: string; /** 못 읽은 줄이 많으면 AI 로 다시 읽을 글 */ text?: string }
+interface Got { days: RawDay[]; unit: RawImport['unit']; skipped: string[]; failed: number; cut: boolean; note?: string; /** 못 읽은 줄이 많으면 AI 로 다시 읽을 글 */ text?: string; /** 읽은 그대로 — '3일 전'이 적힌 기록은 찍은 날을 바꾸면 다시 잇는다 */ raw?: { screens: (PhotoDay[] | null)[]; shot: number } }
 type Stage = 'pick' | 'text' | 'read' | 'check' | 'done';
 const SHOW = 30;
+const NONE: ReadonlySet<string> = new Set();
 /** 반년이 넘은 날은 해도 적는다 — 몇 년 치를 한 번에 옮겨 온다 */
 const day = (d: string, today: string): string => (d >= shift(today, -180) ? fmtDateKo(d) : fmtDate(new Date(`${d}T00:00:00`), { year: 'numeric', month: 'short', day: 'numeric', weekday: 'short' }));
 
@@ -97,9 +101,10 @@ export default function ImportScreen() {
     setStage('read');
     const out = await r.end();
     if (reader.current !== r || !useAuthStore.getState().user) return;
-    const days = joinScreens(out.screens, today);
+    const shot = shotAt(done.files, Date.now());
+    const days = joinScreens(out.screens, today, shot);
     if (!days.length) { nothing(out.full instanceof Error ? out.full.message : out.failed ? t('화면을 읽는 서버에 닿지 못했어요. 잠시 후 다시 해 주세요.') : t('날짜 · 종목 · 세트가 보이는 기록 화면이 나오게 다시 찍어 주세요.')); return; }
-    check({ days, unit: 'kg', skipped: [], failed: out.failed, cut: done.cut, ...(out.full instanceof Error ? { note: out.full.message } : {}) });
+    check({ days, unit: unitIn(out.screens) && 'kg', skipped: [], failed: out.failed, cut: done.cut, raw: { screens: out.screens, shot }, ...(out.full instanceof Error ? { note: out.full.message } : {}) });
   }
   async function pickFile() {
     const x = await picker.file();
@@ -127,7 +132,7 @@ export default function ImportScreen() {
     if (reader.current !== r || !useAuthStore.getState().user) return;
     const days = joinScreens(out.screens, today);
     if (!days.length) { nothing(out.full instanceof Error ? out.full.message : t('날짜 · 종목 · 무게 · 횟수가 적힌 글인지 확인해 주세요.')); return; }
-    check({ days, unit: 'kg', skipped: [], failed: 0, cut: false });
+    check({ days, unit: unitIn(out.screens) && 'kg', skipped: [], failed: 0, cut: false });
   }
 
   function askUndo(n: ImportNote) {
@@ -276,13 +281,23 @@ function Check({ got, uid, today, onBack, onEdit, again, onDone }: {
   const [left, setLeft] = useState<{ imp: string; logs: NewLog[]; done: WorkoutLog[] } | null>(null);
   usePopup(choose !== null && !locked);
 
-  const list = useMemo(() => [...new Set(got.days.flatMap((d) => d.exs.map((x) => x.name)))].map((name) => ({ name, m: matchEx(name) })), [got]);
+  /** 화면을 찍은 날 — '3일 전'처럼 적힌 기록이 있을 때만 묻는다 */
+  const [shot, setShot] = useState<number | null>(null);
+  const [shotOpen, setShotOpen] = useState(false);
+  const source = useMemo(() => (shot !== null && got.raw ? joinScreens(got.raw.screens, today, shot) : got.days), [got, shot, today]);
+  const spoken = !!got.raw && source.some((d) => d.rel);
+  const shotDay = localDate(new Date(shot ?? got.raw?.shot ?? Date.now()));
+
+  /** 같은 이름이라도 무게가 적혀 있으면 다른 종목이다 — 'Squat 200lb' */
+  const loaded = useMemo(() => loadedNames(got.days), [got]);
+  const list = useMemo(() => [...new Set(got.days.flatMap((d) => d.exs.map((x) => x.name)))].map((name) => ({ name, m: matchEx(name, loaded.has(name)) })), [got, loaded]);
   const ask = list.filter((x) => x.m.how === 'near' || x.m.how === 'none');
-  const cardio = list.filter((x) => x.m.how === 'cardio').map((x) => x.name);
-  const idOf = (name: string): string | null => (name in names ? names[name] || null : matchEx(name).id);
-  const days = useMemo(() => got.days.map((d, i) => ({ i, d: edits[i] ?? draftOf(d, idOf, unit === 'lb' && got.unit !== 'kg') }))
-    .filter(({ i, d }) => d.exs.length > 0 || i in edits)
-    .sort((a, b) => (a.d.date === b.d.date ? a.i - b.i : !a.d.date ? -1 : !b.d.date ? 1 : a.d.date < b.d.date ? 1 : -1)), [got, edits, names, unit]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 시간이 안 적힌 유산소는 옮길 것이 없다
+  const cardio = [...new Set(source.flatMap((d) => d.exs).filter((x) => matchEx(x.name).how === 'cardio' && !x.sets.some((v) => v.s)).map((x) => x.name))];
+  const idOf = (name: string): string | null => (name in names ? names[name] || null : matchEx(name, loaded.has(name)).id);
+  const days = useMemo(() => source.map((d, i) => ({ i, d: edits[i] ?? draftOf(d, idOf, unit === 'lb' && got.unit !== 'kg') }))
+    .filter(({ i, d }) => d.exs.length > 0 || !!d.cardio?.length || i in edits)
+    .sort((a, b) => (a.d.date === b.d.date ? a.i - b.i : !a.d.date ? -1 : !b.d.date ? 1 : a.d.date < b.d.date ? 1 : -1)), [got, source, edits, names, unit]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 이미 있는 날 — 서버에 묻고, 못 물으면 기기에 있는 것으로
   const span = useMemo(() => { const x = days.flatMap(({ d }) => d.date ?? []).sort(); return x.length ? `${x[0]}|${x[x.length - 1]}` : ''; }, [days]);
@@ -304,7 +319,7 @@ function Check({ got, uid, today, onBack, onEdit, again, onDone }: {
     if (busy !== null) return;
     const used = new Set([...(have ?? []), ...device].map((x) => x.createdAt));
     const imp = left?.imp ?? `i${Date.now().toString(36)}`;
-    const logs = left?.logs ?? [...on].sort((a, b) => (a.d.date! < b.d.date! ? -1 : 1)).map((x) => logOf(x.d, { uid, src: 'import', imp, used }));
+    const logs = left?.logs ?? [...on].sort((a, b) => (a.d.date! < b.d.date! ? -1 : 1)).flatMap((x) => logsOf(x.d, { uid, src: 'import', imp, used }));
     if (!logs.length) return;
     setBusy(0);
     try {
@@ -344,13 +359,26 @@ function Check({ got, uid, today, onBack, onEdit, again, onDone }: {
       <Body>
         <Text style={s.lead}>{t('{n}일치를 읽었어요. 숫자가 다르면 날짜를 눌러 고칠 수 있어요.', { n: rows.length })}</Text>
         {[got.cut ? t('영상이 길어서 앞부분만 읽었어요. 나머지는 나눠서 한 번 더 가져와 주세요.') : '', got.note ?? '', got.failed && !got.note ? t('화면 {n}장은 읽지 못했어요. 빠진 날이 있으면 그 부분만 다시 가져와 주세요.', { n: got.failed }) : '',
-          dups ? t('이미 적은 날 {n}개는 빼 두었어요.', { n: dups }) : '', cardio.length ? t('유산소({names})는 아직 옮기지 못해요.', { names: cardio.slice(0, 3).join(', ') }) : ''].filter(Boolean).map((x) => <Text noTr key={x} style={s.warn}>{x}</Text>)}
+          dups ? t('이미 적은 날 {n}개는 빼 두었어요.', { n: dups }) : '', cardio.length ? t('시간이 안 적힌 유산소({names})는 옮기지 못했어요.', { names: cardio.slice(0, 3).join(', ') }) : ''].filter(Boolean).map((x) => <Text noTr key={x} style={s.warn}>{x}</Text>)}
 
         {got.unit === null ? (
           <Card>
             <Text style={s.wayT}>무게 단위를 골라 주세요</Text>
-            <Text style={[s.wayS, { marginBottom: 12 }]}>파일에 단위가 적혀 있지 않아요.</Text>
+            <Text style={[s.wayS, { marginBottom: 12 }]}>기록에 단위가 적혀 있지 않아요.</Text>
             <Segmented label={t('무게 단위')} options={[{ value: 'kg', label: 'kg' }, { value: 'lb', label: 'lb' }]} value={unit} onChange={(v) => setUnit(v)} />
+          </Card>
+        ) : null}
+
+        {spoken ? (
+          <Card style={s.list}>
+            <PressableScale scaleTo={PRESS_SCALE.card} style={s.way} onPress={() => setShotOpen((v) => !v)} disabled={!!left} accessibilityRole="button" accessibilityState={{ expanded: shotOpen }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text noTr style={s.wayT}>{t('화면을 찍은 날: {d}', { d: day(shotDay, today) })}</Text>
+                <Text style={s.wayS}>'3일 전'처럼 적힌 날짜를 이날부터 셌어요. 다르면 바꿔 주세요.</Text>
+              </View>
+              <Ionicons name={shotOpen ? 'chevron-up' : 'chevron-down'} size={16} color={colors.muted} />
+            </PressableScale>
+            {shotOpen ? <DayPick value={shotDay} today={today} work={NONE} onPick={(d) => { const [y, m, n] = d.split('-').map(Number); setShot(new Date(y, m - 1, n, 12).getTime()); setShotOpen(false); setEdits({}); setPicked({}); setOpen(null); }} /> : null}
           </Card>
         ) : null}
 
@@ -392,7 +420,7 @@ function Check({ got, uid, today, onBack, onEdit, again, onDone }: {
                     <Text noTr style={s.wayS} numberOfLines={1}>{draftTitle(d)}</Text>
                     {dup ? <Text style={s.wayS}>{dup === 'same' ? '이미 있는 기록' : '그날 비슷한 기록이 있어요'}</Text> : null}
                   </View>
-                  <Text style={s.cnt}>{t('{n}종목 · {m}세트', { n: d.exs.length, m: setsIn(d) })}</Text>
+                  <Text style={s.cnt}>{d.exs.length ? t('{n}종목 · {m}세트', { n: d.exs.length, m: setsIn(d) }) : t('유산소 · {mins}분', { mins: (d.cardio ?? []).reduce((a, c) => a + c.min, 0) })}</Text>
                 </PressableScale>
               </View>
               {open === i ? (
@@ -401,6 +429,12 @@ function Check({ got, uid, today, onBack, onEdit, again, onDone }: {
                     <View key={x.id} style={s.exRow}>
                       <Text style={s.exN}>{exById(x.id)?.n ?? x.id}</Text>
                       <Text style={s.exS}>{x.sets.length ? fmtSets(x.id, x.sets) : t('{sets}세트', { sets: x.count ?? 0 })}</Text>
+                    </View>
+                  ))}
+                  {(d.cardio ?? []).map((c, n) => (
+                    <View key={`c${n}`} style={s.exRow}>
+                      <Text noTr style={s.exN}>{cardioLine(c)}</Text>
+                      <Text style={s.exS}>{t('유산소 · {mins}분', { mins: c.min })}</Text>
                     </View>
                   ))}
                   <PressableScale style={[s.small, { paddingHorizontal: 0, alignSelf: 'flex-start' }]} onPress={() => startEdit(i, d)} disabled={!!left} accessibilityRole="button"><Text style={s.link}>이날 고치기 ›</Text></PressableScale>

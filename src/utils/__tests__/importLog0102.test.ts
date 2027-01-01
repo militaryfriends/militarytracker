@@ -79,7 +79,7 @@ test('서버 답 고르기 — 안 한 세트 · 숫자가 아닌 것은 버리�
     { n: '벤치프레스', sets: [{ i: 1, w: 60, r: 10, s: null, done: true }, { i: 2, w: 60, r: 10, s: null, done: false }, { i: 3, w: null, r: null, s: null, done: null }], count: null, vol: null },
     { n: '랫풀다운', sets: [], count: 4, vol: 2400 }, { n: '', sets: [{ i: 1, w: 1, r: 1, s: null, done: null }], count: null, vol: null },
   ] }, { y: null, m: 13, d: 40, title: null, min: null, unit: 'stone', ex: [] }, 'x'] });
-  assert.deepEqual(r, [{ y: 2026, m: 12, d: 28, title: '가슴', min: 62, unit: 'kg', exs: [{ name: '벤치프레스', sets: [{ w: 60, r: 10, no: 1 }] }, { name: '랫풀다운', sets: [], count: 4, vol: 2400 }] }]);
+  assert.deepEqual(r, [{ y: 2026, m: 12, d: 28, title: '가슴', min: 62, unit: 'kg', exs: [{ name: '벤치프레스', sets: [{ w: 60, r: 10, no: 1 }] }, { name: '랫풀다운', sets: [], count: 4, vol: 2400 }, { name: '', sets: [{ w: 1, r: 1, no: 1 }] }] }]);
   assert.deepEqual(normalizeScreens(null), []);
   assert.match(SCREENS_SYSTEM, /짐작하지 않고/);
 });

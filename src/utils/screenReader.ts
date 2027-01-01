@@ -38,7 +38,7 @@ export function screenReader(o: {
     }
     const n = job.photos.length;
     job.photos = [];
-    if (job.days) { st.done += n; st.days += job.days.filter((d) => d.d).length; } else st.failed += n;
+    if (job.days) { st.done += n; st.days += job.days.filter((d) => d.d || d.when).length; } else st.failed += n;
     running--;
     tell(); pump(); check();
   }
