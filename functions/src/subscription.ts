@@ -67,10 +67,10 @@ export const subStatus = onCall(opts, async (req: CallableRequest<{ claim?: bool
   const uid = requireAuth(req);
   const acc = await loadAccount(uid, hasAdminClaim(req));
 
-  // 대기자 명단 — 인증된 가입 이메일이 명단에 있으면 무료 자격을 건다(결제 수단을 등록하면 시작, 계정당 한 번 확인)
+  // 대기자 명단 — 로그인한 이메일이 명단에 있으면 무료 자격을 건다(인증 메일을 눌렀는지는 보지 않는다, 1/1 · 결제 수단을 등록하면 시작, 계정당 한 번 확인)
   // v 를 안 보내는 옛 앱에는 하루까지 미룬다(offerPure.ts OFFER_V)
   if (req.data?.claim === true) {
-    const got = await claimByEmail(uid, req.auth?.token?.email, req.auth?.token?.email_verified === true, acc.sub, req.data.v);
+    const got = await claimByEmail(uid, req.auth?.token?.email, acc.sub, req.data.v);
     if (got) return { sub: got, pro: acc.isAdmin || isProSub(got), waitlist: got.waitlist };
   }
 
