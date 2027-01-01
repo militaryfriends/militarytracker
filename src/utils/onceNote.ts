@@ -1,6 +1,7 @@
 /**
  * 한 번만 알리는 창(12/29 끝까지 걸어 보기) : 무엇을 · 언제. 띄우는 곳은 components/OnceNote.tsx.
  *  · soon    무료가 끝나 가고 그 뒤 자동 결제되는 사람. 폰 알림을 꺼 두면 언제 얼마가 나가는지 들을 곳이 없었다
+ *  · left    해지를 예약한 사람(1/1 대표). 언제까지 쓰는지 말하고, 이유를 알려 줄 수 있다고 한 번만 말한다(app/leave-why.tsx)
  *  · ended   무료 · 구독이 끝난 사람. 말없이 잠기기만 했다
  *  · paid    무료가 끝나고 첫 결제가 된 사람. 2D 코치가 한마디 하고, 해지하는 곳을 우리가 먼저 말한다(components/CoachMoment.tsx)
  *  · week    무료를 시작한 지 일주일. 써 보니 어떤지 한 번 묻는다(components/CoachMoment.tsx)
@@ -30,25 +31,37 @@ export interface OnceSaved {
   month?: string;
   /** 첫 결제를 고마워한 무료 기간 */
   paid?: string;
+  /** 해지한 뒤의 안내를 본 구독 기간 · 이유를 보낸 구독 기간 */
+  left?: string;
+  leftSent?: string;
   /** 무료 기간이었던 때의 끝나는 날 : 그날 그대로 끝났으면 결제된 돈이 없다 */
   trialEnd?: string;
 }
 export type OnceNote =
   | { kind: 'arrived'; tag: string }
   | { kind: 'soon'; tag: string; endMs: number; cancelBy: number }
+  | { kind: 'left'; tag: string; endMs: number }
   | { kind: 'ended'; tag: string; unpaid: boolean };
 
 export function normOnce(raw: unknown): OnceSaved {
   const v = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const out: OnceSaved = {};
-  for (const k of ['soon', 'ended', 'arrived', 'first', 'finished', 'paid', 'week', 'month', 'trialEnd'] as const) if (typeof v[k] === 'string') out[k] = v[k];
+  for (const k of ['soon', 'ended', 'arrived', 'first', 'finished', 'paid', 'week', 'month', 'left', 'leftSent', 'trialEnd'] as const) if (typeof v[k] === 'string') out[k] = v[k];
   return out;
 }
 
 /** 스토어가 갱신 시각을 몇 분 옮겨 적기도 한다 */
 const sameDay = (a: string | undefined, b: string): boolean => !!a && Math.abs(Date.parse(a) - Date.parse(b)) < DAY;
 
-export function onceNote(o: { now: number; sub: Subscription; saved: OnceSaved; /** 목표 몸에 닿아 있는 프로젝트의 이름표. 아니면 null */ arrived: string | null }): OnceNote | null {
+/** 해지 이유를 물을 수 있나 : 스토어 구독을 해지했고, 아직 쓰는 기간이고, 이 기간에 보낸 적이 없다. 그 기간의 이름표를 준다 */
+export function leaveAsk(sub: Pick<Subscription, 'status' | 'source' | 'expiresAt'>, saved: OnceSaved, now: number): string | null {
+  const tag = sub.expiresAt;
+  if (sub.status !== 'canceled' || (sub.source !== 'ios' && sub.source !== 'android') || !tag || !(Date.parse(tag) > now)) return null;
+  return sameDay(saved.leftSent, tag) ? null : tag;
+}
+
+export function onceNote(o: { now: number; sub: Subscription; saved: OnceSaved; /** 목표 몸에 닿아 있는 프로젝트의 이름표. 아니면 null */ arrived: string | null;
+  /** 해지한 뒤의 물음을 오늘 꺼내도 되나. 꼭 들어야 하는 돈 사실이 아니라 부탁이라, 권유와 같은 장부에 묻는다 */ leave?: boolean }): OnceNote | null {
   const { now, sub, saved } = o;
   const end = Date.parse(sub.expiresAt ?? '');
   if (isStoreSub(sub) && Number.isFinite(end)) {
@@ -57,6 +70,8 @@ export function onceNote(o: { now: number; sub: Subscription; saved: OnceSaved; 
     if (sub.status === 'trial' && sub.tier === 'pro' && left > DAY && left <= SOON_FROM_DAYS * DAY && !sameDay(saved.soon, tag)) {
       return { kind: 'soon', tag, endMs: end, cancelBy: end - DAY };
     }
+    const ask = o.leave ? leaveAsk(sub, saved, now) : null;
+    if (ask && !sameDay(saved.left, ask)) return { kind: 'left', tag: ask, endMs: end };
     if (sub.status === 'expired' && left <= 0 && left > -ENDED_WITHIN_DAYS * DAY && !sameDay(saved.ended, tag)) {
       return { kind: 'ended', tag, unpaid: sameDay(saved.trialEnd, tag) };
     }
