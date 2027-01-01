@@ -104,6 +104,12 @@ const BLOCK_MSG = {
   spent: '이 사전 신청으로 무료 혜택을 이미 시작하셨습니다. 쓰시던 구독은 구독 화면의 [구매 복원]으로 이어집니다.',
 };
 
+/** 위 까닭으로 막힌 오류면 그 까닭(subStatus 가 앱에 알려 준다). 이미 확인된 계정이라 막힌 것은 까닭이 아니다 */
+export const blockOf = (e: unknown): 'other' | 'spent' | undefined => {
+  const r = ((e as HttpsError)?.details as { reason?: string } | undefined)?.reason;
+  return r === 'waitlist_other' ? 'other' : r === 'waitlist_spent' ? 'spent' : undefined;
+};
+
 type EntryDoc = Entry & { ref: FirebaseFirestore.DocumentReference; days?: number };
 const entryOf = (s: FirebaseFirestore.DocumentSnapshot): EntryDoc => ({ ...(s.data() as Omit<EntryDoc, 'id' | 'ref'>), id: s.id, ref: s.ref });
 

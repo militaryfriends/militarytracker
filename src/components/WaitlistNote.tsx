@@ -20,6 +20,9 @@ import { OFFER_LABEL, askSignup, byInviteCode, noSignupKey, waitlistOffer } from
 import { bonusStep } from '../utils/eventBonus';
 import { heldCode } from '../services/codeWait';
 import { WaitlistPhoneSheet } from './WaitlistPhone';
+import { useWaitBlock, type WaitBlock } from '../stores/waitBlock';
+import { askSupport } from '../utils/contact';
+import { showAlert } from '../utils/alert';
 import { t } from '../i18n';
 
 /** 서버가 명단을 확인할 시간. 이만큼 지나도 답이 없으면 물어본다 */
@@ -51,6 +54,7 @@ function Note({ onPhone }: { onPhone: () => void }) {
     void heldCode().then((c) => { if (on) setHeld(c); });
     return () => { on = false; };
   }, []));
+  const block = useWaitBlock((st) => (st.uid && st.uid === auth.currentUser?.uid ? st.why : null));
   const event = held ? 'code' : bonusStep(sub, Platform.OS) === 'tap' ? 'tap' : null;
   if (event) {
     return (
@@ -61,7 +65,10 @@ function Note({ onPhone }: { onPhone: () => void }) {
     );
   }
   // 자격은 있는데 이 App Store 계정으로 못 쓰는 사람에게는 아무 말도 하지 않는다(까닭은 구독 화면에 있다)
-  if (!offer) return !pro && !waitlistOffer(sub) && sub.waitlist !== 'claimed' ? <AskNote waitlist={sub.waitlist} onPhone={onPhone} /> : null;
+  if (!offer) {
+    if (pro || waitlistOffer(sub) || sub.waitlist === 'claimed') return null;
+    return block ? <BlockNote why={block} /> : <AskNote waitlist={sub.waitlist} onPhone={onPhone} />;
+  }
   const label = OFFER_LABEL[offer];
   const code = byInviteCode(sub);
   return (
@@ -72,6 +79,47 @@ function Note({ onPhone }: { onPhone: () => void }) {
         : t('대기자 명단에 있으시네요! {label} 무료 혜택이 있어요', { label })}</Text>
       <Text style={s.sub}>결제 수단만 등록하시면 돼요 · 오늘은 0원, 바로 취소하실 수 있어요 ›</Text>
     </PressableScale>
+  );
+}
+
+/**
+ * 로그인한 이메일의 사전 신청을 이미 다른 계정이 받았다(2027-01-01). 여기서 바로 로그아웃하지 않고 설정으로 보낸다.
+ * 못 올린 기록이 있으면 설정의 로그아웃이 먼저 올리고 알려 준다. 어느 계정인지는 말하지 않는다(서버도 알려 주지 않는다).
+ */
+const blockKey = (uid: string, why: WaitBlock) => `mt-wait-block:${uid}:${why}`;
+function BlockNote({ why }: { why: WaitBlock }) {
+  const router = useRouter();
+  const uid = auth.currentUser?.uid ?? null;
+  const [hidden, setHidden] = useState(true);
+  useEffect(() => {
+    let live = true;
+    if (!uid) return;
+    AsyncStorage.getItem(blockKey(uid, why)).then((v) => { if (live) setHidden(!!v); }).catch(() => { if (live) setHidden(false); });
+    return () => { live = false; };
+  }, [uid, why]);
+  if (!uid || hidden) return null;
+  const title = why === 'other' ? '사전 신청 혜택은 다른 계정에 있어요' : '이미 무료 혜택을 시작한 사전 신청이에요';
+  const ask = () => askSupport('사전 신청 혜택 확인', t('사전 신청 때 적은 이메일이나 번호: \n로그인한 이메일: {mail}', { mail: auth.currentUser?.email || '-' }));
+  const open = () => showAlert(title, why === 'other'
+    ? '전에 이 앱에 가입한 계정이 있으면 그 계정으로 로그인해 주세요. 무료 혜택이 거기 있어요.'
+    : '쓰시던 구독이 남아 있으면 구독 화면의 [구매 복원]으로 이어서 쓰실 수 있어요. 시작한 기억이 없으시면 저희가 확인해 드릴게요.', [
+    { text: '닫기', style: 'cancel' },
+    { text: '문의하기', onPress: ask },
+    why === 'other'
+      ? { text: '로그아웃하러 가기', onPress: () => router.push('/profile/settings') }
+      : { text: '구독 화면 보기', onPress: () => router.push('/subscribe') },
+  ]);
+  return (
+    <View style={[s.box, s.row]}>
+      <PressableScale style={{ flex: 1 }} onPress={open} accessibilityRole="button">
+        <Text style={s.title}>{title}</Text>
+        <Text style={s.sub}>{why === 'other' ? '전에 가입한 계정으로 로그인해 주세요 ›' : '이어서 쓰는 방법을 확인하세요 ›'}</Text>
+      </PressableScale>
+      <PressableScale hitSlop={12} onPress={() => { setHidden(true); AsyncStorage.setItem(blockKey(uid, why), '1').catch(() => {}); }}
+        accessibilityRole="button" accessibilityLabel={t('닫기')}>
+        <Ionicons name="close" size={18} color={colors.muted} />
+      </PressableScale>
+    </View>
   );
 }
 

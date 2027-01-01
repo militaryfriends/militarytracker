@@ -158,6 +158,17 @@ export default function RoutineListScreen() {
           </PressableScale>
         )}
 
+        {/* 직접 만들기(2027-01-01) : 로그인한 사람에게만. 둘러보기만 하는 사람은 저장할 곳이 없다 */}
+        {!searching && !!profile && focusParam !== '1' ? (
+          <PressableScale scaleTo={PRESS_SCALE.card} style={s.own} onPress={() => go('/routine/new')} accessibilityRole="button">
+            <View style={{ flex: 1 }}>
+              <Text style={s.ownTitle}>루틴 직접 만들기</Text>
+              <Text style={s.ownSub}>날마다 할 종목을 내가 골라요</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+          </PressableScale>
+        ) : null}
+
         {searching && !splits.length && !focus.length && !cardio.length ? (
           <Text style={s.empty}>{tx('“{trim}”에 맞는 루틴이 없어요. 부위나 종목 이름으로 찾아 보세요.', { trim: q.trim() })}</Text>
         ) : null}
@@ -264,6 +275,9 @@ const s = themed(() => StyleSheet.create({
   // 웹 기본 초점 테두리는 빼고(바깥 칸이 이미 테두리) — outlineStyle 은 웹에서만 먹는다
   searchInput: { flex: 1, fontSize: 16, color: colors.ink, paddingVertical: 0, outlineStyle: 'none' } as never,
   empty: { fontSize: 13, color: colors.muted, lineHeight: 20, marginTop: 24, textAlign: 'center' },
+  own: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 60, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 16, backgroundColor: colors.panel2, marginTop: 10 },
+  ownTitle: { fontSize: 14.5, fontWeight: '700', color: colors.ink },
+  ownSub: { fontSize: 13, color: colors.mid, marginTop: 3 },
   recoLock: {
     gap: 6,
     backgroundColor: colors.panel2, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14,

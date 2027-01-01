@@ -41,6 +41,7 @@ import { useAppStore, waitForHydration } from '../stores/appStore';
 import { isProSub, recheckEvery } from '../utils/subscription';
 import { OFFER_LABEL, SIGNUP_ASK_UNTIL, byInviteCode, waitlistOffer } from '../utils/waitlistOffer';
 import { isOfferUsed } from './offerUsed';
+import { waitBlockOf } from '../stores/waitBlock';
 import { showAlert } from '../utils/alert';
 import { latestServerCreatedAt, mergeByCreatedAt, replaceWithFresh, userSignature } from '../utils/merge';
 import { pullBody } from '../utils/bodySync';
@@ -476,6 +477,7 @@ async function checkWaitlist(u: User, sub: User['sub']) {
         // 못 물었으면(인터넷 끊김 · 서버가 붐빔) 물은 것으로 치지 않는다 — 한 시간을 못 묻던 것(1/1)
         if (!next) {
           AsyncStorage.removeItem(wlKey(u.uid)).catch(() => {});
+          if (waitBlockOf(u.uid)) return; // 답은 들었다(다른 계정이 받은 신청). 더 물어도 같다
           // 앱을 켜 둔 채라면 잠시 뒤 스스로 다시 — 껐다 켜거나 다른 앱에 다녀오지 않아도 확인되게(1/1). 한 번 켜는 동안 세 번까지
           if (wlAgain < WL_AGAIN_MAX && useAuthStore.getState().user?.uid === u.uid) {
             wlAgain++;

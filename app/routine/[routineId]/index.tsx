@@ -17,18 +17,11 @@ import { PART_LABEL } from '../../../src/data/exercises';
 import { exByIds } from '../../../src/data/exercises';
 import { planFromRoutine } from '../../../src/utils/planner';
 import { replacePlan } from '../../../src/services/sync';
-import { withDeadline } from '../../../src/utils/deadline';
-import { refreshData } from '../../../src/services/session';
+import { planKnown, readPlanAgain } from '../../../src/services/planKnown';
 import { useAppStore, useRestPrefs } from '../../../src/stores/appStore';
 import { useAuthStore } from '../../../src/stores/authStore';
 import { PressableScale, PRESS_SCALE } from '../../../src/ui';
 import { t, tr } from '../../../src/i18n';
-
-/** 서버 플랜 읽기가 끝났다(있든 없든 확인됨) — 읽기 실패 중이면 false */
-function planKnown(): boolean {
-  const a = useAuthStore.getState();
-  return a.planChecked && !a.planError;
-}
 
 export default function RoutineDetailScreen() {
   useThemeMode();
@@ -81,7 +74,7 @@ export default function RoutineDetailScreen() {
       // 그 상태로 저장하면 읽지 못했을 뿐인 서버 플랜을 묻지도 않고 덮는다 — 먼저 다시 읽어 보고, 그래도 모르면 저장하지 않는다.
       if (!cur && !planKnown()) {
         // 오프라인이면 다시 읽기가 끝나지 않을 수 있다 — 10초까지만 기다린다(12/21 7회차 A · 운3). 못 읽으면 아래에서 '불러오지 못했어요'
-        await withDeadline(refreshData(user.uid, { force: true }), 10_000);
+        await readPlanAgain(user.uid);
         cur = useAppStore.getState().plan;
         if (cur) {
           // 서버에 플랜이 있었다 — 바꿀지 묻는다
