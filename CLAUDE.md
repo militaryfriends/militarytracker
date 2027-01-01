@@ -406,6 +406,11 @@ npm run secrets:pull     # 금고 → 이 기기
 - **하던 유산소**(2027-01-01 대표 "30분 25분에 끊겨 있네") — 유산소 타이머는 스토어의 `session` 에 없다. 그래서 유산소 화면에 있는 동안은 `otaDefer.ts` 가 주소로 코드푸시 다시 켜기를 미루고, 그래도 앱이 꺼졌으면 오늘 탭 `CardioBack` 이 이어 준다. 적어 두는 모양은 `src/utils/cardioHold.ts`.
 - **루틴 직접 만들기**(2027-01-01) — `app/routine/new.tsx` · `src/utils/ownRoutine.ts`. 규칙이 planSrc 로 AI · LOCAL · PRESET 만 받아서 LOCAL 로 저장하고, 직접 만든 표시는 `planReason`(`OWN_REASON`, `isOwn`)에 둔다. 쓰던 것은 기기에만(`mt-own-routine:{uid}`).
   기기에 없는 앞 달은 서버에서 읽는다(운동 `getWorkoutLogsBefore`, 식단 `getMealsBetween`). 식단은 여기서 고치지 않고 `/tabs/diet?d=날짜` 로 보낸다(30일 안). 내 몸 탭의 숫자 타일 여섯 개와 부위별 막대는 이 화면 맨 아래 '이번 주 부위별 세트'로 옮겨 접어 두었다. 내 몸 탭에 숫자를 다시 늘어놓지 않는다.
+- **하루 목표 칼로리 직접 정하기**(2027-01-01 의견, 무료) — 화면 `app/kcal.tsx`(식단 탭 카드 '목표 칼로리 직접 정하기' · 내 정보). 규칙은 `src/utils/ownKcal.ts`(서버 복사본 engine/ownKcal.ts).
+  저장 `profile.ownKcal { n, at }` — `at`('방식:단계')이 지금 계획과 다르면 쓰지 않고 앱 계산으로 돌아간다. 아래로는 기초대사량 · 남 1,500/여 1,200 · 주 1% 감량에서 막고,
+  만 18세 미만 · 저체중은 앱 계산보다 적게 못 정한다. 하루 칼로리를 쓰는 곳은 언제나 `calcBodyStats().kcal`(직접 정한 값이 들어 있다), 앱 계산은 `kcalSet.auto`. 칸을 더했으니 **firestore.rules 를 앱보다 먼저 배포**한다.
+- **운동하다 아픈 까닭을 물으면**(2027-01-01 의견) — `src/utils/formPain.ts`(앱 · 서버 같은 파일). 종목 + 부위를 같이 말했고 다친 신호가 없으면 AI 없이 확인할 자세 셋 + 그 종목만 바꾸기로 답한다.
+  아픈 곳으로 기억하지 않고 [어깨 피해서] 버튼도 없다. 붓기 · 저림 · 며칠째 · 병 이름이 있으면 예전 부상 안내. 바꿀 종목은 그 부위 부담이 2(joints.ts)인 것을 권하지 않는다(시험이 본다). "안 빼도 돼요" 는 `intent.ts` KEEP_PART.
 - **인스타 10만 이벤트 코드**(2027-01-01 대표) — 공개 코드 하나(`MF100K`). 새로 온 사람은 1개월 무료로 시작, 1개월 대기자 · 14일 무료 · PREMIUM 이용자는 1개월 더. 3개월 무료를 받은 사람 · MAX 는 대상이 아니다. 위의 '대기자에게 코드를 주지 않는다'(명단 확인용)와는 다른 것이다.
   누구에게 무엇을: `functions/src/eventPure.ts` `eventFor`, 처리: `subscription.ts` `redeemEvent`(코드 문서에 `event: true`). 더 받을 것은 `sub.bonusDays`, 더한 뒤에는 그때의 끝나는 날을 `sub.bonusFrom`. **sub 를 새로 쓰는 곳은 `keepOf(cur)` 로 이 칸들을 지킨다.**
   구글은 서버가 결제일을 미루고(`eventBonus.ts`), 아이폰은 앱이 프로모션 혜택 `event_1m` · `event_1m_wait`(0원 1개월, 상품마다 이름이 다르다) 확인 창을 연다. 애플은 그 1개월이 시작될 때까지 옛 날짜를 주므로 `storePure.ts` 가 한 달을 더해 보인다. **시작 전에 취소하면 1개월도 없어진다** → 해지 화면의 날짜는 `cancelEndsAt(sub)`.

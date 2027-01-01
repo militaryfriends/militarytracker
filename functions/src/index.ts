@@ -32,12 +32,14 @@ import { allergyRegex, dropFromMenu } from './engine/allergy';
 import { careAfter, careKind, careReply, caresFor, eatingHold, textFoods } from './coach/care';
 import { clockOf, nowLine } from './coach/clock';
 import { bodyPct, compVia, cutDone, goalReached, nutritionPoint, planPct, tailOf, turnKg, wasAway } from './engine/reach';
+import { kcalRange, ownAt, ownKcalOf, type OwnKcal } from './engine/ownKcal';
 import {
   BodyProjectDoc, BodyReportDoc, FOOD_LABEL, Judgement, LEVEL_LABEL, MealTarget, PHASE_LABEL, ReportBody,
   docId, loadActiveProject, macrosOf, mealK, mealTargets, mergePhases, monthsElapsed, r1, sanitizeInput,
   signed, templateReport, tooFastReportFor, timelineText, validateReport,
 } from './bodyProject';
-import { aboutOther, linkAsk, routeTurn, safetyReply, injuryNotes, urgentKind } from './coach/intent';
+import { formAsk, formReply } from './engine/formPain';
+import { aboutOther, asksFasterLoss, linkAsk, routeTurn, safetyReply, injuryNotes, urgentKind } from './coach/intent';
 import { dropLine, lineFor, lineIn, lineNote, lineTurn } from './coach/line';
 import { stopsLine } from './coach/lineTalk';
 import { heardOf, heardText } from './coach/heard';
@@ -548,6 +550,8 @@ interface DietReq {
   foodEnv: string; allergy: string;
   /** 진행 중인 내 변화 프로젝트 — 있으면 칼로리·단백질을 서버가 단계에 맞춰 정한다 */
   projectId?: string;
+  /** 회원이 직접 정한 하루 칼로리(engine/ownKcal.ts) — 프로젝트 식단일 때만. 프로젝트가 없으면 kcal 에 이미 들어 있다 */
+  ownKcal?: unknown;
 }
 
 interface DietOut {
@@ -610,16 +614,23 @@ function dietRules(foodLabel: string, allergy: string, lang: Lang = 'ko', most =
   return out;
 }
 
-async function projectDiet(acc: { uid: string; isAdmin: boolean }, projectId: unknown, allergy: unknown, lang: Lang = 'ko') {
+/** 앱이 보낸 '직접 정한 칼로리' — 모양이 다르면 없는 것으로 */
+const ownIn = (v: unknown): OwnKcal | null => {
+  const o = (v ?? {}) as { n?: unknown; at?: unknown };
+  return typeof o.n === 'number' && typeof o.at === 'string' ? { n: o.n, at: o.at } : null;
+};
+
+async function projectDiet(acc: { uid: string; isAdmin: boolean }, projectId: unknown, allergy: unknown, lang: Lang = 'ko', own?: unknown) {
   const { data: pj } = await loadActiveProject(acc.uid, projectId);
   const i = pj.input;
   // 지금 개월의 예측 체중 · 단계로 계산한다 — 감량이 진행되면 칼로리도 따라 내려간다
   // 체크인에서 목표 몸에 닿았으면(reachedAt) 달력이 감량 달이어도 '유지'로 — 앱 식단 탭(calcBodyStats)과 같은 함수(12/24)
   const month = monthsElapsed(pj.startedAt);
   const pt = nutritionPoint(pj, month);
-  const n = phaseNutrition(pt.phase, {
-    sex: i.sex, age: i.age, heightCm: i.heightCm, weightKg: pt.weightKg, days: i.days, level: i.level, nffmi: pt.nffmi,
-  }, pj.strategy);
+  const ctx = { sex: i.sex, age: i.age, heightCm: i.heightCm, weightKg: pt.weightKg, days: i.days, level: i.level, nffmi: pt.nffmi };
+  const n = phaseNutrition(pt.phase, ctx, pj.strategy);
+  // 회원이 직접 정한 하루 칼로리(1/1) — 앱 식단 탭과 같은 숫자로 짠다. 앱과 같은 계획에서 정한 것만, 같은 폭 안에서만(ownKcal.ts)
+  n.kcal = ownKcalOf(ownIn(own), ownAt(pj.strategy, pt.phase), kcalRange(ctx, n)) ?? n.kcal;
   const { fat, carb } = macrosOf(n.kcal, n.proteinG);
   const targets = mealTargets(n.kcal, n.proteinG);
 
@@ -649,7 +660,7 @@ export const aiDiet = onCall(
     const acc = await requirePro(req, projectId != null ? 'body_project' : 'ai_diet');
     const d = req.data;
     if (!d) throw new HttpsError('invalid-argument', '요청 정보가 부족합니다.');
-    if (projectId != null) return projectDiet(acc, projectId, d.allergy, langOf(d.lang));
+    if (projectId != null) return projectDiet(acc, projectId, d.allergy, langOf(d.lang), d.ownKcal);
 
     // 하루 목표는 앱 엔진 값(calcBodyStats = phaseNutrition) — 끼니별 숫자도 서버가 나눈다. AI 는 메뉴만(프로젝트 식단과 같은 방식)
     const kcal = Math.min(6000, Math.max(1000, int(d.kcal, 2000)));
@@ -918,12 +929,14 @@ export const aiCoach = onCall(
     }
     if (routed.intent === 'emergency' || routed.intent === 'injury') {
       // "참고 하면 안 돼요?" 처럼 부위가 없는 되물음은 앞에서 아프다고 한 말의 부위로 답한다
-      const s = safetyReply(routed.intent, routed.about ?? question, lang);
+      // 운동하다 아픈 까닭을 물었으면(1/1 의견) 그 종목에서 먼저 볼 자세를 답한다 — 부위를 통째로 빼라고 하지 않고, 아픈 곳으로 적어 두지도 않는다
+      const form = routed.intent === 'injury' && !routed.about && !asksFasterLoss(question) ? formAsk(question) : null;
+      const s = form ? formReply(form, question, lang, /환경:\s*집/.test(context)) : safetyReply(routed.intent, routed.about ?? question, lang);
       // 앱이 이 답 아래에 띄우는 '운동 조절' 버튼 — 누르면 오늘 운동이 어떻게 되는지 한 줄(12/25). 오늘 바로 진료받을 말에는 붙이지 않는다
-      const tuned = routed.intent === 'injury' ? tuneLine(todayOf(req.data?.today), lang) : null;
+      const tuned = routed.intent === 'injury' && !form ? tuneLine(todayOf(req.data?.today), lang) : null;
       // 아픈 부위는 코치 메모에 남긴다 — 다음 대화에서 그 부위를 빼게(AI 를 안 부르니 서버가 직접)
       // "어깨는 이제 안 아픈데 무릎이 아파요" — 나은 부위의 메모는 지우고 새로 아픈 곳만 적는다
-      const add = routed.intent === 'injury' || urgentKind(question) === 'clinic' ? injuryNotes(question, lang) : [];
+      const add = !form && (routed.intent === 'injury' || urgentKind(question) === 'clinic') ? injuryNotes(question, lang) : [];
       const had = add.length || routed.healed ? await loadMemory(acc.uid) : [];
       const remembered = add.length || routed.healed ? await saveMemory(acc.uid, had, had, add, healedNotes(had, routed.healed), today) : [];
       logger.info('coach', { uid: acc.uid, intent: routed.intent, safety: true, mem: remembered.length, v: PROMPT_VERSION });
