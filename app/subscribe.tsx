@@ -18,7 +18,7 @@ import { COFFEE_KRW, yearlyMath } from '../src/utils/pricing';
 import { planPick } from '../src/utils/planPick';
 import {
   purchase, restore, startTrial, redeemPromo, canPurchase, getOfferings, manageSubscriptionUrl, openManageSubscription,
-  startWaitlistOffer, checkOfferUsed, maxWaitFor, bonusTaken, saveBonus, takeEventMonth,
+  startWaitlistOffer, checkOfferUsed, maxWaitFor, bonusTaken, saveBonus, takeEventMonth, openAppleCode, type AppleCode,
   BillingUnavailable, PromoError, EmailUnverified, STORE_BILLING_READY,
 } from '../src/services/billingService';
 import { resendVerification } from '../src/services/authService';
@@ -28,9 +28,10 @@ import { SUB_STATUS_LABEL, fromOtherStore, isProSub, isStoreSub, subPhase } from
 import { BUY_WAITING, OFFER_LABEL, SIGNUP_ASK_UNTIL, askedBuyKey, byInviteCode, codeNeedsCard, listedProductId, noSignupKey, waitlistOffer } from '../src/utils/waitlistOffer';
 import type { MaxWaitDeal } from '../src/utils/maxWait';
 import { useFreeOffer } from '../src/services/offerUsed';
-import { bonusStep, cancelEndsAt, codeBox, linkCode } from '../src/utils/eventBonus';
-import { dropCode, heldCode } from '../src/services/codeWait';
+import { EVENT_CODE, bonusStep, cancelEndsAt, codeBox, eventOn, iosEvent, linkCode } from '../src/utils/eventBonus';
+import { dropCode, heldCode, holdCode } from '../src/services/codeWait';
 import { EventBonus } from '../src/components/EventBonus';
+import { EventCode } from '../src/components/EventCode';
 import type { Subscription } from '../src/types';
 import { useAppStore } from '../src/stores/appStore';
 import { projectNow } from '../src/components/body/progress';
@@ -292,17 +293,25 @@ export default function SubscribeScreen() {
     }).catch(() => {});
     return () => { alive = false; };
   }, [storeReady, max, inTrial, sub.source]);
-  // 코드 · 대기자 휴대폰 번호 입력은 웹에서만 (앱 안의 자체 잠금 해제 수단은 스토어 정책 위반)
   // 12/16 지인 배포: 앱에서도 초대 코드 칸을 연다(INVITE_CODE_IN_APP — 1.1.3 심사 전에 끈다)
   // 2027-01-01 부터 코드는 무료 자격까지만 — 결제 수단을 등록해야 시작된다. 무료를 이미 받은 사람은 더 넣을 것이 없어 칸을 숨긴다
   const codeCard = codeNeedsCard();
-  // 2027-01-01 인스타 10만 이벤트: 안드로이드는 앱 안에서도 넣고, 이미 쓰는 사람에게도 보인다. 아이폰은 링크로만(utils/eventBonus.ts)
+  // 2027-01-01 인스타 10만 이벤트: 안드로이드는 앱 안에서도 넣고, 이미 쓰는 사람에게도 보인다.
+  // 1/1 저녁 대표: 인스타에서 코드를 보고 손으로 친다. 안드로이드는 이 칸에, 아이폰은 애플의 입력 창에(utils/eventBonus.ts iosEvent)
   const codeOpen = codeBox(sub, { os: Platform.OS, pro, admin: isAdmin }) || (INVITE_CODE_IN_APP && !pro && !(codeCard && sub.waitlist === 'claimed'));
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState<Busy>(null);
   /** App Store 에서 받은 1개월을 서버에 아직 못 적었다 — 적힐 때까지 [1개월 더 받기]를 다시 보이지 않는다 */
   const [bonusSaving, setBonusSaving] = useState(false);
   const myBonus = bonusStep(sub, Platform.OS);
+  const iosDeal = Platform.OS === 'ios' && storeReady ? iosEvent(sub, { pro, admin: isAdmin, used: !wl }) : null;
+  /** 아이폰 — 열어 둔 애플 코드 입력 창(화면을 떠날 때 정리한다) */
+  const appleCode = useRef<AppleCode | null>(null);
+  const [appleOpened, setAppleOpened] = useState(false);
+  useEffect(() => () => {
+    void appleCode.current?.close().then((next) => { if (next) useAuthStore.getState().patchUser({ sub: next }); });
+    appleCode.current = null;
+  }, []);
   useEffect(() => {
     const uid = user?.uid;
     if (!uid || myBonus !== 'tap') return;
@@ -469,7 +478,7 @@ export default function SubscribeScreen() {
   }
 
   /** 코드 넣기 — 칸에서 · 링크에서. 이벤트 코드면 누구냐에 따라 할 말이 다르다(utils/eventBonus.ts) */
-  async function onCode(text: string) {
+  async function onCode(text: string, direct?: boolean) {
     if (busy) return;
     setBusy('promo');
     let next: Subscription;
@@ -490,6 +499,8 @@ export default function SubscribeScreen() {
       return;
     }
     patchUser({ sub: next });
+    // 아이폰의 [1개월 더 받기]를 누른 사람 — 확인 창을 바로 연다
+    if (direct && step === 'tap') { void onBonus(next); return; }
     if (next.bonusFrom) {
       showAlert('이벤트 1개월이 더해졌어요', next.expiresAt ? t('{date}까지 결제되지 않아요.', { date: dayOf(next.expiresAt) }) : undefined);
     } else if (step === 'tap') {
@@ -509,10 +520,49 @@ export default function SubscribeScreen() {
     if (!user || coded.current) return;
     coded.current = true;
     void (async () => {
-      const c = linkCode(codeQ) ?? await heldCode();
-      if (c && alive.current) void onCode(c);
+      const q = linkCode(codeQ);
+      const c = q ?? await heldCode();
+      if (!c || !alive.current) return;
+      // 묻는 창에서 [신청했어요]를 누르고 나가도 홈이 '이벤트 코드가 있어요'라고 이어 준다
+      if (q) holdCode(q);
+      void askSignupFirst(() => { void onCode(c); }, c);
     })();
   }, [user?.uid]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** 아이폰 — 애플의 코드 입력 창. 받아들여지면 그 자리에서 시작된 것으로 이어 간다 */
+  async function onAppleCode() {
+    if (busy) return;
+    setBusy('promo');
+    try {
+      // '사전 신청하셨나요?' 창이 다 닫힌 뒤에 — 아이폰은 창 둘을 겹쳐 띄우지 못한다
+      await new Promise((res) => setTimeout(res, 500));
+      await appleCode.current?.close();
+      appleCode.current = await openAppleCode((next) => {
+        if (!alive.current) { patchUser({ sub: next }); return; }
+        setAppleOpened(false);
+        applied(next, t('PREMIUM {wlLabel} 무료가 시작됐어요. 오늘 결제된 돈은 없어요. 쓰다가 불편하시면 설정 › 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { wlLabel: OFFER_LABEL.m1 }));
+      });
+      if (alive.current) setAppleOpened(true);
+      else void appleCode.current.close();
+    } catch (e) {
+      if (alive.current) fail(e, '지금은 코드 입력 창을 열 수 없어요. 잠시 뒤 다시 눌러 주세요.');
+    } finally {
+      setBusy(null);
+    }
+  }
+  /** 코드를 넣었는데 화면이 그대로인 사람이 누른다 */
+  async function onAppleCheck() {
+    if (busy) return;
+    setBusy('promo');
+    try {
+      const next = await appleCode.current?.check(true);
+      if (!next && alive.current) showAlert('아직 시작된 구독이 안 보여요', 'App Store 창에서 코드를 끝까지 넣으셨는지 확인해 주세요. 방금 넣으셨다면 1분쯤 뒤 다시 눌러 주세요.');
+    } catch (e) {
+      if (alive.current) fail(e, '구독 정보를 확인하지 못했습니다. 잠시 후 구매 복원을 눌러주세요.');
+    } finally {
+      setBusy(null);
+    }
+  }
 
   /** 시작한 뒤에 이어서 할 말 — 이벤트 1개월이 남은 사람은 그것부터 권한다 */
   const bonusAsked = useRef(false);
@@ -619,7 +669,10 @@ export default function SubscribeScreen() {
   }
 
   /** 사전 신청했는지 결제창 앞에서 한 번 묻는다(12/29). 첫 실행은 홈보다 이 화면이 먼저라, 모르고 14일 무료를 시작하면 대기자 무료를 놓친다 */
-  async function askSignupFirst(go: () => void) {
+  /** [신청했어요]로 번호를 확인하러 간 사람이 넣으려던 코드. 확인되면 이어서 넣는다 */
+  const pendingCode = useRef<string | null>(null);
+  async function askSignupFirst(go: () => void, pend?: string) {
+    pendingCode.current = pend ?? null;
     const u = auth.currentUser;
     // 홈 안내와 달리 출시 전에도 묻는다. 12월에 14일 무료를 시작해도 놓치는 것은 같다
     if (!u || pro || upgrade || period || sub.waitlist === 'eligible' || sub.waitlist === 'claimed' || Date.now() >= SIGNUP_ASK_UNTIL) { go(); return; }
@@ -684,6 +737,23 @@ export default function SubscribeScreen() {
       setBusy(null);
     }
   }
+
+  /** [이벤트 코드 입력] — 이미 쓰는 사람 · 무료 자격이 있는 사람 · 처음 온 사람이 보는 자리가 다르다. start: 이 코드로 무료가 시작되는 사람 */
+  const codeArea = (start: boolean) => {
+    const apple = iosDeal === 'apple';
+    if (!storeReady || !(apple || codeOpen)) return null;
+    return (
+      <EventCode
+        label={eventOn() ? '이벤트 코드 입력' : '코드 입력'}
+        hint={start ? '코드를 받으셨다면 여기서 넣어 주세요' : '쓰고 계신 기간에 1개월이 더해져요'}
+        fine={start ? t('PREMIUM {wlLabel} 무료 뒤 매월 {price} 자동 결제\n끝나기 하루 전까지 취소하시면 결제되지 않아요', { wlLabel: OFFER_LABEL.m1, price: premiumProduct.price }) : undefined}
+        apple={apple} opened={appleOpened} code={code} onCode={setCode} busy={busy === 'promo'} disabled={!!busy}
+        onSubmit={() => { void askSignupFirst(() => { void onCode(code); }, code); }}
+        onApple={() => { void askSignupFirst(() => { void onAppleCode(); }, EVENT_CODE); }}
+        onCheck={() => { void onAppleCheck(); }}
+      />
+    );
+  };
 
   /** [연간 · 월간] — 표 위(두 요금제 모두)와 표 아래(맥스만)가 같은 모양을 쓴다 */
   const periodRow = (save: string, onPick: (y: boolean) => void) => (
@@ -782,7 +852,9 @@ export default function SubscribeScreen() {
             {downHint ? <Text style={s.cancelSub}>{downHint}</Text> : null}
           </View>
         ) : null}
-        {isAdmin ? null : <EventBonus sub={sub} pro={pro} price={premiumProduct.price} saving={bonusSaving} busy={busy === 'bonus'} disabled={!!busy || !storeReady} onTake={() => { void onBonus(); }} />}
+        {isAdmin ? null : <EventBonus sub={sub} pro={pro} price={premiumProduct.price} saving={bonusSaving} busy={busy === 'bonus' || (iosDeal === 'claim' && busy === 'promo')} disabled={!!busy || !storeReady}
+          claim={iosDeal === 'claim'} onTake={() => { if (iosDeal === 'claim') void onCode(EVENT_CODE, true); else void onBonus(); }} />}
+        {pro ? codeArea(false) : null}
         {/* 무료 자격(대기자 · 초대 코드) — 결제 수단을 등록해야 무료 기간이 시작된다(2026-11-28 대표 결정 · 문구) */}
         {wl ? (
           <View>
@@ -794,6 +866,9 @@ export default function SubscribeScreen() {
               <Text style={[s.wlTxt, { color: colors.ink, fontWeight: '700' }]}>{Platform.OS === 'ios'
                 ? '이벤트 1개월까지 모두 2개월이에요.\n시작하신 뒤 [1개월 더 받기]를 한 번 더 눌러 주세요.'
                 : '이벤트 1개월까지 모두 2개월이에요.\n시작하시면 1개월이 저절로 더해져요.'}</Text>
+            ) : null}
+            {iosDeal === 'claim' ? (
+              <GhostBtn label="10만 이벤트 1개월도 받기" loading={busy === 'promo'} disabled={!!busy} onPress={() => { void onCode(EVENT_CODE); }} style={{ marginTop: 12 }} />
             ) : null}
             {!storeReady ? <Text style={s.wlSub}>결제 수단 등록은 iOS·Android 앱에서 할 수 있어요.</Text> : null}
             {storeReady ? (
@@ -813,6 +888,7 @@ export default function SubscribeScreen() {
               </>
             ) : null}
           </View>
+          {codeArea(false)}
           </View>
         ) : null}
 
@@ -822,6 +898,7 @@ export default function SubscribeScreen() {
             <Text style={[s.wlTxt, { marginTop: 0 }]}>이 App Store 계정은 무료 체험을 이미 쓴 적이 있어 무료로 시작할 수 없습니다. 설정의 '의견 · 오류 보내기'로 알려 주세요.</Text>
           </View>
         ) : null}
+        {offer && !wl ? codeArea(true) : null}
 
         {/* 무엇이 열리는지 — 아직 안 쓰는 사람에게만 */}
         {pro ? null : (
@@ -948,6 +1025,9 @@ export default function SubscribeScreen() {
           </>
         )}
 
+        {/* 인스타에서 코드를 보고 온 사람이 14일 버튼 바로 아래에서 찾게(1/1 저녁 대표). 전에는 맨 아래에 있었다 */}
+        {!pro && !offer ? codeArea(true) : null}
+
         {pro && !max && !isAdmin && elsewhere && storeReady ? (
           <Text style={s.trialNote}>다른 스토어에서 시작한 구독이에요. MAX로는 구독을 시작한 휴대폰에서 올리거나, 해지하고 기간이 끝난 뒤 여기서 시작할 수 있어요.</Text>
         ) : null}
@@ -975,7 +1055,8 @@ export default function SubscribeScreen() {
           </Text>
         )}
 
-        {codeOpen && (
+        {/* 웹의 코드 칸 — 대기자 휴대폰 번호도 받는다. 앱은 위 codeArea */}
+        {codeOpen && !storeReady && (
           <View style={{ marginTop: 26 }}>
             <SectionLabel>{pro || offer ? '이벤트 코드' : Platform.OS === 'web' ? '코드 · 대기자 명단 휴대폰 번호' : '코드'}</SectionLabel>
             <Text style={s.codeHint}>{pro || offer
@@ -1001,7 +1082,7 @@ export default function SubscribeScreen() {
               <PressableScale dimDisabled={false}
                 style={[s.codeBtn, !code.trim() && s.codeBtnOff]}
                 disabled={!!busy || !code.trim()}
-                onPress={() => { void onCode(code); }}
+                onPress={() => { if (linkCode(code)) void askSignupFirst(() => { void onCode(code); }, code); else void onCode(code); }}
                 accessibilityRole="button"
                 accessibilityState={{ disabled: !!busy || !code.trim() }}
               >
@@ -1044,7 +1125,15 @@ export default function SubscribeScreen() {
       </Body>
       {leaveSheet}
       <WaitlistPhoneSheet open={phoneOpen} onClose={() => setPhoneOpen(false)} onFound={(next) => patchUser({ sub: next })}
-        onNext={() => { setPhoneOpen(false); if (storeReady) setTimeout(() => askWaitlist(), 400); /* 창이 닫힌 뒤에 코치 장면. '무료 받기' 버튼은 맨 위라 아래에서 찾은 사람은 못 본다 */ }} />
+        onNext={() => {
+          setPhoneOpen(false);
+          const c = pendingCode.current;
+          pendingCode.current = null;
+          // 1개월 대기자는 넣으려던 이벤트 코드까지 이어서(끝나면 무료 시작 창이 뜬다). 3개월 대기자는 대상이 아니다
+          if (c && waitlistOffer(sub) === 'm1') { setTimeout(() => { void onCode(c); }, 400); return; }
+          if (c) dropCode();
+          if (storeReady) setTimeout(() => askWaitlist(), 400); /* 창이 닫힌 뒤에 코치 장면. '무료 받기' 버튼은 맨 위라 아래에서 찾은 사람은 못 본다 */
+        }} />
     </Screen>
   );
 }

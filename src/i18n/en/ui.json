@@ -4927,5 +4927,17 @@
  "운동 뒤": "After workout",
  "기구가 하나도 없어도 되는 일주일. 매트, 튼튼한 의자, 흔들리지 않는 책상만 있으면 됩니다.": "A full week with no equipment. All you need is a mat, a sturdy chair and a desk that doesn't wobble.",
  "가슴 · 등 · 어깨 · 삼두": "Chest · back · shoulders · triceps",
- "푸시업으로 밀고 책상 아래에서 당깁니다.": "Push with push-ups and pull from under a desk."
+ "푸시업으로 밀고 책상 아래에서 당깁니다.": "Push with push-ups and pull from under a desk.",
+ "앱이 안 열리면 앱의 구독 화면에서 [이벤트 코드 입력]을 누르고 이 코드를 넣어 주세요.": "If the app doesn't open, tap [Enter event code] on the subscription screen in the app and enter this code.",
+ "지금은 코드 입력 창을 열 수 없어요. 잠시 뒤 다시 눌러 주세요.": "The code window can't open right now. Please try again in a moment.",
+ "아직 시작된 구독이 안 보여요": "We don't see a subscription yet",
+ "App Store 창에서 코드를 끝까지 넣으셨는지 확인해 주세요. 방금 넣으셨다면 1분쯤 뒤 다시 눌러 주세요.": "Please check that you finished entering the code in the App Store window. If you just entered it, try again in about a minute.",
+ "이벤트 코드 입력": "Enter event code",
+ "코드 입력": "Enter code",
+ "코드를 받으셨다면 여기서 넣어 주세요": "If you have a code, enter it here",
+ "쓰고 계신 기간에 1개월이 더해져요": "1 month is added to your current period",
+ "10만 이벤트 1개월도 받기": "Get the 100K event month too",
+ "인스타 10만 이벤트, 1개월 더 받으세요": "Instagram 100K event: get 1 more month",
+ "App Store 창에서 코드를 넣으시면 잠시 뒤 여기서 바로 시작돼요.": "Enter the code in the App Store window and it starts here in a moment.",
+ "코드를 넣었는데 그대로예요": "I entered the code but nothing changed"
 }

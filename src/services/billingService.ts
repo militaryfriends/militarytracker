@@ -24,7 +24,7 @@ import { fromOtherStore, isProSub, isStoreSub, normalizeSub } from '../utils/sub
 import { DEFAULT_PRODUCTS, PRODUCTS, SubProduct, isMaxProduct } from '../config/entitlements';
 import { auth } from './firebase';
 import {
-  storeIapReady, loadPackages, offeringNote, buyPackage, restoreStore, buyWaitlistOffer, buyWaitlistProduct, waitlistTrialLeft, syncStorePurchases, inFreePeriod, maxWaitDeal, buyMaxWait, buyEventMonth, StorePackage,
+  storeIapReady, loadPackages, offeringNote, buyPackage, restoreStore, buyWaitlistOffer, buyWaitlistProduct, waitlistTrialLeft, syncStorePurchases, inFreePeriod, maxWaitDeal, buyMaxWait, buyEventMonth, openCodeSheet, StorePackage,
 } from './storeIap';
 import { OFFER_V, OFFER_TAG, WAITLIST_IOS, offerOf } from '../utils/waitlistOffer';
 import { maxWaitMonths, type MaxWaitDeal } from '../utils/maxWait';
@@ -246,6 +246,54 @@ export async function takeEventMonth(sub: Subscription): Promise<{ saved: Subscr
   if (r === 'cancelled') return null;
   await AsyncStorage.setItem(bonusKey(uid), sub.expiresAt ?? 'none').catch(() => {});
   return { saved: await saveBonus(uid) };
+}
+
+// ─── 아이폰에서 코드 직접 치기(애플 공식 코드, utils/eventBonus.ts) ───────────────
+export interface AppleCode {
+  /** 지금 시작됐는지 본다. sync: 기기의 구매까지 올린다(구매 복원과 같다 — 회원이 누른 때만) */
+  check: (sync?: boolean) => Promise<Subscription | null>;
+  /** 화면을 떠날 때 — 그만 듣고, 시작된 것이 없으면 '결제 확인 중' 표시를 되돌린다 */
+  close: () => Promise<Subscription | null>;
+}
+/**
+ * 애플의 코드 입력 창을 연다. 코드가 받아들여지면 onStarted 로 새 구독을 준다(한 번만).
+ * 창이 떠 있는 사이 앱이 꺼져도 이어서 확인하게 결제창과 똑같이 표시해 둔다(markWaiting).
+ */
+export async function openAppleCode(onStarted: (next: Subscription) => void): Promise<AppleCode> {
+  if (!canPurchase() || Platform.OS !== 'ios') throw new BillingUnavailable('지금은 코드 입력 창을 열 수 없어요. 잠시 뒤 다시 눌러 주세요.');
+  const uid = uidOrThrow();
+  const undo = await markWaiting(uid, 'pro');
+  let done = false;
+  const give = (next: Subscription | null): Subscription | null => {
+    if (!next || !isProSub(next) || auth.currentUser?.uid !== uid) return null;
+    void clearWaiting(uid);
+    if (!done) { done = true; onStarted(next); }
+    return next;
+  };
+  let stop: () => void;
+  try {
+    stop = await openCodeSheet(uid, () => { if (!done) void settle(uid, 'pro').then(give, () => {}); });
+  } catch (e) {
+    await undo();
+    throw new BillingUnavailable(storeMsg(e, '지금은 코드 입력 창을 열 수 없어요. 잠시 뒤 다시 눌러 주세요.'));
+  }
+  const check = async (sync?: boolean) => {
+    if (sync) await syncStorePurchases(uid).catch(() => {});
+    return give(await applyStore());
+  };
+  return {
+    check,
+    close: async () => {
+      stop();
+      if (done) return null;
+      // 서버가 답하지 못하면 표시를 남긴다 — 다음에 앱을 켤 때 이어서 확인한다
+      const next = await applyStore().catch(() => undefined);
+      if (next === undefined) return null;
+      if (isProSub(next)) { await clearWaiting(uid); return next; }
+      await undo();
+      return null;
+    },
+  };
 }
 
 /** 스토어 결제가 이 기기에서 가능한가 */

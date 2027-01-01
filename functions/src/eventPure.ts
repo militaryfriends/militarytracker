@@ -36,6 +36,8 @@ export function eventFor(a: {
   const wait = sub.waitlist === 'eligible' || sub.waitlist === 'claimed';
   // 같은 코드를 또 넣은 사람 — 아직 안 쓴 것이 있으면 이어서 안내한다
   if (a.again) return bonusWaiting(sub) || (!pro && sub.waitlist === 'eligible') ? { do: 'keep' } : no('again');
+  // 아이폰에서 애플 공식 코드로 이미 1개월을 받은 사람(storePure.ts appleCode) — 우리 코드로 또 받지 않는다
+  if (sub.bonusDays) return no('again');
   if ((wait && Number(sub.waitlistDays ?? 90) >= LONG_DAYS) || others.some((d) => d >= LONG_DAYS)) return no('three');
   if (pro) {
     if (isMaxSub(sub, now)) return no('max');
@@ -44,6 +46,19 @@ export function eventFor(a: {
   if (sub.waitlist === 'eligible') return sub.waitlistFrom === 'code' ? no('code') : { do: 'add' };
   if (sub.waitlist === 'claimed' || others.length) return no('ended');
   return { do: 'start' };
+}
+
+/** 애플 공식 코드를 만든 때 — 그 전에 시작된 무료는 이 코드가 아니다 */
+const APPLE_CODE_FROM = Date.parse('2027-01-01T00:00:00+09:00');
+/**
+ * 애플 공식 코드 MF100K 로 시작한 1개월인가(1/1 저녁). RevenueCat 구독 정보에는 코드 이름이 없어 길이로 가린다 —
+ * mt_pro_monthly 에 붙은 첫 무료는 14일뿐이라, 20일이 넘는 0원 기간은 이벤트다(앱 버튼으로 받은 것은 bonusDays 가 이미 있다).
+ * 그러면 '이벤트 1개월을 받았다'고 적어(bonusDays · bonusFrom) 버튼이나 코드로 또 받지 않게 한다.
+ */
+export function appleCodeMonth(cur: Subscription, r: { product: string; free: boolean; from?: string | null; to?: string | null }): { bonusDays: number; bonusFrom: string } | null {
+  const a = Date.parse(r.from ?? ''), b = Date.parse(r.to ?? '');
+  return !cur.bonusDays && r.free && r.product === 'mt_pro_monthly' && a >= APPLE_CODE_FROM && b - a > 20 * 86_400_000
+    ? { bonusDays: 30, bonusFrom: new Date(a).toISOString() } : null;
 }
 
 /** 구글 결제일을 지금 미룰 수 있나. 해지 예약 · 결제 실패 중이면 구글이 받아 주지 않는다 */

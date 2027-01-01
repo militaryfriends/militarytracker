@@ -191,6 +191,25 @@ export async function buyEventMonth(uid: string, productId: string): Promise<'do
   }
 }
 
+/**
+ * iOS — 애플의 코드 입력 창(인스타 10만 이벤트, 1/1 저녁). 창은 애플 것이라 닫혔는지 · 무엇을 쳤는지는 알 수 없고,
+ * 코드가 받아들여지면 RevenueCat 이 새 구독을 지금 로그인한 계정에 올린 뒤 알려 준다. 돌려주는 함수는 그만 듣기.
+ */
+export async function openCodeSheet(uid: string, onOpen: () => void): Promise<() => void> {
+  if (Platform.OS !== 'ios') return () => {};
+  const p = await ensure(uid);
+  const hear = (info: { entitlements: { active: Record<string, unknown> } }) => { if (info.entitlements.active[REVENUECAT.entitlement]) onOpen(); };
+  p.addCustomerInfoUpdateListener(hear);
+  const stop = () => { p.removeCustomerInfoUpdateListener(hear); };
+  try {
+    await p.presentCodeRedemptionSheet();
+  } catch (e) {
+    stop();
+    throw e;
+  }
+  return stop;
+}
+
 /** iOS — 이 App Store 계정이 전용 상품의 무료 기간을 아직 받을 수 있나. 결제창은 열지 않는다. 모르면 null(막지 않는다) */
 export async function waitlistTrialLeft(uid: string, productId: string): Promise<boolean | null> {
   if (Platform.OS !== 'ios') return null;
