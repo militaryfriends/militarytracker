@@ -199,7 +199,8 @@ export default function HomeScreen() {
     : undefined;
   const dateLine = fmtDate(new Date(), { month: 'long', day: 'numeric' });
   // 감량 방식이면 유산소 한 줄(2026-12-05) — 체크 칸 수(2)는 그대로, 보러 가는 줄
-  const cRec = cardioRec(profile, project, fit.today.pain);
+  const cardioPick = useAppStore((s) => s.cardioPick);
+  const cRec = cardioRec(profile, project, fit.today.pain, cardioPick);
   const cardioToday = logs.filter((l) => l.date === todayStr && l.dayIdx === CARDIO_DAY_IDX)
     .reduce((a, l) => a + l.durationSec, 0);
 

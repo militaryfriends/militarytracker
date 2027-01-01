@@ -107,7 +107,7 @@ export function proteinShort(
 }
 
 /**
- * 대기자 · 초대 코드로 무료를 받을 사람인가. 명단을 아직 확인하지 못했으면 null(이메일 인증 전 · 확인 실패).
+ * 대기자 · 초대 코드로 무료를 받을 사람인가. 명단을 아직 확인하지 못했으면 null(아직 묻는 중 · 확인 실패).
  * 모르고 14일 무료로 시작하면 3개월을 놓친다. 홈의 '사전 신청하셨나요?'를 닫은 사람은 신청하지 않은 것으로 본다.
  */
 export const freeWaiting = (sub: Subscription, saidNo: boolean): boolean | null =>

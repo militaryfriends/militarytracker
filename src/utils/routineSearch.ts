@@ -59,7 +59,7 @@ export function searchCardio(list: readonly CardioRoutine[], query: string): Car
   const q = query.trim().replace(/\s+/g, '');
   if (!q) return [...list];
   return list.filter((c) => {
-    const own = [c.name, MACHINE_LABEL[c.machine]];
+    const own = [c.name, MACHINE_LABEL[c.machine], ...(c.machine === 'bike' ? ['자전거 사이클 싸이클 바이크'] : [])]; // i18n-skip
     if ([...own, '유산소 체중감량 다이어트 걷기 계단 러닝머신 인터벌 천계'].some((x) => x.replace(/\s+/g, '').includes(q))) return true;
     return inShown(hayOf([...own, '체중 감량 · 유산소', '감량', '걷기', '러닝머신', '인터벌']).shown, query);
   });

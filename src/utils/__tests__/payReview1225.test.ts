@@ -47,7 +47,7 @@ test('무료를 말하는 화면은 모두 이 App Store 계정이 쓸 수 있�
   for (const p of ['app/subscribe.tsx', 'app/project/index.tsx', 'src/components/WaitlistNote.tsx']) {
     assert.match(read(p), /useFreeOffer\(sub, pro\)/, p);
   }
-  assert.match(read('src/services/session.ts'), /if \(await isOfferUsed\(u\.uid\)\) return;/);
+  assert.match(read('src/services/session.ts'), /if \(await isOfferUsed\(uid\)\) return;/);
   // 눌러 보고 알게 된 것과, 화면을 열 때 물어 안 것을 모두 적는다. 못 쓰는 사람에게는 까닭을 남긴다
   const bill = read('src/services/billingService.ts');
   assert.match(bill, /if \(r === 'used'\) setOfferUsed\(uid, true\);/);

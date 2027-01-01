@@ -183,7 +183,7 @@ export default function SignupScreen() {
             </Animated.View>
             <Animated.View entering={enter(2)}>
               <AuthField ref={emailRef} label="이메일" value={email} onChangeText={setEmail}
-                onBlur={() => { if (email.trim()) see('email')(); }} error={seen.email && !!emailErr} note={(seen.email ? emailErr : null) ?? '가입하시면 이 주소로 인증 메일이 가요.'}
+                onBlur={() => { if (email.trim()) see('email')(); }} error={seen.email && !!emailErr} note={(seen.email ? emailErr : null) ?? '사전 신청하셨다면 그때 적은 이메일로 가입해 주세요.'}
                 keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email"
                 textContentType="emailAddress" returnKeyType="next" onSubmitEditing={() => pwRef.current?.focus()} />
             </Animated.View>

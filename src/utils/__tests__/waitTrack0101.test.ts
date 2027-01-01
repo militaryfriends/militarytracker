@@ -101,3 +101,17 @@ test('인증 메일을 안 눌러도 로그인한 이메일로 확인하고, 현
   // 지금 프리미엄을 쓰는 사람은 건너뛴다
   assert.match(srv, /uids\.filter\(\(uid\) => !isProSub\(of\.get\(uid\)!\.sub\)\)/);
 });
+
+test('지금 다른 이용권을 쓰는 대기자는 언제 확인되는지 알린다 — 껐다 켜라고 하지 않는다(1/1)', () => {
+  const r = trackWaitlist({
+    entries: [{ id: 'a', row: '1', days: 30 }, { id: 'b', row: '2', days: 90 }], cardAt: new Map(), now: Date.parse('2027-01-01T00:00:00Z'),
+    users: [
+      { uid: 'x', email: null, name: null, createdAt: null, listed: ['a'], sub: { tier: 'pro', status: 'active', source: 'promo', expiresAt: '2027-01-31T00:00:00Z' } as TrackUser['sub'] },
+      { uid: 'y', email: null, name: null, createdAt: null, listed: ['b'], sub: { tier: 'free', status: 'none', expiresAt: null } as TrackUser['sub'] },
+    ],
+  });
+  const x = r.people.find((p) => p.uid === 'x')!, y = r.people.find((p) => p.uid === 'y')!;
+  assert.deepEqual([x.stage, x.using, x.until], ['before', true, '2027-01-31T00:00:00Z']);
+  assert.deepEqual([y.stage, y.using, y.until], ['before', undefined, null]);
+  assert.doesNotMatch(read('app/profile/waitlist-track.tsx'), /앱을 다시 켜면/);
+});

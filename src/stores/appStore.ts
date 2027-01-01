@@ -139,6 +139,8 @@ interface AppState {
   coachBook: CoachBook;
   /** 챙긴 일 — 바꾼 까닭 · 이어받을 일(12/30, utils/careLog.ts). 기기에만 둔다 */
   careLog: CareLog;
+  /** 추천 대신 하기로 고른 유산소의 id(1/1, utils/cardioRec.ts). null = 추천 그대로. 기기에만 둔다 */
+  cardioPick: string | null;
 
   profile: UserProfile | null;
   plan: Plan | null;
@@ -212,6 +214,8 @@ interface AppState {
   editBook: (fn: (b: CoachBook) => CoachBook) => void;
   /** 챙긴 일을 고친다(utils/careLog.ts) */
   editLog: (fn: (l: CareLog) => CareLog) => void;
+  /** 유산소를 바꾼다. null 이면 추천으로 */
+  pickCardio: (id: string | null) => void;
   /** 오늘 할 날을 바꾼다. null 이면 다음 차례로 */
   pickDay: (idx: number | null) => void;
   /** 플랜 밖 운동 한 번(부위 집중 루틴 '지금 한 번만 하기') — 기록의 dayIdx 는 −1, 다음 차례 계산에서 건너뛴다 */
@@ -488,8 +492,8 @@ function onHydrationError(e: unknown) {
 
 /** 기기에 남길 칸 — 유실되면 안 되는 것(session/pendingLogs)과, 오프라인 재시작 때 화면을 채울 캐시 */
 /** 서버에 없는 내 설정 — 로그아웃해도 이 기기에 남긴다. 대화(chat)는 넣지 않는다 */
-type LeftSettings = Pick<AppState, 'diet' | 'care' | 'coachBook' | 'careLog'>;
-const settingsOf = (s: AppState): LeftSettings => ({ diet: s.diet, care: s.care, coachBook: s.coachBook, careLog: s.careLog });
+type LeftSettings = Pick<AppState, 'diet' | 'care' | 'coachBook' | 'careLog' | 'cardioPick'>;
+const settingsOf = (s: AppState): LeftSettings => ({ diet: s.diet, care: s.care, coachBook: s.coachBook, careLog: s.careLog, cardioPick: s.cardioPick });
 
 function partializeState(s: AppState) {
   const kept = savedMeals(s.meals, s.syncMarks.mealsAt);
@@ -504,6 +508,7 @@ function partializeState(s: AppState) {
     todayOnly: s.todayOnly,
     coachBook: s.coachBook,
     careLog: s.careLog,
+    cardioPick: s.cardioPick,
     profile: s.profile,
     plan: s.plan,
     planDirtyAt: s.planDirtyAt,
@@ -549,6 +554,7 @@ export const useAppStore = create<AppState>()(
       todayOnly: null,
       coachBook: NO_BOOK,
       careLog: NO_LOG,
+      cardioPick: null,
       profile: null,
       plan: null,
       planDirtyAt: null,
@@ -578,7 +584,7 @@ export const useAppStore = create<AppState>()(
         if (uid && get().ownerUid && get().ownerUid !== uid) {
           set({
             leftHere: leave(get().leftHere, get().ownerUid, settingsOf(get())),
-            cachedUser: null, profile: null, care: NO_CARE, pickedDay: null, todayOnly: null, coachBook: NO_BOOK, careLog: NO_LOG, plan: null, planDirtyAt: null, logs: [], weights: [], meals: [],
+            cachedUser: null, profile: null, care: NO_CARE, pickedDay: null, todayOnly: null, coachBook: NO_BOOK, careLog: NO_LOG, cardioPick: null, plan: null, planDirtyAt: null, logs: [], weights: [], meals: [],
             session: null, summary: null, diet: null, chat: [], coachQuota: null, syncMarks: NO_SYNC,
             analysis: null, project: null, checkins: [], onboardSave: null,
           });
@@ -587,7 +593,7 @@ export const useAppStore = create<AppState>()(
         const mine = uid && get().ownerUid !== uid ? get().leftHere?.[uid] : undefined;
         set({
           ownerUid: uid,
-          ...(mine && uid ? { diet: mine.diet ?? null, care: mine.care ?? NO_CARE, coachBook: normBook(mine.coachBook), careLog: normLog(mine.careLog), leftHere: forget(get().leftHere, uid) } : {}),
+          ...(mine && uid ? { diet: mine.diet ?? null, care: mine.care ?? NO_CARE, coachBook: normBook(mine.coachBook), careLog: normLog(mine.careLog), cardioPick: mine.cardioPick ?? null, leftHere: forget(get().leftHere, uid) } : {}),
         });
       },
       setCachedUser: (u) => set({ cachedUser: u }),
@@ -624,6 +630,7 @@ export const useAppStore = create<AppState>()(
       setTodayOnly: (todayOnly) => set({ todayOnly }),
       editBook: (fn) => set((s) => ({ coachBook: fn(normBook(s.coachBook)) })),
       editLog: (fn) => set((s) => ({ careLog: fn(normLog(s.careLog)) })),
+      pickCardio: (id) => set({ cardioPick: id }),
 
       pickDay: (idx) => set((s) => ({ pickedDay: pickDayOf(idx, s.plan, s.logs, careDay()) })),
 
@@ -982,7 +989,7 @@ export const useAppStore = create<AppState>()(
       resetAll: () =>
         set({
           leftHere: leave(get().leftHere, get().ownerUid, settingsOf(get())),
-          ownerUid: null, cachedUser: null, profile: null, care: NO_CARE, pickedDay: null, todayOnly: null, coachBook: NO_BOOK, careLog: NO_LOG, plan: null, planDirtyAt: null,
+          ownerUid: null, cachedUser: null, profile: null, care: NO_CARE, pickedDay: null, todayOnly: null, coachBook: NO_BOOK, careLog: NO_LOG, cardioPick: null, plan: null, planDirtyAt: null,
           session: null, summary: null,
           logs: [], weights: [], meals: [],
           diet: null, dietLoading: false,

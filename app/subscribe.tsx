@@ -760,9 +760,9 @@ export default function SubscribeScreen() {
           </Text>
         ) : null}
 
-        {/* 명단은 인증된 가입 이메일로만 저절로 확인된다. 못 찾은 사람은 그 창에서 인증 메일을 다시 받거나 번호로 확인한다.
-            결제 버튼을 누르면 같은 것을 한 번 묻는다(askSignupFirst). 여기 큰 상자까지 있어 두 번 묻던 것을 한 줄로 줄였다(12/29). 인증을 마친 웹은 아래 코드 칸이 번호도 받는다 */}
-        {!pro && !offer && sub.waitlist !== 'claimed' && auth.currentUser && (Platform.OS !== 'web' || (!!auth.currentUser.email && !auth.currentUser.emailVerified)) ? (
+        {/* 명단은 로그인한 이메일로 저절로 확인된다. 못 찾은 사람은 그 창에서 번호로 확인한다.
+            결제 버튼을 누르면 같은 것을 한 번 묻는다(askSignupFirst). 여기 큰 상자까지 있어 두 번 묻던 것을 한 줄로 줄였다(12/29). 웹은 아래 코드 칸이 번호도 받는다 */}
+        {!pro && !offer && sub.waitlist !== 'claimed' && auth.currentUser && Platform.OS !== 'web' ? (
           <PressableScale style={s.phoneLink} onPress={() => setPhoneOpen(true)} accessibilityRole="button">
             <Text style={s.phoneLinkTxt}>사전 신청하셨나요? 무료 혜택 확인하기</Text>
           </PressableScale>

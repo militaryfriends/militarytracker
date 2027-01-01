@@ -317,9 +317,10 @@ test('돌아오는 순간(/social)에는 필수 업데이트로 앱을 다시 �
 
 test('이메일 없는 계정(카카오 · 네이버)은 "인증 메일" 안내 대신 휴대폰 번호 확인으로 간다', () => {
   const sub = read('app/subscribe.tsx');
-  // 12/29: 큰 '인증' 상자를 없애고 모두 한 줄(번호로 확인)로. 인증 메일은 이메일이 있는 사람에게만, 그 창 안에서
+  // 12/29: 큰 '인증' 상자를 없애고 모두 한 줄(번호로 확인)로.
   assert.equal(sub.split('사전 신청하셨나요? 무료 혜택 확인하기').length - 1, 1);
-  assert.match(sub, /auth\.currentUser && \(Platform\.OS !== 'web' \|\| \(!!auth\.currentUser\.email && !auth\.currentUser\.emailVerified\)\) \? \(/);
-  assert.match(read('src/components/WaitlistPhone.tsx'), /\{mail && auth\.currentUser\?\.emailVerified === false \? \(/);
+  assert.match(sub, /auth\.currentUser && Platform\.OS !== 'web' \? \(/);
+  // 1/1: 인증 메일 단계는 없앴다. 이메일을 가린 계정에는 그 이메일이 명단에 없다는 말도 하지 않는다
+  assert.match(read('src/components/WaitlistPhone.tsx'), /mail && !hiddenMail\(mail\) && sub\?\.waitlist === 'none'/);
   assert.match(read('src/services/session.ts'), /u\?\.uid !== uid \|\| !fu\.email\) return;/);
 });

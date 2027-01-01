@@ -301,13 +301,15 @@ export function exSearch(q: string, scopes: readonly (readonly Exercise[])[], sh
 /** 유산소를 찾는 말 → 앱의 유산소 루틴. 종목이 아니라 따로 있는 화면이라 길을 알려 준다 */
 const CARDIO_WORD: readonly (readonly [RegExp, string])[] = [
   [/천국|천계|계단|스텝\s?밀|스테어|stair|step\s?mill|階段|楼梯|爬楼/i, 'cardio_stair30'],
+  [/평지\s?걷|빠르게\s?걷|flat walk|brisk walk/i, 'cardio_walk30'],
   [/경사\s?걷|인클라인\s?(?:걷|워)|^\s*걷기|^\s*워킹\s*$|incline walk|^\s*walk(?:ing)?\s*$|ウォーキング|走路/i, 'cardio_incline30'],
+  [/자전거|사이클|바이크|싸이클|stationary bike|^\s*(?:bike|cycling)\s*$|エアロバイク|自転車|动感单车|单车/i, 'cardio_bike30'],
   // '매달리기'는 달리기가 아니다
   [/러닝|런닝|트레드밀|(?:^|[^매])달리기|조깅|유산소|treadmill|running|^\s*run\s*$|jog|cardio|ランニング|ジョギング|有酸素|跑步|有氧/i, 'cardio_treadmill_interval'],
 ];
 export const cardioFor = (q: string): string | null => CARDIO_WORD.find(([re]) => re.test(q))?.[1] ?? null;
 
 /** 유산소 말과 군말만 있는가 — '러닝머신 30분' · '걷기 운동'은 그렇고, '계단 카프레이즈' · '철봉에 매달리기'는 종목을 찾는 말이다 */
-const CARDIO_ALL = /천국의?|천계|계단|스텝\s?밀|스테어|stairs?|step\s?mill|階段|楼梯|爬楼|경사|인클라인|incline|걷기|워킹|walk(?:ing)?|ウォーキング|走路|러닝|런닝|트레드밀|달리기|조깅|유산소|treadmill|run(?:ning)?|jog(?:ging)?|cardio|ランニング|ジョギング|有酸素|跑步|有氧/gi;
-const CARDIO_REST = /머신|기계|기구|운동|루틴|인터벌|하기|오르기|타기|빠르게|천천히|\d+|분|machine|climb(?:er|ing)?|master|interval|workout|exercise|min(?:ute)?s?|マシン|運動|昇降|分|机|器|运动|训练/gi;
+const CARDIO_ALL = /자전거|사이클|싸이클|바이크|bike|cycling|エアロバイク|自転車|动感单车|单车|평지|천국의?|천계|계단|스텝\s?밀|스테어|stairs?|step\s?mill|階段|楼梯|爬楼|경사|인클라인|incline|걷기|워킹|walk(?:ing)?|ウォーキング|走路|러닝|런닝|트레드밀|달리기|조깅|유산소|treadmill|run(?:ning)?|jog(?:ging)?|cardio|ランニング|ジョギング|有酸素|跑步|有氧/gi;
+const CARDIO_REST = /실내|고정식|stationary|indoor|flat|brisk|머신|기계|기구|운동|루틴|인터벌|하기|오르기|타기|빠르게|천천히|\d+|분|machine|climb(?:er|ing)?|master|interval|workout|exercise|min(?:ute)?s?|マシン|運動|昇降|分|机|器|运动|训练/gi;
 export const cardioOnly = (q: string): boolean => !!cardioFor(q) && !q.replace(CARDIO_ALL, ' ').replace(CARDIO_REST, ' ').replace(/[\s·\-()]/g, '');

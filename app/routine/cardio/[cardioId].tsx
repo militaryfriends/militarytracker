@@ -12,7 +12,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Text } from '../../../src/components/Text';
 import { Screen, TopBar, Body, useSafeBack } from '../../../src/components/ui';
-import CardioMedia from '../../../src/components/CardioMedia';
+import CardioMedia, { hasClip } from '../../../src/components/CardioMedia';
+import { CardioSwap } from '../../../src/components/CardioSwap';
 import { colors, themed, useThemeMode } from '../../../src/theme';
 import { PressableScale, haptic } from '../../../src/ui';
 import { CARDIO_DAY_IDX, MACHINE_LABEL, cardioById, cardioKcalRange, cardioMinutes } from '../../../src/data/cardio';
@@ -31,16 +32,22 @@ const mmss = (sec: number) => {
 };
 
 export default function CardioScreen() {
+  const { cardioId } = useLocalSearchParams<{ cardioId: string }>();
+  // 다른 유산소로 바꾸면 타이머 · 적어 둔 시간도 그 유산소 것으로 새로 연다(1/1)
+  return <Cardio key={String(cardioId ?? '')} cardioId={cardioId} />;
+}
+
+function Cardio({ cardioId }: { cardioId?: string }) {
   useThemeMode();
   const router = useRouter();
   const goBack = useSafeBack('/routine');
-  const { cardioId } = useLocalSearchParams<{ cardioId: string }>();
   const c = cardioById(String(cardioId ?? ''));
   const profile = useAppStore((s) => s.profile);
   const project = useAppStore((s) => s.project);
   const user = useAuthStore((s) => s.user);
   const pain = useAppStore((s) => s.care.pain);
-  const rec = cardioRec(profile, project, pain);
+  const pick = useAppStore((s) => s.cardioPick);
+  const rec = cardioRec(profile, project, pain, pick);
 
   // 타이머: 쌓인 시간(ms) + 지금 돌고 있으면 시작 시각
   const [acc, setAcc] = useState(0);
@@ -183,7 +190,7 @@ export default function CardioScreen() {
     <Screen>
       <TopBar title={c.name} onBack={goBack} />
       <Body>
-        <CardioMedia machine={c.machine} rounded={18} style={s.media} />
+        <CardioMedia machine={c.machine} rounded={18} style={[s.media, !hasClip(c.machine) && s.mediaIcon]} />
 
         <Text style={s.machine}>{tx('{MACHINE_LABEL} · {cardioMinutes}분', { MACHINE_LABEL: MACHINE_LABEL[c.machine], cardioMinutes: cardioMinutes(c) })}</Text>
         <Text style={s.desc}>{c.desc}</Text>
@@ -193,6 +200,8 @@ export default function CardioScreen() {
             <Text style={s.recWhy}>{rec.why}</Text>
           </View>
         )}
+        {/* 기구가 없거나 경사가 안 될 때 — 타이머를 켠 뒤에는 시간이 섞이지 않게 숨긴다 */}
+        {rec && !started && !done ? <CardioSwap now={c.id} rec={rec} pain={pain} onPicked={(id) => { if (id !== c.id) router.replace(`/routine/cardio/${id}` as never); }} /> : null}
 
         {/* 타이머 */}
         <View style={s.timer}>
@@ -263,6 +272,7 @@ export default function CardioScreen() {
 const s = themed(() => StyleSheet.create({
   missing: { fontSize: 14, color: colors.muted, marginTop: 40, textAlign: 'center' },
   media: { width: '100%', aspectRatio: 1, marginTop: 6 },
+  mediaIcon: { aspectRatio: 2.2 },
   machine: { fontSize: 12, fontWeight: '700', color: colors.muted, marginTop: 16 },
   desc: { fontSize: 14, color: colors.ink, lineHeight: 21, marginTop: 6 },
   recBox: { marginTop: 12, padding: 12, borderRadius: 12, backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line },
