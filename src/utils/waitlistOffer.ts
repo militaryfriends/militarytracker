@@ -52,14 +52,14 @@ export const OFFER_V = 2;
 /**
  * '사전 신청하셨나요?'를 물어볼 사람인가. 무료 자격이 아직 없는 사람만 받는다(이용 중 · 닫은 사람은 부르는 쪽에서 뺀다).
  * 신청한 이메일과 다른 구글 · 애플 · 네이버 이메일로 들어온 대기자는 명단에서 저절로 찾을 수 없어, 한 번 물어보고 번호로 찾게 한다(12/29).
- *  · 인증 전 이메일 · 이메일이 없거나 가린 계정: 전부터 늘 물었다
- *  · 인증된 이메일인데 명단에 없음: 출시일부터 SIGNUP_ASK_UNTIL 까지만. 나중에 들어온 사람에게는 뜻 모를 말이다
+ *  · 이메일이 없거나 가린 계정: 늘 묻는다
+ *  · 로그인한 이메일이 명단에 없음(1/1부터 인증 메일을 눌렀는지는 상관없다): 출시일부터 SIGNUP_ASK_UNTIL 까지만. 나중에 들어온 사람에게는 뜻 모를 말이다
  *  · waited: 서버 답(명단에 없음)을 아직 못 들었지만 기다릴 만큼 기다렸다. 답이 오기 전에 떴다 사라지지 않게 한다
  */
 export const SIGNUP_ASK_UNTIL = Date.parse('2027-03-01T00:00:00+09:00');
-export function askSignup(a: { waitlist?: string; verified: boolean; email: string | null | undefined; waited: boolean; now?: number }): boolean {
+export function askSignup(a: { waitlist?: string; email: string | null | undefined; waited: boolean; now?: number }): boolean {
   if (a.waitlist === 'eligible' || a.waitlist === 'claimed') return false;
-  if (!a.verified || !a.email || hiddenMail(a.email)) return true;
+  if (!a.email || hiddenMail(a.email)) return true;
   const now = a.now ?? Date.now();
   return now >= CODE_CARD_FROM && now < SIGNUP_ASK_UNTIL && (a.waitlist === 'none' || a.waited);
 }

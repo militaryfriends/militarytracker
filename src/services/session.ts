@@ -26,7 +26,6 @@ import {
 import { getWorkoutLogs, getWorkoutLogsSince, getWeights, getWeightsSince } from './workoutService';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { checkAfterManage, refreshSub, syncIfWaiting } from './billingService';
-import { refreshIdToken } from './authService';
 import { logOutStore } from './storeIap';
 import { flushPendingLogs, mergePendingIntoLogs, reconcileServerPlan } from './sync';
 import { syncMealsToday } from './mealService';
@@ -196,8 +195,8 @@ export function resumeSession(): void {
 
 /**
  * 앱으로 돌아온 사람 — 다시 켜지 않아도 대기자 혜택이 확인되게, 20초에 한 번.
- *  · 인증 메일의 링크를 누르고 온 사람(12/25)
- *  · 인증된 이메일인데 '명단에 없음'이던 사람(12/29). 그 사이 명단이 들어왔거나 문의를 받고 관리자가 넣어 준 경우다. checkWaitlist 가 더 뜸하게 거른다
+ *  · 켤 때 못 물은 사람(인터넷 끊김 · 서버가 붐빔)
+ *  · '명단에 없음'이던 사람(12/29). 그 사이 명단이 들어왔거나 문의를 받고 관리자가 넣어 준 경우다. checkWaitlist 가 더 뜸하게 거른다
  */
 const VERIFY_RECHECK_MS = 20_000;
 let verifyCheckedAt = 0;
@@ -431,10 +430,13 @@ function greet(u: User) {
   const sub = u.sub;
   // 구독을 먼저 맞춘 뒤 대기자를 본다 — 두 답이 엇갈려 옛 값이 나중에 덮지 않게
   void recheckSub(u.uid).then(() => {
-    // 대기자 명단 — 인증된 가입 이메일이 명단에 있으면 서버가 무료 자격을 건다.
+    // 대기자 명단 — 로그인한 이메일이 명단에 있으면 서버가 무료 자격을 건다(인증 메일을 눌렀는지는 보지 않는다, 1/1).
     // 무료 기간은 결제 수단을 등록하면 시작된다(2026-11-28 대표 결정 · 문구) — 알림에서 바로 구독 화면으로
     // 초대 코드로 자격을 받은 사람도 시작 전이면 본다 — 명단에 적힌 기간이 더 길 수 있다
-    if ((!waitlistOffer(sub) || byInviteCode(sub)) && sub?.waitlist !== 'claimed' && auth.currentUser?.uid === u.uid) void checkWaitlist(u, sub, true);
+    if (auth.currentUser?.uid !== u.uid) return;
+    if ((!waitlistOffer(sub) || byInviteCode(sub)) && sub?.waitlist !== 'claimed') void checkWaitlist(u, sub);
+    // 앱을 안 켠 사이 서버가 대신 확인한 사람(관리자 대기자 현황, waitlist.ts confirmWaiting)도 한 번은 창으로 알린다
+    else if (sub) void tellOffer(u.uid, sub);
   });
 }
 
@@ -456,11 +458,10 @@ const WL_AGAIN_MAX = 3;
 let wlAgain = 0;
 /**
  * 대기자 확인(12/13 보강)
- *  · 이메일 인증을 가입 뒤에 했으면 기기의 로그인 정보가 옛 값(미인증)이라 확인을 건너뛰었다 → 인증 전이면 새로 받아 본다.
+ *  · 이메일 인증 전이어도 묻는다(1/1) — 서버가 로그인한 이메일로만 본다. 인증 메일을 안 누른 대기자 62명이 멈춰 있었다.
  *  · 명단을 넣기 전에 가입한 사람은 '명단에 없음'으로 끝났다 → 하루 한 번 다시 묻는다(서버가 새 명단이 없으면 바로 끝낸다).
- *  · 켤 때(atStart)는 인증 전이어도 묻는다(12/26) — 옛 코드에서 휴대폰 번호로 확인해 둔 사람은 서버가 이메일과 상관없이 자격을 건다.
  */
-async function checkWaitlist(u: User, sub: User['sub'], atStart = false) {
+async function checkWaitlist(u: User, sub: User['sub']) {
   // 14일 무료 · 구독을 쓰는 동안은 묻지 않는다(12/29). 지금 자격을 걸면 다음 확인 때 '사용함'이 되어 써 보지도 못하고 없어진다. 끝난 뒤에 묻는다
   if (isProSub(useAuthStore.getState().user?.sub ?? sub)) return;
   try {
@@ -468,9 +469,7 @@ async function checkWaitlist(u: User, sub: User['sub'], atStart = false) {
       const last = Number(await AsyncStorage.getItem(wlKey(u.uid)).catch(() => null)) || 0;
       if (Date.now() - last < waitlistRecheckMs(Date.now())) return;
     }
-    let verified = auth.currentUser?.emailVerified === true;
-    if (!verified) verified = await refreshIdToken();
-    if ((!verified && !atStart) || auth.currentUser?.uid !== u.uid) return;
+    if (auth.currentUser?.uid !== u.uid) return;
     AsyncStorage.setItem(wlKey(u.uid), String(Date.now())).catch(() => {});
     refreshSub({ claim: true })
       .then(async (next) => {
@@ -482,7 +481,7 @@ async function checkWaitlist(u: User, sub: User['sub'], atStart = false) {
             wlAgain++;
             setTimeout(() => {
               const now = useAuthStore.getState().user;
-              if (now?.uid === u.uid && now.sub?.waitlist !== 'eligible' && now.sub?.waitlist !== 'claimed') void checkWaitlist(now, now.sub, atStart);
+              if (now?.uid === u.uid && now.sub?.waitlist !== 'eligible' && now.sub?.waitlist !== 'claimed') void checkWaitlist(now, now.sub);
             }, WL_AGAIN_MS * wlAgain);
           }
           return;
@@ -493,22 +492,8 @@ async function checkWaitlist(u: User, sub: User['sub'], atStart = false) {
         useAuthStore.getState().patchUser({ sub: next });
         // 아래 두 창은 대기자에게 하는 말 — 초대 코드로 온 사람은 코드를 넣은 화면이 이미 알렸다
         if (byInviteCode(next)) return;
-        const w = isProSub(next) ? null : waitlistOffer(next);
-        if (w) {
-          if (await AsyncStorage.getItem(wlOfferKey(u.uid)).catch(() => null)) return;
-          if (await isOfferUsed(u.uid)) return; // 이 App Store 계정으로는 못 쓰는 사람에게 다시 무료라고 하지 않는다
-          if (useAuthStore.getState().user?.uid !== u.uid) return;
-          AsyncStorage.setItem(wlOfferKey(u.uid), String(Date.now())).catch(() => {});
-          if (onOfferPage) return;
-          showAlert(
-            '대기자 명단에 있으시네요!',
-            t('결제 수단만 등록하시면 PREMIUM {wlLabel}이 무료예요. 오늘은 0원이고, 쓰다가 불편하시면 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { wlLabel: OFFER_LABEL[w] }),
-            [
-              { text: '나중에', style: 'cancel' },
-              { text: t('{OFFER_LABEL} 무료 받기', { OFFER_LABEL: OFFER_LABEL[w] }), onPress: () => router.push('/subscribe') },
-            ],
-          );
-        } else if (next.waitlist === 'claimed') {
+        if (waitlistOffer(next)) await tellOffer(u.uid, next);
+        else if (next.waitlist === 'claimed') {
           showAlert('대기자 명단 혜택', '사전 신청해 주셔서 감사합니다. PREMIUM이 적용되었습니다.');
         }
       })
@@ -516,6 +501,24 @@ async function checkWaitlist(u: User, sub: User['sub'], atStart = false) {
   } catch {
     // 확인 실패 — 다음 접속 때 다시
   }
+}
+
+/** '대기자 명단에 있으시네요!' 창 — 이 기기에서 계정마다 한 번만 */
+async function tellOffer(uid: string, sub: NonNullable<User['sub']>): Promise<void> {
+  const w = isProSub(sub) || byInviteCode(sub) ? null : waitlistOffer(sub);
+  if (!w || (await AsyncStorage.getItem(wlOfferKey(uid)).catch(() => null))) return;
+  if (await isOfferUsed(uid)) return; // 이 App Store 계정으로는 못 쓰는 사람에게 다시 무료라고 하지 않는다
+  if (useAuthStore.getState().user?.uid !== uid) return;
+  AsyncStorage.setItem(wlOfferKey(uid), String(Date.now())).catch(() => {});
+  if (onOfferPage) return;
+  showAlert(
+    '대기자 명단에 있으시네요!',
+    t('결제 수단만 등록하시면 PREMIUM {wlLabel}이 무료예요. 오늘은 0원이고, 쓰다가 불편하시면 구독 화면의 [취소하기] 버튼을 바로 누르시면 돼요.', { wlLabel: OFFER_LABEL[w] }),
+    [
+      { text: '나중에', style: 'cancel' },
+      { text: t('{OFFER_LABEL} 무료 받기', { OFFER_LABEL: OFFER_LABEL[w] }), onPress: () => router.push('/subscribe') },
+    ],
+  );
 }
 
 /** 문서가 없는 계정이 서버에 아직 있나 — 없으면 로그아웃시키고 까닭을 알린다 */

@@ -11,7 +11,7 @@ export type TrackStage = (typeof TRACK_STAGES)[number];
 export interface TrackPerson {
   uid: string; name: string | null; email: string | null; stage: TrackStage;
   joinedAt: string | null; cardAt: string | null; days: number;
-  store: 'ios' | 'android' | null; until: string | null; verified?: boolean;
+  store: 'ios' | 'android' | null; until: string | null; using?: boolean;
 }
 export interface TrackTotals { applied: number; joined: number; card: number; paying: number }
 export interface Track { at: string; total: TrackTotals; m3: TrackTotals; m1: TrackTotals; left: number; people: TrackPerson[] }

@@ -4,7 +4,7 @@
  * 명단은 해시로만 두므로(waitlist.ts) 가입 전인 사람은 이름을 알 수 없다 — 수로만 보인다.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, RefreshControl, Share, StyleSheet, TextInput, View } from 'react-native';
 import { Redirect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '../../src/components/Text';
@@ -88,7 +88,7 @@ export default function WaitlistTrack() {
           keyboardShouldPersistTaps="handled"
           initialNumToRender={20}
           refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={colors.mid} />}
-          ListHeaderComponent={<Head data={data} failed={failed} stage={stage} onStage={setStage} q={q} onQ={setQ} />}
+          ListHeaderComponent={<Head data={data} failed={failed} stage={stage} onStage={setStage} q={q} onQ={setQ} mails={people.map((p) => p.email).filter((v): v is string => !!v)} />}
           ListEmptyComponent={<Text style={s.none}>{data.people.length ? '여기에 해당하는 사람이 없어요.' : '아직 가입한 대기자가 없어요.'}</Text>}
           renderItem={({ item }) => <Person p={item} />}
         />
@@ -98,8 +98,8 @@ export default function WaitlistTrack() {
 }
 
 /** 위쪽 요약 · 거르기 · 찾기 */
-function Head({ data, failed, stage, onStage, q, onQ }: {
-  data: Track; failed: boolean; stage: TrackStage | 'all'; onStage: (v: TrackStage | 'all') => void; q: string; onQ: (v: string) => void;
+function Head({ data, failed, stage, onStage, q, onQ, mails }: {
+  data: Track; failed: boolean; stage: TrackStage | 'all'; onStage: (v: TrackStage | 'all') => void; q: string; onQ: (v: string) => void; mails: string[];
 }) {
   useThemeMode();
   const { total } = data;
@@ -133,6 +133,13 @@ function Head({ data, failed, stage, onStage, q, onQ }: {
         options={(['all', ...shown] as const).map((v) => ({
           value: v, label: [v === 'all' ? t('전체') : t(STAGE_LABEL[v]), fmtNum(v === 'all' ? data.people.length : count(v))].join(' '),
         }))} />
+      {/* 보이는 사람에게만 따로 안내를 보낼 때(1/1 대표 "해당 유저들에게만") — 한 줄에 하나씩 */}
+      {mails.length ? (
+        <PressableScale style={s.export} onPress={() => { Share.share({ message: mails.join('\n') }).catch(() => {}); }} accessibilityRole="button">
+          <Ionicons name="share-outline" size={15} color={colors.mid} />
+          <Text style={s.exportTxt}>{t('{n}명 이메일 내보내기', { n: fmtNum(mails.length) })}</Text>
+        </PressableScale>
+      ) : null}
     </View>
   );
 }
@@ -162,7 +169,7 @@ function Split({ label, v }: { label: string; v: TrackTotals }) {
 }
 
 function untilText(p: TrackPerson): string | null {
-  if (!p.until) return null;
+  if (!p.until || p.stage === 'before') return null;
   const v = day(p.until);
   if (p.stage === 'free') return t('{v}부터 결제', { v });
   if (p.stage === 'paying') return t('다음 결제 {v}', { v });
@@ -191,15 +198,17 @@ function Person({ p }: { p: TrackPerson }) {
       {facts ? <Text style={s.fact}>{facts}</Text> : null}
       <Text style={s.fact}>{plan}</Text>
       {p.stage === 'before' ? (
-        <Text style={s.why}>{p.verified === false
-          ? '이메일 인증을 아직 안 했어요. 인증하거나 구독 화면에서 신청 때 번호를 넣으면 확인돼요.'
-          : '앱을 다시 켜면 확인돼요.'}</Text>
+        <Text style={s.why}>{!p.using ? '오른쪽 위 새로고침을 누르면 확인돼요.'
+          : p.until ? t('지금 쓰는 이용권이 {v}에 끝나면 저절로 확인돼요.', { v: day(p.until) })
+          : '지금 이용권을 쓰고 있어요. 끝나면 저절로 확인돼요.'}</Text>
       ) : null}
     </View>
   );
 }
 
 const s = themed(() => StyleSheet.create({
+  export: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, alignSelf: 'flex-start' },
+  exportTxt: { fontSize: 12.5, fontWeight: '600', color: colors.mid },
   reload: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
   at: { fontSize: 11.5, color: colors.muted },
   wait: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },

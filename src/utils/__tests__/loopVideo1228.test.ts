@@ -74,7 +74,7 @@ function clip(os: 'android' | 'ios' | 'web', o: { nav?: boolean; hold?: boolean;
   parts['../hooks/useLoopVideo'] = hook;
   const media = o.media && load(MEDIA[o.media]);
   // 훅은 영상 칸 안에서 돈다. 종목 쪽은 영상이 있는 종목일 때 그리는 안쪽 칸(VideoMedia)
-  const box = o.media === 'ex' ? media.default({ exId: 'bench', autoPlay: true }) : media && el(media.default, { machine: 'stair' });
+  const box = o.media === 'ex' ? media.default({ exId: 'bench', autoPlay: true }) : media && media.default({ machine: 'stair' });
   function draw() { at = 0; todo = []; out = box ? box.type(box.props) : hook.useLoopVideo(src); const run = todo; run.forEach((f) => f()); }
   draw();
   const frame = async () => { frames.forEach((f, i) => { frames[i] = () => {}; f(); }); await settle(); };

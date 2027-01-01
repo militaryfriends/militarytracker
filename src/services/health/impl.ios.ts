@@ -33,7 +33,7 @@ const more = () => nativeRev() >= NATIVE_REV_SOCIAL;
 const DISTANCE = 'HKQuantityTypeIdentifierDistanceWalkingRunning' as const;
 const watch = () => hasNativePart('healthWorkouts');
 /** HKWorkoutActivityType */
-const TYPE: Record<WorkoutKind, number> = { strength: 50, walk: 52, stair: 44, run: 37 };
+const TYPE: Record<WorkoutKind, number> = { strength: 50, walk: 52, stair: 44, run: 37, bike: 13 };
 
 const startOfToday = () => {
   const d = new Date();

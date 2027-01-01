@@ -52,7 +52,7 @@ export interface HealthDays {
 }
 
 /** strength = 근력 · walk = 인클라인 걷기 · stair = 천국의 계단 · run = 트레드밀 */
-export type WorkoutKind = 'strength' | 'walk' | 'stair' | 'run';
+export type WorkoutKind = 'strength' | 'walk' | 'stair' | 'run' | 'bike';
 
 /** 워치 · 다른 앱이 건강 앱에 남긴 운동 한 번 — 화면 표시만(저장 · AI 전송 안 함) */
 export interface ExternalWorkout {
