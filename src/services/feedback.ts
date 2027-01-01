@@ -97,7 +97,7 @@ export async function editMyFeedback(id: string, patch: { kind: FeedbackKind; te
 
 // ── 관리자 ──────────────────────────────────────────────
 
-/** 해지 이유(app/leave-why.tsx) — 회원마다 가장 나중에 보낸 것 하나. 대기자 현황이 그 사람 아래에 보인다 */
+/** 해지 이유(app/leave-why.tsx) — 회원마다 가장 나중에 보낸 것 하나. 회원 현황이 그 사람 아래에 보인다 */
 export async function listLeaveWhys(max = 300): Promise<Record<string, string>> {
   const snap = await withTimeout(getDocs(query(collection(db, 'feedback'), where('where', '==', LEAVE_WHERE), qLimit(max))), 15_000);
   const out: Record<string, { at: string; text: string }> = {};

@@ -1,6 +1,6 @@
 /**
- * 대기자 현황(2027-01-01 대표 "누가 가입했고 누가 결제수단 등록해서 실제로 신청했는지 관리자가 한눈에") — 순수 계산.
- * 앱 시험(src/utils/__tests__/waitTrack0101.test.ts)이 이 파일을 직접 읽는다. 읽어 오는 곳은 waitlist.ts waitlistTrack.
+ * 대기자 현황 — 회원 현황(memberTrackPure.ts)의 대기자 부분(2027-01-01 대표 "누가 가입했고 누가 결제수단 등록해서 실제로 신청했는지 관리자가 한눈에") — 순수 계산.
+ * 앱 시험(src/utils/__tests__/waitTrack0101.test.ts)이 이 파일을 직접 읽는다. 읽어 오는 곳은 waitlist.ts memberTrack.
  *
  * 명단에는 해시만 있어, 이름 · 이메일은 가입한 사람만 보인다. 가입 전인 사람은 수로만 센다.
  */
@@ -33,6 +33,8 @@ export interface TrackPerson {
   joinedAt: string | null; cardAt: string | null;
   /** 받는(받을) 무료 일수 90 · 30 */
   days: number;
+  /** 신청할 때 명단에 적힌 기간 90 · 30 — 방식을 바꿔도(모두 3개월 …) 신청 수와 같은 칸에 센다 */
+  listed: number;
   store: 'ios' | 'android' | null;
   /** 무료 · 구독이 끝나거나 다음에 결제되는 때 */
   until: string | null;
@@ -86,7 +88,7 @@ export function stageOf(sub: Subscription, now = Date.now()): Exclude<Stage, 'be
   return sub.status === 'trial' ? 'free' : 'paying';
 }
 
-const offerDay = (days: number | undefined): number => (offerOf(days) === 'm3' ? 90 : 30);
+export const offerDay = (days: number | undefined): number => (offerOf(days) === 'm3' ? 90 : 30);
 
 export function trackWaitlist(a: {
   entries: TrackEntry[]; users: TrackUser[];
@@ -100,8 +102,6 @@ export function trackWaitlist(a: {
   list.forEach((g) => { if (g.by) mine.set(g.by, g); });
 
   const people: TrackPerson[] = [];
-  /** 이 사람이 신청할 때 받은 기간(명단) — 방식(모두 3개월 …)을 바꿔도 신청 수와 같은 칸에 센다 */
-  const listDays = new Map<string, number>();
   const waiting = new Set<Applicant>();
   for (const u of a.users) {
     const { sub } = u;
@@ -117,11 +117,10 @@ export function trackWaitlist(a: {
     // 확인을 거치지 않고 바로 결제한 사람은 결제한 단계로 보인다
     const early = !!hit && !isStoreSub(sub);
     const stage: Stage = early ? 'before' : stageOf(sub, now);
-    listDays.set(u.uid, offerDay(g?.days || sub.waitlistDays));
     people.push({
       uid: u.uid, name: u.name, email: u.email, stage,
       joinedAt: u.createdAt, cardAt: CARD_STAGES.includes(stage) ? a.cardAt.get(u.uid) ?? null : null,
-      days: offerDay(hit ? hit.days : sub.waitlistDays ?? g?.days),
+      days: offerDay(hit ? hit.days : sub.waitlistDays ?? g?.days), listed: offerDay(g?.days || sub.waitlistDays),
       store: sub.source === 'ios' || sub.source === 'android' ? sub.source : null,
       until: (early && !isProSub(sub, now)) || stage === 'ready' ? null : sub.expiresAt,
       ...(early && isProSub(sub, now) ? { using: true } : {}),
@@ -131,7 +130,7 @@ export function trackWaitlist(a: {
   people.sort((x, y) => (last(x) < last(y) ? 1 : last(x) > last(y) ? -1 : 0));
 
   const tally = (day?: number): TrackTotals => {
-    const p = people.filter((x) => day === undefined || listDays.get(x.uid) === day);
+    const p = people.filter((x) => day === undefined || x.listed === day);
     return {
       applied: list.filter((g) => day === undefined || offerDay(g.days) === day).length,
       joined: p.length,
