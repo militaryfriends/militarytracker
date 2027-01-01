@@ -38,7 +38,7 @@ import { dirname, join, extname, basename, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { r2Client, loadR2Keys, contentVersion, R2_BUCKET } from './lib/r2.mjs';
 
-const PARTS = ['chest', 'back', 'legs', 'shoulders', 'biceps', 'triceps', 'abs'];
+const PARTS = ['chest', 'back', 'legs', 'shoulders', 'biceps', 'triceps', 'abs', 'forearms', 'full', 'warm'];
 /**
  * 화질 — 2026-10-13 재조정. 원본(1280², 약 10Mbps)을 1080 · CRF 23 으로 줄였더니 근육 결 · 피부 음영이 뭉개졌다.
  * 벤치프레스 기준 SSIM(원본 대비): 1080/23 0.990 → 1280/18 0.997, 클립 0.7MB → 2.0MB.
