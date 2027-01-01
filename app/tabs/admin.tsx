@@ -122,14 +122,9 @@ export default function AdminTab() {
       label: '회원',
       rows: [{
         icon: 'stats-chart-outline',
-        title: '대기자 현황',
-        sub: '누가 가입했고 누가 결제 수단까지 등록했는지 한 명씩',
-        value: home?.waitJoined != null ? t('혜택 확인 {a} · 결제 등록 {b}', { a: num(home.waitJoined), b: num(home.waitCard) }) : undefined,
-        onPress: () => router.push('/profile/waitlist-track'),
-      }, {
-        icon: 'search-outline',
-        title: '회원 찾기',
-        sub: '최근 가입한 회원, 이메일 · 이름으로 찾기, MAX 바로 주기',
+        title: '회원 현황',
+        sub: '대기자 · 10만 코드 · 일반 가입을 한 번에. 누가 결제 수단까지 등록했는지, 회원 찾기, MAX 바로 주기',
+        value: home?.members != null && home.waitJoined !== null ? t('대기자 {a} · 그 외 {b} · 10만 코드 {c}', { a: num(home.waitJoined), b: num(Math.max(0, home.members - home.waitJoined)), c: num(home.event) }) : undefined,
         onPress: () => router.push('/profile/members'),
       }, {
         icon: 'chatbubble-ellipses-outline',

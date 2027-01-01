@@ -17,7 +17,7 @@ import { syncStore } from './revenuecat';
 import { applyBonus, noteAppleBonus } from './eventBonus';
 import { bonusWaiting, canDefer, eventFor, type EventNo } from './eventPure';
 import { forgetSocialLinks } from './socialKr';
-import { blockOf, claimByEmail, claimByPhone, eventCounts, noteEventStart, importWaitlist, isPhone, normPhone, leaveWaitlist, setWaitlistMode, waitlistInfo, waitlistTrack } from './waitlist';
+import { blockOf, claimByEmail, claimByPhone, eventCounts, noteEventStart, importWaitlist, isPhone, normPhone, leaveWaitlist, memberTrack, setWaitlistMode, waitlistInfo, waitlistTrack } from './waitlist';
 import { codeBlock, codeNeedsCard, offerDays, type CodeBlock } from './offerPure';
 import { deleteBioDevices, handleBio, type BioRequest } from './biometric';
 
@@ -352,10 +352,13 @@ async function redeemEvent(
 
 // ─── 관리자 지급 ───────────────────────────────────────────────────────────
 export const subGrant = onCall(
-  { ...opts, timeoutSeconds: 30 },
+  // 회원 현황은 회원 모두를 읽어 센다 — 사람이 몰려도 넘치지 않게 넉넉히
+  { ...opts, timeoutSeconds: 60, memory: '512MiB' },
   async (req: CallableRequest<{
     uid?: string; days?: number | null; note?: string; waitlist?: unknown;
     waitlistInfo?: boolean; waitlistTrack?: boolean; waitlistMode?: unknown;
+    /** 회원 현황(memberTrackPure.ts). find 는 목록이 잘렸을 때 이름 · 이메일로 찾기 */
+    memberTrack?: boolean; find?: unknown;
     /** 지급 요금제 — 'premium' 이 아니면 맥스(12/15: 관리자 지급은 대개 테스터 · 클라 계정이라 기본 맥스) */
     plan?: unknown;
   }>) => {
@@ -371,6 +374,7 @@ export const subGrant = onCall(
     }
     // 대기자 혜택 기간 방식(명단 기준 · 모두 3개월 · 모두 1개월) — 관리자 앱 화면에서 실시간으로
     if (req.data?.waitlistInfo === true) return waitlistInfo();
+    if (req.data?.memberTrack === true) return memberTrack(req.data.find);
     if (req.data?.waitlistTrack === true) {
       const [track, event] = await Promise.all([waitlistTrack(), eventCounts().catch(() => null)]);
       return { ...track, event };

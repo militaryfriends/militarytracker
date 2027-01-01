@@ -23,19 +23,22 @@ test('엑셀이 저장한 한국어 CSV(CP949)도 읽는다', () => {
 test('관리자 첫 화면: 되돌릴 수 없는 코드푸시 적용은 맨 아래, 확인을 거친다. 숫자는 문서를 받지 않고 센다', () => {
   const a = read('app/tabs/admin.tsx');
   const at = (x: string) => a.indexOf(x);
-  assert.ok(at("title: '대기자 현황'") < at("title: '스토어 최신 버전 알림'") && at("title: '스토어 최신 버전 알림'") < at("title: '방금 올린 코드푸시 모두 적용'"));
+  assert.ok(at("title: '회원 현황'") < at("title: '스토어 최신 버전 알림'") && at("title: '스토어 최신 버전 알림'") < at("title: '방금 올린 코드푸시 모두 적용'"));
   assert.match(a, /danger: true,\n\s+onPress: confirmOtaNow,/);
   const h = read('src/services/adminHome.ts');
   assert.match(h, /getCountFromServer/);
   assert.doesNotMatch(h, /getDocs/);
 });
 
-test('관리자 화면은 모두 관리자가 아니면 돌려보내고, 알약 칩을 쓰지 않는다. 회원 찾기는 몸 정보를 넘기지 않는다', () => {
-  for (const f of ['app/tabs/admin.tsx', 'app/profile/members.tsx', 'app/profile/waitlist-track.tsx', 'app/profile/feedback-admin.tsx', 'app/profile/app-version.tsx']) {
+test('관리자 화면은 모두 관리자가 아니면 돌려보내고, 알약 칩을 쓰지 않는다. 회원 현황은 몸 정보를 넘기지 않는다', () => {
+  for (const f of ['app/tabs/admin.tsx', 'app/profile/members.tsx', 'app/profile/feedback-admin.tsx', 'app/profile/app-version.tsx']) {
     assert.match(read(f), /<Redirect href="\/tabs\/home" \/>/, f);
     assert.doesNotMatch(read(f), /chipOn/, f);
   }
   assert.match(read('app/profile/waitlist.tsx'), /!isAdmin \?/);
   assert.doesNotMatch(read('app/profile/waitlist.tsx'), /chipOn/);
-  assert.doesNotMatch(read('src/services/members.ts').replace(/\/\*[\s\S]*?\*\//g, ''), /profile|stats/);
+  const srv = read('functions/src/waitlist.ts');
+  const pick = /collection\('users'\)\.select\(([^)]+)\)/.exec(srv)![1];
+  assert.doesNotMatch(pick, /profile|stats|phone/);
+  assert.match(read('app/profile/members.tsx'), /user && !isAdmin\) return <Redirect/);
 });
