@@ -181,7 +181,7 @@ export const TALKS: readonly Talk[] = [
     lines: ['{ex} 새 기록이에요. 작년의 나는 못 들던 무게예요.'], vars: (f) => ({ ex: f.pr ?? '' }), picks: [{ a: 'proud', label: '뿌듯해요' }, { a: 'hard', label: '힘들었어요' }] },
   // 하루 빠진 다음 날. 빠졌다고 말하지 않는다
   { id: 'y27Gap', tabs: HOME, rank: 3, every: 6, push: true, when: (f) => !!f.y27 && rested(f, 2, 3) && todo(f) && !full(f) && !f.offDay && !f.soft,
-    lines: ['칸은 그대로 있어요. 오늘 이어서 채워요.'], picks: GOING },
+    lines: ['기록은 그대로 있어요. 오늘 이어서 해요.'], picks: GOING },
 
   // ─── 방금 생긴 일 ───
   { id: 'doneFirst', cheer: true, tabs: HOME, rank: 4, every: 300, any: true, when: (f) => f.done && f.total === 1 && f.doneAgo < 6,

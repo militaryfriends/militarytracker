@@ -47,7 +47,7 @@ export function dropVow(uid: string, today: string): void {
   if (v?.vow) markYear(uid, { vow: undefined, skip: true, asked: v.asked ?? today });
 }
 
-/** 다짐 쓰는 화면을 연다(오늘 탭 · 내 몸 탭의 다짐 줄 · 코치가 기억하는 것). why = '왜 시작하셨는지'로 묻는다. 화면은 YearOpen 이 띄운다 */
+/** 다짐 쓰는 화면을 연다(내 몸 탭의 다짐 줄 · 코치가 기억하는 것). why = '왜 시작하셨는지'로 묻는다. 화면은 YearOpen 이 띄운다 */
 const useAsk = create<{ n: number; why: boolean }>(() => ({ n: 0, why: false }));
 export const askVow = (why = false): void => useAsk.setState((s) => ({ n: s.n + 1, why }));
 export const useAskVow = (): number => useAsk((s) => s.n);

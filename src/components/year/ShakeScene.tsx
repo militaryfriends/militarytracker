@@ -80,7 +80,7 @@ export function ShakeScene({ vow, now, plan, size, onClose }: { vow: Vow; now: N
         ) : null}
         <CoachLine key={was ? 'was' : rest ? 'rest' : 'ask'} pose={was || rest ? 'nod' : 'finger'}
           text={was ? (fit.items.length ? t('오늘 운동을 {sets}세트, 약 {n}분으로 줄였어요. 여기까지만 해요.', { sets: fit.sets, n: fit.minutes }) : t('오늘은 가볍게 몸만 풀어도 충분해요.'))
-            : rest ? t('좋아요. 잘 쉬는 것도 계획이에요. 칸은 그대로 있으니 다음에 이어서 채워요.') : t('그 말, 아직 안 끝났어요. 오늘은 10분만 할까요?')} />
+            : rest ? t('좋아요. 잘 쉬는 것도 계획이에요. 기록은 그대로 있으니 다음에 이어서 해요.') : t('그 말, 아직 안 끝났어요. 오늘은 10분만 할까요?')} />
         {was ? (
           <>
             {fit.items.length ? <Btn main label={t('바로 시작하기')} onPress={press(go)} /> : null}

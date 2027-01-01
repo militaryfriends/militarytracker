@@ -12,6 +12,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, themed, useThemeMode } from '../../theme';
 import { FONT, PressableScale } from '../../ui';
+import { useScreenSize } from '../../ui/screenSize';
 import { useAppStore } from '../../stores/appStore';
 import { useEntitlement } from '../../hooks/useEntitlement';
 import { useToday } from '../../hooks/useToday';
@@ -24,8 +25,6 @@ import { useKeepBody } from '../../stores/keepBody';
 import { expectedPctNow, inKeep, movedOn, projectNow, weekGain } from './progress';
 import { kg, pct1 } from './format';
 import { carefulNow } from '../../services/nudgeLedger';
-import { monthIn } from '../../utils/yearMonths';
-import { MyYear } from '../year/MyYear';
 import { t } from '../../i18n';
 
 const signed = (v: number, d = 1) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(d)}`;
@@ -65,6 +64,7 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
   // 주차 · 예상 % · 체크인 D-n 은 날짜로 센다 — 켜 둔 채 자정이 지나면 다시 셈한다
   const today = useToday();
   const { pro } = useEntitlement();
+  const short = useScreenSize().height < 600;
   const keeping = useKeepBody(project ? arrivedTag(project) : null);
 
   const running = !!project && (project.status === 'active' || project.status === 'paused')
@@ -111,7 +111,6 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
     </PressableScale>
   );
 
-  const january = monthIn(today) === 1;
   if (project && prog) {
     // 기간을 다 채운 프로젝트는 멈춘 것이 아니라 끝난 것 — 구독이 끝났어도 '멈춤 · 이어서'가 아니라 다음 몸으로 보낸다(12/29)
     const stopped = !prog.ended && (project.status === 'paused' || !pro);
@@ -128,19 +127,16 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
     const linkTxt = keepNow ? '지금 몸 지키는 중' : stopped ? '이어서 하기' : due ? '체크인할 때예요'
       : goNext ? (prog.reached ? '다음 몸 보기' : '지금 몸으로 다시 계산')
         : t('진행률 · 체크인 D-{dueIn}', { dueIn: prog.dueIn });
-    // 1월에는 진행률이 있던 자리에 나의 2027(12/29 대표 승인). 멈췄거나 끝났거나 도착한 사람은 그 이야기가 먼저다
-    if (january && !stopped && !prog.ended && !prog.reached) {
-      return <MyYear avatar={avatar} pct={{ n: Math.max(0, prog.body), up: prog.up }} link={{ text: t(linkTxt), due, label: due ? t('체크인하기') : t('진행률 보기, 다음 체크인 {dueIn}일 뒤', { dueIn: prog.dueIn }), onPress: () => router.push('/project/checkin') }} />;
-    }
     return (
       <View style={s.wrap}>
         {avatar}
         <View style={s.info}>
           <Text style={[s.kicker, prog.reached && s.kickerDone]}>{prog.reached ? '목표 몸 도착' : '목표 몸까지'}</Text>
-          {/* 아직 0% 면 작게 — 처음 온 사람의 첫 화면에서 제일 큰 글자가 '0'이 되지 않게(12/25). 움직이기 시작하면 크게 */}
+          {/* 아직 0% 면 작게 — 처음 온 사람의 첫 화면에서 제일 큰 글자가 '0'이 되지 않게(12/25). 움직이기 시작하면 크게.
+              짧은 폰(320x568)은 늘 작게 : 크면 '시작' 버튼이 탭 줄에 가린다(1/1) */}
           <View style={s.pctRow}>
-            <Text style={[s.pct, prog.body < 1 && s.pct0]}>{Math.max(0, prog.body)}</Text>
-            <Text style={[s.pctUnit, prog.body < 1 && s.pctUnit0]}>%</Text>
+            <Text style={[s.pct, (short || prog.body < 1) && s.pct0]}>{Math.max(0, prog.body)}</Text>
+            <Text style={[s.pctUnit, (short || prog.body < 1) && s.pctUnit0]}>%</Text>
             {prog.up > 0 && !stopped ? <Text noTr style={s.pctUp} accessibilityLabel={t('지난주보다 {n}% 올랐어요', { n: prog.up })}>+{prog.up}%</Text> : null}
           </View>
           <View style={s.bar} accessibilityLabel={t('목표 몸까지 {body}%, 지금 날짜의 예상 {exp}%', { body: prog.body, exp: prog.exp })}>
@@ -177,7 +173,6 @@ export function HomeHero({ avatarW }: { avatarW: number }) {
     );
   }
 
-  if (january && rec) return <MyYear avatar={avatar} link={{ text: t('목표 몸 4가지 보기'), onPress: () => router.push('/project') }} />;
   return (
     <View style={s.wrap}>
       {avatar}
