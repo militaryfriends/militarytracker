@@ -170,6 +170,8 @@ export function normalizeLog(id: string, data: Record<string, unknown>): Workout
       ? Number(d.totalVolume) : exercises.reduce((a, x) => a + x.volume, 0),
     durationSec: Math.max(0, Number(d.durationSec) || 0),
     createdAt: d.createdAt ?? nowIso(),
+    ...(d.src === 'import' || d.src === 'manual' ? { src: d.src } : {}),
+    ...(typeof d.imp === 'string' ? { imp: d.imp } : {}),
   };
 }
 

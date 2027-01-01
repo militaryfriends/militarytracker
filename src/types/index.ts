@@ -223,6 +223,10 @@ export interface WorkoutLog {
   totalVolume: number;
   durationSec: number;
   createdAt: string;
+  /** 우리 앱에서 운동하며 남긴 기록이 아닌 것(2027-01-02) — import: 다른 앱에서 가져옴 · manual: 지난 운동을 직접 적음. 이것만 고치고 지울 수 있다 */
+  src?: 'import' | 'manual';
+  /** 함께 가져온 묶음 — 통째로 되돌릴 때 쓴다 */
+  imp?: string;
 }
 
 /** 운동 완료 직후 보여줄 요약 */

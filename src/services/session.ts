@@ -43,7 +43,7 @@ import { OFFER_LABEL, SIGNUP_ASK_UNTIL, byInviteCode, waitlistOffer } from '../u
 import { isOfferUsed } from './offerUsed';
 import { waitBlockOf } from '../stores/waitBlock';
 import { showAlert } from '../utils/alert';
-import { latestServerCreatedAt, mergeByCreatedAt, replaceWithFresh, userSignature } from '../utils/merge';
+import { LOGS_KEEP, latestServerCreatedAt, mergeByCreatedAt, replaceWithFresh, userSignature } from '../utils/merge';
 import { pullBody } from '../utils/bodySync';
 import { isRecentAccount, onboardFirst, onboardedKey } from '../utils/newAccount';
 import { askAccount, companiesOf, loginWays, passwordGone } from '../utils/socialLogin';
@@ -57,7 +57,7 @@ import { keepPieces } from '../data/equipment';
 import { t } from '../i18n';
 
 /** 기기에 들고 있는 개수 — appStore partialize 와 같다 */
-export const LOGS_KEEP = 60;
+export { LOGS_KEEP };
 const WEIGHTS_KEEP = 30;
 /** 이 간격마다 기록·체중을 통째로 다시 받는다 */
 const FULL_SYNC_EVERY_MS = 3 * 24 * 60 * 60 * 1000;

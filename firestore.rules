@@ -157,8 +157,11 @@ service cloud.firestore {
     // ── workoutLogs ───────────────────────────────────────────────────────
     function validLog(d) {
       return d.keys().hasOnly([
-        'userId', 'date', 'dayIdx', 'dayName', 'exercises', 'totalSets', 'totalVolume', 'durationSec', 'createdAt'
+        'userId', 'date', 'dayIdx', 'dayName', 'exercises', 'totalSets', 'totalVolume', 'durationSec', 'createdAt', 'src', 'imp'
       ])
+        // 다른 앱에서 가져온 것 · 지난 운동을 직접 적은 것(2027-01-02)
+        && (!('src' in d) || d.src in ['import', 'manual'])
+        && (!('imp' in d) || (d.imp is string && d.imp.size() <= 40))
         && isDate(d.date)
         && d.dayIdx is int
         && d.dayName is string && d.dayName.size() <= 40

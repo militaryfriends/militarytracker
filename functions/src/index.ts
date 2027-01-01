@@ -67,6 +67,7 @@ import {
 import { fitMeal } from './dietFit';
 import { dietDishes, foodRules } from './dietFoods';
 import { LABEL_SCHEMA, LABEL_SYSTEM, normalizeLabel } from './labelPhoto';
+import { normalizeScreens, SCREENS_MAX, SCREENS_SCHEMA, SCREENS_SYSTEM, TEXT_MAX } from './workoutPhoto';
 import { allowedNumbers } from './coach/validate';
 
 // 12/14 키 교체(옛 키 폐기로 AI 전부 401) — 비밀값을 새로 넣으면 소스가 바뀌어야 재배포가 새 버전에 묶인다(같으면 'No changes')
@@ -716,6 +717,8 @@ interface CoachReq {
   mealLookup?: unknown[];
   /** 영양성분표 사진 읽기(12/25) — data 가 없으면 켜져 있는지만 답한다 */
   label?: { data?: unknown; type?: unknown };
+  /** 다른 운동 앱의 기록 화면(2027-01-02) — 둘 다 없으면 켜져 있는지만 답한다. text 는 메모장에서 붙여 넣은 글 */
+  screens?: { photos?: unknown; text?: unknown };
   /** 글로 기록(12/23) — 음식 이름 줄들('김치찌개', '계란 2개') */
   mealText?: unknown[];
   /**
@@ -834,6 +837,51 @@ async function labelPhoto(req: CallableRequest<CoachReq>) {
   return { label: { enabled, ...result }, ...(result!.found ? { quota } : {}) };
 }
 
+/**
+ * 다른 운동 앱의 기록 화면 옮겨 적기(2027-01-02, workoutPhoto.ts) — 요금제와 상관없이 로그인만 있으면 된다(옮겨 오는 사람은 새 회원이다).
+ * 하루 한도 'screens'.
+ */
+async function workoutScreens(req: CallableRequest<CoachReq>) {
+  const uid = req.auth?.uid;
+  if (!uid) throw new HttpsError('unauthenticated', '로그인이 필요합니다.');
+  const cfg = await db.collection('serverConfig').doc('workoutPhoto').get();
+  const enabled = cfg.get('enabled') === true;
+  const photos = Array.isArray(req.data?.screens?.photos) ? req.data.screens.photos.slice(0, SCREENS_MAX) : [];
+  const memo = str(req.data?.screens?.text, TEXT_MAX).replace(TAGS, '').trim();
+  if (!enabled || (!photos.length && !memo)) return { screens: { enabled, iosVideo: cfg.get('iosVideo') === true } };
+  const images = photos.map((p) => photoData(p as { data?: unknown; type?: unknown }));
+  const { result } = await withQuota(
+    uid, 'screens', false,
+    async () => {
+      const out = await callAnthropic({
+        system: SCREENS_SYSTEM,
+        messages: [{
+          role: 'user',
+          content: [
+            ...images.map(({ type, data }): ContentBlock => ({ type: 'image', source: { type: 'base64', media_type: type, data } })),
+            { type: 'text', text: images.length ? `이어지는 화면 ${images.length}장이다. 이미 한 운동을 옮겨 적어 주세요.` : `<memo>\n${memo}\n</memo>\n이 메모에서 이미 한 운동을 옮겨 적어 주세요.` },
+          ],
+        }],
+        maxTokens: 6000,
+        extra: { thinking: { type: 'disabled' }, output_config: { effort: 'low', format: { type: 'json_schema', schema: SCREENS_SCHEMA } } },
+        apiKey: ANTHROPIC_API_KEY.value(), model: MODEL_COACH, uid,
+      });
+      try {
+        return normalizeScreens(JSON.parse(out));
+      } catch {
+        logger.warn('workoutScreens parse', { uid, head: out.slice(0, 120) });
+        return null;
+      }
+    },
+    (r) => !r,
+  );
+  logger.info('workoutScreens', {
+    uid, n: images.length, memo: memo.length, days: result!.length, sets: result!.reduce((a, d) => a + d.exs.reduce((b, e) => b + e.sets.length, 0), 0),
+    kb: Math.round((images.reduce((a, i) => a + i.data.length, 0) * 3) / 4 / 1024),
+  });
+  return { screens: { enabled, days: result } };
+}
+
 /** 꺾쇠 태그 — 속성 · 띄어쓰기가 든 것(<data x="1"> · < /rules >)까지(12/25). '3 < 5' · '<3' 은 그대로 둔다 */
 const TAGS = /<\s*\/?\s*[a-z_][^<>\n]{0,60}>/gi;
 
@@ -885,6 +933,7 @@ export const aiCoach = onCall(
     const budget = coachBudget(Date.now());
     if (req.data?.photo || req.data?.mealLookup || req.data?.mealText) return photoMeal(req);
     if (req.data?.label) return labelPhoto(req);
+    if (req.data?.screens) return workoutScreens(req);
     const acc = await requirePro(req, 'ai_coach');
     // 답 언어(2026-12-05 다국어) — 앱이 고른 언어. 프롬프트 본체는 한국어 그대로, 답만 영어(coach/en.ts)
     const lang: Lang = langOf(req.data?.lang);

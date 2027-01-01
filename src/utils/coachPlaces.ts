@@ -31,6 +31,8 @@ export const PLACES: Readonly<Record<string, string>> = {
   '체중 기록': '/tabs/my?weigh=1',
   '운동 기록': '/history',
   '개인 기록': '/history/records',
+  '다른 앱 기록 가져오기': '/history/import',
+  '지난 운동 적기': '/history/add',
   '내 정보': '/profile/edit',
   '설정': '/profile/settings',
   '알림': '/profile/settings',

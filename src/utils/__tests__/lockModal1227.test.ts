@@ -13,6 +13,7 @@ const FREE: Record<string, string> = {
   'src/components/onboard/StepBody.tsx': '가입 중 미리보기 그림',
   'src/components/onboard/StepGoal.tsx': '가입 중 미리보기 그림',
   'src/components/feedback/PhotoPicker.native.tsx': '숨기면 갤러리에서 고르던 사진이 사라진다. 우리 기록은 안 보인다',
+  'src/components/import/ImportPicker.native.tsx': '사진 고르기와 같다. 숨기면 고르던 영상과 골라낸 화면이 사라진다',
   'src/components/OtaUpdater.native.tsx': '업데이트를 넣는 중이라는 안내뿐',
   'src/components/StoreUpdate.native.tsx': '새 버전 안내뿐',
 };
