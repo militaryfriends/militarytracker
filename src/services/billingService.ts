@@ -24,10 +24,11 @@ import { fromOtherStore, isProSub, isStoreSub, normalizeSub } from '../utils/sub
 import { DEFAULT_PRODUCTS, PRODUCTS, SubProduct, isMaxProduct } from '../config/entitlements';
 import { auth } from './firebase';
 import {
-  storeIapReady, loadPackages, offeringNote, buyPackage, restoreStore, buyWaitlistOffer, buyWaitlistProduct, waitlistTrialLeft, syncStorePurchases, inFreePeriod, maxWaitDeal, buyMaxWait, StorePackage,
+  storeIapReady, loadPackages, offeringNote, buyPackage, restoreStore, buyWaitlistOffer, buyWaitlistProduct, waitlistTrialLeft, syncStorePurchases, inFreePeriod, maxWaitDeal, buyMaxWait, buyEventMonth, StorePackage,
 } from './storeIap';
 import { OFFER_V, OFFER_TAG, WAITLIST_IOS, offerOf } from '../utils/waitlistOffer';
 import { maxWaitMonths, type MaxWaitDeal } from '../utils/maxWait';
+import { bonusStep } from '../utils/eventBonus';
 import { setOfferUsed } from './offerUsed';
 import { storeErrorCode } from '../utils/storeError';
 import { askAgain, callText } from '../utils/callError';
@@ -118,10 +119,10 @@ export async function getNudgePrice(): Promise<NudgePrice | null> {
 }
 
 /** 서버가 RevenueCat 에 직접 확인해 sub 를 기록한다 */
-async function applyStore(): Promise<Subscription | null> {
+async function applyStore(bonus?: { from: string }): Promise<Subscription | null> {
   try {
     const call = httpsCallable(functions, 'subApplyReceipt', { timeout: 30_000 });
-    const res = await askAgain(() => call({ platform: Platform.OS }));
+    const res = await askAgain(() => call({ platform: Platform.OS, ...(bonus ? { bonus: true, from: bonus.from } : {}) }));
     return normalizeSub((res.data as { sub?: unknown })?.sub);
   } catch (e) {
     throw new BillingUnavailable(msg(e, '구독 정보를 확인하지 못했습니다. 잠시 후 구매 복원을 눌러주세요.'));
@@ -209,6 +210,36 @@ export async function redeemPromo(code: string): Promise<Subscription> {
   } catch (e) {
     throw new PromoError(msg(e, '코드를 확인하지 못했습니다.'));
   }
+}
+
+// ─── 이벤트로 더 받는 1개월(아이폰) ─────────────────────────────────────────
+/** App Store 에서는 받았는데 서버에 아직 못 적은 계정 — 누르기 전의 끝나는 날을 담아 둔다. 적힐 때까지 같은 버튼을 다시 보이지 않고, 앱을 열 때 이어서 적는다 */
+const bonusKey = (uid: string) => `mt-bonus-got:${uid}`;
+export const bonusTaken = (uid: string): Promise<boolean> => AsyncStorage.getItem(bonusKey(uid)).then((v) => !!v, () => false);
+
+/** 받은 것을 서버에 적는다. 아직 못 적었으면 null */
+export async function saveBonus(uid: string): Promise<Subscription | null> {
+  const from = await AsyncStorage.getItem(bonusKey(uid)).catch(() => null);
+  const next = await applyStore({ from: from ?? '' }).catch(() => null);
+  if (!next || auth.currentUser?.uid !== uid) return null;
+  if (!next.bonusDays || next.bonusFrom) await AsyncStorage.removeItem(bonusKey(uid)).catch(() => {});
+  return next;
+}
+
+/** App Store 확인 창을 열어 1개월을 더 받는다. 닫았으면 null */
+export async function takeEventMonth(sub: Subscription): Promise<{ saved: Subscription | null } | null> {
+  const uid = uidOrThrow();
+  if (!canPurchase() || bonusStep(sub, Platform.OS) !== 'tap' || !sub.productId) throw new BillingUnavailable('지금은 받을 수 없어요. 잠시 뒤 다시 눌러 주세요.');
+  let r: 'done' | 'cancelled' | 'missing';
+  try {
+    r = await buyEventMonth(uid, sub.productId);
+  } catch (e) {
+    throw new BillingUnavailable(storeMsg(e, '지금은 받을 수 없어요. 잠시 뒤 다시 눌러 주세요.'));
+  }
+  if (r === 'missing') throw new BillingUnavailable('지금은 1개월을 더 받을 수 없어요. 받으실 혜택은 그대로 남아 있으니 나중에 다시 눌러 주세요.');
+  if (r === 'cancelled') return null;
+  await AsyncStorage.setItem(bonusKey(uid), sub.expiresAt ?? 'none').catch(() => {});
+  return { saved: await saveBonus(uid) };
 }
 
 /** 스토어 결제가 이 기기에서 가능한가 */

@@ -11,11 +11,13 @@ import { FieldValue } from 'firebase-admin/firestore';
 import * as logger from 'firebase-functions/logger';
 import {
   db, loadAccount, writeSub, logGrant, addDays, hasAdminClaim, requireAuth,
-  isProSub, isStoreSub, normalizeSub, storeCheckDue, REPLACE_SUB, type Subscription,
+  isProSub, isStoreSub, keepOf, normalizeSub, storeCheckDue, REPLACE_SUB, type Subscription,
 } from './entitlement';
 import { syncStore } from './revenuecat';
+import { applyBonus, noteAppleBonus } from './eventBonus';
+import { bonusWaiting, canDefer, eventFor, type EventNo } from './eventPure';
 import { forgetSocialLinks } from './socialKr';
-import { claimByEmail, claimByPhone, importWaitlist, isPhone, normPhone, leaveWaitlist, setWaitlistMode, waitlistInfo, waitlistTrack } from './waitlist';
+import { claimByEmail, claimByPhone, eventCounts, noteEventStart, importWaitlist, isPhone, normPhone, leaveWaitlist, setWaitlistMode, waitlistInfo, waitlistTrack } from './waitlist';
 import { codeBlock, codeNeedsCard, offerDays, type CodeBlock } from './offerPure';
 import { deleteBioDevices, handleBio, type BioRequest } from './biometric';
 
@@ -61,6 +63,11 @@ async function closeEnded(uid: string): Promise<Subscription> {
   });
 }
 
+/** 이벤트 1개월 더하기 — 실패해도 지금 상태를 그대로 돌려준다 */
+async function bonusNow(uid: string, sub: Subscription): Promise<Subscription> {
+  try { return (await applyBonus(uid)) ?? sub; } catch (e) { logger.warn('event bonus failed', { uid, e: String(e) }); return sub; }
+}
+
 export const subStatus = onCall(opts, async (req: CallableRequest<{ claim?: boolean; v?: number; bio?: BioRequest }>) => {
   // 생체 로그인 — 로그인 전에도 불러야 해서 인증 확인보다 앞에 둔다(biometric.ts. 콜러블을 새로 만들면 공개 호출 설정을 콘솔에서 따로 켜야 한다)
   if (req.data?.bio) return handleBio(req);
@@ -94,6 +101,8 @@ export const subStatus = onCall(opts, async (req: CallableRequest<{ claim?: bool
   // 만료됐는데 tier 가 pro 로 남아 있으면 정리한다 — RevenueCat 이 답했을 때만. 예전엔 묻지 못한 날에도 만료로 적어,
   // 돈을 낸 사람이 구매 복원을 누를 때까지 잠겼다(12/25). 못 들었으면 그대로 두고 다음에 다시 묻는다(지난 날짜라 열리지는 않는다)
   if (answered && ended(sub)) sub = await closeEnded(uid);
+  // 이벤트로 더 받을 1개월이 남아 있으면 이어서 해 본다(eventBonus.ts)
+  if (canDefer(sub)) sub = await bonusNow(uid, sub);
   return { sub, pro: acc.isAdmin || isProSub(sub) };
 });
 
@@ -214,6 +223,8 @@ export const subRedeemPromo = onCall(
     await countAttempt(uid);
 
     const codeRef = db.collection('promoCodes').doc(code);
+    const first = (await codeRef.get()).data();
+    if (first?.event === true) return redeemEvent(req, uid, code, first);
     const useRef = db.collection('promoRedemptions').doc(`${uid}__${code}`);
     const userRef = db.collection('users').doc(uid);
     // 2027-01-01 부터 코드는 무료 자격까지만 — 결제 수단을 등록하면 스토어 무료 기간이 시작된다(대기자와 같은 길)
@@ -261,10 +272,7 @@ export const subRedeemPromo = onCall(
           trialUsed: current.trialUsed,
           updatedAt: at,
           ...(c.plan === 'max' || current.plan === 'max' ? { plan: 'max' as const } : {}),
-          ...(current.waitlist ? { waitlist: current.waitlist } : {}),
-          ...(current.waitlistDays ? { waitlistDays: current.waitlistDays } : {}),
-          ...(current.waitlistFrom ? { waitlistFrom: current.waitlistFrom } : {}),
-          ...(current.maxUntil ? { maxUntil: current.maxUntil } : {}),
+          ...keepOf(current),
         };
       }
 
@@ -278,6 +286,63 @@ export const subRedeemPromo = onCall(
     return { sub: out, pro: isProSub(out), waitlist: out.waitlist };
   }
 );
+
+/** 이벤트 코드를 쓸 수 없는 까닭(eventPure.ts) */
+const EVENT_NO: Record<EventNo, string> = {
+  three: '3개월 무료 혜택을 받으신 분은 이번 이벤트 대상이 아니에요. 받으신 혜택은 그대로예요.',
+  given: '지금 무료로 쓰고 계신 기간이 있어 이번 이벤트 대상이 아니에요.',
+  max: 'PREMIUM에만 적용되는 이벤트예요. MAX를 쓰시는 동안에는 이 코드를 쓸 수 없어요.',
+  again: '이 이벤트 혜택은 이미 받으셨어요. 계정마다 한 번이에요.',
+  ended: '이미 무료 기간을 쓰신 계정이에요. 무료 혜택은 계정마다 한 번이에요.',
+  code: '이미 확인된 무료 혜택이 있어요. 구독 화면에서 결제 수단을 등록하시면 시작돼요.',
+};
+
+/**
+ * 인스타 10만 이벤트 코드(2027-01-01, eventPure.ts) — promoCodes 문서에 event: true 가 있는 코드.
+ *   { event: true, days: 30, active: true, validUntil: '…', note: '…' }
+ * 공개 코드라 한꺼번에 몰린다. 모두가 같은 코드 문서를 고쳐 쓰면 서로 막히므로(1/1 대기자 확인에서 겪은 것) 쓴 횟수(uses)는 세지 않는다 —
+ * 몇 명이 썼는지는 promoRedemptions 로 센다(waitlist.ts eventCounts).
+ */
+async function redeemEvent(
+  req: CallableRequest<{ code?: string; v?: number }>, uid: string, code: string, c: FirebaseFirestore.DocumentData,
+): Promise<{ sub: Subscription; pro: boolean; waitlist?: string; event: 'start' | 'add' | 'keep' }> {
+  if (c.active === false || (c.validUntil && !(Date.parse(String(c.validUntil)) >= Date.now()))) {
+    throw new HttpsError('failed-precondition', PROMO_FAIL);
+  }
+  const days = offerDays(Number(c.days) || 30);
+  const userRef = db.collection('users').doc(uid);
+  const useRef = db.collection('promoRedemptions').doc(`${uid}__${code}`);
+
+  // 누구인지부터 — 아직 확인 전인 대기자는 지금 확인하고, 스토어 구독은 지금 상태를 물어본다. 못 물었으면 적어 둔 값으로
+  const acc = await loadAccount(uid, hasAdminClaim(req));
+  if (acc.sub.waitlist !== 'eligible' && acc.sub.waitlist !== 'claimed' && !isProSub(acc.sub)) {
+    await claimByEmail(uid, req.auth?.token?.email, acc.sub, req.data?.v).catch((e) => logger.warn('event waitlist check failed', { uid, e: String(e) }));
+  }
+  if (isStoreSub(acc.sub) || acc.sub.waitlist === 'eligible') {
+    await syncStore(uid, 4_000).catch((e) => logger.warn('event store check failed', { uid, e: String(e) }));
+  }
+  const used = (await db.collection('promoRedemptions').where('uid', '==', uid).limit(20).get()).docs;
+
+  const out = await db.runTransaction(async (tx) => {
+    const [userSnap, useSnap] = await tx.getAll(userRef, useRef);
+    const cur = normalizeSub(userSnap.data()?.sub);
+    const plan = eventFor({ sub: cur, again: useSnap.exists, others: used.filter((d) => d.id !== useRef.id).map((d) => Number(d.data().days) || 0) });
+    if (plan.do === 'no') throw new HttpsError('failed-precondition', EVENT_NO[plan.why], { reason: `event_${plan.why}` });
+    if (plan.do === 'keep') return { sub: cur, event: 'keep' as const };
+    const at = new Date().toISOString();
+    const add: Partial<Subscription> = plan.do === 'start'
+      ? { waitlist: 'eligible', waitlistDays: days, waitlistFrom: 'code' }
+      : { bonusDays: days };
+    const next: Subscription = { ...cur, ...add, updatedAt: at };
+    tx.set(userRef, { sub: next }, REPLACE_SUB);
+    tx.set(useRef, { uid, code, days, at, event: plan.do, card: true });
+    return { sub: next, event: plan.do };
+  });
+  if (out.event === 'start') await noteEventStart(uid, days);
+  if (out.event !== 'keep') await logGrant(uid, `event_${out.event}`, { code, days });
+  const sub = canDefer(out.sub) ? await bonusNow(uid, out.sub) : out.sub;
+  return { sub, pro: acc.isAdmin || isProSub(sub), waitlist: sub.waitlist, event: out.event };
+}
 
 // ─── 관리자 지급 ───────────────────────────────────────────────────────────
 export const subGrant = onCall(
@@ -300,7 +365,10 @@ export const subGrant = onCall(
     }
     // 대기자 혜택 기간 방식(명단 기준 · 모두 3개월 · 모두 1개월) — 관리자 앱 화면에서 실시간으로
     if (req.data?.waitlistInfo === true) return waitlistInfo();
-    if (req.data?.waitlistTrack === true) return waitlistTrack();
+    if (req.data?.waitlistTrack === true) {
+      const [track, event] = await Promise.all([waitlistTrack(), eventCounts().catch(() => null)]);
+      return { ...track, event };
+    }
     if (req.data?.waitlistMode !== undefined) {
       const r = await setWaitlistMode(req.data.waitlistMode, caller);
       logger.info('waitlist mode', { by: caller, ...r });
@@ -340,10 +408,7 @@ export const subGrant = onCall(
       productId: null,
       trialUsed: current.trialUsed,
       ...(plan === 'max' ? { plan: 'max' as const } : {}),
-      ...(current.waitlist ? { waitlist: current.waitlist } : {}),
-      ...(current.waitlistDays ? { waitlistDays: current.waitlistDays } : {}),
-      ...(current.waitlistFrom ? { waitlistFrom: current.waitlistFrom } : {}),
-      ...(current.maxUntil ? { maxUntil: current.maxUntil } : {}),
+      ...keepOf(current),
     });
     logger.info('subGrant', { by: caller, target, days, plan });
     return { sub, pro: true };
@@ -357,7 +422,13 @@ export const subGrant = onCall(
  */
 export const subApplyReceipt = onCall({ ...opts, timeoutSeconds: 30 }, async (req) => {
   const uid = requireAuth(req);
-  const { sub } = await syncStore(uid);
+  let { sub } = await syncStore(uid);
+  // 이벤트 1개월 — 구글은 방금 시작한 구독의 결제일을 미루고, 아이폰은 앱이 App Store 에서 받았다고 알려 온 것을 적는다
+  if (canDefer(sub)) sub = await bonusNow(uid, sub);
+  else if (bonusWaiting(sub)) {
+    const { bonus, from } = (req.data ?? {}) as { bonus?: unknown; from?: unknown };
+    if (bonus === true) sub = (await noteAppleBonus(uid, typeof from === 'string' ? from : undefined)) ?? sub;
+  }
   return { sub, pro: isProSub(sub) };
 });
 
@@ -417,6 +488,7 @@ export const accountDelete = onCall({ ...opts, timeoutSeconds: 120 }, async (req
   await db.collection('coachMemory').doc(uid).delete();
   await db.collection('myFoods').doc(uid).delete();
   await db.collection('waitlistChecks').doc(uid).delete();
+  await db.collection('eventBonus').doc(uid).delete();
   await db.collection('plans').doc(uid).delete();
   await db.collection('users').doc(uid).delete();
   // subEvents 는 감사 로그라 남긴다 (uid 만 있고 개인정보는 없다)

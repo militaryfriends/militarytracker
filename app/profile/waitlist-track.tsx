@@ -129,6 +129,9 @@ function Head({ data, failed, stage, onStage, q, onQ, mails }: {
       <Card style={s.split}>
         <Split label="3개월 무료" v={data.m3} />
         <Split label="1개월 무료" v={data.m1} />
+        {data.event && data.event.start + data.event.add > 0 ? (
+          <Text style={s.left}>{t('10만 이벤트 코드 · 새로 1개월 {a}명 · 1개월 더하기 {b}명(더해짐 {c}명)', { a: fmtNum(data.event.start), b: fmtNum(data.event.add), c: fmtNum(data.event.done) })}</Text>
+        ) : null}
         {data.left ? <Text style={s.left}>{t('무료를 시작한 뒤 탈퇴한 사람 {n}명은 뺐어요.', { n: data.left })}</Text> : null}
       </Card>
       <TextInput style={s.find} value={q} onChangeText={onQ} placeholder={t('이름이나 이메일로 찾기')} placeholderTextColor={colors.placeholder}

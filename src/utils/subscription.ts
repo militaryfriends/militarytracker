@@ -94,6 +94,8 @@ export function normalizeSub(raw: unknown): Subscription {
     ...(d.waitlistFrom === 'code' ? { waitlistFrom: 'code' as const } : {}),
     ...(d.plan === 'max' ? { plan: 'max' as const } : {}),
     ...(typeof d.maxUntil === 'string' && Number.isFinite(Date.parse(d.maxUntil)) ? { maxUntil: d.maxUntil } : {}),
+    ...(typeof d.bonusDays === 'number' && Number.isFinite(d.bonusDays) && d.bonusDays > 0 ? { bonusDays: Math.round(d.bonusDays) } : {}),
+    ...(typeof d.bonusFrom === 'string' && Number.isFinite(Date.parse(d.bonusFrom)) ? { bonusFrom: d.bonusFrom } : {}),
   };
 }
 

@@ -37,6 +37,10 @@ export interface Subscription {
   plan?: 'max';
   /** 이 시각까지는 상품과 상관없이 맥스(테스터 — 12월 코드 · 관리자 지급. 대표 12/15 "테스터는 맥스") */
   maxUntil?: string;
+  /** 이벤트로 더 받을 일수(eventPure.ts). bonusFrom 이 없으면 아직 안 더했다 */
+  bonusDays?: number;
+  /** 더했을 때의 끝나는 날 — 이날부터 더 받은 기간이다. expiresAt 은 더한 뒤의 날 */
+  bonusFrom?: string;
   /** RevenueCat 에 마지막으로 물어본 때 — 스토어 구독만. 앱은 쓰지 않는다 */
   checkedAt?: string;
 }
@@ -85,9 +89,21 @@ export function normalizeSub(raw: unknown): Subscription {
     ...(d.waitlistFrom === 'code' ? { waitlistFrom: 'code' as const } : {}),
     ...(d.plan === 'max' ? { plan: 'max' as const } : {}),
     ...(typeof d.maxUntil === 'string' && Number.isFinite(Date.parse(d.maxUntil)) ? { maxUntil: d.maxUntil } : {}),
+    ...(typeof d.bonusDays === 'number' && Number.isFinite(d.bonusDays) && d.bonusDays > 0 ? { bonusDays: Math.round(d.bonusDays) } : {}),
+    ...(typeof d.bonusFrom === 'string' && Number.isFinite(Date.parse(d.bonusFrom)) ? { bonusFrom: d.bonusFrom } : {}),
     ...(typeof d.checkedAt === 'string' && Number.isFinite(Date.parse(d.checkedAt)) ? { checkedAt: d.checkedAt } : {}),
   };
 }
+
+/** sub 를 새로 쓸 때 지킬 칸 — 대기자 · 코드 자격, 약속한 맥스 기간, 이벤트로 더 받을 것(REPLACE_SUB 는 안 담은 칸을 지운다) */
+export const keepOf = (cur: Subscription): Partial<Subscription> => ({
+  ...(cur.waitlist ? { waitlist: cur.waitlist } : {}),
+  ...(cur.waitlistDays ? { waitlistDays: cur.waitlistDays } : {}),
+  ...(cur.waitlistFrom ? { waitlistFrom: cur.waitlistFrom } : {}),
+  ...(cur.maxUntil ? { maxUntil: cur.maxUntil } : {}),
+  ...(cur.bonusDays ? { bonusDays: cur.bonusDays } : {}),
+  ...(cur.bonusFrom ? { bonusFrom: cur.bonusFrom } : {}),
+});
 
 /** 앱 스토어 · 플레이에서 결제한 구독인가 */
 export const isStoreSub = (sub: Subscription | null | undefined): boolean => sub?.source === 'ios' || sub?.source === 'android';

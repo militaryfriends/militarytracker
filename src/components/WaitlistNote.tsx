@@ -4,12 +4,12 @@
  *
  * 12/29: 신청한 이메일과 다른 이메일로 로그인한 사람에게 '사전 신청하셨나요?'를 묻는다(askSignup). 사전 신청을 안 한 사람은 닫으면 다시 안 뜬다. 누르면 바로 확인 창이 열린다.
  */
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from './Text';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../theme';
 import { PressableScale } from '../ui';
 import { useEntitlement } from '../hooks/useEntitlement';
@@ -17,6 +17,8 @@ import { auth } from '../services/firebase';
 import { useAuthStore } from '../stores/authStore';
 import { useFreeOffer } from '../services/offerUsed';
 import { OFFER_LABEL, askSignup, byInviteCode, noSignupKey, waitlistOffer } from '../utils/waitlistOffer';
+import { bonusStep } from '../utils/eventBonus';
+import { heldCode } from '../services/codeWait';
 import { WaitlistPhoneSheet } from './WaitlistPhone';
 import { t } from '../i18n';
 
@@ -42,6 +44,22 @@ function Note({ onPhone }: { onPhone: () => void }) {
   const router = useRouter();
   const { sub, pro } = useEntitlement();
   const offer = useFreeOffer(sub, pro);
+  // 링크로 받은 이벤트 코드를 들고 가입한 사람 · 아이폰에서 1개월을 아직 안 받은 사람(2027-01-01, utils/eventBonus.ts)
+  const [held, setHeld] = useState<string | null>(null);
+  useFocusEffect(useCallback(() => {
+    let on = true;
+    void heldCode().then((c) => { if (on) setHeld(c); });
+    return () => { on = false; };
+  }, []));
+  const event = held ? 'code' : bonusStep(sub, Platform.OS) === 'tap' ? 'tap' : null;
+  if (event) {
+    return (
+      <PressableScale onPress={() => router.push('/subscribe')} style={s.box} accessibilityRole="button">
+        <Text style={s.title}>{event === 'code' ? '이벤트 코드가 있어요' : '이벤트 1개월이 남아 있어요'}</Text>
+        <Text style={s.sub}>{event === 'code' ? '누르면 바로 확인해 드려요 ›' : '한 번만 누르시면 1개월이 더 무료예요 ›'}</Text>
+      </PressableScale>
+    );
+  }
   // 자격은 있는데 이 App Store 계정으로 못 쓰는 사람에게는 아무 말도 하지 않는다(까닭은 구독 화면에 있다)
   if (!offer) return !pro && !waitlistOffer(sub) && sub.waitlist !== 'claimed' ? <AskNote waitlist={sub.waitlist} onPhone={onPhone} /> : null;
   const label = OFFER_LABEL[offer];

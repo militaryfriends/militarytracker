@@ -14,7 +14,9 @@ export interface TrackPerson {
   store: 'ios' | 'android' | null; until: string | null; using?: boolean;
 }
 export interface TrackTotals { applied: number; joined: number; card: number; paying: number }
-export interface Track { at: string; total: TrackTotals; m3: TrackTotals; m1: TrackTotals; left: number; people: TrackPerson[] }
+export interface Track { at: string; total: TrackTotals; m3: TrackTotals; m1: TrackTotals; left: number; people: TrackPerson[];
+  /** 이벤트 코드를 쓴 사람: 새로 시작 · 1개월 더하기 · 그중 이미 더한 사람 */
+  event?: { start: number; add: number; done: number } | null }
 
 export async function loadWaitlistTrack(): Promise<Track> {
   const call = httpsCallable(functions, 'subGrant', { timeout: 40_000 });
