@@ -68,6 +68,6 @@ test('언제까지 취소하면 되는지 — 약관과 앱이 같은 말을 한
 
 test("시작 알림이 부르는 자리에 정말 [취소하기]가 있다 — '설정 › 구독 화면'", () => {
   assert.doesNotMatch(sub, /설정 › 구독에서 \[취소하기\]/);
-  assert.equal(sub.split('설정 › 구독 화면의 [취소하기] 버튼').length - 1, 2);
+  assert.equal(sub.split('설정 › 구독 화면의 [취소하기] 버튼').length - 1, 3); // 14일 · 대기자와 초대 코드 · 아이폰 이벤트 코드(1/1 저녁)
   assert.match(read('app/profile/settings.tsx'), /<Text style=\{\[s\.sectionLabel, s\.first\]\}>구독<\/Text>\s*<PressableScale[\s\S]{0,120}router\.push\('\/subscribe'\)/);
 });

@@ -409,7 +409,7 @@ npm run secrets:pull     # 금고 → 이 기기
 - **인스타 10만 이벤트 코드**(2027-01-01 대표) — 공개 코드 하나(`MF100K`). 새로 온 사람은 1개월 무료로 시작, 1개월 대기자 · 14일 무료 · PREMIUM 이용자는 1개월 더. 3개월 무료를 받은 사람 · MAX 는 대상이 아니다. 위의 '대기자에게 코드를 주지 않는다'(명단 확인용)와는 다른 것이다.
   누구에게 무엇을: `functions/src/eventPure.ts` `eventFor`, 처리: `subscription.ts` `redeemEvent`(코드 문서에 `event: true`). 더 받을 것은 `sub.bonusDays`, 더한 뒤에는 그때의 끝나는 날을 `sub.bonusFrom`. **sub 를 새로 쓰는 곳은 `keepOf(cur)` 로 이 칸들을 지킨다.**
   구글은 서버가 결제일을 미루고(`eventBonus.ts`), 아이폰은 앱이 프로모션 혜택 `event_1m` · `event_1m_wait`(0원 1개월, 상품마다 이름이 다르다) 확인 창을 연다. 애플은 그 1개월이 시작될 때까지 옛 날짜를 주므로 `storePure.ts` 가 한 달을 더해 보인다. **시작 전에 취소하면 1개월도 없어진다** → 해지 화면의 날짜는 `cancelEndsAt(sub)`.
-  아이폰 앱에는 코드 칸을 두지 않는다(애플 3.1.1). 링크 `/app?code=`(`app/app.tsx`)가 앱을 열며 넘기고, 로그인 전이면 `services/codeWait.ts` 가 들고 있다가 구독 화면에서 한 번 넣는다.
+  아이폰 앱에는 우리 코드 칸을 두지 않는다(애플 3.1.1) — 구독 화면의 [이벤트 코드 입력]이 애플의 입력 창을 연다(App Store Connect 공식 코드 `MF100K`, `billingService.openAppleCode`). 이미 쓰는 사람 · 1개월 대기자는 치지 않고 [1개월 더 받기](`eventBonus.ts` `iosEvent`). 링크 `/app?code=`(`app/app.tsx`)가 앱을 열며 넘기고, 로그인 전이면 `services/codeWait.ts` 가 들고 있다가 구독 화면에서 한 번 넣는다.
   번호로 확인하기는 **앱에서도 된다**(12/25, `src/components/WaitlistPhone.tsx` 팝업 — 로그인한 이메일이 명단에 없을 때).
   번호로는 무료 자격만 확인하고 무료 기간은 스토어 결제창에서 시작된다 — 앱 안에서 바로 구독을 여는 **코드** 칸은 여전히 두지 않는다(Apple 3.1.1).
   명단에 없는 계정은 홈에 '사전 신청하셨나요?'가 뜨고, 그 창에서 번호로 확인한다. 못 물은 사람은 앱으로 돌아올 때 다시 묻는다(`session.ts` `recheckVerified`).
