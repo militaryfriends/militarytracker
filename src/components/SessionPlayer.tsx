@@ -346,7 +346,10 @@ const SessionBody = memo(function SessionBody() {
   const session = useAppStore((s) => s.session);
   const profile = useAppStore((s) => s.profile);
   const lv = (profile?.level ?? 2) as 1 | 2 | 3;
-  const logs = useAppStore((s) => s.logs);
+  const allLogs = useAppStore((s) => s.logs);
+  // 이어서 하는 중이면 먼저 저장한 이 운동은 뺀다 — 오늘 한 세트가 '지난 기록'으로 보이지 않게(utils/resumeDone.ts)
+  const ownAt = useAppStore((s) => s.session?.finishingAt);
+  const logs = useMemo(() => (ownAt ? allLogs.filter((l) => l.createdAt !== ownAt) : allLogs), [allLogs, ownAt]);
   const care = useAppStore((s) => s.care);
   const careLog = useAppStore((s) => s.careLog);
   const setVal = useAppStore((s) => s.setVal);
@@ -1096,12 +1099,14 @@ const SessionBody = memo(function SessionBody() {
     markFinishing();
     const log = buildLog(user.uid) ?? draft;
     setSaving(true);
-    const prIds = prIdsIn(log, logs, user.stats);
+    // 이어서 하던 운동이면 먼저 끝냈을 때 세운 최고 기록도 같이(이미 통계에 있어 다시는 '최고'로 안 잡힌다)
+    const prIds = [...(session?.prIds ?? []).filter((id) => log.exercises.some((x) => x.id === id && x.best)), ...prIdsIn(log, logs, user.stats)];
+    const again = !!ownAt;
     // 오프라인이면 8초 안에 돌아온다 — 기기에 보관되고 다음 기회에 올라간다
     let saved: Awaited<ReturnType<typeof persistLog>>;
     try { saved = await persistLog(user.uid, log); } finally { finishingRef.current = false; }
     setSaving(false);
-    closeSession();
+    closeSession([...new Set(prIds)]);
     setSummary({
       dayName: log.dayName,
       totalSets: log.totalSets,
@@ -1111,6 +1116,7 @@ const SessionBody = memo(function SessionBody() {
       prIds: [...new Set(prIds)],
       saved,
       endedAt: log.createdAt,
+      ...(again ? { heartEnd: new Date().toISOString() } : {}),
       date: log.date,
       dayIdx: log.dayIdx,
       left: (session?.data ?? []).reduce((n, x) => n + x.sets.filter((t) => !t.done).length, 0),
@@ -1152,7 +1158,9 @@ const SessionBody = memo(function SessionBody() {
 
   /** 저장하지 않고 나가기 — 한 번 더 묻는다. 기본(취소)은 운동 화면에 남는 것 */
   function askDiscard(n: number) {
-    showAlert('저장하지 않고 나갈까요?', tx('완료한 {n}세트가 기록되지 않아요. 되돌릴 수 없어요.', { n }), [
+    // 이어서 하던 운동이면 먼저 저장한 기록은 남는다
+    const kept = !!ownAt && allLogs.some((l) => l.createdAt === ownAt);
+    showAlert('저장하지 않고 나갈까요?', kept ? tx('먼저 저장한 기록은 그대로 남고, 이어서 한 것만 빠져요.') : tx('완료한 {n}세트가 기록되지 않아요. 되돌릴 수 없어요.', { n }), [
       { text: '취소', style: 'cancel' },
       { text: '저장하지 않고 나가기', style: 'destructive', onPress: () => clearSession() },
     ]);

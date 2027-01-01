@@ -234,6 +234,8 @@ export interface SessionSummary {
   saved: boolean;
   /** 끝난 시각(로그 createdAt) — 건강 앱에서 운동 중 심박을 찾을 때 */
   endedAt?: string;
+  /** 이어서 하고 다시 끝낸 시각 — 심박을 찾을 때만(endedAt 은 기록의 이름표라 처음 끝낸 때다) */
+  heartEnd?: string;
   /** 기록이 들어간 날(시작한 날) — 자정을 넘겨 끝내면 오늘과 다르다 */
   date?: string;
   /** 어느 날 루틴이었나 — 그날의 유산소를 이어서 권한다. 한 번만 하기(−1) · 옛 저장본에는 없을 수 있다 */
