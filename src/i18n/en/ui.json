@@ -4783,7 +4783,7 @@
  "로그인한 이메일의 사전 신청은 이미 무료 혜택을 시작했어요.": "The waitlist offer for this email has already been used.",
  "정석 루틴 중 지금 조건에 가장 맞는 것을 고르고, 내 루틴에 모자란 부위의 종목을 추천합니다.": "Picks the proven routine that best fits you right now, and suggests exercises for the parts your routine is light on.",
  "부위별 일주일 세트": "Weekly sets per muscle group",
- "부위마다 일주일 10세트쯤이면 충분, 5세트보다 적으면 적음으로 봅니다. 다른 부위 운동에서 함께 쓰는 근육은 절반으로 셉니다. 입문의 3세트, 등 · 하체의 상한 40세트, 밀기와 당기기의 차이는 앱이 정한 기준입니다.": "About 10 sets a week per muscle group counts as enough, and fewer than 5 as low. Muscles that help in other exercises count as half. The 3-set line for beginners, the 40-set upper line for back and legs, and the push and pull gap are the app's own rules.",
+ "부위마다 일주일 10세트쯤이면 충분, 5세트보다 적으면 적음으로 봅니다. 다른 부위 운동에서 함께 쓰는 근육은 절반으로 셉니다. 입문의 3세트, 등 · 하체 · 복근의 상한 40세트, 밀기와 당기기의 차이는 앱이 정한 기준입니다.": "About 10 sets a week per muscle group counts as enough, and fewer than 5 as low. Muscles that help in other exercises count as half. The 3-set line for beginners, the 40-set upper line for back, legs and abs, and the push and pull gap are the app's own rules.",
  "적음": "Low",
  "충분": "Enough",
  "한 부위에 집중한 루틴이에요": "This routine focuses on one area",
@@ -4828,5 +4828,15 @@
  "{name}에 {n}개 담았어요": "{n} added to {name}",
  "{n}일차에 넣을 종목을 고르세요. 이어서 여러 개 고를 수 있어요.": "Pick exercises for day {n}. You can pick several in a row.",
  "직접 만들기": "Build my own",
- "직접 만든 루틴": "My own routine"
+ "직접 만든 루틴": "My own routine",
+ "{parts} 세트를 채우려면 기구가 필요해요": "You need some gear to train: {parts}",
+ "덤벨 · 밴드 · 턱걸이바 가운데 하나라도 있으면 내 정보에서 골라 주세요. 할 수 있는 종목이 늘어나요.": "If you have dumbbells, bands or a pull-up bar, pick them in My info. You'll get more exercises.",
+ "내 정보에서 기구 고르기": "Pick my gear in My info",
+ "바꾸기 ›": "Change ›",
+ "하던 유산소를 지울까요?": "Discard this cardio session?",
+ "기록하지 않고 지워요.": "It won't be saved to your records.",
+ "{name} · {n}분을 다 채웠어요. 기록하기 ›": "{name} · All {n} min done. Save it ›",
+ "{name} · {n}분 했어요. 이어서 하기 ›": "{name} · {n} min so far. Keep going ›",
+ "없는 기구가 필요한 운동은 루틴에 넣지 않아요. 나중에 운동 탭에서 바꿀 수 있어요.": "We leave out exercises that need gear you don't have. You can change this later in the Workout tab.",
+ "나중에 운동 탭에서 바꿀 수 있어요.": "You can change this later in the Workout tab."
 }

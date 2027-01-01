@@ -62,7 +62,7 @@ export const SOURCES: SourceItem[] = [
   {
     // 2027-01-01 내 루틴 점검(app/routine/check.tsx · utils/planCheck.ts)
     what: '부위별 일주일 세트',
-    how: '부위마다 일주일 10세트쯤이면 충분, 5세트보다 적으면 적음으로 봅니다. 다른 부위 운동에서 함께 쓰는 근육은 절반으로 셉니다. 입문의 3세트, 등 · 하체의 상한 40세트, 밀기와 당기기의 차이는 앱이 정한 기준입니다.',
+    how: '부위마다 일주일 10세트쯤이면 충분, 5세트보다 적으면 적음으로 봅니다. 다른 부위 운동에서 함께 쓰는 근육은 절반으로 셉니다. 입문의 3세트, 등 · 하체 · 복근의 상한 40세트, 밀기와 당기기의 차이는 앱이 정한 기준입니다.',
     refs: [
       { cite: 'ACSM Position Stand: Resistance Training Prescription. Med Sci Sports Exerc. 2026;58(4):851-872.', url: 'https://doi.org/10.1249/MSS.0000000000003897' },
       { cite: 'Schoenfeld BJ, Ogborn D, Krieger JW. J Sports Sci. 2017;35(11):1073-1082.', url: 'https://pubmed.ncbi.nlm.nih.gov/27433992/' },

@@ -236,10 +236,15 @@ function addFocus(days: PlanDay[], focus: FocusPart[] | undefined, place: Place,
  * AI 플랜에 보내는 데이 · 슬롯 구조 — AI 는 데이 순서 · 이름을 그대로 두고 슬롯마다 후보 하나를 고른다(프로 개인화).
  * 결과는 conformToTemplates 가 같은 구조로 다시 맞춘다(데이 순서가 같아야 AI 선택이 살아남는다).
  */
+const HOME_PULLS = ['onearmdbrow', 'invertedrow', 'bandedpulldown'];
+/** 이 회원의 분할 — 집에 당기는 기구가 하나도 없으면 그에 맞는 쪽으로 */
+export const splitFor = (p: UserProfile): DayTemplate[] =>
+  splitTemplates(p.env, p.days, (p.level ?? 2) as 1 | 2 | 3, p.env !== 'home' || HOME_PULLS.some((id) => canDo(id, kitOf(p))));
+
 export function templateSlots(p: UserProfile): { name: string; focus: string; slots: string[][] }[] {
   const level = (p.level ?? 2) as 1 | 2 | 3;
   const perDay = p.goal === 'habit' ? 3 : 5;
-  return splitTemplates(p.env, p.days, level).map((t) => ({
+  return splitFor(p).map((t) => ({
     name: t.name,
     focus: t.focus,
     slots: t.slots.filter((sl) => !sl.optional || perDay > 5).slice(0, perDay)
@@ -252,7 +257,7 @@ export function templateSlots(p: UserProfile): { name: string; focus: string; sl
 export function buildLocalPlan(p: UserProfile, seed?: number): Plan {
   const level = (p.level ?? 2) as 1 | 2 | 3;
   const perDay = p.goal === 'habit' ? 3 : 5;
-  const templates = splitTemplates(p.env, p.days, level);
+  const templates = splitFor(p);
   const kit = kitOf(p);
   const o = { level, place: p.env, perDay, seed, kit, easy: easyOf(p) };
   // 빈 날을 남긴 채 보조 종목을 붙이고(빈 날에는 붙지 않는다), 그다음 모자란 날을 채운다 — 순서가 바뀌면 이미 4종목이 되는 날까지 채워진다
@@ -276,7 +281,7 @@ export function buildLocalPlan(p: UserProfile, seed?: number): Plan {
 export function conformToTemplates(ai: Plan, p: UserProfile): Plan {
   const level = (p.level ?? 2) as 1 | 2 | 3;
   const perDay = p.goal === 'habit' ? 3 : 5;
-  const templates = splitTemplates(p.env, p.days, level);
+  const templates = splitFor(p);
   const kit = kitOf(p);
   const easy = easyOf(p);
   const base = planFromTemplates(templates, { level, place: p.env, perDay, kit, easy });
