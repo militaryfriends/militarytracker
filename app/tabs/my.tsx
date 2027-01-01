@@ -8,6 +8,7 @@ import { SourcesLink } from '../../src/components/SourcesLink';
 import { MyPlan, PlanTags } from '../../src/components/PlanMark';
 import { TabFade } from '../../src/components/TabBar';
 import { YearStrip } from '../../src/components/year/MyYear';
+import { RecordsCard } from '../../src/components/history/RecordsCard';
 import { MyBodyCard } from '../../src/components/body/MyBodyCard';
 import {
   View, ScrollView, StyleSheet,
@@ -24,26 +25,22 @@ import { showAlert } from '../../src/utils/alert';
 import { saySorry } from '../../src/utils/sorry';
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
-import { PART_LABEL } from '../../src/data/exercises';
 import { deleteWeight, saveWeight, updateWeight } from '../../src/services/workoutService';
 import { applyWeightEdit } from '../../src/utils/weightEdit';
 import type { WeightRecord } from '../../src/types';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { doneKey } from '../../src/hooks/useFieldChain';
 import { useToday } from '../../src/hooks/useToday';
-import { calcBodyStats, effectiveWeight, validateField, weightJump } from '../../src/utils/body';
-import { weekDates, weekStreak, setsByPart, shownParts, partToAdd, totalSets, totalVolume, currentStreakDays, fmtDuration, fmtVolume } from '../../src/utils/stats';
-import { plural, t as tx } from '../../src/i18n';
+import { effectiveWeight, validateField, weightJump } from '../../src/utils/body';
+import { weekDates } from '../../src/utils/stats';
+import { t as tx } from '../../src/i18n';
 
 export default function MyScreen() {
   useThemeMode();
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const profile = useAppStore((s) => s.profile);
-  const logs = useAppStore((s) => s.logs);
   const weights = useAppStore((s) => s.weights);
-  // 진행 중인 내 변화 프로젝트가 있으면 칼로리 · 단백질은 지금 단계 값(엔진)
-  const bodyProject = useAppStore((s) => s.project);
   const pendingCount = useAppStore((s) => s.pendingLogs.filter((l) => l.userId === user?.uid).length);
   const addWeight = useAppStore((s) => s.addWeight);
   const { pro } = useEntitlement();
@@ -70,25 +67,9 @@ export default function MyScreen() {
   const [editing, setEditing] = useState<WeightRecord | null>(null);
   const setWeights = useAppStore((s) => s.setWeights);
 
-  // 이번 주 세트 · 연속 · 체중 평균은 그릴 때 날짜로 센다 — 켜 둔 채 월요일이 되면 지난주 것이 '이번 주'로 남았다(12/28)
+  // 체중 평균은 그릴 때 날짜로 센다 — 켜 둔 채 월요일이 되면 지난주 것이 '이번 주'로 남았다(12/28)
   useToday();
-  const st = calcBodyStats(profile, weights, bodyProject);
   const eff = effectiveWeight(profile, weights);
-  const vol = setsByPart(logs, { weekOnly: true });
-  const maxVol = Math.max(4, ...Object.values(vol));
-  // 이번 주 운동을 다 마친 뒤에만 말하고, 아픈 곳이 있는 동안에는 안 한다 — 앱이 빼 준 부위를 더 하라고 했다(12/25)
-  const planDays = useAppStore((s) => s.plan?.days.length ?? 0);
-  const hurt = useAppStore((s) => s.care.pain.length > 0);
-  const weakest = hurt ? null : partToAdd(logs, planDays);
-  const weekSets = totalSets(logs, { weekOnly: true });
-  const weekVolume = totalVolume(logs, { weekOnly: true });
-  // 주간 리포트 — 지난주 대비(10/31 피드백 6절 ⑧)
-  const lastSets = totalSets(logs, { lastWeek: true });
-  const lastVolume = totalVolume(logs, { lastWeek: true });
-  const lastVol = setsByPart(logs, { lastWeek: true });
-  const volParts = shownParts(vol, lastVol);
-  const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '±0');
-  const volPct = lastVolume > 0 ? Math.round(((weekVolume - lastVolume) / lastVolume) * 100) : null;
   // 체중 — 이번 주 평균 vs 지난주 평균(광고 UI ⑧)
   const thisWk = new Set(weekDates());
   const lastWk = new Set(weekDates(new Date(Date.now() - 7 * 86_400_000)));
@@ -99,12 +80,6 @@ export default function MyScreen() {
   const wNow = avg(thisWk);
   const wLast = avg(lastWk);
   const wDelta = wNow != null && wLast != null ? Math.round((wNow - wLast) * 10) / 10 : null;
-  const streakDays = currentStreakDays(logs);
-  // 연속이 2일 미만이면 '연속 0일' 대신 이번 주 운동한 날 — 끊긴 연속을 보여 주면 다음 참여가 준다(12/21 UX 3-2, JCR 2023)
-  const weekDays = weekStreak(logs).filter(Boolean).length;
-  const avgDuration = logs.length
-    ? Math.round(logs.reduce((a, l) => a + l.durationSec, 0) / logs.length)
-    : 0;
 
   // 같은 순간 두 번 눌린 '기록' — saving(상태)은 같은 틱의 두 번째 호출을 못 막아 1ms 차이로 2건이 저장됐다(12/21 전수 테스트 S2-8)
   const savingRef = useRef(false);
@@ -218,74 +193,22 @@ export default function MyScreen() {
         <MyBodyCard onWeigh={goWeigh} />
         <YearStrip />
 
-        {/* 이번 주 숫자 — 한 세트라도 기록이 있을 때만. 월요일 아침마다 0 · 0kg · −100% 가 뜨던 줄(12/25 빼기 점검) */}
-        {weekSets > 0 ? (
-        <View style={s.summaryRow}>
-          <Summary value={`${weekSets}`} label="이번 주 세트" delta={lastSets || weekSets ? tx('지난주 {signed}', { signed: signed(weekSets - lastSets) }) : undefined} />
-          <Summary value={fmtVolume(weekVolume)} label="주간 볼륨" delta={volPct != null ? tx('지난주 {signed}%', { signed: signed(volPct) }) : undefined} />
-          {streakDays >= 2
-            ? <Summary value={plural('{n}일', '{n} day', '{n} days', streakDays)} label="연속 기록" />
-            : <Summary value={plural('{n}일', '{n} day', '{n} days', weekDays)} label="이번 주 운동한 날" />}
-        </View>
-        ) : null}
-
-        {/* 빠른 진입 */}
-        <View style={s.menuRow}>
-          <PressableScale style={s.menuBtn} onPress={() => router.push('/history')} accessibilityRole="button">
-            <Text style={s.menuTitle}>운동 기록</Text>
-            <Text style={s.menuSub}>{tx('{v}회 누적{v2}', { v: Math.max(user?.stats?.totalLogs ?? 0, logs.length), v2: pendingCount ? tx(' · 대기 {pendingCount}', { pendingCount }) : '' })}</Text>
+        {/* 이번 주 운동 · 식단을 한 줄로(2027-01-01 대표 "너무 복잡하다"). 숫자 타일 여섯 개와 부위별 막대는 뺐다 — 누르면 달력, 부위별 세트는 달력 맨 아래 */}
+        <RecordsCard pending={pendingCount} />
+        <View style={s.links}>
+          <PressableScale scaleTo={PRESS_SCALE.card} style={s.linkRow} onPress={() => router.push('/history/records')} accessibilityRole="button">
+            <Text style={s.linkTitle}>개인 기록</Text>
+            <Text style={s.linkSub}>종목별 최고</Text>
+            <Text style={s.subChev}>›</Text>
           </PressableScale>
-          <PressableScale style={s.menuBtn} onPress={() => router.push('/history/records')}>
-            <Text style={s.menuTitle}>개인 기록</Text>
-            <Text style={s.menuSub}>종목별 최고</Text>
-          </PressableScale>
-          <PressableScale style={s.menuBtn} onPress={() => router.push('/profile/edit')}>
-            <Text style={s.menuTitle}>내 정보</Text>
-            <Text style={s.menuSub}>
-              {/* 칼로리와 같은 체중. 전엔 여기만 옛 체중이라 '기준 갱신'을 눌러야 맞았다(12/29) */}
-              {profile ? `${profile.height}cm · ${eff?.trend ?? profile.weight}kg` : '설정 필요'}
-            </Text>
+          <View style={s.linkLine} />
+          <PressableScale scaleTo={PRESS_SCALE.card} style={s.linkRow} onPress={() => router.push('/profile/edit')} accessibilityRole="button">
+            <Text style={s.linkTitle}>내 정보</Text>
+            {/* 칼로리와 같은 체중. 전엔 여기만 옛 체중이라 '기준 갱신'을 눌러야 맞았다(12/29) */}
+            <Text style={s.linkSub}>{profile ? `${profile.height}cm · ${eff?.trend ?? profile.weight}kg` : '설정 필요'}</Text>
+            <Text style={s.subChev}>›</Text>
           </PressableScale>
         </View>
-
-        {/* 부위별 세트 수 — 기록이 생기면 나온다(빈 상자 + 안내 문장을 뺐다, 12/25) */}
-        {weekSets > 0 ? (
-          <>
-            <Text style={s.sectionLabel}>주간 부위별 세트 수</Text>
-            <View style={s.card}>
-              <View style={[s.barsRow, volParts.length > 7 && s.barsMany]}>
-                {volParts.map((p) => {
-                  const val = vol[p];
-                  const heightPct = Math.max(Math.round((val / maxVol) * 100), 3);
-                  const isTop = val === maxVol && val > 0;
-                  return (
-                    <View key={p} style={s.barCol}>
-                      {val > 0 && <Text style={s.barValTxt}>{val}</Text>}
-                      {lastVol[p] !== val ? <Text style={s.barDelta}>{signed(val - lastVol[p])}</Text> : null}
-                      <View style={s.barTrack}>
-                        <View style={[s.barFill, { height: `${heightPct}%` }, isTop && s.barFillHi]} />
-                      </View>
-                      {/* 앱에서는 좁은 칸의 'Shoulders'가 한 글자씩 꺾인다 — 한 줄로 줄여 넣는다 */}
-                      <Text style={s.barLabel} {...(Platform.OS === 'web' ? null : { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.6 })}>{PART_LABEL[p]}</Text>
-                    </View>
-                  );
-                })}
-              </View>
-              {wDelta != null ? (
-                <Text style={s.subMeta}>{tx('체중 지난주 평균 대비 {v}kg (이번 주 {v2}kg)', { v: wDelta > 0 ? `+${wDelta}` : wDelta < 0 ? `−${Math.abs(wDelta)}` : '±0', v2: Math.round(wNow! * 10) / 10 })}</Text>
-              ) : null}
-              {weakest && (
-                <PressableScale haptic="select" style={s.weakRow} onPress={() => router.navigate(`/tabs/plan?add=${weakest}`)} accessibilityRole="button">
-                  <Text style={s.weakTxt}>{tx('{part} 세트가 가장 적어요', { part: PART_LABEL[weakest] })}</Text>
-                  <Text style={s.weakGo}>종목 넣기 ›</Text>
-                </PressableScale>
-              )}
-              {avgDuration > 0 && (
-                <Text style={s.subMeta}>{tx('평균 운동 시간 {fmtDuration}', { fmtDuration: fmtDuration(avgDuration) })}</Text>
-              )}
-            </View>
-          </>
-        ) : null}
 
         {/* Weight */}
         <Text style={s.sectionLabel} onLayout={(e) => { weightY.current = e.nativeEvent.layout.y; }}>체중 기록</Text>
@@ -310,6 +233,7 @@ export default function MyScreen() {
               <Text style={s.trendTxt}>
                 {/* 2주 넘게 안 재면 마지막 기록(12/21 검수 S1-4 — 예전엔 이 줄이 사라지고 칼로리가 옛 프로필 체중으로 돌아갔다) */}
                 {eff.fromLast ? '마지막 기록' : '최근 추세'} <Text style={s.trendHi}>{eff.trend}kg</Text>
+                {wDelta != null ? tx(' · 지난주보다 {v}kg', { v: wDelta > 0 ? `+${wDelta}` : wDelta < 0 ? `−${Math.abs(wDelta)}` : '±0' }) : ''}
               </Text>
             </View>
           )}
@@ -371,17 +295,6 @@ export default function MyScreen() {
   );
 }
 
-function Summary({ value, label, delta }: { value: string; label: string; delta?: string }) {
-  useThemeMode();
-  return (
-    <View style={s.summary}>
-      <Text style={s.summaryVal} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{value}</Text>
-      <Text style={s.summaryLabel}>{label}</Text>
-      {delta ? <Text style={s.summaryDelta}>{delta}</Text> : null}
-    </View>
-  );
-}
-
 const s = themed(() => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   topbar: {
@@ -397,22 +310,11 @@ const s = themed(() => StyleSheet.create({
   scroll: { flex: 1 },
   scrollInner: { paddingHorizontal: 16, paddingBottom: 132 },
 
-  summaryRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
-  menuRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
-  menuBtn: {
-    flex: 1, backgroundColor: colors.panel, borderRadius: 14, paddingVertical: 14, paddingHorizontal: 11,
-    borderWidth: 1, borderColor: colors.line,
-  },
-  menuTitle: { fontSize: 14, fontWeight: '700', color: colors.ink },
-  menuSub: { fontSize: 11, color: colors.muted, marginTop: 4 },
-  summary: {
-    flex: 1, backgroundColor: colors.panel2, borderRadius: 14, padding: 14,
-    borderWidth: 1, borderColor: colors.tileLine,
-  },
-  // 숫자는 숫자 글꼴로(오늘 · 운동 탭과 같게, 12/26) — 폭이 좁은 글꼴이라 크기를 올린다
-  summaryVal: { fontFamily: FONT.num, fontSize: 24, lineHeight: 26, color: colors.ink, fontVariant: ['tabular-nums'] },
-  summaryLabel: { fontSize: 10, color: colors.muted, marginTop: 4 },
-  summaryDelta: { fontSize: 10, color: colors.mid, marginTop: 3, fontWeight: '700' },
+  links: { backgroundColor: colors.panel, borderRadius: 22, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 18 },
+  linkRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 54 },
+  linkTitle: { flex: 1, fontSize: 15, fontWeight: '700', color: colors.ink },
+  linkSub: { fontSize: 13, color: colors.muted },
+  linkLine: { height: 1, backgroundColor: colors.line },
 
   sectionLabel: { ...TYPE.label, color: colors.muted, marginBottom: 10, marginTop: 18 },
   card: {
@@ -420,22 +322,6 @@ const s = themed(() => StyleSheet.create({
     borderWidth: 1, borderColor: colors.line, marginBottom: 4,
   },
   emptyTxt: { color: colors.muted, fontSize: 13, lineHeight: 20 },
-
-  // 높이를 104 로 못 박았더니 숫자 두 줄이 카드 위로 삐져나왔다(12/25) — 내용만큼 자란다
-  barsRow: { flexDirection: 'row', gap: 6, alignItems: 'flex-end', marginBottom: 14 },
-  // 전완 · 전신까지 아홉 칸이면 사이를 좁혀 이름 칸을 넓힌다('Shoulders' · 'Forearms')
-  barsMany: { gap: 3 },
-  barCol: { flex: 1, alignItems: 'center' },
-  barValTxt: { fontSize: 10, color: colors.muted, marginBottom: 3 },
-  barDelta: { fontSize: 9, color: colors.muted, marginBottom: 2, fontVariant: ['tabular-nums'] },
-  barTrack: { width: '100%', height: 80, justifyContent: 'flex-end' },
-  barFill: { width: '100%', backgroundColor: colors.panel3, borderRadius: 4 },
-  barFillHi: { backgroundColor: colors.mid },
-  barLabel: { fontSize: 10, color: colors.muted, marginTop: 5, textAlign: 'center' },
-  weakRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, borderTopWidth: 1, borderTopColor: colors.line, marginTop: 12, paddingTop: 6 },
-  weakTxt: { flex: 1, fontSize: 13, color: colors.mid, lineHeight: 18 },
-  weakGo: { fontSize: 13, fontWeight: '700', color: colors.ink },
-  subMeta: { fontSize: 11, color: colors.muted, marginTop: 10 },
 
   weightHistory: { flexGrow: 0, flexShrink: 0, marginBottom: 14 },
   weightChip: {
