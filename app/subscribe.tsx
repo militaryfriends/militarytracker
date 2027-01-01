@@ -745,7 +745,7 @@ export default function SubscribeScreen() {
     return (
       <EventCode
         label={eventOn() ? '이벤트 코드 입력' : '코드 입력'}
-        hint={start ? '코드를 받으셨다면 여기서 넣어 주세요' : '쓰고 계신 기간에 1개월이 더해져요'}
+        hint={start ? '코드를 받으셨다면 여기서 넣어 주세요' : '코드를 넣으시면 1개월이 더 무료예요'}
         fine={start ? t('PREMIUM {wlLabel} 무료 뒤 매월 {price} 자동 결제\n끝나기 하루 전까지 취소하시면 결제되지 않아요', { wlLabel: OFFER_LABEL.m1, price: premiumProduct.price }) : undefined}
         apple={apple} opened={appleOpened} code={code} onCode={setCode} busy={busy === 'promo'} disabled={!!busy}
         onSubmit={() => { void askSignupFirst(() => { void onCode(code); }, code); }}
@@ -867,9 +867,6 @@ export default function SubscribeScreen() {
                 ? '이벤트 1개월까지 모두 2개월이에요.\n시작하신 뒤 [1개월 더 받기]를 한 번 더 눌러 주세요.'
                 : '이벤트 1개월까지 모두 2개월이에요.\n시작하시면 1개월이 저절로 더해져요.'}</Text>
             ) : null}
-            {iosDeal === 'claim' ? (
-              <GhostBtn label="10만 이벤트 1개월도 받기" loading={busy === 'promo'} disabled={!!busy} onPress={() => { void onCode(EVENT_CODE); }} style={{ marginTop: 12 }} />
-            ) : null}
             {!storeReady ? <Text style={s.wlSub}>결제 수단 등록은 iOS·Android 앱에서 할 수 있어요.</Text> : null}
             {storeReady ? (
               <>
@@ -885,6 +882,9 @@ export default function SubscribeScreen() {
                 <Text style={s.trialNote}>
                   {t('PREMIUM {wlLabel} 무료 뒤 매월 {price} 자동 결제\n끝나기 하루 전까지 취소하시면 결제되지 않아요', { wlLabel, price: premiumProduct.price })}
                 </Text>
+                {iosDeal === 'claim' ? (
+                  <GhostBtn label="10만 이벤트 1개월도 받기" loading={busy === 'promo'} disabled={!!busy} onPress={() => { void onCode(EVENT_CODE); }} style={{ marginTop: 14 }} />
+                ) : null}
               </>
             ) : null}
           </View>

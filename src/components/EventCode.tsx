@@ -68,7 +68,7 @@ const s = themed(() => StyleSheet.create({
   label: { fontSize: 15, fontWeight: '800', color: colors.ink },
   hint: { fontSize: 12.5, lineHeight: 18, color: colors.mid, marginTop: 2 },
   line: { flexDirection: 'row', gap: 8, paddingBottom: 14 },
-  input: { flex: 1, minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: colors.line2, backgroundColor: colors.panel, paddingHorizontal: 14, fontSize: 16, color: colors.ink },
+  input: { flex: 1, minWidth: 0, minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: colors.line2, backgroundColor: colors.panel, paddingHorizontal: 14, fontSize: 16, color: colors.ink },
   btn: { minHeight: 48, minWidth: 72, borderRadius: 12, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
   btnTxt: { fontSize: 14.5, fontWeight: '700', color: colors.bg },
   wait: { fontSize: 13, lineHeight: 19, color: colors.ink },
