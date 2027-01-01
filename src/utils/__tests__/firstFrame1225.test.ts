@@ -46,3 +46,17 @@ test('시작 화면: 가입 · 로그인 화면에 가려져 있는 동안에는
   const src = read('app/welcome.tsx');
   assert.match(src, /useFocusEffect\(useCallback\(\(\) => \{\s+if \(reduce \|\| !autoOn\) return;/);
 });
+
+test('3D 몸: 폰이 임시 저장을 비워 텍스처 파일이 사라져도 반바지가 까매지지 않는다(1/1)', () => {
+  const eng = read('src/components/body/avatar3d/engine.native.ts');
+  // 화면을 열 때마다, 렌더러를 만들기 전에 파일을 확인한다
+  assert.match(eng, /await Promise\.all\(fileTextures\.map\(refreshTexture\)\);[\s\S]*makeRenderer\(T, gl, canvas\)/);
+  // 파일이 없거나 비었으면 다시 풀고, 그래도 없으면 한 가지 색
+  assert.match(eng, /new File\(asset\.localUri\)\.size > 0;/);
+  assert.match(eng, /asset\.downloaded = false;\s+await asset\.downloadAsync\(\);/);
+  assert.match(eng, /: \{ data: spare, width: 1, height: 1 \};/);
+});
+
+test('expo-asset 은 한 번 푼 파일이 지워졌는지 다시 보지 않는다 : 그래서 우리가 본다', () => {
+  assert.match(read('node_modules/expo-asset/src/Asset.ts'), /if \(this\.downloaded\) \{\s+return this;/);
+});

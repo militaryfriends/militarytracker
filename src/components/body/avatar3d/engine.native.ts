@@ -14,7 +14,7 @@ import { Asset } from 'expo-asset';
 import type { ExpoWebGLRenderingContext } from 'expo-gl';
 import type { Coord, Sex } from '../../../utils/bodyComp';
 import { MODEL_SEXES, morphFor, type Shape } from './morph';
-import { buildStage, makeDriver, prepareModel, styleRenderer, texSetup, toFloat32, type Loaded, type THREE } from './stage';
+import { buildStage, CLOTH_COLOR, makeDriver, prepareModel, styleRenderer, texSetup, toFloat32, type Loaded, type THREE } from './stage';
 import { ensureTextDecoder } from './textDecoder';
 import { t as tx } from '../../../i18n';
 import { reportProblem } from '../../../services/observe';
@@ -39,22 +39,44 @@ const TEX_SRC: Partial<Record<Sex, { normal?: number; ao?: number; cloth?: numbe
  * (expo-gl common/EXGLImageUtils.cpp). 그래서 three 에는 "데이터 텍스처"로 넘겨 그 객체를 그대로 GL 에 보내게 한다
  * (expo-three 와 같은 방식). 크기는 에셋이 알려 준 값 — 파일과 같아야 한다.
  */
-async function nativeTexture(T: THREE, mod: number | undefined, color: boolean) {
+async function nativeTexture(T: THREE, mod: number | undefined, color: boolean, spare: string) {
   if (!mod) return null;
+  const asset = Asset.fromModule(mod);
+  if (!asset.width || !asset.height) return null;
+  const t = new T.Texture();
+  (t as unknown as { isDataTexture: boolean }).isDataTexture = true;
+  t.generateMipmaps = true;
+  t.minFilter = T.LinearMipmapLinearFilter;
+  t.magFilter = T.LinearFilter;
+  const n = parseInt(spare.slice(1), 16);
+  const tex: FileTexture = { t, asset, spare: new Uint8Array([n >> 16, (n >> 8) & 255, n & 255, 255]) };
+  await refreshTexture(tex);
+  fileTextures.push(tex);
+  return texSetup(T, t, color);
+}
+
+/**
+ * 반바지가 새까맣게 나오던 것(2027-01-01 대표 화면, 가상 폰에서 재현).
+ * 안드로이드는 텍스처 파일을 앱의 **임시 저장**(cache)에 풀어 두는데, 저장 공간이 모자라거나 폰 정리 기능이 돌면 앱이 켜져 있어도 그 파일을 지운다.
+ * 몸(정점)은 메모리에 남아 있지만 텍스처는 3D 화면을 열 때마다 파일에서 다시 읽는다 → 없는 파일을 읽어도 expo-gl 은 오류 없이 빈 그림(검정, 때로는 얼룩)을 올린다.
+ * → 3D 화면을 열 때마다 파일이 있는지 보고, 없으면 다시 풀어 둔다. 그래도 안 되면(공간이 없을 때) 검정 대신 한 가지 색(spare)으로 그린다.
+ */
+interface FileTexture { t: import('three').Texture; asset: Asset; spare: Uint8Array }
+const fileTextures: FileTexture[] = [];
+async function refreshTexture({ t, asset, spare }: FileTexture) {
+  let uri: string | null = null;
   try {
-    const a = Asset.fromModule(mod);
-    await a.downloadAsync();
-    if (!a.localUri || !a.width || !a.height) return null;
-    const t = new T.Texture();
-    t.image = { data: { localUri: a.localUri }, width: a.width, height: a.height };
-    (t as unknown as { isDataTexture: boolean }).isDataTexture = true;
-    t.generateMipmaps = true;
-    t.minFilter = T.LinearMipmapLinearFilter;
-    t.magFilter = T.LinearFilter;
-    return texSetup(T, t, color);
-  } catch {
-    return null;
-  }
+    const { File } = require('expo-file-system') as typeof import('expo-file-system');
+    // file:// 가 아닌 주소(빌드에 박힌 그림 이름)도 expo-gl 은 못 읽는다 — 같이 다시 푼다
+    const ready = () => asset.downloaded && !!asset.localUri?.startsWith('file://') && new File(asset.localUri).size > 0;
+    await asset.downloadAsync();
+    if (!ready()) {
+      asset.downloaded = false;
+      await asset.downloadAsync();
+    }
+    if (ready()) uri = asset.localUri;
+  } catch { /* 아래에서 한 가지 색으로 */ }
+  t.image = uri ? { data: { localUri: uri }, width: asset.width, height: asset.height } : { data: spare, width: 1, height: 1 };
 }
 
 let broken = false;
@@ -240,7 +262,7 @@ export function loadModel(sex: Sex): Promise<Loaded> {
       const tFlat = Date.now();
       const src = TEX_SRC[sex] ?? {};
       const [normal, ao, cloth] = await Promise.all([
-        nativeTexture(T, src.normal, false), nativeTexture(T, src.ao, false), nativeTexture(T, src.cloth, true),
+        nativeTexture(T, src.normal, false, '#8080FF'), nativeTexture(T, src.ao, false, '#FFFFFF'), nativeTexture(T, src.cloth, true, CLOTH_COLOR),
       ]);
       const out = prepareModel(T, gltf.scene, { normal, ao, cloth });
       modelTiming = `읽기 ${sec(t0, tRead)} · 파싱 ${sec(tRead, tParse)} · 펴기 ${sec(tParse, tFlat)} · 텍스처 ${sec(tFlat, Date.now())}`; // i18n-skip — 관리자 진단
@@ -277,6 +299,7 @@ export async function attach(
   const t0 = Date.now();
   await glStage('context');
   const m = await loadModel(opts.sex);
+  await Promise.all(fileTextures.map(refreshTexture));
   const tModel = Date.now();
   const { T } = m;
   await glStage('model');
