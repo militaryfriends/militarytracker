@@ -99,7 +99,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": false,
+          "microphonePermission": "다른 앱 기록을 옮길 때 기록 화면 대신 '비디오 찍기'로 영상을 찍으면 소리가 함께 녹화되어 마이크를 사용합니다. 소리는 쓰거나 전송하지 않습니다.",
           "recordAudioAndroid": false,
           "enableBackgroundPlayback": false
         }
@@ -108,7 +108,7 @@
         "expo-camera",
         {
           "cameraPermission": "사진으로 내 몸 맞추기에서 정면 · 옆 사진을 찍을 때, 식단 기록에서 음식 · 상품 바코드 · 영양성분표를 찍을 때, 의견에 사진을 붙일 때 카메라를 사용합니다. 내 몸 사진은 기기 안에서만 처리되고 저장되거나 전송되지 않습니다.",
-          "microphonePermission": false,
+          "microphonePermission": "다른 앱 기록을 옮길 때 기록 화면 대신 '비디오 찍기'로 영상을 찍으면 소리가 함께 녹화되어 마이크를 사용합니다. 소리는 쓰거나 전송하지 않습니다.",
           "recordAudioAndroid": false
         }
       ],
@@ -195,7 +195,8 @@
         "appleSignIn": true,
         "timeSensitive": true,
         "stopwatchLive": true,
-        "androidPush": true
+        "androidPush": true,
+        "webVideo": true
       },
       "router": {},
       "eas": {

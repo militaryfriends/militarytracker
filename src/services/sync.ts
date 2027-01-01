@@ -22,6 +22,7 @@ import { decidePlanReconcile } from '../utils/serverTruth';
 import { carryCardio } from '../utils/cardioDay';
 import { useAppStore } from '../stores/appStore';
 import { useAuthStore } from '../stores/authStore';
+import { LOGS_KEEP } from '../utils/merge';
 import { nextStats } from '../utils/stats';
 import { exportWorkout } from './health';
 import { logUploader, type PersistResult } from '../utils/logUpload';
@@ -96,7 +97,8 @@ async function persistParts(uid: string, log: Omit<WorkoutLog, 'id'>, fromQueue 
  */
 export async function persistLog(uid: string, log: Omit<WorkoutLog, 'id'>): Promise<boolean> {
   // 건강 앱에 보내기 — 서버 저장과 따로(오프라인이어도 기기 안에서 된다), 기다리지 않는다
-  exportWorkout(uid, log).catch(() => {});
+  // 지난 운동을 나중에 적은 것은 보내지 않는다 — 활동 기록이 뒤늦게 늘어난다
+  if (!log.src) exportWorkout(uid, log).catch(() => {});
   // 이어서 한 운동의 옛 내용이 대기열에 있으면 먼저 새것으로 바꾼다 — 돌고 있던 올리기가 옛것으로 덮지 않게(utils/logUpload.ts)
   const { pendingLogs, queuePending } = useAppStore.getState();
   if (pendingLogs.some((l) => l.createdAt === log.createdAt)) queuePending(log);
@@ -106,7 +108,7 @@ export async function persistLog(uid: string, log: Omit<WorkoutLog, 'id'>): Prom
 /** 대기 기록 한 건 올리기(utils/logUpload.ts) */
 const uploadPending = (uid: string, log: Omit<WorkoutLog, 'id'>): Promise<PersistResult | 'skip'> =>
   upload.pending(uid, log.createdAt, (now) => {
-    exportWorkout(uid, now).catch(() => {});
+    if (!now.src) exportWorkout(uid, now).catch(() => {});
     return persistParts(uid, now, true);
   });
 
@@ -239,8 +241,9 @@ export function mergePendingIntoLogs(uid: string): void {
   const mine = pendingLogs.filter((l) => l.userId === uid);
   if (!mine.length) return;
   const have = new Set(logs.map((l) => l.createdAt));
+  const old = logs.length >= LOGS_KEEP ? logs[logs.length - 1].createdAt : '';
   const extra = mine
-    .filter((l) => !have.has(l.createdAt))
+    .filter((l) => !have.has(l.createdAt) && l.createdAt > old)
     .map((l) => ({ ...l, id: `local-${l.createdAt}` }));
   if (!extra.length) return;
   setLogs([...extra, ...logs].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)));

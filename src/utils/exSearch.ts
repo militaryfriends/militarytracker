@@ -208,6 +208,28 @@ export function exSame(q: string, e: Exercise, show: Show = tr): boolean {
   return !!r && !!kw.raw.t && [...r.names, ...r.nicks].some((n) => n.raw.t === kw.raw.t || n.near.t === kw.near.t);
 }
 
+const exact = new WeakMap<Show, Map<string, Map<string, string>>>();
+/**
+ * 이름이나 별명이 똑같은 종목의 id — 다른 앱 기록을 가져올 때(utils/importLog.ts). 낱말 순서만 다른 것('덤벨 인클라인 프레스')은 부르는 쪽이 바꿔 가며 묻는다.
+ * 한 번에 수백 개를 물으므로 표를 만들어 둔다. 적힌 그대로가 소리로 모은 것보다 먼저다.
+ */
+export function exByName(q: string, show: Show = tr): string | null {
+  const lang = show('가슴');
+  let by = exact.get(show);
+  if (!by) exact.set(show, (by = new Map()));
+  let map = by.get(lang);
+  if (!map) {
+    map = new Map();
+    for (const near of [false, true]) for (const k of ['names', 'nicks'] as const) for (const [id, r] of table(show)) for (const n of r[k]) {
+      const key = near ? `~${n.near.t}` : n.raw.t;
+      if (key.length > 1 && !map.has(key)) map.set(key, id);
+    }
+    by.set(lang, map);
+  }
+  const kw = word(q);
+  return kw.raw.t ? map.get(kw.raw.t) ?? map.get(`~${kw.near.t}`) ?? null : null;
+}
+
 /** 두 말이 몇 글자 다른가 — max 를 넘으면 그만 센다 */
 function apart(a: string, b: string, max: number): number {
   if (Math.abs(a.length - b.length) > max) return max + 1;

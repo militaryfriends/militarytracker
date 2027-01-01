@@ -10,6 +10,7 @@ import { doneSteps } from '../../utils/cardioFit';
 import { PT_HARD, ptOf } from '../../utils/pt';
 import { ptParts } from '../PtWords';
 import { fmtSets, fmtVolume } from '../../utils/stats';
+import { partsTitle } from '../../utils/importLog';
 import { t, tr } from '../../i18n';
 import type { WorkoutLog } from '../../types';
 
@@ -20,10 +21,10 @@ export function logLine(log: WorkoutLog): { title: string; main: string; sub: st
   const time = log.durationSec > 0 ? t('{mins}분', { mins }) : '';
   if (pt) return { title: `PT · ${ptParts(pt.parts)}`, main: tr(PT_HARD.find((x) => x.value === pt.hard)?.label ?? ''), sub: log.totalSets > 0 ? t('{totalSets}세트', { totalSets: log.totalSets }) : '' };
   if (log.dayIdx === CARDIO_DAY_IDX) return { title: log.dayName || '유산소', main: time || t('{mins}분', { mins }), sub: '' };
-  return { title: log.dayName || '운동', main: t('{totalSets}세트', { totalSets: log.totalSets }), sub: time };
+  return { title: log.dayName || (log.src ? partsTitle(log) : '') || '운동', main: t('{totalSets}세트', { totalSets: log.totalSets }), sub: time };
 }
 
-export function LogDetail({ log }: { log: WorkoutLog }) {
+export function LogDetail({ log, onEdit }: { log: WorkoutLog; /** 직접 적었거나 가져온 기록만 고친다 */ onEdit?: () => void }) {
   useThemeMode();
   const router = useRouter();
   const pt = ptOf(log);
@@ -58,6 +59,7 @@ export function LogDetail({ log }: { log: WorkoutLog }) {
         );
       })}
       {!cardio && log.totalVolume > 0 ? <Text style={s.vol}>{t('볼륨 {fmtVolume}', { fmtVolume: fmtVolume(log.totalVolume) })}</Text> : null}
+      {onEdit ? <PressableScale style={s.edit} onPress={onEdit} accessibilityRole="button"><Text style={s.editTxt}>{log.src === 'import' ? '가져온 기록 고치기 ›' : '고치기 ›'}</Text></PressableScale> : null}
     </View>
   );
 }
@@ -71,4 +73,6 @@ const s = themed(() => StyleSheet.create({
   part: { fontSize: 12, color: colors.muted, marginTop: 2 },
   sets: { fontSize: 12.5, color: colors.mid, textAlign: 'right', maxWidth: 150 },
   vol: { fontSize: 12, color: colors.muted },
+  edit: { minHeight: 40, justifyContent: 'center', alignSelf: 'flex-start' },
+  editTxt: { fontSize: 13.5, fontWeight: '700', color: colors.ink },
 }));

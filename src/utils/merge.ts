@@ -4,6 +4,9 @@
  */
 
 /** 기기에만 있는(아직 못 올린) 기록의 임시 id */
+/** 기기에 두는 운동 기록 수 — 이보다 적으면 기기에 있는 것이 전부다. 그래서 가장 오래된 것보다 더 옛 기록을 중간을 비운 채 끼워 넣지 않는다 */
+export const LOGS_KEEP = 60;
+
 export const isLocalId = (id?: string): boolean => !id || id.startsWith('local-');
 
 /** 서버에서 받은 것 중 가장 최근 createdAt — 없으면 null (그때는 통째로 받는다) */
