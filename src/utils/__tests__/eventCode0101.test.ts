@@ -191,6 +191,7 @@ test('무료가 시작된 때는 더하기 전의 날에서 거슬러 간다', (
 
 test('스토어에 넘기는 이름이 문서와 같다', () => {
   const doc = readFileSync('docs/대기자-혜택-스토어-설정.md', 'utf8');
-  assert.match(doc, new RegExp(app.EVENT_IOS));
+  for (const [product, id] of Object.entries(app.EVENT_IOS)) assert.ok(doc.includes(`\`${product}\` → \`${id}\``), id);
+  assert.equal(new Set(Object.values(app.EVENT_IOS)).size, 2, '애플은 한 그룹에서 같은 이름을 두 번 못 쓴다');
   assert.match(doc, new RegExp(app.EVENT_CODE));
 });
