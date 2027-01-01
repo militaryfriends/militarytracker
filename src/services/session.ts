@@ -436,7 +436,7 @@ function greet(u: User) {
     // 초대 코드로 자격을 받은 사람도 시작 전이면 본다 — 명단에 적힌 기간이 더 길 수 있다
     if (auth.currentUser?.uid !== u.uid) return;
     if ((!waitlistOffer(sub) || byInviteCode(sub)) && sub?.waitlist !== 'claimed') void checkWaitlist(u, sub);
-    // 앱을 안 켠 사이 서버가 대신 확인한 사람(관리자 대기자 현황, waitlist.ts confirmWaiting)도 한 번은 창으로 알린다
+    // 앱을 안 켠 사이 서버가 대신 확인한 사람(관리자 회원 현황, waitlist.ts confirmWaiting)도 한 번은 창으로 알린다
     else if (sub) void tellOffer(u.uid, sub);
   });
 }

@@ -7,7 +7,7 @@
  *  설정 순서: docs/대기자-혜택-스토어-설정.md
  * 12/13: 맨 위에서 혜택 기간 방식(신청일 기준 · 모두 3개월 · 모두 1개월)을 실시간으로 바꾸고, 한 명씩도 넣는다.
  *  바꾸면 '무료 받기'를 아직 안 누른 확인된 사람에게 바로 적용된다(서버 waitlist.ts setWaitlistMode).
- * 2027-01-01: 웹에서는 CSV 파일을 바로 고른다. MAX 바로 주기는 '회원 찾기'(members.tsx)로 옮겼다.
+ * 2027-01-01: 웹에서는 CSV 파일을 바로 고른다. MAX 바로 주기는 '회원 현황'(members.tsx)로 옮겼다.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, TextInput, StyleSheet } from 'react-native';
@@ -136,7 +136,7 @@ export default function WaitlistAdmin() {
         <EmptyState text="관리자만 사용할 수 있어요." />
       ) : (
         <Body>
-          <PressableScale style={s.now} onPress={() => router.push('/profile/waitlist-track')} accessibilityRole="button">
+          <PressableScale style={s.now} onPress={() => router.push({ pathname: '/profile/members', params: { view: 'wait' } })} accessibilityRole="button">
             <View style={s.nowBody}>
               <Text style={s.nowTitle}>{info ? t('혜택을 확인한 대기자 {n}명 중 {m}명이 결제 수단을 등록했어요', { n: info.eligible + info.claimed, m: info.claimed }) : infoFailed ? '대기자 수를 불러오지 못했어요' : '불러오는 중…'}</Text>
               <Text style={s.nowSub}>{info ? t('등록된 이메일 · 번호 {n}개. 한 명씩 보려면 누르세요', { n: fmtNum(info.listed) }) : ' '}</Text>

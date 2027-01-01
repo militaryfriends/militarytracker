@@ -1,5 +1,5 @@
 /**
- * 관리자 › 대기자 현황(2027-01-01) — 누가 가입했고 누가 결제 수단을 등록했나. 서버 계산(waitlistTrackPure.ts)과 화면이 맞는지.
+ * 관리자 › 회원 현황의 대기자 부분(2027-01-01) — 누가 가입했고 누가 결제 수단을 등록했나(waitlistTrackPure.ts). 모두를 합친 것은 memberTrack0101.test.ts.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -79,16 +79,14 @@ test('확인하기 전에 바로 결제한 대기자도 결제한 사람으로 �
   assert.equal(r.total.card, 1);
 });
 
-test('서버는 관리자에게만 주고, 앱 화면은 서버와 같은 단계 이름을 모두 갖는다', () => {
+test('서버는 관리자에게만 주고, 앱은 서버와 같은 단계 이름을 모두 갖는다', () => {
   const sub = read('functions/src/subscription.ts');
   const grant = sub.slice(sub.indexOf('export const subGrant'));
   assert.ok(grant.indexOf("if (!me.isAdmin) throw") < grant.indexOf('waitlistTrack()'), '관리자 확인이 먼저다');
   const stages = /export type Stage = ([^;]+);/.exec(read('functions/src/waitlistTrackPure.ts'))![1].match(/\w+/g)!.sort();
-  const app = /TRACK_STAGES = \[([^\]]+)\]/.exec(read('src/services/waitlistTrack.ts'))![1].match(/\w+/g)!.sort();
+  const app = /STAGES = \[([^\]]+)\]/.exec(read('src/utils/memberTrack.ts'))![1].match(/\w+/g)!.sort();
   assert.deepEqual(app, stages);
-  const screen = read('app/profile/waitlist-track.tsx');
-  assert.match(screen, /user && !isAdmin\) return <Redirect/);
-  assert.match(read('app/tabs/admin.tsx'), /'\/profile\/waitlist-track'/);
+  assert.ok(grant.indexOf("if (!me.isAdmin) throw") < grant.indexOf('memberTrack(req.data.find)'));
 });
 
 test('인증 메일을 안 눌러도 로그인한 이메일로 확인하고, 현황을 열면 멈춰 있던 사람도 확인한다(1/1)', () => {
@@ -113,5 +111,5 @@ test('지금 다른 이용권을 쓰는 대기자는 언제 확인되는지 알�
   const x = r.people.find((p) => p.uid === 'x')!, y = r.people.find((p) => p.uid === 'y')!;
   assert.deepEqual([x.stage, x.using, x.until], ['before', true, '2027-01-31T00:00:00Z']);
   assert.deepEqual([y.stage, y.using, y.until], ['before', undefined, null]);
-  assert.doesNotMatch(read('app/profile/waitlist-track.tsx'), /앱을 다시 켜면/);
+  assert.doesNotMatch(read('app/profile/members.tsx'), /앱을 다시 켜면/);
 });
