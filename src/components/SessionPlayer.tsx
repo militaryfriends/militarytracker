@@ -15,6 +15,10 @@ import { colors, themed, useThemeMode } from '../theme';
 import { FONT, PressableScale, PRESS_SCALE, SPRING, haptic } from '../ui';
 import { showAlert } from '../utils/alert';
 import { cardioFor, cardioOnly, exFind, exSame, exSearch } from '../utils/exSearch';
+import { findCardio } from '../utils/routineSearch';
+import { cardioChoices } from '../utils/cardioRec';
+import { withText } from '../data/cardio';
+import { CardioRow } from './CardioRow';
 import { useAppStore } from '../stores/appStore';
 import { useAuthStore } from '../stores/authStore';
 import { kitOf } from '../data/equipment';
@@ -59,7 +63,7 @@ import { SetWheel } from './session/SetWheel';
 import { SessionMini } from './session/SessionMini';
 import { CHEER_SEC, noticeTime, onAt, padAct, setPhase, type SetPhase } from '../utils/setPhase';
 import { dockSession, undockSession, useSessionDocked } from '../stores/sessionDock';
-import { usePathname } from 'expo-router';
+import { usePathname, useRouter } from 'expo-router';
 
 /** 휴식 종료 알림 — 네이티브는 진동, 웹은 지원 브라우저에서만 */
 function buzz() {
@@ -334,6 +338,7 @@ function MainSetBtn({ no, title, sub, line, check, onPress, onStart }: {
 /** 운동 화면 본문 — 1초마다 바뀌는 값(경과 시간 · 남은 휴식)은 여기서 읽지 않는다. 그래서 세트 표 · 종목 탭 · 지난 기록은 값이 바뀔 때만 다시 그린다 */
 const SessionBody = memo(function SessionBody() {
   useThemeMode();
+  const router = useRouter();
   const phase = useContext(PhaseCtx);
   const insets = useSafeAreaInsets();
   const { width: winW, height: winH } = useScreenSize();
@@ -1107,6 +1112,7 @@ const SessionBody = memo(function SessionBody() {
       saved,
       endedAt: log.createdAt,
       date: log.date,
+      dayIdx: log.dayIdx,
       left: (session?.data ?? []).reduce((n, x) => n + x.sets.filter((t) => !t.done).length, 0),
     });
   }
@@ -1517,6 +1523,8 @@ const SessionBody = memo(function SessionBody() {
           usedKey={usedKey}
           place={profile?.env ?? 'gym'}
           onClose={() => setPicker(null)}
+          // 유산소는 세트가 없어 이 화면에 끼우지 않고 유산소 화면을 위에 연다. 하던 운동은 아래에 그대로 있다
+          onCardio={picker === 'add' ? (id) => { setPicker(null); router.push(`/routine/cardio/${id}` as never); } : undefined}
           onPick={(id) => {
             if (picker === 'swap') swapExercise(id);
             else appendExercise(id);
@@ -1574,7 +1582,7 @@ export default function SessionPlayer() {
 
 // ─── 종목 선택 시트 ─────────────────────────────────────────────────────────
 export function ExercisePicker({
-  mode, currentId, usedKey, place, onClose, onPick, sub, part: first,
+  mode, currentId, usedKey, place, onClose, onPick, sub, part: first, onCardio, cardioUsed = '',
 }: {
   mode: 'swap' | 'add';
   currentId: string;
@@ -1587,6 +1595,10 @@ export function ExercisePicker({
   sub?: string;
   /** 이 부위를 골라 둔 채로 연다(내 몸의 '가슴 종목 넣기') */
   part?: Part;
+  /** 유산소도 고를 수 있게(2027-01-01 대표: "종목 추가에는 안 보이나 봐") — 주면 '유산소' 칸이 생긴다. 교체에는 없다 */
+  onCardio?: (id: string) => void;
+  /** 이미 들어 있는 유산소 id 를 ','로 */
+  cardioUsed?: string;
 }) {
   useThemeMode();
   const insets = useSafeAreaInsets();
@@ -1596,7 +1608,7 @@ export function ExercisePicker({
   const cur = exById(currentId);
   const all = useExerciseList();
   // 부위 칸 — 교체는 지금 부위로 시작하고, 다른 부위(다른 계열)로 바로 넘어갈 수 있다(12/18 선웅 님 노션). 추가는 전체로 시작
-  const [part, setPart] = useState<Part | 'all'>(first ?? (mode === 'swap' && cur ? cur.part : 'all'));
+  const [part, setPart] = useState<Part | 'all' | 'cardio'>(first ?? (mode === 'swap' && cur ? cur.part : 'all'));
   // 지금 부위(교체) · 골라 온 부위(내 몸에서)는 '전체' 바로 뒤에 — 골라져 있는 칸이 화면 밖에 있지 않게
   const lead = cur?.part ?? first;
   const [q, setQ] = useState('');
@@ -1609,7 +1621,7 @@ export function ExercisePicker({
     // 이미 세션에 들어있는 종목은 제외 — 중복되면 기록이 뭉개진다
     const free = all.filter((x) => (mode === 'swap' ? x.id !== currentId : true) && !used.has(x.id));
     const mine = free.filter((x) => x.pl.includes(place));
-    const here = part === 'all' ? mine : ofPart(mine, part);
+    const here = part === 'all' || part === 'cardio' ? mine : ofPart(mine, part);
     if (q.trim()) {
       const found = exSearch(q, [here, mine, free]);
       const n = found.list.length;
@@ -1626,7 +1638,7 @@ export function ExercisePicker({
         list: found.list as (Exercise | null)[],
         note: !n ? '' : already || (cardioOnly(q) ? run : found.near ? tx('같은 이름은 없어서 가까운 종목을 찾았어요')
           : found.at === 2 ? tx('집에서 하는 종목에는 없어서 전체에서 찾았어요')
-          : found.at === 1 && part !== 'all' ? tx('{part}에는 없어서 전체에서 찾았어요', { part: PART_LABEL[part] }) : ''),
+          : found.at === 1 && part !== 'all' && part !== 'cardio' ? tx('{part}에는 없어서 전체에서 찾았어요', { part: PART_LABEL[part] }) : ''),
         none: '',
       };
     }
@@ -1636,6 +1648,18 @@ export function ExercisePicker({
     const cut = l.findIndex((x) => mediaRank(media, x.id) === 2);
     return { list: cut > 0 ? [...l.slice(0, cut), null, ...l.slice(cut)] : l, note: '', none: '' };
   }, [place, part, q, usedKey, mode, currentId, cur?.part, profile, pain, all, media]);
+  // 유산소 — 칸을 골랐거나 '러닝머신' · '천국의 계단'처럼 유산소를 찾는 말이면. 아픈 곳이 있는 동안은 뛰거나 오르지 않는 것만
+  const vals = useAppStore((st) => st.cardioVals);
+  const cardio = useMemo(() => {
+    if (!onCardio) return [];
+    const said = q.trim();
+    if (said ? !(cardioOnly(said) || part === 'cardio' || (none && cardioFor(said))) : part !== 'cardio') return [];
+    const ok = cardioChoices(pain);
+    const hit = said ? findCardio(ok, said, cardioFor(said)) : ok;
+    const used = cardioUsed.split(',');
+    return hit.map((c) => ({ c, used: used.includes(c.id), steps: vals[c.id] ? withText(c.machine, vals[c.id].steps) : c.steps }));
+  }, [onCardio, q, part, pain, vals, cardioUsed, none]);
+  const onlyCardio = part === 'cardio' || (cardio.length > 0 && !!none);
 
   return (
     <View style={[p.root, { paddingTop: insets.top + 16 }]}>
@@ -1661,9 +1685,9 @@ export function ExercisePicker({
       />
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={p.filterScroll} contentContainerStyle={p.filterRow} keyboardShouldPersistTaps="handled">
-        {(['all', ...(lead ? [lead] : []), ...PART_ALL.filter((x) => x !== lead)] as (Part | 'all')[]).map((k) => {
+        {(['all', ...(onCardio ? ['cardio'] : []), ...(lead ? [lead] : []), ...PART_ALL.filter((x) => x !== lead)] as (Part | 'all' | 'cardio')[]).map((k) => {
           const on = part === k;
-          const label = k === 'all' ? tx('전체') : k === cur?.part && mode === 'swap' ? tx('{PART_LABEL} (지금)', { PART_LABEL: PART_LABEL[k] }) : PART_LABEL[k];
+          const label = k === 'all' ? tx('전체') : k === 'cardio' ? tx('유산소') : k === cur?.part && mode === 'swap' ? tx('{PART_LABEL} (지금)', { PART_LABEL: PART_LABEL[k] }) : PART_LABEL[k];
           return (
             <PressableScale key={k} haptic="select" style={[p.chip, on && p.chipOn]} onPress={() => setPart(k)}
               accessibilityRole="button" accessibilityState={{ selected: on }}>
@@ -1674,7 +1698,7 @@ export function ExercisePicker({
       </ScrollView>
 
       <FlatList
-        data={list}
+        data={onlyCardio ? [] : list}
         keyExtractor={(x) => x?.id ?? 'head'}
         contentContainerStyle={p.listInner}
         showsVerticalScrollIndicator={false}
@@ -1683,8 +1707,17 @@ export function ExercisePicker({
         windowSize={7}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        ListHeaderComponent={note ? <Text style={p.wide}>{note}</Text> : undefined}
-        ListEmptyComponent={<Text style={p.empty}>{none || '조건에 맞는 종목이 없습니다.'}</Text>}
+        ListHeaderComponent={cardio.length || note ? (
+          <View>
+            {cardio.map(({ c, used, steps }, i) => (
+              <CardioRow key={c.id} c={c} steps={steps} line={i > 0} onPress={used ? undefined : () => onCardio?.(c.id)}
+                right={<Text style={[p.pick, used && p.had]}>{used ? '들어 있음' : '선택'}</Text>} />
+            ))}
+            {cardio.length ? <Text style={p.wide}>{sub ? '시간 · 경사 · 속도는 고른 뒤에 바꿀 수 있어요.' : '고르면 유산소 화면이 열려요. 하던 운동은 그대로 있어요.'}</Text> : null}
+            {note && !onlyCardio ? <Text style={p.wide}>{note}</Text> : null}
+          </View>
+        ) : undefined}
+        ListEmptyComponent={cardio.length ? undefined : <Text style={p.empty}>{none || '조건에 맞는 종목이 없습니다.'}</Text>}
         renderItem={({ item }) => (item
           ? <PickerRow ex={item} hurt={jointWords(hurtsWhere(item.id, pain))} onPick={() => onPick(item.id)} />
           : <Text style={p.group} accessibilityRole="header">글로 안내하는 종목</Text>)}
@@ -1985,4 +2018,5 @@ const p = themed(() => StyleSheet.create({
   meta: { fontSize: 11, color: colors.muted, marginTop: 2 },
   hurt: { fontSize: 11.5, color: colors.mid, marginTop: 3 },
   pick: { fontSize: 12, color: colors.mid, fontWeight: '700' },
+  had: { color: colors.muted },
 }));

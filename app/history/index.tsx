@@ -8,7 +8,8 @@ import { Screen, TopBar, EmptyState, GhostBtn, StatFigure, useSafeBack } from '.
 import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { exForLog, PART_LABEL } from '../../src/data/exercises';
-import { CARDIO_DAY_IDX, cardioById } from '../../src/data/cardio';
+import { CARDIO_DAY_IDX, cardioById, cardioTitle } from '../../src/data/cardio';
+import { doneSteps } from '../../src/utils/cardioFit';
 import { PT_HARD, ptOf } from '../../src/utils/pt';
 import { ptParts } from '../../src/components/PtWords';
 import { WorkoutLog } from '../../src/types';
@@ -18,7 +19,7 @@ import {
   fmtDateKo, fmtDuration, fmtVolume, fmtSets, totalVolume,
 } from '../../src/utils/stats';
 import { PressableScale, PRESS_SCALE, TYPE } from '../../src/ui';
-import { fmtDate, t } from '../../src/i18n';
+import { fmtDate, t, tr } from '../../src/i18n';
 import { isHeld } from '../../src/utils/pendingHold';
 import { mergeByCreatedAt } from '../../src/utils/merge';
 
@@ -176,10 +177,10 @@ export default function HistoryScreen() {
                         <PressableScale scaleTo={PRESS_SCALE.card} key={`${x.id}-${i}`} style={s.exRow}
                           onPress={() => cr && router.push(`/routine/cardio/${x.id}`)}>
                           <View style={{ flex: 1 }}>
-                            <Text style={s.exName}>{cr?.name ?? item.dayName}</Text>
-                            <Text style={s.exPart}>{t('유산소 · {mins}분', { mins })}</Text>
+                            <Text style={s.exName}>{cr ? cardioTitle(cr) : item.dayName}</Text>
+                            <Text style={s.exPart}>{[t('유산소 · {mins}분', { mins }), tr(PT_HARD.find((h) => h.value === x.cardio?.hard)?.label ?? '')].filter(Boolean).join(' · ')}</Text>
                           </View>
-                          <Text style={s.exSets} numberOfLines={2}>{cr ? cr.steps.map((st) => t('{set} {min}분', { set: st.set, min: st.min })).join('  ') : ''}</Text>
+                          <Text style={s.exSets} numberOfLines={2}>{cr ? doneSteps(cr, item).map((st) => t('{set} {min}분', { set: tr(st.set), min: st.min })).join('  ') : ''}</Text>
                         </PressableScale>
                       );
                     }

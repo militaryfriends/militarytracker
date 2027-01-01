@@ -27,6 +27,8 @@ import { markReject, normMarks, unmark, type RejectMarks } from '../utils/pendin
 import { withOpenWeight, withSuggestOff } from '../utils/progression';
 import { localDate } from '../services/workoutService';
 import { bestSet, isTimed } from '../utils/stats';
+import { normMine, type CardioMine } from '../utils/cardioFit';
+import type { CardioVals } from '../data/cardio';
 import { ASSISTED } from '../utils/yearScenes';
 import { forget, leave, type LeftHere } from '../utils/leftHere';
 import { applySalvage, mergeLateHydration, salvagePersisted } from '../utils/storeRecovery';
@@ -144,6 +146,8 @@ interface AppState {
   careLog: CareLog;
   /** 추천 대신 하기로 고른 유산소의 id(1/1, utils/cardioRec.ts). null = 추천 그대로. 기기에만 둔다 */
   cardioPick: string | null;
+  /** 유산소마다 회원이 바꿔 둔 기구 값(1/1, utils/cardioFit.ts). 기기에만 : 하고 나면 값은 기록에도 남는다 */
+  cardioVals: Record<string, CardioMine>;
   /** PT 받는 요일 · 시각(일~토 7칸, utils/pt.ts). null = PT 를 안 받는다. 기기에만 */
   ptWeek: (number | null)[] | null;
   /** PT 에서 한 부위를 피해 다음 차례를 고르나 — 구독 상태에서 온다(app/tabs/_layout.tsx). 저장하지 않는다 */
@@ -223,6 +227,8 @@ interface AppState {
   editLog: (fn: (l: CareLog) => CareLog) => void;
   /** 유산소를 바꾼다. null 이면 추천으로 */
   pickCardio: (id: string | null) => void;
+  /** 기구 값을 바꿔 둔다. null 이면 지운다 */
+  setCardioVals: (id: string, steps: CardioVals[] | null) => void;
   setPtWeek: (week: (number | null)[] | null) => void;
   setPtSmart: (on: boolean) => void;
   /** 오늘 할 날을 바꾼다. null 이면 다음 차례로 */
@@ -501,8 +507,8 @@ function onHydrationError(e: unknown) {
 
 /** 기기에 남길 칸 — 유실되면 안 되는 것(session/pendingLogs)과, 오프라인 재시작 때 화면을 채울 캐시 */
 /** 서버에 없는 내 설정 — 로그아웃해도 이 기기에 남긴다. 대화(chat)는 넣지 않는다 */
-type LeftSettings = Pick<AppState, 'diet' | 'care' | 'coachBook' | 'careLog' | 'cardioPick' | 'ptWeek'>;
-const settingsOf = (s: AppState): LeftSettings => ({ diet: s.diet, care: s.care, coachBook: s.coachBook, careLog: s.careLog, cardioPick: s.cardioPick, ptWeek: s.ptWeek });
+type LeftSettings = Pick<AppState, 'diet' | 'care' | 'coachBook' | 'careLog' | 'cardioPick' | 'cardioVals' | 'ptWeek'>;
+const settingsOf = (s: AppState): LeftSettings => ({ diet: s.diet, care: s.care, coachBook: s.coachBook, careLog: s.careLog, cardioPick: s.cardioPick, cardioVals: s.cardioVals, ptWeek: s.ptWeek });
 
 function partializeState(s: AppState) {
   const kept = savedMeals(s.meals, s.syncMarks.mealsAt);
@@ -518,6 +524,7 @@ function partializeState(s: AppState) {
     coachBook: s.coachBook,
     careLog: s.careLog,
     cardioPick: s.cardioPick,
+    cardioVals: s.cardioVals,
     ptWeek: s.ptWeek,
     profile: s.profile,
     plan: s.plan,
@@ -565,6 +572,7 @@ export const useAppStore = create<AppState>()(
       coachBook: NO_BOOK,
       careLog: NO_LOG,
       cardioPick: null,
+      cardioVals: {},
       ptWeek: null,
       ptSmart: false,
       profile: null,
@@ -596,7 +604,7 @@ export const useAppStore = create<AppState>()(
         if (uid && get().ownerUid && get().ownerUid !== uid) {
           set({
             leftHere: leave(get().leftHere, get().ownerUid, settingsOf(get())),
-            cachedUser: null, profile: null, care: NO_CARE, pickedDay: null, todayOnly: null, coachBook: NO_BOOK, careLog: NO_LOG, cardioPick: null, ptWeek: null, plan: null, planDirtyAt: null, logs: [], weights: [], meals: [],
+            cachedUser: null, profile: null, care: NO_CARE, pickedDay: null, todayOnly: null, coachBook: NO_BOOK, careLog: NO_LOG, cardioPick: null, cardioVals: {}, ptWeek: null, plan: null, planDirtyAt: null, logs: [], weights: [], meals: [],
             session: null, summary: null, diet: null, chat: [], coachQuota: null, syncMarks: NO_SYNC,
             analysis: null, project: null, checkins: [], onboardSave: null,
           });
@@ -605,7 +613,7 @@ export const useAppStore = create<AppState>()(
         const mine = uid && get().ownerUid !== uid ? get().leftHere?.[uid] : undefined;
         set({
           ownerUid: uid,
-          ...(mine && uid ? { diet: mine.diet ?? null, care: mine.care ?? NO_CARE, coachBook: normBook(mine.coachBook), careLog: normLog(mine.careLog), cardioPick: mine.cardioPick ?? null, ptWeek: normPtWeek(mine.ptWeek), leftHere: forget(get().leftHere, uid) } : {}),
+          ...(mine && uid ? { diet: mine.diet ?? null, care: mine.care ?? NO_CARE, coachBook: normBook(mine.coachBook), careLog: normLog(mine.careLog), cardioPick: mine.cardioPick ?? null, cardioVals: normMine(mine.cardioVals), ptWeek: normPtWeek(mine.ptWeek), leftHere: forget(get().leftHere, uid) } : {}),
         });
       },
       setCachedUser: (u) => set({ cachedUser: u }),
@@ -643,6 +651,10 @@ export const useAppStore = create<AppState>()(
       editBook: (fn) => set((s) => ({ coachBook: fn(normBook(s.coachBook)) })),
       editLog: (fn) => set((s) => ({ careLog: fn(normLog(s.careLog)) })),
       pickCardio: (id) => set({ cardioPick: id }),
+      setCardioVals: (id, steps) => set((s) => {
+        const { [id]: _old, ...rest } = s.cardioVals;
+        return { cardioVals: steps ? { ...rest, [id]: { steps, at: new Date().toISOString() } } : rest };
+      }),
       setPtWeek: (week) => set({ ptWeek: normPtWeek(week) }),
       setPtSmart: (on) => { if (get().ptSmart !== on) set({ ptSmart: on }); },
 
@@ -1003,7 +1015,7 @@ export const useAppStore = create<AppState>()(
       resetAll: () =>
         set({
           leftHere: leave(get().leftHere, get().ownerUid, settingsOf(get())),
-          ownerUid: null, cachedUser: null, profile: null, care: NO_CARE, pickedDay: null, todayOnly: null, coachBook: NO_BOOK, careLog: NO_LOG, cardioPick: null, ptWeek: null, plan: null, planDirtyAt: null,
+          ownerUid: null, cachedUser: null, profile: null, care: NO_CARE, pickedDay: null, todayOnly: null, coachBook: NO_BOOK, careLog: NO_LOG, cardioPick: null, cardioVals: {}, ptWeek: null, plan: null, planDirtyAt: null,
           session: null, summary: null,
           logs: [], weights: [], meals: [],
           diet: null, dietLoading: false,
@@ -1025,10 +1037,11 @@ export const useAppStore = create<AppState>()(
         const late = hydrationGaveUp && !firstMergeDone;
         firstMergeDone = true;
         // 코치 수첩이 깨졌거나 칸이 모자라면 코치 탭이 오류 화면으로 멈췄다(12/29) — 불러올 때 모양을 바로잡는다
-        if (!late) { const all = { ...current, ...(persisted as Partial<AppState>) }; return { ...all, coachBook: normBook(all.coachBook), careLog: normLog(all.careLog) }; }
+        if (!late) { const all = { ...current, ...(persisted as Partial<AppState>) }; return { ...all, coachBook: normBook(all.coachBook), careLog: normLog(all.careLog), cardioVals: normMine(all.cardioVals) }; }
         const { state, droppedSession } = mergeLateHydration(persisted as Partial<AppState> | undefined, current);
         state.coachBook = normBook(state.coachBook);
         state.careLog = normLog(state.careLog);
+        state.cardioVals = normMine(state.cardioVals);
         // 내가 맞춘 휴식은 계정 · 종목마다 합친다(그 사이 바꾼 값이 이긴다) — 앞 계정의 저장본이어도 그 계정 칸은 남긴다
         state.restByUser = mergeRest((persisted as Partial<AppState> | undefined)?.restByUser, current.restByUser);
         state.leftHere = { ...(persisted as Partial<AppState> | undefined)?.leftHere, ...current.leftHere };

@@ -286,7 +286,7 @@ test('화면 연결 — 오늘 · 운동 · 코치 · 운동 중 화면이 같�
     // 훅은 이른 return 앞에 — 뒤에 있으면 플랜이 늦게 올 때 훅 수가 달라져 화면이 죽는다
     assert.ok(src.indexOf('useTodayFit(') < src.indexOf('if (loading)'), `${n}: 훅 자리`);
   }
-  assert.match(home, /cardioRec\(profile, project, fit\.today\.pain, cardioPick\)/, '아픈 무릎이면 유산소도 바뀐다');
+  assert.match(home, /useCardioRec\(fit\.today\.pain\)/, '아픈 무릎이면 유산소도 바뀐다');
   assert.match(coach, /(st\?\.protein|reqId), todayState\(history\)/);
   assert.match(coach, /<CoachTune question=/);
   assert.match(read('src/components/SessionPlayer.tsx'), /<TodaySheet/);

@@ -68,7 +68,9 @@ test('유산소 추천(12/24): 만 15~17세가 예전에 저장한 최대 감량
 });
 
 test('유산소 추천(12/24): 세 화면 모두 진행 중인 프로젝트를 같이 넘긴다', () => {
-  for (const f of ['app/tabs/home.tsx', 'app/routine/index.tsx', 'app/routine/cardio/[cardioId].tsx']) {
+  // 1/1 부터 화면들은 hooks/useCardio.ts 한 곳에서 같은 추천을 받는다
+  for (const f of ['app/tabs/home.tsx', 'app/tabs/plan.tsx', 'app/routine/cardio/[cardioId].tsx']) assert.match(readFileSync(f, 'utf8'), /useCardioRec\(/, f);
+  for (const f of ['src/hooks/useCardio.ts', 'app/routine/index.tsx']) {
     const src = readFileSync(f, 'utf8');
     assert.match(src, /cardioRec\(profile, project, [\w.]+, (cardioPick|pick)\)/, f);
     assert.doesNotMatch(src, /cardioRec\(profile\)/, f);

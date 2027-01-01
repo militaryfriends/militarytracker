@@ -27,6 +27,9 @@ import { yearWorkout } from '../utils/year2027';
 import { carefulNow } from '../services/nudgeLedger';
 import { trained, weekGoalOf } from '../utils/pt';
 import { LOGS_KEEP } from '../services/session';
+import { CARDIO_DAY_IDX } from '../data/cardio';
+import { useCardioRec, useDayCardio } from '../hooks/useCardio';
+import { CardioRow } from './CardioRow';
 
 /** 큰 숫자 칸용 — '35분 12초'는 칸 폭을 넘어 두 줄로 꺾인다. 1분 넘으면 분만 */
 const fmtStatTime = (sec: number): string => (sec >= 60 ? tx('{v}분', { v: Math.round(sec / 60) }) : tx('{sec}초', { sec }));
@@ -243,6 +246,7 @@ function SummaryBody() {
         {skipped > 0 && (
           <Text style={s.skipped}>{tx('건너뛴 종목 {skipped}개', { skipped })}</Text>
         )}
+        <ThenCardio dayIdx={summary.dayIdx} onGo={() => setSummary(null)} />
       </ScrollView>
 
       {/* 방금 끝낸 사람이 할 일은 확인하고 닫기 — 채운 버튼은 그것 하나(12/25). 개인 기록은 위 상자를 누르면, 지난 기록은 오늘 · 내 몸 탭에 있다 */}
@@ -259,6 +263,25 @@ function SummaryBody() {
       </View>
       </Animated.View>
     </Animated.View>
+  );
+}
+
+/** 그날 루틴에 넣어 둔 유산소가 남았으면 이어서 할 길(2027-01-01). 오늘 이미 유산소를 했으면 없다 */
+function ThenCardio({ dayIdx, onGo }: { dayIdx?: number; onGo: () => void }) {
+  useThemeMode();
+  const router = useRouter();
+  const rec = useCardioRec();
+  const rows = useDayCardio(dayIdx ?? -1, rec);
+  const did = useAppStore((st) => st.logs.some((l) => l.dayIdx === CARDIO_DAY_IDX && l.date === localDate()));
+  if (!rows.length || did) return null;
+  return (
+    <View>
+      <Text style={s.section}>이어서 유산소</Text>
+      {rows.map((x, i) => (
+        <CardioRow key={x.id} c={x.c} steps={x.fit.steps} line={i > 0} onPress={() => { onGo(); router.push(`/routine/cardio/${x.id}` as never); }}
+          right={<Text style={s.goTxt}>하러 가기 ›</Text>} />
+      ))}
+    </View>
   );
 }
 
@@ -346,6 +369,7 @@ const s = themed(() => StyleSheet.create({
   prTag: { fontSize: 10, fontWeight: '800', color: colors.mid },
   exMeta: { fontSize: 11, color: colors.muted, marginTop: 3 },
   exSets: { fontSize: 11.5, color: colors.mid, textAlign: 'right', maxWidth: 130 },
+  goTxt: { fontSize: 13, fontWeight: '700', color: colors.ink },
   skipped: { fontSize: 12, color: colors.muted, marginTop: 6, textAlign: 'center' },
 
   foot: {

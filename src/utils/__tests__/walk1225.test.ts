@@ -32,7 +32,7 @@ test('화면 둘러보기: 건너뛰면 처음 보던 오늘로 돌아온다', (
 test('오늘 탭 유산소 줄: 다른 줄처럼 제목은 한 낱말, 설명은 잘리지 않는다', () => {
   const src = read('app/tabs/home.tsx');
   assert.match(src, /title="유산소"/);
-  assert.match(src, /t\('\{name\} · \{perWeek\}', \{ name: cRec\.routine\.name, perWeek: cRec\.perWeek \}\)/);
+  assert.match(src, /tr\(cardioTitle\(cardioNext\.c\)\)\} · \$\{cardioMeta\(cardioNext\.fit\.steps\)\}/);
   assert.match(src, /<Text style=\{s\.todaySub\} numberOfLines=\{2\}>/);
 });
 
