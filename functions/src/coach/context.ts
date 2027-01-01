@@ -13,6 +13,7 @@ import { mergeNotes, validNotes, type Note } from './memory';
 import { dietGate } from './dietGate';
 import { seenMonth } from '../engine/reach';
 import { DIET_WINDOW, type DietIn, type SigMeal } from './diet';
+import { CARDIO_DAY_IDX, cardioDays, cardioOf } from './cardio';
 import { lastOf, reqState, type LastReq, type ReqState } from './request';
 
 const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : Number(x));
@@ -96,7 +97,7 @@ export async function loadSignals(
       diet ? mealsOf(uid, 64).catch((e) => { logger.warn('coach meals failed', { uid, e: String(e) }); return null; }) : null,
     ]);
     const profile = (userS.get('profile') ?? {}) as {
-      days?: number; goal?: string; strategy?: string; env?: string; equip?: unknown; focus?: unknown;
+      days?: number; goal?: string; strategy?: string; env?: string; equip?: unknown; focus?: unknown; age?: unknown; height?: unknown; weight?: unknown;
     };
     const planDays = (planS.get('days') as unknown[] | undefined)?.length ?? 0;
     if (profile.goal === 'habit') delete profile.strategy;
@@ -110,8 +111,12 @@ export async function loadSignals(
         date: String(x.date ?? ''),
         createdAt: String(x.createdAt ?? ''),
         totalSets: num(x.totalSets) || 0,
-        exercises: (Array.isArray(x.exercises) ? x.exercises : []).map((e: { id?: unknown; best?: { w?: unknown; r?: unknown }; detail?: unknown }) => ({
+        dayIdx: typeof x.dayIdx === 'number' ? x.dayIdx : 0,
+        durationSec: num(x.durationSec) || 0,
+        exercises: (Array.isArray(x.exercises) ? x.exercises : []).map((e: { id?: unknown; best?: { w?: unknown; r?: unknown }; detail?: unknown; cardio?: unknown }) => ({
           id: String(e?.id ?? ''),
+          // 기구에 넣은 값 · 힘들었는지(2027-01-01) — 범위 안 숫자만
+          ...(x.dayIdx === CARDIO_DAY_IDX && e?.cardio ? { cardio: cardioOf(e.cardio) } : {}),
           best: e?.best ? { w: num(e.best.w), r: num(e.best.r) } : undefined,
           // 세트별 기록(앱 1.0 부터 저장) — 종목별 추이 판정에 쓴다
           sets: Array.isArray(e?.detail)
@@ -190,6 +195,7 @@ export async function loadSignals(
       exNames,
       kit: { env: typeof profile.env === 'string' ? profile.env : null, equip: str(profile.equip) },
       focusParts: str(profile.focus),
+      cardio: { age: Number(profile.age) || null, height: Number(profile.height) || null, weight: Number(profile.weight) || null, days: cardioDays(planS.get('days')) },
       body,
       diet: diet && mealsS ? { target: diet, meals: mealsS.docs.map((d) => mealOf(d.data())) } : null,
     });

@@ -24,6 +24,13 @@ export interface CardioVals {
 }
 export type CardioField = Exclude<keyof CardioVals, 'min'>;
 
+/** 유산소 한 번에 한 것(2027-01-01). 실제로 한 시간은 기록의 durationSec */
+export interface CardioDone {
+  steps: CardioVals[];
+  /** 1 가벼웠어요 · 2 적당했어요 · 3 힘들었어요 */
+  hard?: 1 | 2 | 3;
+}
+
 export interface CardioStep extends CardioVals {
   /** 기구에 넣을 값을 글로 — "경사 12 · 시속 4.8" (setText) */
   set: string;
