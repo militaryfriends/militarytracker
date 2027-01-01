@@ -845,10 +845,12 @@ async function workoutScreens(req: CallableRequest<CoachReq>) {
   const uid = req.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', '로그인이 필요합니다.');
   const cfg = await db.collection('serverConfig').doc('workoutPhoto').get();
-  const enabled = cfg.get('enabled') === true;
+  // 모두에게 열기 전에 관리자는 먼저 써 본다(진짜 화면을 얼마나 잘 읽는지 · 폰에서 영상이 열리는지)
+  const admin = cfg.get('enabled') === true && cfg.get('iosVideo') === true ? false : (await db.collection('users').doc(uid).get()).get('role') === 'admin';
+  const enabled = admin || cfg.get('enabled') === true;
   const photos = Array.isArray(req.data?.screens?.photos) ? req.data.screens.photos.slice(0, SCREENS_MAX) : [];
   const memo = str(req.data?.screens?.text, TEXT_MAX).replace(TAGS, '').trim();
-  if (!enabled || (!photos.length && !memo)) return { screens: { enabled, iosVideo: cfg.get('iosVideo') === true } };
+  if (!enabled || (!photos.length && !memo)) return { screens: { enabled, iosVideo: admin || cfg.get('iosVideo') === true } };
   const images = photos.map((p) => photoData(p as { data?: unknown; type?: unknown }));
   const { result } = await withQuota(
     uid, 'screens', false,
