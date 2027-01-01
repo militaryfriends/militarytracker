@@ -12,7 +12,7 @@ export interface TrackEntry extends Entry { days?: unknown }
 
 /**
  * 지금 어디까지 왔나
- *  before   명단 이메일(번호)로 가입했지만 아직 확인 전(이메일 인증 전 · 앱을 다시 켜기 전)
+ *  before   명단 이메일(번호)로 가입했지만 아직 확인 전(현황을 열면 서버가 확인한다 · 지금 이용 중이면 그 뒤에)
  *  ready    명단 확인됨, 결제 수단 등록 전
  *  free     결제 수단 등록 · 무료 기간 중      stopping 해지 예약(그날까지는 쓴다)
  *  paying   유료로 이용 중                      issue    결제 실패(스토어가 다시 시도하는 중)
