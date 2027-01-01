@@ -2,13 +2,15 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { LEGAL_NEXT_FROM } from '../../config/entitlements';
+import { LEGAL_NEXT_FROM, PRIVACY_NEXT_FROM } from '../../config/entitlements';
 
-const DAY = new Date(LEGAL_NEXT_FROM + 9 * 3600_000).toISOString().slice(0, 10); // 한국 날짜
-const pages = { terms: '1.2', privacy: '1.6' } as const;
+const kst = (at: number) => new Date(at + 9 * 3600_000).toISOString().slice(0, 10); // 한국 날짜
+const pages = { terms: ['1.2', kst(LEGAL_NEXT_FROM), '12월 31일'], privacy: ['1.7', kst(PRIVACY_NEXT_FROM), '1월 8일'] } as const;
+/** 1.6 에서 바뀐 점 표는 1.6 판에 남아 있다 */
+const V16 = () => readFileSync('public/privacy-1-6.html', 'utf8');
 
 test('두 글의 시행일이 앱이 알리는 날짜와 같고, 공고는 7일 전이다', () => {
-  for (const [name, v] of Object.entries(pages)) {
+  for (const [name, [v, DAY, until]] of Object.entries(pages)) {
     const src = readFileSync(`public/${name}.html`, 'utf8');
     const meta = src.match(/<div class="meta">([^<]+)<\/div>/)?.[1] ?? '';
     assert.match(meta, new RegExp(`시행일 ${DAY}`), name);
@@ -18,9 +20,8 @@ test('두 글의 시행일이 앱이 알리는 날짜와 같고, 공고는 7일 
     assert.doesNotMatch(src, /날짜 정하기/, name);
     // 무엇이 바뀌는지, 그 전까지 어느 판이 적용되는지
     assert.match(src, new RegExp(`버전 ${v.replace('.', '\\.')}에서 바뀌는 내용`), name);
-    assert.match(src, /12월 31일까지는 버전 1\.\d[이가] 적용됩니다/, name);
     // 그 전까지 적용되는 앞 버전도 읽을 수 있다
-    const prev = src.match(/12월 31일까지는 버전 (1\.\d)[이가] 적용됩니다\. <a href="\/([a-z]+-2026)">버전 \1 보기/);
+    const prev = src.match(new RegExp(`${until}까지는 버전 (1\\.\\d)[이가] 적용됩니다\\. <a href="/([a-z]+-[\\d-]+)">버전 \\1 보기`));
     assert.ok(prev, name);
     const old = readFileSync(`public/${prev[2]}.html`, 'utf8');
     assert.match(old, new RegExp(`<div class="meta">[^<]*버전 ${prev[1].replace('.', '\\.')}`), name);
@@ -46,7 +47,7 @@ test('가입한 뒤에도 설정에서 두 글을 열 수 있고, 바뀌기 전�
   const src = readFileSync('app/profile/settings.tsx', 'utf8');
   assert.match(src, /Linking\.openURL\(LEGAL\.terms\)/);
   assert.match(src, /Linking\.openURL\(LEGAL\.privacy\)/);
-  assert.match(src, /Date\.now\(\) < LEGAL_NEXT_FROM && <Text/);
+  assert.match(src, /Date\.now\(\) < PRIVACY_NEXT_FROM && <Text/);
 });
 
 test('휴대폰 번호로 사전 신청을 확인하는 화면이 있으면 방침에도 적혀 있다 — 원문은 저장하지 않고 해시로만', () => {
@@ -69,7 +70,8 @@ test('오류 · 비정상 종료 기록 — 무엇을 · 어디로 · 얼마나 
   const where = row(part(3), 'Expo (650 Industries, Inc.)');
   for (const w of ['제1항의 오류 · 비정상 종료 기록', '미국', '최대 93일']) assert.ok(where.includes(w), w);
   assert.match(part(4), /오류 · 비정상 종료 기록은 회원 정보와 연결하지 않아[^<]*최대 93일/);
-  assert.match(row(part(9), '오류 · 비정상 종료 기록'), /<td>모으지 않음<\/td>/);
+  assert.match(row(V16().split('<h2>9. ')[1], '오류 · 비정상 종료 기록'), /<td>모으지 않음<\/td>/);
+  assert.match(part(9), /오류 · 비정상 종료 기록은 2027년 1월 24일부터/);
   // IP 로 국가를 알 수 있으니 '위치정보를 전혀 수집하지 않는다'고 적지 않는다
   assert.doesNotMatch(src, /회사는 위치정보,/);
   assert.match(readFileSync('public/delete-account.html', 'utf8'), /모으는 앱의 오류 · 비정상 종료 기록은[^<]*최대 93일/);
@@ -78,7 +80,7 @@ test('오류 · 비정상 종료 기록 — 무엇을 · 어디로 · 얼마나 
 test('방침 1.6: 건강 앱 연동으로 워치 운동 기록을 읽는다고 적는다(1.1.4 빌드부터 읽는다) — 본문과 바뀐 점 표 둘 다', () => {
   const src = readFileSync('public/privacy.html', 'utf8');
   assert.match(src, /운동 기록\(종류 · 시작 · 끝 시각 · 거리 · 칼로리\)<\/strong>도 기기에서 읽어 화면에 보여 줄 뿐 회사 서버에 저장하지 않습니다/);
-  assert.match(src, /<td>워치 운동 기록\(건강 앱 연동\)<\/td><td>읽지 않음<\/td>/);
+  assert.match(V16(), /<td>워치 운동 기록\(건강 앱 연동\)<\/td><td>읽지 않음<\/td>/);
 });
 
 test('방침 1.6: 카카오톡 채널 문의 — 무엇을 · 누구에게 맡기고 · 얼마나 · 무엇이 바뀌는지 네 자리에 모두 적는다', () => {
@@ -87,7 +89,17 @@ test('방침 1.6: 카카오톡 채널 문의 — 무엇을 · 누구에게 맡�
   assert.match(part(1), /<tr><td>카카오톡 문의\(선택\)<\/td><td>[^<]*대화 내용[^<]*<\/td><td>[^<]*2027년 1월 1일부터/);
   assert.match(part(3), /카카오톡 채널로 주신 문의는 국내 사업자인 \(주\)카카오에 맡겨/);
   assert.match(part(4), /카카오톡 채널 문의 기록은 답변을 마친 날부터 3년/);
-  assert.match(part(9), /<tr><td>카카오톡 문의<\/td><td>없음<\/td>/);
+  assert.match(V16(), /<tr><td>카카오톡 문의<\/td><td>없음<\/td>/);
   // 국내 업체라 국외 이전 표에는 넣지 않는다
   assert.doesNotMatch(part(3).split('</table>')[0], /카카오/);
+});
+
+test('방침 1.7: 다른 앱 기록 가져오기 · 의견에 붙는 화면 · 유산소 — 본문과 바뀐 점 표에 모두, 앱의 동의 글과 같은 말', () => {
+  const src = readFileSync('public/privacy.html', 'utf8');
+  const part = (n: number) => src.split(`<h2>${n}. `)[1].split('<h2>')[0];
+  assert.match(part(1), /<tr><td>다른 앱 기록 가져오기\(선택\)<\/td><td>[^<]*기기 밖으로 나가지 않습니다[^<]*저장하지 않습니다/);
+  assert.match(part(3), /Anthropic, PBC[\s\S]*다른 앱 기록 가져오기"에서 골라낸 화면 · 캡처 · 붙여 넣은 글/);
+  assert.match(part(3), /<b>화면 전송 동의<\/b>를 따로 한 번 묻습니다/);
+  for (const w of ['다른 앱 기록 가져오기', '의견에 붙는 화면', 'AI 코치에 보내는 운동 기록']) assert.ok(part(9).includes(`<tr><td>${w}</td>`), w);
+  assert.match(readFileSync('src/services/importLogs.ts', 'utf8'), /외부 AI 서비스\(Anthropic, 미국\)/);
 });

@@ -39,7 +39,7 @@ import { openStoreReview } from '../../src/services/storeReview';
 import { openWithShot } from '../../src/services/feedbackShot';
 import { PlanLock, PlanTag, PlanTags } from '../../src/components/PlanMark';
 import { SUB_STATUS_LABEL, isProSub } from '../../src/utils/subscription';
-import { LEGAL, LEGAL_NEXT_FROM } from '../../src/config/entitlements';
+import { LEGAL, PRIVACY_NEXT_FROM } from '../../src/config/entitlements';
 import { manageSubscriptionUrl, openManageSubscription } from '../../src/services/billingService';
 import { useLeave } from '../../src/components/LeaveSheet';
 import {
@@ -457,7 +457,7 @@ export default function SettingsScreen() {
             <Text style={s.legalLink}>개인정보처리방침</Text>
           </PressableScale>
         </View>
-        {Date.now() < LEGAL_NEXT_FROM && <Text style={s.legalNext}>둘 다 1월 1일부터 바뀌어요. 눌러서 미리 보세요.</Text>}
+        {Date.now() < PRIVACY_NEXT_FROM && <Text style={s.legalNext}>개인정보처리방침이 1월 9일부터 바뀌어요. 눌러서 미리 보세요.</Text>}
       </Body>
       {leaveSheet}
     </Screen>
