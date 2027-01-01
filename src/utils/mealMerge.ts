@@ -4,6 +4,8 @@
  */
 import type { MealRecord } from '../types';
 
+/** 식단 탭에서 넘겨 볼 수 있는(적고 고칠 수 있는) 지난 날 수 */
+export const MEAL_BACK_DAYS = 30;
 /** 서버에서 한 번에 읽는 기록 수 — 30일 × 하루 8끼 */
 export const MEAL_READ_MAX = 240;
 /** 앱을 켠 동안 들고 있는 기록 수. 읽은 것(240)보다 넉넉해야 한다 — 80건이던 때는 하나 적을 때마다 지난 날들이 '기록 없음'이 됐다 */
