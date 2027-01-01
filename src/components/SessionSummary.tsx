@@ -30,6 +30,7 @@ import { LOGS_KEEP } from '../services/session';
 import { CARDIO_DAY_IDX } from '../data/cardio';
 import { useCardioRec, useDayCardio } from '../hooks/useCardio';
 import { CardioRow } from './CardioRow';
+import { canResume } from '../utils/resumeDone';
 
 /** 큰 숫자 칸용 — '35분 12초'는 칸 폭을 넘어 두 줄로 꺾인다. 1분 넘으면 분만 */
 const fmtStatTime = (sec: number): string => (sec >= 60 ? tx('{v}분', { v: Math.round(sec / 60) }) : tx('{sec}초', { sec }));
@@ -49,6 +50,8 @@ export default function SessionSummary() {
     warned.current = false;
     if (!prev?.saved || hadWarn) return;
     const st = useAppStore.getState();
+    // '이어서 하기'로 닫았다 — 아직 끝난 운동이 아니다
+    if (st.session) return;
     const lifted = st.logs.filter(trained);
     // 이 운동보다 먼저 적은 기록(나눠 담은 조각은 끝난 시각 뒤라 빠진다)
     const t0 = Date.parse(prev.endedAt ?? '');
@@ -164,7 +167,7 @@ function SummaryBody() {
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const heart = useWorkoutHeart(summary?.endedAt, summary?.durationSec);
+  const heart = useWorkoutHeart(summary?.heartEnd ?? summary?.endedAt, summary?.durationSec);
   const protein = useProteinLeft();
   /** 이 화면이 뜬 때 — '운동 완료'를 두 번 누르면 뜨자마자 '확인'이 눌려 결과를 못 봤다(12/31) */
   const shownAt = useRef(0);
@@ -246,6 +249,7 @@ function SummaryBody() {
         {skipped > 0 && (
           <Text style={s.skipped}>{tx('건너뛴 종목 {skipped}개', { skipped })}</Text>
         )}
+        <Resume left={summary.left ?? 0} />
         <ThenCardio dayIdx={summary.dayIdx} onGo={() => setSummary(null)} />
       </ScrollView>
 
@@ -263,6 +267,18 @@ function SummaryBody() {
       </View>
       </Animated.View>
     </Animated.View>
+  );
+}
+
+/** 실수로 끝냈을 때 돌아갈 길(2027-01-01). 다시 끝내면 같은 기록에 더해진다 */
+function Resume({ left }: { left: number }) {
+  useThemeMode();
+  const ok = useAppStore((st) => canResume(st.lastDone, st.logs, Date.now()));
+  if (!ok) return null;
+  return (
+    <PressableScale style={s.resume} accessibilityRole="button" onPress={() => useAppStore.getState().resumeDone()}>
+      <Text style={s.resumeTxt}>{left > 0 ? tx('이어서 하기 · {n}세트 남음', { n: left }) : tx('운동으로 돌아가기')}</Text>
+    </PressableScale>
   );
 }
 
@@ -369,6 +385,11 @@ const s = themed(() => StyleSheet.create({
   prTag: { fontSize: 10, fontWeight: '800', color: colors.mid },
   exMeta: { fontSize: 11, color: colors.muted, marginTop: 3 },
   exSets: { fontSize: 11.5, color: colors.mid, textAlign: 'right', maxWidth: 130 },
+  resume: {
+    minHeight: 48, marginTop: 14, borderRadius: 24, borderWidth: 1, borderColor: colors.line2,
+    alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16,
+  },
+  resumeTxt: { fontSize: 14, fontWeight: '700', color: colors.ink, textAlign: 'center' },
   goTxt: { fontSize: 13, fontWeight: '700', color: colors.ink },
   skipped: { fontSize: 12, color: colors.muted, marginTop: 6, textAlign: 'center' },
 

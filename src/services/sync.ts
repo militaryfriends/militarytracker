@@ -24,20 +24,7 @@ import { useAppStore } from '../stores/appStore';
 import { useAuthStore } from '../stores/authStore';
 import { nextStats } from '../utils/stats';
 import { exportWorkout } from './health';
-
-/** 저장 성공 후 stats 갱신 — 실패해도 로그는 이미 저장돼 있으니 조용히 넘긴다 */
-async function bumpStats(uid: string, saved: WorkoutLog): Promise<void> {
-  const { user, patchUser } = useAuthStore.getState();
-  if (!user || user.uid !== uid) return;
-  const { logs, pendingLogs } = useAppStore.getState();
-  const past = logs.filter((l) => l.createdAt !== saved.createdAt);
-  // 나눠 담은 기록(종목 30 · 세트 500 초과)의 이어진 조각은 운동 횟수에 더하지 않는다 — 한 번 운동은 한 번(12/21 통합 검수 S3-2)
-  const stats = nextStats(user.stats, saved, past, { countLog: !isSplitPart(saved, [...logs, ...pendingLogs]) });
-  patchUser({ stats });
-  await saveStats(uid, stats).catch(() => {});
-}
-
-type PersistResult = 'saved' | 'queued' | 'rejected';
+import { logUploader, type PersistResult } from '../utils/logUpload';
 
 /** 규칙 거부 · 잘못된 값 — 다시 올려도 같다 */
 const isRejected = (e: unknown) => {
@@ -49,45 +36,54 @@ const isRejected = (e: unknown) => {
 /** 이 실행에서 서버가 거절한 기록(createdAt) — 기기 대기열엔 남기되 같은 실행에서는 다시 올리지 않는다 */
 const rejectedThisRun = new Set<string>();
 
-/** 기록 한 건(규칙 크기 안) 올리기 */
-async function persistOne(uid: string, log: Omit<WorkoutLog, 'id'>): Promise<PersistResult> {
-  const { addLog, queuePending, dropPending } = useAppStore.getState();
-  try {
-    const saved = await saveWorkoutLog(log);
-    dropPending(log.createdAt);
-    addLog(saved);
-    // stats 는 실패해도 되는 값 — 기다리지 않는다(연결이 끊기면 '완료'가 여기서 멈췄다, 12/21 시스템 검수 5)
-    bumpStats(uid, saved).catch(() => {});
-    return 'saved';
-  } catch (e) {
-    // 12/21 규칙에 걸린 기록도 버리지 않는다 — 예전엔 대기열에서 지우고 기기 목록에도 안 넣어 그날 운동이 통째로 사라졌는데
-    // 화면은 "기기에만 기록했습니다"라고 했다. 이제 거절돼도 기기 대기열 · 목록에 남고 다음 실행에 다시 올린다.
-    queuePending(log);
-    // 화면에는 바로 보이게 — 동기화 전 표시용 임시 id
-    addLog({ ...log, id: `local-${log.createdAt}` });
-    if (isRejected(e)) {
-      console.warn('[persistLog] rejected', (e as FirestoreError)?.code);
-      // 거절 횟수는 실행마다 한 번만 센다 — 여러 번 거절되면 '보류'(자동 재시도에서 빠짐, 설정에서 다시 시도 · 지우기, 12/21 통9)
-      if (!rejectedThisRun.has(log.createdAt)) useAppStore.getState().markRejected(log.createdAt);
-      rejectedThisRun.add(log.createdAt);
-      return 'rejected';
-    }
-    return 'queued';
-  }
+/** 저장 성공 후 stats 갱신 — 실패해도 로그는 이미 저장돼 있으니 조용히 넘긴다. prior = 이 기록으로 전에 센 볼륨(이어서 한 운동) */
+function bumpStats(uid: string, saved: WorkoutLog, prior: number | undefined): void {
+  const { user, patchUser } = useAuthStore.getState();
+  if (!user || user.uid !== uid) return;
+  const { logs, pendingLogs } = useAppStore.getState();
+  const past = logs.filter((l) => l.createdAt !== saved.createdAt);
+  // 나눠 담은 기록(종목 30 · 세트 500 초과)의 이어진 조각은 운동 횟수에 더하지 않는다 — 한 번 운동은 한 번(12/21 통합 검수 S3-2)
+  const again = prior !== undefined;
+  const stats = nextStats(user.stats, again ? { ...saved, totalVolume: saved.totalVolume - prior } : saved, past,
+    { countLog: !again && !isSplitPart(saved, [...logs, ...pendingLogs]) });
+  patchUser({ stats });
+  // 기다리지 않는다(연결이 끊기면 '완료'가 여기서 멈췄다, 12/21 시스템 검수 5)
+  saveStats(uid, stats).catch(() => {});
 }
+
+/** 한 건 올리기 — 차례와 까닭은 utils/logUpload.ts */
+const upload = logUploader({
+  save: saveWorkoutLog,
+  find: findLogByCreatedAt,
+  pending: () => useAppStore.getState().pendingLogs,
+  queue: (log) => useAppStore.getState().queuePending(log),
+  drop: (at) => useAppStore.getState().dropPending(at),
+  addLog: (log) => useAppStore.getState().addLog(log),
+  openAt: () => useAppStore.getState().session?.finishingAt,
+  count: bumpStats,
+  counted: () => useAppStore.getState().counted,
+  setCounted: (at, volume) => useAppStore.getState().setCounted(at, volume),
+  isRejected,
+  onReject: (log, e) => {
+    console.warn('[persistLog] rejected', (e as FirestoreError)?.code);
+    // 거절 횟수는 실행마다 한 번만 센다 — 여러 번 거절되면 '보류'(자동 재시도에서 빠짐, 설정에서 다시 시도 · 지우기, 12/21 통9)
+    if (!rejectedThisRun.has(log.createdAt)) useAppStore.getState().markRejected(log.createdAt);
+    rejectedThisRun.add(log.createdAt);
+  },
+});
 
 /**
  * 서버 규칙(종목 30 · 세트 500) 안으로 나눠서 올린다(logSplit). 나눌 땐 조각들을 먼저 대기열에 넣어 둔다 —
  * 첫 조각은 원래 기록과 같은 createdAt 이라 그 자리를 바꾸고, 중간에 앱이 꺼져도 남은 조각이 기기에 있다.
  */
-async function persistParts(uid: string, log: Omit<WorkoutLog, 'id'>): Promise<PersistResult> {
+async function persistParts(uid: string, log: Omit<WorkoutLog, 'id'>, fromQueue = false): Promise<PersistResult> {
   const parts = splitLogForRules(log);
-  if (parts.length === 1 && parts[0] === log) return persistOne(uid, log);
+  if (parts.length === 1 && parts[0] === log) return upload.one(uid, log, fromQueue);
   const { queuePending } = useAppStore.getState();
   parts.forEach((p) => queuePending(p));
   let out: PersistResult = 'saved';
   for (const p of parts) {
-    const r = await persistOne(uid, p);
+    const r = await upload.one(uid, p);
     if (r === 'queued') return 'queued'; // 오프라인 — 남은 조각은 대기열에서 다음 기회에
     if (r === 'rejected') out = 'rejected';
   }
@@ -101,22 +97,18 @@ async function persistParts(uid: string, log: Omit<WorkoutLog, 'id'>): Promise<P
 export async function persistLog(uid: string, log: Omit<WorkoutLog, 'id'>): Promise<boolean> {
   // 건강 앱에 보내기 — 서버 저장과 따로(오프라인이어도 기기 안에서 된다), 기다리지 않는다
   exportWorkout(uid, log).catch(() => {});
+  // 이어서 한 운동의 옛 내용이 대기열에 있으면 먼저 새것으로 바꾼다 — 돌고 있던 올리기가 옛것으로 덮지 않게(utils/logUpload.ts)
+  const { pendingLogs, queuePending } = useAppStore.getState();
+  if (pendingLogs.some((l) => l.createdAt === log.createdAt)) queuePending(log);
   return (await persistParts(uid, log)) === 'saved';
 }
 
-/** 대기 기록 한 건 올리기 — 이미 서버에 있으면(타임아웃 뒤 SDK 큐가 커밋 · 예전 버전의 무작위 id) 그걸로 대체 */
-async function uploadPending(uid: string, log: Omit<WorkoutLog, 'id'>): Promise<PersistResult> {
-  const { addLog, dropPending } = useAppStore.getState();
-  const existing = await findLogByCreatedAt(uid, log.createdAt).catch(() => null);
-  if (existing) {
-    dropPending(log.createdAt);
-    addLog(existing);
-    await bumpStats(uid, existing);
-    return 'saved';
-  }
-  exportWorkout(uid, log).catch(() => {});
-  return persistParts(uid, log);
-}
+/** 대기 기록 한 건 올리기(utils/logUpload.ts) */
+const uploadPending = (uid: string, log: Omit<WorkoutLog, 'id'>): Promise<PersistResult | 'skip'> =>
+  upload.pending(uid, log.createdAt, (now) => {
+    exportWorkout(uid, now).catch(() => {});
+    return persistParts(uid, now, true);
+  });
 
 /** 지금 도는 올리기(한 번에 하나) — 겹쳐 부르면 같은 약속을 돌려준다(다 끝난 뒤의 상태를 보게) */
 let flushing: Promise<void> | null = null;

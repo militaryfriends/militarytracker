@@ -3,6 +3,7 @@
  * 부르는 곳은 revenuecat.ts 하나. 앱 시험(src/utils/__tests__/subFlow1225.test.ts)이 이 파일을 직접 읽는다.
  */
 import type { Subscription } from './subPure';
+import { addMonth } from './eventPure';
 import { isMaxProduct, isProSub, isStoreSub } from './subPure';
 
 export interface RcEntitlement {
@@ -97,6 +98,9 @@ export function nextStoreSub(cur: Subscription, s: RcSubscriber, now = Date.now(
   const granted = live && !isStoreSub(cur) && cur.plan === 'max' && isProSub(cur, now) ? cur.expiresAt ?? undefined : undefined;
   const maxUntil = later(cur.maxUntil, granted);
   const free = rs.period_type === 'trial' || rs.price?.amount === 0;
+  // 아이폰에서 받은 이벤트 1개월은 지금 기간이 끝나는 날 시작된다(eventPure.ts). 그때까지 애플은 옛 날짜를 주므로 여기서 한 달을 더한다 —
+  // 화면 · 알림이 '내일부터 결제돼요'라고 하지 않게. 해지 예약하면 그 1개월도 오지 않으니 애플 날짜 그대로다
+  const ahead = live && !!expires && rs.store === 'app_store' && !rs.unsubscribe_detected_at && !!cur.bonusFrom && Math.abs(ms(expires) - ms(cur.bonusFrom)) < 86_400_000;
 
   return {
     tier: live ? 'pro' : 'free',
@@ -105,13 +109,15 @@ export function nextStoreSub(cur: Subscription, s: RcSubscriber, now = Date.now(
       : rs.unsubscribe_detected_at ? 'canceled'
       : free ? 'trial'
       : 'active',
-    expiresAt: expires,
+    expiresAt: ahead ? addMonth(expires!) : expires,
     source: rs.store === 'play_store' ? 'android' : rs.store === 'app_store' ? 'ios' : cur.source,
     productId: product,
     trialUsed: cur.trialUsed || free,
     ...(waitlist ? { waitlist } : {}),
     ...(cur.waitlistDays ? { waitlistDays: cur.waitlistDays } : {}),
     ...(cur.waitlistFrom ? { waitlistFrom: cur.waitlistFrom } : {}),
+    ...(cur.bonusDays ? { bonusDays: cur.bonusDays } : {}),
+    ...(cur.bonusFrom ? { bonusFrom: cur.bonusFrom } : {}),
     ...(live && isMax ? { plan: 'max' as const } : {}),
     ...(maxUntil ? { maxUntil } : {}),
   };
@@ -124,6 +130,6 @@ export function nextStoreSub(cur: Subscription, s: RcSubscriber, now = Date.now(
  */
 export const answeredLater = (cur: Subscription, askedAt: string): boolean => ms(cur.checkedAt) > ms(askedAt);
 
-const FIELDS = ['tier', 'status', 'expiresAt', 'source', 'productId', 'trialUsed', 'waitlist', 'waitlistDays', 'waitlistFrom', 'plan', 'maxUntil'] as const;
+const FIELDS = ['tier', 'status', 'expiresAt', 'source', 'productId', 'trialUsed', 'waitlist', 'waitlistDays', 'waitlistFrom', 'plan', 'maxUntil', 'bonusDays', 'bonusFrom'] as const;
 /** 저장된 값과 같은가(updatedAt · checkedAt 은 빼고) */
 export const sameSub = (a: Omit<Subscription, 'updatedAt'>, b: Omit<Subscription, 'updatedAt'>): boolean => FIELDS.every((k) => a[k] === b[k]);

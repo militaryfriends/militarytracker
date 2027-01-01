@@ -8,6 +8,7 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { keepPriceOf } from '../config/entitlements';
+import { cancelEndsAt } from '../utils/eventBonus';
 import type { Subscription } from '../types';
 import { normalizeSub } from '../utils/subscription';
 import { getOfferings, openManageSubscription } from './billingService';
@@ -73,7 +74,7 @@ export async function openManage(url: string, raw: Subscription, show: (l: Leavi
     if (!wrote) { openManageSubscription(url); return; }
     const goal = goalNow();
     show({
-      url, did: didEver(), running: !!goal, reached: !!goal?.reached, until: Date.parse(sub.expiresAt ?? '') > Date.now() ? sub.expiresAt : null,
+      url, did: didEver(), running: !!goal, reached: !!goal?.reached, until: Date.parse(sub.expiresAt ?? '') > Date.now() ? cancelEndsAt(sub) : null,
       keep: list ? keepPriceOf(sub.productId, list, localDate()) : null,
     });
   } finally {

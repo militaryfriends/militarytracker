@@ -55,8 +55,9 @@ export function didIn(logs: readonly WorkoutLog[], o: DidIn): Did | null {
 export const usedWell = (workouts: number, days: number): boolean => workouts >= Math.max(3, Math.round(days / 7));
 
 /** 무료 기간이 시작된 때. 구독 정보에는 끝나는 날만 있어 받은 길이만큼 거슬러 간다(대기자 3개월 · 1개월, 그 밖은 14일) */
-export function trialStart(sub: Pick<Subscription, 'productId' | 'expiresAt' | 'waitlist' | 'waitlistDays'>): number | null {
-  const end = Date.parse(sub.expiresAt ?? '');
+export function trialStart(sub: Pick<Subscription, 'productId' | 'expiresAt' | 'waitlist' | 'waitlistDays' | 'bonusFrom'>): number | null {
+  // 이벤트로 1개월을 더한 사람은 더하기 전의 날에서 거슬러 간다
+  const end = Date.parse(sub.bonusFrom ?? sub.expiresAt ?? '');
   if (!Number.isFinite(end)) return null;
   const base = (sub.productId ?? '').split(':')[0];
   const wait = base === WAITLIST_IOS.m3 ? 'm3' : base === WAITLIST_IOS.m1 ? 'm1' : sub.waitlist === 'claimed' ? offerOf(sub.waitlistDays) : null;

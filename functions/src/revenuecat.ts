@@ -52,6 +52,22 @@ async function fetchSubscriber(uid: string, key: string, timeoutMs: number): Pro
 }
 
 /**
+ * 구글 구독의 다음 결제일을 그날까지 미룬다(eventBonus.ts). 일수가 아니라 날짜로 보내 같은 요청이 두 번 가도 한 번만 늘어난다.
+ * 상품 이름은 요금제 이름(:) 앞까지만. https://www.revenuecat.com/docs/api-v1/transactions
+ */
+export async function deferGoogle(uid: string, productId: string, untilMs: number, timeoutMs = 7_000): Promise<void> {
+  const key = await secretKey();
+  if (!key) throw new Error('no store key');
+  const res = await fetch(`${API}${encodeURIComponent(uid)}/subscriptions/${encodeURIComponent(productId.split(':')[0])}/defer`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ expiry_time_ms: Math.round(untilMs) }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 300)}`);
+}
+
+/**
  * RevenueCat 의 지금 상태로 users/{uid}.sub 를 맞춘다(무엇으로 바꿀지는 storePure.ts).
  * 스토어 구독이 없으면 지금 sub 를 건드리지 않는다(체험 · 코드 · 대기자 혜택은 그대로).
  * 답을 받은 뒤에 문서를 읽고 한 트랜잭션으로 쓴다 — 기다리는 사이 바뀐 값(대기자 확인 등)을 옛 값으로 덮지 않게.

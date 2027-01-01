@@ -41,6 +41,10 @@ export interface Subscription {
   plan?: 'max';
   /** 이 시각까지는 맥스(테스터 — 12월 코드 · 관리자 지급) */
   maxUntil?: string;
+  /** 이벤트로 더 받을 일수(2027-01-01). bonusFrom 이 없으면 아직 안 더했다(utils/eventBonus.ts) */
+  bonusDays?: number;
+  /** 더했을 때의 끝나는 날 — 이날부터 더 받은 기간. expiresAt 은 더한 뒤의 날 */
+  bonusFrom?: string;
 }
 
 /**
@@ -230,6 +234,8 @@ export interface SessionSummary {
   saved: boolean;
   /** 끝난 시각(로그 createdAt) — 건강 앱에서 운동 중 심박을 찾을 때 */
   endedAt?: string;
+  /** 이어서 하고 다시 끝낸 시각 — 심박을 찾을 때만(endedAt 은 기록의 이름표라 처음 끝낸 때다) */
+  heartEnd?: string;
   /** 기록이 들어간 날(시작한 날) — 자정을 넘겨 끝내면 오늘과 다르다 */
   date?: string;
   /** 어느 날 루틴이었나 — 그날의 유산소를 이어서 권한다. 한 번만 하기(−1) · 옛 저장본에는 없을 수 있다 */

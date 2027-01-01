@@ -53,6 +53,7 @@ import { localDate } from '../../src/services/workoutService';
 import { useResting } from '../../src/hooks/useResting';
 import { useScreenSize } from '../../src/ui/screenSize';
 import { TabFade } from '../../src/components/TabBar';
+import { canResume, setsLeft } from '../../src/utils/resumeDone';
 import { fmtDate, t, tr } from '../../src/i18n';
 
 const DOW = ['월', '화', '수', '목', '금', '토', '일'];
@@ -95,6 +96,7 @@ export default function HomeScreen() {
   // PT 받는 날(1/1) — 요일을 정한 사람에게만 나온다(utils/pt.ts)
   const ptWeek = useAppStore((s) => s.ptWeek);
   const ptSmart = useAppStore((s) => s.ptSmart);
+  const lastDone = useAppStore((s) => s.lastDone);
   const nextPick = useNextPick(true);
   /** PT 날에 개인운동 칸을 폈나 */
   const [alsoMine, setAlsoMine] = useState(false);
@@ -198,6 +200,8 @@ export default function HomeScreen() {
   const restTop = low && resting && !going;
   // 오늘 운동을 끝냈고 다른 날도 안 골랐다 — 카드는 '한 운동'을 보여 준다
   const finished = mineDone && !dayPicked;
+  // 세트를 남기고 끝냈으면 '다음 운동' 대신 그 운동으로 돌아갈 길을 먼저 준다 — 실수로 끝내면 더 적을 수 없었다(2027-01-01)
+  const resume = finished && !going && !!lastDone && setsLeft(lastDone) > 0 && canResume(lastDone, logs, Date.now());
   // 그림 자리 — 그날 종목 가운데 영상이나 사진이 있는 첫 종목. 첫 종목이 글로 안내하는 종목이면 '하체'라는 글자만 떠서 요일 이름과 어긋났다(12/26)
   const firstId = fit.items[0]?.id ?? dayIds[0];
   const picId = fit.items.find((x) => mediaRank(media, x.id) < 2)?.id ?? null;
@@ -292,11 +296,11 @@ export default function HomeScreen() {
               </View>
               <PressableScale
                 style={[s.go, mineDone && s.goDone]}
-                onPress={() => { if (going) undockSession(); else startSession(dayIdx); }}
-                accessibilityLabel={going ? t('운동으로 돌아가기') : mineDone ? t('다음 운동 {name} 미리 하기', { name: day.name }) : t('{name} 운동 시작', { name: day.name })}
+                onPress={() => { if (going) undockSession(); else if (!resume || !useAppStore.getState().resumeDone()) startSession(dayIdx); }}
+                accessibilityLabel={going ? t('운동으로 돌아가기') : resume ? t('이어서 하기') : mineDone ? t('다음 운동 {name} 미리 하기', { name: day.name }) : t('{name} 운동 시작', { name: day.name })}
               >
                 {mineDone ? null : <Ionicons name="play" size={15} color={colors.onRed} />}
-                <Text style={[s.goTxt, mineDone && s.goDoneTxt]}>{going ? '돌아가기' : mineDone ? '다음 운동' : '시작'}</Text>
+                <Text style={[s.goTxt, mineDone && s.goDoneTxt]}>{going ? '돌아가기' : resume ? '이어서 하기' : mineDone ? '다음 운동' : '시작'}</Text>
               </PressableScale>
             </View>
             <View style={s.focusRow}>
