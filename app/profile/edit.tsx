@@ -245,6 +245,12 @@ export default function ProfileEditScreen() {
                   ? t('최근 체중 기록의 추세값 {trend}kg 으로 계산했습니다. 위 몸무게는 기준값입니다.', { trend: eff.trend })
                   : '저장하면 식단 목표치가 이 값으로 갱신됩니다.'}
               </Text>
+              {/* 숫자를 직접 정하고 싶은 사람(1/1 의견) — 고치던 것이 있으면 먼저 저장하게 숨긴다 */}
+              {!changed ? (
+                <PressableScale hitSlop={8} style={s.ownRow} onPress={() => { touched.current = false; router.push('/kcal' as never); }} accessibilityRole="button">
+                  <Text style={s.ownTxt}>{st.kcalSet.own ? '직접 정한 목표예요 · 고치기' : '목표 칼로리 직접 정하기'} ›</Text>
+                </PressableScale>
+              ) : null}
             </View>
           )}
 
@@ -411,5 +417,7 @@ const s = themed(() => StyleSheet.create({
     borderWidth: 1, borderColor: colors.line2, marginTop: 14,
   },
   calcTxt: { fontSize: 13, color: colors.ink, fontWeight: '600' },
+  ownRow: { minHeight: 36, justifyContent: 'center', alignSelf: 'flex-start', marginTop: 4 },
+  ownTxt: { fontSize: 13, fontWeight: '700', color: colors.ink },
   calcSub: { fontSize: 11, color: colors.muted, marginTop: 5 },
 }));

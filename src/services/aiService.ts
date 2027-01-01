@@ -278,7 +278,7 @@ export async function generateDiet(
             allergy: p.allergy || '없음',
             lang: getLang(),
           }
-        : { projectId, allergy: p.allergy || '없음', lang: getLang() },
+        : { projectId, allergy: p.allergy || '없음', lang: getLang(), ...(p.ownKcal ? { ownKcal: p.ownKcal } : {}) },
     ));
     const j = normalizeDiet(res.data);
     if (j) return { ...j, src: 'AI', food, createdAt: new Date().toISOString() };
