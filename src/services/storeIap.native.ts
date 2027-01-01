@@ -178,7 +178,7 @@ export async function buyEventMonth(uid: string, productId: string): Promise<'do
   if (Platform.OS !== 'ios') return 'missing';
   const p = await ensure(uid);
   const product = (await p.getProducts([productId])).find((x) => x.identifier === productId);
-  const d = product?.discounts?.find((x) => x.identifier === EVENT_IOS);
+  const d = product?.discounts?.find((x) => x.identifier === EVENT_IOS[productId]);
   if (!product || !d || d.price !== 0 || d.periodUnit !== 'MONTH' || d.periodNumberOfUnits * Math.max(1, d.cycles) !== 1) return 'missing';
   const signed = await p.getPromotionalOffer(product, d).catch(() => undefined);
   if (!signed) return 'missing';
