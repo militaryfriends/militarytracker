@@ -54,6 +54,23 @@ export function searchRoutines<T extends Routine>(list: readonly T[], query: str
   });
 }
 
+/**
+ * 종목 추가에서 유산소 찾기(2027-01-01) — 이름이나 기구가 맞는 것이 있으면 그것만('러닝머신'에 계단 · 자전거가 섞이지 않게), 없으면 흔히 찾는 말로.
+ * like = 그 말로 떠올린 유산소의 id(utils/exSearch.ts cardioFor) : '트레드밀'처럼 이름에 없는 말은 같은 기구의 것을 준다
+ */
+export function findCardio(list: readonly CardioRoutine[], query: string, like: string | null): CardioRoutine[] {
+  const q = query.trim().replace(/\s+/g, '');
+  const own = list.filter((c) => [c.name, MACHINE_LABEL[c.machine], ...(c.machine === 'walk' ? ['러닝머신'] : [])].some((x) => x.replace(/\s+/g, '').includes(q))); // i18n-skip
+  if (own.length) return own;
+  const near = list.find((c) => c.id === like)?.machine;
+  // '유산소'처럼 기구를 가리키지 않는 말은 전부
+  if (near && !/유산소|cardio|有酸素|有氧/i.test(query)) { // i18n-skip
+    const run = (m: CardioRoutine['machine']) => (m === 'treadmill' || m === 'incline' || m === 'walk' ? 'run' : m);
+    return list.filter((c) => run(c.machine) === run(near));
+  }
+  return searchCardio(list, query);
+}
+
 /** 유산소 — 이름 · 기구 · 흔히 찾는 말 */
 export function searchCardio(list: readonly CardioRoutine[], query: string): CardioRoutine[] {
   const q = query.trim().replace(/\s+/g, '');

@@ -16,6 +16,7 @@ import { WorkoutLog, WeightRecord, SetDetail } from '../types';
 import { stableDocId } from '../utils/merge';
 import { isDocServerConfirmed } from '../utils/serverTruth';
 import { PT_EX, normPt } from '../utils/pt';
+import { normCardio } from '../utils/cardioFit';
 
 const nowIso = () => new Date().toISOString();
 
@@ -144,6 +145,7 @@ export function normalizeLog(id: string, data: Record<string, unknown>): Workout
         ? { w: Number(x.best.w) || 0, r: Number(x.best.r) }
         : undefined;
     const pt = x.id === PT_EX ? normPt(x.pt) : undefined;
+    const cardio = x.cardio ? normCardio(x.cardio) : undefined;
     return {
       id: x.id,
       sets: Math.max(0, Number(x.sets) || 0),
@@ -152,6 +154,7 @@ export function normalizeLog(id: string, data: Record<string, unknown>): Workout
       ...(detail ? { detail } : {}),
       ...(best ? { best } : {}),
       ...(pt ? { pt } : {}),
+      ...(cardio ? { cardio } : {}),
     };
   });
   return {

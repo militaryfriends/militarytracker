@@ -250,6 +250,9 @@ export async function healthHeart(uid: string | null | undefined, start: Date, e
 function kindOf(log: Pick<WorkoutLog, 'dayIdx' | 'exercises'>): WorkoutKind {
   if (log.dayIdx !== CARDIO_DAY_IDX) return 'strength';
   const m = cardioById(log.exercises[0]?.id ?? '')?.machine;
+  // 러닝머신에서 걸었으면 걷기로 — 넣은 속도가 모두 시속 7 아래일 때
+  const at = log.exercises[0]?.cardio?.steps;
+  if (m === 'treadmill' && at?.length && at.every((x) => (x.kmh ?? 0) < 7)) return 'walk';
   return m === 'stair' ? 'stair' : m === 'treadmill' ? 'run' : m === 'bike' ? 'bike' : 'walk';
 }
 

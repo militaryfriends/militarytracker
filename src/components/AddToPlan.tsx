@@ -17,6 +17,9 @@ import { useAuthStore } from '../stores/authStore';
 import { commitPlan } from '../services/sync';
 import { addExercise, removeExercise, MAX_DAY_EX } from '../utils/planAddons';
 import { addedWords } from '../utils/dayWords';
+import { isCardioId } from '../data/cardio';
+import { addCardio, cardioDayOf, removeCardio } from '../utils/cardioDay';
+import { useCardioRec } from '../hooks/useCardio';
 import type { Plan } from '../types';
 import { t } from '../i18n';
 
@@ -28,6 +31,10 @@ export function AddToPlan({ exId }: { exId: string }) {
   const [open, setOpen] = useState(false);
   /** 방금 넣은 날 */
   const [put, setPut] = useState<number | null>(null);
+  // 유산소도 같은 단추로 넣는다(2027-01-01) — 종목 목록이 아니라 그날의 유산소 칸에
+  const rec = useCardioRec();
+  const cardio = isCardioId(exId);
+  const has = (i: number): boolean => (cardio ? cardioDayOf(plan, i, rec).some((x) => x.id === exId) : !!plan?.days[i]?.ids.includes(exId));
   if (!uid || !plan?.days.length) return null;
 
   const save = (fn: (p: Plan) => Plan) => {
@@ -36,27 +43,27 @@ export function AddToPlan({ exId }: { exId: string }) {
     });
   };
   const add = (i: number) => {
-    if (plan.days[i].ids.length >= MAX_DAY_EX) { showAlert('종목 추가', t('하루 루틴에 종목은 {v}개까지 넣을 수 있어요.', { v: MAX_DAY_EX })); return; }
-    save((p) => addExercise(p, i, exId));
+    if (!cardio && plan.days[i].ids.length >= MAX_DAY_EX) { showAlert('종목 추가', t('하루 루틴에 종목은 {v}개까지 넣을 수 있어요.', { v: MAX_DAY_EX })); return; }
+    save((p) => (cardio ? addCardio(p, i, exId, rec) : addExercise(p, i, exId)));
     haptic.success();
     setOpen(false);
     setPut(i);
   };
 
-  if (put !== null && plan.days[put]?.ids.includes(exId)) {
+  if (put !== null && has(put)) {
     return (
       <View style={s.done}>
         <PressableScale haptic="select" hitSlop={10} style={s.go} onPress={() => router.navigate(`/tabs/plan?day=${put}`)} accessibilityRole="link">
           <Text style={s.goTxt}>{addedWords(plan.days[put].name)} ›</Text>
         </PressableScale>
         <PressableScale hitSlop={10} accessibilityRole="button"
-          onPress={() => { save((p) => removeExercise(p, put, p.days[put]?.ids.indexOf(exId) ?? -1)); setPut(null); }}>
+          onPress={() => { save((p) => (cardio ? removeCardio(p, put, exId, rec) : removeExercise(p, put, p.days[put]?.ids.indexOf(exId) ?? -1))); setPut(null); }}>
           <Text style={s.undo}>되돌리기</Text>
         </PressableScale>
       </View>
     );
   }
-  if (plan.days.some((d) => d.ids.includes(exId))) return null;
+  if (plan.days.some((_, i) => has(i))) return null;
   if (!open) return <GhostBtn label="내 플랜에 넣기" onPress={() => setOpen(true)} style={s.btn} />;
   return (
     <View style={s.box}>

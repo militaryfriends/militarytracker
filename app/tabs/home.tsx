@@ -26,12 +26,14 @@ import { useAuthStore } from '../../src/stores/authStore';
 import { TodayTip, useTipInView } from '../../src/components/TodayTip';
 import { WidgetCard } from '../../src/components/WidgetCard';
 import { doneIds } from '../../src/utils/guidePick';
-import { CARDIO_DAY_IDX } from '../../src/data/cardio';
+import { CARDIO_DAY_IDX, cardioTitle } from '../../src/data/cardio';
 import { PtToday } from '../../src/components/PtToday';
 import { ptWhy } from '../../src/components/PtWords';
 import { careDay } from '../../src/utils/todayFit';
 import { isPt, ptDays, ptOf, weekGoalOf } from '../../src/utils/pt';
-import { cardioRec, cardioStrategy } from '../../src/utils/cardioRec';
+import { cardioStrategy } from '../../src/utils/cardioRec';
+import { useCardioRec, useDayCardio } from '../../src/hooks/useCardio';
+import { cardioMeta } from '../../src/components/CardioRow';
 import { STRATEGY } from '../../src/utils/projection';
 import { exById } from '../../src/data/exercises';
 import ExerciseMedia from '../../src/components/ExerciseMedia';
@@ -72,7 +74,6 @@ export default function HomeScreen() {
   const project = useAppStore((s) => s.project);
   const meals = useAppStore((s) => s.meals);
   // 훅은 아래의 이른 return 들보다 앞에(1/1) — 뒤에 두면 플랜이 도착하는 순간 · 로그아웃하는 순간 화면이 멈춘다
-  const cardioPick = useAppStore((s) => s.cardioPick);
   const { width, height } = useScreenSize();
   // 키가 작은 폰(아이폰 SE 등)에서는 사전 신청 물음을 '오늘 할 일' 아래로. 위에 있으면 '시작'이 탭 바 뒤로 밀린다.
   // 처음 크기로 정해 둔다 : 번호를 적다 자판이 올라와 높이가 줄어도 열린 창이 닫히지 않게(12/30)
@@ -117,6 +118,10 @@ export default function HomeScreen() {
   // 종목 수 · 세트 · 분 — '운동 조절' 에서 고른 것(아픈 곳 · 시간 · 컨디션)까지 얹어, '시작'을 누르면 나오는 그대로(12/25)
   const dayIds = useDayIds(dayIdx);
   const fit = useTodayFit(dayIds);
+  // 오늘 할 유산소(2027-01-01) — 그날 루틴에 들어 있는 것. 오늘 운동을 끝내면 다음 차례로 넘어가니, 그때는 방금 끝낸 날의 것
+  const cRec = useCardioRec(fit.today.pain);
+  const ranIdx = logs.find((l) => l.date === localDate(new Date()) && l.dayIdx >= 0 && l.totalSets > 0)?.dayIdx;
+  const cardio = useDayCardio(ranIdx !== undefined && !dayPicked && ranIdx < planDays ? ranIdx : dayIdx, cRec, fit.today.pain);
 
   const planChecked = useAuthStore((st) => st.planChecked);
   const loading = !plan && (hydrating || !planChecked || !hasHydrated());
@@ -223,9 +228,10 @@ export default function HomeScreen() {
     : undefined;
   const dateLine = fmtDate(new Date(), { month: 'long', day: 'numeric' });
   // 감량 방식이면 유산소 한 줄(2026-12-05) — 체크 칸 수(2)는 그대로, 보러 가는 줄
-  const cRec = cardioRec(profile, project, fit.today.pain, cardioPick);
-  const cardioToday = logs.filter((l) => l.date === todayStr && l.dayIdx === CARDIO_DAY_IDX)
-    .reduce((a, l) => a + l.durationSec, 0);
+  const cardioLogs = logs.filter((l) => l.date === todayStr && l.dayIdx === CARDIO_DAY_IDX);
+  const cardioToday = cardioLogs.reduce((a, l) => a + l.durationSec, 0);
+  // 아직 안 한 것. 추천은 무엇이든 하나 했으면 한 것으로 친다(천국의 계단 대신 걸었어도)
+  const cardioNext = cardio.find((x) => (x.auto ? !cardioLogs.length : !cardioLogs.some((l) => l.exercises[0]?.id === x.id)));
 
   const whyPt = ptWhy(nextPick, careDay());
 
@@ -341,11 +347,12 @@ export default function HomeScreen() {
           <TodayRow done={weighed} title="체중 기록" onPress={() => router.push('/tabs/my?weigh=1')}
             sub={lastW ? t('최근 {kg}kg · {m}월 {d}일', { kg: lastW.kg, m: Number(lastW.date.slice(5, 7)), d: Number(lastW.date.slice(8, 10)) }) : '기록하면 지금 몸이 바로 바뀌어요'} />
           <View style={s.sep} />
-          {cRec ? (
+          {cardio.length || cardioToday > 0 ? (
             <>
-              <TodayRow icon={cardioToday > 0 ? 'checkmark-circle' : 'walk-outline'} title="유산소"
-                onPress={() => router.push(`/routine/cardio/${cRec.routine.id}`)}
-                sub={cardioToday > 0 ? t('오늘 {v}분 완료', { v: Math.max(1, Math.round(cardioToday / 60)) }) : t('{name} · {perWeek}', { name: cRec.routine.name, perWeek: cRec.perWeek })} />
+              <TodayRow icon={cardioToday > 0 && !cardioNext ? 'checkmark-circle' : 'walk-outline'} title="유산소"
+                onPress={() => router.push((cardioNext ? `/routine/cardio/${cardioNext.id}` : '/history') as never)}
+                sub={[cardioToday > 0 ? t('오늘 {v}분 완료', { v: Math.max(1, Math.round(cardioToday / 60)) }) : '',
+                  cardioNext ? `${tr(cardioTitle(cardioNext.c))} · ${cardioMeta(cardioNext.fit.steps)}` : ''].filter(Boolean).join(' · ')} />
               <View style={s.sep} />
             </>
           ) : null}

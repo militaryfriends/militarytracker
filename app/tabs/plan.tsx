@@ -44,6 +44,10 @@ import { addonSkip } from '../../src/utils/addonFilter';
 import { t, tr } from '../../src/i18n';
 import { ExercisePicker } from '../../src/components/SessionPlayer';
 import { dayForPart, moveInDay } from '../../src/utils/planEdit';
+import { MAX_DAY_CARDIO, addCardio, removeCardio } from '../../src/utils/cardioDay';
+import { useCardioRec, useDayCardio } from '../../src/hooks/useCardio';
+import { CardioRow } from '../../src/components/CardioRow';
+import { cardioTitle } from '../../src/data/cardio';
 import type { Plan } from '../../src/types';
 
 const SRC_LABEL: Record<string, string> = { AI: 'AI 구성', LOCAL: '자동 구성', PRESET: '프리셋 루틴' };
@@ -245,6 +249,8 @@ export default function PlanScreen() {
   const dayIds = useDayIds(Math.min(activeDay, (plan?.days.length ?? 1) - 1));
   const fit = useTodayFit(dayIds);
   const why = useTodayWhy(Math.min(activeDay, (plan?.days.length ?? 1) - 1), dayIds, fit);
+  const cRec = useCardioRec(fit.today.pain);
+  const cardio = useDayCardio(Math.min(activeDay, (plan?.days.length ?? 1) - 1), cRec, fit.today.pain);
 
   const planChecked = useAuthStore((st) => st.planChecked);
   const loading = !plan && (hydrating || !planChecked || !hasHydrated());
@@ -396,6 +402,21 @@ export default function PlanScreen() {
             </PressableScale>
           );
         })}
+        {/* 운동 뒤 유산소(2027-01-01) — 감량 회원에게는 추천이 들어가 있고, 누구나 종목 추가에서 넣고 편집에서 뺀다 */}
+        {cardio.map((x, i) => {
+          const cName = tr(cardioTitle(x.c));
+          const why = x.fit.why && x.fit.from !== 'mine' ? [t(x.fit.why), x.fit.diff ? t(x.fit.diff) : ''].filter(Boolean).join(' · ') : null;
+          return (
+            <CardioRow key={x.id} line c={x.c} steps={x.fit.steps} tag={cRec?.base.id === x.id ? '추천' : undefined}
+              note={editing ? null : why ?? (x.auto && i === 0 ? t("감량 목표에 맞춰 넣었어요. '편집'에서 뺄 수 있어요") : null)}
+              onPress={editing ? undefined : () => router.push(`/routine/cardio/${x.id}` as never)}
+              right={editing ? (
+                <PressableScale style={s.arrow} hitSlop={2} onPress={() => { haptic.tap(); editDay((p, d) => removeCardio(p, d, x.id, cRec)); }} accessibilityRole="button" accessibilityLabel={t('{n} 빼기', { n: cName })}>
+                  <Ionicons name="remove-circle-outline" size={19} color={colors.mid} />
+                </PressableScale>
+              ) : <Text style={s.cardioTag}>유산소</Text>} />
+          );
+        })}
         {!editing && fit.dropped.length ? (
           <Text style={s.dropped}>{t('오늘은 빼요 · {names}', { names: fit.dropped.map((d) => tr(exById(d.id)?.n ?? '')).join(', ') })}</Text>
         ) : null}
@@ -466,6 +487,13 @@ export default function PlanScreen() {
           place={profile?.env ?? 'gym'}
           part={adding === 'all' ? undefined : adding ?? undefined}
           onClose={() => setAdding(null)}
+          cardioUsed={cardio.map((x) => x.id).join(',')}
+          onCardio={(id) => {
+            if (cardio.length >= MAX_DAY_CARDIO) { showAlert('유산소 추가', t('하루에 유산소는 {v}개까지 넣을 수 있어요.', { v: MAX_DAY_CARDIO })); return; }
+            editDay((p, d) => addCardio(p, d, id, cRec));
+            haptic.success();
+            setAdding(null);
+          }}
           onPick={(id) => {
             editDay((p, d) => addExercise(p, d, id));
             haptic.success();
@@ -551,6 +579,7 @@ const s = themed(() => StyleSheet.create({
   exInfo: { flex: 1, minWidth: 0 },
   exName: { fontSize: 15, fontWeight: '600', color: colors.ink },
   exPart: { fontSize: 12, color: colors.mid, marginTop: 2 },
+  cardioTag: { fontSize: 12, fontWeight: '700', color: colors.muted },
   exRx: { fontFamily: FONT.num, fontSize: 19, color: colors.mid },
 
   goWrap: { position: 'absolute', left: 20, right: 20, alignItems: 'center' },
