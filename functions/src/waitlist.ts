@@ -29,8 +29,8 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import * as logger from 'firebase-functions/logger';
 import { HttpsError } from 'firebase-functions/v2/https';
-import { db, normalizeSub, REPLACE_SUB, type Subscription, logGrant, storeCheckDue } from './entitlement';
-import { gmailBox, holdOffer, saysPremium } from './offerPure';
+import { db, isProSub, normalizeSub, REPLACE_SUB, type Subscription, logGrant, storeCheckDue } from './entitlement';
+import { OFFER_V, gmailBox, holdOffer, saysPremium } from './offerPure';
 import { syncStore } from './revenuecat';
 import { blockedBy, sameApplicant, type Entry } from './waitlistPure';
 import { trackWaitlist, type Track, type TrackEntry, type TrackUser } from './waitlistTrackPure';
@@ -182,23 +182,27 @@ function emailKeys(e: string): string[] {
 }
 
 /**
- * 인증된 이메일로 자동 확인 (subStatus).
+ * 로그인한 이메일로 자동 확인 (subStatus).
+ * 1/1: 인증 메일의 링크를 눌렀는지는 보지 않는다. 대표가 정한 규칙은 '신청한 이메일이나 번호와 맞으면'인데, 인증까지 기다리게 해서 출시 첫날
+ * 가입한 대기자 62명이 혜택을 못 보고 멈춰 있었다. 남의 이메일로 가입해도 혜택은 그 이메일의 계정에 걸리고(한 신청에 한 번),
+ * 주인은 비밀번호 재설정이나 구글 로그인으로 그 계정을 되찾는다. 이메일은 반드시 로그인 정보(토큰 · Auth)의 것을 넘긴다 —
+ * users 문서의 email 은 본인이 고쳐 쓸 수 있다.
  * '명단에 없음(none)'으로 확인된 계정도 그 뒤에 명단이 새로 들어왔으면 한 번 더 본다(12/13 — 출시 직전까지 대기자가
  * 늘어 명단을 여러 번 넣는데, 먼저 가입한 사람이 이메일로는 영영 못 받던 문제). 확인한 시각은 waitlistChecks/{uid}.
  * v: 앱이 보낸 표시(offerPure.ts OFFER_V). 옛 앱이 물었으면 '명단에 없음'도 적지 않는다 — 새 코드가 처음부터 다시 묻게(12/26)
  */
-export async function claimByEmail(uid: string, email: unknown, verified: boolean, cur: Subscription, v?: unknown): Promise<Subscription | null> {
+export async function claimByEmail(uid: string, email: unknown, cur: Subscription, v?: unknown): Promise<Subscription | null> {
   // 초대 코드로 받은 자격은 시작 전이면 명단도 본다 — 명단에 적힌 기간이 더 길 수 있다(claim)
   if (cur.waitlist === 'claimed' || (cur.waitlist === 'eligible' && cur.waitlistFrom !== 'code')) return null;
   const chk = (await checkRef(uid).get()).data() as { at?: string; phone?: string } | undefined;
-  // 옛 앱에서 번호로 확인해 둔 사람 — 이메일 인증과 상관없이 여기서 자격을 건다. 그새 다른 계정이 받았으면 이메일로 보고,
+  // 옛 앱에서 번호로 확인해 둔 사람 — 여기서 자격을 건다. 그새 다른 계정이 받았으면 이메일로 보고,
   // 잠깐 끊긴 것이면 적어 둔 번호를 지우지 않게 그대로 멈춘다(다음에 켤 때 다시)
   if (saysPremium(v) && chk?.phone) {
     const got = await claim(uid, 'phone', chk.phone, v).catch((e) => { if ((e as HttpsError).code === 'already-exists') return null; throw e; });
     if (got && got !== 'held') return got;
   }
   const e = normEmail(email);
-  if (!verified || !isEmail(e)) return null;
+  if (!isEmail(e)) return null;
   if (cur.waitlist) {
     const importedAt = String((await cfgRef().get()).data()?.importedAt ?? '');
     const checkedAt = String(chk?.at ?? '');
@@ -326,14 +330,39 @@ export async function waitlistTrack(): Promise<Track> {
   }
 
   const out = trackWaitlist({ entries: list, users: people, cardAt });
-  // 확인 전인 사람은 까닭(이메일 인증을 했나)까지 — 로그인 정보는 한 번에 100명씩 읽는다
-  const before = out.people.filter((p) => p.stage === 'before').slice(0, 300);
-  for (let i = 0; i < before.length; i += 100) {
-    const got = await getAuth().getUsers(before.slice(i, i + 100).map((p) => ({ uid: p.uid }))).catch(() => null);
-    const ok = new Map(got?.users.map((u) => [u.uid, u.emailVerified]) ?? []);
-    before.slice(i, i + 100).forEach((p) => { if (ok.has(p.uid)) p.verified = ok.get(p.uid); });
+  const done = await confirmWaiting(out.people.filter((p) => p.stage === 'before').map((p) => p.uid), new Map(people.map((p) => [p.uid, p])));
+  if (!done.size) return out;
+  // 방금 확인된 사람은 '결제 등록 전'으로 세어 보인다
+  for (const e of list) if (done.has(e.id)) e.claimedBy = done.get(e.id);
+  return trackWaitlist({ entries: list, users: people, cardAt });
+}
+
+/**
+ * 가입은 했는데 아직 확인 전인 대기자를 서버가 대신 확인한다(1/1). 앱은 켤 때만 묻기 때문에, 가입해 두고 앱을 다시 안 켠 사람은
+ * 혜택이 있는 줄 모른다. 앱이 물을 때와 같은 길(claimByEmail)이라 한 신청에 한 번인 것도 그대로다.
+ * 지금 프리미엄을 쓰는 사람(코드 · 관리자 지급)은 건너뛴다 — 지금 걸면 써 보지도 못하고 '사용함'이 될 수 있다(앱 session.ts 와 같은 규칙).
+ * 돌려주는 값: 명단 항목 → 확인된 계정. 남은 사람은 다음에 열 때 이어서 한다.
+ */
+const CONFIRM_MS = 8_000;
+async function confirmWaiting(uids: string[], of: Map<string, TrackUser>): Promise<Map<string, string>> {
+  const done = new Map<string, string>();
+  const todo = uids.filter((uid) => !isProSub(of.get(uid)!.sub));
+  const stop = Date.now() + CONFIRM_MS;
+  for (let i = 0; i < todo.length && Date.now() < stop; i += 20) {
+    const part = todo.slice(i, i + 20);
+    const got = await getAuth().getUsers(part.map((uid) => ({ uid }))).catch(() => null);
+    await Promise.all((got?.users ?? []).map(async (u) => {
+      const me = of.get(u.uid)!;
+      try {
+        const sub = await claimByEmail(u.uid, u.email, me.sub, OFFER_V);
+        if (!sub) return;
+        me.sub = sub;
+        me.listed.forEach((id) => done.set(id, u.uid));
+      } catch (e) { logger.warn('track confirm failed', { uid: u.uid, e: String(e) }); }
+    }));
   }
-  return out;
+  if (todo.length) logger.info('track confirmed', { waiting: todo.length, confirmed: new Set(done.values()).size });
+  return done;
 }
 
 /**

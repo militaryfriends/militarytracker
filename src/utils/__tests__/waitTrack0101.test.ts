@@ -90,3 +90,14 @@ test('서버는 관리자에게만 주고, 앱 화면은 서버와 같은 단계
   assert.match(screen, /user && !isAdmin\) return <Redirect/);
   assert.match(read('app/tabs/admin.tsx'), /'\/profile\/waitlist-track'/);
 });
+
+test('인증 메일을 안 눌러도 로그인한 이메일로 확인하고, 현황을 열면 멈춰 있던 사람도 확인한다(1/1)', () => {
+  const srv = read('functions/src/waitlist.ts');
+  assert.match(srv, /claimByEmail\(uid: string, email: unknown, cur: Subscription, v\?: unknown\)/);
+  assert.match(read('functions/src/subscription.ts'), /claimByEmail\(uid, req\.auth\?\.token\?\.email, acc\.sub, req\.data\.v\)/);
+  // users 문서의 이메일은 본인이 고쳐 쓸 수 있다 — 대신 확인할 때도 로그인 정보의 이메일로
+  assert.match(srv, /claimByEmail\(u\.uid, u\.email, me\.sub, OFFER_V\)/);
+  assert.match(srv, /getAuth\(\)\.getUsers/);
+  // 지금 프리미엄을 쓰는 사람은 건너뛴다
+  assert.match(srv, /uids\.filter\(\(uid\) => !isProSub\(of\.get\(uid\)!\.sub\)\)/);
+});
