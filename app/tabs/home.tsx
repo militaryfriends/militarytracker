@@ -67,6 +67,8 @@ export default function HomeScreen() {
   const weights = useAppStore((s) => s.weights);
   const project = useAppStore((s) => s.project);
   const meals = useAppStore((s) => s.meals);
+  // 훅은 아래의 이른 return 들보다 앞에(1/1) — 뒤에 두면 플랜이 도착하는 순간 · 로그아웃하는 순간 화면이 멈춘다
+  const cardioPick = useAppStore((s) => s.cardioPick);
   const { width, height } = useScreenSize();
   // 키가 작은 폰(아이폰 SE 등)에서는 사전 신청 물음을 '오늘 할 일' 아래로. 위에 있으면 '시작'이 탭 바 뒤로 밀린다.
   // 처음 크기로 정해 둔다 : 번호를 적다 자판이 올라와 높이가 줄어도 열린 창이 닫히지 않게(12/30)
@@ -199,7 +201,6 @@ export default function HomeScreen() {
     : undefined;
   const dateLine = fmtDate(new Date(), { month: 'long', day: 'numeric' });
   // 감량 방식이면 유산소 한 줄(2026-12-05) — 체크 칸 수(2)는 그대로, 보러 가는 줄
-  const cardioPick = useAppStore((s) => s.cardioPick);
   const cRec = cardioRec(profile, project, fit.today.pain, cardioPick);
   const cardioToday = logs.filter((l) => l.date === todayStr && l.dayIdx === CARDIO_DAY_IDX)
     .reduce((a, l) => a + l.durationSec, 0);
