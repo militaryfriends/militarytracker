@@ -35,7 +35,8 @@ const PLACE_WORD: Record<string, readonly string[]> = {
   엉덩이: ['둔근', '중둔근'], 힙업: ['둔근', '중둔근'], 힙: ['둔근', '중둔근'], 애플힙: ['둔근', '중둔근'],
   허벅지: ['대퇴사두', '햄스트링', '내전근'], 앞벅지: ['대퇴사두'], 쿼드: ['대퇴사두'], 대퇴: ['대퇴사두'], 앞허벅지: ['대퇴사두'], '허벅지 앞': ['대퇴사두'], 뒷벅지: ['햄스트링'], 뒷허벅지: ['햄스트링'], '허벅지 뒤': ['햄스트링'],
   햄스: ['햄스트링'], 안벅지: ['내전근'], '허벅지 안쪽': ['내전근'], '안쪽 허벅지': ['내전근'],
-  윗가슴: ['가슴 상부'], 아랫가슴: ['가슴 하부'], 안쪽가슴: ['가슴 내측'], 허리: ['척추기립근'], 날개뼈: ['등 중부', '회전근개'], 목: ['목 '],
+  윗가슴: ['가슴 상부'], 아랫가슴: ['가슴 하부'], 안쪽가슴: ['가슴 내측'], 허리: ['척추기립근', '허리'], 날개뼈: ['등 중부', '회전근개'], 목: ['목 ', '목'],
+  스트레칭: ['warm'], 워밍업: ['warm'], 준비운동: ['warm'], '몸 풀기': ['warm'], 쿨다운: ['warm'], stretch: ['warm'], stretching: ['warm'],
   대흉근: ['chest'], 흉근: ['chest'], 삼각근: ['shoulders'], 대둔근: ['둔근'], 비복근: ['종아리'], 가자미근: ['종아리'], 능형근: ['등 중부'], 이두박근: ['biceps'], 삼두박근: ['triceps'], 식스팩: ['abs'],
   앞어깨: ['전면'], '전면 어깨': ['전면'], 옆어깨: ['측면'], '측면 어깨': ['측면'], 뒷어깨: ['후면삼각'], '후면 어깨': ['후면삼각'],
   옆구리: ['복사근'], 아랫배: ['하복부'], 윗배: ['상복부'], 손목: ['forearms'], arms: ['biceps', 'triceps', 'forearms'], butt: ['둔근', '중둔근'], thighs: ['대퇴사두', '햄스트링', '내전근'],
@@ -164,6 +165,8 @@ function byPlace(kw: Word, show: Show): ((e: Exercise) => number) | null {
   return (e) => {
     const to = PLACE_WORD[key];
     if (to.some((x) => e.part === x)) return 85;
+    // 몸풀기는 그 부위의 운동 뒤에 — '엉덩이'를 찾는 사람이 늘리기부터 보지 않게
+    if (e.part === 'warm') return to.some((x) => e.g.startsWith(x)) ? 56 : 0;
     return to.includes(e.g) ? 86 : to.some((x) => e.g.startsWith(x)) ? 85 : to.some((x) => e.g.includes(x)) ? 57 : 0;
   };
 }
@@ -187,7 +190,9 @@ export function exFind(text: string, list: readonly Exercise[], show: Show = tr)
     const r = rows.get(e.id);
     if (!r) continue;
     const of = (k: 'raw' | 'near') => rate(r.names.map((n) => n[k]), r.nicks.map((n) => n[k]), r.labels.map((n) => n[k]), kw[k], words.map((w) => w[k]), family[k], whole);
-    const n = Math.max(place?.(e) ?? 0, of('raw'), of('near') - FAR);
+    let n = Math.max(place?.(e) ?? 0, of('raw'), of('near') - FAR);
+    // 몸풀기는 이름을 그대로 쳤거나 스트레칭을 찾을 때만 앞에 — '종아리'에 '종아리 늘리기'가 카프레이즈보다 먼저 나오지 않게(2027-01-01)
+    if (e.part === 'warm' && n > 1 && n < 80 && !/스트레칭|늘리기|풀기|폼\s?롤러|stretch|foam/i.test(q)) n = 1; // i18n-skip
     if (n > 0) out.push([e, n]);
   }
   // 점수가 같으면 받은 순서 — 정렬은 순서를 지킨다

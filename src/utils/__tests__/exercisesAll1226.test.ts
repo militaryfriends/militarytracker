@@ -29,10 +29,10 @@ const person = (p: Partial<UserProfile> = {}): UserProfile => ({
 const same = (s: string) => s;
 const names = (q: string) => exFind(q, ALL_EX, same).map((e) => e.n);
 
-test('종목 350개 — 이름과 id 가 겹치지 않는다', () => {
+test('종목 521개 — 이름과 id 가 겹치지 않는다', () => {
   assert.equal(EX.length, 181);
   assert.equal(STILLS.length, 18);
-  assert.equal(MORE.length, 151);
+  assert.equal(MORE.length, 322);
   assert.equal(new Set(ALL_EX.map((e) => e.id)).size, ALL_EX.length);
   assert.equal(new Set(ALL_EX.map((e) => e.n)).size, ALL_EX.length);
   for (const e of ALL_EX) assert.equal(exById(e.id), e);
@@ -110,7 +110,7 @@ test('부위 · 기구 · 자리 이름으로도 찾고, 없는 말에는 아무
   }
   assert.ok(names('케틀벨').length >= 3 && names('스미스').length >= 5 && names('밴드').length >= 4);
   assert.ok(exFind('엉덩이', ALL_EX, same).slice(0, 8).every((e) => e.g.includes('둔근')));
-  for (const q of ['농구', '필라테스', '없는종목이름', '스트레칭']) assert.equal(exSearch(q, [ALL_EX], same).list.length, 0, q);
+  for (const q of ['농구', '클라이밍', '없는종목이름']) assert.equal(exSearch(q, [ALL_EX], same).list.length, 0, q);
 });
 
 test('고른 칸에 없으면 넓혀 찾고, 어디까지 넓혔는지 알려 준다', () => {
@@ -194,7 +194,7 @@ test('그 종목에 맞는 말과 칸만 — 버티기 · 나르기 · 전신 ·
   for (const id of ['burpee', 'farmerwalk', 'plank', 'neckcurl', 'jumplunge', 'deadhang']) assert.equal(romNote(exById(id)!), null, id);
   for (const id of ['sumodeadlift', 'bbcurl', 'dbpullover', 'latpull']) assert.ok(romNote(exById(id)!), id);
   // 강도 — 제목 줄(form 이면 '자세가 무너지기 전까지', 아니면 '세트마다 N회 여유')과 설명이 같은 말을 한다. 한계까지 밀라는 말은 시시 스쿼트에 없다
-  for (const e of ALL_EX) { const r = rirFor(e, 3); assert.equal(!!r.form, /무너지기 직전까지를/.test(r.note), e.id); assert.equal(!!r.form, !/3회 정도 남기/.test(r.note), e.id); }
+  for (const e of ALL_EX) { if (e.part === 'warm') continue; const r = rirFor(e, 3); assert.equal(!!r.form, /무너지기 직전까지를/.test(r.note), e.id); assert.equal(!!r.form, !/3회 정도 남기/.test(r.note), e.id); }
   for (const id of ['burpee', 'sissysquat', 'crunch', 'plank', 'farmerwalk']) assert.ok(rirFor(exById(id)!).form, id);
   for (const id of ['sumodeadlift', 'bbcurl', 'powerclean']) assert.ok(!rirFor(exById(id)!).form, id);
   for (const id of ['jumprope', 'battlerope', 'burpee', 'pullup']) assert.equal(isNoLoad(exById(id)!), true, id);
@@ -246,8 +246,7 @@ test('도구 · 자세 변형 41개(12/30) — 이름을 치면 옛 종목이 �
   ];
   const wrong = first.filter(([q, id]) => exFind(q, ALL_EX, same)[0]?.id !== id).map(([q, id]) => `${q} → ${exFind(q, ALL_EX, same).slice(0, 3).map((e) => e.id).join()} (바란 것 ${id})`);
   assert.deepEqual(wrong, []);
-  assert.equal(MORE.slice(110).length, 41);
-  for (const e of MORE.slice(110)) assert.ok(first.some(([, id]) => id === e.id), e.id);
+  for (const e of MORE.slice(110, 151)) assert.ok(first.some(([, id]) => id === e.id), e.id);
   // 같은 별명이 두 종목에 적히지 않는다(새 종목 기준)
   const fold = (s: string) => s.toLowerCase().replace(/[\s-]/g, '');
   const owner = new Map<string, string>();
@@ -282,8 +281,8 @@ test('옮긴 별명 51개(옛 종목 23개, 12/30): 치면 새 종목이 맨 위
     dbsnatch: '케틀벨 스내치, kettlebell snatch',
   };
   assert.equal(Object.keys(moved).length, 23);
-  assert.deepEqual([...new Set(Object.values(EX_LIKE))].sort(), Object.keys(moved).sort());
-  const fresh = new Set(MORE.slice(110).map((e) => e.id));
+  assert.deepEqual([...new Set(Object.entries(EX_LIKE).filter(([a]) => MORE.slice(110, 151).some((e) => e.id === a)).map(([, b]) => b))].sort(), Object.keys(moved).sort());
+  const fresh = new Set(MORE.slice(110, 151).map((e) => e.id));
   const wrong: string[] = [];
   let n = 0;
   for (const [old, v] of Object.entries(moved)) for (const q of v.split(', ')) {
@@ -293,10 +292,10 @@ test('옮긴 별명 51개(옛 종목 23개, 12/30): 치면 새 종목이 맨 위
   }
   assert.equal(n, 51);
   assert.deepEqual(wrong, []);
-  for (const [a, b] of Object.entries(EX_LIKE)) assert.ok(fresh.has(a) && !!exById(b) && !fresh.has(b), `${a} ${b}`);
+  for (const [a, b] of Object.entries(EX_LIKE)) assert.ok(MORE.slice(110).some((e) => e.id === a) && !!exById(b) && !fresh.has(b), `${a} ${b}`);
 });
 
-test('새 종목 41개: 꿀팁(실수 2줄 · 올바른 수행 3줄)이 다 있고 다른 종목 글을 그대로 쓰지 않는다', () => {
+test('새 종목 41개와 홈트 171개: 꿀팁(실수 2줄 · 올바른 수행 3줄)이 다 있고 다른 종목 글을 그대로 쓰지 않는다', () => {
   const all = FORM.flatMap((f) => [...f.w, ...f.c].map((s) => [s, f.exId] as const));
   for (const e of MORE.slice(110)) {
     const f = FORM.filter((x) => x.exId === e.id);

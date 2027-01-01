@@ -13,7 +13,7 @@ import ExerciseMedia from '../../src/components/ExerciseMedia';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { Screen, TopBar, Body, useSafeBack } from '../../src/components/ui';
-import { FOCUS_GROUPS, FOCUS_ROUTINES, LEVEL_LABEL, ROUTINES, SPLIT_ROUTINES, recommendRoutine, routineExCount, type Routine } from '../../src/data/routines';
+import { FOCUS_ROUTINES, groupsFor, LEVEL_LABEL, ROUTINES, SPLIT_ROUTINES, recommendRoutine, routineExCount, type Routine } from '../../src/data/routines';
 import { exByIds } from '../../src/data/exercises';
 import { dayMinutes } from '../../src/utils/todayFit';
 import { searchCardio, searchRoutines } from '../../src/utils/routineSearch';
@@ -25,10 +25,12 @@ import { t as tx, tr } from '../../src/i18n';
 import CardioMedia from '../../src/components/CardioMedia';
 import { CARDIO_ROUTINES, cardioMinutes, type CardioRoutine } from '../../src/data/cardio';
 import { cardioRec } from '../../src/utils/cardioRec';
+import { mediaRank } from '../../src/data/mediaAlias';
+import { useMediaItems } from '../../src/stores/mediaStore';
 
 /** 루틴마다 대표 종목 하나 — 앞 루틴이 이미 쓴 종목이면 그다음(카드마다 다른 그림) */
 /** 분할 루틴 보여 주는 순서 — 많이 찾는 것부터(5분할 · 푸시풀레그 · 상하체 · 3분할 …) */
-const ORDER = ['bro5', 'ppl', 'upperlower', 'split3', 'split4', 'fullbody', 'ul2', 'ppl6', 'home3'];
+const ORDER = ['bro5', 'ppl', 'upperlower', 'split3', 'split4', 'fullbody', 'ul2', 'ppl6', 'home3', 'homebw3', 'homeband3'];
 const SPLIT_ORDER = [...SPLIT_ROUTINES].sort((a, b) => {
   const ia = ORDER.indexOf(a.id); const ib = ORDER.indexOf(b.id);
   return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
@@ -68,8 +70,15 @@ export default function RoutineListScreen() {
     ? recommendRoutine({ place: profile.env, days: profile.days, level: profile.level }).id
     : null;
 
-  const splits = useMemo(() => searchRoutines(SPLIT_ORDER, q, false), [q]);
-  const focus = useMemo(() => searchRoutines(FOCUS_ROUTINES, q), [q]);
+  const home = profile?.env === 'home';
+  // 집에서 하는 사람에게는 홈트 분할이 먼저
+  const splits = useMemo(() => {
+    const list = searchRoutines(SPLIT_ORDER, q, false);
+    return home ? [...list.filter((r) => !r.place.includes('gym')), ...list.filter((r) => r.place.includes('gym'))] : list;
+  }, [q, home]);
+  // 그림이 아직 없는 종목이 든 루틴은 숨긴다 — 영상이 다 올라오면 그때부터 저절로 보인다(2027-01-01)
+  const media = useMediaItems();
+  const focus = useMemo(() => searchRoutines(FOCUS_ROUTINES, q).filter((r) => r.days.every((d) => d.exIds.every((id) => mediaRank(media, id) < 2))), [q, media]);
   const searching = q.trim().length > 0;
   // 검색 중이거나 운동 탭의 '+ 부위 집중 루틴 붙이기'로 들어왔으면 부위 집중을 먼저
   const focusFirst = searching || focusParam === '1';
@@ -110,7 +119,7 @@ export default function RoutineListScreen() {
           ))}
         </View>
       ) : (
-        FOCUS_GROUPS.map((g) => {
+        groupsFor(profile?.env).map((g) => {
           const list = focus.filter((r) => r.group === g);
           if (!list.length) return null;
           return (
