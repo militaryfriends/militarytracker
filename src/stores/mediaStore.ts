@@ -12,7 +12,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import bundled from '../data/mediaManifest.json';
-import type { Exercise } from '../data/exercises';
+import { setAutoVideos, type Exercise } from '../data/exercises';
 import { mediaRank, pickList } from '../data/mediaAlias';
 import { MANIFEST_URL, MediaEntry, mediaIdOf, posterSource } from '../data/media';
 
@@ -83,6 +83,11 @@ export const useMediaStore = create<MediaState>()(
     }
   )
 );
+
+// 영상이 올라온 종목은 그때부터 루틴 · 오늘 운동 조절이 스스로 고른다(2027-01-01) — 앱을 고치지 않아도 된다
+const tellAuto = ({ items }: MediaManifest) => setAutoVideos((id) => mediaRank(items, id) === 0);
+tellAuto(useMediaStore.getState().manifest);
+useMediaStore.subscribe((s, prev) => { if (s.manifest !== prev.manifest) tellAuto(s.manifest); });
 
 // ─── 훅 ────────────────────────────────────────────────────────────────────
 export const useMediaEntry = (id: string): MediaEntry | undefined =>

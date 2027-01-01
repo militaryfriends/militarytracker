@@ -10,7 +10,7 @@ import { auth, functions } from './firebase';
 import { askAiConsent } from './aiConsent';
 import { loadDietPref } from './coachDiet';
 import { BodyProject, BodyReportBody, CheckinResult, DietPlan, Plan, UserProfile } from '../types';
-import { buildLocalPlan, conformToTemplates, planFromAI, splitFor, templateSlots } from '../utils/planner';
+import { buildLocalPlan, conformToTemplates, joinsOf, planFromAI, splitFor, templateSlots } from '../utils/planner';
 import { DANGER } from '../data/planTemplates';
 import { MEAL_SPLIT } from '../data/basicMenus';
 import { calcBodyStats, effectiveWeight, FOOD_LABEL, goalLabel } from '../utils/body';
@@ -190,7 +190,7 @@ function buildCatalog(p: UserProfile): string {
   const level = (p.level ?? 2) as 1 | 2 | 3;
   const ids = new Set<string>();
   for (const t of splitFor(p)) {
-    for (const sl of t.slots) for (const id of [...sl.opts, ...(sl.beginner ?? [])]) if (!DANGER.has(id)) ids.add(id);
+    for (const sl of t.slots) for (const own of [sl.opts, sl.beginner ?? []]) for (const id of [...own, ...joinsOf(own, level, p.env)]) if (!DANGER.has(id)) ids.add(id);
   }
   return [...ids]
     .map((id) => exById(id))

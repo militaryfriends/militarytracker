@@ -15,7 +15,7 @@
  * 순수 함수만 둔다 — npm test 로 돈다. 저장(기기)은 appStore.care.
  */
 import { canDo, kitOf } from '../data/equipment';
-import { EX, exById, type Place } from '../data/exercises';
+import { autoEx, exById, type Place } from '../data/exercises';
 import { FILL_ORDER, JOINTS, hurts, isBig, loadAll, loadOn, loadSum, patternOf, type Joint } from '../data/joints';
 import { DANGER, LUMBAR, allSlotIds } from '../data/planTemplates';
 import { capMinutesOf } from '../data/routines';
@@ -238,7 +238,7 @@ export function substitute(id: string, ctx: FitCtx, pain: readonly Joint[], stay
     + Math.abs((exById(x)?.rest ?? 60) - ref.rest) / 60;
   let best: string | null = null;
   let bestScore = Infinity;
-  for (const e of EX) {
+  for (const e of autoEx()) {
     if (e.part !== ref.part || e.id === id || !usable(e.id, ctx, pain) || clash(e.id, stay)) continue;
     // 다른 움직임으로 넘어갈 때, 그 움직임이 오늘 이미 있으면 넣지 않는다(카프레이즈 두 가지 · 레그컬 두 가지) · 슈러그는 슈러그끼리만
     const p = patternOf(e.id);

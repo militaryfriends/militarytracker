@@ -30,7 +30,7 @@ export const mediaRank = (items: MediaItems, id: string): 0 | 1 | 2 => {
  * 사람이 고르는 목록 — 영상 있는 종목이 먼저, 그다음 사진만.
  * 영상도 사진도 없는 종목은 숨긴다(12/30 대표: "사진이 없으면 글설명도 숨김처리"). 버킷에 사진이 올라오면 앱을 고치지 않아도 그 종목만 다시 나온다.
  * 이미 루틴이나 기록에 있는 것은 지우지 않는다 : 이름 · 기록 · 상세는 exById 로 그대로 열린다.
- * 앱이 스스로 고르는 자리(자동 루틴 · AI 루틴 · 코치)는 이것이 아니라 EX 를 본다.
+ * 앱이 스스로 고르는 자리(자동 루틴 · AI 루틴 · 코치)는 이것이 아니라 영상이 있는 종목(exercises.ts autoEx)만 본다.
  */
 export const pickList = (items: MediaItems): readonly Exercise[] => byMedia(items, ALL_EX.filter((e) => mediaRank(items, e.id) < 2));
 /** 받은 순서를 지키면서 영상 → 사진 → 글 차례로 */

@@ -274,8 +274,7 @@ export const EX: Exercise[] = [
  * 2026-12-26 대표 "라이브러리에는 모든 운동종목이 있으면 좋으니까 … 사진으로라도 준비해놓고 영상이 준비중입니다 띄우자":
  * 같은 날 저녁 "영상은 없더라도 구현은 다 해놓아야지" 로 아래 MORE 와 함께 늘 보인다(mediaAlias.ts pickList):
  * 사진(poster)이 버킷에 있으면 사진과 "영상 준비 중입니다", 없으면 글로 안내한다. 목록에서는 영상 있는 종목 뒤.
- * 자동 루틴 · 오늘 운동 조절 · 오늘의 팁 · 코치는 영상이 있는 EX 에서만 고른다.
- * 영상이 생기면 그 줄을 EX 로 옮긴다(코치 목록도 npm run coach:catalog 로 다시 만든다).
+ * 자동 루틴 · 오늘 운동 조절 · 코치는 EX 와, 여기서 영상이 올라온 것(아래 autoEx)에서 고른다. 영상이 생겨도 줄을 옮길 필요가 없다.
  * 다이아몬드 푸시업(삼두)은 가슴 다이아몬드 푸시업 영상을 같이 쓴다.
  */
 export const STILLS: Exercise[] = [
@@ -303,7 +302,7 @@ export const STILLS: Exercise[] = [
  * 영상이 아직 없는 종목 151개 — 110개(2026-12-26 대표 "영상은 없더라도 구현은 다 해놓아야지") + 도구 · 자세 변형 41개(12-30, 맨 끝 묶음).
  * 헬스장에서 흔히 하는데 앱에 이름조차 없던 것들 — 공개 종목 목록 셋(이름 1,355개)과 맞대 보고 골랐다. 손잡이 · 도구만 다른 것은 별명(exerciseAlias.ts)으로 찾아지게 했고, 그중 흔한 41개는 12-30 에 제 종목으로 옮겼다.
  * 검색 · 종목 바꾸기 · 내 루틴 · 기록은 다른 종목과 똑같이 되고, 영상이 나올 자리에는 "영상 준비 중입니다"와 글 안내가 나온다. 다른 종목의 사진을 대신 보여 주지 않는다.
- * 앱이 스스로 고르는 자리는 STILLS 와 같이 EX 만 본다. 영상이 생기면 그 줄을 EX 로 옮긴다.
+ * 앱이 스스로 고르는 자리는 STILLS 와 같이 영상이 올라온 것만 본다(autoEx).
  */
 export const MORE: Exercise[] = [
   // ─── 가슴 (8) ───
@@ -472,6 +471,18 @@ export const MORE: Exercise[] = [
 /** 앱이 아는 종목 전부 — 사람이 찾고 넣고 기록하는 자리는 이것을 본다 */
 export const ALL_EX: readonly Exercise[] = [...EX, ...STILLS, ...MORE];
 
+let auto: { list: readonly Exercise[]; ids: ReadonlySet<string> } = { list: EX, ids: new Set(EX.map((e) => e.id)) };
+/**
+ * 앱이 스스로 고르는 종목(자동 루틴 · AI 루틴 · 오늘 운동 조절 · 루틴 점검) — EX 와, STILLS · MORE 가운데 영상이 올라온 것.
+ * 2027-01-01 대표 "영상 올라가는 것들은 자동으로 이제 ai가 추천해줄 수 있게끔" : 버킷 목록을 받을 때마다 mediaStore 가 알려 준다.
+ */
+export const autoEx = (): readonly Exercise[] => auto.list;
+export const isAuto = (id: string): boolean => auto.ids.has(id);
+export function setAutoVideos(hasVideo: (id: string) => boolean): void {
+  const list = [...EX, ...[...STILLS, ...MORE].filter((e) => hasVideo(e.id))];
+  auto = { list, ids: new Set(list.map((e) => e.id)) };
+}
+
 /** 한 번에 한쪽만 하는 종목 — 횟수 옆에 '한쪽씩'을 적는다(횟수는 한쪽 기준). 런지처럼 두 다리를 번갈아 하는 것은 넣지 않는다 */
 const ONE_SIDE: ReadonlySet<string> = new Set((
   'onearmdbrow onearmlatpull onearmlatraise leaninglatraise onearmcablecurl concentrationcurl onearmpushdown onearmohext ' +
@@ -509,8 +520,8 @@ export const inPart = (e: Exercise, part: Part): boolean => e.part === part || (
 export const ofPart = (list: readonly Exercise[], part: Part): Exercise[] =>
   [...list.filter((e) => e.part === part), ...list.filter((e) => e.part !== part && inPart(e, part))];
 
-/** 장소·난이도 조건으로 필터 — list 를 안 주면 영상이 있는 종목(EX)에서만 */
-export function exFilter(opts: { place?: Place; maxLevel?: 1 | 2 | 3; part?: Part; ppl?: PPL }, list: readonly Exercise[] = EX): Exercise[] {
+/** 장소·난이도 조건으로 필터 — list 를 안 주면 영상이 있는 종목(autoEx)에서만 */
+export function exFilter(opts: { place?: Place; maxLevel?: 1 | 2 | 3; part?: Part; ppl?: PPL }, list: readonly Exercise[] = autoEx()): Exercise[] {
   return list.filter((e) => {
     if (opts.place && !e.pl.includes(opts.place)) return false;
     if (opts.maxLevel && e.lv > opts.maxLevel) return false;
