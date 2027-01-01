@@ -4,7 +4,7 @@
  * 왼쪽 종목은 오른쪽 종목이 있는 칸(planTemplates.ts)의 후보가 된다. 영상이 버킷에 올라온 종목만 실제로 나온다(exercises.ts isAuto) —
  * 영상을 올리면 앱을 고치지 않아도 그때부터 나온다. 칸의 뒤쪽에 붙으므로 기본 루틴의 첫 종목은 그대로고,
  * AI 루틴 · 자동 재구성 · 가진 기구로 칸이 비었을 때 고를 수 있다.
- * 새 종목을 등록하면 여기나 NOT_IN_ROUTINE 둘 중 하나에 적는다(autoRecommend0101.test.ts 가 지킨다).
+ * 새 종목을 등록하면 여기나 NOT_IN_ROUTINE 둘 중 하나에 적는다(몸풀기는 안 적는다)(autoRecommend0101.test.ts 가 지킨다).
  */
 export const JOIN: Record<string, readonly string[]> = {
   // 가슴
@@ -93,6 +93,81 @@ export const JOIN: Record<string, readonly string[]> = {
   weightedplank: ['plank'],
   sidecrunch: ['sideplank'],
   rotarytorsomc: ['sideplank'],
+  // 홈트(2027-01-01)
+  bandedsquat: ['bwsquat'],
+  bandedrdl: ['rdl', 'rdlleg'],
+  bandedglutebridge: ['glutebridge'],
+  bandedsplitsquat: ['bulgarian', 'lunge'],
+  bandedoverheadext: ['benchdip', 'kickback'],
+  bandedbentoverrow: ['onearmdbrow', 'invertedrow'],
+  bandedreversefly: ['reversefly'],
+  bandedpushup: ['pushup'],
+  bandedfly: ['incdbpress'],
+  plankhipdip: ['sideplank'],
+  sideplankhipdip: ['sideplank'],
+  bearplank: ['plank'],
+  standingkneetoelbow: ['bicyclecrunch'],
+  glutebridgemarch: ['glutebridge'],
+  pronelatpulldown: ['invertedrow'],
+  wallbridge: ['glutebridge'],
+  squatpulse: ['bwsquat'],
+  squatcalfraise: ['bwsquat'],
+  squatkneeraise: ['bwsquat'],
+  lungekneeup: ['reverselunge'],
+  standingsidecrunch: ['sideplank'],
+  toetap: ['deadbug'],
+  singlelegstretch: ['bicyclecrunch'],
+  doublecrunch: ['crunch'],
+  crosscrunch: ['bicyclecrunch'],
+  frogpump: ['glutebridge'],
+  kneeplank: ['plank'],
+  plankleglift: ['plank'],
+  spiderplank: ['sideplank'],
+  planktopike: ['plank'],
+  bearshouldertap: ['plank'],
+  traise: ['reversefly'],
+  pronelegraise: ['glutebridge'],
+  sideplankleglift: ['sideplank'],
+  towelrow: ['invertedrow'],
+  staggeredpushup: ['pushup'],
+  tpushup: ['pushup'],
+  kneediamondpushup: ['benchdip'],
+  bodysaw: ['plank'],
+  doorrow: ['invertedrow'],
+  floordip: ['benchdip'],
+  towelcurl: ['dbcurl'],
+  sumosquatpulse: ['bwsquat'],
+  narrowsquat: ['bwsquat'],
+  squatsidekick: ['bwsquat'],
+  lungepulse: ['lunge'],
+  lungetwist: ['lunge'],
+  lateralstepup: ['stepup'],
+  bridgeabduction: ['glutebridge'],
+  singleleghipthrust: ['hipthrust'],
+  froglift: ['glutebridge'],
+  boathold: ['deadbug'],
+  sideplankrotation: ['sideplank'],
+  butterflysitup: ['crunch'],
+  longarmcrunch: ['crunch'],
+  singlelegraise: ['deadbug'],
+  legraisehiplift: ['crunch'],
+  hundred: ['deadbug'],
+  rollup: ['crunch'],
+  plankoutstep: ['plank'],
+  dbfrontsquat: ['bwsquat'],
+  dbgoodmorning: ['rdl'],
+  crossbodyhammer: ['hammercurl'],
+  dbsitup: ['crunch'],
+  backpacksquat: ['bwsquat'],
+  backpackrow: ['onearmdbrow', 'invertedrow'],
+  bandedgoodmorning: ['rdl'],
+  bandedlegcurl: ['glutebridge'],
+  bandedhipthrust: ['hipthrust', 'glutebridge'],
+  bandedhammercurl: ['hammercurl'],
+  bandedstraightarm: ['bandedpulldown'],
+  bandedpullthrough: ['hipthrust'],
+  bandedinclinepress: ['inclinebench', 'incdbpress'],
+  bandedtrikickback: ['kickback'],
 };
 
 /**
@@ -103,5 +178,7 @@ export const NOT_IN_ROUTINE: ReadonlySet<string> = new Set((
   'cableshrug gymballsquat dbpullover pinpress scappullup superman backextmc renegaderow neckcurl neckext ' +
   'slidinglegcurl cossacksquat glutekickbackmc firehydrant sidelegraise clamshell bandwalk monsterwalk tibialisraise boxjump jumplunge reversehyper barbellstepup ' +
   'yraise cableyraise externalrotation internalrotation cableuprightrow dbuprightrow ezuprow smithuprow ' +
-  'curl21s zottman cablereversecurl scorpion stomachvacuum landminetwist suitcasecarry'
+  'curl21s zottman cablereversecurl scorpion stomachvacuum landminetwist suitcasecarry ' +
+  // 홈트 가운데 점프 · 유산소 · 쉬운 재활 동작은 직접 고를 때만(2027-01-01)
+  'bandedlegext wallsitcalfraise bandedcalfraise wallpushup proneswimmer wallangel scapularpushup wraise innerthighraise sittostand chairlegext squathold hindusquat squatjack duckwalk seatedheelraise sidelyingcircle crabtoetouch legcircle crossclimber starjump tuckjump broadjump dblegcurl dbhalo dbwindmill bandedfrontraise bandeduprow bandedshrug'
 ).split(' '));

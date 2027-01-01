@@ -45,6 +45,8 @@ function baseRest(e: Pick<Exercise, 'rest' | 'eq' | 'part'>): number {
   const tier = e.rest;
   // 복근 · 코어는 표 값 그대로 — 휴식 연구는 무게를 드는 종목 기준이다
   if (e.part === 'abs') return Math.min(REC_REST_MAX, Math.max(REC_REST_MIN, tier));
+  // 몸풀기는 쉬는 것이 아니라 다음 자세로 넘어가는 시간
+  if (e.part === 'warm') return tier;
   const weights = e.eq.some((x) => WEIGHTS.includes(x));
   // 풀업 · 딥스처럼 표가 크게 본(90초 이상) 맨몸 종목은 프리웨이트와 같이 본다
   const big = weights || e.eq.includes('bw');

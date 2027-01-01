@@ -16,7 +16,7 @@
  *  ppl  : 푸시·풀·레그·코어·전신 분류 (루틴 자동 구성에 사용)
  */
 
-export type Part = 'chest' | 'back' | 'legs' | 'shoulders' | 'biceps' | 'triceps' | 'abs' | 'forearms' | 'full';
+export type Part = 'chest' | 'back' | 'legs' | 'shoulders' | 'biceps' | 'triceps' | 'abs' | 'forearms' | 'full' | 'warm';
 export type Equip = 'bw' | 'bb' | 'db' | 'mc' | 'cb' | 'sm' | 'band' | 'plate' | 'kb' | 'etc';
 export type Place = 'gym' | 'home';
 export type PPL = 'push' | 'pull' | 'legs' | 'core' | 'full';
@@ -45,12 +45,18 @@ export const PART_LABEL: Record<Part, string> = {
   abs: '복근',
   forearms: '전완',
   full: '전신',
+  warm: '몸풀기',
 };
 
 /** 균형을 보는 일곱 부위 — 주간 막대 · '가장 적은 부위' · 자동 루틴. 전완 · 전신은 안 했다고 모자란 것이 아니라 넣지 않는다 */
 export const PART_ORDER: Part[] = ['chest', 'back', 'legs', 'shoulders', 'biceps', 'triceps', 'abs'];
 /** 사람이 고르는 부위 — 종목 목록 · 종목 바꾸기 · 개인 기록의 칩 */
-export const PART_ALL: Part[] = [...PART_ORDER, 'forearms', 'full'];
+export const PART_ALL: Part[] = [...PART_ORDER, 'forearms', 'full', 'warm'];
+/**
+ * 칩으로 늘어놓을 부위 — 몸풀기(2027-01-01 대표 "따로 묶어")는 보여 줄 종목이 하나라도 있을 때만.
+ * 몸풀기는 제 칸에만 있다: 자동 루틴 · 주간 균형 · 오늘 운동 조절에는 섞이지 않는다
+ */
+export const partChips = (list: readonly Exercise[]): Part[] => PART_ALL.filter((p) => p !== 'warm' || list.some((e) => e.part === 'warm'));
 
 export const EQUIP_LABEL: Record<Equip, string> = {
   bw: '맨몸',
@@ -466,6 +472,179 @@ export const MORE: Exercise[] = [
   { id: 'weightedplank', n: '중량 플랭크', part: 'abs', g: '코어 전체', eq: ['plate'], pl: ['gym', 'home'], s: 3, r: '20-40초', rest: 60, lv: 2, ppl: 'core' },
   { id: 'bandpallof', n: '밴드 팔로프 프레스', part: 'abs', g: '안티로테이션', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '10-12', rest: 45, lv: 1, ppl: 'core' },
   { id: 'kbsnatch', n: '케틀벨 스내치', part: 'full', g: '파워', eq: ['kb'], pl: ['gym', 'home'], s: 3, r: '5-8', rest: 90, lv: 3, ppl: 'full' },
+
+  // ── 홈트 · 몸풀기 171개 (2027-01-01 대표: "비주류 운동이더라도 모든 운동들이 에셋에 있어야해") ──
+  { id: 'bandedsquat', n: '밴드 스쿼트', part: 'legs', g: '대퇴사두·둔근', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'bandedrdl', n: '밴드 루마니안 데드리프트', part: 'legs', g: '햄스트링·둔근', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'bandedglutebridge', n: '밴드 글루트 브릿지', part: 'legs', g: '둔근', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'bandedsplitsquat', n: '밴드 스플릿 스쿼트', part: 'legs', g: '대퇴사두·둔근', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '10-15', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'bandedoverheadext', n: '밴드 오버헤드 익스텐션', part: 'triceps', g: '삼두 장두', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '12-20', rest: 60, lv: 1, ppl: 'push' },
+  { id: 'bandedbentoverrow', n: '밴드 벤트오버 로우', part: 'back', g: '등 두께', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '12-20', rest: 60, lv: 1, ppl: 'pull' },
+  { id: 'bandedreversefly', n: '밴드 리버스 플라이', part: 'shoulders', g: '후면삼각', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 60, lv: 1, ppl: 'pull' },
+  { id: 'bandedpushup', n: '밴드 푸시업', part: 'chest', g: '가슴·삼두', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '8-15', rest: 60, lv: 2, ppl: 'push' },
+  { id: 'bandedfly', n: '밴드 체스트 플라이', part: 'chest', g: '가슴 외측', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 60, lv: 1, ppl: 'push' },
+  { id: 'plankhipdip', n: '플랭크 힙딥', part: 'abs', g: '복사근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '16-24', rest: 45, lv: 1, ppl: 'core' },
+  { id: 'sideplankhipdip', n: '사이드 플랭크 힙딥', part: 'abs', g: '복사근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '10-15', rest: 45, lv: 1, ppl: 'core' },
+  { id: 'bearplank', n: '베어 플랭크', part: 'abs', g: '코어 전체', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '20-40초', rest: 45, lv: 1, ppl: 'core' },
+  { id: 'standingkneetoelbow', n: '스탠딩 니 투 엘보', part: 'abs', g: '복사근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '16-24', rest: 45, lv: 1, ppl: 'core' },
+  { id: 'wallpushup', n: '벽 푸시업', part: 'chest', g: '가슴·삼두', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 60, lv: 1, ppl: 'push' },
+  { id: 'glutebridgemarch', n: '글루트 브릿지 마치', part: 'legs', g: '둔근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '16-20', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'proneswimmer', n: '스위머', part: 'back', g: '둔근·척추기립근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '16-24', rest: 60, lv: 1, ppl: 'pull' },
+  { id: 'pronelatpulldown', n: '엎드려 랫풀다운', part: 'back', g: '광배·승모 하부', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'pull' },
+  { id: 'buttkick', n: '버트킥', part: 'full', g: '유산소', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '20-40초', rest: 45, lv: 1, ppl: 'full' },
+  { id: 'wallangel', n: '월 엔젤', part: 'shoulders', g: '후면삼각·승모', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '10-15', rest: 45, lv: 1, ppl: 'pull' },
+  { id: 'wallsitcalfraise', n: '월싯 카프레이즈', part: 'legs', g: '종아리·대퇴사두', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '12-20', rest: 60, lv: 2, ppl: 'legs' },
+  { id: 'wallbridge', n: '벽 힙브릿지', part: 'legs', g: '둔근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '12-20', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'squatpulse', n: '스쿼트 펄스', part: 'legs', g: '대퇴사두·둔근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '15-25', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'squatcalfraise', n: '스쿼트 카프레이즈', part: 'legs', g: '대퇴사두·종아리', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'squatkneeraise', n: '스쿼트 니업', part: 'legs', g: '대퇴사두·코어', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '16-20', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'lungekneeup', n: '런지 니업', part: 'legs', g: '둔근·대퇴사두', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '10-12', rest: 60, lv: 2, ppl: 'legs' },
+  { id: 'standingsidecrunch', n: '스탠딩 사이드 크런치', part: 'abs', g: '복사근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '12-15', rest: 45, lv: 1, ppl: 'core' },
+  { id: 'stepjack', n: '스텝잭', part: 'full', g: '유산소', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '30-60초', rest: 45, lv: 1, ppl: 'full' },
+  { id: 'fastfeet', n: '패스트 피트', part: 'full', g: '유산소', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '15-30초', rest: 45, lv: 1, ppl: 'full' },
+  { id: 'shadowboxing', n: '섀도 복싱', part: 'full', g: '어깨·유산소', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '30-60초', rest: 45, lv: 1, ppl: 'full' },
+  { id: 'toetap', n: '데드버그 발끝 탭', part: 'abs', g: '하복부', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '16-20', rest: 45, lv: 1, ppl: 'core' },
+  { id: 'singlelegstretch', n: '싱글 레그 스트레치', part: 'abs', g: '복직근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '16-24', rest: 45, lv: 1, ppl: 'core' },
+  { id: 'doublecrunch', n: '더블 크런치', part: 'abs', g: '복직근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '12-15', rest: 45, lv: 1, ppl: 'core' },
+  { id: 'crosscrunch', n: '크로스 크런치', part: 'abs', g: '복사근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '12-20', rest: 45, lv: 1, ppl: 'core' },
+  { id: 'frogpump', n: '프로그 펌프', part: 'legs', g: '둔근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '20-30', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'kneeplank', n: '무릎 플랭크', part: 'abs', g: '코어 전체', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '20-40초', rest: 45, lv: 1, ppl: 'core' },
+  { id: 'plankleglift', n: '플랭크 레그 리프트', part: 'abs', g: '코어·둔근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '12-20', rest: 45, lv: 2, ppl: 'core' },
+  { id: 'spiderplank', n: '스파이더 플랭크', part: 'abs', g: '복사근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '12-20', rest: 45, lv: 2, ppl: 'core' },
+  { id: 'planktopike', n: '플랭크 투 파이크', part: 'abs', g: '코어·어깨', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '10-15', rest: 45, lv: 2, ppl: 'core' },
+  { id: 'bearshouldertap', n: '베어 숄더탭', part: 'abs', g: '코어 안정화', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '12-20', rest: 45, lv: 2, ppl: 'core' },
+  { id: 'scapularpushup', n: '견갑 푸시업', part: 'chest', g: '앞톱니근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '12-20', rest: 60, lv: 1, ppl: 'push' },
+  { id: 'traise', n: '엎드려 T레이즈', part: 'shoulders', g: '후면삼각·승모', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '12-15', rest: 45, lv: 1, ppl: 'pull' },
+  { id: 'wraise', n: '엎드려 W레이즈', part: 'shoulders', g: '승모 하부·후면삼각', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '12-15', rest: 45, lv: 1, ppl: 'pull' },
+  { id: 'pronelegraise', n: '엎드려 다리 들기', part: 'legs', g: '둔근·햄스트링', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '12-20', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'sideplankleglift', n: '사이드 플랭크 다리 들기', part: 'abs', g: '복사근·중둔근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '8-12', rest: 45, lv: 2, ppl: 'core' },
+  { id: 'innerthighraise', n: '이너싸이 레그레이즈', part: 'legs', g: '내전근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 45, lv: 1, ppl: 'legs' },
+  { id: 'sittostand', n: '의자 스쿼트', part: 'legs', g: '대퇴사두·둔근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '10-15', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'chairlegext', n: '의자 레그 익스텐션', part: 'legs', g: '대퇴사두', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'towelrow', n: '수건 로우', part: 'back', g: '등 중부', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '10-15', rest: 60, lv: 1, ppl: 'pull' },
+  { id: 'squatthrust', n: '슬로 버피', part: 'full', g: '유산소', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '8-12', rest: 45, lv: 1, ppl: 'full' },
+  { id: 'staggeredpushup', n: '스태거드 푸시업', part: 'chest', g: '가슴 중부', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '8-12', rest: 60, lv: 2, ppl: 'push' },
+  { id: 'tpushup', n: 'T 푸시업', part: 'chest', g: '가슴·코어', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '8-12', rest: 60, lv: 2, ppl: 'push' },
+  { id: 'pseudoplanche', n: '슈도 플란체 푸시업', part: 'chest', g: '가슴·어깨', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '5-8', rest: 90, lv: 3, ppl: 'push' },
+  { id: 'typewriterpushup', n: '타이프라이터 푸시업', part: 'chest', g: '가슴 외측', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '6-10', rest: 90, lv: 3, ppl: 'push' },
+  { id: 'kneediamondpushup', n: '무릎 다이아몬드 푸시업', part: 'triceps', g: '삼두 전체', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '8-15', rest: 60, lv: 1, ppl: 'push' },
+  { id: 'bodysaw', n: '바디쏘', part: 'abs', g: '코어 전체', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '10-15', rest: 45, lv: 2, ppl: 'core' },
+  { id: 'wallwalk', n: '월 워크', part: 'shoulders', g: '전면삼각·코어', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '3-5', rest: 90, lv: 3, ppl: 'push' },
+  { id: 'doorrow', n: '문틀 로우', part: 'back', g: '등 중부', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'pull' },
+  { id: 'floordip', n: '바닥 딥스', part: 'triceps', g: '삼두 전체', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '10-15', rest: 60, lv: 1, ppl: 'push' },
+  { id: 'towelcurl', n: '수건 컬', part: 'biceps', g: '이두 전체', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '10-15', rest: 60, lv: 1, ppl: 'pull' },
+  { id: 'squathold', n: '스쿼트 홀드', part: 'legs', g: '대퇴사두·둔근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '20-40초', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'sumosquatpulse', n: '스모 스쿼트 펄스', part: 'legs', g: '내전근·둔근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'narrowsquat', n: '내로우 스쿼트', part: 'legs', g: '대퇴사두', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'hindusquat', n: '힌두 스쿼트', part: 'legs', g: '대퇴사두', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 60, lv: 2, ppl: 'legs' },
+  { id: 'squatjack', n: '스쿼트 잭', part: 'legs', g: '대퇴사두·둔근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '20-30초', rest: 45, lv: 2, ppl: 'legs' },
+  { id: 'squatsidekick', n: '스쿼트 사이드킥', part: 'legs', g: '대퇴사두·둔근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '12-20', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'duckwalk', n: '오리걸음', part: 'legs', g: '대퇴사두·둔근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '20-30초', rest: 60, lv: 2, ppl: 'legs' },
+  { id: 'shrimpsquat', n: '슈림프 스쿼트', part: 'legs', g: '대퇴사두·둔근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '5-8', rest: 60, lv: 3, ppl: 'legs' },
+  { id: 'lungepulse', n: '런지 펄스', part: 'legs', g: '대퇴사두·둔근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'lungetwist', n: '런지 트위스트', part: 'legs', g: '대퇴사두·코어', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '10-12', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'lateralstepup', n: '사이드 스텝업', part: 'legs', g: '대퇴사두·둔근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '10-12', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'bridgeabduction', n: '브릿지 벌리기', part: 'legs', g: '둔근·중둔근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'singleleghipthrust', n: '싱글레그 힙쓰러스트', part: 'legs', g: '둔근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '8-12', rest: 60, lv: 2, ppl: 'legs' },
+  { id: 'froglift', n: '엎드려 개구리 들기', part: 'legs', g: '둔근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'seatedheelraise', n: '앉아서 뒤꿈치 들기', part: 'legs', g: '종아리', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '20-30', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'sidelyingcircle', n: '옆으로 누워 다리 돌리기', part: 'legs', g: '중둔근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'boathold', n: '보트 자세 버티기', part: 'abs', g: '코어 전체', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '20-40초', rest: 45, lv: 2, ppl: 'core' },
+  { id: 'crabtoetouch', n: '크랩 토터치', part: 'abs', g: '코어·어깨', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '12-20', rest: 45, lv: 2, ppl: 'core' },
+  { id: 'sideplankrotation', n: '사이드 플랭크 로테이션', part: 'abs', g: '복사근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '8-12', rest: 45, lv: 2, ppl: 'core' },
+  { id: 'starplank', n: '스타 플랭크', part: 'abs', g: '복사근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '10-20초', rest: 45, lv: 3, ppl: 'core' },
+  { id: 'butterflysitup', n: '버터플라이 싯업', part: 'abs', g: '복직근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '12-20', rest: 45, lv: 1, ppl: 'core' },
+  { id: 'longarmcrunch', n: '롱암 크런치', part: 'abs', g: '상복부', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '12-15', rest: 45, lv: 1, ppl: 'core' },
+  { id: 'singlelegraise', n: '한 다리 레그레이즈', part: 'abs', g: '하복부', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '16-20', rest: 45, lv: 1, ppl: 'core' },
+  { id: 'legraisehiplift', n: '레그레이즈 힙리프트', part: 'abs', g: '하복부', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '10-15', rest: 45, lv: 2, ppl: 'core' },
+  { id: 'legcircle', n: '레그 서클', part: 'abs', g: '하복부', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '8-12', rest: 45, lv: 2, ppl: 'core' },
+  { id: 'hundred', n: '헌드레드', part: 'abs', g: '코어 전체', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '30-60초', rest: 45, lv: 2, ppl: 'core' },
+  { id: 'rollup', n: '롤업', part: 'abs', g: '복직근', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '6-10', rest: 45, lv: 2, ppl: 'core' },
+  { id: 'teaser', n: '티저', part: 'abs', g: '코어 전체', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '5-8', rest: 45, lv: 3, ppl: 'core' },
+  { id: 'crossclimber', n: '크로스바디 마운틴클라이머', part: 'abs', g: '코어·유산소', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '20-30', rest: 45, lv: 1, ppl: 'core' },
+  { id: 'plankoutstep', n: '플랭크 발 옆 찍기', part: 'abs', g: '코어 안정화', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '16-24', rest: 45, lv: 1, ppl: 'core' },
+  { id: 'joginplace', n: '제자리 뛰기', part: 'full', g: '유산소', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '30-60초', rest: 45, lv: 1, ppl: 'full' },
+  { id: 'crossjack', n: '크로스 잭', part: 'full', g: '유산소', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '30-45초', rest: 45, lv: 1, ppl: 'full' },
+  { id: 'sealjack', n: '실 잭', part: 'full', g: '유산소', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '30-45초', rest: 45, lv: 1, ppl: 'full' },
+  { id: 'starjump', n: '스타 점프', part: 'legs', g: '하체 파워', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '8-12', rest: 60, lv: 2, ppl: 'legs' },
+  { id: 'tuckjump', n: '턱 점프', part: 'legs', g: '하체 파워', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '6-10', rest: 60, lv: 2, ppl: 'legs' },
+  { id: 'lateralhop', n: '좌우 점프', part: 'full', g: '하체·유산소', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '20-30초', rest: 45, lv: 2, ppl: 'full' },
+  { id: 'sideshuffle', n: '사이드 셔플', part: 'full', g: '하체·유산소', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '20-40초', rest: 45, lv: 1, ppl: 'full' },
+  { id: 'frontkick', n: '앞차기', part: 'full', g: '하체·유산소', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '20-40초', rest: 45, lv: 1, ppl: 'full' },
+  { id: 'kneestrike', n: '니 스트라이크', part: 'full', g: '코어·유산소', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '20-30초', rest: 45, lv: 1, ppl: 'full' },
+  { id: 'squatpunch', n: '스쿼트 펀치', part: 'full', g: '하체·유산소', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '20-40초', rest: 45, lv: 1, ppl: 'full' },
+  { id: 'sprawl', n: '스프롤', part: 'full', g: '유산소', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '8-15', rest: 45, lv: 2, ppl: 'full' },
+  { id: 'plankjumpin', n: '플랭크 점프인', part: 'full', g: '코어·유산소', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '10-15', rest: 45, lv: 2, ppl: 'full' },
+  { id: 'crabwalk', n: '크랩 워크', part: 'full', g: '코어·어깨', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '20-40초', rest: 45, lv: 1, ppl: 'full' },
+  { id: 'stairclimb', n: '계단 오르기', part: 'full', g: '하체·유산소', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '30-60초', rest: 45, lv: 1, ppl: 'full' },
+  { id: 'broadjump', n: '멀리뛰기', part: 'legs', g: '하체 파워', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '5-8', rest: 60, lv: 2, ppl: 'legs' },
+  { id: 'dbfrontsquat', n: '덤벨 프론트 스쿼트', part: 'legs', g: '대퇴사두', eq: ['db'], pl: ['gym', 'home'], s: 3, r: '10-12', rest: 60, lv: 2, ppl: 'legs' },
+  { id: 'dbgoodmorning', n: '덤벨 굿모닝', part: 'legs', g: '햄스트링·둔근', eq: ['db'], pl: ['gym', 'home'], s: 3, r: '10-12', rest: 60, lv: 2, ppl: 'legs' },
+  { id: 'dblegcurl', n: '덤벨 레그컬', part: 'legs', g: '햄스트링', eq: ['db'], pl: ['gym', 'home'], s: 3, r: '10-15', rest: 60, lv: 2, ppl: 'legs' },
+  { id: 'crossbodyhammer', n: '크로스바디 해머컬', part: 'biceps', g: '상완근', eq: ['db'], pl: ['gym', 'home'], s: 3, r: '10-12', rest: 60, lv: 1, ppl: 'pull' },
+  { id: 'dbhalo', n: '덤벨 헤일로', part: 'shoulders', g: '삼각근 안정화', eq: ['db'], pl: ['gym', 'home'], s: 3, r: '8-12', rest: 60, lv: 2, ppl: 'push' },
+  { id: 'dbwindmill', n: '덤벨 윈드밀', part: 'abs', g: '복사근', eq: ['db'], pl: ['gym', 'home'], s: 3, r: '6-10', rest: 45, lv: 2, ppl: 'core' },
+  { id: 'dbsitup', n: '덤벨 싯업', part: 'abs', g: '복직근', eq: ['db'], pl: ['gym', 'home'], s: 3, r: '10-15', rest: 45, lv: 2, ppl: 'core' },
+  { id: 'backpacksquat', n: '배낭 스쿼트', part: 'legs', g: '대퇴사두', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'backpackrow', n: '배낭 로우', part: 'back', g: '등 중부', eq: ['bw'], pl: ['gym', 'home'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'pull' },
+  { id: 'bandedgoodmorning', n: '밴드 굿모닝', part: 'legs', g: '햄스트링·둔근', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '12-15', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'bandedlegcurl', n: '밴드 레그컬', part: 'legs', g: '햄스트링', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '12-20', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'bandedlegext', n: '밴드 레그 익스텐션', part: 'legs', g: '대퇴사두', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'bandedhipthrust', n: '밴드 힙쓰러스트', part: 'legs', g: '둔근', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '12-20', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'bandedcalfraise', n: '밴드 카프레이즈', part: 'legs', g: '종아리', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '15-25', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'bandedfrontraise', n: '밴드 프론트레이즈', part: 'shoulders', g: '전면삼각', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '12-20', rest: 60, lv: 1, ppl: 'push' },
+  { id: 'bandeduprow', n: '밴드 업라이트로우', part: 'shoulders', g: '측면삼각·승모', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '12-20', rest: 60, lv: 1, ppl: 'pull' },
+  { id: 'bandedshrug', n: '밴드 슈러그', part: 'back', g: '승모근', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 60, lv: 1, ppl: 'pull' },
+  { id: 'bandedhammercurl', n: '밴드 해머컬', part: 'biceps', g: '상완근', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '12-20', rest: 60, lv: 1, ppl: 'pull' },
+  { id: 'bandedstraightarm', n: '밴드 암풀다운', part: 'back', g: '광배', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '12-20', rest: 60, lv: 1, ppl: 'pull' },
+  { id: 'bandedpullthrough', n: '밴드 풀스루', part: 'legs', g: '둔근·햄스트링', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '12-20', rest: 60, lv: 1, ppl: 'legs' },
+  { id: 'bandedinclinepress', n: '밴드 인클라인 프레스', part: 'chest', g: '가슴 상부', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '12-20', rest: 60, lv: 1, ppl: 'push' },
+  { id: 'bandedthruster', n: '밴드 쓰러스터', part: 'full', g: '하체·어깨', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '12-15', rest: 60, lv: 2, ppl: 'full' },
+  { id: 'bandedtrikickback', n: '밴드 트라이셉스 킥백', part: 'triceps', g: '삼두 외측', eq: ['band'], pl: ['gym', 'home'], s: 3, r: '15-20', rest: 60, lv: 1, ppl: 'push' },
+  { id: 'cheststretch', n: '가슴 늘리기', part: 'warm', g: '가슴', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'tricepsstretch', n: '삼두 늘리기', part: 'warm', g: '삼두', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'crossbodystretch', n: '어깨 당겨 늘리기', part: 'warm', g: '어깨', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'wriststretch', n: '손목 늘리기', part: 'warm', g: '손목', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'wristcircle', n: '손목 돌리기', part: 'warm', g: '손목', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'shoulderroll', n: '어깨 으쓱 돌리기', part: 'warm', g: '어깨', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'sidebendstretch', n: '서서 옆구리 늘리기', part: 'warm', g: '복사근', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'latstretch', n: '등 옆 늘리기', part: 'warm', g: '광배', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'butterflystretch', n: '나비 자세', part: 'warm', g: '내전근', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-40초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'forwardfold', n: '앉아서 앞으로 숙이기', part: 'warm', g: '햄스트링', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-40초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'figurefour', n: '누워 4자 늘리기', part: 'warm', g: '둔근', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'hip9090', n: '90/90 힙 돌리기', part: 'warm', g: '고관절', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '30-45초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'frogstretch', n: '개구리 자세', part: 'warm', g: '내전근', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-40초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'deepsquatstretch', n: '깊게 앉아 버티기', part: 'warm', g: '고관절', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-40초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'legswing', n: '다리 앞뒤 흔들기', part: 'warm', g: '고관절', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'legswingside', n: '다리 옆 흔들기', part: 'warm', g: '내전근', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'anklecircle', n: '발목 돌리기', part: 'warm', g: '발목', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'kneecircle', n: '무릎 돌리기', part: 'warm', g: '무릎', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'puppypose', n: '강아지 자세', part: 'warm', g: '어깨', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'foamback', n: '폼롤러 등 풀기', part: 'warm', g: '등 위쪽', eq: ['etc'], pl: ['gym', 'home'], s: 2, r: '30-45초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'foamquad', n: '폼롤러 허벅지 앞 풀기', part: 'warm', g: '대퇴사두', eq: ['etc'], pl: ['gym', 'home'], s: 2, r: '30-45초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'foamcalf', n: '폼롤러 종아리 풀기', part: 'warm', g: '종아리', eq: ['etc'], pl: ['gym', 'home'], s: 2, r: '30-45초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'foamglute', n: '폼롤러 엉덩이 풀기', part: 'warm', g: '둔근', eq: ['etc'], pl: ['gym', 'home'], s: 2, r: '30-45초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'foamside', n: '폼롤러 허벅지 옆 풀기', part: 'warm', g: '허벅지 옆', eq: ['etc'], pl: ['gym', 'home'], s: 2, r: '30-45초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'catcow', n: '캣카우', part: 'warm', g: '등', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '30-45초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'childspose', n: '아기 자세', part: 'warm', g: '등', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-40초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'cobrastretch', n: '코브라 스트레칭', part: 'warm', g: '복근', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '15-30초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'downwarddog', n: '다운독', part: 'warm', g: '햄스트링·종아리', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-40초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'threadneedle', n: '실 꿰기', part: 'warm', g: '등 위쪽', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'pigeonpose', n: '비둘기 자세', part: 'warm', g: '둔근', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-40초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'worldsgreatest', n: '월드 그레이티스트 스트레칭', part: 'warm', g: '고관절', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '30-45초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'pelvictilt', n: '골반 기울이기', part: 'warm', g: '허리', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '30-45초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'kneestochest', n: '두 무릎 당기기', part: 'warm', g: '허리', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'supinetwist', n: '누워 허리 비틀기', part: 'warm', g: '복사근', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'openbook', n: '오픈북', part: 'warm', g: '가슴', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'armcircle', n: '팔 돌리기', part: 'warm', g: '어깨', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'neckstretch', n: '목 옆 늘리기', part: 'warm', g: '목 옆', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '15-30초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'torsotwist', n: '몸통 돌리기', part: 'warm', g: '복사근', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'marchinplace', n: '제자리 걷기', part: 'warm', g: '대퇴사두', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '30-60초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'hipcircle', n: '골반 돌리기', part: 'warm', g: '고관절', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'hamstringstretch', n: '허벅지 뒤 늘리기', part: 'warm', g: '햄스트링', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'quadstretch', n: '허벅지 앞 늘리기', part: 'warm', g: '대퇴사두', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'calfstretch', n: '종아리 늘리기', part: 'warm', g: '종아리', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'hipflexorstretch', n: '골반 앞 늘리기', part: 'warm', g: '고관절', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
 ];
 
 /** 앱이 아는 종목 전부 — 사람이 찾고 넣고 기록하는 자리는 이것을 본다 */
@@ -479,7 +658,7 @@ let auto: { list: readonly Exercise[]; ids: ReadonlySet<string> } = { list: EX, 
 export const autoEx = (): readonly Exercise[] => auto.list;
 export const isAuto = (id: string): boolean => auto.ids.has(id);
 export function setAutoVideos(hasVideo: (id: string) => boolean): void {
-  const list = [...EX, ...[...STILLS, ...MORE].filter((e) => hasVideo(e.id))];
+  const list = [...EX, ...[...STILLS, ...MORE].filter((e) => e.part !== 'warm' && hasVideo(e.id))];
   auto = { list, ids: new Set(list.map((e) => e.id)) };
 }
 
@@ -491,12 +670,14 @@ const ONE_SIDE: ReadonlySet<string> = new Set((
   'onearmpushup meadowsrow onearmcablerow pistolsquat splitsquat smithsplitsquat glutekickbackmc donkeykick firehydrant sidelegraise clamshell singlelegbridge ' +
   'externalrotation internalrotation bayesiancurl crossbodycableext rotarytorsomc sidecrunch suitcasecarry handgripper platepinch kbclean turkishgetup dbsnatch ' +
   // MORE 12/30
-  'barbellstepup singlelegcalf dbbulgarian dbstepup bandkickback onearmdbpress behindbackcablelat bandpallof kbsnatch'
+  'barbellstepup singlelegcalf dbbulgarian dbstepup bandkickback onearmdbpress behindbackcablelat bandpallof kbsnatch ' +
+  // 홈트 2027-01-01
+  'bandedsplitsquat sideplankhipdip standingsidecrunch crosscrunch sideplankleglift innerthighraise staggeredpushup shrimpsquat lungepulse lateralstepup singleleghipthrust sidelyingcircle sideplankrotation starplank kneestrike dbwindmill bandedlegext cheststretch tricepsstretch crossbodystretch wriststretch sidebendstretch latstretch figurefour legswing legswingside anklecircle foamquad foamcalf foamglute foamside threadneedle pigeonpose supinetwist openbook neckstretch hamstringstretch quadstretch calfstretch hipflexorstretch'
 ).split(' '));
 export const isOneSide = (id: string): boolean => ONE_SIDE.has(id);
 
 /** 무게를 적을 일이 없는 종목 — 맨몸뿐이거나, 도구는 있어도 무게가 없는 것(줄넘기 · 배틀로프) */
-const NO_LOAD: ReadonlySet<string> = new Set(['jumprope', 'battlerope']);
+const NO_LOAD: ReadonlySet<string> = new Set(['jumprope', 'battlerope', 'foamback', 'foamquad', 'foamcalf', 'foamglute', 'foamside']);
 export const isNoLoad = (e: Exercise): boolean => NO_LOAD.has(e.id) || (e.eq.length === 1 && e.eq[0] === 'bw');
 /** 무게는 안 적지만 맨몸은 아닌 종목(줄넘기 · 배틀로프) */
 export const usesGear = (id: string): boolean => NO_LOAD.has(id);

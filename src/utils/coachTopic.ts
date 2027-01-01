@@ -200,7 +200,7 @@ const BODY = new RegExp([
   '🤕|🤒|😵|🤢|🤮|🤧|😷|🥴|🩹|🩼|🦴|🏥|🚑|💊|🩸',
 ].join('|'), 'i');
 /** 몸 이야기가 아닌 말 — 보기 전에 지운다 */
-const NOT_BODY = /\b(?:back|legs?|chest|arms?|shoulders?|push|pull|upper|lower) (?:days?|workouts?|routine|exercises?|session)\b|\b(?:wider|bigger|rounder|fuller) hips?\b|\b(?:multi|single|compound)-?\s?joint\b|\bhigh knees\b|\bshoulder taps?\b|膝つき|提膝|屈膝礼|(?:어깨|등|가슴|팔|하체|상체)\s?(?:운동|날|데이|종목)|(?:다|단|단일|복합)\s?관절|[多単单](?:関節|关节)/gi;
+const NOT_BODY = /\b(?:back|legs?|chest|arms?|shoulders?|push|pull|upper|lower) (?:days?|workouts?|routine|exercises?|session)\b|\b(?:wider|bigger|rounder|fuller) hips?\b|\b(?:multi|single|compound)-?\s?joint\b|\bhigh knees\b|\bknee strikes?\b|\bknee-?ups?\b|\bknee-to-elbow\b|\bhip (?:lifts?|dips?)\b|\bshoulder taps?\b|膝つき|提膝碰肘|提膝|膝击|屈膝礼|抱膝跳|[顶转]髋|무릎\s?(?:다이아몬드\s?)?(?:푸시업|플랭크)|발끝\s?탭|(?:어깨|등|가슴|팔|하체|상체)\s?(?:운동|날|데이|종목)|(?:다|단|단일|복합)\s?관절|[多単单](?:関節|关节)/gi;
 
 /**
  * 관절 이름으로 근육이 붙는 자리나 굵기를 말할 때("무릎 위에 물방울 같은 근육" · "목이라도 굵어야" · "elbow room"). 보기 전에 지운다.

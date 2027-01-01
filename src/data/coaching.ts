@@ -27,6 +27,14 @@ const FORM_FIRST = new Set(['neckcurl', 'neckext', 'boxjump', 'jumplunge', 'jump
  * form = 횟수가 아니라 자세로 끝을 정하는 종목 — 화면의 한 줄도 '자세가 무너지기 전까지'로 적는다. 전에는 '세트마다 3회 여유' 바로 아래에 '무너지기 직전까지'가 나왔다(12/26)
  */
 export function rirFor(e: Exercise, rir = 2): { range: string; note: string; form?: boolean } {
+  // 몸풀기는 한계까지 가는 것이 아니다(2027-01-01)
+  if (e.part === 'warm') {
+    return {
+      range: '편안한 범위까지',
+      form: true,
+      note: '몸을 데우고 푸는 동작입니다. 아프지 않은 곳까지만, 숨을 참지 말고 천천히 합니다.',
+    };
+  }
   if (e.rest >= 120) {
     return {
       range: '1~3 RIR',
@@ -122,4 +130,4 @@ export const ROM_NOTE =
   '근육이 늘어난 구간(스트레치 포지션)에서의 부하가 성장에 특히 중요합니다. 무게를 올리려고 가동범위를 줄이는 것보다, 늘어나는 구간을 확보하고 천천히 내리는 편이 낫습니다.';
 /** 버티기 · 나르기 · 뛰기 · 전신 동작과 목 운동에는 맞지 않는 말이라 보여 주지 않는다(12/26 — 파머스 워크와 버피에 '천천히 내린다'가 나왔다) */
 export const romNote = (e: Exercise): string | null =>
-  (e.part === 'full' || e.r.includes('초') || FORM_FIRST.has(e.id) ? null : ROM_NOTE);
+  (e.part === 'full' || e.part === 'warm' || e.r.includes('초') || FORM_FIRST.has(e.id) ? null : ROM_NOTE);

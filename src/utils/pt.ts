@@ -61,7 +61,7 @@ export function ptLog(o: {
 
 /** 종목 부위 → PT 부위 칸 */
 export const ptPartOf = (p: Part): PtPart =>
-  (p === 'biceps' || p === 'triceps' || p === 'forearms' ? 'arms' : p);
+  (p === 'biceps' || p === 'triceps' || p === 'forearms' ? 'arms' : p === 'warm' ? 'full' : p);
 
 // ─── 요일 ─────────────────────────────────────────────────────────────────
 /** 일~토 7칸, PT 시각(시) 또는 null. 하나도 없으면 PT 를 안 받는 사람이다(null 로 둔다) */
