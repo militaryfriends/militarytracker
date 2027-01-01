@@ -19,6 +19,7 @@ import { pickFailText } from '../../src/components/feedback/shrink';
 import {
   FEEDBACK_MAX_PHOTOS, FEEDBACK_MAX_TEXT, editMyFeedback, listMyFeedback, sendFeedback, type Feedback, type FeedbackKind,
 } from '../../src/services/feedback';
+import { LEAVE_WHERE } from '../../src/data/leaveWhy';
 import { clearShot, peekShot } from '../../src/services/feedbackShot';
 import { fmtDate, t } from '../../src/i18n';
 
@@ -188,7 +189,7 @@ function MineCard({ f, onSaved }: { f: Feedback; onSaved: () => void }) {
   const [kind, setKind] = useState<FeedbackKind>(f.kind);
   const [text, setText] = useState(f.text);
   const [busy, setBusy] = useState(false);
-  const label = KINDS.find((k) => k.value === f.kind)?.label ?? '기타';
+  const label = f.where === LEAVE_WHERE ? '해지 이유' : KINDS.find((k) => k.value === f.kind)?.label ?? '기타';
   async function save() {
     if (busy || text.trim().length < 2) return;
     setBusy(true);

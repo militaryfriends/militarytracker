@@ -117,7 +117,7 @@ test('저절로 뜨는 넷이 모두 장부를 지난다', () => {
   assert.match(read('src/components/SubNudge.tsx'), /wroteNow\('offer'\)/);
   const once = read('src/components/OnceNote.tsx');
   assert.match(once, /ledgerNow\('cheer'\) \? null : arrivedNow\(uid\)/);
-  assert.match(once, /wroteNow\(note\.kind === 'arrived' \? 'cheer' : 'money'\)/);
+  assert.match(once, /wroteNow\(note\.kind === 'arrived' \? 'cheer' : note\.kind === 'left' \? 'offer' : 'money'\)/);
   const say = read('src/components/CoachMoment.tsx');
   assert.ok(say.indexOf("wroteNow('money')") < say.indexOf("if (ledgerNow('cheer')) return;"));
   const talk = read('src/services/coachTalkNow.ts');

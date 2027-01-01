@@ -19,10 +19,12 @@ export interface PushMsg {
  */
 export function feedbackMsg(to: string, id: string, f: { kind?: unknown; where?: unknown; photos?: unknown }): PushMsg {
   const kind = KIND[String(f.kind)] ?? '기타';
+  // 해지 이유(1/1)는 앱이 where 'leave' 로 보낸다
+  const left = f.where === 'leave';
   const photos = typeof f.photos === 'number' && f.photos > 0 ? `사진 ${f.photos}장` : '';
   const body = [WHERE[String(f.where)] ? `${WHERE[String(f.where)]}에서 보냄` : '', photos].filter(Boolean).join(' · ') || '눌러서 읽기';
   return {
-    to, title: `새 의견이 왔어요 (${kind})`, body, sound: 'default', priority: 'high', channelId: 'reminders-v2',
+    to, title: left ? '해지 이유가 왔어요' : `새 의견이 왔어요 (${kind})`, body, sound: 'default', priority: 'high', channelId: 'reminders-v2',
     data: { url: '/profile/feedback-admin', id },
   };
 }
