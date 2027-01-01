@@ -13,16 +13,19 @@ import type { Subscription } from '../types';
 
 const day = (iso: string) => fmtDate(iso, { month: 'long', day: 'numeric' });
 
-export function EventBonus({ sub, pro, price, saving, busy, disabled, onTake }: {
+export function EventBonus({ sub, pro, price, saving, busy, disabled, claim, onTake }: {
   sub: Subscription; pro: boolean;
   /** 프리미엄 월간의 스토어 값 */
   price: string;
   /** App Store 에서는 받았고 서버에 적는 중 */
   saving: boolean;
-  busy: boolean; disabled: boolean; onTake: () => void;
+  busy: boolean; disabled: boolean;
+  /** 아이폰에서 이미 쓰는 사람 — 코드를 치지 않고 이 버튼으로 받는다(utils/eventBonus.ts iosEvent) */
+  claim: boolean;
+  onTake: () => void;
 }) {
   useThemeMode();
-  const step = bonusStep(sub, Platform.OS);
+  const step = claim && pro ? 'tap' : bonusStep(sub, Platform.OS);
   if (sub.bonusFrom && pro) {
     return (
       <View style={s.box}>
@@ -48,7 +51,7 @@ export function EventBonus({ sub, pro, price, saving, busy, disabled, onTake }: 
   }
   return (
     <View style={s.box}>
-      <Text style={s.title}>이벤트 1개월이 남아 있어요</Text>
+      <Text style={s.title}>{claim ? '인스타 10만 이벤트, 1개월 더 받으세요' : '이벤트 1개월이 남아 있어요'}</Text>
       <Text style={s.txt}>{!end ? '지금 받으시면 오늘부터 1개월이 무료예요.'
         : t('{date}부터 1개월이 더 무료예요.\n오늘은 0원이고, 지금 기간도 그대로예요.', { date: end })}</Text>
       <PrimaryBtn label="1개월 더 받기" loading={busy} disabled={disabled} onPress={onTake} style={{ marginTop: 12 }} />

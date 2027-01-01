@@ -8,7 +8,7 @@ import * as app from '../eventBonus';
 import { trialStart } from '../didWell';
 import { normalizeSub } from '../subscription';
 import * as srv from '../../../functions/src/subPure';
-import { addMonth, appleBonus, bonusWaiting, canDefer, deferPlan, eventFor, retryIn } from '../../../functions/src/eventPure';
+import { addMonth, appleBonus, appleCodeMonth, bonusWaiting, canDefer, deferPlan, eventFor, retryIn } from '../../../functions/src/eventPure';
 import { nextStoreSub, sameSub, type RcSub, type RcSubscriber } from '../../../functions/src/storePure';
 
 const H = 3_600_000;
@@ -159,7 +159,7 @@ test('앱: 아이폰에서 1개월이 시작되기 전에 취소하면 그 1개�
   assert.equal(app.cancelEndsAt(google, T0), iso(T0 + 39 * D), '구글은 미룬 날까지 그대로 쓴다');
 });
 
-test('앱: 코드 칸은 아이폰에 없고, 3개월 · 맥스 · 이미 받은 사람에게도 없다', () => {
+test('앱: 우리 코드 칸은 아이폰에 없고, 3개월 · 맥스 · 이미 받은 사람에게도 없다', () => {
   const box = (s: srv.Subscription, os: string, pro: boolean, now = T0) => app.codeBox(A(s), { os, pro, now });
   assert.equal(box(sub(), 'android', false), true);
   assert.equal(box(sub(), 'ios', false), false);
@@ -174,6 +174,60 @@ test('앱: 코드 칸은 아이폰에 없고, 3개월 · 맥스 · 이미 받은
   assert.equal(box(live({ plan: 'max', productId: 'mt_max_monthly' }), 'android', true), false);
   assert.equal(box(live({ bonusDays: 30 }), 'android', true), false);
   assert.equal(box(live({ source: 'promo' }), 'android', true), false);
+});
+
+test('앱: 아이폰은 처음 온 사람만 애플 창에 치고, 이미 쓰는 사람 · 1개월 대기자는 버튼으로 받는다', () => {
+  const ios = (over: Partial<srv.Subscription> = {}) => live({ source: 'ios', productId: 'mt_pro_monthly', ...over });
+  const at = (s: srv.Subscription, pro: boolean, o: { used?: boolean; admin?: boolean; now?: number } = {}) => app.iosEvent(A(s), { pro, now: T0, ...o });
+  assert.equal(at(sub(), false), 'apple');
+  assert.equal(at(sub({ waitlist: 'none' }), false), 'apple');
+  assert.equal(at(ios({ tier: 'free', status: 'expired', expiresAt: iso(T0 - D) }), false), 'apple', '14일이 끝난 사람');
+  assert.equal(at(ios(), true), 'claim');
+  assert.equal(at(ios({ status: 'active' }), true), 'claim');
+  // 애플 코드는 mt_pro_monthly 에만 걸려 있다. 대기자 상품을 쓰는 사람이 치면 상품이 바뀌며 남은 무료가 사라진다
+  assert.equal(at(ios({ productId: 'mt_pro_monthly_wait1m', waitlist: 'claimed', waitlistDays: 30 }), true), 'claim');
+  assert.equal(at(sub({ waitlist: 'eligible', waitlistDays: 30 }), false), 'claim');
+  assert.equal(at(sub({ waitlist: 'eligible', waitlistDays: 30, waitlistFrom: 'code' }), false), null, '링크로 이미 확인된 사람은 무료 받기 버튼이 있다');
+  for (const waitlistFrom of [undefined, 'code'] as const) {
+    assert.equal(at(sub({ waitlist: 'eligible', waitlistDays: 30, ...(waitlistFrom ? { waitlistFrom } : {}) }), false, { used: true }), 'apple', '첫 무료를 이미 쓴 App Store 계정');
+  }
+  for (const [s, pro] of [
+    [sub({ waitlist: 'eligible', waitlistDays: 90 }), false], [sub({ waitlist: 'eligible' }), false],
+    [ios({ productId: 'mt_pro_monthly_wait3m', waitlist: 'claimed', waitlistDays: 90 }), true], [sub({ waitlist: 'claimed', waitlistDays: 30 }), false],
+    [ios({ plan: 'max', productId: 'mt_max_monthly' }), true], [live({ source: 'promo', productId: null }), true], [live(), true], [ios({ bonusDays: 30 }), true],
+  ] as [srv.Subscription, boolean][]) assert.equal(at(s, pro), null, JSON.stringify(s));
+  assert.equal(at(sub(), false, { admin: true }), null);
+  assert.equal(at(sub(), false, { now: app.EVENT_UNTIL - 1 }), 'apple');
+  assert.equal(at(sub(), false, { now: app.EVENT_UNTIL }), null, '1월 8일 밤 12시에 사라진다');
+});
+
+test('애플 공식 코드로 시작한 1개월은 받은 것으로 적어, 버튼이나 코드로 또 받지 못한다', () => {
+  const from = iso(T0), to = addMonth(iso(T0));
+  const one: RcSub = { store: 'app_store', period_type: 'normal', price: { amount: 0 }, purchase_date: from, expires_date: to } as RcSub;
+  const got = { ...nextStoreSub(sub(), rc(one), T0)!, updatedAt: '' } as srv.Subscription;
+  assert.equal(got.status, 'trial');
+  assert.equal(got.expiresAt, to, '한 달을 또 더하지 않는다');
+  assert.equal(got.bonusDays, 30);
+  assert.equal(got.bonusFrom, from);
+  assert.deepEqual(who(got), no('again'));
+  assert.equal(app.iosEvent(A(got), { pro: true, now: T0 }), null);
+  assert.equal(app.bonusStep(A(got), 'ios', T0), null);
+  assert.equal(app.cancelEndsAt(A(got), T0), to);
+  assert.equal(sameSub(nextStoreSub(got, rc(one), T0 + D)!, got), true, '다시 물어도 그대로');
+  // 그렇게 보면 안 되는 것 : 14일 무료 · 대기자 상품 · 돈을 낸 달 · 이벤트 전에 시작한 것
+  const is = (o: Partial<Parameters<typeof appleCodeMonth>[1]>, cur = sub()) => appleCodeMonth(cur, { product: 'mt_pro_monthly', free: true, from, to, ...o });
+  assert.ok(is({}));
+  assert.equal(is({ to: iso(T0 + 14 * D) }), null);
+  assert.equal(is({ product: 'mt_pro_monthly_wait1m' }), null);
+  assert.equal(is({ free: false }), null);
+  assert.equal(is({ from: '2026-12-20T00:00:00.000Z', to: '2027-01-20T00:00:00.000Z' }), null);
+  assert.equal(is({ from: null }), null);
+  assert.equal(is({}, apple({ bonusFrom: from })), null);
+});
+
+test('이벤트가 끝나는 때는 서버 코드와 같은 1월 8일 밤 12시다', () => {
+  assert.equal(new Date(app.EVENT_UNTIL - 1000).toISOString(), '2027-01-08T14:59:59.000Z');
+  assert.match(readFileSync('docs/대기자-혜택-스토어-설정.md', 'utf8'), /2027-01-08T14:59:59/);
 });
 
 test('앱: 주소의 코드는 모양이 맞을 때만 받고, 이벤트 코드는 서버가 받는 모양이다', () => {
