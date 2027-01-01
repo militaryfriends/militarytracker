@@ -82,15 +82,15 @@ test('저장본 — 이상한 값은 버리고 12개까지만', () => {
   assert.equal(plusDays('2026-12-31', 1), '2027-01-01');
 });
 
-test('배선 — 운동 알림 셋만 쉬고 구독 알림은 그대로, 나가면 지운다', () => {
+test('배선 — 운동 알림만 쉬고 구독 알림은 그대로, 나가면 지운다', () => {
   const r = readFileSync('src/services/reminders.ts', 'utf8');
   assert.match(r, /nudgeTimes\(missFrom\(/); assert.match(r, /timesBack\(\(last\)/); assert.match(r, /afterRest\(checkinNotices\(/);
   const sub = r.slice(r.indexOf('async function scheduleSubNoticesNow'), r.indexOf("const CHECKIN_TAG"));
   assert.ok(sub.length > 200 && !/resting|afterRest|missFrom|timesBack/.test(sub));
-  assert.match(r, /CHECKIN_TAG, BACK_TAG/);
+  assert.match(r, /CHECKIN_TAG, PT_TAG, BACK_TAG/);
   const tabs = readFileSync('app/tabs/_layout.tsx', 'utf8');
   assert.ok(tabs.indexOf('setResting(rest)') < tabs.indexOf('void scheduleComeback('), '예약보다 먼저 정한다');
-  assert.equal(tabs.match(/\}, \[restKey,/g)?.length, 4);
+  assert.equal(tabs.match(/\}, \[restKey,/g)?.length, 5);
   assert.match(readFileSync('src/components/NudgeSettings.tsx', 'utf8'), /<RestSetting \/>/);
 });
 

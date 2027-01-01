@@ -34,7 +34,7 @@ function input(): WidgetInput {
   const s = useAppStore.getState();
   return {
     uid: useAuthStore.getState().user?.uid, plan: s.plan, logs: s.logs, meals: s.meals, weights: s.weights, profile: s.profile, project: s.project,
-    pickedDay: s.pickedDay, todayOnly: s.todayOnly, care: s.care, restPrefs: prefsOf(s.restByUser, s.ownerUid), rests: s.careLog?.rests, coachBook: s.coachBook,
+    pickedDay: s.pickedDay, todayOnly: s.todayOnly, care: s.care, ptWeek: s.ptWeek, ptSmart: s.ptSmart, restPrefs: prefsOf(s.restByUser, s.ownerUid), rests: s.careLog?.rests, coachBook: s.coachBook,
   };
 }
 

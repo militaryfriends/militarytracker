@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { useAppStore } from '../stores/appStore';
 import { careDay } from '../utils/todayFit';
-import { todayDayOf, type TodayDay } from '../utils/todayDay';
+import { nextOf, todayDayOf, type TodayDay } from '../utils/todayDay';
+import type { PtPick } from '../utils/pt';
 import { onlyIds, onlyOf, type TodayOnly } from '../utils/todayOnly';
 import { useCareDay } from './useCareDay';
 
@@ -11,8 +12,18 @@ export function useTodayDay(): TodayDay {
   const logs = useAppStore((s) => s.logs);
   const pickedDay = useAppStore((s) => s.pickedDay);
   const session = useAppStore((s) => s.session);
+  const ptSmart = useAppStore((s) => s.ptSmart);
   const today = useCareDay();
-  return useMemo(() => todayDayOf({ plan, logs, pickedDay, session }, today), [plan, logs, pickedDay, session, today]);
+  return useMemo(() => todayDayOf({ plan, logs, pickedDay, session, ptSmart }, today), [plan, logs, pickedDay, session, ptSmart, today]);
+}
+
+/** 다음 차례와 그 까닭. want: 프리미엄이 아니어도 'PT 에 맞췄으면 어디였나'를 본다(오늘 탭의 안내 한 줄) */
+export function useNextPick(want = false): PtPick {
+  const plan = useAppStore((s) => s.plan);
+  const logs = useAppStore((s) => s.logs);
+  const ptSmart = useAppStore((s) => s.ptSmart);
+  const today = useCareDay();
+  return useMemo(() => nextOf(plan, logs, today, ptSmart || want), [plan, logs, today, ptSmart, want]);
 }
 
 /** 화면을 그릴 때가 아니라 지금(코치에게 보내는 순간) 볼 때 */

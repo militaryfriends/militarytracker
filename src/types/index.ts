@@ -175,6 +175,16 @@ export interface SetDetail {
   r: number;
 }
 
+/** PT 에서 한 부위(utils/pt.ts) */
+export type PtPart = 'chest' | 'back' | 'legs' | 'shoulders' | 'arms' | 'abs' | 'full';
+export interface PtInfo {
+  parts: PtPart[];
+  /** 1 가벼웠어요 · 2 적당했어요 · 3 힘들었어요 */
+  hard: 1 | 2 | 3;
+  /** 선생님 말씀(선택) */
+  memo?: string;
+}
+
 export interface LoggedExercise {
   id: string;
   /** 완료한 세트 수 */
@@ -185,6 +195,8 @@ export interface LoggedExercise {
   detail?: SetDetail[];
   /** 그날의 최고 세트 (추정 1RM 기준) */
   best?: SetDetail;
+  /** PT 기록의 첫 칸(id 'pt')에만 — 부위 · 세기 · 메모(utils/pt.ts) */
+  pt?: PtInfo;
 }
 
 export interface WorkoutLog {

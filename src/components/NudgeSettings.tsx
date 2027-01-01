@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { AppState, Linking, StyleSheet, Switch, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { Text } from './Text';
 import { colors, themed, useThemeMode } from '../theme';
 import { PressableScale, Segmented } from '../ui';
@@ -31,7 +32,9 @@ const MODES: readonly { value: TimeMode; label: string }[] = [
 
 export function NudgeSettings() {
   useThemeMode();
+  const router = useRouter();
   const prefs = useNudgePrefs();
+  const ptOn = useAppStore((st) => !!st.ptWeek);
   const [open, setOpen] = useState(false);
   // 실제로 나갈 말과 같은 길로 고른다 — 아픈 곳을 켜 두었거나 집에서 운동하면 그에 맞게(12/26)
   const hurt = useAppStore((st) => st.care.pain.length > 0);
@@ -162,6 +165,11 @@ export function NudgeSettings() {
             onChange={(h) => setNudgePrefs({ hour: Number(h) as NudgeHour })} />
         </View>
       )}
+
+      {/* PT 받는 날까지 한 화면에서(1/1) */}
+      <PressableScale style={s.more} onPress={() => router.push('/profile/week' as never)} accessibilityRole="button">
+        <Text style={s.moreTxt}>{ptOn ? '운동 요일 바꾸기 ›' : '운동 요일 · PT 정하기 ›'}</Text>
+      </PressableScale>
 
       <View style={s.section}>
         <Text style={s.title}>결석 알림</Text>

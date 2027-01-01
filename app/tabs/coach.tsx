@@ -55,6 +55,7 @@ import { LEVEL_LABEL, PART_LABEL, exById } from '../../src/data/exercises';
 import { cardioById } from '../../src/data/cardio';
 import { calcBodyStats, FOOD_LABEL, goalLabel } from '../../src/utils/body';
 import { coachKey, setsByPart, shownParts } from '../../src/utils/stats';
+import { PT_HARD, ptOf } from '../../src/utils/pt';
 import {
   askCoach, AIUnavailable, AiConsentDeclined, SubscriptionRequired, QuotaExceeded, CoachQuota, CoachMessage, newCoachReqId,
 } from '../../src/services/aiService';
@@ -182,7 +183,7 @@ export default function CoachScreen() {
       ? plan.days.map((d) => `${d.name}: ${d.ids.map((id) => exById(id)?.n ?? '').join(', ')}`).join(' / ')
       : '없음';
     const logTxt = logs.length
-      ? logs.slice(0, 3).map((l) => t('{date} {dayName} {totalSets}세트', { date: l.date, dayName: l.dayName, totalSets: l.totalSets })).join('; ')
+      ? logs.slice(0, 3).map((l) => (ptOf(l) ? `${l.date} ${l.dayName}(${t(PT_HARD.find((x) => x.value === ptOf(l)?.hard)?.label ?? '')})` : t('{date} {dayName} {totalSets}세트', { date: l.date, dayName: l.dayName, totalSets: l.totalSets }))).join('; ')
       : '기록 없음';
     const body = st
       ? t('BMI {bmi} ({bodyType}), 계산 체중 {weightUsed}kg, 유지 칼로리 {tdee}kcal, ', { bmi: st.bmi, bodyType: st.bodyType, weightUsed: st.weightUsed, tdee: st.tdee })

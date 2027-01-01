@@ -17,6 +17,7 @@ import { restNow, shortDay, type Rest } from './restDays';
 import { lateFinish, weekStreak } from './stats';
 import { roundMinutes } from './prescription';
 import { baseItems, careDay, fitCtx, fitToday, minsFor, todayOf } from './todayFit';
+import { PT_PART_LABEL, isPt, ptOf, weekGoalOf } from './pt';
 import { todayDayOf, type PickedDay } from './todayDay';
 import { eatenOn } from './todayEaten';
 import { onlyIds, onlyOf, type TodayOnly } from './todayOnly';
@@ -30,6 +31,9 @@ export interface WidgetInput {
   profile: UserProfile | null | undefined;
   project: BodyProject | null | undefined;
   pickedDay?: PickedDay | null;
+  /** PT 받는 요일 · PT 에 맞춰 다음 차례를 고르나(utils/pt.ts) */
+  ptWeek?: (number | null)[] | null;
+  ptSmart?: boolean;
   todayOnly?: TodayOnly | null;
   care?: unknown;
   restPrefs?: unknown;
@@ -91,16 +95,21 @@ export function widgetFrame(s: WidgetInput, at: number): WidgetFrame {
     at,
     week: streak.map((x) => (x ? '1' : '0')).join(''),
     did: streak.filter(Boolean).length,
-    goal: Math.max(1, s.plan?.days.length ?? s.profile?.days ?? 3),
+    goal: weekGoalOf(s.plan?.days.length ?? s.profile?.days ?? 3, s.ptWeek),
     food: foodOf(s, at, today),
   };
   if (!s.plan?.days.length) return { ...base, mode: 'none', label: t('오늘 운동'), title: t('루틴 고르기'), sub: t('나에게 맞는 루틴부터 골라요') };
 
-  const { idx, other } = todayDayOf({ plan: s.plan, logs: s.logs, pickedDay: s.pickedDay }, day);
+  const { idx, other } = todayDayOf({ plan: s.plan, logs: s.logs, pickedDay: s.pickedDay, ptSmart: s.ptSmart }, day);
   const d = s.plan.days[idx];
   const sets = s.logs.filter((l) => l.date === trainDay).reduce((a, l) => a + l.totalSets, 0);
+  // PT 만 받은 날 — 세트 대신 한 부위로 말한다(1/1)
+  const pt = s.logs.map((l) => (l.date === trainDay ? ptOf(l) : undefined)).find((x) => !!x);
+  if (pt && !other && !s.logs.some((l) => l.date === trainDay && l.totalSets > 0 && !isPt(l))) {
+    return { ...base, mode: 'done', label: t('오늘 운동 끝'), title: ['PT', ...pt.parts.map((p) => tr(PT_PART_LABEL[p]))].join(' · '), sub: t('다음 운동 {name}', { name: tr(d.name) }) };
+  }
   if (sets > 0 && !other) {
-    const did = s.logs.find((l) => l.date === trainDay && l.totalSets > 0)?.dayName;
+    const did = s.logs.find((l) => l.date === trainDay && l.totalSets > 0 && !isPt(l))?.dayName;
     return { ...base, mode: 'done', label: t('오늘 운동 끝'), title: tr(did ?? d.name), sub: t('{n}세트 완료 · 다음 {name}', { n: sets, name: tr(d.name) }) };
   }
   const rest = restNow(s.rests ?? [], day, s.logs[0]?.createdAt ?? null);

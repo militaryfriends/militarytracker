@@ -15,6 +15,7 @@ import { db } from './firebase';
 import { WorkoutLog, WeightRecord, SetDetail } from '../types';
 import { stableDocId } from '../utils/merge';
 import { isDocServerConfirmed } from '../utils/serverTruth';
+import { PT_EX, normPt } from '../utils/pt';
 
 const nowIso = () => new Date().toISOString();
 
@@ -142,6 +143,7 @@ export function normalizeLog(id: string, data: Record<string, unknown>): Workout
       x.best && Number(x.best.r) > 0 && Number(x.best.w) >= 0
         ? { w: Number(x.best.w) || 0, r: Number(x.best.r) }
         : undefined;
+    const pt = x.id === PT_EX ? normPt(x.pt) : undefined;
     return {
       id: x.id,
       sets: Math.max(0, Number(x.sets) || 0),
@@ -149,6 +151,7 @@ export function normalizeLog(id: string, data: Record<string, unknown>): Workout
       // 세트별 수치는 '지난 기록'·개인기록 판정의 근거라 반드시 보존한다
       ...(detail ? { detail } : {}),
       ...(best ? { best } : {}),
+      ...(pt ? { pt } : {}),
     };
   });
   return {

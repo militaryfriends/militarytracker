@@ -13,6 +13,7 @@ import { endRest, startRest } from '../utils/restDays';
 import { weekRun } from '../utils/stageCheer';
 import { callName, callsNow } from '../utils/callName';
 import type { Joint } from '../data/joints';
+import { trained } from '../utils/pt';
 import { saySorry } from '../utils/sorry';
 import { undoProfileNote } from './coachDo';
 import { savePlanEdit } from './coachMoves';
@@ -68,7 +69,7 @@ export function pauseFor(days: number): () => void {
 export function keepsRun(days: number): boolean {
   const next = startRest(logNow().rests, days, careDay(), Date.now());
   const back = next[next.length - 1].back;
-  const dates = useAppStore.getState().logs.filter((l) => l.dayIdx !== CARDIO_DAY_IDX && l.totalSets > 0).map((l) => l.date);
+  const dates = useAppStore.getState().logs.filter((l) => l.dayIdx !== CARDIO_DAY_IDX && trained(l)).map((l) => l.date);
   return weekRun([...dates, back], back, true, next) > 1;
 }
 /** 쉬기를 지금 끝낸다 — 되돌리는 일을 돌려준다 */

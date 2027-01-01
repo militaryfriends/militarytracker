@@ -3,6 +3,7 @@ import { EX, exForLog, Part, PART_ALL, PART_ORDER } from '../data/exercises';
 import { Plan, WorkoutLog, PartVolume, SetDetail, UserStats } from '../types';
 import { localDate } from '../services/workoutService';
 import { t } from '../i18n';
+import { isPt, trained } from './pt';
 
 // ─── 주간 계산 (월요일 시작) ───────────────────────────────────────────────
 export function mondayOf(d: Date = new Date()): Date {
@@ -60,12 +61,12 @@ export const lateFinish = (logs: readonly WorkoutLog[], now = Date.now()): Worko
 /** 오늘 루틴 운동을 끝냈나 — 유산소만 한 날은 아니다(코치에게 '오늘은 끝냈다' 를 알릴 때 · 끝낸 날의 시간 · 컨디션 버튼을 숨길 때). 날짜는 기록에 적힌 날짜와 같은 기준이다 */
 export const doneToday = (logs: readonly WorkoutLog[]): boolean => {
   const day = localDate();
-  return logs.some((l) => l.date === day && l.dayIdx !== CARDIO_DAY_IDX && l.totalSets > 0) || !!lateFinish(logs);
+  return logs.some((l) => l.date === day && l.dayIdx !== CARDIO_DAY_IDX && trained(l)) || !!lateFinish(logs);
 };
 /** 그때(ms) 이미 그날 루틴 운동을 끝낸 뒤였나 — 운동 전에 코치에게 한 "오늘은 …" 과 끝내고 돌아본 "오늘은 …" 을 가린다 */
 export const doneBy = (logs: readonly WorkoutLog[], at: number): boolean => {
   const day = localDate(new Date(at));
-  return logs.some((l) => l.date === day && l.dayIdx !== CARDIO_DAY_IDX && l.totalSets > 0 && Date.parse(l.createdAt) <= at);
+  return logs.some((l) => l.date === day && l.dayIdx !== CARDIO_DAY_IDX && trained(l) && Date.parse(l.createdAt) <= at);
 };
 
 // ─── 다음 운동 데이 ────────────────────────────────────────────────────────
@@ -172,6 +173,7 @@ export function lastRecordOf(
   exId: string
 ): { sets: number; volume: number } | null {
   for (const l of logs) {
+    if (isPt(l)) continue; // PT 는 무게를 안 적는다 — '지난번 0kg' 로 보이지 않게
     const hit = l.exercises.find((x) => x.id === exId);
     if (hit) return { sets: hit.sets, volume: hit.volume };
   }

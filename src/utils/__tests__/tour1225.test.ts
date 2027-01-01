@@ -282,7 +282,7 @@ test('글이 따옴표로 부르는 버튼은 화면 글자 그대로 있고, �
 
 test('운동 끝낸 날의 오늘 화면: 좁은 폰에서 이름 자리가 모자라면 다음 운동 버튼이 아랫줄로 간다', () => {
   const src = read('app/tabs/home.tsx');
-  assert.match(src, /style=\{\[s\.mainRow, workoutDone && s\.mainRowDone\]\}/);
+  assert.match(src, /style=\{\[s\.mainRow, mineDone && s\.mainRowDone\]\}/);
   assert.match(src, /mainRowDone: \{ flexWrap: 'wrap' \}/);
   assert.match(src, /mainTxtDone: \{ flexGrow: 1000, flexShrink: 1, flexBasis: 84, minWidth: 0 \}/);
 });
