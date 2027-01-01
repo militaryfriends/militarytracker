@@ -6,15 +6,15 @@
  *  · 아이폰: App Store 확인 창에서 한 번 눌러야 한다(프로모션 혜택, 0원 1개월). 지금 기간이 끝나는 날부터 이어진다
  *  · 아이폰 앱 안에는 코드 칸을 두지 않는다(애플 3.1.1). 링크 페이지(/app?code=)의 버튼이 앱을 열며 코드를 넘긴다
  *
- * 콘솔에 올릴 것(글자 그대로): App Store Connect 의 mt_pro_monthly · mt_pro_monthly_wait1m 두 상품에 프로모션 혜택
- * EVENT_IOS — 무료 · 1개월. 앱이 권할 때만 열려 다른 사람에게 보이지 않는다.
+ * 콘솔에 올린 것(글자 그대로, 1/1): App Store Connect 의 두 상품에 프로모션 혜택 — 무료 · 1개월(eventOfferIos).
+ * 애플은 한 구독 그룹 안에서 같은 식별자를 두 번 못 쓰게 해서 이름이 다르다. 앱이 권할 때만 열려 다른 사람에게 보이지 않는다.
  */
 import type { Subscription } from '../types';
 import { isMaxSub, isProSub } from './subscription';
 import { offerOf } from './waitlistOffer';
 
 export const EVENT_CODE = 'MF100K';
-export const EVENT_IOS = 'event_1m';
+export const EVENT_IOS: Record<string, string> = { mt_pro_monthly: 'event_1m', mt_pro_monthly_wait1m: 'event_1m_wait' };
 /** 이미 쓰고 있는 사람에게도 코드 칸을 보이는 마지막 날(안드로이드 · 웹). 코드를 정말 쓸 수 있는지는 서버의 validUntil 이 정한다 */
 export const CODE_BOX_UNTIL = Date.parse('2027-02-01T00:00:00+09:00');
 
