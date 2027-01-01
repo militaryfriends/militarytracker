@@ -41,6 +41,10 @@ export interface Subscription {
   plan?: 'max';
   /** 이 시각까지는 맥스(테스터 — 12월 코드 · 관리자 지급) */
   maxUntil?: string;
+  /** 이벤트로 더 받을 일수(2027-01-01). bonusFrom 이 없으면 아직 안 더했다(utils/eventBonus.ts) */
+  bonusDays?: number;
+  /** 더했을 때의 끝나는 날 — 이날부터 더 받은 기간. expiresAt 은 더한 뒤의 날 */
+  bonusFrom?: string;
 }
 
 /**

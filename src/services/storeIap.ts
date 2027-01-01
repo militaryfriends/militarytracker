@@ -21,4 +21,5 @@ export async function maxWaitDeal(_uid: string, _pkg: StorePackage, _months: Max
 export async function buyMaxWait(_uid: string, _pkg: StorePackage, _months: MaxWaitMonths, _old: string): Promise<'done' | 'cancelled' | 'missing'> { return 'missing'; }
 export async function syncStorePurchases(_uid: string): Promise<void> {}
 export async function buyWaitlistProduct(_uid: string, _productId: string): Promise<'done' | 'cancelled' | 'missing' | 'used'> { return 'missing'; }
+export async function buyEventMonth(_uid: string, _productId: string): Promise<'done' | 'cancelled' | 'missing'> { return 'missing'; }
 export async function waitlistTrialLeft(_uid: string, _productId: string): Promise<boolean | null> { return null; }

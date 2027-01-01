@@ -68,7 +68,7 @@ test('글 속 버튼 이름과 실제 버튼 이름이 네 언어 모두 같다'
 
 test('무료 뒤 요금 글: 얼마가 언제부터인지와, 언제까지 취소하면 되는지(애플은 끝나기 24시간 전)', () => {
   const notes = sentences(/무료 뒤 .*자동 결제/);
-  assert.equal(notes.length, 6); // 구독 화면 셋 + 결제창 앞 코치 장면 셋(12/31)
+  assert.equal(notes.length, 7); // 구독 화면 셋 + 결제창 앞 코치 장면 셋(12/31) + 이벤트 1개월(1/1)
   for (const { x } of notes) assert.match(x, /\{price\} 자동 결제\\n끝나기 하루 전까지 취소하시면 결제되지 않아요/);
 });
 

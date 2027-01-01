@@ -9,6 +9,7 @@ import { playChangeMode } from '../config/entitlements';
 import { pickPackages, REVENUECAT } from '../config/revenuecat';
 import { WAITLIST_TAGS } from '../utils/waitlistOffer';
 import { MAX_WAIT_IOS, MAX_WAIT_TAGS, dealFits, isMaxWaitTag, type MaxWaitDeal, type MaxWaitMonths } from '../utils/maxWait';
+import { EVENT_IOS } from '../utils/eventBonus';
 import { t as tx } from '../i18n';
 
 export interface StorePackage { id: string; productId: string; price: string; raw: unknown; /** 무료 체험 기간(예: '1개월') — 없으면 체험 없음 */ trial?: string; /** 숫자 가격 · 통화(연간 환산용) */ amount?: number; currency?: string }
@@ -162,6 +163,27 @@ export async function buyWaitlistProduct(uid: string, productId: string): Promis
   if (st === S.INTRO_ELIGIBILITY_STATUS_INELIGIBLE) return 'used';
   try {
     await p.purchaseStoreProduct(product);
+    return 'done';
+  } catch (e) {
+    if ((e as { userCancelled?: boolean })?.userCancelled) return 'cancelled';
+    throw e;
+  }
+}
+
+/**
+ * iOS 이벤트 1개월(utils/eventBonus.ts) — 지금 쓰는 상품의 프로모션 혜택(0원 · 1개월)으로 App Store 확인 창을 연다.
+ * 같은 상품이라 지금 기간은 그대로고, 끝나는 날부터 1개월이 이어진다. 혜택이 없거나 0원 1개월이 아니면 열지 않는다(돈이 나가지 않게).
+ */
+export async function buyEventMonth(uid: string, productId: string): Promise<'done' | 'cancelled' | 'missing'> {
+  if (Platform.OS !== 'ios') return 'missing';
+  const p = await ensure(uid);
+  const product = (await p.getProducts([productId])).find((x) => x.identifier === productId);
+  const d = product?.discounts?.find((x) => x.identifier === EVENT_IOS);
+  if (!product || !d || d.price !== 0 || d.periodUnit !== 'MONTH' || d.periodNumberOfUnits * Math.max(1, d.cycles) !== 1) return 'missing';
+  const signed = await p.getPromotionalOffer(product, d).catch(() => undefined);
+  if (!signed) return 'missing';
+  try {
+    await p.purchaseDiscountedProduct(product, signed);
     return 'done';
   } catch (e) {
     if ((e as { userCancelled?: boolean })?.userCancelled) return 'cancelled';

@@ -2,7 +2,9 @@ import { reportProblem } from '../src/services/observe'; // 맨 첫 줄 — 불�
 import { useEffect, useState } from 'react';
 import { AppState, BackHandler, Platform, StyleSheet, View } from 'react-native';
 import { Text } from '../src/components/Text';
-import { Stack, usePathname, useRouter, useSegments } from 'expo-router';
+import { linkCode } from '../src/utils/eventBonus';
+import { holdCode } from '../src/services/codeWait';
+import { Stack, useGlobalSearchParams, usePathname, useRouter, useSegments } from 'expo-router';
 import * as Font from 'expo-font';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -213,6 +215,13 @@ export default function RootLayout() {
   useEffect(() => {
     if (ready && boot && !user) setBoot(false);
   }, [ready, boot, user]);
+
+  // ─── 이벤트 링크(militarytracker://subscribe?code=…) — 로그인 전이면 아래 가드가 첫 화면으로 보내며 코드가 사라진다. 먼저 적어 둔다 ───
+  const { code: codeParam } = useGlobalSearchParams<{ code?: string }>();
+  useEffect(() => {
+    const c = ready && !user && segments[0] === 'subscribe' ? linkCode(codeParam) : null;
+    if (c) holdCode(c);
+  }, [ready, user, segments, codeParam]);
 
   // ─── 라우팅 가드 ────────────────────────────────────────────────────────
   // 저장된 언어를 읽기 전에는 정하지 않는다 — 로그인 화면이 먼저 스플래시를 걷고 언어 화면으로 바뀌지 않게

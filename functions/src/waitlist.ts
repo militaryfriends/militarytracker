@@ -30,7 +30,7 @@ import { getAuth } from 'firebase-admin/auth';
 import * as logger from 'firebase-functions/logger';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { db, isProSub, normalizeSub, REPLACE_SUB, type Subscription, logGrant, storeCheckDue } from './entitlement';
-import { OFFER_V, gmailBox, holdOffer, saysPremium } from './offerPure';
+import { OFFER_V, gmailBox, holdOffer, offerOf, saysPremium } from './offerPure';
 import { syncStore } from './revenuecat';
 import { blockedBy, sameApplicant, type Entry } from './waitlistPure';
 import { trackWaitlist, type Track, type TrackEntry, type TrackUser } from './waitlistTrackPure';
@@ -154,8 +154,12 @@ async function claim(uid: string, kind: 'email' | 'phone', id: string, v: unknow
       tx.set(checkRef(uid), { heldAt: heldAt ?? at, ...(kind === 'phone' ? { phone: id } : {}) }, { merge: true });
       return 'held' as const;
     }
-    const days = Math.max(effectiveDays(modeIn(cfg.data()?.mode), d.days), byCode ? cur.waitlistDays ?? 0 : 0);
+    const listed = effectiveDays(modeIn(cfg.data()?.mode), d.days);
+    const days = Math.max(listed, byCode ? cur.waitlistDays ?? 0 : 0);
     const next: Subscription = { ...cur, updatedAt: at, waitlist: 'eligible', waitlistDays: days };
+    // 이벤트 코드로 먼저 들어온 1개월 대기자 — 나중에 번호로 확인됐으면 대기자 1개월에 이벤트 1개월을 더한다(eventPure.ts). 3개월 대기자는 이벤트 대상이 아니다
+    const eventDays = Number(chk.data()?.event) || 0;
+    if (byCode && eventDays && offerOf(listed) === 'm1') next.bonusDays = eventDays;
     tx.set(userRef, { sub: next }, REPLACE_SUB);
     for (const s of all) tx.set(s.ref, { claimedBy: uid, claimedAt: at }, { merge: true });
     return { sub: next, days };
@@ -194,7 +198,7 @@ function emailKeys(e: string): string[] {
 export async function claimByEmail(uid: string, email: unknown, cur: Subscription, v?: unknown): Promise<Subscription | null> {
   // 초대 코드로 받은 자격은 시작 전이면 명단도 본다 — 명단에 적힌 기간이 더 길 수 있다(claim)
   if (cur.waitlist === 'claimed' || (cur.waitlist === 'eligible' && cur.waitlistFrom !== 'code')) return null;
-  const chk = (await checkRef(uid).get()).data() as { at?: string; phone?: string } | undefined;
+  const chk = (await checkRef(uid).get()).data() as { at?: string; phone?: string; event?: number } | undefined;
   // 옛 앱에서 번호로 확인해 둔 사람 — 여기서 자격을 건다. 그새 다른 계정이 받았으면 이메일로 보고,
   // 잠깐 끊긴 것이면 적어 둔 번호를 지우지 않게 그대로 멈춘다(다음에 켤 때 다시)
   if (saysPremium(v) && chk?.phone) {
@@ -223,9 +227,22 @@ export async function claimByEmail(uid: string, email: unknown, cur: Subscriptio
       const u = await tx.get(userRef);
       if (u.exists && !normalizeSub(u.data()?.sub).waitlist) tx.set(userRef, { sub: { waitlist: 'none' } }, { merge: true });
     }),
-    checkRef(uid).set({ at }),
+    checkRef(uid).set({ at, ...(chk?.event ? { event: chk.event } : {}) }),
   ]);
   return null;
+}
+
+/** 이벤트 코드로 1개월 자격을 받은 계정이라고 적어 둔다 — 나중에 대기자로 확인되면 claim 이 본다 */
+export const noteEventStart = (uid: string, days: number): Promise<unknown> => checkRef(uid).set({ event: days }, { merge: true });
+
+/** 이벤트 코드를 쓴 사람 수 — 새로 시작 · 1개월 더하기 · 그중 이미 더한 사람(관리자 › 대기자 현황) */
+export async function eventCounts(): Promise<{ start: number; add: number; done: number }> {
+  const uses = db.collection('promoRedemptions');
+  const n = async (q: FirebaseFirestore.Query) => (await q.count().get()).data().count;
+  const [start, add, done] = await Promise.all([
+    n(uses.where('event', '==', 'start')), n(uses.where('event', '==', 'add')), n(db.collection('users').where('sub.bonusFrom', '>', '')),
+  ]);
+  return { start, add, done };
 }
 
 /** 코드 칸에 넣은 휴대폰 번호 (subRedeemPromo). 'held' = 명단에 있는데 옛 앱이라 기다리게 했다 */

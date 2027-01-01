@@ -15,7 +15,7 @@
  */
 import { onCall, CallableRequest } from 'firebase-functions/v2/https';
 import * as logger from 'firebase-functions/logger';
-import { db, requireAuth, normalizeSub, isProSub, addDays, logGrant, Subscription } from './entitlement';
+import { db, requireAuth, normalizeSub, isProSub, keepOf, addDays, logGrant, Subscription } from './entitlement';
 import { docId, BodyProjectDoc } from './bodyProject';
 import { rewardConfig, rewardCheck, RewardCheck } from './rewardPure';
 
@@ -84,10 +84,7 @@ export const projectReward = onCall(
           trialUsed: cur.trialUsed,
           updatedAt: at,
           ...(cur.plan === 'max' ? { plan: 'max' as const } : {}),
-          ...(cur.waitlist ? { waitlist: cur.waitlist } : {}),
-          ...(cur.waitlistDays ? { waitlistDays: cur.waitlistDays } : {}),
-          ...(cur.waitlistFrom ? { waitlistFrom: cur.waitlistFrom } : {}),
-          ...(cur.maxUntil ? { maxUntil: cur.maxUntil } : {}),
+          ...keepOf(cur),
         };
         tx.set(userRef, { sub: next }, { merge: true });
         given = { days: check.days, at, mode: 'extended', expiresAt };
