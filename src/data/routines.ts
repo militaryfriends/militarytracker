@@ -42,8 +42,11 @@ export interface Routine {
   minutes?: number;
 }
 
-export type FocusGroup = '등' | '가슴' | '어깨' | '팔' | '하체' | '코어' | '홈트' | '상황별';
-export const FOCUS_GROUPS: readonly FocusGroup[] = ['등', '가슴', '어깨', '팔', '하체', '코어', '홈트', '상황별'];
+export type FocusGroup = '등' | '가슴' | '어깨' | '팔' | '하체' | '코어' | '홈트' | '몸풀기' | '상황별';
+export const FOCUS_GROUPS: readonly FocusGroup[] = ['등', '가슴', '어깨', '팔', '하체', '코어', '홈트', '몸풀기', '상황별'];
+/** 집에서 하는 사람에게는 홈트 · 몸풀기 묶음이 먼저(2027-01-01 대표 "홈트하시는 분들을 우리가 과소 평가했어") */
+export const groupsFor = (place?: Place): readonly FocusGroup[] =>
+  place === 'home' ? ['홈트', '몸풀기', ...FOCUS_GROUPS.filter((g) => g !== '홈트' && g !== '몸풀기')] : FOCUS_GROUPS;
 
 export const ROUTINES: Routine[] = [
   {
@@ -181,6 +184,38 @@ export const ROUTINES: Routine[] = [
       { id: 'homePush', name: '홈 푸시', focus: '가슴 · 어깨 · 삼두', desc: '푸시업 변형을 축으로 어깨와 삼두를 더합니다.', exIds: ['pushup', 'incdbpress', 'dbshoulderpress', 'latraise', 'benchdip'] },
       { id: 'homePull', name: '홈 풀', focus: '등 · 이두', desc: '인버티드 로우와 밴드로 당기는 볼륨을 채웁니다.', exIds: ['invertedrow', 'onearmdbrow', 'bandedpulldown', 'facepull', 'dbcurl'] },
       { id: 'homeLegs', name: '홈 레그', focus: '하체 · 코어', desc: '단일 다리 동작으로 맨몸에서도 충분한 강도를 만듭니다.', exIds: ['bwsquat', 'bulgarian', 'glutebridge', 'calfraise', 'plank'] },
+    ],
+  },
+  {
+    id: 'homebw3',
+    name: '맨몸 홈트 3일',
+    short: '맨몸',
+    subtitle: '주 3일 · 기구 없이',
+    desc: '기구가 하나도 없어도 되는 일주일. 매트, 튼튼한 의자, 흔들리지 않는 책상만 있으면 됩니다.',
+    daysPerWeek: 3,
+    level: 1,
+    place: ['home'],
+    tags: ['홈트', '맨몸'],
+    days: [
+      { id: 'bwUpper', name: '맨몸 상체', focus: '가슴 · 등 · 어깨 · 삼두', desc: '푸시업으로 밀고 책상 아래에서 당깁니다.', exIds: ['pushup', 'invertedrow', 'pikepushupsh', 'benchdip', 'plankshouldertap'] },
+      { id: 'bwLower', name: '맨몸 하체', focus: '하체 · 엉덩이', desc: '한 다리씩 쓰는 동작으로 맨몸에서도 강도를 만듭니다.', exIds: ['bwsquat', 'reverselunge', 'glutebridge', 'sidelunge', 'calfraise'] },
+      { id: 'bwFull', name: '맨몸 전신', focus: '전신 · 코어', desc: '가볍게 온몸을 쓰고 코어로 마무리합니다.', exIds: ['stepup', 'widepushup', 'invertedrow', 'birddog', 'bicyclecrunch'] },
+    ],
+  },
+  {
+    id: 'homeband3',
+    name: '밴드 홈트 3일',
+    short: '밴드',
+    subtitle: '주 3일 · 밴드 하나로',
+    desc: '긴 밴드 하나로 밀기 · 당기기 · 하체. 밴드를 걸 튼튼한 자리가 필요합니다.',
+    daysPerWeek: 3,
+    level: 1,
+    place: ['home'],
+    tags: ['홈트', '밴드'],
+    days: [
+      { id: 'bandPush', name: '밴드 밀기', focus: '가슴 · 어깨 · 삼두', desc: '가슴부터 밀고 어깨와 삼두로 이어 갑니다.', exIds: ['bandedchestpress', 'pushup', 'bandedshoulderpress', 'bandedlatraise', 'bandedpushdown'] },
+      { id: 'bandPull', name: '밴드 당기기', focus: '등 · 이두', desc: '당길 때 날개뼈부터 모읍니다.', exIds: ['bandedrow', 'bandedpulldown', 'bandfacepull', 'bandedcurl'] },
+      { id: 'bandLower', name: '밴드 하체 · 코어', focus: '하체 · 코어', desc: '맨몸 스쿼트로 시작해 밴드로 엉덩이와 코어를 씁니다.', exIds: ['bwsquat', 'hipabduction', 'glutekickback', 'glutebridge', 'bandpallof'] },
     ],
   },
   {
@@ -436,6 +471,160 @@ export const ROUTINES: Routine[] = [
     desc: '의자 하나로 하체 · 삼두 · 가슴. 흔들리지 않는 의자를 벽에 붙여 씁니다.',
     daysPerWeek: 1, level: 1, place: ['home'], tags: ['홈트', '의자', '맨몸', '전신'],
     days: [{ id: 'main', name: '의자 하나로', focus: '의자 하나로', desc: '의자 하나로 하체 · 삼두 · 가슴. 흔들리지 않는 의자를 벽에 붙여 씁니다.', exIds: ['stepup', 'benchdip', 'inclinepushup', 'bulgarian'] }],
+  },
+  {
+    id: 'f-home-full', kind: 'focus', nowFirst: true, group: '홈트', attach: ['전신'],
+    name: '맨몸 전신', short: '맨몸', subtitle: '5동작 · 주 1~2회',
+    desc: '기구 없이 하체 · 가슴 · 엉덩이 · 코어를 한 번씩. 매트 한 장이면 됩니다.',
+    daysPerWeek: 1, level: 1, place: ['home'], tags: ['홈트', '맨몸', '전신'],
+    days: [{ id: 'main', name: '맨몸 전신', focus: '맨몸 전신', desc: '기구 없이 하체 · 가슴 · 엉덩이 · 코어를 한 번씩. 매트 한 장이면 됩니다.', exIds: ['bwsquat', 'pushup', 'glutebridge', 'mountainclimber', 'plank'] }],
+  },
+  {
+    id: 'f-home-start', kind: 'focus', nowFirst: true, group: '홈트', attach: ['전신'],
+    name: '홈트 처음', short: '처음', subtitle: '4동작 · 주 1~2회',
+    desc: '오랜만에 시작하는 날. 쉬운 동작 네 가지로 자세부터 익힙니다.',
+    daysPerWeek: 1, level: 1, place: ['home'], tags: ['홈트', '맨몸', '입문', '전신'],
+    days: [{ id: 'main', name: '홈트 처음', focus: '홈트 처음', desc: '오랜만에 시작하는 날. 쉬운 동작 네 가지로 자세부터 익힙니다.', exIds: ['bwsquat', 'kneepushup', 'glutebridge', 'deadbug'] }],
+  },
+  {
+    id: 'f-home-db', kind: 'focus', nowFirst: true, group: '홈트', attach: ['전신'],
+    name: '덤벨 한 쌍 전신', short: '덤벨', subtitle: '5동작 · 주 1~2회',
+    desc: '덤벨 한 쌍으로 하체 · 가슴 · 등 · 어깨 · 팔을 차례로.',
+    daysPerWeek: 1, level: 1, place: ['home'], tags: ['홈트', '덤벨', '전신'],
+    days: [{ id: 'main', name: '덤벨 한 쌍 전신', focus: '덤벨 한 쌍 전신', desc: '덤벨 한 쌍으로 하체 · 가슴 · 등 · 어깨 · 팔을 차례로.', exIds: ['goblet', 'floorpress', 'dbrow', 'dbshoulderpress', 'dbcurl'] }],
+  },
+  {
+    id: 'f-home-band', kind: 'focus', nowFirst: true, group: '홈트', attach: ['전신'],
+    name: '밴드 상체', short: '밴드', subtitle: '5동작 · 주 1~2회',
+    desc: '밴드 하나로 밀고 당기기. 밴드를 걸 튼튼한 자리가 필요합니다.',
+    daysPerWeek: 1, level: 1, place: ['home'], tags: ['홈트', '밴드', '상체'],
+    days: [{ id: 'main', name: '밴드 상체', focus: '밴드 상체', desc: '밴드 하나로 밀고 당기기. 밴드를 걸 튼튼한 자리가 필요합니다.', exIds: ['bandedchestpress', 'bandedrow', 'bandedshoulderpress', 'bandedcurl', 'bandedpushdown'] }],
+  },
+  {
+    id: 'f-home-chest', kind: 'focus', group: '홈트', attach: ['가슴'],
+    name: '집에서 가슴', short: '홈가슴', subtitle: '4동작 · 주 1~2회',
+    desc: '손 너비와 각도만 바꿔서 가슴을 고루 씁니다. 힘들면 무릎을 대고 이어 갑니다.',
+    daysPerWeek: 1, level: 1, place: ['home'], tags: ['홈트', '가슴', '맨몸', '푸시업'],
+    days: [{ id: 'main', name: '집에서 가슴', focus: '집에서 가슴', desc: '손 너비와 각도만 바꿔서 가슴을 고루 씁니다. 힘들면 무릎을 대고 이어 갑니다.', exIds: ['pushup', 'widepushup', 'declinepushup', 'kneepushup'] }],
+  },
+  {
+    id: 'f-home-legs', kind: 'focus', group: '홈트', attach: ['하체'],
+    name: '집에서 하체', short: '홈하체', subtitle: '4동작 · 주 1~2회',
+    desc: '앉기 · 뒤로 런지 · 옆으로 런지 · 까치발. 기구 없이 다리를 골고루.',
+    daysPerWeek: 1, level: 1, place: ['home'], tags: ['홈트', '하체', '맨몸'],
+    days: [{ id: 'main', name: '집에서 하체', focus: '집에서 하체', desc: '앉기 · 뒤로 런지 · 옆으로 런지 · 까치발. 기구 없이 다리를 골고루.', exIds: ['bwsquat', 'reverselunge', 'sidelunge', 'calfraise'] }],
+  },
+  {
+    id: 'f-home-glute', kind: 'focus', group: '홈트', attach: ['하체'],
+    name: '집에서 엉덩이', short: '홈엉덩이', subtitle: '4동작 · 주 1~2회',
+    desc: '엉덩이를 쓰는 동작만 모았습니다. 마지막에 1초 멈춰 힘을 느낍니다.',
+    daysPerWeek: 1, level: 1, place: ['home'], tags: ['홈트', '엉덩이', '맨몸', '하체'],
+    days: [{ id: 'main', name: '집에서 엉덩이', focus: '집에서 엉덩이', desc: '엉덩이를 쓰는 동작만 모았습니다. 마지막에 1초 멈춰 힘을 느낍니다.', exIds: ['glutebridge', 'sumosquat', 'bulgarian', 'sldl'] }],
+  },
+  {
+    id: 'f-home-abs', kind: 'focus', group: '홈트', attach: ['코어'],
+    name: '집에서 복근', short: '홈복근', subtitle: '5동작 · 주 1~2회',
+    desc: '윗배 · 아랫배 · 옆구리 · 버티기. 매트 위에서 이어서 합니다.',
+    daysPerWeek: 1, level: 1, place: ['home'], tags: ['홈트', '복근', '코어', '맨몸'],
+    days: [{ id: 'main', name: '집에서 복근', focus: '집에서 복근', desc: '윗배 · 아랫배 · 옆구리 · 버티기. 매트 위에서 이어서 합니다.', exIds: ['crunch', 'legraise', 'bicyclecrunch', 'sideplank', 'plank'] }],
+  },
+  {
+    id: 'f-home-core', kind: 'focus', group: '홈트', attach: ['코어'],
+    name: '허리 편한 코어', short: '편한코어', subtitle: '4동작 · 주 1~2회',
+    desc: '허리를 바닥이나 중립에 두고 버티는 코어. 허리를 접는 동작은 넣지 않았습니다.',
+    daysPerWeek: 1, level: 1, place: ['home'], tags: ['홈트', '코어', '맨몸'],
+    days: [{ id: 'main', name: '허리 편한 코어', focus: '허리 편한 코어', desc: '허리를 바닥이나 중립에 두고 버티는 코어. 허리를 접는 동작은 넣지 않았습니다.', exIds: ['deadbug', 'birddog', 'plankshouldertap', 'sideplank'] }],
+  },
+  {
+    id: 'f-home-arms', kind: 'focus', group: '홈트', attach: ['이두'],
+    name: '집에서 팔', short: '홈팔', subtitle: '4동작 · 주 1~2회',
+    desc: '덤벨 한 쌍과 의자로 이두와 삼두를 번갈아.',
+    daysPerWeek: 1, level: 1, place: ['home'], tags: ['홈트', '팔', '이두', '삼두', '덤벨'],
+    days: [{ id: 'main', name: '집에서 팔', focus: '집에서 팔', desc: '덤벨 한 쌍과 의자로 이두와 삼두를 번갈아.', exIds: ['dbcurl', 'benchdip', 'hammercurl', 'kickback'] }],
+  },
+  {
+    id: 'f-home-quiet', kind: 'focus', nowFirst: true, group: '홈트', attach: ['전신'],
+    name: '층간소음 없는 전신', short: '조용히', subtitle: '5동작 · 주 1~2회',
+    desc: '뛰지 않는 동작만. 늦은 시간에도 할 수 있게 발을 천천히 내려놓습니다.',
+    daysPerWeek: 1, level: 1, place: ['home'], tags: ['홈트', '층간소음', '맨몸', '전신'],
+    days: [{ id: 'main', name: '층간소음 없는 전신', focus: '층간소음 없는 전신', desc: '뛰지 않는 동작만. 늦은 시간에도 할 수 있게 발을 천천히 내려놓습니다.', exIds: ['bwsquat', 'reverselunge', 'pushup', 'glutebridge', 'plank'] }],
+  },
+  {
+    id: 'f-home-legband', kind: 'focus', group: '홈트', attach: ['하체'],
+    name: '밴드 엉덩이', short: '밴드엉덩이', subtitle: '4동작 · 주 1~2회',
+    desc: '밴드를 무릎 위에 걸고 엉덩이 옆과 뒤를 씁니다.',
+    daysPerWeek: 1, level: 1, place: ['home'], tags: ['홈트', '밴드', '엉덩이', '하체'],
+    days: [{ id: 'main', name: '밴드 엉덩이', focus: '밴드 엉덩이', desc: '밴드를 무릎 위에 걸고 엉덩이 옆과 뒤를 씁니다.', exIds: ['bandedglutebridge', 'clamshell', 'bandwalk', 'bandkickback'] }],
+  },
+  {
+    id: 'f-home-wall', kind: 'focus', nowFirst: true, group: '홈트', attach: ['전신'],
+    name: '벽 하나로', short: '벽', subtitle: '4동작 · 주 1~2회',
+    desc: '벽만 있으면 됩니다. 미는 힘 · 버티는 힘 · 어깨 움직임을 한 번씩.',
+    daysPerWeek: 1, level: 1, place: ['home'], tags: ['홈트', '벽', '맨몸', '전신'],
+    days: [{ id: 'main', name: '벽 하나로', focus: '벽 하나로', desc: '벽만 있으면 됩니다. 미는 힘 · 버티는 힘 · 어깨 움직임을 한 번씩.', exIds: ['wallpushup', 'wallsit', 'wallangel', 'wallbridge'] }],
+  },
+  {
+    id: 'f-home-cardio', kind: 'focus', nowFirst: true, group: '홈트', attach: ['전신'],
+    name: '집에서 유산소', short: '홈유산소', subtitle: '4동작 · 주 1~2회',
+    desc: '뛰고 내려가고 올라오는 네 동작. 숨이 차면 걷는 속도로 낮춥니다.',
+    daysPerWeek: 1, level: 1, place: ['home'], tags: ['홈트', '유산소', '맨몸', '전신'],
+    days: [{ id: 'main', name: '집에서 유산소', focus: '집에서 유산소', desc: '뛰고 내려가고 올라오는 네 동작. 숨이 차면 걷는 속도로 낮춥니다.', exIds: ['jumpingjack', 'highknees', 'mountainclimber', 'burpee'] }],
+  },
+  {
+    id: 'f-home-quietcardio', kind: 'focus', nowFirst: true, group: '홈트', attach: ['전신'],
+    name: '안 뛰는 유산소', short: '조용유산소', subtitle: '4동작 · 주 1~2회',
+    desc: '발을 바닥에서 떼지 않거나 한 발씩만. 아래층이 걱정될 때 합니다.',
+    daysPerWeek: 1, level: 1, place: ['home'], tags: ['홈트', '유산소', '층간소음', '맨몸'],
+    days: [{ id: 'main', name: '안 뛰는 유산소', focus: '안 뛰는 유산소', desc: '발을 바닥에서 떼지 않거나 한 발씩만. 아래층이 걱정될 때 합니다.', exIds: ['stepjack', 'squatkneeraise', 'kneestrike', 'squatthrust'] }],
+  },
+  {
+    id: 'f-home-matcore', kind: 'focus', group: '홈트', attach: ['코어'],
+    name: '매트 코어', short: '매트', subtitle: '4동작 · 주 1~2회',
+    desc: '매트에 누워 천천히 말고 펴는 코어. 반동 없이 숨에 맞춥니다.',
+    daysPerWeek: 1, level: 1, place: ['home'], tags: ['홈트', '코어', '매트', '맨몸'],
+    days: [{ id: 'main', name: '매트 코어', focus: '매트 코어', desc: '매트에 누워 천천히 말고 펴는 코어. 반동 없이 숨에 맞춥니다.', exIds: ['hundred', 'rollup', 'singlelegstretch', 'legcircle'] }],
+  },
+  {
+    id: 'f-home-balance', kind: 'focus', nowFirst: true, group: '홈트', attach: ['전신'],
+    name: '수건 · 의자로', short: '수건', subtitle: '4동작 · 주 1~2회',
+    desc: '수건과 의자로 당기고 일어서기. 의자는 벽에 붙이고, 수건은 끊어질 곳이 없는지 봅니다.',
+    daysPerWeek: 1, level: 1, place: ['home'], tags: ['홈트', '수건', '의자', '맨몸'],
+    days: [{ id: 'main', name: '수건 · 의자로', focus: '수건 · 의자로', desc: '수건과 의자로 당기고 일어서기. 의자는 벽에 붙이고, 수건은 끊어질 곳이 없는지 봅니다.', exIds: ['sittostand', 'towelrow', 'chairlegext', 'towelcurl'] }],
+  },
+  {
+    id: 'f-warm-before', kind: 'focus', nowFirst: true, group: '몸풀기', attach: ['전신'],
+    name: '운동 전 몸풀기', short: '운동전', subtitle: '5동작 · 주 1~2회',
+    desc: '큰 관절을 돌리고 몸을 데웁니다. 땀이 살짝 날 때까지만.',
+    daysPerWeek: 1, level: 1, place: ['home', 'gym'], tags: ['몸풀기', '운동 전', '홈트'],
+    days: [{ id: 'main', name: '운동 전 몸풀기', focus: '운동 전 몸풀기', desc: '큰 관절을 돌리고 몸을 데웁니다. 땀이 살짝 날 때까지만.', exIds: ['marchinplace', 'armcircle', 'hipcircle', 'torsotwist', 'worldsgreatest'] }],
+  },
+  {
+    id: 'f-warm-morning', kind: 'focus', nowFirst: true, group: '몸풀기', attach: ['전신'],
+    name: '아침 몸풀기', short: '아침', subtitle: '4동작 · 주 1~2회',
+    desc: '자고 일어나 뻣뻣한 등과 다리부터 천천히.',
+    daysPerWeek: 1, level: 1, place: ['home', 'gym'], tags: ['몸풀기', '아침', '홈트'],
+    days: [{ id: 'main', name: '아침 몸풀기', focus: '아침 몸풀기', desc: '자고 일어나 뻣뻣한 등과 다리부터 천천히.', exIds: ['catcow', 'childspose', 'hamstringstretch', 'torsotwist'] }],
+  },
+  {
+    id: 'f-warm-night', kind: 'focus', nowFirst: true, group: '몸풀기', attach: ['전신'],
+    name: '자기 전 늘리기', short: '자기전', subtitle: '4동작 · 주 1~2회',
+    desc: '누워서 하는 늘리기. 숨을 길게 내쉬며 한 자세씩.',
+    daysPerWeek: 1, level: 1, place: ['home', 'gym'], tags: ['몸풀기', '자기 전', '홈트'],
+    days: [{ id: 'main', name: '자기 전 늘리기', focus: '자기 전 늘리기', desc: '누워서 하는 늘리기. 숨을 길게 내쉬며 한 자세씩.', exIds: ['kneestochest', 'supinetwist', 'pigeonpose', 'childspose'] }],
+  },
+  {
+    id: 'f-warm-legs', kind: 'focus', group: '몸풀기', attach: ['하체'],
+    name: '하체 운동 뒤 늘리기', short: '하체뒤', subtitle: '4동작 · 주 1~2회',
+    desc: '다리를 많이 쓴 날 마지막에. 아프지 않은 곳까지만 늘립니다.',
+    daysPerWeek: 1, level: 1, place: ['home', 'gym'], tags: ['몸풀기', '하체', '운동 뒤'],
+    days: [{ id: 'main', name: '하체 운동 뒤 늘리기', focus: '하체 운동 뒤 늘리기', desc: '다리를 많이 쓴 날 마지막에. 아프지 않은 곳까지만 늘립니다.', exIds: ['quadstretch', 'hamstringstretch', 'calfstretch', 'hipflexorstretch'] }],
+  },
+  {
+    id: 'f-warm-desk', kind: 'focus', nowFirst: true, group: '몸풀기', attach: ['어깨'],
+    name: '오래 앉아 있던 날', short: '앉은날', subtitle: '4동작 · 주 1~2회',
+    desc: '굳은 목 · 어깨 · 골반 앞을 차례로 풉니다.',
+    daysPerWeek: 1, level: 1, place: ['home', 'gym'], tags: ['몸풀기', '목', '어깨'],
+    days: [{ id: 'main', name: '오래 앉아 있던 날', focus: '오래 앉아 있던 날', desc: '굳은 목 · 어깨 · 골반 앞을 차례로 풉니다.', exIds: ['neckstretch', 'wallangel', 'openbook', 'hipflexorstretch'] }],
   },
   {
     id: 'f-short', kind: 'focus', nowFirst: true, group: '상황별', attach: ['전신'],

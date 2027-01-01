@@ -11,7 +11,7 @@ import { TopBar, useSafeBack } from './ui';
 import { colors, themed, useThemeMode } from '../theme';
 import { WorkoutSwitch } from './WorkoutSwitch';
 import {
-  Exercise, Part, PART_ALL, PART_LABEL, EQUIP_LABEL, LEVEL_LABEL, ofPart,
+  Exercise, Part, partChips, PART_LABEL, EQUIP_LABEL, LEVEL_LABEL, ofPart,
 } from '../data/exercises';
 import { formByExId } from '../data/formCheck';
 import { cardioById } from '../data/cardio';
@@ -25,10 +25,10 @@ import { t, tr } from '../i18n';
 
 type Filter = Part | '전체' | '영상';
 
-const FILTERS: { key: Filter; label: string }[] = [
+const filtersOf = (list: readonly Exercise[]): { key: Filter; label: string }[] => [
   { key: '전체', label: '전체' },
   { key: '영상', label: '영상 있음' },
-  ...PART_ALL.map((p) => ({ key: p as Filter, label: PART_LABEL[p] })),
+  ...partChips(list).map((p) => ({ key: p as Filter, label: PART_LABEL[p] })),
 ];
 
 /** 목록 한 줄 — 그림 있는 종목 두 칸 · 글로 안내하는 종목 한 줄 · 그 머리말 · 유산소로 가는 줄 */
@@ -47,6 +47,7 @@ export function FormLibrary({ guest = false }: { guest?: boolean }) {
   // 영상 목록은 버킷 매니페스트에서 온다 — 앱 실행 중에 갱신될 수 있다
   const media = useMediaItems();
   const all = useExerciseList();
+  const filters = useMemo(() => filtersOf(all), [all]);
 
   // 이름 · 줄임말 · 영어 별명 · 오타까지 — 고른 칸에 없으면 전체에서, 그래도 없으면 가까운 종목(src/utils/exSearch.ts)
   const { rows, note } = useMemo(() => {
@@ -109,7 +110,7 @@ export function FormLibrary({ guest = false }: { guest?: boolean }) {
       </View>
 
       <View style={s.pillWrap}>
-        {FILTERS.map((f) => (
+        {filters.map((f) => (
           <PressableScale
             key={String(f.key)}
             style={[s.pill, filter === f.key && s.pillActive]}

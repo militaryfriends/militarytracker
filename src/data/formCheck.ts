@@ -13,6 +13,7 @@ import { SHOULDERS_FORM } from './form/shoulders';
 import { ARMS_FORM } from './form/arms';
 import { ABS_FORM } from './form/abs';
 import { FULL_FORM } from './form/full';
+import { WARM_FORM } from './form/warm';
 
 export type { FormItem };
 
@@ -24,6 +25,7 @@ export const FORM: FormItem[] = [
   ...ARMS_FORM,
   ...ABS_FORM,
   ...FULL_FORM,
+  ...WARM_FORM,
 ];
 
 export interface FormView extends FormItem {

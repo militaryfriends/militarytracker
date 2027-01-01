@@ -17,9 +17,9 @@ const people = (['gym', 'home'] as const).flatMap((env) => [1, 2, 3].flatMap((le
 const offered = (p: UserProfile) => new Set(templateSlots(p).flatMap((d) => d.slots.flat()));
 afterEach(() => setAutoVideos(() => false));
 
-test('새 종목은 모두 루틴 칸 표나 안 넣는 목록에 있다(상급 · 전완 · 전신은 저절로 빠짐)', () => {
+test('새 종목은 모두 루틴 칸 표나 안 넣는 목록에 있다(상급 · 전완 · 전신 · 몸풀기는 저절로 빠짐)', () => {
   for (const e of NEW) {
-    if (e.lv >= 3 || e.part === 'forearms' || e.part === 'full') { assert.ok(!(e.id in JOIN), e.id); continue; }
+    if (e.lv >= 3 || e.part === 'forearms' || e.part === 'full' || e.part === 'warm') { assert.ok(!(e.id in JOIN), e.id); continue; }
     assert.notEqual(e.id in JOIN, NOT_IN_ROUTINE.has(e.id), `${e.id} ${e.n}`);
   }
   const slots = new Set([...allSlotIds('gym'), ...allSlotIds('home')]);
@@ -55,6 +55,8 @@ test('영상이 다 올라와도 기본 루틴의 종목은 그대로고, 재구
       assert.ok(!hasSimilar(d.ids.slice(0, i), id), d.ids.join());
     });
   }
+  // 새 종목이 많은 칸(종아리 · 푸시업)은 더 돌려야 다 나온다
+  for (const level of [1, 2, 3] as const) for (const days of [3, 4, 6]) for (let seed = 100; seed < 300; seed++) for (const d of buildLocalPlan(user({ env: 'home', level, days }), seed).days) d.ids.forEach((id) => { if (id in JOIN) seen.add(id); });
   const never = Object.keys(JOIN).filter((id) => !seen.has(id));
   assert.deepEqual(never, [], `한 번도 안 나온 종목: ${never.join()}`);
   // AI 에게 보내는 후보 — 한 칸 여섯까지, 여러 번 부르면 전부 한 번은 간다

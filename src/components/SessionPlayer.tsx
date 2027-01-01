@@ -22,7 +22,7 @@ import { CardioRow } from './CardioRow';
 import { useAppStore } from '../stores/appStore';
 import { useAuthStore } from '../stores/authStore';
 import { kitOf } from '../data/equipment';
-import { exById, Exercise, isNoLoad, isOneSide, ofPart, Part, PART_ALL, PART_LABEL } from '../data/exercises';
+import { exById, Exercise, isNoLoad, isOneSide, ofPart, Part, partChips, PART_LABEL } from '../data/exercises';
 import { rirFor } from '../data/coaching';
 import { formByExId } from '../data/formCheck';
 import { aliasNote, byMedia, mediaRank } from '../data/mediaAlias';
@@ -1248,7 +1248,9 @@ const SessionBody = memo(function SessionBody() {
                 <Text style={s.exName} numberOfLines={2}>{e?.n ?? ''}</Text>
                 {/* 글자를 크게 쓰는 폰(1.3배)은 두 줄로는 '세트마다 2회 여유'가 … 로 잘렸다(12/24 에뮬레이터) → 세 줄까지.
                     작은 칸 + 준비 중 문구면 이 줄이 '종목 교체' 버튼과 겹쳐서(320폭 1.3배) 뺀다 — 세트 · 횟수는 바로 아래 칸에 있다(12/26) */}
-                {(pending || words) && metaTight ? null : <Text style={s.exPart} numberOfLines={3}>{!e || !shown ? '' : timed || rirFor(e).form
+                {(pending || words) && metaTight ? null : <Text style={s.exPart} numberOfLines={3}>{!e || !shown ? '' : e.part === 'warm'
+                  ? tx('{PART_LABEL} · {rxText} · 편안한 범위까지', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(shown) })
+                  : timed || rirFor(e).form
                   ? tx('{PART_LABEL} · {rxText} · 자세가 무너지기 전까지', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(shown) })
                   : tx('{PART_LABEL} · {rxText} · {rir}번 더 할 힘 남기기', { PART_LABEL: PART_LABEL[e.part], rxText: rxText(shown), rir: shown.rir }).replace(/\d번 더 할 힘 남기기/, (x) => x.replace(/ /g, '\u00a0'))}</Text>}
               </View>
@@ -1693,7 +1695,7 @@ export function ExercisePicker({
       />
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={p.filterScroll} contentContainerStyle={p.filterRow} keyboardShouldPersistTaps="handled">
-        {(['all', ...(onCardio ? ['cardio'] : []), ...(lead ? [lead] : []), ...PART_ALL.filter((x) => x !== lead)] as (Part | 'all' | 'cardio')[]).map((k) => {
+        {(['all', ...(onCardio ? ['cardio'] : []), ...(lead ? [lead] : []), ...partChips(all).filter((x) => x !== lead)] as (Part | 'all' | 'cardio')[]).map((k) => {
           const on = part === k;
           const label = k === 'all' ? tx('전체') : k === 'cardio' ? tx('유산소') : k === cur?.part && mode === 'swap' ? tx('{PART_LABEL} (지금)', { PART_LABEL: PART_LABEL[k] }) : PART_LABEL[k];
           return (

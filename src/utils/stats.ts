@@ -107,9 +107,9 @@ function nextDayRaw(logs: WorkoutLog[], plan: Plan): number {
 const emptyVolume = (): PartVolume =>
   PART_ALL.reduce((acc, p) => ({ ...acc, [p]: 0 }), {} as PartVolume);
 
-/** 화면에 늘어놓을 부위 — 늘 보이는 일곱에, 전완 · 전신은 한 적이 있을 때만 붙인다 */
+/** 화면에 늘어놓을 부위 — 늘 보이는 일곱에, 전완 · 전신은 한 적이 있을 때만 붙인다. 몸풀기는 균형과 상관없어 넣지 않는다 */
 export const shownParts = (...vols: readonly PartVolume[]): Part[] =>
-  PART_ALL.filter((p) => PART_ORDER.includes(p) || vols.some((v) => v[p] > 0));
+  PART_ALL.filter((p) => PART_ORDER.includes(p) || (p !== 'warm' && vols.some((v) => v[p] > 0)));
 
 /** weekOnly = 이번 주 월~일, lastWeek = 지난주 월~일(주간 리포트의 "지난주 대비") */
 type WeekOpts = { weekOnly?: boolean; lastWeek?: boolean; /** 어느 주의 — 안 주면 이번 주 */ at?: Date };
