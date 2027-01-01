@@ -104,7 +104,7 @@ export function progressPct(sex: Sex, from: Goal, to: Goal, goal: Goal): number 
 
 // ─── 단계별 칼로리 ─────────────────────────────────────────────────────────
 /** 감량 하한 (src/utils/body.ts 의 KCAL_FLOOR 와 같은 값) */
-const KCAL_FLOOR = { male: 1500, female: 1200 } as const;
+export const KCAL_FLOOR = { male: 1500, female: 1200 } as const;
 
 /** 주 운동 일수 → 활동계수 (src/utils/body.ts activityFactor 와 같은 값) */
 export const activityFactorOf = (days: number): number => (days <= 2 ? 1.375 : days <= 4 ? 1.55 : 1.725);
@@ -353,8 +353,8 @@ export const STRATEGY: Record<Strategy, StrategySpec> = {
 };
 
 /** 증량 잉여 칼로리 중 몸에 저장되는 비율(나머지는 활동 · 열로 소모 — 보수적), 근육 1kg 을 만드는 데 드는 kcal */
-const SURPLUS_STORED = 0.5;
-const LEAN_KCAL = 4000;
+export const SURPLUS_STORED = 0.5;
+export const LEAN_KCAL = 4000;
 const DAYS_PER_MONTH = 30.44;
 
 /**
@@ -381,6 +381,9 @@ export function muscleDim(sex: Sex, nffmi: number): number {
   const g = GRID[sex];
   return nffmi <= g.base ? 1 : Math.max(0, (g.ceil - nffmi) / (g.ceil - g.base));
 }
+
+/** 한 달에 붙는 근육의 한도(kg) — 성별 · 경력 · 지금 근육. 카드(gainSurplus · simulateStrategy)와 같은 식 */
+export const monthlyMuscle = (sex: Sex, level: Level, nffmi?: number): number => GAIN[sex][level] * K * (nffmi === undefined ? 1 : muscleDim(sex, nffmi));
 
 /** 한 가지 방식으로만 months 개월 — 감량은 stopBf(기본: 체지방 하한 + 1)에 닿으면 멈추고 유지 */
 /**

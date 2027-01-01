@@ -186,6 +186,12 @@ export async function deleteAccount(): Promise<void> {
   await signOut(auth).catch(() => {});
 }
 
+/** 합쳐 저장(merge)이라 지운 값은 지운다고 적어야 한다 — 습관 만들기로 바꾼 사람의 감량 방식 · 앱 계산으로 되돌린 하루 칼로리 */
+const dropped = (p: UserProfile): Record<string, unknown> => ({
+  ...(p.goal === 'habit' && !p.strategy ? { strategy: deleteField() } : {}),
+  ...(p.ownKcal ? {} : { ownKcal: deleteField() }),
+});
+
 /** 프로필·플랜을 한 번에 기록 — 중간에 끊겨 '온보딩 완료인데 플랜 없음' 상태가 되지 않도록 */
 export async function saveOnboarding(
   uid: string,
@@ -195,7 +201,7 @@ export async function saveOnboarding(
   const batch = writeBatch(db);
   // 기구 낱개 이름('cb.lat' …)은 이 기기에만 둔다 — 서버에는 예전 이름만(serverProfile)
   noteSaving(profile);
-  batch.set(doc(db, 'users', uid), { profile: serverProfile(profile), onboardingDone: true }, { merge: true });
+  batch.set(doc(db, 'users', uid), { profile: { ...serverProfile(profile), ...dropped(profile) }, onboardingDone: true }, { merge: true });
   batch.set(doc(db, 'plans', uid), { ...plan, updatedAt: nowIso() });
   // 12/21 오프라인이면 커밋이 재접속까지 안 끝나 화면 스피너가 영원히 돌았다 — 8초 상한(SaveTimeout)
   await withTimeout(batch.commit());
@@ -214,7 +220,7 @@ export async function saveStats(uid: string, stats: UserStats): Promise<void> {
 export async function saveProfile(uid: string, profile: UserProfile): Promise<void> {
   // 쓰자마자 서버 구독이 낱개 빠진 값을 돌려준다 — 그때 기기 값은 아직 옛 것이라, 올리는 값을 먼저 알려 둔다(equipment.keepPieces)
   noteSaving(profile);
-  await withTimeout(setDoc(doc(db, 'users', uid), { profile: { ...serverProfile(profile), ...(profile.goal === 'habit' && !profile.strategy ? { strategy: deleteField() } : {}) } }, { merge: true }));
+  await withTimeout(setDoc(doc(db, 'users', uid), { profile: { ...serverProfile(profile), ...dropped(profile) } }, { merge: true }));
 }
 
 /** 서버에서 읽은 플랜 — confirmed 가 false 면 기기 캐시(오프라인) 답이거나 내 대기 쓰기가 얹힌 답이다 */

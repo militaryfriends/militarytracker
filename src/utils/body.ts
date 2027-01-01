@@ -1,5 +1,6 @@
 import { UserProfile, BodyStats, WeightRecord, BodyProject } from '../types';
-import { STRATEGY, UNDERWEIGHT_BMI, bmiOf, phaseNutrition, strategyOfGoal, youngForFastCut, type Strategy } from './projection';
+import { STRATEGY, UNDERWEIGHT_BMI, bmiOf, phaseNutrition, strategyOfGoal, youngForFastCut, type NutritionCtx, type Phase, type Strategy } from './projection';
+import { kcalRange, ownAt, ownKcalOf } from './ownKcal';
 import { nutritionPoint } from './reach';
 import { estimateBodyComp } from './bodyComp';
 import { t as tx } from '../i18n';
@@ -318,6 +319,8 @@ export function calcBodyStats(
   let protein: number;
   let tagline: string;
   let thinCut = false;
+  /** 목표를 계산한 몸과 계획 — 회원이 직접 정한 칼로리(ownKcal)를 이 계획에서 정했는지 본다 */
+  let used: { ctx: NutritionCtx; strategy: Strategy | null; phase: Phase };
   let weightUsed = W;
   let weightSrc: BodyStats['weightSrc'] = eff?.src ?? 'profile';
   /** 체지방 — 허리둘레 · 인바디로 구한 값이 있을 때만(BMI 로 추정한 체지방으로는 근육형을 가려낼 수 없다) */
@@ -330,9 +333,8 @@ export function calcBodyStats(
     // 체크인에서 목표 몸에 닿은 프로젝트는 달력이 감량 · 증량 달이어도 '고정'으로 먹는다 — 서버 식단과 같은 함수(reach.ts nutritionPoint, 12/24)
     const pt = nutritionPoint(project, monthIndex);
     const i = project.input;
-    const n = phaseNutrition(pt.phase, {
-      sex: i.sex, age: i.age, heightCm: i.heightCm, weightKg: pt.weightKg, days: i.days, level: i.level, nffmi: pt.nffmi,
-    }, project.strategy);
+    used = { ctx: { sex: i.sex, age: i.age, heightCm: i.heightCm, weightKg: pt.weightKg, days: i.days, level: i.level, nffmi: pt.nffmi }, strategy: project.strategy ?? null, phase: pt.phase };
+    const n = phaseNutrition(pt.phase, used.ctx, project.strategy);
     weightUsed = pt.weightKg;
     heightUsed = i.heightCm;
     weightSrc = 'project';
@@ -353,12 +355,20 @@ export function calcBodyStats(
     const nffmi = st && STRATEGY[st].phase === 'gain'
       ? estimateBodyComp({ sex: p.sex, age: A, heightCm: H, weightKg: W, ...(p.waistCm ? { waistCm: p.waistCm } : {}) }).nffmi
       : undefined;
-    const n = phaseNutrition(st ? STRATEGY[st].phase : 'keep', { ...ctx, ...(nffmi !== undefined ? { nffmi } : {}) }, st ?? undefined);
+    used = { ctx: { ...ctx, ...(nffmi !== undefined ? { nffmi } : {}) }, strategy: st, phase: st ? STRATEGY[st].phase : 'keep' };
+    const n = phaseNutrition(used.phase, used.ctx, st ?? undefined);
     tdee = n.tdee;
     kcal = n.kcal;
     protein = n.proteinG;
     tagline = st ? `${STRATEGY[st].name} (${STRATEGY[st].how})` : '유지 칼로리';
   }
+
+  // 회원이 직접 정한 칼로리(1/1 의견) — 이 계획에서 정한 것이면 그 숫자를 목표로. 단백질은 체중에서 나온 값 그대로다
+  const at = ownAt(used.strategy, used.phase);
+  const range = kcalRange(used.ctx, { kcal, tdee });
+  const own = ownKcalOf(p.ownKcal, at, range);
+  const kcalSet: BodyStats['kcalSet'] = { ...range, at, auto: kcal, own: own !== null, ctx: used.ctx, phase: used.phase };
+  if (own !== null) kcal = own;
 
   // 유지 칼로리 · BMI 도 하루 목표와 같은 체중으로 — 예전엔 이 줄만 체중 기록 평균으로 계산해
   // 목표는 98kg 기준인데 "BMI 23.2", 56kg 마른 몸이 "과체중" 으로 나왔다(12/1 클라이언트 검수).
@@ -387,6 +397,7 @@ export function calcBodyStats(
     carb,
     weightUsed: Math.round(weightUsed * 10) / 10,
     weightSrc,
+    kcalSet,
   };
 }
 
