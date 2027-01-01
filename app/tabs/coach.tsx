@@ -188,6 +188,7 @@ export default function CoachScreen() {
     const body = st
       ? t('BMI {bmi} ({bodyType}), 계산 체중 {weightUsed}kg, 유지 칼로리 {tdee}kcal, ', { bmi: st.bmi, bodyType: st.bodyType, weightUsed: st.weightUsed, tdee: st.tdee })
         + t('하루 목표 {n}kcal (유지 {v} {v2}), 단백질 {protein}g · 탄수 {carb}g · 지방 {fat}g', { n: st.kcal, v: st.kcal - st.tdee >= 0 ? '+' : '−', v2: Math.abs(st.kcal - st.tdee), protein: st.protein, carb: st.carb, fat: st.fat })
+      + (st.kcalSet.own ? t(' · 이 하루 목표는 회원이 직접 정한 것(앱 계산 {n}kcal)', { n: st.kcalSet.auto }) : '')
       : '신체 정보 없음';
     return [
       t('사용자: {v} {v2}세, {v3}cm/{v4}kg, {body}', { v: profile?.sex === 'male' ? '남' : '여', v2: profile?.age ?? '-', v3: profile?.height ?? '-', v4: profile?.weight ?? '-', body }),

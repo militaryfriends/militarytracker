@@ -1,7 +1,8 @@
 import type { Part, Place } from '../data/exercises';
 import type { CardioDone } from '../data/cardio';
 import type { BodyComp, Coord, InbodyInput } from '../utils/bodyComp';
-import type { CardProject, MonthPoint, Nutrition, Phase, PhaseSpan, Project, Strategy } from '../utils/projection';
+import type { CardProject, MonthPoint, Nutrition, NutritionCtx, Phase, PhaseSpan, Project, Strategy } from '../utils/projection';
+import type { OwnKcal } from '../utils/ownKcal';
 import type { AnalysisGap, AnalysisGoal, AnalysisInput } from '../utils/bodyAnalysis';
 
 // ─── Auth / User ───────────────────────────────────────────────────────────
@@ -104,6 +105,8 @@ export interface UserProfile {
    * 카드에서 본 숫자와 같게(10/31 피드백 2절 "숫자는 한 곳에서만"). 없으면 goal 로 짐작(cut → 0.5% 감량, muscle → 린매스업).
    */
   strategy?: Strategy;
+  /** 직접 정한 하루 목표 칼로리(2027-01-01) — 정할 때의 계획(at)이 지금과 같을 때만 쓴다. 없으면 앱 계산(utils/ownKcal.ts) */
+  ownKcal?: OwnKcal;
   /** 보고 맞춘 체형(내 몸 맞추기) — 3D 그림에만 쓴다. 체지방 · 칼로리 · 기간 계산에는 들어가지 않는다 */
   bodyShape?: BodyShape;
   /**
@@ -335,6 +338,11 @@ export interface BodyStats {
   weightUsed: number;
   /** trend = 최근 체중 기록의 추세값, profile = 저장된 기준 체중, project = 프로젝트 이번 달 예상 체중(서버 식단과 같은 값) */
   weightSrc: 'trend' | 'profile' | 'project';
+  /**
+   * 하루 목표를 직접 정하는 화면(app/kcal.tsx)이 쓰는 것 — auto 는 앱 계산, own 이면 kcal 이 회원이 정한 숫자,
+   * min · max 는 정할 수 있는 폭, at 은 정할 때 같이 적는 '방식:단계'(utils/ownKcal.ts)
+   */
+  kcalSet: { auto: number; own: boolean; min: number; max: number; careful: boolean; at: string; ctx: NutritionCtx; phase: Phase };
 }
 
 // ─── Report ────────────────────────────────────────────────────────────────

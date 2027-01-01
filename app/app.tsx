@@ -2,7 +2,7 @@
  * 다운로드 링크 페이지 /app (12/16 지인 배포) — 지인에게 보내는 주소: https://military-tracker-96bdd.web.app/app
  *  · 휴대폰이면 그 기기의 스토어(App Store · Google Play)로 바로 보낸다.
  *  · ?code=초대코드 가 붙어 있으면 바로 보내지 않고 코드를 먼저 보여 준다(복사 → 앱에서 '초대 코드가 있나요?'에 붙여 넣기).
- *  · 인스타 10만 이벤트 코드(utils/eventBonus.ts EVENT_CODE)면 [앱에서 1개월 받기]로 앱을 열며 코드를 넘긴다. 아이폰 앱에는 코드 칸이 없어 이 길로만 받는다.
+ *  · 인스타 10만 이벤트 코드(utils/eventBonus.ts EVENT_CODE)면 [앱에서 1개월 받기]로 앱을 열며 코드를 넘긴다. 아이폰 앱의 코드 입력은 애플 창이 맡는다. 이 길로도 받는다.
  *  · 컴퓨터에서 열면 두 스토어 버튼.
  * 웹 전용 — 앱 안에서 이 주소가 열리면 첫 화면으로 보낸다(다른 스토어 이름 · 앱 밖 코드 안내를 앱에 두지 않는다, Apple 2.3.10 · 3.1.1).
  * 로그인과 상관없이 열린다(라우팅 가드가 그대로 둔다). 서버를 읽거나 쓰지 않는다. 항상 다크.
@@ -103,9 +103,7 @@ export default function AppLinkScreen() {
                 <PressableScale style={[s.btn, s.btnMain, { marginTop: 16 }]} onPress={() => go(openApp(os, code))} accessibilityRole="link">
                   <Text style={[s.btnTxt, { color: D.bg }]}>앱에서 1개월 받기</Text>
                 </PressableScale>
-                <Text style={s.fine}>{os === 'ios'
-                  ? '앱이 안 열리면 오른쪽 위 ⋯ 에서 Safari로 연 뒤 다시 눌러 주세요.'
-                  : '앱이 안 열리면 앱의 구독 화면 아래 코드 칸에 넣어 주세요.'}</Text>
+                <Text style={s.fine}>앱이 안 열리면 앱의 구독 화면에서 [이벤트 코드 입력]을 누르고 이 코드를 넣어 주세요.</Text>
               </>
             )}
             <Text style={s.fine}>무료가 끝나면 매월 자동 결제되고, 끝나기 하루 전까지 취소하시면 결제되지 않아요. 3개월 무료를 받으신 분과 MAX는 대상이 아니에요.</Text>

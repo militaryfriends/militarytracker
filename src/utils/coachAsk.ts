@@ -6,6 +6,7 @@
  */
 import { JOINTS, type Joint } from '../data/joints';
 import { careAfter, careKind } from './coachCare';
+import { formAsk } from './formPain';
 import type { HeardMove } from './coachHearPlan';
 import { jointTalk } from './coachTopic';
 import { careDay } from './todayFit';
@@ -168,7 +169,8 @@ export const saidBefore = (chat: readonly { role: string; content: string }[]): 
  * 버튼(CoachTune)과 코치에 보내는 값(coachToday)이 같이 쓴다.
  */
 export const tuneAsk = (text: string, at: number | undefined, before: readonly string[] = []): CoachAsk | null =>
-  (careKind(text) || careAfter(before) ? null : askToday(text, at));
+  // 종목의 자세를 물은 말에는 [어깨 피해서] 를 띄우지 않는다(1/1 의견 "어깨 안 빼도 됨") — 코치가 그 종목에서 볼 것을 답한다(formPain.ts)
+  (careKind(text) || careAfter(before) || formAsk(text) ? null : askToday(text, at));
 
 /** 이 답까지 회원이 한 말들(오래된 것부터, 마지막이 이 답의 질문) — list 는 화면 순서(새것부터), i 는 그 답의 자리 */
 export const saidUntil = (list: readonly { role: string; content: string }[], i: number): string[] =>

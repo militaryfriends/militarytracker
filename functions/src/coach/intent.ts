@@ -4,6 +4,7 @@
  * 빗나간 분류는 coachLog 로 보고 규칙을 더한다.
  */
 
+import { formAsk } from '../engine/formPain';
 import { EN, FASTER_LOSS_LINE_EN, SAFETY_REPLY_EN, injuryReplyEn, type Lang, type LangKeys } from './en';
 import { FASTER_LOSS_LINE_JA, JA, SAFETY_REPLY_JA, injuryReplyJa } from './ja';
 import { FASTER_LOSS_LINE_ZH, SAFETY_REPLY_ZH, ZH, injuryReplyZh } from './zh';
@@ -159,6 +160,13 @@ const AROUND = /빼고|말고|피해서|피하는|제외|대신|안\s?쓰는|없
  */
 const ASKS_PLAN = /뭐\s?(해|하|할)|뭘\s?(해|하|할)|무슨\s?(운동|종목)|어떤\s?(운동|종목)|할\s?수\s?있는|해도\s?되는\s?(운동|종목|거|게|것)|(운동|종목|루틴)\s?(좀\s?)?(추천|알려|짜)|바꿔|바꿀/;
 const SERIOUS = /뚝\s?소리|부었|부어\s?(올|있|서)|부은|붓기|멍이?\s?들|저려|저린|저림|저리|찌릿|탈구|골절|부러(졌|진)|파열|찢어(졌|진)|인대|감각|못\s?(움직|걷|걸|펴|굽히|들겠)|깁스/;
+
+/**
+ * "어깨 안 빼도 됨"(1/1 의견) — 아픈 곳을 빼고 짜 주던 것을 그만두라는 말. 전에는 운동 답으로 가면서도 앞에서 한 아프다는 말 때문에 계속 뺐다.
+ * 묻는 말("안 빼도 돼요?")은 아니다. 부위를 말했거나 앞에서 아프다고 한 대화에서만 본다.
+ */
+const KEEP_PART = /안\s?빼도|빼지\s?않아도|빼지\s?(?:마|말)|뺄\s?(?:필요|정도|것\s?까진|거\s?까진)[^.!?]{0,6}(?:없|아니|아냐|아님)|\b(?:don'?t|do not|no need to|you don'?t (?:have|need) to) (?:remove|drop|cut|take out|exclude)\b|外さなくて|外さないで|(?:不用|不需要|别)(?:去掉|避开|换掉|删)/i;
+const KEEP_Q = /(?:돼|되|될까|되나|괜찮)[가-힣]{0,3}\s?\?|(?:되나요|될까요|괜찮을까요|되죠)|\?\s*$|？\s*$|いいですか|吗/;
 
 /** 오늘 쓸 시간을 숫자로 말했다 · 짧게 하고 싶다 — '시간이 없' 만 보면 의욕 답(아주 작은 행동)으로 갔다 */
 const SHORT = /\d{1,3}\s?분\s?(밖에|만(?!에)|안에|안으로|컷|짜리|이면|뿐)|\d{1,2}\s?시간\s?(할\s?수|안에|이면|정도|있|비어|빈)|^(오늘(은|도)?\s?)?시간이?\s?(별로|얼마|많이|너무|진짜)\s?(없|안\s?남)|(한|1)\s?시간\s?(밖에|만|안에|안으로|뿐)|시간이?\s?(별로\s?)?(없|모자|부족).{0,8}(짧|빨리|줄여|뭐|어떤)|(짧게|빨리|금방|후딱|얼른)\s?(하고\s?(싶|갈|가)|끝내|할\s?수)/;
@@ -400,6 +408,11 @@ export function routeTurn(question: string, prevUser: string[]): Routed {
   let r = route(question);
   if (r.intent === 'emergency' || r.intent === 'injury') return r;
   const recent = prevUser.slice(-3);
+  // 빼지 말라고 했다 — 나았다고 한 것과 같이 다룬다: 이번 답부터 빼지 않고, 그 부위 메모도 지운다
+  if (!r.injury && !r.healed && KEEP_PART.test(question) && !KEEP_Q.test(question.trim())) {
+    const named = injuryParts(question);
+    if (named.length || carried(recent)) return { intent: 'workout', injury: false, healed: named };
+  }
   const hurtBefore = [...recent].reverse().find(mentionsInjury);
   if (hurtBefore && PUSH_ON.test(question.replace(/\s+/g, ' ')) && !REFER.test(question)) return { intent: 'injury', injury: true, about: hurtBefore };
   // 부위도 아픔도 없는 "이제 괜찮아요" 는 앞에서 아프다고 했을 때만 나았다는 말이다
@@ -427,7 +440,8 @@ function carried(prev: string[]): boolean {
   const well = new Set<string>();
   for (let i = prev.length - 1; i >= 0; i--) {
     const h = healedIn(prev[i]);
-    if (mentionsInjury(prev[i])) {
+    // 종목의 자세를 물은 말은 '아픈 곳' 으로 이어 가지 않는다 — 그 종목 이야기로 끝난다(formPain.ts)
+    if (mentionsInjury(prev[i]) && !formAsk(prev[i])) {
       const parts = injuryParts(prev[i]).filter((p) => !h?.includes(p));
       if (!parts.length || parts.some((p) => !well.has(p))) return true;
       continue;

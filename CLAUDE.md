@@ -391,14 +391,17 @@ npm run secrets:pull     # 금고 → 이 기기
   관리자 탭 › 대기자 명단 등록(CSV 붙여넣기, 기준일 이전 90일 · 이후 30일) → `subGrant({ waitlist })`.
   최종 명단은 2027-01-01 0시 13분에 넣었다(1,752명 · 3개월 82 · 1개월 1,670). 등록 화면의 '명단 n개'는 사람이 아니라 이메일 · 번호 항목 수다.
 - **관리자 탭**(2027-01-01 개편) — 숫자(오늘 가입 · 7일 · 구독, `src/services/adminHome.ts` 는 문서를 받지 않고 count 만) → 회원 → 앱 배포 → 시험 → 급할 때만(코드푸시 모두 적용).
-  새 화면 '회원 찾기'(`app/profile/members.tsx`): 최근 가입 · 이메일/이름 앞부분 찾기 · MAX 바로 주기(대기자 명단 화면에서 옮김). 몸 정보는 넘기지 않는다. 거르기는 `LineTabs`(밑줄), 둘 · 셋 고르기는 `Segmented` — 관리자 화면에 알약 칩을 다시 만들지 않는다(시험 adminHome0101).
+  회원은 '회원 현황'(`app/profile/members.tsx`) 한 화면에서 본다(아래). 거르기는 `LineTabs`(밑줄), 둘 · 셋 고르기는 `Segmented` — 관리자 화면에 알약 칩을 다시 만들지 않는다(시험 adminHome0101).
   웹에서는 명단 CSV 를 파일로 고른다(`src/utils/csvFile.web.ts`, CP949 도 읽음). 구글 · 애플 로그인 시험 줄은 둘 다 켜져 있는 동안 숨는다.
-- **대기자 현황**(2027-01-01) — 관리자 탭 › 대기자 현황(`app/profile/waitlist-track.tsx`) → `subGrant({ waitlistTrack: true })` → `waitlist.ts` `waitlistTrack` · 계산 `waitlistTrackPure.ts`.
-  신청 → 가입 → 결제 수단 등록 → 유료 사람 수와 가입한 사람 한 명씩의 단계. 명단이 해시라 가입 전인 사람은 수로만 보인다. 열 때 12시간 넘게 안 물어본 스토어 구독을 40명까지 RevenueCat 에 다시 묻는다. **함수 배포가 화면보다 먼저.**
+- **회원 현황**(2027-01-01 밤 대표 "통합적으로") — 대기자 현황 + 회원 찾기를 합쳤다. `app/profile/members.tsx`(나누기 `src/utils/memberTrack.ts`) → `subGrant({ memberTrack: true, find? })` → `waitlist.ts` `memberTrack` · 계산 `memberTrackPure.ts`(대기자 부분은 `waitlistTrackPure.ts` 그대로).
+  한 사람은 한 곳에만 센다: 대기자(m3 · m1) → 10만 코드로 시작(event) → 초대 코드(code) → 일반 가입(open). 쓰던 기간에 1개월을 더한 사람은 원래 자리에 두고 `event` 표시만 단다 — '10만 코드' 탭만 다른 탭과 겹친다.
+  아이폰에서 애플 공식 코드로 시작한 사람은 `promoRedemptions` 기록이 없어 `sub.bonusDays · bonusFrom` 으로 안다. 대기자가 아닌데 결제 등록도 이용권도 없으면 '결제 등록 전'.
+  목록은 5,000명까지(최근에 움직인 사람부터), 수는 모두 센다. 잘리면 [전체 회원에서 찾기]가 `find` 로 다시 묻는다. 열 때 12시간 넘게 안 물어본 스토어 구독을 40명까지 RevenueCat 에 다시 묻는다. 명단이 해시라 가입 전인 신청자는 수로만 보인다.
+  `subGrant({ waitlistTrack })` 는 옛 앱 때문에 남겨 두었다. **함수 배포가 화면보다 먼저.**
   **12/13: 관리자가 앱에서 실시간으로** — 같은 화면 맨 위 '혜택 기간'(신청일 기준 · 모두 3개월 · 모두 1개월, `serverConfig/waitlist.mode`, `subGrant({ waitlistMode })`)과 '한 명 추가'.
   방식을 바꾸면 '무료 받기' 전인 확인된 계정(`sub.waitlist` eligible)의 `waitlistDays` 를 서버가 바로 고쳐 쓴다(앱이 users 문서를 구독해 화면 · 결제창이 바로 바뀜). 무료 기간을 시작한 사람(claimed)은 못 바꾼다.
   **한 신청자는 한 계정만**(12/29 대표) — 이메일이나 번호가 하나라도 겹치는 신청은 모두 한 사람으로 묶고(`waitlistPure.ts` `sameApplicant`, 항목의 `rows`), 무료를 시작한 뒤 탈퇴한 신청은 `spent` 로 남긴다. `rows` 는 명단을 넣을 때 쌓이니, 서버를 올린 뒤 명단을 한 번 더 넣어야 예전 명단에도 적용된다.
-  로그인한 이메일이 명단에 있으면 접속 때 `subStatus({ claim: true, v: OFFER_V })` 로 자동 확인(`sub.waitlist` eligible · none). **인증 메일을 눌렀는지는 보지 않는다**(2027-01-01 출시 첫날, 인증 메일을 안 누른 대기자 64명이 멈춰 있었다). 이메일은 토큰 · Auth 의 것만 쓴다(users 문서의 email 은 본인이 고칠 수 있다). 대기자 현황을 열면 `confirmWaiting` 이 아직 안 물은 사람을 서버에서 대신 확인한다.
+  로그인한 이메일이 명단에 있으면 접속 때 `subStatus({ claim: true, v: OFFER_V })` 로 자동 확인(`sub.waitlist` eligible · none). **인증 메일을 눌렀는지는 보지 않는다**(2027-01-01 출시 첫날, 인증 메일을 안 누른 대기자 64명이 멈춰 있었다). 이메일은 토큰 · Auth 의 것만 쓴다(users 문서의 email 은 본인이 고칠 수 있다). 회원 현황을 열면 `confirmWaiting` 이 아직 안 물은 사람을 서버에서 대신 확인한다.
   `v` 를 안 보내는 옛 앱(1.1.4 빌드 속 코드)은 이 무료를 '맥스'라고 말해서 하루까지 미룬다(12/26, `offerPure.ts` `holdOffer`). 대기자에게 주는 것이 또 바뀌면 앱 · 서버의 `OFFER_V` 를 같이 올린다.
   **대기자에게 코드를 주지 않는다**(12/25 대표) — 이메일 · 번호가 명단과 맞으면 결제창을 연다. iOS 는 전용 상품 `mt_pro_monthly_wait3m` · `_wait1m`(`WAITLIST_IOS`, 도입 혜택 무료 3개월 · 1개월), Android 는 개발자 지정 혜택(태그). 애플 오퍼 코드 창고(`offerCodes`)는 지웠다.
 - **내 기록**(2027-01-01 대표 "운동 · 식단 기록을 한눈에, 깔끔하게") — `app/history/index.tsx` 달력 하나. 처음은 최근 5주, 화살표로 달마다. 흰 동그라미 = 운동한 날, 빨간 점 = 식단을 적은 날, 날짜를 누르면 그날 기록. 계산 `src/utils/dayBook.ts`, 조각 `src/components/history/`.
@@ -406,10 +409,15 @@ npm run secrets:pull     # 금고 → 이 기기
 - **하던 유산소**(2027-01-01 대표 "30분 25분에 끊겨 있네") — 유산소 타이머는 스토어의 `session` 에 없다. 그래서 유산소 화면에 있는 동안은 `otaDefer.ts` 가 주소로 코드푸시 다시 켜기를 미루고, 그래도 앱이 꺼졌으면 오늘 탭 `CardioBack` 이 이어 준다. 적어 두는 모양은 `src/utils/cardioHold.ts`.
 - **루틴 직접 만들기**(2027-01-01) — `app/routine/new.tsx` · `src/utils/ownRoutine.ts`. 규칙이 planSrc 로 AI · LOCAL · PRESET 만 받아서 LOCAL 로 저장하고, 직접 만든 표시는 `planReason`(`OWN_REASON`, `isOwn`)에 둔다. 쓰던 것은 기기에만(`mt-own-routine:{uid}`).
   기기에 없는 앞 달은 서버에서 읽는다(운동 `getWorkoutLogsBefore`, 식단 `getMealsBetween`). 식단은 여기서 고치지 않고 `/tabs/diet?d=날짜` 로 보낸다(30일 안). 내 몸 탭의 숫자 타일 여섯 개와 부위별 막대는 이 화면 맨 아래 '이번 주 부위별 세트'로 옮겨 접어 두었다. 내 몸 탭에 숫자를 다시 늘어놓지 않는다.
+- **하루 목표 칼로리 직접 정하기**(2027-01-01 의견, 무료) — 화면 `app/kcal.tsx`(식단 탭 카드 '목표 칼로리 직접 정하기' · 내 정보). 규칙은 `src/utils/ownKcal.ts`(서버 복사본 engine/ownKcal.ts).
+  저장 `profile.ownKcal { n, at }` — `at`('방식:단계')이 지금 계획과 다르면 쓰지 않고 앱 계산으로 돌아간다. 아래로는 기초대사량 · 남 1,500/여 1,200 · 주 1% 감량에서 막고,
+  만 18세 미만 · 저체중은 앱 계산보다 적게 못 정한다. 하루 칼로리를 쓰는 곳은 언제나 `calcBodyStats().kcal`(직접 정한 값이 들어 있다), 앱 계산은 `kcalSet.auto`. 칸을 더했으니 **firestore.rules 를 앱보다 먼저 배포**한다.
+- **운동하다 아픈 까닭을 물으면**(2027-01-01 의견) — `src/utils/formPain.ts`(앱 · 서버 같은 파일). 종목 + 부위를 같이 말했고 다친 신호가 없으면 AI 없이 확인할 자세 셋 + 그 종목만 바꾸기로 답한다.
+  아픈 곳으로 기억하지 않고 [어깨 피해서] 버튼도 없다. 붓기 · 저림 · 며칠째 · 병 이름이 있으면 예전 부상 안내. 바꿀 종목은 그 부위 부담이 2(joints.ts)인 것을 권하지 않는다(시험이 본다). "안 빼도 돼요" 는 `intent.ts` KEEP_PART.
 - **인스타 10만 이벤트 코드**(2027-01-01 대표) — 공개 코드 하나(`MF100K`). 새로 온 사람은 1개월 무료로 시작, 1개월 대기자 · 14일 무료 · PREMIUM 이용자는 1개월 더. 3개월 무료를 받은 사람 · MAX 는 대상이 아니다. 위의 '대기자에게 코드를 주지 않는다'(명단 확인용)와는 다른 것이다.
   누구에게 무엇을: `functions/src/eventPure.ts` `eventFor`, 처리: `subscription.ts` `redeemEvent`(코드 문서에 `event: true`). 더 받을 것은 `sub.bonusDays`, 더한 뒤에는 그때의 끝나는 날을 `sub.bonusFrom`. **sub 를 새로 쓰는 곳은 `keepOf(cur)` 로 이 칸들을 지킨다.**
   구글은 서버가 결제일을 미루고(`eventBonus.ts`), 아이폰은 앱이 프로모션 혜택 `event_1m` · `event_1m_wait`(0원 1개월, 상품마다 이름이 다르다) 확인 창을 연다. 애플은 그 1개월이 시작될 때까지 옛 날짜를 주므로 `storePure.ts` 가 한 달을 더해 보인다. **시작 전에 취소하면 1개월도 없어진다** → 해지 화면의 날짜는 `cancelEndsAt(sub)`.
-  아이폰 앱에는 코드 칸을 두지 않는다(애플 3.1.1). 링크 `/app?code=`(`app/app.tsx`)가 앱을 열며 넘기고, 로그인 전이면 `services/codeWait.ts` 가 들고 있다가 구독 화면에서 한 번 넣는다.
+  아이폰 앱에는 우리 코드 칸을 두지 않는다(애플 3.1.1) — 구독 화면의 [이벤트 코드 입력]이 애플의 입력 창을 연다(App Store Connect 공식 코드 `MF100K`, `billingService.openAppleCode`). 이미 쓰는 사람 · 1개월 대기자는 치지 않고 [1개월 더 받기](`eventBonus.ts` `iosEvent`). 링크 `/app?code=`(`app/app.tsx`)가 앱을 열며 넘기고, 로그인 전이면 `services/codeWait.ts` 가 들고 있다가 구독 화면에서 한 번 넣는다.
   번호로 확인하기는 **앱에서도 된다**(12/25, `src/components/WaitlistPhone.tsx` 팝업 — 로그인한 이메일이 명단에 없을 때).
   번호로는 무료 자격만 확인하고 무료 기간은 스토어 결제창에서 시작된다 — 앱 안에서 바로 구독을 여는 **코드** 칸은 여전히 두지 않는다(Apple 3.1.1).
   명단에 없는 계정은 홈에 '사전 신청하셨나요?'가 뜨고, 그 창에서 번호로 확인한다. 못 물은 사람은 앱으로 돌아올 때 다시 묻는다(`session.ts` `recheckVerified`).
@@ -533,7 +541,7 @@ node scripts/coach-eval/run-live.cjs --tag <이름> --judge   # 실제 모델 �
 - **PT 받는 날**(2027-01-01 회원 의견) — 규칙 · 모양은 `src/utils/pt.ts` 한 곳. 요일은 `appStore.ptWeek`(기기에만, 온보딩 장소 질문의 'PT도 받고 있어요' · `app/profile/week.tsx`), 기록은 `app/pt.tsx` → `services/ptSave.ts` → `workoutLogs`(dayIdx −3, 첫 종목 칸 id 'pt' 에 부위 · 세기 · 메모 — 규칙 · 서버 배포 없이 된다).
   '그날 운동했나'는 `totalSets > 0` 이 아니라 `trained(log)` 로 본다(부위만 적은 PT 는 세트가 0). 이번 주 목표는 `weekGoalOf(루틴 날 수, ptWeek)`.
   다음 차례는 `todayDay.ts nextOf` — PT 에서 한 부위를 그날 · 다음 날(힘들었으면 하루 더) 피한다. 프리미엄(`routine_reco`)일 때만 `appStore.ptSmart` 가 켜지고, 오늘 · 운동 · 코치 · 위젯 · 알림이 모두 같은 날을 말한다. `nextDayIdx` 를 화면에서 바로 부르지 않는다.
-- **해지 이유**(2027-01-01 대표) — 해지가 **끝난 뒤에만** 묻는다: 구독 화면의 줄(`LeaveWhyRow`)과 오늘 탭에서 한 번 뜨는 창(`onceNote` kind 'left', 권유와 같은 장부) → `app/leave-why.tsx` → 의견(`feedback`, where `leave`). 규칙 · 처리방침이 그대로라 서버 배포 없이 된다. 해지하러 가는 길(LeaveSheet · manageSub)에는 칸을 더하지 않는다. 관리자는 '회원 의견'과 '대기자 현황'의 그 사람 아래에서 본다.
+- **해지 이유**(2027-01-01 대표) — 해지가 **끝난 뒤에만** 묻는다: 구독 화면의 줄(`LeaveWhyRow`)과 오늘 탭에서 한 번 뜨는 창(`onceNote` kind 'left', 권유와 같은 장부) → `app/leave-why.tsx` → 의견(`feedback`, where `leave`). 규칙 · 처리방침이 그대로라 서버 배포 없이 된다. 해지하러 가는 길(LeaveSheet · manageSub)에는 칸을 더하지 않는다. 관리자는 '회원 의견'과 '회원 현황'의 그 사람 아래에서 본다.
 - **훅은 이른 return 앞에**(2027-01-01) — 오늘 탭의 return 뒤에 훅을 더해 로그인 · 로그아웃 순간 화면이 멈춘 채 배포됐다. 시험 `hookOrder0101` 이 app · src 전체를 본다.
 
 ## 건강 앱 연동 — 스마트워치 (2026-12-14, 1.1.2 = nativeRev 4 빌드부터)

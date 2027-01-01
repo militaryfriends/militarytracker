@@ -15,7 +15,7 @@
  *    그 전에 넣은 명단은 대표 주소의 이메일 해시로 찾는다(emailDoc, 12/29)
  *  · 휴대폰: 구독 화면 '휴대폰 번호로 확인하기'(앱 · 웹)에 번호를 넣으면 subRedeemPromo 가 여기로 넘긴다(시도 횟수 제한 공유)
  * 한 신청자는 한 계정만, 한 계정은 한 번만 받는다. 이메일이나 번호가 하나라도 겹치는 신청은 모두 한 사람으로 본다(waitlistPure.ts, 12/29).
- * 현황(누가 가입 · 결제 등록했나): 관리자 subGrant({ waitlistTrack: true }) → waitlistTrack(아래) · 앱 관리자 › 대기자 현황.
+ * 현황(누가 가입 · 결제 등록했나): 관리자 subGrant({ memberTrack: true }) → memberTrack(아래) · 앱 관리자 › 회원 현황.
  * 명단 넣기: 관리자가 subGrant({ waitlist: [{ email?, phone?, days }] }) (앱 MY › 설정 › 관리자 · 대기자 명단).
  *
  * 혜택 기간 정하기(12/13 대표 요청 — 관리자가 앱에서 실시간으로): serverConfig/waitlist.mode
@@ -29,11 +29,12 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import * as logger from 'firebase-functions/logger';
 import { HttpsError } from 'firebase-functions/v2/https';
-import { db, isProSub, normalizeSub, REPLACE_SUB, type Subscription, logGrant, storeCheckDue } from './entitlement';
+import { db, isProSub, isStoreSub, normalizeSub, REPLACE_SUB, type Subscription, logGrant, storeCheckDue } from './entitlement';
 import { OFFER_V, gmailBox, holdOffer, offerOf, saysPremium } from './offerPure';
 import { syncStore } from './revenuecat';
 import { blockedBy, sameApplicant, type Entry } from './waitlistPure';
 import { trackWaitlist, type Track, type TrackEntry, type TrackUser } from './waitlistTrackPure';
+import { trackMembers, type CodeUse, type MemberTrack, type MemberUser } from './memberTrackPure';
 
 /** 명단 한 줄이 줄 수 있는 최대 일수 */
 const MAX_WAITLIST_DAYS = 400;
@@ -241,7 +242,7 @@ export async function claimByEmail(uid: string, email: unknown, cur: Subscriptio
 /** 이벤트 코드로 1개월 자격을 받은 계정이라고 적어 둔다 — 나중에 대기자로 확인되면 claim 이 본다 */
 export const noteEventStart = (uid: string, days: number): Promise<unknown> => checkRef(uid).set({ event: days }, { merge: true });
 
-/** 이벤트 코드를 쓴 사람 수 — 새로 시작 · 1개월 더하기 · 그중 이미 더한 사람(관리자 › 대기자 현황) */
+/** 이벤트 코드를 쓴 사람 수 — 새로 시작 · 1개월 더하기 · 그중 이미 더한 사람(옛 앱의 대기자 현황) */
 export async function eventCounts(): Promise<{ start: number; add: number; done: number }> {
   const uses = db.collection('promoRedemptions');
   const n = async (q: FirebaseFirestore.Query) => (await q.count().get()).data().count;
@@ -305,17 +306,34 @@ const TRACK_SYNC_MAX = 40;
 const TRACK_SYNC_MS = 12_000;
 
 /**
- * 관리자 › 대기자 현황(2027-01-01) — 누가 가입했고, 누가 결제 수단을 등록했나. 계산은 waitlistTrackPure.ts.
+ * 관리자 › 회원 현황(2027-01-01) — 누가 가입했고, 어디서 왔고, 누가 결제 수단을 등록했나. 계산은 memberTrackPure.ts.
  * 해지 · 갱신은 앱을 켤 때만 알게 되므로(subStatus), 오래 안 물어본 구독은 여기서 스토어에 다시 묻고 센다.
+ * find 는 사람이 아주 많아 목록이 잘렸을 때만 쓴다(앱이 이름 · 이메일로 다시 묻는다).
  */
+export async function memberTrack(find?: unknown): Promise<MemberTrack> {
+  const src = await trackSource();
+  await confirmFrom(src, trackWaitlist(src));
+  return trackMembers({ ...src, find: typeof find === 'string' ? find.slice(0, 80) : undefined });
+}
+
+/** 옛 앱(1/1 밤 코드푸시 전)의 '대기자 현황' — 대기자만 */
 export async function waitlistTrack(): Promise<Track> {
-  const [entries, users, starts, held] = await Promise.all([
+  const src = await trackSource();
+  const out = trackWaitlist(src);
+  return (await confirmFrom(src, out)) ? trackWaitlist(src) : out;
+}
+
+interface TrackSource { entries: TrackEntry[]; users: MemberUser[]; cardAt: Map<string, string>; codes: CodeUse[] }
+
+async function trackSource(): Promise<TrackSource> {
+  const [entries, users, starts, held, uses] = await Promise.all([
     db.collection('waitlist').select('days', 'row', 'rows', 'claimedBy', 'spent').get(),
-    db.collection('users').select('email', 'displayName', 'createdAt', 'sub').get(),
-    // 스토어 구독이 생기며 '받음'이 된 때 = 결제 수단을 등록한 때(revenuecat.ts syncStore)
-    db.collection('subEvents').where('detail.waitlist', '==', 'claimed').select('uid', 'at').get(),
+    db.collection('users').select('email', 'displayName', 'createdAt', 'lastLoginAt', 'authProvider', 'role', 'sub').get(),
+    // 그 사람의 첫 스토어 기록 = 결제 수단을 등록한 때(revenuecat.ts syncStore)
+    db.collection('subEvents').where('kind', '==', 'store').select('uid', 'at').get(),
     // 옛 앱에서 번호로 확인해 두고 새 코드를 기다리는 사람(claim 의 'held')
     db.collection('waitlistChecks').where('phone', '>', '').select('phone').get(),
+    db.collection('promoRedemptions').select('uid', 'days', 'event').get(),
   ]);
   const list = entries.docs.map((d) => ({ ...(d.data() as Omit<TrackEntry, 'id'>), id: d.id }));
   const ids = new Set(list.map((e) => e.id));
@@ -327,21 +345,21 @@ export async function waitlistTrack(): Promise<Track> {
     if (uid && at && !(cardAt.get(uid)! <= at)) cardAt.set(uid, at);
   }
 
-  const people: TrackUser[] = users.docs.map((u) => {
+  const text = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
+  const people: MemberUser[] = users.docs.map((u) => {
     const d = u.data();
     const e = normEmail(d.email);
     const phone = phoneOf.get(u.id);
     return {
       uid: u.id, sub: normalizeSub(d.sub),
-      email: typeof d.email === 'string' && d.email ? d.email : null,
-      name: typeof d.displayName === 'string' && d.displayName ? d.displayName : null,
-      createdAt: typeof d.createdAt === 'string' ? d.createdAt : null,
+      email: text(d.email), name: text(d.displayName), createdAt: text(d.createdAt),
+      role: text(d.role), login: text(d.authProvider), seenAt: text(d.lastLoginAt),
       listed: [...(isEmail(e) ? emailKeys(e) : []), ...(phone ? [phone] : [])].filter((id) => ids.has(id)),
     };
   });
 
   const due = people
-    .filter((p) => p.sub.waitlist === 'claimed' && p.sub.status !== 'expired' && storeCheckDue(p.sub))
+    .filter((p) => isStoreSub(p.sub) && p.sub.status !== 'expired' && storeCheckDue(p.sub))
     .sort((x, y) => (x.sub.checkedAt ?? '').localeCompare(y.sub.checkedAt ?? ''))
     .slice(0, TRACK_SYNC_MAX);
   const stop = Date.now() + TRACK_SYNC_MS;
@@ -351,13 +369,14 @@ export async function waitlistTrack(): Promise<Track> {
       try { p.sub = (await syncStore(p.uid, 4_000)).sub; } catch (e) { logger.warn('track sync failed', { uid: p.uid, e: String(e) }); }
     }));
   }
+  return { entries: list, users: people, cardAt, codes: uses.docs.map((d) => ({ uid: String(d.data().uid ?? ''), days: d.data().days, event: d.data().event })) };
+}
 
-  const out = trackWaitlist({ entries: list, users: people, cardAt });
-  const done = await confirmWaiting(out.people.filter((p) => p.stage === 'before').map((p) => p.uid), new Map(people.map((p) => [p.uid, p])));
-  if (!done.size) return out;
-  // 방금 확인된 사람은 '결제 등록 전'으로 세어 보인다
-  for (const e of list) if (done.has(e.id)) e.claimedBy = done.get(e.id);
-  return trackWaitlist({ entries: list, users: people, cardAt });
+/** 확인 전인 대기자를 확인하고, 바뀐 사람이 있으면 true(방금 확인된 사람은 '결제 등록 전'으로 세어 보인다) */
+async function confirmFrom(src: TrackSource, out: Track): Promise<boolean> {
+  const done = await confirmWaiting(out.people.filter((p) => p.stage === 'before').map((p) => p.uid), new Map(src.users.map((p) => [p.uid, p])));
+  for (const e of src.entries) if (done.has(e.id)) e.claimedBy = done.get(e.id);
+  return done.size > 0;
 }
 
 /**

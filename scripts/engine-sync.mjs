@@ -24,7 +24,11 @@ const SOURCES = [
   'src/data/archetypes.ts',
   'src/utils/allergy.ts',
   'src/utils/reach.ts',
+  // 하루 목표 칼로리를 직접 정하기(1/1) — 앱과 프로젝트 식단이 같은 폭으로 본다
+  'src/utils/ownKcal.ts',
   'src/utils/coachCare.ts',
+  // 운동하다 아픈 까닭을 물었을 때 먼저 볼 자세(1/1) — 답은 서버가, 답 아래 버튼을 띄울지는 앱이 같은 규칙으로
+  'src/utils/formPain.ts',
   'src/utils/moreFoods.ts',
   // 한마디 모음과 고르는 규칙(12/26) — 앱의 결석 알림과 코치의 의욕 답이 같은 것을 쓴다
   'src/data/quotes.ts',

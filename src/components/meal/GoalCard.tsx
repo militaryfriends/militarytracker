@@ -19,7 +19,7 @@ import { fmtNut, NUT_META, type NutKey, type sumNut } from '../../utils/mealNut'
 /** 두 줄이 될 때 '목표 / 1,710kcal'처럼 숫자만 떨어지지 않게 — 마지막 숫자 앞은 안 끊기는 빈칸(지난 날은 날짜가 길어 두 줄이 된다) */
 const keepNum = (x: string) => x.replace(/ (?=[\d.,]+kcal$)/, '\u00a0');
 
-export function GoalCard({ st, eaten, eatenP, dayLabel, logged, nut, onDetail, children }: {
+export function GoalCard({ st, eaten, eatenP, dayLabel, logged, nut, onDetail, onSet, children }: {
   st: BodyStats;
   eaten: number;
   eatenP: number;
@@ -31,6 +31,8 @@ export function GoalCard({ st, eaten, eatenP, dayLabel, logged, nut, onDetail, c
   nut?: ReturnType<typeof sumNut>;
   /** 영양 상세(비타민 · 무기질까지)로 — 기록이 있을 때만 보인다 */
   onDetail?: () => void;
+  /** 하루 목표를 직접 정하는 화면(app/kcal.tsx)으로 */
+  onSet?: () => void;
   /** 펼친 계산 근거 아래에 더 보일 것(계산 기준 카드 등) */
   children?: React.ReactNode;
 }) {
@@ -108,8 +110,15 @@ export function GoalCard({ st, eaten, eatenP, dayLabel, logged, nut, onDetail, c
           <Ionicons name="chevron-forward" size={14} color={colors.mid} />
         </PressableScale>
       ) : null}
-      <PressableScale style={[s.more, logged && onDetail ? s.moreNext : null]} onPress={() => setOpen((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: open }}>
-        <Text style={s.moreTxt}>{open ? '계산 근거 접기' : '목표 계산 근거 · 고치기'}</Text>
+      {/* 목표를 못 바꾸는 줄 알던 것(1/1 의견) — 접힌 계산 근거 안이 아니라 카드에서 바로 보이게 */}
+      {onSet ? (
+        <PressableScale style={[s.more, logged && onDetail ? s.moreNext : null]} onPress={onSet} accessibilityRole="button">
+          <Text style={[s.moreTxt, s.detailTxt]}>{st.kcalSet.own ? '직접 정한 목표예요 · 고치기' : '목표 칼로리 직접 정하기'}</Text>
+          <Ionicons name="chevron-forward" size={14} color={colors.mid} />
+        </PressableScale>
+      ) : null}
+      <PressableScale style={[s.more, onSet || (logged && onDetail) ? s.moreNext : null]} onPress={() => setOpen((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: open }}>
+        <Text style={s.moreTxt}>{open ? '계산 근거 접기' : '목표 계산 근거'}</Text>
         <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color={colors.muted} />
       </PressableScale>
       {open ? (
@@ -121,6 +130,7 @@ export function GoalCard({ st, eaten, eatenP, dayLabel, logged, nut, onDetail, c
             <Text style={s.calcOp}>=</Text>
             <View style={s.calcCell}><Text style={[s.calcNum, s.calcHi]}>{st.kcal.toLocaleString()}</Text><Text style={s.calcLabel}>하루 목표</Text></View>
           </View>
+          {st.kcalSet.own ? <Text style={s.nutNote}>{t('직접 정한 목표예요. 앱 계산은 {n}kcal예요.', { n: st.kcalSet.auto.toLocaleString() })}</Text> : null}
           {children}
         </View>
       ) : null}

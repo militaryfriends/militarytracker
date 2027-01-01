@@ -66,7 +66,7 @@ service cloud.firestore {
       return p is map
         && p.keys().hasOnly([
           'sex', 'age', 'height', 'weight', 'goal', 'env', 'days', 'level', 'food', 'allergy',
-          'waistCm', 'goalArchetypeId', 'focus', 'strategy', 'bodyShape', 'equip'
+          'waistCm', 'goalArchetypeId', 'focus', 'strategy', 'bodyShape', 'equip', 'ownKcal'
         ])
         && p.sex in ['male', 'female']
         && p.age is string && p.age.size() <= 4
@@ -87,6 +87,10 @@ service cloud.firestore {
         && (!('strategy' in p) || p.strategy in ['cut_fast', 'cut', 'leanmass', 'bulk'])
         // 보고 맞춘 체형(2026-11-15 내 몸 맞추기) — 3D 그림에만 쓰는 값. 선택
         && (!('bodyShape' in p) || validShape(p.bodyShape))
+        // 직접 정한 하루 칼로리(2027-01-01) — 선택. at 은 정할 때의 '방식:단계'
+        && (!('ownKcal' in p) || (p.ownKcal is map && p.ownKcal.keys().hasOnly(['n', 'at'])
+              && p.ownKcal.n is int && p.ownKcal.n >= 800 && p.ownKcal.n <= 6000
+              && p.ownKcal.at is string && p.ownKcal.at.size() <= 30))
         // 가진 기구(2026-11-25) — 선택. 기구 이름 목록
         && (!('equip' in p) || (p.equip is list && p.equip.size() <= 9
               && p.equip.hasOnly(['bb', 'db', 'mc', 'cb', 'sm', 'plate', 'band', 'bar', 'bench'])));

@@ -25,6 +25,7 @@ export const PLACES: Readonly<Record<string, string>> = {
   '코치가 기억하는 것': '/profile/coach-memory',
   '식단 기록': '/tabs/diet',
   '내 식단': '/tabs/diet',
+  '목표 칼로리 직접 정하기': '/kcal',
   '바코드로 담기': '/tabs/diet',
   '내 몸 맞추기': '/project/fit',
   '체중 기록': '/tabs/my?weigh=1',
