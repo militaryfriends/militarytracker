@@ -27,7 +27,7 @@ import { useCardioFit, useCardioRec } from '../../../src/hooks/useCardio';
 import { useEntitlement } from '../../../src/hooks/useEntitlement';
 import { useTodayDay } from '../../../src/hooks/useTodayDay';
 import { showAlert } from '../../../src/utils/alert';
-import { readHeld } from '../../../src/utils/cardioHold';
+import { heldKey, readHeld } from '../../../src/utils/cardioHold';
 import { PT_HARD } from '../../../src/utils/pt';
 import { t as tx } from '../../../src/i18n';
 
@@ -37,12 +37,12 @@ const mmss = (sec: number) => {
 };
 
 export default function CardioScreen() {
-  const { cardioId } = useLocalSearchParams<{ cardioId: string }>();
+  const { cardioId, go } = useLocalSearchParams<{ cardioId: string; go?: string }>();
   // 다른 유산소로 바꾸면 타이머 · 적어 둔 시간도 그 유산소 것으로 새로 연다(1/1)
-  return <Cardio key={String(cardioId ?? '')} cardioId={cardioId} />;
+  return <Cardio key={String(cardioId ?? '')} cardioId={cardioId} go={go === '1'} />;
 }
 
-function Cardio({ cardioId }: { cardioId?: string }) {
+function Cardio({ cardioId, go }: { cardioId?: string; /** 오늘 탭의 '하던 유산소'로 왔다. 묻지 않고 바로 이어 간다 */ go: boolean }) {
   useThemeMode();
   const router = useRouter();
   const goBack = useSafeBack('/routine');
@@ -66,7 +66,9 @@ function Cardio({ cardioId }: { cardioId?: string }) {
   const [done, setDone] = useState<null | { min: number; saved: boolean; at: string; steps: CardioStep[]; hard: string }>(null);
   const started = acc > 0 || runFrom != null;
   // 끝낸 뒤에는 한 값 그대로 — 기록이 생기면 다음번 값으로 바뀌어 방금 한 것과 달라 보인다
-  const steps = useMemo(() => done?.steps ?? fit?.steps ?? [], [done, fit]);
+  // 걷는 동안에도 시작할 때의 값 그대로(1/1) — 앱에 돌아올 때 기록을 새로 읽으며 다시 셈한 값으로 전체 시간이 바뀌지 않게
+  const [kept, setKept] = useState<CardioStep[] | null>(null);
+  const steps = useMemo(() => done?.steps ?? kept ?? fit?.steps ?? [], [done, kept, fit]);
 
   useEffect(() => {
     if (runFrom == null) return;
@@ -75,7 +77,7 @@ function Cardio({ cardioId }: { cardioId?: string }) {
   }, [runFrom]);
 
   // 걷는 동안 앱이 꺼져도 시간이 남게 적어 둔다. 다시 열면 이어서 할지 묻는다(12/30: 30분 걷고 껐다 켜니 0:00 이었다)
-  const keepKey = `mt-cardio:${user?.uid ?? 'guest'}`;
+  const keepKey = heldKey(user?.uid);
   const asked = useRef(false);
   useEffect(() => {
     let on = true;
@@ -83,9 +85,12 @@ function Cardio({ cardioId }: { cardioId?: string }) {
       const held = readHeld(v, String(cardioId ?? ''), Date.now());
       if (!on || !held) { asked.current = true; return; }
       const ms = held.acc + (held.runFrom != null ? Date.now() - held.runFrom : 0);
-      showAlert('하던 유산소가 있어요', tx('{name} · {mmss} 지났어요. 이어서 할까요?', { name: c ? tx(c.name) : '', mmss: mmss(Math.min(ms / 1000, total)) }), [
+      const resume = () => { asked.current = true; setNow(Date.now()); setKept(held.steps ?? null); setAcc(held.acc); setRunFrom(held.runFrom); };
+      if (go) { resume(); return; }
+      const all = held.steps ? cardioMinutes({ steps: held.steps }) * 60 : total;
+      showAlert('하던 유산소가 있어요', tx('{name} · {mmss} 지났어요. 이어서 할까요?', { name: c ? tx(c.name) : '', mmss: mmss(Math.min(ms / 1000, all)) }), [
         { text: '처음부터', style: 'cancel', onPress: () => { asked.current = true; void AsyncStorage.removeItem(keepKey); } },
-        { text: '이어서 하기', main: true, onPress: () => { asked.current = true; setNow(Date.now()); setAcc(held.acc); setRunFrom(held.runFrom); } },
+        { text: '이어서 하기', main: true, onPress: resume },
       ]);
     }, () => { asked.current = true; });
     return () => { on = false; };
@@ -93,9 +98,9 @@ function Cardio({ cardioId }: { cardioId?: string }) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!asked.current && !started) return;
-    if (started && !done) void AsyncStorage.setItem(keepKey, JSON.stringify({ id: cardioId, acc, runFrom, at: Date.now() })).catch(() => {});
+    if (started && !done) void AsyncStorage.setItem(keepKey, JSON.stringify({ id: cardioId, acc, runFrom, at: Date.now(), ...(kept ? { steps: bareSteps(kept) } : {}) })).catch(() => {});
     else if (done) void AsyncStorage.removeItem(keepKey).catch(() => {});
-  }, [started, acc, runFrom, done, keepKey, cardioId]);
+  }, [started, acc, runFrom, done, kept, keepKey, cardioId]);
 
   const elapsed = (acc + (runFrom != null ? now - runFrom : 0)) / 1000;
   const bounds = useMemo(() => {
@@ -149,7 +154,7 @@ function Cardio({ cardioId }: { cardioId?: string }) {
   };
   const toggle = () => {
     if (runFrom != null) pause();
-    else { const t = Date.now(); setNow(t); setRunFrom(t); }
+    else { const t = Date.now(); if (!started) setKept([...steps]); setNow(t); setRunFrom(t); }
   };
 
   // 가입 없이 둘러보는 중 — 기록은 남지 않는다. 한 시간은 그대로 두고(타이머 유지) 가입 · 닫기를 고른다

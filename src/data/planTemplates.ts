@@ -162,13 +162,22 @@ const H_LEGS: DayTemplate = {
 };
 /** 주 4일 홈의 두 번째 하체 날 — 홈 하체와 거의 같았다(12/2 검수 9). 한 다리 · 뒤쪽 위주로 */
 const H_LEGS_B: DayTemplate = {
-  id: 'homeLegsB', name: '홈 레그 B', focus: '하체 · 코어',
+  id: 'homeLegsB', name: '홈 하체 B', focus: '하체 · 코어',
   slots: [S(['bulgarian', 'stepup'], ['reverselunge', 'stepup']), S(['sldl', 'rdl'], ['glutebridge']), S(['stepup', 'lunge'], ['lunge']),
     S(['hipthrust', 'glutebridge']), S(['deadbug', 'plank']), S(['calfraise'], undefined, true)],
 };
 const H_UPPER: DayTemplate = {
   id: 'homeUpper', name: '홈 상체', focus: '가슴 · 등 · 어깨',
   slots: [S(['pushup', 'dbbench'], undefined, false, EASY_PUSH), S(['invertedrow', 'onearmdbrow'], ['onearmdbrow']), S(['dbshoulderpress']), S(['bandedpulldown', 'dbrow']), S(['dbcurl', 'hammercurl']), S(['ohext', 'benchdip'], ['ohext'], true)],
+};
+/**
+ * 주 4일 홈의 두 번째 상체 날(2027-01-01 대표 "네") — 전에는 이 자리가 홈 푸시라 한 주에 당기는 날이 하나도 없었다(밀기 17세트 · 당기기 6세트).
+ * 헬스장 상체 B 와 같은 짜임: 인클라인 → 로우 → 레터럴 → 당기기 하나 더 → 삼두. 이두는 상체 A 에 있다
+ */
+const H_UPPER_B: DayTemplate = {
+  id: 'homeUpperB', name: '홈 상체 B', focus: '가슴 · 등 · 어깨 · 팔',
+  slots: [S(['incdbpress', 'declinepushup'], ['incdbpress', 'inclinepushup'], false, ['inclinepushup', 'kneepushup']), S(['onearmdbrow', 'chinup', 'invertedrow'], ['onearmdbrow', 'invertedrow']), S(['latraise', 'bandedlatraise']),
+    S(['bandedpulldown', 'dbrow', 'reversefly']), S(['ohext', 'benchdip'], ['ohext', 'kickback']), S(['hammercurl', 'concentrationcurl'], undefined, true)],
 };
 const H_LOWER: DayTemplate = {
   id: 'homeLower', name: '홈 하체', focus: '하체 · 코어',
@@ -197,15 +206,19 @@ const H_CORE: DayTemplate = {
   slots: [S(['plank']), S(['legraise', 'crunch']), S(['deadbug', 'bicyclecrunch']), S(['sideplank', 'mountainclimber']), S(['glutebridge']), S(['calfraise'], undefined, true)],
 };
 
-/** 주 N일 × 장소 × 레벨 → 데이 템플릿 */
-export function splitTemplates(place: Place, days: number, level: 1 | 2 | 3): DayTemplate[] {
+/**
+ * 주 N일 × 장소 × 레벨 → 데이 템플릿.
+ * canPull: 집에서 당기는 종목을 할 기구(덤벨 · 밴드 · 턱걸이바)가 있나. 없으면 주 4일의 셋째 날을 홈 푸시로 둔다 —
+ * 상체 B 로 두면 로우 칸이 다 비어 상체 A 와 똑같은 날이 되고 가슴만 줄어든다(2027-01-01). 회원 정보로 고를 때는 planner.splitFor
+ */
+export function splitTemplates(place: Place, days: number, level: 1 | 2 | 3, canPull = true): DayTemplate[] {
   const d = Math.min(7, Math.max(1, Math.round(days)));
   if (place === 'home') {
     if (d === 1) return [H_FULL];
     if (d === 7) return [H_PUSH, H_PULL, H_LEGS, H_PUSH, H_PULL, H_LEGS, H_CORE];
     if (d === 2) return [H_UPPER, H_LOWER];
     if (d === 3) return [H_PUSH, H_PULL, H_LEGS];
-    if (d === 4) return [H_UPPER, H_LOWER, H_PUSH, H_LEGS_B];
+    if (d === 4) return [H_UPPER, H_LOWER, canPull ? H_UPPER_B : H_PUSH, H_LEGS_B];
     if (d === 5) return [H_PUSH, H_PULL, H_LEGS, H_UPPER, H_LOWER];
     return [H_PUSH, H_PULL, H_LEGS, H_PUSH, H_PULL, H_LEGS];
   }
@@ -225,7 +238,7 @@ export function splitLabel(place: Place, days: number, level: 1 | 2 | 3): string
   if (d === 1) return place === 'home' ? '홈 전신' : '전신';
   if (d === 7) return place === 'home' ? '홈 푸시 · 풀 · 레그 × 2 + 코어' : '푸시 · 풀 · 레그 × 2 + 코어';
   // 5일 = 푸시 · 풀 · 레그 + 상체 · 하체, 6일 = × 2 — 예전엔 셋 다 '홈 푸시 · 풀 · 레그'로 나왔다(12/24 표기 점검)
-  if (place === 'home') return d === 2 ? '홈 상하체 2분할' : d === 4 ? '홈 상하체 + 푸시 · 레그' : d === 5 ? '홈 푸시 · 풀 · 레그 + 상하체' : d === 6 ? '홈 푸시 · 풀 · 레그 × 2' : '홈 푸시 · 풀 · 레그';
+  if (place === 'home') return d === 2 ? '홈 상하체 2분할' : d === 4 ? '홈 상하체 2분할 × 2' : d === 5 ? '홈 푸시 · 풀 · 레그 + 상하체' : d === 6 ? '홈 푸시 · 풀 · 레그 × 2' : '홈 푸시 · 풀 · 레그';
   return d === 2 ? '상하체 2분할' : d === 3 ? '푸시 · 풀 · 레그' : d === 4 ? '상하체 2분할 × 2' : d === 5 ? '부위별 5분할' : '푸시 · 풀 · 레그 × 2';
 }
 

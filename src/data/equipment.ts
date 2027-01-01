@@ -190,7 +190,7 @@ export function kitSummary(p: Pick<UserProfile, 'env' | 'equip'>): string {
     return out.length ? out.join(', ') : '일반 헬스장';
   }
   const has = HOME_KIT.filter((k) => p.equip!.includes(k));
-  return has.length ? has.map((k) => KIT_LABEL[k]).join(' · ') : '맨몸만';
+  return has.length ? has.map((k) => t(KIT_LABEL[k])).join(' · ') : '맨몸만';
 }
 
 export type { Place };

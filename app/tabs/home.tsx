@@ -4,6 +4,7 @@ import { PlanRetry } from '../../src/components/PlanRetry';
 import { hasHydrated } from '../../src/stores/appStore';
 import { RemeasureNote } from '../../src/components/body/RemeasureNote';
 import { WaitlistNote } from '../../src/components/WaitlistNote';
+import { CardioBack } from '../../src/components/CardioBack';
 import { InviteCard, TesterCard } from '../../src/components/InviteCode';
 import {
   View, ScrollView, StyleSheet, ActivityIndicator, type ScrollViewInstance,
@@ -259,6 +260,7 @@ export default function HomeScreen() {
 
       <ScrollView ref={scrollRef} style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false} scrollEnabled={!touring} {...tipView.scroll}>
         <HomeHero avatarW={Math.round(Math.min(168, (Math.min(width, 480) - 40) * (height < 600 ? 0.36 : 0.44)))} />
+        <CardioBack />
         <RemeasureNote />
         {low ? null : <WaitlistNote />}
         <InviteCard />

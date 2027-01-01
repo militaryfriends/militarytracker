@@ -25,7 +25,7 @@ import { useTodayDay } from '../../src/hooks/useTodayDay';
 import { addExercise, removeExercise } from '../../src/utils/planAddons';
 import { addedWords, addWords } from '../../src/utils/dayWords';
 import { saySorry } from '../../src/utils/sorry';
-import { checkPlan, checkWords, fmtSets, GRADE_LABEL, partsToAdd, picksFor, planAsk, type PartCheck } from '../../src/utils/planCheck';
+import { checkPlan, checkWords, fmtSets, GRADE_LABEL, partsToAdd, picksFor, planAsk, reachOf, type PartCheck } from '../../src/utils/planCheck';
 import { fitCtx } from '../../src/utils/todayFit';
 import type { Plan } from '../../src/types';
 import { getLang, t, tr } from '../../src/i18n';
@@ -66,7 +66,8 @@ export default function PlanCheckScreen() {
   /** 여기서 방금 넣은 종목. 되돌릴 수 있게 그 자리에 남긴다 */
   const [put, setPut] = useState<{ id: string; day: number }[]>([]);
   const ctx = useMemo(() => fitCtx(profile, prefs), [profile, prefs]);
-  const c = useMemo(() => (plan?.days.length ? checkPlan(plan, ctx.level, prefs) : null), [plan, ctx.level, prefs]);
+  const reach = useMemo(() => reachOf(ctx), [ctx]);
+  const c = useMemo(() => (plan?.days.length ? checkPlan(plan, ctx.level, prefs, reach) : null), [plan, ctx.level, prefs, reach]);
   const parts = c ? partsToAdd(c) : [];
   const picks = useMemo(
     () => (plan && reco && !pain.length ? parts.map((part) => ({ part, list: picksFor(plan, part, ctx, pain, today) })).filter((x) => x.list.length) : []),
@@ -185,7 +186,7 @@ export default function PlanCheckScreen() {
                     </PressableScale>
                   </View>
                 );
-              })) : (
+              })) : parts.some(reach) ? (
                 <PressableScale style={s.lock} onPress={() => router.push('/subscribe?f=routine_reco')} accessibilityRole="button">
                   <View style={{ flex: 1 }}>
                     <Text style={s.pickName}>내 기구와 레벨에 맞는 종목 추천</Text>
@@ -193,7 +194,13 @@ export default function PlanCheckScreen() {
                   </View>
                   <Text style={s.chev}>›</Text>
                 </PressableScale>
-              )}
+              ) : null}
+              {c.word === 'gear' ? (
+                <PressableScale style={s.lock} onPress={() => router.push('/profile/edit?at=equip')} accessibilityRole="button">
+                  <Text style={[s.pickName, { flex: 1 }]}>내 정보에서 기구 고르기</Text>
+                  <Text style={s.chev}>›</Text>
+                </PressableScale>
+              ) : null}
               <View style={s.self}>
                 <Text style={s.selfLabel}>직접 고르기</Text>
                 {parts.map((p) => (

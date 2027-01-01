@@ -11,8 +11,8 @@ import type { Plan, UserProfile } from '../../types';
 import { applyAsk, askedRoutine } from '../coachHearPlan';
 import { ownWords } from '../mealsAsk';
 import { addExercise } from '../planAddons';
-import { checkPlan, checkWords, dayToAdd, ENOUGH, fmtSets, MAIN_PARTS, partsToAdd, picksFor, planAsk } from '../planCheck';
-import { buildLocalPlan } from '../planner';
+import { checkPlan, checkWords, dayToAdd, ENOUGH, fmtSets, MAIN_PARTS, partsToAdd, picksFor, planAsk, reachOf } from '../planCheck';
+import { buildLocalPlan, templateSlots } from '../planner';
 import { prescription, sessionMinutes } from '../prescription';
 import { fitCtx } from '../todayFit';
 
@@ -44,13 +44,46 @@ test('앱이 짜 준 주 3일 이상 루틴에는 큰 부위가 적다 · 많다
     const at = `${env} ${days}일 lv${level} seed${seed}`;
     assert.deepEqual(c.lacking, [], at);
     assert.deepEqual(c.high, [], at);
-    // 집 주 4일은 당기는 날이 따로 없어 실제로 밀기가 많다(2027-01-01 알려진 것). 고치면 이 줄도 지운다
-    if (!(env === 'home' && days === 4)) assert.ok(c.word === 'even' || c.word === 'extra', `${at} ${c.word}`);
+    assert.ok(c.word === 'even' || c.word === 'extra', `${at} ${c.word}`);
   }
   for (const r of ROUTINES.filter((x) => x.days.length >= 3)) {
     const c = checkPlan({ days: r.days.map((d) => ({ id: d.id, name: d.name, focus: '', ids: [...d.exIds] })) }, r.level as 1 | 2 | 3);
     assert.ok(c.word === 'even' || c.word === 'extra', `${r.id} ${c.word}`);
   }
+});
+
+test('집에서 쓰는 기구가 무엇이든: 할 수 없는 것을 더하라고 하지 않는다', () => {
+  for (const equip of [[], ['db'], ['band'], ['bar'], ['bench'], ['db', 'band'], ['band', 'bar'], ['db', 'bench']]) for (const days of [3, 4, 5, 6, 7]) for (const level of [1, 2, 3] as const) {
+    const me = { ...who('home', days, level), equip } as UserProfile;
+    const p = buildLocalPlan(me, 7);
+    const ctx = fitCtx(me);
+    const c = checkPlan(p, level, undefined, reachOf(ctx));
+    const at = `${equip.join('+') || '없음'} ${days}일 lv${level} ${c.word}`;
+    const noPull = !['db', 'band', 'bar'].some((k) => equip.includes(k));
+    if (noPull) { assert.equal(c.word, 'gear', at); assert.deepEqual(c.lacking, ['back'], at); continue; }
+    assert.ok(['even', 'extra', 'push'].includes(c.word), at);
+    assert.deepEqual(c.lacking, [], at);
+  }
+  // 헬스장에서 기구를 다 쓰는 사람에게는 기구 이야기를 하지 않는다
+  assert.notEqual(checkPlan(plan(['bench'], ['ohp'], ['backsquat']), 2, undefined, reachOf(fitCtx(who('gym', 3, 2)))).word, 'gear');
+});
+
+test('집 주 4일(2027-01-01): 당기는 날이 생겨 밀기와 맞는다. 기구가 없으면 똑같은 상체 날이 두 번 나오지 않게 예전 구성', () => {
+  for (const level of [1, 2, 3] as const) for (const seed of [undefined, 1, 7, 19, 404]) {
+    const p = buildLocalPlan(who('home', 4, level), seed);
+    const c = checkPlan(p, level);
+    assert.deepEqual(p.days.map((d) => d.name), ['홈 상체', '홈 하체', '홈 상체 B', '홈 하체 B']);
+    assert.ok(c.push <= c.pull * 1.5 && c.pull <= c.push * 1.5, `lv${level} seed${seed} ${c.push}:${c.pull}`);
+    assert.ok(new Set(p.days.map((d) => d.ids.join())).size === 4);
+  }
+  const bare = { ...who('home', 4, 2), equip: [] } as UserProfile;
+  const q = buildLocalPlan(bare);
+  assert.deepEqual(q.days.map((d) => d.name), ['홈 상체', '홈 하체', '홈 푸시', '홈 하체 B']);
+  assert.ok(new Set(q.days.map((d) => d.ids.join())).size === 4);
+  // AI 구성에 보내는 칸도 같은 분할이다
+  assert.deepEqual(templateSlots(bare).map((x) => x.name), q.days.map((d) => d.name));
+  assert.equal(templateSlots(who('home', 4, 2))[2].name, '홈 상체 B');
+  assert.match(read('src/services/aiService.ts'), /of splitFor\(p\)/);
 });
 
 test('결론: 먼저 볼 것 하나만 말한다', () => {

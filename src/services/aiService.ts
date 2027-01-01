@@ -10,8 +10,8 @@ import { auth, functions } from './firebase';
 import { askAiConsent } from './aiConsent';
 import { loadDietPref } from './coachDiet';
 import { BodyProject, BodyReportBody, CheckinResult, DietPlan, Plan, UserProfile } from '../types';
-import { buildLocalPlan, conformToTemplates, planFromAI, templateSlots } from '../utils/planner';
-import { DANGER, splitTemplates } from '../data/planTemplates';
+import { buildLocalPlan, conformToTemplates, planFromAI, splitFor, templateSlots } from '../utils/planner';
+import { DANGER } from '../data/planTemplates';
 import { MEAL_SPLIT } from '../data/basicMenus';
 import { calcBodyStats, effectiveWeight, FOOD_LABEL, goalLabel } from '../utils/body';
 import type { BodyStats } from '../types';
@@ -189,7 +189,7 @@ function isUnavailable(e: unknown): boolean {
 function buildCatalog(p: UserProfile): string {
   const level = (p.level ?? 2) as 1 | 2 | 3;
   const ids = new Set<string>();
-  for (const t of splitTemplates(p.env, p.days, level)) {
+  for (const t of splitFor(p)) {
     for (const sl of t.slots) for (const id of [...sl.opts, ...(sl.beginner ?? [])]) if (!DANGER.has(id)) ids.add(id);
   }
   return [...ids]
