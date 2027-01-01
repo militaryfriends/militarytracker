@@ -12,6 +12,8 @@ import { catalogWith, videosIn } from '../../../functions/src/coach/catalogLive'
 import { systemFor } from '../../../functions/src/coach/prompt';
 
 const NEW = [...STILLS, ...MORE];
+/** 영상은 원래 있었지만 루틴 칸에 없던 그립 변형(1/1 밤) */
+const GRIPS = ['revlatpull', 'onearmlatpull'];
 const user = (o: Partial<UserProfile>): UserProfile => ({ sex: 'male', age: 30, height: 178, weight: 76, level: 2, env: 'gym', days: 4, goal: 'muscle', ...o } as UserProfile);
 const people = (['gym', 'home'] as const).flatMap((env) => [1, 2, 3].flatMap((level) => [1, 2, 3, 4, 5, 6, 7].map((days) => user({ env, level: level as 1 | 2 | 3, days }))));
 const offered = (p: UserProfile) => new Set(templateSlots(p).flatMap((d) => d.slots.flat()));
@@ -24,7 +26,7 @@ test('새 종목은 모두 루틴 칸 표나 안 넣는 목록에 있다(상급 
   }
   const slots = new Set([...allSlotIds('gym'), ...allSlotIds('home')]);
   for (const [id, like] of Object.entries(JOIN)) {
-    assert.ok(NEW.some((e) => e.id === id) && !DANGER.has(id), id);
+    assert.ok((GRIPS.includes(id) || NEW.some((e) => e.id === id)) && !DANGER.has(id), id);
     for (const x of like) assert.ok(exById(x) && slots.has(x), `${id} → ${x}`);
   }
   for (const id of NOT_IN_ROUTINE) assert.ok(NEW.some((e) => e.id === id), id);

@@ -79,7 +79,9 @@ const SIMILAR: readonly string[][] = [
   ['pikepushup', 'pikepushupsh'],
   ['diamondpushup', 'diamondpushuptri', 'kneediamondpushup'],
   ['shrug', 'bbshrug', 'cableshrug', 'bandedshrug'],
-  ['latpull', 'widelatpull'],
+  ['latpull', 'widelatpull', 'revlatpull', 'onearmlatpull', 'neutrallatpull', 'vbarlatpull'],
+  ['closelatpull', 'revlatpull', 'onearmlatpull', 'neutrallatpull', 'vbarlatpull'],
+  ['cablerow', 'widecablerow', 'revcablerow', 'neutralcablerow'],
   ['pullup', 'assistedpullup', 'negativepullup', 'weightedpullup'],
   // 영상이 아직 없는 종목(12/26, exercises.ts MORE) — 기구만 다른 같은 동작
   ['deadlift', 'sumodeadlift', 'trapbardeadlift', 'dbdeadlift'],

@@ -645,6 +645,12 @@ export const MORE: Exercise[] = [
   { id: 'quadstretch', n: '허벅지 앞 늘리기', part: 'warm', g: '대퇴사두', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
   { id: 'calfstretch', n: '종아리 늘리기', part: 'warm', g: '종아리', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
   { id: 'hipflexorstretch', n: '골반 앞 늘리기', part: 'warm', g: '고관절', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
+  // 그립만 다른 랫풀다운 · 시티드로우(2027-01-01 대표 "그립별로 다 달라")
+  { id: 'neutrallatpull', n: '뉴트럴그립 랫풀다운', part: 'back', g: '광배', eq: ['cb', 'mc'], pl: ['gym'], s: 3, r: '10-12', rest: 90, lv: 1, ppl: 'pull' },
+  { id: 'vbarlatpull', n: 'V바 랫풀다운', part: 'back', g: '광배 하부', eq: ['cb', 'mc'], pl: ['gym'], s: 3, r: '10-12', rest: 90, lv: 1, ppl: 'pull' },
+  { id: 'widecablerow', n: '와이드그립 시티드로우', part: 'back', g: '등 상부·후면삼각', eq: ['cb'], pl: ['gym'], s: 3, r: '10-12', rest: 90, lv: 1, ppl: 'pull' },
+  { id: 'revcablerow', n: '언더그립 시티드로우', part: 'back', g: '광배 하부·이두', eq: ['cb'], pl: ['gym'], s: 3, r: '10-12', rest: 90, lv: 1, ppl: 'pull' },
+  { id: 'neutralcablerow', n: '뉴트럴그립 시티드로우', part: 'back', g: '등 중부·광배', eq: ['cb'], pl: ['gym'], s: 3, r: '10-12', rest: 90, lv: 1, ppl: 'pull' },
 ];
 
 /** 앱이 아는 종목 전부 — 사람이 찾고 넣고 기록하는 자리는 이것을 본다 */

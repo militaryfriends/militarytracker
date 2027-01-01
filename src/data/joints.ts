@@ -71,7 +71,7 @@ const ROWS: readonly [Pattern, string, string][] = [
   ['fly', 's2 e1', 'dbfly incdbfly crossover lowcablefly highcablefly pecdeck'],
   // ── 등 ──
   ['vpull', 's2 e2 w1', 'pullup chinup negativepullup assistedpullup revlatpull'],
-  ['vpull', 's2 e1', 'latpull widelatpull closelatpull onearmlatpull bandedpulldown highrowmc'],
+  ['vpull', 's2 e1', 'latpull widelatpull closelatpull onearmlatpull neutrallatpull vbarlatpull bandedpulldown highrowmc'],
   ['hrow', 's1 e1 w1 b2', 'bbrow pendlay tbarrow landminerow dbrow'],
   ['hrow', 's1 e1 b1', 'onearmdbrow cablerow'],
   ['hrow', 's1 e1', 'chestsupportedrow seatedrowmc'],
@@ -171,7 +171,7 @@ const ROWS: readonly [Pattern, string, string][] = [
   ['hpush', 's2 e1 w1', 'bandedchestpress'],
   ['fly', 's2 e1', 'inclinecablefly'],
   ['hrow', 's1 e1 w1 b2', 'meadowsrow smithrow'],
-  ['hrow', 's1 e1 b1', 'onearmcablerow'],
+  ['hrow', 's1 e1 b1', 'onearmcablerow widecablerow revcablerow neutralcablerow'],
   ['hrow', 's1 e1', 'lowrowmc bandedrow'],
   ['hrow', 's2 e1 w2 b1', 'renegaderow'],
   ['vpull', 's2 w1', 'scappullup'],
