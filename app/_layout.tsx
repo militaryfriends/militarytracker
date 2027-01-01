@@ -321,6 +321,8 @@ export default function RootLayout() {
         <Stack.Screen name="eat" />
         <Stack.Screen name="nutrition" />
         <Stack.Screen name="subscribe" options={{ presentation: 'modal' }} />
+        {/* 구독 화면(떠 있는 화면) 위에서도 열린다 */}
+        <Stack.Screen name="leave-why" options={{ presentation: 'modal' }} />
       </Stack>
       </MobileFrame>
       <ConfettiLayer />

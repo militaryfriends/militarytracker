@@ -1,5 +1,5 @@
 /**
- * 오늘 탭에서 한 번만 알리는 창(12/29) : 무료가 끝나 갈 때 · 끝난 뒤 · 체중 기록으로 목표 몸에 닿았을 때.
+ * 오늘 탭에서 한 번만 알리는 창(12/29) : 무료가 끝나 갈 때 · 해지한 뒤 · 끝난 뒤 · 체중 기록으로 목표 몸에 닿았을 때.
  * 무엇을 언제인지는 utils/onceNote.ts. 앱의 알림 창(showAlert)을 그대로 쓰고, 다른 창 · 운동 · 둘러보기 중이면 기다렸다가 띄운다.
  * 알릴 것이 있으면 오늘 탭에 오자마자 자리를 잡아(popupUp) 코치의 매일 인사보다 먼저 뜬다. 인사는 다음에 왔을 때 한다.
  */
@@ -84,9 +84,9 @@ export function OnceNote() {
     const drop = () => { seat?.(); seat = null; };
     const later = () => { if (live && ++tries < AGAIN) timer = setTimeout(look, AGAIN_MS); else drop(); };
     const ask = (saved: OnceSaved) => {
-      // 도착 축하는 장부에 묻는다. 돈 사실은 묻지 않고 적기만 한다
+      // 도착 축하와 해지 이유 부탁은 장부에 묻는다. 돈 사실은 묻지 않고 적기만 한다
       const at = ledgerNow('cheer') ? null : arrivedNow(uid);
-      return { at, o: { now: Date.now(), sub: normalizeSub(useAuthStore.getState().user?.sub), saved, arrived: at ? arrivedTag(at.p) : null } };
+      return { at, o: { now: Date.now(), sub: normalizeSub(useAuthStore.getState().user?.sub), saved, arrived: at ? arrivedTag(at.p) : null, leave: !ledgerNow('offer') } };
     };
     void loadOnce(uid).then((saved) => { if (live && saved && !otherPopup(false) && onceMaybe(ask(saved).o)) seat = popupUp(); });
     const look = async () => {
@@ -113,7 +113,7 @@ export function OnceNote() {
       if (!live) return;
       if (!free(path, uid, !!seat)) { drop(); return; }
       void markOnce(uid, { [note.kind]: note.tag });
-      wroteNow(note.kind === 'arrived' ? 'cheer' : 'money');
+      wroteNow(note.kind === 'arrived' ? 'cheer' : note.kind === 'left' ? 'offer' : 'money');
       if (note.kind === 'arrived') {
         celebrate();
         setArrived(at);
@@ -140,6 +140,15 @@ export function OnceNote() {
           t(price?.krw && mine.source === 'android' ? '답하신 뒤에 마음이 바뀌시면 {by}까지 취소하시면 돼요.' : '안 쓰실 거면 {by}까지 취소하시면 결제되지 않아요.', { by: deadlineLabel(new Date(note.cancelBy)) }),
         ].filter(Boolean).join('\n'), [
           { text: '취소하는 곳 보기', onPress: () => router.push('/subscribe') },
+          { text: '확인', main: true },
+        ]);
+      } else if (note.kind === 'left') {
+        // 해지를 되돌리라는 말도, 잃는 것도 적지 않는다 : 해지가 됐다는 것과 언제까지 쓰는지만
+        showAlert('해지가 예약됐어요', [
+          t('{date}까지는 그대로 쓰시면 되고, 더 결제되지 않아요.', { date: fmtDate(new Date(note.endMs), { month: 'long', day: 'numeric' }) }),
+          t('어떤 점이 아쉬우셨는지 알려 주시면 운영자가 직접 읽을게요.'),
+        ].join('\n\n'), [
+          { text: '이유 알려 주기', onPress: () => router.push('/leave-why') },
           { text: '확인', main: true },
         ]);
       } else {

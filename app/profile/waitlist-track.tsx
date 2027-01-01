@@ -16,6 +16,7 @@ import { useAuthStore } from '../../src/stores/authStore';
 import { doneKey } from '../../src/hooks/useFieldChain';
 import { localDate } from '../../src/services/workoutService';
 import { loadWaitlistTrack, TRACK_STAGES, type Track, type TrackPerson, type TrackStage, type TrackTotals } from '../../src/services/waitlistTrack';
+import { listLeaveWhys } from '../../src/services/feedback';
 import { fmtDate, fmtNum, t } from '../../src/i18n';
 
 const STAGE_LABEL: Record<TrackStage, string> = {
@@ -40,6 +41,7 @@ export default function WaitlistTrack() {
   const user = useAuthStore((st) => st.user);
   const isAdmin = user?.role === 'admin';
   const [data, setData] = useState<Track | null>(null);
+  const [whys, setWhys] = useState<Record<string, string> | null>(null);
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [stage, setStage] = useState<TrackStage | 'all'>('all');
@@ -47,6 +49,8 @@ export default function WaitlistTrack() {
 
   const load = useCallback(async () => {
     setLoading(true);
+    // 해지 이유는 곁들이는 것 : 못 읽어도 현황은 보인다
+    listLeaveWhys().then(setWhys).catch(() => {});
     try {
       setData(await loadWaitlistTrack());
       setFailed(false);
@@ -82,7 +86,7 @@ export default function WaitlistTrack() {
       ) : (
         <FlatList
           data={people}
-          extraData={mode}
+          extraData={[mode, whys]}
           keyExtractor={(p) => p.uid}
           contentContainerStyle={s.list}
           keyboardShouldPersistTaps="handled"
@@ -90,7 +94,7 @@ export default function WaitlistTrack() {
           refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={colors.mid} />}
           ListHeaderComponent={<Head data={data} failed={failed} stage={stage} onStage={setStage} q={q} onQ={setQ} mails={people.map((p) => p.email).filter((v): v is string => !!v)} />}
           ListEmptyComponent={<Text style={s.none}>{data.people.length ? '여기에 해당하는 사람이 없어요.' : '아직 가입한 대기자가 없어요.'}</Text>}
-          renderItem={({ item }) => <Person p={item} />}
+          renderItem={({ item }) => <Person p={item} why={whys?.[item.uid]} whysRead={!!whys} />}
         />
       )}
     </Screen>
@@ -177,7 +181,7 @@ function untilText(p: TrackPerson): string | null {
   return t('{v}까지 이용', { v });
 }
 
-function Person({ p }: { p: TrackPerson }) {
+function Person({ p, why, whysRead }: { p: TrackPerson; /** 보낸 해지 이유 */ why?: string; whysRead: boolean }) {
   useThemeMode();
   const facts = [
     p.joinedAt ? t('가입 {v}', { v: time(p.joinedAt) }) : null,
@@ -197,6 +201,10 @@ function Person({ p }: { p: TrackPerson }) {
       {p.name && p.email ? <Text style={s.mail} numberOfLines={1} noTr selectable>{p.email}</Text> : null}
       {facts ? <Text style={s.fact}>{facts}</Text> : null}
       <Text style={s.fact}>{plan}</Text>
+      {p.stage === 'stopping' || (p.stage === 'ended' && why)
+        ? why ? <Text style={s.why} selectable noTr>{[t('해지 이유'), why].join('\n')}</Text>
+          : whysRead ? <Text style={s.fact}>해지 이유는 아직 보내지 않았어요.</Text> : null
+        : null}
       {p.stage === 'before' ? (
         <Text style={s.why}>{!p.using ? '오른쪽 위 새로고침을 누르면 확인돼요.'
           : p.until ? t('지금 쓰는 이용권이 {v}에 끝나면 저절로 확인돼요.', { v: day(p.until) })

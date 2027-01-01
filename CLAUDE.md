@@ -517,6 +517,7 @@ node scripts/coach-eval/run-live.cjs --tag <이름> --judge   # 실제 모델 �
 - **PT 받는 날**(2027-01-01 회원 의견) — 규칙 · 모양은 `src/utils/pt.ts` 한 곳. 요일은 `appStore.ptWeek`(기기에만, 온보딩 장소 질문의 'PT도 받고 있어요' · `app/profile/week.tsx`), 기록은 `app/pt.tsx` → `services/ptSave.ts` → `workoutLogs`(dayIdx −3, 첫 종목 칸 id 'pt' 에 부위 · 세기 · 메모 — 규칙 · 서버 배포 없이 된다).
   '그날 운동했나'는 `totalSets > 0` 이 아니라 `trained(log)` 로 본다(부위만 적은 PT 는 세트가 0). 이번 주 목표는 `weekGoalOf(루틴 날 수, ptWeek)`.
   다음 차례는 `todayDay.ts nextOf` — PT 에서 한 부위를 그날 · 다음 날(힘들었으면 하루 더) 피한다. 프리미엄(`routine_reco`)일 때만 `appStore.ptSmart` 가 켜지고, 오늘 · 운동 · 코치 · 위젯 · 알림이 모두 같은 날을 말한다. `nextDayIdx` 를 화면에서 바로 부르지 않는다.
+- **해지 이유**(2027-01-01 대표) — 해지가 **끝난 뒤에만** 묻는다: 구독 화면의 줄(`LeaveWhyRow`)과 오늘 탭에서 한 번 뜨는 창(`onceNote` kind 'left', 권유와 같은 장부) → `app/leave-why.tsx` → 의견(`feedback`, where `leave`). 규칙 · 처리방침이 그대로라 서버 배포 없이 된다. 해지하러 가는 길(LeaveSheet · manageSub)에는 칸을 더하지 않는다. 관리자는 '회원 의견'과 '대기자 현황'의 그 사람 아래에서 본다.
 - **훅은 이른 return 앞에**(2027-01-01) — 오늘 탭의 return 뒤에 훅을 더해 로그인 · 로그아웃 순간 화면이 멈춘 채 배포됐다. 시험 `hookOrder0101` 이 app · src 전체를 본다.
 
 ## 건강 앱 연동 — 스마트워치 (2026-12-14, 1.1.2 = nativeRev 4 빌드부터)

@@ -46,6 +46,7 @@ import { PayCoach, type PayAsk } from '../src/components/PayCoach';
 import { useScreenSize } from '../src/ui/screenSize';
 import { WaitlistPhoneSheet } from '../src/components/WaitlistPhone';
 import { useLeave } from '../src/components/LeaveSheet';
+import { LeaveWhyRow } from '../src/components/LeaveWhyRow';
 import { fmtDate, fmtNum, t } from '../src/i18n';
 import { SaveTimeout, localDate } from '../src/services/workoutService';
 import { startFree } from '../src/services/freeStart';
@@ -669,6 +670,7 @@ export default function SubscribeScreen() {
                 </PressableScale>
               ) : <CancelButton kind="paid" onPress={() => leave(manageUrl, sub)} />
             ) : null}
+            {user && sub.status === 'canceled' ? <LeaveWhyRow uid={user.uid} sub={sub} /> : null}
             {downHint ? <Text style={s.cancelSub}>{downHint}</Text> : null}
           </View>
         ) : null}

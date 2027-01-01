@@ -79,9 +79,9 @@ function run(p: Person, plan: Plan, seed: number, w: World = OLD): Ran {
         }
       }
       gate('talk', now, autos);
-      const note = onceNote({ now, sub, saved, arrived: null });
+      const note = onceNote({ now, sub, saved, arrived: null, leave: !gate('offer', now, autos) });
       if ((note || paidNote({ now, sub, saved })) && autos >= DAY_ALL) over++;
-      if (note) { saved[note.kind] = note.tag; say(now, 'money', note.kind); return { shown: 1, hold: true, keep: 0 }; }
+      if (note) { saved[note.kind] = note.tag; say(now, note.kind === 'left' ? 'offer' : 'money', note.kind); return { shown: 1, hold: true, keep: 0 }; }
       const paid = paidNote({ now, sub, saved });
       if (paid) { saved.paid = paid; say(now, 'money', 'paid'); return { shown: 1, hold: true, keep: 0 }; }
       const week = weekNote({ now, sub, saved, start });
@@ -121,13 +121,13 @@ test('60일 : 하루 세 번을 넘지 않고, 결제 이야기가 있는 날에
       if (notices.includes(day)) assert.equal(of('cheer') + of('offer'), 0, tag);
       if (p.noFood) assert.equal(of('cheer') + of('offer'), 0, tag);
     }
-    const offers = hits.filter((h) => h.sort === 'offer').map((h) => h.at);
+    const offers = hits.filter((h) => h.what === 'offer').map((h) => h.at);
     offers.forEach((a, i) => { if (i) assert.ok(a - offers[i - 1] >= (i >= 3 ? 30 : 7) * DAY); });
-    for (const once of ['soon', 'ended', 'paid', 'week']) assert.ok(hits.filter((h) => h.what === once).length <= 1, once);
+    for (const once of ['soon', 'ended', 'paid', 'week', 'left']) assert.ok(hits.filter((h) => h.what === once).length <= 1, once);
   }
   assert.equal(most, DAY_ALL);
   // 정말 떠 보기는 했나
-  for (const k of ['soon', 'ended', 'paid', 'week', 'offer', 'doneRun', 'months']) assert.ok(seen[k] > 0, k);
+  for (const k of ['soon', 'ended', 'paid', 'week', 'left', 'offer', 'doneRun', 'months']) assert.ok(seen[k] > 0, k);
   if (process.env.SHOW) console.log(days, most, fourth, seen.offer, seen.week, seen.paid, seen.soon);
 });
 

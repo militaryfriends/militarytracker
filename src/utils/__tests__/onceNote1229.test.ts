@@ -44,7 +44,7 @@ test('기기에 적힌 것이 깨져 있어도 멈추지 않는다', () => {
 });
 test('창: 채운 버튼은 결제가 아니라 확인 · 무료로 계속 쓰기, 재촉 · 할인 · 겁주는 말이 없고, 코치 그림도 없다', () => {
   const src = readFileSync('src/components/OnceNote.tsx', 'utf8');
-  assert.deepEqual([...src.matchAll(/text: '([^']+)', main: true/g)].map((m) => m[1]), ['확인', '무료로 계속 쓰기']);
+  assert.deepEqual([...src.matchAll(/text: '([^']+)', main: true/g)].map((m) => m[1]), ['확인', '확인', '무료로 계속 쓰기']);
   assert.doesNotMatch(src, /TourCoach|CoachHead|할인|놓치|마지막 기회|서두르|아쉽/);
   assert.match(readFileSync('app/_layout.tsx', 'utf8'), /<OnceNote \/>/);
 });

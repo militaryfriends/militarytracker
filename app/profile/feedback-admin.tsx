@@ -18,6 +18,7 @@ import { useAppLocked } from '../../src/stores/lockStore';
 import {
   listFeedback, loadFeedbackPhotos, updateFeedback, type Feedback, type FeedbackStatus,
 } from '../../src/services/feedback';
+import { LEAVE_WHERE } from '../../src/data/leaveWhy';
 import { feedbackPushState, setFeedbackPush, type FeedbackPushState } from '../../src/services/feedbackPush';
 import { webSwitch } from '../../src/ui/webSwitch';
 import { fmtDate, t } from '../../src/i18n';
@@ -139,7 +140,7 @@ function Card({ f, open, onToggle, onStatus, onNote, onPhoto, onReply }: {
   return (
     <PressableScale scaleTo={PRESS_SCALE.card} style={[s.card, st === 'new' && s.cardNew]} onPress={onToggle} accessibilityRole="button">
       <View style={s.cardHead}>
-        <Text style={s.kind}>{t(KIND_LABEL[f.kind] ?? '기타')}</Text>
+        <Text style={s.kind}>{t(f.where === LEAVE_WHERE ? '해지 이유' : KIND_LABEL[f.kind] ?? '기타')}</Text>
         <Text style={s.when}>{fmtDate(new Date(f.createdAt), { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</Text>
         {f.photos ? <View style={s.photoTag}><Ionicons name="image-outline" size={12} color={colors.mid} /><Text style={s.photoTagTxt}>{f.photos}</Text></View> : null}
         <View style={{ flex: 1 }} />
