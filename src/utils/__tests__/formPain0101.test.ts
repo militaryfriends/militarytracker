@@ -6,7 +6,6 @@ import { formAsk, formReply, FORM_TABLE, type FormLang } from '../formPain';
 import { tuneAsk } from '../coachAsk';
 import { ALL_EX } from '../../data/exercises';
 import { loadOn, type Joint } from '../../data/joints';
-import { placeBits } from '../coachPlaces';
 import { route, routeTurn } from '../../../functions/src/coach/intent';
 import { healedNotes, memoryInjury } from '../../../functions/src/coach/memory';
 
@@ -70,16 +69,10 @@ test('표 — 모든 칸의 답이 네 언어로 온전하고, 바꿀 종목은 
     for (const sw of row![1]) { const e = ALL_EX.find((v) => v.n === FORM_TABLE.SWAP[sw].n[0])!; if (loadOn(e.id, j as Joint) === 2) bad.push(`${fam}/${j} → ${sw} 아픈 곳에 힘이 실린다`); }
     for (const l of ['ko', 'en', 'ja', 'zh'] as FormLang[]) for (const home of [false, true]) {
       const r = formReply({ fam, joint: j } as never, '', l, home);
-      if (/undefined|null|—|–/.test(r.text + r.warning) || r.text.split('\n').length !== 5 || (l !== 'ko' && /[가-힣]/.test(r.text))) bad.push(`${fam}/${j} ${l}`);
+      if (/undefined|null|—|–/.test(r.text + r.warning) || r.text.split('\n').length !== 6 || (l !== 'ko' && /[가-힣]/.test(r.text))) bad.push(`${fam}/${j} ${l}`);
     }
   }
   assert.deepEqual(bad, []);
-  // 글 속 '종목과 자세' 는 누르면 그 화면으로 간다
-  const q = '스쿼트 할 때 무릎이 아파요';
-  for (const l of ['ko', 'en', 'ja', 'zh'] as FormLang[]) {
-    const show = (ko: string) => (l === 'ko' ? ko : dict[l][ko] ?? ko);
-    assert.ok(placeBits(formReply(formAsk(q)!, q, l).text, show).some((b) => b.to === '/tabs/form'), l);
-  }
 });
 
 test('이 물음 아래에는 [어깨 피해서] 버튼이 없고, 다음 말에서 어깨를 통째로 빼지 않는다', () => {

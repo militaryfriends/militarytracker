@@ -86,7 +86,7 @@ export default function KcalScreen() {
   const notes: string[] = [];
   if (set.phase === 'gain' && diff < -100) notes.push(t('지금 목표는 늘리는 쪽인데, 이 칼로리로는 체중이 줄어요.'));
   if (set.phase === 'cut' && diff > 100) notes.push(t('지금 목표는 빼는 쪽인데, 이 칼로리로는 체중이 늘어요.'));
-  if (show > set.auto && fatPct >= 55) notes.push(t('근육이 한 달에 붙는 양에는 한도가 있어요. 이만큼 드시면 늘어나는 무게의 약 {p}%는 체지방이에요.', { p: fatPct }));
+  if (show > set.auto && fatPct >= 60) notes.push(t('근육이 한 달에 붙는 양에는 한도가 있어요. 이만큼 드시면 늘어나는 무게의 약 {p}%는 체지방이에요.', { p: fatPct }));
   if (project?.status === 'active' && show !== set.auto) notes.push(t('목표 몸과 기간은 앱 계산 칼로리로 잡은 거예요. 4주마다 하는 체크인에서 실제 체중으로 다시 맞춰요.'));
   if (diet?.src === 'AI' && show !== st.kcal) notes.push(t('짜 둔 내 식단은 그대로예요. 식단 탭에서 AI로 다시 채우면 새 목표로 짜요.'));
 

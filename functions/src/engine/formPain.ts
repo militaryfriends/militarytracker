@@ -94,7 +94,7 @@ const CUES = {
   smithMid: ['스미스머신은 바가 움직이는 길이 정해져 있습니다. 벤치를 앞뒤로 옮겨 바가 어깨선이 아니라 가슴 가운데로 내려오게 맞추세요.', 'On a Smith machine the bar path is fixed. Slide the bench until the bar comes down to the middle of your chest, not level with your shoulders.', 'スミスマシンはバーの軌道が決まっています。ベンチを前後に動かし、バーが肩のラインではなく胸の真ん中に下りる位置に合わせましょう。', '史密斯机的杠铃轨迹是固定的。请前后移动凳子，让杠铃落到胸部中间，而不是肩膀的位置。'],
   dbDepth: ['덤벨을 너무 깊이 내리지 말고, 위팔이 몸통과 나란해지는 데서 멈추세요.', "Don't lower the dumbbells too deep. Stop when your upper arms are level with your torso.", 'ダンベルを深く下ろしすぎず、上腕が胴体と並ぶところで止めましょう。', '哑铃不要放得太低，上臂与躯干齐平时就停。'],
   seat: ['손잡이가 어깨가 아니라 가슴 가운데 높이에 오게 의자를 맞추세요.', 'Set the seat so the handles line up with the middle of your chest, not your shoulders.', 'ハンドルが肩ではなく胸の真ん中の高さに来るように、シートを合わせましょう。', '调整座椅，让把手对准胸部中间，而不是肩膀。'],
-  scap: ['어깨뼈를 뒤로 모아 등받이에 붙이고, 미는 동안 어깨가 앞으로 딸려 나오지 않게 하세요.', "Pull your shoulder blades back into the bench and don't let your shoulders roll forward as you press.", '肩甲骨を寄せて背もたれにつけ、押すときに肩が前に出ないようにしましょう。', '把肩胛骨向后夹紧贴住靠背，推的时候不要让肩膀往前跑。'],
+  scap: ['어깨뼈를 뒤로 모으고, 미는 동안 어깨가 앞으로 딸려 나오지 않게 하세요.', "Pull your shoulder blades back and don't let your shoulders roll forward as you press.", '肩甲骨を寄せ、押すときに肩が前に出ないようにしましょう。', '把肩胛骨向后夹紧，推的时候不要让肩膀往前跑。'],
   gripWide: ['바를 너무 넓게 잡지 마세요. 바가 가슴에 닿을 때 아래팔이 바닥과 수직이면 됩니다.', "Don't grip the bar too wide. Your forearms should be vertical when the bar touches your chest.", 'バーを広く握りすぎないように。バーが胸についたとき、前腕が床と垂直になる幅が目安です。', '握距不要太宽，杠铃碰到胸时前臂与地面垂直就对了。'],
   slow: ['반동 없이 2~3초에 걸쳐 내릴 수 있는 무게로 낮추세요.', 'Drop to a weight you can lower over 2 to 3 seconds without swinging.', '反動を使わず、2〜3秒かけて下ろせる重さまで落としましょう。', '把重量降到不借力、能用2到3秒慢慢放下的程度。'],
   noSnap: ['팔을 펼 때 팔꿈치를 툭 튕겨 잠그지 말고, 끝에서 살짝 남기세요.', "Don't snap your elbows straight. Stop just short of locking out.", '伸ばすときにひじをカチッとロックせず、少し余裕を残しましょう。', '伸直时手肘不要猛地锁死，留一点余地。'],
@@ -316,40 +316,40 @@ export function formReply(ask: FormAsk, q: string, lang: FormLang, home = false)
   const care = ask.joint === 'back' || ask.joint === 'neck';
   if (lang === 'en') {
     return {
-      text: `If your ${joint} hurts during ${fam}, check these three things first.\n${cues}\n`
+      text: `If your ${joint} hurts during ${fam}, check these three things first.\n${cues}\n\n`
         + (care ? `Stop this exercise for today${sw ? ` and do the ${sw.toLowerCase()} instead` : ''}. Next time, start at about half the weight and check again. `
           : `For your next set, drop to about half the weight and stay in the pain-free range. If it still hurts, ${sw ? `swap just this exercise for the ${sw.toLowerCase()} today` : 'skip just this exercise today'}. `)
         + (care ? `Keep other exercises that load your ${joint} light today. ` : "You don't need to drop your other exercises. ")
-        + "You can also watch the video in 'Exercises & Form'. If it hurts when you aren't training, or it's the same after two days, see a doctor.",
+        + "If it hurts when you aren't training, or it's the same after two days, see a doctor.",
       warning: "I can't tell you what is causing the pain. This is a way to check the most common form mistakes first. Never add weight and push through it.",
     };
   }
   if (lang === 'ja') {
     return {
-      text: `${fam}で${joint}が痛むときは、まずこの3つを確認しましょう。\n${cues}\n`
+      text: `${fam}で${joint}が痛むときは、まずこの3つを確認しましょう。\n${cues}\n\n`
         + (care ? `今日はこの種目をここでやめ${sw ? `、${sw}に替え` : ''}ましょう。次回は半分くらいの重さから始めて、もう一度確認してください。`
           : `次のセットは半分くらいの重さに落とし、痛みが出ない範囲だけで行いましょう。それでも痛むなら、今日は${sw ? `この種目だけ${sw}に替えてください` : 'この種目だけ休んでください'}。`)
         + (care ? `${joint}に力がかかるほかの種目も、今日は軽めにしましょう。` : 'ほかの種目まで外す必要はありません。')
-        + "「種目とフォーム」で動画も確認できます。運動していないときも痛む、2日たっても変わらない場合は受診してください。",
+        + "運動していないときも痛む、2日たっても変わらない場合は受診してください。",
       warning: '痛みの原因は私には判断できません。よくあるフォームの間違いから確認する方法です。痛みを我慢して重量を上げるのは絶対にやめましょう。',
     };
   }
   if (lang === 'zh') {
     return {
-      text: `做${fam}时${joint}疼，先检查这三点。\n${cues}\n`
+      text: `做${fam}时${joint}疼，先检查这三点。\n${cues}\n\n`
         + (care ? `今天这个动作就到这里${sw ? `，换成${sw}` : ''}。下次从大约一半的重量开始，再检查一遍。`
           : `下一组把重量降到一半左右，只在没有痛感的范围内做。如果还是疼，今天${sw ? `只把这个动作换成${sw}` : '只跳过这个动作'}就行。`)
         + (care ? `其他会用到${joint}的动作，今天也做轻一点。` : '其他动作不用去掉。')
-        + '也可以在“动作与姿势”里看视频。如果不运动时也疼，或者过了两天还是一样，请去看医生。',
+        + '如果不运动时也疼，或者过了两天还是一样，请去看医生。',
       warning: '我无法判断疼痛的原因。这只是先从常见的姿势错误开始检查的方法。绝对不要忍着疼加重量。',
     };
   }
   return {
-    text: `${fam} 할 때 ${joint}${tail(joint) ? '이' : '가'} 아프면 먼저 이 세 가지를 확인하세요.\n${cues}\n`
+    text: `${fam} 할 때 ${joint}${tail(joint) ? '이' : '가'} 아프면 먼저 이 세 가지를 확인하세요.\n${cues}\n\n`
       + (care ? `오늘은 이 종목을 여기서 멈추${sw ? `고 ${sw}${ro(sw)} 바꾸` : ''}세요. 다음번에 무게를 절반쯤으로 낮춰 다시 확인하세요. `
         : `다음 세트는 무게를 절반쯤으로 낮추고 아프지 않은 범위에서만 해 보세요. 그래도 아프면 오늘은 이 종목만 ${sw ? `${sw}${ro(sw)} 바꾸세요` : '건너뛰세요'}. `)
       + (care ? `${joint}에 힘이 실리는 다른 종목도 오늘은 가볍게 하세요. ` : '다른 운동까지 뺄 필요는 없습니다. ')
-      + "'종목과 자세' 에서 영상도 같이 볼 수 있습니다. 운동하지 않을 때도 아프거나 이틀이 지나도 그대로면 진료를 받아 보세요.",
+      + "운동하지 않을 때도 아프거나 이틀이 지나도 그대로면 진료를 받아 보세요.",
     warning: '통증의 원인은 제가 판단할 수 없습니다. 자주 틀리는 자세부터 확인하는 방법입니다. 아픈데 참고 무게를 올리는 건 절대 안 됩니다.',
   };
 }
