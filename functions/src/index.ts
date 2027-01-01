@@ -57,6 +57,7 @@ import { allergyNotes, healedNotes, memoryInjury, memoryText, mergeForget, saidN
 import { allergyFilter, isFallbackReply, memoryFoods, runCoach } from './coach/answer';
 import { adjustAsked, knowFor, stepFor, warnFor } from './coach/know';
 import { systemFor, seesDietLog, buildTurn, STOP, PROMPT_VERSION, DIET_LOG_VERSION, STATIC_NUMBERS } from './coach/prompt';
+import { liveCatalog } from './coach/catalogLive';
 import { coachRequest, pickCoachModel } from './coach/model';
 import {
   PHOTO_SCHEMA, PHOTO_SYSTEM, PHOTO_MAX_B64, PHOTO_TYPES, normalizePhoto, relookupItem, sumPhoto, textMeal, type PhotoItem,
@@ -1029,12 +1030,14 @@ export const aiCoach = onCall(
       const spent = upTo > 0 ? await db.collection('aiCost').doc(acc.uid).get()
         .then((d) => Number(d.data()?.[periodKey('month')] ?? 0), () => NaN) : NaN;
       let model = pickCoachModel({ spent, upTo, best: MODEL_COACH_BEST, base: MODEL_COACH });
+      // 영상이 올라온 종목까지 권한다(2027-01-01) — 운동 묶음에만 종목표가 있다
+      const catalog = routed.intent === 'workout' ? await liveCatalog() : undefined;
       const ask = async (msgs: AnthropicMessage[]) => {
         const mreq = coachRequest(model);
         // 마감이 지났으면 부르지 않는다(첫 호출이면 실패 → 환불, 다시 쓰기면 지금 답을 다듬어 낸다)
         if (budget.left() < 1_500) throw new HttpsError('deadline-exceeded', 'AI 응답 시간이 지났습니다.');
         const out = await callAnthropic({
-          system: systemFor(routed.intent, dietLog),
+          system: systemFor(routed.intent, dietLog, catalog),
           messages: mreq.prefill ? [...msgs, { role: 'assistant', content: mreq.prefill }] : msgs,
           maxTokens: mreq.maxTokens, stop: STOP, extra: mreq.body,
           apiKey: ANTHROPIC_API_KEY.value(), model, uid: acc.uid,

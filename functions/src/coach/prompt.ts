@@ -675,8 +675,9 @@ ${ex(`
 export const seesDietLog = (status: string[], focus?: { text: string } | null): boolean =>
   status.some((x) => x.includes('먹은 것 기록')) || !!focus?.text.includes('먹은 것 기록');
 
-export function systemFor(intent: Intent | string, dietLog = false): string[] {
-  const pack = PACKS[intent];
+/** catalog: 지금 영상이 있는 종목까지 더한 목록(catalogLive.ts). 안 주면 배포 때의 목록 */
+export function systemFor(intent: Intent | string, dietLog = false, catalog = CATALOG): string[] {
+  const pack = PACKS[intent]?.split(CATALOG).join(catalog);
   const parts = pack ? [BASE, pack] : [BASE];
   return dietLog ? [...parts, DIET_LOG] : parts;
 }

@@ -1,5 +1,6 @@
 import { normDayCardio } from './cardioDay';
-import { exById, exFilter, STILLS, type Place } from '../data/exercises';
+import { exById, exFilter, isAuto, STILLS, type Place } from '../data/exercises';
+import { JOIN } from '../data/autoJoin';
 import { canDo, kitOf } from '../data/equipment';
 import { mediaIdOf, videoIdsOf } from '../data/mediaAlias';
 import { DANGER, LUMBAR, WEEKLY_ONCE, allSlotIds, splitLabel, splitTemplates, type DayTemplate, type Slot } from '../data/planTemplates';
@@ -40,7 +41,18 @@ export function planFromRoutine(routineId: string): Plan | null {
 
 const VIDEO_IDS = videoIdsOf((mediaSnapshot as { items?: Record<string, { video?: string }> }).items ?? {});
 /** 영상을 빌려 쓰는 종목(무릎 푸시업 → 푸시업)도 영상 있는 종목으로 본다 */
-const HAS_VIDEO = { has: (id: string): boolean => VIDEO_IDS.has(mediaIdOf(id)) };
+const HAS_VIDEO = { has: (id: string): boolean => VIDEO_IDS.has(mediaIdOf(id)) || (id in JOIN && isAuto(id)) };
+
+/** 이 칸에 더 올 수 있는 종목 — 영상이 올라온 것만(autoJoin.ts). 내 레벨을 넘는 것, 헬스장의 맨몸 · 밴드 변형(복근은 빼고)은 넣지 않는다 */
+export function joinsOf(base: readonly string[], level: 1 | 2 | 3, place: Place): string[] {
+  return Object.keys(JOIN).filter((id) => {
+    const e = exById(id);
+    if (!e || !isAuto(id) || e.lv > level || !e.pl.includes(place) || !JOIN[id].some((x) => base.includes(x))) return false;
+    return place === 'home' || e.part === 'abs' || e.eq.some((k) => k !== 'bw' && k !== 'band');
+  });
+}
+/** 늘어난 종목은 그날 같은 동작이 이미 있으면 넣지 않는다(카프레이즈 두 가지 · 레터럴 두 가지) */
+const twice = (ids: readonly string[], id: string): boolean => id in JOIN && hasSimilar(ids, id);
 
 /**
  * 쉬운 대체 종목을 먼저 권할 사람(12/23) — 입문이면서 여성이거나 BMI 27 이상.
@@ -60,7 +72,8 @@ export function easyOf(p: Pick<UserProfile, 'sex' | 'level' | 'height' | 'weight
  * (보여주기용 변형 종목은 자동 루틴에 들어가지 않는다는 원칙, planner.test.ts). 그래도 없으면 빈 목록 → 슬롯 생략.
  */
 export function slotCandidates(slot: Slot, level: 1 | 2 | 3, place: Place, kit?: Set<string>, easy = false): string[] {
-  const base = level === 1 && slot.beginner ? slot.beginner : slot.opts;
+  const own = level === 1 && slot.beginner ? slot.beginner : slot.opts;
+  const base = [...own, ...joinsOf(own, level, place)];
   const usable = (id: string) => {
     const e = exById(id);
     // 쉬운 대체를 권할 사람에게는 일반 푸시업 변형을 넣지 않고, 그 밖의 사람에게는 쉬운 전용 종목(무릎 푸시업)을 넣지 않는다
@@ -108,7 +121,7 @@ function templateDays(templates: DayTemplate[], o: TplOpts): PlanDay[] {
     let lumbar = false;
     const slots = t.slots.filter((sl) => !sl.optional || o.perDay > 5).slice(0, o.perDay);
     for (const sl of slots) {
-      let cands = slotCandidates(sl, o.level, o.place, o.kit, o.easy).filter((id) => !ids.includes(id));
+      let cands = slotCandidates(sl, o.level, o.place, o.kit, o.easy).filter((id) => !ids.includes(id) && !twice(ids, id));
       cands = cands.filter((id) => !(LUMBAR.has(id) && lumbar) && !(WEEKLY_ONCE.has(id) && weekly.has(id)));
       if (!cands.length) continue;
       // 재구성도 영상 있는 후보 안에서만 바꾼다(영상 우선 원칙) — 영상 후보가 하나뿐이면 전체에서
@@ -241,14 +254,21 @@ const HOME_PULLS = ['onearmdbrow', 'invertedrow', 'bandedpulldown'];
 export const splitFor = (p: UserProfile): DayTemplate[] =>
   splitTemplates(p.env, p.days, (p.level ?? 2) as 1 | 2 | 3, p.env !== 'home' || HOME_PULLS.some((id) => canDo(id, kitOf(p))));
 
-export function templateSlots(p: UserProfile): { name: string; focus: string; slots: string[][] }[] {
+/** AI 에게는 한 칸에 여섯까지만 보낸다 — 정석은 그대로 두고, 늘어난 종목이 넘치면 부를 때마다 다른 것을 보낸다(뒤쪽 종목이 영영 안 나오지 않게) */
+function sixOf(cands: string[], rnd: () => number): string[] {
+  if (cands.length <= 6) return cands;
+  const more = cands.filter((id) => id in JOIN).map((id) => ({ id, k: rnd() })).sort((a, b) => a.k - b.k).map((x) => x.id);
+  return [...cands.filter((id) => !(id in JOIN)), ...more].slice(0, 6);
+}
+
+export function templateSlots(p: UserProfile, rnd: () => number = Math.random): { name: string; focus: string; slots: string[][] }[] {
   const level = (p.level ?? 2) as 1 | 2 | 3;
   const perDay = p.goal === 'habit' ? 3 : 5;
   return splitFor(p).map((t) => ({
     name: t.name,
     focus: t.focus,
     slots: t.slots.filter((sl) => !sl.optional || perDay > 5).slice(0, perDay)
-      .map((sl) => slotCandidates(sl, level, p.env, kitOf(p), easyOf(p)).slice(0, 6))
+      .map((sl) => sixOf(slotCandidates(sl, level, p.env, kitOf(p), easyOf(p)), rnd))
       .filter((c) => c.length > 0),
   }));
 }
@@ -297,7 +317,7 @@ export function conformToTemplates(ai: Plan, p: UserProfile): Plan {
     slots.forEach((sl, si) => {
       const cands = slotCandidates(sl, level, p.env, kit, easy);
       const want = cands.find((id) => aiIds.has(id)) ?? bd.ids[si] ?? cands[0];
-      const ok = (id: string) => !!id && !ids.includes(id) && !(LUMBAR.has(id) && lumbar) && !(WEEKLY_ONCE.has(id) && weekly.has(id));
+      const ok = (id: string) => !!id && !ids.includes(id) && !twice(ids, id) && !(LUMBAR.has(id) && lumbar) && !(WEEKLY_ONCE.has(id) && weekly.has(id));
       const pick = ok(want) ? want : cands.find(ok);
       if (!pick) return;
       ids.push(pick);

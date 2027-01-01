@@ -35,9 +35,9 @@ export interface DayTemplate {
 /** 자동 배정하지 않는 종목 — 라이브러리 · 자세 가이드에는 남긴다 */
 export const DANGER = new Set(['guillotine', 'behindneckpress']);
 /** 허리 부하 종목 — 같은 날 1개만 */
-export const LUMBAR = new Set(['deadlift', 'rackpull', 'pendlay', 'bbrow', 'goodmorning']);
+export const LUMBAR = new Set(['deadlift', 'rackpull', 'pendlay', 'bbrow', 'goodmorning', 'smithrow', 'sumodeadlift', 'trapbardeadlift']);
 /** 주 1회만 */
-export const WEEKLY_ONCE = new Set(['deadlift', 'rackpull']);
+export const WEEKLY_ONCE = new Set(['deadlift', 'rackpull', 'sumodeadlift', 'trapbardeadlift']);
 
 const S = (opts: string[], beginner?: string[], optional?: boolean, easy?: string[]): Slot => ({ opts, beginner, optional, easy });
 

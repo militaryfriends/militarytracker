@@ -18,7 +18,7 @@
  *  · 주 1 · 2일은 부위를 콕 집지 않고 날이 적어서 그렇다고 말한다.
  * 팔 · 복근은 안 했다고 모자란 루틴이라고 하지 않는다. 큰 종목에서 함께 쓰인다. 앱이 짜 준 주 3일 이상 루틴에 '적다 · 많다'가 나오지 않게 시험이 지킨다.
  */
-import { EX, exById, exByIds, PART_LABEL, PART_ORDER, type Exercise, type Part } from '../data/exercises';
+import { autoEx, exById, exByIds, PART_LABEL, PART_ORDER, type Exercise, type Part } from '../data/exercises';
 import { hurts, isBig, loadSum, patternOf, type Joint, type Pattern } from '../data/joints';
 import { allSlotIds } from '../data/planTemplates';
 import { t, tr } from '../i18n';
@@ -80,7 +80,7 @@ const gradeOf = (part: Part, own: number, sets: number, lv: Lv): Grade =>
  * '종목을 더해 보세요' 대신 기구가 있어야 한다고 말한다(2027-01-01)
  */
 export function reachOf(ctx: FitCtx): (p: Part) => boolean {
-  const ok = new Set(EX.filter((e) => usable(e.id, ctx, [])).map((e) => e.part));
+  const ok = new Set(autoEx().filter((e) => usable(e.id, ctx, [])).map((e) => e.part));
   return (p) => ok.has(p);
 }
 
@@ -150,7 +150,7 @@ export function picksFor(plan: Plan, part: Part, ctx: FitCtx, pain: readonly Joi
     + loadSum(e.id, pain) * 2 + (ctx.place === 'gym' && bare(e) && part !== 'abs' ? 2 : 0);
   const out: AddPick[] = [];
   const used = new Set<Pattern | undefined>();
-  const list = EX.filter((e) => e.part === part && !all.has(e.id) && usable(e.id, ctx, pain) && !hurts(e.id, pain) && !clash(e.id, at.ids))
+  const list = autoEx().filter((e) => e.part === part && !all.has(e.id) && usable(e.id, ctx, pain) && !hurts(e.id, pain) && !clash(e.id, at.ids))
     .map((e, i) => ({ e, v: score(e), i })).sort((a, b) => a.v - b.v || a.i - b.i);
   for (const { e } of list) {
     const p = patternOf(e.id);
