@@ -8,6 +8,7 @@ import { EN, FASTER_LOSS_LINE_EN, SAFETY_REPLY_EN, injuryReplyEn, type Lang, typ
 import { FASTER_LOSS_LINE_JA, JA, SAFETY_REPLY_JA, injuryReplyJa } from './ja';
 import { FASTER_LOSS_LINE_ZH, SAFETY_REPLY_ZH, ZH, injuryReplyZh } from './zh';
 import { LINE_WORDS } from './lineTalk';
+import { CARDIO_Q, cardioAsk } from './cardio';
 
 /** 한국어 밖의 키워드 묶음 — 영어(12/5) · 일본어(12/9) · 중국어(12/23). 어느 언어로 물어도 같은 순서로 본다 */
 const FOREIGN: readonly LangKeys[] = [EN, JA, ZH];
@@ -126,7 +127,7 @@ const KEYS: Record<'diet' | 'workout' | 'progress' | 'motivation' | 'app', RegEx
     /보충제|프로틴|쉐이크|닭가슴살|계란|고구마|우유|유제품|두유|소화/, /아침|점심(?!\s?시간에?\s?(?:\d|운동|헬스|짬))|저녁(?!\s?시간에?\s?(?:\d|운동|헬스))/],
   workout: [/운동|루틴|프로그램|분할/, /세트|반복|횟수|중량|무게|무겁|가볍|RPE|1RM/i, /자세|폼/, /스쿼트|벤치|데드|풀업|턱걸이|푸시업|팔굽|(?<![그이저])런지|로우|프레스|컬|딥스|플랭크|랫풀|풀다운|힙\s?쓰러스트|필라테스|요가|레이즈|사레레|레터럴/,
     /그립|엄지|썸리스|스트랩|반동|승모|광배|삼각근|둔근|햄스트링/,
-    /유산소|러닝|달리기|걷기|걸음|사이클|줄넘기|계단|철봉|오늘\s?(뭐|무슨)\s?(해|운동)/,
+    /걸음|사이클|줄넘기|철봉|오늘\s?(뭐|무슨)\s?(해|운동)/,
     // 다른 운동(12/14: "토요일 아침에 축구해요" 가 '아침' 때문에 식단으로 갔다)
     /축구|풋살|농구|야구|수영|등산|테니스|배드민턴|클라이밍|복싱|주짓수|골프|자전거|마라톤/, /대체|기구|덤벨|바벨|머신|밴드|맨몸|헬스장|홈트/, /휴식|쉬는\s?(날|시간)|쉬(어|고|면|었|지)|근육통|알\s?배|스트레칭|워밍업|부위/,
     // 몸 상태 · 시간(12/25) — 'general' 로 새면 종목표도 컨디션 기준도 없이 답했다
@@ -444,6 +445,8 @@ function scoreIntent(raw: string): Intent {
   let score = 0;
   for (const k of ORDER) {
     const s = KEYS[k].reduce((n, r) => n + (r.test(t) ? 1 : 0), 0) + (STRONG[k]?.test(t) ? 2 : 0) + (k === 'workout' && SICK.test(t) ? 1 : 0)
+      // 유산소 값(경사 · 속도 · 몇 분)을 묻는 말 — '속도' 때문에 체중 진행 질문으로 가지 않게(1/1)
+      + (k === 'workout' ? (cardioAsk(t) ? 2 : CARDIO_Q.test(t) ? 1 : 0) : 0)
       + foreignOf(t).reduce((acc, L) => acc + L.KEYS[k].reduce((n, r) => n + (r.test(t) ? 1 : 0), 0) + (L.STRONG[k]?.test(t) ? 2 : 0) + (k === 'workout' && L.SICK.test(t) ? 1 : 0), 0);
     if (s > score) {
       best = k;

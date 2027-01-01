@@ -13,6 +13,7 @@
  */
 import { CARDIO_ROUTINES, cardioById, type CardioRoutine } from '../data/cardio';
 import type { Joint } from '../data/joints';
+import { bmiOf, soreLegs } from './cardioFit';
 import { expectedPoint, youngForFastCut, type Strategy } from './projection';
 import { tailOf } from './reach';
 import type { BodyProject, UserProfile } from '../types';
@@ -31,17 +32,6 @@ export interface CardioRec {
   base: CardioRoutine;
 }
 
-const num = (v?: string | number | null) => {
-  const n = typeof v === 'number' ? v : parseFloat(String(v ?? ''));
-  return Number.isFinite(n) ? n : null;
-};
-
-export function bmiOf(p: Pick<UserProfile, 'height' | 'weight'>): number | null {
-  const h = num(p.height), w = num(p.weight);
-  if (!h || !w || h < 100) return null;
-  return w / ((h / 100) ** 2);
-}
-
 /**
  * 유산소를 고를 때 보는 방식 — 화면의 목표 이름과 어긋나지 않게 같은 순서로 정한다.
  * 프로젝트를 벌크업으로 바꿨는데 내 정보에 예전 감량 방식이 남아 있으면 유산소를 권하지 않는다(반대도 같다).
@@ -58,11 +48,6 @@ export function cardioStrategy(p: UserProfile, project?: BodyProject | null): St
   const st: Strategy | undefined = (p.goal as string) === 'habit' ? undefined : p.strategy ?? (p.goal === 'cut' ? 'cut' : undefined);
   return st === 'cut_fast' && youngForFastCut(Number(p.age)) ? 'cut' : st;
 }
-
-/** 걷기 · 계단에서 힘이 실리는 곳 */
-const WALK_JOINTS: readonly Joint[] = ['knee', 'ankle', 'hip', 'back'];
-
-export const soreLegs = (pain: readonly Joint[]): boolean => pain.some((j) => WALK_JOINTS.includes(j));
 
 /** 바꿔 고를 수 있는 유산소 — 아픈 곳이 있는 동안은 뛰거나 오르지 않는 것만 */
 export const cardioChoices = (pain: readonly Joint[] = []): CardioRoutine[] =>

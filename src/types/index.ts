@@ -1,5 +1,5 @@
 import type { Part, Place } from '../data/exercises';
-import type { CardioVals } from '../data/cardio';
+import type { CardioDone } from '../data/cardio';
 import type { BodyComp, Coord, InbodyInput } from '../utils/bodyComp';
 import type { CardProject, MonthPoint, Nutrition, Phase, PhaseSpan, Project, Strategy } from '../utils/projection';
 import type { AnalysisGap, AnalysisGoal, AnalysisInput } from '../utils/bodyAnalysis';
@@ -186,13 +186,6 @@ export interface PtInfo {
   hard: 1 | 2 | 3;
   /** 선생님 말씀(선택) */
   memo?: string;
-}
-
-/** 유산소 한 번에 한 것(2027-01-01). 실제로 한 시간은 기록의 durationSec */
-export interface CardioDone {
-  steps: CardioVals[];
-  /** 1 가벼웠어요 · 2 적당했어요 · 3 힘들었어요 */
-  hard?: 1 | 2 | 3;
 }
 
 export interface LoggedExercise {

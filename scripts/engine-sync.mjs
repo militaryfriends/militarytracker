@@ -29,6 +29,9 @@ const SOURCES = [
   // 한마디 모음과 고르는 규칙(12/26) — 앱의 결석 알림과 코치의 의욕 답이 같은 것을 쓴다
   'src/data/quotes.ts',
   'src/utils/quotePick.ts',
+  // 유산소 값 올리고 내리는 규칙(2027-01-01) — 코치가 유산소 화면과 같은 다음 값을 말하게
+  'src/data/cardio.ts',
+  'src/utils/cardioFit.ts',
 ];
 
 const byAbs = new Map(SOURCES.map((s) => [resolve(ROOT, s).replace(/\.ts$/, ''), basename(s, '.ts')]));
