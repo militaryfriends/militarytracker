@@ -26,7 +26,8 @@ import { showAlert } from '../../src/utils/alert';
 import { saySorry } from '../../src/utils/sorry';
 import { MAX_DAY_EX } from '../../src/utils/planAddons';
 import { addEx, autoName, dropEx, emptyDays, emptyDraft, hasAny, MAX_DAYS, ownPlan, setCount, setName, type OwnDraft } from '../../src/utils/ownRoutine';
-import { checkPlan, checkWords } from '../../src/utils/planCheck';
+import { checkPlan, checkWords, reachOf } from '../../src/utils/planCheck';
+import { fitCtx } from '../../src/utils/todayFit';
 import { prescription, repsText, sessionMinutes } from '../../src/utils/prescription';
 import { t, tr } from '../../src/i18n';
 
@@ -60,7 +61,8 @@ export default function NewRoutineScreen() {
   });
 
   const plan = useMemo(() => (d ? ownPlan(d) : null), [d]);
-  const words = useMemo(() => (plan ? checkWords(checkPlan(plan, lv, prefs)) : null), [plan, lv, prefs]);
+  const reach = useMemo(() => reachOf(fitCtx(profile)), [profile]);
+  const words = useMemo(() => (plan ? checkWords(checkPlan(plan, lv, prefs, reach)) : null), [plan, lv, prefs, reach]);
 
   if (!uid) {
     return (

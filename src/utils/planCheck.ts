@@ -12,8 +12,9 @@
  *  · '적음' 5세트 아래: Schoenfeld 등 2017 이 나눈 세 묶음(5 아래 · 5~9 · 10 이상)의 맨 아래. 늘지 않는다는 뜻이 아니라 덜 는다는 뜻이다.
  *  · 입문은 동작을 익히는 때라 앱이 세트를 하나씩 줄여 준다 → 3세트 아래만 적다고 한다(우리 규칙).
  *  · '많음' 20세트 위: 더 해도 조금씩만 느는 때. 그 부위를 직접 하는 세트만 본다(어깨가 가슴 프레스 몫까지 더해져 많다고 나오던 것).
- *    등 · 하체는 여러 근육이 한 부위에 묶여 있어 두 배(40)로 본다(우리 규칙).
- *  · 밀기 : 당기기는 정해진 숫자가 없다. 한쪽이 다른 쪽의 1.8배를 넘고 4세트 넘게 차이 날 때만 말한다(우리 규칙).
+ *    등 · 하체 · 복근은 여러 근육이 한 부위에 묶여 있어 두 배(40)로 본다(우리 규칙).
+ *  · 밀기 : 당기기는 정해진 숫자가 없다. 한쪽이 다른 쪽의 두 배를 넘고 4세트 넘게 차이 날 때만 말한다(우리 규칙).
+ *  · 내 기구로 못 하는 부위(기구 없이 집에서 하는 사람의 등)는 적다고 하지 않고 기구가 필요하다고 말한다.
  *  · 주 1 · 2일은 부위를 콕 집지 않고 날이 적어서 그렇다고 말한다.
  * 팔 · 복근은 안 했다고 모자란 루틴이라고 하지 않는다. 큰 종목에서 함께 쓰인다. 앱이 짜 준 주 3일 이상 루틴에 '적다 · 많다'가 나오지 않게 시험이 지킨다.
  */
@@ -34,8 +35,8 @@ export const ENOUGH = 10;
 const LOW: Record<Lv, number> = { 1: 3, 2: 5, 3: 5 };
 const TOP = 20;
 const TOP_WIDE = 40;
-const topOf = (p: Part): number => (p === 'back' || p === 'legs' ? TOP_WIDE : TOP);
-const SIDE_RATIO = 1.8;
+const topOf = (p: Part): number => (p === 'back' || p === 'legs' || p === 'abs' ? TOP_WIDE : TOP);
+const SIDE_RATIO = 2;
 const SIDE_GAP = 4;
 /** 하루가 이보다 길면 나눠 보라고 말한다(분) */
 export const LONG_DAY = 90;
@@ -43,7 +44,7 @@ export const LONG_DAY = 90;
 export type Grade = 'none' | 'low' | 'ok' | 'good' | 'high';
 export interface PartCheck { part: Part; /** 그 부위를 하는 세트 */ own: number; /** 함께 쓰는 몫까지(반 세트 단위) */ sets: number; grade: Grade }
 export interface DayCheck { idx: number; name: string; minutes: number; sets: number; long: boolean }
-export type Word = 'focus' | 'few' | 'low' | 'push' | 'pull' | 'high' | 'long' | 'extra' | 'even';
+export type Word = 'focus' | 'gear' | 'few' | 'low' | 'push' | 'pull' | 'high' | 'long' | 'extra' | 'even';
 export interface PlanCheck {
   parts: PartCheck[];
   days: DayCheck[];
@@ -74,7 +75,16 @@ function helpers(e: Exercise): readonly Part[] {
 const gradeOf = (part: Part, own: number, sets: number, lv: Lv): Grade =>
   (own > topOf(part) ? 'high' : sets <= 0 ? 'none' : sets < LOW[lv] ? 'low' : sets < ENOUGH ? 'ok' : 'good');
 
-export function checkPlan(plan: Pick<Plan, 'days'>, lv: Lv = 2, restPrefs?: unknown): PlanCheck {
+/**
+ * 내 기구로 이 부위를 할 수 있나. 맨몸으로 집에서만 하는 사람은 등을 채울 종목이 없다 →
+ * '종목을 더해 보세요' 대신 기구가 있어야 한다고 말한다(2027-01-01)
+ */
+export function reachOf(ctx: FitCtx): (p: Part) => boolean {
+  const ok = new Set(EX.filter((e) => usable(e.id, ctx, [])).map((e) => e.part));
+  return (p) => ok.has(p);
+}
+
+export function checkPlan(plan: Pick<Plan, 'days'>, lv: Lv = 2, restPrefs?: unknown, reach: (p: Part) => boolean = () => true): PlanCheck {
   const own = {} as Record<Part, number>, sets = {} as Record<Part, number>;
   for (const p of PART_ORDER) { own[p] = 0; sets[p] = 0; }
   let push = 0, pull = 0;
@@ -102,11 +112,14 @@ export function checkPlan(plan: Pick<Plan, 'days'>, lv: Lv = 2, restPrefs?: unkn
   const side = tilt(push, pull) ? 'push' : tilt(pull, push) ? 'pull' : null;
   // 한두 부위만 하려고 만든 루틴(코어만 · 팔만)에 '가슴이 없어요'라고 하지 않는다
   const focus = parts.filter((r) => MAIN_PARTS.includes(r.part) && r.own === 0).length >= 3;
+  // 모자란 것이 모두 내 기구로는 못 하는 부위다(밀기만 많은 것도 등을 못 해서다)
+  const stuck = lacking.length ? lacking.every((p) => !reach(p)) : side === 'push' && !reach('back');
   const word: Word = focus ? 'focus'
+    : stuck ? 'gear'
     : lacking.length >= 3 || (lacking.length > 0 && plan.days.length <= 2) ? 'few'
     : lacking.length ? 'low'
     : side ?? (high.length ? 'high' : days.some((d) => d.long) ? 'long' : extra.length ? 'extra' : 'even');
-  return { parts, days, push, pull, side, lacking, extra, high, word };
+  return { parts, days, push, pull, side, lacking: word === 'gear' && !lacking.length ? ['back'] : lacking, extra, high, word };
 }
 
 /** 이 부위를 하는 날이 없으면 함께 쓰는 부위를 하는 날에(이두는 등 날, 가슴은 어깨 날). 그것도 없으면 종목이 가장 적은 날 */
@@ -160,6 +173,7 @@ export const GRADE_LABEL: Record<Grade, string> = { none: '없음', low: '적음
 export function checkWords(c: PlanCheck): { title: string; sub: string } {
   switch (c.word) {
     case 'focus': return { title: t('한 부위에 집중한 루틴이에요'), sub: t('다른 부위도 하시려면 종목을 더하거나 다른 루틴을 골라 보세요.') };
+    case 'gear': return { title: t('{parts} 세트를 채우려면 기구가 필요해요', { parts: names(c.lacking) }), sub: t('덤벨 · 밴드 · 턱걸이바 가운데 하나라도 있으면 내 정보에서 골라 주세요. 할 수 있는 종목이 늘어나요.') };
     case 'few': return {
       title: c.days.length <= 2 ? t('주 {n}일이라 세트가 적은 편이에요', { n: c.days.length }) : t('전체 세트가 적은 편이에요'),
       sub: c.days.length <= 2 ? t('꾸준히 하시면 충분히 좋아져요. 더 빨리 늘리시려면 하루를 더하거나 종목을 더해 보세요.') : t('종목을 하나씩 더하면 채워져요.'),

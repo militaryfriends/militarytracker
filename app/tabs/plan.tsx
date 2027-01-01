@@ -18,7 +18,7 @@ import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
 import { TodayTune, useTodayFit } from '../../src/components/TodaySheet';
 import { WhyLine } from '../../src/components/WhyLine';
 import { useTodayWhy } from '../../src/hooks/useCareWhy';
-import { focusFits } from '../../src/utils/todayFit';
+import { fitCtx, focusFits } from '../../src/utils/todayFit';
 import { useAuthStore } from '../../src/stores/authStore';
 import { exById, exByIds, EQUIP_LABEL, PART_ALL, PART_LABEL, type Part } from '../../src/data/exercises';
 import { addonSource, routineById } from '../../src/data/routines';
@@ -44,7 +44,8 @@ import { addonSkip } from '../../src/utils/addonFilter';
 import { t, tr } from '../../src/i18n';
 import { ExercisePicker } from '../../src/components/SessionPlayer';
 import { dayForPart, moveInDay } from '../../src/utils/planEdit';
-import { checkPlan, checkWords } from '../../src/utils/planCheck';
+import { checkPlan, checkWords, reachOf } from '../../src/utils/planCheck';
+import { kitSummary } from '../../src/data/equipment';
 import { isOwn, OWN_REASON } from '../../src/utils/ownRoutine';
 import { MAX_DAY_CARDIO, addCardio, removeCardio } from '../../src/utils/cardioDay';
 import { useCardioRec, useDayCardio } from '../../src/hooks/useCardio';
@@ -255,7 +256,8 @@ export default function PlanScreen() {
   const cardio = useDayCardio(Math.min(activeDay, (plan?.days.length ?? 1) - 1), cRec, fit.today.pain);
 
   // 언어를 바꾸면 글도 바뀌게 글은 그릴 때 만든다
-  const checked = useMemo(() => (plan?.days.length ? checkPlan(plan, lv, restPrefs) : null), [plan, lv, restPrefs]);
+  const reach = useMemo(() => reachOf(fitCtx(profile)), [profile]);
+  const checked = useMemo(() => (plan?.days.length ? checkPlan(plan, lv, restPrefs, reach) : null), [plan, lv, restPrefs, reach]);
   const check = checked ? checkWords(checked) : null;
 
   const planChecked = useAuthStore((st) => st.planChecked);
@@ -462,6 +464,16 @@ export default function PlanScreen() {
         ) : null}
 
         <Text style={s.regenLabel}>루틴 바꾸기</Text>
+        {/* 기구를 잘못 고른 사람이 고칠 곳을 못 찾았다(2027-01-01 회원 의견). 내 몸 › 내 정보 안에만 있었다 */}
+        {profile ? (
+          <PressableScale scaleTo={PRESS_SCALE.card} style={[s.check, { marginTop: 10 }]} onPress={() => router.push('/profile/edit?at=equip')} accessibilityRole="button">
+            <View style={{ flex: 1 }}>
+              <Text style={s.checkTitle}>{profile.env === 'home' ? '집에 있는 기구' : '헬스장 기구'}</Text>
+              <Text noTr style={s.checkSub}>{t(kitSummary(profile))}</Text>
+            </View>
+            <Text style={s.checkGo}>바꾸기 ›</Text>
+          </PressableScale>
+        ) : null}
         <View style={s.regenRow}>
           <GhostBtn
             label="AI로 다시 구성"
@@ -626,6 +638,7 @@ const s = themed(() => StyleSheet.create({
   },
   checkTitle: { fontSize: 14.5, fontWeight: '700', color: colors.ink },
   checkSub: { fontSize: 13, color: colors.mid, marginTop: 3, lineHeight: 18 },
+  checkGo: { fontSize: 13, fontWeight: '700', color: colors.ink },
   addMore: { minHeight: 44, justifyContent: 'center', alignItems: 'center', marginTop: 6 },
   addMoreTxt: { fontSize: 13, fontWeight: '700', color: colors.mid },
   regenRow: { flexDirection: 'row', gap: 10, marginTop: 10 },

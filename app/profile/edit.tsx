@@ -37,6 +37,8 @@ export default function ProfileEditScreen() {
   const router = useRouter();
   /** ?at=food : 못 먹는 음식을 적으러 온 사람(12/29) */
   const { at } = useLocalSearchParams<{ at?: string }>();
+  /** ?at=equip : 기구를 고치러 온 사람(운동 탭 · 내 루틴 점검) */
+  const [equipY, setEquipY] = useState<number | null>(null);
   const user = useAuthStore((s) => s.user);
   const patchUser = useAuthStore((s) => s.patchUser);
   const profile = useAppStore((s) => s.profile);
@@ -220,7 +222,7 @@ export default function ProfileEditScreen() {
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <Body toEnd={at === 'food'}>
+        <Body toEnd={at === 'food'} toY={at === 'equip' ? equipY : null}>
           <SectionLabel>신체 정보</SectionLabel>
           <View style={s.grid2}>
             {/* 성별을 바꾸면 맞춘 체형(어깨 · 골반 …)은 버린다 — 다른 성별 몸에 얹으면 어색해진다 */}
@@ -278,7 +280,7 @@ export default function ProfileEditScreen() {
             <Text style={s.optDot}>›</Text>
           </PressableScale>
 
-          <SectionLabel>운동 환경</SectionLabel>
+          <View onLayout={(e) => { const y = e.nativeEvent.layout.y; setEquipY((v) => v ?? y); }}><SectionLabel>운동 환경</SectionLabel></View>
           <View style={s.grid2}>
             <Opt label="헬스장" on={p.env === 'gym'} onPress={() => pickEnv('gym')} />
             <Opt label="홈트레이닝" on={p.env === 'home'} onPress={() => pickEnv('home')} />

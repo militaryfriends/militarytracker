@@ -1,4 +1,4 @@
-import { ReactNode, useRef } from 'react';
+import { ReactNode, useEffect, useRef } from 'react';
 import type { ScrollViewInstance } from 'react-native';
 import {
   Platform,
@@ -59,13 +59,19 @@ export function TopBar({
   );
 }
 
-export function Body({ children, style, tab, toEnd }: { children: ReactNode; style?: StyleProp<ViewStyle>; /** 열 때 한 번 맨 아래를 보인다(맨 아래 칸을 고치러 온 사람) */ toEnd?: boolean; /** 탭 화면 — 떠 있는 탭만큼 아래를 비운다 */ tab?: boolean }) {
+export function Body({ children, style, tab, toEnd, toY }: { children: ReactNode; style?: StyleProp<ViewStyle>; /** 이 높이의 칸을 고치러 온 사람. 높이를 처음 알게 된 때 한 번만 옮긴다 */ toY?: number | null; /** 열 때 한 번 맨 아래를 보인다(맨 아래 칸을 고치러 온 사람) */ toEnd?: boolean; /** 탭 화면 — 떠 있는 탭만큼 아래를 비운다 */ tab?: boolean }) {
   useThemeMode();
   // 안드로이드 전체 화면(edge-to-edge)에서 맨 아래 안내문이 시스템 내비게이션 바에 가려지지 않게(10/31 피드백 7-6)
   const insets = useSafeAreaInsets();
   const tabSpace = useTabSpace();
   const box = useRef<ScrollViewInstance>(null);
   const gone = useRef(!toEnd);
+  const moved = useRef(false);
+  useEffect(() => {
+    if (toY == null || moved.current) return;
+    moved.current = true;
+    setTimeout(() => box.current?.scrollTo({ y: Math.max(0, toY - 8), animated: false }), 60);
+  }, [toY]);
   return (
     <ScrollView
       ref={box}
