@@ -91,8 +91,8 @@ export default function ExerciseDetailScreen() {
           </View>
 
           {/* 영상도 사진도 없는 종목은 위 칸이 이미 크게 말한다 */}
-          {words ? null : <Text style={s.target}>{e.g}</Text>}
-          {GRIP_NOTE[e.id] ? <Text style={s.gripNote}>{GRIP_NOTE[e.id]}</Text> : null}
+          {/* 그립만 다른 종목은 부위 이름 대신 어디에 힘이 더 가는지 한 줄(같은 말을 두 번 하지 않게) */}
+          {GRIP_NOTE[e.id] ? <Text style={s.gripNote}>{GRIP_NOTE[e.id]}</Text> : words ? null : <Text style={s.target}>{e.g}</Text>}
 
           <View style={s.specRow}>
             {/* 레벨을 고른 적 없는 사람(가입 없이 둘러보기)에게 '내 레벨'이라고 하지 않는다(12/24) */}
@@ -242,7 +242,7 @@ const s = themed(() => StyleSheet.create({
   tagDark: { backgroundColor: colors.ink, borderRadius: 7, paddingHorizontal: 8, paddingVertical: 4 },
   tagDarkTxt: { fontSize: 10, color: colors.bg, fontWeight: '800' },
   target: { fontSize: 14, color: colors.mid, marginTop: 12 },
-  gripNote: { fontSize: 14, color: colors.ink, lineHeight: 21, marginTop: 4 },
+  gripNote: { fontSize: 14, color: colors.ink, lineHeight: 21, marginTop: 12 },
 
   specRow: { flexDirection: 'row', gap: 8, marginTop: 14 },
   spec: {
