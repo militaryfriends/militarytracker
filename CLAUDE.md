@@ -401,6 +401,8 @@ npm run secrets:pull     # 금고 → 이 기기
   로그인한 이메일이 명단에 있으면 접속 때 `subStatus({ claim: true, v: OFFER_V })` 로 자동 확인(`sub.waitlist` eligible · none). **인증 메일을 눌렀는지는 보지 않는다**(2027-01-01 출시 첫날, 인증 메일을 안 누른 대기자 64명이 멈춰 있었다). 이메일은 토큰 · Auth 의 것만 쓴다(users 문서의 email 은 본인이 고칠 수 있다). 대기자 현황을 열면 `confirmWaiting` 이 아직 안 물은 사람을 서버에서 대신 확인한다.
   `v` 를 안 보내는 옛 앱(1.1.4 빌드 속 코드)은 이 무료를 '맥스'라고 말해서 하루까지 미룬다(12/26, `offerPure.ts` `holdOffer`). 대기자에게 주는 것이 또 바뀌면 앱 · 서버의 `OFFER_V` 를 같이 올린다.
   **대기자에게 코드를 주지 않는다**(12/25 대표) — 이메일 · 번호가 명단과 맞으면 결제창을 연다. iOS 는 전용 상품 `mt_pro_monthly_wait3m` · `_wait1m`(`WAITLIST_IOS`, 도입 혜택 무료 3개월 · 1개월), Android 는 개발자 지정 혜택(태그). 애플 오퍼 코드 창고(`offerCodes`)는 지웠다.
+- **내 기록**(2027-01-01 대표 "운동 · 식단 기록을 한눈에, 깔끔하게") — `app/history/index.tsx` 달력 하나. 처음은 최근 5주, 화살표로 달마다. 흰 동그라미 = 운동한 날, 빨간 점 = 식단을 적은 날, 날짜를 누르면 그날 기록. 계산 `src/utils/dayBook.ts`, 조각 `src/components/history/`.
+  기기에 없는 앞 달은 서버에서 읽는다(운동 `getWorkoutLogsBefore`, 식단 `getMealsBetween`). 식단은 여기서 고치지 않고 `/tabs/diet?d=날짜` 로 보낸다(30일 안). 내 몸 탭의 숫자 타일 여섯 개와 부위별 막대는 이 화면 맨 아래 '이번 주 부위별 세트'로 옮겨 접어 두었다. 내 몸 탭에 숫자를 다시 늘어놓지 않는다.
 - **인스타 10만 이벤트 코드**(2027-01-01 대표) — 공개 코드 하나(`MF100K`). 새로 온 사람은 1개월 무료로 시작, 1개월 대기자 · 14일 무료 · PREMIUM 이용자는 1개월 더. 3개월 무료를 받은 사람 · MAX 는 대상이 아니다. 위의 '대기자에게 코드를 주지 않는다'(명단 확인용)와는 다른 것이다.
   누구에게 무엇을: `functions/src/eventPure.ts` `eventFor`, 처리: `subscription.ts` `redeemEvent`(코드 문서에 `event: true`). 더 받을 것은 `sub.bonusDays`, 더한 뒤에는 그때의 끝나는 날을 `sub.bonusFrom`. **sub 를 새로 쓰는 곳은 `keepOf(cur)` 로 이 칸들을 지킨다.**
   구글은 서버가 결제일을 미루고(`eventBonus.ts`), 아이폰은 앱이 프로모션 혜택 `event_1m` · `event_1m_wait`(0원 1개월, 상품마다 이름이 다르다) 확인 창을 연다. 애플은 그 1개월이 시작될 때까지 옛 날짜를 주므로 `storePure.ts` 가 한 달을 더해 보인다. **시작 전에 취소하면 1개월도 없어진다** → 해지 화면의 날짜는 `cancelEndsAt(sub)`.

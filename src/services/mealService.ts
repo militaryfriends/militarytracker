@@ -312,6 +312,12 @@ export async function syncMeals(
   }
 }
 
+/** 지난달 식단(내 기록 달력) — 보기만 한다. 한 달은 많아야 300건. 못 읽으면 던진다 */
+export async function getMealsBetween(userId: string, from: string, to: string): Promise<MealRecord[]> {
+  const snap = await withTimeout(getDocsFromServer(query(collection(db, 'meals'), where('userId', '==', userId), where('createdAt', '>=', from), where('createdAt', '<', to), orderBy('createdAt', 'desc'), fsLimit(400))));
+  return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MealRecord, 'id'>) }));
+}
+
 /** 하루에 이보다 많이 적지는 않는다 — 오늘 것만 읽을 때의 상한 */
 const DAY_READ_MAX = 40;
 

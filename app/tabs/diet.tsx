@@ -4,7 +4,7 @@ import {
 } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { FONT, PressableScale, PRESS_SCALE, TYPE } from '../../src/ui';
@@ -100,6 +100,13 @@ export default function DietScreen() {
   const [pickedDate, setPickedDate] = useState<string | null>(null);
   const date = pickedDate ?? today;
   const setDate = useCallback((d: string) => setPickedDate(d === localDate() ? null : d), []);
+  // 내 기록 달력에서 '적기 · 식단 고치기'로 온 날(?d=)
+  const { d: askedDay } = useLocalSearchParams<{ d?: string }>();
+  useEffect(() => {
+    if (!askedDay) return;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(askedDay) && askedDay <= localDate()) setDate(askedDay);
+    router.setParams({ d: undefined });
+  }, [askedDay, setDate]); // eslint-disable-line react-hooks/exhaustive-deps
   // 탭에 돌아올 때 한 번 다시 그린다 — 지금 시각으로 정하는 것(다음에 적을 끼니)이 옛 시각에 머물지 않게
   const [, setFocusTick] = useState(0);
   useFocusEffect(useCallback(() => { setFocusTick((n) => n + 1); }, []));
@@ -250,7 +257,10 @@ export default function DietScreen() {
     <SafeAreaView style={s.root} edges={['top']}>
       <View style={s.topbar}>
         <Text style={s.title}>식단</Text>
-        <Text style={s.meta} numberOfLines={1}>{st.tagline}</Text>
+        <PressableScale hitSlop={8} style={s.book} onPress={() => router.push('/history')} accessibilityRole="button">
+          <Ionicons name="calendar-outline" size={16} color={colors.mid} />
+          <Text style={s.bookTxt}>내 기록</Text>
+        </PressableScale>
       </View>
 
       <KeyboardAvoidingView style={{ flex: 1, paddingBottom: kb }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -333,8 +343,9 @@ const s = themed(() => StyleSheet.create({
     paddingHorizontal: 20, paddingTop: 14, paddingBottom: 8,
   },
   title: { fontSize: 24, fontWeight: '800', color: colors.ink, letterSpacing: -0.5 },
-  // 영어는 목표 이름이 길다 — 한 줄로 줄이고 제목과 겹치지 않게
-  meta: { ...TYPE.meta, color: colors.muted, flexShrink: 1, marginLeft: 12, textAlign: 'right' },
+  // 오늘 탭 '의견' · 내 몸 탭 '설정' 버튼과 같은 모양
+  book: { minHeight: 40, paddingHorizontal: 12, borderRadius: 20, borderWidth: 1, borderColor: colors.line2, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  bookTxt: { fontSize: 12.5, fontWeight: '700', color: colors.mid },
   scroll: { flex: 1 },
   scrollInner: { paddingHorizontal: 16, paddingBottom: 132 },
   empty: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24, gap: 16 },
