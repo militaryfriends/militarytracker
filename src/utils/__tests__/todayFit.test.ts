@@ -354,7 +354,7 @@ test('늘 40분뿐인 사람 — 운동 두 번을 잇달아 같은 시간으로
 
 test('화면 연결 — 끝낸 운동은 시작한 날 것으로 정리한다', () => {
   const store = readFileSync('src/stores/appStore.ts', 'utf8');
-  assert.match(store, /closeSession: \(\) => set\(\(st\) => \(\{ session: null, care: afterWorkout\(st\.care, careDay\(st\.session\?\.startedAt\), localDate\(new Date\(st\.session\?\.startedAt/);
+  assert.match(store, /closeSession: \(prIds\) => set\(\(st\) => \(\{ session: null, lastDone: st\.session\?\.finishingAt \? \{ \.\.\.st\.session, prIds \} : st\.lastDone, care: afterWorkout\(st\.care, careDay\(st\.session\?\.startedAt\), localDate\(new Date\(st\.session\?\.startedAt/);
   // 운동을 시작하는 다른 길(루틴 하루 화면 · 부위 집중 '지금 한 번만')도 무엇이 걸려 있는지 보여 준다
   for (const f of ['app/routine/[routineId]/[dayId].tsx', 'src/components/FocusActions.tsx']) {
     const src = readFileSync(f, 'utf8');

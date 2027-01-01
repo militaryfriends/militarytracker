@@ -18,6 +18,8 @@ import { pickDayOf, type PickedDay } from '../utils/todayDay';
 import { normPtWeek } from '../utils/pt';
 import { NO_CARE, afterWorkout, careDay, fitCtx, fitSession, minsFor, onboardCare, todayOf, withCare, withData, type Care, type SessionFit, type Today } from '../utils/todayFit';
 import { NO_BOOK, normBook, type CoachBook } from '../utils/coachBook';
+import { canResume, reopen } from '../utils/resumeDone';
+import { markCounted, type Counted } from '../utils/logUpload';
 import { onlyIds, onlyOf, type TodayOnly } from '../utils/todayOnly';
 import { NO_LOG, normLog, whyOf, type CareLog, type WhyCut } from '../utils/careLog';
 import { hurtAfter } from '../utils/careFollow';
@@ -93,6 +95,8 @@ export interface SessionState {
   fit?: SessionFit;
   /** [세트 시작]을 누른 세트(12/26, utils/setPhase.ts) — 'N세트 하는 중' 표시에 쓴다. 기기에만. 옛 저장본에는 없다 */
   setOn?: SetOn | null;
+  /** 이어서 하는 운동 — 먼저 끝냈을 때 세운 최고 기록(종목 id). 기기에만 */
+  prIds?: string[];
 }
 
 /** 중단된 세션을 복구할 최대 시간 — 이보다 오래되면 기록만 남기고 닫는다 */
@@ -140,6 +144,10 @@ interface AppState {
   pickedDay: PickedDay | null;
   /** 오늘만 바꾼 운동(12/29) — 저장된 루틴은 그대로. 읽을 때는 todayIds(언제 풀리는지는 utils/todayOnly.ts). 기기에만 둔다 */
   todayOnly: TodayOnly | null;
+  /** 방금 끝낸 운동(2027-01-01) — 실수로 끝내도 그 기록을 이어 적게. 쓸 수 있는지는 utils/resumeDone.ts. 기기에만 둔다 */
+  lastDone: SessionState | null;
+  /** 통계에 센 기록과 그때의 볼륨(utils/logUpload.ts) — 대기열과 같이 로그아웃해도 남긴다 */
+  counted: Counted;
   /** 코치에게 한 말에서 모아 둔 것 · 코치가 이미 물어본 것(12/29, utils/coachBook.ts). 기기에만 둔다 */
   coachBook: CoachBook;
   /** 챙긴 일 — 바꾼 까닭 · 이어받을 일(12/30, utils/careLog.ts). 기기에만 둔다 */
@@ -280,7 +288,11 @@ interface AppState {
   /** 저장할 로그를 만들어 반환. 세션은 아직 지우지 않는다 */
   buildLog: (userId: string) => Omit<WorkoutLog, 'id'> | null;
   /** 저장이 끝난 뒤 세션을 닫는다 */
-  closeSession: () => void;
+  /** prIds = 이번에 세운 최고 기록 — 이어서 다시 끝낼 때 완료 화면에 함께 보인다 */
+  closeSession: (prIds?: string[]) => void;
+  setCounted: (createdAt: string, volume: number) => void;
+  /** 방금 끝낸 운동을 다시 연다 — 다시 끝내면 같은 기록을 덮어쓴다 */
+  resumeDone: () => boolean;
   clearSession: () => void;
   setSummary: (s: SessionSummary | null) => void;
   pruneSession: () => void;
@@ -521,6 +533,8 @@ function partializeState(s: AppState) {
     care: s.care,
     pickedDay: s.pickedDay,
     todayOnly: s.todayOnly,
+    lastDone: s.lastDone,
+    counted: s.counted,
     coachBook: s.coachBook,
     careLog: s.careLog,
     cardioPick: s.cardioPick,
@@ -569,6 +583,8 @@ export const useAppStore = create<AppState>()(
       care: NO_CARE,
       pickedDay: null,
       todayOnly: null,
+      lastDone: null,
+      counted: {},
       coachBook: NO_BOOK,
       careLog: NO_LOG,
       cardioPick: null,
@@ -605,7 +621,7 @@ export const useAppStore = create<AppState>()(
           set({
             leftHere: leave(get().leftHere, get().ownerUid, settingsOf(get())),
             cachedUser: null, profile: null, care: NO_CARE, pickedDay: null, todayOnly: null, coachBook: NO_BOOK, careLog: NO_LOG, cardioPick: null, cardioVals: {}, ptWeek: null, plan: null, planDirtyAt: null, logs: [], weights: [], meals: [],
-            session: null, summary: null, diet: null, chat: [], coachQuota: null, syncMarks: NO_SYNC,
+            session: null, lastDone: null, summary: null, diet: null, chat: [], coachQuota: null, syncMarks: NO_SYNC,
             analysis: null, project: null, checkins: [], onboardSave: null,
           });
         }
@@ -923,8 +939,17 @@ export const useAppStore = create<AppState>()(
       },
 
       // 오늘 운동이 끝났다 — 시간 · 가볍게는 여기까지(다음 운동이 짧아져 있지 않게). 아픈 곳 · 늘 같은 시간은 회원이 끌 때까지 남는다
-      closeSession: () => set((st) => ({ session: null, care: afterWorkout(st.care, careDay(st.session?.startedAt), localDate(new Date(st.session?.startedAt ?? Date.now()))) })),
+      setCounted: (createdAt, volume) => set((st) => ({ counted: markCounted(st.counted, createdAt, volume) })),
+      closeSession: (prIds) => set((st) => ({ session: null, lastDone: st.session?.finishingAt ? { ...st.session, prIds } : st.lastDone, care: afterWorkout(st.care, careDay(st.session?.startedAt), localDate(new Date(st.session?.startedAt ?? Date.now()))) })),
       clearSession: () => set({ session: null, summary: null }),
+      resumeDone: () => {
+        const { session, lastDone, logs } = get();
+        const now = Date.now();
+        if (session || !lastDone || !canResume(lastDone, logs, now)) return false;
+        const log = logs.find((l) => l.createdAt === lastDone.finishingAt);
+        set({ summary: null, session: reopen(lastDone, log?.durationSec ?? 0, now) });
+        return true;
+      },
       setSummary: (summary) => set({ summary }),
 
       pruneSession: () => {
@@ -1016,7 +1041,7 @@ export const useAppStore = create<AppState>()(
         set({
           leftHere: leave(get().leftHere, get().ownerUid, settingsOf(get())),
           ownerUid: null, cachedUser: null, profile: null, care: NO_CARE, pickedDay: null, todayOnly: null, coachBook: NO_BOOK, careLog: NO_LOG, cardioPick: null, cardioVals: {}, ptWeek: null, plan: null, planDirtyAt: null,
-          session: null, summary: null,
+          session: null, lastDone: null, summary: null,
           logs: [], weights: [], meals: [],
           diet: null, dietLoading: false,
           chat: [], chatBusy: false, coachQuota: null,
