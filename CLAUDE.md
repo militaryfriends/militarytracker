@@ -402,6 +402,8 @@ npm run secrets:pull     # 금고 → 이 기기
   `v` 를 안 보내는 옛 앱(1.1.4 빌드 속 코드)은 이 무료를 '맥스'라고 말해서 하루까지 미룬다(12/26, `offerPure.ts` `holdOffer`). 대기자에게 주는 것이 또 바뀌면 앱 · 서버의 `OFFER_V` 를 같이 올린다.
   **대기자에게 코드를 주지 않는다**(12/25 대표) — 이메일 · 번호가 명단과 맞으면 결제창을 연다. iOS 는 전용 상품 `mt_pro_monthly_wait3m` · `_wait1m`(`WAITLIST_IOS`, 도입 혜택 무료 3개월 · 1개월), Android 는 개발자 지정 혜택(태그). 애플 오퍼 코드 창고(`offerCodes`)는 지웠다.
 - **내 기록**(2027-01-01 대표 "운동 · 식단 기록을 한눈에, 깔끔하게") — `app/history/index.tsx` 달력 하나. 처음은 최근 5주, 화살표로 달마다. 흰 동그라미 = 운동한 날, 빨간 점 = 식단을 적은 날, 날짜를 누르면 그날 기록. 계산 `src/utils/dayBook.ts`, 조각 `src/components/history/`.
+- **내 루틴 점검**(2027-01-01 회원 의견) — 운동 탭에는 결론 한 줄, 안(`app/routine/check.tsx`)에 부위별 주간 세트 · 밀기와 당기기 · 하루 시간. 계산 · 기준 · 결론 글은 전부 `src/utils/planCheck.ts`(AI 없음, 근거는 `src/data/sources.ts`). 점검과 '직접 고르기'는 누구나, 추천 종목은 `routine_reco`, 코치에게 묻기는 `ai_coach`. 아픈 곳이 있으면 더 하라고 하지 않는다. 기준을 바꾸면 앱이 짜 준 주 3일 이상 루틴에 '적다 · 많다'가 나오지 않는지 `planCheck0101.test.ts` 가 본다. 집 주 4일 자동 구성만 당기는 날이 없어 '밀기가 많다'로 나온다(알려진 것).
+- **루틴 직접 만들기**(2027-01-01) — `app/routine/new.tsx` · `src/utils/ownRoutine.ts`. 규칙이 planSrc 로 AI · LOCAL · PRESET 만 받아서 LOCAL 로 저장하고, 직접 만든 표시는 `planReason`(`OWN_REASON`, `isOwn`)에 둔다. 쓰던 것은 기기에만(`mt-own-routine:{uid}`).
   기기에 없는 앞 달은 서버에서 읽는다(운동 `getWorkoutLogsBefore`, 식단 `getMealsBetween`). 식단은 여기서 고치지 않고 `/tabs/diet?d=날짜` 로 보낸다(30일 안). 내 몸 탭의 숫자 타일 여섯 개와 부위별 막대는 이 화면 맨 아래 '이번 주 부위별 세트'로 옮겨 접어 두었다. 내 몸 탭에 숫자를 다시 늘어놓지 않는다.
 - **인스타 10만 이벤트 코드**(2027-01-01 대표) — 공개 코드 하나(`MF100K`). 새로 온 사람은 1개월 무료로 시작, 1개월 대기자 · 14일 무료 · PREMIUM 이용자는 1개월 더. 3개월 무료를 받은 사람 · MAX 는 대상이 아니다. 위의 '대기자에게 코드를 주지 않는다'(명단 확인용)와는 다른 것이다.
   누구에게 무엇을: `functions/src/eventPure.ts` `eventFor`, 처리: `subscription.ts` `redeemEvent`(코드 문서에 `event: true`). 더 받을 것은 `sub.bonusDays`, 더한 뒤에는 그때의 끝나는 날을 `sub.bonusFrom`. **sub 를 새로 쓰는 곳은 `keepOf(cur)` 로 이 칸들을 지킨다.**
@@ -417,6 +419,7 @@ npm run secrets:pull     # 금고 → 이 기기
   자동 갱신 중인 스토어 구독은 만료일 뒤 3일까지 열어 두고(`RENEW_LEEWAY_MS`), 서버(`requirePro` · `subStatus`)가 `storeCheckDue` 때(살아 있으면 12시간, 지났거나 끝났으면 10분) RevenueCat 에 스스로 묻는다. 앱은 켤 때 · 돌아올 때 `session.ts` `recheckSub`.
   기기의 구매를 올리는 `syncStorePurchases`(RevenueCat `syncPurchases`)는 **구매 복원과 같다** — 스토어 구독이 지금 로그인한 계정으로 옮겨진다. 그래서 결제창을 연 계정에만 부른다(`storeWait.ts` `storeAsk`).
   **RevenueCat 이 답하지 않은 날에는 만료로 적지 않는다.** `sub` 는 통째로 바꿔 쓴다(`REPLACE_SUB`) — 지킬 칸(`waitlist*` · `maxUntil`)을 새 값에 다 담을 것.
+- **이미 다른 계정이 받은 사전 신청**(2027-01-01) — `subStatus` 는 오류(409) 대신 보통 답에 `waitlistBlock: 'other' | 'spent'` 를 얹는다. 앱은 `src/stores/waitBlock.ts` 에 두고 홈(`WaitlistNote`)과 번호 창이 까닭을 말한다. 어느 계정인지는 서버도 앱도 말하지 않는다. `sub.waitlist` 에는 적지 않아 그 계정이 비우면 다음에 저절로 확인된다.
 - **구독 안내 창**(12/26 대표) — 무료로 쓰는 사람이 막힌 순간 넷에만 뜬다: 같은 부위 자세를 네 개째 보고 목록으로 돌아옴 · 같은 종목을 7일 안에 세 번째 봄 ·
   최고 기록을 세운 운동을 마침 · 저녁까지 적었는데 단백질이 20g 이상 모자람. 규칙은 `src/utils/subNudge.ts`(시험 `subNudge1226.test.ts`), 저장 · 상태는
   `src/services/subNudge.ts`, 창은 `src/components/SubNudge.tsx`(뿌리에 얹는 View, **Modal 로 바꾸지 말 것**). 7일에 한 번, 세 번 닫으면 30일을 쉰다.

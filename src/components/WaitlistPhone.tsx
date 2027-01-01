@@ -25,6 +25,7 @@ import { askSupport } from '../utils/contact';
 import { hiddenMail } from '../utils/socialLogin';
 import { auth } from '../services/firebase';
 import { useAuthStore } from '../stores/authStore';
+import { useWaitBlock, waitBlockOf } from '../stores/waitBlock';
 import type { Subscription } from '../types';
 import { useAppLocked } from '../stores/lockStore';
 import { usePopup } from '../stores/popupStore';
@@ -56,7 +57,9 @@ export function WaitlistPhoneSheet({ open, onClose, onFound, onNext }: {
     if (!open) return;
     setErr('');
     setFound(null);
-    setHelp(null);
+    // 이 이메일의 신청을 이미 다른 계정이 받았으면 그 말부터 한다. 다른 번호로 또 신청했을 수 있어 번호 칸은 그대로 둔다
+    const why = waitBlockOf(auth.currentUser?.uid);
+    setHelp(why === 'other' ? 'taken' : why);
     // 켤 때 못 물었으면(인터넷 끊김 등) 로그인한 이메일부터 확인한다. 답은 아래 효과가 받는다
     if (auth.currentUser?.email && !useAuthStore.getState().user?.sub?.waitlist) {
       refreshSub({ claim: true }).then((next) => { if (next) onFound(next); }).catch(() => {});
@@ -103,6 +106,7 @@ export function WaitlistPhoneSheet({ open, onClose, onFound, onNext }: {
   }
 
   const mail = auth.currentUser?.email ?? '';
+  const block = useWaitBlock((st) => (st.uid && st.uid === auth.currentUser?.uid ? st.why : null));
   const ask = () => {
     onClose();
     setTimeout(() => askSupport('사전 신청 혜택 확인', t('사전 신청 때 적은 이메일이나 번호: \n로그인한 이메일: {mail}', { mail: mail || '-' })), AFTER_CLOSE_MS);
@@ -140,7 +144,9 @@ export function WaitlistPhoneSheet({ open, onClose, onFound, onNext }: {
           ) : (
             <>
               <Text style={s.title}>휴대폰 번호로 확인하기</Text>
-              <Text style={s.sub}>{mail && !hiddenMail(mail) && sub?.waitlist === 'none'
+              <Text style={s.sub}>{block === 'other' ? '로그인한 이메일의 사전 신청은 이미 다른 계정에서 확인됐어요.'
+                : block === 'spent' ? '로그인한 이메일의 사전 신청은 이미 무료 혜택을 시작했어요.'
+                : mail && !hiddenMail(mail) && sub?.waitlist === 'none'
                 ? t('{mail}은 명단에 없어요. 사전 신청할 때 적은 번호를 넣어 주세요.', { mail })
                 : '사전 신청할 때 적은 번호를 넣어 주세요. 명단에 있으면 무료 혜택이 바로 확인돼요.'}</Text>
               <TextInput
@@ -152,7 +158,7 @@ export function WaitlistPhoneSheet({ open, onClose, onFound, onNext }: {
                 keyboardType="phone-pad"
                 textContentType="telephoneNumber"
                 autoComplete="tel"
-                autoFocus
+                autoFocus={!block}
                 {...doneKey()}
                 onSubmitEditing={submit}
                 accessibilityLabel={t('휴대폰 번호')}

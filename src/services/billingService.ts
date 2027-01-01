@@ -30,6 +30,7 @@ import { OFFER_V, OFFER_TAG, WAITLIST_IOS, offerOf } from '../utils/waitlistOffe
 import { maxWaitMonths, type MaxWaitDeal } from '../utils/maxWait';
 import { bonusStep } from '../utils/eventBonus';
 import { setOfferUsed } from './offerUsed';
+import { blockInError, setWaitBlock } from '../stores/waitBlock';
 import { storeErrorCode } from '../utils/storeError';
 import { askAgain, callText } from '../utils/callError';
 import { opened, storeAsk, waitMark, type Want } from '../utils/storeWait';
@@ -172,11 +173,16 @@ async function attachExisting(uid: string, want: Want, undo: () => Promise<void>
 
 /** 서버가 보는 현재 구독 상태. claim: 대기자 명단(가입 이메일)도 확인한다 */
 export async function refreshSub(opts?: { claim?: boolean }): Promise<Subscription | null> {
+  const uid = auth.currentUser?.uid;
   try {
     const call = httpsCallable(functions, 'subStatus', { timeout: 15_000 });
     const res = await askAgain(() => call(opts?.claim ? { claim: true, v: OFFER_V } : {}));
-    return normalizeSub((res.data as { sub?: unknown })?.sub);
-  } catch {
+    const d = res.data as { sub?: unknown; waitlistBlock?: unknown } | undefined;
+    if (opts?.claim) setWaitBlock(uid, d?.waitlistBlock);
+    return normalizeSub(d?.sub);
+  } catch (e) {
+    const why = opts?.claim ? blockInError(e) : null;
+    if (why) setWaitBlock(uid, why);
     // 함수 미배포·오프라인 — 기존 상태를 유지한다
     return null;
   }

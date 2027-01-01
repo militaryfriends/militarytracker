@@ -2,7 +2,7 @@ import { prescription, repsText, sessionMinutes } from '../../src/utils/prescrip
 import { LoadingSkeleton } from '../../src/components/LoadingSkeleton';
 import { PlanRetry } from '../../src/components/PlanRetry';
 import { hasHydrated } from '../../src/stores/appStore';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   View, ScrollView, StyleSheet, ActivityIndicator, Modal,
 } from 'react-native';
@@ -44,6 +44,8 @@ import { addonSkip } from '../../src/utils/addonFilter';
 import { t, tr } from '../../src/i18n';
 import { ExercisePicker } from '../../src/components/SessionPlayer';
 import { dayForPart, moveInDay } from '../../src/utils/planEdit';
+import { checkPlan, checkWords } from '../../src/utils/planCheck';
+import { isOwn, OWN_REASON } from '../../src/utils/ownRoutine';
 import { MAX_DAY_CARDIO, addCardio, removeCardio } from '../../src/utils/cardioDay';
 import { useCardioRec, useDayCardio } from '../../src/hooks/useCardio';
 import { CardioRow } from '../../src/components/CardioRow';
@@ -252,6 +254,10 @@ export default function PlanScreen() {
   const cRec = useCardioRec(fit.today.pain);
   const cardio = useDayCardio(Math.min(activeDay, (plan?.days.length ?? 1) - 1), cRec, fit.today.pain);
 
+  // 언어를 바꾸면 글도 바뀌게 글은 그릴 때 만든다
+  const checked = useMemo(() => (plan?.days.length ? checkPlan(plan, lv, restPrefs) : null), [plan, lv, restPrefs]);
+  const check = checked ? checkWords(checked) : null;
+
   const planChecked = useAuthStore((st) => st.planChecked);
   const loading = !plan && (hydrating || !planChecked || !hasHydrated());
   // 서버에서 플랜을 못 읽었다(12/21) — 자리 표시만 끝없이 보이지 않게 알리고 다시 읽게 한다
@@ -281,6 +287,9 @@ export default function PlanScreen() {
             <PressableScale style={s.emptyBtn} onPress={() => router.push('/routine')}>
               <Text style={s.emptyBtnTxt}>루틴 라이브러리</Text>
             </PressableScale>
+            <PressableScale hitSlop={8} onPress={() => router.push('/routine/new')} accessibilityRole="button">
+              <Text style={s.emptyLink}>직접 만들기</Text>
+            </PressableScale>
           </View>
         </View>
       </SafeAreaView>
@@ -302,7 +311,7 @@ export default function PlanScreen() {
         <PressableScale hitSlop={8} style={s.topLink}
           onPress={() => (routine ? router.push(`/routine/${routine.id}`) : router.push('/routine'))}
           accessibilityRole="button" accessibilityLabel={routine ? t('{name} 루틴 보기', { name: routine.name }) : t('루틴 둘러보기')}>
-          <Text style={s.topLinkTxt} numberOfLines={1}>{routine ? routine.name : SRC_LABEL[plan.planSrc] ?? '맞춤 구성'} ›</Text>
+          <Text style={s.topLinkTxt} numberOfLines={1}>{routine ? routine.name : isOwn(plan) ? OWN_REASON : SRC_LABEL[plan.planSrc] ?? '맞춤 구성'} ›</Text>
         </PressableScale>
       </View>
       <WorkoutSwitch value="plan" />
@@ -441,6 +450,17 @@ export default function PlanScreen() {
           <Text style={s.addMoreTxt}>+ 부위 집중 루틴 붙이기</Text>
         </PressableScale>
 
+        {/* 내 루틴 점검(2027-01-01) : 여기에는 결론 한 줄만. 막대 · 시간 · 추천은 안에 있다 */}
+        {check ? (
+          <PressableScale scaleTo={PRESS_SCALE.card} style={s.check} onPress={() => router.push('/routine/check')} accessibilityRole="button" accessibilityLabel={[t('내 루틴 점검'), check.title].join(', ')}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.checkTitle}>내 루틴 점검</Text>
+              <Text noTr style={s.checkSub}>{check.title}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+          </PressableScale>
+        ) : null}
+
         <Text style={s.regenLabel}>루틴 바꾸기</Text>
         <View style={s.regenRow}>
           <GhostBtn
@@ -470,7 +490,10 @@ export default function PlanScreen() {
             </PressableScale>
           </View>
         ) : null}
-        <GhostBtn label="다른 루틴 둘러보기" onPress={() => router.push('/routine')} style={{ marginTop: 10 }} />
+        <View style={s.regenRow}>
+          <GhostBtn label="다른 루틴 둘러보기" onPress={() => router.push('/routine')} style={{ flex: 1 }} />
+          <GhostBtn label="직접 만들기" onPress={() => router.push('/routine/new')} style={{ flex: 1 }} />
+        </View>
 
         {/* 부위별 운동 정리 — 오늘 탭에서 옮겨 왔다(11/28) */}
         <LibrarySection />
@@ -527,6 +550,7 @@ const s = themed(() => StyleSheet.create({
   emptyBox: { alignItems: 'center', gap: 16, padding: 20 },
   emptyTxt: { color: colors.muted, fontSize: 14, textAlign: 'center', lineHeight: 22 },
   emptyBtn: { backgroundColor: colors.red, borderRadius: 26, paddingHorizontal: 22, paddingVertical: 12 },
+  emptyLink: { color: colors.ink, fontSize: 14, fontWeight: '700', textDecorationLine: 'underline' },
   emptyBtnTxt: { color: colors.onRed, fontSize: 14, fontWeight: '700' },
 
   topLink: { minHeight: 44, justifyContent: 'center', maxWidth: '60%' },
@@ -596,6 +620,12 @@ const s = themed(() => StyleSheet.create({
   },
   addonTxt: { flex: 1, fontSize: 13, fontWeight: '600', color: colors.mid },
   addonOff: { fontSize: 13, fontWeight: '700', color: colors.ink },
+  check: {
+    flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 64, marginTop: 14, paddingVertical: 12, paddingHorizontal: 16,
+    borderRadius: 16, backgroundColor: colors.panel2,
+  },
+  checkTitle: { fontSize: 14.5, fontWeight: '700', color: colors.ink },
+  checkSub: { fontSize: 13, color: colors.mid, marginTop: 3, lineHeight: 18 },
   addMore: { minHeight: 44, justifyContent: 'center', alignItems: 'center', marginTop: 6 },
   addMoreTxt: { fontSize: 13, fontWeight: '700', color: colors.mid },
   regenRow: { flexDirection: 'row', gap: 10, marginTop: 10 },
