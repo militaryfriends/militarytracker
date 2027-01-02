@@ -21,7 +21,7 @@ export interface ScreenSet { w: number; r: number; s?: number; /** 적힌 세트
 export interface ScreenEx { name: string; sets: ScreenSet[]; count?: number; vol?: number; unit?: 'kg' | 'lb'; sum?: true }
 export interface ScreenCardio { name: string; min: number; km?: number; kmh?: number; inc?: number; lv?: number; watt?: number }
 /** when: 날짜가 적힌 글자 그대로('3일 전' · 'Monday' · '12월 28일 (월)') — 해 · 오늘에서 며칠 전인지는 앱이 셈한다 */
-export interface ScreenDay { y: number | null; m: number | null; d: number | null; when?: string; title?: string; min?: number; unit?: 'kg' | 'lb'; exs: ScreenEx[]; cardio?: ScreenCardio[] }
+export interface ScreenDay { y: number | null; m: number | null; d: number | null; when?: string; title?: string; min?: number; unit?: 'kg' | 'lb'; exs: ScreenEx[]; cardio?: ScreenCardio[]; /** 그날 적힌 몸무게 */ bw?: number }
 
 const within = (x: unknown, min: number, max: number): number | null => (typeof x === 'number' && Number.isFinite(x) && x >= min && x <= max ? x : null);
 const text = (x: unknown, max: number): string => (typeof x === 'string' ? x.replace(/\s+/g, ' ').trim().slice(0, max) : '');
@@ -55,11 +55,12 @@ export function normalizeScreens(raw: unknown): ScreenDay[] {
       const mi = within(c.mi, 0.01, 250), km = within(c.km, 0.01, 400) ?? (mi ? Math.round(mi * 160.9344) / 100 : null), kmh = within(c.kmh, 1, 60), inc = within(c.inc, 0.1, 40), lv = within(c.lv, 1, 25), watt = within(c.watt, 10, 1000);
       cardio.push({ name, min, ...(km ? { km } : {}), ...(kmh ? { kmh } : {}), ...(inc !== null ? { inc } : {}), ...(lv ? { lv } : {}), ...(watt ? { watt } : {}) });
     }
-    if (!exs.length && !cardio.length) continue;
+    const bw = within(d.bw, 20, 600);
+    if (!exs.length && !cardio.length && !bw) continue;
     const m = within(d.m, 1, 12), day = within(d.d, 1, 31), min = within(d.min, 1, 600), title = text(d.title, 40), when = text(d.when, 40), unit = unitOf(d.unit);
     out.push({
       y: within(d.y, 2000, 2100) ?? within(d.y, 0, 99), m: m === null ? null : Math.round(m), d: day === null ? null : Math.round(day), ...(when ? { when } : {}),
-      ...(title ? { title } : {}), ...(min ? { min: Math.round(min) } : {}), ...(unit ? { unit } : {}), exs, ...(cardio.length ? { cardio } : {}),
+      ...(title ? { title } : {}), ...(min ? { min: Math.round(min) } : {}), ...(unit ? { unit } : {}), exs, ...(cardio.length ? { cardio } : {}), ...(bw ? { bw } : {}),
     });
   }
   return out;
@@ -81,6 +82,7 @@ export const SCREENS_SCHEMA = obj({
       n: str, u: str, sum: { type: 'boolean' },
       sets: list(obj({ i: num, w: maybe, r: maybe, s: num, done: { type: ['boolean', 'null'] } })), count: num, vol: num,
     })),
+    bw: num,
     cardio: list(obj({ n: str, min: num, km: num, mi: num, kmh: num, inc: num, lv: num, watt: num })),
   })),
 });
@@ -117,6 +119,8 @@ ex — 종목마다 하나
 - 몇 세트인지가 한 줄에 같이 적혀 있으면 그만큼 되풀이해 적고 sum 은 true. "60kg x 10회 x 3세트", "4 Sets · 12 Reps · 25 lb", "5×5 200lb"(5세트 5회 200lb)가 그렇다. 세트마다 줄이 따로 있으면 sum 은 false.
 - 같은 종목의 요약 한 줄과 자세한 세트가 둘 다 보이면 자세한 세트만 적는다.
 - 세트마다의 숫자가 없고 "4세트 · 1,200kg" 처럼 합계만 보이면 sets 는 빈 배열, count 에 세트 수, vol 에 그 종목의 총 무게(없으면 0). 세트 줄이 보이면 count · vol 은 0.
+
+bw — 그날 적힌 몸무게(체중) 숫자, 없으면 0. 들어 올린 무게가 아니다. 목표 체중 · 골격근량 · 체지방은 옮기지 않는다. 날마다 몸무게만 적힌 화면이면 ex 는 빈 배열로 두고 날마다 bw 만 적는다.
 
 cardio — 유산소(달리기 · 걷기 · 러닝머신 · 자전거 · 천국의 계단 · 로잉 · 일립티컬 · 수영 · 등산)는 ex 가 아니라 여기에. 없으면 빈 배열
 - n 적힌 이름, min 한 시간(분, "34:21" 은 34.35), km 거리(mi 는 마일로 적혀 있을 때), kmh 시속(km), inc 경사(%), lv 계단 단계, watt 와트. 안 적힌 것은 0(셈해서 채우지 않는다).

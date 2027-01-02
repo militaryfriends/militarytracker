@@ -14,14 +14,14 @@ import { normalizeLog, withTimeout } from './workoutService';
 import { persistLog } from './sync';
 import { useAppStore } from '../stores/appStore';
 import { useAuthStore } from '../stores/authStore';
-import { LOGS_KEEP, stableDocId } from '../utils/merge';
+import { LOGS_KEEP, mergeByCreatedAt, stableDocId } from '../utils/merge';
 import { touchLogs } from './editLog';
 import { prLost, statsAdd, statsDrop, type PhotoDay } from '../utils/importLog';
 import { shift } from '../utils/importText';
 import { askAgain, callText } from '../utils/callError';
 import { showAlert } from '../utils/alert';
 import { t } from '../i18n';
-import type { WorkoutLog } from '../types';
+import type { WeightRecord, WorkoutLog } from '../types';
 
 type NewLog = Omit<WorkoutLog, 'id'>;
 const logsAt = (x: NewLog) => doc(db, 'workoutLogs', stableDocId(x.userId, x.createdAt));
@@ -86,6 +86,47 @@ export async function saveImport(uid: string, logs: readonly NewLog[], onProgres
   return { saved, left };
 }
 
+// ─── 몸무게 ────────────────────────────────────────────────────────────────
+const bodyAt = (x: Omit<WeightRecord, 'id'>) => doc(db, 'weights', stableDocId(x.userId, x.createdAt!));
+/** 이 날짜들 사이에 이미 적힌 몸무게의 날짜(서버 + 기기) — 그날 것은 새로 넣지 않는다 */
+export async function bodyDays(uid: string, from: string, to: string): Promise<Set<string>> {
+  const have = new Set(useAppStore.getState().weights.map((w) => w.date));
+  let end = dayStart(shift(to, 2));
+  for (let i = 0; i < 10; i++) {
+    const snap = await withTimeout(getDocsFromServer(query(collection(db, 'weights'), where('userId', '==', uid), where('createdAt', '>=', dayStart(shift(from, -1))), where('createdAt', '<', end), orderBy('createdAt', 'desc'), fsLimit(300))), 15_000);
+    snap.docs.forEach((d) => have.add(String(d.get('date'))));
+    if (snap.docs.length < 300) break;
+    end = String(snap.docs[snap.docs.length - 1].get('createdAt'));
+  }
+  return have;
+}
+/** 몸무게 넣기 — 그날 낮 12시에 놓는다(오늘이면 지금보다 앞). 다 못 넣으면 던진다(같은 문서 id 라 다시 눌러도 겹치지 않는다) */
+export async function saveBodies(uid: string, list: readonly { date: string; kg: number }[], imp: string): Promise<number> {
+  const rows = list.map(({ date, kg }): Omit<WeightRecord, 'id'> => {
+    const [y, m, d] = date.split('-').map(Number);
+    return { userId: uid, date, kg, createdAt: new Date(Math.min(new Date(y, m - 1, d, 12).getTime(), Date.now() - 60_000)).toISOString(), src: 'import', imp };
+  });
+  for (let i = 0; i < rows.length; i += CHUNK) {
+    const batch = writeBatch(db);
+    rows.slice(i, i + CHUNK).forEach((x) => batch.set(bodyAt(x), x));
+    await withTimeout(batch.commit(), 25_000);
+  }
+  const st = useAppStore.getState();
+  st.setWeights(mergeByCreatedAt(rows.map((x) => ({ id: stableDocId(uid, x.createdAt!), ...x })), st.weights, Math.max(30, st.weights.length)));
+  return rows.length;
+}
+async function dropBodies(uid: string, imp: string): Promise<number> {
+  const snap = await withTimeout(getDocsFromServer(query(collection(db, 'weights'), where('userId', '==', uid), where('imp', '==', imp))), 15_000);
+  for (let i = 0; i < snap.docs.length; i += CHUNK) {
+    const batch = writeBatch(db);
+    snap.docs.slice(i, i + CHUNK).forEach((d) => batch.delete(d.ref));
+    await withTimeout(batch.commit(), 25_000);
+  }
+  const st = useAppStore.getState();
+  if (snap.docs.length) st.setWeights(st.weights.filter((w) => w.imp !== imp));
+  return snap.docs.length;
+}
+
 /** 지우기(가져온 것 · 직접 적은 것) — 개인 기록이 그 안에서 나왔으면 남은 기록으로 다시 셈한다 */
 async function drop(uid: string, gone: readonly WorkoutLog[]): Promise<void> {
   for (let i = 0; i < gone.length; i += CHUNK) {
@@ -136,7 +177,7 @@ export async function replaceLog(uid: string, old: WorkoutLog, next: NewLog): Pr
 
 // ─── 가져온 묶음 ───────────────────────────────────────────────────────────
 /** 언제 며칠치를 가져왔는지 — 이 기기에만. 되돌리기에 쓴다 */
-export interface ImportNote { imp: string; at: string; days: number; from: string; to: string }
+export interface ImportNote { imp: string; at: string; /** 운동한 날 */ days: number; from: string; to: string; /** 몸무게 */ bodies?: number }
 const KEY = (uid: string) => `mt-imports:${uid}`;
 export async function importNotes(uid: string): Promise<ImportNote[]> {
   try { const x = JSON.parse((await AsyncStorage.getItem(KEY(uid))) ?? '[]') as ImportNote[]; return Array.isArray(x) ? x : []; } catch { return []; }
@@ -145,19 +186,20 @@ export async function noteImport(uid: string, n: ImportNote): Promise<void> {
   const all = (await importNotes(uid)).filter((x) => x.imp !== n.imp);
   await AsyncStorage.setItem(KEY(uid), JSON.stringify([n, ...all].slice(0, 10))).catch(() => {});
 }
-/** 그때 가져온 것을 모두 지운다. 지운 날 수 */
-export async function undoImport(uid: string, imp: string): Promise<number> {
+/** 그때 가져온 것을 모두 지운다. 지운 운동과 몸무게 수 */
+export async function undoImport(uid: string, imp: string): Promise<{ logs: number; bodies: number }> {
   const gone = await read(uid, where('imp', '==', imp));
   if (gone.length) await drop(uid, gone);
+  const bodies = await dropBodies(uid, imp);
   const all = (await importNotes(uid)).filter((x) => x.imp !== imp);
   await AsyncStorage.setItem(KEY(uid), JSON.stringify(all)).catch(() => {});
-  return gone.length;
+  return { logs: gone.length, bodies };
 }
 
 // ─── 화면 → 글자(서버 aiCoach 의 screens 갈래) ─────────────────────────────
 const CONSENT = (uid: string) => `mt-screens-consent-v1:${uid}`;
 export const screensConsentText = () =>
-  t('고른 영상 · 캡처에서 골라낸 화면이나 붙여 넣은 글이 외부 AI 서비스(Anthropic, 미국)로 전송되어, 거기 적힌 날짜 · 종목 · 무게 · 횟수를 옮겨 적는 데에만 쓰입니다.\n\n영상은 폰 밖으로 나가지 않고, 보낸 화면과 글은 저장하지 않습니다. 이름 · 전화번호 같은 개인정보는 나오지 않게 해 주세요.');
+  t('고른 영상 · 캡처에서 골라낸 화면이나 붙여 넣은 글이 외부 AI 서비스(Anthropic, 미국)로 전송되어, 거기 적힌 날짜 · 종목 · 무게 · 횟수 · 시간 · 거리 · 몸무게를 옮겨 적는 데에만 쓰입니다.\n\n영상은 폰 밖으로 나가지 않고, 보낸 화면과 글은 저장하지 않습니다. 이름 · 전화번호 같은 개인정보는 나오지 않게 해 주세요.');
 export async function askScreensConsent(): Promise<boolean> {
   const uid = auth.currentUser?.uid;
   if (!uid) return false;

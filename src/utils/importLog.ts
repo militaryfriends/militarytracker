@@ -115,7 +115,7 @@ export const knownEx = (name: string): 'load' | 'body' | null => {
 
 // ─── 화면(녹화 · 캡처)에서 읽은 것 ────────────────────────────────────────
 /** 서버가 돌려준 하루(functions/src/workoutPhoto.ts ScreenDay) — 적힌 그대로라 해 · 달이 비어 있거나 '3일 전' 같은 말(when)일 수 있다 */
-export interface PhotoDay extends WhenBits { y: number | null; m: number | null; d: number | null; title?: string; min?: number; unit?: 'kg' | 'lb'; exs: RawEx[]; cardio?: RawCardio[] }
+export interface PhotoDay extends WhenBits { y: number | null; m: number | null; d: number | null; title?: string; min?: number; unit?: 'kg' | 'lb'; exs: RawEx[]; cardio?: RawCardio[]; bw?: number }
 
 const sameSet = (a: RawSet, b: RawSet) => a.w === b.w && a.r === b.r && (a.s ?? 0) === (b.s ?? 0);
 const keyOf = (name: string) => name.normalize('NFC').toLowerCase().replace(/[\s()·\-_/]/g, '');
@@ -161,6 +161,7 @@ export function joinScreens(screens: readonly (readonly PhotoDay[] | null)[], to
   // 해는 모든 화면의 차례를 함께 봐야 안다
   const flat = screens.flatMap((x) => x ?? []);
   const dates = datesIn(flat, today, shot), usual = unitIn(screens);
+  const body = (p: PhotoDay): number => ((p.unit ?? usual) === 'lb' ? toKg(p.bw!) : p.bw!);
   let last: RawDay | null = null, lastName = '', at = 0;
   for (const days of screens) {
     // 못 읽은 묶음(null)이나 기록이 없는 화면을 지나면 이어지지 않는다 — 그 뒤의 날짜 없는 세트를 앞 날에 붙이면 틀린 기록이 된다
@@ -182,19 +183,19 @@ export function joinScreens(screens: readonly (readonly PhotoDay[] | null)[], to
       if (into) {
         for (const x of exs) into.exs = addEx(into.exs, x, true);
         for (const c of p.cardio ?? []) if (!into.cardio?.some((y) => sameRun(y, c))) into.cardio = [...(into.cardio ?? []), c];
-        into.title ??= p.title; into.min ??= p.min;
+        into.title ??= p.title; into.min ??= p.min; if (p.bw) into.bw ??= body(p);
         last = into;
         return;
       }
       const day: RawDay = {
         date: ok, ...(ok && !(p.m && p.d) ? { rel: true as const } : {}), ...(p.title ? { title: p.title } : {}), ...(p.min ? { min: p.min } : {}),
-        exs: exs.reduce<RawEx[]>((a, x) => addEx(a, x, false), []), ...(p.cardio?.length ? { cardio: [...p.cardio] } : {}),
+        exs: exs.reduce<RawEx[]>((a, x) => addEx(a, x, false), []), ...(p.cardio?.length ? { cardio: [...p.cardio] } : {}), ...(p.bw ? { bw: body(p) } : {}),
       };
       out.push(day);
       last = day;
     });
   }
-  return out.filter((d) => d.exs.length || d.cardio?.length);
+  return out.filter((d) => d.exs.length || d.cardio?.length || d.bw);
 }
 /** 이름이 안 보이는 세트는 어느 종목인가. next: 바로 아래에 보이는 종목, carried: 앞 화면 맨 끝의 종목 */
 function lostName(into: RawDay | null, x: RawEx, next: string | undefined, carried: string): string {
@@ -213,7 +214,7 @@ export function unitIn(screens: readonly (readonly PhotoDay[] | null)[]): 'kg' |
   const days = screens.flatMap((x) => x ?? []);
   const said = days.flatMap((d) => [d.unit, ...d.exs.map((x) => x.unit)]).filter(Boolean);
   if (said.length) return said.filter((x) => x === 'lb').length * 2 > said.length ? 'lb' : 'kg';
-  return days.some((d) => d.exs.some((x) => x.sets.some((s) => s.w > 0) || x.vol)) ? null : 'kg';
+  return days.some((d) => d.bw || d.exs.some((x) => x.sets.some((s) => s.w > 0) || x.vol)) ? null : 'kg';
 }
 const noonOf = (date: string) => { const [y, m, d] = date.split('-').map(Number); return new Date(y, m - 1, d, 12).getTime(); };
 /** 파운드 → kg, 소수 한 자리 */
@@ -339,6 +340,19 @@ export function logsOf(d: DayDraft, o: Parameters<typeof logOf>[1]): NewLog[] {
     exercises: [{ id: c.id ?? CARDIO_OTHER, sets: 1, volume: 0, ...(c.vals ? { cardio: { steps: [{ ...c.vals, min: c.min }] } } : {}) }],
   }))];
 }
+/** 옮겨 올 몸무게 — 하루에 하나(나중 것), 사람 몸무게로 볼 수 있는 것만. had: 이미 적힌 날은 뺀다 */
+export function bodiesOf(days: readonly RawDay[], o: { lb?: boolean; today: string; had: ReadonlySet<string> }): { list: { date: string; kg: number }[]; skipped: number } {
+  const by = new Map<string, number>();
+  for (const d of days) {
+    if (!d.date || !d.bw || d.date > o.today) continue;
+    const kg = Math.round((o.lb ? toKg(d.bw) : d.bw) * 10) / 10;
+    if (kg >= 30 && kg <= 250) by.set(d.date, kg);
+  }
+  const all = [...by.entries()].map(([date, kg]) => ({ date, kg })).sort((a, b) => (a.date < b.date ? 1 : -1));
+  const list = all.filter((x) => !o.had.has(x.date));
+  return { list, skipped: all.length - list.length };
+}
+
 /** 저장된 기록 → 다시 고칠 수 있는 하루 */
 export const draftFromLog = (l: WorkoutLog): DayDraft => (l.dayIdx === CARDIO_DAY_IDX ? {
   date: l.date, title: '', min: null, exs: [],

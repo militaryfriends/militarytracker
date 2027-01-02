@@ -25,9 +25,12 @@ import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { useAppLocked } from '../../src/stores/lockStore';
 import { usePopup } from '../../src/stores/popupStore';
-import { askScreensConsent, importNotes, logsBetween, noteImport, readScreens, saveImport, ScreensFull, screensOn, undoImport, type ImportNote, type ScreensOn } from '../../src/services/importLogs';
-import { already, cardioLine, draftOf, draftTitle, joinScreens, knownEx, loadedNames, logsOf, matchEx, ready, setsIn, unitIn, type DayDraft, type PhotoDay } from '../../src/utils/importLog';
+import { askScreensConsent, bodyDays, importNotes, logsBetween, noteImport, readScreens, saveBodies, saveImport, ScreensFull, screensOn, undoImport, type ImportNote, type ScreensOn } from '../../src/services/importLogs';
+import { already, bodiesOf, cardioLine, draftOf, draftTitle, joinScreens, knownEx, loadedNames, logsOf, matchEx, ready, setsIn, unitIn, type DayDraft, type PhotoDay } from '../../src/utils/importLog';
 import { readCsv, readText, shift, type RawDay, type RawImport } from '../../src/utils/importText';
+import { hasAny, type OwnDraft } from '../../src/utils/ownRoutine';
+import { routineFrom } from '../../src/utils/routineFrom';
+import { loadOwnDraft, saveOwnDraft } from '../../src/services/ownDraft';
 import { screenReader, type ReaderState } from '../../src/utils/screenReader';
 import { shotAt } from '../../src/utils/shotAt';
 import { hasNativePart } from '../../src/utils/nativeBuild';
@@ -59,6 +62,8 @@ export default function ImportScreen() {
   const [got, setGot] = useState<Got | null>(null);
   const [saved, setSaved] = useState<ImportNote | null>(null);
   const [notes, setNotes] = useState<ImportNote[]>([]);
+  /** 방금 가져온 운동에서 찾은 루틴 */
+  const [found, setFound] = useState<OwnDraft | null>(null);
   const [editing, setEditing] = useState(false);
   const closeEdit = useRef<(() => void) | null>(null);
   const reader = useRef<ReturnType<typeof screenReader> | null>(null);
@@ -140,10 +145,19 @@ export default function ImportScreen() {
     showAlert('가져온 기록을 모두 지울까요?', t('{at}에 가져온 {n}일치가 지워져요. 앱에서 직접 한 운동은 그대로 남아요.', { at: fmtDateKo(n.at.slice(0, 10)), n: n.days }), [
       { text: '취소', style: 'cancel' },
       { text: '지우기', style: 'destructive', onPress: () => {
-        undoImport(uid, n.imp).then((k) => { setNotes((l) => l.filter((x) => x.imp !== n.imp)); setSaved(null); setStage('pick'); haptic.success(); showAlert('지웠어요', t('가져온 운동 {n}건을 지웠어요.', { n: k })); })
+        undoImport(uid, n.imp).then((k) => { setNotes((l) => l.filter((x) => x.imp !== n.imp)); setSaved(null); setStage('pick'); haptic.success(); showAlert('지웠어요', [k.logs ? t('가져온 운동 {n}건을 지웠어요.', { n: k.logs }) : '', k.bodies ? t('가져온 몸무게 {n}개를 지웠어요.', { n: k.bodies }) : ''].filter(Boolean).join('\n') || t('이미 지운 기록이에요.')); })
           .catch(() => showAlert('지우지 못했어요', '인터넷 연결을 확인한 뒤 다시 시도해 주세요.'));
       } },
     ]);
+  }
+
+  /** 바로 바꾸지 않는다 — '루틴 직접 만들기' 에 채워 두고 거기서 보고 고친 뒤 쓴다 */
+  async function makeRoutine(d: OwnDraft) {
+    if (!uid) return;
+    const go = () => { void saveOwnDraft(uid, d).then(() => router.push('/routine/new' as never)); };
+    const had = await loadOwnDraft(uid);
+    if (!had || !hasAny(had)) { go(); return; }
+    showAlert('만들던 루틴이 있어요', '가져온 운동으로 바꾸면 만들던 루틴은 사라져요.', [{ text: '취소', style: 'cancel' }, { text: '바꾸기', style: 'destructive', onPress: go }]);
   }
 
   if (!uid) {
@@ -154,7 +168,7 @@ export default function ImportScreen() {
     return (
       <Check got={got} uid={uid} today={today} onBack={back} onEdit={(close) => { closeEdit.current = close; setEditing(!!close); }}
         again={got.text && canScreens && got.skipped.length ? () => { void readMemo(true); } : undefined}
-        onDone={(n) => { setSaved(n); setNotes((l) => [n, ...l]); setStage('done'); haptic.success(); }} />
+        onDone={(n, logs) => { setFound(routineFrom(logs)); setSaved(n); setNotes((l) => [n, ...l]); setStage('done'); haptic.success(); }} />
     );
   }
   if (stage === 'done' && saved) {
@@ -168,6 +182,7 @@ export default function ImportScreen() {
             <Text style={s.endS}>{saved.from === saved.to ? day(saved.from, today) : `${day(saved.from, today)} ~ ${day(saved.to, today)}`}</Text>
             <Text style={s.endS}>이제 운동할 때 지난번에 든 무게가 바로 보여요.</Text>
           </View>
+          {found ? <GhostBtn label="가져온 운동으로 내 루틴 만들기" onPress={() => { void makeRoutine(found); }} style={{ marginBottom: 10 }} /> : null}
           <PrimaryBtn label="내 기록 보기" onPress={() => { free.current = true; release(); router.dismissTo(`/history?d=${saved.to}` as never); }} />
           <PressableScale style={s.undo} onPress={() => askUndo(saved)} accessibilityRole="button"><Text style={s.undoTxt}>방금 가져온 것 모두 되돌리기</Text></PressableScale>
         </Body>
@@ -209,7 +224,7 @@ export default function ImportScreen() {
     <Screen>
       <TopBar title="다른 앱 기록 가져오기" onBack={back} />
       <Body>
-        <Text style={s.lead}>다른 앱이나 메모장에 적어 둔 운동을 옮겨 와요. 넣기 전에 하나씩 보고 고칠 수 있어요.</Text>
+        <Text style={s.lead}>다른 앱이나 메모장에 적어 둔 운동과 몸무게를 옮겨 와요. 넣기 전에 하나씩 보고 고칠 수 있어요.</Text>
         {canScreens ? (
           <Card>
             <Text style={s.cardT}>{video ? '화면 녹화 하나로 옮기기' : '캡처로 옮기기'}</Text>
@@ -259,7 +274,7 @@ function Way({ icon, title, sub, onPress }: { icon: 'document-text-outline' | 'c
 
 /** 넣기 전 확인 — 종목 이름, 날마다의 기록. 날을 누르면 펼쳐지고 거기서 고친다 */
 function Check({ got, uid, today, onBack, onEdit, again, onDone }: {
-  got: Got; uid: string; today: string; onBack: () => void; onEdit: (close: (() => void) | null) => void; again?: () => void; onDone: (n: ImportNote) => void;
+  got: Got; uid: string; today: string; onBack: () => void; onEdit: (close: (() => void) | null) => void; again?: () => void; onDone: (n: ImportNote, logs: WorkoutLog[]) => void;
 }) {
   useThemeMode();
   const insets = useSafeAreaInsets();
@@ -278,7 +293,7 @@ function Check({ got, uid, today, onBack, onEdit, again, onDone }: {
   const [lines, setLines] = useState(false);
   const [have, setHave] = useState<readonly WorkoutLog[] | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
-  const [left, setLeft] = useState<{ imp: string; logs: NewLog[]; done: WorkoutLog[] } | null>(null);
+  const [left, setLeft] = useState<{ imp: string; logs: NewLog[]; done: WorkoutLog[]; bodies: { date: string }[] } | null>(null);
   usePopup(choose !== null && !locked);
 
   /** 화면을 찍은 날 — '3일 전'처럼 적힌 기록이 있을 때만 묻는다 */
@@ -312,6 +327,24 @@ function Check({ got, uid, today, onBack, onEdit, again, onDone }: {
   const on = rows.filter((x) => x.on);
   const work = useMemo(() => new Set((have ?? device).map((x) => x.date)), [have, device]);
 
+  // 몸무게 — 같은 날 이미 적힌 것은 빼 둔다
+  const weighed = useMemo(() => source.flatMap((d) => (d.bw && d.date ? d.date : [])).sort(), [source]);
+  const bodySpan = weighed.length ? `${weighed[0]}|${weighed[weighed.length - 1]}` : '';
+  const [bodyHad, setBodyHad] = useState<ReadonlySet<string> | null>(null);
+  const [bodyOn, setBodyOn] = useState(true);
+  const [bodyOpen, setBodyOpen] = useState(false);
+  useEffect(() => {
+    if (!bodySpan) return;
+    let live = true;
+    const [a, b] = bodySpan.split('|');
+    bodyDays(uid, a, b).then((x) => { if (live) setBodyHad(x); }, () => { if (live) setBodyHad(new Set(useAppStore.getState().weights.map((w) => w.date))); });
+    return () => { live = false; };
+  }, [bodySpan, uid]);
+  const bodies = useMemo(() => bodiesOf(source, { lb: unit === 'lb' && got.unit !== 'kg', today, had: bodyHad ?? NONE }), [source, unit, got, today, bodyHad]);
+  const putBodies = bodyOn ? bodies.list : [];
+  const putDays = new Set([...on.flatMap((x) => x.d.date ?? []), ...putBodies.map((x) => x.date)]).size;
+  const wait = have === null || (!!bodySpan && bodyHad === null);
+
   const startEdit = (i: number, d: DayDraft) => { setEdit({ i, d }); onEdit(() => { setEdit(null); onEdit(null); }); };
   const stopEdit = () => { setEdit(null); onEdit(null); };
 
@@ -320,20 +353,27 @@ function Check({ got, uid, today, onBack, onEdit, again, onDone }: {
     const used = new Set([...(have ?? []), ...device].map((x) => x.createdAt));
     const imp = left?.imp ?? `i${Date.now().toString(36)}`;
     const logs = left?.logs ?? [...on].sort((a, b) => (a.d.date! < b.d.date! ? -1 : 1)).flatMap((x) => logsOf(x.d, { uid, src: 'import', imp, used }));
-    if (!logs.length) return;
+    const weights = left ? left.bodies : putBodies;
+    if (!logs.length && !weights.length) return;
     setBusy(0);
     try {
+      // 몸무게 먼저 — 같은 자리에 놓이므로 중간에 끊겨 다시 눌러도 겹치지 않는다
+      if (!left && putBodies.length) await saveBodies(uid, putBodies, imp);
       const r = await saveImport(uid, logs, setBusy);
       const done = [...(left?.done ?? []), ...r.saved];
-      if (done.length) {
-        const dates = [...new Set(done.map((x) => x.date))].sort();
-        const n: ImportNote = { imp, at: today, days: dates.length, from: dates[0], to: dates[dates.length - 1] };
+      if (done.length || weights.length) {
+        const dates = [...new Set([...done, ...weights].map((x) => x.date))].sort();
+        const n: ImportNote = { imp, at: today, days: dates.length, from: dates[0], to: dates[dates.length - 1], ...(weights.length ? { bodies: weights.length } : {}) };
         await noteImport(uid, n);
-        if (!r.left.length) { onDone(n); return; }
+        if (!r.left.length) { onDone(n, done); return; }
       }
-      setLeft({ imp, logs: r.left, done });
+      setLeft({ imp, logs: r.left, done, bodies: [...weights] });
       haptic.warn();
       showAlert('다 넣지 못했어요', t('{n}건이 남았어요. 인터넷 연결을 확인하고 이어서 넣어 주세요.', { n: r.left.length }));
+    } catch (e) {
+      console.warn('[import] weights', (e as { code?: string })?.code);
+      haptic.warn();
+      showAlert('넣지 못했어요', '인터넷 연결을 확인한 뒤 다시 시도해 주세요.');
     } finally { setBusy(null); }
   }
 
@@ -357,7 +397,7 @@ function Check({ got, uid, today, onBack, onEdit, again, onDone }: {
     <Screen>
       <TopBar title="이대로 넣을까요?" onBack={onBack} />
       <Body>
-        <Text style={s.lead}>{t('{n}일치를 읽었어요. 숫자가 다르면 날짜를 눌러 고칠 수 있어요.', { n: rows.length })}</Text>
+        <Text style={s.lead}>{rows.length ? t('{n}일치를 읽었어요. 숫자가 다르면 날짜를 눌러 고칠 수 있어요.', { n: rows.length }) : t('몸무게 {n}일치를 읽었어요.', { n: bodies.list.length + bodies.skipped })}</Text>
         {[got.cut ? t('영상이 길어서 앞부분만 읽었어요. 나머지는 나눠서 한 번 더 가져와 주세요.') : '', got.note ?? '', got.failed && !got.note ? t('화면 {n}장은 읽지 못했어요. 빠진 날이 있으면 그 부분만 다시 가져와 주세요.', { n: got.failed }) : '',
           dups ? t('이미 적은 날 {n}개는 빼 두었어요.', { n: dups }) : '', cardio.length ? t('시간이 안 적힌 유산소({names})는 옮기지 못했어요.', { names: cardio.slice(0, 3).join(', ') }) : ''].filter(Boolean).map((x) => <Text noTr key={x} style={s.warn}>{x}</Text>)}
 
@@ -407,8 +447,8 @@ function Check({ got, uid, today, onBack, onEdit, again, onDone }: {
           </>
         ) : null}
 
-        <SectionLabel>{t('운동한 날 ({n})', { n: rows.length })}</SectionLabel>
-        <Card style={s.list}>
+        {rows.length ? <SectionLabel>{t('운동한 날 ({n})', { n: rows.length })}</SectionLabel> : null}
+        {rows.length ? <Card style={s.list}>
           {shown.map(({ i, d, dup, on: sel }, k) => (
             <View key={i}>
               {k ? <View style={s.line} /> : null}
@@ -443,7 +483,35 @@ function Check({ got, uid, today, onBack, onEdit, again, onDone }: {
             </View>
           ))}
           {rows.length > SHOW && !all ? <PressableScale style={s.moreBtn} onPress={() => setAll(true)} accessibilityRole="button"><Text style={s.link}>{t('나머지 {n}일 보기', { n: rows.length - SHOW })}</Text></PressableScale> : null}
-        </Card>
+        </Card> : null}
+
+        {bodies.list.length || bodies.skipped ? (
+          <>
+            <SectionLabel>{t('몸무게 ({n})', { n: bodies.list.length })}</SectionLabel>
+            <Card style={s.list}>
+              <View style={s.dayRow}>
+                <CheckBox checked={bodyOn && bodies.list.length > 0} disabled={!bodies.list.length || !!left} label={t('몸무게도 넣기')} onChange={setBodyOn} />
+                <PressableScale scaleTo={PRESS_SCALE.card} style={s.dayMain} onPress={() => setBodyOpen((v) => !v)} disabled={!bodies.list.length} accessibilityRole="button" accessibilityState={{ expanded: bodyOpen }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={s.wayT}>몸무게도 넣기</Text>
+                    {bodies.skipped ? <Text style={s.wayS}>{t('이미 적은 날 {n}개는 빼 두었어요.', { n: bodies.skipped })}</Text> : null}
+                  </View>
+                  {bodies.list.length ? <Text noTr style={s.cnt}>{`${bodies.list[bodies.list.length - 1].kg} → ${bodies.list[0].kg}kg`}</Text> : null}
+                </PressableScale>
+              </View>
+              {bodyOpen ? (
+                <View style={s.more}>
+                  {bodies.list.slice(0, 60).map((x) => (
+                    <View key={x.date} style={s.exRow}>
+                      <Text noTr style={s.exN}>{day(x.date, today)}</Text>
+                      <Text noTr style={s.exS}>{`${x.kg}kg`}</Text>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+            </Card>
+          </>
+        ) : null}
 
         {got.skipped.length ? (
           <Card style={s.list}>
@@ -457,7 +525,7 @@ function Check({ got, uid, today, onBack, onEdit, again, onDone }: {
         ) : null}
       </Body>
       <View style={[s.foot, { paddingBottom: insets.bottom + 12 }]}>
-        <PrimaryBtn label={busy ? t('{n}건 넣는 중', { n: busy }) : left ? t('남은 {n}건 이어서 넣기', { n: left.logs.length }) : t('{n}일 넣기', { n: on.length })} onPress={() => { void save(); }} disabled={!left && (!on.length || have === null)} loading={busy === 0} />
+        <PrimaryBtn label={busy ? t('{n}건 넣는 중', { n: busy }) : left ? t('남은 {n}건 이어서 넣기', { n: left.logs.length }) : t('{n}일 넣기', { n: putDays })} onPress={() => { void save(); }} disabled={!left && (!putDays || wait)} loading={busy === 0} />
       </View>
 
       <Modal visible={choose !== null && !locked} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => setChoose(null)}>
