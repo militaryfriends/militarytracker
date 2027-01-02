@@ -452,22 +452,40 @@ function carried(prev: string[]): boolean {
   return false;
 }
 
-function scoreIntent(raw: string): Intent {
+function scores(raw: string): { t: string; by: Map<keyof typeof KEYS, number> } {
   // '약 먹는데' 의 먹는 것은 음식이 아니다 — "고혈압 약 먹는데 데드리프트 해도 돼요?" 가 식단 답으로 갔다(12/25)
   const t = raw.replace(/(약|알약|영양제\s?말고\s?약)(을|은|도)?\s?(먹|드시)[가-힣]*/g, '복용');
-  let best: keyof typeof KEYS | null = null;
-  let score = 0;
+  const by = new Map<keyof typeof KEYS, number>();
   for (const k of ORDER) {
-    const s = KEYS[k].reduce((n, r) => n + (r.test(t) ? 1 : 0), 0) + (STRONG[k]?.test(t) ? 2 : 0) + (k === 'workout' && SICK.test(t) ? 1 : 0)
+    by.set(k, KEYS[k].reduce((n, r) => n + (r.test(t) ? 1 : 0), 0) + (STRONG[k]?.test(t) ? 2 : 0) + (k === 'workout' && SICK.test(t) ? 1 : 0)
       // 유산소 값(경사 · 속도 · 몇 분)을 묻는 말 — '속도' 때문에 체중 진행 질문으로 가지 않게(1/1)
       + (k === 'workout' ? (cardioAsk(t) ? 2 : CARDIO_Q.test(t) ? 1 : 0) : 0)
-      + foreignOf(t).reduce((acc, L) => acc + L.KEYS[k].reduce((n, r) => n + (r.test(t) ? 1 : 0), 0) + (L.STRONG[k]?.test(t) ? 2 : 0) + (k === 'workout' && L.SICK.test(t) ? 1 : 0), 0);
-    if (s > score) {
-      best = k;
-      score = s;
-    }
+      + foreignOf(t).reduce((acc, L) => acc + L.KEYS[k].reduce((n, r) => n + (r.test(t) ? 1 : 0), 0) + (L.STRONG[k]?.test(t) ? 2 : 0) + (k === 'workout' && L.SICK.test(t) ? 1 : 0), 0));
   }
+  return { t, by };
+}
+function scoreIntent(raw: string): Intent {
+  const { t, by } = scores(raw);
+  let best: keyof typeof KEYS | null = null;
+  let score = 0;
+  for (const k of ORDER) if (by.get(k)! > score) { best = k; score = by.get(k)!; }
   return best ?? (FOOD_WORD.test(t) ? 'diet' : 'general');
+}
+
+/** 루틴을 고치거나 새로 짜 달라는 말 */
+export const EDIT_Q = /(?:루틴|플랜|세트|종목|운동|분할|홈트)[^.?!]{0,24}(?:반영|넣어|추가|빼\s?(?:줘|주|고)|바꿔|바꾸|변경|맞춰|늘려|줄여|짜\s?(?:줘|주)|만들어)|(?:주|일주일에?)\s?\d\s?(?:일|회|번)[^.?!]{0,10}(?:늘리|줄이|바꾸|바꿔|하고\s?싶|할래|할게|로\s?할)|(?:add|change|swap|remove|update|set)\b[^.?!]{0,30}\b(?:routine|plan|sets?|workout)/i;
+const WHERE_Q = /어디|어느\s?(탭|화면)|\bwhere\b|どこ|哪/i;
+/**
+ * 한 말에 같이 든 다른 주제(1/3) — "운동 끝나고 뭐 먹어요?" · "체중이 안 빠지는데 유산소를 늘릴까요?". 답하는 법 · 현황을 함께 준다.
+ * 앱 사용법 · 인사에는 붙이지 않는다(한 주제로 짧게 답하는 질문이다).
+ */
+export function alsoIntents(question: string, main: Intent): Intent[] {
+  // 루틴을 고쳐 달라는 말은 앱 사용법 · 인사로 갈려도 운동 묶음을 준다("루틴에 반영해 주세요")
+  // '어디서 바꿔요?' 는 고쳐 달라는 말이 아니라 길을 묻는 말이다 — 기록을 주면 길 대신 기록 이야기를 섞는다(1/3 실제 AI 점검)
+  if ((main === 'app' || main === 'general') && EDIT_Q.test(question) && !(main === 'app' && WHERE_Q.test(question))) return ['workout'];
+  if (main !== 'diet' && main !== 'workout' && main !== 'progress' && main !== 'motivation') return [];
+  const { t, by } = scores(question);
+  return (['diet', 'workout', 'progress'] as const).filter((k) => k !== main && ((by.get(k as keyof typeof KEYS) ?? 0) > 0 || (k === 'diet' && FOOD_WORD.test(t))));
 }
 
 /**

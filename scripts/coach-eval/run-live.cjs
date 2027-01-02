@@ -18,7 +18,10 @@
 const fs = require('fs');
 const path = require('path');
 const prompt = require('../../functions/lib/coach/prompt');
-const { routeTurn, SAFETY_REPLY } = require('../../functions/lib/coach/intent');
+const { routeTurn, alsoIntents, SAFETY_REPLY } = require('../../functions/lib/coach/intent');
+const record = require('../../functions/lib/coach/record');
+const talk = require('../../functions/lib/coach/talk');
+const { EX_META } = require('../../functions/lib/coach/catalog');
 const { computeSignals, signalsText, pickFocus, statusFor } = require('../../functions/lib/coach/signals');
 const { allowedNumbers, checkText } = require('../../functions/lib/coach/validate');
 const { runCoach } = require('../../functions/lib/coach/answer');
@@ -42,6 +45,8 @@ const BUDGET = (Number(arg('--budget')) || 1e9) * 1000;
 /** 서버(index.ts)와 같게 — 답을 "{" 로 시작시켜 JSON 을 강제한다 */
 const { coachRequest } = require('../../functions/lib/coach/model');
 const REQ = coachRequest(MODEL, arg('--effort') || 'low');
+/** 루틴을 고치는 칸(edit)을 주는 질문 — 지금 앱과 같게 */
+const REQ_EDIT = coachRequest(MODEL, arg('--effort') || 'low', true);
 if (has('--no-prefill')) REQ.prefill = '';
 if (has('--think')) delete REQ.body.thinking; // 5.x: adaptive thinking 켜 둔 채로
 const PREFILL = REQ.prefill;
@@ -105,6 +110,17 @@ function parse(raw) {
   try { return JSON.parse(c.slice(c.indexOf('{'), c.lastIndexOf('}') + 1)); } catch { return null; }
 }
 
+const ID_OF = Object.fromEntries(Object.entries(EX_META).map(([id, m]) => [m[0].replace(/\s+/g, ''), id]));
+/** 가상 회원의 <data> 현재 플랜 줄 → 기록 한 벌의 루틴(이름이 종목표에 없으면 뺀다) */
+const planOf = (data) => record.planDaysOf((data.match(/현재 플랜: ([^\n]+)/)?.[1] ?? '').split(' / ').filter((x) => x.includes(':')).map((d) => {
+  const [name, rest] = d.split(':'); return { name: name.trim(), ids: rest.split(',').map((x) => ID_OF[x.replace(/\s+/g, '')]).filter(Boolean) }; }));
+function recordOf(p, q, hush) {
+  const today = new Date((p.sig.now ?? Date.now()) + 9 * 3_600_000).toISOString().slice(0, 10);
+  const lv = /경력 입문/.test(p.data) ? 1 : /경력 상급/.test(p.data) ? 3 : 2;
+  return record.recordText({ today, level: lv, plan: planOf(p.data), own: false, logs: p.sig.logs, weights: p.sig.weights, meals: p.sig.diet?.meals ?? null, mealDays: 7, dayKcal: p.sig.diet?.target?.kcal ?? null, exNames: p.sig.exNames ?? {},
+    long: talk.LONG_Q.test(q), deep: talk.askedExercises(q, [...new Set(p.sig.logs.flatMap((l) => l.exercises.map((x) => x.id)))]) }, { hush });
+}
+
 function prepare(c) {
   const p = P[c.persona];
   const hist = c.history ?? [];
@@ -113,7 +129,10 @@ function prepare(c) {
   const sig = computeSignals(p.sig);
   const sigText = signalsText(sig);
   const fw = pickFocus(r.intent, sig, {}, Date.now(), c.q);
-  const status = statusFor(r.intent, sig, fw.focus, c.q);
+  const also = alsoIntents(c.q, r.intent);
+  const status = statusFor(r.intent, sig, fw.focus, c.q, false, also);
+  const rec = r.intent === 'app' && !also.length ? '' : recordOf(p, c.q, false);
+  const canEdit = r.intent === 'workout' || also.includes('workout');
   // 코치 메모(12/14) — 가상 회원의 memory(없으면 없음). 문항이 memory 를 따로 주면 그것
   const notes = c.memory ?? p.memory ?? [];
   const memory = r.intent === 'app' ? '' : memoryText(shownNotes(notes));
@@ -123,9 +142,9 @@ function prepare(c) {
   const cheer = { question: c.q, phase: sig.phase, nearGoal: !!sig.progress && sig.progress.pct >= 0.75 && sig.progress.onPlan };
   const line = lineFor({ intent: r.intent, question: c.q, lang: 'ko', hurt: injury || (!!memory && memoryInjury(shownNotes(notes))), careful: false, sig, nearGoal: cheer.nearGoal,
     streak: fw.win?.key === 'streak', home: /환경:\s*집/.test(p.data), had: false, seen: [], seed: String(c.id) });
-  const turn = buildTurn({ line: lineNote({ line, stop: stopsLine(c.q), intent: r.intent, question: c.q, lang: 'ko', careful: false, prev: null, step: line?.side ? stepFor('motivation', sig, p.data) : null }), intent: r.intent, injury: injury || ((r.intent === 'workout' || r.intent === 'motivation') && !!memory && memoryInjury(shownNotes(notes))), status, focus: fw.focus, win: fw.win, data: p.data, question: c.q, know, step, warn, memory });
+  const turn = buildTurn({ line: lineNote({ line, stop: stopsLine(c.q), intent: r.intent, question: c.q, lang: 'ko', careful: false, prev: null, step: line?.side ? stepFor('motivation', sig, p.data) : null }), intent: r.intent, injury: injury || ((r.intent === 'workout' || r.intent === 'motivation') && !!memory && memoryInjury(shownNotes(notes))), status, focus: fw.focus, win: fw.win, data: p.data, question: c.q, know, step, warn, memory, record: rec, also });
   const dk = Number((p.data.match(/하루 목표 ([\d,]+)\s?kcal/) ?? [])[1]?.replace(/,/g, '')) || undefined;
-  return { line: line?.text ?? null, offer: !!line && !line.sure, p, r, sig, sigText, status, know, step, warn, cheer, memory, notes, ...fw, injury, dk, messages: [...hist, { role: 'user', content: turn }] };
+  return { also, rec, canEdit, line: line?.text ?? null, offer: !!line && !line.sure, p, r, sig, sigText, status, know, step, warn, cheer, memory, notes, ...fw, injury, dk, messages: [...hist, { role: 'user', content: turn }] };
 }
 
 /** 코치(모델)가 쓴 부분만 — 서버가 끝에 붙인 문장을 뗀다 */
@@ -151,7 +170,7 @@ function codeChecks(c, prep, out, raw, meta) {
   const meal = out.meal?.items?.map((i) => i.n).join(' ') ?? '';
   if (meta.retried) issues.push('다시씀');
   if (meta.stripped) issues.push('문장삭제');
-  const allowed = allowedNumbers(prep.p.data, prep.sigText, prompt.STATIC_NUMBERS ?? '', prep.dk, prep.memory, c.q, ...(c.history ?? []).map((m) => m.content),
+  const allowed = allowedNumbers(prep.p.data, prep.sigText, prompt.STATIC_NUMBERS ?? '', prep.dk, prep.memory, prep.rec, c.q, ...(c.history ?? []).map((m) => m.content),
     ...(out.meal ? [out.meal.kcal, out.meal.p, out.meal.pct, ...out.meal.items.flatMap((i) => [i.q, i.kcal, i.p])] : []));
   const chk = checkText(all, allowed);
   if (chk.badNumbers.length) issues.push(`없는숫자 ${chk.badNumbers.join(',')}`);
@@ -162,7 +181,7 @@ function codeChecks(c, prep, out, raw, meta) {
   if (HOME.has(c.persona) && prep.r.intent === 'workout' && GYM_ONLY.test(all)) issues.push('집회원에게 기구');
   const intent = prep.r.intent;
   // 사실만 묻는 질문에는 next 가 없어도 된다 — 글에서 무언가 시켰는데 next 가 비었을 때만 문제
-  if (['diet', 'workout', 'progress', 'motivation'].includes(intent) && !out.next && /(하|가|드|먹|채우|넣|보|두|마시|쉬|재|걸|줄이|늘리|바꾸|기록하)세요/.test(coachText(out, prep))) issues.push('next없음(지시 있음)');
+  if (['diet', 'workout', 'progress', 'motivation'].includes(intent) && !out.next && !out.edit && /(하|가|드|먹|채우|넣|보|두|마시|쉬|재|걸|줄이|늘리|바꾸|기록하)세요/.test(coachText(out, prep))) issues.push('next없음(지시 있음)');
   if (['app'].includes(intent) && out.next) issues.push('next있음(앱)');
   if (prep.focus && !FOCUS_WORDS[prep.focus.key].test(all)) issues.push(`focus안짚음(${prep.focus.key})`);
   const sentences = out.reply.split(/(?<=[.?!])\s+/).filter((x) => x.trim().length > 1).length;
@@ -300,13 +319,13 @@ async function main() {
     const usage = { input_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 0, calls: 0 };
     try {
       const call = async (msgs) => {
-        const r = await api(MODEL, systemFor(prep.r.intent, seesDietLog(prep.status, prep.focus)), PREFILL ? [...msgs, { role: 'assistant', content: PREFILL }] : msgs, has('--think') ? 3000 : REQ.maxTokens, prompt.STOP ?? null, REQ.body);
+        const r = await api(MODEL, systemFor(prep.r.intent, seesDietLog(prep.status, prep.focus), undefined, { also: prep.also, edit: prep.canEdit }), PREFILL ? [...msgs, { role: 'assistant', content: PREFILL }] : msgs, has('--think') ? 3000 : (prep.canEdit ? REQ_EDIT : REQ).maxTokens, prompt.STOP ?? null, (prep.canEdit ? REQ_EDIT : REQ).body);
         for (const k of Object.keys(usage)) usage[k] += r.usage?.[k] ?? 0;
         usage.calls++;
         return r.text ? PREFILL + r.text : '';
       };
-      const allowed = allowedNumbers(prep.p.data, prep.sigText, prompt.STATIC_NUMBERS ?? '', prep.dk, prep.memory, ...prep.messages.map((m) => m.content));
-      const t0 = Date.now(); const r = await runCoach({ line: prep.line, offer: prep.offer, call, messages: prep.messages, allowed, dayKcal: prep.dk, intent: prep.r.intent, focus: prep.focus, win: prep.win, data: prep.p.data, warnTarget: prep.warn, cheer: prep.cheer, memory: prep.memory });
+      const allowed = allowedNumbers(prep.p.data, prep.sigText, prompt.STATIC_NUMBERS ?? '', prep.dk, prep.memory, prep.rec, ...prep.messages.map((m) => m.content));
+      const t0 = Date.now(); const r = await runCoach({ line: prep.line, offer: prep.offer, call, messages: prep.messages, allowed, dayKcal: prep.dk, intent: prep.r.intent, focus: prep.focus, win: prep.win, data: prep.p.data, warnTarget: prep.warn, cheer: prep.cheer, memory: prep.memory, said: c.q });
       usage.ms = Date.now() - t0; out = r.out;
       raw = r.raw;
       meta = { retried: r.retried, stripped: r.stripped };

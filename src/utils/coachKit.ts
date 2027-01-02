@@ -43,7 +43,7 @@ const asPut = (plan: Plan, x: KitDay): boolean => plan.days[x.idx]?.name === x.w
 export function undoKit(plan: Plan, days: readonly KitDay[]): { plan: Plan; kept: string[] } {
   const back = days.filter((x) => asPut(plan, x));
   return {
-    plan: back.length ? { ...plan, days: plan.days.map((d, i) => { const x = back.find((y) => y.idx === i); return x ? { ...d, ids: [...x.was.ids], ...(x.was.addons ? { addons: x.was.addons } : {}), ...(x.was.sets ? { sets: x.was.sets } : {}) } : d; }) } : plan,
+    plan: back.length ? { ...plan, days: plan.days.map((d, i) => { const x = back.find((y) => y.idx === i); return x ? { ...d, ids: [...x.was.ids], ...(x.was.addons ? { addons: x.was.addons } : {}), ...(x.was.sets ? { sets: x.was.sets } : {}), ...(x.was.auto ? { auto: x.was.auto } : {}), ...(x.was.aim ? { aim: x.was.aim } : {}) } : d; }) } : plan,
     kept: days.filter((x) => !asPut(plan, x)).map((x) => plan.days[x.idx]?.name ?? '').filter(Boolean),
   };
 }

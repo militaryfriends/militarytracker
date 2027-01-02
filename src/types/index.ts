@@ -150,7 +150,21 @@ export interface PlanDay {
   addons?: PlanAddon[];
   /** 회원이 정한 세트 수(종목 id → 세트, 2027-01-02). 없는 종목은 앱이 정한 수(utils/prescription.ts) */
   sets?: Record<string, number>;
+  /** 앱이 이 회원에게 맞춘 세트 수(종목 id → 세트, 2027-01-03, utils/volume.ts). 회원이 정한 sets 가 먼저다 */
+  auto?: Record<string, number>;
+  /** 회원이 정해 둔(또는 코치 버튼으로 넣은) 무게 · 횟수(2027-01-03, utils/aim.ts). 정한 날(at) 뒤에 한 기록이 있으면 그 기록이 먼저다 */
+  aim?: Record<string, SetAim>;
+  /** 세트를 맞춘 주와 그때의 조건 — 첫 날에만 적는다(utils/volume.ts tuneKey) */
+  tuned?: string;
+  /** 코치에게 말해 통째로 바꾸기 전에 하던 루틴 — 첫 날에만 둔다(2027-01-03, utils/coachEdit.ts). until 이 지나면 돌아갈지 묻는다 */
+  back?: PlanBack;
 }
+
+/** 간직해 둔 전 루틴. until = 지금 루틴으로 하기로 한 마지막 날(없으면 정하지 않음) */
+export interface PlanBack { until: string | null; routineId: string | null; planSrc: 'AI' | 'LOCAL' | 'PRESET'; planReason: string; days: PlanDay[] }
+
+/** 한 종목의 목표 무게(kg) · 횟수(버티는 종목은 초) */
+export interface SetAim { w?: number; r?: number; at: string }
 
 export interface PlanAddon {
   /** 부위 집중 루틴 id (src/data/routines.ts) */

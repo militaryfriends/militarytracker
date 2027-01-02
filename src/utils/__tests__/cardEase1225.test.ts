@@ -37,10 +37,9 @@ test('약속한 [취소하기]는 무료 기간 화면 맨 위 상자에 진짜 
   assert.match(box, /<CancelButton kind="free" onPress=\{askCancel\} \/>/);
   // 한 번 되묻되 길을 막지 않는다 — '취소하러 가기'는 스토어를 열고, 남은 무료 기간이 언제까지인지 사실대로 말한다(12/29)
   const ask = sub.slice(sub.indexOf('function askCancel()'), sub.indexOf('  function keepFreeFirst('));
-  // 여기서 물은 사람에게 창을 또 띄우지 않는다: 가격 사실까지 이 한 장에 담고 바로 스토어로(12/29)
+  // 여기서 물은 사람에게 창을 또 띄우지 않는다: 이 한 장에 담고 바로 스토어로(12/29)
   assert.match(ask, /const go = \(\) => openManageSubscription\(manageUrl\);/);
   assert.doesNotMatch(ask, /openManage\(|await|getOfferings/);
-  assert.match(ask, /keepPriceOf\(sub\.productId, products, localDate\(\)\)/);
   assert.equal(ask.split('showAlert(').length - 1, 1);
   assert.match(ask, /text: '취소하러 가기', onPress: go/);
   assert.match(ask, /text: '계속 쓰기', style: 'cancel', even: true/);
@@ -110,8 +109,8 @@ test('MAX를 고르면 체험이 달린 PREMIUM을 알려 준다 — 같은 결�
   const withTrial = (ids: string[]) => all.map((p) => (ids.includes(p.id) ? { ...p, trial: '14일' } : { ...p }));
   const by = (l: SubProduct[], id: string) => l.find((p) => p.id === id)!;
   const both = withTrial(['mt_pro_monthly', 'mt_pro_yearly']);
-  // 프리미엄 연간은 지금 팔지 않는다(YEARLY_ON_SALE) — 연간 맥스에서도 살 수 있는 월간 프리미엄을 알려 준다
-  assert.equal(premiumTrialOf(both, by(both, 'mt_max_yearly'))?.id, 'mt_pro_monthly');
+  // 프리미엄 연간도 판다(2027-01-03) — 연간 맥스에서는 연간 프리미엄을 알려 준다
+  assert.equal(premiumTrialOf(both, by(both, 'mt_max_yearly'))?.id, 'mt_pro_yearly');
   assert.equal(premiumTrialOf(both, by(both, 'mt_max_monthly'))?.id, 'mt_pro_monthly');
   // 월간에만 달렸으면 연간 맥스에서도 월간 프리미엄으로
   const m = withTrial(['mt_pro_monthly']);

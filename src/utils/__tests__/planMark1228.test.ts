@@ -22,16 +22,11 @@ test('남은 날: 저절로 이어지는 구독에는 안 보이고, 체험 · �
   assert.equal(planNote(sub({ source: 'admin', expiresAt: null }), T0), null);
 });
 
-test('잠긴 기능 옆에는 늘 자물쇠와 요금제 이름이 붙는다 — MAX 에만 있는 기능은 MAX 전용(12/29)', () => {
+test('잠긴 기능 옆에는 늘 자물쇠와 요금제 이름이 붙는다 — 요금제는 PREMIUM 하나(1/3)', () => {
   const read = (p: string) => readFileSync(p, 'utf8');
-  assert.match(read('src/components/PlanMark.tsx'), /max \? 'MAX 전용' : 'PREMIUM · MAX 전용'/);
-  assert.match(read('src/components/ProLock.tsx'), /<PlanLock max=\{isMaxFeature\(feature\)\} \/>/);
-  assert.match(read('src/components/meal/MealLog.tsx'), /<PlanLock max short \/>/);
-  for (const p of ['app/routine/index.tsx', 'app/tabs/diet.tsx', 'app/tabs/plan.tsx', 'src/components/onboard/basicSteps.tsx']) assert.match(read(p), /<PlanLock/, p);
-  for (const l of ['en', 'ja', 'zh']) {
-    const d = JSON.parse(read(`src/i18n/${l}/ui.json`)) as Record<string, string>;
-    assert.ok(d['MAX 전용'] && d['PREMIUM · MAX 전용'], l);
-  }
+  assert.match(read('src/components/PlanMark.tsx'), /lockLabel = \(\): string => 'PREMIUM 전용'/);
+  for (const p of ['app/routine/index.tsx', 'app/tabs/diet.tsx', 'app/tabs/plan.tsx', 'src/components/onboard/basicSteps.tsx', 'src/components/ProLock.tsx', 'src/components/meal/MealLog.tsx']) assert.match(read(p), /<PlanLock/, p);
+  for (const l of ['en', 'ja', 'zh']) assert.ok((JSON.parse(read(`src/i18n/${l}/ui.json`)) as Record<string, string>)['PREMIUM 전용'], l);
 });
 
 test('취소 버튼은 말한 대로 크다 — 대문짝만하다고 적어 두고 작으면 안 된다(12/29)', () => {

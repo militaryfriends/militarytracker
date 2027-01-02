@@ -1,4 +1,4 @@
-import { prescription } from '../utils/prescription';
+import { daySets, prescription } from '../utils/prescription';
 import { normalizeStoredAnalysis } from '../utils/bodyAnalysis';
 import { create } from 'zustand';
 import { persist, type PersistStorage, type StorageValue } from 'zustand/middleware';
@@ -27,7 +27,8 @@ import { hurtAfter } from '../utils/careFollow';
 import { putMeal, savedMeals } from '../utils/mealMerge';
 import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
 import { markReject, normMarks, unmark, type RejectMarks } from '../utils/pendingHold';
-import { withOpenWeight, withSuggestOff } from '../utils/progression';
+import { withSuggestOff } from '../utils/progression';
+import type { EditDone } from '../utils/coachEdit';
 import { localDate } from '../services/workoutService';
 import { bestSet, isTimed } from '../utils/stats';
 import { normMine, type CardioMine } from '../utils/cardioFit';
@@ -106,8 +107,8 @@ const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const IDLE_CUTOFF_MS = 10 * 60 * 1000;
 /** 입력 상한 — 오타(99999kg)가 통계를 망가뜨리지 않게 */
 const MAX_INPUT = 1000;
-/** 코치 대화 보관 상한 — 서버는 최근 20턴만 쓰고, 무한히 쌓이면 persist 가 느려진다 */
-const CHAT_KEEP = 40;
+/** 코치 대화 보관 상한 — 코치가 앞 대화를 찾아 읽을 수 있게 100개까지(1/3, 전에는 40개). 더 쌓이면 persist 가 느려진다 */
+const CHAT_KEEP = 100;
 
 export interface SyncMarks {
   logsFullAt: number;
@@ -256,12 +257,7 @@ interface AppState {
   toggleSet: (si: number) => void;
   addSet: () => void;
   removeSet: (si: number) => void;
-  /**
-   * 증량 제안 [적용](12/21) — 지금 종목의 아직 완료하지 않은 세트 무게만 kg 으로 바꾼다(완료한 세트 · 횟수는 그대로).
-   * 이번 운동에서는 그 종목에 제안을 다시 띄우지 않는다
-   */
-  applyWeight: (kg: number, from?: number) => void;
-  /** 증량 제안 닫기 — 이번 운동에서는 이 종목에 다시 띄우지 않는다(세트는 건드리지 않는다) */
+  /** 한 단계 올려 둔 무게를 지난번 그대로 되돌리기 — 이번 운동에서는 이 종목을 다시 올려 두지 않는다 */
   hideSuggest: (exId: string) => void;
   startRest: (sec: number) => void;
   stopRest: () => void;
@@ -328,6 +324,8 @@ interface AppState {
   markCoachMeal: (msg: CoachMessage, logged: string) => void;
   /** 코치의 '다음 행동'을 버튼으로 반영했다(12/28) — 그 말풍선에 무엇을 했는지 남긴다. null 이면 되돌렸다 */
   markCoachMove: (msg: CoachMessage, moved: CoachMoved | null) => void;
+  /** 코치가 적어 준 대로 루틴을 고쳤으면 되돌릴 것을 그 답에 적는다(1/3, services/coachEditNow.ts) */
+  markCoachEdit: (msg: CoachMessage, edited: EditDone | null) => void;
   clearChat: () => void;
   setChatBusy: (v: boolean) => void;
   setCoachQuota: (v: { q: CoachQuota; day: string; plan?: string } | null) => void;
@@ -645,7 +643,7 @@ export const useAppStore = create<AppState>()(
           .filter((id) => !!exById(id))
           .map((id) => {
             const ex = exById(id);
-            const count = ex ? prescription(ex, lv, day.sets).sets : 3;
+            const count = ex ? prescription(ex, lv, daySets(day)).sets : 3;
             return { id, sets: Array.from({ length: count }, () => ({ w: '', r: '', done: false })) };
           });
         if (!data.length) return false;
@@ -758,14 +756,6 @@ export const useAppStore = create<AppState>()(
             : ex
         );
         set({ session: withData(s, data) });
-      },
-
-      applyWeight: (kg, from) => {
-        const s = get().session;
-        const cur = s?.data[s.exIdx];
-        if (!s || !cur) return;
-        const data = s.data.map((ex, ei) => (ei === s.exIdx ? { ...ex, sets: withOpenWeight(ex.sets, kg, from) } : ex));
-        set({ session: { ...s, data, lastActiveAt: Date.now(), suggestOff: withSuggestOff(s.suggestOff, cur.id) } });
       },
 
       hideSuggest: (exId) => {
@@ -1014,6 +1004,7 @@ export const useAppStore = create<AppState>()(
         return { chat: [...s.chat, { at: Date.now(), ...(during ? { during } : {}), ...msg }].slice(-CHAT_KEEP) };
       }),
       markCoachMeal: (msg, logged) => set((s) => ({ chat: s.chat.map((m) => (m === msg ? { ...m, logged } : m)) })),
+      markCoachEdit: (msg, edited) => set((s) => ({ chat: s.chat.map((m) => (m === msg ? { ...m, edited: edited ?? undefined } : m)) })),
       markCoachMove: (msg, moved) => set((s) => ({ chat: s.chat.map((m) => (m === msg ? { ...m, moved: moved ?? undefined } : m)) })),
       // 대화를 지우면 거기서 모아 둔 것도 지운다 — 지운 말로 '반영할까요?' 가 뜨지 않게
       // 하루에 몇 번 말했는지 · 아프다고 누른 답 · 조심해야 하는 때는 남긴다 — 지울 때마다 다시 말을 걸지 않게

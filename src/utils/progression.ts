@@ -1,14 +1,17 @@
 /**
- * 증량 제안(12/21) — 지난번 같은 종목에서 목표 횟수를 모든 세트에서 채웠으면, 오늘 무게를 한 걸음 올려 보자고 '제안'만 한다.
- * 사용자가 [적용]을 누르기 전에는 아무것도 바꾸지 않는다. 지난 기록은 기기에 있는 것(appStore.logs → stats.lastSetsOf)만 본다.
+ * 무게 올리기(12/21, 2027-01-03) — 지난번 같은 종목에서 목표 횟수를 모든 세트에서 채웠으면, 오늘 칸에는 한 걸음 올린 무게가 미리 들어가 있다
+ * (utils/aim.ts fillOf). 전에는 [적용]을 눌러야 올라갔다. 화면은 왜 올렸는지 한 줄로 말하고, 한 번 누르면 지난번 무게로 돌아간다.
+ * 지난 기록은 기기에 있는 것(appStore.logs → stats.lastSetsOf)만 본다.
  *
- *  · 제안하는 때: 지난번 완료한 세트가 2개 이상 · 모두 같은 무게 · 모든 세트가 목표 횟수(범위면 위쪽 값) 이상
- *  · 제안하지 않는 때: 한 세트라도 못 채움 · 무게가 섞임(앞에서 가볍게 몸 푼 세트는 빼고 본다, 12/31) · 맨몸(무게 0) · 시간 종목(초)
+ *  · 올리는 때: 지난번 완료한 세트가 2개 이상 · 모두 같은 무게 · 모든 세트가 목표 횟수(범위면 위쪽 값) 이상
+ *  · 올리지 않는 때: 한 세트라도 못 채움 · 무게가 섞임(앞에서 가볍게 몸 푼 세트는 빼고 본다, 12/31) · 맨몸(무게 0) · 시간 종목(초)
  *  · 올리는 폭: 키패드 위 ± 줄과 같은 걸음(WEIGHT_STEP)
  *
  * 순수 함수만 둔다 — npm test 로 돈다.
  */
-import type { SetDetail, SetRecord } from '../types';
+/** src/types 의 SetDetail · SetRecord 와 같은 모양 — 서버로 복사되는 파일이라(scripts/engine-sync.mjs) 밖의 것을 가져오지 않는다 */
+interface SetDetail { w: number; r: number }
+interface SetRecord { w: string; r: string; done: boolean }
 
 /**
  * 무게 한 걸음(kg) — 키패드 위 ± 줄과 같은 값(원판 한 쌍 2.5kg). 기구마다 다른 걸음은 아직 없다.
@@ -132,22 +135,6 @@ export function offerToday(s: Suggestion, today: readonly SetRecord[]): boolean 
   if (today.some((st) => num(st.w) > s.from + EPS)) return false;
   if (today.some((st) => st.done && num(st.w) > 0 && num(st.w) < s.from - EPS)) return false;
   return true;
-}
-
-/**
- * [적용] — 아직 완료하지 않은 세트의 무게만 바꾼다. 완료한 세트(무게 · 횟수 · 체크)와 안 한 세트의 횟수는 그대로.
- * 새 배열을 돌려준다(원본은 건드리지 않는다). 무게가 이상하면(0 이하 · 상한 초과 · 숫자 아님) 아무것도 바꾸지 않는다.
- */
-export function withOpenWeight<T extends SetRecord>(sets: readonly T[], kg: number, from?: number): T[] {
-  if (!(Number.isFinite(kg) && kg > 0 && kg <= MAX_WEIGHT)) return [...sets];
-  const w = String(round2(kg));
-  return sets.map((st) => {
-    if (st.done) return st;
-    // 손으로 다른 무게를 쳐 둔 칸은 그대로 둔다 — 비어 있거나 지난번 무게(from)와 같은 칸만 바꾼다(12/21 독립 검수)
-    const cur = num(st.w);
-    if (from != null && cur > 0 && Math.abs(cur - from) > EPS) return st;
-    return { ...st, w };
-  });
 }
 
 /** 이만큼(일) 넘게 안 한 종목에는 무게를 올리자고 하지 않는다 — 다치거나 여행으로 쉬었다 온 날은 지난 무게부터(12/25) */

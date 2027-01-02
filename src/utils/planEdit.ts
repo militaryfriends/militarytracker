@@ -4,6 +4,7 @@
  */
 import { exById, type Part } from '../data/exercises';
 import type { Plan, PlanDay } from '../types';
+import { cleanAim } from './aim';
 import { clampSets } from './prescription';
 
 function withDay(plan: Plan, dayIdx: number, fn: (d: PlanDay) => PlanDay | null): Plan {
@@ -14,11 +15,15 @@ function withDay(plan: Plan, dayIdx: number, fn: (d: PlanDay) => PlanDay | null)
   return { ...plan, days: plan.days.map((x, i) => (i === dayIdx ? next : x)) };
 }
 
-/** 종목을 바꿔도 회원이 정한 세트 수는 그 자리에 남는다. 정한 것이 없으면 아무것도 더하지 않는다 */
-const moveSets = (d: PlanDay, out: string, into: string): Pick<PlanDay, 'sets'> => {
-  if (!d.sets || !(out in d.sets)) return {};
-  const { [out]: n, ...rest } = d.sets;
-  return { sets: { ...rest, [into]: n } };
+/** 종목을 바꿔도 세트 수는 그 자리에 남는다. 정한 것이 없으면 아무것도 더하지 않는다. 무게 · 횟수는 종목이 다르면 맞지 않아 지운다 */
+const moveSets = ({ sets, auto, aim, ...d }: PlanDay, out: string, into: string): PlanDay => {
+  const move = (x?: Record<string, number>) => {
+    if (!x || !(out in x)) return x;
+    const { [out]: n, ...rest } = x;
+    return { ...rest, [into]: n };
+  };
+  const { [out]: _gone, ...left } = aim ?? {};
+  return { ...d, ...(sets ? { sets: move(sets) } : {}), ...(auto ? { auto: move(auto) } : {}), ...(Object.keys(left).length ? { aim: left } : {}) };
 };
 
 /**
@@ -34,6 +39,20 @@ export function setDaySets(plan: Plan, dayIdx: number, id: string, n: number, ba
     const sets = v === base ? rest : { ...rest, [id]: v };
     const { sets: _was, ...day } = d;
     return Object.keys(sets).length ? { ...day, sets } : day;
+  });
+}
+
+/** 그날 한 종목의 무게 · 횟수를 정한다(1/3 대표: 운동할 때 미리 적혀 있으면 편하다). 둘 다 비우면 지운다 */
+export function setDayAim(plan: Plan, dayIdx: number, id: string, v: { w?: number; r?: number }, at: string): Plan {
+  return withDay(plan, dayIdx, (d) => {
+    if (!d.ids.includes(id)) return null;
+    const one = cleanAim(v);
+    const old = d.aim?.[id];
+    if (one ? old?.w === one.w && old?.r === one.r && old?.at === at : !old) return null;
+    const { [id]: _old, ...rest } = d.aim ?? {};
+    const aim = one ? { ...rest, [id]: { ...one, at } } : rest;
+    const { aim: _was, ...day } = d;
+    return Object.keys(aim).length ? { ...day, aim } : day;
   });
 }
 
@@ -57,7 +76,7 @@ export function swapInDay(plan: Plan, dayIdx: number, outId: string, inId: strin
   return withDay(plan, dayIdx, (d) => {
     if (!d.ids.includes(outId) || d.ids.includes(inId)) return null;
     const sub = (id: string) => (id === outId ? inId : id);
-    return { ...d, ids: d.ids.map(sub), ...moveSets(d, outId, inId), ...(d.addons ? { addons: d.addons.map((a) => ({ ...a, ids: a.ids.map(sub) })) } : {}) };
+    return { ...moveSets(d, outId, inId), ids: d.ids.map(sub), ...(d.addons ? { addons: d.addons.map((a) => ({ ...a, ids: a.ids.map(sub) })) } : {}) };
   });
 }
 

@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isSuggestOff, offerToday, repTarget, suggestNext, withOpenWeight, withSuggestOff, WEIGHT_STEP, stepFor, MAX_JUMP, longGap } from '../progression';
+import { isSuggestOff, offerToday, repTarget, suggestNext, withSuggestOff, WEIGHT_STEP, stepFor, MAX_JUMP, longGap } from '../progression';
 import { EX } from '../../data/exercises';
 import type { SetDetail, SetRecord } from '../../types';
 
@@ -98,28 +98,6 @@ test('오늘 보일지 — 안 한 세트가 있고, 오늘 무게가 지난번�
   assert.equal(offerToday(s, [row('', '10', true), row('', '')]), true);
 });
 
-test('[적용] — 아직 안 한 세트의 무게만 바꾼다. 완료한 세트 · 횟수는 그대로', () => {
-  const before: SetRecord[] = [row('60', '10', true), row('60', '9', true), row('60', '8'), row('', ''), row('', '10')];
-  const snap = JSON.parse(JSON.stringify(before)) as SetRecord[];
-  const after = withOpenWeight(before, 62.5);
-  // 완료한 세트는 값도, 객체도 그대로
-  assert.equal(after[0], before[0]);
-  assert.equal(after[1], before[1]);
-  assert.deepEqual(after.slice(0, 2), [row('60', '10', true), row('60', '9', true)]);
-  // 안 한 세트는 무게만 — 횟수 · 체크는 그대로
-  assert.deepEqual(after.slice(2), [row('62.5', '8'), row('62.5', ''), row('62.5', '10')]);
-  // 원본은 건드리지 않는다, 세트 수도 그대로
-  assert.deepEqual(before, snap);
-  assert.equal(after.length, before.length);
-  // 정수 무게는 소수점 없이
-  assert.equal(withOpenWeight([row('', '')], 65)[0].w, '65');
-  // 모두 완료했으면 바뀌는 것이 없다
-  const allDone = [row('60', '10', true), row('60', '10', true)];
-  assert.deepEqual(withOpenWeight(allDone, 62.5), allDone);
-  // 이상한 무게는 아무것도 바꾸지 않는다
-  for (const bad of [0, -5, Number.NaN, Number.POSITIVE_INFINITY, 1000.5]) assert.deepEqual(withOpenWeight(before, bad), snap);
-});
-
 test('제안 닫기 — 이번 운동에서 그 종목만, 저장본이 옛 형식이어도', () => {
   assert.deepEqual(withSuggestOff(undefined, 'bench'), ['bench']);
   assert.deepEqual(withSuggestOff(['bench'], 'bench'), ['bench']);
@@ -158,12 +136,6 @@ test('12/21 독립 검수 — 가벼운 무게 · 머신 걸음 · 덜 한 날 �
   // 시간에 맞춰 3세트를 2세트로 줄여 하는 사람은 2세트를 다 채웠으면 된다(화면이 오늘 세트 수를 넘긴다)
   assert.equal(suggestNext(sets(60, 10, 10), '6-10', { minSets: 3 }), null);
   assert.equal(suggestNext(sets(60, 10, 10), '6-10', { minSets: 2 })?.to, 62.5);
-  // [적용] — 손으로 다른 무게를 쳐 둔 칸은 그대로, 비어 있거나 지난번 무게와 같은 칸만 바꾼다
-  const today = [
-    { w: '60', r: '10', done: true }, { w: '', r: '', done: false }, { w: '60', r: '', done: false }, { w: '55', r: '', done: false },
-  ];
-  assert.deepEqual(withOpenWeight(today, 62.5, 60).map((x) => x.w), ['60', '62.5', '62.5', '55']);
-  assert.deepEqual(withOpenWeight(today, 62.5).map((x) => x.w), ['60', '62.5', '62.5', '62.5']);
 });
 
 test('오래 쉬었다 온 종목 · 막 나은 곳에 힘이 실리는 종목에는 올리자고 하지 않는다', () => {
@@ -174,5 +146,5 @@ test('오래 쉬었다 온 종목 · 막 나은 곳에 힘이 실리는 종목�
   assert.equal(longGap('', '2026-12-25'), false);
   // 화면이 세 가지를 다 본다
   assert.match(readFileSync('src/components/SessionPlayer.tsx', 'utf8'),
-    /const calm = !!session\.fit\?\.light \|\| hurts\(cur\.id, healedOf\(care, careDay\(\)\)\) \|\| \(!!last && longGap\(last\.date, careDay\(\)\)\);\s+const showSug = !!sug && !calm/);
+    /const calm = !!session\.fit\?\.light \|\| hurts\(cur\.id, healedOf\(care, careDay\(\)\)\) \|\| \(!!last && longGap\(last\.date, careDay\(\)\)\);\s+const upOk = !!sug && !calm/);
 });

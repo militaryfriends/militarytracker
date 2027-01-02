@@ -1,9 +1,10 @@
-import { prescription, rxText } from '../../src/utils/prescription';
+import { daySets, prescription, rxText } from '../../src/utils/prescription';
 import { LoadingSkeleton } from '../../src/components/LoadingSkeleton';
 import { PlanRetry } from '../../src/components/PlanRetry';
 import { hasHydrated } from '../../src/stores/appStore';
 import { RemeasureNote } from '../../src/components/body/RemeasureNote';
 import { WaitlistNote } from '../../src/components/WaitlistNote';
+import { BackPlan } from '../../src/components/BackPlan';
 import { CardioBack } from '../../src/components/CardioBack';
 import { InviteCard, TesterCard } from '../../src/components/InviteCode';
 import {
@@ -261,6 +262,7 @@ export default function HomeScreen() {
 
       <ScrollView ref={scrollRef} style={s.scroll} contentContainerStyle={s.scrollInner} showsVerticalScrollIndicator={false} scrollEnabled={!touring} {...tipView.scroll}>
         <HomeHero avatarW={Math.round(Math.min(168, (Math.min(width, 480) - 40) * (height < 600 ? 0.36 : 0.44)))} />
+        <BackPlan where="home" />
         <CardioBack />
         <RemeasureNote />
         {low ? null : <WaitlistNote />}
@@ -310,7 +312,7 @@ export default function HomeScreen() {
               {finished ? (
                 <Text style={s.focus} numberOfLines={1}>{t('다음 운동 날 · {name} · {focus}', { name: day.name, focus: day.focus })}</Text>
               ) : (
-                <View style={s.tune}><TodayTune ids={dayIds} own={plan.days[dayIdx]?.sets} days={plan.days} dayIdx={dayIdx} onOtherDay={pickDay} /></View>
+                <View style={s.tune}><TodayTune ids={dayIds} own={daySets(plan.days[dayIdx])} days={plan.days} dayIdx={dayIdx} onOtherDay={pickDay} /></View>
               )}
               {/* 하던 운동을 접어 둔 동안에는 날을 바꿀 수 없다 */}
               {going ? null : plan.days.length > 1 ? (

@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DEFAULT_PRODUCTS, PRODUCTS, YEARLY_ON_SALE, YEARLY_PRODUCTS, isMaxProduct, onSale, type SubProduct } from '../../config/entitlements';
+import { DEFAULT_PRODUCTS, PRODUCTS, YEARLY_ON_SALE, YEARLY_PRODUCTS, isMaxProduct, listed, onSale, type SubProduct } from '../../config/entitlements';
 import { planPick, type Tier } from '../planPick';
 import { normalizeSub } from '../subscription';
 import type { Subscription } from '../../types';
@@ -17,18 +17,41 @@ const S = (o: Partial<Subscription>) => normalizeSub({ tier: 'pro', status: 'act
 const NONE = normalizeSub(null);
 
 type In = Partial<Parameters<typeof planPick>[0]>;
-const free = (tier: Tier, yearly = false, o: In = {}) => planPick({ products: ALL, store: true, sub: NONE, pro: false, max: false, upgrade: false, here: true, choosing: true, tier, yearly, ...o });
-const premium = (yearly: boolean, o: In = {}, s: Partial<Subscription> = {}) => planPick({ products: ALL, store: true, sub: S(s), pro: true, max: false, upgrade: true, here: true, choosing: true, tier: 'max', yearly, ...o });
-const maxed = (yearly: boolean, o: In = {}, s: Partial<Subscription> = {}) => planPick({ products: ALL, store: true, sub: S({ productId: 'mt_max_monthly:p1m', ...s }), pro: true, max: true, upgrade: false, here: true, choosing: false, tier: 'premium', yearly, ...o });
+/** 맥스를 팔던 때의 규칙(MAX_ON_SALE 을 다시 켜면 이대로 돈다) */
+const OLD = (p: SubProduct) => !p.unavailable && (!p.yearly || p.id === 'mt_max_yearly');
+const free = (tier: Tier, yearly = false, o: In = {}) => planPick({ products: ALL, store: true, sub: NONE, pro: false, max: false, upgrade: false, here: true, choosing: true, tier, yearly, sale: OLD, ...o });
+const premium = (yearly: boolean, o: In = {}, s: Partial<Subscription> = {}) => planPick({ products: ALL, store: true, sub: S(s), pro: true, max: false, upgrade: true, here: true, choosing: true, tier: 'max', yearly, sale: OLD, ...o });
+const maxed = (yearly: boolean, o: In = {}, s: Partial<Subscription> = {}) => planPick({ products: ALL, store: true, sub: S({ productId: 'mt_max_monthly:p1m', ...s }), pro: true, max: true, upgrade: false, here: true, choosing: false, tier: 'premium', yearly, sale: OLD, ...o });
 const cols = (r: ReturnType<typeof planPick>) => r.cols.map((c) => c.id).join(' ');
 const M = 'mt_pro_monthly mt_max_monthly';
 
-test('지금 파는 연간은 MAX뿐이다 — 스토어에 PREMIUM 연간이 있어도 앱은 팔지 않는다', () => {
-  assert.deepEqual([...YEARLY_ON_SALE], ['mt_max_yearly']);
-  assert.deepEqual(ALL.filter(onSale).map((p) => p.id), ['mt_pro_monthly', 'mt_max_monthly', 'mt_max_yearly']);
-  // 스토어가 답하기 전에는 연간을 열지 않는다. 월간 둘은 기본값 그대로(같은 것인지로 '받았나'를 가린다)
-  assert.deepEqual(DEFAULT_PRODUCTS.filter(onSale).map((p) => p.id), PRODUCTS.map((p) => p.id));
-  PRODUCTS.forEach((p, i) => assert.equal(DEFAULT_PRODUCTS[i], p));
+test('지금 파는 것은 PREMIUM 월간 · 연간뿐이다 — 스토어에 MAX가 남아 있어도 앱은 팔지 않는다(2027-01-03 대표)', () => {
+  assert.deepEqual([...YEARLY_ON_SALE], ['mt_pro_yearly']);
+  assert.deepEqual(ALL.filter(onSale).map((p) => p.id), ['mt_pro_monthly', 'mt_pro_yearly']);
+  assert.equal(YEARLY_PRODUCTS.find((p) => p.id === 'mt_pro_yearly')!.amount, 59900);
+  // 스토어가 답하기 전에는 월간만. 월간은 기본값 그대로(같은 것인지로 '받았나'를 가린다)
+  assert.deepEqual(DEFAULT_PRODUCTS.filter(onSale).map((p) => p.id), ['mt_pro_monthly']);
+  assert.equal(DEFAULT_PRODUCTS[0], PRODUCTS[0]);
+  assert.ok(listed(ALL).filter((p) => isMaxProduct(p.id)).every((p) => p.unavailable));
+});
+
+test('PREMIUM 하나: 처음 온 사람은 표 위에서 연간 · 월간을 고르고, 쓰는 사람은 주기만 바꾼다', () => {
+  const now = { sale: onSale, products: listed(ALL) };
+  const m = free('premium', false, now), y = free('premium', true, now);
+  assert.equal(m.toggle, 'both'); assert.equal(m.product.id, 'mt_pro_monthly'); assert.equal(m.period, false);
+  assert.equal(y.product.id, 'mt_pro_yearly'); assert.equal(y.save, 49);
+  // 스토어에 연간을 올리기 전에는 월간만
+  assert.equal(free('premium', true, { ...now, products: listed(NO_YEAR) }).toggle, null);
+  assert.equal(free('premium', true, { ...now, products: listed(NO_YEAR) }).product.id, 'mt_pro_monthly');
+  const use = (yearly: boolean, s: Partial<Subscription> = {}, o: In = {}) => premium(yearly, { ...now, upgrade: false, choosing: false, turn: true, tier: 'premium', ...o }, s);
+  assert.equal(use(false).toggle, 'both'); assert.equal(use(false).period, false);
+  const t = use(true);
+  assert.equal(t.product.id, 'mt_pro_yearly'); assert.equal(t.period, true); assert.equal(t.away, true);
+  assert.equal(use(false, { productId: 'mt_pro_yearly:p1y' }).product.id, 'mt_pro_monthly');
+  for (const s of [{ status: 'grace' }, { source: 'promo', productId: 'CODE' }] as Partial<Subscription>[]) { assert.equal(use(true, s).period, false); assert.equal(use(true, s).toggle, null); }
+  assert.equal(use(true, {}, { here: false }).toggle, null, '다른 스토어에서 산 사람');
+  // 맥스를 쓰던 사람에게는 고를 것이 없다 — 내리는 길은 구독 화면의 글이 안내한다
+  assert.equal(maxed(true, now).toggle, null); assert.equal(maxed(false, now).period, false);
 });
 
 test('처음 온 사람: PREMIUM에는 고를 것이 늘지 않고, MAX를 고르면 [연간 · 월간]이 나온다', () => {
@@ -99,7 +122,7 @@ test('무료 자격이 있는 사람에게는 주기를 묻지 않는다', () =>
   assert.equal(r.toggle, null); assert.equal(cols(r), M);
 });
 
-test('PREMIUM 연간을 여는 날(YEARLY_ON_SALE 에 더하면) — 표 위에서 두 칸이 같이 바뀐다', () => {
+test('두 요금제를 팔며 PREMIUM 연간도 열면 — 표 위에서 두 칸이 같이 바뀐다', () => {
   const sale = (p: SubProduct) => !p.unavailable;
   assert.equal(free('premium', false, { sale }).toggle, 'both');
   assert.equal(cols(free('premium', true, { sale })), 'mt_pro_yearly mt_max_yearly');

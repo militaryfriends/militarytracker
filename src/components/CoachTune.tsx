@@ -16,6 +16,7 @@ import { useAppStore, useRestPrefs } from '../stores/appStore';
 import { useCareDay } from '../hooks/useCareDay';
 import { useDayIds, useTodayDay } from '../hooks/useTodayDay';
 import { tuneAsk } from '../utils/coachAsk';
+import { daySets } from '../utils/prescription';
 import { doneToday } from '../utils/stats';
 import { fitCtx, todayOf } from '../utils/todayFit';
 import { planTune, type TunePlan } from '../utils/tunePlan';
@@ -64,7 +65,7 @@ export function CoachTune({ question, at, before }: { question: string; at?: num
       </PressableScale>
       {open ? (
         <TodaySheet preset={open.next} onClose={() => setOpen(null)} onApplied={() => setApplied(true)}
-          {...(session || !day || !plan ? {} : { ids, own: day.sets, days: plan.days, dayIdx })} />
+          {...(session || !day || !plan ? {} : { ids, own: daySets(day), days: plan.days, dayIdx })} />
       ) : null}
     </>
   );

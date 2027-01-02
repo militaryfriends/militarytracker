@@ -7,6 +7,7 @@ import { useAppStore } from '../stores/appStore';
 import type { AskView } from '../stores/coachAskStore';
 import type { CoachMessage } from './aiService';
 import { askNowCtx, hearReply, hearSaid, movesIn, partGone, putStyle } from './coachDo';
+import { hasDetail } from '../utils/coachDetail';
 import { noteTalk } from './coachTalkNow';
 import { liveMove } from './coachMoves';
 import { careAfter, careKind } from '../utils/coachCare';
@@ -82,6 +83,7 @@ export function answerHere(text: string, at: number, before: readonly CoachMessa
   if (!ask) {
     if (own === text && changeAsk(own)) return changeHere(text, at, before, said);
     const fresh = hearSaid(own, at);
+    if (own === text && hasDetail(own) && !fresh.some((n) => n.kind !== 'style' && n.kind !== 'move')) return null;
     const st = own === text && !fresh.some((n) => n.kind !== 'style') ? hearStyle(own, tr) : null;
     if (st?.full && useAppStore.getState().plan && planAsk(text, said)) return styleHere(st, at);
     const gone = own === text && !fresh.length && planAsk(text, said) ? partGone(own) : null;

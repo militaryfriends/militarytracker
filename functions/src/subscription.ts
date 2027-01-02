@@ -494,6 +494,7 @@ export const accountDelete = onCall({ ...opts, timeoutSeconds: 120 }, async (req
   await forgetSocialLinks(uid).catch((e) => logger.warn('social unlink skipped', { uid, e: String(e) }));
   await db.collection('promoAttempts').doc(uid).delete();
   await db.collection('aiCost').doc(uid).delete();
+  await db.collection('quotaGrants').doc(uid).delete();
   await db.collection('coachState').doc(uid).delete();
   await db.collection('coachMemory').doc(uid).delete();
   await db.collection('myFoods').doc(uid).delete();

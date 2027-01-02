@@ -111,7 +111,7 @@ ok('종목 추이 판정(P12 · P13)', () => {
   const r12 = sig.computeSignals(P.P12.sig);
   const t = (name, re) => assert.ok(r12.status.some((x) => x.g === 'trend' && x.ex === name && re.test(x.t)), `${name} ${re}`);
   t('벤치프레스', /정체$/);
-  t('바벨 스쿼트', /올릴 때$/);
+  t('바벨 스쿼트', /올릴 때(?: · 다음 무게 [\d.]+kg)?$/);
   t('랫풀다운', /반복을 채우는 중$/);
   const r13 = sig.computeSignals(P.P13.sig);
   assert.ok(r13.status.some((x) => x.g === 'strength' && /근력이 내려가는 중/.test(x.t)));

@@ -95,8 +95,8 @@ test('화면: 세트 수를 정하는 곳이 편집 · 직접 만들기 · 종�
   assert.match(read('app/exercise/[exerciseId].tsx'), /<InMyPlan exId=\{e\.id\} \/>/);
   const ses = read('src/components/SessionPlayer.tsx');
   assert.match(ses, /다음에도 \{n\}세트로/);
-  assert.match(ses, /const rx = e \? prescription\(e, lv, mySets\) : null;/);
-  assert.match(read('src/stores/appStore.ts'), /prescription\(ex, lv, day\.sets\)\.sets/);
+  assert.match(ses, /const rx = e \? prescription\(e, lv, daySets\(inPlan\)\) : null;/);
+  assert.match(read('src/stores/appStore.ts'), /prescription\(ex, lv, daySets\(day\)\)\.sets/);
 });
 
 // ─── 없는 기구 ──────────────────────────────────────────────────────────────

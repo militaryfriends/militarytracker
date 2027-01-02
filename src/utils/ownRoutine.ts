@@ -60,7 +60,7 @@ export const setSets = (d: OwnDraft, i: number, id: string, n: number, base: num
   put(d, i, (x) => { const { [id]: _old, ...rest } = x.sets ?? {}; return withSets(x, clampSets(n) === base ? rest : { ...rest, [id]: n }); });
 
 /** 그날 종목이 많은 부위부터 */
-function partsIn(ids: readonly string[]): Part[] {
+export function partsIn(ids: readonly string[]): Part[] {
   const n = new Map<Part, number>();
   for (const id of ids) { const p = exById(id)?.part; if (p) n.set(p, (n.get(p) ?? 0) + 1); }
   const at = (p: Part) => { const i = PART_ORDER.indexOf(p); return i < 0 ? 99 : i; };

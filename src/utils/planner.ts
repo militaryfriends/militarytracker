@@ -10,7 +10,9 @@ import { routineById } from '../data/routines';
 import { FocusPart, Plan, PlanDay, UserProfile } from '../types';
 import { t as tx } from '../i18n';
 // 같은 종목뿐 아니라 사실상 같은 동작(다이아몬드 푸시업 · 다이아몬드 푸시업(삼두) 등)도 그날 하나만(12/22 실기기 r04)
-import { hasSimilar } from './planAddons';
+import { normAims } from './aim';
+import { hasSimilar, keepSets } from './planAddons';
+import { clampSets } from './prescription';
 
 // ─── 시드 난수 (재생성 시마다 다른 구성) ───────────────────────────────────
 function mulberry32(seed: number) {
@@ -521,12 +523,29 @@ export function planFromAI(
  */
 const STILLS_SINCE = '2026-12-26';
 
+/** 종목 id → 세트 수. 숫자가 아니거나 범위 밖이면 그 종목만 버린다 */
+function normDaySets(raw: unknown): Record<string, number> | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const ok = Object.entries(raw as Record<string, unknown>).filter((x): x is [string, number] => typeof x[1] === 'number' && Number.isFinite(x[1]) && x[1] >= 1);
+  return ok.length ? Object.fromEntries(ok.map(([id, n]) => [id, clampSets(n)])) : undefined;
+}
+
 /**
  * 구버전 플랜 문서 보정.
  * 이전 스키마의 PlanDay 에는 id 가 없어 key 가 NaN 이 되고 중복 키 에러가 발생한다.
  * 존재하지 않는 종목 id 도 함께 걸러낸다.
  */
 export function normalizePlan(plan: Plan | null | undefined): Plan | null {
+  const out = normPlan(plan);
+  // 간직해 둔 전 루틴(코치가 바꾸기 전)도 같은 규칙으로 읽는다. 그 안에 또 들어 있는 것은 버린다
+  const raw = plan?.days?.[0]?.back;
+  const old = out && raw && typeof raw === 'object' ? normPlan({ ...raw, updatedAt: plan?.updatedAt }) : null;
+  if (!out || !old) return out;
+  const until = typeof raw!.until === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw!.until) ? raw!.until : null;
+  const back = { until, routineId: old.routineId ?? null, planSrc: old.planSrc, planReason: old.planReason, days: old.days };
+  return { ...out, days: out.days.map((d, i) => (i ? d : { ...d, back })) };
+}
+function normPlan(plan: Plan | null | undefined): Plan | null {
   if (!plan || !Array.isArray(plan.days) || plan.days.length === 0) return null;
   const picked = typeof plan.updatedAt === 'string' && plan.updatedAt >= STILLS_SINCE;
   const known = (id: string) => !!exById(id) && (picked || !STILLS.some((e) => e.id === id));
@@ -539,6 +558,11 @@ export function normalizePlan(plan: Plan | null | undefined): Plan | null {
       ids: Array.isArray(d?.ids) ? [...new Set(d.ids.filter((x) => typeof x === 'string' && known(x)))] : [],
       addons: Array.isArray(d?.addons) ? d.addons : undefined,
       cardio: normDayCardio(d?.cardio),
+      // 회원이 정한 세트 수 · 앱이 맞춘 세트 수 · 무게와 횟수(1/3: 여기서 빠져 앱을 다시 켜면 세트 수가 기본값으로 돌아갔다)
+      sets: normDaySets(d?.sets),
+      auto: normDaySets(d?.auto),
+      aim: d?.aim,
+      tuned: typeof d?.tuned === 'string' ? d.tuned.slice(0, 120) : undefined,
     }))
     .map((d) => {
       // 붙인 묶음은 그날 종목에 실제로 남아 있는 것만 — 하나도 없으면 묶음째 버린다
@@ -546,8 +570,13 @@ export function normalizePlan(plan: Plan | null | undefined): Plan | null {
         .filter((a) => a && typeof a.rid === 'string' && Array.isArray(a.ids))
         .map((a) => ({ rid: str(a.rid, 40), name: str(a.name, 24), ids: a.ids.filter((x) => d.ids.includes(x)) }))
         .filter((a) => a.ids.length > 0);
-      const { addons: _drop, cardio, ...rest } = d;
-      return { ...rest, ...(addons.length ? { addons } : {}), ...(cardio ? { cardio } : {}) };
+      const { addons: _drop, cardio, sets, auto, aim: rawAim, tuned, ...rest } = d;
+      const aim = normAims(rawAim, d.ids);
+      // Firestore 는 undefined 칸을 받지 않는다 — 있는 것만 붙이고, 그날에 없는 종목의 것은 뺀다
+      return keepSets({
+        ...rest, ...(addons.length ? { addons } : {}), ...(cardio ? { cardio } : {}),
+        ...(sets ? { sets } : {}), ...(auto ? { auto } : {}), ...(aim ? { aim } : {}), ...(tuned ? { tuned } : {}),
+      });
     })
     // 종목이 하나도 남지 않은 데이는 버린다 — 화면에서 undefined 참조를 만든다
     .filter((d) => d.ids.length > 0);

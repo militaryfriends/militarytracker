@@ -4,7 +4,7 @@
  * 왜 필요한가: AI 호출은 호출당 원가가 붙는데 구독료는 정액이다.
  * 무제한으로 두면 극소수 헤비 유저(또는 봇)가 구독 매출을 전부 상쇄한다.
  * (월 구독 ₩4,900 → 수수료 제하면 약 ₩4,165. 코치 500회면 원가가 그걸 넘는다.)
- * 코치는 "하루 10회" 가 구독 혜택 문구다 — 월 한도로 두면 첫 며칠에 몰아 쓰고 나머지 날이 막힌다.
+ * 코치는 "하루 30회" 가 구독 혜택 문구다 — 월 한도로 두면 첫 며칠에 몰아 쓰고 나머지 날이 막힌다.
  *
  * 한도는 반드시 서버에서 센다. 앱에 남은 횟수를 내려 주긴 하지만
  * 그건 표시용이고, 실제 차단은 여기서 한다.
@@ -17,6 +17,7 @@
  */
 import { HttpsError } from 'firebase-functions/v2/https';
 import { db } from './entitlement';
+import { grantOf } from './subPure';
 
 export type QuotaKind = 'coach' | 'plan' | 'diet' | 'report' | 'photo' | 'screens';
 
@@ -32,10 +33,10 @@ interface QuotaRule {
 }
 
 export const QUOTA: Record<QuotaKind, QuotaRule> = {
-  // 프리미엄 하루 10 · 맥스 하루 30(12/15 클라 결정 — "한 달 30" 은 하루 1번꼴이라 하루 기준으로)
-  coach: { limit: 10, maxLimit: 30, period: 'day', reason: 'coach_quota_exceeded', label: '오늘의 코치 대화' },
-  // 사진으로 기록(맥스 전용) — 사진 한 장 원가는 코치 답과 비슷(1원 안쪽 어림, 실측 전)
-  photo: { limit: 0, maxLimit: 10, period: 'day', reason: 'photo_quota_exceeded', label: '오늘의 사진 기록' },
+  // 하루 30(2027-01-03 대표: 요금제를 하나로 합치며 맥스의 30회를 PREMIUM 에). 답 하나 원가 1.5원 안팎(1/3 실측)이라 다 써도 한 달 1,400원
+  coach: { limit: 30, period: 'day', reason: 'coach_quota_exceeded', label: '오늘의 코치 대화' },
+  // 사진으로 기록(1/3 부터 PREMIUM) — 사진 한 장 원가는 코치 답과 비슷(1원 안쪽 어림, 실측 전)
+  photo: { limit: 10, period: 'day', reason: 'photo_quota_exceeded', label: '오늘의 사진 기록' },
   // 다른 앱 기록 화면 옮겨 적기(2027-01-02) — 누구나. 한 번에 네 장이라 하루 320장(몇 년 치). 한 번 원가 2원 안팎 어림
   screens: { limit: 80, period: 'day', reason: 'screens_quota_exceeded', label: '오늘의 기록 가져오기' },
   plan: { limit: 2, period: 'day', reason: 'plan_quota_exceeded', label: '오늘의 AI 플랜 생성' },
@@ -49,7 +50,7 @@ export const QUOTA: Record<QuotaKind, QuotaRule> = {
  * (구독료 9,900원 · 남는 돈 약 7,650원보다 원가가 커지지 않게). 원가는 aiCost/{uid} — index.ts addCost.
  */
 export const AI_MONTHLY_CAP_WON = 5000;
-/** 맥스(₩19,900)는 상한도 두 배 */
+/** 쓰던 맥스 구독 · 횟수를 더 받은 회원(grantOf)은 상한도 두 배 */
 export const AI_MONTHLY_CAP_WON_MAX = 10000;
 export const COACH_OVER_BUDGET = 3;
 
@@ -102,16 +103,18 @@ const unlimited = (kind: QuotaKind): Quota => ({
 export async function consumeQuota(uid: string, kind: QuotaKind, isAdmin: boolean, max = false): Promise<Quota> {
   if (isAdmin) return unlimited(kind);
   const rule = QUOTA[kind];
-  const base = limitOf(kind, max);
   const ref = db.collection('users').doc(uid);
 
   const costRef = db.collection('aiCost').doc(uid);
   return db.runTransaction(async (tx) => {
     const capped = kind === 'coach' || kind === 'photo';
-    const [snap, cost] = await Promise.all([tx.get(ref), capped ? tx.get(costRef) : Promise.resolve(null)]);
+    const [snap, cost, gift] = await Promise.all([tx.get(ref), capped ? tx.get(costRef) : Promise.resolve(null),
+      kind === 'coach' ? tx.get(db.collection('quotaGrants').doc(uid)) : Promise.resolve(null)]);
+    const more = grantOf(gift?.data(), periodKey('day'));
+    const base = Math.max(limitOf(kind, max), more ?? 0);
     const used = readUsage(snap.data(), kind);
     const spent = Number(cost?.data()?.[periodKey('month')] ?? 0);
-    const cap = max ? AI_MONTHLY_CAP_WON_MAX : AI_MONTHLY_CAP_WON;
+    const cap = max || more ? AI_MONTHLY_CAP_WON_MAX : AI_MONTHLY_CAP_WON;
     const limit = capped && spent >= cap ? Math.min(base, COACH_OVER_BUDGET) : base;
     if (used >= limit) {
       throw new HttpsError(

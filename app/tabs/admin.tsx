@@ -145,7 +145,7 @@ export default function AdminTab() {
       rows: [{
         icon: 'stats-chart-outline',
         title: '회원 현황',
-        sub: '대기자 · 10만 코드 · 일반 가입을 한 번에. 누가 결제 수단까지 등록했는지, 회원 찾기, MAX 바로 주기',
+        sub: '대기자 · 10만 코드 · 일반 가입을 한 번에. 누가 결제 수단까지 등록했는지, 회원 찾기, PREMIUM 바로 주기',
         value: home?.members != null && home.waitJoined !== null ? t('대기자 {a} · 그 외 {b} · 10만 코드 {c}', { a: num(home.waitJoined), b: num(Math.max(0, home.members - home.waitJoined)), c: num(home.event) }) : undefined,
         onPress: () => router.push('/profile/members'),
       }, {

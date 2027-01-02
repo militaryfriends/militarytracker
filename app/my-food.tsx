@@ -308,7 +308,7 @@ function Form({ uid, editing }: { uid: string | undefined; editing?: MyFood }) {
                     {reading ? <ActivityIndicator color={colors.ink} /> : <Ionicons name="camera-outline" size={20} color={colors.ink} />}
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={s.shootT}>{reading ? '표를 옮겨 적는 중이에요' : '영양성분표 찍어서 채우기'}</Text>
-                      <Text style={s.noteFlat}>{can('photo_meal') ? '포장지의 영양정보 표를 찍으면 아래 칸을 채워 드려요.' : 'MAX 요금제에서 쓸 수 있어요. 아래에 직접 적는 것은 누구나 돼요.'}</Text>
+                      <Text style={s.noteFlat}>{can('photo_meal') ? '포장지의 영양정보 표를 찍으면 아래 칸을 채워 드려요.' : 'PREMIUM에서 쓸 수 있어요. 아래에 직접 적는 것은 누구나 돼요.'}</Text>
                     </View>
                   </PressableScale>
                   {fromLabel && !editing ? <Text style={s.doubt}>사진에서 옮겨 적은 숫자예요. 포장지와 견줘 보고 저장해 주세요.</Text> : null}
