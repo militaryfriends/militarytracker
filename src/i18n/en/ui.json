@@ -5114,5 +5114,21 @@
  "오늘 읽을 수 있는 화면을 다 썼어요. 내일 이어서 가져올 수 있어요.": "You've reached today's limit for reading screens. You can continue tomorrow.",
  "화면을 읽지 못했어요. 잠시 후 다시 해 주세요.": "Couldn't read the screens. Please try again shortly.",
  "방금 녹화한 영상을 골라 주세요.\n캡처라면 여러 장을 한 번에 골라도 돼요.": "Pick the video you just recorded.\nYou can also pick several screenshots at once.",
- "개인정보처리방침이 1월 9일부터 바뀌어요. 눌러서 미리 보세요.": "Our Privacy Policy changes on January 9. Tap to read it in advance."
+ "개인정보처리방침이 1월 9일부터 바뀌어요. 눌러서 미리 보세요.": "Our Privacy Policy changes on January 9. Tap to read it in advance.",
+ "시간이 안 적힌 유산소({names})는 옮기지 못했어요.": "Cardio without a time ({names}) couldn't be brought over.",
+ "기록에 단위가 적혀 있지 않아요.": "The records don't show a unit.",
+ "화면을 찍은 날: {d}": "Date you recorded it: {d}",
+ "'3일 전'처럼 적힌 날짜를 이날부터 셌어요. 다르면 바꿔 주세요.": "Dates written like '3 days ago' were counted from this day. Change it if it's wrong.",
+ "가져온 몸무게 {n}개를 지웠어요.": "Removed {n} imported body weights.",
+ "이미 지운 기록이에요.": "These records are already gone.",
+ "만들던 루틴이 있어요": "You have a routine in progress",
+ "가져온 운동으로 바꾸면 만들던 루틴은 사라져요.": "Filling it with your imported workouts will replace the routine you were making.",
+ "가져온 운동으로 내 루틴 만들기": "Make my routine from these workouts",
+ "다른 앱이나 메모장에 적어 둔 운동과 몸무게를 옮겨 와요. 넣기 전에 하나씩 보고 고칠 수 있어요.": "Bring over workouts and body weight you logged in another app or your notes. You can check and edit each one before adding it.",
+ "넣지 못했어요": "Couldn't add them",
+ "몸무게 {n}일치를 읽었어요.": "Read {n} days of body weight.",
+ "몸무게 ({n})": "Body weight ({n})",
+ "몸무게도 넣기": "Add body weight too",
+ "가져온 운동으로 채우기": "Fill with my imported workouts",
+ "고른 영상 · 캡처에서 골라낸 화면이나 붙여 넣은 글이 외부 AI 서비스(Anthropic, 미국)로 전송되어, 거기 적힌 날짜 · 종목 · 무게 · 횟수 · 시간 · 거리 · 몸무게를 옮겨 적는 데에만 쓰입니다.\n\n영상은 폰 밖으로 나가지 않고, 보낸 화면과 글은 저장하지 않습니다. 이름 · 전화번호 같은 개인정보는 나오지 않게 해 주세요.": "The screens picked from your video or screenshots, or the text you paste, are sent to an external AI service (Anthropic, USA) and used only to copy the dates, exercises, weights, reps, times, distances and body weight written there.\n\nThe video never leaves your phone, and the screens and text we send aren't stored. Please make sure personal details such as names or phone numbers aren't shown."
 }

@@ -24,6 +24,8 @@ const FOCUS = ['chest', 'back', 'shoulders', 'arms', 'abs', 'legs'] as const;
 
 function allowedFor(env: 'gym' | 'home'): Set<string> {
   const s = new Set(allSlotIds(env));
+  // 그립만 다른 랫풀다운은 같은 칸에서 바꿔 고를 수 있다(2027-01-01 대표)
+  if (env === 'gym') for (const id of ['revlatpull', 'onearmlatpull', 'revpushdown', 'onearmpushdown']) s.add(id);
   for (const f of FOCUS) for (const id of FOCUS_EXTRA[f][env]) s.add(id);
   // 맨몸만 홈트에서 빈 날을 채우는 맨몸 종목(11/27) — 기구가 없어 슬롯이 비었을 때만 들어간다
   if (env === 'home') for (const id of [...BW_FILL, ...BW_FULL_DAY]) s.add(id);

@@ -18,7 +18,8 @@ import { useAppStore } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { editing as held } from '../../src/services/editLog';
 import { addPast, logsBetween, removeLog, replaceLog } from '../../src/services/importLogs';
-import { draftFromLog, draftTitle, logOf, ready, type DayDraft } from '../../src/utils/importLog';
+import { draftFromLog, draftTitle, logsOf, ready, type DayDraft } from '../../src/utils/importLog';
+import { CARDIO_DAY_IDX } from '../../src/data/cardio';
 import { callText } from '../../src/utils/callError';
 import { showAlert } from '../../src/utils/alert';
 import { t } from '../../src/i18n';
@@ -52,10 +53,11 @@ export default function AddPastScreen() {
       const near = day.date < (logs[logs.length - 1]?.date ?? '') ? await logsBetween(uid, day.date, day.date).catch(() => []) : [];
       const used = new Set([...logs, ...near].map((x) => x.createdAt).filter((x) => x !== old?.createdAt));
       if (old) {
-        const next = logOf(day, { uid, src: old.src ?? 'manual', ...(old.imp ? { imp: old.imp } : {}), used });
+        // 고치는 것은 그 기록 하나다 — 근력에는 종목만, 유산소에는 이름 · 시간만 바꿀 수 있게 해 두었다(DayForm add)
+        const [next] = logsOf(day, { uid, src: old.src ?? 'manual', ...(old.imp ? { imp: old.imp } : {}), used });
         // 날짜를 안 바꿨으면 자리도 그대로
         await replaceLog(uid, old, day.date === old.date ? { ...next, createdAt: old.createdAt } : next);
-      } else await addPast(uid, logOf(day, { uid, src: 'manual', used }));
+      } else for (const x of logsOf(day, { uid, src: 'manual', used })) await addPast(uid, x);
       haptic.success();
       leave();
       router.dismissTo(`/history?d=${day.date}` as never);
@@ -80,7 +82,7 @@ export default function AddPastScreen() {
       <TopBar title={old ? '운동 기록 고치기' : '지난 운동 적기'} onBack={back} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Body>
-          <DayForm value={day} onChange={setDay} today={today} work={work} place={draftTitle({ ...day, title: '' })} />
+          <DayForm value={day} onChange={setDay} today={today} work={work} place={draftTitle({ ...day, title: '' })} add={!old ? 'both' : old.dayIdx === CARDIO_DAY_IDX ? 'none' : 'lift'} />
           {old ? <PressableScale style={s.del} onPress={askDelete} disabled={busy} accessibilityRole="button"><Text style={s.delTxt}>이 기록 지우기</Text></PressableScale> : null}
         </Body>
         <View style={[s.foot, { paddingBottom: insets.bottom + 12 }]}>

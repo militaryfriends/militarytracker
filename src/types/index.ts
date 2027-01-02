@@ -301,8 +301,11 @@ export interface WeightRecord {
   kg: number;
   createdAt?: string;
   /** 'profile' = 온보딩 · 내 정보에서 체중을 새로 넣은 기록 — 추세는 이 기록부터 다시 잰다(12/1)
-   *  'health' = 건강 앱(Apple 건강 · Health Connect)에서 가져온 기록(12/14, createdAt = 잰 시각) */
-  src?: 'profile' | 'health';
+   *  'health' = 건강 앱(Apple 건강 · Health Connect)에서 가져온 기록(12/14, createdAt = 잰 시각)
+   *  'import' = 다른 앱에서 옮겨 온 기록(2027-01-02) */
+  src?: 'profile' | 'health' | 'import';
+  /** 함께 가져온 묶음 — 통째로 되돌릴 때 쓴다(WorkoutLog.imp 와 같은 표) */
+  imp?: string;
 }
 
 // ─── Diet ──────────────────────────────────────────────────────────────────

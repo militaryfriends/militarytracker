@@ -16,7 +16,7 @@ const ids = (q: string) => exFind(q, ALL_EX, same).map((e) => e.id);
 afterEach(() => setAutoVideos(() => false));
 
 test('홈트 종목은 모두 집에서 할 수 있고, 이름을 치면 제 종목이 먼저 나온다', () => {
-  const fresh = MORE.slice(151);
+  const fresh = MORE.slice(151, 322);
   assert.equal(fresh.length, 171);
   for (const e of fresh) assert.ok(e.pl.includes('home') && e.pl.includes('gym'), e.id);
   const wrong = fresh.filter((e) => ids(e.n)[0] !== e.id).map((e) => `${e.n} → ${ids(e.n).slice(0, 3).join()}`);

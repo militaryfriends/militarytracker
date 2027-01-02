@@ -606,7 +606,7 @@ export const MORE: Exercise[] = [
   { id: 'crossbodystretch', n: '어깨 당겨 늘리기', part: 'warm', g: '어깨', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
   { id: 'wriststretch', n: '손목 늘리기', part: 'warm', g: '손목', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
   { id: 'wristcircle', n: '손목 돌리기', part: 'warm', g: '손목', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
-  { id: 'shoulderroll', n: '어깨 으쓱 돌리기', part: 'warm', g: '어깨', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'shoulderroll', n: '어깨 으쓱 돌리기', part: 'warm', g: '승모·어깨', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
   { id: 'sidebendstretch', n: '서서 옆구리 늘리기', part: 'warm', g: '복사근', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
   { id: 'latstretch', n: '등 옆 늘리기', part: 'warm', g: '광배', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
   { id: 'butterflystretch', n: '나비 자세', part: 'warm', g: '내전근', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-40초', rest: 30, lv: 1, ppl: 'full' },
@@ -632,8 +632,8 @@ export const MORE: Exercise[] = [
   { id: 'threadneedle', n: '실 꿰기', part: 'warm', g: '등 위쪽', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
   { id: 'pigeonpose', n: '비둘기 자세', part: 'warm', g: '둔근', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-40초', rest: 30, lv: 1, ppl: 'full' },
   { id: 'worldsgreatest', n: '월드 그레이티스트 스트레칭', part: 'warm', g: '고관절', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '30-45초', rest: 30, lv: 1, ppl: 'full' },
-  { id: 'pelvictilt', n: '골반 기울이기', part: 'warm', g: '허리', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '30-45초', rest: 30, lv: 1, ppl: 'full' },
-  { id: 'kneestochest', n: '두 무릎 당기기', part: 'warm', g: '허리', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'pelvictilt', n: '골반 기울이기', part: 'warm', g: '복근', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '30-45초', rest: 30, lv: 1, ppl: 'full' },
+  { id: 'kneestochest', n: '두 무릎 당기기', part: 'warm', g: '허리·둔근', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
   { id: 'supinetwist', n: '누워 허리 비틀기', part: 'warm', g: '복사근', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
   { id: 'openbook', n: '오픈북', part: 'warm', g: '가슴', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
   { id: 'armcircle', n: '팔 돌리기', part: 'warm', g: '어깨', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
@@ -645,6 +645,15 @@ export const MORE: Exercise[] = [
   { id: 'quadstretch', n: '허벅지 앞 늘리기', part: 'warm', g: '대퇴사두', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
   { id: 'calfstretch', n: '종아리 늘리기', part: 'warm', g: '종아리', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
   { id: 'hipflexorstretch', n: '골반 앞 늘리기', part: 'warm', g: '고관절', eq: ['bw'], pl: ['gym', 'home'], s: 2, r: '20-30초', rest: 30, lv: 1, ppl: 'full' },
+  // 그립만 다른 랫풀다운 · 시티드로우(2027-01-01 대표 "그립별로 다 달라")
+  { id: 'neutrallatpull', n: '뉴트럴그립 랫풀다운', part: 'back', g: '광배', eq: ['cb', 'mc'], pl: ['gym'], s: 3, r: '10-12', rest: 90, lv: 1, ppl: 'pull' },
+  { id: 'vbarlatpull', n: 'V바 랫풀다운', part: 'back', g: '광배 하부', eq: ['cb', 'mc'], pl: ['gym'], s: 3, r: '10-12', rest: 90, lv: 1, ppl: 'pull' },
+  { id: 'widecablerow', n: '와이드그립 시티드로우', part: 'back', g: '등 상부·후면삼각', eq: ['cb'], pl: ['gym'], s: 3, r: '10-12', rest: 90, lv: 1, ppl: 'pull' },
+  { id: 'revcablerow', n: '언더그립 시티드로우', part: 'back', g: '광배 하부·이두', eq: ['cb'], pl: ['gym'], s: 3, r: '10-12', rest: 90, lv: 1, ppl: 'pull' },
+  { id: 'neutralcablerow', n: '뉴트럴그립 시티드로우', part: 'back', g: '등 중부·광배', eq: ['cb'], pl: ['gym'], s: 3, r: '10-12', rest: 90, lv: 1, ppl: 'pull' },
+  // 삼두 그립(1/2 대표 "삼두도 그립 다양하고 알지?")
+  { id: 'onearmrevpushdown', n: '원암 리버스그립 푸시다운', part: 'triceps', g: '삼두 내측', eq: ['cb'], pl: ['gym'], s: 3, r: '12-15', rest: 60, lv: 2, ppl: 'push' },
+  { id: 'ohbarext', n: '오버헤드 케이블 바 익스텐션', part: 'triceps', g: '삼두 장두', eq: ['cb'], pl: ['gym'], s: 3, r: '10-15', rest: 60, lv: 2, ppl: 'push' },
 ];
 
 /** 앱이 아는 종목 전부 — 사람이 찾고 넣고 기록하는 자리는 이것을 본다 */
@@ -664,7 +673,7 @@ export function setAutoVideos(hasVideo: (id: string) => boolean): void {
 
 /** 한 번에 한쪽만 하는 종목 — 횟수 옆에 '한쪽씩'을 적는다(횟수는 한쪽 기준). 런지처럼 두 다리를 번갈아 하는 것은 넣지 않는다 */
 const ONE_SIDE: ReadonlySet<string> = new Set((
-  'onearmdbrow onearmlatpull onearmlatraise leaninglatraise onearmcablecurl concentrationcurl onearmpushdown onearmohext ' +
+  'onearmdbrow onearmlatpull onearmlatraise leaninglatraise onearmcablecurl concentrationcurl onearmpushdown onearmrevpushdown onearmohext ' +
   'bulgarian sldl glutekickback hipabduction sideplank copenhagen dbsidebend cablewoodchop woodchop pallofpress ' +
   // MORE
   'onearmpushup meadowsrow onearmcablerow pistolsquat splitsquat smithsplitsquat glutekickbackmc donkeykick firehydrant sidelegraise clamshell singlelegbridge ' +

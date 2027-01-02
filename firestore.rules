@@ -182,9 +182,10 @@ service cloud.firestore {
 
     // ── weights ───────────────────────────────────────────────────────────
     function validWeight(d) {
-      return d.keys().hasOnly(['userId', 'date', 'kg', 'createdAt', 'src'])
+      return d.keys().hasOnly(['userId', 'date', 'kg', 'createdAt', 'src', 'imp'])
         && isDate(d.date)
-        && (!('src' in d) || d.src in ['profile', 'health'])
+        && (!('src' in d) || d.src in ['profile', 'health', 'import'])
+        && (!('imp' in d) || (d.imp is string && d.imp.size() <= 40))
         && d.kg is number && d.kg > 0 && d.kg < 500
         && (!('createdAt' in d) || isIso(d.createdAt));
     }

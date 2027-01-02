@@ -45,9 +45,9 @@ export const isPiece = (k: string): k is GymPiece => ALL_PIECES.has(k);
  * 펙덱 하나만 없는 헬스장에서 다른 머신 종목까지 다 빠지지 않게(12/25 검수).
  */
 const PIECE_OF: Record<string, GymPiece[]> = {
-  latpull: ['cb.lat'], widelatpull: ['cb.lat'], closelatpull: ['cb.lat'], revlatpull: ['cb.lat'], onearmlatpull: ['cb.lat'],
+  latpull: ['cb.lat'], widelatpull: ['cb.lat'], closelatpull: ['cb.lat'], revlatpull: ['cb.lat'], onearmlatpull: ['cb.lat'], neutrallatpull: ['cb.lat'], vbarlatpull: ['cb.lat'],
   straightarmpull: ['cb.free', 'cb.lat'],
-  cablerow: ['cb.row'],
+  cablerow: ['cb.row'], widecablerow: ['cb.row'], revcablerow: ['cb.row'], neutralcablerow: ['cb.row'],
   legpress: ['mc.legpress'], legext: ['mc.legext'],
   legcurl: ['mc.legcurl'], lyinglegcurl: ['mc.legcurl'], seatedlegcurl: ['mc.legcurl'],
   chestpressmc: ['mc.chest'], pecdeck: ['mc.fly'],
