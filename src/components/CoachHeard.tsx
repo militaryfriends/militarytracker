@@ -7,7 +7,7 @@ import { useAppStore } from '../stores/appStore';
 import { openAsk } from '../stores/coachAskStore';
 import { useToday } from '../hooks/useToday';
 import { useCareDay } from '../hooks/useCareDay';
-import { askNowCtx, canUndoKit, canUndoMeal, canUndoMove, undoMealNote, undoMoveNote, undoProfileNote } from '../services/coachDo';
+import { askNowCtx, canUndoKit, canUndoMeal, canUndoMove, canUndoStyle, undoMealNote, undoMoveNote, undoProfileNote, undoStyleNote } from '../services/coachDo';
 import { alive, type CoachNote } from '../utils/coachBook';
 import { quietChat } from '../utils/coachAsk';
 import { saySorry } from '../utils/sorry';
@@ -16,7 +16,7 @@ import { colors, themed, useThemeMode } from '../theme';
 import { t, tr } from '../i18n';
 
 const todo = (n: CoachNote): string => ({
-  meal: t('식단에 담기'), move: t('루틴에 반영하기'), weight: t('오늘 체중에 적기'), avoid: t('못 먹는 음식에 넣기'), kit: t('가진 기구 고치기'),
+  meal: t('식단에 담기'), move: t('루틴에 반영하기'), weight: t('오늘 체중에 적기'), avoid: t('못 먹는 음식에 넣기'), kit: t('가진 기구 고치기'), style: t('루틴에 반영하기'),
 }[n.kind]);
 
 export function CoachHeard({ at, side }: { at: number | undefined; side: 'user' | 'coach' }) {
@@ -43,12 +43,12 @@ export function CoachHeard({ at, side }: { at: number | undefined; side: 'user' 
   const lines = live.filter((x, i) => x.n.kind !== 'meal' || live.findIndex((y) => y.n.kind === 'meal') === i);
   const ids = (n: CoachNote) => (n.kind === 'meal' ? live.filter((x) => x.n.kind === 'meal').map((x) => x.n.id) : [n.id]);
   const done = rows.filter((x) => x.n.state === 'done' && (
-    x.n.kind === 'meal' ? meals.some((m) => x.n.kind === 'meal' && m.createdAt === x.n.rec) : x.n.kind === 'move' ? canUndoMove(x.n) : x.n.kind === 'kit' && canUndoKit(x.n)
+    x.n.kind === 'meal' ? meals.some((m) => x.n.kind === 'meal' && m.createdAt === x.n.rec) : x.n.kind === 'move' ? canUndoMove(x.n) : x.n.kind === 'style' ? canUndoStyle(x.n) : x.n.kind === 'kit' && canUndoKit(x.n)
   ));
   const undo = async (n: CoachNote) => {
     if (busy) return;
     setBusy(true);
-    try { if (n.kind === 'meal') await undoMealNote(n.id); else if (n.kind === 'kit') await undoProfileNote(n.id); else undoMoveNote(n.id); } catch {
+    try { if (n.kind === 'meal') await undoMealNote(n.id); else if (n.kind === 'style') undoStyleNote(n.id); else if (n.kind === 'kit') await undoProfileNote(n.id); else undoMoveNote(n.id); } catch {
       saySorry('undo');
     } finally { setBusy(false); }
   };

@@ -32,6 +32,8 @@ const KINDS: { value: FeedbackKind; label: string; hint: string }[] = [
 
 /** 같이 보내는 코치 답의 길이 */
 const REPLY_MAX = 600;
+/** 같이 보내는 회원의 말 하나의 길이 */
+const ASK_MAX = 200;
 
 export default function FeedbackScreen() {
   useThemeMode();
@@ -39,7 +41,14 @@ export default function FeedbackScreen() {
   const { from, wrong } = useLocalSearchParams<{ from?: string; wrong?: string }>();
   // 코치 답 아래 '이 답이 틀렸어요'로 왔으면 그 답을 같이 보낸다 — 무엇을 보내는지 화면에 보인다
   const [reply] = useState(() => (wrong ? useAppStore.getState().chat.find((m) => m.role === 'assistant' && String(m.at) === wrong)?.content.trim().slice(0, REPLY_MAX) ?? '' : ''));
-  const max = reply ? FEEDBACK_MAX_TEXT - REPLY_MAX - 40 : FEEDBACK_MAX_TEXT;
+  // 무엇을 물었는지도 같이(1/2) — 답만 오면 왜 틀렸는지 알 수 없었다. 바로 앞의 말 둘까지, 이것도 화면에 보인다
+  const [asked] = useState(() => {
+    if (!wrong) return '';
+    const chat = useAppStore.getState().chat;
+    const i = chat.findIndex((m) => m.role === 'assistant' && String(m.at) === wrong);
+    return i < 0 ? '' : chat.slice(0, i).filter((m) => m.role === 'user').slice(-2).map((m) => m.content.trim().slice(0, ASK_MAX)).join('\n');
+  });
+  const max = reply ? FEEDBACK_MAX_TEXT - REPLY_MAX - 2 * ASK_MAX - 60 : FEEDBACK_MAX_TEXT;
   const user = useAuthStore((st) => st.user);
   const picker = usePhotoPicker();
   const [kind, setKind] = useState<FeedbackKind>('bug');
@@ -80,7 +89,7 @@ export default function FeedbackScreen() {
     if (!canSend) return;
     setBusy('send');
     try {
-      await sendFeedback({ kind, text: reply ? [text.trim(), '', t('코치 답'), reply].join('\n') : text, photos, where: typeof from === 'string' ? from : '', name: user?.displayName ?? '' });
+      await sendFeedback({ kind, text: reply ? [text.trim(), ...(asked ? ['', t('내가 한 말'), asked] : []), '', t('코치 답'), reply].join('\n') : text, photos, where: typeof from === 'string' ? from : '', name: user?.displayName ?? '' });
       haptic.success();
       if (reply) { showAlert('보냈어요', '알려 주셔서 고마워요. 어디가 틀렸는지 확인하고 고칠게요.'); goBack(); return; }
       showAlert('보냈어요', "고맙습니다. 확인하고 고쳐 둘게요. 보낸 글은 아래 '내가 보낸 의견'에서 다시 보고 고칠 수 있어요.");
@@ -105,6 +114,8 @@ export default function FeedbackScreen() {
           </Text>
           {reply ? (
             <View style={s.reply}>
+              {asked ? <Text style={s.replyHead}>같이 보내는 내가 한 말</Text> : null}
+              {asked ? <Text noTr style={[s.replyTxt, { marginBottom: 12 }]}>{asked}</Text> : null}
               <Text style={s.replyHead}>같이 보내는 코치 답</Text>
               <Text noTr style={s.replyTxt}>{reply}</Text>
             </View>

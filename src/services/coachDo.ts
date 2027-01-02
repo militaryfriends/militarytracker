@@ -13,16 +13,18 @@ import { myFoodsNow, openMyFoods } from './myFoods';
 import { saveProfile } from './authService';
 import { deleteWeight, localDate, saveWeight } from './workoutService';
 import { savePlanEdit } from './coachMoves';
-import { alive, hear, leftMove, noteCoachList, patchNote, type AvoidNote, type CoachNote, type HearCtx, type KitNote, type MealNote, type MoveNote, type MoveUndo, type Now, type WeightNote } from '../utils/coachBook';
+import { alive, hear, leftMove, leftStyle, noteCoachList, noteStyle, patchNote, type AvoidNote, type CoachNote, type HearCtx, type KitNote, type MealNote, type MoveNote, type MoveUndo, type Now, type StyleNote, type StyleWhere, type WeightNote } from '../utils/coachBook';
 import { applyKit, equipWith, undoKit, type KitSwap } from '../utils/coachKit';
-import { exInReply, hearMove } from '../utils/coachHearPlan';
+import { exInReply, hearMove, partMissing } from '../utils/coachHearPlan';
 import { quietChat } from '../utils/coachAsk';
 import { avoidOf } from '../utils/myPlan';
 import { matchMyFood } from '../utils/myFoods';
 import { addExercise, removeExercise } from '../utils/planAddons';
 import { swapInDay } from '../utils/planEdit';
 import { doneToday } from '../utils/stats';
-import { careDay, todayOf } from '../utils/todayFit';
+import { careDay, fitCtx, todayOf } from '../utils/todayFit';
+import { prefsOf } from '../utils/restPref';
+import type { HeardStyle } from '../utils/coachStyle';
 import { planKey } from '../utils/todayDay';
 import { onlyOf, withOnly } from '../utils/todayOnly';
 import { effectiveWeight } from '../utils/body';
@@ -40,6 +42,8 @@ export function askNowCtx(): Now {
     plan: s.plan, today, ids: dayIdsNow(today), done: doneToday(s.logs), doing: s.session?.data.map((d) => d.id) ?? null,
     meals: s.meals, allergy: s.profile?.allergy ?? '', have: s.profile ? kitOf(s.profile) : new Set(), env: s.profile?.env ?? 'gym',
     pain: s.session?.fit?.pain ?? todayOf(s.care, careDay()).pain, weights: s.weights,
+    fit: fitCtx(s.profile, prefsOf(s.restByUser, s.ownerUid)), shown: exShown,
+    fresh: s.session?.data.filter((d) => d.sets.every((x) => !x.done && !x.w && !x.r)).map((d) => d.id),
   };
 }
 function hearCtx(): HearCtx {
@@ -60,11 +64,13 @@ export function hearSaid(text: string, at: number): CoachNote[] {
 }
 /** 그 말에서 알아들은 운동 부탁 */
 export const movesIn = (text: string) => hearMove(text, hearCtx());
+export const partGone = (text: string) => partMissing(text, hearCtx());
 /** 그 말풍선 아래 담기 버튼이 떠 있는 것의 종류 — 코치가 버튼과 다른 말을 하지 않게 같이 보낸다 */
 export function heardAt(at: number | undefined): string[] {
   if (!at || quietChat(useAppStore.getState().chat)) return [];
   const now = askNowCtx();
-  return [...new Set(useAppStore.getState().coachBook.notes.filter((n) => n.at === at && alive(n, now)).map((n) => n.kind))];
+  // 서버가 아는 이름으로 — 기구로 바꾸기도 회원에게는 같은 버튼(루틴에 반영하기)이다
+  return [...new Set(useAppStore.getState().coachBook.notes.filter((n) => n.at === at && alive(n, now)).map((n) => (n.kind === 'style' ? 'move' : n.kind)))];
 }
 /** 코치 답에 적힌 운동들. all = 이미 하고 있는 종목까지(회원이 루틴을 통째로 부탁했을 때 '이것만 하기'를 고를 수 있게) */
 export function hearReply(reply: string, at: number, least: number): MoveNote | null {
@@ -73,6 +79,13 @@ export function hearReply(reply: string, at: number, least: number): MoveNote | 
   if (ids.length < least || !ids.some((id) => !c.ids.includes(id))) return null;
   let note: MoveNote | null = null;
   useAppStore.getState().editBook((b) => { const r = noteCoachList(b, ids, at, c.plan); note = r.note; return r.book; });
+  return note && alive(note, askNowCtx()) ? note : null;
+}
+
+/** 앞에서 한 말 · 코치의 답에서 읽은 '이 기구의 운동으로' 를 수첩에. 바꿀 것이 없으면 null */
+export function putStyle(h: Omit<HeardStyle, 'full'>, at: number): StyleNote | null {
+  let note: StyleNote | null = null;
+  useAppStore.getState().editBook((b) => { const r = noteStyle(b, h, at, useAppStore.getState().plan); note = r.note; return r.book; });
   return note && alive(note, askNowCtx()) ? note : null;
 }
 
@@ -140,14 +153,23 @@ export function putMoveNote(n: MoveNote, where: MoveWhere, keep: ReadonlySet<str
   const now = askNowCtx();
   const left = leftMove(n, now);
   if (!uid || !left || !now.plan || !left.where.includes(where)) return false;
+  const undo = doMove(uid, now, {
+    day: left.day, add: left.add.filter((id) => keep.has(id)), drop: left.drop.filter((id) => keep.has(id)), swap: left.swap.filter(([, b]) => keep.has(b)),
+    // '이것만' — 고른 종목이 아닌 것은 오늘 뺀다
+    ...(where === 'only' ? { out: now.ids.filter((id) => !(n.add.includes(id) && keep.has(id))) } : {}),
+  }, where);
+  if (!undo) return false;
+  patch(n.id, { state: 'done', undo });
+  return true;
+}
+/** 실제로 바꾸고 되돌릴 것을 돌려준다. 바뀐 것이 없으면 null */
+function doMove(uid: string, now: Now, left: { day: number; add: string[]; drop: string[]; swap: [string, string][]; out?: string[] }, where: MoveWhere): MoveUndo | null {
   const st = useAppStore.getState();
-  const add = left.add.filter((id) => keep.has(id));
-  const drop = left.drop.filter((id) => keep.has(id));
-  const swap = left.swap.filter(([, b]) => keep.has(b));
-  const day = now.plan.days[left.day];
+  const { add, drop, swap } = left;
+  const day = now.plan!.days[left.day];
   let undo: MoveUndo;
   if (where === 'now') {
-    if (!st.session) return false;
+    if (!st.session) return null;
     for (const id of add) st.appendExercise(id, true);
     const swaps: [string, string, SetRecord[]][] = [];
     for (const [a, b] of swap) {
@@ -165,26 +187,56 @@ export function putMoveNote(n: MoveNote, where: MoveWhere, keep: ReadonlySet<str
       for (const id of drop) q = removeExercise(q, left.day, q.days[left.day]?.ids.indexOf(id) ?? -1);
       return q;
     };
-    const next = fn(now.plan);
-    if (next === now.plan) return false;
+    const next = fn(now.plan!);
+    if (next === now.plan) return null;
     undo = { to: 'plan', idx: left.day, was: day, now: next.days[left.day].ids };
     savePlanEdit(uid, fn);
   } else {
     const was = st.todayOnly;
     const src = { plan: now.plan, logs: st.logs, today: now.care };
-    // '이것만' — 고른 종목이 아닌 것은 오늘 뺀다
-    const out = where === 'only' ? now.ids.filter((id) => !(n.add.includes(id) && keep.has(id))) : drop;
-    const next = withOnly(was, left.day, { add, drop: out, swap: where === 'only' ? [] : swap }, src);
+    const next = withOnly(was, left.day, { add, drop: left.out ?? drop, swap: left.out ? [] : swap }, src);
     // null 은 두 가지다 — 바뀐 것이 없거나, 오늘만 바꿨던 것이 다시 루틴 그대로가 되었거나(뒤의 것은 한 일이다)
-    if (JSON.stringify(next) === JSON.stringify(onlyOf(was, src))) return false;
+    if (JSON.stringify(next) === JSON.stringify(onlyOf(was, src))) return null;
     st.setTodayOnly(next);
     undo = { to: 'today', was, now: next };
   }
+  return undo;
+}
+/** 고른 것만 그 기구의 운동으로. 반영했으면 true */
+export function putStyleNote(n: StyleNote, where: StyleWhere, keep: (x: KitSwap) => boolean): boolean {
+  const uid = me();
+  const now = askNowCtx();
+  const left = leftStyle(n, now);
+  const list = left?.swaps[where]?.filter((x) => x.to && keep(x));
+  if (!uid || !now.plan || !list?.length || noteNow(n.id)?.state === 'done') return false;
+  if (where === 'plan') {
+    const { days } = applyKit(now.plan, list);
+    if (!days.length) return false;
+    savePlanEdit(uid, (q) => applyKit(q, list).plan);
+    patch(n.id, { state: 'done', days });
+    return true;
+  }
+  const undo = doMove(uid, now, { day: now.today, add: [], drop: [], swap: list.map((x) => [x.from, x.to!]) }, where);
+  if (!undo) return false;
   patch(n.id, { state: 'done', undo });
   return true;
 }
+export function canUndoStyle(n: StyleNote): boolean {
+  const { plan, session } = useAppStore.getState();
+  if (n.undo) return canUndoMove(n as StyleNote & { undo: MoveUndo });
+  return n.state === 'done' && !!n.days?.length && !!plan && !session && !undoKit(plan, n.days).kept.length;
+}
+export function undoStyleNote(id: string): boolean {
+  const n = noteNow(id);
+  const uid = me();
+  if (n?.kind !== 'style' || !uid || !canUndoStyle(n)) return false;
+  if (n.undo) undoMove(uid, n.undo);
+  else savePlanEdit(uid, (q) => undoKit(q, n.days!).plan);
+  patch(id, { state: 'shut', undo: undefined, days: undefined });
+  return true;
+}
 /** 되돌릴 수 있나 — 그 뒤에 루틴을 손으로 고쳤거나 날이 지났으면 못 한다 */
-export function canUndoMove(n: MoveNote): boolean {
+export function canUndoMove(n: Pick<MoveNote, 'state' | 'undo'>): boolean {
   const s = useAppStore.getState();
   if (n.state !== 'done' || !n.undo) return false;
   if (n.undo.to === 'plan') return s.plan?.days[n.undo.idx]?.ids.join() === n.undo.now.join() && !s.session;
@@ -196,7 +248,11 @@ export function undoMoveNote(id: string): boolean {
   const n = noteNow(id);
   const uid = me();
   if (n?.kind !== 'move' || !n.undo || !uid || !canUndoMove(n)) return false;
-  const u = n.undo;
+  undoMove(uid, n.undo);
+  patch(id, { state: 'shut', undo: undefined });
+  return true;
+}
+function undoMove(uid: string, u: MoveUndo): void {
   const st = useAppStore.getState();
   if (u.to === 'plan') savePlanEdit(uid, (p) => ({ ...p, days: p.days.map((d, i) => (i === u.idx ? u.was : d)) }));
   else if (u.to === 'today') st.setTodayOnly(u.was);
@@ -204,14 +260,12 @@ export function undoMoveNote(id: string): boolean {
     if (u.add.length) st.undoCoachEx(u.add);
     for (const [a, b, sets] of [...u.swaps].reverse()) useAppStore.getState().undoCoachEx([b], a, sets);
   }
-  patch(id, { state: 'shut', undo: undefined });
-  return true;
 }
 /** 오늘만 바꾼 운동을 모두 되돌린다(운동 탭). 코치 탭의 말풍선 아래에는 다시 반영할 수 있게 남는다 */
 export function clearTodayOnly(): void {
   const st = useAppStore.getState();
   st.setTodayOnly(null);
-  st.editBook((b) => ({ ...b, notes: b.notes.map((n) => (n.kind === 'move' && n.state === 'done' && n.undo?.to === 'today' ? { ...n, state: 'shut' as const, undo: undefined } : n)) }));
+  st.editBook((b) => ({ ...b, notes: b.notes.map((n) => ((n.kind === 'move' || n.kind === 'style') && n.state === 'done' && n.undo?.to === 'today' ? { ...n, state: 'shut' as const, undo: undefined } : n)) }));
 }
 
 // ─── 체중 · 못 먹는 음식 · 기구 ───────────────────────────────────────────────

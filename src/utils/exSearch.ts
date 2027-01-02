@@ -10,6 +10,7 @@
  */
 import { ALL_EX, EQUIP_LABEL, PART_LABEL, inPart, type Exercise, type Part } from '../data/exercises';
 import { EX_AKA, EX_LIKE } from '../data/exerciseAlias';
+import { patternOf } from '../data/joints';
 import { tr } from '../i18n';
 import { EN } from '../i18n/en';
 
@@ -323,6 +324,31 @@ export function exSearch(q: string, scopes: readonly (readonly Exercise[])[], sh
   }
   const list = exNear(q, scopes[scopes.length - 1], show);
   return { list, at: 0, near: list.length > 0 };
+}
+
+/** 비슷한 운동을 이만큼까지 · 찾은 것이 이보다 많으면 넓게 찾은 것이라 붙이지 않는다('이두' · '바벨'). 종목 이름을 그대로 쳤으면 많아도 붙인다 */
+const LIKE_MAX = 12;
+const LIKE_MIN = 5;
+/** 부위가 넓어 '같은 부위'만으로는 비슷하다고 할 수 없다(카프레이즈 옆의 스쿼트) */
+const WIDE: ReadonlySet<Part> = new Set(['legs', 'abs', 'full', 'warm']);
+/**
+ * 찾은 종목과 비슷한 운동(2027-01-02 밀프 쪽 의견 "바벨컬 치면 덤벨컬도 뜨게. 비슷하거나 같은 부위 연관으로").
+ * 맨 위 결과를 보고 고른다: 같은 움직임(같은 부위 먼저) → 같은 세부 부위 → 같은 부위. 종목마다 따로 적어 두지 않아 새 종목도 저절로 묶인다.
+ * 받은 목록의 차례를 지킨다(부르는 쪽이 영상 · 아픈 곳 · 기구 순서로 세운다). ref = 이미 루틴에 있어 결과에서 빠진 바로 그 종목
+ */
+export function exLike(q: string, hits: readonly Exercise[], list: readonly Exercise[], show: Show = tr, ref: Exercise | undefined = hits[0]): Exercise[] {
+  if (!ref || !q.trim() || (hits.length > LIKE_MAX && !exSame(q, ref, show))) return [];
+  const seen = new Set([ref.id, ...hits.map((e) => e.id)]);
+  const move = patternOf(ref.id);
+  const rest = list.filter((e) => !seen.has(e.id) && (e.part === 'warm') === (ref.part === 'warm'));
+  const same = (e: Exercise) => e.part === ref.part;
+  const moves = ref.part === 'warm' || !move ? [] : rest.filter((e) => patternOf(e.id) === move);
+  const like = [...moves.filter(same), ...moves.filter((e) => !same(e))].slice(0, LIKE_MAX);
+  // 같은 움직임이 몇 개 없을 때만 채운다
+  const fill = (ok: (e: Exercise) => boolean) => { for (const e of rest) if (like.length < LIKE_MIN && same(e) && ok(e) && !like.includes(e)) like.push(e); };
+  fill((e) => e.g === ref.g);
+  if (!WIDE.has(ref.part)) fill(() => true);
+  return like;
 }
 
 /** 유산소를 찾는 말 → 앱의 유산소 루틴. 종목이 아니라 따로 있는 화면이라 길을 알려 준다 */
