@@ -13,7 +13,9 @@ import { systemFor } from '../../../functions/src/coach/prompt';
 
 const NEW = [...STILLS, ...MORE];
 /** 영상은 원래 있었지만 루틴 칸에 없던 그립 변형(1/1 밤) */
-const GRIPS = ['revlatpull', 'onearmlatpull', 'revpushdown', 'onearmpushdown'];
+const GRIPS = ['revlatpull', 'onearmlatpull', 'revpushdown', 'onearmpushdown',
+  // 머신도 마찬가지(1/2) — 머신이 있는 작은 헬스장에도 안 나왔다
+  'seatedrowmc', 'highrowmc', 'assistedpullup', 'inclinechestpressmc', 'ezcurl', 'machinepreacher', 'dipmachine', 'abcrunchmc', 'captainschair'];
 const user = (o: Partial<UserProfile>): UserProfile => ({ sex: 'male', age: 30, height: 178, weight: 76, level: 2, env: 'gym', days: 4, goal: 'muscle', ...o } as UserProfile);
 const people = (['gym', 'home'] as const).flatMap((env) => [1, 2, 3].flatMap((level) => [1, 2, 3, 4, 5, 6, 7].map((days) => user({ env, level: level as 1 | 2 | 3, days }))));
 const offered = (p: UserProfile) => new Set(templateSlots(p).flatMap((d) => d.slots.flat()));

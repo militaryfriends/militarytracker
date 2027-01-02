@@ -316,6 +316,10 @@ npx --yes eas-cli@latest update --channel production --environment production --
   없으면(예전 사용자) 예전 가정 그대로(헬스장 전부 / 홈트 덤벨 · 밴드 · 턱걸이바 · 벤치). `src/data/equipment.ts` 의 `kitOf` · `canDo`.
 - 자동 루틴 · AI 루틴(conformToTemplates · planFromAI) 모두 `canDo` 로 거른다. 슬롯 후보가 다 빠지면 같은 부위 대체(템플릿 종목 안에서만), 그래도 없으면 슬롯 생략.
   쇼케이스 변형 · 위험 종목은 여전히 자동 루틴에 못 들어간다 — `src/utils/__tests__/planner.test.ts` 가 지킨다.
+- **스쿼트랙 · 작은 헬스장 루틴(2027-01-02 대표, `smallGym0102.test.ts`)**: 랙은 '없다'고만 적는다(`NO_RACK = 'norack'`) — 예전 목록에는 랙 이야기가 없어 '없음'으로 읽으면 하던 바벨 스쿼트가 사라진다. 랙이 없으면 `NEEDS` 의 바벨 스쿼트 · 오버헤드 프레스 등이 빠진다(벤치프레스는 그대로).
+  빠진 기구가 있는 헬스장(`isSmallGym`)만: 칸의 종목을 못 하면 비슷한 움직임 · 있는 기구로 대신하고(`planner.gymSpare`), 있다고 고른 기구는 한 주에 한 번은 넣는다(`useGear`, 같은 움직임끼리 바꾸거나 하루 하나 더함). 입문자에게는 풀업을 대신 넣지 않고, 바벨 스쿼트는 다리 기구가 랙뿐일 때만.
+  AI 에게는 가진 기구로 짠 기본 구성을 칸마다 첫 후보로 보내고, 목록(catalog)은 그 후보에서 만든다 — 목록에 없는 id 는 서버가 지운다. 기구 이름은 `gear` 로 같이 보낸다(aiPlan `GEAR_LABEL`).
+  낱개 기구 이름과 `norack` 도 서버 프로필에 올린다. 저장 규칙이 예전 것이라 거절되면 예전 이름만 다시 올린다(`authService.putProfileDoc`).
 - 장소를 바꾸면 equip 은 새 장소 기본값으로 바꾼다(프로필은 merge 저장이라 undefined 로는 예전 값이 안 지워진다).
 - Firestore 규칙 validProfile 에 `equip` 이 있어야 저장된다 — **규칙을 먼저 배포하고** 그 다음 코드 푸시.
 - 온보딩 · 다시 계산 경로는 `profileFromAnalysis`(format.ts)가 프로필을 새로 만든다 — 새 프로필 칸을 더하면 여기서도 넘길 것(12/1: equip 을 안 넘겨 기구가 저장 안 됐다).

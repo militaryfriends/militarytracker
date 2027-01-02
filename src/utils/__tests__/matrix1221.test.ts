@@ -40,7 +40,8 @@ test('헬스장 + 맨몸만 — 요청한 일수 · 하루 최소 종목 · 입�
     }
   // 테스터 예: 주 2일 입문 감량 — 상체가 딥스 · 풀업 2개뿐이었다
   const up = buildLocalPlan({ ...base, days: 2 }).days[0];
-  assert.deepEqual(up.ids.slice(0, 2), ['dipschest', 'pullup']);
+  // 1/2: 입문자에게 풀업 대신 인버티드 로우
+  assert.deepEqual(up.ids.slice(0, 2), ['dipschest', 'invertedrow']);
   assert.ok(up.ids.length >= 4);
 });
 

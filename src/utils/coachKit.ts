@@ -4,7 +4,7 @@
  * 대신할 종목은 '아픈 곳' 과 같은 규칙으로 고른다(utils/todayFit.substitute: 장소 · 가진 기구 · 난이도 · 아픈 곳 · 비슷한 종목 겹침). 못 찾으면 지어내지 않고 null.
  * 순수 함수. 저장은 services/coachDo.ts, 창은 components/coach/AskSheet.tsx.
  */
-import { canDo, KIT_LABEL, kitOf, type Kit } from '../data/equipment';
+import { canDo, KIT_LABEL, kitOf, NO_RACK, type Kit } from '../data/equipment';
 import type { Plan, PlanDay, UserProfile } from '../types';
 import type { KitNote } from './coachBook';
 import type { Joint } from '../data/joints';
@@ -13,9 +13,11 @@ import { fitCtx, substitute } from './todayFit';
 
 /** 이 말대로 적은 뒤의 기구 */
 export function equipWith(p: Pick<UserProfile, 'env' | 'equip'>, n: Pick<KitNote, 'add' | 'drop'>): Kit[] {
-  const base = p.equip ?? [...kitOf(p)].filter((k) => k in KIT_LABEL);
+  const base = p.equip ?? [...kitOf(p)].filter((k) => k in KIT_LABEL && k !== 'rack');
   // 헬스장에서 '케이블 없음' 이면 낱개('cb.lat' …)도 같이 뺀다
-  return [...base.filter((k) => !n.drop.some((d) => k === d || k.startsWith(`${d}.`))), ...n.add.filter((k) => !base.includes(k))] as Kit[];
+  const next = [...base.filter((k) => !n.drop.some((d) => k === d || k.startsWith(`${d}.`))), ...n.add.filter((k) => !base.includes(k))];
+  // 스쿼트랙은 '없다'고 적는다(equipment.NO_RACK)
+  return (n.drop.includes('rack') && !next.includes(NO_RACK) ? [...next, NO_RACK] : next) as Kit[];
 }
 
 /** 어느 날의 무엇을 무엇으로. to 가 null 이면 대신할 종목을 못 찾았다(루틴에 그대로 둔다) */

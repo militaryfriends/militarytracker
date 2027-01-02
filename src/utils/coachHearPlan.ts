@@ -347,7 +347,7 @@ export function hearAvoid(text: string, had: string): string[] {
 // ─── 가진 기구 ─────────────────────────────────────────────────────────────
 
 const HOME_WORD: readonly [Kit, RegExp][] = [['db', /덤벨|아령|\bdumbbells?\b|ダンベル|哑铃/i], ['band', /밴드|\b(?:resistance )?bands?\b|バンド|チューブ|弹力带/i], ['bar', /턱걸이\s?바|철봉|풀업\s?바|치닝\s?디핑|\bpull-?\s?up bar\b|懸垂バー|单杠/i], ['bench', /벤치(?!\s?프레스)|\bbench\b(?! press)|ベンチ(?!プレス)|卧推凳/i]];
-const GYM_WORD: readonly [Kit, RegExp][] = [['bb', /바벨|\bbarbells?\b|バーベル|杠铃/i], ['db', /덤벨|\bdumbbells?\b|ダンベル|哑铃/i], ['cb', /케이블|\bcables?\b|ケーブル|龙门架/i], ['sm', /스미스/i], ['mc', /(?:^|[에엔는은이도]\s)머신(?:류)?|기계|\bmachines?\b(?!.*smith)|マシン|器械/i]];
+const GYM_WORD: readonly [Kit, RegExp][] = [['rack', /(?:스쿼트|스쾃|파워)\s?랙|\b(?:squat|power) racks?\b|(?:スクワット|パワー)ラック|深蹲架/i], ['bb', /바벨|\bbarbells?\b|バーベル|杠铃/i], ['db', /덤벨|\bdumbbells?\b|ダンベル|哑铃/i], ['cb', /케이블|\bcables?\b|ケーブル|龙门架/i], ['sm', /스미스/i], ['mc', /(?:^|[에엔는은이도]\s)머신(?:류)?|기계|\bmachines?\b(?!.*smith)|マシン|器械/i]];
 const HAVE = /있어|있습|있음|있거든|있는데|있고|샀|생겼|구했|장만|구매했|마련했|들였|\bi (?:have|got|bought)\b|\bthere(?:'s| is| are)\b|あります|買い|买了|有/i;
 const LACK = /없으니|없어|없습|없음|없거든|없는데|없고|없네|버렸|팔았|망가|고장\s?났|처분|\b(?:don'?t|doesn'?t) have\b|\bno\b|ありません|ない|没有/i;
 const KIT_NOT = /오늘|지금|방금|자리|사람|다\s?(?:쓰|차)|줄\s?서|붐|\?|？|까요|나요|살까|사려|사고\s?싶|빌|없으면|있으면|없을|있을|있다면|추천|어제|내일|잠깐|today|right now|今日|今天/i;

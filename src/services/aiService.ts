@@ -10,8 +10,8 @@ import { auth, functions } from './firebase';
 import { askAiConsent } from './aiConsent';
 import { loadDietPref } from './coachDiet';
 import { BodyProject, BodyReportBody, CheckinResult, DietPlan, Plan, UserProfile } from '../types';
-import { buildLocalPlan, conformToTemplates, joinsOf, planFromAI, splitFor, templateSlots } from '../utils/planner';
-import { DANGER } from '../data/planTemplates';
+import { buildLocalPlan, conformToTemplates, planFromAI, templateSlots } from '../utils/planner';
+import { gearFor } from '../data/equipment';
 import { MEAL_SPLIT } from '../data/basicMenus';
 import { calcBodyStats, effectiveWeight, FOOD_LABEL, goalLabel } from '../utils/body';
 import type { BodyStats } from '../types';
@@ -183,18 +183,13 @@ function isUnavailable(e: unknown): boolean {
 }
 
 /**
- * AI 가 선택할 수 있는 종목 — 이 사용자 분할의 템플릿 슬롯 후보만(정석 종목 · 위험 종목 제외).
- * AI 는 슬롯 안의 대체 종목을 고르는 개인화만 하고, 결과는 conformToTemplates 가 슬롯에 다시 맞춘다.
+ * AI 가 선택할 수 있는 종목 — 지금 보내는 칸(templateSlots)의 후보 그대로. 서버는 이 목록에 없는 id 를 칸에서 지운다:
+ * 예전에는 템플릿의 원래 종목만 적어, 작은 헬스장의 대신할 종목이 다 지워지고 AI 가 고를 것이 없었다(1/2).
  */
-function buildCatalog(p: UserProfile): string {
-  const level = (p.level ?? 2) as 1 | 2 | 3;
-  const ids = new Set<string>();
-  for (const t of splitFor(p)) {
-    for (const sl of t.slots) for (const own of [sl.opts, sl.beginner ?? []]) for (const id of [...own, ...joinsOf(own, level, p.env)]) if (!DANGER.has(id)) ids.add(id);
-  }
-  return [...ids]
+function buildCatalog(slots: ReturnType<typeof templateSlots>): string {
+  return [...new Set(slots.flatMap((d) => d.slots.flat()))]
     .map((id) => exById(id))
-    .filter((e): e is NonNullable<typeof e> => !!e && e.pl.includes(p.env))
+    .filter((e): e is NonNullable<typeof e> => !!e)
     .map((e) => `${e.id}|${e.n}|${PART_LABEL[e.part]}|lv${e.lv}`)
     .join('\n');
 }
@@ -219,14 +214,18 @@ export async function generatePlan(p: UserProfile, opts?: { projectId?: string }
   }
   try {
     const call = httpsCallable(functions, 'aiPlan', { timeout: CALL_TIMEOUT_MS });
+    // 데이 · 슬롯 구조(정석 템플릿, 가진 기구로 채운 것) — AI 는 슬롯 안에서만 고른다
+    const slots = templateSlots(p);
+    const gear = gearFor(p);
     // projectId 가 있으면 서버가 프로젝트에 저장된 입력 · 단계로 프롬프트를 만든다(프로필 숫자는 안 쓴다)
     const res = await askAgain(() => call({
       // 체중은 식단 · 내 몸과 같은 최근 체중으로(12/29). 프로필의 체중은 처음 적은 값에 머물 수 있다
       profile: { ...p, weight: String(effectiveWeight(p, useAppStore.getState().weights)?.kg ?? p.weight) },
-      catalog: buildCatalog(p),
-      // 데이 · 슬롯 구조(정석 템플릿) + 신경 쓰이는 부위 — AI 는 슬롯 안에서만 고른다
-      slots: templateSlots(p),
+      catalog: buildCatalog(slots),
+      slots,
       focus: p.focus ?? [],
+      // 있는 기구(작은 헬스장 · 홈트) — 고른 이유를 그 기구에 맞게 쓰게 한다
+      ...(gear ? { gear } : {}),
       ...(opts?.projectId ? { projectId: opts.projectId } : {}),
       // 답 언어(2026-12-05 다국어) — 서버가 글만 그 언어로 쓴다
       lang: getLang(),
