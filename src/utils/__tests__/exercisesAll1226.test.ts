@@ -29,10 +29,10 @@ const person = (p: Partial<UserProfile> = {}): UserProfile => ({
 const same = (s: string) => s;
 const names = (q: string) => exFind(q, ALL_EX, same).map((e) => e.n);
 
-test('종목 526개 — 이름과 id 가 겹치지 않는다', () => {
+test('종목 528개 — 이름과 id 가 겹치지 않는다', () => {
   assert.equal(EX.length, 181);
   assert.equal(STILLS.length, 18);
-  assert.equal(MORE.length, 327);
+  assert.equal(MORE.length, 329);
   assert.equal(new Set(ALL_EX.map((e) => e.id)).size, ALL_EX.length);
   assert.equal(new Set(ALL_EX.map((e) => e.n)).size, ALL_EX.length);
   for (const e of ALL_EX) assert.equal(exById(e.id), e);

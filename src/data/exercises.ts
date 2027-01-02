@@ -651,6 +651,9 @@ export const MORE: Exercise[] = [
   { id: 'widecablerow', n: '와이드그립 시티드로우', part: 'back', g: '등 상부·후면삼각', eq: ['cb'], pl: ['gym'], s: 3, r: '10-12', rest: 90, lv: 1, ppl: 'pull' },
   { id: 'revcablerow', n: '언더그립 시티드로우', part: 'back', g: '광배 하부·이두', eq: ['cb'], pl: ['gym'], s: 3, r: '10-12', rest: 90, lv: 1, ppl: 'pull' },
   { id: 'neutralcablerow', n: '뉴트럴그립 시티드로우', part: 'back', g: '등 중부·광배', eq: ['cb'], pl: ['gym'], s: 3, r: '10-12', rest: 90, lv: 1, ppl: 'pull' },
+  // 삼두 그립(1/2 대표 "삼두도 그립 다양하고 알지?")
+  { id: 'onearmrevpushdown', n: '원암 리버스그립 푸시다운', part: 'triceps', g: '삼두 내측', eq: ['cb'], pl: ['gym'], s: 3, r: '12-15', rest: 60, lv: 2, ppl: 'push' },
+  { id: 'ohbarext', n: '오버헤드 케이블 바 익스텐션', part: 'triceps', g: '삼두 장두', eq: ['cb'], pl: ['gym'], s: 3, r: '10-15', rest: 60, lv: 2, ppl: 'push' },
 ];
 
 /** 앱이 아는 종목 전부 — 사람이 찾고 넣고 기록하는 자리는 이것을 본다 */
@@ -670,7 +673,7 @@ export function setAutoVideos(hasVideo: (id: string) => boolean): void {
 
 /** 한 번에 한쪽만 하는 종목 — 횟수 옆에 '한쪽씩'을 적는다(횟수는 한쪽 기준). 런지처럼 두 다리를 번갈아 하는 것은 넣지 않는다 */
 const ONE_SIDE: ReadonlySet<string> = new Set((
-  'onearmdbrow onearmlatpull onearmlatraise leaninglatraise onearmcablecurl concentrationcurl onearmpushdown onearmohext ' +
+  'onearmdbrow onearmlatpull onearmlatraise leaninglatraise onearmcablecurl concentrationcurl onearmpushdown onearmrevpushdown onearmohext ' +
   'bulgarian sldl glutekickback hipabduction sideplank copenhagen dbsidebend cablewoodchop woodchop pallofpress ' +
   // MORE
   'onearmpushup meadowsrow onearmcablerow pistolsquat splitsquat smithsplitsquat glutekickbackmc donkeykick firehydrant sidelegraise clamshell singlelegbridge ' +

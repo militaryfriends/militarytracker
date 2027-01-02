@@ -85,6 +85,11 @@ export const JOIN: Record<string, readonly string[]> = {
   crossbodycableext: ['ropepushdown'],
   vbarpushdown: ['pushdown'],
   ezpushdown: ['pushdown'],
+  // 삼두 그립(1/2 대표)
+  revpushdown: ['pushdown'],
+  onearmpushdown: ['pushdown'],
+  onearmrevpushdown: ['pushdown'],
+  ohbarext: ['ohropeext'],
   bandedpushdown: ['benchdip', 'kickback'],
   // 복근
   toetouch: ['crunch'],

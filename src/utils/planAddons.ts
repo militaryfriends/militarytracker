@@ -69,10 +69,10 @@ export function suggestDay(plan: Plan, src: Pick<AddonSource, 'attach'>): number
 
 /** 사실상 같은 동작(도구 · 손잡이만 다름) — 그날 하나가 있으면 다른 하나는 붙이지 않는다 */
 const SIMILAR: readonly string[][] = [
-  ['pushdown', 'ropepushdown', 'bandedpushdown', 'vbarpushdown', 'ezpushdown'],
+  ['pushdown', 'ropepushdown', 'bandedpushdown', 'vbarpushdown', 'ezpushdown', 'revpushdown', 'onearmpushdown', 'onearmrevpushdown'],
   ['facepull', 'facepullsh', 'bandfacepull'],
   ['reversefly', 'reardeltfly', 'inclinereardelt', 'reversepecdeck', 'bandpullapart', 'bandedreversefly', 'traise'],
-  ['ohext', 'ohropeext', 'onearmohext', 'bandedoverheadext'],
+  ['ohext', 'ohropeext', 'onearmohext', 'bandedoverheadext', 'ohbarext'],
   ['rdl', 'rdlleg', 'smithrdl', 'stiffdeadlift', 'dbrdl', 'cablerdl', 'bandedrdl'],
   ['hammercurl', 'cablehammer', 'inclinehammer', 'crossbodyhammer', 'bandedhammercurl'],
   ['dipschest', 'dipstri', 'weighteddip', 'ringdips'],
