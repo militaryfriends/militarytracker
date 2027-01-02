@@ -15,8 +15,11 @@ import { useAppStore } from '../stores/appStore';
 import { useAuthStore } from '../stores/authStore';
 import { savePlanEdit } from '../services/coachMoves';
 import { askNoGear, canSayNoGear, type NoGearDone } from '../services/noGear';
-import { setDaySets } from '../utils/planEdit';
-import { prescription, type Lv } from '../utils/prescription';
+import { setDayAim, setDaySets } from '../utils/planEdit';
+import { AimFields } from './AimFields';
+import { topSetOf } from '../utils/stats';
+import { careDay } from '../utils/todayFit';
+import { daySets, prescription, type Lv } from '../utils/prescription';
 import { t, tr } from '../i18n';
 
 export function InMyPlan({ exId }: { exId: string }) {
@@ -24,20 +27,25 @@ export function InMyPlan({ exId }: { exId: string }) {
   const uid = useAuthStore((s) => s.user?.uid);
   const plan = useAppStore((s) => s.plan);
   const lv = useAppStore((s) => s.profile?.level ?? 2) as Lv;
+  const logs = useAppStore((s) => s.logs);
   const e = exById(exId);
   if (!uid || !plan || !e) return null;
   const days = plan.days.flatMap((d, i) => (d.ids.includes(exId) ? [{ d, i }] : []));
   if (!days.length) return null;
-  const base = prescription(e, lv).sets;
+  const top = topSetOf(logs, exId);
   return (
     <View style={s.box}>
       <Text style={s.title} accessibilityRole="header">내 루틴에서 할 세트</Text>
       {days.map(({ d, i }) => (
-        <View key={`${d.id}-${i}`} style={s.row}>
-          <Text style={s.day} numberOfLines={1}>{d.name}</Text>
-          <SetStepper n={prescription(e, lv, d.sets).sets} name={tr(d.name)} onChange={(n) => savePlanEdit(uid, (p) => setDaySets(p, i, exId, n, base))} />
+        <View key={`${d.id}-${i}`} style={s.one}>
+          <View style={s.row}>
+            <Text style={s.day} numberOfLines={1}>{d.name}</Text>
+            <SetStepper n={prescription(e, lv, daySets(d)).sets} name={tr(d.name)} onChange={(n) => savePlanEdit(uid, (p) => setDaySets(p, i, exId, n, prescription(e, lv, d.auto).sets))} />
+          </View>
+          <AimFields e={e} aim={d.aim?.[exId]} last={top} reps={e.r} onChange={(v) => savePlanEdit(uid, (p) => setDayAim(p, i, exId, v, careDay()))} />
         </View>
       ))}
+      <Text style={s.hint}>무게와 횟수를 적어 두면 운동할 때 미리 들어가 있어요. 비워 두면 지난번 그대로 나와요.</Text>
     </View>
   );
 }
@@ -73,6 +81,8 @@ const s = themed(() => StyleSheet.create({
   box: { marginTop: 10, borderRadius: 14, borderWidth: 1, borderColor: colors.tileLine, backgroundColor: colors.panel2, paddingHorizontal: 14, paddingVertical: 10 },
   title: { fontSize: 12.5, fontWeight: '700', color: colors.muted, marginBottom: 2 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 46 },
+  one: { paddingBottom: 10 },
+  hint: { fontSize: 12, lineHeight: 18, color: colors.muted },
   day: { flex: 1, fontSize: 15, fontWeight: '700', color: colors.ink },
   link: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 46, paddingHorizontal: 4 },
   linkTxt: { fontSize: 13.5, fontWeight: '600', color: colors.ink },

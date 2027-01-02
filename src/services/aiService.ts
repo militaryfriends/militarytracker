@@ -8,7 +8,9 @@ import { useAppStore } from '../stores/appStore';
 import { httpsCallable, FunctionsError } from 'firebase/functions';
 import { auth, functions } from './firebase';
 import { askAiConsent } from './aiConsent';
-import { loadDietPref } from './coachDiet';
+import { dietDays, loadDietPref } from './coachDiet';
+import { editOf, type CoachEdit, type EditDone } from '../utils/coachEdit';
+import type { WeekVolume } from '../utils/volume';
 import { BodyProject, BodyReportBody, CheckinResult, DietPlan, Plan, UserProfile } from '../types';
 import { buildLocalPlan, conformToTemplates, planFromAI, templateSlots } from '../utils/planner';
 import { gearFor } from '../data/equipment';
@@ -355,6 +357,10 @@ export interface CoachMessage {
   want?: CoachWant | null;
   /** 그때 코치가 따로 적어 준 바꿀 종목(새 서버 12/28~) — 버튼은 글보다 이것을 먼저 본다 */
   change?: CoachChange | null;
+  /** 루틴을 이렇게 고치자는 것(1/3) — 답 아래에 바뀌는 줄과 [루틴에 반영하기](components/CoachEdit.tsx) */
+  edit?: CoachEdit | null;
+  /** 반영했으면 되돌릴 것 — 기기에만 둔다 */
+  edited?: EditDone;
   /** 이번 답에서 코치가 새로 기억한 것(12/14 코치 메모) — 답 아래 작게 보인다 */
   remembered?: string[] | null;
   /** 내 질문의 요청 id(12/21) — 기기에만 둔다(서버로는 reqId 로 따로). 앱을 껐다 켠 뒤 '다시 보내기'도 같은 id */
@@ -391,6 +397,8 @@ export interface CoachReply {
   remembered?: string[] | null;
   /** 이 답 아래에서 '식단 기록도 볼까요?'를 물어볼 때다(12/25, services/coachDiet) */
   dietAsk?: boolean;
+  /** 루틴을 이렇게 고치자는 것(1/3) */
+  edit?: CoachEdit | null;
 }
 
 const WANTS: readonly CoachWant[] = ['body', 'today', 'plan', 'none'];
@@ -405,14 +413,19 @@ const fmtQ = (i: CoachMealItem) => `${i.n} ${i.q}${i.u}`;
 /** 서버로 보내는 대화 — 카드 내용은 글로 붙여 코치가 앞서 제안한 식단을 기억하게 한다 */
 const toWire = (m: CoachMessage) => ({
   role: m.role,
+  // 며칠에 걸친 대화다 — 서버가 날이 바뀐 말 앞에 날짜를 붙여 '오늘' 이 섞이지 않게 한다(1/3)
+  ...(m.at ? { on: localDate(new Date(m.at)) } : {}),
   content: [
     m.content,
     m.meal ? tx('[제안한 {t}: {join} · {n}kcal]', { t: m.meal.t, join: m.meal.items.map(fmtQ).join(', '), n: m.meal.kcal }) : '',
     m.warning ? tx('[경고: {warning}]', { warning: m.warning }) : '',
     m.next ? tx('[다음 행동으로 제안: {next}]', { next: m.next }) : '',
+    m.edit ? `[루틴에 반영하자고 한 것${m.edited ? '(회원이 눌러 반영함)' : '(아직 누르지 않음)'}: ${m.edit.kind === 'build' ? `${m.edit.days ?? ''}일 루틴으로 새로 짜기` : m.edit.rows.slice(0, 12).map((r) => [r.day, r.ex, r.to ? `→ ${r.to}` : '', r.sets ? `${r.sets}세트` : '', r.kg ? `${r.kg}kg` : '', r.op === 'drop' ? '빼기' : ''].filter(Boolean).join(' ')).join(', ')}]` : '', // i18n-skip — 서버로만 간다
   ].filter(Boolean).join('\n'),
 });
 
+/** 서버로 보내는 대화 수(1/3) — 방금까지의 것은 다, 그보다 앞은 서버가 이번 질문과 이어지는 것만 고른다(functions/src/coach/talk.ts). 화면에 남기는 수(appStore.CHAT_KEEP)와 같다 */
+export const CHAT_SEND = 100;
 export async function askCoach(
   messages: CoachMessage[],
   context: string,
@@ -427,20 +440,22 @@ export async function askCoach(
   today?: CoachToday,
   /** 이 말에서 앱이 알아듣고 말풍선 아래 담기 버튼을 띄운 것의 종류(12/29, utils/coachBook) — 내용은 넣지 않는다. 옛 서버는 무시한다 */
   heard: readonly string[] = [],
+  /** 부위별 일주일 세트와 이 회원의 목표(utils/volume.weekVolume, 1/3). 옛 서버는 무시한다 */
+  volume: readonly WeekVolume[] = [],
 ): Promise<CoachReply> {
   if (!(await askAiConsent(true))) throw new AiConsentDeclined();
   const pref = await loadDietPref(auth.currentUser?.uid);
   try {
     const call = httpsCallable(functions, 'aiCoach', { timeout: COACH_TIMEOUT_MS });
     // 앱이 붙인 안내 말풍선은 코치가 한 말이 아니다 — 보내지 않는다
-    const wire = messages.filter((m) => !m.notice).slice(-20).map(toWire);
+    const wire = messages.filter((m) => !m.notice).slice(-CHAT_SEND).map(toWire);
     // 지금 시각과 오늘 날짜(기기 달력) — "지금 뭐 먹어야 해?" 에 끼니를 맞추고, 해외에서도 '오늘' 기록이 하루 어긋나지 않게(12/25)
     const now = new Date();
     const clock = { d: localDate(now), h: now.getHours(), m: now.getMinutes() };
-    const res = await askAgain(() => call({ messages: wire, clock, context, dayKcal, dayProtein, diet: pref === 'yes' ? true : pref === 'no' ? false : 'ask', exNames, lang: getLang(), tone: coachTone(), ...(reqId ? { reqId } : {}), ...(today ? { today } : {}), heard }));
+    const res = await askAgain(() => call({ messages: wire, clock, context, dayKcal, dayProtein, diet: pref === 'yes' ? true : pref === 'no' ? false : 'ask', exNames, lang: getLang(), tone: coachTone(), ...(reqId ? { reqId } : {}), ...(today ? { today } : {}), heard, edit: true, volume, ...(pref === 'yes' ? { mealDays: dietDays(auth.currentUser?.uid) } : {}) }));
     const d = res.data as CoachReply;
     const remembered = Array.isArray(d?.remembered) ? d.remembered.filter((x): x is string => typeof x === 'string').slice(0, 3) : null;
-    if (d?.reply) return { reply: d.reply, meal: d.meal ?? null, warning: d.warning ?? null, cheer: d.cheer ?? null, next: d.next ?? null, want: WANTS.find((x) => x === d.want) ?? null, change: changeIn(d.change), quota: d.quota, remembered, dietAsk: d.dietAsk === true && pref === null };
+    if (d?.reply) return { reply: d.reply, meal: d.meal ?? null, warning: d.warning ?? null, cheer: d.cheer ?? null, next: d.next ?? null, want: WANTS.find((x) => x === d.want) ?? null, change: changeIn(d.change), edit: editOf(d.edit), quota: d.quota, remembered, dietAsk: d.dietAsk === true && pref === null };
     throw new AIUnavailable(undefined, 'server');
   } catch (e) {
     if (e instanceof AIUnavailable) throw e;

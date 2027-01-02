@@ -1,8 +1,8 @@
-/** 요금제 고르는 곳(12/25 대표) — 권하는 것은 프리미엄, 맥스는 꼭 필요한 사람만. 가격은 판 적 없는 값에 줄을 긋는 대신 오를 날을 말한다 */
+/** 요금제 고르는 곳(12/25 대표) — 권하는 것은 프리미엄, 맥스는 꼭 필요한 사람만. 1/3 부터 요금제는 프리미엄 하나, 가격은 고정 */
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { COACH_PER_DAY, PRODUCTS, YEARLY_PRODUCTS, isMaxProduct } from '../../config/entitlements';
+import { COACH_PER_DAY, MAX_FEATURES, MAX_ON_SALE, PHOTO_PER_DAY, PRODUCTS, YEARLY_PRODUCTS, isMaxProduct } from '../../config/entitlements';
 
 const src = readFileSync('app/subscribe.tsx', 'utf8');
 const table = src.slice(src.indexOf('function PlanTable'), src.indexOf('export default function SubscribeScreen'));
@@ -17,17 +17,24 @@ test("'강력 추천'은 PREMIUM에만 붙는다", () => {
   assert.match(table, /accessibilityLabel=\{\[bestOf\(c\)\?\.trim\(\) \? t\('강력 추천'\) : ''/);
 });
 
-test("'MAX는 코치 횟수 · 사진 칼로리만 더 있다'가 표와 같다 — 표에 MAX만의 줄이 늘면 안내 글도 고친다", () => {
+test('요금제는 PREMIUM 하나 — MAX에만 있던 것이 모두 PREMIUM에 있다(2027-01-03 대표)', () => {
+  assert.equal(MAX_ON_SALE, false);
+  assert.deepEqual([...MAX_FEATURES], []);
   const rows = [...src.slice(src.indexOf('const ROWS'), src.indexOf('function PlanTable')).matchAll(/^ {2}\['([^']+)', \[(.+)\]\],$/gm)];
   assert.equal(rows.length, 8);
-  const differ = rows.filter(([, , cells]) => {
+  for (const [, name, cells] of rows) {
     const c = cells.split(/, (?=true|false|t\()/);
     assert.equal(c.length, 3, cells);
-    return c[1] !== c[2];
-  }).map(([, name]) => name);
-  assert.deepEqual(differ, ['AI 코치', '사진으로 칼로리 추정']);
-  assert.ok(COACH_PER_DAY.max > COACH_PER_DAY.premium);
-  assert.match(screen, /MAX는 코치에게 하루 \{n\}번 넘게 묻거나, 사진으로 칼로리를 보고 싶은 분만 고르시면 돼요\.', \{ n: COACH_PER_DAY\.premium \}/);
+    assert.equal(c[1].replace('.premium', '.max'), c[2], name);
+    assert.notEqual(c[1], 'false', name);
+  }
+  assert.equal(COACH_PER_DAY.premium, 30);
+  for (const f of ['app/project/index.tsx', 'src/components/ProLock.tsx', 'src/config/entitlements.ts']) assert.match(readFileSync(f, 'utf8'), new RegExp(`하루 ${COACH_PER_DAY.premium}[회번]`), f);
+  // 서버 한도와 같은 값
+  const q = readFileSync('functions/src/quota.ts', 'utf8');
+  assert.match(q, new RegExp(`coach: \\{ limit: ${COACH_PER_DAY.premium},`));
+  assert.match(q, new RegExp(`photo: \\{ limit: ${PHOTO_PER_DAY},`));
+  assert.match(readFileSync('functions/src/entitlement.ts', 'utf8'), /MAX_FEATURES: readonly Feature\[\] = \[\];/);
 });
 
 test('안내는 MAX를 살 수 있는 사람에게만, 요금제 표보다 먼저', () => {
@@ -37,18 +44,8 @@ test('안내는 MAX를 살 수 있는 사람에게만, 요금제 표보다 먼�
   assert.ok(at('{guide ? (') < at("{toggle === 'both'") && at("{toggle === 'both'") < at('<PlanTable products'));
 });
 
-test('출시가 안내는 월간 PREMIUM을 고른 때만, 표 바로 아래 결제 버튼 가까이. 줄은 긋지 않는다', () => {
-  assert.match(screen, /const rise = choosing \? priceRiseOf\(pickedProduct, localDate\(\)\) : null;/);
-  assert.equal(src.split('priceRiseOf(').length - 1, 1);
-  const body = screen.slice(screen.indexOf('<TopBar title={PRO_NAME}'));
-  const i = body.indexOf('{rise ? (');
-  assert.ok(i > body.indexOf('<PlanTable products') && i < body.indexOf('<BuyBtn\n              label={period'));
-  assert.doesNotMatch(src, /line-through/);
-});
-
-test('먼저 시작한 사람의 가격은 올리지 않는다 — 앱과 약관이 같은 약속', () => {
+test('먼저 시작한 사람의 가격은 올리지 않는다 — 약관의 약속', () => {
   const [law, changes] = readFileSync('public/terms.html', 'utf8').split('버전 1.2에서 바뀌는 내용');
-  assert.match(screen, /지금 시작하시면 구독하는 동안 계속 월 \{now\}원이에요\./);
   assert.match(law, /출시 가격\(한국 기준 월 9,900원\)에 프리미엄 월 구독을 시작한 회원에게는 구독을 이어 가는 동안 그 가격을 올리지 않습니다\./);
   // 조건은 '안 끊기' 하나뿐 — 연간 · 맥스로 갔다 와도 같다
   assert.match(law, /그동안 다른 구독으로 바꿨다가 프리미엄 월 구독으로 돌아와도 같은 가격입니다\./);

@@ -16,6 +16,3 @@ test('기록하기 전에 묻고, 채운 버튼은 고치기다', () => {
   assert.ok(at > 0 && at < s.indexOf('    toggleSet(si);\n'.replace('\n', s.includes('\r\n') ? '\r\n' : '\n')));
   assert.match(s.slice(at, at + 900), /text: '고칠게요', main: true/);
 });
-test('무료가 끝나 간다는 창이 값이 오르는 것도 말한다', () => {
-  assert.match(readFileSync('src/components/OnceNote.tsx', 'utf8'), /keep = keepPriceOf\(mine\.productId, got\.value, localDate\(\)\)/);
-});

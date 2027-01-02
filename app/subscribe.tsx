@@ -13,7 +13,7 @@ import { showAlert } from '../src/utils/alert';
 import { askSupport } from '../src/utils/contact';
 import { useAuthStore } from '../src/stores/authStore';
 import { useEntitlement } from '../src/hooks/useEntitlement';
-import { DEFAULT_PRODUCTS, INVITE_CODE_IN_APP, PRODUCTS, TRIAL_DAYS, keepPriceOf, priceRiseOf, NO_CARD_TRIAL, PRO_NAME, LEGAL, COACH_PER_DAY, isMaxProduct, isYearlyProduct, premiumTrialOf, type SubProduct } from '../src/config/entitlements';
+import { DEFAULT_PRODUCTS, INVITE_CODE_IN_APP, PRODUCTS, TRIAL_DAYS, MAX_ON_SALE, PHOTO_PER_DAY, NO_CARD_TRIAL, PRO_NAME, LEGAL, COACH_PER_DAY, isMaxProduct, isYearlyProduct, premiumTrialOf, type SubProduct } from '../src/config/entitlements';
 import { COFFEE_KRW, yearlyMath } from '../src/utils/pricing';
 import { planPick } from '../src/utils/planPick';
 import {
@@ -52,7 +52,7 @@ import { WaitlistPhoneSheet } from '../src/components/WaitlistPhone';
 import { useLeave } from '../src/components/LeaveSheet';
 import { LeaveWhyRow } from '../src/components/LeaveWhyRow';
 import { fmtDate, fmtNum, t } from '../src/i18n';
-import { SaveTimeout, localDate } from '../src/services/workoutService';
+import { SaveTimeout } from '../src/services/workoutService';
 import { startFree } from '../src/services/freeStart';
 
 type Busy = null | 'buy' | 'trial' | 'promo' | 'restore' | 'waitlist' | 'bonus';
@@ -81,7 +81,7 @@ const ROWS = (): [string, [boolean | string, boolean | string, boolean | string]
   ['AI 코치', [false, t('하루 {n}회', { n: COACH_PER_DAY.premium }), t('하루 {n}회', { n: COACH_PER_DAY.max })]],
   ['비타민 · 무기질 상세', [false, true, true]],
   ['워치 · 건강 앱 연동', [false, true, true]],
-  ['사진으로 칼로리 추정', [false, false, true]],
+  ['사진으로 칼로리 추정', [false, t('하루 {n}장', { n: PHOTO_PER_DAY }), t('하루 {n}장', { n: PHOTO_PER_DAY })]],
 ];
 
 /** 무료로 쓰는 길도 결제 버튼 바로 아래에 같은 크기로 — 고르는 것은 회원이다(12/29 대표 "우리는 선택지를 준다는 걸 명시") */
@@ -119,7 +119,7 @@ function PlanTable({ products, picked, current, onPick, selectable, recommend }:
     { key: 'free', name: '무료', price: '₩0' },
     { key: 'premium', name: 'PREMIUM', price: prem.price, id: prem.id, off: prem.unavailable, year: prem.yearly, month: perMonth(prem) },
     // 스토어에 없는 맥스는 칸을 만들지 않는다 — '준비 중'인 상품을 가격과 함께 보이면 심사에서 걸린다(Apple 2.1(b)). 이미 맥스를 쓰는 사람에게는 보인다
-    ...(max.unavailable && current !== 'max' ? [] : [{ key: 'max' as const, name: 'MAX', price: max.price, id: max.id, off: max.unavailable, year: max.yearly, month: perMonth(max) }]),
+    ...(max.unavailable && current !== 'max' ? [] : [{ key: 'max' as const, name: 'MAX', price: max.price, id: max.id, off: max.unavailable && current !== 'max', year: max.yearly, month: perMonth(max) }]),
   ];
   const hasMax = cols.some((c) => c.key === 'max');
   // 견줄 유료 칸이 둘일 때만. 다른 칸에도 같은 높이의 빈 줄을 두어 이름이 나란하다(보통 빈칸은 한 줄 글자에서 높이가 0이 된다)
@@ -160,7 +160,7 @@ function PlanTable({ products, picked, current, onPick, selectable, recommend }:
           ))}
         </View>
       ))}
-      {hasMax ? <Text style={s.tFoot}>사진 칼로리는 사진으로 어림한 추정값이에요. 먹은 양 · 조리법에 따라 실제와 다를 수 있어요.</Text> : null}
+      <Text style={s.tFoot}>사진 칼로리는 사진으로 어림한 추정값이에요. 먹은 양 · 조리법에 따라 실제와 다를 수 있어요.</Text>
     </View>
   );
 }
@@ -243,7 +243,7 @@ export default function SubscribeScreen() {
   // 프리미엄(스토어 구독)에서 맥스로 올리기 — 결제창 · 가격표를 그대로 쓰되 맥스만 고를 수 있다.
   // 다른 스토어에서 산 구독은 여기서 못 올린다(구독이 둘이 되어 돈이 두 번 나간다) — 버튼 대신 까닭을 적는다
   const elsewhere = fromOtherStore(sub, Platform.OS);
-  const upgrade = pro && !max && !isAdmin && !elsewhere;
+  const upgrade = MAX_ON_SALE && pro && !max && !isAdmin && !elsewhere;
   // 결제 SDK 연결 전엔 가격표·구매·복원·코드 입력을 숨긴다 (심사 거절 사유)
   const storeReady = STORE_BILLING_READY && Platform.OS !== 'web';
 
@@ -254,7 +254,7 @@ export default function SubscribeScreen() {
   // 처음 고른 칸: 사진 기록에서 왔거나 ?plan=max · 프리미엄 사용자(올리기)면 맥스, 나머지는 모두 프리미엄 —
   // 14일 무료가 프리미엄에만 있어, 맥스로 열면 큰 버튼에서 무료 체험이 사라진다(12/25)
   const [tier, setTier] = useState<'premium' | 'max'>(
-    f === 'photo_meal' || planQ === 'max' || (pro && !max) ? 'max'
+    MAX_ON_SALE && (f === 'photo_meal' || planQ === 'max' || (pro && !max)) ? 'max'
       : 'premium',
   );
   // 연간 · 월간(12/16) — 어디서 열든 월간이 먼저 골라져 있다(12/25 대표). 연간은 스스로 고를 때만.
@@ -270,7 +270,7 @@ export default function SubscribeScreen() {
   // 고를 것이 있는 사람에게만 — 이미 쓰는 사람 · 무료 자격에는 자기 주기의 값만 보이고, 쓰는(받을) 칸이 밝다(12/25)
   const choosing = !wl && (!pro || upgrade);
   // 표의 두 칸 · 살 상품 · [연간 · 월간]을 둘 자리 — 경우가 많이 겹쳐 화면 밖에서 정하고 모두 시험한다(utils/planPick.ts)
-  const pick = planPick({ products, store: storeReady, sub, pro, max, upgrade, here: !isAdmin && !elsewhere, choosing, tier, yearly: yearlyPick });
+  const pick = planPick({ products, store: storeReady, sub, pro, max, upgrade, turn: pro && !max && !isAdmin && !elsewhere, here: !isAdmin && !elsewhere, choosing, tier, yearly: yearlyPick });
   const { product: pickedProduct, period, toggle } = pick;
   const picked = pickedProduct.id;
   const BuyBtn = upgrade && !period ? GhostBtn : PrimaryBtn;
@@ -363,8 +363,6 @@ export default function SubscribeScreen() {
       title: upgrade ? '지금 쓰시는 PREMIUM이면 충분해요' : 'PREMIUM만 쓰셔도 충분해요',
       txt: t('MAX는 코치에게 하루 {n}번 넘게 묻거나, 사진으로 칼로리를 보고 싶은 분만 고르시면 돼요.', { n: COACH_PER_DAY.premium }),
     };
-  // 출시가 → 정한 날부터 오르는 가격을 미리 말한다(12/25 대표). 날짜가 없으면 아무 말도 하지 않는다. 월간 프리미엄을 고른 때만
-  const rise = choosing ? priceRiseOf(pickedProduct, localDate()) : null;
   const endDate = sub.expiresAt ? fmtDate(sub.expiresAt, {
     month: 'long', day: 'numeric', ...(new Date(sub.expiresAt).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' as const } : {}),
   }) : '';
@@ -635,16 +633,9 @@ export default function SubscribeScreen() {
     // 여기서 한 번 물었으니 또 묻지 않는다(12/29) : 바로 스토어로
     const go = () => openManageSubscription(manageUrl);
     if (phase === 'checking' || !endDate) { go(); return; }
-    const keep = keepPriceOf(sub.productId, products, localDate());
     showAlert(
       '지금 취소하시겠어요?',
-      !keep ? t('{date}이 지나면\nAI 코치 · AI 식단 · 체크인이 멈춰요.\n지금 루틴과 기록은 그대로 남아요.\n\n이 무료 혜택은 다시 받을 수 없고,\n다시 시작하실 땐 그때 가격이 적용돼요.', { date: cancelDate })
-        : [
-          t('{date}이 지나면\nAI 코치 · AI 식단 · 체크인이 멈춰요.\n지금 루틴과 기록은 그대로 남아요.\n이 무료 혜택은 다시 받을 수 없어요.', { date: cancelDate }),
-          keep.raised
-            ? t('이어 쓰시는 동안은 월 {now}원 그대로고,\n지금 새로 시작하면 월 {price}원이에요.', { now: keep.now, price: keep.price })
-            : t('이어 쓰시는 동안은 월 {now}원 그대로고,\n{from}부터 새로 시작하면 월 {price}원이에요.', { now: keep.now, from: fmtDate(`${keep.from}T00:00:00`, { month: 'long', day: 'numeric' }), price: keep.price }),
-        ].join('\n\n'),
+      t('{date}이 지나면\nAI 코치 · AI 식단 · 체크인이 멈춰요.\n지금 루틴과 기록은 그대로 남아요.\n\n이 무료 혜택은 다시 받을 수 없어요.', { date: cancelDate }),
       [
         { text: '계속 쓰기', style: 'cancel', even: true },
         { text: '취소하러 가기', onPress: go },
@@ -849,6 +840,7 @@ export default function SubscribeScreen() {
               ) : <CancelButton kind="paid" onPress={() => leave(manageUrl, sub)} />
             ) : null}
             {user && sub.status === 'canceled' ? <LeaveWhyRow uid={user.uid} sub={sub} /> : null}
+            {max && !isAdmin && isMaxProduct(sub.productId) && !MAX_ON_SALE ? <Text style={s.activeLine}>{t('이제 PREMIUM에도 MAX의 기능이 모두 들어 있어요. PREMIUM으로 바꾸시면 월 {price}이에요.', { price: pick.month.premium.price })}</Text> : null}
             {downHint ? <Text style={s.cancelSub}>{downHint}</Text> : null}
           </View>
         ) : null}
@@ -943,16 +935,6 @@ export default function SubscribeScreen() {
           </View>
         ) : null}
 
-        {/* 판 적 없는 가격에 줄을 긋는 대신, 언제 얼마가 되는지와 지금 시작하면 그대로라는 것을 적는다(12/25 대표) */}
-        {rise ? (
-          // 큰 상자였다 — 결제를 재촉하는 것처럼 보여 작은 한 줄로(12/31 대표 "작게 표시해"). 날짜를 안 정했으면 날짜 없이
-          <Text style={s.trialNote}>
-            {rise.from
-              ? t('지금은 출시가예요. {date}부터 월 {price}원이고, 그 전에 시작하시면 구독하는 동안 계속 월 {now}원이에요.', { date: fmtDate(`${rise.from}T00:00:00`, { month: 'long', day: 'numeric' }), price: rise.price, now: fmtNum(pickedProduct.amount ?? 0) })
-              : t('지금은 출시가예요. 나중에 월 {price}원으로 올라도, 지금 시작하시면 구독하는 동안 계속 월 {now}원이에요.', { price: rise.price, now: fmtNum(pickedProduct.amount ?? 0) })}
-          </Text>
-        ) : null}
-
         {/* 명단은 로그인한 이메일로 저절로 확인된다. 못 찾은 사람은 그 창에서 번호로 확인한다.
             결제 버튼을 누르면 같은 것을 한 번 묻는다(askSignupFirst). 여기 큰 상자까지 있어 두 번 묻던 것을 한 줄로 줄였다(12/29). 웹은 아래 코드 칸이 번호도 받는다 */}
         {!pro && !offer && sub.waitlist !== 'claimed' && auth.currentUser && Platform.OS !== 'web' ? (
@@ -1028,7 +1010,7 @@ export default function SubscribeScreen() {
         {/* 인스타에서 코드를 보고 온 사람이 14일 버튼 바로 아래에서 찾게(1/1 저녁 대표). 전에는 맨 아래에 있었다 */}
         {!pro && !offer ? codeArea(true) : null}
 
-        {pro && !max && !isAdmin && elsewhere && storeReady ? (
+        {MAX_ON_SALE && pro && !max && !isAdmin && elsewhere && storeReady ? (
           <Text style={s.trialNote}>다른 스토어에서 시작한 구독이에요. MAX로는 구독을 시작한 휴대폰에서 올리거나, 해지하고 기간이 끝난 뒤 여기서 시작할 수 있어요.</Text>
         ) : null}
 

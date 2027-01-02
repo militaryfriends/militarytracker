@@ -26,7 +26,7 @@ import type { Plan } from '../types';
 import type { MealsAsk } from './mealsAsk';
 import { dayForPart } from './planEdit';
 import { MAX_DAY_EX } from './planAddons';
-import { prescription, sessionMinutes, type Lv } from './prescription';
+import { daySets, prescription, sessionMinutes, type Lv } from './prescription';
 import { clash, usable, type FitCtx } from './todayFit';
 
 /** 적으면 먼저 말할 부위. 나머지(팔 · 복근)는 덧붙이는 말로만 */
@@ -63,8 +63,8 @@ export interface PlanCheck {
 const PUSH: ReadonlySet<Pattern> = new Set<Pattern>(['hpush', 'ipush', 'dpush', 'fly', 'vpush']);
 const PULL: ReadonlySet<Pattern> = new Set<Pattern>(['vpull', 'hrow', 'pullover', 'rear']);
 
-/** 함께 쓰는 부위(절반) */
-function helpers(e: Exercise): readonly Part[] {
+/** 함께 쓰는 부위(절반) — 세트를 나누는 계산(utils/volume.ts)도 이것으로 센다 */
+export function helpersOf(e: Exercise): readonly Part[] {
   const p = patternOf(e.id);
   if (e.part === 'chest' && (p === 'hpush' || p === 'ipush' || p === 'dpush')) return ['triceps', 'shoulders'];
   if (e.part === 'shoulders' && p === 'vpush') return ['triceps'];
@@ -72,8 +72,9 @@ function helpers(e: Exercise): readonly Part[] {
   return [];
 }
 
-const gradeOf = (part: Part, own: number, sets: number, lv: Lv): Grade =>
-  (own > topOf(part) ? 'high' : sets <= 0 ? 'none' : sets < LOW[lv] ? 'low' : sets < ENOUGH ? 'ok' : 'good');
+/** goal = 이 회원의 일주일 목표(utils/volume.ts weekTarget). 있으면 목표에 한 세트 안쪽까지를 충분으로 본다 */
+const gradeOf = (part: Part, own: number, sets: number, lv: Lv, goal?: number): Grade =>
+  (own > topOf(part) ? 'high' : sets <= 0 ? 'none' : sets < Math.min(LOW[lv], goal ?? LOW[lv]) ? 'low' : sets < (goal ? goal - 1 : ENOUGH) ? 'ok' : 'good');
 
 /**
  * 내 기구로 이 부위를 할 수 있나. 맨몸으로 집에서만 하는 사람은 등을 채울 종목이 없다 →
@@ -84,7 +85,7 @@ export function reachOf(ctx: FitCtx): (p: Part) => boolean {
   return (p) => ok.has(p);
 }
 
-export function checkPlan(plan: Pick<Plan, 'days'>, lv: Lv = 2, restPrefs?: unknown, reach: (p: Part) => boolean = () => true): PlanCheck {
+export function checkPlan(plan: Pick<Plan, 'days'>, lv: Lv = 2, restPrefs?: unknown, reach: (p: Part) => boolean = () => true, goals?: Partial<Record<Part, number>>): PlanCheck {
   const own = {} as Record<Part, number>, sets = {} as Record<Part, number>;
   for (const p of PART_ORDER) { own[p] = 0; sets[p] = 0; }
   let push = 0, pull = 0;
@@ -92,18 +93,18 @@ export function checkPlan(plan: Pick<Plan, 'days'>, lv: Lv = 2, restPrefs?: unkn
     const exs = exByIds(d.ids);
     let total = 0;
     for (const e of exs) {
-      const n = prescription(e, lv, d.sets).sets;
+      const n = prescription(e, lv, daySets(d)).sets;
       total += n;
       const pat = patternOf(e.id);
       if (pat && e.part !== 'triceps' && PUSH.has(pat)) push += n;
       if (pat && PULL.has(pat)) pull += n;
       if (e.part in own) { own[e.part] += n; sets[e.part] += n; }
-      for (const h of helpers(e)) sets[h] += n / 2;
+      for (const h of helpersOf(e)) sets[h] += n / 2;
     }
-    const minutes = exs.length ? sessionMinutes(exs, lv, restPrefs, d.sets) : 0;
+    const minutes = exs.length ? sessionMinutes(exs, lv, restPrefs, daySets(d)) : 0;
     return { idx, name: d.name, minutes, sets: total, long: minutes >= LONG_DAY };
   });
-  const parts = PART_ORDER.map((part): PartCheck => ({ part, own: own[part], sets: sets[part], grade: gradeOf(part, own[part], sets[part], lv) }));
+  const parts = PART_ORDER.map((part): PartCheck => ({ part, own: own[part], sets: sets[part], grade: gradeOf(part, own[part], sets[part], lv, goals?.[part]) }));
   const short = (r: PartCheck) => r.grade === 'none' || r.grade === 'low';
   const lacking = parts.filter((r) => MAIN_PARTS.includes(r.part) && short(r)).sort((a, b) => a.sets - b.sets).map((r) => r.part);
   const extra = parts.filter((r) => !MAIN_PARTS.includes(r.part) && short(r)).map((r) => r.part);

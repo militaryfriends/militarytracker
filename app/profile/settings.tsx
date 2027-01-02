@@ -707,7 +707,7 @@ function CoachDietRow() {
     <View style={[s.consentRow, s.consentNext]}>
       <View style={{ flex: 1 }}>
         <Text style={s.setTitle}>코치가 식단 기록 보기</Text>
-        <Text style={s.setSub}>켜면 오늘과 지난 7일에 먹은 칼로리 · 단백질 · 나트륨 합계를 목표와 견줘 답해요. 이 합계는 외부 AI 서비스(Anthropic, 미국)로 보내고, 음식 이름은 보내지 않아요.</Text>
+        <Text style={s.setSub}>켜면 오늘과 지난 4주에 먹은 칼로리 · 단백질 · 나트륨 합계를 목표와 견줘 답해요. 이 합계는 외부 AI 서비스(Anthropic, 미국)로 보내고, 음식 이름은 보내지 않아요.</Text>
       </View>
       <Switch
         value={on}

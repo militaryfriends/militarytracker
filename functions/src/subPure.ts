@@ -144,3 +144,13 @@ export function storeCheckDue(sub: Subscription, now = Date.now()): boolean {
   const ended = sub.status === 'expired' || (!!sub.expiresAt && !(Date.parse(sub.expiresAt) > now));
   return since >= (ended ? STORE_RECHECK_ENDED_MS : STORE_RECHECK_MS);
 }
+
+/**
+ * 한 회원에게만 더 준 코치 횟수(2027-01-03 대표: 의견을 많이 준 회원에게 석 달 동안 하루 100번) — quotaGrants/{uid} = { coach: 100, until: 'YYYY-MM-DD'(그날까지) }.
+ * 서버만 읽고 쓴다(규칙의 기본 거부). 구독이 살아 있어야 코치를 쓸 수 있으니(requirePro) 구독이 끝나면 저절로 멈춘다.
+ * 원가 상한도 그만큼 올린다 — 안 그러면 100번을 준 뒤 달 중간에 하루 3번으로 줄어든다.
+ */
+export function grantOf(data: unknown, today: string): number | null {
+  const d = (data ?? {}) as { coach?: unknown; until?: unknown };
+  return typeof d.coach === 'number' && Number.isInteger(d.coach) && d.coach > 0 && d.coach <= 200 && typeof d.until === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d.until) && today <= d.until ? d.coach : null;
+}

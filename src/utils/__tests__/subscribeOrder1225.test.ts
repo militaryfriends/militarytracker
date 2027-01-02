@@ -24,7 +24,7 @@ test('[무료 받기]와 이용 상태가 소개 · 요금제 표보다 위에 �
 test('고를 것이 없는 사람에게는 연간 · 월간 토글과 결제 버튼이 없다', () => {
   assert.match(src, /const choosing = !wl && \(!pro \|\| upgrade\);/);
   // 토글의 자리와 때는 planPick 이 정한다(planPick1225.test.ts) — 화면은 그 답만 그린다
-  assert.match(src, /planPick\(\{ products, store: storeReady, sub, pro, max, upgrade, here: !isAdmin && !elsewhere, choosing, tier, yearly: yearlyPick \}\)/);
+  assert.match(src, /planPick\(\{ products, store: storeReady, sub, pro, max, upgrade, turn: pro && !max && !isAdmin && !elsewhere, here: !isAdmin && !elsewhere, choosing, tier, yearly: yearlyPick \}\)/);
   assert.match(body, /\{\(choosing \|\| period\) && storeReady && \(/);
   assert.match(body, /selectable=\{storeReady && choosing\}/);
 });
@@ -61,7 +61,7 @@ test('어디서 열든 월간이 먼저 골라져 있다. 연간을 쓰는 사�
 
 test('목표 화면이 말하는 값(PREMIUM 월간)과 구독 화면이 처음 고른 것이 같다', () => {
   // 사진 기록 · ?plan=max · 프리미엄이 올릴 때만 맥스로 열고, 나머지는 14일 무료가 있는 프리미엄으로 연다
-  assert.match(src, /f === 'photo_meal' \|\| planQ === 'max' \|\| \(pro && !max\) \? 'max'\s+: 'premium',/);
+  assert.match(src, /MAX_ON_SALE && \(f === 'photo_meal' \|\| planQ === 'max' \|\| \(pro && !max\)\) \? 'max'\s+: 'premium',/);
   // 목표 화면이 말하는 값은 프리미엄 월간이고, 구독 화면으로 갈 때 project 를 싣는다
   const goal = readFileSync('app/project/index.tsx', 'utf8');
   assert.match(goal, /PRODUCTS\.find\(\(p\) => p\.id === 'mt_pro_monthly'\)/);

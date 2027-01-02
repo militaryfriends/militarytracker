@@ -25,6 +25,20 @@ export type DaySets = Readonly<Record<string, number>>;
 /** 루틴에서 정할 수 있는 한 종목 세트 수. 운동 중에는 더 늘릴 수 있다 */
 export const MAX_PLAN_SETS = 10;
 export const clampSets = (n: number): number => Math.min(MAX_PLAN_SETS, Math.max(1, Math.round(n)));
+/**
+ * 그날의 세트 수 한 벌 — 회원이 정한 수(sets)가 먼저, 없으면 앱이 이 회원에게 맞춘 수(auto, utils/volume.ts).
+ * 세트 수가 필요한 곳은 모두 day.sets 대신 이것을 넘긴다. 같은 날이면 같은 객체를 돌려준다(화면이 헛되이 다시 그리지 않게).
+ */
+const merged = new WeakMap<object, DaySets>();
+export function daySets(d: { sets?: Record<string, number>; auto?: Record<string, number> } | null | undefined): DaySets | undefined {
+  if (!d?.auto) return d?.sets;
+  if (!d.sets) return d.auto;
+  const had = merged.get(d);
+  if (had) return had;
+  const both = { ...d.auto, ...d.sets };
+  merged.set(d, both);
+  return both;
+}
 /** own 을 주면 회원이 정한 세트 수가 먼저다. 저장된 값이 이상하면(0 · 글자) 앱이 정한 수 */
 const ownSets = (id: string, own?: DaySets | null): number | null => {
   const n = own?.[id];

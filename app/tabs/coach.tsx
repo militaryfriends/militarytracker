@@ -28,6 +28,9 @@ import { MealCard, WarningCard } from '../../src/components/CoachCards';
 import { CoachMealLog } from '../../src/components/CoachMealLog';
 import { CoachNext } from '../../src/components/CoachNext';
 import { CoachHeard } from '../../src/components/CoachHeard';
+import { CoachEdit } from '../../src/components/CoachEdit';
+import { volumeNow } from '../../src/services/volumeNow';
+import { weekVolume } from '../../src/utils/volume';
 import { clearDraft, useCoachDraft } from '../../src/stores/coachDraftStore';
 import { ownWords, type MealsAsk } from '../../src/utils/mealsAsk';
 import { noteTalk } from '../../src/services/coachTalkNow';
@@ -63,7 +66,7 @@ import { PressableScale, haptic } from '../../src/ui';
 import { getLang, t, tr } from '../../src/i18n';
 import { careAfter, careKind, careReply, helpLine } from '../../src/utils/coachCare';
 import { coachChips } from '../../src/utils/coachChips';
-import { loadDietPref, setDietPref, useDietPref } from '../../src/services/coachDiet';
+import { askLonger, keepShort, loadDietPref, setDietPref, useDietPref } from '../../src/services/coachDiet';
 import { projectNow } from '../../src/components/body/progress';
 import { localDate } from '../../src/services/workoutService';
 
@@ -210,18 +213,20 @@ export default function CoachScreen() {
   }, [profile, aiWeights, logs, plan, bodyProject]);
 
   // 식단 기록 보기 — 서버가 물을 때라고 알려 준 답 뒤에만 카드가 뜬다. 앱을 다시 켜면 다음 답 때 다시 묻는다(고르기 전까지)
-  const [askDiet, setAskDiet] = useState(false);
+  const [askDiet, setAskDiet] = useState<'first' | 'longer' | null>(null);
   /** 카드가 떠 있어 아직 고르지 않았나 — 빠르게 두 번 누르면 같은 말이 두 줄 생겼다(12/29) */
   const dietOpen = useRef(false);
   function pickDiet(v: 'yes' | 'no') {
     if (!dietOpen.current) return;
     dietOpen.current = false;
-    setAskDiet(false);
+    const longer = askDiet === 'longer';
+    setAskDiet(null);
+    if (longer && v === 'no') { void keepShort(uid); return; }
     void setDietPref(uid, v);
     addChat({
       role: 'assistant', notice: true,
       content: v === 'yes'
-        ? '이제 식단 기록도 보고 답할게요. "이번 주 식단 어땠어?"처럼 물어보세요. 내 몸 › 설정에서 언제든 끌 수 있어요.'
+        ? longer ? '이제 지난 4주 식단까지 보고 답할게요. "한 달 동안 식단 어땠어?"처럼 물어보세요.' : '이제 식단 기록도 보고 답할게요. "이번 주 식단 어땠어?"처럼 물어보세요. 내 몸 › 설정에서 언제든 끌 수 있어요.'
         : '식단 기록은 보지 않을게요. 내 몸 › 설정에서 언제든 켤 수 있어요.',
     });
   }
@@ -358,15 +363,21 @@ export default function CoachScreen() {
         const n = exById(e.id)?.n ?? cardioById(e.id)?.name;
         if (n) exNames[coachKey(e.id)] = tr(n);
       }
-      const { reply, meal, warning, cheer, next, want, change, quota: q, remembered, dietAsk } = await askCoach(
+      const { reply, meal, warning, cheer, next, want, change, edit, quota: q, remembered, dietAsk } = await askCoach(
         history, context(), st?.kcal, exNames, reqId, st?.protein, todayState(history), heardAt(history[history.length - 1]?.at),
+        plan ? weekVolume(plan, volumeNow()) : [],
       );
       if (!sameUser()) return;
-      if (dietAsk) { dietOpen.current = true; setAskDiet(true); }
+      if (dietAsk) { dietOpen.current = true; setAskDiet('first'); }
+      // 7일로 켜 둔 회원에게는 4주로 넓힐지 한 번 묻는다 — 허락하기 전에는 7일 그대로(services/coachDiet.ts)
+      else if (askLonger(askedBy) && meals.some((m) => m.userId === askedBy && m.date < localDate(new Date(Date.now() - 7 * 86_400_000)))) { dietOpen.current = true; setAskDiet('longer'); }
+      // 루틴을 고치는 카드가 왔으면 앱이 먼저 들어 둔 같은 부탁은 거둔다 — 버튼이 둘이 되지 않게
+      const asked = history[history.length - 1]?.at;
+      if (edit && asked) useAppStore.getState().editBook((b) => ({ ...b, notes: b.notes.filter((n) => !(n.at === asked && n.state === 'open' && (n.kind === 'move' || n.kind === 'style'))) }));
       // 루틴을 짜 달라고 한 답이면 그 종목들을 적어 둔다 — 운동 탭에 들어가면 코치가 반영할지 묻는다
       const at = Date.now();
-      if (askedRoutine(text) && !careKind(text) && !careAfter(saidBefore(history))) hearReply(reply, at, 3);
-      addChat({ at, role: 'assistant', content: reply, meal, warning, cheer, next, ...(want ? { want } : {}), ...(change ? { change } : {}), ...(remembered?.length ? { remembered } : {}) });
+      if (!edit && askedRoutine(text) && !careKind(text) && !careAfter(saidBefore(history))) hearReply(reply, at, 3);
+      addChat({ at, role: 'assistant', content: reply, meal, warning, cheer, next, ...(want ? { want } : {}), ...(change ? { change } : {}), ...(edit ? { edit } : {}), ...(remembered?.length ? { remembered } : {}) });
       if (q) setQuota(q);
     } catch (e) {
       if (!sameUser()) return;
@@ -494,6 +505,7 @@ export default function CoachScreen() {
                   <View style={s.msgA}><CoachText style={s.msgATxt}>{item.content}</CoachText></View>
                   {item.meal ? <MealCard meal={item.meal}><CoachMealLog msg={item} /></MealCard> : null}
                   {item.warning ? <WarningCard text={item.warning} /> : null}
+                  {item.edit ? <CoachEdit msg={item} /> : null}
                   <CoachNext msg={item} said={saidUntil(data, index)} />
                   <CoachHeard at={item.at} side="coach" />
                   {/* 방금 한 말에 아픈 곳 · 시간이 있었으면 그 자리에서 오늘 운동까지 바꾼다 — 마지막 답에만 */}
@@ -557,14 +569,16 @@ export default function CoachScreen() {
           {/* 식단 기록도 볼까요?(12/25) — 식단 · 진행을 물은 뒤 한 번. 고르면 다시 묻지 않고, 설정에서 바꾼다 */}
           {askDiet && !chatBusy ? (
             <View style={s.dietAsk}>
-              <Text style={s.dietAskT} accessibilityRole="header">코치가 식단 기록도 볼까요?</Text>
-              <Text style={s.dietAskD}>켜면 오늘과 지난 7일에 먹은 칼로리 · 단백질 · 나트륨 합계를 목표와 견줘 답해요. 이 합계는 외부 AI 서비스(Anthropic, 미국)로 보내고, 음식 이름은 보내지 않아요.</Text>
+              <Text style={s.dietAskT} accessibilityRole="header">{askDiet === 'longer' ? '지난 4주 식단까지 볼까요?' : '코치가 식단 기록도 볼까요?'}</Text>
+              <Text style={s.dietAskD}>{askDiet === 'longer'
+                ? '지금은 오늘과 지난 7일만 봐요. 넓히면 지난 4주에 먹은 칼로리 · 단백질 · 나트륨 합계를 날마다 보고 답해요. 이 합계는 외부 AI 서비스(Anthropic, 미국)로 보내고, 음식 이름은 보내지 않아요.'
+                : '켜면 오늘과 지난 4주에 먹은 칼로리 · 단백질 · 나트륨 합계를 목표와 견줘 답해요. 이 합계는 외부 AI 서비스(Anthropic, 미국)로 보내고, 음식 이름은 보내지 않아요.'}</Text>
               <View style={s.dietAskRow}>
                 <PressableScale style={s.dietNo} onPress={() => pickDiet('no')} accessibilityRole="button">
-                  <Text style={s.dietNoT}>괜찮아요</Text>
+                  <Text style={s.dietNoT}>{askDiet === 'longer' ? '지금처럼' : '괜찮아요'}</Text>
                 </PressableScale>
                 <PressableScale style={s.dietYes} onPress={() => pickDiet('yes')} accessibilityRole="button">
-                  <Text style={s.dietYesT}>식단 기록도 보기</Text>
+                  <Text style={s.dietYesT}>{askDiet === 'longer' ? '4주까지 보기' : '식단 기록도 보기'}</Text>
                 </PressableScale>
               </View>
             </View>

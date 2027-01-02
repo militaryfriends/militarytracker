@@ -122,7 +122,7 @@ test('asksWeight: 무게 없이 해 온 종목은 큰 버튼이 무게부터 묻
 test('운동 화면: 계획 값의 배선', () => {
   const src = readFileSync('src/components/SessionPlayer.tsx', 'utf8');
   // 지난 기록이 있는 종목에는 계획 값을 깔지 않는다
-  assert.match(src, /const planR = last \? 0 : repFloor\(rx\?\.reps\);/);
+  assert.match(src, /const planR = fill\.from === 'last' \? 0 : repFloor\(rx\?\.reps\);/);
   // ✓ · 큰 버튼 · 알림은 seen 없이, 횟수 칸의 [세트 완료]만 seen
   assert.match(src, /function handleToggle\(si: number, seen = false\): boolean \{/);
   assert.match(src, /const gate = planGate\(!!h\.plan, !!w, showW && !bwOnly, seen\);\s*if \(gate !== 'record'\) \{ openCell\(si, gate\); return false; \}/);
@@ -131,12 +131,12 @@ test('운동 화면: 계획 값의 배선', () => {
   assert.match(src, /if \(nxt && nxt\.oneTap\) handleToggle\(nxt\.si\);/);
   assert.match(src, /if \(handleToggle\(step\.si\)\) mainAt\.current = now;/);
   // 무게 칸에서 [완료] → 횟수 칸으로
-  assert.match(src, /if \(c\.f === 'w' && !padTidy\(st\.r\) && setHint\(cur\.sets, lastSets, c\.si, 'r', planR\)\.plan\) \{ padNext\(\); return; \}/);
+  assert.match(src, /if \(c\.f === 'w' && !padTidy\(st\.r\) && setHint\(cur\.sets, refs, c\.si, 'r', planR\)\.plan\) \{ padNext\(\); return; \}/);
   // 무게 굴림자 · 숫자판의 [다음] 판단
-  assert.equal((src.match(/nextFirst=\{padCell\.f === 'w' && repsOpen\(cur\.sets, last\?\.detail, padCell\.si, planR\)\}/g) ?? []).length, 2);
-  assert.match(src, /nextSet\(cur\.sets, lastSets, showW, planR\)/);
-  assert.match(src, /const step = mainStep\(nxt, asksWeight\(showW && !bwOnly, cur\.sets, lastSets\)\);/);
-  assert.match(src, /setHint\(cur\.sets, lastSets, si, f, planR\)\.v/);
+  assert.equal((src.match(/nextFirst=\{padCell\.f === 'w' && repsOpen\(cur\.sets, refs, padCell\.si, planR\)\}/g) ?? []).length, 2);
+  assert.match(src, /nextSet\(cur\.sets, refs, showW, planR\)/);
+  assert.match(src, /const step = mainStep\(nxt, asksWeight\(showW && !bwOnly, cur\.sets, refs\)\);/);
+  assert.match(src, /setHint\(cur\.sets, refs, si, f, planR\)\.v/);
   // 계획 값은 긴 설명 대신 숫자 옆 꼬리표로(12/25) — 계획에서 온 횟수에만 붙는다
   assert.doesNotMatch(src, /'첫 기록 · 흐린 숫자는/);
   assert.match(src, /const rPlan = !st\.r && !!rHint\.plan;/);

@@ -159,6 +159,6 @@ test('화면: 누구나 점검을 보고, 추천과 코치만 구독이다. 아�
   assert.match(tab, /router\.push\('\/routine\/check'\)/);
   const src = read('src/data/sources.ts');
   for (const u of ['10.1249/MSS.0000000000003897', '27433992', 's40279-025-02344-w']) assert.ok(src.includes(u), u);
-  assert.ok(src.includes(`일주일 ${ENOUGH}세트쯤이면 충분`));
+  assert.ok(src.includes(`일주일 ${ENOUGH}세트쯤이 권장`));
   assert.equal(MAIN_PARTS.length, 4);
 });

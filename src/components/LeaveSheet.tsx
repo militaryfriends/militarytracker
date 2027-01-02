@@ -37,7 +37,7 @@ function LeaveSheet({ at, onClose }: { at: Leaving; onClose: () => void }) {
   const [why, setWhy] = useState<HelpKey | null>(null);
   usePopup(true);
   const day = (x: string) => fmtDate(new Date(x), { month: 'long', day: 'numeric' });
-  const { did, keep, until } = at;
+  const { did, until } = at;
   const help = why ? HELPS[why] : null;
   const made = !did ? '' : [
     t('운동 {n}번', { n: did.workouts }),
@@ -54,14 +54,6 @@ function LeaveSheet({ at, onClose }: { at: Leaving; onClose: () => void }) {
             <ScrollView style={{ maxHeight: Math.max(180, height - 268) }} showsVerticalScrollIndicator={false}>
               {made ? <><Text style={s.k}>직접 하신 것</Text><Text noTr style={s.made}>{made}</Text></> : null}
               {until ? <Text style={s.fact}>{t('해지해도 {date}까지는 그대로 쓰세요.', { date: day(until) })}</Text> : null}
-              {keep ? (
-                <Text style={s.fact}>
-                  {/* 무료 기간의 취소 창(app/subscribe.tsx askCancel)과 같은 말로 : 여기는 '그때 가격', 저기는 금액이면 어긋난다 */}
-                  {keep.raised
-                    ? t('이어 쓰시는 동안은 월 {now}원 그대로고,\n지금 새로 시작하면 월 {price}원이에요.', { now: keep.now, price: keep.price })
-                    : t('이어 쓰시는 동안은 월 {now}원 그대로고,\n{from}부터 새로 시작하면 월 {price}원이에요.', { now: keep.now, from: day(`${keep.from}T00:00:00`), price: keep.price })}
-                </Text>
-              ) : null}
               <View style={s.sep} />
               {help ? (
                 <View accessibilityLiveRegion="polite">

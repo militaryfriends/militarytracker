@@ -21,7 +21,7 @@ import { functions } from './firebase';
 import { refreshIdToken } from './authService';
 import type { Subscription } from '../types';
 import { fromOtherStore, isProSub, isStoreSub, normalizeSub } from '../utils/subscription';
-import { DEFAULT_PRODUCTS, PRODUCTS, SubProduct, isMaxProduct } from '../config/entitlements';
+import { DEFAULT_PRODUCTS, listed, PRODUCTS, SubProduct, isMaxProduct } from '../config/entitlements';
 import { auth } from './firebase';
 import {
   storeIapReady, loadPackages, offeringNote, buyPackage, restoreStore, buyWaitlistOffer, buyWaitlistProduct, waitlistTrialLeft, syncStorePurchases, inFreePeriod, maxWaitDeal, buyMaxWait, buyEventMonth, openCodeSheet, StorePackage,
@@ -100,13 +100,13 @@ export async function getOfferings(): Promise<SubProduct[]> {
     return all;
   }
   if (!packages.length) return all;
-  return all.map((p) => {
+  return listed(all.map((p) => {
     const hit = packages.find((k) => k.productId === p.id || k.productId.startsWith(`${p.id}:`));
     // 스토어에 아직 없는 상품(맥스를 콘솔에 올리기 전) — 화면에서 '준비 중'으로, 사지 못하게
     return hit
       ? { ...p, unavailable: undefined, price: hit.price, trial: hit.trial, amount: hit.amount ?? p.amount, currency: hit.currency ?? p.currency }
       : { ...p, unavailable: true };
-  });
+  }));
 }
 
 /**

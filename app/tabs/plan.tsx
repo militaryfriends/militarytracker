@@ -1,4 +1,8 @@
-import { prescription, repsText, sessionMinutes } from '../../src/utils/prescription';
+import { topSetOf } from '../../src/utils/stats';
+import { careDay } from '../../src/utils/todayFit';
+import { AimFields } from '../../src/components/AimFields';
+import { BackPlan } from '../../src/components/BackPlan';
+import { daySets as setsOf, prescription, repsText, sessionMinutes } from '../../src/utils/prescription';
 import { LoadingSkeleton } from '../../src/components/LoadingSkeleton';
 import { PlanRetry } from '../../src/components/PlanRetry';
 import { hasHydrated } from '../../src/stores/appStore';
@@ -44,7 +48,7 @@ import { addExercise, carryAddons, detachAddon, detachEmpties, removeExercise, M
 import { addonSkip } from '../../src/utils/addonFilter';
 import { t, tr } from '../../src/i18n';
 import { ExercisePicker } from '../../src/components/SessionPlayer';
-import { dayForPart, moveInDay, setDaySets } from '../../src/utils/planEdit';
+import { dayForPart, moveInDay, setDayAim, setDaySets } from '../../src/utils/planEdit';
 import { checkPlan, checkWords, reachOf } from '../../src/utils/planCheck';
 import { kitSummary } from '../../src/data/equipment';
 import { isOwn, OWN_REASON } from '../../src/utils/ownRoutine';
@@ -79,6 +83,7 @@ function RegenNote() {
 }
 
 export default function PlanScreen() {
+  const logs = useAppStore((x) => x.logs);
   useThemeMode();
   const guideSpot = useGuideSpots();
   const tabSpace = useTabSpace();
@@ -312,9 +317,9 @@ export default function PlanScreen() {
   const dayIdx = Math.min(activeDay, plan.days.length - 1);
   const day = plan.days[dayIdx];
   const routine = plan.routineId ? routineById(plan.routineId) : null;
-  const daySets = day.ids.reduce((a, id) => { const e = exById(id); return a + (e ? prescription(e, lv, day.sets).sets : 0); }, 0);
+  const daySets = day.ids.reduce((a, id) => { const e = exById(id); return a + (e ? prescription(e, lv, setsOf(day)).sets : 0); }, 0);
   // 예전 '세트 × 2.4분'은 루틴 카드 · 하루 화면과 달랐다(12/22) — 한 곳(sessionMinutes)에서 센다
-  const dayMin = sessionMinutes(exByIds(day.ids), lv, restPrefs, day.sets);
+  const dayMin = sessionMinutes(exByIds(day.ids), lv, restPrefs, setsOf(day));
   const rows: { id: string; sets: number; from?: string }[] = editing ? day.ids.map((id) => ({ id, sets: 0 })) : fit.items;
 
   return (
@@ -357,7 +362,7 @@ export default function PlanScreen() {
               : t('{length}종목 {daySets}세트 · 약 {dayMin}분', { length: rows.length, daySets: fit.sets, dayMin: fit.minutes })}</Text>
             {editing ? null : (
               <View style={s.tune}>
-                <TodayTune ids={dayIds} own={day.sets} days={plan.days} dayIdx={dayIdx} ask={askTune} onOtherDay={(i) => { pickDay(i); setViewDay(null); }} />
+                <TodayTune ids={dayIds} own={setsOf(day)} days={plan.days} dayIdx={dayIdx} ask={askTune} onOtherDay={(i) => { pickDay(i); setViewDay(null); }} />
               </View>
             )}
           </View>
@@ -368,6 +373,7 @@ export default function PlanScreen() {
           </PressableScale>
         </View>
         {noGear ? <NoGearNote done={noGear} onUndo={() => setNoGear(null)} /> : null}
+        {editing ? null : <BackPlan where="plan" />}
         {editing ? null : <GearCard />}
         {/* 오늘만 바꾼 운동 — 저장된 루틴과 다른 까닭을 말하고, 여기서 되돌린다 */}
         {!editing && only?.idx === dayIdx ? (
@@ -375,12 +381,12 @@ export default function PlanScreen() {
         ) : null}
         {/* 코치가 묻고 회원이 눌러 바뀐 까닭 — 그날만(12/30, utils/careLog.ts) */}
         {editing ? null : why.lines.map((w) => <WhyLine key={w.text} {...w} />)}
-        {editing ? <Text style={s.editHint}>세트 수는 − · + 로, 순서는 화살표로 바꿔요. 다음 운동부터 이대로 시작해요.</Text> : null}
+        {editing ? <Text style={s.editHint}>세트 수는 − · + 로, 순서는 화살표로 바꿔요. 무게와 횟수를 적어 두면 운동할 때 미리 들어가 있어요.</Text> : null}
 
         {rows.map(({ id, sets, from }, i) => {
           const e = exById(id);
           if (!e) return null;
-          const rx = prescription(e, lv, day.sets);
+          const rx = prescription(e, lv, setsOf(day));
           const from2 = why.row(id, from);
           if (editing) {
             const first = i === 0;
@@ -391,7 +397,8 @@ export default function PlanScreen() {
                 <View style={s.exInfo}>
                   <Text style={s.exName} numberOfLines={2}>{e.n}</Text>
                   <View style={s.editSets}>
-                    <SetStepper n={rx.sets} name={tr(e.n)} onChange={(n) => editDay((p, d) => setDaySets(p, d, id, n, prescription(e, lv).sets))} />
+                    <SetStepper n={rx.sets} name={tr(e.n)} onChange={(n) => editDay((p, d) => setDaySets(p, d, id, n, prescription(e, lv, day.auto).sets))} />
+                    <AimFields e={e} aim={day.aim?.[id]} last={topSetOf(logs, id)} reps={rx.reps} onChange={(v) => editDay((p, d) => setDayAim(p, d, id, v, careDay()))} />
                   </View>
                 </View>
                 <PressableScale haptic="select" hitSlop={2} style={[s.arrow, tight && s.arrowTight, first && s.arrowOff]} disabled={first} dimDisabled={false}
@@ -492,7 +499,7 @@ export default function PlanScreen() {
         <View style={s.regenRow}>
           <GhostBtn
             label="AI로 다시 구성"
-            mark={canAI ? undefined : <PlanLock short />}
+            mark={canAI ? undefined : <PlanLock />}
             markLabel={canAI ? undefined : lockLabel()}
             onPress={() => regenerate('ai')}
             loading={busy === 'ai'}

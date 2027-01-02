@@ -18,7 +18,7 @@ export type Feature =
   | 'routine_reco'
   /** 내 변화 프로젝트 — 목표 체형까지의 맞춤 루틴·단계별 식단·4주 체크인 리포트 */
   | 'body_project'
-  /** 사진으로 기록 — 음식 사진으로 칼로리 추정(맥스 전용, 12/15) */
+  /** 사진으로 기록 — 음식 사진으로 칼로리 추정(12/15 에는 맥스 전용이었다) */
   | 'photo_meal'
   /** 영양 상세의 비타민 · 무기질 · 7일 평균에서 적은 성분(12/25). 탄단지 · 나트륨 · 당류 등 기본 성분은 누구나 */
   | 'nutrition'
@@ -45,17 +45,20 @@ export const PRO_FEATURES: readonly Feature[] = [
 ];
 
 /**
- * 맥스(₩19,900)만 쓰는 기능 — 서버 entitlement.ts MAX_FEATURES 와 같게(12/15 요금제 3단).
- * 프리미엄(₩9,900)은 PRO_FEATURES 중 이것을 뺀 나머지 + 코치 하루 10회, 맥스는 전부 + 코치 하루 30회.
+ * 요금제는 PREMIUM 하나(2027-01-03 대표: "맥스 줄이고 9900 고정") — 맥스에만 있던 사진 기록과 코치 하루 30회를 모두 PREMIUM 에 넣었다.
+ * 맥스는 더 팔지 않는다(MAX_ON_SALE). 이미 쓰는 사람은 그대로 쓰고, PREMIUM 으로 바꾸면 같은 것을 9,900원에 쓴다고 구독 화면이 알린다.
+ * 스토어의 맥스 상품을 내리지 말 것 — 애플은 쓰던 사람의 갱신까지 멈춘다(https://www.revenuecat.com/docs/subscription-guidance/price-changes).
+ * 서버 entitlement.ts MAX_FEATURES 와 같게.
  */
-export const MAX_FEATURES: readonly Feature[] = ['photo_meal'];
+export const MAX_FEATURES: readonly Feature[] = [];
+export const MAX_ON_SALE: boolean = false;
 export const isMaxFeature = (f: Feature): boolean => MAX_FEATURES.includes(f);
 
 export const isProFeature = (f: Feature): boolean => PRO_FEATURES.includes(f);
 
 /** 코치 하루 한도 — 서버 quota.ts 와 같은 값 */
-export const COACH_PER_DAY = { premium: 10, max: 30 } as const;
-/** 사진으로 기록 하루 한도(맥스) */
+export const COACH_PER_DAY = { premium: 30, max: 30 } as const;
+/** 사진으로 기록 하루 한도 */
 export const PHOTO_PER_DAY = 10;
 /** 이번 달 AI 원가 상한(계정당)에 닿으면 줄어드는 하루 한도 — 서버 quota.ts COACH_OVER_BUDGET 과 같은 값(식13) */
 export const PHOTO_PER_DAY_OVER_BUDGET = 3;
@@ -73,7 +76,7 @@ export const FEATURE_LABEL: Record<Feature, string> = {
 
 export const FEATURE_DESC: Record<Feature, string> = {
   ai_plan: '신체 정보·목표·환경을 반영해 분할과 종목을 직접 구성합니다.',
-  ai_coach: '내 기록을 읽고 답하는 코치에게 물어봅니다(PREMIUM 하루 10회 · MAX 하루 30회).',
+  ai_coach: '내 기록을 읽고 답하는 코치에게 물어봅니다(하루 30회).',
   ai_diet: '목표 칼로리와 식사 환경에 맞춘 하루 식단을 구성합니다.',
   routine_reco: '정석 루틴 중 지금 조건에 가장 맞는 것을 고르고, 내 루틴에 모자란 부위의 종목을 추천합니다.',
   body_project: '목표 몸까지의 맞춤 루틴·단계별 식단·4주 체크인을 진행합니다.',
@@ -123,60 +126,27 @@ export const PRODUCTS: readonly SubProduct[] = [
  * offering 'yearly' 에 연간 패키지로 올리고(revenuecat.ts) 아래 YEARLY_ON_SALE 에 있으면 결제 화면에서 [연간 · 월간]을 고를 수 있다.
  */
 export const YEARLY_PRODUCTS: readonly SubProduct[] = [
-  { id: 'mt_pro_yearly', label: 'PREMIUM', price: '₩79,000', period: '/년', best: true, amount: 79000, currency: 'KRW', yearly: true },
+  { id: 'mt_pro_yearly', label: 'PREMIUM', price: '₩59,900', period: '/년', best: true, amount: 59900, currency: 'KRW', yearly: true },
   { id: 'mt_max_yearly', label: 'MAX', price: '₩159,000', period: '/년', amount: 159000, currency: 'KRW', yearly: true },
 ];
 /**
- * 지금 파는 연간 — 출시 때는 맥스만(12/25 대표). 프리미엄은 월 9,900원 하나로 말하고, 연간은 값을 올리는 날 여기에 'mt_pro_yearly' 를 더해 연다.
- * 스토어에 상품이 있어도 여기 없으면 앱은 팔지 않는다. 이미 쓰는 사람의 연간은 그대로 읽고 보여 준다.
+ * 지금 파는 연간 — PREMIUM 연 59,900원(월 4,992원꼴, 2027-01-03 대표). 스토어에 상품이 올라간 뒤에만 보인다(없으면 unavailable).
+ * 여기 없으면 스토어에 있어도 앱은 팔지 않는다. 이미 쓰는 사람의 연간은 그대로 읽고 보여 준다.
  */
-export const YEARLY_ON_SALE: readonly string[] = ['mt_max_yearly'];
-/** 지금 살 수 있는 상품 — 스토어에 있고, 연간이면 파는 것만 */
-export const onSale = (p: SubProduct): boolean => !p.unavailable && (!p.yearly || YEARLY_ON_SALE.includes(p.id));
-/** 스토어가 답하기 전의 목록 — 월간은 기본값으로 보이고, 연간은 스토어가 '있다'고 답한 뒤에만 연다 */
-export const DEFAULT_PRODUCTS: readonly SubProduct[] = [...PRODUCTS, ...YEARLY_PRODUCTS.map((p) => ({ ...p, unavailable: true }))];
-/**
- * 가격 인상 예고 — 출시가 9,900원으로 시작하고 정한 날부터 정말 12,900원으로 올린다(12/25 대표).
- * 판 적 없는 정가에 줄을 긋지 않는다: 공정위 고시는 최근 20일쯤 실제로 판 가격 중 가장 낮은 값을 '할인 전 가격'으로 보고, 애플도 거짓 가격을 막는다(2.3.1).
- * 날짜는 아직 안 정했다(12/31 대표 "여론 보고 5월이 될지 6월이 될지 몰라"). 비워 두면 화면은 날짜 없이 작게 한 줄만 말한다. 날짜를 적어 내보내면 화면이 그 날짜를 약속하므로, 그 날 정말 올린다.
- * **지금 상품(mt_pro_monthly · _wait3m · _wait1m)의 값은 올리지 않는다.** 쓴 날짜부터 새로 오는 사람에게 팔 12,900원 상품을 따로 열고,
- * 지금 상품은 스토어에 그대로 둔 채 먼저 시작한 사람에게만 보인다. 먼저 시작한 사람은 구독만 안 끊으면 맥스 · 연간으로 갔다 와도
- * 월 9,900원이다(12/25 대표 '평생 9900원' · 약관 제4조). 스토어의 '기존 구독자 가격 유지'로는 이 약속을 못 지킨다 —
- * 구글은 요금제를 바꾸면 옛 값이 없어진다(https://support.google.com/googleplay/android-developer/answer/12154973).
- * 지금 상품을 스토어에서 내리지도 말 것 — 애플은 쓰던 사람의 갱신까지 멈춘다(https://www.revenuecat.com/docs/subscription-guidance/price-changes).
- */
-export const PRICE_RISE: { from: string; amount: number } = { from: '', amount: 12900 };
-const comma = (n: number): string => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-/** 예고할 것이 있으면 { 날짜, '12,900' }. 월간 프리미엄 · 원화 · 아직 그 날 전 · 지금 더 쌀 때만. 날짜를 안 정했으면 from 이 '' — 화면은 날짜 없이 말한다 */
-export function priceRiseOf(p: Pick<SubProduct, 'id' | 'amount' | 'currency'>, today: string, rise = PRICE_RISE): { from: string; price: string } | null {
-  if (p.id.split(':')[0] !== 'mt_pro_monthly' || p.currency !== 'KRW' || !p.amount || p.amount >= rise.amount) return null;
-  if (rise.from !== '' && (!/^\d{4}-\d{2}-\d{2}$/.test(rise.from) || today >= rise.from)) return null;
-  return { from: rise.from, price: comma(rise.amount) };
-}
-/** 출시가(9,900원)로 시작한 프리미엄 월간 — 대기자용 둘까지 */
-const LAUNCH_PRODUCTS: readonly string[] = ['mt_pro_monthly', 'mt_pro_monthly_wait3m', 'mt_pro_monthly_wait1m'];
-/**
- * 해지하러 가기 전에 한 번 알릴 것(12/26 대표 "구독 취소 전에 한 번 다 알림") — 출시가로 쓰는 사람이 해지했다가 다시 시작하면 오른 가격이다.
- * list 는 스토어가 준 목록이어야 한다: 원화가 아니거나 값을 못 받았으면 null(없는 가격을 말하지 않는다).
- * 올리는 날부터는 12,900원 상품이 정말 팔리고 있을 때만 말한다 — 날짜만 지나고 아직 안 올렸으면 거짓말이 된다.
- */
-export function keepPriceOf(productId: string | null | undefined, list: readonly SubProduct[], today: string, rise = PRICE_RISE):
-  { now: string; from: string; price: string; raised: boolean } | null {
-  if (!productId || !LAUNCH_PRODUCTS.includes(productId.split(':')[0])) return null;
-  const mine = list.find((p) => p.id === LAUNCH_PRODUCTS[0]);
-  // 기본값 그대로면 스토어가 아직 답하지 않은 것(monthlyTrialOf 와 같은 구분)
-  if (!mine || mine === PRODUCTS[0] || mine.currency !== 'KRW' || !mine.amount || mine.amount >= rise.amount) return null;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(rise.from)) return null;
-  const raised = list.some((p) => p.id !== mine.id && !p.yearly && !p.unavailable && !isMaxProduct(p.id) && p.currency === 'KRW' && p.amount === rise.amount);
-  if (today >= rise.from && !raised) return null;
-  return { now: comma(mine.amount), from: rise.from, price: comma(rise.amount), raised };
-}
+export const YEARLY_ON_SALE: readonly string[] = ['mt_pro_yearly'];
+/** 지금 살 수 있는 상품 — 스토어에 있고, 파는 요금제이고, 연간이면 파는 것만 */
+export const onSale = (p: SubProduct): boolean => !p.unavailable && (MAX_ON_SALE || !isMaxProduct(p.id)) && (!p.yearly || YEARLY_ON_SALE.includes(p.id));
+/** 팔지 않는 요금제를 목록에서 살 수 없는 것으로 — 스토어에는 쓰던 사람의 갱신을 위해 남아 있다 */
+export const listed = (all: readonly SubProduct[]): SubProduct[] => all.map((p) => (!MAX_ON_SALE && isMaxProduct(p.id) ? { ...p, unavailable: true } : p));
+
 /** 맥스 상품 id — 서버 entitlement.ts MAX_PRODUCT */
 export const MAX_PRODUCT = 'mt_max_monthly';
 /** 맥스 상품(월간 · 연간) — 서버 entitlement.ts MAX_PRODUCTS 와 같게 */
 export const MAX_PRODUCTS: readonly string[] = ['mt_max_monthly', 'mt_max_yearly'];
 /** 'mt_max_yearly' · 'mt_max_monthly:p1m'(Play 기본 요금제) 모두 맥스 */
 export const isMaxProduct = (id?: string | null): boolean => !!id && MAX_PRODUCTS.includes(id.split(':')[0]);
+/** 스토어가 답하기 전의 목록 — 월간은 기본값으로 보이고, 연간은 스토어가 '있다'고 답한 뒤에만 연다 */
+export const DEFAULT_PRODUCTS: readonly SubProduct[] = listed([...PRODUCTS, ...YEARLY_PRODUCTS.map((p) => ({ ...p, unavailable: true }))]);
 /**
  * 맥스를 고른 사람에게 알려 줄, 무료 체험이 달린 프리미엄 상품(같은 결제 주기 먼저). 체험은 프리미엄에만 단다(12/25 대표).
  * 이 사람에게 스토어가 체험을 주지 않으면(이미 씀) undefined — 없는 무료를 말하지 않는다.

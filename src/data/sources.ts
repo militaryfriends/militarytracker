@@ -62,9 +62,10 @@ export const SOURCES: SourceItem[] = [
   {
     // 2027-01-01 내 루틴 점검(app/routine/check.tsx · utils/planCheck.ts)
     what: '부위별 일주일 세트',
-    how: '부위마다 일주일 10세트쯤이면 충분, 5세트보다 적으면 적음으로 봅니다. 다른 부위 운동에서 함께 쓰는 근육은 절반으로 셉니다. 입문의 3세트, 등 · 하체 · 복근의 상한 40세트, 밀기와 당기기의 차이는 앱이 정한 기준입니다.',
+    how: '근육을 키울 때 부위마다 일주일 10세트쯤이 권장되고, 운동해 온 젊은 남성은 12~20세트가 가장 알맞았습니다. 그 사이에서 입문 8 · 중급 12 · 상급 16세트로 시작해 목표(늘리기 · 빼기 · 지키기), 60세 이상, 더 키우고 싶은 부위에 따라 더하고 뺍니다. 더하고 빼는 세트 수, 부위마다의 비율(등 · 하체는 더 많이, 팔 · 복근은 더 적게), 한 종목 2~5세트, 밀기와 당기기의 차이는 앱이 정한 기준입니다. 다른 부위 운동에서 함께 쓰는 근육은 절반으로 셉니다.',
     refs: [
       { cite: 'ACSM Position Stand: Resistance Training Prescription. Med Sci Sports Exerc. 2026;58(4):851-872.', url: 'https://doi.org/10.1249/MSS.0000000000003897' },
+      { cite: 'Baz-Valle E, et al. J Hum Kinet. 2022;81:199-210.', url: 'https://doi.org/10.2478/hukin-2022-0017' },
       { cite: 'Schoenfeld BJ, Ogborn D, Krieger JW. J Sports Sci. 2017;35(11):1073-1082.', url: 'https://pubmed.ncbi.nlm.nih.gov/27433992/' },
       { cite: 'Pelland JC, et al. Sports Med. 2026;56(2):481-505.', url: 'https://doi.org/10.1007/s40279-025-02344-w' },
     ],

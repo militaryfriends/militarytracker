@@ -27,7 +27,7 @@ import { getWorkoutLogs, getWorkoutLogsSince, getWeights, getWeightsSince } from
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { checkAfterManage, refreshSub, syncIfWaiting } from './billingService';
 import { logOutStore } from './storeIap';
-import { flushPendingLogs, mergePendingIntoLogs, reconcileServerPlan } from './sync';
+import { flushPendingLogs, mergePendingIntoLogs, reconcileServerPlan, retunePlan } from './sync';
 import { syncMealsToday } from './mealService';
 import { flushPendingMeals, localMeals } from './mealSync';
 import { cancelAccountNotices } from './reminders';
@@ -613,6 +613,7 @@ export function refreshData(uid: string, opts: { force?: boolean } = {}): Promis
   entry.done = (async () => {
     const spinner = !useAppStore.getState().plan;
     if (spinner) useAuthStore.getState().setHydrating(true);
+    let planOk = false;
     try {
       // 하나가 실패해도 나머지는 살린다
       const [planR, logsR, weightsR] = await Promise.allSettled([
@@ -627,6 +628,7 @@ export function refreshData(uid: string, opts: { force?: boolean } = {}): Promis
       if (planR.status === 'fulfilled') {
         // 12/21 기기에서 고친 플랜이 아직 서버에 없으면 서버 옛 플랜으로 덮지 않는다(sync.ts)
         reconcileServerPlan(uid, planR.value.plan, planR.value.confirmed);
+        planOk = planR.value.confirmed && logsR.status === 'fulfilled';
         clearPlanRetry();
         auth0.setPlanError(false);
         auth0.setPlanChecked(true);
@@ -649,6 +651,8 @@ export function refreshData(uid: string, opts: { force?: boolean } = {}): Promis
     if (g !== gen) return;
     // 지난번에 서버 저장이 실패한 운동 기록 — 목록에 보이게 하고 다시 올린다
     mergePendingIntoLogs(uid);
+    // 이번 주 세트 수를 이 회원에게 맞춘다(1/3, services/volumeNow.ts) — 루틴과 기록을 서버에서 확인한 뒤에만
+    if (planOk) retunePlan(uid).catch(() => {});
     flushPendingLogs(uid).catch(() => {});
     // 오프라인에서 적은 식사 기록 · 지우기도 같이 올린다(12/21)
     flushPendingMeals(uid).catch(() => {});

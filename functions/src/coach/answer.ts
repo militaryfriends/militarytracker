@@ -8,10 +8,11 @@ import { normalizeCheer, normalizeMeal, normalizeWarning, type CoachMeal } from 
 import { allergyRegex, ALLERGY_FAMILY } from '../engine/allergy';
 import type { Intent } from './intent';
 import { takeMarks, withLine } from './line';
-import { COACH_WANTS, type CoachChange, type CoachWant } from './model';
+import { COACH_WANTS, EDIT_OPS, EDIT_ROWS, type CoachChange, type CoachEdit, type CoachWant, type EditRow } from './model';
 import { firstJson } from './parse';
 import { SAID_ALREADY, type Focus } from './signals';
 import { checkText, stripSentences } from './validate';
+import { topics } from './talk';
 import { warnLine } from './know';
 import { EAT_FULL, allergenLines, careSay, eatLess, dropDeficit, dropDrink, dropDrinkNext, dropPermit, dropUnlinked, drySay, isYoung, saidDry, type Care } from './care';
 import { toneSay, type CoachTone } from './tone';
@@ -34,6 +35,8 @@ export interface CoachOut {
   want?: CoachWant;
   /** 그때 플랜에서 바꾸거나 넣을 종목(12/28) — 앱이 이것으로 버튼을 만든다. want 가 plan 일 때만 있다 */
   change?: CoachChange;
+  /** 루틴을 이렇게 고치자는 것(1/3) — 앱이 바뀌는 줄을 보여 주고 버튼을 띄운다 */
+  edit?: CoachEdit;
   /** 코치 메모에 더할 것 · 지울 번호 — 회원에게는 보내지 않는다(서버가 저장 후 뗀다, coach/memory.ts) */
   remember?: string[];
   forget?: number[];
@@ -91,20 +94,58 @@ function changeIn(x: unknown, want: CoachWant | undefined): CoachChange | null {
   return into ? { day: nameIn(c.day), out: nameIn(c.out), in: into } : null;
 }
 
+const inRange = (x: unknown, lo: number, hi: number): number | null => (typeof x === 'number' && Number.isFinite(x) && x >= lo && x <= hi ? Math.round(x * 100) / 100 : null);
+/** 루틴을 고치는 칸 — 모양과 범위만 본다(이름이 맞는지는 앱이 그 회원의 루틴과 맞춰 본다). 몸이 안 좋다는 말 · 오늘만의 일이면 버린다 */
+export function editIn(x: unknown, want: CoachWant | undefined): CoachEdit | null {
+  if (want === 'body' || want === 'today' || !x || typeof x !== 'object') return null;
+  const e = x as Record<string, unknown>;
+  if (e.kind === 'build') return { kind: 'build', until: null, days: inRange(e.days, 1, 7), rows: [] };
+  const kind = e.kind === 'new' ? 'new' as const : 'change' as const;
+  const until = typeof e.until === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.until) ? e.until : null;
+  const rows = (Array.isArray(e.rows) ? e.rows : []).slice(0, EDIT_ROWS).flatMap((r0): EditRow[] => {
+    const r = (r0 && typeof r0 === 'object' ? r0 : {}) as Record<string, unknown>;
+    const op = EDIT_OPS.find((k) => k === r.op);
+    const name = nameIn(r.ex);
+    if (!op || !name || (kind === 'new' && op !== 'add')) return [];
+    const row: EditRow = { day: nameIn(r.day), op, ex: name, to: nameIn(r.to), sets: inRange(r.sets, 1, 10), kg: inRange(r.kg, 0.5, 999), reps: inRange(r.reps, 1, 999) };
+    if (op === 'swap' && !row.to) return [];
+    if (op === 'set' && row.sets == null && row.kg == null && row.reps == null) return [];
+    return [{ ...row, sets: row.sets == null ? null : Math.round(row.sets), reps: row.reps == null ? null : Math.round(row.reps) }];
+  });
+  return rows.length ? { kind, until: kind === 'new' ? until : null, days: null, rows } : null;
+}
+
+/** 무게 · 횟수는 회원이 말한 숫자만 — 말하지 않은 것을 채워 넣으면(종목을 더하며 11회) 그 숫자가 운동 칸에 들어간다. 남는 것이 없는 줄은 뺀다 */
+function saidOnly(e: CoachEdit, said: string): CoachEdit | undefined {
+  if (e.kind === 'build') return e;
+  const nums = new Set((said.match(/\d+(?:\.\d+)?/g) ?? []).map(Number));
+  const named = topics(said);
+  // 빼는 것은 회원이 이름을 말한 종목만 — "스쿼트 넣어도 돼요?" 에 레그컬을 빼는 줄이 같이 왔다
+  const asked = (x: string) => [...topics(x)].some((a) => [...named].some((b) => a === b || a.startsWith(b) || b.startsWith(a)));
+  const rows = e.rows.filter((r) => r.op !== 'drop' || asked(r.ex)).map((r) => ({ ...r, kg: r.kg != null && nums.has(r.kg) ? r.kg : null, reps: r.reps != null && nums.has(r.reps) ? r.reps : null }))
+    .filter((r) => r.op !== 'set' || r.sets != null || r.kg != null || r.reps != null);
+  return rows.length ? { ...e, rows } : undefined;
+}
+
 /** 모델 답(JSON) → 글 · 식단 카드 · 경고 · 응원 · 다음 행동. 깨진 JSON 을 회원에게 보여 주지 않는다(null → 실패 처리) */
 export function parseCoach(raw: string, dayKcal?: number, lang: Lang = 'ko'): CoachOut | null {
   // `{"next":"` 로 시작시켰는데 null 을 쓴 경우
   const fixed = raw.replace(/^\s*\{"next":"null\s*,\s*"(want|text)"/, '{"next":null,"$1"');
   const d = firstJson(fixed);
   if (d) {
-    const { text: reply, mark, off } = takeMarks(clip(d.text, 1200).trim());
+    // text 칸에 답 대신 빈 JSON 을 또 적은 적이 있다(1/3 실제 AI 점검) — 그대로 보이지 않게 못 읽는 답으로 친다
+    const inner = clip(d.text, 1600).trim();
+    const { text: reply, mark, off } = takeMarks(/^\{\s*"(next|text|want)"/.test(inner) ? '' : inner);
     const bare = (x: unknown) => (typeof x === 'string' ? takeMarks(x).text : x);
     const meal = normalizeMeal(d.meal, dayKcal);
     const want = COACH_WANTS.find((x) => x === d.want);
-    const change = changeIn(d.change, want);
+    const old = changeIn(d.change, want);
+    // edit 칸이 있는 답인데 예전 칸(change)에 적었으면 옮겨 담는다
+    const edit = editIn(d.edit, want) ?? ('edit' in d && old ? { kind: 'change' as const, until: null, days: null, rows: [{ day: old.day, op: old.out ? 'swap' as const : 'add' as const, ex: old.out ?? old.in, to: old.out ? old.in : null, sets: null, kg: null, reps: null }] } : null);
+    const change = edit ? null : old;
     if (reply || meal) {
       return {
-        reply: reply || mealOnly(lang), meal, warning: normalizeWarning(bare(d.warning)), cheer: normalizeCheer(bare(d.cheer)), next: cleanNext(bare(d.next)), ...(want ? { want } : {}), ...(change ? { change } : {}),
+        reply: reply || mealOnly(lang), meal, warning: normalizeWarning(bare(d.warning)), cheer: normalizeCheer(bare(d.cheer)), next: cleanNext(bare(d.next)), ...(want ? { want } : {}), ...(change ? { change } : {}), ...(edit ? { edit } : {}),
         remember: strList(d.remember), forget: intList(d.forget), ...(mark ? { mark } : {}), ...(off ? { lineOff: true } : {}),
       };
     }
@@ -263,6 +304,8 @@ export function finishCoach(
     tone?: CoachTone;
     /** 조심할 것(coach/care.ts, 12/25) — 꼭 있어야 하는 한 문장을 붙인다 */
     cares?: readonly Care[];
+    /** 회원이 이번 대화에서 한 말(최근 몇 마디) — 루틴을 고치는 카드의 무게 · 횟수를 여기서 나온 숫자만 남긴다 */
+    said?: string;
     /** 답 맨 앞에 붙일 한마디(coach/line.ts, 12/26). offer = 후보일 뿐이라 모델이 표시(src.mark)했을 때만 붙인다 */
     line?: string | null; offer?: boolean;
   },
@@ -305,7 +348,9 @@ export function finishCoach(
   // 조심할 것이 있는 답에는 체중 · 출석 이야기를 덧붙이지 않는다(임신이라고 했는데 '목표를 더 채우라'는 말이 붙지 않게, 12/25)
   if (!o.cares?.some((c) => c.say) && o.focus?.mode === 'mention' && say && !fell
     && (en || ja || zh || !SAID_ALREADY[o.focus.key]?.test(reply))) {
-    reply = ja || zh ? `${reply.trimEnd()}${say}` : `${reply.trimEnd()} ${toneSay(say, o.tone, o.lang)}`;
+    // '줄이지 말고 채우세요' 를 모델이 이미 말했으면 사실(너무 빠르게 빠지고 있다)만 붙인다 — 같은 지시가 두 번 나왔다(1/3)
+    const half = L === 'ko' && o.focus.key === 'fast_loss' && /줄이지\s?(?:말|마|않)/.test(reply) ? `${say.split('. ')[0]}.` : say;
+    reply = ja || zh ? `${reply.trimEnd()}${say}` : `${reply.trimEnd()} ${toneSay(half, o.tone, o.lang)}`;
   }
   const picked = pickCheer(out, { ...o, line });
   // 서버가 고른 응원 문장(승인 문장 · 성과)만 바꾼다 — 모델이 쓴 응원은 이미 그 말투
@@ -314,10 +359,13 @@ export function finishCoach(
   // 의욕 답의 첫 줄 한마디. 고정 문장만 남은 답과 조심할 이야기에는 붙이지 않는다
   if (line && !fell && !o.cares?.length) reply = withLine(line, reply);
   // 위기 이야기 바로 뒤 — 할 일 · 식단 카드 · 경고 · 응원을 붙이지 않는다
-  if (o.cares?.some((c) => c.key === 'after_crisis')) return { ...out, reply, meal: null, cheer: null, next: null, warning: null };
+  if (o.cares?.some((c) => c.key === 'after_crisis')) return { ...out, reply, meal: null, cheer: null, next: null, warning: null, change: undefined, edit: undefined };
   // 임신 · 병 · 약 · 저혈당 이야기에는 저장된 루틴을 바꾸는 버튼이 뜨지 않게 한다 — 모델이 plan 이라고 읽었어도 몸 이야기다(12/28 재검수)
-  const unfit = out.want === 'plan' && o.cares?.some((c) => c.key === 'pregnancy' || c.key === 'disease' || c.key === 'meds' || c.key === 'low_sugar');
-  return { ...out, reply, cheer: o.cares?.some((c) => c.hush) ? null : cheer, next, warning, ...(unfit ? { want: 'body' as const, change: undefined } : {}) };
+  // 버튼이 없는데 버튼을 누르라고 하지 않는다 — 고칠 칸이 비었거나 버려졌을 때. 카드가 있으면 그것이 다음 행동이라 줄을 또 보이지 않는다
+  if (out.edit || (next && /루틴에 반영하기/.test(next))) next = null;
+  if (out.edit) out.edit = saidOnly(out.edit, o.said ?? o.cheer?.question ?? '');
+  const unfit = (out.want === 'plan' || !!out.edit) && o.cares?.some((c) => c.key === 'pregnancy' || c.key === 'disease' || c.key === 'meds' || c.key === 'low_sugar');
+  return { ...out, reply, cheer: o.cares?.some((c) => c.hush) ? null : cheer, next, warning, ...(unfit ? { want: 'body' as const, change: undefined, edit: undefined } : {}) };
 }
 
 /**
@@ -348,6 +396,8 @@ export async function runCoach(o: {
   cares?: readonly Care[];
   /** 답 맨 앞에 붙일 한마디 · 후보인가(coach/line.ts, 12/26) */
   line?: string | null; offer?: boolean;
+  /** 회원이 한 말(최근 몇 마디)과 코치가 준 무게 — 카드에 남길 숫자 */
+  said?: string;
   /** 회원이 못 먹는다고 한 음식 이름(care.textFoods) — 글에서 권했는지 본다 */
   foods?: RegExp | null;
   /**
@@ -364,7 +414,7 @@ export async function runCoach(o: {
     if (!canRetry()) return { out: null, raw, retried, stripped: false };
     // 형식이 깨진 답 — 한 번 더 받아 본다(같은 입력, 캐시가 살아 있어 싸다)
     retried = true;
-    const again = await o.call(o.messages).catch(() => '');
+    const again = await o.call([...o.messages.slice(0, -1), { role: 'user', content: `${o.messages[o.messages.length - 1].content}\n(text 를 비우지 말고, 회원에게 보일 답을 꼭 쓴다.)` }]).catch(() => '');
     out = again ? parseCoach(again, o.dayKcal, o.lang) : null;
     if (!out) return { out: null, raw, retried, stripped: false };
     raw = again;
@@ -382,7 +432,7 @@ export async function runCoach(o: {
     retried = true;
     const raw2 = await o.call([...o.messages, { role: 'assistant', content: raw }, {
       role: 'user',
-      content: (chk.ok ? '' : `규칙 위반: ${chk.tokens.join(', ')} — 자료(<data> · <status> · <focus> · <food_facts>)에 없는 숫자이거나 금지된 표현이다. `
+      content: (chk.ok ? '' : `규칙 위반: ${chk.tokens.join(', ')} — 자료(<record> · <data> · <status> · <focus> · <food_facts>)에 없는 숫자이거나 금지된 표현이다. `
         + '그 부분을 빼거나 자료의 숫자로 바꿔라. ')
         + (food.length ? `회원이 못 먹는 음식을 권했다: "${food[0].slice(0, 80)}" — 그 음식 이름을 꺼내지 말고 다른 음식으로 바꿔라. ` : '')
         + (cut.length ? `이 회원은 먹는 양을 줄이면 안 되는데 줄이라고 했다: "${cut[0].slice(0, 80)}" — text 와 next 모두 줄이지 말고 하루 목표를 채우는 쪽으로 바꿔라. ` : '')

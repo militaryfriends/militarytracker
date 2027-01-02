@@ -198,6 +198,12 @@ export function lastSetsOf(
   return light;
 }
 
+/** 지난번 그 종목에서 가장 무거웠던 세트 — 루틴의 무게 · 횟수 칸에 흐리게 보여 준다 */
+export function topSetOf(logs: WorkoutLog[], exId: string): SetDetail | null {
+  const d = lastSetsOf(logs, exId)?.detail;
+  return d ? d.reduce((a, b) => (b.w > a.w ? b : a)) : null;
+}
+
 /** 초로 재는 종목인가(플랭크 · 파머스 워크) — 이 종목의 기록 r 은 횟수가 아니라 초다 */
 export const isTimed = (exId: string): boolean => !!exForLog(exId)?.r.includes('초'); // i18n-skip
 

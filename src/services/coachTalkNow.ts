@@ -30,6 +30,7 @@ import { isMaxSub, isProSub, normalizeSub } from '../utils/subscription';
 import { eatenOn } from '../utils/todayEaten';
 import { dishOf } from '../utils/ateName';
 import { avoidOf } from '../utils/myPlan';
+import { daySets } from '../utils/prescription';
 import { careDay, dayMinutes, fitCtx, isOn, lightDaysOf, todayOf } from '../utils/todayFit';
 import { planTune, tuneInfo, type TunePlan } from '../utils/tunePlan';
 import { getNudgePrefs } from './reminders';
@@ -114,7 +115,7 @@ export function factsNow(at: number = Date.now()): Facts | null {
   const ids = day ? dayIdsNow(idx) : [];
   const care = todayOf(s.care, today);
   const level = (s.profile?.level ?? 2) as Lv;
-  const mins = day ? dayMinutes(ids, level, prefsOf(s.restByUser, s.ownerUid), day.sets) : 0;
+  const mins = day ? dayMinutes(ids, level, prefsOf(s.restByUser, s.ownerUid), daySets(day)) : 0;
   const last = done ? mine[0] : null;
   const planned = last && s.plan?.days[last.dayIdx]?.name === last.dayName ? s.plan.days[last.dayIdx].ids.length : 0;
   const eaten = eatenOn(s.meals, user.uid, date);

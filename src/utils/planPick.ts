@@ -43,6 +43,8 @@ export function planPick(o: {
   max: boolean;
   /** 프리미엄을 쓰며 맥스로 올릴 수 있는 사람 */
   upgrade: boolean;
+  /** PREMIUM 을 쓰며 월간 ↔ 연간을 바꿀 수 있는 사람(1/3 — 맥스를 팔지 않아도 주기는 바꾼다) */
+  turn?: boolean;
   /** 이 휴대폰의 스토어에서 바꿀 수 있는 사람 — 관리자 · 다른 스토어에서 산 사람이 아니다 */
   here: boolean;
   /** 고를 것이 있는 사람 — 무료 자격이 있거나 이미 맥스인 사람은 아니다 */
@@ -71,14 +73,15 @@ export function planPick(o: {
   const live = o.here && isStoreSub(sub) && (subPhase(sub) === 'renews' || sub.status === 'canceled');
   const other = o.yearly !== isYearlyProduct(sub.productId);
   // 프리미엄은 다른 주기를 열었을 때만 자기 칸도 고를 수 있다. 맥스는 고를 칸이 하나라 늘 맥스다
-  const turnPremium = o.upgrade && live && other && !!year('premium');
+  const canTurn = !!o.turn && live && !!year('premium') && !isMaxProduct(sub.productId);
+  const turnPremium = (o.upgrade || canTurn) && live && other && !!year('premium');
   const turnMax = o.max && live && isMaxProduct(sub.productId) && !!year('max');
   // 그 밖에 올리는 사람이 살 것은 맥스 하나다 — 프리미엄을 막 산 화면 뒤에 '맥스로 올리기 · 연 ₩79,000'(프리미엄 가격)이 남았다(12/25)
   const tier: Tier = turnMax || (o.upgrade && !(turnPremium && o.tier === 'premium')) ? 'max' : o.tier;
   const product = col(tier);
   const period = (turnPremium || turnMax) && switchKind(sub.productId, product.id) === 'period';
 
-  const toggle = o.choosing ? (year('premium') ? 'both' : tier === 'max' && year('max') ? 'max' : null) : turnMax ? 'max' : null;
+  const toggle = o.choosing ? (year('premium') ? 'both' : tier === 'max' && year('max') ? 'max' : null) : turnMax ? 'max' : canTurn ? 'both' : null;
   const pct = (tr: Tier) => {
     const y = year(tr);
     const m = month[tr];

@@ -362,7 +362,7 @@ test('화면 연결 — 끝낸 운동은 시작한 날 것으로 정리한다', 
     assert.match(src, /session \? null : <TodayTune quiet ids=/, f);
   }
   // 늘 40분이라 2세트로 줄여 하는 종목도 무게 제안을 받는다
-  assert.match(readFileSync('src/components/SessionPlayer.tsx', 'utf8'), /session\.fit\?\.mins != null \? Math\.min\(rx\.sets, cur\.sets\.length\) : rx\.sets/);
+  assert.match(readFileSync('src/components/SessionPlayer.tsx', 'utf8'), /session\.fit\?\.mins != null \? Math\.min\(planSets, cur\.sets\.length\) : planSets/);
   assert.match(readFileSync('src/components/TodaySheet.tsx', 'utf8'), /!session && staysOn\(care, chosen, careDay\(\)\)/);
 });
 

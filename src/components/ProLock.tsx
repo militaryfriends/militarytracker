@@ -4,7 +4,7 @@ import { PlanLock } from './PlanMark';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { colors, themed, useThemeMode } from '../theme';
-import { Feature, FEATURE_LABEL, FEATURE_DESC, isMaxFeature } from '../config/entitlements';
+import { Feature, FEATURE_LABEL, FEATURE_DESC } from '../config/entitlements';
 import { PressableScale } from '../ui';
 import { t as tx } from '../i18n';
 
@@ -13,8 +13,8 @@ import { t as tx } from '../i18n';
  * 숫자는 서버 한도(quota.ts) · 화면에 실제로 있는 것만 적는다.
  */
 const POINTS: Partial<Record<Feature, string[]>> = {
-  ai_coach: ['내 운동 기록 · 오늘 할 운동을 보고 답해요', '먹은 것을 물으면 칼로리 카드로 답해요', 'PREMIUM 하루 10번 · MAX 하루 30번 물어볼 수 있어요'],
-  photo_meal: ['먹은 음식을 찍으면 칼로리 · 단백질을 추정해요', '한 번 눌러 메뉴 · 양을 고치고 오늘 기록에 넣어요', 'MAX 요금제는 하루 10장까지(이번 달 AI 사용량이 많으면 하루 3장)'],
+  ai_coach: ['내 운동 기록 · 오늘 할 운동을 보고 답해요', '먹은 것을 물으면 칼로리 카드로 답해요', '세트 수 · 무게까지 바꿔 달라고 하면 루틴에 바로 반영돼요', '하루 30번 물어볼 수 있어요'],
+  photo_meal: ['먹은 음식을 찍으면 칼로리 · 단백질을 추정해요', '한 번 눌러 메뉴 · 양을 고치고 오늘 기록에 넣어요', '하루 10장까지(이번 달 AI 사용량이 많으면 하루 3장)'],
   ai_diet: ['끼니마다 음식과 g 단위 양까지', '못 먹는 음식은 빼고 구성해요', '하루 3번까지 다시 짤 수 있어요'],
   ai_plan: ['내 몸 · 장소 · 가진 기구에 맞춘 분할과 세트', '없는 기구가 필요한 종목은 넣지 않아요'],
   nutrition: ['칼슘 · 철 · 칼륨 · 비타민 A · B1 · B2 · C · D 등 10가지', '누르면 어느 음식에서 왔는지 보여요', '7일 평균에서 적은 성분과 그 성분이 많은 음식까지'],
@@ -45,7 +45,7 @@ export function ProLock({
   const list = points ?? POINTS[feature] ?? [];
   return (
     <View style={[s.card, style]}>
-      <PlanLock max={isMaxFeature(feature)} />
+      <PlanLock />
       <Text style={s.title}>{title ?? FEATURE_LABEL[feature]}</Text>
       <Text style={s.desc}>{desc ?? FEATURE_DESC[feature]}</Text>
       {list.length ? (

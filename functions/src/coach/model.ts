@@ -18,6 +18,44 @@ export type CoachWant = (typeof COACH_WANTS)[number];
  */
 export interface CoachChange { day: string | null; out: string | null; in: string }
 
+/**
+ * 말한 대로 루틴에 반영(2027-01-03, prompt.ts EDIT) — 앱이 이 칸으로 바뀌는 것을 보여 주고 [루틴에 반영하기]를 띄운다.
+ * 이름 · 날짜 · 숫자는 앱이 다시 맞춰 보고(src/utils/coachEdit.ts), 맞지 않는 줄은 버린다.
+ */
+export const EDIT_OPS = ['set', 'add', 'drop', 'swap'] as const;
+export interface EditRow { day: string | null; op: (typeof EDIT_OPS)[number]; ex: string; to: string | null; sets: number | null; kg: number | null; reps: number | null }
+/** build 는 앱의 루틴 짜기(utils/planner)에 맡긴다 — days 만 준다 */
+export interface CoachEdit { kind: 'change' | 'new' | 'build'; until: string | null; days: number | null; rows: EditRow[] }
+/** 한 번에 고칠 수 있는 줄 수 — 새 루틴은 일곱 날까지 */
+export const EDIT_ROWS = 50;
+const EDIT_SCHEMA = {
+  anyOf: [
+    { type: 'null' },
+    {
+      type: 'object',
+      properties: {
+        kind: { type: 'string', enum: ['change', 'new', 'build'] },
+        until: { type: ['string', 'null'] },
+        days: { type: ['integer', 'null'] },
+        rows: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              day: { type: ['string', 'null'] }, op: { type: 'string', enum: EDIT_OPS }, ex: { type: 'string' }, to: { type: ['string', 'null'] },
+              sets: { type: ['integer', 'null'] }, kg: { type: ['number', 'null'] }, reps: { type: ['integer', 'null'] },
+            },
+            required: ['day', 'op', 'ex', 'to', 'sets', 'kg', 'reps'],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ['kind', 'until', 'days', 'rows'],
+      additionalProperties: false,
+    },
+  ],
+} as const;
+
 /** 답 JSON 스키마 — prompt.ts <output> 과 같은 키 · 같은 순서 */
 export const COACH_SCHEMA = {
   type: 'object',
@@ -68,6 +106,14 @@ export const COACH_SCHEMA = {
   additionalProperties: false,
 } as const;
 
+/** edit 칸이 있는 스키마 — 키 순서는 change 바로 뒤(prompt.ts EDIT) */
+const { next, want, change, ...rest } = COACH_SCHEMA.properties;
+export const COACH_SCHEMA_EDIT = {
+  ...COACH_SCHEMA,
+  properties: { next, want, change, edit: EDIT_SCHEMA, ...rest },
+  required: ['next', 'want', 'change', 'edit', 'text', 'meal', 'warning', 'cheer', 'remember', 'forget'],
+} as const;
+
 export type Effort = 'low' | 'medium' | 'high';
 
 export interface ModelRequest {
@@ -92,14 +138,16 @@ export const pickCoachModel = (o: { spent: number; upTo: number; best: string; b
 /** 프리필을 받지 않는 모델(Haiku 5.5 · Sonnet 5 · Opus 5 계열 이후) */
 export const noPrefill = (model: string) => /claude-(haiku|sonnet|opus)-5|fable|mythos/.test(model);
 
-export function coachRequest(model: string, effort: Effort = 'low'): ModelRequest {
-  if (!noPrefill(model)) return { prefill: PREFILL, body: {}, maxTokens: 900 };
+/** edit: 앱이 루틴을 고치는 칸을 그릴 줄 안다 — 새 루틴은 줄이 많아 답이 길다 */
+export function coachRequest(model: string, effort: Effort = 'low', edit = false): ModelRequest {
+  const room = edit ? 2200 : 1200;
+  if (!noPrefill(model)) return { prefill: PREFILL, body: {}, maxTokens: room };
   return {
     prefill: '',
-    maxTokens: alwaysThinks(model) ? 3000 : 900,
+    maxTokens: alwaysThinks(model) ? 4000 : room,
     body: {
       thinking: { type: alwaysThinks(model) ? 'adaptive' : 'disabled' },
-      output_config: { effort, format: { type: 'json_schema', schema: COACH_SCHEMA } },
+      output_config: { effort, format: { type: 'json_schema', schema: edit ? COACH_SCHEMA_EDIT : COACH_SCHEMA } },
     },
   };
 }

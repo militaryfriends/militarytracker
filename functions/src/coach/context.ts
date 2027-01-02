@@ -7,12 +7,15 @@
 import * as logger from 'firebase-functions/logger';
 import { db } from '../entitlement';
 import { FieldValue } from 'firebase-admin/firestore';
-import { computeSignals, signalsText, type Phase, type SigLog, type SigProject, type SigWeight, type SignalKey, type SignalResult } from './signals';
+import { BEST_Q, computeSignals, signalsText, type Phase, type SigLog, type SigProject, type SigWeight, type SignalKey, type SignalResult } from './signals';
 import { validComp, validInbody, type BodyIn } from './body';
 import { mergeNotes, validNotes, type Note } from './memory';
 import { dietGate } from './dietGate';
 import { seenMonth } from '../engine/reach';
 import { DIET_WINDOW, type DietIn, type SigMeal } from './diet';
+import { planDaysOf, setsFor, type RecIn } from './record';
+import { askedExercises, LONG_Q } from './talk';
+import { EX_META } from './catalog';
 import { CARDIO_DAY_IDX, cardioDays, cardioOf } from './cardio';
 import { lastOf, reqState, type LastReq, type ReqState } from './request';
 
@@ -82,22 +85,28 @@ export async function loadSignals(
   uid: string, exNames: Record<string, string>, now = Date.now(), diet: DietIn['target'] | null = null,
   /** 회원이 있는 곳의 오늘(coach/clock.ts) */
   today?: string,
-): Promise<SignalResult | null> {
+  /** 먹은 것을 며칠까지 볼까 — 회원이 허락한 만큼(7 · 28) */
+  mealDays = DIET_WINDOW,
+  /** 이번 질문 — 짚은 종목 · 오래된 변화를 물으면 기록을 더 멀리까지 읽는다(talk.ts) */
+  question = '',
+): Promise<(SignalResult & { rec: RecIn }) | null> {
+  const long = LONG_Q.test(question);
+  const named = askedExercises(question, Object.keys(EX_META));
   try {
     const [userS, planS, logsS, weightsS, projS, chkS, anaS, mealsS] = await Promise.all([
       db.collection('users').doc(uid).get(),
       db.collection('plans').doc(uid).get(),
-      db.collection('workoutLogs').where('userId', '==', uid).orderBy('createdAt', 'desc').limit(40).get(),
+      db.collection('workoutLogs').where('userId', '==', uid).orderBy('createdAt', 'desc').limit(long || named.length || BEST_Q.test(question) ? 250 : 60).get(),
       // 건강 앱 것을 뺀 뒤 60건 — 스마트 체중계가 매일 쌓아도 손으로 넣은 체중이 밀려나지 않게 넉넉히 읽는다(12/21 S3-8)
       db.collection('weights').where('userId', '==', uid).orderBy('createdAt', 'desc').limit(200).get(),
       db.collection('bodyProjects').where('userId', '==', uid).orderBy('startedAt', 'desc').limit(3).get(),
       db.collection('checkins').where('userId', '==', uid).orderBy('createdAt', 'desc').limit(4).get(),
       db.collection('bodyAnalyses').where('userId', '==', uid).orderBy('createdAt', 'desc').limit(1).get(),
-      // 하루 8건 × 8일. 식단을 못 읽어도 나머지 현황은 그대로 준다
-      diet ? mealsOf(uid, 64).catch((e) => { logger.warn('coach meals failed', { uid, e: String(e) }); return null; }) : null,
+      // 하루 8건씩. 식단을 못 읽어도 나머지 현황은 그대로 준다
+      diet ? mealsOf(uid, 8 * (mealDays + 1)).catch((e) => { logger.warn('coach meals failed', { uid, e: String(e) }); return null; }) : null,
     ]);
     const profile = (userS.get('profile') ?? {}) as {
-      days?: number; goal?: string; strategy?: string; env?: string; equip?: unknown; focus?: unknown; age?: unknown; height?: unknown; weight?: unknown;
+      days?: number; goal?: string; strategy?: string; env?: string; equip?: unknown; focus?: unknown; age?: unknown; height?: unknown; weight?: unknown; level?: unknown;
     };
     const planDays = (planS.get('days') as unknown[] | undefined)?.length ?? 0;
     if (profile.goal === 'habit') delete profile.strategy;
@@ -112,6 +121,7 @@ export async function loadSignals(
         createdAt: String(x.createdAt ?? ''),
         totalSets: num(x.totalSets) || 0,
         dayIdx: typeof x.dayIdx === 'number' ? x.dayIdx : 0,
+        ...(typeof x.dayName === 'string' ? { dayName: x.dayName.replace(/[<>{}\n\r]/g, '').trim().slice(0, 20) } : {}),
         durationSec: num(x.durationSec) || 0,
         exercises: (Array.isArray(x.exercises) ? x.exercises : []).map((e: { id?: unknown; best?: { w?: unknown; r?: unknown }; detail?: unknown; cardio?: unknown }) => ({
           id: String(e?.id ?? ''),
@@ -126,11 +136,12 @@ export async function loadSignals(
       };
     });
     // 건강 앱(Apple 건강 · Health Connect)에서 가져온 체중은 AI(외부 회사)에 보내지 않는다 — Apple 5.1.3 · Health Connect 정책(12/14)
-    const weights: SigWeight[] = weightsS.docs.filter((d) => d.get('src') !== 'health').slice(0, 60).map((d) => {
+    const weightsAll: SigWeight[] = weightsS.docs.filter((d) => d.get('src') !== 'health').map((d) => {
       const x = d.data();
       return { date: String(x.date ?? ''), kg: num(x.kg), createdAt: typeof x.createdAt === 'string' ? x.createdAt : undefined,
         ...(x.src === 'profile' ? { src: 'profile' } : {}) };
     });
+    const weights = weightsAll.slice(0, 60);
     const active = projS.docs.find((d) => d.get('status') === 'active');
     const chk = chkS.docs.map((d) => d.data());
     const ana = anaS.docs[0]?.data();
@@ -181,7 +192,17 @@ export async function loadSignals(
       : undefined;
     const str = (a: unknown): string[] | null => (Array.isArray(a) ? a.filter((x): x is string => typeof x === 'string').slice(0, 20) : null);
 
-    return computeSignals({
+    const day = today ?? new Date(now + 9 * 3_600_000).toISOString().slice(0, 10);
+    const level = (profile.level === 1 || profile.level === 3 ? profile.level : 2) as 1 | 2 | 3;
+    const plan = planDaysOf(planS.get('days'));
+    const meals = diet && mealsS ? mealsS.docs.map((d) => mealOf(d.data())) : null;
+    const rec: RecIn = {
+      today: day, level, plan, own: !planS.get('routineId') && planS.get('planReason') === '직접 만든 루틴', logs, weights: weightsAll,
+      meals, mealDays, dayKcal: diet?.kcal ?? null, exNames, long,
+      // 이 회원이 해 본 종목 가운데 질문이 짚은 것
+      deep: askedExercises(question, [...new Set(logs.flatMap((l) => l.exercises.map((x) => x.id)))]),
+    };
+    return { rec, ...computeSignals({
       now,
       ...(today ? { today } : {}),
       targetDays: planDays || num(profile.days) || 3,
@@ -197,8 +218,9 @@ export async function loadSignals(
       focusParts: str(profile.focus),
       cardio: { age: Number(profile.age) || null, height: Number(profile.height) || null, weight: Number(profile.weight) || null, days: cardioDays(planS.get('days')) },
       body,
-      diet: diet && mealsS ? { target: diet, meals: mealsS.docs.map((d) => mealOf(d.data())) } : null,
-    });
+      diet: diet && meals ? { target: diet, meals } : null,
+      setsOf: (id) => setsFor(id, plan.find((d) => d.ids.includes(id)), level),
+    }) };
   } catch (e) {
     // 신호가 없어도 코치는 답한다(앱이 보낸 <data> 로)
     logger.warn('coach signals failed', { uid, e: String(e) });

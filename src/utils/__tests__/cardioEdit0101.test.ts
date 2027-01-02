@@ -175,7 +175,7 @@ test('루틴을 다시 짜도 넣고 뺀 것이 남고, 저장본을 읽을 때 
   assert.deepEqual(normalizePlan({ ...mine, updatedAt: '2027-01-01' })?.days.map((d) => d.cardio), [[], ['cardio_bike30'], undefined]);
   assert.ok(!('cardio' in normalizePlan(plan(2))!.days[0]), 'Firestore 는 undefined 칸을 받지 않는다');
   assert.deepEqual(normDayCardio(['cardio_bike30', 'cardio_bike30', 'x', 3]), ['cardio_bike30']);
-  assert.match(src('src/services/sync.ts'), /const next = carryCardio\(cur, made\)/);
+  assert.match(src('src/services/sync.ts'), /filledPlan\(carryCardio\(cur, made\)\) : tunedPlan\(carryCardio\(cur, made\)\)/);
   assert.match(src('src/services/sync.ts'), /carryCardio\(useAppStore\.getState\(\)\.plan, fresh\)/);
 });
 
