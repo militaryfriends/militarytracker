@@ -5202,5 +5202,18 @@
  "국내 인터넷에서만 받을 수 있어요. 잠시 뒤 다시 눌러 주세요. 전에 받은 식단은 그대로 쓰여요.": "Updates work only on a network in Korea. Try again shortly. The menus you already have stay in use.",
  "자료": "Data",
  "국방부 공개 식단. 관리자가 앱을 켜면 저절로 새로 받아요. 누르면 지금 받아요": "Public menus from the Ministry of National Defense. They update when an admin opens the app. Tap to update now",
- "받는 중": "Updating"
+ "받는 중": "Updating",
+ "자유중량": "Free weights",
+ "내가 한 말": "What I said",
+ "같이 보내는 내가 한 말": "Your message, sent along",
+ "비슷한 운동": "Similar exercises",
+ "앞으로 루틴 전체에서 바꾸기": "Change my whole routine from now on",
+ "{v} 운동으로 바꿀까요?": "Switch to {v}?",
+ "같은 부위, 같은 움직임의 운동으로 골랐어요. 빼고 싶은 것은 눌러서 꺼 주세요.": "These work the same area with the same movement. Tap any you want to leave out.",
+ "{n}개 바꾸기": "Switch {n}",
+ "{v} 운동으로 바꿔 드릴게요. 바뀌는 운동을 보고 눌러 주세요.": "I can switch you to {v}. Check what changes, then tap to apply.",
+ "지금 루틴에는 {v} 운동으로 바꿀 만한 것이 없어요. 운동 탭의 편집에서 직접 고를 수 있어요.": "Nothing in your routine has a good {v} match. You can pick exercises yourself under Edit in the Workout tab.",
+ "지금 루틴은 이미 {v} 운동으로 되어 있어요.": "Your routine already uses {v}.",
+ "어떻게 바꿀지 한 번만 더 알려 주세요. 이렇게 말씀하시면 바로 바꿔 드려요. 질문 횟수는 줄지 않아요.\n\n\"자유중량 위주로 바꿔줘\"\n\"벤치프레스 대신 푸시업으로 바꿔줘\"\n\"오늘 등 운동 빼줘\"": "Tell me once more how you want it changed. Say it like this and I can do it right away. It won't use up a question.\n\n\"Switch my routine to free weights\"\n\"Swap bench press for push-ups\"\n\"Remove lat pulldown today\"",
+ "오늘 할 운동에는 {v} 운동이 없어요. 다른 날 것은 운동 탭의 편집에서 뺄 수 있어요.": "Today's workout has no {v} exercises. You can remove them from other days under Edit in the Workout tab."
 }

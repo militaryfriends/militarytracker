@@ -10,10 +10,12 @@ import { useAppStore, useRestPrefs } from '../../stores/appStore';
 import { useAuthStore } from '../../stores/authStore';
 import { closeAsk, setDone, useCoachAsk, type AskView, type OtherView } from '../../stores/coachAskStore';
 import {
-  askNowCtx, kitNames, lookFoods, putAvoidNote, putKitNote, putMealNote, putMoveNote, putWeightNote, undoMealNote, undoMoveNote, undoProfileNote, undoWeightNote, type MoveWhere,
+  askNowCtx, kitNames, lookFoods, putAvoidNote, putKitNote, putMealNote, putMoveNote, putStyleNote, putWeightNote, undoMealNote, undoMoveNote, undoProfileNote, undoStyleNote, undoWeightNote, type MoveWhere,
 } from '../../services/coachDo';
 import { applyCoachMove, liveMove, savePlanEdit, undoCoachMove } from '../../services/coachMoves';
-import { alreadyThere, leftFoods, leftMove, shutAsk, type AvoidNote, type CoachNote, type KitNote, type MealNote, type MoveNote, type WeightNote } from '../../utils/coachBook';
+import { alreadyThere, leftFoods, leftMove, leftStyle, shutAsk, type AvoidNote, type CoachNote, type KitNote, type MealNote, type MoveNote, type StyleNote, type StyleWhere, type WeightNote } from '../../utils/coachBook';
+import { STYLE_LABEL } from '../../utils/coachStyle';
+import { swapLines } from '../../utils/noGear';
 import { kitSwaps } from '../../utils/coachKit';
 import { saySorry } from '../../utils/sorry';
 import { noteFood, noteSwap, noteTried, keepsRun, pauseFor, todayBack, undoSwap } from '../../services/careNow';
@@ -57,6 +59,7 @@ export function CoachAskSheet({ view }: { view: AskView }) {
   if (n.kind === 'meal') return <Meals view={view} notes={notes.filter((x): x is MealNote => x.kind === 'meal')} />;
   if (n.kind === 'move') return <Move view={view} n={n} />;
   if (n.kind === 'kit') return <KitAsk view={view} n={n} />;
+  if (n.kind === 'style') return <StyleAsk view={view} n={n} />;
   return <One view={view} n={n} />;
 }
 
@@ -237,6 +240,60 @@ function Move({ view, n }: { view: AskView; n: MoveNote }) {
         );
       })}
       {first ? null : ways}
+    </Shell>
+  );
+}
+
+/** '자유중량 위주로 바꿔줘'(1/2) — 바뀌는 종목을 다 보여 주고, 빼고 싶은 것은 끌 수 있다. 같은 움직임이 없는 종목은 그대로 둔다 */
+function StyleAsk({ view, n }: { view: AskView; n: StyleNote }) {
+  const [ctx] = useState(askNowCtx);
+  const [left] = useState(() => leftStyle(n, ctx));
+  const [where, setWhere] = useState<StyleWhere>(left?.where[0] ?? 'plan');
+  const [off, setOff] = useState<ReadonlySet<string>>(new Set());
+  const [err, setErr] = useState<string | null>(null);
+  if (!left || !ctx.plan) return null;
+  const all = left.swaps[where] ?? [];
+  const keyOf = (x: { from: string; to: string | null }) => `${x.from}>${x.to}`;
+  const lines = swapLines(all.filter((x) => x.to));
+  const none = [...new Set(all.filter((x) => !x.to).map((x) => nameOf(x.from)))];
+  const on = lines.filter((x) => !off.has(keyOf(x)));
+  const style = t(STYLE_LABEL[n.style]);
+  const words: Record<StyleWhere, string> = { plan: t('앞으로 루틴 전체에서 바꾸기'), today: t('오늘만 바꾸기'), now: t('지금 하는 운동에서 바꾸기') };
+  const go = () => {
+    if (!still(view)) return;
+    if (!putStyleNote(n, where, (x) => !off.has(keyOf(x)))) { setErr(t('그사이 루틴이 바뀌어서 넣지 못했어요.')); return; }
+    haptic.success();
+    closeAsk();
+    setDone({ text: where === 'plan' ? t('루틴에 반영했어요') : where === 'now' ? t('지금 하는 운동에 반영했어요') : t('오늘 운동에 반영했어요'), undo: () => undoStyleNote(n.id) });
+  };
+  return (
+    <Shell pose="finger" title={t('{v} 운동으로 바꿀까요?', { v: style })} sub={t('같은 부위, 같은 움직임의 운동으로 골랐어요. 빼고 싶은 것은 눌러서 꺼 주세요.')}
+      go={t('{n}개 바꾸기', { n: on.length })} onGo={go} off={!on.length} err={err} onNo={() => later(view)}>
+      <View style={[s.ways, s.waysTop]} accessibilityRole="radiogroup">
+        {left.where.map((w) => (
+          <PressableScale key={w} haptic="select" style={[s.way, where === w && s.wayOn]} onPress={() => { setWhere(w); setOff(new Set()); }} disabled={left.where.length < 2} dimDisabled={false}
+            accessibilityRole="radio" accessibilityState={{ checked: where === w }}>
+            <Ionicons name={where === w ? 'radio-button-on' : 'radio-button-off'} size={20} color={where === w ? colors.ink : colors.muted} />
+            <Text noTr style={[s.wayTxt, where === w && s.wayTxtOn]}>{words[w]}</Text>
+          </PressableScale>
+        ))}
+      </View>
+      {lines.map((x, i) => {
+        const k = keyOf(x);
+        const yes = !off.has(k);
+        const days = [...new Set(all.filter((y) => keyOf(y) === k).map((y) => tr(ctx.plan!.days[y.day].name)))].join(', ');
+        return (
+          <PressableScale key={k} haptic="select" style={[s.row, i > 0 && s.line]} onPress={() => setOff((o) => { const q = new Set(o); if (!q.delete(k)) q.add(k); return q; })}
+            accessibilityRole="checkbox" accessibilityState={{ checked: yes }}>
+            <Ionicons name={yes ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={yes ? colors.ink : colors.muted} />
+            <View style={[s.grow, !yes && s.dim]}>
+              <Text noTr style={s.val}>{nameOf(x.to!)}</Text>
+              <Text noTr style={s.key}>← {nameOf(x.from)}{where === 'plan' ? ` · ${days}` : ''}</Text>
+            </View>
+          </PressableScale>
+        );
+      })}
+      {none.length ? <Text style={s.hint}>{t('대신할 종목을 못 찾아서 그대로 둬요: {v}', { v: none.join(', ') })}</Text> : null}
     </Shell>
   );
 }

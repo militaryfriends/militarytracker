@@ -1,5 +1,5 @@
 import { memo, useCallback, useMemo, useState } from 'react';
-import { cardioFor, cardioOnly, exSearch } from '../utils/exSearch';
+import { cardioFor, cardioOnly, exLike, exSearch } from '../utils/exSearch';
 import {
   View, TextInput, StyleSheet, FlatList, Keyboard,
 } from 'react-native';
@@ -32,7 +32,7 @@ const filtersOf = (list: readonly Exercise[]): { key: Filter; label: string }[] 
 ];
 
 /** 목록 한 줄 — 그림 있는 종목 두 칸 · 글로 안내하는 종목 한 줄 · 그 머리말 · 유산소로 가는 줄 */
-type Row = { key: string } & ({ cards: Exercise[] } | { ex: Exercise } | { head: true } | { cardio: string });
+type Row = { key: string } & ({ cards: Exercise[] } | { ex: Exercise } | { head: string } | { cardio: string });
 
 /**
  * 종목과 자세 목록 — 운동 탭의 한 갈래(/tabs/form)와 가입 없이 둘러보기(/browse/form)가 같이 쓴다.
@@ -58,7 +58,7 @@ export function FormLibrary({ guest = false }: { guest?: boolean }) {
     const a: Row[] = [];
     for (let i = 0; i < cards.length; i += 2) a.push({ key: cards[i].id, cards: cards.slice(i, i + 2) });
     const b: Row[] = words.map((ex) => ({ key: ex.id, ex }));
-    if (a.length && b.length) b.unshift({ key: 'head', head: true });
+    if (a.length && b.length) b.unshift({ key: 'head', head: '글로 안내하는 종목' });
     // 찾는 중에 가장 잘 맞는 것이 글로 안내하는 종목이면 그쪽이 먼저
     const wordsFirst = !!q.trim() && !!found.list[0] && mediaRank(media, found.list[0].id) === 2;
     const out = wordsFirst ? [...b, ...a] : [...a, ...b];
@@ -67,6 +67,12 @@ export function FormLibrary({ guest = false }: { guest?: boolean }) {
     const only = cardioOnly(q);
     const cardio = q.trim() && !guest && (only || !found.list.length) ? cardioFor(q) : null;
     if (cardio) out.splice(0, found.near ? out.length : 0, { key: cardio, cardio });
+    // 찾은 것 아래에 비슷한 운동(1/2) — '바벨컬'을 치면 덤벨컬 · 해머컬도. 고른 칸과 상관없이 전체에서
+    const like = only ? [] : exLike(q, found.list, all);
+    const drawn = like.filter((e) => mediaRank(media, e.id) < 2);
+    if (like.length) out.push({ key: 'like', head: '비슷한 운동' });
+    for (let i = 0; i < drawn.length; i += 2) out.push({ key: `like-${drawn[i].id}`, cards: drawn.slice(i, i + 2) });
+    for (const ex of like) if (!drawn.includes(ex)) out.push({ key: `like-${ex.id}`, ex });
     const label = filter === '영상' ? '영상 있는 종목' : filter === '전체' ? '' : PART_LABEL[filter];
     return {
       rows: out,
@@ -144,7 +150,7 @@ export function FormLibrary({ guest = false }: { guest?: boolean }) {
           : 'cardio' in item ? (
             <LineRow name={cardioById(item.cardio)?.name ?? '유산소'} meta={tr('유산소')}
               onPress={() => { Keyboard.dismiss(); router.push(`/routine/cardio/${item.cardio}`); }} />
-          ) : <Text style={s.head} accessibilityRole="header">글로 안내하는 종목</Text>)}
+          ) : <Text style={s.head} accessibilityRole="header">{item.head}</Text>)}
       />
       {guest ? null : <TabFade />}
     </SafeAreaView>
