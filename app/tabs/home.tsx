@@ -308,7 +308,7 @@ export default function HomeScreen() {
             </View>
             <View style={s.focusRow}>
               {finished ? (
-                <Text style={s.focus} numberOfLines={1}>{t('다음 차례 · {name} · {focus}', { name: day.name, focus: day.focus })}</Text>
+                <Text style={s.focus} numberOfLines={1}>{t('다음 운동 날 · {name} · {focus}', { name: day.name, focus: day.focus })}</Text>
               ) : (
                 <View style={s.tune}><TodayTune ids={dayIds} own={plan.days[dayIdx]?.sets} days={plan.days} dayIdx={dayIdx} onOtherDay={pickDay} /></View>
               )}
@@ -323,6 +323,8 @@ export default function HomeScreen() {
             </View>
             {choosing ? (
               <>
+                {/* 하나가 하루치라는 말이 없어 오늘 네 개를 다 하는 것인지 물었다(1/2 회원 의견) */}
+                <Text style={s.dayLead}>{finished ? '오늘 운동은 끝났어요. 하나가 하루 운동이라 다음 운동 날에 이어서 하면 돼요.' : '하나가 하루 운동이에요. 오늘은 하나만 하면 돼요.'}</Text>
                 {/* 날 고르기 — 누르면 위 카드(이름 · 종목 수 · 시작)가 그 날로 바뀐다.
                     4일 이하는 한 줄에 나눠 담고(오른쪽 칩이 잘려 보이지 않게), 5일부터는 가로로 넘긴다 */}
                 {plan.days.length <= 4 ? (
@@ -504,6 +506,7 @@ const s = themed(() => StyleSheet.create({
   dayChipNum: { fontFamily: FONT.num, fontSize: 16, lineHeight: 18, color: colors.muted },
   dayChipTxt: { fontSize: 13, fontWeight: '600', color: colors.muted },
   dayChipOnTxt: { color: colors.ink },
+  dayLead: { fontSize: 13, lineHeight: 19, color: colors.ink, marginTop: 12 },
   dayHint: { fontSize: 11, color: colors.muted, marginTop: 8 },
   todayRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 54, paddingLeft: 4, paddingRight: 2 },
   tick: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: colors.line2, alignItems: 'center', justifyContent: 'center' },
