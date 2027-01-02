@@ -17,6 +17,7 @@ import { useAuthStore } from '../../src/stores/authStore';
 import { APP_CONFIG_PATH, requireLatestOtaNow } from '../../src/services/appConfig';
 import { loadAdminHome, type AdminHome } from '../../src/services/adminHome';
 import { appInfo } from '../../src/services/appInfo';
+import { canFeedMess, feedMess, messFeedState, type MessFeedState } from '../../src/services/messFeed';
 import { db } from '../../src/services/firebase';
 import { setSocialTest, socialTestOn } from '../../src/services/socialTest';
 import { socialParts } from '../../src/services/socialAuth';
@@ -39,6 +40,10 @@ const STALE_MS = 60_000;
 let last: AdminHome | null = null;
 
 const num = (n: number | null): string => (n === null ? '-' : fmtNum(n));
+/** '6곳 · 1월 31일까지 · 1월 2일 받음' */
+const messLine = (m: MessFeedState): string => (m.units
+  ? t('{n}곳 · {d}까지 · {v}에 받음', { n: m.units, d: fmtDate(`${m.until}T12:00:00+09:00`, { month: 'short', day: 'numeric' }), v: time(m.at) })
+  : t('지금 쓸 수 있는 식단이 없어요'));
 const time = (v: string | number): string => fmtDate(v, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 export default function AdminTab() {
@@ -51,6 +56,8 @@ export default function AdminTab() {
   const [failed, setFailed] = useState(false);
   const [cfg, setCfg] = useState<Config | null>(null);
   const [social, setSocial] = useState(false);
+  const [mess, setMess] = useState<MessFeedState | null>(null);
+  const [messBusy, setMessBusy] = useState(false);
   const busy = useRef(false);
 
   const load = useCallback(async () => {
@@ -71,6 +78,21 @@ export default function AdminTab() {
   useFocusEffect(useCallback(() => {
     if (isAdmin && !(last && Date.now() - Date.parse(last.at) < STALE_MS)) void load();
   }, [isAdmin, load]));
+
+  useFocusEffect(useCallback(() => { if (isAdmin) void messFeedState().then(setMess, () => {}); }, [isAdmin]));
+  async function messNow() {
+    if (messBusy) return;
+    if (!canFeedMess) { showAlert('휴대폰 앱에서 받아 주세요', '웹에서는 국방부 사이트를 열 수 없어요.'); return; }
+    setMessBusy(true);
+    try {
+      const r = await feedMess(true);
+      const now = await messFeedState();
+      setMess(now);
+      showAlert(r.got ? '부대 식단을 새로 받았어요' : '새로 받지 못했어요', r.got ? messLine(now) : '국내 인터넷에서만 받을 수 있어요. 잠시 뒤 다시 눌러 주세요. 전에 받은 식단은 그대로 쓰여요.');
+    } catch {
+      showAlert('새로 받지 못했어요', '네트워크를 확인하고 다시 시도해주세요.');
+    } finally { setMessBusy(false); }
+  }
 
   useEffect(() => { void socialTestOn().then(setSocial); }, []);
   useEffect(() => (isAdmin ? onSnapshot(doc(db, ...APP_CONFIG_PATH), (snap) => {
@@ -149,6 +171,17 @@ export default function AdminTab() {
           ? [t('아이폰 {a} · 안드로이드 {b}', { a: cfg.ios || t('꺼짐'), b: cfg.android || t('꺼짐') }), cfg.force && t('꼭 업데이트')].filter(Boolean).join(' · ')
           : '낮은 버전을 쓰는 사람에게 업데이트 창 띄우기',
         onPress: () => router.push('/profile/app-version'),
+      }],
+    },
+    {
+      label: '자료',
+      rows: [{
+        icon: 'restaurant-outline',
+        title: '부대 식단',
+        sub: '국방부 공개 식단. 관리자가 앱을 켜면 저절로 새로 받아요. 누르면 지금 받아요',
+        value: messBusy ? t('받는 중') : mess ? messLine(mess) : undefined,
+        todo: !messBusy && !!mess && !mess.units,
+        onPress: () => { void messNow(); },
       }],
     },
     {
