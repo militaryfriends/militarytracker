@@ -5192,5 +5192,15 @@
  "하루 {a}kcal 목표와 차이가 있어요(이대로면 약 {b}kcal).": "This differs from your {a} kcal daily goal (about {b} kcal as planned).",
  "못 먹는 음식이 나오는 끼니에는 그 반찬을 빼고 드세요.": "When a dish has something you can't eat, leave that dish out.",
  "부대 급식은 국방부가 공개한 식단의 가운데 값으로 추정했어요.": "Mess hall values are estimated from the middle value of menus published by Korea's Ministry of National Defense.",
- "국방부가 공개한 부대 식단 한 끼의 가운데 값에서 밥 · 국물 · 튀김을 덜 먹은 만큼 뺀 값이에요. 그날 메뉴에 따라 달라요.": "The middle value for one meal in menus published by Korea's Ministry of National Defense, minus the rice, broth, and fried food you leave. It changes with the day's menu."
+ "국방부가 공개한 부대 식단 한 끼의 가운데 값에서 밥 · 국물 · 튀김을 덜 먹은 만큼 뺀 값이에요. 그날 메뉴에 따라 달라요.": "The middle value for one meal in menus published by Korea's Ministry of National Defense, minus the rice, broth, and fried food you leave. It changes with the day's menu.",
+ "{n}곳 · {d}까지 · {v}에 받음": "{n} units · through {d} · updated {v}",
+ "지금 쓸 수 있는 식단이 없어요": "No menus available right now",
+ "휴대폰 앱에서 받아 주세요": "Update from the phone app",
+ "웹에서는 국방부 사이트를 열 수 없어요.": "The web version can't open the Ministry of National Defense site.",
+ "부대 식단을 새로 받았어요": "Unit menus updated",
+ "새로 받지 못했어요": "Couldn't update",
+ "국내 인터넷에서만 받을 수 있어요. 잠시 뒤 다시 눌러 주세요. 전에 받은 식단은 그대로 쓰여요.": "Updates work only on a network in Korea. Try again shortly. The menus you already have stay in use.",
+ "자료": "Data",
+ "국방부 공개 식단. 관리자가 앱을 켜면 저절로 새로 받아요. 누르면 지금 받아요": "Public menus from the Ministry of National Defense. They update when an admin opens the app. Tap to update now",
+ "받는 중": "Updating"
 }
