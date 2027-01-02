@@ -20,7 +20,7 @@ import { colors, themed, useThemeMode } from '../../src/theme';
 import { useAppStore } from '../../src/stores/appStore';
 import { undockSession } from '../../src/stores/sessionDock';
 import { TodayTune, useTodayFit } from '../../src/components/TodaySheet';
-import { useDayIds, useNextPick, useTodayDay } from '../../src/hooks/useTodayDay';
+import { useDayIds, useDaySets, useNextPick, useTodayDay } from '../../src/hooks/useTodayDay';
 import { eatenOn } from '../../src/utils/todayEaten';
 import { focusFits } from '../../src/utils/todayFit';
 import { useAuthStore } from '../../src/stores/authStore';
@@ -121,7 +121,7 @@ export default function HomeScreen() {
 
   // 종목 수 · 세트 · 분 — '운동 조절' 에서 고른 것(아픈 곳 · 시간 · 컨디션)까지 얹어, '시작'을 누르면 나오는 그대로(12/25)
   const dayIds = useDayIds(dayIdx);
-  const fit = useTodayFit(dayIds);
+  const fit = useTodayFit(dayIds, useDaySets(dayIdx));
   // 오늘 할 유산소(2027-01-01) — 그날 루틴에 들어 있는 것. 오늘 운동을 끝내면 다음 차례로 넘어가니, 그때는 방금 끝낸 날의 것
   const cRec = useCardioRec(fit.today.pain);
   const ranIdx = logs.find((l) => l.date === localDate(new Date()) && l.dayIdx >= 0 && l.totalSets > 0)?.dayIdx;
@@ -310,7 +310,7 @@ export default function HomeScreen() {
               {finished ? (
                 <Text style={s.focus} numberOfLines={1}>{t('다음 차례 · {name} · {focus}', { name: day.name, focus: day.focus })}</Text>
               ) : (
-                <View style={s.tune}><TodayTune ids={dayIds} days={plan.days} dayIdx={dayIdx} onOtherDay={pickDay} /></View>
+                <View style={s.tune}><TodayTune ids={dayIds} own={plan.days[dayIdx]?.sets} days={plan.days} dayIdx={dayIdx} onOtherDay={pickDay} /></View>
               )}
               {/* 하던 운동을 접어 둔 동안에는 날을 바꿀 수 없다 */}
               {going ? null : plan.days.length > 1 ? (

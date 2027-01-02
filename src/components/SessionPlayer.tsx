@@ -1,4 +1,6 @@
-import { prescription, repsText, rxText } from '../utils/prescription';
+import { MAX_PLAN_SETS, prescription, repsText, rxText } from '../utils/prescription';
+import { setDaySets } from '../utils/planEdit';
+import { saySorry } from '../utils/sorry';
 import { Ionicons } from '@expo/vector-icons';
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
@@ -26,7 +28,7 @@ import { exById, Exercise, isNoLoad, isOneSide, ofPart, Part, partChips, PART_LA
 import { rirFor } from '../data/coaching';
 import { formByExId } from '../data/formCheck';
 import { aliasNote, byMedia, mediaRank } from '../data/mediaAlias';
-import { persistLog } from '../services/sync';
+import { commitPlan, persistLog } from '../services/sync';
 import { useCountdown, useElapsed } from '../hooks/useCountdown';
 import { bestSet, fmtClock, fmtSetDetail, fmtSets, lastSetsOf, personalBest, prIdsIn, setScore } from '../utils/stats';
 import { isSuggestOff, longGap, offerToday, repFloor, repTarget, stepFor, suggestNext, suggestStep } from '../utils/progression';
@@ -36,6 +38,7 @@ import ExerciseMedia, { VideoPendingNote } from './ExerciseMedia';
 import { useExerciseList, useMediaItems, useMediaKind } from '../stores/mediaStore';
 import ExHistoryPanel from './ExHistoryPanel';
 import { TodaySheet } from './TodaySheet';
+import { askNoGear, canSayNoGear } from '../services/noGear';
 import { todayWords } from '../utils/tunePlan';
 import {
   cancelRestAlert, cancelRestNudge, clearWorkoutNotice, NOTICE_MORE_SEC, onWorkoutAction, restBell, scheduleRestAlert, showWorkoutNotice, type WorkoutAction,
@@ -54,7 +57,7 @@ import { LOG_MAX_EX, MAX_SETS_PER_EX } from '../utils/logSplit';
 import { prefsOf, restFor, REST_FALLBACK, REST_STEP } from '../utils/restPref';
 import { lighterKg, lighterSets } from '../utils/careFollow';
 import { ThenLine } from './ThenLine';
-import { careDay, fitCtx, healedOf, lateMin, lightDaysOf, pickOrder, timeLeft } from '../utils/todayFit';
+import { careDay, fitCtx, healedOf, substitute, lateMin, lightDaysOf, pickOrder, timeLeft } from '../utils/todayFit';
 import { hurts, hurtsWhere, jointWords } from '../data/joints';
 import { sessionBackAction } from '../utils/sessionBack';
 import { nextCell, oddWeight, PAD_MIN_MEDIA, padMediaSize, padPress, padStep, padSteps, padTidy, setHint, wheelSpec, type PadKey, planGate, repsOpen, asksWeight } from '../utils/setPad';
@@ -721,6 +724,10 @@ const SessionBody = memo(function SessionBody() {
 
   // 맨몸 종목에 무게 칸을 연 것 · 운동 조절 시트 — 이른 반환보다 앞에 둔다(훅 순서)
   const [plusW, setPlusW] = useState<Record<string, boolean>>({});
+  /** 이번 운동에서 세트를 직접 늘리거나 줄인 종목 → 그 전에 루틴에 있던 세트 수 */
+  const [setsMine, setSetsMine] = useState<Record<string, number>>({});
+  const plan = useAppStore((s) => s.plan);
+  const uid = user?.uid;
   const [tune, setTune] = useState(false);
   const [metaH, setMetaH] = useState(0);
 
@@ -740,7 +747,18 @@ const SessionBody = memo(function SessionBody() {
   const lighter = lighterKg(careLog, cur.id, careDay());
   const lastSets = last && lighter ? lighterSets(last.detail, lighter) : last?.detail;
   const usedKey = session.data.map((x) => x.id).join(',');
-  const rx = e ? prescription(e, lv) : null;
+  // 루틴에 회원이 정해 둔 세트 수가 있으면 그것이 이 종목의 계획이다(1/2)
+  const planDay = plan?.days[session.dayIdx];
+  const mySets = planDay && planDay.name === session.dayName && planDay.ids.includes(cur.id) ? planDay.sets : undefined;
+  const rx = e ? prescription(e, lv, mySets) : null;
+  /** 오늘 늘리거나 줄인 세트 수를 루틴에도 남길까 — 직접 바꾼 종목에서만 묻는다(가볍게 · 시간 맞추기로 줄어든 것은 오늘만이다) */
+  const keepSets = e && uid && planDay && planDay.name === session.dayName && planDay.ids.includes(cur.id) && setsMine[cur.id] !== undefined
+    ? (cur.sets.length === rx!.sets ? (setsMine[cur.id] === rx!.sets ? null : 'done' as const) : cur.sets.length <= MAX_PLAN_SETS ? 'ask' as const : null) : null;
+  const putSets = (n: number) => {
+    if (!uid || !e) return;
+    haptic.success();
+    void commitPlan(uid, (p) => setDaySets(p, session.dayIdx, e.id, n, prescription(e, lv).sets)).then((r) => { if (r === 'rejected') saySorry('plan'); });
+  };
   // 위에 보이는 처방 — 세트 수는 지금 있는 칸 수(운동 조절 · 세트 추가로 달라진다), 가볍게 하는 날은 여유를 1회 더
   const shown = rx ? { ...rx, sets: cur.sets.length, rir: rx.rir + (session.fit?.light ? 1 : 0) } : null;
   // 이 종목의 휴식 — 권장값(baseRest)과 지금 쓰는 값(myRest: 오늘만 짧게 잡은 것 → 내가 맞춰 둔 것). 다르면 되돌리기를 보인다
@@ -885,14 +903,22 @@ const SessionBody = memo(function SessionBody() {
     return true;
   }
 
+  /** 세트 수를 직접 바꿨다 — 바꾸기 전 계획을 적어 둔다(되돌리기) */
+  function touchSets() {
+    if (rx) setSetsMine((m) => (m[cur.id] === undefined ? { ...m, [cur.id]: rx.sets } : m));
+    // 새 세트와 그 아래 '다음에도 N세트로'가 화면 밖에 있지 않게
+    setTimeout(() => setsRef.current?.scrollToEnd({ animated: true }), 80);
+  }
+
   /** before = 지우기 직전에 할 일(굴림자 닫기) — 지운 뒤에 닫으면 옛 번호로 다음 세트의 칸을 건드린다 */
   function handleRemove(si: number, before?: () => void) {
     const st = cur.sets[si];
     if (cur.sets.length <= 1) return;
-    if (!st.w.trim() && !st.r.trim() && !st.done) { before?.(); removeSet(si); return; }
+    const gone = () => { touchSets(); removeSet(si); };
+    if (!st.w.trim() && !st.r.trim() && !st.done) { before?.(); gone(); return; }
     showAlert('세트 삭제', tx('{v}세트를 삭제할까요?', { v: si + 1 }), [
       { text: '취소', style: 'cancel' },
-      { text: '삭제', style: 'destructive', onPress: () => { before?.(); removeSet(si); } },
+      { text: '삭제', style: 'destructive', onPress: () => { before?.(); gone(); } },
     ]);
   }
 
@@ -902,6 +928,7 @@ const SessionBody = memo(function SessionBody() {
       showAlert('세트 추가', tx('한 종목에 세트는 {v}개까지 넣을 수 있어요.', { v: MAX_SETS_PER_EX }));
       return;
     }
+    touchSets();
     addSet();
   }
 
@@ -1445,10 +1472,19 @@ const SessionBody = memo(function SessionBody() {
             {cur.sets.length > 1 ? (
               <PressableScale style={s.delSet} onPress={() => handleRemove(cur.sets.length - 1)}
                 accessibilityRole="button" accessibilityLabel={tx('마지막 세트 삭제')}>
-                <Text style={s.delSetTxt}>− 마지막 세트 삭제</Text>
+                <Text style={s.addSetTxt}>− 세트 빼기</Text>
               </PressableScale>
             ) : null}
           </View>
+          {/* 1/2 회원 의견 "세트 수를 직접 정하고 싶다" — 오늘 바꾼 수를 다음에도 쓸지 그 자리에서 묻는다 */}
+          {keepSets && !kb ? (
+            <View style={s.keepSets}>
+              <Text style={s.keepTxt} accessibilityLiveRegion="polite">{keepSets === 'ask' ? tx('루틴에는 {n}세트로 되어 있어요', { n: rx!.sets }) : tx('다음부터 {n}세트로 시작해요', { n: rx!.sets })}</Text>
+              <PressableScale hitSlop={10} accessibilityRole="button" onPress={() => putSets(keepSets === 'ask' ? cur.sets.length : setsMine[cur.id])}>
+                <Text style={keepSets === 'ask' ? s.keepGo : s.keepUndo}>{keepSets === 'ask' ? tx('다음에도 {n}세트로', { n: cur.sets.length }) : tx('되돌리기')}</Text>
+              </PressableScale>
+            </View>
+          ) : null}
         </ScrollView>
 
         {/* 고른 칸의 값 맞추기(12/23) — 이전/다음 줄 자리에 뜬다. 기본은 굴림자(영상 · 휴식 칸 그대로), [숫자로 입력]을 누르면 숫자판 */}
@@ -1534,6 +1570,15 @@ const SessionBody = memo(function SessionBody() {
           place={profile?.env ?? 'gym'}
           onClose={() => setPicker(null)}
           // 유산소는 세트가 없어 이 화면에 끼우지 않고 유산소 화면을 위에 연다. 하던 운동은 아래에 그대로 있다
+          // 기구가 없어서 바꾸는 사람 — 이번 운동만 바꾸면 다음 주에 또 나온다(1/2 회원 의견)
+          onNoGear={picker === 'swap' && canSayNoGear(cur.id) ? () => askNoGear(cur.id, (r) => {
+            const now = useAppStore.getState();
+            const used = now.session?.data.map((x) => x.id) ?? [];
+            const to = r.swaps.find((x) => x.from === cur.id && x.to && !used.includes(x.to))?.to
+              ?? substitute(cur.id, fitCtx(now.profile), now.session?.fit?.pain ?? [], used.filter((x) => x !== cur.id));
+            if (to && now.session?.data[now.session.exIdx]?.id === cur.id) swapExercise(to);
+            setPicker(null);
+          }) : undefined}
           onCardio={picker === 'add' ? (id) => { setPicker(null); router.push(`/routine/cardio/${id}` as never); } : undefined}
           onPick={(id) => {
             if (picker === 'swap') swapExercise(id);
@@ -1592,7 +1637,7 @@ export default function SessionPlayer() {
 
 // ─── 종목 선택 시트 ─────────────────────────────────────────────────────────
 export function ExercisePicker({
-  mode, currentId, usedKey, place, onClose, onPick, sub, part: first, onCardio, cardioUsed = '',
+  mode, currentId, usedKey, place, onClose, onPick, sub, part: first, onCardio, cardioUsed = '', onNoGear,
 }: {
   mode: 'swap' | 'add';
   currentId: string;
@@ -1609,6 +1654,8 @@ export function ExercisePicker({
   onCardio?: (id: string) => void;
   /** 이미 들어 있는 유산소 id 를 ','로 */
   cardioUsed?: string;
+  /** '이 기구가 없어요' — 교체에서 지금 종목의 기구를 뺀다 */
+  onNoGear?: () => void;
 }) {
   useThemeMode();
   const insets = useSafeAreaInsets();
@@ -1684,6 +1731,13 @@ export function ExercisePicker({
           <Ionicons name="close" size={18} color={colors.mid} />
         </PressableScale>
       </View>
+
+      {onNoGear ? (
+        <PressableScale style={p.noGear} onPress={onNoGear} accessibilityRole="button">
+          <Text style={p.noGearTxt}>이 기구가 없어요</Text>
+          <Text style={p.noGearSub}>앞으로 루틴에서도 빼기 ›</Text>
+        </PressableScale>
+      ) : null}
 
       <TextInput
         style={p.search}
@@ -1958,13 +2012,17 @@ const s = themed(() => StyleSheet.create({
   ckTxt: { fontSize: 16, color: colors.muted },
   ckDot: { width: 10, height: 10, borderRadius: 5, borderWidth: 1.5, borderColor: colors.muted },
   ckTxtDone: { color: colors.bg, fontWeight: '700' },
-  setTools: { flexDirection: 'row', alignItems: 'center' },
-  addSet: { flex: 1, paddingVertical: 10, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  setTools: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
+  keepSets: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 40, paddingHorizontal: 4 },
+  keepTxt: { flexShrink: 1, fontSize: 12.5, color: colors.mid },
+  keepGo: { fontSize: 13, fontWeight: '700', color: colors.ink, textDecorationLine: 'underline' },
+  keepUndo: { fontSize: 13, color: colors.mid },
+  // 작은 회색 글이라 세트를 늘릴 수 있는지 몰랐다(1/2 회원 의견) — 테두리 있는 버튼으로
+  addSet: { flex: 1, paddingVertical: 10, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: colors.line2 },
   prLine: { fontSize: 12, fontWeight: '700', color: colors.ink, textAlign: 'right', paddingRight: 64, marginTop: 4 },
-  addSetTxt: { fontSize: 12.5, color: colors.muted, fontWeight: '600' },
+  addSetTxt: { fontSize: 13.5, color: colors.ink, fontWeight: '700' },
   // 지우기는 오른쪽 끝에 제 폭만큼만 — '+ 세트 추가'가 줄의 대부분을 그대로 쓴다(예전 자리의 오른쪽 절반을 잘못 누르지 않게)
-  delSet: { paddingVertical: 10, paddingHorizontal: 12, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  delSetTxt: { fontSize: 12, color: colors.muted, fontWeight: '500' },
+  delSet: { paddingVertical: 10, paddingHorizontal: 16, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: colors.line2 },
 
   navRow: { flexDirection: 'row', gap: 10, marginTop: 4, alignItems: 'center' },
   navBtn: { flex: 1, borderRadius: 27, minHeight: 54, paddingVertical: 14, alignItems: 'center', justifyContent: 'center' },
@@ -1998,6 +2056,9 @@ const p = themed(() => StyleSheet.create({
     backgroundColor: colors.panel2, alignItems: 'center', justifyContent: 'center',
   },
   closeTxt: { fontSize: 15, color: colors.mid },
+  noGear: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 44, marginTop: 10, marginBottom: -4, marginHorizontal: 20 },
+  noGearTxt: { fontSize: 14, fontWeight: '700', color: colors.ink },
+  noGearSub: { fontSize: 12.5, color: colors.mid },
   search: {
     marginHorizontal: 20, marginTop: 14,
     backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line2,

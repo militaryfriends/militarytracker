@@ -18,6 +18,7 @@ import type { BodyStats } from '../types';
 import { exById, PART_LABEL } from '../data/exercises';
 import { dropFromMenu } from '../utils/allergy';
 import { avoidOf } from '../utils/myPlan';
+import { messDiet } from '../utils/messPlan';
 import { localDate } from './workoutService';
 import { t as tx, getLang, isKoreaMarket } from '../i18n';
 import { askAgain, callText, callWhy, type CallWhy } from '../utils/callError';
@@ -252,14 +253,19 @@ export async function generateDiet(
   p: UserProfile, stats?: BodyStats, opts?: { projectId?: string },
 ): Promise<DietPlan> {
   const projectId = opts?.projectId;
+  // 부대 급식 — 메뉴를 고를 수 없으니 AI 가 짤 것이 없다. 양과 PX 만 정한다(1/2, utils/messPlan.ts)
+  if (p.food === 'mess') {
+    const s = useAppStore.getState();
+    const day = stats ?? calcBodyStats(p, s.weights, s.project);
+    if (day) return { ...messDiet(day.kcal, day.protein, avoidOf(p.allergy)), createdAt: new Date().toISOString() };
+  }
   // 호출 측에서 추세 체중이 반영된 stats 를 넘기면 그대로 쓴다
   const st = projectId ? null : stats ?? calcBodyStats(p);
   // 실패 때 보여 줄 예시도 같은 하루 목표로(프로젝트면 호출 측 stats 가 프로젝트 단계 값)
   const target = stats ?? st;
   const who = { allergy: p.allergy, food: p.food };
-  // 무엇을 기준으로 짠 식단인지 — 프로젝트 식단은 서버가 프로젝트를 시작할 때의 취향으로 짠다(functions projectDiet, 12/28)
-  const pj = useAppStore.getState().project;
-  const food = !projectId ? p.food : pj?.id === projectId ? pj.input.food : undefined;
+  // 무엇을 기준으로 짠 식단인지 — 프로젝트 식단도 지금의 취향으로 짠다(1/2: 전역하거나 입대하면 시작할 때의 취향이 맞지 않는다)
+  const food = p.food;
   if (!projectId && !st) return fallbackDiet(undefined, undefined, 'offline', who);
   if (!(await askAiConsent())) return fallbackDiet(target?.kcal, target?.protein, 'noConsent', who);
   try {
@@ -277,7 +283,7 @@ export async function generateDiet(
             allergy: p.allergy || '없음',
             lang: getLang(),
           }
-        : { projectId, allergy: p.allergy || '없음', lang: getLang(), ...(p.ownKcal ? { ownKcal: p.ownKcal } : {}) },
+        : { projectId, allergy: p.allergy || '없음', lang: getLang(), food: p.food, ...(p.ownKcal ? { ownKcal: p.ownKcal } : {}) },
     ));
     const j = normalizeDiet(res.data);
     if (j) return { ...j, src: 'AI', food, createdAt: new Date().toISOString() };

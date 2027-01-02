@@ -139,7 +139,7 @@ test('서버에는 낱개 이름까지 올린다(1/2) — 저장 규칙(firestor
   // 저장 함수 둘 다 한 곳(putProfileDoc)으로 올린다
   const src = read('src/services/authService.ts');
   assert.equal((src.match(/await putProfileDoc\(profile, /g) ?? []).length, 2);
-  assert.match(src, /write\(fullProfile\(profile\)\)[\s\S]{0,200}'permission-denied'[\s\S]{0,120}write\(serverProfile\(profile\)\)/);
+  assert.match(src, /write\(fullProfile\(profile\)\)[\s\S]{0,320}'permission-denied'[\s\S]{0,120}write\(serverProfile\(mess \? \{ \.\.\.profile, food: 'family' \} : profile\)\)/);
   assert.ok(!/\{ profile \}|\{ profile, onboardingDone/.test(src));
 });
 

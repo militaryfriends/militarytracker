@@ -118,9 +118,9 @@ export function widgetFrame(s: WidgetInput, at: number): WidgetFrame {
   // 종목 수 · 분은 아픈 곳 · 시간 · 컨디션까지 얹은 값 — '시작'을 누르면 나오는 그대로
   const ids = onlyIds(d.ids, idx, onlyOf(s.todayOnly, { plan: s.plan, logs: s.logs, today: day }));
   const pick = todayOf(s.care, day);
-  const ctx = fitCtx(s.profile, s.restPrefs);
+  const ctx = fitCtx(s.profile, s.restPrefs, d.sets);
   const mins = minsFor(ids, pick.mins);
-  const fit = fitToday(baseItems(ids, ctx.level), ctx, { pain: pick.pain, light: pick.light, leftSec: mins != null ? mins * 60 : null });
+  const fit = fitToday(baseItems(ids, ctx.level, ctx.sets), ctx, { pain: pick.pain, light: pick.light, leftSec: mins != null ? mins * 60 : null });
   return { ...base, mode: 'go', label: t('오늘 운동'), title: tr(d.name), sub: t('{n}종목 · 약 {m}분', { n: fit.items.length, m: roundMinutes(fit.sec) }) };
 }
 

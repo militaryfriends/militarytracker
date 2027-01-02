@@ -24,6 +24,7 @@ import { setRestAwake, useRestAwake } from '../../src/services/restAwake';
 import { setCoachHello, useCoachHello } from '../../src/stores/coachHello';
 import { LanguagePicker } from '../../src/components/LanguagePicker';
 import { useAppStore } from '../../src/stores/appStore';
+import { kitSummary } from '../../src/data/equipment';
 import { useAuthStore } from '../../src/stores/authStore';
 import { logoutUser, deleteUserAccount } from '../../src/services/session';
 import { closeMyFoods, forgetMyFoods } from '../../src/services/myFoods';
@@ -66,6 +67,7 @@ export default function SettingsScreen() {
   const router = useRouter();
   const goBack = useSafeBack('/tabs/my');
   const user = useAuthStore((s) => s.user);
+  const profile = useAppStore((s) => s.profile);
   const bodyProject = useAppStore((s) => s.project);
   const resetAll = useAppStore((s) => s.resetAll);
   const { pro, sub, left, plan } = useEntitlement();
@@ -290,6 +292,20 @@ export default function SettingsScreen() {
             </View>
             <Text style={s.subChev}>›</Text>
           </PressableScale>
+        ) : null}
+
+        {/* 운동(1/2) — 기구를 고치려고 설정부터 찾은 회원이 그냥 의견을 남겼다 */}
+        {profile ? (
+          <>
+            <Text style={s.sectionLabel}>운동</Text>
+            <PressableScale scaleTo={PRESS_SCALE.card} style={s.subRow} onPress={() => router.push('/profile/edit?at=equip')} accessibilityRole="button">
+              <View style={{ flex: 1 }}>
+                <Text style={s.subTitle}>{profile.env === 'home' ? '집에 있는 기구' : '헬스장 기구'}</Text>
+                <Text noTr style={s.subSub}>{[t(kitSummary(profile)), t('있는 기구로만 루틴을 짜요')].join(' · ')}</Text>
+              </View>
+              <Text style={s.subChev}>›</Text>
+            </PressableScale>
+          </>
         ) : null}
 
         {/* 결석 알림 — 쉴수록 세지는 알림(11/27) */}

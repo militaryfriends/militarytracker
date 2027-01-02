@@ -16,7 +16,8 @@ const P = ['bench', 'incdbpress', 'latraise'], L = ['latpull', 'bbrow', 'bbcurl'
 
 test('이름이 되풀이되면 이름으로 — 가장 오래전에 한 날이 첫날', () => {
   const d = routineFrom([log('2026-12-30', P, '가슴'), log('2026-12-28', L, '등'), log('2026-12-26', G, '하체'), log('2026-12-23', P, '가슴'), log('2026-12-21', L, '등'), log('2026-12-19', G, '하체')])!;
-  assert.deepEqual([d.n, d.days.slice(0, 3)], [3, [{ name: '하체', ids: G }, { name: '등', ids: L }, { name: '가슴', ids: P }]]);
+  const three = (ids: string[]) => Object.fromEntries(ids.map((id) => [id, 3]));
+  assert.deepEqual([d.n, d.days.slice(0, 3)], [3, [{ name: '하체', ids: G, sets: three(G) }, { name: '등', ids: L, sets: three(L) }, { name: '가슴', ids: P, sets: three(P) }]]);
   assert.equal(d.days.length, 7);
   // 그대로 플랜이 된다
   assert.deepEqual(ownPlan(d)!.days.map((x) => x.name), ['하체', '등', '가슴']);

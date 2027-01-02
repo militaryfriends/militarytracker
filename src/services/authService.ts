@@ -202,8 +202,10 @@ async function putProfileDoc(profile: UserProfile, write: (p: UserProfile) => Pr
   try {
     await withTimeout(write(fullProfile(profile)));
   } catch (e) {
-    if (!hasDetail(profile) || (e as { code?: string })?.code !== 'permission-denied') throw e;
-    await withTimeout(write(serverProfile(profile)));
+    // '부대 급식'(1/2)도 예전 규칙은 모르는 값이다 — 가장 가까운 '집밥'으로 올린다
+    const mess = profile.food === 'mess';
+    if ((!hasDetail(profile) && !mess) || (e as { code?: string })?.code !== 'permission-denied') throw e;
+    await withTimeout(write(serverProfile(mess ? { ...profile, food: 'family' } : profile)));
   }
 }
 

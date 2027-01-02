@@ -3,6 +3,7 @@ import { useAppStore } from '../stores/appStore';
 import { careDay } from '../utils/todayFit';
 import { nextOf, todayDayOf, type TodayDay } from '../utils/todayDay';
 import type { PtPick } from '../utils/pt';
+import type { DaySets } from '../utils/prescription';
 import { onlyIds, onlyOf, type TodayOnly } from '../utils/todayOnly';
 import { useCareDay } from './useCareDay';
 
@@ -44,6 +45,9 @@ export function useDayIds(idx: number): readonly string[] {
   const only = useTodayOnly();
   return useMemo(() => onlyIds(plan?.days[idx]?.ids ?? NONE, idx, only), [plan, idx, only]);
 }
+/** 그 날에 회원이 정해 둔 세트 수(PlanDay.sets) */
+export const useDaySets = (idx: number): DaySets | undefined => useAppStore((s) => s.plan?.days[idx]?.sets);
+export const daySetsNow = (idx: number = todayDayNow().idx): DaySets | undefined => useAppStore.getState().plan?.days[idx]?.sets;
 export function dayIdsNow(idx: number = todayDayNow().idx): readonly string[] {
   const s = useAppStore.getState();
   return onlyIds(s.plan?.days[idx]?.ids ?? NONE, idx, onlyOf(s.todayOnly, { plan: s.plan, logs: s.logs, today: careDay() }));

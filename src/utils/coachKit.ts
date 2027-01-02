@@ -4,12 +4,12 @@
  * 대신할 종목은 '아픈 곳' 과 같은 규칙으로 고른다(utils/todayFit.substitute: 장소 · 가진 기구 · 난이도 · 아픈 곳 · 비슷한 종목 겹침). 못 찾으면 지어내지 않고 null.
  * 순수 함수. 저장은 services/coachDo.ts, 창은 components/coach/AskSheet.tsx.
  */
-import { canDo, KIT_LABEL, kitOf, NO_RACK, type Kit } from '../data/equipment';
+import { KIT_LABEL, kitOf, NO_RACK, type Kit } from '../data/equipment';
 import type { Plan, PlanDay, UserProfile } from '../types';
 import type { KitNote } from './coachBook';
 import type { Joint } from '../data/joints';
+import { swapsTo } from './noGear';
 import { swapInDay } from './planEdit';
-import { fitCtx, substitute } from './todayFit';
 
 /** 이 말대로 적은 뒤의 기구 */
 export function equipWith(p: Pick<UserProfile, 'env' | 'equip'>, n: Pick<KitNote, 'add' | 'drop'>): Kit[] {
@@ -26,17 +26,7 @@ export interface KitSwap { day: number; from: string; to: string | null }
 /** 지금까지는 할 수 있었는데 그 기구가 없으면 못 하는 종목들. 전부터 못 하던 종목은 회원이 알고 넣은 것이라 건드리지 않는다 */
 export function kitSwaps(plan: Plan | null, p: UserProfile, n: Pick<KitNote, 'add' | 'drop'>, pain: readonly Joint[]): KitSwap[] {
   if (!plan || !n.drop.length) return [];
-  const was = kitOf(p);
-  const ctx = fitCtx({ ...p, equip: equipWith(p, n) });
-  return plan.days.flatMap((d, day) => {
-    const out = d.ids.filter((id) => canDo(id, was) && !canDo(id, ctx.kit));
-    const stay = d.ids.filter((id) => !out.includes(id));
-    return out.map((from): KitSwap => {
-      const to = substitute(from, ctx, pain, stay);
-      if (to) stay.push(to);
-      return { day, from, to };
-    });
-  });
+  return swapsTo(plan, p, equipWith(p, n), pain);
 }
 
 /** 바꾼 날들 — 되돌릴 때 그날이 이대로일 때만(now) 앞의 것(was)으로 돌린다 */
@@ -53,7 +43,7 @@ const asPut = (plan: Plan, x: KitDay): boolean => plan.days[x.idx]?.name === x.w
 export function undoKit(plan: Plan, days: readonly KitDay[]): { plan: Plan; kept: string[] } {
   const back = days.filter((x) => asPut(plan, x));
   return {
-    plan: back.length ? { ...plan, days: plan.days.map((d, i) => { const x = back.find((y) => y.idx === i); return x ? { ...d, ids: [...x.was.ids], ...(x.was.addons ? { addons: x.was.addons } : {}) } : d; }) } : plan,
+    plan: back.length ? { ...plan, days: plan.days.map((d, i) => { const x = back.find((y) => y.idx === i); return x ? { ...d, ids: [...x.was.ids], ...(x.was.addons ? { addons: x.was.addons } : {}), ...(x.was.sets ? { sets: x.was.sets } : {}) } : d; }) } : plan,
     kept: days.filter((x) => !asPut(plan, x)).map((x) => plan.days[x.idx]?.name ?? '').filter(Boolean),
   };
 }

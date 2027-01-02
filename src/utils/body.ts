@@ -419,4 +419,5 @@ export const FOOD_LABEL: Record<UserProfile['food'], string> = {
   self: '자취 요리',
   family: '집밥',
   out: '외식',
+  mess: '부대 급식',
 };

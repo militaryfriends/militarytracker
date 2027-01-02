@@ -21,7 +21,7 @@ import { useAppStore, useRestPrefs, type SessionState } from '../stores/appStore
 import { usePopup } from '../stores/popupStore';
 import { useAppLocked } from '../stores/lockStore';
 import { useCareDay } from '../hooks/useCareDay';
-import { prescription, roundMinutes, type Lv } from '../utils/prescription';
+import { prescription, roundMinutes, type DaySets, type Lv } from '../utils/prescription';
 import { restFor } from '../utils/restPref';
 import {
   MINUTES, baseItems, betterDay, careDay, doneCounts, fitCtx, fitToday, isOn, lateMin, minsFor, nowFit, staysOn, todayOf, type FitResult, type Today,
@@ -33,7 +33,8 @@ import { t, tr } from '../i18n';
 const MINUTES_LEFT: readonly number[] = [10, ...MINUTES.filter((m) => m <= 40)];
 
 /** 오늘 고른 것을 얹은 이 날의 운동 — 오늘 · 운동 탭이 종목 수 · 세트 · 분을 같은 값으로 보이게 */
-export function useTodayFit(ids: readonly string[]): FitResult & { today: Today; on: boolean; sets: number; minutes: number } {
+/** own = 그날에 회원이 정한 세트 수(PlanDay.sets) */
+export function useTodayFit(ids: readonly string[], own?: DaySets | null): FitResult & { today: Today; on: boolean; sets: number; minutes: number } {
   const care = useAppStore((s) => s.care);
   const profile = useAppStore((s) => s.profile);
   const prefs = useRestPrefs();
@@ -41,17 +42,19 @@ export function useTodayFit(ids: readonly string[]): FitResult & { today: Today;
   const key = ids.join(',');
   return useMemo(() => {
     const today = todayOf(care, day);
-    const ctx = fitCtx(profile, prefs);
+    const ctx = fitCtx(profile, prefs, own);
     const list = key.split(',').filter(Boolean);
     const mins = minsFor(list, today.mins);
-    const r = fitToday(baseItems(list, ctx.level), ctx, { pain: today.pain, light: today.light, leftSec: mins != null ? mins * 60 : null });
+    const r = fitToday(baseItems(list, ctx.level, ctx.sets), ctx, { pain: today.pain, light: today.light, leftSec: mins != null ? mins * 60 : null });
     return { ...r, today, on: isOn(today), sets: r.items.reduce((a, x) => a + x.sets, 0), minutes: roundMinutes(r.sec) };
-  }, [care, profile, prefs, day, key]);
+  }, [care, profile, prefs, day, key, own]);
 }
 
 interface Source {
   /** 운동 전 — 이 날의 종목 · 전체 날 · 몇 번째 날. 운동 중이면 안 넘긴다(진행 중인 운동을 바꾼다) */
   ids?: readonly string[];
+  /** 이 날에 회원이 정한 세트 수 */
+  own?: DaySets | null;
   days?: readonly { name: string; ids: readonly string[] }[];
   dayIdx?: number;
   /** 아픈 곳이 거의 안 걸리는 다른 날로 바꾸기 */
@@ -91,7 +94,7 @@ export function TodaySheet({ onClose, ...src }: Source & { onClose: () => void }
   return <Sheet {...src} session={src.ids ? null : session} onClose={onClose} />;
 }
 
-function Sheet({ ids, days, dayIdx, onOtherDay, preset, onApplied, session, onClose }: Source & { session: SessionState | null; onClose: () => void }) {
+function Sheet({ ids, own, days, dayIdx, onOtherDay, preset, onApplied, session, onClose }: Source & { session: SessionState | null; onClose: () => void }) {
   useThemeMode();
   usePopup(true);
   const locked = useAppLocked();
@@ -110,7 +113,7 @@ function Sheet({ ids, days, dayIdx, onOtherDay, preset, onApplied, session, onCl
   /** undefined = 시간은 안 건드렸다(운동 중이면 처음 정한 끝 시각을 그대로 지킨다) */
   const [picked, setPicked] = useState<number | null | undefined>(preset && preset.mins !== was.mins ? preset.mins : undefined);
   const [openedAt] = useState(() => Date.now());
-  const ctx = useMemo(() => ({ ...fitCtx(profile, prefs), ...(session ? { done: doneCounts(session.data) } : {}) }), [profile, prefs, session]);
+  const ctx = useMemo(() => ({ ...fitCtx(profile, prefs, own), ...(session ? { done: doneCounts(session.data) } : {}) }), [profile, prefs, own, session]);
   // 계산은 utils/tunePlan 한 곳 — 코치 답 아래 버튼과 코치가 말하는 결과가 이 시트와 어긋나지 않게(12/25)
   const { base, startMin, chosen, fit: calc } = useMemo(
     () => fitPick({ pain, light, mins: picked }, { ids, ctx, session, was, now: openedAt }),

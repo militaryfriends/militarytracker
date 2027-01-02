@@ -81,7 +81,7 @@ const ASK: Partial<Record<StepKey, { q: string; desc?: string }>> = {
 const HELLO = { q: '반가워요. 몇 가지만 여쭤볼게요.', desc: '답해 주시면 지금 몸과 목표 몸을 3D로 보여 드리고, 맞는 운동과 먹을 양을 알려 드려요.' };
 
 const LEVEL = ['입문', '중급', '상급'];
-const FOOD: Record<UserProfile['food'], string> = { convenience: '편의점 위주', self: '자취 · 직접 요리', family: '집밥', out: '외식이 잦음' };
+const FOOD: Record<UserProfile['food'], string> = { convenience: '편의점 위주', self: '자취 · 직접 요리', family: '집밥', out: '외식이 잦음', mess: '부대 급식' };
 const FOCUS_LABEL: Record<string, string> = { chest: '가슴', back: '등', shoulders: '어깨', arms: '팔', abs: '복근 · 뱃살', legs: '하체 · 엉덩이' };
 
 type DraftView = ReturnType<typeof useOnboardDraft.getState>;

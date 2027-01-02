@@ -28,7 +28,7 @@ export function fitPick(
   o: { ids?: readonly string[]; ctx: FitCtx; session?: FitSession | null; was: Today; now: number },
 ): { base: FitItem[]; startMin: number | null; chosen: number | null; fit: FitResult } {
   const { session, ctx } = o;
-  const base = session ? baseOf(session) : baseItems(o.ids ?? [], ctx.level);
+  const base = session ? baseOf(session) : baseItems(o.ids ?? [], ctx.level, ctx.sets);
   // 운동 중에 다시 열면 '40분'이 아니라 지금 실제로 남은 시간에서 시작한다(다 썼으면 '그대로')
   const left = timeLeft(session?.fit, o.now);
   const startMin = session ? (left != null ? Math.round(left / 60) : null) : o.was.mins;

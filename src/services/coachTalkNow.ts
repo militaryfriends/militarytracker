@@ -7,7 +7,7 @@ import { projectNow, checkinDueIn, weekMove } from '../components/body/progress'
 import { CARDIO_DAY_IDX } from '../data/cardio';
 import { ACT_LABEL, HELLO, TALKS, type Act, type Ans, type Facts, type Pick } from '../data/coachTalk';
 import { exById } from '../data/exercises';
-import { dayIdsNow, todayDayNow } from '../hooks/useTodayDay';
+import { dayIdsNow, daySetsNow, todayDayNow } from '../hooks/useTodayDay';
 import { getLang, t, tr } from '../i18n';
 import { useAppStore } from '../stores/appStore';
 import { useAuthStore } from '../stores/authStore';
@@ -114,7 +114,7 @@ export function factsNow(at: number = Date.now()): Facts | null {
   const ids = day ? dayIdsNow(idx) : [];
   const care = todayOf(s.care, today);
   const level = (s.profile?.level ?? 2) as Lv;
-  const mins = day ? dayMinutes(ids, level, prefsOf(s.restByUser, s.ownerUid)) : 0;
+  const mins = day ? dayMinutes(ids, level, prefsOf(s.restByUser, s.ownerUid), day.sets) : 0;
   const last = done ? mine[0] : null;
   const planned = last && s.plan?.days[last.dayIdx]?.name === last.dayName ? s.plan.days[last.dayIdx].ids.length : 0;
   const eaten = eatenOn(s.meals, user.uid, date);
@@ -299,7 +299,7 @@ function tuneFor(act: Act | 'pain', f: Facts, on?: readonly Joint[]): TunePlan |
   const mins = act === 'short' ? (f.mins > 45 ? 30 : f.mins > 25 ? 20 : null) : null;
   if (act === 'short' && !mins) return null;
   if (act === 'healed' && !today.pain.length) return null;
-  const ctx = fitCtx(s.profile, prefsOf(s.restByUser, s.ownerUid));
+  const ctx = fitCtx(s.profile, prefsOf(s.restByUser, s.ownerUid), daySetsNow());
   const plan = planTune({ pain: act === 'pain' ? [...on ?? []] : [], healed: act === 'healed' ? [...on ?? today.pain] : [], light: act === 'light', mins }, {
     ids: dayIdsNow(), ctx, session: null, today, now: Date.now(), done: false,
   });

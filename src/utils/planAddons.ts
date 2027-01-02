@@ -193,13 +193,21 @@ export function detachEmpties(plan: Plan, dayIdx: number, rid: string): boolean 
   return day.ids.every((id) => addon.ids.includes(id));
 }
 
+/** 그날에 남은 종목의 세트 수만 남긴다 — 뺐다 다시 넣은 종목은 앱이 정한 수부터 */
+export function keepSets(d: PlanDay): PlanDay {
+  if (!d.sets) return d;
+  const { sets, ...day } = d;
+  const left = Object.fromEntries(Object.entries(sets).filter(([id]) => d.ids.includes(id)));
+  return Object.keys(left).length ? { ...day, sets: left } : day;
+}
+
 /** 묶음을 뗀다 — 그 묶음이 더한 종목만 빠진다. 떼면 그날이 비게 되면 바꾸지 않는다(detachEmpties) */
 export function detachAddon(plan: Plan, dayIdx: number, rid: string): Plan {
   const day = plan.days[dayIdx];
   const addon = day?.addons?.find((a) => a.rid === rid);
   if (!day || !addon || detachEmpties(plan, dayIdx, rid)) return plan;
   const rest = (day.addons ?? []).filter((a) => a.rid !== rid);
-  const next: PlanDay = { ...day, ids: day.ids.filter((id) => !addon.ids.includes(id)) };
+  const next: PlanDay = keepSets({ ...day, ids: day.ids.filter((id) => !addon.ids.includes(id)) });
   if (rest.length) next.addons = rest;
   else delete next.addons;
   return { ...plan, days: plan.days.map((d, i) => (i === dayIdx ? next : d)) };
@@ -243,7 +251,7 @@ export function removeExercise(plan: Plan, dayIdx: number, at: number): Plan {
   const day = plan.days[dayIdx];
   if (!day || day.ids.length <= 1 || at < 0 || at >= day.ids.length) return plan;
   const id = day.ids[at];
-  const next: PlanDay = { ...day, ids: day.ids.filter((_, i) => i !== at) };
+  const next: PlanDay = keepSets({ ...day, ids: day.ids.filter((_, i) => i !== at) });
   if (day.addons) next.addons = day.addons.map((a) => ({ ...a, ids: a.ids.filter((x) => x !== id) })).filter((a) => a.ids.length > 0);
   return { ...plan, days: plan.days.map((d, i) => (i === dayIdx ? next : d)) };
 }
