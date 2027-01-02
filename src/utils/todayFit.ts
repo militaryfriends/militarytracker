@@ -226,9 +226,9 @@ export const clash = (id: string, stay: readonly string[]): boolean =>
 
 /**
  * 이 종목 대신 할 것 — 같은 부위에서, 같은 움직임 먼저. 아픈 곳을 덜 쓰는 쪽 · 자동 루틴에 쓰는 정석 종목이 앞.
- * 없으면 null(뺀다). stay = 오늘 이미 하는 종목들.
+ * 없으면 null(뺀다). stay = 오늘 이미 하는 종목들. only = 그중에서도 이것만(기구를 정해 바꿀 때, utils/coachStyle.ts)
  */
-export function substitute(id: string, ctx: FitCtx, pain: readonly Joint[], stay: readonly string[]): string | null {
+export function substitute(id: string, ctx: FitCtx, pain: readonly Joint[], stay: readonly string[], only?: (id: string) => boolean): string | null {
   const ref = exById(id);
   if (!ref) return null;
   const slots = allSlotIds(ctx.place);
@@ -242,7 +242,7 @@ export function substitute(id: string, ctx: FitCtx, pain: readonly Joint[], stay
   let best: string | null = null;
   let bestScore = Infinity;
   for (const e of autoEx()) {
-    if (e.part !== ref.part || e.id === id || !usable(e.id, ctx, pain) || clash(e.id, stay)) continue;
+    if (e.part !== ref.part || e.id === id || !usable(e.id, ctx, pain) || clash(e.id, stay) || (only && !only(e.id))) continue;
     // 다른 움직임으로 넘어갈 때, 그 움직임이 오늘 이미 있으면 넣지 않는다(카프레이즈 두 가지 · 레그컬 두 가지) · 슈러그는 슈러그끼리만
     const p = patternOf(e.id);
     if (p !== own && (p === 'shrug' || stay.some((x) => patternOf(x) === p))) continue;

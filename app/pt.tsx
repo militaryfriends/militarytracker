@@ -17,7 +17,7 @@ import { useAuthStore } from '../src/stores/authStore';
 import { useNextPick } from '../src/hooks/useTodayDay';
 import { useToday } from '../src/hooks/useToday';
 import { useEntitlement } from '../src/hooks/useEntitlement';
-import { exSearch } from '../src/utils/exSearch';
+import { exLike, exSearch } from '../src/utils/exSearch';
 import { showAlert } from '../src/utils/alert';
 import { plusDays } from '../src/utils/restDays';
 import { PT_EX, PT_EX_MAX, PT_HARD, PT_MEMO_MAX, PT_PARTS, PT_PART_LABEL, isPt, ptOf, ptPartOf } from '../src/utils/pt';
@@ -150,18 +150,26 @@ function ExFind({ had, onPick }: { had: readonly string[]; onPick: (e: Exercise)
   useThemeMode();
   const all = useExerciseList();
   const [q, setQ] = useState('');
-  const hits = useMemo(() => (q.trim() ? exSearch(q, [all]).list.filter((e) => !had.includes(e.id)).slice(0, 6) : []), [q, all, had]);
+  const { hits, like } = useMemo(() => {
+    if (!q.trim()) return { hits: [], like: [] };
+    const found = exSearch(q, [all]).list;
+    const mine = found.filter((e) => !had.includes(e.id)).slice(0, 6);
+    return { hits: mine, like: exLike(q, found, all).filter((e) => !had.includes(e.id)).slice(0, Math.max(3, 8 - mine.length)) };
+  }, [q, all, had]);
+  const row = (e: Exercise) => (
+    <PressableScale key={e.id} haptic="select" style={s.hit} onPress={() => { onPick(e); setQ(''); }} accessibilityRole="button">
+      <Text style={s.hitTxt} numberOfLines={1}>{e.n}</Text>
+      <Ionicons name="add-circle-outline" size={20} color={colors.mid} />
+    </PressableScale>
+  );
   return (
     <View>
       <TextInput style={s.find} value={q} onChangeText={setQ} placeholder={t('종목 검색 (예: 벤치, 사레레, 데드)')} placeholderTextColor={colors.placeholder}
         autoCorrect={false} returnKeyType="search" accessibilityLabel={t('종목 검색')} />
-      {hits.map((e) => (
-        <PressableScale key={e.id} haptic="select" style={s.hit} onPress={() => { onPick(e); setQ(''); }} accessibilityRole="button">
-          <Text style={s.hitTxt} numberOfLines={1}>{e.n}</Text>
-          <Ionicons name="add-circle-outline" size={20} color={colors.mid} />
-        </PressableScale>
-      ))}
-      {q.trim() && !hits.length ? <Text style={s.none}>검색 결과가 없습니다.</Text> : null}
+      {hits.map(row)}
+      {like.length ? <Text style={s.like} accessibilityRole="header">비슷한 운동</Text> : null}
+      {like.map(row)}
+      {q.trim() && !hits.length && !like.length ? <Text style={s.none}>검색 결과가 없습니다.</Text> : null}
     </View>
   );
 }
@@ -225,6 +233,7 @@ const s = themed(() => StyleSheet.create({
   hit: { flexDirection: 'row', alignItems: 'center', minHeight: 46, paddingHorizontal: 6, borderBottomWidth: 1, borderBottomColor: colors.line },
   hitTxt: { flex: 1, fontSize: 14, color: colors.ink },
   none: { fontSize: 12.5, color: colors.muted, paddingVertical: 10 },
+  like: { fontSize: 12.5, fontWeight: '700', color: colors.mid, paddingTop: 14, paddingBottom: 4, paddingHorizontal: 6 },
   memo: {
     minHeight: 76, borderRadius: 12, padding: 14, fontSize: 14, lineHeight: 20, color: colors.ink, textAlignVertical: 'top', minWidth: 0,
     backgroundColor: colors.panel2, borderWidth: 1, borderColor: colors.line2,

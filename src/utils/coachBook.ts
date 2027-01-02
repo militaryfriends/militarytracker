@@ -18,7 +18,9 @@ import { hurtsWhere, type Joint } from '../data/joints';
 import { planKey } from './todayDay';
 import { careDay } from './todayFit';
 import type { TodayOnly } from './todayOnly';
-import type { KitDay } from './coachKit';
+import { hearStyle, planDays, STYLES, styleSwaps, type HeardStyle, type Style } from './coachStyle';
+import type { FitCtx } from './todayFit';
+import type { KitDay, KitSwap } from './coachKit';
 import { NO_TALK, normTalk, type TalkLog } from './coachDaily';
 
 /** open: 아직 안 물었거나 답이 없다 · shut: 나중에 · done: 담았다 */
@@ -31,7 +33,9 @@ export interface MoveNote extends Base { kind: 'move'; scope: Scope | null; day?
 export interface WeightNote extends Base { kind: 'weight'; kg: number; date: string; rec?: string }
 export interface AvoidNote extends Base { kind: 'avoid'; words: string[]; was?: string }
 export interface KitNote extends Base { kind: 'kit'; env: Place; add: Kit[]; drop: Kit[]; was?: string[] | null; /** 적은 뒤의 기구 · 그때 같이 바꾼 루틴의 날들(되돌리기에 쓴다) */ put?: string[]; days?: KitDay[] }
-export type CoachNote = MealNote | MoveNote | WeightNote | AvoidNote | KitNote;
+/** '자유중량 위주로 바꿔줘'(1/2, utils/coachStyle.ts) — 무엇이 무엇으로 바뀌는지는 창을 열 때 지금 루틴으로 계산한다. 되돌리기: 루틴이면 days, 오늘 · 지금 운동이면 undo */
+export interface StyleNote extends Base { kind: 'style'; style: Style; scope: Scope | null; parts?: HeardStyle['parts']; on: string; plan: string; undo?: MoveUndo; days?: KitDay[] }
+export type CoachNote = MealNote | MoveNote | WeightNote | AvoidNote | KitNote | StyleNote;
 
 export interface CoachBook {
   notes: CoachNote[];
@@ -61,6 +65,7 @@ const isNote = (x: unknown): x is CoachNote => {
   if (n.kind === 'move') return Array.isArray(n.add) && Array.isArray(n.drop) && Array.isArray(n.swap) && (n.undo?.to !== 'now' || Array.isArray(n.undo.swaps));
   if (n.kind === 'avoid') return Array.isArray(n.words);
   if (n.kind === 'kit') return Array.isArray(n.add) && Array.isArray(n.drop) && (n.days === undefined || Array.isArray(n.days));
+  if (n.kind === 'style') return STYLES.includes(n.style) && typeof n.plan === 'string';
   return n.kind === 'weight' && typeof n.kg === 'number';
 };
 /** 저장본이 옛 모양이거나 깨졌어도 멈추지 않게 */
@@ -119,6 +124,8 @@ export function hear(raw: CoachBook, text: string, at: number, c: HearCtx): { bo
   }
   const mv = hearMove(text, c);
   if (mv) { const n = moveNote(id('move'), at, mv, c); notes = [...notes.filter((x) => !(x.kind === 'move' && x.state !== 'done' && sameMove(x, n))), n]; fresh.push(n); }
+  const st = mv || !c.plan ? null : hearStyle(text, c.show);
+  if (st) { const r = noteStyle({ ...book, notes }, st, at, c.plan); notes = r.book.notes; fresh.push(r.note); }
   const kg = hearWeight(text, c.weight);
   if (kg) { const n: WeightNote = { id: id('weight'), at, state: 'open', kind: 'weight', kg, date: dayKey(new Date(at)) }; notes = [...notes.filter((x) => x.kind !== 'weight' || x.state === 'done'), n]; fresh.push(n); }
   const words = hearAvoid(text, c.allergy);
@@ -139,7 +146,14 @@ export function noteCoachList(raw: CoachBook, ids: readonly string[], at: number
   return { book: { ...book, notes: [...tidy(book.notes, at).filter((n) => !(n.kind === 'move' && n.coach && n.state !== 'done')), note].slice(-KEEP) }, note };
 }
 
-export const patchNote = (raw: CoachBook, id: string, p: Partial<MealNote> | Partial<MoveNote> | Partial<WeightNote> | Partial<AvoidNote> | Partial<KitNote>): CoachBook => {
+/** 기구를 정해 바꿔 달라는 말 하나 — 새로 한 말이 앞의 것을 대신한다 */
+export function noteStyle(raw: CoachBook, h: Omit<HeardStyle, 'full'>, at: number, plan: Plan | null): { book: CoachBook; note: StyleNote } {
+  const book = normBook(raw);
+  const note: StyleNote = { id: `${at}:style:0`, at, state: 'open', kind: 'style', style: h.style, scope: h.scope, ...(h.parts ? { parts: h.parts } : {}), on: careDay(at), plan: planKey(plan) };
+  return { book: { ...book, notes: [...book.notes.filter((n) => !(n.kind === 'style' && n.state !== 'done')), note].slice(-KEEP) }, note };
+}
+
+export const patchNote = (raw: CoachBook, id: string, p: Partial<StyleNote> | Partial<MealNote> | Partial<MoveNote> | Partial<WeightNote> | Partial<AvoidNote> | Partial<KitNote>): CoachBook => {
   const b = normBook(raw);
   return { ...b, notes: b.notes.map((n) => (n.id === id ? ({ ...n, ...p } as CoachNote) : n)) };
 };
@@ -158,6 +172,12 @@ export interface Now {
   meals: readonly MealRecord[];
   allergy: string; have: ReadonlySet<string>; env: Place;
   pain: readonly Joint[];
+  /** 대신할 종목을 고를 때 보는 것(장소 · 기구 · 경력). 없으면 기구로 바꾸기는 묻지 않는다 */
+  fit?: FitCtx;
+  /** 그림이 있어 목록에 보이는 종목인가 */
+  shown?: (id: string) => boolean;
+  /** 하는 중인 운동에서 아직 시작하지 않은 종목 */
+  fresh?: readonly string[];
   /** 오늘 적은 체중들 */
   weights: readonly { date: string; kg: number }[];
 }
@@ -204,12 +224,34 @@ export function leftMove(n: MoveNote, now: Now): MoveDo | null {
   return where.length ? { day, add, drop, swap, where } : null;
 }
 
+export type StyleWhere = 'today' | 'now' | 'plan';
+/** 기구로 바꾸기 — 고를 수 있는 것마다 바뀌는 종목. 바꿀 것이 하나도 없으면 null */
+export interface StyleDo { where: StyleWhere[]; swaps: Partial<Record<StyleWhere, KitSwap[]>> }
+export function leftStyle(n: StyleNote, now: Now): StyleDo | null {
+  if (!now.plan || !now.fit || n.plan !== planKey(now.plan)) return null;
+  const swapsOf = (days: readonly { day: number; ids: readonly string[] }[]) => styleSwaps(days, n, now.fit!, now.pain, now.shown);
+  const swaps: StyleDo['swaps'] = {};
+  const where: StyleWhere[] = [];
+  const add = (w: StyleWhere, list: KitSwap[]) => { if (list.some((x) => x.to)) { swaps[w] = list; where.push(w); } };
+  if (!now.done && n.on === now.care) {
+    if (now.doing) {
+      // 이미 세트를 적은 종목은 그대로 둔다
+      const open = new Set(now.fresh ?? []);
+      add('now', swapsOf([{ day: now.today, ids: now.doing }]).filter((x) => open.has(x.from)));
+    } else add('today', swapsOf([{ day: now.today, ids: now.ids }]));
+  }
+  if (n.scope !== 'today') add('plan', swapsOf(planDays(now.plan)));
+  if (n.scope === 'plan') where.sort((a, b) => Number(b === 'plan') - Number(a === 'plan'));
+  return where.length ? { where, swaps } : null;
+}
+
 /** 아직 담을 것이 있는 말인가(물었든 안 물었든) — 코치 탭 말풍선 아래 줄과 '반영해줘' 가 본다 */
 export function alive(n: CoachNote, now: Now): boolean {
   if (n.state === 'done') return false;
   switch (n.kind) {
     case 'meal': { const d = daysOld(n.date, now.date); return d >= 0 && d <= 2 && leftFoods(n, now).length > 0; }
     case 'move': return !!leftMove(n, now) && now.ms - n.at < 3 * 86_400_000;
+    case 'style': return now.ms - n.at < 3 * 86_400_000 && !!leftStyle(n, now);
     case 'weight': return n.date === now.date && !now.weights.some((w) => w.date === n.date && w.kg === n.kg);
     case 'avoid': return n.words.some((w) => !now.allergy.includes(w));
     case 'kit': return n.env === now.env && (n.add.some((x) => !now.have.has(x)) || n.drop.some((x) => now.have.has(x)));
@@ -224,7 +266,7 @@ export interface OtherAsk { key: string; tabs: readonly AskTab[]; hint?: boolean
 export type Pick<T extends OtherAsk> = { notes: CoachNote[] } | { other: T };
 
 const WHERE: Record<CoachNote['kind'], readonly AskTab[]> = {
-  meal: ['diet'], avoid: ['diet'], move: ['plan', 'home'], kit: ['plan'], weight: ['my', 'home'],
+  meal: ['diet'], avoid: ['diet'], move: ['plan', 'home'], kit: ['plan'], weight: ['my', 'home'], style: ['plan', 'home'],
 };
 const tries = (b: CoachBook, key: string) => Number(b.seen[key]) || 0;
 /** 저절로 띄울 창. 없으면 null */

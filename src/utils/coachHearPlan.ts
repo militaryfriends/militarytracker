@@ -6,7 +6,7 @@
  * 넣는 것은 회원이 코치 창에서 눌렀을 때만이다. 순수 함수. 뒤돌아보기(lookbehind)는 쓰지 않는다.
  */
 import { canDo, type Kit } from '../data/equipment';
-import { exById, type Place } from '../data/exercises';
+import { exById, type Part, type Place } from '../data/exercises';
 import { hurtsWhere, type Joint } from '../data/joints';
 import type { Plan } from '../types';
 import { avoidOf } from './myPlan';
@@ -19,7 +19,7 @@ const tight = (s: string): string => s.normalize('NFC').toLowerCase().replace(/[
 // ─── "반영해줘" — 무엇을 어디에 넣을지는 앞에서 말했다 ─────────────────────────
 
 export type ApplyAsk = 'diet' | 'plan' | 'any';
-const APPLY = /(?:반영|추가|넣어|담아|옮겨|적어|기록|저장|올려|등록|적용)(?:을|를)?(?:좀)?(?:해|하고|해서)?(?:줘|주세요|줄래|줄래요|주라|주실래요|주십시오|줄수있어|줄수있어요|줄수있나|주실수있나요|놔줘|놔|놓아줘|부탁해|부탁해요|부탁드려요|부탁드립니다|달라|바람|해|하자|ㄱㄱ|고고)?요?[.!~?ㅎㅋ]*$/;
+const APPLY = /(?:반영|추가|넣어|담아|옮겨|적어|기록|저장|올려|등록|적용)(?:을|를)?(?:좀)?(?:해|하고|해서)?(?:줘|주세요|줄래|줄래요|주라|주실래요|주십시오|줄수있어|줄수있어요|줄수있나|주실수있나요|놔줘|놔|놓아줘|부탁해|부탁해요|부탁드려요|부탁드립니다|달라고|달라니까|달라구|달라|바람|해|하자|ㄱㄱ|고고)?요?[.!~?ㅎㅋ]*$/;
 /** 이 부탁에 들어갈 수 있는 말 — 지우고 남는 것이 있으면 부탁만 한 말이 아니다('하체 루틴 짜서 넣어줘' 는 새로 짜 달라는 말이다) */
 const APPLY_WORDS = new RegExp(`(?:${[
   '코치님|코치야|코치|아까|이제까지|그럼|그러면|그리고|이제|자|야|아|음|네|응|오케이|ㅇㅋ|좋아|좋아요|ㅇㅋ|그래|근데|저기|혹시|잠깐만|제발|미안한데',
@@ -48,6 +48,38 @@ export function applyAsk(text: string): ApplyAsk | null {
   if (diet === plan) return 'any';
   return diet ? 'diet' : 'plan';
 }
+
+/**
+ * "바꿔달라고" · "바꿔줘" · "그렇게 해줘" · "빼달라니까" — 무엇을 바꿀지는 앞에서 말했다(1/2 회원 의견: 이 말에 코치가 엉뚱한 답을 했다).
+ * 앱이 앞의 말에서 찾아 연다(services/coachAnswer.ts). 다른 말이 섞였으면("더 짧게 바꿔줘") false — 그 말은 코치가 답한다.
+ */
+const CHANGE = new RegExp('(?:(?:바꿔|바꾸어|변경(?:해)?|교체(?:해)?|수정(?:해)?|고쳐|(?:그렇게|그대로|이대로|그걸로|그거로|그쪽으로|말한대로|말한거로|추천대로|(?:네|니|코치)말대로)(?:좀)?(?:다)?해)'
+  + '(?:줘봐|줘라|줘|주세요|주라고|주라|줄래|줄래요|주실래요|주시겠어요|줄수있어|줄수있어요|줄수있나|놔줘|놔|부탁해|부탁해요|부탁드려요|부탁드립니다)?'
+  + '|(?:바꿔|변경해|교체해|고쳐|빼|지워|넣어|추가해|반영해|해)(?:달라(?:고|니까|구|는거야|는거예요|는말이야|는건데)|주라고|줘야지)(?:요|했잖아요?|했는데요?|했어요?|했다|했음|몇번말해요?)?)요?[.!~?…ㅎㅋㅠㅜ;]*$');
+const DO_SO = /^(?:바꿔|변경|교체|수정|고쳐|빼|지워|넣어|추가|반영)/;
+const AGAIN = /(?:아니|그니까|그러니까|그러니깐|진짜|왜안|아오|하|쫌|당장|얼른|지금당장)/g;
+/** change: 바꿔 달라고 조르는 말 · do: '그렇게 해줘' — 앞에 걸어 둔 것이 있을 때만 그것이다(코치가 물은 다른 것에 답한 말일 수 있다) */
+const EN_CHANGE = /^(?:(?:please|just|i said|so|ok(?:ay)?|yes|no|then|can you|could you|coach)[, ]+)*(change|switch|swap|replace|do) (?:it|that|them)(?: (?:then|now|please|for me|already))*[.!?]*$/i;
+const JA_CHANGE = /^(?:だから|いや|はい|じゃあ|うん|お願い)?、?(?:それ[にを]?)?(?:変えて|替えて|変更して)(?:よ|ください|くれる|ほしい|ってば|って言ったのに)?[。！？!?]*$/;
+const ZH_CHANGE = /^(?:我说|那|好|请|快)?[，,]?(?:就)?(?:帮我|给我)?(?:换|改)(?:掉|吧|啊|呀|一下|过来)*[。！!]*$/;
+export function changeAsk(text: string): 'change' | 'do' | null {
+  if (!/[가-힣]/.test(text)) {
+    const x = text.replace(/\s+/g, ' ').trim();
+    const en = EN_CHANGE.exec(x);
+    return en ? (en[1].toLowerCase() === 'do' ? 'do' : 'change') : JA_CHANGE.test(x) || ZH_CHANGE.test(x) ? 'change' : null;
+  }
+  const s = tight(plainKo(text).replace(/\s+/g, ' ').trim());
+  if (s.length > 40 || /식단|음식|먹|끼니|식사|메뉴|아침|점심|저녁|간식|칼로리/.test(s)) return null;
+  const m = CHANGE.exec(s);
+  if (!m || s.slice(0, m.index).replace(AGAIN, '').replace(APPLY_WORDS, '')) return null;
+  return DO_SO.test(m[0]) ? 'change' : 'do';
+}
+
+/** 부르는 부위 이름 → 부위. 긴 것부터 */
+export const PART_KO: readonly (readonly [string, readonly Part[]])[] = [
+  ['상체', ['chest', 'back', 'shoulders', 'biceps', 'triceps', 'forearms']], ['하체|다리', ['legs']], ['가슴', ['chest']], ['어깨', ['shoulders']],
+  ['이두(?:근)?', ['biceps']], ['삼두(?:근)?', ['triceps']], ['전완(?:근)?', ['forearms']], ['복근|코어', ['abs']], ['팔', ['biceps', 'triceps', 'forearms']], ['등', ['back']],
+];
 
 // ─── 운동 넣기 · 빼기 · 바꾸기 ───────────────────────────────────────────────
 
@@ -92,7 +124,7 @@ const FORMS: readonly [RegExp, 'add' | 'drop' | 'swap'][] = [
   [new RegExp('^(?:请)?(?:帮我)?(?:把|将)⟦(\\d)⟧(?:换成|改成)⟦(\\d)⟧(?:吧)?$'), 'swap'],
 ];
 // 한국어는 말 차례가 자유롭다. 종목 · 하는 말 · 이어 주는 말만 남기고 나머지를 지운 뒤, 모르는 글자가 하나라도 남으면 읽지 않는다
-const PLEASE = '(?:줘봐|줘|주세요|주셈|주십쇼|줄래|주라|주실래|줄수있어|줄수있나|줄수있을까|주실수있어|주실수있나|주실수있을까|놔줘|놔주세요|놓아줘|달라|놔|놔라|놓자|주면돼|주면좋겠어|주이소|주시면감사하겠습니다|주시면돼|라|ㄱㄱ|고고)?(?:요|용|잉)?';
+export const PLEASE = '(?:줘봐|줘|주세요|주셈|주십쇼|줄래|주라|주실래|줄수있어|줄수있나|줄수있을까|주실수있어|주실수있나|주실수있을까|놔줘|놔주세요|놓아줘|달라|놔|놔라|놓자|주면돼|주면좋겠어|주이소|주시면감사하겠습니다|주시면돼|라|ㄱㄱ|고고)?(?:요|용|잉)?';
 const WANT = '고싶(?:어|은데|습니다|다)요?';
 const KO_DO: readonly [RegExp, string][] = [
   [new RegExp(`(?:빼|지우|삭제하|제외하|없애)(?:${WANT})|(?:빼|지워|없애|(?:제외|삭제)(?:해|시켜))${PLEASE}(?!고|먹|서|야|도|지|면)|(?:뺄|지울|제외할|삭제할)(?:래|게)요?`, 'g'), 'D'],
@@ -119,10 +151,10 @@ const NICK: readonly [RegExp, string, string | null][] = [
   [/벤치(?:프레스)?/, '벤치프레스', 'bench'], [/스쿼트/, '스쿼트', 'backsquat'], [/푸시다운/, '푸시다운', 'pushdown'], [/시티드로우/, '시티드케이블로우', 'cablerow'],
   [/랫풀/, '랫풀다운', 'latpull'], [/레그익스(?:텐션)?/, '레그익스텐션', 'legext'], [/사레레|사이드레터럴/, '사이드레터럴', 'latraise'], [/데드/, '데드리프트', 'deadlift'],
 ];
-const CALL = /^(?:(?:코치님|코치야|코치|그럼|그러면|그리고|아|음|저기|혹시|이제(?!부터)|일단|ㅇㅋ|ㅇㅇ|오키|ㅈㅅ|나|저|난|전|네|응|좋아|좋아요|오케이|hey|ok|okay|coach|コーチ|教练)[,.!~]*)+/;
+export const CALL = /^(?:(?:코치님|코치야|코치|그럼|그러면|그리고|아|음|저기|혹시|이제(?!부터)|일단|ㅇㅋ|ㅇㅇ|오키|ㅈㅅ|나|저|난|전|네|응|좋아|좋아요|오케이|hey|ok|okay|coach|コーチ|教练)[,.!~]*)+/;
 /** 오늘만 · 앞으로 — 이 말을 지우고 남은 것이 위의 꼴과 딱 맞아야 한다 */
-const TODAY = /오늘만|오늘은|오늘도|오늘의|오늘|이번만|지금|방금|today's|today|今日だけ|今日の?|今天的?/g;
-const ALWAYS = /앞으로(?:는|도)?|계속|쭉|매번|매주|다음부터(?:는)?|이제부터(?:는)?|고정으로|아예|fromnowon|always|これから|以后/g;
+export const TODAY = /오늘만|오늘은|오늘도|오늘의|오늘|이번만|지금|방금|today's|today|今日だけ|今日の?|今天的?/g;
+export const ALWAYS = /앞으로(?:는|도)?|계속|쭉|매번|매주|다음부터(?:는)?|이제부터(?:는)?|고정으로|아예|fromnowon|always|これから|以后/g;
 const WHERE = /(?:내|제|나의)?(?:저장된)?(?:루틴|운동|플랜|계획|목록|종목|루틴탭|운동탭)(?:탭)?(?:에다가|에다|에서|에|의|안에)|(?:to|from|into|in)(?:my|the)?(?:workout|routine|plan|list)?$|(?:my)?(?:workout|routine|plan)$|ルーティン(?:に|から|の)|運動(?:に|から)|(?:到|在)?(?:的)?(?:训练|计划|运动)(?:计划)?(?:里|中)?/g;
 const NOT_NOW = /어제|내일|모레|[월화수목금토일]요일/;
 
@@ -211,6 +243,7 @@ function hearOne(text: string, c: MoveCtx): HeardMove | null {
       seen.hits.push(ids);
     }
   }
+  if (ko && !seen.hits.length) return hearPart(s, c);
   if (!seen.hits.length || seen.hits.length > 8) return null;
   let scope: Scope | null = null;
   s = s.replace(ALWAYS, () => { scope = 'plan'; return ''; });
@@ -267,6 +300,48 @@ function hearOne(text: string, c: MoveCtx): HeardMove | null {
     return kind === 'drop' ? go([], list, false) : go(list, [], false);
   }
   return null;
+}
+
+/**
+ * 부위로 빼고 남기기 — "등 운동 빼줘" · "등이랑 복근은 오늘 안 할래" · "오늘은 가슴만 할래"(1/2). 오늘 할 날의 종목에서만 찾는다.
+ * 한 줄 전체가 이 꼴일 때만. 그날 종목이 그 부위뿐이거나 하나도 없으면 null — 코치가 답한다.
+ */
+// '팔 · 다리 빼줘' 는 살 이야기일 수 있다 — 운동이라고 했을 때만
+const P_ONE = `(?:(?:상체|하체|가슴|어깨|이두(?:근)?|삼두(?:근)?|전완(?:근)?|복근|코어|등)(?:쪽)?(?:운동|종목|부위)?|(?:팔|다리)(?:쪽)?(?:운동|종목))(?:들)?`;
+const P_LIST = `((?:${P_ONE}(?:이랑|랑|하고|과|와|,|및|그리고)?)+?)`;
+const P_TAIL = '(?:은|는|을|를|도)?(?:좀|그냥|걍|다|전부|모두|싹)*';
+const P_DROP = new RegExp(`^${P_LIST}${P_TAIL}(?:(?:빼|지워|없애|(?:제외|삭제)(?:해|시켜))${PLEASE}|(?:빼|지우|제외하|없애)(?:고싶(?:어|은데|습니다|다)|자)요?|(?:뺄|지울|제외할)(?:래|게)요?|안(?:할래|할게|할거야|할거예요|할거에요|하고싶(?:어|은데|다))요?)$`);
+const P_ONLY = new RegExp(`^${P_LIST}만(?:좀|그냥|걍)*(?:할래|할게|할거야|할거예요|할거에요|하고싶(?:어|은데|습니다|다)|하자|해${PLEASE}|남겨${PLEASE}|남기고다?(?:빼|지워)${PLEASE})요?$`);
+function readPart(raw: string): { scope: Scope | null; only: boolean; parts: Set<Part>; word: string } | null {
+  let scope: Scope | null = null;
+  let s = raw.replace(ALWAYS, () => { scope = 'plan'; return ''; });
+  s = s.replace(TODAY, () => { scope = scope ?? 'today'; return ''; }).replace(WHERE, '').replace(CALL, '').replace(/[,.!~ㅎㅋㅠㅜ]+$/g, '').replace(/^[,.]+/, '');
+  const only = P_ONLY.exec(s);
+  const m = only ?? P_DROP.exec(s);
+  // '가슴 빼고 싶어' 는 살을 빼고 싶다는 말이다
+  if (!m || (!only && /(?:빼고싶|빼자|뺄)/.test(s) && !/운동|종목|부위/.test(s))) return null;
+  let words = m[1];
+  const parts = new Set<Part>();
+  for (const [re, ps] of PART_KO) words = words.replace(new RegExp(re, 'g'), () => { ps.forEach((p) => parts.add(p)); return ''; });
+  return { scope, only: !!only, parts, word: m[1].replace(/(?:쪽|운동|종목|부위|들)+$/, '') };
+}
+const isIn = (parts: ReadonlySet<Part>) => (id: string): boolean => { const p = partOf(id); return !!p && parts.has(p); };
+/** 오늘 할 운동에 없는 부위를 빼 달라고 했다 — 그 부위 이름. AI 에게 보내면 없는 것을 뺐다고 답한다 */
+export function partMissing(text: string, c: MoveCtx): string | null {
+  if (!c.plan || !c.ids.length || text.length > 60 || NOT_NOW.test(text) || /\?|？/.test(text)) return null;
+  const r = readPart(tight(plainKo(text)).replace(CALL, ''));
+  return r && !r.only && !c.ids.some(isIn(r.parts)) ? r.word : null;
+}
+function hearPart(raw: string, c: MoveCtx): HeardMove | null {
+  const r = readPart(raw);
+  if (!r) return null;
+  const { scope, only } = r;
+  const mine = isIn(r.parts);
+  const hit = c.ids.filter(mine);
+  const drop = only ? c.ids.filter((id) => !mine(id)) : hit;
+  if (!hit.length || !drop.length || drop.length >= c.ids.length) return null;
+  // '가슴만 할래' 는 루틴이라고 하지 않았으면 오늘 이야기다
+  return { scope: scope ?? (only ? 'today' : null), add: [], drop: [...drop], swap: [] };
 }
 
 /** 루틴 · 운동을 짜 달라고 한 말인가 — 그 답에 적힌 종목들은 넣을 것이 된다 */

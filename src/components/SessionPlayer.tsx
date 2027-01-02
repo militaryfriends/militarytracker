@@ -16,7 +16,7 @@ import Animated, {
 import { colors, themed, useThemeMode } from '../theme';
 import { FONT, PressableScale, PRESS_SCALE, SPRING, haptic } from '../ui';
 import { showAlert } from '../utils/alert';
-import { cardioFor, cardioOnly, exFind, exSame, exSearch } from '../utils/exSearch';
+import { cardioFor, cardioOnly, exFind, exLike, exSame, exSearch } from '../utils/exSearch';
 import { findCardio } from '../utils/routineSearch';
 import { cardioChoices } from '../utils/cardioRec';
 import { withText } from '../data/cardio';
@@ -1687,12 +1687,19 @@ export function ExercisePicker({
       const gone = [currentId, ...used].flatMap((id) => exById(id) ?? []);
       const had = gone.find((x) => exSame(q, x)) ?? (!n || found.near ? exFind(q, gone)[0] : undefined);
       const already = had ? tx('{n} · 이미 이 목록에 있어요', { n: had.n }) : '';
+      // 찾은 것 아래에 비슷한 운동(1/2) — 내 장소의 종목에서, 아픈 곳에 힘이 실리거나 내 기구로 못 하는 것은 맨 뒤.
+      // 이미 들어 있어서 결과에서 빠진 종목이면 그 종목과 비슷한 것으로
+      const near = (hits: Exercise[]): (Exercise | null | 'like')[] => {
+        const ref = had ?? hits[0];
+        const like = ref && !cardioOnly(q) ? byMedia(media, pickOrder(exLike(q, hits, mine, undefined, ref), ref.id, fitCtx(profile), pain)) : [];
+        return like.length ? ['like', ...like] : [];
+      };
       if (!n || found.near) {
-        if (had) return { list: [], note: '', none: already };
+        if (had) { const like = near([]); return { list: like, note: like.length ? already : '', none: already }; }
         if (cardioOnly(q) || (!n && cardioFor(q))) return { list: [], note: '', none: run };
       }
       return {
-        list: found.list as (Exercise | null)[],
+        list: [...found.list, ...(n ? near(found.list) : [])] as (Exercise | null | 'like')[],
         note: !n ? '' : already || (cardioOnly(q) ? run : found.near ? tx('같은 이름은 없어서 가까운 종목을 찾았어요')
           : found.at === 2 ? tx('집에서 하는 종목에는 없어서 전체에서 찾았어요')
           : found.at === 1 && part !== 'all' && part !== 'cardio' ? tx('{part}에는 없어서 전체에서 찾았어요', { part: PART_LABEL[part] }) : ''),
@@ -1703,7 +1710,7 @@ export function ExercisePicker({
     // 그 안에서 영상 있는 종목이 먼저, 글로 안내하는 종목은 머리말(null) 아래에(12/26)
     const l = byMedia(media, pickOrder(here, mode === 'swap' && part === cur?.part ? currentId : null, fitCtx(profile), pain));
     const cut = l.findIndex((x) => mediaRank(media, x.id) === 2);
-    return { list: cut > 0 ? [...l.slice(0, cut), null, ...l.slice(cut)] : l, note: '', none: '' };
+    return { list: (cut > 0 ? [...l.slice(0, cut), null, ...l.slice(cut)] : l) as (Exercise | null | 'like')[], note: '', none: '' };
   }, [place, part, q, usedKey, mode, currentId, cur?.part, profile, pain, all, media]);
   // 유산소 — 칸을 골랐거나 '러닝머신' · '천국의 계단'처럼 유산소를 찾는 말이면. 아픈 곳이 있는 동안은 뛰거나 오르지 않는 것만
   const vals = useAppStore((st) => st.cardioVals);
@@ -1763,7 +1770,7 @@ export function ExercisePicker({
 
       <FlatList
         data={onlyCardio ? [] : list}
-        keyExtractor={(x) => x?.id ?? 'head'}
+        keyExtractor={(x) => (x === 'like' ? x : x?.id ?? 'head')}
         contentContainerStyle={p.listInner}
         showsVerticalScrollIndicator={false}
         initialNumToRender={12}
@@ -1782,9 +1789,9 @@ export function ExercisePicker({
           </View>
         ) : undefined}
         ListEmptyComponent={cardio.length ? undefined : <Text style={p.empty}>{none || '조건에 맞는 종목이 없습니다.'}</Text>}
-        renderItem={({ item }) => (item
+        renderItem={({ item }) => (item && item !== 'like'
           ? <PickerRow ex={item} hurt={jointWords(hurtsWhere(item.id, pain))} onPick={() => onPick(item.id)} />
-          : <Text style={p.group} accessibilityRole="header">글로 안내하는 종목</Text>)}
+          : <Text style={p.group} accessibilityRole="header">{item === 'like' ? '비슷한 운동' : '글로 안내하는 종목'}</Text>)}
       />
     </View>
   );
