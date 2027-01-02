@@ -28,7 +28,7 @@ export interface AnalysisInput {
   /** 주 운동 일수 2~6 */
   days: number;
   env: 'gym' | 'home';
-  food: 'convenience' | 'self' | 'family' | 'out';
+  food: 'convenience' | 'self' | 'family' | 'out' | 'mess';
   /** 목표 몸 화면에서 고른 '감량만'(감량 + 고정, 12/29) — 없으면 12개월. 카드를 다시 그리는 화면이 모두 같은 기간을 보이게 입력에 둔다 */
   cutOnly?: boolean;
 }

@@ -645,7 +645,7 @@ export const useAppStore = create<AppState>()(
           .filter((id) => !!exById(id))
           .map((id) => {
             const ex = exById(id);
-            const count = ex ? prescription(ex, lv).sets : 3;
+            const count = ex ? prescription(ex, lv, day.sets).sets : 3;
             return { id, sets: Array.from({ length: count }, () => ({ w: '', r: '', done: false })) };
           });
         if (!data.length) return false;

@@ -19,7 +19,7 @@ import { t } from '../../i18n';
 
 const BLANK: MealItem[] = [{ t: '아침', m: '', k: '' }, { t: '점심', m: '', k: '' }, { t: '저녁', m: '', k: '' }];
 
-export function MyPlan({ plan, avoid = null, onChange, onAi, aiBusy, canAi }: {
+export function MyPlan({ plan, avoid = null, onChange, onAi, aiBusy, canAi, mess }: {
   plan: DietPlan | null;
   /** 지금의 못 먹는 음식 — 들어 있는 끼니에 한 줄 알린다(글은 고치지 않는다) */
   avoid?: RegExp | null;
@@ -28,6 +28,8 @@ export function MyPlan({ plan, avoid = null, onChange, onAi, aiBusy, canAi }: {
   onAi: () => void;
   aiBusy: boolean;
   canAi: boolean;
+  /** 부대 급식 — AI 가 아니라 양을 맞춰 채운다 */
+  mess?: boolean;
 }) {
   useThemeMode();
   const [edit, setEdit] = useState<{ i: number; t: string; m: string; k: string } | null>(null);
@@ -63,7 +65,7 @@ export function MyPlan({ plan, avoid = null, onChange, onAi, aiBusy, canAi }: {
               <Text style={s.ghostTxt}>직접 적기</Text>
             </PressableScale>
             <PressableScale style={[s.ghost, s.solid]} onPress={onAi} disabled={aiBusy} accessibilityRole="button">
-              {aiBusy ? <ActivityIndicator size="small" color={colors.bg} /> : <Text style={[s.ghostTxt, s.solidTxt]}>{canAi ? 'AI로 채우기' : 'AI로 채우기 · 구독'}</Text>}
+              {aiBusy ? <ActivityIndicator size="small" color={colors.bg} /> : <Text style={[s.ghostTxt, s.solidTxt]}>{mess ? (canAi ? '부대 급식에 맞춰 채우기' : '부대 급식에 맞추기 · 구독') : canAi ? 'AI로 채우기' : 'AI로 채우기 · 구독'}</Text>}
             </PressableScale>
           </View>
         </View>
@@ -91,7 +93,7 @@ export function MyPlan({ plan, avoid = null, onChange, onAi, aiBusy, canAi }: {
               {aiBusy ? <ActivityIndicator size="small" color={colors.ink} /> : (
                 <>
                   <Ionicons name="sparkles-outline" size={14} color={colors.ink} />
-                  <Text style={s.footTxt}>{canAi ? 'AI로 다시 채우기' : 'AI로 채우기 · 구독'}</Text>
+                  <Text style={s.footTxt}>{mess ? (canAi ? '다시 채우기' : '부대 급식에 맞추기 · 구독') : canAi ? 'AI로 다시 채우기' : 'AI로 채우기 · 구독'}</Text>
                 </>
               )}
             </PressableScale>

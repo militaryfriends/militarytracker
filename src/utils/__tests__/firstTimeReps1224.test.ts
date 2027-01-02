@@ -143,7 +143,8 @@ test('운동 화면: 계획 값의 배선', () => {
   assert.match(src, /\{rPlan \? <Text noTr style=\{s\.setPlan\}>\{' '\}\{tx\('계획'\)\}<\/Text> : null\}/);
   // 끝낸 세트를 고치는 굴림자에 휴지통 — 굴림자를 먼저 닫고 지운다
   assert.match(src, /onRemove=\{cur\.sets\.length > 1 \? \(\) => handleRemove\(padCell\.si, closePad\) : undefined\}/);
-  assert.match(src, /onPress: \(\) => \{ before\?\.\(\); removeSet\(si\); \} \},/);
+  assert.match(src, /const gone = \(\) => \{ touchSets\(\); removeSet\(si\); \};/);
+  assert.match(src, /onPress: \(\) => \{ before\?\.\(\); gone\(\); \} \},/);
 });
 
 test('홈: 테스터 카드는 오늘 할 일 아래', () => {

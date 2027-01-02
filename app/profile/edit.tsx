@@ -15,6 +15,9 @@ import { commitPlan } from '../../src/services/sync';
 import { recordProfileWeight } from '../../src/services/profileWeight';
 import { buildLocalPlan } from '../../src/utils/planner';
 import { kitSummary, sameKit } from '../../src/data/equipment';
+import { applyKit } from '../../src/utils/coachKit';
+import { swapLines, swapsTo } from '../../src/utils/noGear';
+import { careDay, todayOf } from '../../src/utils/todayFit';
 import { EquipPicker, defaultEquip, equipFits } from '../../src/components/onboard/EquipPicker';
 import { DaysPicker } from '../../src/components/onboard/DaysPicker';
 import { calcBodyStats, effectiveWeight, normalizeProfileNums, parseNum, validateProfile } from '../../src/utils/body';
@@ -26,7 +29,7 @@ import { addonSkip } from '../../src/utils/addonFilter';
 import { addonSource } from '../../src/data/routines';
 import { useOnboardDraft } from '../../src/stores/onboardDraft';
 import { useFieldChain } from '../../src/hooks/useFieldChain';
-import { t } from '../../src/i18n';
+import { isKoreaMarket, t } from '../../src/i18n';
 import { analyzeBody } from '../../src/utils/bodyAnalysis';
 import { carryFits } from '../../src/utils/bodyComp';
 import { saveAnalysis, toAnalysis } from '../../src/services/bodyService';
@@ -187,9 +190,19 @@ export default function ProfileEditScreen() {
       const kitChanged = profile && (profile.env !== p.env || !sameKit(profile, p));
       const splitChanged = profile && (profile.days !== p.days || profile.level !== p.level);
       if ((kitChanged || splitChanged) && plan) {
+        const only = kitChanged && !splitChanged && profile.env === p.env ? swapsTo(plan, { ...np, equip: profile.equip }, np.equip, todayOf(useAppStore.getState().care, careDay()).pain).filter((x) => x.to) : [];
         const basis = kitChanged ? kitSummary(p) : t('주 {d}일', { d: p.days });
-        showAlert('루틴도 바꿀까요?', t('{kitSummary} 기준으로 운동 루틴을 다시 짭니다. 지금 루틴은 되돌릴 수 없어요.{v}', { kitSummary: basis, v: plan.days.some((d) => (d.addons ?? []).length) ? ' 붙여 둔 부위 집중 묶음은 새 기구로 할 수 있는 것만 옮겨요.' : '' }), [
+        showAlert('루틴도 바꿀까요?', (only.length ? `${t('지금 루틴에서 {n}개 종목을 못 하게 돼요.', { n: swapLines(only).length })}\n\n` : '') + t('{kitSummary} 기준으로 운동 루틴을 다시 짭니다. 지금 루틴은 되돌릴 수 없어요.{v}', { kitSummary: basis, v: plan.days.some((d) => (d.addons ?? []).length) ? ' 붙여 둔 부위 집중 묶음은 새 기구로 할 수 있는 것만 옮겨요.' : '' }), [
           { text: '나중에', style: 'cancel', onPress: leave },
+          // 지금 루틴은 그대로 두고 못 하게 된 종목만(1/2) — 직접 만든 루틴까지 새로 짜는 길밖에 없었다
+          ...(only.length ? [{
+            text: '못 하는 종목만 바꾸기',
+            main: true,
+            onPress: () => {
+              void commitPlan(user.uid, (q) => applyKit(q, only).plan).then((r) => { if (r === 'rejected') saySorry('plan'); });
+              leave();
+            },
+          }] : []),
           {
             text: '다시 짜기',
             onPress: async () => {
@@ -292,7 +305,7 @@ export default function ProfileEditScreen() {
             <Opt label="홈트레이닝" on={p.env === 'home'} onPress={() => pickEnv('home')} />
           </View>
           <Text style={s.label}>{p.env === 'gym' ? '헬스장 기구' : '집에 있는 기구'}</Text>
-          <EquipPicker key={p.env} env={p.env} equip={p.equip} onChange={(v) => update('equip', v)} />
+          <EquipPicker key={p.env} env={p.env} equip={p.equip} onChange={(v) => update('equip', v)} open={at === 'equip'} />
           {equipError && changed ? <Text style={s.errTxt}>{equipError}</Text> : null}
 
           <Text style={s.label}>주당 운동 일수</Text>
@@ -314,6 +327,7 @@ export default function ProfileEditScreen() {
             {([
               ['convenience', '편의점'], ['self', '자취 요리'],
               ['family', '집밥'], ['out', '외식'],
+              ...(isKoreaMarket() || p.food === 'mess' ? [['mess', '부대 급식'] as const] : []),
             ] as const).map(([k, label]) => (
               <PressableScale haptic="select" key={k} style={[s.chip, p.food === k && s.chipOn]} onPress={() => update('food', k)}>
                 <Text style={[s.chipTxt, p.food === k && s.chipOnTxt]}>{label}</Text>

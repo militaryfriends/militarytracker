@@ -27,7 +27,7 @@ import { quietChat } from '../utils/coachAsk';
 import { othersNow } from '../services/coachOthers';
 import { helloNow, hushNow, seenNow, talkNow, whyHello, type TalkView } from '../services/coachTalkNow';
 import { yearComing } from '../services/year';
-import { dayIdsNow } from '../hooks/useTodayDay';
+import { dayIdsNow, daySetsNow } from '../hooks/useTodayDay';
 import { moneySlot, tooSoon, wroteNow } from '../services/nudgeLedger';
 import { markShown, nextAsk, type AskTab } from '../utils/coachBook';
 import { DURATION, PressableScale } from '../ui';
@@ -138,7 +138,7 @@ export function CoachAsk({ path, busy }: { path: string; busy: boolean }) {
         </Animated.View>
       ) : null}
       {talk && !cur && !busy && !done ? <CoachTalk key={talk.id} view={talk} bottom={tabSpace + 8} onClose={() => setTalk(null)} onTune={() => setPain(dayIdsNow())} /> : null}
-      {pain && !busy ? <TodaySheet ids={pain} onClose={() => setPain(null)} /> : null}
+      {pain && !busy ? <TodaySheet ids={pain} own={daySetsNow()} onClose={() => setPain(null)} /> : null}
       {cur ? <View style={s.root} accessibilityViewIsModal><CoachAskSheet view={cur} /></View> : null}
     </>
   );

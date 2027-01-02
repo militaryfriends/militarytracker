@@ -81,7 +81,8 @@ export interface User {
 // ─── Onboarding Profile ────────────────────────────────────────────────────
 export type Goal = 'muscle' | 'cut' | 'habit';
 export type Level = 1 | 2 | 3;
-export type FoodEnv = 'convenience' | 'self' | 'family' | 'out';
+/** mess = 부대 급식(병영식, 2027-01-02) : 메뉴를 고를 수 없어 양과 PX 로만 맞춘다(utils/messPlan.ts) */
+export type FoodEnv = 'convenience' | 'self' | 'family' | 'out' | 'mess';
 
 export interface UserProfile {
   sex: 'male' | 'female';
@@ -147,6 +148,8 @@ export interface PlanDay {
   cardio?: string[];
   /** 붙인 부위 집중 루틴(루틴 둘러보기 › ○○데이에 붙이기) — ids 의 끝에 들어가 있고, 떼면 그 종목만 빠진다 */
   addons?: PlanAddon[];
+  /** 회원이 정한 세트 수(종목 id → 세트, 2027-01-02). 없는 종목은 앱이 정한 수(utils/prescription.ts) */
+  sets?: Record<string, number>;
 }
 
 export interface PlanAddon {

@@ -39,8 +39,8 @@ export function CoachTune({ question, at, before }: { question: string; at?: num
   const day = plan?.days[dayIdx];
   const ids = useDayIds(dayIdx);
   const tune = useMemo(
-    () => planTune(ask, { ids, ctx: fitCtx(profile, prefs), session, today: todayOf(care, today), now: Date.now(), done: doneToday(logs) }),
-    [ask, ids, profile, prefs, session, care, today, logs],
+    () => planTune(ask, { ids, ctx: fitCtx(profile, prefs, day?.sets), session, today: todayOf(care, today), now: Date.now(), done: doneToday(logs) }),
+    [ask, ids, profile, prefs, day?.sets, session, care, today, logs],
   );
   if (!ask) return null;
   if (applied && !open) {
@@ -64,7 +64,7 @@ export function CoachTune({ question, at, before }: { question: string; at?: num
       </PressableScale>
       {open ? (
         <TodaySheet preset={open.next} onClose={() => setOpen(null)} onApplied={() => setApplied(true)}
-          {...(session || !day || !plan ? {} : { ids, days: plan.days, dayIdx })} />
+          {...(session || !day || !plan ? {} : { ids, own: day.sets, days: plan.days, dayIdx })} />
       ) : null}
     </>
   );

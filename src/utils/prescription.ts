@@ -20,8 +20,19 @@ export interface Rx {
   rest: number;
 }
 
-export function prescription(e: Exercise, level: Lv = 2): Rx {
-  const sets = level === 1 ? Math.max(2, e.s - 1) : level === 3 && e.rest >= 120 ? e.s + 1 : e.s;
+/** 루틴의 그날에 회원이 정해 둔 세트 수(PlanDay.sets, 2027-01-02) */
+export type DaySets = Readonly<Record<string, number>>;
+/** 루틴에서 정할 수 있는 한 종목 세트 수. 운동 중에는 더 늘릴 수 있다 */
+export const MAX_PLAN_SETS = 10;
+export const clampSets = (n: number): number => Math.min(MAX_PLAN_SETS, Math.max(1, Math.round(n)));
+/** own 을 주면 회원이 정한 세트 수가 먼저다. 저장된 값이 이상하면(0 · 글자) 앱이 정한 수 */
+const ownSets = (id: string, own?: DaySets | null): number | null => {
+  const n = own?.[id];
+  return typeof n === 'number' && Number.isFinite(n) && n >= 1 ? clampSets(n) : null;
+};
+
+export function prescription(e: Exercise, level: Lv = 2, own?: DaySets | null): Rx {
+  const sets = ownSets(e.id, own) ?? (level === 1 ? Math.max(2, e.s - 1) : level === 3 && e.rest >= 120 ? e.s + 1 : e.s);
   const rir = level === 1 ? 3 : level === 3 ? 1 : 2;
   // 휴식은 종목 표 값이 아니라 권장 휴식(restRule.ts — 표의 크기 구분은 그대로, 값만 연구 범위로). 위 세트 +1 판정은 표 값 그대로
   return { sets, reps: e.r, rir, rest: recRest(e, level) };
@@ -45,13 +56,13 @@ export const SET_WORK_SEC = 40;
  *
  * 식: 세트마다 수행 40초 + 그 세트 뒤 휴식. 휴식은 운동 화면 휴식 타이머가 실제로 세는 값과 같다 —
  * 이 계정이 그 종목에 ±15초로 맞춰 둔 값(restPrefs, appStore.restByUser)이 있으면 그 값, 없으면 종목 권장 휴식(e.rest).
- * 세트 수는 운동을 시작할 때 만들어지는 세트 수(prescription — 레벨별)와 같다. 붙인 묶음(부위 집중 루틴)은 그날 ids 안에
+ * 세트 수는 운동을 시작할 때 만들어지는 세트 수(회원이 정한 수, 없으면 레벨별)와 같다. 붙인 묶음(부위 집중 루틴)은 그날 ids 안에
  * 이미 들어 있어 따로 더하지 않는다. 유산소는 타이머가 단계 시간 합을 그대로 세므로 cardioMinutes(src/data/cardio.ts)를 쓴다.
  * 끝낸 운동의 '걸린 시간'(실측 durationSec)은 여기서 세지 않는다.
  */
-export function sessionSeconds(exs: readonly Exercise[], level: Lv = 2, restPrefs?: unknown): number {
+export function sessionSeconds(exs: readonly Exercise[], level: Lv = 2, restPrefs?: unknown, own?: DaySets | null): number {
   return exs.reduce((a, e) => {
-    const rx = prescription(e, level);
+    const rx = prescription(e, level, own);
     return a + rx.sets * (restFor(restPrefs, e.id, rx.rest) + SET_WORK_SEC);
   }, 0);
 }
@@ -60,6 +71,6 @@ export function sessionSeconds(exs: readonly Exercise[], level: Lv = 2, restPref
 export const roundMinutes = (sec: number): number => Math.max(10, Math.round(sec / 60 / 5) * 5);
 
 /** 한 세션 예상 시간(분) — 홈 · 운동 탭 · 루틴 카드 · 루틴 상세 · 루틴 하루 화면이 모두 이 값을 보인다 */
-export function sessionMinutes(exs: readonly Exercise[], level: Lv = 2, restPrefs?: unknown): number {
-  return roundMinutes(sessionSeconds(exs, level, restPrefs));
+export function sessionMinutes(exs: readonly Exercise[], level: Lv = 2, restPrefs?: unknown, own?: DaySets | null): number {
+  return roundMinutes(sessionSeconds(exs, level, restPrefs, own));
 }

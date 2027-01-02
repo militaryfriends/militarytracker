@@ -130,7 +130,7 @@ export const GYM_FULL: Kit[] = ['bb', 'rack', 'db', 'mc', 'cb', 'sm', 'plate', '
 /** 집에서 고르는 것 — 맨몸만이면 빈 배열 */
 export const HOME_KIT: Kit[] = ['db', 'band', 'bar', 'bench'];
 /** 기구를 묻기 전(예전 사용자)의 홈트 가정 — 예전 템플릿이 전제하던 덤벨 · 밴드 · 턱걸이바 · 벤치 */
-const HOME_LEGACY: Kit[] = ['db', 'band', 'bar', 'bench'];
+export const HOME_LEGACY: Kit[] = ['db', 'band', 'bar', 'bench'];
 
 export const KIT_LABEL: Record<Kit, string> = {
   bb: '바벨', db: '덤벨', mc: '머신', cb: '케이블', sm: '스미스', plate: '원판', band: '밴드',

@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '../Text';
 import { useAppStore } from '../../stores/appStore';
-import { useDayIds, useTodayDay } from '../../hooks/useTodayDay';
+import { useDayIds, useDaySets, useTodayDay } from '../../hooks/useTodayDay';
 import { vowText } from '../../services/year';
 import { useTodayFit } from '../TodaySheet';
 import { haptic, PressableScale } from '../../ui';
@@ -28,7 +28,7 @@ export function ShakeScene({ vow, now, plan, size, onClose }: { vow: Vow; now: N
   useThemeMode();
   const insets = useSafeAreaInsets();
   const { idx } = useTodayDay();
-  const fit = useTodayFit(useDayIds(idx));
+  const fit = useTodayFit(useDayIds(idx), useDaySets(idx));
   const care = useAppStore((s) => s.care);
   const [was, setWas] = useState<{ care: typeof care; now: typeof care } | null>(null);
   const [rest, setRest] = useState(false);

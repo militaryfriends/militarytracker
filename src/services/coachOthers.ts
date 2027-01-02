@@ -3,7 +3,7 @@
  *  · 코치가 권한 '다음 행동'을 아직 안 눌렀다          · 오늘 아픈 곳 · 시간을 말했는데 오늘 운동이 그대로다
  *  · 일주일 넘게 쉬다 돌아왔다                          · 하던 종목인데 지난 세 번 기록이 없다
  */
-import { todayDayNow, dayIdsNow } from '../hooks/useTodayDay';
+import { todayDayNow, dayIdsNow, daySetsNow } from '../hooks/useTodayDay';
 import { CARDIO_DAY_IDX } from '../data/cardio';
 import { useAppStore } from '../stores/appStore';
 import type { OtherView } from '../stores/coachAskStore';
@@ -37,7 +37,7 @@ export function othersNow(): OtherView[] {
   }
   // 오늘 한 말 가운데 가장 나중의 '운동 조절'
   const src = {
-    ids: dayIdsNow(), ctx: fitCtx(s.profile, prefsOf(s.restByUser, s.ownerUid)), session: null, today: todayOf(s.care, today), now: Date.now(), done: doneToday(s.logs),
+    ids: dayIdsNow(), ctx: fitCtx(s.profile, prefsOf(s.restByUser, s.ownerUid), daySetsNow()), session: null, today: todayOf(s.care, today), now: Date.now(), done: doneToday(s.logs),
   };
   for (let k = i; k >= 0 && k > i - 8; k--) {
     const m = chat[k];

@@ -12,6 +12,7 @@ import { Text } from '../../src/components/Text';
 import { Body, Card, EmptyState, GhostBtn, PrimaryBtn, Screen, SectionLabel, TopBar, useSafeBack } from '../../src/components/ui';
 import ExerciseMedia from '../../src/components/ExerciseMedia';
 import { ExercisePicker } from '../../src/components/SessionPlayer';
+import { SetStepper } from '../../src/components/SetStepper';
 import { FONT, PressableScale, haptic } from '../../src/ui';
 import { colors, themed, useThemeMode } from '../../src/theme';
 import { exById } from '../../src/data/exercises';
@@ -25,7 +26,7 @@ import { replacePlan } from '../../src/services/sync';
 import { showAlert } from '../../src/utils/alert';
 import { saySorry } from '../../src/utils/sorry';
 import { MAX_DAY_EX } from '../../src/utils/planAddons';
-import { addEx, autoName, dropEx, emptyDays, emptyDraft, hasAny, MAX_DAYS, ownPlan, setCount, setName, type OwnDraft } from '../../src/utils/ownRoutine';
+import { addEx, autoName, dropEx, emptyDays, emptyDraft, hasAny, MAX_DAYS, ownPlan, setCount, setName, setSets, type OwnDraft } from '../../src/utils/ownRoutine';
 import { routineFrom } from '../../src/utils/routineFrom';
 import { checkPlan, checkWords, reachOf } from '../../src/utils/planCheck';
 import { fitCtx } from '../../src/utils/todayFit';
@@ -142,7 +143,7 @@ export default function NewRoutineScreen() {
               <Card key={i} style={s.day}>
                 <View style={s.head}>
                   <Text style={s.kicker}>{t('{n}일차', { n: i + 1 })}</Text>
-                  {exs.length ? <Text style={s.meta}>{t('{n}종목 · 약 {m}분', { n: exs.length, m: sessionMinutes(exs, lv, prefs) })}</Text> : null}
+                  {exs.length ? <Text style={s.meta}>{t('{n}종목 · 약 {m}분', { n: exs.length, m: sessionMinutes(exs, lv, prefs, x.sets) })}</Text> : null}
                 </View>
                 <TextInput value={x.name} onChangeText={(v) => change((y) => setName(y, i, v))} placeholder={exs.length ? autoName(x, i) : t('이름 (안 적어도 돼요)')}
                   placeholderTextColor={colors.placeholder} style={s.name} maxLength={24} returnKeyType="done" accessibilityLabel={t('{n}일차 이름', { n: i + 1 })} />
@@ -151,7 +152,10 @@ export default function NewRoutineScreen() {
                     <ExerciseMedia exId={e.id} rounded={10} style={s.thumb} dim={0.3} />
                     <View style={{ flex: 1 }}>
                       <Text style={s.exName} numberOfLines={2}>{e.n}</Text>
-                      <Text noTr style={s.exSub}>{prescription(e, lv).sets} × {repsText(e.r)}</Text>
+                      <View style={s.sets}>
+                        <SetStepper n={prescription(e, lv, x.sets).sets} name={tr(e.n)} onChange={(n) => change((y) => setSets(y, i, e.id, n, prescription(e, lv).sets))} />
+                        <Text noTr style={s.exSub} numberOfLines={1}>× {repsText(e.r)}</Text>
+                      </View>
                     </View>
                     <PressableScale hitSlop={2} style={s.drop} onPress={() => { haptic.tap(); change((y) => dropEx(y, i, e.id)); }} accessibilityRole="button" accessibilityLabel={t('{n} 빼기', { n: tr(e.n) })}>
                       <Ionicons name="remove-circle-outline" size={19} color={colors.mid} />
@@ -211,8 +215,9 @@ const s = themed(() => StyleSheet.create({
   name: { fontSize: 19, fontWeight: '800', color: colors.ink, paddingVertical: 8, minHeight: 44 },
   ex: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, borderTopWidth: 1, borderTopColor: colors.line },
   thumb: { width: 40, height: 40 },
-  exName: { fontSize: 14.5, fontWeight: '600', color: colors.ink },
-  exSub: { fontSize: 12.5, color: colors.mid, marginTop: 2 },
+  exName: { fontSize: 14.5, fontWeight: '600', color: colors.ink, marginTop: 8 },
+  exSub: { fontSize: 12.5, color: colors.mid },
+  sets: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6, marginBottom: 8 },
   drop: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   add: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 48, marginTop: 8,

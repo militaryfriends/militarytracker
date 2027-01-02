@@ -200,6 +200,8 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse, onWrite }
   const canBack = date > shiftDate(today, -BACK_DAYS);
   /** 그 끼니에 짜 둔 식단 — 오늘이고 아직 기록이 없을 때만 권한다 */
   const plannedOf = (sl: string) => (isToday && !bySlot(sl).length ? plan?.meals.find((m) => m.t.trim() === sl && m.m.trim())?.m : undefined);
+  // 부대 급식은 메뉴가 아니라 '얼마나 받나'가 계획이다(1/2, utils/messPlan.ts) — 그 줄도 같이 보인다
+  const howOf = (sl: string) => (plan?.food === 'mess' ? plan.meals.find((m) => m.t.trim() === sl)?.k : undefined);
   const kcalOf = (list: MealRecord[]) => t('{n}kcal', { n: list.reduce((a, m) => a + m.kcal, 0).toLocaleString() });
 
   /** 닫힌 끼니를 누르면 그 끼니를 펼친다. 적을 일만 남은 끼니(기록도 짜 둔 식단도 없음)면 바로 적게 키보드를 띄운다 */
@@ -267,7 +269,7 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse, onWrite }
             </View>
             {planned ? (
               <View style={s.plan}>
-                <Text style={[s.planM, tr(planned).length > 20 && s.planLong]} numberOfLines={6}>{planned}</Text>
+                <Text style={[s.planM, tr(planned).length > 20 && s.planLong]} numberOfLines={6}>{planned}{howOf(sl) ? <Text style={s.planHow}>{`\n${howOf(sl)}`}</Text> : null}</Text>
                 <PressableScale style={s.planBtn} onPress={() => void submitText(planned, sl)} disabled={!!busy}
                   accessibilityRole="button" accessibilityLabel={t('내 식단대로 기록: {m}', { m: planned })}>
                   <Text style={[s.planBtnTxt, busy === 'plan' && { opacity: 0 }]}>이대로 먹었어요</Text>
@@ -360,6 +362,7 @@ const s = themed(() => StyleSheet.create({
   // 짜 둔 식단 — 큰 글자 · 좁은 폰에서 글이 눌리면 버튼이 아랫줄로 내려간다. 긴 식단은 더 일찍 내려서 끝까지 보인다(버튼은 안 보이는 것까지 기록하니까)
   planK: { fontSize: 12, fontWeight: '600', color: colors.muted },
   plan: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 10, marginBottom: 12 },
+  planHow: { fontSize: 12.5, color: colors.mid, lineHeight: 18 },
   planM: { flexGrow: 1, flexShrink: 1, flexBasis: 120, fontSize: 14, color: colors.ink, lineHeight: 20 },
   planLong: { flexBasis: 150 },
   planBtn: { minHeight: 42, borderRadius: 21, paddingHorizontal: 14, justifyContent: 'center', backgroundColor: colors.ink },

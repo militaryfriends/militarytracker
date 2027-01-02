@@ -46,7 +46,7 @@ export function coachToday(o: {
   const mins = session ? null : minsFor(o.ids, t.mins);
   // 하는 중이면 다시 계산하지 않는다 — 화면에 보이는 그 목록을 말해야 한다
   const r = session ? nowFit(session, ctx)
-    : fitToday(baseItems(o.ids, ctx.level), ctx, { pain: t.pain, light: t.light, leftSec: mins != null ? mins * 60 : null });
+    : fitToday(baseItems(o.ids, ctx.level, ctx.sets), ctx, { pain: t.pain, light: t.light, leftSec: mins != null ? mins * 60 : null });
   if (!r.items.length) return undefined;
   const have = session?.fit?.until != null ? Math.max(0, Math.round((session.fit.until - o.now) / 60_000)) : null;
   // 화면의 '약 55분' 과 같은 값으로 — 코치만 54분이라고 하지 않게

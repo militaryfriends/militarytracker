@@ -10,7 +10,8 @@ import ExerciseMedia from '../../../src/components/ExerciseMedia';
 import { LEVEL_LABEL, addonSource, isFocus, routineById, routineExCount } from '../../../src/data/routines';
 import { carryAddons } from '../../../src/utils/planAddons';
 import { addonSkip } from '../../../src/utils/addonFilter';
-import { dayMinutes } from '../../../src/utils/todayFit';
+import { careDay, dayMinutes, todayOf } from '../../../src/utils/todayFit';
+import { fitRoutine } from '../../../src/utils/noGear';
 import { FocusActions } from '../../../src/components/FocusActions';
 import { Segmented } from '../../../src/ui';
 import { PART_LABEL } from '../../../src/data/exercises';
@@ -67,8 +68,12 @@ export default function RoutineDetailScreen() {
     if (!user || !routine) return;
     setApplying(true);
     try {
-      const fresh = planFromRoutine(routine.id);
-      if (!fresh) throw new Error('invalid');
+      const made = planFromRoutine(routine.id);
+      if (!made) throw new Error('invalid');
+      // 기구를 골라 둔 사람에게는 못 하는 종목을 바꿔서 넣는다(1/2 회원 의견 "추천 루틴에 못 하는 것이 많다")
+      const { care, profile: me } = useAppStore.getState();
+      const mine = fitRoutine(made, me, routine.place, todayOf(care, careDay()).pain);
+      const fresh = mine.plan;
       let cur = useAppStore.getState().plan;
       // 12/21 통합 검수 2 S2-3 — 서버 플랜을 아직 못 읽었으면(읽기 실패 · 확인 전) 기존 플랜이 있는지 모른다.
       // 그 상태로 저장하면 읽지 못했을 뿐인 서버 플랜을 묻지도 않고 덮는다 — 먼저 다시 읽어 보고, 그래도 모르면 저장하지 않는다.
@@ -94,7 +99,8 @@ export default function RoutineDetailScreen() {
       void replacePlan(user.uid, next).then((r) => {
         if (r === 'rejected') saySorry('plan');
       }).catch(() => {});
-      showAlert('적용 완료', t('{name} 루틴이 내 플랜으로 설정되었습니다.{v}', { name: routine.name, v: moved.length ? t(' 붙여 둔 {join}도 옮겼어요.', { join: moved.join(' · ') }) : '' }));
+      const fitted = [mine.swapped ? t('내 기구에 맞게 {n}개를 다른 종목으로 바꿨어요.', { n: mine.swapped }) : '', mine.dropped ? t('대신할 것이 없는 {n}개는 뺐어요.', { n: mine.dropped }) : ''].filter(Boolean).join(' ');
+      showAlert('적용 완료', (fitted ? `${fitted}\n\n` : '') + t('{name} 루틴이 내 플랜으로 설정되었습니다.{v}', { name: routine.name, v: moved.length ? t(' 붙여 둔 {join}도 옮겼어요.', { join: moved.join(' · ') }) : '' }));
     } catch {
       saySorry('planApply');
     } finally {

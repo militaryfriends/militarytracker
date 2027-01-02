@@ -238,7 +238,8 @@ export async function undoWeightNote(id: string): Promise<void> {
   patch(id, { state: 'shut', rec: undefined });
 }
 
-async function putProfile(p: UserProfile): Promise<boolean> {
+/** 프로필을 올리고 화면에도 바로. 기구만 바꾸는 곳(services/noGear.ts)도 쓴다 */
+export async function putProfile(p: UserProfile): Promise<boolean> {
   const uid = me();
   if (!uid) return false;
   await saveProfile(uid, p);
