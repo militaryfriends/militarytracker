@@ -233,9 +233,10 @@ function templateDays(templates: DayTemplate[], o: TplOpts): PlanDay[] {
       if (!cands.length) continue;
       // 재구성도 영상 있는 후보 안에서만 바꾼다(영상 우선 원칙) — 영상 후보가 하나뿐이면 전체에서
       const withVideo = cands.filter((id) => HAS_VIDEO.has(id));
-      // 작은 헬스장에서 칸의 종목이 하나도 안 돼 대신 찾은 것은 앞의 셋 안에서만(뒤로 갈수록 움직임이 다르다)
+      // 작은 헬스장에서 칸의 종목이 하나도 안 돼 대신 찾은 것은 같은 움직임 안에서, 없으면 앞의 둘에서만(뒤로 갈수록 움직임이 다르다)
       const spare = !!o.small && !cands.some((id) => sl.opts.includes(id) || sl.beginner?.includes(id));
-      const pool = spare ? cands.slice(0, 3) : withVideo.length >= 2 ? withVideo : cands;
+      const same = spare ? cands.filter((id) => patternOf(id) === patternOf(sl.opts[0])) : [];
+      const pool = spare ? (same.length ? same.slice(0, 3) : cands.slice(0, 2)) : withVideo.length >= 2 ? withVideo : cands;
       // 쉬운 대체가 앞에 온 칸은 재구성 때도 쉬운 종목 안에서만 바꾼다
       const ez = o.easy && sl.easy ? cands.filter((id) => sl.easy!.includes(id)) : [];
       const pick = ez.length ? (rnd ? ez[Math.floor(rnd() * ez.length)] : ez[0]) : rnd ? pool[Math.floor(rnd() * pool.length)] : cands[0];
