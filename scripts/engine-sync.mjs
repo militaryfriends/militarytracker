@@ -36,6 +36,8 @@ const SOURCES = [
   // 유산소 값 올리고 내리는 규칙(2027-01-01) — 코치가 유산소 화면과 같은 다음 값을 말하게
   'src/data/cardio.ts',
   'src/utils/cardioFit.ts',
+  // 부대 식단 받기(2027-01-02) — 관리자 폰과 맥의 받기 명령이 같은 길로 받고, 서버가 같은 모양으로 읽는다
+  'src/utils/messSheet.ts',
 ];
 
 const byAbs = new Map(SOURCES.map((s) => [resolve(ROOT, s).replace(/\.ts$/, ''), basename(s, '.ts')]));

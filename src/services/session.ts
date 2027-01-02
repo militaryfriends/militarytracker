@@ -48,6 +48,7 @@ import { pullBody } from '../utils/bodySync';
 import { isRecentAccount, onboardFirst, onboardedKey } from '../utils/newAccount';
 import { askAccount, companiesOf, loginWays, passwordGone } from '../utils/socialLogin';
 import { forgetFeedbackPush, syncFeedbackPush } from './feedbackPush';
+import { armMessFeed } from './messFeed';
 import { clearHomeWidget } from './homeWidget';
 import { forgetMyFoods } from './myFoods';
 import { saveMessUnit } from './mess';
@@ -339,7 +340,10 @@ function listen(l: Live) {
       if (!l.greeted && !snap.metadata.hasPendingWrites) {
         l.greeted = true;
         // 관리자 폰이면 '새 의견 알림' 주소를 새로 적는다(12/31). 권한 창은 띄우지 않는다
-        if (data.role === 'admin') void syncFeedbackPush(l.uid).catch(() => {});
+        if (data.role === 'admin') {
+          void syncFeedbackPush(l.uid).catch(() => {});
+          armMessFeed(); // 부대 식단 새로 받기(1/2)
+        }
         greet(u);
       }
     },
