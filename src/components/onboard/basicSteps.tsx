@@ -14,7 +14,7 @@ import { SPLIT_ROUTINES, routineExCount } from '../../data/routines';
 import { o } from './styles';
 import { DaysPicker } from './DaysPicker';
 import { PressableScale, PRESS_SCALE } from '../../ui';
-import { getLang, t } from '../../i18n';
+import { getLang, isKoreaMarket, t } from '../../i18n';
 import { useFieldChain } from '../../hooks/useFieldChain';
 
 export type Update = <K extends keyof UserProfile>(k: K, v: UserProfile[K]) => void;
@@ -142,6 +142,8 @@ export function StepFood({ p, update, num, total }: { p: UserProfile; update: Up
       <Opt label="자취 · 직접 요리" on={p.food === 'self'} onPress={() => update('food', 'self')} />
       <Opt label="집밥" on={p.food === 'family'} onPress={() => update('food', 'family')} />
       <Opt label="외식이 잦음" on={p.food === 'out'} onPress={() => update('food', 'out')} />
+      {/* 메뉴를 고를 수 없는 군인(1/2 회원 의견) — 한국어 화면에서만. 이미 고른 사람에게는 늘 보인다 */}
+      {isKoreaMarket() || p.food === 'mess' ? <Opt label="부대 급식" sub="메뉴는 그대로, 밥 양과 PX로 맞춰요" on={p.food === 'mess'} onPress={() => update('food', 'mess')} /> : null}
       <Text style={o.label}>알레르기 · 제외할 음식 (선택)</Text>
       <TextInput style={o.input} placeholder={t('예: 유제품, 갑각류')} placeholderTextColor={colors.muted} value={p.allergy}
         onChangeText={(v) => update('allergy', v)} accessibilityLabel={t('알레르기 · 제외할 음식')} />

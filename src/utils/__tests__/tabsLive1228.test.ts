@@ -249,9 +249,11 @@ test('못 먹는 음식을 바꾸면 짜 둔 식단도 그 음식을 권하지 �
   assert.match(diet, /<MealLog [^>]*plan=\{planned\}/);
   assert.match(diet, /<MyPlan plan=\{diet\} avoid=\{avoid\}/);
   assert.match(diet, /FOOD_LABEL\[diet\.food\]/);
-  // 프로젝트 식단은 서버가 프로젝트를 시작할 때의 취향으로 짠다 — 지금 취향을 적으면 편의점 식단에 '집밥 기준'이 붙는다
+  // 프로젝트 식단도 지금 취향으로 짠다(1/2 — 입대 · 전역하면 시작할 때의 취향이 맞지 않는다). 서버에 보낸 것과 화면에 적는 것이 같은 값이다
   const ai = read('src/services/aiService.ts');
-  assert.match(ai, /const food = !projectId \? p\.food : pj\?\.id === projectId \? pj\.input\.food : undefined;/);
+  assert.match(ai, /const food = p\.food;/);
+  assert.match(ai, /projectId, allergy: p\.allergy \|\| '없음', lang: getLang\(\), food: p\.food/);
+  assert.match(read('functions/src/index.ts'), /projectDiet\(acc, projectId, d\.allergy, langOf\(d\.lang\), d\.ownKcal, d\.food\)/);
   assert.match(ai, /src: 'AI', food, createdAt/);
   assert.match(read('functions/src/index.ts'), /식사 환경: \$\{FOOD_LABEL\[i\.food\]\}/);
 });

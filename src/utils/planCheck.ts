@@ -92,7 +92,7 @@ export function checkPlan(plan: Pick<Plan, 'days'>, lv: Lv = 2, restPrefs?: unkn
     const exs = exByIds(d.ids);
     let total = 0;
     for (const e of exs) {
-      const n = prescription(e, lv).sets;
+      const n = prescription(e, lv, d.sets).sets;
       total += n;
       const pat = patternOf(e.id);
       if (pat && e.part !== 'triceps' && PUSH.has(pat)) push += n;
@@ -100,7 +100,7 @@ export function checkPlan(plan: Pick<Plan, 'days'>, lv: Lv = 2, restPrefs?: unkn
       if (e.part in own) { own[e.part] += n; sets[e.part] += n; }
       for (const h of helpers(e)) sets[h] += n / 2;
     }
-    const minutes = exs.length ? sessionMinutes(exs, lv, restPrefs) : 0;
+    const minutes = exs.length ? sessionMinutes(exs, lv, restPrefs, d.sets) : 0;
     return { idx, name: d.name, minutes, sets: total, long: minutes >= LONG_DAY };
   });
   const parts = PART_ORDER.map((part): PartCheck => ({ part, own: own[part], sets: sets[part], grade: gradeOf(part, own[part], sets[part], lv) }));

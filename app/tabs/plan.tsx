@@ -5,6 +5,7 @@ import { hasHydrated } from '../../src/stores/appStore';
 import { useEffect, useMemo, useState } from 'react';
 import {
   View, ScrollView, StyleSheet, ActivityIndicator, Modal,
+  useWindowDimensions,
 } from 'react-native';
 import { Text } from '../../src/components/Text';
 import { PlanLock, lockLabel } from '../../src/components/PlanMark';
@@ -22,7 +23,7 @@ import { fitCtx, focusFits } from '../../src/utils/todayFit';
 import { useAuthStore } from '../../src/stores/authStore';
 import { exById, exByIds, EQUIP_LABEL, PART_ALL, PART_LABEL, type Part } from '../../src/data/exercises';
 import { addonSource, routineById } from '../../src/data/routines';
-import { useDayIds, useTodayDay, useTodayOnly } from '../../src/hooks/useTodayDay';
+import { useDayIds, useDaySets, useTodayDay, useTodayOnly } from '../../src/hooks/useTodayDay';
 import { planKey } from '../../src/utils/todayDay';
 import { commitPlan } from '../../src/services/sync';
 import { clearTodayOnly } from '../../src/services/coachDo';
@@ -43,13 +44,17 @@ import { addExercise, carryAddons, detachAddon, detachEmpties, removeExercise, M
 import { addonSkip } from '../../src/utils/addonFilter';
 import { t, tr } from '../../src/i18n';
 import { ExercisePicker } from '../../src/components/SessionPlayer';
-import { dayForPart, moveInDay } from '../../src/utils/planEdit';
+import { dayForPart, moveInDay, setDaySets } from '../../src/utils/planEdit';
 import { checkPlan, checkWords, reachOf } from '../../src/utils/planCheck';
 import { kitSummary } from '../../src/data/equipment';
 import { isOwn, OWN_REASON } from '../../src/utils/ownRoutine';
 import { MAX_DAY_CARDIO, addCardio, removeCardio } from '../../src/utils/cardioDay';
 import { useCardioRec, useDayCardio } from '../../src/hooks/useCardio';
 import { CardioRow } from '../../src/components/CardioRow';
+import { SetStepper } from '../../src/components/SetStepper';
+import { NoGearNote } from '../../src/components/InMyPlan';
+import { GearCard } from '../../src/components/GearCard';
+import { askNoGear, canSayNoGear, type NoGearDone } from '../../src/services/noGear';
 import { cardioTitle } from '../../src/data/cardio';
 import type { Plan } from '../../src/types';
 
@@ -206,6 +211,9 @@ export default function PlanScreen() {
    * 그날 루틴을 바꾼다 — 화면은 바로, 서버 저장은 뒤에서(commitPlan). 스토어의 지금 플랜에 적용하고,
    * 연결이 없으면 기기에 '아직 서버에 없음'을 남겨 다음 실행에 서버 옛 플랜으로 되돌아가지 않는다(12/21 검수 2 · 4)
    */
+  const [noGear, setNoGear] = useState<NoGearDone | null>(null);
+  // 좁은 폰(320 · 344)에서 세트 단추가 화살표와 겹치지 않게
+  const tight = useWindowDimensions().width < 360;
   function editDay(fn: (p: Plan, idx: number) => Plan) {
     if (!plan || !user) return;
     void commitPlan(user.uid, (p) => fn(p, Math.min(activeDay, p.days.length - 1))).then((r) => {
@@ -224,6 +232,8 @@ export default function PlanScreen() {
   function askRemove(id: string, name: string) {
     showAlert(t('{name} 빼기', { name: tr(name) }), '이 요일 루틴에서 뺍니다. 아래 \'+ 종목 추가\'로 다시 넣을 수 있어요.', [
       { text: '취소', style: 'cancel' },
+      // 기구가 없어서 빼는 사람 — 이 종목만 빼면 다음에 다시 짤 때 또 들어온다(1/2 회원 의견)
+      ...(canSayNoGear(id) ? [{ text: '이 기구가 없어요', onPress: () => askNoGear(id, setNoGear) }] : []),
       // 창이 떠 있는 사이 순서가 바뀌었을 수 있어 자리 대신 종목으로 찾는다
       { text: '빼기', style: 'destructive', onPress: () => { haptic.tap(); editDay((p, d) => removeExercise(p, d, p.days[d]?.ids.indexOf(id) ?? -1)); } },
     ]);
@@ -249,8 +259,9 @@ export default function PlanScreen() {
   // 목록 · 숫자는 '운동 조절' 에서 고른 것까지 얹은 오늘 운동 — '시작'을 누르면 나오는 그대로(12/25). 편집은 저장된 루틴으로 한다
   // 코치 창에서 '오늘만' 바꾼 운동이 있으면 그것까지(12/29, utils/todayOnly.ts)
   const only = useTodayOnly();
-  const dayIds = useDayIds(Math.min(activeDay, (plan?.days.length ?? 1) - 1));
-  const fit = useTodayFit(dayIds);
+  const seenDay = Math.min(activeDay, (plan?.days.length ?? 1) - 1);
+  const dayIds = useDayIds(seenDay);
+  const fit = useTodayFit(dayIds, useDaySets(seenDay));
   const why = useTodayWhy(Math.min(activeDay, (plan?.days.length ?? 1) - 1), dayIds, fit);
   const cRec = useCardioRec(fit.today.pain);
   const cardio = useDayCardio(Math.min(activeDay, (plan?.days.length ?? 1) - 1), cRec, fit.today.pain);
@@ -301,9 +312,9 @@ export default function PlanScreen() {
   const dayIdx = Math.min(activeDay, plan.days.length - 1);
   const day = plan.days[dayIdx];
   const routine = plan.routineId ? routineById(plan.routineId) : null;
-  const daySets = day.ids.reduce((a, id) => { const e = exById(id); return a + (e ? prescription(e, lv).sets : 0); }, 0);
+  const daySets = day.ids.reduce((a, id) => { const e = exById(id); return a + (e ? prescription(e, lv, day.sets).sets : 0); }, 0);
   // 예전 '세트 × 2.4분'은 루틴 카드 · 하루 화면과 달랐다(12/22) — 한 곳(sessionMinutes)에서 센다
-  const dayMin = sessionMinutes(exByIds(day.ids), lv, restPrefs);
+  const dayMin = sessionMinutes(exByIds(day.ids), lv, restPrefs, day.sets);
   const rows: { id: string; sets: number; from?: string }[] = editing ? day.ids.map((id) => ({ id, sets: 0 })) : fit.items;
 
   return (
@@ -346,48 +357,52 @@ export default function PlanScreen() {
               : t('{length}종목 {daySets}세트 · 약 {dayMin}분', { length: rows.length, daySets: fit.sets, dayMin: fit.minutes })}</Text>
             {editing ? null : (
               <View style={s.tune}>
-                <TodayTune ids={dayIds} days={plan.days} dayIdx={dayIdx} ask={askTune} onOtherDay={(i) => { pickDay(i); setViewDay(null); }} />
+                <TodayTune ids={dayIds} own={day.sets} days={plan.days} dayIdx={dayIdx} ask={askTune} onOtherDay={(i) => { pickDay(i); setViewDay(null); }} />
               </View>
             )}
           </View>
           <PressableScale haptic="select" hitSlop={4} style={[s.editBtn, editing && s.editBtnOn]} onPress={() => setEditing((v) => !v)}
-            accessibilityRole="button" accessibilityState={{ selected: editing }} accessibilityLabel={editing ? t('편집 끝내기') : t('순서 바꾸기 · 종목 빼기')}>
+            accessibilityRole="button" accessibilityState={{ selected: editing }} accessibilityLabel={editing ? t('편집 끝내기') : t('세트 수 · 순서 바꾸기 · 종목 빼기')}>
             <Ionicons name={editing ? 'checkmark' : 'swap-vertical'} size={15} color={editing ? colors.bg : colors.ink} />
             <Text style={[s.editTxt, editing && s.editTxtOn]}>{editing ? '완료' : '편집'}</Text>
           </PressableScale>
         </View>
+        {noGear ? <NoGearNote done={noGear} onUndo={() => setNoGear(null)} /> : null}
+        {editing ? null : <GearCard />}
         {/* 오늘만 바꾼 운동 — 저장된 루틴과 다른 까닭을 말하고, 여기서 되돌린다 */}
         {!editing && only?.idx === dayIdx ? (
           <WhyLine text={t('오늘만 바꾼 운동이에요')} undo={clearTodayOnly} />
         ) : null}
         {/* 코치가 묻고 회원이 눌러 바뀐 까닭 — 그날만(12/30, utils/careLog.ts) */}
         {editing ? null : why.lines.map((w) => <WhyLine key={w.text} {...w} />)}
-        {editing ? <Text style={s.editHint}>화살표로 순서를 바꾸고, 빼기로 오늘 루틴에서 뺄 수 있어요. 다음 운동부터 이 순서로 시작해요.</Text> : null}
+        {editing ? <Text style={s.editHint}>세트 수는 − · + 로, 순서는 화살표로 바꿔요. 다음 운동부터 이대로 시작해요.</Text> : null}
 
         {rows.map(({ id, sets, from }, i) => {
           const e = exById(id);
           if (!e) return null;
-          const rx = prescription(e, lv);
+          const rx = prescription(e, lv, day.sets);
           const from2 = why.row(id, from);
           if (editing) {
             const first = i === 0;
             const lastOne = i === day.ids.length - 1;
             return (
-              <View key={`${id}-${i}`} style={s.exCard}>
-                <Text style={s.editNum}>{i + 1}</Text>
+              <View key={`${id}-${i}`} style={[s.exCard, s.editCard, tight && s.editTight]}>
+                <Text style={[s.editNum, tight && { width: 16 }]}>{i + 1}</Text>
                 <View style={s.exInfo}>
                   <Text style={s.exName} numberOfLines={2}>{e.n}</Text>
-                  <Text style={s.exPart}>{rx.sets} × {repsText(rx.reps)}</Text>
+                  <View style={s.editSets}>
+                    <SetStepper n={rx.sets} name={tr(e.n)} onChange={(n) => editDay((p, d) => setDaySets(p, d, id, n, prescription(e, lv).sets))} />
+                  </View>
                 </View>
-                <PressableScale haptic="select" hitSlop={2} style={[s.arrow, first && s.arrowOff]} disabled={first} dimDisabled={false}
+                <PressableScale haptic="select" hitSlop={2} style={[s.arrow, tight && s.arrowTight, first && s.arrowOff]} disabled={first} dimDisabled={false}
                   onPress={() => editDay((p, d) => moveInDay(p, d, i, -1))} accessibilityLabel={t('{n} 위로', { n: tr(e.n) })}>
                   <Ionicons name="chevron-up" size={18} color={first ? colors.line2 : colors.ink} />
                 </PressableScale>
-                <PressableScale haptic="select" hitSlop={2} style={[s.arrow, lastOne && s.arrowOff]} disabled={lastOne} dimDisabled={false}
+                <PressableScale haptic="select" hitSlop={2} style={[s.arrow, tight && s.arrowTight, lastOne && s.arrowOff]} disabled={lastOne} dimDisabled={false}
                   onPress={() => editDay((p, d) => moveInDay(p, d, i, 1))} accessibilityLabel={t('{n} 아래로', { n: tr(e.n) })}>
                   <Ionicons name="chevron-down" size={18} color={lastOne ? colors.line2 : colors.ink} />
                 </PressableScale>
-                <PressableScale style={s.arrow} hitSlop={2} disabled={day.ids.length <= 1}
+                <PressableScale style={[s.arrow, tight && s.arrowTight]} hitSlop={2} disabled={day.ids.length <= 1}
                   onPress={() => askRemove(id, e.n)} accessibilityLabel={t('{n} 빼기', { n: tr(e.n) })}>
                   <Ionicons name="remove-circle-outline" size={19} color={colors.mid} />
                 </PressableScale>
@@ -591,6 +606,10 @@ const s = themed(() => StyleSheet.create({
   editBtnOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   editTxt: { fontSize: 13, fontWeight: '700', color: colors.ink },
   editTxtOn: { color: colors.bg },
+  editCard: { paddingVertical: 12 },
+  editTight: { gap: 6 },
+  arrowTight: { width: 34, height: 34 },
+  editSets: { marginTop: 7 },
   editHint: { fontSize: 12, color: colors.muted, lineHeight: 17, paddingHorizontal: 4, marginBottom: 8 },
   editNum: { fontFamily: FONT.num, fontSize: 20, color: colors.muted, width: 24, textAlign: 'center' },
   // 40 + hitSlop 2 = 44pt(12/21 7회차 A · U4) — 옆 버튼과 간격(gap 12) 안이라 겹치지 않는다

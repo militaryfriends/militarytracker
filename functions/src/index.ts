@@ -569,6 +569,8 @@ interface DietReq {
   projectId?: string;
   /** 회원이 직접 정한 하루 칼로리(engine/ownKcal.ts) — 프로젝트 식단일 때만. 프로젝트가 없으면 kcal 에 이미 들어 있다 */
   ownKcal?: unknown;
+  /** 지금의 식사 환경(2027-01-02) — 프로젝트 식단을 시작할 때가 아니라 지금 고른 것으로 짠다. 없으면(옛 앱) 시작할 때의 것 */
+  food?: unknown;
 }
 
 interface DietOut {
@@ -637,9 +639,9 @@ const ownIn = (v: unknown): OwnKcal | null => {
   return typeof o.n === 'number' && typeof o.at === 'string' ? { n: o.n, at: o.at } : null;
 };
 
-async function projectDiet(acc: { uid: string; isAdmin: boolean }, projectId: unknown, allergy: unknown, lang: Lang = 'ko', own?: unknown) {
+async function projectDiet(acc: { uid: string; isAdmin: boolean }, projectId: unknown, allergy: unknown, lang: Lang = 'ko', own?: unknown, foodNow?: unknown) {
   const { data: pj } = await loadActiveProject(acc.uid, projectId);
-  const i = pj.input;
+  const i = { ...pj.input, food: typeof foodNow === 'string' && Object.prototype.hasOwnProperty.call(FOOD_LABEL, foodNow) ? (foodNow as keyof typeof FOOD_LABEL) : pj.input.food };
   // 지금 개월의 예측 체중 · 단계로 계산한다 — 감량이 진행되면 칼로리도 따라 내려간다
   // 체크인에서 목표 몸에 닿았으면(reachedAt) 달력이 감량 달이어도 '유지'로 — 앱 식단 탭(calcBodyStats)과 같은 함수(12/24)
   const month = monthsElapsed(pj.startedAt);
@@ -677,7 +679,7 @@ export const aiDiet = onCall(
     const acc = await requirePro(req, projectId != null ? 'body_project' : 'ai_diet');
     const d = req.data;
     if (!d) throw new HttpsError('invalid-argument', '요청 정보가 부족합니다.');
-    if (projectId != null) return projectDiet(acc, projectId, d.allergy, langOf(d.lang), d.ownKcal);
+    if (projectId != null) return projectDiet(acc, projectId, d.allergy, langOf(d.lang), d.ownKcal, d.food);
 
     // 하루 목표는 앱 엔진 값(calcBodyStats = phaseNutrition) — 끼니별 숫자도 서버가 나눈다. AI 는 메뉴만(프로젝트 식단과 같은 방식)
     const kcal = Math.min(6000, Math.max(1000, int(d.kcal, 2000)));

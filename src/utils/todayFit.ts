@@ -22,7 +22,7 @@ import { capMinutesOf } from '../data/routines';
 import type { ExerciseSession, UserProfile } from '../types';
 import { hasSimilar } from './planAddons';
 import { easyBlocked, easyOf } from './planner';
-import { prescription, roundMinutes, SET_WORK_SEC, type Lv } from './prescription';
+import { prescription, roundMinutes, SET_WORK_SEC, type DaySets, type Lv } from './prescription';
 import { restFor } from './restPref';
 
 // ─── 고른 것(기기에 남는 것) ─────────────────────────────────────────────
@@ -172,6 +172,8 @@ export interface FitCtx {
   restPrefs?: unknown;
   /** 이번 운동에서 이미 끝낸 세트 수(종목별) */
   done?: Record<string, number>;
+  /** 루틴의 그날에 회원이 정한 세트 수(PlanDay.sets). 그날 목록을 만들 때만 쓴다(baseItems) */
+  sets?: DaySets | null;
 }
 export interface FitAsk { pain: readonly Joint[]; light?: boolean; leftSec?: number | null }
 export interface FitResult {
@@ -190,12 +192,13 @@ export interface FitResult {
   hit: number;
 }
 
-export const fitCtx = (profile: Pick<UserProfile, 'env' | 'equip' | 'level' | 'sex' | 'height' | 'weight'> | null | undefined, restPrefs?: unknown): FitCtx => ({
+export const fitCtx = (profile: Pick<UserProfile, 'env' | 'equip' | 'level' | 'sex' | 'height' | 'weight'> | null | undefined, restPrefs?: unknown, sets?: DaySets | null): FitCtx => ({
   level: (profile?.level ?? 2) as Lv,
   place: (profile?.env ?? 'gym') as Place,
   kit: kitOf(profile ?? { env: 'gym' }),
   easy: !!profile && easyOf(profile),
   restPrefs,
+  ...(sets ? { sets } : {}),
 });
 
 /** 저절로 바꿔 넣지 않는 종목 — 보여주기용 · 익히기 어려운 변형(자동 루틴에 넣지 않는 원칙과 같다) */
@@ -380,17 +383,17 @@ export function fitToday(base: readonly FitItem[], ctx: FitCtx, ask: FitAsk): Fi
   };
 }
 
-/** 이 날의 종목을 처방대로 */
-export const baseItems = (ids: readonly string[], level: Lv): FitItem[] =>
-  ids.flatMap((id) => { const e = exById(id); return e ? [{ id, sets: prescription(e, level).sets }] : []; });
+/** 이 날의 종목을 처방대로. own = 그날에 회원이 정한 세트 수 */
+export const baseItems = (ids: readonly string[], level: Lv, own?: DaySets | null): FitItem[] =>
+  ids.flatMap((id) => { const e = exById(id); return e ? [{ id, sets: prescription(e, level, own).sets }] : []; });
 
 /** 오늘 고른 시간 → 없으면 이름에 시간을 건 루틴('짧게 20분')의 시간 → 없으면 null */
 export const minsFor = (ids: readonly string[], mins: number | null): number | null => mins ?? capMinutesOf(ids);
 
 /** 루틴 카드 · 하루 화면의 '약 N분' — 시작하면 실제로 맞춰지는 시간으로 센다(prescription.sessionMinutes + 시간을 건 루틴) */
-export function dayMinutes(ids: readonly string[], level: Lv, restPrefs?: unknown): number {
+export function dayMinutes(ids: readonly string[], level: Lv, restPrefs?: unknown, own?: DaySets | null): number {
   const cap = capMinutesOf(ids);
-  return roundMinutes(fitToday(baseItems(ids, level), { level, place: 'gym', kit: kitOf({ env: 'gym' }), restPrefs }, { pain: [], leftSec: cap == null ? null : cap * 60 }).sec);
+  return roundMinutes(fitToday(baseItems(ids, level, own), { level, place: 'gym', kit: kitOf({ env: 'gym' }), restPrefs }, { pain: [], leftSec: cap == null ? null : cap * 60 }).sec);
 }
 
 /** 오늘 종목의 60% 이상이 아픈 곳에 걸리면, 거의 안 걸리는 다른 날의 번호 — 없으면 -1. 다음 차례에 가까운 날이 먼저 */
@@ -419,11 +422,11 @@ export function betterDay(days: readonly { ids: readonly string[] }[], cur: numb
  */
 export const focusFits = (r: Pick<FitResult, 'hit'>): boolean => r.hit === 0;
 
-export function painChanges(days: readonly { ids: readonly string[] }[], ctx: FitCtx, pain: readonly Joint[]): { swapped: number; dropped: number } {
+export function painChanges(days: readonly { ids: readonly string[]; sets?: DaySets }[], ctx: FitCtx, pain: readonly Joint[]): { swapped: number; dropped: number } {
   const swapped = new Set<string>();
   const dropped = new Set<string>();
   if (pain.length) for (const d of days) {
-    const r = fitToday(baseItems(d.ids, ctx.level), ctx, { pain });
+    const r = fitToday(baseItems(d.ids, ctx.level, d.sets), ctx, { pain });
     r.swapped.forEach((x) => swapped.add(x.from));
     r.dropped.filter((x) => x.why === 'pain').forEach((x) => dropped.add(x.id));
   }

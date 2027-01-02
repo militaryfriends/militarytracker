@@ -1,6 +1,7 @@
 /**
  * 가진 기구 고르기 (2026-11-25 클라이언트 요청) — 온보딩 '운동 장소' 다음 한 화면과 MY › 내 정보에서 같이 쓴다.
- *  헬스장: "일반 헬스장이에요"(기본 · 누르면 바로 다음) / "작은 헬스장이에요" → 없는 기구를 끈다
+ *  헬스장: "일반 헬스장이에요"(기본 · 누르면 바로 다음) / "없는 기구가 있어요" → 없는 기구를 끈다
+ *          ('작은 헬스장이에요' 였는데, 큰 헬스장에 몇 가지만 없는 사람이 자기 이야기로 읽지 않았다 — 1/2 회원 의견)
  *          케이블 · 머신이 몇 가지만 있으면(12/25 대표) 칩 아래 "일부만 있어요"를 펼쳐 있는 것만 남긴다.
  *          스쿼트랙은 바벨 옆에 따로 묻는다(1/2 대표) — 바벨은 있어도 랙이 없는 곳이 많다.
  *          안 펼치면 칩 여섯 개뿐이다(온보딩은 단순하게, 필요한 사람만 한 번 더).
@@ -44,19 +45,21 @@ function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () 
   );
 }
 
-export function EquipPicker({ env, equip, onChange, onGeneralGym }: {
+export function EquipPicker({ env, equip, onChange, onGeneralGym, open }: {
   env: 'gym' | 'home';
   equip: string[] | undefined;
   onChange: (next: string[]) => void;
   /** 헬스장 "일반 헬스장이에요"를 눌렀을 때(온보딩은 바로 다음 화면으로) */
   onGeneralGym?: () => void;
+  /** 기구를 빼러 온 사람 — '다 있어요'로 두었어도 기구 칸을 펼쳐 둔다 */
+  open?: boolean;
 }) {
   useThemeMode();
   const fits = equipFits(env, equip);
   const list = fits ? equip : env === 'gym' ? [...GYM_KIT] : [];
   const has = new Set(list);
   const partial = env === 'gym' && PIECE_KINDS.some((k) => isPartial(k, list));
-  const [small, setSmall] = useState(fits && isSmallGym({ env, equip: list }));
+  const [small, setSmall] = useState(!!open || (fits && isSmallGym({ env, equip: list })));
   // 낱개 고르기 — 이미 일부만 골라 둔 사람은 펼친 채로 연다
   const [detail, setDetail] = useState(partial);
   /** 이 종류가 켜져 있나(다 있거나 일부 있거나) */
@@ -84,7 +87,7 @@ export function EquipPicker({ env, equip, onChange, onGeneralGym }: {
       <View>
         <Opt label="일반 헬스장이에요" sub="스쿼트랙 · 머신 · 케이블 · 스미스까지 다 있어요" on={!small}
           onPress={() => { setSmall(false); onChange([...GYM_KIT]); onGeneralGym?.(); }} />
-        <Opt label="작은 헬스장이에요" sub="없는 기구를 빼 주세요" on={small} onPress={() => setSmall(true)} />
+        <Opt label="없는 기구가 있어요" sub="작은 헬스장 · 있는 기구로만 루틴을 짜요" on={small} onPress={() => setSmall(true)} />
         {small ? (
           <>
             <Text style={[o.desc, { marginTop: 10, marginBottom: 10 }]}>있는 기구만 켜 두세요. 꺼진 기구가 필요한 운동은 루틴에 넣지 않아요.</Text>

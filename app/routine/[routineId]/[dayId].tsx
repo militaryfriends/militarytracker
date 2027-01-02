@@ -9,7 +9,7 @@ import ExerciseMedia from '../../../src/components/ExerciseMedia';
 import { TodayTune } from '../../../src/components/TodaySheet';
 import { routineById, routineDay, routineExercises } from '../../../src/data/routines';
 import { EQUIP_LABEL, LEVEL_LABEL, PART_LABEL } from '../../../src/data/exercises';
-import { dayIdsNow } from '../../../src/hooks/useTodayDay';
+import { dayIdsNow, daySetsNow } from '../../../src/hooks/useTodayDay';
 import { useAppStore, useRestPrefs } from '../../../src/stores/appStore';
 import { undockSession } from '../../../src/stores/sessionDock';
 import { showAlert } from '../../../src/utils/alert';
@@ -80,7 +80,7 @@ export default function RoutineDayScreen() {
               }}
             />
             {/* 아픈 곳 · 시간이 걸려 있으면 아래 목록과 다르게 시작한다 — 무엇이 걸려 있는지 버튼 밑에(없으면 안 보인다) */}
-            {session ? null : <TodayTune quiet ids={dayIdsNow(planDayIdx)} />}
+            {session ? null : <TodayTune quiet ids={dayIdsNow(planDayIdx)} own={daySetsNow(planDayIdx)} />}
           </View>
         ) : null}
 

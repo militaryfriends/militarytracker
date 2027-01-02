@@ -17,7 +17,7 @@ import { Text } from '../../src/components/Text';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useToday } from '../../src/hooks/useToday';
-import { dayIdsNow, todayDayNow } from '../../src/hooks/useTodayDay';
+import { dayIdsNow, daySetsNow, todayDayNow } from '../../src/hooks/useTodayDay';
 import { doneToday } from '../../src/utils/stats';
 import { phaseLabel } from '../../src/utils/phaseLabel';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -232,7 +232,7 @@ export default function CoachScreen() {
     const now = useAppStore.getState();
     return coachToday({
       ids: dayIdsNow(),
-      today: todayOf(now.care, careDay()), ctx: fitCtx(now.profile, restPrefs), session: now.session, now: Date.now(),
+      today: todayOf(now.care, careDay()), ctx: fitCtx(now.profile, restPrefs, daySetsNow()), session: now.session, now: Date.now(),
       name: (id) => tr(exById(id)?.n ?? ''),
       done: doneToday(now.logs),
       // 답 아래에 뜰 버튼의 결과도 같이 — 코치가 다른 종목 · 휴식을 말하지 않게(utils/tunePlan)

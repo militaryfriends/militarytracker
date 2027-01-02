@@ -207,7 +207,7 @@ export default function DietScreen() {
     try {
       // 진행 중인 프로젝트가 있으면 서버가 지금 단계의 칼로리 · 끼니별 숫자를 정한다
       const next = await generateDiet(profile, st ?? undefined, bodyProject?.status === 'active' ? { projectId: bodyProject.id } : undefined);
-      if (next.src === 'AI' || !diet?.meals.some((m) => m.m.trim())) setDiet({ ...next, createdAt: new Date().toISOString() });
+      if (next.src === 'AI' || next.food === 'mess' || !diet?.meals.some((m) => m.m.trim())) setDiet({ ...next, createdAt: new Date().toISOString() });
       // AI 동의를 거절한 경우는 연결 문제가 아니다(12/21 검수 S3-10)
       else if (!(await hasAiConsent())) showAlert('AI 동의가 필요해요', '내 몸 › 설정에서 동의하면 조건에 맞게 새로 구성해요.');
       else { saySorry('dietKept'); setDietFail(t(DIET_KEPT)); }
@@ -225,7 +225,7 @@ export default function DietScreen() {
   function askAi() {
     if (!canDiet) { router.push('/subscribe?f=ai_diet'); return; }
     if (diet?.meals.some((m) => m.m.trim())) {
-      showAlert('AI로 다시 채울까요?', '지금 적어 둔 내 식단이 새 구성으로 바뀌어요. 채운 뒤에도 끼니마다 고칠 수 있어요.', [
+      showAlert(profile?.food === 'mess' ? '부대 급식에 맞춰 다시 채울까요?' : 'AI로 다시 채울까요?', '지금 적어 둔 내 식단이 새 구성으로 바뀌어요. 채운 뒤에도 끼니마다 고칠 수 있어요.', [
         { text: '취소', style: 'cancel' },
         { text: '다시 채우기', onPress: () => void genDiet() },
       ]);
@@ -310,8 +310,8 @@ export default function DietScreen() {
         {foodWhy ? <WhyLine {...foodWhy} /> : null}
         {planOpen || !hasPlan ? (
           <View style={hasPlan ? s.planBody : null}>
-            {diet?.src === 'AI' ? <Text style={s.planSrc}>{diet.food ? t('{FOOD_LABEL} 기준 · AI가 채움 · 고칠 수 있어요', { FOOD_LABEL: FOOD_LABEL[diet.food] }) : t('AI가 채움 · 고칠 수 있어요')}</Text> : null}
-            <MyPlan plan={diet} avoid={avoid} onChange={(p) => { setPlanOpen(true); setDiet(p); }} onAi={askAi} aiBusy={dietLoading} canAi={canDiet} />
+            {diet?.src === 'AI' ? <Text style={s.planSrc}>{diet.food ? t('{FOOD_LABEL} 기준 · AI가 채움 · 고칠 수 있어요', { FOOD_LABEL: FOOD_LABEL[diet.food] }) : t('AI가 채움 · 고칠 수 있어요')}</Text> : diet?.food === 'mess' ? <Text style={s.planSrc}>부대 급식에 맞춰 채움 · 고칠 수 있어요</Text> : null}
+            <MyPlan plan={diet} avoid={avoid} onChange={(p) => { setPlanOpen(true); setDiet(p); }} onAi={askAi} aiBusy={dietLoading} canAi={canDiet} mess={profile.food === 'mess'} />
           </View>
         ) : null}
         {dietLoading ? <DietWaitNote hasDiet={!!diet} /> : null}

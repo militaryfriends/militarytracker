@@ -76,7 +76,7 @@ service cloud.firestore {
         && p.env in ['gym', 'home']
         && p.days is int && p.days >= 1 && p.days <= 7
         && p.level is int && p.level >= 1 && p.level <= 3
-        && p.food in ['convenience', 'self', 'family', 'out']
+        && p.food in ['convenience', 'self', 'family', 'out', 'mess']
         && p.allergy is string && p.allergy.size() <= 200
         // 내 변화 프로젝트 온보딩(O3 허리둘레 · O2 목표 체형 카드) — 둘 다 선택
         && (!('waistCm' in p) || (p.waistCm is number && p.waistCm >= 50 && p.waistCm <= 200))
