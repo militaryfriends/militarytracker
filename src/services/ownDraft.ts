@@ -4,6 +4,5 @@ import { hasAny, readDraft, type OwnDraft } from '../utils/ownRoutine';
 
 const key = (uid: string) => `mt-own-routine:${uid}`;
 export const loadOwnDraft = (uid: string): Promise<OwnDraft | null> => AsyncStorage.getItem(key(uid)).then(readDraft).catch(() => null);
-export const saveOwnDraft = (uid: string, d: OwnDraft | null): void => {
+export const saveOwnDraft = (uid: string, d: OwnDraft | null): Promise<void> =>
   (d && hasAny(d) ? AsyncStorage.setItem(key(uid), JSON.stringify(d)) : AsyncStorage.removeItem(key(uid))).catch(() => {});
-};

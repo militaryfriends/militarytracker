@@ -9,7 +9,7 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '../../src/components/Text';
-import { Body, Card, EmptyState, PrimaryBtn, Screen, SectionLabel, TopBar, useSafeBack } from '../../src/components/ui';
+import { Body, Card, EmptyState, GhostBtn, PrimaryBtn, Screen, SectionLabel, TopBar, useSafeBack } from '../../src/components/ui';
 import ExerciseMedia from '../../src/components/ExerciseMedia';
 import { ExercisePicker } from '../../src/components/SessionPlayer';
 import { FONT, PressableScale, haptic } from '../../src/ui';
@@ -26,6 +26,7 @@ import { showAlert } from '../../src/utils/alert';
 import { saySorry } from '../../src/utils/sorry';
 import { MAX_DAY_EX } from '../../src/utils/planAddons';
 import { addEx, autoName, dropEx, emptyDays, emptyDraft, hasAny, MAX_DAYS, ownPlan, setCount, setName, type OwnDraft } from '../../src/utils/ownRoutine';
+import { routineFrom } from '../../src/utils/routineFrom';
 import { checkPlan, checkWords, reachOf } from '../../src/utils/planCheck';
 import { fitCtx } from '../../src/utils/todayFit';
 import { prescription, repsText, sessionMinutes } from '../../src/utils/prescription';
@@ -56,10 +57,13 @@ export default function NewRoutineScreen() {
   const change = (fn: (x: OwnDraft) => OwnDraft) => setD((x) => {
     if (!x) return x;
     const next = fn(x);
-    if (uid) saveOwnDraft(uid, next);
+    if (uid) void saveOwnDraft(uid, next);
     return next;
   });
 
+  // 다른 앱에서 가져왔거나 직접 적은 운동이 있으면 그것으로 채울 수 있다(우리 루틴으로 한 기록은 이미 그 루틴이 있다)
+  const logs = useAppStore((x) => x.logs);
+  const done = useMemo(() => (logs.some((l) => l.src) ? routineFrom(logs.filter((l) => l.src)) : null), [logs]);
   const plan = useMemo(() => (d ? ownPlan(d) : null), [d]);
   const reach = useMemo(() => reachOf(fitCtx(profile)), [profile]);
   const words = useMemo(() => (plan ? checkWords(checkPlan(plan, lv, prefs, reach)) : null), [plan, lv, prefs, reach]);
@@ -99,7 +103,7 @@ export default function NewRoutineScreen() {
     if (!uid || !plan) return;
     void replacePlan(uid, plan).then((r) => { if (r === 'rejected') saySorry('plan'); }).catch(() => {});
     useAppStore.getState().pickDay(null);
-    saveOwnDraft(uid, null);
+    void saveOwnDraft(uid, null);
     haptic.success();
     router.dismissTo('/tabs/plan');
   }
@@ -129,6 +133,8 @@ export default function NewRoutineScreen() {
               </PressableScale>
             ))}
           </View>
+
+          {done && !hasAny(d) ? <GhostBtn label="가져온 운동으로 채우기" onPress={() => { haptic.success(); change(() => done); }} style={{ marginTop: 14 }} /> : null}
 
           {d.days.slice(0, d.n).map((x, i) => {
             const exs = x.ids.flatMap((id) => exById(id) ?? []);

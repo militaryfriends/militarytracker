@@ -41,19 +41,44 @@ export const SCREENS_SRC = `async function mtScreens(files, o, on) {
     for (var i = 0; i < a.length; i++) a[i] = p[i * 4] * 0.3 + p[i * 4 + 1] * 0.6 + p[i * 4 + 2] * 0.1;
     return a;
   }
-  // 두 장면의 차이(0~255). b 를 by 줄 밀었을 때, 겹치는 줄만
-  function diff(a, b, by) {
-    var y0 = Math.max(TOP, TOP - by), y1 = Math.min(BOT, BOT - by), s = 0, c = 0;
-    for (var y = y0; y < y1; y++) { var ra = (y + by) * SW, rb = y * SW; for (var x = 0; x < SW; x++) { s += Math.abs(a[ra + x] - b[rb + x]); c++; } }
+  // 두 장면에서 눈에 띄게 달라진 칸 : 압축 찌꺼기는 빼고. 몇 칸인지와 맨 위 · 맨 아래 줄(동떨어진 한두 칸은 찌꺼기다 : 여섯 줄 안에 셋은 있어야 줄로 친다)
+  function changed(a, b) {
+    var c = 0, n = [], y0 = -1, y1 = -1;
+    for (var y = TOP; y < BOT; y++) { var k = 0; for (var x = 0; x < SW; x++) if (Math.abs(a[y * SW + x] - b[y * SW + x]) > 12) k++; n.push(k); c += k; }
+    var six = function (i) { var s = 0; for (var j = i; j < i + 6; j++) s += n[j] || 0; return s >= 3; };
+    for (var i = 0; i < n.length && y0 < 0; i++) if (n[i] && six(i)) y0 = TOP + i;
+    for (var e = n.length - 1; e >= 0 && y1 < 0; e--) if (n[e] && six(Math.max(0, e - 5))) y1 = TOP + e + 1;
+    return { c: y0 < 0 ? 0 : c, y0: y0, y1: y1 };
+  }
+  // y0 ~ y1 줄에서 b 를 by 줄 밀었을 때의 차이(0~255)
+  function diff(a, b, by, y0, y1) {
+    var f = Math.max(y0, y0 - by), t = Math.min(y1, y1 - by), s = 0, c = 0;
+    for (var y = f; y < t; y++) { var ra = (y + by) * SW, rb = y * SW; for (var x = 0; x < SW; x++) { s += Math.abs(a[ra + x] - b[rb + x]); c++; } }
+    return c ? s / c : 255;
+  }
+  // 반 줄 더 밀었을 때 : 밀린 만큼이 줄 높이로 딱 떨어지지 않으면 글자 가장자리가 어긋나 다른 화면으로 보인다
+  function half(a, b, by, y0, y1) {
+    var f = Math.max(y0, y0 - by), t = Math.min(y1, y1 - by) - 1, s = 0, c = 0;
+    for (var y = f; y < t; y++) { var ra = (y + by) * SW, rb = y * SW; for (var x = 0; x < SW; x++) { s += Math.abs((a[ra + x] + a[ra + SW + x]) / 2 - b[rb + x]); c++; } }
     return c ? s / c : 255;
   }
   // 얼굴 없는 빈 화면끼리는 어디로 밀어도 맞는다 : 글자가 있는 줄의 세기로 견준다
-  function busy(a) { var s = 0, c = 0; for (var y = TOP + 1; y < BOT; y++) for (var x = 0; x < SW; x++) { s += Math.abs(a[y * SW + x] - a[(y - 1) * SW + x]); c++; } return s / c; }
+  function busy(a, y0, y1) { var s = 0, c = 0; for (var y = y0 + 1; y < y1; y++) for (var x = 0; x < SW; x++) { s += Math.abs(a[y * SW + x] - a[(y - 1) * SW + x]); c++; } return c ? s / c : 0; }
+  // a 에서 b 로 얼마나 밀렸나. at null 이면 다른 화면이다(넘겼거나, 그 자리에서 내용이 바뀌었다). room: 움직이는 곳의 높이
+  //  : 달력이나 종목 이름이 위에 붙어 있고 아래 목록만 움직이는 앱이 많다 : 달라진 줄 사이에서만 견준다
+  //  : 달력에서 날을 바꾸면 숫자 몇 개만 달라진다 : 달라진 칸이 몇 개뿐이면(흐르는 초시계) 같은 화면으로 본다
   function moved(a, b) {
-    var still = diff(a, b, 0), best = still, at = 0, room = Math.round((BOT - TOP) * 0.72), lim = Math.max(1.2, Math.min(busy(a), busy(b)) * 0.55);
-    if (still < 0.8) return { at: 0, same: true };
-    for (var d = 1; d <= room; d++) { var u = diff(a, b, d), v = diff(a, b, -d); if (u < best) { best = u; at = d; } if (v < best) { best = v; at = -d; } }
-    return best <= lim ? { at: at, same: false } : { at: null, same: false };
+    var d = changed(a, b), h = d.y1 - d.y0;
+    if (d.c < 14) return { at: 0, same: true, room: BOT - TOP };
+    if (h < 24) return { at: null, same: false, room: BOT - TOP };
+    var still = diff(a, b, 0, d.y0, d.y1), best = still, at = 0, far = Math.round(h * 0.72), lim = Math.max(1.2, Math.min(busy(a, d.y0, d.y1), busy(b, d.y0, d.y1)) * 0.55);
+    var all = [];
+    for (var k = 1; k <= far; k++) { var u = diff(a, b, k, d.y0, d.y1), v = diff(a, b, -k, d.y0, d.y1); all.push([k, u], [-k, v]); if (u < best) { best = u; at = k; } if (v < best) { best = v; at = -k; } }
+    if (at) best = Math.min(best, half(a, b, at, d.y0, d.y1), half(a, b, at - 1, d.y0, d.y1));
+    if (!at || best > lim) return { at: null, same: false, room: h };
+    // 종목마다 세트 줄의 모양이 같아 엉뚱한 자리에도 거의 맞는다 : 맞는 자리가 둘이면 얼마나 밀렸는지 모른다(twin)
+    var twin = all.some(function (x) { return Math.abs(x[0] - at) > 8 && x[1] <= lim && x[1] <= best * 3.5; });
+    return { at: at, same: false, room: h, twin: twin };
   }
   // 아무것도 안 그려진 장면(첫 장면이 늦게 그려지는 폰이 있다)
   function blank(a) { var lo = 255, hi = 0; for (var i = TOP * SW; i < BOT * SW; i++) { if (a[i] < lo) lo = a[i]; if (a[i] > hi) hi = a[i]; } return hi - lo < 6; }
@@ -73,8 +98,8 @@ export const SCREENS_SRC = `async function mtScreens(files, o, on) {
       if (!isFinite(v.duration)) { await seek(v, 1e7); }
       var len = v.duration, W = v.videoWidth, H = v.videoHeight;
       if (!W || !H || !isFinite(len) || len <= 0) { failed++; return; }
-      var step = Math.max(0.25, len / 1500), room = BOT - TOP, kept = null, keptT = 0, near = 0, prev = null, wait = 0;
-      var keep = function (a, t) { give(jpeg(v, 0, 0, W, H), t); kept = a; keptT = near = t; wait = 0; };
+      var step = Math.max(0.25, len / 1500), kept = null, keptT = 0, near = 0, far = 0, was = 0, prev = null, wait = 0;
+      var keep = function (a, t) { give(jpeg(v, 0, 0, W, H), t); kept = a; keptT = near = t; far = was = 0; wait = 0; };
       for (var t = 0; t <= len + 0.001 && !cut; t += step) {
         if (o.stop && o.stop()) return;
         var cur = await shot(v, Math.min(t, Math.max(0, len - 0.05)));
@@ -82,18 +107,32 @@ export const SCREENS_SRC = `async function mtScreens(files, o, on) {
         if (blank(cur)) continue;
         if (!kept) { keep(cur, t); prev = cur; continue; }
         var m = moved(kept, cur);
+        // 고른 장면에서 잰 것과 바로 앞 장면에서 이어 잰 것이 다르면 엉뚱한 자리에 맞은 것이다 : 마지막으로 맞았던 장면부터 다시 잇는다
+        if (m.at !== null && prev && near > keptT) {
+          var g1 = moved(prev, cur);
+          if (g1.at !== null && Math.abs(was + g1.at - m.at) > 12) {
+            if (far >= 0.12) { var n1 = await shot(v, near); t = near; keep(n1, t); prev = n1; t -= step * 0.5; } else { keep(cur, t); prev = cur; }
+            continue;
+          }
+        }
         if (m.at === null) {
           // 휙 넘긴 곳 : 그 사이 시각으로 돌아가 아직 겹치는 장면을 찾는다(줄이 빠지지 않게)
           var lo = near, hi = t, hit = null;
           for (var i = 0; i < 6 && hi - lo > 0.015; i++) {
             var mid = (lo + hi) / 2, f = await shot(v, mid), g = moved(kept, f);
-            if (g.at === null) hi = mid; else { lo = mid; hit = { t: mid, a: f, at: Math.abs(g.at) }; if (hit.at >= room * 0.5) break; }
+            if (g.at === null) hi = mid; else { lo = mid; hit = { t: mid, a: f, at: Math.abs(g.at), room: g.room }; if (hit.at >= g.room * 0.5) break; }
           }
-          if (hit && hit.at >= room * 0.12) { await shot(v, hit.t); keep(hit.a, hit.t); prev = hit.a; t = hit.t - step * 0.5; continue; }
+          // 사이에 맞는 장면이 없으면 마지막으로 맞았던 장면이라도 : 거기까지는 이어진다
+          if (!hit && near > keptT && far >= 0.12) { var w = await shot(v, near); hit = { t: near, a: w, at: 1, room: 1 }; }
+          if (hit && hit.at >= hit.room * 0.12) { await shot(v, hit.t); keep(hit.a, hit.t); prev = hit.a; t = hit.t - step * 0.5; continue; }
           cur = await shot(v, Math.min(t, Math.max(0, len - 0.05)));
           // 다른 화면으로 넘어가는 중이면 멈출 때까지 0.75초만 기다린다
-          if (prev && diff(prev, cur, 0) >= 1.5 && wait < 3 && t + step < len) wait++; else keep(cur, t);
-        } else { near = t; wait = 0; if (Math.abs(m.at) >= room * 0.5) keep(cur, t); }
+          if (prev && changed(prev, cur).c >= 40 && wait < 3 && t + step < len) wait++; else keep(cur, t);
+        } else {
+          near = t; far = Math.abs(m.at) / m.room; was = m.at; wait = 0;
+          // 얼마나 밀렸는지 모르면(twin) 움직이는 동안은 본 장면마다 고른다 : 몇 장 더 보내는 것이 세트를 빠뜨리는 것보다 낫다
+          if (Math.abs(m.at) >= m.room * 0.5 || (m.twin && prev && changed(prev, cur).c >= 40)) keep(cur, t);
+        }
         prev = cur;
       }
       if (kept && !cut) { var z = await shot(v, Math.max(0, len - 0.05)), e = moved(kept, z); if (!blank(z) && (e.at === null || Math.abs(e.at) >= 6)) give(jpeg(v, 0, 0, W, H), len); }
@@ -127,5 +166,5 @@ export const SCREENS_SRC = `async function mtScreens(files, o, on) {
     on({ type: 'file', i: i, of: files.length });
     if (/^video[/]/.test(files[i].type) || /[.](mp4|mov|m4v|webm)$/i.test(files[i].name || '')) await video(files[i]); else await photo(files[i]);
   }
-  return { n: n, cut: cut, failed: failed };
+  return { n: n, cut: cut, failed: failed, files: files.slice(0, 60).map(function (f) { return { name: String(f.name || '').slice(0, 120), mod: Number(f.lastModified) || 0 }; }) };
 }`;

@@ -96,6 +96,9 @@ export function slotCandidates(slot: Slot, level: 1 | 2 | 3, place: Place, kit?:
       // 같은 세부 타겟 → 같은 밀기 · 당기기 → 나머지 순
       const score = (id: string) => { const e = exById(id)!; return (e.g === ref.g ? 0 : 2) + (e.ppl === ref.ppl ? 0 : 1); };
       ok = pool.sort((a, b) => score(a) - score(b));
+      // 기구가 하나도 없는 집에는 등 종목이 없어 '홈 풀' 날에도 등이 통째로 빠졌다(2027-01-02 전수 점검) — 영상이 있는 맨몸 등 종목이라도 넣는다.
+      // 엎드려 랫풀다운 · 수건 로우 · 문틀 로우는 영상이 올라오면 autoJoin 으로 먼저 들어온다
+      if (!ok.length && ref.part === 'back') ok = BW_BY_PART.back.filter((id) => isAuto(id) && usable(id));
     }
   }
   // 영상 있는 종목을 앞으로 — 같은 그룹 안에서는 원래 순서(정석 우선) 유지
@@ -176,7 +179,7 @@ function fillShortDays(days: PlanDay[], templates: DayTemplate[], o: TplOpts): P
       const e = exById(id);
       // 쉬운 대체를 권할 사람에게는 일반 푸시업 변형을 넣지 않고, 그 밖의 사람에게는 무릎 푸시업을 넣지 않는다(12/23)
       if (o.easy ? EASY_SKIP.has(id) : EASY_ONLY.has(id)) return false;
-      return !!e && !hasSimilar(ids, id) && e.pl.includes(o.place) && !DANGER.has(id) && canDo(id, o.kit!)
+      return !!e && isAuto(id) && !hasSimilar(ids, id) && e.pl.includes(o.place) && !DANGER.has(id) && canDo(id, o.kit!)
         && e.lv <= Math.min(o.level, 2) && !(LUMBAR.has(id) && lumbar);
     };
     for (let guard = 0; ids.length < need && guard < 4; guard++) {
@@ -197,7 +200,7 @@ function fillShortDays(days: PlanDay[], templates: DayTemplate[], o: TplOpts): P
 /** 기구가 모자란 날을 채우는 부위별 쉬운 맨몸 종목(앞이 우선) — 전부 종목표에 있는 lv 1 · 2 종목 */
 export const BW_BY_PART: Record<string, string[]> = {
   chest: ['kneepushup', 'pushup', 'inclinepushup', 'widepushup'],
-  back: ['invertedrow', 'backext', 'negativepullup'],
+  back: ['invertedrow', 'backext', 'negativepullup', 'superman'],
   shoulders: ['pikepushupsh'],
   triceps: ['benchdip', 'diamondpushuptri'],
   biceps: ['chinup'],
@@ -304,12 +307,14 @@ export function conformToTemplates(ai: Plan, p: UserProfile): Plan {
   const templates = splitFor(p);
   const kit = kitOf(p);
   const easy = easyOf(p);
-  const base = planFromTemplates(templates, { level, place: p.env, perDay, kit, easy });
+  const o = { level, place: p.env, perDay, kit, easy };
+  // 빈 날까지 템플릿과 같은 차례로 — AI 의 날도 같은 차례라 그대로 짝이 맞는다
+  const base = templateDays(templates, o);
   const weekly = new Set<string>();
   const days: PlanDay[] = base.map((bd, di) => {
-    const t = templates.find((x) => x.id === bd.id);
-    // 맨몸 전신 날(기구가 없어 원래 슬롯이 다 빈 날)은 템플릿이 없다 — 정석 그대로 둔다
-    if (!t) return bd;
+    const t = templates[di];
+    // 맨몸 전신 날(기구가 없어 원래 슬롯이 다 빈 날)은 템플릿의 칸이 없다 — 정석 그대로 둔다
+    if (bd.id !== t.id || !bd.ids.length) return bd;
     const aiIds = new Set(ai.days[di]?.ids ?? []);
     const slots = t.slots.filter((sl) => !sl.optional || perDay > 5).slice(0, perDay);
     let lumbar = false;
@@ -326,7 +331,8 @@ export function conformToTemplates(ai: Plan, p: UserProfile): Plan {
     });
     return { ...bd, ids };
   });
-  return { ...ai, days: addFocus(days.filter((d) => d.ids.length > 0), p.goal === 'habit' ? undefined : p.focus, p.env, kit, level) };
+  // 가진 기구로 칸이 많이 빠진 날은 정석(buildLocalPlan)과 같이 채운다 — AI 구성만 하루 2종목으로 끝나는 날이 있었다(2027-01-02)
+  return { ...ai, days: fillShortDays(addFocus(days, p.goal === 'habit' ? undefined : p.focus, p.env, kit, level), templates, o).filter((d) => d.ids.length > 0) };
 }
 
 const str = (v: unknown, max: number): string => (typeof v === 'string' ? v.trim().slice(0, max) : '');

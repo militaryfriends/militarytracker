@@ -7,9 +7,11 @@
  */
 import { parseCsv } from './csvText';
 
-export interface RawSet { w: number; r: number; /** 초 */ s?: number; /** 화면에 적힌 세트 번호 — 겹친 화면을 이을 때 쓴다 */ no?: number }
-export interface RawEx { name: string; sets: RawSet[]; /** 세트마다의 숫자는 없고 몇 세트인지만 아는 경우 */ count?: number; vol?: number }
-export interface RawDay { /** YYYY-MM-DD, 모르면 null */ date: string | null; title?: string; min?: number; /** 끝난 시각(ISO) */ end?: string; exs: RawEx[] }
+export interface RawSet { w: number; r: number; /** 초 */ s?: number; /** 화면에 적힌 세트 번호 — 겹친 화면을 이을 때 쓴다 */ no?: number; /** 무게가 안 적혀 있다 — 맨몸(0)과 다르다 */ nw?: true; /** 거리 */ km?: number }
+export interface RawEx { name: string; sets: RawSet[]; /** 세트마다의 숫자는 없고 몇 세트인지만 아는 경우 */ count?: number; vol?: number; /** 이 종목만 단위가 다르다 */ unit?: 'kg' | 'lb'; /** '60kg x 10회 x 3세트' 요약 한 줄을 펼친 것 — 자세한 세트가 있으면 그쪽을 쓴다 */ sum?: true }
+/** 유산소 한 번 — 적힌 것만 */
+export interface RawCardio { name: string; min: number; km?: number; kmh?: number; inc?: number; lv?: number; watt?: number }
+export interface RawDay { /** YYYY-MM-DD, 모르면 null */ date: string | null; title?: string; min?: number; /** 끝난 시각(ISO) */ end?: string; /** 날짜가 '3일 전' 처럼 말로 적혀 있었다 */ rel?: true; exs: RawEx[]; cardio?: RawCardio[]; /** 그날 적힌 몸무게(단위는 이 묶음의 단위) */ bw?: number }
 export interface RawImport { days: RawDay[]; /** 파일에 적힌 무게 단위. 안 적혀 있으면 null */ unit: 'kg' | 'lb' | null; /** 읽지 못한 줄 */ skipped: string[] }
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -24,7 +26,71 @@ export function nearYear(m: number, d: number, today: string): string | null {
   return now && now <= today ? now : ymd(y - 1, m, d);
 }
 
+const MON_EN = 'Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?';
+const DAY_EN = '(?:sun|mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?)(?:day)?';
+/** 줄 앞의 영어 날짜 — 'Tuesday, January 9, 2027' · '20th March' */
+const DATE_EN = new RegExp(`^(?:${DAY_EN},?\\s+)?(?:(?:${MON_EN})\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:${MON_EN}))\\b,?(?:\\s+\\d{4})?`, 'i');
 const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+// ─── 말로 적힌 날짜 · 안 적힌 해 ───────────────────────────────────────────
+const WD: readonly RegExp[] = ['일|日|天', '월|月|一', '화|火|二', '수|水|三', '목|木|四', '금|金|五', '토|土|六']
+  .map((x, i) => new RegExp(`(?:^|[\\s,.·(\\[])(?:${x})(?=$|[\\s,.·)\\]])|(?:${x})요일|(?:${x})曜|(?:周|星期|週)(?:${x})|\\b${['sun', 'mon', 'tues?', 'wed(?:nes)?', 'thu(?:rs?)?', 'fri', 'sat(?:ur)?'][i]}(?:day)?\\b`, 'i'));
+/** 적힌 요일(0=일). '28일' · '229일 전' 의 '일'은 요일이 아니다 */
+export function weekdayIn(raw: string): number | null {
+  const s = raw.replace(/\d+\s*(?:년|월|일|주|개월|시간|분|초|年|月|日|天|時間|小时|分)(?:\s*전|前)?/g, ' ');
+  const i = WD.findIndex((re) => re.test(s));
+  return i < 0 ? null : i;
+}
+const dayOf = (at: number) => { const x = new Date(at); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`; };
+const wdOf = (date: string) => { const [y, m, d] = date.split('-').map(Number); return new Date(y, m - 1, d).getDay(); };
+/** '오늘' · '어제' · '3일 전' · '2 hours ago' · 'Monday' → 그 날짜. shot: 화면을 찍은 때. '2주 전' · '지난달' 처럼 하루로 못 정하는 말은 null */
+export function relDate(raw: string, shot: number): string | null {
+  const s = raw.trim().toLowerCase(), base = dayOf(shot);
+  if (/^(오늘|today|今日|今天)/.test(s) || /방금|just now|たった今|刚刚/.test(s)) return base;
+  if (/^(어제|yesterday|昨日|昨天)/.test(s)) return shift(base, -1);
+  if (/^(그저께|그제|一昨日|前天)/.test(s)) return shift(base, -2);
+  let m = /(\d+)\s*(?:일\s*전|days?\s*ago|d\s*ago|日前|天前)/.exec(s);
+  if (m) return +m[1] <= 3700 ? shift(base, -Number(m[1])) : null;
+  if (/^an? day ago/.test(s)) return shift(base, -1);
+  m = /(\d+|an?)\s*(시간\s*전|h(?:ou)?rs?\s*ago|h\s*ago|時間前|小时前|분\s*전|min(?:ute)?s?\s*ago|m\s*ago|分前|分钟前)/.exec(s);
+  if (m) return dayOf(shot - (Number(m[1]) || 1) * (/^(시|h|時|小)/.test(m[2]) ? 3_600_000 : 60_000));
+  const wd = /\d|지난|last|先週|上/.test(s) ? null : weekdayIn(s);
+  return wd === null ? null : shift(base, -(((wdOf(base) - wd + 7) % 7) || 7));
+}
+
+export interface WhenBits { y?: number | null; m?: number | null; d?: number | null; /** 적힌 글자 그대로 */ when?: string }
+/**
+ * 적힌 날짜들(위에서 아래로) → 날짜. 해가 안 적힌 앱이 많다(플랜핏 '07.31.' · StrongLifts 'Mon, Jan 21').
+ *  · 요일이 적혀 있으면 그 요일이 맞는 가장 가까운 해 · '229일 전'이 같이 적혀 있으면 그것으로
+ *  · 없으면 가장 가까운 지난 그날. 다만 기록이 한 방향으로 이어지는데(최근 → 옛날) 갑자기 반년쯤 앞으로 뛰면 해가 바뀐 것이다
+ */
+export function datesIn(list: readonly WhenBits[], today: string, shot: number): (string | null)[] {
+  const soft: boolean[] = [];
+  const out = list.map((x, i) => {
+    const say = x.when ?? '';
+    if (!x.m || !x.d) return relDate(say, shot);
+    const rel = relDate(say.replace(/^.*?(?=\d+\s*(?:일\s*전|days?\s*ago))/i, ''), shot);
+    const near = nearYear(x.m, x.d, today);
+    // 해는 글자로 적혀 있을 때만 믿는다 — 안 적힌 해를 AI 가 채워 넣는 일이 있다
+    if (x.y && (!say || say.includes(String(x.y)) || new RegExp(`(?:^|\\D)${pad(x.y % 100)}\\s*[./년-]\\s*\\d`).test(say))) return ymd(x.y < 100 ? 2000 + x.y : x.y, x.m, x.d);
+    if (rel && near && rel.slice(5) === near.slice(5)) return rel;
+    const wd = weekdayIn(say);
+    if (wd !== null && near) for (let y = +near.slice(0, 4), k = 0; k < 8; k++, y--) { const c = ymd(y, x.m, x.d); if (c && c <= today && wdOf(c) === wd) return c; }
+    soft[i] = true;
+    return near;
+  });
+  const gap = (a: string, b: string) => (Date.parse(a) - Date.parse(b)) / 86_400_000;
+  const seq = out.flatMap((x, i) => (x ? [i] : []));
+  let down = 0, up = 0;
+  seq.forEach((i, k) => { if (!k) return; const g = gap(out[i]!, out[seq[k - 1]]!); if (g < 0) down++; else if (g > 0) up++; });
+  const go = down >= 3 && down >= up * 2 ? seq : up >= 3 && up >= down * 2 ? [...seq].reverse() : [];
+  let last: string | null = null;
+  for (const i of go) {
+    while (soft[i] && last && gap(out[i]!, last) > 150) { const c: string | null = ymd(+out[i]!.slice(0, 4) - 1, +out[i]!.slice(5, 7), +out[i]!.slice(8)); if (!c) break; out[i] = c; }
+    last = out[i]!;
+  }
+  return out.map((x) => (x && x <= today ? x : null));
+}
 
 /** 날짜(와 시각) 글자 → 날짜 · 시각(ms). 시각이 없으면 at 이 null */
 export function readWhen(raw: string, today: string): { date: string; at: number | null } | null {
@@ -45,7 +111,10 @@ export function readWhen(raw: string, today: string): { date: string; at: number
   // 26.12.30
   if (!date && (m = /^(\d{2})[/.-](\d{1,2})[/.-](\d{1,2})(?!\d)/.exec(s))) date = ymd(2000 + +m[1], +m[2], +m[3]);
   if (!date && (m = /(\d{1,2})\s*월\s*(\d{1,2})\s*일/.exec(s))) date = nearYear(+m[1], +m[2], today);
-  if (!date && (m = /^(\d{1,2})\s*[/.]\s*(\d{1,2})(?![\d/.])/.exec(s)) && +m[1] >= 1 && +m[1] <= 12) date = nearYear(+m[1], +m[2], today);
+  // 'Tuesday, January 9' · '22nd March' — 줄 전체가 날짜일 때만('Bench Press Mar 5' 같은 줄은 아니다)
+  if (!date && (m = new RegExp(`^(?:${DAY_EN},?\\s+)?(${MON_EN})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?![\\d:])`, 'i').exec(s))) date = nearYear(MON.indexOf(m[1].slice(0, 3).toLowerCase()) + 1, +m[2], today);
+  if (!date && (m = new RegExp(`^(?:${DAY_EN},?\\s+)?(\\d{1,2})(?:st|nd|rd|th)?\\s+(${MON_EN})\\b`, 'i').exec(s))) date = nearYear(MON.indexOf(m[2].slice(0, 3).toLowerCase()) + 1, +m[1], today);
+  if (!date && (m = /^(\d{1,2})\s*[/.]\s*(\d{1,2})(?!\d|[/.]\s*\d)/.exec(s)) && +m[1] >= 1 && +m[1] <= 12) date = nearYear(+m[1], +m[2], today);
   if (!date) return null;
   const c = /(오전|오후|am|pm)?\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(am|pm)?/i.exec(s);
   if (!c) return { date, at: null };
@@ -93,7 +162,8 @@ const COLS = {
   n: [/^set_index$/, /^set( order| number)?$/, /^sets$/, /^세트/],
   s: [/^duration_seconds$/, /^seconds$/, /^duration\s*\(s\)$/, /^time$/, /^시간\s*\(초\)$/, /^초$/],
   min: [/^duration$/, /^duration\s*\(sec\)$/, /^운동\s?시간/],
-  dist: [/^distance/, /^거리/],
+  dist: [/^distance(?![ _]unit)/, /^거리(?!\s*단위)/],
+  du: [/^distance[ _]unit/, /^거리 단위/],
 } as const;
 type Col = keyof typeof COLS;
 
@@ -111,7 +181,7 @@ export function readCsv(text: string, today: string): RawImport | null {
   const names = (r: string[]) => r.map((h) => h.trim().toLowerCase());
   const find = (h: string[], c: Col) => { for (const re of COLS[c]) { const i = h.findIndex((x) => re.test(x)); if (i >= 0) return i; } return -1; };
   const at = rows.slice(0, 5).findIndex((r) => { const h = names(r); return find(h, 'date') >= 0 && find(h, 'ex') >= 0 && (find(h, 'r') >= 0 || find(h, 'n') >= 0 || find(h, 's') >= 0); });
-  if (at < 0) return null;
+  if (at < 0) return bodyCsv(rows, today);
   const head = names(rows[at]);
   const col = Object.fromEntries((Object.keys(COLS) as Col[]).map((c) => [c, find(head, c)])) as Record<Col, number>;
   const unitCol = head[col.w] ?? '';
@@ -139,8 +209,10 @@ export function readCsv(text: string, today: string): RawImport | null {
       days.set(key, day);
     }
     const w = numOf(cell('w')) ?? 0, rep = numOf(cell('r')) ?? 0, s = seconds(cell('s')) ?? 0;
+    const far = numOf(cell('dist')) ?? 0, by = `${head[col.dist] ?? ''} ${cell('du') ?? ''}`.toLowerCase();
+    const km = !far ? 0 : /mi/.test(by) ? far * 1.609344 : /km|킬로/.test(by) ? far : /\(m\)|meter|_m\b| m$/.test(by) ? far / 1000 : 0;
     const list = day.raw.get(name) ?? [];
-    day.raw.set(name, [...list, { i: numOf(order), set: { w, r: rep, ...(s > 0 ? { s } : {}) } }]);
+    day.raw.set(name, [...list, { i: numOf(order), set: { w, r: rep, ...(s > 0 ? { s } : {}), ...(km > 0 ? { km: Math.round(km * 100) / 100 } : {}) } }]);
   }
   const plural = /^sets$|세트\s?수/.test(head[col.n] ?? '');
   return {
@@ -156,6 +228,26 @@ export function readCsv(text: string, today: string): RawImport | null {
   };
 }
 
+/** 몸무게 표 — Hevy 몸 기록 · 체중계 앱 · FitNotes 의 Body(잰 것 · 값 · 단위가 따로인 표) */
+function bodyCsv(rows: readonly string[][], today: string): RawImport | null {
+  const low = (r: readonly string[]) => r.map((h) => h.trim().toLowerCase());
+  const DATE = /^(?:date|날짜|일자|측정\s?일|start_time|create_time|time of measurement|time|timestamp)|(?:^|\.)(?:create|start)_time$|^date/, KG = /^(?:body ?)?weight(?:$|[ _(])|(?:^|\.)weight$|^(?:체중|몸무게)/;
+  const at = rows.slice(0, 5).findIndex((r) => { const h = low(r); return h.some((x) => DATE.test(x)) && (h.some((x) => KG.test(x)) || (h.includes('measurement') && h.includes('value'))); });
+  if (at < 0) return null;
+  const h = low(rows[at]), d = h.findIndex((x) => DATE.test(x)), kind = h.indexOf('measurement');
+  const w = kind >= 0 ? h.indexOf('value') : h.findIndex((x) => KG.test(x)), u = h.findIndex((x) => /^(?:weight[ _])?unit/.test(x));
+  let unit: RawImport['unit'] = /kg/.test(h[w]) ? 'kg' : /lb/.test(h[w]) ? 'lb' : null;
+  const by = new Map<string, number>();
+  for (const r of rows.slice(at + 1)) {
+    if (kind >= 0 && !/^(?:body ?)?weight$|체중|몸무게/i.test(r[kind]?.trim() ?? '')) continue;
+    const when = readWhen(r[d] ?? '', today), v = numOf(r[w]);
+    if (!when || when.date > today || !v || v < 20 || v > 600) continue;
+    if (u >= 0 && !unit) unit = /^lb|^pound/i.test(r[u]?.trim() ?? '') ? 'lb' : /^k/i.test(r[u]?.trim() ?? '') ? 'kg' : null;
+    by.set(when.date, v);
+  }
+  return by.size ? { unit, skipped: [], days: [...by.entries()].map(([date, bw]) => ({ date, exs: [], bw })) } : null;
+}
+
 // ─── 글 ────────────────────────────────────────────────────────────────────
 const N = '(\\d+(?:[.,]\\d+)?)';
 const KG = '(?:kgs?|키로|킬로(?:그램)?|㎏)';
@@ -165,7 +257,16 @@ const SET = '(?:세트|셋트|셋|sets?)';
 const SEC = '(?:초|secs?|s(?![a-z]))';
 const X = '\\s*[x×*✕X]\\s*';
 /** 세트 한 덩이 — 앞에 있는 것부터 맞춘다 */
-const TOKENS: readonly [RegExp, (m: RegExpExecArray) => { w: number; r: number; s?: number; n: number; lb?: boolean }][] = [
+const TOKENS: readonly [RegExp, (m: RegExpExecArray) => { w: number; r: number; s?: number; n: number; lb?: boolean; more?: number[] }][] = [
+  // 5x5 100kg · 3 x 10 @ 60kg — 세트 × 횟수, 그 뒤에 무게
+  [new RegExp(`^${N}${X}${N}(?:\\s*${REP})?(?:\\s*(?:@|at)\\s*|\\s+|(?<=[회개번s])\\s*)${N}\\s*(${KG}|${LB})(?!\\s*[x×*]?\\s*\\d)`, 'i'), (m) => ({ w: f(m[3]), lb: isLb(m[4]), r: f(m[2]), n: f(m[1]) })],
+  // 10 x 135 lbs · 10 reps @ 110 lb · 15회 40kg — 횟수가 앞에 온다
+  [new RegExp(`^${N}\\s*(?:${REP}\\s*(?:@|at|[x×*])?|[x×*✕X])\\s*${N}\\s*(${KG}|${LB})(?:\\s*[x×*,/·]?\\s*${N}\\s*${SET})?(?!\\s*[x×*]?\\s*\\d)`, 'i'), (m) => ({ w: f(m[2]), lb: isLb(m[3]), r: f(m[1]), n: f(m[4] ?? '1') })],
+  // 100kg - 12, 9, 7 · 60kg 10/8/6 · 60kg 12 10 8 — 무게 하나에 횟수가 이어진다
+  [new RegExp(`^${N}\\s*(${KG}|${LB})\\s*[-\\u2013:,x×]?\\s*(\\d+(?:\\s*${REP})?(?:\\s*[,/·-]\\s*\\d+(?![\\d.]|\\s*(?:${KG}|${LB}|${SET}|[x×*]))(?:\\s*${REP})?)+|\\d+(?:\\s+\\d+(?![\\d.]|\\s*(?:${KG}|${LB}|${SET}|[x×*]))){2,})`, 'i'),
+    (m) => { const l = (m[3].match(/\d+/g) ?? []).map(Number); return { w: f(m[1]), lb: isLb(m[2]), r: l[0], n: 1, more: l.slice(1) }; }],
+  // 60kg 5x5 · 60kg 10x3 · 60kg 3x10 — 횟수와 세트 가운데 큰 쪽이 횟수
+  [new RegExp(`^${N}\\s*(${KG}|${LB})\\s+${N}${X}${N}(?!\\s*(?:${SET}|${REP}|${KG}|${LB}|[x×*\\d]))`, 'i'), (m) => ({ w: f(m[1]), lb: isLb(m[2]), r: Math.max(f(m[3]), f(m[4])), n: Math.min(f(m[3]), f(m[4])) })],
   // 60kg x 10회 x 3세트 · 60kg 10회 3세트 · 60x10x3 · 60x10
   [new RegExp(`^${N}\\s*(${KG}|${LB})?${X}${N}\\s*${REP}?(?:${X}${N}\\s*${SET}?|\\s*${N}\\s*${SET})?`, 'i'), (m) => ({ w: f(m[1]), lb: isLb(m[2]), r: f(m[3]), n: f(m[4] ?? m[5] ?? '1') })],
   [new RegExp(`^${N}\\s*(${KG}|${LB})\\s*[,/·]?\\s*${N}\\s*${SEC}(?:\\s*[x×*,/·]?\\s*${N}\\s*${SET})?`, 'i'), (m) => ({ w: f(m[1]), lb: isLb(m[2]), r: 0, s: f(m[3]), n: f(m[4] ?? '1') })],
@@ -180,6 +281,11 @@ const isLb = (v: string | undefined) => !!v && new RegExp(`^${LB}$`, 'i').test(v
 /** 줄 앞의 번호 — '1세트' · '1.' · '#1' · '1)' · 'SET 1' */
 const LEAD = new RegExp(`^(?:#\\s*\\d+|\\d+\\s*${SET}\\s*[:.)]?|set\\s*\\d+\\s*[:.)]?|\\d+\\s*[.)]\\s+(?=\\d)|[-•·✓✔☑■▪*]+)\\s*`, 'i');
 
+/** '체중 72.5kg' · '몸무게: 72.5' — 줄 전체일 때만('체중 스쿼트 20회'는 종목이다) */
+const BODY = new RegExp(`^(?:체중|몸무게|공복\\s?(?:체중|몸무게)?|(?:body ?)?weight)\\s*[:：=]?\\s*(\\d{2,3}(?:[.,]\\d+)?)\\s*(${KG}|${LB})?\\.?$`, 'i');
+/** 날짜 뒤에 무게 하나만 — 체중을 적어 온 메모 */
+const ONLY_KG = new RegExp(`^(\\d{2,3}(?:[.,]\\d+)?)\\s*(${KG})$`, 'i');
+
 interface Got { sets: RawSet[]; lb: boolean; rest: string }
 /** 글 앞에서부터 세트를 읽는다. 남은 글이 있으면 rest */
 function readSets(text: string): Got {
@@ -190,9 +296,10 @@ function readSets(text: string): Got {
     // '60kg' 뒤에 10 · 8 · 6 처럼 횟수만 이어지면 무게는 그대로
     const hit = TOKENS.map(([re, make]) => { const m = re.exec(s); return m ? { m, v: make(m) } : null; }).find(Boolean);
     if (!hit) break;
-    const { w, r, s: sec, n, lb: l } = hit.v;
+    const { w, r, s: sec, n, lb: l, more } = hit.v;
     lb ||= !!l;
     for (let i = 0; i < Math.min(30, Math.max(1, Math.round(n))); i++) sets.push({ w, r, ...(sec ? { s: sec } : {}) });
+    for (const x of more ?? []) sets.push({ w, r: x });
     s = s.slice(hit.m[0].length);
   }
   return { sets, lb, rest: s.trim() };
@@ -209,8 +316,9 @@ function setAt(s: string): number {
 export function readText(text: string, today: string, known: (name: string) => 'load' | 'body' | null = () => null): RawImport {
   const days: RawDay[] = [];
   const skipped: string[] = [];
+  const whens: WhenBits[] = [];
   let day: RawDay | null = null, ex: RawEx | null = null, lb = false, kg = false;
-  const start = (date: string | null, title?: string) => { day = { date, ...(title ? { title } : {}), exs: [] }; days.push(day); ex = null; };
+  const start = (date: string | null, title?: string) => { day = { date, ...(title ? { title } : {}), exs: [] }; days.push(day); whens.push({}); ex = null; };
   const named = (name: string): RawEx => { if (!day) start(null); ex = { name, sets: [] }; day!.exs.push(ex); return ex; };
   for (const line of text.split(/\r?\n/)) {
     const raw = line.trim();
@@ -220,26 +328,37 @@ export function readText(text: string, today: string, known: (name: string) => '
     const ago = word === '오늘' ? 0 : word === '어제' ? 1 : word ? 2 : -1;
     const when = ago >= 0 ? { date: shift(today, -ago) } : setAt(raw) === 0 && !/^\d{1,4}\s*[-./년월]\s*\d/.test(raw) ? null : readWhen(raw, today);
     if (when && when.date <= today) {
-      const rest = raw.replace(/^(오늘|어제|그저께|그제)/, '').replace(/^\[?\s*(\d{2,4}\s*[-./년]\s*)?\d{1,2}\s*[-./월]\s*\d{1,2}\s*일?\.?/, '').replace(/(오전|오후)?\s*\d{1,2}:\d{2}(:\d{2})?/, '')
+      const rest = raw.replace(/^(오늘|어제|그저께|그제)/, '').replace(DATE_EN, '').replace(/^\[?\s*(\d{2,4}\s*[-./년]\s*)?\d{1,2}\s*[-./월]\s*\d{1,2}\s*일?\.?/, '').replace(/(오전|오후)?\s*\d{1,2}:\d{2}(:\d{2})?/, '')
         .replace(/[([]?\s*(월|화|수|목|금|토|일)(요일)?\s*[)\]]|^\s*(월|화|수|목|금|토|일)요일/, '').replace(/^[\s\])\-:,·|]+|[\s\-:,·|]+$/g, '');
-      const body = setAt(rest) >= 0;
+      const alone = ONLY_KG.exec(rest);
+      const body = setAt(rest) >= 0 || !!alone || BODY.test(rest);
       start(when.date, !body && rest && rest.length <= 40 ? rest : undefined);
+      const [y, m, d] = when.date.split('-').map(Number);
+      // 다른 해에 읽어도 같은 날이면 해가 적힌 것이다
+      whens[whens.length - 1] = ago >= 0 || readWhen(raw, shift(today, -800))?.date === when.date ? { y, m, d } : { m, d, when: raw.slice(0, 24) };
       if (!body) continue;
-      if (!take(rest)) skipped.push(raw);
+      if (!take(alone ? `체중 ${rest}` : rest)) skipped.push(raw);
       continue;
     }
     if (!take(raw)) skipped.push(raw);
   }
-  return { days: days.filter((d) => d.exs.some((e) => e.sets.length || e.count)), unit: kg ? 'kg' : lb ? 'lb' : null, skipped };
+  const [ty, tm, td] = today.split('-').map(Number);
+  datesIn(whens, today, new Date(ty, tm - 1, td, 12).getTime()).forEach((x, i) => { if (x) days[i].date = x; });
+  return { days: days.filter((d) => d.bw || d.exs.some((e) => e.sets.length || e.count)), unit: kg ? 'kg' : lb ? 'lb' : null, skipped };
 
   function take(raw: string): boolean {
     // '운동 종목이 아닌 머리말' — 총 볼륨 · 운동 시간
     const min = /^(?:총\s*)?(?:운동\s*)?시간\s*[:\s]\s*(.+)$/.exec(raw);
     if (min && day) { const v = minutes(min[1], false); if (v) { day.min = v; return true; } }
     if (/^(총|합계|볼륨|칼로리|메모|휴식)/.test(raw)) return true;
-    const s = raw.replace(LEAD, '');
+    const body = BODY.exec(raw);
+    if (body) { if (!day) start(null); day!.bw = f(body[1]); if (isLb(body[2])) lb = true; else if (body[2]) kg = true; return true; }
+    const s = raw.replace(LEAD, '')
+      // '2kg 오른팔 20개' — 어느 쪽인지는 적을 자리가 없다
+      .replace(new RegExp(`(\\d\\s*(?:${KG}|${LB}))\\s*(?:오른|왼|양|한)\\s*(?:팔|손|다리|발|쪽)\\s*(?=\\d)`, 'gi'), '$1 ')
+      .replace(/^(?:빈\s*(?:봉|바)|맨몸|무중량)\s*(?=\d+\s*(?:회|개|번))/, '');
     const at = setAt(s);
-    const unit = (t: string) => { if (new RegExp(`\\d\\s*${KG}`, 'i').test(t)) kg = true; };
+    const unit = (t: string, l: boolean) => { const k = new RegExp(`\\d\\s*${KG}`, 'i').test(t); lb ||= l; kg ||= k; if (ex && (l || k)) ex.unit = l ? 'lb' : 'kg'; };
     if (at === 0) {
       const g = readSets(s);
       if (!ex || (g.rest && !/^[()\d\s,.~/-]*$/.test(g.rest))) {
@@ -247,7 +366,7 @@ export function readText(text: string, today: string, known: (name: string) => '
         if (!g.rest || /^\d/.test(g.rest)) return false;
         named(g.rest.replace(/[:\-–]+$/, '').trim()).sets.push(...g.sets);
       } else ex.sets.push(...g.sets);
-      lb ||= g.lb; unit(s);
+      unit(s, g.lb);
       return true;
     }
     if (at > 0) {
@@ -258,11 +377,11 @@ export function readText(text: string, today: string, known: (name: string) => '
       const n = new RegExp(`^(.*?)\\s*${N}\\s*${SET}$`, 'i').exec(name);
       const sets = n && g.sets.length === 1 ? Array.from({ length: Math.min(30, f(n[2])) }, () => ({ ...g.sets[0] })) : g.sets;
       named(n ? n[1].trim() : name).sets.push(...sets);
-      lb ||= g.lb; unit(s);
+      unit(s, g.lb);
       return true;
     }
     // 이름 뒤에 숫자만 — '풀업 10 8 6' · '벤치프레스 60 10'
-    const bare = /^(.*?[A-Za-z가-힣)])\s+((?:\d+(?:\.\d+)?[\s,/]*)+)$/.exec(s);
+    const bare = /^(.*?[A-Za-z가-힣)])\s*(?:\s|[-–:]\s*(?=\d))((?:\d+(?:\.\d+)?[\s,/]*)+)$/.exec(s);
     if (bare) {
       const kind = known(bare[1]);
       const nums = bare[2].split(/[\s,/]+/).filter(Boolean).map(Number);
