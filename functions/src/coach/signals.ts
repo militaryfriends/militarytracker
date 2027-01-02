@@ -9,6 +9,8 @@
  * 기준값은 초안 — 평가셋(scripts/coach-eval)으로 다듬는다.
  */
 
+import { askedExercises } from './talk';
+import { suggestNext } from '../engine/progression';
 import { EX_META } from './catalog';
 import { bodyLines, type BodyIn } from './body';
 import { checkinDue } from './checkin';
@@ -25,7 +27,9 @@ export interface SigLog {
   totalSets: number;
   /** 유산소(-2) · PT(-3) · 루틴(0~) — 없으면 루틴으로 본다 */
   dayIdx?: number;
-  /** 실제로 한 시간(초) — 유산소 줄에만 쓴다 */
+  /** 그날 루틴의 이름 */
+  dayName?: string;
+  /** 실제로 한 시간(초) */
   durationSec?: number;
   exercises: { id: string; best?: { w: number; r: number }; sets?: { w: number; r: number }[]; cardio?: CardioDone }[];
 }
@@ -73,6 +77,8 @@ export interface SignalInput {
   lastCheckinMonth?: number;
   /** 종목 id → 이름 (앱이 보낸다, 글자만). 없으면 서버 종목표(EX_META)의 한국어 이름 */
   exNames: Record<string, string>;
+  /** 이 회원이 루틴에서 그 종목을 하는 세트 수(record.setsFor) — 없으면 종목 표의 수. 표의 수를 '목표' 로 적어 회원이 정한 4세트를 3세트라고 말했다(1/3) */
+  setsOf?: (id: string) => number | null;
   /** 프로필의 장소 · 가진 기구(12/14) — 없으면 줄을 안 만든다 */
   kit?: { env?: string | null; equip?: string[] | null } | null;
   /** 유산소(2027-01-01) — 나이(최대 감량 여부) · 요일 루틴에 회원이 넣거나 뺀 유산소 */
@@ -230,7 +236,7 @@ export function computeSignals(i: SignalInput): SignalResult {
   // 주 중간의 "0회 · 3회 남음" 을 "끊겼다 · 줄었다" 로 읽지 않게, 남은 요일로 채울 수 있는지도 적는다
   const daysLeft = 7 - weekday; // 오늘 포함
   status.push({ g: 'week', t: leftW
-    ? `이번 주 운동: ${thisWeek}회 함 — 목표 ${target}회까지 ${leftW}회 남음 (오늘 ${WEEKDAYS[weekday]}요일, ${leftW <= daysLeft ? '남은 요일로 채울 수 있음' : '이번 주에 다 채우기는 어려움'})`
+    ? `이번 주 운동: ${thisWeek}회 함 — 목표 ${target}회까지 ${leftW}회 남음 (오늘 ${WEEKDAYS[weekday]}요일, ${leftW <= daysLeft ? '남은 요일로 채울 수 있음' : '이번 주에 다 채우기는 어려움'} — 이번 주에 남은 날: ${WEEKDAYS.slice(weekday).map((d, k) => (k ? d : `오늘(${d})`)).join(' · ')}${daysLeft === 1 ? '뿐' : ''})`
     : `이번 주 운동: ${thisWeek}회 함 — 이번 주 목표 ${target}회를 채움 (오늘 ${WEEKDAYS[weekday]}요일)` });
   status.push({ g: 'week', t: sinceLast === null ? '운동 기록: 아직 없음' : `마지막 운동: ${agoKo(sinceLast)}${sinceLast > 0 ? '' : todayDone ? ' (오늘은 이미 운동함)' : ' (유산소만 함 — 루틴 운동은 하지 않음)'}` });
   const metWeeks = [1, 2, 3].filter((w) => inWeek(w) >= target).length;
@@ -330,7 +336,7 @@ export function computeSignals(i: SignalInput): SignalResult {
   if (lifts.length) status.push({ g: 'lifts', t: `종목별 최근 기록: ${lifts.join(' · ')}` });
 
   // 종목별 추이(12/14) — 최근 3번의 세트 기록과 목표 반복, 그리고 코드가 내린 판정("올릴 때 · 반복을 채우는 중 · 정체")
-  for (const t of liftTrends(i.logs, nameOf, todayN)) status.push({ g: 'trend', t: t.t, ex: t.name });
+  for (const t of liftTrends(i.logs, nameOf, todayN, i.setsOf)) status.push({ g: 'trend', t: t.t, ex: t.name });
   // 감량 · 유지 중 근력 — 최근 2주 최고 vs 3~6주 전 최고(추정 1RM). "근육 빠지나요" 에 답할 재료
   const st = strengthLine(i.logs, nameOf, todayN);
   if (st) status.push({ g: 'strength', t: st });
@@ -423,21 +429,23 @@ export function computeSignals(i: SignalInput): SignalResult {
       } else if (long && phase === 'cut' && wk > -0.1) {
         verdict = '정체';
         // 먹은 것 기록이 목표를 넘겼으면 짐작(음료 · 소스) 대신 그 사실을 원인으로 준다(12/25)
-        eatSaid = !!eatWhy;
-        signals.push({ key: 'plateau', priority: 55, text: `감량 단계인데 최근 ${days}일 체중이 제자리(주 ${sgn(wk)}kg) — 정체${eatWhy ? `. ${eatWhy} — 목표보다 많음` : ''}`,
-          action: eatWhy
+        // 목표 범위 안이어도(104~110%) 체중이 서 있으면 그 몇 % 가 까닭이다 — 날마다 적는 회원에게 '기록해 보면 원인이 보인다' 고 하지 않는다(1/3 실제 AI 점검)
+        const whyP = eatWhy ?? (eat && eat.kcalPct > 103 ? `지난 ${eat.days}일 먹은 것 기록이 하루 목표의 평균 ${eat.kcalPct}%` : null);
+        eatSaid = !!whyP;
+        signals.push({ key: 'plateau', priority: 55, text: `감량 단계인데 최근 ${days}일 체중이 제자리(주 ${sgn(wk)}kg) — 정체${whyP ? `. ${whyP} — 목표보다 많음` : ''}`,
+          action: whyP
             ? '원인으로 먹은 양이 하루 목표를 넘는다는 것 하나만 짚고(다른 원인은 꺼내지 않는다), 하루 목표 안으로 맞추는 행동 하나를 next 로. 목표보다 덜 먹으라고 하지 않는다'
             : '가장 흔한 원인 하나(기록에 안 잡히는 음료 · 소스 · 간식)를 짚고, "7일 동안 전부 기록" 또는 "걸음 수 늘리기" 중 하나만 next 로. '
               + '하루 목표 칼로리는 그대로 — 체크인 때 엔진이 다시 계산한다고 알린다',
-          ...(eatWhy ? {
+          ...(whyP ? {
             say: `참고로 최근 ${days}일은 체중이 제자리입니다. 지난 ${eat!.days}일 먹은 것 기록이 하루 목표의 평균 ${eat!.kcalPct}%였습니다.`,
             sayEn: `By the way, your weight hasn't moved for the last ${days} days. Your food log averaged ${eat!.kcalPct}% of your daily target over ${eat!.days} days.`,
             sayJa: `ちなみに最近${days}日間、体重が横ばいです。${eat!.days}日分の食事記録は1日の目標の平均${eat!.kcalPct}%でした。`,
             sayZh: `顺便说一下，最近${days}天体重没有变化。${eat!.days}天的饮食记录平均是每日目标的${eat!.kcalPct}%。`,
           } : {
-            say: `참고로 최근 ${days}일은 체중이 제자리입니다. ${recalc}.`, sayEn: `By the way, your weight hasn't moved for the last ${days} days. ${recalcEn}.`,
-            sayJa: `ちなみに最近${days}日間、体重が横ばいです。${recalcJa}。`,
-            sayZh: `顺便说一下，最近${days}天体重没有变化。${recalcZh}。`,
+            say: `참고로 최근 ${days}일은 체중이 제자리입니다.${eat && dueIn === null ? '' : ` ${recalc}.`}`, sayEn: `By the way, your weight hasn't moved for the last ${days} days.${eat && dueIn === null ? '' : ` ${recalcEn}.`}`,
+            sayJa: `ちなみに最近${days}日間、体重が横ばいです。${eat && dueIn === null ? '' : `${recalcJa}。`}`,
+            sayZh: `顺便说一下，最近${days}天体重没有变化。${eat && dueIn === null ? '' : `${recalcZh}。`}`,
           }) });
       } else if (long && phase === 'cut') {
         verdict = '적정 속도로 빠지는 중';
@@ -621,7 +629,7 @@ function fmtSession(sets: { w: number; r: number }[], unit = '회'): string {
  * 최근 운동한 종목(최대 6개)마다 최근 3번 기록 + 판정 한 줄.
  * 판정은 "그 세션의 가장 무거운 무게로 한 세트들" 기준 — 목표 반복 상한을 모든 세트에서 채우면 올릴 때.
  */
-export function liftTrends(logs: SigLog[], nameOf: (id: string) => string | undefined, todayN: number): { name: string; t: string }[] {
+export function liftTrends(logs: SigLog[], nameOf: (id: string) => string | undefined, todayN: number, planSets?: (id: string) => number | null): { name: string; t: string }[] {
   const recent = [...logs].filter((l) => /^\d{4}-\d{2}-\d{2}$/.test(l.date) && todayN - dayNum(l.date) <= 56)
     .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
   const order: string[] = [];
@@ -644,7 +652,8 @@ export function liftTrends(logs: SigLog[], nameOf: (id: string) => string | unde
     const name = nameOf(id)!;
     const meta = EX_META[id];
     const range = repRange(meta?.[2]);
-    const goal = range ? `목표 ${range[0] === range[1] ? range[0] : `${range[0]}~${range[1]}`}회${meta?.[1] ? ` × ${meta[1]}세트` : ''}` : '';
+    const setsN = planSets?.(id) ?? meta?.[1];
+    const goal = range ? `목표 ${range[0] === range[1] ? range[0] : `${range[0]}~${range[1]}`}회${setsN ? ` × ${setsN}세트` : ''}` : '';
     const unit = timedId(id) ? '초' : '회';
     // 세트별 기록이 없는 날(옛 기록)은 최고 세트 하나만 안다 — "모든 세트" 판정을 하지 않는다
     const line = h.map((x) => `${md(x.date)} ${x.best ? `최고 세트 ${x.sets[0].w > 0 ? `${x.sets[0].w}kg × ` : ''}${x.sets[0].r}${unit}` : fmtSession(x.sets, unit)}`).join(' → ');
@@ -652,6 +661,8 @@ export function liftTrends(logs: SigLog[], nameOf: (id: string) => string | unde
     const top = Math.max(...last.sets.map((x) => x.w));
     const atTop = last.sets.filter((x) => x.w === top).map((x) => x.r);
     let verdict = '';
+    // 앱이 다음 운동 칸에 미리 넣어 두는 무게(utils/aim.ts)와 같은 규칙
+    const up = last.best ? null : suggestNext(last.sets, meta?.[2], { step: meta?.[4], minSets: setsN });
     if (h.length === 1) verdict = '기록 1번 — 추이는 아직 모름';
     else {
       const prev = h[h.length - 2];
@@ -662,7 +673,7 @@ export function liftTrends(logs: SigLog[], nameOf: (id: string) => string | unde
       if (range && last.best && atTop[0] >= range[1]) {
         verdict = '최고 세트가 목표 상한에 닿음 — 다른 세트도 닿으면 무게를 올릴 때';
       } else if (range && atTop.length && atTop.every((r) => r >= range[1])) {
-        verdict = bw ? '모든 세트에서 목표 상한을 채움 — 더 어려운 변형이나 느린 속도로 강도를 올릴 때' : '모든 세트에서 목표 상한을 채움 — 다음 운동에서 무게를 한 단계 올릴 때';
+        verdict = bw ? '모든 세트에서 목표 상한을 채움 — 더 어려운 변형이나 느린 속도로 강도를 올릴 때' : `모든 세트에서 목표 상한을 채움 — 다음 운동에서 무게를 한 단계 올릴 때${up ? ` · 다음 무게 ${up.to}kg` : ''}`;
       } else if (top > pTop) {
         verdict = range && Math.min(...atTop) < range[0]
           ? '지난번보다 무게를 올림 — 목표 하한보다 적은 세트가 있어 이 무게에서 반복부터 채울 것'
@@ -782,9 +793,11 @@ const DIET_FOCUS: SignalKey[] = ['under_kcal', 'over_kcal', 'low_protein'];
 const STATUS_FOR: Record<string, StatusGroup[]> = {
   progress: ['phase', 'week', 'habit', 'weight', 'plan', 'project', 'body', 'strength', 'diet_week'],
   // 오늘 먹은 것(남은 양)은 '뭐 먹지' 에 바로 쓰인다. 지난 7일 평균은 먹는 양을 물을 때만(EAT_Q) — 주면 묻지 않은 평가를 한다
-  diet: ['phase', 'diet_today'],
+  // 이번 주 운동 · 마지막 운동(1/3) — 끼니를 오늘 한 운동에 맞춘다
+  diet: ['phase', 'diet_today', 'week', 'weight'],
   // 종목별 추이(trend)가 예전 '종목별 최근 기록'(lifts)을 대신한다 — 같은 숫자를 두 번 주지 않게
-  workout: ['phase', 'week', 'trend', 'kit'],
+  // 먹은 양 · 체중의 판정(1/3) — <record> 에 날마다의 숫자가 있으니 견주는 것은 코드가 한 것을 준다(안 주니 모델이 '모자라다'고 거꾸로 읽었다)
+  workout: ['phase', 'week', 'trend', 'kit', 'weight', 'diet_week'],
   // 의욕 질문에 지난 3주 출석을 주면 "처음 3주가 중요" 같은 말을 지어낸다 — 해낸 일은 <win> 으로만
   motivation: ['phase', 'week', 'kit'],
   general: [],
@@ -836,9 +849,11 @@ export function statusFor(
   intent: string, r: SignalResult | null, focus: Focus['focus'] = null, question = '',
   /** 무릎 · 발목 · 고관절 · 허리가 아프다고 했다 — 유산소를 올리라고 하지 않는다 */
   sore = false,
+  /** 같이 든 다른 주제(intent.alsoIntents) — 그 현황도 준다 */
+  also: readonly string[] = [],
 ): string[] {
   if (!r) return [];
-  let g = STATUS_FOR[intent] ?? [];
+  let g = [...new Set<StatusGroup>([...(STATUS_FOR[intent] ?? []), ...also.flatMap((x) => STATUS_FOR[x] ?? [])])];
   if (focus?.mode === 'main') {
     g = WEIGHT_FOCUS.includes(focus.key)
       ? [...new Set<StatusGroup>([...g.filter((x) => x !== 'week' && x !== 'habit'), 'weight', 'plan'])]
@@ -913,8 +928,10 @@ export function pickFocus(
   const problems = r.signals.filter((x) => PROBLEMS.includes(x.key));
   const q = question.replace(/\s+/g, ' ');
   let focus: Focus['focus'] = null;
+  // "벤치가 안 늘어요" 는 체중 정체가 아니다 — 종목을 짚었으면 그 종목의 추이로 답한다(1/3 실제 AI 점검: 벤치를 물었는데 체중 정체와 음료 이야기를 했다)
+  const lift = askedExercises(question, Object.keys(EX_META)).length > 0 && !/체중|몸무게|살/.test(q);
   for (const [re, keys] of ASKED) {
-    if (!re.test(q)) continue;
+    if (!re.test(q) || lift) continue;
     const hit = keys.map((k) => problems.find((x) => x.key === k)).find(Boolean);
     if (hit) {
       // 의욕 질문이면 사실부터 들이밀지 않는다 — 공감과 작은 행동이 먼저고, 그 문제는 서버가 끝 문장으로 붙인다
@@ -929,7 +946,7 @@ export function pickFocus(
     if (hit) focus = { ...hit, mode: 'main' };
   }
   if (!focus) {
-    let main = FOCUS_MAIN[intent] ?? [];
+    let main = lift ? [] : FOCUS_MAIN[intent] ?? [];
     let mention = FOCUS_MENTION[intent] ?? [];
     // 몸 구성을 물으면 그 답이 중심이다 — 정체 · 체크인 같은 다른 문제는 끝 문장으로만.
     // 너무 빠른 감량은 근육이 줄어드는 가장 흔한 원인이라 중심에 둘 수 있다

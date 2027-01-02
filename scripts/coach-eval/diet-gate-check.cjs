@@ -36,7 +36,8 @@ for (const c of cases) {
     const t = turn(L, c, P[c.persona].sig);
     if (t.log) attached++;
     if (t.log !== /먹은 것 기록/.test(t.text.split('<question>')[0])) fail(`${c.id} 기록 줄과 지침이 따로 논다`);
-    if (t.intent === 'workout' && t.log) fail(`${c.id} 운동 질문에 식단 기록`);
+    // 1/3 부터 운동 질문에도 일주일 평균은 준다(무게가 안 느는 까닭이 된다). 오늘 먹은 것은 들이밀지 않는다
+    if (t.intent === 'workout' && /오늘 먹은 것 기록/.test(t.text.split('<question>')[0])) fail(`${c.id} 운동 질문에 오늘 먹은 것`);
   }
 }
 if (!attached) fail('켠 회원에게 한 번도 안 붙음');

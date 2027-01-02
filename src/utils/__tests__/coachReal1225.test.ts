@@ -318,10 +318,11 @@ test('며칠 전에 한 말로는 오늘 운동을 바꾸자고 하지 않는다
   assert.equal(askToday(q, at(23, 9), at(25, 9)), null);
   assert.equal(askToday(q, undefined, at(25, 9)), null, '시각이 없는 옛 대화');
   assert.equal(askToday('안녕하세요', at(25, 9), at(25, 10)), null);
-  // 시각은 기기에만 — 서버로 보내는 말에는 들어가지 않는다
+  // 시각은 기기에만 — 서버로는 날짜만 간다(1/3 — 며칠에 걸친 대화에서 '오늘'이 섞이지 않게)
   const svc = readFileSync('src/services/aiService.ts', 'utf8');
   const wire = svc.slice(svc.indexOf('const toWire'), svc.indexOf('});', svc.indexOf('const toWire')));
-  assert.doesNotMatch(wire, /\bat\b/);
+  assert.doesNotMatch(wire, /\bat:/);
+  assert.match(wire, /m\.at \? \{ on: localDate\(new Date\(m\.at\)\) \} : \{\}/);
   assert.doesNotMatch(wire, /\bduring\b/, '운동 중에 받은 답이라는 표시도 기기에만');
   assert.match(readFileSync('src/stores/appStore.ts', 'utf8'), /chat: \[\.\.\.s\.chat, \{ at: Date\.now\(\), [^\]]*\.\.\.msg \}\]/);
 });

@@ -16,8 +16,7 @@ import { didInTrial } from '../services/didNow';
 import { ledgerNow, wroteNow } from '../services/nudgeLedger';
 import { arrivedTag, loadOnce, markOnce } from '../services/onceNote';
 import { sawMyDoc } from '../services/session';
-import { PRODUCTS, keepPriceOf } from '../config/entitlements';
-import { localDate } from '../services/workoutService';
+import { PRODUCTS } from '../config/entitlements';
 import { showAlert } from '../utils/alert';
 import { withDeadline } from '../utils/deadline';
 import { onceMaybe, onceNote, type OnceSaved } from '../utils/onceNote';
@@ -103,11 +102,9 @@ export function OnceNote() {
       // 끝난 날은 지났는데 서버가 아직 새 상태를 안 줬다 : 조금 더 기다린다
       if (!note) { if (onceMaybe(o)) later(); else drop(); return; }
       let price: { price: string; yearly?: boolean; krw: boolean } | null = null;
-      let keep: ReturnType<typeof keepPriceOf> = null;
       if (note.kind === 'soon') {
         const got = await withDeadline(getOfferings(), PRICE_WAIT_MS);
         const p = got.ok && got.value[0] !== PRODUCTS[0] ? got.value.find((x) => x.id === listedProductId(mine.productId) && !x.unavailable) : undefined;
-        if (got.ok) keep = keepPriceOf(mine.productId, got.value, localDate());
         if (p) price = { price: p.price, yearly: p.yearly, krw: p.currency === 'KRW' };
       }
       if (!live) return;
@@ -132,10 +129,6 @@ export function OnceNote() {
             : price ? t(price.yearly ? '그 뒤로는 1년마다 {price} 자동 결제예요.' : '그 뒤로는 매월 {price} 자동 결제예요.', { price: price.price }) : t('그 뒤로는 자동 결제로 이어져요.'),
           // 구독 화면과 같은 말로 : 여기는 '자동 결제', 저기는 '답하지 않으면 결제 없이 끝나요'라 반대로 읽혔다(12/29 검수)
           price?.krw ? t(mine.source === 'android' ? '그 전에 스토어가 물어봐요. 답하지 않으면 결제 없이 끝나요.' : '결제 전에 스토어가 계속할지 물어봐요.') : '',
-          // 끝나게 두면 잃는 것도 같이 말한다: 1월에 시작한 대기자는 무료가 끝나는 날이 값이 오르는 날이다(12/30, 취소 창과 같은 글)
-          keep && '\n' + (keep.raised
-            ? t('이어 쓰시는 동안은 월 {now}원 그대로고,\n지금 새로 시작하면 월 {price}원이에요.', { now: keep.now, price: keep.price })
-            : t('이어 쓰시는 동안은 월 {now}원 그대로고,\n{from}부터 새로 시작하면 월 {price}원이에요.', { now: keep.now, from: fmtDate(`${keep.from}T00:00:00`, { month: 'long', day: 'numeric' }), price: keep.price })) + '\n',
           // 답하지 않으면 끝나는 나라(한국 구글)에서 '안 쓰실 거면 취소하세요'까지 말하면 꼭 취소해야 하는 줄 안다
           t(price?.krw && mine.source === 'android' ? '답하신 뒤에 마음이 바뀌시면 {by}까지 취소하시면 돼요.' : '안 쓰실 거면 {by}까지 취소하시면 결제되지 않아요.', { by: deadlineLabel(new Date(note.cancelBy)) }),
         ].filter(Boolean).join('\n'), [

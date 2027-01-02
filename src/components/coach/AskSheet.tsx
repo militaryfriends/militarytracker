@@ -27,7 +27,8 @@ import { saidUntil } from '../../utils/coachAsk';
 import { weightJump } from '../../utils/body';
 import { fmtQty } from '../../utils/mealUnit';
 import { swapInDay } from '../../utils/planEdit';
-import { prescription } from '../../utils/prescription';
+import { daySets, prescription } from '../../utils/prescription';
+import { filledPlan } from '../../services/volumeNow';
 import { careDay, fitCtx } from '../../utils/todayFit';
 import { tuneInfo, type TunePlan } from '../../utils/tunePlan';
 import { FONT, PressableScale, haptic } from '../../ui';
@@ -180,6 +181,12 @@ function Move({ view, n }: { view: AskView; n: MoveNote }) {
   const [where, setWhere] = useState<MoveWhere>(left?.where[0] ?? 'plan');
   const [off, setOff] = useState<ReadonlySet<string>>(new Set());
   const [err, setErr] = useState<string | null>(null);
+  // 반영한 뒤 그 종목에 적힐 세트 수 — 새 종목은 그 부위에 남은 만큼(utils/volume.fillAuto), 바꾸는 종목은 앞 종목의 수 그대로
+  const [mine] = useState(() => {
+    if (!left || !ctx.plan) return undefined;
+    const days = left.swap.reduce((q, [a, b]) => swapInDay(q, left.day, a, b), ctx.plan).days;
+    return daySets(filledPlan({ ...ctx.plan, days: days.map((d, i) => (i === left.day ? { ...d, ids: [...d.ids, ...left.add.filter((id) => !d.ids.includes(id))] } : d)) }).days[left.day]);
+  });
   if (!left || !ctx.plan) return null;
   const day = tr(ctx.plan.days[left.day].name);
   const list = where === 'only'
@@ -235,7 +242,7 @@ function Move({ view, n }: { view: AskView; n: MoveNote }) {
               <Text noTr style={s.val}>{nameOf(x.id)}</Text>
               {x.from ? <Text noTr style={s.key}>← {nameOf(x.from)}</Text> : null}
             </View>
-            <Text noTr style={[s.mark, !on && s.dim]}>{[mark, x.kind !== 'drop' && e ? t('{sets}세트', { sets: prescription(e, lv).sets }) : ''].filter(Boolean).join(' · ')}</Text>
+            <Text noTr style={[s.mark, !on && s.dim]}>{[mark, x.kind !== 'drop' && e ? t('{sets}세트', { sets: prescription(e, lv, mine).sets }) : ''].filter(Boolean).join(' · ')}</Text>
           </PressableScale>
         );
       })}

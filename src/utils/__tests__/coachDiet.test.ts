@@ -87,7 +87,9 @@ test('무엇을 언제 말하나 — 평균은 물을 때만, 오늘 이야기�
   assert.doesNotMatch(st('오늘 저녁 뭐 먹지?'), /지난 7일/);
   assert.match(st('이번 주 식단 어땠어?'), /지난 7일 먹은 것 기록/);
   assert.match(st('요즘 잘하고 있어?', 'progress'), /지난 7일 먹은 것 기록/);
-  assert.doesNotMatch(st('벤치 몇 kg 들어요?', 'workout'), /먹은 것/);
+  // 운동 질문에도 일주일 평균은 준다(1/3 — 먹는 것이 모자라면 무게가 안 느는 까닭이 된다). 오늘 먹은 것은 들이밀지 않는다
+  assert.match(st('벤치 몇 kg 들어요?', 'workout'), /지난 7일 먹은 것 기록/);
+  assert.doesNotMatch(st('벤치 몇 kg 들어요?', 'workout'), /오늘 먹은 것/);
   // 직접 물으면 답의 중심, 다른 식단 질문이면 서버가 끝 문장으로
   assert.equal(pickFocus('diet', r, {}, NOW, '요즘 단백질 잘 챙기고 있어?').focus?.mode, 'main');
   assert.equal(pickFocus('diet', r, {}, NOW, '두유 마셔도 돼요?').focus?.mode, 'mention');

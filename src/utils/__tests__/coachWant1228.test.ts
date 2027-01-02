@@ -50,10 +50,10 @@ test('서버: 칸 · 지시문 · 예시가 같은 네 낱말을 쓴다', () => 
   assert.equal([...src.matchAll(/^\{"next":/gm)].length, shown.length + 1, 'want 없는 예시가 없다');
   for (const i of ['workout', 'general', 'motivation'] as Intent[]) assert.match(systemFor(i, false).join(''), /- want: [^]*\n- change: /, i);
   // 바꿀 종목은 plan 인 예시에만, 앱에 있는 이름으로, next 에 적힌 것과 같게
-  const all = src.split('\n').filter((l) => l.startsWith('{"next":"') && !l.startsWith('{"next":"…"')).map((l) => JSON.parse(l.replace(/`.*$/, '')) as { next: string; want: string; change: CoachChange | null });
+  const all = src.split('\n').filter((l) => l.startsWith('{"next":"') && !l.startsWith('{"next":"…"')).map((l) => JSON.parse(l.replace(/`.*$/, '')) as { next: string; want: string; change: CoachChange | null; edit?: unknown });
   assert.equal(all.length, shown.length);
   for (const x of all) {
-    assert.equal(!!x.change, x.want === 'plan', x.next);
+    assert.equal(!!(x.change ?? x.edit), x.want === 'plan', x.next);
     if (!x.change) continue;
     for (const n of [x.change.out, x.change.in]) if (n) { assert.ok(ALL_EX.some((e) => e.n === n), n); assert.ok(x.next.includes(n), `${x.next} 에 ${n}`); }
     if (x.change.day) assert.ok(x.next.includes(x.change.day), x.next);

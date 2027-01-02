@@ -168,7 +168,7 @@ test('12/24 독립 검수가 잡은 것 — 굴림자의 빨간 버튼, 종목�
   assert.match(wheel, /\{nextFirst && !lastCell && !setDone \? \(/);
   const src = readFileSync('src/components/SessionPlayer.tsx', 'utf8');
   // 횟수가 비었는지는 repsOpen 이 본다 — 계획에서 깔아 둔 값뿐이면 비어 있는 것(src/utils/setPad.ts)
-  assert.match(src, /nextFirst=\{padCell\.f === 'w' && repsOpen\(cur\.sets, last\?\.detail, padCell\.si, planR\)\}/);
+  assert.match(src, /nextFirst=\{padCell\.f === 'w' && repsOpen\(cur\.sets, refs, padCell\.si, planR\)\}/);
   // 영상이 작으면 '종목 교체'는 영상 오른쪽 위로(제목이 잘리지 않게)
   assert.match(src, /const metaTight = mediaSize < 220;/);
   assert.match(src, /\{!kb && metaTight \? \(\s*<Animated\.View style=\{\[s\.swapTop, metaAnim\]\}/);

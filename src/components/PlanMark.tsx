@@ -1,5 +1,5 @@
 /**
- * 요금제 마크 — 네모 칸 안의 PREMIUM · MAX(12/29 대표: "구독마크는 보통 네모칸 텍스트 박스안에 텍스트 이쁘게 넣잖아 그걸로 담백하게").
+ * 요금제 마크 — 네모 칸 안의 PREMIUM · MAX(1/3 부터 MAX 는 쓰던 사람의 이름표로만 남는다. 12/29 대표: "구독마크는 보통 네모칸 텍스트 박스안에 텍스트 이쁘게 넣잖아 그걸로 담백하게").
  * PREMIUM 은 흰 칸, MAX 는 금색 칸. 알약 모양으로 둥글리지 않는다. 잠긴 기능 옆은 PlanLock(자물쇠 + 되는 요금제의 칸).
  */
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
@@ -32,24 +32,22 @@ export function PlanTag({ plan, size = 10, style }: { plan: Paid; size?: number;
 }
 
 /**
- * 잠긴 기능 옆의 자물쇠와 '어느 요금제에서 되는지'(12/28 대표). 처음 보는 사람도 알게 되는 요금제의 칸을 다 보인다.
- * max = MAX에만 있는 기능 · short = 자리가 좁은 버튼 안(시작하는 요금제 하나만)
+ * 잠긴 기능 옆의 자물쇠와 되는 요금제(12/28 대표). 요금제는 PREMIUM 하나다(2027-01-03 대표).
  */
-export const lockLabel = (max?: boolean): string => (max ? 'MAX 전용' : 'PREMIUM · MAX 전용');
-export function PlanLock({ max, short, style }: { max?: boolean; short?: boolean; style?: StyleProp<ViewStyle> }) {
+export const lockLabel = (): string => 'PREMIUM 전용';
+export function PlanLock({ style }: { style?: StyleProp<ViewStyle> }) {
   useThemeMode();
   return (
-    <View style={[s.lock, style]} accessible accessibilityLabel={tx(lockLabel(max))}>
+    <View style={[s.lock, style]} accessible accessibilityLabel={tx(lockLabel())}>
       <Ionicons name="lock-closed" size={11} color={colors.mid} />
-      {max ? null : <PlanTag plan="premium" />}
-      {max || !short ? <PlanTag plan="max" /> : null}
+      <PlanTag plan="premium" />
     </View>
   );
 }
 
-/** 무료 플랜 줄 — 구독하면 열리는 두 요금제 */
+/** 무료 플랜 줄 — 구독하면 열리는 요금제 */
 export function PlanTags({ style }: { style?: StyleProp<ViewStyle> }) {
-  return <View style={[s.lock, style]}><PlanTag plan="premium" /><PlanTag plan="max" /></View>;
+  return <View style={[s.lock, style]}><PlanTag plan="premium" /></View>;
 }
 
 /** 내 몸 위쪽 — 내 요금제. 무료면 아무것도 없다(아래쪽 '무료 플랜' 줄이 이미 있다). 누르면 구독 화면 */

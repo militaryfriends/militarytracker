@@ -22,7 +22,7 @@ import { capMinutesOf } from '../data/routines';
 import type { ExerciseSession, UserProfile } from '../types';
 import { hasSimilar } from './planAddons';
 import { easyBlocked, easyOf } from './planner';
-import { prescription, roundMinutes, SET_WORK_SEC, type DaySets, type Lv } from './prescription';
+import { daySets, prescription, roundMinutes, SET_WORK_SEC, type DaySets, type Lv } from './prescription';
 import { restFor } from './restPref';
 
 // ─── 고른 것(기기에 남는 것) ─────────────────────────────────────────────
@@ -422,11 +422,11 @@ export function betterDay(days: readonly { ids: readonly string[] }[], cur: numb
  */
 export const focusFits = (r: Pick<FitResult, 'hit'>): boolean => r.hit === 0;
 
-export function painChanges(days: readonly { ids: readonly string[]; sets?: DaySets }[], ctx: FitCtx, pain: readonly Joint[]): { swapped: number; dropped: number } {
+export function painChanges(days: readonly { ids: readonly string[]; sets?: Record<string, number>; auto?: Record<string, number> }[], ctx: FitCtx, pain: readonly Joint[]): { swapped: number; dropped: number } {
   const swapped = new Set<string>();
   const dropped = new Set<string>();
   if (pain.length) for (const d of days) {
-    const r = fitToday(baseItems(d.ids, ctx.level, d.sets), ctx, { pain });
+    const r = fitToday(baseItems(d.ids, ctx.level, daySets(d)), ctx, { pain });
     r.swapped.forEach((x) => swapped.add(x.from));
     r.dropped.filter((x) => x.why === 'pain').forEach((x) => dropped.add(x.id));
   }

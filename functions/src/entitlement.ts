@@ -35,9 +35,10 @@ export const FEATURE_LABEL: Record<Feature, string> = {
 /**
  * 요금제(12/15 클라 결정): 무료 · 프리미엄 ₩9,900(`mt_pro_monthly` — 예전 '프로' 그대로) · 맥스 ₩19,900(`mt_max_monthly`).
  * tier 는 예전처럼 'pro'(= 유료) 하나로 두고, 맥스는 sub.plan === 'max' 로 얹는다 — 옛 앱은 plan 을 몰라도 유료 기능이 그대로 돈다.
+ * 2027-01-03 대표: 맥스를 없애고 PREMIUM 하나로 — 맥스에만 있던 것(사진 기록 · 코치 하루 30회)을 모두 PREMIUM 에 넣었다. 쓰던 맥스 구독은 그대로 읽는다.
  * 맥스 전용 기능 사본: src/config/entitlements.ts MAX_FEATURES.
  */
-export const MAX_FEATURES: readonly Feature[] = ['photo_meal'];
+export const MAX_FEATURES: readonly Feature[] = [];
 export interface Account {
   sub: Subscription;
   isAdmin: boolean;

@@ -193,12 +193,16 @@ export function detachEmpties(plan: Plan, dayIdx: number, rid: string): boolean 
   return day.ids.every((id) => addon.ids.includes(id));
 }
 
-/** 그날에 남은 종목의 세트 수만 남긴다 — 뺐다 다시 넣은 종목은 앱이 정한 수부터 */
+/** 그날에 남은 종목의 세트 수 · 무게 · 횟수만 남긴다 — 뺐다 다시 넣은 종목은 앱이 정한 수부터 */
 export function keepSets(d: PlanDay): PlanDay {
-  if (!d.sets) return d;
-  const { sets, ...day } = d;
-  const left = Object.fromEntries(Object.entries(sets).filter(([id]) => d.ids.includes(id)));
-  return Object.keys(left).length ? { ...day, sets: left } : day;
+  if (!d.sets && !d.auto && !d.aim) return d;
+  const { sets, auto, aim, ...day } = d;
+  const left = <T,>(x: Record<string, T> | undefined): Record<string, T> | null => {
+    const r = Object.fromEntries(Object.entries(x ?? {}).filter(([id]) => d.ids.includes(id)));
+    return Object.keys(r).length ? r : null;
+  };
+  const a = left(sets), b = left(auto), c = left(aim);
+  return { ...day, ...(a ? { sets: a } : {}), ...(b ? { auto: b } : {}), ...(c ? { aim: c } : {}) };
 }
 
 /** 묶음을 뗀다 — 그 묶음이 더한 종목만 빠진다. 떼면 그날이 비게 되면 바꾸지 않는다(detachEmpties) */

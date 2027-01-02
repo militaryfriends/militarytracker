@@ -14,20 +14,23 @@ import { Screen, TopBar, SectionLabel, useSafeBack } from '../../src/components/
 import { COACH_PER_DAY } from '../../src/config/entitlements';
 import { t } from '../../src/i18n';
 import { useAuthStore } from '../../src/stores/authStore';
-import { useDietPref } from '../../src/services/coachDiet';
+import { dietDays, useDietPref } from '../../src/services/coachDiet';
 
 const SEES = [
   '내 정보: 키 · 체중 · 목표 · 운동 장소 · 가진 기구 · 신경 쓰이는 부위',
-  '운동 기록: 종목별 세트 · 무게 · 횟수(최근 40번)',
+  '내 루틴: 날마다 할 운동과 내가 정한 세트 수 · 무게 · 횟수',
+  '운동 기록: 최근 8주의 세트 · 무게 · 횟수. 종목을 물으면 그 종목은 처음 기록부터',
   '체중 기록과 추세, 인바디 · 허리둘레(넣은 경우)',
   '내 변화 프로젝트 · 4주 체크인 결과',
   '코치가 기억한 것: 대화에서 말한 아픈 곳 · 못 먹는 음식 · 운동할 수 있는 시간',
 ];
 
 /** '코치가 식단 기록 보기'를 켠 회원에게만(12/25) */
-const SEES_DIET = '먹은 것 기록: 오늘과 지난 7일의 칼로리 · 단백질 · 나트륨 합계(음식 이름은 빼고)';
+const SEES_WEEK = '먹은 것 기록: 오늘과 지난 7일의 칼로리 · 단백질 · 나트륨 합계(음식 이름은 빼고)';
+const SEES_DIET = '먹은 것 기록: 오늘과 지난 4주의 칼로리 · 단백질 · 나트륨 합계(음식 이름은 빼고)';
 
 const ASK: { title: string; qs: string[] }[] = [
+  { title: '루틴 바꾸기', qs: ['벤치프레스 5세트로 늘려 줘', '다음 주 일요일까지는 집에서 푸시업 · 스쿼트만 할게', '주 4일로 루틴 새로 짜 줘'] },
   { title: '운동', qs: ['벤치프레스 무게 언제 올려요?', '오늘 하체 루틴 대신 할 만한 거 있어?', '무릎이 안 좋은데 스쿼트 대신 뭐 해요?'] },
   { title: '식단', qs: ['점심에 김치찌개 백반 먹었어요. 저녁은 뭐 먹을까요?', '편의점에서 단백질 30g 채우려면?', '운동 후에 뭐 먹을까?'] },
   { title: '진행 · 의욕', qs: ['이번 달 잘하고 있어요?', '체중이 2주째 그대로예요', '운동하기 너무 싫은 날은 어떻게 해요?'] },
@@ -35,7 +38,7 @@ const ASK: { title: string; qs: string[] }[] = [
 
 const TIPS = [
   '"많이 먹었어요"보다 "치킨 반 마리 먹었어요"처럼 구체적으로 말하면 정확한 카드를 받아요.',
-  '질문이 여러 개면 한 번에 하나씩 나눠서 물어보세요.',
+  '루틴을 바꿔 달라고 하면 답 아래에 바뀌는 것이 보여요. 누르기 전에는 아무것도 바뀌지 않고, 누른 뒤에도 되돌릴 수 있어요.',
   '아픈 곳 · 못 먹는 음식 · 운동 가능한 시간은 한 번 말하면 기억해요. 코치 탭 오른쪽 위 ⋯ 에서 보고 지울 수 있어요.',
   '먹은 것을 말하면 칼로리 카드로 답해요. 카드 숫자는 식품표로 계산한 어림값이에요.',
 ];
@@ -45,7 +48,7 @@ export default function CoachGuideScreen() {
   const router = useRouter();
   const goBack = useSafeBack('/tabs/coach');
   const uid = useAuthStore((x) => x.user?.uid);
-  const sees = useDietPref(uid) === 'yes' ? [...SEES, SEES_DIET] : SEES;
+  const sees = useDietPref(uid) === 'yes' ? [...SEES, dietDays(uid) > 7 ? SEES_DIET : SEES_WEEK] : SEES;
 
   const ask = (q: string) => router.navigate({ pathname: '/tabs/coach', params: { ask: q } } as never);
 
@@ -98,7 +101,7 @@ export default function CoachGuideScreen() {
         </View>
 
         <Text style={s.quota}>
-          {t('PREMIUM은 하루 {a}번, MAX는 하루 {b}번 물어볼 수 있어요. 매일 자정(한국 시간)에 다시 채워져요.', { a: COACH_PER_DAY.premium, b: COACH_PER_DAY.max })}
+          {t('PREMIUM은 하루 {a}번 물어볼 수 있어요. 매일 자정(한국 시간)에 다시 채워져요.', { a: COACH_PER_DAY.premium })}
         </Text>
       </ScrollView>
     </Screen>

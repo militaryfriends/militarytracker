@@ -25,6 +25,7 @@ import { useAuthStore } from '../stores/authStore';
 import { LOGS_KEEP } from '../utils/merge';
 import { nextStats } from '../utils/stats';
 import { exportWorkout } from './health';
+import { filledPlan, retuned, tunedPlan } from './volumeNow';
 import { logUploader, type PersistResult } from '../utils/logUpload';
 
 /** 규칙 거부 · 잘못된 값 — 다시 올려도 같다 */
@@ -173,7 +174,9 @@ export async function commitPlan(uid: string, fn: (p: Plan) => Plan): Promise<Pe
   const made = fn(cur);
   if (made === cur) return 'same';
   // 다시 구성하면 날이 통째로 새것이다 — 넣고 뺀 유산소는 옮긴다(편집은 날을 그대로 들고 있어 바뀌지 않는다)
-  const next = carryCardio(cur, made);
+  // 통째로 바꾼 루틴(다시 짜기 · 다른 루틴)은 이 회원에게 맞춰 세트를 나누고, 고친 것이면 새로 들어온 종목만 채운다(services/volumeNow.ts)
+  const same = made.days.some((d) => cur.days.includes(d)) || made.days.some((d) => d.auto || d.tuned);
+  const next = same ? filledPlan(carryCardio(cur, made)) : tunedPlan(carryCardio(cur, made));
   const at = new Date().toISOString();
   st.setPlanLocal(next, at);
   return uploadPlan(uid, next, at);
@@ -185,9 +188,18 @@ export async function commitPlan(uid: string, fn: (p: Plan) => Plan): Promise<Pe
  */
 export function replacePlan(uid: string, fresh: Plan): Promise<PersistResult> {
   const at = new Date().toISOString();
-  const next = carryCardio(useAppStore.getState().plan, fresh);
+  const next = tunedPlan(carryCardio(useAppStore.getState().plan, fresh));
   useAppStore.getState().setPlanLocal(next, at);
   return uploadPlan(uid, next, at);
+}
+
+/** 이번 주 세트를 아직 안 맞췄으면 맞춰서 저장한다(앱을 켜거나 돌아왔을 때, services/session.ts). 바꾼 것이 없으면 아무 일도 없다 */
+export async function retunePlan(uid: string): Promise<void> {
+  const next = retuned();
+  if (!next) return;
+  const at = new Date().toISOString();
+  useAppStore.getState().setPlanLocal(next, at);
+  await uploadPlan(uid, next, at);
 }
 
 /** 오프라인에서 고친 플랜(planDirtyAt)이 남아 있으면 지금 올려 본다 — 로그아웃 전(7차 새1). 없으면 'none' */

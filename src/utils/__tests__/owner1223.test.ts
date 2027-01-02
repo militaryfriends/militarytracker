@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { PRODUCTS, YEARLY_PRODUCTS, PRICE_RISE, priceRiseOf } from '../../config/entitlements';
+import { PRODUCTS } from '../../config/entitlements';
 import { hapticsOnFromSaved } from '../../ui/hapticsPref';
 
 /** 주석(개발 메모)을 뺀 코드 줄에 word 가 있는 곳 — 화면에 나올 수 있는 글자만 본다 */
@@ -21,23 +21,12 @@ function linesWith(files: string[], word: string): string[] {
 }
 const aiConsentTextSrc = () => readFileSync(join('src', 'services', 'aiConsent.ts'), 'utf8');
 
-test('출시가 → 오르는 날 예고 — 판 적 없는 정가에 줄을 긋지 않는다(12/25 대표가 12/23 지시를 바꿈)', () => {
-  const prem = PRODUCTS.find((p) => p.id === 'mt_pro_monthly')!;
-  assert.equal(prem.price, '₩9,900');
-  const rise = { from: '2027-02-01', amount: 12900 };
-  assert.deepEqual(priceRiseOf(prem, '2027-01-31', rise), { from: '2027-02-01', price: '12,900' });
-  // 그 날이 되면 말이 사라진다(가격은 스토어 값으로 오른다)
-  assert.equal(priceRiseOf(prem, '2027-02-01', rise), null);
-  // 날짜가 없거나 이상하면 말하지 않는다
-  for (const from of ['2월 1일', '2027-2-1']) assert.equal(priceRiseOf(prem, '2027-01-01', { from, amount: 12900 }), null);
-  // 이미 올랐거나 다른 통화 · 다른 상품이면 말하지 않는다
-  assert.equal(priceRiseOf({ ...prem, amount: 12900 }, '2027-01-01', rise), null);
-  assert.equal(priceRiseOf({ ...prem, amount: 5.99, currency: 'USD' }, '2027-01-01', rise), null);
-  for (const p of [...PRODUCTS, ...YEARLY_PRODUCTS]) if (p.id !== 'mt_pro_monthly') assert.equal(priceRiseOf(p, '2027-01-01', rise), null, p.id);
-  assert.equal(priceRiseOf({ ...prem, id: 'mt_pro_monthly:monthly' }, '2027-01-01', rise)?.price, '12,900');
-  // 예고하는 값이 있으면 날짜 꼴이 맞아야 한다
-  assert.ok(PRICE_RISE.from === '' || /^\d{4}-\d{2}-\d{2}$/.test(PRICE_RISE.from));
-  for (const f of ['app/subscribe.tsx', 'app/project/index.tsx']) assert.ok(!/line-through/.test(readFileSync(f, 'utf8')), f);
+test('가격은 9,900원으로 고정 — 오른다는 말을 어디에도 하지 않는다(2027-01-03 대표)', () => {
+  assert.equal(PRODUCTS.find((p) => p.id === 'mt_pro_monthly')!.price, '₩9,900');
+  for (const f of ['app/subscribe.tsx', 'app/project/index.tsx', 'src/components/OnceNote.tsx', 'src/components/LeaveSheet.tsx', 'src/config/entitlements.ts']) {
+    const src = readFileSync(f, 'utf8');
+    assert.ok(!/12,900|출시가|priceRise|keepPrice|line-through/.test(src), f);
+  }
 });
 
 test('누를 때 진동 — 고른 적 없으면 끔, 켠 사람만 켬', () => {

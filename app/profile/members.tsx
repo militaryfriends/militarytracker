@@ -18,7 +18,7 @@ import { useAuthStore } from '../../src/stores/authStore';
 import { doneKey } from '../../src/hooks/useFieldChain';
 import { showAlert } from '../../src/utils/alert';
 import { localDate } from '../../src/services/workoutService';
-import { grantMax, loadMembers } from '../../src/services/members';
+import { grantPremium, loadMembers } from '../../src/services/members';
 import { listLeaveWhys } from '../../src/services/feedback';
 import { inView, matches, STAGES, stagesOf, sumOf, VIEWS, type From, type MemberRow, type MemberTrack, type Stage, type Totals, type View } from '../../src/utils/memberTrack';
 import { fmtDate, fmtNum, t } from '../../src/i18n';
@@ -301,7 +301,7 @@ function Person({ p, why, whysRead, open, onToggle, onChanged }: {
   );
 }
 
-/** 가입 방법 · 마지막으로 연 날 · MAX 바로 주기(12/16 대기자 명단 화면에서 옮겨 온 것) */
+/** 가입 방법 · 마지막으로 연 날 · PREMIUM 바로 주기(12/16 대기자 명단 화면에서 옮겨 온 것) */
 function Detail({ p, who, onChanged }: { p: MemberRow; who: string; onChanged: () => void }) {
   useThemeMode();
   const [days, setDays] = useState<'90' | '30'>('90');
@@ -309,12 +309,12 @@ function Detail({ p, who, onChanged }: { p: MemberRow; who: string; onChanged: (
   const label = days === '90' ? '3개월' : '1개월';
   function give() {
     setBusy(true);
-    grantMax(p.uid, days === '90' ? 90 : 30)
-      .then(() => { showAlert('완료', t('{email}에 MAX {label}을 줬어요. 앱을 다시 열면 바로 보여요.', { email: who, label: t(label) })); onChanged(); })
+    grantPremium(p.uid, days === '90' ? 90 : 30)
+      .then(() => { showAlert('완료', t('{email}에 PREMIUM {label}을 줬어요. 앱을 다시 열면 바로 보여요.', { email: who, label: t(label) })); onChanged(); })
       .catch((e) => showAlert('실패', (e as Error)?.message || '주지 못했습니다.'))
       .finally(() => setBusy(false));
   }
-  const ask = () => showAlert('MAX 주기', t('{who}에게 MAX {label}을 줄까요? 결제 없이 바로 시작되고 끝나면 무료로 돌아갑니다.', { who, label: t(label) }), [
+  const ask = () => showAlert('PREMIUM 주기', t('{who}에게 PREMIUM {label}을 줄까요? 결제 없이 바로 시작되고 끝나면 무료로 돌아갑니다.', { who, label: t(label) }), [
     { text: '취소', style: 'cancel' },
     { text: '주기', onPress: give },
   ]);
@@ -324,12 +324,12 @@ function Detail({ p, who, onChanged }: { p: MemberRow; who: string; onChanged: (
       {about ? <Text style={s.fact}>{about}</Text> : null}
       {/* 스토어에서 구독 중인 사람에게는 줄 수 없다(서버도 거절한다) — 지급으로 덮으면 결제일이 사라진 채 스토어는 계속 돈을 받는다 */}
       {p.store && p.plan ? (
-        <Text style={s.fact}>스토어에서 구독 중이라 MAX를 따로 줄 수 없어요. 구독이 끝난 뒤에 주세요.</Text>
+        <Text style={s.fact}>스토어에서 구독 중이라 PREMIUM을 따로 줄 수 없어요. 구독이 끝난 뒤에 주세요.</Text>
       ) : (
         <>
-          <Text style={s.giveLabel}>MAX 바로 주기 (결제 없음, 끝나면 무료로 돌아가요)</Text>
-          <Segmented options={[{ value: '90', label: t('3개월') }, { value: '30', label: t('1개월') }]} value={days} onChange={setDays} label={t('MAX 바로 주기')} />
-          <GhostBtn label="이 계정에 MAX 주기" onPress={ask} loading={busy} style={s.give} />
+          <Text style={s.giveLabel}>PREMIUM 바로 주기 (결제 없음, 끝나면 무료로 돌아가요)</Text>
+          <Segmented options={[{ value: '90', label: t('3개월') }, { value: '30', label: t('1개월') }]} value={days} onChange={setDays} label={t('PREMIUM 바로 주기')} />
+          <GhostBtn label="이 계정에 PREMIUM 주기" onPress={ask} loading={busy} style={s.give} />
         </>
       )}
     </Box>

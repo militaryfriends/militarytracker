@@ -68,8 +68,8 @@ test('더 정확한 코치 모델은 정한 금액까지만', () => {
   assert.equal(pickCoachModel({ spent: 3000, upTo: 3000, ...m }), m.base);
   assert.equal(pickCoachModel({ spent: NaN, upTo: 3000, ...m }), m.base);
   const s = coachRequest(m.best), h = coachRequest(m.base);
-  assert.deepEqual([(s.body.thinking as { type: string }).type, s.maxTokens], ['adaptive', 3000]);
-  assert.deepEqual([(h.body.thinking as { type: string }).type, h.maxTokens], ['disabled', 900]);
+  assert.deepEqual([(s.body.thinking as { type: string }).type, s.maxTokens], ['adaptive', 4000]);
+  assert.deepEqual([(h.body.thinking as { type: string }).type, h.maxTokens], ['disabled', 1200]);
 });
 
 test('목표를 늦게 고르면 그때 체중에서 시작한다', () => {
@@ -111,7 +111,8 @@ test('못 먹는 음식 칸에 문장으로 적어도 음식만 걸린다', () =
 test('몸무게 이야기에는 방금 적은 체중을 준다', () => {
   const r = { status: [{ g: 'weight', t: '최근 체중: 64kg (오늘 기록)' }], signals: [] } as never;
   assert.deepEqual(statusFor('diet', r, null, '하루만에 6키로 빠짐 ㅋㅋㅋ'), ['최근 체중: 64kg (오늘 기록)']);
-  assert.deepEqual(statusFor('diet', r, null, '점심 뭐 먹지'), []);
+  // 1/3 부터 식단 질문에는 늘 지금 체중을 같이 준다(기록을 이어서 답하게)
+  assert.deepEqual(statusFor('diet', r, null, '점심 뭐 먹지'), ['최근 체중: 64kg (오늘 기록)']);
 });
 
 test('살 빼는 약을 물으면 앱이 바로 막는다 — 말끝이 "빠짐?" 이어도', () => {

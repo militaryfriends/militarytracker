@@ -278,7 +278,7 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse, onWrite }
               </View>
             ) : null}
             {/* 적는 칸 — 글 또는 사진. 빈 칸이 고치는 곳으로 보이지 않게, 이미 적은 끼니에서는 '더 먹었다면'으로 말한다
-                'diet-photo' — 사진 읽기가 되는 요금제(MAX)일 때만 단다. 둘러보기가 이 자리로 사진 글을 고른다(src/utils/tour.ts) */}
+                'diet-photo' — 사진 읽기가 되는 요금제일 때만 단다. 둘러보기가 이 자리로 사진 글을 고른다(src/utils/tour.ts) */}
             <View ref={canPhoto ? guideSpot('diet-photo') : undefined} style={s.field} collapsable={false}>
               <TextInput
                 ref={input}
@@ -299,9 +299,9 @@ export function MealLog({ uid, date, onDate, canPhoto, plan, canReuse, onWrite }
                 </PressableScale>
               ) : (
                 <PressableScale style={s.cam} onPress={() => void takePhoto()} disabled={!!busy} accessibilityRole="button"
-                  accessibilityLabel={canPhoto ? t('사진으로 기록') : t('사진으로 기록 · MAX 전용')}>
+                  accessibilityLabel={canPhoto ? t('사진으로 기록') : t('사진으로 기록 · PREMIUM 전용')}>
                   <Ionicons name="camera-outline" size={20} color={colors.mid} />
-                  {canPhoto ? null : <PlanLock max short />}
+                  {canPhoto ? null : <PlanLock />}
                 </PressableScale>
               )}
             </View>

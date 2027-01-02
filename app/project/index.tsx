@@ -20,12 +20,12 @@ import { useAppStore } from '../../src/stores/appStore';
 import { projectNow } from '../../src/components/body/progress';
 import { reviveDraft, useOnboardDraft } from '../../src/stores/onboardDraft';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
-import { PRODUCTS, TRIAL_DAYS, priceRiseOf, monthlyTrialOf } from '../../src/config/entitlements';
+import { PRODUCTS, TRIAL_DAYS, monthlyTrialOf } from '../../src/config/entitlements';
 import { canPurchase, getOfferings } from '../../src/services/billingService';
 import { OFFER_LABEL, byInviteCode, waitlistOffer } from '../../src/utils/waitlistOffer';
 import { useFreeOffer } from '../../src/services/offerUsed';
 import { proStartLine } from '../../src/utils/proStartLine';
-import { SaveTimeout, localDate } from '../../src/services/workoutService';
+import { SaveTimeout } from '../../src/services/workoutService';
 import { startFree } from '../../src/services/freeStart';
 import { cutOnlyNow, cutOnlyReady } from '../../src/services/aiService';
 import { toAnalysis } from '../../src/services/bodyService';
@@ -47,12 +47,12 @@ import { goalCardWidth } from '../../src/utils/screenFit';
 import { fmtDate, t as tx } from '../../src/i18n';
 import { resultFallback } from '../../src/utils/firstRunBack';
 
-/** 이 몸을 만드는 도구 — 프리미엄 혜택 (서버 한도와 같은 값: 코치 하루 10회 = functions/src/quota.ts, 맥스는 30회) */
+/** 이 몸을 만드는 도구 — 프리미엄 혜택 (서버 한도와 같은 값: functions/src/quota.ts) */
 const TOOLS: { icon: keyof typeof Ionicons.glyphMap; label: string }[] = [
   { icon: 'barbell-outline', label: '맞춤 루틴' },
   { icon: 'restaurant-outline', label: '단계별 식단' },
   { icon: 'calendar-outline', label: '4주 체크인' },
-  { icon: 'chatbubble-ellipses-outline', label: 'AI 코치 하루 10회' },
+  { icon: 'chatbubble-ellipses-outline', label: 'AI 코치 하루 30회' },
 ];
 
 export default function ProjectsScreen() {
@@ -144,8 +144,6 @@ export default function ProjectsScreen() {
   const monthly = PRODUCTS.find((p) => p.id === 'mt_pro_monthly') ?? PRODUCTS[0];
   const yearly = PRODUCTS.find((p) => p.id === 'mt_pro_yearly');
   // 관리자는 구독이 만료여도 권한이 열린다 — 그땐 '구독 중이라'가 아니라 관리자라서라고 말한다(표시만, 12/22 실기기)
-  // 출시가 → 정한 날부터 오르는 가격을 미리 말한다(12/25 대표). 날짜가 없으면 아무 말도 하지 않는다
-  const rise = pro ? null : priceRiseOf(monthly, localDate());
   const now = monthly.price.replace('₩', '');
   const priceLine = pro
     ? proStartLine(sub, isAdmin)
@@ -362,7 +360,6 @@ export default function ProjectsScreen() {
               <Text style={s.ctaTxt}>{curCard.fit?.block ? '이 카드로는 시작할 수 없어요' : pro ? tx('{selName} 프로젝트 바로 시작하기', { selName }) : tx('{selName}으로 시작하기', { selName })}</Text>
             </PressableScale>
             <Text style={s.price}>{priceLine}</Text>
-            {rise ? <Text style={s.price}>{!rise.from ? tx('출시가예요 · 구독하는 동안 계속 월 {now}원', { now }) : tx('출시가예요 · {date}부터 월 {price}원', { date: fmtDate(`${rise.from}T00:00:00`, { month: 'long', day: 'numeric' }), price: rise.price })}</Text> : null}
             <PressableScale scaleTo={PRESS_SCALE.card} dimDisabled={false} onPress={askDecline} disabled={busy} style={[s.decline, !pro && s.free]} accessibilityRole="button">
               {/* 저장하는 동안 눌린 걸 보인다(12/21 — 아무 반응이 없어 멈춘 것처럼 보였다) */}
               {busy ? <ActivityIndicator size="small" color={colors.mid} /> : <Text style={s.declineTxt}>{pro ? '나중에' : '무료로 시작하기'}</Text>}

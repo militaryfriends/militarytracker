@@ -13,13 +13,17 @@ import { SourcesLink } from '../../src/components/SourcesLink';
 import ExerciseMedia from '../../src/components/ExerciseMedia';
 import { FONT, PressableScale, haptic } from '../../src/ui';
 import { colors, themed, useThemeMode } from '../../src/theme';
-import { exById, PART_LABEL } from '../../src/data/exercises';
+import { exById, PART_LABEL, PART_ORDER, type Part } from '../../src/data/exercises';
 import { useAppStore, useRestPrefs } from '../../src/stores/appStore';
 import { useAuthStore } from '../../src/stores/authStore';
 import { useKeepBody } from '../../src/stores/keepBody';
 import { putDraft } from '../../src/stores/coachDraftStore';
 import { arrivedTag } from '../../src/services/onceNote';
 import { commitPlan } from '../../src/services/sync';
+import { volumeNow } from '../../src/services/volumeNow';
+import { localDate } from '../../src/services/workoutService';
+import { isOwn } from '../../src/utils/ownRoutine';
+import { setMoves, tuneSets, weekTarget } from '../../src/utils/volume';
 import { useEntitlement } from '../../src/hooks/useEntitlement';
 import { useTodayDay } from '../../src/hooks/useTodayDay';
 import { addExercise, removeExercise } from '../../src/utils/planAddons';
@@ -30,20 +34,17 @@ import { fitCtx } from '../../src/utils/todayFit';
 import type { Plan } from '../../src/types';
 import { getLang, t, tr } from '../../src/i18n';
 
-/** 막대는 20세트에서 꽉 찬다. 가운데 금이 10세트 */
-const FULL = 20;
-
-function PartRow({ r, calm }: { r: PartCheck; /** 한 부위만 하는 루틴 : 안 하는 부위를 붉게 칠하지 않는다 */ calm: boolean }) {
+/** 막대는 이 회원의 일주일 목표에서 꽉 찬다(2027-01-03, utils/volume.ts). 그 전에는 누구나 10세트가 금이었다 */
+function PartRow({ r, goal, calm }: { r: PartCheck; goal: number; /** 한 부위만 하는 루틴 : 안 하는 부위를 붉게 칠하지 않는다 */ calm: boolean }) {
   useThemeMode();
   const short = !calm && (r.grade === 'none' || r.grade === 'low');
   return (
-    <View style={s.row} accessible accessibilityLabel={[t(PART_LABEL[r.part]), t('{sets}세트', { sets: fmtSets(r.sets) }), t(GRADE_LABEL[r.grade])].join(', ')}>
+    <View style={s.row} accessible accessibilityLabel={[t(PART_LABEL[r.part]), t('{sets}세트', { sets: fmtSets(r.sets) }), t('목표 {n}세트', { n: goal }), t(GRADE_LABEL[r.grade])].join(', ')}>
       <Text style={[s.name, getLang() === 'en' && s.nameWide]} numberOfLines={1}>{PART_LABEL[r.part]}</Text>
       <View style={s.track}>
-        <View style={[s.fill, { width: `${Math.min(100, (r.sets / FULL) * 100)}%` }, short && s.fillLow]} />
-        <View style={s.mark} />
+        <View style={[s.fill, { width: `${Math.min(100, (r.sets / goal) * 100)}%` }, short && s.fillLow]} />
       </View>
-      <Text noTr style={s.num}>{fmtSets(r.sets)}</Text>
+      <Text noTr style={s.num} numberOfLines={1} maxFontSizeMultiplier={1.2}>{fmtSets(r.sets)}<Text style={s.goal}>{` / ${goal}`}</Text></Text>
       <Text style={[s.grade, getLang() === 'en' && s.gradeWide, short && s.gradeLow]} numberOfLines={1}>{GRADE_LABEL[r.grade]}</Text>
     </View>
   );
@@ -67,7 +68,16 @@ export default function PlanCheckScreen() {
   const [put, setPut] = useState<{ id: string; day: number }[]>([]);
   const ctx = useMemo(() => fitCtx(profile, prefs), [profile, prefs]);
   const reach = useMemo(() => reachOf(ctx), [ctx]);
-  const c = useMemo(() => (plan?.days.length ? checkPlan(plan, ctx.level, prefs, reach) : null), [plan, ctx.level, prefs, reach]);
+  const logs = useAppStore((x) => x.logs);
+  const going = useAppStore((x) => !!x.session);
+  // 이 회원의 일주일 목표 — 경력 · 목표 · 나이 · 더 키우고 싶은 부위로 정한다
+  const vol = useMemo(() => volumeNow(), [profile, project, prefs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const goals = useMemo(() => Object.fromEntries(PART_ORDER.map((p) => [p, weekTarget(p, vol)])) as Record<Part, number>, [vol]);
+  const c = useMemo(() => (plan?.days.length ? checkPlan(plan, ctx.level, prefs, reach, goals) : null), [plan, ctx.level, prefs, reach, goals]);
+  /** 직접 만든 루틴은 회원이 정한 세트 그대로 둔다. 누를 때만 목표에 맞춘다(되돌릴 수 있다) */
+  const [was, setWas] = useState<Plan | null>(null);
+  const fitted = useMemo(() => (plan && isOwn(plan) && !going && !pain.length ? tuneSets(plan, vol, logs, localDate()) : null), [plan, vol, logs, going, pain]);
+  const moves = plan && fitted ? setMoves(plan, fitted, ctx.level) : [];
   const parts = c ? partsToAdd(c) : [];
   const picks = useMemo(
     () => (plan && reco && !pain.length ? parts.map((part) => ({ part, list: picksFor(plan, part, ctx, pain, today) })).filter((x) => x.list.length) : []),
@@ -114,9 +124,29 @@ export default function PlanCheckScreen() {
 
         <SectionLabel>일주일 세트</SectionLabel>
         <Card>
-          {c.parts.map((r) => <PartRow key={r.part} r={r} calm={c.word === 'focus'} />)}
-          <Text style={s.note}>{t('루틴 {n}일을 일주일에 다 했을 때예요. 가운데 금이 10세트예요. 가슴 프레스에서 삼두를 쓰는 것처럼 함께 쓰는 근육은 절반으로 셌어요.', { n: c.days.length })}</Text>
+          {c.parts.map((r) => <PartRow key={r.part} r={r} goal={goals[r.part]} calm={c.word === 'focus'} />)}
+          <Text style={s.note}>{t('오른쪽 숫자는 내 일주일 목표예요. 경력 · 목표 · 나이와 더 키우고 싶은 부위로 정해요. 루틴 {n}일을 일주일에 다 했을 때이고, 가슴 프레스에서 삼두를 쓰는 것처럼 함께 쓰는 근육은 절반으로 셌어요.', { n: c.days.length })}</Text>
         </Card>
+        {was ? (
+          <Card style={s.fitCard}>
+            <Text style={s.pickName}>세트 수를 내 목표에 맞췄어요</Text>
+            <PressableScale style={s.fitUndo} onPress={() => { const old = was; setWas(null); save((p) => ({ ...p, days: p.days.map((d, i) => { const { auto: _a, ...rest } = d; const a = old.days[i]?.auto; return { ...rest, ...(a ? { auto: a } : {}) }; }) })); }} accessibilityRole="button">
+              <Text style={s.undo}>되돌리기</Text>
+            </PressableScale>
+          </Card>
+        ) : moves.length ? (
+          <Card style={s.fitCard}>
+            <Text style={s.pickName}>내 목표에 맞춰 세트를 바꿔 볼까요?</Text>
+            {moves.slice(0, 6).map((m) => (
+              <View key={`${m.day}:${m.id}`} style={s.day}>
+                <Text style={s.dayName} numberOfLines={1}>{exById(m.id)?.n ?? ''}</Text>
+                <Text style={s.dayMin}>{t('{a}세트 → {b}세트', { a: m.from, b: m.to })}</Text>
+              </View>
+            ))}
+            {moves.length > 6 ? <Text style={s.note}>{t('그 밖에 {n}종목', { n: moves.length - 6 })}</Text> : null}
+            <GhostBtn label="이렇게 맞추기" style={{ marginTop: 12 }} onPress={() => { const next = fitted!; setWas(plan); save((p) => (p.days.length === next.days.length && p.days.every((d, i) => d.ids.join() === next.days[i].ids.join()) ? { ...p, days: p.days.map((d, i) => ({ ...d, ...(next.days[i].auto ? { auto: next.days[i].auto } : {}) })) } : p)); haptic.success(); }} />
+          </Card>
+        ) : null}
 
         {both > 0 && c.word !== 'focus' ? (
           <>
@@ -213,7 +243,7 @@ export default function PlanCheckScreen() {
           )
         ) : null}
 
-        <GhostBtn label="코치에게 더 물어보기" mark={can('ai_coach') ? undefined : <PlanLock short />} markLabel={can('ai_coach') ? undefined : lockLabel()} style={{ marginTop: 18 }}
+        <GhostBtn label="코치에게 더 물어보기" mark={can('ai_coach') ? undefined : <PlanLock />} markLabel={can('ai_coach') ? undefined : lockLabel()} style={{ marginTop: 18 }}
           onPress={() => {
             if (!can('ai_coach')) { router.push('/subscribe?f=ai_coach'); return; }
             if (uid) putDraft(uid, planAsk(c));
@@ -235,12 +265,14 @@ const s = themed(() => StyleSheet.create({
   track: { flex: 1, height: 8, borderRadius: 4, backgroundColor: colors.panel3, justifyContent: 'center' },
   fill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 4, backgroundColor: colors.ink },
   fillLow: { backgroundColor: colors.red },
-  mark: { position: 'absolute', left: '50%', width: 1.5, height: 14, backgroundColor: colors.muted },
-  num: { width: 34, textAlign: 'right', fontFamily: FONT.num, fontSize: 17, color: colors.ink },
+  goal: { fontSize: 12.5, color: colors.muted },
+  num: { width: 62, textAlign: 'right', fontFamily: FONT.num, fontSize: 17, color: colors.ink },
   grade: { width: 40, textAlign: 'right', fontSize: 12.5, color: colors.muted },
   gradeWide: { width: 54 },
   gradeLow: { color: colors.red, fontWeight: '700' },
   note: { fontSize: 12, color: colors.muted, lineHeight: 18, marginTop: 10 },
+  fitCard: { marginTop: 12 },
+  fitUndo: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   plain: { fontSize: 13.5, color: colors.mid, lineHeight: 20 },
 
   sideRow: { flexDirection: 'row', justifyContent: 'space-between' },

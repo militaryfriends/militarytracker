@@ -40,7 +40,7 @@ test('무릎이 아프면 올리라고 하지 않는다', () => {
   const s = ask(LOGS, '무릎 아픈데 유산소 뭐 해요?', {}, true);
   assert.match(s, /지난번 값 그대로 : 아픈 곳이 있는 동안은 올리지 않음/); assert.doesNotMatch(s, /올릴 때\(/);
   const src = readFileSync('functions/src/index.ts', 'utf8');
-  assert.match(src, /statusFor\(routed\.intent, sig, focus, question, sore\)/);
+  assert.match(src, /statusFor\(routed\.intent, sig, focus, question, sore, also\)/);
 });
 
 test('묻지 않으면 꺼내지 않고, 살 빠지는 이야기에는 이번 주 한 줄만', () => {

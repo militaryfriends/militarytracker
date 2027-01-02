@@ -13,7 +13,7 @@ export async function loadMembers(find?: string): Promise<MemberTrack> {
   return d as MemberTrack;
 }
 
-/** 결제 없이 바로 MAX 주기(지인 · 테스터). 서버가 스토어 구독 중인 계정은 거절한다 */
-export async function grantMax(uid: string, days: 90 | 30): Promise<void> {
-  await httpsCallable(functions, 'subGrant', { timeout: 30_000 })({ uid, days, plan: 'max', note: '지인 테스터' }); // i18n-skip — 서버 기록용 메모
+/** 결제 없이 바로 PREMIUM 주기(지인 · 테스터). 서버가 스토어 구독 중인 계정은 거절한다 */
+export async function grantPremium(uid: string, days: 90 | 30): Promise<void> {
+  await httpsCallable(functions, 'subGrant', { timeout: 30_000 })({ uid, days, plan: 'premium', note: '지인 테스터' }); // i18n-skip — 서버 기록용 메모
 }

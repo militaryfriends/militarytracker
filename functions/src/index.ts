@@ -39,7 +39,7 @@ import {
   signed, templateReport, tooFastReportFor, timelineText, validateReport,
 } from './bodyProject';
 import { formAsk, formReply } from './engine/formPain';
-import { aboutOther, asksFasterLoss, linkAsk, routeTurn, safetyReply, injuryNotes, urgentKind } from './coach/intent';
+import { aboutOther, asksFasterLoss, linkAsk, alsoIntents, routeTurn, safetyReply, injuryNotes, urgentKind } from './coach/intent';
 import { dropLine, lineFor, lineIn, lineNote, lineTurn } from './coach/line';
 import { stopsLine } from './coach/lineTalk';
 import { heardOf, heardText } from './coach/heard';
@@ -58,6 +58,8 @@ import { LEG_SORE } from './coach/cardio';
 import { allergyNotes, healedNotes, memoryInjury, memoryText, mergeForget, saidNotes, shownNotes, sureForget, notesFor } from './coach/memory';
 import { allergyFilter, isFallbackReply, memoryFoods, runCoach } from './coach/answer';
 import { adjustAsked, knowFor, stepFor, warnFor } from './coach/know';
+import { datedTalk, pickTalk } from './coach/talk';
+import { recordText, volumeOf } from './coach/record';
 import { systemFor, seesDietLog, buildTurn, STOP, PROMPT_VERSION, DIET_LOG_VERSION, STATIC_NUMBERS } from './coach/prompt';
 import { liveCatalog } from './coach/catalogLive';
 import { coachRequest, pickCoachModel } from './coach/model';
@@ -129,10 +131,13 @@ const KRW_PER_USD = 1400;
 const API_URL = 'https://api.anthropic.com/v1/messages';
 const API_VERSION = '2023-06-01';
 
-/** 코치 한 번에 보내는 대화 총량(문자). 20턴 × 4,000자를 그대로 두면 호출당 원가가 월 구독료를 넘는다. */
-const COACH_INPUT_BUDGET = 6_000;
-const COACH_CONTEXT_MAX = 2_000;
-const COACH_TURNS_MAX = 12;
+/**
+ * 코치 한 번에 보내는 대화 총량(문자). 방금까지의 대화와, 그 앞에서는 이번 질문과 같은 이야기만 골라 보낸다(coach/talk.pickTalk, 1/3).
+ * 6,000자로 막던 것은 입력 1백만 토큰에 1달러이던 때의 값이다 — 지금 모델은 0.1달러라 3만 자를 다 채워도 한 번에 3원 안팎이다.
+ */
+const COACH_INPUT_BUDGET = 30_000;
+const COACH_CONTEXT_MAX = 4_000;
+const COACH_TURNS_MAX = 100;
 /** 플랜 카탈로그: `id|이름|부위|난이도` 한 줄씩, 최대 200줄 */
 const CATALOG_LINE = /^[A-Za-z0-9_-]{1,40}\|[^|\n]{1,40}\|[^|\n]{1,12}\|(lv)?[123]$/;
 const CATALOG_LINES_MAX = 200;
@@ -185,6 +190,8 @@ async function callAnthropic(opts: {
   extra?: Record<string, unknown>;
   /** 이 호출을 끊는 시간(ms) — 없으면 55초. 코치는 전체 마감까지 남은 시간을 넘긴다(12/21 코치 검수 S1-1) */
   timeoutMs?: number;
+  /** 이 번째 메시지까지를 캐시 지점으로 — 이어지는 대화는 앞부분이 같아 다음 질문에서 싸게 읽는다(1/3) */
+  cacheAt?: number;
 }): Promise<string> {
   const workspace = await anthropicWorkspace();
   const end = Date.now() + Math.max(1_000, Math.min(55_000, opts.timeoutMs ?? 55_000));
@@ -200,9 +207,11 @@ async function callAnthropic(opts: {
       model: opts.model,
       max_tokens: opts.maxTokens,
       // 규칙(시스템 프롬프트)은 고정 문자열이라 캐시한다 — 길이가 캐시 최소 길이에 못 미치면 API 가 그냥 무시한다
+      // 캐시 지점은 한 번에 넷까지라 앞의 둘과 맨 뒤에만 두고, 하나는 대화에 쓴다
       system: (Array.isArray(opts.system) ? opts.system : [opts.system])
-        .map((text) => ({ type: 'text', text, cache_control: { type: 'ephemeral' } })),
-      messages: opts.messages,
+        .map((text, i, a) => ({ type: 'text', text, ...(i < 2 || i === a.length - 1 ? { cache_control: { type: 'ephemeral' } } : {}) })),
+      messages: opts.cacheAt === undefined || opts.cacheAt < 0 ? opts.messages
+        : opts.messages.map((m, i) => (i === opts.cacheAt && typeof m.content === 'string' ? { role: m.role, content: [{ type: 'text', text: m.content, cache_control: { type: 'ephemeral' } }] } : m)),
       ...(opts.stop?.length ? { stop_sequences: opts.stop } : {}),
       // Sonnet · Opus 5.x 는 thinking 이 기본으로 켜진다 — 끄려면 'between_tools'('disabled' 는 400). 코치처럼 extra 에 thinking 이 있으면 그것대로
       ...(/claude-(sonnet|opus)-5/.test(opts.model) && !(opts.extra && 'thinking' in opts.extra) ? { thinking: { type: 'between_tools' } } : {}),
@@ -725,6 +734,12 @@ interface CoachReq {
   lang?: string;
   /** 앱의 오늘 상태(12/25) — 아픈 곳 · 쓸 시간 · 컨디션 · 하는 중 운동 · 종목별 휴식(coach/today.ts). 저장하지 않는다 */
   today?: unknown;
+  /** 먹은 것을 며칠까지 봐도 되나 — 28 이면 지난 4주(1/3, 그렇게 묻고 켠 회원만). 없으면 지난 7일 */
+  mealDays?: unknown;
+  /** 부위별 일주일 세트(루틴대로 하면 · 이 회원의 목표) — 앱 utils/volume.weekVolume */
+  volume?: unknown;
+  /** true = 답의 edit 칸으로 루틴을 고치는 카드를 그릴 줄 아는 앱(1/3, coach/prompt.EDIT) */
+  edit?: unknown;
   /** 앱이 이 말에서 알아들은 것의 종류(12/29, coach/heard.ts) — 'meal' · 'move' …. 없으면(옛 앱) 아무 말도 하지 않는다 */
   heard?: unknown;
   /** 말투(12/16) — { form: 'formal'|'casual', len: 'short'|'long' }, 기기에 저장된 값 */
@@ -760,7 +775,7 @@ function photoData(p: { data?: unknown; type?: unknown } | undefined): { type: s
 
 /**
  * 사진으로 기록 — aiCoach 에 붙인 갈래(새 콜러블은 공개 호출 설정을 따로 켜야 해서).
- * 맥스만(requirePro 'photo_meal'), 한도 'photo'(하루 10장). 음식이 안 보이면 한도를 돌려준다.
+ * 구독자만(requirePro 'photo_meal' — 1/3 부터 PREMIUM), 한도 'photo'(하루 10장). 음식이 안 보이면 한도를 돌려준다.
  */
 async function photoMeal(req: CallableRequest<CoachReq>) {
   // 글로 기록 · 고친 항목 다시 계산(12/23) — AI 를 부르지 않고 표만 본다. 한도도 안 쓰고, 맥스가 아니어도 로그인만 있으면 된다
@@ -906,25 +921,19 @@ async function workoutScreens(req: CallableRequest<CoachReq>) {
 /** 꺾쇠 태그 — 속성 · 띄어쓰기가 든 것(<data x="1"> · < /rules >)까지(12/25). '3 < 5' · '<3' 은 그대로 둔다 */
 const TAGS = /<\s*\/?\s*[a-z_][^<>\n]{0,60}>/gi;
 
-/** 최근 턴부터 예산 안에 들어오는 만큼만 남긴다 */
-function trimMessages(incoming: unknown, budget: number): AnthropicMessage[] {
-  const list = (Array.isArray(incoming) ? incoming : [])
+/** 방금까지의 대화와, 그 앞에서는 이번 질문과 이어지는 것만 예산 안에서 남긴다(coach/talk.ts) */
+function trimMessages(incoming: unknown, budget: number, today: string): AnthropicMessage[] {
+  const all = (Array.isArray(incoming) ? incoming : [])
     .filter((m) => m && typeof m === 'object')
     .slice(-COACH_TURNS_MAX)
     .map((m) => ({
       role: (m as { role?: string }).role === 'assistant' ? 'assistant' as const : 'user' as const,
       // 꺾쇠 태그는 모든 턴에서 지운다 — 질문 · 앞 대화에 <data> · <rules> 같은 태그를 넣어 서버 블록을 흉내 내지 못하게(12/21 S3-6)
       content: str((m as { content?: unknown }).content, 4000).replace(TAGS, '').trim(),
+      ...(/^\d{4}-\d{2}-\d{2}$/.test(String((m as { on?: unknown }).on ?? '')) ? { on: String((m as { on?: unknown }).on) } : {}),
     }))
     .filter((m) => m.content);
-
-  const kept: AnthropicMessage[] = [];
-  let total = 0;
-  for (let i = list.length - 1; i >= 0; i--) {
-    total += list[i].content.length;
-    if (total > budget && kept.length) break;
-    kept.unshift(list[i]);
-  }
+  const kept = datedTalk(pickTalk(all, budget), today).map(({ role, content }) => ({ role, content }));
   // 대화는 user 턴으로 시작해야 하고, 같은 role 이 연속되면 API 가 거부한다
   while (kept.length && kept[0].role !== 'user') kept.shift();
   const merged: AnthropicMessage[] = [];
@@ -961,7 +970,9 @@ export const aiCoach = onCall(
     let tone = toneOf(req.data?.tone);
 
     const context = str(req.data?.context, COACH_CONTEXT_MAX).trim();
-    const messages = trimMessages(req.data?.messages, COACH_INPUT_BUDGET - context.length);
+    const clock = clockOf(req.data?.clock, Date.now());
+    const today = clock.d;
+    const messages = trimMessages(req.data?.messages, COACH_INPUT_BUDGET - context.length, today);
     if (!messages.length) throw new HttpsError('invalid-argument', '메시지가 비어 있습니다.');
     const last = messages.length - 1;
     const question = messages[last].content;
@@ -973,8 +984,6 @@ export const aiCoach = onCall(
     for (const m of messages) if (m.role === 'assistant') { prevLine = lineIn(m.content) ?? prevLine; m.content = dropLine(m.content); }
 
     // ⓪ 스스로를 해치고 싶다는 말 · 섭식장애 · 약으로 빼기 · 음식 알레르기 반응 · 더위 먹음 — AI 없이 고정 안내(12/25, coach/care.ts)
-    const clock = clockOf(req.data?.clock, Date.now());
-    const today = clock.d;
     const kind = careKind(question);
     if (kind) {
       const s = careReply(kind, lang);
@@ -1043,7 +1052,7 @@ export const aiCoach = onCall(
       const wantsLine = lang === 'ko' && lineTurn(routed.intent, question);
       const [sig, said, notes, dietAsk, usedLines] = await Promise.all([
         loadSignals(acc.uid, cleanExNames(req.data?.exNames), Date.now(),
-          dietEnabled && req.data?.diet === true ? target : null, today),
+          dietEnabled && req.data?.diet === true ? target : null, today, req.data?.mealDays === 28 ? 28 : undefined, question),
         loadSaid(acc.uid), loadMemory(acc.uid),
         dietEnabled && req.data?.diet === 'ask' && (link || routed.intent === 'diet' || routed.intent === 'progress') ? hasRecentMeals(acc.uid) : false,
         wantsLine ? loadLines(acc.uid) : { seen: [], off: false },
@@ -1070,7 +1079,11 @@ export const aiCoach = onCall(
       const sore = (routed.injury || stillHurt) && LEG_SORE.test([
         ...messages.filter((m) => m.role === 'user').slice(-4).map((m) => m.content), memoryText(shown.filter((_, i) => !well.includes(i + 1))), ...(day?.pain ?? []),
       ].join('\n'));
-      const status = statusFor(routed.intent, sig, focus, question, sore).filter((s) => !toldGap || !/^마지막 운동: \d+일 전/.test(s));
+      // 한 말에 같이 든 다른 주제 · 루틴을 고치는 카드를 그릴 줄 아는 앱인가(1/3)
+      const also = alsoIntents(question, routed.intent);
+      const canEdit = req.data?.edit === true && (routed.intent === 'workout' || also.includes('workout'));
+      const heard = heardOf(req.data?.heard);
+      const status = statusFor(routed.intent, sig, focus, question, sore, also).filter((s) => !toldGap || !/^마지막 운동: \d+일 전/.test(s));
       const dietLog = seesDietLog(status, focus);
       const cares = careOf(dietLog);
       const nearGoal = !!sig?.progress && sig.progress.pct >= 0.75 && sig.progress.onPlan;
@@ -1084,6 +1097,8 @@ export const aiCoach = onCall(
       // '운동 조절' 은 회원이 아픈 곳 · 시간 · 몸 상태를 말했을 때만 꺼낸다(12/25)
       const adjust = !!day?.tune || routed.injury || !!routed.healed || stillHurt
         || adjustAsked(routed.intent, messages.filter((m) => m.role === 'user').map((m) => m.content));
+      // 회원의 기록 한 벌 — 무엇을 묻든 같은 것을 준다. 앱 사용법 질문에는 주지 않는다. 임신 · 위기 · 섭식 이야기에는 체중과 먹은 양을 뺀다
+      const record = sig && (routed.intent !== 'app' || also.length) ? recordText(sig.rec, { hush: cares.some((c) => c.hush), volume: volumeOf(req.data?.volume) }) : '';
       const lb = poundsLine(question, ...status, context);
       messages[last] = {
         role: 'user',
@@ -1093,12 +1108,13 @@ export const aiCoach = onCall(
           today: [
             ...todayText(day, routed.intent, adjust),
             // 임신 · 위기 · 섭식 이야기에는 먹은 것을 기록하라는 말을 얹지 않는다
-            ...(cares.some((c) => c.hush) ? [] : heardText(heardOf(req.data?.heard), lang, link || routed.intent === 'app')),
+            // 루틴을 고치는 카드가 있는 앱에서는 '루틴에 반영하기' 를 모델이 직접 채운다 — 앱이 먼저 들은 것을 또 알리면 버튼이 둘이 된다
+            ...(cares.some((c) => c.hush) ? [] : heardText(canEdit && heard ? heard.filter((x) => x !== 'move') : heard, lang, link || routed.intent === 'app')),
           ], healed: routed.healed,
           status: lb ? [...status, lb] : status, focus, win, data: context,
           know: knowFor(routed.intent, question, context, day?.tune ? 'tune' : day ? 'sheet' : null), step: stepFor(routed.intent, sig, context), warn,
           question: question.replace(TAGS, ''),
-          lang, memory, tone: toneBlock(tone, lang),
+          lang, memory, tone: toneBlock(tone, lang), record, also,
           care: cares.map((c) => c.guide), now: nowLine(routed.intent, clock, question),
           line: lineNote({ line, stop, intent: routed.intent, question, lang, careful: cares.length > 0, prev: prevLine, near: nearLine,
             step: line?.side ? stepFor('motivation', sig, context) : null }),
@@ -1107,20 +1123,21 @@ export const aiCoach = onCall(
 
       const dayKcal = Math.round(Number(req.data?.dayKcal));
       const dk = dayKcal > 800 && dayKcal < 6000 ? dayKcal : undefined;
-      const allowed = allowedNumbers(context, sig ? signalsText(sig) : '', STATIC_NUMBERS, dk, memory, ...messages.map((m) => m.content));
+      const allowed = allowedNumbers(context, sig ? signalsText(sig) : '', STATIC_NUMBERS, dk, memory, record, ...messages.map((m) => m.content));
       // 형식 강제는 모델별로(coach/model.ts): Haiku 4.5 는 답을 PREFILL 로 시작시키고, 5.x 는 JSON 스키마(structured outputs)
       const upTo = acc.max ? COACH_BEST_WON.max : COACH_BEST_WON.pro;
       const spent = upTo > 0 ? await db.collection('aiCost').doc(acc.uid).get()
         .then((d) => Number(d.data()?.[periodKey('month')] ?? 0), () => NaN) : NaN;
       let model = pickCoachModel({ spent, upTo, best: MODEL_COACH_BEST, base: MODEL_COACH });
       // 영상이 올라온 종목까지 권한다(2027-01-01) — 운동 묶음에만 종목표가 있다
-      const catalog = routed.intent === 'workout' ? await liveCatalog() : undefined;
+      const catalog = routed.intent === 'workout' || also.includes('workout') ? await liveCatalog() : undefined;
+      const system = systemFor(routed.intent, dietLog, catalog, { also, edit: canEdit });
       const ask = async (msgs: AnthropicMessage[]) => {
-        const mreq = coachRequest(model);
+        const mreq = coachRequest(model, 'low', canEdit);
         // 마감이 지났으면 부르지 않는다(첫 호출이면 실패 → 환불, 다시 쓰기면 지금 답을 다듬어 낸다)
         if (budget.left() < 1_500) throw new HttpsError('deadline-exceeded', 'AI 응답 시간이 지났습니다.');
         const out = await callAnthropic({
-          system: systemFor(routed.intent, dietLog, catalog),
+          system, cacheAt: last - 1,
           messages: mreq.prefill ? [...msgs, { role: 'assistant', content: mreq.prefill }] : msgs,
           maxTokens: mreq.maxTokens, stop: STOP, extra: mreq.body,
           apiKey: ANTHROPIC_API_KEY.value(), model, uid: acc.uid,
@@ -1153,6 +1170,8 @@ export const aiCoach = onCall(
             call, messages, allowed, dayKcal: dk, intent: routed.intent, focus, win, data: context, warnTarget: warn, lang, memory, tone, cares, foods,
             canRetry: budget.canRetry, line: line?.text ?? null, offer: !!line && !line.sure,
             cheer: { question, phase: sig?.phase, nearGoal },
+            // 바로 앞 답에서 권한 무게를 '그대로 해 줘' 하는 말도 있다
+            said: messages.slice(-4, -1).map((m) => m.content).concat(question).join('\n'),
           });
           retried = r.retried;
           stripped = r.stripped;
@@ -1187,10 +1206,11 @@ export const aiCoach = onCall(
         focus: focus ? `${focus.key}:${focus.mode}` : null, win: win ? `${win.key}:${win.where}` : null, retried, stripped, line: put?.id ?? null, lineAsk: line ? (line.sure ? 'sure' : 'offer') : stop ? 'stop' : result!.lineOff ? 'off' : null,
         tone: `${tone.form}/${tone.len}`, diet: req.data?.diet === true && dietEnabled,
         // 버튼이 될 답인가(12/28) — 회원의 바람 한 낱말과 바꿀 종목 칸이 찼는지만. 종목 이름 · 말은 안 적는다
-        want: result!.want ?? null, change: result!.change ? (result!.change.out ? 'swap' : 'add') : null,
+        want: result!.want ?? null, change: result!.change ? (result!.change.out ? 'swap' : 'add') : null, edit: result!.edit ? `${result!.edit.kind}:${result!.edit.rows.length}` : null,
+        rec: record.length, talk: messages.length, also: also.join('+') || null,
         mem: { has: notes.length, add: remembered.length, forget: Array.isArray(drop) ? drop.length : 0, asked: `${result!.remember?.length ?? 0}/${result!.forget?.length ?? 0}` }, empty, ms: COACH_DEADLINE_MS - budget.left(), v: dietLog ? `${PROMPT_VERSION}+${DIET_LOG_VERSION}` : PROMPT_VERSION,
       });
-      const resp = { reply: result!.reply, meal: result!.meal, warning: result!.warning, cheer: result!.cheer, next: result!.next, ...(result!.want ? { want: result!.want } : {}), ...(result!.change && result!.next ? { change: result!.change } : {}), quota: q, remembered,
+      const resp = { reply: result!.reply, meal: result!.meal, warning: result!.warning, cheer: result!.cheer, next: result!.next, ...(result!.want ? { want: result!.want } : {}), ...(result!.change && result!.next ? { change: result!.change } : {}), ...(result!.edit ? { edit: result!.edit } : {}), quota: q, remembered,
         ...(dietAsk ? { dietAsk: true } : {}) };
       if (reqId) await finishRequest(acc.uid, reqId, qKey, resp);
       return resp;
