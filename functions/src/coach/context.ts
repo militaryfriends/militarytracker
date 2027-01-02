@@ -179,7 +179,7 @@ export async function loadSignals(
     const lastJudged = active
       ? chk.find((c) => c.projectId === active.id && typeof c.reportId === 'string' && !!c.reportId && typeof c.createdAt === 'string')
       : undefined;
-    const str = (a: unknown): string[] | null => (Array.isArray(a) ? a.filter((x): x is string => typeof x === 'string').slice(0, 12) : null);
+    const str = (a: unknown): string[] | null => (Array.isArray(a) ? a.filter((x): x is string => typeof x === 'string').slice(0, 20) : null);
 
     return computeSignals({
       now,

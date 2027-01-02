@@ -5130,5 +5130,8 @@
  "몸무게 ({n})": "Body weight ({n})",
  "몸무게도 넣기": "Add body weight too",
  "가져온 운동으로 채우기": "Fill with my imported workouts",
- "고른 영상 · 캡처에서 골라낸 화면이나 붙여 넣은 글이 외부 AI 서비스(Anthropic, 미국)로 전송되어, 거기 적힌 날짜 · 종목 · 무게 · 횟수 · 시간 · 거리 · 몸무게를 옮겨 적는 데에만 쓰입니다.\n\n영상은 폰 밖으로 나가지 않고, 보낸 화면과 글은 저장하지 않습니다. 이름 · 전화번호 같은 개인정보는 나오지 않게 해 주세요.": "The screens picked from your video or screenshots, or the text you paste, are sent to an external AI service (Anthropic, USA) and used only to copy the dates, exercises, weights, reps, times, distances and body weight written there.\n\nThe video never leaves your phone, and the screens and text we send aren't stored. Please make sure personal details such as names or phone numbers aren't shown."
+ "고른 영상 · 캡처에서 골라낸 화면이나 붙여 넣은 글이 외부 AI 서비스(Anthropic, 미국)로 전송되어, 거기 적힌 날짜 · 종목 · 무게 · 횟수 · 시간 · 거리 · 몸무게를 옮겨 적는 데에만 쓰입니다.\n\n영상은 폰 밖으로 나가지 않고, 보낸 화면과 글은 저장하지 않습니다. 이름 · 전화번호 같은 개인정보는 나오지 않게 해 주세요.": "The screens picked from your video or screenshots, or the text you paste, are sent to an external AI service (Anthropic, USA) and used only to copy the dates, exercises, weights, reps, times, distances and body weight written there.\n\nThe video never leaves your phone, and the screens and text we send aren't stored. Please make sure personal details such as names or phone numbers aren't shown.",
+ "스쿼트랙 · 머신 · 케이블 · 스미스까지 다 있어요": "It has everything, including a squat rack, machines, cables, and a Smith machine",
+ "스쿼트랙": "Squat rack",
+ "가진 기구({kit})에 맞춘 주 {days}일 · {splitLabel} 구성입니다.": "Built around your gym's equipment ({kit}): {days} days a week, {splitLabel}."
 }

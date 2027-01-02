@@ -92,8 +92,10 @@ service cloud.firestore {
               && p.ownKcal.n is int && p.ownKcal.n >= 800 && p.ownKcal.n <= 6000
               && p.ownKcal.at is string && p.ownKcal.at.size() <= 30))
         // 가진 기구(2026-11-25) — 선택. 기구 이름 목록
-        && (!('equip' in p) || (p.equip is list && p.equip.size() <= 9
-              && p.equip.hasOnly(['bb', 'db', 'mc', 'cb', 'sm', 'plate', 'band', 'bar', 'bench'])));
+        && (!('equip' in p) || (p.equip is list && p.equip.size() <= 20
+              // 작은 헬스장의 낱개 기구 · 스쿼트랙 없음(2027-01-02, equipment.ts SERVER_KIT 과 같다)
+              && p.equip.hasOnly(['bb', 'db', 'mc', 'cb', 'sm', 'plate', 'band', 'bar', 'bench', 'norack',
+                'cb.lat', 'cb.row', 'cb.free', 'mc.legpress', 'mc.legext', 'mc.legcurl', 'mc.chest', 'mc.fly', 'mc.etc'])));
     }
     function shapeNum(m, k) {
       return !(k in m) || (m[k] is number && m[k] >= -1 && m[k] <= 1);

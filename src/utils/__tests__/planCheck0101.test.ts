@@ -83,7 +83,7 @@ test('집 주 4일(2027-01-01): 당기는 날이 생겨 밀기와 맞는다. 기
   // AI 구성에 보내는 칸도 같은 분할이다
   assert.deepEqual(templateSlots(bare).map((x) => x.name), q.days.map((d) => d.name));
   assert.equal(templateSlots(who('home', 4, 2))[2].name, '홈 상체 B');
-  assert.match(read('src/services/aiService.ts'), /of splitFor\(p\)/);
+  assert.match(read('src/services/aiService.ts'), /const slots = templateSlots\(p\);/);
 });
 
 test('결론: 먼저 볼 것 하나만 말한다', () => {

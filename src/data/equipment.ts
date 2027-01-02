@@ -4,6 +4,7 @@
  * 종목의 eq 는 '이 중 하나만 있으면 된다'(예: 런지 bw/db). 그 밖에 eq 에 없는 받침 기구 두 가지를 따로 본다:
  *  - bar   : 턱걸이바(매달리기) — 풀업 · 친업 · 행잉 레그레이즈 · 인버티드 로우 …
  *  - bench : 벤치(또는 의자 · 단단한 박스) — 덤벨 벤치 · 인클라인 · 벤치딥스 · 불가리안 · 스텝업 …
+ *  - rack  : 스쿼트랙(2027-01-02 대표) — 바벨을 어깨 높이에서 받아야 하는 종목(바벨 스쿼트 · 오버헤드 프레스 …)
  * 헬스장은 bar · bench 가 늘 있다고 본다. 프로필에 equip 이 없으면(예전 사용자) 예전 가정 그대로.
  */
 import { exById, type Equip, type Place } from './exercises';
@@ -11,16 +12,28 @@ import type { UserProfile } from '../types';
 import { t } from '../i18n';
 
 /** 가진 것으로 고를 수 있는 기구 — 맨몸(bw)은 늘 있다 */
-export type Kit = Exclude<Equip, 'bw'> | 'bar' | 'bench';
+export type Kit = Exclude<Equip, 'bw'> | 'bar' | 'bench' | 'rack';
 
 /** 헬스장에서 '작은 헬스장이면 빼기' 로 고를 수 있는 것 */
 export const GYM_KIT: Kit[] = ['bb', 'db', 'mc', 'cb', 'sm'];
 /**
+ * 스쿼트랙이 없다는 표시(2027-01-02 대표 "소규모 헬스장에 스쿼트랙도 추가"). 있다고 적지 않고 없다고 적는다 —
+ * 그 전에 기구를 고른 사람의 목록에는 스쿼트랙 이야기가 없는데, 그것을 '없음'으로 읽으면 하던 바벨 스쿼트가 루틴에서 사라진다.
+ */
+export const NO_RACK = 'norack';
+/** 스쿼트랙이 있나 — 바벨이 없으면 쓸 일이 없다 */
+export const hasRack = (equip: readonly string[]): boolean => equip.includes('bb') && !equip.includes(NO_RACK);
+/** 스쿼트랙을 켜고 끈 새 목록. 켜면 바벨도 같이 켠다 */
+export function withRack(equip: readonly string[], on: boolean): string[] {
+  const rest = equip.filter((k) => k !== NO_RACK);
+  return on ? (rest.includes('bb') ? rest : ['bb', ...rest]) : [...rest, NO_RACK];
+}
+/**
  * 작은 헬스장의 낱개 기구(2026-12-25 대표 "케이블이 조금만 있거나 머신이 조금만 있는 경우가 반영이 안 됐다").
  * 'cb' · 'mc' 는 그 종류가 다 있다는 뜻이고, 몇 가지만 있으면 'cb' · 'mc' 를 빼고 낱개 이름만 적는다.
  *  예) 랫풀다운과 레그프레스만 있는 헬스장 = ['bb', 'db', 'cb.lat', 'mc.legpress']
- * 낱개 이름은 이 기기에만 남긴다 — 서버 프로필에는 예전 9개 이름만 올린다(serverEquip, 저장 규칙을 안 바꾼다).
- * 그래서 다른 기기 · 예전 앱은 '케이블 · 머신 없음'으로 읽는다(없는 기구가 루틴에 들어가는 쪽보다 안전한 쪽).
+ * 2027-01-02 부터 낱개 이름도 서버에 올린다 — 코치와 다른 기기가 '머신 없음'으로 읽어 레그프레스가 있는 사람에게 없다고 말했다.
+ * 저장 규칙(firestore.rules validProfile)이 아직 예전 것이면 예전 9개 이름만 다시 올린다(authService · serverProfile).
  */
 export type GymPiece =
   | 'cb.lat' | 'cb.row' | 'cb.free'
@@ -74,26 +87,34 @@ export function withPieces(equip: readonly string[], kind: PieceKind, held: read
   return keep.length === GYM_PIECES[kind].length ? [...rest, kind] : [...rest, ...keep];
 }
 
+/** 저장 규칙이 예전부터 받던 이름(2027-01-02 전) — 규칙이 아직 안 바뀌었을 때만 이것으로 줄여 올린다 */
+const OLD_KIT = new Set<string>(['bb', 'db', 'mc', 'cb', 'sm', 'plate', 'band', 'bar', 'bench']);
 /** 서버 프로필에 올릴 수 있는 이름(firestore.rules validProfile 의 equip 목록과 같다) */
-const SERVER_KIT = new Set<string>(['bb', 'db', 'mc', 'cb', 'sm', 'plate', 'band', 'bar', 'bench']);
-/** 서버에 올릴 기구 목록 — 낱개 이름을 뺀다(일부만 있는 종류는 서버에서 '없음') */
-export const serverEquip = (equip: readonly string[]): string[] => equip.filter((k) => SERVER_KIT.has(k));
+const SERVER_KIT = new Set<string>([...OLD_KIT, ...ALL_PIECES, NO_RACK]);
+/** 예전 이름만 — 낱개 이름과 '스쿼트랙 없음' 표시를 뺀다 */
+export const serverEquip = (equip: readonly string[]): string[] => equip.filter((k) => OLD_KIT.has(k));
+const only = <T extends { equip?: string[] }>(p: T, kit: ReadonlySet<string>): T =>
+  (Array.isArray(p.equip) && p.equip.some((k) => !kit.has(k)) ? { ...p, equip: p.equip.filter((k) => kit.has(k)) } : p);
 /** 서버에 올릴 프로필 */
-export function serverProfile<T extends { equip?: string[] }>(p: T): T {
-  return Array.isArray(p.equip) && p.equip.some((k) => !SERVER_KIT.has(k)) ? { ...p, equip: serverEquip(p.equip) } : p;
-}
+export const fullProfile = <T extends { equip?: string[] }>(p: T): T => only(p, SERVER_KIT);
+/** 저장 규칙이 예전 것일 때 올릴 프로필 */
+export const serverProfile = <T extends { equip?: string[] }>(p: T): T => only(p, OLD_KIT);
+/** 이 기기에서 더 자세히 고른 것(낱개 · 스쿼트랙 없음)이 들어 있나 */
+const isDetail = (k: string): boolean => isPiece(k) || k === NO_RACK;
+export const hasDetail = (p: { equip?: string[] }): boolean => Array.isArray(p.equip) && p.equip.some(isDetail);
 /**
  * 서버에서 온 프로필에 이 기기의 낱개 선택을 다시 얹는다.
  * 같은 헬스장 설정일 때만(서버 목록 = 이 기기 목록에서 낱개를 뺀 것) — 다른 기기에서 바꿨으면 서버 값을 따른다.
  */
 type Held = { env?: string; equip?: string[] } | null | undefined;
 export function keepPieces<T extends { env?: string; equip?: string[] }>(server: T, local: Held): T {
-  if (server.env !== 'gym' || !Array.isArray(server.equip)) return server;
+  // 서버 값에 낱개가 들어 있으면 그것이 답이다(1/2 부터). 아래는 그 전에 저장했거나 예전 이름으로 줄여 올린 값
+  if (server.env !== 'gym' || !Array.isArray(server.equip) || hasDetail(server)) return server;
   const b = [...new Set(server.equip)].sort().join('|');
   // 이 기기의 값 → 방금 서버에 올린 값(saving) 순서로 본다. 저장은 서버에 먼저 쓰고 기기 값을 나중에 바꾸는데,
   // 쓰자마자(오프라인이어도) 서버 구독이 낱개 빠진 값을 먼저 돌려준다 — 그때 기기에는 아직 옛 값뿐이다(12/25 검수)
   for (const l of [local, saving]) {
-    if (!l || l.env !== 'gym' || !Array.isArray(l.equip) || !l.equip.some(isPiece)) continue;
+    if (!l || l.env !== 'gym' || !Array.isArray(l.equip) || !hasDetail(l)) continue;
     if ([...new Set(serverEquip(l.equip))].sort().join('|') === b) return { ...server, equip: [...l.equip] };
   }
   return server;
@@ -101,11 +122,11 @@ export function keepPieces<T extends { env?: string; equip?: string[] }>(server:
 let saving: Held = null;
 /** 서버에 올리기 직전에 부른다 — 낱개가 든 값이면 기억해 두고, 아니면 잊는다(authService 의 저장 두 곳) */
 export function noteSaving(p: Held): void {
-  saving = p && p.env === 'gym' && Array.isArray(p.equip) && p.equip.some(isPiece) ? { env: p.env, equip: [...p.equip] } : null;
+  saving = p && p.env === 'gym' && Array.isArray(p.equip) && hasDetail({ equip: p.equip }) ? { env: p.env, equip: [...p.equip] } : null;
 }
 
 /** 헬스장 기본(일반 헬스장 — 전부 있음) */
-export const GYM_FULL: Kit[] = ['bb', 'db', 'mc', 'cb', 'sm', 'plate', 'kb', 'band', 'bar', 'bench'];
+export const GYM_FULL: Kit[] = ['bb', 'rack', 'db', 'mc', 'cb', 'sm', 'plate', 'kb', 'band', 'bar', 'bench'];
 /** 집에서 고르는 것 — 맨몸만이면 빈 배열 */
 export const HOME_KIT: Kit[] = ['db', 'band', 'bar', 'bench'];
 /** 기구를 묻기 전(예전 사용자)의 홈트 가정 — 예전 템플릿이 전제하던 덤벨 · 밴드 · 턱걸이바 · 벤치 */
@@ -113,11 +134,15 @@ const HOME_LEGACY: Kit[] = ['db', 'band', 'bar', 'bench'];
 
 export const KIT_LABEL: Record<Kit, string> = {
   bb: '바벨', db: '덤벨', mc: '머신', cb: '케이블', sm: '스미스', plate: '원판', band: '밴드',
-  bar: '턱걸이바', bench: '벤치(또는 의자)', kb: '케틀벨', etc: '전용 도구',
+  bar: '턱걸이바', bench: '벤치(또는 의자)', rack: '스쿼트랙', kb: '케틀벨', etc: '전용 도구',
 };
 
 /** eq 밖에서 더 필요한 받침 기구 */
-const NEEDS: Record<string, ('bar' | 'bench')[]> = {
+const NEEDS: Record<string, ('bar' | 'bench' | 'rack')[]> = {
+  // 바벨을 어깨 높이에서 받아야 하는 것(1/2). 벤치프레스는 벤치에 거치대가 붙어 있어 넣지 않는다
+  backsquat: ['rack'], frontsquat: ['rack'], overheadsquat: ['rack'], zerchersquat: ['rack'], goodmorning: ['rack'],
+  ohp: ['rack'], militarypress: ['rack'], pushpress: ['rack'], bradford: ['rack'], behindneckpress: ['rack'],
+  rackpull: ['rack'], pinpress: ['rack'], barbellreverselunge: ['rack'],
   pullup: ['bar'], chinup: ['bar'], negativepullup: ['bar'], assistedpullup: ['bar'],
   hanginglegraise: ['bar'], hangingwiper: ['bar'], invertedrow: ['bar'],
   dbbench: ['bench'], incdbpress: ['bench'], incdbfly: ['bench'], dbfly: ['bench'], incdbcurl: ['bench'],
@@ -129,7 +154,7 @@ const NEEDS: Record<string, ('bar' | 'bench')[]> = {
   dbpullover: ['bench'], inclinecablefly: ['bench'], scappullup: ['bar'], muscleup: ['bar'], neckcurl: ['bench'], neckext: ['bench'],
   smithhipthrust: ['bench'], reversehyper: ['bench'], yraise: ['bench'], tatepress: ['bench'], toestobar: ['bar'], deadhang: ['bar'],
   // 도구 · 자세 변형 넓힘(12/30, exercises.ts MORE 끝)
-  weightedpullup: ['bar'], weightedchinup: ['bar'], barbellstepup: ['bench'], dbbulgarian: ['bench'], dbstepup: ['bench'],
+  weightedpullup: ['bar'], weightedchinup: ['bar'], barbellstepup: ['bench', 'rack'], dbbulgarian: ['bench'], dbstepup: ['bench'],
   seatedlatraise: ['bench'], inclinehammer: ['bench'], seateddbcurl: ['bench'],
 };
 
@@ -143,6 +168,7 @@ export function kitOf(p: Pick<UserProfile, 'env' | 'equip'>): Set<string> {
       ? [
         ...p.equip.filter((k) => (GYM_KIT as string[]).includes(k) || isPiece(k)),
         ...PIECE_KINDS.flatMap((kind) => (p.equip!.includes(kind) ? GYM_PIECES[kind] : [])),
+        ...(hasRack(p.equip) ? ['rack'] : []),
         'plate', 'kb', 'bar', 'bench',
       ]
       : p.equip.filter((k): k is Kit => (HOME_KIT as string[]).includes(k))
@@ -162,6 +188,35 @@ export function canDo(id: string, kit: Set<string>): boolean {
   if (!hasGear(id, e.eq, kit)) return false;
   return (NEEDS[id] ?? []).every((k) => kit.has(k));
 }
+/** 이 기구들로는 맨몸으로 하는 수밖에 없나(턱걸이바에 매달리는 것은 기구로 본다) */
+export function isBare(id: string, kit: Set<string>): boolean {
+  const e = exById(id);
+  if (!e || (NEEDS[id] ?? []).includes('bar')) return false;
+  const gear = e.eq.filter((q) => q !== 'bw' && q !== 'band');
+  return e.eq.some((q) => q === 'bw' || q === 'band') && !(gear.length && hasGear(id, gear, kit));
+}
+
+/**
+ * 작은 헬스장에서 '있다'고 고른 기구 하나하나와, 그것만 없을 때의 기구(kit) — 고른 기구가 한 주에 한 번은 나오는지 볼 때 쓴다(planner.useGear).
+ * 케이블 · 머신은 다 있으면 하나로, 일부만 골랐으면 고른 낱개마다 하나씩. 일반 헬스장(빠진 것이 없다) · 홈트는 빈 목록.
+ */
+export function gymGear(p: Pick<UserProfile, 'env' | 'equip'>): { unit: string; without: Set<string> }[] {
+  if (!isSmallGym(p)) return [];
+  const eq = p.equip!;
+  const kit = kitOf(p);
+  const drop = (...ks: string[]) => new Set([...kit].filter((k) => !ks.includes(k)));
+  // 몸 전체에 중요한 것부터 — 칸이 모자라면 뒤쪽이 밀린다
+  const order = ['rack', 'cb.lat', 'mc.legpress', 'bb', 'sm', 'cb', 'mc', 'db', 'mc.chest', 'cb.row', 'cb.free', 'mc.legcurl', 'mc.legext', 'mc.fly', 'mc.etc'];
+  return order.filter((u) => (u === 'rack' ? kit.has('rack') : eq.includes(u)))
+    .map((unit) => ({ unit, without: unit === 'bb' ? drop('bb', 'rack') : unit === 'cb' || unit === 'mc' ? drop(unit, ...GYM_PIECES[unit]) : drop(unit) }));
+}
+/** AI 루틴에 같이 보내는 기구 — 작은 헬스장과 홈트만(일반 헬스장은 보낼 것이 없다). 서버가 아는 이름만 골라 글로 바꾼다 */
+export const gearFor = (p: Pick<UserProfile, 'env' | 'equip'>): string[] | undefined =>
+  (p.env === 'home' ? (Array.isArray(p.equip) ? [...kitOf(p)].filter((k) => k !== 'bw') : undefined) : isSmallGym(p) ? gymGear(p).map((g) => g.unit) : undefined);
+/** 헬스장인데 빠진 기구가 있나 */
+export const isSmallGym = (p: Pick<UserProfile, 'env' | 'equip'>): boolean =>
+  p.env === 'gym' && Array.isArray(p.equip) && (GYM_KIT.some((k) => !p.equip!.includes(k)) || p.equip.includes(NO_RACK));
+
 function hasGear(id: string, eq: readonly string[], kit: Set<string>): boolean {
   // 케이블 · 머신이 아닌 기구(바벨 · 덤벨 · 밴드 · 맨몸 …)로 할 수 있으면 된다
   if (eq.some((q) => q !== 'cb' && q !== 'mc' && kit.has(q))) return true;
@@ -181,7 +236,9 @@ export function kitSummary(p: Pick<UserProfile, 'env' | 'equip'>): string {
   if (p.env === 'gym') {
     const eq = p.equip;
     const partial = PIECE_KINDS.filter((k) => isPartial(k, eq));
-    const missing = GYM_KIT.filter((k) => !eq.includes(k) && !(partial as string[]).includes(k));
+    const missing: Kit[] = GYM_KIT.filter((k) => !eq.includes(k) && !(partial as string[]).includes(k));
+    // 바벨이 없으면 스쿼트랙 이야기는 하지 않는다
+    if (eq.includes('bb') && !hasRack(eq)) missing.push('rack');
     const join = (ks: Kit[]) => ks.map((k) => t(KIT_LABEL[k])).join(' · ');
     const out = [
       ...(missing.length ? [t('{join} 없음', { join: join(missing) })] : []),

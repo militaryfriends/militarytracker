@@ -716,6 +716,8 @@ export function strengthLine(logs: SigLog[], nameOf: (id: string) => string | un
 
 const KIT_KO: Record<string, string> = {
   bb: '바벨', db: '덤벨', mc: '머신', cb: '케이블', sm: '스미스', plate: '원판', band: '밴드', bar: '턱걸이바', bench: '벤치(또는 의자)',
+  'cb.lat': '랫풀다운', 'cb.row': '시티드 로우', 'cb.free': '높이 조절 케이블',
+  'mc.legpress': '레그프레스', 'mc.legext': '레그익스텐션', 'mc.legcurl': '레그컬', 'mc.chest': '체스트프레스', 'mc.fly': '펙덱', 'mc.etc': '그 밖의 머신',
 };
 const GYM_KIT = ['bb', 'db', 'mc', 'cb', 'sm'];
 const HOME_KIT = ['db', 'band', 'bar', 'bench'];
@@ -725,9 +727,13 @@ export const FOCUS_KO: Record<string, string> = { chest: '가슴', back: '등', 
 export function kitLine(k: SignalInput['kit']): string | null {
   if (!k || !Array.isArray(k.equip)) return null;
   if (k.env === 'gym') {
-    const missing = GYM_KIT.filter((x) => !k.equip!.includes(x));
-    return missing.length
-      ? `가진 기구: 헬스장 — ${missing.map((x) => KIT_KO[x]).join(' · ')} 없음. 없는 기구가 드는 종목은 권하지 않음`
+    // 케이블 · 머신이 몇 가지만 있으면 낱개 이름이 들어 있다 · 바벨은 있는데 스쿼트랙이 없으면 'norack'(2027-01-02)
+    const some = (x: string) => k.equip!.filter((e) => e.startsWith(`${x}.`) && e in KIT_KO).map((e) => KIT_KO[e]);
+    const missing = GYM_KIT.filter((x) => !k.equip!.includes(x) && !some(x).length).map((x) => KIT_KO[x]);
+    if (k.equip.includes('bb') && k.equip.includes('norack')) missing.push('스쿼트랙');
+    const part = ['cb', 'mc'].filter((x) => !k.equip!.includes(x) && some(x).length).map((x) => `${KIT_KO[x]}은 ${some(x).join(' · ')}만 있음`);
+    return missing.length || part.length
+      ? `가진 기구: 헬스장 — ${[...(missing.length ? [`${missing.join(' · ')} 없음`] : []), ...part].join(', ')}. 없는 기구가 드는 종목은 권하지 않음`
       : null;
   }
   const has = HOME_KIT.filter((x) => k.equip!.includes(x));

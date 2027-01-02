@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildLocalPlan } from '../planner';
 import {
-  GYM_KIT, GYM_PIECES, canDo, isPartial, keepPieces, kitOf, kitSummary, noteSaving, piecesHeld, sameKit, serverEquip, serverProfile, withPieces,
+  GYM_KIT, GYM_PIECES, HOME_KIT, NO_RACK, canDo, fullProfile, isPartial, keepPieces, kitOf, kitSummary, noteSaving, piecesHeld, sameKit, serverEquip, serverProfile, withPieces,
 } from '../../data/equipment';
 import { EX } from '../../data/exercises';
 import type { UserProfile } from '../../types';
@@ -119,21 +119,27 @@ test('낱개 켜고 끄기 — 다 켜면 종류 하나로, 다 끄면 그 종�
   assert.equal(kitSummary(prof(['bb', 'db', 'cb.lat', 'mc.legpress'])), '스미스 없음, 케이블 · 머신 일부');
 });
 
-test('서버에는 예전 이름만 올린다 — 저장 규칙(firestore.rules)의 목록 밖 이름이 없다', () => {
+test('서버에는 낱개 이름까지 올린다(1/2) — 저장 규칙(firestore.rules)의 목록 밖 이름이 없다. 규칙이 예전 것이면 예전 이름만 다시 올린다', () => {
   const rules = read('firestore.rules');
   const m = rules.match(/p\.equip\.hasOnly\(\[([^\]]+)\]\)/);
   assert.ok(m);
   const allowed = new Set(m![1].split(',').map((x) => x.trim().replace(/'/g, '')));
-  const p = serverProfile(prof(['bb', 'db', 'cb.lat', 'cb.row', 'mc.legpress']));
+  const all = ['bb', 'db', 'sm', NO_RACK, ...GYM_PIECES.cb, ...GYM_PIECES.mc];
+  assert.deepEqual(fullProfile(prof(all)).equip, all);
+  for (const k of [...all, ...GYM_KIT, ...HOME_KIT]) assert.ok(allowed.has(k), k);
+  assert.ok(all.length + 4 <= Number(rules.match(/p\.equip\.size\(\) <= (\d+)/)![1]));
+  const p = serverProfile(prof(['bb', 'db', NO_RACK, 'cb.lat', 'cb.row', 'mc.legpress']));
   assert.deepEqual(p.equip, ['bb', 'db']);
   for (const k of p.equip!) assert.ok(allowed.has(k), k);
   for (const k of serverEquip([...GYM_KIT, ...GYM_PIECES.cb, ...GYM_PIECES.mc])) assert.ok(allowed.has(k), k);
   // 낱개가 없으면 같은 객체 그대로(쓸데없이 새로 만들지 않는다)
   const plain = prof(['bb', 'db', 'mc']);
   assert.equal(serverProfile(plain), plain);
-  // 저장 함수 둘 다 서버용으로 바꿔 올린다
+  assert.equal(fullProfile(plain), plain);
+  // 저장 함수 둘 다 한 곳(putProfileDoc)으로 올린다
   const src = read('src/services/authService.ts');
-  assert.equal((src.match(/profile: (?:\{ \.\.\.)?serverProfile\(profile\)/g) ?? []).length, 2);
+  assert.equal((src.match(/await putProfileDoc\(profile, /g) ?? []).length, 2);
+  assert.match(src, /write\(fullProfile\(profile\)\)[\s\S]{0,200}'permission-denied'[\s\S]{0,120}write\(serverProfile\(profile\)\)/);
   assert.ok(!/\{ profile \}|\{ profile, onboardingDone/.test(src));
 });
 
@@ -143,6 +149,8 @@ test('서버 값이 돌아와도 이 기기의 낱개 선택이 남는다 — �
   assert.deepEqual(same.equip, local.equip);
   // 다른 기기에서 스미스를 켰다 → 서버 값
   assert.deepEqual(keepPieces(prof(['bb', 'db', 'sm']), local).equip, ['bb', 'db', 'sm']);
+  // 서버 값에 낱개가 들어 있으면 그것이 답이다(1/2) — 다른 기기에서 레그프레스를 껐다
+  assert.deepEqual(keepPieces(prof(['bb', 'db', 'cb.lat']), local).equip, ['bb', 'db', 'cb.lat']);
   // 홈트로 바꿨다 → 서버 값
   assert.deepEqual(keepPieces(prof(['db'], { env: 'home' } as Partial<UserProfile>), local).equip, ['db']);
   // 이 기기에 낱개가 없으면 건드리지 않는다
@@ -160,7 +168,7 @@ test('서버 값이 돌아와도 이 기기의 낱개 선택이 남는다 — �
   noteSaving(prof(['bb', 'db']));
   assert.deepEqual(keepPieces(prof(['bb', 'db']), old).equip, ['bb', 'db']);
   const auth = read('src/services/authService.ts');
-  assert.equal(auth.split('noteSaving(profile);').length - 1, 2);
+  assert.equal(auth.split('noteSaving(profile);').length - 1, 1);
 });
 
 test('다른 기기 · 예전 앱은 일부만 있는 종류를 없음으로 읽는다(안전한 쪽)', () => {
@@ -177,9 +185,10 @@ test('낱개 하나만 달라도 기구가 바뀐 것으로 본다(내 정보 �
   assert.match(read('app/profile/edit.tsx'), /!sameKit\(profile, p\)/);
 });
 
-test('화면 — 칩 다섯 개는 그대로, 낱개는 눌러야 펼쳐진다', () => {
+test('화면 — 칩 여섯 개(스쿼트랙은 바벨 옆), 낱개는 눌러야 펼쳐진다', () => {
   const src = read('src/components/onboard/EquipPicker.tsx');
   assert.match(src, /const \[detail, setDetail\] = useState\(partial\)/);
   assert.match(src, /\{detail \? openKinds\.map/);
-  assert.match(src, /pool\.includes\(k\) \|\| \(env === 'gym' && isPiece\(k\)\)/);
+  assert.match(src, /SMALL_KIT: Kit\[\] = \['bb', 'rack', 'db', 'mc', 'cb', 'sm'\]/);
+  assert.match(src, /pool\.includes\(k\) \|\| \(env === 'gym' && \(isPiece\(k\) \|\| k === NO_RACK\)\)/);
 });
