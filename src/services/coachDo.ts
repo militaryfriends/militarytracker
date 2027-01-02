@@ -293,7 +293,7 @@ export async function undoProfileNote(id: string): Promise<string[]> {
     let kept: string[] = [];
     if (n.kind === 'avoid') { if (!(await putProfile({ ...p, allergy: n.was ?? '' }))) return []; } else {
       // 그 뒤에 기구를 직접 고쳤으면 기구는 그대로 둔다
-      const equip = n.was ?? [...kitOf({ env: n.env })].filter((k) => k in KIT_LABEL);
+      const equip = n.was ?? [...kitOf({ env: n.env })].filter((k) => k in KIT_LABEL && k !== 'rack');
       if ((!n.put || sameKit({ env: n.env, equip: n.put as Kit[] }, p)) && !(await putProfile({ ...p, equip }))) return [];
       const plan = useAppStore.getState().plan;
       if (plan && n.days?.length) { kept = undoKit(plan, n.days).kept; savePlanEdit(uid, (q) => undoKit(q, n.days!).plan); }

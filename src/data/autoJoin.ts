@@ -9,6 +9,7 @@
 export const JOIN: Record<string, readonly string[]> = {
   // 가슴
   smithinclinebench: ['inclinebench', 'incdbpress'],
+  inclinechestpressmc: ['inclinebench', 'incdbpress'],
   declinechestpressmc: ['dipschest', 'declinebench'],
   cablechestpress: ['chestpressmc'],
   inclinecablefly: ['lowcablefly', 'crossover'],
@@ -29,6 +30,10 @@ export const JOIN: Record<string, readonly string[]> = {
   lowrowmc: ['cablerow', 'chestsupportedrow'],
   pullovermc: ['cablepullover'],
   ropestraightarm: ['straightarmpull'],
+  // 영상이 원래 있던 머신 — 루틴 칸에 없어서 머신이 있는 작은 헬스장에도 안 나오던 것(1/2)
+  seatedrowmc: ['cablerow', 'chestsupportedrow'],
+  highrowmc: ['latpull', 'closelatpull'],
+  assistedpullup: ['pullup'],
   bandedrow: ['onearmdbrow', 'invertedrow'],
   dbrdl: ['rdl', 'rdlleg'],
   cablerdl: ['rdlleg'],
@@ -72,6 +77,8 @@ export const JOIN: Record<string, readonly string[]> = {
   bandpullapart: ['reversefly'],
   bandfacepull: ['facepull', 'facepullsh'],
   // 팔
+  ezcurl: ['bbcurl'],
+  machinepreacher: ['dbcurl', 'cablecurl'],
   widecurl: ['bbcurl'],
   dragcurl: ['bbcurl'],
   seateddbcurl: ['dbcurl'],
@@ -80,6 +87,7 @@ export const JOIN: Record<string, readonly string[]> = {
   bayesiancurl: ['incdbcurl', 'cablecurl'],
   highcablecurl: ['cablecurl'],
   ezcablecurl: ['cablecurl'],
+  dipmachine: ['closegripbench', 'skullcrusher'],
   triextmc: ['pushdown', 'skullcrusher'],
   tatepress: ['skullcrusher'],
   crossbodycableext: ['ropepushdown'],
@@ -92,6 +100,8 @@ export const JOIN: Record<string, readonly string[]> = {
   ohbarext: ['ohropeext'],
   bandedpushdown: ['benchdip', 'kickback'],
   // 복근
+  abcrunchmc: ['cablecrunch'],
+  captainschair: ['hanginglegraise'],
   toetouch: ['crunch'],
   situp: ['crunch'],
   bandedcrunch: ['crunch'],

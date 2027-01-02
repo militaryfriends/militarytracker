@@ -1,7 +1,8 @@
 import { normDayCardio } from './cardioDay';
-import { exById, exFilter, isAuto, STILLS, type Place } from '../data/exercises';
+import { autoEx, exById, exFilter, isAuto, STILLS, type Exercise, type Place } from '../data/exercises';
 import { JOIN } from '../data/autoJoin';
-import { canDo, kitOf } from '../data/equipment';
+import { canDo, gymGear, isBare, isSmallGym, kitOf, kitSummary } from '../data/equipment';
+import { isBig, patternOf, type Pattern } from '../data/joints';
 import { mediaIdOf, videoIdsOf } from '../data/mediaAlias';
 import { DANGER, LUMBAR, WEEKLY_ONCE, allSlotIds, splitLabel, splitTemplates, type DayTemplate, type Slot } from '../data/planTemplates';
 import mediaSnapshot from '../data/mediaManifest.json';
@@ -71,7 +72,7 @@ export function easyOf(p: Pick<UserProfile, 'sex' | 'level' | 'height' | 'weight
  * 가진 기구로 슬롯 후보가 다 빠지면 같은 부위 대체 종목 — 단, 자동 루틴 템플릿 어딘가의 슬롯 후보인 종목 안에서만
  * (보여주기용 변형 종목은 자동 루틴에 들어가지 않는다는 원칙, planner.test.ts). 그래도 없으면 빈 목록 → 슬롯 생략.
  */
-export function slotCandidates(slot: Slot, level: 1 | 2 | 3, place: Place, kit?: Set<string>, easy = false): string[] {
+export function slotCandidates(slot: Slot, level: 1 | 2 | 3, place: Place, kit?: Set<string>, easy = false, small = false): string[] {
   const own = level === 1 && slot.beginner ? slot.beginner : slot.opts;
   const base = [...own, ...joinsOf(own, level, place)];
   const usable = (id: string) => {
@@ -86,6 +87,7 @@ export function slotCandidates(slot: Slot, level: 1 | 2 | 3, place: Place, kit?:
     const ez = slot.easy.filter(usable);
     if (ez.length) return [...ez, ...ok.filter((id) => !ez.includes(id))];
   }
+  if (!ok.length && kit && small) return gymSpare(slot, level, kit, easy);
   if (!ok.length && kit) {
     const ref = exById(slot.opts[0]) ?? exById(base[0]);
     if (ref) {
@@ -105,7 +107,110 @@ export function slotCandidates(slot: Slot, level: 1 | 2 | 3, place: Place, kit?:
   return [...ok.filter((id) => HAS_VIDEO.has(id)), ...ok.filter((id) => !HAS_VIDEO.has(id))];
 }
 
-type TplOpts = { level: 1 | 2 | 3; place: Place; perDay: number; seed?: number; kit?: Set<string>; easy?: boolean };
+type TplOpts = { level: 1 | 2 | 3; place: Place; perDay: number; seed?: number; kit?: Set<string>; easy?: boolean; /** 빠진 기구가 있는 헬스장 */ small?: boolean };
+
+// ─── 작은 헬스장(2027-01-02 대표 "기구를 고르고 AI 루틴을 짜면 그에 맞게") ─────────────────────
+/** 하루에 두 번 오면 겹치는 움직임. 나머지는 두 번까지(로우 두 가지 · 레터럴 두 가지) */
+const ONCE_A_DAY: ReadonlySet<Pattern | undefined> = new Set<Pattern>(['calf', 'shrug', 'legext', 'legcurl', 'pullover', 'front', 'backext']);
+/** 그날 이미 있는 것과 겹치나 */
+const crowded = (ids: readonly string[], id: string): boolean => {
+  const p = patternOf(id);
+  return hasSimilar(ids, id) || ids.filter((x) => patternOf(x) === p).length >= (ONCE_A_DAY.has(p) ? 1 : 2);
+};
+const TOO_HARD_FIRST: ReadonlySet<string> = new Set(['pullup', 'chinup']);
+/** 그 기구가 없을 때 비슷한 데를 쓰는 움직임(앞이 먼저) — 레그익스텐션이 없으면 런지, 레그컬이 없으면 힙쓰러스트 */
+const NEAR: Partial<Record<Pattern, readonly Pattern[]>> = {
+  hpush: ['ipush', 'dpush', 'fly'], ipush: ['hpush', 'fly', 'dpush'], dpush: ['fly', 'hpush', 'ipush'], fly: ['hpush', 'ipush', 'dpush'],
+  vpush: ['lateral', 'front'], lateral: ['front', 'vpush', 'rear'], rear: ['lateral', 'shrug', 'hrow'],
+  vpull: ['hrow', 'pullover'], hrow: ['vpull', 'pullover'], pullover: ['vpull', 'hrow', 'rear'],
+  squat: ['lunge', 'legext'], lunge: ['squat', 'bridge'], legext: ['lunge', 'squat'], legcurl: ['bridge', 'hinge', 'lunge'], hinge: ['bridge', 'legcurl'], bridge: ['hinge', 'legcurl', 'lunge'],
+  triext: ['tripress'], tripress: ['triext'],
+};
+/** 자동 루틴에 넣어도 되는 헬스장 종목 — 템플릿 칸에 있거나(정석) 영상이 올라와 칸에 붙은 것(autoJoin). 헬스장에는 맨몸 · 밴드 변형을 넣지 않는다(joinsOf 와 같다) */
+const pickable = (e: Exercise, kit: Set<string>, easy: boolean): boolean =>
+  e.pl.includes('gym') && (allSlotIds('gym').has(e.id) || (e.id in JOIN && (e.part === 'abs' || !isBare(e.id, kit))))
+  && !DANGER.has(e.id) && !easyBlocked(e.id, easy) && canDo(e.id, kit);
+/**
+ * 이 칸의 종목을 할 기구가 하나도 없을 때 대신할 것 — 같은 부위에서 같은 움직임 먼저, 있는 기구로 하는 것 먼저, 내 레벨 안에서 먼저.
+ * 예전에는 부위만 같으면 됐다: 케이블만 있는 곳의 스쿼트 자리에 카프레이즈가, 랫풀다운이 없는 입문자에게 풀업이 들어갔다.
+ */
+function gymSpare(slot: Slot, level: 1 | 2 | 3, kit: Set<string>, easy: boolean): string[] {
+  const ref = exById(slot.opts[0]);
+  if (!ref) return [];
+  const own = patternOf(ref.id);
+  const near = own ? NEAR[own] ?? [] : [];
+  const far = (p: Pattern | undefined): number => { const i = p ? near.indexOf(p) : -1; return p === own ? 0 : i >= 0 ? 1.5 + i : 6; };
+  const score = (e: Exercise): number =>
+    far(patternOf(e.id)) + (isBare(e.id, kit) ? 1.2 : e.eq.includes('bw') ? 0.4 : 0)
+    + (e.lv > level ? 5 : 0) + (allSlotIds('gym').has(e.id) ? 0 : 0.5) + (HAS_VIDEO.has(e.id) ? 0 : 1) + Math.abs(e.rest - ref.rest) / 120;
+  // 입문자에게 맨몸 풀업을 대신 넣지 않는다 — 한 개도 못 한다
+  return autoEx().filter((e) => e.part === ref.part && e.lv <= Math.max(level, 2) && !(level === 1 && TOO_HARD_FIRST.has(e.id)) && pickable(e, kit, easy))
+    .map((e, i) => ({ id: e.id, v: score(e), i })).sort((a, b) => a.v - b.v || a.i - b.i).slice(0, 8).map((x) => x.id);
+}
+/** 이 칸에 지금 넣을 수 있는 것. 작은 헬스장은 겹치는 움직임을 빼고, 칸의 종목을 다 썼으면 대신할 것을 찾는다 */
+function openFor(sl: Slot, o: TplOpts, ids: readonly string[], free: (id: string) => boolean): string[] {
+  const cands = slotCandidates(sl, o.level, o.place, o.kit, o.easy, o.small).filter(free);
+  if (!o.small || !o.kit) return cands;
+  const own = new Set([...sl.opts, ...(sl.beginner ?? []), ...(sl.easy ?? [])]);
+  const fit = cands.filter((id) => (own.has(id) ? !hasSimilar(ids, id) : !crowded(ids, id)));
+  return fit.length ? fit : gymSpare(sl, o.level, o.kit, !!o.easy).filter((id) => free(id) && !crowded(ids, id));
+}
+
+/**
+ * 있다고 고른 기구는 한 주에 한 번은 쓴다 — 펙덱 · 체스트프레스를 골랐는데 한 주 내내 안 나오는 조합이 많았다(30가지 가운데 22).
+ * 같은 부위 · 같은 움직임의 종목과 바꾸고, 바꿀 자리가 없으면 그 부위 날에 하나 더한다(하루 여섯까지, 하루 하나, 습관 만들기는 더하지 않는다).
+ * 다른 기구의 하나뿐인 자리는 건드리지 않는다. 내 레벨을 넘는 종목으로는 채우지 않는다. 일반 헬스장 · 홈트는 그대로.
+ */
+function useGear(days: PlanDay[], p: Pick<UserProfile, 'env' | 'equip' | 'goal'>, o: TplOpts): PlanDay[] {
+  const gear = gymGear(p);
+  if (!gear.length || !o.kit) return days;
+  const kit = o.kit;
+  const out = days.map((d) => ({ ...d, ids: [...d.ids] }));
+  const added = new Set<number>();
+  const needs = (id: string, g: { without: Set<string> }) => !canDo(id, g.without);
+  const count = (id: string) => out.reduce((n, d) => n + (d.ids.includes(id) ? 1 : 0), 0);
+  for (const g of gear) {
+    if (out.some((d) => d.ids.some((id) => needs(id, g)))) continue;
+    // 입문자는 바벨 대신 덤벨 · 머신으로 시작하지만, 다리 기구가 스쿼트랙뿐인 곳이면 바벨 스쿼트를 넣는다
+    const rackOnly = g.unit === 'rack' && o.level === 1 && !['sm', 'mc.legpress', 'mc.etc'].some((k) => kit.has(k));
+    const pool = autoEx().filter((e) => (e.lv <= o.level || (rackOnly && e.id === 'backsquat')) && needs(e.id, g) && pickable(e, kit, !!o.easy));
+    let best: { v: number; day: number; at: number | null; id: string } | null = null;
+    out.forEach((d, day) => {
+      for (const e of pool) {
+        // 같은 움직임끼리 바꾸면 그 움직임의 수는 그대로다 — 사실상 같은 종목만 아니면 된다
+        const clash = (rest: readonly string[], swap = false) => (swap ? hasSimilar(rest, e.id) : crowded(rest, e.id)) || (LUMBAR.has(e.id) && rest.some((x) => LUMBAR.has(x))) || (WEEKLY_ONCE.has(e.id) && count(e.id) > 0);
+        const base = (allSlotIds('gym').has(e.id) ? 0 : 0.5) + (HAS_VIDEO.has(e.id) ? 0 : 1);
+        d.ids.forEach((was, at) => {
+          const w = exById(was);
+          const same = patternOf(was) === patternOf(e.id);
+          if (!w || w.part !== e.part || clash(d.ids.filter((x) => x !== was), same)) return;
+          // 다른 기구가 여기에서만 쓰이면 그 기구가 빠진다
+          if (gear.some((h) => needs(was, h) && !out.some((q, qi) => q.ids.some((x, xi) => (qi !== day || xi !== at) && needs(x, h))))) return;
+          const bare = isBare(was, kit);
+          // 다른 움직임으로 바꾸는 것은 그 움직임이 그날 둘일 때 · 맨몸으로 메운 자리일 때 · 비슷한 데를 쓰는 큰 종목끼리일 때만(인클라인 → 체스트프레스)
+          const kin = at > 0 && isBig(e.id) && !!NEAR[patternOf(e.id)!]?.includes(patternOf(was)!);
+          if (!same && !bare && !kin && d.ids.filter((x) => patternOf(x) === patternOf(was)).length < 2) return;
+          // 그날의 첫 종목(벤치프레스 · 바벨 스쿼트)은 되도록 그대로
+          const v = base + (same ? 0 : 2) + (at === 0 && !bare ? 3.5 : 0) + (isBig(was) && !isBig(e.id) ? 2 : 0) - (bare ? 1 : 0) - (count(was) > 1 ? 1 : 0);
+          if (!best || v < best.v) best = { v, day, at, id: e.id };
+        });
+        if (p.goal !== 'habit' && d.ids.length < 6 && !added.has(day) && d.ids.some((x) => exById(x)?.part === e.part) && !clash(d.ids)) {
+          const v = base + 3 + d.ids.length / 10;
+          if (!best || v < best.v) best = { v, day, at: null, id: e.id };
+        }
+      }
+    });
+    const b = best as { v: number; day: number; at: number | null; id: string } | null;
+    if (!b) continue;
+    const ids = out[b.day].ids;
+    if (b.at !== null) { ids[b.at] = b.id; continue; }
+    // 더하는 것은 같은 부위의 마지막 종목 바로 뒤에
+    const last = ids.reduce((m, x, i) => (exById(x)?.part === exById(b.id)!.part ? i : m), ids.length - 1);
+    ids.splice(last + 1, 0, b.id);
+    added.add(b.day);
+  }
+  return out;
+}
 
 /**
  * 템플릿 → 플랜. variant 0 = 기본(각 슬롯 첫 후보), 그 밖에는 슬롯마다 seed 로 다른 후보.
@@ -124,12 +229,13 @@ function templateDays(templates: DayTemplate[], o: TplOpts): PlanDay[] {
     let lumbar = false;
     const slots = t.slots.filter((sl) => !sl.optional || o.perDay > 5).slice(0, o.perDay);
     for (const sl of slots) {
-      let cands = slotCandidates(sl, o.level, o.place, o.kit, o.easy).filter((id) => !ids.includes(id) && !twice(ids, id));
-      cands = cands.filter((id) => !(LUMBAR.has(id) && lumbar) && !(WEEKLY_ONCE.has(id) && weekly.has(id)));
+      const cands = openFor(sl, o, ids, (id) => !ids.includes(id) && !twice(ids, id) && !(LUMBAR.has(id) && lumbar) && !(WEEKLY_ONCE.has(id) && weekly.has(id)));
       if (!cands.length) continue;
       // 재구성도 영상 있는 후보 안에서만 바꾼다(영상 우선 원칙) — 영상 후보가 하나뿐이면 전체에서
       const withVideo = cands.filter((id) => HAS_VIDEO.has(id));
-      const pool = withVideo.length >= 2 ? withVideo : cands;
+      // 작은 헬스장에서 칸의 종목이 하나도 안 돼 대신 찾은 것은 앞의 셋 안에서만(뒤로 갈수록 움직임이 다르다)
+      const spare = !!o.small && !cands.some((id) => sl.opts.includes(id) || sl.beginner?.includes(id));
+      const pool = spare ? cands.slice(0, 3) : withVideo.length >= 2 ? withVideo : cands;
       // 쉬운 대체가 앞에 온 칸은 재구성 때도 쉬운 종목 안에서만 바꾼다
       const ez = o.easy && sl.easy ? cands.filter((id) => sl.easy!.includes(id)) : [];
       const pick = ez.length ? (rnd ? ez[Math.floor(rnd() * ez.length)] : ez[0]) : rnd ? pool[Math.floor(rnd() * pool.length)] : cands[0];
@@ -265,35 +371,57 @@ function sixOf(cands: string[], rnd: () => number): string[] {
 }
 
 export function templateSlots(p: UserProfile, rnd: () => number = Math.random): { name: string; focus: string; slots: string[][] }[] {
-  const level = (p.level ?? 2) as 1 | 2 | 3;
-  const perDay = p.goal === 'habit' ? 3 : 5;
-  return splitFor(p).map((t) => ({
+  const o = planOpts(p);
+  const templates = splitFor(p);
+  const out = templates.map((t) => ({
     name: t.name,
     focus: t.focus,
-    slots: t.slots.filter((sl) => !sl.optional || perDay > 5).slice(0, perDay)
-      .map((sl) => sixOf(slotCandidates(sl, level, p.env, kitOf(p), easyOf(p)), rnd))
+    slots: t.slots.filter((sl) => !sl.optional || o.perDay > 5).slice(0, o.perDay)
+      .map((sl) => sixOf(slotCandidates(sl, o.level, p.env, o.kit, o.easy, o.small), rnd))
       .filter((c) => c.length > 0),
   }));
+  if (!o.small) return out;
+  // 작은 헬스장: 가진 기구로 짠 기본 구성을 칸마다 첫 후보(정석)로 보낸다 — AI 가 고른 이유도 그 기구에 맞게
+  const local = daysFor(templates, p, o);
+  return out.map((d, i) => {
+    const slots = d.slots.map((c) => [...c]);
+    const taken = new Set<number>();
+    for (const id of local[i]?.ids ?? []) {
+      const at = slots.findIndex((c, k) => !taken.has(k) && c.includes(id));
+      const k = at >= 0 ? at : slots.findIndex((c, j) => !taken.has(j) && patternOf(c[0]) === patternOf(id));
+      if (k < 0) { if (slots.length < 7) { slots.push([id]); taken.add(slots.length - 1); } continue; }
+      slots[k] = [id, ...slots[k].filter((x) => x !== id)].slice(0, 6);
+      taken.add(k);
+    }
+    return { ...d, slots };
+  });
 }
+
+/** 이 회원의 값으로 템플릿을 채울 때 쓰는 것 */
+function planOpts(p: UserProfile, seed?: number): TplOpts & { kit: Set<string>; easy: boolean; small: boolean } {
+  return { level: (p.level ?? 2) as 1 | 2 | 3, place: p.env, perDay: p.goal === 'habit' ? 3 : 5, seed, kit: kitOf(p), easy: easyOf(p), small: isSmallGym(p) };
+}
+/** 빈 날을 남긴 채 보조 종목을 붙이고(빈 날에는 붙지 않는다), 그다음 모자란 날을 채운다 — 순서가 바뀌면 이미 4종목이 되는 날까지 채워진다 */
+const finish = (days: PlanDay[], templates: DayTemplate[], p: UserProfile, o: ReturnType<typeof planOpts>): PlanDay[] =>
+  useGear(fillShortDays(addFocus(days, p.goal === 'habit' ? undefined : p.focus, p.env, o.kit, o.level), templates, o), p, o);
+const daysFor = (templates: DayTemplate[], p: UserProfile, o: ReturnType<typeof planOpts>): PlanDay[] => finish(templateDays(templates, o), templates, p, o);
 
 /** seed 없으면 기본 정석 구성, 있으면 슬롯 안에서만 바꾼 구성('자동 재구성') */
 export function buildLocalPlan(p: UserProfile, seed?: number): Plan {
   const level = (p.level ?? 2) as 1 | 2 | 3;
-  const perDay = p.goal === 'habit' ? 3 : 5;
-  const templates = splitFor(p);
-  const kit = kitOf(p);
-  const o = { level, place: p.env, perDay, seed, kit, easy: easyOf(p) };
-  // 빈 날을 남긴 채 보조 종목을 붙이고(빈 날에는 붙지 않는다), 그다음 모자란 날을 채운다 — 순서가 바뀌면 이미 4종목이 되는 날까지 채워진다
-  const days = fillShortDays(addFocus(templateDays(templates, o), p.goal === 'habit' ? undefined : p.focus, p.env, kit, level), templates, o)
-    .filter((d) => d.ids.length > 0);
+  const o = planOpts(p, seed);
+  const days = daysFor(splitFor(p), p, o).filter((d) => d.ids.length > 0);
+  const label = splitLabel(p.env, p.days, level);
   return {
     routineId: null,
     days,
     planSrc: 'LOCAL',
     planReason:
       p.goal === 'habit'
-        ? tx('습관 형성 목표라서 {splitLabel} 구성을 하루 3종목으로 짧게 줄였습니다.', { splitLabel: splitLabel(p.env, p.days, level) })
-        : tx('{v} 주 {days}일 · {splitLabel} 정석 구성입니다.', { v: p.env === 'home' ? '홈트' : '헬스장', days: p.days, splitLabel: splitLabel(p.env, p.days, level) }),
+        ? tx('습관 형성 목표라서 {splitLabel} 구성을 하루 3종목으로 짧게 줄였습니다.', { splitLabel: label })
+        : o.small
+          ? tx('가진 기구({kit})에 맞춘 주 {days}일 · {splitLabel} 구성입니다.', { kit: kitSummary(p), days: p.days, splitLabel: label })
+          : tx('{v} 주 {days}일 · {splitLabel} 정석 구성입니다.', { v: p.env === 'home' ? '홈트' : '헬스장', days: p.days, splitLabel: label }),
   };
 }
 
@@ -302,12 +430,9 @@ export function buildLocalPlan(p: UserProfile, seed?: number): Plan {
  * 슬롯에 없는 종목 · 위험 종목 · 허리 부하 중복은 그 슬롯의 기본 종목으로 되돌린다.
  */
 export function conformToTemplates(ai: Plan, p: UserProfile): Plan {
-  const level = (p.level ?? 2) as 1 | 2 | 3;
-  const perDay = p.goal === 'habit' ? 3 : 5;
   const templates = splitFor(p);
-  const kit = kitOf(p);
-  const easy = easyOf(p);
-  const o = { level, place: p.env, perDay, kit, easy };
+  const o = planOpts(p);
+  const { level, perDay, kit, easy } = o;
   // 빈 날까지 템플릿과 같은 차례로 — AI 의 날도 같은 차례라 그대로 짝이 맞는다
   const base = templateDays(templates, o);
   const weekly = new Set<string>();
@@ -320,6 +445,17 @@ export function conformToTemplates(ai: Plan, p: UserProfile): Plan {
     let lumbar = false;
     const ids: string[] = [];
     slots.forEach((sl, si) => {
+      if (o.small) {
+        const free = (id: string) => !ids.includes(id) && !twice(ids, id) && !(LUMBAR.has(id) && lumbar) && !(WEEKLY_ONCE.has(id) && weekly.has(id));
+        const open = openFor(sl, o, ids, free);
+        const at = ai.days[di]?.ids[si];
+        const got = (at && open.includes(at) ? at : undefined) ?? open.find((id) => aiIds.has(id)) ?? open.find((id) => bd.ids.includes(id)) ?? open[0];
+        if (!got) return;
+        ids.push(got);
+        if (LUMBAR.has(got)) lumbar = true;
+        if (WEEKLY_ONCE.has(got)) weekly.add(got);
+        return;
+      }
       const cands = slotCandidates(sl, level, p.env, kit, easy);
       const want = cands.find((id) => aiIds.has(id)) ?? bd.ids[si] ?? cands[0];
       const ok = (id: string) => !!id && !ids.includes(id) && !twice(ids, id) && !(LUMBAR.has(id) && lumbar) && !(WEEKLY_ONCE.has(id) && weekly.has(id));
@@ -332,7 +468,7 @@ export function conformToTemplates(ai: Plan, p: UserProfile): Plan {
     return { ...bd, ids };
   });
   // 가진 기구로 칸이 많이 빠진 날은 정석(buildLocalPlan)과 같이 채운다 — AI 구성만 하루 2종목으로 끝나는 날이 있었다(2027-01-02)
-  return { ...ai, days: fillShortDays(addFocus(days, p.goal === 'habit' ? undefined : p.focus, p.env, kit, level), templates, o).filter((d) => d.ids.length > 0) };
+  return { ...ai, days: finish(days, templates, p, o).filter((d) => d.ids.length > 0) };
 }
 
 const str = (v: unknown, max: number): string => (typeof v === 'string' ? v.trim().slice(0, max) : '');

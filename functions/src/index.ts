@@ -373,12 +373,26 @@ interface PlanReq {
   slots?: { name?: unknown; focus?: unknown; slots?: unknown }[];
   /** 신경 쓰이는 부위(선택) */
   focus?: unknown;
+  /** 있는 기구(선택) — 작은 헬스장 · 홈트. 후보는 앱이 이미 이 기구로 할 수 있는 것만 보낸다. 이유 글에만 쓴다 */
+  gear?: unknown;
 }
 
 const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const FOCUS_LABEL: Record<string, string> = {
   chest: '가슴', back: '등', shoulders: '어깨', arms: '팔', abs: '복근 · 뱃살', legs: '하체 · 엉덩이',
 };
+
+/** 앱 equipment.ts 의 기구 이름 → 글. 모르는 이름은 버린다(프롬프트에 임의 글이 들어가지 않는다) */
+const GEAR_LABEL: Record<string, string> = {
+  bb: '바벨', rack: '스쿼트랙', db: '덤벨', sm: '스미스머신', cb: '케이블', mc: '머신', band: '밴드', bar: '턱걸이바', bench: '벤치', plate: '원판',
+  'cb.lat': '랫풀다운', 'cb.row': '시티드 로우', 'cb.free': '높이 조절 케이블',
+  'mc.legpress': '레그프레스', 'mc.legext': '레그익스텐션', 'mc.legcurl': '레그컬', 'mc.chest': '체스트프레스', 'mc.fly': '펙덱', 'mc.etc': '그 밖의 머신',
+};
+function gearLine(raw: unknown, home: boolean): string | null {
+  if (!Array.isArray(raw)) return null;
+  const list = [...new Set(raw.filter((k): k is string => typeof k === 'string' && Object.hasOwn(GEAR_LABEL, k)))].map((k) => GEAR_LABEL[k]);
+  return `있는 기구: ${home ? '집' : '작은 헬스장'} — ${list.length ? list.join(' · ') : '맨몸만'}. 후보는 모두 이 기구로 할 수 있는 것이다. reason 에는 이 기구에 맞춰 골랐다는 말을 넣고, 없는 기구는 적지 마라.`;
+}
 
 /** 슬롯 구조 검증 — 카탈로그에 있는 id 만, 데이 6 · 슬롯 7 · 후보 6 까지 */
 function sanitizeSlots(raw: unknown, catalog: string): { name: string; focus: string; slots: string[][] }[] | null {
@@ -496,9 +510,11 @@ export const aiPlan = onCall(
     const slots = sanitizeSlots(req.data?.slots, catalog);
     const focus = (Array.isArray(req.data?.focus) ? req.data!.focus as unknown[] : [])
       .filter((f): f is string => typeof f === 'string' && f in FOCUS_LABEL).map((f) => FOCUS_LABEL[f]);
+    const gear = gearLine(req.data?.gear, req.data?.profile?.env === 'home');
     const prompt = slots
       ? [
         ...head,
+        ...(gear ? [gear] : []),
         ...(focus.length ? [`신경 쓰이는 부위: ${focus.join(', ')} (그 부위가 있는 슬롯은 그 부위를 더 직접 자극하는 후보로)`] : []),
         '',
         `정석 템플릿이다. 데이 순서 · 이름과 슬롯 순서는 그대로 두고, 슬롯마다 [ ] 안의 후보 중 하나만 골라라.`,

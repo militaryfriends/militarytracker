@@ -16,7 +16,7 @@ import { normalizePlan } from '../utils/planner';
 import { isServerConfirmed } from '../utils/serverTruth';
 import { normalizeSub } from '../utils/subscription';
 import { krOfUid } from '../utils/socialKrUrl';
-import { noteSaving, serverProfile } from '../data/equipment';
+import { fullProfile, hasDetail, noteSaving, serverProfile } from '../data/equipment';
 import { withTimeout, SaveTimeout } from './workoutService';
 
 const nowIso = () => new Date().toISOString();
@@ -192,19 +192,34 @@ const dropped = (p: UserProfile): Record<string, unknown> => ({
   ...(p.ownKcal ? {} : { ownKcal: deleteField() }),
 });
 
+/**
+ * 프로필을 올린다. 저장 규칙이 아직 예전 것이라 기구 낱개 이름 · 스쿼트랙 없음을 거절하면 예전 이름만으로 한 번 더 올린다(1/2) —
+ * 규칙보다 앱이 먼저 나가도 작은 헬스장 회원의 가입 · 저장이 막히지 않는다.
+ * 쓰자마자 서버 구독이 낱개 빠진 값을 돌려줄 수 있어, 올리는 값을 먼저 알려 둔다(equipment.keepPieces).
+ */
+async function putProfileDoc(profile: UserProfile, write: (p: UserProfile) => Promise<unknown>): Promise<void> {
+  noteSaving(profile);
+  try {
+    await withTimeout(write(fullProfile(profile)));
+  } catch (e) {
+    if (!hasDetail(profile) || (e as { code?: string })?.code !== 'permission-denied') throw e;
+    await withTimeout(write(serverProfile(profile)));
+  }
+}
+
 /** 프로필·플랜을 한 번에 기록 — 중간에 끊겨 '온보딩 완료인데 플랜 없음' 상태가 되지 않도록 */
 export async function saveOnboarding(
   uid: string,
   profile: UserProfile,
   plan: Plan
 ): Promise<void> {
-  const batch = writeBatch(db);
-  // 기구 낱개 이름('cb.lat' …)은 이 기기에만 둔다 — 서버에는 예전 이름만(serverProfile)
-  noteSaving(profile);
-  batch.set(doc(db, 'users', uid), { profile: { ...serverProfile(profile), ...dropped(profile) }, onboardingDone: true }, { merge: true });
-  batch.set(doc(db, 'plans', uid), { ...plan, updatedAt: nowIso() });
-  // 12/21 오프라인이면 커밋이 재접속까지 안 끝나 화면 스피너가 영원히 돌았다 — 8초 상한(SaveTimeout)
-  await withTimeout(batch.commit());
+  // 12/21 오프라인이면 커밋이 재접속까지 안 끝나 화면 스피너가 영원히 돌았다 — 8초 상한(SaveTimeout, putProfileDoc)
+  await putProfileDoc(profile, (p) => {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'users', uid), { profile: { ...p, ...dropped(profile) }, onboardingDone: true }, { merge: true });
+    batch.set(doc(db, 'plans', uid), { ...plan, updatedAt: nowIso() });
+    return batch.commit();
+  });
 }
 
 export async function savePlan(uid: string, plan: Plan): Promise<void> {
@@ -218,9 +233,7 @@ export async function saveStats(uid: string, stats: UserStats): Promise<void> {
 }
 
 export async function saveProfile(uid: string, profile: UserProfile): Promise<void> {
-  // 쓰자마자 서버 구독이 낱개 빠진 값을 돌려준다 — 그때 기기 값은 아직 옛 것이라, 올리는 값을 먼저 알려 둔다(equipment.keepPieces)
-  noteSaving(profile);
-  await withTimeout(setDoc(doc(db, 'users', uid), { profile: { ...serverProfile(profile), ...dropped(profile) } }, { merge: true }));
+  await putProfileDoc(profile, (p) => setDoc(doc(db, 'users', uid), { profile: { ...p, ...dropped(profile) } }, { merge: true }));
 }
 
 /** 서버에서 읽은 플랜 — confirmed 가 false 면 기기 캐시(오프라인) 답이거나 내 대기 쓰기가 얹힌 답이다 */
